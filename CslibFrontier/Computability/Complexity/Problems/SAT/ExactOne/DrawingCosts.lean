@@ -37,7 +37,7 @@ once, while every original clause receives only a fixed local route, segment and
 The exact finite-list accounting and cost estimates are original.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.SAT.ExactOne
 
@@ -55,7 +55,7 @@ private theorem prefix_sourceSlots (p : ClauseProfile) :
 
 private theorem prefix_routes_grouped (p : ClauseProfile) :
     (profileFormula p).zipIdx.flatMap (fun a =>
-      (profilePrefixGeometry p).incidenceRoutes.filter fun e => e.1 == a.2) =
+      (profilePrefixGeometry p).incidenceRoutes.filter fun e => e.clauseIndex == a.2) =
         (profilePrefixGeometry p).incidenceRoutes := by
   fin_cases p <;> decide +kernel
 
@@ -69,14 +69,14 @@ private theorem clause_sourceSlots (φ : CNF ℕ) (d : Graph.OrthogonalDrawing)
 private theorem clause_routes_grouped (φ : CNF ℕ) (d : Graph.OrthogonalDrawing)
     (i : ℕ) (c : Clause ℕ) :
     (profileFormula (clauseProfile c)).zipIdx.flatMap (fun a =>
-      (clauseGeometry φ d i c).incidenceRoutes.filter fun e => e.1 == a.2) =
+      (clauseGeometry φ d i c).incidenceRoutes.filter fun e => e.clauseIndex == a.2) =
         (clauseGeometry φ d i c).incidenceRoutes := by
   let g := profilePrefixGeometry (clauseProfile c)
   let s := clausePorts φ d i
   let f (e : LocalIncidence) : LocalIncidence :=
-    (e.clauseIndex, e.variableIndex, if e.variableIndex ∈ g.terminalVariables then
+    ⟨e.clauseIndex, e.variableIndex, if e.variableIndex ∈ g.terminalVariables then
       collarPrefixRoute s (terminalIndex g e.variableIndex) e.route
-      else collarRoute (collarReflected s) e.route)
+      else collarRoute (collarReflected s) e.route⟩
   simpa only [clauseGeometry, collaredPrefixGeometry, List.map_flatMap, List.filter_map,
     Function.comp_def] using congrArg (List.map f) (prefix_routes_grouped (clauseProfile c))
 

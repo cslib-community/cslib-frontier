@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Mult
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Reduction
 public import
   CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Certificates
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.Negligible
@@ -703,12 +704,10 @@ private theorem exists_queryBound_adapt_loweredAbsorbed
       PolynomiallyBounded Q ∧
       ∀ κ, ProbOracleComp.IsQueryBounded (execI.toOracleCodec.adapt (wprog κ)) (Q κ) := by
   let execI := WordInterface.exec party realNet
-  obtain ⟨c, d, hqb⟩ := hwprog.query_bounds
-  let Q : ℕ → ℕ := fun κ => c * ((encUnary κ).length + 1) ^ d
-  refine ⟨Q, by dsimp only [Q]; fun_prop, ?_, fun κ => ?_⟩
-  · simpa [Q, encUnary_apply, List.length_replicate] using
-      (by fun_prop : PolynomiallyBounded (fun κ => c * (κ + 1) ^ d))
-  · exact (hqb κ).1.simulate fun ⟨ch, w⟩ => by
+  obtain ⟨Q, hQComp, hQPoly, hqb⟩ :=
+    hwprog.exists_computable_queryBound id (maxLen := id) PolynomiallyBounded.id
+  refine ⟨Q, hQComp, hQPoly, fun κ => ?_⟩
+  exact (hqb κ (by simp [encUnary_apply])).1.simulate fun ⟨ch, w⟩ => by
       dsimp only [WordInterface.toOracleCodec, OracleCodec.wordOracle]
       split_ifs
       · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr

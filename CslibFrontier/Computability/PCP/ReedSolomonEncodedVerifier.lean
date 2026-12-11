@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Languages.Probabilistic.Oracle.BinaryQueryCover
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.PMF.Bind
@@ -71,6 +72,8 @@ above rank seven remains open in #10719.
 * `exists_run_reedSolomonEncodedOracleCheckOnTapePaired_eq_pure`: each fixed tape and
   reply function give a deterministic verdict.
 * `isCostBounded_reedSolomonEncodedOracleCheck`: separate charges for coins and external calls.
+* `isCostBounded_reedSolomonEncodedOracleCheckOnTapePaired`: the external calls of the two
+  fixed-tape subchecks.
 * `exists_proofAddresses_reedSolomonEncodedOracleCheck`: a bounded cover of proof addresses.
 * `exists_proofTable_reedSolomonEncodedOracleCheck`: bounded proof storage preserving fixed runs.
 * `run_reedSolomonEncodedOracleCheck_of_small`: terminal membership of the decoded input word.
@@ -532,6 +535,48 @@ theorem isOraclePPTOn_verify : IsOraclePPTOn enc encBool verify := by
 
 end ReedSolomonModulusInput
 
+private theorem isCostBounded_checkEncodedPath (coinCost : ℕ → ℕ) (queryCost : ℕ)
+    (width : ℕ) (table : List (List (List Bool))) (path : ReedSolomonEncodedPath) :
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (checkEncodedPath width table path) (64 * queryCost) := by
+  let plan := ReedSolomonLeafRequestPlan.ofPathFrames width table path.frames path.basis
+  have hrequests :=
+    ReedSolomonLeafRequestPlan.length_requests_ofPathFrames_le width table path.frames path.basis
+  exact (isCostBounded_reedSolomonLeafOracleCheck table plan coinCost queryCost).mono
+    (Nat.mul_le_mul_right _ hrequests)
+
+private theorem isCostBounded_checkEncodedOnTapeWithTransform {Op : Type}
+    (coinCost : ℕ → ℕ) (queryCost : ℕ) (inputChannel proofChannel : Op)
+    (width : ℕ) (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool)
+    (transform : List Bool → List Bool → List Bool) :
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (checkEncodedOnTapeWithTransform inputChannel proofChannel width table parent tape transform)
+      (64 * queryCost) := by
+  unfold checkEncodedOnTapeWithTransform reedSolomonEncodedOracleCheckOnTape
+  refine ProbOracleComp.isCostBounded_simulate (cost := fun _ => queryCost) (fun q => ?_)
+    (isCostBounded_checkEncodedPath coinCost queryCost width table _)
+  unfold routedReedSolomonReply
+  split <;> simp only [OracleComp.isCostBounded_map_iff, ProbOracleComp.query] <;>
+    exact OracleComp.IsCostBounded.query (Sum.inr _)
+
+/-- A fixed-tape paired check draws no private samples and issues at most 128 word queries,
+64 for each of the original and shifted words. -/
+theorem isCostBounded_reedSolomonEncodedOracleCheckOnTapePaired {Op : Type}
+    (coinCost : ℕ → ℕ) (queryCost : ℕ) (inputChannel proofChannel shiftedProofChannel : Op)
+    (width : ℕ) (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool)
+    (exponent : ℕ) :
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (reedSolomonEncodedOracleCheckOnTapePaired inputChannel proofChannel shiftedProofChannel
+        width table parent tape exponent) (128 * queryCost) := by
+  unfold reedSolomonEncodedOracleCheckOnTapePaired
+  rw [show 128 * queryCost = 64 * queryCost + 64 * queryCost by omega]
+  refine (isCostBounded_checkEncodedOnTapeWithTransform coinCost queryCost inputChannel
+    proofChannel width table parent tape (fun _ r => r)).bind fun accepted => ?_
+  cases accepted
+  · exact .pure _ _
+  · exact isCostBounded_checkEncodedOnTapeWithTransform coinCost queryCost inputChannel
+      shiftedProofChannel width table parent tape (powerShiftWord width table exponent)
+
 /-- On every possible execution, charge at most the path sampler's binary draws and 64
 external calls. Each external call is charged uniformly. -/
 theorem isCostBounded_reedSolomonEncodedOracleCheck (coinCost : ℕ → ℕ) (queryCost : ℕ)
@@ -543,11 +588,7 @@ theorem isCostBounded_reedSolomonEncodedOracleCheck (coinCost : ℕ → ℕ) (qu
   rw [ProbOracleComp.sample_eq_liftLeft]
   refine ((isCostBounded_sampleReedSolomonEncodedPath coinCost width table parent).liftLeft
     (fun _ => le_rfl)).bind fun path => ?_
-  let plan := ReedSolomonLeafRequestPlan.ofPathFrames width table path.frames path.basis
-  have hrequests :=
-    ReedSolomonLeafRequestPlan.length_requests_ofPathFrames_le width table path.frames path.basis
-  exact (isCostBounded_reedSolomonLeafOracleCheck table plan coinCost queryCost).mono
-    (Nat.mul_le_mul_right _ hrequests)
+  exact isCostBounded_checkEncodedPath coinCost queryCost width table path
 
 namespace ReedSolomonModulusInput
 
