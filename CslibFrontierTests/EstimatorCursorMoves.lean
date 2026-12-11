@@ -537,6 +537,22 @@ example {enc : Unit ↪ List Bool}
       (replayWaiting P 0 1 32 [(backward, none)]).2 = none :=
   ⟨rfl, rfl, rfl, rfl⟩
 
+open ForwardTerminal ForwardTerminal.ContributionStack Cslib.StreamArithmetic in
+-- A retained read uses the statistic's recovered place, not its encoded displacement.
+example {enc : Unit ↪ List Bool}
+    (P : Turing.MultiTapeTM.ProcSystem enc (encInvocation 3 1)
+      (encRequest 1) (encReply 1) encState) :
+    let maximum := finalRankRoute (K := 1) false 100
+    let statistic := relativeStatisticRoute (K := 1) 100 97
+    let entry := finalRankAsk (K := 1) true 97 (some ⟨7, true, 4⟩)
+    let defaultRead := finalRankAsk (K := 1) false 100 (some ⟨0, false, 2⟩)
+    entry.replay = some (.kept (.inl (some 7))) ∧
+      (replayWaiting P 0 1 32 [(entry, none), (statistic, none), (maximum, none)]).2 =
+        some 101 ∧
+      (replayWaiting P 0 1 32 [(defaultRead, none), (maximum, none)]).2 = some 98 ∧
+      (replayWaiting P 0 1 32 [(defaultRead, none)]).2 = none :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
 open ForwardTerminal ForwardTerminal.ContributionStack Cslib.StreamArithmetic Turing.MultiTapeTM in
 -- A rejected candidate skips the digit reader. An admitted first coordinate keeps the
 -- replayed address and requests signal zero even if the entry arrived with signal one.

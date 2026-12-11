@@ -41,9 +41,9 @@ open Cslib.StreamArithmetic Turing.MultiTapeTM in
 example :
     let ask (statistic : Bool) (index place : ℕ) : Route 3 :=
       finalRankAsk statistic 9 (IndexedDigitOffset.ofRequest 9 (some (index, place)))
-    ask false 0 10 = clampedReadRoute none ⟨0, 10⟩ true ∧
+    ask false 0 10 = relativeClampedReadRoute none 9 10 ∧
       ask false 1 10 = relativeStatisticRoute 9 10 ∧
-        ask true 1 10 = clampedReadRoute (some 1) ⟨0, 10⟩ true := by
+        ask true 1 10 = relativeClampedReadRoute (some 1) 9 10 := by
   simp [finalRankAsk, IndexedDigitOffset.decodeRequest_ofRequest]
 
 open Cslib.StreamArithmetic Cslib.StreamArithmetic.NumExpr in
