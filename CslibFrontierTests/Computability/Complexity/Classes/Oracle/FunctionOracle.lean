@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.WordOracle
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.FunctionOracle
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BakerGillSolovay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
@@ -16,24 +16,25 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.B
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Tests for `CslibFrontier.Computability.Complexity.Classes.Oracle.WordOracle`
+# Tests for `CslibFrontier.Computability.Complexity.Classes.Oracle.FunctionOracle`
 
-Strict `module` tests exercising `PWithWordOracle`, `NPWithWordOracle`,
-`ComputableInPolyTimeWithOracle.of_wordOracle`, `PWithWordOracle_subset_PWithOracle`, and
-`NPWithWordOracle_subset_NPWithOracle` on a genuine 2-bit word oracle whose leading bit is
+Strict `module` tests exercising `PWithFunctionOracle`, `NPWithFunctionOracle`,
+`ComputableInPolyTimeWithOracle.of_functionOracle`, `PWithFunctionOracle_subset_PWithOracle`, and
+`NPWithFunctionOracle_subset_NPWithOracle` on a genuine 2-bit function oracle whose leading bit is
 constantly `false` and whose second bit carries membership in an oracle language `A`, including
-holding and non-membership witnesses, a concrete witness-reading `NPWithWordOracle` verifier, and
-a non-Boolean word-output call to `of_wordOracle`.
+holding and non-membership witnesses, a concrete witness-reading `NPWithFunctionOracle` verifier,
+and a non-Boolean word-output call to `of_functionOracle`.
 -/
 
 public section
 
-namespace CslibFrontierTests.Computability.Complexity.Classes.Oracle.WordOracle
+namespace CslibFrontierTests.Computability.Complexity.Classes.Oracle.FunctionOracle
 
 open Cslib Cslib.Complexity Cslib.Probability _root_.Turing.MultiTapeTM
 
 open Classical in
-/-- A 2-bit word oracle whose first bit is always `false` and whose second bit decides `w ∈ A`. -/
+/-- A 2-bit function oracle whose first bit is always `false` and whose second bit decides
+`w ∈ A`. -/
 noncomputable def pairOracle (A : Set (List Bool)) (w : List Bool) : List Bool :=
   [false, decide (w ∈ A)]
 
@@ -47,8 +48,8 @@ private theorem computableInPolyTime_secondBit :
   Decoder.bool.computableInPolyTime.comp (ComputableInPolyTime.bitsDropWithInput .id' (.const 1))
 
 /-- An input-reading program that reads bit `1` of the 2-bit reply decides `A` in
-`PWithWordOracle (pairOracle A) encBits`. -/
-example (A : Set (List Bool)) : A ∈ PWithWordOracle (pairOracle A) encBits := by
+`PWithFunctionOracle (pairOracle A) encBits`. -/
+example (A : Set (List Bool)) : A ∈ PWithFunctionOracle (pairOracle A) encBits := by
   classical
   let prog (w : List Bool) : WordQueryComp Unit Bool :=
     (fun r => (r.drop 1).headD false) <$> (List.take 2 <$> OracleComp.query ((), w))
@@ -60,7 +61,7 @@ example (A : Set (List Bool)) : A ∈ PWithWordOracle (pairOracle A) encBits := 
     change w ∈ A ↔ (((pairOracle A w).take 2).drop 1).headD false = true
     simp [pairOracle]
 
-/-- Direct non-Boolean call to `ComputableInPolyTimeWithOracle.of_wordOracle`: reading the full
+/-- Direct non-Boolean call to `ComputableInPolyTimeWithOracle.of_functionOracle`: reading the full
 2-bit word reply of `pairOracle A` is computable in polynomial time relative to `A`. -/
 example (A : Set (List Bool)) :
     ComputableInPolyTimeWithOracle A (pairOracle A) encBits encBits := by
@@ -70,7 +71,7 @@ example (A : Set (List Bool)) :
       (fun w => OracleComp.interpret ProbOracleComp.query (prog w)) := by
     simpa only [prog, OracleComp.interpret_map, OracleComp.interpret_query] using
       IsOraclePPTOn.query_take (input := encBits) () .id' (.const 2)
-  have h := ComputableInPolyTimeWithOracle.of_wordOracle
+  have h := ComputableInPolyTimeWithOracle.of_functionOracle
     (computableInPolyTimeWithOracle_pairOracle A) hprog
   have heq : (fun w => OracleComp.interpret (m := Id) (fun q => pairOracle A q.2) (prog w)) =
       pairOracle A := funext fun w => by
@@ -79,21 +80,21 @@ example (A : Set (List Bool)) :
     simp [pairOracle]
   exact heq ▸ h
 
-/-- Failing instance: `PWithWordOracle (pairOracle B) encBits` is non-vacuous — some oracle `B`
-leaves `unaryLengthLanguage B` outside `PWithWordOracle (pairOracle B) encBits`. -/
+/-- Failing instance: `PWithFunctionOracle (pairOracle B) encBits` is non-vacuous — some oracle `B`
+leaves `unaryLengthLanguage B` outside `PWithFunctionOracle (pairOracle B) encBits`. -/
 example : ∃ B : Set (List Bool),
-    unaryLengthLanguage B ∉ PWithWordOracle (pairOracle B) encBits := by
+    unaryLengthLanguage B ∉ PWithFunctionOracle (pairOracle B) encBits := by
   obtain ⟨B, hB⟩ := exists_unaryLengthLanguage_notMem_PWithOracle
   exact ⟨B, fun hmem =>
-    hB (PWithWordOracle_subset_PWithOracle (computableInPolyTimeWithOracle_pairOracle B)
+    hB (PWithFunctionOracle_subset_PWithOracle (computableInPolyTimeWithOracle_pairOracle B)
       encBits hmem)⟩
 
 /-- A concrete certificate-reading verifier against the 2-bit `pairOracle A` places the
-equal-length membership language in `NPWithWordOracle (pairOracle A) encBits` and hence, via
-`NPWithWordOracle_subset_NPWithOracle`, in `NPWithOracle A encBits`. -/
+equal-length membership language in `NPWithFunctionOracle (pairOracle A) encBits` and hence, via
+`NPWithFunctionOracle_subset_NPWithOracle`, in `NPWithOracle A encBits`. -/
 example (A : Set (List Bool)) :
     {w : List Bool | ∃ u : List Bool, u.length = w.length ∧ u ∈ A} ∈
-        NPWithWordOracle (pairOracle A) encBits ∧
+        NPWithFunctionOracle (pairOracle A) encBits ∧
       {w : List Bool | ∃ u : List Bool, u.length = w.length ∧ u ∈ A} ∈
         NPWithOracle A encBits := by
   classical
@@ -103,7 +104,7 @@ example (A : Set (List Bool)) :
     (fun r => decide (p.2.length = p.1.length) && (r.drop 1).headD false) <$>
       (List.take 2 <$> OracleComp.query ((), p.2))
   have hmem : {w : List Bool | ∃ u : List Bool, u.length = w.length ∧ u ∈ A} ∈
-      NPWithWordOracle (pairOracle A) encBits := by
+      NPWithFunctionOracle (pairOracle A) encBits := by
     refine ⟨{p | p.2.length = p.1.length ∧ p.2 ∈ A}, ⟨id, .id, fun x hx => by simp [hx.1]⟩,
       ⟨prog, ?_, fun p => ?_⟩, ?_⟩
     · simpa only [prog, OracleComp.interpret_map, OracleComp.interpret_query] using
@@ -118,7 +119,7 @@ example (A : Set (List Bool)) :
       simp [pairOracle]
     · ext w
       simp [Set.mem_image]
-  exact ⟨hmem, NPWithWordOracle_subset_NPWithOracle
+  exact ⟨hmem, NPWithFunctionOracle_subset_NPWithOracle
     (computableInPolyTimeWithOracle_pairOracle A) encBits hmem⟩
 
-end CslibFrontierTests.Computability.Complexity.Classes.Oracle.WordOracle
+end CslibFrontierTests.Computability.Complexity.Classes.Oracle.FunctionOracle

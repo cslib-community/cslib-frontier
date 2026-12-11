@@ -316,7 +316,8 @@ jobs:
       # The steps below do what lean-action did, with bounded cache retries: install the toolchain,
       # restore and save `.lake` in the Actions cache, then build, test and lint. `.lake` is two
       # entries (scripts/cache/README.md): `.lake/packages`, saved once per toolchain and manifest,
-      # and `.lake/build`, saved by every push to `main`.
+      # and `.lake/build`, which a push to `main` saves only when the repository variable
+      # ENABLE_ACTIONS_BUILD_SNAPSHOT is `true` (#13233).
       - name: Restore .lake/packages from the Actions cache
         id: packages-cache
         if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
@@ -329,7 +330,8 @@ jobs:
       # A build handoff replaces `.lake/build`, so with the repository variable SPLIT_LAKE_RESTORE
       # set to `pr` (pull requests) or `all` (pull requests and merge groups), a job that has a
       # handoff tries it first and restores the build snapshot only after a miss (#9913). Pushes
-      # to `main` always restore the snapshot first: staging needs its `.ltar` archives.
+      # to `main` always try the snapshot first, because staging carries over its `.ltar` archives.
+      # No snapshot is saved by default (#13233), so that restore usually finds nothing.
       - name: Choose the restore order
         id: restore-order
         if: >-
@@ -504,8 +506,10 @@ jobs:
         timeout-minutes: 10
         # A run on `bump/next`, or a pull request into it, asks the bump bucket first: its
         # ancestors on the new pins were built there (scripts/cache/README.md, "The bump/next
-        # bucket"). Every other run asks the configured origins alone.
+        # bucket"). Every other run asks the configured origins alone. A pull request into
+        # `main` asks for the first-parent chain of its base before its other ancestors (#13693).
         env:
+          COMPLEXITYLIB_CACHE_BASE_FIRST: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' }}
           COMPLEXITYLIB_CACHE_EXTRA_URLS: ${{ vars.BUMP_CACHE_BUCKET != '' && (github.ref == 'refs/heads/bump/next' || github.event_name == 'pull_request' && github.base_ref == 'bump/next') && format('https://storage.googleapis.com/{0}', vars.BUMP_CACHE_BUCKET) || '' }}
         run: scripts/cache/get-missing.sh
       # The first build of `main` on new pins has no snapshot, and the commit that landed the bump

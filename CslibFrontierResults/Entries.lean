@@ -5806,7 +5806,7 @@ register_result "sturm-real-root-counting" where
     sturmVariations p x + #{r <= x} rather than general real closed fields."
 
 register_result "mahler-mignotte-root-separation" where
-  title := "Hadamard's determinant inequality and Mahler–Mignotte root-separation bounds"
+  title := "Mahler–Mignotte root-separation bounds"
   topic := "algebraic complexity"
   sources := [
     { paper := Mahler1964, theorem := unverified, locator := "pp. 257–262" },
@@ -5814,17 +5814,17 @@ register_result "mahler-mignotte-root-separation" where
     { paper := BasuPollackRoy2006, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Matrix.hadamard_det_sq_le,
     Polynomial.mignotte_sep_mahler_complex,
     Polynomial.mignotte_sep_sqNorm_complex,
     Polynomial.mignotte_sep_sqNorm_real,
     Polynomial.mignotte_sep_sqNorm_rat
   ]
-  scope := "Hadamard's determinant inequality over ℝ and ℂ ([RCLike K]) and Mahler–Mignotte \
-    root-separation lower bounds 3 <= |α - β| ^ 2 * (d ^ (d + 2) * coeffSqNorm p ^ (d - 1)) for \
-    distinct roots of \
+  scope := "Mahler–Mignotte root-separation lower bounds \
+    3 <= |α - β| ^ 2 * (d ^ (d + 2) * coeffSqNorm p ^ (d - 1)) for distinct roots of \
     separable integer and cleared-denominator rational polynomials of degree d >= 2, combining \
-    Mahler's discriminant/Mahler-measure inequality with |discr p| >= 1 and Landau's l^2 bound."
+    Mahler's discriminant/Mahler-measure inequality (using Hadamard's determinant inequality, \
+    registered separately under hadamard-determinant-inequality) with |discr p| >= 1 and \
+    Landau's l^2 bound."
 
 register_result "yap-collapse" where
   title := "Yap's theorem: coNP in NP/poly collapses the polynomial hierarchy to Σ₃"
