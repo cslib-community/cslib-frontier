@@ -8,16 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.CramerShoup.Decodable
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Adversary
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Certificates
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Hybrid
-import CslibFrontier.Computability.Probabilistic.Oracle.Replay
 import CslibFrontier.Computability.Probabilistic.Oracle.ReplayParameter
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.Encryption.DecryptionBound
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Reduction
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -129,40 +128,47 @@ unconstrained beyond strict PPT of the simulator and environment. -/
 
 /-! ### Generic admissible-tester UC emulation from single-challenge IND-CCA2 -/
 
-private theorem advantage_pkeProtocol_eq_cca2 {E : WordPKEScheme} (hLeak : E.LeakagePPT)
+/-- Original library algebraic identity helper (not a security theorem; #5293, #8377): for
+`0 ∉ C`, equates the UC distinguishing advantage of `(A, C, Z, draw)` between `pkeProtocol E`
+(which uses a sealed-key `0 ∈ C` corruption model when `0 ∈ C`) and
+`(fpke E.validMsg E.dummy).toProtocol` with simulator `compSim (pkeSim E) A` to
+`dyadicSize (hops κ)` times the 1CCA advantage of `pkeCCA2Adversary E C draw clk decBound machine
+hops`, given reply-fitting caps `LR` and `LI` with respect to `pkeSim E` (`RepliesFitOn`) and a
+saved-coin realization `machine`. -/
+theorem advantage_pkeProtocol_eq_cca2 {E : WordPKEScheme} (hLeak : E.LeakagePPT)
     (hCorr : E.Correct) {Q R : Type}
     (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
-    (Z : Environment 2 PKEInput PKEOutput Q R) (LR LI : EnvParam → ℕ)
-    (hfitR : ∀ (e : EnvParam) s0,
-      s0 ∈ (corruptRouter C (pkeProtocol E e.secParam C)).init.eval.support →
-      RepliesFitOn (corruptRouter C (pkeProtocol E e.secParam C)) WordInterface.empty pkeExecWire
-        e.replyBound (LR e) (fun q : WordInterface.empty.Channel × List Bool => q.1.elim)
-        (absorbAdversary C A Z e.secParam e.aux) s0 ())
-    (hfitI : ∀ (e : EnvParam) s0,
+    (Z : Environment 2 PKEInput PKEOutput Q R) (LR LI : ℕ → List Bool → ℕ)
+    (hfitR : ∀ (κ : ℕ) (aux : List Bool) s0,
+      s0 ∈ (corruptRouter C (pkeProtocol E κ C)).init.eval.support →
+      RepliesFitOn (corruptRouter C (pkeProtocol E κ C)) WordInterface.empty pkeExecWire
+        0 (LR κ aux) (fun q : WordInterface.empty.Channel × List Bool => q.1.elim)
+        (absorbAdversary C A Z κ aux) s0 ())
+    (hfitI : ∀ (κ : ℕ) (aux : List Bool) s0,
       s0 ∈ (execMachine (fpke E.validMsg E.dummy).toProtocol
-        (pkeSim E) e.secParam C).init.eval.support →
-      RepliesFitOn (execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E) e.secParam C)
-        WordInterface.empty pkeExecWire e.replyBound (LI e)
+        (pkeSim E) κ C).init.eval.support →
+      RepliesFitOn (execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E) κ C)
+        WordInterface.empty pkeExecWire 0 (LI κ aux)
         (fun q : WordInterface.empty.Channel × List Bool => q.1.elim)
-        (absorbAdversary C A Z e.secParam e.aux) s0 ())
+        (absorbAdversary C A Z κ aux) s0 ())
     (draw : ℕ → ProbComp (List Bool)) (clk decBound : ℕ → List Bool → ℕ) (hops : ℕ → ℕ)
     {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control pkeExecWire.Channel)
     (hsaved : ∀ (p : ℕ × List Bool) (Store : Type)
       (oracle : pkeExecWire.Channel × List Bool → StateT Store PMF (List Bool)) (s : Store),
       ProbOracleComp.runWith oracle
         (encBool <$> (absorbAdversary C A Z p.1 p.2).lowerWith pkeExecWire
-          (max (LR ⟨p.1, 0, p.2⟩) (LI ⟨p.1, 0, p.2⟩))) s =
+          (max (LR p.1 p.2) (LI p.1 p.2))) s =
         (BitString.uniformList (clk p.1 p.2)).bind fun coins =>
           ProbOracleComp.runWith oracle
             (machine.runCoins (fun op w => ProbOracleComp.query (op, w))
               coins (encProd encUnary encBits p)) s)
-    (hqb : ∀ κ aux, aux ∈ (draw κ).eval.support →
+    (κ : ℕ)
+    (hqb : ∀ aux, aux ∈ (draw κ).eval.support →
       ((absorbAdversary C A Z κ aux).lowerWith pkeExecWire
-        (max (LR ⟨κ, 0, aux⟩) (LI ⟨κ, 0, aux⟩))).IsQueryBounded (hops κ))
+        (max (LR κ aux) (LI κ aux))).IsQueryBounded (hops κ))
     (hdecSat : ∀ κ keys, keys ∈ (E.keyGen κ).eval.support → ∀ c,
-      (encSilentOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c)
-    (κ : ℕ) :
+      (encSilentOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c) :
     let adv := pkeCCA2Adversary E C draw clk decBound machine hops
     Game.advantage (Computational.sampled (exec (pkeProtocol E) A C Z) draw κ)
       (Computational.sampled
@@ -171,18 +177,18 @@ private theorem advantage_pkeProtocol_eq_cca2 {E : WordPKEScheme} (hLeak : E.Lea
         (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt adv false κ).eval
         (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt
           adv true κ).eval := by
-  let LH : EnvParam → ℕ := fun e => max (LR e) (LI e)
+  let LH : ℕ → List Bool → ℕ := fun κ aux => max (LR κ aux) (LI κ aux)
   let Z' := absorbAdversary C A Z
   let prog : ℕ × List Bool → WordOracleComp pkeExecWire.Channel Bool :=
-    fun p => (Z' p.1 p.2).lowerWith pkeExecWire (LH ⟨p.1, 0, p.2⟩)
+    fun p => (Z' p.1 p.2).lowerWith pkeExecWire (LH p.1 p.2)
   have hreal : Computational.sampled (exec (pkeProtocol E) A C Z) draw κ =
       hybridWordGame E C draw clk machine 0 κ := by
     have hpt : ∀ aux, (exec (pkeProtocol E) A C Z κ aux).eval =
         (ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle E 0 κ C))
           (prog (κ, aux)) {}).map Prod.fst := fun aux => by
       rw [exec_eq_exec_dummy (pkeProtocol E) A, exec_dummyAdversary]
-      exact eval_run_pkeProtocol_eq_runWith_hybrid_zero hCorr κ C 0 (LH ⟨κ, 0, aux⟩) (Z' κ aux)
-        fun s0 hs0 => (hfitR ⟨κ, 0, aux⟩ s0 hs0).mono_cap (Nat.le_max_left _ _)
+      exact eval_run_pkeProtocol_eq_runWith_hybrid_zero hCorr κ C 0 (LH κ aux) (Z' κ aux)
+        fun s0 hs0 => (hfitR κ aux s0 hs0).mono_cap (Nat.le_max_left _ _)
     rw [Computational.sampled]; simp_rw [hpt]
     exact eval_runWith_hybridOracle_eq_hybridWordGame E C draw clk machine prog
       (fun κ' aux' Store oracle s => hsaved (κ', aux') Store oracle s) 0 κ
@@ -195,9 +201,9 @@ private theorem advantage_pkeProtocol_eq_cca2 {E : WordPKEScheme} (hLeak : E.Lea
           (hybridOracle E (hops κ) κ C)) (prog (κ, aux)) {}).map Prod.fst) from
       PMF.bind_congr_on_support _ _ _ fun aux haux => by
         rw [exec_compSim]
-        exact eval_run_ideal_eq_runWith_hybrid_of_queryBounded E (hops κ) κ h0 0 (LH ⟨κ, 0, aux⟩)
-          (Z' κ aux) (fun s0 hs0 => (hfitI ⟨κ, 0, aux⟩ s0 hs0).mono_cap (Nat.le_max_right _ _))
-          (hqb κ aux haux)]
+        exact eval_run_ideal_eq_runWith_hybrid_of_queryBounded E (hops κ) κ h0 0 (LH κ aux)
+          (Z' κ aux) (fun s0 hs0 => (hfitI κ aux s0 hs0).mono_cap (Nat.le_max_right _ _))
+          (hqb aux haux)]
     exact eval_runWith_hybridOracle_eq_hybridWordGame E C draw clk machine prog
       (fun κ' aux' Store oracle s => hsaved (κ', aux') Store oracle s) (hops κ) κ
   rw [hreal, hideal]
@@ -265,11 +271,12 @@ private theorem close_pkeProtocol_of_notMem {E : WordPKEScheme} (hPPT : E.IsPPT)
       dyadicSize (hops κ) * Game.advantage
         (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt adv false κ).eval
         (Encryption.cca2GameOn E.validPair encBits E.keyGen E.encrypt E.decrypt adv true κ).eval :=
-    fun κ => advantage_pkeProtocol_eq_cca2 hLeak hCorr A h0 Z LR LI
-      (fun e s0 hs0 => hfitR e Unit (fun q => q.1.elim) () s0 hs0)
-      (fun e s0 hs0 => hfitI e Unit (fun q => q.1.elim) () s0 hs0) draw clk decBound
-      hops machine hsaved (fun κ' aux haux => (hqProg (κ', aux)).1.mono
-        (clock_le_savedCoinBudget cq dq cz dz κ' (by simpa using hauxLen κ' aux haux))) hdecSat κ
+    fun κ => advantage_pkeProtocol_eq_cca2 hLeak hCorr A h0 Z
+      (fun κ aux => LR ⟨κ, 0, aux⟩) (fun κ aux => LI ⟨κ, 0, aux⟩)
+      (fun κ aux s0 hs0 => hfitR ⟨κ, 0, aux⟩ Unit (fun q => q.1.elim) () s0 hs0)
+      (fun κ aux s0 hs0 => hfitI ⟨κ, 0, aux⟩ Unit (fun q => q.1.elim) () s0 hs0) draw clk decBound
+      hops machine hsaved κ (fun aux haux => (hqProg (κ, aux)).1.mono
+        (clock_le_savedCoinBudget cq dq cz dz κ (by simpa using hauxLen κ aux haux))) hdecSat
   change Negligible fun κ => Game.advantage _ _
   simp_rw [hadvEq]
   negligible
@@ -333,6 +340,29 @@ theorem emulatesOn_pkeProtocol_admissibleTesters {E : WordPKEScheme} (hPPT : E.I
 
 /-! ### Specialization to bit-word `WordINDCCA2` and `fpkeWord` -/
 
+/-- Length-only leakage PPT certificate for a `WordPKEScheme` built from `(keyGen, encrypt,
+decrypt)` with default `validMsg := fun _ _ => true` and `dummy := fun _ m => List.replicate
+m.length false`. -/
+theorem wordPKEScheme_leakagePPT
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
+    {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
+    {decrypt : ℕ → List Bool → List Bool → Option (List Bool)} :
+    ({ keyGen, encrypt, decrypt } : WordPKEScheme).LeakagePPT :=
+  ⟨.const true, by realize_ppt, fun _ _ _ => rfl, fun _ m _ => by simp⟩
+
+/-- Equivalence of `({ keyGen, encrypt, decrypt } : WordPKEScheme).validPair` and bit-length
+equality `m₀.length == m₁.length`. -/
+theorem wordPKEScheme_validPair
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
+    {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
+    {decrypt : ℕ → List Bool → List Bool → Option (List Bool)} :
+    ({ keyGen, encrypt, decrypt } : WordPKEScheme).validPair =
+      fun _ _ m₀ m₁ => m₀.length == m₁.length := by
+  funext _ _ m₀ m₁
+  simp only [WordPKEScheme.validPair, Bool.true_and]
+  rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
+  exact ⟨fun h => by simpa using congrArg List.length h, fun h => by rw [h]⟩
+
 /-- Original library theorem in `cslib-frontier`'s pull-based strict-PPT UC model (no ITM UC
 theorem is claimed): specializes `emulatesOn_pkeProtocol_admissibleTesters` to
 `Encryption.WordINDCCA2` and `fpkeWord` (all bit strings valid, length-only leakage
@@ -363,14 +393,10 @@ theorem emulatesOn_pkeProtocol_wordINDCCA2_admissibleTesters
       (pkeTargetProfile Q R) (pkeProtocol E) fpkeWord.toProtocol := by
   let E : WordPKEScheme := { keyGen, encrypt, decrypt }
   have hPPT : E.IsPPT := ⟨hKeyGen, hEncrypt, hDecrypt⟩
-  have hLeak : E.LeakagePPT :=
-    ⟨.const true, by realize_ppt [E], fun _ _ _ => rfl, fun _ m _ => by simp [E]⟩
-  have hval : E.validPair = fun _ _ m₀ m₁ => m₀.length == m₁.length := by
-    funext _ _ m₀ m₁
-    simp only [WordPKEScheme.validPair, E, Bool.true_and]
-    rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
-    exact ⟨fun h => by simpa using congrArg List.length h, fun h => by rw [h]⟩
-  exact emulatesOn_pkeProtocol_admissibleTesters hPPT hLeak hCorr (hval ▸ hCCA) control
+  exact emulatesOn_pkeProtocol_admissibleTesters hPPT
+    (wordPKEScheme_leakagePPT (keyGen := keyGen) (encrypt := encrypt) (decrypt := decrypt)) hCorr
+    ((wordPKEScheme_validPair (keyGen := keyGen) (encrypt := encrypt) (decrypt := decrypt)) ▸ hCCA)
+    control
 
 /-! ### Standard-model instantiation: multiplicative Cramer–Shoup -/
 
