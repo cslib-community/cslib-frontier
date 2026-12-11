@@ -30,8 +30,9 @@ so the existing correspondence constructions use the same rules.
 * `Cslib.PostCorrespondence.Domino.exists_rewrites_iff_isInfix`: a domino is applicable to a word
   iff its top occurs as an infix.
 * `Cslib.PostCorrespondence.Domino.rewrites_map_append_iff`,
-  `Cslib.PostCorrespondence.Domino.isInfix_map_append_iff`: rewriting and applicability of a
-  mapped nonempty-top domino against a mapped word followed by a disjoint suffix.
+  `Cslib.PostCorrespondence.Domino.isInfix_map_append_iff`,
+  `Cslib.PostCorrespondence.Domino.isInfix_map_iff`: rewriting and applicability of a mapped domino
+  against a mapped word (optionally followed by a disjoint suffix).
 * `Cslib.PostCorrespondence.Rewrites.append_left`,
   `Cslib.PostCorrespondence.Rewrites.append_right`: single rewriting steps are closed under
   prepending and appending arbitrary words.
@@ -84,6 +85,21 @@ theorem Rewrites.append_right {d : Domino α} {u v : List α} (h : d.Rewrites u 
     d.Rewrites (u ++ w) (v ++ w) := by
   obtain ⟨p, s, rfl, rfl⟩ := h
   exact ⟨p, s ++ w, by simp only [List.append_assoc], by simp only [List.append_assoc]⟩
+
+/-- If `a` does not occur in `d.top`, any rewriting step by `d` preserves membership of `a`. -/
+theorem Rewrites.mem_of_notMem_top {d : Domino α} {u v : List α} {a : α}
+    (ha : a ∉ d.top) (h : d.Rewrites u v) (hu : a ∈ u) : a ∈ v := by
+  obtain ⟨p, s, rfl, rfl⟩ := h
+  rcases List.mem_append.mp hu with hpt | hs
+  · exact List.mem_append_left _
+      (List.mem_append_left _ ((List.mem_append.mp hpt).resolve_right ha))
+  · exact List.mem_append_right _ hs
+
+/-- If a singleton-top domino `[a] → rhs` rewrites `u`, then `a ∈ u`. -/
+theorem Rewrites.mem_of_top_singleton {a : α} {rhs u v : List α}
+    (h : (Domino.mk [a] rhs).Rewrites u v) : a ∈ u := by
+  obtain ⟨p, s, rfl, -⟩ := h
+  simp
 
 /-- A domino can rewrite `u` iff `d.top` occurs as a contiguous factor (infix) of `u`. -/
 theorem exists_rewrites_iff_isInfix (d : Domino α) (u : List α) :
@@ -156,15 +172,19 @@ theorem rewrites_map_append_iff {f : α → β} (hf : Function.Injective f) {d :
 /-- Under the same disjoint-suffix hypotheses, `d.map f` is applicable to `u.map f ++ z` iff `d` is
 applicable to `u`. -/
 theorem isInfix_map_append_iff {f : α → β} (hf : Function.Injective f) {d : Domino α}
-    (hd : d.top ≠ []) {u : List α} {z : List β} (hz : ∀ b ∈ z, b ∉ Set.range f) :
+    {u : List α} {z : List β} (hz : ∀ b ∈ z, b ∉ Set.range f) :
     (d.map f).top.IsInfix (u.map f ++ z) ↔ d.top.IsInfix u := by
-  rw [← exists_rewrites_iff_isInfix, ← exists_rewrites_iff_isInfix]
-  constructor
-  · rintro ⟨w, hw⟩
-    obtain ⟨v, hv, -⟩ := (rewrites_map_append_iff hf hd hz).mp hw
-    exact ⟨v, hv⟩
-  · rintro ⟨v, hv⟩
-    exact ⟨v.map f ++ z, (rewrites_map_append_iff hf hd hz).mpr ⟨v, hv, rfl⟩⟩
+  by_cases hd : d.top = []
+  · simp [hd]
+  · rw [← exists_rewrites_iff_isInfix, ← exists_rewrites_iff_isInfix]
+    exact ⟨fun ⟨_, hw⟩ => let ⟨v, hv, _⟩ := (rewrites_map_append_iff hf hd hz).mp hw; ⟨v, hv⟩,
+      fun ⟨v, hv⟩ => ⟨v.map f ++ z, (rewrites_map_append_iff hf hd hz).mpr ⟨v, hv, rfl⟩⟩⟩
+
+/-- If `f` is injective, `(d.map f).top` occurs as an infix of `u.map f` iff `d.top` occurs as an
+infix of `u`. -/
+theorem isInfix_map_iff {f : α → β} (hf : Function.Injective f) {d : Domino α} {u : List α} :
+    (d.map f).top.IsInfix (u.map f) ↔ d.top.IsInfix u := by
+  simpa using isInfix_map_append_iff hf (d := d) (u := u) (z := []) (by simp)
 
 /-- If `a` occurs neither in `p` nor in `q`, then replacing `[a]` by `rhs` in `p ++ [a] ++ q`
 uniquely produces `p ++ rhs ++ q`. -/
@@ -188,6 +208,11 @@ theorem rewrites_unique_elem {a : α} {p q rhs v : List α} (hp : a ∉ p) (hq :
     | cons x xs =>
       simp only [List.cons_append, List.cons.injEq] at hsc
       exact (hp (by simp [hsc.1])).elim
+
+/-- Replacing `[a]` by `rhs` in the singleton word `[a]` uniquely yields `rhs`. -/
+theorem rewrites_singleton_self {a : α} {rhs v : List α}
+    (hrew : (Domino.mk [a] rhs).Rewrites [a] v) : v = rhs := by
+  simpa using rewrites_unique_elem List.not_mem_nil List.not_mem_nil (by simpa using hrew)
 
 end Domino
 

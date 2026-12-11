@@ -14,8 +14,8 @@ public import CslibFrontier.Computability.Languages.ControlledGrammar.RegularCon
 
 This module formalizes context-condition control of derivations—kept separate from rule-sequence
 control (`RegularControl`) and parallel rules (`Parallel`)—following
-[Dassow, Păun, and Salomaa, Section 2][DassowPaunSalomaa1997] (see also
-[Dassow and Păun, Chapter 1][DassowPaun1989]).
+[Dassow, Păun, and Salomaa][DassowPaunSalomaa1997] (see also
+[Dassow and Păun][DassowPaun1989]).
 
 A `Cslib.Language.RandomContextRule` pairs a context-free production `A → w` with a finite
 permitting set `Q` and a finite forbidding set `R` of nonterminals. Applying the rule to
@@ -60,7 +60,7 @@ open Cslib.PostCorrespondence
 variable {T N : Type*}
 
 /-- A random context rule: a context-free production together with finite permitting and
-forbidding sets of nonterminals [Dassow, Păun, and Salomaa, Section 2][DassowPaunSalomaa1997]. -/
+forbidding sets of nonterminals [Dassow, Păun, and Salomaa][DassowPaunSalomaa1997]. -/
 structure RandomContextRule (T N : Type*) where
   /-- The underlying context-free production `A → w`. -/
   rule : ContextFreeRule T N
@@ -95,7 +95,7 @@ theorem rewrites_empty_iff (r : ContextFreeRule T N) {u v : List (Symbol T N)} :
 end RandomContextRule
 
 /-- A random context grammar over terminal alphabet `T`
-[Dassow, Păun, and Salomaa, Section 2][DassowPaunSalomaa1997]. -/
+[Dassow, Păun, and Salomaa][DassowPaunSalomaa1997]. -/
 structure RandomContextGrammar (T : Type*) where
   /-- The nonterminal alphabet. -/
   NT : Type
@@ -211,7 +211,7 @@ private noncomputable abbrev rcToMat (G : RandomContextGrammar T) :
     · exact ⟨.mark, List.mem_singleton_self _⟩
 
 /-- Translate a random context grammar into an equivalent context-free matrix grammar
-[Dassow and Păun, Chapter 1][DassowPaun1989]: each rule `(A → w, Q, R)` becomes the matrix
+[Dassow and Păun][DassowPaun1989]: each rule `(A → w, Q, R)` becomes the matrix
 `[A → mark, (B → B)_{B ∈ Q}, (C → trap)_{C ∈ R}, mark → w]` with appearance checking only on the
 forbidding checks `C → trap`. -/
 noncomputable def RandomContextGrammar.toMatrixGrammar (G : RandomContextGrammar T) :
@@ -265,6 +265,18 @@ private lemma rcPermChecks_appliesList_iff {N : Type} (bs : List N)
       refine ⟨y, Or.inl ⟨p, s, by simpa [List.append_assoc] using hps,
         by simpa [List.append_assoc] using hps⟩, hrest, rfl⟩
 
+private lemma mem_rcMarked_iff {N : Type} {p q : List (Symbol T N)} {A : N} :
+    Symbol.nonterminal (RCToMatNT.sym A) ∈
+        p.map (Symbol.mapNT RCToMatNT.sym) ++ [.nonterminal .mark] ++
+          q.map (Symbol.mapNT RCToMatNT.sym) ↔
+      Symbol.nonterminal A ∈ p ++ q := by
+  have hinj := Symbol.mapNT_injective (T := T) (RCToMatNT.sym_injective (N := N))
+  have hmap (l : List (Symbol T N)) :
+      Symbol.nonterminal (RCToMatNT.sym A) ∈ l.map (Symbol.mapNT RCToMatNT.sym) ↔
+        Symbol.nonterminal A ∈ l := by
+    rw [← Symbol.mapNT_nonterminal, List.mem_map_of_injective hinj]
+  simp [hmap]
+
 private lemma rcForbChecks_appliesList_trap_or_ok {N : Type} (cs : List N)
     {x y : List (Symbol T (RCToMatNT N))}
     (h : MatrixStep.AppliesList
@@ -276,39 +288,15 @@ private lemma rcForbChecks_appliesList_trap_or_ok {N : Type} (cs : List N)
     obtain rfl := MatrixStep.appliesList_nil_iff.mp h
     exact Or.inr ⟨by simp, rfl⟩
   | cons C cs ih =>
-    rw [List.map_cons, MatrixStep.appliesList_cons_iff] at h
-    obtain ⟨z, hz, hrest⟩ := h
+    obtain ⟨z, hz, hrest⟩ := MatrixStep.appliesList_cons_iff.mp (by simpa using h)
     rcases hz with ⟨p, s, rfl, rfl⟩ | ⟨-, hni, rfl⟩
     · left
-      -- Once `.trap` enters `z`, every remaining check in `cs` has LHS `.sym _ ≠ .trap`,
-      -- so `.trap` stays in `y`.
-      have hstay : ∀ (ds : List N) (u v : List (Symbol T (RCToMatNT N))),
-          Symbol.nonterminal RCToMatNT.trap ∈ u →
-          MatrixStep.AppliesList
-            (ds.map fun D => ⟨⟨[.nonterminal (.sym D)], [.nonterminal .trap]⟩, true⟩) u v →
-          Symbol.nonterminal RCToMatNT.trap ∈ v := by
-        intro ds
-        induction ds with
-        | nil =>
-          intro u v hu hnil
-          exact (MatrixStep.appliesList_nil_iff.mp hnil) ▸ hu
-        | cons D ds ihd =>
-          intro u v hu hcons
-          rw [List.map_cons, MatrixStep.appliesList_cons_iff] at hcons
-          obtain ⟨w, hw, hwv⟩ := hcons
-          apply ihd w v _ hwv
-          rcases hw with ⟨p', s', rfl, rfl⟩ | ⟨-, -, rfl⟩
-          · simp only [List.mem_append, List.mem_singleton] at hu ⊢
-            rcases hu with (hp | hne) | hs
-            · exact Or.inl (Or.inl hp)
-            · cases hne
-            · exact Or.inr hs
-          · exact hu
-      exact hstay cs _ y (by simp) hrest
+      refine hrest.mem_of_notMem_top (fun s hs => ?_) (by simp)
+      obtain ⟨D, -, rfl⟩ := List.mem_map.mp hs
+      simp
     · rcases ih hrest with htrap | ⟨hcs, rfl⟩
       · exact Or.inl htrap
-      · refine Or.inr ⟨?_, rfl⟩
-        intro D hD
+      · refine Or.inr ⟨fun D hD => ?_, rfl⟩
         rcases List.mem_cons.mp hD with rfl | hmem
         · exact fun hm => hni ((List.singleton_infix_iff _ _).mpr hm)
         · exact hcs D hmem
@@ -333,37 +321,9 @@ private lemma rcToMat_trap_preserved (G : RandomContextGrammar T)
   classical
   obtain ⟨m, hm, happ⟩ := h
   obtain ⟨r, -, rfl⟩ := Finset.mem_image.mp hm
-  have hstep_pres : ∀ s ∈ rcRuleMatrix r, ∀ u v,
-      s.Applies u v → Symbol.nonterminal RCToMatNT.trap ∈ u →
-      Symbol.nonterminal RCToMatNT.trap ∈ v := by
-    intro s hs u v happ hu
-    rcases happ with ⟨p, q, rfl, rfl⟩ | ⟨-, -, rfl⟩
-    · have hnot : Symbol.nonterminal (T := T) (RCToMatNT.trap (N := G.NT)) ∉ s.rule.top := by
-        simp only [rcRuleMatrix, List.mem_append, List.mem_singleton, List.mem_map] at hs
-        rcases hs with ((rfl | ⟨B, -, rfl⟩) | ⟨C, -, rfl⟩) | rfl <;> simp
-      simp only [List.mem_append] at hu ⊢
-      rcases hu with (hp | htop) | hq
-      · exact Or.inl (Or.inl hp)
-      · exact (hnot htop).elim
-      · exact Or.inr hq
-    · exact hu
-  have hlist : ∀ ms : List (MatrixStep T (RCToMatNT G.NT)),
-      (∀ s ∈ ms, ∀ u v, s.Applies u v → Symbol.nonterminal RCToMatNT.trap ∈ u →
-        Symbol.nonterminal RCToMatNT.trap ∈ v) →
-      ∀ u v, MatrixStep.AppliesList ms u v → Symbol.nonterminal RCToMatNT.trap ∈ u →
-      Symbol.nonterminal RCToMatNT.trap ∈ v := by
-    intro ms
-    induction ms with
-    | nil =>
-      intro _ u v hnil hu
-      exact (MatrixStep.appliesList_nil_iff.mp hnil) ▸ hu
-    | cons s ms ih =>
-      intro hpres u v hcons hu
-      rw [MatrixStep.appliesList_cons_iff] at hcons
-      obtain ⟨w, hw, hrest⟩ := hcons
-      exact ih (fun s' hs' => hpres s' (List.mem_cons_of_mem _ hs')) w v hrest
-        (hpres s List.mem_cons_self u w hw hu)
-  exact hlist (rcRuleMatrix r) hstep_pres x y happ hx
+  refine happ.mem_of_notMem_top (fun s hs => ?_) hx
+  simp only [rcRuleMatrix, List.mem_append, List.mem_singleton, List.mem_map] at hs
+  rcases hs with ((rfl | ⟨B, -, rfl⟩) | ⟨C, -, rfl⟩) | rfl <;> simp
 
 private lemma rcToMat_step_preserves (G : RandomContextGrammar T)
     {x y : List (Symbol T (RCToMatNT G.NT))}
@@ -378,65 +338,32 @@ private lemma rcToMat_step_preserves (G : RandomContextGrammar T)
   · obtain ⟨m, hm, happ⟩ := hstep
     obtain ⟨r, hr, rfl⟩ := Finset.mem_image.mp hm
     unfold rcRuleMatrix at happ
-    rw [MatrixStep.appliesList_append_iff] at happ
-    obtain ⟨z₃, h123, h4⟩ := happ
-    rw [MatrixStep.appliesList_append_iff] at h123
-    obtain ⟨z₂, h12, h3⟩ := h123
-    rw [MatrixStep.appliesList_append_iff] at h12
-    obtain ⟨z₁, h1, h2⟩ := h12
-    rw [MatrixStep.appliesList_singleton_iff] at h1 h4
+    simp only [MatrixStep.appliesList_append_iff, MatrixStep.appliesList_singleton_iff] at happ
+    obtain ⟨z₃, ⟨z₂, ⟨z₁, h1, h2⟩, h3⟩, h4⟩ := happ
     rcases h1 with ⟨p', q', hu, rfl⟩ | ⟨hf, -⟩
-    · have hlift_inj : Function.Injective (Symbol.mapNT (T := T) (RCToMatNT.sym (N := G.NT))) :=
-        Symbol.mapNT_injective RCToMatNT.sym_injective
+    · have hlift_inj := Symbol.mapNT_injective (T := T) (RCToMatNT.sym_injective (N := G.NT))
       rw [List.append_assoc, List.map_eq_append_iff] at hu
       obtain ⟨p, rest, rfl, rfl, hrest⟩ := hu
       rw [List.map_eq_append_iff] at hrest
       obtain ⟨mid, q, rfl, hmid, rfl⟩ := hrest
-      have hmid_eq : mid = [.nonterminal r.rule.input] := by
-        have : mid.map (Symbol.mapNT RCToMatNT.sym) =
-            ([.nonterminal r.rule.input] : List (Symbol T G.NT)).map (Symbol.mapNT RCToMatNT.sym) :=
-          by simpa using hmid
-        exact List.map_injective_iff.mpr hlift_inj this
+      have hmid_eq : mid = [.nonterminal r.rule.input] :=
+        List.map_injective_iff.mpr hlift_inj (by simpa using hmid)
       subst hmid_eq
       obtain ⟨hperm_ok, rfl⟩ := (rcPermChecks_appliesList_iff _).mp h2
       rcases rcForbChecks_appliesList_trap_or_ok _ h3 with htrap | ⟨hforb_ok, rfl⟩
-      · left
-        rcases h4 with ⟨p'', q'', hz3, rfl⟩ | ⟨hf, -⟩
-        · rw [hz3] at htrap
-          simp only [List.mem_append, List.mem_singleton] at htrap ⊢
-          rcases htrap with (hp | hne) | hq
-          · exact Or.inl (Or.inl hp)
-          · cases hne
-          · exact Or.inr hq
-        · cases hf
+      · exact Or.inl (h4.mem_of_notMem_top (by simp) htrap)
       · rcases h4 with hrew4 | ⟨hf, -⟩
         · have hmark_notMem (l : List (Symbol T G.NT)) :
               Symbol.nonterminal (T := T) (RCToMatNT.mark (N := G.NT)) ∉
-                l.map (Symbol.mapNT RCToMatNT.sym) := by
-            intro hm'
-            obtain ⟨sym, -, hsym⟩ := List.mem_map.mp hm'
-            exact Symbol.nonterminal_notMem_range_mapNT (by rintro ⟨_, h⟩; cases h) ⟨sym, hsym⟩
+                l.map (Symbol.mapNT RCToMatNT.sym) := fun hm' =>
+            let ⟨sym, _, hsym⟩ := List.mem_map.mp hm'
+            Symbol.nonterminal_notMem_range_mapNT (by rintro ⟨_, h⟩; cases h) ⟨sym, hsym⟩
           have hy := Domino.rewrites_unique_elem (hmark_notMem p) (hmark_notMem q) hrew4
-          right
-          refine ⟨p ++ r.rule.output ++ q, hder.tail ⟨r, hr, p, q, by simp [List.append_assoc], rfl,
-            ?_, ?_⟩, by simpa [List.append_assoc] using hy⟩
-          · intro A hA
-            have hm' := hperm_ok A (Finset.mem_toList.mpr hA)
-            simp only [List.mem_append, List.mem_singleton, List.mem_map] at hm'
-            rcases hm' with (⟨x, hx, hxe⟩ | hne) | ⟨x, hx, hxe⟩
-            · have : x = .nonterminal A := hlift_inj hxe
-              subst this
-              exact List.mem_append_left _ hx
-            · cases hne
-            · have : x = .nonterminal A := hlift_inj hxe
-              subst this
-              exact List.mem_append_right _ hx
-          · intro B hB hmem
-            apply hforb_ok B (Finset.mem_toList.mpr hB)
-            simp only [List.mem_append] at hmem ⊢
-            rcases hmem with hp | hq
-            · exact Or.inl (Or.inl (List.mem_map_of_mem hp))
-            · exact Or.inr (List.mem_map_of_mem hq)
+          exact Or.inr ⟨p ++ r.rule.output ++ q,
+            hder.tail ⟨r, hr, p, q, by simp [List.append_assoc], rfl,
+              fun A hA => mem_rcMarked_iff.mp (hperm_ok A (Finset.mem_toList.mpr hA)),
+              fun B hB hm => hforb_ok B (Finset.mem_toList.mpr hB) (mem_rcMarked_iff.mpr hm)⟩,
+            by simpa [List.append_assoc] using hy⟩
         · cases hf
     · cases hf
 
@@ -453,46 +380,24 @@ private lemma rcToMat_complete (G : RandomContextGrammar T) {v : List (Symbol T 
     (rcToMat G).Derives ([.nonterminal G.initial].map (Symbol.mapNT RCToMatNT.sym))
       (v.map (Symbol.mapNT RCToMatNT.sym)) := by
   classical
-  have hlift_inj : Function.Injective (Symbol.mapNT (T := T) (RCToMatNT.sym (N := G.NT))) :=
-    Symbol.mapNT_injective RCToMatNT.sym_injective
   induction hder with
   | refl => exact .refl
   | @tail u v _ hstep ih =>
     obtain ⟨r, hr, p, q, rfl, rfl, hperm, hforb⟩ := hstep
     refine ih.tail ⟨rcRuleMatrix r, Finset.mem_image_of_mem _ hr, ?_⟩
     unfold rcRuleMatrix
-    rw [MatrixStep.appliesList_append_iff]
-    refine ⟨p.map (Symbol.mapNT RCToMatNT.sym) ++ [.nonterminal .mark] ++
-        q.map (Symbol.mapNT RCToMatNT.sym), ?_, ?_⟩
-    · rw [MatrixStep.appliesList_append_iff]
-      refine ⟨p.map (Symbol.mapNT RCToMatNT.sym) ++ [.nonterminal .mark] ++
-          q.map (Symbol.mapNT RCToMatNT.sym), ?_, ?_⟩
-      · rw [MatrixStep.appliesList_append_iff]
-        refine ⟨p.map (Symbol.mapNT RCToMatNT.sym) ++ [.nonterminal .mark] ++
-            q.map (Symbol.mapNT RCToMatNT.sym), ?_, ?_⟩
-        · exact MatrixStep.appliesList_singleton_iff.mpr
-            (Or.inl ⟨p.map (Symbol.mapNT RCToMatNT.sym), q.map (Symbol.mapNT RCToMatNT.sym),
-              by simp [List.append_assoc], rfl⟩)
-        · refine (rcPermChecks_appliesList_iff _).mpr ⟨fun B hB => ?_, rfl⟩
-          have hmem := hperm B (Finset.mem_toList.mp hB)
-          simp only [List.mem_append] at hmem ⊢
-          rcases hmem with hp | hq
-          · exact Or.inl (Or.inl (List.mem_map_of_mem hp))
-          · exact Or.inr (List.mem_map_of_mem hq)
-      · refine rcForbChecks_appliesList_of_notMem _ fun C hC hmem => ?_
-        apply hforb C (Finset.mem_toList.mp hC)
-        simp only [List.mem_append, List.mem_singleton, List.mem_map] at hmem
-        rcases hmem with (⟨x, hx, hxe⟩ | hne) | ⟨x, hx, hxe⟩
-        · have : x = .nonterminal C := hlift_inj hxe
-          subst this
-          exact List.mem_append_left _ hx
-        · cases hne
-        · have : x = .nonterminal C := hlift_inj hxe
-          subst this
-          exact List.mem_append_right _ hx
-    · exact MatrixStep.appliesList_singleton_iff.mpr
-        (Or.inl ⟨p.map (Symbol.mapNT RCToMatNT.sym), q.map (Symbol.mapNT RCToMatNT.sym),
-          rfl, by simp [List.append_assoc]⟩)
+    simp only [MatrixStep.appliesList_append_iff, MatrixStep.appliesList_singleton_iff]
+    let marked := p.map (Symbol.mapNT RCToMatNT.sym) ++ [.nonterminal .mark] ++
+      q.map (Symbol.mapNT RCToMatNT.sym)
+    refine ⟨marked, ⟨marked, ⟨marked, ?_, ?_⟩, ?_⟩, ?_⟩
+    · exact Or.inl ⟨p.map (Symbol.mapNT RCToMatNT.sym), q.map (Symbol.mapNT RCToMatNT.sym),
+        by simp [List.append_assoc], rfl⟩
+    · exact (rcPermChecks_appliesList_iff _).mpr
+        ⟨fun B hB => mem_rcMarked_iff.mpr (hperm B (Finset.mem_toList.mp hB)), rfl⟩
+    · exact rcForbChecks_appliesList_of_notMem _ fun C hC hmem =>
+        hforb C (Finset.mem_toList.mp hC) (mem_rcMarked_iff.mp hmem)
+    · exact Or.inl ⟨p.map (Symbol.mapNT RCToMatNT.sym), q.map (Symbol.mapNT RCToMatNT.sym),
+        rfl, by simp [List.append_assoc]⟩
 
 /-- `RandomContextGrammar.toMatrixGrammar` preserves the generated language. -/
 @[simp] theorem RandomContextGrammar.toMatrixGrammar_language (G : RandomContextGrammar T) :
@@ -517,7 +422,7 @@ private lemma rcToMat_complete (G : RandomContextGrammar T) {v : List (Symbol T 
 
 /-- Every random context language is a context-free matrix language with appearance checking
 (`L(RC, CF) ⊆ L(M, CF, ac)`)
-[Dassow, Păun, and Salomaa, Section 2][DassowPaunSalomaa1997]. -/
+[Dassow, Păun, and Salomaa][DassowPaunSalomaa1997]. -/
 theorem IsRandomContext.isMatrixCFAC {L : _root_.Language T} (h : IsRandomContext L) :
     IsMatrixCFAC L := by
   obtain ⟨G, rfl⟩ := h
@@ -525,7 +430,7 @@ theorem IsRandomContext.isMatrixCFAC {L : _root_.Language T} (h : IsRandomContex
 
 /-- Every permitting-only random context language is a context-free matrix language without
 appearance checking (`L(pRC, CF) ⊆ L(M, CF)`)
-[Dassow, Păun, and Salomaa, Section 2][DassowPaunSalomaa1997]. -/
+[Dassow, Păun, and Salomaa][DassowPaunSalomaa1997]. -/
 theorem IsPermittingRandomContext.isMatrixCF {L : _root_.Language T}
     (h : IsPermittingRandomContext L) : IsMatrixCF L := by
   obtain ⟨G, hperm, rfl⟩ := h

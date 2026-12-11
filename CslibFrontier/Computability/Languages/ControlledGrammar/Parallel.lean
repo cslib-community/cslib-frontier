@@ -16,40 +16,49 @@ import Mathlib.Tactic.IntervalCases
 
 This module formalizes parallel rewriting regimes—kept separate from rule-sequence control
 (`RegularControl`) and context conditions (`RandomContext`)—following
-[Dassow, Păun, and Salomaa, Section 2][DassowPaunSalomaa1997] (see also
-[Dassow and Păun, Chapter 1][DassowPaun1989]):
+[Dassow, Păun, and Salomaa][DassowPaunSalomaa1997] (see also
+[Dassow and Păun][DassowPaun1989]):
 
 * **Indian parallel rewriting** (`ContextFreeRule.IndianParallelStep`): applying a context-free
   rule `A → w` replaces *every* occurrence of `A` in the sentential form simultaneously
   (requiring at least one occurrence of `A`).
 * **Russian parallel grammars** (`Cslib.Language.RussianParallelGrammar`): productions are
-  partitioned into sequential rules (rewriting one occurrence) and parallel rules (rewriting all
+  split into sequential rules (rewriting one occurrence) and parallel rules (rewriting all
   occurrences of the left-hand side simultaneously).
 
 ## Main definitions
 
 * `Cslib.Language.ReplaceAll`: simultaneous replacement of every occurrence of a symbol in a list
   by a word (defined without decidable equality).
-* `ContextFreeRule.IndianParallelStep`, `ContextFreeGrammar.indianParallelLanguage`: Indian
-  parallel derivation semantics for any Mathlib `ContextFreeGrammar`.
+* `ContextFreeRule.IndianParallelStep`, `ContextFreeGrammar.indianParallelLanguage`,
+  `Cslib.Language.IsIndianParallel`: Indian parallel derivation semantics and language family for
+  Mathlib `ContextFreeGrammar`s.
 * `ContextFreeGrammar.IsLinear`: context-free grammars whose rule right-hand sides contain at
   most one nonterminal.
-* `Cslib.Language.RussianParallelGrammar`, `Cslib.Language.RussianParallelGrammar.language`:
-  Russian parallel grammars combining sequential and Indian parallel rules.
+* `Cslib.Language.RussianParallelGrammar`, `Cslib.Language.RussianParallelGrammar.language`,
+  `Cslib.Language.IsRussianParallel`: Russian parallel grammars combining sequential and Indian
+  parallel rules, and their language family.
 
 ## Main results
 
-* `Cslib.Language.RussianParallelGrammar.language_of_parallelRules_empty`: when no parallel rules
-  are present, Russian parallel semantics reduces to Mathlib's `ContextFreeGrammar.language`.
+* `Cslib.Language.RussianParallelGrammar.language_of_parallelRules_empty`,
+  `Cslib.Language.RussianParallelGrammar.language_of_sequentialRules_empty`: specializing a
+  Russian parallel grammar to empty parallel or sequential rule sets recovers ordinary context-free
+  or Indian parallel languages.
+* `Cslib.Language.IsIndianParallel.isRussianParallel`,
+  `Cslib.Language.isRussianParallel_of_isContextFree`: every Indian parallel language and every
+  context-free language is a Russian parallel language (`L(IP, CF) ⊆ L(RP, CF)` and
+  `L(CF) ⊆ L(RP, CF)`).
 * `ContextFreeRule.indianParallelStep_iff_rewrites_of_count_le_one`: when `r.input` occurs at
   most once, Indian parallel rewriting coincides with ordinary context-free rewriting.
 * `ContextFreeGrammar.indianParallelLanguage_eq_language_of_isLinear`: on every linear
   context-free grammar, Indian parallel derivation generates the exact same language as
   unconstrained context-free derivation.
 * `Cslib.Language.powerOfTwoGrammar_indianParallelLanguage`,
-  `Cslib.Language.powerOfTwoGrammar_language`: the two-rule grammar `S → S S`, `S → a` generates
-  `{a^(2^n) | n : ℕ}` under Indian parallel semantics versus `{a^k | k ≥ 1}` under unconstrained
-  context-free semantics.
+  `Cslib.Language.powerOfTwoGrammar_language`, `Cslib.Language.isIndianParallel_powerOfTwo`:
+  the two-rule grammar `S → S S`, `S → a` generates `{a^(2^n) | n : ℕ}` under Indian parallel
+  semantics (witnessing `IsIndianParallel`, hence `IsRussianParallel`) versus `{a^k | k ≥ 1}`
+  under unconstrained context-free semantics.
 
 ## References
 
@@ -159,7 +168,7 @@ open Cslib.Language
 
 /-- One Indian parallel step by context-free rule `r`: `r.input` occurs at least once in `u` and
 every occurrence of `r.input` in `u` is replaced simultaneously by `r.output`
-[Dassow, Păun, and Salomaa, Section 2][DassowPaunSalomaa1997]. -/
+[Dassow, Păun, and Salomaa][DassowPaunSalomaa1997]. -/
 @[expose] def ContextFreeRule.IndianParallelStep (r : ContextFreeRule T N)
     (u v : List (Symbol T N)) : Prop :=
   Symbol.nonterminal r.input ∈ u ∧ ReplaceAll (.nonterminal r.input) r.output u v
@@ -216,26 +225,9 @@ abbrev ContextFreeGrammar.IndianParallelDerives (g : ContextFreeGrammar T) :
 private lemma count_nonterminal_le_nonterminalCount [DecidableEq T] [DecidableEq N]
     (u : List (Symbol T N)) (A : N) :
     u.count (Symbol.nonterminal A) ≤ nonterminalCount u := by
-  induction u with
-  | nil => simp
-  | cons s u ih =>
-    cases s with
-    | terminal a =>
-      have hbeq : ((Symbol.terminal a : Symbol T N) == .nonterminal A) = false :=
-        beq_eq_false_iff_ne.mpr (by intro h; cases h)
-      rw [List.count_cons, hbeq]
-      simpa [nonterminalCount] using ih
-    | nonterminal B =>
-      by_cases h : B = A
-      · subst h
-        rw [List.count_cons_self]
-        simp only [nonterminalCount, List.countP_cons, ↓reduceIte]
-        exact Nat.add_le_add_right ih 1
-      · have hbeq : ((Symbol.nonterminal B : Symbol T N) == .nonterminal A) = false :=
-          beq_eq_false_iff_ne.mpr (fun he => h (Symbol.nonterminal.inj he))
-        rw [List.count_cons, hbeq]
-        simp only [nonterminalCount, List.countP_cons, ↓reduceIte]
-        exact ih.trans (Nat.le_succ _)
+  rw [List.count_eq_countP, nonterminalCount]
+  refine List.countP_mono_left fun s _ h => ?_
+  cases s <;> simp [beq_iff_eq] at h ⊢
 
 private lemma nonterminalCount_le_one_of_rewrites {r : ContextFreeRule T N}
     {u v : List (Symbol T N)} (hr : nonterminalCount r.output ≤ 1)
@@ -291,8 +283,8 @@ namespace Cslib.Language
 /-! ### Russian parallel grammars -/
 
 /-- A Russian parallel grammar over terminal alphabet `T`
-[Dassow, Păun, and Salomaa, Section 2][DassowPaunSalomaa1997]: context-free productions are
-partitioned into sequential rules (rewriting one occurrence) and parallel rules (Indian parallel
+[Dassow, Păun, and Salomaa][DassowPaunSalomaa1997]: context-free productions are
+split into sequential rules (rewriting one occurrence) and parallel rules (Indian parallel
 rewriting of all occurrences). -/
 structure RussianParallelGrammar (T : Type*) where
   /-- The nonterminal alphabet. -/
@@ -354,33 +346,31 @@ end RussianParallelGrammar
 @[expose] def IsRussianParallel (L : _root_.Language T) : Prop :=
   ∃ G : RussianParallelGrammar T, G.language = L
 
+/-- Every Indian parallel language is a Russian parallel language (`L(IP, CF) ⊆ L(RP, CF)`). -/
+theorem IsIndianParallel.isRussianParallel {L : _root_.Language T} (h : IsIndianParallel L) :
+    IsRussianParallel L := by
+  obtain ⟨g, rfl⟩ := h
+  exact ⟨⟨g.NT, g.initial, ∅, g.rules⟩,
+    RussianParallelGrammar.language_of_sequentialRules_empty _ rfl⟩
+
+/-- Every context-free language is a Russian parallel language (`L(CF) ⊆ L(RP, CF)`). -/
+theorem isRussianParallel_of_isContextFree {L : _root_.Language T} (h : L.IsContextFree) :
+    IsRussianParallel L := by
+  obtain ⟨g, rfl⟩ := h
+  exact ⟨⟨g.NT, g.initial, g.rules, ∅⟩,
+    RussianParallelGrammar.language_of_parallelRules_empty _ rfl⟩
+
 /-! ### Classical Indian parallel witness: `{a^(2^n)}` vs unconstrained `{a^k | k ≥ 1}` -/
 
 open Classical in
 /-- The classical two-rule grammar `S → S S`, `S → a` over terminal `a : T`
-[Dassow, Păun, and Salomaa, Section 2][DassowPaunSalomaa1997]. Under Indian parallel semantics it
+[Dassow, Păun, and Salomaa][DassowPaunSalomaa1997]. Under Indian parallel semantics it
 generates `{a^(2^n) | n : ℕ}`; under unconstrained context-free semantics it generates all
 nonempty powers `{a^k | 0 < k}`. -/
 noncomputable abbrev powerOfTwoGrammar (a : T) : ContextFreeGrammar T where
   NT := Unit
   initial := ()
   rules := {⟨(), [.nonterminal (), .nonterminal ()]⟩, ⟨(), [.terminal a]⟩}
-
-private lemma flatten_replicate_pair (x : α) (k : ℕ) :
-    (List.replicate k [x, x]).flatten = List.replicate (2 * k) x := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [List.replicate_succ, List.flatten_cons, ih]
-    have hmul : 2 * (k + 1) = (2 * k + 1) + 1 := by omega
-    rw [hmul, List.replicate_succ, List.replicate_succ]
-    rfl
-
-private lemma flatten_replicate_singleton (x : α) (k : ℕ) :
-    (List.replicate k [x]).flatten = List.replicate k x := by
-  induction k with
-  | zero => simp
-  | succ k ih => rw [List.replicate_succ, List.flatten_cons, ih, List.replicate_succ]; rfl
 
 private lemma powerOfTwoGrammar_indianParallel_inv (a : T) {x : List (Symbol T Unit)}
     (hder : (powerOfTwoGrammar a).IndianParallelDerives [.nonterminal ()] x) :
@@ -395,11 +385,10 @@ private lemma powerOfTwoGrammar_indianParallel_inv (a : T) {x : List (Symbol T U
       simpa [powerOfTwoGrammar] using hr
     rcases ih with ⟨n, rfl⟩ | ⟨n, rfl⟩
     · rcases hr' with rfl | rfl
+      · have hy := hrep.unique (ReplaceAll.replicate_self _ (List.replicate 2 _) (2 ^ n))
+        rw [List.flatten_replicate_replicate] at hy
+        exact Or.inl ⟨n + 1, by simpa [Nat.pow_succ] using hy⟩
       · have hy := hrep.unique (ReplaceAll.replicate_self _ _ (2 ^ n))
-        rw [flatten_replicate_pair] at hy
-        exact Or.inl ⟨n + 1, by simpa [Nat.pow_succ, Nat.mul_comm] using hy⟩
-      · have hy := hrep.unique (ReplaceAll.replicate_self _ _ (2 ^ n))
-        rw [flatten_replicate_singleton] at hy
         exact Or.inr ⟨n, by simpa [List.map_replicate] using hy⟩
     · simp at hmem
 
@@ -428,14 +417,20 @@ theorem powerOfTwoGrammar_indianParallelLanguage (a : T) :
         refine ih.tail ⟨⟨(), [.nonterminal (), .nonterminal ()]⟩,
           Finset.mem_insert_self _ _,
           List.mem_replicate.mpr ⟨Nat.pos_iff_ne_zero.mp (Nat.two_pow_pos k), rfl⟩, ?_⟩
-        simpa [flatten_replicate_pair, Nat.pow_succ, Nat.mul_comm] using
-          ReplaceAll.replicate_self (Symbol.nonterminal (T := T) ())
-            [.nonterminal (), .nonterminal ()] (2 ^ k)
+        have hrep := ReplaceAll.replicate_self (Symbol.nonterminal (T := T) ())
+          (List.replicate 2 (.nonterminal ())) (2 ^ k)
+        rw [List.flatten_replicate_replicate] at hrep
+        simpa [Nat.pow_succ] using hrep
     refine (hpow n).tail ⟨⟨(), [.terminal a]⟩,
       Finset.mem_insert_of_mem (Finset.mem_singleton_self _),
       List.mem_replicate.mpr ⟨Nat.pos_iff_ne_zero.mp (Nat.two_pow_pos n), rfl⟩, ?_⟩
-    simpa [flatten_replicate_singleton, List.map_replicate] using
+    simpa [List.map_replicate] using
       ReplaceAll.replicate_self (Symbol.nonterminal (T := T) ()) [.terminal a] (2 ^ n)
+
+/-- The language `{a^(2^n) | n : ℕ}` is Indian parallel (and hence Russian parallel). -/
+theorem isIndianParallel_powerOfTwo (a : T) :
+    IsIndianParallel {w : List T | ∃ n : ℕ, w = List.replicate (2 ^ n) a} :=
+  ⟨powerOfTwoGrammar a, powerOfTwoGrammar_indianParallelLanguage a⟩
 
 /-- Under ordinary unconstrained context-free derivations, `powerOfTwoGrammar a` generates all
 nonempty powers `{a^k | 0 < k}`. -/

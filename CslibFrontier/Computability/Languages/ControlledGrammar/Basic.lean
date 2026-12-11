@@ -16,7 +16,7 @@ public import Mathlib.Computability.ContextFreeGrammar
 # Labeled derivation steps for grammars with controlled derivations
 
 This module provides the shared foundation for regulated rewriting
-[Dassow, Păun, and Salomaa, Section 2][DassowPaunSalomaa1997] over Chomsky phrase-structure
+[Dassow, Păun, and Salomaa][DassowPaunSalomaa1997] over Chomsky phrase-structure
 grammars and Mathlib's `ContextFreeGrammar`:
 
 * `Cslib.Language.PhraseStructureGrammar`: finite phrase-structure (Chomsky type-0) grammars over
@@ -118,16 +118,6 @@ nonterminal. -/
 @[expose] def IsContextFree (d : Domino (Symbol T N)) : Prop :=
   ∃ A : N, d.top = [.nonterminal A]
 
-theorem IsContextFree.ne_nil {d : Domino (Symbol T N)} (h : d.IsContextFree) :
-    d.top ≠ [] := by
-  obtain ⟨A, hA⟩ := h
-  simp [hA]
-
-theorem IsContextFree.hasNonterminal {d : Domino (Symbol T N)} (h : d.IsContextFree) :
-    ∃ A : N, Symbol.nonterminal A ∈ d.top := by
-  obtain ⟨A, hA⟩ := h
-  exact ⟨A, by simp [hA]⟩
-
 theorem IsContextFree.mapNT {d : Domino (Symbol T N₁)} (h : d.IsContextFree)
     (f : N₁ → N₂) : (d.map (Symbol.mapNT f)).IsContextFree := by
   obtain ⟨A, hA⟩ := h
@@ -143,14 +133,6 @@ theorem not_rewrites_map_terminal {d : Domino (Symbol T N)}
     rw [hu]
     simp [hn]
   simp at hmem
-
-/-- A `Domino` whose left-hand side contains a nonterminal is not an infix of a terminal word. -/
-theorem not_isInfix_map_terminal {d : Domino (Symbol T N)}
-    (hd : ∃ n : N, Symbol.nonterminal n ∈ d.top) (w : List T) :
-    ¬ d.top.IsInfix (w.map Symbol.terminal) := by
-  rw [← Domino.exists_rewrites_iff_isInfix]
-  rintro ⟨v, hv⟩
-  exact not_rewrites_map_terminal hd hv
 
 end Cslib.PostCorrespondence.Domino
 
@@ -171,11 +153,6 @@ theorem toDomino_rewrites_iff (r : ContextFreeRule T N) {u v : List (Symbol T N)
     r.toDomino.Rewrites u v ↔ r.Rewrites u v := by
   rw [Domino.Rewrites, ContextFreeRule.rewrites_iff]
   rfl
-
-/-- `r.toDomino` is applicable to `u` iff `r.input` occurs in `u`. -/
-theorem toDomino_isInfix_iff (r : ContextFreeRule T N) {u : List (Symbol T N)} :
-    r.toDomino.top.IsInfix u ↔ Symbol.nonterminal r.input ∈ u :=
-  List.singleton_infix_iff _ _
 
 theorem toDomino_isContextFree (r : ContextFreeRule T N) :
     r.toDomino.IsContextFree :=
@@ -235,7 +212,7 @@ end PhraseStructureGrammar
 /-! ### Labeled grammars and labeled derivation LTS -/
 
 /-- A phrase-structure grammar with a finite alphabet of rule labels
-[Dassow, Păun, and Salomaa, Section 2][DassowPaunSalomaa1997]. Distinct labels may map to the
+[Dassow, Păun, and Salomaa][DassowPaunSalomaa1997]. Distinct labels may map to the
 same underlying rewrite rule. -/
 structure LabeledGrammar (T : Type*) where
   /-- The nonterminal alphabet. -/
