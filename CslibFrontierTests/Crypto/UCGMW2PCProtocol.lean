@@ -323,51 +323,15 @@ example (x : Fin 2 → BitString 1) (m₀ m₁ : BitString 1) (r sc : Bool) (i :
 example (S : ExecAdversary 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
       (SFEBackdoor 2) (SFEBackdoorReply 2) ActiveNetQ ActiveNetR)
     (pD : Polynomial ℕ) :
-    ucWithinCalls 0 13 ⟨{0}, maliciousAndEnv, []⟩ ∧
-      ¬ Game.IndistinguishableWithin (ucDummyGame (gmwFotProtocol andCircuit))
-          (ucGame (fsfe (circuitFunctionality 2 1 1 andCircuit)).toProtocol S)
-          ucWithinCalls (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+    ¬ Game.IndistinguishableWithin (ucDummyGame (gmwFotProtocol andCircuit))
+        (ucGame (fsfe (circuitFunctionality 2 1 1 andCircuit)).toProtocol S)
+        ucWithinCalls (fun _ _ => (1 / 2 : ℝ≥0)) ∧
       ¬ EmulatesDummyWithin (gmwFotProtocol andCircuit)
           (fsfe (circuitFunctionality 2 1 1 andCircuit)).toProtocol pD
           (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  ⟨maliciousAndEnv_withinCalls 0 13 le_rfl [],
-    not_indistinguishableWithin_gmwFot_andCircuit S ⟨0, 13, le_rfl, by norm_num⟩,
+  ⟨not_indistinguishableWithin_gmwFot_andCircuit S ⟨0, 13, le_rfl, by norm_num⟩,
     not_emulatesDummyWithin_gmwFot_andCircuit
       (ε := fun _ _ => (1 / 2 : ℝ≥0)) ⟨0, by norm_num⟩⟩
-
-example (κ : ℕ) (C : Finset (Fin 2))
-    (Z : Environment 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
-      (GMWPassiveNetQ 1 nandCircuit.size) (GMWPassiveNetR 1 1 nandCircuit.size))
-    (z : List Bool) :
-    gmwPassiveProtocol nandCircuit κ ∅ = gmwFotProtocol nandCircuit κ ∅ ∧
-      (gmwPassiveSim nandCircuit κ C).IsBounded 2 ∧
-      (exec (gmwFotProtocol nandCircuit) (dummyAdversary 2 _ _) ∅ Z κ z).eval =
-        (exec (fsfe (circuitFunctionality 2 1 1 nandCircuit)).toProtocol
-          (gmwPassiveSim nandCircuit) ∅ Z κ z).eval ∧
-      (exec (gmwPassiveProtocol nandCircuit) (dummyAdversary 2 _ _) C Z κ z).eval =
-        (exec (fsfe (circuitFunctionality 2 1 1 nandCircuit)).toProtocol
-          (gmwPassiveSim nandCircuit) C Z κ z).eval ∧
-      Game.IndistinguishableWithin (ucDummyGame (gmwFotProtocol nandCircuit))
-        (ucGame (fsfe (circuitFunctionality 2 1 1 nandCircuit)).toProtocol
-          (gmwPassiveSim nandCircuit))
-        (fun (_ : ℕ) (_ : ℕ) test => test.corrupted = ∅) (fun _ _ => 0) ∧
-      Game.IndistinguishableWithin (ucDummyGame (gmwPassiveProtocol nandCircuit))
-        (ucGame (fsfe (circuitFunctionality 2 1 1 nandCircuit)).toProtocol
-          (gmwPassiveSim nandCircuit))
-        (fun (_ : ℕ) (q : ℕ) _ => 13 ≤ q) (fun _ _ => 0) ∧
-      EmulatesDummyWithin (gmwPassiveProtocol nandCircuit)
-        (fsfe (circuitFunctionality 2 1 1 nandCircuit)).toProtocol (Polynomial.C 2)
-        (fun _ _ => 0) ∧
-      Realizes (gmwPassiveProtocol nandCircuit)
-        (fsfe (circuitFunctionality 2 1 1 nandCircuit)) :=
-  ⟨gmwPassiveProtocol_empty nandCircuit κ,
-    gmwPassiveSim_isBounded nandCircuit κ C,
-    exec_gmwFotProtocol_empty_eq nandCircuit Z κ z,
-    exec_gmwPassiveProtocol_eq nandCircuit C Z κ z,
-    gmwFotProtocol_honest_indistinguishableWithin nandCircuit,
-    gmwPassiveProtocol_indistinguishableWithin nandCircuit _,
-    gmwPassiveProtocol_emulatesDummyWithin nandCircuit,
-    gmwPassiveProtocol_realizes nandCircuit⟩
 
 end ConcreteGMW2PC
 

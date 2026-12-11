@@ -154,16 +154,8 @@ theorem exec_gmwPassiveProtocol_eq {n k : ℕ}
       IdealFunctionality.toProtocol, gmwPassiveSim, gmwPassiveProtocol, Machine.comp,
       multiHybridWrap, pkgMultiHybridWrap, gmwHybrid, sessionRouter, hetSessionRouter,
       SSP.parFinDep, corruptRouter, fot]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pi_pure, ProbComp.eval_pure, PMF.pure_bind]
-    have hinit : passiveIdealOfReal C_circ C ({}, fun _ => {}) = ({}, {}) := by
-      dsimp only [passiveIdealOfReal, passiveGateOTPending]
-      refine Prod.ext ?_ rfl
-      by_cases h1 : 1 ∈ C
-      · apply GMWPassiveSimState.ext <;> (try funext x) <;>
-          simp [h1, passiveGateOTPending, OTState.status]
-      · apply GMWPassiveSimState.ext <;> (try funext x) <;>
-          simp [h1, OTState.status]
-    rw [hinit]
+    simp only [ProbComp.eval_bind, ProbComp.eval_pi_pure, ProbComp.eval_pure, PMF.pure_bind,
+      passiveIdealOfReal_init]
   · intro s hs
     dsimp only [execMachine, Machine.init, liftAdversary, Machine.liftRight, gmwPassiveProtocol,
       Machine.comp, multiHybridWrap, pkgMultiHybridWrap, gmwHybrid, sessionRouter,

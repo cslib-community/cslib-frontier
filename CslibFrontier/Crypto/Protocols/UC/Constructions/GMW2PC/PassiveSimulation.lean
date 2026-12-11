@@ -26,14 +26,13 @@ re-exported publicly.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.GMW2PC.otSelectedBit`,
-  `Cslib.Crypto.Protocols.UC.GMW2PC.passiveGateOTPending`: pending selected OT output bit pairs
-  reconstructed from the underlying `fot Bool` session states.
 * `Cslib.Crypto.Protocols.UC.GMW2PC.passiveIdealOfReal`: state projection mapping a real
   `PassiveState` to `(GMWPassiveSimState, SFEState)`.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.GMW2PC.passiveIdealOfReal_init`: `passiveIdealOfReal` maps the initial
+  real state to the initial ideal state.
 * `Cslib.Crypto.Protocols.UC.GMW2PC.passive_step`: single-activation kernel commutation between
   `execMachine (fsfe ...) (gmwPassiveSim C_circ) κ C` and
   `corruptRouter C (gmwPassiveProtocol C_circ κ C)` under `GMWRealInv C_circ`.
@@ -48,13 +47,13 @@ open Cslib.Crypto.Protocols.MPC (circuitFunctionality)
 
 /-- Selected output bit of an `OTState Bool` once both sender messages and receiver choice are
 present (`false` beforehand). -/
-@[expose] def otSelectedBit (st : OTState Bool) : Bool :=
+private def otSelectedBit (st : OTState Bool) : Bool :=
   match st.senderMsgs, st.receiverChoice with
   | some msgs, some b => msgs.select b
   | _, _ => false
 
 /-- Reconstructed pending OT bit pair for gate `j` when simulating `1 ∈ C`. -/
-@[expose] def passiveGateOTPending {n gCount : ℕ} (s : PassiveState n gCount)
+private def passiveGateOTPending {n gCount : ℕ} (s : PassiveState n gCount)
     (j : Fin gCount) : Option BitPair :=
   if j.val < s.1.ctrl.gateDone then
     s.1.gateOTOut j
@@ -65,7 +64,7 @@ present (`false` beforehand). -/
   else none
 
 /-- State projection mapping a real `PassiveState` to `(GMWPassiveSimState, SFEState)`. -/
-@[expose] def passiveIdealOfReal {n k : ℕ}
+def passiveIdealOfReal {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (C : Finset (Fin 2))
     (s : PassiveState n C_circ.size) :
     GMWPassiveSimState n k C_circ.size × SFEState 2 (BitString n) :=
@@ -93,8 +92,20 @@ present (`false` beforehand). -/
      delivered := s.1.ctrl.delivered
      aborted := s.1.ctrl.aborted })
 
+/-- `passiveIdealOfReal` maps the initial real state to the initial ideal state. -/
+theorem passiveIdealOfReal_init {n k : ℕ}
+    (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (C : Finset (Fin 2)) :
+    passiveIdealOfReal C_circ C ({}, fun _ => {}) = ({}, {}) := by
+  dsimp only [passiveIdealOfReal, passiveGateOTPending]
+  refine Prod.ext ?_ rfl
+  by_cases h1 : 1 ∈ C
+  · apply GMWPassiveSimState.ext <;> (try funext x) <;>
+      simp [h1, passiveGateOTPending, OTState.status]
+  · apply GMWPassiveSimState.ext <;> (try funext x) <;>
+      simp [h1, OTState.status]
+
 /-- Simulated `wireShare0` agrees with real `wireShare0` whenever `0 ∈ C`. -/
-theorem passiveIdealOfReal_wireShare0 {n k : ℕ}
+private theorem passiveIdealOfReal_wireShare0 {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) {C : Finset (Fin 2)}
     (s : PassiveState n C_circ.size) (h0 : 0 ∈ C) :
     (passiveIdealOfReal C_circ C s).1.wireShare0 = s.1.wireShare0 := by
@@ -102,7 +113,7 @@ theorem passiveIdealOfReal_wireShare0 {n k : ℕ}
     ↓reduceIte]
 
 /-- Simulated `wireShare1` agrees with real `wireShare1` whenever `1 ∈ C`. -/
-theorem passiveIdealOfReal_wireShare1 {n k : ℕ}
+private theorem passiveIdealOfReal_wireShare1 {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) {C : Finset (Fin 2)}
     (s : PassiveState n C_circ.size) (h1 : 1 ∈ C) :
     (passiveIdealOfReal C_circ C s).1.wireShare1 = s.1.wireShare1 := by
@@ -110,7 +121,7 @@ theorem passiveIdealOfReal_wireShare1 {n k : ℕ}
     ↓reduceIte]
 
 /-- Simulated `extractView i` equals real `extractView C_circ i` for corrupted party `i ∈ C`. -/
-theorem passiveIdealOfReal_extractView {n k : ℕ}
+private theorem passiveIdealOfReal_extractView {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) {C : Finset (Fin 2)}
     (s : PassiveState n C_circ.size) {i : Fin 2} (hi : i ∈ C) :
     (passiveIdealOfReal C_circ C s).1.extractView i = s.1.extractView C_circ i := by
@@ -122,7 +133,7 @@ theorem passiveIdealOfReal_extractView {n k : ℕ}
 
 /-- Compatibility of `passiveIdealOfReal` with party-port step `gmwPartyStep` under `GMWRealInv`.
 -/
-theorem passiveIdealOfReal_party {n k : ℕ}
+private theorem passiveIdealOfReal_party {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (C : Finset (Fin 2))
     {s : PassiveState n C_circ.size} (hs : GMWRealInv C_circ s)
     (i : Fin 2) (inp : SFEInput (BitString n)) :
@@ -157,7 +168,7 @@ theorem passiveIdealOfReal_party {n k : ℕ}
         simp_all [gmwPartyStep, SFEState.input, sA, sF, passiveIdealOfReal]
 
 /-- Kernel step on direct party input `.inl (i, inp)`. -/
-theorem passive_step_inl {n k : ℕ}
+private theorem passive_step_inl {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (inp : SFEInput (BitString n))
     {s : PassiveState n C_circ.size} (hs : GMWRealInv C_circ s) :
@@ -179,7 +190,7 @@ theorem passive_step_inl {n k : ℕ}
     exact congrArg PMF.pure (Prod.ext h1.symm rfl)
 
 /-- Kernel step on adversary-routed party input `.inr (.inl (i, inp))`. -/
-theorem passive_step_inr_inl {n k : ℕ}
+private theorem passive_step_inr_inl {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (inp : SFEInput (BitString n))
     {s : PassiveState n C_circ.size} (hs : GMWRealInv C_circ s) :
@@ -204,7 +215,7 @@ theorem passive_step_inr_inl {n k : ℕ}
     rfl
 
 /-- Kernel step on outer `GMWNetQ.shareInput i`. -/
-theorem passive_step_outer_shareInput {n k : ℕ}
+private theorem passive_step_outer_shareInput {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) {s : PassiveState n C_circ.size} (hs : GMWRealInv C_circ s) :
     Machine.closeEval (((execMachine (fsfe (circuitFunctionality 2 n k C_circ)).toProtocol
@@ -251,7 +262,7 @@ theorem passive_step_outer_shareInput {n k : ℕ}
 
 /-- `passiveGateOTPending` is unchanged by advancing `gateDone` past a gate with `curPrep = false`
 and no recorded OT output. -/
-theorem passiveGateOTPending_advance {n gCount : ℕ} {s : PassiveState n gCount}
+private theorem passiveGateOTPending_advance {n gCount : ℕ} {s : PassiveState n gCount}
     {s1' : GMWState n gCount}
     (hgdone : s1'.ctrl.gateDone = s.1.ctrl.gateDone + 1)
     (hcp : s.1.ctrl.curPrep = false) (hcp' : s1'.ctrl.curPrep = false)
@@ -273,7 +284,7 @@ theorem passiveGateOTPending_advance {n gCount : ℕ} {s : PassiveState n gCount
     · simp only [hj1, hj2, Bool.and_false, ↓reduceIte]
 
 /-- Compatibility of `passiveIdealOfReal` with a local `.const` or `.not` gate transition. -/
-theorem passiveIdealOfReal_stepLocal {n k : ℕ}
+private theorem passiveIdealOfReal_stepLocal {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (C : Finset (Fin 2))
     {s : PassiveState n C_circ.size} (hs : GMWRealInv C_circ s) (hcp : s.1.ctrl.curPrep = false)
     (hlt : s.1.ctrl.gateDone < C_circ.size) {c₀ c₁ c₀' c₁' : Bool}
@@ -297,7 +308,7 @@ theorem passiveIdealOfReal_stepLocal {n k : ℕ}
   by_cases h0' : 0 ∈ C <;> by_cases h1' : 1 ∈ C <;> simp [h0', h1', hd, hp, h0, h1, s1']
 
 /-- Kernel step on outer `GMWNetQ.evalLocalGate`. -/
-theorem passive_step_outer_evalLocalGate {n k : ℕ}
+private theorem passive_step_outer_evalLocalGate {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
     {s : PassiveState n C_circ.size} (hs : GMWRealInv C_circ s) :
     Machine.closeEval (((execMachine (fsfe (circuitFunctionality 2 n k C_circ)).toProtocol
@@ -334,7 +345,7 @@ theorem passive_step_outer_evalLocalGate {n k : ℕ}
   all_goals rfl
 
 /-- Status-projection effect of `prepMulOT` on an unused OT pair. -/
-theorem passive_step_outer_prepMul_ot {n gCount : ℕ} {s : PassiveState n gCount}
+private theorem passive_step_outer_prepMul_ot {n gCount : ℕ} {s : PassiveState n gCount}
     {g₀ : Fin gCount}
     (hu : ∀ b : Bool, (s.2 (slot g₀ b)).senderMsgs = none ∧
       (s.2 (slot g₀ b)).receiverChoice = none)
@@ -361,7 +372,7 @@ theorem passive_step_outer_prepMul_ot {n gCount : ℕ} {s : PassiveState n gCoun
       update_simp [hjf, hjt]
 
 /-- `passiveGateOTPending` update induced by `prepMulOT`. -/
-theorem passiveGateOTPending_prepMul {n gCount : ℕ} {s : PassiveState n gCount}
+private theorem passiveGateOTPending_prepMul {n gCount : ℕ} {s : PassiveState n gCount}
     {g₀ : Fin gCount} (hg₀ : g₀.val = s.1.ctrl.gateDone)
     (hcp : s.1.ctrl.curPrep = false)
     (hu : ∀ b : Bool, (s.2 (slot g₀ b)).senderMsgs = none ∧
@@ -391,7 +402,7 @@ theorem passiveGateOTPending_prepMul {n gCount : ℕ} {s : PassiveState n gCount
     simp only [hd, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
 /-- State-projection identity for `stepPrepMulGate` paired with `prepMulOT`. -/
-theorem passive_step_outer_prepMul_eq {n k : ℕ}
+private theorem passive_step_outer_prepMul_eq {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (C : Finset (Fin 2))
     {s : PassiveState n C_circ.size} (hs : GMWRealInv C_circ s)
     (hcan : s.1.ctrl.canStepGate = true) (hlt : s.1.ctrl.gateDone < C_circ.size)
@@ -448,7 +459,7 @@ theorem passive_step_outer_prepMul_eq {n k : ℕ}
 
 /-- Kernel step on outer `GMWNetQ.prepMulGate`, using uniform OT relabeling when `0 ∉ C, 1 ∈ C`
 and dropping unused simulator coins when `C = ∅`. -/
-theorem passive_step_outer_prepMul {n k : ℕ}
+private theorem passive_step_outer_prepMul {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
     {s : PassiveState n C_circ.size} (hs : GMWRealInv C_circ s) :
     Machine.closeEval (((execMachine (fsfe (circuitFunctionality 2 n k C_circ)).toProtocol
@@ -518,7 +529,7 @@ theorem passive_step_outer_prepMul {n k : ℕ}
     rfl
 
 /-- `passiveGateOTPending` preservation across `stepFinishMulGate`. -/
-theorem passiveGateOTPending_finishMul {n gCount : ℕ} {s : PassiveState n gCount}
+private theorem passiveGateOTPending_finishMul {n gCount : ℕ} {s : PassiveState n gCount}
     {g₀ : Fin gCount} (hg₀ : g₀.val = s.1.ctrl.gateDone) (hcp : s.1.ctrl.curPrep = true)
     {ms0 ms1 : OTMessages Bool} {c0 c1 : Bool}
     (hsf : (s.2 (slot g₀ false)).senderMsgs = some ms0)
@@ -542,7 +553,7 @@ theorem passiveGateOTPending_finishMul {n gCount : ℕ} {s : PassiveState n gCou
     · simp [hjlt, hjne, show ¬ j.val < s.1.ctrl.gateDone + 1 by omega]
 
 /-- State-projection identity for delivered `stepFinishMulGate`. -/
-theorem passive_step_outer_finishMul_eq {n k : ℕ}
+private theorem passive_step_outer_finishMul_eq {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (C : Finset (Fin 2))
     {s : PassiveState n C_circ.size} (hs : GMWRealInv C_circ s)
     (hcp : s.1.ctrl.curPrep = true) (hlt : s.1.ctrl.gateDone < C_circ.size) {op : BinaryGate}
@@ -583,7 +594,7 @@ theorem passive_step_outer_finishMul_eq {n k : ℕ}
       GMWState.wireShare0, GMWState.wireShare1, masks, sA, passiveIdealOfReal]
 
 /-- Kernel step on outer `GMWNetQ.finishMulGate`. -/
-theorem passive_step_outer_finishMul {n k : ℕ}
+private theorem passive_step_outer_finishMul {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
     {s : PassiveState n C_circ.size} (hs : GMWRealInv C_circ s) :
     Machine.closeEval (((execMachine (fsfe (circuitFunctionality 2 n k C_circ)).toProtocol
@@ -634,7 +645,7 @@ theorem passive_step_outer_finishMul {n k : ℕ}
     rfl
 
 /-- State-projection identity for `GMWNetQ.deliverOutput i`. -/
-theorem passiveIdealOfReal_deliver {n k : ℕ}
+private theorem passiveIdealOfReal_deliver {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (C : Finset (Fin 2))
     {s : PassiveState n C_circ.size} {x : Fin 2 → BitString n} (hx : s.1.WireInv C_circ x)
     (hdone : s.1.ctrl.gateDone = C_circ.size) (i : Fin 2) :
@@ -660,7 +671,7 @@ theorem passiveIdealOfReal_deliver {n k : ℕ}
   all_goals rfl
 
 /-- Kernel step on outer `GMWNetQ.deliverOutput i`. -/
-theorem passive_step_outer_deliverOutput {n k : ℕ}
+private theorem passive_step_outer_deliverOutput {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) {s : PassiveState n C_circ.size} (hs : GMWRealInv C_circ s) :
     Machine.closeEval (((execMachine (fsfe (circuitFunctionality 2 n k C_circ)).toProtocol
@@ -707,7 +718,7 @@ theorem passive_step_outer_deliverOutput {n k : ℕ}
     rfl
 
 /-- Kernel step on outer `GMWNetQ.abort` and `GMWNetQ.readView`. -/
-theorem passive_step_outer_abort_readView {n k : ℕ}
+private theorem passive_step_outer_abort_readView {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
     (gq : GMWNetQ) (hgq : gq = .abort ∨ ∃ i, gq = .readView i)
     {s : PassiveState n C_circ.size} :
@@ -736,7 +747,7 @@ theorem passive_step_outer_abort_readView {n k : ℕ}
 
 /-- Updating OT session `j` while preserving `senderMsgs` and `receiverChoice` preserves
 `passiveGateOTPending`. -/
-theorem passiveGateOTPending_update_ot {n gCount : ℕ} {s : PassiveState n gCount}
+private theorem passiveGateOTPending_update_ot {n gCount : ℕ} {s : PassiveState n gCount}
     (j : Fin (2 * gCount)) {st' : OTState Bool}
     (hsm : st'.senderMsgs = (s.2 j).senderMsgs)
     (hrc : st'.receiverChoice = (s.2 j).receiverChoice) :
@@ -758,7 +769,7 @@ theorem passiveGateOTPending_update_ot {n gCount : ℕ} {s : PassiveState n gCou
     simp only [hsm_eq false, hrc_eq false, hsm_eq true, hrc_eq true]
 
 /-- Kernel step on subroutine OT network port `.inr (.inr (.sub j sq))`. -/
-theorem passive_step_sub {n k : ℕ}
+private theorem passive_step_sub {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
     (j : Fin (2 * C_circ.size)) (sq : RoutedNetQ 2 (OTInput Bool) OTBackdoor)
     {s : PassiveState n C_circ.size} :

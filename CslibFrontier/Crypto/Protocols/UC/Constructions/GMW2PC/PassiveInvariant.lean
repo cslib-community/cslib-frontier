@@ -57,7 +57,7 @@ abbrev PassiveState (n gCount : ℕ) : Type :=
   GMWState n gCount × (Fin (2 * gCount) → OTState Bool)
 
 /-- Injectivity of `slot g b` into `(g, b)`. -/
-theorem slot_eq_iff {gCount : ℕ} (g₁ g₂ : Fin gCount) (b₁ b₂ : Bool) :
+private theorem slot_eq_iff {gCount : ℕ} (g₁ g₂ : Fin gCount) (b₁ b₂ : Bool) :
     slot g₁ b₁ = slot g₂ b₂ ↔ g₁ = g₂ ∧ b₁ = b₂ := by
   constructor
   · intro h
@@ -88,7 +88,7 @@ theorem slot_false_ne_true {gCount : ℕ} (g₁ g₂ : Fin gCount) :
   cases hiff.2
 
 /-- Full `OTState Bool` transition corresponding to `fot`'s `onBackdoor` handler. -/
-@[expose] def stepOTState (q : OTBackdoor) (st : OTState Bool) : OTState Bool :=
+def stepOTState (q : OTBackdoor) (st : OTState Bool) : OTState Bool :=
   match q with
   | .query => st
   | .deliver =>
@@ -155,7 +155,7 @@ theorem stepOTState_fields (q : OTBackdoor) (st : OTState Bool) :
     | _ => (none, st)
 
 /-- Closed step of `gmwPassiveProtocol C_circ` on an unrouted party input `.inl (i, inp)`. -/
-theorem gmwPassive_closeEval_party {n k : ℕ}
+private theorem gmwPassive_closeEval_party {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (inp : SFEInput (BitString n))
     (g : GMWState n C_circ.size) (ot : Fin (2 * C_circ.size) → OTState Bool) :
@@ -199,7 +199,7 @@ theorem gmwPassive_closeEval_inr_inl {n k : ℕ}
   · exact closeEval_corruptRouter_inr_inl_notMem C _ hi _ _
 
 /-- Closed network step of an honest (`C = ∅`) `fot Bool` session. -/
-theorem fot_empty_closeEval_inr (κ : ℕ) (sq : RoutedNetQ 2 (OTInput Bool) OTBackdoor)
+private theorem fot_empty_closeEval_inr (κ : ℕ) (sq : RoutedNetQ 2 (OTInput Bool) OTBackdoor)
     (st : OTState Bool) :
     Machine.closeEval (((corruptRouter ∅ ((fot Bool).toProtocol κ ∅)).handle (.inr sq)).run st) =
       match sq with
@@ -401,7 +401,7 @@ theorem gmwRealInv_partyOutput_eq {n k : ℕ}
   · simp [hd]
 
 /-- `GMWRealInv` is preserved by `stepLocalGate`. -/
-theorem gmwRealInv_stepLocalGate {n k : ℕ}
+private theorem gmwRealInv_stepLocalGate {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k))
     {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
     (hs : GMWRealInv C_circ s) (hcan : s.1.ctrl.canStepGate = true)
@@ -440,7 +440,7 @@ theorem gmwRealInv_delivered_false_of_lt {n k : ℕ}
   omega
 
 /-- `GMWRealInv` is preserved by `stepPrepMulGate` paired with `prepMulOT`. -/
-theorem gmwRealInv_stepPrepMulGate {n k : ℕ}
+private theorem gmwRealInv_stepPrepMulGate {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k))
     {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
     (hs : GMWRealInv C_circ s) (hcan : s.1.ctrl.canStepGate = true)
@@ -495,7 +495,7 @@ theorem gmwRealInv_stepPrepMulGate {n k : ℕ}
     simp [hs0f, hs0t, hc0f, hc0t, GMWState.wireShare0, GMWState.wireShare1]
 
 /-- Setting `aborted := true` preserves `GMWRealInv`. -/
-theorem gmwRealInv_set_aborted {n k : ℕ}
+private theorem gmwRealInv_set_aborted {n k : ℕ}
     {C_circ : Circuit Boolean.signature (2 * n) (2 * k)}
     {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
     (hs : GMWRealInv C_circ s) :
@@ -507,12 +507,12 @@ theorem gmwRealInv_set_aborted {n k : ℕ}
     hs.ot_unused_ge, hs.ot_curPrep, hs.gateOTOut_ge⟩
 
 /-- Simplification identity for `OTMessages.select` on `(x, xor x y)`. -/
-theorem ot_select_xor_eq (c x y : Bool) :
+private theorem ot_select_xor_eq (c x y : Bool) :
     (if c = true then xor x y else x) = xor x (y && c) := by
   cases c <;> simp
 
 /-- `GMWRealInv` is preserved when `stepFinishMulGate` observes two delivered OT outputs. -/
-theorem gmwRealInv_stepFinishMulGate_delivered {n k : ℕ}
+private theorem gmwRealInv_stepFinishMulGate_delivered {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k))
     {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
     (hs : GMWRealInv C_circ s) (his : s.1.ctrl.inputsShared = true)
@@ -554,7 +554,7 @@ theorem receiverOutput_of_some {st : OTState Bool} {m : OTMessages Bool} {b : Bo
   simp [OTState.receiverOutput, hm, hb]
 
 /-- `GMWRealInv` is preserved by `stepFinishMulGate` across all OT status combinations. -/
-theorem gmwRealInv_stepFinishMulGate {n k : ℕ}
+private theorem gmwRealInv_stepFinishMulGate {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k))
     {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
     (hs : GMWRealInv C_circ s) (hcan : s.1.ctrl.canFinishMul = true)
@@ -584,7 +584,7 @@ theorem inputsShared_ne_true_of_inMask_none {n : ℕ} {c : GMWControl n} {i : Fi
   fin_cases i <;> simp_all [GMWControl.inputsShared]
 
 /-- Under `GMWRealInv`, missing `inMask i` forces `gateDone = 0` and `curPrep = false`. -/
-theorem gmwRealInv_gateDone_curPrep_of_inMask_none {n k : ℕ}
+private theorem gmwRealInv_gateDone_curPrep_of_inMask_none {n k : ℕ}
     {C_circ : Circuit Boolean.signature (2 * n) (2 * k)}
     {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
     (hs : GMWRealInv C_circ s) {i : Fin 2} (hnin : s.1.ctrl.inMask i = none) :
@@ -598,7 +598,7 @@ theorem gmwRealInv_gateDone_curPrep_of_inMask_none {n k : ℕ}
     exact hnot (hs.curPrep_inputsShared hcp)
 
 /-- `GMWRealInv` is preserved when sampling a fresh `inMask i` during `shareInput i`. -/
-theorem gmwRealInv_shareInput_some {n k : ℕ}
+private theorem gmwRealInv_shareInput_some {n k : ℕ}
     {C_circ : Circuit Boolean.signature (2 * n) (2 * k)}
     {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
     (hs : GMWRealInv C_circ s) (i : Fin 2)
@@ -641,7 +641,7 @@ theorem gmwRealInv_shareInput_some {n k : ℕ}
     exact ⟨⟨hp0, hp1⟩, hdone⟩
 
 /-- Pure outer `gmwHybrid` transition preserves `GMWRealInv` across `gmwPassiveProtocol`. -/
-theorem passive_keep_outer_pure_mem {n k : ℕ}
+private theorem passive_keep_outer_pure_mem {n k : ℕ}
     {C_circ : Circuit Boolean.signature (2 * n) (2 * k)} {κ : ℕ} {C : Finset (Fin 2)}
     {gq : GMWNetQ} {s : PassiveState n C_circ.size}
     (r : GMWNetR n k C_circ.size) {s1' : GMWState n C_circ.size}
@@ -661,7 +661,7 @@ theorem passive_keep_outer_pure_mem {n k : ℕ}
 
 /-- Updating OT session `j` while keeping `senderMsgs` and `receiverChoice` unchanged preserves
 `GMWRealInv`. -/
-theorem gmwRealInv_update_ot {n k : ℕ}
+private theorem gmwRealInv_update_ot {n k : ℕ}
     {C_circ : Circuit Boolean.signature (2 * n) (2 * k)}
     {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
     (hs : GMWRealInv C_circ s) (j : Fin (2 * C_circ.size)) {st' : OTState Bool}
@@ -709,7 +709,7 @@ theorem gmwRealInv_delivered_false {n k : ℕ}
   exact hnot (hs.delivered_ready j (by simpa using hd)).1
 
 /-- `GMWRealInv` is preserved by `gmwPartyStep`. -/
-theorem gmwRealInv_party {n k : ℕ}
+private theorem gmwRealInv_party {n k : ℕ}
     {C_circ : Circuit Boolean.signature (2 * n) (2 * k)}
     {s : GMWState n C_circ.size × (Fin (2 * C_circ.size) → OTState Bool)}
     (hs : GMWRealInv C_circ s) (i : Fin 2) (inp : SFEInput (BitString n)) :
@@ -730,7 +730,7 @@ theorem gmwRealInv_party {n k : ℕ}
     · exact hs
 
 /-- `prepMulGate` activation preserves `GMWRealInv`. -/
-theorem passive_keep_prepMul {n k : ℕ}
+private theorem passive_keep_prepMul {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) {κ : ℕ} {C : Finset (Fin 2)}
     {s : PassiveState n C_circ.size} (hs : GMWRealInv C_circ s)
     {y : protocolSpec 2 (SFEInput (BitString n)) (SFEOutput (BitString k))
@@ -767,7 +767,7 @@ theorem passive_keep_prepMul {n k : ℕ}
       (by dsimp only [gmwHybrid, handlePrepMulGate, StateT.run]; simp [*]) hs hy
 
 /-- `finishMulGate` activation preserves `GMWRealInv`. -/
-theorem passive_keep_finishMul {n k : ℕ}
+private theorem passive_keep_finishMul {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) {κ : ℕ} {C : Finset (Fin 2)}
     {s : PassiveState n C_circ.size} (hs : GMWRealInv C_circ s)
     {y : protocolSpec 2 (SFEInput (BitString n)) (SFEOutput (BitString k))
@@ -800,7 +800,7 @@ theorem passive_keep_finishMul {n k : ℕ}
     exact hs
 
 /-- Outer `GMWNetQ` activations preserve `GMWRealInv`. -/
-theorem passive_keep_outer {n k : ℕ}
+private theorem passive_keep_outer {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) (C : Finset (Fin 2))
     (gq : GMWNetQ) (s : PassiveState n C_circ.size) (hs : GMWRealInv C_circ s)
     (y : protocolSpec 2 (SFEInput (BitString n)) (SFEOutput (BitString k))
