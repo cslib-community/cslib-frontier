@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.Semantics
+import Cslib.Foundations.Control.Monad.IsMonadHom.List
 
 /-!
 # Evaluating oracle programs against a deterministic oracle
@@ -33,6 +34,7 @@ once the oracle's answers are fixed
 
 * `Cslib.OracleComp.evalPure_bind`, `Cslib.OracleComp.evalPure_mapM`,
   `Cslib.OracleComp.evalPure_foldlM`: `evalPure` commutes with the monad operations.
+* `Cslib.OracleComp.interpret_pure_eq_evalPure`: deterministic interpretation in any lawful monad.
 * `Cslib.OracleComp.evalWith_pure_oracle`: evaluation against point masses.
 * `Cslib.OracleComp.evalPure_liftLeft`, `Cslib.OracleComp.evalPure_liftRight`: lifted programs
   read only their own side of `sumPure`.
@@ -67,38 +69,51 @@ theorem evalPure_bind (h : (q : ι) → spec q) (prog : OracleComp spec α)
     evalPure h (prog >>= cont) = evalPure h (cont (evalPure h prog)) := by
   simp [evalPure]
 
+/-- Interpreting deterministic replies in another monad returns the pure evaluation. -/
+theorem interpret_pure_eq_evalPure {m : Type v → Type*} [Monad m] [LawfulMonad m]
+    (h : (q : ι) → spec q) (program : OracleComp spec α) :
+    interpret (m := m) (fun q => pure (h q)) program = pure (evalPure h program) := by
+  induction program using PFunctor.FreeM.induction with
+  | pure a => rfl
+  | lift_bind q cont ih =>
+    change interpret _ (query q >>= cont) = pure (evalPure h (query q >>= cont))
+    rw [interpret_bind, interpret_query, pure_bind, evalPure_bind, evalPure_query]
+    exact ih (h q)
+
 @[simp]
 theorem evalPure_map (h : (q : ι) → spec q) (f : α → β) (prog : OracleComp spec α) :
     evalPure h (f <$> prog) = f (evalPure h prog) := by
   rw [← bind_pure_comp, evalPure_bind, evalPure_pure]
 
+/-- Deterministic oracle evaluation is a monad morphism into `Id`. -/
+theorem isMonadHom_evalPure (h : (q : ι) → spec q) :
+    IsMonadHom (OracleComp spec) Id (fun {γ} (p : OracleComp spec γ) => evalPure h p) :=
+  PFunctor.FreeM.isMonadHom_liftM (P := ⟨ι, spec⟩) (m := Id) fun q => pure (h q)
+
 @[simp]
 theorem evalPure_mapM {γ : Type v} (h : (q : ι) → spec q)
     (f : γ → OracleComp spec α) (xs : List γ) :
     evalPure h (xs.mapM f) = xs.map (fun x => evalPure h (f x)) := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.mapM_cons, evalPure_bind, evalPure_pure, List.map_cons, ih]
+  calc
+    _ = (xs.mapM (m := Id) fun x => evalPure h (f x)).run :=
+      congrArg Id.run ((isMonadHom_evalPure h).map_listMapM f xs)
+    _ = _ := List.idRun_mapM
 
 @[simp]
 theorem evalPure_foldlM {γ : Type v} (h : (q : ι) → spec q)
     (f : α → γ → OracleComp spec α) (init : α) (xs : List γ) :
     evalPure h (xs.foldlM f init) = xs.foldl (fun acc x => evalPure h (f acc x)) init := by
-  induction xs generalizing init with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.foldlM_cons, evalPure_bind, List.foldl_cons, ih]
+  calc
+    _ = (xs.foldlM (m := Id) (fun acc x => evalPure h (f acc x)) init).run :=
+      congrArg Id.run ((isMonadHom_evalPure h).map_listFoldlM f init xs)
+    _ = _ := List.idRun_foldlM
 
 /-- Evaluating an oracle program with `PMF.pure (h q)` produces the point mass at `evalPure h`. -/
 @[simp]
 theorem evalWith_pure_oracle (h : (q : ι) → spec q) (prog : OracleComp spec α) :
     evalWith (fun q => PMF.pure (h q)) prog = PMF.pure (evalPure h prog) := by
-  induction prog using OracleComp.induction with
-  | pure a => rfl
-  | query_bind q cont ih =>
-    simp only [evalWith_freeMBind, evalWith_query, PMF.pure_bind]
-    exact ih (h q)
+  rw [evalWith_eq_interpret]
+  exact interpret_pure_eq_evalPure h prog
 
 /-- Combine two deterministic oracles into a deterministic oracle for `spec₁ ⊕ₒ spec₂`. -/
 def sumPure {ι₁ : Type u} {ι₂ : Type u} {spec₁ : OracleSpec.{u, v} ι₁}

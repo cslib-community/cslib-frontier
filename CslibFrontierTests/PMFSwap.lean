@@ -45,6 +45,15 @@ example (p : PMF α) (q : PMF β) (f g : α → β → PMF γ) (h : ∀ a b, f a
   pmf_swap with b a
   exact h a b
 
+-- Only the path to a stripped sample is normalized: the map and the nested bind in the remaining
+-- continuation stay as written, so the caller's pointwise equation applies to the goal directly.
+example (p : PMF α) (q : PMF β) (s : α → PMF δ) (t : δ → PMF α) (f : β → α → β)
+    (r : β → PMF β) (h : ∀ x, (p.bind fun y => ((s y).bind t).map (f x)) = r x) :
+    (p.bind fun y => q.bind fun x => ((s y).bind t).map (f x)) = q.bind r := by
+  pmf_swap with x
+  guard_target =ₐ ((p.bind fun y => ((s y).bind t).map (f x)) = r x)
+  exact h x
+
 -- `with x` strips exactly one sample. A sample whose distribution occurs once on each side, here
 -- `r`, has only one possible partner and is stripped before the ambiguous samples of `p`.
 example (p : PMF α) (r : PMF β) (t : PMF γ) (f : α → α → β → PMF δ) (g : α → β → γ → PMF δ)
@@ -84,21 +93,7 @@ example (c : PMF α) (f : α → α → α → α → α → α → PMF β) :
         c.bind fun b₆ => f b₆ b₅ b₄ b₃ b₂ b₁ := by
   pmf_swap
 
--- Monad notation must be normalized first.
-/--
-error: pmf_swap: both sides must be chains of `PMF.bind`; normalize them with `simp only [pmf_norm]` first.
-Left side:
-  do
-    let a ← p
-    let b ← q
-    pure (f a b)
-Right side:
-  do
-    let b ← q
-    let a ← p
-    pure (f a b)
--/
-#guard_msgs in
+-- Monad notation is normalized without a separate simplifier call.
 example (p : PMF α) (q : PMF β) (f : α → β → γ) :
     (do let a ← p; let b ← q; pure (f a b) : PMF γ) =
       (do let b ← q; let a ← p; pure (f a b) : PMF γ) := by
@@ -110,6 +105,64 @@ example (p : PMF α) (q : PMF β) (f : α → β → γ) :
       (do let b ← q; let a ← p; pure (f a b) : PMF γ) := by
   simp only [pmf_norm]
   pmf_swap
+
+-- Nested binds and maps are reassociated before matching independent samples.
+example (p : PMF α) (q : PMF β) (r : PMF γ) (f : α → β → γ → δ) :
+    ((p.bind fun a => q.map fun b => (a, b)).bind fun ab => r.map fun c => f ab.1 ab.2 c) =
+      r.bind fun c => q.bind fun b => p.map fun a => f a b c := by
+  pmf_swap
+
+-- Single-branch structure matchers (`fun ⟨a, b⟩ => ...`, including nested tuples) are reduced by
+-- structure eta along the spine so inner maps and binds still align.
+example (p : PMF α) (J : PMF (β × γ)) (proj : α → δ) (post : (β × γ) × δ → Bool) :
+    (p.bind fun a => J.map fun ⟨y, y'⟩ => post ((y, y'), proj a)) =
+      (J.bind fun ⟨y, y'⟩ => (p.map proj).map fun x => ((y, y'), x)).map post := by
+  pmf_swap
+
+-- Dead binds (`PMF.bind_const`) on either side are eliminated while closing the equation.
+example (p : PMF α) (q : PMF β) (r : PMF γ) (f : α → γ → δ) :
+    (p.bind fun a => q.bind fun _ => r.map fun c => f a c) =
+      r.bind fun c => p.map fun a => f a c := by
+  pmf_swap
+
+-- Deep dead-bind elimination and trailing `PMF.bind_pure`: a sample whose outcome disappears only
+-- after reassociating maps and projecting a pair is dropped cleanly.
+example (p : PMF α) (q : PMF β) :
+    ((p.bind fun a => q.map (a, ·)).map fun xy => (xy.2, xy.1)).map Prod.fst = q := by
+  pmf_swap
+
+-- Nested 3-tuple destructuring combined with dead-bind elimination and trailing `PMF.map`.
+example {ε : Type} (μ : PMF α) (px : α → PMF β) (py : α → PMF γ) (u : PMF δ)
+    (obs : α → γ → ε) :
+    (((μ.bind fun τ => (px τ).bind fun x => (py τ).map fun y => (τ, x, y)).map
+        fun ⟨τ, _, y⟩ => obs τ y).bind fun o => u.map fun v => (o, v)) =
+      (μ.bind fun τ => ((py τ).bind fun y => u.map fun v => (obs τ y, v)).map (τ, ·)).map
+        Prod.snd := by
+  pmf_swap
+
+-- A live sample whose value is genuinely used on one side is never dropped as a dead bind.
+/--
+error: pmf_swap: the two sides have no independent sample in common.
+Left side samples:
+  p
+Right side samples:
+  q
+A sample can move to the front only when its distribution does not depend on earlier samples.
+-/
+#guard_msgs in
+example (p : PMF α) (q : PMF β) (a₀ : α) (f : α → β → γ) :
+    (p.bind fun a => PMF.pure (f a)) = q.bind fun _ => PMF.pure (f a₀) := by
+  pmf_swap
+
+-- A terminal head reduction can close the equation without peeling another sample.
+example (x : α) (f : α → PMF β) : (PMF.pure x).bind f = f x := by
+  pmf_swap
+
+-- Named peeling retains right-side binder order after monadic normalization.
+example (p : PMF α) (q : PMF β) (f g : α → β → PMF γ) (h : ∀ a b, f a b = g a b) :
+    (do let a ← p; let b ← q; f a b) = (do let b ← q; let a ← p; g a b) := by
+  pmf_swap with b a
+  exact h a b
 
 -- Samples without a counterpart on the other side.
 /--
@@ -202,6 +255,20 @@ example (p : PMF β) (q : PMF δ) (f : β → δ → α → PMF γ) :
       q.bind fun d => step fun a => p.bind fun b => f b d a := by
   pmf_swap
 
+include hstep in
+-- A custom sampler can be hoisted across several PMF draws using its supplied rule.
+example (p : PMF β) (q : PMF δ) (f : β → δ → α → PMF γ) :
+    (p.bind fun b => q.bind fun d => step (f b d)) =
+      step fun a => p.bind fun b => q.bind fun d => f b d a := by
+  pmf_hoist [hstep] step
+
+include hstep in
+-- The same interface moves an ordinary distribution past a custom sampler.
+example (p : PMF β) (q : PMF δ) (f : β → δ → α → PMF γ) :
+    (p.bind fun b => step fun a => q.bind fun d => f b d a) =
+      q.bind fun d => p.bind fun b => step fun a => f b d a := by
+  pmf_hoist [hstep] q
+
 end Comm
 
 -- A lemma of another form is rejected.
@@ -238,6 +305,16 @@ example (p : PMF α) (q : PMF β) (f : α → β → PMF Bool) (x : ENNReal)
     (q.bind fun b => p.bind fun a => f a b) true ≤ x := by
   pmf_hoist q at h
   exact h
+
+-- Only the path to a moved sample is normalized. A chain whose sample is already in front keeps
+-- its map, so a rewrite with the caller's lemma still applies after hoisting.
+example (p : PMF α) (q : PMF β) (m : α → PMF (γ × δ)) (f : β → α → γ)
+    (h : ∀ a, (m a).map Prod.fst = q.bind fun b => PMF.pure (f b a)) :
+    (p.bind fun a => (m a).map Prod.fst) = q.bind fun b => p.bind fun a => PMF.pure (f b a) := by
+  pmf_hoist p
+  guard_target =ₐ ((p.bind fun a => (m a).map Prod.fst) =
+    p.bind fun a => q.bind fun b => PMF.pure (f b a))
+  simp_rw [h]
 
 -- A sample already at the front does not move.
 /--
@@ -291,5 +368,57 @@ example (p : PMF α) (q : PMF β) (f : α → β → PMF Bool) :
     (p.bind fun a => q.bind fun b => f a b) true =
       (q.bind fun b => p.bind fun a => f a b) true := by
   pmf_hoist (occ := 2) q
+
+-- `pmf_hoist` also moves independent draws past single-branch structure matchers.
+example (J : PMF (α × β)) (q : PMF γ) (f : α → β → γ → Bool) :
+    (J.bind fun ⟨a, b⟩ => q.map fun c => f a b c) true =
+      (q.bind fun c => J.bind fun ⟨a, b⟩ => PMF.pure (f a b c)) true := by
+  pmf_hoist q
+
+-- Deep identity-bind (`PMF.bind_pure`) eliminates a nested dead sample and 4-tuple destructuring.
+example (P : PMF (α × β × γ)) (cond : α → PMF β) :
+    (P.bind fun ⟨c, a, b⟩ => (cond c).map fun a' => (c, a, b, a')).map
+      (fun ⟨c, a, b, _⟩ => (c, a, b)) = P := by
+  pmf_swap
+
+-- Duplicate-sampler dead-bind elimination drops an extra dead copy of a distribution still drawn
+-- elsewhere on the same side.
+example (p q r : PMF α) (f : α → α → β) :
+    let ν := p.bind fun x => q.bind fun y => r.map fun z => (x, y, z)
+    ν.map (fun (x, y, z) => (f x y, z)) =
+      (ν.map fun (x, y, _) => f x y).bind fun u => r.map (u, ·) := by
+  intro ν
+  pmf_swap
+
+-- Point-free identity binds `p.bind PMF.pure` and `p.bind pure` are eliminated directly.
+example (p : PMF α) : p.bind PMF.pure = p := by
+  pmf_swap
+
+example (p : PMF α) : (p.bind pure) = p := by
+  pmf_swap
+
+-- Disjoint 5-vs-4 chains do not exhaust `searchBudget` via symmetric dead-bind interleavings;
+-- they fail cleanly with `noCommonSample`.
+/--
+error: pmf_swap: the two sides have no independent sample in common.
+Left side samples:
+  p
+  p
+  p
+  p
+  p
+Right side samples:
+  q
+  q
+  q
+  q
+A sample can move to the front only when its distribution does not depend on earlier samples.
+-/
+#guard_msgs in
+example (p q : PMF α) (f : α → α → α → α → α → PMF β) (g : α → α → α → α → PMF β) :
+    (p.bind fun a => p.bind fun b => p.bind fun c => p.bind fun d => p.bind fun e =>
+      f a b c d e) =
+      q.bind fun w => q.bind fun x => q.bind fun y => q.bind fun z => g w x y z := by
+  pmf_swap
 
 end CslibFrontierTests.PMFSwap

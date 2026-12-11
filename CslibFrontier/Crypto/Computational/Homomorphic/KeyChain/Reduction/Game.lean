@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Hybrid.Game
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Exact games of the encrypted-link reduction
@@ -95,28 +96,23 @@ theorem eval_linkAdversaryAt (beforeCount afterCount bitIndex : ℕ → ℕ)
   by_cases hi : bitIndex n < width
   · rw [ite_eq_left hi]
     simp only [pmf_norm, publicKeyLinkHybrid]
-    apply Probability.PMF.bind_congr_on_support
-    intro next hnext
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun next hnext => ?_
     congr 1 with before : 1
-    apply Probability.PMF.bind_congr_on_support
-    intro predecessor hpredecessor
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun predecessor hpredecessor => ?_
     congr 1 with after : 1
-    simp only [hwidth predecessor hpredecessor, hi, ↓reduceIte,
-      ProbComp.eval_pure, PMF.pure_bind]
-    simpa only [ProbComp.eval_bind] using
+    simpa only [hwidth predecessor hpredecessor, hi, ↓reduceIte, ProbComp.eval_pure,
+      PMF.pure_bind, ProbComp.eval_bind] using
       E.eval_guessLink_active test n before predecessor next after (bitIndex n) bit
         (by rwa [hwidth predecessor hpredecessor])
         ((hwidth next hnext).trans (hwidth predecessor hpredecessor).symm)
-  · rw [ite_eq_right hi]
-    rw [← PMF.bind_const (ProbComp.eval (E.keyGen n)) (PMF.pure false)]
+  · rw [ite_eq_right hi, ← PMF.bind_const (ProbComp.eval (E.keyGen n)) (PMF.pure false)]
     congr 1 with next : 1
     rw [← PMF.bind_const
       (ProbComp.eval (OracleComp.replicate (beforeCount n) (E.keyGen n))) (PMF.pure false)]
     congr 1 with before : 1
     rw [← PMF.bind_const (ProbComp.eval (E.keyGen n)) (PMF.pure false)]
-    apply Probability.PMF.bind_congr_on_support
-    intro predecessor hpredecessor
-    simp [hwidth predecessor hpredecessor, hi, rejectLinkChoice]
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun predecessor hpredecessor => by
+      simp [hwidth predecessor hpredecessor, hi, rejectLinkChoice]
 
 /-- The actual uniformly sampled two-stage reduction realizes the exact two-coordinate game.
 Every random choice and every saved-state computation is part of the concrete adversary. -/
@@ -129,12 +125,10 @@ theorem eval_linkAdversary (depth capacity : ℕ → ℕ)
         E.keyChainHybridGame n (depth n) width (capacity n) (test n) bit := by
   simp only [pmf_norm, Encryption.game, Encryption.gameOn, ↓reduceIte, linkAdversary, bind_assoc,
     eval_sampleDyadicIndex, keyChainHybridGame]
-  rw [PMF.bind_comm]
-  congr 1 with i : 1
-  rw [PMF.bind_comm]
+  pmf_swap with i
   by_cases hi : i.val < depth n
   · simp only [hi, ↓reduceIte]
-    congr 1 with j : 1
+    pmf_swap with j
     simpa only [Encryption.game, Encryption.gameOn, ↓reduceIte,
       linkAdversaryAt, ProbComp.eval_bind, PMF.monad_pure_eq_pure] using
       E.eval_linkAdversaryAt (fun _ => depth n - i.val - 1) (fun _ => i.val)
@@ -174,10 +168,8 @@ theorem publicKeyChainHybrid_advantage_linkAdversary (depth capacity : ℕ → �
       (dyadicSize (depth n) : ℝ≥0) * dyadicSize (capacity n) *
         Encryption.advantage (Encryption.game E.keyGen E.encrypt
           (E.linkAdversary depth capacity test)) n := by
-  apply NNReal.eq
-  rw [NNReal.coe_mul, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_natCast,
-    Game.coe_advantage, Game.coe_advantage,
-    E.publicKeyChainHybrid_gap_linkAdversary depth capacity test n width hwidth hcapacity,
-    abs_mul, abs_mul, Nat.abs_cast, Nat.abs_cast]
+  exact Game.advantage_eq_mul_of_sub_eq <| by
+    simpa only [NNReal.coe_mul, NNReal.coe_natCast, mul_assoc] using
+      E.publicKeyChainHybrid_gap_linkAdversary depth capacity test n width hwidth hcapacity
 
 end Cslib.Crypto.Homomorphic.Scheme

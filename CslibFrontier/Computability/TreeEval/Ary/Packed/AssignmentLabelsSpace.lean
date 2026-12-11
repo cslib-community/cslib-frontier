@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.AssignmentLabels
-public import
-  CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeEncode
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native assignment-label extraction
@@ -28,25 +28,17 @@ namespace Cslib.TreeEval.Ary.Packed.AssignmentLabels
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
 open Turing.MultiTapePTM.BlockComputation.Encoding
 
-/-- Actual binary assignment limit, counter, stride, requested width and child index. -/
-@[expose] noncomputable def encArgs : Args ↪ List Bool :=
-  encPair encNat (encPair encNat (encPair encNat (encPair encNat encNat)))
+/-- Binary assignment limit, counter, stride, requested width and child index, in that order;
+the first four fields are framed. -/
+enc_structure encArgs : Args where
+  limit : encNat, counter : encNat, stride : encNat, width : encNat, child : encNat
 
 /-- Extract a child label in native space linear in its actual encoded arguments. The binary
 limit pays the source word; binary widths alone cannot allocate a list of their numeric size. -/
 theorem label_inSpace : ComputableInSpace label encArgs (encList encBool)
     (fun a => (encArgs a).length) := by
-  have hlimit := fst encNat (encPair encNat (encPair encNat (encPair encNat encNat)))
-  have hrest := snd encNat (encPair encNat (encPair encNat (encPair encNat encNat)))
-  have hcounter := hrest.fst'
-  have hstride := hrest.snd'.fst'
-  have hwidth := hrest.snd'.snd'.fst'
-  have hchild := hrest.snd'.snd'.snd'
-  have hword := budget_comp_linear NativeEncode.word_inSpace (budget_prod hlimit hcounter)
-  have hstart := budget_natMul hchild hstride
-  have hdrop := budget_comp_linear (listDrop encBool) (budget_prod hword hstart)
-  have htake := budget_comp_linear (listTake encBool) (budget_prod hdrop hwidth)
-  exact htake.of_enc_eq fun ⟨limit, counter, stride, width, child⟩ => rfl
+  have := NativeEncode.word_inSpace
+  space [label]
 
 /-- The extracted label is available as raw bits for canonical block-label checking. -/
 theorem label_bits_inSpace : ComputableInSpace label encArgs encBits

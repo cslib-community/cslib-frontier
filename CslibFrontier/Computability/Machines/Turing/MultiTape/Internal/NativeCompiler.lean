@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Ker
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.List.Lex
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Correct
@@ -64,6 +65,8 @@ existential computability proof can be extracted into a `NativeCompiler`.
 * `Turing.MultiTapeTM.Internal.NativeCompiler.staticBits`: exact encoded compiler-machine length.
 * `Turing.MultiTapeTM.Internal.NativeCompiler.stateBound`: numeric range of the recorded state
   encoding, computed from its actual codes rather than from state cardinality.
+* `Turing.MultiTapeTM.Internal.NativeCompiler.maxEntryBits`: largest encoded transition-row
+  length in the compiler description.
 * `Turing.MultiTapeTM.Internal.NativeCompiler.transducerMachineStateEncoding`: constructive
   encoding of the full control state produced by `Transducer.toTM`.
 * `Turing.MultiTapeTM.Internal.NativeCompiler.inputBits`: exact encoded input length.
@@ -80,6 +83,10 @@ existential computability proof can be extracted into a `NativeCompiler`.
 
 * `Turing.MultiTapeTM.Internal.NativeCompiler.description_holds`: the recorded description
   contains every transition of the packaged machine under its recorded encodings.
+* `Turing.MultiTapeTM.Internal.NativeCompiler.description_table_length`: the exact number of
+  transition rows.
+* `Turing.MultiTapeTM.Internal.NativeCompiler.staticBits_le`: a symbolic whole-description bound
+  in the tape count, state-code bound, row count and maximum encoded row length.
 * `Turing.MultiTapeTM.Internal.NativeCompiler.computableInTimeAndSpace`: forget the named
   construction into the existing plain existential calculus.
 -/
@@ -154,6 +161,18 @@ end-of-input flag. -/
 @[expose] def markWorkStateEncoding : MarkWorkState ↪ ℕ :=
   ⟨fun q => match q with | .start => 0 | .put => 1,
     by intro a b h; cases a <;> cases b <;> simp_all⟩
+
+/-- One past the largest code that a state numbering assigns. This bounds the codes in use; it is
+not the cardinality of the state type. -/
+@[expose] def stateEncodingBound {State : Type} [Fintype State] (stateEncoding : State ↪ ℕ) : ℕ :=
+  Finset.univ.sup (fun state => stateEncoding state) + 1
+
+/-- Every state code lies strictly below `stateEncodingBound`. -/
+theorem stateEncoding_lt_stateEncodingBound {State : Type} [Fintype State]
+    (stateEncoding : State ↪ ℕ) (state : State) :
+    stateEncoding state < stateEncodingBound stateEncoding :=
+  Nat.lt_succ_of_le
+    (Finset.le_sup (f := fun state => stateEncoding state) (Finset.mem_univ state))
 
 private def descriptionSymbolCode : Option Bool → ℕ
   | none => 0
@@ -248,23 +267,57 @@ code, this is its emitted program-size charge even if compilation itself is offl
     {encOut : β ↪ List Bool} (compiler : NativeCompiler f encIn encOut) : ℕ :=
   descLen compiler.description
 
-/-- One past the largest numeric code used by the recorded control-state encoding. This is an
-actual-code bound, not the cardinality of the state type. -/
+/-- `stateEncodingBound` of the recorded control-state encoding. -/
 @[expose] def stateBound {α β : Type*} {f : α → β}
     {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
-    (compiler : NativeCompiler f encIn encOut) : ℕ := by
+    (compiler : NativeCompiler f encIn encOut) : ℕ :=
   letI := compiler.stateFintype
-  exact Finset.univ.sup (fun state => compiler.stateEncoding state) + 1
+  stateEncodingBound compiler.stateEncoding
 
 /-- Every recorded state code lies strictly below `stateBound`. -/
 theorem stateEncoding_lt_stateBound {α β : Type*} {f : α → β}
     {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
     (compiler : NativeCompiler f encIn encOut) (state : compiler.State) :
-    compiler.stateEncoding state < compiler.stateBound := by
-  let := compiler.stateFintype
-  have h := Finset.le_sup (s := Finset.univ)
-    (f := fun state => compiler.stateEncoding state) (Finset.mem_univ state)
-  simp only [stateBound]
+    compiler.stateEncoding state < compiler.stateBound :=
+  letI := compiler.stateFintype
+  stateEncoding_lt_stateEncodingBound compiler.stateEncoding state
+
+/-- The retained description has one row for every control state, input symbol and tuple of work
+tape symbols. -/
+theorem description_table_length {α β : Type*} {f : α → β}
+    {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
+    (compiler : NativeCompiler f encIn encOut) :
+    compiler.description.table.length =
+      @Fintype.card compiler.State compiler.stateFintype *
+        3 ^ (compiler.tapeCount + 1) := by
+  simp [description, Nat.pow_succ, Nat.mul_comm]
+
+/-- Largest encoded transition-row length in the retained compiler description. -/
+@[expose] def maxEntryBits {α β : Type*} {f : α → β}
+    {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
+    (compiler : NativeCompiler f encIn encOut) : ℕ :=
+  listMax (fun entry => (encProd eKey eAct entry).length) compiler.description.table
+
+/-- A concrete upper bound on the full unary-encoded description of a retained compiler.  It
+charges every transition row and every state code; clients can substitute exact row counts while
+keeping large finite tables symbolic. -/
+theorem staticBits_le {α β : Type*} {f : α → β}
+    {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
+    (compiler : NativeCompiler f encIn encOut) :
+    compiler.staticBits ≤
+      2 * compiler.tapeCount + 2 * compiler.stateBound + 2 +
+        compiler.description.table.length *
+          (2 * compiler.maxEntryBits + 1) := by
+  have htable := length_encList_le (encProd eKey eAct) compiler.description.table
+    (fun _ hentry => le_listMax
+      (f := fun entry : Key × Act => (encProd eKey eAct entry).length) hentry)
+  have hinitial := compiler.stateEncoding_lt_stateBound compiler.table.initial
+  have htapes : compiler.description.tapes = compiler.tapeCount := by rw [description]
+  have hq₀ : compiler.description.q₀ = compiler.stateEncoding compiler.table.initial := by
+    rw [description]
+  simp only [staticBits, descLen, eDesc_apply, length_encProd, encUnary_apply,
+    List.length_replicate, htapes, hq₀]
+  simp only [maxEntryBits] at htable ⊢
   omega
 
 /-- Forget tidiness while retaining the same named machine and independent bounds. -/
@@ -321,22 +374,71 @@ same machine and resource maps are retained. -/
 
 /-- The named copy-and-rewind machine. -/
 @[expose] def identity {α : Type*} (enc : α ↪ List Bool) :
-    NativeCompiler (id : α → α) enc enc := by
-  letI : Fintype (Unit ⊕ RewindState) := inferInstance
-  exact {
-    tapeCount := 0
+    NativeCompiler (id : α → α) enc enc :=
+  { tapeCount := 0
     State := Unit ⊕ RewindState
     table := MultiTapeMachine.tidyCopy Bool
     stateEncoding := sumStateEncoding unitStateEncoding rewindStateEncoding
     time := fun a => 2 * (enc a).length + 4
     workspace := fun _ => 0
-    computes := fun a => MultiTapeMachine.computesTidily_tidyCopy (enc a)
-  }
+    computes := fun a => MultiTapeMachine.computesTidily_tidyCopy (enc a) }
+
+private abbrev constTable (wOut : List Bool) :
+    MultiTapeMachine 0 Bool (Fin (wOut.length + 1)) Empty Id :=
+  MultiTapeMachine.ofTr ⟨0, by omega⟩ fun state _ _ =>
+    if h : state.val < wOut.length then
+      { inputTape := 0
+        workTapes := Fin.elim0
+        output := some wOut[state.val]
+        state := some ⟨state.val + 1, by omega⟩ }
+    else
+      { inputTape := 0, workTapes := Fin.elim0, output := none, state := none }
+
+private theorem const_computes (wIn wOut : List Bool) :
+    (constTable wOut).toTM.ComputesTidilyInTimeAndSpace wIn wOut (wOut.length + 1) 0 := by
+  let cfg (n : ℕ) (hn : n ≤ wOut.length) : Cfg 0 Bool (Fin (wOut.length + 1)) wIn :=
+    { state := some ⟨n, by omega⟩
+      inputPos := 1
+      workTapes := fun i => Fin.elim0 i
+      workTapePos := fun i => Fin.elim0 i
+      output := wOut.take n }
+  have step_cfg (n : ℕ) (hn : n < wOut.length) :
+      (constTable wOut).toTM.step (cfg n hn.le) = cfg (n + 1) hn := by
+    rw [MultiTapeTM.step_of_state rfl]
+    simp only [constTable, MultiTapeMachine.toTM_ofTr, MultiTapeTM.tr_ofTr, dite_eq_left hn]
+    apply Cfg.ext_zero_tapes
+    · rfl
+    · rfl
+    · simp only [cfg, Action.apply_output, Option.toList_some]
+      rw [List.take_add_one, List.getElem?_eq_getElem hn]
+      rfl
+  have step_cfg_halt :
+      (constTable wOut).toTM.step (cfg wOut.length le_rfl) =
+        wordsCfg wIn none (fun _ => []) wOut := by
+    rw [MultiTapeTM.step_of_state rfl]
+    simp only [constTable, MultiTapeMachine.toTM_ofTr, MultiTapeTM.tr_ofTr,
+      dite_eq_right (Nat.not_lt.mpr le_rfl)]
+    apply Cfg.ext_zero_tapes
+    · rfl
+    · rfl
+    · simp [cfg, Action.apply_output]
+  have runFrom_cfg (n : ℕ) (hn : n ≤ wOut.length) :
+      (constTable wOut).toTM.runFrom ((constTable wOut).toTM.initCfg wIn) n = cfg n hn := by
+    induction n with
+    | zero => exact Cfg.ext_zero_tapes rfl rfl rfl
+    | succ n ih =>
+        rw [MultiTapeTM.runFrom_succ, ih (by omega), step_cfg n (by omega)]
+  rw [computesTidily_iff_runFrom]
+  constructor
+  · rw [show wordsCfg wIn (some (constTable wOut).toTM.q₀) (fun _ => []) [] =
+        (constTable wOut).toTM.initCfg wIn from Cfg.ext_zero_tapes rfl rfl rfl,
+      MultiTapeTM.runFrom_succ, runFrom_cfg wOut.length le_rfl, step_cfg_halt]
+  · simp [MultiTapeNTM.RunPath.space]
 
 /-- A named constant-output machine with its exact output-length clock and zero workspace. -/
 @[expose] def const {α β : Type*} (encIn : α ↪ List Bool)
     (encOut : β ↪ List Bool) (b : β) :
-    NativeCompiler (Function.const α b) encIn encOut := by
+    NativeCompiler (Function.const α b) encIn encOut :=
   let table : MultiTapeMachine 0 Bool (Fin ((encOut b).length + 1)) Empty Id :=
     MultiTapeMachine.ofTr ⟨0, by omega⟩ fun state _ _ =>
       if h : state.val < (encOut b).length then
@@ -346,58 +448,13 @@ same machine and resource maps are retained. -/
           state := some ⟨state.val + 1, by omega⟩ }
       else
         { inputTape := 0, workTapes := Fin.elim0, output := none, state := none }
-  let cfg (input : List Bool) (n : ℕ) (hn : n ≤ (encOut b).length) :
-      Cfg 0 Bool (Fin ((encOut b).length + 1)) input :=
-    { state := some ⟨n, by omega⟩
-      inputPos := 1
-      workTapes := fun i => Fin.elim0 i
-      workTapePos := fun i => Fin.elim0 i
-      output := (encOut b).take n }
-  have step_cfg (input : List Bool) (n : ℕ) (hn : n < (encOut b).length) :
-      table.toTM.step (cfg input n hn.le) = cfg input (n + 1) hn := by
-    rw [MultiTapeTM.step_of_state rfl]
-    simp only [table, MultiTapeMachine.toTM_ofTr, MultiTapeTM.tr_ofTr, dite_eq_left hn]
-    apply Cfg.ext_zero_tapes
-    · rfl
-    · rfl
-    · simp only [cfg, Action.apply_output, Option.toList_some]
-      rw [List.take_add_one, List.getElem?_eq_getElem hn]
-      rfl
-  have step_cfg_halt (input : List Bool) :
-      table.toTM.step (cfg input (encOut b).length le_rfl) =
-        wordsCfg input none (fun _ => []) (encOut b) := by
-    rw [MultiTapeTM.step_of_state rfl]
-    simp only [table, MultiTapeMachine.toTM_ofTr, MultiTapeTM.tr_ofTr,
-      dite_eq_right (Nat.not_lt.mpr le_rfl)]
-    apply Cfg.ext_zero_tapes
-    · rfl
-    · rfl
-    · simp [cfg, Action.apply_output]
-  have runFrom_cfg (input : List Bool) (n : ℕ) (hn : n ≤ (encOut b).length) :
-      table.toTM.runFrom (table.toTM.initCfg input) n = cfg input n hn := by
-    induction n with
-    | zero => exact Cfg.ext_zero_tapes rfl rfl rfl
-    | succ n ih =>
-        rw [MultiTapeTM.runFrom_succ, ih (by omega), step_cfg input n (by omega)]
-  have computes (input : List Bool) :
-      table.toTM.ComputesTidilyInTimeAndSpace input (encOut b)
-        ((encOut b).length + 1) 0 := by
-    rw [computesTidily_iff_runFrom]
-    constructor
-    · rw [show wordsCfg input (some table.toTM.q₀) (fun _ => []) [] =
-          table.toTM.initCfg input from Cfg.ext_zero_tapes rfl rfl rfl,
-        MultiTapeTM.runFrom_succ, runFrom_cfg input (encOut b).length le_rfl,
-        step_cfg_halt]
-    · simp [MultiTapeNTM.RunPath.space]
-  exact {
-    tapeCount := 0
+  { tapeCount := 0
     State := Fin ((encOut b).length + 1)
     table := table
     stateEncoding := Fin.valEmbedding
     time := fun _ => (encOut b).length + 1
     workspace := fun _ => 0
-    computes := fun a => computes (encIn a)
-  }
+    computes := fun a => by exact const_computes (encIn a) (encOut b) }
 
 /-- Direct composition of two named machines. The result contains the choice-free
 `MultiTapeMachine.comp` table and retains every constant from its exact time and workspace
@@ -405,19 +462,15 @@ theorem. -/
 @[expose] def comp {α β γ : Type*} {g : α → β} {f : β → γ}
     {encIn : α ↪ List Bool} {encMid : β ↪ List Bool} {encOut : γ ↪ List Bool}
     (outer : NativeCompiler f encMid encOut) (inner : NativeCompiler g encIn encMid) :
-    NativeCompiler (fun a => f (g a)) encIn encOut := by
+    NativeCompiler (fun a => f (g a)) encIn encOut :=
   let CompilerState :=
     ((inner.State ⊕ RewindWorkState) ⊕
       (MarkWorkState ⊕ outer.State ⊕ MarkWorkState) ⊕ Unit ⊕ RewindWorkState)
   letI := inner.stateFintype
   letI := outer.stateFintype
-  letI : Fintype CompilerState := inferInstance
-  let table : MultiTapeMachine (max inner.tapeCount outer.tapeCount + 2) Bool CompilerState
-      Empty Id := outer.table.comp inner.table true
-  exact {
-    tapeCount := max inner.tapeCount outer.tapeCount + 2
+  { tapeCount := max inner.tapeCount outer.tapeCount + 2
     State := CompilerState
-    table := table
+    table := outer.table.comp inner.table true
     stateEncoding := sumStateEncoding
       (sumStateEncoding inner.stateEncoding rewindWorkStateEncoding)
       (sumStateEncoding
@@ -428,20 +481,17 @@ theorem. -/
     workspace := fun a => inner.workspace a + outer.workspace (g a) +
       5 * (encMid (g a)).length + (6 * max inner.tapeCount outer.tapeCount + 20)
     computes := fun a => MultiTapeMachine.computesTidilyInTimeAndSpace_comp
-      (inner.computes a) (outer.computes (g a)) true
-  }
+      (inner.computes a) (outer.computes (g a)) true }
 
 /-- Concatenate the raw-word outputs of two named machines on the same input. -/
 @[expose] def append {α : Type*} {left right : α → List Bool}
     {encIn : α ↪ List Bool}
     (leftCompiler : NativeCompiler left encIn encBits)
     (rightCompiler : NativeCompiler right encIn encBits) :
-    NativeCompiler (fun input => left input ++ right input) encIn encBits := by
+    NativeCompiler (fun input => left input ++ right input) encIn encBits :=
   letI := leftCompiler.stateFintype
   letI := rightCompiler.stateFintype
-  letI : Fintype (leftCompiler.State ⊕ rightCompiler.State) := inferInstance
-  exact {
-    tapeCount := max leftCompiler.tapeCount rightCompiler.tapeCount
+  { tapeCount := max leftCompiler.tapeCount rightCompiler.tapeCount
     State := leftCompiler.State ⊕ rightCompiler.State
     table := leftCompiler.table.append rightCompiler.table
     stateEncoding := sumStateEncoding leftCompiler.stateEncoding rightCompiler.stateEncoding
@@ -450,20 +500,15 @@ theorem. -/
       2 * max leftCompiler.tapeCount rightCompiler.tapeCount
     computes := fun input => by
       simpa only [encBits_apply] using MultiTapeMachine.computesTidilyInTimeAndSpace_append
-        (leftCompiler.computes input) (rightCompiler.computes input)
-  }
+        (leftCompiler.computes input) (rightCompiler.computes input) }
 
 /-- The named finite-state transducer that frames an encoded value. -/
 @[expose] def encodeFrame {β : Type*} (enc : β ↪ List Bool) :
-    NativeCompiler (fun b => frame (enc b)) enc encBits := by
+    NativeCompiler (fun b => delimit (enc b)) enc encBits :=
   let FrameState := (Unit × Option Bool × Bool) ⊕ RewindState
-  letI : Fintype FrameState := inferInstance
-  let frameTable : MultiTapeMachine 0 Bool FrameState Empty Id :=
-    Encodings.frameT.toMachine.seq (MultiTapeMachine.rewindInput Bool)
-  exact {
-    tapeCount := 0
+  { tapeCount := 0
     State := FrameState
-    table := frameTable
+    table := Encodings.frameT.toMachine.seq (MultiTapeMachine.rewindInput Bool)
     stateEncoding := sumStateEncoding
       (transducerMachineStateEncoding unitStateEncoding)
       rewindStateEncoding
@@ -473,14 +518,13 @@ theorem. -/
       rw [MultiTapeMachine.toTM_seq]
       have h := (Encodings.frameT.computesInTimeAndSpace_toTM (enc a))
         |>.computesTidily_seq_explicitRewind
-      have hout : encBits (frame (enc a)) =
+      have hout : encBits (delimit (enc a)) =
           Encodings.frameT.run Encodings.frameT.q₀ (enc a) := by
         simpa only [encBits_apply] using (Encodings.frameT_run (enc a)).symm
       rw [hout]
       convert h using 1
       · simp only [Transducer.toTM]
-      · omega
-  }
+      · omega }
 
 universe u v w
 
@@ -490,13 +534,11 @@ output is framed by `encodeFrame`, then the right output is appended. -/
     {f : α → β} {g : α → γ}
     {encIn : α ↪ List Bool} {encLeft : β ↪ List Bool} {encRight : γ ↪ List Bool}
     (left : NativeCompiler f encIn encLeft) (right : NativeCompiler g encIn encRight) :
-    NativeCompiler (fun a => (f a, g a)) encIn (encPair encLeft encRight) := by
+    NativeCompiler (fun a => (f a, g a)) encIn (encProd encLeft encRight) :=
   let framed := (encodeFrame encLeft).comp left
   letI := framed.stateFintype
   letI := right.stateFintype
-  letI : Fintype (framed.State ⊕ right.State) := inferInstance
-  exact {
-    tapeCount := max framed.tapeCount right.tapeCount
+  { tapeCount := max framed.tapeCount right.tapeCount
     State := framed.State ⊕ right.State
     table := framed.table.append right.table
     stateEncoding := sumStateEncoding framed.stateEncoding right.stateEncoding
@@ -504,10 +546,9 @@ output is framed by `encodeFrame`, then the right output is appended. -/
     workspace := fun a => framed.workspace a + right.workspace a +
       2 * max framed.tapeCount right.tapeCount
     computes := fun a => by
-      simpa only [encPair_apply, encBits_apply] using
+      simpa only [encProd_apply, encBits_apply] using
         MultiTapeMachine.computesTidilyInTimeAndSpace_append
-          (framed.computes a) (right.computes a)
-  }
+          (framed.computes a) (right.computes a) }
 
 end NativeCompiler
 

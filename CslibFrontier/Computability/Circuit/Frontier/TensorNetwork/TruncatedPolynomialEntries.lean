@@ -36,7 +36,7 @@ variable {T : Type} {encT : T ↪ List Bool} {entry : T → List Bool → List �
 /-- Direct truncated contraction with a polynomial entry procedure has only the `2 ^ m`
 enumeration factor. The result includes its encoded output in the space bound. -/
 theorem truncDirectCertificate_le_of_isPolynomial
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) (hce : ce.IsPolynomial) :
     ∃ K : ℕ, ∀ (P ℓ r : ℕ) (G : DescribedNetwork T),
       (truncDirectCertificate entry ce).time (P, ℓ, r, G) ≤
@@ -58,7 +58,7 @@ theorem truncDirectCertificate_le_of_isPolynomial
     intro v hv bs hbs
     have h1 := G.length_entryInput_le (encT := encT) hv hbs
     have h2 := ha (v.2, bs)
-    have h3 : a * ((encPair encT encBits (v.2, bs)).length + 1) ^ d ≤ E n := by
+    have h3 : a * ((encProd encT encBits (v.2, bs)).length + 1) ^ d ≤ E n := by
       calc _ ≤ a * (3 * (n + 1)) ^ d :=
             Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) d)
         _ = E n := by simp only [E, mul_pow]; ring

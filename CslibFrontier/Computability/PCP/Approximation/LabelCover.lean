@@ -29,7 +29,8 @@ Both problems are binary constraint satisfaction problems on executable constrai
   bijections `π : α → α`; an edge from `u` to `v` is satisfied when `π` maps the label of `u` to
   the label of `v`. Instances with a non-bijective table are outside the promise.
 
-The value of an instance is the largest proportion of its edges that a labelling satisfies, and
+The value of an instance is the largest proportion of its edges that a labelling satisfies (and
+`0` when the label alphabet is empty, where no labelling exists), and
 `GapLabelCover β γ c s` and `GapUniqueGames α c s` are the gap problems separating value at least
 `c` from value at most `s`.
 
@@ -91,20 +92,16 @@ theorem satisfiable_toGraph_projectionEval_iff (g : Graph (β → γ)) :
     (g.toGraph projectionEval).Satisfiable ↔
       ∃ (ℓ : ℕ → β) (r : ℕ → γ), ∀ d ∈ g.edges, d.constraint (ℓ d.src) = r d.dst := by
   simp only [ConstraintGraph.Satisfiable, ConstraintGraph.Satisfies, Graph.toGraph,
-    projectionEval, decide_eq_true_eq]
-  constructor
-  · rintro ⟨σ, hσ⟩
-    refine ⟨fun v => (σ v).1, fun v => (σ v).2, fun d hd => ?_⟩
-    obtain ⟨i, rfl⟩ := List.get_of_mem hd
-    exact hσ i
-  · rintro ⟨ℓ, r, h⟩
-    exact ⟨fun v => (ℓ v, r v), fun i => h _ (List.get_mem _ _)⟩
+    projectionEval, decide_eq_true_eq, List.mem_iff_get, forall_exists_index]
+  exact ⟨fun ⟨σ, hσ⟩ => ⟨fun v => (σ v).1, fun v => (σ v).2, fun _ i h => h ▸ hσ i⟩,
+    fun ⟨ℓ, r, h⟩ => ⟨fun v => (ℓ v, r v), fun i => h _ i rfl⟩⟩
 
 /-- The gap problem of **Label Cover** with left labels `β` and right labels `γ`, completeness
 `c` and soundness `s`. Each edge goes from a left vertex `src` to a right vertex `dst` and carries
-the table of a projection `β → γ`. The value of an instance is the largest proportion of the
-edges that labellings of the left and the right vertices satisfy. The yes-instances have value at
-least `c`, the no-instances value at most `s`. -/
+the table of a projection `β → γ`. The value of an instance is `1 - unsatVal`, the largest
+proportion of the edges that labellings of the left and the right vertices satisfy (and `0` when
+either label set is empty, since no labelling exists). The yes-instances have value at least `c`,
+the no-instances value at most `s`. -/
 noncomputable def GapLabelCover (β γ : Type) [DecidableEq γ] (c s : ℝ) :
     PromiseProblem (Graph (β → γ)) :=
   PromiseProblem.gapMax (fun g => 1 - (g.toGraph projectionEval).unsatVal) (fun _ => c)
@@ -130,8 +127,9 @@ def IsUniqueGame (g : Graph (α → α)) : Prop :=
 /-- The gap problem of **Unique Games** with labels `α`, completeness `c` and soundness `s`. The
 instances are unique games: constraint graphs whose edges carry bijections `π : α → α`, an edge
 from `u` to `v` being satisfied when `π` maps the label of `u` to that of `v`. The value of an
-instance is the largest proportion of the edges that a labelling satisfies. The yes-instances have
-value at least `c`, the no-instances value at most `s`. -/
+instance is `1 - unsatVal`, the largest proportion of the edges that a labelling satisfies (and
+`0` when `α` is empty, since no labelling exists). The yes-instances have value at least `c`, the
+no-instances value at most `s`. -/
 noncomputable def GapUniqueGames (α : Type) [DecidableEq α] (c s : ℝ) :
     PromiseProblem (Graph (α → α)) :=
   (PromiseProblem.gapMax (fun g => 1 - (g.toGraph permutationEval).unsatVal) (fun _ => c)

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumMarginal
 import CslibFrontier.Foundations.Quantum.DensityMatrix.QuantumPinsker
+import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
 import CslibFrontier.Foundations.Algebra.Order.WithTop
 import CslibFrontier.Probability.PMF.Expect
 
@@ -81,7 +82,8 @@ theorem conditionalTraceNormSq_le_four {m : ℕ} (P : PMF (T × (Fin m → X)))
 /-- Sum over the coordinates and average over the observed coordinate values and the
 retained transcript. The reference quantum state at each transcript averages over the
 whole tuple. The distance is the full trace norm, without a factor of one half. -/
-noncomputable def sumConditionalTraceNormSq {m : ℕ} [Fintype T] (P : PMF (T × (Fin m → X)))
+@[expose] noncomputable def sumConditionalTraceNormSq {m : ℕ} [Fintype T]
+    (P : PMF (T × (Fin m → X)))
     (ρ : T × (Fin m → X) → Matrix ι ι ℂ) : ℝ :=
   ∑ t, ((P.map Prod.fst) t).toReal * ∑ i : Fin m, ∑ x,
     (((conditionalSnd P t).map (fun y => y i)) x).toReal * conditionalTraceNormSq P ρ t i x

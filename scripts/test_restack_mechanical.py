@@ -31,14 +31,21 @@ GIT_ENV = {
 
 LAKEFILE = 'name = "fixture"\n\n[[lean_lib]]\nname = "CslibFrontier"\n'
 PREAMBLE = "module  -- shake: keep-all --deprecated_module: ignore\n\n"
-ATTRIBUTES = "CslibFrontier.lean merge=leanagg\nreferences.bib merge=bibkeys\n"
+ATTRIBUTES = ("CslibFrontier.lean merge=leanagg\nreferences.bib merge=bibkeys\n"
+              "manual/sources.md merge=sourcesmd\n")
 LIB = "namespace Foo\ndef x := 1\nend Foo\n\nnamespace Bar\ndef y := 2\nend Bar\n"
-# What the run uses from the fixture's `main`: the check, the resolvers and the modules that the
-# bibliography resolver imports.
+# What the run uses from the fixture's `main`: the check, the resolvers and the modules that they
+# import.
 SCRIPTS = ("check_restack.py", "resolve_bib_conflict.py", "resolve_aggregate_conflict.py",
-           "check_hygiene.py", "proof_lengths.py", "upstream.py")
+           "aggregate_order.py", "resolve_sources_conflict.py", "sources_format.py",
+           "check_hygiene.py", "proof_lengths.py", "upstream.py", "ci/select_checks.py",
+           "ci/select_guide.py")
+# `manual/sources.md` before its conversion to one sentence per line.
+SOURCES = '# Sources\n\n<a id="alpha"></a>\n## alpha\n\nAlpha one. Alpha two. Alpha three.\n'
 
 def aggregate(*names: str) -> str:
+    """`CslibFrontier.lean` importing `CslibFrontier.<name>` for each name, in the order given; as
+    in `test_check_restack.py`, the fixture names' alphabetical order is `mk_all`'s hash order."""
     return PREAMBLE + "".join(f"public import CslibFrontier.{name}\n" for name in names)
 
 
@@ -73,8 +80,8 @@ class RestackMechanicalTests(unittest.TestCase):
         scripts = {f"scripts/{name}": (ROOT / "scripts" / name).read_text() for name in SCRIPTS}
         self.commit("base", {"lakefile.toml": LAKEFILE, ".gitattributes": ATTRIBUTES,
                              ".gitignore": ".lake/\n",
-                             "CslibFrontier.lean": aggregate("A", "C", "E"),
-                             **modules("A", "C", "E"), "Lib.lean": LIB,
+                             "CslibFrontier.lean": aggregate("Ant", "Cap", "Emu"),
+                             **modules("Ant", "Cap", "Emu"), "Lib.lean": LIB,
                              "references.bib": bib(entry("a"), entry("c"), entry("e")), **scripts})
         self.git("push", "-q", "origin", "main")
 
@@ -95,10 +102,10 @@ class RestackMechanicalTests(unittest.TestCase):
         return self.git("rev-parse", "HEAD")
 
     def feature(self, files: dict[str, str | None] | None = None) -> str:
-        """Push a PR branch (number 7) adding `CslibFrontier.B`; returns its head."""
+        """Push a PR branch (number 7) adding `CslibFrontier.Bee`; returns its head."""
         self.git("checkout", "-q", "-b", "feature", "main")
-        head = self.commit("feature", files or {"CslibFrontier.lean": aggregate("A", "B", "C", "E"),
-                                                **modules("B")})
+        head = self.commit("feature", files or {
+            "CslibFrontier.lean": aggregate("Ant", "Bee", "Cap", "Emu"), **modules("Bee")})
         self.publish(head)
         return head
 
@@ -115,9 +122,11 @@ class RestackMechanicalTests(unittest.TestCase):
     def remote(self, ref: str = "refs/heads/feature") -> str:
         return self.git("rev-parse", ref, root=self.origin)
 
-    def run_script(self, approved: str, *extra: str, head: str | None = None) -> tuple[int, str]:
+    def run_script(self, approved: str, *extra: str, head: str | None = None,
+                   info_overrides: dict | None = None) -> tuple[int, str]:
         info = {"number": 7, "state": "OPEN", "baseRefName": "main", "headRefName": "feature",
-                "headRefOid": head or self.remote(), "isCrossRepository": False}
+                "headRefOid": head or self.remote(), "isCrossRepository": False,
+                **(info_overrides or {})}
         output = io.StringIO()
         with mock.patch.object(restack_mechanical, "pr_info", return_value=info), \
                 contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
@@ -134,7 +143,8 @@ class RestackMechanicalTests(unittest.TestCase):
 
     def aggregate_conflict(self) -> str:
         approved = self.feature()
-        self.on_main({"CslibFrontier.lean": aggregate("A", "Bb", "C", "E"), **modules("Bb")})
+        self.on_main({"CslibFrontier.lean": aggregate("Ant", "Bees", "Cap", "Emu"),
+                      **modules("Bees")})
         return approved
 
     def assert_restacked(self, old: str, code: int, out: str) -> str:
@@ -143,7 +153,11 @@ class RestackMechanicalTests(unittest.TestCase):
         self.assertNotEqual(new, old)
         self.assertEqual(self.git("rev-parse", f"{new}^1", f"{new}^2").split(),
                          [old, self.remote("refs/heads/main")])
-        self.assertIn("Restack check: identical to the approved change", out)
+        verdict = "Restack check: identical to the approved change"
+        self.assertTrue(
+            f"restack_mechanical: approval pre-check: {verdict}" in out or
+            f"approval pre-check: head exactly matches approved commit {old[:12]}" in out, out)
+        self.assertEqual(sum(line.startswith(verdict) for line in out.splitlines()), 1, out)
         self.assertIn(f"python3 scripts/queue_pr.py 7 {new}", out)
         self.assertEqual(self.git("worktree", "list").count("\n"), 0, "a worktree was left behind")
         return new
@@ -157,19 +171,73 @@ class RestackMechanicalTests(unittest.TestCase):
         new = self.assert_restacked(approved, code, out)
         self.assertIn("in: CslibFrontier.lean", out)
         self.assertEqual(self.git("show", f"{new}:CslibFrontier.lean"),
-                         aggregate("A", "B", "Bb", "C", "E").rstrip("\n"))
+                         aggregate("Ant", "Bee", "Bees", "Cap", "Emu").rstrip("\n"))
         self.assertEqual((self.git("status", "--porcelain", "--ignored"),
                           self.git("rev-parse", "HEAD")), before)
+
+    def alphabetical_rollout_base(self) -> None:
+        """Set `main` to a pre-#8486 commit without `aggregate_order.py` and with `A`, `C`, `D`, `E`
+        in alphabetical order (`mk_all` hash order is `A`, `D`, `C`, `E`)."""
+        self.on_main({"scripts/aggregate_order.py": None,
+                      "CslibFrontier/Ant.lean": None, "CslibFrontier/Cap.lean": None,
+                      "CslibFrontier/Emu.lean": None, **modules("A", "C", "D", "E"),
+                      "CslibFrontier.lean": aggregate("A", "C", "D", "E")})
+
+    def rollout_hash_order_on_main(self) -> None:
+        self.on_main({"scripts/aggregate_order.py":
+                      (ROOT / "scripts" / "aggregate_order.py").read_text(),
+                      "CslibFrontier.lean": aggregate("A", "D", "C", "E")})
+
+    def test_alphabetical_pr_adding_module_is_restacked_across_hash_rollout(self) -> None:
+        self.alphabetical_rollout_base()
+        approved = self.feature({"CslibFrontier.lean": aggregate("A", "B", "C", "D", "E"),
+                                 **modules("B")})
+        self.rollout_hash_order_on_main()
+        code, out = self.run_script(approved, "--push")
+        new = self.assert_restacked(approved, code, out)
+        self.assertIn("in: CslibFrontier.lean", out)
+        self.assertEqual(self.git("show", f"{new}:CslibFrontier.lean"),
+                         aggregate("A", "D", "C", "B", "E").rstrip("\n"))
+
+    def test_alphabetical_pr_without_aggregate_change_crosses_hash_rollout(self) -> None:
+        self.alphabetical_rollout_base()
+        approved = self.feature({"Lib.lean": LIB.replace("y := 2", "y := 3")})
+        self.rollout_hash_order_on_main()
+        code, out = self.run_script(approved, "--push", "--allow-clean")
+        new = self.assert_restacked(approved, code, out)
+        self.assertEqual(self.git("show", f"{new}:CslibFrontier.lean"),
+                         aggregate("A", "D", "C", "E").rstrip("\n"))
 
     def test_bibliography_conflict_is_merged_by_key_and_pushed(self) -> None:
         approved = self.feature({"references.bib": bib(entry("a"), entry("b"), entry("c"),
                                                        entry("e"))})
-        self.on_main({"references.bib": bib(entry("a"), entry("bb"), entry("c"), entry("e"))})
+        resolver = "scripts/resolve_bib_conflict.py"
+        code = (self.root / resolver).read_text()
+        main_guard = 'if __name__ == "__main__":'
+        self.assertIn(main_guard, code)
+        code = code.replace(main_guard, "if pathlib.Path.cwd().resolve() != "
+                            "pathlib.Path(__file__).resolve().parents[1]:\n"
+                            "    raise SystemExit('resolver invoked outside its checkout')\n\n"
+                            + main_guard)
+        self.on_main({"references.bib": bib(entry("a"), entry("bb"), entry("c"), entry("e")),
+                      resolver: code})
         code, out = self.run_script(approved, "--push")
         new = self.assert_restacked(approved, code, out)
         self.assertIn("in: references.bib", out)
         self.assertEqual(self.git("show", f"{new}:references.bib") + "\n",
                          bib(entry("a"), entry("b"), entry("bb"), entry("c"), entry("e")))
+
+    def test_sources_conflict_with_the_conversion_is_merged_by_sentence(self) -> None:
+        self.on_main({"manual/sources.md": SOURCES})
+        approved = self.feature({"manual/sources.md": SOURCES.replace(
+            "Alpha two.", "Alpha two. Added by the PR.")})
+        self.on_main({"manual/sources.md": SOURCES.replace(". A", ".\nA")})
+        code, out = self.run_script(approved, "--push")
+        new = self.assert_restacked(approved, code, out)
+        self.assertIn("in: manual/sources.md", out)
+        self.assertEqual(self.git("show", f"{new}:manual/sources.md") + "\n", SOURCES.replace(
+            "Alpha two. Alpha three.", "Alpha two.\nAdded by the PR.\nAlpha three.").replace(
+            "Alpha one. ", "Alpha one.\n"))
 
     def test_dry_run_changes_nothing_but_origin_main(self) -> None:
         approved = self.aggregate_conflict()
@@ -197,6 +265,7 @@ class RestackMechanicalTests(unittest.TestCase):
         code, out = self.run_script(approved, "--push")
         self.assertEqual((code, self.remote()), (0, approved), out)
         self.assertIn("already contains origin/main", out)
+        self.assertNotRegex(out, r"(?m)^Restack check:")
         self.on_main({"Other.lean": "def o := 0\n"})
         code, out = self.run_script(approved, "--push")
         self.assertEqual((code, self.remote()), (0, approved), out)
@@ -204,13 +273,34 @@ class RestackMechanicalTests(unittest.TestCase):
         code, out = self.run_script(approved, "--push", "--allow-clean")
         self.assert_restacked(approved, code, out)
 
+    def test_approved_upper_layer_restacks_after_lower_layer_lands(self) -> None:
+        lower = self.feature({"Lower.lean": "def lower := 1\n"})
+        approved = self.commit("upper layer", {"Upper.lean": "def upper := 2\n"})
+        self.publish(approved)
+        self.on_main({"Lower.lean": "def lower := 1\n"})
+        code, out = self.run_script(approved, "--approved-base", lower,
+                                    "--allow-clean", "--push")
+        self.assert_restacked(approved, code, out)
+
     # Refusals.
 
+    def test_exact_approved_head_does_not_bypass_unlanded_lower_layer(self) -> None:
+        lower = self.feature({"Lower.lean": "def lower := 1\n"})
+        approved = self.commit("upper layer", {"Upper.lean": "def upper := 2\n"})
+        self.publish(approved)
+        self.on_main({"Other.lean": "def other := 3\n"})
+        code, out = self.run_script(approved, "--approved-base", lower,
+                                    "--allow-clean", "--push")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.remote(), approved)
+        self.assertIn("Lower.lean", out)
+        self.assertIn("check_restack.py did not pass, so nothing is pushed", out)
+
     def test_conflict_in_another_path_is_refused(self) -> None:
-        approved = self.feature({"CslibFrontier.lean": aggregate("A", "B", "C", "E"),
-                                 **modules("B"), "Lib.lean": LIB.replace("y := 2", "y := 3")})
-        self.on_main({"CslibFrontier.lean": aggregate("A", "Bb", "C", "E"), **modules("Bb"),
-                      "Lib.lean": LIB.replace("y := 2", "y := 4")})
+        approved = self.feature({"CslibFrontier.lean": aggregate("Ant", "Bee", "Cap", "Emu"),
+                                 **modules("Bee"), "Lib.lean": LIB.replace("y := 2", "y := 3")})
+        self.on_main({"CslibFrontier.lean": aggregate("Ant", "Bees", "Cap", "Emu"),
+                      **modules("Bees"), "Lib.lean": LIB.replace("y := 2", "y := 4")})
         self.git("fetch", "-q", "origin")
         before = self.state()
         code, out = self.run_script(approved, "--push")
@@ -227,6 +317,16 @@ class RestackMechanicalTests(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("left conflicts in references.bib", out)
         self.assertEqual(self.state(), before)
+
+    def test_sentence_changed_on_both_sides_is_refused(self) -> None:
+        self.on_main({"manual/sources.md": SOURCES.replace(". A", ".\nA")})
+        approved = self.feature({"manual/sources.md": SOURCES.replace(". A", ".\nA").replace(
+            "Alpha two.", "Alpha 2.")})
+        self.on_main({"manual/sources.md": SOURCES.replace(". A", ".\nA").replace(
+            "Alpha two.", "Alpha II.")})
+        code, out = self.run_script(approved, "--push")
+        self.assertEqual(code, 1, out)
+        self.assertIn("left conflicts in manual/sources.md", out)
 
     def test_branch_moved_during_the_restack_is_not_overwritten(self) -> None:
         approved = self.aggregate_conflict()
@@ -265,9 +365,7 @@ class RestackMechanicalTests(unittest.TestCase):
 
     def test_failed_final_check_is_not_pushed(self) -> None:
         approved = self.aggregate_conflict()
-        checks = iter((0, 1))
-        with mock.patch.object(restack_mechanical, "run_check",
-                               side_effect=lambda *_: next(checks)):
+        with mock.patch.object(restack_mechanical, "run_check", return_value=1):
             code, out = self.run_script(approved, "--push")
         self.assertEqual((code, self.remote()), (1, approved), out)
         self.assertIn("check_restack.py did not pass, so nothing is pushed", out)
@@ -284,6 +382,89 @@ class RestackMechanicalTests(unittest.TestCase):
         self.assertIn("in: references.bib", out)
         self.assertEqual(self.git("show", f"{new}:references.bib") + "\n",
                          bib(entry("a"), entry("b"), entry("bb"), entry("c"), entry("e")))
+
+    def test_cross_repo_fork_pushes_with_origin_ssh_scheme(self) -> None:
+        approved = self.aggregate_conflict()
+        self.git("remote", "set-url", "--push", "origin",
+                 "git@github.com:cslib-community/cslib-frontier.git")
+        fork = {"isCrossRepository": True, "maintainerCanModify": True,
+                "headRepositoryOwner": {"login": "alice"}, "headRepository": {"name": "fork"}}
+        with mock.patch.object(restack_mechanical, "push") as push:
+            code, out = self.run_script(approved, "--push", info_overrides=fork)
+        self.assertEqual(code, 0, out)
+        push.assert_called_once()
+        self.assertEqual(push.call_args.args[1:4],
+                         ("git@github.com:alice/fork.git", "feature", approved))
+
+
+@unittest.skipUnless(shutil.which("git"), "git is required")
+class PushTargetTests(unittest.TestCase):
+    FORK = {"isCrossRepository": True, "maintainerCanModify": True,
+            "headRepositoryOwner": {"login": "alice"}, "headRepository": {"name": "fork"}}
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        environment = mock.patch.dict(os.environ, GIT_ENV)
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.git("init", "-q", "-b", "main")
+
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, check=True)
+
+    def test_same_repo_returns_origin(self) -> None:
+        same = {"isCrossRepository": False}
+        self.assertEqual(restack_mechanical.push_target(self.root, same), "origin")
+        self.git("remote", "add", "origin", "git@github.com:cslib-community/cslib-frontier.git")
+        self.assertEqual(restack_mechanical.push_target(self.root, same), "origin")
+
+    def test_fork_without_maintainer_edits_is_refused(self) -> None:
+        base = {k: v for k, v in self.FORK.items() if k != "maintainerCanModify"}
+        for info in (base, {**base, "maintainerCanModify": False}):
+            with self.subTest(maintainerCanModify=info.get("maintainerCanModify")), \
+                    self.assertRaises(restack_mechanical.Refused):
+                restack_mechanical.push_target(self.root, info)
+
+    def test_fork_matches_origin_scheme_or_defaults_to_https(self) -> None:
+        cases = (
+            (None, "https://github.com/alice/fork.git"),
+            ("git@github.com:cslib-community/cslib-frontier.git",
+             "git@github.com:alice/fork.git"),
+            ("ssh://git@github.com/cslib-community/cslib-frontier.git",
+             "ssh://git@github.com/alice/fork.git"),
+            ("https://github.com/cslib-community/cslib-frontier.git",
+             "https://github.com/alice/fork.git"),
+            ("git@github.com.example:cslib-community/cslib-frontier.git",
+             "https://github.com/alice/fork.git"),
+            ("ssh://git@gitlab.example/cslib-community/cslib-frontier.git",
+             "https://github.com/alice/fork.git"),
+            ("git@custom-alias:cslib-community/cslib-frontier.git",
+             "https://github.com/alice/fork.git"),
+            ("/tmp/local-origin.git", "https://github.com/alice/fork.git"),
+        )
+        for origin_url, expected in cases:
+            with self.subTest(origin_url=origin_url):
+                subprocess.run(["git", "-C", str(self.root), "remote", "remove", "origin"],
+                               capture_output=True)
+                if origin_url is not None:
+                    self.git("remote", "add", "origin", origin_url)
+                self.assertEqual(restack_mechanical.push_target(self.root, self.FORK), expected)
+
+    def test_fork_prefers_origin_push_url(self) -> None:
+        self.git("remote", "add", "origin",
+                 "https://github.com/cslib-community/cslib-frontier.git")
+        self.git("remote", "set-url", "--push", "origin",
+                 "git@github.com:cslib-community/cslib-frontier.git")
+        self.assertEqual(restack_mechanical.push_target(self.root, self.FORK),
+                         "git@github.com:alice/fork.git")
+        self.git("remote", "set-url", "origin",
+                 "git@github.com:cslib-community/cslib-frontier.git")
+        self.git("remote", "set-url", "--push", "origin",
+                 "https://github.com/cslib-community/cslib-frontier.git")
+        self.assertEqual(restack_mechanical.push_target(self.root, self.FORK),
+                         "https://github.com/alice/fork.git")
 
 
 if __name__ == "__main__":

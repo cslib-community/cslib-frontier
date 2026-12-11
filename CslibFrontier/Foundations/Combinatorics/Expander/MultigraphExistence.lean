@@ -18,8 +18,8 @@ on at most `120` edges other than self-loops, and expansion `e(G) ≥ n / 18000`
 (`Cslib.Multigraph.exists_expander`). It is the multigraph of edges
 (`Cslib.RotationMap.edgeEnds`) of the `120`-regular expander `Cslib.RotationMap.expander (Fin n)`,
 whose edge expansion is at least `1 / 6000` (`Cslib.RotationMap.le_edgeExpansion_expander`), so
-`h(G) |V| / 3 ≤ e(G)` (`Cslib.RotationMap.edgeExpansion_mul_card_div_three_le_minBalancedCut`) gives
-the expansion bound. The expanders are obtained non-constructively.
+`h(G) |V| / 3 ≤ e(G)` (`Cslib.RotationMap.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le`)
+gives the expansion bound. The expanders are obtained non-constructively.
 
 This is the graph family behind the Tseitin lower bounds for resolution, sum-of-squares and
 polynomial calculus (`CslibFrontier.Logics.Propositional.Resolution.TseitinExpander`,
@@ -53,7 +53,7 @@ proved non-constructively. -/
 theorem exists_expander (n : ℕ) (hn : 2 ≤ n) :
     ∃ m ≤ 120 * n, ∃ ends : Fin m → Sym2 (Fin n),
       (∀ v, #(incidence ends v) ≤ 120) ∧ (toSimpleGraph ends).Connected ∧
-      (n : ℝ) / 18000 ≤ minBalancedCut ends := by
+      (n : ℕ∞) ≤ 18000 * minBalancedCut ends := by
   have : NeZero n := ⟨by omega⟩
   have : Nontrivial (Fin n) := Fin.nontrivial_iff_two_le.2 hn
   set G := RotationMap.expander (Fin n)
@@ -68,8 +68,13 @@ theorem exists_expander (n : ℕ) (hn : 2 ≤ n) :
   · rw [toSimpleGraph_comp, G.toSimpleGraph_edgeEnds]
     exact G.connected_toSimpleGraph_of_edgeExpansion_pos (by linarith)
   · rw [minBalancedCut_comp]
-    have := G.edgeExpansion_mul_card_div_three_le_minBalancedCut
-    simp only [Fintype.card_fin] at this
-    nlinarith [(n.cast_nonneg : (0 : ℝ) ≤ n)]
+    obtain ⟨S, -, -, hS⟩ := exists_card_edgeCut_eq_minBalancedCut G.edgeEnds (by simpa using hn)
+    rw [← hS]
+    have hle := G.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le hS.ge
+    simp only [Fintype.card_fin] at hle
+    have hnat : n ≤ 18000 * #(edgeCut G.edgeEnds S) := by
+      exact_mod_cast (by nlinarith [(n.cast_nonneg : (0 : ℝ) ≤ n)] :
+        (n : ℝ) ≤ 18000 * #(edgeCut G.edgeEnds S))
+    exact_mod_cast hnat
 
 end Cslib.Multigraph

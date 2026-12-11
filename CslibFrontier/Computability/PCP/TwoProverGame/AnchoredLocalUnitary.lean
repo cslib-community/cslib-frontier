@@ -218,7 +218,7 @@ private theorem exists_quantitativeTaggedPairLocalUnitary_le [Fintype U] [Decida
   let D := 2 * (w * ε₁ + (1 + w) * (2 * ε₁ + ε₂))
   let bound := (2 * (α : ℝ) + 2) *
     (w * (2 * (Real.log (Fintype.card Answer) - Real.log p)) + 4 * D)
-  have hα : 0 ≤ (α : ℝ) := α.2.1
+  have hα : 0 ≤ (α : ℝ) := α.property.1
   have hw : 0 ≤ w := by dsimp only [w]; positivity
   have hscale : 0 ≤ anchoredAlignmentScale α := by unfold anchoredAlignmentScale; positivity
   have hraw := priorConditionalTraceNormSq_le C G α S hs read e hρ
@@ -265,7 +265,7 @@ private theorem exists_quantitativeTaggedPairLocalUnitary_le [Fintype U] [Decida
 
 /-- Averaged local unitaries on Bob's system align the sampled and anchored noisy branches
 when the selected message is Alice's tagged question. -/
-theorem exists_bob_taggedLocalUnitary_le [Nonempty A] [Nonempty B]
+theorem exists_bob_taggedLocalUnitary_le
     (S : RepeatedStrategy) (e : Fin m ≃ Free)
     (hs : ∃ z ∈ winsOnChecked G α C, z ∈ (transcriptLaw G α C S).support) :
     let T := transcriptLaw G α C S
@@ -295,7 +295,7 @@ theorem exists_bob_taggedLocalUnitary_le [Nonempty A] [Nonempty B]
 
 /-- Averaged local unitaries on Alice's system align the sampled and anchored noisy branches
 when the selected message is Bob's tagged question. Alice is the second tensor factor. -/
-theorem exists_alice_taggedLocalUnitary_le [Nonempty A] [Nonempty B]
+theorem exists_alice_taggedLocalUnitary_le
     (S : RepeatedStrategy) (e : Fin m ≃ Free)
     (hs : ∃ z ∈ winsOnChecked G α C, z ∈ (transcriptLaw G α C S).support) :
     let T := transcriptLaw G α C S
@@ -373,7 +373,7 @@ private theorem exists_fixedAnchorLocalUnitary_le
   · simp only [localUnitaryErrorSq_conjTranspose (hV _ _ _)]
     rw [mul_comm (α : ℝ), mul_assoc]
     have hscale : 0 ≤ anchoredAlignmentScale α := by
-      have hα := α.2.1
+      have hα := α.property.1
       unfold anchoredAlignmentScale
       positivity
     have hfixed := hsel (fun i t u => localUnitaryErrorSq (V i t u) (v i t u) (v i t anchor))
@@ -383,7 +383,7 @@ private theorem exists_fixedAnchorLocalUnitary_le
 /-- With Alice's message anchored, Bob's unitary depends on the remaining transcript and
 Bob's question. It takes the doubly anchored branch to the branch with Bob's actual question.
 This is the summed squared form of the alignment in equation (30). -/
-theorem exists_bob_anchorLocalUnitary_le [Nonempty A] [Nonempty B]
+theorem exists_bob_anchorLocalUnitary_le
     (S : RepeatedStrategy) (e : Fin m ≃ Free)
     (hs : ∃ z ∈ winsOnChecked G α C, z ∈ (transcriptLaw G α C S).support) :
     let T := transcriptLaw G α C S
@@ -406,7 +406,7 @@ theorem exists_bob_anchorLocalUnitary_le [Nonempty A] [Nonempty B]
 /-- With Bob's message anchored, Alice's unitary depends on the remaining transcript and
 Alice's question. It takes the doubly anchored branch to the branch with Alice's actual
 question, with Alice's system second. This is the summed squared alignment for equation (29). -/
-theorem exists_alice_anchorLocalUnitary_le [Nonempty A] [Nonempty B]
+theorem exists_alice_anchorLocalUnitary_le
     (S : RepeatedStrategy) (e : Fin m ≃ Free)
     (hs : ∃ z ∈ winsOnChecked G α C, z ∈ (transcriptLaw G α C S).support) :
     let T := transcriptLaw G α C S

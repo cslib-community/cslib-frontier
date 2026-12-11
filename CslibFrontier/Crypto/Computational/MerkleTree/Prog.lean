@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.MerkleTree.ROMExtract
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -77,7 +78,7 @@ def merkleLeafLevelProg (leaves : List (List Bool)) :
 def merkleParentsProg (level : List (List Bool)) :
     OracleComp MerkleHashSpec (List (List Bool)) :=
   (List.range (level.length / 2)).mapM fun i =>
-    OracleComp.query (encPair encBits encBits (level.getD (2 * i) [], level.getD (2 * i + 1) []))
+    OracleComp.query (encProd encBits encBits (level.getD (2 * i) [], level.getD (2 * i + 1) []))
 
 /-- Oracle-program computation of level `j` of the Merkle tree over `leaves`. -/
 def merkleLevelProg (leaves : List (List Bool)) :
@@ -120,8 +121,8 @@ def merklePathProg (leaves : List (List Bool)) (i : ℕ) :
 def merkleInputsStepProg (state : List (List Bool) × ℕ) (sibling : List Bool) :
     OracleComp MerkleHashSpec (List (List Bool) × ℕ) := do
   let node ← OracleComp.query (state.1.headD [])
-  return ((if state.2 % 2 = 0 then encPair encBits encBits (node, sibling)
-    else encPair encBits encBits (sibling, node)) :: state.1, state.2 / 2)
+  return ((if state.2 % 2 = 0 then encProd encBits encBits (node, sibling)
+    else encProd encBits encBits (sibling, node)) :: state.1, state.2 / 2)
 
 /-- Oracle-program computation of the hash inputs met while recomputing a root from `leaf` at
 position `i` along `path`. -/
@@ -274,20 +275,10 @@ theorem isQueryBounded_merkleVerifyProg (d : ℕ) (root : List Bool) (i : ℕ) (
     (path : List (List Bool)) :
     OracleComp.IsQueryBounded (merkleVerifyProg d root i leaf path) (path.length + 1) := by
   unfold merkleVerifyProg merkleRootOfPathProg merkleInputsProg
-  have hinputs : OracleComp.IsQueryBounded
-      (path.foldlM merkleInputsStepProg ([leaf], i) >>= fun x => pure x.1)
-      path.length := by
-    simpa only [Nat.add_zero] using
-      (isQueryBounded_foldlM_merkleInputsStepProg path ([leaf], i)).bind fun x =>
-        OracleComp.IsCostBounded.pure x.1 0
-  have hroot : OracleComp.IsQueryBounded
-      ((path.foldlM merkleInputsStepProg ([leaf], i) >>= fun x => pure x.1) >>= fun inputs =>
-        OracleComp.query (spec := MerkleHashSpec) (inputs.headD []))
-      (path.length + 1) :=
-    hinputs.bind fun inputs =>
-      OracleComp.IsCostBounded.query (cost := fun _ => 1) (inputs.headD [])
-  simpa only [Nat.add_zero] using hroot.bind fun cand =>
-    OracleComp.IsCostBounded.pure _ 0
+  simpa only [Nat.add_zero] using
+    (((isQueryBounded_foldlM_merkleInputsStepProg path ([leaf], i)).bind fun x => .pure x.1 0).bind
+      fun inputs => OracleComp.IsCostBounded.query (cost := fun _ => 1) (inputs.headD [])).bind
+      fun _ => .pure _ 0
 
 /-- Multi-step invariant of `memoize`: running `prog` from `tr` produces `tr'` extending `tr` with
 `Nodup` keys and supported values, and `res = evalPure h prog` for every `h` consistent with
@@ -302,34 +293,38 @@ theorem mem_support_run_memoize_invariant {Query : Type} [BEq Query] [LawfulBEq 
       (tr'.map Prod.fst).Nodup ∧
       (∀ e ∈ tr', e.2 ∈ (dist e.1).support) ∧
       (∀ h : Query → Value, TraceConsistentWith h tr' → res = OracleComp.evalPure h prog) := by
-  induction prog using OracleComp.induction generalizing tr with
-  | pure a =>
-    supp_cases hmem [OracleComp.run_interpret_pure] with ⟨rfl, rfl⟩
-    exact ⟨fun _ h => h, hnodup, hsupp, fun _ _ => rfl⟩
-  | query_bind q cont ih =>
-    rw [← OracleComp.runWith_eq_run_interpret] at hmem
-    supp_cases hmem [OracleComp.runWith_freeMBind, OracleComp.runWith_query]
-      with ⟨⟨ans, tr₁⟩, hans, hcont⟩
-    obtain ⟨hq_mem, hsub₁, hnodup₁, hsupp₁⟩ :=
-      mem_support_memoize_nodup dist q hnodup hsupp hans
-    rw [OracleComp.runWith_eq_run_interpret] at hcont
-    obtain ⟨hsub₂, hnodup', hsupp', heval⟩ := ih ans hnodup₁ hsupp₁ hcont
-    refine ⟨fun e he => hsub₂ e (hsub₁ e he), hnodup', hsupp', fun h hcons => ?_⟩
-    have hq_eq : h q = ans := hcons (q, ans) (hsub₂ (q, ans) hq_mem)
-    rw [PFunctor.FreeM.bind_eq_bind]
-    simp only [OracleComp.evalPure_bind, OracleComp.evalPure_query, hq_eq]
-    exact heval h hcons
+  obtain ⟨-, hsub, heval, -⟩ := RandomOracle.mem_support_run_memoize_lookup dist prog hmem
+  obtain ⟨hnodup', hsupp'⟩ := OracleComp.run_interpret_invariant (memoize dist)
+    (fun s => (s.map Prod.fst).Nodup ∧ ∀ e ∈ s, e.2 ∈ (dist e.1).support)
+    (fun q s h _ _ hs =>
+      ⟨RandomOracle.nodup_fst_of_mem_support_memoize dist q h.1 hs,
+       (RandomOracle.memoize_invariant dist (fun q' v' => v' ∈ (dist q').support) q s h.2
+         (fun _ hv => hv) _ hs).2⟩)
+    prog tr ⟨hnodup, hsupp⟩ res tr' hmem
+  exact ⟨hsub, hnodup', hsupp', fun h hcons =>
+    heval h fun k v hv => hcons (k, v) (List.mem_of_lookup_eq_some hv)⟩
+
+private theorem lookup_trace_of_headD_tail {l : List (List Bool)}
+    {tr : List (List Bool × List Bool)} {v : List Bool}
+    (hl : l ≠ []) (hhd : tr.lookup (l.headD []) = some v)
+    (htl : ∀ q ∈ l.tail, ∃ ans, tr.lookup q = some ans) :
+    ∀ q ∈ l, ∃ ans, tr.lookup q = some ans := by
+  cases l with
+  | nil => exact absurd rfl hl
+  | cons hd tl =>
+    intro q hq
+    rcases List.mem_cons.mp hq with rfl | hq
+    · exact ⟨v, hhd⟩
+    · exact htl q hq
 
 private theorem mem_support_foldlM_merkleInputsStepProg (dist : List Bool → PMF (List Bool))
     (path : List (List Bool)) (init : List (List Bool) × ℕ) (hinit : init.1 ≠ [])
     {tr tr' : List (List Bool × List Bool)} {out : List (List Bool) × ℕ}
-    (hnodup : (tr.map Prod.fst).Nodup)
-    (hsupp : ∀ e ∈ tr, e.2 ∈ (dist e.1).support)
-    (htail_init : ∀ q ∈ init.1.tail, ∃ ans, (q, ans) ∈ tr)
+    (htail_init : ∀ q ∈ init.1.tail, ∃ ans, tr.lookup q = some ans)
     (hmem : (out, tr') ∈
       ((OracleComp.interpret (memoize dist)
         (path.foldlM merkleInputsStepProg init)).run tr).support) :
-    out.1 ≠ [] ∧ ∀ q ∈ out.1.tail, ∃ ans, (q, ans) ∈ tr' := by
+    out.1 ≠ [] ∧ ∀ q ∈ out.1.tail, ∃ ans, tr'.lookup q = some ans := by
   induction path generalizing init tr with
   | nil =>
     supp_cases hmem [List.foldlM_nil, OracleComp.run_interpret_pure] with ⟨rfl, rfl⟩
@@ -338,78 +333,54 @@ private theorem mem_support_foldlM_merkleInputsStepProg (dist : List Bool → PM
     supp_cases hmem [List.foldlM_cons, merkleInputsStepProg, OracleComp.run_interpret_bind,
       OracleComp.run_interpret_query, OracleComp.run_interpret_pure]
       with ⟨_, ⟨⟨node, tr₁⟩, hnode, rfl⟩, hrest⟩
-    obtain ⟨hq_mem, hsub₁, hnodup₁, hsupp₁⟩ :=
-      mem_support_memoize_nodup dist (init.1.headD []) hnodup hsupp hnode
-    refine ih _ (List.cons_ne_nil _ _) hnodup₁ hsupp₁ ?_ hrest
-    intro q hq
-    simp only [List.tail_cons] at hq
-    cases hlist : init.1 with
-    | nil => exact False.elim (hinit hlist)
-    | cons hd tl =>
-      rw [hlist, List.headD_cons] at hq_mem
-      rw [hlist] at hq htail_init
-      rcases List.mem_cons.mp hq with rfl | htl
-      · exact ⟨node, hq_mem⟩
-      · obtain ⟨ans, hans⟩ := htail_init q htl
-        exact ⟨ans, hsub₁ _ hans⟩
+    obtain ⟨hq_lk, hlk₁, -⟩ :=
+      RandomOracle.mem_support_memoize_lookup dist (init.1.headD []) hnode
+    refine ih _ (List.cons_ne_nil _ _) ?_ hrest
+    exact lookup_trace_of_headD_tail hinit hq_lk fun q hq =>
+      let ⟨ans, hans⟩ := htail_init q hq; ⟨ans, hlk₁ q ans hans⟩
 
 /-- Running `merkleVerifyProg d root i leaf path` under `memoize dist` records every hash step of
-`merkleInputs` in the final trace `tr'`. -/
+`merkleInputs` in the final trace `tr'`, without requiring `Nodup` keys or support invariants on
+the initial trace `tr`. -/
 theorem pathQueriedInTrace_of_mem_support_merkleVerifyProg (dist : List Bool → PMF (List Bool))
     (d : ℕ) (root : List Bool) (i : ℕ) (leaf : List Bool) (path : List (List Bool))
     {tr tr' : List (List Bool × List Bool)} {ok : Bool}
-    (hnodup : (tr.map Prod.fst).Nodup)
-    (hsupp : ∀ e ∈ tr, e.2 ∈ (dist e.1).support)
     (hmem : (ok, tr') ∈
       ((OracleComp.interpret (memoize dist)
         (merkleVerifyProg d root i leaf path)).run tr).support)
-    {h : List Bool → List Bool} (hcons : TraceConsistentWith h tr') :
+    {h : List Bool → List Bool} (hh : ∀ k v, tr'.lookup k = some v → h k = v) :
     PathQueriedInTrace (fun _ => h) [] tr' i leaf path := by
   supp_cases hmem [merkleVerifyProg, merkleRootOfPathProg, merkleInputsProg,
     OracleComp.run_interpret_bind, OracleComp.run_interpret_query, OracleComp.run_interpret_pure]
     with ⟨⟨cand, tr₂⟩, ⟨_, ⟨⟨⟨inputs, pos⟩, tr₁⟩, hfold, rfl⟩, hcand⟩, rfl, rfl⟩
-  obtain ⟨hsub₁, hnodup₁, hsupp₁, heval₁⟩ :=
-    mem_support_run_memoize_invariant dist (path.foldlM merkleInputsStepProg ([leaf], i))
-      hnodup hsupp hfold
-  obtain ⟨hhead_mem, hsub₂, -, -⟩ :=
-    mem_support_memoize_nodup dist (inputs.headD []) hnodup₁ hsupp₁ hcand
-  have hcons₁ : TraceConsistentWith h tr₁ := fun p hp => hcons p (hsub₂ p hp)
+  obtain ⟨-, -, heval₁, -⟩ :=
+    RandomOracle.mem_support_run_memoize_lookup dist
+      (path.foldlM merkleInputsStepProg ([leaf], i)) hfold
+  obtain ⟨hhead_lk, hlk₂, -⟩ :=
+    RandomOracle.mem_support_memoize_lookup dist (inputs.headD []) hcand
   have hinputs_eq : inputs = merkleInputs (fun _ => h) [] leaf i path := by
-    have heq := congrArg Prod.fst (heval₁ h hcons₁)
+    have heq := congrArg Prod.fst (heval₁ h fun k v hk => hh k v (hlk₂ k v hk))
     simpa [merkleInputs, evalPure_merkleInputsStepProg] using heq
   obtain ⟨hne, htail⟩ := mem_support_foldlM_merkleInputsStepProg dist path ([leaf], i)
-    (List.cons_ne_nil _ _) hnodup hsupp (by simp) hfold
+    (List.cons_ne_nil _ _) (by simp) hfold
   intro q hq
-  rw [← hinputs_eq] at hq
-  cases hlist : inputs with
-  | nil => exact False.elim (hne hlist)
-  | cons hd tl =>
-    rw [hlist, List.headD_cons] at hhead_mem
-    rw [hlist] at hq htail
-    rcases List.mem_cons.mp hq with rfl | htl
-    · have hc : h q = cand := hcons (q, cand) hhead_mem
-      dsimp only
-      rwa [hc]
-    · obtain ⟨ans, hans⟩ := htail q htl
-      have hans' := hsub₂ (q, ans) hans
-      have hc : h q = ans := hcons (q, ans) hans'
-      dsimp only
-      rwa [hc]
+  obtain ⟨ans, hans⟩ := lookup_trace_of_headD_tail hne hhead_lk
+    (fun q' hq' => let ⟨ans, hans⟩ := htail q' hq'; ⟨ans, hlk₂ q' ans hans⟩) q (hinputs_eq ▸ hq)
+  simpa only [hh q ans hans] using List.mem_of_lookup_eq_some hans
 
 /-- Running a list of Merkle verifications under `memoize dist` records every hash step of each
-checked opening in the final trace `tr'`. Item `b` is checked by `check b`, which verifies the
-opening `(leaf b, path b)` at position `pos b` against `root b` (`hcheck`). -/
-theorem pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg {β : Type}
+checked opening in the final trace `tr'`, without requiring `Nodup` keys or support invariants on
+the initial trace `tr`. Item `b` is checked by `check b`, which verifies the opening
+`(leaf b, path b)` at position `pos b` against `root b` (`hcheck`). -/
+theorem pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg {β : Type*}
     {dist : List Bool → PMF (List Bool)} {check : β → OracleComp MerkleHashSpec Bool}
     {items : List β} {tr tr' : List (List Bool × List Bool)} {checks : List Bool}
-    (hnodup : (tr.map Prod.fst).Nodup)
-    (hsupp : ∀ e ∈ tr, e.2 ∈ (dist e.1).support)
     (hmem : (checks, tr') ∈
       ((OracleComp.interpret (memoize dist) (items.mapM check)).run tr).support)
     (d : ℕ) (root : β → List Bool) (pos : β → ℕ) (leaf : β → List Bool)
     (path : β → List (List Bool))
     (hcheck : ∀ b, check b = merkleVerifyProg d (root b) (pos b) (leaf b) (path b))
-    {h : List Bool → List Bool} (hcons : TraceConsistentWith h tr') :
+    {h : List Bool → List Bool} (hh : ∀ k v, tr'.lookup k = some v → h k = v) :
     ∀ b ∈ items, PathQueriedInTrace (fun _ => h) [] tr' (pos b) (leaf b) (path b) := by
   induction items generalizing tr checks with
   | nil =>
@@ -419,16 +390,14 @@ theorem pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg {β : Type}
     supp_cases hmem [List.mapM_cons, OracleComp.run_interpret_bind, OracleComp.run_interpret_pure]
       with ⟨⟨c, tr₁⟩, hc, ⟨cs, tr₂⟩, hcs, rfl, rfl⟩
     rw [hcheck b] at hc
-    obtain ⟨hsub₁, hnodup₁, hsupp₁, -⟩ :=
-      mem_support_run_memoize_invariant dist _ hnodup hsupp hc
-    obtain ⟨hsub₂, -, -, -⟩ := mem_support_run_memoize_invariant dist _ hnodup₁ hsupp₁ hcs
+    obtain ⟨hlk₂, hsub₂, -, -⟩ := RandomOracle.mem_support_run_memoize_lookup dist _ hcs
     have hhd := pathQueriedInTrace_of_mem_support_merkleVerifyProg dist d (root b) (pos b)
-      (leaf b) (path b) hnodup hsupp hc fun p hp => hcons p (hsub₂ p hp)
+      (leaf b) (path b) hc fun k v hk => hh k v (hlk₂ k v hk)
     intro b' hb'
     rcases List.mem_cons.mp hb' with rfl | htl
     · intro q hq
       exact hsub₂ _ (hhd q hq)
-    · exact ih hnodup₁ hsupp₁ hcs b' htl
+    · exact ih hcs b' htl
 
 end Crypto
 

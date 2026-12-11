@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Foundations.Combinatorics.MajorityTree
 public import CslibFrontier.Foundations.Data.Code.LocalListDecoding
 public import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Self-correction of Reed–Muller codes by interpolation along lines
@@ -43,6 +45,7 @@ with fixed directions.
   over any finite vector space when `p` is reconstructed along lines.
 * `Cslib.Code.lagrangeDecode_eq_of_mem_reedMuller`: interpolation is exact on codewords.
 * `Cslib.Code.card_lagrangeDecode_ne_le`: few directions err for Reed–Muller codewords.
+* `Cslib.Code.card_false_line_claim_le`: few directions admit a passing but false polynomial reply.
 
 ## References
 
@@ -82,8 +85,8 @@ theorem exists_nonzero_nodes_of_le_card (hcard : d + 2 ≤ Fintype.card F) :
     omega
   obtain ⟨s, hs, hscard⟩ := exists_subset_card_eq hle
   let e : Fin (d + 1) ≃ s := (s.equivFinOfCardEq hscard).symm
-  refine ⟨⟨fun i => (e i).1, fun i j hij => e.injective (Subtype.ext hij)⟩, fun i => ?_⟩
-  exact ne_of_mem_erase (hs (e i).2)
+  refine ⟨⟨fun i => (e i).val, fun i j hij => e.injective (Subtype.ext hij)⟩, fun i => ?_⟩
+  exact ne_of_mem_erase (hs (e i).property)
 
 omit [DecidableEq F] in
 /-- Canonical choice of `d + 1` distinct nonzero evaluation nodes in `F` when
@@ -104,9 +107,7 @@ omit [Fintype F] [DecidableEq F] in
 /-- A polynomial of degree at most `d` is determined at `0` by its values at `d + 1` nodes. -/
 theorem eval_zero_eq_sum_lagrangeWeight (ν : Fin (d + 1) ↪ F) {P : F[X]}
     (hP : P.natDegree ≤ d) : P.eval 0 = ∑ i, lagrangeWeight ν i * P.eval (ν i) :=
-  Lagrange.eval_eq_sum_eval_basis_mul_eval ν.injective.injOn
-    (by rw [card_univ, Fintype.card_fin]
-        exact degree_le_natDegree.trans_lt (by exact_mod_cast Nat.lt_succ_of_le hP)) 0
+  Lagrange.eval_eq_sum_eval_basis_mul_eval ν.injective.injOn (by nat_degree) 0
 
 /-- **Interpolation along a line**: the combination of the values of `w` at the points
 `x + ν i • v` with the Lagrange weights at `0`. -/
@@ -136,21 +137,15 @@ theorem card_lagrangeDecode_ne_le_of_forall_eq {V : Type*} [AddCommGroup V] [Mod
     #{v | lagrangeDecode ν w x v ≠ p x} ≤ (d + 1) * #{y | w y ≠ p y} := by
   classical
   set E : Finset V := {y | w y ≠ p y}
-  have hsub : ({v | lagrangeDecode ν w x v ≠ p x} : Finset V) ⊆
-      univ.biUnion fun i => univ.filter fun v => x + ν i • v ∈ E := by
-    intro v hv
-    rw [mem_filter] at hv
-    by_contra hnot
-    simp only [mem_biUnion, mem_univ, true_and, mem_filter, not_exists, E, ne_eq,
-      not_not] at hnot
-    refine hv.2 ((sum_congr rfl fun i _ => ?_).trans (hp v))
-    rw [hnot i]
-  refine (card_le_card hsub).trans ((card_biUnion_le).trans ?_)
-  calc ∑ i, #(univ.filter fun v => x + ν i • v ∈ E) ≤ ∑ _i : Fin (d + 1), #E :=
-        sum_le_sum fun i _ => card_le_card_of_injOn (affineLineEquiv x (hν i))
-          (fun v hv => by simpa using hv)
-          (affineLineEquiv x (hν i)).injective.injOn
-    _ = (d + 1) * #E := by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
+  refine (card_le_card_mul_of_forall_exists (t := (univ : Finset (Fin (d + 1))))
+    (fun i => univ.filter fun v => x + ν i • v ∈ E)
+    (fun v hv => by
+      by_contra hnot
+      simp only [mem_univ, true_and, mem_filter, not_exists, E, ne_eq, not_not] at hnot
+      refine (mem_filter.mp hv).2 ((sum_congr rfl fun i _ => ?_).trans (hp v))
+      rw [hnot i])
+    fun i _ => card_le_card_of_injOn (affineLineEquiv x (hν i)) (fun v hv => by simpa using hv)
+      (affineLineEquiv x (hν i)).injective.injOn).trans_eq (by rw [card_univ, Fintype.card_fin])
 
 omit [Fintype F] [DecidableEq F] in
 /-- **Interpolation is exact on codewords** of the Reed–Muller code of degree `d`, for every
@@ -165,5 +160,21 @@ theorem card_lagrangeDecode_ne_le (ν : Fin (d + 1) ↪ F) (hν : ∀ i, ν i �
     {p : (Fin m → F) → F} (hp : p ∈ reedMuller F m d) (w : (Fin m → F) → F) (x : Fin m → F) :
     #{v | lagrangeDecode ν w x v ≠ p x} ≤ (d + 1) * #{y | w y ≠ p y} :=
   card_lagrangeDecode_ne_le_of_forall_eq ν hν (lagrangeDecode_eq_of_mem_reedMuller ν hp x) w
+
+/-- A prover can supply a univariate polynomial for each direction instead of the verifier
+computing Lagrange coefficients. Even when the claim depends on the direction, at most
+`(d + 1) * Δ(w, p)` directions pass all node checks and give an incorrect value at zero. -/
+theorem card_false_line_claim_le (ν : Fin (d + 1) ↪ F) (hν : ∀ i, ν i ≠ 0)
+    {p : (Fin m → F) → F} (hp : p ∈ reedMuller F m d) (w : (Fin m → F) → F)
+    (x : Fin m → F) (claim : (Fin m → F) → F[X]) :
+    #{v | (claim v).natDegree ≤ d ∧
+      (∀ i, (claim v).eval (ν i) = w (x + ν i • v)) ∧ (claim v).eval 0 ≠ p x} ≤
+      (d + 1) * #{y | w y ≠ p y} := by
+  refine (card_le_card (t := {v | lagrangeDecode ν w x v ≠ p x}) ?_).trans
+    (card_lagrangeDecode_ne_le ν hν hp w x)
+  intro v hv
+  simp only [mem_filter, mem_univ, true_and] at hv ⊢
+  obtain ⟨hdegree, hnodes, hwrong⟩ := hv
+  simpa only [eval_zero_eq_sum_lagrangeWeight ν hdegree, hnodes, lagrangeDecode] using hwrong
 
 end Cslib.Code

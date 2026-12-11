@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Cycle
 import Mathlib.Tactic.Linarith
-import Mathlib.Topology.Order.DenselyOrdered
 
 /-!
 # Darts along a cycle parameterization
@@ -150,18 +149,16 @@ theorem circleMap_eq_edgePoint_of_eventually (hc : c.IsCycle) {d : W.graph.Dart}
       rcases edgePoint_eq_vertex_iff.mp heq with ⟨h, _⟩ | ⟨h, _⟩
       · exact absurd (congrArg Subtype.val h) hu.1.ne'
       · exact absurd (congrArg Subtype.val h) hu.2.ne
-  have hsub : Set.Ioo (0 : ℝ) 1 ⊆ E := by
-    refine isPreconnected_Ioo.subset_left_of_subset_union hEopen
+  have hsub : Set.Ioo (0 : ℝ) 1 ⊆ E :=
+    isPreconnected_Ioo.subset_left_of_subset_union hEopen
       (isOpen_Ioo.sdiff isClosed_closure : IsOpen (Set.Ioo (0 : ℝ) 1 \ closure E))
-      (Set.disjoint_left.mpr fun x hx hx' => hx'.2 (subset_closure hx)) (fun x hx => ?_)
+      (Set.disjoint_left.mpr fun x hx hx' => hx'.2 (subset_closure hx))
+      (fun x hx => (em (x ∈ closure E)).imp (fun h => hEcl ⟨h, hx⟩) fun h => ⟨hx, h⟩)
       ⟨t₀, ht₀, ht₀, h⟩
-    by_cases hxcl : x ∈ closure E
-    · exact Or.inl (hEcl ⟨hxcl, hx⟩)
-    · exact Or.inr ⟨hx, hxcl⟩
   have hEq : Set.EqOn F G (Set.Icc 0 1) := by
     rw [← closure_Ioo zero_ne_one]
     exact Set.EqOn.closure (fun x hx => (hsub hx).2.self_of_nhds) hF hG
-  exact (hEq t.2).trans (by simp only [G, Set.projIcc_val])
+  exact (hEq t.property).trans (by simp only [G, Set.projIcc_val])
 
 /-- The dart case of `circleMap_local_dichotomy` extends to the whole dart: if `circleMap hc` runs
 along `d` near the interior parameter `t₀` at `s`, then
@@ -255,27 +252,14 @@ theorem IsShortestCycle.exists_walk_dist_eq [Finite V] {v₀ : V} {c : W.graph.W
   have hperm : cv.edges.Perm c.edges := (c.rotate_edges v hv).perm
   have hLcv : walkLength W.weight cv = L := (hperm.map W.weight).sum_eq
   have hscv : IsShortestCycle W cv := ⟨hcv, fun {u} c' hc' => hLcv.symm ▸ hs.2 c' hc'⟩
-  have hxcv : x ∈ cv.support := by
-    cases hc_eq : c with
-    | nil => exact absurd hs.1.not_nil (by simp [hc_eq])
-    | @cons _ b _ hadj_c q_c =>
-      have hxt : x ∈ c.support.tail := by
-        rw [hc_eq, Walk.support_cons, List.tail_cons]
-        rw [hc_eq, Walk.support_cons, List.mem_cons] at hx
-        rcases hx with rfl | hx
-        · exact Walk.end_mem_support q_c
-        · exact hx
-      exact List.mem_of_mem_tail ((c.support_rotate v hv).mem_iff.mpr hxt)
+  have hxcv : x ∈ cv.support := (c.mem_support_rotate_iff v hv).mpr hx
   let q₁ : W.graph.Walk v x := cv.takeUntil x hxcv
   let q₂ : W.graph.Walk x v := cv.dropUntil x hxcv
   have happ : q₁.append q₂ = cv := cv.take_spec hxcv
   let ℓ₁ : ℝ := walkLength W.weight q₁
   have hℓ₁_nn : 0 ≤ ℓ₁ := walkLength_nonneg W.weight W.weight_nonneg q₁
   have hℓ₂_nn : 0 ≤ walkLength W.weight q₂ := walkLength_nonneg W.weight W.weight_nonneg q₂
-  have hsum : ℓ₁ + walkLength W.weight q₂ = L := by
-    have h := congrArg (walkLength W.weight) happ
-    rw [walkLength_append, hLcv] at h
-    exact h
+  have hsum : ℓ₁ + walkLength W.weight q₂ = L := by rw [← hLcv, ← happ, walkLength_append]
   have hwp : circleMap hcv ℓ₁ = vertex x := by
     rw [circleMap_eq_walkPoint hcv hℓ₁_nn (hLcv ▸ (by linarith : ℓ₁ ≤ L)), ← happ,
       walkPoint_append_of_le q₁ q₂ le_rfl, walkPoint_ge q₁ le_rfl]
@@ -325,11 +309,9 @@ private theorem walkLength_le_of_detour {v₀ v x : V} {c : W.graph.Walk v₀ v�
   have hle_c : walkLength W.weight c ≤ walkLength W.weight cyc :=
     hs.2 cyc (Path.cons_isCycle q hadj hnot_mem)
   have hq_le : walkLength W.weight (q : W.graph.Walk d.snd v) ≤
-      walkLength W.weight (p_d : W.graph.Walk d.snd x) + walkLength W.weight p_c := by
-    have h1 := walkLength_bypass_le W.weight W.weight_nonneg
-      ((p_d : W.graph.Walk d.snd x).append p_c)
-    rw [walkLength_append] at h1
-    exact h1
+      walkLength W.weight (p_d : W.graph.Walk d.snd x) + walkLength W.weight p_c :=
+    (walkLength_bypass_le W.weight W.weight_nonneg
+      ((p_d : W.graph.Walk d.snd x).append p_c)).trans_eq (walkLength_append _ _ _)
   have hcyc_len : walkLength W.weight cyc =
       W.weight d.edge + walkLength W.weight (q : W.graph.Walk d.snd v) := by
     dsimp only [cyc]
@@ -358,7 +340,7 @@ theorem IsShortestCycle.dist_circleMap_lt_dist_edgePoint [Finite V] {v₀ : V}
   -- Reaching `d.snd` from `b` through a cycle vertex `x` within `off` of `b` would close a cycle
   -- shorter than `c`.
   have check_end : ∀ {x : V}, x ∈ c.support → ∀ off : ℝ, Dist.dist b (vertex x) ≤ off →
-      off + vertexDist W.graph W.weight x d.snd + (w - r_y) ≤ r → False := by
+      off + (vertexDist W.graph W.weight x d.snd).toReal + (w - r_y) ≤ r → False := by
     intro x hx off hbx hbound
     have htri : r ≤ off + Dist.dist (vertex v : MetricGraph W) (vertex x) := by
       have := dist_triangle (vertex v : MetricGraph W) (vertex x) b
@@ -368,19 +350,21 @@ theorem IsShortestCycle.dist_circleMap_lt_dist_edgePoint [Finite V] {v₀ : V}
     obtain ⟨p_d, hp_d_path, hp_d_len⟩ :=
       exists_isPath_walkLength_eq_vertexDist W.weight_nonneg (W.connected d.snd x)
     have hp_d_len' : walkLength W.weight (p_d : W.graph.Walk d.snd x) =
-        vertexDist W.graph W.weight x d.snd := by
-      rw [hp_d_len, ← dist_vertex, _root_.dist_comm, dist_vertex]
+        (vertexDist W.graph W.weight x d.snd).toReal := by
+      rw [vertexDist_comm, ← hp_d_len,
+        ENNReal.toReal_ofReal (walkLength_nonneg W.weight W.weight_nonneg p_d)]
     by_cases hv_mem : v ∈ (p_d : W.graph.Walk d.snd x).support
     · let p_a := (p_d : W.graph.Walk d.snd x).takeUntil v hv_mem
       let p_b := (p_d : W.graph.Walk d.snd x).dropUntil v hv_mem
       have happ := (p_d : W.graph.Walk d.snd x).take_spec hv_mem
       have hlen_ab : walkLength W.weight p_a + walkLength W.weight p_b =
-          vertexDist W.graph W.weight x d.snd := by
+          (vertexDist W.graph W.weight x d.snd).toReal := by
         rw [← walkLength_append, happ, hp_d_len']
       have hpa_nn : 0 ≤ walkLength W.weight p_a := walkLength_nonneg W.weight W.weight_nonneg p_a
       have hpb_ge : Dist.dist (vertex v : MetricGraph W) (vertex x) ≤ walkLength W.weight p_b := by
         rw [dist_vertex]
-        exact vertexDist_le W.weight_nonneg p_b
+        exact ENNReal.toReal_le_of_le_ofReal (walkLength_nonneg W.weight W.weight_nonneg p_b)
+          (vertexDist_le p_b)
       have hwr : r_y < w := ht1
       linarith
     · obtain ⟨p_c, hpc_sub, hpc_len⟩ := hs.exists_walk_dist_eq hv hx
@@ -419,17 +403,19 @@ theorem IsShortestCycle.dist_circleMap_lt_dist_edgePoint [Finite V] {v₀ : V}
     · rw [hdist_by, h] at hle; dsimp only [r_y, w] at hry_pos hle; linarith
     · rw [hdist_by, h, h1w] at hle; exact hle
   rw [hcb, dist_edgePoint_vertex] at hsnd_le
-  rcases min_cases ((t_b : ℝ) * W.weight d_b.edge + vertexDist W.graph W.weight d_b.fst d.snd)
-      ((1 - (t_b : ℝ)) * W.weight d_b.edge + vertexDist W.graph W.weight d_b.snd d.snd) with
+  rcases min_cases
+      ((t_b : ℝ) * W.weight d_b.edge + (vertexDist W.graph W.weight d_b.fst d.snd).toReal)
+      ((1 - (t_b : ℝ)) * W.weight d_b.edge + (vertexDist W.graph W.weight d_b.snd d.snd).toReal)
+    with
     ⟨h, -⟩ | ⟨h, -⟩
   · refine check_end (Walk.fst_mem_support_of_mem_edges c hd_b_edges) _ ?_ (h ▸ hsnd_le)
     rw [hcb, ← edgePoint_zero]
     exact (dist_edgePoint_self_le d_b t_b 0).trans_eq
-      (by rw [Set.Icc.coe_zero, sub_zero, abs_of_nonneg t_b.2.1, mul_comm])
+      (by rw [Set.Icc.coe_zero, sub_zero, abs_of_nonneg t_b.property.1, mul_comm])
   · refine check_end (Walk.snd_mem_support_of_mem_edges c hd_b_edges) _ ?_ (h ▸ hsnd_le)
     rw [hcb, ← edgePoint_one]
     refine (dist_edgePoint_self_le d_b t_b 1).trans_eq ?_
-    rw [Set.Icc.coe_one, abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr t_b.2.2), mul_comm]
+    rw [Set.Icc.coe_one, abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr t_b.property.2), mul_comm]
 
 end ShortestCycle
 

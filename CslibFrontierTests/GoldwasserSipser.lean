@@ -16,37 +16,37 @@ namespace CslibFrontierTests.GoldwasserSipser
 
 open Cslib Cslib.Complexity Cslib.Complexity.IPGame Cslib.Complexity.Emulation Turing.MultiTapeTM
 
-/-- A verifier move becomes an Arthur move and a Merlin move, a prover move a Merlin move. -/
-example : pattern [.verifier, .prover] = [.arthur, .merlin, .merlin] := rfl
+/-- A verifier move becomes a verifier move and a prover move, a prover move a prover move. -/
+example : pattern [.verifier, .prover] = [.verifier, .prover, .prover] := rfl
 
-/-- `IP[2]` emulated with the coins revealed: two adjacent Merlin moves, which merge into the
+/-- `IP[2]` emulated with the coins revealed: two adjacent prover moves, which merge into the
 alternating pattern of `AM[4]`, so `IP[2] ⊆ AM[4]` before round collapse. -/
-example : pattern ((alternatingMoves .arthur 2).map AMMove.toIP ++ [.verifier]) =
-    [.arthur, .merlin, .merlin, .arthur, .merlin] := rfl
+example : pattern (GamePlayer.alternating .verifier 2 ++ [.verifier]) =
+    [.verifier, .prover, .prover, .verifier, .prover] := rfl
 
 /-- `IP[1]` emulated with the coins revealed: the pattern `A M A M`, which is `AM[1 + 3]`. -/
-example : pattern ((alternatingMoves .arthur 1).map AMMove.toIP ++ [.verifier]) =
-    [.arthur, .merlin, .arthur, .merlin] := rfl
+example : pattern (GamePlayer.alternating .verifier 1 ++ [.verifier]) =
+    [.verifier, .prover, .verifier, .prover] := rfl
 
 /-- The emulating shape of one verifier bit with one bit of claims and one padding bit: Arthur
 sends a hash seed of `1 · (1 + 1) + 1` bits, Merlin a claim bit, a message bit and a padding
 bit. -/
-example : shape 1 1 [(.verifier, 1)] = [(.arthur, 3), (.merlin, 3)] := rfl
+example : shape 1 1 [(.verifier, 1)] = [(.verifier, 3), (.prover, 3)] := rfl
 
 /-- One verifier bit and the payoff that accepts the message `true`, so the count is `1 = 2 ^ 0`.
 With the honest claim `0` Merlin wins on six of the eight seeds. -/
-example : AMGame.count (shape 1 1 [(.verifier, 1)])
-    (check 1 1 1 (fun t => t == [true]) [(.verifier, 1)] 0 []) = 6 := by decide
+example : GameShape.evalNat (shape 1 1 [(.verifier, 1)])
+    (fun t => (check 1 1 1 (fun u => u == [true]) [(.verifier, 1)] 0 [] t).toNat) = 6 := by decide
 
 /-- With the inflated claim `1` against the count `1`, Merlin must send zero padding and wins on
 only four of the eight seeds. At these tiny parameters the errors are large; the class theorem
 takes `B` polynomial and `K = B + O(log B)`. -/
-example : AMGame.count (shape 1 1 [(.verifier, 1)])
-    (check 1 1 1 (fun t => t == [true]) [(.verifier, 1)] 1 []) = 4 := by decide
+example : GameShape.evalNat (shape 1 1 [(.verifier, 1)])
+    (fun t => (check 1 1 1 (fun u => u == [true]) [(.verifier, 1)] 1 [] t).toNat) = 4 := by decide
 
 /-- Against the payoff that always rejects Merlin never wins. -/
-example : AMGame.count (shape 1 1 [(.verifier, 1)])
-    (check 1 1 1 (fun _ => false) [(.verifier, 1)] 0 []) = 0 := by decide
+example : GameShape.evalNat (shape 1 1 [(.verifier, 1)])
+    (fun t => (check 1 1 1 (fun _ => false) [(.verifier, 1)] 0 [] t).toNat) = 0 := by decide
 
 /-- The verifier that keeps its coin private and accepts when the prover's bit is the coin. -/
 private def guessMsg (_ : List Bool) (_ : ℕ) (_ : List Bool) : List Bool := []
@@ -69,9 +69,9 @@ private theorem head_mem_IP2 : {w : List Bool | w.headD false = true} ∈ IPk en
   exact BPP_subset_AM (P_subset_BPP ⟨fun w => w.headD false, by fun_prop, fun _ => Iff.rfl⟩)
 
 /-- A problem in `IP[2]`, through the emulation, has a public-coin verifier whose pattern has five
-entries, four moves once the adjacent Merlin moves are merged. -/
+entries, four moves once the adjacent prover moves are merged. -/
 example : {w : List Bool | w.headD false = true} ∈
-    AMGameClass encBits [.arthur, .merlin, .merlin, .arthur, .merlin] :=
+    AMGameClass encBits [.verifier, .prover, .prover, .verifier, .prover] :=
   IPGameClass_subset_AMGameClass _ head_mem_IP2
 
 /-- `IP[3] = AM`. -/

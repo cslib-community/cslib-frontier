@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.GenericGroup.Relabel
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Crypto.Computational.GenericGroup.LinearGame
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Nat.Choose.Bounds
 
@@ -80,7 +82,7 @@ variable {q : ℕ} {S : Type}
 /-- The CDH game in the generic group model ([BonehShoup2023], Exercise 16.5(a)): a uniform
 injective labeling `L` and uniform `α` and `β`; the adversary gets `L 1`, `L α` and `L β`, runs
 against the group oracle of `L`, and wins when it outputs `L (α * β)`. -/
-noncomputable def cdhGame [NeZero q] [Fintype S] [DecidableEq S] [Nonempty (ZMod q ↪ S)]
+@[expose] noncomputable def cdhGame [NeZero q] [Fintype S] [DecidableEq S] [Nonempty (ZMod q ↪ S)]
     (A : S → S → S → ProbOracleComp (GroupOracleSpec q S) S) : Game := do
   let L ← PMF.uniformOfFintype (ZMod q ↪ S)
   let α ← PMF.uniformOfFintype (ZMod q)
@@ -104,22 +106,15 @@ private theorem card_filter_mul_eq_le [Fact q.Prime] (a b c : ZMod q) :
       have hy : (x - b) * (y - a) = c + a * b := by linear_combination hp
       rw [← hy, mul_comm (x - b), mul_assoc, mul_inv_cancel₀ (sub_ne_zero.mpr hx), mul_one,
         add_sub_cancel]
-  calc _ ≤ _ := Finset.card_le_card hsub
-    _ ≤ _ := Finset.card_union_le _ _
-    _ ≤ q + (q - 1) := add_le_add (by simp [ZMod.card]) (Finset.card_image_le.trans (by
-        simp [ZMod.card]))
-    _ = 2 * q - 1 := by have := (Fact.out : q.Prime).pos; omega
+  finset_card [ZMod.card q, (Fact.out : q.Prime).pos,
+    (by simp [ZMod.card] : (({b} : Finset (ZMod q)) ×ˢ (Finset.univ : Finset (ZMod q))).card = q)]
 
 /-- Two independent uniform draws from `ZMod q` are one uniform draw of a point `Fin 2 → ZMod q`. -/
 private theorem uniform_finTwo_bind [NeZero q] {β : Type} (k : ZMod q → ZMod q → PMF β) :
     (PMF.uniformOfFintype (Fin 2 → ZMod q)).bind (fun x => k (x 0) (x 1)) =
       (PMF.uniformOfFintype (ZMod q)).bind fun a => (PMF.uniformOfFintype (ZMod q)).bind fun b =>
         k a b := by
-  rw [← PMF.uniformOfFintype_map_equiv (piFinTwoEquiv fun _ => ZMod q).symm, PMF.bind_map,
-    ← PMF.uniformOfFintype_prod, PMF.bind_bind]
-  refine congrArg _ (funext fun a => ?_)
-  rw [PMF.bind_map]
-  rfl
+  relabel_uniform (piFinTwoEquiv fun _ => ZMod q).symm
 
 /-- The CDH game is the game with linear inputs with two unknowns, one output label, and the test
 that the output label is that of the product of the unknowns. -/
@@ -157,13 +152,9 @@ theorem succProbability_cdhGame_le_choose [NeZero q] [Fintype S] [DecidableEq S]
         decide (∑ i, (F ()).1 i * x i + (F ()).2 = x 0 * x 1) = true).card ≤ 2 * q - 1 := by
       refine (Finset.card_le_card_of_injOn (fun x => (x 0, x 1)) (fun x hx => ?_)
         fun x _ y _ hxy => ?_).trans (card_filter_mul_eq_le ((F ()).1 0) ((F ()).1 1) (F ()).2)
-      · rw [Finset.mem_coe, Finset.mem_filter] at hx ⊢
-        simp only [Finset.mem_univ, true_and, decide_eq_true_eq, Fin.sum_univ_two] at hx ⊢
-        exact hx.symm
-      · simp only [Prod.mk.injEq] at hxy
-        funext i
-        fin_cases i
-        exacts [hxy.1, hxy.2]
+      · simpa only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and,
+          decide_eq_true_eq, Fin.sum_univ_two, @eq_comm _ _ (x 0 * x 1)] using hx
+      · exact funext (Fin.forall_fin_two.mpr (Prod.mk.inj hxy))
     calc ((_ : ℕ) : ℝ≥0) ≤ ((2 * q : ℕ) : ℝ≥0) := by exact_mod_cast hcard.trans (Nat.sub_le _ _)
       _ = 2 / q * (q : ℝ≥0) ^ Fintype.card (Fin 2) := by
         rw [Fintype.card_fin]
@@ -196,10 +187,8 @@ theorem le_of_half_le_succProbability_cdhGame [NeZero q] [Fintype S] [DecidableE
     {A : S → S → S → ProbOracleComp (GroupOracleSpec q S) S}
     (hA : ∀ g u v, (A g u v).IsQueryBounded T) (h : 1 / 2 ≤ (cdhGame A).succProbability) :
     q ≤ (3 * T + 4) ^ 2 + 4 := by
-  have h' := h.trans (succProbability_cdhGame_le hq hA)
-  rw [le_div_iff₀ (Nat.cast_pos.mpr hq.pos)] at h'
+  have h' := (le_div_iff₀ (Nat.cast_pos.mpr hq.pos)).mp (h.trans (succProbability_cdhGame_le hq hA))
   have h'' : ((1 / 2 * q : ℝ≥0) : ℝ) ≤ (((3 * T + 4 : ℝ≥0) ^ 2 / 2 + 2 : ℝ≥0) : ℝ) := h'
-  push_cast at h''
-  exact_mod_cast (by push_cast; linarith : (q : ℝ) ≤ ((3 * T + 4) ^ 2 + 4 : ℕ))
+  exact_mod_cast (by push_cast at h'' ⊢; linarith : (q : ℝ) ≤ ((3 * T + 4) ^ 2 + 4 : ℕ))
 
 end Cslib.Crypto.GenericGroup

@@ -40,10 +40,6 @@ open Cslib.DataStructure.WordRAM.Randomized.HighProbStateTransitionImpl
 open Cslib.Probability.PMF (uniformOfFintype uniformOfFintype_apply)
 open scoped ENNReal
 
-private theorem data_set_self {r : ℕ} (d : Data r) (i : Fin r) : d.set i (d.regs i) = d := by
-  cases d
-  simp [Data.set]
-
 /-! ## 1. Partial-horizon fast/slow coin subroutine (`worstCaseTime = 3`, slow branch = `5`) -/
 
 /-- Trivial specification with one operation `PUnit` returning `PUnit`. -/
@@ -99,7 +95,7 @@ private theorem execRand_fastSlowCode {w : ℕ} (hw : 1 ≤ w) {x : Data 5} (hx 
     cases OracleComp.eq_of_mem_supportWith_pure hk
     dsimp only [fastSlowBranch]
     have hcp : Exec (B := .exact) w (.op (.copy 3 3)) (x.set 3 k.val) (x.set 3 k.val) 1 :=
-      Exec.op (by rw [Op.eval_copy, data_set_self])
+      Exec.copy_self
     by_cases hc : (Cond.eq (r := 5) 3 2).Holds (x.set 3 k.val)
     · simp only [hc, ↓reduceIte]
       simpa using ExecRand.branch_pos (neg := .seq (.op (.copy 3 3)) (.op (.copy 3 3))) hc
@@ -257,7 +253,7 @@ example :
   have hz : ∀ a ∈ (Block.mk 0 C.space).footprint, (Data.init [] : Data 5).mem a = 0 := by
     change ∀ a ∈ (Block.mk 0 0).footprint, _
     simp [Block.footprint]
-  obtain ⟨ν₀, τ_final, hhalts, _, _, hex, _, _, hsucc⟩ :=
+  obtain ⟨ν₀, τ_final, ⟨hhalts, _, _⟩, hex, _, _, hsucc⟩ :=
     C.seq_whp_ofFn 3 [PUnit.unit] hx (by simp [Data.init]) (fun j => Fin.elim0 j) hz
       ⟨trivial, trivial⟩
   refine ⟨ν₀, τ_final, hhalts, hex, ?_⟩
@@ -294,7 +290,7 @@ example (ops : List PUnit) (hv : unitSpec.ValidHistory PUnit.unit ops) :
   have hz : ∀ a ∈ (Block.mk 0 C.space).footprint, (Data.init [] : Data 5).mem a = 0 := by
     change ∀ a ∈ (Block.mk 0 0).footprint, _
     simp [Block.footprint]
-  obtain ⟨ν₀, τ_pref, hex, hprob⟩ :=
+  obtain ⟨ν₀, τ_pref, -, hex, hprob⟩ :=
     C.reachable_step_whp_ofFn 3 ops PUnit.unit hx (by simp [Data.init]) (fun j => Fin.elim0 j)
       hz hv trivial
   refine ⟨ν₀, τ_pref, hex, ?_⟩
@@ -332,22 +328,17 @@ theorem no_noop_highProbImpl_dictionary {r_ds k_init w base : ℕ}
     dsimp only [Dynamic.spec, StateTransitionSpec.ValidHistory,
       StateTransitionSpec.ofFn, Dynamic.valid, Dynamic.step]
     exact ⟨trivial, ⟨Or.inl hcard0, by decide⟩, trivial, trivial⟩
-  obtain ⟨ν₀, τ_final, _, _, _, hex, _, _, _⟩ :=
+  obtain ⟨ν₀, τ_final, -, hex, _, _, _⟩ :=
     C.seq_whp_ofFn 0 [.query k0, .insert k0 1, .query k0]
       hbx₀ hfr₀ hpar₀ (fun a _ => hz₀ a) hv
   have hnoop : ∀ {d : Data (r_ds + 1)} {m : ProbComp (Data (r_ds + 1) × ℕ)},
       ExecRand w P.code d m → ∀ z ∈ m.eval.support, z.1 = d := by
     intro d m hm z hz
     rw [hcode] at hm
-    cases hm with
-    | op ho =>
-      rw [ProbComp.support_eval] at hz
-      cases OracleComp.eq_of_mem_supportWith_pure hz
-      have hcp : (Op.copy (B := .exact) (r := r_ds + 1) 0 0).eval w d = some d := by
-        simp [data_set_self]
-      rw [hcp] at ho
-      injection ho with h_eq
-      exact h_eq.symm
+    have hcp : (Op.copy (B := .exact) (r := r_ds + 1) 0 0).eval w d = some d := by
+      simp [Data.set_eq_self]
+    rw [hm.unique (ExecRand.op hcp), ProbComp.support_eval] at hz
+    exact congrArg Prod.fst (OracleComp.eq_of_mem_supportWith_pure hz)
   cases hex with
   | @cons _ _ _ _ m₁ μ₁ hstep₁ hrest₁ =>
     obtain ⟨p₀, hp₀⟩ := ν₀.support_nonempty

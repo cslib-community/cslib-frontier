@@ -127,14 +127,14 @@ correct. -/
 structure ContractionAlgorithm {N : Type} (encN : N ↪ List Bool) (value : N → ℕ)
     (Admissible : ℕ → ℕ → N → Prop) where
   /-- The native contraction modulo `2 ^ P`. -/
-  certificate : NativeCertificate (fun p : ℕ × N => value p.2 % 2 ^ p.1) (encPair encNat encN)
+  certificate : NativeCertificate (fun p : ℕ × N => value p.2 % 2 ^ p.1) (encProd encNat encN)
     encNat
   /-- Its time and space on admissible inputs. -/
   bound : ∀ C D : ℕ, ∃ K : ℕ, ∀ (s P : ℕ) (G : N), 2 ≤ s → 1 ≤ P → P ≤ D * s →
     Admissible C s G →
-      certificate.time (P, G) ≤ K * ((encPair encNat encN (P, G)).length + 1) ^ K *
+      certificate.time (P, G) ≤ K * ((encProd encNat encN (P, G)).length + 1) ^ K *
           2 ^ (K * s / Nat.sqrt (Nat.log 2 s)) ∧
-        certificate.space (P, G) ≤ K * ((encPair encNat encN (P, G)).length + 1) ^ K
+        certificate.space (P, G) ≤ K * ((encProd encNat encN (P, G)).length + 1) ^ K
 
 /-- **The network interface** (the block-counting lemma, as the simulation uses it), for a count
 `count x τ` of the inputs `x` at padded time `τ`, such as the number of accepting choice strings of
@@ -152,7 +152,7 @@ structure NetworkFamily {N : Type} (encN : N ↪ List Bool) (value : N → ℕ)
   /-- The network of an input, a clock and a schedule. -/
   net : List Bool × ℕ × ℕ → N
   /-- The networks are built in polynomial time, with the clock in unary. -/
-  polyTime : ComputableInPolyTime net (encPair encBits (encPair encUnary encNat)) encN
+  polyTime : ComputableInPolyTime net (encProd encBits (encProd encUnary encNat)) encN
   /-- **The counting identity**: the values of the networks of all schedules sum to the count at
   the padded time. -/
   sum_value : ∀ x t, x.length ≤ t → 2 ≤ t →

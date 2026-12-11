@@ -40,16 +40,15 @@ structure TraceCode where
 
 /-- Framed binary start and framed binary position pairs, followed by framed unary times. -/
 enc_structure encTraceCode : TraceCode where
-  start : encNat, steps : (encList (encPair encNat encNat)), times : (encList encUnary)
+  start : encNat, steps : (encList (encProd encNat encNat)), times : (encList encUnary)
 
 /-- Follow one actual parent through a strictly older expansion. -/
 @[expose] def traceStep (F : CSP Table ℕ) (s : TraceCode) (e : ExpansionCode × ℕ) : TraceCode :=
   let (expansion, time) := e
   (expansion.outputs.find? fun o =>
-    let (_constraint, _argument, variableName) := EdgeAugmenting.recordAt F o
-    variableName == s.start).elim s fun output =>
-    let (_constraint, _argument, parent) := EdgeAugmenting.recordAt F expansion.input
-    ⟨parent, (expansion.input, output) :: s.steps, time :: s.times⟩
+    (EdgeAugmenting.recordAt F o).var == s.start).elim s fun output =>
+    ⟨(EdgeAugmenting.recordAt F expansion.input).var,
+      (expansion.input, output) :: s.steps, time :: s.times⟩
 
 /-- Scan newest-first expansions with the actual decreasing copy timestamps. -/
 @[expose] def trace (F : CSP Table ℕ) (es : List ExpansionCode) (s : TraceCode) : TraceCode :=
@@ -66,14 +65,13 @@ enc_structure encTraceCode : TraceCode where
 abbrev NodeCode := ℕ ⊕ (ℕ × ℕ)
 
 /-- A variable/copy tag precedes binary original names or unary constraint/time coordinates. -/
-abbrev encNodeCode := encSum encNat (encPair encUnary encUnary)
+abbrev encNodeCode := encSum encNat (encProd encUnary encUnary)
 
 /-- Original variables alternate with actual timestamped copied constraints. -/
 @[expose] def nodes (F : CSP Table ℕ) (p : TraceCode) : List NodeCode :=
   .inl p.start :: (p.steps.zip p.times).flatMap fun ((a, b), t) =>
-    let (constraint, _inputArgument, _inputVariable) := EdgeAugmenting.recordAt F a
-    let (_outputConstraint, _outputArgument, variableName) := EdgeAugmenting.recordAt F b
-    [.inr (constraint, t), .inl variableName]
+    [.inr ((EdgeAugmenting.recordAt F a).constraint, t),
+      .inl (EdgeAugmenting.recordAt F b).var]
 
 /-- The full common root-path prefix, retaining both coordinates of a copied constraint. -/
 @[expose] def common (F : CSP Table ℕ) (left right : TraceCode) : List NodeCode :=
@@ -95,19 +93,15 @@ enc_structure encBlossomCode : BlossomCode where
 
 /-- Candidate augmentation: the left ancestry, meeting pair, and reversed right ancestry. -/
 @[expose] def meetingWalk (F : CSP Table ℕ) (m : MeetingCode) : WalkCode :=
-  let (_inputConstraint, _inputArgument, inputVariable) := EdgeAugmenting.recordAt F m.current.input
-  let (_outputConstraint, _outputArgument, outputVariable) := EdgeAugmenting.recordAt F m.output
-  let left := walk (ancestry F m.older inputVariable)
-  let right := walk (ancestry F m.older outputVariable)
+  let left := walk (ancestry F m.older (EdgeAugmenting.recordAt F m.current.input).var)
+  let right := walk (ancestry F m.older (EdgeAugmenting.recordAt F m.output).var)
   append (NativeWalk.snoc left m.current.input m.output) (NativeWalk.reverse F right)
 
 /-- Both actual LCA cases, including the final child-to-child pair for a copied-constraint LCA.
 Every scope lookup and prefix length is bounded by an actual list. -/
 @[expose] def blossom (F : CSP Table ℕ) (m : MeetingCode) : Option BlossomCode :=
-  let (_inputConstraint, _inputArgument, inputVariable) := EdgeAugmenting.recordAt F m.current.input
-  let (_outputConstraint, _outputArgument, outputVariable) := EdgeAugmenting.recordAt F m.output
-  let left := ancestry F m.older inputVariable
-  let right := ancestry F m.older outputVariable
+  let left := ancestry F m.older (EdgeAugmenting.recordAt F m.current.input).var
+  let right := ancestry F m.older (EdgeAugmenting.recordAt F m.output).var
   let shared := common F left right
   let k := (shared.length - 1) / 2
   shared.reverse.head?.elim none fun ancestor =>
@@ -120,10 +114,8 @@ Every scope lookup and prefix length is bounded by an actual list. -/
     | .inr _ =>
       (left.steps[k]?).elim none fun (_, lport) =>
         (right.steps[k]?).map fun (_, rport) =>
-          let (_leftConstraint, _leftArgument, leftVariable) := EdgeAugmenting.recordAt F lport
-          let (_rightConstraint, _rightArgument, rightVariable) := EdgeAugmenting.recordAt F rport
-          let a : WalkCode := ⟨leftVariable, left.steps.drop (k + 1)⟩
-          let b : WalkCode := ⟨rightVariable, right.steps.drop (k + 1)⟩
+          let a : WalkCode := ⟨(EdgeAugmenting.recordAt F lport).var, left.steps.drop (k + 1)⟩
+          let b : WalkCode := ⟨(EdgeAugmenting.recordAt F rport).var, right.steps.drop (k + 1)⟩
           ⟨NativeWalk.take (walk left) (k + 1),
             NativeWalk.snoc
               (append (NativeWalk.snoc a m.current.input m.output) (NativeWalk.reverse F b))
@@ -136,7 +128,7 @@ private theorem trace_cons (F : CSP Table ℕ) (e : ExpansionCode)
 
 private theorem find_output_code {F : CSP Table ℕ} (e : Forest.Expansion F) (v : ℕ) :
     ((EdgeForest.codeExpansion e).outputs.find?
-      (fun o => (EdgeAugmenting.recordAt F o).2.2 == v)) =
+      (fun o => (EdgeAugmenting.recordAt F o).var == v)) =
       (e.outputs.find? fun o => o.var == v).map EdgeAugmenting.occurrenceIndex := by
   simp [EdgeForest.codeExpansion, List.find?_map,
     EdgeAugmenting.recordAt_index, Occurrence.record]
@@ -190,10 +182,8 @@ private theorem common_code {F : CSP Table ℕ} (m : Forest.Meeting F) :
       m.commonNodes.map nodeCode := by
   simp only [common, nodes_code, List.zip_map, List.takeWhile_map, List.map_map]
   have he : (fun p : DAG.Node F × DAG.Node F => nodeCode p.1 == nodeCode p.2) =
-      (fun p => p.1 == p.2) := by
-    funext p
-    apply Bool.eq_iff_iff.mpr
-    simp only [beq_iff_eq, nodeCode_injective.eq_iff]
+      fun p => p.1 == p.2 :=
+    funext fun _ => Bool.eq_iff_iff.mpr (by simp [nodeCode_injective.eq_iff])
   simp only [Prod.map_fst, Prod.map_snd, he, Forest.Meeting.commonNodes,
     List.map_map, Function.comp_def]
 
@@ -214,17 +204,15 @@ theorem blossom_code {F : CSP Table ℕ} (m : Forest.Meeting F) :
         (EdgeAugmenting.code b.prepare) (EdgeAugmenting.code b.cycle)) := by
   simp only [blossom, EdgeForest.codeMeeting, EdgeForest.codeExpansion,
     EdgeAugmenting.recordAt_index, Occurrence.record, ancestry_code]
-  have hcommon := common_code m
-  simp only [Forest.Meeting.left, Forest.Meeting.right] at hcommon
-  rw [hcommon]
+  rw [← Forest.Meeting.left, ← Forest.Meeting.right, common_code]
   simp only [List.head?_reverse, List.length_map, List.getLast?_map]
   cases ha : m.ancestor? with
   | none =>
-    have hn : m.commonNodes.getLast? = none := ha
-    simp [Forest.Meeting.blossomData, Forest.Meeting.ancestor?, hn]
+    simp [Forest.Meeting.blossomData, Forest.Meeting.ancestor?,
+      show m.commonNodes.getLast? = none from ha]
   | some ancestor =>
-    have hlast : m.commonNodes.getLast? = some ancestor := ha
-    simp only [hlast, Option.map_some, Option.elim_some]
+    simp only [show m.commonNodes.getLast? = some ancestor from ha,
+      Option.map_some, Option.elim_some]
     cases ancestor with
     | inl base =>
       simp [Forest.Meeting.blossomData, ha, nodeCode, walk, append, NativeWalk.take,
