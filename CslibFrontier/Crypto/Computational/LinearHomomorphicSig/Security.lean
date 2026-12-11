@@ -5759,7 +5759,9 @@ private theorem exists_queryBound_lhsPK (P : DecodablePairingGroupFamily)
   let pkLen : ℕ → ℕ := fun n =>
     2 * p n + 2 * (dataDim n * (2 * (c₀ * (p n + 1) ^ k₀) + 1)) + c₁ * (p n + 1) ^ k₁ + 3
   obtain ⟨Q, -, hQPoly, hQ⟩ := hadv.on.exists_computable_queryBound Prod.fst
-    (maxLen := fun n => 2 * n + 1 + pkLen n) (by dsimp only [pkLen]; fun_prop)
+    (maxLen := fun n => 2 * n + 1 + pkLen n) (by
+      dsimp only [pkLen]
+      fun_prop)
   refine ⟨Q, hQPoly, fun n desc hdMem pk hpar hlen hgs hpk => ?_⟩
   have hdl := hdesc n desc hdMem
   have hgsLen : ∀ g ∈ pk.dataGenerators, g.length ≤ c₀ * (p n + 1) ^ k₀ := fun g hg => by

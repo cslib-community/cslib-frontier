@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game
-public import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds -- shake: keep
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
 
