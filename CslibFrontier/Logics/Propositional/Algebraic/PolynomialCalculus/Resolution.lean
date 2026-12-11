@@ -7,10 +7,12 @@ Authors: Vincent Palma, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import Cslib.Foundations.Data.Nat.PolynomialBound
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import CslibFrontier.Foundations.Data.MvPolynomial.CoefficientDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Support
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.CircuitBound
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Tactic.Ring
@@ -46,6 +48,12 @@ literals is assumed. Proof composition shares previously translated lines.
 * `Cslib.Logic.PL.CNF.RefutableInWidth.pcr_refutableInDegree`: width gives PCR degree.
 * `Cslib.Logic.PL.CNF.RefutableInSize.pcr_refutableInSize`: a size bound using the number of
   occurring variables.
+* `Cslib.Logic.PL.CNF.IsProof.exists_subproof_width_le_add_length`: width-pruning of resolution
+  derivations by proof length.
+* `Cslib.Logic.PL.CNF.IsProof.exists_pcr_uniform`,
+  `Cslib.Logic.PL.CNF.RefutableInSize.pcr_refutableInSize_uniform`,
+  `Cslib.Logic.PL.CNF.exists_polynomiallyBounded_pcr_of_resolution`: uniform quadratic-monomial
+  `Resolution ≤_p PCR` simulation independent of clause width and variable count.
 
 ## References
 
@@ -206,5 +214,132 @@ theorem CNF.RefutableInSize.pcr_refutableInSize {φ : CNF V} {s : ℕ}
   obtain ⟨ms, hm, h1, hs, _⟩ := hls.exists_pcr_refutation (R := R) hnil
     (w := 2 * φ.vars.toFinset.card) (fun c hc => hls.width_le hc)
   exact ⟨ms, hm, h1, hs.trans (Nat.mul_le_mul (by omega) hlen)⟩
+
+/-! ### Uniform line-count `Resolution ≤_p PCR` simulation -/
+
+section Uniform
+
+omit [CommRing R] [Fintype V]
+
+/-- Prune a resolution proof backwards from a target set of clauses `S`, keeping only ancestors
+required to derive `S` and propagating a monotone width budget along active parent edges. -/
+private theorem exists_subproof_width_le_add_length_of_finset {φ : CNF V} {ls : List (Clause V)}
+    (h : φ.IsProof ls) (S : Finset (Clause V)) (hS : ∀ x ∈ S, x ∈ ls) (M : ℕ)
+    (hM : ∀ x ∈ S, x.width ≤ M) :
+    ∃ ms : List (Clause V), φ.IsProof ms ∧ (∀ x ∈ S, x ∈ ms) ∧ ms.length ≤ ls.length ∧
+      ∀ y ∈ ms, y.width + 1 ≤ M + ms.length := by
+  classical
+  induction h generalizing S M with
+  | nil => exact ⟨[], .nil, fun x hx => (List.not_mem_nil (hS x hx)).elim, le_rfl, by simp⟩
+  | @mem ls a _ hc ih =>
+    by_cases ha : a ∈ S
+    · obtain ⟨ms, hms, hmem, hlen, hw⟩ := ih (S.erase a)
+        (fun x hx => (List.mem_cons.1 (hS x (Finset.mem_of_mem_erase hx))).resolve_left
+          (Finset.ne_of_mem_erase hx))
+        M fun x hx => hM x (Finset.mem_of_mem_erase hx)
+      exact ⟨a :: ms, hms.mem hc,
+        fun x hx => (eq_or_ne x a).elim (· ▸ List.mem_cons_self) fun hne =>
+          List.mem_cons_of_mem _ (hmem x (Finset.mem_erase.2 ⟨hne, hx⟩)),
+        Nat.succ_le_succ hlen, List.forall_mem_cons.2 ⟨
+          Nat.succ_le_succ ((hM a ha).trans (Nat.le_add_right M ms.length)),
+          fun y hy => (hw y hy).trans (Nat.le_succ _)⟩⟩
+    · obtain ⟨ms, hms, hmem, hlen, hw⟩ := ih S
+        (fun x hx => (List.mem_cons.1 (hS x hx)).resolve_left fun hxa => ha (hxa ▸ hx)) M hM
+      exact ⟨ms, hms, hmem, hlen.trans (Nat.le_succ _), hw⟩
+  | @resolvent ls c₁ c₂ v _ h₁ h₂ hv₁ hv₂ ih =>
+    set d := c₁.resolvent c₂ v
+    by_cases ha : d ∈ S
+    · set S' := insert c₁ (insert c₂ (S.erase d))
+      have hS' : ∀ x ∈ S', x ∈ ls := fun x hx =>
+        (Finset.mem_insert.1 hx).elim (· ▸ h₁) fun hx => (Finset.mem_insert.1 hx).elim (· ▸ h₂)
+          fun hx => (List.mem_cons.1 (hS x (Finset.mem_of_mem_erase hx))).resolve_left
+            (Finset.ne_of_mem_erase hx)
+      have hM' : ∀ x ∈ S', x.width ≤ M + 1 := fun x hx =>
+        (Finset.mem_insert.1 hx).elim
+          (fun hxc => (hxc ▸ Clause.width_le_width_add_one (c := c₁) (d := d) fun l hl =>
+            by_cases Or.inl (fun hn => Or.inr (Clause.eq_of_mem_of_notMem_resolvent_left hl hn)))
+            |>.trans (Nat.succ_le_succ (hM d ha)))
+          fun hx => (Finset.mem_insert.1 hx).elim
+            (fun hxc => (hxc ▸ Clause.width_le_width_add_one (c := c₂) (d := d) fun l hl =>
+              by_cases Or.inl (fun hn => Or.inr (Clause.eq_of_mem_of_notMem_resolvent_right hl hn)))
+              |>.trans (Nat.succ_le_succ (hM d ha)))
+            fun hx => (hM x (Finset.mem_of_mem_erase hx)).trans (Nat.le_succ _)
+      obtain ⟨ms, hms, hmem, hlen, hw⟩ := ih S' hS' (M + 1) hM'
+      exact ⟨d :: ms,
+        hms.resolvent v (hmem c₁ (Finset.mem_insert_self _ _))
+          (hmem c₂ (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _))) hv₁ hv₂,
+        fun x hx => (eq_or_ne x d).elim (· ▸ List.mem_cons_self) fun hne => List.mem_cons_of_mem _
+          (hmem x (Finset.mem_insert_of_mem
+            (Finset.mem_insert_of_mem (Finset.mem_erase.2 ⟨hne, hx⟩)))),
+        Nat.succ_le_succ hlen, List.forall_mem_cons.2 ⟨
+          Nat.succ_le_succ ((hM d ha).trans (Nat.le_add_right M ms.length)),
+          fun y hy => Nat.add_right_comm M 1 ms.length ▸ hw y hy⟩⟩
+    · obtain ⟨ms, hms, hmem, hlen, hw⟩ := ih S
+        (fun x hx => (List.mem_cons.1 (hS x hx)).resolve_left fun hxd => ha (hxd ▸ hx)) M hM
+      exact ⟨ms, hms, hmem, hlen.trans (Nat.le_succ _), hw⟩
+
+/-- Every derivable clause `c ∈ ls` in a resolution proof has a subproof `ms` of length at most
+`ls.length` in which every clause has distinct-literal width at most `c.width + ms.length - 1`. -/
+theorem CNF.IsProof.exists_subproof_width_le_add_length {φ : CNF V} {ls : List (Clause V)}
+    {c : Clause V} (h : φ.IsProof ls) (hc : c ∈ ls) :
+    ∃ ms : List (Clause V), φ.IsProof ms ∧ c ∈ ms ∧ ms.length ≤ ls.length ∧
+      ∀ d ∈ ms, d.width + 1 ≤ c.width + ms.length := by
+  classical
+  obtain ⟨ms, hms, hmem, hlen, hw⟩ :=
+    exists_subproof_width_le_add_length_of_finset h {c}
+      (fun x hx => (Finset.mem_singleton.1 hx) ▸ hc) c.width
+      (fun x hx => (Finset.mem_singleton.1 hx) ▸ le_rfl)
+  exact ⟨ms, hms, hmem c (Finset.mem_singleton_self c), hlen, hw⟩
+
+end Uniform
+
+/-- **Uniform line-count resolution-to-`PCR` derivation:** any resolution derivation of a clause
+`c` in `ls.length` lines translates to a squarefree `PCR` derivation of `c.toPCRPoly R` with
+monomial size at most `5 * ls.length ^ 2 + (5 * c.width + 8) * ls.length` and degree at most
+`c.width + ls.length`, independent of unused wide clauses or ambient variables. -/
+theorem CNF.IsProof.exists_pcr_uniform {φ : CNF V} {ls : List (Clause V)} {c : Clause V}
+    (h : φ.IsProof ls) (hc : c ∈ ls) :
+    ∃ ms, PC.IsProof (φ.toPCRPolys R) ms ∧ c.toPCRPoly R ∈ ms ∧
+      PC.size ms ≤ 5 * ls.length ^ 2 + (5 * c.width + 8) * ls.length ∧
+      PC.degree ms ≤ c.width + ls.length := by
+  obtain ⟨ms', hms', hcm, hlen, hw⟩ := h.exists_subproof_width_le_add_length hc
+  have hms_pos : 1 ≤ ms'.length := List.length_pos_of_mem hcm
+  have hw' : ∀ d ∈ ms', d.width ≤ c.width + ms'.length - 1 := fun d hd => by
+    have := hw d hd
+    omega
+  obtain ⟨pcr, hpcr, hlines, hs, hd⟩ := hms'.exists_pcr (R := R) hw'
+  refine ⟨pcr, hpcr, hlines c hcm, ?_, ?_⟩
+  · have hmul : (5 * (c.width + ms'.length - 1) + 13) * ms'.length =
+        5 * ms'.length ^ 2 + (5 * c.width + 8) * ms'.length := by
+      rw [show 5 * (c.width + ms'.length - 1) + 13 = 5 * ms'.length + (5 * c.width + 8) by omega]
+      ring
+    have hpow : ms'.length ^ 2 ≤ ls.length ^ 2 := Nat.pow_le_pow_left hlen 2
+    have hmul2 : (5 * c.width + 8) * ms'.length ≤ (5 * c.width + 8) * ls.length :=
+      Nat.mul_le_mul_left _ hlen
+    omega
+  · omega
+
+/-- **Width-free, variable-free `Resolution ≤_p PCR` size simulation:** an `s`-line resolution
+refutation yields a squarefree `PCR` refutation of monomial size at most `5 * s ^ 2 + 8 * s`,
+eliminating the occurring-variable factor of `CNF.RefutableInSize.pcr_refutableInSize`. -/
+theorem CNF.RefutableInSize.pcr_refutableInSize_uniform {φ : CNF V} {s : ℕ}
+    (h : φ.RefutableInSize s) :
+    PC.RefutableInSize (φ.toPCRPolys R) (5 * s ^ 2 + 8 * s) := by
+  obtain ⟨ls, hls, hnil, hlen⟩ := h
+  obtain ⟨ms, hms, h1, hs, _⟩ := hls.exists_pcr_uniform (R := R) hnil
+  have hpow : ls.length ^ 2 ≤ s ^ 2 := Nat.pow_le_pow_left hlen 2
+  simp only [Clause.width_nil, mul_zero, zero_add] at hs
+  exact ⟨ms, hms, by simpa using h1, by nlinarith⟩
+
+/-- **Uniform polynomial simulation (`Resolution ≤_p PCR`):** there exists a polynomially bounded
+function `f : ℕ → ℕ` (namely `f s = 5 * s ^ 2 + 8 * s`) translating every `s`-line resolution
+refutation over any finite variable type `V` and commutative ring `R` into a `PCR` refutation of
+monomial size at most `f s`. -/
+theorem CNF.exists_polynomiallyBounded_pcr_of_resolution :
+    ∃ f : ℕ → ℕ, Cslib.PolynomiallyBounded f ∧
+      ∀ {V : Type*} [DecidableEq V] [Fintype V] {R : Type*} [CommRing R] (φ : CNF V) (s : ℕ),
+        φ.RefutableInSize s → PC.RefutableInSize (φ.toPCRPolys R) (f s) := by
+  refine ⟨fun s => 5 * s ^ 2 + 8 * s, ?_, fun _ _ h => h.pcr_refutableInSize_uniform⟩
+  fun_prop
 
 end Cslib.Logic.PL

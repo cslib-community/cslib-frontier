@@ -7,6 +7,7 @@ Authors: Vincent Palma, Olivia Daniels
 module
 -- upstream: candidate
 
+public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.Pigeonhole
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
@@ -51,6 +52,8 @@ most one pigeon.
 
 * `Cslib.Logic.PL.Algebraic.le_of_pc_refutableInDegree_algFPHP`: every polynomial calculus
   refutation of `algFPHP m n R` has degree at least `⌈n / 2⌉ + 1`.
+* `Cslib.Logic.PL.Algebraic.le_of_pc_refutableInDegree_algFPHPWithTwins`: the same `⌈n / 2⌉ + 1`
+  degree lower bound for twin-variable `PCR` refutations of `algFPHPWithTwins m n R`.
 
 ## References
 
@@ -902,5 +905,13 @@ public theorem le_of_pc_refutableInDegree_algFPHP [Nontrivial R] {d : ℕ} (hn :
   refine span_mono ?_ hmem
   rintro _ ⟨a, ⟨ha, h⟩, rfl⟩
   exact ⟨⟨a, ha⟩, h, rfl⟩
+
+/-- **The `PCR` degree lower bound for algebraic functional PHP** ([Razborov1998],
+[ImpagliazzoPudlakSgall1999]): over every nontrivial commutative ring, with `n ≥ 1` holes and any
+number `m` of pigeons, every twin-variable `PCR` refutation of `algFPHPWithTwins m n R` has degree
+at least `⌈n / 2⌉ + 1`. -/
+public theorem le_of_pc_refutableInDegree_algFPHPWithTwins [Nontrivial R] {d : ℕ} (hn : 1 ≤ n)
+    (h : PC.RefutableInDegree (algFPHPWithTwins m n R) d) : (n + 1) / 2 + 1 ≤ d :=
+  le_of_pc_refutableInDegree_algFPHP hn ((refutableInDegree_algFPHPWithTwins_iff m n d R).1 h)
 
 end Cslib.Logic.PL.Algebraic

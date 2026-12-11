@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PCRTranslation
 import CslibFrontier.Foundations.BooleanAnalysis.AffineDegree
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialEvaluationBounds
@@ -96,6 +97,8 @@ polynomials that agree on the cube with `L * r` for a function `r` of degree at 
   subsets summing to `m` (and for unit weights, subsets whose cardinality casts to `m`).
 * `Cslib.Logic.PL.PC.not_refutableInDegree_subsetSumPoly`: manuscript Theorem 5.1 of
   [ImpagliazzoPudlakSgall1999], extended to fields with `⌈n/2⌉! ≠ 0`.
+* `Cslib.Logic.PL.PC.not_refutableInDegree_pcr_subsetSumPoly`: the same bound for twin-variable
+  `PCR` (`PC.toPCRSystem [subsetSumPoly c m]`).
 * `Cslib.Logic.PL.NS.not_refutableInDegree_subsetSumPoly`: the same bound for Nullstellensatz.
 * `Cslib.Logic.PL.PC.refutableInDegree_subsetSumPoly_iff`: refutability in degree `n + 1`
   exactly when no subset sums to `m`.
@@ -276,6 +279,15 @@ public theorem NS.not_refutableInDegree_subsetSumPoly [Nonempty ι] {c : ι → 
     (hd : d ≤ (Fintype.card ι + 1) / 2) :
     ¬ NS.RefutableInDegree ([subsetSumPoly c m] ++ boolAxioms ι F) d := fun h =>
   PC.not_refutableInDegree_subsetSumPoly hc m hF hd (.of_ns h)
+
+/-- **Theorem 5.1 of [ImpagliazzoPudlakSgall1999] for `PCR`.** Under the hypotheses of
+`Cslib.Logic.PL.PC.not_refutableInDegree_subsetSumPoly`, the twin-variable subset-sum system
+`PC.toPCRSystem [subsetSumPoly c m]` has no polynomial calculus refutation of degree `⌈n/2⌉`. -/
+public theorem PC.not_refutableInDegree_pcr_subsetSumPoly [Nonempty ι] {c : ι → F}
+    (hc : ∀ i, c i ≠ 0) (m : F) (hF : (((Fintype.card ι + 1) / 2).factorial : F) ≠ 0) {d : ℕ}
+    (hd : d ≤ (Fintype.card ι + 1) / 2) :
+    ¬ PC.RefutableInDegree (PC.toPCRSystem [subsetSumPoly c m]) d := fun h =>
+  PC.not_refutableInDegree_subsetSumPoly hc m hF hd h.of_toPCRSystem
 
 /-- The subset-sum polynomial, with the Boolean axioms, has a polynomial calculus refutation of
 degree `n + 1` exactly when no subset of the coefficients sums to `m`. -/
