@@ -712,10 +712,10 @@ theorem not_weakOneWayAt_id {α : ℕ → ℝ} (hα : ∀ᶠ n in Filter.atTop, 
 noncomputable def plaintextCommitment : CommitmentScheme Unit where
   encodeKey := ⟨fun _ => [], fun _ _ _ => rfl⟩
   ValidMessage _ _ := True
-  commitDist _ m := PMF.pure (m, [])
+  commitDist _ _ m := PMF.pure (m, [])
   verify _ m c _ := decide (c = m)
   validMessage_of_verify _ _ _ _ _ := trivial
-  verify_of_mem_support _ m co _ hco := by
+  verify_of_mem_support _ _ m co _ hco := by
     simp only [PMF.support_pure, Set.mem_singleton_iff] at hco
     simp [hco]
 

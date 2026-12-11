@@ -7,12 +7,15 @@ Usage:
   python3 scripts/frontier_lint.py dead-code [--base REF] [--pure-imports] [--github]
       [--all | --report] [--whole-file] [--limit N] [--baseline PATH]
       [--summary-file PATH] [--lib-dir PATH] [--root PATH]
+  python3 scripts/frontier_lint.py projections [--base REF | --all | --report | --list [PREFIX]]
+      [--update-baseline [--allow-increase]] [--baseline PATH] [--lib-dir PATH] [--root PATH]
 
 Computes changed files / line spans via `git diff`, invokes the compiled `frontier_lint` binary
 (falling back to `lake exe frontier_lint`), applies ratchet baselines / base-diff filtering, and
 renders summaries and GitHub annotations.
-Advisory modes (`tactics`, `dead-code --pure-imports`) always exit 0; blocking `dead-code` exits 1
-on newly introduced or regressing dead code.
+Advisory modes (`tactics`, `dead-code --pure-imports`, `projections --report`) always exit 0;
+`projections --list` fails closed (exits 1) on missing/corrupt build outputs, and blocking
+`dead-code` and `projections` exit 1 on missing/corrupt outputs or newly introduced/regressing debt.
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_changed_files as ccf  # noqa: E402
 from parallel_defs import module_of  # noqa: E402
+import proof_lengths as pl  # noqa: E402
 from proof_lengths import escape_github  # noqa: E402
 try:
     from ci.select_guide import AmbiguousHeader, parse_header_details_text  # noqa: E402
@@ -51,7 +55,39 @@ IMPORT_ALL_SCAN_ROOTS = (
     "tools",
 )
 DEFAULT_DEAD_CODE_BASELINE = ROOT / "scripts/dead_code_baseline.json"
+DEFAULT_PROJECTIONS_BASELINE = ROOT / "scripts/projection_chains_baseline.json"
+PROJECTION_RULE = "CONTRIBUTING.md, Named components instead of positional projections"
+PROJECTION_UPDATE_CMD = "python3 scripts/frontier_lint.py projections --update-baseline"
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+_LET_CHAIN_RE = re.compile(r"^([^\s.]+)\.(1|2) \(via let [^\s]+ := …\.(1|2)\)$")
+_DOTTED_CHAIN_RE = re.compile(r"^(?:\.[12]){2,}$")
+_OPEN_B, _CLOSE_B = "([{⟨⦃", ")]}⟩⦄"
+_TACTIC_KW_RE = re.compile(r"(?<![\w'.!?])(by|decreasing_by|termination_by)(?![\w'!?])")
+_PROJ_TOK_RE = re.compile(
+    r"(?P<PFX>(?<![\w'.])(?:_root_\.)?(?:Prod|PProd|Sigma|PSigma)\.(?:fst|snd)(?![\w'!?]))"
+    r"|(?P<PIPE>\|\>|<\|)"
+    r"|(?P<DOT>\.(?:1|2|fst|snd)(?![\w'!?]))"
+    r"|(?P<FIELD>\.[\w'\u2070-\u209f]+)"
+    r"|(?P<OPEN>[(\[{⟨⦃])"
+    r"|(?P<CLOSE>[)\]}⟩⦄])"
+    r"|(?P<WORD>[\w'\u2070-\u209f]+)"
+    r"|(?P<DOTARG>·)"
+    r"|(?P<OP>:=|[^\s\w'\u2070-\u209f()\[\]{}⟨⟩⦃⦄.·])"
+)
+_EXPR_KWS = frozenset({
+    "if", "then", "else", "match", "with", "where", "do", "let", "have",
+    "fun", "in", "by", "forall", "exists", "show", "from", "return",
+})
+_CLAUSE_BREAKS = frozenset({",", ";", "=", "∧", "∨", "↔", "→", ":="})
+_DECL_BOUND_RE = re.compile(
+    r"^(\s*)(?:@\[|end\b|section\b|namespace\b|private\b|public\b|protected\b|noncomputable\b|"
+    r"unsafe\b|partial\b|meta\b|local\b|scoped\b|theorem\b|lemma\b|def\b|abbrev\b|opaque\b|"
+    r"axiom\b|structure\b|class\b|inductive\b|coinductive\b|instance\b|example\b|variable\b|"
+    r"attribute\b|set_option\b|open\b|#)"
+)
+_DECL_HEAD_MODS = (
+    r"^(\s*)(?:(?:@\[[^\]]*\]|public|protected|private|noncomputable|unsafe|partial|meta|local|scoped)\s+)*"
+)
 _GIT_C_ESCAPES = {
     "a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92,
 }
@@ -386,8 +422,8 @@ def find_import_all_targets(root: Path, *, git_ref: str | None = None) -> set[st
     return targets
 
 
-def changed_dead_code_files(root: Path, base_ref: str) -> tuple[str, list[str], dict[str, str]]:
-    """Return `(base_sha, added_lean, modified_map)` under `CHECKED_ROOTS` with rename detection."""
+def _git_name_status(root: Path, base_ref: str) -> tuple[str, list[str], dict[str, str], list[str]]:
+    """Return `(base_sha, added, modified_or_renamed_map, deleted)` including untracked files."""
     base = ccf.comparison_base(root, base_ref)
     diff = ccf.git(root, "diff", "--no-ext-diff", "-M", "--name-status", "-z", base, "--")
     if diff.returncode:
@@ -395,11 +431,10 @@ def changed_dead_code_files(root: Path, base_ref: str) -> tuple[str, list[str], 
     fields = diff.stdout.split("\0")
     added: list[str] = []
     modified: dict[str, str] = {}
+    deleted: list[str] = []
     i, n = 0, len(fields)
-    while i < n:
+    while i < n and fields[i]:
         status = fields[i]
-        if not status:
-            break
         if status.startswith(("R", "C")):
             if i + 2 >= n:
                 break
@@ -407,6 +442,7 @@ def changed_dead_code_files(root: Path, base_ref: str) -> tuple[str, list[str], 
             i += 3
             if status.startswith("R"):
                 modified[new_p] = old_p
+                deleted.append(old_p)
             else:
                 added.append(new_p)
         else:
@@ -418,10 +454,17 @@ def changed_dead_code_files(root: Path, base_ref: str) -> tuple[str, list[str], 
                 added.append(p)
             elif status in ("M", "T"):
                 modified[p] = p
-    untracked = ccf.git(root, "ls-files", "--others", "--exclude-standard", "-z")
-    for p in untracked.stdout.split("\0"):
+            elif status == "D":
+                deleted.append(p)
+    for p in ccf.git(root, "ls-files", "--others", "--exclude-standard", "-z").stdout.split("\0"):
         if p and p not in modified:
             added.append(p)
+    return base, added, modified, deleted
+
+
+def changed_dead_code_files(root: Path, base_ref: str) -> tuple[str, list[str], dict[str, str]]:
+    """Return `(base_sha, added_lean, modified_map)` under `CHECKED_ROOTS` with rename detection."""
+    base, added, modified, _ = _git_name_status(root, base_ref)
     added_lean = sorted(
         p for p in (set(added) - set(modified)) if p.endswith(".lean") and p.startswith(CHECKED_ROOTS)
     )
@@ -854,6 +897,702 @@ def run_dead_code(args: argparse.Namespace) -> int:
     return 0
 
 
+@dataclass(frozen=True)
+class ProjChain:
+    declaration: str
+    line: int
+    chain: str
+    start_line: int = 0
+    end_line: int = 0
+
+    @property
+    def key(self) -> str:
+        return f"{self.declaration}:{self.chain}"
+
+
+def _validate_projection_baseline(
+    raw: object, label: object, *, allow_legacy_int: bool = False
+) -> dict[str, list[str] | int]:
+    if not isinstance(raw, dict):
+        raise ValueError(f"{label}: expected a JSON object from source paths to non-empty lists of finding keys")
+    out: dict[str, list[str] | int] = {}
+    for k, v in raw.items():
+        if not isinstance(k, str):
+            raise ValueError(f"{label}: non-string path key {k!r}")
+        if allow_legacy_int and type(v) is int and v > 0:
+            out[k] = v
+        elif isinstance(v, list) and v and all(isinstance(x, str) and x for x in v):
+            out[k] = list(v)
+        else:
+            raise ValueError(f"{label}: expected non-empty list of finding keys for {k!r}")
+    return out
+
+
+def load_projection_baseline(path: Path | None) -> dict[str, list[str]]:
+    if path is None or not path.is_file():
+        return {}
+    return _validate_projection_baseline(json.loads(path.read_text(encoding="utf-8")), path)  # type: ignore[return-value]
+
+
+def projection_baseline_text(entries: dict[str, list[str]]) -> str:
+    items = [(k, sorted(v)) for k, v in sorted(entries.items()) if v]
+    if not items:
+        return "{}\n"
+    lines = [f"  {json.dumps(k)}: {json.dumps(v)}" for k, v in items]
+    return "{\n" + ",\n".join(lines) + "\n}\n"
+
+
+def changed_projection_files(root: Path, base_ref: str) -> tuple[str, list[str], dict[str, str]]:
+    """Return `(base_sha, touched_paths, renamed_map)` for `CslibFrontier/**/*.lean`."""
+    base, added, modified, deleted = _git_name_status(root, base_ref)
+    is_lib = lambda p: p.startswith("CslibFrontier/") and p.endswith(".lean")
+    touched = {p for p in [*added, *modified, *deleted] if is_lib(p)}
+    renamed = {new_p: old_p for new_p, old_p in modified.items() if new_p != old_p and is_lib(new_p)}
+    return base, sorted(touched), renamed
+
+
+def load_base_projection_baseline(
+    root: Path, base_sha: str, rel_baseline: str | None
+) -> dict[str, list[str] | int] | None:
+    if rel_baseline is None:
+        return None
+    res = ccf.git(root, "show", f"{base_sha}:{rel_baseline}")
+    if res.returncode != 0:
+        return None
+    return _validate_projection_baseline(
+        json.loads(res.stdout), f"{base_sha}:{rel_baseline}", allow_legacy_int=True
+    )
+
+
+def _is_legacy_int_baseline(base_baseline: dict[str, list[str] | int] | None) -> bool:
+    """True only during the one-time migration from legacy `{path: int}` to `{path: [key, ...]}`."""
+    return bool(base_baseline) and all(isinstance(v, int) for v in base_baseline.values())
+
+
+def check_projection_baseline_ratchet(
+    rel_baseline: str,
+    current: dict[str, list[str]],
+    base_baseline: dict[str, list[str] | int] | None,
+    renamed: dict[str, str],
+) -> list[str]:
+    """Fail if `rel_baseline` added or raised any entry relative to `base_baseline` (honoring renames)."""
+    if base_baseline is None or _is_legacy_int_baseline(base_baseline):
+        return []
+    errors: list[str] = []
+    for path, keys in sorted(current.items()):
+        old_path = renamed.get(path, path)
+        old_val = base_baseline.get(old_path)
+        cur_c = Counter(keys)
+        old_c = Counter(old_val if isinstance(old_val, list) else ())
+        for k, n in sorted(cur_c.items()):
+            if n > old_c[k]:
+                errors.append(
+                    f"{rel_baseline}: ratchet violation for `{path}` `{k}` ({old_c[k]} -> {n}; baseline may only shrink)"
+                )
+        if path in renamed and old_path in current:
+            split_c = cur_c + Counter(current[old_path])
+            for k, n in sorted(split_c.items()):
+                if n > old_c[k]:
+                    errors.append(
+                        f"{rel_baseline}: ratchet violation across rename `{old_path}` -> `{path}` "
+                        f"`{k}` ({old_c[k]} -> {n}; baseline may only shrink)"
+                    )
+    return errors
+
+
+def _map_head_range_to_base(
+    hunks: list[tuple[int, int, int, int]], lo: int, hi: int
+) -> tuple[bool, int, int]:
+    """Map 1-based HEAD line range `[lo, hi]` to `(overlaps_diff, base_lo, base_hi)`."""
+    touched = any(
+        (ns <= hi and ns + nc - 1 >= lo) if nc > 0 else (lo <= ns < hi)
+        for _, _, ns, nc in hunks
+    )
+
+    def map_point(p: int, *, is_end: bool) -> int:
+        delta = 0
+        for os_, oc, ns, nc in hunks:
+            if nc > 0 and ns <= p <= ns + nc - 1:
+                return (os_ + oc - 1 if oc > 0 else os_) if is_end else (os_ if oc > 0 else os_ + 1)
+            if (ns + nc - 1 < p) if nc > 0 else (ns < p):
+                delta += nc - oc
+            else:
+                return p - delta
+        return p - delta
+
+    return touched, map_point(lo, is_end=False), map_point(hi, is_end=True)
+
+
+def _mask_tactics(text: str) -> str:
+    """Blank `by` blocks (respecting enclosing brackets & layout indent) and `termination_by`/`decreasing_by` tails."""
+    out, pos, n = list(text), 0, len(text)
+    while m := _TACTIC_KW_RE.search(text, pos):
+        if m.group(1) != "by":
+            end = n
+        else:
+            ls = text.rfind("\n", 0, m.start()) + 1
+            prefix = text[ls : m.start()]
+            base_indent, solo = len(prefix) - len(prefix.lstrip(" \t")), not prefix.strip()
+            depth, i = 0, m.end()
+            while i < n:
+                ch = text[i]
+                if ch in _OPEN_B:
+                    depth += 1
+                elif ch in _CLOSE_B:
+                    if depth == 0:
+                        break
+                    depth -= 1
+                elif ch == "," and depth == 0 and "\n" not in text[m.end() : i]:
+                    break
+                elif ch == "\n" and depth == 0:
+                    k, stop = i + 1, False
+                    while k < n:
+                        nl = text.find("\n", k)
+                        ln_end = n if nl < 0 else nl
+                        if text[k:ln_end].strip():
+                            ni = len(text[k:ln_end]) - len(text[k:ln_end].lstrip(" \t"))
+                            stop = (ni < base_indent) if solo else (ni <= base_indent)
+                            break
+                        k = ln_end + 1
+                    else:
+                        i = n
+                        break
+                    if stop:
+                        break
+                i += 1
+            end = i
+        for j in range(m.start(), end):
+            if out[j] != "\n":
+                out[j] = " "
+        pos = max(end, m.end())
+    return "".join(out)
+
+
+def _extract_decl_slice(code_text: str, leaf: str, *, is_anon_inst: bool) -> str:
+    """Extract only the masked declaration block(s) for `leaf` from `code_text`."""
+    lines = code_text.splitlines()
+
+    def collect(head_re: re.Pattern[str]) -> list[str]:
+        blocks: list[str] = []
+        i, n = 0, len(lines)
+        while i < n:
+            m = head_re.match(lines[i])
+            if not m:
+                i += 1
+                continue
+            indent, kw = len(m.group(1)), m.group(2)
+            j = i + 1
+            while j < n:
+                ln = lines[j]
+                if ln.strip() and len(ln) - len(ln.lstrip()) <= indent and _DECL_BOUND_RE.match(ln):
+                    break
+                j += 1
+            block = "\n".join(lines[i:j])
+            if kw in ("theorem", "lemma", "axiom"):
+                block = block[: pl.signature_end(block)[0]]
+            blocks.append(_mask_tactics(block))
+            i = j
+        return blocks
+
+    named_re = re.compile(
+        _DECL_HEAD_MODS
+        + r"(theorem|lemma|def|abbrev|instance|opaque|axiom|structure|class|inductive|coinductive)\s+"
+        + r"(?:\(priority\s*:=[^)]*\)\s+)?"
+        + rf"(?:[^\s:({{[\u27e8]*\.)?{re.escape(leaf)}(?![\w'])"
+    )
+    blocks = collect(named_re)
+    if not blocks and is_anon_inst:
+        blocks = collect(re.compile(_DECL_HEAD_MODS + r"(instance)(?:\s*(?:[:({[\u2983]|where\b)|$)"))
+    return "\n".join(blocks)
+
+
+def _extract_chains(code: str) -> list[list[str]]:
+    """Extract all maximal depth-≥2 positional projection chains (innermost-to-outermost steps)."""
+    toks = [(m.lastgroup or "", m.group(0), m.start(), m.end()) for m in _PROJ_TOK_RE.finditer(code)]
+    n, chains = len(toks), []
+
+    def step_of(txt: str) -> str:
+        return "1" if txt.rsplit(".", 1)[-1] in ("1", "fst") else "2"
+
+    def emit(steps: list[str]) -> None:
+        if len(steps) >= 2:
+            chains.append(steps)
+
+    def can_atom(k: str, t: str) -> bool:
+        return k in ("OPEN", "DOTARG", "PFX") or (k == "WORD" and t not in _EXPR_KWS)
+
+    def parse_atom(i: int, *, is_head: bool) -> tuple[list[str], int]:
+        k, t, _, prev_end = toks[i]
+        is_num = k == "WORD" and t.isdigit()
+        steps: list[str] = []
+        if k == "OPEN":
+            inner, j = parse_seq(i + 1, stop_close=True, stop_clause=False)
+            if j < n and toks[j][0] == "CLOSE":
+                prev_end = toks[j][3]
+                j += 1
+            if t == "(":
+                steps = inner
+            else:
+                emit(inner)
+        elif k == "PFX":
+            j = i + 1
+            if is_head and j < n:
+                if toks[j][0] == "PIPE" and toks[j][1] == "<|":
+                    arg, j = parse_seq(j + 1, stop_close=False, stop_clause=True)
+                    steps = arg + [step_of(t)]
+                elif can_atom(toks[j][0], toks[j][1]):
+                    arg, j = parse_atom(j, is_head=False)
+                    steps = arg + [step_of(t)]
+                if j > i + 1:
+                    prev_end = toks[j - 1][3]
+        else:
+            j = i + 1
+        while j < n and toks[j][2] == prev_end:
+            nk, nt, _, ne = toks[j]
+            if nk == "DOT" and not is_num:
+                steps.append(step_of(nt))
+                prev_end, j = ne, j + 1
+            elif nk == "DOT" and is_num:
+                prev_end, j = ne, j + 1
+            elif nk == "FIELD":
+                emit(steps)
+                steps, is_num, prev_end, j = [], False, ne, j + 1
+            elif nk == "OPEN" and nt == "[":
+                emit(steps)
+                inner, j = parse_seq(j + 1, stop_close=True, stop_clause=False)
+                emit(inner)
+                if j < n and toks[j][0] == "CLOSE":
+                    prev_end, j = toks[j][3], j + 1
+                steps, is_num = [], False
+            else:
+                break
+        return steps, j
+
+    def parse_seq(i: int, *, stop_close: bool, stop_clause: bool) -> tuple[list[str], int]:
+        items: list[list[str] | None] = []
+        head = True
+        while i < n:
+            k, t, _, _ = toks[i]
+            if k == "CLOSE":
+                if stop_close or stop_clause:
+                    break
+                items.append(None)
+                head, i = True, i + 1
+                continue
+            if stop_clause and ((k == "OP" and t in _CLAUSE_BREAKS) or (k == "WORD" and t in _EXPR_KWS)):
+                break
+            if k == "PIPE" and t == "|>" and i + 1 < n and toks[i + 1][0] == "PFX":
+                step = step_of(toks[i + 1][1])
+                if len(items) == 1 and items[0] is not None:
+                    items[0].append(step)
+                else:
+                    for st in items:
+                        if st:
+                            emit(st)
+                    items = [[step]]
+                head, i = False, i + 2
+            elif can_atom(k, t):
+                st, i = parse_atom(i, is_head=head)
+                items.append(st)
+                head = False
+            else:
+                items.append(None)
+                head = not (k == "PIPE" and t == "|>")
+                i += 1
+        if len(items) == 1 and items[0] is not None:
+            return items[0], i
+        for st in items:
+            if st:
+                emit(st)
+        return [], i
+
+    top, _ = parse_seq(0, stop_close=False, stop_clause=False)
+    emit(top)
+    return chains
+
+
+def _base_chain_capacity(base_code: str, chain: str) -> int:
+    """Upper bound on how many occurrences of `chain` in a modified decl existed in `base_code`."""
+    m_let = _LET_CHAIN_RE.match(chain)
+    if m_let:
+        var, step2, step1 = m_let.group(1), m_let.group(2), m_let.group(3)
+        s1_name, s2_name = ("fst" if step1 == "1" else "snd"), ("fst" if step2 == "1" else "snd")
+        vpat = rf"(?<![\w']){re.escape(var)}(?![\w'])"
+        if not re.search(rf"\blet\b[^\n:=]*{vpat}", base_code) or not re.search(rf"\.(?:{step1}|{s1_name})\b", base_code):
+            return 0
+        direct = len(re.findall(
+            rf"{vpat}\s*(?:\.\s*(?:{step2}|{s2_name})\b|\|\>\s*(?:_root_\.)?(?:Prod|PProd|Sigma|PSigma)\.{s2_name}\b)",
+            base_code,
+        ))
+        prefix = len(re.findall(rf"\b(?:Prod|PProd|Sigma|PSigma)\.{s2_name}\b[^\n]*{vpat}", base_code))
+        return direct + prefix
+
+    if _DOTTED_CHAIN_RE.match(chain):
+        steps = [s for s in chain.split(".") if s]
+        return sum(1 for ch in _extract_chains(base_code) if ch == steps)
+
+    return 0
+
+
+def _effective_projection_keys(
+    path: str,
+    baseline: dict[str, list[str]],
+    base_baseline: dict[str, list[str] | int] | None,
+    renamed: dict[str, str],
+    *,
+    allow_increase: bool = False,
+) -> Counter[str]:
+    """Per-key waiver budget for `path`, capped by `base_baseline` unless `allow_increase`."""
+    cur_c = Counter(baseline.get(path, ()))
+    if base_baseline is None or allow_increase or _is_legacy_int_baseline(base_baseline):
+        return cur_c
+    old_val = base_baseline.get(renamed.get(path, path))
+    if not isinstance(old_val, list):
+        return Counter()
+    old_c = Counter(old_val)
+    return Counter({k: min(n, old_c[k]) for k, n in cur_c.items() if min(n, old_c[k]) > 0})
+
+
+def classify_projection_findings(
+    root: Path,
+    base_sha: str,
+    found: dict[str, list[ProjChain]],
+    baseline: dict[str, list[str]],
+    base_baseline: dict[str, list[str] | int] | None,
+    paths: list[str],
+    renamed: dict[str, str],
+    *,
+    allow_increase: bool = False,
+) -> tuple[dict[str, list[ProjChain]], dict[str, list[ProjChain]], list[tuple[str, int, int]]]:
+    """Split changed-file projection findings into `(blocked, waived, stale_summary)`.
+
+    Only genuinely baselined entries can be waived, and every modified declaration is guarded
+    against `$BASE` so stale entries can never mask newly introduced projection chains.
+    """
+    blocked: dict[str, list[ProjChain]] = {}
+    waived: dict[str, list[ProjChain]] = {}
+    stale: list[tuple[str, int, int]] = []
+
+    for path in sorted(paths):
+        rows = found.get(path, [])
+        entry_n = len(baseline.get(path, ()))
+        if not rows:
+            if entry_n > 0:
+                stale.append((path, 0, entry_n))
+            continue
+
+        rem = _effective_projection_keys(
+            path, baseline, base_baseline, renamed, allow_increase=allow_increase
+        )
+        if not rem:
+            blocked[path] = list(rows)
+            continue
+        old_path = renamed.get(path, path)
+        base_show = ccf.git(root, "show", f"{base_sha}:{old_path}")
+        if base_show.returncode != 0:
+            blocked[path] = list(rows)
+            continue
+
+        base_text = base_show.stdout
+        diff_args = (
+            ("--no-renames", "-U0", base_sha, "--", path)
+            if old_path == path else ("-M", "-U0", base_sha, "--", old_path, path)
+        )
+        diff_res = ccf.git(root, "diff", "--no-ext-diff", *diff_args)
+        hunks = ccf._parse_git_hunks(diff_res.stdout if diff_res.returncode == 0 else "")
+        base_code_lines = pl.masks(base_text)[1].splitlines()
+        head_text = (root / path).read_text(encoding="utf-8", errors="replace") if (root / path).is_file() else ""
+        head_code_lines = pl.masks(head_text)[1].splitlines()
+
+        groups: dict[tuple[str, int, int, str], list[ProjChain]] = defaultdict(list)
+        for row in rows:
+            groups[(row.declaration, row.start_line, row.end_line, row.chain)].append(row)
+
+        path_blocked: list[ProjChain] = []
+        path_waived: list[ProjChain] = []
+        for (decl, start_ln, end_ln, chain), group_rows in groups.items():
+            key = f"{decl}:{chain}"
+            avail = rem[key]
+            if avail <= 0:
+                path_blocked.extend(group_rows)
+                continue
+            has_span = start_ln > 0 and end_ln >= start_ln
+            leaf = decl.rsplit(".", 1)[-1]
+            if has_span:
+                touched, base_lo, base_hi = _map_head_range_to_base(hunks, start_ln, end_ln)
+                if not touched:
+                    cap = len(group_rows)
+                    base_slice = head_slice = ""
+                elif base_lo > base_hi:
+                    cap = 0
+                    base_slice = head_slice = ""
+                else:
+                    base_slice = "\n".join(base_code_lines[max(0, base_lo - 1) : max(0, base_hi)])
+                    head_slice = "\n".join(head_code_lines[max(0, start_ln - 1) : end_ln])
+                    cap = -1
+            else:
+                base_slice, head_slice, cap = "\n".join(base_code_lines), "\n".join(head_code_lines), -1
+            if cap < 0:
+                is_anon_inst = leaf.startswith("inst") and bool(re.search(r"\binstance\b", head_slice))
+                base_decl = _extract_decl_slice(base_slice, leaf, is_anon_inst=is_anon_inst)
+                cap = _base_chain_capacity(base_decl, chain) if base_decl else 0
+
+            waive_n = min(avail, cap, len(group_rows))
+            rem[key] -= waive_n
+            path_waived.extend(group_rows[:waive_n])
+            path_blocked.extend(group_rows[waive_n:])
+
+        if path_blocked:
+            blocked[path] = path_blocked
+        if path_waived:
+            waived[path] = path_waived
+        if not path_blocked and len(path_waived) < entry_n:
+            stale.append((path, len(path_waived), entry_n))
+
+    return blocked, waived, stale
+
+
+def compare_projection_entries(
+    found: dict[str, list[ProjChain]],
+    baseline: dict[str, list[str]],
+    paths: list[str],
+) -> tuple[dict[str, list[ProjChain]], list[tuple[str, int, int]]]:
+    """Compare whole-tree findings against exact baseline key multisets."""
+    blocked: dict[str, list[ProjChain]] = {}
+    under: list[tuple[str, int, int]] = []
+    for path in sorted(paths):
+        rows = found.get(path, [])
+        rem = Counter(baseline.get(path, ()))
+        entry_n = sum(rem.values())
+        extra: list[ProjChain] = []
+        for row in rows:
+            if rem[row.key] > 0:
+                rem[row.key] -= 1
+            else:
+                extra.append(row)
+        if extra:
+            blocked[path] = extra
+        elif len(rows) < entry_n:
+            under.append((path, len(rows), entry_n))
+    return blocked, under
+
+
+def format_projection_over(
+    blocked: dict[str, list[ProjChain]],
+    found: dict[str, list[ProjChain]],
+    baseline: dict[str, list[str]] | None = None,
+) -> str:
+    out = [
+        "Public statements and the bodies of public definitions bind tuple components by name "
+        f"instead of chaining positional projections such as `c.1.2` (#1764; {PROJECTION_RULE}). "
+        "These modules have newly introduced or unbaselined projection chains:",
+        "",
+    ]
+    for path in sorted(blocked):
+        extra = blocked[path]
+        total = len(found.get(path, extra))
+        entry = 0 if baseline is None else len(baseline.get(path, ()))
+        out.append(f"{path}: {len(extra)} unbaselined chain(s) ({total} total, baseline {entry}):")
+        out.extend(f"  {path}:{row.line}: {row.declaration}: `{row.chain}`" for row in extra)
+    return "\n".join(out)
+
+
+def format_projection_under(under: list[tuple[str, int, int]]) -> str:
+    return "\n".join(f"  {path}: {count} (baseline {entry})" for path, count, entry in under)
+
+
+def format_projection_listing(found: dict[str, list[ProjChain]]) -> str:
+    total = sum(len(rows) for rows in found.values())
+    out = [f"{total} counted projection chain(s) in {len(found)} module(s)."]
+    for path, rows in sorted(found.items(), key=lambda item: (-len(item[1]), item[0])):
+        out.extend(["", f"{path}: {len(rows)}"])
+        by_loc: dict[tuple[str, int], list[ProjChain]] = defaultdict(list)
+        for row in rows:
+            by_loc[(row.declaration, row.line)].append(row)
+        for (name, line), chain_rows in by_loc.items():
+            out.append(f"  {path}:{line}: {name}: " + " ".join(f"`{r.chain}`" for r in chain_rows))
+    return "\n".join(out)
+
+
+def _parse_projection_rows(rows: list[dict]) -> tuple[dict[str, list[ProjChain]], dict]:
+    stats = next((r for r in rows if r.get("summary")), None)
+    if stats is None:
+        raise RuntimeError("frontier_lint projections returned no summary row")
+    found: dict[str, list[ProjChain]] = defaultdict(list)
+    for r in rows:
+        if r.get("rule") == "projection-chain":
+            found[r["path"]].append(
+                ProjChain(
+                    r["decl"],
+                    int(r["line"]),
+                    r["chain"],
+                    int(r.get("startLine", 0)),
+                    int(r.get("endLine", 0)),
+                )
+            )
+    return dict(found), stats
+
+
+def _all_projection_modules(root: Path, lib_dir: Path) -> list[str]:
+    """Union of source `CslibFrontier/**/*.lean` and built `CslibFrontier/**/*.olean` modules."""
+    mods: set[str] = set()
+    src_lib = root / "CslibFrontier"
+    if src_lib.is_dir():
+        for p in src_lib.rglob("*.lean"):
+            mods.add(module_of(p.relative_to(root).as_posix()))
+    built_lib = lib_dir / "CslibFrontier"
+    if built_lib.is_dir():
+        for p in built_lib.rglob("*.olean"):
+            mods.add(module_of(p.relative_to(lib_dir).with_suffix(".lean").as_posix()))
+    return sorted(mods)
+
+
+def _run_proj_mods(root: Path, lib_dir: Path, mods: list[str] | None) -> tuple[dict[str, list[ProjChain]], dict]:
+    if mods is None:
+        rows = run_binary(root, "projections", lib_dir, scan_all=True, stdin_text="")
+    elif mods:
+        rows = run_binary(root, "projections", lib_dir, scan_all=False, stdin_text="\n".join(mods) + "\n")
+    else:
+        rows = [{"summary": True, "scanned": 0, "missing": [], "incomplete": []}]
+    return _parse_projection_rows(rows)
+
+
+def run_projections(args: argparse.Namespace) -> int:
+    if args.allow_increase and not args.update_baseline:
+        raise ValueError("--allow-increase needs --update-baseline")
+    if (args.report or args.list is not None) and args.update_baseline:
+        raise ValueError("--report and --list do not combine with --update-baseline")
+
+    root = args.root.resolve()
+    lib_dir = (args.lib_dir or (root / ".lake/build/lib/lean")).resolve()
+    no_lib_err = f"ERROR: projection check requires compiled `.olean` outputs in `{lib_dir}`; run `lake build` first."
+
+    if args.list is not None:
+        if not lib_dir.is_dir():
+            print(no_lib_err, file=sys.stderr)
+            return 1
+        prefix = args.list.strip("/")
+        if prefix.endswith(".lean") and (root / prefix).is_file():
+            mods: list[str] | None = [module_of(prefix)]
+        elif prefix and prefix != "CslibFrontier" and (lib_dir / prefix).is_dir():
+            mods = sorted(
+                module_of(p.relative_to(lib_dir).with_suffix(".lean").as_posix())
+                for p in (lib_dir / prefix).rglob("*.olean")
+            )
+        else:
+            mods = None
+        found, stats = _run_proj_mods(root, lib_dir, mods)
+        if _report_build_output_errors(list(stats.get("missing", [])), list(stats.get("incomplete", []))):
+            return 1
+        if prefix:
+            parts = Path(prefix).parts
+            found = {p: rs for p, rs in found.items() if Path(p).parts[: len(parts)] == parts}
+        print(format_projection_listing(found))
+        return 0
+
+    baseline_path = args.baseline or (root / DEFAULT_PROJECTIONS_BASELINE.relative_to(ROOT))
+    baseline = load_projection_baseline(baseline_path) if baseline_path.is_file() else {}
+    whole = args.all or args.report
+
+    base_sha, base_baseline, renamed, paths, existing = "", None, {}, [], []
+    if not whole:
+        base_sha, paths, renamed = changed_projection_files(root, args.base)
+        try:
+            rel_bl = baseline_path.resolve().relative_to(root).as_posix()
+        except ValueError:
+            rel_bl = None
+        base_baseline = load_base_projection_baseline(root, base_sha, rel_bl)
+        if rel_bl is not None and not (args.update_baseline and args.allow_increase):
+            ratchet_errs = check_projection_baseline_ratchet(rel_bl, baseline, base_baseline, renamed)
+            if ratchet_errs:
+                for err in ratchet_errs:
+                    print(f"ERROR: {err}", file=sys.stderr)
+                return 1
+        if not paths:
+            print("0 counted projection chain(s) in 0 module(s), checking 0 changed module(s); none exceeds its limit.")
+            return 0
+        existing = [p for p in paths if (root / p).is_file()]
+
+    missing: list[str] = []
+    raw_incomplete: list[str] = []
+    if whole or existing:
+        if not lib_dir.is_dir():
+            if args.report:
+                print(f"Projection report skipped: no build outputs in `{lib_dir}`; run `lake build` first.")
+                return 0
+            print(no_lib_err, file=sys.stderr)
+            return 1
+        target_mods = _all_projection_modules(root, lib_dir) if whole else [module_of(p) for p in existing]
+        found, stats = _run_proj_mods(root, lib_dir, target_mods)
+        missing, raw_incomplete = list(stats.get("missing", [])), list(stats.get("incomplete", []))
+        if not args.report and _report_build_output_errors(missing, raw_incomplete):
+            return 1
+    else:
+        found = {}
+
+    if whole:
+        skipped = {m.replace(".", "/") + ".lean" for m in missing} | {
+            s.split(":", 1)[0] for s in raw_incomplete
+        }
+        all_paths = sorted(set(found) | set(baseline))
+        blocked, under = compare_projection_entries(found, baseline, all_paths)
+        if skipped:
+            under = [u for u in under if u[0] not in skipped]
+    else:
+        all_paths = paths
+        blocked, _, under = classify_projection_findings(
+            root, base_sha, found, baseline, base_baseline, all_paths, renamed,
+            allow_increase=bool(args.update_baseline and args.allow_increase),
+        )
+
+    total_chains = sum(len(rs) for rs in found.values())
+    scope_text = "every module" if whole else f"{len(all_paths)} changed module(s)"
+    status = f"{total_chains} counted projection chain(s) in {len(found)} module(s), checking {scope_text}"
+
+    if args.report:
+        if blocked:
+            print(format_projection_over(blocked, found, baseline))
+        if under:
+            print(("\n" if blocked else "") + "Entries above the current count:\n" + format_projection_under(under))
+        if missing or raw_incomplete:
+            notes = [f"{m}: missing `.olean` output" for m in missing] + raw_incomplete
+            print(("\n" if blocked or under else "") + "Incomplete coverage:\n" + "\n".join(f"  {n}" for n in notes))
+        print(("\n" if blocked or under or missing or raw_incomplete else "") + f"{status}; report only, nothing is enforced.")
+        return 0
+
+    if args.update_baseline:
+        if blocked and not args.allow_increase:
+            print(format_projection_over(blocked, found, baseline), file=sys.stderr)
+            print(
+                "\nThe baseline only goes down; pass --allow-increase to raise it on purpose, "
+                "for instance for a moved module.",
+                file=sys.stderr,
+            )
+            return 1
+        updated = dict(baseline)
+        for p in all_paths:
+            keys = sorted(r.key for r in found.get(p, []))
+            if keys:
+                updated[p] = keys
+            else:
+                updated.pop(p, None)
+        baseline_path.parent.mkdir(parents=True, exist_ok=True)
+        baseline_path.write_text(projection_baseline_text(updated), encoding="utf-8")
+        print(f"Wrote {baseline_path} for {scope_text}: {status}.")
+        return 0
+
+    if under:
+        print(
+            "Projection chains were removed. No baseline edit is needed; stale entries are pruned "
+            f"periodically with `{PROJECTION_UPDATE_CMD} --all`:\n" + format_projection_under(under)
+        )
+    if blocked:
+        print(("\n" if under else "") + format_projection_over(blocked, found, baseline), file=sys.stderr)
+        return 1
+    print(f"{status}; none exceeds its limit.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="subcommand", required=True)
@@ -879,6 +1618,21 @@ def build_parser() -> argparse.ArgumentParser:
     dc.add_argument("--summary-file", type=Path, default=None, help="append Markdown report to PATH")
     dc.add_argument("--lib-dir", type=Path, default=None, help="compiled .olean/.ilean directory")
     dc.add_argument("--root", type=Path, default=ROOT, help="repository checkout root")
+
+    proj = sub.add_parser("projections", help="run Lean-native positional projection-chain ratchet (#1764)")
+    proj_scope = proj.add_mutually_exclusive_group()
+    proj_scope.add_argument("--base", default="origin/main", help="comparison ref (default origin/main)")
+    proj_scope.add_argument("--all", action="store_true", help="enforce across every CslibFrontier module")
+    proj_scope.add_argument("--report", action="store_true", help="report all differences from baseline and exit 0")
+    proj_scope.add_argument(
+        "--list", nargs="?", const="", metavar="PREFIX",
+        help="ignore baseline and list every counted chain under PREFIX (or all built modules)",
+    )
+    proj.add_argument("--update-baseline", action="store_true", help="update baseline entries for enforced modules")
+    proj.add_argument("--allow-increase", action="store_true", help="with --update-baseline, allow adding/raising entries")
+    proj.add_argument("--baseline", type=Path, default=None, help="default: <root>/scripts/projection_chains_baseline.json")
+    proj.add_argument("--lib-dir", type=Path, default=None, help="compiled .olean directory")
+    proj.add_argument("--root", type=Path, default=ROOT, help="repository checkout root")
     return parser
 
 
@@ -893,6 +1647,8 @@ def main(argv: list[str] | None = None) -> int:
             return run_tactics(args)
         if args.subcommand == "dead-code":
             return run_dead_code(args)
+        if args.subcommand == "projections":
+            return run_projections(args)
     except (Exception, SystemExit) as error:
         if isinstance(error, SystemExit) and error.code == 0:
             return 0

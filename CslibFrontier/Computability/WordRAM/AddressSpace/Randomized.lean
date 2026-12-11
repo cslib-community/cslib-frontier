@@ -70,24 +70,31 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
   halting across all adaptive adversaries and `DemonicHalts` on arbitrary programs.
 * `Cslib.WordRAM.AddressSpace.runRand_isQueryBounded_zero_of_isRandFree`: zero oracle queries on
   `rand`-free programs.
-* `Cslib.WordRAM.AddressSpace.runRand_weaken`, `Cslib.WordRAM.AddressSpace.runRand_mapOp`:
-  invariance under address space capability weakening and basis homomorphisms.
+* `Cslib.WordRAM.AddressSpace.runRand_weaken`,
+  `Cslib.WordRAM.AddressSpace.runRand_mapSimulates_ofHom`: invariance under address space capability
+  weakening and basis homomorphisms (including faulting runs).
 * `Cslib.WordRAM.AddressSpace.expectedTime_le_of_halted`,
   `Cslib.WordRAM.AddressSpace.expectedTime_eq_top_of_fault`,
+  `Cslib.WordRAM.AddressSpace.RandFaultFree.expectedTime_eq_tsum_next`,
   `Cslib.WordRAM.AddressSpace.almostSurelyHalts_of_expectedTime_ne_top`: tail-sum bounds, divergence
-  to `⊤` on fault, and almost-sure halting from finite expected time.
+  to `⊤` on fault, active-mass sum characterization on fault-free runs, and almost-sure halting from
+  finite expected time.
+* `Cslib.WordRAM.AddressSpace.runRand_mapSimulates`,
+  `Cslib.WordRAM.AddressSpace.evalRand_mapSimulates`,
+  `Cslib.WordRAM.AddressSpace.RandFaultFree.expectedTime_mapSimulates`: invariance of fault-free
+  randomized execution and expected time along `Basis.Simulates`.
 * `Cslib.WordRAM.AddressSpace.Program.SolvesRandAt.faultFree`,
   `Cslib.WordRAM.AddressSpace.Program.SolvesRandAt.of_haltedWithin`,
   `Cslib.WordRAM.AddressSpace.Program.SolvesAt.toSolvesRandAt`: derived fault freedom from
   almost-sure halting, finite-horizon constructor, and collapse of deterministic `Program.SolvesAt`
   into `Program.SolvesRandAt`.
-* `Cslib.WordRAM.AddressSpace.Program.SolvesRandAt.mapOp`,
-  `Cslib.WordRAM.AddressSpace.CPUModel.SolvesRand.mapOp`,
-  `Cslib.WordRAM.AddressSpace.UniformSolvesRand.mapOp`,
+* `Cslib.WordRAM.AddressSpace.Program.SolvesRandAt.mapSimulates`,
+  `Cslib.WordRAM.AddressSpace.CPUModel.SolvesRand.mapSimulates`,
+  `Cslib.WordRAM.AddressSpace.UniformSolvesRand.mapSimulates`,
   `Cslib.WordRAM.AddressSpace.Program.SolvesRandAt.weaken`,
   `Cslib.WordRAM.AddressSpace.CPUModel.SolvesRand.weaken`,
   `Cslib.WordRAM.AddressSpace.UniformSolvesRand.weaken`: zero-overhead transport of randomized
-  solutions along `Basis.Hom` and pointwise `≤` on `AddressSpaceSig`.
+  solutions along `Basis.Simulates` and pointwise `≤` on `AddressSpaceSig`.
 -/
 
 public section
@@ -432,12 +439,13 @@ private theorem runRand_mapInstr [DecidableEq ι] {w : ℕ} {p : Program σ₁ B
       ⟨hgrow ht, rfl⟩)
     (fun _ => rfl) (fun _ _ => rfl) rfl (fun _ _ => rfl) adv T cfg
 
-/-- Translating a program along a basis homomorphism leaves `runRand` unchanged. -/
-@[simp] theorem runRand_mapOp [DecidableEq ι] (φ : B.Hom B') (w : ℕ) (adv : Adv ι r)
+/-- Translating a program along a basis homomorphism leaves `runRand` unchanged, including faults.
+-/
+@[simp] theorem runRand_mapSimulates_ofHom [DecidableEq ι] (φ : B.Hom B') (w : ℕ) (adv : Adv ι r)
     (p : Program σ B r) (T : ℕ) (cfg : Outcome ι r) :
-    runRand w adv (p.mapOp φ) T cfg = runRand w adv p T cfg :=
-  runRand_mapInstr (Instr.mapOp φ)
-    (fun o x => ⟨o.mapOp φ, rfl, Op.eval_mapOp φ w o x⟩)
+    runRand w adv (p.mapSimulates (.ofHom φ)) T cfg = runRand w adv p T cfg :=
+  runRand_mapInstr (Instr.mapSimulates (.ofHom φ))
+    (fun o x => ⟨o.mapSimulates (.ofHom φ), rfl, Op.eval_mapSimulates_ofHom φ w o x⟩)
     (fun _ _ ht => ⟨ht, rfl⟩)
     (fun _ => rfl) (fun _ _ => rfl) rfl (fun _ _ => rfl) adv T cfg
 
@@ -521,6 +529,72 @@ theorem expectedTime_eq_top_of_fault [DecidableEq ι] {w t₀ : ℕ} {adv : Adv 
     (tsum_comp_le_tsum_of_injective (add_left_injective t₀) _)
   exact (absorbing_mass_mono (runRand_faulted w · p) (Nat.le_add_left t₀ k)).trans
     fault_le_nonHalted
+
+/-- On a fault-free execution, `expectedTime` equals the worst-case tail sum of active `.next`
+probability mass. -/
+theorem RandFaultFree.expectedTime_eq_tsum_next [DecidableEq ι] {w : ℕ} {p : Program σ B r}
+    {s : State ι r} (hff : RandFaultFree w p s) :
+    expectedTime w p s =
+      ⨆ adv : Adv ι r, ∑' t : ℕ,
+        (evalRand w adv p t s).toOuterMeasure {cfg | ∃ u, cfg = .next u} := by
+  refine iSup_congr fun adv => tsum_congr fun t => ?_
+  simp only [PMF.toOuterMeasure_apply]
+  refine tsum_congr fun cfg => ?_
+  cases cfg with
+  | next _ | halt _ => simp [Outcome.haltedSet]
+  | fault =>
+    have h0 : evalRand w adv p t s .fault = 0 :=
+      not_ne_iff.mp ((PMF.mem_support_iff _ _).not.mp (hff adv t))
+    simp [Outcome.haltedSet, h0]
+
+/-- Translating a program along a basis simulation leaves a fault-free `T`-step randomized
+execution unchanged starting from `.next s`. -/
+theorem runRand_mapSimulates [DecidableEq ι] {w T : ℕ} {adv : Adv ι r} {p : Program σ B r}
+    {s : State ι r} (hff : .fault ∉ (evalRand w adv p T s).support) (φ : B.Simulates B') :
+    runRand w adv (p.mapSimulates φ) T (.next s) = runRand w adv p T (.next s) := by
+  induction T generalizing adv s with
+  | zero => rfl
+  | succ T ih =>
+    have hstep : stepRand w (adv 0) (p.mapSimulates φ) (.next s) =
+        stepRand w (adv 0) p (.next s) := by
+      cases hpc : p[s.pc]? with
+      | none => simp [stepRand, stepWith, Program.mapSimulates, hpc]
+      | some i =>
+        cases i with
+        | op o =>
+          cases heval : o.eval w s.data with
+          | none =>
+            exact absurd
+              (by simp [evalRand, runRand, stepRand, stepWith, hpc, heval, runRand_faulted]) hff
+          | some x =>
+            have heval' := Op.eval_mapSimulates_of_some φ heval
+            simp [stepRand, stepWith, Program.mapSimulates, Instr.mapSimulates, hpc, heval,
+              heval']
+        | grow | jump | branch | halt | rand =>
+          simp [stepRand, stepWith, Program.mapSimulates, Instr.mapSimulates, hpc]
+    rw [runRand, runRand, hstep]
+    refine OracleComp.bind_congr_on_support fun cfg hmem => ?_
+    cases cfg with
+    | halt _ => simp only [runRand_halted]
+    | fault => simp only [runRand_faulted]
+    | next s' =>
+      refine ih fun hf => hff ?_
+      rw [evalRand, ProbComp.support_eval, runRand]
+      exact OracleComp.mem_supportWith_bind_iff.mpr
+        ⟨.next s', hmem, by simpa [evalRand, ProbComp.support_eval] using hf⟩
+
+/-- Translating a program along a basis simulation leaves a fault-free `T`-step outcome
+distribution unchanged. -/
+theorem evalRand_mapSimulates [DecidableEq ι] {w T : ℕ} {adv : Adv ι r} {p : Program σ B r}
+    {s : State ι r} (hff : .fault ∉ (evalRand w adv p T s).support) (φ : B.Simulates B') :
+    evalRand w adv (p.mapSimulates φ) T s = evalRand w adv p T s :=
+  congrArg ProbComp.eval (runRand_mapSimulates hff φ)
+
+/-- Translating a fault-free program along a basis simulation preserves `expectedTime`. -/
+theorem RandFaultFree.expectedTime_mapSimulates [DecidableEq ι] {w : ℕ} {p : Program σ B r}
+    {s : State ι r} (hff : RandFaultFree w p s) (φ : B.Simulates B') :
+    expectedTime w (p.mapSimulates φ) s = expectedTime w p s :=
+  iSup_congr fun adv => tsum_congr fun t => by rw [evalRand_mapSimulates (hff adv t) φ]
 
 /-- Finite worst-case expected running time implies almost-sure halting under every adaptive
 adversary. -/
@@ -640,30 +714,35 @@ theorem Program.SolvesAt.toSolvesRandAt [DecidableEq ι] {w : ℕ} {p : Program 
     rw [evalRand, hrun, ProbComp.eval_pure] at hcfg
     exact ⟨fin, (PMF.mem_support_pure_iff _ _).mp hcfg, hpost⟩
 
-/-- Transport `Program.SolvesRandAt` along a basis homomorphism with the same spec and time
-bound. -/
-theorem Program.SolvesRandAt.mapOp [DecidableEq ι] {w : ℕ} {p : Program σ B r}
+/-- Transport `Program.SolvesRandAt` along a basis simulation with the same spec and time bound.
+-/
+theorem Program.SolvesRandAt.mapSimulates [DecidableEq ι] {w : ℕ} {p : Program σ B r}
     {spec : ProblemSpec σ} {time : AddressSpaceStore ι → ℝ≥0∞}
-    (h : p.SolvesRandAt w spec time) (φ : B.Hom B') :
-    (p.mapOp φ).SolvesRandAt w spec time := by
-  simpa only [Program.SolvesRandAt, expectedTime, evalRand, runRand_mapOp] using h
+    (h : p.SolvesRandAt w spec time) (φ : B.Simulates B') :
+    (p.mapSimulates φ).SolvesRandAt w spec time := by
+  intro s hb hpre
+  have hff := h.faultFree hb hpre
+  obtain ⟨htime, has, hpost⟩ := h s hb hpre
+  exact ⟨hff.expectedTime_mapSimulates φ ▸ htime,
+    fun adv => (iSup_congr fun t => by rw [evalRand_mapSimulates (hff adv t) φ]).trans (has adv),
+    fun adv t fin hfin => hpost adv t fin (evalRand_mapSimulates (hff adv t) φ ▸ hfin)⟩
 
-/-- Transport `CPUModel.SolvesRand` along a basis homomorphism with the same spec and time
-bound. -/
-theorem CPUModel.SolvesRand.mapOp [DecidableEq ι] {M : CPUModel}
+/-- Transport `CPUModel.SolvesRand` along a basis simulation with the same spec and time bound.
+-/
+theorem CPUModel.SolvesRand.mapSimulates [DecidableEq ι] {M : CPUModel}
     {spec : ProblemSpec σ} {time : AddressSpaceStore ι → ℝ≥0∞}
-    (h : M.SolvesRand spec time) (φ : M.basis.Hom B') :
+    (h : M.SolvesRand spec time) (φ : M.basis.Simulates B') :
     (⟨B', M.wordWidth, M.regs⟩ : CPUModel).SolvesRand spec time :=
   match h with
-  | ⟨p, hp⟩ => ⟨p.mapOp φ, hp.mapOp φ⟩
+  | ⟨p, hp⟩ => ⟨p.mapSimulates φ, hp.mapSimulates φ⟩
 
-/-- Transport `UniformSolvesRand` along a basis homomorphism with the same spec and time bound. -/
-theorem UniformSolvesRand.mapOp [DecidableEq ι] {allowed : ℕ → AddressSpaceStore ι → Prop}
+/-- Transport `UniformSolvesRand` along a basis simulation with the same spec and time bound. -/
+theorem UniformSolvesRand.mapSimulates [DecidableEq ι] {allowed : ℕ → AddressSpaceStore ι → Prop}
     {spec : ProblemSpec σ} {time : ℕ → AddressSpaceStore ι → ℝ≥0∞}
-    (h : UniformSolvesRand B r allowed spec time) (φ : B.Hom B') :
+    (h : UniformSolvesRand B r allowed spec time) (φ : B.Simulates B') :
     UniformSolvesRand B' r allowed spec time :=
   match h with
-  | ⟨hadm, p, hp⟩ => ⟨hadm, p.mapOp φ, fun w => (hp w).mapOp φ⟩
+  | ⟨hadm, p, hp⟩ => ⟨hadm, p.mapSimulates φ, fun w => (hp w).mapSimulates φ⟩
 
 /-- Transport `Program.SolvesRandAt` along address-space-capability weakening without altering `pre`
 or `post`. -/
