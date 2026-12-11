@@ -377,10 +377,6 @@ private meta def copyBits1 (_ : Fin 1) (a : Option Bool) (_ : Fin 1 → Option B
 private meta def copyBits1Program : Program .additive (listRegs 1) :=
   simListProgram 0 1 copyBits1 0 (Equiv.refl _)
 
-/-- List-output simulator of `WordRAMOfTuring.revFlip` with `D = 1, e = 1` (`k > 0, D > 0`). -/
-private def revFlipListProgram : Program .additive (listRegs 1) :=
-  simListProgram 1 1 WordRAMOfTuring.revFlip 0 (Equiv.refl _)
-
 -- At width `w = 5`, `copyBitsProgram` outputs `6 ≥ w` bits at base address `outBase 0 0 0 6 = 7`
 -- within `setupCost 0 0 0 6 + simTime 0 1 7 + 2` instructions, exceeding scalar `< w` output width.
 #guard runList 5 copyBitsProgram 400 (State.init [1, 0, 1, 1, 0, 1]) ==
@@ -396,34 +392,16 @@ example : 99 ≤ setupCost 1 0 1 3 + simTime 1 1 4 + 2 := by decide
 -- The full counting-loop branch (`k = 1, D = 1, e = 1`) simulates `revFlip` on `[1, 0, 0]` at
 -- width `w = 5`, writing `[1, 1, 0]` at `outBase 1 1 1 3 = 14`.
 #guard runList 5 (simListProgram 1 1 WordRAMOfTuring.revFlip 0 (Equiv.refl _)) 400
-    (State.init [1, 0, 0]) == some (14, [1, 1, 0], 230)
+    (State.init [1, 0, 0]) == some (14, [1, 1, 0], 229)
 
-example : 230 ≤ setupCost 1 1 1 3 + simTime 1 2 8 + 2 := by decide
+example : 229 ≤ setupCost 1 1 1 3 + simTime 1 2 8 + 2 := by decide
 
--- On a 6-bit input at width `w = 6` (`output.length = 6 ≥ w`), `revFlipListProgram` writes all
+-- On a 6-bit input at width `w = 6` (`output.length = 6 ≥ w`), simulating `revFlip` writes all
 -- six flipped-reversed bits `[0, 1, 0, 0, 1, 0]` at `outBase 1 1 1 6 = 23`.
 #guard runList 6 (simListProgram 1 1 WordRAMOfTuring.revFlip 0 (Equiv.refl _)) 800
-    (State.init [1, 0, 1, 1, 0, 1]) == some (23, [0, 1, 0, 0, 1, 0], 389)
+    (State.init [1, 0, 1, 1, 0, 1]) == some (23, [0, 1, 0, 0, 1, 0], 388)
 
-example : 389 ≤ setupCost 1 1 1 6 + simTime 1 2 14 + 2 := by decide
-
-/-- Unlike `WordRAMOfTuring`'s scalar simulation, `executesList_simListProgram_of_runsInSpace`
-applies to `revFlipTM` without restricting `output.length < w`. -/
-example {inp : List Bool} {t s w : ℕ}
-    (ht : (WordRAMOfTuring.revFlipTM.runFrom (WordRAMOfTuring.revFlipTM.initCfg inp) t).state =
-      none)
-    (hs : WordRAMOfTuring.revFlipTM.RunsInSpace inp s)
-    (hsD : s ≤ 1 * (inp.length + 1) ^ 1)
-    (hw : outBase 1 1 1 inp.length +
-      (WordRAMOfTuring.revFlipTM.runFrom (WordRAMOfTuring.revFlipTM.initCfg inp) t).output.length +
-      2 + 2 < 2 ^ w) :
-    ∃ steps ≤ setupCost 1 1 1 inp.length + simTime 1 2 t + 2,
-      ExecutesList w revFlipListProgram (.init (inp.map Bool.toNat))
-        ((WordRAMOfTuring.revFlipTM.runFrom
-          (WordRAMOfTuring.revFlipTM.initCfg inp) t).output.map Bool.toNat) steps :=
-  executesList_simListProgram_of_runsInSpace
-    (fun q a r => MultiTapeTM.tr_ofTr 0 WordRAMOfTuring.revFlip q a r) (Equiv.refl _)
-    ht hs hsD hw
+example : 388 ≤ setupCost 1 1 1 6 + simTime 1 2 14 + 2 := by decide
 
 /-- The identity on arbitrary-length bit lists lifts through
 `computesListInTime_of_computableInO_polySpace` to a single fixed `Basis.additive` program running

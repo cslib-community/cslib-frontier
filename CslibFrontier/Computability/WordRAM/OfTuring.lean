@@ -253,12 +253,10 @@ section Exec
 
 variable {w : ℕ} {x : Data (regs k)}
 
-/-- Executing `skip` leaves the data unchanged in `1` instruction. -/
-theorem execWithin_skip : ExecWithin w (skip (k := k)) x x 1 :=
+private theorem execWithin_skip : ExecWithin w (skip (k := k)) x x 1 :=
   ExecWithin.copy_self
 
-/-- Executing `addC d i j` stores `x.regs i + x.regs j` in `d` in `1` instruction. -/
-theorem execWithin_add {d i j : Fin (regs k)} (h : Fits w (x.regs i + x.regs j)) :
+private theorem execWithin_add {d i j : Fin (regs k)} (h : Fits w (x.regs i + x.regs j)) :
     ExecWithin w (addC d i j) x (x.set d (x.regs i + x.regs j)) 1 :=
   ExecWithin.alu rfl h
 
@@ -1155,6 +1153,10 @@ theorem loop_spec_of_step {step : Code .additive (regs k)}
     (hrun : ∀ j < t₀, (tm.runFrom (tm.initCfg inp) j).state ≠ none)
     (hhalt : (tm.runFrom (tm.initCfg inp) t₀).state = none)
     (hstep : ∀ j < t₀, ∀ q, (tm.runFrom (tm.initCfg inp) j).state = some q →
+      tm.runFrom (tm.initCfg inp) (j + 1) =
+        (δ q (tm.runFrom (tm.initCfg inp) j).inputSymbol
+          (tm.runFrom (tm.initCfg inp) j).workTapeSymbols).apply
+          (tm.runFrom (tm.initCfg inp) j) →
       ∀ x, inv x (tm.runFrom (tm.initCfg inp) j) →
         ∃ y, ExecWithin w step x y (stepCost k m) ∧
           inv y ((δ q (tm.runFrom (tm.initCfg inp) j).inputSymbol
@@ -1180,7 +1182,7 @@ theorem loop_spec_of_step {step : Code .additive (regs k)}
           (tm.runFrom (tm.initCfg inp) j).workTapeSymbols).apply
           (tm.runFrom (tm.initCfg inp) j) := by
       rw [MultiTapeTM.runFrom_succ, MultiTapeTM.step_of_state hq, hδ]
-    obtain ⟨y₁, h₁, hy₁⟩ := hstep j hjt q hq x hx
+    obtain ⟨y₁, h₁, hy₁⟩ := hstep j hjt q hq hstep_eq x hx
     rw [← hstep_eq] at hy₁
     obtain ⟨y, h₂, hy⟩ := ih (j + 1) y₁ (by omega) hy₁
     refine ⟨y, (ExecWithin.loop_iter ?_ h₁ h₂).mono (by rw [Nat.succ_mul]; omega), hy⟩
@@ -1201,14 +1203,9 @@ theorem loop_spec (hδ : ∀ q a s, tm.tr q a s = δ q a s) (e : Q ≃ Fin m) {w
       ∃ y, ExecWithin w (.loop (.lt rState rStates) (stepCode δ e)) x y
         (d * (stepCost k m + 2) + 2) ∧ Sim e y (tm.runFrom (tm.initCfg inp) t₀) :=
   loop_spec_of_step (inv := Sim e) hδ e (fun _ _ hx => hx.state) (fun _ _ hx => hx.consts.states)
-    hrun hhalt (fun j hjt q hq _ hx => by
-      have hstep : tm.runFrom (tm.initCfg inp) (j + 1) =
-          (δ q (tm.runFrom (tm.initCfg inp) j).inputSymbol
-            (tm.runFrom (tm.initCfg inp) j).workTapeSymbols).apply
-            (tm.runFrom (tm.initCfg inp) j) := by
-        rw [MultiTapeTM.runFrom_succ, MultiTapeTM.step_of_state hq, hδ]
-      exact stepCode_spec δ hq hx (by rw [← hstep]; exact hfit (j + 1) (by omega)) hbound
-        (by rw [← hstep]; exact hout (j + 1) (by omega))) d
+    hrun hhalt (fun j hjt q hq hstep _ hx =>
+      stepCode_spec δ hq hx (hstep ▸ hfit (j + 1) (by omega)) hbound
+        (hstep ▸ hout (j + 1) (by omega))) d
 
 /-- **Turing machines on the word RAM.** Let `tm` be a machine with `k` work tapes and transition
 function `δ`, whose states are numbered by `e`. If `tm` halts on `inp` within `t` steps, then at
