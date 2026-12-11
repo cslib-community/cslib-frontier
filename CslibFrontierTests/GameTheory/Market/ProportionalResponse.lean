@@ -277,7 +277,7 @@ theorem uniformBids_zeroUtilMarket2x2 :
     intro j
     fin_cases j
     · dsimp only
-      rw [ite_eq_left rfl, Finset.card_eq_one]
+      rw [ite_eq_left (by decide), Finset.card_eq_one]
       refine ⟨0, ?_⟩
       ext h
       fin_cases h <;> norm_num [zeroUtilMarket2x2, unitSupply_utility]
@@ -289,7 +289,7 @@ theorem uniformBids_zeroUtilMarket2x2 :
   fin_cases i <;> fin_cases g
   · rw [uniformBids_apply_of_pos (by norm_num [zeroUtilMarket2x2, unitSupply_utility]), hcard]
     dsimp only
-    rw [ite_eq_left rfl]
+    rw [ite_eq_left (by decide)]
     norm_num [zeroUtilMarket2x2, unitSupply_budget]
   · rw [uniformBids_apply_of_nonpos (by norm_num [zeroUtilMarket2x2, unitSupply_utility])]
     norm_num
