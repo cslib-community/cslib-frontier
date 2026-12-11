@@ -81,20 +81,11 @@ theorem IsERM.measure_pi_lt_error_le_of_log_le (D : Measure (α × β)) [IsProba
     Measure.pi (fun _ : Fin m => D)
         {S | optimalError D (H : Set (α → β)) + ENNReal.ofReal ε < error D (A S)} ≤
       ENNReal.ofReal δ := by
-  refine (hA.measure_pi_lt_error_le D hH hε).trans ?_
-  rw [← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
-  refine ENNReal.ofReal_le_ofReal ?_
-  rcases Nat.eq_zero_or_pos H.card with h0 | hn
-  · rw [h0, Nat.cast_zero, zero_mul]
-    exact hδ.le
-  have hn' : (0 : ℝ) < 2 * H.card := by positivity
-  rw [Real.log_div hn'.ne' hδ.ne'] at hm
-  calc (H.card : ℝ) * (2 * Real.exp (-m * ε ^ 2 / 2)) =
-        Real.exp (Real.log (2 * H.card) + -(ε ^ 2 * m / 2)) := by
-        rw [Real.exp_add, Real.exp_log hn', show -(ε ^ 2 * m / 2) = -m * ε ^ 2 / 2 by ring]
-        ring
-    _ ≤ Real.exp (Real.log δ) := Real.exp_le_exp.2 (by linarith)
-    _ = δ := Real.exp_log hδ
+  refine (measure_mono fun S hS => ?_).trans
+    (measure_pi_not_isRepresentative_le_of_log_le D hH (ε := ε / 2) (by positivity) hδ ?_)
+  · exact fun hrep => (not_le.2 hS) (hrep.error_le_optimalError_add hA)
+  · rw [show 2 * (m : ℝ) * (ε / 2) ^ 2 = ε ^ 2 * m / 2 by ring]
+    linarith
 
 end ERM
 
@@ -119,7 +110,7 @@ theorem isPACLearnerFor_univ_of_log_le [Nonempty (α → β)] {H : Finset (α �
   obtain ⟨A, hA⟩ := exists_isERM (m := m) (C := (H : Set (α → β))) (by exact_mod_cast hne)
   refine ⟨A, fun D _ _ => ?_⟩
   have h := hA.measure_pi_lt_error_le_of_log_le D hH ε.val.coe_nonneg
-    (by exact_mod_cast δ.2.1) hm
+    (by exact_mod_cast δ.property.1) hm
   rwa [ENNReal.ofReal_coe_nnreal, ENNReal.ofReal_coe_nnreal] at h
 
 /-- `2 log (2 n / δ) ≤ ε² ⌈2 log (2 n / δ) / ε²⌉`. -/
@@ -127,7 +118,7 @@ private theorem log_le_ceil {n : ℕ} (ε δ : Set.Ioo (0 : ℝ≥0) 1) :
     2 * Real.log (2 * n / (δ.val : ℝ)) ≤
       (ε.val : ℝ) ^ 2 * ⌈2 * Real.log (2 * n / (δ.val : ℝ)) / (ε.val : ℝ) ^ 2⌉₊ := by
   have hε : (0 : ℝ) < (ε.val : ℝ) ^ 2 := by
-    have : (0 : ℝ) < ε.val := by exact_mod_cast ε.2.1
+    have : (0 : ℝ) < ε.val := by exact_mod_cast ε.property.1
     positivity
   have := Nat.le_ceil (2 * Real.log (2 * n / (δ.val : ℝ)) / (ε.val : ℝ) ^ 2)
   rw [div_le_iff₀ hε] at this

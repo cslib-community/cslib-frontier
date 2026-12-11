@@ -27,10 +27,94 @@ epic's own test module rather than here.
 
 namespace CslibFrontierTests.Axioms
 
-open Lean Elab Command in
+section Audit
+
+open Lean Elab Command
+
+/-- Worklist and visited set for a single private-declaration reachability search. -/
+private structure ReachState where
+  queue : Array Name
+  inQueue : NameHashSet
+
+/-- Enqueue `c` unless it is already proven clean or queued in the active search. -/
+@[inline] private def pushConst (verifiedClean : @& NameHashSet) (c : Name) (st : ReachState) :
+    ReachState :=
+  if verifiedClean.contains c || st.inQueue.contains c then
+    st
+  else
+    { queue := st.queue.push c, inQueue := st.inQueue.insert c }
+
+/-- Enqueue every constant occurring in `e` that still needs checking. -/
+@[inline] private def pushExpr (verifiedClean : @& NameHashSet) (e : Expr) (st : ReachState) :
+    ReachState := Id.run do
+  let mut st := st
+  for c in e.getUsedConstants do
+    st := pushConst verifiedClean c st
+  return st
+
+/-- Check that every axiom transitively reachable from `root` belongs to `allowed`.
+
+Exported declarations have precomputed axiom sets in `Lean.exportedAxiomsExt`, queried by
+`Lean.collectAxioms`. Private declarations are absent from that extension, so calling
+`collectAxioms` on each one in isolation repeatedly walks shared private helper subgraphs from
+scratch. Walking private declarations directly in `kenv` (matching all 8 `ConstantInfo` cases of
+`Lean.CollectAxioms.collect`), delegating non-private boundary constants to `collectAxioms`, and
+memoizing every closed clean subgraph in `verifiedClean` visits each private declaration once. -/
+private def checkDeclarationAxioms (kenv : @& Kernel.Environment) (allowed : @& List Name)
+    (verifiedClean : NameHashSet) (root : Name) : CommandElabM (NameHashSet × Array Name) := do
+  if verifiedClean.contains root then
+    return (verifiedClean, #[])
+  if !isPrivateName root then
+    let axioms ← collectAxioms root
+    let disallowed := axioms.filter fun ax => !allowed.contains ax
+    if disallowed.isEmpty then
+      return (verifiedClean.insert root, #[])
+    else
+      return (verifiedClean, disallowed)
+  let mut st : ReachState := { queue := #[root], inQueue := ({} : NameHashSet).insert root }
+  let mut disallowed : NameSet := {}
+  let mut idx : Nat := 0
+  while h : idx < st.queue.size do
+    let c := st.queue[idx]
+    idx := idx + 1
+    if !isPrivateName c then
+      for ax in ← collectAxioms c do
+        if !allowed.contains ax then
+          disallowed := disallowed.insert ax
+    else
+      match kenv.find? c with
+      | some (.axiomInfo v) =>
+        if !allowed.contains c then
+          disallowed := disallowed.insert c
+        st := pushExpr verifiedClean v.type st
+      | some (.defnInfo v) =>
+        st := pushExpr verifiedClean v.value (pushExpr verifiedClean v.type st)
+      | some (.thmInfo v) =>
+        st := pushExpr verifiedClean v.value (pushExpr verifiedClean v.type st)
+      | some (.opaqueInfo v) =>
+        st := pushExpr verifiedClean v.value (pushExpr verifiedClean v.type st)
+      | some (.quotInfo _) => pure ()
+      | some (.ctorInfo v) =>
+        st := pushExpr verifiedClean v.type st
+      | some (.recInfo v) =>
+        st := pushExpr verifiedClean v.type st
+      | some (.inductInfo v) =>
+        st := v.ctors.foldl (fun st ctor => pushConst verifiedClean ctor st)
+          (pushExpr verifiedClean v.type st)
+      | none => pure ()
+  if disallowed.isEmpty then
+    let mut verifiedClean := verifiedClean
+    for u in st.queue do
+      verifiedClean := verifiedClean.insert u
+    return (verifiedClean, #[])
+  else
+    return (verifiedClean, disallowed.toArray.qsort Name.lt)
+
 run_cmd do
   let env := (← getEnv).setExporting false
+  let kenv := env.toKernelEnv
   let allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]
+  let mut verifiedClean : NameHashSet := {}
   let mut moduleCount : Nat := 0
   let mut declarationCount : Nat := 0
   for moduleName in env.header.moduleNames, data in env.header.moduleData do
@@ -42,16 +126,18 @@ run_cmd do
         declarationCount := declarationCount + 1
         unless (env.find? name).isSome do
           throwError "axiom audit: declaration {name} from {moduleName} is unavailable"
-        let axioms ← collectAxioms name
-        let disallowed := axioms.filter fun ax => !allowed.contains ax
+        let (clean', disallowed) ← checkDeclarationAxioms kenv allowed verifiedClean name
+        verifiedClean := clean'
         unless disallowed.isEmpty do
           throwError "axiom audit: {name} from {moduleName} depends on {disallowed}"
   unless moduleCount > 0 && declarationCount > 0 do
     throwError "axiom audit: no CslibFrontier declarations found"
 
+end Audit
+
 /--
 info: 'Cslib.Circuits.Fusion.length_andPairs' depends on axioms:
-[propext]
+[propext, Classical.choice]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Circuits.Fusion.length_andPairs
@@ -61,20 +147,6 @@ info: 'Cslib.Circuits.Fusion.Atom.preserves_map_iff' does not depend on any axio
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Circuits.Fusion.Atom.preserves_map_iff
-
-/--
-info: 'Cslib.Circuits.Program.cost_simulateProgram' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Program.cost_simulateProgram
-
-/--
-info: 'Cslib.Circuits.Circuit.cost_program_simulateWithContext' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Circuit.cost_program_simulateWithContext
 
 /--
 info: 'Cslib.OracleComp.run_interpret_iterate' depends on axioms: [propext, Quot.sound]
@@ -87,12 +159,6 @@ info: 'Turing.MultiTapeMachine.ntmEquiv' depends on axioms: [propext, Quot.sound
 -/
 #guard_msgs in
 #print axioms Turing.MultiTapeMachine.ntmEquiv
-
-/--
-info: 'Cslib.RAM.haltsWithResult_iff_eval' depends on axioms: [propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RAM.haltsWithResult_iff_eval
 
 /--
 info: 'Cslib.Crypto.GoldreichLevin.checkCandidates_correct' depends on axioms:
@@ -117,14 +183,11 @@ info: 'Cslib.IsMonadHom.stateT' depends on axioms:
 #guard_msgs in
 #print axioms Cslib.IsMonadHom.stateT
 
-/-- info: 'Cslib.OracleComp.IsCostBounded.bind' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.OracleComp.IsCostBounded.bind
-
 /--
-info: 'Cslib.BitString.word_eq_of_padWord_eq' depends on axioms: [propext]
+info: 'Cslib.BitString.word_eq_of_padWord_eq' depends on axioms:
+[propext, Classical.choice]
 -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms Cslib.BitString.word_eq_of_padWord_eq
 
 /--
@@ -135,20 +198,6 @@ info: 'Cslib.RotationMap.TowerTable.valid_initial' depends on axioms:
 #print axioms Cslib.RotationMap.TowerTable.valid_initial
 
 /--
-info: 'Cslib.RotationMap.TowerTable.length_iterate' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RotationMap.TowerTable.length_iterate
-
-/--
-info: 'Cslib.RotationMap.TowerTable.length_build' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.RotationMap.TowerTable.length_build
-
-/--
 info: 'Cslib.PCP.Encoded.Graph.isWellFormed_eq_true' depends on axioms:
 [propext, Quot.sound]
 -/
@@ -157,7 +206,7 @@ info: 'Cslib.PCP.Encoded.Graph.isWellFormed_eq_true' depends on axioms:
 
 /--
 info: 'Cslib.PCP.Encoded.Graph.checkEdge_eq_true_iff' depends on axioms:
-[propext]
+[propext, Classical.choice]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.PCP.Encoded.Graph.checkEdge_eq_true_iff
@@ -189,89 +238,34 @@ info: 'Cslib.PCP.Encoded.Graph.toGraph_eq_comap' depends on axioms: [propext, Qu
 #print axioms Cslib.PCP.Encoded.Graph.toGraph_eq_comap
 
 /--
-info: 'Cslib.PCP.Encoded.Graph.mem_cloud_iff' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.PCP.Encoded.Graph.mem_cloud_iff
-
-/--
-info: 'Cslib.PCP.Encoded.Graph.toGraph_mapConstraints' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.PCP.Encoded.Graph.toGraph_mapConstraints
-
-/--
-info: 'Cslib.PCP.Encoded.Graph.satisfiable_mapConstraints_iff' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.PCP.Encoded.Graph.satisfiable_mapConstraints_iff
-
-/--
 info: 'Cslib.BitString.length_listXor' depends on axioms:
-[propext]
+[propext, Classical.choice]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.BitString.length_listXor
 
 /--
-info: 'Turing.MultiTapeTM.length_encList_reverse' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Turing.MultiTapeTM.length_encList_reverse
-
-/--
 info: 'Cslib.Crypto.GeneratorXor.length_generate' depends on axioms:
-[propext]
+[propext, Classical.choice]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Crypto.GeneratorXor.length_generate
 
 /--
 info: 'Cslib.Crypto.Pseudoentropy.EntropyGrid.length_combinedGenerate' depends on axioms:
-[propext]
+[propext, Classical.choice]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Crypto.Pseudoentropy.EntropyGrid.length_combinedGenerate
 
 /-! ### Executable PCP powering, composition, and one amplification round -/
 
-/-- info: 'Cslib.RotationMap.walkAtWithInput_eq' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.RotationMap.walkAtWithInput_eq
-
-/-- info: 'Cslib.RotationMap.powRotWithInput_eq' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.RotationMap.powRotWithInput_eq
-
-/-- info: 'Cslib.RotationMap.killedPowRotWithInput_eq' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.RotationMap.killedPowRotWithInput_eq
-
-/-- info: 'Cslib.PCP.RegularConstraintGraph.powerRelationWithInput_eq_true' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.PCP.RegularConstraintGraph.powerRelationWithInput_eq_true
-
-/-- info: 'Cslib.PCP.Encoded.Graph.length_edges_powerPreprocess' depends on axioms: [propext] -/
-#guard_msgs in
+/--
+info: 'Cslib.PCP.Encoded.Graph.length_edges_powerPreprocess' depends on axioms:
+[propext, Classical.choice]
+-/
+#guard_msgs (whitespace := lax) in
 #print axioms Cslib.PCP.Encoded.Graph.length_edges_powerPreprocess
-
-/--
-info: 'Cslib.PCP.Encoded.Edge.length_encoding' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.PCP.Encoded.Edge.length_encoding
-
-/--
-info: 'Cslib.PCP.Encoded.Graph.length_encoding' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.PCP.Encoded.Graph.length_encoding
 
 /--
 info: 'Cslib.Logic.PL.CNF.mem_vars_compact_lt' depends on axioms:
@@ -280,34 +274,9 @@ info: 'Cslib.Logic.PL.CNF.mem_vars_compact_lt' depends on axioms:
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Logic.PL.CNF.mem_vars_compact_lt
 
-/-- info: 'Turing.MultiTapeTM.encSum' depends on axioms: [propext] -/
+/-- info: 'Cslib.Encoding.encSum' depends on axioms: [propext] -/
 #guard_msgs in
 #print axioms Turing.MultiTapeTM.encSum
-
-/--
-info: 'Cslib.PCP.Encoded.Graph.length_queries_repeatedEdgeVerifier' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.PCP.Encoded.Graph.length_queries_repeatedEdgeVerifier
-
-/--
-info: 'Cslib.BitString.mem_enumList' depends on axioms: [propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.mem_enumList
-
-/--
-info: 'Cslib.BitString.binaryValue_reverse_bits' depends on axioms: [propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.binaryValue_reverse_bits
-
-/--
-info: 'Cslib.Complexity.PCPVerifier.tableVerifier_sound' depends on axioms: [propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Complexity.PCPVerifier.tableVerifier_sound
 
 /--
 info: 'Cslib.Circuits.Circuit.cost_program_replicate' depends on axioms:

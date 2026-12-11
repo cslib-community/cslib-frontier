@@ -14,6 +14,7 @@ public import Cslib.Computability.Circuit.RelativeComplexity
 public import Mathlib.Data.Nat.Dist
 import CslibFrontier.Computability.Circuit.Complexity
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Computability.Circuit.Boolean.Simps
 
 /-!
 # Sparse corrections of Boolean circuits
@@ -51,7 +52,7 @@ changed input is `Cslib.Circuits.Boolean.complexity_update_le`.
 * [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits
 
@@ -66,16 +67,13 @@ of `f ⊕ g`, the indicator of the inputs on which they differ, plus four gates.
 theorem dist_complexity_single_le_complexity_xor (f g : BooleanFunction n) :
     Nat.dist (complexity interpretation (single f)) (complexity interpretation (single g)) ≤
       complexity interpretation (single fun x => f x ^^ g x) + 4 := by
-  have hf' : (fun x => g x ^^ (f x ^^ g x)) = f := funext fun x => by
-    cases f x <;> cases g x <;> rfl
-  have hg' : (fun x => f x ^^ (f x ^^ g x)) = g := funext fun x => by
-    cases f x <;> cases g x <;> rfl
-  have hf : complexity interpretation (single f) ≤ complexity interpretation (single g) +
-      complexity interpretation (single fun x => f x ^^ g x) + 4 := by
-    simpa only [hf'] using complexity_xor_le g fun x => f x ^^ g x
-  have hg : complexity interpretation (single g) ≤ complexity interpretation (single f) +
-      complexity interpretation (single fun x => f x ^^ g x) + 4 := by
-    simpa only [hg'] using complexity_xor_le f fun x => f x ^^ g x
+  set d : BooleanFunction n := fun x => f x ^^ g x
+  have hf := (funext fun x => by
+    dsimp only [d]
+    cases f x <;> cases g x <;> rfl : (fun x => g x ^^ d x) = f) ▸ complexity_xor_le g d
+  have hg := (funext fun x => by
+    dsimp only [d]
+    cases f x <;> cases g x <;> rfl : (fun x => f x ^^ d x) = g) ▸ complexity_xor_le f d
   unfold Nat.dist
   omega
 
@@ -93,8 +91,9 @@ indicator, and the labels, and adds the masked label of some `i` with `select i 
 `j`, keeping the outputs not selected. -/
 private noncomputable def patch (select : Fin k → Fin m) :
     BitString (m + (1 + k)) → BitString m :=
-  fun z j => if h : ∃ i, select i = j then
-    z (oldWire j) ^^ (z supportWire && z (labelWire h.choose)) else z (oldWire j)
+  fun z => Function.extend select
+    (fun i => z (oldWire (select i)) ^^ (z supportWire && z (labelWire i)))
+    (fun j => z (oldWire j))
 
 /-- The final stage of a correction costs five gates for each index of `select`. -/
 private theorem exists_computes_patch (select : Fin k → Fin m) :
@@ -106,9 +105,9 @@ private theorem exists_computes_patch (select : Fin k → Fin m) :
   have each (j : Fin m) : Synthesis interpretation (inputs (m + (1 + k)))
       {fun z => patch select z j} (if ∃ i, select i = j then 5 else 0) := by
     by_cases h : ∃ i, select i = j
-    · simpa only [patch, h, dite_true, ite_true] using
+    · simpa only [patch, Function.extend_def, h, dite_true, ite_true, h.choose_spec] using
         (input (oldWire j)).xor ((input supportWire).and (input (labelWire h.choose)))
-    · simpa only [patch, h, dite_false, ite_false] using input (oldWire j)
+    · simpa only [patch, Function.extend_def, h, dite_false, ite_false] using input (oldWire j)
   obtain ⟨c, hc, hsize⟩ := (Synthesis.family _ _ each).exists_circuit_outputs
   refine ⟨c, hc, hsize.trans ?_⟩
   rw [← sum_filter, sum_const, smul_eq_mul, Nat.mul_comm]
@@ -137,27 +136,24 @@ theorem complexityGiven_le_of_cover (f g : BitString n → BitString m) (s : Fin
   let old : Circuit signature (n + m) m := Circuit.wiring signature (Fin.natAdd n)
   let c := cp.comp (old.append ((cs.comp read).append (cl.comp read)))
   have hc (x : BitString n) : c.eval interpretation (Fin.append x (g x)) = f x := by
-    simp only [c, old, read, Circuit.eval_comp, Circuit.eval_append, Circuit.eval_wiring,
-      Fin.append_comp_castAdd, Fin.append_comp_natAdd, hcp _, hcs x]
+    simp only [circuit_simps, c, old, read, Fin.append_comp_castAdd, Fin.append_comp_natAdd, hcp _,
+      hcs x]
     funext j
     by_cases h : ∃ i, select i = j
-    · have hi := h.choose_spec
-      simp only [patch, h, dite_true, oldWire, supportWire, labelWire, Fin.append_left,
-        Fin.append_right, single_apply]
+    · simp only [patch, Function.extend_def, h, dite_true, h.choose_spec, oldWire, supportWire,
+        labelWire, Fin.append_left, Fin.append_right, single_apply]
       by_cases hx : x ∈ s
       · rw [show cl.eval interpretation x = _ from hcl (Finset.mem_coe.mpr hx)]
-        simp only [hx, decide_true, Bool.true_and, hi]
+        simp only [hx, decide_true, Bool.true_and, h.choose_spec]
         cases f x j <;> cases g x j <;> rfl
       · simp [hx, hs x hx]
-    · simp only [patch, h, dite_false, oldWire, Fin.append_left]
+    · simp only [patch, Function.extend_def, h, dite_false, oldWire, Fin.append_left]
       exact (hselect j (fun ⟨i, hi⟩ => h ⟨i, hi⟩) x).symm
   have hle := ecomplexityGiven_le_of_eval f g c hc
   rw [← natCast_complexityGiven] at hle
-  have hsize : c.size ≤ complexity interpretation (single fun x => decide (x ∈ s)) +
-      complexityOn interpretation s (fun x i => f x (select i) ^^ g x (select i)) + 5 * k := by
-    simp only [c, old, read, Circuit.size_comp, Circuit.size_append, Circuit.size_wiring]
-    omega
-  exact (by exact_mod_cast hle : complexityGiven interpretation f g ≤ c.size).trans hsize
+  refine (by exact_mod_cast hle : complexityGiven interpretation f g ≤ c.size).trans ?_
+  simp only [circuit_simps, c, old, read]
+  omega
 
 /-- **Sparse correction changes complexity little.** If `f` and `g` agree outside `s`, and agree
 on every output outside the range of `select`, then their complexities differ by at most the
@@ -188,10 +184,9 @@ private theorem complexityOn_pi_le (s : Set (BitString n)) (f : Fin k → Boolea
   have hcongr : Set.EqOn (fun x i => f i x) (fun x i => (c i).eval interpretation x 0) s :=
     fun x hx => funext fun i => (Circuit.computesOn_single_iff.1 (hc i) x hx).symm
   rw [complexityOn_congr hcongr]
-  refine complexityOn_le_complexity.trans ((complexity_pi_le _).trans
-    (sum_le_sum fun i _ => ?_))
-  rw [← hsize i]
-  refine complexity_le_of_computes (c i) (Circuit.computes_single_iff.2 fun _ => rfl)
+  exact complexityOn_le_complexity.trans ((complexity_pi_le _).trans
+    (sum_le_sum fun i _ => hsize i ▸
+      complexity_le_of_computes (c i) (Circuit.computes_single_iff.2 fun _ => rfl)))
 
 /-- **Sparse correction with separate labels.** If `f` and `g` agree outside `s`, and agree on
 every output outside the range of `select`, then their complexities differ by at most the

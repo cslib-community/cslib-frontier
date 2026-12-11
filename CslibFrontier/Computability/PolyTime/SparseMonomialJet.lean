@@ -14,17 +14,17 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.AffineTaylor
 public import Mathlib.Algebra.Polynomial.Taylor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.BooleanAnalysis.SparseClearedSpecialization
 import CslibFrontier.Foundations.Data.Int.Order
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -187,12 +187,9 @@ theorem polyNorm1_taylorShiftZJet_le (J : ℕ) (t : ℤ) (coeffs : List ℤ) :
 theorem length_encIntBin_mem_taylorShiftZJet_le {J : ℕ} {t : ℤ} {coeffs : List ℤ} {z : ℤ}
     (hz : z ∈ taylorShiftZJet J t coeffs) :
     (encIntBin z).length ≤ (polyNorm1 coeffs).size + coeffs.length * (t.natAbs + 1).size + 2 := by
-  have h1 : polyNorm1 coeffs ≤ 2 ^ (polyNorm1 coeffs).size := (Nat.lt_size_self _).le
-  have h2 : (t.natAbs + 1) ^ coeffs.length ≤ 2 ^ (coeffs.length * (t.natAbs + 1).size) :=
-    (Nat.pow_le_pow_left (Nat.lt_size_self _).le _).trans_eq (by rw [← pow_mul, mul_comm])
-  exact length_encIntBin_le_of_natAbs_le
-    (((natAbs_mem_le_polyNorm1 hz).trans (polyNorm1_taylorShiftZJet_le J t coeffs)).trans
-      ((Nat.mul_le_mul h1 h2).trans_eq (pow_add _ _ _).symm))
+  refine length_encIntBin_le_of_natAbs_le ?_
+  have := (natAbs_mem_le_polyNorm1 hz).trans (polyNorm1_taylorShiftZJet_le J t coeffs)
+  nat_log
 
 /-! ### 2. Affine-Taylor variable $z$-jet evaluation (`evalAffineInputZJet`) -/
 
@@ -252,12 +249,11 @@ theorem evalBaselineAt_eq_sum (t : ℤ) (rowCoeffs : List (List ℤ)) (x : List 
     evalBaselineAt t rowCoeffs x =
       ∑ i : Fin rowCoeffs.length,
         (ofCoeffList (rowCoeffs.getD i [])).eval t * bitVal ℤ (x.getD i false) := by
-  unfold evalBaselineAt; rw [List.sum_map_range]
+  unfold evalBaselineAt
+  rw [List.sum_map_range]
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [getD_taylorShiftZJet_of_lt Nat.zero_lt_one, Polynomial.taylor_coeff_zero]
-  cases x.getD i false
-  · simp only [Bool.false_eq_true, ↓reduceIte, Cslib.BitString.bitVal_false, mul_zero]
-  · simp only [↓reduceIte, Cslib.BitString.bitVal_true, mul_one]
+  cases x.getD i false <;> simp [Cslib.BitString.bitVal_false, Cslib.BitString.bitVal_true]
 
 /-- At `t = 0`, `evalBaselineAt 0 rowCoeffs x` sums the constant entries selected by `x`. -/
 theorem evalBaselineAt_zero (rowCoeffs : List (List ℤ)) (x : List Bool) :
@@ -280,23 +276,22 @@ theorem getD_evalTaylorCorrectionZJet_of_lt {J j : ℕ} (hj : j < J) (t : ℤ)
       else ∑ i : Fin rowCoeffs.length,
         bitVal ℤ (U.getD i false) *
           (Polynomial.taylor t (ofCoeffList (rowCoeffs.getD i []))).coeff j := by
-  unfold evalTaylorCorrectionZJet; dsimp only
+  unfold evalTaylorCorrectionZJet
   rw [List.getD_map_range _ 0 hj, List.map_map, List.sum_map_range]
-  by_cases hj0 : j = 0
-  · subst hj0; simp only [↓reduceIte]
+  split_ifs with hj0
+  · subst hj0
     refine Finset.sum_eq_zero fun i _ => ?_
-    simp only [Function.comp_apply]
-    cases U.getD i false
-    · simp only [Bool.false_eq_true, ↓reduceIte, getD_truncZJet_of_lt hj, List.getD_nil]
-    · simp only [↓reduceIte, getD_combineAffineInputZJet_of_lt hj]
-  · simp only [hj0, ↓reduceIte]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    simp only [Function.comp_apply]
-    cases U.getD i false
-    · simp only [Bool.false_eq_true, ↓reduceIte, getD_truncZJet_of_lt hj, List.getD_nil,
-        Cslib.BitString.bitVal_false, zero_mul]
-    · simp only [↓reduceIte, getD_combineAffineInputZJet_of_lt hj, hj0,
-        getD_taylorShiftZJet_of_lt hj, Cslib.BitString.bitVal_true, one_mul]
+    dsimp only [Function.comp_apply]
+    cases U.getD i false <;>
+      simp only [Bool.false_eq_true, ↓reduceIte,
+        getD_truncZJet_of_lt hj, List.getD_nil, getD_combineAffineInputZJet_of_lt hj]
+  · refine Finset.sum_congr rfl fun i _ => ?_
+    dsimp only [Function.comp_apply]
+    cases U.getD i false <;>
+      simp only [Bool.false_eq_true, ↓reduceIte,
+        getD_truncZJet_of_lt hj, List.getD_nil, getD_combineAffineInputZJet_of_lt hj, hj0,
+        getD_taylorShiftZJet_of_lt hj, Cslib.BitString.bitVal_false, Cslib.BitString.bitVal_true,
+        zero_mul, one_mul]
 
 /-- `evalAffineInputZJet` returns a $z$-jet of exact length `J`. -/
 @[simp] theorem length_evalAffineInputZJet (J : ℕ) (t : ℤ) (rowCoeffs : List (List ℤ))
@@ -319,17 +314,15 @@ theorem isTableShape_evalAffineInputZJetTable (J : ℕ) (t : ℤ)
 
 private lemma evalAffineInputZJet_nil (J : ℕ) (t : ℤ) (U x : List Bool) :
     evalAffineInputZJet J t [] U x = truncZJet J [] := by
-  refine List.ext_getElem (by simp only [length_evalAffineInputZJet, length_truncZJet])
-    fun j hj hj2 => ?_
-  have hjlt : j < J := by simpa only [length_evalAffineInputZJet] using hj
+  refine List.ext_getElem (by simp) fun j hj hj2 => ?_
+  have hjlt : j < J := by simpa using hj
   rw [← List.getD_eq_getElem _ 0 hj, ← List.getD_eq_getElem _ 0 hj2,
     getD_truncZJet_of_lt hjlt, List.getD_nil, evalAffineInputZJet,
     getD_combineAffineInputZJet_of_lt hjlt]
-  by_cases hj0 : j = 0
-  · subst hj0; simp only [↓reduceIte, evalBaselineAt, List.length_nil, List.range_zero,
-      List.map_nil, List.sum_nil]
-  · simp only [hj0, ↓reduceIte, getD_evalTaylorCorrectionZJet_of_lt hjlt, List.length_nil,
-      Finset.univ_eq_empty, Finset.sum_empty]
+  split_ifs with hj0
+  · simp [evalBaselineAt]
+  · rw [getD_evalTaylorCorrectionZJet_of_lt hjlt]
+    simp [hj0]
 
 /-- Truncating row `v` of `evalAffineInputZJetTable` to length `J` agrees with
 `evalAffineInputZJet J t (rowsCoeffs.getD v []) U x` at every `v : ℕ`. -/
@@ -463,13 +456,8 @@ theorem getD_zero_evalAffineInputZJet_of_unit_row {J w : ℕ} (hJ : 1 ≤ J) (dD
     Finset.sum_ite_eq', ite_eq_left (Finset.mem_range.mpr hw)]
 
 private lemma polyNorm1_eq_sum_range_getD (l : List ℤ) :
-    polyNorm1 l = ∑ j ∈ Finset.range l.length, (l.getD j 0).natAbs := by
-  have hl : l = (List.range l.length).map fun j => l.getD j 0 :=
-    List.ext_getElem (by simp only [List.length_map, List.length_range]) fun j hj _ => by
-      rw [List.getElem_map, List.getElem_range, List.getD_eq_getElem _ 0 hj]
-  conv_lhs => rw [polyNorm1, hl]
-  rw [List.map_map, List.sum_map_range,
-    Fin.sum_univ_eq_sum_range (Int.natAbs ∘ fun j => l.getD j 0) l.length]; rfl
+    polyNorm1 l = ∑ j ∈ Finset.range l.length, (l.getD j 0).natAbs :=
+  (List.sum_range_getD_eq_sum_map l 0 Int.natAbs).symm
 
 private lemma natAbs_getD_evalAffineInputZJet_le {J j : ℕ} (hj : j < J) (t : ℤ)
     (rowCoeffs : List (List ℤ)) (U x : List Bool) :
@@ -477,21 +465,18 @@ private lemma natAbs_getD_evalAffineInputZJet_le {J j : ℕ} (hj : j < J) (t : �
       ∑ i : Fin rowCoeffs.length,
         ((taylorShiftZJet J t (rowCoeffs.getD i [])).getD j 0).natAbs := by
   rw [evalAffineInputZJet, getD_combineAffineInputZJet_of_lt hj]
-  by_cases hj0 : j = 0
-  · subst hj0; simp only [↓reduceIte, evalBaselineAt_eq_sum]
+  split_ifs with hj0
+  · subst hj0
+    rw [evalBaselineAt_eq_sum]
     refine (Finset.le_sum_of_subadditive Int.natAbs Int.natAbs_zero.le Int.natAbs_add_le _ _).trans
       (Finset.sum_le_sum fun i _ => ?_)
     rw [← Polynomial.taylor_coeff_zero, ← getD_taylorShiftZJet_of_lt hj]
-    cases x.getD i false
-    · simp only [Cslib.BitString.bitVal_false, mul_zero, Int.natAbs_zero, Nat.zero_le]
-    · simp only [Cslib.BitString.bitVal_true, mul_one, le_rfl]
-  · simp only [hj0, ↓reduceIte, getD_evalTaylorCorrectionZJet_of_lt hj]
+    cases x.getD i false <;> simp [Cslib.BitString.bitVal_false, Cslib.BitString.bitVal_true]
+  · rw [getD_evalTaylorCorrectionZJet_of_lt hj, ite_eq_right hj0]
     refine (Finset.le_sum_of_subadditive Int.natAbs Int.natAbs_zero.le Int.natAbs_add_le _ _).trans
       (Finset.sum_le_sum fun i _ => ?_)
     rw [← getD_taylorShiftZJet_of_lt hj]
-    cases U.getD i false
-    · simp only [Cslib.BitString.bitVal_false, zero_mul, Int.natAbs_zero, Nat.zero_le]
-    · simp only [Cslib.BitString.bitVal_true, one_mul, le_rfl]
+    cases U.getD i false <;> simp [Cslib.BitString.bitVal_false, Cslib.BitString.bitVal_true]
 
 /-- Coordinatewise shifted-norm bound for `evalAffineInputZJet`. -/
 theorem polyNorm1_evalAffineInputZJet_le_sum_taylorShiftZJet (J : ℕ) (t : ℤ)
@@ -501,14 +486,10 @@ theorem polyNorm1_evalAffineInputZJet_le_sum_taylorShiftZJet (J : ℕ) (t : ℤ)
   rw [polyNorm1_eq_sum_range_getD, length_evalAffineInputZJet]
   refine (Finset.sum_le_sum fun j hj =>
     natAbs_getD_evalAffineInputZJet_le (Finset.mem_range.mp hj) t rowCoeffs U x).trans_eq ?_
-  rw [Finset.sum_comm]
-  have hmap : rowCoeffs = (List.range rowCoeffs.length).map fun u => rowCoeffs.getD u [] :=
-    List.ext_getElem (by simp only [List.length_map, List.length_range]) fun u hu _ => by
-      rw [List.getElem_map, List.getElem_range, List.getD_eq_getElem _ [] hu]
-  conv_rhs => rw [hmap]
-  rw [List.map_map, List.sum_map_range]
+  rw [Finset.sum_comm, ← List.sum_range_getD_eq_sum_map rowCoeffs [],
+    ← Fin.sum_univ_eq_sum_range (fun i => polyNorm1 (taylorShiftZJet J t (rowCoeffs.getD i [])))]
   exact Finset.sum_congr rfl fun i _ => by
-    simp only [Function.comp_apply, polyNorm1_eq_sum_range_getD (taylorShiftZJet J t _),
+    simp only [polyNorm1_eq_sum_range_getD (taylorShiftZJet J t _),
       length_taylorShiftZJet]
 
 /-- **Appendix B.2 $B_0$-style $\ell_1$-norm bound for `evalAffineInputZJet`** ([OpenAI2026ETH],
@@ -526,16 +507,16 @@ theorem polyNorm1_evalTaylorCorrectionZJet_le (J : ℕ) (t : ℤ) (rowCoeffs : L
     polyNorm1 (evalTaylorCorrectionZJet J t rowCoeffs U) ≤
       (rowCoeffs.map fun c => polyNorm1 c * (t.natAbs + 1) ^ c.length).sum := by
   have heq : evalTaylorCorrectionZJet J t rowCoeffs U = evalAffineInputZJet J t rowCoeffs U [] :=
-    List.ext_getElem (by simp only [length_evalTaylorCorrectionZJet, length_evalAffineInputZJet])
+    List.ext_getElem (by simp)
       fun j hj hj2 => by
-        have hjlt : j < J := by simpa only [length_evalTaylorCorrectionZJet] using hj
-        rw [← List.getD_eq_getElem _ 0 hj, ← List.getD_eq_getElem _ 0 hj2, evalAffineInputZJet,
-          getD_combineAffineInputZJet_of_lt hjlt]
-        by_cases hj0 : j = 0
-        · subst hj0; simp only [↓reduceIte, getD_evalTaylorCorrectionZJet_of_lt hjlt,
-            evalBaselineAt_eq_sum, List.getD_nil, Cslib.BitString.bitVal_false, mul_zero,
-            Finset.sum_const_zero]
-        · simp only [hj0, ↓reduceIte]
+      have hjlt : j < J := by simpa using hj
+      rw [← List.getD_eq_getElem _ 0 hj, ← List.getD_eq_getElem _ 0 hj2, evalAffineInputZJet,
+        getD_combineAffineInputZJet_of_lt hjlt]
+      split_ifs with hj0
+      · subst hj0
+        rw [getD_evalTaylorCorrectionZJet_of_lt hjlt]
+        simp [evalBaselineAt_eq_sum, Cslib.BitString.bitVal_false]
+      · rfl
   simpa only [heq] using polyNorm1_evalAffineInputZJet_le J t rowCoeffs U []
 
 /-- Every row `q ∈ evalAffineInputZJetTable J t rowsCoeffs U x` satisfies
@@ -663,7 +644,7 @@ theorem getD_evalClearedEquationJet_of_lt {J k j : ℕ} (hj : j < J) (dDen : ℤ
   rw [getD_evalClearedEquationJet_eq_list_sum hj, clearedMonomialSumPoly,
     Polynomial.finsetSum_coeff]
   have hnd : (eq.map List.toFinset).Nodup :=
-    heq.1.map_on fun m₁ hm₁ m₂ hm₂ h => (heq.2 m₁ hm₁).eq_of_toFinset_eq (heq.2 m₂ hm₂) h
+    heq.nodup_map_toFinset
   rw [List.sum_toFinset (fun M => (clearedMonomialPoly dDen k θ M).coeff j) hnd, List.map_map]
   exact congrArg List.sum (List.map_congr_left fun mon hmon =>
     getD_evalClearedMonomialJet_of_lt hj dDen (heq.2 mon hmon) (hdeg mon hmon) (hθ mon hmon))
@@ -737,11 +718,10 @@ theorem getD_zero_evalClearedEquationJet {J k : ℕ} (hJ : 1 ≤ J) (dDen : ℤ)
 theorem even_monomialSum_toFinset_iff_evalMonomialList_eq_false {eq : List (List ℕ)}
     (heq : IsCanonicalEquation eq) (x : ℕ → Bool) :
     Even (monomialSum ℤ (eq.map List.toFinset).toFinset x) ↔ evalMonomialList eq x = false := by
-  rw [← monomialSum_zmod_two_eq_zero_iff_even]; unfold monomialSum
+  rw [← monomialSum_zmod_two_eq_zero_iff_even]
+  unfold monomialSum
   rw [← bitVal_evalMonomialList_eq_sum_monomial heq x]
-  cases evalMonomialList eq x
-  · simp only [Cslib.BitString.bitVal_false]
-  · simp only [Cslib.BitString.bitVal_true, one_ne_zero, Bool.true_eq_false]
+  cases evalMonomialList eq x <;> simp [Cslib.BitString.bitVal_false, Cslib.BitString.bitVal_true]
 
 private lemma polyNorm1_prodMonomialJet_le {J B₀ : ℕ} {varJets : List (List ℤ)} {mon : List ℕ}
     (hjets : ∀ v ∈ mon, polyNorm1 (truncZJet J (varJets.getD v [])) ≤ B₀) :
@@ -808,12 +788,9 @@ theorem length_encIntBin_mem_evalClearedEquationJet_le {J k B₀ : ℕ} {dDen : 
     {eq : List (List ℕ)} (hdeg : ∀ mon ∈ eq, mon.length ≤ k)
     {z : ℤ} (hz : z ∈ evalClearedEquationJet J k dDen varJets eq) :
     (encIntBin z).length ≤ eq.length.size + k * B₀.size + 2 := by
-  have h1 : eq.length ≤ 2 ^ eq.length.size := (Nat.lt_size_self _).le
-  have h2 : B₀ ^ k ≤ 2 ^ (k * B₀.size) :=
-    (Nat.pow_le_pow_left (Nat.lt_size_self _).le k).trans_eq (by rw [← pow_mul, mul_comm])
-  exact length_encIntBin_le_of_natAbs_le
-    (((natAbs_mem_le_polyNorm1 hz).trans (polyNorm1_evalClearedEquationJet_le hd hjets hdeg)).trans
-      ((Nat.mul_le_mul h1 h2).trans_eq (pow_add _ _ _).symm))
+  refine length_encIntBin_le_of_natAbs_le ?_
+  have := (natAbs_mem_le_polyNorm1 hz).trans (polyNorm1_evalClearedEquationJet_le hd hjets hdeg)
+  nat_log
 
 /-! ### 4. Composite Stage-1 $\to$ Stage-2 parity-factor $z$-jet (`evalEquationParityFactorJet`) -/
 
@@ -857,10 +834,10 @@ private lemma coeff_parityFactorCleared_congr_below {J ℓ s : ℕ} (Δ : ℤ) {
 theorem taylor_coeff_parityFactorCleared (t Δ : ℤ) (ℓ s : ℕ) (A : ℤ[X]) :
     Polynomial.taylor t ((parityFactorCleared ℓ (C Δ) A).coeff s) =
       (parityFactorCleared ℓ (C Δ) (Polynomial.taylor t A)).coeff s := by
-  rw [coeff_parityFactorCleared, coeff_parityFactorCleared]; split_ifs with hs
+  rw [coeff_parityFactorCleared, coeff_parityFactorCleared]
+  split_ifs with hs
   · unfold parityBaseDigitCleared hPolyCleared
-    have hcast (c : ℤ) : (c : ℤ[X]) = C c := (eq_intCast C c).symm
-    rw [hcast, hcast]; simp only [taylor_mul, taylor_pow, map_add, map_sub, taylor_C]
+    simp only [← eq_intCast C, taylor_mul, taylor_pow, map_add, map_sub, taylor_C]
   · exact map_zero (Polynomial.taylor t)
 
 /-- **Composite Stage-1 $\to$ Stage-2 specification** ([OpenAI2026ETH], §5.4 and Appendix B.2)
@@ -938,15 +915,15 @@ theorem length_encIntBin_evalEquationParityFactorJet_le {J ℓ k B₀ : ℕ} {dD
 section PolyTime
 
 open Turing MultiTapeTM MultiTapeTM.ComputableInPolyTime
-attribute [local irreducible] ComputableInPolyTime
+
+attribute [local fun_prop] singleton_intBin_polytime
 
 variable {α : Type} {encIn : α ↪ List Bool}
 
 private lemma natAbs_succ_le_two_pow_encIntBin (t : ℤ) :
     t.natAbs + 1 ≤ 2 ^ (encIntBin t).length := by
   rw [length_encIntBin]
-  exact (Nat.succ_le_of_lt (Nat.lt_size_self t.natAbs)).trans
-    (Nat.pow_le_pow_right (by norm_num) (Nat.le_succ _))
+  nat_log
 
 private lemma polyNorm1_truncZJet_getD_le_two_pow (J : ℕ) (varJets : List (List ℤ)) (v : ℕ) :
     polyNorm1 (truncZJet J (varJets.getD v [])) ≤
@@ -972,19 +949,16 @@ private lemma polyNorm1_truncZJet_getD_le_two_pow (J : ℕ) (varJets : List (Lis
   have hstep : ComputableInPolyTime
       (fun p : ((ℕ × ℤ) × List ℤ) × ℤ =>
         SparseMonomialJet.hornerShiftStep p.1.1.1 p.1.1.2 p.1.2 p.2)
-      (encPair (encPair (encPair encUnary encIntBin) (encList encIntBin)) encIntBin)
+      (encProd (encProd (encProd encUnary encIntBin) (encList encIntBin)) encIntBin)
       (encList encIntBin) := by
     unfold SparseMonomialJet.hornerShiftStep; fun_prop
   let bElem (Lt Lc : ℕ) : ℕ := 2 * Lc + Lc * Lt + 2
   let bound (n Lt Lc : ℕ) : ℕ := n * (2 * bElem Lt Lc + 1)
-  have hLt := ht.polyBounded_length; have hLc := hcoeffs.polyBounded_length
-  have hpb : PolyBounded (fun x => (encIn x).length)
-      (fun x => bound (J x) (encIntBin (t x)).length (encList encIntBin (coeffs x)).length) :=
-    hJ.polyBounded.mul (((PolyBounded.const 2).mul
-      ((((PolyBounded.const 2).mul hLc).add (hLc.mul hLt)).add (.const 2))).add (.const 1))
   refine foldlWith (par := fun x => (J x, t x))
     (step := fun par acc c => SparseMonomialJet.hornerShiftStep par.1 par.2 acc c)
-    (hJ.prod ht) hrev hinit hstep hpb fun x i _ => ?_
+    (hJ.prod ht) hrev hinit hstep
+    (B := fun x => bound (J x) (encIntBin (t x)).length (encList encIntBin (coeffs x)).length)
+    (by growth_poly) fun x i _ => ?_
   set Lt := (encIntBin (t x)).length; set Lc := (encList encIntBin (coeffs x)).length
   set w := (coeffs x).reverse.take i
   set st := w.foldl (SparseMonomialJet.hornerShiftStep (J x) (t x)) (truncZJet (J x) [])
@@ -1010,17 +984,10 @@ private lemma polyNorm1_truncZJet_getD_le_two_pow (J : ℕ) (varJets : List (Lis
     (hcorr : ComputableInPolyTime corrJet encIn (encList encIntBin)) :
     ComputableInPolyTime (fun a => combineAffineInputZJet (J a) (base a) (corrJet a))
       encIn (encList encIntBin) := by
-  have htrunc := computableInPolyTime_truncZJet hJ hcorr
-  have hcond := decide_eq' hJ (const 0)
-  have hdrop : ComputableInPolyTime (fun a => (truncZJet (J a) (corrJet a)).drop 1)
-      encIn (encList encIntBin) :=
-    (show ComputableInPolyTime (fun l : List ℤ => l.drop 1)
-      (encList encIntBin) (encList encIntBin) by fun_prop).comp htrunc
-  have hcons := (show ComputableInPolyTime (fun p : ℤ × List ℤ => p.1 :: p.2)
-      (encPair encIntBin (encList encIntBin)) (encList encIntBin) by fun_prop).comp
-    (hbase.prod hdrop)
-  simpa only [combineAffineInputZJet, Function.comp_apply, decide_eq_true_eq] using
-    hcond.ite' (const []) hcons
+  simpa only [combineAffineInputZJet, decide_eq_true_eq] using
+    (decide_eq' hJ (const 0)).ite' (const [])
+      (by fun_prop : ComputableInPolyTime (fun a => base a :: (truncZJet (J a) (corrJet a)).drop 1)
+        encIn (encList encIntBin))
 
 /-- Compositional plain polynomial-time certificate for `evalBaselineAt` supporting any sized
 Boolean list encoding `encX` (both `encBits` and `encList encBool`). -/
@@ -1031,16 +998,7 @@ Boolean list encoding `encX` (both `encBits` and `encList encBool`). -/
     (hx : ComputableInPolyTime x encIn encX)
     [ListEncoding encBool encX] [SizedListEncoding encBool encX] :
     ComputableInPolyTime (fun a => evalBaselineAt (t a) (rowCoeffs a) (x a)) encIn encIntBin := by
-  have hrange := range.comp ((length_list (encList encIntBin)).comp hrow)
-  have ha := fst encIn encUnary; have hu := snd encIn encUnary
-  have hxu := listGetD_binary (encA := encBool) (encL := encX) false
-    (hx.comp ha) (unary_to_binary.comp hu)
-  have hcu :=
-    listGetD_binary (encA := encList encIntBin) [] (hrow.comp ha) (unary_to_binary.comp hu)
-  have hshift := computableInPolyTime_taylorShiftZJet (const 1) (ht.comp ha) hcu
-  have hval := (listGetD (encA := encIntBin) (encL := encList encIntBin) 0).comp
-    (hshift.prod (const 0))
-  exact intBin_sum.comp (mapWithInput hrange (hxu.ite' hval (const 0)))
+  polytime [evalBaselineAt]
 
 /-- Compositional plain polynomial-time certificate for `evalTaylorCorrectionZJet` supporting any
 sized Boolean list encoding `encU` (both `encBits` and `encList encBool`). -/
@@ -1052,23 +1010,7 @@ sized Boolean list encoding `encU` (both `encBits` and `encList encBool`). -/
     [ListEncoding encBool encU] [SizedListEncoding encBool encU] :
     ComputableInPolyTime (fun a => evalTaylorCorrectionZJet (J a) (t a) (rowCoeffs a) (U a))
       encIn (encList encIntBin) := by
-  have hrangeU := range.comp ((length_list (encList encIntBin)).comp hrow)
-  have ha := fst encIn encUnary; have hu := snd encIn encUnary
-  have hUu := listGetD_binary (encA := encBool) (encL := encU) false
-    (hU.comp ha) (unary_to_binary.comp hu)
-  have hcu :=
-    listGetD_binary (encA := encList encIntBin) [] (hrow.comp ha) (unary_to_binary.comp hu)
-  have hshift := computableInPolyTime_taylorShiftZJet (hJ.comp ha) (ht.comp ha) hcu
-  have hjetT := computableInPolyTime_combineAffineInputZJet (hJ.comp ha) (const 0) hshift
-  have hjetF := computableInPolyTime_truncZJet (hJ.comp ha) (const [])
-  have huJets := mapWithInput
-    (f := fun a u => if (U a).getD u false then
-      combineAffineInputZJet (J a) 0 (taylorShiftZJet (J a) (t a) ((rowCoeffs a).getD u []))
-      else truncZJet (J a) []) hrangeU (hUu.ite' hjetT hjetF)
-  have hcol := (listGetD (encA := encIntBin) (encL := encList encIntBin) 0).comp
-    ((snd (encPair encIn encUnary) (encList encIntBin)).prod
-      ((fst (encPair encIn encUnary) (encList encIntBin)).snd'))
-  exact mapWithInput (range.comp hJ) (intBin_sum.comp (mapWithInput (huJets.comp ha) hcol))
+  polytime [evalTaylorCorrectionZJet]
 
 /-- Compositional plain polynomial-time certificate for `evalAffineInputZJet` supporting both
 `encBits` and `encList encBool` for `(U, x)`. -/
@@ -1081,9 +1023,8 @@ sized Boolean list encoding `encU` (both `encBits` and `encList encBool`). -/
     [ListEncoding encBool encX] [SizedListEncoding encBool encX] :
     ComputableInPolyTime (fun a => evalAffineInputZJet (J a) (t a) (rowCoeffs a) (U a) (x a))
       encIn (encList encIntBin) := by
-  exact computableInPolyTime_combineAffineInputZJet hJ
-    (computableInPolyTime_evalBaselineAt ht hrow hx)
-    (computableInPolyTime_evalTaylorCorrectionZJet hJ ht hrow hU)
+  unfold evalAffineInputZJet
+  fun_prop
 
 /-- Compositional plain polynomial-time certificate for `evalAffineInputZJetTable` supporting both
 `encBits` and `encList encBool` for `(U, x)`. -/
@@ -1096,12 +1037,10 @@ sized Boolean list encoding `encU` (both `encBits` and `encList encBool`). -/
     [ListEncoding encBool encU] [SizedListEncoding encBool encU]
     [ListEncoding encBool encX] [SizedListEncoding encBool encX] :
     ComputableInPolyTime (fun a => evalAffineInputZJetTable (J a) (t a) (rowsCoeffs a) (U a) (x a))
-      encIn encIntTable := by
-  let encRow := encList (encList encIntBin)
-  have hp1 := fst encIn encRow
-  exact mapWithInput hrows (computableInPolyTime_evalAffineInputZJet
-    (hJ.comp hp1) (ht.comp hp1) (snd encIn encRow) (hU.comp hp1) (hx.comp hp1))
+      encIn encIntTable :=
+  mapWithInput hrows (by fun_prop)
 
+@[local fun_prop]
 private theorem prodMonomialJet_polytime {J : α → ℕ} {varJets : α → List (List ℤ)}
     {mon : α → List ℕ}
     (hJ : ComputableInPolyTime J encIn encUnary)
@@ -1115,25 +1054,22 @@ private theorem prodMonomialJet_polytime {J : α → ℕ} {varJets : α → List
     mulZJet par.1 acc (truncZJet par.1 (par.2.getD v []))
   have hstep : ComputableInPolyTime
       (fun p : ((ℕ × List (List ℤ)) × List ℤ) × ℕ => stepFn p.1.1 p.1.2 p.2)
-      (encPair (encPair (encPair encUnary (encList (encList encIntBin))) (encList encIntBin))
+      (encProd (encProd (encProd encUnary (encList (encList encIntBin))) (encList encIntBin))
         encNat)
       (encList encIntBin) := by
-    let encLeft := encPair (encPair encUnary (encList (encList encIntBin))) (encList encIntBin)
-    have hJ' := (fst encLeft encNat).fst'.fst'
-    have hget := listGetD_binary (encA := encList encIntBin) []
-      (fst encLeft encNat).fst'.snd' (snd encLeft encNat)
-    exact computableInPolyTime_mulZJet hJ' (fst encLeft encNat).snd'
-      (computableInPolyTime_truncZJet hJ' hget)
+    let encLeft := encProd (encProd encUnary (encList (encList encIntBin))) (encList encIntBin)
+    have := listGetD_binary (encA := encList encIntBin) []
+      (by polytime : ComputableInPolyTime
+        (fun p : ((ℕ × List (List ℤ)) × List ℤ) × ℕ => p.1.1.2)
+        (encProd encLeft encNat) (encList (encList encIntBin))) (snd encLeft encNat)
+    polytime [stepFn]
   let bElem (Lv Lm : ℕ) : ℕ := 2 * Lv * Lm + 2
   let bound (n Lv Lm : ℕ) : ℕ := n * (2 * bElem Lv Lm + 1)
-  have hLv := hvarJets.polyBounded_length; have hLm := hmon.polyBounded_length
-  have hpb : PolyBounded (fun x => (encIn x).length)
-      (fun x => bound (J x) (encList (encList encIntBin) (varJets x)).length
-        (encList encNat (mon x)).length) :=
-    hJ.polyBounded.mul (((PolyBounded.const 2).mul
-      ((((PolyBounded.const 2).mul hLv).mul hLm).add (.const 2))).add (.const 1))
   refine foldlWith (par := fun x => (J x, varJets x)) (step := stepFn)
-    (hJ.prod hvarJets) hmon hinit hstep hpb fun x i _ => ?_
+    (hJ.prod hvarJets) hmon hinit hstep
+    (B := fun x => bound (J x) (encList (encList encIntBin) (varJets x)).length
+      (encList encNat (mon x)).length)
+    (by growth_poly) fun x i _ => ?_
   set Lv := (encList (encList encIntBin) (varJets x)).length
   set Lm := (encList encNat (mon x)).length; set w := (mon x).take i
   set st := SparseMonomialJet.prodMonomialJet (J x) (varJets x) w
@@ -1160,10 +1096,7 @@ private theorem prodMonomialJet_polytime {J : α → ℕ} {varJets : α → List
     ComputableInPolyTime
       (fun x => evalClearedMonomialJet (J x) (k x) (dDen x) (varJets x) (mon x))
       encIn (encList encIntBin) := by
-  have hexp := unary_sub.comp (hk.prod ((length_list encNat).comp hmon))
-  have hscale := singleton_intBin_polytime (intBin_pow' hdDen hexp)
-  unfold evalClearedMonomialJet
-  exact computableInPolyTime_mulZJet hJ hscale (prodMonomialJet_polytime hJ hvarJets hmon)
+  polytime [evalClearedMonomialJet]
 
 /-- Compositional plain polynomial-time certificate for `evalClearedEquationJet` on unary `(J, k)`.
 -/
@@ -1184,27 +1117,18 @@ private theorem prodMonomialJet_polytime {J : α → ℕ} {varJets : α → List
   have hstep : ComputableInPolyTime
       (fun p : (((ℕ × ℕ) × (ℤ × List (List ℤ))) × List ℤ) × List ℕ =>
         stepFn p.1.1 p.1.2 p.2)
-      (encPair
-        (encPair (encPair (encPair encUnary encUnary) (encPair encIntBin
+      (encProd
+        (encProd (encProd (encProd encUnary encUnary) (encProd encIntBin
           (encList (encList encIntBin)))) (encList encIntBin))
         (encList encNat))
-      (encList encIntBin) := by dsimp only [stepFn]; fun_prop
+      (encList encIntBin) := by polytime [stepFn]
   let bElem (K Ld Lv Le : ℕ) : ℕ := Le + K * Ld + 2 * Lv * Le + 2
   let bound (n K Ld Lv Le : ℕ) : ℕ := n * (2 * bElem K Ld Lv Le + 1)
-  have hK := hk.polyBounded; have hLd := hdDen.polyBounded_length
-  have hLv := hvarJets.polyBounded_length; have hLe := heq.polyBounded_length
-  have hpb_elem : PolyBounded (fun x => (encIn x).length)
-      (fun x => bElem (k x) (encIntBin (dDen x)).length
-        (encList (encList encIntBin) (varJets x)).length
-        (encList (encList encNat) (eq x)).length) :=
-    ((hLe.add (hK.mul hLd)).add (((PolyBounded.const 2).mul hLv).mul hLe)).add (.const 2)
-  have hpb : PolyBounded (fun x => (encIn x).length)
-      (fun x => bound (J x) (k x) (encIntBin (dDen x)).length
-        (encList (encList encIntBin) (varJets x)).length
-        (encList (encList encNat) (eq x)).length) :=
-    hJ.polyBounded.mul (((PolyBounded.const 2).mul hpb_elem).add (.const 1))
   refine foldlWith (par := fun x => ((J x, k x), (dDen x, varJets x))) (step := stepFn)
-    ((hJ.prod hk).prod (hdDen.prod hvarJets)) heq hinit hstep hpb fun x i _ => ?_
+    (by polytime) heq hinit hstep
+    (B := fun x => bound (J x) (k x) (encIntBin (dDen x)).length
+      (encList (encList encIntBin) (varJets x)).length (encList (encList encNat) (eq x)).length)
+    (by growth_poly) fun x i _ => ?_
   set K := k x; set Ld := (encIntBin (dDen x)).length
   set Lv := (encList (encList encIntBin) (varJets x)).length
   set Le := (encList (encList encNat) (eq x)).length; set w := (eq x).take i

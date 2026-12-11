@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.PartialKarchmerWigderson
 public import CslibFrontier.Computability.Communication.OneOutEveryArity
 public import CslibFrontier.Foundations.Data.BitString.Block
-import Mathlib.Tactic
+import Mathlib.Tactic.Push
 
 /-!
 # Agreement on many inputs and formula depth
@@ -84,22 +84,22 @@ theorem agreement_eq_some_iff [NeZero k] {z : BitString (k * n)} {b : Bool} :
 /-- The input of `Agr_k(f)` concatenating `k` distinct inputs where `f` is `b`. -/
 private noncomputable def encode [NeZero k] {b : Bool} (x : Fin k ↪ {x // f x = some b}) :
     {z // agreement k f z = some b} :=
-  ⟨blocksEquiv.symm fun i => (x i).1, agreement_eq_some_iff.2
+  ⟨blocksEquiv.symm fun i => (x i).val, agreement_eq_some_iff.mpr
     ⟨by rw [block_blocksEquiv_symm]; exact fun _ _ h => x.injective (Subtype.ext h),
-      fun i => by simpa using (x i).2⟩⟩
+      fun i => by simpa using (x i).property⟩⟩
 
 /-- The `k` distinct inputs where `f` is `b` that an input of `Agr_k(f)` concatenates. -/
 private def decode [NeZero k] {b : Bool} (z : {z // agreement k f z = some b}) :
     Fin k ↪ {x // f x = some b} :=
-  ⟨fun i => ⟨block z.1 i, (agreement_eq_some_iff.1 z.2).2 i⟩, fun _ _ h =>
-    (agreement_eq_some_iff.1 z.2).1 (congrArg Subtype.val h)⟩
+  ⟨fun i => ⟨block z.val i, (agreement_eq_some_iff.mp z.property).right i⟩, fun _ _ h =>
+    (agreement_eq_some_iff.mp z.property).left (congrArg Subtype.val h)⟩
 
 private theorem val_encode [NeZero k] {b : Bool} (x : Fin k ↪ {x // f x = some b}) :
-    (encode x).1 = blocksEquiv.symm fun i => (x i).1 :=
+    (encode x).val = blocksEquiv.symm fun i => (x i).val :=
   rfl
 
 private theorem val_decode [NeZero k] {b : Bool} (z : {z // agreement k f z = some b}) (i : Fin k) :
-    (decode z i).1 = block z.1 i :=
+    (decode z i).val = block z.val i :=
   rfl
 
 /-- **[ChukhinKulikovMihajlinSmal2026], Remark 3.5.** For `k ≥ 1`, the Karchmer–Wigderson game
@@ -116,7 +116,8 @@ theorem ecomplexity_kwRelation_agreement [NeZero k] (f : BitString n → Option 
       fun a => finProdFinEquiv (a.index, a.value)) fun z _ w _ => ?_).trans (by simp)
     simpa [kwRelation, OneOut.Relation, val_decode] using hp (decode z) trivial (decode w) trivial
   · refine (Protocol.ecomplexity_le_depth (p := (q.comap encode encode).map
-      fun m => ⟨(finProdFinEquiv.symm m).1, (finProdFinEquiv.symm m).2⟩) fun x _ y _ => ?_).trans
+      fun m => ⟨(finProdFinEquiv.symm m).fst, (finProdFinEquiv.symm m).snd⟩)
+      fun x _ y _ => ?_).trans
       (by simp)
     simpa [kwRelation, OneOut.Relation, val_encode] using hq (encode x) trivial (encode y) trivial
 
@@ -143,8 +144,8 @@ theorem kwRelation_total (x : {x // f x = some true}) (y : {y // f y = some fals
     ∃ i, kwRelation f x y i := by
   by_contra h
   push Not at h
-  have hxy : x.1 = y.1 := funext fun i => by simpa [kwRelation] using h i
-  simpa [hxy, y.2] using x.2
+  have hxy : x.val = y.val := funext fun i => by simpa [kwRelation] using h i
+  simpa [hxy, y.property] using x.property
 
 /-- `f⁻¹(b)` has at most `2ⁿ` elements. -/
 private theorem card_preimage_le (b : Bool) :

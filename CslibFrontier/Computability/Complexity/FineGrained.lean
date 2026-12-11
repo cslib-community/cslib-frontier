@@ -11,10 +11,14 @@ public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Time
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
+public import CslibFrontier.Foundations.Analysis.RateExponent
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The exponential time hypotheses
@@ -36,17 +40,17 @@ at most `L`, and can be much smaller.
   literals, and `Cslib.Complexity.satExponent k` is its exponent `s_k` [ImpagliazzoPaturi2001]: the
   infimum of the `δ ≥ 0` for which `k`-SAT is decidable within time `2 ^ (δ * n)` times a
   polynomial.
-* `Cslib.Complexity.ETH`, **the exponential time hypothesis** [ImpagliazzoPaturi2001]: for some
-  `δ > 0`, 3SAT is not decidable within time `2 ^ (δ * n)` times any polynomial in `L`.
+* `Cslib.Complexity.ETH`, **the exponential time hypothesis** [ImpagliazzoPaturi2001], rules out
+  subexponential-time decidability of 3SAT in the number of distinct variables.
 * `Cslib.Complexity.SETH`, **the strong exponential time hypothesis**: for every `ε > 0` some
   `k`-SAT is not decidable within time `2 ^ ((1 - ε) * n)` times any polynomial in `L`.
 * `Cslib.Complexity.OV`, the orthogonal vectors problem, and `Cslib.Complexity.OVH`, **the
   orthogonal vectors hypothesis** in its moderate-dimension form: for every `ε > 0`, `OV` is not
   decidable within time `N ^ (2 - ε)` times any polynomial in the dimension `d`, on `N` vectors.
 
-The negation of `ETH` is `Cslib.Complexity.DecidableInSubexpTime`: decidability within time
-`2 ^ (δ * n)` times a polynomial for every `δ > 0`, by a decider that may depend on `δ`
-(`Cslib.Complexity.ETH_iff_not_decidableInSubexpTime`).
+`Cslib.Complexity.DecidableInSubexpTime` allows a different decider for each positive rate `δ`.
+Equivalently, `ETH` says that for some `δ > 0`, no decider for 3SAT runs within time
+`2 ^ (δ * n)` times a polynomial in `L` (`Cslib.Complexity.ETH_iff_exists_not_decidableInExpTime`).
 
 The companion CountingNativeEndpoint module proves subexponential decidability of k-SAT for each
 fixed width using an exact-counting algorithm with polynomial workspace. It derives zero SAT
@@ -59,8 +63,8 @@ conditional consequences can still be stated.
   `Cslib.Complexity.DecidableInSubexpTime`: time bounds in parameters of the instance.
 * `Cslib.Complexity.KSAT`, `Cslib.Complexity.satExponent`: `k`-SAT and its exponent.
 * `Cslib.Complexity.ETH`, `Cslib.Complexity.SETH`: the exponential time hypotheses.
-* `Cslib.Complexity.OV`, `Cslib.Complexity.encOV`, `Cslib.Complexity.OVH`: the orthogonal vectors
-  problem and hypothesis.
+* `Cslib.Complexity.OVInstance`, `Cslib.Complexity.OV`, `Cslib.Complexity.encOV`,
+  `Cslib.Complexity.OVH`: the orthogonal vectors problem and hypothesis.
 
 ## Main results
 
@@ -71,7 +75,7 @@ conditional consequences can still be stated.
   Boolean functions computable within time `O(T)`, which compose.
 * `Cslib.Complexity.DecidableInTimeO.inter`: restricting to a set decided in polynomial time.
 * `Cslib.Complexity.DecidableInExpTime.mono`: larger exponents allow more problems.
-* `Cslib.Complexity.ETH_iff_not_decidableInSubexpTime`.
+* `Cslib.Complexity.ETH_iff_exists_not_decidableInExpTime` gives the positive-rate formulation.
 
 ## References
 
@@ -102,10 +106,7 @@ theorem DecidableInTimeO.mono (h : DecidableInTimeO A enc T) (c : ℕ)
     (hT : ∀ a, T a ≤ c * T' a + c) (hT' : ∀ a, 0 ≤ T' a) : DecidableInTimeO A enc T' := by
   obtain ⟨c₀, t, s, ht, h⟩ := h
   refine ⟨c₀ * c + c₀, t, s, fun a => (ht a).trans ?_, h⟩
-  have h₁ := mul_le_mul_of_nonneg_left (hT a) (Nat.cast_nonneg c₀ : (0 : ℝ) ≤ c₀)
-  have h₂ := mul_nonneg (Nat.cast_nonneg c₀ : (0 : ℝ) ≤ c₀) (hT' a)
-  push_cast
-  nlinarith
+  cast_nlinarith [hT a, hT' a]
 
 /-- **`DTIME` in terms of `DecidableInTimeO`.** For a bound that is a function of the length of
 the encoded instance, `Cslib.Complexity.DecidableInTimeO` is membership in
@@ -115,9 +116,7 @@ theorem mem_DTIME_iff_decidableInTimeO {t : ℕ → ℕ} :
   constructor
   · rintro ⟨c₁, c₂, s, h⟩
     refine ⟨c₁ + c₂, _, _, fun a => ?_, h⟩
-    push_cast
-    nlinarith [(Nat.cast_nonneg (t (enc a).length) : (0 : ℝ) ≤ _),
-      (Nat.cast_nonneg c₂ : (0 : ℝ) ≤ _), (Nat.cast_nonneg c₁ : (0 : ℝ) ≤ _)]
+    cast_nlinarith
   · rintro ⟨c, t', s, ht', h⟩
     have ht : ∀ a, t' a ≤ c * t (enc a).length + c := fun a => by
       have := ht' a
@@ -157,8 +156,7 @@ theorem DecidableInTimeO.of_computableInO {g : α → Bool} {t S : α → ℕ}
   obtain ⟨c, hg, -⟩ := hg
   refine ⟨c, _, _, fun a => ?_,
     decidableInTimeAndSpace_iff.mpr ⟨g, hg, hA⟩⟩
-  push_cast
-  nlinarith [hT a, (Nat.cast_nonneg c : (0 : ℝ) ≤ c)]
+  cast_nlinarith [hT a]
 
 /-- **Restriction to a set decided in polynomial time.** If `p` is computable in polynomial time
 and `B` is decidable within time `O(T)`, then the instances of `B` satisfying `p` are decidable
@@ -187,10 +185,8 @@ theorem DecidableInTimeO.inter {p : α → Bool} (hp : ComputableInPolyTime p en
     have hc : (0 : ℝ) ≤ c := Nat.cast_nonneg c
     have hpos : (0 : ℝ) ≤ ((enc a).length + 1) ^ (d + 1) := by positivity
     split_ifs with hpa
-    · push_cast
-      nlinarith [ht a, hT a]
-    · push_cast
-      nlinarith
+    · cast_nlinarith [ht a, hT a]
+    · cast_nlinarith
   · split_ifs
     · exact add_nonneg (hT a) (by positivity)
     · positivity
@@ -216,13 +212,9 @@ def DecidableInSubexpTime (A : Set α) (enc : α ↪ List Bool) (μ : α → ℕ
 theorem DecidableInExpTime.mono {μ : α → ℕ} {δ δ' : ℝ} (h : DecidableInExpTime A enc μ δ)
     (hδ : δ ≤ δ') : DecidableInExpTime A enc μ δ' := by
   obtain ⟨e, h⟩ := h
-  refine ⟨e, h.mono 1 (fun a => ?_) fun a => by positivity⟩
-  have h₁ : (2 : ℝ) ^ (δ * μ a) ≤ 2 ^ (δ' * μ a) :=
-    Real.rpow_le_rpow_of_exponent_le (by norm_num)
-      (mul_le_mul_of_nonneg_right hδ (Nat.cast_nonneg _))
-  have h₂ := mul_le_mul_of_nonneg_right h₁ (by positivity : (0 : ℝ) ≤ ((enc a).length + 1) ^ e)
-  push_cast
-  linarith
+  exact ⟨e, h.mono 1 (fun a => (two_rpow_mul_pow_le_two_rpow_mul_pow
+    (mul_le_mul_of_nonneg_right hδ (Nat.cast_nonneg _)) le_rfl).trans (by simp))
+    fun a => by positivity⟩
 
 section Machines
 
@@ -244,24 +236,12 @@ theorem DecidableInExpTime.inter {μ : α → ℕ} {δ : ℝ} {p : α → Bool}
   obtain ⟨e, h⟩ := h
   obtain ⟨e', h⟩ := h.inter hp fun a => by positivity
   refine ⟨e + e', h.mono 2 (fun a => ?_) fun a => by positivity⟩
-  have hL : (1 : ℝ) ≤ (enc a).length + 1 := by
-    linarith [(Nat.cast_nonneg (enc a).length : (0 : ℝ) ≤ _)]
-  have h₁ : (1 : ℝ) ≤ 2 ^ (δ * μ a) := Real.one_le_rpow (by norm_num) (by positivity)
-  have h₂ : (((enc a).length : ℝ) + 1) ^ e ≤ ((enc a).length + 1) ^ (e + e') :=
-    pow_le_pow_right₀ hL (Nat.le_add_right e e')
-  have h₃ : (((enc a).length : ℝ) + 1) ^ e' ≤ ((enc a).length + 1) ^ (e + e') :=
-    pow_le_pow_right₀ hL (Nat.le_add_left e' e)
-  have h₄ := mul_le_mul_of_nonneg_left h₂ (by positivity : (0 : ℝ) ≤ 2 ^ (δ * μ a))
-  have h₅ : (((enc a).length : ℝ) + 1) ^ (e + e') ≤
-      2 ^ (δ * μ a) * ((enc a).length + 1) ^ (e + e') :=
-    le_mul_of_one_le_left (by positivity) h₁
-  have h₆ : (if p a = true then 2 ^ (δ * μ a) * (((enc a).length : ℝ) + 1) ^ e else 0) ≤
-      2 ^ (δ * μ a) * ((enc a).length + 1) ^ (e + e') := by
-    split_ifs
-    · exact h₄
-    · positivity
-  push_cast
-  nlinarith
+  have hx : 0 ≤ δ * μ a := by positivity
+  have h₁ := two_rpow_mul_pow_le_two_rpow_mul_pow (L := (enc a).length) (x := δ * μ a) le_rfl
+    (Nat.le_add_right e e')
+  have h₂ := pow_le_two_rpow_mul_pow (L := (enc a).length) hx (Nat.le_add_left e' e)
+  have h₃ : (0 : ℝ) ≤ 2 ^ (δ * μ a) * ((enc a).length + 1) ^ (e + e') := by positivity
+  split_ifs <;> cast_linarith
 
 end Machines
 
@@ -274,17 +254,16 @@ theorem KSAT_three : KSAT 3 = ThreeSAT := rfl
 
 theorem KSAT_subset_SAT (k : ℕ) : KSAT k ⊆ SAT := fun _ h => h.2
 
-/-- The exponent `s_k` of `k`-SAT [ImpagliazzoPaturi2001]: the infimum of the `δ ≥ 0` for which
-`k`-SAT is decidable within time `2 ^ (δ * n)` times a polynomial in the length of the encoded
-formula, on formulas with `n` variables. Exhaustive search puts `1` in this set, so `s_k ∈ [0, 1]`
-(`Cslib.Complexity.satExponent_le_one`). -/
+/-- The exponent `s_k` of `k`-SAT [ImpagliazzoPaturi2001]: the infimum (`Cslib.rateExponent`) of the
+`δ ≥ 0` for which `k`-SAT is decidable within time `2 ^ (δ * n)` times a polynomial in the length of
+the encoded formula, on formulas with `n` variables. Exhaustive search puts `1` in this set, so
+`s_k ∈ [0, 1]` (`Cslib.Complexity.satExponent_le_one`). -/
 noncomputable def satExponent (k : ℕ) : ℝ :=
-  sInf {δ | 0 ≤ δ ∧ DecidableInExpTime (KSAT k) encCNF CNF.numVars δ}
+  rateExponent (DecidableInExpTime (KSAT k) encCNF CNF.numVars)
 
-/-- **The exponential time hypothesis** [ImpagliazzoPaturi2001]: for some `δ > 0`, 3SAT is not
-decidable within time `2 ^ (δ * n)` times any polynomial in the length of the encoded formula, on
-formulas with `n` variables. -/
-def ETH : Prop := ∃ δ : ℝ, 0 < δ ∧ ¬DecidableInExpTime ThreeSAT encCNF CNF.numVars δ
+/-- **The exponential time hypothesis** [ImpagliazzoPaturi2001] rules out subexponential-time
+decidability of 3SAT in the number of distinct variables. -/
+def ETH : Prop := ¬DecidableInSubexpTime ThreeSAT encCNF CNF.numVars
 
 /-- **The strong exponential time hypothesis** [ImpagliazzoPaturi2001]: for every `ε > 0` there is
 a width `k` such that `k`-SAT is not decidable within time `2 ^ ((1 - ε) * n)` times any polynomial
@@ -292,10 +271,9 @@ in the length of the encoded formula, on formulas with `n` variables. -/
 def SETH : Prop :=
   ∀ ε : ℝ, 0 < ε → ∃ k : ℕ, ¬DecidableInExpTime (KSAT k) encCNF CNF.numVars (1 - ε)
 
-/-- The exponential time hypothesis says that 3SAT is not decidable in subexponential time in the
-number of variables. -/
-theorem ETH_iff_not_decidableInSubexpTime :
-    ETH ↔ ¬DecidableInSubexpTime ThreeSAT encCNF CNF.numVars := by
+/-- ETH holds exactly when some positive exponential rate is unattainable for 3SAT. -/
+theorem ETH_iff_exists_not_decidableInExpTime :
+    ETH ↔ ∃ δ : ℝ, 0 < δ ∧ ¬DecidableInExpTime ThreeSAT encCNF CNF.numVars δ := by
   simp only [ETH, DecidableInSubexpTime, not_forall, exists_prop]
 
 /-! ### Orthogonal vectors -/
@@ -313,28 +291,39 @@ theorem OV.orthogonal_iff_forall_lt {a b : List Bool} :
 instance (a b : List Bool) : Decidable (OV.Orthogonal a b) :=
   decidable_of_iff _ OV.orthogonal_iff_forall_lt.symm
 
-/-- **The orthogonal vectors problem**: the pairs `(A, B)` of lists of bit vectors with an
-orthogonal pair of vectors `a ∈ A` and `b ∈ B`. -/
-def OV : Set (List (List Bool) × List (List Bool)) :=
-  {p | ∃ a ∈ p.1, ∃ b ∈ p.2, OV.Orthogonal a b}
+/-- An instance of the orthogonal vectors problem: two lists of bit vectors. -/
+@[ext]
+structure OVInstance where
+  /-- The first list of bit vectors. -/
+  left : List (List Bool)
+  /-- The second list of bit vectors. -/
+  right : List (List Bool)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- **The orthogonal vectors problem**: the instances `p : OVInstance` with an orthogonal pair
+of vectors `a ∈ p.left` and `b ∈ p.right`. -/
+def OV : Set OVInstance :=
+  {p | ∃ a ∈ p.left, ∃ b ∈ p.right, OV.Orthogonal a b}
 
 instance : DecidablePred (· ∈ OV) := fun p =>
-  decidable_of_iff (∃ a ∈ p.1, ∃ b ∈ p.2, OV.Orthogonal a b) Iff.rfl
+  decidable_of_iff (∃ a ∈ p.left, ∃ b ∈ p.right, OV.Orthogonal a b) Iff.rfl
 
-/-- Instances of the orthogonal vectors problem, encoded as pairs of lists of bit vectors. -/
-def encOV : List (List Bool) × List (List Bool) ↪ List Bool :=
-  encPair (encList encBits) (encList encBits)
+/-- Instances of the orthogonal vectors problem, encoded as framed lists of bit vectors:
+`left` framed as `encList encBits`, followed by `right` as `encList encBits`. -/
+enc_structure encOV : OVInstance where
+  left : (encList encBits),
+  right : (encList encBits)
 
 /-- The dimension of an instance of the orthogonal vectors problem: the length of its longest
 vector. -/
-def OV.dim (p : List (List Bool) × List (List Bool)) : ℕ :=
-  listMax List.length (p.1 ++ p.2)
+def OV.dim (p : OVInstance) : ℕ :=
+  listMax List.length (p.left ++ p.right)
 
 /-- **The orthogonal vectors hypothesis**, in its moderate-dimension form: for every `ε > 0`, the
 orthogonal vectors problem is not decidable within time `N ^ (2 - ε)` times any polynomial in the
 dimension `d`, on instances of `N` vectors. The low-dimension form, for dimension `c log N` with a
 constant `c` depending on `ε`, is stronger and is not stated here. -/
 def OVH : Prop := ∀ ε : ℝ, 0 < ε → ∀ e : ℕ, ¬DecidableInTimeO OV encOV
-  fun p => ((p.1.length + p.2.length : ℕ) : ℝ) ^ (2 - ε) * (OV.dim p + 1) ^ e
+  fun p => ((p.left.length + p.right.length : ℕ) : ℝ) ^ (2 - ε) * (OV.dim p + 1) ^ e
 
 end Cslib.Complexity

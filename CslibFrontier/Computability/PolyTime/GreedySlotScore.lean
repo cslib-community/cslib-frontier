@@ -9,15 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.GenericRAM.Native.IndexFold
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 public import CslibFrontier.Foundations.Combinatorics.GreedySchedules
 public import CslibFrontier.Foundations.Data.Nat.Radix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.GetD
@@ -25,6 +24,7 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Greedy slot-score arithmetic and streaming candidate selection
@@ -55,11 +55,13 @@ lists `edgesOfFin` and `partialScheduleListOfFin`, where no subtraction truncate
 * `clearedPartialCollision`, `clearedIncidenceCollisions`, `clearedIncidencePotential`,
   `clearedGroupCollisions`, `clearedGroupPotential`, `scoreDenom`, `clearedJointScore`:
   cleared-integer collision and joint score arithmetic.
-* `edgesOfFin`, `partialScheduleListOfFin`, `encPartialSchedules`, `encScoreParams`,
-  `encSlotSelectAcc`, `StreamSlotIn`, `encStreamSlotIn`: list bridges and machine encodings.
-* `updateSlotSchedules`, `readSlotSchedule`, `SlotSelectAcc`, `selectSlotStep`,
-  `streamBestSlotLabel`, `candidateSlotScore`, `streamBestSlotCertificate`: streaming `IndexFold`
-  single-slot selector and its uniform `NativeCertificate`.
+* `edgesOfFin`, `partialScheduleListOfFin`, `encPartialWord`, `PartialSchedules`,
+  `encPartialSchedules`, `ScoreDims`, `encScoreDims`, `LabelBounds`, `encLabelBounds`,
+  `ScoreParams`, `encScoreParams`, `SlotSelectAcc`, `encSlotSelectAcc`, `StreamSlotIn`,
+  `encStreamSlotIn`: list bridges, structured records, and machine encodings.
+* `updateSlotSchedules`, `readSlotSchedule`, `selectSlotStep`, `streamBestSlotLabel`,
+  `candidateSlotScore`, `streamBestSlotCertificate`: streaming `IndexFold` single-slot selector and
+  its uniform `NativeCertificate`.
 
 ## Main results
 
@@ -76,9 +78,10 @@ lists `edgesOfFin` and `partialScheduleListOfFin`, where no subtraction truncate
 * `exists_min_index_streamBestSlotLabel`, `streamBestSlotLabel_false_eq_bestVariableLabel`,
   `streamBestSlotLabel_true_eq_bestFactorLabel`: first-minimizer and `bestVariableLabel` /
   `bestFactorLabel` bridges.
-* `length_encSlotSelectState_run_le`, `streamBestSlotCertificate_bounds`,
-  `computableInO_streamBestSlotLabel`, `computableInPolySpace_streamBestSlotLabel`: all-prefix
-  live-state bit bound, `O((r ^ Q + 1) * poly(|input|))` native time, and polynomial workspace.
+* `length_encSlotSelectState_run_le`, `streamBestSlotCertificate_factorTimePolySpace`,
+  `streamBestSlotCertificate_bounds`, `computableInO_streamBestSlotLabel`,
+  `computableInPolySpace_streamBestSlotLabel`: all-prefix live-state bit bound,
+  `O((r ^ Q + 1) * poly(|input|))` native time, and polynomial workspace.
 
 ## References
 
@@ -93,11 +96,6 @@ open Finset Cslib.GenericRAM Turing.MultiTapeTM
 open scoped BigOperators
 
 /-! ### Section 1: Radix-`r` candidate word decoder and bijections -/
-
-/-- Binary bit-length bound for `r ^ Q`: at most `Q * |encNat r| + 1`. -/
-theorem length_encNat_pow_le (r Q : ℕ) :
-    (encNat (r ^ Q)).length ≤ Q * (encNat r).length + 1 := by
-  simp only [encNat_apply, Nat.size_eq_bits_len]; exact Nat.size_pow_le r Q
 
 /-- Decode binary candidate index `j` into the length-`Q` radix-`r` word of digits via
 `Cslib.Radix.digit` ([OpenAI2026ETH], Lemma 4.5, p. 31). -/
@@ -139,11 +137,11 @@ theorem mem_decodeLabelWord_lt_max {r Q j x : ℕ} (hj : j < r ^ Q)
     · exact (mem_decodeLabelWord_lt hr hx).trans_le (le_max_left _ _)
 
 /-- Decoding `Nat.ofDigits r w` for any bounded word `w` recovers `w`. -/
-theorem decodeLabelWord_ofDigits {r : ℕ} (hr : 1 ≤ r) {w : List ℕ} (hw : ∀ x ∈ w, x < r) :
+theorem decodeLabelWord_ofDigits {r : ℕ} {w : List ℕ} (hw : ∀ x ∈ w, x < r) :
     decodeLabelWord r w.length (Nat.ofDigits r w) = w := by
   apply List.ext_getElem (length_decodeLabelWord _ _ _)
   intro t _ ht; rw [getElem_decodeLabelWord _ _ _ _ ht]
-  exact Cslib.Radix.digit_ofDigits hr w hw t ht
+  exact Cslib.Radix.digit_ofDigits w hw t ht
 
 /-- `Nat.ofDigits r` on `decodeLabelWord r Q j` recovers `j` for all `j < r ^ Q` (including `Q = 0`
 and `r = 1`). -/
@@ -152,10 +150,9 @@ theorem ofDigits_decodeLabelWord {r Q j : ℕ} (hj : j < r ^ Q) :
   rcases Nat.eq_zero_or_pos Q with rfl | hQ
   · simp only [pow_zero, Nat.lt_one_iff] at hj; subst hj; rfl
   · obtain ⟨x, hx, rfl⟩ := Nat.exists_ofDigits_ofFn hj
-    have hr : 0 < r := Nat.zero_lt_of_lt (hx ⟨0, hQ⟩)
     congr 1; apply List.ext_getElem (by simp only [length_decodeLabelWord, List.length_ofFn])
     intro t _ ht; have htQ : t < Q := by simpa only [List.length_ofFn] using ht
-    rw [getElem_decodeLabelWord _ _ _ _ htQ, Cslib.Radix.digit_ofDigits hr (List.ofFn x)
+    rw [getElem_decodeLabelWord _ _ _ _ htQ, Cslib.Radix.digit_ofDigits (List.ofFn x)
       (fun a ha => by obtain ⟨i, rfl⟩ := List.mem_ofFn.mp ha; exact hx i) t ht]
 
 /-- Exact bijection between binary indices `Fin (r ^ Q)` and length-`Q` words over `{0, …, r - 1}`
@@ -164,12 +161,12 @@ def labelWordEquiv {r : ℕ} (hr : 1 ≤ r) (Q : ℕ) :
     Fin (r ^ Q) ≃ {w : List ℕ // w.length = Q ∧ ∀ x ∈ w, x < r} where
   toFun j := ⟨decodeLabelWord r Q j.val, length_decodeLabelWord r Q j.val,
     fun _ hx => mem_decodeLabelWord_lt hr hx⟩
-  invFun w := ⟨Nat.ofDigits r w.1,
-    by simpa only [w.2.1] using Nat.ofDigits_lt_base_pow_length_of_pos hr w.1 w.2.2⟩
+  invFun w := ⟨Nat.ofDigits r w.val,
+    by simpa only [w.property.1] using Nat.ofDigits_lt_base_pow_length_of_pos w.val w.property.2⟩
   left_inv j := Fin.ext (ofDigits_decodeLabelWord j.isLt)
   right_inv w := Subtype.ext (by
-    have h := decodeLabelWord_ofDigits hr w.2.2
-    rwa [w.2.1] at h)
+    have h := decodeLabelWord_ofDigits w.property.2
+    rwa [w.property.1] at h)
 
 /-- Convert a concrete digit list `w : List ℕ` into a typed schedule `Fin Q → Fin r`, clamping
 out-of-range digits to `0`. -/
@@ -237,8 +234,11 @@ theorem length_encList_word_le {Q r : ℕ} {w : List ℕ} (hlen : w.length = Q)
 binary `j`. -/
 @[fun_prop] theorem computableInPolyTime_decodeLabelWord :
     ComputableInPolyTime (fun (((r, Q), j) : (ℕ × ℕ) × ℕ) => decodeLabelWord r Q j)
-      (encPair (encPair encNat encUnary) encNat) (encList encNat) := by
-  simp only [decodeLabelWord, Cslib.Radix.digit_eq_div_pow_mod]; fun_prop
+      (encProd (encProd encNat encUnary) encNat) (encList encNat) := by
+  simp only [decodeLabelWord, Cslib.Radix.digit_eq_div_pow_mod]
+  refine ComputableInPolyTime.mapWithInput (encA := encUnary) (by polytime) ?_
+  exact ComputableInPolyTime.binary_mod'
+    (ComputableInPolyTime.binary_div' (by polytime) (by polytime)) (by polytime)
 
 @[fun_prop] theorem computableInPolyTime_decodeLabelWord' {α : Type} {input : α ↪ List Bool}
     {r Q j : α → ℕ} (hr : ComputableInPolyTime r input encNat)
@@ -590,28 +590,23 @@ theorem clearedJointScore_le_iff_normalizedPartialScore_le {E m n Q r : ℕ} (hr
 
 /-! ### Polynomial-time certificate for `clearedJointScore` -/
 
-private theorem binary_sum_polyTime :
-    ComputableInPolyTime List.sum (encList encNat) encNat := by fun_prop
-
+@[local fun_prop]
 private theorem computableInPolyTime_clearedPartialCollision {α γ : Type} [DecidableEq α]
     {encA : α ↪ List Bool} {encIn : γ ↪ List Bool}
     {cardL i j : γ → ℕ} {assigned : γ → List (Option α)}
     (hc : ComputableInPolyTime cardL encIn encNat)
-    (ha : ComputableInPolyTime assigned encIn (encList (encOption encA)))
+    (ha : ComputableInPolyTime assigned encIn (encList (encSilentOption encA)))
     (hi : ComputableInPolyTime i encIn encNat)
     (hj : ComputableInPolyTime j encIn encNat) :
     ComputableInPolyTime
       (fun g => clearedPartialCollision (cardL g) (assigned g) (i g) (j g)) encIn encNat := by
-  have hgi := ComputableInPolyTime.listGetD_binary (encA := encOption encA) none ha hi
-  have hgj := ComputableInPolyTime.listGetD_binary (encA := encOption encA) none ha hj
-  have hboth := ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.optionIsSome hgi)
-    (ComputableInPolyTime.optionIsSome hgj)
-  have hinner :=
-    ComputableInPolyTime.ite_decide (ComputableInPolyTime.decide_eq' hgi hgj) hc (.const 0)
-  have hmatch := hboth.ite' hinner (.const 1)
-  refine (ComputableInPolyTime.ite_decide (ComputableInPolyTime.decide_eq' hi hj) hc
-    hmatch).of_enc_eq fun g => congrArg encNat ?_
+  have _ := ComputableInPolyTime.listGetD_binary (encA := encSilentOption encA) none ha hi
+  have _ := ComputableInPolyTime.listGetD_binary (encA := encSilentOption encA) none ha hj
+  refine (by polytime : ComputableInPolyTime (fun g =>
+    if i g = j g then cardL g
+    else if ((assigned g).getD (i g) none).isSome && ((assigned g).getD (j g) none).isSome then
+      if (assigned g).getD (i g) none = (assigned g).getD (j g) none then cardL g else 0
+    else 1) encIn encNat).of_enc_eq fun g => congrArg encNat ?_
   dsimp only [clearedPartialCollision]; by_cases hij : i g = j g
   · simp only [hij, ↓reduceIte]
   · simp only [hij, ↓reduceIte]
@@ -619,148 +614,195 @@ private theorem computableInPolyTime_clearedPartialCollision {α γ : Type} [Dec
       rcases (assigned g).getD (j g) none with _ | y <;>
       first | rfl | simp only [Option.isSome_some, Bool.and_self, ↓reduceIte, Option.some.injEq]
 
+@[local fun_prop]
 private theorem computableInPolyTime_binary_max1 {γ : Type} {encIn : γ ↪ List Bool} {x : γ → ℕ}
     (hx : ComputableInPolyTime x encIn encNat) :
     ComputableInPolyTime (fun g => max (x g) 1) encIn encNat := by
-  refine (ComputableInPolyTime.ite_decide (ComputableInPolyTime.decide_eq' hx (.const 0))
-    (.const 1) hx).of_enc_eq fun g => congrArg encNat ?_
+  refine (by polytime : ComputableInPolyTime
+    (fun g => if x g = 0 then 1 else x g) encIn encNat).of_enc_eq fun g => congrArg encNat ?_
   rcases Nat.eq_zero_or_pos (x g) with h0 | hpos
   · simp only [h0, ↓reduceIte]; omega
   · simp only [hpos.ne', ↓reduceIte]; omega
 
-/-- Encoding of a pair `(varSched, facSched)` of partial schedule tables. -/
-def encPartialSchedules : (List (Option (List ℕ)) × List (Option (List ℕ))) ↪ List Bool :=
-  encPair (encList (encOption (encList encNat))) (encList (encOption (encList encNat)))
+/-- Encoding of an optional binary-digit schedule word: empty word for `none`, or a leading `true`
+tag bit followed by `encList encNat` (the concatenation of framed binary digits) for `some`. -/
+abbrev encPartialWord : Option (List ℕ) ↪ List Bool :=
+  encSilentOption (encList encNat)
 
-/-- Encoding of score parameters `((n, Q), (r, C), edges)`. -/
-def encScoreParams : ((ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ)) ↪ List Bool :=
-  encPair (encPair encUnary encUnary)
-    (encPair (encPair encNat encNat) (encList (encPair encNat encNat)))
+/-- Partial variable and factor schedule tables, with `none` at unassigned slots. -/
+structure PartialSchedules where
+  /-- Partial schedule table for variable slots. -/
+  varSched : List (Option (List ℕ))
+  /-- Partial schedule table for factor slots. -/
+  facSched : List (Option (List ℕ))
+  deriving DecidableEq
+
+/-- Encoding of `PartialSchedules`: framed partial variable schedules, then partial factor
+schedules, each entry encoded by `encPartialWord`. -/
+enc_structure encPartialSchedules : PartialSchedules where
+  varSched : (encList encPartialWord),
+  facSched : (encList encPartialWord)
+
+/-- Unary dimension parameters `(numVars, wordLen)` for `ScoreParams`. -/
+structure ScoreDims where
+  /-- Number of variable slots `n` (encoded in unary). -/
+  numVars : ℕ
+  /-- Schedule word length `Q` (encoded in unary). -/
+  wordLen : ℕ
+  deriving DecidableEq
+
+/-- Encoding of `ScoreDims`: framed unary `numVars`, then unary `wordLen`. -/
+enc_structure encScoreDims : ScoreDims where
+  numVars : encUnary,
+  wordLen : encUnary
+
+/-- Binary label-space and degree-cap parameters `(alphabetSize, degreeCap)` shared by
+`ScoreParams` and `ScheduleParams`. -/
+structure LabelBounds where
+  /-- Label alphabet size `r` (encoded in binary). -/
+  alphabetSize : ℕ
+  /-- Degree normalization cap `C` (encoded in binary). -/
+  degreeCap : ℕ
+  deriving DecidableEq
+
+/-- Encoding of `LabelBounds`: framed binary `alphabetSize`, then binary `degreeCap`. -/
+enc_structure encLabelBounds : LabelBounds where
+  alphabetSize : encNat,
+  degreeCap : encNat
+
+/-- Scoring parameters `(numVars, wordLen, alphabetSize, degreeCap, edges)` for
+`clearedJointScore` and `streamBestSlotLabel`. -/
+structure ScoreParams extends ScoreDims, LabelBounds where
+  /-- Variable-factor incidence list `(factor, variable)` (encoded in binary). -/
+  edges : List (ℕ × ℕ)
+  deriving DecidableEq
+
+/-- Encoding of `ScoreParams`: framed `encScoreDims` (`(numVars, wordLen)` in unary), framed
+`encLabelBounds` (`(alphabetSize, degreeCap)` in binary), then binary incidence list `edges`. -/
+enc_structure encScoreParams : ScoreParams where
+  toScoreDims : encScoreDims,
+  toLabelBounds : encLabelBounds,
+  edges : (encList (encProd encNat encNat))
 
 private theorem computableInPolyTime_coordProject :
     ComputableInPolyTime
       (fun q : List (Option (List ℕ)) × ℕ => q.1.map (Option.map fun w => w.getD q.2 0))
-      (encPair (encList (encOption (encList encNat))) encUnary)
-      (encList (encOption encNat)) := by
+      (encProd (encList encPartialWord) encUnary)
+      (encList (encSilentOption encNat)) := by
   have h : ComputableInPolyTime
       (fun q : List (Option (List ℕ)) × ℕ =>
         q.1.map fun o => o.elim none fun w => some (w.getD q.2 0))
-      (encPair (encList (encOption (encList encNat))) encUnary)
-      (encList (encOption encNat)) := by fun_prop
+      (encProd (encList encPartialWord) encUnary)
+      (encList (encSilentOption encNat)) := by polytime
   exact h.of_enc_eq fun q => by
     congr 1; apply List.map_congr_left; intro o _; cases o <;> rfl
 
 /-- `clearedJointScore` is computable in polynomial time in its encoded inputs. -/
 @[fun_prop] theorem computableInPolyTime_clearedJointScore :
     ComputableInPolyTime
-      (fun ((((n, Q), (r, C), edges), (varSched, facSched)) :
-          ((ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ)) ×
-            (List (Option (List ℕ)) × List (Option (List ℕ)))) =>
-        clearedJointScore n Q r C edges varSched facSched)
-      (encPair encScoreParams encPartialSchedules) encNat := by
-  unfold encScoreParams encPartialSchedules
-  let ePar := encPair (encPair encUnary encUnary)
-    (encPair (encPair encNat encNat) (encList (encPair encNat encNat)))
-  let eSched := encList (encOption (encList encNat))
-  let eIn := encPair ePar (encPair eSched eSched)
-  have hp1 := ComputableInPolyTime.fst ePar (encPair eSched eSched)
-  have hp2 := ComputableInPolyTime.snd ePar (encPair eSched eSched)
-  have hn := hp1.fst'.fst'; have hQ := hp1.fst'.snd'
-  have hrBin := hp1.snd'.fst'.fst'; have hC := hp1.snd'.fst'.snd'
-  have hedges := hp1.snd'.snd'; have hvar := hp2.fst'; have hfac := hp2.snd'
-  have hK := ComputableInPolyTime.binary_pow' hrBin hQ
-  have hincCol : ComputableInPolyTime (fun p : _ × _ =>
-      clearedIncidenceCollisions (p.1.2.1.1 ^ p.1.1.2) p.1.2.2 p.2.1 p.2.2) eIn encNat := by
+      (fun p : ScoreParams × PartialSchedules =>
+        clearedJointScore p.1.numVars p.1.wordLen p.1.alphabetSize p.1.degreeCap p.1.edges
+          p.2.varSched p.2.facSched)
+      (encProd encScoreParams encPartialSchedules) encNat := by
+  let eIn := encProd encScoreParams encPartialSchedules
+  have hinc : ComputableInPolyTime (fun p : ScoreParams × PartialSchedules =>
+      clearedIncidenceCollisions (p.1.alphabetSize ^ p.1.wordLen) p.1.edges p.2.varSched
+        p.2.facSched) eIn encNat := by
     unfold clearedIncidenceCollisions
-    let eEdge := encPair encNat encNat
-    have hq1 := ComputableInPolyTime.fst (encPair eIn eEdge) eEdge
-    have hq0 := hq1.fst'; have hq12 := hq1.snd'
-    have hq2 := ComputableInPolyTime.snd (encPair eIn eEdge) eEdge
-    refine binary_sum_polyTime.comp (ComputableInPolyTime.mapWithInput
-      hedges (binary_sum_polyTime.comp
-        (ComputableInPolyTime.mapWithInput (hedges.comp (ComputableInPolyTime.fst eIn eEdge)) ?_)))
-    exact ComputableInPolyTime.binary_mul'
-      (computableInPolyTime_clearedPartialCollision
-        (hK.comp hq0) (hvar.comp hq0) hq12.snd' hq2.snd')
-      (computableInPolyTime_clearedPartialCollision
-        (hK.comp hq0) (hfac.comp hq0) hq12.fst' hq2.fst')
-  have hgrpCol : ComputableInPolyTime (fun p : _ × _ =>
-      clearedGroupCollisions p.1.1.1 p.1.1.2 p.1.2.1.1 p.2.1) eIn encNat := by
+    exact ComputableInPolyTime.binary_sum.comp (ComputableInPolyTime.mapWithInput
+      (by polytime [eIn])
+      (ComputableInPolyTime.binary_sum.comp (ComputableInPolyTime.mapWithInput
+        (by polytime [eIn]) (by polytime [eIn]))))
+  have hgrp : ComputableInPolyTime (fun p : ScoreParams × PartialSchedules =>
+      clearedGroupCollisions p.1.numVars p.1.wordLen p.1.alphabetSize p.2.varSched) eIn encNat := by
     unfold clearedGroupCollisions
-    have hct := computableInPolyTime_coordProject.comp
-      ((hvar.comp (ComputableInPolyTime.fst eIn encUnary)).prod
+    have _ := computableInPolyTime_coordProject.comp
+      ((encPartialSchedules_varSched_polyTime
+          (ComputableInPolyTime.fst eIn encUnary).snd').prod
         (ComputableInPolyTime.snd eIn encUnary))
-    have hrange : ComputableInPolyTime List.range encUnary (encList encUnary) := by fun_prop
-    have hrangeN := hrange.comp hn; have hrangeQ := hrange.comp hQ
-    have hrStep1 := ComputableInPolyTime.fst (encPair eIn encUnary) encUnary
-    have hr1 := ComputableInPolyTime.fst (encPair (encPair eIn encUnary) encUnary) encUnary
-    have hr0 := hr1.fst'; have hr12 := hr1.snd'
-    have hr2 := ComputableInPolyTime.snd (encPair (encPair eIn encUnary) encUnary) encUnary
-    refine binary_sum_polyTime.comp (ComputableInPolyTime.mapWithInput hrangeQ ?_)
-    refine binary_sum_polyTime.comp (ComputableInPolyTime.mapWithInput
-      (hrangeN.comp (ComputableInPolyTime.fst eIn encUnary)) (binary_sum_polyTime.comp
-        (ComputableInPolyTime.mapWithInput (hrangeN.comp hrStep1.fst') ?_)))
-    exact computableInPolyTime_clearedPartialCollision (hrBin.comp hr0.fst') (hct.comp hr0)
-      (ComputableInPolyTime.unary_to_binary.comp hr12)
-      (ComputableInPolyTime.unary_to_binary.comp hr2)
-  have heLen := ComputableInPolyTime.unary_to_binary.comp
-    ((ComputableInPolyTime.length_list (encPair encNat encNat)).comp hedges)
-  have hnBin := ComputableInPolyTime.unary_to_binary.comp hn
-  have hQBin := ComputableInPolyTime.unary_to_binary.comp hQ
-  have hK2 := hK.binary_pow' (.const 2); have he2 := heLen.binary_pow' (.const 2)
-  have hn2 := hnBin.binary_pow' (.const 2); have hqn := hQBin.binary_mul' hnBin
-  have hec := heLen.binary_mul' hC; have hincPot := hincCol.binary_sub' he2
-  have hgrpPot := hgrpCol.binary_sub' (hQBin.binary_mul' hn2)
+    refine ComputableInPolyTime.binary_sum.comp (ComputableInPolyTime.mapWithInput
+      (by polytime [eIn])
+      (ComputableInPolyTime.binary_sum.comp (ComputableInPolyTime.mapWithInput
+        (by polytime [eIn])
+        (ComputableInPolyTime.binary_sum.comp (ComputableInPolyTime.mapWithInput
+          (by polytime [eIn]) ?_)))))
+    have _ : ComputableInPolyTime
+        (fun ((_, v), _) => v : (((ScoreParams × PartialSchedules) × ℕ) × ℕ) × ℕ → ℕ)
+        (encProd (encProd (encProd eIn encUnary) encUnary) encUnary) encNat :=
+      ComputableInPolyTime.unary_to_binary.comp (by polytime)
+    have _ : ComputableInPolyTime
+        (fun (_, v') => v' : (((ScoreParams × PartialSchedules) × ℕ) × ℕ) × ℕ → ℕ)
+        (encProd (encProd (encProd eIn encUnary) encUnary) encUnary) encNat :=
+      ComputableInPolyTime.unary_to_binary.comp (by polytime)
+    polytime [eIn]
+  have heLen : ComputableInPolyTime (fun p : ScoreParams × PartialSchedules => p.1.edges.length)
+      eIn encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by polytime [eIn])
+  have hnBin : ComputableInPolyTime (fun p : ScoreParams × PartialSchedules => p.1.numVars)
+      eIn encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by polytime [eIn])
+  have hQBin : ComputableInPolyTime (fun p : ScoreParams × PartialSchedules => p.1.wordLen)
+      eIn encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by polytime [eIn])
+  unfold eIn at hinc hgrp heLen hnBin hQBin
   unfold clearedJointScore clearedIncidencePotential clearedGroupPotential
-  exact ComputableInPolyTime.binary_add'
-    (.ite_decide (hec.decide_eq' (.const 0)) (.const 0)
-      (hincPot.binary_mul' (hrBin.binary_mul' (computableInPolyTime_binary_max1 hqn))))
-    (.ite_decide (hqn.decide_eq' (.const 0)) (.const 0)
-      (hgrpPot.binary_mul' (hK2.binary_mul' (computableInPolyTime_binary_max1 hec))))
+  refine ComputableInPolyTime.binary_add'
+    (ComputableInPolyTime.ite_decide
+      (ComputableInPolyTime.decide_eq' (by polytime) (.const (encOut := encNat) 0))
+      (.const 0) (by polytime))
+    (ComputableInPolyTime.ite_decide
+      (ComputableInPolyTime.decide_eq' (by polytime) (.const (encOut := encNat) 0))
+      (.const 0) (by polytime))
 
 /-! ### Section 3: Streaming `IndexFold` slot selector and rational minimizer bridges -/
 
-/-- Update a variable (`(false, v)`) or factor (`(true, f)`) slot in `(varSched, facSched)`. -/
+/-- Update a variable (`(false, v)`) or factor (`(true, f)`) slot in `scheds`. -/
 def updateSlotSchedules (slot : Bool × ℕ) (val : Option (List ℕ))
-    (scheds : List (Option (List ℕ)) × List (Option (List ℕ))) :
-    List (Option (List ℕ)) × List (Option (List ℕ)) :=
-  if slot.1 then (scheds.1, scheds.2.set slot.2 val) else (scheds.1.set slot.2 val, scheds.2)
+    (scheds : PartialSchedules) : PartialSchedules :=
+  if slot.1 then ⟨scheds.varSched, scheds.facSched.set slot.2 val⟩
+  else ⟨scheds.varSched.set slot.2 val, scheds.facSched⟩
 
-/-- Read a variable (`(false, v)`) or factor (`(true, f)`) slot from `(varSched, facSched)`. -/
-def readSlotSchedule (slot : Bool × ℕ)
-    (scheds : List (Option (List ℕ)) × List (Option (List ℕ))) : Option (List ℕ) :=
-  if slot.1 then scheds.2.getD slot.2 none else scheds.1.getD slot.2 none
+/-- Read a variable (`(false, v)`) or factor (`(true, f)`) slot from `scheds`. -/
+def readSlotSchedule (slot : Bool × ℕ) (scheds : PartialSchedules) : Option (List ℕ) :=
+  if slot.1 then scheds.facSched.getD slot.2 none else scheds.varSched.getD slot.2 none
 
 /-- Live accumulator for inner `IndexFold.run` candidate streaming over `j ∈ 0 .. r ^ Q - 1`. -/
-abbrev SlotSelectAcc : Type :=
-  ((ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ)) ×
-    ((Bool × ℕ) × ((List (Option (List ℕ)) × List (Option (List ℕ))) × Option (List ℕ × ℕ)))
+structure SlotSelectAcc where
+  /-- Fixed scoring parameters for the current slot selection. -/
+  params : ScoreParams
+  /-- Target slot `(isFactor, slotIdx)` being optimized. -/
+  slot : Bool × ℕ
+  /-- Current partial variable and factor schedules before updating `slot`. -/
+  scheds : PartialSchedules
+  /-- Best candidate `(word, score)` seen so far, or `none` before iteration `0`. -/
+  best : Option (List ℕ × ℕ)
+  deriving DecidableEq
 
 /-- Inner `IndexFold.run` callback evaluating candidate `decodeLabelWord r Q j` under
 `clearedJointScore` and retaining the first strict minimizer (`candScore < best.2`). -/
 def selectSlotStep (state : ℕ × SlotSelectAcc) : SlotSelectAcc :=
-  let (j, (sparams, (slot, (scheds, bestOpt)))) := state
-  let ((n, Q), (r, C), edges) := sparams
-  let candWord := decodeLabelWord r Q j
-  let candScheds := updateSlotSchedules slot (some candWord) scheds
-  let candScore := clearedJointScore n Q r C edges candScheds.1 candScheds.2
-  let nextBest := bestOpt.elim (some (candWord, candScore)) fun best =>
+  let (j, acc) := state
+  let p := acc.params
+  let candWord := decodeLabelWord p.alphabetSize p.wordLen j
+  let candScheds := updateSlotSchedules acc.slot (some candWord) acc.scheds
+  let candScore := clearedJointScore p.numVars p.wordLen p.alphabetSize p.degreeCap p.edges
+    candScheds.varSched candScheds.facSched
+  let nextBest := acc.best.elim (some (candWord, candScore)) fun best =>
     if decide (candScore < best.2) then some (candWord, candScore) else some best
-  (sparams, (slot, (scheds, nextBest)))
+  ⟨p, acc.slot, acc.scheds, nextBest⟩
 
 /-- Stream `j ∈ 0 .. r ^ Q - 1` via `Cslib.GenericRAM.IndexFold.run` to select the first candidate
 word minimizing `clearedJointScore` for `slot`, falling back to `List.replicate Q 0` if `r ^ Q = 0`
 ([OpenAI2026ETH], Lemma 4.5, p. 31). -/
 def streamBestSlotLabel (n Q r C : ℕ) (edges : List (ℕ × ℕ))
-    (scheds : List (Option (List ℕ)) × List (Option (List ℕ))) (slot : Bool × ℕ) : List ℕ :=
-  let init : SlotSelectAcc := (((n, Q), (r, C), edges), (slot, (scheds, none)))
-  let (_, (_, (_, (_, bestOpt)))) := IndexFold.run selectSlotStep (r ^ Q) init
-  bestOpt.elim (List.replicate Q 0) Prod.fst
+    (scheds : PartialSchedules) (slot : Bool × ℕ) : List ℕ :=
+  let init : SlotSelectAcc := ⟨⟨⟨n, Q⟩, ⟨r, C⟩, edges⟩, slot, scheds, none⟩
+  (IndexFold.run selectSlotStep (r ^ Q) init).2.best.elim (List.replicate Q 0) Prod.fst
 
-private theorem run_selectSlotStep_params (sparams : (ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ))
-    (slot : Bool × ℕ) (scheds : List (Option (List ℕ)) × List (Option (List ℕ))) (k : ℕ) :
-    let r := IndexFold.run selectSlotStep k (sparams, (slot, (scheds, none)))
-    r.2.1 = sparams ∧ r.2.2.1 = slot ∧ r.2.2.2.1 = scheds := by
+private theorem run_selectSlotStep_params (sparams : ScoreParams)
+    (slot : Bool × ℕ) (scheds : PartialSchedules) (k : ℕ) :
+    let r := IndexFold.run selectSlotStep k ⟨sparams, slot, scheds, none⟩
+    r.2.params = sparams ∧ r.2.slot = slot ∧ r.2.scheds = scheds := by
   induction k with
   | zero => exact ⟨rfl, rfl, rfl⟩
   | succ k ih =>
@@ -769,16 +811,15 @@ private theorem run_selectSlotStep_params (sparams : (ℕ × ℕ) × (ℕ × ℕ
 
 /-- Cleared-integer score of candidate `decodeLabelWord r Q j` placed in `slot`. -/
 def candidateSlotScore (n Q r C : ℕ) (edges : List (ℕ × ℕ))
-    (scheds : List (Option (List ℕ)) × List (Option (List ℕ))) (slot : Bool × ℕ) (j : ℕ) : ℕ :=
+    (scheds : PartialSchedules) (slot : Bool × ℕ) (j : ℕ) : ℕ :=
   let candScheds := updateSlotSchedules slot (some (decodeLabelWord r Q j)) scheds
-  clearedJointScore n Q r C edges candScheds.1 candScheds.2
+  clearedJointScore n Q r C edges candScheds.varSched candScheds.facSched
 
 private theorem run_selectSlotStep_spec (n Q r C : ℕ) (edges : List (ℕ × ℕ))
-    (scheds : List (Option (List ℕ)) × List (Option (List ℕ))) (slot : Bool × ℕ) :
+    (scheds : PartialSchedules) (slot : Bool × ℕ) :
     ∀ {k : ℕ}, 0 < k →
       ∃ jStar < k,
-        (IndexFold.run selectSlotStep k
-          (((n, Q), (r, C), edges), (slot, (scheds, none)))).2.2.2.2 =
+        (IndexFold.run selectSlotStep k ⟨⟨⟨n, Q⟩, ⟨r, C⟩, edges⟩, slot, scheds, none⟩).2.best =
           some (decodeLabelWord r Q jStar, candidateSlotScore n Q r C edges scheds slot jStar) ∧
         (∀ j < k, candidateSlotScore n Q r C edges scheds slot jStar ≤
           candidateSlotScore n Q r C edges scheds slot j) ∧
@@ -789,7 +830,7 @@ private theorem run_selectSlotStep_spec (n Q r C : ℕ) (edges : List (ℕ × �
             candidateSlotScore n Q r C edges scheds slot i <
               candidateSlotScore n Q r C edges scheds slot j ↔ f (g i) < f (g j)) →
           ((List.range k).map g).argmin f = some (g jStar)) := by
-  intro k hk; let init : SlotSelectAcc := (((n, Q), (r, C), edges), (slot, (scheds, none)))
+  intro k hk; let init : SlotSelectAcc := ⟨⟨⟨n, Q⟩, ⟨r, C⟩, edges⟩, slot, scheds, none⟩
   induction k with
   | zero => omega
   | succ k ih =>
@@ -797,7 +838,7 @@ private theorem run_selectSlotStep_spec (n Q r C : ℕ) (edges : List (ℕ × �
     · refine ⟨0, Nat.zero_lt_one, by rw [IndexFold.run_succ, IndexFold.run_zero]; rfl,
         fun j hj => by rw [show j = 0 by omega], fun _ hj => by omega, fun _ _ _ => rfl⟩
     · obtain ⟨jStar, hjStar_lt, hopt, hle, hlt, harg⟩ := ih hkpos
-      have hp := run_selectSlotStep_params ((n, Q), (r, C), edges) slot scheds k
+      have hp := run_selectSlotStep_params ⟨⟨n, Q⟩, ⟨r, C⟩, edges⟩ slot scheds k
       have hidx := IndexFold.run_index selectSlotStep k init
       let scK := candidateSlotScore n Q r C edges scheds slot k
       let scBest := candidateSlotScore n Q r C edges scheds slot jStar
@@ -836,8 +877,7 @@ private theorem run_selectSlotStep_spec (n Q r C : ℕ) (edges : List (ℕ × �
 
 /-- First-minimizer characterization of `streamBestSlotLabel` when `0 < r ^ Q`. -/
 theorem exists_min_index_streamBestSlotLabel (n Q r C : ℕ) (edges : List (ℕ × ℕ))
-    (scheds : List (Option (List ℕ)) × List (Option (List ℕ))) (slot : Bool × ℕ)
-    (hpos : 0 < r ^ Q) :
+    (scheds : PartialSchedules) (slot : Bool × ℕ) (hpos : 0 < r ^ Q) :
     ∃ jStar < r ^ Q, streamBestSlotLabel n Q r C edges scheds slot = decodeLabelWord r Q jStar ∧
       (∀ j < r ^ Q, candidateSlotScore n Q r C edges scheds slot jStar ≤
         candidateSlotScore n Q r C edges scheds slot j) ∧
@@ -847,7 +887,7 @@ theorem exists_min_index_streamBestSlotLabel (n Q r C : ℕ) (edges : List (ℕ 
   exact ⟨jStar, hj, by simp only [streamBestSlotLabel, hopt, Option.elim_some], hle, hlt⟩
 
 @[simp] theorem length_streamBestSlotLabel (n Q r C : ℕ) (edges : List (ℕ × ℕ))
-    (scheds : List (Option (List ℕ)) × List (Option (List ℕ))) (slot : Bool × ℕ) :
+    (scheds : PartialSchedules) (slot : Bool × ℕ) :
     (streamBestSlotLabel n Q r C edges scheds slot).length = Q := by
   rcases Nat.eq_zero_or_pos (r ^ Q) with h0 | hpos
   · simp only [streamBestSlotLabel, h0, IndexFold.run_zero, Option.elim_none, List.length_replicate]
@@ -855,7 +895,7 @@ theorem exists_min_index_streamBestSlotLabel (n Q r C : ℕ) (edges : List (ℕ 
     rw [hw, length_decodeLabelWord]
 
 theorem mem_streamBestSlotLabel_lt_max (n Q r C : ℕ) (edges : List (ℕ × ℕ))
-    (scheds : List (Option (List ℕ)) × List (Option (List ℕ))) (slot : Bool × ℕ)
+    (scheds : PartialSchedules) (slot : Bool × ℕ)
     {x : ℕ} (hx : x ∈ streamBestSlotLabel n Q r C edges scheds slot) : x < max r 1 := by
   rcases Nat.eq_zero_or_pos (r ^ Q) with h0 | hpos
   · simp only [streamBestSlotLabel, h0, IndexFold.run_zero, Option.elim_none,
@@ -865,7 +905,7 @@ theorem mem_streamBestSlotLabel_lt_max (n Q r C : ℕ) (edges : List (ℕ × ℕ
     rw [hw] at hx; exact mem_decodeLabelWord_lt_max hj hx
 
 theorem mem_streamBestSlotLabel_lt {r : ℕ} (hr : 1 ≤ r) (n Q C : ℕ) (edges : List (ℕ × ℕ))
-    (scheds : List (Option (List ℕ)) × List (Option (List ℕ))) (slot : Bool × ℕ)
+    (scheds : PartialSchedules) (slot : Bool × ℕ)
     {x : ℕ} (hx : x ∈ streamBestSlotLabel n Q r C edges scheds slot) : x < r := by
   simpa only [max_eq_left hr] using mem_streamBestSlotLabel_lt_max n Q r C edges scheds slot hx
 
@@ -893,10 +933,10 @@ theorem streamBestSlotLabel_false_eq_bestVariableLabel {E m n Q r : ℕ} (hr : 1
     (edge : Fin E → Fin m × Fin n) (varLabels : Fin n → Option (Fin Q → Fin r))
     (factorLabels : Fin m → Option (Fin Q → Fin r)) (C : ℕ) (v : Fin n) :
     some (wordToSchedule hr Q (streamBestSlotLabel n Q r C (edgesOfFin edge)
-      (partialScheduleListOfFin varLabels, partialScheduleListOfFin factorLabels) (false, v.val))) =
+      ⟨partialScheduleListOfFin varLabels, partialScheduleListOfFin factorLabels⟩ (false, v.val))) =
       bestVariableLabel edge varLabels factorLabels C v (candidateScheduleList hr Q) := by
   obtain ⟨jStar, _, hopt, _, _, harg⟩ := run_selectSlotStep_spec n Q r C (edgesOfFin edge)
-    (partialScheduleListOfFin varLabels, partialScheduleListOfFin factorLabels)
+    ⟨partialScheduleListOfFin varLabels, partialScheduleListOfFin factorLabels⟩
     (false, v.val) (Nat.pow_pos (n := Q) hr)
   simp only [streamBestSlotLabel, hopt, Option.elim_some, bestVariableLabel, candidateScheduleList]
   refine (harg (fun j => wordToSchedule hr Q (decodeLabelWord r Q j))
@@ -914,10 +954,10 @@ theorem streamBestSlotLabel_true_eq_bestFactorLabel {E m n Q r : ℕ} (hr : 1 �
     (edge : Fin E → Fin m × Fin n) (varLabels : Fin n → Option (Fin Q → Fin r))
     (factorLabels : Fin m → Option (Fin Q → Fin r)) (C : ℕ) (f : Fin m) :
     some (wordToSchedule hr Q (streamBestSlotLabel n Q r C (edgesOfFin edge)
-      (partialScheduleListOfFin varLabels, partialScheduleListOfFin factorLabels) (true, f.val))) =
+      ⟨partialScheduleListOfFin varLabels, partialScheduleListOfFin factorLabels⟩ (true, f.val))) =
       bestFactorLabel edge varLabels factorLabels C f (candidateScheduleList hr Q) := by
   obtain ⟨jStar, _, hopt, _, _, harg⟩ := run_selectSlotStep_spec n Q r C (edgesOfFin edge)
-    (partialScheduleListOfFin varLabels, partialScheduleListOfFin factorLabels)
+    ⟨partialScheduleListOfFin varLabels, partialScheduleListOfFin factorLabels⟩
     (true, f.val) (Nat.pow_pos (n := Q) hr)
   simp only [streamBestSlotLabel, hopt, Option.elim_some, bestFactorLabel, candidateScheduleList]
   refine (harg (fun j => wordToSchedule hr Q (decodeLabelWord r Q j))
@@ -931,20 +971,30 @@ theorem streamBestSlotLabel_true_eq_bestFactorLabel {E m n Q r : ℕ} (hr : 1 �
 
 /-! ### Section 4: All-prefix bit-length bounds, `NativeCertificate`, and `ComputableInPolySpace` -/
 
-/-- Encoding of inner `IndexFold` accumulator `SlotSelectAcc`. -/
-def encSlotSelectAcc : SlotSelectAcc ↪ List Bool :=
-  encPair encScoreParams
-    (encPair (encPair encBool encUnary)
-      (encPair encPartialSchedules (encOption (encPair (encList encNat) encNat))))
+/-- Runtime input record for `streamBestSlotLabel`. -/
+structure StreamSlotIn where
+  /-- Scoring parameters `(numVars, wordLen, alphabetSize, degreeCap, edges)`. -/
+  params : ScoreParams
+  /-- Target slot `(isFactor, slotIdx)` to optimize. -/
+  slot : Bool × ℕ
+  /-- Current partial variable and factor schedules. -/
+  scheds : PartialSchedules
+  deriving DecidableEq
 
-/-- Runtime input tuple for `streamBestSlotLabel`. -/
-abbrev StreamSlotIn : Type :=
-  ((ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ)) ×
-    ((Bool × ℕ) × (List (Option (List ℕ)) × List (Option (List ℕ))))
+/-- Encoding of `SlotSelectAcc`: framed `encScoreParams`, framed `(encBool, encUnary)` slot,
+framed `encPartialSchedules`, then silent-option `(word, score)`. -/
+enc_structure encSlotSelectAcc : SlotSelectAcc where
+  params : encScoreParams,
+  slot : (encProd encBool encUnary),
+  scheds : encPartialSchedules,
+  best : (encSilentOption (encProd (encList encNat) encNat))
 
-/-- Encoding of runtime inputs to `streamBestSlotLabel`. -/
-def encStreamSlotIn : StreamSlotIn ↪ List Bool :=
-  encPair encScoreParams (encPair (encPair encBool encUnary) encPartialSchedules)
+/-- Encoding of `StreamSlotIn`: framed `encScoreParams`, framed `(encBool, encUnary)` slot,
+then `encPartialSchedules`. -/
+enc_structure encStreamSlotIn : StreamSlotIn where
+  params : encScoreParams,
+  slot : (encProd encBool encUnary),
+  scheds : encPartialSchedules
 
 end Cslib.BalancedSchedules
 end
@@ -956,309 +1006,176 @@ open Finset Cslib.GenericRAM Turing.MultiTapeTM
 /-- All-prefix live-state bit-length bound for the inner `IndexFold.run selectSlotStep` loop across
 every visited prefix `j ≤ r ^ Q` (never multiplying workspace by `r ^ Q`). -/
 theorem length_encSlotSelectState_run_le (n Q r C : ℕ) (edges : List (ℕ × ℕ))
-    (scheds : List (Option (List ℕ)) × List (Option (List ℕ))) (slot : Bool × ℕ)
-    {j : ℕ} (hj : j ≤ r ^ Q) :
-    (encPair encNat encSlotSelectAcc
-      (IndexFold.run selectSlotStep j
-        (((n, Q), (r, C), edges), (slot, (scheds, none))))).length ≤
-      2 * (encStreamSlotIn (((n, Q), (r, C), edges), (slot, scheds))).length +
+    (scheds : PartialSchedules) (slot : Bool × ℕ) {j : ℕ} (hj : j ≤ r ^ Q) :
+    (encProd encNat encSlotSelectAcc
+      (IndexFold.run selectSlotStep j ⟨⟨⟨n, Q⟩, ⟨r, C⟩, edges⟩, slot, scheds, none⟩)).length ≤
+      2 * (encStreamSlotIn ⟨⟨⟨n, Q⟩, ⟨r, C⟩, edges⟩, slot, scheds⟩).length +
         8 * Q * (encNat r).length + 4 * Q + 2 * (encNat r).length + (encNat C).length +
         2 * (encNat edges.length).length + 2 * (encNat n).length + 2 * (encNat Q).length + 28 := by
-  let init : SlotSelectAcc := (((n, Q), (r, C), edges), (slot, (scheds, none)))
-  have hp := run_selectSlotStep_params ((n, Q), (r, C), edges) slot scheds j
+  let init : SlotSelectAcc := ⟨⟨⟨n, Q⟩, ⟨r, C⟩, edges⟩, slot, scheds, none⟩
+  have hp := run_selectSlotStep_params ⟨⟨n, Q⟩, ⟨r, C⟩, edges⟩ slot scheds j
   have hj_len : (encNat j).length ≤ Q * (encNat r).length + 1 :=
     (length_encNat_mono hj).trans (length_encNat_pow_le r Q)
-  have hbest : (encOption (encPair (encList encNat) encNat)
-      (IndexFold.run selectSlotStep j init).2.2.2.2).length ≤
+  have hbest : (encSilentOption (encProd (encList encNat) encNat)
+      (IndexFold.run selectSlotStep j init).2.best).length ≤
       6 * Q * (encNat r).length + 4 * Q + 2 * (encNat r).length + (encNat C).length +
         2 * (encNat edges.length).length + 2 * (encNat n).length + 2 * (encNat Q).length + 20 := by
     rcases Nat.eq_zero_or_pos j with rfl | hjpos
-    · simp only [IndexFold.run_zero, init, encOption_none, List.length_nil]; omega
+    · simp only [IndexFold.run_zero, init, encSilentOption_none, List.length_nil]; omega
     · obtain ⟨jStar, hjStar_lt, hopt, _, _, _⟩ :=
         run_selectSlotStep_spec n Q r C edges scheds slot hjpos
-      rw [hopt, encOption_some, List.length_cons, length_encPair]
+      rw [hopt, encSilentOption_some, List.length_cons, length_encProd]
       dsimp only [candidateSlotScore]
       have hw := length_encList_word_le (length_decodeLabelWord r Q jStar)
         (fun _ hx => mem_decodeLabelWord_lt_max (lt_of_lt_of_le hjStar_lt hj) hx)
       have hsc := length_encNat_clearedJointScore_le n Q r C edges
-        (updateSlotSchedules slot (some (decodeLabelWord r Q jStar)) scheds).1
-        (updateSlotSchedules slot (some (decodeLabelWord r Q jStar)) scheds).2
+        (updateSlotSchedules slot (some (decodeLabelWord r Q jStar)) scheds).varSched
+        (updateSlotSchedules slot (some (decodeLabelWord r Q jStar)) scheds).facSched
       linarith
   rw [IndexFold.length_run]
-  simp only [encSlotSelectAcc, encStreamSlotIn, length_encPair, hp.1, hp.2.1, hp.2.2]; linarith
-
-private theorem list_set_eq_range_map {α : Type*} (d : α) (l : List α) (i : ℕ) (val : α) :
-    l.set i val =
-      (List.range l.length).map fun k => if decide (i = k) then val else l.getD k d := by
-  apply List.ext_getElem (by simp only [List.length_set, List.length_map, List.length_range])
-  intro k hk _; have hkl : k < l.length := by simpa only [List.length_set] using hk
-  rw [List.getElem_set, List.getElem_map, List.getElem_range, List.getD_eq_getElem l d hkl]
-  by_cases hik : i = k <;>
-    simp only [hik, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte]
-
-private theorem computableInPolyTime_listSet {α : Type} (d : α) (encA : α ↪ List Bool) :
-    ComputableInPolyTime (fun p : (ℕ × α) × List α => p.2.set p.1.1 p.1.2)
-      (encPair (encPair encUnary encA) (encList encA)) (encList encA) := by
-  have h : ComputableInPolyTime
-      (fun p : (ℕ × α) × List α =>
-        (List.range p.2.length).map fun k => if decide (p.1.1 = k) then p.1.2 else p.2.getD k d)
-      (encPair (encPair encUnary encA) (encList encA)) (encList encA) := by fun_prop
-  exact h.of_enc_eq fun p => by rw [list_set_eq_range_map d p.2 p.1.1 p.1.2]
+  simp only [encSlotSelectAcc_apply, encSlotSelectAccFields, encStreamSlotIn_apply,
+    encStreamSlotInFields, length_encProd, hp.1, hp.2.1, hp.2.2]
+  linarith
 
 /-- `updateSlotSchedules` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_updateSlotSchedules :
     ComputableInPolyTime
-      (fun (((slot, val), scheds) :
-          ((Bool × ℕ) × Option (List ℕ)) ×
-            (List (Option (List ℕ)) × List (Option (List ℕ)))) =>
+      (fun (((slot, val), scheds) : ((Bool × ℕ) × Option (List ℕ)) × PartialSchedules) =>
         updateSlotSchedules slot val scheds)
-      (encPair (encPair (encPair encBool encUnary) (encOption (encList encNat)))
-        encPartialSchedules) encPartialSchedules := by
-  unfold encPartialSchedules updateSlotSchedules
-  let eOpt := encOption (encList encNat)
-  have hset := computableInPolyTime_listSet (none : Option (List ℕ)) eOpt
-  have hp1 := ComputableInPolyTime.fst (encPair (encPair encBool encUnary) eOpt)
-    (encPair (encList eOpt) (encList eOpt))
-  have hp2 := ComputableInPolyTime.snd (encPair (encPair encBool encUnary) eOpt)
-    (encPair (encList eOpt) (encList eOpt))
-  have hidxVal := hp1.fst'.snd'.prod hp1.snd'
-  exact hp1.fst'.fst'.ite' (hp2.fst'.prod (hset.comp (hidxVal.prod hp2.snd')))
-    ((hset.comp (hidxVal.prod hp2.fst')).prod hp2.snd')
+      (encProd (encProd (encProd encBool encUnary) encPartialWord) encPartialSchedules)
+      encPartialSchedules := by
+  polytime [updateSlotSchedules]
 
 /-- `readSlotSchedule` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_readSlotSchedule :
-    ComputableInPolyTime (fun p : (Bool × ℕ) × (List (Option (List ℕ)) × List (Option (List ℕ))) =>
-        readSlotSchedule p.1 p.2)
-      (encPair (encPair encBool encUnary) encPartialSchedules) (encOption (encList encNat)) := by
-  unfold readSlotSchedule encPartialSchedules; fun_prop
+    ComputableInPolyTime (fun p : (Bool × ℕ) × PartialSchedules => readSlotSchedule p.1 p.2)
+      (encProd (encProd encBool encUnary) encPartialSchedules) encPartialWord := by
+  polytime [readSlotSchedule]
 
 private theorem computableInPolyTime_updateBest {α : Type} {encIn : α ↪ List Bool}
     {bestOpt : α → Option (List ℕ × ℕ)} {candW : α → List ℕ} {candSc : α → ℕ}
-    (hbestOpt : ComputableInPolyTime bestOpt encIn (encOption (encPair (encList encNat) encNat)))
+    (hbestOpt : ComputableInPolyTime bestOpt encIn
+      (encSilentOption (encProd (encList encNat) encNat)))
     (hw : ComputableInPolyTime candW encIn (encList encNat))
     (hsc : ComputableInPolyTime candSc encIn encNat) :
     ComputableInPolyTime
       (fun s => (bestOpt s).elim (some (candW s, candSc s)) fun best =>
         if decide (candSc s < best.2) then some (candW s, candSc s) else some best)
-      encIn (encOption (encPair (encList encNat) encNat)) := by fun_prop
+      encIn (encSilentOption (encProd (encList encNat) encNat)) := by fun_prop
 
 private theorem computableInPolyTime_selectSlotStep :
-    ComputableInPolyTime selectSlotStep (encPair encNat encSlotSelectAcc) encSlotSelectAcc := by
-  have hs1 := ComputableInPolyTime.fst encNat encSlotSelectAcc
-  have hs2 := ComputableInPolyTime.snd encNat encSlotSelectAcc
-  have hsp := hs2.fst'; have hslot := hs2.snd'.fst'
-  have hscheds := hs2.snd'.snd'.fst'; have hbestOpt := hs2.snd'.snd'.snd'
-  have hw := computableInPolyTime_decodeLabelWord' hsp.snd'.fst'.fst' hsp.fst'.snd' hs1
-  have hcs := computableInPolyTime_updateSlotSchedules.comp
+    ComputableInPolyTime selectSlotStep (encProd encNat encSlotSelectAcc) encSlotSelectAcc :=
+  let hs2 := ComputableInPolyTime.snd encNat encSlotSelectAcc
+  let hsp := encSlotSelectAcc_params_polyTime hs2
+  let hslot := encSlotSelectAcc_slot_polyTime hs2
+  let hscheds := encSlotSelectAcc_scheds_polyTime hs2
+  let hw := computableInPolyTime_decodeLabelWord'
+    (encLabelBounds_alphabetSize_polyTime (encScoreParams_toLabelBounds_polyTime hsp))
+    (encScoreDims_wordLen_polyTime (encScoreParams_toScoreDims_polyTime hsp)) (.fst _ _)
+  let hcs := computableInPolyTime_updateSlotSchedules.comp
     ((hslot.prod ((ComputableInPolyTime.optionSome (encList encNat)).comp hw)).prod hscheds)
-  have hsc := computableInPolyTime_clearedJointScore.comp (hsp.prod hcs)
-  exact hsp.prod (hslot.prod (hscheds.prod (computableInPolyTime_updateBest hbestOpt hw hsc)))
+  encSlotSelectAcc_mk_polyTime hsp hslot hscheds
+    (computableInPolyTime_updateBest (encSlotSelectAcc_best_polyTime hs2) hw
+      (computableInPolyTime_clearedJointScore.comp (hsp.prod hcs)))
 
-private def streamSlotCount (a : StreamSlotIn) : ℕ := a.1.2.1.1 ^ a.1.1.2
-private def streamSlotInit (a : StreamSlotIn) : SlotSelectAcc := (a.1, (a.2.1, (a.2.2, none)))
+private def streamSlotCount (a : StreamSlotIn) : ℕ := a.params.alphabetSize ^ a.params.wordLen
+private def streamSlotInit (a : StreamSlotIn) : SlotSelectAcc := ⟨a.params, a.slot, a.scheds, none⟩
 private def extractBestSlotWord (st : ℕ × SlotSelectAcc) : List ℕ :=
-  st.2.2.2.2.elim (List.replicate st.2.1.1.2 0) Prod.fst
+  st.2.best.elim (List.replicate st.2.params.wordLen 0) Prod.fst
 
 private theorem computableInPolyTime_streamSlotCount :
     ComputableInPolyTime streamSlotCount encStreamSlotIn encNat := by
-  unfold streamSlotCount encStreamSlotIn encScoreParams
-  exact ComputableInPolyTime.binary_pow' (by fun_prop) (by fun_prop)
+  polytime [streamSlotCount]
 
 private theorem computableInPolyTime_streamSlotInit :
     ComputableInPolyTime streamSlotInit encStreamSlotIn encSlotSelectAcc := by
-  unfold streamSlotInit encStreamSlotIn encSlotSelectAcc; fun_prop
+  polytime [streamSlotInit]
 
 private theorem computableInPolyTime_extractBestSlotWord :
     ComputableInPolyTime extractBestSlotWord
-      (encPair encNat encSlotSelectAcc) (encList encNat) := by
-  unfold extractBestSlotWord encSlotSelectAcc encScoreParams; fun_prop
-
-private noncomputable def mkSlotCert
-    (cn : NativeCertificate streamSlotCount encStreamSlotIn encNat)
-    (ci : NativeCertificate streamSlotInit encStreamSlotIn encSlotSelectAcc)
-    (cb : NativeCertificate selectSlotStep (encPair encNat encSlotSelectAcc) encSlotSelectAcc)
-    (cEx : NativeCertificate extractBestSlotWord
-      (encPair encNat encSlotSelectAcc) (encList encNat)) :
-    NativeCertificate (fun a : StreamSlotIn =>
-      streamBestSlotLabel a.1.1.1 a.1.1.2 a.1.2.1.1 a.1.2.1.2 a.1.2.2 a.2.2 a.2.1)
-      encStreamSlotIn (encList encNat) :=
-  (cEx.comp (IndexFold.certificate cn ci cb)).congr
-    fun ⟨⟨⟨n, Q⟩, ⟨r, C⟩, edges⟩, ⟨slot, scheds⟩⟩ => by
-      have hp := (run_selectSlotStep_params ((n, Q), (r, C), edges) slot scheds (r ^ Q)).1
-      simp only [Function.comp_apply, extractBestSlotWord, streamSlotCount, streamSlotInit,
-        streamBestSlotLabel, hp]
+      (encProd encNat encSlotSelectAcc) (encList encNat) := by
+  polytime [extractBestSlotWord]
 
 /-- Uniform native machine certificate for single-slot candidate streaming `streamBestSlotLabel`. -/
 noncomputable def streamBestSlotCertificate :
     NativeCertificate
-      (fun ((((n, Q), (r, C), edges), (slot, scheds)) : StreamSlotIn) =>
-        streamBestSlotLabel n Q r C edges scheds slot)
+      (fun a : StreamSlotIn =>
+        streamBestSlotLabel a.params.numVars a.params.wordLen a.params.alphabetSize
+          a.params.degreeCap a.params.edges a.scheds a.slot)
       encStreamSlotIn (encList encNat) :=
-  mkSlotCert (NativeCertificate.ofPolyTime computableInPolyTime_streamSlotCount)
-    (NativeCertificate.ofPolyTime computableInPolyTime_streamSlotInit)
-    (NativeCertificate.ofPolyTime computableInPolyTime_selectSlotStep)
-    (NativeCertificate.ofPolyTime computableInPolyTime_extractBestSlotWord)
+  ((NativeCertificate.ofPolyTime computableInPolyTime_extractBestSlotWord).comp
+    (IndexFold.certificate
+      (NativeCertificate.ofPolyTime computableInPolyTime_streamSlotCount)
+      (NativeCertificate.ofPolyTime computableInPolyTime_streamSlotInit)
+      (NativeCertificate.ofPolyTime computableInPolyTime_selectSlotStep))).congr
+    fun ⟨⟨⟨n, Q⟩, ⟨r, C⟩, edges⟩, slot, scheds⟩ => by
+      have hp := (run_selectSlotStep_params ⟨⟨n, Q⟩, ⟨r, C⟩, edges⟩ slot scheds (r ^ Q)).1
+      simp only [Function.comp_apply, extractBestSlotWord, streamSlotCount, streamSlotInit,
+        streamBestSlotLabel, hp]
 
-private theorem streamSlotIn_parts_le (a : StreamSlotIn) :
-    a.1.1.1 ≤ (encStreamSlotIn a).length ∧ a.1.1.2 ≤ (encStreamSlotIn a).length ∧
-      (encNat a.1.2.1.1).length ≤ (encStreamSlotIn a).length ∧
-      (encNat a.1.2.1.2).length ≤ (encStreamSlotIn a).length ∧
-      a.1.2.2.length ≤ (encStreamSlotIn a).length := by
-  have hed : a.1.2.2.length ≤ (encList (encPair encNat encNat) a.1.2.2).length := by
-    rw [length_encList]; generalize a.1.2.2 = l; induction l with
-    | nil => simp only [List.length_nil, List.map_nil, List.sum_nil, le_rfl]
-    | cons _ _ ih => simp only [List.length_cons, List.map_cons, List.sum_cons]; omega
-  simp only [encStreamSlotIn, encScoreParams, length_encPair, encUnary_apply, List.length_replicate]
-  exact ⟨by omega, by omega, by omega, by omega, by omega⟩
-
-private theorem hbFull_run_streamSlotInit_le (a : StreamSlotIn) {j : ℕ}
-    (hj : j ≤ streamSlotCount a) :
-    (encPair encNat encSlotSelectAcc (IndexFold.run selectSlotStep j (streamSlotInit a))).length ≤
-      8 * (encStreamSlotIn a).length * (encStreamSlotIn a).length +
-        15 * (encStreamSlotIn a).length + 28 := by
-  have hparts := streamSlotIn_parts_le a
-  rcases a with ⟨⟨⟨n, Q⟩, ⟨r, C⟩, edges⟩, ⟨slot, scheds⟩⟩
-  let L := (encStreamSlotIn (((n, Q), (r, C), edges), (slot, scheds))).length
-  have hsz {x : ℕ} (hx : x ≤ L) : (encNat x).length ≤ L := by
-    rw [encNat_apply, Nat.size_eq_bits_len]; exact (Nat.size_le_self x).trans hx
-  have hnL := hsz hparts.1; have hQL := hsz hparts.2.1; have heL := hsz hparts.2.2.2.2
-  have hrL := hparts.2.2.1; have hCL := hparts.2.2.2.1
-  have hQr : 8 * Q * (encNat r).length ≤ 8 * L * L := by
-    simpa only [Nat.mul_assoc] using Nat.mul_le_mul_left 8 (Nat.mul_le_mul hparts.2.1 hrL)
+/-- `streamBestSlotCertificate` runs in `(r ^ Q + 1) * poly(|input|)` native time and polynomial
+workspace. -/
+theorem streamBestSlotCertificate_factorTimePolySpace :
+    streamBestSlotCertificate.FactorTimePolySpace
+      (fun a : StreamSlotIn => a.params.alphabetSize ^ a.params.wordLen + 1) := by
+  let bFull (a : StreamSlotIn) :=
+    8 * (encStreamSlotIn a).length * (encStreamSlotIn a).length +
+      15 * (encStreamSlotIn a).length + 28
+  refine (((IndexFold.certificate_factorTimePolySpace
+    (NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_streamSlotCount)
+    (NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_streamSlotInit)
+    (.ofPolyTime computableInPolyTime_selectSlotStep)
+    (K := fun _ => 1) (B := bFull) (fun _ => le_rfl)
+    (PolyBounded.of_forall_le 51 2 fun a => by dsimp only [bFull]; nlinarith)
+    (fun _ _ _ => le_rfl) fun ⟨⟨⟨n, Q⟩, ⟨r, C⟩, edges⟩, slot, scheds⟩ j hj => ?_).mono_const 1
+    fun _ => by dsimp only [streamSlotCount]; omega).comp_ofPolyTime
+    (fun _ => Nat.succ_pos _) computableInPolyTime_extractBestSlotWord).congr _
+  let L := (encStreamSlotIn ⟨⟨⟨n, Q⟩, ⟨r, C⟩, edges⟩, slot, scheds⟩).length
+  have hed := length_le_length_encList (encProd encNat encNat) edges
+  have hL : n ≤ L ∧ Q ≤ L ∧ (encNat r).length ≤ L ∧ (encNat C).length ≤ L ∧ edges.length ≤ L := by
+    simp only [L, encStreamSlotIn_apply, encStreamSlotInFields, encScoreParams_apply,
+      encScoreParamsFields, encScoreDims_apply, encScoreDimsFields, encLabelBounds_apply,
+      encLabelBoundsFields, length_encProd, encUnary_apply, List.length_replicate]
+    exact ⟨by omega, by omega, by omega, by omega, by omega⟩
+  have := (length_encNat_le_self n).trans hL.1
+  have := (length_encNat_le_self Q).trans hL.2.1
+  have := (length_encNat_le_self edges.length).trans hL.2.2.2.2
+  have := hL.2.2.2.1
+  have := Nat.mul_le_mul_left 8 (Nat.mul_le_mul hL.2.1 hL.2.2.1)
   have hst := length_encSlotSelectState_run_le n Q r C edges scheds slot hj
-  change (encPair encNat encSlotSelectAcc
-    (IndexFold.run selectSlotStep j (((n, Q), (r, C), edges), (slot, (scheds, none))))).length ≤
-    8 * L * L + 15 * L + 28; linarith
-
-private theorem mkSlotCert_bounds
-    (cn : NativeCertificate streamSlotCount encStreamSlotIn encNat)
-    (ci : NativeCertificate streamSlotInit encStreamSlotIn encSlotSelectAcc)
-    (cb : NativeCertificate selectSlotStep (encPair encNat encSlotSelectAcc) encSlotSelectAcc)
-    (cEx : NativeCertificate extractBestSlotWord
-      (encPair encNat encSlotSelectAcc) (encList encNat))
-    {pCn pCi pCb pEx : ℕ → ℕ}
-    (hpCn : Cslib.PolynomiallyBounded pCn)
-    (hCn : ∀ a, cn.time a ≤ pCn (encStreamSlotIn a).length ∧
-      cn.space a ≤ pCn (encStreamSlotIn a).length)
-    (hpCi : Cslib.PolynomiallyBounded pCi)
-    (hCi : ∀ a, ci.time a ≤ pCi (encStreamSlotIn a).length ∧
-      ci.space a ≤ pCi (encStreamSlotIn a).length)
-    (hpCb : Cslib.PolynomiallyBounded pCb) (hmCb : Monotone pCb)
-    (hCb : ∀ s, cb.time s ≤ pCb (encPair encNat encSlotSelectAcc s).length ∧
-      cb.space s ≤ pCb (encPair encNat encSlotSelectAcc s).length)
-    (hpEx : Cslib.PolynomiallyBounded pEx) (hmEx : Monotone pEx)
-    (hEx : ∀ s, cEx.time s ≤ pEx (encPair encNat encSlotSelectAcc s).length ∧
-      cEx.space s ≤ pEx (encPair encNat encSlotSelectAcc s).length) :
-    ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧ Monotone poly ∧
-      ∀ a, (mkSlotCert cn ci cb cEx).time a ≤
-          (a.1.2.1.1 ^ a.1.1.2 + 1) * poly (encStreamSlotIn a).length ∧
-        (mkSlotCert cn ci cb cEx).space a ≤ poly (encStreamSlotIn a).length := by
-  let bFull (L : ℕ) := 8 * L * L + 15 * L + 28; let lIdx (L : ℕ) := L * L + 1
-  let roundOver (L : ℕ) := 3 * bFull L + 2 * (lIdx L + 1) ^ 2 + pCb (bFull L)
-  let initExt (L : ℕ) := pCn L + L + pCi L + pEx (bFull L) + lIdx L
-  have hraw : Cslib.PolynomiallyBounded (fun L => initExt L + roundOver L) := by
-    dsimp only [initExt, roundOver, bFull, lIdx]; fun_prop
-  obtain ⟨poly, hpoly, hmpoly, h0⟩ := exists_mono_poly (.of_polynomiallyBounded id hraw)
-  have h0 (n : ℕ) : initExt n + roundOver n ≤ poly n := h0 n
-  use poly, hpoly, hmpoly
-  intro a
-  let L := (encStreamSlotIn a).length; let K := streamSlotCount a
-  have hpolyL := h0 L; have hparts := streamSlotIn_parts_le a
-  have hlIdx : (encNat K).length ≤ lIdx L := (length_encNat_pow_le a.1.2.1.1 a.1.1.2).trans
-    (Nat.add_le_add_right (Nat.mul_le_mul hparts.2.1 hparts.2.2.1) 1)
-  let runAt (j : ℕ) := IndexFold.run selectSlotStep j (streamSlotInit a)
-  have hbFull (j : ℕ) (hj : j ≤ K) : (encPair encNat encSlotSelectAcc (runAt j)).length ≤ bFull L :=
-    hbFull_run_streamSlotInit_le a hj
-  let rstep := IndexFold.roundCertificate cb; let initPair := (0, streamSlotInit a)
-  let M := NativeCertificate.maxStateLength (encPair encNat encSlotSelectAcc)
-    (IndexFold.step selectSlotStep) K initPair
-  let RT := NativeCertificate.maxRoundTime rstep K initPair
-  let RS := NativeCertificate.maxRoundSpace rstep K initPair
-  have hmaxS : M ≤ bFull L :=
-    NativeCertificate.maxStateLength_le (encPair encNat encSlotSelectAcc)
-      (IndexFold.step selectSlotStep) K initPair hbFull
-  have hcn_a : cn.time a ≤ pCn L ∧ cn.space a ≤ pCn L := hCn a
-  have hci_a : ci.time a ≤ pCi L ∧ ci.space a ≤ pCi L := hCi a
-  have hexT : cEx.time (runAt K) ≤ pEx (bFull L) := (hEx _).1.trans (hmEx (hbFull K le_rfl))
-  have hexS : cEx.space (runAt K) ≤ pEx (bFull L) := (hEx _).2.trans (hmEx (hbFull K le_rfl))
-  constructor
-  · have hmaxRT : RT ≤ bFull L + (lIdx L + 1) ^ 2 + pCb (bFull L) := by
-      apply NativeCertificate.maxRoundTime_le rstep K initPair
-      intro j hj
-      have hj_len : (encNat (runAt j).1).length ≤ lIdx L := by
-        rw [IndexFold.run_index]; exact (length_encNat_mono hj).trans hlIdx
-      have hsq := Nat.pow_le_pow_left (Nat.add_le_add_right hj_len 1) 2
-      have hcbT : cb.time (runAt j) ≤ pCb (bFull L) := (hCb _).1.trans (hmCb (hbFull j hj))
-      have hst_len := hbFull j hj
-      change (encPair encNat encSlotSelectAcc (runAt j)).length +
-        ((encNat (runAt j).1).length + 1) ^ 2 + cb.time (runAt j) ≤ _; omega
-    have hsqK : ((encNat K).length + 1) ^ 2 ≤ (lIdx L + 1) ^ 2 := Nat.pow_le_pow_left (by omega) 2
-    have hround : RT + M + ((encNat K).length + 1) ^ 2 ≤ roundOver L := by
-      dsimp only [roundOver]; omega
-    calc (mkSlotCert cn ci cb cEx).time a
-        = (cn.time a + (L + ci.time a) +
-            (K + 1) * (RT + M + ((encNat K).length + 1) ^ 2)) + cEx.time (runAt K) := rfl
-      _ ≤ initExt L + (K + 1) * roundOver L := by
-            have := Nat.mul_le_mul_left (K + 1) hround; dsimp only [initExt]; omega
-      _ ≤ (K + 1) * initExt L + (K + 1) * roundOver L :=
-            Nat.add_le_add_right (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)) _
-      _ = (K + 1) * (initExt L + roundOver L) := by ring
-      _ ≤ (K + 1) * poly L := Nat.mul_le_mul_left _ hpolyL
-  · have hmaxRS : RS ≤ bFull L + (lIdx L + 1) + pCb (bFull L) := by
-      apply NativeCertificate.maxRoundSpace_le rstep K initPair
-      intro j hj
-      have hj_len : (encNat (runAt j).1).length ≤ lIdx L := by
-        rw [IndexFold.run_index]; exact (length_encNat_mono hj).trans hlIdx
-      have hcbS : cb.space (runAt j) ≤ pCb (bFull L) := (hCb _).2.trans (hmCb (hbFull j hj))
-      have hst_len := hbFull j hj
-      change (encPair encNat encSlotSelectAcc (runAt j)).length +
-        ((encNat (runAt j).1).length + 1) + cb.space (runAt j) ≤ _; omega
-    have hlin_sq : lIdx L + 1 ≤ 2 * (lIdx L + 1) ^ 2 :=
-      (Nat.le_mul_self _).trans (by rw [sq]; omega)
-    calc (mkSlotCert cn ci cb cEx).space a
-        = (cn.space a + (L + ci.space a) + RS + M + (encNat K).length) + cEx.space (runAt K) := rfl
-      _ ≤ initExt L + roundOver L := by dsimp only [initExt, roundOver]; omega
-      _ ≤ poly L := hpolyL
+  rw [length_encProd] at hst; dsimp only [streamSlotInit, bFull]; nlinarith
 
 /-- Trajectory-maximum time and polynomial-workspace bounds for `streamBestSlotCertificate`. -/
 theorem streamBestSlotCertificate_bounds :
     ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧ Monotone poly ∧
       ∀ a : StreamSlotIn,
-        let (((_, Q), (r, _), _), _) := a
         streamBestSlotCertificate.time a ≤
-            (r ^ Q + 1) * poly (encStreamSlotIn a).length ∧
-          streamBestSlotCertificate.space a ≤ poly (encStreamSlotIn a).length := by
-  obtain ⟨pCn, hpCn, _, hCn⟩ := exists_mono_poly_cert computableInPolyTime_streamSlotCount
-  obtain ⟨pCi, hpCi, _, hCi⟩ := exists_mono_poly_cert computableInPolyTime_streamSlotInit
-  obtain ⟨pCb, hpCb, hmCb, hCb⟩ := exists_mono_poly_cert computableInPolyTime_selectSlotStep
-  obtain ⟨pEx, hpEx, hmEx, hEx⟩ := exists_mono_poly_cert computableInPolyTime_extractBestSlotWord
-  exact mkSlotCert_bounds _ _ _ _ hpCn hCn hpCi hCi hpCb hmCb hCb hpEx hmEx hEx
+            (a.params.alphabetSize ^ a.params.wordLen + 1) * poly (encStreamSlotIn a).length ∧
+          streamBestSlotCertificate.space a ≤ poly (encStreamSlotIn a).length :=
+  streamBestSlotCertificate_factorTimePolySpace.exists_mono_poly
 
 /-- `streamBestSlotLabel` runs in `O((r ^ Q + 1) * poly(|input|))` native time and polynomial
 workspace. -/
 theorem computableInO_streamBestSlotLabel :
     ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
       ComputableInO
-        (fun ((((n, Q), (r, C), edges), (slot, scheds)) : StreamSlotIn) =>
-          streamBestSlotLabel n Q r C edges scheds slot)
+        (fun a : StreamSlotIn =>
+          streamBestSlotLabel a.params.numVars a.params.wordLen a.params.alphabetSize
+            a.params.degreeCap a.params.edges a.scheds a.slot)
         encStreamSlotIn (encList encNat)
-        (fun a =>
-          let (((_, Q), (r, _), _), _) := a
-          (r ^ Q + 1) * poly (encStreamSlotIn a).length)
-        (fun a => poly (encStreamSlotIn a).length) := by
-  obtain ⟨poly, hpoly, _, hB⟩ := streamBestSlotCertificate_bounds
-  exact ⟨poly, hpoly, streamBestSlotCertificate.computes.mono_le
-    (fun a => (hB a).1) (fun a => (hB a).2)⟩
+        (fun a => (a.params.alphabetSize ^ a.params.wordLen + 1) * poly (encStreamSlotIn a).length)
+        (fun a => poly (encStreamSlotIn a).length) :=
+  streamBestSlotCertificate_factorTimePolySpace.exists_poly_computableInO
 
 /-- `streamBestSlotLabel` runs in polynomial workspace (`ComputableInPolySpace`) without
 materializing `r ^ Q` candidate words. -/
 theorem computableInPolySpace_streamBestSlotLabel :
     ComputableInPolySpace
-      (fun ((((n, Q), (r, C), edges), (slot, scheds)) : StreamSlotIn) =>
-        streamBestSlotLabel n Q r C edges scheds slot)
-      encStreamSlotIn (encList encNat) := by
-  obtain ⟨poly, hpoly, c, hc, hl⟩ := computableInO_streamBestSlotLabel
-  exact ⟨_, fun n => c * (poly n + 1), by fun_prop, hc, hl⟩
+      (fun a : StreamSlotIn =>
+        streamBestSlotLabel a.params.numVars a.params.wordLen a.params.alphabetSize
+          a.params.degreeCap a.params.edges a.scheds a.slot)
+      encStreamSlotIn (encList encNat) :=
+  streamBestSlotCertificate_factorTimePolySpace.computableInPolySpace
 
 end Cslib.BalancedSchedules
 

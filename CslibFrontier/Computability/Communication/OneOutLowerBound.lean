@@ -7,11 +7,19 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.OneOutLargeRectangle
-public import CslibFrontier.Foundations.Combinatorics.MajorityTree
+public import CslibFrontier.Computability.Communication.OneOut
+public import Mathlib.Data.Nat.Log
+import CslibFrontier.Computability.Communication.OneOutLargeRectangle
+import CslibFrontier.Foundations.Combinatorics.MajorityTree
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Event
-import Mathlib.Tactic
+import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.NatLog
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
 
 /-!
 # Solving one of many instances is almost as hard as solving one
@@ -32,19 +40,10 @@ trees of rectangle sides whose majority covers every input. The players walk dow
 the Karchmer–Wigderson game of the monotone majority formula, with three bits per level, to a leaf
 rectangle containing both inputs (`walk`, `walk_solves`), where they run its protocol.
 
-Majority gates are walked directly rather than through `Circuits.Formula.monotoneKWProtocol`,
-because leaves are rectangles carrying protocols, not formula variables.
-
-## Main definitions
-
-* `Cslib.Communication.OneOut.SolvableRectangle`: a rectangle with a protocol solving `R` on it.
-* `Cslib.Communication.OneOut.walk`: the protocol walking a majority tree whose leaves carry
-  protocols.
+The direct walk uses the ternary majority tree without constructing a separate monotone formula.
 
 ## Main results
 
-* `Cslib.Communication.OneOut.exists_covering_distribution`: the minimax step.
-* `Cslib.Communication.OneOut.exists_solves_depth_le`: the amplified protocol for one `p`.
 * `Cslib.Communication.OneOut.ecomplexity_le_oneOut`: Theorem 1.2.
 * `Cslib.Communication.OneOut.ecomplexityFun_le_oneOut`: the lower bound of Theorem 1.1.
 -/
@@ -59,7 +58,7 @@ variable {X Y Z : Type*} {k : ℕ}
 
 /-- A rectangle `alice × bob` together with a protocol of depth at most `d` solving `R` on it:
 the source's solvable rectangles, with the depth bound made explicit. -/
-structure SolvableRectangle (R : X → Y → Z → Prop) (d : ℕ) where
+private structure SolvableRectangle (R : X → Y → Z → Prop) (d : ℕ) where
   /-- Alice's side of the rectangle. -/
   alice : Set X
   /-- Bob's side of the rectangle. -/
@@ -74,7 +73,7 @@ structure SolvableRectangle (R : X → Y → Z → Prop) (d : ℕ) where
 variable {R : X → Y → Z → Prop} {d : ℕ}
 
 /-- A solvable rectangle covers an input of either player when the input lies on its side. -/
-@[expose] def SolvableRectangle.Covers (r : SolvableRectangle R d) : X ⊕ Y → Prop :=
+private def SolvableRectangle.Covers (r : SolvableRectangle R d) : X ⊕ Y → Prop :=
   Sum.elim (fun x => x ∈ r.alice) (fun y => y ∈ r.bob)
 
 open scoped Classical in
@@ -110,7 +109,6 @@ private theorem exists_covers_ge [Finite X] [Finite Y] [Fintype Z] (z₀ : Z)
       (∑ x, if x ∈ r.alice then a x else 0) + ∑ y, if y ∈ r.bob then b y else 0 := by
     rw [Cslib.Probability.PMF.toOuterMeasure_apply_toReal, Fintype.sum_sum_type]
     rfl
-  obtain ⟨z₀'⟩ : Nonempty Z := ⟨z₀⟩
   by_cases hl : 1 / 2 + e / 4 ≤ l
   · refine ⟨⟨Set.univ, ∅, .output z₀, Nat.zero_le _, fun _ _ _ hy => hy.elim⟩, ?_⟩
     rw [hcover]
@@ -145,18 +143,12 @@ private theorem exists_covers_ge [Finite X] [Finite Y] [Fintype Z] (z₀ : Z)
     rw [Cslib.Probability.PMF.toOuterMeasure_apply_toReal, Finset.sum_div]
     refine Finset.sum_congr rfl fun y _ => ?_
     split_ifs <;> simp [ν, ENNReal.toReal_ofReal (div_nonneg (hb0 y) hl1.le)]
-  have hSA : SA ≤ l := Finset.sum_le_sum fun x _ => by split_ifs <;> simp [ha0]
-  have hSB : SB ≤ 1 - l := by
-    rw [show 1 - l = ∑ y, b y by linarith]
-    exact Finset.sum_le_sum fun y _ => by split_ifs <;> simp [hb0]
   set u := SA / l
   set w := SB / (1 - l)
-  have hu1 : u ≤ 1 := (div_le_one hl0).mpr hSA
-  have hw1 : w ≤ 1 := (div_le_one hl1).mpr hSB
-  have hu0 : 0 ≤ u := div_nonneg (Finset.sum_nonneg fun x _ => by split_ifs <;> simp [ha0])
-    hl0.le
-  have hw0 : 0 ≤ w := div_nonneg (Finset.sum_nonneg fun y _ => by split_ifs <;> simp [hb0])
-    hl1.le
+  have hu1 : u ≤ 1 := hμA ▸ Cslib.Probability.PMF.toOuterMeasure_toReal_le_one μ A'
+  have hw1 : w ≤ 1 := hνB ▸ Cslib.Probability.PMF.toOuterMeasure_toReal_le_one ν B'
+  have hu0 : 0 ≤ u := hμA ▸ ENNReal.toReal_nonneg
+  have hw0 : 0 ≤ w := hνB ▸ ENNReal.toReal_nonneg
   have hSAu : SA = l * u := by
     change SA = l * (SA / l)
     field_simp
@@ -191,7 +183,7 @@ majority of three subtrees, Alice holds at least two subtrees whose majority con
 and Bob at most one whose majority excludes his input. Alice says whether her two are the first
 two and, if not, whether the first is one of them; Bob then names one of her two candidates that he
 does not exclude. At a leaf the players run its protocol. -/
-def walk : (L : ℕ) → (Fin (3 ^ L) → H) → Protocol X Y Z
+private def walk : (L : ℕ) → (Fin (3 ^ L) → H) → Protocol X Y Z
   | 0, V => leaf (V ⟨0, by simp⟩)
   | L + 1, V =>
     .alice (fun x => majTree L (a x ∘ block V 0) && majTree L (a x ∘ block V 1))
@@ -201,7 +193,7 @@ def walk : (L : ℕ) → (Fin (3 ^ L) → H) → Protocol X Y Z
       (.bob (fun y => majTree L (b y ∘ block V 0)) (walk L (block V 0)) (walk L (block V 1)))
 
 /-- The walk sends three bits per level, then runs a leaf protocol. -/
-theorem depth_walk_le {d : ℕ} (hleaf : ∀ h, (leaf h).depth ≤ d) :
+private theorem depth_walk_le {d : ℕ} (hleaf : ∀ h, (leaf h).depth ≤ d) :
     ∀ (L : ℕ) (V : Fin (3 ^ L) → H), (walk leaf a b L V).depth ≤ 3 * L + d
   | 0, V => by simpa [walk] using hleaf _
   | L + 1, V => by
@@ -213,7 +205,7 @@ theorem depth_walk_le {d : ℕ} (hleaf : ∀ h, (leaf h).depth ≤ d) :
 
 /-- If the majority of Alice's leaf values is `true` and the majority of Bob's is `false`, and
 every leaf protocol solves `R` where both leaf values say so, then the walk solves `R`. -/
-theorem walk_solves {R : X → Y → Z → Prop}
+private theorem walk_solves {R : X → Y → Z → Prop}
     (hleaf : ∀ h x y, a x h = true → b y h = false → R x y ((leaf h).run x y)) :
     ∀ (L : ℕ) (V : Fin (3 ^ L) → H) (x : X) (y : Y), majTree L (a x ∘ V) = true →
       majTree L (b y ∘ V) = false → R x y ((walk leaf a b L V).run x y)
@@ -238,7 +230,7 @@ open scoped Classical in
 /-- **The minimax step** of the proof of Theorem 1.2. Some distribution over solvable
 rectangles of depth `max p.depth ⌈log₂ |Z|⌉` covers every input of Alice and every input of Bob
 with probability at least `1/2 + 1/(4k²)`. -/
-theorem exists_covering_distribution [Finite X] [Finite Y] [Fintype Z] [Nonempty Z]
+private theorem exists_covering_distribution [Finite X] [Finite Y] [Fintype Z] [Nonempty Z]
     (htotal : ∀ x y, ∃ z, R x y z)
     {p : Protocol (Fin k ↪ X) (Fin k ↪ Y) (Answer k Z)}
     (hp : p.Solves (Relation R) Set.univ Set.univ) :
@@ -269,7 +261,7 @@ theorem exists_covering_distribution [Finite X] [Finite Y] [Fintype Z] [Nonempty
 /-- The number of amplification levels used for arity `k` and `N = |X| + |Y|` inputs:
 `3 ⌈log₂ k²⌉ + 1` inner levels push the error below `1/6`, and `⌈log₂ ⌈log₂ N⌉⌉` outer levels
 correct all `N` inputs at once. -/
-@[expose] def levels (k N : ℕ) : ℕ := 3 * Nat.clog 2 (k ^ 2) + 1 + Nat.clog 2 (Nat.clog 2 N)
+private def levels (k N : ℕ) : ℕ := 3 * Nat.clog 2 (k ^ 2) + 1 + Nat.clog 2 (Nat.clog 2 N)
 
 /-- `(11/8)^(3 ⌈log₂ k²⌉)` is at least `k²`. -/
 private theorem sq_le_eleven_eighths_pow (k : ℕ) :
@@ -287,7 +279,7 @@ finite nonempty types, some protocol of depth at most `max p.depth ⌈log₂ |Z|
 with `N = |X| + |Y|`, solves `R` on all inputs. The leaves are the finitely many sides of solvable
 rectangles, weighted by the covering distribution; `exists_forall_majTree_majTree_eq` amplifies
 it, and the players walk the two nested majority trees. -/
-theorem exists_solves_depth_le [Fintype X] [Fintype Y] [Fintype Z] [Nonempty X] [Nonempty Y]
+private theorem exists_solves_depth_le [Fintype X] [Fintype Y] [Fintype Z] [Nonempty X] [Nonempty Y]
     (htotal : ∀ x y, ∃ z, R x y z)
     {p : Protocol (Fin k ↪ X) (Fin k ↪ Y) (Answer k Z)}
     (hp : p.Solves (Relation R) Set.univ Set.univ) :
@@ -304,22 +296,22 @@ theorem exists_solves_depth_le [Fintype X] [Fintype Y] [Fintype Z] [Nonempty X] 
   let sides : SolvableRectangle R D → Set X × Set Y := fun r => (r.alice, r.bob)
   let I := Set.range sides
   have : Fintype I := Fintype.ofFinite I
-  let rep : I → SolvableRectangle R D := fun i => i.2.choose
-  have hrep (i : I) : sides (rep i) = i.1 := i.2.choose_spec
+  let rep : I → SolvableRectangle R D := fun i => i.property.choose
+  have hrep (i : I) : sides (rep i) = i.val := i.property.choose_spec
   let Λ' : PMF I := Λ.map fun r => ⟨sides r, r, rfl⟩
   let w : I → ℝ := fun i => (Λ' i).toReal
   -- The weight of the leaves outside `{i | P (sides i)}` is one minus the covered mass.
   have hmiss (P : Set X × Set Y → Prop) [DecidablePred P] :
-      ∑ i with ¬ P i.1, w i = 1 - (Λ.toOuterMeasure {r | P (sides r)}).toReal := by
-    have hc := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl Λ' {i | P i.1}
+      ∑ i with ¬ P i.val, w i = 1 - (Λ.toOuterMeasure {r | P (sides r)}).toReal := by
+    have hc := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl Λ' {i | P i.val}
     rw [PMF.toOuterMeasure_map_apply] at hc
-    have hsum : (Λ'.toOuterMeasure {i | P i.1}ᶜ).toReal = ∑ i with ¬ P i.1, w i := by
+    have hsum : (Λ'.toOuterMeasure {i | P i.val}ᶜ).toReal = ∑ i with ¬ P i.val, w i := by
       rw [Cslib.Probability.PMF.toOuterMeasure_apply_toReal, Finset.sum_filter]
       exact Finset.sum_congr rfl fun i _ => by unfold w; split_ifs <;> simp_all
     rw [← hsum]
     exact eq_sub_of_add_eq' hc
-  let a : X → I → Bool := fun x i => decide (x ∈ i.1.1)
-  let b : Y → I → Bool := fun y i => decide (y ∉ i.1.2)
+  let a : X → I → Bool := fun x i => decide (x ∈ i.val.fst)
+  let b : Y → I → Bool := fun y i => decide (y ∉ i.val.snd)
   let val : X ⊕ Y → I → Bool := Sum.elim a b
   let f : X ⊕ Y → Bool := Sum.elim (fun _ => true) (fun _ => false)
   set m₁ := 3 * Nat.clog 2 (k ^ 2)
@@ -327,7 +319,6 @@ theorem exists_solves_depth_le [Fintype X] [Fintype Y] [Fintype Z] [Nonempty X] 
   have hk' : (k : ℝ) ≠ 0 := by exact_mod_cast hk.ne'
   obtain ⟨V, hV⟩ := exists_forall_majTree_majTree_eq (w := w) (fun _ => ENNReal.toReal_nonneg)
     (Cslib.Probability.PMF.sum_toReal Λ') Finset.univ val f (ε := ((k : ℝ) ^ 2)⁻¹ / 4)
-    (by positivity)
     (fun z _ => by
       rcases z with x | y
       · simp only [val, f, a, Sum.elim_inl, ne_eq, decide_eq_true_eq]
@@ -346,15 +337,15 @@ theorem exists_solves_depth_le [Fintype X] [Fintype Y] [Fintype Z] [Nonempty X] 
           exact mul_le_mul_of_nonneg_right this (by positivity))
     (by
       rw [Finset.card_univ]
-      calc Fintype.card (X ⊕ Y) ≤ 2 ^ Nat.clog 2 (Fintype.card (X ⊕ Y)) :=
-            Nat.le_pow_clog one_lt_two _
-        _ ≤ 2 ^ 2 ^ m₂ := Nat.pow_le_pow_right two_pos (Nat.le_pow_clog one_lt_two _))
+      have := Nat.le_pow_clog one_lt_two (Nat.clog 2 (Fintype.card (X ⊕ Y)))
+      nat_log)
   have hleaf (i : I) (x : X) (y : Y) (hx : a x i = true) (hy : b y i = false) :
       R x y ((rep i).protocol.run x y) := by
     simp only [a, b, decide_eq_true_eq, decide_eq_false_iff_not, not_not] at hx hy
     have h := hrep i
-    exact (rep i).solves x (by rw [show (rep i).alice = i.1.1 from congrArg Prod.fst h]; exact hx)
-      y (by rw [show (rep i).bob = i.1.2 from congrArg Prod.snd h]; exact hy)
+    have ha : (rep i).alice = i.val.fst := congrArg Prod.fst h
+    have hb : (rep i).bob = i.val.snd := congrArg Prod.snd h
+    exact (rep i).solves x (ha.symm ▸ hx) y (hb.symm ▸ hy)
   let inner : (Fin (3 ^ (m₁ + 1)) → I) → Protocol X Y Z := walk (fun i => (rep i).protocol) a b
     (m₁ + 1)
   refine ⟨walk inner (fun x U => majTree (m₁ + 1) (a x ∘ U))
@@ -372,15 +363,9 @@ theorem exists_solves_depth_le [Fintype X] [Fintype Y] [Fintype Z] [Nonempty X] 
 /-- The additive term of Theorem 1.2 in terms of `k` and an `n` with `|X|, |Y| ≤ 2ⁿ`. -/
 private theorem three_mul_levels_le {N n : ℕ} (hN : N ≤ 2 ^ (n + 1)) (k : ℕ) :
     3 * levels k N ≤ 18 * Nat.clog 2 k + 3 * Nat.clog 2 (n + 1) + 3 := by
-  have hk : Nat.clog 2 (k ^ 2) ≤ 2 * Nat.clog 2 k := by
-    refine Nat.clog_le_of_le_pow ?_
-    rw [pow_mul, sq]
-    have := Nat.le_pow_clog one_lt_two k
-    rw [show (2 : ℕ) ^ 2 = 4 from rfl] at *
-    calc k * k ≤ 2 ^ Nat.clog 2 k * 2 ^ Nat.clog 2 k := Nat.mul_le_mul this this
-      _ = 4 ^ Nat.clog 2 k := by rw [← mul_pow]; norm_num
-  have hN' : Nat.clog 2 (Nat.clog 2 N) ≤ Nat.clog 2 (n + 1) :=
-    Nat.clog_mono_right 2 (Nat.clog_le_of_le_pow hN)
+  have hk : Nat.clog 2 (k ^ 2) ≤ 2 * Nat.clog 2 k := by nat_log
+  have : Nat.clog 2 N ≤ n + 1 := by nat_log
+  have hN' : Nat.clog 2 (Nat.clog 2 N) ≤ Nat.clog 2 (n + 1) := by nat_log
   unfold levels
   omega
 

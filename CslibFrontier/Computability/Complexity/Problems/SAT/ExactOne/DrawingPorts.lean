@@ -40,6 +40,7 @@ These finite collar-selection and geometric indexing proofs are original.
 namespace Cslib.Complexity.SAT.ExactOne
 
 open Cslib.Logic.PL Orthogonal
+open Graph.OrthogonalDrawing
 
 /-- Collar sides are numbered left, right, bottom, top. -/
 def sideDirection (s : Fin 4) : Point :=
@@ -68,12 +69,12 @@ def portsMatch (n : Fin 4) (a b c : Fin 4) (s : PortAssignment) : Bool :=
 /-- Matching constrains exactly the indexed ports that are present in the source clause. -/
 theorem portsMatch_iff (n : Fin 4) (a b c : Fin 4) (s : PortAssignment) :
     portsMatch n a b c s = true ↔
-      ∀ j : Fin 3, j.val < n.val → s.side j = PortAssignment.side (a, b, c) j := by
+      ∀ j : Fin 3, j.val < n.val → s.side j = PortAssignment.side ⟨a, b, c⟩ j := by
   fin_cases n <;> simp [portsMatch, Fin.forall_fin_succ, PortAssignment.side, and_assoc]
 
 /-- Select the first ordered collar assignment extending the present source exits. -/
 def choosePorts (n : Fin 4) (a b c : Fin 4) : PortAssignment :=
-  (collarAssignments.find? (portsMatch n a b c)).getD (0, 1, 2)
+  (collarAssignments.find? (portsMatch n a b c)).getD ⟨0, 1, 2⟩
 
 /-- A partial source assignment needs pairwise distinct exits exactly at its present positions. -/
 def PresentDirectionsDistinct (n : Fin 4) (a b c : Fin 4) : Prop :=
@@ -94,12 +95,12 @@ theorem choosePorts_spec (n : Fin 4) (a b c : Fin 4)
 /-- Each prescribed exit is retained by the selected collar assignment. -/
 theorem choosePorts_matches (n : Fin 4) (a b c : Fin 4)
     (h : PresentDirectionsDistinct n a b c) (j : Fin 3) (hj : j.val < n.val) :
-    (choosePorts n a b c).side j = PortAssignment.side (a, b, c) j :=
+    (choosePorts n a b c).side j = PortAssignment.side ⟨a, b, c⟩ j :=
   (portsMatch_iff n a b c _).mp (choosePorts_spec n a b c h).2 j hj
 
 /-- A literal position identifies its own incidence, including repeated literals. -/
 def sourceOccurrence (φ : CNF ℕ) (i j : ℕ) : Occurrence ℕ :=
-  (i, j, (φ.getD i []).getD j (0, true))
+  ⟨i, j, (φ.getD i []).getD j (0, true)⟩
 
 /-- The actual source edge position of a clause/literal occurrence. -/
 def sourceEdgeIndex (φ : CNF ℕ) (i j : ℕ) : ℕ :=
@@ -122,14 +123,14 @@ theorem sourceOccurrence_mem (φ : CNF ℕ) {i j : ℕ} (hi : i < φ.length)
 
 /-- Every actual source occurrence has a valid incidence-list index. -/
 theorem sourceEdgeIndex_lt (φ : CNF ℕ) {i j : ℕ} (hi : i < φ.length)
-    (hj : j < φ[i].length) : sourceEdgeIndex φ i j < (SAT.incidenceGraph φ).2.length := by
+    (hj : j < φ[i].length) : sourceEdgeIndex φ i j < (SAT.incidenceGraph φ).edges.length := by
   have h := List.idxOf_lt_length_of_mem (sourceOccurrence_mem φ hi hj)
   simpa only [sourceEdgeIndex, SAT.incidenceGraph, List.length_map] using h
 
 /-- Source edge lookup recovers the actual variable and clause endpoints. -/
 theorem sourceEdgeIndex_edge (φ : CNF ℕ) {i j : ℕ} (hi : i < φ.length)
     (hj : j < φ[i].length) :
-    (SAT.incidenceGraph φ).2.getD (sourceEdgeIndex φ i j) (0, 0) =
+    (SAT.incidenceGraph φ).edges.getD (sourceEdgeIndex φ i j) (0, 0) =
       (φ.distinctVars.idxOf φ[i][j].1, φ.distinctVars.length + i) := by
   have hm := sourceOccurrence_mem φ hi hj
   have hindex := List.idxOf_lt_length_of_mem hm
@@ -145,7 +146,7 @@ theorem sourceEdgeIndex_ne (φ : CNF ℕ) {i j k : ℕ} (hi : i < φ.length)
     sourceEdgeIndex φ i j ≠ sourceEdgeIndex φ i k := by
   intro he
   have he' := (List.idxOf_inj (sourceOccurrence_mem φ hi hj)).mp he
-  exact hjk (congrArg (fun o : Occurrence ℕ => o.2.1) he')
+  exact hjk (congrArg (fun o : Occurrence ℕ => o.pos) he')
 
 /-- Actual source literal exits at the same clause have distinct collar sides. -/
 theorem literalSide_ne {φ : CNF ℕ} {d : Graph.OrthogonalDrawing}

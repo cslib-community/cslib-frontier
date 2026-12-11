@@ -7,16 +7,12 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Probability.Hellinger
-public import CslibFrontier.Probability.IID
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -277,8 +273,7 @@ theorem sum_mul_birgeWeight_le [Fintype α] (p q₀ q₁ : _root_.PMF α) :
       rw [← Finset.sum_div, Finset.sum_add_distrib, sum_toReal, sum_toReal]
       norm_num
     have hhell : ∑ x : α, (a x - b x) ^ 2 / 8 = hellingerSq q₀ q₁ / 4 := by
-      rw [← Finset.sum_div, hellingerSq_eq_sum]
-      ring
+      sum_ring [hellingerSq_eq_sum]
     rw [Finset.sum_add_distrib, hzero, add_zero, Finset.sum_sub_distrib, hone, hhell] at hsum
     exact hsum
   have hterm1 :
@@ -289,10 +284,7 @@ theorem sum_mul_birgeWeight_le [Fintype α] (p q₀ q₁ : _root_.PMF α) :
         (sq_nonneg _)
     calc ∑ x : α, (u x - a x) ^ 2 * (w x - 1)
         ≤ ∑ x : α, (Real.sqrt 2 - 1) * (u x - a x) ^ 2 := Finset.sum_le_sum fun x _ => hpt x
-      _ = (Real.sqrt 2 - 1) * (2 * hellingerSq p q₀) := by
-          rw [← Finset.mul_sum, hellingerSq_eq_sum]
-          ring
-      _ = 2 * (Real.sqrt 2 - 1) * hellingerSq p q₀ := by ring
+      _ = 2 * (Real.sqrt 2 - 1) * hellingerSq p q₀ := by sum_ring [hellingerSq_eq_sum]
   have hterm2 :
       ∑ x : α, 2 * a x * (u x - a x) * (w x - 1) ≤
         2 * hellingerDist p q₀ * hellingerDist q₀ q₁ := by
@@ -308,8 +300,6 @@ theorem sum_mul_birgeWeight_le [Fintype α] (p q₀ q₁ : _root_.PMF α) :
               (mul_abs_birgeScalar_sub_one_le (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))
               (by positivity)
         _ = |u x - a x| * |a x - b x| := by ring
-    have hcs := Finset.sum_mul_sq_le_sq_mul_sq (Finset.univ : Finset α)
-      (fun x => |u x - a x|) (fun x => |a x - b x|)
     have h1 : ∑ x : α, |u x - a x| ^ 2 = 2 * hellingerSq p q₀ := by
       simp_rw [sq_abs]
       rw [hellingerSq_eq_sum]
@@ -318,38 +308,18 @@ theorem sum_mul_birgeWeight_le [Fintype α] (p q₀ q₁ : _root_.PMF α) :
       simp_rw [sq_abs]
       rw [hellingerSq_eq_sum]
       ring
-    rw [h1, h2] at hcs
-    have hsqrt : ∑ x : α, |u x - a x| * |a x - b x| ≤
-        2 * hellingerDist p q₀ * hellingerDist q₀ q₁ := by
-      refine le_of_sq_le_sq ?_
-        (mul_nonneg (mul_nonneg (by norm_num) (hellingerDist_nonneg _ _))
-          (hellingerDist_nonneg _ _))
-      calc (∑ x : α, |u x - a x| * |a x - b x|) ^ 2
-          ≤ (2 * hellingerSq p q₀) * (2 * hellingerSq q₀ q₁) := hcs
-        _ = (2 * hellingerDist p q₀ * hellingerDist q₀ q₁) ^ 2 := by
-            rw [← hellingerDist_sq p q₀, ← hellingerDist_sq q₀ q₁]
-            ring
-    exact (Finset.sum_le_sum fun x _ => hpt x).trans hsqrt
+    refine (Finset.sum_le_sum fun x _ => hpt x).trans
+      ((Real.sum_mul_le_sqrt_mul_sqrt _ _ _).trans_eq ?_)
+    rw [h1, h2, Real.sqrt_mul zero_le_two, Real.sqrt_mul zero_le_two,
+      hellingerDist_eq_sqrt_hellingerSq, hellingerDist_eq_sqrt_hellingerSq]
+    linear_combination (Real.sqrt (hellingerSq p q₀) * Real.sqrt (hellingerSq q₀ q₁)) *
+      Real.mul_self_sqrt (zero_le_two : (0 : ℝ) ≤ 2)
   have hdiff_eq :
-      ∑ x : α, (p x).toReal * w x - ∑ x : α, (q₀ x).toReal * w x =
-        ∑ x : α, (u x - a x) ^ 2 * (w x - 1) +
-          ∑ x : α, 2 * a x * (u x - a x) * (w x - 1) := by
-    have hsum0 : ∑ x : α, ((p x).toReal - (q₀ x).toReal) = 0 := by
-      rw [Finset.sum_sub_distrib, sum_toReal, sum_toReal, sub_self]
-    have hpt (x : α) :
-        (p x).toReal * w x - (q₀ x).toReal * w x - ((p x).toReal - (q₀ x).toReal) =
-          (u x - a x) ^ 2 * (w x - 1) + 2 * a x * (u x - a x) * (w x - 1) := by
-      rw [← hu2 x, ← ha2 x]
-      ring
-    rw [← Finset.sum_sub_distrib]
-    calc ∑ x : α, ((p x).toReal * w x - (q₀ x).toReal * w x)
-        = ∑ x : α, ((p x).toReal * w x - (q₀ x).toReal * w x) -
-            ∑ x : α, ((p x).toReal - (q₀ x).toReal) := by rw [hsum0, sub_zero]
-      _ = ∑ x : α, ((p x).toReal * w x - (q₀ x).toReal * w x -
-            ((p x).toReal - (q₀ x).toReal)) := (Finset.sum_sub_distrib _ _).symm
-      _ = ∑ x : α, ((u x - a x) ^ 2 * (w x - 1) + 2 * a x * (u x - a x) * (w x - 1)) := by
-          simp_rw [hpt]
-      _ = _ := Finset.sum_add_distrib
+      ∑ x : α, (p x).toReal * w x = ∑ x : α, (q₀ x).toReal * w x +
+        ∑ x : α, (u x - a x) ^ 2 * (w x - 1) + ∑ x : α, 2 * a x * (u x - a x) * (w x - 1) +
+          (∑ x : α, (p x).toReal - ∑ x : α, (q₀ x).toReal) := by
+    sum_ring [← hu2, ← ha2]
+  rw [sum_toReal, sum_toReal] at hdiff_eq
   linarith
 
 /-- Robust Hellinger-ball drift bound: whenever `10 * hellingerDist p q₀ ≤ hellingerDist q₀ q₁`,
@@ -412,7 +382,7 @@ private theorem toOuterMeasure_iid_birgeWeight_ge_one_le_exp [Finite α]
         toOuterMeasure_iid_birgeWeight_ge_one_le p q₀ q₁ n
     _ ≤ Real.exp (-hellingerSq q₀ q₁ / 25) ^ n := pow_le_pow_left₀ hsum_nonneg hexp_base n
     _ = Real.exp (-(n : ℝ) * hellingerSq q₀ q₁ / 25) := by
-        rw [← Real.exp_nat_mul]
+        rw [← Real.exp_natCast_mul]
         congr 1
         ring
 
@@ -513,12 +483,7 @@ theorem scheffeSet_sub_eq_dist (q₀ q₁ : _root_.PMF α) :
     (q₀.toOuterMeasure (scheffeSet q₀ q₁ : Set α)).toReal -
         (q₁.toOuterMeasure (scheffeSet q₀ q₁ : Set α)).toReal =
       dist q₀ q₁ := by
-  classical
-  rw [toOuterMeasure_apply_toReal, toOuterMeasure_apply_toReal, dist_eq_sum_filter_lt]
-  simp only [← Finset.sum_sub_distrib, Finset.mem_coe, scheffeSet, Finset.mem_filter,
-    Finset.mem_univ, true_and, Finset.sum_filter]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  split_ifs <;> simp
+  simpa [scheffeSet] using (dist_eq_toOuterMeasure_toReal_sub q₀ q₁).symm
 
 end ScheffeBasic
 
@@ -548,80 +513,53 @@ section ScheffeHoeffding
 
 variable [Finite α] [DecidableEq α]
 
-omit [Finite α] [DecidableEq α] in
-private theorem toOuterMeasure_empiricalMass_tail_le (p : _root_.PMF α) (n : ℕ) (γ : ℝ)
-    (P S : (Fin n → α) → Prop)
-    (hiff : 0 < n → ∀ x : Fin n → α, P x ↔ S x)
-    (hpi : 0 < n →
-      ((iid p n).toOuterMeasure {x | S x}).toReal ≤
-        Real.exp (-2 * ((n : ℝ) * γ) ^ 2 / (↑(Fintype.card (Fin n)) * (1 : ℝ) ^ 2))) :
-    ((iid p n).toOuterMeasure {x | P x}).toReal ≤ Real.exp (-2 * (n : ℝ) * γ ^ 2) := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · refine (toOuterMeasure_toReal_le_one _ _).trans_eq ?_
-    simp
-  have hevent : {x : Fin n → α | P x} = {x : Fin n → α | S x} := by
-    ext x
-    exact hiff hn x
-  rw [hevent]
-  exact (hpi hn).trans_eq (by
-    have hnR : (0 : ℝ) < n := Nat.cast_pos.mpr hn
-    rw [Fintype.card_fin]
-    congr 1
-    field_simp)
-
-/-- Lower-tail Hoeffding concentration for `empiricalMass A x`. -/
-theorem toOuterMeasure_empiricalMass_le_sub_le (p : _root_.PMF α) (A : Finset α) (n : ℕ)
-    {γ : ℝ} (hγ : 0 ≤ γ) :
+/-- Lower-tail Hoeffding concentration for `empiricalMass A x` with positive sample size `0 < n`.
+-/
+theorem toOuterMeasure_empiricalMass_le_sub_le (p : _root_.PMF α) (A : Finset α) {n : ℕ}
+    (hn : 0 < n) {γ : ℝ} (hγ : 0 ≤ γ) :
     ((iid p n).toOuterMeasure
       {x | empiricalMass A x ≤ (p.toOuterMeasure (A : Set α)).toReal - γ}).toReal ≤
         Real.exp (-2 * (n : ℝ) * γ ^ 2) := by
   let := Fintype.ofFinite α
-  refine toOuterMeasure_empiricalMass_tail_le p n γ _
-    (fun x => ∑ i : Fin n, (if x i ∈ A then (1 : ℝ) else 0) ≤
-      n * (p.toOuterMeasure (A : Set α)).toReal - n * γ)
-    (fun hn x => by
-      have hnR : (0 : ℝ) < n := Nat.cast_pos.mpr hn
-      simp only [empiricalMass, div_le_iff₀ hnR]
-      constructor <;> intro hx <;> linarith)
-    fun hn => ?_
-  have hnR : (0 : ℝ) < n := Nat.cast_pos.mpr hn
-  have h := pi_sum_le_mean_sub (fun _ : Fin n => p) (fun _ a => if a ∈ A then (1 : ℝ) else 0)
-    (bound := 1) (ε := n * γ) zero_le_one (empiricalMass_hoeffding_prep p A n)
-    (mul_nonneg hnR.le hγ)
-  rwa [sum_indicator_mean, ← iid_eq_pi] at h
+  have h := pi_sum_le_mean_sub_card_mul (fun _ : Fin n => p)
+    (fun _ a => if a ∈ A then (1 : ℝ) else 0) (empiricalMass_hoeffding_prep p A n) hγ
+  rw [Fintype.card_fin, sum_indicator_mean, ← iid_eq_pi] at h
+  have hevent : {x : Fin n → α | empiricalMass A x ≤ (p.toOuterMeasure (A : Set α)).toReal - γ} =
+      {x | ∑ j : Fin n, (if x j ∈ A then (1 : ℝ) else 0) ≤
+        n * (p.toOuterMeasure (A : Set α)).toReal - n * γ} := Set.ext fun x => by
+    simp only [Set.mem_ofPred_eq, empiricalMass, div_le_iff₀ (Nat.cast_pos.mpr hn : (0 : ℝ) < n)]
+    exact ⟨fun hx => by linarith, fun hx => by linarith⟩
+  rwa [hevent]
 
-/-- Upper-tail Hoeffding concentration for `empiricalMass A x`. -/
-theorem toOuterMeasure_add_le_empiricalMass_le (p : _root_.PMF α) (A : Finset α) (n : ℕ)
-    {γ : ℝ} (hγ : 0 ≤ γ) :
+/-- Upper-tail Hoeffding concentration for `empiricalMass A x` with positive sample size `0 < n`.
+-/
+theorem toOuterMeasure_add_le_empiricalMass_le (p : _root_.PMF α) (A : Finset α) {n : ℕ}
+    (hn : 0 < n) {γ : ℝ} (hγ : 0 ≤ γ) :
     ((iid p n).toOuterMeasure
       {x | (p.toOuterMeasure (A : Set α)).toReal + γ ≤ empiricalMass A x}).toReal ≤
         Real.exp (-2 * (n : ℝ) * γ ^ 2) := by
   let := Fintype.ofFinite α
-  refine toOuterMeasure_empiricalMass_tail_le p n γ _
-    (fun x => n * (p.toOuterMeasure (A : Set α)).toReal + n * γ ≤
-      ∑ i : Fin n, (if x i ∈ A then (1 : ℝ) else 0))
-    (fun hn x => by
-      have hnR : (0 : ℝ) < n := Nat.cast_pos.mpr hn
-      simp only [empiricalMass, le_div_iff₀ hnR]
-      constructor <;> intro hx <;> linarith)
-    fun hn => ?_
-  have hnR : (0 : ℝ) < n := Nat.cast_pos.mpr hn
-  have h := pi_sum_ge_mean_add (fun _ : Fin n => p) (fun _ a => if a ∈ A then (1 : ℝ) else 0)
-    (bound := 1) (ε := n * γ) zero_le_one (empiricalMass_hoeffding_prep p A n)
-    (mul_nonneg hnR.le hγ)
-  rwa [sum_indicator_mean, ← iid_eq_pi] at h
+  have h := pi_sum_ge_mean_add_card_mul (fun _ : Fin n => p)
+    (fun _ a => if a ∈ A then (1 : ℝ) else 0) (empiricalMass_hoeffding_prep p A n) hγ
+  rw [Fintype.card_fin, sum_indicator_mean, ← iid_eq_pi] at h
+  have hevent : {x : Fin n → α | (p.toOuterMeasure (A : Set α)).toReal + γ ≤ empiricalMass A x} =
+      {x | n * (p.toOuterMeasure (A : Set α)).toReal + n * γ ≤
+        ∑ j : Fin n, (if x j ∈ A then (1 : ℝ) else 0)} := Set.ext fun x => by
+    simp only [Set.mem_ofPred_eq, empiricalMass, le_div_iff₀ (Nat.cast_pos.mpr hn : (0 : ℝ) < n)]
+    exact ⟨fun hx => by linarith, fun hx => by linarith⟩
+  rwa [hevent]
 
-/-- Two-sided Hoeffding concentration for `empiricalMass A x`:
+/-- Two-sided Hoeffding concentration for `empiricalMass A x` with positive sample size `0 < n`:
 `P^{\otimes n}(γ ≤ |empiricalMass A x - p(A)|) ≤ 2 * Real.exp (-2 * n * γ ^ 2)`. -/
-theorem abs_empiricalMass_sub_ge_le (p : _root_.PMF α) (A : Finset α) (n : ℕ)
+theorem abs_empiricalMass_sub_ge_le (p : _root_.PMF α) (A : Finset α) {n : ℕ} (hn : 0 < n)
     {γ : ℝ} (hγ : 0 ≤ γ) :
     ((iid p n).toOuterMeasure
       {x | γ ≤ |empiricalMass A x - (p.toOuterMeasure (A : Set α)).toReal|}).toReal ≤
         2 * Real.exp (-2 * (n : ℝ) * γ ^ 2) := by
   refine (toOuterMeasure_abs_sub_ge_toReal_le (iid p n) (empiricalMass A)
     (p.toOuterMeasure (A : Set α)).toReal γ).trans ?_
-  linarith [toOuterMeasure_add_le_empiricalMass_le p A n hγ,
-    toOuterMeasure_empiricalMass_le_sub_le p A n hγ]
+  linarith [toOuterMeasure_add_le_empiricalMass_le p A hn hγ,
+    toOuterMeasure_empiricalMass_le_sub_le p A hn hγ]
 
 end ScheffeHoeffding
 
@@ -661,25 +599,27 @@ private theorem le_scheffeTest_mid {p q₀ q₁ : _root_.PMF α} {γ : ℝ}
     (scheffeSet q₀ q₁ : Set α))).2
   linarith
 
-/-- Robust Type-I bound for `scheffeTest`: under any `p` with `dist p q₀ + γ ≤ dist q₀ q₁ / 2`,
-the probability of outputting `false` is at most `Real.exp (-2 * n * γ ^ 2)`. -/
+/-- Robust Type-I bound for `scheffeTest` with positive sample size `0 < n`: under any `p` with
+`dist p q₀ + γ ≤ dist q₀ q₁ / 2`, the probability of outputting `false` is at most
+`Real.exp (-2 * n * γ ^ 2)`. -/
 theorem scheffeTest_false_le {p q₀ q₁ : _root_.PMF α} {γ : ℝ} (hγ : 0 ≤ γ)
-    (hsep : dist p q₀ + γ ≤ dist q₀ q₁ / 2) (n : ℕ) :
+    (hsep : dist p q₀ + γ ≤ dist q₀ q₁ / 2) {n : ℕ} (hn : 0 < n) :
     ((iid p n).toOuterMeasure {x | scheffeTest q₀ q₁ x = false}).toReal ≤
       Real.exp (-2 * (n : ℝ) * γ ^ 2) := by
   refine (toOuterMeasure_toReal_mono _ fun x hx => ?_).trans
-    (toOuterMeasure_empiricalMass_le_sub_le p (scheffeSet q₀ q₁) n hγ)
+    (toOuterMeasure_empiricalMass_le_sub_le p (scheffeSet q₀ q₁) hn hγ)
   simp only [Set.mem_ofPred_eq, scheffeTest, decide_eq_false_iff_not, not_le] at hx
   exact hx.le.trans (scheffeTest_mid_sub_le hsep)
 
-/-- Robust Type-II bound for `scheffeTest`: under any `p` with `dist p q₁ + γ ≤ dist q₀ q₁ / 2`,
-the probability of outputting `true` is at most `Real.exp (-2 * n * γ ^ 2)`. -/
+/-- Robust Type-II bound for `scheffeTest` with positive sample size `0 < n`: under any `p` with
+`dist p q₁ + γ ≤ dist q₀ q₁ / 2`, the probability of outputting `true` is at most
+`Real.exp (-2 * n * γ ^ 2)`. -/
 theorem scheffeTest_true_le {p q₀ q₁ : _root_.PMF α} {γ : ℝ} (hγ : 0 ≤ γ)
-    (hsep : dist p q₁ + γ ≤ dist q₀ q₁ / 2) (n : ℕ) :
+    (hsep : dist p q₁ + γ ≤ dist q₀ q₁ / 2) {n : ℕ} (hn : 0 < n) :
     ((iid p n).toOuterMeasure {x | scheffeTest q₀ q₁ x = true}).toReal ≤
       Real.exp (-2 * (n : ℝ) * γ ^ 2) := by
   refine (toOuterMeasure_toReal_mono _ fun x hx => ?_).trans
-    (toOuterMeasure_add_le_empiricalMass_le p (scheffeSet q₀ q₁) n hγ)
+    (toOuterMeasure_add_le_empiricalMass_le p (scheffeSet q₀ q₁) hn hγ)
   simp only [Set.mem_ofPred_eq, scheffeTest, decide_eq_true_eq] at hx
   exact (le_scheffeTest_mid hsep).trans hx
 

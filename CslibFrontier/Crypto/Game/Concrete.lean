@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
+import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
 
 /-!
 # Resource-indexed concrete security of Boolean experiments
@@ -30,9 +30,9 @@ This module provides:
 * algebra and game-hopping combinators (`.refl`, `.symm`, `.trans`, `.mono`, `.of_within`,
   `.hybrid`, `.hybrid_const`) and concrete reduction transfer
   (`IndistinguishableWithin.of_reduction`, `SuccWithin.of_reduction`);
-* standard resource predicates `WithinQueries`, `WithinTime`, `WithinTimeUpTo`, `WithinOracleTime`,
-  and `WithinTimeAndQueries` built on plain halting `ComputesInTime` and `ComputesOracleInTime`,
-  together with exact equivalences against global step schedules;
+* standard resource predicates `WithinQueries`, `WithinAllQueries`, `WithinTime`, `WithinTimeUpTo`,
+  `WithinOracleTime`, and `WithinTimeAndQueries` built on plain halting `ComputesInTime` and
+  `ComputesOracleInTime`, together with exact equivalences against global step schedules;
 * concrete-to-asymptotic bridges (`IndistinguishableWithin.indistinguishable`,
   `Game.Indistinguishable.of_queryBounded`, `of_queryBounded_real`, `of_queryBounded_reduction`,
   `of_timeBounded`, and `of_timeAndQueryBounded`) eliminating manual polynomial schedule unpacking.
@@ -41,20 +41,22 @@ This module provides:
 
 * `Cslib.Crypto.Game.IndistinguishableWithin`: resource-indexed concrete advantage bound.
 * `Cslib.Crypto.Game.SuccWithin`: resource-indexed concrete success-probability bound.
-* `Cslib.Crypto.Game.WithinQueries`, `Cslib.Crypto.Game.WithinTime`,
-  `Cslib.Crypto.Game.WithinTimeUpTo`, `Cslib.Crypto.Game.WithinOracleTime`,
-  `Cslib.Crypto.Game.WithinTimeAndQueries`: concrete query, halting-time, and `(t, q)` adversary
-  predicates.
+* `Cslib.Crypto.Game.WithinQueries`, `Cslib.Crypto.Game.WithinAllQueries`,
+  `Cslib.Crypto.Game.WithinTime`, `Cslib.Crypto.Game.WithinTimeUpTo`,
+  `Cslib.Crypto.Game.WithinOracleTime`, `Cslib.Crypto.Game.WithinTimeAndQueries`: concrete
+  query, halting-time, and `(t, q)` adversary predicates.
 
 ## Main results
 
-* `Cslib.Probability.IsOraclePPT.exists_computable_queryBound`: extract a unary polynomial-time
-  computable, polynomially bounded query schedule from `IsOraclePPT`.
 * `Cslib.Crypto.Game.IndistinguishableWithin.of_reduction`,
   `Cslib.Crypto.Game.SuccWithin.of_reduction`: transfer concrete security across resource-mapping
   reductions.
 * `Cslib.Crypto.Game.IndistinguishableWithin.hybrid`, `.hybrid_const`: concrete multi-hop triangle
   inequalities.
+* `Cslib.Crypto.Game.IndistinguishableWithin.not_of_lt`,
+  `Cslib.Crypto.Game.SuccWithin.not_of_lt`: refute concrete indistinguishability or
+  success-probability bounds from a single explicit adversary exceeding the budget at some
+  `(n, r)`.
 * `Cslib.Crypto.Game.IndistinguishableWithin.indistinguishable`: general concrete-to-asymptotic
   bridge along polynomial resource schedules.
 * `Cslib.Crypto.Game.Indistinguishable.of_queryBounded`, `.of_queryBounded_real`,
@@ -75,36 +77,6 @@ This module provides:
 
 public section
 
-private theorem choose_two_polynomiallyBounded {Q : ℕ → ℕ} (hQ : Cslib.PolynomiallyBounded Q) :
-    Cslib.PolynomiallyBounded (fun n => (Q n).choose 2) := by
-  refine Cslib.PolynomiallyBounded.mono_of_le (g := fun n => Q n ^ 2) (hQ.pow 2) fun n => ?_
-  change (Q n).choose 2 ≤ Q n ^ 2
-  rw [Nat.choose_two_right, sq]
-  exact (Nat.div_le_self _ 2).trans (Nat.mul_le_mul_left _ (Nat.sub_le _ _))
-
-namespace Cslib.Probability
-
-open Turing.MultiTapeTM
-
-/-- Extract an explicit unary polynomial-time computable, polynomially bounded schedule `Q : ℕ → ℕ`
-bounding both external query counts and request lengths of an `IsOraclePPT` program at
-`n + aux.length`. -/
-theorem IsOraclePPT.exists_computable_queryBound {Operation β : Type} [DecidableEq Operation]
-    {output : β ↪ List Bool} {program : ℕ → List Bool → WordOracleComp Operation β}
-    (h : IsOraclePPT output program) :
-    ∃ Q : ℕ → ℕ, ComputableInPolyTime Q encUnary encUnary ∧ PolynomiallyBounded Q ∧
-      ∀ n aux, (program n aux).IsQueryBounded (Q (n + aux.length)) ∧
-        (program n aux).QueriesSatisfy fun request =>
-          request.2.length ≤ Q (n + aux.length) := by
-  obtain ⟨c, d, hbounds⟩ := h.query_bounds
-  let Q : ℕ → ℕ := fun m => c * (m + 2) ^ d
-  have hcomp : ComputableInPolyTime Q encUnary encUnary := .of_tidy (by unfold Q; polytime)
-  have hpoly : PolynomiallyBounded Q :=
-    (PolynomiallyBounded.const c).mul ((PolynomiallyBounded.id.add (.const 2)).pow d)
-  exact ⟨Q, hcomp, hpoly, hbounds⟩
-
-end Cslib.Probability
-
 namespace Cslib.Crypto.Game
 
 open Cslib.Probability Turing.MultiTapeTM
@@ -114,7 +86,13 @@ open scoped NNReal
 
 /-- Two families of games are concretely `(Within, ε)`-indistinguishable when at every security
 parameter `n` and resource budget `r`, every adversary satisfying `Within n r adversary` has
-distinguishing advantage at most `ε n r`. -/
+distinguishing advantage at most `ε n r`.
+
+Because `adversary` is chosen independently at each `n` and `r`, do not instantiate `Within` with
+asymptotic `IsPPT` or `IsOraclePPT` (which admits an `n`-dependent hardwired machine); for
+computational security, time-based predicates must bound encoded description size (covering both
+control-state count and work-tape count / transition-table size, #5285). Statistical and
+query-only bounds are unaffected. -/
 @[expose] def IndistinguishableWithin {Adversary Resource : Type*}
     (game1 game2 : Adversary → ℕ → Game)
     (Within : ℕ → Resource → Adversary → Prop)
@@ -124,7 +102,13 @@ distinguishing advantage at most `ε n r`. -/
 
 /-- A family of one-sided search or forgery games is concretely `(Within, ε)`-secure when at every
 security parameter `n` and resource budget `r`, every adversary satisfying `Within n r adversary`
-succeeds with probability at most `ε n r`. -/
+succeeds with probability at most `ε n r`.
+
+Because `adversary` is chosen independently at each `n` and `r`, do not instantiate `Within` with
+asymptotic `IsPPT` or `IsOraclePPT` (which admits an `n`-dependent hardwired machine); for
+computational security, time-based predicates must bound encoded description size (covering both
+control-state count and work-tape count / transition-table size, #5285). Statistical and
+query-only bounds are unaffected. -/
 @[expose] def SuccWithin {Adversary Resource : Type*}
     (game : Adversary → ℕ → Game)
     (Within : ℕ → Resource → Adversary → Prop)
@@ -209,17 +193,8 @@ theorem hybrid {Adversary Resource : Type*}
     IndistinguishableWithin (hyb 0) (fun adversary n => hyb (hops n) adversary n) Within
       (fun n r => ∑ i ∈ Finset.range (hops n), stepErr n r i) := by
   intro n r adversary hw
-  have hchain : ∀ k ≤ hops n,
-      advantage (hyb 0 adversary n) (hyb k adversary n) ≤
-        ∑ i ∈ Finset.range k, stepErr n r i := by
-    intro k hk
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      rw [Finset.sum_range_succ]
-      exact (advantage_triangle _ (hyb k adversary n) _).trans
-        (add_le_add (ih (Nat.le_of_succ_le hk)) (hstep n r k hk adversary hw))
-  exact hchain (hops n) le_rfl
+  refine (advantage_hybrid_le_sum (fun i => hyb i adversary n) (hops n)).trans ?_
+  exact Finset.sum_le_sum fun i hi => hstep n r i (Finset.mem_range.mp hi) adversary hw
 
 /-- Concrete `hops n`-step hybrid argument with a uniform per-hop error `δ n r`. -/
 theorem hybrid_const {Adversary Resource : Type*}
@@ -261,9 +236,9 @@ theorem of_reduction {SourceAdversary TargetAdversary SourceResource TargetResou
   exact mul_le_mul_of_nonneg_left (hsource n (mapRes n r) (reduce adversary)
     (hwithin n r adversary hw)) zero_le
 
-/-- **General concrete-to-asymptotic bridge.** If every `Admissible` adversary admits a resource
-schedule `r : ℕ → Resource` in `PolyResource`, and `ε` is negligible along every schedule in
-`PolyResource`, then `IndistinguishableWithin` implies asymptotic `Game.Indistinguishable`. -/
+/-- **General concrete-to-asymptotic bridge.** If every `Admissible` adversary eventually admits a
+resource schedule `r : ℕ → Resource` in `PolyResource`, and `ε` is negligible along every schedule
+in `PolyResource`, then `IndistinguishableWithin` implies asymptotic `Game.Indistinguishable`. -/
 theorem indistinguishable {Adversary Resource : Type*}
     {game1 game2 : Adversary → ℕ → Game}
     {Within : ℕ → Resource → Adversary → Prop}
@@ -272,12 +247,41 @@ theorem indistinguishable {Adversary Resource : Type*}
     (PolyResource : (ℕ → Resource) → Prop)
     (h : IndistinguishableWithin game1 game2 Within ε)
     (hsched : ∀ adversary, Admissible adversary →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ n, Within n (r n) adversary)
+      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ᶠ n in Filter.atTop, Within n (r n) adversary)
     (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun n => ε n (r n))) :
     Indistinguishable game1 game2 Admissible := by
   intro adversary hadm
   obtain ⟨r, hr, hwithin⟩ := hsched adversary hadm
-  exact negligible_of_le (hneg r hr) fun n => h n (r n) adversary (hwithin n)
+  exact negligible_of_eventually_le (hneg r hr) (hwithin.mono fun n hn => h n (r n) adversary hn)
+
+/-- If an adversary `adversary` admissible at `(n, r)` achieves distinguishing advantage strictly
+greater than `ε n r`, then `IndistinguishableWithin` fails. -/
+theorem not_of_lt {Adversary Resource : Type*}
+    {game1 game2 : Adversary → ℕ → Game} {Within : ℕ → Resource → Adversary → Prop}
+    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource) (adversary : Adversary)
+    (hw : Within n r adversary) (hε : ε n r < advantage (game1 adversary n) (game2 adversary n)) :
+    ¬ IndistinguishableWithin game1 game2 Within ε :=
+  fun hind => not_le_of_gt hε (hind n r adversary hw)
+
+/-- If an adversary `adversary` admissible at `(n, r)` separates two real games `real₀`, `real₁`
+with distinguishing advantage strictly greater than `2 * ε n r`, while the corresponding ideal
+games `ideal₀`, `ideal₁` agree at `(adversary, n)`, then no resource-bounded simulator/ideal pair
+can achieve `ε`-indistinguishability for both simultaneously. -/
+theorem not_of_agreeing_ideal_lt {Adversary Resource : Type*}
+    {ideal₀ real₀ ideal₁ real₁ : Adversary → ℕ → Game}
+    {Within : ℕ → Resource → Adversary → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (n : ℕ) (r : Resource) (adversary : Adversary) (hw : Within n r adversary)
+    (hid : ideal₀ adversary n = ideal₁ adversary n)
+    (hε : ε n r + ε n r < advantage (real₀ adversary n) (real₁ adversary n)) :
+    ¬ (IndistinguishableWithin ideal₀ real₀ Within ε ∧
+        IndistinguishableWithin ideal₁ real₁ Within ε) := by
+  rintro ⟨h0, h1⟩
+  have htri : advantage (real₀ adversary n) (real₁ adversary n) ≤ ε n r + ε n r := by
+    refine (advantage_triangle _ (ideal₀ adversary n) _).trans (add_le_add ?_ ?_)
+    · exact (advantage_comm _ _).trans_le (h0 n r adversary hw)
+    · rw [hid]
+      exact h1 n r adversary hw
+  exact not_le_of_gt hε htri
 
 end IndistinguishableWithin
 
@@ -338,26 +342,59 @@ theorem indistinguishable_pure_false {Adversary Resource : Type*}
     (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun n => ε n (r n))) :
     Indistinguishable game (fun _ _ => PMF.pure false) Admissible :=
   ((indistinguishableWithin_pure_false_iff game Within ε).mpr h).indistinguishable
-    PolyResource hsched hneg
+    PolyResource
+    (fun adv hadv =>
+      let ⟨r, hr, hw⟩ := hsched adv hadv
+      ⟨r, hr, Filter.Eventually.of_forall hw⟩)
+    hneg
+
+/-- If an adversary `adversary` admissible at `(n, r)` achieves success probability strictly
+greater than `ε n r`, then `SuccWithin` fails. -/
+theorem not_of_lt {Adversary Resource : Type*}
+    {game : Adversary → ℕ → Game} {Within : ℕ → Resource → Adversary → Prop}
+    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource) (adversary : Adversary)
+    (hw : Within n r adversary) (hε : ε n r < succProbability (game adversary n)) :
+    ¬ SuccWithin game Within ε :=
+  fun hsucc => not_le_of_gt hε (hsucc n r adversary hw)
 
 end SuccWithin
 
 /-! ### Standard query, time, and `(t, q)` concrete resource predicates -/
 
 /-- At parameter `n`, the empty-auxiliary execution `adversary n []` makes at most `q` external
-queries on every path. -/
+queries on every path. It inspects only empty auxiliary input `[]`, leaving `adversary n z`
+unconstrained for `z ≠ []`. -/
 @[expose] def WithinQueries {Query α : Type} {spec : Query → Type}
     (n q : ℕ) (adversary : ℕ → List Bool → ProbOracleComp spec α) : Prop :=
   (adversary n []).IsQueryBounded q
 
 /-- At parameter `n`, `adversary` is realized by a uniform halting fair-coin machine taking at most
-`t` steps on all auxiliary inputs of length at most `auxLen n`. -/
+`t` steps on all auxiliary inputs of length at most `auxLen n`.
+
+Warning: `ComputesInTime` bounds neither control-state count, work-tape count `k`, nor encoded
+description size (#5285); under pointwise `IndistinguishableWithin`/`SuccWithin`, a hardwired
+lookup/trie machine meets `t` once `t` covers reading the encoded input, writing output, and
+halting, collapsing non-trivial computational error bounds (statistical/information-theoretic
+bounds are unaffected). See `AttackResources` (budget record needing caller-supplied size/execution
+certificates, not a `Within` predicate) and quantum `WithinOracleCircuits` (`Within` predicate
+bounding generated `encOracleCircuitDescription` length, excluding static generator code and
+offline generation). -/
 @[expose] def WithinTimeUpTo {β : Type} (output : β ↪ List Bool) (auxLen : ℕ → ℕ)
     (n t : ℕ) (adversary : ℕ → List Bool → ProbComp β) : Prop :=
   ∃ T : ℕ → ℕ → ℕ, (∀ m ≤ auxLen n, T n m ≤ t) ∧ ComputesInTime output T adversary
 
 /-- At parameter `n` on empty auxiliary input `[]`, `adversary` is realized by a uniform halting
-fair-coin machine taking at most `t` steps. -/
+fair-coin machine taking at most `t` steps.
+
+Warning: like `WithinTimeUpTo`, `ComputesInTime` leaves control-state count, work-tape count `k`,
+and encoded description size unbounded (#5285); a hardwired lookup/trie machine meets `t` once `t`
+covers reading the encoded input, writing output, and halting, collapsing non-trivial computational
+error bounds under `IndistinguishableWithin`/`SuccWithin` (statistical/information-theoretic bounds
+are unaffected). Halting realization is still required on all inputs, but `t` is enforced only at
+`[]` (`T n 0 ≤ t`), leaving `t` unenforced on `z ≠ []` (use `WithinTimeUpTo`). `AttackResources` is
+a budget record needing caller-supplied certificates (not a `Within` predicate); quantum
+`WithinOracleCircuits` is a `Within` predicate bounding generated `encOracleCircuitDescription`
+length (excluding static generator code and offline generation). -/
 abbrev WithinTime {β : Type} (output : β ↪ List Bool) :
     ℕ → ℕ → (ℕ → List Bool → ProbComp β) → Prop :=
   WithinTimeUpTo output (fun _ => 0)
@@ -370,14 +407,36 @@ theorem withinTime_iff {β : Type} {output : β ↪ List Bool} {n t : ℕ}
   simp [WithinTime, WithinTimeUpTo]
 
 /-- At parameter `n`, `adversary` is realized by a uniform halting oracle machine taking at most `t`
-steps on all auxiliary inputs of length at most `auxLen n`. -/
+steps on all auxiliary inputs of length at most `auxLen n`.
+
+Warning: `ComputesOracleInTime` bounds neither control-state count, work-tape count `k`, nor
+encoded description size (#5285); under pointwise `IndistinguishableWithin`/`SuccWithin`, a
+hardwired lookup/trie machine meets `t` once `t` covers full I/O (reading the encoded input,
+writing queries at `≤ 1` symbol per ordinary step per channel, `1` `.query` step per submission,
+reading replies, writing output) and halting, collapsing non-trivial computational error bounds
+(statistical and implied `t`-query bounds are unaffected). See `AttackResources` (budget record
+needing caller-supplied size/execution certificates, not a `Within` predicate) and quantum
+`WithinOracleCircuits` (`Within` predicate bounding generated `encOracleCircuitDescription` length,
+excluding static generator code and offline generation). -/
 @[expose] def WithinOracleTimeUpTo {Operation β : Type} [DecidableEq Operation]
     (output : β ↪ List Bool) (auxLen : ℕ → ℕ)
     (n t : ℕ) (adversary : ℕ → List Bool → WordOracleComp Operation β) : Prop :=
   ∃ T : ℕ → ℕ → ℕ, (∀ m ≤ auxLen n, T n m ≤ t) ∧ ComputesOracleInTime output T adversary
 
 /-- At parameter `n` on empty auxiliary input `[]`, `adversary` is realized by a uniform halting
-oracle machine taking at most `t` steps. -/
+oracle machine taking at most `t` steps.
+
+Warning: like `WithinOracleTimeUpTo`, `ComputesOracleInTime` leaves control-state count, work-tape
+count `k`, and encoded description size unbounded (#5285); a hardwired lookup/trie machine meets
+`t` once `t` covers full I/O (reading the encoded input, writing queries at `≤ 1` symbol per
+ordinary step per channel, `1` `.query` step per submission, reading replies, writing output) and
+halting, collapsing non-trivial computational error bounds under
+`IndistinguishableWithin`/`SuccWithin` (statistical and implied empty-aux `t`-query bounds are
+unaffected). Halting realization is still required on all inputs, but `t` is enforced only at `[]`
+(`T n 0 ≤ t`), leaving `t` unenforced on `z ≠ []` (use `WithinOracleTimeUpTo`). `AttackResources`
+is a budget record needing caller-supplied certificates (not a `Within` predicate); quantum
+`WithinOracleCircuits` is a `Within` predicate bounding generated `encOracleCircuitDescription`
+length (excluding static generator code and offline generation). -/
 abbrev WithinOracleTime {Operation β : Type} [DecidableEq Operation]
     (output : β ↪ List Bool) :
     ℕ → ℕ → (ℕ → List Bool → WordOracleComp Operation β) → Prop :=
@@ -393,7 +452,20 @@ theorem withinOracleTime_iff {Operation β : Type} [DecidableEq Operation]
 
 /-- Joint `(t, q)` concrete adversary predicate at parameter `n`: `adversary` is realized by a
 uniform halting oracle machine within `t` steps on `(n, [])` and makes at most `q` external queries
-on `(n, [])`. -/
+on `(n, [])`.
+
+Warning: `ComputesOracleInTime` bounds neither control-state count, work-tape count `k`, nor
+encoded description size (#5285); under pointwise `IndistinguishableWithin`/`SuccWithin`, a
+hardwired lookup/trie machine meets `t` once `t` covers full I/O (reading the encoded input,
+writing queries at `≤ 1` symbol per ordinary step per channel, `1` `.query` step per submission,
+reading replies, writing output) and halting, collapsing non-trivial computational error bounds
+(statistical bounds and query-only bounds on `q` at `[]` are unaffected). The time conjunct
+requires halting realization on all inputs while enforcing `t` only at `[]`, and the query conjunct
+inspects only `adversary n []`, leaving `t` and `q` unenforced on `z ≠ []` (use
+`WithinOracleTimeUpTo` alongside a query bound on `adversary n z`). `AttackResources` is a budget
+record needing caller-supplied size/execution certificates (not a `Within` predicate); quantum
+`WithinOracleCircuits` is a `Within` predicate bounding generated `encOracleCircuitDescription`
+length (excluding static generator code and offline generation). -/
 @[expose] def WithinTimeAndQueries {Operation β : Type} [DecidableEq Operation]
     (output : β ↪ List Bool) (n : ℕ) (r : ℕ × ℕ)
     (adversary : ℕ → List Bool → WordOracleComp Operation β) : Prop :=
@@ -449,6 +521,14 @@ theorem indistinguishableWithin_withinTimeAndQueries_iff {Operation β : Type}
       · exact hT'.isQueryBounded n' []
     simpa [T', Q'] using h T' Q' adversary hT' hQ' n
 
+/-- Input-uniform concrete query admissibility: at parameter `n`, `adversary n input` makes at
+most `q` external queries on every path and every `input : List Bool`. Unlike `WithinQueries`
+(which inspects only `adversary n []`), this constrains `adversary` across all inputs without
+bounding computational runtime. -/
+@[expose] def WithinAllQueries {Query α : Type} {spec : Query → Type}
+    (n q : ℕ) (adversary : ℕ → List Bool → ProbOracleComp spec α) : Prop :=
+  ∀ input : List Bool, (adversary n input).IsQueryBounded q
+
 /-! ### Direct concrete-to-asymptotic bridges for `IsOraclePPT` and `IsPPT` -/
 
 /-- **Query-bounded concrete-to-asymptotic bridge.** If every `Q`-query execution `adversary n []`
@@ -466,7 +546,8 @@ theorem Indistinguishable.of_queryBounded {Operation β : Type} [DecidableEq Ope
   refine IndistinguishableWithin.indistinguishable (Within := WithinQueries) PolynomiallyBounded
     hbound (fun adversary hadversary => ?_) hneg
   obtain ⟨Q, _, hpoly, hQ⟩ := hadversary.exists_computable_queryBound
-  exact ⟨Q, hpoly, fun n => by simpa [WithinQueries] using (hQ n []).1⟩
+  exact ⟨Q, hpoly, Filter.Eventually.of_forall fun n => by
+    simpa [WithinQueries] using (hQ n []).1⟩
 
 /-- Real-valued variant of `Game.Indistinguishable.of_queryBounded`, directly accepting switching
 and collision lemmas stated as `(Game.advantage … : ℝ) ≤ ε n Q`. -/
@@ -496,7 +577,7 @@ theorem Indistinguishable.of_birthday_queryBounded_real {Operation β : Type}
     (fun n Q => (k : ℝ≥0) * (Q.choose 2 : ℝ≥0) * base n) hbound
     fun Q hQ => by
       simpa only [Nat.cast_mul] using hbase.polynomiallyBounded_mul
-        ((PolynomiallyBounded.const k).mul (choose_two_polynomiallyBounded hQ))
+        ((PolynomiallyBounded.const k).mul hQ.choose_two)
 
 /-- General auxiliary-input variant of `Game.Indistinguishable.of_queryBounded` for games invoking
 `adversary n (aux n)` along a polynomially bounded auxiliary word length. -/
@@ -603,7 +684,7 @@ theorem Indistinguishable.of_timeBounded_upTo {β : Type} {output : β ↪ List 
   have hB : PolynomiallyBounded B :=
     (PolynomiallyBounded.const c).mul
       (((PolynomiallyBounded.id.add haux).add (.const 1)).pow d)
-  refine ⟨B, hB, fun n => ⟨T₀, fun m hm => ?_, hcomp⟩⟩
+  refine ⟨B, hB, Filter.Eventually.of_forall fun n => ⟨T₀, fun m hm => ?_, hcomp⟩⟩
   exact (hle (n, m)).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))
 
 /-- **Concrete `(t, ε)` security implies asymptotic `IsPPT` security** on empty auxiliary input. -/
@@ -639,7 +720,7 @@ theorem Indistinguishable.of_timeAndQueryBounded {Operation β : Type} [Decidabl
     (PolynomiallyBounded.const ct).mul ((PolynomiallyBounded.id.add (.const 1)).pow dt)
   have hQ : PolynomiallyBounded Q :=
     (PolynomiallyBounded.const cq).mul ((PolynomiallyBounded.id.add (.const 1)).pow dq)
-  refine ⟨fun n => (T n, Q n), ⟨hT, hQ⟩, fun n => ?_⟩
+  refine ⟨fun n => (T n, Q n), ⟨hT, hQ⟩, Filter.Eventually.of_forall fun n => ?_⟩
   refine ⟨withinOracleTime_iff.mpr ⟨T₀, ?_, hcomp⟩, ?_⟩
   · simpa [T] using hlet (n, 0)
   · exact (hqueries n []).mono (by simpa [Q] using hleq (n, 0))

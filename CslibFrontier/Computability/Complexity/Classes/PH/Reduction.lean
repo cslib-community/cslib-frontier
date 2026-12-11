@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
 public import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Complexity.Classes.PH.Projection
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Complexity.Reduction.Word
+import CslibFrontier.Foundations.Data.List.TakeQuantifiers
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Reduction and bounded-quantifier closure of the polynomial hierarchy
@@ -37,9 +38,19 @@ under universal quantification (`Cslib.Complexity.mem_PiP_of_forall_length`).
   quantification of computed unary polynomial-time length.
 * `Cslib.Complexity.mem_PiP_of_forall_length`: `Πₖ` (`k ≥ 1`) is closed under universal
   quantification of computed unary polynomial-time length.
+* `Cslib.Complexity.mem_PH_of_exists_length`, `Cslib.Complexity.mem_PH_of_forall_length`: `PH` is
+  closed under existential and universal quantification of computed unary polynomial-time length.
+* `Cslib.Complexity.mem_SigmaP_of_exists_append`, `Cslib.Complexity.mem_PiP_of_forall_append`: the
+  same quantifiers on pairs `(a, s)`, extending the word `s` in place, so that nested quantifier
+  blocks stay on one pair type.
+* `Cslib.Complexity.SigmaPHard`, `Cslib.Complexity.SigmaPComplete`,
+  `Cslib.Complexity.PiPHard`, `Cslib.Complexity.PiPComplete`,
+  `Cslib.Complexity.PHHard`, `Cslib.Complexity.PHComplete`: polynomial-time hardness and
+  completeness for `Σₖ`, `Πₖ` and `PH`.
 
 ## References
 
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, web draft 2007][AroraBarak07]
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 * [L. Stockmeyer, *The polynomial-time hierarchy*][Stockmeyer1976]
 -/
@@ -59,24 +70,20 @@ theorem PolyTimeReducible.mem_SigmaP (h : PolyTimeReducible enc encB A B) (hB : 
     A ∈ SigmaP k enc := by
   obtain ⟨f, hf, hAB⟩ := h
   obtain ⟨ps, V, hps, hV, hBV⟩ := hB
-  obtain ⟨q, hq⟩ := ((encoding_length encB).comp hf).polyBounded.exists_polynomial
+  obtain ⟨q, hq⟩ := hf.polyBounded_length.exists_polynomial
   refine ⟨ps.map (·.comp q),
     fun x => V (f x.1, truncateBlocks ps (encB (f x.1)).length (q.eval (enc x.1).length) x.2),
     by simp [hps], ?_, fun a => ?_⟩
-  · have hfst : ComputableInPolyTime (fun x : α × List Bool => f x.1) (encPair enc encBits) encB :=
-      hf.comp (fst enc encBits)
-    exact hV.comp (hfst.prod (computableInPolyTime_truncateBlocks ps
-      ((encoding_length encB).comp hfst)
-      ((unary_eval q).comp ((encoding_length enc).comp (fst enc encBits)))
-      (snd enc encBits)))
+  · have _ := @computableInPolyTime_truncateBlocks
+    polytime
   · rw [hAB a, hBV (f a)]
     simp only [List.map_map, Function.comp_def, Polynomial.eval_comp]
     exact (alternation_truncateBlocks (hq a) (P := fun w => V (f a, w) = true)).symm
 
 /-- **`Πₖ` is closed under polynomial-time reductions**, by quantifier duality. -/
 theorem PolyTimeReducible.mem_PiP (h : PolyTimeReducible enc encB A B) (hB : B ∈ PiP k encB) :
-    A ∈ PiP k enc := by
-  simpa using compl_mem_PiP_of_mem_SigmaP (h.compl.mem_SigmaP (compl_mem_SigmaP_of_mem_PiP hB))
+    A ∈ PiP k enc :=
+  compl_mem_SigmaP_iff.mp (h.compl.mem_SigmaP (compl_mem_SigmaP_iff.mpr hB))
 
 /-- **`PH` is closed under polynomial-time reductions.** -/
 theorem PolyTimeReducible.mem_PH (h : PolyTimeReducible enc encB A B) (hB : B ∈ PH encB) :
@@ -89,35 +96,110 @@ for `k ≥ 1`. Cutting certificates to `N y.1` reduces to a fixed polynomial blo
 `Cslib.Complexity.mem_SigmaP_of_exists` merges the quantifier with the first block of `B`. -/
 theorem mem_SigmaP_of_exists_length (hk : 1 ≤ k) {N : α → ℕ}
     (hN : ComputableInPolyTime N enc encUnary) {C : Set (α × List Bool)}
-    (hC : C ∈ SigmaP k (encPair enc encBits)) :
+    (hC : C ∈ SigmaP k (encProd enc encBits)) :
     {a | ∃ w : List Bool, w.length = N a ∧ (a, w) ∈ C} ∈ SigmaP k enc := by
   obtain ⟨p, hp⟩ := hN.polyBounded.exists_polynomial
-  let C' : Set (α × List Bool) := {y | (y.1, y.2.take (N y.1)) ∈ C}
-  have hred : PolyTimeReducible (encPair enc encBits) (encPair enc encBits) C' C :=
-    ⟨fun y => (y.1, y.2.take (N y.1)),
-      (fst enc encBits).prod (bitsTakeWithInput (snd enc encBits) (hN.comp (fst enc encBits))),
-      fun _ => Iff.rfl⟩
-  convert mem_SigmaP_of_exists hk (hred.mem_SigmaP hC) p using 1
+  convert mem_SigmaP_of_exists hk ((polyTimeReducible_take hN C).mem_SigmaP hC) p using 1
   ext a
-  have hle : N a ≤ p.eval (enc a).length := hp a
-  simp only [Set.mem_ofPred_eq, C']
-  constructor
-  · rintro ⟨u, hu, huC⟩
-    refine ⟨u ++ List.replicate (p.eval (enc a).length - N a) false,
-      by rw [List.length_append, List.length_replicate, hu, Nat.add_sub_cancel' hle], ?_⟩
-    rwa [← hu, List.take_left]
-  · rintro ⟨w, hw, hwC⟩
-    exact ⟨w.take (N a), by rw [List.length_take, hw, Nat.min_eq_left hle], hwC⟩
+  exact (List.exists_length_eq_take_iff (P := fun u => (a, u) ∈ C) (hp a)).symm
 
 /-- **`Πₖ` is closed under universal quantification of computed unary polynomial-time length**,
 for `k ≥ 1`, by quantifier duality from `Cslib.Complexity.mem_SigmaP_of_exists_length`. -/
 theorem mem_PiP_of_forall_length (hk : 1 ≤ k) {N : α → ℕ}
     (hN : ComputableInPolyTime N enc encUnary) {C : Set (α × List Bool)}
-    (hC : C ∈ PiP k (encPair enc encBits)) :
+    (hC : C ∈ PiP k (encProd enc encBits)) :
     {a | ∀ w : List Bool, w.length = N a → (a, w) ∈ C} ∈ PiP k enc := by
   have hex := mem_SigmaP_of_exists_length hk hN (compl_mem_SigmaP_of_mem_PiP hC)
   convert compl_mem_PiP_of_mem_SigmaP hex using 1
   ext a
   simp
+
+/-- **`Σₖ` on pairs is closed under existentially extending the word**, for `k ≥ 1`: if `C` is in
+`Σₖ`, so is the set of `(a, s)` with some `u` of computed length `N (a, s)` and
+`(a, s ++ u) ∈ C`. -/
+theorem mem_SigmaP_of_exists_append (hk : 1 ≤ k) {N : α × List Bool → ℕ}
+    (hN : ComputableInPolyTime N (encProd enc encBits) encUnary) {C : Set (α × List Bool)}
+    (hC : C ∈ SigmaP k (encProd enc encBits)) :
+    {x : α × List Bool | ∃ u : List Bool, u.length = N x ∧ (x.1, x.2 ++ u) ∈ C} ∈
+      SigmaP k (encProd enc encBits) :=
+  mem_SigmaP_of_exists_length hk hN ((polyTimeReducible_append C).mem_SigmaP hC)
+
+/-- **`Πₖ` on pairs is closed under universally extending the word**, for `k ≥ 1`: if `C` is in
+`Πₖ`, so is the set of `(a, s)` with `(a, s ++ u) ∈ C` for every `u` of computed length
+`N (a, s)`. -/
+theorem mem_PiP_of_forall_append (hk : 1 ≤ k) {N : α × List Bool → ℕ}
+    (hN : ComputableInPolyTime N (encProd enc encBits) encUnary) {C : Set (α × List Bool)}
+    (hC : C ∈ PiP k (encProd enc encBits)) :
+    {x : α × List Bool | ∀ u : List Bool, u.length = N x → (x.1, x.2 ++ u) ∈ C} ∈
+      PiP k (encProd enc encBits) :=
+  mem_PiP_of_forall_length hk hN ((polyTimeReducible_append C).mem_PiP hC)
+
+/-- **`PH` is closed under existential quantification of computed unary polynomial-time length.** -/
+theorem mem_PH_of_exists_length {N : α → ℕ} (hN : ComputableInPolyTime N enc encUnary)
+    {C : Set (α × List Bool)} (hC : C ∈ PH (encProd enc encBits)) :
+    {a | ∃ w : List Bool, w.length = N a ∧ (a, w) ∈ C} ∈ PH enc := by
+  obtain ⟨k, hk⟩ := Complexity.mem_PH.mp hC
+  exact SigmaP_subset_PH (k + 1)
+    (mem_SigmaP_of_exists_length (Nat.le_add_left 1 k) hN (SigmaP_subset_SigmaP_succ k hk))
+
+/-- **`PH` is closed under universal quantification of computed unary polynomial-time length.** -/
+theorem mem_PH_of_forall_length {N : α → ℕ} (hN : ComputableInPolyTime N enc encUnary)
+    {C : Set (α × List Bool)} (hC : C ∈ PH (encProd enc encBits)) :
+    {a | ∀ w : List Bool, w.length = N a → (a, w) ∈ C} ∈ PH enc := by
+  obtain ⟨k, hk⟩ := Complexity.mem_PH.mp hC
+  exact PiP_subset_PH (k + 1)
+    (mem_PiP_of_forall_length (Nat.le_add_left 1 k) hN (SigmaP_subset_PiP_succ k hk))
+
+/-! ### Hardness and completeness for `Σₖ`, `Πₖ` and `PH` -/
+
+/-- Every problem in `Σₖ`, with any encoding of its instances, reduces to `B` in polynomial
+time. -/
+abbrev SigmaPHard {β : Type*} (k : ℕ) (encB : β ↪ List Bool) (B : Set β) : Prop :=
+  PolyTimeHard (fun {α} => SigmaP (α := α) k) encB B
+
+/-- `B` is in `Σₖ` and every problem in `Σₖ` reduces to it in polynomial time. -/
+abbrev SigmaPComplete {β : Type} (k : ℕ) (encB : β ↪ List Bool) (B : Set β) : Prop :=
+  PolyTimeComplete (fun {α} => SigmaP (α := α) k) encB B
+
+/-- Every problem in `Πₖ`, with any encoding of its instances, reduces to `B` in polynomial
+time. -/
+abbrev PiPHard {β : Type*} (k : ℕ) (encB : β ↪ List Bool) (B : Set β) : Prop :=
+  PolyTimeHard (fun {α} => PiP (α := α) k) encB B
+
+/-- `B` is in `Πₖ` and every problem in `Πₖ` reduces to it in polynomial time. -/
+abbrev PiPComplete {β : Type} (k : ℕ) (encB : β ↪ List Bool) (B : Set β) : Prop :=
+  PolyTimeComplete (fun {α} => PiP (α := α) k) encB B
+
+/-- Every problem in `PH`, with any encoding of its instances, reduces to `B` in polynomial time
+[Arora and Barak, Claim 5.7][AroraBarak07]. -/
+abbrev PHHard {β : Type*} (encB : β ↪ List Bool) (B : Set β) : Prop :=
+  PolyTimeHard @PH encB B
+
+/-- `B` is in `PH` and every problem in `PH` reduces to it in polynomial time
+[Arora and Barak, Claim 5.7][AroraBarak07]. -/
+abbrev PHComplete {β : Type} (encB : β ↪ List Bool) (B : Set β) : Prop :=
+  PolyTimeComplete @PH encB B
+
+/-- `Σ₁`-hardness coincides with `NP`-hardness. -/
+@[simp]
+theorem sigmaPHard_one_iff {β : Type*} {encB : β ↪ List Bool} {B : Set β} :
+    SigmaPHard 1 encB B ↔ NPHard encB B := by
+  simp only [SigmaPHard, NPHard, PolyTimeHard, HardUnder, SigmaP_one]
+
+/-- `Σ₁`-completeness coincides with `NP`-completeness. -/
+@[simp]
+theorem sigmaPComplete_one_iff : SigmaPComplete 1 encB B ↔ NPComplete encB B := by
+  simp only [SigmaPComplete, NPComplete, PolyTimeComplete, PolyTimeHard, HardUnder, SigmaP_one]
+
+/-- `Π₁`-hardness coincides with `coNP`-hardness. -/
+@[simp]
+theorem piPHard_one_iff {β : Type*} {encB : β ↪ List Bool} {B : Set β} :
+    PiPHard 1 encB B ↔ coNPHard encB B := by
+  simp only [PiPHard, coNPHard, PolyTimeHard, HardUnder, PiP_one_eq_coNP]
+
+/-- `Π₁`-completeness coincides with `coNP`-completeness. -/
+@[simp]
+theorem piPComplete_one_iff : PiPComplete 1 encB B ↔ coNPComplete encB B := by
+  simp only [PiPComplete, coNPComplete, PolyTimeComplete, PolyTimeHard, HardUnder, PiP_one_eq_coNP]
 
 end Cslib.Complexity

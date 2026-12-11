@@ -52,7 +52,7 @@ theorem validPositions_positions (vs scope : List ℕ) :
 
 /-- One index per distinct touched original constraint, in original constraint order. -/
 @[expose] def touched (F : CSP Table ℕ) (vs : List ℕ) : List (Fin F.length) :=
-  (List.finRange F.length).filter fun i => !(positions vs F[i.val].2).isEmpty
+  (List.finRange F.length).filter fun i => !(positions vs F[i.val].scope).isEmpty
 
 /-- A name strictly larger than every old variable. Its computation scans actual occurrences. -/
 @[expose] def freshBase (F : CSP Table ℕ) : ℕ := F.vars.foldr max 0 + 1
@@ -68,26 +68,26 @@ theorem validPositions_positions (vs scope : List ℕ) :
 constraints, including nullary constraints, retain their relation and scope. -/
 @[expose] def constraint (f : OccurrenceLabeling F Bool) (vs : List ℕ)
     (i : Fin F.length) : Constraint Table ℕ :=
-  if (positions vs F[i.val].2).isEmpty then F[i.val]
+  if (positions vs F[i.val].scope).isEmpty then F[i.val]
   else
-    let ps := positions vs F[i.val].2
-    let os := outsidePositions F[i.val].2.length ps
-    (F[i.val].1.contract (localTuple f i) ps,
-      os.map (fun j => F[i.val].2.getD j 0) ++ [connector F i])
+    let ps := positions vs F[i.val].scope
+    let os := outsidePositions F[i.val].scope.length ps
+    ⟨F[i.val].rel.contract (localTuple f i) ps,
+      os.map (fun j => F[i.val].scope.getD j 0) ++ [connector F i]⟩
 
 /-- Executable whole-instance contraction. This keeps every old constraint and appends the
 central exactly-one constraint, even when some old constraints have empty scopes. -/
 @[expose] def contract (f : OccurrenceLabeling F Bool) (vs : List ℕ) : CSP Table ℕ :=
-  List.ofFn (constraint f vs) ++ [(exactlyOne (connectors F vs), connectors F vs)]
+  List.ofFn (constraint f vs) ++ [Constraint.mk (exactlyOne (connectors F vs)) (connectors F vs)]
 
 /-- Ordered outside projections of actual original labels, with supplied connector bits and
 one supplied central row. The buffers retain exactly the old constraint ordering. -/
 @[expose] def transportRows (f : OccurrenceLabeling F Bool) (vs : List ℕ)
     (bits : Fin F.length → Bool) (central : List Bool) : List (List Bool) :=
   List.ofFn (fun i : Fin F.length =>
-    if (positions vs F[i.val].2).isEmpty then localTuple f i
+    if (positions vs F[i.val].scope).isEmpty then localTuple f i
     else project (localTuple f i)
-      (outsidePositions F[i.val].2.length (positions vs F[i.val].2)) ++
+      (outsidePositions F[i.val].scope.length (positions vs F[i.val].scope)) ++
       [bits i]) ++ [central]
 
 /-- The local reference rows of the contracted instance. The central row is honestly one-hot;
@@ -119,14 +119,12 @@ theorem freshBase_gt {v : ℕ} (hv : v ∈ F.vars) : v < freshBase F := by
 theorem connector_not_mem (i : Fin F.length) : connector F i ∉ F.vars := by
   intro hi
   have := freshBase_gt hi
-  simp only [connector] at this
+  unfold connector at this
   omega
 
 /-- Connectors distinguish constraint positions even for identical original constraints. -/
-theorem connector_injective (F : CSP Table ℕ) : Function.Injective (connector F) := by
-  intro i j h
-  apply Fin.ext
-  exact Nat.add_left_cancel h
+theorem connector_injective (F : CSP Table ℕ) : Function.Injective (connector F) :=
+  fun _ _ h => Fin.ext (Nat.add_left_cancel h)
 
 /-- Fresh names lie below one addition of the original constraint count to the scanned name
 bound. The constructor never loops over the interval below this binary bound. -/
@@ -142,30 +140,27 @@ theorem connector_lt (i : Fin F.length) : connector F i < freshBase F + F.length
 /-- Every local contraction guard follows from the original valid occurrence labeling. -/
 theorem canContract_constraint {f : OccurrenceLabeling F Bool}
     (hf : ValidLabeling sem f) (vs : List ℕ) (i : Fin F.length) :
-    F[i.val].1.canContract (localTuple f i) (positions vs F[i.val].2) = true := by
+    F[i.val].rel.canContract (localTuple f i) (positions vs F[i.val].scope) = true := by
   simp only [canContract, Bool.and_eq_true]
   refine ⟨hf i, ?_⟩
-  simpa only [localTuple, List.length_ofFn] using validPositions_positions vs F[i.val].2
+  simpa only [localTuple, List.length_ofFn] using validPositions_positions vs F[i.val].scope
 
 /-- Output arity equals the actual output scope, including for untouched nullary constraints. -/
 theorem arity_constraint {f : OccurrenceLabeling F Bool}
     (hf : ValidLabeling sem f) (vs : List ℕ) (i : Fin F.length) :
-    (constraint f vs i).1.arity = (constraint f vs i).2.length := by
-  have hlen : F[i.val].1.arity = F[i.val].2.length := by
-    have hs := sem_eq_true.mp (hf i)
-    simpa only [localTuple, List.length_ofFn, Fin.getElem_fin] using
-      (wellFormed_eq_true.mp hs.1 _ hs.2).symm
+    (constraint f vs i).rel.arity = (constraint f vs i).scope.length := by
   unfold constraint
   split
-  · exact hlen
-  · simp only [List.length_append, List.length_map, List.length_singleton]
+  · have hs := sem_eq_true.mp (hf i)
     simpa only [localTuple, List.length_ofFn, Fin.getElem_fin] using
-      arity_contract (canContract_constraint hf vs i)
+      (wellFormed_eq_true.mp hs.1 _ hs.2).symm
+  · simpa only [List.length_append, List.length_map, List.length_singleton, localTuple,
+      List.length_ofFn, Fin.getElem_fin] using arity_contract (canContract_constraint hf vs i)
 
 /-- The number of stored rows of each old constraint never increases. Duplicate rows retain
 multiplicity, as in `Table.contract`. -/
 theorem rows_constraint_le (f : OccurrenceLabeling F Bool) (vs : List ℕ)
-    (i : Fin F.length) : (constraint f vs i).1.rows.length ≤ F[i.val].1.rows.length := by
+    (i : Fin F.length) : (constraint f vs i).rel.rows.length ≤ F[i.val].rel.rows.length := by
   unfold constraint
   split
   · exact le_rfl
@@ -181,20 +176,16 @@ variable {F : CSP Table ℕ}
 
 /-- Reading a row buffer recovers each complete row when its width is the actual scope width. -/
 theorem localTuple_labels (G : CSP Table ℕ) (rows : List (List Bool)) (i : Fin G.length)
-    (hw : (rows.getD i.val []).length = G[i.val].2.length) :
+    (hw : (rows.getD i.val []).length = G[i.val].scope.length) :
     localTuple (labels G rows) i = rows.getD i.val [] := by
-  apply List.ext_getElem
-  · simp only [localTuple, List.length_ofFn, hw]
-  · intro j hj hk
-    simp only [localTuple, labels, List.getElem_ofFn]
-    exact List.getD_eq_getElem _ _ hk
+  refine List.ext_getElem (by simp only [localTuple, List.length_ofFn, hw]) fun j hj hk => ?_
+  simpa only [localTuple, labels, List.getElem_ofFn] using List.getD_eq_getElem _ _ hk
 
 /-- A finite row buffer is valid exactly when all its actual local rows are accepted. -/
 theorem valid_labels (G : CSP Table ℕ) (rows : List (List Bool))
-    (hw : ∀ i : Fin G.length, (rows.getD i.val []).length = G[i.val].2.length)
-    (hv : ∀ i : Fin G.length, G[i.val].1.sem (rows.getD i.val []) = true) :
-    ValidLabeling sem (labels G rows) := by
-  intro i
+    (hw : ∀ i : Fin G.length, (rows.getD i.val []).length = G[i.val].scope.length)
+    (hv : ∀ i : Fin G.length, G[i.val].rel.sem (rows.getD i.val []) = true) :
+    ValidLabeling sem (labels G rows) := fun i => by
   rw [localTuple_labels G rows i (hw i)]
   exact hv i
 
@@ -203,31 +194,67 @@ theorem get_contract_old (f : OccurrenceLabeling F Bool) (vs : List ℕ)
     (i : Fin F.length) : (contract f vs)[i.val]'(by simp) = constraint f vs i := by
   simp [contract]
 
-/-- The finite reference buffer at a retained original constraint. -/
-theorem get_referenceRows_old (f : OccurrenceLabeling F Bool) (vs : List ℕ)
-    (i : Fin F.length) : (referenceRows f vs).getD i.val [] =
-      if (positions vs F[i.val].2).isEmpty then localTuple f i
-      else project (localTuple f i)
-      (outsidePositions F[i.val].2.length (positions vs F[i.val].2)) ++
-        [false] := by
-  rw [List.getD_eq_getElem _ _ (by simp [referenceRows, transportRows])]
-  simp [referenceRows, transportRows]
-
 /-- The central relation occupies the single newly appended constraint position. -/
 theorem get_contract_central (f : OccurrenceLabeling F Bool) (vs : List ℕ) :
     (contract f vs)[F.length]'(by simp) =
-      (exactlyOne (connectors F vs), connectors F vs) := by
+      ⟨exactlyOne (connectors F vs), connectors F vs⟩ := by
   simp [contract, List.getElem_append_right]
+
+/-- The old-constraint row of a general transport buffer. -/
+theorem get_transportRows_old (g : OccurrenceLabeling F Bool) (vs : List ℕ)
+    (bits : Fin F.length → Bool) (central : List Bool) (i : Fin F.length) :
+    (transportRows g vs bits central).getD i.val [] =
+      if (positions vs F[i.val].scope).isEmpty then localTuple g i
+      else project (localTuple g i)
+        (outsidePositions F[i.val].scope.length (positions vs F[i.val].scope)) ++ [bits i] := by
+  rw [List.getD_eq_getElem _ _ (by simp [transportRows])]
+  simp [transportRows]
+
+/-- The general buffer retains its supplied central row verbatim. -/
+theorem get_transportRows_central (g : OccurrenceLabeling F Bool) (vs : List ℕ)
+    (bits : Fin F.length → Bool) (central : List Bool) :
+    (transportRows g vs bits central).getD F.length [] = central := by
+  simp [transportRows]
+
+/-- Every projected old row has exactly the constructor's actual scope width. -/
+theorem transportRow_length (f g : OccurrenceLabeling F Bool) (vs : List ℕ)
+    (bits : Fin F.length → Bool) (central : List Bool) (i : Fin F.length) :
+    ((transportRows g vs bits central).getD i.val []).length =
+      (constraint f vs i).scope.length := by
+  rw [get_transportRows_old]
+  unfold constraint
+  split <;> simp [localTuple, project]
+
+/-- All actual output row widths agree when the central row has its finite scope width. -/
+theorem transportRows_length (f g : OccurrenceLabeling F Bool) (vs : List ℕ)
+    (bits : Fin F.length → Bool) {central : List Bool}
+    (hc : central.length = (connectors F vs).length) (i : Fin (contract f vs).length) :
+    ((transportRows g vs bits central).getD i.val []).length =
+      (contract f vs)[i.val].scope.length := by
+  by_cases hi : i.val < F.length
+  · simpa only [get_contract_old f vs ⟨i.val, hi⟩] using
+      transportRow_length f g vs bits central ⟨i.val, hi⟩
+  · simpa only [Nat.eq_of_lt_succ_of_not_lt (by simpa using i.isLt) hi,
+      get_transportRows_central, get_contract_central] using hc
+
+/-- The finite reference buffer at a retained original constraint. -/
+theorem get_referenceRows_old (f : OccurrenceLabeling F Bool) (vs : List ℕ)
+    (i : Fin F.length) : (referenceRows f vs).getD i.val [] =
+      if (positions vs F[i.val].scope).isEmpty then localTuple f i
+      else project (localTuple f i)
+      (outsidePositions F[i.val].scope.length (positions vs F[i.val].scope)) ++
+        [false] :=
+  get_transportRows_old f vs (fun _ => false) (listSingle (connectors F vs).length 0) i
 
 /-- The reference buffer at the central constraint is one-hot, with position zero selected. -/
 theorem get_referenceRows_central (f : OccurrenceLabeling F Bool) (vs : List ℕ) :
-    (referenceRows f vs).getD F.length [] = listSingle (connectors F vs).length 0 := by
-  simp [referenceRows, transportRows]
+    (referenceRows f vs).getD F.length [] = listSingle (connectors F vs).length 0 :=
+  get_transportRows_central f vs (fun _ => false) (listSingle (connectors F vs).length 0)
 
 /-- Each original local reference row is accepted by its actual output constraint. -/
 theorem referenceRow_valid {f : OccurrenceLabeling F Bool} (hf : ValidLabeling sem f)
     (vs : List ℕ) (i : Fin F.length) :
-    (constraint f vs i).1.sem ((referenceRows f vs).getD i.val []) = true := by
+    (constraint f vs i).rel.sem ((referenceRows f vs).getD i.val []) = true := by
   rw [get_referenceRows_old]
   unfold constraint
   split
@@ -235,44 +262,25 @@ theorem referenceRow_valid {f : OccurrenceLabeling F Bool} (hf : ValidLabeling s
   · simpa only [localTuple, List.length_ofFn] using
       sem_contract_reference (canContract_constraint hf vs i)
 
-/-- Reference rows have exactly the constructor's scope widths. -/
-theorem referenceRow_length (f : OccurrenceLabeling F Bool) (vs : List ℕ)
-    (i : Fin F.length) :
-    ((referenceRows f vs).getD i.val []).length = (constraint f vs i).2.length := by
-  rw [get_referenceRows_old]
-  unfold constraint
-  split <;> simp [localTuple, project]
-
 /-- The constructed initial labeling satisfies all constraints. A nonempty touched set is
 necessary: exactly-one on zero connectors rejects every row. -/
 theorem valid_reference {f : OccurrenceLabeling F Bool} (hf : ValidLabeling sem f)
     (vs : List ℕ) (hne : touched F vs ≠ []) :
     ValidLabeling sem (reference f vs) := by
-  have hpos : 0 < (connectors F vs).length := by
-    simpa only [length_connectors] using List.length_pos_iff.mpr hne
-  have hlast := get_referenceRows_central f vs
-  have hconstraint := get_contract_central f vs
-  apply valid_labels
-  · intro i
-    by_cases hi : i.val < F.length
-    · simpa only [get_contract_old f vs ⟨i.val, hi⟩] using
-        referenceRow_length f vs ⟨i.val, hi⟩
-    · have he : i.val = F.length := by have := i.isLt; simp only [length_contract] at this; omega
-      simp only [he, hlast, hconstraint, listSingle, List.length_map, List.length_range]
-  · intro i
-    by_cases hi : i.val < F.length
-    · simpa only [get_contract_old f vs ⟨i.val, hi⟩] using
-        referenceRow_valid hf vs ⟨i.val, hi⟩
-    · have he : i.val = F.length := by have := i.isLt; simp only [length_contract] at this; omega
-      simp only [he, hlast, hconstraint]
-      apply (sem_exactlyOne_eq_true _ _).mpr
-      exact ⟨by simp [listSingle], count_true_listSingle hpos⟩
+  refine valid_labels (contract f vs) (referenceRows f vs)
+    (transportRows_length f f vs (fun _ => false) (by simp [listSingle])) fun i => ?_
+  by_cases hi : i.val < F.length
+  · simpa only [get_contract_old f vs ⟨i.val, hi⟩] using referenceRow_valid hf vs ⟨i.val, hi⟩
+  · simp only [Nat.eq_of_lt_succ_of_not_lt (by simpa using i.isLt) hi,
+      get_referenceRows_central, get_contract_central, sem_exactlyOne_eq_true]
+    exact ⟨by simp [listSingle],
+      count_true_listSingle (by simpa using List.length_pos_iff.mpr hne)⟩
 
 /-- No output relation is empty: the explicit reference witnesses it, rather than an assumed
 model of the original instance. -/
 theorem rows_contract_nonempty {f : OccurrenceLabeling F Bool} (hf : ValidLabeling sem f)
     (vs : List ℕ) (hne : touched F vs ≠ []) (i : Fin (contract f vs).length) :
-    (contract f vs)[i.val].1.rows ≠ [] :=
+    (contract f vs)[i.val].rel.rows ≠ [] :=
   List.ne_nil_of_mem (sem_eq_true.mp (valid_reference hf vs hne i)).2
 
 end Cslib.Logic.PL.CSP.Blossom
@@ -293,30 +301,27 @@ private theorem even_arity {table : Table} {n : ℕ} (h : table.arity = n) :
 theorem even_constraint {f : OccurrenceLabeling F Bool} (hf : ValidLabeling sem f)
     (hM : EdgeInstance.EvenConstraints sem F) (vs : List ℕ) (i : Fin F.length) :
     BitString.IsEvenDeltaMatroid
-      {t : Fin (constraint f vs i).2.length → Bool |
-        (constraint f vs i).1.sem (List.ofFn t) = true} := by
+      {t : Fin (constraint f vs i).scope.length → Bool |
+        (constraint f vs i).rel.sem (List.ofFn t) = true} := by
   let P (c : Constraint Table ℕ) : Prop := BitString.IsEvenDeltaMatroid
-    {t : Fin c.2.length → Bool | c.1.sem (List.ofFn t) = true}
+    {t : Fin c.scope.length → Bool | c.rel.sem (List.ofFn t) = true}
   change P (constraint f vs i)
-  have hl : F[i.val].1.arity = F[i.val].2.length := by
-    have hs := sem_eq_true.mp (hf i)
-    simpa only [localTuple, List.length_ofFn, Fin.getElem_fin] using
-      (wellFormed_eq_true.mp hs.1 _ hs.2).symm
-  have hm : BitString.IsEvenDeltaMatroid (booleanRelation arity sem F[i.val].1) := by
-    apply (even_arity hl).mpr
-    simpa only [Fin.getElem_fin] using hM i
-  by_cases hp : (positions vs F[i.val].2).isEmpty = true
-  · have he : constraint f vs i = F[i.val] := by simp [constraint, hp]
-    rw [he]
+  by_cases hp : (positions vs F[i.val].scope).isEmpty = true
+  · rw [show constraint f vs i = F[i.val] by simp [constraint, hp]]
     simpa only [P, Fin.getElem_fin] using hM i
-  · have he : constraint f vs i =
-        (F[i.val].1.contract (localTuple f i) (positions vs F[i.val].2),
-          (outsidePositions F[i.val].2.length (positions vs F[i.val].2)).map
-            (fun j => F[i.val].2.getD j 0) ++ [connector F i]) := by
+  · have hm : BitString.IsEvenDeltaMatroid (booleanRelation arity sem F[i.val].rel) := by
+      have hs := sem_eq_true.mp (hf i)
+      exact (even_arity (by
+        simpa only [localTuple, List.length_ofFn, Fin.getElem_fin] using
+          (wellFormed_eq_true.mp hs.1 _ hs.2).symm)).mpr
+        (by simpa only [Fin.getElem_fin] using hM i)
+    have he : constraint f vs i =
+        ⟨F[i.val].rel.contract (localTuple f i) (positions vs F[i.val].scope),
+          (outsidePositions F[i.val].scope.length (positions vs F[i.val].scope)).map
+            (fun j => F[i.val].scope.getD j 0) ++ [connector F i]⟩ := by
       simp [constraint, hp]
     have hout := arity_constraint hf vs i
-    rw [he] at hout
-    rw [he]
+    rw [he] at hout ⊢
     exact (even_arity hout).mp (isEvenDeltaMatroid_contract hm (canContract_constraint hf vs i))
 
 /-- Every actual output relation is a nonempty even delta-matroid, including the central
@@ -326,20 +331,16 @@ theorem even_contract {f : OccurrenceLabeling F Bool} (hf : ValidLabeling sem f)
     EdgeInstance.EvenConstraints sem (contract f vs) := by
   intro i
   let P (c : Constraint Table ℕ) : Prop := BitString.IsEvenDeltaMatroid
-    {t : Fin c.2.length → Bool | c.1.sem (List.ofFn t) = true}
+    {t : Fin c.scope.length → Bool | c.rel.sem (List.ofFn t) = true}
   change P ((contract f vs)[i.val])
   by_cases hi : i.val < F.length
   · rw [get_contract_old f vs ⟨i.val, hi⟩]
     exact even_constraint hf hM vs ⟨i.val, hi⟩
-  · have he : i.val = F.length := by have := i.isLt; simp only [length_contract] at this; omega
-    have hget : (contract f vs)[i.val] = (exactlyOne (connectors F vs), connectors F vs) := by
-      simp [contract, he, List.getElem_append_right]
-    have hscope : connectors F vs ≠ [] := by
-      intro hz
-      have := congrArg List.length hz
-      simp only [length_connectors, List.length_nil, List.length_eq_zero_iff] at this
-      exact hne this
-    rw [hget]
-    exact isEvenDeltaMatroid_exactlyOne (connectors F vs) hscope
+  · have hc : (contract f vs)[i.val] = ⟨exactlyOne (connectors F vs), connectors F vs⟩ := by
+      simp [contract, Nat.eq_of_lt_succ_of_not_lt (by simpa using i.isLt) hi,
+        List.getElem_append_right]
+    rw [hc]
+    exact isEvenDeltaMatroid_exactlyOne (connectors F vs)
+      (List.ne_nil_of_length_pos (by simpa using List.length_pos_iff.mpr hne))
 
 end Cslib.Logic.PL.CSP.Blossom

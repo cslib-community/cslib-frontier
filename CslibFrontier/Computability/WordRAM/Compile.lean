@@ -7,6 +7,7 @@ Authors: Erik Demaine, Samuel Schlesinger
 module
 -- upstream: candidate (based on edemaine/lean-trominoes @6d5b36c1)
 
+public import CslibFrontier.Computability.Program.Assemble
 public import CslibFrontier.Computability.WordRAM.Structured
 public import CslibFrontier.Computability.WordRAM.Time
 
@@ -20,6 +21,9 @@ absolute instruction indices:
 * `branch c pos neg` at `pc` becomes a branch on `c` to `pos`, then `neg`, then a jump past `pos`;
 * `loop c body` at `pc` becomes a branch on `c` to `body`, a jump past the loop, `body`, and a
   jump back to the branch.
+
+`Code.assemble` specializes the generic assembler with `flatMachine`. It emits one data
+instruction or random draw for each primitive operation.
 
 Every structured execution is a run of the assembled program with exactly the same number of
 instructions (`Cslib.WordRAM.Exec.runs`). A complete program ends with a `halt`
@@ -62,32 +66,50 @@ variable {B : Basis} {r : ℕ}
 
 /-! ## Assembly -/
 
-/-- Assemble a structured program to be placed at instruction index `pc`. -/
-def Code.assemble : Code B r → ℕ → Program B r
-  | .op o, _ => [.op o]
-  | .seq c₁ c₂, pc => c₁.assemble pc ++ c₂.assemble (pc + c₁.size)
-  | .branch c pos neg, pc =>
-    .branch c (pc + neg.size + 2) :: neg.assemble (pc + 1) ++
-      .jump (pc + neg.size + pos.size + 2) :: pos.assemble (pc + neg.size + 2)
-  | .loop c body, pc =>
-    .branch c (pc + 2) :: .jump (pc + body.size + 3) :: body.assemble (pc + 2) ++ [.jump pc]
-  | .rand dst src, _ => [.rand dst src]
+/-- WordRAM instructions and deterministic step laws for generic assembly. -/
+abbrev flatMachine (w : ℕ) (B : Basis) (r : ℕ) :
+    Cslib.Program.FlatMachine (instructionSet w B r) where
+  Instr := Instr B r
+  op
+    | .inl op => .op op
+    | .inr (dst, src) => .rand dst src
+  goto := .jump
+  jumpIf := .branch
+  Step p s t := Next w p ⟨s.1, s.2⟩ ⟨t.1, t.2⟩
+  step_op := by
+    intro p pc op x y hp h
+    cases op with
+    | inl op => exact step_op (s := ⟨pc, x⟩) hp h
+    | inr regs => cases h
+  step_goto hp := step_jump hp
+  step_jumpIf_pos := by
+    intro p pc target cond x hp h
+    change cond.Holds x at h
+    simpa only [Next, h, ↓reduceIte] using step_branch (w := w) (s := ⟨pc, x⟩) hp
+  step_jumpIf_neg := by
+    intro p pc target cond x hp h
+    change ¬cond.Holds x at h
+    simpa only [Next, h, ↓reduceIte] using step_branch (w := w) (s := ⟨pc, x⟩) hp
 
-/-- Assembling a structured program `c` at any base index produces `c.size` instructions. -/
-@[simp]
-theorem Code.length_assemble (c : Code B r) (pc : ℕ) : (c.assemble pc).length = c.size := by
-  induction c generalizing pc with
-  | branch _ _ _ ihp ihn =>
-    simp only [Code.assemble, List.length_append, List.length_cons, ihp, ihn, Code.size]
-    omega
-  | _ => simp_all [Code.assemble]
+/-- Assemble shared structured Word-RAM code to be placed at instruction index `pc`. -/
+def Code.assemble (c : Code B r) (pc : ℕ) : Program B r :=
+  Cslib.Program.Code.assemble (flatMachine 0 B r) c pc
+
+/-- Assembly uses the same instruction list at every word width. -/
+theorem Code.assemble_width (w : ℕ) (c : Code B r) (pc : ℕ) :
+    Cslib.Program.Code.assemble (flatMachine w B r) c pc = c.assemble pc := by
+  induction c generalizing pc <;> simp_all [Code.assemble, Cslib.Program.Code.assemble, flatMachine]
+
+/-- Assembling a structured program at any base gives its compiled size. -/
+@[simp] theorem Code.length_assemble (c : Code B r) (pc : ℕ) :
+    (c.assemble pc).length = c.size := Cslib.Program.Code.length_assemble _ _ _
 
 /-- The complete program: the assembled structured program followed by `halt out`. -/
 def Code.program (c : Code B r) (out : Fin r) : Program B r := c.assemble 0 ++ [.halt out]
 
 /-- `p` contains the program `q` starting at instruction index `base`. -/
 def Program.Contains (p : Program B r) (base : ℕ) (q : Program B r) : Prop :=
-  ∃ pre post, p = pre ++ q ++ post ∧ pre.length = base
+  Cslib.Program.Contains p base q
 
 namespace Program.Contains
 
@@ -98,17 +120,15 @@ theorem self (p : Program B r) : p.Contains 0 p := ⟨[], [], by simp, rfl⟩
 
 /-- If `p` contains `q₁ ++ q₂` at `base`, then `p` contains `q₁` at `base`. -/
 theorem append_left (h : p.Contains base (q₁ ++ q₂)) : p.Contains base q₁ :=
-  let ⟨pre, post, hp, hl⟩ := h
-  ⟨pre, q₂ ++ post, by simp [hp], hl⟩
+  Cslib.Program.Contains.append_left h
 
 /-- If `p` contains `q₁ ++ q₂` at `base`, then `p` contains `q₂` at `base + q₁.length`. -/
 theorem append_right (h : p.Contains base (q₁ ++ q₂)) : p.Contains (base + q₁.length) q₂ :=
-  let ⟨pre, post, hp, hl⟩ := h
-  ⟨pre ++ q₁, post, by simp [hp], by simp [hl]⟩
+  Cslib.Program.Contains.append_right h
 
 /-- If `p` contains `i :: q` at `base`, then `p` contains `q` at `base + 1`. -/
 theorem cons_tail {i : Instr B r} (h : p.Contains base (i :: q)) : p.Contains (base + 1) q :=
-  append_right (q₁ := [i]) h
+  Cslib.Program.Contains.cons_tail h
 
 /-- Indexing into `p` at `base + k` for `k < q.length` agrees with indexing into `q` at `k`. -/
 theorem getElem? (h : p.Contains base q) {k : ℕ} (hk : k < q.length) :
@@ -118,8 +138,8 @@ theorem getElem? (h : p.Contains base q) {k : ℕ} (hk : k < q.length) :
     List.getElem?_append_left hk]
 
 /-- If `p` contains `i :: q` at `base`, then instruction `base` of `p` is `i`. -/
-theorem head {i : Instr B r} (h : p.Contains base (i :: q)) : p[base]? = some i := by
-  simpa using h.getElem? (k := 0) (by simp)
+theorem head {i : Instr B r} (h : p.Contains base (i :: q)) : p[base]? = some i :=
+  Cslib.Program.Contains.head h
 
 end Program.Contains
 
@@ -129,56 +149,16 @@ section Runs
 
 variable {w : ℕ} {p : Program B r} {x : Data r} {pc : ℕ}
 
-private theorem next_jump {t : ℕ} (h : p[pc]? = some (.jump t)) :
-    Next w p ⟨pc, x⟩ ⟨t, x⟩ := step_jump h
-
-private theorem next_branch_pos {c : Cond r} {t : ℕ} (h : p[pc]? = some (.branch c t))
-    (hc : c.Holds x) : Next w p ⟨pc, x⟩ ⟨t, x⟩ := by
-  simpa [Next, hc] using step_branch (w := w) (s := ⟨pc, x⟩) h
-
-private theorem next_branch_neg {c : Cond r} {t : ℕ} (h : p[pc]? = some (.branch c t))
-    (hc : ¬c.Holds x) : Next w p ⟨pc, x⟩ ⟨pc + 1, x⟩ := by
-  simpa [Next, hc] using step_branch (w := w) (s := ⟨pc, x⟩) h
-
 /-- **Assembly is correct.** A structured execution is a run of any program containing the
 assembled structured program, from its first instruction to the instruction after it, with
 exactly the same number of instructions. -/
 theorem Exec.runs {c : Code B r} {y : Data r} {n : ℕ} (h : Exec w c x y n)
     (hp : p.Contains pc (c.assemble pc)) : Runs w p ⟨pc, x⟩ ⟨pc + c.size, y⟩ n := by
-  induction h generalizing pc with
-  | op ho =>
-    exact .single (step_op (s := ⟨pc, _⟩) hp.head ho)
-  | @seq c₁ c₂ x y z m n _ _ ih₁ ih₂ =>
-    have h₁ := ih₁ hp.append_left
-    have h₂ := ih₂ (pc := pc + c₁.size) (by simpa using hp.append_right)
-    simpa [Code.size, Nat.add_assoc] using h₁.trans h₂
-  | @branch_pos c pos neg x y n hc _ ih =>
-    have hb := next_branch_pos (w := w) hp.head hc
-    have hc' := (hp.cons_tail.append_right (q₁ := neg.assemble (pc + 1))).cons_tail
-    rw [Code.length_assemble, show pc + 1 + neg.size + 1 = pc + neg.size + 2 by omega] at hc'
-    have hpos := ih hc'
-    have := Relation.RelatesInSteps.head _ _ _ _ hb hpos
-    simpa [Code.size, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using this
-  | @branch_neg c pos neg x y n hc _ ih =>
-    have hb := next_branch_neg (w := w) hp.head hc
-    have hneg := ih (pc := pc + 1) hp.cons_tail.append_left
-    have hj : Next w p ⟨pc + 1 + neg.size, y⟩ ⟨pc + neg.size + pos.size + 2, y⟩ :=
-      next_jump (by simpa using (hp.cons_tail.append_right (q₁ := neg.assemble (pc + 1))).head)
-    have := (Relation.RelatesInSteps.head _ _ _ _ hb hneg).tail _ _ _ _ hj
-    simpa [Code.size, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using this
-  | @loop_exit c body x hc =>
-    have hb := next_branch_neg (w := w) hp.head hc
-    have hj : Next w p ⟨pc + 1, x⟩ ⟨pc + body.size + 3, x⟩ := next_jump hp.cons_tail.head
-    simpa [Code.size, Nat.add_assoc] using (Relation.RelatesInSteps.single hb).tail _ _ _ _ hj
-  | @loop_iter c body x y z m n hc _ _ ihb ihl =>
-    have hb := next_branch_pos (w := w) hp.head hc
-    have hbody := ihb (pc := pc + 2) (by
-      simpa [Nat.add_assoc] using hp.cons_tail.cons_tail.append_left)
-    have hj : Next w p ⟨pc + 2 + body.size, y⟩ ⟨pc, y⟩ :=
-      next_jump (by simpa using hp.cons_tail.cons_tail.append_right.head)
-    have hrest := ihl hp
-    have := ((Relation.RelatesInSteps.head _ _ _ _ hb hbody).tail _ _ _ _ hj).trans hrest
-    simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using this
+  obtain ⟨pre, post, rfl, rfl⟩ := hp
+  have run := Cslib.Program.Exec.runs (flatMachine w B r) h pre post
+  rw [Code.assemble_width] at run
+  exact run.map (r' := Next w (pre ++ c.assemble pre.length ++ post))
+    (fun s : ℕ × Data r => (⟨s.1, s.2⟩ : State r)) (fun _ _ hstep => hstep)
 
 /-- A structured execution followed by `halt out` is a halting run of the complete program, with
 one more instruction. -/
@@ -218,15 +198,17 @@ theorem Code.decidesInTime_program {α : Type*} {encode : ℕ → α → List �
 /-- Structured decision procedures are uniform deciders. -/
 theorem UniformDecidableInTime.of_code {α : Type*} {encode : ℕ → α → List ℕ} {A : Set α}
     {time : α → ℕ → ℕ} {allowed : α → ℕ → Prop} (c : Code B r) (out : Fin r)
+    (hadmit : InputAdmissible encode allowed)
     (h : ∀ a w, allowed a w → InputFits w (encode w a) →
       c.Answers out w (encode w a) (a ∈ A) (time a w)) :
     UniformDecidableInTime B A encode (fun a w => time a w + 1) allowed :=
-  ⟨r, c.program out, c.decidesInTime_program out h⟩
+  ⟨r, c.program out, c.decidesInTime_program out h, hadmit⟩
 
 /-- Structured families with bounded compiled code give nonuniform deciders. -/
 theorem DecidableInTime.of_code {α : Type*} {encode : ℕ → α → List ℕ} {A : Set α}
     {time : α → ℕ → ℕ} {allowed : α → ℕ → Prop} (c : ℕ → Code B r) (out : Fin r)
     (hc : ∃ L, ∀ w, (c w).size ≤ L)
+    (hadmit : InputAdmissible encode allowed)
     (h : ∀ a w, allowed a w → InputFits w (encode w a) →
       (c w).Answers out w (encode w a) (a ∈ A) (time a w)) :
     DecidableInTime B A encode (fun a w => time a w + 1) allowed :=
@@ -234,92 +216,42 @@ theorem DecidableInTime.of_code {α : Type*} {encode : ℕ → α → List ℕ} 
   ⟨r, (fun w => (c w).program out), ⟨L + 1, fun w => by
     simpa only [Code.program, List.length_append, Code.length_assemble,
       List.length_cons, List.length_nil] using Nat.add_le_add_right (hL w) 1⟩,
-    fun a w hw hi => (h a w hw hi).program⟩
+    (fun a w hw hi => (h a w hw hi).program), hadmit⟩
 
-/-! ## Reading the word size -/
-
-/-- An assembled program reads the word size only if the structured program does. -/
-private theorem Code.readsWidth_of_assemble {c : Code B r} {pc : ℕ}
-    (h : (c.assemble pc).ReadsWidth) : c.ReadsWidth := by
-  obtain ⟨i, hi, hr⟩ := h
-  induction c generalizing pc with
-  | op o =>
-    simp only [Code.assemble, List.mem_singleton] at hi
-    subst hi
-    exact hr
-  | seq c₁ c₂ ih₁ ih₂ =>
-    simp only [Code.assemble, List.mem_append] at hi
-    exact hi.elim (fun hi => .inl (ih₁ hi)) (fun hi => .inr (ih₂ hi))
-  | branch c pos neg ihp ihn =>
-    simp only [Code.assemble, List.mem_append, List.mem_cons] at hi
-    rcases hi with (rfl | hi) | rfl | hi
-    · exact (hr : False).elim
-    · exact .inr (ihn hi)
-    · exact (hr : False).elim
-    · exact .inl (ihp hi)
-  | loop c body ih =>
-    simp only [Code.assemble, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hi
-    rcases hi with (rfl | rfl | hi) | rfl
-    · exact (hr : False).elim
-    · exact (hr : False).elim
-    · exact ih hi
-    · exact (hr : False).elim
-  | rand _ _ =>
-    simp only [Code.assemble, List.mem_singleton] at hi
-    subst hi
-    exact hr
+/-! ## Static instruction properties -/
 
 /-- A compiled program reads the word size only if the structured program does. -/
 theorem Code.not_readsWidth_program {c : Code B r} (hc : ¬c.ReadsWidth) (out : Fin r) :
     ¬(c.program out).ReadsWidth := by
+  have ops : ∀ o ∈ c.ops, ¬((flatMachine 0 B r).op o).ReadsWidth := by
+    induction c <;> simp_all [Code.ReadsWidth, List.mem_append, forall_and, or_imp,
+      Instr.ReadsWidth]
+  have noWidth := (Cslib.Program.Code.forall_mem_assemble_iff (flatMachine 0 B r) c 0
+    (fun i => ¬i.ReadsWidth) (fun _ => id) (fun _ _ => id)).2 ops
   rintro ⟨i, hi, hr⟩
   rcases List.mem_append.1 hi with hi | hi
-  · exact hc (Code.readsWidth_of_assemble ⟨i, hi, hr⟩)
-  · rw [List.mem_singleton] at hi
-    subst hi
-    exact (hr : False).elim
-
-/-! ## `rand`-freeness -/
-
-@[simp]
-private theorem isRandFree_nil : Program.IsRandFree ([] : Program B r) := by
-  intro _ h
-  cases h
-
-@[simp]
-private theorem isRandFree_cons {i : Instr B r} {p : Program B r} :
-    Program.IsRandFree (i :: p) ↔ i.IsRandFree ∧ p.IsRandFree := by
-  simp only [Program.IsRandFree, List.mem_cons, forall_eq_or_imp]
-
-@[simp]
-private theorem isRandFree_append {p₁ p₂ : Program B r} :
-    Program.IsRandFree (p₁ ++ p₂) ↔ p₁.IsRandFree ∧ p₂.IsRandFree := by
-  simp only [Program.IsRandFree, List.mem_append, or_imp, forall_and]
+  · exact noWidth _ hi hr
+  · obtain rfl := List.mem_singleton.1 hi
+    exact hr
 
 /-- Assembling a structured program produces a `rand`-free flat program if and only if the
 structured program is `rand`-free. -/
 @[simp]
 theorem Code.isRandFree_assemble {c : Code B r} {pc : ℕ} :
     (c.assemble pc).IsRandFree ↔ c.IsRandFree := by
-  induction c generalizing pc with
-  | op o => simp [Code.assemble, Instr.IsRandFree, Code.IsRandFree]
-  | seq c₁ c₂ ih₁ ih₂ =>
-    simp [Code.assemble, ih₁, ih₂, Code.IsRandFree]
-  | branch c pos neg ihp ihn =>
-    simp only [Code.assemble, isRandFree_cons, isRandFree_append, Instr.IsRandFree, true_and,
-      ihn, ihp, Code.IsRandFree]
-    exact and_comm
-  | loop c body ih =>
-    simp [Code.assemble, Instr.IsRandFree, Code.IsRandFree, ih]
-  | rand dst src =>
-    simp [Code.assemble, Instr.IsRandFree, Code.IsRandFree]
+  change (∀ i ∈ c.assemble pc, i.IsRandFree) ↔ _
+  rw [Code.assemble, Cslib.Program.Code.forall_mem_assemble_iff (flatMachine 0 B r) c pc _
+    (fun _ => trivial) (fun _ _ => trivial)]
+  induction c <;> simp_all [Code.IsRandFree, List.mem_append, forall_and, or_imp,
+    Instr.IsRandFree]
 
 /-- A compiled complete program is `rand`-free if and only if the structured program is
 `rand`-free. -/
 @[simp]
 theorem Code.isRandFree_program {c : Code B r} {out : Fin r} :
     (c.program out).IsRandFree ↔ c.IsRandFree := by
-  simp [Code.program, Instr.IsRandFree]
+  simpa [Code.program, Program.IsRandFree, List.mem_append, or_imp, forall_and, Instr.IsRandFree]
+    using (c.isRandFree_assemble (pc := 0))
 
 end Cslib.WordRAM
 

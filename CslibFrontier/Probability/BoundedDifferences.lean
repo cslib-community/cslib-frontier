@@ -9,7 +9,11 @@ module
 
 public import CslibFrontier.Probability.Product
 public import Mathlib.Algebra.BigOperators.Expect
+public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.Probability.Moments.SubGaussian
+import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
+import CslibFrontier.Foundations.Probability.AzumaPi
+import CslibFrontier.Probability.HoeffdingStep
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.Product.Resample
@@ -49,6 +53,8 @@ written as iterated finite averages. The tail bounds are finite-PMF event probab
   `Cslib.Probability.HasBoundedDifferences.pi_le_mean_sub`: McDiarmid's inequality for the upper
   and lower tails.
 * `Cslib.Probability.HasBoundedDifferences.pi_abs_sub_mean_ge`: the two-sided bound.
+* `Cslib.Probability.hasSubgaussianMGF_sub_integral_of_boundedDifferences_pi`: McDiarmid's
+  sub-Gaussian bound on arbitrary product probability spaces `Measure.pi μ`.
 
 ## References
 
@@ -122,22 +128,7 @@ theorem hasBoundedDifferences_sum [Fintype ι] {score : ∀ i, α i → ℝ} {c 
     add_sub_add_right_eq_sub]
   exact hscore i a (x i)
 
-/-! ### Hoeffding's lemma and partial averages -/
-
-/-- Hoeffding's lemma for a finite distribution: a score with values in `[a, b]` has centered
-moment generating function at most `exp (t² (b - a)² / 8)`. -/
-private theorem sum_mul_exp_sub_mean_le {β : Type*} [Fintype β] (q : PMF β) (g : β → ℝ)
-    {a b : ℝ} (hg : ∀ v, g v ∈ Set.Icc a b) (t : ℝ) :
-    ∑ v, (q v).toReal * Real.exp (t * (g v - ∑ w, (q w).toReal * g w)) ≤
-      Real.exp (t ^ 2 * (b - a) ^ 2 / 8) := by
-  let _ : MeasurableSpace β := ⊤
-  have h := (hasSubgaussianMGF_of_mem_Icc (μ := q.toMeasure)
-    (measurable_of_countable g).aemeasurable (ae_of_all _ hg)).mgf_le t
-  simp only [mgf, PMF.integral_eq_sum, smul_eq_mul] at h
-  refine h.trans_eq (congrArg Real.exp ?_)
-  simp only [NNReal.coe_pow, NNReal.coe_div, coe_nnnorm, Real.norm_eq_abs, NNReal.coe_ofNat,
-    div_pow, sq_abs]
-  ring
+/-! ### Partial averages -/
 
 /-- The coordinates of `y` outside `s` do not affect `s.piecewise y z`. -/
 private theorem piecewise_update_left {s : Finset ι} {i : ι} (hi : i ∉ s) (y z : ∀ i, α i)
@@ -183,18 +174,16 @@ private theorem sum_mul_exp_piecewise_le {f : (∀ i, α i) → ℝ} {c : ι →
           (f (s.piecewise z (Function.update x i v)) -
             f (s.piecewise z (Function.update x i w))) := by
         simp only [g, ← Finset.sum_sub_distrib, mul_sub]
-      have hle : g v - g w ≤ c i := by
-        rw [hdiff]
-        refine sum_mul_le _ _ _ fun z => ?_
-        rw [← Finset.update_piecewise_of_notMem _ _ _ hi,
-          ← Finset.update_piecewise_of_notMem _ _ _ hi,
-          ← Function.update_idem w v (s.piecewise z x)]
-        exact (le_abs_self _).trans (hf _ i v)
-      linarith
+      rw [← sub_le_iff_le_add', hdiff]
+      refine sum_mul_le _ _ _ fun z => ?_
+      rw [← Finset.update_piecewise_of_notMem _ _ _ hi,
+        ← Finset.update_piecewise_of_notMem _ _ _ hi,
+        ← Function.update_idem w v (s.piecewise z x)]
+      exact (le_abs_self _).trans (hf _ i v)
     obtain ⟨least, -, hleast⟩ := Finset.univ.exists_min_image g
       (Finset.univ_nonempty_iff.mpr ⟨(p i).support_nonempty.some⟩)
     have hhoeffding := sum_mul_exp_sub_mean_le (p i) g
-      (fun v => ⟨hleast v (Finset.mem_univ v), hrange v least⟩) t
+      (fun v _ => ⟨hleast v (Finset.mem_univ v), hrange v least⟩) t
     rw [add_sub_cancel_left] at hhoeffding
     have hstep (v : α i) : ∑ y, (pi p y).toReal * Real.exp (t * (f (s.piecewise y
         (Function.update x i v)) - ∑ w, (p i w).toReal * g w)) ≤
@@ -216,8 +205,7 @@ private theorem sum_mul_exp_piecewise_le {f : (∀ i, α i) → ℝ} {c : ι →
         Finset.sum_le_sum fun v _ => mul_le_mul_of_nonneg_left (hstep v) ENNReal.toReal_nonneg
       _ = (∑ v, (p i v).toReal * Real.exp (t * (g v - ∑ w, (p i w).toReal * g w))) *
           Real.exp (t ^ 2 * (∑ j ∈ s, c j ^ 2) / 8) := by
-        rw [Finset.sum_mul]
-        simp only [mul_assoc]
+        simp only [Finset.sum_mul, mul_assoc]
       _ ≤ Real.exp (t ^ 2 * c i ^ 2 / 8) * Real.exp (t ^ 2 * (∑ j ∈ s, c j ^ 2) / 8) :=
         mul_le_mul_of_nonneg_right hhoeffding (Real.exp_pos _).le
       _ = _ := by
@@ -249,39 +237,35 @@ theorem hasSubgaussianMGF_pi [∀ i, MeasurableSpace (α i)] [∀ i, MeasurableS
   mgf_le t := by
     rw [mgf, PMF.integral_eq_sum]
     refine (hf.sum_pi_mul_exp_le p t).trans_eq (congrArg Real.exp ?_)
-    simp only [NNReal.coe_sum, NNReal.coe_pow, NNReal.coe_div, coe_nnnorm,
+    simp only [NNReal.coe_sum, NNReal.coe_pow, NNReal.coe_div, coe_nnNorm,
       Real.norm_eq_abs, NNReal.coe_ofNat, div_pow, sq_abs, ← Finset.sum_div]
     ring
 
 /-- **McDiarmid's inequality**, upper tail [McDiarmid, Lemma 1.2][McDiarmid1989]: a function of
-independent coordinates with bounded differences `c` exceeds its mean by `ε` with probability at
-most `exp (-2 ε² / ∑ i, c i ^ 2)`. -/
-theorem pi_ge_mean_add (hf : HasBoundedDifferences f c) (p : ∀ i, PMF (α i)) {ε : ℝ}
-    (hε : 0 ≤ ε) :
+independent coordinates with bounded differences `c` satisfying `0 < ∑ i, c i ^ 2` exceeds its mean
+by `ε` with probability at most `exp (-2 ε² / ∑ i, c i ^ 2)`. -/
+theorem pi_ge_mean_add (hf : HasBoundedDifferences f c) (p : ∀ i, PMF (α i))
+    (hc : 0 < ∑ i, c i ^ 2) {ε : ℝ} (hε : 0 ≤ ε) :
     ((pi p).toOuterMeasure {x | (∑ y, (pi p y).toReal * f y) + ε ≤ f x}).toReal ≤
       Real.exp (-2 * ε ^ 2 / ∑ i, c i ^ 2) := by
   let (i : ι) : MeasurableSpace (α i) := ⊤
   have h := (hf.hasSubgaussianMGF_pi p).measure_ge_le hε
-  have hevent : {x : ∀ i, α i | ε ≤ f x - ∑ y, (pi p y).toReal * f y} =
-      {x | (∑ y, (pi p y).toReal * f y) + ε ≤ f x} := by
-    ext x
-    simp only [Set.mem_ofPred_eq]
-    constructor <;> intro h <;> linarith
-  rw [hevent, measureReal_def, PMF.toMeasure_apply_eq_toOuterMeasure_apply _
+  simp only [le_sub_iff_add_le'] at h
+  rw [measureReal_def, PMF.toMeasure_apply_eq_toOuterMeasure_apply _
     ((Set.to_countable _).measurableSet)] at h
   refine h.trans_eq (congrArg Real.exp ?_)
-  simp only [NNReal.coe_sum, NNReal.coe_pow, NNReal.coe_div, coe_nnnorm, Real.norm_eq_abs,
+  simp only [NNReal.coe_sum, NNReal.coe_pow, NNReal.coe_div, coe_nnNorm, Real.norm_eq_abs,
     NNReal.coe_ofNat, div_pow, sq_abs, ← Finset.sum_div]
-  ring
+  exact (div_eq_div_iff (by linarith) hc.ne').mpr (by ring)
 
 /-- **McDiarmid's inequality**, lower tail: a function of independent coordinates with bounded
-differences `c` falls below its mean by `ε` with probability at most
+differences `c` satisfying `0 < ∑ i, c i ^ 2` falls below its mean by `ε` with probability at most
 `exp (-2 ε² / ∑ i, c i ^ 2)`. -/
-theorem pi_le_mean_sub (hf : HasBoundedDifferences f c) (p : ∀ i, PMF (α i)) {ε : ℝ}
-    (hε : 0 ≤ ε) :
+theorem pi_le_mean_sub (hf : HasBoundedDifferences f c) (p : ∀ i, PMF (α i))
+    (hc : 0 < ∑ i, c i ^ 2) {ε : ℝ} (hε : 0 ≤ ε) :
     ((pi p).toOuterMeasure {x | f x ≤ (∑ y, (pi p y).toReal * f y) - ε}).toReal ≤
       Real.exp (-2 * ε ^ 2 / ∑ i, c i ^ 2) := by
-  have h := hf.neg.pi_ge_mean_add p hε
+  have h := hf.neg.pi_ge_mean_add p hc hε
   have hevent : {x : ∀ i, α i | (∑ y, (pi p y).toReal * -f y) + ε ≤ -f x} =
       {x | f x ≤ (∑ y, (pi p y).toReal * f y) - ε} := by
     ext x
@@ -290,15 +274,179 @@ theorem pi_le_mean_sub (hf : HasBoundedDifferences f c) (p : ∀ i, PMF (α i)) 
   rwa [hevent] at h
 
 /-- **McDiarmid's inequality**, two-sided: a function of independent coordinates with bounded
-differences `c` deviates from its mean by `ε` with probability at most
+differences `c` satisfying `0 < ∑ i, c i ^ 2` deviates from its mean by `ε` with probability at most
 `2 exp (-2 ε² / ∑ i, c i ^ 2)`. -/
-theorem pi_abs_sub_mean_ge (hf : HasBoundedDifferences f c) (p : ∀ i, PMF (α i)) {ε : ℝ}
-    (hε : 0 ≤ ε) :
+theorem pi_abs_sub_mean_ge (hf : HasBoundedDifferences f c) (p : ∀ i, PMF (α i))
+    (hc : 0 < ∑ i, c i ^ 2) {ε : ℝ} (hε : 0 ≤ ε) :
     ((pi p).toOuterMeasure {x | ε ≤ |f x - ∑ y, (pi p y).toReal * f y|}).toReal ≤
       2 * Real.exp (-2 * ε ^ 2 / ∑ i, c i ^ 2) := by
   linarith [toOuterMeasure_abs_sub_ge_toReal_le (pi p) f (∑ y, (pi p y).toReal * f y) ε,
-    hf.pi_ge_mean_add p hε, hf.pi_le_mean_sub p hε]
+    hf.pi_ge_mean_add p hc hε, hf.pi_le_mean_sub p hc hε]
 
 end HasBoundedDifferences
+
+/-! ### Product-measure McDiarmid inequality -/
+
+section MeasurePi
+
+open scoped NNReal
+
+/-- Prefix-spliced Doob average of a measurable function on a product probability space. -/
+private noncomputable def prefixAvg {m : ℕ} {α : Fin m → Type*} [∀ i, MeasurableSpace (α i)]
+    (μ : ∀ i, Measure (α i)) (f : (∀ i, α i) → ℝ) (k : ℕ) (v : ∀ i, α i) : ℝ :=
+  ∫ w, f (fun j => if j.val < k then v j else w j) ∂Measure.pi μ
+
+private theorem prefixAvg_update_of_le {m : ℕ} {α : Fin m → Type*} [∀ i, MeasurableSpace (α i)]
+    (μ : ∀ i, Measure (α i)) (f : (∀ i, α i) → ℝ) {k : ℕ} {j : Fin m} (hk : k ≤ j.val)
+    (v : ∀ i, α i) (z : α j) :
+    prefixAvg μ f k (Function.update v j z) = prefixAvg μ f k v :=
+  integral_congr_ae (Filter.Eventually.of_forall fun w => congrArg f (funext fun r => by
+    by_cases hr : r.val < k
+    · have hne : r ≠ j := fun h => by subst h; omega
+      simp only [hr, ↓reduceIte, Function.update_of_ne hne]
+    · simp only [hr, ↓reduceIte]))
+
+private theorem integral_prefixAvg_succ_update {m : ℕ} {α : Fin m → Type*}
+    [∀ i, MeasurableSpace (α i)] (μ : ∀ i, Measure (α i)) [∀ i, IsProbabilityMeasure (μ i)]
+    {f : (∀ i, α i) → ℝ} (i : Fin m) (v : ∀ j, α j)
+    (hint : Integrable (fun w => f (fun j => if j.val < i.val then v j else w j)) (Measure.pi μ)) :
+    (∫ z, prefixAvg μ f (i.val + 1) (Function.update v i z) ∂μ i) = prefixAvg μ f i.val v := by
+  have hupd (z : α i) (w : ∀ j, α j) :
+      (fun j : Fin m => if j.val < i.val + 1 then Function.update v i z j else w j) =
+        fun j : Fin m => if j.val < i.val then v j else Function.update w i z j := by
+    ext j
+    by_cases hji : j = i
+    · subst hji; simp
+    · have hiff : j.val < i.val + 1 ↔ j.val < i.val := by
+        have : j.val ≠ i.val := fun e => hji (Fin.ext e); omega
+      by_cases hj : j.val < i.val
+      · simp only [hiff.mpr hj, hj, ↓reduceIte, Function.update_of_ne hji]
+      · simp only [mt hiff.mp hj, hj, ↓reduceIte, Function.update_of_ne hji]
+  simp_rw [prefixAvg, hupd]
+  exact integral_integral_update_swap μ hint i
+
+private theorem abs_sub_le_sum_of_boundedDifferences {m : ℕ} {α : Fin m → Type*}
+    {f : (∀ i, α i) → ℝ} {c : Fin m → ℝ} (hdiff : HasBoundedDifferences f c)
+    (v v₀ : ∀ i, α i) :
+    |f v - f v₀| ≤ ∑ i : Fin m, c i := by
+  have hstep (k : ℕ) (hk : k ≤ m) :
+      |f (fun j => if j.val < k then v j else v₀ j) - f v₀| ≤
+        ∑ j : Fin m with j.val < k, c j := by
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      let i : Fin m := ⟨k, hk⟩
+      have hupd : (fun j : Fin m => if j.val < k + 1 then v j else v₀ j) =
+          Function.update (fun j : Fin m => if j.val < k then v j else v₀ j) i (v i) := by
+        ext j
+        by_cases hji : j = i
+        · subst hji; simp [i]
+        · have : j.val ≠ k := fun e => hji (Fin.ext e)
+          have hiff : j.val < k + 1 ↔ j.val < k := by omega
+          simp only [hiff, Function.update_of_ne hji]
+      have hfilt : (Finset.univ.filter fun j : Fin m => j.val < k + 1) =
+          insert i (Finset.univ.filter fun j : Fin m => j.val < k) := by
+        ext j
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
+          Fin.ext_iff, i]
+        omega
+      have hi_not : i ∉ Finset.univ.filter fun j : Fin m => j.val < k := by simp [i]
+      rw [hupd, hfilt, Finset.sum_insert hi_not]
+      calc |f (Function.update (fun j : Fin m => if j.val < k then v j else v₀ j) i (v i)) -
+              f v₀|
+          ≤ |f (Function.update (fun j : Fin m => if j.val < k then v j else v₀ j) i (v i)) -
+              f (fun j : Fin m => if j.val < k then v j else v₀ j)| +
+            |f (fun j : Fin m => if j.val < k then v j else v₀ j) - f v₀| := abs_sub_le _ _ _
+        _ ≤ c i + ∑ j : Fin m with j.val < k, c j :=
+            add_le_add (hdiff _ i (v i)) (ih (Nat.le_of_succ_le hk))
+  simpa [Fin.is_lt] using hstep m le_rfl
+
+/-- **McDiarmid's bounded-differences sub-Gaussian inequality on general product probability
+spaces** [McDiarmid, Lemma 1.2][McDiarmid1989], extending
+`Cslib.Probability.HasBoundedDifferences.hasSubgaussianMGF_pi` from finite PMFs to arbitrary
+product probability measures `Measure.pi μ` via `ProbabilityTheory.hasSubgaussianMGF_sum_pi`. -/
+theorem hasSubgaussianMGF_sub_integral_of_boundedDifferences_pi {m : ℕ} {α : Fin m → Type*}
+    [∀ i, MeasurableSpace (α i)] {μ : ∀ i, Measure (α i)} [∀ i, IsProbabilityMeasure (μ i)]
+    {f : (∀ i, α i) → ℝ} {c : Fin m → ℝ≥0} (hf : Measurable f)
+    (hdiff : HasBoundedDifferences f fun i => (c i : ℝ)) :
+    HasSubgaussianMGF (fun v => f v - ∫ w, f w ∂Measure.pi μ)
+      (∑ i : Fin m, (c i / 2) ^ 2) (Measure.pi μ) := by
+  let v₀ : ∀ i, α i := fun i => (nonempty_of_isProbabilityMeasure (μ i)).some
+  let B : ℝ := |f v₀| + ∑ i : Fin m, (c i : ℝ)
+  have hB (v : ∀ i, α i) : |f v| ≤ B := by
+    have h := abs_sub_le_sum_of_boundedDifferences hdiff v v₀
+    linarith [abs_sub_abs_le_abs_sub (f v) (f v₀)]
+  have hsplice_meas (k : ℕ) :
+      Measurable (fun p : (∀ i, α i) × (∀ i, α i) =>
+        f (fun j => if j.val < k then p.1 j else p.2 j)) :=
+    hf.comp (Measurable.of_eval fun j => by
+      by_cases hj : j.val < k
+      · have h : (fun p : (∀ i, α i) × (∀ i, α i) => if j.val < k then p.1 j else p.2 j) =
+            fun p => p.1 j := funext fun _ => by simp only [hj, ↓reduceIte]
+        exact h ▸ (measurable_pi_apply j).comp measurable_fst
+      · have h : (fun p : (∀ i, α i) × (∀ i, α i) => if j.val < k then p.1 j else p.2 j) =
+            fun p => p.2 j := funext fun _ => by simp only [hj, ↓reduceIte]
+        exact h ▸ (measurable_pi_apply j).comp measurable_snd)
+  have havg_meas (k : ℕ) : Measurable (prefixAvg μ f k) :=
+    (hsplice_meas k).stronglyMeasurable.integral_prod_right'.measurable
+  have hsplice_int (k : ℕ) (v : ∀ i, α i) :
+      Integrable (fun w => f (fun j => if j.val < k then v j else w j)) (Measure.pi μ) :=
+    Integrable.of_bound
+      ((hsplice_meas k).comp (measurable_const.prodMk measurable_id)).aestronglyMeasurable B
+      (Filter.Eventually.of_forall fun _ => by simpa [Real.norm_eq_abs] using hB _)
+  let Y (i : Fin m) (v : ∀ j, α j) : ℝ := prefixAvg μ f (i.val + 1) v - prefixAvg μ f i.val v
+  have hadapted : ∀ i j : Fin m, i < j → ∀ v z, Y i (Function.update v j z) = Y i v :=
+    fun i j hij v z => by
+      simp only [Y, prefixAvg_update_of_le μ f hij v z,
+        prefixAvg_update_of_le μ f (Nat.le_of_lt hij) v z]
+  have hmean : ∀ i v, ∫ z, Y i (Function.update v i z) ∂μ i = 0 := fun i v => by
+    have hint1 : Integrable (fun z => prefixAvg μ f (i.val + 1) (Function.update v i z)) (μ i) :=
+      Integrable.of_bound (((havg_meas _).comp
+        (measurable_update'.comp (measurable_const.prodMk measurable_id)))).aestronglyMeasurable B
+        (Filter.Eventually.of_forall fun _ => (norm_integral_le_integral_norm _).trans
+          ((integral_mono (hsplice_int _ _).norm (integrable_const B)
+            fun _ => by simpa [Real.norm_eq_abs] using hB _).trans_eq (by simp)))
+    simp_rw [Y, prefixAvg_update_of_le μ f le_rfl v]
+    rw [integral_sub hint1 (integrable_const _),
+      integral_prefixAvg_succ_update μ i v (hsplice_int i.val v), integral_const]
+    simp
+  have hrange : ∀ i v, ∃ a : ℝ, ∀ z, Y i (Function.update v i z) ∈ Set.Icc a (a + c i) :=
+    fun i v => by
+      have : Nonempty (α i) := nonempty_of_isProbabilityMeasure (μ i)
+      have hstep (z₁ z₂ : α i) :
+          |Y i (Function.update v i z₁) - Y i (Function.update v i z₂)| ≤ c i := by
+        dsimp only [Y]
+        rw [prefixAvg_update_of_le μ f le_rfl v, prefixAvg_update_of_le μ f le_rfl v,
+          sub_sub_sub_cancel_right]
+        dsimp only [prefixAvg]
+        rw [← integral_sub (hsplice_int _ _) (hsplice_int _ _), ← Real.norm_eq_abs]
+        refine (norm_integral_le_integral_norm _).trans
+          ((integral_mono ((hsplice_int _ _).sub (hsplice_int _ _)).norm
+            (integrable_const (c i : ℝ)) fun w => ?_).trans_eq (by simp))
+        have heq : (fun j : Fin m => if j.val < i.val + 1 then Function.update v i z₁ j else w j) =
+            Function.update
+              (fun j : Fin m =>
+                if j.val < i.val + 1 then Function.update v i z₂ j else w j) i z₁ := by
+          ext j
+          by_cases hji : j = i
+          · subst hji; simp
+          · simp only [Function.update_of_ne hji]
+        rw [Real.norm_eq_abs, Pi.sub_apply, heq]; exact hdiff _ i z₁
+      let z₀ : α i := Classical.arbitrary (α i)
+      have hbdd : BddBelow (Set.range fun z => Y i (Function.update v i z)) :=
+        ⟨Y i (Function.update v i z₀) - c i, by
+          rintro _ ⟨z, rfl⟩; linarith [(abs_le.mp (hstep z z₀)).1]⟩
+      refine ⟨⨅ z, Y i (Function.update v i z), fun z => ⟨ciInf_le hbdd z, ?_⟩⟩
+      linarith [show Y i (Function.update v i z) - c i ≤ ⨅ z', Y i (Function.update v i z') from
+        le_ciInf fun z' => by linarith [(abs_le.mp (hstep z z')).2]]
+  have htel : (fun v => f v - ∫ w, f w ∂Measure.pi μ) = fun v => ∑ i : Fin m, Y i v := by
+    ext v
+    rw [Fin.sum_univ_eq_sum_range (fun k => prefixAvg μ f (k + 1) v - prefixAvg μ f k v) m,
+      Finset.sum_range_sub (fun k => prefixAvg μ f k v) m]
+    simp [prefixAvg]
+  exact htel ▸ ProbabilityTheory.hasSubgaussianMGF_sum_pi (μ := μ) (c := c)
+    (fun _ => (havg_meas _).sub (havg_meas _)) hadapted hmean hrange
+
+end MeasurePi
 
 end Cslib.Probability

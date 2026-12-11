@@ -34,26 +34,26 @@ open MultiTapeTM
 The statement includes exponent zero and the empty original word. -/
 theorem configurationCounter_bounds {k : ℕ} (D : ℕ) (w : List Bool) :
     vertexBound (k := k) (radix D w.length) + 1 ≤
-      ((frame w).length + 1) ^ (D * Fintype.card (Register k) + 1) ∧
-    w.length ≤ ((frame w).length + 1) ^ (D * Fintype.card (Register k) + 1) ∧
-    2 ≤ ((frame w).length + 1) ^ (D * Fintype.card (Register k) + 1) := by
+      ((delimit w).length + 1) ^ (D * Fintype.card (Register k) + 1) ∧
+    w.length ≤ ((delimit w).length + 1) ^ (D * Fintype.card (Register k) + 1) ∧
+    2 ≤ ((delimit w).length + 1) ^ (D * Fintype.card (Register k) + 1) := by
   set L := w.length
   set E := D * Fintype.card (Register k)
   have hVB : vertexBound (k := k) (radix D L) = (L + 2) ^ E := vertexBound_eq_pow D L
   have hpow : (L + 2) ^ E ≤ (2 * L + 2) ^ E := Nat.pow_le_pow_left (by omega) E
   have hone : 1 ≤ (2 * L + 2) ^ E := Nat.one_le_pow _ _ (by omega)
-  have hB : ((frame w).length + 1) ^ (E + 1) = (2 * L + 2) ^ E * (2 * L + 2) := by
-    rw [length_frame, show 2 * L + 1 + 1 = 2 * L + 2 by omega, pow_succ]
+  have hB : ((delimit w).length + 1) ^ (E + 1) = (2 * L + 2) ^ E * (2 * L + 2) := by
+    rw [length_delimit, show 2 * L + 1 + 1 = 2 * L + 2 by omega, pow_succ]
   have hmul : (2 * L + 2) ^ E * 2 ≤ (2 * L + 2) ^ E * (2 * L + 2) :=
     Nat.mul_le_mul_left _ (by omega)
   have hmul' : 2 * L + 2 ≤ (2 * L + 2) ^ E * (2 * L + 2) := Nat.le_mul_of_pos_left _ hone
   rw [hB]
   exact ⟨by omega, by omega, by omega⟩
 
-/-- With the standard polynomial horizon, the full clocked compact box plus one is bounded by
-a fixed power of `2 * (n + 1)`, including at the empty input and zero exponents. -/
+/-- With the polynomial horizon `Turing.polyClock d n`, the full clocked compact box plus one is
+bounded by a fixed power of `2 * (n + 1)`, including at the empty input and zero exponents. -/
 theorem clockedVertexBound_add_one_le_pow {k : ℕ} (D d n : ℕ) :
-    (2 * (2 * (n + 1)) ^ d + 1) * vertexBound (k := k) (radix D n) + 1 ≤
+    (polyClock d n + 1) * vertexBound (k := k) (radix D n) + 1 ≤
       (2 * (n + 1)) ^ (D * Fintype.card (Register k) + d + 2) := by
   let F := 2 * (n + 1)
   let E := D * Fintype.card (Register k)

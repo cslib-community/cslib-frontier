@@ -82,11 +82,9 @@ theorem two_ne_of_maj3_ne {a b c y : α} (h : maj3 a b c ≠ y) :
     (a ≠ y ∧ b ≠ y) ∨ (a ≠ y ∧ c ≠ y) ∨ (b ≠ y ∧ c ≠ y) := by
   unfold maj3 at h
   split_ifs at h with hab
-  · subst hab
-    exact Or.inl ⟨h, h⟩
+  · exact Or.inl ⟨h, hab ▸ h⟩
   · by_cases ha : a = y
-    · subst ha
-      exact Or.inr (Or.inr ⟨Ne.symm hab, h⟩)
+    · exact Or.inr (Or.inr ⟨ha ▸ Ne.symm hab, h⟩)
     · exact Or.inr (Or.inl ⟨ha, h⟩)
 
 /-- The splitting of `3 ^ (L + 1)` leaves into three blocks of `3 ^ L`. -/
@@ -117,7 +115,7 @@ private theorem sum_fin_three_mul {β : Type*} [Fintype β] (f g h : β → ℝ)
   simpa [Fin.prod_univ_three] using this
 
 /-- A majority tree of depth `0` is its single leaf. -/
-theorem sum_majTree_zero_ne (w : Ω → ℝ) (val : Ω → α) (y : α) :
+private theorem sum_majTree_zero_ne (w : Ω → ℝ) (val : Ω → α) (y : α) :
     ∑ V : Fin (3 ^ 0) → Ω with majTree 0 (val ∘ V) ≠ y, ∏ i, w (V i) =
       ∑ ω with val ω ≠ y, w ω := by
   have : Subsingleton (Fin (3 ^ 0)) := inferInstanceAs (Subsingleton (Fin 1))
@@ -339,11 +337,13 @@ If `(11/8) ^ m₁ * ε ≥ 1/4`, some majority tree of depth `m₂` over majorit
 is right at every `x ∈ S`: the inner trees raise the advantage to `1/4` and then push the error
 below `1/6`, and the outer tree is `exists_forall_majTree_eq_of_sum`. -/
 theorem exists_forall_majTree_majTree_eq {X : Type*} (hw : ∀ ω, 0 ≤ w ω) (hw1 : ∑ ω, w ω = 1)
-    (S : Finset X) (val : X → Ω → α) (target : X → α) {ε : ℝ} (hε : 0 ≤ ε)
+    (S : Finset X) (val : X → Ω → α) (target : X → α) {ε : ℝ}
     (h : ∀ x ∈ S, ∑ ω with val x ω ≠ target x, w ω ≤ 1 / 2 - ε)
     {m₁ m₂ : ℕ} (hm₁ : 1 / 4 ≤ (11 / 8) ^ m₁ * ε) (hS : #S ≤ 2 ^ (2 ^ m₂)) :
     ∃ V : Fin (3 ^ m₂) → Fin (3 ^ (m₁ + 1)) → Ω,
       ∀ x ∈ S, majTree m₂ (fun i => majTree (m₁ + 1) (val x ∘ V i)) = target x := by
+  have hε : 0 ≤ ε :=
+    nonneg_of_mul_nonneg_right (by linarith : (0 : ℝ) ≤ (11 / 8) ^ m₁ * ε) (by positivity)
   have hw' (U : Fin (3 ^ (m₁ + 1)) → Ω) : 0 ≤ ∏ i, w (U i) := prod_nonneg fun i _ => hw _
   have hw1' : ∑ U : Fin (3 ^ (m₁ + 1)) → Ω, ∏ i, w (U i) = 1 := by
     rw [← Fintype.sum_pow, hw1, one_pow]

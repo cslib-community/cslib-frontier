@@ -4,10 +4,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Circuit.Boolean.Agreement
-import Mathlib.Tactic
+import Mathlib.Tactic.FinCases
 
 /-! Corollaries 1.3 and 1.4 of submission 865 on the first-bit function of two bits. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.CircuitAgreement
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Communication

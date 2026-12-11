@@ -41,18 +41,13 @@ open MultiTapeTM ComputableInPolyTime
 @[fun_prop]
 theorem computableInPolyTime_windowList :
     ComputableInPolyTime windowList encUnary (encList encIntUnary) := by
-  unfold windowList
-  have hf : ComputableInPolyTime (fun p : ℕ × ℕ => (p.2 : ℤ) - p.1)
-      (encPair encUnary encUnary) encIntUnary :=
-    ComputableInPolyTime.int_natCast_sub.comp
-      ((snd encUnary encUnary).prod (fst encUnary encUnary))
-  exact mapWithInput (by fun_prop) hf
+  fun_prop [windowList]
 
 /-- Move and clamp a unary input-head position, including positions outside the input boundary. -/
 @[fun_prop]
 theorem MultiTapeTM.ComputableInPolyTime.moveInputPosNat (direction : SignType) :
     ComputableInPolyTime (fun p : ℕ × ℕ => Turing.moveInputPosNat p.1 p.2 direction)
-      (encPair encUnary encUnary) encUnary := by
+      (encProd encUnary encUnary) encUnary := by
   have heq (n j : ℕ) : Turing.moveInputPosNat n j direction = min (n + 1)
       (match direction with | .zero => j | .neg => j - 1 | .pos => j + 1) := by
     cases direction <;> simp only [Turing.moveInputPosNat, SignType.cast] <;> lia

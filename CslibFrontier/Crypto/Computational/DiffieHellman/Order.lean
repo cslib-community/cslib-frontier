@@ -8,30 +8,50 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PPT
 
 /-!
-# The expected inverse group order is negligible under DDH
+# The expected inverse group order is negligible under CDH and DDH
 
-If a prime-order group family satisfies `DDH` for a setup distribution, then the expected inverse
-group order `n ↦ ∑' d, setup n d * (F.order d)⁻¹` is negligible, with no separate lower-bound
-hypothesis on the group orders. The distinguisher tests whether the third challenge element is the
-identity: it succeeds with probability `1 / q + (q - 1) / q²` on real triples and `1 / q` on
-random ones, so the expected inverse order is at most twice its advantage.
+If a prime-order group family satisfies `CDH` or `DDH` for a setup distribution, then the expected
+inverse group order `n ↦ ∑' d, setup n d * (F.order d)⁻¹` is negligible, with no separate
+lower-bound hypothesis on the group orders. Under `CDH`, the adversary always outputs the identity
+element `0` and succeeds whenever `a = 0` or `b = 0` (so at least when `a = 0`, which occurs with
+probability `1 / q`). Under `DDH`, the distinguisher tests whether the candidate shared element is
+the identity: it succeeds with probability `1 / q + (q - 1) / q²` on real triples and `1 / q` on
+random ones, so the expected inverse order is at most twice its advantage. The DDH bound is not
+derived from the CDH bound, because `DDH.cdh`, which turns DDH into CDH, itself needs a negligible
+inverse-order bound as a hypothesis.
 
-DDH clients can use this bound without importing Naor–Reingold.
+Clients can use these bounds without importing Naor–Reingold or ElGamal.
 
 ## Main results
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_expected_inv_order`: `F.DDH setup` implies
+* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_expected_inv_order`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_inv_order`: `F.DDH` implies that the expected
+  inverse group order (and along a deterministic schedule `d`, `(F.order (d n) : ℝ≥0)⁻¹`) is
+  negligible.
+* `Cslib.Crypto.PrimeOrderGroupFamily.CDH.negligible_expected_inv_order`: `F.CDH setup` implies
   that the expected inverse group order is negligible.
+* `Cslib.Crypto.PrimeOrderGroupFamily.CDH.negligible_inv_order`: deterministic-schedule corollary
+  in the `(F.order (d n) : ℝ≥0)⁻¹` form.
+* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_le_mul_expected_inv_order`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_bind_le_mul_expected_inv_order`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_le_expected_inv_order`: averaging a pointwise
+  `c / F.order d` (or `(F.order d)⁻¹`) advantage or success-probability bound over `setup` yields a
+  bound of `c` times the expected inverse group order.
+* `Cslib.Crypto.PrimeOrderGroupFamily.expected_inv_order_le_mul_advantage_bind`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.expected_inv_order_le_two_mul_advantage_of_inv_sq`: bounding
+  the expected inverse group order from a pointwise acceptance gap on supported group descriptions.
 
 ## References
 
-* [BonehShoup2023], Attack Game 10.6 (the DDH experiment). The bound itself is original.
+* [BonehShoup2023], Attack Game 10.5 (`CDH`), Attack Game 10.6 (`DDH`), and Section 12.6.2,
+  p. 500 (`1 / q` negligible under `CDH`). The expected-order bounds over arbitrary setup laws are
+  original.
 -/
 
 public section
@@ -41,51 +61,16 @@ namespace Cslib.Crypto.PrimeOrderGroupFamily
 open Probability Probability.PMF Turing.MultiTapeTM
 open scoped ENNReal NNReal Cslib.Probability.PMF
 
-/-- Test whether the third challenge element equals the encoded identity `0 • g` (original). -/
-private def ddhZeroDistinguisher (F : PrimeOrderGroupFamily) (_n : ℕ)
-    (input : F.Desc × List Bool × List Bool × List Bool) : ProbComp Bool :=
-  pure (decide (input.2.2.2 = F.smul (input.1, 0, F.encode input.1 (F.generator input.1))))
+/-- Test whether the candidate shared element is the identity (original). -/
+private def ddhZeroDistinguisher (F : PrimeOrderGroupFamily) : F.DDHDistinguisher :=
+  fun _ _ _ _ w => pure (decide (w = 0))
 
-private theorem isPPTOn_ddhZeroDistinguisher (F : PrimeOrderGroupFamily) :
-    IsPPTOn F.encDDHInput encBool (fun input => ddhZeroDistinguisher F input.1 input.2) := by
-  let EIn := encPair encUnary (encPair F.encDesc (encPair encBits (encPair encBits encBits)))
-  have hd : ComputableInPolyTime
-      (fun input : ℕ × F.Desc × List Bool × List Bool × List Bool => input.2.1) EIn F.encDesc := by
-    fun_prop
-  have hw : ComputableInPolyTime
-      (fun input : ℕ × F.Desc × List Bool × List Bool × List Bool => input.2.2.2.2)
-      EIn encBits := by
-    fun_prop
-  have hgen : ComputableInPolyTime
-      (fun input : ℕ × F.Desc × List Bool × List Bool × List Bool =>
-        F.encode input.2.1 (F.generator input.2.1)) EIn encBits :=
-    F.computableInPolyTime_generator.comp hd
-  have hzero : ComputableInPolyTime
-      (fun input : ℕ × F.Desc × List Bool × List Bool × List Bool =>
-        F.smul (input.2.1, 0, F.encode input.2.1 (F.generator input.2.1))) EIn encBits :=
-    F.computableInPolyTime_smul.comp (hd.prod ((ComputableInPolyTime.const 0).prod hgen))
-  have hdec : ComputableInPolyTime
-      (fun input : ℕ × F.Desc × List Bool × List Bool × List Bool =>
-        decide (input.2.2.2.2 =
-          F.smul (input.2.1, 0, F.encode input.2.1 (F.generator input.2.1)))) EIn encBool := by
-    have hw_t := hw.tidy
-    have hzero_t := hzero.tidy
-    exact .of_tidy (by fun_prop)
-  exact hdec.isPPTOn
-
-private theorem decide_encode_smul_eq_zero_iff (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (γ : ZMod (F.order d)) :
-    decide (F.encode d (γ • F.generator d) = F.smul (d, 0, F.encode d (F.generator d))) =
-      decide (γ = 0) := by
-  rw [F.smul_encode, Nat.cast_zero]
-  simp only [decide_eq_decide]
-  exact ⟨fun h => F.smul_generator_injective d (F.encode_injective d h), fun h => by rw [h]⟩
-
-private theorem uniform_decide_eq_zero_apply (F : PrimeOrderGroupFamily) (d : F.Desc) :
-    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun γ =>
-      PMF.pure (decide (γ = 0))) true = (F.order d : ℝ≥0∞)⁻¹ := by
-  rw [PMF.bind_apply, tsum_fintype]
-  simp [PMF.uniformOfFintype_apply, ZMod.card]
+private theorem isPPT_ddhZeroDistinguisher (F : PrimeOrderGroupFamily) :
+    (ddhZeroDistinguisher F).IsPPT := by
+  refine (ComputableInPolyTime.isPPTOn (f := fun x : F.DDHInput =>
+    decide (F.encode x.groupParameters x.candidateShared = F.encode x.groupParameters 0))
+    (by fun_prop)).congr fun x => ?_
+  simp [ddhZeroDistinguisher, (F.encode_injective _).eq_iff]
 
 private theorem uniform_mul_decide_eq_zero_apply (F : PrimeOrderGroupFamily) (d : F.Desc) :
     ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
@@ -102,125 +87,108 @@ private theorem uniform_mul_decide_eq_zero_apply (F : PrimeOrderGroupFamily) (d 
     · subst hα
       simp [PMF.bind_const]
     · simp only [hα, ↓reduceIte, mul_eq_zero, false_or]
-      exact uniform_decide_eq_zero_apply F d
+      simpa only [eq_comm, ZMod.card] using uniformOfFintype_bind_decide_eq_apply_true
+        (0 : ZMod (F.order d))
   rw [PMF.bind_apply, tsum_fintype]
   simp only [hinner, PMF.uniformOfFintype_apply, ZMod.card]
-  rw [← Finset.sum_erase_add _ _ (Finset.mem_univ (0 : ZMod (F.order d)))]
-  have herase :
-      ∑ x ∈ Finset.univ.erase (0 : ZMod (F.order d)),
-        (F.order d : ℝ≥0∞)⁻¹ * (if x = 0 then 1 else (F.order d : ℝ≥0∞)⁻¹) =
-      ((F.order d - 1 : ℕ) : ℝ≥0∞) * ((F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹) := by
-    have hcongr :
-        ∑ x ∈ Finset.univ.erase (0 : ZMod (F.order d)),
-          (F.order d : ℝ≥0∞)⁻¹ * (if x = 0 then 1 else (F.order d : ℝ≥0∞)⁻¹) =
-        ∑ _x ∈ Finset.univ.erase (0 : ZMod (F.order d)),
-          (F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹ := by
-      refine Finset.sum_congr rfl fun x hx => ?_
-      simp [Finset.ne_of_mem_erase hx]
-    rw [hcongr, Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ,
-      ZMod.card, nsmul_eq_mul]
-  rw [herase]
-  simp [add_comm]
+  rw [← Finset.sum_erase_add _ _ (Finset.mem_univ (0 : ZMod (F.order d))),
+    Finset.sum_congr (g := fun _ => (F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹) rfl
+      fun x hx => by simp [Finset.ne_of_mem_erase hx]]
+  simp [Finset.card_erase_of_mem (Finset.mem_univ _), ZMod.card, add_comm]
+
+/-- If `f d` accepts with probability exceeding `g d` by at least `(c * F.order d)⁻¹` (written
+without division as `(c : ℝ≥0∞) * g d true + (F.order d : ℝ≥0∞)⁻¹ ≤ (c : ℝ≥0∞) * f d true`) on
+every supported group description `d`, then the expected inverse group order
+`(∑' d, setup d * (F.order d)⁻¹).toNNReal` is at most
+`c * Game.advantage (setup.bind f) (setup.bind g)` (original). -/
+theorem expected_inv_order_le_mul_advantage_bind (F : PrimeOrderGroupFamily)
+    (setup : PMF F.Desc) (f g : F.Desc → Game) (c : ℝ≥0)
+    (h : ∀ d ∈ setup.support,
+      (c : ℝ≥0∞) * g d true + (F.order d : ℝ≥0∞)⁻¹ ≤ (c : ℝ≥0∞) * f d true) :
+    (∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹).toNNReal ≤
+      c * Game.advantage (setup.bind f) (setup.bind g) := by
+  set E := ∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹
+  have hsum : (c : ℝ≥0∞) * (setup.bind g) true + E ≤ (c : ℝ≥0∞) * (setup.bind f) true := by
+    simp only [PMF.bind_apply, E, ← ENNReal.tsum_mul_left, ← tsum_add]
+    refine tsum_le_tsum fun d => ?_
+    by_cases hd : d ∈ setup.support
+    · calc (c : ℝ≥0∞) * (setup d * g d true) + setup d * (F.order d : ℝ≥0∞)⁻¹
+          = setup d * ((c : ℝ≥0∞) * g d true + (F.order d : ℝ≥0∞)⁻¹) := by ring
+        _ ≤ setup d * ((c : ℝ≥0∞) * f d true) := mul_le_mul_of_nonneg_left (h d hd) zero_le
+        _ = (c : ℝ≥0∞) * (setup d * f d true) := by ring
+    · simp [(PMF.apply_eq_zero_iff setup d).mpr hd]
+  have hf_top : (c : ℝ≥0∞) * (setup.bind f) true ≠ ⊤ :=
+    ENNReal.mul_ne_top ENNReal.coe_ne_top (PMF.apply_ne_top _ _)
+  have hg_top : (c : ℝ≥0∞) * (setup.bind g) true ≠ ⊤ :=
+    ENNReal.mul_ne_top ENNReal.coe_ne_top (PMF.apply_ne_top _ _)
+  have hE_top : E ≠ ⊤ := ne_top_of_le_ne_top hf_top (le_add_self.trans hsum)
+  have hnn : c * Game.succProbability (setup.bind g) + E.toNNReal ≤
+      c * Game.succProbability (setup.bind f) := by
+    have hmono := ENNReal.toNNReal_mono hf_top hsum
+    rwa [ENNReal.toNNReal_add hg_top hE_top, ENNReal.toNNReal_mul, ENNReal.toNNReal_mul,
+      ENNReal.toNNReal_coe] at hmono
+  rw [← NNReal.coe_le_coe, NNReal.coe_mul, Game.coe_advantage]
+  have hreal : (c : ℝ) * Game.succProbability (setup.bind g) + E.toNNReal ≤
+      (c : ℝ) * Game.succProbability (setup.bind f) := by
+    simpa only [NNReal.coe_add, NNReal.coe_mul] using NNReal.coe_le_coe.mpr hnn
+  refine (le_sub_iff_add_le'.mpr hreal).trans ?_
+  rw [← mul_sub]
+  exact mul_le_mul_of_nonneg_left (le_abs_self _) (NNReal.coe_nonneg c)
+
+/-- Specialization of `expected_inv_order_le_mul_advantage_bind` to an identity test that accepts
+with probability `(F.order d)⁻¹` in `f d` and `(F.order d)⁻¹ * (F.order d)⁻¹` in `g d` (original).
+-/
+theorem expected_inv_order_le_two_mul_advantage_of_inv_sq (F : PrimeOrderGroupFamily)
+    (setup : PMF F.Desc) (f g : F.Desc → Game)
+    (hf : ∀ d, f d true = (F.order d : ℝ≥0∞)⁻¹)
+    (hg : ∀ d, g d true = (F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹) :
+    (∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹).toNNReal ≤
+      2 * Game.advantage (setup.bind f) (setup.bind g) := by
+  refine F.expected_inv_order_le_mul_advantage_bind setup f g 2 fun d _ => ?_
+  rw [hf d, hg d, ENNReal.coe_ofNat, ← mul_assoc]
+  have h2inv : (2 : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ ≤ 1 :=
+    (mul_le_mul_of_nonneg_right (by exact_mod_cast (F.prime_order d).two_le) zero_le).trans
+      (ENNReal.mul_inv_le_one _)
+  exact (add_le_add ((mul_le_mul_of_nonneg_right h2inv zero_le).trans_eq (one_mul _))
+    le_rfl).trans_eq (two_mul _).symm
 
 /-- For any setup distribution `setup`, the expected inverse group order
-`∑' d, setup n d * (F.order d)⁻¹` is at most twice the DDH advantage of testing whether the third
-challenge element is the identity (original). -/
+`∑' d, setup n d * (F.order d)⁻¹` is at most twice the DDH advantage of testing whether the
+candidate shared element is the identity (original). -/
 private theorem expected_inv_order_le_two_mul_advantage_ddh (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (n : ℕ) :
     (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal ≤
       2 * Game.advantage (F.ddhRealGame setup (ddhZeroDistinguisher F) n)
-        (F.ddhIdealGame setup (ddhZeroDistinguisher F) n) := by
-  have hreal :
-      (F.ddhRealGame setup (ddhZeroDistinguisher F) n) true =
-        (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹) +
-        (∑' d, setup n d *
-          (((F.order d - 1 : ℕ) : ℝ≥0∞) * ((F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹))) := by
-    dsimp only [ddhRealGame, ddhZeroDistinguisher]
-    simp only [ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.bind_apply]
-    rw [← tsum_add]
-    refine tsum_congr fun d => ?_
-    have hstep :
-        (∑' α, PMF.uniformOfFintype (ZMod (F.order d)) α *
-          ∑' β, PMF.uniformOfFintype (ZMod (F.order d)) β *
-            PMF.pure (decide (F.encode d ((α * β) • F.generator d) =
-              F.smul (d, 0, F.encode d (F.generator d)))) true) =
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
-            PMF.pure (decide (α * β = 0))) true := by
-      simp only [PMF.bind_apply, decide_encode_smul_eq_zero_iff F d]
-    rw [hstep, uniform_mul_decide_eq_zero_apply F d, mul_add]
-  have hideal :
-      (F.ddhIdealGame setup (ddhZeroDistinguisher F) n) true =
-        ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ := by
-    dsimp only [ddhIdealGame, ddhZeroDistinguisher]
-    simp only [ProbComp.eval_pure, PMF.monad_bind_eq_bind]
-    rw [PMF.bind_apply]
-    refine tsum_congr fun d => congrArg (setup n d * ·) ?_
-    simp only [decide_encode_smul_eq_zero_iff F d, PMF.bind_const]
-    exact uniform_decide_eq_zero_apply F d
-  have hle_sum :
-      ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ ≤
-        2 * ∑' d, setup n d *
-          (((F.order d - 1 : ℕ) : ℝ≥0∞) * ((F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹)) := by
-    rw [← ENNReal.tsum_mul_left]
-    refine tsum_le_tsum fun d => ?_
-    rw [← mul_assoc, mul_comm (2 : ℝ≥0∞) (setup n d), mul_assoc]
-    refine mul_le_mul_of_nonneg_left ?_ zero_le
-    have hq2 : 2 ≤ F.order d := (F.prime_order d).two_le
-    have hq0 : (F.order d : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-    have hqtop : (F.order d : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-    have hnat : (F.order d : ℝ≥0∞) ≤ 2 * ((F.order d - 1 : ℕ) : ℝ≥0∞) := by
-      exact_mod_cast (show F.order d ≤ 2 * (F.order d - 1) by omega)
+        (F.ddhRandomGame setup (ddhZeroDistinguisher F) n) := by
+  refine F.expected_inv_order_le_mul_advantage_bind (setup n) _ _ 2 fun d _ => ?_
+  have hreal : ProbComp.eval (ddhRealExperiment (F.order d) (F.generator d)
+      (ddhZeroDistinguisher F n d)) true =
+      (F.order d : ℝ≥0∞)⁻¹ +
+        ((F.order d - 1 : ℕ) : ℝ≥0∞) * ((F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹) := by
+    simp only [ddhRealExperiment, ddhZeroDistinguisher, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbComp.eval_pure, smul_eq_zero, F.generator_ne_zero, or_false]
+    exact uniform_mul_decide_eq_zero_apply F d
+  have hideal : ProbComp.eval (ddhRandomExperiment (F.order d) (F.generator d)
+      (ddhZeroDistinguisher F n d)) true = (F.order d : ℝ≥0∞)⁻¹ := by
+    simp only [ddhRandomExperiment, ddhZeroDistinguisher, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbComp.eval_pure, smul_eq_zero, F.generator_ne_zero, or_false, PMF.bind_const]
+    simpa only [eq_comm, ZMod.card] using uniformOfFintype_bind_decide_eq_apply_true
+      (0 : ZMod (F.order d))
+  rw [hreal, hideal]
+  have hq2 : 2 ≤ F.order d := (F.prime_order d).two_le
+  have hnat : (F.order d : ℝ≥0∞) ≤ 2 * ((F.order d - 1 : ℕ) : ℝ≥0∞) := by
+    exact_mod_cast (show F.order d ≤ 2 * (F.order d - 1) by omega)
+  have hgap : (F.order d : ℝ≥0∞)⁻¹ ≤
+      2 * (((F.order d - 1 : ℕ) : ℝ≥0∞) * ((F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹)) := by
     calc (F.order d : ℝ≥0∞)⁻¹
         = ((F.order d : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) * (F.order d : ℝ≥0∞)⁻¹ := by
-          rw [ENNReal.mul_inv_cancel hq0 hqtop, one_mul]
+          rw [ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (by omega)) (ENNReal.natCast_ne_top _),
+            one_mul]
       _ ≤ (2 * ((F.order d - 1 : ℕ) : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) * (F.order d : ℝ≥0∞)⁻¹ := by
           gcongr
       _ = 2 * (((F.order d - 1 : ℕ) : ℝ≥0∞) * ((F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹)) := by
           ring
-  have hreal_top : (F.ddhRealGame setup (ddhZeroDistinguisher F) n) true ≠ ⊤ :=
-    PMF.apply_ne_top _ _
-  have hideal_top : (F.ddhIdealGame setup (ddhZeroDistinguisher F) n) true ≠ ⊤ :=
-    PMF.apply_ne_top _ _
-  have hrem_top :
-      (∑' d, setup n d *
-        (((F.order d - 1 : ℕ) : ℝ≥0∞) * ((F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹))) ≠ ⊤ := by
-    intro htop
-    apply hreal_top
-    rw [hreal, htop, add_top]
-  have hexp_top : (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹) ≠ ⊤ := by
-    rwa [← hideal]
-  have htoNN :
-      (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal ≤
-        2 * (∑' d, setup n d *
-          (((F.order d - 1 : ℕ) : ℝ≥0∞) *
-            ((F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹))).toNNReal := by
-    rw [← ENNReal.toNNReal_ofNat, ← ENNReal.toNNReal_mul]
-    exact ENNReal.toNNReal_mono (ENNReal.mul_ne_top ENNReal.ofNat_ne_top hrem_top) hle_sum
-  have hadv :
-      (∑' d, setup n d *
-        (((F.order d - 1 : ℕ) : ℝ≥0∞) *
-          ((F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹))).toNNReal =
-        Game.advantage (F.ddhRealGame setup (ddhZeroDistinguisher F) n)
-          (F.ddhIdealGame setup (ddhZeroDistinguisher F) n) := by
-    apply NNReal.eq
-    rw [Game.coe_advantage]
-    have hsucc_real :
-        Game.succProbability (F.ddhRealGame setup (ddhZeroDistinguisher F) n) =
-          (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
-          (∑' d, setup n d *
-            (((F.order d - 1 : ℕ) : ℝ≥0∞) *
-              ((F.order d : ℝ≥0∞)⁻¹ * (F.order d : ℝ≥0∞)⁻¹))).toNNReal := by
-      unfold Game.succProbability
-      rw [hreal, ENNReal.toNNReal_add hexp_top hrem_top]
-    have hsucc_ideal :
-        Game.succProbability (F.ddhIdealGame setup (ddhZeroDistinguisher F) n) =
-          (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
-      unfold Game.succProbability
-      rw [hideal]
-    rw [hsucc_real, hsucc_ideal, NNReal.coe_add, add_sub_cancel_left,
-      abs_of_nonneg (NNReal.coe_nonneg _)]
-  exact htoNN.trans_eq (congrArg (2 * ·) hadv)
+  simpa only [ENNReal.coe_ofNat, mul_add] using add_le_add_right hgap (2 * (F.order d : ℝ≥0∞)⁻¹)
 
 /-- **Expected inverse group order is negligible under `DDH`** (original): if `F.DDH setup` holds,
 then `n ↦ (∑' d, setup n d * (F.order d)⁻¹).toNNReal` is negligible. -/
@@ -228,7 +196,117 @@ theorem DDH.negligible_expected_inv_order {F : PrimeOrderGroupFamily} {setup : �
     (hDDH : F.DDH setup) :
     Negligible fun n => (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal :=
   negligible_of_le
-    ((hDDH (ddhZeroDistinguisher F) (isPPTOn_ddhZeroDistinguisher F)).const_mul 2)
+    ((hDDH (ddhZeroDistinguisher F) (isPPT_ddhZeroDistinguisher F)).const_mul 2)
     (expected_inv_order_le_two_mul_advantage_ddh F setup)
+
+/-- Along a deterministic group-parameter schedule `d : ℕ → F.Desc`, `F.DDH` at
+`fun n => PMF.pure (d n)` implies that `(F.order (d n) : ℝ≥0)⁻¹` is negligible (original). -/
+theorem DDH.negligible_inv_order {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc}
+    (hDDH : F.DDH (fun n => PMF.pure (d n))) :
+    Negligible fun n => (F.order (d n) : ℝ≥0)⁻¹ := by
+  refine hDDH.negligible_expected_inv_order.congr fun n => ?_
+  simp [PMF.pure_apply]
+
+/-- Constant-identity CDH adversary that always outputs `0 : F.Carrier d` (original). -/
+private def cdhZeroAdversary (F : PrimeOrderGroupFamily) : F.CDHAdversary :=
+  fun _ _ _ _ => pure 0
+
+private theorem isPPT_cdhZeroAdversary (F : PrimeOrderGroupFamily) :
+    (cdhZeroAdversary F).IsPPT := by
+  refine (ComputableInPolyTime.isPPTOn (f := fun x : F.CDHInput =>
+    F.encode x.groupParameters 0) (by fun_prop)).congr fun x => ?_
+  simp [cdhZeroAdversary]
+
+/-- For any setup distribution `setup`, the expected inverse group order
+`∑' d, setup n d * (F.order d)⁻¹` is at most the CDH success probability of `cdhZeroAdversary`
+(original). -/
+private theorem expected_inv_order_le_succProbability_cdhZeroAdversary
+    (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (n : ℕ) :
+    (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal ≤
+      Game.succProbability (F.cdhGame setup (cdhZeroAdversary F) n) := by
+  have hcdh (d : F.Desc) :
+      (F.order d : ℝ≥0∞)⁻¹ ≤
+        (ProbComp.eval (cdhExperiment (F.order d) (F.generator d)
+          (cdhZeroAdversary F n d))) true := by
+    simp only [cdhExperiment, cdhZeroAdversary, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbComp.eval_pure]
+    rw [PMF.bind_apply]
+    refine le_trans ?_ (le_tsum _ (0 : ZMod (F.order d)))
+    simp [PMF.bind_const, PMF.uniformOfFintype_apply, PMF.pure_apply, ZMod.card]
+  have hsum :
+      ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ ≤
+        (F.cdhGame setup (cdhZeroAdversary F) n) true := by
+    simp only [cdhGame, Game.withSetup, PMF.bind_apply]
+    exact tsum_le_tsum fun d => mul_le_mul_of_nonneg_left (hcdh d) zero_le
+  exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) hsum
+
+/-- **Expected inverse group order is negligible under `CDH`** (original): if `F.CDH setup` holds,
+then `n ↦ (∑' d, setup n d * (F.order d)⁻¹).toNNReal` is negligible. -/
+theorem CDH.negligible_expected_inv_order {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
+    (hCDH : F.CDH setup) :
+    Negligible fun n => (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal :=
+  negligible_of_le (hCDH (cdhZeroAdversary F) (isPPT_cdhZeroAdversary F))
+    (expected_inv_order_le_succProbability_cdhZeroAdversary F setup)
+
+/-- Along a deterministic group-parameter schedule `d : ℕ → F.Desc`, `F.CDH` at
+`fun n => PMF.pure (d n)` implies that `(F.order (d n) : ℝ≥0)⁻¹` is negligible
+([BonehShoup2023], §12.6.2, p. 500). -/
+theorem CDH.negligible_inv_order {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc}
+    (hCDH : F.CDH (fun n => PMF.pure (d n))) :
+    Negligible fun n => (F.order (d n) : ℝ≥0)⁻¹ := by
+  refine hCDH.negligible_expected_inv_order.congr fun n => ?_
+  simp [PMF.pure_apply]
+
+/-- If `Game.advantage (f d) (g d) ≤ c / F.order d` on every supported group description `d`, then
+averaging over `setup` yields advantage at most
+`c * (∑' d, setup d * (F.order d)⁻¹).toNNReal`. -/
+theorem advantage_bind_le_mul_expected_inv_order (F : PrimeOrderGroupFamily)
+    (setup : PMF F.Desc) (c : ℝ≥0) (f g : F.Desc → Game)
+    (h : ∀ d ∈ setup.support, Game.advantage (f d) (g d) ≤ c / (F.order d : ℝ≥0)) :
+    Game.advantage (setup.bind f) (setup.bind g) ≤
+      c * (∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
+  have htsum : (Game.advantage (setup.bind f) (setup.bind g) : ℝ≥0∞) ≤
+      ∑' d, setup d * ((c : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) := by
+    refine (Game.coe_advantage_bind_le_tsum setup f g).trans (tsum_le_tsum fun d => ?_)
+    by_cases hd : d ∈ setup.support
+    · have hq0 : (F.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero
+      have hd' : (Game.advantage (f d) (g d) : ℝ≥0∞) ≤ (c : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ := by
+        simpa only [ENNReal.coe_div hq0, ENNReal.coe_natCast, ENNReal.div_eq_inv_mul,
+          mul_comm] using ENNReal.coe_le_coe.mpr (h d hd)
+      exact mul_le_mul_of_nonneg_left hd' zero_le
+    · simp [(PMF.apply_eq_zero_iff setup d).mpr hd]
+  have hne : ∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹ ≠ ⊤ :=
+    ne_top_of_le_ne_top (by simp)
+      (tsum_le_tsum fun d => mul_le_of_le_one_right zero_le
+        (ENNReal.inv_le_one.mpr (by exact_mod_cast (F.prime_order d).one_le)))
+  have hmul : ∑' d, setup d * ((c : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) =
+      (c : ℝ≥0∞) * ∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹ := by
+    rw [← ENNReal.tsum_mul_left]
+    exact tsum_congr fun d => by ring
+  rw [← ENNReal.coe_le_coe, ENNReal.coe_mul, ENNReal.coe_toNNReal hne]
+  exact htsum.trans_eq hmul
+
+/-- If `Game.succProbability (f d) ≤ c / F.order d` on every supported group description `d`, then
+averaging over `setup` yields success probability at most
+`c * (∑' d, setup d * (F.order d)⁻¹).toNNReal`. -/
+theorem succProbability_bind_le_mul_expected_inv_order (F : PrimeOrderGroupFamily)
+    (setup : PMF F.Desc) (c : ℝ≥0) (f : F.Desc → Game)
+    (h : ∀ d ∈ setup.support, Game.succProbability (f d) ≤ c / (F.order d : ℝ≥0)) :
+    Game.succProbability (setup.bind f) ≤
+      c * (∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
+  have hbind := F.advantage_bind_le_mul_expected_inv_order setup c f (fun _ => PMF.pure false)
+    fun d hd => by simpa only [Game.advantage_pure_false] using h d hd
+  simpa only [PMF.bind_const, Game.advantage_pure_false] using hbind
+
+/-- If `Game.advantage (f d) (g d) ≤ (F.order d)⁻¹` for every group description `d`, then
+averaging over `setup` yields advantage at most `(∑' d, setup d * (F.order d)⁻¹).toNNReal`. -/
+theorem advantage_bind_le_expected_inv_order (F : PrimeOrderGroupFamily)
+    (setup : PMF F.Desc) (f g : F.Desc → Game)
+    (h : ∀ d, Game.advantage (f d) (g d) ≤ (F.order d : ℝ≥0)⁻¹) :
+    Game.advantage (setup.bind f) (setup.bind g) ≤
+      (∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
+  simpa only [one_mul] using
+    F.advantage_bind_le_mul_expected_inv_order setup 1 f g fun d _ => by
+      simpa only [one_div] using h d
 
 end Cslib.Crypto.PrimeOrderGroupFamily

@@ -21,7 +21,7 @@ The levels `Σₖ` and `Πₖ` of the polynomial hierarchy are defined like `NP`
 over certificates [Arora and Barak, Definition 5.3][AroraBarak09], [Wrathall][Wrathall1976]:
 `A ∈ SigmaP k enc` when there are polynomials `p₁, …, pₖ` and a function
 `V : α × List Bool → Bool`, computable in polynomial time on inputs
-`encPair enc encBits (a, w) = frame (enc a) ++ w`, such that
+`encProd enc encBits (a, w) = delimit (enc a) ++ w`, such that
 `a ∈ A ↔ ∃ w₁, ∀ w₂, ∃ w₃, …, V (a, w₁ ++ w₂ ++ ⋯ ++ wₖ) = true`, where `wᵢ` ranges over the
 strings of length `pᵢ (enc a).length`. `PiP k enc` is the same with a universal quantifier
 first, and `PH enc` is the union of the levels `SigmaP k enc` [Stockmeyer][Stockmeyer1976].
@@ -52,7 +52,9 @@ Boolean negation. These transformations use the polynomial-time machine calculus
 
 * `Cslib.Complexity.not_alternation`: the duality of alternating quantifiers.
 * `Cslib.Complexity.SigmaP_zero`, `Cslib.Complexity.PiP_zero`: `Σ₀ = Π₀ = P`.
-* `Cslib.Complexity.PiP_eq_preimage_compl_SigmaP`: `Πₖ = coΣₖ`.
+* `Cslib.Complexity.PiP_eq_preimage_compl_SigmaP`: `Πₖ = coΣₖ`; `Cslib.Complexity.compl_mem_PiP_iff`
+  and `Cslib.Complexity.compl_mem_SigmaP_iff` state it for one problem.
+* `Cslib.Complexity.PiP_eq_SigmaP_of_PiP_subset_SigmaP`: `Πₖ ⊆ Σₖ` gives `Πₖ = Σₖ`.
 * `Cslib.Complexity.SigmaP_one`: `Σ₁ = NP`; `Cslib.Complexity.PiP_one_eq_coNP`: `Π₁ = coNP`.
 * `Cslib.Complexity.SigmaP_subset_SigmaP_succ`, `Cslib.Complexity.SigmaP_subset_PiP_succ`,
   `Cslib.Complexity.PiP_subset_SigmaP_succ`, `Cslib.Complexity.PiP_subset_PiP_succ`: the
@@ -182,8 +184,9 @@ end IsAlternatingVerifier
 
 /-- With one existential block, an alternating verifier is a verifier in the sense of `NP`. -/
 theorem isAlternatingVerifier_true_singleton {p : Polynomial ℕ} :
-    IsAlternatingVerifier enc true [p] V A ↔ IsVerifier enc p V A := by
-  simp only [IsAlternatingVerifier, IsVerifier, List.map_cons, List.map_nil,
+    IsAlternatingVerifier enc true [p] V A ↔ (∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = p.eval (enc a).length ∧ V (a, w) = true) := by
+  simp only [IsAlternatingVerifier, List.map_cons, List.map_nil,
     alternation_singleton_true]
 
 /-! ### The levels of the hierarchy -/
@@ -194,7 +197,7 @@ certificates, the first existential [Arora and Barak, Definition 5.3][AroraBarak
 [Wrathall][Wrathall1976]. -/
 def SigmaP (k : ℕ) (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (ps : List (Polynomial ℕ)) (V : α × List Bool → Bool), ps.length = k ∧
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsAlternatingVerifier enc true ps V A}
 
 /-- The level `Πₖ` of the polynomial hierarchy, with respect to the encoding `enc` of instances:
@@ -203,7 +206,7 @@ certificates, the first universal [Arora and Barak, Definition 5.3][AroraBarak09
 [Wrathall][Wrathall1976]. -/
 def PiP (k : ℕ) (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (ps : List (Polynomial ℕ)) (V : α × List Bool → Bool), ps.length = k ∧
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsAlternatingVerifier enc false ps V A}
 
 /-- The polynomial hierarchy: the union of the levels `Σₖ` [Stockmeyer][Stockmeyer1976],
@@ -214,13 +217,13 @@ variable {k : ℕ}
 
 theorem mem_SigmaP : A ∈ SigmaP k enc ↔
     ∃ (ps : List (Polynomial ℕ)) (V : α × List Bool → Bool), ps.length = k ∧
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
         IsAlternatingVerifier enc true ps V A :=
   Iff.rfl
 
 theorem mem_PiP : A ∈ PiP k enc ↔
     ∃ (ps : List (Polynomial ℕ)) (V : α × List Bool → Bool), ps.length = k ∧
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
         IsAlternatingVerifier enc false ps V A :=
   Iff.rfl
 
@@ -240,6 +243,7 @@ theorem SigmaP_zero_eq_PiP_zero : SigmaP 0 enc = PiP 0 enc := by
 /-- **`Σ₁ = NP`.** -/
 theorem SigmaP_one : SigmaP 1 enc = NP enc := by
   ext A
+  rw [mem_NP]
   constructor
   · rintro ⟨ps, V, hk, hV, h⟩
     obtain ⟨p, rfl⟩ := List.length_eq_one_iff.1 hk
@@ -318,17 +322,35 @@ theorem compl_mem_SigmaP_of_mem_PiP (hA : A ∈ PiP k enc) : Aᶜ ∈ SigmaP k e
   let ⟨ps, V, hk, hV, h⟩ := hA
   ⟨ps, fun x => !V x, hk, by fun_prop, h.compl⟩
 
+/-- **Quantifier duality**: a complement is in `Πₖ` exactly when the problem is in `Σₖ`. -/
+@[simp]
+theorem compl_mem_PiP_iff : Aᶜ ∈ PiP k enc ↔ A ∈ SigmaP k enc :=
+  ⟨fun h => compl_compl A ▸ compl_mem_SigmaP_of_mem_PiP h, compl_mem_PiP_of_mem_SigmaP⟩
+
+/-- **Quantifier duality**: a complement is in `Σₖ` exactly when the problem is in `Πₖ`. -/
+@[simp]
+theorem compl_mem_SigmaP_iff : Aᶜ ∈ SigmaP k enc ↔ A ∈ PiP k enc :=
+  ⟨fun h => compl_compl A ▸ compl_mem_PiP_of_mem_SigmaP h, compl_mem_SigmaP_of_mem_PiP⟩
+
 /-- **`Πₖ = coΣₖ`.** -/
 theorem PiP_eq_preimage_compl_SigmaP : PiP k enc = compl ⁻¹' SigmaP k enc := by
   ext A
-  refine ⟨compl_mem_SigmaP_of_mem_PiP, fun hA => ?_⟩
-  simpa using compl_mem_PiP_of_mem_SigmaP hA
+  simp
 
 /-- **`Σₖ = coΠₖ`.** -/
 theorem SigmaP_eq_preimage_compl_PiP : SigmaP k enc = compl ⁻¹' PiP k enc := by
   ext A
-  refine ⟨compl_mem_PiP_of_mem_SigmaP, fun hA => ?_⟩
-  simpa using compl_mem_SigmaP_of_mem_PiP hA
+  simp
+
+/-- By quantifier duality, `Πₖ ⊆ Σₖ` gives the reverse inclusion. -/
+theorem SigmaP_subset_PiP_of_PiP_subset_SigmaP (h : PiP k enc ⊆ SigmaP k enc) :
+    SigmaP k enc ⊆ PiP k enc :=
+  fun _ hA => compl_mem_SigmaP_iff.mp (h (compl_mem_PiP_iff.mpr hA))
+
+/-- **`Πₖ ⊆ Σₖ` gives `Πₖ = Σₖ`**, by quantifier duality. -/
+theorem PiP_eq_SigmaP_of_PiP_subset_SigmaP (h : PiP k enc ⊆ SigmaP k enc) :
+    PiP k enc = SigmaP k enc :=
+  h.antisymm (SigmaP_subset_PiP_of_PiP_subset_SigmaP h)
 
 /-- **`Π₁ = coNP`.** -/
 theorem PiP_one_eq_coNP : PiP 1 enc = coNP enc := by

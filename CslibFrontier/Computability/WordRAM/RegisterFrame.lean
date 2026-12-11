@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Structured
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Register frames for renamed native programs
@@ -37,14 +38,16 @@ namespace Cslib.WordRAM
 renaming sends to `i`. -/
 theorem Code.preserves_rename_of_forall {B : Basis} {r s : ℕ} {f : Fin r → Fin s} {i : Fin s}
     {c : Code B r} (h : ∀ j, f j = i → c.Preserves j) : (c.rename f).Preserves i := by
-  induction c with
+  induction c using Code.induct with
+  | skip => trivial
   | op o =>
-    cases o <;> simp only [Code.rename, Code.Preserves, Op.rename, Op.dest,
-      ne_eq, Option.some.injEq, reduceCtorEq, not_false_eq_true] at h ⊢ <;>
+    cases o <;> simp only [Code.rename, Cslib.Program.Code.map, GenericOp.rename, Sum.map_inl,
+      Code.Preserves, Op.rename, Op.dest, ne_eq, Option.some.injEq, reduceCtorEq,
+      not_false_eq_true] at h ⊢ <;>
       exact fun hd => h _ hd rfl
   | seq a b iha ihb => exact ⟨iha fun j hj => (h j hj).1, ihb fun j hj => (h j hj).2⟩
   | branch cond pos neg ihp ihn => exact ⟨ihp fun j hj => (h j hj).1, ihn fun j hj => (h j hj).2⟩
-  | loop cond body ih => exact ih h
+  | loop cond body ih | loopUntil cond body ih => exact ih h
   | rand dst src => exact fun hd => h dst hd rfl
 
 /-- An injectively embedded routine preserves the corresponding embedded register. -/
@@ -76,9 +79,7 @@ theorem Data.extend_castLE_regs_of_le {r s : ℕ} {hrs : r ≤ s}
     (y : Data r) (x : Data s) (i : Fin s) (hi : r ≤ i.val) :
     (y.extend (Fin.castLE hrs) x).regs i = x.regs i :=
   Data.extend_regs_of_forall_ne y x i fun j hj => by
-    have hv := congrArg Fin.val hj
-    change j.val = i.val at hv
-    omega
+    fin_index
 
 /-- Extending registers retains the actual returned memory, including callee writes. -/
 @[simp]
@@ -99,10 +100,6 @@ theorem Code.preserves_rename_of_offset {B : Basis} {r s offset : ℕ}
     (i : Fin s) (hi : i.val < offset ∨ offset + r ≤ i.val) :
     (c.rename f).Preserves i := by
   apply c.preserves_rename_of_forall_ne
-  intro j he
-  have hv := congrArg Fin.val he
-  rw [hf] at hv
-  have hj := j.isLt
-  omega
+  fin_index [hf]
 
 end Cslib.WordRAM

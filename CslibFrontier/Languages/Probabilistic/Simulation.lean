@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.Basic
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Foundations.Control.Monad.IsMonadHom.StateT
 
 /-!
@@ -47,17 +48,6 @@ namespace Cslib.OracleComp
 universe u v w
 
 variable {ι : Type u} {spec : OracleSpec.{u, v} ι} {α State State' : Type v}
-
-/-- Structural induction on an oracle program, presenting the step case as
-`OracleComp.query q >>= cont`. -/
-@[elab_as_elim] theorem induction {motive : OracleComp spec α → Prop}
-    (pure : ∀ a, motive (pure a))
-    (query_bind : ∀ q (cont : spec q → OracleComp spec α),
-      (∀ a, motive (cont a)) → motive (query q >>= cont))
-    (program : OracleComp spec α) : motive program := by
-  induction program with
-  | pure a => exact pure a
-  | liftBind q cont ih => exact query_bind q cont ih
 
 section RunInterpret
 
@@ -111,16 +101,18 @@ theorem run_interpret_invariant
     (program : OracleComp spec α) (s : State) (hs : invariant s)
     (result : α) (s' : State)
     (h : (result, s') ∈ ((interpret oracle program).run s).support) : invariant s' := by
+  suffices hsupp : ∀ outcome ∈ ((interpret oracle program).run s).support,
+      invariant outcome.2 from hsupp (result, s') h
+  clear h
   induction program using OracleComp.induction generalizing s with
   | pure a =>
-    simp only [interpret_pure, StateT.run_pure, Probability.PMF.monad_pure_eq_pure,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-    rwa [h.2]
+    rw [interpret_pure, StateT.run_pure, Probability.PMF.monad_pure_eq_pure,
+      PMF.support_pure, Set.forall_mem_singleton]
+    exact hs
   | query_bind q cont ih =>
-    simp only [interpret_bind, interpret_query, StateT.run_bind,
-      Probability.PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff] at h
-    obtain ⟨⟨a, next⟩, ha, h⟩ := h
-    exact ih a next (step q s hs a next ha) h
+    simp only [PFunctor.FreeM.bind_eq_bind, interpret_bind, interpret_query, StateT.run_bind,
+      Probability.PMF.monad_bind_eq_bind, Probability.PMF.forall_mem_support_bind]
+    exact fun x hx => ih x.1 x.2 (step q s hs x.1 x.2 hx)
 
 /-- A probabilistic change of private state that commutes with calls on invariant states
 commutes with an entire adaptive computation. Only supported transitions must preserve the
@@ -139,7 +131,7 @@ theorem run_interpret_simulation_of_invariant
   induction program using OracleComp.induction generalizing s with
   | pure a => simp [PMF.map, Function.comp_def]
   | query_bind q cont ih =>
-    simp only [interpret_bind, interpret_query, StateT.run_bind,
+    simp only [PFunctor.FreeM.bind_eq_bind, interpret_bind, interpret_query, StateT.run_bind,
       Probability.PMF.monad_bind_eq_bind, PMF.bind_bind]
     calc
       _ = (oracle q s).bind (fun (a, s') =>
@@ -259,7 +251,8 @@ theorem run_interpret_run_interpret {κ : Type w} {target : OracleSpec.{w, v} κ
   induction program using OracleComp.induction generalizing hidden external with
   | pure a => simp
   | query_bind q cont ih =>
-    simp only [interpret_bind, interpret_query, StateT.run_bind, map_bind]
+    simp only [PFunctor.FreeM.bind_eq_bind, interpret_bind, interpret_query, StateT.run_bind,
+      map_bind]
     simp only [StateT.run, bind_map_left]
     exact bind_congr fun (result : (spec q × Hidden) × External) =>
       ih result.1.1 result.1.2 result.2

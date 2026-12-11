@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Complexity.Gradel.Tableau
 public import CslibFrontier.Logics.SecondOrder.Horn.GuardElimination
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Horn
 public import Mathlib.ModelTheory.Graph
-import CslibFrontier.Computability.Complexity.Fagin.Verifier
+import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Tactic.FirstOrder
 
@@ -631,7 +631,7 @@ theorem sizeTwoGraphs_mem_P :
     sizeTwoGraphs.encodedLanguage graphVocabulary ∈ P encStructure := by
   refine ⟨fun a => graphVocabulary.checkShape a && decide (Prod.fst a = 2),
     ComputableInPolyTime.bool_and' graphVocabulary.computableInPolyTime_checkShape
-      (ComputableInPolyTime.unary_eq' (ComputableInPolyTime.fst encUnary (encList encBits))
+      (ComputableInPolyTime.unary_decide_eq (ComputableInPolyTime.fst encUnary (encList encBits))
         (ComputableInPolyTime.const 2)),
     fun a => ?_⟩
   rcases a with ⟨n, tables⟩

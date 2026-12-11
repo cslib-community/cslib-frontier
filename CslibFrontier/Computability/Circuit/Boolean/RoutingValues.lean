@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SortingTrace
 import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Correctness
 import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Tactic.Ring
+import CslibFrontier.Computability.Circuit.Boolean.Simps
 
 /-!
 # Batched routing with one sort and saved swaps
@@ -101,8 +102,8 @@ private theorem eval_routeValuesCircuit {h k : ℕ} (key : Fin k → Fin h) (tag
         (value ((broadcastCircuit key tag (BitonicSort.arity d) width).eval interpretation
           (flatten sorted))) := by
   dsimp only
-  rw [routeValuesCircuit, Circuit.eval_comp, Circuit.eval_comp, eval_bitonicSortTraceCircuit,
-    eval_parallel_pack, eval_bitonicUnsortCircuit, Circuit.eval_comp, eval_answerWiring]
+  simp only [circuit_simps, routeValuesCircuit, eval_bitonicSortTraceCircuit, eval_parallel_pack,
+    eval_bitonicUnsortCircuit, eval_answerWiring]
 
 /-- Exact weighted cost: one traced sort, shared broadcast, and reversal of the values only. -/
 theorem cost_program_routeValuesCircuit {h k : ℕ} (key : Fin k → Fin h) (tag : Fin h) (d width : ℕ)
@@ -111,9 +112,8 @@ theorem cost_program_routeValuesCircuit {h k : ℕ} (key : Fin k → Fin h) (tag
       (bitonicSortTraceCircuit (matchingSelector key tag width) d true).program.cost cost +
       (broadcastCircuit key tag (BitonicSort.arity d) width).program.cost cost +
       BitonicSort.sortTraceSize d * (2 * width * (2 * cost .and + cost .or)) := by
-  simp only [routeValuesCircuit, Circuit.cost_program_comp, Circuit.cost_program_parallel,
-    Circuit.id, answerWiring, Circuit.cost_program_wiring, Nat.zero_add, Nat.add_zero,
-    cost_program_bitonicUnsortCircuit]
+  simp only [circuit_simps, routeValuesCircuit, Circuit.cost_program_parallel, answerWiring,
+    Nat.zero_add, Nat.add_zero, cost_program_bitonicUnsortCircuit]
 
 /-- Each original destination receives the OR of matching original sources. Requests may repeat;
 no restoration keys, identifiers, rank calculations or source uniqueness are needed. -/
@@ -148,20 +148,14 @@ theorem eval_routeValuesCircuit_value_eq_true_iff {h k d width : ℕ}
       _ = order (sorted a) := he a
       _ ≤ order (sorted b) := BitonicSort.monotone_sort order d rows hab
       _ = _ := (he b).symm
-  have hr : ∀ i, R (sorted i) (answers i) := by
-    intro i hi
+  have hr (i : Fin (BitonicSort.arity d)) : R (sorted i) (answers i) := fun hi => by
     have ht : header y i tag = true := by
       simpa only [header, y, BitString.block_blocksEquiv_symm, Function.comp_apply] using hi
-    change answers i bit = true ↔ _
-    rw [show answers i bit =
-      value ((broadcastCircuit key tag (BitonicSort.arity d) width).eval interpretation y) i bit
-        from rfl,
-      eval_broadcastCircuit_value_eq_true_iff key tag y hs i ht bit]
+    refine (eval_broadcastCircuit_value_eq_true_iff key tag y hs i ht bit).trans ?_
     simpa only [header, value, y, BitString.block_blocksEquiv_symm, Function.comp_apply] using
-      List.Perm.exists_ofFn_iff (BitonicSort.sort_perm order d true rows)
-        (fun row : BitString (h + width) =>
-          (row ∘ Fin.castAdd width) ∘ key = (sorted i ∘ Fin.castAdd width) ∘ key ∧
-            row (Fin.castAdd width tag) = false ∧ row (Fin.natAdd h bit) = true)
+      (BitonicSort.sort_perm order d true rows).exists_ofFn_iff fun row : BitString (h + width) =>
+        (row ∘ Fin.castAdd width) ∘ key = (sorted i ∘ Fin.castAdd width) ∘ key ∧
+          row (Fin.castAdd width tag) = false ∧ row (Fin.natAdd h bit) = true
   rw [eval_routeValuesCircuit]
   exact BitonicSort.unrouteSort_rel_sort order d true rows answers R hr destination hdestination
 
@@ -170,10 +164,9 @@ theorem size_routeValuesCircuit {h k : ℕ} (key : Fin k → Fin h) (tag : Fin h
     (routeValuesCircuit key tag d width).size =
       BitonicSort.sortTraceSize d * (6 * (k + 1) + 6 * h + 12 * width + 2) +
       (broadcastCircuit key tag (BitonicSort.arity d) width).size := by
-  have hc := cost_program_routeValuesCircuit key tag d width (fun _ => 1)
+  have hc := cost_program_routeValuesCircuit key tag d width fun _ => 1
   simp only [Program.cost_const, one_mul, size_bitonicSortTraceCircuit] at hc
-  rw [hc]
-  ring
+  rw [hc]; ring
 
 /-- A destination receives its unique matching source at its literal original input position. -/
 theorem eval_routeValuesCircuit_of_unique_source {h k d width : ℕ}
@@ -186,12 +179,9 @@ theorem eval_routeValuesCircuit_of_unique_source {h k d width : ℕ}
     BitString.block ((routeValuesCircuit key tag d width).eval interpretation x) destination =
       value x source := by
   funext bit
-  apply Bool.eq_iff_iff.mpr
-  rw [eval_routeValuesCircuit_value_eq_true_iff key tag x destination hdestination bit]
-  constructor
-  · rintro ⟨i, hi, ht, hv⟩
-    exact unique i (hi.trans hkey.symm) ht ▸ hv
-  · intro hv
-    exact ⟨source, hkey, hsource, hv⟩
+  refine Bool.eq_iff_iff.mpr ((eval_routeValuesCircuit_value_eq_true_iff key tag x destination
+    hdestination bit).trans ⟨?_, fun hv => ⟨source, hkey, hsource, hv⟩⟩)
+  rintro ⟨i, hi, ht, hv⟩
+  exact unique i (hi.trans hkey.symm) ht ▸ hv
 
 end Cslib.Circuits.Boolean

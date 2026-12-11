@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
@@ -116,17 +115,17 @@ theorem length_prfCoins {family : List Bool → List Bool → List Bool}
 /-- The coins are computable in polynomial time from the key, the request and the unary count. -/
 theorem computableInPolyTime_prfCoins {family : List Bool → List Bool → List Bool}
     (hF : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     ComputableInPolyTime (fun p : List Bool × List Bool × ℕ => prfCoins family p.1 p.2.1 p.2.2)
-      (encPair encBits (encPair encBits encUnary)) encBits := by
+      (encProd encBits (encProd encBits encUnary)) encBits := by
   unfold prfCoins padRequest
   polytime
 
 /-! ### The coin games -/
 
-/-- A coin request word `encPair encBits encUnary (x, L)`: the request `x` and the number `L` of
+/-- A coin request word `encProd encBits encUnary (x, L)`: the request `x` and the number `L` of
 coins; `requestDecoder`-style, every word decodes to some pair. -/
-def coinRequestDecoder : Decoder (encPair encBits encUnary) := Decoder.bits.pair Decoder.unary
+def coinRequestDecoder : Decoder (encProd encBits encUnary) := Decoder.bits.pair Decoder.unary
 
 variable (family : List Bool → List Bool → List Bool)
 
@@ -143,17 +142,13 @@ def randomCoinOracle (N : ℕ) (table : BitString N → BitString N) (request : 
 /-- The real coin game: a uniform `N`-bit key answers every request with `prfCoins`. -/
 noncomputable def coinRealGame (adversary : OracleDistinguisher) (N : ℕ) : ProbComp Bool := do
   let key ← BitString.sampleList N
-  OracleComp.interpret
-    (OracleComp.sumHandler ProbComp.unifFin (fun request =>
-      pure (coinOracle family key request.2))) (adversary N [])
+  (adversary N []).run fun request => pure (coinOracle family key request.2)
 
 /-- The ideal coin game: a uniform random function on `N` bits answers every request at its
 padding, cut to the requested count. -/
 noncomputable def coinIdealGame (adversary : OracleDistinguisher) (N : ℕ) : ProbComp Bool := do
   let table ← ProbComp.uniform (BitString N → BitString N)
-  OracleComp.interpret
-    (OracleComp.sumHandler ProbComp.unifFin (fun request =>
-      pure (randomCoinOracle N table request.2))) (adversary N [])
+  (adversary N []).run fun request => pure (randomCoinOracle N table request.2)
 
 /-! ### The reduction to the PRF games -/
 
@@ -185,8 +180,9 @@ private theorem interpret_coinDistinguisher (oracle : Unit × List Bool → Prob
 /-- The real coin game is the real PRF game of the forwarded adversary. -/
 theorem eval_coinRealGame (adversary : OracleDistinguisher) (N : ℕ) :
     ProbComp.eval (coinRealGame family adversary N) =
-      ProbComp.eval (prfRealGame family (coinDistinguisher adversary) N) := by
-  simp only [coinRealGame, prfRealGame, ProbComp.eval_bind, BitString.eval_sampleList]
+      ProbComp.eval (prfRealGame id family (coinDistinguisher adversary) N) := by
+  simp only [coinRealGame, prfRealGame, id_eq, ProbOracleComp.run, ProbComp.eval_bind,
+    BitString.eval_sampleList]
   refine PMF.bind_congr_on_support _ _ _ fun key hkey => ?_
   have hlen := BitString.length_of_mem_support_uniformList hkey
   rw [interpret_coinDistinguisher]
@@ -197,77 +193,24 @@ theorem eval_coinRealGame (adversary : OracleDistinguisher) (N : ℕ) :
 /-- The ideal coin game is the ideal PRF game of the forwarded adversary. -/
 theorem eval_coinIdealGame (adversary : OracleDistinguisher) (N : ℕ) :
     ProbComp.eval (coinIdealGame adversary N) =
-      ProbComp.eval (prfIdealGame (coinDistinguisher adversary) N) := by
-  simp only [coinIdealGame, prfIdealGame, ProbComp.eval_bind]
+      ProbComp.eval (prfIdealGame id id (coinDistinguisher adversary) N) := by
+  simp only [coinIdealGame, prfIdealGame, id_eq, ProbOracleComp.run, ProbComp.eval_bind]
   refine PMF.bind_congr_on_support _ _ _ fun table _ => ?_
   rw [interpret_coinDistinguisher]
   refine congrArg (fun h => ProbComp.eval (OracleComp.interpret
     (OracleComp.sumHandler ProbComp.unifFin h) (adversary N []))) (funext fun request => ?_)
   simp only [map_pure, randomCoinOracle]
 
-/-- `coinQuery` as a handler with trivial state, for the open substitution rule. -/
-private def coinHandler (N : ℕ) (request : Unit × List Bool) :
-    StateT Unit (WordOracleComp Unit) (List Bool) := fun u =>
-  (fun reply => (reply, u)) <$> coinQuery N request
-
 /-- The forwarded adversary is uniformly strict oracle PPT whenever the coin adversary is. -/
 theorem isOraclePPT_coinDistinguisher {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (coinDistinguisher adversary) := by
   have hdecode := coinRequestDecoder.computableInPolyTime
-  have hhandler : IsOraclePPTOn
-      (encPair (encPair encUnary encBits)
-        (encPair (encPair (encFinEnum Unit) encBits) (encFinEnum Unit)))
-      (encPair encBits (encFinEnum Unit))
-      (fun pair : (ℕ × List Bool) × ((Unit × List Bool) × Unit) =>
-        coinHandler pair.1.1 pair.2.1 pair.2.2) := by
-    have heq : (fun pair : (ℕ × List Bool) × ((Unit × List Bool) × Unit) =>
-        coinHandler pair.1.1 pair.2.1 pair.2.2) = fun pair =>
-          (fun reply => (reply, ())) <$>
-            (List.take (coinRequestDecoder.decode pair.2.1.2).2 <$>
-              ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-                ((), padRequest pair.1.1 (coinRequestDecoder.decode pair.2.1.2).1)) := by
-      funext pair
-      obtain ⟨_, _, ⟨⟩⟩ := pair
-      rfl
-    rw [heq]
-    refine (IsOraclePPTOn.query_take' () ?_ ?_).map' ?_
-    · unfold padRequest
-      polytime
-    · polytime
-    · polytime
-  have hrun := hadversary.run_interpret_preprocess_open' (External := Unit)
-    (handler := fun c => coinHandler c.1)
-    (prepare := fun c : ℕ × List Bool => c) (initial := fun _ => ())
-    (resources := fun _ w => w.length)
-    ComputableInPolyTime.id' hhandler (ComputableInPolyTime.const ()) (fun _ _ => True)
-    (fun _ => trivial) (by polytime) ?_
-  · refine (hrun.map' (ComputableInPolyTime.fst encBool (encFinEnum Unit))).congr
-      fun c External oracle e => ?_
-    have hlift : OracleComp.sumHandler
-        (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-        (fun q => coinHandler c.1 q) =
-      fun q => StateT.lift (σ := Unit) (OracleComp.sumHandler
-        (fun n => ProbOracleComp.sample (ProbComp.unifFin n)) (coinQuery c.1) q) := by
-      funext q
-      cases q with
-      | inl n => rfl
-      | inr q =>
-        funext u
-        exact map_eq_pure_bind _ _
-    have h : Prod.fst <$> (OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-          (fun q => coinHandler c.1 q)) (adversary c.1 c.2)).run () =
-        coinDistinguisher adversary c.1 c.2 := by
-      rw [hlift, OracleComp.run_interpret_lift, Functor.map_map]
-      exact id_map _
-    rw [h]
-  · intro c request u _ result hresult
-    obtain ⟨reply, hreply, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-    obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-    refine ⟨trivial, (List.length_take_le _ _).trans ?_, le_add_right le_rfl⟩
-    exact length_dropFrame_le request.2
+  refine (hadversary.interpret_preprocess_open (operationEncoding := encFinEnum Unit)
+    (handler := fun c => coinQuery c.1) (prepare := id) ComputableInPolyTime.id' ?_).isOraclePPT
+  refine IsOraclePPTOn.query_take () ?_ (by polytime)
+  unfold padRequest
+  polytime
 
 /-- **A pseudorandom function gives pseudorandom coins**: the real and ideal coin games are
 indistinguishable for every oracle-PPT adversary, with the same advantage as the forwarded

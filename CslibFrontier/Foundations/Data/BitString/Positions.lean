@@ -1,13 +1,15 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Renfei Zhou. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Renfei Zhou
 -/
 
 module
 -- upstream: candidate
 
 public import Cslib.Foundations.Data.BitString
+public import CslibFrontier.Foundations.Data.BitString.Weight
+public import Mathlib.Data.List.FinRange
 
 /-!
 # The positions of the ones of a bit string
@@ -24,6 +26,9 @@ stream of its positions.
 
 * `Cslib.BitString.mem_positions`, `Cslib.BitString.nodup_positions`,
   `Cslib.BitString.length_positions_le`: membership, no repetition, and length at most `n`.
+* `Cslib.BitString.length_positions`: the length of `positions x` equals `weight x`.
+* `Cslib.BitString.pairwise_positions`: `positions x` is strictly increasing under `<`.
+* `Cslib.BitString.head?_positions_le`: the head of `positions x` is at most every `true` index.
 -/
 
 public section
@@ -31,7 +36,7 @@ public section
 namespace Cslib.BitString
 
 /-- The coordinates where a bit string is `true`, in increasing order. -/
-def positions {n : ℕ} (x : BitString n) : List (Fin n) :=
+@[expose] def positions {n : ℕ} (x : BitString n) : List (Fin n) :=
   (List.finRange n).filter fun i => x i
 
 @[simp] theorem mem_positions {n : ℕ} {x : BitString n} {i : Fin n} :
@@ -44,5 +49,34 @@ theorem nodup_positions {n : ℕ} (x : BitString n) : (positions x).Nodup :=
 theorem length_positions_le {n : ℕ} (x : BitString n) : (positions x).length ≤ n := by
   have h := List.length_filter_le (fun i : Fin n => x i) (List.finRange n)
   rwa [List.length_finRange] at h
+
+/-- The number of 1-bit positions in `x` equals its Hamming weight. -/
+@[simp] theorem length_positions {n : ℕ} (x : BitString n) : (positions x).length = weight x := by
+  have hnodup : (positions x).Nodup := nodup_positions x
+  rw [← List.toFinset_card_of_nodup hnodup]
+  dsimp [weight]
+  congr 1
+  ext i
+  simp only [List.mem_toFinset, mem_positions, Finset.mem_filter, Finset.mem_univ, true_and]
+
+/-- The positions of 1-bits in `x` are strictly increasing under `<`. -/
+theorem pairwise_positions {n : ℕ} (x : BitString n) : (positions x).Pairwise (· < ·) := by
+  have hp : (List.finRange n).Pairwise (· < ·) := by
+    rw [List.pairwise_iff_getElem]
+    intro i hi j hj hij
+    simp only [List.getElem_finRange]
+    exact hij
+  dsimp [positions]
+  exact hp.filter _
+
+/-- The first index in `positions x` is at most every `true` index of `x`. -/
+theorem head?_positions_le {n : ℕ} (x : BitString n) {c r : Fin n}
+    (hd : (positions x).head? = some c) (hr : x r = true) : c ≤ r := by
+  obtain ⟨tail, hps⟩ := List.head?_eq_some_iff.mp hd
+  have hm : r ∈ c :: tail := hps ▸ mem_positions.mpr hr
+  have hp : (c :: tail).Pairwise (· < ·) := hps ▸ pairwise_positions x
+  rcases List.mem_cons.mp hm with rfl | hl
+  · exact le_rfl
+  · exact ((List.pairwise_cons.mp hp).1 _ hl).le
 
 end Cslib.BitString

@@ -109,7 +109,7 @@ theorem partialFormulaDepth_some (g : BooleanFunction n) :
 in `f⁻¹(0)`, and they must name a coordinate where the two differ. -/
 @[expose] def kwRelation (f : BitString n → Option Bool) :
     {x // f x = some true} → {y // f y = some false} → Fin n → Prop :=
-  fun x y i => DiffersAt x.1 y.1 i
+  fun x y i => DiffersAt x.val y.val i
 
 /-- A formula computing `f` gives a protocol for its Karchmer–Wigderson game with at most as many
 bits as the formula has AND and OR gates on a path. -/
@@ -118,7 +118,8 @@ theorem exists_kwProtocol_of_computesPartial [NeZero n] {F : Formula signature n
     ∃ p : Communication.Protocol {x // f x = some true} {y // f y = some false} (Fin n),
       p.Solves (kwRelation f) Set.univ Set.univ ∧ p.depth ≤ F.depthWith binaryCost :=
   ⟨(F.kwProtocol true).comap Subtype.val Subtype.val, fun x _ y _ => by
-    simpa [kwRelation] using F.differsAt_run_kwProtocol true (hF _ _ x.2) (hF _ _ y.2),
+    simpa [kwRelation] using
+      F.differsAt_run_kwProtocol true (hF _ _ x.property) (hF _ _ y.property),
     by simpa using F.depth_kwProtocol_le true⟩
 
 /-- If `f` is nowhere `true`, or nowhere `false`, a constant formula computes it. -/

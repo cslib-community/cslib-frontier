@@ -19,8 +19,13 @@ reproduces a deterministic program against every stateful oracle. Fixing all of 
 (`Turing.MultiTapePTM.run` with the coin program `pure false`). Its result against every
 answer function is the program's (`Cslib.Probability.IsOraclePPTOn.exists_run_pure_false`): the
 coin-fixed run is one of the supported runs of the certificate, whose result is determined
-(`Turing.MultiTapePTM.mem_support_runConfigFrom_pure`). The run makes at most one request per
-instruction (`Turing.MultiTapeMachine.length_queriesWith_runConfigFrom_le`).
+(`Turing.MultiTapePTM.mem_support_runConfigFrom_pure`). The same holds against every
+deterministic stateful oracle, for the result and the final state
+(`Cslib.Probability.IsOraclePPTOn.exists_run_pure_false_stateM`, from which the stateless form is
+derived), so the coin-fixed run makes the same requests as the program. The run makes at most one
+request per instruction (`Turing.MultiTapeMachine.length_queriesWith_runConfigFrom_le`) and
+writes at most one symbol of a request per instruction
+(`Turing.MultiTapeMachine.length_le_of_mem_queriesWith_runConfigFrom`).
 
 Relabelling the finite control states to `Fin m` (`Turing.MultiTapePTM.relabel`,
 `Turing.MultiTapePTM.runFrom_relabel`) shows that the deterministic runs behind all certificates
@@ -31,7 +36,10 @@ come from countably many machines with control `Fin m`
 
 * `Turing.MultiTapeMachine.length_queriesWith_runConfigFrom_le`: a deterministic run makes at most
   one request per instruction.
-* `Cslib.Probability.IsOraclePPTOn.exists_run_pure_false`,
+* `Turing.MultiTapeMachine.length_le_of_mem_queriesWith_runConfigFrom`: its requests grow by at
+  most one symbol per instruction beyond what the query buffers already hold.
+* `Cslib.Probability.IsOraclePPTOn.exists_run_pure_false_stateM`,
+  `Cslib.Probability.IsOraclePPTOn.exists_run_pure_false`,
   `Cslib.Probability.IsOraclePPTOn.exists_fin_run_pure_false`: certificates of deterministic
   programs are deterministic runs of finite machines with a polynomial clock.
 
@@ -72,6 +80,42 @@ theorem length_queriesWith_runConfigFrom_le {Choose : Type → Type} [DecidableE
         rw [OracleComp.queriesWith_query_bind, List.length_cons]
         exact Nat.succ_le_succ (ih _)
 
+/-- **A deterministic run makes short requests.** If every query buffer of a configuration holds at
+most `bound` symbols, then every request of `fuel` instructions has at most `bound + fuel` symbols,
+under every answer function. -/
+theorem length_le_of_mem_queriesWith_runConfigFrom {Choose : Type → Type} [DecidableEq Oracle]
+    (machine : MultiTapeMachine k Symbol State Oracle Choose)
+    (pick : Choose (Action k Symbol State Oracle) → Action k Symbol State Oracle)
+    (answer : Oracle × List Symbol → List Symbol) (fuel : ℕ)
+    (cfg : Config k Symbol State Oracle input) (bound : ℕ)
+    (hbuffers : ∀ oracle, (cfg.channels oracle).queryBuffer.length ≤ bound)
+    (q : Oracle × List Symbol)
+    (hq : q ∈ OracleComp.queriesWith answer (machine.runConfigFrom
+      (fun choices => pure (pick choices)) (fun oracle word => OracleComp.query (oracle, word))
+      fuel cfg)) :
+    q.2.length ≤ bound + fuel := by
+  induction fuel generalizing cfg bound with
+  | zero => simp at hq
+  | succ fuel ih =>
+    cases hs : cfg.tapes.state with
+    | none => simp [runConfigFrom, hs] at hq
+    | some state =>
+      simp only [runConfigFrom, hs, pure_bind] at hq
+      cases ha : pick (machine.tr state cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
+        cfg.answerSymbols) with
+      | step action symbol move =>
+        rw [ha] at hq
+        refine (ih _ (bound + 1) (fun oracle => ?_) hq).trans (by omega)
+        simpa only [Config.step, List.length_append] using
+          Nat.add_le_add (hbuffers oracle) (symbol oracle).length_toList_le
+      | query oracle next =>
+        rw [ha] at hq
+        simp only [OracleComp.queriesWith_query_bind, List.mem_cons] at hq
+        rcases hq with rfl | hq
+        · exact (hbuffers oracle).trans (Nat.le_add_right ..)
+        refine (ih _ bound (fun other => ?_) hq).trans (by omega)
+        by_cases h : other = oracle <;> simp [Config.receive, h, hbuffers]
+
 end Turing.MultiTapeMachine
 
 namespace Cslib.Probability.IsOraclePPTOn
@@ -80,6 +124,27 @@ open Turing Complexity
 
 variable {Operation α β : Type} [DecidableEq Operation] {input : α ↪ List Bool}
   {output : β ↪ List Bool}
+
+omit [DecidableEq Operation] in
+/-- A deterministic program against a deterministic stateful oracle returns a point mass. -/
+private theorem run_interpret_interpret_query_stateM {σ : Type}
+    (step : Operation × List Bool → σ → List Bool × σ)
+    (program : WordQueryComp Operation β) (s : σ) :
+    (OracleComp.interpret (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
+        (fun q s => PMF.pure (step q s)))
+      (OracleComp.interpret ProbOracleComp.query program)).run s =
+      PMF.pure ((OracleComp.interpret (m := StateM σ) (fun q => (step q : StateM σ _))
+        program).run s) := by
+  rw [OracleComp.interpret_interpret]
+  simp only [ProbOracleComp.interpret_query]
+  induction program using PFunctor.FreeM.induction generalizing s with
+  | pure b => rfl
+  | lift_bind q cont ih =>
+    rw [show (PFunctor.FreeM.lift q).bind cont = OracleComp.query q >>= cont from rfl,
+      OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
+      Probability.PMF.monad_bind_eq_bind, OracleComp.interpret_bind, OracleComp.interpret_query,
+      StateT.run_bind]
+    exact (PMF.pure_bind _ _).trans (ih _ _)
 
 omit [DecidableEq Operation] in
 /-- A deterministic program against a deterministic oracle returns a point mass and keeps the
@@ -91,15 +156,90 @@ private theorem run_interpret_interpret_query {σ : Type}
         (fun q s => PMF.pure (answer q, s)))
       (OracleComp.interpret ProbOracleComp.query program)).run s =
       PMF.pure (OracleComp.interpret (m := Id) answer program, s) := by
-  rw [OracleComp.interpret_interpret]
-  simp only [ProbOracleComp.interpret_query]
-  induction program using PFunctor.FreeM.induction generalizing s with
-  | pure b => rfl
-  | lift_bind q cont ih =>
-    rw [show (PFunctor.FreeM.lift q).bind cont = OracleComp.query q >>= cont from rfl,
-      OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
-      Probability.PMF.monad_bind_eq_bind]
-    exact (PMF.pure_bind _ _).trans (ih _ s)
+  rw [run_interpret_interpret_query_stateM (fun q s => (answer q, s))]
+  exact congrArg PMF.pure (OracleComp.run_interpret_stateless (m := Id) answer program s)
+
+/-- **Clock-parameterized certificates are deterministic runs, against stateful oracles.** If one
+finite machine under a clock `T` reproduces a deterministic program against every stateful oracle,
+then fixing all coins to `false` reproduces its `StateM` run against every deterministic stateful
+oracle. -/
+private theorem exists_run_pure_false_stateM_of_clock {k : ℕ} {Control : Type}
+    (machine : MultiTapePTM k Bool Control Operation) {T : α → ℕ}
+    {program : α → WordQueryComp Operation β}
+    (h : ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool)) s,
+      ProbOracleComp.runWith oracle (output <$> OracleComp.interpret ProbOracleComp.query
+        (program a)) s =
+      ProbOracleComp.runWith oracle (machine.runOracle (T a) (input a)) s) :
+    ∀ a (σ : Type) (step : Operation × List Bool → σ → List Bool × σ) (s : σ),
+      (OracleComp.interpret (m := StateM σ) (fun q => (step q : StateM σ _))
+          (machine.run (pure false) (fun op word => OracleComp.query (op, word)) (T a)
+            (input a))).run s =
+        Prod.map output id
+          ((OracleComp.interpret (m := StateM σ) (fun q => (step q : StateM σ _))
+            (program a)).run s) := by
+  intro a σ step s
+  have hcert := h a σ (fun q s => PMF.pure (step q s)) s
+  rw [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret,
+    OracleComp.interpret_map, StateT.run_map, run_interpret_interpret_query_stateM,
+    PMF.monad_map_eq_map, PMF.pure_map] at hcert
+  have hmem := MultiTapePTM.mem_support_runConfigFrom_pure_stateM machine false step s
+    (T a) (machine.initialConfig (input a))
+  rw [ProbOracleComp.runWith_eq_run_interpret] at hmem
+  rw [← PMF.mem_support_pure_iff, Prod.map_def]
+  dsimp only [id]
+  rw [hcert]
+  simp only [MultiTapePTM.runOracle, MultiTapePTM.run, MultiTapePTM.runFrom,
+    OracleComp.interpret_map, StateT.run_map, PMF.monad_map_eq_map, PMF.mem_support_map_iff]
+  exact ⟨_, hmem, rfl⟩
+
+/-- **Clock-parameterized certificates are deterministic runs of countably many machines.** If one
+finite machine under any clock `T` reproduces a deterministic oracle program against every stateful
+oracle, then relabelling its control states to `Fin m` and fixing all coins to `false` reproduces
+the program's `Id` run against every answer function. -/
+theorem exists_fin_run_pure_false_of_clock {k : ℕ} {Control : Type} [Finite Control]
+    (machine : MultiTapePTM k Bool Control Operation) {T : α → ℕ}
+    {program : α → WordQueryComp Operation β}
+    (h : ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool)) s,
+      ProbOracleComp.runWith oracle (output <$> OracleComp.interpret ProbOracleComp.query
+        (program a)) s =
+      ProbOracleComp.runWith oracle (machine.runOracle (T a) (input a)) s) :
+    ∃ (m : ℕ) (finMachine : MultiTapePTM k Bool (Fin m) Operation),
+      ∀ a (answer : Operation × List Bool → List Bool),
+        OracleComp.interpret (m := Id) answer (finMachine.run (pure false)
+            (fun op word => OracleComp.query (op, word)) (T a) (input a)) =
+          output (OracleComp.interpret (m := Id) answer (program a)) := by
+  have := Fintype.ofFinite Control
+  refine ⟨Fintype.card Control, machine.relabel (Fintype.equivFin Control), fun a answer => ?_⟩
+  rw [MultiTapePTM.run, MultiTapePTM.initialConfig_relabel, MultiTapePTM.runFrom_relabel,
+    ← MultiTapePTM.run]
+  have hst := congrArg Prod.fst
+    (exists_run_pure_false_stateM_of_clock machine h a Unit (fun q s => (answer q, s)) ())
+  have e {γ} (p : WordQueryComp Operation γ) : (OracleComp.interpret (m := StateM Unit)
+      (fun q => ((fun s => (answer q, s)) : StateM Unit _)) p).run () =
+      (OracleComp.interpret (m := Id) answer p, ()) :=
+    OracleComp.run_interpret_stateless (m := Id) answer p ()
+  rwa [e, e] at hst
+
+/-- **Certificates are deterministic runs, against stateful oracles.** A certificate for a
+deterministic program yields a finite machine and a polynomial clock whose run with every coin
+fixed to `false` returns, against every deterministic stateful oracle, the encoded result of the
+program and the same final state. -/
+theorem exists_run_pure_false_stateM {program : α → WordQueryComp Operation β}
+    (h : IsOraclePPTOn input output
+      (fun a => OracleComp.interpret ProbOracleComp.query (program a))) :
+    ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
+      (machine : MultiTapePTM k Bool Control Operation) (c d : ℕ),
+      ∀ a (σ : Type) (step : Operation × List Bool → σ → List Bool × σ) (s : σ),
+        (OracleComp.interpret (m := StateM σ) (fun q => (step q : StateM σ _))
+            (machine.run (pure false)
+            (fun op word => OracleComp.query (op, word)) (c * ((input a).length + 1) ^ d)
+            (input a))).run s =
+          Prod.map output id
+            ((OracleComp.interpret (m := StateM σ) (fun q => (step q : StateM σ _))
+              (program a)).run s) := by
+  obtain ⟨-, k, Control, hfinite, machine, c, d, h⟩ := h
+  exact ⟨k, Control, hfinite, machine, c, d, exists_run_pure_false_stateM_of_clock machine h⟩
+
 
 /-- **Certificates are deterministic runs.** A certificate for a deterministic program yields a
 finite machine and a polynomial clock whose run with every coin fixed to `false` returns, against
@@ -114,24 +254,14 @@ theorem exists_run_pure_false {program : α → WordQueryComp Operation β}
             (fun op word => OracleComp.query (op, word)) (c * ((input a).length + 1) ^ d)
             (input a)) =
           output (OracleComp.interpret (m := Id) answer (program a)) := by
-  obtain ⟨-, k, Control, hfinite, machine, c, d, h⟩ := h
+  obtain ⟨k, Control, hfinite, machine, c, d, h⟩ := exists_run_pure_false_stateM h
   refine ⟨k, Control, hfinite, machine, c, d, fun a answer => ?_⟩
-  have hcert := h a Unit (fun q s => PMF.pure (answer q, s)) ()
-  unfold ProbOracleComp.runWith OracleComp.runWith at hcert
-  rw [OracleComp.interpret_map, StateT.run_map, run_interpret_interpret_query,
-    PMF.monad_map_eq_map, PMF.pure_map] at hcert
-  have hmem := MultiTapePTM.mem_support_runConfigFrom_pure machine false answer ()
-    (c * ((input a).length + 1) ^ d) (machine.initialConfig (input a))
-  have hmem' : (OracleComp.interpret (m := Id) answer (machine.run (pure false)
-      (fun op word => OracleComp.query (op, word)) (c * ((input a).length + 1) ^ d) (input a)),
-      ()) ∈ ((OracleComp.interpret (OracleComp.sumHandler
-        (fun n => StateT.lift (ProbComp.unifOracle n)) (fun q s => PMF.pure (answer q, s)))
-        (machine.runOracle (c * ((input a).length + 1) ^ d) (input a))).run ()).support := by
-    simp only [MultiTapePTM.runOracle, MultiTapePTM.run, MultiTapePTM.runFrom,
-      OracleComp.interpret_map, StateT.run_map, PMF.monad_map_eq_map, PMF.mem_support_map_iff]
-    exact ⟨_, hmem, rfl⟩
-  rw [← hcert, PMF.mem_support_pure_iff] at hmem'
-  exact (Prod.mk.inj hmem').1
+  have h := congrArg Prod.fst (h a Unit (fun q s => (answer q, s)) ())
+  have e {γ} (p : WordQueryComp Operation γ) : (OracleComp.interpret (m := StateM Unit)
+      (fun q => ((fun s => (answer q, s)) : StateM Unit _)) p).run () =
+      (OracleComp.interpret (m := Id) answer p, ()) :=
+    OracleComp.run_interpret_stateless (m := Id) answer p ()
+  rwa [e, e] at h
 
 /-- **Certificates are deterministic runs of countably many machines.** As
 `exists_run_pure_false`, with control states `Fin m`. -/
@@ -144,12 +274,29 @@ theorem exists_fin_run_pure_false {program : α → WordQueryComp Operation β}
             (fun op word => OracleComp.query (op, word)) (c * ((input a).length + 1) ^ d)
             (input a)) =
           output (OracleComp.interpret (m := Id) answer (program a)) := by
-  obtain ⟨k, Control, hfinite, machine, c, d, h⟩ := exists_run_pure_false h
-  have := Fintype.ofFinite Control
-  refine ⟨k, Fintype.card Control, machine.relabel (Fintype.equivFin Control), c, d,
-    fun a answer => ?_⟩
-  rw [MultiTapePTM.run, MultiTapePTM.initialConfig_relabel, MultiTapePTM.runFrom_relabel,
-    ← MultiTapePTM.run]
-  exact h a answer
+  obtain ⟨-, k, Control, hfinite, machine, c, d, h⟩ := h
+  obtain ⟨m, finMachine, hrun⟩ := exists_fin_run_pure_false_of_clock machine h
+  exact ⟨k, m, finMachine, c, d, hrun⟩
 
 end Cslib.Probability.IsOraclePPTOn
+
+namespace Cslib.Complexity
+
+open Probability Turing.MultiTapeTM
+
+/-- A deterministic polynomial-time oracle computation has polynomially bounded encoded output
+length. The bound follows from its strict machine certificate, not from an extra promise. -/
+theorem ComputableInPolyTimeWithOracle.polyBounded_length {α β : Type}
+    {A : Set (List Bool)} {f : α → β} {input : α ↪ List Bool} {output : β ↪ List Bool}
+    (hf : ComputableInPolyTimeWithOracle A f input output) :
+    PolyBounded (fun a => (input a).length) (fun a => (output (f a)).length) := by
+  obtain ⟨program, hcert, hprogram⟩ := hf
+  obtain ⟨c, d, hbound⟩ := hcert.length_le
+  refine PolyBounded.of_forall_le c d fun a => ?_
+  have h := hbound a Unit (fun q s => PMF.pure (languageOracle A q, s)) () ()
+    (OracleComp.interpret (m := Id) (languageOracle A) (program a))
+  rw [ProbOracleComp.runWith_eq_run_interpret,
+    Probability.IsOraclePPTOn.run_interpret_interpret_query] at h
+  simpa only [hprogram a] using h (by simp)
+
+end Cslib.Complexity

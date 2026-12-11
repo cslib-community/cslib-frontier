@@ -67,13 +67,13 @@ private theorem haltAtOnce_runsInTime (input : List Bool) : haltAtOnce.RunsInTim
 -- with `s = 0` is a halting time.
 example (input : List Bool) :
     haltAtOnce.RunsInTime input
-      (2 ^ (2 * MultiTapeNTM.coreLengthBound 0 Unit input.length 0 + 1)) :=
+      (2 ^ (MultiTapeNTM.coreLengthBound 0 Unit input.length 0 + 1) - 1) :=
   MultiTapeNTM.runsInTime_of_runsInSpace (MultiTapeNTM.runsInSpace_zero_tapes _ _ _)
     (haltAtOnce_runsInTime input)
 
 -- The polynomial clock applies with a single exponent for all inputs.
 example : ∃ d, ∀ input : List Bool,
-    haltAtOnce.RunsInTime input (2 * (2 * (input.length + 1)) ^ d) := by
+    haltAtOnce.RunsInTime input (polyClock d input.length) := by
   obtain ⟨d, hd⟩ := MultiTapeNTM.exists_runsInTime_polynomial_of_runsInSpace_log haltAtOnce 0
   exact ⟨d, fun input => hd (MultiTapeNTM.runsInSpace_zero_tapes _ _ _)
     (haltAtOnce_runsInTime input)⟩

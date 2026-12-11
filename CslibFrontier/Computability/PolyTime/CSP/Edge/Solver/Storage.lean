@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Stack
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Full framed storage of the running edge-CSP solver
@@ -51,9 +52,7 @@ theorem InputGood.encoded_le {F : CSP Table ℕ} {D : ℕ} {input : EdgeForest.I
   have hlen : (encList encBool input.labels).length = 3 * (incidenceList input.body).length := by
     rw [hbits]
     simp [length_encList, encBool_apply, List.map_map, Function.comp_def, Nat.mul_comm]
-  simp only [EdgeForest.encInput_apply, EdgeForest.encInputFields, length_encPair, hlen,
-    inputBudget]
-  omega
+  enc_len [EdgeForest.encInput_apply, EdgeForest.encInputFields, hlen, inputBudget]
 
 private theorem cycle_budget {F G : CSP Table ℕ} {D : ℕ} (f : OccurrenceLabeling G Bool)
     (w : Walk G) (good : InputGood F D ⟨G, buffer f⟩)
@@ -81,8 +80,7 @@ theorem Stack.frame_encoded_le {F : CSP Table ℕ} {D : ℕ} {input : EdgeForest
     rcases List.mem_cons.mp hf with rfl | hf
     · have hp := parents.current.encoded_le hF
       have hw := cycle_budget f w parents.current blossom hF
-      simp only [encFrame_apply, encFrameFields, length_encPair, frameBudget]
-      omega
+      enc_len [encFrame_apply, encFrameFields, frameBudget]
     · exact ih frame hf
 
 /-- Full encoded storage of every actual running stack, including all tags and unary clocks. -/
@@ -104,7 +102,7 @@ theorem StateGood.encoded_le {F : CSP Table ℕ} {D : ℕ} {state : State}
         omega
       _ = state.frames.length * (2 * frameBudget F + 1) := by simp
       _ ≤ _ := Nat.mul_le_mul_right _ (by omega)
-  have hs : (encOption (encOption (encList encBool)) state.status).length ≤
+  have hs : (encSilentOption (encSilentOption (encList encBool)) state.status).length ≤
       6 * F.vars.length + 2 := by
     cases he : state.status with
     | none => simp
@@ -116,15 +114,13 @@ theorem StateGood.encoded_le {F : CSP Table ℕ} {D : ℕ} {state : State}
             bits = buffer g ∧ ValidLabeling Table.sem g ∧ (defects g).card + 2 = D := by
           simpa only [StatusGood, he] using h.result
         obtain ⟨g, rfl, _, _⟩ := hg
-        simp only [encOption_some, List.length_cons]
+        simp only [encSilentOption_some, List.length_cons]
         have hl : (encList encBool (buffer g)).length =
             3 * (incidenceList state.current.body).length := by
           simp [buffer, length_encList, encBool_apply, List.map_map, Function.comp_def,
             Nat.mul_comm]
         rw [hl]
         omega
-  simp only [encState_apply, encStateFields, length_encPair, encUnary_apply,
-    List.length_replicate, stateBudget]
-  omega
+  enc_len [encState_apply, encStateFields, stateBudget]
 
 end Cslib.Complexity.CSP.EdgeSolver.Program

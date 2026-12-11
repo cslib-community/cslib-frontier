@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Ker
 public import Mathlib.Basic.Finite.Prod
 public import Mathlib.Data.Fintype.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyZeroSpace
-import Mathlib.Basic.Finite.Sum
+import Mathlib.Tactic.TypeStar
 
 /-!
 # Finite-state transducers
@@ -41,6 +41,47 @@ transducer is tidily computable in linear time and zero space.
 namespace Turing.MultiTapeTM
 
 namespace Transducer
+
+/-- Skip a fixed number of initial symbols, then copy the remaining input. -/
+@[expose] public def dropPrefix {Symbol : Type} (n : ℕ) : Transducer Symbol (Fin (n + 1)) where
+  q₀ := Fin.last n
+  step q b := if q.val = 0 then (q, [b]) else (⟨q.val - 1, (Nat.sub_le _ _).trans_lt q.isLt⟩, [])
+  final _ := []
+  length_step_le q b := by split <;> simp
+  length_final_le _ := by simp
+
+/-- The state records the number of initial symbols that remain to be skipped. -/
+public theorem run_dropPrefix {Symbol : Type} {n : ℕ} (q : Fin (n + 1)) (word : List Symbol) :
+    (dropPrefix n).run q word = word.drop q.val := by
+  induction word generalizing q with
+  | nil => simp [dropPrefix]
+  | cons b tail ih =>
+    rw [Transducer.run]
+    by_cases h : q.val = 0
+    · have hstep : (dropPrefix n).step q b = (q, [b]) := ite_eq_left h
+      rw [hstep]
+      simp only [ih, h, List.drop_zero, List.singleton_append]
+    · let q' : Fin (n + 1) := ⟨q.val - 1, (Nat.sub_le _ _).trans_lt q.isLt⟩
+      have hstep : (dropPrefix n).step q b = (q', []) := ite_eq_right h
+      rw [hstep]
+      simp only [List.nil_append, ih]
+      calc
+        tail.drop q'.val = (b :: tail).drop (q'.val + 1) := rfl
+        _ = (b :: tail).drop q.val := by
+          congr 1
+          have : 0 < q.val := Nat.pos_of_ne_zero h
+          dsimp only [q']
+          omega
+
+/-- A finite-state transducer computes in linear time with zero workspace.
+The machine is the existing transducer followed by input rewind. -/
+public theorem computableInTimeAndSpace {Q : Type} [Finite Q] (τ : Transducer Bool Q)
+    {α β : Type*} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {f : α → β}
+    (hf : ∀ a, encOut (f a) = τ.run τ.q₀ (encIn a)) :
+    ComputableInTimeAndSpace f encIn encOut (fun a => 4 * (encIn a).length + 8)
+      (fun _ => 0) :=
+  ⟨0, _, inferInstance, τ.toTM.seq (rewindInput Bool), fun a =>
+    hf a ▸ τ.computesInTimeAndSpace_rewound (encIn a)⟩
 
 /-- A function computed by a transducer with finitely many states is tidily computable in linear
 time and zero space. -/

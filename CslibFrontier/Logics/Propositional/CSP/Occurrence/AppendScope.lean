@@ -28,8 +28,8 @@ variable {Rel V : Type}
 
 /-- The complete occurrence word consists of the old body and the appended indexed scope. -/
 theorem occurrences_append_scope (F : CSP Rel V) (r : Rel) (scope : List V) :
-    (F ++ [(r, scope)]).occurrences = F.occurrences ++
-      scope.zipIdx.map (fun (v, j) => (F.length, j, v)) := by
+    (F ++ [Constraint.mk r scope]).occurrences = F.occurrences ++
+      scope.zipIdx.map (fun (v, j) => ⟨F.length, j, v⟩) := by
   simp [CSP.occurrences, CSP.varCNF, Cslib.Logic.PL.occurrences, List.zipIdx_append,
     List.zipIdx_map, List.flatMap_append, List.map_flatMap, List.map_map, Function.comp_def]
 
@@ -52,12 +52,12 @@ theorem record_occurrenceRecordEquiv_symm (F : CSP Rel V)
   congrArg Subtype.val ((occurrenceRecordEquiv F).apply_symm_apply record)
 
 private def appendedScopeRecord (F : CSP Rel V) (scope : List V) :
-    F.Occurrence ⊕ Fin scope.length → ℕ × ℕ × V :=
-  Sum.elim Occurrence.record (fun j => (F.length, j.val, scope[j.val]))
+    F.Occurrence ⊕ Fin scope.length → OccurrenceRecord V :=
+  Sum.elim Occurrence.record (fun j => ⟨F.length, j.val, scope[j.val]⟩)
 
 private theorem appendedScopeRecord_mem (F : CSP Rel V) (r : Rel) (scope : List V)
     (o : F.Occurrence ⊕ Fin scope.length) :
-    appendedScopeRecord F scope o ∈ (F ++ [(r, scope)]).occurrences := by
+    appendedScopeRecord F scope o ∈ (F ++ [Constraint.mk r scope]).occurrences := by
   rw [occurrences_append_scope, List.mem_append]
   cases o with
   | inl o => exact Or.inl (mem_occurrences.mpr ⟨o, rfl⟩)
@@ -69,49 +69,29 @@ private theorem appendedScopeRecord_mem (F : CSP Rel V) (r : Rel) (scope : List 
 private theorem appendedScopeRecord_bijective (F : CSP Rel V) (r : Rel) (scope : List V) :
     Function.Bijective (fun o : F.Occurrence ⊕ Fin scope.length =>
       (⟨appendedScopeRecord F scope o, appendedScopeRecord_mem F r scope o⟩ :
-        {record // record ∈ (F ++ [(r, scope)]).occurrences})) := by
+        {record // record ∈ (F ++ [Constraint.mk r scope]).occurrences})) := by
   constructor
-  · intro a b he
-    have h := congrArg Subtype.val he
-    cases a with
-    | inl a =>
-      cases b with
-      | inl b => exact congrArg Sum.inl (Occurrence.record_injective h)
-      | inr b =>
-        have hc := congrArg Prod.fst h
-        change a.1.val = F.length at hc
-        exact (Nat.ne_of_lt a.1.isLt hc).elim
-    | inr a =>
-      cases b with
-      | inl b =>
-        have hc := congrArg Prod.fst h
-        change F.length = b.1.val at hc
-        exact (Nat.ne_of_lt b.1.isLt hc.symm).elim
-      | inr b =>
-        apply congrArg Sum.inr
-        exact Fin.ext (congrArg (fun record => record.2.1) h)
-  · intro record
-    rcases record with ⟨record, hm⟩
-    have hm' : record ∈ F.occurrences ∨
-        record ∈ scope.zipIdx.map (fun (v, j) => (F.length, j, v)) := by
-      simpa only [occurrences_append_scope, List.mem_append] using hm
-    rcases hm' with hm' | hm'
-    · obtain ⟨o, ho⟩ := mem_occurrences.mp hm'
+  · rintro (a | a) (b | b) he
+    · exact congrArg Sum.inl (Occurrence.record_injective (Subtype.mk.inj he))
+    · exact absurd (congrArg OccurrenceRecord.constraint (Subtype.mk.inj he)) a.1.isLt.ne
+    · exact absurd (congrArg OccurrenceRecord.constraint (Subtype.mk.inj he)).symm b.1.isLt.ne
+    · exact congrArg Sum.inr (Fin.ext (congrArg OccurrenceRecord.pos (Subtype.mk.inj he)))
+  · rintro ⟨record, hm⟩
+    rw [occurrences_append_scope, List.mem_append] at hm
+    rcases hm with hm | hm
+    · obtain ⟨o, ho⟩ := mem_occurrences.mp hm
       exact ⟨Sum.inl o, Subtype.ext ho⟩
-    · obtain ⟨⟨v, j⟩, hj, he⟩ := List.mem_map.mp hm'
+    · obtain ⟨⟨v, j⟩, hj, rfl⟩ := List.mem_map.mp hm
       obtain ⟨hjl, hjv⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp hj)
-      refine ⟨Sum.inr ⟨j, hjl⟩, Subtype.ext ?_⟩
-      change (F.length, j, scope[j]) = record
-      rw [hjv]
-      exact he
+      exact ⟨Sum.inr ⟨j, hjl⟩, Subtype.ext (OccurrenceRecord.ext rfl rfl hjv)⟩
 
 /-- Original-body occurrences and the appended scope indices parametrize the exact original
 occurrence type. Constraint and argument positions remain distinct when variable labels repeat. -/
 noncomputable def appendScopeOccurrenceEquiv (F : CSP Rel V) (r : Rel) (scope : List V) :
-    F.Occurrence ⊕ Fin scope.length ≃ (F ++ [(r, scope)]).Occurrence :=
+    F.Occurrence ⊕ Fin scope.length ≃ (F ++ [Constraint.mk r scope]).Occurrence :=
   (Equiv.ofBijective (fun o =>
     (⟨appendedScopeRecord F scope o, appendedScopeRecord_mem F r scope o⟩ :
-      {record // record ∈ (F ++ [(r, scope)]).occurrences}))
+      {record // record ∈ (F ++ [Constraint.mk r scope]).occurrences}))
     (appendedScopeRecord_bijective F r scope)).trans (occurrenceRecordEquiv _).symm
 
 /-- Old-body coordinates retain exactly their original positional record. -/
@@ -124,13 +104,14 @@ theorem record_appendScopeOccurrenceEquiv_inl (F : CSP Rel V) (r : Rel) (scope :
 theorem record_appendScopeOccurrenceEquiv_inr (F : CSP Rel V) (r : Rel) (scope : List V)
     (j : Fin scope.length) :
     (appendScopeOccurrenceEquiv F r scope (Sum.inr j)).record =
-      (F.length, j.val, scope[j.val]) := by
+      ⟨F.length, j.val, scope[j.val]⟩ := by
   exact record_occurrenceRecordEquiv_symm _ _
 
 /-- Function-indexed scopes use the same actual occurrence coordinates, without replacing
 source scope positions by a set of variable names. -/
 noncomputable def appendOfFnOccurrenceEquiv (F : CSP Rel V) (r : Rel) {n : ℕ}
-    (scope : Fin n → V) : F.Occurrence ⊕ Fin n ≃ (F ++ [(r, List.ofFn scope)]).Occurrence :=
+    (scope : Fin n → V) :
+    F.Occurrence ⊕ Fin n ≃ (F ++ [Constraint.mk r (List.ofFn scope)]).Occurrence :=
   (Equiv.sumCongr (Equiv.refl F.Occurrence)
     (finCongr (List.length_ofFn (f := scope)).symm)).trans
       (appendScopeOccurrenceEquiv F r (List.ofFn scope))
@@ -144,7 +125,7 @@ theorem record_appendOfFnOccurrenceEquiv_inl (F : CSP Rel V) (r : Rel) {n : ℕ}
 /-- The appended function-indexed scope has precisely its supplied variable at each position. -/
 theorem record_appendOfFnOccurrenceEquiv_inr (F : CSP Rel V) (r : Rel) {n : ℕ}
     (scope : Fin n → V) (j : Fin n) :
-    (appendOfFnOccurrenceEquiv F r scope (Sum.inr j)).record = (F.length, j.val, scope j) := by
+    (appendOfFnOccurrenceEquiv F r scope (Sum.inr j)).record = ⟨F.length, j.val, scope j⟩ := by
   change (appendScopeOccurrenceEquiv F r (List.ofFn scope)
     (Sum.inr (finCongr (List.length_ofFn (f := scope)).symm j))).record = _
   rw [record_appendScopeOccurrenceEquiv_inr]

@@ -25,13 +25,11 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Fagin.Ordered.Problems
 import CslibFrontier.Computability.Complexity.Fagin.Ordered.Verifier
+import CslibFrontier.Foundations.Data.List.FlatMapRange
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Logics.FirstOrder.Ordered.Problems.IndependentSetReduction
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Logics.SecondOrder.Ordered.Grounding
 
 /-!
@@ -143,7 +141,7 @@ ordered first-order reductions. -/
 theorem Reduces.esoDefinable {L L' : Language} [L.IsRelational] [L'.IsRelational]
     (v : Vocabulary L) (v' : Vocabulary L') {K : Query L} {K' : Query L'}
     (h : Reduces K K') (hK' : ESODefinable K') : ESODefinable K :=
-  ESODefinable.of_queryLanguage_mem_NP v
+  ESODefinable.of_encodedLanguage_mem_NP v
     (h.encodedLanguage_mem_NP v v' (hK'.encodedLanguage_mem_NP v'))
 
 /-! ### Unconditional `≤_qfp`, `≤_fop`, and `≤_fo` completeness for ordered `NP` -/
@@ -399,14 +397,6 @@ canonically ordered `FO.cnf` structure encoding. -/
 
 section CnfToOrderedProofs
 
-private theorem length_flatMap_range {α : Type*} (n : ℕ) {g : ℕ → List α}
-    (hg : ∀ y, (g y).length = n) :
-    ∀ k : ℕ, ((List.range k).flatMap g).length = k * n
-  | 0 => by simp
-  | k + 1 => by
-    rw [List.range_succ, List.flatMap_append, List.length_append, length_flatMap_range n hg k,
-      List.flatMap_singleton, hg k, Nat.add_one_mul]
-
 private theorem getD_flatMap_range {α : Type*} (n : ℕ) {g : ℕ → List α}
     (hg : ∀ y, (g y).length = n) (d : α) :
     ∀ {k c v : ℕ}, c < n → v < k →
@@ -414,7 +404,8 @@ private theorem getD_flatMap_range {α : Type*} (n : ℕ) {g : ℕ → List α}
   | 0, _, _, _, hv => absurd hv (Nat.not_lt_zero _)
   | k + 1, c, v, hc, hv => by
     rw [List.range_succ, List.flatMap_append, List.flatMap_singleton]
-    have hlen : ((List.range k).flatMap g).length = k * n := length_flatMap_range n hg k
+    have hlen : ((List.range k).flatMap g).length = k * n := by
+      rw [List.length_flatMap_range hg k, Nat.mul_comm]
     rcases Nat.lt_succ_iff_lt_or_eq.mp hv with hlt | heq
     · have hidx : c + v * n < ((List.range k).flatMap g).length := by
         rw [hlen]
@@ -431,7 +422,7 @@ private theorem getD_flatMap_range {α : Type*} (n : ℕ) {g : ℕ → List α}
 
 private theorem length_cnfToOrderedTable (b : Bool) (φ : PL.CNF ℕ) :
     (cnfToOrderedTable b φ).length = cnfToOrderedSize φ ^ 2 := by
-  rw [cnfToOrderedTable, length_flatMap_range (cnfToOrderedSize φ)
+  rw [cnfToOrderedTable, List.length_flatMap_range (K := cnfToOrderedSize φ)
     (fun _ => by simp only [List.length_map, List.length_range]), sq]
 
 private theorem tupleIndex_pair {n : ℕ} (c v : Fin n) :
@@ -538,8 +529,7 @@ theorem cnfToOrdered_mem_iff (φ : PL.CNF ℕ) :
       have hi_n : vs.idxOf x < n :=
         lt_of_lt_of_le (lt_of_lt_of_le hi_lt (Nat.le_add_right _ _)) (le_max_right (2 : ℕ) _)
       let v : Fin n := ⟨vs.idxOf x, hi_n⟩
-      have hget_v : vs.getD v.val 0 = x := by
-        rw [List.getD_eq_getElem _ _ hi_lt, List.getElem_idxOf hi_lt]
+      have hget_v : vs.getD v.val 0 = x := by simp [v, List.getD_eq_getElem?_getD, hx_vs]
       have hrel : (FO.cnf.vocabulary.decode (cnfToOrdered φ)).RelMap (FO.cnf.lit b) ![c, v] := by
         refine (relMap_decode_cnfToOrdered φ b c v).mpr ?_
         simp only [cnfToOrderedEntry, vs, hout, ↓reduceIte, decide_eq_true_eq]
@@ -567,104 +557,31 @@ private theorem computableInPolyTime_cnfToOrderedEntry (b : Bool) :
         let (fv, c) := p
         let (φ, v) := fv
         cnfToOrderedEntry φ b c v)
-      (encPair (encPair encCNF encUnary) encUnary) encBool := by
-  let encP := encPair (encPair encCNF encUnary) encUnary
-  have hfv : ComputableInPolyTime Prod.fst encP (encPair encCNF encUnary) :=
-    ComputableInPolyTime.fst _ _
-  have hφ : ComputableInPolyTime (fun p : (PL.CNF ℕ × ℕ) × ℕ => (Prod.fst p).fst) encP encCNF :=
-    (ComputableInPolyTime.fst encCNF encUnary).comp hfv
-  have hv : ComputableInPolyTime (fun p : (PL.CNF ℕ × ℕ) × ℕ => (Prod.fst p).snd) encP encUnary :=
-    (ComputableInPolyTime.snd encCNF encUnary).comp hfv
-  have hc : ComputableInPolyTime Prod.snd encP encUnary :=
-    ComputableInPolyTime.snd _ _
-  have hvs : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ => (Prod.fst p).fst.distinctVars) encP (encList encNat) :=
-    (PL.CNF.computableInPolyTime_distinctVars encNat).comp hφ
-  have hnumVars : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ => (Prod.fst p).fst.distinctVars.length) encP encUnary :=
-    (ComputableInPolyTime.length_list encNat).comp hvs
-  have hnumClauses : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ => (Prod.fst p).fst.length) encP encUnary :=
-    PL.CNF.computableInPolyTime_length hφ
-  have hvar : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ => (Prod.fst p).fst.distinctVars.getD (Prod.fst p).snd 0)
-      encP encNat :=
-    (ComputableInPolyTime.listGetD (encA := encNat) (encL := encList encNat) 0).comp
-      (hvs.prod hv)
-  have hlit : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ => ((Prod.fst p).fst.distinctVars.getD (Prod.fst p).snd 0, b))
-      encP (encPair encNat encBool) :=
-    hvar.prod (ComputableInPolyTime.const b)
-  have hidx : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ => Prod.snd p - (Prod.fst p).fst.distinctVars.length)
-      encP encUnary := by
-    fun_prop
+      (encProd (encProd encCNF encUnary) encUnary) encBool := by
+  let encP := encProd (encProd encCNF encUnary) encUnary
+  have _ := PL.CNF.computableInPolyTime_distinctVars encNat
   have hcl : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ =>
-        (Prod.fst p).fst.getD (Prod.snd p - (Prod.fst p).fst.distinctVars.length) [])
+      (fun p : (PL.CNF ℕ × ℕ) × ℕ => p.1.1.getD (p.2 - p.1.1.distinctVars.length) [])
       encP (PL.encClause encNat) :=
     (ComputableInPolyTime.listGetD (encA := PL.encClause encNat)
-      (encL := PL.encCNFOver encNat) []).comp (hφ.prod hidx)
-  have hmem : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ =>
-        decide (((Prod.fst p).fst.distinctVars.getD (Prod.fst p).snd 0, b) ∈
-          (Prod.fst p).fst.getD (Prod.snd p - (Prod.fst p).fst.distinctVars.length) []))
-      encP encBool :=
-    ComputableInPolyTime.decide_mem hcl hlit
-  have hcond : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ =>
-        decide (Prod.snd p < (Prod.fst p).fst.distinctVars.length ∨
-          (Prod.fst p).fst.distinctVars.length + (Prod.fst p).fst.length ≤ Prod.snd p))
-      encP encBool := by
-    fun_prop
-  have hdiag : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ => decide (Prod.snd p = (Prod.fst p).snd))
-      encP encBool := by
-    fun_prop
-  have hbody : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ =>
-        decide ((Prod.fst p).snd < (Prod.fst p).fst.distinctVars.length) &&
-          decide (((Prod.fst p).fst.distinctVars.getD (Prod.fst p).snd 0, b) ∈
-            (Prod.fst p).fst.getD (Prod.snd p - (Prod.fst p).fst.distinctVars.length) []))
-      encP encBool := by
-    fun_prop
-  have heq : (fun p : (PL.CNF ℕ × ℕ) × ℕ =>
-        let (fv, c) := p
-        let (φ, v) := fv
-        cnfToOrderedEntry φ b c v) =
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ =>
-        if decide (Prod.snd p < (Prod.fst p).fst.distinctVars.length ∨
-            (Prod.fst p).fst.distinctVars.length + (Prod.fst p).fst.length ≤ Prod.snd p) then
-          decide (Prod.snd p = (Prod.fst p).snd)
-        else
-          decide ((Prod.fst p).snd < (Prod.fst p).fst.distinctVars.length) &&
-            decide (((Prod.fst p).fst.distinctVars.getD (Prod.fst p).snd 0, b) ∈
-              (Prod.fst p).fst.getD (Prod.snd p - (Prod.fst p).fst.distinctVars.length) [])) := by
-    ext ⟨⟨φ, v⟩, c⟩
-    simp only [cnfToOrderedEntry]
-    by_cases h : c < φ.distinctVars.length ∨ φ.distinctVars.length + φ.length ≤ c
-    · simp only [h, decide_true, ↓reduceIte]
-    · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte, Bool.decide_and]
-  rw [heq]
-  exact ComputableInPolyTime.ite hcond hdiag hbody
+      (encL := PL.encCNFOver encNat) []).comp
+        (g := fun p : (PL.CNF ℕ × ℕ) × ℕ => (p.1.1, p.2 - p.1.1.distinctVars.length)) (by polytime)
+  have _ := ComputableInPolyTime.decide_mem hcl
+    (by polytime : ComputableInPolyTime
+      (fun p : (PL.CNF ℕ × ℕ) × ℕ => (p.1.1.distinctVars.getD p.1.2 0, b))
+      encP (encProd encNat encBool))
+  polytime [cnfToOrderedEntry]
 
 private theorem computableInPolyTime_cnfToOrderedTable (b : Bool) :
     ComputableInPolyTime (cnfToOrderedTable b) encCNF encBits := by
-  have hentry := computableInPolyTime_cnfToOrderedEntry b
   have hrow : ComputableInPolyTime
       (fun fv : PL.CNF ℕ × ℕ =>
         (List.range (cnfToOrderedSize fv.fst)).map fun c =>
           cnfToOrderedEntry fv.fst b c fv.snd)
-      (encPair encCNF encUnary) (encList encBool) :=
-    ComputableInPolyTime.mapWithInput
-      (ComputableInPolyTime.range.comp
-        (computableInPolyTime_cnfToOrderedSize.comp (ComputableInPolyTime.fst _ _)))
-      hentry
-  have hframed : ComputableInPolyTime (cnfToOrderedTable b) encCNF (encList encBool) :=
-    ComputableInPolyTime.flatMapWithInput
-      (ComputableInPolyTime.range.comp computableInPolyTime_cnfToOrderedSize)
-      hrow
-  exact (bits_encList_polyTime encBool).2.comp hframed
+      (encProd encCNF encUnary) (encList encBool) :=
+    ComputableInPolyTime.mapWithInput (by polytime) (computableInPolyTime_cnfToOrderedEntry b)
+  exact (bits_encList_polyTime encBool).2.comp
+    (ComputableInPolyTime.flatMapWithInput (by polytime) hrow)
 
 /-- **`cnfToOrdered` is computable in polynomial time** from `encCNF` to `encStructure`. -/
 @[fun_prop]
@@ -802,41 +719,41 @@ theorem orderedThreeColorable_polyTimeReducible_threeColoring :
 
 /-- **`Complexity.IndependentSet` reduces in polynomial time to `Ordered.IndependentSet`.** -/
 theorem independentSet_polyTimeReducible_orderedIndependentSet :
-    PolyTimeReducible (encPair encGraph encNat) encStructure
+    PolyTimeReducible encIndependentSetInstance encStructure
       Complexity.IndependentSet (IndependentSet.encodedLanguage sizedGraphVocabulary) :=
-  independentSet_npHard (encPair encGraph encNat) Complexity.IndependentSet
+  independentSet_npHard encIndependentSetInstance Complexity.IndependentSet
     Complexity.IndependentSet.mem_NP
 
 /-- **`Ordered.IndependentSet` reduces in polynomial time to `Complexity.IndependentSet`.** -/
 theorem orderedIndependentSet_polyTimeReducible_independentSet :
-    PolyTimeReducible encStructure (encPair encGraph encNat)
+    PolyTimeReducible encStructure encIndependentSetInstance
       (IndependentSet.encodedLanguage sizedGraphVocabulary) Complexity.IndependentSet :=
   IndependentSet_npHard encStructure (IndependentSet.encodedLanguage sizedGraphVocabulary)
     independentSet_encodedLanguage_mem_NP
 
 /-- **`Complexity.Clique` reduces in polynomial time to `Ordered.Clique`.** -/
 theorem clique_polyTimeReducible_orderedClique :
-    PolyTimeReducible (encPair encGraph encNat) encStructure
+    PolyTimeReducible encCliqueInstance encStructure
       Complexity.Clique (Clique.encodedLanguage sizedGraphVocabulary) :=
-  clique_npHard (encPair encGraph encNat) Complexity.Clique Complexity.Clique.mem_NP
+  clique_npHard encCliqueInstance Complexity.Clique Complexity.Clique.mem_NP
 
 /-- **`Ordered.Clique` reduces in polynomial time to `Complexity.Clique`.** -/
 theorem orderedClique_polyTimeReducible_clique :
-    PolyTimeReducible encStructure (encPair encGraph encNat)
+    PolyTimeReducible encStructure encCliqueInstance
       (Clique.encodedLanguage sizedGraphVocabulary) Complexity.Clique :=
   Clique_npHard encStructure (Clique.encodedLanguage sizedGraphVocabulary)
     clique_encodedLanguage_mem_NP
 
 /-- **`Complexity.VertexCover` reduces in polynomial time to `Ordered.VertexCover`.** -/
 theorem vertexCover_polyTimeReducible_orderedVertexCover :
-    PolyTimeReducible (encPair encGraph encNat) encStructure
+    PolyTimeReducible encVertexCoverInstance encStructure
       Complexity.VertexCover (VertexCover.encodedLanguage sizedGraphVocabulary) :=
-  vertexCover_npHard (encPair encGraph encNat) Complexity.VertexCover
+  vertexCover_npHard encVertexCoverInstance Complexity.VertexCover
     Complexity.VertexCover.mem_NP
 
 /-- **`Ordered.VertexCover` reduces in polynomial time to `Complexity.VertexCover`.** -/
 theorem orderedVertexCover_polyTimeReducible_vertexCover :
-    PolyTimeReducible encStructure (encPair encGraph encNat)
+    PolyTimeReducible encStructure encVertexCoverInstance
       (VertexCover.encodedLanguage sizedGraphVocabulary) Complexity.VertexCover :=
   VertexCover_npHard encStructure (VertexCover.encodedLanguage sizedGraphVocabulary)
     vertexCover_encodedLanguage_mem_NP

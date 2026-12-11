@@ -1,17 +1,19 @@
 # Build the documentation
 
-The repository has four kinds of documentation. The manuals are read as Markdown or built as
-PDFs. The **API documentation** workflow rebuilds the API reference, guide and source history
-dashboard from `main` nightly and publishes them on the
-[documentation site](https://www.cslib.io/cslib-frontier/). Run the commands below from the
-repository root.
+The manuals are read directly as Markdown or built as PDFs, and the **API documentation** workflow
+rebuilds and publishes the unified [project site](https://www.cslib.io/cslib-frontier/) from `main`
+nightly. Run the commands below from the repository root.
 
-| Output | Source | Build |
-|---|---|---|
-| Operator’s Manual and Agent Operator’s Manual | `manual/*.md` | [Build the manuals](#build-the-manuals) |
-| API reference | Module docstrings | [Build the API reference](#build-the-api-reference) |
-| Checked guide | `guide/` (Verso) | [Build the checked guide](#build-the-checked-guide) |
-| Source history dashboard | Git history | [Live repository source statistics](#live-repository-source-statistics) |
+| Output | Published path | Source | Build |
+|---|---|---|---|
+| Operator’s Manual and Agent Operator’s Manual | Local PDF/TeX | `manual/*.md` | [Build the manuals](#build-the-manuals) |
+| Landing page, shared navigation, search and workflow pages | `/`, `/site-search.json`, `/workflows/` | `scripts/site_shell.py`, maintained `manual/` pages, assembled site data | [Assemble the site shell](#build-the-api-reference) |
+| API reference and declaration search | `/api.html`, `/search.html`, `/CslibFrontier/`, `/Cslib/` | `docbuild/` and module docstrings | [Build the API reference](#build-the-api-reference) |
+| Checked guide | `/guide/` | `guide/` (Verso) | [Build the checked guide](#build-the-checked-guide) |
+| Codebase views, registered results and textbook audits | `/viz/` | `tools/viz/`, `CslibFrontierResults`, Git history | [Live repository source statistics](#live-repository-source-statistics) |
+| Complexity-class inclusion tables | `/class-inclusions/` | `tools/class_inclusions/` and trimmed `declaration-data.bmp` | [Build the API reference](#build-the-api-reference) |
+| Interactive domain maps and verified playgrounds | `/maps/`, `/playground/` (when present) | `tools/maps/`, `tools/playground/` | Activated automatically by `docs.yml` when `build.py` exists |
+| Source history dashboard | `/stats/` | `tools/stats/` and Git history | [Live repository source statistics](#live-repository-source-statistics) |
 
 ## Build the manuals
 
@@ -33,6 +35,21 @@ The checker rejects unresolved Git conflict opening markers outside code fences,
 the document and line. Resolve the competing content, remove the conflict markers and rerun
 the checks before building either PDF. Deliberately quoted conflict examples must be in a
 code fence; ordinary heading underlines and blockquotes remain valid Markdown.
+
+It also reports a list item directly after a paragraph line. Pandoc reads that item as more of
+the paragraph, so the PDF prints the list as running text although GitHub shows a list. Add a
+blank line before the list, or rewrap a prose line that merely starts with `-`, `+`, `*` or a
+number and a period. Items of an open list, nested ones included, need no blank line. Lists
+inside block quotes are not checked.
+
+It also reports a locator inside the label of a link into `sources.md`, such as
+`[Boneh and Shoup, Section 5.6][bs23]`. The PDF prints such a link as a citation number and drops
+its label, so the locator is lost. Write the locator after the link:
+`[Boneh and Shoup][bs23], Section 5.6`. Section, chapter, page, statement, figure, table and
+equation numbers count, spelled out or abbreviated (`Sec. 5`, `Thm. 4`) and in either case, and so
+does any bare dotted number (`CLRS 15.5`). A version written `TLS 1.3` therefore counts too: write
+it `v1.3` or put it after the link. A year, or a title word after a keyword (`Algorithm Design`),
+does not. Labels that wrap onto the next line are checked as one label.
 
 To produce the books, also install Pandoc, XeLaTeX and `pdfinfo` (Poppler).
 The main book's model diagrams require
@@ -100,8 +117,10 @@ remain internal anchors, and source Markdown keeps its checkout-relative links. 
 rejects links to uncommitted or locally modified repository targets: commit those targets first
 so the linked content matches the source being reviewed. Uncommitted book prose can still be
 rendered when its external source targets are committed. A successful builder exits
-zero; the full build also prints the PDF metadata. Inspect the output for missing glyphs,
-unresolved references, clipped lines and unreadable tables before distributing it.
+zero; the full build also prints the PDF metadata. The full build fails when XeTeX reports a
+character that the text or code font lacks; map that character to a math-mode command in `MATH`
+in [data/build_latex.py](data/build_latex.py). Inspect the output for unresolved references,
+clipped lines and unreadable tables before distributing it.
 
 Edit the Markdown and regenerate for maintained changes. Do not commit generated TeX, PDF,
 logs, research exports or auxiliary files. The source files and converters are sufficient to reproduce the book.
@@ -110,9 +129,8 @@ it links to the separate short manual without duplicating that manual’s conten
 link-only navigation paragraphs. The original academic paper plan remains in
 [history/paper-plan.md](history/paper-plan.md) as historical editorial context.
 
-Coordinator review must cover the impact on both manuals before integration. When either
-manual changes, check its rendered pages and retain its matching manifest when distributing
-the artifact. A shared converter change requires checking both editions. See
+When distributing a PDF, retain its matching manifest. A converter or layout change requires
+checking the rendered pages of both editions. See
 [the maintenance procedure](MAINTAINING.md) and the
 [contribution policy](../CONTRIBUTING.md#maintaining-the-manuals).
 
@@ -183,6 +201,23 @@ SQLite database; deleting HTML alone leaves stale data behind. Library and depen
 outputs, package checkouts and Lake's artifact cache are retained. Documentation for all imported
 modules is regenerated, which can take substantial time even with warm library build outputs.
 
+In hosted builds, `python3 scripts/check_docs.py --trim-only` rewrites external dependency links to
+published Mathlib documentation, prunes the declaration index to `CslibFrontier` and `Cslib`, and
+applies lossless HTML compaction to the remaining API pages. After copying `guide/`, `stats/` and
+`viz/`, building [complexity-class inclusion tables](https://www.cslib.io/cslib-frontier/class-inclusions/)
+with [build.py](../tools/class_inclusions/build.py) (plus `tools/maps/` and `tools/playground/`
+when present), and copying [404.html](../docbuild/404.html), [site_shell.py](../scripts/site_shell.py)
+moves the stock `doc-gen4` index to `api.html`, generates the project landing page at `index.html`,
+renders the maintained [workflow and registry pages](https://www.cslib.io/cslib-frontier/workflows/)
+under `workflows/`, writes the unified search index `site-search.json` (absorbing any
+`<subsite>/search-index.json` files), and injects the shared navigation bar and Command/Control-K
+search palette. A final `python3 scripts/check_docs.py --guide` verifies every internal link
+across the assembled site and logs a per-directory size breakdown before uploading. Setting the
+repository variables `DOCS_DEPLOY_TARGET=s3` and `DOCS_S3_BUCKET` (with optional
+`DOCS_S3_ENDPOINT_URL`, `DOCS_AWS_REGION` and `DOCS_AWS_*` secrets) syncs the assembled site to
+object storage, and `DOCS_PAGES_DISABLE=true` turns off GitHub Pages deployment once the site
+outgrows the 1 GiB Pages limit.
+
 ## Build the checked guide
 
 The [guide](../guide/CslibFrontierGuide.lean) introduces the library area by area, with Lean
@@ -195,10 +230,17 @@ scripts/guide.sh
 python3 -m http.server --bind 127.0.0.1 --directory guide/.lake/build/site/html-multi
 ```
 
-The first build compiles Verso and links the guide's generator, which takes a few minutes. The
+The first build compiles Verso, which takes a few minutes. The helper checks the chapters,
+then uses `lake lean` to interpret the generator with its project options and up-to-date imports.
+This avoids compiling the imported library to native code just to render HTML; errors in Lean examples
+and chapter warnings still fail the build. For an explicitly native executable,
+`lake -d guide exe guide --output guide/.lake/build/site` remains available. The
 **API documentation** workflow publishes the guide from `main` at
 [/guide/](https://www.cslib.io/cslib-frontier/guide/). The **Guide** workflow builds pull
 requests that change the guide and uploads the pages as a `guide` artifact.
+
+Hosted jobs may reuse the [Guide dependency cache](../scripts/cache/README.md#guide-dependency-cache).
+It contains only dependency builds; the Guide's normal example and rendering checks still run.
 
 ## Regenerating research outputs
 
@@ -206,7 +248,7 @@ The historical study reports a fixed observation at `13e6a319`, dated November 2
 Its scripts are optional tools for inspecting the evidence; running them is not a prerequisite
 for reading or building either manual. Outputs default to the ignored `manual/_generated/`
 directory. Keep generated JSON, API responses, dependency copies and plots out of commits.
-The maintained chapters and [model map](model-map.md) hold the semantic account; the scripts
+The frozen reference chapters and [model map](model-map.md) hold the semantic account; the scripts
 do not reconstruct the retired detailed model ledgers or repeat their mathematical review.
 
 With Git history through the fixed revision available locally, run from the repository root:
@@ -287,3 +329,8 @@ Publish the generated `tools/stats/_site/` as a unit; the existing docs workflow
 workflow dispatch on `main`. The [dashboard README](../tools/stats/README.md) documents the
 category config, history/cache semantics, local regression tests and output overrides.
 Generated counts and pages are not versioned and are not inputs to either manual PDF.
+
+The docs workflow also builds the [codebase views](https://www.cslib.io/cslib-frontier/viz/).
+Its **Worker activity** page reads public GitHub disclosures with issue and pull request read
+access. The [visualisation README](../tools/viz/README.md#worker-activity) describes how to rebuild
+the page from a saved summary and how to interpret the worker ID counts.

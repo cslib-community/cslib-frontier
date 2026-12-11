@@ -3,14 +3,33 @@ Copyright (c) 2026 Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Karn Seth
 -/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Crypto.Computational.WeakPRF
+import CslibFrontier.Crypto.Protocols.MAC.PolynomialEvaluation
 import CslibFrontier.Crypto.Protocols.MAC.VariableLength
+import CslibFrontier.Tactic.PolyTime.Init
+import Mathlib.Algebra.Field.ZMod
 
 /-!
-# Tests for the blockwise variable-length MAC
+# Variable-length MAC, weak PRF, and polynomial MAC tests
+-/
+
+set_option linter.privateModule false
+
+/-!
+## Tests for the blockwise variable-length MAC
 
 Concrete evaluations of the block encoding and API checks for
 `CslibFrontier.Crypto.Protocols.MAC.VariableLength`.
 -/
+
+section
+
 namespace Cslib.Crypto.VariableLengthMACTests
 open Cslib.Crypto Cslib.Crypto.BlockwiseMAC
 
@@ -77,4 +96,229 @@ example (M : MACScheme) (n : ℕ) (hL : M.msgLen n = 12) :
     ProbComp.eval (M.blockwiseGame noIndexEncoder M.swapBlocksAdversary n) true = 1 :=
   M.blockwiseGame_noIndex n (by rw [hL]; decide)
 
+open Probability Turing.MultiTapeTM in
+/-- Honest blockwise signing, verification, and the blockwise EUF-CMA game are polynomial-time. -/
+example (M : MACScheme) (F : BlockwiseMACForger) (hF : IsOraclePPT encForgerOutput F) :
+    IsPPTOn encSignInput encTag
+      (fun p : ℕ × List Bool × List Bool => M.blockwiseSign fullEncoder p.1 p.2.1 p.2.2) ∧
+    ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool × Tag =>
+        M.blockwiseVerify fullEncoder p.1 p.2.1 p.2.2.1 p.2.2.2)
+      encVerifyInput encBool ∧
+    IsPPT encBool (fun n _ => M.blockwiseGame fullEncoder F.toAdversary n) :=
+  ⟨M.isPPTOn_blockwiseSign isPolyTimeEncoder_fullEncoder,
+    M.computableInPolyTime_blockwiseVerify isPolyTimeEncoder_fullEncoder,
+    M.isPPT_blockwiseGame isPolyTimeEncoder_fullEncoder hF⟩
+
+open Probability Turing.MultiTapeTM in
+/-- The truncated reduction `blockwiseBoundedReduction` is uniformly strict oracle PPT. -/
+example (M : MACScheme) (tagBound : ℕ → ℕ)
+    (htagBound : ComputableInPolyTime tagBound encUnary encUnary)
+    (F : BlockwiseMACForger) (hF : IsOraclePPT encForgerOutput F) :
+    IsOraclePPT (encProd encBits encBits)
+      (M.blockwiseBoundedReduction fullEncoder tagBound F) :=
+  M.isOraclePPT_blockwiseBoundedReduction isPolyTimeEncoder_fullEncoder htagBound hF
+
+/-- Uniform EUF-CMA security lifts to `BlockwiseEUFCMA fullEncoder` when `M.msgLen` is
+polynomially lower-bounded. -/
+example (M : MACScheme) (h : M.EUFCMA) (hmsgLen : PolynomiallyLowerBounded M.msgLen) :
+    M.BlockwiseEUFCMA fullEncoder :=
+  h.blockwiseEUFCMA hmsgLen
+
+/-- Omitting any field breaks uniform `BlockwiseEUFCMA` once `3 ≤ fieldWidth (M.msgLen n)`
+eventually. -/
+example (M : MACScheme) (hw : ∀ᶠ n in Filter.atTop, 3 ≤ fieldWidth (M.msgLen n)) :
+    ¬ M.BlockwiseEUFCMA noIndexEncoder ∧
+      ¬ M.BlockwiseEUFCMA noLengthEncoder ∧
+      ¬ M.BlockwiseEUFCMA noIdentifierEncoder :=
+  ⟨M.not_blockwiseEUFCMA_noIndexEncoder hw,
+    M.not_blockwiseEUFCMA_noLengthEncoder hw,
+    M.not_blockwiseEUFCMA_noIdentifierEncoder hw⟩
+
+open Probability Turing.MultiTapeTM in
+/-- Concrete `MACScheme` (`msgLen = id`, message-echo tag) instantiating the blockwise nonvacuity
+separations without universally quantified scheme hypotheses. -/
+noncomputable def echoBlockMAC : MACScheme :=
+  prfMAC (fun _ msg => msg) (ComputableInPolyTime.snd _ _)
+
+/-- **`BlockwiseEUFCMA` fails unconditionally on `echoBlockMAC`** when any of the block index,
+message length, or message identifier is omitted (`3 ≤ n / 4 = fieldWidth n` for all `n ≥ 12`). -/
+theorem not_blockwiseEUFCMA_echoBlockMAC :
+    ¬ echoBlockMAC.BlockwiseEUFCMA noIndexEncoder ∧
+      ¬ echoBlockMAC.BlockwiseEUFCMA noLengthEncoder ∧
+      ¬ echoBlockMAC.BlockwiseEUFCMA noIdentifierEncoder := by
+  have hw : ∀ᶠ n in Filter.atTop, 3 ≤ fieldWidth (echoBlockMAC.msgLen n) :=
+    Filter.eventually_atTop.mpr ⟨12, fun n hn => by
+      change 3 ≤ n / 4
+      omega⟩
+  exact ⟨echoBlockMAC.not_blockwiseEUFCMA_noIndexEncoder hw,
+    echoBlockMAC.not_blockwiseEUFCMA_noLengthEncoder hw,
+    echoBlockMAC.not_blockwiseEUFCMA_noIdentifierEncoder hw⟩
+
+open Probability Turing.MultiTapeTM in
+/-- Concrete strict oracle-PPT certificates for the three 2-query attack forgers. -/
+example (M : MACScheme) :
+    IsOraclePPT encForgerOutput (M.swapBlocksAdversary.toForger fun n _ => n) ∧
+      IsOraclePPT encForgerOutput (M.truncateAdversary.toForger fun n _ => n) ∧
+      IsOraclePPT encForgerOutput (M.mixBlocksAdversary.toForger fun n _ => n) :=
+  ⟨M.isOraclePPT_toForger_swapBlocksAdversary (by fun_prop),
+    M.isOraclePPT_toForger_truncateAdversary (by fun_prop),
+    M.isOraclePPT_toForger_mixBlocksAdversary (by fun_prop)⟩
+
+open Probability Turing.MultiTapeTM in
+/-- An ordinary `module` client can establish `IsPolyTimeEncoder` for a custom block encoder from
+a machine certificate and apply the generic blockwise efficiency rules. -/
+example (M : MACScheme) :
+    let zeroEncoder : Encoder := fun _ L _ _ _ _ => List.replicate L false
+    IsPolyTimeEncoder zeroEncoder ∧
+      IsPPTOn encSignInput encTag
+        (fun p : ℕ × List Bool × List Bool => M.blockwiseSign zeroEncoder p.1 p.2.1 p.2.2) ∧
+      ComputableInPolyTime
+        (fun p : ℕ × List Bool × List Bool × Tag =>
+          M.blockwiseVerify zeroEncoder p.1 p.2.1 p.2.2.1 p.2.2.2)
+        encVerifyInput encBool := by
+  intro zeroEncoder
+  have hE : IsPolyTimeEncoder zeroEncoder := by
+    unfold IsPolyTimeEncoder zeroEncoder
+    fun_prop
+  exact ⟨hE, M.isPPTOn_blockwiseSign hE, M.computableInPolyTime_blockwiseVerify hE⟩
+
 end Cslib.Crypto.VariableLengthMACTests
+
+end
+
+/-!
+## Tests for weak pseudorandom functions and polynomial-evaluation hashes
+
+The zero patch is evaluated on small inputs, the forger is run against the MAC built from a
+patched toy family, and the zero-patch bound is instantiated for an adversary making one call.
+The polynomial-evaluation hashes are evaluated over `ZMod 5` with messages of length below `2`.
+One length code is injective and never zero, so all three positive results apply; another is
+injective but codes length one as zero, so the two counterexamples apply, and the resulting
+key-independent collision is checked directly.
+-/
+
+namespace CslibFrontierTests.Crypto.WeakPRFAndPolyMAC
+
+open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+
+/-! ### Zero patching -/
+
+/-- Bitwise negation of the query, ignoring the key. -/
+def negate (_ query : List Bool) : List Bool := query.map not
+
+example : zeroPatch negate [true, true] [false, false] = [false, false] := by decide
+
+example : zeroPatch negate [true, true] [true, false] = [false, true] := by decide
+
+/-- The key, answered on every query. -/
+def keyFamily (key _ : List Bool) : List Bool := key
+
+theorem computableInPolyTime_keyFamily :
+    ComputableInPolyTime (fun pair : List Bool × List Bool => keyFamily pair.1 pair.2)
+      (encProd encBits encBits) encBits := by
+  unfold keyFamily
+  fun_prop
+
+/-- The forger wins outright against the MAC built from the patched key family. -/
+example (n : ℕ) :
+    ProbComp.eval ((prfMAC (zeroPatch keyFamily)
+      (computableInPolyTime_zeroPatch computableInPolyTime_keyFamily)).eufCmaGame
+        zeroForger n) = PMF.pure true :=
+  eval_eufCmaGame_prfMAC_zeroPatch_zeroForger _ n
+
+example : ¬ (prfMAC (zeroPatch keyFamily)
+    (computableInPolyTime_zeroPatch computableInPolyTime_keyFamily)).EUFCMA :=
+  not_eufCma_prfMAC_zeroPatch _
+
+example : ¬ PseudorandomFunction (zeroPatch keyFamily) :=
+  not_pseudorandomFunction_zeroPatch keyFamily
+
+/-- Ask for one weak sample and accept when it is all-zero. -/
+noncomputable def zeroSampleTest : OracleDistinguisher := fun n _ => do
+  let sample ← ProbOracleComp.query ((), [])
+  return sample == List.replicate (2 * n) false
+
+theorem isQueryBounded_zeroSampleTest (n : ℕ) : (zeroSampleTest n []).IsQueryBounded 1 := by
+  simpa only [zeroSampleTest, Nat.add_zero] using
+    (ProbOracleComp.IsQueryBounded.query ((), [])).bind fun _ =>
+      OracleComp.IsCostBounded.pure _ 0
+
+/-- Against one call, zero patching moves the weak real game by at most `2⁻ⁿ`. -/
+example (n : ℕ) :
+    (Game.advantage (ProbComp.eval (weakPrfRealGame (zeroPatch negate) zeroSampleTest n))
+      (ProbComp.eval (weakPrfRealGame negate zeroSampleTest n)) : ℝ) ≤ 1 / 2 ^ n := by
+  simpa only [Nat.cast_one] using
+    advantage_weakPrfRealGame_zeroPatch_le negate zeroSampleTest n 1
+      (isQueryBounded_zeroSampleTest n)
+
+example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
+    WeakPseudorandomFunction (zeroPatch family) :=
+  hprf.weakPseudorandomFunction.zeroPatch
+
+/-! ### Polynomial-evaluation hashes over `ZMod 5` -/
+
+local instance : Fact (Nat.Prime 5) := ⟨Nat.prime_five⟩
+
+open PolynomialEvaluation
+
+/-- Length code `d ↦ d + 1`: injective and never zero. -/
+def shiftedLength (d : Fin 2) : ZMod 5 := d.val + 1
+
+/-- Length code `d ↦ 1 - d`: injective, but codes length one as zero. -/
+def flippedLength (d : Fin 2) : ZMod 5 := ((1 - d.val : ℕ) : ZMod 5)
+
+theorem shiftedLength_injective : Function.Injective shiftedLength := by decide
+
+theorem shiftedLength_ne_zero (d : Fin 2) (hd : d.val ≠ 0) : shiftedLength d ≠ 0 := by
+  revert d; decide
+
+theorem flippedLength_injective : Function.Injective flippedLength := by decide
+
+theorem flippedLength_one : flippedLength ⟨1, by norm_num⟩ = 0 := by decide
+
+/-- The empty message. -/
+def empty : Message (ZMod 5) 2 := ⟨[], by simp⟩
+
+/-- A one-letter message. -/
+def letter (c : ZMod 5) : Message (ZMod 5) 2 := ⟨[c], by simp⟩
+
+-- With `shiftedLength`, `letter 3` has coefficients `[3, 2]`; at `k = 2` the four hashes are
+-- `3·4 + 2·2`, `2⁰·(3·4 + 2·2)`, `3·2 + 2` and `3·2 + 2·4`.
+example : PolynomialEvaluation.hash shiftedLength 2 (letter 3) = 1 := by decide
+example : fixedTopHash shiftedLength 2 (letter 3) = 1 := by decide
+example : constantTermHash shiftedLength 2 (letter 3) = 3 := by decide
+example : ascendingHash shiftedLength 2 (letter 3) = 4 := by decide
+
+example : IsDeltaUniversalHash (PMF.uniformOfFintype (ZMod 5))
+    (PolynomialEvaluation.hash shiftedLength) (2 / 5) := by
+  simpa [ZMod.card] using isDeltaUniversalHash_hash shiftedLength_injective
+
+example : IsDeltaUniversalHash (PMF.uniformOfFintype (ZMod 5)) (fixedTopHash shiftedLength)
+    (2 / 5) := by
+  simpa [ZMod.card] using isDeltaUniversalHash_fixedTopHash shiftedLength_ne_zero
+
+example : IsDeltaUniversalHash (PMF.uniformOfFintype (ZMod 5)) (ascendingHash shiftedLength)
+    (2 / 5) := by
+  simpa [ZMod.card] using isDeltaUniversalHash_ascendingHash shiftedLength_ne_zero
+
+/-- With `flippedLength`, the empty message and `letter 1` collide under every key. -/
+example : ∀ k : ZMod 5, ascendingHash flippedLength k empty =
+    ascendingHash flippedLength k (letter 1) := by decide
+
+theorem two_fifths_lt_one : (2 / 5 : ENNReal) < 1 :=
+  (ENNReal.div_lt_iff (by norm_num) (by norm_num)).2 (by norm_num)
+
+example : ¬ IsDeltaUniversalHash (PMF.uniformOfFintype (ZMod 5)) (fixedTopHash flippedLength)
+    (2 / 5) :=
+  not_isDeltaUniversalHash_fixedTopHash (by norm_num) flippedLength_one two_fifths_lt_one
+
+example : ¬ IsDeltaUniversalHash (PMF.uniformOfFintype (ZMod 5)) (ascendingHash flippedLength)
+    (2 / 5) :=
+  not_isDeltaUniversalHash_ascendingHash (by norm_num) flippedLength_one two_fifths_lt_one
+
+example : ¬ IsDeltaUniversalHash (PMF.uniformOfFintype (ZMod 5))
+    (constantTermHash shiftedLength) (2 / 5) :=
+  not_isDeltaUniversalHash_constantTermHash shiftedLength (by norm_num) two_fifths_lt_one
+
+end CslibFrontierTests.Crypto.WeakPRFAndPolyMAC

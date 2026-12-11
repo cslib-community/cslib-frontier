@@ -9,6 +9,10 @@ module
 
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToReal
+import Mathlib.Data.Finset.Powerset
 import Mathlib.Probability.ProbabilityMassFunction.Basic
 
 /-!
@@ -29,10 +33,18 @@ generalizes the disjoint case to events that overlap at most `Q` times.
   disjoint events add up to at most `1`.
 * `Cslib.Probability.PMF.toOuterMeasure_toReal_biUnion_finset_le`: the union bound for
   real-valued probabilities of finitely many events.
+* `Cslib.Probability.PMF.toOuterMeasure_toReal_le_card_mul`: uniform finite union bound for
+  real-valued probabilities of a covered event.
+* `Cslib.Probability.PMF.toOuterMeasure_toReal_le_add`: binary union bound for real-valued
+  probabilities of a covered event.
+* `Cslib.Probability.PMF.toOuterMeasure_exists_pair_le`: the union bound for a symmetric event
+  indexed by distinct pairs from a finite set.
 * `Cslib.Probability.PMF.sum_toReal_indicator_le`: if every outcome satisfies at most `Q` of
   finitely many predicates, their probabilities add up to at most `Q`.
 * `Cslib.Probability.PMF.toOuterMeasure_lookup_isSome_le`: the union bound for finding a random
   key in an association list.
+* `Cslib.Probability.PMF.sum_exists_eq_true_bind_le`: finite union bound for Boolean predicates
+  implied pointwise by a family of finite existential witnesses.
 -/
 
 public section
@@ -54,24 +66,80 @@ probabilities. -/
 theorem toOuterMeasure_biUnion_finset {ι : Type*} (p : PMF α) (J : Finset ι) {B : ι → Set α}
     (hB : (J : Set ι).PairwiseDisjoint B) :
     p.toOuterMeasure (⋃ j ∈ J, B j) = ∑ j ∈ J, p.toOuterMeasure (B j) := by
-  simp only [PMF.toOuterMeasure_apply]
-  rw [Finset.indicator_biUnion J B hB]
+  simp only [PMF.toOuterMeasure_apply, Finset.indicator_biUnion J B hB]
   exact Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable
 
 /-- The probabilities of finitely many pairwise disjoint events add up to at most `1`. -/
 theorem sum_toOuterMeasure_le_one {ι : Type*} (p : PMF α) (J : Finset ι) {B : ι → Set α}
     (hB : (J : Set ι).PairwiseDisjoint B) : ∑ j ∈ J, p.toOuterMeasure (B j) ≤ 1 := by
-  rw [← toOuterMeasure_biUnion_finset p J hB]
-  exact toOuterMeasure_le_one p _
+  simpa only [← toOuterMeasure_biUnion_finset p J hB] using toOuterMeasure_le_one p _
 
 /-- **Union bound** for real-valued probabilities: the probability of a union of finitely many
 events is at most the sum of their probabilities. -/
 theorem toOuterMeasure_toReal_biUnion_finset_le {ι : Type*} (p : PMF α) (J : Finset ι)
     (B : ι → Set α) :
     (p.toOuterMeasure (⋃ j ∈ J, B j)).toReal ≤ ∑ j ∈ J, (p.toOuterMeasure (B j)).toReal := by
-  rw [← ENNReal.toReal_sum fun j _ => toOuterMeasure_ne_top p (B j)]
-  exact ENNReal.toReal_mono (ENNReal.sum_ne_top.2 fun j _ => toOuterMeasure_ne_top p (B j))
-    (MeasureTheory.measure_biUnion_finset_le J B)
+  ennreal_to_real using MeasureTheory.measure_biUnion_finset_le (μ := p.toOuterMeasure) J B
+
+/-- **Uniform finite union bound** for real-valued probabilities: if every outcome in `E` belongs
+to some event `B i` (`i ∈ J`) and each `B i` has probability at most `c`, then
+`(p.toOuterMeasure E).toReal ≤ J.card * c`. -/
+theorem toOuterMeasure_toReal_le_card_mul {ι : Type*} (p : PMF α) (J : Finset ι)
+    (B : ι → Set α) {E : Set α} {c : ℝ} (hsub : ∀ x ∈ E, ∃ i ∈ J, x ∈ B i)
+    (hB : ∀ i ∈ J, (p.toOuterMeasure (B i)).toReal ≤ c) :
+    (p.toOuterMeasure E).toReal ≤ J.card * c :=
+  ((ENNReal.toReal_mono (toOuterMeasure_ne_top p _)
+    (p.toOuterMeasure.mono fun x hx =>
+      let ⟨_, hi, hxi⟩ := hsub x hx; Set.mem_biUnion hi hxi)).trans
+    (toOuterMeasure_toReal_biUnion_finset_le p J B)).trans <|
+    (Finset.sum_le_card_nsmul J _ c hB).trans_eq (nsmul_eq_mul _ _)
+
+/-- **Binary union bound** for real-valued probabilities: if `E` is covered by `s` and `t`, then
+`(p.toOuterMeasure E).toReal ≤ (p.toOuterMeasure s).toReal + (p.toOuterMeasure t).toReal`. -/
+theorem toOuterMeasure_toReal_le_add (p : PMF α) {E s t : Set α}
+    (hsub : ∀ x ∈ E, x ∈ s ∨ x ∈ t) :
+    (p.toOuterMeasure E).toReal ≤ (p.toOuterMeasure s).toReal + (p.toOuterMeasure t).toReal := by
+  ennreal_to_real using (p.toOuterMeasure.mono (s₁ := E) (s₂ := s ∪ t) hsub).trans
+    (MeasureTheory.measure_union_le (μ := p.toOuterMeasure) s t)
+
+/-- If a symmetric event has probability at most `ε` for each pair of distinct elements of
+`s`, it holds for some such pair with probability at most `(s.card.choose 2) * ε`. -/
+theorem toOuterMeasure_exists_pair_le {ι : Type*} (p : PMF α) (s : Finset ι)
+    (event : α → ι → ι → Prop) (hsymm : ∀ ω a b, event ω a b → event ω b a)
+    {ε : ℝ≥0∞}
+    (h : ∀ a ∈ s, ∀ b ∈ s, a ≠ b → p.toOuterMeasure {ω | event ω a b} ≤ ε) :
+    p.toOuterMeasure {ω | ∃ a ∈ s, ∃ b ∈ s, a ≠ b ∧ event ω a b} ≤
+      (s.card.choose 2 : ℝ≥0∞) * ε := by
+  classical
+  let events (pair : Finset ι) : Set α :=
+    {ω | ∃ a ∈ pair, ∃ b ∈ pair, a ≠ b ∧ event ω a b}
+  have hcover : {ω | ∃ a ∈ s, ∃ b ∈ s, a ≠ b ∧ event ω a b} ⊆
+      ⋃ pair ∈ s.powersetCard 2, events pair := by
+    rintro ω ⟨a, ha, b, hb, hne, hp⟩
+    have hsub : ({a, b} : Finset ι) ⊆ s := Finset.insert_subset_iff.mpr
+      ⟨ha, Finset.singleton_subset_iff.mpr hb⟩
+    exact Set.mem_iUnion₂.mpr ⟨{a, b},
+      Finset.mem_powersetCard.mpr ⟨hsub, Finset.card_pair hne⟩,
+      a, by simp, b, by simp, hne, hp⟩
+  have hpair (pair : Finset ι) (hp : pair ∈ s.powersetCard 2) :
+      p.toOuterMeasure (events pair) ≤ ε := by
+    obtain ⟨hsub, hcard⟩ := Finset.mem_powersetCard.mp hp
+    obtain ⟨a, b, hab, rfl⟩ := Finset.card_eq_two.mp hcard
+    refine (MeasureTheory.measure_mono ?_).trans (h a (hsub (by simp)) b (hsub (by simp)) hab)
+    rintro ω ⟨x, hx, y, hy, hxy, he⟩
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hx hy
+    rcases hx with rfl | rfl <;> rcases hy with rfl | rfl
+    · exact (hxy rfl).elim
+    · exact he
+    · exact hsymm _ _ _ he
+    · exact (hxy rfl).elim
+  calc
+    _ ≤ p.toOuterMeasure (⋃ pair ∈ s.powersetCard 2, events pair) :=
+      MeasureTheory.measure_mono hcover
+    _ ≤ ∑ pair ∈ s.powersetCard 2, p.toOuterMeasure (events pair) :=
+      MeasureTheory.measure_biUnion_finset_le _ _
+    _ ≤ ∑ _pair ∈ s.powersetCard 2, ε := Finset.sum_le_sum hpair
+    _ = _ := by rw [Finset.sum_const, nsmul_eq_mul, Finset.card_powersetCard]
 
 /-- If each outcome in the support of `p : PMF α` satisfies `pred x m = true` for at most `Q`
 indices `m : M`, then the sum over `m : M` of `Pr_{x ← p}[pred x m = true]` is at most `Q`. -/
@@ -83,27 +151,32 @@ theorem sum_toReal_indicator_le {M : Type*} [Fintype M] (p : PMF α)
       ((p.map fun x => pred x m) true).toReal =
         ∑' x : α, (p x).toReal * if pred x m = true then 1 else 0 := by
     simp only [_root_.PMF.map, Function.comp_def, bind_apply_toReal_tsum]
-    refine tsum_congr fun x => ?_
-    cases pred x m <;> simp
+    exact tsum_congr fun x => by cases pred x m <;> simp
   simp_rw [hterm]
   have hsumm (m : M) :
-      Summable (fun x : α => (p x).toReal * if pred x m = true then (1 : ℝ) else 0) := by
-    refine Summable.of_nonneg_of_le (fun x => ?_) (fun x => ?_) (summable_toReal p)
-    · by_cases hx : pred x m = true <;> simp [hx, ENNReal.toReal_nonneg]
-    · by_cases hx : pred x m = true <;> simp [hx, ENNReal.toReal_nonneg]
+      Summable (fun x : α => (p x).toReal * if pred x m = true then (1 : ℝ) else 0) :=
+    Summable.of_nonneg_of_le (fun x => by split_ifs <;> positivity)
+      (fun x => by split_ifs <;> simp [ENNReal.toReal_nonneg]) (summable_toReal p)
   rw [← Summable.tsum_finsetSum (fun m _ => hsumm m)]
-  calc ∑' x : α, ∑ m : M, ((p x).toReal * if pred x m = true then (1 : ℝ) else 0)
-      ≤ ∑' x : α, (p x).toReal * (Q : ℝ) := by
-        refine Summable.tsum_le_tsum (fun x => ?_)
-          (summable_sum fun m _ => hsumm m) ((summable_toReal p).mul_right (Q : ℝ))
-        rw [← Finset.mul_sum]
-        by_cases hx : x ∈ p.support
-        · refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-          rw [Finset.sum_boole]
-          exact_mod_cast hcard x hx
-        · rw [(_root_.PMF.apply_eq_zero_iff _ _).mpr hx, ENNReal.toReal_zero, zero_mul, zero_mul]
-    _ = (Q : ℝ) := by
-        rw [tsum_mul_right, tsum_toReal, one_mul]
+  have hsum_eq : (fun x : α => ∑ m : M, (p x).toReal * if pred x m = true then (1 : ℝ) else 0) =
+      fun x : α => (p x).toReal * ∑ m : M, if pred x m = true then (1 : ℝ) else 0 :=
+    funext fun _ => (Finset.mul_sum ..).symm
+  rw [hsum_eq]
+  refine tsum_toReal_mul_le_of_support p (hsum_eq ▸ summable_sum fun m _ => hsumm m) fun x hx => ?_
+  simpa only [Finset.sum_boole] using Nat.cast_le.mpr (hcard x hx)
+
+/-- A sample hits a list of keys with probability at most its length times the largest
+allowed point mass. Repeated keys are allowed. -/
+theorem toOuterMeasure_mem_list_le {κ : Type*} (p : PMF α) (f : α → κ) {δ : ℝ≥0∞}
+    (hpoint : ∀ k, p.toOuterMeasure {a | f a = k} ≤ δ) (keys : List κ) :
+    p.toOuterMeasure {a | f a ∈ keys} ≤ keys.length * δ := by
+  induction keys with
+  | nil => simp
+  | cons k ks ih =>
+    simpa only [List.mem_cons, Set.ofPred_or, List.length_cons, Nat.cast_add_one, add_mul,
+      one_mul, add_comm] using
+      (MeasureTheory.measure_union_le (μ := p.toOuterMeasure) {a | f a = k} {a | f a ∈ ks}).trans
+        (add_le_add (hpoint k) ih)
 
 /-- **Union bound for association-list lookups**: if a key `f a` of an outcome `a ← p` equals
 any fixed key with probability at most `δ`, then it is found in an association list `cache`
@@ -112,22 +185,25 @@ theorem toOuterMeasure_lookup_isSome_le {κ V : Type*} [BEq κ] [LawfulBEq κ] (
     (f : α → κ) {δ : ℝ≥0∞} (hpoint : ∀ k, p.toOuterMeasure {a | f a = k} ≤ δ)
     (cache : List (κ × V)) :
     p.toOuterMeasure {a | (cache.lookup (f a)).isSome} ≤ cache.length * δ := by
-  induction cache with
-  | nil => simp
-  | cons e rest ih =>
-    calc p.toOuterMeasure {a | ((e :: rest).lookup (f a)).isSome}
-        ≤ p.toOuterMeasure ({a | f a = e.1} ∪ {a | (rest.lookup (f a)).isSome}) := by
-          refine p.toOuterMeasure.mono fun a ha => ?_
-          have ha : ((e :: rest).lookup (f a)).isSome = true := ha
-          rw [List.lookup_cons] at ha
-          by_cases h : f a = e.1
-          · exact Or.inl h
-          · rw [beq_false_of_ne h] at ha
-            exact Or.inr ha
-      _ ≤ δ + rest.length * δ :=
-          (MeasureTheory.measure_union_le _ _).trans (add_le_add (hpoint e.1) ih)
-      _ = (e :: rest).length * δ := by
-          rw [List.length_cons, Nat.cast_add, Nat.cast_one]
-          ring
+  refine (p.toOuterMeasure.mono fun a ha => ?_).trans
+    ((toOuterMeasure_mem_list_le p f hpoint (cache.map Prod.fst)).trans_eq
+      (by rw [List.length_map]))
+  obtain ⟨e, he, hit⟩ := List.lookup_isSome_iff.mp ha
+  exact List.mem_map.mpr ⟨e, he, (eq_of_beq hit).symm⟩
+
+/-- Finite union bound for Boolean predicates: if `f a = true` implies `P a b = true` for some
+witness `b : β`, then `Pr[f a = true] ≤ ∑ b, Pr[P a b = true]`. -/
+theorem sum_exists_eq_true_bind_le {β : Type*} [Fintype β]
+    (μ : PMF α) (P : α → β → Bool) (f : α → Bool)
+    (hf : ∀ a, f a = true → ∃ b, P a b = true) :
+    (μ.bind fun a => _root_.PMF.pure (f a)) true ≤
+      ∑ b : β, (μ.bind fun a => _root_.PMF.pure (P a b)) true := by
+  have hcov : {a | f a = true} ⊆ ⋃ b ∈ (Finset.univ : Finset β), {a | P a b = true} :=
+    fun a ha => let ⟨b, hb⟩ := hf a ha; Set.mem_iUnion₂.mpr ⟨b, Finset.mem_univ b, hb⟩
+  have hle : μ.toOuterMeasure {a | f a = true} ≤
+      ∑ b : β, μ.toOuterMeasure {a | P a b = true} :=
+    (MeasureTheory.measure_mono hcov).trans
+      (MeasureTheory.measure_biUnion_finset_le Finset.univ fun b => {a | P a b = true})
+  simpa only [← bind_pure_decide_apply_true, Bool.decide_eq_true] using hle
 
 end Cslib.Probability.PMF

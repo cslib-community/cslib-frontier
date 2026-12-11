@@ -69,30 +69,21 @@ def cloud (fallback : C) (g : Graph C) (vertex : ℕ) : List (ℕ × Bool) :=
 theorem isPolyTime_halfEdges {graph : Input → Graph C}
     (hgraph : ComputableInPolyTime graph input (encoding enc)) :
     ComputableInPolyTime (fun x => (graph x).halfEdges)
-      input (encList (encPair encUnary encBool)) := by
-  have hrange : ComputableInPolyTime (fun x => List.range (graph x).edges.length)
-      input (encList encUnary) :=
-    ComputableInPolyTime.range.comp
-      ((ComputableInPolyTime.length_list (Edge.encoding enc)).comp (isPolyTime_edges hgraph))
-  unfold halfEdges List.product
-  exact ComputableInPolyTime.flatMapWithInput hrange
-    (ComputableInPolyTime.mapWithInput
-      (ComputableInPolyTime.const (encIn := encPair input encUnary) [false, true])
-      (((ComputableInPolyTime.snd input encUnary).comp
-        (ComputableInPolyTime.fst (encPair input encUnary) encBool)).prod
-        (ComputableInPolyTime.snd (encPair input encUnary) encBool)))
+      input (encList (encProd encUnary encBool)) := by
+  fun_prop [halfEdges, List.product]
 
 /-- Endpoint lookup is uniform in the graph and the half-edge. -/
 @[fun_prop]
 theorem isPolyTime_endpoint {graph : Input → Graph C} {halfEdge : Input → ℕ × Bool}
     (hgraph : ComputableInPolyTime graph input (encoding enc))
-    (hhalfEdge : ComputableInPolyTime halfEdge input (encPair encUnary encBool))
+    (hhalfEdge : ComputableInPolyTime halfEdge input (encProd encUnary encBool))
     (fallback : C) :
     ComputableInPolyTime (fun x => (graph x).endpoint fallback (halfEdge x))
       input encUnary := by
   have hedge := isPolyTime_edgeAt hgraph hhalfEdge.fst' fallback
   unfold endpoint
-  exact hhalfEdge.snd'.ite (Edge.isPolyTime_dst hedge) (Edge.isPolyTime_src hedge)
+  exact hhalfEdge.snd'.ite (Edge.encoding_dst_polyTime enc hedge)
+    (Edge.encoding_src_polyTime enc hedge)
 
 /-- Cloud enumeration charges each endpoint lookup and the entire filtered output. -/
 @[fun_prop]
@@ -100,13 +91,8 @@ theorem isPolyTime_cloud {graph : Input → Graph C} {vertex : Input → ℕ}
     (hgraph : ComputableInPolyTime graph input (encoding enc))
     (hvertex : ComputableInPolyTime vertex input encUnary) (fallback : C) :
     ComputableInPolyTime (fun x => (graph x).cloud fallback (vertex x))
-      input (encList (encPair encUnary encBool)) := by
-  unfold cloud
-  exact ComputableInPolyTime.filterWithInput (isPolyTime_halfEdges hgraph)
-    ((isPolyTime_endpoint
-      (hgraph.comp (ComputableInPolyTime.fst input (encPair encUnary encBool)))
-      (ComputableInPolyTime.snd input (encPair encUnary encBool)) fallback).beq
-      (hvertex.comp (ComputableInPolyTime.fst input (encPair encUnary encBool))))
+      input (encList (encProd encUnary encBool)) := by
+  fun_prop [cloud]
 
 /-- Every edge contributes exactly two half-edges. -/
 @[simp]

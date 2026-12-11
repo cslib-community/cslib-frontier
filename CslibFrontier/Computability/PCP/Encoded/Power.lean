@@ -57,10 +57,8 @@ def powerPreprocessEdge [DecidableEq α] (eval : C → α → α → Bool) (fall
     (rotate : ℕ × (ℕ × D) → ℕ × D) (T q : ℕ) [NeZero q]
     (g : Graph C) (dart : (ℕ × Bool) × PowerLabel D T q) :
     Edge (PowerAlphabet D α T → PowerAlphabet D α T → Bool) :=
-  let rot := fun p : Graph C × ((ℕ × Bool) × PreprocessLabel D) =>
-    p.1.preprocessRotation fallback rotate p.2
-  let rel := fun p : Graph C × (((ℕ × Bool) × PreprocessLabel D) × (α × α)) =>
-    p.1.preprocessRelation eval fallback p.2.1 p.2.2.1 p.2.2.2
+  let rot := fun (g', d) => g'.preprocessRotation fallback rotate d
+  let rel := fun (g', d, a, b) => g'.preprocessRelation eval fallback d a b
   ⟨halfEdgeNumber dart.1,
     halfEdgeNumber (RotationMap.killedPowRotWithInput rot T q (g, dart)).1,
     fun a b => RegularConstraintGraph.powerRelationWithInput rot rel T q (g, dart, a, b)⟩
@@ -99,7 +97,8 @@ def powerPreprocessEnumeration [DecidableEq α] [DecidableEq D] (g : Graph C)
     (hwalks : walks.Nodup) (hmem : ∀ d, d ∈ walks) :
     List.Enumeration (g.powerPreprocess eval fallback rotate T q walks).edges
       (fun dart : (Fin g.edges.length × Bool) × PowerLabel D T q =>
-        g.powerPreprocessEdge eval fallback rotate T q ((dart.1.1.val, dart.1.2), dart.2)) :=
+        g.powerPreprocessEdge eval fallback rotate T q
+          (Prod.map Fin.val id dart.1, dart.2)) :=
   (g.halfEdgesEnumeration.prod (List.Enumeration.ofNodup walks hwalks hmem)).map
     (g.powerPreprocessEdge eval fallback rotate T q)
 
@@ -161,13 +160,9 @@ theorem wellFormed_powerPreprocess (walks : List (PowerLabel D T q)) :
   intro e he
   obtain ⟨⟨⟨i, side⟩, walk⟩, hp, rfl⟩ := List.mem_map.mp he
   have hi := (g.mem_halfEdges_iff _).mp (List.mem_product.mp hp).1
-  constructor
-  · exact halfEdgeNumber_lt hi
-  · change (g.powerPreprocessEdge eval fallback rotate T q
-      (((⟨i, hi⟩ : Fin g.edges.length).val, side), walk)).dst < _
-    rw [dst_powerPreprocessEdge g eval fallback family rotate hrotate T q
-      ((⟨i, hi⟩, side), walk)]
-    exact halfEdgeNumber_lt (Fin.isLt _)
+  refine ⟨halfEdgeNumber_lt hi, ?_⟩
+  simpa only [vertices_powerPreprocess, dst_powerPreprocessEdge g eval fallback family rotate
+    hrotate T q ((⟨i, hi⟩, side), walk)] using halfEdgeNumber_lt (Fin.isLt _)
 
 include hrotate in
 /-- Exact numbering preserves the unsatisfied fraction of the complete powered graph. -/
@@ -200,68 +195,37 @@ variable [Fintype D] [DecidableEq D] [Fintype α] [DecidableEq α]
 private theorem polytime_powerPreprocessEdge (eval : C → α → α → Bool) (fallback : C)
     (rotate : ℕ × (ℕ × D) → ℕ × D)
     (hrotate : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary labelEncoding)) (encPair encUnary labelEncoding))
+      (encProd encUnary (encProd encUnary labelEncoding)) (encProd encUnary labelEncoding))
     (heval : ComputableInPolyTime (fun p : C × (α × α) => eval p.1 p.2.1 p.2.2)
-      (encPair enc (encPair alphabet alphabet)) encBool)
+      (encProd enc (encProd alphabet alphabet)) encBool)
     (T q : ℕ) [NeZero q] :
     ComputableInPolyTime
       (fun p : Graph C × ((ℕ × Bool) × PowerLabel D T q) =>
         p.1.powerPreprocessEdge eval fallback rotate T q p.2)
-      (encPair (encoding enc) (encPair (encPair encUnary encBool)
-        (encPair (encPi (encFinite (PreprocessLabel D))) (encPi (encFinEnum (Fin q))))))
+      (encProd (encoding enc) (encProd (encProd encUnary encBool)
+        (encProd (encPi (encFinite (PreprocessLabel D))) (encPi (encFinEnum (Fin q))))))
       (Edge.encoding encConstraintTable) := by
-  have hr : ComputableInPolyTime
-      (fun p : Graph C × ((ℕ × Bool) × PreprocessLabel D) =>
-        p.1.preprocessRotation fallback rotate p.2)
-      (encPair (encoding enc) (encPair (encPair encUnary encBool)
-        (encFinite (PreprocessLabel D))))
-      (encPair (encPair encUnary encBool) (encFinite (PreprocessLabel D))) :=
-    isPolyTime_preprocessRotation (.fst _ _) (.snd _ _) hrotate fallback
-  have he : ComputableInPolyTime
-      (fun p : Graph C × (((ℕ × Bool) × PreprocessLabel D) × (α × α)) =>
-        p.1.preprocessRelation eval fallback p.2.1 p.2.2.1 p.2.2.2)
-      (encPair (encoding enc) (encPair
-        (encPair (encPair encUnary encBool) (encFinite (PreprocessLabel D)))
-        (encPair alphabet alphabet))) encBool :=
-    isPolyTime_preprocessRelation (.fst _ _) ((ComputableInPolyTime.snd _ _).fst') heval
-      ((ComputableInPolyTime.snd _ _).snd'.fst')
-      ((ComputableInPolyTime.snd _ _).snd'.snd') fallback
-  have hwalk := ComputableInPolyTime.rotationMap_killedPowRotWithInput hr T q (encFinEnum (Fin q))
-  have hrel := RegularConstraintGraph.isPolyTime_powerRelationWithInput
-    hr he T q (encFinEnum (Fin q))
-  unfold powerPreprocessEdge
-  refine Edge.isPolyTime_mk ?_ ?_ ?_
-  · fun_prop
-  · exact isPolyTime_halfEdgeNumber.comp hwalk.fst'
-  · apply pi
-    intro a
-    apply pi
-    intro b
-    simpa only [RegularConstraintGraph.powerInputEncoding, Function.comp_def] using
-      hrel.comp ((fst _ _).prod ((snd _ _).prod (const (a, b))))
+  fun_prop [powerPreprocessEdge]
 
 /-- Construct the entire output truth tables, charging every rotation, constraint lookup,
 opinion table, copied graph, edge record and list delimiter. All finite parameters are fixed. -/
 private theorem polytime_powerPreprocess (eval : C → α → α → Bool) (fallback : C)
     (rotate : ℕ × (ℕ × D) → ℕ × D)
     (hrotate : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary labelEncoding)) (encPair encUnary labelEncoding))
+      (encProd encUnary (encProd encUnary labelEncoding)) (encProd encUnary labelEncoding))
     (heval : ComputableInPolyTime (fun p : C × (α × α) => eval p.1 p.2.1 p.2.2)
-      (encPair enc (encPair alphabet alphabet)) encBool)
+      (encProd enc (encProd alphabet alphabet)) encBool)
     (T q : ℕ) [NeZero q] (walks : List (PowerLabel D T q)) :
     ComputableInPolyTime (powerPreprocess eval fallback rotate T q walks)
       (encoding enc) (encoding encConstraintTable) := by
-  have hedge := polytime_powerPreprocessEdge eval fallback rotate hrotate heval T q
   have hdarts : ComputableInPolyTime
       (fun g : Graph C => g.halfEdges.product walks) (encoding enc)
-      (encList (encPair (encPair encUnary encBool)
-        (encPair (encPi (encFinite (PreprocessLabel D))) (encPi (encFinEnum (Fin q)))))) := by
+      (encList (encProd (encProd encUnary encBool)
+        (encProd (encPi (encFinite (PreprocessLabel D))) (encPi (encFinEnum (Fin q)))))) := by
     unfold List.product
     fun_prop
-  unfold powerPreprocess
-  refine isPolyTime_mk ?_ ?_
-  · fun_prop
-  · exact mapWithInput hdarts hedge
+  exact encoding_mk_polyTime _ (by fun_prop)
+    (mapWithInput hdarts (polytime_powerPreprocessEdge eval fallback rotate hrotate heval T q))
 
 omit [Fintype D] [Fintype α] [DecidableEq D] in
 /-- The output descriptor encoding is arbitrary and fixed. Finite-table conversion hides the
@@ -271,9 +235,9 @@ theorem isPolyTime_powerPreprocess [Finite D] [Finite α] {Input : Type} {input 
     {graph : Input → Graph C} {eval : C → α → α → Bool} {rotate : ℕ × (ℕ × D) → ℕ × D}
     (hgraph : ComputableInPolyTime graph input (encoding enc))
     (hrotate : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary labelEncoding)) (encPair encUnary labelEncoding))
+      (encProd encUnary (encProd encUnary labelEncoding)) (encProd encUnary labelEncoding))
     (heval : ComputableInPolyTime (fun p : C × (α × α) => eval p.1 p.2.1 p.2.2)
-      (encPair enc (encPair alphabet alphabet)) encBool)
+      (encProd enc (encProd alphabet alphabet)) encBool)
     (fallback : C) (T q : ℕ) [NeZero q] (walks : List (PowerLabel D T q))
     {output : (PowerAlphabet D α T → PowerAlphabet D α T → Bool) ↪ List Bool} :
     ComputableInPolyTime

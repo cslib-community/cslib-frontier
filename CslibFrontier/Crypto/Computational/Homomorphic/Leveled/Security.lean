@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Security
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Reduction.Game
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Reduction.PolyTime
 public import CslibFrontier.Crypto.Computational.Basic
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # IND-CPA security of the acyclic leveled construction
@@ -100,8 +101,8 @@ theorem advantage_scheme_le_mul_leveledAdversary {E : Scheme}
 
 variable {E : Scheme}
   (hsecure : Encryption.INDCPA E.keyGen E.encrypt)
-  (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
-  (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+  (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
+  (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => E.encrypt p.1 p.2.1 p.2.2))
   {width budget : ℕ → ℕ}
   (hwidth : ∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support → keys.2.length = width n)
@@ -116,26 +117,18 @@ theorem publicKey_indistinguishable_zero :
       (fun n => (ProbComp.eval (keyGen E n (budget n))).map Prod.fst)
       (fun n => (ProbComp.eval (E.publicKeyChainHybrid n (2 * budget n) 0)).map encPublicKey) := by
   intro adversary hadversary
-  have hpublic := (ComputableInPolyTime.snd encUnary encPublicKey).of_enc_eq fun _ => rfl
-  have htest : IsPPTOn (encPair encUnary encPublicKey) encBool
-      (fun p => adversary p.1 (encPublicKey p.2)) :=
-    hadversary.on.preprocess ((ComputableInPolyTime.fst encUnary encPublicKey).prod hpublic)
-  have hdepth : ComputableInPolyTime (fun n => 2 * budget n) encUnary encUnary := by
-    fun_prop
-  have h := Scheme.negligible_publicKeyChainHybrid hsecure hkeyGen hencrypt hwidth hdepth
-    (test := fun n artifact => adversary n (encPublicKey artifact)) htest
-  simpa only [eval_keyGen_public, distinguishingGame, PMF.monad_bind_eq_bind, PMF.bind_map,
-    Function.comp_def,
-    ProbComp.eval_bind] using h
+  have h := Scheme.negligible_publicKeyChainHybrid hsecure hkeyGen hencrypt hwidth
+    (depth := fun n => 2 * budget n) (by realize_ppt)
+    (test := fun n artifact => adversary n (encPublicKey artifact)) (by realize_ppt)
+  simpa only [eval_keyGen_public, distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, PMF.bind_map,
+    Function.comp_def, ProbComp.eval_bind] using h
 
 /-- The actual serialized acyclic public key and fresh tagged encryption preserve IND-CPA.
 Both adversary stages are uniform strict PPT, with arbitrary polynomial saved state. -/
 theorem indCPA_keyGen :
     Encryption.INDCPA (fun n => keyGen E n (budget n)) (encrypt E) := by
   let depth := fun n => 2 * budget n
-  have hdepth : ComputableInPolyTime depth encUnary encUnary := by
-    dsimp only [depth]
-    fun_prop
+  have hdepth : ComputableInPolyTime depth encUnary encUnary := by realize_ppt [depth]
   let zero (bit : Bool) (adversary : Encryption.Adversary) (n : ℕ) : Game :=
     ProbComp.eval (do
       let artifact ← E.publicKeyChainHybrid n (depth n) 0

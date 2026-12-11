@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: vendored crei:crei/tidy-universal @7f7c0696 (unsubmitted)
 -- vendored: `spaceUsed` is the space of a run path since cslib #1133 and #1122
+-- vendored: separate the binary input-position charge for the external-head transition
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Correct
@@ -36,6 +37,8 @@ visited cells are those of the machine (`Turing.MultiTapeTM.Universal.simSpace_d
   zippers are covered by sets of positions, in their total size.
 * `Turing.MultiTapeTM.Universal.length_eCfg_le_space`: the size of the configuration, in the
   visited cells.
+* `Turing.MultiTapeTM.Universal.length_eCfg_set_inputPos_le_space`: the same zipper bound with
+  an independent bound on the stored input position.
 * `Turing.MultiTapeTM.Universal.simSpace_desc`: for descriptions of machines, the visited cells
   are the space of the machine.
 -/
@@ -118,17 +121,12 @@ lemma getD_applyTapes (ts : List Tape) (as : List TapeAct) {i : ℕ} (hi : i < t
   | nil => simp at hi
   | cons t ts ih =>
     rcases as with _ | ⟨a, as⟩
-    · rcases i with _ | i <;> simp [applyTapes, Tape.apply_none_zero, List.getD_eq_getElem?_getD]
+    · rcases i with _ | i <;> simp [applyTapes, Tape.apply_none_zero]
     · rcases i with _ | i
       · simp [applyTapes]
       · simpa [applyTapes] using ih as (by simpa using hi)
 
-lemma length_step_workTapes (d : Desc) (x : List ℕ) (c : SCfg) :
-    (step d x c).1.workTapes.length = c.workTapes.length := by
-  rw [step_eq_stepWith, stepWith]
-  repeat' split
-  all_goals first | rfl | exact length_applyTapes_eq _ _
-
+-- vendored: `length_step_workTapes` is `length_workTapes_step` in `Universal/Bound.lean`
 -- vendored: added for the descriptions of nondeterministic machines
 -- (`Universal/Nondeterministic.lean`)
 /-- An action applies a tape action to every work tape. -/
@@ -140,9 +138,10 @@ public lemma Act.apply_tape (a : Act) (x : List ℕ) (c : SCfg) (i : ℕ) :
     rw [Tape.apply_none_zero, List.getD_eq_default _ _ hi, List.getD_eq_default _ _
       (by simpa [Act.apply, length_applyTapes_eq] using hi)]
 
--- vendored: derived from `Act.apply_tape` (review of #4180)
+-- vendored: derived from `Act.apply_tape` (review of #4180); `step_tape` and `head_apply` are
+-- public for visited-space excursion tracking (`Universal/PolySpace.lean`)
 /-- A step applies an action to every work tape. -/
-lemma step_tape (d : Desc) (x : List ℕ) (c : SCfg) (i : ℕ) :
+public lemma step_tape (d : Desc) (x : List ℕ) (c : SCfg) (i : ℕ) :
     ∃ a, (step d x c).1.workTapes.getD i .blank = (c.workTapes.getD i .blank).apply a := by
   simp only [step]
   repeat' split
@@ -150,11 +149,11 @@ lemma step_tape (d : Desc) (x : List ℕ) (c : SCfg) (i : ℕ) :
     | exact Act.apply_tape _ x c i
     | exact ⟨(none, 0), (Tape.apply_none_zero _).symm⟩
 
-lemma head_apply (t : Tape) (a : TapeAct) :
+/-- Applying a tape action shifts the head by `-1`, `0`, or `1`. -/
+public lemma head_apply (t : Tape) (a : TapeAct) :
     (t.apply a).head = t.head - 1 ∨ (t.apply a).head = t.head ∨ (t.apply a).head = t.head + 1 := by
-  obtain ⟨w, m⟩ := a
-  have : (w.elim t t.write).head = t.head := by cases w <;> rfl
-  rcases m with _ | _ | _ <;> simp [Tape.apply, Tape.move, this]
+  rw [Tape.head_apply]
+  rcases a.2 with _ | _ | _ <;> simp [SignType.cast, sub_eq_add_neg]
 
 /-! ### Visited positions -/
 
@@ -176,28 +175,28 @@ variable (d : Desc) (x : List ℕ)
 public lemma run_succ (j : ℕ) : run d x (j + 1) = (step d x (run d x j)).1 := by
   simp only [run, Function.iterate_succ_apply', stepOut]
 
-lemma visited_mono {j j' : ℕ} (h : j ≤ j') (i : ℕ) : visited d x j i ⊆ visited d x j' i :=
+-- vendored: `visited_mono`, `headAt_mem` and `headAt_zero` are public for visited-space
+-- stabilization and excursion tracking (`Universal/PolySpace.lean`)
+/-- Visited positions on work tape `i` grow monotonically with the step count. -/
+public lemma visited_mono {j j' : ℕ} (h : j ≤ j') (i : ℕ) : visited d x j i ⊆ visited d x j' i :=
   Finset.image_subset_image fun a ha => by
     simp only [Finset.mem_range] at ha ⊢
     omega
 
-lemma headAt_mem (j i : ℕ) : headAt d x j i ∈ visited d x j i :=
+/-- The head position of work tape `i` at step `j` belongs to `visited d x j i`. -/
+public lemma headAt_mem (j i : ℕ) : headAt d x j i ∈ visited d x j i :=
   Finset.mem_image.mpr ⟨j, by simp, rfl⟩
 
-lemma headAt_zero (i : ℕ) : headAt d x 0 i = 0 := by
-  simp only [headAt, run, Function.iterate_zero_apply, init]
-  rcases Nat.lt_or_ge i d.tapes with h | h
-  · simp [List.getD_eq_getElem?_getD, h]
-  · simp [List.getD_eq_getElem?_getD, h, Tape.blank]
+/-- Every work-tape head starts at position `0`. -/
+public lemma headAt_zero (i : ℕ) : headAt d x 0 i = 0 := by
+  simp [headAt, run, init, Tape.blank]
 
 /-- Every work tape is covered by the positions its head has visited. -/
 lemma covered (j i : ℕ) : ((run d x j).workTapes.getD i .blank).Covered (visited d x j i) := by
   induction j with
   | zero =>
     refine ⟨fun k hk => ?_, fun k hk => ?_⟩ <;>
-    · simp only [run, Function.iterate_zero_apply, init] at hk
-      rcases Nat.lt_or_ge i d.tapes with h | h <;>
-        simp [List.getD_eq_getElem?_getD, h, Tape.blank] at hk
+      simp [run, init, Tape.blank] at hk
   | succ j ih =>
     obtain ⟨a, ha⟩ := step_tape d x (run d x j) i
     rw [run_succ, ha]
@@ -242,7 +241,7 @@ lemma length_eTape_le_space {D : ℕ} {t : Tape} {V : Finset ℤ} (hc : t.Covere
   have h₅ := Nat.mul_le_mul_right (2 * D + 3) (show t.left.length ≤ V.card by omega)
   have h₆ := Nat.mul_le_mul_right (2 * D + 3) (show t.right.length ≤ V.card by omega)
   have h₇ : 3 * (2 * D + 5) * V.card = 3 * (V.card * (2 * D + 3)) + 6 * V.card := by ring
-  simp only [eTape_apply, length_encPair]
+  simp only [eTape_apply, length_encProd]
   omega
 
 lemma length_encList_eq_sum {α : Type} [Inhabited α] (enc : α ↪ List Bool) (l : List α) :
@@ -251,14 +250,16 @@ lemma length_encList_eq_sum {α : Type} [Inhabited α] (enc : α ↪ List Bool) 
   induction l with
   | nil => simp
   | cons a l ih =>
-    rw [encList_cons, List.length_append, length_frame, ih, List.length_cons,
+    rw [encList_cons, List.length_append, length_delimit, ih, List.length_cons,
       Finset.sum_range_succ']
     simp [add_comm]
 
-lemma length_run_workTapes (j : ℕ) : (run d x j).workTapes.length = d.tapes := by
+-- vendored: public for visited-space excursion tracking (`Universal/PolySpace.lean`)
+/-- Every configuration along `run d x` has `d.tapes` work tapes. -/
+public lemma length_run_workTapes (j : ℕ) : (run d x j).workTapes.length = d.tapes := by
   induction j with
   | zero => simp [run, init]
-  | succ j ih => rw [run_succ, length_step_workTapes, ih]
+  | succ j ih => rw [run_succ, length_workTapes_step, ih]
 
 -- vendored: `cfgSpaceBound` and `length_eCfg_le_of_covered` are extracted from
 -- `length_eCfg_le_space` for the descriptions of nondeterministic machines
@@ -291,8 +292,18 @@ public theorem length_eCfg_le_of_covered {D X j k S : ℕ} {c : SCfg} (hinv : In
     exact (hinv.workTapes _ (List.getElem_mem hi')).val o ho
   rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum] at h₃
   simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one] at h₃
-  simp only [eCfg_apply, length_encPair, cfgSpaceBound]
+  simp only [eCfg_apply, length_encProd, cfgSpaceBound]
   nlinarith [Nat.mul_le_mul_left (3 * (2 * D + 5)) hS]
+
+/-- Changing the stored input position leaves the space charge for every work-tape zipper
+unchanged. Only the binary field for the replacement position contributes to its charge. -/
+public theorem length_eCfg_set_inputPos_le_space (j p X : ℕ) (hp : p ≤ X + 1) :
+    (eCfg {run d x j with inputPos := p}).length ≤
+      cfgSpaceBound (descLen d) X d.tapes (simSpace d x j) := by
+  have h := (inv_iterate d x j).1
+  exact length_eCfg_le_of_covered (j := j) ⟨h.state, hp, h.tapes, h.workTapes⟩
+    (length_run_workTapes d x j) (fun i _ => covered d x j i)
+    (fun i _ => natAbs_headAt_lt d x j i) le_rfl
 
 /-- **The size of the configuration** after `j` steps, in the number of visited cells: linear in
 the visited cells and the number of work tapes, times the size of a symbol, plus the length of
@@ -300,8 +311,7 @@ the position of the input head in binary. -/
 public theorem length_eCfg_le_space (j : ℕ) :
     (eCfg (run d x j)).length ≤ 2 * descLen d + 3 + 2 * (encNat (x.length + 1)).length + 1 +
       3 * (2 * (descLen d) + 5) * 2 * simSpace d x j + d.tapes :=
-  length_eCfg_le_of_covered (inv_iterate d x j).1 (length_run_workTapes d x j)
-    (fun i _ => covered d x j i) (fun i _ => natAbs_headAt_lt d x j i) le_rfl
+  length_eCfg_set_inputPos_le_space d x j _ _ (inv_iterate d x j).1.inputPos
 
 /-! ### Descriptions of machines -/
 
@@ -312,7 +322,7 @@ variable {k : ℕ} {Symbol State : Type} [Fintype State] [Fintype Symbol]
 lemma headAt_desc (tm : MultiTapeTM k Symbol State) (x : List Symbol) (j : ℕ) (i : Fin k) :
     headAt (desc eS eY tm) (x.map eY) j i = (tm.runFrom (tm.initCfg x) j).workTapePos i := by
   have := congrArg (·.workTapePos i) (toCfg_iterate eS eY tm x j).1
-  simpa [SCfg.toCfg, Cfg.map, headAt, run, List.getD_eq_getElem?_getD] using this.symm
+  simpa [SCfg.toCfg, Cfg.map, headAt, run] using this.symm
 
 /-- **The space of the simulation** of the description of a machine is the space of the machine. -/
 public theorem simSpace_desc (tm : MultiTapeTM k Symbol State) (x : List Symbol) (j : ℕ) :

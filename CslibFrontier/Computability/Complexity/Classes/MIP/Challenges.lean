@@ -1,0 +1,105 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
+public import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
+
+/-!
+# Two independent field-vector challenges for the tableau protocol
+
+The arithmetic verifier draws two independent vectors of residues from fair bits.
+Every sampled coordinate is a canonical representative, and the joint event error is
+at most twice the error for one vector.
+
+## Main definitions
+
+* `sampleTableauChallenges` draws the external and sumcheck challenge vectors independently.
+
+## Main results
+
+* `isPPTOn_sampleTableauChallenges` certifies the sampler for unary parameters.
+* `exists_vectors_of_mem_support_sampleTableauChallenges` describes all supported pairs.
+* `closeTo_sampleTableauChallenges` compares the joint law with uniform field vectors.
+-/
+
+public section
+
+namespace Cslib.Complexity.MIP
+
+open Cslib.Probability Turing.MultiTapeTM
+open scoped ENNReal
+
+/-- Sample two independent length-`R` vectors, using `R.size + p.size + precision` fair bits
+per coordinate and returning unary residues modulo `p`. -/
+noncomputable def sampleTableauChallenges (R p precision : ℕ) : ProbComp (List ℕ × List ℕ) := do
+  let draw := OracleComp.replicate R (ProbComp.sampleModIndex (R.size + p.size + precision) p)
+  let r ← draw
+  Prod.mk r <$> draw
+
+/-- The joint tableau challenge sampler is strict PPT when its length, modulus and precision
+are polynomial-time unary parameters. Both output vectors contain framed unary residues. -/
+theorem isPPTOn_sampleTableauChallenges {α : Type} {enc : α ↪ List Bool}
+    {R p precision : α → ℕ} (hR : ComputableInPolyTime R enc encUnary)
+    (hp : ComputableInPolyTime p enc encUnary)
+    (hprec : ComputableInPolyTime precision enc encUnary) :
+    IsPPTOn enc (encProd (encList encUnary) (encList encUnary))
+      (fun a => sampleTableauChallenges (R a) (p a) (precision a)) := by
+  have := isPPTOn_sampleModIndex (by have := ComputableInPolyTime.binary_size; realize_ppt :
+    ComputableInPolyTime (fun a => (R a).size + (p a).size + precision a) enc encUnary) hp
+  realize_ppt [sampleTableauChallenges]
+
+/-- Every supported pair is the list of canonical representatives of two `R`-dimensional
+residue vectors, including the unique pair of empty lists at dimension zero. -/
+theorem exists_vectors_of_mem_support_sampleTableauChallenges {R p precision : ℕ} [NeZero p]
+    {c : List ℕ × List ℕ}
+    (hc : c ∈ (ProbComp.eval (sampleTableauChallenges R p precision)).support) :
+    ∃ r z : Fin R → ZMod p, c =
+      (List.ofFn fun j => (r j).val, List.ofFn fun j => (z j).val) := by
+  supp_cases hc [sampleTableauChallenges] with ⟨a, ha, b, hb, rfl⟩
+  obtain ⟨r, rfl⟩ := ProbComp.exists_vector_of_mem_support_replicate_sampleModIndex ha
+  obtain ⟨z, rfl⟩ := ProbComp.exists_vector_of_mem_support_replicate_sampleModIndex hb
+  exact ⟨r, z, rfl⟩
+
+/-- The joint event error of the two bounded-randomness challenges from independent uniform
+residue vectors is at most twice `2⁻ᵖʳᵉᶜⁱˢⁱᵒⁿ`. -/
+theorem closeTo_sampleTableauChallenges (R p precision : ℕ) [NeZero p] :
+    CloseTo (ProbComp.eval (sampleTableauChallenges R p precision))
+      ((PMF.uniformOfFintype ((Fin R → ZMod p) × (Fin R → ZMod p))).map fun ⟨r, z⟩ =>
+        (List.ofFn fun j => (r j).val, List.ofFn fun j => (z j).val))
+      (1 / 2 ^ precision + 1 / 2 ^ precision) := by
+  have h := ProbComp.closeTo_replicate_sampleModIndex_precision R p precision
+  have joint := h.bind fun r _ => h.map (Prod.mk r)
+  apply CloseTo.symm
+  convert joint using 1
+  · rw [_root_.PMF.bind_map]
+    simpa only [Function.comp_def, _root_.PMF.map_comp] using
+      (PMF.uniformOfFintype_bind_map (fun (r z : Fin R → ZMod p) =>
+        (List.ofFn fun j => (r j).val, List.ofFn fun j => (z j).val))).symm
+  · simp only [sampleTableauChallenges, ProbComp.eval_bind, ProbComp.eval_map]
+
+/-- A continuation returning the same law on every pair of field vectors returns that law
+after drawing actual bounded-randomness challenges. -/
+theorem bind_sampleTableauChallenges_of_forall {α : Type} {R p precision : ℕ} [NeZero p]
+    (next : (List ℕ × List ℕ) → PMF α) (law : PMF α)
+    (h : ∀ r z : Fin R → ZMod p,
+      next (List.ofFn fun j => (r j).val, List.ofFn fun j => (z j).val) = law) :
+    (ProbComp.eval (sampleTableauChallenges R p precision)).bind next = law := by
+  refine (PMF.bind_congr_on_support _ _ (fun _ => law) fun c hc => ?_).trans
+    (_root_.PMF.bind_const _ _)
+  obtain ⟨r, z, rfl⟩ := exists_vectors_of_mem_support_sampleTableauChallenges hc
+  exact h r z
+
+end Cslib.Complexity.MIP

@@ -7,11 +7,8 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Probability.PoissonBinomial
-public import CslibFrontier.Probability.StochasticDomination.Basic
-public import CslibFrontier.Probability.StochasticDomination.PoissonBinomial
-public import CslibFrontier.Probability.StochasticDomination.Adapted
+public import CslibFrontier.Probability.StochasticDomination.SequentialSupport
+public import CslibFrontier.Probability.StochasticDomination.SequentialUpper
 public import CslibFrontier.Probability.StochasticDomination.Stopping
 
 /-!
@@ -30,4 +27,8 @@ Umbrella module importing the base stochastic-domination toolkit:
   and finite-horizon sequential `PMF` processes).
 * `CslibFrontier.Probability.StochasticDomination.Stopping`: `WithTop ℕ` survival-series
   expectation identity and infinite-horizon stopping-time mean bounds `𝔼[τ] ≤ r / p`.
+* `CslibFrontier.Probability.StochasticDomination.SequentialSupport`: sequential count
+  comparisons whose probability envelopes are required only at supported prefixes.
+* `CslibFrontier.Probability.StochasticDomination.SequentialUpper`: homogeneous upper
+  count comparisons, derived by complementing events and reflecting the binomial law.
 -/

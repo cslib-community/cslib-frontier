@@ -21,7 +21,7 @@ namespace CslibFrontierTests.ColorCoding
 open Cslib.Complexity Turing.MultiTapeTM
 
 /-- The path `0 - 1 - 2 - 3`. -/
-def P4 : Graph := ([0, 1, 2, 3], [(0, 1), (1, 2), (2, 3)])
+def P4 : Graph := ⟨[0, 1, 2, 3], [(0, 1), (1, 2), (2, 3)]⟩
 
 /-! ### k-Path -/
 
@@ -109,13 +109,9 @@ example : ColorfulPath ∈
 
 /-! ### Clique and Independent Set -/
 
-example : FPTReducible (encPair encGraph encNat) (encPair encGraph encNat) Prod.snd Prod.snd
-    Clique IndependentSet :=
-  fptReducible_Clique_IndependentSet
-
 -- `Clique` and `IndependentSet` stand or fall together in `FPT`.
-example (h : IndependentSet ∈ FPT (encPair encGraph encNat) Prod.snd) :
-    Clique ∈ FPT (encPair encGraph encNat) Prod.snd :=
+example (h : IndependentSet ∈ FPT encIndependentSetInstance (·.m)) :
+    Clique ∈ FPT encCliqueInstance (·.m) :=
   Clique_mem_FPT_iff.2 h
 
 -- Compositional `fun_prop` clients using the `enc_structure`-generated rules and
@@ -126,7 +122,7 @@ example : ComputableInPolyTime (fun x : ColorfulPathInstance => x.length)
 
 example : ComputableInPolyTime
     (fun x : ColorfulPathInstance × ℕ => (⟨x.1.graph, x.1.colors, x.2⟩ : ColorfulPathInstance))
-    (encPair encColorfulPathInstance encNat) encColorfulPathInstance := by
+    (encProd encColorfulPathInstance encNat) encColorfulPathInstance := by
   fun_prop
 
 open scoped Cslib.Complexity.ColorCoding in
@@ -141,11 +137,11 @@ open scoped Cslib.Complexity.ColorCoding in
 example : ComputableInPolyTime
     (fun x : ColorfulPathInstance × ℕ =>
       ColorCoding.table x.1.graph (colorOf x.1.graph x.1.colors) x.2)
-    (encPair encColorfulPathInstance encUnary) ColorCoding.encTable := by
+    (encProd encColorfulPathInstance encUnary) ColorCoding.encTable := by
   have ht : ComputableInPolyTime
       (fun x : ColorfulPathInstance × ℕ =>
         (⟨x.1.graph, x.1.colors, x.2⟩ : ColorCoding.TableInput))
-      (encPair encColorfulPathInstance encUnary) ColorCoding.encTableInput := by
+      (encProd encColorfulPathInstance encUnary) ColorCoding.encTableInput := by
     fun_prop
   change ComputableInPolyTime
     (fun x : ColorfulPathInstance × ℕ =>

@@ -12,13 +12,15 @@ public import Mathlib.Algebra.Module.Submodule.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Pi
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Foundations.Data.BitString.Parity.Complete
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.SetTheory.Cardinal.Finite
 
 /-!
-# Linear codes, rate, puncturing, and shortening
+# Linear codes, rate, puncturing, shortening, and parity extension
 
 A *linear code* is a submodule `C` of the words `ι → M`, usually with `M = F` a field
 [MacWilliams and Sloane, Chapter 1][MacWilliamsSloane1977]. The Hamming distance between two words
@@ -30,7 +32,16 @@ This module also provides the finite-code `rate` (`log_|α| |C| / |ι|`, equal t
 for linear codes over a finite field `F`), coordinate restriction / puncturing (`Code.puncture`,
 `Code.punctureLinear`), zero-extension along an embedding (`Code.extend`, `Code.extendLinearMap`),
 and shortening (`Code.shorten`, `Code.shortenLinear`), together with cardinality/rate bounds for
-kernels of linear maps.
+kernels of linear maps. Puncturing lowers the minimum distance by at most the number of deleted
+coordinates (`Cslib.Code.minDist_le_minDist_puncture_add`).
+
+Appending the parity of its bits to each word of a binary code
+(`Cslib.BitString.parityComplete false`) makes all distances even, which raises an odd minimum
+distance by one; deleting a coordinate undoes this. So a binary code of length `n` with `M` words
+and minimum distance at least `2 t + 1` exists iff one of length `n + 1` with `M` words and
+minimum distance at least `2 t + 2` does: in the usual notation for the largest size of a binary
+code, `A(n, 2 t + 1) = A(n + 1, 2 t + 2)`
+(`Cslib.Code.exists_card_eq_and_two_mul_add_one_le_minDist_iff`).
 
 ## Main definitions
 
@@ -49,6 +60,11 @@ kernels of linear maps.
   cardinality and rate of linear codes over finite fields.
 * `Cslib.Code.hammingNorm_extend`, `Cslib.Code.le_minDist_shorten`: shortening preserves Hamming
   weights and cannot decrease minimum distance.
+* `Cslib.Code.minDist_le_minDist_puncture_add`: puncturing lowers the minimum distance by at most
+  the number of deleted coordinates.
+* `Cslib.Code.exists_card_eq_and_two_mul_add_one_le_minDist_iff`: binary codes of odd minimum
+  distance `2 t + 1` and length `n` correspond to binary codes of minimum distance `2 t + 2` and
+  length `n + 1` with as many words.
 * `Cslib.Code.pow_sub_le_card_ker`, `Cslib.Code.one_sub_card_div_card_le_rate_ker`: cardinality
   and rate lower bounds for kernels of linear maps over finite rings.
 
@@ -71,11 +87,9 @@ least `d`. -/
 theorem le_minDist_iff_hammingNorm (C : Submodule R (ι → M)) {d : ℕ∞} :
     d ≤ minDist (C : Set (ι → M)) ↔ ∀ x ∈ C, x ≠ 0 → d ≤ hammingNorm x := by
   rw [le_minDist_iff]
-  refine ⟨fun h x hx hx0 => ?_, fun h x hx y hy hxy => ?_⟩
-  · rw [← hammingDist_zero_right]
-    exact h x hx 0 C.zero_mem hx0
-  · rw [hammingDist_eq_hammingNorm]
-    exact h _ (C.add_mem (C.neg_mem hx) hy) fun h0 => hxy (neg_add_eq_zero.1 h0)
+  refine ⟨fun h x hx hx0 => hammingDist_zero_right x ▸ h x hx 0 C.zero_mem hx0,
+    fun h x hx y hy hxy => hammingDist_eq_hammingNorm x y ▸
+      h _ (C.add_mem (C.neg_mem hx) hy) fun h0 => hxy (neg_add_eq_zero.1 h0)⟩
 
 /-- **Minimum weight.** The minimum distance of a linear code is the least weight of a nonzero
 codeword, and `⊤` for the zero code. -/
@@ -100,15 +114,15 @@ theorem card_linearCode_eq_pow_finrank {ι F : Type*} [Finite ι] [Field F] [Fin
     Nat.card C = Fintype.card F ^ Module.finrank F C := by
   rw [Module.natCard_eq_pow_finrank (K := F) (V := C), Nat.card_eq_fintype_card]
 
-/-- The rate of a linear code over a finite field `F` equals `dim F C / |ι|`. -/
+/-- The rate of a linear code over a finite field `F` equals `dim F C / |ι|` (for `|ι| > 0`). -/
 theorem rate_linearCode_eq_finrank_div_card {ι F : Type*} [Fintype ι] [Field F] [Fintype F]
-    (C : Submodule F (ι → F)) :
+    (hι : 0 < Fintype.card ι) (C : Submodule F (ι → F)) :
     rate (C : Set (ι → F)) = Module.finrank F C / Fintype.card ι := by
   have hF : (1 : ℝ) < Fintype.card F := by exact_mod_cast Fintype.one_lt_card
-  have hcard : Nat.card (C : Set (ι → F)) = Nat.card C := rfl
-  rw [rate, hcard, card_linearCode_eq_pow_finrank]
+  have hι' : (Fintype.card ι : ℝ) ≠ 0 := by positivity
+  rw [rate, show Nat.card (C : Set (ι → F)) = Nat.card C from rfl, card_linearCode_eq_pow_finrank]
   push_cast
-  rw [← Real.rpow_natCast (Fintype.card F : ℝ), Real.logb_rpow (by linarith) (by linarith)]
+  rw [div_left_inj₀ hι', Real.logb_self_pow (zero_lt_one.trans hF) hF.ne']
 
 end Rate
 
@@ -120,25 +134,20 @@ theorem card_pow_le_card_ker_mul {ι κ R : Type*} [Fintype ι] [Fintype κ] [Ri
     (f : (ι → R) →ₗ[R] (κ → R)) :
     Fintype.card R ^ Fintype.card ι ≤ Nat.card f.ker * Fintype.card R ^ Fintype.card κ := by
   have h := AddSubgroup.card_ker_mul_card_range f.toAddMonoidHom
-  have hker : Nat.card f.toAddMonoidHom.ker = Nat.card f.ker := rfl
-  have hrange : Nat.card f.toAddMonoidHom.range ≤ Fintype.card R ^ Fintype.card κ := by
-    refine (Nat.card_le_card_of_injective _ Subtype.val_injective).trans ?_
-    rw [Nat.card_fun, Nat.card_eq_fintype_card (α := R), Nat.card_eq_fintype_card (α := κ)]
-  rw [hker, Nat.card_fun, Nat.card_eq_fintype_card (α := R),
-    Nat.card_eq_fintype_card (α := ι)] at h
-  rw [← h]
-  exact Nat.mul_le_mul_left _ hrange
+  have hrange : Nat.card f.toAddMonoidHom.range ≤ Fintype.card R ^ Fintype.card κ :=
+    (Nat.card_le_card_of_injective _ Subtype.val_injective).trans_eq <| by
+      rw [Nat.card_fun, Nat.card_eq_fintype_card (α := R), Nat.card_eq_fintype_card (α := κ)]
+  rw [show Nat.card f.toAddMonoidHom.ker = Nat.card f.ker from rfl, Nat.card_fun,
+    Nat.card_eq_fintype_card (α := R), Nat.card_eq_fintype_card (α := ι)] at h
+  exact h ▸ Nat.mul_le_mul_left _ hrange
 
 /-- Over a finite ring `R` (`|R| ≥ 1`), `|R| ^ (|ι| - |κ|) ≤ |ker f|`. -/
 theorem pow_sub_le_card_ker {ι κ R : Type*} [Fintype ι] [Fintype κ] [Ring R] [Fintype R]
     (f : (ι → R) →ₗ[R] (κ → R)) :
     Fintype.card R ^ (Fintype.card ι - Fintype.card κ) ≤ Nat.card f.ker := by
   rcases le_total (Fintype.card κ) (Fintype.card ι) with hle | hle
-  · have h2 : Fintype.card R ^ (Fintype.card ι - Fintype.card κ) * Fintype.card R ^ Fintype.card κ =
-        Fintype.card R ^ Fintype.card ι := by
-      rw [← pow_add, Nat.sub_add_cancel hle]
-    have hpos : 0 < Fintype.card R ^ Fintype.card κ := pow_pos Fintype.card_pos _
-    exact le_of_mul_le_mul_right (h2.le.trans (card_pow_le_card_ker_mul f)) hpos
+  · refine le_of_mul_le_mul_right ?_ (pow_pos (Fintype.card_pos (α := R)) (Fintype.card κ))
+    simpa only [← pow_add, Nat.sub_add_cancel hle] using card_pow_le_card_ker_mul f
   · rw [Nat.sub_eq_zero_of_le hle, pow_zero]
     exact Nat.card_pos
 
@@ -148,20 +157,15 @@ theorem one_sub_card_div_card_le_rate_ker {ι κ R : Type*} [Fintype ι] [Fintyp
     1 - (Fintype.card κ : ℝ) / Fintype.card ι ≤ rate (f.ker : Set (ι → R)) := by
   have hpos : (0 : ℝ) < Nat.card f.ker := by exact_mod_cast Nat.card_pos (α := f.ker)
   have hR : (1 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.one_lt_card
-  have hR0 : (0 : ℝ) < Fintype.card R := by linarith
-  have h : ((Fintype.card R : ℝ) ^ (Fintype.card ι : ℝ)) ≤
-      (Nat.card f.ker : ℝ) * (Fintype.card R : ℝ) ^ (Fintype.card κ : ℝ) := by
-    rw [Real.rpow_natCast, Real.rpow_natCast]
+  have hpow : (Fintype.card R : ℝ) ^ Fintype.card ι ≤
+      Nat.card f.ker * (Fintype.card R : ℝ) ^ Fintype.card κ := by
     exact_mod_cast card_pow_le_card_ker_mul f
-  have hlog : (Fintype.card ι : ℝ) ≤
-      Real.logb (Fintype.card R) (Nat.card f.ker) + Fintype.card κ := by
-    have h1 := Real.logb_le_logb_of_le hR (by positivity) h
-    rw [Real.logb_mul hpos.ne' (by positivity),
-      Real.logb_rpow hR0 (by linarith), Real.logb_rpow hR0 (by linarith)] at h1
-    exact h1
-  have hι' : (0 : ℝ) < Fintype.card ι := by exact_mod_cast hι
-  have hcard : Nat.card (f.ker : Set (ι → R)) = Nat.card f.ker := rfl
-  rw [rate, hcard, sub_le_iff_le_add, ← add_div, le_div_iff₀ hι', one_mul]
+  have h1 := Real.logb_le_logb_of_le hR (by positivity) hpow
+  rw [Real.logb_mul hpos.ne' (by positivity),
+    Real.logb_self_pow (zero_lt_one.trans hR) hR.ne',
+    Real.logb_self_pow (zero_lt_one.trans hR) hR.ne'] at h1
+  rw [rate, show Nat.card (f.ker : Set (ι → R)) = Nat.card f.ker from rfl, sub_le_iff_le_add,
+    ← add_div, le_div_iff₀ (by exact_mod_cast hι), one_mul]
   linarith
 
 end KerBounds
@@ -191,12 +195,11 @@ theorem extend_eq_sum {κ ι M : Type*} [Fintype κ] [DecidableEq ι] [AddCommMo
     extend emb z i = ∑ j : κ, if emb j = i then z j else 0 := by
   by_cases h : ∃ j, emb j = i
   · rcases h with ⟨j, rfl⟩
-    rw [extend_emb, Finset.sum_eq_single j
-      (fun j' _ hj' => by simp [emb.injective.ne hj']) (by simp)]
+    rw [extend_emb, Finset.sum_eq_single j (fun _ _ hj' => by simp [emb.injective.ne hj'])
+      (by simp)]
     simp
   · push Not at h
-    rw [extend_of_notMem emb z h]
-    simp [h]
+    simp [extend_of_notMem emb z h, h]
 
 /-- Zero-extension along an embedding is injective. -/
 theorem extend_injective {κ ι M : Type*} [Zero M]
@@ -221,17 +224,12 @@ theorem hammingNorm_extend {κ ι M : Type*} [Fintype κ] [Fintype ι]
     [Zero M] [DecidableEq M] (emb : κ ↪ ι) (z : κ → M) :
     hammingNorm (extend emb z) = hammingNorm z := by
   simp only [hammingNorm]
-  symm
-  refine Finset.card_bij (fun j _ => emb j) (fun j hj => ?_) (fun _ _ _ _ h => emb.injective h)
-    (fun i hi => ?_)
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
-    rwa [extend_emb]
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi
-    by_contra hne
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_exists] at hne
-    have hnone : ∀ j, emb j ≠ i := fun j he =>
-      hne j (by rw [← he, extend_emb] at hi; exact hi) he
-    exact hi (extend_of_notMem emb z hnone)
+  refine (Finset.card_bij (fun j _ => emb j) (fun j hj => ?_) (fun _ _ _ _ h => emb.injective h)
+    fun i hi => ?_).symm
+  · simpa only [Finset.mem_filter, Finset.mem_univ, true_and, extend_emb] using hj
+  · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
+    by_contra! hne
+    exact hi (extend_of_notMem emb z fun j hj => hne j (by rwa [← hj, extend_emb] at hi) hj)
 
 /-- Zero-extension preserves Hamming distance. -/
 theorem hammingDist_extend {κ ι M : Type*} [Fintype κ] [Fintype ι]
@@ -271,6 +269,38 @@ theorem coe_punctureLinear {κ ι R M : Type*} [Semiring R] [AddCommMonoid M] [M
     (punctureLinear C emb : Set (κ → M)) = puncture (C : Set (ι → M)) emb := by
   ext y
   exact Iff.rfl
+
+/-- Two words differ on at most the coordinates where their restrictions along `emb` differ and the
+coordinates outside the image of `emb`. -/
+private theorem hammingDist_le_hammingDist_comp_add {κ ι α : Type*} [Fintype κ] [Fintype ι]
+    [DecidableEq ι] [DecidableEq α] (emb : κ → ι) (x y : ι → α) :
+    hammingDist x y ≤
+      hammingDist (x ∘ emb) (y ∘ emb) + (Finset.univ \ Finset.univ.image emb).card := by
+  open Finset in
+  have hsub : ({i | x i ≠ y i} : Finset ι) ⊆
+      ({j | x (emb j) ≠ y (emb j)} : Finset κ).image emb ∪ (univ \ univ.image emb) := by
+    intro i hi
+    by_cases h : i ∈ univ.image emb
+    · obtain ⟨j, -, rfl⟩ := mem_image.1 h
+      exact mem_union_left _ (mem_image_of_mem emb (by simpa using hi))
+    · exact mem_union_right _ (mem_sdiff.2 ⟨mem_univ i, h⟩)
+  exact (Finset.card_le_card hsub).trans
+    ((Finset.card_union_le _ _).trans (Nat.add_le_add_right Finset.card_image_le _))
+
+/-- **Puncturing loses at most one unit of distance per deleted coordinate**: restricting the words
+of `C` along `emb` lowers the minimum distance by at most the number of coordinates outside the
+image of `emb`. Distinct codewords that become equal do not count, so the bound holds even when
+puncturing merges codewords. -/
+theorem minDist_le_minDist_puncture_add {κ ι α : Type*} [Fintype κ] [Fintype ι]
+    [DecidableEq ι] [DecidableEq α] (C : Set (ι → α)) (emb : κ → ι) :
+    minDist C ≤ minDist (puncture C emb) + (Finset.univ \ Finset.univ.image emb).card := by
+  by_cases hP : (puncture C emb).Nontrivial
+  · obtain ⟨_, ⟨x, hx, rfl⟩, _, ⟨y, hy, rfl⟩, hxy, hd⟩ := exists_hammingDist_eq_minDist hP
+    rw [← hd]
+    exact (minDist_le_hammingDist hx hy fun h => hxy (h ▸ rfl)).trans
+      (by exact_mod_cast hammingDist_le_hammingDist_comp_add emb x y)
+  · rw [minDist_eq_top_iff.2 (Set.not_nontrivial_iff.1 hP), top_add]
+    exact le_top
 
 /-- Shortening a code `C` along an embedding `emb : κ ↪ ι`: words whose zero-extension lies in
 `C`. -/
@@ -316,5 +346,65 @@ theorem le_minDist_shorten {κ ι M : Type*} [Fintype κ] [Fintype ι]
   exact minDist_le_hammingDist hz₁ hz₂ fun h => hne (extend_injective emb h)
 
 end ExtendAndShorten
+
+section ParityExtension
+
+open Finset
+
+/-- **Odd minimum distance is even minimum distance one coordinate longer.** For every `t`, a
+binary code of length `n` with `M` words and minimum distance at least `2 t + 1` exists iff a binary
+code of length `n + 1` with `M` words and minimum distance at least `2 t + 2` exists. Writing
+`A(n, d)` for the largest number of words in a binary code of length `n` and minimum distance at
+least `d`, this is the classical identity `A(n, 2 t + 1) = A(n + 1, 2 t + 2)`.
+
+Appending to each word the parity of its bits (`BitString.parityComplete false`) makes every
+distance even, so it raises the odd distances by one and keeps the others
+(`BitString.hammingDist_parityComplete`); deleting the last coordinate lowers every distance by at
+most one (`minDist_le_minDist_puncture_add`), and keeps the words distinct because distinct
+codewords differ in at least `2` coordinates. -/
+theorem exists_card_eq_and_two_mul_add_one_le_minDist_iff (n t M : ℕ) :
+    (∃ C : Finset (Fin n → Bool), #C = M ∧
+        ((2 * t + 1 : ℕ) : ℕ∞) ≤ minDist (C : Set (Fin n → Bool))) ↔
+      ∃ D : Finset (Fin (n + 1) → Bool), #D = M ∧
+        ((2 * t + 2 : ℕ) : ℕ∞) ≤ minDist (D : Set (Fin (n + 1) → Bool)) := by
+  constructor
+  · rintro ⟨C, rfl, hC⟩
+    have hext : Function.Injective (BitString.parityComplete false (j := n)) := fun x y h => by
+      simpa only [BitString.parityComplete, Fin.init_snoc] using congrArg Fin.init h
+    refine ⟨C.image (BitString.parityComplete false), card_image_of_injective _ hext,
+      le_minDist_iff.2 ?_⟩
+    simp only [coe_image, Set.mem_image, mem_coe]
+    rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ hxy
+    have hd := le_minDist_iff.1 hC x hx y hy fun h => hxy (h ▸ rfl)
+    rw [BitString.hammingDist_parityComplete]
+    norm_cast at hd ⊢
+    omega
+  · rintro ⟨D, rfl, hD⟩
+    have hcard : #(univ \ univ.image (Fin.castSucc : Fin n → Fin (n + 1))) = 1 := by simp
+    have hle := hcard ▸
+      hammingDist_le_hammingDist_comp_add (α := Bool) (Fin.castSucc : Fin n → Fin (n + 1))
+    have hinj : Set.InjOn (fun u : Fin (n + 1) → Bool => u ∘ Fin.castSucc) D := by
+      intro u hu v hv huv
+      by_contra hne
+      have h2 := le_minDist_iff.1 hD u hu v hv hne
+      have h1 := hle u v
+      simp only at huv
+      rw [huv, hammingDist_self] at h1
+      norm_cast at h2
+      omega
+    refine ⟨D.image fun u => u ∘ Fin.castSucc, card_image_of_injOn hinj, ?_⟩
+    have hP := minDist_le_minDist_puncture_add (D : Set (Fin (n + 1) → Bool)) Fin.castSucc
+    rw [hcard] at hP
+    rw [coe_image]
+    change _ ≤ minDist (puncture (D : Set (Fin (n + 1) → Bool)) Fin.castSucc)
+    generalize minDist (puncture (D : Set (Fin (n + 1) → Bool)) Fin.castSucc) = m at hP ⊢
+    induction m using ENat.recTopCoe with
+    | top => exact le_top
+    | coe m =>
+      have := hD.trans hP
+      norm_cast at this ⊢
+      omega
+
+end ParityExtension
 
 end Cslib.Code

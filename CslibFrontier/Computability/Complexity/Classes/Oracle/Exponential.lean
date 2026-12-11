@@ -7,15 +7,22 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.EXP
-public import CslibFrontier.Computability.Complexity.Classes.Oracle
+
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential.Basic
+public import CslibFrontier.Computability.Probabilistic.Internal.Oracle.Exponential
+import CslibFrontier.Computability.Complexity.Classes.NP.Nondeterministic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Substitution
+import CslibFrontier.Computability.Complexity.Classes.Padding
 import CslibFrontier.Computability.Complexity.Reduction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.RunsWords
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Tidy
-import CslibFrontier.Computability.Probabilistic.Oracle.Normalization
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Exponential time relative to an oracle language
@@ -35,33 +42,57 @@ relativize `P`, and `Cslib.Complexity.ENP` is the union of `EWithOracle A` over 
 languages `A` in `NP`.
 
 Both `E` and `P` relative to `A` lie inside `E` relative to `A`
-(`Cslib.Complexity.E_subset_EWithOracle`, `Cslib.Complexity.PWithOracle_subset_EWithOracle`). The
+(`Cslib.Complexity.E_subset_EWithOracle`, `Cslib.Complexity.PWithOracle_subset_EWithOracle`), so
+`P ^ NP ⊆ E ^ NP` (`Cslib.Complexity.iUnion_PWithOracle_NP_subset_ENP`). The
 *preprocessing rule* `Cslib.Complexity.preimage_mem_EWithOracle` composes a deterministic
 preparation within time `O(2 ^ (d * n))` with a problem in `P` relative to `A` on the prepared
 instances. Its typical use is padding: a polynomial-time algorithm with an oracle, run on an
 exponentially padded instance, is an exponential-time algorithm with that oracle. The preparation
 phase is a tidy normal form of the deterministic machine, and the oracle phase a clean realization
-of the polynomial-time certificate (`Cslib.Probability.IsOraclePPTOn.isTidyOraclePPTOn`); the two
+of the polynomial-time certificate (provided by the internal oracle compiler); the two
 are sequenced by `Turing.MultiTapePTM.ComputesTidily.comp`, which charges the intermediate word.
+
+In this way `NE ⊆ E ^ NP` (`Cslib.Complexity.NE_subset_ENP`): a problem in nondeterministic time
+`2 ^ O(n)` is decided on exponentially padded instances by a problem in `NP`
+(`Cslib.Complexity.exists_mem_NP_delimit_append_mem_iff_of_mem_NTIME`), so an exponential-time
+machine writes the padded instance and asks the `NP` oracle about it.
 
 ## Main definitions
 
 * `Cslib.Probability.IsOracleExpTimeOn`: realization by one machine within a clock `2 ^ O(n)`.
-* `Cslib.Complexity.ComputableInExpTimeWithOracle`: exponential time relative to an oracle.
-* `Cslib.Complexity.EWithOracle`: `E` relative to an oracle language.
+* `Cslib.Probability.IsOraclePolyExpTimeOn`: realization by one machine within a clock
+  `c * 2 ^ (d * n ^ e)`.
+* `Cslib.Complexity.ComputableInExpTimeWithOracle`, `Cslib.Complexity.EWithOracle`: `E` relative to
+  an oracle language.
+* `Cslib.Complexity.ComputableInPolyExpTimeWithOracle`, `Cslib.Complexity.EXPWithOracle`: `EXP`
+  relative to an oracle language.
+* `Cslib.Complexity.IsExpVerifier`, `Cslib.Complexity.NEXPWithOracle`: `NEXP` relative to an oracle
+  language.
 * `Cslib.Complexity.ENP`: `E ^ NP`.
 
 ## Main results
 
 * `Cslib.Probability.IsOraclePPTOn.isOracleExpTimeOn`: a polynomial clock is an exponential one.
+* `Cslib.Probability.IsOracleExpTimeOn.isOraclePolyExpTimeOn`,
+  `Cslib.Probability.IsOraclePolyExpTimeOn.exists_fin_run_pure_false`: linear-exponential oracle
+  time embeds into `2 ^ poly(n)` oracle time, and deterministic certificates yield coin-fixed
+  finite-control machine runs.
 * `Cslib.Probability.IsOraclePPTOn.preprocess_exp`: exponential-time deterministic preparation,
   then a strict oracle PPT program.
 * `Cslib.Complexity.ComputableInPolyTimeWithOracle.computableInExpTimeWithOracle`,
+  `Cslib.Complexity.ComputableInExpTimeWithOracle.computableInPolyExpTimeWithOracle`,
   `Cslib.Complexity.ComputableInPolyTimeWithOracle.comp_computableInO`.
 * `Cslib.Complexity.E_subset_EWithOracle`, `Cslib.Complexity.PWithOracle_subset_EWithOracle`,
   `Cslib.Complexity.preimage_mem_EWithOracle`.
-* `Cslib.Complexity.E_subset_ENP`, `Cslib.Complexity.PWithOracle_subset_ENP`,
-  `Cslib.Complexity.NP_subset_ENP`.
+* `Cslib.Complexity.E_subset_ENP`, `Cslib.Complexity.iUnion_PWithOracle_NP_subset_ENP`,
+  `Cslib.Complexity.NP_subset_ENP`: `E`, `P ^ NP` and `NP` lie inside `E ^ NP`.
+* `Cslib.Complexity.NE_subset_ENP`: `NE ⊆ E ^ NP`, by padding.
+* `Cslib.Complexity.EWithOracle_subset_EXPWithOracle`, `Cslib.Complexity.EXP_subset_EXPWithOracle`,
+  `Cslib.Complexity.EXPWithOracle_subset_NEXPWithOracle`,
+  `Cslib.Complexity.NPWithOracle_subset_NEXPWithOracle`,
+  `Cslib.Complexity.NEXP_subset_NEXPWithOracle`,
+  `Cslib.Complexity.NEXPWithOracle_subset_of_mem_PWithOracle`: basic inclusions and oracle
+  substitution for `EXP` and `NEXP` relative to an oracle language.
 
 ## References
 
@@ -71,124 +102,6 @@ are sequenced by `Turing.MultiTapePTM.ComputesTidily.comp`, which charges the in
 @[expose] public section
 
 namespace Cslib
-
-namespace Probability
-
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
-
-/-- One finite machine and an exponential clock `c * 2 ^ (d * n)` in the input length `n` preserve
-the full interaction with every shared stateful oracle: `Cslib.Probability.IsOraclePPTOn` with the
-polynomial clock replaced by `2 ^ O(n)`. The oracle's computation is external; request
-construction and reply access are ordinary machine work. -/
-def IsOracleExpTimeOn {Operation α β : Type} [DecidableEq Operation]
-    (input : α ↪ List Bool) (output : β ↪ List Bool)
-    (program : α → WordOracleComp Operation β) : Prop :=
-  Finite Operation ∧ ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
-    (machine : Turing.MultiTapePTM k Bool Control Operation) (c d : ℕ),
-    ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool)) s,
-      ProbOracleComp.runWith oracle (output <$> program a) s =
-      ProbOracleComp.runWith oracle (machine.runOracle (c * 2 ^ (d * (input a).length)) (input a)) s
-
-namespace IsOracleExpTimeOn
-
-variable {Operation α β : Type} [DecidableEq Operation]
-  {input : α ↪ List Bool} {output : β ↪ List Bool}
-
-/-- A machine computing the encoded program as a clean phase within time `c * 2 ^ (d * n)` is a
-certificate. -/
-private theorem of_computesTidily [Finite Operation] {k : ℕ} {Control : Type} [Finite Control]
-    {program : α → WordOracleComp Operation β}
-    (machine : Turing.MultiTapePTM k Bool Control Operation) (c d : ℕ) {time : α → ℕ}
-    (htime : ∀ a, time a ≤ c * 2 ^ (d * (input a).length))
-    (h : ∀ a, machine.ComputesTidily (input a) (time a) (output <$> program a)) :
-    IsOracleExpTimeOn input output program :=
-  ⟨inferInstance, k, Control, inferInstance, machine, c, d, fun a _ oracle s =>
-    (((h a).mono (htime a)).runOracle oracle s).symm⟩
-
-end IsOracleExpTimeOn
-
-variable {Operation α β γ : Type} [DecidableEq Operation]
-  {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
-
-/-- `n + 1 ≤ 2 ^ n`, raised to the power `d`. -/
-private theorem succ_pow_le_two_pow_mul (n d : ℕ) : (n + 1) ^ d ≤ 2 ^ (d * n) := by
-  rw [Nat.pow_mul']
-  exact Nat.pow_le_pow_left Nat.lt_two_pow_self d
-
-/-- **A polynomial clock is an exponential clock.** The clean realization of a strict oracle PPT
-certificate keeps its result once it halts, so its polynomial clock can be raised to
-`c * 2 ^ (d * n)`. -/
-theorem IsOraclePPTOn.isOracleExpTimeOn {program : α → WordOracleComp Operation γ}
-    (h : IsOraclePPTOn input output program) : IsOracleExpTimeOn input output program := by
-  obtain ⟨hops, k, Control, hfinite, machine, c, d, hmachine⟩ := h.isTidyOraclePPTOn
-  exact IsOracleExpTimeOn.of_computesTidily machine c d
-    (fun a => Nat.mul_le_mul_left c (succ_pow_le_two_pow_mul _ d)) hmachine
-
-/-- Arithmetic for `preprocess_exp`: the two phases and the charged intermediate word fit in one
-exponential clock. -/
-private theorem preprocess_exp_bound (C c₂ d₂ X : ℕ) (hX : 1 ≤ X) :
-    5 * (C * (X + 1)) + c₂ * (C * (X + 1) + 1) ^ d₂ + 9 ≤
-      (5 * (2 * C) + c₂ * (2 * C + 1) ^ d₂ + 9) * X ^ (d₂ + 1) := by
-  have hX1 : X ≤ X ^ (d₂ + 1) := by
-    calc X = X ^ 1 := (pow_one X).symm
-      _ ≤ X ^ (d₂ + 1) := Nat.pow_le_pow_right hX (by omega)
-  have hXd : X ^ d₂ ≤ X ^ (d₂ + 1) := Nat.pow_le_pow_right hX (by omega)
-  have h1 : 1 ≤ X ^ (d₂ + 1) := Nat.one_le_pow _ _ hX
-  have hpow : (C * (X + 1) + 1) ^ d₂ ≤ (2 * C + 1) ^ d₂ * X ^ (d₂ + 1) := by
-    calc (C * (X + 1) + 1) ^ d₂ ≤ ((2 * C + 1) * X) ^ d₂ :=
-          Nat.pow_le_pow_left (by nlinarith) d₂
-      _ = (2 * C + 1) ^ d₂ * X ^ d₂ := Nat.mul_pow _ _ _
-      _ ≤ (2 * C + 1) ^ d₂ * X ^ (d₂ + 1) := Nat.mul_le_mul_left _ hXd
-  have hlin : 5 * (C * (X + 1)) ≤ 5 * (2 * C) * X ^ (d₂ + 1) := by
-    have := Nat.mul_le_mul_left (2 * C) hX1
-    nlinarith
-  have hc : c₂ * (C * (X + 1) + 1) ^ d₂ ≤ c₂ * (2 * C + 1) ^ d₂ * X ^ (d₂ + 1) := by
-    rw [Nat.mul_assoc]
-    exact Nat.mul_le_mul_left _ hpow
-  nlinarith
-
-/-- **Exponential-time preparation, then a strict oracle PPT program.** If `prepare` is
-computable within time `O(2 ^ (d * n))` and `program` is strict oracle PPT on the prepared
-instances, the composite is realized within time `2 ^ O(n)`. The prepared word may be
-exponentially long; the polynomial clock of `program` is then exponential in `n`. -/
-theorem IsOraclePPTOn.preprocess_exp {program : β → WordOracleComp Operation γ}
-    {prepare : α → β} {S : α → ℕ} {d : ℕ}
-    (hprogram : IsOraclePPTOn middle output program)
-    (hprepare : ComputableInO prepare input middle (fun a => 2 ^ (d * (input a).length)) S) :
-    IsOracleExpTimeOn input output (fun a => program (prepare a)) := by
-  classical
-  obtain ⟨hops, k₂, Control₂, hfinite₂, target, c₂, d₂, htarget⟩ := hprogram.isTidyOraclePPTOn
-  obtain ⟨C, ⟨k₁, State₁, hfinite₁, tm, htm⟩, -⟩ := Internal.NormalForm.inO hprepare
-  let source : MultiTapePTM k₁ Bool State₁ Operation := ofDeterministic tm
-  let firstTime : α → ℕ := fun a => C * (2 ^ (d * (input a).length) + 1)
-  have hsource (a : α) : source.ComputesTidily (input a) (firstTime a)
-      (pure (middle (prepare a))) :=
-    ComputesTidily.of_deterministic (htm a)
-  let continuation : List Bool → WordOracleComp Operation (List Bool) :=
-    Function.extend middle (fun b => output <$> program b) (fun _ => pure [])
-  have hcontinuation (b : β) : continuation (middle b) = output <$> program b :=
-    middle.injective.extend_apply _ _ b
-  refine IsOracleExpTimeOn.of_computesTidily (target.tidyComp source true)
-    (5 * (2 * C) + c₂ * (2 * C + 1) ^ d₂ + 9) (d * (d₂ + 1))
-    (time := fun a => 5 * firstTime a + c₂ * (firstTime a + 1) ^ d₂ + 9)
-    (fun a => ?_) (fun a => ?_)
-  · refine (preprocess_exp_bound C c₂ d₂ _
-      (Nat.one_le_two_pow (n := d * (input a).length))).trans (le_of_eq ?_)
-    rw [← Nat.pow_mul]
-    congr 2
-    ring
-  · have hcomp := (hsource a).comp true (prog₂ := continuation)
-      (t₂ := c₂ * (firstTime a + 1) ^ d₂)
-      (fun word State oracle s s' hword => by
-        have hlen := (hsource a).length_output_le oracle s hword
-        simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hword
-        obtain ⟨rfl, -⟩ := hword
-        rw [hcontinuation]
-        exact (htarget (prepare a)).mono (Nat.mul_le_mul_left c₂
-          (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) d₂)))
-    simpa only [pure_bind, hcontinuation] using hcomp
-
-end Probability
 
 namespace Complexity
 
@@ -290,14 +203,251 @@ theorem E_subset_EWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
 theorem E_subset_ENP (enc : α ↪ List Bool) : E enc ⊆ ENP enc := fun _ hL =>
   mem_ENP.mpr ⟨∅, P_subset_NP empty_mem_P, E_subset_EWithOracle ∅ enc hL⟩
 
-/-- `P` relative to a language in `NP` lies inside `E ^ NP`. -/
-theorem PWithOracle_subset_ENP {A : Set (List Bool)} (hA : A ∈ NP encBits) (enc : α ↪ List Bool) :
-    PWithOracle A enc ⊆ ENP enc := fun _ hL =>
-  mem_ENP.mpr ⟨A, hA, PWithOracle_subset_EWithOracle A enc hL⟩
+/-- **`P ^ NP ⊆ E ^ NP`**: `P` relative to a language in `NP` lies inside `E` relative to it. -/
+theorem iUnion_PWithOracle_NP_subset_ENP (enc : α ↪ List Bool) :
+    (⋃ A ∈ NP encBits, PWithOracle A enc) ⊆ ENP enc :=
+  Set.biUnion_mono subset_rfl fun A _ => PWithOracle_subset_EWithOracle A enc
 
 /-- `NP` lies inside `E ^ NP`: one request decides an `NP` language. -/
 theorem NP_subset_ENP : NP encBits ⊆ ENP encBits := fun A hA =>
-  PWithOracle_subset_ENP hA encBits (mem_PWithOracle_self A)
+  iUnion_PWithOracle_NP_subset_ENP encBits (Set.mem_biUnion hA (mem_PWithOracle_self A))
+
+/-- **`NE ⊆ E ^ NP`**, by the standard padding argument. A problem decidable by a nondeterministic
+machine within time `O(2 ^ (k * n))` is decided on the padded instances
+`delimit (enc a) ++ 1^{2 ^ ((k + 1) * n)}` by a problem `B ∈ NP`
+(`Cslib.Complexity.exists_mem_NP_delimit_append_mem_iff_of_mem_NTIME`). An exponential-time machine
+writes the padded instance and asks `B` about it, with one request of length `2 ^ O(n)`
+(`Cslib.Complexity.preimage_mem_EWithOracle`). -/
+theorem NE_subset_ENP (enc : α ↪ List Bool) : NE enc ⊆ ENP enc := by
+  intro A hA
+  obtain ⟨k, hk⟩ := mem_NE_iff.mp hA
+  obtain ⟨B, hB, hAB⟩ := exists_mem_NP_delimit_append_mem_iff_of_mem_NTIME hk
+  obtain ⟨d, S, hpad⟩ := exists_computableInO_delimit_append_two_pow (enc := enc)
+    (f := fun n => (k + 1) * n) (by fun_prop) fun n => Nat.le_mul_of_pos_left n k.succ_pos
+  have hA_eq : A = (fun a => delimit (enc a) ++
+      List.replicate (2 ^ ((k + 1) * (enc a).length)) true) ⁻¹' B :=
+    Set.ext fun a => (hAB a _ (List.length_replicate.trans_ge (Nat.pow_le_pow_right two_pos
+      (Nat.mul_le_mul_right _ k.le_succ)))).symm
+  rw [hA_eq]
+  exact mem_ENP.mpr ⟨B, hB, preimage_mem_EWithOracle (d := d * (k + 1)) (mem_PWithOracle_self B)
+    (by simpa only [Nat.mul_assoc] using hpad)⟩
+
+end Complexity
+
+/-! ### `2 ^ poly(n)` exponential and nondeterministic oracle classes (`EXP^A`, `NEXP^A`) -/
+
+namespace Probability
+
+open Complexity _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
+
+/-- Realization of `program` by one finite-control machine within an exponential clock
+`c * 2 ^ (d * (input a).length ^ e)`, generalizing `Cslib.Probability.IsOracleExpTimeOn` (`e = 1`)
+from `2 ^ O(n)` to `2 ^ poly(n)`. -/
+def IsOraclePolyExpTimeOn {Operation α β : Type} [DecidableEq Operation]
+    (input : α ↪ List Bool) (output : β ↪ List Bool)
+    (program : α → WordOracleComp Operation β) : Prop :=
+  Finite Operation ∧ ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
+    (machine : Turing.MultiTapePTM k Bool Control Operation) (c d e : ℕ),
+    ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool)) s,
+      ProbOracleComp.runWith oracle (output <$> program a) s =
+      ProbOracleComp.runWith oracle
+        (machine.runOracle (c * 2 ^ (d * (input a).length ^ e)) (input a)) s
+
+/-- Linear-exponential oracle time (`2 ^ O(n)`) is a special case (`e = 1`) of `2 ^ poly(n)` oracle
+time. -/
+theorem IsOracleExpTimeOn.isOraclePolyExpTimeOn {Operation α β : Type} [DecidableEq Operation]
+    {input : α ↪ List Bool} {output : β ↪ List Bool}
+    {program : α → WordOracleComp Operation β}
+    (h : IsOracleExpTimeOn input output program) :
+    IsOraclePolyExpTimeOn input output program := by
+  obtain ⟨hops, k, Control, hfin, machine, c, d, hrun⟩ := h
+  exact ⟨hops, k, Control, hfin, machine, c, d, 1, fun a State oracle s => by
+    simpa only [pow_one] using hrun a State oracle s⟩
+
+/-- A deterministic program realized under `IsOraclePolyExpTimeOn` agrees on every answer function
+with the coin-fixed run of a finite-control machine with state space `Fin st`. -/
+theorem IsOraclePolyExpTimeOn.exists_fin_run_pure_false {Operation α β : Type}
+    [DecidableEq Operation] {input : α ↪ List Bool} {output : β ↪ List Bool}
+    {program : α → WordQueryComp Operation β}
+    (h : IsOraclePolyExpTimeOn input output
+      (fun a => OracleComp.interpret ProbOracleComp.query (program a))) :
+    ∃ (k st : ℕ) (machine : MultiTapePTM k Bool (Fin st) Operation) (c d e : ℕ),
+      ∀ a (answer : Operation × List Bool → List Bool),
+        OracleComp.interpret (m := Id) answer (machine.run (pure false)
+            (fun op word => OracleComp.query (op, word))
+            (c * 2 ^ (d * (input a).length ^ e)) (input a)) =
+          output (OracleComp.interpret (m := Id) answer (program a)) := by
+  obtain ⟨-, k, Control, hfin, machine, c, d, e, hcert⟩ := h
+  obtain ⟨st, finMachine, hrun⟩ := IsOraclePPTOn.exists_fin_run_pure_false_of_clock machine hcert
+  exact ⟨k, st, finMachine, c, d, e, hrun⟩
+
+end Probability
+
+namespace Complexity
+
+open Probability _root_.Turing _root_.Turing.MultiTapeTM
+
+variable {α β : Type}
+
+/-- `f` is computable in `2 ^ poly(n)` time relative to the oracle language `A`: a deterministic
+word-query program computes `f` against `A`, realized by one finite-control machine under one clock
+`c * 2 ^ (d * n ^ e)`. -/
+def ComputableInPolyExpTimeWithOracle (A : Set (List Bool)) (f : α → β)
+    (input : α ↪ List Bool) (output : β ↪ List Bool) : Prop :=
+  ∃ program : α → WordQueryComp Unit β,
+    IsOraclePolyExpTimeOn input output
+        (fun a => OracleComp.interpret ProbOracleComp.query (program a)) ∧
+      ∀ a, OracleComp.interpret (m := Id) (languageOracle A) (program a) = f a
+
+/-- `2 ^ O(n)` oracle time lies inside `2 ^ poly(n)` oracle time. -/
+theorem ComputableInExpTimeWithOracle.computableInPolyExpTimeWithOracle {A : Set (List Bool)}
+    {f : α → β} {input : α ↪ List Bool} {output : β ↪ List Bool}
+    (h : ComputableInExpTimeWithOracle A f input output) :
+    ComputableInPolyExpTimeWithOracle A f input output :=
+  let ⟨program, hcert, hf⟩ := h
+  ⟨program, hcert.isOraclePolyExpTimeOn, hf⟩
+
+/-- **`EXP` relative to an oracle language `A`**: the problems decidable within time
+`O(2 ^ (d * n ^ e))` relative to `A`, with respect to instance encoding `enc`. -/
+def EXPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) : Set (Set α) :=
+  {L | ∃ f : α → Bool, ComputableInPolyExpTimeWithOracle A f enc encBool ∧
+    ∀ a, a ∈ L ↔ f a = true}
+
+/-- `E` relative to `A` lies inside `EXP` relative to `A`. -/
+theorem EWithOracle_subset_EXPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
+    EWithOracle A enc ⊆ EXPWithOracle A enc := fun _ ⟨f, hf, h⟩ =>
+  ⟨f, hf.computableInPolyExpTimeWithOracle, h⟩
+
+/-- Unrelativized `EXP` lies inside `EXP` relative to every oracle `A`. -/
+theorem EXP_subset_EXPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
+    EXP enc ⊆ EXPWithOracle A enc := by
+  intro L hL
+  obtain ⟨e, he⟩ := mem_EXP_iff.mp hL
+  have hO := computableInO_indicator_of_mem_DTIME he
+  obtain ⟨C, ⟨km, State, hfin, tm, htm⟩, -⟩ := Internal.NormalForm.inO hO
+  let ptm : MultiTapePTM km Bool State Unit := MultiTapePTM.ofDeterministic tm
+  refine ⟨indicator L, ⟨fun a => pure (indicator L a),
+    ⟨inferInstance, km, State, hfin, ptm, 2 * C, 1, e, fun a _ oracle s => ?_⟩,
+    fun _ => rfl⟩, fun a => by simp [indicator]⟩
+  have htidy : ptm.ComputesTidily (enc a) (C * (2 ^ (enc a).length ^ e + 1))
+      (pure (encBool (indicator L a))) :=
+    MultiTapePTM.ComputesTidily.of_deterministic (htm a)
+  have hle : C * (2 ^ (enc a).length ^ e + 1) ≤ (2 * C) * 2 ^ (1 * (enc a).length ^ e) := by
+    have h1 : 1 ≤ 2 ^ (enc a).length ^ e := Nat.one_le_two_pow
+    rw [one_mul]
+    nlinarith
+  simpa only [OracleComp.interpret_pure, map_pure] using
+    ((htidy.mono hle).runOracle oracle s).symm
+
+/-- `V` verifies `L` with exponential-length certificates of length `2 ^ (p.eval |enc a|)`. -/
+def IsExpVerifier (enc : α ↪ List Bool) (p : Polynomial ℕ) (V : α × List Bool → Bool)
+    (L : Set α) : Prop :=
+  ∀ a, a ∈ L ↔ ∃ w : List Bool, w.length = 2 ^ p.eval (enc a).length ∧ V (a, w) = true
+
+/-- **`NEXP` relative to an oracle language `A`**: the problems with verifiers computable in
+polynomial time relative to `A` (which is exponential time in `|enc a|` when combined with an
+exponentially long certificate) and certificates of length `2 ^ (p.eval |enc a|)`. -/
+def NEXPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) : Set (Set α) :=
+  {L | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
+    ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool ∧ IsExpVerifier enc p V L}
+
+/-- **`EXP^A ⊆ NEXP^A`**: an `EXP^A` decider running within `c * 2 ^ (d * n ^ e)` steps is
+simulated in polynomial time in `|(a, w)|` using any witness `w` of length `2 ^ (d * n ^ e + c)` as
+unary fuel padding. -/
+theorem EXPWithOracle_subset_NEXPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
+    EXPWithOracle A enc ⊆ NEXPWithOracle A enc := by
+  classical
+  rintro L ⟨f, ⟨program, hcert, hprog⟩, hfL⟩
+  obtain ⟨km, st, machine, c, d, e, hrun⟩ := hcert.exists_fin_run_pure_false
+  let p : Polynomial ℕ := Polynomial.C d * Polynomial.X ^ e + Polynomial.C c
+  let pExp : Polynomial ℕ := Polynomial.C d * Polynomial.X ^ e
+  let encIn := encProd enc encBits
+  let fuelFn (aw : α × List Bool) : ℕ := min aw.2.length (c * 2 ^ (d * (enc aw.1).length ^ e))
+  have hfuel : ComputableInPolyTime fuelFn encIn encUnary := by
+    have hpow : ComputableInPolyTime
+        (fun aw : α × List Bool => 2 ^ (d * (enc aw.1).length ^ e)) encIn encNat :=
+      (ComputableInPolyTime.binary_two_pow.comp
+        (by polytime : ComputableInPolyTime (fun aw : α × List Bool => pExp.eval (enc aw.1).length)
+          encIn encUnary)).of_enc_eq fun aw => by simp [pExp]
+    exact ComputableInPolyTime.binary_min_unary' (by polytime)
+      (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const c) hpow)
+  have hinput : ComputableInPolyTime (fun aw : α × List Bool => enc aw.1) encIn encBits :=
+    (ComputableInPolyTime.of_eq (f := enc) (encOut := encBits) fun _ => rfl).comp (.fst enc encBits)
+  let V (aw : α × List Bool) : Bool :=
+    ((machine.answerStep (languageOracle A))^[fuelFn aw]
+      (MultiTapeMachine.FiniteConfig.init machine.initial (enc aw.1))).tapes.output.headD false
+  refine ⟨p, V, computableInPolyTimeWithOracle_run_of_fuel (computableInPolyTimeWithOracle_mem A)
+    machine hinput hfuel, fun a => ?_⟩
+  have hfuel_eq (w : List Bool) (hw : w.length = 2 ^ p.eval (enc a).length) :
+      fuelFn (a, w) = c * 2 ^ (d * (enc a).length ^ e) := by
+    have hp_eval : p.eval (enc a).length = d * (enc a).length ^ e + c := by simp [p]
+    dsimp only [fuelFn]
+    rw [hw, hp_eval, add_comm, pow_add]
+    exact min_eq_right (Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le)
+  have hout_eq : ((machine.answerStep (languageOracle A))^[c * 2 ^ (d * (enc a).length ^ e)]
+      (MultiTapeMachine.FiniteConfig.init machine.initial (enc a))).tapes.output.headD false =
+      f a := by
+    rw [← machine.interpret_run_pure_false, hrun a (languageOracle A), hprog a]
+    simp
+  rw [hfL a]
+  exact ⟨fun hfa => ⟨List.replicate (2 ^ p.eval (enc a).length) false, List.length_replicate, by
+    simpa only [V, hfuel_eq _ List.length_replicate, hout_eq] using hfa⟩,
+    fun ⟨w, hw, hVw⟩ => by
+      dsimp only [V] at hVw
+      rwa [hfuel_eq w hw, hout_eq] at hVw⟩
+
+/-- `NP` relative to `A` lies inside `NEXP` relative to `A`, padding polynomial-length certificates
+to exponential length. -/
+theorem NPWithOracle_subset_NEXPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
+    NPWithOracle A enc ⊆ NEXPWithOracle A enc := by
+  intro L hL
+  obtain ⟨p, V, hV, hVer⟩ := mem_NPWithOracle.1 hL
+  let trim (aw : α × List Bool) : α × List Bool :=
+    (aw.1, aw.2.take (p.eval (enc aw.1).length))
+  have htrim : ComputableInPolyTime trim (encProd enc encBits) (encProd enc encBits) := by
+    polytime
+  refine ⟨p, V ∘ trim, hV.preprocess htrim, fun a => ?_⟩
+  rw [hVer a]
+  set m := p.eval (enc a).length
+  have hm_le : m ≤ 2 ^ m := Nat.lt_two_pow_self.le
+  constructor
+  · rintro ⟨u, hu, hVu⟩
+    refine ⟨u ++ List.replicate (2 ^ m - m) false, by
+      rw [List.length_append, List.length_replicate, hu, Nat.add_sub_cancel' hm_le], ?_⟩
+    simp only [Function.comp_apply, trim]
+    have hlen_eq : p.eval (enc a).length = u.length := hu.symm
+    rw [hlen_eq, List.take_left]
+    exact hVu
+  · rintro ⟨w, hw, hVw⟩
+    refine ⟨w.take m, by rw [List.length_take, hw, min_eq_left hm_le], hVw⟩
+
+/-- Unrelativized `NEXP` lies inside `NEXP` relative to every oracle `A`. -/
+theorem NEXP_subset_NEXPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
+    NEXP enc ⊆ NEXPWithOracle A enc := by
+  intro L hL
+  obtain ⟨e, c₁, c₂, km, State, hfin, ntm, hdec⟩ := mem_NEXP_iff.mp hL
+  set M := Nat.card (Turing.Action km Bool State)
+  set C := M * (c₁ + c₂) + 1
+  let p : Polynomial ℕ := Polynomial.X ^ e + Polynomial.C C
+  refine ⟨p, ntm.checkChoices enc,
+    (ntm.computableInPolyTime_checkChoices).computableInPolyTimeWithOracle A,
+    fun a => hdec.mem_iff_exists_checkChoices ?_⟩
+  have h1 : 0 < 2 ^ (enc a).length ^ e := pow_pos two_pos _
+  have h2 : M * (c₁ + c₂) ≤ 2 ^ C :=
+    (Nat.le_succ _).trans Nat.lt_two_pow_self.le
+  calc M * (c₁ * 2 ^ (enc a).length ^ e + c₂)
+      ≤ M * (c₁ * 2 ^ (enc a).length ^ e + c₂ * 2 ^ (enc a).length ^ e) :=
+        Nat.mul_le_mul_left M (Nat.add_le_add_left (Nat.le_mul_of_pos_right _ h1) _)
+    _ = M * (c₁ + c₂) * 2 ^ (enc a).length ^ e := by ring
+    _ ≤ 2 ^ C * 2 ^ (enc a).length ^ e := Nat.mul_le_mul_right _ h2
+    _ = 2 ^ p.eval (enc a).length := by simp [p, pow_add, mul_comm]
+
+/-- Oracle substitution for `NEXPWithOracle`: if `O₁ ∈ PWithOracle O₂ encBits`, then
+`NEXPWithOracle O₁ enc ⊆ NEXPWithOracle O₂ enc`. -/
+theorem NEXPWithOracle_subset_of_mem_PWithOracle {O₁ O₂ : Set (List Bool)}
+    (hO₁ : O₁ ∈ PWithOracle O₂ encBits) (enc : α ↪ List Bool) :
+    NEXPWithOracle O₁ enc ⊆ NEXPWithOracle O₂ enc := fun _ ⟨p, V, hV, hVer⟩ =>
+  ⟨p, V, hV.of_mem_PWithOracle hO₁, hVer⟩
 
 end Complexity
 

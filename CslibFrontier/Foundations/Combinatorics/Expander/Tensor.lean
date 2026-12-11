@@ -59,11 +59,12 @@ variable {V D V' D' : Type*}
 variable (G : RotationMap V D) (H : RotationMap V' D')
 
 /-- Execute a tensor rotation with one call to each component, retaining both return labels. -/
-def tensorRot (rotate : V × D → V × D) (other : V' × D' → V' × D')
-    (p : (V × V') × (D × D')) : (V × V') × (D × D') :=
-  let first := rotate (p.1.1, p.2.1)
-  let second := other (p.1.2, p.2.2)
-  ((first.1, second.1), (first.2, second.2))
+def tensorRot (rotate : V × D → V × D) (other : V' × D' → V' × D') :
+    (V × V') × (D × D') → (V × V') × (D × D') :=
+  Function.uncurry fun v i =>
+    let first := rotate (v.1, i.1)
+    let second := other (v.2, i.2)
+    ((first.1, second.1), (first.2, second.2))
 
 /-- The **tensor product** `G ⊗ H`
 [Reingold, Vadhan and Wigderson, Section 2.3][ReingoldVadhanWigderson2002]: the multigraph on
@@ -72,7 +73,7 @@ the edge `i'` of `H` at `v'` at the same time. -/
 @[reducible]
 def tensor : RotationMap (V × V') (D × D') where
   rot := tensorRot G.rot H.rot
-  rot_involutive p := by simp [tensorRot]
+  rot_involutive := fun ⟨_, _⟩ => by simp [tensorRot]
 
 /-- The rotation map of `G ⊗ H` applies those of `G` and of `H` side by side. -/
 @[simp]
@@ -174,7 +175,6 @@ theorem spectralExpansion_tensor_le :
   have hG := le_max_left G.spectralExpansion H.spectralExpansion
   have hH := le_max_right G.spectralExpansion H.spectralExpansion
   have hG0 := G.spectralExpansion_nonneg
-  have hH0 := H.spectralExpansion_nonneg
   refine spectralExpansion_le (hG0.trans hG) fun f hf ↦ ?_
   rcases isEmpty_or_nonempty D' with hD' | hD'
   · have : (G.tensor H).walk f = 0 := funext fun p ↦ by simp [walk_tensor_apply]
@@ -208,37 +208,28 @@ theorem spectralExpansion_tensor_le :
       gcongr
     _ = _ := by ring
 
-/-- `λ(G) ≤ λ(G ⊗ H)`: functions of the first coordinate see the walk on `G`. -/
-private theorem spectralExpansion_le_spectralExpansion_tensor_left [Nonempty V'] [Nonempty D'] :
-    G.spectralExpansion ≤ (G.tensor H).spectralExpansion := by
+/-- A rotation map whose walk and vertex expectation lift along `proj` has `λ(K) ≤ λ(G ⊗ H)`. -/
+private theorem spectralExpansion_le_of_proj {W E : Type*} [Fintype W] [Fintype E]
+    (K : RotationMap W E) (proj : V × V' → W)
+    (hproj : ∀ f : W → ℝ, 𝔼 p, f (proj p) = 𝔼 w, f w)
+    (hwalk : ∀ f : W → ℝ, (G.tensor H).walk (fun p ↦ f (proj p)) = fun p ↦ K.walk f (proj p)) :
+    K.spectralExpansion ≤ (G.tensor H).spectralExpansion := by
   refine spectralExpansion_le (spectralExpansion_nonneg _) fun f hf ↦ ?_
-  have hW : (G.tensor H).walk (fun p ↦ f p.1) = fun p ↦ G.walk f p.1 :=
-    funext fun p ↦ by
-      rw [walk_tensor_apply, walk_apply]
-      simp only [Fintype.expect_const]
-  have h := (G.tensor H).expect_walk_sq_le_spectralExpansion_sq_mul (f := fun p ↦ f p.1)
-    (by rw [expect_comp_fst f, hf])
-  rwa [hW, expect_comp_fst (fun v ↦ G.walk f v ^ 2), expect_comp_fst (fun v ↦ f v ^ 2)] at h
-
-/-- `λ(H) ≤ λ(G ⊗ H)`: functions of the second coordinate see the walk on `H`. -/
-private theorem spectralExpansion_le_spectralExpansion_tensor_right [Nonempty V] [Nonempty D] :
-    H.spectralExpansion ≤ (G.tensor H).spectralExpansion := by
-  refine spectralExpansion_le (spectralExpansion_nonneg _) fun f hf ↦ ?_
-  have hW : (G.tensor H).walk (fun p ↦ f p.2) = fun p ↦ H.walk f p.2 :=
-    funext fun p ↦ by
-      rw [walk_tensor_apply, walk_apply]
-      simp only [Fintype.expect_const]
-  have h := (G.tensor H).expect_walk_sq_le_spectralExpansion_sq_mul (f := fun p ↦ f p.2)
-    (by rw [expect_comp_snd f, hf])
-  rwa [hW, expect_comp_snd (fun v ↦ H.walk f v ^ 2), expect_comp_snd (fun v ↦ f v ^ 2)] at h
+  have h := (G.tensor H).expect_walk_sq_le_spectralExpansion_sq_mul (f := fun p ↦ f (proj p))
+    (by rw [hproj f, hf])
+  rwa [hwalk f, hproj (fun v ↦ K.walk f v ^ 2), hproj (fun v ↦ f v ^ 2)] at h
 
 /-- The spectral expansion of `G ⊗ H` is the larger of those of `G` and `H`
 [Reingold, Vadhan and Wigderson, Proposition 2.4][ReingoldVadhanWigderson2002], when neither factor
 is empty or without edges. -/
 theorem spectralExpansion_tensor [Nonempty V] [Nonempty D] [Nonempty V'] [Nonempty D'] :
     (G.tensor H).spectralExpansion = max G.spectralExpansion H.spectralExpansion :=
-  (G.spectralExpansion_tensor_le H).antisymm
-    (max_le (G.spectralExpansion_le_spectralExpansion_tensor_left H)
-      (G.spectralExpansion_le_spectralExpansion_tensor_right H))
+  (G.spectralExpansion_tensor_le H).antisymm <| max_le
+    (G.spectralExpansion_le_of_proj H G Prod.fst expect_comp_fst fun f ↦ funext fun p ↦ by
+      rw [walk_tensor_apply, walk_apply]
+      simp only [Fintype.expect_const])
+    (G.spectralExpansion_le_of_proj H H Prod.snd expect_comp_snd fun f ↦ funext fun p ↦ by
+      rw [walk_tensor_apply, walk_apply]
+      simp only [Fintype.expect_const])
 
 end Cslib.RotationMap

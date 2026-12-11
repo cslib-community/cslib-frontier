@@ -45,12 +45,12 @@ complexity is `1`. -/
 theorem empiricalRademacherComplexity_pm : empiricalRademacherComplexity pm ![()] = 1 := by
   have : Nonempty pm := ⟨⟨fun _ => 1, Or.inl rfl⟩⟩
   have hbdd (σ : Fin 1 → Bool) := bddAbove_range_expect_signVal_mul
-    (fun (f : pm) i => (f : Unit → ℝ) (![()] i)) (fun f _ => abs_le_one_of_mem_pm f.2 _) σ
+    (fun (f : pm) i => (f : Unit → ℝ) (![()] i)) (fun f _ => abs_le_one_of_mem_pm f.property _) σ
   have h (σ : Fin 1 → Bool) :
       ⨆ f : pm, 𝔼 i, signVal (σ i) * (f : Unit → ℝ) (![()] i) = 1 := by
     refine le_antisymm (ciSup_le fun f => ?_) ?_
     · have hs := abs_le.1 (abs_signVal (σ 0)).le
-      rcases f.2 with hf | hf
+      rcases f.property with hf | hf
       · simp [hf, hs.2]
       · rw [Set.mem_singleton_iff] at hf
         simp only [hf, Matrix.cons_val_fin_one, mul_neg, mul_one, Finset.univ_unique,
@@ -67,9 +67,9 @@ theorem empiricalRademacherComplexity_pm : empiricalRademacherComplexity pm ![()
 /-- Massart's bound for `pm` is `√(2 log 2) ≈ 1.18`, close to the true value `1`. -/
 example : empiricalRademacherComplexity pm ![()] ≤ √(2 * Real.log 2) := by
   have h := empiricalRademacherComplexity_le_of_finset (F := {fun _ => 1, fun _ => -1})
-    zero_le_one (fun f hf z => by
+    (Finset.insert_nonempty _ _) zero_le_one (fun f hf z => by
       simp only [Finset.mem_insert, Finset.mem_singleton] at hf
-      rcases hf with rfl | rfl <;> simp) ![()]
+      rcases hf with rfl | rfl <;> simp) (by decide) ![()]
   have hcard : ({fun _ => 1, fun _ => -1} : Finset (Unit → ℝ)).card = 2 :=
     Finset.card_pair fun h => by
       have := congrFun h ()
@@ -93,6 +93,13 @@ theorem mem_Icc_of_mem_two {f : Bool → ℝ} (hf : f ∈ two) (z : Bool) : f z 
 private theorem sqrt_le_of_le_sq {x y : ℝ} (hy : 0 ≤ y) (h : x ≤ y ^ 2) : √x ≤ y :=
   (Real.sqrt_le_sqrt h).trans_eq (Real.sqrt_sq hy)
 
+/-- An event `∃ f, p f ∧ a f < b f` grows when `a` decreases. The functions `a` and `b` are
+variables, so that the strict inequality between sample means is never a hypothesis in the tests
+below. -/
+private theorem exists_lt_of_le {α : Type*} {p : α → Prop} {a a' b : α → ℝ}
+    (h : ∀ f, p f → a' f ≤ a f) : (∃ f, p f ∧ a f < b f) → ∃ f, p f ∧ a' f < b f :=
+  fun ⟨f, hf, hlt⟩ => ⟨f, hf, (h f hf).trans_lt hlt⟩
+
 /-- With `100` samples, the probability that some function of `two` has population mean more than
 `0.61` above its empirical mean is at most `1 / 20`. The range of the functions is `1`, so the
 guarantee is nontrivial. -/
@@ -112,11 +119,10 @@ example (D : PMF Bool) :
     refine sqrt_le_of_le_sq (by norm_num) ?_
     push_cast
     nlinarith
-  refine le_trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
+  refine le_trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ fun S => ?_)
     (rademacher_generalization_bound_of_finset D (by norm_num) (fun f hf => mem_Icc_of_mem_two hf)
       (by norm_num : (0 : ℝ) < 1 / 20))
-  rintro S ⟨f, hf, hlt⟩
-  exact ⟨f, hf, by linarith⟩
+  exact exists_lt_of_le fun f _ => by linarith
 
 /-- The data-dependent bound [MohriRostamizadehTalwalkar2018, Theorem 3.3, (3.4)] with `10000`
 samples: the probability that some function of `two` has population mean more than `0.2` above its
@@ -131,8 +137,11 @@ example (D : PMF Bool) :
     linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 40)]
   have hR (S : Fin 10000 → Bool) :
       empiricalRademacherComplexity (two : Set (Bool → ℝ)) S ≤ 2 / 100 := by
-    refine (empiricalRademacherComplexity_le_of_finset zero_le_one (fun f hf z =>
-      abs_le.2 ⟨by linarith [(mem_Icc_of_mem_two hf z).1], (mem_Icc_of_mem_two hf z).2⟩) S).trans ?_
+    refine (empiricalRademacherComplexity_le_of_finset
+      (Finset.card_pos.1 (card_two ▸ by decide)) zero_le_one
+      (fun f hf z =>
+        abs_le.2 ⟨by linarith [(mem_Icc_of_mem_two hf z).1], (mem_Icc_of_mem_two hf z).2⟩)
+      (by decide) S).trans ?_
     rw [one_mul, card_two]
     refine sqrt_le_of_le_sq (by norm_num) ?_
     push_cast
@@ -141,12 +150,11 @@ example (D : PMF Bool) :
     refine sqrt_le_of_le_sq (by norm_num) ?_
     push_cast
     nlinarith
-  refine le_trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
+  refine le_trans (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ fun S => ?_)
     (empiricalRademacherComplexity_generalization_bound D (by norm_num) zero_lt_one
       (F := (two : Set (Bool → ℝ))) (fun f hf => mem_Icc_of_mem_two hf)
       (by norm_num : (0 : ℝ) < 1 / 20))
-  rintro S ⟨f, hf, hlt⟩
-  refine ⟨f, hf, ?_⟩
+  refine exists_lt_of_le fun f _ => ?_
   rw [sub_zero, one_mul]
   linarith [hR S]
 

@@ -7,18 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+import Mathlib.Data.List.GetD
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.IndexedSignature
 public import CslibFrontier.Crypto.Computational.MerkleTree.Binding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Merkle signatures
@@ -83,26 +80,26 @@ namespace MerkleSignature
 /-- A Merkle signature: the one-time verification key, the one-time signature and the
 authentication path. -/
 def encodeSignature (vk ots : List Bool) (path : List (List Bool)) : List Bool :=
-  encPair encBits (encPair encBits (encList encBits)) (vk, ots, path)
+  encProd encBits (encProd encBits (encList encBits)) (vk, ots, path)
 
 /-- Read the one-time verification key, the one-time signature and the authentication path of a
 signature word. -/
-def signatureDecoder : Decoder (encPair encBits (encPair encBits (encList encBits))) :=
+def signatureDecoder : Decoder (encProd encBits (encProd encBits (encList encBits))) :=
   Decoder.bits.pair (Decoder.bits.pair Decoder.bits.list)
 
 /-- The secret key: the hash key and the one-time key pairs. -/
 def secretKey (k : List Bool) (keys : List (List Bool × List Bool)) : List Bool :=
-  encPair encBits (encList (encPair encBits encBits)) (k, keys)
+  encProd encBits (encList (encProd encBits encBits)) (k, keys)
 
 /-- Read the hash key and the one-time key pairs of a secret key word. -/
-def secretKeyDecoder : Decoder (encPair encBits (encList (encPair encBits encBits))) :=
+def secretKeyDecoder : Decoder (encProd encBits (encList (encProd encBits encBits))) :=
   Decoder.bits.pair (Decoder.bits.pair Decoder.bits).list
 
 variable (S : SignatureScheme) (H : List Bool → List Bool → List Bool) (depth : ℕ → ℕ)
 
 /-- The public key: the hash key and the Merkle root of the one-time verification keys. -/
 def publicKey (k : List Bool) (keys : List (List Bool × List Bool)) : List Bool :=
-  encPair encBits encBits (k, merkleRoot H k (keys.map Prod.fst))
+  encProd encBits encBits (k, merkleRoot H k (keys.map Prod.fst))
 
 /-! ### Algorithms -/
 
@@ -129,9 +126,9 @@ verification key opens leaf `u` of the depth-`depth k.length` tree with root `ro
 (`merkleVerify`, which checks the path length and `u < 2 ^ depth k.length`), and the one-time
 signature verifies on `H k msg`. -/
 def verify (pk : List Bool) (u : ℕ) (msg sig : List Bool) : Bool :=
-  let k := unframe pk
+  let k := undelimit pk
   let (vk, ots, path) := signatureDecoder.decode sig
-  merkleVerify H k (depth k.length) (dropFrame pk) u vk path && S.verify vk (H k msg) ots
+  merkleVerify H k (depth k.length) (dropDelimited pk) u vk path && S.verify vk (H k msg) ots
 
 /-! ### Completeness -/
 
@@ -144,9 +141,7 @@ theorem mem_support_keyGen {n : ℕ} {keys : List Bool × List Bool}
     ∃ k otsKeys, k.length = n ∧ otsKeys.length = 2 ^ depth n ∧
       (∀ x ∈ otsKeys, x ∈ (ProbComp.eval (S.keyGen n)).support) ∧
       keys = (publicKey H k otsKeys, secretKey k otsKeys) := by
-  simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff, BitString.eval_sampleList] at h
-  obtain ⟨k, hk, otsKeys, hotsKeys, rfl⟩ := h
+  supp_cases h [keyGen, BitString.eval_sampleList] with ⟨k, hk, otsKeys, hotsKeys, rfl⟩
   obtain ⟨hlen, hmem⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hotsKeys
   exact ⟨k, otsKeys, BitString.length_of_mem_support_uniformList hk, hlen, hmem, rfl⟩
 
@@ -157,23 +152,20 @@ theorem verify_sign (hlen : ∀ k m, (H k m).length = k.length) (n : ℕ)
     (hsig : sig ∈ (ProbComp.eval (sign S H keys.2 u msg)).support) :
     verify S H depth keys.1 u msg sig = true := by
   obtain ⟨k, otsKeys, hk, hotsLen, hots, rfl⟩ := mem_support_keyGen hkeys
-  simp only [sign, secretKey, secretKeyDecoder.decode_enc, signWith, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsig
-  obtain ⟨ots, hots_sig, rfl⟩ := hsig
+  supp_cases hsig [sign, secretKey, secretKeyDecoder.decode_enc, signWith] with ⟨ots, hots_sig, rfl⟩
   have hu' : u < otsKeys.length := hotsLen ▸ hu
-  have hkey : otsKeys.getD u ([], []) ∈ (ProbComp.eval (S.keyGen n)).support := by
-    rw [List.getD_eq_getElem _ _ hu']
-    exact hots _ (List.getElem_mem hu')
+  have hkey : otsKeys.getD u ([], []) ∈ (ProbComp.eval (S.keyGen n)).support :=
+    List.getD_eq_getElem otsKeys ([], []) hu' ▸ hots _ (List.getElem_mem hu')
   have hdepth : Nat.clog 2 (otsKeys.map Prod.fst).length = depth n := by
     rw [List.length_map, hotsLen, Nat.clog_pow _ _ (by norm_num)]
   have hvk : (otsKeys.map Prod.fst).getD u [] = (otsKeys.getD u ([], [])).1 := by
     rw [List.getD_eq_getElem _ _ (by simpa using hu'), List.getD_eq_getElem _ _ hu',
       List.getElem_map]
-  have hopen := merkleVerify_merklePath_of_clog_eq (H := H) (k := k) hdepth hu
+  have hopen := merkleVerify_merklePath_of_clog_eq (H := H) (k := k) (hlen k) hdepth hu
   rw [hvk] at hopen
   have hverify := S.verify_sign n _ hkey (H k msg) (by rw [hlen, hk]) ots hots_sig
   simp only [verify, encodeSignature, signatureDecoder.decode_enc]
-  simp only [publicKey, encPair_apply, unframe_frame_append, dropFrame_frame_append,
+  simp only [publicKey, encProd_apply, undelimit_delimit_append, dropDelimited_delimit_append,
     encBits_apply, hk, hopen, hverify, Bool.and_self]
 
 /-! ### Efficiency -/
@@ -181,32 +173,15 @@ theorem verify_sign (hlen : ∀ k m, (H k m).length = k.length) (n : ℕ)
 section Efficiency
 
 variable (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-  (encPair encBits encBits) encBits)
+  (encProd encBits encBits) encBits)
   (hlen : ∀ k m, (H k m).length = k.length)
   (hcap : ComputableInPolyTime (fun n => 2 ^ depth n) encUnary encUnary)
 
 include hcap in
 /-- The depth is computable from the capacity. -/
 theorem computableInPolyTime_depth : ComputableInPolyTime depth encUnary encUnary := by
-  have h := (ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.unary_log_two).comp hcap
-  convert h using 1
-  funext n
-  simp [Nat.log_pow]
-
-private theorem computableTidilyInPolyTime_keyMap :
-    ComputableTidilyInPolyTime (List.map (Prod.fst : List Bool × List Bool → List Bool))
-      (encList (encPair encBits encBits)) (encList encBits) :=
-  ComputableTidilyInPolyTime.map (ComputableTidilyInPolyTime.fst encBits encBits)
-
-include hH hlen in
-private theorem computableTidilyInPolyTime_publicKey' :
-    ComputableTidilyInPolyTime
-      (fun p : List Bool × List (List Bool × List Bool) => publicKey H p.1 p.2)
-      (encPair encBits (encList (encPair encBits encBits))) encBits := by
-  have hk := ComputableTidilyInPolyTime.fst encBits (encList (encPair encBits encBits))
-  have hroot := (computableInPolyTime_merkleRoot hH hlen).tidy.comp
-    (hk.prod (computableTidilyInPolyTime_keyMap.comp (ComputableTidilyInPolyTime.snd _ _)))
-  exact (ComputableTidilyInPolyTime.encode (encPair encBits encBits)).comp (hk.prod hroot)
+  simpa [Function.comp_def, Nat.log_pow] using
+    (ComputableInPolyTime.binary_log_two.comp ComputableInPolyTime.unary_to_binary).comp hcap
 
 include hH hlen in
 /-- Computing the public key from the hash key and the one-time key pairs takes polynomial
@@ -214,75 +189,26 @@ time. -/
 theorem computableInPolyTime_publicKey :
     ComputableInPolyTime
       (fun p : List Bool × List (List Bool × List Bool) => publicKey H p.1 p.2)
-      (encPair encBits (encList (encPair encBits encBits))) encBits :=
-  .of_tidy (computableTidilyInPolyTime_publicKey' hH hlen)
+      (encProd encBits (encList (encProd encBits encBits))) encBits := by
+  have := computableInPolyTime_merkleRoot hH hlen
+  realize_ppt [publicKey]
 
 include hH hlen hcap in
 /-- Merkle key generation is uniformly strict PPT. -/
 theorem isPPTOn_keyGen :
-    IsPPTOn encUnary (encPair encBits encBits) (keyGen S H depth) := by
-  have hk : IsPPTOn encUnary encBits (fun n => BitString.sampleList n) :=
-    ComputableInPolyTime.id'.sampleList
-  have hkeys : IsPPTOn (encPair encUnary encBits) (encList (encPair encBits encBits))
-      (fun p : ℕ × List Bool => OracleComp.replicate (2 ^ depth p.1) (S.keyGen p.1)) :=
-    (S.isPPTOn_keyGen_comp (ComputableInPolyTime.fst encUnary encBits)).replicate
-      (hcap.comp (ComputableInPolyTime.fst encUnary encBits))
-  have hpost : ComputableTidilyInPolyTime
-      (fun q : (ℕ × List Bool) × List (List Bool × List Bool) =>
-        (publicKey H q.1.2 q.2, secretKey q.1.2 q.2))
-      (encPair (encPair encUnary encBits) (encList (encPair encBits encBits)))
-      (encPair encBits encBits) := by
-    have hkq : ComputableTidilyInPolyTime
-        (fun q : (ℕ × List Bool) × List (List Bool × List Bool) => q.1.2)
-        (encPair (encPair encUnary encBits) (encList (encPair encBits encBits))) encBits :=
-      (ComputableTidilyInPolyTime.snd _ _).comp (ComputableTidilyInPolyTime.fst _ _)
-    have hkeysq := ComputableTidilyInPolyTime.snd (encPair encUnary encBits)
-      (encList (encPair encBits encBits))
-    exact ((computableTidilyInPolyTime_publicKey' hH hlen).comp (hkq.prod hkeysq)).prod
-      ((ComputableTidilyInPolyTime.encode
-        (encPair encBits (encList (encPair encBits encBits)))).comp (hkq.prod hkeysq))
-  exact hk.bind_with (hkeys.bind_with hpost.isPPTOn)
+    IsPPTOn encUnary (encProd encBits encBits) (keyGen S H depth) := by
+  have _ := S.keyGen_ppt
+  have _ := computableInPolyTime_publicKey hH hlen
+  realize_ppt [keyGen, secretKey]
 
 include hH hlen in
 /-- Merkle signing is uniformly strict PPT. -/
 theorem isPPTOn_sign :
     IsPPTOn encIndexedSignInput encBits
       (fun (sk, u, msg) => sign S H sk u msg) := by
-  let E := encPair encBits (encPair encUnary encBits)
-  have hdec : ComputableTidilyInPolyTime (fun p : List Bool × ℕ × List Bool =>
-      secretKeyDecoder.decode p.1) E (encPair encBits (encList (encPair encBits encBits))) :=
-    secretKeyDecoder.computableInPolyTime.tidy.comp (ComputableTidilyInPolyTime.fst _ _)
-  have hk := (ComputableTidilyInPolyTime.fst _ _).comp hdec
-  have hkeys := (ComputableTidilyInPolyTime.snd _ _).comp hdec
-  have hu : ComputableTidilyInPolyTime (fun p : List Bool × ℕ × List Bool => p.2.1) E encUnary :=
-    (ComputableTidilyInPolyTime.fst _ _).comp (ComputableTidilyInPolyTime.snd _ _)
-  have hmsg : ComputableTidilyInPolyTime (fun p : List Bool × ℕ × List Bool => p.2.2) E encBits :=
-    (ComputableTidilyInPolyTime.snd _ _).comp (ComputableTidilyInPolyTime.snd _ _)
-  have hkey : ComputableTidilyInPolyTime (fun p : List Bool × ℕ × List Bool =>
-      (secretKeyDecoder.decode p.1).2.getD p.2.1 ([], [])) E (encPair encBits encBits) :=
-    (ComputableTidilyInPolyTime.listGetD (encA := encPair encBits encBits) ([], [])).comp
-      (hkeys.prod hu)
-  have hsign : IsPPTOn E encBits (fun p : List Bool × ℕ × List Bool =>
-      S.sign ((secretKeyDecoder.decode p.1).2.getD p.2.1 ([], [])).2
-        (H (secretKeyDecoder.decode p.1).1 p.2.2)) :=
-    S.isPPTOn_sign_comp (.of_tidy ((ComputableTidilyInPolyTime.snd _ _).comp hkey))
-      (hH.comp (.of_tidy (hk.prod hmsg)))
-  have hpath : ComputableTidilyInPolyTime (fun p : List Bool × ℕ × List Bool =>
-      merklePath H (secretKeyDecoder.decode p.1).1
-        ((secretKeyDecoder.decode p.1).2.map Prod.fst) p.2.1) E (encList encBits) :=
-    (computableInPolyTime_merklePath hH hlen).tidy.comp
-      (hk.prod ((computableTidilyInPolyTime_keyMap.comp hkeys).prod hu))
-  have hpost : ComputableTidilyInPolyTime (fun q : (List Bool × ℕ × List Bool) × List Bool =>
-      encodeSignature ((secretKeyDecoder.decode q.1.1).2.getD q.1.2.1 ([], [])).1 q.2
-        (merklePath H (secretKeyDecoder.decode q.1.1).1
-          ((secretKeyDecoder.decode q.1.1).2.map Prod.fst) q.1.2.1))
-      (encPair E encBits) encBits := by
-    have hfst := ComputableTidilyInPolyTime.fst E encBits
-    exact (ComputableTidilyInPolyTime.encode
-      (encPair encBits (encPair encBits (encList encBits)))).comp
-        ((((ComputableTidilyInPolyTime.fst _ _).comp hkey).comp hfst).prod
-          ((ComputableTidilyInPolyTime.snd E encBits).prod (hpath.comp hfst)))
-  exact hsign.bind_with hpost.isPPTOn
+  have := S.sign_ppt
+  have := computableInPolyTime_merklePath hH hlen
+  realize_ppt [sign, signWith, encodeSignature, encIndexedSignInput]
 
 include hH hlen hcap in
 /-- Merkle verification is computable in polynomial time. -/
@@ -290,39 +216,11 @@ theorem computableInPolyTime_verify :
     ComputableInPolyTime
       (fun ((pk, u, msg, sig) : List Bool × ℕ × List Bool × List Bool) =>
         verify S H depth pk u msg sig)
-      (encPair encBits encIndexedSignedMessage) encBool := by
-  apply ComputableInPolyTime.of_tidy
-  let E := encPair encBits (encPair encUnary (encPair encBits encBits))
-  have hpk : ComputableTidilyInPolyTime
-      (fun p : List Bool × ℕ × List Bool × List Bool => p.1) E encBits :=
-    ComputableTidilyInPolyTime.fst _ _
-  have hu : ComputableTidilyInPolyTime
-      (fun p : List Bool × ℕ × List Bool × List Bool => p.2.1) E encUnary :=
-    (ComputableTidilyInPolyTime.fst _ _).comp (ComputableTidilyInPolyTime.snd _ _)
-  have hmsg : ComputableTidilyInPolyTime
-      (fun p : List Bool × ℕ × List Bool × List Bool => p.2.2.1) E encBits :=
-    (ComputableTidilyInPolyTime.fst _ _).comp
-      ((ComputableTidilyInPolyTime.snd _ _).comp (ComputableTidilyInPolyTime.snd _ _))
-  have hsig : ComputableTidilyInPolyTime
-      (fun p : List Bool × ℕ × List Bool × List Bool => p.2.2.2) E encBits :=
-    (ComputableTidilyInPolyTime.snd _ _).comp
-      ((ComputableTidilyInPolyTime.snd _ _).comp (ComputableTidilyInPolyTime.snd _ _))
-  have hk := ComputableTidilyInPolyTime.unframe.comp hpk
-  have hroot := ComputableTidilyInPolyTime.dropFrame.comp hpk
-  have hd : ComputableTidilyInPolyTime
-      (fun p : List Bool × ℕ × List Bool × List Bool => depth (unframe p.1).length) E encUnary :=
-    (computableInPolyTime_depth hcap).tidy.comp
-      ((ComputableTidilyInPolyTime.length encBool).comp hk)
-  have hdec := signatureDecoder.computableInPolyTime.tidy.comp hsig
-  have hvk := (ComputableTidilyInPolyTime.fst _ _).comp hdec
-  have hrest := (ComputableTidilyInPolyTime.snd _ _).comp hdec
-  have hots := (ComputableTidilyInPolyTime.fst _ _).comp hrest
-  have hpath := (ComputableTidilyInPolyTime.snd _ _).comp hrest
-  have hopen := (computableInPolyTime_merkleVerify hH hlen).tidy.comp
-    ((hk.prod hd).prod ((hroot.prod hu).prod (hvk.prod hpath)))
-  have hots_verify := (S.computableInPolyTime_verify_comp (.of_tidy hvk)
-    (hH.comp (.of_tidy (hk.prod hmsg))) (.of_tidy hots)).tidy
-  exact ComputableTidilyInPolyTime.bool_and.comp (hopen.prod hots_verify)
+      (encProd encBits encIndexedSignedMessage) encBool := by
+  have := S.verify_polyTime
+  have := computableInPolyTime_depth hcap
+  have := computableInPolyTime_merkleVerify hH hlen
+  realize_ppt [verify, encIndexedSignedMessage]
 
 end Efficiency
 
@@ -331,7 +229,7 @@ variable (S H depth) in
 an indexed signature scheme of capacity `2 ^ depth n`, from a signature scheme `S` used as a
 one-time scheme and a keyed hash `H` with digests of the key's length. -/
 noncomputable def scheme (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k m, (H k m).length = k.length)
     (hcap : ComputableInPolyTime (fun n => 2 ^ depth n) encUnary encUnary) :
     IndexedSignatureScheme where

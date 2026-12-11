@@ -42,11 +42,11 @@ as the computed child. This reference is used only in proofs. -/
     ⟨.row 0 (.pilotNormalized ⟨0, HP.k_pos⟩), gridChannel R.source ks ss,
       gridChannel R.terminal kt st, gridChannel R.terminal kt st⟩
   let prep := fun σ => correctionPrep (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff
-    HP.K ⌈4 * (1 + 32 * HP.R)⌉₊ (rate kt) C (polynomialPrepCutoff4 HP.θ) HP.ρ
+    HP.K HP.incomingCap (rate kt) C (polynomialPrepCutoff4 HP.θ) HP.ρ
     {x | X R.source (side P ks) (CopyPadding.identifier D ss) σ x}
     {y | Y R.terminal (side P kt) (CopyPadding.identifier D st) σ y}
   correctionRequest D id r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-    HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+    HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
     (fun _ => C) prep
     (fun _ => PilotRowRecipe.maximum 0 (initialTrueDetector HP D R ks kt ss st C))
 
@@ -106,7 +106,7 @@ theorem initialTrueNormalized_mean
     simp only [hinput, hmax]
     rw [show A.preparationRecipe C = CorrectionRowRecipe.preparation
       (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff (polynomialPrepCutoff4 HP.θ)
-      HP.ρ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊ (rate k)
+      HP.ρ HP.K HP.incomingCap (rate k)
       (splitSource D id r hr) (splitTerminal D id r) C from
         HP.selectedPilot_preparation _ _ hh.1 hh.2 (rate_pos k) hπ hC hC1 HP.k_pos C]
     rw [show A.normalizedRecipe = _ from funext fun input => funext fun prep =>
@@ -116,7 +116,7 @@ theorem initialTrueNormalized_mean
       (splitUsage D id r) _ _ _ _ _ _
     have ht := correctionRequest_eq_split HP D id r hr C
       (CorrectionRowRecipe.preparation (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff
-        (polynomialPrepCutoff4 HP.θ) HP.ρ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊ (rate k)
+        (polynomialPrepCutoff4 HP.θ) HP.ρ HP.K HP.incomingCap (rate k)
         (splitSource D id r hr) (splitTerminal D id r) C)
       (PilotRowRecipe.maximum 0 (initialTrueDetector HP D R k k ss st C)) σ x y
     refine Eq.trans ?_ ht
@@ -134,17 +134,13 @@ theorem initialTrueNormalized_mean
     apply expect_equiv (terminalSplit r.terminal.role)
     · intro σ
       simp [splitSource, splitTerminal, terminalSplit, Equiv.piSplitAt_apply, r, coordinate,
-        gridChannel,
-        semanticSide_grid, X, Y]
+        gridChannel, semanticSide_grid, X, Y]
     · intro σ _; exact he σ
-  rw [hmean, mul_expect]
-  rw [hm]
+  rw [hmean, mul_expect, hm]
   change pilotCorrection _ _ _ C 1 x y = _
-  have hc : columnDetector (splitSource D id r hr) (splitTerminal D id r)
-      HP.ϕ HP.ρ HP.J HP.K (rate k) =
-      columnDetector (canonicalChannel id (rate k)) (canonicalChannel id (rate k))
-        HP.ϕ HP.ρ HP.J HP.K (rate k) := by
-    funext G; exact stage_columnDetector_eq_canonical HP D id r hr hD G
-  rw [hc]
+  rw [show columnDetector (splitSource D id r hr) (splitTerminal D id r)
+      HP.ϕ HP.ρ HP.J HP.K (rate k) = _ from
+    funext (stage_columnDetector_eq_canonical HP D id r hr hD)]
+  rfl
 
 end Matrix.HierarchyParams.H4RankEnvironment

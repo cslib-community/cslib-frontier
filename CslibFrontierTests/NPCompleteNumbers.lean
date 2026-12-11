@@ -71,7 +71,7 @@ example :
       (fun x : SubsetSumInstance => SubsetSum.toPartition ⟨x.numbers, x.target + 1⟩)
       encSubsetSum (encList encNat) ∧
     ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 + p.2 ≤ 2 * p.1))
-      (encPair encNat encNat) encBool ∧
+      (encProd encNat encNat) encBool ∧
     ComputableInPolyTime (fun l : List ℕ => decide (l.sum < 2 ^ l.length))
       (encList encNat) encBool :=
   ⟨by fun_prop, by fun_prop, by fun_prop, by fun_prop⟩
@@ -108,6 +108,12 @@ example : SubsetSum.verifier (⟨[2 ^ 100, 2 ^ 100, 1], 2 ^ 101⟩, [true, true,
 -- Certificates longer than the list select nothing beyond it.
 example : maskSelect [3, 5] [true, false, true, true] = [3] := rfl
 example : maskSelect [3, 5, 5] [false, true, true] = [5, 5] := rfl
+
+-- The sub-multiset witness helper gives `NP` membership from polynomial-time code for the list of
+-- numbers and for the check of the selected numbers.
+example : SubsetSum ∈ NP encSubsetSum :=
+  mem_NP_of_subMultisetWitness (encγ := encNat) (check := fun x => decide (x.2.sum = x.1.target))
+    (by fun_prop) (by fun_prop) fun _ _ _ => by simp
 
 /-! ### Sipser's digit construction -/
 

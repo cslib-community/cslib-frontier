@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Computability.Communication.OneOutLowerBound
 public import CslibFrontier.Computability.Communication.Rectangle
 import CslibFrontier.Foundations.Data.Fintype.EmbeddingExtend
-import Mathlib.Tactic
+import Mathlib.Data.Finset.Sort
+import Mathlib.Tactic.GCongr
+import Mathlib.Tactic.Ring
 
 /-!
 # The one-out-of-`k` lower bound at every arity
