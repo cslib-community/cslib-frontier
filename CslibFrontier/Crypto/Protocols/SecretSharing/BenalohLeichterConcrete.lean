@@ -91,9 +91,10 @@ draws.
 * `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.view_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.jointSecretView_indistinguishableWithin`:
   `0`-error `Game.IndistinguishableWithin` privacy bounds over arbitrary `Within`.
-* `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.advantage_viewGame_reconstructTest`,
-  `BenalohLeichter.advantage_jointSecretViewGame_reconstructPairTest`:
-  sharp `1` and `1 - |G|⁻¹` separations for authorized coalitions.
+* `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter.advantage_viewGame_reconstructTest`:
+  sharp `1` separation for authorized coalitions.
+* `BenalohLeichter.advantage_jointSecretViewGame_reconstructPairTest`:
+  sharp `1 - |G|⁻¹` separation for authorized coalitions.
 -/
 
 public section
@@ -173,7 +174,6 @@ theorem length_queriesWith_sampleRandomness (G : Type) [Fintype G] [Nonempty G]
         (ProbComp.uniform G >>= fun g => sampleRandomness G L >>= fun rL =>
           sampleRandomness G R >>= fun rR => pure (g, rL, rR))).length = (L.and R).numAnd
       rw [OracleComp.queriesWith_bind, List.length_append, hg]
-      set g := OracleComp.interpret (m := Id) ans (ProbComp.uniform G)
       rw [OracleComp.queriesWith_bind, List.length_append,
         length_queriesWith_sampleRandomness G ans L]
       rw [OracleComp.queriesWith_bind, List.length_append,
