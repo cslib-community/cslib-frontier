@@ -13,11 +13,16 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Probabilistic.Oracle.Replay
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Tactic.PolyTime
+import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Tests for Ideal UC PKE, Canonical Protocol, Simulator, and PPT Certificates
@@ -845,5 +850,183 @@ example {Q R : Type} (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
   (eval_exec_pkeProtocol_sealedSkScheme ((fun b => [b]) <$> ProbComp.uniform Bool)
     A {0, 1} Z κ aux).trans
     (eval_exec_pkeProtocol_sealedSkScheme (pure [false]) A {0, 1} Z κ aux).symm
+
+/-! ### 7. Concrete IND-CCA2 transfer and sealed-key bounds (`UCPKE.Concrete`) -/
+
+private noncomputable def trivialPKE : WordPKEScheme where
+  keyGen _ := pure ([], [])
+  encrypt _ _ _ := pure []
+  decrypt _ _ _ := some []
+  validMsg _ m := m.isEmpty
+  dummy _ _ := []
+
+private theorem trivialPKE_leakagePPT : trivialPKE.LeakagePPT :=
+  { validMsg := by dsimp only [trivialPKE]; polytime
+    dummy := .const []
+    dummy_valid := fun _ _ _ => rfl
+    dummy_idem := fun _ _ _ => rfl }
+
+private theorem trivialPKE_correct : trivialPKE.Correct := by
+  intro _ _ _ m hm _ _
+  dsimp only [trivialPKE] at hm ⊢
+  cases m with
+  | nil => rfl
+  | cons _ _ => cases hm
+
+private theorem trivialPKE_cca2_eq (adv : Encryption.WordCCA2Adversary) (κ : ℕ) :
+    (Encryption.cca2GameOn trivialPKE.validPair encBits trivialPKE.keyGen
+      trivialPKE.encrypt trivialPKE.decrypt adv false κ).eval =
+    (Encryption.cca2GameOn trivialPKE.validPair encBits trivialPKE.keyGen
+      trivialPKE.encrypt trivialPKE.decrypt adv true κ).eval := by
+  simp only [Encryption.cca2GameOn, trivialPKE]
+  rfl
+
+private def trivialPKEEnv : Environment 2 PKEInput PKEOutput
+    (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit) :=
+  fun _ _ => pure true
+
+private def d23PKE : schnorrDecodableGroups.Desc :=
+  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+
+/-- Evaluated `trivialPKEEnv` output (`eval = PMF.pure true`) and unconditional sealed-key
+(`C = {0}`, `{0, 1}`) bounds via `pkeProtocol_corruptDecryptor_indistinguishableWithin`. -/
+example (κ : ℕ) :
+    (exec (pkeProtocol trivialPKE) (dummyAdversary 2 _ _) ∅ trivialPKEEnv κ []).eval =
+        PMF.pure true ∧
+      Game.advantage
+          ((exec (pkeProtocol trivialPKE) (dummyAdversary 2 _ _) {0} trivialPKEEnv κ []).eval)
+          ((exec (fpke trivialPKE.validMsg trivialPKE.dummy).toProtocol
+            (compSim (pkeSim trivialPKE) (dummyAdversary 2 _ _)) {0}
+            trivialPKEEnv κ []).eval) = 0 ∧
+      Game.advantage
+          ((exec (pkeProtocol trivialPKE) (dummyAdversary 2 _ _) {0, 1} trivialPKEEnv κ []).eval)
+          ((exec (fpke trivialPKE.validMsg trivialPKE.dummy).toProtocol
+            (compSim (pkeSim trivialPKE) (dummyAdversary 2 _ _)) {0, 1}
+            trivialPKEEnv κ []).eval) = 0 := by
+  refine ⟨?_, le_antisymm ?_ zero_le, le_antisymm ?_ zero_le⟩
+  · simp [exec_dummyAdversary, Machine.run, Machine.link, corruptRouter, pkeProtocol,
+      trivialPKEEnv, ProbComp.eval_pure]
+  · simpa [Computational.sampled, ProbComp.eval_pure] using
+      pkeProtocol_corruptDecryptor_indistinguishableWithin trivialPKE (dummyAdversary 2 _ _)
+        (by decide) (fun _ => pure []) (fun _ (_ : Unit) _ => True) κ () trivialPKEEnv trivial
+  · simpa [Computational.sampled, ProbComp.eval_pure] using
+      pkeProtocol_corruptDecryptor_indistinguishableWithin trivialPKE (dummyAdversary 2 _ _)
+        (by decide) (fun _ => pure []) (fun _ (_ : Unit) _ => True) κ () trivialPKEEnv trivial
+
+/-- Evaluated `C = ∅` concrete saved-coin witness on `trivialPKEEnv`, exercising
+`PKESavedCoinWithin`, `pkeProtocol_eq_cca2_concrete`, and
+`pkeProtocol_indistinguishableWithin_of_reduction_within`. -/
+example (κ : ℕ) :
+    Game.advantage
+        ((exec (pkeProtocol trivialPKE) (dummyAdversary 2 _ _) ∅ trivialPKEEnv κ []).eval)
+        ((exec (fpke trivialPKE.validMsg trivialPKE.dummy).toProtocol
+          (compSim (pkeSim trivialPKE) (dummyAdversary 2 _ _)) ∅
+          trivialPKEEnv κ []).eval) = 0 := by
+  let prog : ℕ × List Bool → WordOracleComp pkeExecWire.Channel Bool := fun _ => pure true
+  obtain ⟨k, Control, _, machine, cm, dm, _, hsaved⟩ := IsOraclePPTOn.exists_savedCoins
+    ((ComputableInPolyTime.const (β := Bool) true).isOraclePPTOn :
+      IsOraclePPTOn (encProd encUnary encBits) encBool prog)
+  let clk : ℕ → List Bool → ℕ :=
+    fun κ' aux => cm * ((encProd encUnary encBits (κ', aux)).length + 1) ^ dm
+  have hsaved' : ∀ (p : ℕ × List Bool) (Store : Type)
+      (oracle : pkeExecWire.Channel × List Bool → StateT Store PMF (List Bool)) (s : Store),
+      ProbOracleComp.runWith oracle
+        (encBool <$> (absorbAdversary ∅ (dummyAdversary 2 _ _) trivialPKEEnv p.1 p.2).lowerWith
+          pkeExecWire 0) s =
+        (BitString.uniformList (clk p.1 p.2)).bind fun coins =>
+          ProbOracleComp.runWith oracle
+            (machine.runCoins (fun op w => ProbOracleComp.query (op, w))
+              coins (encProd encUnary encBits p)) s := fun p Store oracle s => by
+    have hZ : (absorbAdversary ∅ (dummyAdversary 2 _ _) trivialPKEEnv p.1 p.2).lowerWith
+        pkeExecWire 0 = prog p := by
+      simp [absorbAdversary, dummyAdversary, Machine.liftRight_id, Machine.link_id,
+        trivialPKEEnv, ProbOracleComp.lowerWith, prog]
+    rw [hZ]
+    simpa [clk, prog] using hsaved p Store oracle s
+  have hqb : ∀ aux, aux ∈ (PMF.pure ([] : List Bool)).support →
+      ((absorbAdversary ∅ (dummyAdversary 2 _ _) trivialPKEEnv κ aux).lowerWith pkeExecWire
+        0).IsQueryBounded 0 := fun aux _ => by
+    simp only [absorbAdversary_dummy, trivialPKEEnv, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_pure]
+    exact OracleComp.IsCostBounded.pure _ _
+  have hW : PKESavedCoinWithin trivialPKE ∅ (dummyAdversary 2 _ _) (fun _ => pure [])
+      (fun _ (_ : Unit) _ => True) (fun _ _ => ()) (fun _ _ => 0) κ () trivialPKEEnv := by
+    intro _
+    exact ⟨fun _ _ => 0, clk, fun _ _ => 1, k, Control, inferInstance, machine,
+      fun _ _ _ _ => .pure _ _ _, fun _ _ _ _ => .pure _ _ _, hsaved', hqb,
+      fun _ _ _ _ => by simp [trivialPKE, encOption], trivial⟩
+  have h0 := pkeProtocol_indistinguishableWithin_of_reduction_within trivialPKE_leakagePPT
+    trivialPKE_correct (dummyAdversary 2 _ _) ∅ (fun _ => pure [])
+    (fun n _ adv _ => by
+      dsimp only
+      rw [trivialPKE_cca2_eq adv n, Game.advantage_self])
+    (fun _ _ => ()) (fun _ _ => 0) κ () trivialPKEEnv hW
+  have hEq := pkeProtocol_eq_cca2_concrete trivialPKE_leakagePPT trivialPKE_correct
+    (dummyAdversary 2 _ _) (by decide) trivialPKEEnv (fun _ _ => 0)
+    (fun _ _ _ _ => .pure _ _ _) (fun _ _ _ _ => .pure _ _ _) (fun _ => pure []) clk
+    (fun _ _ => 1) (fun _ => 0) machine hsaved' κ
+    (by simpa [ProbComp.eval_pure] using hqb) (fun _ _ _ _ => by simp [trivialPKE, encOption])
+  simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind] at h0 hEq
+  rw [hEq, trivialPKE_cca2_eq, Game.advantage_self, mul_zero]
+
+/-- Evaluated `fpkeWord` (`pkeProtocol_wordINDCCA2_indistinguishableWithin_of_reduction_within`) and
+`cramerShoupWordPKEScheme` (`d23PKE`, `C = {0}`) witnesses on `trivialPKEEnv`. -/
+example (κ : ℕ) :
+    let EWord : WordPKEScheme :=
+      { keyGen := fun _ => pure ([], []), encrypt := fun _ _ m => pure m,
+        decrypt := fun _ _ c => some c }
+    let ECS := cramerShoupWordPKEScheme schnorrDecodableGroups (fun _ => []) (fun _ => d23PKE)
+      (fun _ => 1)
+    (exec (pkeProtocol EWord) (dummyAdversary 2 _ _) {0} trivialPKEEnv κ []).eval = PMF.pure true ∧
+      Game.advantage
+          ((exec (pkeProtocol EWord) (dummyAdversary 2 _ _) {0} trivialPKEEnv κ []).eval)
+          ((exec fpkeWord.toProtocol
+            (compSim (pkeSim EWord) (dummyAdversary 2 _ _)) {0} trivialPKEEnv κ []).eval) = 0 ∧
+      Game.advantage
+          ((exec (pkeProtocol ECS) (dummyAdversary 2 _ _) {0} trivialPKEEnv κ []).eval)
+          ((exec (fpke ECS.validMsg ECS.dummy).toProtocol
+            (compSim (pkeSim ECS) (dummyAdversary 2 _ _)) {0} trivialPKEEnv κ []).eval) = 0 := by
+  intro EWord ECS
+  have hevalW :
+      (exec (pkeProtocol EWord) (dummyAdversary 2 _ _) {0} trivialPKEEnv κ []).eval =
+        PMF.pure true := by
+    simp [exec_dummyAdversary, Machine.run, Machine.link, corruptRouter, pkeProtocol,
+      trivialPKEEnv, ProbComp.eval_pure]
+  have hW0 :
+      Game.advantage
+          ((exec (pkeProtocol EWord) (dummyAdversary 2 _ _) {0} trivialPKEEnv κ []).eval)
+          ((exec fpkeWord.toProtocol
+            (compSim (pkeSim EWord) (dummyAdversary 2 _ _)) {0} trivialPKEEnv κ []).eval) ≤ 0 := by
+    have hCorrW : EWord.Correct := fun _ _ _ _ _ _ hc => by
+      simpa [EWord, ProbComp.eval_pure] using hc
+    have hCCA : Game.IndistinguishableWithin
+        (fun adv n => (Encryption.cca2GameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
+          encBits EWord.keyGen EWord.encrypt EWord.decrypt adv false n).eval)
+        (fun adv n => (Encryption.cca2GameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
+          encBits EWord.keyGen EWord.encrypt EWord.decrypt adv true n).eval)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => 1) := fun n _ adv _ =>
+      Game.advantage_le_one _ _
+    have h0 := pkeProtocol_wordINDCCA2_indistinguishableWithin_of_reduction_within hCorrW
+      (dummyAdversary 2 _ _) {0} (fun _ => pure []) hCCA (fun _ _ => ()) (fun _ _ => 0) κ ()
+      trivialPKEEnv (fun h => absurd (by decide) h)
+    simpa [Computational.sampled, ProbComp.eval_pure] using h0
+  have hCS0 :
+      Game.advantage
+          ((exec (pkeProtocol ECS) (dummyAdversary 2 _ _) {0} trivialPKEEnv κ []).eval)
+          ((exec (fpke ECS.validMsg ECS.dummy).toProtocol
+            (compSim (pkeSim ECS) (dummyAdversary 2 _ _)) {0} trivialPKEEnv κ []).eval) ≤ 0 := by
+    have hCCA : Game.IndistinguishableWithin
+        (fun adv n => (Encryption.cca2GameOn ECS.validPair encBits ECS.keyGen ECS.encrypt
+          ECS.decrypt adv false n).eval)
+        (fun adv n => (Encryption.cca2GameOn ECS.validPair encBits ECS.keyGen ECS.encrypt
+          ECS.decrypt adv true n).eval)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => 1) := fun n _ adv _ =>
+      Game.advantage_le_one _ _
+    have h0 := pkeProtocol_indistinguishableWithin_of_reduction_within
+      (cramerShoupWordPKEScheme_leakagePPT _ _ (.const d23PKE))
+      (cramerShoupWordPKEScheme_correct _ _ _ _) (dummyAdversary 2 _ _) {0} (fun _ => pure [])
+      hCCA (fun _ _ => ()) (fun _ _ => 0) κ () trivialPKEEnv (fun h => absurd (by decide) h)
+    simpa [Computational.sampled, ProbComp.eval_pure] using h0
+  exact ⟨hevalW, le_antisymm hW0 zero_le, le_antisymm hCS0 zero_le⟩
 
 end CslibFrontierTests.Crypto.UCPKE

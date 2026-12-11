@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Concrete
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -158,5 +159,76 @@ example (C : Finset (Fin 2)) (Z : PVWEnvironment) (draw : ℕ → ProbComp (List
         (11 : ℝ≥0)⁻¹ := by
   simpa only [dConst, d23_order, Nat.cast_ofNat] using
     advantage_pvwOT_dummy_sampled_le_ideal schnorrDecodableGroups dConst C Z draw κ
+
+/-! ### Concrete DDH transfer helpers over `d23` (`UCObliviousTransfer.Concrete`) -/
+
+private def emptyOTEnv : PVWEnvironment := fun _ _ => pure true
+
+/-- Evaluated `d23` (`order = 11`) checks for `pvwOTProtocolIdeal` on `emptyOTEnv`: unconditional
+`0`-error bounds for `C = {0}` and `C = {0, 1}` (`pvwOTIdeal_corruptSender_indistinguishableWithin`)
+and concrete `(εDDH + 11⁻¹)` conditional transfer bounds for `C = {1}` and `C = ∅`
+(`pvwOTIdeal_indistinguishableWithin_of_reduction_within`,
+`pvwOTIdeal_dummy_indistinguishableWithin_of_reduction_within`). -/
+example (κ : ℕ) :
+    (exec (pvwOTProtocolIdeal schnorrDecodableGroups dConst)
+        (dummyAdversary 2 _ _) {0} emptyOTEnv κ []).eval = PMF.pure true ∧
+      Game.advantage
+          ((exec (pvwOTProtocolIdeal schnorrDecodableGroups dConst)
+            (dummyAdversary 2 _ _) {0} emptyOTEnv κ []).eval)
+          ((exec (fot Bool).toProtocol
+            (pvwOTSimIdeal schnorrDecodableGroups dConst) {0} emptyOTEnv κ []).eval) = 0 ∧
+      Game.advantage
+          ((exec (pvwOTProtocolIdeal schnorrDecodableGroups dConst)
+            (dummyAdversary 2 _ _) {0, 1} emptyOTEnv κ []).eval)
+          ((exec (fot Bool).toProtocol
+            (compSim (pvwOTSimIdeal schnorrDecodableGroups dConst)
+              (dummyAdversary 2 _ _)) {0, 1} emptyOTEnv κ []).eval) = 0 ∧
+      Game.advantage
+          ((exec (pvwOTProtocolIdeal schnorrDecodableGroups dConst)
+            (dummyAdversary 2 _ _) {1} emptyOTEnv κ []).eval)
+          ((exec (fot Bool).toProtocol
+            (compSim (pvwOTSimIdeal schnorrDecodableGroups dConst)
+              (dummyAdversary 2 _ _)) {1} emptyOTEnv κ []).eval) ≤
+        (1 : ℝ≥0) + (11 : ℝ≥0)⁻¹ ∧
+      Game.advantage
+          ((exec (pvwOTProtocolIdeal schnorrDecodableGroups dConst)
+            (dummyAdversary 2 _ _) ∅ emptyOTEnv κ []).eval)
+          ((exec (fot Bool).toProtocol
+            (pvwOTSimIdeal schnorrDecodableGroups dConst) ∅ emptyOTEnv κ []).eval) ≤
+        (1 : ℝ≥0) + (11 : ℝ≥0)⁻¹ := by
+  have heval0 :
+      (exec (pvwOTProtocolIdeal schnorrDecodableGroups dConst)
+          (dummyAdversary 2 _ _) {0} emptyOTEnv κ []).eval = PMF.pure true := by
+    suffices h :
+        PMF.map (fun _ => true)
+          (corruptRouter {0} (pvwOTProtocolIdeal schnorrDecodableGroups dConst κ {0})).init.eval =
+          PMF.pure true by
+      simpa [exec_dummyAdversary, Machine.run, Machine.link, emptyOTEnv, ProbComp.eval_map] using h
+    exact _root_.PMF.map_const _ true
+  have hDDH : Game.IndistinguishableWithin
+      (sg.ddhRealGame fun _ => PMF.pure d23) (sg.ddhRandomGame fun _ => PMF.pure d23)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 1) := fun n _ D _ =>
+    Game.advantage_le_one _ _
+  have h10 := pvwOTIdeal_corruptSender_indistinguishableWithin schnorrDecodableGroups dConst
+    (C := {0, 1}) (by decide) (dummyAdversary 2 _ _) (fun _ => pure [])
+    (fun _ (_ : Unit) _ => True) κ () emptyOTEnv trivial
+  have h1 := pvwOTIdeal_indistinguishableWithin_of_reduction_within schnorrDecodableGroups dConst
+    {1} (dummyAdversary 2 _ _) (fun _ => pure []) hDDH (fun _ (_ : Unit) _ => True) (fun _ _ => ())
+    (fun _ _ _ _ _ => trivial) κ () emptyOTEnv trivial
+  have h2 := pvwOTIdeal_dummy_indistinguishableWithin_of_reduction_within schnorrDecodableGroups
+    dConst ∅ (fun _ => pure []) hDDH (fun _ (_ : Unit) _ => True) (fun _ _ => ())
+    (fun _ _ _ _ _ => trivial) κ () emptyOTEnv trivial
+  simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind, dConst, d23_order,
+    Nat.cast_ofNat] at h10 h1 h2
+  have h0_eq :
+      (exec (pvwOTProtocolIdeal schnorrDecodableGroups dConst)
+          (dummyAdversary 2 _ _) {0} emptyOTEnv κ []).eval =
+        (exec (fot Bool).toProtocol
+          (pvwOTSimIdeal schnorrDecodableGroups dConst) {0} emptyOTEnv κ []).eval :=
+    eval_exec_pvwOT_corruptSender_ideal schnorrDecodableGroups dConst (by decide) emptyOTEnv κ []
+  refine ⟨heval0, by rw [h0_eq, Game.advantage_self], le_antisymm ?_ zero_le, ?_, ?_⟩
+  · simpa [dConst] using h10
+  · simpa [show ¬ (0 : Fin 2) ∈ ({1} : Finset (Fin 2)) from by decide] using h1
+  · simpa [Finset.notMem_empty] using h2
 
 end CslibFrontierTests.Crypto.UCObliviousTransfer

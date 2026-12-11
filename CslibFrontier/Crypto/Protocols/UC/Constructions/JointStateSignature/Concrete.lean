@@ -16,10 +16,12 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignatur
 Packages the exact distributional identities `eval_exec_jucSig_eq` and `jucSig_close` for
 Canetti–Rabin joint-state signatures (`jucSigProtocol m` vs
 `(fsig.multiSession (Fin m)).toProtocol`, [CanettiRabin2003]) into `Game.IndistinguishableWithin`
-statements over arbitrary concrete resource predicates, including `Game.WithinTime encBool` on
-closed executions and `Computational.Profile.Tests` on admissible adversaries
-`JucSigAdversaryAdmissible`.
+statements over arbitrary concrete resource predicates and auxiliary samplers `draw`.
 
+## Model scope
+
+The theorems live in `cslib-frontier`'s pull-based, fixed-session-count (`m`), static-corruption
+UC model (#8377, #5293), not the interactive Turing-machine UC model of [Canetti2020], Section 3.2.
 No hardness assumption is used: real and ideal executions agree identically (`ε = 0`) for every
 session count `m`, corruption set `C`, adversary `A`, environment `Z`, and auxiliary sampler `draw`.
 
@@ -31,11 +33,6 @@ session count `m`, corruption set `C`, adversary `A`, environment `Z`, and auxil
 * `Cslib.Crypto.Protocols.UC.jucSig_indistinguishableWithin`: zero-error concrete
   `Game.IndistinguishableWithin` bound for an arbitrary adversary `A` and `compSim (jucSigSim m) A`
   over any resource predicate.
-* `Cslib.Crypto.Protocols.UC.jucSig_withinTime_indistinguishableWithin`: zero-error concrete
-  `(Game.WithinTime encBool, 0)` bound on empty-auxiliary UC runs.
-* `Cslib.Crypto.Protocols.UC.jucSig_tests_indistinguishableWithin`: zero-error concrete
-  `Game.IndistinguishableWithin` bound over `(jucSigSource m control).Tests` and its recovery of
-  `Computational.Close`.
 
 ## References
 
@@ -50,10 +47,12 @@ namespace Cslib.Crypto.Protocols.UC
 open Turing.MultiTapeTM Cslib.Probability
 open scoped NNReal
 
-/-- Zero-error concrete `Game.IndistinguishableWithin` bound for `jucSigProtocol m` with the dummy
-adversary against `(fsig.multiSession (Fin m)).toProtocol` with simulator `jucSigSim m`, holding for
-every static corruption set `C`, auxiliary-input sampler `draw`, and arbitrary environment resource
-predicate `Within`. -/
+/-- Original library theorem in `cslib-frontier`'s fixed-session, static-corruption, pull-based UC
+model (#8377, #5293; not [Canetti2020] ITM UC): zero-error concrete `Game.IndistinguishableWithin`
+bound for `jucSigProtocol m` with the dummy adversary against
+`(fsig.multiSession (Fin m)).toProtocol` with simulator `jucSigSim m`, holding for every session
+count `m`, static corruption set `C`, auxiliary-input sampler `draw`, and arbitrary environment
+resource predicate `Within` without any hardness assumption. -/
 theorem jucSig_dummy_indistinguishableWithin (m : ℕ) (C : Finset (Fin 2))
     (draw : Computational.Sampler) {Resource : Type*}
     (Within : ℕ → Resource →
@@ -67,10 +66,12 @@ theorem jucSig_dummy_indistinguishableWithin (m : ℕ) (C : Finset (Fin 2))
   intro κ _ Z _
   simp only [Computational.sampled, eval_exec_jucSig_eq, Game.advantage_self, le_rfl]
 
-/-- Zero-error concrete `Game.IndistinguishableWithin` bound for `jucSigProtocol m` with an
-arbitrary adversary `A` against `(fsig.multiSession (Fin m)).toProtocol` with simulator
-`compSim (jucSigSim m) A`, holding for every `m`, corruption set `C`, sampler `draw`, and
-resource predicate `Within`. -/
+/-- Original library theorem in `cslib-frontier`'s fixed-session, static-corruption, pull-based UC
+model (#8377, #5293; not [Canetti2020] ITM UC): zero-error concrete `Game.IndistinguishableWithin`
+bound for `jucSigProtocol m` with an arbitrary adversary `A` against
+`(fsig.multiSession (Fin m)).toProtocol` with simulator `compSim (jucSigSim m) A`, holding for
+every session count `m`, static corruption set `C`, sampler `draw`, and resource predicate `Within`
+without any hardness assumption. -/
 theorem jucSig_indistinguishableWithin (m : ℕ) {Q R : Type}
     (A : ExecAdversary 2 (SubSessionInput (Fin m) SigInput) SigOutput
       (JucNetQ m ⊕ RoutedNetQ 2 SigInput SigBackQ) (Unit ⊕ RoutedNetR SigOutput SigBackR) Q R)
@@ -93,38 +94,5 @@ theorem jucSig_indistinguishableWithin (m : ℕ) {Q R : Type}
         (congrArg ProbComp.eval (exec_compSim _ (jucSigSim m) A C Z κ z)).symm)
   dsimp only
   rw [heq, Game.advantage_self]
-
-/-- Zero-error `(Game.WithinTime encBool, 0)` bound on empty-auxiliary closed UC executions of
-`jucSigProtocol m` vs `(fsig.multiSession (Fin m)).toProtocol`. -/
-theorem jucSig_withinTime_indistinguishableWithin (m : ℕ) {Q R : Type}
-    (A : ExecAdversary 2 (SubSessionInput (Fin m) SigInput) SigOutput
-      (JucNetQ m ⊕ RoutedNetQ 2 SigInput SigBackQ) (Unit ⊕ RoutedNetR SigOutput SigBackR) Q R)
-    (C : Finset (Fin 2)) :
-    Game.IndistinguishableWithin
-      (fun Z κ => (exec (jucSigProtocol m) A C Z κ []).eval)
-      (fun Z κ =>
-        (exec (fsig.multiSession (Fin m)).toProtocol (compSim (jucSigSim m) A) C Z κ []).eval)
-      (fun κ t Z => Game.WithinTime encBool κ t (exec (jucSigProtocol m) A C Z))
-      (fun _ _ => 0) := by
-  simpa [Computational.sampled] using
-    jucSig_indistinguishableWithin m A C (fun _ => pure [])
-      (fun κ (t : ℕ) Z => Game.WithinTime encBool κ t (exec (jucSigProtocol m) A C Z))
-
-/-- Zero-error concrete `Game.IndistinguishableWithin` bound specialized to testers accepted by
-`(jucSigSource m control).Tests (jucPartyPort m) control A C` (`m ≥ 1`), recovering
-`Computational.Close` directly from concrete `0`-error indistinguishability. -/
-theorem jucSig_tests_indistinguishableWithin (m : ℕ) [NeZero m] {Q R : Type}
-    (control : WordPort Q R)
-    (A : ExecAdversary 2 (SubSessionInput (Fin m) SigInput) SigOutput
-      (JucNetQ m ⊕ RoutedNetQ 2 SigInput SigBackQ) (Unit ⊕ RoutedNetR SigOutput SigBackR) Q R)
-    (C : Finset (Fin 2)) (draw : Computational.Sampler) :
-    Game.IndistinguishableWithin
-      (fun Z κ => Computational.sampled (exec (jucSigProtocol m) A C Z) draw κ)
-      (fun Z κ => Computational.sampled
-        (exec (fsig.multiSession (Fin m)).toProtocol (compSim (jucSigSim m) A) C Z) draw κ)
-      (fun _ (_ : Unit) Z =>
-        (jucSigSource m control).Tests (jucPartyPort m) control A C Z)
-      (fun _ _ => 0) :=
-  jucSig_indistinguishableWithin m A C draw _
 
 end Cslib.Crypto.Protocols.UC
