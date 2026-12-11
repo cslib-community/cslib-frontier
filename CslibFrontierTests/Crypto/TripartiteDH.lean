@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.Static
 import CslibFrontier.Crypto.Computational.Pairing.SOK
 import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE
 import CslibFrontier.Crypto.Protocols.Signcryption
+import CslibFrontier.Crypto.Protocols.Signcryption.Security
 import CslibFrontier.Crypto.Protocols.TripartiteDH
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.PMF.Uniform
@@ -565,6 +566,27 @@ theorem negative_boundaries :
       recoverKey1 (0 : ZMod 7) (3 • 0) 5 ct1Sample.r ct1Sample.s = 0 ∧
       recoverKey2 (0 : ZMod 7) (3 • 0) 5 ct2Sample.r ct2Sample.s = 0 := by
   decide +kernel
+
+/-- Concrete word-level two-fork extractor evaluations over `primeFields`: `ZMod 7` recovers
+`encNat 3` on both `SDSS1` (`⟨0, 4, 1, 3⟩`) and `SDSS2` (`⟨1, 3, 3, 4⟩`), while at `q = 2`
+degenerate equal-denominator transcripts return `encNat 0` (matching `ZMod.inv_zero`). -/
+example :
+    let d7 : CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields.Desc := ⟨7, by decide⟩
+    let d2 : CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields.Desc := ⟨2, by decide⟩
+    sdss1ExtractDLAdversaryWord CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields
+        (fun _ _ => pure ⟨0, 4, 1, 3⟩) 0 (d7, []) = pure (Turing.MultiTapeTM.encNat 3) ∧
+      sdss2ExtractDLAdversaryWord CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields
+        (fun _ _ => pure ⟨1, 3, 3, 4⟩) 0 (d7, []) = pure (Turing.MultiTapeTM.encNat 3) ∧
+      sdss1ExtractDLAdversaryWord CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields
+        (fun _ _ => pure ⟨0, 1, 1, 1⟩) 0 (d2, []) = pure (Turing.MultiTapeTM.encNat 0) ∧
+      sdss2ExtractDLAdversaryWord CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields
+        (fun _ _ => pure ⟨1, 1, 1, 1⟩) 0 (d2, []) = pure (Turing.MultiTapeTM.encNat 0) := by
+  simp only [sdss1ExtractDLAdversaryWord, sdss2ExtractDLAdversaryWord, pure_bind,
+    Cslib.Crypto.PrimeOrderGroupFamily.extractNat]
+  refine ⟨congrArg (fun k => pure (Turing.MultiTapeTM.encNat k)) (by decide),
+    congrArg (fun k => pure (Turing.MultiTapeTM.encNat k)) (by decide),
+    congrArg (fun k => pure (Turing.MultiTapeTM.encNat k)) (by decide),
+    congrArg (fun k => pure (Turing.MultiTapeTM.encNat k)) (by decide)⟩
 
 end
 

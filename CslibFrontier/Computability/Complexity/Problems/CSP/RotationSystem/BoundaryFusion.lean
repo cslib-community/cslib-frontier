@@ -56,7 +56,7 @@ The first marker is removed; its mapped successor survives. Short inputs are unc
 private theorem survivor_nodup {x y : ℕ} {ps : List ℕ} (hn : (x :: y :: ps).Nodup) :
     ((y :: ps).map (Function.update id y x)).Nodup := by
   refine List.Nodup.map_on (fun a ha b hb he => ?_) hn.of_cons
-  rw [Function.update_id_apply_eq_iff] at he
+  rw [Cslib.ForMathlib.Function.update_id_apply_eq_iff] at he
   rcases he with he | ⟨rfl, _⟩ | ⟨_, rfl⟩
   · exact he
   · exact ((List.nodup_cons.mp hn).1 ha).elim

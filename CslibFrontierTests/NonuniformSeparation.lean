@@ -4,7 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
 
--- upstream: candidate
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Circuit.Boolean.NonuniformSeparation
 import CslibFrontier.Computability.Complexity.Classes.EXP.Decidable
 import CslibFrontier.Computability.Complexity.Classes.P.Finite
@@ -14,6 +16,8 @@ import CslibFrontier.Computability.Complexity.Classes.P.Finite
 The undecidable circuit-language witness lies outside every deterministic time bound. On a
 finite instance domain, in contrast, every problem is in P, so BPP and P/poly agree there.
 -/
+
+set_option linter.privateModule false
 
 open Cslib Cslib.Circuits.Boolean Cslib.Complexity Turing.MultiTapeTM
 
