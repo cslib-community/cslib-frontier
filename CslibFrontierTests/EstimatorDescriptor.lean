@@ -3409,7 +3409,7 @@ example :
     let e := copyWeightedExpr false concreteParams.k
     let ctx := ScheduleContext.root e 2 1
     let k := copyWeightedRootProc false concreteParams.k
-    let read : Option IndexedDigitOffset → ℕ → Dig × ℕ := fun _ s => (toDig 1, s + 1)
+    let read : Option e.RelativeOperandCall → ℕ → Dig × ℕ := fun _ s => (toDig 1, s + 1)
     k.raw.RunsTo (false, ctx) read (k.start (false, ctx), none) 5 (zeroDig, 5) := by
   dsimp only
   exact copyWeightedRootProc_runsTo false false concreteParams.k 2 1 (by decide)

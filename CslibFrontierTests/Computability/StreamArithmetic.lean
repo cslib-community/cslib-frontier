@@ -727,4 +727,26 @@ example :
       read ⟨0, false, 1001⟩ = none ∧ read ⟨2, true, 0⟩ = none := by
   decide
 
+open NumExpr in
+-- A finite tag selects the procedure before replay. A different tag with the
+-- same valid slot and displacement cannot enter that child.
+example :
+    let e : NumExpr Bool := .mul (.neg (.leaf false)) (.neg (.leaf true))
+    let p := ScheduleContext.root e 1024 1000
+    let left : e.ScheduledNode := ⟨.main (.neg (.leaf false)), by simp [e, NumExpr.nodes]⟩
+    let right : e.ScheduledNode := ⟨.main (.neg (.leaf true)), by simp [e, NumExpr.nodes]⟩
+    let offset : IndexedDigitOffset := ⟨1, true, 1⟩
+    relativeKind (some ⟨right, offset⟩) = some right ∧
+      p.resolveTagged (some ⟨right, offset⟩) = some ⟨right, true, 1001⟩ ∧
+      p.resolveTagged (some ⟨left, offset⟩) = none := by
+  intro e p left right offset
+  have replay : p.resolveRelative (some offset) = some ⟨right, true, 1001⟩ := rfl
+  have different : right ≠ left := by
+    intro eq
+    have same := congrArg Subtype.val eq
+    change NumNode.main (NumExpr.neg (NumExpr.leaf true)) =
+      NumNode.main (NumExpr.neg (NumExpr.leaf false)) at same
+    cases same
+  refine ⟨rfl, ?_, ?_⟩ <;> simp [ScheduleContext.resolveTagged, replay, different]
+
 end CslibFrontierTests.StreamArithmetic

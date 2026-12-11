@@ -641,28 +641,169 @@ private theorem resolve_relativeRequest (p : e.ScheduleContext) (n : e.Scheduled
             IndexedDigitOffset.ofRequest, IndexedDigitOffset.decodeRequest, h, hn, distance,
             Nat.sub_sub_self hback]
 
+end ScheduleContext
+
+/-- A numeric child keeps a finite destination tag so the evaluator can select a
+procedure before replaying its absolute digit place. -/
+structure RelativeOperandCall (e : NumExpr ι) where
+  /-- The node that supplies the answer. -/
+  node : e.ScheduledNode
+  /-- The caller-relative slot and digit displacement. -/
+  offset : IndexedDigitOffset
+
+noncomputable section
+
+/-- Frame the finite destination before the slot and displacement. -/
+enc_structure encRelativeOperandCall (e : NumExpr ι) : RelativeOperandCall e where
+  node : (encFinite e.ScheduledNode), offset : encIndexedDigitOffset
+
+/-- An empty request or the finite destination and relative digit address. -/
+abbrev encRelativeScheduledRequest (e : NumExpr ι) :=
+  encOption (encRelativeOperandCall e)
+
+end
+
+namespace ScheduleContext
+
+/-- Encode an absolute numeric request using its destination and relative place. -/
+def taggedRequest (p : e.ScheduleContext) (q : Option e.OperandCall) :
+    Option e.RelativeOperandCall :=
+  q.bind fun child => (p.relativeRequest q).map fun offset => ⟨child.node, offset⟩
+
+/-- Computing a tagged relative request uses linear register space. -/
+theorem taggedRequest_space (e : NumExpr ι) :
+    ComputableInSpace (fun x : e.ScheduleContext × Option e.OperandCall =>
+      x.1.taggedRequest x.2)
+      (encPair (encScheduleContext e) (encScheduledRequest e)) (encRelativeScheduledRequest e)
+      fun x => (encPair (encScheduleContext e) (encScheduledRequest e) x).length := by
+  let ep := encScheduleContext e
+  let eq := encOperandCall e
+  let offset := encOption encIndexedDigitOffset
+  let node := encOperandCall_node_budget e (fst eq encIndexedDigitOffset)
+  let present := encRelativeOperandCall_mk_budget e node (snd eq encIndexedDigitOffset)
+  let decoded := optionElimSnd (budget_const (encIn := eq) none) (budget_optionSome present)
+  let swapped := budget_prod (snd offset eq) (fst offset eq)
+  let packed := optionElimSnd
+    (budget_const (encIn := offset) (encB := encRelativeScheduledRequest e) none)
+    (budget_comp_linear decoded swapped)
+  refine (budget_comp_linear packed
+    (budget_prod (relativeRequest_space e) (snd ep (encScheduledRequest e)))).of_enc_eq ?_
+  rintro ⟨p, _ | q⟩
+  · rfl
+  · simp only [taggedRequest, Option.bind_some]
+    cases p.relativeRequest (some q) <;> rfl
+
+/-- Replay the tagged request and check its destination against the caller's slot.
+Missing, malformed, and inconsistent requests produce no child. -/
+noncomputable def resolveTagged (p : e.ScheduleContext) (q : Option e.RelativeOperandCall) :
+    Option e.OperandCall := by
+  classical
+  exact q.bind fun tag =>
+    (p.resolveRelative (some tag.offset)).filter fun child => decide (child.node = tag.node)
+
+/-- A successful replay agrees with the destination used to dispatch the request. -/
+theorem resolveTagged_node {p : e.ScheduleContext} {q : Option e.RelativeOperandCall}
+    {child : e.OperandCall} (h : p.resolveTagged q = some child) :
+    q.map RelativeOperandCall.node = some child.node := by
+  classical
+  cases q with
+  | none =>
+    change none = some child at h
+    exact nomatch h
+  | some req =>
+    change (p.resolveRelative (some req.offset)).filter
+      (fun child => decide (child.node = req.node)) = some child at h
+    obtain ⟨_, eq⟩ := Option.filter_eq_some_iff.mp h
+    exact congrArg some (of_decide_eq_true eq).symm
+
+private theorem resolveTagged_taggedRequest (p : e.ScheduleContext) (n : e.ScheduledNode)
+    (hn : p.node = some n) (q : Option (Bool × ℕ)) :
+    p.resolveTagged (p.taggedRequest (n.route q)) = n.route q := by
+  classical
+  have replay := resolve_relativeRequest p n hn q
+  cases hq : n.route q with
+  | none => rfl
+  | some child =>
+    rw [hq] at replay
+    cases off : p.relativeRequest (some child) with
+    | none => simp [off, resolveRelative, relativeSlot, ScheduledNode.route] at replay
+    | some offset =>
+      rw [off] at replay
+      simp only [taggedRequest, off, Option.bind_some, Option.map_some]
+      change (p.resolveRelative (some offset)).filter _ = _
+      rw [replay]
+      simp
+
+/-- Replay and destination-tag checking use space linear in the caller and request. -/
+theorem resolveTagged_space (e : NumExpr ι) :
+    ComputableInSpace (fun x : e.ScheduleContext × Option e.RelativeOperandCall =>
+      x.1.resolveTagged x.2)
+      (encPair (encScheduleContext e) (encRelativeScheduledRequest e)) (encScheduledRequest e)
+      fun x => (encPair (encScheduleContext e) (encRelativeScheduledRequest e) x).length := by
+  classical
+  let ep := encScheduleContext e
+  let eq := encRelativeOperandCall e
+  let regs := encPair ep eq
+  let request := snd ep eq
+  have relative := budget_optionSome (encRelativeOperandCall_offset_budget e request)
+  have read := budget_comp_linear (resolveRelative_space e)
+    (budget_prod (fst ep eq) relative)
+  let pick := encPair eq (encScheduledRequest e)
+  let inp := fst eq (encOperandCall e)
+  let out := snd eq (encOperandCall e)
+  have guard := budget_decideEq_encFinite
+    (encOperandCall_node_budget e out) (encRelativeOperandCall_node_budget e inp)
+  have check := budget_ite guard (budget_optionSome out)
+    (budget_const (encB := encScheduledRequest e) none)
+  have filter := optionElimSnd (budget_const (encIn := eq) (encB := encScheduledRequest e) none)
+    check
+  have present : ComputableInSpace
+      (fun x : e.ScheduleContext × e.RelativeOperandCall =>
+        (x.1.resolveRelative (some x.2.offset)).filter fun child => decide (child.node = x.2.node))
+      regs (encScheduledRequest e) fun x => (regs x).length := by
+    refine (budget_comp_linear filter (budget_prod request read)).of_enc_eq ?_
+    rintro ⟨p, q⟩
+    cases h : p.resolveRelative (some q.offset) <;> rfl
+  exact (optionElimSnd (budget_const (encIn := ep) (encB := encScheduledRequest e) none)
+    present).of_enc_eq (by rintro ⟨p, _ | q⟩ <;> rfl)
+
+private theorem taggedRequest_length_le (p : e.ScheduleContext) (q : Option e.OperandCall) :
+    (encRelativeScheduledRequest e (p.taggedRequest q)).length ≤
+      (encOption encIndexedDigitOffset (p.relativeRequest q)).length +
+        2 * Nat.card e.ScheduledNode + 1 := by
+  cases q with
+  | none => simp [taggedRequest, encRelativeScheduledRequest]
+  | some child =>
+    cases h : p.relativeRequest (some child) with
+    | none => simp [taggedRequest, encRelativeScheduledRequest, h]
+    | some offset =>
+      have tag := (length_encFinite_lt child.node).le
+      simp only [taggedRequest, h, Option.bind_some, Option.map_some, encRelativeScheduledRequest,
+        encOption_some, List.length_cons, encRelativeOperandCall_apply, length_encPair]
+      omega
+
 /-- Run a scheduled node with compact relative requests. A caller can replay the
 child from its own node and places, with no second copy of the absolute place. -/
 @[expose] noncomputable def relativeProc (n : e.ScheduledNode) :
-    Proc (encScheduleContext e) (encOption encIndexedDigitOffset) encDig encDig :=
-  (proc n).mapAsk (fun x => x.1.relativeRequest x.2) (relativeRequest_space e)
+    Proc (encScheduleContext e) (encRelativeScheduledRequest e) encDig encDig :=
+  (proc n).mapAsk (fun x => x.1.taggedRequest x.2) (taggedRequest_space e)
 
 /-- Saved relative requests reconstruct the same numeric child as the absolute
 schedule, including the empty administrative request. -/
 theorem relativeProc_saved {p : e.ScheduleContext} {n : e.ScheduledNode}
-    {z : (relativeProc n).Z} {req : Option IndexedDigitOffset}
+    {z : (relativeProc n).Z} {req : Option e.RelativeOperandCall}
     (hn : p.node = some n) (saved : (relativeProc n).Saves p z req) :
-    let q := p.resolveRelative req
-    (proc n).Saves p z q ∧ req = p.relativeRequest q := by
+    let q := p.resolveTagged req
+    (proc n).Saves p z q ∧ req = p.taggedRequest q := by
   obtain ⟨q, hq, rfl⟩ := saved
   have routed : ∃ localRequest, (n.val.proc).Saves p.parameters z localRequest ∧
       q = n.route localRequest := hq
   obtain ⟨localRequest, _, hroute⟩ := routed
-  have replay : p.resolveRelative (p.relativeRequest q) = q := by
+  have replay : p.resolveTagged (p.taggedRequest q) = q := by
     rw [hroute]
-    exact resolve_relativeRequest p n hn localRequest
-  change (proc n).Saves p z (p.resolveRelative (p.relativeRequest q)) ∧ _
-  exact ⟨replay.symm ▸ hq, congrArg p.relativeRequest replay.symm⟩
+    exact resolveTagged_taggedRequest p n hn localRequest
+  change (proc n).Saves p z (p.resolveTagged (p.taggedRequest q)) ∧ _
+  exact ⟨replay.symm ▸ hq, congrArg p.taggedRequest replay.symm⟩
 
 /-- A relative schedule receives the same answers as the absolute schedule on
 requests actually issued by the procedure. -/
@@ -670,33 +811,34 @@ theorem relativeProc_runsTo {S : Type} {p : e.ScheduleContext} {n : e.ScheduledN
     (hn : p.node = some n) (oracle : Option e.OperandCall → S → Dig × S)
     (s : S) (out : Dig × S)
     (run : (proc n).raw.RunsTo p oracle ((proc n).start p, none) s out) :
-    (relativeProc n).raw.RunsTo p (fun req => oracle (p.resolveRelative req))
+    (relativeProc n).raw.RunsTo p (fun req => oracle (p.resolveTagged req))
       ((relativeProc n).start p, none) s out := by
-  let mapped (req : Option IndexedDigitOffset) := oracle (p.resolveRelative req)
-  have adjusted : (proc n).raw.RunsTo p (fun q => mapped (p.relativeRequest q))
+  let mapped (req : Option e.RelativeOperandCall) := oracle (p.resolveTagged req)
+  have adjusted : (proc n).raw.RunsTo p (fun q => mapped (p.taggedRequest q))
       ((proc n).start p, none) s out := (run.congr (Inv := fun _ => True) (by
     intro z q state save _
     obtain ⟨request, _, route⟩ := save
     change q = n.route request at route
     refine ⟨?_, trivial⟩
-    change oracle q state = oracle (p.resolveRelative (p.relativeRequest q)) state
-    rw [route, resolve_relativeRequest p n hn request]) trivial).1
-  exact adjusted.mapAsk (relativeRequest_space e)
+    change oracle q state = oracle (p.resolveTagged (p.taggedRequest q)) state
+    rw [route, resolveTagged_taggedRequest p n hn request]) trivial).1
+  exact adjusted.mapAsk (taggedRequest_space e)
 
 /-- For reciprocal-free schedules the encoded request and saved local state
 are paid by the relative change in place and a fixed allowance of the node.
 The unary cap still bounds legality, but need not be paid again at each call. -/
 theorem relativeProc_saved_charge (he : e.NoReciprocal)
-    {p : e.ScheduleContext} {n : e.ScheduledNode} {req : Option IndexedDigitOffset}
+    {p : e.ScheduleContext} {n : e.ScheduledNode} {req : Option e.RelativeOperandCall}
     {z : (relativeProc n).Z}
     (legal : p.Legal p.cap (gapBound e)) (hn : p.node = some n)
     (saved : (relativeProc n).Saves p z req) :
-    let child := p.step (p.resolveRelative req)
+    let child := p.step (p.resolveTagged req)
     child.Legal p.cap (gapBound e) ∧ child.rank < p.rank ∧
-      ((relativeProc n).enc z).length + 2 * (encOption encIndexedDigitOffset req).length +
-        66 * child.place ≤ 66 * p.place + n.val.slack + 4 * n.val.gap + 14 := by
+      ((relativeProc n).enc z).length + 2 * (encRelativeScheduledRequest e req).length +
+        66 * child.place ≤
+          66 * p.place + n.val.slack + 4 * n.val.gap + 4 * Nat.card e.ScheduledNode + 16 := by
   obtain ⟨absolute, encoded⟩ := relativeProc_saved hn saved
-  let q := p.resolveRelative req
+  let q := p.resolveTagged req
   change (proc n).Saves p z q at absolute
   obtain ⟨childLegal, childRank, _⟩ := saved_context legal hn (gap_le n) absolute
   refine ⟨childLegal, childRank, ?_⟩
@@ -705,12 +847,17 @@ theorem relativeProc_saved_charge (he : e.NoReciprocal)
     obtain ⟨f, hf, _, _⟩ := he.node_main node.property
     rw [hf]
     rfl
-  change req = p.relativeRequest q at encoded
-  have replay : p.resolveRelative (p.relativeRequest q) = q :=
-    congrArg p.resolveRelative encoded.symm
-  rw [encoded, replay]
+  change req = p.taggedRequest q at encoded
+  have tagLength : (encRelativeScheduledRequest e req).length ≤
+      (encOption encIndexedDigitOffset (p.relativeRequest q)).length +
+        2 * Nat.card e.ScheduledNode + 1 := encoded.symm ▸ taggedRequest_length_le p q
+  change ((relativeProc n).enc z).length + 2 * (encRelativeScheduledRequest e req).length +
+    66 * (p.step q).place ≤ _
+  refine (Nat.add_le_add_right (Nat.add_le_add_left (Nat.mul_le_mul_left 2 tagLength) _)
+    _).trans ?_
   change ((proc n).enc z).length + 2 *
-    (encOption encIndexedDigitOffset (p.relativeRequest q)).length + 66 * (p.step q).place ≤ _
+    ((encOption encIndexedDigitOffset (p.relativeRequest q)).length +
+      2 * Nat.card e.ScheduledNode + 1) + 66 * (p.step q).place ≤ _
   generalize q = outgoing at absolute ⊢
   cases outgoing with
   | none =>
@@ -735,9 +882,9 @@ theorem relativeProc_saved_charge (he : e.NoReciprocal)
       by_cases h : r.slot = true <;> simp [slot, h]
     have hB : B.size ≤ B := by rw [← length_encNat_eq_size]; exact length_encNat_le_self _
     change ((proc n).enc z).length +
-      2 * (encOption encIndexedDigitOffset
+      2 * ((encOption encIndexedDigitOffset
         (IndexedDigitOffset.ofRequest p.place (some (slot, r.place)))).length +
-      66 * r.place ≤ _
+        2 * Nat.card e.ScheduledNode + 1) + 66 * r.place ≤ _
     have hrequest : (encOption encIndexedDigitOffset
         (IndexedDigitOffset.ofRequest p.place (some (slot, r.place)))).length ≤ B + 7 := by omega
     have hlook := (le_max_left r.place r.place).trans gap
@@ -748,6 +895,30 @@ end ScheduleContext
 
 private def procedureKind (n : e.ScheduledNode) : Option e.ScheduledNode :=
   if n.val.leaf?.isSome then none else some n
+
+/-- Select an arithmetic procedure from the tag alone. An idle request or a
+leaf tag needs no numeric procedure. -/
+def relativeKind (q : Option e.RelativeOperandCall) : Option e.ScheduledNode :=
+  (q.map RelativeOperandCall.node).bind procedureKind
+
+/-- Dispatch reads the finite tag in linear space without replaying the digit place. -/
+theorem relativeKind_space (e : NumExpr ι) :
+    ComputableInSpace (relativeKind (e := e)) (encRelativeScheduledRequest e)
+      (encOption (encFinite e.ScheduledNode))
+      fun q => (encRelativeScheduledRequest e q).length := by
+  let node := encRelativeOperandCall_node_budget e (budget_id (.refl _))
+  have select := budget_finite (encC := encOption (encFinite e.ScheduledNode)) procedureKind node
+  exact (optionElim none select).of_enc_eq (by intro q; cases q <;> rfl)
+
+/-- Successful replay of a non-leaf certifies the node chosen for dispatch. -/
+theorem relativeKind_of_replay {p : e.ScheduleContext} {q : Option e.RelativeOperandCall}
+    {child : e.OperandCall} (h : p.resolveTagged q = some child)
+    (hn : child.node.val.leaf? = none) :
+    relativeKind q = some child.node := by
+  have node := ScheduleContext.resolveTagged_node h
+  change (q.map RelativeOperandCall.node).bind procedureKind = some child.node
+  rw [node, Option.bind_some, procedureKind]
+  simp only [hn, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
 
 /-- Waiting registers framed as the request followed by the list of waiting frames. Each
 frame keeps its request and optional tagged arithmetic state. -/

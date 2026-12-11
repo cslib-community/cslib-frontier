@@ -107,13 +107,13 @@ theorem Desc.copyPortDigit_runsTo {α S : Type} {enc : α ↪ List Bool}
     let root : e.ScheduledNode := ⟨.main e, e.main_mem_nodes⟩
     let args := (move.1 && first.isSome, ctx)
     let proc := copyWeightedRootProc (decide (i = 0)) concreteParams.k
-    ∀ (oracle : Option IndexedDigitOffset → S → Dig × S),
+    ∀ (oracle : Option e.RelativeOperandCall → S → Dig × S),
       (∀ child, move.1 = true → first = some child → child.clock + d ≤ M →
         ∀ z q, proc.Saves args z q → oracle q s = ScheduledNode.answer root t 0
           (fun input k state =>
             (CopyWeightedInput.readDigit (read.row child move.2)
               (fun l => read.vector (child.sourceDetectorCall l) move.2) input k, state))
-          (ctx.resolveRelative q) s) →
+          (ctx.resolveTagged q) s) →
       proc.raw.RunsTo args oracle (proc.start args, none) s
         (D.portDigits F a c p τ N M d P σ x read t, s) := by
   intro first move e ctx root args proc oracle agree
