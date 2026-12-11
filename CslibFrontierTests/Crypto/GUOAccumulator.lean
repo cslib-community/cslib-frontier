@@ -138,9 +138,14 @@ example : guoVerifyNonMem 15 3 (powMod 15 3 6) 5 (guoNonMemWitness 15 3 5 6)
   unfold guoNonMemWitness guoNonMemCoeff BinaryGcd.modInv
   decide
 
-/-- It needs `0 < h`: for `(N, g, h, E) = (3, 2, 0, 1)` the proof fails. -/
+/-- Alice's executable formula needs `0 < h`: for `(N, g, h, E) = (3, 2, 0, 1)` (where
+`Nat.Coprime 0 1` holds), `(guoNonMemWitness 3 2 0 1, -(guoNonMemCoeff 0 1 : ℤ))` fails because
+`1 % 0 = 1`, truncating `0 - 1 = 0`, and dividing by `0` yields `0`, whereas `(b, γ) = (1, 1)` and
+`(1, -1)` still pass `guoVerifyNonMem`. -/
 example : guoVerifyNonMem 3 2 (powMod 3 2 1) 0 (guoNonMemWitness 3 2 0 1)
-    (-(guoNonMemCoeff 0 1 : ℤ)) = false := by
+    (-(guoNonMemCoeff 0 1 : ℤ)) = false ∧
+    guoVerifyNonMem 3 2 (powMod 3 2 1) 0 1 1 = true ∧
+    guoVerifyNonMem 3 2 (powMod 3 2 1) 0 1 (-1) = true := by
   unfold guoNonMemWitness guoNonMemCoeff BinaryGcd.modInv
   decide
 
