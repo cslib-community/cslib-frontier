@@ -122,13 +122,6 @@ theorem fZKProveVerify_honest {InI CoinsI StateI Val : Type}
     fZKProveVerify xi ri recon nextFn (nextFn (recon xi ri)) xi ri = true :=
   (fZKProveVerify_eq_true_iff _ _ _ _ _ _ _).mpr ⟨rfl, rfl, rfl⟩
 
-/-- When `val ≠ nextFn (recon xi ri)`, `fZKProveVerify` rejects every prover witness `(wx, wr)`. -/
-theorem fZKProveVerify_eq_false_of_ne {InI CoinsI StateI Val : Type}
-    {xi : InI} {ri : CoinsI} {recon : InI → CoinsI → StateI} {nextFn : StateI → Val}
-    {val : Val} (hne : val ≠ nextFn (recon xi ri)) (wx : InI) (wr : CoinsI) :
-    fZKProveVerify xi ri recon nextFn val wx wr = false :=
-  Bool.eq_false_iff.mpr fun h => hne (fZKProveVerify_sound h)
-
 /-- Whether all corrupted parties `i ∈ C` chose to continue (`true`). -/
 noncomputable def allCorruptTrue {m : ℕ} (C : Finset (Fin m))
     (f : (i : C) → Bool) : Bool :=
