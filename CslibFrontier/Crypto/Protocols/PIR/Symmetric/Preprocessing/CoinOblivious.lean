@@ -48,8 +48,8 @@ This module extends
   advantage and `γ`-data privacy for `RandomizedScheme`.
 * `Scheme.toRandomized`: lifts deterministic-online-client schemes into `RandomizedScheme` with
   trivial `Unit` online coins.
-* `revealMix`, `queryRevealMix`, `mixSuccess`: database-leakage and query-leakage mixture schemes
-  for sharpness and vacuity witnesses.
+* `revealMix`, `queryRevealMix`: database-leakage and query-leakage mixture schemes for sharpness
+  and vacuity witnesses.
 
 ## Main results
 
@@ -93,7 +93,11 @@ defined as `Scheme.privacyAdvantage`. -/
 /-- **Novel to this library:** `δ`-privacy against every server distinguisher, the
 `RandomizedScheme` counterpart of `Scheme.IsPrivateWith` (closest source:
 [HooverPersianoYeo2026], Definition 6.1, pp. 50–51, lifted to concrete unbounded `Experiment`
-distinguishers without RO access). -/
+distinguishers without RO access). Extends `Scheme.IsPrivateWith` by allowing ephemeral online
+randomness `ω : Ω` hidden from `serverView`; strictly stronger than PPT-restricted computational
+privacy at fixed `(n, k)`. Plausible: implied at `δ = 0` by `RandomizedScheme.IsPerfectlyPrivate`,
+inherited from `Scheme.IsPrivateWith` via `Scheme.toRandomized`, and realized non-trivially by
+`queryRevealMix`. -/
 @[expose] def IsPrivateWith (δ : ℝ≥0) : Prop :=
   ∀ (D : Fin n → Bool) (Q₀ Q₁ : Fin k → Fin n) (adv : (R × Toff × Tu × Td) → Experiment),
     P.privacyAdvantage D Q₀ Q₁ adv ≤ δ
@@ -106,7 +110,12 @@ as `Scheme.dataPrivacyAdvantage`. -/
 
 /-- **Novel to this library:** `γ`-data privacy against every client distinguisher on databases
 that agree at `Q`, the `RandomizedScheme` counterpart of `Scheme.IsDataPrivateWith` (closest source:
-[HooverPersianoYeo2026], Definition 6.1, pp. 50–51). -/
+[HooverPersianoYeo2026], Definition 6.1, pp. 50–51, lifted to concrete unbounded `Experiment`
+distinguishers without RO access). Extends `Scheme.IsDataPrivateWith` with ephemeral online
+randomness `ω : Ω` hidden from `clientView`; strictly stronger than PPT-restricted computational
+data privacy at fixed `(n, k)`. Plausible: implied at `γ = 0` by
+`RandomizedScheme.IsPerfectlyDataPrivate`, inherited via `Scheme.toRandomized`, and realized
+non-trivially by `revealMix`. -/
 @[expose] def IsDataPrivateWith (γ : ℝ≥0) : Prop :=
   ∀ (D₀ D₁ : Fin n → Bool) (Q : Fin k → Fin n),
     D₀ ∘ Q = D₁ ∘ Q →
@@ -381,12 +390,11 @@ section WitnessTheorems
 
 variable {N : ℕ} [NeZero N] {n k : ℕ}
 
-/-- The success probability `a / N + (1 - a / N) / 2 ^ k` of both mixtures, in `ℝ≥0∞`. -/
-noncomputable def mixSuccess (N a k : ℕ) : ℝ≥0∞ :=
+private noncomputable def mixSuccess (N a k : ℕ) : ℝ≥0∞ :=
   ((a : ℝ≥0∞) + (N - a : ℕ) * ((2 : ℝ≥0∞) ^ k)⁻¹) / N
 
 omit [NeZero N] in
-theorem mixSuccess_toReal (a : ℕ) (ha : a ≤ N) (hN : 0 < N) :
+private theorem mixSuccess_toReal (a : ℕ) (ha : a ≤ N) (hN : 0 < N) :
     (mixSuccess N a k).toReal = (a : ℝ) / N + (1 - (a : ℝ) / N) / 2 ^ k := by
   unfold mixSuccess
   ennreal_to_real
@@ -438,11 +446,13 @@ theorem revealMix_isDataPrivateWith (a : ℕ) (ha : a ≤ N) :
     eval_clientView_bind_revealMix]
   exact advantage_bind_uniform_lt_le a ha _ _ fun b hb => by simp only [hb, ↓reduceIte]
 
-/-- `revealMix` succeeds with probability `a / N + (1 - a / N) / 2 ^ k`. -/
+/-- `revealMix` succeeds with probability `(a : ℝ) / N + (1 - (a : ℝ) / N) / 2 ^ k`. -/
 theorem revealMix_isCorrectWith (a : ℕ) (ha : a ≤ N) :
-    (revealMix (N := N) n k a).IsCorrectWith (mixSuccess N a k).toReal := fun D Q => by
-  rw [eval_run_revealMix, uniform_mix_apply a ha]
-  simp [mixSuccess]
+    (revealMix (N := N) n k a).IsCorrectWith ((a : ℝ) / N + (1 - (a : ℝ) / N) / 2 ^ k) :=
+  fun D Q => by
+    rw [eval_run_revealMix, uniform_mix_apply a ha,
+      ← mixSuccess_toReal (N := N) (k := k) a ha (Nat.pos_of_ne_zero (NeZero.ne N))]
+    simp [mixSuccess]
 
 theorem queryRevealMix_isPerfectlyDataPrivate (a : ℕ) :
     (queryRevealMix (N := N) n k a).IsPerfectlyDataPrivate := by
@@ -483,54 +493,52 @@ private theorem eval_run_queryRevealMix (a : ℕ) (D : Fin n → Bool) (Q : Fin 
   pmf_swap with ω g
   split_ifs <;> rfl
 
-/-- `queryRevealMix` succeeds with probability `a / N + (1 - a / N) / 2 ^ k`. -/
+/-- `queryRevealMix` succeeds with probability `(a : ℝ) / N + (1 - (a : ℝ) / N) / 2 ^ k`. -/
 theorem queryRevealMix_isCorrectWith (a : ℕ) (ha : a ≤ N) :
-    (queryRevealMix (N := N) n k a).IsCorrectWith (mixSuccess N a k).toReal := fun D Q => by
-  rw [eval_run_queryRevealMix, uniform_mix_apply a ha]
-  simp [mixSuccess]
+    (queryRevealMix (N := N) n k a).IsCorrectWith ((a : ℝ) / N + (1 - (a : ℝ) / N) / 2 ^ k) :=
+  fun D Q => by
+    rw [eval_run_queryRevealMix, uniform_mix_apply a ha,
+      ← mixSuccess_toReal (N := N) (k := k) a ha (Nat.pos_of_ne_zero (NeZero.ne N))]
+    simp [mixSuccess]
 
 /-- Tightness of the `γ` term: `revealMix` has `|St| = 1`, `δ = 0`, `γ = a / N`, and success
 probability `p + (1 - p) / 2 ^ k` for `p = a / N`, while the `k < n` additive bound gives
 `1 / 2 ^ k + p`, exceeding the true success probability by `p / 2 ^ k`. -/
-theorem revealMix_sandwich (hkn : k < n) (a : ℕ) (ha : a ≤ N) :
+theorem revealMix_sandwich (a : ℕ) (ha : a ≤ N) :
     (revealMix (N := N) n k a).IsPerfectlyPrivate ∧
       (revealMix (N := N) n k a).IsDataPrivateWith ((a : ℝ≥0) / N) ∧
-      (revealMix (N := N) n k a).IsCorrectWith (mixSuccess N a k).toReal ∧
-      (mixSuccess N a k).toReal ≤ 1 / 2 ^ k + (a : ℝ) / N ∧
-      1 / 2 ^ k + (a : ℝ) / N - (mixSuccess N a k).toReal = (a : ℝ) / N / 2 ^ k := by
-  have hN : 0 < N := Nat.pos_of_ne_zero (NeZero.ne N)
+      (revealMix (N := N) n k a).IsCorrectWith ((a : ℝ) / N + (1 - (a : ℝ) / N) / 2 ^ k) ∧
+      (a : ℝ) / N + (1 - (a : ℝ) / N) / 2 ^ k ≤ 1 / 2 ^ k + (a : ℝ) / N ∧
+      1 / 2 ^ k + (a : ℝ) / N - ((a : ℝ) / N + (1 - (a : ℝ) / N) / 2 ^ k) =
+        (a : ℝ) / N / 2 ^ k := by
   have hpriv := revealMix_isPerfectlyPrivate (N := N) (n := n) (k := k) a
   have hdpriv := revealMix_isDataPrivateWith (N := N) (n := n) (k := k) a ha
   have hcorr := revealMix_isCorrectWith (N := N) (n := n) (k := k) a ha
-  have hbd :=
-    RandomizedScheme.correct_le_card_div_two_pow_add_of_isPrivateWith_isDataPrivateWith_of_lt
-      hkn hpriv.isPrivateWith_zero hdpriv hcorr
-  refine ⟨hpriv, hdpriv, hcorr, ?_, ?_⟩
-  · simpa [Fintype.card_unit, NNReal.coe_div] using hbd
-  · rw [mixSuccess_toReal a ha hN]
-    ring
+  have hsub : 1 / (2 : ℝ) ^ k + (a : ℝ) / N - ((a : ℝ) / N + (1 - (a : ℝ) / N) / 2 ^ k) =
+      (a : ℝ) / N / 2 ^ k := by ring
+  refine ⟨hpriv, hdpriv, hcorr, ?_, hsub⟩
+  have hdiff : (0 : ℝ) ≤ (a : ℝ) / N / 2 ^ k := by positivity
+  linarith [hsub, hdiff]
 
 /-- Tightness of the `δ` term and vacuity of the `|St| · |Ω| / 2 ^ k` coin-factor bound:
 `queryRevealMix` has `|St| = 1`, `|Ω| = N`, `δ = a / N`, `γ = 0`, and success probability
 `p + (1 - p) / 2 ^ k` for `p = a / N`, while `|St| · |Ω| / 2 ^ k ≥ 1` once `2 ^ k ≤ N`. -/
-theorem queryRevealMix_sandwich (hkn : k < n) (a : ℕ) (ha : a ≤ N) :
+theorem queryRevealMix_sandwich (a : ℕ) (ha : a ≤ N) :
     (queryRevealMix (N := N) n k a).IsPrivateWith ((a : ℝ≥0) / N) ∧
       (queryRevealMix (N := N) n k a).IsPerfectlyDataPrivate ∧
-      (queryRevealMix (N := N) n k a).IsCorrectWith (mixSuccess N a k).toReal ∧
-      (mixSuccess N a k).toReal ≤ 1 / 2 ^ k + (a : ℝ) / N ∧
-      1 / 2 ^ k + (a : ℝ) / N - (mixSuccess N a k).toReal = (a : ℝ) / N / 2 ^ k ∧
+      (queryRevealMix (N := N) n k a).IsCorrectWith ((a : ℝ) / N + (1 - (a : ℝ) / N) / 2 ^ k) ∧
+      (a : ℝ) / N + (1 - (a : ℝ) / N) / 2 ^ k ≤ 1 / 2 ^ k + (a : ℝ) / N ∧
+      1 / 2 ^ k + (a : ℝ) / N - ((a : ℝ) / N + (1 - (a : ℝ) / N) / 2 ^ k) =
+        (a : ℝ) / N / 2 ^ k ∧
       (2 ^ k ≤ N → (1 : ℝ) ≤ (Fintype.card Unit * Fintype.card (Fin N) : ℝ) / 2 ^ k) := by
-  have hN : 0 < N := Nat.pos_of_ne_zero (NeZero.ne N)
   have hpriv := queryRevealMix_isPrivateWith (N := N) (n := n) (k := k) a ha
   have hdpriv := queryRevealMix_isPerfectlyDataPrivate (N := N) (n := n) (k := k) a
   have hcorr := queryRevealMix_isCorrectWith (N := N) (n := n) (k := k) a ha
-  have hbd :=
-    RandomizedScheme.correct_le_card_div_two_pow_add_of_isPrivateWith_isDataPrivateWith_of_lt
-      hkn hpriv hdpriv.isDataPrivateWith_zero hcorr
-  refine ⟨hpriv, hdpriv, hcorr, ?_, ?_, fun hk => ?_⟩
-  · simpa [Fintype.card_unit, NNReal.coe_div] using hbd
-  · rw [mixSuccess_toReal a ha hN]
-    ring
+  have hsub : 1 / (2 : ℝ) ^ k + (a : ℝ) / N - ((a : ℝ) / N + (1 - (a : ℝ) / N) / 2 ^ k) =
+      (a : ℝ) / N / 2 ^ k := by ring
+  refine ⟨hpriv, hdpriv, hcorr, ?_, hsub, fun hk => ?_⟩
+  · have hdiff : (0 : ℝ) ≤ (a : ℝ) / N / 2 ^ k := by positivity
+    linarith [hsub, hdiff]
   · rw [Fintype.card_unit, Fintype.card_fin, Nat.cast_one, one_mul, le_div_iff₀ (by positivity),
       one_mul]
     exact_mod_cast hk
@@ -544,22 +552,21 @@ simultaneously satisfies `δ = γ = 0` and `ε = 1`. -/
 private example :
     (revealMix (N := 4) 2 1 1).IsDataPrivateWith (1 / 4 : ℝ≥0) ∧
       (queryRevealMix (N := 4) 2 1 1).IsPrivateWith (1 / 4 : ℝ≥0) ∧
-      (mixSuccess 4 1 1).toReal = 5 / 8 ∧
-      (mixSuccess 4 1 1).toReal ≤ 1 / 2 ^ 1 + (1 : ℝ) / 4 ∧
+      (revealMix (N := 4) 2 1 1).IsCorrectWith (5 / 8) ∧
+      (queryRevealMix (N := 4) 2 1 1).IsCorrectWith (5 / 8) ∧
+      (5 / 8 : ℝ) ≤ 1 / 2 ^ 1 + (1 : ℝ) / 4 ∧
       1 / 2 ^ 1 + (1 : ℝ) / 4 < (1 : ℝ) ∧
       (1 : ℝ) ≤ (Fintype.card Unit * Fintype.card (Fin 4) : ℝ) / 2 ^ 1 ∧
       (parallelToyScheme 2 1).toRandomized.IsPrivateWith 0 ∧
       (parallelToyScheme 2 1).toRandomized.IsDataPrivateWith 0 ∧
       (parallelToyScheme 2 1).toRandomized.IsCorrectWith 1 := by
-  obtain ⟨_, hrdp, _, _, hr₂⟩ :=
-    revealMix_sandwich (N := 4) (n := 2) (k := 1) (by omega) 1 (by omega)
-  obtain ⟨hqp, _, _, hq₁, _, hq₃⟩ :=
-    queryRevealMix_sandwich (N := 4) (n := 2) (k := 1) (by omega) 1 (by omega)
-  refine ⟨by simpa using hrdp, by simpa using hqp, ?_, by simpa using hq₁, by norm_num,
-    hq₃ (by omega),
+  obtain ⟨_, hrdp, hrc, _, _⟩ := revealMix_sandwich (N := 4) (n := 2) (k := 1) 1 (by omega)
+  obtain ⟨hqp, _, hqc, _, _, hq₃⟩ := queryRevealMix_sandwich (N := 4) (n := 2) (k := 1) 1 (by omega)
+  have h58 : ((1 : ℕ) : ℝ) / (4 : ℕ) + (1 - ((1 : ℕ) : ℝ) / (4 : ℕ)) / 2 ^ 1 = 5 / 8 := by norm_num
+  refine ⟨by simpa using hrdp, by simpa using hqp, h58 ▸ hrc,
+    h58 ▸ hqc, by norm_num, by norm_num, hq₃ (by omega),
     (parallelToyScheme_isPerfectlyPrivate 2 1).isPrivateWith_zero.toRandomized,
     (parallelToyScheme_isPerfectlyDataPrivate 2 1).isDataPrivateWith_zero.toRandomized,
     (parallelToyScheme_isCorrect 2 1).isCorrectWith_one.toRandomized⟩
-  linarith [hr₂]
 
 end Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing

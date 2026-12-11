@@ -23,7 +23,8 @@ preprocessing in a restricted form of the model of
 proves an original information-theoretic storage lower bound for it. That bound is **not**
 Theorem 6.2 of the source: Theorem 6.2 is stated in the random oracle model and allows an
 interactive online phase in which the client uses randomness. The bound here is for the plain
-model, a one-round online phase and a deterministic online client. Its proof follows the counting
+model, a one-round online phase and a deterministic online client (complemented by
+`RandomizedScheme` for online-randomized clients). Its proof follows the counting
 argument in the proof of Theorem 6.2 (p. 52). Page numbers are the printed page numbers of
 arXiv:2607.06451v3 (September 2026).
 
@@ -70,7 +71,7 @@ The distinguishing games `Scheme.privacyGame` and `Scheme.dataPrivacyGame` are b
   (`RandomizedScheme.correct_le_card_div_two_pow`), and is complemented by the reference-law bound
   `RandomizedScheme.correct_le_of_reference` and the Sibson `α = ∞` maximal-leakage bound
   `RandomizedScheme.sum_correct_le_expMaxLeakage`. Like `Scheme.correct_le_card_div_two_pow`,
-  these bounds are original plain-model extensions, not Theorem 6.2 of `[HooverPersianoYeo2026]`.
+  these bounds are original plain-model extensions, not Theorem 6.2 of [HooverPersianoYeo2026].
 * **Perfect, information-theoretic notions.** `Scheme.IsPerfectlyPrivate` and
   `Scheme.IsPerfectlyDataPrivate` are exact equalities of view distributions. They hold against
   every distinguisher, with no computational assumption. Definition 6.1 defines `δ`-privacy and
@@ -122,8 +123,10 @@ The distinguishing games `Scheme.privacyGame` and `Scheme.dataPrivacyGame` are b
   `Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing.Scheme.dataPrivacyAdvantage`:
   distinguishing games and advantages.
 * `Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing.RandomizedScheme`,
-  `RandomizedScheme.coinPosterior`, `RandomizedScheme.posteriorKernel`: extension with online
-  client randomness `Ω` and database-independent posterior resampling kernel.
+  `Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing.RandomizedScheme.coinPosterior`,
+  `Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing.RandomizedScheme.posteriorKernel`:
+  extension with online client randomness `Ω` and database-independent posterior resampling
+  kernel.
 
 ## Main results
 
@@ -145,7 +148,7 @@ The distinguishing games `Scheme.privacyGame` and `Scheme.dataPrivacyGame` are b
   `RandomizedScheme.sum_correct_le_expMaxLeakage`: coin-oblivious posterior resampling,
   reference-law bound, storage barrier `ε ≤ Fintype.card St / 2 ^ k` for arbitrary `Ω`, and
   exponentiated Sibson `α = ∞` maximal-leakage bound (original plain-model extensions modeled on
-  the counting argument of `[HooverPersianoYeo2026]`, not Theorem 6.2).
+  the counting argument of [HooverPersianoYeo2026], not Theorem 6.2).
 
 ## References
 
@@ -528,19 +531,6 @@ theorem IsPerfectlyDataPrivate.eval_onlineTranscript_eq {P : Scheme n k R St Tof
   rw [P.eval_onlineTranscript_eq_map_clientView D₀ Q,
     P.eval_onlineTranscript_eq_map_clientView D₁ Q, hdpriv D₀ D₁ Q hD]
 
-/-- Direct transcript-independence chain from query invariance and invariance under changing the
-database outside the queried indices. For `j₀ ≠ j₁` and `Dm = Function.update D₁ j₀ (D₀ j₀)`, it
-goes `(D₀, Q₀) → (D₀, const j₀) → (Dm, const j₀) → (Dm, const j₁) → (D₁, const j₁) → (D₁, Q₁)`. -/
-private theorem eval_onlineTranscript_eq_of_marginal {P : Scheme n k R St Toff Tu Td}
-    (hn : 2 ≤ n)
-    (hpriv_on : ∀ D Q₀ Q₁,
-      ProbComp.eval (P.onlineTranscript D Q₀) = ProbComp.eval (P.onlineTranscript D Q₁))
-    (hdpriv_on : ∀ {D₀ D₁ : Fin n → Bool} {Q : Fin k → Fin n}, D₀ ∘ Q = D₁ ∘ Q →
-      ProbComp.eval (P.onlineTranscript D₀ Q) = ProbComp.eval (P.onlineTranscript D₁ Q))
-    (D₀ D₁ : Fin n → Bool) (Q₀ Q₁ : Fin k → Fin n) :
-    ProbComp.eval (P.onlineTranscript D₀ Q₀) = ProbComp.eval (P.onlineTranscript D₁ Q₁) :=
-  eval_eq_of_marginal P.onlineTranscript hn hpriv_on hdpriv_on D₀ D₁ Q₀ Q₁
-
 /-- **Online transcript independence** (the first step of the proof of
 [Hoover, Persiano and Yeo, Theorem 6.2, p. 52][HooverPersianoYeo2026]): when `2 ≤ n`, perfect
 privacy and perfect data privacy imply that the online transcript `τon = (τu, τd)` has the same
@@ -549,7 +539,7 @@ theorem eval_onlineTranscript_eq {P : Scheme n k R St Toff Tu Td} (hn : 2 ≤ n)
     (hpriv : P.IsPerfectlyPrivate) (hdpriv : P.IsPerfectlyDataPrivate)
     (D₀ D₁ : Fin n → Bool) (Q₀ Q₁ : Fin k → Fin n) :
     ProbComp.eval (P.onlineTranscript D₀ Q₀) = ProbComp.eval (P.onlineTranscript D₁ Q₁) :=
-  eval_onlineTranscript_eq_of_marginal hn hpriv.eval_onlineTranscript_eq
+  eval_eq_of_marginal P.onlineTranscript hn hpriv.eval_onlineTranscript_eq
     hdpriv.eval_onlineTranscript_eq D₀ D₁ Q₀ Q₁
 
 /-- Updating a single database entry `i` preserves the online transcript distribution when
@@ -833,9 +823,19 @@ noncomputable def coinPosterior (Q : Fin k → Fin n) (s : St) (τ : Tu × Td) :
 
 /-- The client's output law given its view `(st, τoff, τu, τd)`. It depends neither on the database
 nor on the server randomness, nor on `τoff`. -/
-noncomputable def posteriorKernel (Q : Fin k → Fin n) :
+@[expose] noncomputable def posteriorKernel (Q : Fin k → Fin n) :
     St × Toff × Tu × Td → PMF (Fin k → Bool)
   | (s, _, τu, τd) => P.coinPosterior Q s (τu, τd)
+
+/-- Unfolding lemma for `posteriorKernel`, showing its dependence solely on `(s, τu, τd)`. -/
+@[simp] theorem posteriorKernel_apply (Q : Fin k → Fin n) (s : St) (τoff : Toff)
+    (τu : Tu) (τd : Td) :
+    P.posteriorKernel Q (s, τoff, τu, τd) = P.coinPosterior Q s (τu, τd) := rfl
+
+/-- `posteriorKernel` does not depend on the offline transcript `τoff`. -/
+theorem posteriorKernel_indep_off (Q : Fin k → Fin n) (s : St) (τoff₀ τoff₁ : Toff)
+    (τu : Tu) (τd : Td) :
+    P.posteriorKernel Q (s, τoff₀, τu, τd) = P.posteriorKernel Q (s, τoff₁, τu, τd) := rfl
 
 /-- **Posterior resampling.** The client's output is the database-independent kernel
 `posteriorKernel` applied to its view. -/
@@ -847,12 +847,14 @@ theorem eval_run_eq_bind_posteriorKernel (D : Fin n → Bool) (Q : Fin k → Fin
     PMF.bind_pure_eq_bind_conditionalSnd_map (ProbComp.eval P.ωLaw)
       (fun ω => P.query x.1 ω Q) (fun τu ω => P.reconstruct x.1 ω Q (P.answer D r τu))
 
+/-- Marginal projection from `serverView` to `onlineTranscript`. -/
 theorem eval_onlineTranscript_eq_map_serverView (D : Fin n → Bool) (Q : Fin k → Fin n) :
     ProbComp.eval (P.onlineTranscript D Q) =
       (ProbComp.eval (P.serverView D Q)).map (fun (_, _, τu, τd) => (τu, τd)) := by
   simp only [onlineTranscript, serverView, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
     PMF.pure_map]
 
+/-- Marginal projection from `clientView` to `onlineTranscript`. -/
 theorem eval_onlineTranscript_eq_map_clientView (D : Fin n → Bool) (Q : Fin k → Fin n) :
     ProbComp.eval (P.onlineTranscript D Q) =
       (ProbComp.eval (P.clientView D Q)).map (fun (_, _, τu, τd) => (τu, τd)) := by
@@ -860,6 +862,7 @@ theorem eval_onlineTranscript_eq_map_clientView (D : Fin n → Bool) (Q : Fin k 
     PMF.pure_map]
 
 variable {P} in
+/-- Perfect privacy makes the online transcript distribution independent of the query tuple `Q`. -/
 theorem IsPerfectlyPrivate.eval_onlineTranscript_eq (hpriv : P.IsPerfectlyPrivate)
     (D : Fin n → Bool) (Q₀ Q₁ : Fin k → Fin n) :
     ProbComp.eval (P.onlineTranscript D Q₀) = ProbComp.eval (P.onlineTranscript D Q₁) := by
@@ -867,6 +870,8 @@ theorem IsPerfectlyPrivate.eval_onlineTranscript_eq (hpriv : P.IsPerfectlyPrivat
     P.eval_onlineTranscript_eq_map_serverView D Q₁, hpriv D Q₀ Q₁]
 
 variable {P} in
+/-- Perfect data privacy makes the online transcript distribution invariant under changing `D`
+outside `Q`. -/
 theorem IsPerfectlyDataPrivate.eval_onlineTranscript_eq (hdpriv : P.IsPerfectlyDataPrivate)
     {D₀ D₁ : Fin n → Bool} {Q : Fin k → Fin n} (hD : D₀ ∘ Q = D₁ ∘ Q) :
     ProbComp.eval (P.onlineTranscript D₀ Q) = ProbComp.eval (P.onlineTranscript D₁ Q) := by
@@ -893,30 +898,26 @@ private theorem eval_run_eq_bind_coinPosterior (D : Fin n → Bool) (Q : Fin k �
   rw [P.eval_run_eq_bind_posteriorKernel, PMF.bind_map]
   rfl
 
-private theorem map_snd_apply {α β : Type} (μ : PMF (α × β)) (b : β) :
-    (μ.map Prod.snd) b = ∑' a, μ (a, b) := by
-  classical
-  rw [PMF.map_apply, tsum_prod']
-  refine tsum_congr fun a => ?_
-  rw [tsum_eq_single b]
-  · simp
-  · intro b' hb'
-    simp [Ne.symm hb']
-
 private theorem eval_run_apply_le [Fintype St] (D : Fin n → Bool) (Q : Fin k → Fin n)
     (y : Fin k → Bool) :
     ProbComp.eval (P.run D Q) y ≤
       ∑' τ, ProbComp.eval (P.onlineTranscript D Q) τ * P.postMass Q y τ := by
+  have hM : ProbComp.eval (P.run D Q) =
+      ((ProbComp.eval (P.clientView D Q)).map fun (s, _, τu, τd) => ((τu, τd), s)).bind
+        fun p => P.coinPosterior Q p.2 p.1 := by
+    rw [P.eval_run_eq_bind_posteriorKernel, PMF.bind_map]
+    rfl
   have hT : ProbComp.eval (P.onlineTranscript D Q) =
-      ((ProbComp.eval (P.clientView D Q)).map (fun (s, _, τu, τd) => (s, (τu, τd)))).map
-        Prod.snd := by
+      ((ProbComp.eval (P.clientView D Q)).map fun (s, _, τu, τd) => ((τu, τd), s)).map
+        Prod.fst := by
     rw [eval_onlineTranscript_eq_map_clientView, PMF.map_comp]
     rfl
-  rw [hT, eval_run_eq_bind_coinPosterior]
-  generalize (ProbComp.eval (P.clientView D Q)).map (fun (s, _, τu, τd) => (s, (τu, τd))) = M
-  rw [PMF.bind_apply, tsum_prod', tsum_comm]
+  rw [hT, hM]
+  generalize (ProbComp.eval (P.clientView D Q)).map
+    (fun (s, _, τu, τd) => ((τu, τd), s)) = M
+  rw [PMF.bind_apply, tsum_prod']
   refine tsum_le_tsum fun τ => ?_
-  rw [tsum_fintype, map_snd_apply, tsum_fintype]
+  rw [tsum_fintype, Cslib.Probability.PMF.map_fst_apply, tsum_fintype]
   unfold postMass
   rcases le_total 1 (∑ s : St, P.coinPosterior Q s τ y) with h | h
   · rw [min_eq_left h, mul_one]
@@ -982,16 +983,16 @@ theorem correct_le_card_div_two_pow [Fintype St] {ε : ℝ} (hn : 2 ≤ n) (hkn 
     (hcorr : P.IsCorrectWith ε) :
     ε ≤ (Fintype.card St : ℝ) / 2 ^ k := by
   simpa only [NNReal.coe_zero, add_zero] using P.correct_le_of_reference (Fin.castLE hkn)
-    (fun y => padDB y) (padDB_comp_castLE hkn)
+    padDB (padDB_comp_castLE hkn)
     (ProbComp.eval (P.onlineTranscript (fun _ => false) (Fin.castLE hkn))) 0
     (fun y => by
       rw [eval_onlineTranscript_eq hn hpriv hdpriv (padDB y) (fun _ => false)
         (Fin.castLE hkn) (Fin.castLE hkn)]
-      exact fun _ => le_self_add)
+      exact CloseTo.refl _)
     hcorr
 
 /-- **Exponentiated Sibson maximal-leakage bound** (original plain-model extension, not
-Theorem 6.2). For every family of databases `D`, the summed correctness probability over
+Theorem 6.2). For every family of databases `D`, the summed recovery probability over
 `y : Fin k → Bool` is at most the exponentiated Sibson `α = ∞` leakage (sum of pointwise suprema)
 of the client's online view `(st, τu, τd)` (projecting out `τoff`). -/
 theorem sum_correct_le_expMaxLeakage (Q : Fin k → Fin n) (D : (Fin k → Bool) → (Fin n → Bool)) :
@@ -1003,7 +1004,7 @@ theorem sum_correct_le_expMaxLeakage (Q : Fin k → Fin n) (D : (Fin k → Bool)
   let view : (Fin k → Bool) → PMF (St × (Tu × Td)) := fun y =>
     (ProbComp.eval (P.clientView (D y) Q)).map fun (s, _, τu, τd) => (s, (τu, τd))
   set S : St × (Tu × Td) → ℝ≥0∞ := fun v =>
-    Finset.univ.sup' Finset.univ_nonempty fun y => view y v with hS
+    Finset.univ.sup' Finset.univ_nonempty fun y => view y v
   have hle : ∀ v y, view y v ≤ S v := fun v y =>
     Finset.le_sup' (fun y => view y v) (Finset.mem_univ y)
   have hSle : ∀ v, S v ≤ ∑ y, view y v := fun v =>
@@ -1027,11 +1028,8 @@ theorem sum_correct_le_expMaxLeakage (Q : Fin k → Fin n) (D : (Fin k → Bool)
       _ = ∑' v, S v * ∑ y, (P.coinPosterior Q v.1 v.2) y := by
           rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
           simp only [Finset.mul_sum]
-      _ = ∑' v, S v := by
-          refine tsum_congr fun v => ?_
-          have h := PMF.tsum_coe (P.coinPosterior Q v.1 v.2)
-          rw [tsum_fintype] at h
-          rw [h, mul_one]
+      _ = ∑' v, S v := tsum_congr fun v => by
+          simpa [tsum_fintype] using congrArg (S v * ·) (P.coinPosterior Q v.1 v.2).tsum_coe
   ennreal_to_real using hmain
 
 end RandomizedScheme
