@@ -541,25 +541,30 @@ example {enc : Unit ↪ List Bool}
 
 open ForwardTerminal ForwardTerminal.ContributionStack
   Cslib.StreamArithmetic Turing.MultiTapeTM in
--- A relative input with no waiting expression returns zero without querying the row.
+-- A valid expression can ask for input at an inherited place above the group allowance.
+-- The controller rejects the same route when replay supplies no owner.
 example :
     let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
-    let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨2, 1, 7⟩⟩
+    let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨2, 1, 0⟩⟩
     let inv : Invocation 3 1 :=
-      ⟨⟨3, 5, some row⟩, .row .enter, none, .test, [], row.query.budget⟩
-    let route := operandExpressionRoute (K := 1) .input 1 4 5
-    let replayed := replayRowPlace route (.inl (.inr none), none)
-    let arg : Parameters 3 1 :=
-      ⟨inv, route, none, packRowPlace route replayed (invalidClampPlace 4 inv)⟩
-    arg.validRowRead 0 1 4 8 = false := by
-  intro task row inv route replayed arg
-  cases h : arg.validRowRead 0 1 4 8
-  · rfl
-  · unfold Parameters.validRowRead at h
-    dsimp only at h
-    have room := of_decide_eq_true (Bool.and_eq_true_iff.mp h).2
-    have place : arg.signalRead.place = 7 * arg.row.query.slack + 12 := rfl
-    omega
+      ⟨⟨3, 5, some row⟩, .row .enter, none, .test, [], 128⟩
+    let owner : Route 1 :=
+      .inr (.inr (.inl (.expression (RowExprProgram.root (.size true))), ⟨0, 100⟩))
+    let route := operandExpressionRoute (K := 1) .input 1 100 104
+    let arg (q : Route 1) : Parameters 3 1 :=
+      ⟨inv, route, none, packRowPlace route (replayRowPlace route (q, none)) 104⟩
+    (arg owner).signalRead.place = 104 ∧ (arg owner).validRowRead 0 1 = true ∧
+      (arg (.inl (.inr none))).validRowRead 0 1 = false := by
+  intro task row inv owner route arg
+  refine ⟨rfl, ?_, ?_⟩
+  · have hrow : (arg owner).forward.context.row.isSome = true := rfl
+    have hready : (arg owner).placeReady = true := rfl
+    have hvalid : (arg owner).row.query.validCandidate 3 0 1 1 = true := by
+      change (⟨2, 1, 0⟩ : KeptVisitInput).validCandidate 3 0 1 1 = true
+      decide
+    simp [Parameters.validRowRead, hrow, hready, hvalid]
+  · have hready : (arg (.inl (.inr none))).placeReady = false := rfl
+    simp [Parameters.validRowRead, hready]
 
 open ForwardTerminal ForwardTerminal.ContributionStack Turing.MultiTapeTM in
 -- A resolved update replaces the retained ordinal. Its input and quarter-default requests
