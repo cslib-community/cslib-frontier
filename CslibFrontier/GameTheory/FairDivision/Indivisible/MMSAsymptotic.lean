@@ -103,7 +103,7 @@ theorem goodsValue_add_choreCost (k d : ℕ) (S : Finset (Fin (2 * k)))
   omega
 
 /-- Balanced label sets have zero total correction, for goods and chores alike. -/
-theorem correction_total (k d : ℕ) (S : Finset (Fin (2 * k))) (hS : S.card = k) :
+private theorem correction_total (k d : ℕ) (S : Finset (Fin (2 * k))) (hS : S.card = k) :
     (∑ g : Good k d, correction k d S g) = 0 := by
   have hx : (∑ j : Fin (2 * k), if j ∈ S then (0 : ℤ) else -1) =
       (S.card : ℤ) - 2 * k := by
@@ -123,12 +123,23 @@ private theorem x_range (k : ℕ) (j : Fin (2 * k)) :
   have hj := j.isLt
   constructor <;> nlinarith [Nat.zero_le j.val]
 
+/-- The X weight is at most the common low target H, so the paired Y subtraction is exact. -/
+theorem x_weight_le_target (k : ℕ) (j : Fin (2 * k)) :
+    k * (6 * k + j.val) ≤ 17 * k * k := by
+  nlinarith [(x_range k j).2]
+
+/-- The low target H fits inside the total bundle target T. -/
+theorem low_target_le (k : ℕ) : 17 * k * k ≤ 68 * k * k * k := by
+  by_cases hk : k = 0
+  · simp [hk]
+  · have hk1 : 1 ≤ k := by omega
+    nlinarith [Nat.mul_le_mul_left (k * k) hk1]
+
 /-- Total low weight is three k copies of H. -/
 theorem lowWeight_total (k : ℕ) : (∑ g : LowGood k, lowWeight k g) = 51 * k * k * k := by
   have he (j : Fin (2 * k)) :
       k * (6 * k + j.val) + (17 * k * k - k * (6 * k + j.val)) = 17 * k * k := by
-    have hr := x_range k j
-    have hx : k * (6 * k + j.val) ≤ 17 * k * k := by nlinarith [hr.2]
+    have hx := x_weight_le_target k j
     omega
   simp only [LowGood, Fintype.sum_sum_type, lowWeight]
   rw [← add_assoc, ← Finset.sum_add_distrib]
@@ -142,11 +153,7 @@ theorem weight_total (k d : ℕ) :
     have hh := Nat.sub_le (7 * k * k * k) (k * k / 2)
     nlinarith
   have hp := Nat.sub_add_cancel hu
-  have hz : 17 * k * k ≤ 68 * k * k * k := by
-    by_cases hk : k = 0
-    · simp [hk]
-    · have hk1 : 1 ≤ k := by omega
-      nlinarith [Nat.mul_le_mul_left (k * k) hk1]
+  have hz := low_target_le k
   have hzc := Nat.sub_add_cancel hz
   rw [Fintype.sum_sum_type (weight k d)]
   change (∑ g : LowGood k, lowWeight k g) +
@@ -183,7 +190,7 @@ theorem lowWeight_range (k : ℕ) (g : LowGood k) :
     simp only [lowWeight]
     constructor <;> nlinarith
   · have hr := x_range k j
-    have hx : k * (6 * k + j.val) ≤ 17 * k * k := by nlinarith [hr.2]
+    have hx := x_weight_le_target k j
     have hh := Nat.sub_add_cancel hx
     simp only [lowWeight]
     constructor <;> nlinarith
@@ -198,7 +205,7 @@ theorem weight_lower (k d : ℕ) (hk : 0 < k) (g : Good k d) :
   rcases g with g | j | j | j
   · exact (lowWeight_range k g).1
   · simp only [weight]
-    have hz : 17 * k * k ≤ 68 * k * k * k := by nlinarith
+    have hz := low_target_le k
     have hh := Nat.sub_add_cancel hz
     nlinarith
   · simp only [weight]
@@ -244,7 +251,7 @@ private theorem singleton_weight (k : ℕ) (hk : 0 < k) (g : LowGood k) :
     simp [lowWeight]
     nlinarith
   · have hr := x_range k j
-    have hx : k * (6 * k + j.val) ≤ 17 * k * k := by nlinarith [hr.2]
+    have hx := x_weight_le_target k j
     have hh := Nat.sub_add_cancel hx
     simp [lowWeight]
     nlinarith
@@ -259,7 +266,7 @@ private theorem pair_weight (k : ℕ) (hk : 0 < k) (a b : LowGood k) :
   have xy (a b : Fin (2 * k)) :
       k * (6 * k + a.val) + (17 * k * k - k * (6 * k + b.val)) = 17 * k * k ↔ a = b := by
     have hb := x_range k b
-    have hh := Nat.sub_add_cancel (show k * (6 * k + b.val) ≤ 17 * k * k by nlinarith [hb.2])
+    have hh := Nat.sub_add_cancel (x_weight_le_target k b)
     constructor
     · intro he
       apply Fin.ext
@@ -276,17 +283,17 @@ private theorem pair_weight (k : ℕ) (hk : 0 < k) (a b : LowGood k) :
   · simpa [lowWeight, Nat.add_comm, eq_comm] using xy b a
   · have ha := x_range k a
     have hb := x_range k b
-    have hsa := Nat.sub_add_cancel (show k * (6 * k + a.val) ≤ 17 * k * k by nlinarith [ha.2])
-    have hsb := Nat.sub_add_cancel (show k * (6 * k + b.val) ≤ 17 * k * k by nlinarith [hb.2])
+    have hsa := Nat.sub_add_cancel (x_weight_le_target k a)
+    have hsb := Nat.sub_add_cancel (x_weight_le_target k b)
     simp [lowWeight]
     nlinarith
   · have ha := x_range k a
-    have hsa := Nat.sub_add_cancel (show k * (6 * k + a.val) ≤ 17 * k * k by nlinarith [ha.2])
+    have hsa := Nat.sub_add_cancel (x_weight_le_target k a)
     simp [lowWeight]
     nlinarith
   · simp [lowWeight, Nat.ne_of_gt hk]
   · have hb := x_range k b
-    have hsb := Nat.sub_add_cancel (show k * (6 * k + b.val) ≤ 17 * k * k by nlinarith [hb.2])
+    have hsb := Nat.sub_add_cancel (x_weight_le_target k b)
     simp [lowWeight]
     nlinarith
   · simp [lowWeight]
@@ -332,7 +339,7 @@ theorem low_bundle_rigidity (k : ℕ) (hk : 0 < k) (B : Finset (LowGood k)) :
     · have hr := x_range k j
       rw [Finset.sum_pair (by simp)]
       simp only [lowWeight]
-      have hh := Nat.sub_add_cancel (show k * (6 * k + j.val) ≤ 17 * k * k by nlinarith [hr.2])
+      have hh := Nat.sub_add_cancel (x_weight_le_target k j)
       omega
 
 
@@ -433,7 +440,7 @@ abbrev Allocation (k d : ℕ) := Good k d → HighGood k d
 
 /-- A type's witness partition from Lemma 6. The bijection assigns a distinct G
 item to every selected Z label; it supplies no assumption about bundle values. -/
-@[expose] def witness (k d : ℕ) (S : Finset (Fin (2 * k)))
+private def witness (k d : ℕ) (S : Finset (Fin (2 * k)))
     (e : Fin k ≃ S) : Allocation k d
   | .inl (.inl j) => if j ∈ S then .inr (.inl 0) else .inl j
   | .inl (.inr (.inl j)) => if j ∈ S then .inr (.inl 1) else .inl j
@@ -480,30 +487,23 @@ private theorem sum_unselected {k : ℕ} (S : Finset (Fin (2 * k))) (j : Fin (2 
   by_cases hj : j ∈ S <;> simp [he, hj]
 
 /-- Each source witness bundle has exactly common auxiliary weight T. -/
-theorem witness_weight (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃ S)
+private theorem witness_weight (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃ S)
     (hS : S.card = k) (hU : (∑ j ∈ S, (k * (6 * k + j.val) : ℕ)) =
       7 * k * k * k - k * k / 2) (i : HighGood k d) :
     (∑ g ∈ assignmentFiber (witness k d S e) i, (weight k d g : ℤ)) =
       68 * (k : ℤ) * k * k := by
   have hcast : (∑ j ∈ S, (k : ℤ) * (6 * k + j.val)) =
       ((7 * k * k * k - k * k / 2 : ℕ) : ℤ) := by exact_mod_cast hU
-  have hx (j : Fin (2 * k)) : k * (6 * k + j.val) ≤ 17 * k * k := by
-    have hr := x_range k j
-    nlinarith [hr.2]
   have hu : 7 * k * k * k - k * k / 2 ≤ 68 * k * k * k := by
     have hh := Nat.sub_le (7 * k * k * k) (k * k / 2)
     nlinarith
-  have hz : 17 * k * k ≤ 68 * k * k * k := by
-    by_cases hk : k = 0
-    · simp [hk]
-    · have hk1 : 1 ≤ k := by omega
-      nlinarith [Nat.mul_le_mul_left (k * k) hk1]
+  have hz := low_target_le k
   rw [witness_high]
   rcases i with j | j | j
   · simp only [weight, lowWeight]
     simp only [ite_eq_iff, Sum.inr_ne_inl, Sum.inl.injEq, false_or, and_false]
     rw [sum_unselected, sum_unselected, g_fiber]
-    split_ifs <;> push_cast [Nat.cast_sub hz, Nat.cast_sub (hx j)] <;> ring
+    split_ifs <;> push_cast [Nat.cast_sub hz, Nat.cast_sub (x_weight_le_target k j)] <;> ring
   · fin_cases j
     · simp only [weight, lowWeight, ite_eq_iff]
       norm_num only [Sum.inr.injEq, Sum.inl.injEq, Sum.inl_ne_inr, Sum.inr_ne_inl,
@@ -515,13 +515,13 @@ theorem witness_weight (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃ S)
       rw [hcast]
       ring
     · simp only [weight, lowWeight]
-      simp [ite_eq_iff, Nat.cast_sub (hx _), Finset.sum_sub_distrib,
+      simp [ite_eq_iff, Nat.cast_sub (x_weight_le_target k _), Finset.sum_sub_distrib,
         Finset.sum_const, hS, hcast]
       ring
   · simp [weight, ite_eq_iff]
 
 /-- Every bundle of the source's type-specific partition has correction zero. -/
-theorem witness_correction (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃ S)
+private theorem witness_correction (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃ S)
     (hS : S.card = k) (i : HighGood k d) :
     (∑ g ∈ assignmentFiber (witness k d S e) i, correction k d S g) = 0 := by
   rw [witness_high]
@@ -536,7 +536,7 @@ theorem witness_correction (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃
   · simp [correction, ite_eq_iff]
 
 /-- Actual equal-valued goods partitions, obtained without assuming MMS. -/
-theorem witness_goodsValue (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃ S)
+private theorem witness_goodsValue (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃ S)
     (hS : S.card = k) (hU : (∑ j ∈ S, (k * (6 * k + j.val) : ℕ)) =
       7 * k * k * k - k * k / 2) (i : HighGood k d) :
     (∑ g ∈ assignmentFiber (witness k d S e) i, goodsValue k d S g) =
@@ -546,7 +546,7 @@ theorem witness_goodsValue (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃
   ring
 
 /-- Actual equal-cost chores partitions on the same items. -/
-theorem witness_choreCost (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃ S)
+private theorem witness_choreCost (k d : ℕ) (S : Finset (Fin (2 * k))) (e : Fin k ≃ S)
     (hS : S.card = k) (hU : (∑ j ∈ S, (k * (6 * k + j.val) : ℕ)) =
       7 * k * k * k - k * k / 2) (i : HighGood k d) :
     (∑ g ∈ assignmentFiber (witness k d S e) i, choreCost k d S g) =
@@ -604,18 +604,5 @@ theorem caps_iff (k d : ℕ) (S : Finset (Fin (2 * k))) (hS : S.card = k)
   · intro ht
     let e : Fin k ≃ S := (Finset.equivFinOfCardEq hS).symm
     exact ⟨witness k d S e, fun i => (witness_choreCost k d S e hS hU i).symm ▸ ht⟩
-
-/-- Exact goods MMS for a balanced even-length word, deriving both source
-label invariants rather than requiring their weight sum as an input. -/
-theorem balanced_guarantees_iff {k : ℕ} (d : ℕ) (a : Fin k → Bool) (hk : 2 ∣ k)
-    (ha : (Finset.univ.filter fun h => a h).card = k / 2) (t : ℤ) :
-    Guarantees k d (labelSet a) t ↔ t ≤ 204 * (k : ℤ) * k * k :=
-  guarantees_iff k d (labelSet a) (card_labelSet a) (labelSet_x_weight a hk ha) t
-
-/-- The chores MMS for each actual balanced even-length source word. -/
-theorem balanced_caps_iff {k : ℕ} (d : ℕ) (a : Fin k → Bool) (hk : 2 ∣ k)
-    (ha : (Finset.univ.filter fun h => a h).card = k / 2) (t : ℤ) :
-    Caps k d (labelSet a) t ↔ 204 * (k : ℤ) * k * k ≤ t :=
-  caps_iff k d (labelSet a) (card_labelSet a) (labelSet_x_weight a hk ha) t
 
 end Cslib.GameTheory.FairDivision.Indivisible.MMSAsymptotic

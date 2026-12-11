@@ -7,8 +7,10 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSAllocationLoss
-public import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSCodes
+public import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSAsymptotic
+import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSAllocationLoss
+import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSCodes
+public import Mathlib.Data.Nat.Log
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Log.Base
@@ -51,15 +53,41 @@ namespace Cslib.GameTheory.FairDivision.Indivisible.MMSAsymptotic
 /-- Dummy items fill out the population after the two distinguished and 2k Z slots. -/
 @[expose] def populationDummies (n : ℕ) : ℕ := n - (2 * populationLength n + 2)
 
+/-- Large enough populations have room for all high items in the construction. -/
+private theorem high_items_le_population (n : ℕ) (hn : 65536 ≤ n) :
+    2 * populationLength n + 2 ≤ n := by
+  have hlog : 16 ≤ Nat.log 2 n :=
+    Nat.le_log_of_pow_le (by decide) (by norm_num; exact hn)
+  have hlin : ∀ r : ℕ, 16 ≤ r → 128 * (r + 1) + 2 ≤ 2 ^ r := by
+    intro r hr
+    induction r, hr using Nat.le_induction with
+    | base => norm_num
+    | succ r hr ih =>
+      rw [pow_succ]
+      nlinarith
+  have hp := Nat.pow_log_le_self 2 (show n ≠ 0 by omega)
+  have hl := hlin _ hlog
+  unfold populationLength
+  omega
+
 /-- Exactly n actual agents, with no fixed-population restriction. -/
 theorem card_population (n : ℕ) (hn : 65536 ≤ n) :
     Fintype.card (HighGood (populationLength n) (populationDummies n)) = n := by
-  have hi := MMSCodes.high_items_le_population n hn
+  have hi := high_items_le_population n hn
   have hc (k d : ℕ) : Fintype.card (HighGood k d) = 2 * k + 2 + d := by
     simp [HighGood]
     omega
   rw [hc]
-  dsimp only [populationLength, populationDummies]
+  dsimp only [populationDummies]
+  omega
+
+/-- The construction uses exactly n + 5k items for k = populationLength n. -/
+theorem population_item_count (n : ℕ) (hn : 65536 ≤ n) :
+    Fintype.card (Good (populationLength n) (populationDummies n)) =
+      n + 5 * populationLength n := by
+  rw [card_goods]
+  have hi := high_items_le_population n hn
+  unfold populationDummies
   omega
 
 /-- The explicit relative loss retained with the weaker code. Logarithms are
@@ -167,11 +195,13 @@ theorem population_hardness (n : ℕ) (hn : 65536 ≤ n) :
       ring
     · rw [choreCost_total k d (S i) (hS i), hpop]
       ring
-  · exact (MMSCodes.population_item_count n hn).2
+  · change Fintype.card (Good (populationLength n) (populationDummies n)) ≤ n + 640 * r
+    rw [population_item_count n hn]
+    have hr : 16 ≤ r := Nat.le_log_of_pow_le (by decide) (by norm_num; exact hn)
+    dsimp only [populationLength, r] at *
+    omega
 
-/-- Every inverse-polynomial error is eventually smaller than the constructed
-inverse-log-squared loss, for every real exponent ε>0 and every constant C≥0. -/
-theorem inverse_polynomial_lt_gap (ε C : ℝ) (hε : 0 < ε) (hC : 0 ≤ C) :
+private theorem inverse_polynomial_lt_gap_nonneg (ε C : ℝ) (hε : 0 < ε) (hC : 0 ≤ C) :
     ∃ N : ℕ, ∀ n ≥ N, C * (n : ℝ) ^ (-ε) < populationGap n := by
   have hlog : 0 < Real.log 2 := Real.log_pos (by norm_num)
   let a : ℝ := (Real.log 2) ^ 2 / (8000000000 * (C + 1))
@@ -217,14 +247,23 @@ theorem inverse_polynomial_lt_gap (ε C : ℝ) (hε : 0 < ε) (hC : 0 ≤ C) :
   dsimp only [populationGap]
   exact (div_lt_div_iff₀ hp (by positivity)).mpr (by nlinarith)
 
+/-- The population gap eventually exceeds Cn⁻ε for every real C and every ε > 0. -/
+theorem inverse_polynomial_lt_gap (ε C : ℝ) (hε : 0 < ε) :
+    ∃ N : ℕ, ∀ n ≥ N, C * (n : ℝ) ^ (-ε) < populationGap n := by
+  obtain ⟨N, hN⟩ := inverse_polynomial_lt_gap_nonneg ε (max C 0) hε (le_max_right _ _)
+  exact ⟨N, fun n hn => (mul_le_mul_of_nonneg_right (le_max_left _ _)
+    (Real.rpow_nonneg (Nat.cast_nonneg n) _)).trans_lt (hN n hn)⟩
+
 /-- The inverse-polynomial guarantees excluded by Theorems 1 and 3: uniformly
 for every sufficiently large population there is an actual instance defeating
 both 1-Cn⁻ε goods and 1+Cn⁻ε chores guarantees. -/
-theorem no_inverse_polynomial_guarantee (ε C : ℝ) (hε : 0 < ε) (hC : 0 ≤ C) :
-    ∃ N : ℕ, ∀ n ≥ N,
+theorem no_inverse_polynomial_guarantee (ε C : ℝ) (hε : 0 < ε) :
+    ∃ N : ℕ, 65536 ≤ N ∧ ∀ n ≥ N,
       let k := populationLength n
       let d := populationDummies n
+      Fintype.card (HighGood k d) = n ∧
       ∃ S : HighGood k d → Finset (Fin (2 * k)),
+        (∀ i g, 0 < goodsValue k d (S i) g ∧ 0 < choreCost k d (S i) g) ∧
         (∀ i t, (Guarantees k d (S i) t ↔ t ≤ 204 * (k : ℤ) ^ 3) ∧
           (Caps k d (S i) t ↔ 204 * (k : ℤ) ^ 3 ≤ t)) ∧
         (∀ a : Allocation k d, ∃ i,
@@ -234,25 +273,22 @@ theorem no_inverse_polynomial_guarantee (ε C : ℝ) (hε : 0 < ε) (hC : 0 ≤ 
           (1 + C * (n : ℝ) ^ (-ε)) * (204 * (k : ℝ) ^ 3) <
             ((∑ g ∈ assignmentFiber a i, choreCost k d (S i) g : ℤ) : ℝ)) ∧
         Fintype.card (Good k d) ≤ n + 640 * Nat.log 2 n := by
-  obtain ⟨N, hN⟩ := inverse_polynomial_lt_gap ε C hε hC
-  refine ⟨max N 65536, fun n hn => ?_⟩
-  obtain ⟨S, _, hM, hg, hc, _, hitems⟩ := population_hardness n (by omega)
-  refine ⟨S, hM, ?_, ?_, hitems⟩
+  obtain ⟨N, hN⟩ := inverse_polynomial_lt_gap ε C hε
+  refine ⟨max N 65536, le_max_right _ _, fun n hn => ?_⟩
+  have hn' : 65536 ≤ n := by omega
+  obtain ⟨S, hpos, hM, hg, hc, _, hitems⟩ := population_hardness n hn'
+  have hh := hN n (by omega)
+  have hp : 0 < (204 * (populationLength n : ℝ) ^ 3) := by
+    have : 0 < populationLength n := by dsimp [populationLength]; omega
+    positivity
+  refine ⟨card_population n hn', S, hpos, hM, ?_, ?_, hitems⟩
   · intro a
     obtain ⟨i, hi⟩ := hg a
     refine ⟨i, ?_⟩
-    have hh := hN n (by omega)
-    have hp : 0 < (204 * (populationLength n : ℝ) ^ 3) := by
-      have : 0 < populationLength n := by dsimp [populationLength]; omega
-      positivity
     nlinarith
   · intro a
     obtain ⟨i, hi⟩ := hc a
     refine ⟨i, ?_⟩
-    have hh := hN n (by omega)
-    have hp : 0 < (204 * (populationLength n : ℝ) ^ 3) := by
-      have : 0 < populationLength n := by dsimp [populationLength]; omega
-      positivity
     nlinarith
 
 end Cslib.GameTheory.FairDivision.Indivisible.MMSAsymptotic

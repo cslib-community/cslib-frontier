@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.FairDivision.Indivisible.MaximinShare
-public import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSPopulation
+public import Mathlib.Data.Nat.Log
+import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSPopulation
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
 
@@ -64,45 +65,52 @@ private theorem not_mms_of_partition {Item Agent : Type*} [Fintype Item] [Decida
   simp only [bundleValue, ← Int.cast_sum] at hj
   exact hbad (trans (hpart j) (of_cast _ _ hj))
 
-/-- For every sufficiently large n, no universal exact-MMS goods guarantee can
-cover n+640 floor(log₂ n) items. This ranges over all finite real additive instances. -/
-theorem not_goodsExistenceBudget (n : ℕ) (hn : 65536 ≤ n) :
-    ¬ GoodsExistenceBudget n (n + 640 * Nat.log 2 n) := by
-  intro h
-  obtain ⟨S, hp, hM, hg, _, _, hitems⟩ := population_hardness n hn
+private theorem not_either_budget (n : ℕ) (hn : 65536 ≤ n)
+    (h : GoodsExistenceBudget n (n + 640 * Nat.log 2 n) ∨
+      ChoresExistenceBudget n (n + 640 * Nat.log 2 n)) : False := by
   let k := populationLength n
   let d := populationDummies n
-  obtain ⟨a, ha⟩ := h (Good k d) (HighGood k d) (card_population n hn) hitems
-    (fun i g => (goodsValue k d (S i) g : ℝ)) (by intro i g; exact_mod_cast (hp i g).1.le)
-  obtain ⟨i, hi⟩ := hg a
-  obtain ⟨p, hpart⟩ := ((hM i (204 * (k : ℤ) ^ 3)).1).mpr le_rfl
-  apply not_mms_of_partition (goodsValue k d (S i)) a p i (204 * (k : ℤ) ^ 3)
-    (· ≤ ·) (· ≤ ·) (by intro x y hxy; exact_mod_cast hxy) (fun h₁ h₂ => le_trans h₁ h₂) hpart
-    ?_ (ha i p)
-  change ¬ (204 * (k : ℤ) ^ 3 ≤ ∑ g ∈ assignmentFiber a i, goodsValue k d (S i) g)
-  intro hcap
-  have hc : (204 * (k : ℝ) ^ 3 ≤
-      ((∑ g ∈ assignmentFiber a i, goodsValue k d (S i) g : ℤ) : ℝ)) := by exact_mod_cast hcap
-  nlinarith [mul_pos (gap_pos n hn) (target_pos n)]
+  obtain ⟨S, hp, hM, hg, hc, _, hitems⟩ := population_hardness n hn
+  let goods := fun i : HighGood k d => goodsValue k d (S i)
+  let chores := fun i : HighGood k d => choreCost k d (S i)
+  let target : ℤ := 204 * (k : ℤ) ^ 3
+  have hn' := card_population n hn
+  have hmargin := mul_pos (gap_pos n hn) (target_pos n)
+  have of_positive (f : HighGood k d → Good k d → ℤ) (hf : ∀ i g, 0 < f i g) :
+      ∀ i g, (0 : ℝ) ≤ (f i g : ℝ) := fun i g => by exact_mod_cast (hf i g).le
+  rcases h with h | h
+  · obtain ⟨a, ha⟩ := h (Good k d) (HighGood k d) hn' hitems
+      (fun i g => (goods i g : ℝ)) (of_positive goods (fun i g => (hp i g).1))
+    obtain ⟨i, hi⟩ := hg a
+    obtain ⟨p, hpart⟩ := ((hM i target).1).mpr le_rfl
+    refine not_mms_of_partition (goods i) a p i target
+      (· ≤ ·) (· ≤ ·) (by intro x y hxy; exact_mod_cast hxy) le_trans hpart ?_ (ha i p)
+    intro hcap
+    have hc' : (204 * (k : ℝ) ^ 3) ≤ ((bundleValue (goods i) a i : ℤ) : ℝ) := by
+      exact_mod_cast hcap
+    change ((bundleValue (goods i) a i : ℤ) : ℝ) < _ at hi
+    nlinarith
+  · obtain ⟨a, ha⟩ := h (Good k d) (HighGood k d) hn' hitems
+      (fun i g => (chores i g : ℝ)) (of_positive chores (fun i g => (hp i g).2))
+    obtain ⟨i, hi⟩ := hc a
+    obtain ⟨p, hpart⟩ := ((hM i target).2).mpr le_rfl
+    refine not_mms_of_partition (chores i) a p i target
+      (· ≥ ·) (· ≥ ·) (by intro x y hxy; exact_mod_cast hxy) ge_trans hpart ?_ (ha i p)
+    intro hcap
+    have hc' : ((bundleValue (chores i) a i : ℤ) : ℝ) ≤ 204 * (k : ℝ) ^ 3 := by
+      exact_mod_cast hcap
+    change _ < ((bundleValue (chores i) a i : ℤ) : ℝ) at hi
+    nlinarith
+
+/-- At the explicit logarithmic item budget, some finite real additive goods instance has no
+exact MMS allocation for every n ≥ 65536. -/
+theorem not_goodsExistenceBudget (n : ℕ) (hn : 65536 ≤ n) :
+    ¬ GoodsExistenceBudget n (n + 640 * Nat.log 2 n) :=
+  fun h => not_either_budget n hn (.inl h)
 
 /-- The same quantified item-budget obstruction for chores. -/
 theorem not_choresExistenceBudget (n : ℕ) (hn : 65536 ≤ n) :
-    ¬ ChoresExistenceBudget n (n + 640 * Nat.log 2 n) := by
-  intro h
-  obtain ⟨S, hp, hM, _, hc, _, hitems⟩ := population_hardness n hn
-  let k := populationLength n
-  let d := populationDummies n
-  obtain ⟨a, ha⟩ := h (Good k d) (HighGood k d) (card_population n hn) hitems
-    (fun i g => (choreCost k d (S i) g : ℝ)) (by intro i g; exact_mod_cast (hp i g).2.le)
-  obtain ⟨i, hi⟩ := hc a
-  obtain ⟨p, hpart⟩ := ((hM i (204 * (k : ℤ) ^ 3)).2).mpr le_rfl
-  apply not_mms_of_partition (choreCost k d (S i)) a p i (204 * (k : ℤ) ^ 3)
-    (· ≥ ·) (· ≥ ·) (by intro x y hxy; exact_mod_cast hxy) (fun h₁ h₂ => ge_trans h₁ h₂) hpart
-    ?_ (ha i p)
-  change ¬ (204 * (k : ℤ) ^ 3 ≥ ∑ g ∈ assignmentFiber a i, choreCost k d (S i) g)
-  intro hcap
-  have hc : (204 * (k : ℝ) ^ 3 ≥
-      ((∑ g ∈ assignmentFiber a i, choreCost k d (S i) g : ℤ) : ℝ)) := by exact_mod_cast hcap
-  nlinarith [mul_pos (gap_pos n hn) (target_pos n)]
+    ¬ ChoresExistenceBudget n (n + 640 * Nat.log 2 n) :=
+  fun h => not_either_budget n hn (.inr h)
 
 end Cslib.GameTheory.FairDivision.Indivisible

@@ -7,8 +7,9 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSAsymptotic
-public import CslibFrontier.Foundations.Data.Code.HammingBound
+public import CslibFrontier.Init
+public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Data.Code.HammingBound
 import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Positivity
@@ -18,7 +19,8 @@ import Mathlib.Tactic.Positivity
 
 A Gilbert–Varshamov code on 32s bits has at least 2^(16s) words and distance
 at least s+1. Appending each word's complement produces balanced words on 64s
-bits without losing rate or relative distance. This alternative to the exact
+bits. This preserves relative distance and halves the numerical rate bound.
+This alternative to the exact
 constants in [EzraGarbuz2027], Lemma 5, is intended for the same asymptotic MMS
 construction; it does not assert Lemma 5's stronger distance k/4.
 -/
@@ -72,18 +74,18 @@ private theorem exists_binary_code (s : ℕ) (hs : 1 ≤ s) :
   · exact_mod_cast Code.le_minDist_iff.mp hmin a ha b hb hab
 
 /-- Append the bitwise complement to make a word balanced. -/
-@[expose] def balance {r : ℕ} (a : Fin r → Bool) : Fin (r + r) → Bool :=
+private def balance {r : ℕ} (a : Fin r → Bool) : Fin (r + r) → Bool :=
   Fin.addCases a (fun h => !(a h))
 
 /-- The balanced encoding retains the original word. -/
-theorem balance_injective (r : ℕ) : Function.Injective (@balance r) := by
+private theorem balance_injective (r : ℕ) : Function.Injective (@balance r) := by
   intro a b he
   funext h
   have hh := congrFun he (Fin.castAdd r h)
   simpa only [balance, Fin.addCases_left] using hh
 
 /-- Every encoded word has exactly half of its bits set. -/
-theorem balance_weight {r : ℕ} (a : Fin r → Bool) :
+private theorem balance_weight {r : ℕ} (a : Fin r → Bool) :
     (Finset.univ.filter fun h => balance a h).card = r := by
   have heq := (Finset.sum_boole (R := ℕ) (fun h => balance a h = true) Finset.univ).symm
   simp only [Nat.cast_id] at heq
@@ -95,7 +97,7 @@ theorem balance_weight {r : ℕ} (a : Fin r → Bool) :
   simp only [he, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
 
 /-- Complementing preserves each bit comparison, so balancing doubles distance. -/
-theorem balance_distance {r : ℕ} (a b : Fin r → Bool) :
+private theorem balance_distance {r : ℕ} (a b : Fin r → Bool) :
     hammingDist (balance a) (balance b) = 2 * hammingDist a b := by
   have heq (n : ℕ) (x y : Fin n → Bool) : hammingDist x y =
       ∑ h, if x h ≠ y h then (1 : ℕ) else 0 := by
@@ -108,8 +110,11 @@ theorem balance_distance {r : ℕ} (a b : Fin r → Bool) :
   simp only [he]
   omega
 
+private example : balance ![false, true, false] =
+    ![false, true, false, true, false, true] := by decide
+
 /-- Actual balanced codes, uniformly in s; code existence is not a hypothesis. -/
-theorem exists_balanced_code (s : ℕ) (hs : 1 ≤ s) :
+private theorem exists_balanced_code (s : ℕ) (hs : 1 ≤ s) :
     ∃ C : Finset (Fin (32 * s + 32 * s) → Bool), 2 ^ (16 * s) ≤ C.card ∧
       (∀ a ∈ C, (Finset.univ.filter fun h => a h).card = 32 * s) ∧
       ∀ a ∈ C, ∀ b ∈ C, a ≠ b → 2 * (s + 1) ≤ hammingDist a b := by
@@ -148,34 +153,5 @@ theorem exists_population_code (n : ℕ) :
   · intro i j hij
     exact hdist _ (hDC (e i).property) _ (hDC (e j).property)
       (fun h => hij (e.injective (Subtype.ext h)))
-
-/-- Large enough populations have room for all high items in the construction. -/
-theorem high_items_le_population (n : ℕ) (hn : 65536 ≤ n) :
-    2 * (32 * (Nat.log 2 n + 1) + 32 * (Nat.log 2 n + 1)) + 2 ≤ n := by
-  have hlog : 16 ≤ Nat.log 2 n :=
-    Nat.le_log_of_pow_le (by decide) (by norm_num; exact hn)
-  have hlin : ∀ r : ℕ, 16 ≤ r → 128 * (r + 1) + 2 ≤ 2 ^ r := by
-    intro r hr
-    induction r, hr using Nat.le_induction with
-    | base => norm_num
-    | succ r hr ih =>
-      rw [pow_succ]
-      nlinarith
-  have hp := Nat.pow_log_le_self 2 (show n ≠ 0 by omega)
-  have hl := hlin _ hlog
-  omega
-
-/-- The actual source item type has n+5k items, at most n+640 floor(log₂ n),
-when instantiated with the constructed population code. -/
-theorem population_item_count (n : ℕ) (hn : 65536 ≤ n) :
-    let k := 32 * (Nat.log 2 n + 1) + 32 * (Nat.log 2 n + 1)
-    Fintype.card (MMSAsymptotic.Good k (n - (2 * k + 2))) = n + 5 * k ∧
-      Fintype.card (MMSAsymptotic.Good k (n - (2 * k + 2))) ≤ n + 640 * Nat.log 2 n := by
-  dsimp only
-  rw [MMSAsymptotic.card_goods]
-  have hi := high_items_le_population n hn
-  have hl : 16 ≤ Nat.log 2 n :=
-    Nat.le_log_of_pow_le (by decide) (by norm_num; exact hn)
-  omega
 
 end Cslib.GameTheory.FairDivision.Indivisible.MMSCodes

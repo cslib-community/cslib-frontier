@@ -39,14 +39,14 @@ private abbrev P (k d : ℕ) : HighGood k d := .inr (.inl 0)
 private abbrev Q (k d : ℕ) : HighGood k d := .inr (.inl 1)
 
 private def lows {k d : ℕ} (a : Allocation k d) (i : HighGood k d) : Finset (LowGood k) :=
-  Finset.univ.filter fun g => a (.inl g) = i
+  assignmentFiber (fun g => a (.inl g)) i
 
 private theorem fiber_sum {k d : ℕ} (a : Allocation k d) (i : HighGood k d)
     (f : Good k d → ℤ) :
     (∑ g ∈ assignmentFiber a i, f g) =
       (∑ g ∈ lows a i, f (.inl g)) +
       ∑ h : HighGood k d, if a (.inr h) = i then f (.inr h) else 0 := by
-  simp only [assignmentFiber, lows, Finset.sum_filter, Fintype.sum_sum_type]
+  simp only [lows, assignmentFiber, Finset.sum_filter, Fintype.sum_sum_type]
 
 private theorem fixed_fiber {k d : ℕ} (a : Allocation k d)
     (ha : ∀ h, a (.inr h) = h) (i : HighGood k d) (f : Good k d → ℤ) :
@@ -71,7 +71,7 @@ private theorem z_lows {k d : ℕ} (hk : 0 < k) (a : Allocation k d)
       ∃ t : Fin (2 * k), lows a (.inl j) = {Sum.inl t, Sum.inr (Sum.inl t)} := by
   apply (low_bundle_rigidity k hk _).mp
   have h := low_weight_fixed a ha hw (.inl j)
-  have hs : 17 * k * k ≤ 68 * k * k * k := by nlinarith [Nat.mul_le_mul_left (k * k) hk]
+  have hs := low_target_le k
   simp only [weight, Nat.cast_sub hs] at h
   push_cast at h
   have he : (∑ g ∈ lows a (.inl j), (lowWeight k g : ℤ)) = 17 * k * k := by
@@ -129,19 +129,19 @@ private theorem matched_outside_distinguished {k d : ℕ} (hk : 0 < k) (a : Allo
   · exact False.elim ((hd x).1 hx)
 
 private def xs {k d : ℕ} (a : Allocation k d) (i : HighGood k d) : Finset (Fin (2 * k)) :=
-  Finset.univ.filter fun j => a (.inl (.inl j)) = i
+  assignmentFiber (fun j => a (.inl (.inl j))) i
 
 private def ys {k d : ℕ} (a : Allocation k d) (i : HighGood k d) : Finset (Fin (2 * k)) :=
-  Finset.univ.filter fun j => a (.inl (.inr (.inl j))) = i
+  assignmentFiber (fun j => a (.inl (.inr (.inl j)))) i
 
 private def gs {k d : ℕ} (a : Allocation k d) (i : HighGood k d) : Finset (Fin k) :=
-  Finset.univ.filter fun j => a (.inl (.inr (.inr j))) = i
+  assignmentFiber (fun j => a (.inl (.inr (.inr j)))) i
 
 private theorem low_sum {k d : ℕ} (a : Allocation k d) (i : HighGood k d)
     (f : LowGood k → ℤ) :
     (∑ g ∈ lows a i, f g) = (∑ j ∈ xs a i, f (.inl j)) +
       (∑ j ∈ ys a i, f (.inr (.inl j))) + (∑ j ∈ gs a i, f (.inr (.inr j))) := by
-  simp only [lows, xs, ys, gs, Finset.sum_filter, Fintype.sum_sum_type]
+  simp only [lows, xs, ys, gs, assignmentFiber, Finset.sum_filter, Fintype.sum_sum_type]
   omega
 
 private theorem correction_fixed {k d : ℕ} (a : Allocation k d)
@@ -151,16 +151,15 @@ private theorem correction_fixed {k d : ℕ} (a : Allocation k d)
   rw [fixed_fiber a ha, low_sum]
   simp only [correction, Finset.sum_ite, Finset.sum_const_zero, zero_add,
     Finset.sum_const, nsmul_eq_mul, mul_neg, mul_one, add_zero]
-  have hx : (xs a i).filter (fun j => j ∉ S) = xs a i \ S := by ext; simp
   have hy : (ys a i).filter (fun j => j ∈ S) = ys a i ∩ S := by ext; simp
-  rw [hx, hy]
+  rw [Finset.filter_notMem_eq_sdiff, hy]
   ring
 
 private theorem sum_y {k : ℕ} (S : Finset (Fin (2 * k))) (hS : S.card = k)
     (hU : (∑ j ∈ S, k * (6 * k + j.val)) = 7 * k * k * k - k * k / 2) :
     (∑ j ∈ S, ((17 * k * k - k * (6 * k + j.val) : ℕ) : ℤ)) =
       17 * (k : ℤ) ^ 3 - ((7 * k * k * k - k * k / 2 : ℕ) : ℤ) := by
-  have he (j : Fin (2 * k)) : k * (6 * k + j.val) ≤ 17 * k * k := by nlinarith [j.isLt]
+  have he := x_weight_le_target k
   simp only [Nat.cast_sub (he _), Nat.cast_mul, Nat.cast_ofNat, Nat.cast_add,
     Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul]
   have hu : (∑ j ∈ S, (k : ℤ) * (6 * k + j.val)) = ((7 * k * k * k - k * k / 2 : ℕ) : ℤ) := by
@@ -228,21 +227,25 @@ private theorem distinguished_y_count {k d : ℕ} (hk : 0 < k) (a : Allocation k
         ((17 * k * k - k * (6 * k + j.val) : ℕ) : ℤ) else 0) =
       17 * (k : ℤ) * k * ((if a (.inl (.inr (.inl j))) = P k d then 1 else 0) +
         (if a (.inl (.inr (.inl j))) = Q k d then 1 else 0)) := by
-    have hx : k * (6 * k + j.val) ≤ 17 * k * k := by nlinarith [j.isLt]
-    have hh := hpair j
-    have hpq : P k d ≠ Q k d := by simp [P, Q]
-    rw [Nat.cast_sub hx]
+    have hm (i : HighGood k d) (w : ℤ) :
+        (if i = P k d then w else 0) + (if i = Q k d then w else 0) =
+          if i = P k d ∨ i = Q k d then w else 0 := by
+      by_cases hp : i = P k d
+      · have hq : i ≠ Q k d := by rw [hp]; simp [P, Q]
+        rw [ite_eq_left hp, ite_eq_right hq, ite_eq_left (Or.inl hp), add_zero]
+      · simp [hp]
+    rw [add_assoc _ (if a (.inl (.inr (.inl j))) = P k d then _ else _) _]
+    rw [hm, hm, hm, Nat.cast_sub (x_weight_le_target k j)]
     push_cast
-    by_cases hxp : a (.inl (.inl j)) = P k d <;>
-      by_cases hxq : a (.inl (.inl j)) = Q k d <;>
-      by_cases hyp : a (.inl (.inr (.inl j))) = P k d <;>
-      by_cases hyq : a (.inl (.inr (.inl j))) = Q k d <;>
-      simp_all
+    by_cases hy : a (.inl (.inr (.inl j))) = P k d ∨ a (.inl (.inr (.inl j))) = Q k d
+    · simp only [ite_eq_left ((hpair j).mpr hy), ite_eq_left hy]
+      ring
+    · simp only [ite_eq_right (fun hx => hy ((hpair j).mp hx)), ite_eq_right hy, add_zero, mul_zero]
   have hes := congrArg (fun f : Fin (2 * k) → ℤ => ∑ j, f j) (funext he)
   simp only [Finset.sum_add_distrib, ← Finset.mul_sum] at hes
   have hy (i : HighGood k d) :
       (∑ j : Fin (2 * k), if a (.inl (.inr (.inl j))) = i then (1 : ℤ) else 0) = (ys a i).card := by
-    simp [ys]
+    simp [ys, assignmentFiber]
   rw [hy, hy] at hes
   have hP := low_weight_fixed a ha hw (P k d)
   have hQ := low_weight_fixed a ha hw (Q k d)
@@ -253,7 +256,7 @@ private theorem distinguished_y_count {k d : ℕ} (hk : 0 < k) (a : Allocation k
   simp only [P, Q, weight, Fin.val_zero, Fin.val_one, ite_true, ite_false,
     Nat.one_ne_zero, Nat.cast_sub hu] at hP hQ
   push_cast at hP hQ
-  simp only [lowWeight, xs, ys, Finset.sum_filter] at hP hQ
+  simp only [lowWeight, xs, ys, assignmentFiber, Finset.sum_filter] at hP hQ
   push_cast at hP hQ
   have hg (i : HighGood k d) : (0 : ℤ) ≤ ∑ _j ∈ gs a i, (17 * k * k : ℕ) := by positivity
   have hgp := hg (P k d)
@@ -266,9 +269,8 @@ private theorem distinguished_y_count {k d : ℕ} (hk : 0 < k) (a : Allocation k
 
 private theorem sdiff_bound {α : Type*} [DecidableEq α] (S X Y : Finset α) :
     (S \ X).card ≤ (S \ (X ∪ Y)).card + Y.card := by
-  calc
-    _ ≤ ((S \ (X ∪ Y)) ∪ Y).card := Finset.card_le_card (by intro j hj; simp_all; tauto)
-    _ ≤ _ := Finset.card_union_le _ _
+  simpa only [sdiff_sdiff_left] using
+    (Finset.card_le_card_sdiff_add_card (s := S \ X) (t := Y))
 
 /-- The distance estimate for the reindexed, equal-weight allocation. -/
 private theorem allocation_label_distance {k d : ℕ} (hk : 0 < k) (a : Allocation k d)
@@ -307,8 +309,8 @@ private theorem allocation_label_distance {k d : ℕ} (hk : 0 < k) (a : Allocati
     intro j hj
     dsimp only [missing]
     have hm := matched_outside_distinguished hk a ha hw j
-    simp only [Finset.mem_sdiff, Finset.mem_union, xs, ys, Finset.mem_filter,
-      Finset.mem_univ, true_and, not_or] at hj ⊢
+    simp only [Finset.mem_sdiff, Finset.mem_union, xs, ys, mem_assignmentFiber,
+      not_or] at hj ⊢
     exact ⟨hj.1, fun hy => (hm.mpr (Or.inr hy)).elim hj.2.1 hj.2.2⟩
   have hs := sdiff_bound (S q) (xs a p) (xs a q)
   have hdist : (S q \ S p).card ≤ (S q \ xs a p).card + (xs a p \ S p).card := by
@@ -337,7 +339,7 @@ private theorem high_weight_lower (k d : ℕ) (hk : 0 < k) (h : HighGood k d) :
   have hk' : (1 : ℤ) ≤ k := by exact_mod_cast hk
   have hk2 : (k : ℤ) ^ 2 ≤ (k : ℤ) ^ 3 := by nlinarith [sq_nonneg (k : ℤ)]
   rcases h with j | j | j
-  · have hs : 17 * k * k ≤ 68 * k * k * k := by nlinarith [Nat.mul_le_mul_left (k * k) hk]
+  · have hs := low_target_le k
     simp only [weight, Nat.cast_sub hs]
     push_cast
     nlinarith

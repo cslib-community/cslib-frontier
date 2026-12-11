@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.FairDivision.Indivisible.Basic
-public import Mathlib.Data.Fintype.Fin
-public import Mathlib.Data.Finset.Powerset
+import Mathlib.Data.Fintype.Fin
+import Mathlib.Data.Finset.Powerset
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fin.VecNotation
 import Mathlib.Algebra.BigOperators.Fin
@@ -79,12 +79,6 @@ private theorem secondGroup_complement (a : Fin 11 → Fin 4) :
   generalize a g = j
   fin_cases j <;> simp
 
-private theorem group_sum (a : Fin 11 → Fin 4) {i j : Fin 4} (hne : i ≠ j)
-    (value : Fin 11 → ℕ) :
-    ∑ g ∈ assignmentFiber a i ∪ assignmentFiber a j, value g =
-      (∑ g ∈ assignmentFiber a i, value g) + ∑ g ∈ assignmentFiber a j, value g :=
-  Finset.sum_union ((BundleAllocation.ofAssignment a).pairwiseDisjoint hne)
-
 private theorem group_split (a : Fin 11 → Fin 4) {i j : Fin 4} (hne : i ≠ j)
     {P : Finset (Fin 11) → Prop} (hi : P (assignmentFiber a i)) (hj : P (assignmentFiber a j)) :
     ∃ u ∈ (assignmentFiber a i ∪ assignmentFiber a j).powerset,
@@ -93,9 +87,31 @@ private theorem group_split (a : Fin 11 → Fin 4) {i j : Fin 4} (hne : i ≠ j)
     (Finset.union_sdiff_cancel_left ((BundleAllocation.ofAssignment a).pairwiseDisjoint hne)).symm ▸
       hj⟩
 
+private def SplitsBy (P : Finset (Fin 11) → Prop) (s : Finset (Fin 11)) : Prop :=
+  ∃ u ∈ s.powerset, P u ∧ P (s \ u)
+
+private theorem allocation_splits (a : Fin 11 → Fin 4)
+    (P : Bool → Finset (Fin 11) → Prop)
+    (h : ∀ i : Fin 4, P (decide (2 ≤ i.val)) (assignmentFiber a i)) :
+    let s := assignmentFiber a 0 ∪ assignmentFiber a 1
+    SplitsBy (P false) s ∧ SplitsBy (P true) (Finset.univ \ s) := by
+  dsimp only
+  rw [secondGroup_complement]
+  exact ⟨group_split a (i := 0) (j := 1) (by decide) (h 0) (h 1),
+    group_split a (i := 2) (j := 3) (by decide) (h 2) (h 3)⟩
+
+private theorem sum_split (v : Fin 11 → ℕ) {u s : Finset (Fin 11)} (h : u ∈ s.powerset) :
+    (∑ g ∈ u, v g) + (∑ g ∈ s \ u, v g) = ∑ g ∈ s, v g := by
+  rw [Nat.add_comm, Finset.sum_sdiff (Finset.mem_powerset.mp h)]
+
+/-- The explicit MMS partitions in the source, as assignment functions. -/
+private def witness (t : Bool) : Fin 11 → Fin 4 :=
+  if t then ![1, 2, 3, 0, 1, 3, 0, 2, 3, 0, 1]
+  else ![0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3]
+
 namespace MMSImpossibility
 
-/-- The source's type-1 and type-2 valuations, respectively. -/
+/-- The source's additive valuations, with `false` for type 1 and `true` for type 2. -/
 @[expose] def itemValue (t : Bool) : Fin 11 → ℕ :=
   if t then ![1, 14, 5, 10, 1, 9, 6, 7, 7, 5, 19]
   else ![1, 17, 3, 10, 1, 10, 7, 7, 7, 3, 18]
@@ -124,9 +140,7 @@ private theorem split_value (t : Bool) (s : Finset (Fin 11)) :
   rw [Nat.add_comm, Finset.sum_sdiff (Finset.subset_univ s)]
   exact total t
 
-/-- A bundle can be divided into two bundles of value at least 21. -/
-private def Splits (t : Bool) (s : Finset (Fin 11)) : Prop :=
-  ∃ u ∈ s.powerset, 21 ≤ value t u ∧ 21 ≤ value t (s \ u)
+private abbrev Splits (t : Bool) := SplitsBy (fun b => 21 ≤ value t b)
 
 private instance (t : Bool) (s : Finset (Fin 11)) : Decidable (Splits t s) :=
   inferInstanceAs (Decidable (∃ u ∈ s.powerset,
@@ -144,14 +158,10 @@ private theorem split_certificate (s : Finset (Fin 11)) :
   obtain ⟨⟨high, low⟩, rfl⟩ := finProdFinEquiv.surjective mask
   exact blocks high low
 
-/-- The explicit MMS partitions in the source, as assignment functions. -/
-@[expose] def witness (t : Bool) : Allocation :=
-  if t then ![1, 2, 3, 0, 1, 3, 0, 2, 3, 0, 1]
-  else ![0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3]
-
 /-- Every cell in the corresponding witness partition has value exactly 21. -/
-theorem witness_value : ∀ t i, value t ((BundleAllocation.ofAssignment (witness t)).bundle i) =
-    21 := by decide
+private theorem witness_value : ∀ t i,
+    value t ((BundleAllocation.ofAssignment (witness t)).bundle i) =
+      21 := by decide
 
 private theorem allocation_total (t : Bool) (a : Allocation) :
     ∑ i, value t ((BundleAllocation.ofAssignment a).bundle i) = 84 := by
@@ -177,40 +187,29 @@ theorem unavoidable_loss (a : Allocation) :
     ∃ i, value (agentType i) ((BundleAllocation.ofAssignment a).bundle i) ≤ 20 := by
   by_contra! h
   let s := assignmentFiber a 0 ∪ assignmentFiber a 1
-  have hb (i : Fin 4) : 21 ≤ value (agentType i) (assignmentFiber a i) := Nat.succ_le_of_lt (h i)
-  have hs : value false s = value false (assignmentFiber a 0) +
-      value false (assignmentFiber a 1) :=
-    group_sum a (i := 0) (j := 1) (by decide) (itemValue false)
-  have hc : value true (Finset.univ \ s) = value true (assignmentFiber a 2) +
-      value true (assignmentFiber a 3) := by
-    rw [secondGroup_complement a]
-    exact group_sum a (i := 2) (j := 3) (by decide) (itemValue true)
-  have h0 := hb 0
-  have h1 := hb 1
-  have h2 := hb 2
-  have h3 := hb 3
-  change 21 ≤ value false (assignmentFiber a 0) at h0
-  change 21 ≤ value false (assignmentFiber a 1) at h1
-  change 21 ≤ value true (assignmentFiber a 2) at h2
-  change 21 ≤ value true (assignmentFiber a 3) at h3
-  have hfirst : 42 ≤ value false s := by omega
-  have hsecond : value true s ≤ 42 := by
-    have := split_value true s
+  have hsplit : Splits false s ∧ Splits true (Finset.univ \ s) :=
+    allocation_splits a (fun t b => 21 ≤ value t b) fun i => Nat.succ_le_of_lt (h i)
+  have hfirst : 42 ≤ value false s := by
+    obtain ⟨u, hu, h₁, h₂⟩ := hsplit.1
+    have hs := sum_split (itemValue false) hu
+    change value false u + value false (s \ u) = value false s at hs
     omega
-  apply split_certificate s hfirst hsecond
-  refine ⟨group_split a (i := 0) (j := 1) (by decide)
-    (P := fun b => 21 ≤ value false b) h0 h1, ?_⟩
-  rw [secondGroup_complement a]
-  exact group_split a (i := 2) (j := 3) (by decide)
-    (P := fun b => 21 ≤ value true b) h2 h3
+  have hsecond : value true s ≤ 42 := by
+    obtain ⟨u, hu, h₁, h₂⟩ := hsplit.2
+    have hs := sum_split (itemValue true) hu
+    change value true u + value true ((Finset.univ \ s) \ u) =
+      value true (Finset.univ \ s) at hs
+    have ht := split_value true s
+    omega
+  exact split_certificate s hfirst hsecond hsplit
 
 end MMSImpossibility
 
 namespace MMSChores
 
-open MMSImpossibility (Allocation witness agentType)
+open MMSImpossibility (Allocation agentType)
 
-/-- The source's type-1 and type-2 cost functions, respectively. -/
+/-- The source's additive costs, with `false` for type 1 and `true` for type 2. -/
 @[expose] def itemCost (t : Bool) : Fin 11 → ℕ :=
   if t then ![21, 45, 27, 39, 15, 39, 24, 45, 24, 27, 54]
   else ![19, 40, 31, 37, 16, 37, 25, 40, 25, 31, 59]
@@ -236,9 +235,7 @@ private theorem split_cost (t : Bool) (s : Finset (Fin 11)) :
   rw [Nat.add_comm, Finset.sum_sdiff (Finset.subset_univ s)]
   exact total t
 
-/-- A bundle can be divided into two bundles of cost at most 92. -/
-private def Splits (t : Bool) (s : Finset (Fin 11)) : Prop :=
-  ∃ u ∈ s.powerset, cost t u ≤ 92 ∧ cost t (s \ u) ≤ 92
+private abbrev Splits (t : Bool) := SplitsBy (fun b => cost t b ≤ 92)
 
 private instance (t : Bool) (s : Finset (Fin 11)) : Decidable (Splits t s) :=
   inferInstanceAs (Decidable (∃ u ∈ s.powerset,
@@ -257,8 +254,9 @@ private theorem split_certificate (s : Finset (Fin 11)) :
   exact blocks high low
 
 /-- Every cell in the corresponding witness partition has cost exactly 90. -/
-theorem witness_cost : ∀ t i, cost t ((BundleAllocation.ofAssignment (witness t)).bundle i) =
-    90 := by decide
+private theorem witness_cost : ∀ t i,
+    cost t ((BundleAllocation.ofAssignment (witness t)).bundle i) =
+      90 := by decide
 
 private theorem allocation_total (t : Bool) (a : Allocation) :
     ∑ i, cost t ((BundleAllocation.ofAssignment a).bundle i) = 360 := by
@@ -281,33 +279,21 @@ theorem unavoidable_loss (a : Allocation) :
     ∃ i, 93 ≤ cost (agentType i) ((BundleAllocation.ofAssignment a).bundle i) := by
   by_contra! h
   let s := assignmentFiber a 0 ∪ assignmentFiber a 1
-  have hb (i : Fin 4) : cost (agentType i) (assignmentFiber a i) ≤ 92 :=
-    Nat.le_of_lt_succ (h i)
-  have hs : cost false s = cost false (assignmentFiber a 0) +
-      cost false (assignmentFiber a 1) :=
-    group_sum a (i := 0) (j := 1) (by decide) (itemCost false)
-  have hc : cost true (Finset.univ \ s) = cost true (assignmentFiber a 2) +
-      cost true (assignmentFiber a 3) := by
-    rw [secondGroup_complement a]
-    exact group_sum a (i := 2) (j := 3) (by decide) (itemCost true)
-  have h0 := hb 0
-  have h1 := hb 1
-  have h2 := hb 2
-  have h3 := hb 3
-  change cost false (assignmentFiber a 0) ≤ 92 at h0
-  change cost false (assignmentFiber a 1) ≤ 92 at h1
-  change cost true (assignmentFiber a 2) ≤ 92 at h2
-  change cost true (assignmentFiber a 3) ≤ 92 at h3
-  have hfirst : cost false s ≤ 184 := by omega
-  have hsecond : 176 ≤ cost true s := by
-    have := split_cost true s
+  have hsplit : Splits false s ∧ Splits true (Finset.univ \ s) :=
+    allocation_splits a (fun t b => cost t b ≤ 92) fun i => Nat.le_of_lt_succ (h i)
+  have hfirst : cost false s ≤ 184 := by
+    obtain ⟨u, hu, h₁, h₂⟩ := hsplit.1
+    have hs := sum_split (itemCost false) hu
+    change cost false u + cost false (s \ u) = cost false s at hs
     omega
-  apply split_certificate s hfirst hsecond
-  refine ⟨group_split a (i := 0) (j := 1) (by decide)
-    (P := fun b => cost false b ≤ 92) h0 h1, ?_⟩
-  rw [secondGroup_complement a]
-  exact group_split a (i := 2) (j := 3) (by decide)
-    (P := fun b => cost true b ≤ 92) h2 h3
+  have hsecond : 176 ≤ cost true s := by
+    obtain ⟨u, hu, h₁, h₂⟩ := hsplit.2
+    have hs := sum_split (itemCost true) hu
+    change cost true u + cost true ((Finset.univ \ s) \ u) =
+      cost true (Finset.univ \ s) at hs
+    have ht := split_cost true s
+    omega
+  exact split_certificate s hfirst hsecond hsplit
 
 /-- Appendix B.2's minimum possible maximum cost is exactly 93. -/
 theorem allocation_cap_iff (c : ℕ) :
