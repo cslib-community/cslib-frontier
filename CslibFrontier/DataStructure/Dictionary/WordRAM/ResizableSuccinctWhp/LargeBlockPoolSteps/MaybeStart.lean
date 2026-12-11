@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolSteps.Frame
-import CslibFrontier.Foundations.Data.Nat.Div
-import CslibFrontier.Foundations.Logic.Function.UpdateKernel
 
 /-!
 # Job-Startup Preservation for `BlockPoolState`
