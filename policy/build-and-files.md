@@ -116,8 +116,10 @@ global axiom test leaf (`CslibFrontierTests.Axioms`) to full CI. It lists deferr
 modes can plan a library edit alongside ordinary prose or additions to the bibliography. Documentation-only
 checks need not invoke quick mode.
 
-`lake exe mk_all` regenerates `CslibFrontier.lean` after adding a file. New test files go in
-`CslibFrontierTests/`; the test library is built from a Lake glob, so there is no aggregator to update.
+`lake exe mk_all` regenerates `CslibFrontier.lean` after adding a file. Lake builds `CslibFrontierTests/`
+from a glob, so there is no aggregator to update; see
+[What belongs in CslibFrontierTests](#what-belongs-in-cslibfrontiertests) for which tests belong
+there.
 Newly added test files under `CslibFrontierTests/` must use
 `module` (unless opting out with `-- module: exempt (<reason>)` for intentional internal,
 metaprogramming or axiom tests per `CONTRIBUTING.md`) and `-- upstream: local-only (<reason>)`
@@ -126,6 +128,40 @@ Any test that reads a committed file with `include_str` records the committed fi
 hash in the test module (as in `CslibFrontierTests/KiCad/NetlistSubckt.lean`), rather than adding
 library-wide `needs` on `CslibFrontierTests` in `lakefile.toml` (which invalidates every test
 module's cache trace), so regenerating a fixture updates and rebuilds the test module.
+
+### What belongs in CslibFrontierTests
+
+Keep `CslibFrontierTests/` for tests that add independent value beyond library compilation:
+
+- **Permanent regression and CI-linked tests (keep in `CslibFrontierTests/`):**
+  - *Metaprogramming and automation:* tactics, macros, elaborators, custom commands
+    (`enc_structure`/`dec_structure`), and linters (`#guard_msgs`).
+  - *Executable semantics, encodings, and axioms:* concrete `decide` evaluations of executable
+    models (machines, circuits, netlists/KiCad), encoding-layout preservation equalities ("encoded
+    words unchanged"), [`CslibFrontierTests/Axioms.lean`](../CslibFrontierTests/Axioms.lean), and
+    reduced-axiom `#print axioms` guards.
+  - *Assumptions, manual examples, and temporary API clients:* assumption nonvacuity and
+    falsifiability tests linked from
+    [`manual/programs-crypto-and-probability/assumptions.md`](../manual/programs-crypto-and-probability/assumptions.md)
+    (`scripts/check_hardness_assumptions.py`), complete checked example clients referenced by the
+    Operator's Manual (`scripts/check_operator_manual.py`), and temporary `module` usability clients
+    where no library client exists yet
+    ([public surface](../CONTRIBUTING.md#public-surface-under-the-module-system)).
+- **Boundary and non-vacuity witnesses (not one file per PR):** Do not create a new per-module
+  `CslibFrontierTests/<Module>.lean` for ordinary mathematics or CS formalizations. Discharge
+  non-vacuity through downstream library theorems or constructions, an inline `private example` in
+  the defining library module (avoid `private instance`, which fails on non-classes and stays
+  local under `module`, and avoid unreferenced `private def`/`theorem`, which
+  `scripts/frontier_lint.py dead-code` rejects), or—when a standalone test is genuinely needed for
+  a leaf definition's subtle boundary—an entry in an existing subsystem test file.
+- **Retiring subsumed witnesses:** A standalone witness-only example may be deleted only when
+  downstream library theorems (such as constructions/upper bounds, separations/lower bounds, or
+  clients exhibiting concrete qualifying members) establish the *specific property* it checks: a
+  positive construction or upper bound does not subsume a negative/failing instance, boundary-guard
+  check (#11154, #12128, #12136), or assumption falsification test, and files linked by
+  `assumptions.md` or the Operator's Manual must not be deleted without updating those references.
+  Keep tactic/macro tests, bit-level encoding checks, and executable `decide` evaluations.
+- **Never add:** `#check`-only tests, bare `rfl` restatements, or 1-to-1 theorem-mirror test files.
 
 ## File rules
 
