@@ -545,7 +545,7 @@ theorem satisfiable_kneserColoringCNF_iff {n k c : ℕ} (hk : 1 ≤ k) (hn : 2 *
     have hle : c ≤ n - 2 * k + 1 := by omega
     exact SimpleGraph.not_kneserGraph_colorable hk hn (hc.mono hle)
   · intro hle
-    exact (SimpleGraph.kneserGraph_colorable hk hn).mono hle
+    exact (SimpleGraph.kneserGraph_colorable hn).mono hle
 
 /-- At the critical color count `n - 2 * k + 1`, `kneserColoringCNF` is unsatisfiable. -/
 theorem not_satisfiable_kneserColoringCNF {n k : ℕ} (hk : 1 ≤ k) (hn : 2 * k ≤ n) :

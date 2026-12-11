@@ -13,13 +13,16 @@ set_option linter.privateModule false
 
 /-! ### Kneser adjacency / irreflexivity boundaries and octahedral Tucker / Ky Fan witnesses -/
 
--- Concrete edge in Petersen graph `KG(5, 2)` and `k = 0` irreflexivity boundary `∅ ∉ Adj ∅`.
+-- Concrete edge in Petersen graph `KG(5, 2)` and `k = 0` boundary (`irreflexivity` & `colorable`).
 example :
     (SimpleGraph.kneserGraph 5 2).Adj
       ⟨{(0 : Fin 5), 1}, by decide⟩ ⟨{(2 : Fin 5), 3}, by decide⟩ ∧
-    ¬ (SimpleGraph.kneserGraph 3 0).Adj ⟨∅, rfl⟩ ⟨∅, rfl⟩ := by
+    ¬ (SimpleGraph.kneserGraph 3 0).Adj ⟨∅, rfl⟩ ⟨∅, rfl⟩ ∧
+    (SimpleGraph.kneserGraph 0 0).Colorable 2 ∧
+    (SimpleGraph.kneserGraph 3 0).Colorable 5 := by
   rw [SimpleGraph.kneserGraph_adj, SimpleGraph.kneserGraph_adj]
-  exact ⟨by decide, by simp⟩
+  exact ⟨by decide, by simp, SimpleGraph.kneserGraph_colorable (n := 0) (k := 0) (by omega),
+    SimpleGraph.kneserGraph_colorable (n := 3) (k := 0) (by omega)⟩
 
 -- Concrete `n = 2, s = 1` octahedral Tucker non-vacuity witness.
 example :
