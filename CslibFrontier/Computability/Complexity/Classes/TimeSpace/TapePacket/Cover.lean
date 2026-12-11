@@ -59,11 +59,7 @@ private theorem two_pow_le_card_of_choices {X Y : Type*} [Fintype X] [Nonempty X
       rintro ⟨i, x⟩ _ ⟨j, y⟩ _ h
       obtain ⟨rfl, rfl⟩ := hinj i j x y h
       rfl
-    have hpos : 0 < m ^ m := by
-      by_cases h : m = 0
-      · simp [h]
-      · exact Nat.pow_pos (Nat.pos_of_ne_zero h)
-    refine Nat.le_of_mul_le_mul_left ?_ hpos
+    refine Nat.le_of_mul_le_mul_left ?_ (Nat.pow_self_pos : 0 < m ^ m)
     rw [show (choices B).card = ∏ i, (slice B i).card from Fintype.card_piFinset _,
       mul_left_comm, ← mul_pow]
     calc
@@ -111,9 +107,8 @@ private theorem boxSteps (z : Fin d → Fin a) :
       · rw [List.sum_append, he, axisSum, sum_insert hi]
       · rw [List.length_append, List.length_replicate, card_insert_of_notMem hi, Nat.succ_mul]
         omega
-  have heq : (∑ i, Pi.single i (z i : ℤ) : Fin d → ℤ) = fun i => (z i : ℤ) := by
-    ext j
-    simp [Pi.single_apply]
+  have heq : (∑ i, Pi.single i (z i : ℤ) : Fin d → ℤ) = fun i => (z i : ℤ) :=
+    Finset.univ_sum_single (fun i => (z i : ℤ))
   simpa only [heq, card_univ, Fintype.card_fin] using h univ
 
 private def corner (i : Fin d) (a j : ℕ) : Fin d → ℤ :=
@@ -142,8 +137,10 @@ private theorem visitBoxes (i : Fin d) (f : Fin m → Fin d → Fin a) :
     · rw [List.sum_append, List.sum_append, List.sum_append, ← List.sum_neg,
         add_neg_cancel_right, he, axisSum, corner, corner, Nat.succ_mul, Nat.cast_add,
         Pi.single_add]
-    · simp only [List.length_append, List.length_map, List.length_replicate,
-        Nat.succ_mul, Nat.add_mul, Nat.one_mul, Nat.mul_assoc] at hl ⊢
+    · simp only [List.length_append, List.length_map, List.length_replicate]
+      rw [Nat.succ_mul m]
+      have hcost : (2 * d + 1) * a = 2 * (d * a) + a := by
+        rw [Nat.add_mul, Nat.one_mul, Nat.mul_assoc]
       omega
     · intro j
       induction j using Fin.lastCases with

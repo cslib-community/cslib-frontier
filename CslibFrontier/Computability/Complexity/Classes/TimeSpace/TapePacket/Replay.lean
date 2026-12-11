@@ -23,8 +23,8 @@ controller. No independence between tapes is assumed.
 For a fixed starting position, a descriptor has one trit per chunk, tape and coordinate.
 It describes changes of cube index, including the final change. In each chunk the packet
 has one slot per tape and point in a box of side `3 * b`. Repeated slots are harmless.
-`mem_packet` proves coverage. `sum_replay` expresses any observable of the final state as
-a sum of local contributions, one per descriptor, with exactly one passing equality test.
+`mem_packet` proves coverage and `exists_replay` factors the acceptance test and output.
+`sum_replay` expresses any final observable as a sum with one passing equality test.
 -/
 
 public section
@@ -188,19 +188,39 @@ private theorem fill_address (y : Fin n → ι → Fin d → Fin 3) (start : ι 
   rw [fill, dite_eq_left h]
   exact congrArg (tape i) h.choose_spec.choose_spec.symm
 
-/-- The sum over guesses needed for interpolation. A false guess contributes zero, even
-when replay using its arbitrary off-packet symbols changes subsequent addresses. -/
-private theorem sum_replay_aux [Fintype ι] [DecidableEq ι] {A : Type*} [AddCommMonoid A]
-    (hlocal : ∀ y i x, InPacket b (pos init) y i x → localTape y i x = tape i x)
-    (hstep : ∀ s a i j, (pos (next s a) i j - pos s i j).natAbs ≤ 1)
-    (out : σ → A) :
-    (∑ y, if describe n b (fun t => pos (run pos next init (localTape y) t)) = y then
-      out (run pos next init (localTape y) (n * b)) else 0) =
-    out (run pos next init tape (n * b)) := by
-  simp only [replay_iff pos next init tape localTape hlocal hstep]
-  rw [Fintype.sum_ite_eq]
-  exact congrArg out (run_agree pos next init tape localTape _ (hlocal _) hstep tape
-    rfl (.inl rfl) _ le_rfl)
+/-- A single family of packet functions works for all initial tapes. The function for
+the genuine descriptor returns the observable, and every other function returns the
+specified rejection value. Taking values in an option type separates failure from success. -/
+theorem exists_replay {A : Type*} (n b : ℕ) [DecidableEq (Fin n → ι → Fin d → Fin 3)]
+    (blank : Γ) (hstep : ∀ s a i j, (pos (next s a) i j - pos s i j).natAbs ≤ 1)
+    (out : σ → A) (reject : A) :
+    ∃ f : (Fin n → ι → Fin d → Fin 3) → (ι → Fin n → (Fin d → Fin (3 * b)) → Γ) → A,
+      ∀ (x : ι → (Fin d → ℤ) → Γ) y,
+        f y (fun i k u => x i (address b (pos init) y i k u)) =
+          if describe n b (fun t => pos (run pos next init x t)) = y then
+            out (run pos next init x (n * b)) else reject := by
+  refine ⟨fun y packet =>
+    let s := run pos next init (fill b (pos init) y blank packet)
+    if describe n b (fun t => pos (s t)) = y then out (s (n * b)) else reject, fun x y => ?_⟩
+  let aux := fun z : Fin n → ι → Fin d → Fin 3 =>
+    fill b (pos init) z blank (fun i k u => x i (address b (pos init) z i k u))
+  have haux : ∀ z i a, InPacket b (pos init) z i a → aux z i a = x i a :=
+    fun z => fill_address x z (pos init) blank
+  have hy := replay_iff pos next init x aux haux hstep y
+  change (if describe n b (fun t => pos (run pos next init (aux y) t)) = y then
+    out (run pos next init (aux y) (n * b)) else reject) = _
+  by_cases h : describe n b (fun t => pos (run pos next init x t)) = y
+  · rw [ite_eq_left (hy.mpr h), ite_eq_left h]
+    exact congrArg out (run_agree pos next init x aux y (haux y) hstep x h
+      (.inl rfl) _ (Nat.le_refl _))
+  · rw [ite_eq_right (fun he => h (hy.mp he)), ite_eq_right h]
+
+-- The site at -1 is the last point of cube -1. It also occurs in the next packet box.
+private example :
+    let start : Unit → Fin 1 → ℤ := fun _ _ => -1
+    let y : Fin 2 → Unit → Fin 1 → Fin 3 := fun _ _ _ => 2
+    address 2 start y () 0 (fun _ => 3) 0 = -1 ∧
+      address 2 start y () 1 (fun _ => 1) 0 = -1 := by decide
 
 /-- For every observable, there is a family of functions of the packet contents alone
 whose sum gives the observable on **every** initial tape. The addresses do not depend on
@@ -213,11 +233,8 @@ theorem sum_replay [Fintype ι] [DecidableEq ι] {A : Type*} [AddCommMonoid A]
       ∀ x : ι → (Fin d → ℤ) → Γ,
         (∑ y, f y (fun i k u => x i (address b (pos init) y i k u))) =
           out (run pos next init x (n * b)) := by
-  refine ⟨fun y packet =>
-    let s := run pos next init (fill b (pos init) y blank packet)
-    if describe n b (fun t => pos (s t)) = y then out (s (n * b)) else 0, fun x => ?_⟩
-  exact sum_replay_aux pos next init x
-    (fun y => fill b (pos init) y blank (fun i k u => x i (address b (pos init) y i k u)))
-    (fun y => fill_address x y (pos init) blank) hstep out
+  obtain ⟨f, hf⟩ := exists_replay pos next init n b blank hstep out 0
+  refine ⟨f, fun x => ?_⟩
+  simp only [hf x, Fintype.sum_ite_eq]
 
 end Cslib.TapePacket
