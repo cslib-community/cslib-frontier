@@ -135,7 +135,7 @@ structure Key where
 
 /-- The canonical form of a constraint: the normal form of `Cslib.Logic.PL.PBConstr.normalize`,
 computed with a hash map, its terms sorted by variable. -/
-def keyOf (c : PBConstr) : Key := Id.run do
+@[expose] def keyOf (c : PBConstr) : Key := Id.run do
   let mut idx : Std.HashMap ℕ ℕ := {}
   let mut lin : Array (ℕ × ℤ) := #[]
   let mut d : ℤ := c.degree
@@ -155,7 +155,7 @@ def keyOf (c : PBConstr) : Key := Id.run do
 
 /-- `Cslib.Logic.PL.VeriPB.Elab.keyOf` of a constraint of the parser (`Parse.constr`), whose terms
 have positive coefficients on distinct variables: its terms sorted by variable. -/
-def keyOfParsed (c : PBConstr) : Key :=
+@[expose] def keyOfParsed (c : PBConstr) : Key :=
   ⟨(c.terms.toArray.map fun t => (⟨termVar t, termPos t, t.1⟩ : KTerm)).qsort
     fun a b => a.var < b.var, c.degree⟩
 
@@ -494,19 +494,19 @@ addition merges them, cancelling opposite literals, and the other rules map or f
 /-- `Cslib.Logic.PL.PBConstr.normalize` of a constraint of the parser (`Parse.constr`), in linear
 time: its terms have positive coefficients on distinct variables, and then the normal form is the
 terms reversed, with the same degree. -/
-def normalizeParsed (c : PBConstr) : PBConstr := ⟨c.terms.reverse, c.degree⟩
+@[expose] def normalizeParsed (c : PBConstr) : PBConstr := ⟨c.terms.reverse, c.degree⟩
 
 /-- `Cslib.Logic.PL.PBConstr.negate` of a constraint of the parser, in linear time
 (`Cslib.Logic.PL.VeriPB.Elab.normalizeParsed`). -/
-def negateParsed (c : PBConstr) : PBConstr :=
+@[expose] def negateParsed (c : PBConstr) : PBConstr :=
   ⟨c.terms.reverse.map fun t => (t.1, Std.Sat.Literal.negate t.2), coeffSum c.terms + 1 - c.degree⟩
 
 /-- The literal axiom `ℓ ≥ 0` (`Cslib.Logic.PL.PBConstr.litAxiom`), in canonical form. -/
-def litKey (l : Literal ℕ) : Key := ⟨#[⟨l.1, l.2, 1⟩], 0⟩
+@[expose] def litKey (l : Literal ℕ) : Key := ⟨#[⟨l.1, l.2, 1⟩], 0⟩
 
 /-- Merge the sorted terms of `x` from `i` and `y` from `j` into `out`, adding to `dec` what the
 degree loses where opposite literals cancel: `a x + b ¬x = (a - b) x + b` for `a ≥ b`. -/
-private def mergeTerms (x y : Array KTerm) (i j : ℕ) (out : Array KTerm) (dec : ℕ) :
+@[expose] def mergeTerms (x y : Array KTerm) (i j : ℕ) (out : Array KTerm) (dec : ℕ) :
     Array KTerm × ℕ :=
   if h : i < x.size then
     if h' : j < y.size then
@@ -527,31 +527,31 @@ private def mergeTerms (x y : Array KTerm) (i j : ℕ) (out : Array KTerm) (dec 
 termination_by x.size - i + (y.size - j)
 
 /-- Addition, as `Cslib.Logic.PL.PBConstr.add`. -/
-def fadd (c d : Key) : Key :=
+@[expose] def fadd (c d : Key) : Key :=
   let (ts, dec) := mergeTerms c.terms d.terms 0 0 (.mkEmpty (c.terms.size + d.terms.size)) 0
   ⟨ts, c.degree + d.degree - dec⟩
 
 /-- Multiplication, as `Cslib.Logic.PL.PBConstr.mul`. -/
-def fmul (c : Key) (k : ℕ) : Key :=
+@[expose] def fmul (c : Key) (k : ℕ) : Key :=
   if k = 0 then ⟨#[], 0⟩ else ⟨c.terms.map fun t => { t with coeff := k * t.coeff }, k * c.degree⟩
 
 /-- Division by `k > 0`, as `Cslib.Logic.PL.PBConstr.div`. -/
-def fdiv (c : Key) (k : ℕ) : Key :=
+@[expose] def fdiv (c : Key) (k : ℕ) : Key :=
   ⟨c.terms.map fun t => { t with coeff := ceilDiv t.coeff k }, ceilDiv c.degree k⟩
 
 /-- Saturation, as `Cslib.Logic.PL.PBConstr.saturate`. -/
-def fsat (c : Key) : Key :=
+@[expose] def fsat (c : Key) : Key :=
   if c.degree = 0 then ⟨#[], 0⟩
   else if c.terms.all (·.coeff ≤ c.degree) then c
   else ⟨c.terms.map fun t => if t.coeff ≤ c.degree then t else { t with coeff := c.degree },
     c.degree⟩
 
 /-- Weakening, as `Cslib.Logic.PL.PBConstr.weaken`. -/
-def fweaken (c : Key) (v : ℕ) : Key :=
+@[expose] def fweaken (c : Key) (v : ℕ) : Key :=
   ⟨c.terms.filter (·.var != v), c.degree - (c.terms.filter (·.var == v)).foldl (· + ·.coeff) 0⟩
 
 /-- The constraint is a contradiction: its coefficients sum to less than its degree. -/
-def Key.isContradiction (c : Key) : Bool := c.terms.foldl (· + ·.coeff) 0 < c.degree
+@[expose] def Key.isContradiction (c : Key) : Bool := c.terms.foldl (· + ·.coeff) 0 < c.degree
 
 /-- An operand of a `pol` step during elaboration: its constraint, as the kernel computes it up to
 the order of terms, in canonical form, and the kernel operations that push it. -/

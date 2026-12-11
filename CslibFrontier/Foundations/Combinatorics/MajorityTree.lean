@@ -337,11 +337,13 @@ If `(11/8) ^ m₁ * ε ≥ 1/4`, some majority tree of depth `m₂` over majorit
 is right at every `x ∈ S`: the inner trees raise the advantage to `1/4` and then push the error
 below `1/6`, and the outer tree is `exists_forall_majTree_eq_of_sum`. -/
 theorem exists_forall_majTree_majTree_eq {X : Type*} (hw : ∀ ω, 0 ≤ w ω) (hw1 : ∑ ω, w ω = 1)
-    (S : Finset X) (val : X → Ω → α) (target : X → α) {ε : ℝ} (hε : 0 ≤ ε)
+    (S : Finset X) (val : X → Ω → α) (target : X → α) {ε : ℝ}
     (h : ∀ x ∈ S, ∑ ω with val x ω ≠ target x, w ω ≤ 1 / 2 - ε)
     {m₁ m₂ : ℕ} (hm₁ : 1 / 4 ≤ (11 / 8) ^ m₁ * ε) (hS : #S ≤ 2 ^ (2 ^ m₂)) :
     ∃ V : Fin (3 ^ m₂) → Fin (3 ^ (m₁ + 1)) → Ω,
       ∀ x ∈ S, majTree m₂ (fun i => majTree (m₁ + 1) (val x ∘ V i)) = target x := by
+  have hε : 0 ≤ ε :=
+    nonneg_of_mul_nonneg_right (by linarith : (0 : ℝ) ≤ (11 / 8) ^ m₁ * ε) (by positivity)
   have hw' (U : Fin (3 ^ (m₁ + 1)) → Ω) : 0 ≤ ∏ i, w (U i) := prod_nonneg fun i _ => hw _
   have hw1' : ∑ U : Fin (3 ^ (m₁ + 1)) → Ω, ∏ i, w (U i) = 1 := by
     rw [← Fintype.sum_pow, hw1, one_pow]

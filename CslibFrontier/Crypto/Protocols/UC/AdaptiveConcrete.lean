@@ -55,6 +55,8 @@ surfaces (`ℕ → ℕ → ℝ≥0`), aligned with `CslibFrontier.Crypto.Protoco
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.adaptiveRouter_isBounded`: wrapping any `AdaptiveProtocol` in
+  `adaptiveRouter` adds zero call overhead.
 * `Cslib.Crypto.Protocols.UC.compAdaptiveSim_indistinguishableWithin`: concrete black-box
   dummy-to-general adaptive UC compiler under `AdaptiveEnvWithin` using `ucAbsorbBound` and
   `ucCompSimBound`.
@@ -128,6 +130,31 @@ private theorem adaptiveAbsorbAdversary_withinCalls_at
     (hA : (A.machine κ).IsBounded qA) (hZ : AdaptiveEnvWithin κ qZ test) :
     AdaptiveEnvWithin κ (ucAbsorbBound qZ qA) (adaptiveAbsorbTest A test) :=
   Machine.isQueryBounded_link (Machine.isBounded_liftRight _ hA) hZ
+
+/-- Wrapping any `AdaptiveProtocol` in `adaptiveRouter` adds zero call overhead: initial
+corruptions, snapshot recording, `.status`, and `.corrupt` are pure operations. -/
+theorem adaptiveRouter_isBounded (mode : CorruptionMode)
+    (P : AdaptiveProtocol n In Out NetQ NetR View) (κ : ℕ) (C₀ : Finset (Fin n)) {b : ℕ}
+    (hM : (P.machine κ).IsBounded b) : (adaptiveRouter mode P κ C₀).IsBounded b := by
+  have hpure {α : Type} (x : α) :
+      OracleComp.IsQueryBounded (pure x : ProbOracleComp OracleSpec.empty α) b :=
+    (OracleComp.IsCostBounded.pure x 0).mono (Nat.zero_le b)
+  refine ⟨(hM.1.bind fun _ => .pure _ 0).mono (by simp), fun q s => ?_⟩
+  rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | nq)
+  · dsimp only [adaptiveRouter, StateT.run]
+    split_ifs
+    · exact hpure _
+    · exact ((hM.2 (.inl (i, x)) s.inner).bind fun _ => .pure _ 0).mono (by simp)
+  · exact hpure _
+  · dsimp only [adaptiveRouter, StateT.run]
+    split_ifs
+    · exact ((hM.2 (.inl (i, x)) s.inner).bind fun _ => .pure _ 0).mono (by simp)
+    · exact hpure _
+  · cases mode <;> dsimp only [adaptiveRouter, StateT.run]
+    · split_ifs <;> exact hpure _
+    · exact hpure _
+  · dsimp only [adaptiveRouter, StateT.run]
+    exact ((hM.2 (.inr nq) s.inner).bind fun _ => .pure _ 0).mono (by simp)
 
 /-! ### Direct concrete `Game.IndistinguishableWithin` adaptive transfers and composition -/
 

@@ -717,12 +717,24 @@ theorem runWith_encodeOracle_eq_wordOracle_of_queriesSatisfy {ι α σ : Type} {
       ProbOracleComp.runWith (I.toOracleCodec.wordOracle oracle) program s := by
   rw [I.runWith_encodeOracle_eq_wordOracle_normalizeRequests, I.normalizeRequests_eq_self h]
 
+/-- Canonical-request normalization preserves cost budgets when every normalized request costs at
+most the original request and private sample costs `coinCost` are preserved. -/
+theorem isCostBounded_normalizeRequests {ι α : Type} {E : ι → Type} (I : WordInterface E)
+    {coinCost : ℕ → ℕ} {cost cost' : I.Channel × List Bool → ℕ}
+    (hcost : ∀ cw, cost' (cw.1, I.requestNormalize cw.1 cw.2) ≤ cost cw)
+    {program : WordOracleComp I.Channel α} {n : ℕ}
+    (h : OracleComp.IsCostBounded (Sum.elim coinCost cost) program n) :
+    OracleComp.IsCostBounded (Sum.elim coinCost cost') (I.normalizeRequests program) n :=
+  ProbOracleComp.isCostBounded_simulate
+    (fun cw => (OracleComp.IsCostBounded.query (cost := Sum.elim coinCost cost')
+      (Sum.inr (cw.1, I.requestNormalize cw.1 cw.2))).mono (hcost cw)) h
+
 /-- Canonical-request normalization preserves external query budgets. -/
 theorem isQueryBounded_normalizeRequests {ι α : Type} {E : ι → Type}
     (I : WordInterface E) {program : WordOracleComp I.Channel α} {n : ℕ}
     (h : program.IsQueryBounded n) :
     (I.normalizeRequests program).IsQueryBounded n :=
-  h.simulate fun cw => ProbOracleComp.IsQueryBounded.query (cw.1, I.requestNormalize cw.1 cw.2)
+  I.isCostBounded_normalizeRequests (fun _ => le_rfl) h
 
 /-- Canonical-request normalization preserves uniform strict oracle PPT for arbitrary word
 adversaries, with no extra reply-length assumption: a polynomial-time realizing machine running for
