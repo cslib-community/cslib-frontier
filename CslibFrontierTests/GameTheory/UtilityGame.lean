@@ -403,12 +403,13 @@ example :
     norm_num [ElasticRoutingGame.nonMonotoneWitness]
   have hu1_1 : ElasticRoutingGame.nonMonotoneWitness.utility 1 s₁ = 0 :=
     ElasticRoutingGame.nonMonotoneWitness.utility_of_eq_none hs1_1
-  refine ⟨hu1_0, hu1_1, ?_, ?_, ?_⟩
-  · rw [ElasticRoutingGame.toUtilityGame_profileValue, ElasticRoutingGame.socialValue_def,
+  have hprof1 : ElasticRoutingGame.nonMonotoneWitness.toUtilityGame.profileValue s₁ = 1 := by
+    rw [ElasticRoutingGame.toUtilityGame_profileValue, ElasticRoutingGame.socialValue_def,
       sum_profileSet, Fin.sum_univ_two, Fintype.sum_unique,
       show (default : Unit) = () from rfl, ElasticRoutingGame.setLoad_profileSet, hload1,
       hs1_0, hs1_1, Option.elim_some, Option.elim_none]
     norm_num [ElasticRoutingGame.nonMonotoneWitness]
+  refine ⟨hu1_0, hu1_1, hprof1, ?_, ?_⟩
   · rw [ElasticRoutingGame.toCostGame_cost, hu1_0]
   · rw [CostGame.socialCost, Fin.sum_univ_two, ElasticRoutingGame.toCostGame_cost,
       ElasticRoutingGame.toCostGame_cost, hu1_0, hu1_1]
@@ -444,16 +445,18 @@ example :
     rw [ElasticRoutingGame.nonMonotoneWitness.utility_of_eq_some hs2_1, hres 1,
       Finset.sum_singleton, hload2]
     norm_num [ElasticRoutingGame.nonMonotoneWitness]
-  refine ⟨?_, ?_, ?_⟩
-  · rw [ElasticRoutingGame.potential_def, Fintype.sum_unique,
+  have hpot1 : ElasticRoutingGame.nonMonotoneWitness.potential s₁ = -1 := by
+    rw [ElasticRoutingGame.potential_def, Fintype.sum_unique,
       show (default : Unit) = () from rfl, hload1, Finset.sum_range_one, Fin.sum_univ_two,
       hs1_0, hs1_1, Option.elim_some, Option.elim_none]
     norm_num [ElasticRoutingGame.nonMonotoneWitness]
-  · rw [ElasticRoutingGame.potential_def, Fintype.sum_unique,
+  have hpot2 : ElasticRoutingGame.nonMonotoneWitness.potential s₂ = -1 := by
+    rw [ElasticRoutingGame.potential_def, Fintype.sum_unique,
       show (default : Unit) = () from rfl, hload2, show Finset.range 2 = {0, 1} from rfl,
       Finset.sum_pair (by decide), Fin.sum_univ_two, hs2_0, hs2_1, Option.elim_some,
       Option.elim_some]
     norm_num [ElasticRoutingGame.nonMonotoneWitness]
+  refine ⟨hpot1, hpot2, ?_⟩
   · rw [ElasticRoutingGame.nonMonotoneWitness.toCostGame_eq, isPureNash_toCostGame_iff]
     intro i a
     cases a with
