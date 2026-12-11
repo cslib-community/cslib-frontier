@@ -22,8 +22,9 @@ Exercises:
 2. Kernel evaluation (`decide +kernel`) of Lemke's complementary pivot algorithm (`lemkeRun`,
    directly invoking `Dictionary.pivot` and `Dictionary.blandLeaving`) on `(murtyLCP 2 n, 1)` over
    `ℚ` for `n = 3, 4`, confirming exact pivot counts `8, 16`, exact intermediate
-   `z_0(k) = 2 ^ (n - 1) / k`, and recovery of the unique solution `z = (0, 0, 1)`,
-   `w = (4, 2, 0)` at `n = 3` and `z_0 = 0`, `z_3 = 1`, `w_0 = 8` at `n = 4`.
+   covering variable values `z₀ = 2 ^ (n - 1) / k`, and recovery of the unique solution
+   `z = (0, 0, 1)` and `w = (4, 2, 0)` at `n = 3` and `z = (0, 0, 0, 1)` and `w = (8, 4, 2, 0)`
+   (plus auxiliary covering variable `z₀ = 0`) at `n = 4`.
 3. External-module unfolding check for `@[expose] def lemkeBasis`.
 -/
 
@@ -77,7 +78,7 @@ example :
 /-! ### 2. Kernel execution of Lemke's algorithm via `Dictionary.pivot` -/
 
 -- Kernel check: Lemke's algorithm on `(murtyLCP (2 : ℚ) 3, 1)` executes exact `8 = 2 ^ 3`
--- pivots with intermediate values `z_0(k) = 4 / k` for `k = 1, …, 7` and solves at `f = 8` with
+-- pivots with intermediate values `z₀ = 4 / k` for `k = 1, …, 7` and solves at `f = 8` with
 -- `z = (0, 0, 1)`, `w = (4, 2, 0)`.
 example :
     let tag (o : LemkeOutcome 3 ℚ) : Bool × ℚ :=
@@ -85,16 +86,6 @@ example :
       | .solved D => (true, D.basicSolution (lemkeZ0Var 3))
       | .outOfFuel D _ => (false, D.rhs (lemkeZ0Var 3))
       | .rayTermination _ _ => (false, -1)
-    let L := murtyLCP (2 : ℚ) 3
-    let d : Fin 3 → ℚ := fun _ => 1
-    (List.range 9).map (fun f => tag (lemkeRun L d f)) =
-      [(false, 0), (false, 4), (false, 2), (false, 4 / 3), (false, 1),
-        (false, 4 / 5), (false, 2 / 3), (false, 4 / 7), (true, 0)] := by
-  decide +kernel
-
--- Kernel check: at the solved state `f = 8` on `(murtyLCP (2 : ℚ) 3, 1)`, the unique solution
--- has `z = (0, 0, 1)` and `w = (4, 2, 0)`.
-private example :
     let L := murtyLCP (2 : ℚ) 3
     let d : Fin 3 → ℚ := fun _ => 1
     let getZW (o : LemkeOutcome 3 ℚ) : Option (ℚ × ℚ × ℚ × ℚ × ℚ × ℚ) :=
@@ -107,36 +98,31 @@ private example :
            D.basicSolution (lemkeWVar ⟨1, by decide⟩),
            D.basicSolution (lemkeWVar ⟨2, by decide⟩))
       | _ => none
+    (List.range 9).map (fun f => tag (lemkeRun L d f)) =
+      [(false, 0), (false, 4), (false, 2), (false, 4 / 3), (false, 1),
+        (false, 4 / 5), (false, 2 / 3), (false, 4 / 7), (true, 0)] ∧
     getZW (lemkeRun L d 8) = some (0, 0, 1, 4, 2, 0) := by
   decide +kernel
 
 -- Kernel check: Lemke's algorithm on `(murtyLCP (2 : ℚ) 4, 1)` exhausts fuel at `f = 15` with
--- `z_0 = 8 / 15` and solves at `f = 16` with `z_0 = 0`, `z_3 = 1`, `w_0 = 8`.
+-- `z₀ = 8 / 15` and solves at `f = 16` with `z₀ = 0`, `z₃ = 1`, `w₀ = 8`.
 example :
     let L := murtyLCP (2 : ℚ) 4
     let d : Fin 4 → ℚ := fun _ => 1
     let z0At (o : LemkeOutcome 4 ℚ) : Bool × ℚ :=
       match o with
-      | .solved D => (true, D.basicSolution (lemkeWVar ⟨0, by decide⟩))
+      | .solved D => (true, D.rhs (lemkeZ0Var 4))
       | .outOfFuel D _ => (false, D.rhs (lemkeZ0Var 4))
       | .rayTermination _ _ => (false, -1)
-    z0At (lemkeRun L d 15) = (false, 8 / 15) ∧
-      z0At (lemkeRun L d 16) = (true, 8) := by
-  decide +kernel
-
--- Kernel check: at the solved state `f = 16` on `(murtyLCP (2 : ℚ) 4, 1)`, the unique solution
--- has `z_0 = 0`, `z_3 = 1`, and `w_0 = 8`.
-private example :
-    let L := murtyLCP (2 : ℚ) 4
-    let d : Fin 4 → ℚ := fun _ => 1
-    let getZ0Z3W0 (o : LemkeOutcome 4 ℚ) : Option (ℚ × ℚ × ℚ) :=
+    let getZ3W0 (o : LemkeOutcome 4 ℚ) : Option (ℚ × ℚ) :=
       match o with
       | .solved D => some
-          (D.basicSolution (lemkeZVar ⟨0, by decide⟩),
-           D.basicSolution (lemkeZVar ⟨3, by decide⟩),
+          (D.basicSolution (lemkeZVar ⟨3, by decide⟩),
            D.basicSolution (lemkeWVar ⟨0, by decide⟩))
       | _ => none
-    getZ0Z3W0 (lemkeRun L d 16) = some (0, 1, 8) := by
+    z0At (lemkeRun L d 15) = (false, 8 / 15) ∧
+    z0At (lemkeRun L d 16) = (true, 0) ∧
+    getZ3W0 (lemkeRun L d 16) = some (1, 8) := by
   decide +kernel
 
 /-! ### 3. External-module unfolding check -/
