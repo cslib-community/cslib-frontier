@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.MacWilliams
 public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.SelfDual
 public import Mathlib.Algebra.Field.Rat
-public import Mathlib.Data.Rat.Defs
 import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.GleasonEngine
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -56,6 +55,9 @@ importing `Real`.
 * `Cslib.Code.MacWilliamsGleason.gleason_typeIII`: Gleason's theorem for Type III ternary self-dual
   codes (`4 ∣ n`, weights divisible by `3`, unique representation in `ℤ[ψ_4, φ_{12}]` and
   `ℚ[ψ_4, φ_{12}]`).
+
+## Extremal realizations
+
 * `Cslib.Code.MacWilliamsGleason.isTypeII_and_weightEnum_extHamming8`: `extHamming8` is Type II
   with homogeneous weight enumerator `gleasonPsi8`.
 * `Cslib.Code.MacWilliamsGleason.isSelfDual_and_weightEnum_tetracode4`: `tetracode4` is self-dual
@@ -220,7 +222,7 @@ theorem gleason_typeI {n : ℕ} (C : Submodule (ZMod 2) (Fin n → ZMod 2)) [Dec
   have hpoly := (selfDual_macwPoly C hC).left
   have hcard2 : (Fintype.card (ZMod 2) : ℤ) = 2 := by decide
   rw [hcard2, ZMod.card 2] at hpoly
-  have hex_raw := (gleason_exists_unified 2 2 4 2 2 (by decide) (by decide) (by decide)
+  have hex_raw := (gleason_exists_unified 2 2 4 2 2 (by decide) (by decide)
     psi2P psi2P_deg
     (fun w hw => by
       by_cases hw2 : w = 0 ∨ w = 2
@@ -232,7 +234,7 @@ theorem gleason_typeI {n : ℕ} (C : Submodule (ZMod 2) (Fin n → ZMod 2)) [Dec
       rw [Polynomial.coeff_zero_eq_eval_zero]
       simp [psi2P])
     macwPoly_psi2 (by decide) macwPoly_phi8
-    (Or.inr ⟨rfl, even_two, dvd_refl 2, le_refl 2, by decide⟩)
+    (Or.inr ⟨rfl, even_two, dvd_refl 2, by decide⟩)
     m (weightPoly C)
     (fun w hw => coeff_weightPoly_gt C w (by omega))
     (fun w hw => dvd_of_coeff_weightPoly_ne_zero C
@@ -331,7 +333,7 @@ private theorem typeII_gleason_step (m : ℕ) (C : Submodule (ZMod 2) (Fin (8 * 
     rw [pow_mul]
     norm_num
   rw [hpow16] at hpoly
-  have ⟨hex_raw, hsmall⟩ := gleason_exists_unified 2 8 3 4 16 (by decide) (by decide) (by decide)
+  have ⟨hex_raw, hsmall⟩ := gleason_exists_unified 2 8 3 4 16 (by decide) (by decide)
     psi8P psi8P_deg
     (fun w hw => by
       by_cases hw4 : w = 0 ∨ w = 4 ∨ w = 8
@@ -345,7 +347,7 @@ private theorem typeII_gleason_step (m : ℕ) (C : Submodule (ZMod 2) (Fin (8 * 
       rw [Polynomial.coeff_zero_eq_eval_zero]
       simp [psi8P])
     macwPoly_psi8 (by decide) macwPoly_phi24
-    (Or.inr ⟨rfl, ⟨2, rfl⟩, ⟨2, rfl⟩, by decide, by decide⟩)
+    (Or.inr ⟨rfl, ⟨2, rfl⟩, ⟨2, rfl⟩, by decide⟩)
     m (weightPoly C)
     (coeff_weightPoly_gt C)
     (fun _ hw => dvd_of_coeff_weightPoly_ne_zero C hC.right hw)
@@ -413,15 +415,17 @@ private theorem macwPoly_psi4 : Polynomial.C (9 : ℤ) * psi4P = macwPoly 3 4 ps
   simp
   ring
 
+private theorem phi12_hom :
+    homog (4 * 3) (Polynomial.X ^ 3 * (1 - Polynomial.X ^ 3) ^ 3) = gleasonPhi12 := by
+  rw [homog_phi_gen (by decide)]
+  unfold gleasonPhi12
+  simp
+
 private theorem macwPoly_phi12 :
     Polynomial.C ((9 ^ 3 : ℕ) : ℤ) * (Polynomial.X ^ 3 * (1 - Polynomial.X ^ 3) ^ 3) =
       macwPoly 3 (4 * 3) (Polynomial.X ^ 3 * (1 - Polynomial.X ^ 3) ^ 3) := by
   refine macwPoly_of_bivariate 3 ((9 ^ 3 : ℕ) : ℤ) 12 (coeff_phi_gen_gt (by decide)) ?_
-  have hhom : homog (4 * 3) (Polynomial.X ^ 3 * (1 - Polynomial.X ^ 3) ^ 3) = gleasonPhi12 := by
-    rw [homog_phi_gen (by decide)]
-    unfold gleasonPhi12
-    simp
-  rw [hhom]
+  rw [phi12_hom]
   set X := (MvPolynomial.X 0 : MvPolynomial (Fin 2) ℤ)
   set Y := (MvPolynomial.X 1 : MvPolynomial (Fin 2) ℤ)
   have hsubst :
@@ -449,11 +453,6 @@ private theorem typeIII_gleason_step (m : ℕ) (C : Submodule (ZMod 3) (Fin (4 *
     fun c hc => three_dvd_weight_of_selfDual_zmod3 C hC hc
   have h2k : 2 * Module.finrank (ZMod 3) C = 4 * m := finrank_selfDual_two_mul C hC
   have hfin : Module.finrank (ZMod 3) C = 2 * m := by omega
-  have hphi12_hom : homog (4 * 3) (Polynomial.X ^ 3 * (1 - Polynomial.X ^ 3) ^ 3) =
-      gleasonPhi12 := by
-    rw [homog_phi_gen (by decide)]
-    unfold gleasonPhi12
-    simp
   have hpoly := (selfDual_macwPoly C hC).left
   have hcard3 : (Fintype.card (ZMod 3) : ℤ) = 3 := by decide
   rw [hcard3, ZMod.card 3, hfin] at hpoly
@@ -461,7 +460,7 @@ private theorem typeIII_gleason_step (m : ℕ) (C : Submodule (ZMod 3) (Fin (4 *
     rw [pow_mul]
     norm_num
   rw [hpow9] at hpoly
-  have ⟨hex_raw, hsmall⟩ := gleason_exists_unified 3 4 3 3 9 (by decide) (by decide) (by decide)
+  have ⟨hex_raw, hsmall⟩ := gleason_exists_unified 3 4 3 3 9 (by decide) (by decide)
     psi4P psi4P_deg
     (fun w hw => by
       by_cases hw3 : w = 0 ∨ w = 3
@@ -479,7 +478,7 @@ private theorem typeIII_gleason_step (m : ℕ) (C : Submodule (ZMod 3) (Fin (4 *
     (coeff_weightPoly_gt C)
     (fun _ hw => dvd_of_coeff_weightPoly_ne_zero C hdiv3 hw)
     hpoly
-  rw [psi4P_hom, hphi12_hom, ← homWeightEnum_eq_homog] at hex_raw
+  rw [psi4P_hom, phi12_hom, ← homWeightEnum_eq_homog] at hex_raw
   exact ⟨hex_raw, hsmall⟩
 
 /-- Gleason's theorem for Type III ternary self-dual codes (Gleason 1970/1971): `4 ∣ n`, every

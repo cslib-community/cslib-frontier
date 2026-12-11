@@ -69,17 +69,21 @@ focused submodules:
 * `Cslib.Code.MacWilliamsGleason.gleason_typeI`
 * `Cslib.Code.MacWilliamsGleason.gleason_typeII`
 * `Cslib.Code.MacWilliamsGleason.gleason_typeIII`
-* `Cslib.Code.MacWilliamsGleason.isTypeII_and_weightEnum_extHamming8`
-* `Cslib.Code.MacWilliamsGleason.isSelfDual_and_weightEnum_tetracode4`
 * `Cslib.Code.MacWilliamsGleason.mallows_sloane_typeII_minWeight_le`
 * `Cslib.Code.MacWilliamsGleason.mallows_sloane_typeI_minWeight_le`
 * `Cslib.Code.MacWilliamsGleason.mallows_sloane_typeIII_minWeight_le`
 
+## Extremal realizations
+
+* `Cslib.Code.MacWilliamsGleason.isTypeII_and_weightEnum_extHamming8`
+* `Cslib.Code.MacWilliamsGleason.isSelfDual_and_weightEnum_tetracode4`
+
 ## Implementation notes
 
-Every submodule enforces `assert_not_exists Real` so that all definitions and proofs remain purely
-algebraic over `ℕ`, `ℤ`, and `ℚ`. Downstream consumers may import either this umbrella module or
-any individual submodule directly.
+The submodule DAG is acyclic (`MacWilliams` → `PlessAndDelsarte` → `MDS`, and
+`MacWilliams` → `SelfDual` → `GleasonEngine` → `Gleason` → `MallowsSloane`), and every module
+enforces `assert_not_exists Real` so that all constructions stay purely algebraic over finite
+fields, cyclotomic quotient rings `AdjoinRoot`, `ℤ`, and `ℚ`.
 
 ## References
 

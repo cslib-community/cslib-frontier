@@ -25,8 +25,8 @@ import Mathlib.Algebra.Polynomial.Degree.Defs
 import Mathlib.Algebra.Polynomial.Derivative
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.Algebra.Polynomial.Eval.Defs
+import Mathlib.Algebra.Polynomial.Expand
 import Mathlib.Algebra.Ring.GeomSum
-import Mathlib.Data.Nat.Prime.Defs
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Data.Rat.Defs
 import Mathlib.Order.Interval.Finset.Nat
@@ -441,6 +441,14 @@ private noncomputable def extremalW (m r α : ℕ) (ψ : Polynomial ℚ) (c : �
   ∑ b ∈ range (m / r + 1),
     Polynomial.C (c b) * ψ ^ (m - r * b) * (Polynomial.X * (1 - Polynomial.X) ^ α) ^ b
 
+private theorem extremalW_coeff_zero {m r α : ℕ} {ψ : Polynomial ℚ} (hψ0 : ψ.coeff 0 = 1)
+    (c : ℕ → ℚ) : (extremalW m r α ψ c).coeff 0 = c 0 := by
+  rw [Polynomial.coeff_zero_eq_eval_zero, extremalW, Polynomial.eval_finsetSum,
+    Finset.sum_range_succ']
+  have hψ_ev0 : ψ.eval 0 = 1 := by rw [← Polynomial.coeff_zero_eq_eval_zero, hψ0]
+  rw [Finset.sum_eq_zero fun _ _ => by simp, zero_add]
+  simp [hψ_ev0]
+
 /-- Truncation congruence modulo `X^(m / r + 2)` relating the Lagrange-inversion expansion `W` to
 `invΨ^m + W_{μ + 1} X^{μ + 1}`. -/
 private theorem extremal_congMod_W {m r α : ℕ} (ψ : Polynomial ℚ) (hψ0 : ψ.coeff 0 = 1)
@@ -480,18 +488,7 @@ private theorem extremal_congMod_W {m r α : ℕ} (ψ : Polynomial ℚ) (hψ0 : 
       (congMod_mul (congMod_refl N (Polynomial.C (c b))) (congMod_pow hψ_inv (m - r * b)))
       (congMod_refl N (u ^ b))
   -- Right side: `W ≡ 1 + W_{μ + 1} X^{μ + 1} (mod X^N)` because coefficients `1, …, μ` vanish.
-  have hW0 : W.coeff 0 = 1 := by
-    rw [Polynomial.coeff_zero_eq_eval_zero]
-    dsimp only [W, extremalW]
-    rw [Polynomial.eval_finsetSum, Finset.sum_range_succ']
-    have hφ0 : φ.eval 0 = 0 := by simp [φ]
-    have hψ_ev0 : ψ.eval 0 = 1 := by rw [← Polynomial.coeff_zero_eq_eval_zero, hψ0]
-    have htail :
-        ∑ k ∈ range μ,
-            (Polynomial.C (c (k + 1)) * ψ ^ (m - r * (k + 1)) * φ ^ (k + 1)).eval 0 = 0 :=
-      Finset.sum_eq_zero fun k _ => by simp [hφ0]
-    rw [htail, zero_add]
-    simp [hc0, hψ_ev0]
+  have hW0 : W.coeff 0 = 1 := by rw [extremalW_coeff_zero hψ0 c, hc0]
   have hW_trunc : CongMod N W (1 + Polynomial.C (W.coeff (μ + 1)) * Polynomial.X ^ (μ + 1)) := by
     rw [congMod_iff_coeff]
     intro j hj
@@ -541,11 +538,9 @@ private theorem extremal_coeff_pos {m r α : ℕ} (hm : 1 ≤ m) (hr : 1 ≤ r) 
       rwa [Polynomial.derivative_add] at hd)
     (congMod_refl (μ + 1) (h ^ (μ + 1)))
   have hS_inv : CongMod (μ + 1) ((1 - Polynomial.X) * S) 1 := ⟨-1, by
-    calc (1 - Polynomial.X) * S - 1 = -((Polynomial.X - 1) * S) - 1 := by ring
-      _ = -(Polynomial.X ^ (μ + 1) - 1) - 1 := by
-          dsimp only [S]
-          rw [mul_geom_sum]
-      _ = Polynomial.X ^ (μ + 1) * (-1) := by ring⟩
+    have hneg : (1 - Polynomial.X) * S = -((Polynomial.X - 1) * S) := by ring
+    rw [hneg, mul_geom_sum]
+    ring⟩
   have hgh : CongMod (μ + 1) (g * h) 1 := by
     have hprod : g * h = ((1 - Polynomial.X) * S) ^ α * (ψ * invΨ) ^ r := by
       simp only [g, h, mul_pow]
@@ -553,33 +548,24 @@ private theorem extremal_coeff_pos {m r α : ℕ} (hm : 1 ≤ m) (hr : 1 ≤ r) 
     rw [hprod]
     simpa using congMod_mul (congMod_pow hS_inv α) (congMod_pow (congMod_mono (by omega) hψ_inv) r)
   have hh0 : (h ^ (μ + 1)).coeff 0 = 1 := by
-    have hS0 : S.eval 0 = 1 := by
-      dsimp only [S]
-      rw [Polynomial.eval_finsetSum, Finset.sum_range_succ',
-        Finset.sum_eq_zero fun k _ => by simp [Polynomial.eval_pow, zero_pow (Nat.succ_ne_zero k)],
-        zero_add]
-      simp
-    have hψ_ev0 : ψ.eval 0 = 1 := by rw [← Polynomial.coeff_zero_eq_eval_zero, hψ0]
+    have hS0 : S.coeff 0 = 1 := by
+      simpa [Polynomial.mul_coeff_zero] using
+        (congMod_iff_coeff (μ + 1) _ _).mp hS_inv 0 (Nat.succ_pos μ)
     rw [Polynomial.coeff_zero_eq_eval_zero]
-    simp [h, hS0, hψ_ev0]
+    simp [h, ← Polynomial.coeff_zero_eq_eval_zero, hS0, hψ0]
   -- Evaluate the two right-hand terms at `[X^μ]`, while the left-hand side vanishes by Lagrange.
   have hrhs_second :
       (Polynomial.derivative (Polynomial.C (W.coeff (μ + 1)) * Polynomial.X ^ (μ + 1)) *
         h ^ (μ + 1)).coeff μ = W.coeff (μ + 1) * ((μ : ℚ) + 1) := by
-    have hreorder :
-        Polynomial.C (W.coeff (μ + 1) * ((μ + 1 : ℕ) : ℚ)) * Polynomial.X ^ μ * h ^ (μ + 1) =
-          Polynomial.X ^ μ *
-            (Polynomial.C (W.coeff (μ + 1) * ((μ + 1 : ℕ) : ℚ)) * h ^ (μ + 1)) := by
-      ring
-    rw [Polynomial.derivative_C_mul, Polynomial.derivative_pow, Polynomial.derivative_X,
-      Nat.add_sub_cancel, mul_one, ← mul_assoc, ← Polynomial.C_mul, hreorder,
+    rw [Polynomial.derivative_C_mul, Polynomial.derivative_X_pow, Nat.add_sub_cancel,
+      mul_assoc, mul_assoc, Polynomial.coeff_C_mul, Polynomial.coeff_C_mul,
       Polynomial.coeff_X_pow_mul']
     simp [hh0]
   set e := r - 1 - m % r
-  have hm_mod_lt : m % r < r := Nat.mod_lt m hr
-  have hm_div_mod : r * μ + m % r = m := Nat.div_add_mod m r
   have hexp_r : (m + 1) + e = r * (μ + 1) := by
-    have hr_mul : r * (μ + 1) = r * μ + r := by ring
+    have : m % r < r := Nat.mod_lt m hr
+    have : r * μ + m % r = m := Nat.div_add_mod m r
+    have : r * (μ + 1) = r * μ + r := by ring
     dsimp [e]
     omega
   have hrhs_first : (Polynomial.derivative (invΨ ^ m) * h ^ (μ + 1)).coeff μ =
@@ -597,9 +583,9 @@ private theorem extremal_coeff_pos {m r α : ℕ} (hm : 1 ≤ m) (hr : 1 ≤ r) 
     rw [lagrange_lhs_coeff_zero hgh c, add_mul, Polynomial.coeff_add, hrhs_first,
       hrhs_second] at hcoeff
     linarith
-  have hK : 1 ≤ α * (μ + 1) := Nat.mul_pos hα (Nat.succ_pos μ)
   have hpos := mul_pos (Nat.cast_pos.mpr (by omega : 0 < m))
-    (extremal_pos_term_pos (μ := μ) (e := e) hK hψ0 hψ_nonneg hψ1)
+    (extremal_pos_term_pos (μ := μ) (e := e) (Nat.mul_pos hα (Nat.succ_pos μ))
+      hψ0 hψ_nonneg hψ1)
   exact (mul_pos_iff_of_pos_right (by positivity : (0 : ℚ) < (μ : ℚ) + 1)).mp (hbalance ▸ hpos)
 
 /-! ### Mallows–Sloane extremal minimum-weight bounds -/
@@ -635,37 +621,6 @@ private theorem exists_codeword_of_weightCount_pos {w : ℕ} (C : Submodule F (F
   exact ⟨c, hcC, hc0, hcw⟩
 
 end MinWeightExtraction
-
-private noncomputable def substPow (s : ℕ) : Polynomial ℚ →+* Polynomial ℚ :=
-  Polynomial.eval₂RingHom Polynomial.C (Polynomial.X ^ s)
-
-private theorem substPow_X (s : ℕ) : substPow s Polynomial.X = Polynomial.X ^ s := by
-  simp [substPow]
-
-private theorem coeff_substPow_mul {s : ℕ} (hs : 1 ≤ s) (p : Polynomial ℚ) (j : ℕ) :
-    (substPow s p).coeff (s * j) = p.coeff j := by
-  conv_lhs => rw [Polynomial.as_sum_range p]
-  rw [map_sum, Polynomial.finsetSum_coeff]
-  have hterm (i : ℕ) :
-      (substPow s (Polynomial.monomial i (p.coeff i))).coeff (s * j) =
-        if s * j = s * i then p.coeff i else 0 := by
-    simp [substPow, ← pow_mul, Polynomial.coeff_X_pow]
-  simp_rw [hterm]
-  rcases le_or_gt j p.natDegree with hj | hj
-  · rw [Finset.sum_eq_single j]
-    · simp
-    · intro i _ hij
-      have hne : s * j ≠ s * i := fun h => hij.symm ((Nat.mul_right_inj (by omega)).mp h)
-      rw [ite_eq_right hne]
-    · intro hj_mem
-      exact absurd (Finset.mem_range.mpr (by omega)) hj_mem
-  · rw [Polynomial.coeff_eq_zero_of_natDegree_lt hj]
-    refine Finset.sum_eq_zero fun i hi => ?_
-    have hi_lt : i < p.natDegree + 1 := Finset.mem_range.mp hi
-    have hne : s * j ≠ s * i := fun h => by
-      have hij : j = i := (Nat.mul_right_inj (by omega)).mp h
-      omega
-    rw [ite_eq_right hne]
 
 private noncomputable def homEv : MvPolynomial (Fin 2) ℤ →+* Polynomial (Polynomial ℚ) :=
   MvPolynomial.eval₂Hom (Int.castRingHom (Polynomial (Polynomial ℚ)))
@@ -711,11 +666,12 @@ private theorem coeff_homEv_homWeightEnum {F : Type u} [CommRing F] [Fintype F] 
 
 private theorem homEv_aeval_monomial_coeff {d r s : ℕ} (ψ_mv φ_mv : MvPolynomial (Fin 2) ℤ)
     (ψ_t φ_t : Polynomial ℚ) (v : Fin 2 →₀ ℕ) (a : ℤ) (N : ℕ)
-    (hψ_ev : homEv ψ_mv = Polynomial.C (substPow s ψ_t) * Polynomial.X ^ d)
-    (hφ_ev : homEv φ_mv = Polynomial.C (substPow s φ_t) * Polynomial.X ^ (d * r)) :
+    (hψ_ev : homEv ψ_mv = Polynomial.C (Polynomial.expand ℚ s ψ_t) * Polynomial.X ^ d)
+    (hφ_ev : homEv φ_mv = Polynomial.C (Polynomial.expand ℚ s φ_t) * Polynomial.X ^ (d * r)) :
     (homEv ((MvPolynomial.aeval ![ψ_mv, φ_mv]) (MvPolynomial.monomial v a))).coeff N =
       if N = d * v 0 + d * r * v 1 then
-        Polynomial.C (a : ℚ) * (substPow s ψ_t) ^ v 0 * (substPow s φ_t) ^ v 1
+        Polynomial.C (a : ℚ) * (Polynomial.expand ℚ s ψ_t) ^ v 0 *
+          (Polynomial.expand ℚ s φ_t) ^ v 1
       else 0 := by
   have hv_prod : (v.prod fun n e => MvPolynomial.X n ^ e : MvPolynomial (Fin 2) ℤ) =
       MvPolynomial.X 0 ^ v 0 * MvPolynomial.X 1 ^ v 1 := by
@@ -723,7 +679,8 @@ private theorem homEv_aeval_monomial_coeff {d r s : ℕ} (ψ_mv φ_mv : MvPolyno
       Fin.prod_univ_two]
   have hgather :
       homEv ((MvPolynomial.aeval ![ψ_mv, φ_mv]) (MvPolynomial.monomial v a)) =
-        Polynomial.C (Polynomial.C (a : ℚ) * substPow s ψ_t ^ v 0 * substPow s φ_t ^ v 1) *
+        Polynomial.C (Polynomial.C (a : ℚ) * Polynomial.expand ℚ s ψ_t ^ v 0 *
+            Polynomial.expand ℚ s φ_t ^ v 1) *
           Polynomial.X ^ (d * v 0 + d * r * v 1) := by
     rw [MvPolynomial.monomial_eq, hv_prod]
     simp [hψ_ev, hφ_ev, mul_pow, pow_add, pow_mul]
@@ -732,10 +689,10 @@ private theorem homEv_aeval_monomial_coeff {d r s : ℕ} (ψ_mv φ_mv : MvPolyno
 
 private theorem coeff_homEv_aeval_gleason {d m r s : ℕ} (hd : 1 ≤ d) (hr : 1 ≤ r)
     (ψ_mv φ_mv P : MvPolynomial (Fin 2) ℤ) (ψ_t φ_t : Polynomial ℚ)
-    (hψ_ev : homEv ψ_mv = Polynomial.C (substPow s ψ_t) * Polynomial.X ^ d)
-    (hφ_ev : homEv φ_mv = Polynomial.C (substPow s φ_t) * Polynomial.X ^ (d * r)) :
+    (hψ_ev : homEv ψ_mv = Polynomial.C (Polynomial.expand ℚ s ψ_t) * Polynomial.X ^ d)
+    (hφ_ev : homEv φ_mv = Polynomial.C (Polynomial.expand ℚ s φ_t) * Polynomial.X ^ (d * r)) :
     (homEv (MvPolynomial.aeval ![ψ_mv, φ_mv] P)).coeff (d * m) =
-      substPow s
+      Polynomial.expand ℚ s
         (∑ b ∈ range (m / r + 1),
           Polynomial.C (P.coeff (Finsupp.equivFunOnFinite.symm ![m - r * b, b]) : ℚ) *
             ψ_t ^ (m - r * b) * φ_t ^ b) := by
@@ -750,14 +707,14 @@ private theorem coeff_homEv_aeval_gleason {d m r s : ℕ} (hd : 1 ≤ d) (hr : 1
   have hidx0 (b) : idx b 0 = m - r * b := rfl
   have hidx1 (b) : idx b 1 = b := rfl
   have hrhs_expand :
-      substPow s
+      Polynomial.expand ℚ s
           (∑ b ∈ range (m / r + 1),
             Polynomial.C (P.coeff (idx b) : ℚ) * ψ_t ^ (m - r * b) * φ_t ^ b) =
         ∑ b ∈ (range (m / r + 1)).filter (fun b => idx b ∈ P.support),
           Polynomial.C (P.coeff (idx b) : ℚ) *
-            (substPow s ψ_t) ^ (m - r * b) * (substPow s φ_t) ^ b := by
+            (Polynomial.expand ℚ s ψ_t) ^ (m - r * b) * (Polynomial.expand ℚ s φ_t) ^ b := by
     rw [map_sum]
-    simp only [substPow, map_mul, map_pow, Polynomial.coe_eval₂RingHom, Polynomial.eval₂_C]
+    simp only [map_mul, map_pow, Polynomial.expand_C]
     rw [Finset.sum_filter]
     refine Finset.sum_congr rfl fun b _ => ?_
     split_ifs with hmem
@@ -800,27 +757,27 @@ private theorem minWeight_le_of_gleason {F : Type u} [CommRing F] [Fintype F] [D
     (hP : homWeightEnum C = MvPolynomial.aeval ![ψ_mv, φ_mv] P)
     (ψ_t : Polynomial ℚ) (hψ0 : ψ_t.coeff 0 = 1) (hψ_nonneg : ∀ j, 0 ≤ ψ_t.coeff j)
     (hψ1 : 0 < ψ_t.coeff 1)
-    (hψ_ev : homEv ψ_mv = Polynomial.C (substPow s ψ_t) * Polynomial.X ^ d)
+    (hψ_ev : homEv ψ_mv = Polynomial.C (Polynomial.expand ℚ s ψ_t) * Polynomial.X ^ d)
     (hφ_ev :
       homEv φ_mv =
-        Polynomial.C (substPow s (Polynomial.X * (1 - Polynomial.X) ^ α)) *
+        Polynomial.C (Polynomial.expand ℚ s (Polynomial.X * (1 - Polynomial.X) ^ α)) *
           Polynomial.X ^ (d * r)) :
     ∃ c ∈ C, c ≠ 0 ∧ vecHammingWeight c ≤ s * (m / r + 1) := by
   set φ_t : Polynomial ℚ := Polynomial.X * (1 - Polynomial.X) ^ α
   set coeffFn : ℕ → ℚ := fun b =>
     (P.coeff (Finsupp.equivFunOnFinite.symm ![m - r * b, b]) : ℚ)
   set W_t : Polynomial ℚ := extremalW m r α ψ_t coeffFn
-  -- Match the degree-`n` coefficient of `homEv (homWeightEnum C)` with `substPow s W_t`.
+  -- Match the degree-`n` coefficient of `homEv (homWeightEnum C)` with `expand ℚ s W_t`.
   have hpoly_eq :
       ∑ w ∈ range (n + 1), Polynomial.C (weightCount C w : ℚ) * Polynomial.X ^ w =
-        substPow s W_t := by
+        Polynomial.expand ℚ s W_t := by
     have h1 := congrArg (fun Q => (homEv Q).coeff n) hP
     rw [coeff_homEv_homWeightEnum C] at h1
     dsimp only [W_t, extremalW]
     rw [h1, hn, coeff_homEv_aeval_gleason hd hr ψ_mv φ_mv P ψ_t φ_t hψ_ev hφ_ev]
   have hWt_coeff : ∀ j, s * j ≤ n → W_t.coeff j = (weightCount C (s * j) : ℚ) := by
     intro j hsj
-    rw [← coeff_substPow_mul hs W_t j, ← hpoly_eq, Polynomial.finsetSum_coeff,
+    rw [← Polynomial.coeff_expand_mul' hs W_t j, ← hpoly_eq, Polynomial.finsetSum_coeff,
       Finset.sum_eq_single (s * j)]
     · rw [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow]
       simp
@@ -833,20 +790,8 @@ private theorem minWeight_le_of_gleason {F : Type u} [CommRing F] [Fintype F] [D
       exact absurd (Finset.mem_range.mpr (by omega)) hmem
   -- Constant term `W_t(0) = A_0(C) = 1` determines `coeffFn 0 = 1`.
   have hc0 : coeffFn 0 = 1 := by
-    have hW0_wt : W_t.coeff 0 = 1 := by
-      rw [hWt_coeff 0 (by simp), Nat.mul_zero, weightCount_zero C]
-      norm_num
-    rw [Polynomial.coeff_zero_eq_eval_zero] at hW0_wt
-    dsimp only [W_t, extremalW] at hW0_wt
-    rw [Polynomial.eval_finsetSum, Finset.sum_range_succ'] at hW0_wt
-    have hφ0 : φ_t.eval 0 = 0 := by simp [φ_t]
-    have hψ_ev0 : ψ_t.eval 0 = 1 := by rw [← Polynomial.coeff_zero_eq_eval_zero, hψ0]
-    have htail :
-        ∑ k ∈ range (m / r),
-            (Polynomial.C (coeffFn (k + 1)) * ψ_t ^ (m - r * (k + 1)) * φ_t ^ (k + 1)).eval 0 =
-          0 := Finset.sum_eq_zero fun _ _ => by simp [hφ0]
-    rw [htail, zero_add] at hW0_wt
-    simpa [hψ_ev0] using hW0_wt
+    rw [← extremalW_coeff_zero hψ0 coeffFn, hWt_coeff 0 (by simp), Nat.mul_zero, weightCount_zero C]
+    norm_num
   -- If no nonzero codeword has weight `≤ s * (m / r + 1)`, `extremal_coeff_pos` forces one.
   by_cases hex : ∃ c ∈ C, c ≠ 0 ∧ vecHammingWeight c ≤ s * (m / r + 1)
   · exact hex
@@ -880,11 +825,11 @@ private theorem mallows_sloane_from_quad {F : Type u} [CommRing F] [Fintype F] [
     (hP : homWeightEnum C = MvPolynomial.aeval ![ψ_mv, φ_mv] P)
     {a b : ℚ} (ha : 0 < a) (hb : 0 ≤ b)
     (hψ_ev : homEv ψ_mv =
-      Polynomial.C (substPow s
+      Polynomial.C (Polynomial.expand ℚ s
           (1 + Polynomial.C a * Polynomial.X + Polynomial.C b * Polynomial.X ^ 2)) *
         Polynomial.X ^ d)
     (hφ_ev : homEv φ_mv =
-      Polynomial.C (substPow s (Polynomial.X * (1 - Polynomial.X) ^ α)) *
+      Polynomial.C (Polynomial.expand ℚ s (Polynomial.X * (1 - Polynomial.X) ^ α)) *
         Polynomial.X ^ (d * r)) :
     ∃ c ∈ C, c ≠ 0 ∧ vecHammingWeight c ≤ s * (d * m / (d * r)) + s := by
   have hdiv : d * m / (d * r) = m / r := Nat.mul_div_mul_left m r hd
@@ -913,9 +858,9 @@ theorem mallows_sloane_typeII_minWeight_le {n : ℕ} (hn : 8 ≤ n)
   refine mallows_sloane_from_quad (d := 8) (r := 3) (s := 4) (α := 4)
     (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) C gleasonPsi8 gleasonPhi24
     P hP (a := 14) (b := 1) (by norm_num) (by norm_num) ?_ ?_
-  · simp [homEv, gleasonPsi8, substPow_X, map_ofNat]
+  · simp [homEv, gleasonPsi8, map_ofNat]
     ring
-  · simp [homEv, gleasonPhi24, substPow_X]
+  · simp [homEv, gleasonPhi24]
     ring
 
 /-- Mallows–Sloane extremal minimum-weight bound for Type I binary self-dual codes
@@ -929,9 +874,9 @@ theorem mallows_sloane_typeI_minWeight_le {n : ℕ} (hn : 2 ≤ n)
   refine mallows_sloane_from_quad (d := 2) (r := 4) (s := 2) (α := 2)
     (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) C gleasonPsi2 gleasonPhi8
     P hP (a := 1) (b := 0) (by norm_num) (by norm_num) ?_ ?_
-  · simp [homEv, gleasonPsi2, substPow_X]
+  · simp [homEv, gleasonPsi2]
     ring
-  · simp [homEv, gleasonPhi8, substPow_X]
+  · simp [homEv, gleasonPhi8]
     ring
 
 /-- Mallows–Sloane extremal minimum-weight bound for Type III ternary self-dual codes
@@ -945,9 +890,9 @@ theorem mallows_sloane_typeIII_minWeight_le {n : ℕ} (hn : 4 ≤ n)
   refine mallows_sloane_from_quad (d := 4) (r := 3) (s := 3) (α := 3)
     (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) C gleasonPsi4 gleasonPhi12
     P hP (a := 8) (b := 0) (by norm_num) (by norm_num) ?_ ?_
-  · simp [homEv, gleasonPsi4, substPow_X, map_ofNat]
+  · simp [homEv, gleasonPsi4, map_ofNat]
     ring
-  · simp [homEv, gleasonPhi12, substPow_X]
+  · simp [homEv, gleasonPhi12]
     ring
 
 end Cslib.Code.MacWilliamsGleason

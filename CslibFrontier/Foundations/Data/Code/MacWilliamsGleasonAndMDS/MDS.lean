@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.PlessAndDels
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.Basic
 import Mathlib.Algebra.Polynomial.Coeff
@@ -50,7 +51,7 @@ and finite fields without importing `Real`:
 ## Main definitions
 
 * `Cslib.Code.MacWilliamsGleason.IsMDSCode`: Maximum Distance Separable (Singleton-attaining) code.
-* `Cslib.Code.MacWilliamsGleason.reedSolomonSubmodule`: `[n, k, n - k + 1]_q` Reed–Solomon code.
+* `Cslib.Code.MacWilliamsGleason.reedSolomonSubmodule`: evaluation Reed–Solomon linear code.
 
 ## Main results
 
@@ -92,8 +93,8 @@ attains the Singleton bound `n + 1 ≤ finrank F C + vecHammingWeight c` [Single
     (C : Submodule F (Fin n → F)) : Prop :=
   ∀ c ∈ C, c ≠ 0 → n + 1 ≤ Module.finrank F C + vecHammingWeight c
 
-/-- Explicit `[n, k, n - k + 1]_q` Reed–Solomon linear code on `n` distinct evaluation points
-`pts : Fin n ↪ F`. -/
+/-- Evaluation Reed–Solomon linear code on `n` distinct evaluation points `pts : Fin n ↪ F`
+(of dimension `k` and MDS whenever `k ≤ n`). -/
 @[expose] def reedSolomonSubmodule {F : Type u} [Field F] {n : ℕ}
     (pts : Fin n ↪ F) (k : ℕ) : Submodule F (Fin n → F) :=
   Submodule.span F (Set.range fun j : Fin k => fun i : Fin n => pts i ^ j.val)
@@ -166,12 +167,7 @@ private theorem isMDSCode_orthoDualCode_of_isMDSCode {C : Submodule F (Fin n →
       rcases mem_insert.mp hiS with rfl | hiS'
       · exact hci hci₀0
       · exact hci (hcS i hiS')
-    have hle_n : W.card + (insert i₀ S).card ≤ n := by
-      calc
-        W.card + (insert i₀ S).card = (W ∪ insert i₀ S).card :=
-          (card_union_of_disjoint hdisjW).symm
-        _ ≤ (univ : Finset (Fin n)).card := card_le_card (subset_univ _)
-        _ = n := by simp
+    have hle_n : W.card + (insert i₀ S).card ≤ n := by finset_card
     rw [card_insert_of_notMem hi₀_notMem_S, hS_card] at hle_n
     have hW_eq : W.card = vecHammingWeight c := rfl
     omega
@@ -213,30 +209,18 @@ private theorem sum_alternating_choose_mul_choose {s t : ℕ} (hts : t ≤ s) :
     ∑ r ∈ Icc t s, (-1 : ℤ) ^ (r - t) * (s.choose r : ℤ) * (r.choose t : ℤ) =
       if s = t then 1 else 0 := by
   have hbij :
-      ∑ j ∈ range (s - t + 1),
-          (-1 : ℤ) ^ j * ((s.choose t : ℤ) * ((s - t).choose j : ℤ)) =
-        ∑ r ∈ Icc t s, (-1 : ℤ) ^ (r - t) * (s.choose r : ℤ) * (r.choose t : ℤ) := by
-    refine sum_bij (fun j _ => t + j) ?_ ?_ ?_ ?_
-    · intro j hj
-      have hj' := mem_range.mp hj
-      exact mem_Icc.mpr ⟨by omega, by omega⟩
-    · intro j₁ _ j₂ _ heq
-      omega
-    · intro r hr
-      obtain ⟨hrt, hrs⟩ := mem_Icc.mp hr
-      exact ⟨r - t, mem_range.mpr (by omega), by omega⟩
-    · intro j hj
-      have hj' := mem_range.mp hj
-      have hrt : t ≤ t + j := by omega
-      have hrs : t + j ≤ s := by omega
-      have hsub : t + j - t = j := by omega
-      have hcm := Nat.choose_mul (n := s) hrt
-      rw [hsub] at hcm ⊢
-      have hcm_int :
-          ((s.choose (t + j) : ℤ) * ((t + j).choose t : ℤ)) =
-            (s.choose t : ℤ) * ((s - t).choose j : ℤ) := by exact_mod_cast hcm
-      rw [mul_assoc, hcm_int]
-  rw [← hbij]
+      ∑ r ∈ Icc t s, (-1 : ℤ) ^ (r - t) * (s.choose r : ℤ) * (r.choose t : ℤ) =
+        ∑ j ∈ range (s - t + 1),
+          (-1 : ℤ) ^ j * ((s.choose t : ℤ) * ((s - t).choose j : ℤ)) := by
+    rw [← Ico_add_one_right_eq_Icc, sum_Ico_eq_sum_range, ← Nat.sub_add_comm hts]
+    refine sum_congr rfl fun j _ => ?_
+    have hcm := Nat.choose_mul (n := s) (Nat.le_add_right t j)
+    rw [Nat.add_sub_cancel_left] at hcm ⊢
+    have hcm_int :
+        ((s.choose (t + j) : ℤ) * ((t + j).choose t : ℤ)) =
+          (s.choose t : ℤ) * ((s - t).choose j : ℤ) := by exact_mod_cast hcm
+    rw [mul_assoc, hcm_int]
+  rw [hbij]
   have hpull :
       ∑ j ∈ range (s - t + 1),
           (-1 : ℤ) ^ j * ((s.choose t : ℤ) * ((s - t).choose j : ℤ)) =
@@ -400,34 +384,18 @@ private theorem mds_binomial_moment {r : ℕ} (C : Submodule F (Fin n → F))
     simp only [Nat.sub_zero, weightCount_zero, one_mul]
     rw [add_comm]
     congr 1
-    have hsplit : range n = range (n - k) ∪ Ico (n - k) n := by
-      ext u
-      simp only [mem_range, mem_union, mem_Ico]
-      omega
-    have hdisj : Disjoint (range (n - k)) (Ico (n - k) n) := disjoint_left.mpr fun u h1 h2 => by
-      have h1' := mem_range.mp h1
-      have h2' := (mem_Ico.mp h2).1
-      omega
-    rw [hsplit, sum_union hdisj,
+    rw [← sum_range_add_sum_Ico _ (Nat.sub_le n k),
       sum_eq_zero fun u hu => by
         have := mem_range.mp hu
         rw [weightCount_eq_zero_of_isMDSCode C hmds (by omega) (Or.inl (by omega)), zero_mul],
-      zero_add]
-    refine sum_bij (fun u _ => n - (u + 1)) ?_ ?_ ?_ ?_
-    · intro u hu
-      have := mem_Ico.mp hu
-      exact mem_range.mpr (by omega)
-    · intro u₁ hu₁ u₂ hu₂ heq
-      have := mem_Ico.mp hu₁
-      have := mem_Ico.mp hu₂
-      omega
-    · intro s hs
-      have := mem_range.mp hs
-      exact ⟨n - 1 - s, mem_Ico.mpr ⟨by omega, by omega⟩, by omega⟩
-    · intro u hu
-      have := mem_Ico.mp hu
-      have hsub : n - (n - (u + 1)) = u + 1 := by omega
-      rw [hsub]
+      zero_add, sum_Ico_eq_sum_range]
+    have hnk : n - (n - k) = k := by omega
+    rw [hnk, ← sum_range_reflect (fun s => weightCount C (n - s) * s.choose r) k]
+    refine sum_congr rfl fun j hj => ?_
+    have := mem_range.mp hj
+    have h1 : n - k + j + 1 = n - (k - 1 - j) := by omega
+    have h2 : n - (n - k + j + 1) = k - 1 - j := by omega
+    rw [h2, h1]
   -- Cancel `q^r` and cast to `ℤ`.
   have hqk : q ^ k = q ^ r * q ^ (k - r) := by
     rw [← pow_add, Nat.add_sub_of_le (by omega)]
@@ -479,33 +447,25 @@ theorem weightCount_of_isMDSCode (C : Submodule F (Fin n → F)) [DecidablePred 
                 (((q : ℤ) ^ (k - r) - 1) * (n.choose r : ℤ)) =
             (n.choose w : ℤ) *
               ∑ j ∈ range m, (-1 : ℤ) ^ j * (w.choose j : ℤ) * ((q : ℤ) ^ (m - j) - 1) := by
-        rw [mul_sum]
-        symm
-        refine sum_bij (fun j _ => t + j) ?_ ?_ ?_ ?_
-        · intro j hj
-          have := mem_range.mp hj
-          exact mem_Icc.mpr ⟨by omega, by omega⟩
-        · intro _ _ _ _ heq
-          omega
-        · intro r hr
-          have := mem_Icc.mp hr
-          exact ⟨r - t, mem_range.mpr (by omega), by omega⟩
-        · intro j hj
-          have hjm := mem_range.mp hj
-          have htj : t + j - t = j := by omega
-          have hktj : k - (t + j) = m - j := by omega
-          have hcm := Nat.choose_mul (n := n) (by omega : t ≤ t + j)
-          rw [htj, hnt, Nat.choose_symm hw_le_n] at hcm
-          have hcm_int : ((n.choose (t + j) : ℤ) * ((t + j).choose t : ℤ)) =
-              (n.choose w : ℤ) * (w.choose j : ℤ) := by exact_mod_cast hcm
-          rw [htj, hktj]
-          calc (n.choose w : ℤ) * ((-1 : ℤ) ^ j * (w.choose j : ℤ) * ((q : ℤ) ^ (m - j) - 1))
-              = (-1 : ℤ) ^ j * ((n.choose w : ℤ) * (w.choose j : ℤ)) *
-                  ((q : ℤ) ^ (m - j) - 1) := by ring
-            _ = (-1 : ℤ) ^ j * ((n.choose (t + j) : ℤ) * ((t + j).choose t : ℤ)) *
-                  ((q : ℤ) ^ (m - j) - 1) := by rw [← hcm_int]
-            _ = (-1 : ℤ) ^ j * ((t + j).choose t : ℤ) *
-                  (((q : ℤ) ^ (m - j) - 1) * (n.choose (t + j) : ℤ)) := by ring
+        have hIcc : Icc t (k - 1) = Ico t k := by
+          rw [← Ico_add_one_right_eq_Icc, Nat.sub_add_cancel (by omega : 1 ≤ k)]
+        have hkt : k - t = m := by omega
+        rw [hIcc, sum_Ico_eq_sum_range, hkt, mul_sum]
+        refine sum_congr rfl fun j _ => ?_
+        have hktj : k - (t + j) = m - j := by omega
+        have hcm := Nat.choose_mul (n := n) (Nat.le_add_right t j)
+        rw [Nat.add_sub_cancel_left, hnt, Nat.choose_symm hw_le_n] at hcm
+        have hcm_int : ((n.choose (t + j) : ℤ) * ((t + j).choose t : ℤ)) =
+            (n.choose w : ℤ) * (w.choose j : ℤ) := by exact_mod_cast hcm
+        rw [Nat.add_sub_cancel_left, hktj]
+        calc (-1 : ℤ) ^ j * ((t + j).choose t : ℤ) *
+                (((q : ℤ) ^ (m - j) - 1) * (n.choose (t + j) : ℤ))
+            = (-1 : ℤ) ^ j * ((n.choose (t + j) : ℤ) * ((t + j).choose t : ℤ)) *
+                ((q : ℤ) ^ (m - j) - 1) := by ring
+          _ = (n.choose w : ℤ) *
+                ((-1 : ℤ) ^ j * (w.choose j : ℤ) * ((q : ℤ) ^ (m - j) - 1)) := by
+              rw [hcm_int]
+              ring
       -- Telescope the alternating sum via Pascal's identity.
       rw [hreindex]
       set d := m - 1
@@ -528,11 +488,7 @@ private noncomputable def rsPoly (c : Fin k → F) : Polynomial F :=
 
 private theorem rsPoly_eval (c : Fin k → F) (x : F) :
     (rsPoly c).eval x = ∑ j : Fin k, c j * x ^ j.val := by
-  unfold rsPoly
-  change (Polynomial.evalRingHom x) _ = _
-  rw [map_sum]
-  refine sum_congr rfl fun j _ => ?_
-  simp
+  simp [rsPoly, Polynomial.eval_finsetSum]
 
 private theorem rsPoly_coeff (c : Fin k → F) (m : ℕ) :
     (rsPoly c).coeff m = ∑ j : Fin k, if m = j.val then c j else 0 := by

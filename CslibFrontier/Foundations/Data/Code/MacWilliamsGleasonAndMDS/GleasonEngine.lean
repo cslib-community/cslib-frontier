@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.MacWilliams
 public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.SelfDual
 public import Mathlib.Algebra.Field.Rat
-public import Mathlib.Data.Rat.Defs
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -20,10 +18,10 @@ import Mathlib.Algebra.Polynomial.AlgebraMap
 import Mathlib.Algebra.Polynomial.Coeff
 import Mathlib.Algebra.Polynomial.Degree.Defs
 import Mathlib.Algebra.Polynomial.Div
+import Mathlib.Algebra.Polynomial.Expand
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.RingTheory.Polynomial.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -34,10 +32,11 @@ This module provides the shared algebraic engine underlying Gleason's invariant-
 Type I, Type II, and Type III self-dual codes without importing `Real`:
 
 1. **Unified existence (`gleason_exists_unified`):** Given a MacWilliams eigenpolynomial `ψ_poly`
-   of degree `≤ d₀` and step factor `φ_poly = X^s (1 - X^s)^s` of degree `≤ d₀ * r_step`, every
-   MacWilliams eigenpolynomial `p` of degree `≤ d₀ * m` supported on `s ℕ` has homogenization in
-   `ℤ[homog d₀ ψ_poly, homog (d₀ * r_step) φ_poly]` (and equals `p(0) · ψ_poly^m` when
-   `m < r_step`).
+   of degree `≤ d₀` supported on `s ℕ` (`s ≥ 1`) with `ψ_poly(0) = 1` and step factor
+   `X^s (1 - X^s)^s` of degree `s + s^2 ≤ d₀ * r_step` (satisfying the exact-degree or binary gap
+   condition), every MacWilliams eigenpolynomial `p` of degree `≤ d₀ * m` supported on `s ℕ` has
+   homogenization in `ℤ[homog d₀ ψ_poly, homog (d₀ * r_step) (X^s (1 - X^s)^s)]` (and equals
+   `p(0) · ψ_poly^m` when `m < r_step`).
 2. **Rational algebraic independence and uniqueness (`gleason_aeval_rat_injective`,
    `gleason_existsUnique_from_exists`):** Shows injectivity of `ℚ[U, V] → ℚ[X, Y]` sending
    `(U, V) ↦ (ψ, φ)` by evaluating at `(X, Y) = (T, S · T)` in `ℚ[S][T]` and inspecting the
@@ -131,29 +130,6 @@ private theorem dvd_of_pow_dvd_comp_pow {s : ℕ} (hs : 1 ≤ s) (h : Polynomial
       rw [pow_succ]
       exact mul_dvd_mul_left _ hdvd_h0
 
-private theorem coeff_comp_X_pow (p : Polynomial ℤ) {s : ℕ} (hs : 1 ≤ s) (w : ℕ) :
-    (p.comp (Polynomial.X ^ s)).coeff w = if s ∣ w then p.coeff (w / s) else 0 := by
-  induction p using Polynomial.induction_on' with
-  | add p q ihp ihq =>
-      rw [Polynomial.add_comp, Polynomial.coeff_add, ihp, ihq, Polynomial.coeff_add]
-      split_ifs <;> ring
-  | monomial n a =>
-      have hmon : Polynomial.monomial n a = Polynomial.C a * Polynomial.X ^ n :=
-        Polynomial.C_mul_X_pow_eq_monomial.symm
-      rw [hmon, Polynomial.mul_comp, Polynomial.C_comp, Polynomial.pow_comp,
-        Polynomial.X_comp, ← pow_mul, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow,
-        Polynomial.coeff_C_mul, Polynomial.coeff_X_pow]
-      by_cases hsw : s ∣ w
-      · by_cases h1 : w = s * n
-        · have h2 : w / s = n := by rw [h1, Nat.mul_div_cancel_left n (by omega)]
-          have hite1 : (if w = s * n then (1 : ℤ) else 0) = 1 := by simp only [h1, ↓reduceIte]
-          rw [hite1]
-          simp only [hsw, h2, ↓reduceIte]
-        · have h2 : ¬ w / s = n := fun h2 => h1 (by rw [← h2, Nat.mul_div_cancel' hsw])
-          simp only [hsw, h1, h2, ↓reduceIte]
-      · have h1 : ¬ w = s * n := fun h1 => hsw ⟨n, h1⟩
-        simp only [hsw, h1, ↓reduceIte, mul_zero]
-
 /-- Any polynomial of degree at most `N` supported on multiples of `s ≥ 1` factors as `h(X^s)`
 with `h(0) = g(0)`. -/
 private theorem exists_comp_X_pow_of_coeff_supp_dvd {N s : ℕ} (hs : 1 ≤ s) {g : Polynomial ℤ}
@@ -163,7 +139,7 @@ private theorem exists_comp_X_pow_of_coeff_supp_dvd {N s : ℕ} (hs : 1 ≤ s) {
     ∑ r ∈ range (N / s + 1), Polynomial.C (g.coeff (s * r)) * Polynomial.X ^ r
   refine ⟨h, ?_, ?_⟩
   · ext w
-    rw [coeff_comp_X_pow h hs w]
+    rw [← Polynomial.expand_eq_comp_X_pow, Polynomial.coeff_expand hs h w]
     split_ifs with hsw
     · dsimp [h]
       rw [Polynomial.finsetSum_coeff]
@@ -376,19 +352,19 @@ private theorem macwPoly_two_top_coeff_eq_eval_one {N s : ℕ} (heven_s : Even s
 
 /-- Degree bound on the quotient `f` after factoring out `X^s (1 - X^s)^s` in Gleason's theorem. -/
 private theorem gleason_quotient_deg_bound {q : ℤ} {d₀ r_step s eig m : ℕ} (hs : 1 ≤ s)
-    (heig : 1 ≤ eig) (hm_pos : 1 ≤ m) {g f : Polynomial ℤ} (hf0 : f ≠ 0)
+    (heig : 1 ≤ eig) {g f : Polynomial ℤ} (hf0 : f ≠ 0)
     (hg_fact : g = Polynomial.X ^ s * (1 - Polynomial.X ^ s) ^ s * f)
     (hg_deg : ∀ w > d₀ * m, g.coeff w = 0) (hg_supp : ∀ w, g.coeff w ≠ 0 → s ∣ w)
     (hg_macw : Polynomial.C ((eig ^ m : ℕ) : ℤ) * g = macwPoly q (d₀ * m) g)
     (h_gap : d₀ * r_step = s + s * s ∨
-      (q = 2 ∧ Even s ∧ s ∣ d₀ ∧ s ≤ d₀ ∧ d₀ * r_step ≤ s + s * s + s)) :
+      (q = 2 ∧ Even s ∧ s ∣ d₀ ∧ d₀ * r_step ≤ s + s * s + s)) :
     d₀ * r_step + f.natDegree ≤ d₀ * m := by
   have hφ_props := gleason_phi_natDegree hs
   have hg_nd : g.natDegree = (s + s * s) + f.natDegree := by
     rw [hg_fact, Polynomial.natDegree_mul hφ_props.left hf0, hφ_props.right]
-  rcases h_gap with hgap_eq | ⟨hq2, heven_s, hsdvd, hs_le_d0, hgap_le⟩
-  · have hg_le := Polynomial.natDegree_le_iff_coeff_eq_zero.mpr hg_deg
-    omega
+  have hg_le_dm := Polynomial.natDegree_le_iff_coeff_eq_zero.mpr hg_deg
+  rcases h_gap with hgap_eq | ⟨hq2, heven_s, hsdvd, hgap_le⟩
+  · omega
   · have hg_eval1 : g.eval 1 = 0 := by
       rw [hg_fact]
       simp [zero_pow (by omega : s ≠ 0)]
@@ -411,7 +387,7 @@ private theorem gleason_quotient_deg_bound {q : ℤ} {d₀ r_step s eig m : ℕ}
         · rcases eq_or_lt_of_le (Nat.not_lt.mp hw_lt) with rfl | hgt
           · exact hg_top
           · exact hg_deg w hgt
-    have hsd0m : s ≤ d₀ * m := le_trans hs_le_d0 (Nat.le_mul_of_pos_right d₀ hm_pos)
+    have hsd0m : s ≤ d₀ * m := Nat.le_of_dvd (by omega) (dvd_mul_of_dvd_left hsdvd m)
     omega
 
 private theorem macwPoly_sub_C_mul (q : ℤ) (N : ℕ) (a : ℤ) (p r : Polynomial ℤ) :
@@ -421,7 +397,7 @@ private theorem macwPoly_sub_C_mul (q : ℤ) (N : ℕ) (a : ℤ) (p r : Polynomi
 
 /-- Unified strong-induction existence theorem for Gleason's invariant rings (Type I, II, III). -/
 theorem gleason_exists_unified (q : ℤ) (d₀ r_step s eig : ℕ)
-    (hd₀ : 1 ≤ d₀) (hs : 1 ≤ s) (heig : 1 ≤ eig)
+    (hs : 1 ≤ s) (heig : 1 ≤ eig)
     (ψ_poly : Polynomial ℤ)
     (hψ_deg : ∀ w > d₀, ψ_poly.coeff w = 0)
     (hψ_supp : ∀ w, ψ_poly.coeff w ≠ 0 → s ∣ w)
@@ -432,7 +408,7 @@ theorem gleason_exists_unified (q : ℤ) (d₀ r_step s eig : ℕ)
         (Polynomial.X ^ s * (1 - Polynomial.X ^ s) ^ s) =
       macwPoly q (d₀ * r_step) (Polynomial.X ^ s * (1 - Polynomial.X ^ s) ^ s))
     (h_gap : d₀ * r_step = s + s * s ∨
-      (q = 2 ∧ Even s ∧ s ∣ d₀ ∧ s ≤ d₀ ∧ d₀ * r_step ≤ s + s * s + s)) :
+      (q = 2 ∧ Even s ∧ s ∣ d₀ ∧ d₀ * r_step ≤ s + s * s + s)) :
     ∀ (m : ℕ) (p : Polynomial ℤ),
       (∀ w > d₀ * m, p.coeff w = 0) →
       (∀ w, p.coeff w ≠ 0 → s ∣ w) →
@@ -481,9 +457,7 @@ theorem gleason_exists_unified (q : ℤ) (d₀ r_step s eig : ℕ)
       let f : Polynomial ℤ := f₀.comp (Polynomial.X ^ s)
       by_cases hf0 : f = 0
       · -- Quotient vanishes: `p = p(0) · ψ^m`.
-        have hg0 : g = 0 := by
-          calc g = φ_poly * f := hg_fact
-            _ = 0 := by rw [hf0, mul_zero]
+        have hg0 : g = 0 := hg_fact.trans (mul_eq_zero_of_right _ hf0)
         have hp_eq : p = Polynomial.C (p.coeff 0) * ψ_poly ^ m := sub_eq_zero.mp hg0
         refine ⟨⟨MvPolynomial.C (p.coeff 0) * MvPolynomial.X 0 ^ m, ?_⟩, fun _ => hp_eq⟩
         conv_lhs => rw [hp_eq]
@@ -492,18 +466,18 @@ theorem gleason_exists_unified (q : ℤ) (d₀ r_step s eig : ℕ)
       · -- Nonzero quotient `f`: verify degree, support, and MacWilliams invariance, then recurse.
         have hφ_props := gleason_phi_natDegree hs
         have hdf_bound : d₀ * r_step + f.natDegree ≤ d₀ * m :=
-          gleason_quotient_deg_bound hs heig hm_pos hf0 hg_fact hg_deg hg_supp hg_macw h_gap
+          gleason_quotient_deg_bound hs heig hf0 hg_fact hg_deg hg_supp hg_macw h_gap
+        have hd₀ : 0 < d₀ := Nat.pos_of_mul_pos_right (by omega : 0 < d₀ * r_step)
         have hr_le_m : r_step ≤ m := Nat.le_of_mul_le_mul_left (by omega) hd₀
-        have hr_pos : 1 ≤ r_step := by nlinarith
+        have hr_pos : 1 ≤ r_step := Nat.pos_of_mul_pos_left (by omega : 0 < d₀ * r_step)
         have hf_deg : ∀ w > d₀ * (m - r_step), f.coeff w = 0 := by
           refine Polynomial.natDegree_le_iff_coeff_eq_zero.mp ?_
           rw [Nat.mul_sub_left_distrib]
           omega
         have hf_supp (w : ℕ) (hw : f.coeff w ≠ 0) : s ∣ w := by
-          rw [coeff_comp_X_pow f₀ hs w] at hw
-          split_ifs at hw with hsw
-          · exact hsw
-          · exact absurd rfl hw
+          dsimp only [f] at hw
+          rw [← Polynomial.expand_eq_comp_X_pow, Polynomial.coeff_expand hs f₀ w] at hw
+          exact by_contra fun hns => hw (ite_eq_right hns)
         have hφ_deg' : ∀ w > d₀ * r_step, φ_poly.coeff w = 0 :=
           Polynomial.natDegree_le_iff_coeff_eq_zero.mp (hφ_props.right ▸ hφ_deg)
         have hdm : d₀ * m = d₀ * r_step + d₀ * (m - r_step) := by
@@ -625,50 +599,33 @@ theorem gleason_aeval_rat_injective (d_ψ d_φ s : ℕ) (hd_ψ : 1 ≤ d_ψ) (hs
         Polynomial.C (Δ.coeff m) * ψ_T ^ m 0 * (Polynomial.X ^ s * g_T) ^ m 1) = 0 := by
     rw [← hcoeffD, sum_filter]
     refine sum_congr rfl fun m _ => ?_
-    rw [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow]
-    split_ifs with h1 h2 h3
-    · rw [mul_one]
-    · exact absurd h1.symm h2
-    · exact absurd h3.symm h1
-    · rw [mul_zero]
+    simp only [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow, mul_ite, mul_one, mul_zero, eq_comm]
   -- Extract `[S^{s * m_min 1}]`: only `m_min` contributes, forcing `Δ.coeff m_min = 0`.
+  have hterm_rew (m : Fin 2 →₀ ℕ) :
+      Polynomial.C (Δ.coeff m) * ψ_T ^ m 0 * (Polynomial.X ^ s * g_T) ^ m 1 =
+        Polynomial.X ^ (s * m 1) *
+          (Polynomial.C (Δ.coeff m) * (ψ_T ^ m 0 * g_T ^ m 1)) := by
+    rw [mul_pow, ← pow_mul]
+    ring
   have hcoeff_sb := congrArg (fun p => p.coeff (s * m_min 1)) hcoeffD'
   rw [Polynomial.coeff_zero, Polynomial.finsetSum_coeff, sum_eq_single m_min] at hcoeff_sb
-  · have hrew : Polynomial.C (Δ.coeff m_min) * ψ_T ^ m_min 0 * (Polynomial.X ^ s * g_T) ^ m_min 1 =
-        Polynomial.X ^ (s * m_min 1) *
-          (Polynomial.C (Δ.coeff m_min) * (ψ_T ^ m_min 0 * g_T ^ m_min 1)) := by
-      rw [mul_pow, ← pow_mul]
-      ring
-    rw [hrew, Polynomial.coeff_X_pow_mul'] at hcoeff_sb
+  · rw [hterm_rew m_min, Polynomial.coeff_X_pow_mul'] at hcoeff_sb
     simp only [le_refl, ↓reduceIte, Nat.sub_self, Polynomial.coeff_C_mul] at hcoeff_sb
-    rw [Polynomial.coeff_zero_eq_eval_zero, Polynomial.eval_mul, Polynomial.eval_pow,
-      Polynomial.eval_pow, ← Polynomial.coeff_zero_eq_eval_zero,
-      ← Polynomial.coeff_zero_eq_eval_zero, hψ_zero, hg_zero, one_pow, one_pow,
-      mul_one, mul_one] at hcoeff_sb
+    rw [Polynomial.coeff_zero_eq_eval_zero] at hcoeff_sb
+    simp only [Polynomial.eval_mul, Polynomial.eval_pow, ← Polynomial.coeff_zero_eq_eval_zero,
+      hψ_zero, hg_zero, one_pow, mul_one] at hcoeff_sb
     exact (MvPolynomial.mem_support_iff.mp (mem_filter.mp hm_min_SD).left) hcoeff_sb
   · intro m hm_SD hm_ne
-    have hle : m_min 1 ≤ m 1 := hm_min_le m hm_SD
     have hlt : m_min 1 < m 1 := by
-      refine lt_of_le_of_ne hle fun heq1 => hm_ne ?_
+      refine lt_of_le_of_ne (hm_min_le m hm_SD) fun heq1 => hm_ne ?_
       have hD1 := (mem_filter.mp hm_min_SD).right
       have hD2 := (mem_filter.mp hm_SD).right
       rw [heq1] at hD1
-      have hm0_eq : m_min 0 = m 0 := by
-        have : d_ψ * m_min 0 = d_ψ * m 0 := by omega
-        exact Nat.eq_of_mul_eq_mul_left hd_ψ this
-      refine Finsupp.ext (Fin.forall_fin_two.mpr ⟨hm0_eq.symm, heq1.symm⟩)
+      have hm0_eq : m_min 0 = m 0 := Nat.eq_of_mul_eq_mul_left hd_ψ (by omega)
+      exact Finsupp.ext (Fin.forall_fin_two.mpr ⟨hm0_eq.symm, heq1.symm⟩)
     have hslt : s * m_min 1 < s * m 1 := Nat.mul_lt_mul_of_pos_left hlt hs
-    have hrew :
-        Polynomial.C (Δ.coeff m) * ψ_T ^ m 0 * (Polynomial.X ^ s * g_T) ^ m 1 =
-          Polynomial.X ^ (s * m 1) *
-            (Polynomial.C (Δ.coeff m) * ψ_T ^ m 0 * g_T ^ m 1) := by
-      rw [mul_pow, ← pow_mul]
-      ring
-    have hnle : ¬ s * m 1 ≤ s * m_min 1 := not_le_of_gt hslt
-    rw [hrew, Polynomial.coeff_X_pow_mul']
-    simp only [hnle, ↓reduceIte]
-  · intro hnot
-    exact absurd hm_min_SD hnot
+    rw [hterm_rew m, Polynomial.coeff_X_pow_mul', ite_eq_right (not_le_of_gt hslt)]
+  · exact fun hnot => absurd hm_min_SD hnot
 
 /-- Lifts integer polynomial existence plus rational injectivity to unique representations over both
 `ℤ` and `ℚ`. -/
@@ -686,23 +643,16 @@ theorem gleason_existsUnique_from_exists
           ![MvPolynomial.map (Int.castRingHom ℚ) ψ,
             MvPolynomial.map (Int.castRingHom ℚ) φ] Q) := by
   rcases hex with ⟨P, hP⟩
-  have hmap_aeval : ∀ R : MvPolynomial (Fin 2) ℤ,
+  have hmap_aeval (R : MvPolynomial (Fin 2) ℤ) :
       MvPolynomial.map (Int.castRingHom ℚ) (MvPolynomial.aeval ![ψ, φ] R) =
         MvPolynomial.aeval
           ![MvPolynomial.map (Int.castRingHom ℚ) ψ,
             MvPolynomial.map (Int.castRingHom ℚ) φ]
           (MvPolynomial.map (Int.castRingHom ℚ) R) := by
-    intro R
-    induction R using MvPolynomial.induction_on with
-    | C a =>
-        simp only [MvPolynomial.algebraMap_eq, MvPolynomial.aeval_C, MvPolynomial.map_C]
-    | add p q hp hq =>
-        simp only [map_add, hp, hq]
-    | mul_X p i hp =>
-        revert i
-        refine Fin.forall_fin_two.mpr ⟨?_, ?_⟩
-        · simp [hp]
-        · simp [hp]
+    rw [MvPolynomial.map_aeval_eq_aeval_map (Int.castRingHom ℚ)
+      (MvPolynomial.map (Int.castRingHom ℚ)) (RingHom.ext fun _ => by simp)]
+    congr 2
+    exact funext (Fin.forall_fin_two.mpr ⟨rfl, rfl⟩)
   refine ⟨⟨P, hP, fun P' hP' => ?_⟩,
     ⟨MvPolynomial.map (Int.castRingHom ℚ) P, ?_, fun Q' hQ' => ?_⟩⟩
   · refine MvPolynomial.map_injective (Int.castRingHom ℚ) Int.cast_injective (hinj ?_)

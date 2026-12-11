@@ -503,19 +503,8 @@ private theorem sum_code_monomials_eq_eval₂ (C : Submodule F (Fin n → F)) [D
       MvPolynomial.eval₂ (Int.castRingHom S) ![A, B] (homWeightEnum C) := by
   classical
   -- Reindex the sum over the subtype `C` to a filtered finset, then group by Hamming weight.
-  have hbij : (∑ c : C, A ^ (n - vecHammingWeight c.val) * B ^ vecHammingWeight c.val) =
-      ∑ c ∈ univ.filter (fun x : Fin n → F => x ∈ C),
-        A ^ (n - vecHammingWeight c) * B ^ vecHammingWeight c := by
-    refine Finset.sum_bij (fun c _ => c.val) ?_ ?_ ?_ ?_
-    · intro c _
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, c.property⟩
-    · intro c₁ _ c₂ _ h
-      exact Subtype.ext h
-    · intro x hx
-      exact ⟨⟨x, (Finset.mem_filter.mp hx).right⟩, Finset.mem_univ _, rfl⟩
-    · intro _ _
-      rfl
-  rw [hbij]
+  rw [(Finset.sum_subtype (univ.filter (fun x : Fin n → F => x ∈ C)) (by simp)
+    (fun c => A ^ (n - vecHammingWeight c) * B ^ vecHammingWeight c)).symm]
   have hfib : (∑ c ∈ univ.filter (fun x : Fin n → F => x ∈ C),
         A ^ (n - vecHammingWeight c) * B ^ vecHammingWeight c) =
       ∑ w ∈ range (n + 1),
@@ -566,32 +555,22 @@ private theorem macwilliams_coord_sum {p : ℕ} [Fact (Nat.Prime p)] [NeZero p]
   let ζ : R := cycRoot p
   let X0 : MvPolynomial (Fin 2) R := MvPolynomial.X 0
   let X1 : MvPolynomial (Fin 2) R := MvPolynomial.X 1
-  have hf0 : (univ.filter fun b : F => b = 0) = {0} := by
-    ext b
-    simp
+  -- Split `b = 0` off once; on `univ.erase 0`, the `if` collapses to `X1`.
+  have hsplit :
+      (∑ b : F, (ζ ^ (τ (x * b)).val) • (if b = 0 then X0 else X1)) =
+        X0 + (∑ b ∈ univ.erase (0 : F), ζ ^ (τ (x * b)).val) • X1 := by
+    rw [← Finset.add_sum_erase univ _ (Finset.mem_univ (0 : F)), Finset.sum_smul]
+    simp only [mul_zero, map_zero, ZMod.val_zero, pow_zero, one_smul, ↓reduceIte]
+    congr 1
+    exact Finset.sum_congr rfl fun b hb => by simp [(Finset.mem_erase.mp hb).1]
+  rw [hsplit]
   by_cases hx : x = 0
-  · -- When `x = 0`, the character is trivial and we count `b = 0` vs. the `q - 1` nonzero elements.
+  · -- When `x = 0`, the character is trivial and the `q - 1` nonzero terms sum to `q - 1`.
     subst hx
-    rw [ite_eq_left rfl, ← Finset.sum_filter_add_sum_filter_not univ (fun b : F => b = 0)]
-    have h0 : (∑ b ∈ univ.filter (fun b : F => b = 0),
-        (ζ ^ (τ (0 * b)).val) • (if b = 0 then X0 else X1)) = X0 := by
-      rw [hf0, Finset.sum_singleton]
-      simp
-    have h1 : (∑ b ∈ univ.filter (fun b : F => ¬ b = 0),
-        (ζ ^ (τ (0 * b)).val) • (if b = 0 then X0 else X1)) =
-        MvPolynomial.C ((Fintype.card F : R) - 1) * X1 := by
-      have hconst : (∑ b ∈ univ.filter (fun b : F => ¬ b = 0),
-          (ζ ^ (τ (0 * b)).val) • (if b = 0 then X0 else X1)) =
-          ((univ.filter (fun b : F => ¬ b = 0)).card : MvPolynomial (Fin 2) R) * X1 := by
-        rw [← nsmul_eq_mul, ← Finset.sum_const]
-        exact Finset.sum_congr rfl fun b hb => by
-          simp [(Finset.mem_filter.mp hb).right]
-      have hc := Finset.card_filter_add_card_filter_not (s := (univ : Finset F)) (· = 0)
-      rw [hf0, Finset.card_singleton, Finset.card_univ] at hc
-      have hcard_ne : (univ.filter (fun b : F => ¬ b = 0)).card = Fintype.card F - 1 := by omega
-      rw [hconst, hcard_ne, Nat.cast_sub Fintype.card_pos, Nat.cast_one]
-      simp [MvPolynomial.C_sub]
-    rw [h0, h1]
+    rw [ite_eq_left rfl, Algebra.smul_def, MvPolynomial.algebraMap_eq]
+    have hsum : (∑ b ∈ univ.erase (0 : F), ζ ^ (τ (0 * b)).val) = (Fintype.card F : R) - 1 := by
+      simp [Finset.card_erase_of_mem, Nat.cast_sub Fintype.card_pos]
+    rw [hsum]
   · -- When `x ≠ 0`, `b ↦ τ (x * b)` is nontrivial so the character sum over `b ≠ 0` equals `-1`.
     rw [ite_eq_right hx]
     let ψx : F →+ ZMod p :=
@@ -603,29 +582,10 @@ private theorem macwilliams_coord_sum {p : ℕ} [Fact (Nat.Prime p)] [NeZero p]
       rw [mul_inv_cancel₀ hx]
       exact hτ1
     have htot := sum_cycRoot_addMonoidHom_eq_zero ψx x⁻¹ hψx
-    rw [← Finset.sum_filter_add_sum_filter_not univ (fun b : F => b = 0)]
-    have h0 : (∑ b ∈ univ.filter (fun b : F => b = 0),
-        (ζ ^ (τ (x * b)).val) • (if b = 0 then X0 else X1)) = X0 := by
-      rw [hf0, Finset.sum_singleton]
-      simp
-    have h1 : (∑ b ∈ univ.filter (fun b : F => ¬ b = 0),
-        (ζ ^ (τ (x * b)).val) • (if b = 0 then X0 else X1)) = -X1 := by
-      rw [← Finset.sum_filter_add_sum_filter_not univ (fun b : F => b = 0), hf0,
-        Finset.sum_singleton] at htot
-      have hz0 : ζ ^ (ψx 0).val = 1 := by
-        change ζ ^ (τ (x * 0)).val = 1
-        simp
-      rw [hz0] at htot
-      have hrest : (∑ b ∈ univ.filter (fun b : F => ¬ b = 0), ζ ^ (τ (x * b)).val) = -1 :=
-        eq_neg_of_add_eq_zero_right htot
-      calc (∑ b ∈ univ.filter (fun b : F => ¬ b = 0),
-              (ζ ^ (τ (x * b)).val) • (if b = 0 then X0 else X1))
-          = (∑ b ∈ univ.filter (fun b : F => ¬ b = 0), ζ ^ (τ (x * b)).val) • X1 := by
-              rw [Finset.sum_smul]
-              exact Finset.sum_congr rfl fun b hb => by
-                simp only [(Finset.mem_filter.mp hb).right, ↓reduceIte]
-        _ = -X1 := by rw [hrest, neg_one_smul]
-    rw [h0, h1, sub_eq_add_neg]
+    rw [← Finset.add_sum_erase univ _ (Finset.mem_univ (0 : F))] at htot
+    have hrest : (∑ b ∈ univ.erase (0 : F), ζ ^ (τ (x * b)).val) = -1 :=
+      eq_neg_of_add_eq_zero_right (by simpa [ψx, ζ] using htot)
+    rw [hrest, neg_one_smul, sub_eq_add_neg]
 
 /-- `eval₂` of `homWeightEnum C` into `MvPolynomial (Fin 2) R` matches mapping `aeval` along
 `algebraMap ℤ R`. -/
@@ -729,11 +689,7 @@ theorem macwilliams_homWeightEnum (C : Submodule F (Fin n → F))
             split_ifs <;> simp
       _ = ∑ d : orthoDualCode C, (Fintype.card C : R) •
             (X0 ^ (n - vecHammingWeight d.val) * X1 ^ vecHammingWeight d.val) :=
-            (Finset.sum_bij (fun (d : orthoDualCode C) _ => d.val)
-              (fun d _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, d.property⟩)
-              (fun _ _ _ _ h => Subtype.ext h)
-              (fun y hy => ⟨⟨y, (Finset.mem_filter.mp hy).right⟩, Finset.mem_univ _, rfl⟩)
-              (fun _ _ => rfl)).symm
+            Finset.sum_subtype (univ.filter (· ∈ orthoDualCode C)) (by simp) _
       _ = MvPolynomial.C (Fintype.card C : R) *
             (∑ d : orthoDualCode C, X0 ^ (n - vecHammingWeight d.val) *
               X1 ^ vecHammingWeight d.val) := by
@@ -750,25 +706,18 @@ theorem macwilliams_homWeightEnum (C : Submodule F (Fin n → F))
             (homWeightEnum C)) := by
     have haeval_lhs := eval₂_homWeightEnum_eq_map_aeval (orthoDualCode C) (R := R)
       (MvPolynomial.X 0) (MvPolynomial.X 1)
-    have haeval_id :
-        MvPolynomial.aeval ![MvPolynomial.X 0, MvPolynomial.X 1]
-          (homWeightEnum (orthoDualCode C)) = homWeightEnum (orthoDualCode C) := by
-      have hid : (![MvPolynomial.X 0, MvPolynomial.X 1] : Fin 2 → MvPolynomial (Fin 2) ℤ) =
-          MvPolynomial.X := funext (Fin.forall_fin_two.mpr ⟨rfl, rfl⟩)
-      rw [hid, MvPolynomial.aeval_X_left]
-      rfl
-    rw [haeval_id] at haeval_lhs
+    have hid : (![MvPolynomial.X 0, MvPolynomial.X 1] : Fin 2 → MvPolynomial (Fin 2) ℤ) =
+        MvPolynomial.X := funext (Fin.forall_fin_two.mpr ⟨rfl, rfl⟩)
+    rw [hid, MvPolynomial.aeval_X_left, AlgHom.id_apply] at haeval_lhs
     have haeval_rhs := eval₂_homWeightEnum_eq_map_aeval C (R := R)
       (MvPolynomial.X 0 + MvPolynomial.C ((Fintype.card F : ℤ) - 1) * MvPolynomial.X 1)
       (MvPolynomial.X 0 - MvPolynomial.X 1)
     simp only [MvPolynomial.map_X] at haeval_lhs
-    have hmap_sub :
-        MvPolynomial.map (algebraMap ℤ R)
-            (MvPolynomial.X 0 + MvPolynomial.C ((Fintype.card F : ℤ) - 1) * MvPolynomial.X 1) =
-          X0 + MvPolynomial.C ((q : R) - 1) * X1 := by simp [X0, X1, q]
-    have hmap_diff :
-        MvPolynomial.map (algebraMap ℤ R) (MvPolynomial.X 0 - MvPolynomial.X 1) = X0 - X1 := by
-      simp [X0, X1]
+    have hmap_sub : MvPolynomial.map (algebraMap ℤ R)
+        (MvPolynomial.X 0 + MvPolynomial.C ((Fintype.card F : ℤ) - 1) * MvPolynomial.X 1) =
+        X0 + MvPolynomial.C ((q : R) - 1) * X1 := by simp [X0, X1, q]
+    have hmap_diff : MvPolynomial.map (algebraMap ℤ R) (MvPolynomial.X 0 - MvPolynomial.X 1) =
+        X0 - X1 := by simp [X0, X1]
     rw [hmap_sub, hmap_diff] at haeval_rhs
     rw [sum_code_monomials_eq_eval₂ C, sum_code_monomials_eq_eval₂ (orthoDualCode C),
       haeval_lhs, haeval_rhs] at hswap

@@ -605,9 +605,9 @@ theorem card_code_le_delsarte_rat {d : ℕ}
       · exact le_of_lt hc0
       · exact hck k (mem_Icc.mpr ⟨hkpos, Nat.lt_succ_iff.mp (mem_range.mp hk)⟩)
     have hk0_nonneg : (0 : ℚ) ≤ (krawtchoukInt q n k 0 : ℚ) := by
-      exact_mod_cast (by
-        rw [krawtchoukInt_zero_right]
-        exact mul_nonneg (pow_nonneg (by omega) k) (Nat.cast_nonneg _))
+      rw [krawtchoukInt_zero_right]
+      exact_mod_cast mul_nonneg (pow_nonneg (by omega : (0 : ℤ) ≤ (q : ℤ) - 1) k)
+        (Nat.cast_nonneg _)
     exact mul_nonneg hck_nonneg hk0_nonneg
   · -- Nonempty code: sandwich `∑_{x, y ∈ C} f(d(x, y))` between `|C|^2 c_0` and `|C| f(0)`.
     have hcard_pos : (0 : ℚ) < (C.card : ℚ) := Nat.cast_pos.mpr hC.card_pos
@@ -617,18 +617,13 @@ theorem card_code_le_delsarte_rat {d : ℕ}
           ≤ ∑ _x ∈ C, f 0 := by
             refine sum_le_sum fun x hx => ?_
             rw [← add_sum_erase C _ hx]
-            have hself : vecHammingDist x x = 0 := by
-              unfold vecHammingDist
-              simp
+            have hself : vecHammingDist x x = 0 := by simp [vecHammingDist]
             rw [hself]
             have hrest : ∑ y ∈ C.erase x, f (vecHammingDist x y) ≤ 0 := by
               refine sum_nonpos fun y hy => ?_
-              have hyC : y ∈ C := mem_of_mem_erase hy
-              have hxy : x ≠ y := (ne_of_mem_erase hy).symm
-              have hdn : vecHammingDist x y ≤ n := by
-                unfold vecHammingDist
-                exact le_trans (card_filter_le _ _) (by simp)
-              exact hfw (vecHammingDist x y) (mem_Icc.mpr ⟨hd x hx y hyC hxy, hdn⟩)
+              have hdn : vecHammingDist x y ≤ n := le_trans (card_filter_le _ _) (by simp)
+              exact hfw (vecHammingDist x y)
+                (mem_Icc.mpr ⟨hd x hx y (mem_of_mem_erase hy) (ne_of_mem_erase hy).symm, hdn⟩)
             linarith
         _ = (C.card : ℚ) * f 0 := by simp [f]
     have hlower :
@@ -654,13 +649,8 @@ theorem card_code_le_delsarte_rat {d : ℕ}
               ((∑ x ∈ C, ∑ y ∈ C, krawtchoukInt q n (k + 1) (vecHammingDist x y) : ℤ) : ℚ) := by
         refine sum_nonneg fun k hk => ?_
         have hk_lt := mem_range.mp hk
-        have hck1 : 0 ≤ c (k + 1) :=
-          hck (k + 1) (mem_Icc.mpr ⟨by omega, by omega⟩)
-        have hsum1 :
-            (0 : ℚ) ≤
-              ((∑ x ∈ C, ∑ y ∈ C, krawtchoukInt q n (k + 1) (vecHammingDist x y) : ℤ) : ℚ) := by
-          exact_mod_cast sum_krawtchoukInt_vecHammingDist_nonneg C (k + 1)
-        exact mul_nonneg hck1 hsum1
+        refine mul_nonneg (hck (k + 1) (mem_Icc.mpr ⟨by omega, by omega⟩)) ?_
+        exact_mod_cast sum_krawtchoukInt_vecHammingDist_nonneg C (k + 1)
       linarith
     exact le_of_mul_le_mul_left (le_trans hlower hupper) hcard_pos
 
