@@ -8221,6 +8221,7 @@ public import CslibFrontier.Algorithms.Lean.SteinerTree.Zelikovsky
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.PolyTime
 public import CslibFrontier.Crypto.Computational.SchnorrIdentification
 public import CslibFrontier.Crypto.Computational.Encryption.EncForge.Concrete
+public import CslibFrontier.Probability.KLocality
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.WindowMean
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.Search
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank
