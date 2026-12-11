@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVSS.Protocol
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
-import CslibFrontier.Crypto.Protocols.UC.Functionality.VSSConcrete
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete Call-Bounded UC Security and Separation for `UCVSS`
@@ -50,7 +48,12 @@ in the statistical, call-bounded port model (#6043, #11047):
   adversary in at most `2` calls per activation (`vssSim_isBounded`), matching
   `corruptRouter C (vssProtocol ...)` identically in distribution whenever
   `dealer ∉ C → C.card ≤ params.threshold` and `dealer ∈ C → params.threshold + C.card < n`
-  (in particular whenever `2 * params.threshold < n` and `C.card ≤ params.threshold`).
+  (in particular whenever `2 * params.threshold < n` and `C.card ≤ params.threshold`). Because
+  `fvssCommitted` flips `honestOpen := true` (unlocking `openedSecret` and `.deliverOpen`) on
+  the **first single honest `.openReq`** after `.deliverDeal` without tracking a threshold `t`
+  in the functionality itself, this gives full `(n, t)`-threshold privacy during dealing and at
+  maximal corruption `C.card = t`, and strictly weaker partial-reconstruction privacy when
+  `C.card < t` (`fvss` in `CslibFrontier/Crypto/Protocols/UC/Functionality/VSS.lean`).
 
 ## Main definitions
 
@@ -483,7 +486,7 @@ theorem not_vssProtocol_realizes_fvssHiding (n : ℕ) (dealer : Fin n)
 
 end HidingImpossibility
 
-/-! ### 3. Concrete UC realization of `fvssCommitted` (`2`-call `vssSim`) and composition -/
+/-! ### 2. Concrete UC realization of `fvssCommitted` (`2`-call `vssSim`) and composition -/
 
 section Realization
 
@@ -946,7 +949,7 @@ private theorem closeEval_exec_ideal_two_backdoor {n : ℕ} (dealer : Fin n) {F 
     ProbOracleComp.runWith_pure, PMF.pure_map]
   rfl
 
-/-! #### 3A. Corrupt-dealer kernel (`dealer ∈ C`) -/
+/-! #### 2A. Corrupt-dealer kernel (`dealer ∈ C`) -/
 
 private theorem broadcast_onInput_preserves {n : ℕ} {M : Type} (sender i : Fin n)
     (x : BroadcastInput M) (s : BroadcastState n M) :
@@ -2413,7 +2416,7 @@ private theorem eval_exec_vssProtocol_eq_ideal_corrupt {n : ℕ} (dealer : Fin n
     funext j
     simp
 
-/-! #### 3B. Honest-dealer kernel (`dealer ∉ C`) -/
+/-! #### 2B. Honest-dealer kernel (`dealer ∉ C`) -/
 
 private noncomputable def rSimOf {n : ℕ} {F : Type} [Field F]
     (params : Shamir.Params F (Fin n)) (C : Finset (Fin n))
@@ -3785,12 +3788,6 @@ private theorem invHonest_step_partyCheck {n : ℕ} (dealer : Fin n) {F G : Type
     · exact invHonest_step_partyCheck_noop dealer params g codec κ C hd hT i hi hchkF inv
         fun h => hds h.1
 
-private theorem commit_eval_zero {n : ℕ} {F G : Type} [Field F] [AddCommGroup G] [Module F G]
-    (params : Shamir.Params F (Fin n)) (g : G) (r : Shamir.Randomness params) (s : F) :
-    Shamir.Feldman.commit params g r s 0 = s • g := by
-  rw [Shamir.Feldman.commit_eq_commitPoly, Shamir.Feldman.commitPoly]
-  rw [Fin.val_zero, Polynomial.coeff_zero_eq_eval_zero, eval_zero_sharingPolynomial]
-
 private theorem honestNetOf_openBcast {n : ℕ} {F G : Type} [Field F]
     (params : Shamir.Params F (Fin n)) (codec : ShareCodec F) (C : Finset (Fin n))
     (hT : (vssSimT params C).card = params.threshold) (st : VSSSimState n F G params)
@@ -4307,7 +4304,8 @@ private theorem invHonest_step_finishOpen_true {n : ℕ} (dealer : Fin n) {F G :
           (.inr (.inl .ack), st) hS (by simp [k, simFinishOpenCont, VSSState.status, hrec])) inv
     | some v =>
       have hv : v = s := (smul_left_inj hg).mp
-        ((reconstructFromOpens_smul_eq params g Cv _ hrec).trans (commit_eval_zero params g _ s))
+        ((reconstructFromOpens_smul_eq params g Cv _ hrec).trans
+          (Shamir.Feldman.commit_zero params g _ s))
       have hstF : (stF.onBackdoor dealer (fun x => x • g) (.deliverOpen i)).2 =
           { stF with openDelivered := insert i stF.openDelivered } := by
         simp [VSSState.onBackdoor, hdoF, inv.openReqHonest ⟨i, hi, hmem⟩,
@@ -4427,13 +4425,16 @@ private theorem eval_exec_vssProtocol_eq_ideal {n : ℕ} (dealer : Fin n) {F G :
   · exact eval_exec_vssProtocol_eq_ideal_corrupt dealer params hg codec κ C hd (hSum hd) program
   · exact eval_exec_vssProtocol_eq_ideal_honest dealer params hg codec κ C hd (hC hd) program
 
-/-! ### 4. Public concrete UC realization and composition for `fvssCommitted` -/
+/-! ### 3. Public concrete UC realization and composition for `fvssCommitted` -/
 
 /-- **Concrete `0`-error UC realization of `fvssCommitted` (dummy adversary):** in the statistical,
 call-bounded, static-corruption, pull-only UC model, `vssProtocol` is identically distributed to
 `(fvssCommitted, vssSim)` against every dummy-adversary environment (even call-unbounded) whenever
 `dealer ∉ test.corrupted → test.corrupted.card ≤ params.threshold` and
-`dealer ∈ test.corrupted → params.threshold + test.corrupted.card < n`. -/
+`dealer ∈ test.corrupted → params.threshold + test.corrupted.card < n`. Note that `fvssCommitted`
+unlocks `openedSecret` on the first single honest `.openReq` after `.deliverDeal`, giving full
+threshold privacy during dealing and at `test.corrupted.card = params.threshold` while being
+weaker on partial openings when `test.corrupted.card < params.threshold`. -/
 theorem vssProtocol_dummy_indistinguishableWithin (n : ℕ) (dealer : Fin n) (F G : Type)
     [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
     (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0) (codec : ShareCodec F)
@@ -4468,7 +4469,10 @@ theorem vssProtocol_compSim_isBounded (n : ℕ) (dealer : Fin n) (F G : Type) [F
 /-- **Concrete `0`-error black-box UC realization of `fvssCommitted`:** for every adversary `A`
 (even call-unbounded), `compSim (vssSim ...) A` achieves exact `0` distinguishing advantage against
 every environment whenever `dealer ∉ test.corrupted → test.corrupted.card ≤ params.threshold` and
-`dealer ∈ test.corrupted → params.threshold + test.corrupted.card < n`. -/
+`dealer ∈ test.corrupted → params.threshold + test.corrupted.card < n`; note that `fvssCommitted`
+unlocks `openedSecret` on the first single honest `.openReq` after `.deliverDeal` (tight during
+dealing and at `test.corrupted.card = params.threshold`, weaker when
+`test.corrupted.card < params.threshold`). -/
 theorem vssProtocol_compSim_indistinguishableWithin (n : ℕ) (dealer : Fin n) (F G : Type)
     [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
     (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0) (codec : ShareCodec F)
@@ -4509,7 +4513,9 @@ theorem vssProtocol_compose_sim_isBounded (n : ℕ) (dealer : Fin n) (F G : Type
 /-- **Concrete `0`-error single-session UC composition with `vssProtocol`:** replacing
 `vssProtocol` by `fvssCommitted.toProtocol` inside any hybrid protocol `ρ` incurs `0` distinguishing
 error against every adversary `A` and environment whenever `test.corrupted` satisfies the
-honest/corrupt dealer admissibility bounds. -/
+honest/corrupt dealer admissibility bounds (note `fvssCommitted` unlocks `openedSecret` on the
+first single honest `.openReq` after `.deliverDeal`: tight during dealing and at
+`test.corrupted.card = params.threshold`, weaker when `test.corrupted.card < params.threshold`). -/
 theorem vssProtocol_compose_indistinguishableWithin (n : ℕ) (dealer : Fin n) (F G : Type)
     [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
     (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0) (codec : ShareCodec F)
@@ -4539,7 +4545,9 @@ theorem vssProtocol_compose_indistinguishableWithin (n : ℕ) (dealer : Fin n) (
 
 /-- **Honest-majority (`2 * t < n`) `0`-error UC realization:** when `2 * params.threshold < n`,
 every static corruption set with `test.corrupted.card ≤ params.threshold` is admissible regardless
-of whether `dealer ∈ test.corrupted`. -/
+of whether `dealer ∈ test.corrupted` (note `fvssCommitted` unlocks `openedSecret` on the first
+single honest `.openReq` after `.deliverDeal`: tight during dealing and at
+`test.corrupted.card = params.threshold`, weaker when `test.corrupted.card < params.threshold`). -/
 theorem vssProtocol_threshold_indistinguishableWithin (n : ℕ) (dealer : Fin n) (F G : Type)
     [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
     (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0) (codec : ShareCodec F)
