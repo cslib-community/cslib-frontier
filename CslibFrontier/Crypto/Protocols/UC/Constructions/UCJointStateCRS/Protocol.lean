@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Defs
-import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 
 /-!

@@ -181,8 +181,8 @@ private theorem active_cost_le {E : Scheme} {adv : Encryption.Adversary}
     (htape : x.tape.length = leveledGuessCoinBudget m.depth m.capacity m.encCoins qCh qGu)
     (hcipher : x.challenge.length ≤ ctBound)
     (hctx : let ctx := Scheme.linkStateDecoder.decode (job x).saved
-      ctx.2.1.length + ctx.2.2.2.2.1.length + 1 = m.depth ∧
-      ctx.2.2.2.2.2 < ctx.2.2.1.2.length ∧
+      ctx.before.length + ctx.after.length + 1 = m.depth ∧
+      ctx.bitIndex < ctx.predecessor.2.length ∧
       (job x).saved.length ≤ Scheme.linkStateLengthBound m.depth m.capacity pkBound ∧
       (∀ k ∈ ModLinkGuessJob.keys ctx, k.1.length ≤ pkBound ∧ k.2.length ≤ m.capacity) ∧
       (job x).keyWidth ≤ m.capacity ∧
@@ -199,12 +199,12 @@ private theorem active_cost_le {E : Scheme} {adv : Encryption.Adversary}
   have hjc : j.primitive.capacity = m.capacity := congrArg (·.capacity) hjm
   have hje : j.primitive.encCoins = m.encCoins := congrArg (·.encCoins) hjm
   have hln : (spliceLayout (core x)).2 = (m.depth * m.capacity - 1) * m.encCoins := by
-    change (Scheme.linkStateDecoder.decode x.state.tail.tail).2.1.length +
-      (Scheme.linkStateDecoder.decode x.state.tail.tail).2.2.2.2.1.length + 1 = m.depth at hdepth
+    change (Scheme.linkStateDecoder.decode x.state.tail.tail).before.length +
+      (Scheme.linkStateDecoder.decode x.state.tail.tail).after.length + 1 = m.depth at hdepth
     dsimp only [spliceLayout, core]
     rw [hdepth, hm]
   have hdc : 0 < m.depth * m.capacity := by
-    have hc := hkeys (Scheme.linkStateDecoder.decode (job x).saved).2.2.1
+    have hc := hkeys (Scheme.linkStateDecoder.decode (job x).saved).predecessor
       (by simp [ModLinkGuessJob.keys])
     exact Nat.mul_pos (by omega) (by omega)
   have hsplit : (m.depth * m.capacity - 1) * m.encCoins + m.encCoins =
@@ -338,7 +338,7 @@ theorem cost_le_of_supported {E : Scheme} {adv : Encryption.Adversary}
     have hm : (job x).primitive = m := rfl
     have hz : Scheme.rejectLinkState.length + Scheme.linkStateLengthBound m.depth m.capacity
         pkBound ≤ z := by dsimp [z, primitiveSize]; omega
-    by_cases ha : (Scheme.linkStateDecoder.decode (job x).saved).1 = true
+    by_cases ha : (Scheme.linkStateDecoder.decode (job x).saved).active = true
     · have facts := ModLinkGuessJob.supported_link_context E coins depth capacity
         (publicKeyGame E adv bit) (job x) pkBound target c hj hs htarget
         (by simpa only [hm, hc] using h.keys) ha

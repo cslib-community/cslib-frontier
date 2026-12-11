@@ -27,6 +27,7 @@ public section
 namespace Cslib.Crypto.Homomorphic.Leveled
 
 open Turing.MultiTapeTM
+open scoped Scheme
 
 /-- Primitive part of an active guess, after removing the adversary seed suffix. -/
 structure ModLinkGuessJob where
@@ -47,35 +48,31 @@ namespace ModLinkGuessJob
 
 /-- The replacement secret key is an all-zero word of the predecessor secret key's length. -/
 @[expose] def replacement (ctx : Scheme.LinkState) : List Bool × List Bool :=
-  let (_, _, pred, target, _, _) := ctx
-  (target, List.replicate pred.2.length false)
+  (ctx.challengePk, List.replicate ctx.predecessor.2.length false)
 
 /-- The chain passed to the adaptive game, including the challenge public key. -/
 @[expose] def keys (ctx : Scheme.LinkState) : List (List Bool × List Bool) :=
-  let (_, before, pred, _, after, _) := ctx
-  before ++ pred :: replacement ctx :: after
+  ctx.before ++ ctx.predecessor :: replacement ctx :: ctx.after
 
 /-- The original splice and public-key list used in either encrypted-link world. -/
 @[expose] def artifact (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (j : ModLinkGuessJob) : List (List Bool) × List (List (List Bool)) :=
   let ctx := Scheme.linkStateDecoder.decode j.saved
-  let (_, before, pred, _, after, cut) := ctx
   ((keys ctx).map Prod.fst, Scheme.spliceEncryptedKeyLinkCoins evalE j.primitive.n
-    j.primitive.encCoins j.primitive.capacity before pred (replacement ctx) after cut
-    j.challenge j.seed)
+    j.primitive.encCoins j.primitive.capacity ctx.before ctx.predecessor (replacement ctx)
+    ctx.after ctx.bitIndex j.challenge j.seed)
 
 /-- The row traversal and the selected split row each retain their encryption clocks. -/
 @[expose] def countBound (ctx : Scheme.LinkState) (W : ℕ) : ℕ :=
-  let (_, before, pred, _, after, cut) := ctx
-  (before.length + after.length + 2) * (W + 1) + (cut + (pred.2.drop (cut + 1)).length + 2)
+  (ctx.before.length + ctx.after.length + 2) * (W + 1) +
+    (ctx.bitIndex + (ctx.predecessor.2.drop (ctx.bitIndex + 1)).length + 2)
 
 /-- Native encryption arguments of the active splice, including the random slice for each
 actual plaintext bit. The inserted challenge requires no encryption call. -/
 @[expose] def encryptionCalls (j : ModLinkGuessJob) : List ((ℕ × List Bool × Bool) × List Bool) :=
   let ctx := Scheme.linkStateDecoder.decode j.saved
-  let (_, before, pred, _, after, cut) := ctx
   spliceEncryptionCalls j.primitive.n j.primitive.encCoins j.primitive.capacity
-    before pred (replacement ctx) after cut j.seed
+    ctx.before ctx.predecessor (replacement ctx) ctx.after ctx.bitIndex j.seed
 
 /-- A fixed preprocessing polynomial suffices for the spliced artifact. Its argument is the
 encoded primitive job, which excludes the subsequent adversary tape and its allocations. -/
@@ -103,8 +100,8 @@ theorem exists_artifact_time_bound :
   obtain ⟨P, hP, hsplice⟩ := exists_spliceEncryptedKeyLinkCoins_time_bound
     (n := fun j : ModLinkGuessJob => j.primitive.n) (width := fun j => j.primitive.encCoins)
     (capacity := fun j => j.primitive.capacity) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (cut := fun j => (ctx j).2.2.2.2.2) (before := fun j => (ctx j).2.1)
-    (after := fun j => (ctx j).2.2.2.2.1) (predecessor := fun j => (ctx j).2.2.1)
+    (cut := fun j => (ctx j).bitIndex) (before := fun j => (ctx j).before)
+    (after := fun j => (ctx j).after) (predecessor := fun j => (ctx j).predecessor)
     (next := fun j => replacement (ctx j))
     (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (by realize_ppt) (by realize_ppt [replacement]) (challenge := ModLinkGuessJob.challenge)
@@ -145,12 +142,11 @@ theorem supported_link_context (E : Scheme) (coins depth capacity : ℕ → ℕ)
     (htarget : target ∈ (ProbComp.eval (E.keyGen j.primitive.n)).support)
     (hkeys : ∀ key ∈ (ProbComp.eval (E.keyGen j.primitive.n)).support,
       key.1.length ≤ pkBound ∧ key.2.length ≤ capacity j.primitive.n)
-    (henabled : (Scheme.linkStateDecoder.decode j.saved).1 = true) :
+    (henabled : (Scheme.linkStateDecoder.decode j.saved).active = true) :
     let ctx := Scheme.linkStateDecoder.decode j.saved
     let D := depth j.primitive.n
     let C := capacity j.primitive.n
-    let (_, before, pred, _, after, cut) := ctx
-    before.length + after.length + 1 = D ∧ cut < pred.2.length ∧
+    ctx.before.length + ctx.after.length + 1 = D ∧ ctx.bitIndex < ctx.predecessor.2.length ∧
       j.saved.length ≤ Scheme.linkStateLengthBound D C pkBound ∧
       (∀ k ∈ keys ctx, k.1.length ≤ pkBound ∧ k.2.length ≤ C) ∧
       j.keyWidth ≤ C ∧ countBound ctx j.keyWidth ≤ 8 * (D * C + 1) := by
@@ -160,7 +156,7 @@ theorem supported_link_context (E : Scheme) (coins depth capacity : ℕ → ℕ)
   simp only [hsaved, Scheme.linkStateDecoder_decode_active]
   have known k (hk : k ∈ before ++ pred :: after) := hkeys k (hknown k hk)
   have hpred := known pred (by simp)
-  have bound (k) (hk : k ∈ keys (true, before, pred, target.1, after, cut)) :
+  have bound (k) (hk : k ∈ keys ⟨true, before, pred, target.1, after, cut⟩) :
       k.1.length ≤ pkBound ∧ k.2.length ≤ capacity j.primitive.n := by
     simp only [keys, List.mem_append, List.mem_cons] at hk
     rcases hk with h | rfl | rfl | h
@@ -193,10 +189,10 @@ theorem artifact_size_of_exact_seed (E : Scheme)
     (j : ModLinkGuessJob) (pkBound ctBound : ℕ)
     (hkeys : ∀ k ∈ keys (Scheme.linkStateDecoder.decode j.saved),
       k.1.length ≤ pkBound ∧ k.2.length ≤ j.primitive.capacity)
-    (hcut : let (_, _, pred, _, _, cut) := Scheme.linkStateDecoder.decode j.saved
-      cut < pred.2.length)
-    (hdepth : let (_, before, _, _, after, _) := Scheme.linkStateDecoder.decode j.saved
-      before.length + after.length + 1 = j.primitive.depth)
+    (hcut : let ctx := Scheme.linkStateDecoder.decode j.saved
+      ctx.bitIndex < ctx.predecessor.2.length)
+    (hdepth : let ctx := Scheme.linkStateDecoder.decode j.saved
+      ctx.before.length + ctx.after.length + 1 = j.primitive.depth)
     (hcipher : j.challenge.length ≤ ctBound)
     (hseed : j.seed.length = (j.primitive.depth * j.primitive.capacity - 1) * j.primitive.encCoins)
     (hencrypt : ∀ pk, pk.length ≤ pkBound → ∀ bit,
@@ -208,10 +204,10 @@ theorem artifact_size_of_exact_seed (E : Scheme)
       ((j.artifact evalE).1.getD 0 []).length ≤ pkBound := by
   let ctx := Scheme.linkStateDecoder.decode j.saved
   have law := E.eval_spliceEncryptedKeyLink_eq_map_coins evalE j.primitive.n j.primitive.encCoins
-    j.primitive.capacity ctx.2.1 ctx.2.2.1 (replacement ctx) ctx.2.2.2.2.1 ctx.2.2.2.2.2
+    j.primitive.capacity ctx.before ctx.predecessor (replacement ctx) ctx.after ctx.bitIndex
     j.challenge hcut (fun k hk => (hkeys k hk).2) (fun k hk b => (hencrypt _ (hkeys k hk).1 b).1)
   have hmem : (j.artifact evalE).2 ∈ (ProbComp.eval (E.spliceEncryptedKeyLink j.primitive.n
-      ctx.2.1 ctx.2.2.1 (replacement ctx) ctx.2.2.2.2.1 ctx.2.2.2.2.2 j.challenge)).support := by
+    ctx.before ctx.predecessor (replacement ctx) ctx.after ctx.bitIndex j.challenge)).support := by
     rw [law, PMF.mem_support_map_iff]
     exact ⟨j.seed, BitString.mem_support_uniformList_iff.mpr
       (by simpa only [ctx, hdepth] using hseed), rfl⟩
@@ -221,9 +217,9 @@ theorem artifact_size_of_exact_seed (E : Scheme)
       (fun k hk b => (hencrypt _ (hkeys k hk).1 b).2) hcipher hmem
   · change (((keys ctx).map Prod.fst).getD 0 []).length ≤ pkBound
     have hkeys' : ∀ k ∈ keys ctx, k.1.length ≤ pkBound ∧ k.2.length ≤ j.primitive.capacity := hkeys
-    cases hbefore : ctx.2.1 with
+    cases hbefore : ctx.before with
     | nil =>
-      have h := (hkeys' ctx.2.2.1 (by simp [keys, hbefore])).1
+      have h := (hkeys' ctx.predecessor (by simp [keys, hbefore])).1
       simpa [keys, hbefore] using h
     | cons k ks =>
       have h := (hkeys' k (by simp [keys, hbefore])).1
@@ -256,8 +252,8 @@ namespace ModLeveledGuessInput
 /-- Enabled flag and encryption prefix length decoded from the saved link context. -/
 @[expose] def spliceLayout (p : ModLeveledPrimitiveParameters × List Bool) : Bool × ℕ :=
   let (m, saved) := p
-  let (enabled, before, _, _, after, _) := Scheme.linkStateDecoder.decode saved
-  (enabled, ((before.length + after.length + 1) * m.capacity - 1) * m.encCoins)
+  let ctx := Scheme.linkStateDecoder.decode saved
+  (ctx.active, ((ctx.before.length + ctx.after.length + 1) * m.capacity - 1) * m.encCoins)
 
 /-- The splice consumes the designated prefix of the actual tape. -/
 @[expose] def job (x : ModLeveledGuessInput) : ModLinkGuessJob :=
