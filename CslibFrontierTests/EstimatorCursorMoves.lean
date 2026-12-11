@@ -491,9 +491,12 @@ example {enc : Unit ↪ List Bool}
         (input, none)]).2 = some 42 ∧
       (replayWaiting P 0 1 4 [(defaultRead, none), (previous, none), (input, none)]).2 = some 45 ∧
       (replayWaiting P 0 1 4 [(explicit, none), (input, none)]).2 = none ∧
+      (parameters P 0 1 4 ((explicit, [(previous, none), (input, none)]), ())).placeReady =
+        true ∧
+      (parameters P 0 1 4 ((explicit, [(input, none)]), ())).placeReady = false ∧
       explicit.replay = some (previousStep (some 6)) ∧
       defaultRead.replay = some (previousStep none) :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack in
 -- A contribution uses the replayed place of the waiting increment. Its operand then
