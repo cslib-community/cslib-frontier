@@ -25,7 +25,7 @@ For a Boolean circuit, use a separate layout and separator for each output value
 cost is `K` and the exceptional fraction is `δ`, absolute correlation with the quadratic form
 is at most `δ + √((1 - δ) K)`. A layer with at most `W` states per output and rank `r` recovers
 the bound `√(2 W / 2^r)` at `δ = 0`. The separator can instead select small subsets of many
-layers even when every individual layer has large width.
+layers even when every high-rank layer has large width.
 
 ## Main results
 
@@ -72,7 +72,8 @@ private theorem charge_separator (Q : Matrix ι ι (ZMod 2)) (D : Set (ι → Bo
   have ha' := ha.1
   have hcoef : 0 ≤ 2 * a - a ^ 2 := by nlinarith [ha.2]
   induction P using
-      (_root_.measure fun P : ReadOnceNBP ι Bool M => P.accepted.ncard).wf.induction generalizing V with
+      (_root_.measure fun P : ReadOnceNBP ι Bool M => P.accepted.ncard).wf.induction
+      generalizing V with
   | h P ih =>
     by_cases hD : P.accepted ⊆ D
     · rw [inter_eq_self_of_subset_right hD]
