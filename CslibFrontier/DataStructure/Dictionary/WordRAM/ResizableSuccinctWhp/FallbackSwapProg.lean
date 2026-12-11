@@ -19,12 +19,10 @@ resizable succinct dictionary realizations ([BenderFarachColtonKuszmaulKuszmaul2
 `FallbackBaseProg`. Full fallback block promotion, demotion, deletion, and in-place transition from
 `BlockPoolState` consume these primitives under `#3167` and `#5356`.
 
-1. **Loop-frontier and index-involution helpers:**
-   Combines `iterationSafe_of_stepInv` and `iterate_invariant_of` into `iterationSafe_of_frontier`,
-   proves `PoolItemsRefines.comp_involution` for finite-prefix involutions on `[0, nSide)`, and
-   provides the range-swap involution `swapRangeIdx` (`swapRangeIdx_lt`, `swapRangeIdx_involutive`,
-   `swapRangeIdx_step`) alongside single-pair transposition `swapIdx` (`swapIdx_involutive`,
-   `swapIdx_lt`, `physSwap_apply_eq_swapIdx`, `filter_card_comp_swapIdx`).
+1. **Index-involution helpers (`swapRangeIdx`, `physSwap_apply_eq_swap`):**
+   Provides the range-swap involution `swapRangeIdx` (`swapRangeIdx_lt`, `swapRangeIdx_involutive`)
+   alongside pointwise evaluation `physSwap_apply_eq_swap` of `PhysSwap.apply` via Mathlib's
+   `Equiv.swap`.
 2. **Range-swap primitive (`FbSwapRangeArgs`, `fbSwapRangeProg`):**
    Swaps `len` consecutive virtual slots `[b₁, b₁ + len)` and `[b₂, b₂ + len)` in `sysL.io`
    (`RealizesBounded .exact`, `¬ReadsWidth`, upper-bound cost `81 * len`, frame `sysL.io.ownedSet`),
@@ -32,9 +30,10 @@ resizable succinct dictionary realizations ([BenderFarachColtonKuszmaulKuszmaul2
 3. **Read-only heavy-bucket and matching-slot scans (`fbFindHeavyBktLoopProg`,
    `FbFindMatchArgs`, `fbFindMatchLoopProg`):**
    Scans bucket indices `0 .. mp.M - 1` (upper-bound cost `(3 * tailLen + 1) * mp.M`, `S = ∅`) to
-   locate a bucket with at least `mp.K` tail occurrences via `FallbackState.exists_heavy_tail_bkt`,
-   and scans `[dst, tailLen)` (upper-bound cost `3 * (tailLen - dst)`, `S = ∅`) to locate the first
-   tail index owned by `bStar`.
+   locate a bucket with at least `mp.K` tail occurrences in `ownerTail[0 .. tailLen)` whenever one
+   exists, and scans `[dst, min tailLen (8 * mp.M * mp.K))` (upper-bound cost
+   `3 * (tailLen - dst)`, `S = ∅`) to locate a tail index `src ∈ [dst, tailLen)` owned by `bStar`
+   whenever one exists and `tailLen ≤ 8 * mp.M * mp.K`.
 4. **Simultaneous tail-slot swap (`FbSwapTailArgs`, `fbSwapTailSlotsProg`):**
    Swaps tail offsets `t₁, t₂` simultaneously in `sysL.io` at `(fbBase + t₁, fbBase + t₂)` and in
    the packed `tailOwnerReg` even lanes `(2 * t₁, 2 * t₂)` (upper-bound cost `92`, frame
@@ -42,8 +41,7 @@ resizable succinct dictionary realizations ([BenderFarachColtonKuszmaulKuszmaul2
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.swapRangeIdx`,
-  `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.swapIdx`.
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.swapRangeIdx`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FbSwapRangeArgs`,
   `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fbSwapRangeProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fbFindHeavyBktLoopProg`.
@@ -54,15 +52,12 @@ resizable succinct dictionary realizations ([BenderFarachColtonKuszmaulKuszmaul2
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.iterationSafe_of_frontier`,
-  `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PoolItemsRefines.comp_involution`.
-* `swapRangeIdx_lt`, `swapRangeIdx_involutive`, `swapRangeIdx_step`, `swapIdx_involutive`,
-  `swapIdx_lt`, `physSwap_apply_eq_swapIdx`, `filter_card_comp_swapIdx`.
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.swapRangeIdx_lt`,
+  `swapRangeIdx_involutive`, `physSwap_apply_eq_swap`.
 * `frontier_fbSwapRangeProg`, `realizesBounded_fbSwapRange`, `fbSwapRangeProg_spec`.
 * `clientState_fbFindHeavyBktLoopProg`, `realizesBounded_fbFindHeavyBktLoop`,
   `fbFindHeavyBktLoop_spec`.
-* `clientState_fbFindMatchLoopProg`, `realizesBounded_fbFindMatchLoop`,
-  `exists_tail_match_of_lt_card`, `fbFindMatchLoop_spec`.
+* `clientState_fbFindMatchLoopProg`, `realizesBounded_fbFindMatchLoop`, `fbFindMatchLoop_spec`.
 * `frontier_fbSwapTailSlotsProg`, `realizesBounded_fbSwapTailSlots`, `fbSwapTailSlotsProg_spec`.
 
 ## References
@@ -83,44 +78,18 @@ open Finset
 
 /-! ## Section 1: Frontier-Invariant Iteration and Index-Involution Helpers -/
 
-/-- A step function preserving `s.frontier` under `P w d s.frontier` yields both `iterationSafe`
-and frontier preservation for `iterate step d fuel a`. -/
-theorem iterationSafe_of_frontier {D A : Type}
-    (step : D × A → Memory.Prog A) (P : ℕ → D → ℕ → Prop) {w : ℕ}
-    (hfr : ∀ d a s, P w d s.frontier →
+private theorem iterationSafe_of_frontier {D A : Type}
+    (step : D × A → Memory.Prog A) (P : ℕ → D → ℕ → Prop) {w : ℕ} {d : D}
+    (hfr : ∀ a s, P w d s.frontier →
       ((Memory.spec 0).clientState s (step (d, a))).frontier = s.frontier)
-    {d : D} {s : Memory.State} (h0 : P w d s.frontier) (fuel : ℕ) (a : A) :
+    {s : Memory.State} (h0 : P w d s.frontier) (fuel : ℕ) (a : A) :
     iterationSafe step (fun w' (d', _) s' => P w' d' s'.frontier) w d fuel a s ∧
       ((Memory.spec 0).clientState s (iterate step d fuel a)).frontier = s.frontier :=
   ⟨iterationSafe_of_stepInv step (fun w' (d', _) s' => P w' d' s'.frontier) w d
       (fun _ _ s' => P w d s'.frontier)
-      (fun _ _ t ht => ⟨ht, (hfr d _ t ht).symm ▸ ht⟩) h0,
+      (fun _ _ t ht => ⟨ht, (hfr _ t ht).symm ▸ ht⟩) h0,
     iterate_invariant_of step d (fun _ _ t => t.frontier = s.frontier)
-      (fun _ _ t ht => (hfr d _ t (ht.symm ▸ h0)).trans ht) rfl⟩
-
-/-- Reindexing `ownerFn` and `pairFn` by an involution `σ` on `[0, nSide)` preserves
-`PoolItemsRefines`. -/
-theorem PoolItemsRefines.comp_involution {U V bBits : ℕ} {hBkt : ℕ → ℕ} {nSide : ℕ}
-    {ow ow' : ℕ → ℕ} {pr pr' : ℕ → ℕ × ℕ} {s_abs : Fin U → Option (Fin V)}
-    (h : PoolItemsRefines U V bBits hBkt nSide ow pr s_abs)
-    (σ : ℕ → ℕ) (hinv : ∀ p < nSide, σ (σ p) = p) (hlt : ∀ p < nSide, σ p < nSide)
-    (how : ∀ p < nSide, ow' p = ow (σ p))
-    (hpr : ∀ p < nSide, pr' p = pr (σ p)) :
-    PoolItemsRefines U V bBits hBkt nSide ow' pr' s_abs where
-  slot_valid p hp := how p hp ▸ hpr p hp ▸ h.slot_valid (σ p) (hlt p hp)
-  slot_inj p₁ hp₁ p₂ hp₂ he1 he2 := by
-    have hin := h.slot_inj (σ p₁) (hlt p₁ hp₁) (σ p₂) (hlt p₂ hp₂)
-      ((how p₁ hp₁).symm.trans (he1.trans (how p₂ hp₂)))
-      (congrArg Prod.fst (hpr p₁ hp₁) ▸ congrArg Prod.fst (hpr p₂ hp₂) ▸ he2)
-    calc p₁ = σ (σ p₁) := (hinv p₁ hp₁).symm
-      _ = σ (σ p₂) := congrArg σ hin
-      _ = p₂ := hinv p₂ hp₂
-  models u v := (h.models u v).trans
-    ⟨fun ⟨p, hp, h1, h2, h3⟩ =>
-      ⟨σ p, hlt p hp, by rwa [how _ (hlt p hp), hinv p hp],
-        by rwa [hpr _ (hlt p hp), hinv p hp], by rwa [hpr _ (hlt p hp), hinv p hp]⟩,
-    fun ⟨p, hp, h1, h2, h3⟩ =>
-      ⟨σ p, hlt p hp, (how p hp) ▸ h1, (hpr p hp) ▸ h2, (hpr p hp) ▸ h3⟩⟩
+      (fun _ _ t ht => (hfr _ t (ht.symm ▸ h0)).trans ht) rfl⟩
 
 /-- Index involution swapping `[b₁, b₁ + len)` with `[b₂, b₂ + len)` when equal or disjoint. -/
 @[expose] def swapRangeIdx (b₁ b₂ len p : ℕ) : ℕ :=
@@ -160,106 +129,24 @@ theorem swapRangeIdx_involutive {b₁ b₂ len p : ℕ}
       omega
     · rw [ite_eq_right h2, ite_eq_right h1, ite_eq_right h2]
 
-/-- Swapping `(b₁ + k, b₂ + k)` after `swapRangeIdx b₁ b₂ k` yields `swapRangeIdx b₁ b₂ (k + 1)`.
--/
-theorem swapRangeIdx_step {α : Type*} {b₁ b₂ k : ℕ} {arr : ℕ → α}
+/-- Pointwise evaluation of `(PhysSwap.mk i j).apply f` via Mathlib's `Equiv.swap i j`. -/
+theorem physSwap_apply_eq_swap {α : Type*} (i j : ℕ) (f : ℕ → α) (x : ℕ) :
+    (PhysSwap.mk i j).apply f x = f (Equiv.swap i j x) := by
+  rcases eq_or_ne i x with rfl | h1
+  · rw [PhysSwap.apply_p₁, Equiv.swap_apply_left]
+  · rcases eq_or_ne j x with rfl | h2
+    · rw [PhysSwap.apply_p₂, Equiv.swap_apply_right]
+    · rw [PhysSwap.apply_of_ne _ _ h1.symm h2.symm, Equiv.swap_apply_of_ne_of_ne h1.symm h2.symm]
+
+private theorem swapRangeIdx_step {α : Type*} {b₁ b₂ k : ℕ} {arr : ℕ → α}
     (hdisj : b₁ = b₂ ∨ b₁ + (k + 1) ≤ b₂ ∨ b₂ + (k + 1) ≤ b₁) (p : ℕ) :
     (PhysSwap.mk (b₁ + k) (b₂ + k)).apply (fun q => arr (swapRangeIdx b₁ b₂ k q)) p =
       arr (swapRangeIdx b₁ b₂ (k + 1) p) := by
-  have hfix₁ : swapRangeIdx b₁ b₂ k (b₁ + k) = b₁ + k := by
-    unfold swapRangeIdx
-    rcases hdisj with rfl | _ | _ <;> (split_ifs <;> omega)
-  have hfix₂ : swapRangeIdx b₁ b₂ k (b₂ + k) = b₂ + k := by
-    unfold swapRangeIdx
-    rcases hdisj with rfl | _ | _ <;> (split_ifs <;> omega)
-  let sw : PhysSwap := ⟨b₁ + k, b₂ + k⟩
-  by_cases hp1 : p = b₁ + k
-  · subst hp1
-    rw [sw.apply_p₁, hfix₂]
-    unfold swapRangeIdx
-    rw [ite_eq_left (by omega)]
-    exact congrArg arr (by omega)
-  · by_cases hp2 : p = b₂ + k
-    · subst hp2
-      rw [sw.apply_p₂, hfix₁]
-      unfold swapRangeIdx
-      rcases hdisj with rfl | _ | _
-      · exact absurd rfl hp1
-      · rw [ite_eq_right (by omega), ite_eq_left (by omega)]
-        exact congrArg arr (by omega)
-      · rw [ite_eq_right (by omega), ite_eq_left (by omega)]
-        exact congrArg arr (by omega)
-    · rw [sw.apply_of_ne _ hp1 hp2]
-      unfold swapRangeIdx
-      have hc1 : (b₁ ≤ p ∧ p < b₁ + (k + 1)) ↔ (b₁ ≤ p ∧ p < b₁ + k) := by omega
-      have hc2 : (b₂ ≤ p ∧ p < b₂ + (k + 1)) ↔ (b₂ ≤ p ∧ p < b₂ + k) := by omega
-      simp only [hc1, hc2]
-
-/-- Transposition swapping indices `i` and `j` and fixing every other index. -/
-@[expose] def swapIdx (i j x : ℕ) : ℕ :=
-  if x = i then j else if x = j then i else x
-
-/-- `swapIdx i j` is an involution. -/
-theorem swapIdx_involutive (i j x : ℕ) : swapIdx i j (swapIdx i j x) = x := by
-  unfold swapIdx
-  split_ifs <;> omega
-
-/-- `swapIdx i j` preserves `[0, n)` when `i < n` and `j < n`. -/
-theorem swapIdx_lt {i j n x : ℕ} (hi : i < n) (hj : j < n) (hx : x < n) :
-    swapIdx i j x < n := by
-  unfold swapIdx
-  split_ifs <;> assumption
-
-/-- Pointwise evaluation of `(PhysSwap.mk i j).apply f` via `swapIdx i j`. -/
-theorem physSwap_apply_eq_swapIdx {α : Type*} (i j : ℕ) (f : ℕ → α) (x : ℕ) :
-    (PhysSwap.mk i j).apply f x = f (swapIdx i j x) := by
-  let sw : PhysSwap := ⟨i, j⟩
-  by_cases h1 : x = i
-  · subst h1
-    rw [sw.apply_p₁]
-    unfold swapIdx
-    rw [ite_eq_left rfl]
-  · by_cases h2 : x = j
-    · subst h2
-      rw [sw.apply_p₂]
-      unfold swapIdx
-      rw [ite_eq_right h1, ite_eq_left rfl]
-    · rw [sw.apply_of_ne f h1 h2]
-      unfold swapIdx
-      rw [ite_eq_right h1, ite_eq_right h2]
-
-/-- Precomposing with `swapIdx i j` (`i, j < n`) preserves fiber counts on `Finset.range n`. -/
-theorem filter_card_comp_swapIdx {n i j b : ℕ} {ot : ℕ → ℕ} (hi : i < n) (hj : j < n) :
-    ((Finset.range n).filter (fun t => ot (swapIdx i j t) = b)).card =
-      ((Finset.range n).filter (fun t => ot t = b)).card :=
-  Finset.card_bij (fun t _ => swapIdx i j t)
-    (fun t ht => by
-      obtain ⟨h1, h2⟩ := mem_filter.mp ht
-      exact mem_filter.mpr ⟨mem_range.mpr (swapIdx_lt hi hj (mem_range.mp h1)), h2⟩)
-    (fun t₁ _ t₂ _ heq => by
-      have h := congrArg (swapIdx i j) heq
-      rwa [swapIdx_involutive, swapIdx_involutive] at h)
-    (fun t ht => by
-      obtain ⟨h1, h2⟩ := mem_filter.mp ht
-      refine ⟨swapIdx i j t,
-        mem_filter.mpr ⟨mem_range.mpr (swapIdx_lt hi hj (mem_range.mp h1)), ?_⟩,
-        swapIdx_involutive i j t⟩
-      rwa [swapIdx_involutive])
-
-private theorem memoryCost_read_bind_pos {α : Type} (addr : ℕ) (k : ℕ → Memory.Prog α)
-    (s : Memory.State) : 1 ≤ memoryCost (Memory.read addr >>= k) s := by
-  rw [Realization.memoryCost_bind']
-  change 1 ≤ 1 + _
-  omega
-
-private theorem stateInvWithSlack_len_le {io : SlotIoLayout} {mem : ℕ → ℕ} {len slack : ℕ}
-    (h : io.StateInvWithSlack mem len slack) : len ≤ io.pgL.nCap := by
-  unfold SlotIoLayout.StateInvWithSlack at h
-  split_ifs at h
-  · exact h
-  · obtain ⟨_, _, htot, hvl, _⟩ := h
-    unfold PagePairState.totalItems at htot
-    cases hs : io.side <;> rw [hs] at hvl <;> omega
+  rw [physSwap_apply_eq_swap]
+  refine congrArg arr ?_
+  unfold swapRangeIdx
+  dsimp only [Equiv.swap_apply_def]
+  rcases hdisj with rfl | _ | _ <;> split_ifs <;> omega
 
 private theorem tailOwner_eq_extract {mp : BlockPoolLayout} {mem : ℕ → ℕ} {t : ℕ}
     (ht : t < 8 * mp.M * mp.K) :
@@ -367,7 +254,8 @@ theorem frontier_fbSwapRangeProg (args : FbSwapRangeArgs) (s : Memory.State)
   unfold fbSwapRangeProg
   rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
   exact (iterationSafe_of_frontier fbSwapRangeStepProg
-    (fun _ d _ => 0 < d.sysL.io.pgL.w) (w := 0) frontier_fbSwapRangeStep hw args.len 0).2
+    (fun _ d _ => 0 < d.sysL.io.pgL.w) (w := 0)
+    (fun cur s _ => frontier_fbSwapRangeStep args cur s hw) hw args.len 0).2
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `fbSwapRangeProg` (`¬ReadsWidth`). -/
 theorem realizesBounded_fbSwapRange :
@@ -379,14 +267,15 @@ theorem realizesBounded_fbSwapRange :
     (WordEncoding.encode (α := FbSwapRangeArgs))
     (WordEncoding.encode (α := ℕ))
     realizesBounded_fbSwapRangeStep
-    (fun ⟨args, _⟩ s => memoryCost_read_bind_pos args.sysL.mp.hdrBase _ s)).consequence
+    (fun _ s =>
+      one_le_memoryCost_bind_left (le_rfl : 1 ≤ memoryCost (Memory.read _) s))).consequence
     (safe' := fun w ((args, _), _) s => args.sysL.Valid w ∧ args.sysL.inFrontier s.frontier)
     (work' := fun _ _ => 0)
-    (fun _ ((_, cur), fuel) s _ _ h =>
+    (fun _ ((args, cur), fuel) s _ _ h =>
       (iterationSafe_of_frontier fbSwapRangeStepProg
         (fun w' d' fr' => d'.sysL.Valid w' ∧ d'.sysL.inFrontier fr')
-        (fun d' cur' s' hd' =>
-          frontier_fbSwapRangeStep d' cur' s' (hd'.1.io_valid.hwEq ▸ hd'.1.io_valid.hw))
+        (fun cur' s' hd' =>
+          frontier_fbSwapRangeStep args cur' s' (hd'.1.io_valid.hwEq ▸ hd'.1.io_valid.hw))
         h fuel cur).1)
     (fun _ _ => le_rfl)
   realize
@@ -414,12 +303,11 @@ theorem fbSwapRangeProg_spec {args : FbSwapRangeArgs} {w nSide slack : ℕ}
             slotIoPairAt L.io.partner t.mem idx = slotIoPairAt L.io.partner s₀.mem idx) := by
   rcases args with ⟨L, b₁, b₂, len⟩
   dsimp only at *
-  have hns_le := stateInvWithSlack_len_le hinv
+  have hns_le := hinv.len_le_nCap
   have hhb := (BlockPoolLayout.inFrontier_bounds hfr.1).1
   unfold fbSwapRangeProg
-  refine (Memory.FramedTriple.iterate (body := fbSwapRangeStepProg)
-    (safe := FbSwapRangeStepPre) (w := w) (s := s₀) (c := 81) (S := L.io.ownedSet)
-    (d := ⟨L, b₁, b₂, len⟩) (n := len) (a₀ := 0)
+  refine (Memory.FramedTriple.iterate (safe := FbSwapRangeStepPre) (w := w) (s := s₀) (c := 81)
+    (S := L.io.ownedSet) (d := ⟨L, b₁, b₂, len⟩) (n := len) (a₀ := 0)
     (Q := fun _ t => Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧
       L.io.StateInvWithSlack t.mem nSide slack ∧
       (∀ p < nSide,
@@ -455,15 +343,15 @@ theorem fbSwapRangeProg_spec {args : FbSwapRangeArgs} {w nSide slack : ℕ}
       refine hsw.call (c₂ := 0) Set.Subset.rfl
         fun _ t₁ ⟨_, hwf₁, hfr₁, hio₁, harr₁, hpart₁⟩ _ =>
           Memory.FramedTriple.pure ⟨rfl, hwf₁, hfr₁.trans hfrt, hio₁, fun p hp => ?_, fun hnz => ?_⟩
-      · have hdisj_c : b₁ = b₂ ∨ b₁ + (cur + 1) ≤ b₂ ∨ b₂ + (cur + 1) ≤ b₁ := by omega
-        rw [harr₁ p hp, physSwap_apply_eq_swapIdx, harrt _ (swapIdx_lt (by omega) (by omega) hp),
-          ← physSwap_apply_eq_swapIdx (b₁ + cur) (b₂ + cur)
-            (fun q => slotIoPairAt L.io s₀.mem (swapRangeIdx b₁ b₂ cur q)) p]
-        exact swapRangeIdx_step hdisj_c p
-      · obtain ⟨hu₀, hp₀⟩ := hpartt hnz
-        obtain ⟨hu₁, hp₁⟩ := hpart₁ hnz
-        have hvl := congrArg (fun u => u.st.virtLen L.io.partner.side) hu₀
-        exact ⟨hu₁.trans hu₀, fun idx hi => (hp₁ idx (hvl.symm ▸ hi)).trans (hp₀ idx hi)⟩)
+      · have hsw_lt : Equiv.swap (b₁ + cur) (b₂ + cur) p < nSide := by
+          dsimp only [Equiv.swap_apply_def]
+          split_ifs <;> omega
+        rw [harr₁ p hp, physSwap_apply_eq_swap, harrt _ hsw_lt, ← physSwap_apply_eq_swap
+          (b₁ + cur) (b₂ + cur) (fun q => slotIoPairAt L.io s₀.mem (swapRangeIdx b₁ b₂ cur q)) p]
+        exact swapRangeIdx_step (by omega) p
+      · exact ⟨(hpart₁ hnz).1.trans (hpartt hnz).1, fun idx hi =>
+          ((hpart₁ hnz).2 idx ((congrArg (fun u => u.st.virtLen L.io.partner.side)
+            (hpartt hnz).1).symm ▸ hi)).trans ((hpartt hnz).2 idx hi)⟩)
     fun _ _ h _ => h.2).2.call (c₂ := 0) Set.Subset.rfl
       fun _ _ h _ => Memory.FramedTriple.pure ⟨rfl, h⟩
 
@@ -525,29 +413,22 @@ private theorem fbCountBktLoop_framed {mp : BlockPoolLayout} {w tailLen b : ℕ}
       dsimp only at hidx hcnt
       subst hidx
       rw [ht_s]
-      have hcnt_le : cnt ≤ idx := by
-        rw [hcnt]
-        exact (Finset.card_filter_le _ _).trans (by rw [Finset.card_range])
+      have hcnt_le : cnt ≤ idx := hcnt ▸ (Finset.card_filter_le _ _).trans (Finset.card_range _).le
       have hidx_8 : idx < 8 * mp.M * mp.K := hk.trans_le htl_le
       refine ⟨⟨hv, hfr⟩, ?_⟩
       unfold fbCountBktStepProg
       dsimp only
-      refine (Memory.FramedTriple.read_bind (c := 2) (by omega) ?_).mono
-        (by decide : 2 + 1 ≤ 3) fun _ _ h => h
+      refine (Memory.FramedTriple.read_bind (c := 2) (by omega) ?_).mono (by decide) fun _ _ h => h
       rw [ite_eq_left hk, ite_eq_left hidx_8, ite_eq_left (by omega)]
       refine (ft_rdTailOwner hv hfr (BlockPoolLayout.tailOwner_idx_lt hidx_8).1).call_eq
         (c₂ := 0) (Set.empty_subset _) ?_
       rw [tailOwner_eq_extract hidx_8]
-      have hcard : ((Finset.range (idx + 1)).filter (fun i => ot i = b)).card =
-          if ot idx = b then cnt + 1 else cnt := by
-        rw [Finset.range_add_one, Finset.filter_insert]
-        split_ifs
-        · rw [Finset.card_insert_of_notMem
-              (fun hm => Finset.notMem_range_self (Finset.mem_filter.mp hm).1), hcnt]
-        · exact hcnt.symm
       split_ifs with heq
-      · exact Memory.FramedTriple.pure ⟨rfl, rfl, by rw [hcard, ite_eq_left heq]⟩
-      · exact Memory.FramedTriple.pure ⟨rfl, rfl, by rw [hcard, ite_eq_right heq]⟩)
+      all_goals refine Memory.FramedTriple.pure ⟨rfl, rfl, ?_⟩
+      · rw [Finset.range_add_one, Finset.filter_insert, ite_eq_left heq,
+          Finset.card_insert_of_notMem (fun hm =>
+            Finset.notMem_range_self (Finset.mem_filter.mp hm).1), hcnt]
+      · rw [Finset.range_add_one, Finset.filter_insert, ite_eq_right heq, hcnt])
     fun _ _ ⟨ht_s, _, hcnt⟩ _ => ⟨ht_s, hcnt⟩).2
 
 private def fbFindHeavyBktStepProg : (BlockPoolLayout × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
@@ -582,7 +463,7 @@ private theorem realizesBounded_fbFindHeavyBktStep :
   have hiter := RealizesBounded.iterate₀
     (WordEncoding.encode (α := BlockPoolLayout × (ℕ × ℕ)))
     (WordEncoding.encode (α := ℕ × ℕ))
-    hst (fun ⟨⟨mp, _, _⟩, _⟩ s => memoryCost_read_bind_pos mp.hdrBase _ s)
+    hst (fun _ s => one_le_memoryCost_bind_left (le_rfl : 1 ≤ memoryCost (Memory.read _) s))
   realize
   all_goals
     rcases d with ⟨⟨mp, tailLen⟩, b, bStar⟩
@@ -595,7 +476,7 @@ private theorem realizesBounded_fbFindHeavyBktStep :
     first | omega |
       exact (iterationSafe_of_frontier fbCountBktStepProg
         (fun w' d' fr' => d'.1.Valid w' ∧ d'.1.inFrontier fr')
-        (fun d' a' s' _ => congrArg Memory.State.frontier (clientState_fbCountBktStep (d', a') s'))
+        (fun a' s' _ => congrArg Memory.State.frontier (clientState_fbCountBktStep (_, a') s'))
         ⟨hv, hfr⟩ tailLen (0, 0)).1
 
 /-- Read-only outer scan over buckets `0 .. mp.M - 1` (`¬ReadsWidth`, upper-bound cost
@@ -625,35 +506,33 @@ theorem realizesBounded_fbFindHeavyBktLoop :
   have hiter := RealizesBounded.iterate₀
     (WordEncoding.encode (α := BlockPoolLayout × ℕ))
     (WordEncoding.encode (α := ℕ × ℕ))
-    hst (fun ⟨⟨mp, _⟩, _⟩ s => memoryCost_read_bind_pos mp.hdrBase _ s)
+    hst (fun _ s => one_le_memoryCost_bind_left (le_rfl : 1 ≤ memoryCost (Memory.read _) s))
   realize
   rcases d with ⟨mp, tailLen⟩
   obtain ⟨hv, hfr⟩ := h
   exact (iterationSafe_of_frontier fbFindHeavyBktStepProg
     (fun w' d' fr' => d'.1.Valid w' ∧ d'.1.inFrontier fr')
-    (fun d' a' s' _ =>
-      congrArg Memory.State.frontier (clientState_fbFindHeavyBktStep (d', a') s'))
+    (fun a' s' _ =>
+      congrArg Memory.State.frontier (clientState_fbFindHeavyBktStep (_, a') s'))
     ⟨hv, hfr⟩ mp.M (0, 0)).1
 
 /-- Read-only `Memory.FramedTriple` specification for `fbFindHeavyBktLoopProg` (upper-bound cost
 `(3 * tailLen + 1) * mp.M`, `S = ∅`). -/
 theorem fbFindHeavyBktLoop_spec {mp : BlockPoolLayout} {w tailLen : ℕ} {s₀ : Memory.State}
-    (hv : mp.Valid w) (hfr : mp.inFrontier s₀.frontier)
-    (htl_ge : mp.M * mp.K ≤ tailLen) (htl_le : tailLen ≤ 8 * mp.M * mp.K)
-    (hown : ∀ t < tailLen, (extractFallback mp s₀.mem).ownerTail t < mp.M) :
+    (hv : mp.Valid w) (hfr : mp.inFrontier s₀.frontier) (htl_le : tailLen ≤ 8 * mp.M * mp.K)
+    (hex : ∃ b₀ < mp.M, mp.K ≤ ((Finset.range tailLen).filter
+      (fun i => (extractFallback mp s₀.mem).ownerTail i = b₀)).card) :
     Memory.FramedTriple w s₀ (fbFindHeavyBktLoopProg (mp, tailLen))
       ((3 * tailLen + 1) * mp.M) ∅ fun bStar t =>
         t = s₀ ∧ bStar < mp.M ∧
         mp.K ≤ ((Finset.range tailLen).filter
           (fun i => (extractFallback mp s₀.mem).ownerTail i = bStar)).card := by
   set ot := (extractFallback mp s₀.mem).ownerTail
-  obtain ⟨b₀, hb₀_lt, hb₀_cnt⟩ :=
-    FallbackState.exists_heavy_tail_bkt hv.hM htl_ge hown
+  obtain ⟨b₀, _, hb₀_cnt⟩ := hex
   have hhb := (BlockPoolLayout.inFrontier_bounds hfr).1
   unfold fbFindHeavyBktLoopProg
-  refine (Memory.FramedTriple.iterate (body := fbFindHeavyBktStepProg)
-    (safe := FbMetaValidPre) (w := w) (s := s₀) (c := 3 * tailLen + 1) (S := ∅)
-    (d := (mp, tailLen)) (n := mp.M) (a₀ := (0, 0))
+  refine (Memory.FramedTriple.iterate (safe := FbMetaValidPre) (w := w) (s := s₀)
+    (c := 3 * tailLen + 1) (S := ∅)
     (Q := fun r t => t = s₀ ∧ r.2 < mp.M ∧
       mp.K ≤ ((Finset.range tailLen).filter (fun i => ot i = r.2)).card)
     (fun k r t => t = s₀ ∧ r.1 = k ∧
@@ -675,9 +554,8 @@ theorem fbFindHeavyBktLoop_spec {mp : BlockPoolLayout} {w tailLen : ℕ} {s₀ :
       rw [ht₁, hcnt]
       split_ifs with hge
       · exact Memory.FramedTriple.pure ⟨rfl, rfl, Or.inl ⟨hk, hge⟩⟩
-      · refine Memory.FramedTriple.pure ⟨rfl, rfl, hor.imp id fun hle => ?_⟩
-        have hne : b ≠ b₀ := fun heq => hge (heq ▸ hb₀_cnt)
-        omega)
+      · exact Memory.FramedTriple.pure ⟨rfl, rfl, hor.imp id fun hle =>
+          Nat.succ_le_of_lt (lt_of_le_of_ne hle fun heq => hge (heq ▸ hb₀_cnt))⟩)
     fun _ _ ⟨ht_s, _, hor⟩ _ => ⟨ht_s, hor.resolve_right (by omega)⟩).2.call (c₂ := 0)
       (Set.empty_subset _) fun _ _ h _ => Memory.FramedTriple.pure h
 
@@ -751,9 +629,10 @@ private theorem realizesBounded_fbFindMatchStep :
     first | exact h.1 | exact (BlockPoolLayout.tailOwner_idx_lt ‹t < 8 * mp.M * mp.K›).1 |
       omega
 
-/-- Read-only scan over `[args.dst, args.tailLen)` (`¬ReadsWidth`, upper-bound cost
-`3 * (args.tailLen - args.dst)`) returning the first tail index `src ∈ [args.dst, args.tailLen)`
-with `ownerTail src = args.bStar` (or `args.dst` if none). -/
+/-- Read-only scan over `[args.dst, min args.tailLen (8 * args.mp.M * args.mp.K))`
+(`¬ReadsWidth`, upper-bound cost `3 * (args.tailLen - args.dst)`) returning a tail index
+`src ∈ [args.dst, args.tailLen)` with `ownerTail src = args.bStar` whenever one exists and
+`args.tailLen ≤ 8 * args.mp.M * args.mp.K`. -/
 def fbFindMatchLoopProg : FbFindMatchArgs → Memory.Prog ℕ
   | args =>
     if args.dst ≤ args.tailLen then do
@@ -784,7 +663,7 @@ theorem realizesBounded_fbFindMatchLoop :
   have hiter := RealizesBounded.iterate₀
     (WordEncoding.encode (α := FbFindMatchArgs))
     (WordEncoding.encode (α := FbFindMatchAcc))
-    hst (fun ⟨args, _⟩ s => memoryCost_read_bind_pos args.mp.hdrBase _ s)
+    hst (fun _ s => one_le_memoryCost_bind_left (le_rfl : 1 ≤ memoryCost (Memory.read _) s))
   realize
   all_goals
     rcases d with ⟨mp, tailLen, bStar, dst⟩
@@ -794,25 +673,9 @@ theorem realizesBounded_fbFindMatchLoop :
     first | omega |
       exact (iterationSafe_of_frontier fbFindMatchStepProg
         (fun w' d' fr' => d'.mp.Valid w' ∧ d'.mp.inFrontier fr')
-        (fun d' a' s' _ =>
-          congrArg Memory.State.frontier (clientState_fbFindMatchStep (d', a') s'))
+        (fun a' s' _ =>
+          congrArg Memory.State.frontier (clientState_fbFindMatchStep (_, a') s'))
         ⟨hv, hfr⟩ (tailLen - dst) ⟨dst, 0, dst⟩).1
-
-/-- If strictly more than `dst` entries of `ot` on `[0, tailLen)` equal `bStar`, then some match
-lies in `[dst, tailLen)`. -/
-theorem exists_tail_match_of_lt_card {tailLen bStar dst : ℕ} {ot : ℕ → ℕ}
-    (hlt : dst < ((Finset.range tailLen).filter (fun t => ot t = bStar)).card) :
-    ∃ j, dst ≤ j ∧ j < tailLen ∧ ot j = bStar := by
-  by_contra hno
-  push Not at hno
-  have hsub : (Finset.range tailLen).filter (fun t => ot t = bStar) ⊆ Finset.range dst := by
-    intro t ht
-    obtain ⟨ht_lt, hot⟩ := mem_filter.mp ht
-    rw [mem_range] at ht_lt ⊢
-    by_contra hge
-    exact hno t (Nat.le_of_not_lt hge) ht_lt hot
-  have hle := (Finset.card_le_card hsub).trans (by rw [Finset.card_range])
-  omega
 
 /-- Read-only `Memory.FramedTriple` specification for `fbFindMatchLoopProg` (upper-bound cost
 `3 * (args.tailLen - args.dst)`, `S = ∅`). -/
@@ -903,43 +766,11 @@ private theorem frontier_wrTailOwnerProg (mp : BlockPoolLayout) (idx val : ℕ) 
 
 private theorem update_swap_eq_physSwap {α : Type*} (f : ℕ → α) (i j : ℕ) :
     Function.update (Function.update f i (f j)) j (f i) = (PhysSwap.mk i j).apply f := by
-  ext x
-  rw [physSwap_apply_eq_swapIdx]
-  unfold swapIdx
-  by_cases h2 : x = j
-  · subst h2
-    rw [Function.update_self]
-    by_cases h1 : x = i
-    · subst h1
-      rw [ite_eq_left rfl]
-    · rw [ite_eq_right h1, ite_eq_left rfl]
-  · rw [Function.update_of_ne h2]
-    by_cases h1 : x = i
-    · subst h1
-      rw [Function.update_self, ite_eq_left rfl]
-    · rw [Function.update_of_ne h1, ite_eq_right h1, ite_eq_right h2]
-
-private theorem partner_eq_of_owned_eq {io : SlotIoLayout} {len slack : ℕ} {m₁ m₂ : ℕ → ℕ}
-    (hw : 0 < io.pgL.w) (hio : io.StateInvWithSlack m₁ len slack)
-    (heq : ∀ a ∈ io.ownedSet, m₂ a = m₁ a) (hnz : io.usePaged ≠ 0) :
-    extractPageUnperm io.pgL m₂ = extractPageUnperm io.pgL m₁ ∧
-      ∀ idx < (extractPagePair io.pgL m₁).virtLen io.partner.side,
-        slotIoPairAt io.partner m₂ idx = slotIoPairAt io.partner m₁ idx := by
-  have hpg : ∀ a ∈ io.pgL.ownedSet, m₂ a = m₁ a := fun a ha => by
-    apply heq a
-    unfold SlotIoLayout.ownedSet
-    rwa [ite_eq_right hnz]
-  have hu : extractPageUnperm io.pgL m₂ = extractPageUnperm io.pgL m₁ :=
-    extractPageUnperm_congr hw fun a ha => hpg a (Or.inl ha)
-  refine ⟨hu, fun idx hidx => ?_⟩
-  unfold SlotIoLayout.StateInvWithSlack at hio
-  rw [ite_eq_right hnz] at hio
-  obtain ⟨hperm, _, htot, _⟩ := hio
-  have hp_lt := (hperm.toPhys_lt hidx).trans_le htot
-  unfold slotIoPairAt
-  rw [ite_eq_right (show io.partner.usePaged ≠ 0 from hnz),
-    ite_eq_right (show io.partner.usePaged ≠ 0 from hnz), SlotIoLayout.partner_pgL, hu]
-  exact arenaPairAt_congr hw (fun a ha => hpg a (Or.inr ha)) hp_lt
+  unfold PhysSwap.apply
+  split_ifs with h
+  · dsimp only at h
+    rw [h, Function.update_eq_self, Function.update_eq_self]
+  · rfl
 
 /-- Swap tail offsets `args.t₁` and `args.t₂` simultaneously in `args.sysL.io` (at
 `args.fbBase + args.t₁`, `args.fbBase + args.t₂`) and in `ownerTail` (`tailOwnerReg` even lanes
@@ -1060,7 +891,7 @@ private theorem fbSwapTailSlots_wrTail {L : BlockPoolSysLayout} {w nSide slack f
   refine ⟨hr, hwf₃, (show s₃.frontier = s₁.frontier by rw [hs₃, hs₂]).trans hfr₁, hfb₃, hio₃,
     fun p hp => (harr₃ p hp).trans (harr₁ p hp), fun hnz => ?_⟩
   obtain ⟨hu₁, hp₁⟩ := hpart₁ hnz
-  obtain ⟨hu₃, hp₃⟩ := partner_eq_of_owned_eq hwIo hio₁ hio_eq hnz
+  obtain ⟨hu₃, hp₃⟩ := SlotIoLayout.partner_congr_of_outside hwIo hio₁ hio_eq hnz
   have hvl := congrArg (fun u => u.st.virtLen L.io.partner.side) hu₁
   exact ⟨hu₃.trans hu₁, fun idx hi => (hp₃ idx (hvl.symm ▸ hi)).trans (hp₁ idx hi)⟩
 
@@ -1091,7 +922,7 @@ theorem fbSwapTailSlotsProg_spec {args : FbSwapTailArgs} {w nSide slack : ℕ}
   rcases args with ⟨L, fbBase, t₁, t₂⟩
   dsimp only at *
   set fb := extractFallback L.mp s₀.mem
-  have hns_le := stateInvWithSlack_len_le hio
+  have hns_le := hio.len_le_nCap
   have hb₁ : fb.ownerTail t₁ < 2 ^ L.mp.ptrBits :=
     tailOwner_eq_extract ht₁ ▸
       readPacked_lt L.mp.tailOwnerBase L.mp.ptrBits L.mp.w s₀.mem (2 * t₁)
