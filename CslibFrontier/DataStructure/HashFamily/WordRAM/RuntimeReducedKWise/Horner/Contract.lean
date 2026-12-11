@@ -39,7 +39,7 @@ limb-accessor bundle (`HornerOps`), the parameterized Horner step programs
 
 * `clmul_limb_bounds`, `getLimb_reduceTrinomialCode_low_of_mul`,
   `getLimb_reduceTrinomialCode_high_of_mul`, `getLimb_eq_zero_of_lt_pow`,
-  `reduceAddStep_high_limb_eq`, `val_equivFin_zero`: limb-level carryless-product and 4-block
+  `reduceAddStep_high_limb_eq`: limb-level carryless-product and 4-block
   trinomial-reduction identities.
 * `innerClmulLoop_framedTriple`, `outerClmulLoop_framedTriple`, `reduceAddLoop_framedTriple`:
   `FramedTriple` specifications for the three inner loops of a Horner step.
@@ -155,12 +155,6 @@ theorem reduceAddStep_high_limb_eq {t c L₀ P seed m : ℕ}
   have heq := getLimb_reduceTrinomialCode_high_of_mul (P := P) hmul hm'
   rw [hadd1, hz4, Nat.xor_zero, hadd2] at heq
   rw [getLimb_xor, heq]
-
-/-- `TrinomialField.equivFin t 0` has integer representative `0`. -/
-theorem val_equivFin_zero (t : ℕ) : (TrinomialField.equivFin t 0).val = 0 := by
-  have h := TrinomialField.val_equivFin_add t 0 0
-  rw [add_zero, Nat.xor_self] at h
-  exact h
 
 /-! ## Section 2: Shared Horner environment, accessor bundle, and step programs -/
 
@@ -730,7 +724,10 @@ theorem hornerLoopProg_framedTriple {U : ℕ} {s₀ : Memory.State}
       ∀ m < 2 * env.L0, C.accAt t.mem m = getLimb env.c
         (TrinomialField.equivFin tStep (hornerPrefix tStep env.k cField xField j)).val m)
     ⟨rfl, hs₀, rfl, fun m hm => by
-      simpa [hornerPrefix, val_equivFin_zero, getLimb_zero] using hz₀ m hm⟩
+      have hzVal : (TrinomialField.equivFin tStep 0).val = 0 := by
+        have h := TrinomialField.val_equivFin_add tStep 0 0
+        rwa [add_zero, Nat.xor_self] at h
+      simpa [hornerPrefix, hzVal, getLimb_zero] using hz₀ m hm⟩
     (fun j hj st t ⟨hst, ht, hfr, hacc⟩ _ => by
       subst st
       let acc := hornerPrefix tStep env.k cField xField j

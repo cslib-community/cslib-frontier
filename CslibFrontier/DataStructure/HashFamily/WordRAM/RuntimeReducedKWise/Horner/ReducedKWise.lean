@@ -28,8 +28,8 @@ and the `k`-step loop specification (`hornerLoop_spec`).
 * `Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.rwkHornerTail`,
   `hornerStepGenProg`: concrete single-step Horner subroutine over `HashParams` and plain-word
   scratch memory.
-* `Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.HornerStepValid`, `HornerStepPre`:
-  structured precondition for `hornerStepGenProg`.
+* `Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.HornerStepPre`:
+  precondition for `hornerStepGenProg`.
 * `Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.HornerLoopSpec`: structured
   postcondition bundle for the `k`-step `hornerStepGenProg` loop.
 
@@ -563,7 +563,7 @@ private theorem hornerStepGenProg_eq (hp : HashParams) (hb sb rv j : ℕ) :
   simp only [bind_assoc, pure_bind]
 
 /-- Structured precondition witness for `hornerStepGenProg` at unpacked arguments. -/
-structure HornerStepValid (w w₀ b b' k : ℕ) (θ : ReducedPolySeed w₀ b b' k)
+private structure HornerStepValid (w w₀ b b' k : ℕ) (θ : ReducedPolySeed w₀ b b' k)
     (hp : HashParams) (hashBase scratchBase rVal accVal j : ℕ)
     (s : Memory.State) : Prop where
   /-- Double limb bit-width fits strictly inside the machine word width `w`. -/
