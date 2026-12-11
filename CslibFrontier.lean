@@ -7528,6 +7528,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTransposeCro
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ConstrainedMCA
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerQuery
+public import CslibFrontier.Computability.Automata.Omega.McNaughton
 public import CslibFrontier.Foundations.Probability.Gaussian.ConvexCap
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.MonotoneDisjunctions
 public import CslibFrontier.Crypto.Primitives.HQC.PKE
