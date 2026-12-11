@@ -78,7 +78,7 @@ end Algebra
 
 theorem eval_restrictAffineLine (P : MvPolynomial ι R) (u v : ι → R) (t : R) :
     (P.restrictAffineLine u v).eval t = eval (u + t • v) P := by
-  rw [restrictAffineLine, affineLineHom, eval_polynomial_aeval]
+  rw [restrictAffineLine, affineLineHom, Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
   exact congrArg (fun x => eval x P) (by
     funext i
     simp only [Polynomial.eval_add, Polynomial.eval_C_mul, Polynomial.eval_C, Polynomial.eval_X,

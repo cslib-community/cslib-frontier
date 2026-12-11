@@ -103,7 +103,8 @@ private lemma any_eq_decide_mem (arcs : List (ℕ × ℕ)) (u v : ℕ) :
 
 open Classical in
 private lemma digraphLaplacianEntry_eq (G : Graph) (u v : {v // v ∈ G.vertices}) :
-    G.digraphLaplacianEntry u.val v.val = ((G.toDigraph.adjMatrix ℤ).laplacian u v) := by
+    G.digraphLaplacianEntry u.val v.val =
+      ((Cslib.ForMathlib.Digraph.adjMatrix ℤ G.toDigraph).laplacian u v) := by
   classical
   rw [Matrix.laplacian_apply]
   by_cases huv : u = v
@@ -119,12 +120,12 @@ private lemma digraphLaplacianEntry_eq (G : Graph) (u v : {v // v ∈ G.vertices
         Subtype.ext_iff, Graph.vertexEquiv_getElem, and_comm]
     simp only [digraphLaplacianEntry, ↓reduceIte, hdiag,
       ← Finset.add_sum_erase _ _ (Finset.mem_univ u), add_sub_cancel_left,
-      Digraph.adjMatrix_apply, Finset.sum_boole, Nat.cast_inj]
+      Cslib.ForMathlib.Digraph.adjMatrix_apply, Finset.sum_boole, Nat.cast_inj]
     congr 1
     ext w
     simp [and_comm]
   · simp only [digraphLaplacianEntry, mt Subtype.ext huv, ↓reduceIte, huv, any_eq_decide_mem,
-      Digraph.adjMatrix_apply, zero_sub, decide_eq_true_eq]
+      Cslib.ForMathlib.Digraph.adjMatrix_apply, zero_sub, decide_eq_true_eq]
     dsimp only [toDigraph]
     by_cases hadj : (u.val, v.val) ∈ G.edges <;> simp [hadj]
 
@@ -140,7 +141,7 @@ theorem digraphInArborescenceCount_eq_natCard (G : Graph) (r : ℕ) :
   dsimp only
   rw [detRows_filter_ne_equiv_eq G.nodup_distinctVertices
       (Equiv.subtypeEquivRight fun _ => Graph.mem_distinctVertices) hr_dist
-      (G.toDigraph.adjMatrix ℤ).laplacian G.digraphLaplacianEntry
+      (Cslib.ForMathlib.Digraph.adjMatrix ℤ G.toDigraph).laplacian G.digraphLaplacianEntry
       fun u v _ _ => G.digraphLaplacianEntry_eq ⟨u.val, Graph.mem_distinctVertices.1 u.property⟩
         ⟨v.val, Graph.mem_distinctVertices.1 v.property⟩,
     Digraph.det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence]

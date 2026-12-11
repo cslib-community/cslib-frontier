@@ -34,11 +34,11 @@ theorem reply_correct_nodeAt {k q s r m : ℕ} {Q : Type}
     (hcapacity : r ≤ limit.size) (hb : Encoding.width k s b ≤ r * m) :
     match (encodedTree (MultiTapePTM.ofDeterministic M) w b
         (scheduleOfNat k q σ) e).nodeAt path with
-    | .none => (reply M e ((σ, q, path.map Fin.val), (limit, m, r))).tag = 0
-    | .gate _ => (reply M e ((σ, q, path.map Fin.val), (limit, m, r))).tag = 2
-    | .leaf v => (reply M e ((σ, q, path.map Fin.val), (limit, m, r))).tag = 1 ∧
+    | .none => (reply M e ⟨⟨σ, q, path.map Fin.val⟩, ⟨limit, m, r⟩⟩).tag = 0
+    | .gate _ => (reply M e ⟨⟨σ, q, path.map Fin.val⟩, ⟨limit, m, r⟩⟩).tag = 2
+    | .leaf v => (reply M e ⟨⟨σ, q, path.map Fin.val⟩, ⟨limit, m, r⟩⟩).tag = 1 ∧
         ∀ j : Fin r,
-          ((reply M e ((σ, q, path.map Fin.val), (limit, m, r))).values).getD j.val 0 =
+          ((reply M e ⟨⟨σ, q, path.map Fin.val⟩, ⟨limit, m, r⟩⟩).values).getD j.val 0 =
             (Packed.packBits hb v j).val := by
   have hclass := ImplicitNode.classify_eq_nodeAt (q := q) M e w b σ path
   rw [encodedTree, tree, Descending.nodeAt_tree] at hclass ⊢
@@ -69,7 +69,7 @@ theorem reply_correct_call {k q s r m p : ℕ} {Q : Type} [Fact p.Prime]
     Packed.RawController.ReplyCorrect
       (fun bits j => ((Packed.packBits hb bits j).val : ZMod p)) E
       (encodedTree (MultiTapePTM.ofDeterministic M) w b (scheduleOfNat k q σ) e).nodeAt cfg
-      (reply M e ((σ, q, (Iter.path cfg.stack).map Fin.val), (limit, m, r))) := by
+      (reply M e ⟨⟨σ, q, (Iter.path cfg.stack).map Fin.val⟩, ⟨limit, m, r⟩⟩) := by
   rw [Packed.RawController.ReplyCorrect, hmode]
   have hs := reply_correct_nodeAt (q := q) M e w b σ limit (Iter.path cfg.stack) hcapacity hb
   cases hn : (encodedTree (MultiTapePTM.ofDeterministic M) w b

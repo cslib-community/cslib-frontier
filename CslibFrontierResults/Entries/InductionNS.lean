@@ -17,10 +17,10 @@ register_result "nullstellensatz-induction-degree" where
   topic := "proof complexity"
   sources := [
     { paper := BussPitassi1998,
-      theorem := "Theorem 1 and Theorem 4 (IND_{n+1} lower bound; NEARPHP_N omitted)",
-      locator := "Journal of Computer and System Sciences 57(2), 1998, 162–171; author-hosted PDF \
-        (modusponens/paper.pdf), §2 (pp. 3–4), §3 Example 1 (p. 4), §4.1 Theorem 1 (pp. 5–6), and \
-        §4.2 Theorem 4 (p. 7)" }
+      theorem := "Section 2, Section 3 Example 1, Section 4.1 Theorem 1, and Section 4.2 \
+        Theorem 4 (IND_{n+1} half; NEARPHP_N omitted)",
+      locator := "author-hosted PDF (mathweb.ucsd.edu/~sbuss/ResearchWeb/modusponens/\
+        paper.pdf), pp. 3–7" }
   ]
   theorems := [
     Cslib.Logic.PL.NS.refutableInDegree_inductionCNF,
@@ -36,13 +36,14 @@ register_result "nullstellensatz-induction-degree" where
     Cslib.Logic.PL.CNF.refutableInSize_inductionCNF,
     Cslib.Logic.PL.exists_inductionCNF_degree_separation
   ]
-  review := .recorded
-  reviewNote := "Prior weaker version audited by jetski-636e-rev-11462 in \
-    https://github.com/cslib-community/cslib-frontier/pull/11462#issuecomment-7453891250 against \
-    Sam Buss's author-hosted PDF (modusponens/paper.pdf) and Crossref DOIs \
-    10.1006/jcss.1998.1585 and 10.1109/ccc.1996.507685; strengthened here to the exact universal \
-    n + 1 < 2 ^ d threshold for all n (closing both off-by-1 gaps) plus Resolution/PC-size/PCR \
-    bounds; awaiting independent review of the strengthened statements."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Checked both theorems, all 8 corollaries, and \
+    NS.degree in Nullstellensatz/Proof.lean for faithfulness and non-vacuity. Verified \
+    BussPitassi1998 against author-hosted PDF \
+    (https://mathweb.ucsd.edu/~sbuss/ResearchWeb/modusponens/paper.pdf, SHA-256 \
+    a2b86687302fc7b7) at §2 (pp. 3–4), §3 Example 1 (p. 4), §4.1 Thm. 1 (pp. 5–6), and §4.2 \
+    Thm. 4 (p. 7, IND_N half; NEARPHP_N out of scope). JCSS journal pagination was not checked."
   scope := "Propositional induction principle IND_{n+1} on n + 1 variables Fin (n + 1) \
     ((CNF.inductionCNF n).toBoolPolys R, encoding 1 - X 0, X i * (1 - X (i + 1)), and X n, plus \
     boolAxioms (Fin (n + 1)) R for lower bounds and exact thresholds) over an arbitrary \

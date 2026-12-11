@@ -14,15 +14,15 @@ public import Mathlib.RingTheory.Polynomial.Hermite.Basic
 # Derivatives of the Hermite polynomials
 
 The probabilists' Hermite polynomials `Polynomial.hermite` form an *Appell sequence*:
-`(hermite (n + 1))' = (n + 1) hermite n` (`Polynomial.derivative_hermite_succ`). With Mathlib's
-recursion `Polynomial.hermite_succ` this gives the three-term recurrence
+`(hermite (n + 1))' = (n + 1) hermite n` (`Cslib.ForMathlib.Polynomial.derivative_hermite_succ`).
+With Mathlib's recursion `Polynomial.hermite_succ` this gives the three-term recurrence
 `hermite (n + 2) = X hermite (n + 1) - (n + 1) hermite n` (`Polynomial.hermite_succ_succ`) and
 the Hermite differential equation `X hermite n' - hermite n'' = n hermite n`
 (`Polynomial.X_mul_derivative_hermite_sub`, [O'Donnell, Exercise 11.10(c)][ODonnell2014]).
 
 ## Main results
 
-* `Polynomial.derivative_hermite_succ`: the Appell property.
+* `Cslib.ForMathlib.Polynomial.derivative_hermite_succ`: the Appell property.
 * `Polynomial.hermite_succ_succ`: the three-term recurrence.
 * `Polynomial.X_mul_derivative_hermite_sub`: the Hermite differential equation.
 * `Polynomial.hermite_comp_neg`: parity `He_n(-X) = (-1)^n He_n(X)`.
@@ -34,7 +34,9 @@ the Hermite differential equation `X hermite n' - hermite n'' = n hermite n`
 
 public section
 
-namespace Polynomial
+open Polynomial
+
+namespace Cslib.ForMathlib.Polynomial
 
 /-- The Hermite polynomials form an **Appell sequence**:
 `(hermite (n + 1))' = (n + 1) hermite n`. -/
@@ -49,10 +51,14 @@ theorem derivative_hermite_succ (n : ℕ) :
     push_cast
     ring
 
+end Cslib.ForMathlib.Polynomial
+
+namespace Polynomial
+
 /-- The **three-term recurrence** `hermite (n + 2) = X hermite (n + 1) - (n + 1) hermite n`. -/
 theorem hermite_succ_succ (n : ℕ) :
     hermite (n + 2) = X * hermite (n + 1) - (n + 1 : ℤ[X]) * hermite n := by
-  rw [hermite_succ (n + 1), derivative_hermite_succ]
+  rw [hermite_succ (n + 1), Cslib.ForMathlib.Polynomial.derivative_hermite_succ]
 
 /-- The **Hermite differential equation** `X hermite n' - hermite n'' = n hermite n`
 [O'Donnell, Exercise 11.10(c)][ODonnell2014]: `hermite n` is an eigenvector, with eigenvalue `n`,
@@ -61,8 +67,8 @@ of `p ↦ X p' - p''`, the one-dimensional Ornstein–Uhlenbeck operator of
 theorem X_mul_derivative_hermite_sub (n : ℕ) :
     X * derivative (hermite n) - derivative (derivative (hermite n)) = (n : ℤ[X]) * hermite n := by
   have h := congrArg derivative (hermite_succ n)
-  rw [derivative_hermite_succ, add_comm (n : ℤ[X]) 1, add_mul, derivative_sub, derivative_mul,
-    derivative_X, one_mul, add_sub_assoc] at h
+  rw [Cslib.ForMathlib.Polynomial.derivative_hermite_succ, add_comm (n : ℤ[X]) 1, add_mul,
+    derivative_sub, derivative_mul, derivative_X, one_mul, add_sub_assoc] at h
   exact add_left_cancel h.symm
 
 /-- Probabilists' Hermite polynomials have parity `He_n(-X) = (-1)^n He_n(X)` in `ℤ[X]`. -/

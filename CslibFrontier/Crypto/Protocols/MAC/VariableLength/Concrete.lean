@@ -126,18 +126,18 @@ theorem succWithin_blockwiseGame (M : MACScheme)
     (add_le_add hred le_rfl)
 
 private theorem isQueryBounded_toForger_query_bind {α : Type} (m : List Bool) (k q : ℕ)
-    {next : BlockwiseMAC.Tag → WordOracleComp Unit α}
+    {next : BlockwiseMAC.Tag → FunctionOracleComp Unit α}
     (hnext : ∀ tag, (next tag).IsQueryBounded q) :
     ((do
-      let raw ← (ProbOracleComp.query ((), m) : WordOracleComp Unit (List Bool))
+      let raw ← (ProbOracleComp.query ((), m) : FunctionOracleComp Unit (List Bool))
       pure (tagDecoder.decode (raw.take k))) >>= next).IsQueryBounded (1 + q) :=
   ((ProbOracleComp.IsQueryBounded.query ((), m)).bind_pure).bind hnext
 
 private theorem queriesSatisfy_toForger_query_bind {α : Type} (m : List Bool) (k bound : ℕ)
-    (hm : m.length ≤ bound) {next : BlockwiseMAC.Tag → WordOracleComp Unit α}
+    (hm : m.length ≤ bound) {next : BlockwiseMAC.Tag → FunctionOracleComp Unit α}
     (hnext : ∀ tag, (next tag).QueriesSatisfy fun req => req.2.length ≤ bound) :
     ((do
-      let raw ← (ProbOracleComp.query ((), m) : WordOracleComp Unit (List Bool))
+      let raw ← (ProbOracleComp.query ((), m) : FunctionOracleComp Unit (List Bool))
       pure (tagDecoder.decode (raw.take k))) >>= next).QueriesSatisfy
       fun req => req.2.length ≤ bound :=
   OracleComp.QueriesSatisfy.bind

@@ -1134,10 +1134,10 @@ theorem length_lowerBound_xorPebbling_layeredExpanderDAG {k m s L : ℕ} (hm : 1
 `1 ≤ m`, there exists a `20`-left-bounded expander wiring `f` such that
 `φ := xorPebbling (layeredExpanderDAG k m hm f) (layeredExpanderDAGSink k m hm)` over
 `N ≤ 40 * (k + 1) * m` propositional variables satisfies simultaneously:
-1. width at most `6` (`φ.RefutableInWidth 6`),
-2. unconstrained linear-size Resolution refutations (`φ.RefutableInSize (13 * N + 5)`),
-3. small clause-space refutations (`φ.RefutableInSpace (10 * k + 2 * Nat.clog 2 m + 10)`), and
-4. exponential proof-length lower bound `4 ^ k ≤ L + 1` for every Resolution refutation in
+1. a single unconstrained Resolution refutation of simultaneous width at most `6` and at most
+   `13 * N + 5` lines,
+2. small clause-space refutations (`φ.RefutableInSpace (10 * k + 2 * Nat.clog 2 m + 10)`), and
+3. exponential proof-length lower bound `4 ^ k ≤ L + 1` for every Resolution refutation in
    clause space `s` satisfying `8 * (2 * s + 4) ≤ m / 100`. -/
 theorem unconditional_resolution_time_space_tradeoff (k m : ℕ) (hm : 1 ≤ m) :
     ∃ f : Fin m → Fin 20 → Fin m,
@@ -1147,12 +1147,11 @@ theorem unconditional_resolution_time_space_tradeoff (k m : ℕ) (hm : 1 ≤ m) 
       let N := Fintype.card (LayeredVertex k m 20 × Bool)
       N ≤ 40 * (k + 1) * m ∧
       (∀ c ∈ φ, c.width ≤ 6) ∧
-      φ.RefutableInWidth 6 ∧
-      φ.RefutableInSize (13 * N + 5) ∧
+      (∃ ls, φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 13 * N + 5 ∧ ∀ c ∈ ls, c.width ≤ 6) ∧
       φ.RefutableInSpace (10 * k + 2 * Nat.clog 2 m + 10) ∧
       ∀ s L, φ.RefutableInSpaceAndTime s L → 8 * (2 * s + 4) ≤ m / 100 → 4 ^ k ≤ L + 1 := by
   obtain ⟨f, _, hexp⟩ := exists_bipartite_vertex_expander m
-  refine ⟨f, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨f, ?_, ?_, ?_, ?_, ?_⟩
   · rw [Fintype.card_prod, card_layeredVertex, Fintype.card_bool]
     have hm1 : m - 1 ≤ m := Nat.sub_le m 1
     calc ((k + 1) * m + k * m * (20 - 2) + (m - 1)) * 2
@@ -1161,13 +1160,12 @@ theorem unconditional_resolution_time_space_tradeoff (k m : ℕ) (hm : 1 ≤ m) 
       _ = 40 * (k + 1) * m := by ring
   · intro c hc
     exact width_le_of_mem_xorPebbling (layeredExpanderDAG_inDeg_le_two k m hm f) _ hc
-  · exact refutableInWidth_xorPebbling (layeredExpanderDAG_wellFounded k m hm f)
-      (layeredExpanderDAG_inDeg_le_two k m hm f) _
-  · have hsz := refutableInSize_xorPebbling (layeredExpanderDAG_wellFounded k m hm f)
-      (layeredExpanderDAG_inDeg_le_two k m hm f) (layeredExpanderDAGSink k m hm)
-    refine hsz.mono ?_
+  · obtain ⟨ls, hls, hnil, hlen, hw⟩ :=
+      exists_refutation_xorPebbling (layeredExpanderDAG_wellFounded k m hm f)
+        (layeredExpanderDAG_inDeg_le_two k m hm f) (layeredExpanderDAGSink k m hm)
+    refine ⟨ls, hls, hnil, ?_, hw⟩
     rw [Fintype.card_prod, Fintype.card_bool]
-    ring_nf; omega
+    omega
   · have hbp := blackPebblable_layeredExpanderDAG k m hm f
     have hsp := refutableInSpace_xorPebbling_of_blackPebblable
       (layeredExpanderDAG_irrefl k m hm f) (layeredExpanderDAG_inDeg_le_two k m hm f) hbp
@@ -1188,7 +1186,8 @@ sublinear-space regime only, not the superlinear-space [BeameBeckImpagliazzo2016
 for every `n ≥ 1`, taking `k = n` and `m = 131072 * n ^ 2` gives a non-explicit `6`-CNF family
 (existential `∃ f` in the expander wiring) over `N ≤ 5242880 * n ^ 2 * (n + 1)` variables
 (`O(n ^ 3)`) that simultaneously has:
-- unconstrained linear-size (`≤ 13 * N + 5`) and width-`6` refutations,
+- a single unconstrained Resolution refutation of simultaneous linear size (`≤ 13 * N + 5`) and
+  width `≤ 6`,
 - small clause-space refutations in space `14 * n + 44` (`O(N^{1/3})`), and
 - exponential length lower bound `4 ^ n ≤ L + 1` for every refutation using clause space
   `s ≤ 64 * n ^ 2` (`Ω(N^{2/3})`, strictly exceeding `14 * n + 44` for every `n ≥ 1`). -/
@@ -1205,13 +1204,12 @@ theorem exists_exponential_time_space_tradeoff (n : ℕ) (hn : 1 ≤ n) :
       let N := Fintype.card (LayeredVertex n m 20 × Bool)
       N ≤ 5242880 * n ^ 2 * (n + 1) ∧
       (∀ c ∈ φ, c.width ≤ 6) ∧
-      φ.RefutableInWidth 6 ∧
-      φ.RefutableInSize (13 * N + 5) ∧
+      (∃ ls, φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 13 * N + 5 ∧ ∀ c ∈ ls, c.width ≤ 6) ∧
       φ.RefutableInSpace (14 * n + 44) ∧
       ∀ s L, φ.RefutableInSpaceAndTime s L → s ≤ 64 * n ^ 2 → 4 ^ n ≤ L + 1 := by
   intro m hm
-  obtain ⟨f, hN, hw, hwid, hsz, hsp, hlb⟩ := unconditional_resolution_time_space_tradeoff n m hm
-  refine ⟨f, ?_, hw, hwid, hsz, ?_, ?_⟩
+  obtain ⟨f, hN, hw, href, hsp, hlb⟩ := unconditional_resolution_time_space_tradeoff n m hm
+  refine ⟨f, ?_, hw, href, ?_, ?_⟩
   · calc Fintype.card (LayeredVertex n m 20 × Bool)
         ≤ 40 * (n + 1) * (131072 * n ^ 2) := hN
       _ = 5242880 * n ^ 2 * (n + 1) := by ring

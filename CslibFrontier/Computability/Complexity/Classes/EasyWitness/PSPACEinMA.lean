@@ -103,7 +103,7 @@ with replies of at most `ρ` bits, agree on every history with fewer than `t` en
 at most `t` bits and replies of at most `ρ` bits, then `V` is accepted with the same probability
 against both. -/
 theorem acceptProb_ofHistoryFun_congr (M : _root_.Turing.MultiTapePTM k Bool Control Unit)
-    {V : WordOracleComp Unit Bool} {t : ℕ} {x : List Bool}
+    {V : FunctionOracleComp Unit Bool} {t : ℕ} {x : List Bool}
     (hV : ∀ (S : Type) (oracle : Unit × List Bool → StateT S PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (encBool <$> V) s =
       ProbOracleComp.runWith oracle (M.runOracle t x) s)

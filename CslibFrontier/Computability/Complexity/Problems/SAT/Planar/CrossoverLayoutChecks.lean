@@ -103,7 +103,7 @@ def geometry : LocalGeometry where
   variablePositions := splitVariables.map variablePosition
   clausePositions := clausePositions
   incidenceRoutes := incidenceRoutes.map fun e =>
-    (e.clause, splitVariables.idxOf e.var, e.route)
+    ⟨e.clause, splitVariables.idxOf e.var, e.route⟩
   terminalVariables := (List.finRange 4).map fun i => splitVariables.idxOf (splitTerminal i)
   boundaryPorts := (List.finRange 4).map fun i => boundaryPort i
   accessRoutes := (List.finRange 4).map fun i => accessRoute i
