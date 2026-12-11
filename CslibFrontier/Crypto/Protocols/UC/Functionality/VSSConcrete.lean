@@ -60,13 +60,13 @@ open Cslib.Crypto Cslib.Probability
 open scoped NNReal
 
 /-- Post-deal `fvss` functionality, initialized right after dealer `dealer` submits `s`. -/
-def fvssAfterDeal (n : ℕ) (dealer : Fin n) (S L : Type) (leak : S → L) (s : S) :
+@[expose] def fvssAfterDeal (n : ℕ) (dealer : Fin n) (S L : Type) (leak : S → L) (s : S) :
     IdealFunctionality n (VSSInput S) (VSSOutput S) (VSSBackQ n S) (VSSBackR n S L) :=
   { fvss n dealer S L leak with
     init := fun _ C => pure (VSSState.onInput dealer dealer (.deal s) { corrupt := C }).2 }
 
 /-- Deal-phase challenge environment: `dealer` submits `s κ`, then `body κ z` interacts. -/
-def vssDealEnv {n : ℕ} {S AdvQ AdvR : Type} (dealer : Fin n) (s : ℕ → S)
+@[expose] def vssDealEnv {n : ℕ} {S AdvQ AdvR : Type} (dealer : Fin n) (s : ℕ → S)
     (body : Environment n (VSSInput S) (VSSOutput S) AdvQ AdvR) :
     Environment n (VSSInput S) (VSSOutput S) AdvQ AdvR :=
   fun κ z => do
