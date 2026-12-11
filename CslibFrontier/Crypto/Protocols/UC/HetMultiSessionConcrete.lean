@@ -134,7 +134,7 @@ theorem composeHetFamily_isBounded {m n κ : ℕ} {In Out NetQ NetR : Type}
 
 /-! ### Concrete heterogeneous multi-session composition -/
 
-/-- Heterogeneous `EmulatesDummyWithin` composition over `composeHetFamily` with per-session
+/-- Heterogeneous `EmulatesDummyWithin` composition step over `composeHetFamily` with per-session
 budgets `pπ j`, `pφ j`, `pD j` (summed into `HetMultiSession`'s `Polynomial.C m * ∑ j, pD j + 1`
 parallel-simulator bound) and distinct per-session error surfaces `ε j` summing to
 `∑ j : Fin m, ε j …`. Original library infrastructure adapting Theorem 22 and Section 6.3 of
@@ -162,7 +162,7 @@ theorem EmulatesDummyWithin.composeHetFamily_het {m n : ℕ} {In Out NetQ NetR :
   obtain ⟨S_D, hSD, hadv⟩ := h j
   exact ⟨S_D, fun κ C => (hSD κ C).mono (eval_le_sum_eval pD j κ), hadv⟩
 
-/-- Concrete `EmulatesWithin` heterogeneous multi-session hybrid replacement with per-session
+/-- Concrete `EmulatesWithin` heterogeneous multi-session hybrid replacement step with per-session
 budgets `pπ j`, `pφ j`, per-session simulator overhead polynomials `g j` (summed and lifted via
 `HetMultiSession`'s `Polynomial.C m * pD_sum + 1` parallel simulator), and distinct per-session
 error budgets `ε j` summing to `∑ j : Fin m, ε j …`. -/

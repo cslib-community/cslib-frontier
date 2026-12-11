@@ -7458,36 +7458,36 @@ register_result "pedersen-commitment-hiding-native" where
       locator := "Section 3, p. 131" }
   ]
   theorems := [
-    Cslib.Crypto.PrimeOrderGroupFamily.negligible_advantage_pedersenHidingProbGame
+    Cslib.Crypto.PrimeOrderGroupFamily.pedersenScheme_statisticalHiding
   ]
   scope := "A statistical variant of the first sentence of Theorem 3.1, whose exact form is \
-    pedersen-commitment-hiding, for keys and commitments drawn by the scheme's own fair-coin \
-    samplers. Pedersen fixes g and h, chosen so that nobody knows log_g h, by a trusted center \
-    or a coin-flipping protocol (p. 131), draws t exactly uniformly and concludes that E(s, t) \
-    is uniform on G_q, the order-q subgroup of Z_p^* (Section 2, p. 130). Here the group is any \
-    prime-order group family, written additively, so the commitment is m·g + r·h, and the \
-    conclusion is a negligible game advantage, not an equality of distributions. The game \
-    pedersenHidingProbGame draws the group d from an arbitrary setup law, with no efficiency \
-    condition, then the key h = α·g with α from the fair-coin program sampleExp \
-    (pedersenKeyGenProb), and gives the adversary the encoded key (d, h). The adversary chooses \
-    two words and receives the commitment string, without the opening, for the word selected by \
-    the hidden bit, with r drawn by pedersenCommitProb, again by sampleExp; each draw is within \
-    statistical distance 1/2^n of uniform on Z_q. Messages are canonical binary words of \
-    naturals below q, read as elements of Z_q; if either word is not one, both worlds commit to \
-    the first word. This is the hiding experiment of [BonehShoup2023], Section 8.12 (p. 344), \
-    for a scheme with a public key (Section 8.12's schemes have none), played against every \
-    Encryption.WordAdversary with no efficiency bound, as in unconditional hiding (p. 346). The \
-    key h = 0, drawn with probability about 1/q, is the only loss besides 4/2^n of sampling \
-    error: advantage_pedersenHidingProbGame_le bounds the advantage by 1/m + 4/2^n when every \
-    group in the setup's support has order at least m. The theorem therefore asks that every \
-    group in the support at parameter n have order at least m n > 0 with 1/m n negligible, \
-    where Pedersen asks only that q be a large prime; it does not apply to groups of bounded \
-    order, which the exact statement covers. At a fixed key h ≠ 0 the fair-coin bound is 2/2^n \
-    (advantage_pedersenHidingProbForKey_le_of_ne_zero). The samplers in the game are the ones \
-    proved correct (pedersenVerify_of_mem_support_pedersenCommitProb) and strict PPT \
-    (isPPTOn_pedersenCommitProb, isPPTOn_pedersenKeyGenProb). The result is not stated as \
-    CommitmentScheme.StatisticalHiding, whose commitment law takes no security parameter \
-    (#6133)."
+    pedersen-commitment-hiding, stated directly as CommitmentScheme.StatisticalHiding for \
+    pedersenScheme under pedersenKeyDistProb, with both keys and commitments drawn by the \
+    scheme's own fair-coin samplers. Pedersen fixes g and h, chosen so that nobody knows log_g h, \
+    by a trusted center or a coin-flipping protocol (p. 131), draws t exactly uniformly and \
+    concludes that E(s, t) is uniform on G_q, the order-q subgroup of Z_p^* (Section 2, p. 130). \
+    Here the group is any prime-order group family, written additively, so the commitment is \
+    m·g + r·h, and the conclusion is a negligible game advantage, not an equality of \
+    distributions. The hiding game pedersenScheme.hidingGame (pedersenKeyDistProb setup) draws \
+    the group d from an arbitrary setup law, with no efficiency condition, then the key h = α·g \
+    with α from the fair-coin program sampleExp (pedersenKeyGenProb), and gives the adversary \
+    the encoded key (d, h). The adversary chooses two words and receives the commitment string, \
+    without the opening, for the word selected by the hidden bit, with r drawn by \
+    pedersenScheme.commitDist n = ProbComp.eval (pedersenCommitProb n), again by sampleExp; each \
+    draw is within statistical distance 1/2^n of uniform on Z_q. Messages are canonical binary \
+    words of naturals below q, read as elements of Z_q; if either word is not one, both worlds \
+    commit to the first word. This is the hiding experiment of [BonehShoup2023], Section 8.12 \
+    (p. 344), for a scheme with a public key (Section 8.12's schemes have none), played against \
+    every Encryption.WordAdversary with no efficiency bound, as in unconditional hiding (p. 346). \
+    The key h = 0, drawn with probability about 1/q, is the only loss besides 4/2^n of sampling \
+    error: advantage_pedersenHidingGame_le bounds the advantage by 1/m + 4/2^n when every group \
+    in the setup's support has order at least m. The theorem therefore asks that every group in \
+    the support at parameter n have order at least m n > 0 with 1/m n negligible, where Pedersen \
+    asks only that q be a large prime; it does not apply to groups of bounded order, which the \
+    exact statement covers. At a fixed key h ≠ 0 the fair-coin bound is 2/2^n \
+    (advantage_pedersenHidingForKey_le_of_ne_zero). The samplers in the game are the ones proved \
+    correct (pedersenVerify_of_mem_support_pedersenCommitProb) and strict PPT \
+    (isPPTOn_pedersenCommitProb, isPPTOn_pedersenKeyGenProb)."
 
 register_result "pedersen-commitment-binding" where
   title := "Pedersen commitments are computationally binding under the discrete-logarithm \
