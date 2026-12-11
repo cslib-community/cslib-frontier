@@ -11,9 +11,10 @@ public import CslibFrontier.Crypto.Computational.KeyDerivation
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Probability.MinEntropy
 public import CslibFrontier.Probability.UniversalHash
-import CslibFrontier.Crypto.Game.Statistical
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.MinEntropy.LeftoverHash
+import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 
 /-!
 # Concrete Leftover Hash Lemma bounds for key derivation
@@ -25,7 +26,7 @@ Connects the two-universal Leftover Hash Lemma
 
 Specifically, this module packages a conditional weak-source sampler (`ExtractorSample`,
 `extractorSample`) and states concrete `KeyDerivation` corollaries of
-`IsTwoUniversal.leftover_hash_of_isSource` and
+`IsTwoUniversal.leftover_hash_conditional_of_isSource` and
 `IsTwoUniversal.leftover_hash_of_isSource_of_logb_le` over `n`-indexed type families (the
 single-block `m = 1`, exact two-universal `α = 0` case after [BonehShoup2023], §8.10.4 and
 [Vadhan2012], Ch. 6).
@@ -81,6 +82,36 @@ independent public seed `s ← seed`. -/
     PMF (ExtractorSample Side Input Seed) :=
   side.bind fun info => (source info).bind fun x => seed.map fun s => ⟨info, x, s⟩
 
+private theorem advantage_extractorSample_le_of_closeTo {Side Input Seed Output : Type}
+    [Fintype Output] [Nonempty Output]
+    (side : PMF Side) (source : Side → PMF Input) (seed : PMF Seed)
+    (hash : Seed → Input → Output) (D : Side × Seed → Output → PMF Bool) {b : ℝ≥0}
+    (hclose : CloseTo
+      (side.bind fun info => (seededHash seed (source info) hash).map (info, ·))
+      (side.bind fun info =>
+        (seed.bind fun s => (uniformOfFintype Output).map (s, ·)).map (info, ·))
+      b) :
+    Game.advantage
+      (realOutput (extractorSample side source seed) (fun p => (p.sideInfo, p.seed))
+        (fun p => hash p.seed p.input) D)
+      (idealOutput (extractorSample side source seed) (fun p => (p.sideInfo, p.seed))
+        (uniformOfFintype Output) D) ≤ b := by
+  have hreal :
+      realOutput (extractorSample side source seed) (fun p => (p.sideInfo, p.seed))
+        (fun p => hash p.seed p.input) D =
+      (side.bind fun info => (seededHash seed (source info) hash).map (info, ·)).bind
+        fun ⟨info, s, y⟩ => D (info, s) y := by
+    simp only [realOutput, extractorSample, seededHash_eq_bind, pmf_norm]
+  have hideal :
+      idealOutput (extractorSample side source seed) (fun p => (p.sideInfo, p.seed))
+        (uniformOfFintype Output) D =
+      (side.bind fun info =>
+        (seed.bind fun s => (uniformOfFintype Output).map (s, ·)).map (info, ·)).bind
+        fun ⟨info, s, y⟩ => D (info, s) y := by
+    simp only [idealOutput, extractorSample, pmf_norm, PMF.bind_const]
+  rw [hreal, hideal]
+  exact Game.advantage_bind_le_of_closeTo hclose _
+
 /-- Single-parameter `KeyDerivation.realOutput`/`idealOutput` concrete advantage bound for
 `extractorSample`: if every conditional distribution `(seed, hash seed x)` given
 `info ∈ side.support` is within statistical distance `b` of `(seed, u)` for independent uniform
@@ -97,29 +128,15 @@ theorem advantage_extractorSample_le {Side Input Seed Output : Type}
       (realOutput (extractorSample side source seed) (fun p => (p.sideInfo, p.seed))
         (fun p => hash p.seed p.input) D)
       (idealOutput (extractorSample side source seed) (fun p => (p.sideInfo, p.seed))
-        (uniformOfFintype Output) D) ≤ b := by
-  have hreal :
-      realOutput (extractorSample side source seed) (fun p => (p.sideInfo, p.seed))
-        (fun p => hash p.seed p.input) D =
-      side.bind fun info => (seededHash seed (source info) hash).bind fun q =>
-        D (info, q.1) q.2 := by
-    simp only [realOutput, extractorSample, seededHash_eq_bind, pmf_norm]
-  have hideal :
-      idealOutput (extractorSample side source seed) (fun p => (p.sideInfo, p.seed))
-        (uniformOfFintype Output) D =
-      side.bind fun info =>
-        (seed.bind fun s => (uniformOfFintype Output).map (s, ·)).bind fun q =>
-          D (info, q.1) q.2 := by
-    simp only [idealOutput, extractorSample, pmf_norm, PMF.bind_const]
-  rw [hreal, hideal]
-  refine Game.advantage_bind_le_of_support side _ _ fun info hinfo => ?_
-  rw [Game.advantage_eq_nnDist, ← NNReal.coe_le_coe, coe_nnDist]
-  exact (Probability.PMF.dist_bind_le _ _ _).trans (hpoint info hinfo)
+        (uniformOfFintype Output) D) ≤ b :=
+  advantage_extractorSample_le_of_closeTo side source seed hash D
+    (CloseTo.bind_right side fun info hinfo =>
+      (closeTo_of_dist_le (hpoint info hinfo)).map (info, ·))
 
-/-- Concrete `KeyDerivation` corollary of `IsTwoUniversal.leftover_hash_of_isSource` over
-`n`-indexed type families (matching the single-block `m = 1`, exact two-universal `α = 0` setting
-of [BonehShoup2023], §8.10.4, and [Vadhan2012], Ch. 6): hashing a conditional `(k n, δ n)`-source
-with an independent two-universal family `hash n` yields unconditional concrete
+/-- Concrete `KeyDerivation` corollary of `IsTwoUniversal.leftover_hash_conditional_of_isSource`
+over `n`-indexed type families (matching the single-block `m = 1`, exact two-universal `α = 0`
+setting of [BonehShoup2023], §8.10.4, and [Vadhan2012], Ch. 6): hashing a conditional
+`(k n, δ n)`-source with an independent two-universal family `hash n` yields unconditional concrete
 `Game.IndistinguishableWithin` security against all distinguisher families
 `D : ∀ n, Side n × Seed n → Output n → PMF Bool` with error
 `δ n + Real.toNNReal (Real.sqrt (Fintype.card (Output n) * 2 ^ (-k n)) / 2)`. -/
@@ -140,14 +157,10 @@ theorem indistinguishableWithin_extractorKDF
           (fun p => (p.sideInfo, p.seed)) (uniformOfFintype (Output n)) (D n))
       (fun (_ : ℕ) (_ : Unit) _ => True)
       (fun n _ =>
-        δ n + Real.toNNReal (Real.sqrt ((Fintype.card (Output n) : ℝ) * 2 ^ (-k n)) / 2)) := by
-  intro n _ D _
-  have := Fintype.ofFinite (Seed n)
-  refine advantage_extractorSample_le (side n) (source n) (seed n) (hash n) (D n) _
-    fun info hinfo => ?_
-  have hnn : 0 ≤ Real.sqrt ((Fintype.card (Output n) : ℝ) * 2 ^ (-k n)) / 2 := by positivity
-  rw [NNReal.coe_add, Real.coe_toNNReal _ hnn]
-  exact (hhash n).leftover_hash_of_isSource (hsource n info hinfo)
+        δ n + Real.toNNReal (Real.sqrt ((Fintype.card (Output n) : ℝ) * 2 ^ (-k n)) / 2)) :=
+  fun n _ D _ =>
+    advantage_extractorSample_le_of_closeTo (side n) (source n) (seed n) (hash n) (D n)
+      ((hhash n).leftover_hash_conditional_of_isSource (side n) (hsource n))
 
 /-- Entropy-loss form of `indistinguishableWithin_extractorKDF`, a concrete `KeyDerivation`
 corollary of `IsTwoUniversal.leftover_hash_of_isSource_of_logb_le`: when every conditional source is
