@@ -8,8 +8,6 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Combinatorics/SimpleGraph/MetricGraph/Subdivision.lean`)
 
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Geodesic
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Basic
-import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -295,45 +293,50 @@ private theorem walk_in_subdivide_to_metric [Finite V] {B : Finset (MetricGraph 
 private theorem vertexDist_subdivide_le_of_walk {B : Finset (MetricGraph W)}
     {hV : ∀ v, vertex v ∈ B} {u v : V} (p : W.graph.Walk u v) :
     vertexDist (subdivide W B hV).graph (subdivide W B hV).weight
-        ⟨vertex u, hV u⟩ ⟨vertex v, hV v⟩ ≤ walkLength W.weight p := by
+        ⟨vertex u, hV u⟩ ⟨vertex v, hV v⟩ ≤ ENNReal.ofReal (walkLength W.weight p) := by
   classical
   induction p with
-  | nil => simp [vertexDist_self (subdivide W B hV).weight_nonneg]
+  | nil => simp
   | cons h q ih =>
     rename_i a c z
-    rw [walkLength_cons]
+    rw [walkLength_cons,
+      ENNReal.ofReal_add (W.weight_nonneg h) (walkLength_nonneg W.weight W.weight_nonneg q)]
     let d : W.graph.Dart := ⟨(a, c), h⟩
     have h0 : edgePoint d 0 = (vertex a : MetricGraph W) := edgePoint_zero d
     have h1 : edgePoint d 1 = (vertex c : MetricGraph W) := edgePoint_one d
     obtain ⟨p', hp'⟩ := exists_walk_along_dart (B := B) d 0 1 (h0 ▸ hV a) (h1 ▸ hV c) zero_le_one
     have hstep : vertexDist (subdivide W B hV).graph (subdivide W B hV).weight
-        ⟨vertex a, hV a⟩ ⟨vertex c, hV c⟩ ≤ W.weight s(a, c) := by
+        ⟨vertex a, hV a⟩ ⟨vertex c, hV c⟩ ≤ ENNReal.ofReal (W.weight s(a, c)) := by
       have hle : vertexDist (subdivide W B hV).graph (subdivide W B hV).weight
-          ⟨edgePoint d 0, h0 ▸ hV a⟩ ⟨edgePoint d 1, h1 ▸ hV c⟩ ≤ W.weight s(a, c) :=
-        (vertexDist_le (subdivide W B hV).weight_nonneg p').trans_eq <| by
-          change walkLength (subWeight W B) p' = _; rw [hp']; simp [d]
+          ⟨edgePoint d 0, h0 ▸ hV a⟩ ⟨edgePoint d 1, h1 ▸ hV c⟩ ≤
+            ENNReal.ofReal (W.weight s(a, c)) :=
+        (vertexDist_le p').trans_eq <| by
+          change ENNReal.ofReal (walkLength (subWeight W B) p') = _; rw [hp']; simp [d]
       simpa only [h0, h1] using hle
-    exact (vertexDist_triangle (subdivide W B hV).weight_nonneg
-      ((subdivide W B hV).connected _ _) ((subdivide W B hV).connected _ _)).trans
-      (add_le_add hstep ih)
+    exact vertexDist_triangle.trans (add_le_add hstep ih)
 
-/-- Vertex shortest-path distance in `subdivide W B hV` equals geodesic distance in
+/-- Vertex shortest-path distance in `subdivide W B hV` equals extended geodesic distance in
 `MetricGraph W`. -/
 theorem vertexDist_subdivide [Finite V] {B : Finset (MetricGraph W)}
     {hV : ∀ v : V, vertex v ∈ B} (x y : { z : MetricGraph W // z ∈ B }) :
-    vertexDist (subdivide W B hV).graph (subdivide W B hV).weight x y = dist x.val y.val := by
+    vertexDist (subdivide W B hV).graph (subdivide W B hV).weight x y = edist x.val y.val := by
   classical
+  let D (a b : { z : MetricGraph W // z ∈ B }) : ℝ :=
+    (vertexDist (subdivide W B hV).graph (subdivide W B hV).weight a b).toReal
+  suffices hD : D x y = dist x.val y.val by
+    rw [edist_dist, ← hD, ENNReal.ofReal_toReal ((subdivide W B hV).vertexDist_ne_top x y)]
   refine le_antisymm ?_ ?_
-  · let D := vertexDist (subdivide W B hV).graph (subdivide W B hV).weight
-    have hcomm (a b : { z : MetricGraph W // z ∈ B }) : D a b = D b a := vertexDist_comm a b
-    have htri (a b c : { z : MetricGraph W // z ∈ B }) : D a c ≤ D a b + D b c :=
-      vertexDist_triangle (subdivide W B hV).weight_nonneg
-        ((subdivide W B hV).connected a b) ((subdivide W B hV).connected b c)
+  · have hcomm (a b : { z : MetricGraph W // z ∈ B }) : D a b = D b a :=
+      congrArg ENNReal.toReal (vertexDist_comm a b)
+    have htri (a b c : { z : MetricGraph W // z ∈ B }) : D a c ≤ D a b + D b c := by
+      simpa only [D, ← dist_vertex] using
+        dist_triangle (vertex a : MetricGraph (subdivide W B hV)) (vertex b) (vertex c)
     have hVdist (u v : V) :
         D ⟨vertex u, hV u⟩ ⟨vertex v, hV v⟩ ≤ dist (vertex u : MetricGraph W) (vertex v) := by
       obtain ⟨p, -, hp⟩ := exists_isPath_walkLength_eq_vertexDist W.weight_nonneg (W.connected u v)
-      rw [dist_vertex, ← hp]
-      exact vertexDist_subdivide_le_of_walk p
+      have hnn := walkLength_nonneg W.weight W.weight_nonneg p
+      rw [dist_vertex, ← hp, ENNReal.toReal_ofReal hnn]
+      exact ENNReal.toReal_le_of_le_ofReal hnn (vertexDist_subdivide_le_of_walk p)
     have hSameEdge (d : W.graph.Dart) (s t : unitInterval)
         (hs : edgePoint d s ∈ B) (ht : edgePoint d t ∈ B) :
         D ⟨edgePoint d s, hs⟩ ⟨edgePoint d t, ht⟩ ≤ |(s : ℝ) - t| * W.weight d.edge := by
@@ -341,9 +344,9 @@ theorem vertexDist_subdivide [Finite V] {B : Finset (MetricGraph W)}
       · rw [hcomm, abs_sub_comm]
         exact this t s ht hs (le_of_not_ge hst)
       obtain ⟨p', hp'⟩ := exists_walk_along_dart d s t hs ht hst
-      exact (vertexDist_le (subdivide W B hV).weight_nonneg p').trans_eq <| hp'.trans <| by
-        rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hst)]
-    -- From `x` to an endpoint of `d`, then along `d`.
+      exact ENNReal.toReal_le_of_le_ofReal (mul_nonneg (abs_nonneg _) (W.dart_weight_nonneg d)) <|
+        (vertexDist_le p').trans_eq <| congrArg ENNReal.ofReal <| hp'.trans <| by
+          rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hst)]
     have hvia (x : { z : MetricGraph W // z ∈ B })
         (hx : ∀ v, D x ⟨vertex v, hV v⟩ ≤ dist x.val (vertex v))
         (d : W.graph.Dart) (t : unitInterval) (ht : edgePoint d t ∈ B) :
@@ -361,16 +364,15 @@ theorem vertexDist_subdivide [Finite V] {B : Finset (MetricGraph W)}
       induction py using ind_simple with
       | vertex u => exact hVdist v u
       | edgePoint d t =>
-        refine (hvia _ (hVdist v) d t hy).trans_eq ?_
-        rw [dist_vertex_edgePoint, dist_vertex, dist_vertex]
+        exact (hvia _ (hVdist v) d t hy).trans_eq
+          (by rw [dist_vertex_edgePoint, dist_vertex, dist_vertex])
     rcases x with ⟨px, hpx⟩
     induction px using ind_simple with
     | vertex u => exact hve u y
     | edgePoint d₁ t₁ =>
       have hx (v : V) :
-          D ⟨edgePoint d₁ t₁, hpx⟩ ⟨vertex v, hV v⟩ ≤ dist (edgePoint d₁ t₁) (vertex v) := by
-        rw [hcomm, dist_comm]
-        exact hve v _
+          D ⟨edgePoint d₁ t₁, hpx⟩ ⟨vertex v, hV v⟩ ≤ dist (edgePoint d₁ t₁) (vertex v) :=
+        (hcomm _ _).trans_le ((hve v _).trans_eq (dist_comm _ _))
       rcases y with ⟨py, hy⟩
       induction py using ind_simple with
       | vertex v => exact hx v
@@ -386,7 +388,10 @@ theorem vertexDist_subdivide [Finite V] {B : Finset (MetricGraph W)}
           exact hvia _ hx d₂ t₂ hy
   · obtain ⟨p, -, hp⟩ := exists_isPath_walkLength_eq_vertexDist
       (subdivide W B hV).weight_nonneg ((subdivide W B hV).connected x y)
-    exact hp ▸ walk_in_subdivide_to_metric p
+    rw [show D x y = walkLength _ p from by
+      dsimp only [D]
+      rw [← hp, ENNReal.toReal_ofReal (walkLength_nonneg _ (subdivide W B hV).weight_nonneg p)]]
+    exact walk_in_subdivide_to_metric p
 
 /-! ### Isometric equivalence between a subdivision and the original metric graph -/
 
@@ -574,8 +579,8 @@ private theorem subEdge_dist_edge_le_of_sameOrigin [Finite V] {B : Finset (Metri
           W.weight (subDartOrigin a').edge := by
     have hmid : dist (vertex a'.snd : MetricGraph (subdivide W B hV)) (vertex b'.fst) ≤
         ((subDartStart b' : ℝ) - subDartEnd a') * W.weight (subDartOrigin a').edge := by
-      rw [dist_vertex, vertexDist_subdivide, ← (subDart_spec a').2.2.1, ← (subDart_spec b').2.1,
-        hOO]
+      rw [dist_vertex, vertexDist_subdivide, ← dist_edist, ← (subDart_spec a').2.2.1,
+        ← (subDart_spec b').2.1, hOO]
       exact (dist_edgePoint_self_le _ _ _).trans_eq <| by
         rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hab), mul_comm]
     have htri := dist_triangle4 (edgePoint a' ra : MetricGraph (subdivide W B hV))
@@ -605,7 +610,7 @@ private theorem dist_subEdge_origVertex_le [Finite V] {B : Finset (MetricGraph W
   · have hd2 : dist (vertex d'.fst : MetricGraph (subdivide W B hV))
         (vertex ⟨vertex (subDartOrigin d').fst, hV _⟩) ≤
         (subDartStart d' : ℝ) * W.weight (subDartOrigin d').edge := by
-      rw [dist_vertex, vertexDist_subdivide]
+      rw [dist_vertex, vertexDist_subdivide, ← dist_edist]
       change dist d'.fst.val (vertex (subDartOrigin d').fst) ≤ _
       rw [← (subDart_spec d').2.1, ← edgePoint_zero (subDartOrigin d')]
       exact (dist_edgePoint_self_le _ _ _).trans_eq <| by
@@ -616,7 +621,7 @@ private theorem dist_subEdge_origVertex_le [Finite V] {B : Finset (MetricGraph W
   · have hd2 : dist (vertex d'.snd : MetricGraph (subdivide W B hV))
         (vertex ⟨vertex (subDartOrigin d').snd, hV _⟩) ≤
         (1 - (subDartEnd d' : ℝ)) * W.weight (subDartOrigin d').edge := by
-      rw [dist_vertex, vertexDist_subdivide]
+      rw [dist_vertex, vertexDist_subdivide, ← dist_edist]
       change dist d'.snd.val (vertex (subDartOrigin d').snd) ≤ _
       rw [← (subDart_spec d').2.2.1, ← edgePoint_one (subDartOrigin d')]
       exact (dist_edgePoint_self_le _ _ _).trans_eq <| by
@@ -640,7 +645,7 @@ private theorem dist_vertex_subEdge_le_subdivideToMetric [Finite V] {B : Finset 
       dist (vertex z : MetricGraph (subdivide W B hV)) (edgePoint d' r) ≤
         dist z.val (vertex v) + off := by
     have hv : dist (vertex z : MetricGraph (subdivide W B hV)) (vertex ⟨vertex v, hV v⟩) =
-        dist z.val (vertex v) := by rw [dist_vertex, vertexDist_subdivide]
+        dist z.val (vertex v) := by rw [dist_vertex, vertexDist_subdivide, ← dist_edist]
     rw [dist_comm] at hoff
     linarith [dist_triangle (vertex z : MetricGraph (subdivide W B hV))
       (vertex ⟨vertex v, hV v⟩) (edgePoint d' r)]
@@ -652,7 +657,7 @@ private theorem dist_vertex_subEdge_le_subdivideToMetric [Finite V] {B : Finset 
     have hz (y : { z // z ∈ B }) {t : unitInterval} (hy : edgePoint (subDartOrigin d') t = y.val) :
         dist (vertex ⟨edgePoint (subDartOrigin d') s₀, hs₀⟩ : MetricGraph (subdivide W B hV))
           (vertex y) ≤ |(s₀ : ℝ) - t| * W.weight (subDartOrigin d').edge := by
-      rw [dist_vertex, vertexDist_subdivide, ← hy, mul_comm]
+      rw [dist_vertex, vertexDist_subdivide, ← dist_edist, ← hy, mul_comm]
       exact dist_edgePoint_self_le _ _ _
     rcases subInterval_outside_of_mem d' hs₀ with hs0 | hs0
     · have h := hz d'.fst (subDart_spec d').2.1
@@ -689,16 +694,20 @@ private theorem dist_le_subdivideToMetric [Finite V] {B : Finset (MetricGraph W)
         let u₂ := interpUnit (subDartStart d₂') (subDartEnd d₂') r₂ (subDartStart_lt_end d₂').le
         min
           (min ((u₁ : ℝ) * W.weight (subDartOrigin d₁').edge +
-                  vertexDist W.graph W.weight (subDartOrigin d₁').fst (subDartOrigin d₂').fst +
+                  (vertexDist W.graph W.weight (subDartOrigin d₁').fst
+                    (subDartOrigin d₂').fst).toReal +
                   (u₂ : ℝ) * W.weight (subDartOrigin d₂').edge)
                ((u₁ : ℝ) * W.weight (subDartOrigin d₁').edge +
-                  vertexDist W.graph W.weight (subDartOrigin d₁').fst (subDartOrigin d₂').snd +
+                  (vertexDist W.graph W.weight (subDartOrigin d₁').fst
+                    (subDartOrigin d₂').snd).toReal +
                   (1 - (u₂ : ℝ)) * W.weight (subDartOrigin d₂').edge))
           (min ((1 - (u₁ : ℝ)) * W.weight (subDartOrigin d₁').edge +
-                  vertexDist W.graph W.weight (subDartOrigin d₁').snd (subDartOrigin d₂').fst +
+                  (vertexDist W.graph W.weight (subDartOrigin d₁').snd
+                    (subDartOrigin d₂').fst).toReal +
                   (u₂ : ℝ) * W.weight (subDartOrigin d₂').edge)
                ((1 - (u₁ : ℝ)) * W.weight (subDartOrigin d₁').edge +
-                  vertexDist W.graph W.weight (subDartOrigin d₁').snd (subDartOrigin d₂').snd +
+                  (vertexDist W.graph W.weight (subDartOrigin d₁').snd
+                    (subDartOrigin d₂').snd).toReal +
                   (1 - (u₂ : ℝ)) * W.weight (subDartOrigin d₂').edge)) := by
     obtain ⟨h10, h11⟩ := dist_subEdge_origVertex_le d₁' r₁
     obtain ⟨h20, h21⟩ := dist_subEdge_origVertex_le d₂' r₂
@@ -708,10 +717,10 @@ private theorem dist_le_subdivideToMetric [Finite V] {B : Finset (MetricGraph W)
         (h₂ : dist (edgePoint d₂' r₂ : MetricGraph (subdivide W B hV))
           (vertex ⟨vertex u₂, hV u₂⟩) ≤ o₂) :
         dist (edgePoint d₁' r₁ : MetricGraph (subdivide W B hV)) (edgePoint d₂' r₂) ≤
-          o₁ + vertexDist W.graph W.weight u₁ u₂ + o₂ := by
+          o₁ + (vertexDist W.graph W.weight u₁ u₂).toReal + o₂ := by
       have h := dist_triangle4 (edgePoint d₁' r₁ : MetricGraph (subdivide W B hV))
         (vertex ⟨vertex u₁, hV u₁⟩) (vertex ⟨vertex u₂, hV u₂⟩) (edgePoint d₂' r₂)
-      rw [dist_vertex, vertexDist_subdivide, dist_vertex] at h
+      rw [dist_vertex, vertexDist_subdivide, ← dist_edist, dist_vertex] at h
       rw [dist_comm] at h₂
       linarith only [h, h₁, h₂]
     exact le_min (le_min (step h10 h20) (step h10 h21)) (le_min (step h11 h20) (step h11 h21))
@@ -719,7 +728,8 @@ private theorem dist_le_subdivideToMetric [Finite V] {B : Finset (MetricGraph W)
   | vertex x =>
     induction q using ind_simple with
     | vertex y =>
-      simp only [subdivideToMetric, lift_vertex, dist_vertex, vertexDist_subdivide, le_refl]
+      simp only [subdivideToMetric, lift_vertex, dist_vertex, vertexDist_subdivide, ← dist_edist,
+        le_refl]
     | edgePoint d' r =>
       simp only [subdivideToMetric, lift_vertex]
       exact dist_vertex_subEdge_le_subdivideToMetric hV d' r x

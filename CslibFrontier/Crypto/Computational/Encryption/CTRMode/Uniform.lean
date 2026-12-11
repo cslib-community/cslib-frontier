@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream.Reduction
 public import CslibFrontier.Foundations.Data.BitString.Counter
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Crypto.Computational.Encryption.CTRMode
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
@@ -419,14 +420,11 @@ theorem PseudorandomFunction.indcpa_ctrWordEncrypt {family : List Bool → List 
     (hprf : PseudorandomFunction family) :
     SymmetricINDCPAOn blockPairValid BitString.sampleList (ctrWordEncrypt family) := by
   intro adversary hadversary
-  obtain ⟨c, d, hbounds⟩ := hadversary.query_bounds
-  let P : ℕ → ℕ := fun n => c * (n + 2) ^ d
+  obtain ⟨P, -, hP, hbounds⟩ := hadversary.exists_computable_queryBound
   have hq (n : ℕ) : (adversary n []).IsQueryBounded (P n) := by
-    simpa only [P, List.length_nil, Nat.add_zero] using (hbounds n []).1
+    simpa only [List.length_nil, Nat.add_zero] using (hbounds n []).1
   have hl (n : ℕ) : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ P n := by
-    simpa only [P, List.length_nil, Nat.add_zero] using (hbounds n []).2
-  have hP : PolynomiallyBounded P :=
-    (PolynomiallyBounded.const c).mul ((PolynomiallyBounded.id.add (.const 2)).pow d)
+    simpa only [List.length_nil, Nat.add_zero] using (hbounds n []).2
   have hprf₀ := hprf.secure (ctrToPrfDistinguisher adversary false)
     (isOraclePPT_ctrToPrfDistinguisher hadversary false)
   have hprf₁ := hprf.secure (ctrToPrfDistinguisher adversary true)

@@ -183,7 +183,7 @@ private theorem exists_local_carries (v : Fin 3 → Fin n) {h s j : ℕ} {g : Fi
       lt_trans (BitString.packWords_lt ..) hp⟩
   have hw (t : ℕ) (ht : t ≤ s) :
       BitString.readPackedField h (fun r => (w r).val) (t * s) s = c (j + t) :=
-    BitString.readPackedField_fields (fun t => c (j + t)) hspos
+    BitString.readPackedField_fields (fun t => c (j + t))
       (by nlinarith) (lt_of_le_of_lt (hc _) hcwidth)
   refine ⟨w, ?_, ?_, fun t ht => ?_⟩ <;> dsimp only
   · rw [hw 0 (by lia), hgj, Nat.add_zero]
@@ -219,7 +219,7 @@ private theorem packedFormula_complete (v : Fin 3 → Fin n) (hn : 257 ≤ n)
       lt_trans (BitString.packWords_lt ..) hp⟩
   have hg (q : ℕ) (hq : q * s + s ≤ 8 * h) :
       BitString.readPackedField h (fun r => (g r).val) (q * s) s = c (q * s) :=
-    BitString.readPackedField_fields (fun q => c (q * s)) hspos hq
+    BitString.readPackedField_fields (fun q => c (q * s)) hq
       (lt_of_le_of_lt (hc _) hcwidth)
   have hg0 := hg 0 (by lia)
   simp only [Nat.zero_mul, c, BitString.mulCarry_zero] at hg0

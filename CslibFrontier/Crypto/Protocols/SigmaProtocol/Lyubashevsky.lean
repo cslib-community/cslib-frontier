@@ -144,9 +144,9 @@ def lyubashevskyChallenge {k : ℕ} (c : BitString k) : Fin k → ℤ :=
 
 /-- Lyubashevsky's identification protocol with box rejection sampling, for statements
 `(A, T)` and witnesses `S` with `A S = T`. The prover commits to `A y` for `y` uniform in
-`[-γ, γ]^m`, and answers the challenge `c` with `y + S ĉ` if it lies in `[-(γ - β), γ - β]^m`,
-and aborts otherwise. The verifier checks that the answer `z` lies in that box and that
-`A z = w + T ĉ`. -/
+`[-γ, γ]^m`, and answers the challenge `c` with `y + S ĉ` if `β ≤ γ` and it lies in
+`[-(γ - β), γ - β]^m`, and aborts otherwise (unconditionally when `γ < β`). The verifier checks
+that `β ≤ γ`, that the answer `z` lies in that box, and that `A z = w + T ĉ`. -/
 noncomputable def lyubashevsky (n m k q γ β : ℕ) :
     SigmaProtocol (Matrix (Fin m) (Fin k) ℤ)
       (Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q))
@@ -156,10 +156,10 @@ noncomputable def lyubashevsky (n m k q γ β : ℕ) :
     (y.1 *ᵥ (Int.cast ∘ r), r)
   respond S _ r c :=
     let z := r + S *ᵥ lyubashevskyChallenge c
-    if z ∈ intBox (Fin m) (γ - β) then some z else none
+    if β ≤ γ ∧ z ∈ intBox (Fin m) (γ - β) then some z else none
   verify y w c
     | none => false
-    | some z => decide (z ∈ intBox (Fin m) (γ - β) ∧
+    | some z => decide (β ≤ γ ∧ z ∈ intBox (Fin m) (γ - β) ∧
         y.1 *ᵥ (Int.cast ∘ z) = w + y.2 *ᵥ (Int.cast ∘ lyubashevskyChallenge c))
 
 /-- The witness relation: `A S = T` modulo `q`, and every entry of `S` lies in `[-η, η]`. -/
@@ -196,13 +196,33 @@ variable {n m k q γ β : ℕ}
     {c : BitString k} : ¬(lyubashevsky n m k q γ β).Accepts y w c none := by
   simp [Accepts, lyubashevsky]
 
-/-- The verifier accepts an answer in the inner box that satisfies the linear equation. -/
+/-- The verifier accepts an answer when `β ≤ γ`, the response lies in the inner box, and the
+linear equation holds. -/
 @[simp] theorem lyubashevsky_accepts_some_iff
     {y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q)} {w : Fin n → ZMod q}
     {c : BitString k} {z : Fin m → ℤ} :
-    (lyubashevsky n m k q γ β).Accepts y w c (some z) ↔ z ∈ intBox (Fin m) (γ - β) ∧
-      y.1 *ᵥ (Int.cast ∘ z) = w + y.2 *ᵥ (Int.cast ∘ lyubashevskyChallenge c) := by
+    (lyubashevsky n m k q γ β).Accepts y w c (some z) ↔
+      β ≤ γ ∧ z ∈ intBox (Fin m) (γ - β) ∧
+        y.1 *ᵥ (Int.cast ∘ z) = w + y.2 *ᵥ (Int.cast ∘ lyubashevskyChallenge c) := by
   simp only [Accepts, lyubashevsky, decide_eq_true_eq]
+
+/-- When `γ < β`, the inner acceptance box is empty and the verifier rejects every response. -/
+theorem lyubashevsky_not_accepts_of_lt (h : γ < β)
+    {y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q)} {w : Fin n → ZMod q}
+    {c : BitString k} {z : Option (Fin m → ℤ)} :
+    ¬(lyubashevsky n m k q γ β).Accepts y w c z := by
+  cases z with
+  | none => exact lyubashevsky_not_accepts_none
+  | some z =>
+    rw [lyubashevsky_accepts_some_iff]
+    intro ⟨hβ, _⟩
+    omega
+
+/-- When `γ < β`, the simulator unconditionally aborts. -/
+theorem lyubashevskySimulate_of_lt (h : γ < β)
+    (y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q)) (c : BitString k) :
+    lyubashevskySimulate n m k q γ β y c = PMF.pure none := by
+  simp [lyubashevskySimulate, boxReject_of_lt h]
 
 /-- The accepted view at a challenge is box rejection sampling shifted by `S ĉ`, with the
 commitment `A (z - S ĉ)` of the published answer `z`. -/
@@ -214,7 +234,10 @@ theorem lyubashevsky_acceptedTranscript (S : Matrix (Fin m) (Fin k) ℤ)
   simp only [acceptedTranscript, transcript, lyubashevsky, boxReject, shiftReject, PMF.map_comp]
   congr 1 with r : 1
   simp only [Function.comp_apply]
-  split_ifs <;> simp
+  by_cases hβ : β ≤ γ
+  · simp only [hβ, ↓reduceIte, true_and]
+    split_ifs <;> simp
+  · simp [hβ]
 
 /-- Reduction modulo `q` commutes with integer matrix-vector products. -/
 private theorem intCast_comp_mulVec (S : Matrix (Fin m) (Fin k) ℤ) (v : Fin k → ℤ) :
@@ -255,7 +278,8 @@ theorem lyubashevsky_nonAbortComplete :
   rcases (PMF.mem_support_map_iff _ _ _).mp htz with ⟨_ | z', hoz, hsome⟩
   · cases hsome
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hsome)
-    refine lyubashevsky_accepts_some_iff.mpr ⟨mem_intBox_of_some_mem_support_boxReject hoz, ?_⟩
+    refine lyubashevsky_accepts_some_iff.mpr
+      ⟨le_of_some_mem_support_boxReject hoz, mem_intBox_of_some_mem_support_boxReject hoz, ?_⟩
     rw [intCast_comp_sub, intCast_comp_mulVec, Matrix.mulVec_sub, Matrix.mulVec_mulVec, hSy,
       sub_add_cancel]
 
@@ -302,7 +326,7 @@ theorem lyubashevsky_specialSoundness :
       · simp only [lyubashevskyExtract, Option.getD_some, Sum.elim_inl, Pi.sub_apply]
         calc |z i - z' i| ≤ |z i| + |z' i| := abs_sub _ _
           _ ≤ ((γ - β : ℕ) : ℤ) + ((γ - β : ℕ) : ℤ) :=
-              add_le_add (mem_intBox.mp hz.1 i) (mem_intBox.mp hz'.1 i)
+              add_le_add (mem_intBox.mp hz.2.1 i) (mem_intBox.mp hz'.2.1 i)
           _ ≤ ((max (2 * (γ - β)) 1 : ℕ) : ℤ) := by push_cast; omega
       · simp only [lyubashevskyExtract, Sum.elim_inr, Pi.sub_apply, lyubashevskyChallenge]
         split_ifs <;> simp
@@ -310,7 +334,7 @@ theorem lyubashevsky_specialSoundness :
       simp only [lyubashevskyExtract, Option.getD_some]
       change y.1 *ᵥ (Int.cast ∘ (z - z')) +
         y.2 *ᵥ (Int.cast ∘ (lyubashevskyChallenge c' - lyubashevskyChallenge c)) = 0
-      rw [intCast_comp_sub, intCast_comp_sub, Matrix.mulVec_sub, Matrix.mulVec_sub, hz.2, hz'.2]
+      rw [intCast_comp_sub, intCast_comp_sub, Matrix.mulVec_sub, Matrix.mulVec_sub, hz.2.2, hz'.2.2]
       abel
 
 /-- **Zero knowledge up to aborts.** If `k η ≤ β ≤ γ`, then for every witness in
@@ -324,7 +348,8 @@ theorem lyubashevsky_nonAbortSpecialHVZK {η : ℕ} (hβ : β ≤ γ) (hη : k *
     · cases hsome
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hsome)
       exact lyubashevsky_accepts_some_iff.mpr
-        ⟨mem_intBox_of_some_mem_support_boxReject hoz, (sub_add_cancel _ _).symm⟩
+        ⟨le_of_some_mem_support_boxReject hoz, mem_intBox_of_some_mem_support_boxReject hoz,
+          (sub_add_cancel _ _).symm⟩
   acceptedTranscript_eq S y hSy c := by
     rw [lyubashevsky_acceptedTranscript, lyubashevskySimulate,
       boxReject_eq (v' := 0) hβ
@@ -493,12 +518,12 @@ theorem lyubashevskyForkToSIS {γ β η : ℕ}
     simp only [lyubashevskyExtract, Option.getD_some]
     change y.1 *ᵥ (Int.cast ∘ (z - z')) + y.2 *ᵥ
       (Int.cast ∘ (lyubashevskyChallenge c' - lyubashevskyChallenge c)) = 0
-    rw [hsub, hsub, Matrix.mulVec_sub, Matrix.mulVec_sub, hz.2, hz'.2]
+    rw [hsub, hsub, Matrix.mulVec_sub, Matrix.mulVec_sub, hz.2.2, hz'.2.2]
     abel
   · simp only [lyubashevskyExtract, Option.getD_some, Sum.elim_inl, Pi.sub_apply]
     calc |z i - z' i| ≤ |z i| + |z' i| := abs_sub _ _
       _ ≤ ((γ - β : ℕ) : ℤ) + ((γ - β : ℕ) : ℤ) :=
-        add_le_add (mem_intBox.mp hz.1 i) (mem_intBox.mp hz'.1 i)
+        add_le_add (mem_intBox.mp hz.2.1 i) (mem_intBox.mp hz'.2.1 i)
       _ = ((2 * (γ - β) : ℕ) : ℤ) := by push_cast; ring
   · simp only [lyubashevskyExtract, Sum.elim_inr, Pi.sub_apply, lyubashevskyChallenge]
     split_ifs <;> simp
@@ -869,9 +894,10 @@ theorem lyubashevskySignAttempt_none_le {n m k q γ β η : ℕ} {M : Type}
       boxReject, shiftReject, PMF.toOuterMeasure_map_apply]
     refine MeasureTheory.measure_mono fun r hr => ?_
     simp only [Set.mem_preimage, Set.mem_singleton_iff, Function.comp_apply,
-      fsAbortSignStep, add_zero] at hr ⊢
+      fsAbortSignStep, add_zero, hβ, ↓reduceIte] at hr ⊢
     by_contra hn
-    simp [hsmall r (by simpa using hn)] at hr
+    have hβ' : β ≤ γ := by omega
+    simp [hβ', hsmall r (by simpa using hn)] at hr
   refine hcompare.trans ?_
   simpa only [Fintype.card_fin, Nat.cast_mul, Nat.cast_ofNat, mul_assoc, mul_left_comm,
     mul_comm, show (2 * 2 : ℝ≥0∞) = 4 by norm_num] using
