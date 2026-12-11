@@ -56,7 +56,7 @@ caller-supplied field operation.
 * [Goldreich][Goldreich2007DraftR5], Exercise 10.6.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.BitString
 
@@ -66,7 +66,7 @@ open scoped BigOperators
 
 /-- Evaluate the powering construction using a multiplication table. Coordinates are padded to
 its degree before taking the inner product. -/
-def poweringWord (tab : List (List (List Bool))) (n : ℕ) (x y : List Bool) : List Bool :=
+@[expose] def poweringWord (tab : List (List (List Bool))) (n : ℕ) (x y : List Bool) : List Bool :=
   (List.range n).map fun i => listDot (listRow tab.length 0 (powerWord tab x i)) y
 
 @[simp] theorem length_poweringWord (tab : List (List (List Bool))) (n : ℕ) (x y : List Bool) :
@@ -96,7 +96,7 @@ theorem poweringWord_eq {w : ℕ} (hw : w ≠ 0) (n : ℕ) (x y : BitString w) :
   simp [powering]
 
 /-- The positive field degree used for width `n` and reciprocal error `k`. -/
-def smallBiasDegree (n k : ℕ) : ℕ := Nat.log 2 (max 1 (n * k)) + 1
+@[expose] def smallBiasDegree (n k : ℕ) : ℕ := Nat.log 2 (max 1 (n * k)) + 1
 
 private theorem degree_ne_zero (n k : ℕ) : smallBiasDegree n k ≠ 0 := by
   unfold smallBiasDegree
@@ -108,7 +108,7 @@ private theorem fieldSize_bounds (n k : ℕ) :
   exact ⟨by nat_log, by nat_log⟩
 
 /-- Enumerate the powering masks in binary seed order; repetitions are retained. -/
-def poweringMasks (n k : ℕ) : List (List Bool) :=
+@[expose] def poweringMasks (n k : ℕ) : List (List Bool) :=
   let w := smallBiasDegree n k
   let tab := fieldTable w
   (enumList w).flatMap fun x => (enumList w).map fun y => poweringWord tab n x y
@@ -138,7 +138,6 @@ theorem poweringWord_polyTime {α : Type} {encIn : α ↪ List Bool}
     (hx : ComputableInPolyTime x encIn encBits)
     (hy : ComputableInPolyTime y encIn encBits) :
     ComputableInPolyTime (fun a => poweringWord (tab a) (n a) (x a) (y a)) encIn encBits := by
-  have := @powerWord_polyTime
   polytime [poweringWord]
 
 /-- The entire mask table is constructed in uniform polynomial time on unary `(n,k)`. The
