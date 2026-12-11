@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVSS.Protocol
-import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.Functionality.VSSConcrete
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -54,8 +55,7 @@ static-corruption, pull-only UC execution model (`ConcreteCalls.lean`, `#6043`, 
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.UCVSS.commitLeakEnv_isQueryBounded`,
-  `Cslib.Crypto.Protocols.UC.UCVSS.ucWithinCalls_commitLeakTest`,
+* `Cslib.Crypto.Protocols.UC.UCVSS.ucWithinCalls_commitLeakTest`,
   `Cslib.Crypto.Protocols.UC.UCVSS.commitLeakEnv_polyBounded`: constant `4`-call budgets for
   `commitLeakEnv` and `commitLeakTest`.
 * `Cslib.Crypto.Protocols.UC.UCVSS.succProbability_vssProtocol_commitLeakTest`,
@@ -138,17 +138,11 @@ private theorem isCostBounded_commitLeakEnv {n : ℕ} {F G : Type} {t : ℕ}
   exact (hq _).bind fun _ => (hq _).bind fun _ => (hq _).bind fun _ =>
     (hq _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
-/-- `commitLeakEnv` makes at most `4` calls (`1` sample and `3` queries). -/
-theorem commitLeakEnv_isQueryBounded (n : ℕ) (dealer : Fin n) (F G : Type)
-    [Field F] [DecidableEq G] (t : ℕ) (g : G) (κ : ℕ) (z : List Bool) :
-    OracleComp.IsQueryBounded (commitLeakEnv n dealer F G t g κ z) 4 :=
-  isCostBounded_commitLeakEnv (fun _ => 1) (fun _ => le_rfl) dealer g κ z
-
 /-- `commitLeakTest` satisfies `ucWithinCalls κ 4` for every `κ`. -/
 theorem ucWithinCalls_commitLeakTest (n : ℕ) (dealer : Fin n) (F G : Type)
     [Field F] [DecidableEq G] (t : ℕ) (g : G) (κ : ℕ) :
     ucWithinCalls κ 4 (commitLeakTest n dealer F G t g) :=
-  commitLeakEnv_isQueryBounded n dealer F G t g κ []
+  isCostBounded_commitLeakEnv (fun _ => 1) (fun _ => le_rfl) dealer g κ []
 
 /-- `commitLeakEnv` has constant polynomial budget `Polynomial.C 4`. -/
 theorem commitLeakEnv_polyBounded (n : ℕ) (dealer : Fin n) (F G : Type)
@@ -196,14 +190,19 @@ private theorem eval_vssProtocol_commitLeakTest (n : ℕ) (dealer : Fin n) (F G 
       PMF.pure (none, st₁) := by
     rw [queryParty, Machine.runFrom_query]
     exact (closeEval_real_party dealer params g codec κ ∅ dealer (.deal s) {} stN₀).trans
-      (by simp [st₁]; rfl)
+      (by
+        simp only [Finset.notMem_empty, ↓reduceIte, decide_true, Option.isNone_none, Bool.not_false,
+          Bool.and_self, st₁]
+        rfl)
   have hp2 : Machine.closeEval (P.runFrom (queryAdv (.inr (.inl .stepDealer))) st₁) =
       PMF.map (fun r => (Sum.inr (Sum.inl VSSHybridNetR.ack), st₂ r))
         (ProbComp.uniform (Shamir.Randomness params)).eval := by
     rw [queryAdv, Machine.runFrom_query]
     exact (closeEval_real_stepDealer dealer params g codec κ ∅
       ({ dealerInput := some s } : VSSHybridState n F G params) stN₀).trans
-      (by simp [st₂]; rfl)
+      (by
+        simp only [Finset.notMem_empty, ↓reduceIte, Bool.false_eq_true, st₂]
+        rfl)
   have hp3 (r : Shamir.Randomness params) : Machine.closeEval
       (P.runFrom (queryAdv (.inr (.inr (.inr (.commitB .poll))))) (st₂ r)) =
       PMF.pure (.inr (.inr (.inr (.commitR
@@ -212,9 +211,9 @@ private theorem eval_vssProtocol_commitLeakTest (n : ℕ) (dealer : Fin n) (F G 
     refine (closeEval_real_subNet dealer params g codec κ ∅ (.inr (.commitB .poll))
       (st₂ r).1 (st₂ r).2).trans ?_
     dsimp only [st₂, stepDealerWithRand]
-    rw [stepRouted_commitB_poll]
-    simp [commitBcast_sendSharesNet, VSSNetState.onInput, BroadcastState.onInput, VSSNetState.init,
-      stN₀]
+    rw [stepRouted_commitB_poll, commitBcast_sendSharesNet]
+    simp only [VSSNetState.onInput, BroadcastState.onInput, VSSNetState.init, stN₀,
+      Option.isNone_none, and_self, ↓reduceIte]
     rfl
   have hres (r : Shamir.Randomness params) :
       decide (decide (Shamir.Feldman.commit params g r s 0 = g) = b) = true := by
@@ -238,16 +237,9 @@ theorem succProbability_vssProtocol_commitLeakTest (n : ℕ) (dealer : Fin n) (F
   simp [eval_vssProtocol_commitLeakTest n dealer F G params hg codec κ, Game.succProbability]
 
 private theorem queriesSatisfy_commitLeakPredProg (n : ℕ) (F G : Type) [DecidableEq G]
-    (t : ℕ) (g : G) (S : Adversary n (RoutedNetQ n (VSSInput F) (VSSFullNetQ n F G t))
-      (RoutedNetR (VSSOutput F) (VSSFullNetR n F G t))
-      (RoutedNetQ n (VSSInput F) (VSSBackQ n F)) (RoutedNetR (VSSOutput F) (VSSBackR n F Unit)))
-    (κ : ℕ) (sS : (S κ ∅).State) :
-    ProbOracleComp.QueriesSatisfy (NoHonestOpenReq ∅)
-      (Prod.fst <$> (liftAdversary (S κ ∅)).runFrom (commitLeakPredProg n F G t g) sS) := by
-  refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (queriesSatisfy_liftAdversary_runFrom (S κ ∅) (Q := NoHonestOpenReq ∅)
-      (fun ⟨i, x⟩ h => by cases x <;> trivial) (fun _ => trivial)
-      (commitLeakPredProg n F G t g) ?_ sS)
+    (t : ℕ) (g : G) (f : Bool → Bool) :
+    ProbOracleComp.QueriesSatisfy (NoHonestOpenReq ∅) (f <$> commitLeakPredProg n F G t g) := by
+  refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
   dsimp only [ProbOracleComp.QueriesSatisfy, commitLeakPredProg, queryAdv, ProbOracleComp.query]
   refine (OracleComp.IsCostBounded.bind (n := 0) (m := 0) ?_ fun _ =>
     (OracleComp.IsCostBounded.bind (n := 0) (m := 0) ?_ fun _ =>
@@ -255,88 +247,17 @@ private theorem queriesSatisfy_commitLeakPredProg (n : ℕ) (F G : Type) [Decida
     exact (OracleComp.IsCostBounded.query _).mono
       (by split_ifs with h <;> first | exact le_rfl | exact False.elim (h trivial))
 
-private theorem closeEval_exec_liftAdversary_map_fst (n : ℕ) (In Out NQ NR AQ AR : Type)
+private theorem eval_exec_map {n : ℕ} {In Out NQ NR AQ AR : Type}
     (π : Protocol n In Out NQ NR) (A : ExecAdversary n In Out NQ NR AQ AR)
-    (κ : ℕ) (C : Finset (Fin n)) (program : ProbOracleComp (execSpec n In Out AQ AR) Bool)
-    (sA : (A κ C).State) (sP : (corruptRouter C (π κ C)).State) :
-    (Machine.closeEval ((execMachine π A κ C).runFrom program
-        ((sA : (liftAdversary (A κ C)).State), sP))).map Prod.fst =
-      Machine.closeEval (Prod.fst <$> (corruptRouter C (π κ C)).runFrom
-        (Prod.fst <$> (liftAdversary (A κ C)).runFrom program sA) sP) := by
-  let LA := @liftAdversary n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR) AQ AR (A κ C)
-  let sSA : LA.State := sA
-  have h1 : (Prod.fst : Bool × (LA.State × (corruptRouter C (π κ C)).State) → Bool) <$>
-      (LA.comp (corruptRouter C (π κ C))).runFrom program (sSA, sP) =
-      Prod.fst <$> (corruptRouter C (π κ C)).runFrom (Prod.fst <$> LA.runFrom program sSA) sP := by
-    rw [Machine.runFrom_comp, Functor.map_map, Machine.runFrom_map, Functor.map_map]
-    exact congrArg (· <$> (corruptRouter C (π κ C)).runFrom (LA.runFrom program sSA) sP)
-      (funext fun ⟨⟨_, _⟩, _⟩ => rfl)
-  rw [← Machine.closeEval_map]
-  exact congrArg Machine.closeEval h1
-
-private theorem commitLeakPredProg_decide (n : ℕ) (F G : Type) [DecidableEq G]
-    (t : ℕ) (g : G) (b : Bool) :
-    (do let _ ← queryAdv (n := n) (In := VSSInput F) (Out := VSSOutput F)
-          (.inr (.inl VSSHybridNetQ.stepDealer))
-        let res ← queryAdv (.inr (.inr (.inr (VSSNetBackQ.commitB .poll))))
-        return decide ((match res with
-          | .inr (.inr (.inr (.commitR (.status (some C_vec) _ _)))) => decide (C_vec 0 = g)
-          | _ => false) = b)) =
-      (do let pred ← commitLeakPredProg n F G t g; return decide (pred = b)) := by
-  simp [commitLeakPredProg]
-
-private theorem eval_fvssHiding_commitLeakEnv_branch (n : ℕ) (dealer : Fin n) (F G : Type)
-    [Field F] [DecidableEq G] (t : ℕ) (g : G)
-    (S : Adversary n (RoutedNetQ n (VSSInput F) (VSSFullNetQ n F G t))
-      (RoutedNetR (VSSOutput F) (VSSFullNetR n F G t))
-      (RoutedNetQ n (VSSInput F) (VSSBackQ n F))
-      (RoutedNetR (VSSOutput F) (VSSBackR n F Unit)))
-    (κ : ℕ) (sS : (S κ ∅).State) (k : Fin 2) :
-    let M := execMachine (fvssHiding n dealer F).toProtocol S κ ∅
-    let P := corruptRouter (∅ : Finset (Fin n)) ((fvssHiding n dealer F).toProtocol κ ∅)
-    let st (s : F) : P.State :=
-      (VSSState.onInput dealer dealer (.deal s) { corrupt := ∅ }).2
-    let x₀ : P.State := { corrupt := ∅ }
-    let mkSt (sS : (S κ ∅).State) (x : P.State) : M.State := (sS, x)
-    let μ (sS : (S κ ∅).State) : PMF Bool :=
-      (Machine.closeEval (M.runFrom (commitLeakPredProg n F G t g) (mkSt sS (st 0)))).map Prod.fst
-    (Machine.closeEval (M.runFrom (do
-      let b : Bool := decide (k.val = 0)
-      let _ ← queryParty dealer (.deal (if b then 1 else 0))
-      let _ ← queryAdv (.inr (.inl .stepDealer))
-      let res ← queryAdv (.inr (.inr (.inr (.commitB .poll))))
-      let pred : Bool := match res with
-        | .inr (.inr (.inr (.commitR (.status (some C_vec) _ _)))) => decide (C_vec 0 = g)
-        | _ => false
-      return decide (pred = b)) (mkSt sS x₀))).map Prod.fst =
-      (μ sS).map fun pred => decide (pred = decide (k.val = 0)) := by
-  intro M P st x₀ mkSt μ
-  have hdeal1 :
-      (Machine.closeEval (M.runFrom (commitLeakPredProg n F G t g) (mkSt sS (st 1)))).map
-        Prod.fst = μ sS := by
-    rw [closeEval_exec_liftAdversary_map_fst (π := (fvssHiding n dealer F).toProtocol)
-      (A := S) (sP := st 1), fvss_deal_privacy dealer (fun (_ : F) => ()) κ ∅ (s₁ := 1)
-      (s₂ := 0) rfl _ (queriesSatisfy_commitLeakPredProg n F G t g S κ sS),
-      ← closeEval_exec_liftAdversary_map_fst (π := (fvssHiding n dealer F).toProtocol)
-      (A := S) (sP := st 0)]
-  have hq : Machine.closeEval (M.runFrom
-      (queryParty dealer (.deal (if decide (k.val = 0) then (1 : F) else 0))) (mkSt sS x₀)) =
-      PMF.pure (none, mkSt sS (st (if decide (k.val = 0) then (1 : F) else 0))) := by
-    rw [queryParty, Machine.runFrom_query]
-    have hstep := execMachine_handle_inl_of_notMem (fvssHiding n dealer F).toProtocol S κ ∅
-      (Finset.notMem_empty dealer) (VSSInput.deal (if decide (k.val = 0) then (1 : F) else 0))
-      (mkSt sS x₀)
-    dsimp only [M]
-    rw [hstep, Machine.closeEval_map]
-    simp only [P, mkSt, x₀, st, fvssHiding, fvss, IdealFunctionality.toProtocol,
-      VSSState.onInput, StateT.run, ProbOracleComp.sample_pure, Machine.closeEval_pure,
-      PMF.pure_map, Option.isNone_none, and_self, ↓reduceIte, Fin.val_eq_zero_iff]
-  rw [Machine.runFrom_bind, Machine.closeEval_bind, hq, PMF.map_bind, PMF.pure_bind]
-  uc_norm [commitLeakPredProg_decide]
-  rw [show (fun x : Bool × M.State => PMF.pure (decide (x.1 = decide (k.val = 0)))) =
-    (PMF.pure ∘ (fun pred => decide (pred = decide (k.val = 0))) ∘ Prod.fst) from rfl,
-    PMF.bind_pure_comp, ← PMF.map_comp]
-  by_cases hk : k.val = 0 <;> simp [hk, μ, hdeal1]
+    (C : Finset (Fin n)) (Z : Environment n In Out AQ AR) (f : Bool → Bool)
+    (κ : ℕ) (z : List Bool) :
+    (exec π A C (fun k w => f <$> Z k w) κ z).eval =
+      (exec π A C Z κ z).eval.map f := by
+  dsimp only [exec, Machine.run, Machine.link]
+  simp only [Machine.closeProgram_bind, Machine.closeProgram_sample, Machine.runFrom_map,
+    Functor.map_map, Machine.closeProgram_map, ProbComp.eval_bind, ProbComp.eval_map, PMF.map_bind,
+    PMF.map_comp]
+  rfl
 
 private theorem eval_fvssHiding_commitLeakEnv (n : ℕ) (dealer : Fin n) (F G : Type)
     [Field F] [DecidableEq G] (t : ℕ) (g : G)
@@ -345,35 +266,42 @@ private theorem eval_fvssHiding_commitLeakEnv (n : ℕ) (dealer : Fin n) (F G : 
       (RoutedNetQ n (VSSInput F) (VSSBackQ n F))
       (RoutedNetR (VSSOutput F) (VSSBackR n F Unit)))
     (κ : ℕ) :
-    ∃ μ : (S κ ∅).State → PMF Bool,
+    ∃ μ : PMF Bool,
       ucGame (fvssHiding n dealer F).toProtocol S (commitLeakTest n dealer F G t g) κ =
-        (S κ ∅).init.eval.bind fun sS =>
-          (μ sS).bind fun pred =>
-            (ProbComp.unifFin 1).eval.map fun k => decide (pred = decide (k.val = 0)) := by
-  let M := execMachine (fvssHiding n dealer F).toProtocol S κ ∅
-  let P := corruptRouter (∅ : Finset (Fin n)) ((fvssHiding n dealer F).toProtocol κ ∅)
-  let st (s : F) : P.State := (VSSState.onInput dealer dealer (.deal s) { corrupt := ∅ }).2
-  let x₀ : P.State := { corrupt := ∅ }
-  let mkSt (sS : (S κ ∅).State) (x : P.State) : M.State := (sS, x)
-  let μ (sS : (S κ ∅).State) : PMF Bool :=
-    (Machine.closeEval (M.runFrom (commitLeakPredProg n F G t g) (mkSt sS (st 0)))).map Prod.fst
+        μ.bind fun pred =>
+          (ProbComp.unifFin 1).eval.map fun k => decide (pred = decide (k.val = 0)) := by
+  let predEnv : Environment n (VSSInput F) (VSSOutput F)
+      (RoutedNetQ n (VSSInput F) (VSSFullNetQ n F G t))
+      (RoutedNetR (VSSOutput F) (VSSFullNetR n F G t)) :=
+    fun _ _ => commitLeakPredProg n F G t g
+  let μ : PMF Bool :=
+    (exec (fvssHiding n dealer F).toProtocol S ∅
+      (vssDealEnv dealer (fun _ => (0 : F)) predEnv) κ []).eval
   refine ⟨μ, ?_⟩
-  have hMinit : M.init.eval = ((S κ ∅).init.eval).map (fun sS => mkSt sS x₀) := by
-    simp only [M, P, mkSt, x₀, execMachine, Machine.comp, fvssHiding, fvss,
-      IdealFunctionality.toProtocol, corruptRouter, liftAdversary, Machine.liftRight,
-      ProbComp.eval_bind, pure_bind, ProbComp.eval_pure]
-    rfl
   dsimp only [ucGame, commitLeakTest, commitLeakEnv, exec]
-  rw [Machine.eval_run_eq_bind_closeEval]
-  change M.init.eval.bind (fun s => (Machine.closeEval (M.runFrom _ s)).map Prod.fst) = _
-  rw [hMinit, PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun sS => ?_)
-  dsimp only [Function.comp_def]
-  rw [Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
+  rw [Machine.eval_run_sample_bind]
   trans ((ProbComp.unifFin 1).eval.bind fun k =>
-      (μ sS).map (fun pred => decide (pred = decide (k.val = 0))))
+      μ.map fun pred => decide (pred = decide (k.val = 0)))
   · refine congrArg (PMF.bind (ProbComp.unifFin 1).eval) (funext fun k => ?_)
-    exact eval_fvssHiding_commitLeakEnv_branch n dealer F G t g S κ sS k
+    let f : Bool → Bool := fun pred => decide (pred = decide (k.val = 0))
+    refine (congrArg
+      (fun p => ((execMachine (fvssHiding n dealer F).toProtocol S κ ∅).run p).eval)
+      (show _ = vssDealEnv dealer (fun _ => if decide (k.val = 0) then (1 : F) else 0)
+          (fun _ _ => f <$> commitLeakPredProg n F G t g) κ [] by
+        simp only [vssDealEnv, commitLeakPredProg, f, map_bind, map_pure]
+        rfl)).trans ?_
+    change (exec (fvssHiding n dealer F).toProtocol S ∅
+      (vssDealEnv dealer (fun _ => if decide (k.val = 0) then (1 : F) else 0)
+        (fun _ _ => f <$> commitLeakPredProg n F G t g)) κ []).eval = μ.map f
+    rw [exec_fvss_dealEnv_eq dealer (fun (_ : F) => ()) S (s₁ := fun _ => (0 : F))
+      (fun _ _ => f <$> commitLeakPredProg n F G t g) κ []
+      (queriesSatisfy_commitLeakPredProg n F G t g f) (fun _ => rfl)]
+    have hmap :
+        vssDealEnv dealer (fun _ => (0 : F)) (fun _ _ => f <$> commitLeakPredProg n F G t g) =
+          fun k' w' => f <$> vssDealEnv dealer (fun _ => (0 : F)) predEnv k' w' := by
+      funext k' w'
+      simp only [vssDealEnv, predEnv, map_bind]
+    rw [hmap, eval_exec_map]
   · pmf_swap
 
 /-- Against `fvssHiding` with `C = ∅`, EVERY simulator `S` succeeds in `commitLeakTest` with
@@ -390,17 +318,13 @@ theorem succProbability_fvssHiding_commitLeakTest (n : ℕ) (dealer : Fin n) (F 
           (commitLeakTest n dealer F G t g) κ) = 1 / 2 := by
   obtain ⟨μ, heval⟩ := eval_fvssHiding_commitLeakEnv n dealer F G t g S κ
   have hunif (pred : Bool) :
-      ((ProbComp.unifFin 1).eval.map (fun k : Fin 2 =>
+      ((ProbComp.unifFin 1).eval.map (fun k =>
         decide (pred = decide (k.val = 0)))) true = (1 : ENNReal) / 2 := by
     rw [PMF.map_apply, ProbComp.eval_unifFin, tsum_fintype, Fin.sum_univ_two]
     cases pred <;> simp [Cslib.Probability.PMF.uniformOfFintype_apply]
   rw [← NNReal.coe_inj, Game.coe_succProbability, heval, PMF.bind_apply]
-  have hsum : (∑' sS, (S κ ∅).init.eval sS * ((μ sS).bind fun pred =>
-      (ProbComp.unifFin 1).eval.map (fun k => decide (pred = decide (k.val = 0)))) true) =
-      (1 : ENNReal) / 2 := by
-    simp_rw [PMF.bind_apply, hunif]
-    simp only [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  rw [hsum]
+  simp_rw [hunif]
+  simp only [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   norm_num
 
 /-- `commitLeakTest` achieves distinguishing advantage `1 / 2` between `vssProtocol` and
