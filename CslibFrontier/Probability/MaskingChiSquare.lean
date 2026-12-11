@@ -133,8 +133,8 @@ private theorem maskJoint_fst (x r : G) : ∑ s, maskJoint x (r, s) = (Fintype.c
 
 private theorem maskJoint_snd (x s : G) : ∑ r, maskJoint x (r, s) = (Fintype.card G : ℝ)⁻¹ := by
   classical
-  have h (r : G) : (s = x - r) ↔ (r = x - s) := by
-    constructor <;> intro h <;> rw [h] <;> abel
+  have h (r : G) : (s = x - r) ↔ (r = -s + x) := by
+    rw [eq_sub_iff_add_eq, eq_neg_add_iff_add_eq]
   simp only [maskJoint, h]
   simp
 
@@ -146,7 +146,7 @@ private theorem maskDensity_eq (f : G → X → ℝ) (g : G → Y → ℝ) (x : 
   simp only [maskDensity, jointDensity, maskJoint, Fintype.sum_prod_type, ite_mul, zero_mul,
     Finset.sum_ite_eq', Finset.mem_univ, ite_true, Finset.mul_sum]
 
-omit [AddCommGroup G] in
+omit [AddGroup G] in
 /-- The share variance is the variance over the uniform view law. -/
 private theorem shareVariance_eq (f : G → X → ℝ) :
     shareVariance f = weightedVariance (fun _ => (Fintype.card G : ℝ)⁻¹) f := by
@@ -183,6 +183,7 @@ theorem integral_maskDensity (hf : ∀ r, Integrable (f r) ρ₁) (hg : ∀ r, I
   exact inv_mul_cancel₀ (by simp)
 
 omit [MeasurableSpace X] [MeasurableSpace Y] in
+/-- The masked density is nonnegative when the share densities are. -/
 theorem maskDensity_nonneg (hf0 : ∀ r, 0 ≤ f r) (hg0 : ∀ r, 0 ≤ g r) (x : G) :
     0 ≤ maskDensity f g x := fun z =>
   mul_nonneg (by positivity) (Finset.sum_nonneg fun r _ => mul_nonneg (hf0 r _) (hg0 _ _))
