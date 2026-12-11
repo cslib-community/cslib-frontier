@@ -210,22 +210,6 @@ private theorem forall_split {a b d : ℕ} (h : d = a + b) (P : Fin d → Prop) 
   exact ⟨fun h => ⟨fun x => h _, fun y => h _⟩, fun h x => Fin.addCases (fun x => h.1 x)
     (fun y => h.2 y) x⟩
 
-/-- `c.withPorts ports` has the branches of `c` and one branch per port. -/
-private theorem length_withPorts (ports : Fin n → Port) :
-    (c.withPorts ports).branches.length = c.branches.length + n := by
-  simp [withPorts]
-
-private theorem get_withPorts_left (ports : Fin n → Port) {b : ℕ} (hb : b < c.branches.length)
-    (h : b < (c.withPorts ports).branches.length) :
-    (c.withPorts ports).branches.get ⟨b, h⟩ = c.branches.get ⟨b, hb⟩ := by
-  simp [withPorts, List.getElem_append_left hb]
-
-private theorem get_withPorts_right (ports : Fin n → Port) (j : Fin n)
-    (h : c.branches.length + j < (c.withPorts ports).branches.length) :
-    (c.withPorts ports).branches.get ⟨c.branches.length + j, h⟩ =
-      ⟨(ports j).neg, (ports j).pos, .vccs 1 (c.portNode j) 0⟩ := by
-  simp [withPorts, List.getElem_append_right]
-
 /-- The currents of the branches of `c` among the branch currents of `c.withPorts ports`. -/
 private def innerCurrents (ports : Fin n → Port) (i : Fin (c.withPorts ports).branches.length → ℝ)
     (b : Fin c.branches.length) : ℝ :=

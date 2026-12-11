@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.Port
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 
 /-!
 # Phasor semantics of netlists, Tellegen's theorem and the energy identity
@@ -154,10 +153,6 @@ private theorem hasDerivAt_expRe (s z : ℂ) (t : ℝ) :
   rw [show expRe s (s * z) t = reCLM (z * (exp (s * t) * (s * 1))) by
     simp only [expRe, reCLM_apply]; congr 1; ring]
   exact this
-
-private theorem expRe_add (s z w : ℂ) (t : ℝ) :
-    expRe s (z + w) t = expRe s z t + expRe s w t := by
-  simp [expRe, add_mul]
 
 private theorem expRe_sub (s z w : ℂ) (t : ℝ) :
     expRe s (z - w) t = expRe s z t - expRe s w t := by
@@ -341,25 +336,21 @@ variable {c} {n : ℕ} {ports : Fin n → Port}
 
 /-! #### Branches of `withPorts` -/
 
-private theorem length_withPorts :
-    (c.withPorts ports).branches.length = c.branches.length + n := by
-  simp [withPorts]
-
 private theorem get_withPorts_inner (b : Fin c.branches.length) :
-    (c.withPorts ports).branches.get ⟨b, by rw [length_withPorts]; omega⟩ = c.branches.get b := by
-  simp [withPorts, List.getElem_append_left]
+    (c.withPorts ports).branches.get ⟨b, by rw [length_withPorts]; omega⟩ = c.branches.get b :=
+  get_withPorts_left ports b.2 _
 
 private theorem get_withPorts_port (k : Fin n) :
     (c.withPorts ports).branches.get ⟨c.branches.length + k, by rw [length_withPorts]; omega⟩ =
-      ⟨(ports k).neg, (ports k).pos, .vccs 1 (c.portNode k) 0⟩ := by
-  simp [withPorts, List.getElem_append_right]
+      ⟨(ports k).neg, (ports k).pos, .vccs 1 (c.portNode k) 0⟩ :=
+  get_withPorts_right ports k _
 
 private theorem sum_withPorts {M : Type*} [AddCommMonoid M]
     (f : Fin (c.withPorts ports).branches.length → M) :
     ∑ b, f b = ∑ b : Fin c.branches.length, f ⟨b, by rw [length_withPorts]; omega⟩ +
       ∑ k : Fin n, f ⟨c.branches.length + k, by rw [length_withPorts]; omega⟩ := by
-  rw [Fintype.sum_equiv (finCongr length_withPorts) f
-    (fun b => f (Fin.cast length_withPorts.symm b)) fun b => rfl, Fin.sum_univ_add]
+  rw [Fintype.sum_equiv (finCongr (length_withPorts ports)) f
+    (fun b => f (Fin.cast (length_withPorts ports).symm b)) fun b => rfl, Fin.sum_univ_add]
   rfl
 
 private theorem branchVoltage_withPorts_port (φ : Fin (c.withPorts ports).nodes → ℂ) (k : Fin n) :
