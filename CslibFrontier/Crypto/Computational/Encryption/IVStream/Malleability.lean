@@ -27,10 +27,11 @@ Boneh and Shoup exploit this malleability against randomized counter mode in Sec
 `ĉ[1] := c[1] ⊕ u ⊕ v`", which is the mask `(u ⊕ v) ‖ 0`. In Section 9.10, Attack 3 (printed
 p. 391), they state it as "given the encryption of `m`, an attacker can create a valid encryption
 of `m ⊕ Δ` for any `Δ` of his choice." Counter mode (`ctrWordEncrypt`), output feedback mode
-(`ofbWordEncrypt`) and the one-block cipher `prfCipher` all encrypt by `ivStreamEncrypt`. Since
-`ctrWordEncrypt` and `ofbWordEncrypt` are not exposed, a `module` client states its hypotheses for
-`ivStreamEncrypt (ctrWordKeystream family)` and `ivStreamEncrypt (ofbWordKeystream family)`. The
-randomized CBC half of Section 9.2.1 is not covered.
+(`ofbWordEncrypt`) and the one-block cipher `prfCipher` all encrypt by `ivStreamEncrypt`. While
+`ctrWordEncrypt` unfolds to `ivStreamEncrypt (ctrWordKeystream family)`, `ofbWordEncrypt` is not
+exposed, so a `module` client states its OFB hypotheses for
+`ivStreamEncrypt (ofbWordKeystream family)`. The randomized CBC half of Section 9.2.1 is not
+covered.
 
 ## Main definitions
 
