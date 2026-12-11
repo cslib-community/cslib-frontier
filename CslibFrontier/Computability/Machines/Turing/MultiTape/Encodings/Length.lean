@@ -24,6 +24,7 @@ certificate, in terms of the input.
 * `Turing.MultiTapeTM.length_encList`: the exact length as one sum over the elements.
 * `Turing.MultiTapeTM.length_encList_of_forall`: the length when every element has an encoding of
   the same length.
+* `Turing.MultiTapeTM.length_encList_replicate`: the length of an encoded replicated list.
 * `Turing.MultiTapeTM.getElem?_encList_of_forall`: in that case, which symbol of which element is at
   a given position.
 * `Turing.MultiTapeTM.sum_length_le_length_encList`: the encoded elements are no longer, in total,
@@ -52,6 +53,12 @@ theorem length_encList_of_forall (l : List α) {k : ℕ} (h : ∀ a ∈ l, (enc 
     (encList enc l).length = l.length * (2 * k + 1) := by
   rw [length_encList, List.map_congr_left fun a ha => by rw [h a ha], List.map_const',
     List.sum_replicate, smul_eq_mul]
+
+/-- The length of an encoded replicated list `List.replicate n a`. -/
+theorem length_encList_replicate (n : ℕ) (a : α) :
+    (encList enc (List.replicate n a)).length = n * (2 * (enc a).length + 1) := by
+  simpa using length_encList_of_forall enc (List.replicate n a) (k := (enc a).length)
+    fun _ hb => by rw [List.eq_of_mem_replicate hb]
 
 /-- Reading a list encoding whose elements all have encodings of length `k`: the symbol at position
 `p` is symbol `p % (2 * k + 1)` of the framed encoding of element `p / (2 * k + 1)`. -/

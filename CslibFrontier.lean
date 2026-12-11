@@ -1892,6 +1892,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Inciden
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorSharp
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.Majorant
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Layered
+public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation.Defs
 public import CslibFrontier.Algorithms.Lean.Huffman.Alphabetic.GarsiaWachs.LevelCut
 public import CslibFrontier.Foundations.Analysis.ODE.Adler
 public import CslibFrontier.Computability.Circuit.Boolean.ParallelCode
@@ -4483,6 +4484,7 @@ public import CslibFrontier.Crypto.Protocols.UC.HybridFunctionalityConcrete
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.DoubleCounting
 public import CslibFrontier.Computability.Complexity.Classes.P.Slices
 public import CslibFrontier.Crypto.Protocols.DesignatedVerifierSig.Concrete
+public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation.Visit
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.Vnoc
 public import CslibFrontier.Foundations.Analysis.ODE.DescriptorTransferFunction
 public import CslibFrontier.Foundations.Quantum.LinearityRounding
@@ -11415,6 +11417,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildCu
 public import CslibFrontier.Computability.Circuit.Approximation.TwoSided
 public import CslibFrontier.Foundations.Analysis.Fourier.ZModMultiples
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Fibonacci.Cost
+public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation.Scan
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryIdentifyAt
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.PermutationSeparation
 public import CslibFrontier.Computability.Circuit.Arithmetic.VNPFormula.Slice
