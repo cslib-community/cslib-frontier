@@ -79,3 +79,6 @@ focused submodules under `CslibFrontier.Foundations.Algebra.CentralSimpleAlgebra
   (1878), §14 ("Complexe Zahlen"), pp. 59–63, DOI `10.1515/crelle-1878-18788403` (collected edition
   pp. 401–405)
 -/
+
+assert_not_exists Real
+assert_not_exists Complex

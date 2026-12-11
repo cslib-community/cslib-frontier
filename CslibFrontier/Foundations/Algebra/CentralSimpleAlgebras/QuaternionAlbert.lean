@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.CentralSimpleAlgebras.BrauerGroup
-public import Mathlib.Algebra.Field.ZMod
-public import Mathlib.Algebra.Quaternion
 public import Mathlib.Algebra.QuaternionBasis
 
+import Mathlib.Algebra.Field.ZMod
 import Mathlib.RingTheory.SimpleRing.Congr
 
 /-!

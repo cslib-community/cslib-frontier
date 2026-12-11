@@ -9,12 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.CentralSimpleAlgebras.BrauerGroup
-public import CslibFrontier.Foundations.Algebra.CentralSimpleAlgebras.QuaternionAlbert
-public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.QuadraticAlgebra.Basic
 public import Mathlib.Algebra.Quaternion
 public import Mathlib.FieldTheory.IsRealClosed.Basic
 
+import CslibFrontier.Foundations.Algebra.CentralSimpleAlgebras.QuaternionAlbert
 import CslibFrontier.Foundations.FieldTheory.HilbertNullstellensatzAxGrothendieckAndArtinSchreier
 
 /-!
