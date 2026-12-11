@@ -700,8 +700,8 @@ example :
       (S : Cslib.RepresentationTheory.CharactersAndMackey.CompleteIrrepSystem K
         (Equiv.Perm (Fin 3)) r d),
       (∑ i : Fin r, (d i : K) *
-        (fourierMat (repToMatrixHom (S.rep i)) δ *
-          fourierMat (repToMatrixHom (S.rep i)) (fun g => δ g⁻¹)).trace) = (6 : K) := by
+        (fourierMat (MatrixFourier.matrixRepStd (S.rep i)) δ *
+          fourierMat (MatrixFourier.matrixRepStd (S.rep i)) (fun g => δ g⁻¹)).trace) = (6 : K) := by
   intro _ K δ
   have h5_ne : (6 : ZMod 5) ≠ 0 := by decide
   have hcardK : (Fintype.card (Equiv.Perm (Fin 3)) : K) ≠ 0 := by
