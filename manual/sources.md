@@ -33,8 +33,8 @@ Journal pagination was taken from the bibliographic record.
 Scott Aaronson.
 "Quantum Lower Bound for the Collision Problem."
 *Proceedings of the 34th Annual ACM Symposium on Theory of Computing (STOC 2002)*, 635–642, ACM, 2002 (bibliography key `Aaronson2002Collision`). https://doi.org/10.1145/509907.509999 ; preprint arXiv:quant-ph/0111102v1, https://arxiv.org/pdf/quant-ph/0111102.pdf (15 pp., SHA-256 `64c84bbc2b2b1cb8b1f3400265eafc0b92f72ecb32c04f77f8e5dfc748dd266c`).
-Checked firsthand against arXiv:quant-ph/0111102v1 on 2026-12-10 UTC: §3 Lemma 1 (p. 4, degree-`2 T` multilinear polynomial in oracle indicators), §3 Lemma 2 (p. 5, bivariate orbit-symmetrized polynomial `q(g, N)`), and §4 Theorem 3 (pp. 7–9, `Q₂(Col_n) = Ω(n^{1/5})`); published STOC pagination was not inspected locally.
-Cited by [CollisionLowerBound.lean](../CslibFrontier/Computability/QueryComplexity/Quantum/CollisionLowerBound.lean) for the polynomial method on `Collision` and the `SZK` total-variation promise witness (`collision_tv_dist_oneToOne`, `collision_tv_dist_twoToOne`).
+Checked firsthand against arXiv:quant-ph/0111102v1 on 2026-12-10 UTC (re-checked 2026-12-11): §3 Lemma 1 (p. 4, degree-`2 T` multilinear polynomial in oracle indicators), §4 Lemma 2 (p. 5, bivariate orbit-symmetrized polynomial `q(g, N)`), and §5 Theorem 3 (pp. 7–9, `Q₂(Col_n) = Ω(n^{1/5})`); published STOC pagination was not inspected locally.
+Cited by [CollisionLowerBound.lean](../CslibFrontier/Computability/QueryComplexity/Quantum/CollisionLowerBound.lean) for the polynomial method (`Lemma 1`) on `Collision`.
 
 <a id="aaronsonkuperberg2007"></a>
 ## aaronsonkuperberg2007
@@ -1855,7 +1855,7 @@ Cited in [QuadraticResiduosity.lean](../CslibFrontier/Crypto/Computational/Quadr
 Dan Boneh, Craig Gentry, Ben Lynn, and Hovav Shacham.
 "Aggregate and Verifiably Encrypted Signatures from Bilinear Maps."
 *Advances in Cryptology – EUROCRYPT 2003*, LNCS 2656, 416–432, Springer, 2003 (bibliography key `BonehGentryLynnShacham2003`). https://doi.org/10.1007/3-540-39200-9_26 ; authors' full version (22 pp.) at https://crypto.stanford.edu/~dabo/papers/aggreg.pdf (SHA-256 `64fec88824e65302a18614cb51bc35615037ff2ebd6aff45f8412b28d02f29ce`).
-Checked firsthand against `aggreg.pdf` on 2026-12-10 UTC: Section 2.1–2.2 Definitions 2.1–2.4 (pp. 3–4, co-Diffie–Hellman and bilinear group pairs), Section 4.1 Definitions 4.1–4.2 (pp. 11–12, verifiably encrypted signature unforgeability and opacity games), Section 4.2–4.3 bilinear VES construction and Theorems 4.4–4.5 (pp. 12–16, zero-loss unforgeability reduction to co-GDH signatures and opacity reduction); the paywalled LNCS 2656 proceedings PDF was not consulted.
+Checked firsthand against `aggreg.pdf` on 2026-12-10 UTC (re-checked 2026-12-11): Section 2.1–2.2 Definitions 2.1–2.4 (pp. 3–4, co-Diffie–Hellman and bilinear group pairs), Section 4.1 Definitions 4.1–4.2 (pp. 11–12, verifiably encrypted signature unforgeability and opacity games), Section 4.2–4.3 aggregate extraction and VES via aggregation (pp. 11–13), and Section 4.4 bilinear VES construction and Theorems 4.4–4.5 (pp. 13–16, zero-loss unforgeability reduction to co-GDH signatures and opacity reduction); the paywalled LNCS 2656 proceedings PDF was not consulted.
 Cited in [VerifiablyEncryptedSig/Security.lean](../CslibFrontier/Crypto/Computational/VerifiablyEncryptedSig/Security.lean) (registered in [PairingSignaturesBFKWBGLS.lean](../CslibFrontierResults/Entries/PairingSignaturesBFKWBGLS.lean)) for adaptive ROM EUF-CMA unforgeability of the Type-3 word-level BGLS VES variant (`CoCDH.vesUnforgeable`, `succProbability_vesUnforgeGame_le_bls`, with explicit freshness, schedule, and Type-3 deviations).
 
 <a id="bonehlewimontgomeryraghunathan2013"></a>
@@ -7113,7 +7113,7 @@ FOCS 2023, 1842–1862. https://doi.org/10.1109/FOCS57990.2023.00112 . Section, 
 
 Nutan Limaye, Srikanth Srinivasan and Sébastien Tavenas.
 "Superpolynomial Lower Bounds Against Low-Depth Algebraic Circuits."
-*Journal of the ACM* 72(4), Article 26, 2025; preliminary version FOCS 2021 and ECCC TR21-081 (bibliography key `LimayeSrinivasanTavenas2021`); open-access HAL copy https://hal.science/hal-03367796v2/document . Checked firsthand on 2026-12-07 UTC against HAL `hal-03367796v2` (36 pp., SHA-256 `c42069ddc9b205bdf31321b60cc59c5b05f5267b26d6467a53a68cf09aa32f89`): Section 3 Lemma 10 (p. 26:10: homogenizing any `ΣΠΣ` circuit over a field of characteristic `0` or `> d` into a homogeneous `ΣΠΣΠΣ` circuit of size `poly(s) · exp(O(√d))`, citing [shpilkawigderson2001](#shpilkawigderson2001) Theorem 5.3 via Newton's identities and Gupta–Kamath–Kayal–Saptharishi 2016 Lemma 5.6) and Section 7 Lemma 19 (`Δ = 1`, pp. 26:16–26:17).
+*Journal of the ACM* 72(4), Article 26, 2025; preliminary version FOCS 2021 and ECCC TR21-081 (bibliography key `LimayeSrinivasanTavenas2021`); open-access HAL copy https://hal.science/hal-03367796v2/document . Checked firsthand on 2026-12-07 UTC (re-checked 2026-12-11) against HAL `hal-03367796v2` (36 pp., SHA-256 `c42069ddc9b205bdf31321b60cc59c5b05f5267b26d6467a53a68cf09aa32f89`): Section 3 Lemma 10 (p. 26:10 / PDF p. 11: homogenizing any `ΣΠΣ` circuit over a field of characteristic `0` or `> d` into a homogeneous `ΣΠΣΠΣ` circuit of size `poly(s) · exp(O(√d))`, citing [shpilkawigderson2001](#shpilkawigderson2001) Theorem 5.3 via Newton's identities and Gupta–Kamath–Kayal–Saptharishi 2016 Lemma 5.6) and Section 7 Lemma 19 (`Δ = 1`, pp. 26:15–26:16 / PDF pp. 16–17).
 Cited in [NewtonHomogenize.lean](../CslibFrontier/Computability/Circuit/Arithmetic/DepthThree/NewtonHomogenize.lean) alongside [shpilkawigderson2001](#shpilkawigderson2001).
 
 <a id="limicciancioraykovaschultzwu2024"></a>
