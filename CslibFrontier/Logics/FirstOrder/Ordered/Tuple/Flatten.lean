@@ -31,12 +31,12 @@ the outer tuple in base `n ^ k` gives exactly the rank of the flattened base-`n`
 * [N. Immerman, *Descriptive Complexity*][Immerman1999], Proposition 1.28 and Remark 1.32.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered
 
 /-- Flatten nested tuples, placing the outer coordinate before the inner coordinate. -/
-def flattenTuple {α : Type*} {k l : ℕ} (x : Fin l → Fin k → α) : Fin (l * k) → α :=
+@[expose] def flattenTuple {α : Type*} {k l : ℕ} (x : Fin l → Fin k → α) : Fin (l * k) → α :=
   fun a => x (finProdFinEquiv.symm a).1 (finProdFinEquiv.symm a).2
 
 /-- Reading `flattenTuple x` at `finProdFinEquiv (j, i)` returns `x j i`. -/
@@ -59,7 +59,8 @@ theorem flattenTuple_finProdFinEquiv_apply {α : Type*} {k l : ℕ} (x : Fin l �
 theorem lexRank_flattenTuple {n k l : ℕ} (x : Fin l → Fin k → Fin n) :
     lexRank (flattenTuple x) = lexRank (fun j => lexEquiv (x j)) := by
   have hrev {m : ℕ} (u : Fin m) : u.val + u.rev.val + 1 = m := by
-    simp only [Fin.val_rev]; omega
+    simp only [Fin.val_rev]
+    omega
   rw [lexRank_apply, ← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type, lexRank_apply]
   refine Finset.sum_congr rfl fun j _ => ?_
   change _ = lexRank (x j) * (n ^ k) ^ j.rev.val

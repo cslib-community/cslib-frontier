@@ -31,6 +31,8 @@ import Mathlib.Combinatorics.Enumerative.DoubleCounting
   (`Set.encard_le_coe_iff_finite_ncard_le`).
 * `Set.encard_le_three_of_subset`: a subset of `{a, b, c}` has at most three elements
   (`Finset.card_le_three`).
+* `Set.exists_triple_of_encard_le_three`: a nonempty set with `encard ≤ 3` is the range of some
+  triple `Fin 3 → α`.
 * `Set.encard_le_coe_iff_forall_finset`: `s.encard ≤ k` iff every finite subset of `s` has
   cardinality at most `k`.
 * `Set.finite_setOf_le_ncard_fiber`, `Set.mul_ncard_setOf_le_ncard_fiber_le`: a finite set has
@@ -78,6 +80,36 @@ theorem encard_le_three_of_subset {s : Set α} (a b c : α) (h : s ⊆ {a, b, c}
     _ ≤ ({b, c} : Set α).encard + 1 := encard_insert_le {b, c} a
     _ ≤ ({c} : Set α).encard + 1 + 1 := add_le_add (encard_insert_le {c} b) le_rfl
     _ = 3 := by rw [encard_singleton]; rfl
+
+/-- A nonempty set with at most three elements is listed by some triple of its elements. -/
+theorem exists_triple_of_encard_le_three {s : Set α} (hne : s.Nonempty) (h3 : s.encard ≤ 3) :
+    ∃ l : Fin 3 → α, (∀ i, l i ∈ s) ∧ ∀ m ∈ s, ∃ i, l i = m := by
+  have hfin : s.Finite := finite_of_encard_le_coe h3
+  have hn : s.encard = s.ncard := hfin.cast_ncard_eq.symm
+  have h0 : s.ncard ≠ 0 := (ncard_pos hfin).2 hne |>.ne'
+  have h3' : s.ncard ≤ 3 := by exact_mod_cast hn ▸ h3
+  obtain h | h | h : s.ncard = 1 ∨ s.ncard = 2 ∨ s.ncard = 3 := by omega
+  · have h1 : s.encard = 1 := by
+      rw [hn, h]
+      rfl
+    obtain ⟨a, rfl⟩ := encard_eq_one.1 h1
+    exact ⟨fun _ => a, fun _ => rfl, fun m hm => ⟨0, by simpa using hm.symm⟩⟩
+  · have h2 : s.encard = 2 := by
+      rw [hn, h]
+      rfl
+    obtain ⟨a, b, -, rfl⟩ := encard_eq_two.1 h2
+    refine ⟨fun | 0 => a | 1 => b | 2 => b,
+      fun | 0 => by simp | 1 => by simp | 2 => by simp, fun m hm => ?_⟩
+    rcases hm with rfl | rfl
+    exacts [⟨0, rfl⟩, ⟨1, rfl⟩]
+  · have h3e : s.encard = 3 := by
+      rw [hn, h]
+      rfl
+    obtain ⟨a, b, e, -, -, -, rfl⟩ := encard_eq_three.1 h3e
+    refine ⟨fun | 0 => a | 1 => b | 2 => e,
+      fun | 0 => by simp | 1 => by simp | 2 => by simp, fun m hm => ?_⟩
+    rcases hm with rfl | rfl | rfl
+    exacts [⟨0, rfl⟩, ⟨1, rfl⟩, ⟨2, rfl⟩]
 
 /-- A set has at most `k` elements, counted with `encard`, iff every finite subset has cardinality
 at most `k`. -/

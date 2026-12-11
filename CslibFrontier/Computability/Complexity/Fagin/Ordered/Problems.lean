@@ -11,9 +11,11 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder
 public import CslibFrontier.Computability.Complexity.Fagin.Ordered
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.CNF
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.Coloring
+public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.Reachability
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.SizedGraph
 import CslibFrontier.Computability.Complexity.Fagin.Ordered.Verifier
 import CslibFrontier.Logics.FirstOrder.Ordered.Problems.IndependentSetReduction
+import CslibFrontier.Logics.SecondOrder.CNF
 import CslibFrontier.Logics.SecondOrder.Coloring
 import CslibFrontier.Logics.SecondOrder.IndependentSet
 

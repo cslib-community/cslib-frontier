@@ -69,7 +69,7 @@ domains.
   Remark 1.32, Exercise 1.33 and the paragraph after it.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered
 
@@ -90,17 +90,17 @@ variable {L L' : Language} {k : ℕ} (I : DomainInterpretation L L' k) (M : Stru
 
 /-- The same formulas, as an order-free interpretation of `L'` in the canonically ordered source
 language, with tuples of `Fin k` as domain elements. -/
-def toFOInterpretation : Interpretation (language L) L' (Fin k) where
+@[expose] def toFOInterpretation : Interpretation (language L) L' (Fin k) where
   domain := I.domain
   rel := I.rel
 
 open scoped Classical in
 /-- The lexicographic ranks, among all `k`-tuples, of the domain tuples. -/
-noncomputable def domainRanks : Finset (Fin (M.size ^ k)) :=
+@[expose] noncomputable def domainRanks : Finset (Fin (M.size ^ k)) :=
   Finset.univ.filter fun r => I.domain.Realize (lexEquiv.symm r)
 
 /-- The number of domain tuples: the size of the image. -/
-noncomputable def card : ℕ :=
+@[expose] noncomputable def card : ℕ :=
   (I.domainRanks M).card
 
 /-- The domain tuple of a given rank, in lexicographic order. -/
@@ -222,7 +222,9 @@ theorem unrank_eq_of_strictMono {m : ℕ} (g : Fin m → Fin k → Fin M.size)
       Fintype.card_fin]
   refine ⟨hcard, fun i => ?_⟩
   have hu := Finset.orderEmbOfFin_unique (s := I.domainRanks M) (rfl : _ = I.card M)
-    (fun i => by rw [hs]; exact Finset.mem_image_of_mem _ (Finset.mem_univ _))
+    (fun i => by
+      rw [hs]
+      exact Finset.mem_image_of_mem _ (Finset.mem_univ _))
     (hf.comp (Fin.cast_strictMono hcard))
   exact lexEquiv.injective ((lexEquiv_unrank i).trans (congrFun hu i).symm)
 
@@ -230,7 +232,9 @@ private theorem unrank_eq_of_forall (h : ∀ x : Fin k → Fin M.size, I.domain.
     ∃ hc : I.card M = M.size ^ k, ∀ i, I.unrank M i = lexEquiv.symm (Fin.cast hc i) :=
   unrank_eq_of_strictMono (fun r : Fin (M.size ^ k) => lexEquiv.symm r) (fun _ => h _)
     (fun x _ => ⟨lexEquiv x, lexEquiv.symm_apply_apply x⟩)
-    (fun _ _ hrs => by simp only [lexRank, Equiv.apply_symm_apply]; exact hrs)
+    (fun _ _ hrs => by
+      simp only [lexRank, Equiv.apply_symm_apply]
+      exact hrs)
 
 /-- When every tuple is in the domain, there are `M.size ^ k` of them. -/
 theorem card_of_forall (h : ∀ x : Fin k → Fin M.size, I.domain.Realize x) :
@@ -252,7 +256,7 @@ theorem lexRank_unrank_of_forall (h : ∀ x : Fin k → Fin M.size, I.domain.Rea
 variable (I) in
 /-- An interpretation is admissible when every source has at least two domain tuples, so that its
 image carries distinct canonical constants `0` and `1`. -/
-def Admissible : Prop :=
+@[expose] def Admissible : Prop :=
   ∀ M : Structure L, 2 ≤ I.card M
 
 variable [L'.IsRelational]
@@ -260,13 +264,13 @@ variable [L'.IsRelational]
 variable (I M) in
 /-- The target input relations on the ranks of the domain tuples. Numeric symbols are the
 canonical ones of `Fin (I.card M)`. -/
-@[instance_reducible]
+@[expose, instance_reducible]
 def inputStructure : L'.Structure (Fin (I.card M)) where
   RelMap R x := (I.rel R).Realize fun p => I.unrank M (x p.1) p.2
 
 variable (I) in
 /-- The image of a source structure under an admissible interpretation. -/
-noncomputable def map (hI : I.Admissible) (M : Structure L) : Structure L' where
+@[expose] noncomputable def map (hI : I.Admissible) (M : Structure L) : Structure L' where
   size := I.card M
   size_ge_two := hI M
   input := I.inputStructure M
@@ -283,7 +287,8 @@ end DomainInterpretation
 
 /-- The maps between ordered structures given by admissible ordered interpretations with a domain
 formula, with no numeric certificate. -/
-def IsDomainMap {L L' : Language} [L'.IsRelational] (f : Structure L → Structure L') : Prop :=
+@[expose] def IsDomainMap {L L' : Language} [L'.IsRelational]
+    (f : Structure L → Structure L') : Prop :=
   ∃ (k : ℕ) (I : DomainInterpretation L L' k) (hI : I.Admissible), f = I.map hI
 
 /-- The image of an admissible interpretation is a domain map. -/

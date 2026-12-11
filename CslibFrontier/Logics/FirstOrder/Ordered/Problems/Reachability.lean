@@ -34,8 +34,6 @@ between `Reach` and arbitrary marked `s`–`t` reachability `STReach` (including
 
 ## Main definitions
 
-* `Cslib.Logic.FO.Ordered.Structure.maxElem`: the greatest element `M.size - 1` of a canonically
-  ordered structure.
 * `Cslib.Logic.FO.Ordered.graphVocabulary`: canonical vocabulary for `FirstOrder.Language.graph`.
 * `Cslib.Logic.FO.Ordered.graphAdj`, `Cslib.Logic.FO.Ordered.Reach`: directed edge relation and
   canonical `0`-to-`max` reachability query on ordered graphs.
@@ -79,10 +77,6 @@ open FirstOrder Language
 available via `OfNat`. -/
 instance Structure.instNeZeroSize {L : Language} (M : Structure L) : NeZero M.size :=
   ⟨Nat.ne_of_gt (Nat.zero_lt_of_lt M.size_ge_two)⟩
-
-/-- The greatest element `M.size - 1` (`max`) of a canonically ordered structure `M`. -/
-abbrev Structure.maxElem {L : Language} (M : Structure L) : M :=
-  ⟨M.size - 1, NumericFunction.index_lt M.size_ge_two .max⟩
 
 private theorem realize_zero_eq {L : Language} {M : Structure L} {α : Type} (v : α → Fin M.size) :
     (zero L).realize v = (0 : Fin M.size) := rfl
@@ -141,7 +135,8 @@ theorem realize_reachSentence (M : Structure Language.graph) :
           (Term.var (Sum.inr (1 : Fin (2 * 1)))))).Realize
         TC.interpretation ScopedEnv.empty (Sum.elim Empty.elim (TC.pair us vs)) ↔
       graphAdj M (us 0) (vs 0) := by
-    simp only [Operator.Formula.realize_ofFO, Formula.realize_rel₂]; rfl
+    simp only [Operator.Formula.realize_ofFO, Formula.realize_rel₂]
+    rfl
   rw [reachSentence, TC.realize_tc_pair, mem_Reach]
   simp only [Matrix.cons_val_fin_one]
   exact (Relation.reflTransGen_equiv_iff (Equiv.funUnique (Fin 1) (Fin M.size)) hedge
@@ -320,7 +315,8 @@ theorem mem_Reach_boundedReachInterpretation {L : Language} {d : ℕ}
   have heZ : e Z = 0 := Fin.ext (Ordered.lexRank_constantTuple .zero)
   have heT : e T = (I.toDomainInterpretation.map hI M).maxElem := Fin.ext <| by
     change lexRank T = (I.toDomainInterpretation.map hI M).size - 1
-    rw [hc]; exact Ordered.lexRank_constantTuple .max
+    rw [hc]
+    exact Ordered.lexRank_constantTuple .max
   let IsMid (u : Fin (d + 2) → Fin M.size) : Prop :=
     u (tagZeroIdx d) = 0 ∧ u (tagOneIdx d) = maxElem
   let Edge (u w : Fin (d + 2) → Fin M.size) : Prop :=
@@ -497,7 +493,8 @@ theorem mem_Reach_stReachToReachInterpretation
         ((LHom.sumInl : stGraphLanguage →ᴸ language stGraphLanguage).onRelation (.inl .adj))
         (.var (.inl (0 : Fin 1))) (.var (.inr (0 : Fin 1)))).Realize (Sum.elim a b) ↔
       Language.Structure.RelMap (L := stGraphLanguage) (.inl .adj) ![a 0, b 0] := by
-    simp only [Formula.realize_rel₂, Term.realize_var, Sum.elim_inl, Sum.elim_inr]; rfl
+    simp only [Formula.realize_rel₂, Term.realize_var, Sum.elim_inl, Sum.elim_inr]
+    rfl
   refine (exists₂_congr fun x y => ?_).trans
     (uEquiv.exists_congr_right.trans (exists_congr fun _ => uEquiv.exists_congr_right))
   simp only [Formula.realize_rel₁, Term.realize_var]

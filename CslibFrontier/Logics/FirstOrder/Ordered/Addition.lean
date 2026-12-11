@@ -42,7 +42,7 @@ supplied in `Ordered.FullTuple.Composition`.
   propagation characterization.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered
 

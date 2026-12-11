@@ -31,7 +31,7 @@ canonical ordered vocabulary, including in the full-tuple power interpretation.
 * [N. Immerman, *Descriptive Complexity*][Immerman1999], Definition 1.26 and Proposition 3.5.
 -/
 
-@[expose] public section
+public section
 
 universe u v
 

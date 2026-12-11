@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.Encoding.Layout
 public import CslibFrontier.Logics.FirstOrder.Encoding.Power
-public import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
+import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
 import CslibFrontier.Tactic.FirstOrder
 
 /-!
@@ -162,7 +163,8 @@ private theorem delimit_true_iff (w : List Bool) (p : ℕ) :
     have hp := (List.getElem?_eq_some_iff.mp h).choose
     rw [length_delimit] at hp
     have hne : p ≠ 2 * w.length := fun he => by
-      rw [he, getElem?_delimit_two_mul_length] at h; contradiction
+      rw [he, getElem?_delimit_two_mul_length] at h
+      contradiction
     have hj : p / 2 < w.length := by omega
     refine ⟨p / 2, hj, ?_⟩
     rcases Nat.mod_two_eq_zero_or_one p with hm | hm
@@ -221,7 +223,9 @@ private theorem realize_prefixEnd {a : EncodedStructure} (ha : v.WellFormed a)
     rw [hi, v.encStructurePrefix_succ, List.length_append, length_delimit] at hs
     have hlen : (v.table a (v.symbol i)).length < B := by omega
     have hdom (j : Fin B) : (v.tableDomain i).Realize ![j] ↔
-        j.val < (v.table a (v.symbol i)).length := by rw [ha.length_table]; exact Iff.rfl
+        j.val < (v.table a (v.symbol i)).length := by
+      rw [ha.length_table]
+      exact Iff.rfl
     fo_simp [prefixEnd, dite_eq_left hm']
     constructor
     · rintro ⟨u, hu, hf⟩
@@ -261,7 +265,8 @@ private theorem realize_prefixBit {a : EncodedStructure} (ha : v.WellFormed a)
   induction m generalizing α with
   | zero =>
     have hdom (j : Fin B) : v.elementDomain.Realize ![j] ↔ j.val < (encUnary a.1).length := by
-      simp only [encUnary_apply, List.length_replicate]; rfl
+      simp only [encUnary_apply, List.length_replicate]
+      rfl
     have hbit (j : Fin B) (hj : j.val < (encUnary a.1).length) :
         (⊤ : v.inputLanguage.Formula (Fin 1)).Realize ![j] ↔
           (encUnary a.1)[j.val]? = some true := by
@@ -278,7 +283,9 @@ private theorem realize_prefixBit {a : EncodedStructure} (ha : v.WellFormed a)
     have hi : m + 1 = i.val + 1 := rfl
     have hp := v.prefix_length_lt ha hB (Nat.le_of_lt hm')
     have hdom (j : Fin B) : (v.tableDomain i).Realize ![j] ↔
-        j.val < (v.table a (v.symbol i)).length := by rw [ha.length_table]; exact Iff.rfl
+        j.val < (v.table a (v.symbol i)).length := by
+      rw [ha.length_table]
+      exact Iff.rfl
     have hbit (j : Fin B) (hj : j.val < (v.table a (v.symbol i)).length) :
         (v.tableBit i).Realize ![j] ↔ (v.table a (v.symbol i))[j.val]? = some true := by
       change (j.val < a.1 ^ (v.symbol i).1 ∧

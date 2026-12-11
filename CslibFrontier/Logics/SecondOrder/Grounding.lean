@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.FirstOrder.Problems.CNF
+public import CslibFrontier.Logics.SecondOrder.CNF
 public import CslibFrontier.Logics.FirstOrder.Subformula
 public import CslibFrontier.Logics.SecondOrder.Reduction
 import Mathlib.Tactic.FinCases

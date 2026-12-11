@@ -41,7 +41,7 @@ of vertices and edges, is `Cslib.Complexity.ThreeColoring`.
 * [M. R. Garey and D. S. Johnson, *Computers and Intractability*][GareyJohnson1979]
 -/
 
-@[expose] public section
+public section
 
 universe w
 
@@ -51,15 +51,15 @@ open FirstOrder Language Structure CategoryTheory
 
 /-- A graph structure is **`n`-colorable** when its vertices can be colored with `n` colors so
 that the two ends of every edge have different colors. -/
-def Colorable (n : ℕ) (M : Type*) [Language.graph.Structure M] : Prop :=
+@[expose] def Colorable (n : ℕ) (M : Type*) [Language.graph.Structure M] : Prop :=
   ∃ f : M → Fin n, ∀ x y, RelMap adj ![x, y] → f x ≠ f y
 
 /-- **3COL**: the class of three-colorable graph structures, loops allowed. -/
-def ThreeColorable : Set (Bundled.{w} Language.graph.Structure) :=
+@[expose] def ThreeColorable : Set (Bundled.{w} Language.graph.Structure) :=
   {M | Colorable 3 M}
 
 /-- **Classical 3COL**: the class of three-colorable simple graphs. -/
-def SimpleThreeColorable : Set (Bundled.{w} Language.graph.Structure) :=
+@[expose] def SimpleThreeColorable : Set (Bundled.{w} Language.graph.Structure) :=
   {M | M ⊨ Theory.simpleGraph ∧ Colorable 3 M}
 
 /-- In a palette of three colors, excluding two distinct colors determines the third. -/
@@ -82,12 +82,18 @@ theorem isoClosed_ThreeColorable : IsoClosed ThreeColorable.{w} :=
 /-- Classical 3COL is closed under isomorphism. -/
 theorem isoClosed_SimpleThreeColorable : IsoClosed SimpleThreeColorable.{w} :=
   IsoClosed.of_forall_imp fun _ _ _ e h =>
-    ⟨by have := h.1; exact StrongHomClass.theory_model (T := Theory.simpleGraph) e,
+    ⟨by
+        have := h.1
+        exact StrongHomClass.theory_model (T := Theory.simpleGraph) e,
       Colorable.of_equiv e h.2⟩
 
 /-- The empty graph is colorable. -/
 theorem colorable_of_isEmpty [IsEmpty M] : Colorable n M :=
   ⟨isEmptyElim, fun x => isEmptyElim x⟩
+
+/-- The empty graph is a simple graph. -/
+theorem simpleGraph_of_isEmpty [IsEmpty M] : M ⊨ Theory.simpleGraph :=
+  Theory.simpleGraph_model_iff.2 ⟨⟨fun x => isEmptyElim x⟩, ⟨fun x => isEmptyElim x⟩⟩
 
 /-- A positive number of disjoint copies of a graph is `n`-colorable exactly when the graph is. -/
 theorem colorable_copies_iff [Nonempty J] : Colorable n (Copies J M) ↔ Colorable n M := by

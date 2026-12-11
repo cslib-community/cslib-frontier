@@ -134,7 +134,7 @@ noncomputable def ofQFProjection
 theorem rel_ofProjection
     (p : ∀ {r : ℕ}, L'.Relations r → ProjectionFormula numericLanguage L (Fin r × Fin k))
     {r : ℕ} (R : L'.Relations r) : (ofProjection p).rel R = (p R).toOrdered := by
-  unfold ofProjection; rfl
+  dsimp only [ofProjection]
 
 /-- The relation formulas of `ofQFProjection q`. -/
 @[simp]
@@ -142,7 +142,7 @@ theorem rel_ofQFProjection
     (q : ∀ {r : ℕ}, L'.Relations r → ProjectionFormula qfNumericLanguage L (Fin r × Fin k))
     {r : ℕ} (R : L'.Relations r) :
     (ofQFProjection q).rel R = ((q R).subst toNumeric .leaf).toOrdered := by
-  unfold ofQFProjection; rfl
+  dsimp only [ofQFProjection]
 
 /-- Projection formulas define a first-order projection. -/
 theorem isProjection_ofProjection
