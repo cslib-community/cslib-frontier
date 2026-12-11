@@ -3372,8 +3372,7 @@ Cited in [Schutzenberger.lean](../CslibFrontier/Logics/SecondOrder/WordMSO/Schut
 
 Volker Diekert and Yves Métivier.
 "Partial Commutation and Traces."
-In Grzegorz Rozenberg and Arto Salomaa, eds., *Handbook of Formal Languages, Volume 3: Beyond Words*, 457–533, Springer, 1997 (bibliography key `DiekertMetivier1997`). https://doi.org/10.1007/978-3-642-59126-6_8 .
-Bibliographic metadata checked against Springer catalogue records (`references.bib`); the full chapter text was not inspected locally, so citations remain chapter-level without internal section or theorem locators.
+In Grzegorz Rozenberg and Arto Salomaa, eds., *Handbook of Formal Languages, Volume 3: Beyond Words*, 457–533, Springer, 1997 (bibliography key `DiekertMetivier1997`). https://doi.org/10.1007/978-3-642-59126-6_8 . Bibliographic metadata checked against Springer catalogue records (`references.bib`); the full chapter text was not inspected locally, so citations remain chapter-level without internal section or theorem locators.
 Cited in [Basic.lean](../CslibFrontier/Computability/Languages/Trace/Basic.lean), [DependenceOrder.lean](../CslibFrontier/Computability/Languages/Trace/DependenceOrder.lean), and [FoataNormalForm.lean](../CslibFrontier/Computability/Languages/Trace/FoataNormalForm.lean) for the trace monoid, dependence order, and Cartier–Foata normal form.
 
 <a id="diestel25"></a>
