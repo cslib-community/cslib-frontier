@@ -2923,6 +2923,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.ConjugatePro
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevApproxMajority
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Concrete
 public import CslibFrontier.Probability.StatisticalDistance.DirectProduct
+public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.GenericConcrete
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Family
 public import CslibFrontier.Computability.PCP.ReedSolomonEncodedBasis
 public import CslibFrontier.Computability.WordRAM.MemoryView
