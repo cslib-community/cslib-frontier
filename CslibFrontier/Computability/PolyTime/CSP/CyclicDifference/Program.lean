@@ -60,7 +60,7 @@ only when they actually occur in the instance. -/
 
 /-- Constraint-side cyclic successor table, indexed by actual edge positions. -/
 @[expose] def argumentTable (F : CSP Rel ℕ) : List ℕ :=
-  F.occurrences.map fun (i, j, _) => argumentNextIndex F i j
+  F.occurrences.map fun r => argumentNextIndex F r.constraint r.pos
 
 /-- White face successor `B⁻¹ A⁻¹`: invert the supplied variable rotation by scanning its
 actual list, then invert the actual cyclic argument successor list. Missing entries are total. -/
@@ -120,20 +120,15 @@ theorem nonemptySymbol_eq_true_iff (arity : Rel → ℕ)
     nonemptySymbol arity sem r = true ↔ (booleanRelation arity sem r).Nonempty := by
   constructor
   · intro h
-    have hn : sourceRows arity sem r ≠ [] := by
-      intro he
-      simp only [nonemptySymbol, he, List.isEmpty_nil, Bool.not_true,
-        Bool.false_eq_true] at h
-    obtain ⟨word, hword⟩ := List.exists_mem_of_ne_nil _ hn
+    obtain ⟨word, hword⟩ := List.exists_mem_of_ne_nil _ (by simpa [nonemptySymbol] using h)
     obtain ⟨hw, hs⟩ := List.mem_filter.mp hword
+    rw [enumList_eq_map_ofFn] at hw
     obtain ⟨x, _, rfl⟩ := List.mem_map.mp hw
     exact ⟨x, hs⟩
   · rintro ⟨x, hx⟩
     have hm : List.ofFn x ∈ sourceRows arity sem r :=
       List.mem_filter.mpr ⟨mem_enumList.mpr List.length_ofFn, hx⟩
-    cases he : sourceRows arity sem r with
-    | nil => simp only [he, List.not_mem_nil] at hm
-    | cons row rows => simp only [nonemptySymbol, he, List.isEmpty_cons, Bool.not_false]
+    simp [nonemptySymbol, List.ne_nil_of_mem hm]
 
 /-- Every listed white boundary is distinct and bounded by the actual occurrence count,
 including for malformed certificates. -/

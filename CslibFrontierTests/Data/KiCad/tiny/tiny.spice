@@ -1,0 +1,13 @@
+.title KiCad schematic
+.include "opamp.lib"
+V1 /in 0 DC 1 
+R1 /in /mid 1k
+XU1 /out1 /fb /vp /vn /fb myop
+R2 /out2 0 10k
+R101 /mid /stage1/x 1k
+C101 /out1 0 100n
+R102 /stage1/x /out1 2k
+R201 /fb /stage2/x 1k
+C201 /out2 0 100n
+R202 /stage2/x /out2 2k
+.end

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Degeneration
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Polynomial
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Combinatorics.Pigeonhole
 
 /-!
@@ -70,9 +71,7 @@ theorem IsSLDegen.amplify [Fintype X'] [Fintype Y'] [Fintype Z'] [DecidableEq X'
   classical
   -- the dual packing
   have hF' : IsSLDegen f h (slSum fun i => Tensor.swap23 (F i))
-      (slSum fun _ : Fin n => Tensor.swap23 S) := by
-    have := hF.swap23
-    rwa [swap23_slSum, swap23_slSum] at this
+      (slSum fun _ : Fin n => Tensor.swap23 S) := by simpa [swap23_slSum] using hF.swap23
   -- the `d`-th powers, as shared-left sums over words
   have h₁ := hF.tpow d
   have h₂ := hF'.tpow d
@@ -87,12 +86,9 @@ theorem IsSLDegen.amplify [Fintype X'] [Fintype Y'] [Fintype Z'] [DecidableEq X'
   simp only [Equiv.refl_symm, Equiv.coe_refl, Function.comp_id, Function.id_comp] at h₄
   rw [show 2 * d * h = d * h + d * h by ring]
   -- number the sources
-  refine IsSLDegen.slSum_source_comp (G := fun _ : Fin (n ^ (2 * d)) =>
-    Tensor.tprod (Tensor.tpow d S) (Tensor.tpow d (Tensor.swap23 S)))
-    (Fintype.equivFinOfCardEq (by simp [Fintype.card_prod, two_mul, pow_add]) :
-      (Fin d → Fin n) × (Fin d → Fin n) ≃ Fin (n ^ (2 * d)))
-    (Equiv.injective _) ?_
-  exact h₄
+  exact IsSLDegen.slSum_source_comp
+    (Fintype.equivFinOfCardEq (by simp [Fintype.card_prod, two_mul, pow_add]))
+    (Equiv.injective _) h₄
 
 /-- **Counting words by type** ([Pass][Pass2026], Claim 3.3, in the form used here): the words
 `Fin d → Fin m` with exactly `h` letters in `M`, for `h = 0, …, d`, partition all `m ^ d` words,
@@ -150,13 +146,8 @@ theorem exists_reindex_eq_canonical (a b : ℕ) {m d h : ℕ} (M : Finset (Fin m
     · by_cases hi : w i ∈ M <;> simp [g, P, fullOrMid, hi]
     · by_cases hi : w' i ∈ M <;> simp [g, P, fullOrMid, mid, hi]
   -- exactly `d` positions carry a full product
-  have hle : h ≤ d := by
-    rw [← hw]
-    exact (Finset.card_filter_le _ _).trans (by simp)
-  have hneg : (univ.filter fun i => w i ∉ M).card = d - h := by
-    have := Finset.card_filter_add_card_filter_not (s := univ) (p := fun i => w i ∈ M)
-    rw [hw, Finset.card_univ, Fintype.card_fin] at this
-    omega
+  have hle : h ≤ d := by finset_card
+  have hneg : (univ.filter fun i => w i ∉ M).card = d - h := by finset_card
   have hcard : Fintype.card {p // p ∈ P} = d := by
     rw [Fintype.card_coe, Finset.card_disjSum, hneg, hw']
     omega
@@ -169,10 +160,10 @@ theorem exists_reindex_eq_canonical (a b : ℕ) {m d h : ℕ} (M : Finset (Fin m
       (Fintype.equivFinOfCardEq hcard').symm).trans (Equiv.sumCompl (· ∈ P))
   have hσl : ∀ i, σ (Sum.inl i) ∈ P := fun i => by
     simp only [σ, Equiv.trans_apply, Equiv.sumCongr_apply, Sum.map_inl, Equiv.sumCompl_apply_inl]
-    exact ((Fintype.equivFinOfCardEq hcard).symm i).2
+    exact ((Fintype.equivFinOfCardEq hcard).symm i).property
   have hσr : ∀ i, ¬ σ (Sum.inr i) ∈ P := fun i => by
     simp only [σ, Equiv.trans_apply, Equiv.sumCongr_apply, Sum.map_inr, Equiv.sumCompl_apply_inr]
-    exact ((Fintype.equivFinOfCardEq hcard').symm i).2
+    exact ((Fintype.equivFinOfCardEq hcard').symm i).property
   -- the induced reindexing of the legs
   let e' : (Fin d → Fin (a + b - 1)) × (Fin d → Fin (a + b - 1)) ≃
       (Fin d → Fin (a + b - 1)) × (Fin d → Fin (a + b - 1)) :=

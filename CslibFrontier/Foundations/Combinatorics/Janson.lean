@@ -12,13 +12,14 @@ public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.Exponential
+import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Combinatorics.SetFamily.HarrisKleitman
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -149,30 +150,20 @@ theorem card_avoiders_mul_le_card_filter (x : ℕ → Finset U) (K : ℕ)
   have hpair : ∀ j ∈ C, (#(D ∩ univ.filter (s ∪ x j ⊆ ·)) : ℝ) ≤
       #D * (1 / 2) ^ #s * (1 / 2) ^ #(x j \ s) := by
     intro j _
-    have hup : IsUpperSet ((univ.filter (s ∪ x j ⊆ ·) : Finset (Finset U)) : Set (Finset U)) := by
-      intro a b hab ha
-      simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at ha ⊢
+    set B : Finset (Finset U) := univ.filter (s ∪ x j ⊆ ·)
+    have hup : IsUpperSet (B : Set (Finset U)) := fun a b hab ha => by
+      simp only [B, coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at ha ⊢
       exact ha.trans hab
-    have hHK := hDlow.card_inter_le_finset hup
-    have hcnt := card_filter_subset_univ_mul_two_pow (s ∪ x j)
-    have hunion : #(s ∪ x j) = #s + #(x j \ s) := by
+    have hHK : (2 : ℝ) ^ Fintype.card U * #(D ∩ B) ≤ #D * #B := by
+      exact_mod_cast hDlow.card_inter_le_finset hup
+    have hcnt : (#B : ℝ) * 2 ^ (#s + #(x j \ s)) = 2 ^ Fintype.card U := by
       rw [← card_union_of_disjoint disjoint_sdiff, union_sdiff_self_eq_union]
-    rw [hunion] at hcnt
-    have h2 : (0 : ℝ) < 2 ^ Fintype.card U := by positivity
-    have hHK' : (2 : ℝ) ^ Fintype.card U * #(D ∩ univ.filter (s ∪ x j ⊆ ·)) ≤
-        #D * #((univ : Finset (Finset U)).filter (s ∪ x j ⊆ ·)) := by exact_mod_cast hHK
-    have hcnt' : (#((univ : Finset (Finset U)).filter (s ∪ x j ⊆ ·)) : ℝ) * 2 ^ (#s + #(x j \ s))
-        = 2 ^ Fintype.card U := by exact_mod_cast hcnt
+      exact_mod_cast card_filter_subset_univ_mul_two_pow (s ∪ x j)
     have hpow : (1 / 2 : ℝ) ^ #s * (1 / 2) ^ #(x j \ s) * 2 ^ (#s + #(x j \ s)) = 1 := by
       rw [← pow_add, ← mul_pow]; norm_num
-    have hb : (#((univ : Finset (Finset U)).filter (s ∪ x j ⊆ ·)) : ℝ) =
-        2 ^ Fintype.card U * ((1 / 2) ^ #s * (1 / 2) ^ #(x j \ s)) := by
-      rw [← hcnt']
-      linear_combination (-(#((univ : Finset (Finset U)).filter (s ∪ x j ⊆ ·)) : ℝ)) * hpow
-    rw [hb] at hHK'
-    refine le_of_mul_le_mul_left ?_ h2
-    calc (2 : ℝ) ^ Fintype.card U * #(D ∩ univ.filter (s ∪ x j ⊆ ·)) ≤ _ := hHK'
-      _ = _ := by ring
+    refine le_of_mul_le_mul_left (hHK.trans_eq ?_) (by positivity : (0 : ℝ) < 2 ^ Fintype.card U)
+    rw [← hcnt]
+    linear_combination -((#D : ℝ) * #B) * hpow
   -- the subsets of `D` containing `s` either avoid all earlier sets or contain an overlapping one
   have hcover : D.filter (s ⊆ ·) ⊆
       (avoiders x K).filter (s ⊆ ·) ∪ C.biUnion fun j => D ∩ univ.filter (s ∪ x j ⊆ ·) := by
@@ -198,10 +189,9 @@ theorem card_avoiders_mul_le_card_filter (x : ℕ → Finset U) (K : ℕ)
     push_cast
     exact sum_le_sum hpair
   rw [← mul_sum, hDs] at hcard'
-  have hAD' : (#(avoiders x K) : ℝ) ≤ #D := by exact_mod_cast card_le_card hAD
   have hpos : (0 : ℝ) ≤ #D * (1 / 2) ^ #s := by positivity
   have hle : (#D : ℝ) * (1 / 2) ^ #s * (1 / 2) ≤ #((avoiders x K).filter (s ⊆ ·)) := by
-    nlinarith [mul_le_mul_of_nonneg_left hK hpos]
+    cast_nlinarith [card_le_card hAD, mul_le_mul_of_nonneg_left hK hpos]
   calc (#(avoiders x K) : ℝ) * (1 / 2) ^ (#s + 1)
       = #(avoiders x K) * (1 / 2) ^ #s * (1 / 2) := by rw [pow_succ, mul_assoc]
     _ ≤ #D * (1 / 2) ^ #s * (1 / 2) := by gcongr
@@ -221,22 +211,16 @@ theorem card_filter_forall_not_subset_le (x : ℕ → Finset U) (K : ℕ)
     have hstep := card_avoiders_mul_le_card_filter x K (hx K (Nat.lt_succ_self K))
     have hsplit : avoiders x (K + 1) = (avoiders x K).filter (¬ x K ⊆ ·) := by
       ext y
-      simp only [mem_filter, mem_univ, true_and, Nat.lt_succ_iff_lt_or_eq]
-      constructor
-      · intro h; exact ⟨fun k hk => h k (Or.inl hk), h K (Or.inr rfl)⟩
-      · rintro ⟨h, hK⟩ k (hk | rfl)
-        · exact h k hk
-        · exact hK
+      simp only [mem_filter, mem_univ, true_and, Nat.lt_succ_iff_lt_or_eq, or_imp, forall_and,
+        forall_eq]
     have hsum := card_filter_add_card_filter_not (s := avoiders x K) (x K ⊆ ·)
     have hfac : (0 : ℝ) ≤ 1 - (1 / 2 : ℝ) ^ (#(x K) + 1) := by
       rw [sub_nonneg]; exact pow_le_one₀ (by norm_num) (by norm_num)
     have ih' := ih fun k hk => hx k (Nat.lt_succ_of_lt hk)
     change (#(avoiders x (K + 1)) : ℝ) ≤ _
     rw [hsplit, prod_range_succ, ← mul_assoc]
-    have hsum' : (#((avoiders x K).filter (x K ⊆ ·)) : ℝ) +
-        #((avoiders x K).filter (¬ x K ⊆ ·)) = #(avoiders x K) := by exact_mod_cast hsum
     calc (#((avoiders x K).filter (¬ x K ⊆ ·)) : ℝ)
-        ≤ #(avoiders x K) * (1 - (1 / 2 : ℝ) ^ (#(x K) + 1)) := by nlinarith
+        ≤ #(avoiders x K) * (1 - (1 / 2 : ℝ) ^ (#(x K) + 1)) := by cast_nlinarith
       _ ≤ _ := mul_le_mul_of_nonneg_right ih' hfac
 
 /-! ### Forbidding arbitrary patterns -/
@@ -300,10 +284,7 @@ theorem card_filter_avoidsPatterns_le_update (I : Finset ι) (s : ι → Finset 
     intro y hu h i hi
     by_cases hus : u ∈ s i
     · exact ⟨u, hus, by simp [β', hu]⟩
-    · rcases h with h | h
-      · obtain ⟨v, hv, hne⟩ := h i hi
-        have hvu : v ≠ u := fun e => hus (e ▸ hv)
-        exact ⟨v, hv, hmove hvu Iff.rfl hne⟩
+    · rcases h with h | h <;>
       · obtain ⟨v, hv, hne⟩ := h i hi
         have hvu : v ≠ u := fun e => hus (e ▸ hv)
         exact ⟨v, hv, hmove hvu (by simp [hvu]) hne⟩
@@ -407,7 +388,7 @@ theorem sum_filter_not_disjoint_le_of_spread (hr : 0 < r)
     · simp
   refine (sum_le_sum hfib).trans_eq ?_
   rw [← sum_filter, show t.powerset.filter (fun T => T.Nonempty) = t.powerset.erase ∅ by
-    ext T; simp [nonempty_iff_ne_empty, and_comm], ← mul_sum,
+    ext T; simp [and_comm], ← mul_sum,
     sum_erase_eq_sub (empty_mem_powerset t)]
   have hbin := sum_pow_mul_eq_add_pow (1 / r) (1 / 2 : ℝ) t
   rw [ht] at hbin
@@ -532,10 +513,10 @@ theorem card_filter_avoidsPatterns_mul_two_pow_le_of_spread (hr : 0 < r)
     (#((univ : Finset (Finset U)).filter (AvoidsPatterns X id β)) : ℝ) * 2 ^ (D + 1) ≤
       2 ^ Fintype.card U := by
   set K := 2 ^ (N + 1) * (D + 1)
-  have hD1 : (1 : ℝ) ≤ D + 1 := by linarith [(Nat.cast_nonneg D : (0 : ℝ) ≤ D)]
+  have hD1 : (1 : ℝ) ≤ D + 1 := by cast_linarith
   have hNr : 2 / r * N ≤ 1 / 2 := by
     rw [div_mul_eq_mul_div, div_le_iff₀ hr]
-    nlinarith [(Nat.cast_nonneg N : (0 : ℝ) ≤ N)]
+    cast_nlinarith
   have hgrow := one_add_pow_le_one_add_two_mul (by positivity) hNr
   have hK : (K : ℝ) * ((1 + 2 / r) ^ N - 1) ≤ 2 ^ N / 2 := by
     have hK0 : (0 : ℝ) ≤ K := by positivity
@@ -553,10 +534,7 @@ theorem card_filter_avoidsPatterns_mul_two_pow_le_of_spread (hr : 0 < r)
         (by exact_mod_cast Nat.one_le_two_pow)
       rw [one_div_pow, one_div] at *
       push_cast at this
-      refine this.trans ?_
-      have h2 : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp 1]
-      rw [Real.exp_neg, one_div]
-      exact inv_anti₀ (by norm_num) h2
+      exact this.trans Real.exp_neg_one_lt_half.le
     simp only [K, pow_mul]
     exact pow_le_pow_left₀ (by
       have : (1 / 2 : ℝ) ^ (N + 1) ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)

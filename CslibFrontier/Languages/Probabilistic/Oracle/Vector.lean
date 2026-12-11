@@ -7,10 +7,14 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 public import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Tactic.SuppCases
+import Cslib.Foundations.Control.Monad.IsMonadHom.List
 
 /-!
 # Running and counting queries of `OracleComp.pi` and `OracleComp.replicate`
@@ -22,7 +26,9 @@ Execution (`ProbOracleComp.run`), simulation (`ProbOracleComp.simulate`), syntac
 
 ## Main results
 
-* `Cslib.OracleComp.isCostBounded_pi`: cost budgets add along `OracleComp.pi`.
+* `Cslib.OracleComp.evalPure_pi`: deterministic evaluation reads each tuple coordinate.
+* `Cslib.OracleComp.isCostBounded_pi_sum`, `Cslib.OracleComp.isCostBounded_pi`: heterogeneous
+  and uniform cost budgets add along `OracleComp.pi`.
 * `Cslib.ProbOracleComp.run_pi`, `Cslib.ProbOracleComp.run_pi_query`: running `OracleComp.pi`
   against a probabilistic or deterministic oracle.
 * `Cslib.ProbOracleComp.simulate_pi`, `Cslib.ProbOracleComp.simulate_mapM`: simulating
@@ -41,18 +47,39 @@ public section
 
 namespace Cslib.OracleComp
 
+/-- Evaluating a tuple of oracle programs against deterministic replies evaluates each coordinate
+against those same replies. -/
+theorem evalPure_pi {ι : Type*} {spec : OracleSpec ι} {m : ℕ} {β : Fin m → Type*}
+    (h : (q : ι) → spec q) (programs : (i : Fin m) → OracleComp spec (β i)) :
+    evalPure h (pi programs) = fun i => evalPure h (programs i) := by
+  induction m with
+  | zero =>
+    exact funext fun i => i.elim0
+  | succ m ih =>
+    simp only [pi_succ, evalPure_bind, evalPure_map, ih]
+    exact Fin.cons_self_tail (fun i => evalPure h (programs i))
+
+/-- Heterogeneous budgets add along `OracleComp.pi`: if coordinate program `i` costs at most
+`c i`, the tuple costs at most `∑ i, c i`. -/
+theorem isCostBounded_pi_sum {ι : Type} {spec : ι → Type} {cost : ι → ℕ} {m : ℕ}
+    {β : Fin m → Type} {programs : (i : Fin m) → OracleComp spec (β i)} {c : Fin m → ℕ}
+    (h : ∀ i, OracleComp.IsCostBounded cost (programs i) (c i)) :
+    OracleComp.IsCostBounded cost (OracleComp.pi programs) (∑ i : Fin m, c i) := by
+  induction m with
+  | zero => exact .pure _ _
+  | succ m ih =>
+    rw [OracleComp.pi_succ, Fin.sum_univ_succ]
+    exact (h 0).bind fun _ =>
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ih fun i => h i.succ)
+
 /-- Budgets add along `OracleComp.pi`: if each of `m` coordinate programs costs at most `c`, the
 tuple costs at most `m * c`. -/
 theorem isCostBounded_pi {ι : Type} {spec : ι → Type} {cost : ι → ℕ} {m : ℕ}
     {β : Fin m → Type} {programs : (i : Fin m) → OracleComp spec (β i)} {c : ℕ}
     (h : ∀ i, OracleComp.IsCostBounded cost (programs i) c) :
     OracleComp.IsCostBounded cost (OracleComp.pi programs) (m * c) := by
-  induction m with
-  | zero => exact .pure _ _
-  | succ m ih =>
-    rw [OracleComp.pi_succ]
-    exact ((h 0).bind fun _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ih fun i => h i.succ)).mono (by rw [Nat.succ_mul, Nat.add_comm])
+  simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] using
+    isCostBounded_pi_sum h
 
 end Cslib.OracleComp
 
@@ -91,9 +118,9 @@ theorem simulate_mapM {Query₁ Query₂ β γ : Type} {spec₁ : Query₁ → T
     {spec₂ : Query₂ → Type} (h : (q : Query₁) → ProbOracleComp spec₂ (spec₁ q))
     (f : β → ProbOracleComp spec₁ γ) (l : List β) :
     ProbOracleComp.simulate h (l.mapM f) = l.mapM fun b => ProbOracleComp.simulate h (f b) := by
-  induction l with
-  | nil => simp
-  | cons b l ih => simp [List.mapM_cons, ih]
+  have hom : IsMonadHom (ProbOracleComp spec₁) (ProbOracleComp spec₂) (simulate h) :=
+    .mk' (simulate_pure h) (simulate_bind h)
+  exact hom.map_listMapM f l
 
 /-- Running a tuple of external queries against a deterministic oracle returns the tuple of
 answers. -/
@@ -103,16 +130,11 @@ theorem run_pi_query {m : ℕ} (q : Fin m → Query) (O : (x : Query) → spec x
       (fun x => pure (O x)) = pure (fun i => O (q i)) := by
   induction m with
   | zero =>
-    change (pure (fun i : Fin 0 => i.elim0) : ProbComp ((i : Fin 0) → spec (q i))) = _
-    congr 1
-    funext i
-    exact i.elim0
+    exact congrArg pure (funext fun i => i.elim0)
   | succ m ih =>
     simp only [OracleComp.pi_succ, ProbOracleComp.run_bind, ProbOracleComp.run_query,
       ProbOracleComp.run_map, ih (fun i => q i.succ), pure_bind, map_pure]
-    congr 1
-    funext i
-    exact Fin.cases rfl (fun _ => rfl) i
+    exact congrArg pure (funext (Fin.cases rfl fun _ => rfl))
 
 /-- A tuple of `m` external queries makes at most `m` external queries. -/
 theorem isQueryBounded_pi_query {m : ℕ} (q : Fin m → Query) :
@@ -133,24 +155,14 @@ theorem length_transcript_pi_query {m : ℕ} {State : Type}
     transcript.length = m := by
   induction m generalizing s s' transcript with
   | zero =>
-    simp only [OracleComp.pi_zero, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
-      Prod.mk.injEq] at hmem
-    rcases hmem with ⟨-, -, rfl⟩
+    supp_cases hmem [OracleComp.pi_zero, runWith_norm]
     rfl
   | succ m ih =>
-    simp only [OracleComp.pi_succ, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_map, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hmem
-    obtain ⟨⟨first, s₁, seen⟩, hfirst, ⟨rest, s₂, total⟩, hrest, heq⟩ := hmem
-    simp only [Prod.map, id_eq, Prod.mk.injEq] at heq
-    rcases heq with ⟨-, rfl, rfl⟩
-    simp only [OracleComp.withTranscript, PMF.mem_support_map_iff] at hfirst
-    obtain ⟨⟨ans, next⟩, -, hfirst_eq⟩ := hfirst
-    cases hfirst_eq
-    rw [ProbOracleComp.run_interpret_withTranscript_append, PMF.mem_support_map_iff] at hrest
-    obtain ⟨⟨rest', final, fresh⟩, hfresh, hrest_eq⟩ := hrest
-    cases hrest_eq
-    have hlen := ih (fun i => q i.succ) hfresh
-    simp [hlen]
+    supp_cases hmem [OracleComp.pi_succ, runWith_norm, OracleComp.withTranscript] with
+      ⟨_, ⟨⟨ans, next⟩, -, rfl⟩, ⟨rest, s₂, total⟩, hrest, -, rfl, rfl⟩
+    rw [ProbOracleComp.run_interpret_withTranscript_append] at hrest
+    supp_cases hrest with ⟨⟨rest', final, fresh⟩, hfresh, rfl, rfl, rfl⟩
+    simp [ih (fun i => q i.succ) hfresh]
 
 /-- Running `OracleComp.replicate` against an oracle repeats the run of the underlying program. -/
 @[simp]
@@ -170,12 +182,10 @@ theorem isQueryBounded_replicate (k : ℕ) {program : ProbOracleComp spec α} {q
   induction k with
   | zero =>
     rw [Nat.zero_mul]
-    exact OracleComp.IsCostBounded.pure _ 0
+    exact .pure _ 0
   | succ k ih =>
-    rw [OracleComp.replicate_succ]
-    refine OracleComp.IsCostBounded.mono (n := q + k * q) ?_ (by simp [Nat.succ_mul, Nat.add_comm])
-    refine hq.bind fun _ => ?_
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr ih
+    rw [OracleComp.replicate_succ, Nat.succ_mul, Nat.add_comm]
+    exact hq.bind fun _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr ih
 
 /-- If every supported execution of `program` makes exactly `q` external queries, then every
 supported execution of `OracleComp.replicate k program` makes exactly `k * q` external queries. -/
@@ -193,21 +203,13 @@ theorem length_transcript_replicate {State : Type}
     transcript.length = k * q := by
   induction k generalizing s s' results transcript with
   | zero =>
-    simp only [OracleComp.replicate_zero, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
-      Prod.mk.injEq] at hmem
-    rcases hmem with ⟨-, -, rfl⟩
+    supp_cases hmem [OracleComp.replicate_zero, runWith_norm]
     simp
   | succ k ih =>
-    simp only [OracleComp.replicate_succ, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-      PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hmem
-    obtain ⟨⟨first, s₁, seen⟩, hfirst, ⟨rest, s₂, total⟩, hrest, heq⟩ := hmem
-    simp only [Prod.map, id_eq, Prod.mk.injEq] at heq
-    rcases heq with ⟨-, rfl, rfl⟩
-    rw [ProbOracleComp.run_interpret_withTranscript_append, PMF.mem_support_map_iff] at hrest
-    obtain ⟨⟨rest', final, fresh⟩, hfresh, hrest_eq⟩ := hrest
-    cases hrest_eq
-    have h1 := hq hfirst
-    have h2 := ih hfresh
-    simp [h1, h2, Nat.succ_mul, Nat.add_comm]
+    supp_cases hmem [OracleComp.replicate_succ, runWith_norm] with
+      ⟨⟨first, s₁, seen⟩, hfirst, ⟨rest, s₂, total⟩, hrest, -, rfl, rfl⟩
+    rw [ProbOracleComp.run_interpret_withTranscript_append] at hrest
+    supp_cases hrest with ⟨⟨rest', final, fresh⟩, hfresh, rfl, rfl, rfl⟩
+    simp [hq hfirst, ih hfresh, Nat.succ_mul, Nat.add_comm]
 
 end Cslib.ProbOracleComp

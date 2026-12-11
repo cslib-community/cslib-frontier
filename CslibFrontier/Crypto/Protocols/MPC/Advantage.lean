@@ -34,6 +34,8 @@ coalition-indexed tuples.
 
 * `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage`: the distinguishing advantage between the
   ideal and real joint distributions.
+* `Cslib.Crypto.Protocols.MPC.setupSemiHonestAdvantage`: setup-averaged semi-honest advantage for a
+  descriptor-indexed protocol family against a descriptor-indexed distinguisher.
 * `Cslib.Crypto.Protocols.MPC.singletonView`: a single view as a tuple over the coalition `{i}`.
 
 ## Main results
@@ -72,6 +74,24 @@ computational indistinguishability). -/
   Game.advantage (ProbComp.eval (idealJoint f I S x >>= D))
     ((proto.realJoint W I x).bind fun r => ProbComp.eval (D r))
 
+/-- Setup-averaged semi-honest advantage for a descriptor-indexed protocol family `P` and coalition
+simulator family `S` against a descriptor-indexed distinguisher `D` (allowing `spec`, `In`,
+`Coins`, `Out`, and `f` to depend on `d : Desc`). -/
+@[expose] noncomputable def setupSemiHonestAdvantage {Desc : Type*} {m : ℕ}
+    {spec : Desc → MultiOracleSpec} {sc : (d : Desc) → Schedule m (spec d)}
+    {In Coins Out : Desc → Fin m → Type} (setup : PMF Desc)
+    (P : (d : Desc) → Protocol m (spec d) (sc d) (In d) (Coins d) (Out d))
+    (W : (d : Desc) → MultiOracleWorld (spec d))
+    (f : (d : Desc) → Functionality m (In d) (Out d)) (I : Finset (Fin m))
+    (S : (d : Desc) → CoalitionSimulator (sc d) (In d) (Coins d) (Out d) I)
+    (x : (d : Desc) → (i : Fin m) → In d i)
+    (D : (d : Desc) → ((i : I) → PartyView (In d) (Coins d) (sc d) i) ×
+      ((i : Fin m) → Out d i) → ProbComp Bool) : ℝ≥0 :=
+  Game.advantage
+    (setup.bind fun d => (ProbComp.eval (idealJoint (f d) I (S d) (x d))).bind fun r =>
+      ProbComp.eval (D d r))
+    (setup.bind fun d => ((P d).realJoint (W d) I (x d)).bind fun r => ProbComp.eval (D d r))
+
 /-- The probability that a pointwise test accepts is the probability of its point. -/
 private theorem bind_eval_decide_eq {α : Type} [DecidableEq α] (p : PMF α) (a : α) :
     (p.bind fun r => ProbComp.eval (pure (decide (r = a)) : ProbComp Bool)) true = p a := by
@@ -91,7 +111,7 @@ theorem semiHonestAdvantage_eq_zero_iff (proto : Protocol m spec sc In Coins Out
     ext a
     classical
     have ha := h fun r => pure (decide (r = a))
-    rw [semiHonestAdvantage, Game.advantage, nndist_eq_zero, ProbComp.eval_bind,
+    rw [semiHonestAdvantage, Game.advantage, nnDist_eq_zero, ProbComp.eval_bind,
       Game.succProbability, Game.succProbability, bind_eval_decide_eq, bind_eval_decide_eq] at ha
     exact (ENNReal.toNNReal_eq_toNNReal_iff' (PMF.apply_ne_top _ _)
       (PMF.apply_ne_top _ _)).mp ha
@@ -124,7 +144,7 @@ theorem PerfectSemiHonestPrivateLe.semiHonestAdvantage_eq_zero
 /-- A single view of party `i` as a tuple over the coalition `{i}`. -/
 @[expose] def singletonView {i : Fin m} (v : PartyView In Coins sc i) :
     (j : ({i} : Finset (Fin m))) → PartyView In Coins sc j :=
-  fun j => (Finset.mem_singleton.mp j.2).symm ▸ v
+  fun j => (Finset.mem_singleton.mp j.property).symm ▸ v
 
 /-- Restricting a tuple of views to the coalition `{i}` keeps only the view of `i`. -/
 theorem restrict_singleton (i : Fin m) (v : (j : Fin m) → PartyView In Coins sc j) :

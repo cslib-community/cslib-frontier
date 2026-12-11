@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Probabilistic.Oracle.SingleOracle
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Multiprover interactive proofs (`MIP₂` and `MIP`)
@@ -124,11 +125,7 @@ theorem run_singleOracle_independent (P : ι → Prover Unit) (i₀ : ι)
       (fun x => (x.1, Function.update state i₀ x.2))).map
         (fun x => (x.1, x.2 i₀)) =
     ((P i₀).respond ((), msg)).run (state i₀)
-  rw [PMF.map_comp]
-  convert PMF.map_id (((P i₀).respond ((), msg)).run (state i₀)) using 1
-  congr 1
-  funext x
-  simp only [Function.comp_apply, Function.update_self, Prod.eta, id_eq]
+  exact PMF.map_map_eq_self _ fun _ => by simp only [Function.update_self, Prod.eta]
 
 /-- A single-channel verifier routed to prover `i₀` has the exact same acceptance probability
 against `independent P` as the original verifier against `P i₀`. -/
@@ -138,9 +135,7 @@ theorem acceptProb_singleOracle_independent (P : ι → Prover Unit) (i₀ : ι)
       acceptProb p (P i₀) := by
   have h := congrArg (PMF.map Prod.fst)
     (run_singleOracle_independent P i₀ p (independent P).init)
-  have hcomp : Prod.fst ∘ Prod.map (id : Bool → Bool) (fun s' : (independent P).State => s' i₀) =
-      Prod.fst := rfl
-  simp only [PMF.map_comp, hcomp] at h
+  simp only [PMF.map_comp, Function.comp_def, Prod.map_fst, id_eq] at h
   exact congrFun (congrArg DFunLike.coe h) true
 
 end Prover
@@ -191,8 +186,7 @@ theorem IsInteractiveProof.isMultiproverProof_singleOracle (i₀ : ι)
     IsMultiproverProof (fun a => WordOracleComp.singleOracle i₀ (verifier a)) A c s where
   complete a ha := by
     obtain ⟨P₀, hP₀⟩ := h.complete a ha
-    refine ⟨fun _ => P₀, ?_⟩
-    rwa [Prover.acceptProb_singleOracle_independent]
+    exact ⟨fun _ => P₀, by rwa [Prover.acceptProb_singleOracle_independent]⟩
   sound a ha P := by
     rw [Prover.acceptProb_singleOracle_independent]
     exact h.sound a ha (P i₀)
@@ -223,16 +217,14 @@ def MIP (enc : α ↪ List Bool) : Set (Set α) :=
 theorem PolyTimeReducible.mem_MIP₂ {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {A : Set α} {B : Set β} (hred : PolyTimeReducible encA encB A B) (hB : B ∈ MIP₂ encB) :
     A ∈ MIP₂ encA := by
-  obtain ⟨f, hf, hAB⟩ := hred
-  obtain ⟨V, hV, hproof⟩ := hB
+  rcases hred, hB with ⟨⟨f, hf, hAB⟩, ⟨V, hV, hproof⟩⟩
   exact ⟨fun a => V (f a), hV.preprocess hf, hproof.comp hAB⟩
 
 /-- **`MIP` is closed under polynomial-time reductions.** -/
 theorem PolyTimeReducible.mem_MIP {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {A : Set α} {B : Set β} (hred : PolyTimeReducible encA encB A B) (hB : B ∈ MIP encB) :
     A ∈ MIP encA := by
-  obtain ⟨f, hf, hAB⟩ := hred
-  obtain ⟨p, V, hV, hproof⟩ := hB
+  rcases hred, hB with ⟨⟨f, hf, hAB⟩, ⟨p, V, hV, hproof⟩⟩
   exact ⟨p, fun a => V (f a), hV.preprocess hf, hproof.comp hAB⟩
 
 /-- **`IP ⊆ MIP₂`**: a single-prover interactive proof uses the first of two provers (`0 : Fin 2`)

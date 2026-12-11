@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Matroid.Intersection
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
-public import Mathlib.Combinatorics.Matroid.Map
-import Mathlib.Combinatorics.Matroid.Constructions
 
 /-!
 # Bipartite matching as matroid intersection
@@ -33,17 +31,12 @@ of the cover.
 
 ## Main definitions
 
-* `Cslib.Algorithms.Lean.Matroid.unitPartitionMatroid`: the unit-capacity partition matroid of a
-  map `f : α → β`, in which a set is independent when `f` is injective on it.
 * `Cslib.Algorithms.Lean.Matroid.bipartiteEdges`: the edge set of `G : L × R → Bool` as a `Finset`.
 * `Cslib.Algorithms.Lean.Matroid.separatorCover`: the vertex cover `(fst '' U, snd '' (E \ U))`
   read off from a separator `U`.
 
 ## Main results
 
-* `Cslib.Algorithms.Lean.Matroid.unitPartitionMatroid_indep_iff`,
-  `Cslib.Algorithms.Lean.Matroid.unitPartitionMatroid_eRk`: independence and rank in the
-  unit-capacity partition matroid.
 * `Cslib.Algorithms.Lean.Matroid.isMatching_iff_isCommonIndep`: matchings of `G` are exactly the
   common independent subsets of `bipartiteEdges G` for the two partition matroids.
 * `Cslib.Algorithms.Lean.Matroid.isVertexCover_separatorCover`,
@@ -63,30 +56,6 @@ public section
 namespace Cslib.Algorithms.Lean.Matroid
 
 open Cslib.Algorithms.Lean.MaxFlow
-
-/-! ### Unit-capacity partition matroids -/
-
-section PartitionMatroid
-
-variable {α β : Type*}
-
-/-- The unit-capacity partition matroid of `f : α → β`: its ground set is all of `α`, and a set `I`
-is independent exactly when `f` is injective on `I`, so each fibre of `f` is a block of capacity
-one. It is the free matroid on `β` pulled back along `f`. -/
-def unitPartitionMatroid (f : α → β) : Matroid α :=
-  (Matroid.freeOn Set.univ).comap f
-
-theorem unitPartitionMatroid_indep_iff {f : α → β} {I : Set α} :
-    (unitPartitionMatroid f).Indep I ↔ Set.InjOn f I := by
-  simp [unitPartitionMatroid]
-
-/-- The rank of `X` in the unit-capacity partition matroid of `f` is the number of blocks that
-`X` meets. -/
-theorem unitPartitionMatroid_eRk (f : α → β) (X : Set α) :
-    (unitPartitionMatroid f).eRk X = (f '' X).encard := by
-  rw [unitPartitionMatroid, Matroid.eRk_comap, Matroid.eRk_freeOn (Set.subset_univ _)]
-
-end PartitionMatroid
 
 /-! ### Matchings, separators and vertex covers -/
 
@@ -110,22 +79,14 @@ theorem isMatching_iff_isCommonIndep [Fintype L] [Fintype R] {G : L × R → Boo
     {M : Finset (L × R)} :
     IsMatching G M ↔ M ⊆ bipartiteEdges G ∧
       IsCommonIndep (unitPartitionMatroid Prod.fst) (unitPartitionMatroid Prod.snd) M := by
-  simp only [IsMatching, IsCommonIndep, unitPartitionMatroid_indep_iff]
-  constructor
-  · rintro ⟨hE, hL, hR⟩
-    refine ⟨fun e he => mem_bipartiteEdges.mpr (hE e he), ?_, ?_⟩
-    · rintro ⟨u₁, v₁⟩ h₁ ⟨u₂, v₂⟩ h₂ (hu : u₁ = u₂)
-      subst hu
-      rw [hL u₁ v₁ v₂ h₁ h₂]
-    · rintro ⟨u₁, v₁⟩ h₁ ⟨u₂, v₂⟩ h₂ (hv : v₁ = v₂)
-      subst hv
-      rw [hR u₁ u₂ v₁ h₁ h₂]
-  · rintro ⟨hE, hL, hR⟩
-    refine ⟨fun e he => mem_bipartiteEdges.mp (hE he), ?_, ?_⟩
-    · intro u v₁ v₂ h₁ h₂
-      exact congrArg Prod.snd (hL (Finset.mem_coe.mpr h₁) (Finset.mem_coe.mpr h₂) rfl)
-    · intro u₁ u₂ v h₁ h₂
-      exact congrArg Prod.fst (hR (Finset.mem_coe.mpr h₁) (Finset.mem_coe.mpr h₂) rfl)
+  simp only [IsMatching, IsCommonIndep, unitPartitionMatroid_indep_iff, mem_bipartiteEdges,
+    Finset.subset_iff, Set.InjOn, Finset.mem_coe, Prod.forall]
+  exact ⟨fun ⟨hE, hL, hR⟩ => ⟨hE,
+      fun u₁ v₁ h₁ u₂ v₂ h₂ (hu : u₁ = u₂) => Prod.ext hu (hL u₁ v₁ v₂ h₁ (hu ▸ h₂)),
+      fun u₁ v₁ h₁ u₂ v₂ h₂ (hv : v₁ = v₂) => Prod.ext (hR u₁ u₂ v₁ h₁ (hv ▸ h₂)) hv⟩,
+    fun ⟨hE, hL, hR⟩ => ⟨hE,
+      fun u v₁ v₂ h₁ h₂ => congrArg Prod.snd (hL u v₁ h₁ u v₂ h₂ rfl),
+      fun u₁ u₂ v h₁ h₂ => congrArg Prod.fst (hR u₁ v h₁ u₂ v h₂ rfl)⟩⟩
 
 variable [DecidableEq L] [DecidableEq R]
 
@@ -171,9 +132,7 @@ theorem exists_maxMatching_separatorCover [Fintype L] [Fintype R] (G : L × R �
     (unitPartitionMatroid Prod.fst) (unitPartitionMatroid Prod.snd) (bipartiteEdges G)
   have hM : IsMatching G M := isMatching_iff_isCommonIndep.mpr ⟨hmax.1, hmax.2.1⟩
   have hsize : M.card = (separatorCover (bipartiteEdges G) U).size := by
-    have h := heq
-    rw [← size_separatorCover] at h
-    exact_mod_cast h
+    exact_mod_cast heq.trans (size_separatorCover _ _).symm
   have hC := isVertexCover_separatorCover G U
   refine ⟨M, U, hUE, ⟨hM, fun M' hM' => ?_⟩, ⟨hC, fun C' hC' => ?_⟩, hsize⟩
   · obtain ⟨hM'E, hM'⟩ := isMatching_iff_isCommonIndep.mp hM'

@@ -27,7 +27,7 @@ abbrev S : Set (List Bool) := {w | w.headD false = true}
 /-- An off-line algorithm deciding `S` without error, ignoring its coins. -/
 abbrev A' : List Bool × List Bool → Bool := fun q => q.1.headD false
 
-theorem A'_polyTime : ComputableInPolyTime A' (encPair encBits encBits) encBool := by
+theorem A'_polyTime : ComputableInPolyTime A' (encProd encBits encBits) encBool := by
   polytime
 
 /-- `A'` never errs, so it meets the error bound for any number of coins, here `2 |x|`. -/
@@ -37,7 +37,7 @@ theorem smallOfflineError : SmallOfflineError encBits S Polynomial.X A' := fun x
   positivity
 
 /-- Exercise 6.11(1) for this algorithm. -/
-example : RPReducibleWithError encBits (encPair encBits encBits) (fun _ => 1 / 2) (ofSet S)ᶜ
+example : RPReducibleWithError encBits (encProd encBits encBits) (fun _ => 1 / 2) (ofSet S)ᶜ
     (coinSplit smallOfflineError)ᶜ :=
   rpReducibleWithError_coinSplit smallOfflineError
 
@@ -49,7 +49,7 @@ example : 1 / 2 < ((ProbComp.eval ((fun w => ([true], w)) <$>
   half_lt_toOuterMeasure_coinSplit_yes smallOfflineError (by simp [S])
 
 /-- Exercise 6.11(2) for this algorithm. -/
-example : coinSplit smallOfflineError ∈ PromiseCoRP (encPair encBits encBits) :=
+example : coinSplit smallOfflineError ∈ PromiseCoRP (encProd encBits encBits) :=
   coinSplit_mem_PromiseCoRP A'_polyTime smallOfflineError
 
 /-- A yes-instance of `Π′`: a member of `S` with a coin string of length `|x|`. -/

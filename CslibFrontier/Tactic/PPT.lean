@@ -38,8 +38,12 @@ PPT goals (`IsPPTOn`, `IsPPT`) likewise disable Aesop's built-in `norm simp`, wh
 `zetaDelta` stays off, whereas all five were off before — needed so `CslibFrontierTests.MemoizePPT`
 does not time out at `whnf`) and erase the monad-map fusion lemmas (`bind_map_left`,
 `LawfulMonad.bind_pure_comp`, `Functor.map_map`, `LawfulMonad.map_map`, `map_bind`,
-`PFunctor.FreeM.bind_pure_comp`, `PFunctor.FreeM.map_bind`) so encoded samplers
-(`enc _ <$> sample _`) stay intact. Local
+`PFunctor.FreeM.bind_pure_comp`, `PFunctor.FreeM.map_bind`) as well as core, custom, and
+structure encoding-unfolding `@[simp]` lemmas so encoded samplers (`enc _ <$> sample _`) and
+encoded arguments stay intact under `withEncodingGuard`. Before booting Aesop, `ppt`
+keeps primitive encodings irreducible and tries bounded `fun_prop` directly
+on eligible `IsPPTOn`/`IsOraclePPTOn` goals, falling back to Aesop without duplicating the root
+search. Local
 and structure-field oracle routine calls prepare tuple arguments with `IsOraclePPTOn.preprocess`;
 `pure`, `ProbOracleComp.sample` and `IsOraclePPTOn.query_take` bridge to deterministic `PolyTime`,
 closed `PPT`
@@ -91,98 +95,28 @@ attribute [aesop norm unfold (rule_sets := [PPT])] IsPPT
 /-- Prepare local probabilistic routine calls through the same matcher as deterministic calls. -/
 @[aesop unsafe 99% tactic (rule_sets := [PPT])]
 private meta def pptKnownCall : Aesop.RuleTac :=
-  Cslib.Tactic.applyKnownCall ``IsPPTOn 4 ``IsPPTOn.preprocess `prepare `hprogram
+  Cslib.Tactic.applyKnownCall {
+    predicate := ``IsPPTOn
+    compositionRule := ``IsPPTOn.preprocess
+    argumentBinder := `prepare
+    certificateBinder := `hprogram
+  }
 
 /-- Expose named probabilistic certificates as search alternatives. -/
 @[aesop unsafe 99% tactic (rule_sets := [PPT])]
 private meta def pptCertificate : Aesop.RuleTac :=
   Cslib.Tactic.applyCertificates ``IsPPTOn
 
-/-- Apply a composition theorem with named explicit or implicit arguments, leaving remaining
-premises as subgoals. -/
-private meta def applyWithArguments (rule : Name) (arguments : Array (Name × Expr)) :
-    TacticM Unit := do
-  let mut proof ← mkConstWithFreshMVarLevels rule
-  let mut type ← inferType proof
-  while let .forallE name domain body _ := type do
-    let arg ← match arguments.find? (fun argument => argument.1 == name) with
-      | some (_, value) => pure value
-      | none => mkFreshExprMVar domain
-    unless ← isDefEq (← inferType arg) domain do throwError "argument type mismatch"
-    proof := mkApp proof arg
-    type := body.instantiate1 arg
-    if name == arguments.back!.1 then
-      let goal ← getMainGoal
-      let goals ← goal.apply proof
-      replaceMainGoal goals
-      return
-  throwError "argument not found"
-
-/-- Expose tuple components before higher-order unification matches an oracle subroutine call. -/
-private meta partial def prepareOracleArgument (domain type : Expr) : MetaM Expr := do
-  let type ← whnf type
-  if type.isAppOf ``Prod then
-    let args := type.getAppArgs
-    let left ← prepareOracleArgument domain args[0]!
-    let right ← prepareOracleArgument domain args[1]!
-    withLocalDeclD `input domain fun input => do
-      mkLambdaFVars #[input] (← mkAppM ``Prod.mk #[mkApp left input, mkApp right input])
-  else
-    mkFreshExprMVar (← mkArrow domain type)
-
-/-- Prepare local strict oracle PPT routine calls through `IsOraclePPTOn.preprocess`, reading the
-input domain after the leading `Operation` parameter of `IsOraclePPTOn`. -/
+/-- Prepare local strict oracle PPT routine calls through `IsOraclePPTOn.preprocess`, sharing
+the typed statement parser and local-call matcher with `polytime`, `logspace`, and closed `ppt`. -/
 @[aesop unsafe 99% tactic (rule_sets := [OraclePPT])]
-private meta def oraclePptKnownCall : Aesop.RuleTac := fun input =>
-  input.goal.withContext do
-    let target := (← instantiateMVars (← input.goal.getType)).consumeMData
-    unless target.isAppOfArity ``IsOraclePPTOn 7 do
-      throwError "expected an encoded-input oracle PPT goal"
-    let program := target.getAppArgs[6]!
-    if program.hasExprMVar then throwError "the called oracle program is not determined"
-    let head ← lambdaTelescope (← Core.betaReduce (← etaExpand program)) fun _ body =>
-      pure body.getAppFn
-    let initial ← saveState
-    let mut applications := #[]
-    for decl in ← getLCtx do
-      if decl.isImplementationDetail || !decl.type.isAppOfArity ``IsOraclePPTOn 7 then continue
-      let certified := decl.type.getAppArgs[6]!
-      let called ← lambdaTelescope (← Core.betaReduce (← etaExpand certified)) fun _ body =>
-        pure body.getAppFn
-      unless called == head do continue
-      try
-        let goals ← (Lean.Elab.Tactic.run input.goal <|
-            Term.withoutErrToSorry <| withoutRecover do
-          let domain := target.getAppArgs[1]!
-          let argument ← prepareOracleArgument domain decl.type.getAppArgs[1]!
-          let composed ← withLocalDeclD `input domain fun input =>
-            mkLambdaFVars #[input] (mkApp certified (mkApp argument input))
-          unless ← isDefEq (← withReducible (reduce composed)) program do
-            throwError "the certificate does not match this call"
-          let argument ← instantiateMVars argument
-          let idArg := mkLambda `x .default domain (mkBVar 0)
-          if !argument.hasExprMVar && (← withReducible (isDefEq argument idArg)) then
-            unless ← withReducible (isDefEq decl.type target) do
-              throwError "the certificate encoding does not match this call"
-            input.goal.assign decl.toExpr
-            replaceMainGoal []
-          else
-            applyWithArguments ``IsOraclePPTOn.preprocess
-              #[(`prepare, argument), (`hprogram, decl.toExpr)]
-            if ← (← getGoals).anyM (fun goal => do isDefEq (← goal.getType) target) then
-              throwError "composition made no progress").run'
-        if ← Aesop.hasSorry (mkMVar input.goal) then
-          throwError "routine application contains an admitted premise"
-        let goals ← goals.toArray.mapM (Aesop.mvarIdToSubgoal input.goal)
-        applications := applications.push {
-          goals
-          postState := ← saveState
-          scriptSteps? := none
-          successProbability? := none }
-      catch _ => pure ()
-      finally initial.restore
-    if applications.isEmpty then throwError "no applicable local oracle routine certificate"
-    return ⟨applications⟩
+private meta def oraclePptKnownCall : Aesop.RuleTac :=
+  Cslib.Tactic.applyKnownCall {
+    predicate := ``IsOraclePPTOn
+    compositionRule := ``IsOraclePPTOn.preprocess
+    argumentBinder := `prepare
+    certificateBinder := `hprogram
+  }
 
 /-- Whether `fn` is `List.take n` or `fun r => List.take n r`. -/
 private meta def isListTakeFn (fn : Expr) : MetaM Bool := do
@@ -207,9 +141,11 @@ plain subgoals so surrounding `PolyTime` and `PPT` rules can discharge them. -/
 private meta def oraclePptCertificate : Aesop.RuleTac := fun input =>
   input.goal.withContext do
     let target := (← instantiateMVars (← input.goal.getType)).consumeMData
-    unless target.isAppOfArity ``IsOraclePPTOn 7 do
+    let some stmt := Cslib.Tactic.parseEfficiencyStatement? target
+      | throwError "expected an encoded-input oracle PPT goal"
+    unless stmt.predicate == ``IsOraclePPTOn do
       throwError "expected an encoded-input oracle PPT goal"
-    let program := target.getAppArgs[6]!
+    let program := stmt.program
     if program.hasExprMVar then throwError "the oracle program is not determined"
     let rule ← lambdaTelescope (← Core.betaReduce (← etaExpand program)) fun _ body => do
       if let some rule ← oracleCertificateForBody? body then return rule
@@ -241,8 +177,13 @@ private meta def oraclePptCertificate : Aesop.RuleTac := fun input =>
 private meta def pptFunProp : TacticM Unit :=
   withMainContext <| Term.withoutErrToSorry <| withoutRecover do
     let target := (← instantiateMVars (← getMainTarget)).consumeMData
-    unless target.isAppOfArity ``IsPPTOn 5 do throwError "expected an encoded-input PPT goal"
-    if target.getAppArgs[2]!.hasExprMVar then throwError "input encoding is not yet determined"
+    let some stmt := Cslib.Tactic.parseEfficiencyStatement? target
+      | throwError "expected an encoded-input PPT goal"
+    unless stmt.predicate == ``IsPPTOn do throwError "expected an encoded-input PPT goal"
+    if stmt.inputEncoding?.any (·.hasExprMVar) then
+      throwError "input encoding is not yet determined"
+    if ← Cslib.Tactic.isFailedFastPath then
+      throwError "root goal already failed compositional fast path"
     Cslib.Tactic.PolyTime.Internal.funPropWithPlainBoundary 128
 
 /-- Let plain compositional rules finish an oracle PPT goal before splitting binds, while
@@ -251,14 +192,19 @@ delegating top-level conditionals and `OracleComp.iterate` loops directly to the
 private meta def oraclePptFunProp : TacticM Unit :=
   withMainContext <| Term.withoutErrToSorry <| withoutRecover do
     let target := (← instantiateMVars (← getMainTarget)).consumeMData
-    unless target.isAppOfArity ``IsOraclePPTOn 7 do
+    let some stmt := Cslib.Tactic.parseEfficiencyStatement? target
+      | throwError "expected an encoded-input oracle PPT goal"
+    unless stmt.predicate == ``IsOraclePPTOn do
       throwError "expected an encoded-input oracle PPT goal"
-    if target.getAppArgs[4]!.hasExprMVar then throwError "input encoding is not yet determined"
-    let program := target.getAppArgs[6]!
+    if stmt.inputEncoding?.any (·.hasExprMVar) then
+      throwError "input encoding is not yet determined"
+    let program := stmt.program
     if (program.find? (·.isConstOf ``OracleComp.iterate)).isSome then
       throwError "oracle iterations use explicit loop rules"
     if (← Cslib.Tactic.withConditionalBody? program fun _ => pure true).isSome then
       throwError "conditional alternatives precede generic composition"
+    if ← Cslib.Tactic.isFailedFastPath then
+      throwError "root goal already failed compositional fast path"
     Cslib.Tactic.PolyTime.Internal.funPropWithPlainBoundary 128
 
 attribute [program_certificate]
@@ -273,8 +219,11 @@ the intermediate encoding until both stages have been proved. -/
 private meta def applyCaptured (predicate bindRule mapRule : Name) : TacticM Unit :=
   withMainContext <| Term.withoutErrToSorry <| withoutRecover do
     let target := (← Core.betaReduce (← instantiateMVars (← getMainTarget))).consumeMData
-    unless target.isAppOf predicate do throwError "expected an encoded-input {predicate} goal"
-    let rule ← lambdaTelescope target.getAppArgs.back! fun _ body => do
+    let some stmt := Cslib.Tactic.parseEfficiencyStatement? target
+      | throwError "expected an encoded-input {predicate} goal"
+    unless stmt.predicate == predicate do
+      throwError "expected an encoded-input {predicate} goal"
+    let rule ← lambdaTelescope stmt.program fun _ body => do
       if body.isAppOf ``Bind.bind then return bindRule
       if body.isAppOf ``Functor.map then return mapRule
       throwError "expected probabilistic sequencing"
@@ -296,8 +245,11 @@ are explored. Named calls retain their existing alternative search. -/
 private meta def applyConditional (predicate rule : Name) : TacticM Unit :=
   withMainContext <| Term.withoutErrToSorry <| withoutRecover do
     let target := (← instantiateMVars (← getMainTarget)).consumeMData
-    unless target.isAppOf predicate do throwError "expected an encoded-input {predicate} goal"
-    let conditional? ← Cslib.Tactic.withConditionalBody? target.getAppArgs.back!
+    let some stmt := Cslib.Tactic.parseEfficiencyStatement? target
+      | throwError "expected an encoded-input {predicate} goal"
+    unless stmt.predicate == predicate do
+      throwError "expected an encoded-input {predicate} goal"
+    let conditional? ← Cslib.Tactic.withConditionalBody? stmt.program
       fun _ => pure true
     unless conditional?.isSome do throwError "expected a conditional program"
     liftMetaTactic fun goal => goal.applyConst rule
@@ -327,8 +279,11 @@ programs must not unfold during loop-rule unification before their certificate c
 private meta def applyIterate (predicate rule : Name) : TacticM Unit :=
   withMainContext <| Term.withoutErrToSorry <| withoutRecover do
     let target := (← instantiateMVars (← getMainTarget)).consumeMData
-    unless target.isAppOf predicate do throwError "expected an encoded-input {predicate} goal"
-    let program ← Core.betaReduce (← etaExpand target.getAppArgs.back!)
+    let some stmt := Cslib.Tactic.parseEfficiencyStatement? target
+      | throwError "expected an encoded-input {predicate} goal"
+    unless stmt.predicate == predicate do
+      throwError "expected an encoded-input {predicate} goal"
+    let program ← Core.betaReduce (← etaExpand stmt.program)
     let iteration ← lambdaTelescope program fun _ body => do
       if body.isAppOf ``OracleComp.iterate then return true
       return (← whnfR body).isAppOf ``OracleComp.iterate
@@ -366,11 +321,11 @@ allowance. -/
 private meta def oraclePptIterateCaptured : TacticM Unit :=
   applyIterate ``IsOraclePPTOn ``IsOraclePPTOn.iterateWith_of_bounded_growth
 
-/-- Unfold parameterized oracle PPT (`IsOraclePPT`) to its encoded-input form in the goal and
+/-- Unfold parameterized PPT (`IsPPT`, `IsOraclePPT`) to its encoded-input form in the goal and
 the hypotheses, and expose bundled `Finite Operation` facts from local `IsOraclePPTOn`
 certificates when typeclass synthesis does not already find one. -/
 private meta def unfoldOracleParameter : TacticM Unit := withMainContext do
-  let parameterized := (· == `Cslib.Probability.IsOraclePPT)
+  let parameterized := fun n => n == `Cslib.Probability.IsOraclePPT || n == `Cslib.Probability.IsPPT
   let mut goal ← getMainGoal
   let target ← instantiateMVars (← goal.getType)
   let expanded ← deltaExpand target parameterized
@@ -433,15 +388,6 @@ meta def Internal.nonOracleNormSimp : Aesop.RuleTac :=
 meta def Internal.nonOracleSimpFallback : Aesop.RuleTac :=
   runNonOraclePolyTimeSimp `polytimeSimpFallback
 
-/-- Modify only the current search's scoped rule-set copy inside `withEnv`. -/
-private meta def modifyLocalRuleState {α β σ : Type} (ext : ScopedEnvExtension α β σ)
-    (env : Environment) (f : σ → σ) : Environment :=
-  ext.ext.modifyState (asyncMode := .local) (log := .unlogged) env fun s =>
-    match s.stateStack with
-    | top :: stack =>
-      { s with stateStack := { top with state := f top.state } :: stack }
-    | [] => s
-
 /-- Guard `PolyTime`'s custom simp rules against rewriting oracle PPT goals during oracle search,
 while keeping full normalization on deterministic, closed PPT and arithmetic side goals. -/
 private meta def oraclePolyTimeEnvironment (env : Environment) : MetaM Environment := do
@@ -465,14 +411,15 @@ private meta def oraclePolyTimeEnvironment (env : Environment) : MetaM Environme
         { rule with tac := .ruleTac ``Internal.nonOracleSimpFallback } else rule
       (index.add rule rule.indexingMode, matched)
   unless matchedUnsafe.size == 1 do throwError "expected one PolyTime fallback simp rule"
-  return modifyLocalRuleState ext env fun state => { state with normRules, unsafeRules }
+  return Cslib.Tactic.modifyLocalScopedState ext env fun state =>
+    { state with normRules, unsafeRules }
 
 /-- Mark the PPT predicates irreducible in the search's environment copy. When a rule, certificate
 or hypothesis fails to match an `IsPPTOn` or `IsOraclePPTOn` goal on its arguments, unification
 otherwise compares the two machine-realization statements and unfolds their output distributions.
 Every other definition unfolds as before, so encodings and programs still match. -/
 private meta def foldedPredicateEnvironment (env : Environment) : Environment :=
-  modifyLocalRuleState reducibilityExtraExt env fun status =>
+  Cslib.Tactic.modifyLocalScopedState reducibilityExtraExt env fun status =>
     (status.insert ``IsPPTOn .irreducible).insert ``IsOraclePPTOn .irreducible
 
 /-- Certify a closed or oracle probabilistic program using proved sampling, composition and
@@ -483,40 +430,58 @@ replaces local encoding `let`s by their values and adds the certificates stored 
 structures (`S.encrypt_ppt`, `hA.guess`, …) as local facts. -/
 syntax (name := pptTactic) "ppt" (" [" ident,* "]")? : tactic
 
-/-- Elaborate `ppt`: prepare the goal and unfold `IsOraclePPT` before and after exposing structure
-fields, then search with `[OraclePPT, PPT, PolyTime]` (preserving query syntax) on oracle goals or
-`[PPT, PolyTime]` on closed goals (with built-in `norm simp` disabled so monad-map fusion does not
-rewrite encoded samplers). -/
+/-- Whether a prepared PPT goal can try `fun_prop` directly before booting `aesop`, matching the
+eligibility guards of `pptFunProp` and `oraclePptFunProp`. -/
+private meta def pptFastEligible (goal : MVarId) : MetaM Bool := goal.withContext do
+  let target := (← instantiateMVars (← goal.getType)).consumeMData
+  let some stmt := Cslib.Tactic.parseEfficiencyStatement? target | return false
+  if stmt.predicate == ``IsPPTOn then
+    return !stmt.inputEncoding?.any (·.hasExprMVar)
+  if stmt.predicate == ``IsOraclePPTOn then
+    if stmt.inputEncoding?.any (·.hasExprMVar) then return false
+    if (stmt.program.find? (·.isConstOf ``OracleComp.iterate)).isSome then return false
+    return (← Cslib.Tactic.withConditionalBody? stmt.program fun _ => pure true).isNone
+  return false
+
+/-- Elaborate `ppt`: prepare the goal and unfold `IsPPT`/`IsOraclePPT` before and after exposing
+structure fields, try a bounded compositional fast path, and fall back to `[OraclePPT, PPT,
+PolyTime]` (preserving query syntax) on oracle goals or `[PPT, PolyTime]` on closed goals (with
+built-in `norm simp` disabled so monad-map fusion does not rewrite encoded samplers). -/
 @[tactic pptTactic] meta def evalPPT : Tactic := fun stx => do
   let hints := match stx with
     | `(tactic| ppt [$hints,*]) => hints.getElems
     | _ => #[]
   unfoldOracleParameter
-  Cslib.Tactic.PolyTime.Internal.prepareGoal hints
+  Cslib.Tactic.prepareCertificateGoal hints
   unfoldOracleParameter
   let oracle := hasOraclePPTGoal (← instantiateMVars (← getMainTarget))
   Cslib.Tactic.PolyTime.Internal.withFailureHint "ppt" <|
-      Cslib.Tactic.PolyTime.Internal.withPlainRuleCache do
+      Cslib.Tactic.PolyTime.Internal.withPlainRuleMemo do
     let env := foldedPredicateEnvironment (← getEnv)
-    if oracle then
-      let env ← oraclePolyTimeEnvironment env
-      withEnv env do
-        evalTactic (← `(tactic| solve |
-          aesop
-            (config :=
-              { terminal := true
-                enableSimp := false
-                assumptionTransparency := .reducible })
-            (rule_sets := [OraclePPT, PPT, PolyTime])))
-    else
-      withEnv env do
-        evalTactic (← `(tactic| solve |
-          aesop
-            (config :=
-              { terminal := true
-                enableSimp := false
-                assumptionTransparency := .reducible })
-            (rule_sets := [PPT, PolyTime])))
+    withEnv env <| Cslib.Tactic.withEncodingGuard <|
+      Cslib.Tactic.PolyTime.Internal.withFunPropFastPath pptFastEligible
+          (fun ranRoot => do
+            ranRoot.set true
+            Cslib.Tactic.PolyTime.Internal.funPropWithPlainBoundary 128) do
+      Cslib.Tactic.PolyTime.Internal.withPlainRuleCache do
+        if oracle then
+          let env ← oraclePolyTimeEnvironment (← getEnv)
+          withEnv env do
+            evalTactic (← `(tactic| solve |
+              aesop
+                (config :=
+                  { terminal := true
+                    enableSimp := false
+                    assumptionTransparency := .reducible })
+                (rule_sets := [OraclePPT, PPT, PolyTime])))
+        else
+          evalTactic (← `(tactic| solve |
+            aesop
+              (config :=
+                { terminal := true
+                  enableSimp := false
+                  assumptionTransparency := .reducible })
+              (rule_sets := [PPT, PolyTime])))
 
 end Cslib.Tactic.PPT
 

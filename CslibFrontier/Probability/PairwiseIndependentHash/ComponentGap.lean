@@ -11,6 +11,8 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.PiProduct
 public import CslibFrontier.Probability.PairwiseIndependentHash.SliceGap
 import CslibFrontier.Foundations.Combinatorics.Expander.PairShearTranslation
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The spectral gap of the product walk over channels and free bits
@@ -126,24 +128,10 @@ theorem expect_sq_le_torusMove [NeZero M] (hH : 2 ≤ H) (f : (Fin H → ZMod M)
       𝔼 p, (F (pairShearTranslationMove (Equiv.refl Unit) (Equiv.refl Unit) i (σ i) k p) -
         F p) ^ 2 ≤ D := by
     have hσi : i ≠ σ i := (hσ i).symm
-    fin_cases k
-    · have := hterm (.inl ⟨(i, σ i), hσi⟩)
-      simp only [torusMove_inl] at this
-      refine le_trans (le_of_eq ?_) this
-      rw [← hU]
-      rfl
-    · have := hterm (.inl ⟨(σ i, i), hσi.symm⟩)
-      simp only [torusMove_inl] at this
-      refine le_trans (le_of_eq ?_) this
-      rw [← hU]
-      rfl
-    · have := hterm (.inr i)
-      simp only [torusMove_inr] at this
-      refine le_trans (le_of_eq ?_) this
-      rw [← hU]
-      rfl
-    · have := hterm (.inr (σ i))
-      simp only [torusMove_inr] at this
+    fin_cases k <;>
+      [have := hterm (.inl ⟨(i, σ i), hσi⟩); have := hterm (.inl ⟨(σ i, i), hσi.symm⟩);
+        have := hterm (.inr i); have := hterm (.inr (σ i))] <;>
+    · simp only [torusMove_inl, torusMove_inr] at this
       refine le_trans (le_of_eq ?_) this
       rw [← hU]
       rfl
@@ -153,10 +141,7 @@ theorem expect_sq_le_torusMove [NeZero M] (hH : 2 ≤ H) (f : (Fin H → ZMod M)
         i (σ i) k p) - F p) ^ 2 ≤ 512 * ∑ _i : Fin H, ∑ _k : Fin 4, D := by
         gcongr with i _ k _
         exact hpair i k
-    _ = 2048 * H * D := by
-        simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-        push_cast
-        ring
+    _ = 2048 * H * D := by sum_ring [Fintype.card_fin]
 
 
 /-! ### Channels and free bits -/
@@ -178,8 +163,7 @@ theorem card_componentMove_index :
     Fintype.card ((Σ _ : Fin J, {p : Fin H × Fin H // p.1 ≠ p.2} ⊕ Fin H) ⊕
       ({p : Fin H × Fin H // p.1 ≠ p.2} ⊕ Fin H)) = (J + 1) * H ^ 2 := by
   rw [Fintype.card_sum, Fintype.card_sigma, card_affineGenerator_index]
-  simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-  ring
+  sum_ring [card_univ, Fintype.card_fin]
 
 variable {P L : Fin J → ℕ} [∀ j, Fact (P j).Prime] [∀ j, NeZero (L j)] [NeZero M]
 
@@ -191,9 +175,7 @@ theorem expect_sq_le_componentMove (hH : 3 ≤ H)
     (f : (∀ j, Frame (P j) H 1 × (Fin H → ZMod (L j))) × (Fin H → ZMod M) → ℝ)
     (hf : 𝔼 p, f p = 0) :
     𝔼 p, f p ^ 2 ≤ 38912 * H ^ 2 * ∑ k, 𝔼 p, (f (componentMove H M P L k p) - f p) ^ 2 := by
-  have hH0 : (0 : ℝ) < 38912 * H ^ 2 := by
-    have : (0 : ℝ) < H := by exact_mod_cast (by omega : 0 < H)
-    positivity
+  have hH0 : (0 : ℝ) < 38912 * H ^ 2 := by cast_nlinarith only [hH]
   -- Each component satisfies the Poincaré inequality with constant `1 / (38912 H²)`.
   have hc {V K : Type} [Fintype V] [Fintype K] (σ : K → Equiv.Perm V)
       (h : ∀ g : V → ℝ, 𝔼 v, g v = 0 →
@@ -204,20 +186,15 @@ theorem expect_sq_le_componentMove (hH : 3 ≤ H)
     linarith [h g hg]
   have htorus (g : (Fin H → ZMod M) → ℝ) (hg : 𝔼 w, g w = 0) :
       𝔼 w, g w ^ 2 ≤ 38912 * H ^ 2 * ∑ k, 𝔼 w, (g (torusMove H M k w) - g w) ^ 2 := by
-    refine (expect_sq_le_torusMove (by omega) g hg).trans ?_
-    have hD : 0 ≤ ∑ k, 𝔼 w, (g (torusMove H M k w) - g w) ^ 2 :=
-      sum_nonneg fun _ _ ↦ expect_nonneg fun _ _ ↦ sq_nonneg _
-    have : (2048 * H : ℝ) ≤ 38912 * H ^ 2 := by
-      have : (1 : ℝ) ≤ H := by exact_mod_cast (by omega : 1 ≤ H)
-      nlinarith
-    exact mul_le_mul_of_nonneg_right this hD
+    refine (expect_sq_le_torusMove (by omega) g hg).trans <| mul_le_mul_of_nonneg_right ?_
+      (sum_nonneg fun _ _ ↦ expect_nonneg fun _ _ ↦ sq_nonneg _)
+    cast_nlinarith [hH]
   have h := mul_expect_sq_le_boxProdPerms
     (σ := piPerms fun j ↦ affineMove (P j) H (L j) 1) (τ := torusMove H M)
     (fun g hg ↦ mul_expect_sq_le_piPerms _
       (fun j ↦ hc _ fun g hg ↦ expect_sq_le_affineMove hH g hg) g hg)
     (hc _ htorus) f hf
-  rw [one_div_mul_eq_div, div_le_iff₀ hH0, mul_comm] at h
-  exact h
+  rwa [one_div_mul_eq_div, div_le_iff₀ hH0, mul_comm] at h
 
 /-- **The second eigenvalue of the product walk** over `J` channels and the free-bit torus is at
 most `1 - 1 / (77824 (J + 1) H ^ 4)`, for `H ≥ 3`, uniformly in the moduli: the single-component
@@ -227,11 +204,9 @@ theorem secondEigenvalue_ofPerms_componentMove_le (hH : 3 ≤ H) :
   have hH0 : (0 : ℝ) < H := by exact_mod_cast (by omega : 0 < H)
   rcases subsingleton_or_nontrivial
       ((∀ j, Frame (P j) H 1 × (Fin H → ZMod (L j))) × (Fin H → ZMod M)) with hV | hV
-  · rw [secondEigenvalue_eq_zero_of_subsingleton, sub_nonneg]
-    rw [div_le_one (by positivity)]
-    have : (1 : ℝ) ≤ H ^ 4 := one_le_pow₀ (by exact_mod_cast (by omega : 1 ≤ H))
-    have : (0 : ℝ) ≤ J := Nat.cast_nonneg _
-    nlinarith
+  · rw [secondEigenvalue_eq_zero_of_subsingleton, sub_nonneg, div_le_one (by positivity)]
+    have : (1 : ℝ) ≤ H ^ 4 := one_le_pow₀ (by cast_linarith only [hH])
+    cast_nlinarith
   have : Nonempty ((Σ _ : Fin J, {p : Fin H × Fin H // p.1 ≠ p.2} ⊕ Fin H) ⊕
       ({p : Fin H × Fin H // p.1 ≠ p.2} ⊕ Fin H)) := ⟨.inr (.inr ⟨0, by omega⟩)⟩
   have h := secondEigenvalue_ofPerms_le (componentMove H M P L) (c := 1 / (38912 * H ^ 2))

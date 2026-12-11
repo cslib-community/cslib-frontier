@@ -242,8 +242,8 @@ private theorem noisyRatioPoint_le (S : RepeatedStrategy) (j : Free) (q : PairQ)
   intro t a b v v₀ K
   let mass := (restQuestionsLaw G α C j t).toReal
   let β := (noise α : ℝ)
-  have hβ : 0 ≤ β := (noise α).2.1
-  have hβ₁ : β ≤ 1 := (noise α).2.2
+  have hβ : 0 ≤ β := (noise α).property.1
+  have hβ₁ : β ≤ 1 := (noise α).property.2
   have hm : 0 ≤ mass := ENNReal.toReal_nonneg
   have h₀ : (K (none, none) r).toReal = mass * ‖v₀‖ ^ 2 :=
     restKernel_apply_toReal_eq_norm_sq G α C S j (none, none) r
@@ -293,7 +293,7 @@ private theorem leftNoisyNormalizationRatioLoss_le (S : RepeatedStrategy) (j : F
     dsimp only [μ]
     rw [map_snd_law]
     exact rate_mul_sum_anchorPair_erase_left_le G.questions α α d hd
-  have h := mul_le_mul_of_nonneg_left hsum α.2.1
+  have h := mul_le_mul_of_nonneg_left hsum α.property.1
   change _ ≤ ((α : ℝ) + 1) * (∑ q, (μ q).toReal * d q)
   rw [add_mul, one_mul]
   rw [mul_add] at h
@@ -313,7 +313,7 @@ theorem sum_leftNoisyNormalizationRatioLoss_le (S : RepeatedStrategy)
       ((α : ℝ) + 1) * (p * ((2 * w + 1 / 2) * ε₁ + 2 * ((1 + w) * (2 * ε₁ + ε₂)))) := by
   intro T W p w ε₁ ε₂
   have hw : 0 ≤ w := by dsimp only [w]; positivity
-  have hα : 0 ≤ (α : ℝ) := α.2.1
+  have hα : 0 ≤ (α : ℝ) := α.property.1
   have h : (α : ℝ) * (∑ j : Free, leftNoisyNormalizationRatioLoss G α C S j) ≤
       ((α : ℝ) + 1) * (∑ j : Free, restKernelWinL1 G α C S j) := by
     rw [mul_sum, mul_sum]

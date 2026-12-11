@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeParity
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 import Mathlib.RingTheory.RootsOfUnity.AlgebraicallyClosed
@@ -101,7 +102,7 @@ section LowerBounds
 
 /-- A `k`-bit suffix of weight `r` (when `r ≤ k`): its first `r` bits are `true`. -/
 private def padVec (k r : ℕ) : BitString k :=
-  fun j => decide (j.1 < r)
+  fun j => decide (j.val < r)
 
 /-- Appending `padVec (n - m) r` to `x : BitString m` produces an `n`-bit string when `m ≤ n`. -/
 private def padBits {m n : ℕ} (hmn : m ≤ n) (r : ℕ) (x : BitString m) : BitString n :=
@@ -111,10 +112,10 @@ private theorem weight_padVec {k r : ℕ} (hr : r ≤ k) : weight (padVec k r) =
   rw [weight]
   refine (card_bij (s := univ.filter fun j : Fin k => padVec k r j = true)
       (t := (univ : Finset (Fin r)))
-      (fun j hj => ⟨j.1, of_decide_eq_true (mem_filter.1 hj).2⟩)
+      (fun j hj => ⟨j.val, of_decide_eq_true (mem_filter.1 hj).2⟩)
       (fun _ _ => mem_univ _)
       (fun _ _ _ _ h => Fin.ext (congrArg (Fin.val (n := r)) h))
-      (fun j _ => ⟨Fin.castLE hr j, mem_filter.2 ⟨mem_univ _, decide_eq_true j.2⟩, rfl⟩)).trans
+      (fun j _ => ⟨Fin.castLE hr j, mem_filter.2 ⟨mem_univ _, decide_eq_true j.isLt⟩, rfl⟩)).trans
     (by simp)
 
 private theorem padBits_injective {m n : ℕ} (hmn : m ≤ n) (r : ℕ) :
@@ -227,10 +228,8 @@ theorem two_mul_two_pow_le_size_of_computes_modGate (hpq : p ≠ q)
   set E := univ.filter fun z => Q z ≠ bitVal F (modGate p n z)
   have hagree : ∀ x : BitString m, (∀ r ∈ Ico 1 p, padBits hmn r x ∉ E) → R x = ω ^ weight x := by
     intro x hx
-    have hQeq : ∀ r ∈ Ico 1 p, Q (padBits hmn r x) = bitVal F (modGate p n (padBits hmn r x)) := by
-      intro r hr
-      by_contra hne
-      exact hx r hr (mem_filter.2 ⟨mem_univ _, hne⟩)
+    have hQeq : ∀ r ∈ Ico 1 p, Q (padBits hmn r x) = bitVal F (modGate p n (padBits hmn r x)) :=
+      fun r hr => not_not.1 fun hne => hx r hr (mem_filter.2 ⟨mem_univ _, hne⟩)
     set k := weight x % p
     have hk_lt : k < p := Nat.mod_lt _ hp.out.pos
     have hpow_w : ω ^ weight x = ω ^ k := by
@@ -238,16 +237,12 @@ theorem two_mul_two_pow_le_size_of_computes_modGate (hpq : p ≠ q)
     have hmod : ∀ r ∈ Ico 1 p,
         1 - Q (padBits hmn r x) = if (k + r) % p = 0 then 1 else 0 := by
       intro r hr
-      have hr_le : r ≤ n - m := by
-        have := (mem_Ico.1 hr).2
-        omega
+      have hr_le : r ≤ n - m := by have := (mem_Ico.1 hr).2; omega
       rw [hQeq r hr, modGate_eq_decide_weight, weight_padBits hmn hr_le]
       have hdiv : (weight x + r) % p = (k + r) % p := by
         rw [Nat.add_mod, Nat.add_mod k r, Nat.mod_mod]
       rw [hdiv]
-      split_ifs with h0
-      · simp [h0]
-      · simp [h0]
+      split_ifs with h0 <;> simp [h0]
     rcases Nat.eq_zero_or_pos k with hk0 | _hk_pos
     · have hsum0 : ∑ r ∈ Ico 1 p, (ω ^ (p - r) - 1) * (1 - Q (padBits hmn r x)) = 0 :=
         sum_eq_zero fun r hr => by
@@ -255,30 +250,23 @@ theorem two_mul_two_pow_le_size_of_computes_modGate (hpq : p ≠ q)
           have hkr : (k + r) % p ≠ 0 := by
             rw [hk0, zero_add, Nat.mod_eq_of_lt (mem_Ico.1 hr).2]
             exact Nat.ne_of_gt (mem_Ico.1 hr).1
-          rw [ite_eq_right_iff.2 fun h => (hkr h).elim, mul_zero]
+          rw [ite_eq_right hkr, mul_zero]
       rw [show R x = 1 + _ from rfl, hsum0, add_zero, hpow_w, hk0, pow_zero]
     · have hr0 : p - k ∈ Ico 1 p := mem_Ico.2 ⟨by omega, by omega⟩
       have hsum : ∑ r ∈ Ico 1 p, (ω ^ (p - r) - 1) * (1 - Q (padBits hmn r x)) = ω ^ k - 1 := by
         rw [sum_eq_single (p - k)]
         · have hk0' : (k + (p - k)) % p = 0 := by
             rw [Nat.add_sub_of_le hk_lt.le, Nat.mod_self]
-          rw [hmod (p - k) hr0, ite_eq_left_iff.2 fun h => (h hk0').elim, mul_one,
-            Nat.sub_sub_self hk_lt.le]
+          rw [hmod (p - k) hr0, ite_eq_left hk0', mul_one, Nat.sub_sub_self hk_lt.le]
         · intro r hr hne
           rw [hmod r hr]
           have hkr : (k + r) % p ≠ 0 := by
-            intro h0
-            obtain ⟨t, ht⟩ := Nat.dvd_of_mod_eq_zero h0
             have h1 := (mem_Ico.1 hr).1
             have h2 := (mem_Ico.1 hr).2
-            by_cases ht1 : t = 1
-            · subst ht1
-              rw [mul_one] at ht
-              omega
-            · have ht0 : t ≠ 0 := fun h => by subst h; omega
-              have hge : 2 * p ≤ p * t := (mul_comm 2 p) ▸ Nat.mul_le_mul_left p (by omega)
-              omega
-          rw [ite_eq_right_iff.2 fun h => (hkr h).elim, mul_zero]
+            rcases lt_or_ge (k + r) p with h | h
+            · rw [Nat.mod_eq_of_lt h]; omega
+            · rw [Nat.mod_eq_sub_mod h, Nat.mod_eq_of_lt (by omega)]; omega
+          rw [ite_eq_right hkr, mul_zero]
         · exact fun abs => (abs hr0).elim
       rw [show R x = 1 + _ from rfl, hsum, add_sub_cancel, hpow_w]
   set A := univ.filter fun x : BitString m => R x = ω ^ weight x
@@ -286,19 +274,15 @@ theorem two_mul_two_pow_le_size_of_computes_modGate (hpq : p ≠ q)
   have htotal : #A + #B = 2 ^ m := by
     rw [card_filter_add_card_filter_not, card_univ, Fintype.card_fun, Fintype.card_bool,
       Fintype.card_fin]
-  have hB : #B ≤ (p - 1) * #E := by
-    have hsub : B ⊆ (Ico 1 p).biUnion fun r => univ.filter fun x => padBits hmn r x ∈ E := by
-      intro x hx
-      by_contra hnot
-      simp only [mem_biUnion, mem_filter, mem_univ, true_and, not_exists, not_and] at hnot
-      exact (mem_filter.1 hx).2 (hagree x hnot)
-    calc #B ≤ #((Ico 1 p).biUnion fun r => univ.filter fun x => padBits hmn r x ∈ E) :=
-          card_le_card hsub
-      _ ≤ ∑ r ∈ Ico 1 p, #(univ.filter fun x => padBits hmn r x ∈ E) := card_biUnion_le
-      _ ≤ ∑ _ ∈ Ico 1 p, #E := sum_le_sum fun r _ =>
-          card_le_card_of_injOn (padBits hmn r) (fun _ hx => (mem_filter.1 hx).2)
-            (padBits_injective hmn r).injOn
-      _ = (p - 1) * #E := by rw [sum_const, Nat.card_Ico, smul_eq_mul]
+  have hB : #B ≤ (p - 1) * #E :=
+    (card_le_card_mul_of_forall_exists (t := Ico 1 p)
+      (fun r => univ.filter fun x => padBits hmn r x ∈ E)
+      (fun x hx => by
+        by_contra hnot
+        simp only [mem_filter, mem_univ, true_and, not_exists, not_and] at hnot
+        exact (mem_filter.1 hx).2 (hagree x hnot))
+      fun r _ => card_le_card_of_injOn (padBits hmn r) (fun _ hx => (mem_filter.1 hx).2)
+        (padBits_injective hmn r).injOn).trans_eq (by rw [Nat.card_Ico])
   have hA : 10 * #A ≤ 6 * 2 ^ m :=
     (Nat.mul_le_mul_left 10 (card_agree_phaseChar_le hω0 hω1 hR)).trans
       (ten_mul_card_filter_card_le_le m _ hm)
@@ -323,8 +307,7 @@ theorem modGate_notMem_AC0Mod (hpq : p ≠ q) : Language.ofSlices (modGate p) �
     have := Nat.pow_le_pow_left (Nat.add_le_add_right this 1) 2
     omega)
   have : 5 * (p - 1) * 2 ^ (p - 1) * C.size ≤
-      5 * (p - 1) * 2 ^ (p - 1) * size (100 * (((q - 1) * ℓ) ^ d + 1) ^ 2 + (p - 1)) :=
-    Nat.mul_le_mul_left _ hCs
+      5 * (p - 1) * 2 ^ (p - 1) * size (100 * (((q - 1) * ℓ) ^ d + 1) ^ 2 + (p - 1)) := by gcongr
   omega
 
 /-- The complement `(Language.ofSlices (modGate p))ᶜ` (accepting counts divisible by `p`) is

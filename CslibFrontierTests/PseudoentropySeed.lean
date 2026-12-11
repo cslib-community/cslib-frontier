@@ -4,9 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Combined
+import CslibFrontier.Crypto.Computational.Pseudoentropy.Generator
 import CslibFrontier.Crypto.Computational.Pseudoentropy.Seed
-import CslibFrontier.Crypto.Computational.Pseudoentropy.WordSeedExtraction
+import CslibFrontier.Crypto.Computational.Pseudoentropy.SeedExtraction
 import CslibFrontier.Tactic.PPT
 
 /-! Saved-seed contracts, unused randomness and supported-score concentration. -/
@@ -16,29 +16,36 @@ namespace CslibFrontierTests.PseudoentropySeed
 open Cslib Cslib.Probability Cslib.Probability.PMF Cslib.Crypto.Pseudoentropy
 open Turing.MultiTapeTM Filter
 
--- Arbitrary, possibly biased, independent bits: no uniformity assumption on the marginals.
-example (count : ℕ) (p : Fin count → PMF Bool) {ε : ℝ} (hε : 0 ≤ ε) :
+-- Arbitrary, possibly biased, independent bits (`count > 0`): no uniformity assumption on the
+-- marginals.
+example (count : ℕ) (hcount : 0 < count) (p : Fin count → PMF Bool) {ε : ℝ} (hε : 0 ≤ ε) :
     ((pi p).toOuterMeasure {outcome |
       ε ≤ |(∑ i, if outcome i then (1 : ℝ) else 0) - ∑ i, (p i true).toReal|}).toReal ≤
       2 * Real.exp (-2 * ε ^ 2 / count) := by
+  have : Nonempty (Fin count) := Fin.pos_iff_nonempty.mp hcount
   simpa [Fintype.sum_bool] using pi_sum_abs_sub_mean_ge p
-    (fun _ bit => if bit then (1 : ℝ) else 0) (by norm_num : (0 : ℝ) ≤ 1)
+    (fun _ bit => if bit then (1 : ℝ) else 0) zero_lt_one
     (fun _ bit _ => by cases bit <;> simp) hε
 
--- Zero coordinates and a zero score bound remain legitimate inputs to the theorem.
+-- Zero coordinates remain well-defined for the product PMF directly.
 example :
     ((pi (fun _ : Fin 0 => PMF.pure false)).toOuterMeasure {outcome |
       (∑ i, if outcome i then (100 : ℝ) else 0) ≤ 0}).toReal = 1 := by
   rw [(PMF.toOuterMeasure_apply_eq_one_iff _ _).mpr (by intro outcome _; simp)]
   rfl
 
--- The bound is required only on supported values; the impossible score can be 100.
-example (count : ℕ) :
+-- The bound is required only on supported values (`count > 0`, `bound = 1`); the impossible score
+-- can be 100.
+example (count : ℕ) (hcount : 0 < count) :
     ((pi (fun _ : Fin count => PMF.pure false)).toOuterMeasure {outcome |
       (∑ i, if outcome i then (100 : ℝ) else 0) ≤ 0}).toReal ≤ 1 := by
+  have : Nonempty (Fin count) := Fin.pos_iff_nonempty.mp hcount
   simpa using pi_sum_le_mean_sub (fun _ : Fin count => PMF.pure false)
-    (fun _ bit => if bit then (100 : ℝ) else 0) (bound := 0) (ε := 0) le_rfl
-    (fun _ bit h => by simpa using h) le_rfl
+    (fun _ bit => if bit then (100 : ℝ) else 0) (bound := 1) (ε := 0) zero_lt_one
+    (fun _ bit h => by
+      have hb : bit = false := by simpa using h
+      subst hb
+      norm_num) le_rfl
 
 private noncomputable def fairPair : SamplablePair where
   Observation _ := Unit
@@ -76,15 +83,15 @@ example : ∃ common, EntropyGrid.PaddingBounds paddedSeed (fun _ => 0) (fun _ =
 example : paddedSeed.evaluate 7 [] = ([], false) := rfl
 
 -- The complete seed/output experiment is efficient under its ordinary pair encoding.
-example : IsPPTOn encUnary (encPair (encPair encBits encBool) encBits)
+example : IsPPTOn encUnary (encProd (encProd encBits encBool) encBits)
     paddedSeed.sampleWithSeed := by ppt
 
 -- Captured input and an alternative input encoding compose through the same certificate.
-example : IsPPTOn (encPair encBool encUnary) (encPair (encPair encBits encBool) encBits)
+example : IsPPTOn (encProd encBool encUnary) (encProd (encProd encBits encBool) encBits)
     (fun input : Bool × ℕ => paddedSeed.sampleWithSeed input.2) := by ppt
 
 -- An explicit bind spells the same sampler without a specialized tactic syntax rule.
-example : IsPPTOn encUnary (encPair (encPair encBits encBool) encBits)
+example : IsPPTOn encUnary (encProd (encProd encBits encBool) encBits)
     (fun n => BitString.sampleList (n + 1) >>= fun bits =>
       pure (([], bits.headD false), bits)) := by
   ppt
@@ -193,7 +200,7 @@ example :
 example : ComputableInPolyTime
     (fun p : (ℕ × ℕ) × List Bool => EntropyGrid.amplifiedGenerate p.1.1 (p.1.1 + 1)
       0 2 (p.1.1 + 4) p.1.2 (fun bits => ([], bits.headD false)) p.2)
-    (encPair (encPair encUnary encUnary) encBits) encBits :=
+    (encProd (encProd encUnary encUnary) encBits) encBits :=
   EntropyGrid.isPolyTime_amplifiedGenerate paddedSeed
     (observationBound := fun _ => 0) (densityBound := fun _ => 2) (common := fun n => n + 4)
     (by fun_prop) (by fun_prop) (by fun_prop)
@@ -201,7 +208,7 @@ example : ComputableInPolyTime
 example : ComputableInPolyTime
     (fun p : ℕ × List Bool => EntropyGrid.combinedGenerate p.1 (p.1 + 1)
       0 2 (p.1 + 4) (fun bits => ([], bits.headD false)) p.2)
-    (encPair encUnary encBits) encBits :=
+    (encProd encUnary encBits) encBits :=
   EntropyGrid.isPolyTime_combinedGenerate paddedSeed
     (observationBound := fun _ => 0) (densityBound := fun _ => 2) (common := fun n => n + 4)
     (by fun_prop) (by fun_prop) (by fun_prop)

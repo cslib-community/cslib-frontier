@@ -36,7 +36,7 @@ private theorem computableInPolyTime_lengthStep :
 
 private theorem computableInPolyTime_minLenStep :
     ComputableInPolyTime (fun p : ℕ × List ℕ => minLenStep p.1 p.2)
-      (encPair encUnary (encList encUnary)) encUnary := by
+      (encProd encUnary (encList encUnary)) encUnary := by
   unfold minLenStep
   fun_prop
 
@@ -46,12 +46,12 @@ example :
     ComputableInPolyTime (List.courseOfValues lengthStep) encUnary (encList encUnary) ∧
     ComputableInPolyTime (List.courseOfValuesVal lengthStep) encUnary encUnary ∧
     ComputableInPolyTime (fun p : ℕ × ℕ => List.courseOfValues (minLenStep p.2) p.1)
-      (encPair encUnary encUnary) (encList encUnary) ∧
+      (encProd encUnary encUnary) (encList encUnary) ∧
     ComputableInPolyTime (fun p : ℕ × ℕ => List.courseOfValues (minLenStep p.2) p.1)
-      (encPair encUnary encUnary) (encList encUnary) ∧
+      (encProd encUnary encUnary) (encList encUnary) ∧
     ComputableInPolyTime
       (fun p : ℕ × Bool => List.courseOfValues (fun T : List Bool => p.2 && T.isEmpty) p.1)
-      (encPair encUnary encBool) encBits ∧
+      (encProd encUnary encBool) encBits ∧
     ComputableInPolyTime (List.courseOfValues fun T : List Bool => T.isEmpty) encUnary encBits ∧
     ComputableInPolyTime (List.courseOfValuesVal fun T : List Bool => T.isEmpty) encUnary encBool ∧
     ¬ (∀ n, ∀ i < n,

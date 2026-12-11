@@ -52,18 +52,15 @@ theorem radix_pos_of_lt_vertexBound {B u : ℕ} (hu : u < vertexBound (k := k) B
 /-- Packing `readRegisters B u` recovers any compact ID `u < vertexBound B`. -/
 theorem pack_readRegisters_of_lt_vertexBound {B u : ℕ} (hu : u < vertexBound (k := k) B) :
     Cslib.Radix.pack B (readRegisters (k := k) B u) = u := by
-  have hB : 0 < B := radix_pos_of_lt_vertexBound hu
   obtain ⟨x, hx, hval⟩ := Nat.exists_ofDigits_ofFn (B := B) (d := Fintype.card (Register k)) hu
   let f : Register k → ℕ := fun i => x (Fintype.equivFin (Register k) i)
   have hf_lt : ∀ i, f i < B := fun i => hx _
   have hpack_f : Cslib.Radix.pack B f = u := by
     unfold Cslib.Radix.pack
     simpa only [f, Equiv.apply_symm_apply] using hval
-  have hread : readRegisters (k := k) B u = f := by
-    funext i
-    rw [← hpack_f]
-    exact Cslib.Radix.component_pack hB hf_lt i
-  rw [hread, hpack_f]
+  have hread : readRegisters (k := k) B u = f :=
+    funext fun i => hpack_f ▸ Cslib.Radix.component_pack hf_lt i
+  exact hread ▸ hpack_f
 
 /-- IDs below `vertexBound B` are determined by the registers read from them. -/
 theorem readRegisters_injOn {B u v : ℕ} (hu : u < vertexBound (k := k) B)
@@ -87,7 +84,7 @@ theorem registerStepWith_of_edgeWithSymbol {ntm : MultiTapeNTM k Bool State}
       fun i => of_decide_eq_true (hm.2 _ ⟨i, rfl⟩), ?_⟩
     have hf := fitsB_eq_true.mp hfit
     funext i
-    exact Cslib.Radix.component_pack (pos_of_fits hf) hf i
+    exact Cslib.Radix.component_pack hf i
 
 /-- The compact graph of a deterministic machine has at most one target for each source and
 supplied input symbol. The statement includes all IDs, with no validity or reachability premise. -/
@@ -113,15 +110,8 @@ theorem sum_edgeWithSymbol_le_one (tm : MultiTapeTM k Bool State)
     rw [Finset.sum_eq_single v]
     · simp [hv]
     · intro z _ hz
-      have he : edgeWithSymbol tm.toMultiTapeNTM B n u z symbol = false := by
-        apply Bool.eq_false_iff.mpr
-        intro he
-        exact hz (Fin.ext (edgeWithSymbol_target_unique tm he hv))
-      simp [he]
+      simp [Bool.eq_false_iff.mpr fun he => hz (Fin.ext (edgeWithSymbol_target_unique tm he hv))]
     · simp
-  · have he (v : Fin (vertexBound (k := k) B)) :
-        edgeWithSymbol tm.toMultiTapeNTM B n u v symbol = false :=
-      Bool.eq_false_iff.mpr fun hv => h ⟨v, hv⟩
-    simp [he]
+  · simp [Bool.eq_false_iff.mpr fun hv => h ⟨_, hv⟩]
 
 end Turing.MultiTapeNTM.ConfigurationGraph

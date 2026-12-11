@@ -60,7 +60,7 @@ theorem test_bitFamily (j n : ℕ) (x : List Bool) :
     GateCode.isClassical_swapCodes (by omega) (by omega)
   have hrun (H : (Fin 0 → Bool) → Fin 0 → Bool) : (bitFamily j).run n x H (ket Fin.elim0) =
       ket (GateCode.classicalRun (GateCode.swapCodes (2 * n + 1 + j))
-        (inputState (2 * n + 1 + x.length + j + 1) (encPair encUnary encBits (n, x)))) := by
+        (inputState (2 * n + 1 + x.length + j + 1) (encProd encUnary encBits (n, x)))) := by
     rw [UniformOracleCircuitFamily.run_apply, OracleCircuit.toCircuit_map_gate,
       Circuit.ofPhaseCodes_map, UniformOracleCircuitFamily.initialState_ket]
     simp only [List.ofFn_zero, List.append_nil]
@@ -70,14 +70,14 @@ theorem test_bitFamily (j n : ℕ) (x : List Bool) :
   simp only [hrun, measureOut_ket, PMF.pure_map]
   apply congrArg PMF.pure
   let y := GateCode.classicalRun (GateCode.swapCodes (2 * n + 1 + j))
-    (inputState (2 * n + 1 + x.length + j + 1) (encPair encUnary encBits (n, x)))
+    (inputState (2 * n + 1 + x.length + j + 1) (encProd encUnary encBits (n, x)))
   change [y ⟨0, by omega⟩].headD false = _
   rw [List.headD_cons, ← readBit_of_lt y (by omega),
     GateCode.readBit_classicalRun_swapCodes (by omega) (by omega),
-    readBit_inputState (by simp [encPair_apply, encUnary_apply, encBits_apply]; omega)]
-  simp only [encPair_apply, encUnary_apply, encBits_apply, List.getD_eq_getElem?_getD]
-  rw [List.getElem?_append_right (by simp [length_frame])]
-  simp [length_frame]
+    readBit_inputState (by simp [encProd_apply, encUnary_apply, encBits_apply]; omega)]
+  simp only [encProd_apply, encUnary_apply, encBits_apply, List.getD_eq_getElem?_getD]
+  rw [List.getElem?_append_right (by simp [length_delimit])]
+  simp [length_delimit]
 
 /-- Certain first bit `true`. -/
 noncomputable def trueEnsemble (_ : ℕ) : PMF (List Bool) :=

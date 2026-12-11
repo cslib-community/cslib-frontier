@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayCheckedGate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeDecode
+import CslibFrontier.Tactic.Space
 
 /-!
 # Packed numeric answers from returned replay states
@@ -34,7 +35,7 @@ abbrev Context := ℕ × ℕ
 abbrev State (k : ℕ) (Q : Type) := Context × CheckedGate.State k Q
 
 /-- Binary metadata has its actual encoded storage charge. -/
-@[expose] noncomputable def encContext : Context ↪ List Bool := encPair encNat encNat
+@[expose] noncomputable def encContext : Context ↪ List Bool := encProd encNat encNat
 
 /-- Replay on the same original input, retaining packed-answer metadata without an output
 stream. Actual input-dependent initial states are supplied by the caller. -/
@@ -58,57 +59,45 @@ variable [Finite Q]
 
 /-- Retained numeric metadata and checked replay storage are both charged explicitly. -/
 @[expose] noncomputable def encState : State k Q ↪ List Bool :=
-  encPair encContext (CheckedGate.encState (k := k) (Q := Q))
+  encProd encContext (CheckedGate.encState (k := k) (Q := Q))
 
 /-- Queries are delegated to the checked original-input replay. -/
 theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (machine M e).query encState encNat (fun a => (encState a).length) := by
-  have hq := snd encContext (CheckedGate.encState (k := k) (Q := Q))
-  exact (budget_comp_linear (CheckedGate.machine_query_inSpace M e) hq).of_enc_eq
-    fun _ => rfl
+  have := CheckedGate.machine_query_inSpace M e
+  space [machine]
 
 /-- Transitions retain chunk metadata and charge the complete active state. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encPair encState (encOption encBool)) encState
-      (fun a => (encPair encState (encOption encBool) a).length) := by
-  have hs := fst (encState (k := k) (Q := Q)) (encOption encBool)
-  have hcontext := hs.fst'
-  have hq := hs.snd'
-  have hsymbol := snd (encState (k := k) (Q := Q)) (encOption encBool)
-  have hnext := budget_comp_linear (CheckedGate.machine_next_inSpace M e)
-    (budget_prod hq hsymbol)
-  exact (budget_prod hcontext hnext).of_enc_eq fun _ => rfl
+    ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
+      (fun a => (encProd encState (encSilentOption encBool) a).length) := by
+  have := CheckedGate.machine_next_inSpace M e
+  space [machine]
 
 /-- Intermediate output is empty; numeric answers are read from returned states. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encPair encState (encOption encBool)) encBits
-      (fun a => (encPair encState (encOption encBool) a).length) :=
-  budget_const [] (.refl _)
+    ComputableInSpace (machine M e).emit (encProd encState (encSilentOption encBool)) encBits
+      (fun a => (encProd encState (encSilentOption encBool) a).length) :=
+  budget_const []
 
 /-- Stopping is exactly that of the checked replay. -/
 theorem machine_halted_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (machine M e).halted encState encBool (fun a => (encState a).length) := by
-  have hq := snd encContext (CheckedGate.encState (k := k) (Q := Q))
-  exact (budget_comp_linear (CheckedGate.machine_halted_inSpace M e) hq).of_enc_eq
-    fun _ => rfl
+  have := CheckedGate.machine_halted_inSpace M e
+  space [machine]
 
 /-- The query-machine finish stream is empty, because the caller consumes `answer` instead. -/
 theorem machine_finish_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (machine M e).finish encState encBits (fun a => (encState a).length) :=
-  budget_const [] (.refl _)
+  budget_const []
 
 /-- Packed-answer extraction uses native space linear in the actual returned-state storage.
 Neither the chunk width nor its offset causes allocation of its numeric magnitude. -/
 theorem answer_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (answer M e) encState encNat (fun a => (encState a).length) := by
-  have hcontext := fst encContext (CheckedGate.encState (k := k) (Q := Q))
-  have hq := snd encContext (CheckedGate.encState (k := k) (Q := Q))
-  have hm := hcontext.fst'
-  have hchunk := hcontext.snd'
-  have hword := budget_comp_linear (CheckedGate.machine_finish_inSpace M e) hq
-  exact (budget_comp_linear Encoding.NativeDecode.readNat_inSpace
-    (budget_prod hword (budget_prod (budget_natMul hchunk hm) hm))).of_enc_eq
-      fun _ => rfl
+  have := CheckedGate.machine_finish_inSpace M e
+  have := Encoding.NativeDecode.readNat_inSpace
+  space [answer]
 
 omit [Finite Q] in
 /-- Retained answer metadata does not change physical replay transitions. -/

@@ -11,10 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Pseudorandom residues from pseudorandom words
@@ -103,18 +103,17 @@ def modDistinguisher (m : ℕ → ℕ) (adversary : Distinguisher) : Distinguish
 /-- Reduction modulo a modulus computed from the unary parameter is polynomial time. -/
 theorem computableInPolyTime_modWord {m : ℕ → ℕ} (hm : ComputableInPolyTime m encUnary encNat) :
     ComputableInPolyTime (fun p : ℕ × List Bool => modWord (m p.1) p.2)
-      (encPair encUnary encBits) encBits := by
-  exact (ComputableInPolyTime.binary_mod' (left := fun p : ℕ × List Bool =>
-    BitString.binaryValue p.2) (right := fun p => m p.1) (by fun_prop) (by fun_prop)).encoding_comp
+      (encProd encUnary encBits) encBits :=
+  (by realize_ppt : ComputableInPolyTime (fun p : ℕ × List Bool =>
+    BitString.binaryValue p.2 % m p.1) (encProd encUnary encBits) encNat).encoding_comp
 
 /-- The reduction is uniform strict PPT when the modulus is computable in polynomial time from
 the unary security parameter and the given distinguisher is PPT. -/
 theorem isPPT_modDistinguisher {m : ℕ → ℕ} {adversary : Distinguisher}
     (hm : ComputableInPolyTime m encUnary encNat) (hadversary : IsPPT encBool adversary) :
     IsPPT encBool (modDistinguisher m adversary) := by
-  have hf := computableInPolyTime_modWord hm
-  unfold modDistinguisher
-  ppt
+  have _ := computableInPolyTime_modWord hm
+  realize_ppt [modDistinguisher]
 
 /-- Running a distinguisher on residues is running the reduction on the words. -/
 theorem distinguishingGame_map_modWord (m : ℕ → ℕ) (adversary : Distinguisher) (n : ℕ)
@@ -135,12 +134,11 @@ theorem advantage_distinguishingGame_map_modWord_le (m : ℕ → ℕ) [∀ n, Ne
       Game.advantage (distinguishingGame D (modDistinguisher m adversary n))
         (distinguishingGame (BitString.uniformList L) (modDistinguisher m adversary n)) +
         (m n : ℝ≥0) / 2 ^ L := by
-  refine (Game.advantage_triangle _
-    (distinguishingGame ((BitString.uniformList L).map (modWord (m n))) (adversary n)) _).trans
-    (add_le_add ?_ ?_)
-  · rw [distinguishingGame_map_modWord, distinguishingGame_map_modWord]
-  · exact Game.advantage_bind_le_of_closeTo (closeTo_uniformList_map_modWord L (m n))
-      fun word => ProbComp.eval (adversary n word)
+  game_trans [distinguishingGame ((BitString.uniformList L).map (modWord (m n))) (adversary n)]
+    using [by rw [distinguishingGame_map_modWord, distinguishingGame_map_modWord],
+      by unfold distinguishingGame
+         exact Game.advantage_bind_le_of_closeTo (closeTo_uniformList_map_modWord L (m n))
+           fun word => ProbComp.eval (adversary n word)]
 
 /-- **Example 3.3** ([BonehShoup2023], pp. 86–87): if an ensemble of words is computationally
 indistinguishable from uniform words of `length n` bits, the modulus is efficiently computable

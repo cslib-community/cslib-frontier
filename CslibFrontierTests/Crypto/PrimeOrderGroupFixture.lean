@@ -36,7 +36,7 @@ noncomputable def guessZero : ℕ → F.Desc × List Bool → ProbComp (List Boo
   fun _ _ => pure []
 
 /-- Guessing `0` is uniform strict PPT: it is a constant. -/
-theorem guessZero_isPPT : IsPPTOn (encPair encUnary (encPair F.encDesc encBits)) encBits
+theorem guessZero_isPPT : IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
     (fun input => guessZero F input.1 input.2) :=
   (ComputableInPolyTime.const _).isPPTOn
 
@@ -113,7 +113,7 @@ theorem not_ddh_const : ¬ F.DDH fun _ => PMF.pure d := by
   simp only [Game.advantage, succProbability_ddhRealGame_identityTest,
     succProbability_ddhRandomGame_identityTest] at hneg
   refine not_negligible_const ?_ hneg
-  rw [ne_eq, nndist_eq_zero]
+  rw [ne_eq, nnDist_eq_zero]
   intro heq
   have hq : (2 : ℝ) ≤ F.order d := by exact_mod_cast (F.prime_order d).two_le
   have hr : ((F.order d : ℝ))⁻¹ = ((F.order d : ℝ))⁻¹ ^ 2 := by

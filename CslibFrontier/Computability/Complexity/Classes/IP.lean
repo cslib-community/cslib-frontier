@@ -120,11 +120,15 @@ theorem run_map (f : α → β) (program : WordOracleComp Operation α) (s : P.S
     P.run (ProbOracleComp.query q) s = (P.respond q).run s :=
   ProbOracleComp.runWith_query _ _ _
 
-/-- The deterministic prover answering every message with `reply`. -/
-noncomputable def const (reply : List Bool) : Prover Operation where
+/-- A deterministic prover whose answer depends only on the current word query. -/
+noncomputable def stateless (answer : Operation × List Bool → List Bool) : Prover Operation where
   State := Unit
   init := ()
-  respond _ s := PMF.pure (reply, s)
+  respond q s := PMF.pure (answer q, s)
+
+/-- The deterministic prover answering every message with `reply`. -/
+noncomputable def const (reply : List Bool) : Prover Operation :=
+  stateless fun _ => reply
 
 end Prover
 
@@ -221,7 +225,7 @@ def npVerifier (enc : α ↪ List Bool) (p : Polynomial ℕ) (V : α × List Boo
 /-- The one-message verifier of a polynomial-time `NP` verifier is strict oracle PPT: it reads only
 a polynomially long prefix of the prover's reply. -/
 theorem isOraclePPTOn_npVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     IsOraclePPTOn enc encBool (npVerifier enc p V) := by
   unfold npVerifier
   refine IsOraclePPTOn.map_with (IsOraclePPTOn.query_take () (by fun_prop) ?_) ?_
@@ -236,15 +240,17 @@ the certificate. -/
 theorem acceptProb_npVerifier_const {p : Polynomial ℕ} {V : α × List Bool → Bool} {a : α}
     {w : List Bool} (hw : w.length = p.eval (enc a).length) :
     acceptProb (npVerifier enc p V a) (Prover.const w) = if V (a, w) then 1 else 0 := by
-  simp only [acceptProb, npVerifier, Prover.run_map, Prover.run_query, Prover.const, StateT.run,
-    PMF.pure_map, PMF.pure_apply, Prod.map_fst, List.take_of_length_le hw.le, hw, decide_true,
+  simp only [acceptProb, npVerifier, Prover.run_map, Prover.run_query, Prover.const,
+    Prover.stateless, StateT.run, PMF.pure_map, PMF.pure_apply, Prod.map_fst,
+    List.take_of_length_le hw.le, hw, decide_true,
     Bool.true_and, eq_comm (a := true)]
 
 /-- The one-message verifier of an `NP` verifier is an interactive proof with completeness `1` and
 soundness error `0`: a member is accepted against the prover sending a certificate, and no reply
 makes the verifier accept a non-member. -/
 theorem isInteractiveProof_npVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool} {A : Set α}
-    (hA : IsVerifier enc p V A) : IsInteractiveProof (npVerifier enc p V) A 1 0 := by
+    (hA : ∀ a, a ∈ A ↔ ∃ w : List Bool, w.length = p.eval (enc a).length ∧
+      V (a, w) = true) : IsInteractiveProof (npVerifier enc p V) A 1 0 := by
   refine ⟨fun a ha => ?_, fun a ha P => ?_⟩
   · obtain ⟨w, hw, hVw⟩ := (hA a).1 ha
     refine ⟨Prover.const w, ?_⟩
@@ -259,7 +265,8 @@ theorem isInteractiveProof_npVerifier {p : Polynomial ℕ} {V : α × List Bool 
 
 /-- **`NP ⊆ IP`**, with one message, completeness `1` and soundness error `0`. -/
 theorem NP_subset_IP (enc : α ↪ List Bool) : NP enc ⊆ IP enc := by
-  rintro A ⟨p, V, hV, hA⟩
+  intro A hA
+  obtain ⟨p, V, hV, hA⟩ := mem_NP.1 hA
   exact mem_IP_of (isOraclePPTOn_npVerifier (p := p) hV) (isInteractiveProof_npVerifier hA)
     (ENNReal.div_le_of_le_mul (by norm_num)) bot_le
 
@@ -273,7 +280,7 @@ private noncomputable def bppVerifier (enc : α ↪ List Bool) (p : Polynomial �
 
 /-- The verifier without messages of a polynomial-time decider is strict oracle PPT. -/
 private theorem isOraclePPTOn_bppVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     IsOraclePPTOn enc encBool (bppVerifier enc p V) :=
   (isPPTOn_sampleVerify p hV).isOraclePPTOn
 
