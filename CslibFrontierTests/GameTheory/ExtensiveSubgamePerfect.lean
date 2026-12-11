@@ -480,9 +480,9 @@ theorem delayedInfoSet_equivSigma_coords :
     let p : Σ d : {d : Fin 3 // decide (d.val % 2 = 1) = false}, (Fin (d.val.val - 1) → Bool) :=
       ⟨d₀, fun _ => true⟩
     (DelayedInfoSet.equivSigma 3 false h).fst.val.val = 2 ∧
-      (DelayedInfoSet.equivSigma 3 false h).snd 0 = true ∧
+      (DelayedInfoSet.equivSigma 3 false h).snd ⟨0, by simp [h]⟩ = true ∧
       ((DelayedInfoSet.equivSigma 3 false).symm p).depth = 2 ∧
-      ((DelayedInfoSet.equivSigma 3 false).symm p).visible 0 = true := by
+      ((DelayedInfoSet.equivSigma 3 false).symm p).visible ⟨0, by simp [p, d₀]⟩ = true := by
   intro vis h d₀ p
   refine ⟨?_, ?_, ?_, ?_⟩
   · simp [h]
