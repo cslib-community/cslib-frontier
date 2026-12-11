@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Chris Reitwiessner, Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Chris Reitwiessner, Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
@@ -82,6 +82,7 @@ register_result "suffix-automaton-linear-size-bounds" where
     Cslib.Algorithms.Lean.SuffixAutomaton.card_endposState_extremal,
     Cslib.Algorithms.Lean.SuffixAutomaton.card_dawgTransitions_le,
     Cslib.Algorithms.Lean.SuffixAutomaton.card_dawgTransitions_extremal,
+    Cslib.Algorithms.Lean.SuffixAutomaton.factorRightContext_eq_iff_leftQuotient_eq,
     Cslib.Algorithms.Lean.SuffixAutomaton.card_factorClasses_le,
     Cslib.Algorithms.Lean.SuffixAutomaton.factorDFA_not_isReduced_extremal
   ]

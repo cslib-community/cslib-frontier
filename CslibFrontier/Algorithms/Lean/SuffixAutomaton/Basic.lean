@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Chris Reitwiessner, Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Chris Reitwiessner, Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.EditDistance.PatternMatching
 public import CslibFrontier.Foundations.Computability.MyhillNerodeMinimalDFAAndSyntacticMonoid
 public import CslibFrontier.Foundations.Data.List.Factors
-import Mathlib.Data.Finset.Max
 import Mathlib.Data.Finset.Prod
 
 /-!
@@ -69,7 +68,7 @@ Size bounds (`|w| + 1 ≤ |Q| ≤ 2|w| - 1`, `|E| ≤ 3|w| - 4`, tightness witne
   canonical uniqueness of `suffixDFA w`.
 * `Cslib.Algorithms.Lean.SuffixAutomaton.endpos_laminar` and `longestWord_spec`: laminar tree
   structure of `endpos` classes and unique longest representative (with prefix closure
-  `longestWord_append_left`).
+  `eq_longestWord_of_append_eq`).
 
 ## References
 
@@ -148,28 +147,19 @@ theorem endpos_nonempty_iff_isInfix {w u : List α} : (endpos w u).Nonempty ↔ 
     rw [List.take_left]
     exact List.suffix_append x u
 
-theorem endpos_eq_empty_iff {w u : List α} : endpos w u = ∅ ↔ ¬ u <:+: w := by
-  rw [← Finset.not_nonempty_iff_eq_empty, endpos_nonempty_iff_isInfix]
-
 theorem endpos_subset_of_suffix {w u v : List α} (h : u <:+ v) :
     endpos w v ⊆ endpos w u := fun _ hi =>
   let ⟨hi_le, hv⟩ := mem_endpos_iff.mp hi
   mem_endpos_iff.mpr ⟨hi_le, h.trans hv⟩
 
 /-- Two words sharing an end position are comparable in the suffix order. -/
-theorem suffix_of_mem_endpos_of_length_le {w u v : List α} {i : ℕ}
+private theorem suffix_of_mem_endpos_of_length_le {w u v : List α} {i : ℕ}
     (hu : i ∈ endpos w u) (hv : i ∈ endpos w v) (hlen : u.length ≤ v.length) :
     u <:+ v :=
   List.suffix_of_suffix_length_le (mem_endpos_iff.mp hu).2 (mem_endpos_iff.mp hv).2 hlen
 
-/-- Two equal-length words sharing an end position are equal. -/
-theorem eq_of_mem_endpos_of_length_eq {w u v : List α} {i : ℕ}
-    (hu : i ∈ endpos w u) (hv : i ∈ endpos w v) (hlen : u.length = v.length) :
-    u = v :=
-  (suffix_of_mem_endpos_of_length_le hu hv hlen.le).eq_of_length hlen
-
 /-- Any two `endpos` sets of `w` are either disjoint or nested. -/
-theorem endpos_laminar_words (w u v : List α) :
+private theorem endpos_laminar_words (w u v : List α) :
     Disjoint (endpos w u) (endpos w v) ∨ endpos w u ⊆ endpos w v ∨ endpos w v ⊆ endpos w u := by
   by_cases hdisj : Disjoint (endpos w u) (endpos w v)
   · exact Or.inl hdisj
@@ -234,21 +224,6 @@ theorem mem_stepEndpos_iff {w : List α} {E : Finset ℕ} {a : α} {j : ℕ} :
   exact ⟨fun ⟨i, ⟨hiE, hlt, ha⟩, hij⟩ => ⟨i, hiE, hlt, ha, hij⟩,
     fun ⟨i, hiE, hlt, ha, hij⟩ => ⟨i, ⟨hiE, hlt, ha⟩, hij⟩⟩
 
-omit [DecidableEq α] in
-private theorem append_singleton_isSuffix_iff {u t : List α} {a c : α} :
-    u ++ [a] <:+ t ++ [c] ↔ u <:+ t ∧ a = c := by
-  constructor
-  · rintro ⟨s, hs⟩
-    rw [← List.append_assoc] at hs
-    have hlen : (s ++ u).length = t.length := by
-      have := congrArg List.length hs
-      simp only [List.length_append, List.length_singleton] at this ⊢
-      omega
-    obtain ⟨hsu, hac⟩ := List.append_inj hs hlen
-    exact ⟨⟨s, hsu⟩, List.singleton_inj.mp hac⟩
-  · rintro ⟨⟨s, rfl⟩, rfl⟩
-    exact ⟨s, (List.append_assoc s u [a]).symm⟩
-
 /-- `stepEndpos` tracks right-extension by one character exactly on `endpos`. -/
 theorem stepEndpos_endpos (w u : List α) (a : α) :
     stepEndpos w (endpos w u) a = endpos w (u ++ [a]) := by
@@ -259,7 +234,7 @@ theorem stepEndpos_endpos (w u : List α) (a : α) :
     obtain ⟨_, husuf⟩ := mem_endpos_iff.mp hiE
     refine ⟨hlt, ?_⟩
     rw [List.take_add_one, List.getElem?_eq_getElem hlt, Option.toList_some, ha]
-    exact append_singleton_isSuffix_iff.mpr ⟨husuf, rfl⟩
+    exact List.append_singleton_isSuffix_iff.mpr ⟨husuf, rfl⟩
   · rintro ⟨hj_le, hsuf⟩
     have hj_pos : 0 < j := by
       have hlen := hsuf.length_le
@@ -269,7 +244,7 @@ theorem stepEndpos_endpos (w u : List α) (a : α) :
     have htake : w.take j = w.take (j - 1) ++ [w[j - 1]'hlt] := by
       conv_lhs => rw [← Nat.sub_add_cancel hj_pos]
       rw [List.take_add_one, List.getElem?_eq_getElem hlt, Option.toList_some]
-    rw [htake, append_singleton_isSuffix_iff] at hsuf
+    rw [htake, List.append_singleton_isSuffix_iff] at hsuf
     exact ⟨j - 1, mem_endpos_iff.mpr ⟨by omega, hsuf.1⟩, hlt, hsuf.2.symm,
       Nat.sub_add_cancel hj_pos⟩
 
@@ -308,18 +283,14 @@ abbrev EndposState (w : List α) : Type :=
 @[expose] def rootState (w : List α) : EndposState w :=
   ⟨endpos w [], endpos_mem_endposClasses w List.nil_infix⟩
 
-theorem stepEndpos_mem_endposClasses {w : List α} {E : Finset ℕ} {a : α}
-    (hE : E ∈ endposClasses w) (hne : (stepEndpos w E a).Nonempty) :
-    stepEndpos w E a ∈ endposClasses w := by
-  obtain ⟨u, _, rfl⟩ := mem_endposClasses_iff.mp hE
-  rw [stepEndpos_endpos] at hne ⊢
-  exact endpos_mem_endposClasses w (endpos_nonempty_iff_isInfix.mp hne)
-
 /-- Partial deterministic transition on active DAWG states: returns `none` when no factor in `q`
 can be extended by `a` within `w`. -/
 @[expose] def stepState (w : List α) (q : EndposState w) (a : α) : Option (EndposState w) :=
   if h : (stepEndpos w q.val a).Nonempty then
-    some ⟨stepEndpos w q.val a, stepEndpos_mem_endposClasses q.property h⟩
+    some ⟨stepEndpos w q.val a, by
+      obtain ⟨u, _, hEu⟩ := mem_endposClasses_iff.mp q.property
+      rw [← hEu, stepEndpos_endpos] at h ⊢
+      exact endpos_mem_endposClasses w (endpos_nonempty_iff_isInfix.mp h)⟩
   else
     none
 
@@ -362,6 +333,7 @@ theorem eval_suffixDFA (w u : List α) :
       simp only [ht, hta, ↓reduceDIte]
       rfl
 
+@[simp]
 theorem eval_factorDFA (w u : List α) :
     (factorDFA w).eval u = (suffixDFA w).eval u :=
   rfl

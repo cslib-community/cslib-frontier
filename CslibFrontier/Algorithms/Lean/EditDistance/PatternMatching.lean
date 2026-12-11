@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.EditDistance.Basic
 public import CslibFrontier.Algorithms.Lean.EditDistance.Unit
-public import CslibFrontier.Foundations.Data.List.Factors
+import CslibFrontier.Foundations.Data.List.Factors
 public import Mathlib.Data.List.Infix
 public import Mathlib.Data.List.MinMax
-import Mathlib.Tactic.Linarith
 
 /-!
 # Metric properties of Levenshtein edit distance and pattern matching distance
@@ -244,7 +243,7 @@ theorem isLeast_delSub_common_target {α : Type*} [DecidableEq α] (x y : List �
 
 /-- Pattern matching distance from a pattern `p` to a text `t`: the minimum unit-cost edit distance
 `editDist Costs.unit p x` over all contiguous substrings `x <:+: t`. -/
-def patternDist {α : Type*} [DecidableEq α] (p t : List α) : ℕ :=
+@[nospecialize, noinline] def patternDist {α : Type*} [DecidableEq α] (p t : List α) : ℕ :=
   (t.factorList.map (editDist Costs.unit p)).min?.getD p.length
 
 private theorem patternDist_le_of_infix {α : Type*} [DecidableEq α] {p t x : List α}

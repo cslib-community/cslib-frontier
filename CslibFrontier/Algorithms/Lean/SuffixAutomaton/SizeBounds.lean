@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Chris Reitwiessner, Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Chris Reitwiessner, Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.SuffixAutomaton.Basic
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -91,6 +92,43 @@ private theorem IsLaminar.subset {ℱ₁ ℱ₂ : Finset (Finset ℕ)} (h : IsLa
     IsLaminar ℱ₁ :=
   fun _ hA _ hB => h _ (hsub hA) _ (hsub hB)
 
+/-- The inclusion-maximal members of a finite family of finite sets. -/
+private def maxMembers (ℱ : Finset (Finset ℕ)) : Finset (Finset ℕ) :=
+  ℱ.filter fun A => ∀ B ∈ ℱ, A ⊆ B → B = A
+
+/-- The inclusion-maximal members `maxMembers ℱ` of a laminar family `ℱ` of nonempty subsets of
+`S` are pairwise disjoint and partition `ℱ` into sub-families `ℱ.filter (· ⊆ A)`. -/
+private theorem laminar_maximal_partition {S : Finset ℕ} {ℱ : Finset (Finset ℕ)}
+    (hSub : ∀ A ∈ ℱ, A.Nonempty ∧ A ⊆ S) (hLam : IsLaminar ℱ) :
+    ℱ.card = ∑ A ∈ maxMembers ℱ, (ℱ.filter (· ⊆ A)).card ∧
+    ∑ A ∈ maxMembers ℱ, A.card = ((maxMembers ℱ).biUnion id).card ∧
+    (maxMembers ℱ).biUnion id ⊆ S := by
+  have hM_disj : Set.PairwiseDisjoint (maxMembers ℱ : Set (Finset ℕ)) id :=
+    fun A hA B hB hne => by
+      simp only [Finset.mem_coe, maxMembers, Finset.mem_filter] at hA hB
+      exact (hLam A hA.1 B hB.1).resolve_right fun h =>
+        h.elim (fun hAB => hne (hA.2 B hB.1 hAB).symm) (fun hBA => hne (hB.2 A hA.1 hBA))
+  have hbiUnion : ℱ = (maxMembers ℱ).biUnion fun A => ℱ.filter (· ⊆ A) := by
+    ext B
+    simp only [Finset.mem_biUnion, Finset.mem_filter, maxMembers]
+    refine ⟨fun hB => ?_, fun ⟨_, _, hB, _⟩ => hB⟩
+    obtain ⟨A, hA, hmax⟩ := Finset.exists_max_image (ℱ.filter (B ⊆ ·)) Finset.card
+      ⟨B, Finset.mem_filter.mpr ⟨hB, Finset.Subset.rfl⟩⟩
+    obtain ⟨hA_in, hBA⟩ := Finset.mem_filter.mp hA
+    exact ⟨A, ⟨hA_in, fun C hC hAC => (Finset.eq_of_subset_of_card_le hAC
+      (hmax C (Finset.mem_filter.mpr ⟨hC, hBA.trans hAC⟩))).symm⟩, hB, hBA⟩
+  have hbi_disj :
+      Set.PairwiseDisjoint (maxMembers ℱ : Set (Finset ℕ)) (fun A => ℱ.filter (· ⊆ A)) :=
+    fun A₁ hA₁ A₂ hA₂ hne => Finset.disjoint_left.mpr fun B hB₁ hB₂ => by
+      obtain ⟨hB, hBA₁⟩ := Finset.mem_filter.mp hB₁
+      obtain ⟨z, hz⟩ := (hSub B hB).1
+      exact Finset.disjoint_left.mp (hM_disj hA₁ hA₂ hne) (hBA₁ hz)
+        ((Finset.mem_filter.mp hB₂).2 hz)
+  refine ⟨by conv_lhs => rw [hbiUnion]; exact Finset.card_biUnion hbi_disj,
+    (Finset.card_biUnion hM_disj).symm, fun x hx => ?_⟩
+  obtain ⟨A, hA, hxA⟩ := Finset.mem_biUnion.mp hx
+  exact (hSub A (Finset.mem_filter.mp hA).1).2 hxA
+
 /-- Three-part size bound for a laminar family `ℱ` of nonempty subsets of `S`:
 1. `|ℱ| + 1 ≤ 2 * |S|` when `1 ≤ |S|`;
 2. `|ℱ| + 2 ≤ 2 * |S|` when `1 ≤ |S|` and `S ∉ ℱ`;
@@ -112,132 +150,68 @@ private theorem laminar_card_bounds :
         (1 ≤ S.card → ℱ.card + 2 ≤ 2 * S.card) ∧
         (2 ≤ S.card → (∃ x ∈ S, {x} ∉ ℱ) → ℱ.card + 3 ≤ 2 * S.card) := by
       intro ℱ hSub hLam hSnot
-      let M : Finset (Finset ℕ) := ℱ.filter fun A => ∀ B ∈ ℱ, A ⊆ B → B = A
+      obtain ⟨hℱ_card, hsum_card, hbiUnion_sub⟩ := laminar_maximal_partition hSub hLam
+      set M := maxMembers ℱ
       have hM_sub : M ⊆ ℱ := Finset.filter_subset _ _
-      have hM_disj : Set.PairwiseDisjoint (M : Set (Finset ℕ)) id := by
-        intro A hA B hB hne
-        simp only [Finset.mem_coe, M, Finset.mem_filter] at hA hB
-        rcases hLam A hA.1 B hB.1 with hd | hAB | hBA
-        · exact hd
-        · exact absurd (hA.2 B hB.1 hAB).symm hne
-        · exact absurd (hB.2 A hA.1 hBA) hne
-      have hcover : ∀ B ∈ ℱ, ∃ A ∈ M, B ⊆ A := by
-        intro B hB
-        have hne : (ℱ.filter (B ⊆ ·)).Nonempty := ⟨B, Finset.mem_filter.mpr ⟨hB, Finset.Subset.rfl⟩⟩
-        obtain ⟨A, hA_mem, hA_max⟩ := Finset.exists_max_image (ℱ.filter (B ⊆ ·)) Finset.card hne
-        obtain ⟨hA_in, hBA⟩ := Finset.mem_filter.mp hA_mem
-        refine ⟨A, Finset.mem_filter.mpr ⟨hA_in, fun C hC hAC => ?_⟩, hBA⟩
-        exact (Finset.eq_of_subset_of_card_le hAC
-          (hA_max C (Finset.mem_filter.mpr ⟨hC, hBA.trans hAC⟩))).symm
-      have hbiUnion : ℱ = M.biUnion fun A => ℱ.filter (· ⊆ A) := by
-        ext B
-        simp only [Finset.mem_biUnion, Finset.mem_filter]
-        exact ⟨fun hB => let ⟨A, hA, hBA⟩ := hcover B hB; ⟨A, hA, hB, hBA⟩,
-          fun ⟨_, _, hB, _⟩ => hB⟩
-      have hbiUnion_disj :
-          Set.PairwiseDisjoint (M : Set (Finset ℕ)) (fun A => ℱ.filter (· ⊆ A)) := by
-        intro A₁ hA₁ A₂ hA₂ hne
-        rw [Function.onFun, Finset.disjoint_left]
-        intro B hB₁ hB₂
-        obtain ⟨hB_in, hBA₁⟩ := Finset.mem_filter.mp hB₁
-        obtain ⟨_, hBA₂⟩ := Finset.mem_filter.mp hB₂
-        obtain ⟨z, hz⟩ := (hSub B hB_in).1
-        exact Finset.disjoint_left.mp (hM_disj hA₁ hA₂ hne) (hBA₁ hz) (hBA₂ hz)
-      have hℱ_card : ℱ.card = ∑ A ∈ M, (ℱ.filter (· ⊆ A)).card := by
-        conv_lhs => rw [hbiUnion]
-        exact Finset.card_biUnion hbiUnion_disj
-      have hsum_card : ∑ A ∈ M, A.card = (M.biUnion id).card :=
-        (Finset.card_biUnion hM_disj).symm
-      have hbiUnion_sub : M.biUnion id ⊆ S := by
-        intro x hx
-        obtain ⟨A, hA, hxA⟩ := Finset.mem_biUnion.mp hx
-        exact (hSub A (hM_sub hA)).2 hxA
       have hsum_le_S : ∑ A ∈ M, A.card ≤ S.card := hsum_card ▸ Finset.card_le_card hbiUnion_sub
-      have hA_lt {A : Finset ℕ} (hA : A ∈ M) : A.card < n := by
-        have hAS : A ⊆ S := (hSub A (hM_sub hA)).2
-        have hAne : A ≠ S := fun h => hSnot (h ▸ hM_sub hA)
-        exact hSn ▸ Finset.card_lt_card (Finset.ssubset_iff_subset_ne.mpr ⟨hAS, hAne⟩)
-      have hA_bound {A : Finset ℕ} (hA : A ∈ M) : (ℱ.filter (· ⊆ A)).card + 1 ≤ 2 * A.card := by
-        have hA_pos : 1 ≤ A.card := Finset.one_le_card.mpr (hSub A (hM_sub hA)).1
-        exact (ih A.card (hA_lt hA) A rfl (ℱ.filter (· ⊆ A))
+      have hA_lt {A : Finset ℕ} (hA : A ∈ M) : A.card < n :=
+        hSn ▸ Finset.card_lt_card (Finset.ssubset_iff_subset_ne.mpr
+          ⟨(hSub A (hM_sub hA)).2, fun h => hSnot (h ▸ hM_sub hA)⟩)
+      have hA_bound {A : Finset ℕ} (hA : A ∈ M) : (ℱ.filter (· ⊆ A)).card + 1 ≤ 2 * A.card :=
+        (ih A.card (hA_lt hA) A rfl (ℱ.filter (· ⊆ A))
           (fun B hB => let ⟨hB1, hB2⟩ := Finset.mem_filter.mp hB; ⟨(hSub B hB1).1, hB2⟩)
-          (hLam.subset (Finset.filter_subset _ _))).1 hA_pos
+          (hLam.subset (Finset.filter_subset _ _))).1
+          (Finset.one_le_card.mpr (hSub A (hM_sub hA)).1)
       have hsum_bound : ℱ.card + M.card ≤ 2 * ∑ A ∈ M, A.card := by
         have h := Finset.sum_le_sum fun A hA => hA_bound hA
-        rw [Finset.sum_add_distrib, Finset.sum_const_nat (fun _ _ => rfl), mul_one, ← hℱ_card,
+        rwa [Finset.sum_add_distrib, Finset.sum_const_nat (fun _ _ => rfl), mul_one, ← hℱ_card,
           ← Finset.mul_sum] at h
-        exact h
-      refine ⟨fun hS1 => ?_, fun hS2 ⟨x, hxS, hxNot⟩ => ?_⟩
-      · rcases Nat.lt_trichotomy M.card 1 with h0 | h1 | hgt
-        · have hMe : M = ∅ := Finset.card_eq_zero.mp (by omega)
-          rw [hℱ_card, hMe, Finset.sum_empty]
-          omega
-        · obtain ⟨A, hMA⟩ := Finset.card_eq_one.mp h1
-          have hAM : A ∈ M := hMA ▸ Finset.mem_singleton_self A
-          have h1A := hA_bound hAM
-          have hlt := hA_lt hAM
-          rw [hℱ_card, hMA, Finset.sum_singleton]
-          omega
+      rcases Nat.lt_trichotomy M.card 2 with hlt2 | hM2 | hgt2
+      · rcases Nat.eq_zero_or_pos M.card with h0 | hpos
+        · have hsum0 : ∑ A ∈ M, A.card = 0 := by rw [Finset.card_eq_zero.mp h0, Finset.sum_empty]
+          exact ⟨fun _ => by omega, fun _ _ => by omega⟩
+        · obtain ⟨A, hMA⟩ := Finset.card_eq_one.mp (by omega : M.card = 1)
+          have hlt : ∑ B ∈ M, B.card < n := by
+            rw [hMA, Finset.sum_singleton]
+            exact hA_lt (hMA ▸ Finset.mem_singleton_self A)
+          exact ⟨fun _ => by omega, fun _ _ => by omega⟩
+      · refine ⟨fun _ => by omega, fun hS2 ⟨x, hxS, hxNot⟩ => ?_⟩
+        by_cases hsum_lt : ∑ A ∈ M, A.card < S.card
         · omega
-      · rcases Nat.lt_trichotomy M.card 2 with hlt2 | hM2 | hgt2
-        · rcases Nat.eq_zero_or_pos M.card with h0 | hpos
-          · have hMe : M = ∅ := Finset.card_eq_zero.mp h0
-            rw [hℱ_card, hMe, Finset.sum_empty]
-            omega
-          · obtain ⟨A, hMA⟩ := Finset.card_eq_one.mp (by omega : M.card = 1)
-            have hAM : A ∈ M := hMA ▸ Finset.mem_singleton_self A
-            have h1A := hA_bound hAM
-            have hlt := hA_lt hAM
-            rw [hℱ_card, hMA, Finset.sum_singleton]
-            omega
-        · by_cases hsum_lt : ∑ A ∈ M, A.card < S.card
-          · omega
-          · have hsum_eq : (M.biUnion id).card = S.card := by omega
-            have hEqS : M.biUnion id = S := Finset.eq_of_subset_of_card_le hbiUnion_sub hsum_eq.ge
-            obtain ⟨A₀, hA₀, hxA₀⟩ := Finset.mem_biUnion.mp (hEqS.symm ▸ hxS)
-            have hA₀_ge2 : 2 ≤ A₀.card := by
-              by_contra hlt
-              have hpos : 1 ≤ A₀.card := Finset.one_le_card.mpr (hSub A₀ (hM_sub hA₀)).1
-              obtain ⟨y, hy⟩ := Finset.card_eq_one.mp (by omega : A₀.card = 1)
-              have hxy : x = y := Finset.mem_singleton.mp (hy ▸ hxA₀)
-              exact hxNot (by rw [hxy, ← hy]; exact hM_sub hA₀)
-            let ℱ₀ := (ℱ.filter (· ⊆ A₀)).erase A₀
-            have hA₀_in : A₀ ∈ ℱ.filter (· ⊆ A₀) :=
-              Finset.mem_filter.mpr ⟨hM_sub hA₀, Finset.Subset.rfl⟩
-            have hℱ₀_bound : ℱ₀.card + 3 ≤ 2 * A₀.card :=
-              (ih A₀.card (hA_lt hA₀) A₀ rfl ℱ₀
-                (fun B hB =>
-                  let ⟨_, hB'⟩ := Finset.mem_erase.mp hB
-                  let ⟨hB1, hB2⟩ := Finset.mem_filter.mp hB'
-                  ⟨(hSub B hB1).1, hB2⟩)
-                (hLam.subset ((Finset.erase_subset _ _).trans (Finset.filter_subset _ _)))).2.2
-                hA₀_ge2 (Finset.notMem_erase A₀ _)
-                ⟨x, hxA₀, fun h => hxNot (Finset.mem_filter.mp (Finset.mem_of_mem_erase h)).1⟩
-            have hA₀_tight : (ℱ.filter (· ⊆ A₀)).card + 2 ≤ 2 * A₀.card := by
-              have hce : ℱ₀.card + 1 = (ℱ.filter (· ⊆ A₀)).card := Finset.card_erase_add_one hA₀_in
-              omega
-            have hrest : ∑ A ∈ M.erase A₀, ((ℱ.filter (· ⊆ A)).card + 1) ≤
-                ∑ A ∈ M.erase A₀, (2 * A.card) :=
-              Finset.sum_le_sum fun A hA => hA_bound (Finset.mem_of_mem_erase hA)
-            rw [Finset.sum_add_distrib, Finset.sum_const_nat (fun _ _ => rfl), mul_one,
-              Finset.card_erase_of_mem hA₀] at hrest
-            have hsplitℱ := Finset.add_sum_erase M (fun A => (ℱ.filter (· ⊆ A)).card) hA₀
-            have hsplitS := Finset.add_sum_erase M (fun A => 2 * A.card) hA₀
-            simp only [← Finset.mul_sum] at hrest hsplitS
-            omega
-        · omega
+        · have hEqS : M.biUnion id = S := Finset.eq_of_subset_of_card_le hbiUnion_sub (by omega)
+          obtain ⟨A₀, hA₀, hxA₀⟩ := Finset.mem_biUnion.mp (hEqS.symm ▸ hxS)
+          have hA₀_ge2 : 2 ≤ A₀.card := by
+            by_contra hlt
+            have hpos := Finset.one_le_card.mpr (hSub A₀ (hM_sub hA₀)).1
+            obtain ⟨y, hy⟩ := Finset.card_eq_one.mp (by omega : A₀.card = 1)
+            exact hxNot ((Finset.mem_singleton.mp (hy ▸ hxA₀)) ▸ hy ▸ hM_sub hA₀)
+          set ℱ₀ := (ℱ.filter (· ⊆ A₀)).erase A₀
+          have hℱ₀_bound : ℱ₀.card + 3 ≤ 2 * A₀.card :=
+            (ih A₀.card (hA_lt hA₀) A₀ rfl ℱ₀
+              (fun B hB => let ⟨hB1, hB2⟩ := Finset.mem_filter.mp (Finset.mem_of_mem_erase hB)
+                ⟨(hSub B hB1).1, hB2⟩)
+              (hLam.subset ((Finset.erase_subset _ _).trans (Finset.filter_subset _ _)))).2.2
+              hA₀_ge2 (Finset.notMem_erase A₀ _)
+              ⟨x, hxA₀, fun h => hxNot (Finset.mem_filter.mp (Finset.mem_of_mem_erase h)).1⟩
+          have hce : ℱ₀.card + 1 = (ℱ.filter (· ⊆ A₀)).card :=
+            Finset.card_erase_add_one (Finset.mem_filter.mpr ⟨hM_sub hA₀, Finset.Subset.rfl⟩)
+          obtain ⟨A₁, hM_er⟩ := Finset.card_eq_one.mp (by rw [Finset.card_erase_of_mem hA₀, hM2])
+          have hA₁_b := hA_bound (Finset.mem_of_mem_erase (hM_er ▸ Finset.mem_singleton_self A₁))
+          have hℱ_split : ℱ.card = (ℱ.filter (· ⊆ A₀)).card + (ℱ.filter (· ⊆ A₁)).card := by
+            rw [hℱ_card, ← Finset.add_sum_erase _ _ hA₀, hM_er, Finset.sum_singleton]
+          have hS_split : ∑ A ∈ M, A.card = A₀.card + A₁.card := by
+            rw [← Finset.add_sum_erase _ _ hA₀, hM_er, Finset.sum_singleton]
+          omega
+      · exact ⟨fun _ => by omega, fun _ _ => by omega⟩
     intro ℱ hSub hLam
     refine ⟨fun hS1 => ?_, fun hS1 hSnot => (hproper ℱ hSub hLam hSnot).1 hS1,
       fun hS2 hSnot hmiss => (hproper ℱ hSub hLam hSnot).2 hS2 hmiss⟩
     by_cases hSin : S ∈ ℱ
-    · have h2 := (hproper (ℱ.erase S)
-        (fun A hA => hSub A (Finset.mem_of_mem_erase hA))
-        (hLam.subset (Finset.erase_subset _ _))
-        (Finset.notMem_erase S ℱ)).1 hS1
-      have hce := Finset.card_erase_add_one hSin
+    · have h2 := (hproper (ℱ.erase S) (fun _ hA => hSub _ (Finset.mem_of_mem_erase hA))
+        (hLam.subset (Finset.erase_subset _ _)) (Finset.notMem_erase S ℱ)).1 hS1
+      have := Finset.card_erase_add_one hSin
       omega
-    · have h2 := (hproper ℱ hSub hLam hSin).1 hS1
-      omega
+    · exact Nat.le_of_succ_le ((hproper ℱ hSub hLam hSin).1 hS1)
 
 /-! ## Basic and lower state bounds -/
 
@@ -262,61 +236,30 @@ theorem card_endposState_nil : Fintype.card (EndposState ([] : List α)) = 1 := 
 
 theorem card_endposState_singleton (a : α) : Fintype.card (EndposState [a]) = 2 := by
   rw [card_endposState_eq_card_endposClasses]
+  have hnil : endpos [a] [] = {0, 1} := by
+    rw [endpos_nil, List.length_singleton]
+    decide
+  have hself : endpos [a] [a] = {1} := by
+    ext i
+    simp only [mem_endpos_iff, List.length_singleton, Finset.mem_singleton]
+    refine ⟨fun ⟨hi, hsuf⟩ => ?_, by rintro rfl; exact ⟨le_rfl, List.suffix_rfl⟩⟩
+    have := hsuf.length_le
+    rw [List.length_take_of_le hi, List.length_singleton] at this
+    omega
   have h : endposClasses [a] = {{0, 1}, {1}} := by
     ext E
     simp only [mem_endposClasses_iff, Finset.mem_insert, Finset.mem_singleton]
-    constructor
-    · rintro ⟨u, hu, rfl⟩
-      have hu_cases : u = [] ∨ u = [a] := by
-        obtain ⟨x, y, hxy⟩ := hu
-        cases x with
-        | nil =>
-          cases u with
-          | nil => exact Or.inl rfl
-          | cons b u' =>
-            simp only [List.nil_append, List.cons_append, List.cons.injEq] at hxy
-            obtain ⟨hba, hnil⟩ := hxy
-            exact Or.inr (by rw [hba, (List.append_eq_nil_iff.mp hnil).1])
-        | cons _ x' =>
-          simp only [List.cons_append, List.cons.injEq] at hxy
-          exact Or.inl (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp hxy.2).1).2
-      rcases hu_cases with rfl | rfl
-      · left
-        ext i
-        simp only [mem_endpos_iff, List.length_singleton, List.nil_suffix, and_true,
-          Finset.mem_insert, Finset.mem_singleton]
-        omega
-      · right
-        ext i
-        simp only [mem_endpos_iff, List.length_singleton, Finset.mem_singleton]
-        constructor
-        · rintro ⟨hi, hsuf⟩
-          have := hsuf.length_le
-          rw [List.length_take_of_le hi, List.length_singleton] at this
-          omega
-        · rintro rfl
-          exact ⟨le_rfl, List.suffix_rfl⟩
-    · rintro (rfl | rfl)
-      · refine ⟨[], List.nil_infix, ?_⟩
-        ext i
-        simp only [mem_endpos_iff, List.length_singleton, List.nil_suffix, and_true,
-          Finset.mem_insert, Finset.mem_singleton]
-        omega
-      · refine ⟨[a], List.infix_rfl, ?_⟩
-        ext i
-        simp only [mem_endpos_iff, List.length_singleton, Finset.mem_singleton]
-        constructor
-        · rintro ⟨hi, hsuf⟩
-          have := hsuf.length_le
-          rw [List.length_take_of_le hi, List.length_singleton] at this
-          omega
-        · rintro rfl
-          exact ⟨le_rfl, List.suffix_rfl⟩
-  rw [h, Finset.card_pair]
-  intro heq
-  have h0 : (0 : ℕ) ∈ ({0, 1} : Finset ℕ) := by simp
-  rw [heq] at h0
-  simp at h0
+    refine ⟨?_, fun hE => hE.elim (fun h => ⟨[], List.nil_infix, hnil.trans h.symm⟩)
+      (fun h => ⟨[a], List.infix_rfl, hself.trans h.symm⟩)⟩
+    rintro ⟨u, hu, rfl⟩
+    have hlen : u.length ≤ 1 := by simpa using hu.length_le
+    cases u with
+    | nil => exact Or.inl hnil
+    | cons b u' =>
+      obtain rfl : u' = [] := by simpa using hlen
+      obtain rfl : b = a := List.mem_singleton.mp (hu.subset List.mem_cons_self)
+      exact Or.inr hself
+  rw [h, Finset.card_pair (by decide)]
 
 /-- Lower bound: the suffix automaton of `w` has at least `|w| + 1` active states (the `|w| + 1`
 prefixes `w.take k` have distinct minimum end positions `k`). -/
@@ -364,14 +307,7 @@ private theorem mem_endpos_singleton_iff {w : List α} {c : α} {i : ℕ} :
       conv_lhs => rw [← Nat.sub_add_cancel h1]
       rw [List.take_add_one, List.getElem?_eq_getElem hlt, Option.toList_some]
     rw [htake] at hsuf
-    obtain ⟨s, hs⟩ := hsuf
-    have hlast := congrArg (fun l : List α => l[l.length - 1]?) hs
-    have hlen : (s ++ [c]).length = (w.take (i - 1) ++ [w[i - 1]'hlt]).length :=
-      congrArg List.length hs
-    simp only [List.length_append, List.length_singleton, Nat.add_sub_cancel,
-      List.getElem?_append_right (le_refl _), Nat.sub_self, List.getElem?_cons_zero,
-      Option.some.injEq] at hlast
-    exact ⟨h1, hi, hlt, hlast.symm⟩
+    exact ⟨h1, hi, hlt, ((List.append_singleton_isSuffix_iff (u := [])).mp hsuf).2.symm⟩
   · rintro ⟨h1, hi, hlt, hc⟩
     refine ⟨hi, ?_⟩
     have htake : w.take i = w.take (i - 1) ++ [c] := by
@@ -393,6 +329,27 @@ private theorem card_endposClasses_replicate (n : ℕ) (a : α) :
     exact Finset.mem_image.mpr ⟨u.length, Finset.mem_range.mpr (Nat.lt_succ_of_le hlen),
       congrArg _ hu_eq.symm⟩
   exact (Finset.card_le_card hsub).trans (Finset.card_image_le.trans (by rw [Finset.card_range]))
+
+private theorem card_endposClasses_le_of_toFinset_card_le_one {w : List α}
+    (hw : 0 < w.length) (hcard : w.toFinset.card ≤ 1) :
+    (endposClasses w).card ≤ w.length + 1 := by
+  have hne : w.toFinset.Nonempty := ⟨w[0], List.mem_toFinset.mpr (List.getElem_mem hw)⟩
+  obtain ⟨a, ha⟩ := Finset.card_eq_one.mp (le_antisymm hcard (Finset.one_le_card.mpr hne))
+  have hw_rep : w = List.replicate w.length a :=
+    List.eq_replicate_iff.mpr ⟨rfl, fun x hx =>
+      Finset.mem_singleton.mp (ha ▸ List.mem_toFinset.mpr hx)⟩
+  simpa only [← hw_rep] using card_endposClasses_replicate w.length a
+
+private theorem eq_singleton_head_of_one_mem_endpos {w u : List α} (hw : 0 < w.length)
+    (h1 : 1 ∈ endpos w u) (h0 : 0 ∉ endpos w u) : u = [w[0]'hw] := by
+  have hle : u.length ≤ 1 := le_of_mem_endpos h1
+  cases u with
+  | nil => exact absurd (zero_mem_endpos_iff.mpr rfl) h0
+  | cons c u' =>
+    obtain rfl : u' = [] := List.eq_nil_of_length_eq_zero
+      (by simp only [List.length_cons] at hle; omega)
+    obtain ⟨_, _, _, hc⟩ := mem_endpos_singleton_iff.mp h1
+    exact congrArg (· :: []) hc.symm
 
 /-- Letter-partition laminar bound: if `ℱ' = (endposClasses w).erase (endpos w [])`, then
 `ℱ'.card + w.toFinset.card ≤ 2 * w.length`. -/
@@ -464,22 +421,11 @@ for every word `w` of length `≥ 2`, the suffix automaton has at most `2 * |w| 
 theorem card_endposState_le {w : List α} (hw : 2 ≤ w.length) :
     Fintype.card (EndposState w) ≤ 2 * w.length - 1 := by
   rw [card_endposState_eq_card_endposClasses]
-  have hroot : endpos w [] ∈ endposClasses w := endpos_mem_endposClasses w List.nil_infix
   have hce : ((endposClasses w).erase (endpos w [])).card + 1 = (endposClasses w).card :=
-    Finset.card_erase_add_one hroot
+    Finset.card_erase_add_one (endpos_mem_endposClasses w List.nil_infix)
   have hbound := card_erase_root_add_alphabet_le w
   rcases Nat.lt_or_ge w.toFinset.card 2 with hlt | hge
-  · have hpos : 0 < w.length := by omega
-    have hne : w.toFinset.Nonempty :=
-      ⟨w[0], List.mem_toFinset.mpr (List.getElem_mem hpos)⟩
-    have h1 : w.toFinset.card = 1 := by
-      have := Finset.one_le_card.mpr hne; omega
-    obtain ⟨a, ha⟩ := Finset.card_eq_one.mp h1
-    have hw_rep : w = List.replicate w.length a :=
-      List.eq_replicate_iff.mpr ⟨rfl, fun x hx =>
-        Finset.mem_singleton.mp (ha ▸ List.mem_toFinset.mpr hx)⟩
-    have hrep := card_endposClasses_replicate w.length a
-    rw [← hw_rep] at hrep
+  · have := card_endposClasses_le_of_toFinset_card_le_one (w := w) (by omega) (by omega)
     omega
   · omega
 
@@ -490,24 +436,15 @@ theorem eq_cons_replicate_of_card_endposState_eq {w : List α} (hw : 3 ≤ w.len
     ∃ a b : α, a ≠ b ∧ w = a :: List.replicate (w.length - 1) b := by
   rw [card_endposState_eq_card_endposClasses] at hcard
   let ℱ' := (endposClasses w).erase (endpos w [])
-  have hroot : endpos w [] ∈ endposClasses w := endpos_mem_endposClasses w List.nil_infix
-  have hce : ℱ'.card + 1 = (endposClasses w).card := Finset.card_erase_add_one hroot
-  have hℱ'_card : ℱ'.card = 2 * w.length - 2 := by omega
+  have hce : ℱ'.card + 1 = (endposClasses w).card :=
+    Finset.card_erase_add_one (endpos_mem_endposClasses w List.nil_infix)
   have hbound : ℱ'.card + w.toFinset.card ≤ 2 * w.length := card_erase_root_add_alphabet_le w
-  have halph_le : w.toFinset.card ≤ 2 := by omega
   have hw0_pos : 0 < w.length := by omega
   let a : α := w[0]
   have ha_mem : a ∈ w.toFinset := List.mem_toFinset.mpr (List.getElem_mem hw0_pos)
   have halph_eq : w.toFinset.card = 2 := by
     by_contra hne
-    have h1 : w.toFinset.card = 1 := by
-      have := Finset.one_le_card.mpr ⟨a, ha_mem⟩; omega
-    obtain ⟨c, hc⟩ := Finset.card_eq_one.mp h1
-    have hw_rep : w = List.replicate w.length c :=
-      List.eq_replicate_iff.mpr ⟨rfl, fun x hx =>
-        Finset.mem_singleton.mp (hc ▸ List.mem_toFinset.mpr hx)⟩
-    have hrep := card_endposClasses_replicate w.length c
-    rw [← hw_rep] at hrep
+    have := card_endposClasses_le_of_toFinset_card_le_one hw0_pos (by omega)
     omega
   obtain ⟨b, hb_mem, hab⟩ : ∃ b ∈ w.toFinset, a ≠ b := by
     obtain ⟨x, hx, y, hy, hxy⟩ := Finset.one_lt_card.mp (by omega : 1 < w.toFinset.card)
@@ -515,13 +452,11 @@ theorem eq_cons_replicate_of_card_endposState_eq {w : List α} (hw : 3 ≤ w.len
     · exact ⟨y, hy, hax ▸ hxy⟩
     · exact ⟨x, hx, hax⟩
   have htoFinset_eq : w.toFinset = {a, b} := by
-    refine (Finset.eq_of_subset_of_card_le ?_ ?_).symm
-    · intro x hx
-      rcases Finset.mem_insert.mp hx with rfl | hx'
-      · exact ha_mem
-      · exact Finset.mem_singleton.mp hx' ▸ hb_mem
-    · rw [Finset.card_pair hab, halph_eq]
-  -- Every set in `ℱ'` is a nonempty subset of `S = Icc 1 w.length`, and `S ∉ ℱ'`.
+    refine (Finset.eq_of_subset_of_card_le (fun x hx => ?_)
+      (by rw [Finset.card_pair hab, halph_eq])).symm
+    rcases Finset.mem_insert.mp hx with rfl | hx'
+    · exact ha_mem
+    · exact Finset.mem_singleton.mp hx' ▸ hb_mem
   let S := Finset.Icc 1 w.length
   have hS_card : S.card = w.length := by simp [S]
   have hSub : ∀ E ∈ ℱ', E.Nonempty ∧ E ⊆ S := by
@@ -529,34 +464,19 @@ theorem eq_cons_replicate_of_card_endposState_eq {w : List α} (hw : 3 ≤ w.len
     obtain ⟨hEne, hEin⟩ := Finset.mem_erase.mp hE
     refine ⟨nonempty_of_mem_endposClasses hEin, fun i hi => ?_⟩
     obtain ⟨u, _, rfl⟩ := mem_endposClasses_iff.mp hEin
-    have hi_le : i ≤ w.length := (mem_endpos_iff.mp hi).1
     have hi_ne0 : i ≠ 0 := fun h0 => by
       have hu0 : u = [] := zero_mem_endpos_iff.mp (h0 ▸ hi)
       exact hEne (by rw [hu0])
-    exact Finset.mem_Icc.mpr ⟨by omega, hi_le⟩
+    exact Finset.mem_Icc.mpr ⟨by omega, (mem_endpos_iff.mp hi).1⟩
   have hSnot : S ∉ ℱ' := by
     intro hSin
-    obtain ⟨_, hEin⟩ := Finset.mem_erase.mp hSin
-    obtain ⟨u, _, huS⟩ := mem_endposClasses_iff.mp hEin
-    have h1u : 1 ∈ endpos w u := huS.symm ▸ Finset.mem_Icc.mpr ⟨le_rfl, by omega⟩
-    have hule : u.length ≤ 1 := le_of_mem_endpos h1u
-    have hune : u ≠ [] := fun h0 => by
-      have h0S : 0 ∈ S := huS ▸ (h0 ▸ zero_mem_endpos_iff.mpr rfl)
-      simp [S] at h0S
-    have hu_eq : u = [a] := by
-      cases u with
-      | nil => exact absurd rfl hune
-      | cons c u' =>
-        obtain rfl : u' = [] := List.eq_nil_of_length_eq_zero
-          (by simp only [List.length_cons] at hule; omega)
-        obtain ⟨_, _, _, hc⟩ := mem_endpos_singleton_iff.mp h1u
-        exact congrArg (· :: []) hc.symm
-    have hbm : b ∈ w := List.mem_toFinset.mp hb_mem
-    obtain ⟨j, hj, hjb⟩ := List.mem_iff_getElem.mp hbm
+    obtain ⟨u, _, huS⟩ := mem_endposClasses_iff.mp (Finset.mem_of_mem_erase hSin)
+    have hu_eq : u = [a] := eq_singleton_head_of_one_mem_endpos hw0_pos
+      (huS.symm ▸ Finset.mem_Icc.mpr ⟨le_rfl, by omega⟩) (by rw [huS]; simp [S])
+    obtain ⟨j, hj, hjb⟩ := List.mem_iff_getElem.mp (List.mem_toFinset.mp hb_mem)
     have hj1 : j + 1 ∈ endpos w [a] := hu_eq ▸ huS.symm ▸ Finset.mem_Icc.mpr ⟨by omega, hj⟩
     obtain ⟨_, _, _, hja⟩ := mem_endpos_singleton_iff.mp hj1
     exact hab (hja.symm.trans (by simpa using hjb))
-  -- By part 3 of `laminar_card_bounds`, `{1} ∈ ℱ'`, so `a` occurs only at index `0`.
   have h1_in : ({1} : Finset ℕ) ∈ ℱ' := by
     by_contra hnot
     have h3 := (laminar_card_bounds w.length S hS_card ℱ' hSub
@@ -564,25 +484,12 @@ theorem eq_cons_replicate_of_card_endposState_eq {w : List α} (hw : 3 ≤ w.len
         endpos_laminar (Finset.mem_of_mem_erase hA) (Finset.mem_of_mem_erase hB))).2.2
       (by omega) hSnot ⟨1, Finset.mem_Icc.mpr ⟨le_rfl, by omega⟩, hnot⟩
     omega
-  obtain ⟨_, h1_in'⟩ := Finset.mem_erase.mp h1_in
-  obtain ⟨u₁, _, hu₁⟩ := mem_endposClasses_iff.mp h1_in'
-  have hu₁_eq : u₁ = [a] := by
-    have h1m : 1 ∈ endpos w u₁ := hu₁.symm ▸ Finset.mem_singleton_self 1
-    have hle : u₁.length ≤ 1 := le_of_mem_endpos h1m
-    have hne : u₁ ≠ [] := fun h0 => by
-      have h0m : (0 : ℕ) ∈ ({1} : Finset ℕ) := hu₁ ▸ (h0 ▸ zero_mem_endpos_iff.mpr rfl)
-      simp at h0m
-    cases u₁ with
-    | nil => exact absurd rfl hne
-    | cons c u' =>
-      obtain rfl : u' = [] := List.eq_nil_of_length_eq_zero
-        (by simp only [List.length_cons] at hle; omega)
-      obtain ⟨_, _, _, hc⟩ := mem_endpos_singleton_iff.mp h1m
-      exact congrArg (· :: []) hc.symm
-  have hendpos_a : endpos w [a] = {1} := hu₁_eq ▸ hu₁
-  refine ⟨a, b, hab, ?_⟩
-  refine List.ext_getElem (by simp only [List.length_cons, List.length_replicate]; omega)
-    fun j hj1 hj2 => ?_
+  obtain ⟨u₁, _, hu₁⟩ := mem_endposClasses_iff.mp (Finset.mem_of_mem_erase h1_in)
+  have hendpos_a : endpos w [a] = {1} :=
+    eq_singleton_head_of_one_mem_endpos hw0_pos
+      (hu₁.symm ▸ Finset.mem_singleton_self 1) (by rw [hu₁]; simp) ▸ hu₁
+  refine ⟨a, b, hab, List.ext_getElem
+    (by simp only [List.length_cons, List.length_replicate]; omega) fun j hj1 hj2 => ?_⟩
   cases j with
   | zero => rfl
   | succ k =>
@@ -590,8 +497,7 @@ theorem eq_cons_replicate_of_card_endposState_eq {w : List α} (hw : 3 ≤ w.len
     have hmem : w[k + 1]'hj1 ∈ ({a, b} : Finset α) :=
       htoFinset_eq ▸ List.mem_toFinset.mpr (List.getElem_mem hj1)
     rcases Finset.mem_insert.mp hmem with ha' | hb'
-    · exfalso
-      have hk2 : k + 2 ∈ endpos w [a] :=
+    · have hk2 : k + 2 ∈ endpos w [a] :=
         mem_endpos_singleton_iff.mpr ⟨by omega, hj1, by omega, by simpa using ha'⟩
       rw [hendpos_a, Finset.mem_singleton] at hk2
       omega
@@ -691,6 +597,35 @@ private theorem endpos_cons_replicate_tail {a b : α} (hab : a ≠ b) (m : ℕ) 
     refine ⟨a :: List.replicate (i - 1 - k) b, ?_⟩
     rw [List.cons_append, ← List.replicate_add, show i - 1 - k + k = i - 1 by omega]
 
+/-- On `a :: b^m` (`a ≠ b`, `2 ≤ m`), both `[a, b]` and `[b]` are factors with distinct `endpos`
+sets (`{2}` vs. `Icc 2 (m + 1)`). -/
+private theorem extremal_ab_props {a b : α} (hab : a ≠ b) {m : ℕ} (hm : 2 ≤ m) :
+    let w := a :: List.replicate m b
+    [a, b] <:+: w ∧ [b] <:+: w ∧ endpos w [a, b] ≠ endpos w [b] := by
+  intro w
+  have hrep : List.replicate m b = b :: List.replicate (m - 1) b := by
+    rw [← List.replicate_succ, show m - 1 + 1 = m by omega]
+  refine ⟨⟨[], List.replicate (m - 1) b, by simp [w, hrep]⟩,
+    ⟨[a], List.replicate (m - 1) b, by simp [w, hrep]⟩, fun heq => ?_⟩
+  have h1 : endpos w [a, b] = {2} := by
+    simpa [List.replicate_one] using endpos_cons_replicate_head hab m (k := 1) (by omega)
+  have h2 : endpos w [b] = Finset.Icc 2 (m + 1) := by
+    simpa [List.replicate_one] using endpos_cons_replicate_tail hab m (k := 1) le_rfl (by omega)
+  have h3 : 3 ∈ Finset.Icc 2 (m + 1) := Finset.mem_Icc.mpr ⟨by omega, by omega⟩
+  rw [← h2, ← heq, h1] at h3
+  simp at h3
+
+/-- Distinct suffix intervals `Icc (k + 2) (m + 1)` for `k < m - 1`. -/
+private theorem card_image_Icc_top (m : ℕ) :
+    ((Finset.range (m - 1)).image fun k => Finset.Icc (k + 2) (m + 1)).card = m - 1 := by
+  rw [Finset.card_image_of_injOn, Finset.card_range]
+  intro i hi j hj hij
+  have hi' := Finset.mem_range.mp hi
+  have hj' := Finset.mem_range.mp hj
+  have hc := congrArg Finset.card hij
+  simp only [Nat.card_Icc] at hc
+  omega
+
 /-- **Sharpness of `2 * n - 1` active states**
 (`[BlumerBlumerHausslerEhrenfeuchtChenSeiferas1985]`; `[CrochemoreHancart1997]`, §7):
 for `2 ≤ n` and distinct letters `a ≠ b`, the word `a :: List.replicate (n - 1) b` has length `n`
@@ -702,73 +637,46 @@ theorem card_endposState_extremal {a b : α} (hab : a ≠ b) {n : ℕ} (hn : 2 �
   have hwlen : w.length = n := by
     simp only [w, m, List.length_cons, List.length_replicate]; omega
   apply le_antisymm
-  · calc Fintype.card (EndposState w)
-        ≤ 2 * w.length - 1 := card_endposState_le (by omega)
-      _ = 2 * n - 1 := by rw [hwlen]
+  · exact (card_endposState_le (w := w) (by omega)).trans_eq (by rw [hwlen])
   · rw [card_endposState_eq_card_endposClasses]
     let A : Finset (Finset ℕ) := {Finset.range (n + 1)}
     let B : Finset (Finset ℕ) := (Finset.range n).image fun k => ({k + 1} : Finset ℕ)
-    let C : Finset (Finset ℕ) := (Finset.Icc 1 (m - 1)).image fun k => Finset.Icc (k + 1) n
-    have hA_sub : A ⊆ endposClasses w := by
-      intro E hE
+    let C : Finset (Finset ℕ) := (Finset.range (m - 1)).image fun k => Finset.Icc (k + 2) (m + 1)
+    have hA_sub : A ⊆ endposClasses w := fun E hE => by
       rw [Finset.mem_singleton.mp hE, ← hwlen, ← endpos_nil w]
       exact endpos_mem_endposClasses w List.nil_infix
-    have hB_sub : B ⊆ endposClasses w := by
-      intro E hE
+    have hB_sub : B ⊆ endposClasses w := fun E hE => by
       obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp hE
-      have hkm : k ≤ m := by rw [Finset.mem_range] at hk; omega
-      rw [← endpos_cons_replicate_head hab m hkm]
-      refine endpos_mem_endposClasses w ⟨[], List.replicate (m - k) b, ?_⟩
-      simp [w, show k + (m - k) = m by omega]
-    have hC_sub : C ⊆ endposClasses w := by
-      intro E hE
+      rw [← endpos_cons_replicate_head hab m (by rw [Finset.mem_range] at hk; omega)]
+      exact endpos_mem_endposClasses w ⟨[], List.replicate (m - k) b,
+        by simp [w, show k + (m - k) = m by rw [Finset.mem_range] at hk; omega]⟩
+    have hC_sub : C ⊆ endposClasses w := fun E hE => by
       obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp hE
-      obtain ⟨hk1, hkm⟩ := Finset.mem_Icc.mp hk
-      have hmn : m + 1 = n := by omega
-      rw [← hmn, ← endpos_cons_replicate_tail hab m hk1 (by omega)]
-      refine endpos_mem_endposClasses w ⟨[a], List.replicate (m - k) b, ?_⟩
-      simp [w, show k + (m - k) = m by omega]
-    have hAB : Disjoint A B := by
-      rw [Finset.disjoint_left]
-      intro E hEA hEB
-      rw [Finset.mem_singleton.mp hEA] at hEB
-      obtain ⟨k, _, heq⟩ := Finset.mem_image.mp hEB
-      have h0 : (0 : ℕ) ∈ ({k + 1} : Finset ℕ) := heq ▸ Finset.mem_range.mpr (Nat.succ_pos n)
-      simp at h0
-    have hAC : Disjoint A C := by
-      rw [Finset.disjoint_left]
-      intro E hEA hEC
-      rw [Finset.mem_singleton.mp hEA] at hEC
-      obtain ⟨k, _, heq⟩ := Finset.mem_image.mp hEC
-      have h0 : (0 : ℕ) ∈ Finset.Icc (k + 1) n := heq ▸ Finset.mem_range.mpr (Nat.succ_pos n)
-      simp at h0
-    have hBC : Disjoint B C := by
-      rw [Finset.disjoint_left]
-      intro E hEB hEC
-      obtain ⟨k₁, _, rfl⟩ := Finset.mem_image.mp hEB
+      have hk' := Finset.mem_range.mp hk
+      rw [← endpos_cons_replicate_tail hab m (k := k + 1) (by omega) (by omega)]
+      exact endpos_mem_endposClasses w ⟨[a], List.replicate (m - (k + 1)) b,
+        by simp [w, show k + 1 + (m - (k + 1)) = m by omega]⟩
+    have hBC : Disjoint B C := Finset.disjoint_left.mpr fun E hEB hEC => by
+      obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hEB
       obtain ⟨k₂, hk₂, heq⟩ := Finset.mem_image.mp hEC
-      obtain ⟨_, hk₂_le⟩ := Finset.mem_Icc.mp hk₂
+      have hk₂' := Finset.mem_range.mp hk₂
       have hcard := congrArg Finset.card heq
       rw [Nat.card_Icc, Finset.card_singleton] at hcard
       omega
-    have hA_card : A.card = 1 := Finset.card_singleton _
+    have hA_BC : Disjoint A (B ∪ C) := Finset.disjoint_left.mpr fun E hEA hEBC => by
+      rw [Finset.mem_singleton.mp hEA] at hEBC
+      have h0 : (0 : ℕ) ∈ Finset.range (n + 1) := Finset.mem_range.mpr (Nat.succ_pos n)
+      rcases Finset.mem_union.mp hEBC with hEB | hEC
+      · obtain ⟨_, _, heq⟩ := Finset.mem_image.mp hEB; rw [← heq] at h0; simp at h0
+      · obtain ⟨_, _, heq⟩ := Finset.mem_image.mp hEC; rw [← heq] at h0; simp at h0
     have hB_card : B.card = n := by
-      rw [Finset.card_image_of_injective _ (fun x y h => by simpa using h), Finset.card_range]
-    have hC_card : C.card = n - 2 := by
-      rw [Finset.card_image_of_injOn, Nat.card_Icc]
-      · omega
-      · intro x hx y hy hxy
-        have hx' := Finset.mem_Icc.mp hx
-        have hy' := Finset.mem_Icc.mp hy
-        have hcard := congrArg Finset.card hxy
-        rw [Nat.card_Icc, Nat.card_Icc] at hcard
-        omega
-    have htot : (A ∪ B ∪ C).card = 2 * n - 1 := by
-      rw [Finset.card_union_of_disjoint (Finset.disjoint_union_left.mpr ⟨hAC, hBC⟩),
-        Finset.card_union_of_disjoint hAB, hA_card, hB_card, hC_card]
-      omega
+      rw [Finset.card_image_of_injective _ (fun _ _ h => by simpa using h), Finset.card_range]
+    have hC_card : C.card = m - 1 := card_image_Icc_top m
+    have hA_card : A.card = 1 := Finset.card_singleton _
+    have htot : (A ∪ (B ∪ C)).card = 2 * n - 1 := by
+      finset_card [A, B, C]
     exact htot ▸ Finset.card_le_card
-      (Finset.union_subset (Finset.union_subset hA_sub hB_sub) hC_sub)
+      (Finset.union_subset hA_sub (Finset.union_subset hB_sub hC_sub))
 
 /-! ## Transition upper bound (`≤ 3|w| - 4`) via longest-path spanning tree -/
 
@@ -867,27 +775,15 @@ private theorem edgeSuffix_props {w : List α} {e : EndposState w × α × Endpo
   let m := q.val.max' (nonempty_of_mem_endposClasses q.property)
   have hm_mem : m ∈ q.val := Finset.max'_mem _ _
   have hm_le : m ≤ w.length := (mem_endpos_iff.mp (hend ▸ hm_mem)).1
-  have hsuf : edgeSuffix w (p, a, q) <:+ w := by
-    rw [edgeSuffix, append_isSuffix_iff_mem_endpos]
-    refine ⟨List.drop_suffix m w, ?_⟩
-    rw [List.length_drop, show w.length - (w.length - m) = m by omega, hend]
-    exact hm_mem
-  have hne_nil : edgeSuffix w (p, a, q) ≠ [] := by
-    intro h0
-    have := congrArg List.length h0
-    simp [edgeSuffix] at this
-  have hne_w : edgeSuffix w (p, a, q) ≠ w := by
-    intro hw_eq
-    have hlen := congrArg List.length hw_eq
-    simp only [edgeSuffix, List.length_append, List.length_singleton, List.length_drop] at hlen
-    have hm_eq : (longestWord w p ++ [a]).length = m := by
-      simp only [List.length_append, List.length_singleton]; omega
-    have hq_le : (longestWord w q).length ≤ m :=
-      le_of_mem_endpos ((endpos_longestWord w q).symm ▸ hm_mem)
-    have hlong_eq : longestWord w p ++ [a] = longestWord w q :=
-      eq_longestWord_of_length_eq hend (le_antisymm (length_le_longestWord hend) (by omega))
-    exact hnot ((mem_treeEdges_iff htr).mpr hlong_eq)
-  exact ⟨hsuf, hne_nil, hne_w⟩
+  refine ⟨append_isSuffix_iff_mem_endpos.mpr ⟨List.drop_suffix m w, by
+      rwa [List.length_drop, show w.length - (w.length - m) = m by omega, hend]⟩,
+    by simp [edgeSuffix], fun hw_eq => ?_⟩
+  have hlen := congrArg List.length hw_eq
+  simp only [edgeSuffix, List.length_append, List.length_singleton, List.length_drop] at hlen
+  have hq_le : (longestWord w q).length ≤ m :=
+    le_of_mem_endpos ((endpos_longestWord w q).symm ▸ hm_mem)
+  exact hnot ((mem_treeEdges_iff htr).mpr
+    (eq_longestWord_of_length_eq hend (le_antisymm (length_le_longestWord hend) (by simp; omega))))
 
 private theorem edgeSuffix_injOn (w : List α) :
     Set.InjOn (edgeSuffix w) ((dawgTransitions w \ treeEdges w : Finset _) : Set _) := by
@@ -950,190 +846,102 @@ theorem card_dawgTransitions_le {w : List α} (hw : 3 ≤ w.length) :
   have hS_card : S.card ≤ w.length - 1 :=
     Finset.card_image_le.trans (by rw [Nat.card_Icc]; omega)
   have hmaps : Set.MapsTo (edgeSuffix w)
-      ((dawgTransitions w \ treeEdges w : Finset _) : Set _) (S : Set _) := by
-    intro e he
+      ((dawgTransitions w \ treeEdges w : Finset _) : Set _) (S : Set _) := fun e he => by
     obtain ⟨hsuf, hne_nil, hne_w⟩ := edgeSuffix_props he
-    refine Finset.mem_image.mpr ⟨w.length - (edgeSuffix w e).length, ?_,
-      (List.suffix_iff_eq_drop.mp hsuf).symm⟩
-    have hle := hsuf.length_le
-    have hpos : 0 < (edgeSuffix w e).length := List.length_pos_iff.mpr hne_nil
-    have hlt : (edgeSuffix w e).length < w.length :=
-      lt_of_le_of_ne hle fun h => hne_w (hsuf.eq_of_length h)
-    exact Finset.mem_Icc.mpr ⟨by omega, by omega⟩
-  have hnonTree_le : (dawgTransitions w \ treeEdges w).card ≤ S.card :=
-    Finset.card_le_card_of_injOn (edgeSuffix w) hmaps (edgeSuffix_injOn w)
+    have hpos := List.length_pos_iff.mpr hne_nil
+    have hlt := lt_of_le_of_ne hsuf.length_le fun h => hne_w (hsuf.eq_of_length h)
+    exact Finset.mem_image.mpr ⟨w.length - (edgeSuffix w e).length,
+      Finset.mem_Icc.mpr ⟨by omega, by omega⟩, (List.suffix_iff_eq_drop.mp hsuf).symm⟩
   have hsplit : (dawgTransitions w).card =
       (treeEdges w).card + (dawgTransitions w \ treeEdges w).card := by
-    rw [Finset.card_sdiff_of_subset (treeEdges_subset_dawgTransitions w)]
-    have hle := Finset.card_le_card (treeEdges_subset_dawgTransitions w)
-    omega
-  have hQ_le := card_endposState_le (w := w) (by omega)
-  rcases Nat.lt_or_eq_of_le hQ_le with hQ_lt | hQ_eq
-  · rw [hsplit, card_treeEdges]
+    have := treeEdges_subset_dawgTransitions w
+    finset_card
+  rcases Nat.lt_or_eq_of_le (card_endposState_le (w := w) (by omega)) with hQ_lt | hQ_eq
+  · have := Finset.card_le_card_of_injOn (edgeSuffix w) hmaps (edgeSuffix_injOn w)
+    rw [hsplit, card_treeEdges]
     omega
   · obtain ⟨a, b, hab, hw_eq⟩ := eq_cons_replicate_of_card_endposState_eq hw hQ_eq
-    have hb_in_S : [b] ∈ S := by
-      refine Finset.mem_image.mpr ⟨w.length - 1, Finset.mem_Icc.mpr ⟨by omega, le_rfl⟩, ?_⟩
-      have h1 : w.length - 1 = (w.length - 2) + 1 := by omega
-      rw [h1]
-      conv_lhs => arg 2; rw [hw_eq]
-      rw [List.drop_succ_cons, List.drop_replicate,
-        show w.length - 1 - (w.length - 2) = 1 by omega]
-      rfl
+    have hb_in_S : [b] ∈ S := Finset.mem_image.mpr
+      ⟨w.length - 1, Finset.mem_Icc.mpr ⟨by omega, le_rfl⟩, by
+        rw [show w.length - 1 = (w.length - 2) + 1 by omega]
+        conv_lhs => arg 2; rw [hw_eq]
+        rw [List.drop_succ_cons, List.drop_replicate,
+          show w.length - 1 - (w.length - 2) = 1 by omega]
+        rfl⟩
     have hmaps' : Set.MapsTo (edgeSuffix w)
         ((dawgTransitions w \ treeEdges w : Finset _) : Set _) (S.erase [b] : Set _) := by
-      intro e he
-      refine Finset.mem_erase.mpr ⟨?_, hmaps he⟩
-      intro heq_b
-      obtain ⟨p, c, q⟩ := e
+      intro ⟨p, c, q⟩ he
+      refine Finset.mem_erase.mpr ⟨fun heq_b => ?_, hmaps he⟩
       obtain ⟨htr, hnot⟩ := Finset.mem_sdiff.mp he
-      have hstep := mem_dawgTransitions_iff.mp htr
-      have hend := stepState_eq_some_endpos hstep
+      have hend := stepState_eq_some_endpos (mem_dawgTransitions_iff.mp htr)
       have hlen_b := congrArg List.length heq_b
       simp only [edgeSuffix, List.length_append, List.length_singleton, List.length_drop] at hlen_b
-      have hp_len0 : (longestWord w p).length = 0 := by omega
-      have hp_nil : longestWord w p = [] := List.eq_nil_of_length_eq_zero hp_len0
+      have hp_nil : longestWord w p = [] := List.eq_nil_of_length_eq_zero (by omega)
       have hc_eq : c = b := by
         have hhead := congrArg List.head? heq_b
         simp only [edgeSuffix, hp_nil, List.nil_append, List.singleton_append,
           List.head?_cons, Option.some.injEq] at hhead
         exact hhead
       subst c
-      have hq_end : q.val = endpos w [b] := by
-        rw [← hend, hp_nil, List.nil_append]
+      have hq_end : q.val = endpos w [b] := by rw [← hend, hp_nil, List.nil_append]
       have hq_long : longestWord w q = [b] := by
-        have hq_len : (longestWord w q).length ≤ 1 := by
-          by_contra hge2
-          have h2 : 2 ∈ endpos w (longestWord w q) := by
-            rw [endpos_longestWord, hq_end, hw_eq, ← List.replicate_one,
-              endpos_cons_replicate_tail hab (w.length - 1) le_rfl (by omega)]
-            exact Finset.mem_Icc.mpr ⟨le_rfl, by omega⟩
-          have h3 : 3 ∈ endpos w (longestWord w q) := by
-            rw [endpos_longestWord, hq_end, hw_eq, ← List.replicate_one,
-              endpos_cons_replicate_tail hab (w.length - 1) le_rfl (by omega)]
-            exact Finset.mem_Icc.mpr ⟨by omega, by omega⟩
-          have hlen2 : (longestWord w q).length = 2 := le_antisymm (le_of_mem_endpos h2) (by omega)
-          have ht2 : w.take 2 = [a, b] := by
-            rw [hw_eq]
-            have hm : w.length - 1 = (w.length - 2) + 1 := by omega
-            rw [hm, List.replicate_succ]
-            rfl
-          have ht3 : w.take 3 = [a, b, b] := by
-            rw [hw_eq]
-            have hm : w.length - 1 = 2 + (w.length - 3) := by omega
-            rw [hm, List.replicate_add]
-            rfl
-          have hq_ab : longestWord w q = [a, b] :=
-            ((mem_endpos_iff.mp h2).2.eq_of_length (by rw [ht2, hlen2]; rfl)).trans ht2
-          have hab_suf : [a, b] <:+ [a, b, b] := by
-            simpa only [hq_ab, ht3] using (mem_endpos_iff.mp h3).2
-          obtain ⟨s, hs⟩ := hab_suf
-          cases s with
-          | nil => simp at hs
-          | cons x s' =>
-            cases s' with
-            | nil =>
-              simp only [List.cons_append, List.nil_append, List.cons.injEq] at hs
-              exact hab hs.2.1
-            | cons _ _ =>
-              have := congrArg List.length hs
-              simp only [List.length_append, List.length_cons, List.length_nil] at this
-              omega
+        have h2 : 2 ∈ endpos w (longestWord w q) := by
+          rw [endpos_longestWord, hq_end, hw_eq, ← List.replicate_one,
+            endpos_cons_replicate_tail hab (w.length - 1) le_rfl (by omega)]
+          exact Finset.mem_Icc.mpr ⟨le_rfl, by omega⟩
+        have hle2 : (longestWord w q).length ≤ 2 := le_of_mem_endpos h2
         have hge1 : 1 ≤ (longestWord w q).length := by
           simpa using length_le_longestWord (w := w) (q := q) (u := [b]) hq_end.symm
-        have hlen1 : ([b] : List α).length = (longestWord w q).length := by
-          simp only [List.length_singleton]; omega
-        exact (eq_longestWord_of_length_eq hq_end.symm hlen1).symm
+        rcases Nat.eq_or_lt_of_le hle2 with hlen2 | hlt2
+        · have ht2 : w.take 2 = [a, b] := by
+            rw [hw_eq, show w.length - 1 = (w.length - 2) + 1 by omega, List.replicate_succ]; rfl
+          have hq_ab : longestWord w q = [a, b] :=
+            ((mem_endpos_iff.mp h2).2.eq_of_length (by rw [ht2, hlen2]; rfl)).trans ht2
+          have hne := (extremal_ab_props hab (by omega : 2 ≤ w.length - 1)).2.2
+          rw [← hw_eq] at hne
+          exact absurd (by rw [← hq_ab, endpos_longestWord, hq_end]) hne
+        · exact (eq_longestWord_of_length_eq hq_end.symm (by simp; omega)).symm
       exact hnot ((mem_treeEdges_iff htr).mpr (by rw [hp_nil, List.nil_append, hq_long]))
-    have hnonTree_le' : (dawgTransitions w \ treeEdges w).card ≤ (S.erase [b]).card :=
-      Finset.card_le_card_of_injOn (edgeSuffix w) hmaps' (edgeSuffix_injOn w)
-    have hS_erase : (S.erase [b]).card + 1 = S.card := Finset.card_erase_add_one hb_in_S
+    have hnonTree_le' := Finset.card_le_card_of_injOn (edgeSuffix w) hmaps' (edgeSuffix_injOn w)
+    have hS_erase := Finset.card_erase_add_one hb_in_S
     rw [hsplit, card_treeEdges]
     omega
 
 /-! ## Sharpness of `3 * n - 4` transitions on `a :: b^{n-2} ++ [c]` -/
 
-private theorem endpos_abmc_head {a b c : α} (hab : a ≠ b) (hac : a ≠ c) (m : ℕ)
+/-- Appending a letter distinct from `u`'s last character leaves `endpos w u` unchanged. -/
+private theorem endpos_append_singleton_of_getLast_ne {w u : List α} {c : α}
+    (hu : u ≠ []) (hlast : u.getLast hu ≠ c) :
+    endpos (w ++ [c]) u = endpos w u := by
+  ext i
+  simp only [mem_endpos_iff, List.length_append, List.length_singleton]
+  constructor
+  · rintro ⟨hi, hsuf⟩
+    have hne : i ≠ w.length + 1 := by
+      rintro rfl
+      rw [show w.length + 1 = (w ++ [c]).length by simp, List.take_length] at hsuf
+      have h1 : [u.getLast hu] <:+ w ++ [c] :=
+        List.IsSuffix.trans ⟨u.dropLast, List.dropLast_append_getLast hu⟩ hsuf
+      exact hlast ((List.append_singleton_isSuffix_iff (u := [])).mp h1).2
+    have hle : i ≤ w.length := by omega
+    exact ⟨hle, by rwa [List.take_append_of_le_length hle] at hsuf⟩
+  · rintro ⟨hi, hsuf⟩
+    exact ⟨by omega, by rwa [List.take_append_of_le_length hi]⟩
+
+private theorem endpos_abmc_head {a b c : α} (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) (m : ℕ)
     {k : ℕ} (hk : k ≤ m) :
-    endpos (a :: List.replicate m b ++ [c]) (a :: List.replicate k b) = {k + 1} := by
-  have ha : a ∉ List.replicate m b ++ [c] := fun h =>
-    (List.mem_append.mp h).elim (fun h1 => hab (List.eq_of_mem_replicate h1))
-      (fun h2 => hac (List.mem_singleton.mp h2))
-  have hu : List.replicate k b <+: List.replicate m b ++ [c] :=
-    ⟨List.replicate (m - k) b ++ [c], by
-      rw [← List.append_assoc, ← List.replicate_add, Nat.add_sub_of_le hk]⟩
-  simpa only [List.cons_append, List.length_replicate] using endpos_cons_of_notMem_tail ha hu
+    endpos (a :: List.replicate m b ++ [c]) (a :: List.replicate k b) = {k + 1} :=
+  (endpos_append_singleton_of_getLast_ne (List.cons_ne_nil _ _) fun h =>
+    (List.mem_cons.mp (h ▸ List.getLast_mem _)).elim hac.symm
+      (fun hm => hbc.symm (List.eq_of_mem_replicate hm))).trans
+    (endpos_cons_replicate_head hab m hk)
 
 private theorem endpos_abmc_b {a b c : α} (hab : a ≠ b) (hbc : b ≠ c) (m : ℕ)
     {k : ℕ} (hk1 : 1 ≤ k) (hkm : k ≤ m) :
-    endpos (a :: List.replicate m b ++ [c]) (List.replicate k b) = Finset.Icc (k + 1) (m + 1) := by
-  let w := a :: List.replicate m b ++ [c]
-  ext i
-  rw [mem_endpos_iff, Finset.mem_Icc]
-  constructor
-  · rintro ⟨hi, hsuf⟩
-    have hi_le : i ≤ m + 2 := by simpa [w] using hi
-    have hki : k ≤ i := by
-      have := hsuf.length_le
-      rw [List.length_take_of_le hi, List.length_replicate] at this
-      exact this
-    have hi_ne_top : i ≠ m + 2 := by
-      rintro rfl
-      have htake_full : w.take (m + 2) = w :=
-        List.take_of_length_le (by
-          simp only [w, List.length_append, List.length_cons, List.length_replicate,
-            List.length_nil]; omega)
-      have hlast : [b] <:+ w :=
-        List.IsSuffix.trans
-          ⟨List.replicate (k - 1) b, by rw [← List.replicate_succ', Nat.sub_add_cancel hk1]⟩
-          (htake_full ▸ hsuf)
-      obtain ⟨s, hs⟩ := hlast
-      have hget := congrArg List.getLast? hs
-      rw [List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _), List.getLast?_singleton] at hget
-      have hgetw : w.getLast? = some c := by
-        change ((a :: List.replicate m b) ++ [c]).getLast? = some c
-        rw [List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _), List.getLast?_singleton]
-      rw [hgetw] at hget
-      exact hbc (Option.some.inj hget)
-    refine ⟨?_, by omega⟩
-    by_contra hlt
-    have hik : i = k := by omega
-    subst i
-    have htake : w.take k = a :: List.replicate (k - 1) b := by
-      cases k with
-      | zero => omega
-      | succ r =>
-        change (a :: (List.replicate m b ++ [c])).take (r + 1) = _
-        rw [List.take_succ_cons,
-          List.take_append_of_le_length (by simp only [List.length_replicate]; omega),
-          List.take_replicate, Nat.min_eq_left (by omega)]
-        rfl
-    have heq : List.replicate k b = w.take k :=
-      hsuf.eq_of_length (by rw [List.length_replicate, List.length_take_of_le hi])
-    rw [htake] at heq
-    have h0 := congrArg List.head? heq
-    cases k with
-    | zero => omega
-    | succ r =>
-      simp only [List.replicate_succ, List.head?_cons, Option.some.injEq] at h0
-      exact hab h0.symm
-  · rintro ⟨hk1_le, him⟩
-    have hi_le : i ≤ w.length := by
-      simp only [w, List.length_append, List.length_cons, List.length_replicate,
-        List.length_nil]; omega
-    refine ⟨hi_le, ?_⟩
-    have htake : w.take i = a :: List.replicate (i - 1) b := by
-      cases i with
-      | zero => omega
-      | succ r =>
-        change (a :: (List.replicate m b ++ [c])).take (r + 1) = _
-        rw [List.take_succ_cons,
-          List.take_append_of_le_length (by simp only [List.length_replicate]; omega),
-          List.take_replicate, Nat.min_eq_left (by omega)]
-        rfl
-    rw [htake]
-    refine ⟨a :: List.replicate (i - 1 - k) b, ?_⟩
-    rw [List.cons_append, ← List.replicate_add, show i - 1 - k + k = i - 1 by omega]
+    endpos (a :: List.replicate m b ++ [c]) (List.replicate k b) = Finset.Icc (k + 1) (m + 1) :=
+  (endpos_append_singleton_of_getLast_ne (List.ne_nil_of_length_pos (by simp; omega)) fun h =>
+    hbc.symm (List.eq_of_mem_replicate (h ▸ List.getLast_mem _))).trans
+    (endpos_cons_replicate_tail hab m hk1 hkm)
 
 private def dawgEdgeKeys (w : List α) : Finset (Finset ℕ × α) :=
   (dawgTransitions w).image fun e => (e.1.val, e.2.1)
@@ -1159,83 +967,47 @@ private theorem mem_dawgEdgeKeys_of_eq {w u : List α} {E : Finset ℕ} {x : α}
   hE ▸ mem_dawgEdgeKeys_of_isInfix hux
 
 private def abmcEdgeKeys (a b c : α) (m : ℕ) : Finset (Finset ℕ × α) :=
-  {(Finset.range (m + 3), a), (Finset.range (m + 3), b), (Finset.range (m + 3), c)} ∪
-  ((Finset.range m).image fun k => (({k + 1} : Finset ℕ), b)) ∪
-  {(({m + 1} : Finset ℕ), c)} ∪
-  ((Finset.range (m - 1)).image fun k => (Finset.Icc (k + 1 + 1) (m + 1), b)) ∪
-  ((Finset.range (m - 1)).image fun k => (Finset.Icc (k + 1 + 1) (m + 1), c))
+  ({Finset.range (m + 3)} ×ˢ ({a, b, c} : Finset α)) ∪
+  ((((Finset.range m).image fun k => (({k + 1} : Finset ℕ), b)) ∪ {(({m + 1} : Finset ℕ), c)}) ∪
+    (((Finset.range (m - 1)).image fun k => Finset.Icc (k + 2) (m + 1)) ×ˢ ({b, c} : Finset α)))
 
 private theorem card_abmcEdgeKeys {a b c : α} (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c)
     {m : ℕ} (hm : 1 ≤ m) :
     (abmcEdgeKeys a b c m).card = 3 * m + 2 := by
-  let K₁ : Finset (Finset ℕ × α) :=
-    {(Finset.range (m + 3), a), (Finset.range (m + 3), b), (Finset.range (m + 3), c)}
-  let K₂ : Finset (Finset ℕ × α) := (Finset.range m).image fun k => (({k + 1} : Finset ℕ), b)
-  let K₃ : Finset (Finset ℕ × α) := {(({m + 1} : Finset ℕ), c)}
-  let KI (x : α) : Finset (Finset ℕ × α) :=
-    (Finset.range (m - 1)).image fun k => (Finset.Icc (k + 1 + 1) (m + 1), x)
-  have hK₁ : K₁.card = 3 := by
-    rw [Finset.card_insert_of_notMem, Finset.card_pair]
-    · simp [hbc]
-    · simp [hab, hac]
-  have hK₂ : K₂.card = m := by
-    rw [Finset.card_image_of_injective _ (fun x y h => by simpa using h), Finset.card_range]
-  have hK₃ : K₃.card = 1 := Finset.card_singleton _
-  have hKI (x : α) : (KI x).card = m - 1 := by
-    rw [Finset.card_image_of_injOn, Finset.card_range]
-    intro i hi j hj hij
-    have hi' := Finset.mem_range.mp hi
-    have hj' := Finset.mem_range.mp hj
-    have hc := congrArg (fun p : Finset ℕ × α => p.1.card) hij
-    simp only [Nat.card_Icc] at hc
-    omega
-  have zero_K₁ : ∀ p ∈ K₁, (0 : ℕ) ∈ p.1 := by
-    intro p hp
-    simp only [K₁, Finset.mem_insert, Finset.mem_singleton] at hp
-    rcases hp with rfl | rfl | rfl <;> exact Finset.mem_range.mpr (Nat.succ_pos (m + 2))
-  have card_K₂ : ∀ p ∈ K₂, (0 : ℕ) ∉ p.1 ∧ p.1.card = 1 := by
-    rintro p hp
-    obtain ⟨k, _, rfl⟩ := Finset.mem_image.mp hp
-    exact ⟨by simp, Finset.card_singleton _⟩
-  have card_K₃ : ∀ p ∈ K₃, (0 : ℕ) ∉ p.1 ∧ p.1.card = 1 := by
-    rintro p hp
-    rw [Finset.mem_singleton.mp hp]
-    exact ⟨by simp, Finset.card_singleton _⟩
-  have card_KI (x : α) : ∀ p ∈ KI x, (0 : ℕ) ∉ p.1 ∧ 2 ≤ p.1.card := by
-    rintro p hp
-    obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp hp
+  let G₀ : Finset (Finset ℕ × α) := {Finset.range (m + 3)} ×ˢ ({a, b, c} : Finset α)
+  let G₁b : Finset (Finset ℕ × α) := (Finset.range m).image fun k => (({k + 1} : Finset ℕ), b)
+  let G₁ : Finset (Finset ℕ × α) := G₁b ∪ {(({m + 1} : Finset ℕ), c)}
+  let G₂ : Finset (Finset ℕ × α) :=
+    ((Finset.range (m - 1)).image fun k => Finset.Icc (k + 2) (m + 1)) ×ˢ ({b, c} : Finset α)
+  have hG₀ : G₀.card = 3 := by
+    rw [Finset.card_product, Finset.card_singleton,
+      Finset.card_insert_of_notMem (by simp [hab, hac]), Finset.card_pair hbc]
+  have hG₁ : G₁.card = m + 1 := by
+    have hd : Disjoint G₁b {(({m + 1} : Finset ℕ), c)} := Finset.disjoint_left.mpr fun p h1 h2 => by
+      obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp h1
+      exact hbc (Prod.mk.inj (Finset.mem_singleton.mp h2)).2
+    rw [Finset.card_union_of_disjoint hd, Finset.card_singleton,
+      Finset.card_image_of_injective _ (fun _ _ h => by simpa using h), Finset.card_range]
+  have hG₂ : G₂.card = (m - 1) * 2 := by
+    rw [Finset.card_product, card_image_Icc_top m, Finset.card_pair hbc]
+  have hG₁_prop : ∀ p ∈ G₁, (0 : ℕ) ∉ p.1 ∧ p.1.card = 1 := fun p hp => by
+    rcases Finset.mem_union.mp hp with h | h
+    · obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp h; exact ⟨by simp, Finset.card_singleton _⟩
+    · rw [Finset.mem_singleton.mp h]; exact ⟨by simp, Finset.card_singleton _⟩
+  have hG₂_prop : ∀ p ∈ G₂, (0 : ℕ) ∉ p.1 ∧ 2 ≤ p.1.card := fun p hp => by
+    obtain ⟨k, hk, heq⟩ := Finset.mem_image.mp (Finset.mem_product.mp hp).1
     have hk' := Finset.mem_range.mp hk
-    refine ⟨by simp, ?_⟩
-    simp only [Nat.card_Icc]
-    omega
-  have disj_zero {A : Finset (Finset ℕ × α)} (hA : ∀ p ∈ A, (0 : ℕ) ∉ p.1) : Disjoint K₁ A :=
-    Finset.disjoint_left.mpr fun p h1 h2 => hA p h2 (zero_K₁ p h1)
-  have disj_card {A B : Finset (Finset ℕ × α)}
-      (hA : ∀ p ∈ A, p.1.card = 1) (hB : ∀ p ∈ B, 2 ≤ p.1.card) : Disjoint A B :=
-    Finset.disjoint_left.mpr fun p h1 h2 => absurd (hA p h1 ▸ hB p h2) (by decide)
-  have d23 : Disjoint K₂ K₃ := Finset.disjoint_left.mpr fun p h2 h3 => by
-    obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp h2
-    exact hbc (Prod.mk.inj (Finset.mem_singleton.mp h3)).2
-  have d45 : Disjoint (KI b) (KI c) := Finset.disjoint_left.mpr fun p h4 h5 => by
-    obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp h4
-    obtain ⟨_, _, heq⟩ := Finset.mem_image.mp h5
-    exact hbc (Prod.mk.inj heq).2.symm
-  change (K₁ ∪ K₂ ∪ K₃ ∪ KI b ∪ KI c).card = _
-  rw [Finset.card_union_of_disjoint
-      (Finset.disjoint_union_left.mpr ⟨Finset.disjoint_union_left.mpr
-        ⟨Finset.disjoint_union_left.mpr ⟨disj_zero fun p hp => (card_KI c p hp).1,
-          disj_card (fun p hp => (card_K₂ p hp).2) (fun p hp => (card_KI c p hp).2)⟩,
-          disj_card (fun p hp => (card_K₃ p hp).2) (fun p hp => (card_KI c p hp).2)⟩, d45⟩),
-    Finset.card_union_of_disjoint
-      (Finset.disjoint_union_left.mpr ⟨Finset.disjoint_union_left.mpr
-        ⟨disj_zero fun p hp => (card_KI b p hp).1,
-          disj_card (fun p hp => (card_K₂ p hp).2) (fun p hp => (card_KI b p hp).2)⟩,
-        disj_card (fun p hp => (card_K₃ p hp).2) (fun p hp => (card_KI b p hp).2)⟩),
-    Finset.card_union_of_disjoint
-      (Finset.disjoint_union_left.mpr ⟨disj_zero fun p hp => (card_K₃ p hp).1, d23⟩),
-    Finset.card_union_of_disjoint (disj_zero fun p hp => (card_K₂ p hp).1),
-    hK₁, hK₂, hK₃, hKI b, hKI c]
-  omega
+    rw [← heq]
+    exact ⟨by simp, by simp only [Nat.card_Icc]; omega⟩
+  have d12 : Disjoint G₁ G₂ := Finset.disjoint_left.mpr fun p h1 h2 =>
+    absurd ((hG₁_prop p h1).2 ▸ (hG₂_prop p h2).2) (by decide)
+  have d0 : Disjoint G₀ (G₁ ∪ G₂) := Finset.disjoint_left.mpr fun p h0 h12 => by
+    have hz : (0 : ℕ) ∈ p.1 :=
+      (Finset.mem_singleton.mp (Finset.mem_product.mp h0).1) ▸ Finset.mem_range.mpr (Nat.succ_pos _)
+    exact (Finset.mem_union.mp h12).elim (fun h1 => (hG₁_prop p h1).1 hz)
+      (fun h2 => (hG₂_prop p h2).1 hz)
+  change (G₀ ∪ (G₁ ∪ G₂)).card = _
+  finset_card [G₀, G₁, G₂]
 
 /-- **Sharpness of `3 * n - 4` active transitions**
 (`[BlumerBlumerHausslerEhrenfeuchtChenSeiferas1985]`; `[CrochemoreHancart1997]`, §7):
@@ -1247,57 +1019,51 @@ theorem card_dawgTransitions_extremal {a b c : α} (hab : a ≠ b) (hac : a ≠ 
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 2 := ⟨n - 2, by omega⟩
   rw [Nat.add_sub_cancel]
   have hm1 : 1 ≤ m := by omega
-  have hwlen : (a :: List.replicate m b ++ [c]).length = m + 2 := by
-    simp only [List.length_append, List.length_cons, List.length_replicate, List.length_nil]
+  have hwlen : (a :: List.replicate m b ++ [c]).length = m + 2 := by simp
   apply le_antisymm
-  · calc (dawgTransitions (a :: List.replicate m b ++ [c])).card
-        ≤ 3 * (a :: List.replicate m b ++ [c]).length - 4 := card_dawgTransitions_le (by omega)
-      _ = 3 * (m + 2) - 4 := by rw [hwlen]
+  · exact (card_dawgTransitions_le (by omega)).trans_eq (by rw [hwlen])
   · have hnil : endpos (a :: List.replicate m b ++ [c]) [] = Finset.range (m + 3) := by
       rw [endpos_nil, hwlen]
     have hK_sub : abmcEdgeKeys a b c m ⊆ dawgEdgeKeys (a :: List.replicate m b ++ [c]) := by
       unfold abmcEdgeKeys
-      refine Finset.union_subset (Finset.union_subset (Finset.union_subset
-        (Finset.union_subset ?_ ?_) ?_) ?_) ?_
-      · intro key hkey
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hkey
-        rcases hkey with rfl | rfl | rfl
-        · exact mem_dawgEdgeKeys_of_eq hnil ⟨[], List.replicate m b ++ [c], rfl⟩
-        · refine mem_dawgEdgeKeys_of_eq hnil ⟨[a], List.replicate (m - 1) b ++ [c], ?_⟩
-          simp only [List.nil_append, List.cons_append, List.cons.injEq, true_and]
-          rw [← List.cons_append, ← List.replicate_succ, Nat.sub_add_cancel hm1]
-        · exact mem_dawgEdgeKeys_of_eq hnil
-            ⟨a :: List.replicate m b, [], by simp only [List.nil_append, List.append_nil]⟩
+      refine Finset.union_subset ?_ (Finset.union_subset (Finset.union_subset ?_ ?_) ?_)
+      · intro ⟨E, x⟩ hkey
+        simp only [Finset.mem_product, Finset.mem_singleton, Finset.mem_insert] at hkey
+        rcases hkey with ⟨rfl, h | h | h⟩
+        · subst x
+          exact mem_dawgEdgeKeys_of_eq hnil ⟨[], List.replicate m b ++ [c], rfl⟩
+        · subst x
+          exact mem_dawgEdgeKeys_of_eq hnil ⟨[a], List.replicate (m - 1) b ++ [c], by
+            simp only [List.nil_append, List.cons_append, List.cons.injEq, true_and]
+            rw [← List.cons_append, ← List.replicate_succ, Nat.sub_add_cancel hm1]⟩
+        · subst x
+          exact mem_dawgEdgeKeys_of_eq hnil ⟨a :: List.replicate m b, [], by simp⟩
       · intro key hkey
         obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp hkey
         have hk' := Finset.mem_range.mp hk
-        refine mem_dawgEdgeKeys_of_eq (endpos_abmc_head hab hac m (by omega : k ≤ m))
-          ⟨[], List.replicate (m - (k + 1)) b ++ [c], ?_⟩
-        simp only [List.nil_append, List.cons_append, List.cons.injEq, true_and]
-        rw [← List.replicate_succ', ← List.append_assoc, ← List.replicate_add,
-          show k + 1 + (m - (k + 1)) = m by omega]
+        exact mem_dawgEdgeKeys_of_eq (endpos_abmc_head hab hac hbc m (by omega : k ≤ m))
+          ⟨[], List.replicate (m - (k + 1)) b ++ [c], by
+            simp [← List.replicate_succ', ← List.append_assoc,
+              show k + 1 + (m - (k + 1)) = m by omega]⟩
       · intro key hkey
         rw [Finset.mem_singleton.mp hkey]
-        exact mem_dawgEdgeKeys_of_eq (endpos_abmc_head hab hac m le_rfl)
-          ⟨[], [], by simp only [List.nil_append, List.append_nil]⟩
-      · intro key hkey
-        obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp hkey
+        exact mem_dawgEdgeKeys_of_eq (endpos_abmc_head hab hac hbc m le_rfl) ⟨[], [], by simp⟩
+      · intro ⟨E, x⟩ hkey
+        obtain ⟨hE, hx⟩ := Finset.mem_product.mp hkey
+        obtain ⟨k, hk, heq⟩ := Finset.mem_image.mp hE
         have hk' := Finset.mem_range.mp hk
-        refine mem_dawgEdgeKeys_of_eq
-          (endpos_abmc_b hab hbc m (by omega : 1 ≤ k + 1) (by omega : k + 1 ≤ m))
-          ⟨[a], List.replicate (m - (k + 2)) b ++ [c], ?_⟩
-        simp only [List.cons_append, List.nil_append, List.cons.injEq, true_and]
-        rw [← List.replicate_succ', ← List.append_assoc, ← List.replicate_add,
-          show k + 1 + 1 + (m - (k + 2)) = m by omega]
-      · intro key hkey
-        obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp hkey
-        have hk' := Finset.mem_range.mp hk
-        refine mem_dawgEdgeKeys_of_eq
-          (endpos_abmc_b hab hbc m (by omega : 1 ≤ k + 1) (by omega : k + 1 ≤ m))
-          ⟨a :: List.replicate (m - (k + 1)) b, [], ?_⟩
-        simp only [List.cons_append, List.append_nil, List.cons.injEq, true_and]
-        rw [← List.append_assoc, ← List.replicate_add,
-          show m - (k + 1) + (k + 1) = m by omega]
+        have hend := endpos_abmc_b hab hbc m (by omega : 1 ≤ k + 1) (by omega : k + 1 ≤ m)
+        dsimp only at heq hx
+        rw [← heq]
+        rcases Finset.mem_insert.mp hx with hxb | hx'
+        · subst x
+          exact mem_dawgEdgeKeys_of_eq hend ⟨[a], List.replicate (m - (k + 2)) b ++ [c], by
+            simp [← List.replicate_succ', ← List.append_assoc,
+              show k + 1 + 1 + (m - (k + 2)) = m by omega]⟩
+        · have hxc := Finset.mem_singleton.mp hx'
+          subst x
+          exact mem_dawgEdgeKeys_of_eq hend ⟨a :: List.replicate (m - (k + 1)) b, [], by
+            simp [← List.append_assoc, show m - (k + 1) + (k + 1) = m by omega]⟩
     calc 3 * (m + 2) - 4 = 3 * m + 2 := by omega
       _ = (abmcEdgeKeys a b c m).card := (card_abmcEdgeKeys hab hac hbc hm1).symm
       _ ≤ (dawgEdgeKeys (a :: List.replicate m b ++ [c])).card := Finset.card_le_card hK_sub
@@ -1413,12 +1179,8 @@ for `3 ≤ n` and `a ≠ b`, `[a, b]` and `[b]` have distinct `endpos` sets in `
 identical right factor contexts, so `factorDFA` is not reduced. -/
 theorem factorDFA_not_isReduced_extremal {a b : α} (hab : a ≠ b) {n : ℕ} (hn : 3 ≤ n) :
     ¬ (factorDFA (a :: List.replicate (n - 1) b)).IsReduced := by
-  let m := n - 1
-  let w := a :: List.replicate m b
-  have hab_inf : [a, b] <:+: w := ⟨[], List.replicate (m - 1) b, by
-    simp [w, ← List.replicate_succ, show m - 1 + 1 = m by omega]⟩
-  have hb_inf : [b] <:+: w := ⟨[a], List.replicate (m - 1) b, by
-    simp [w, ← List.replicate_succ, show m - 1 + 1 = m by omega]⟩
+  obtain ⟨hab_inf, hb_inf, hend_ne⟩ := extremal_ab_props hab (by omega : 2 ≤ n - 1)
+  set w := a :: List.replicate (n - 1) b
   intro hRed
   have heq_acc : (factorDFA w).acceptsFrom ((factorDFA w).eval [a, b]) =
       (factorDFA w).acceptsFrom ((factorDFA w).eval [b]) := by
@@ -1433,70 +1195,36 @@ theorem factorDFA_not_isReduced_extremal {a b : α} (hab : a ≠ b) {n : ℕ} (h
   have heval_eq := hRed _ _ heq_acc
   rw [eval_factorDFA, eval_factorDFA, eval_suffixDFA, eval_suffixDFA] at heval_eq
   simp only [hab_inf, hb_inf, ↓reduceDIte] at heval_eq
-  have hend_eq : endpos w [a, b] = endpos w [b] := congrArg Subtype.val (Option.some.inj heval_eq)
-  have h1 : endpos w [a, b] = {2} := by
-    simpa [List.replicate_one] using endpos_cons_replicate_head hab m (k := 1) (by omega)
-  have h2 : endpos w [b] = Finset.Icc 2 (m + 1) := by
-    simpa [List.replicate_one] using endpos_cons_replicate_tail hab m (k := 1) le_rfl (by omega)
-  rw [h1, h2] at hend_eq
-  have h3 : 3 ∈ Finset.Icc 2 (m + 1) := Finset.mem_Icc.mpr ⟨by omega, by omega⟩
-  rw [← hend_eq] at h3
-  simp at h3
+  exact hend_ne (congrArg Subtype.val (Option.some.inj heval_eq))
 
 /-- **Minimal factor automaton state bound**
 (`[BlumerBlumerHausslerEhrenfeuchtChenSeiferas1985]`; `[CrochemoreHancart1997]`, §7):
-for every word `w` of length `≥ 3`, the minimal factor automaton has at most `2 * |w| - 2` active
-(non-sink) states. -/
+for every word `w` of length `≥ 3`, the active Myhill–Nerode right-factor classes `factorClasses w`
+satisfy `(factorClasses w).card ≤ 2 * |w| - 2`. -/
 theorem card_factorClasses_le {w : List α} (hw : 3 ≤ w.length) :
     (factorClasses w).card ≤ 2 * w.length - 2 := by
   let φ : EndposState w → Finset (List α) := fun q => factorRightContext w (longestWord w q)
   have himg : factorClasses w = Finset.univ.image φ := by
     ext C
     simp only [factorClasses, Finset.mem_image, List.mem_factors, Finset.mem_univ, true_and, φ]
-    constructor
-    · rintro ⟨u, hu, rfl⟩
-      let q : EndposState w := ⟨endpos w u, endpos_mem_endposClasses w hu⟩
-      exact ⟨q, factorRightContext_eq_of_endpos_eq (endpos_longestWord w q)⟩
-    · rintro ⟨q, rfl⟩
-      exact ⟨longestWord w q, longestWord_isInfix w q, rfl⟩
+    exact ⟨fun ⟨u, hu, hC⟩ => ⟨⟨endpos w u, endpos_mem_endposClasses w hu⟩,
+        (factorRightContext_eq_of_endpos_eq (endpos_longestWord w _)).trans hC⟩,
+      fun ⟨q, hC⟩ => ⟨longestWord w q, longestWord_isInfix w q, hC⟩⟩
   have hle_Q : (factorClasses w).card ≤ Fintype.card (EndposState w) := by
     rw [himg, ← Finset.card_univ]
     exact Finset.card_image_le
-  have hQ_le := card_endposState_le (w := w) (by omega)
-  rcases Nat.lt_or_eq_of_le hQ_le with hQ_lt | hQ_eq
+  rcases Nat.lt_or_eq_of_le (card_endposState_le (w := w) (by omega)) with hQ_lt | hQ_eq
   · omega
   · obtain ⟨a, b, hab, hw_eq⟩ := eq_cons_replicate_of_card_endposState_eq hw hQ_eq
-    have hm : 2 ≤ w.length - 1 := by omega
-    have hab_inf : [a, b] <:+: w := by
-      rw [hw_eq]
-      exact ⟨[], List.replicate (w.length - 2) b, by
-        simp [← List.replicate_succ, show w.length - 2 + 1 = w.length - 1 by omega]⟩
-    have hb_inf : [b] <:+: w := by
-      rw [hw_eq]
-      exact ⟨[a], List.replicate (w.length - 2) b, by
-        simp [← List.replicate_succ, show w.length - 2 + 1 = w.length - 1 by omega]⟩
+    obtain ⟨hab_inf, hb_inf, hend_ne⟩ := extremal_ab_props hab (by omega : 2 ≤ w.length - 1)
+    rw [← hw_eq] at hab_inf hb_inf hend_ne
     let q₁ : EndposState w := ⟨endpos w [a, b], endpos_mem_endposClasses w hab_inf⟩
     let q₂ : EndposState w := ⟨endpos w [b], endpos_mem_endposClasses w hb_inf⟩
-    have hq_ne : q₁ ≠ q₂ := by
-      intro h
-      have he := congrArg Subtype.val h
-      change endpos w [a, b] = endpos w [b] at he
-      rw [hw_eq] at he
-      have h1 : endpos (a :: List.replicate (w.length - 1) b) [a, b] = {2} := by
-        simpa [List.replicate_one] using
-          endpos_cons_replicate_head hab (w.length - 1) (k := 1) (by omega)
-      have h2 : endpos (a :: List.replicate (w.length - 1) b) [b] = Finset.Icc 2 w.length := by
-        have := endpos_cons_replicate_tail hab (w.length - 1) (k := 1) le_rfl (by omega)
-        simpa [List.replicate_one, show w.length - 1 + 1 = w.length by omega] using this
-      rw [h1, h2] at he
-      have h3 : 3 ∈ Finset.Icc 2 w.length := Finset.mem_Icc.mpr ⟨by omega, by omega⟩
-      rw [← he] at h3
-      simp at h3
+    have hq_ne : q₁ ≠ q₂ := fun h => hend_ne (congrArg Subtype.val h)
     have hφ_eq : φ q₁ = φ q₂ := by
       dsimp only [φ]
       rw [factorRightContext_eq_of_endpos_eq (endpos_longestWord w q₁),
-        factorRightContext_eq_of_endpos_eq (endpos_longestWord w q₂)]
-      rw [hw_eq]
+        factorRightContext_eq_of_endpos_eq (endpos_longestWord w q₂), hw_eq]
       exact factorRightContext_ab_eq_b hab w.length
     have himg_erase : Finset.univ.image φ = (Finset.univ.erase q₁).image φ := by
       ext C
