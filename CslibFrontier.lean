@@ -4059,6 +4059,7 @@ public import CslibFrontier.Algorithms.Lean.BellmanFord.Basic
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Counting
 public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.NaturalProperty
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
+public import CslibFrontier.Computability.WordRAM.AddressSpace.ClockedDist
 public import CslibFrontier.Logics.SecondOrder.WordMSO.Separation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram
 public import CslibFrontier.Computability.QueryComplexity.Randomized.Nisan
@@ -6448,6 +6449,7 @@ public import CslibFrontier.Computability.Circuit.Linear.FourierBlock
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Connectivity
 public import CslibFrontier.GameTheory.LoadBalancing.PurePoA
 public import CslibFrontier.Computability.Communication.DistinctRows
+public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeDist
 public import CslibFrontier.Computability.Automata.MPDA.EmptinessComplete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridge
 public import CslibFrontier.Foundations.Data.Polynomial.FiniteDifference
