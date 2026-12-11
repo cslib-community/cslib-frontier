@@ -6,9 +6,9 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ImaginaryAxisLogIntegral
 public import CslibFrontier.Languages.Electrical.PortImmittance
-public import Mathlib.MeasureTheory.Integral.IntegralEqImproper
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ImaginaryAxisLogIntegral
+import Mathlib.MeasureTheory.Integral.IntegralEqImproper
 import Mathlib.Topology.Algebra.Order.Polynomial
 
 /-!
@@ -20,15 +20,19 @@ Bode's limit on broadband matching (#11354, milestone 2). Let `W(s) = a s + G(s)
 
   `∫₀^∞ log (1 / |ρ(iω)|) dω ≤ π / a`,
 
-and the integrand is integrable on `(0, ∞)` (`BodeFano.integral_log_le`).
+and the integrand is integrable on `(0, ∞)` (`BodeFano.integral_returnLoss_le`).
 
-* **Parallel `R–C` load** (`Immittance.PositiveReal.integral_log_parallelRC_le`): a resistor `R`
-  in parallel with a capacitor `C`, driven through the rest of the circuit with positive-real
-  admittance `Y'`. With `Z = 1 / (sC + Y')` and `ρ = (R - Z) / (R + Z)`, the bound is `π / (RC)`
-  ([Bode 1945, §16.3, pp. 363–367][Bode1945]; [Pozar 2012, §5.9, Eq. (5.79)][Pozar2012]).
-  Here `W = R (sC + Y')`.
-* **Series `R–L` load** (`Immittance.PositiveReal.integral_log_seriesRL_le`): `Z = sL + Z'` with
-  `Z'` positive real and `ρ = (Z - R) / (Z + R)` give `π R / L`. Here `W = Z / R`.
+* **Parallel `R–C` load** (`Immittance.PositiveReal.integral_returnLoss_parallelRC_le`): a
+  resistor `R` in parallel with a capacitor `C`, driven through the rest of the circuit with
+  positive-real admittance `Y'`. With `Z = 1 / (sC + Y')` and `ρ = (R - Z) / (R + Z)`, the bound
+  is `π / (RC)` ([Bode 1945, §16.3, pp. 363–367][Bode1945], where `ρ` is this reflection
+  coefficient between `R` and `Z`). Here `W = R (sC + Y')`. [Pozar 2012, §5.9, Eq.
+  (5.79)][Pozar2012] states the same bound for the reflection coefficient `Γ` at the source of a
+  lossless matching network; the link `|ρ(iω)| = |Γ(iω)|` (Bode's Eq. (16-8)) is #11354 milestone 1
+  and is not proved here.
+* **Series `R–L` load** (`Immittance.PositiveReal.integral_returnLoss_seriesRL_le`):
+  `Z = sL + Z'` with `Z'` positive real and `ρ = (Z - R) / (Z + R)` give `π R / L`. Here
+  `W = Z / R`.
 
 ## Proof
 
@@ -45,7 +49,7 @@ integrability on `(0, ∞)` and halves the symmetric integral.
 
 The equality form of Bode (the integral equals `π / a` minus `π Σ Re zⱼ` over the zeros `zⱼ` of `ρ`
 in `Re s > 0`, when `G` has no pole at infinity) is the slack in
-`Polynomial.sum_abs_re_roots_sub_le` and is not stated here.
+`Polynomial.sum_abs_re_roots_sub_le` and is not stated here (#11354).
 
 ## Representations
 
@@ -55,7 +59,7 @@ that vanishes in `Re s > 0` must be reduced first. Common factors elsewhere are 
 circuit for the rest of the circuit is the admittance `Y' = 0`.
 -/
 
-@[expose] public section
+public section
 
 open Real Filter Topology MeasureTheory Polynomial Set intervalIntegral
 open Complex (I)
@@ -68,7 +72,7 @@ variable {a : ℝ} {n d : ℝ[X]}
 
 /-- Positive realness of `n / d`, asked of this representation: `d` has no zero and `Re (n / d)`
 is nonnegative in the open right half-plane. -/
-def PositiveRealPair (n d : ℝ[X]) : Prop :=
+@[expose] def PositiveRealPair (n d : ℝ[X]) : Prop :=
   ∀ s : ℂ, 0 < s.re → aeval s d ≠ 0 ∧ 0 ≤ (aeval s n / aeval s d).re
 
 private theorem ne_zero_of_pr (hpr : PositiveRealPair n d) : d ≠ 0 := fun h =>
@@ -278,7 +282,7 @@ private theorem integral_symm (ha : 0 < a) (hpr : PositiveRealPair n d) (T : ℝ
 
 /-- `log (1 / |ρ(iω)|)`, the return loss in nepers of a reflection coefficient `ρ` at the angular
 frequency `ω`. -/
-noncomputable def returnLoss (ρ : ℂ → ℂ) (ω : ℝ) : ℝ :=
+@[expose] noncomputable def returnLoss (ρ : ℂ → ℂ) (ω : ℝ) : ℝ :=
   Real.log (1 / ‖ρ ((ω : ℂ) * I)‖)
 
 private theorem returnLoss_eq {ω : ℝ} (hD : (d.map (algebraMap ℝ ℂ)).eval ((ω : ℂ) * I) ≠ 0)
@@ -334,7 +338,7 @@ end BodeFano
 
 /-- A one-port immittance is **positive real** in this representation: its denominator has no
 zero and its real part is nonnegative in the open right half-plane `Re s > 0`. -/
-def Immittance.PositiveReal (F : Immittance) : Prop :=
+@[expose] def Immittance.PositiveReal (F : Immittance) : Prop :=
   ∀ s : ℂ, 0 < s.re → aeval s (ofCoeffList F.den) ≠ 0 ∧ 0 ≤ (F.eval s).re
 
 namespace Immittance
@@ -366,8 +370,8 @@ circuit). With `Z = 1 / (sC + Y')` the impedance seen by `R` and `ρ = (R - Z) /
 
   `∫₀^∞ log (1 / |ρ(iω)|) dω ≤ π / (RC)`,
 
-and the integrand is integrable (Bode 1945, §16.3, Eqs. (16-12)–(16-13); Pozar, 4th ed.,
-Eq. (5.79)). This is milestone 2 of #11354 for the parallel load. -/
+and the integrand is integrable (Bode 1945, §16.3, Eqs. (16-12)–(16-13), for this `ρ`). This is
+milestone 2 of #11354 for the parallel load. -/
 theorem PositiveReal.integral_returnLoss_parallelRC_le {Y : Immittance} (hY : Y.PositiveReal)
     {R C : ℝ} (hR : 0 < R) (hC : 0 < C) :
     IntegrableOn (BodeFano.returnLoss fun s =>
@@ -413,6 +417,16 @@ theorem PositiveReal.integral_returnLoss_seriesRL_le {Z : Immittance} (hZ : Z.Po
       div_sub_one hR', div_add_one hR', div_div_div_cancel_right₀ hR']
   rw [he, ← div_div_eq_mul_div]
   exact h
+
+/-- An open circuit, `Y' = 0`, is positive real. -/
+private example : (⟨[], [1]⟩ : Immittance).PositiveReal := fun s _ => by
+  simp [eval_def, ofCoeffList_cons, ofCoeffList_nil]
+
+/-- A negative conductance, `Y' = -1`, is not positive real. -/
+private example : ¬ (⟨[-1], [1]⟩ : Immittance).PositiveReal := fun h => by
+  have := (h 1 (by simp)).2
+  simp [eval_def, ofCoeffList_cons, ofCoeffList_nil] at this
+  norm_num at this
 
 /-- The conductance `Y' = 1` (a matched resistive source behind the load) is positive real, and
 the parallel `R–C` bound applies to it. -/
