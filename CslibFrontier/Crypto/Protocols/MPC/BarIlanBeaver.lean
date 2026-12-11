@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 public import CslibFrontier.Crypto.Protocols.MPC.Composition
-public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridGame
 public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Foundations.Data.Fin.NeZero
@@ -85,11 +84,8 @@ with shared multiplication:
   view-and-output equality between `idealJoint` and `realJoint` of `divProtocol` for every proper
   static coalition `I ≠ Finset.univ` when `∑ i, (ab i).2 ≠ 0`.
 
-## Interface and round-count lemmas
+## Interface lemmas
 
-* `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.oracleRounds_invSchedule`,
-  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.oracleRounds_divSchedule`: oracle round counts (`2` for
-  `invSchedule`, `3` for `divSchedule`).
 * `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.outputAt_invProtocol`,
   `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.evalWith_invProtocol`,
   `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.eval_idealJoint_invSim`,
@@ -174,17 +170,22 @@ noncomputable def invWorld (F : Type) [Field F] [Fintype F] [DecidableEq F] (m :
     | .sampleMask => sampleUnitMask F m
     | .sharedMul => sharedMulFunctionality m q
 
+/-- Oracle query cost for `invHybridSpec F m`: `2` uniform draws per `.sampleMask` and `1` per
+`.sharedMul`. -/
+@[expose, reducible] def invOpCost : InvOp → ℕ
+  | .sampleMask => 2
+  | .sharedMul => 1
+
 /-- Exact unit-query threshold for `invWorld F m`: `.sampleMask` requires `2 ≤ n` uniform sampling
 calls and `.sharedMul` requires `1 ≤ n`. -/
 theorem isQueryBounded_invWorld_iff (F : Type) [Field F] [Fintype F] [DecidableEq F]
     (m : ℕ) (op : (invHybridSpec F m).Op)
     (q : (s : Fin ((invHybridSpec F m).arity op)) → (invHybridSpec F m).Query op s) (n : ℕ) :
-    (invWorld F m op q).IsQueryBounded n ↔
-      InvOp.casesOn (motive := fun _ => ℕ) op 2 1 ≤ n := by
+    (invWorld F m op q).IsQueryBounded n ↔ invOpCost op ≤ n := by
   rw [OracleComp.IsQueryBounded]
   cases op with
   | sampleMask =>
-    dsimp only [invWorld, sampleUnitMask]
+    dsimp only [invWorld, sampleUnitMask, invOpCost]
     rw [ProbComp.isCostBounded_uniform_bind_iff]
     have hcont : (∀ r : Fˣ, OracleComp.IsCostBounded (fun _ => 1)
         (ProbComp.sampleAdditiveShares m (r : F)) (n - 1)) ↔ 1 ≤ n - 1 := by
@@ -193,7 +194,7 @@ theorem isQueryBounded_invWorld_iff (F : Type) [Field F] [Fintype F] [DecidableE
     rw [hcont]
     omega
   | sharedMul =>
-    dsimp only [invWorld, sharedMulFunctionality]
+    dsimp only [invWorld, sharedMulFunctionality, invOpCost]
     rw [ProbComp.isCostBounded_sampleAdditiveShares_iff]
 
 /-- Running a `ProbOracleComp (invHybridSpec F m).toOracleSpec` program with at most `c` private
@@ -202,25 +203,18 @@ against `invWorld F m` makes at most `c + q` uniform sampling calls. -/
 theorem isQueryBounded_run_invWorld {F α : Type} [Field F] [Fintype F] [DecidableEq F] {m : ℕ}
     {program : ProbOracleComp (invHybridSpec F m).toOracleSpec α} {c q : ℕ}
     (hcoin : OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0)) program c)
-    (hmask : OracleComp.IsCostBounded
-      (Sum.elim (fun _ => 0) fun r => InvOp.casesOn (motive := fun _ => ℕ) r.1 2 1)
+    (hmask : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun r => invOpCost r.1)
       program q) :
     (ProbOracleComp.run program fun r => invWorld F m r.1 r.2).IsQueryBounded (c + q) := by
-  have hsum : OracleComp.IsCostBounded
-      (Sum.elim (fun _ => 1) fun r => InvOp.casesOn (motive := fun _ => ℕ) r.1 2 1)
+  have hsum : OracleComp.IsCostBounded (Sum.elim (fun _ => 1) fun r => invOpCost r.1)
       program (c + q) :=
-    (hcoin.add hmask).of_le fun r => by
-      rcases r with _ | ⟨op, q⟩ <;> (try cases op) <;> simp
+    (hcoin.add hmask).of_le fun r => by rcases r with _ | _ <;> simp
   refine hsum.interpret fun r => ?_
   cases r with
   | inl n => exact ProbComp.isQueryBounded_unifFin n
   | inr req =>
     rcases req with ⟨op, q⟩
-    exact (isQueryBounded_invWorld_iff F m op q _).mpr (by cases op <;> simp)
-
-private def invOpCost : InvOp → ℕ
-  | .sampleMask => 2
-  | .sharedMul => 1
+    exact (isQueryBounded_invWorld_iff F m op q _).mpr le_rfl
 
 private theorem isQueryBounded_run_zeroCoin_protocol_invWorld {F : Type} [Field F] [Fintype F]
     [DecidableEq F] {m : ℕ} {sc : Schedule m (invHybridSpec F m)}
@@ -236,8 +230,7 @@ private theorem isQueryBounded_run_zeroCoin_protocol_invWorld {F : Type} [Field 
       (proto.run x) q := by
     simpa only [hq, Nat.mul_zero, Nat.zero_add] using
       proto.isCostBounded_run (fun _ => 0) (cCoin := 0) (hcoin _) x invOpCost
-  simpa only [Nat.zero_add] using isQueryBounded_run_invWorld (c := 0) (q := q) hpriv
-    (hmask.of_le fun r => by rcases r with _ | ⟨op, _⟩ <;> (try cases op) <;> simp [invOpCost])
+  simpa only [Nat.zero_add] using isQueryBounded_run_invWorld (c := 0) (q := q) hpriv hmask
 
 /-- Schedule for `invProtocol F m`: two oracle rounds (`.sampleMask`, `.sharedMul`) followed by an
 all-to-all broadcast phase in `F` (`allToAllSchedule` expands that phase to `m²` point-to-point
@@ -246,12 +239,6 @@ rounds including self-pairs). -/
   .oracle .sampleMask (Function.Embedding.refl (Fin m)) ::
     .oracle .sharedMul (Function.Embedding.refl (Fin m)) ::
     allToAllSchedule m (spec := invHybridSpec F m) F
-
-/-- Exact oracle round count (`2`, for `.sampleMask` and `.sharedMul`) of `invSchedule F m`. -/
-theorem oracleRounds_invSchedule (F : Type) (m : ℕ) :
-    Schedule.oracleRounds (invSchedule F m) = 2 := by
-  simp only [Schedule.oracleRounds_eq_oracleCost, invSchedule, Schedule.oracleCost_oracle,
-    allToAllSchedule, oracleCost_msgSchedule]
 
 /-- `m`-party Bar-Ilan–Beaver secure inversion protocol over `F` in `invWorld F m`:
 1. Query `.sampleMask` for additive shares `r_i` of random unit `r ∈ Fˣ`.
@@ -306,8 +293,8 @@ theorem isQueryBounded_run_invProtocol (F : Type) [Field F] (m : ℕ) (x : Fin m
     ((invProtocol F m).run x).IsQueryBounded 2 := by
   have h := (invProtocol F m).isCostBounded_run (fun _ => 1) (cCoin := 0)
     (fun _ => OracleComp.IsCostBounded.pure _ 0) x (fun _ => 1)
-  rw [← Schedule.oracleRounds_eq_oracleCost, oracleRounds_invSchedule, Nat.mul_zero,
-    Nat.zero_add] at h
+  simp only [invSchedule, Schedule.oracleCost_oracle, allToAllSchedule, oracleCost_msgSchedule,
+    Nat.mul_zero, Nat.zero_add] at h
   exact h.of_le fun r => by rcases r with _ | _ <;> simp
 
 /-- Running `(invProtocol F m).run x` against `invWorld F m` makes at most `3` uniform sampling
@@ -548,14 +535,6 @@ invert the denominator shares and then invokes `.sharedMul` once on numerator an
     ([Round.oracle (spec := invHybridSpec F m) .sharedMul
       (Function.Embedding.refl (Fin m))].map (Round.embed (Function.Embedding.refl (Fin m))) ++ [])
 
-/-- Exact oracle round count (`3`, for `.sampleMask` and two `.sharedMul` calls) of
-`divSchedule F m`. -/
-theorem oracleRounds_divSchedule (F : Type) (m : ℕ) :
-    Schedule.oracleRounds (divSchedule F m) = 3 := by
-  rw [divSchedule, Schedule.oracleRounds_append, Schedule.oracleRounds_map_embed,
-    oracleRounds_invSchedule]
-  simp [Schedule.oracleRounds]
-
 /-- Per-party composed coin type for `divProtocol F m` (every component is `Unit`). -/
 @[expose, reducible] def divCoins (m : ℕ) (i : Fin m) : Type :=
   Unit ×
@@ -729,7 +708,6 @@ private theorem isCostBounded_divProtocol_sampleCoins {F : Type} [Field F] (m : 
     (fun _ => by
       dsimp only [divSub, sharedMulOracleProtocol]
       exact OracleComp.IsCostBounded.pure _ 0) i
-  rw [Nat.mul_zero] at h1 h2
   refine ((OracleComp.IsCostBounded.pure _ 0).bind fun _ =>
     (h1.bind fun _ =>
       (h2.bind fun _ => (OracleComp.IsCostBounded.pure _ 0).bind fun _ =>
@@ -744,8 +722,9 @@ theorem isQueryBounded_run_divProtocol (F : Type) [Field F] (m : ℕ) (ab : Fin 
     ((divProtocol F m).run ab).IsQueryBounded 3 := by
   have h := (divProtocol F m).isCostBounded_run (fun _ => 1) (cCoin := 0)
     (isCostBounded_divProtocol_sampleCoins m (fun _ => 1)) ab (fun _ => 1)
-  rw [← Schedule.oracleRounds_eq_oracleCost, oracleRounds_divSchedule, Nat.mul_zero,
-    Nat.zero_add] at h
+  simp only [divSchedule, Schedule.oracleCost_append, Schedule.oracleCost_map_embed, invSchedule,
+    Schedule.oracleCost_oracle, allToAllSchedule, oracleCost_msgSchedule, Schedule.oracleCost_nil,
+    Nat.mul_zero, Nat.zero_add] at h
   exact h.of_le fun r => by rcases r with _ | _ <;> simp
 
 /-- Running `(divProtocol F m).run ab` against `invWorld F m` makes at most `4` uniform sampling

@@ -110,39 +110,6 @@ theorem divProtocol_indistinguishableWithin {Resource : Type*} (F : ℕ → Type
 
 /-! ### 2. Concrete simulator-failure witnesses (`invSim` and `divSim`) -/
 
-/-- Sums all point-to-point `allToAllSchedule` inbox entries received by party `i`. -/
-@[expose] def sumInboxMsgs {F : Type} [AddCommMonoid F] {m : ℕ} (i : Fin m) :
-    (L : List (Fin m × Fin m)) →
-      (msgSchedule (spec := invHybridSpec F m) F L).Received i → F
-  | [], _ => 0
-  | p :: L, (r_head, r_tail) =>
-      (if h : i = p.2 then r_head h else 0) + sumInboxMsgs i L r_tail
-
-private theorem list_sum_flatMap {α : Type*} {F : Type} [AddCommMonoid F]
-    (L : List α) (f : α → List F) :
-    (L.flatMap f).sum = (L.map fun a => (f a).sum).sum := by
-  induction L with
-  | nil => rfl
-  | cons _ _ ih => simp [ih]
-
-private theorem sumInboxMsgs_receivedScheduleOfInbox {F : Type} [AddCommMonoid F] {m : ℕ}
-    (i : Fin m) (w : Fin m → F) :
-    sumInboxMsgs i (allPairs m) (receivedScheduleOfInbox i w (allPairs m)) = ∑ s : Fin m, w s := by
-  have hL : ∀ L : List (Fin m × Fin m),
-      sumInboxMsgs i L (receivedScheduleOfInbox i w L) =
-        (L.map fun p => if i = p.2 then w p.1 else 0).sum := by
-    intro L
-    induction L with
-    | nil => rfl
-    | cons p L ih => simp [sumInboxMsgs, receivedScheduleOfInbox, receivedMsgOfInbox, ih]
-  rw [hL, allPairs]
-  simp only [List.map_flatMap, list_sum_flatMap, List.map_map]
-  rw [← Fin.sum_univ_def]
-  refine Finset.sum_congr rfl fun s _ => ?_
-  change (List.map (fun x => if i = x then w s else 0) (List.finRange m)).sum = w s
-  rw [← Fin.sum_univ_def]
-  simp
-
 /-- Explicit coalition distinguisher for `invProtocol`: tests whether the opened broadcast sum
 observed by corrupted party `i₀ : I` vanishes (`∑ s, msgs s = 0`). -/
 @[expose] def invZeroOpenDistinguisher (F : Type) [AddCommMonoid F] [DecidableEq F] (m : ℕ)
@@ -150,7 +117,7 @@ observed by corrupted party `i₀ : I` vanishes (`∑ s, msgs s = 0`). -/
     JointDistinguisher (invSchedule F m) (fun _ => F) (fun _ => Unit) (fun _ => F) I :=
   fun (views, _) =>
     let (_, _, inbox) := (views i₀).received
-    pure (decide (sumInboxMsgs i₀.val (allPairs m) inbox = 0))
+    pure (decide (∑ s : Fin m, sumReceivedMsgs (allPairs m) i₀.val inbox s = 0))
 
 private theorem bind_invZeroOpen_ideal_eq {F : Type} [Field F] [Fintype F] [DecidableEq F]
     {m : ℕ} {I : Finset (Fin m)} (i₀ : I) (x : Fin m → F) :
@@ -162,7 +129,7 @@ private theorem bind_invZeroOpen_ideal_eq {F : Type} [Field F] [Fintype F] [Deci
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support (b := false) fun _ _ =>
     Probability.PMF.bind_eq_pure_of_forall_mem_support (b := false) fun u _ =>
       Probability.PMF.bind_eq_pure_of_forall_mem_support (b := false) fun w hw => ?_
-  rw [sumInboxMsgs_receivedScheduleOfInbox, ProbComp.sum_sampleAdditiveShares _ hw]
+  rw [sumReceivedMsgs_receivedScheduleOfInbox, ProbComp.sum_sampleAdditiveShares _ hw]
   simp [u.ne_zero]
 
 private theorem bind_invZeroOpen_real_eq {F : Type} [Field F] [Fintype F] [DecidableEq F]
@@ -179,7 +146,7 @@ private theorem bind_invZeroOpen_real_eq {F : Type} [Field F] [Fintype F] [Decid
   have hw' : ∑ j : Fin m, w j = (∑ i : Fin m, x i) * (r : F) := by
     dsimp only [sharedMulFunctionality] at hw
     rw [ProbComp.sum_sampleAdditiveShares _ hw, ProbComp.sum_sampleAdditiveShares _ hrShares]
-  simp [sumInboxMsgs_receivedScheduleOfInbox, hw', r.ne_zero]
+  simp [sumReceivedMsgs_receivedScheduleOfInbox, hw', r.ne_zero]
 
 /-- **Failure of `invSim` on zero-sum inputs (`= 1` advantage):** whenever `i₀ : I` and
 `∑ i, x i = 0`, `invZeroOpenDistinguisher` achieves distinguishing advantage `1` between
@@ -196,30 +163,6 @@ theorem advantage_invProtocol_zero_sum_eq_one {F : Type} [Field F] [Fintype F] [
     decide_true]
   exact Game.advantage_pure_of_ne Bool.false_ne_true
 
-private theorem pullScheduleReceived_pushScheduleReceivedRestrict {k m : ℕ} {spec : MultiOracleSpec}
-    (parties : Fin k ↪ Fin m) (I : Finset (Fin m)) (sc : Schedule k spec)
-    (recv : (i : Composition.subCoalition parties I) → sc.Received i.val)
-    {s : Fin k} (hsI : parties s ∈ I) :
-    Composition.pullScheduleReceived parties sc rfl
-        (Composition.pushScheduleReceivedRestrict parties I sc recv ⟨parties s, hsI⟩) =
-      recv ⟨s, Composition.mem_subCoalition.mpr hsI⟩ := by
-  induction sc with
-  | nil => rfl
-  | cons r rest ih =>
-    cases r with
-    | message a b Msg =>
-      dsimp only [Composition.pullScheduleReceived, Composition.pushScheduleReceivedRestrict]
-      refine Prod.ext (funext fun h => ?_) (ih (fun i => (recv i).2))
-      dsimp only [Composition.pullRoundReceived, Composition.pushRoundReceivedRestrict]
-      cases h
-      rfl
-    | oracle op p =>
-      dsimp only [Composition.pullScheduleReceived, Composition.pushScheduleReceivedRestrict]
-      refine Prod.ext (funext fun idx => funext fun h => ?_) (ih (fun i => (recv i).2))
-      dsimp only [Composition.pullRoundReceived, Composition.pushRoundReceivedRestrict]
-      cases h
-      rfl
-
 private theorem mem_subCoalition_refl {m : ℕ} {I : Finset (Fin m)} (i : I) :
     i.val ∈ Composition.subCoalition (Function.Embedding.refl (Fin m)) I :=
   Composition.mem_subCoalition.mpr i.prop
@@ -234,8 +177,8 @@ private theorem pull_refl_pushRestrict {m : ℕ} {spec : MultiOracleSpec}
           recv i) =
       recv ⟨i.val, mem_subCoalition_refl i⟩ := by
   rcases i with ⟨s, hs⟩
-  exact pullScheduleReceived_pushScheduleReceivedRestrict (Function.Embedding.refl (Fin m)) I sc
-    recv hs
+  exact Composition.pullScheduleReceived_pushScheduleReceivedRestrict
+    (Function.Embedding.refl (Fin m)) I sc recv hs
 
 /-- Explicit coalition distinguisher for `divProtocol`: extracts party `i₀`'s embedded
 `invProtocol` broadcast inbox from its `divSchedule` view and tests whether the opened sum
@@ -251,7 +194,7 @@ vanishes. -/
     let (_, _, inbox) :=
       Composition.pullScheduleReceived (Function.Embedding.refl (Fin m)) (invSchedule F m) rfl
         recvInv
-    pure (decide (sumInboxMsgs i₀.val (allPairs m) inbox = 0))
+    pure (decide (∑ s : Fin m, sumReceivedMsgs (allPairs m) i₀.val inbox s = 0))
 
 private theorem bind_divZeroDenom_ideal_eq {F : Type} [Field F] [Fintype F] [DecidableEq F]
     {m : ℕ} {I : Finset (Fin m)} (i₀ : I) (ab : Fin m → F × F) :
@@ -265,7 +208,7 @@ private theorem bind_divZeroDenom_ideal_eq {F : Type} [Field F] [Fintype F] [Dec
     Probability.PMF.bind_eq_pure_of_forall_mem_support (b := false) fun _ _ =>
       Probability.PMF.bind_eq_pure_of_forall_mem_support (b := false) fun u _ =>
         Probability.PMF.bind_eq_pure_of_forall_mem_support (b := false) fun w hw => ?_
-  rw [sumInboxMsgs_receivedScheduleOfInbox, ProbComp.sum_sampleAdditiveShares _ hw]
+  rw [sumReceivedMsgs_receivedScheduleOfInbox, ProbComp.sum_sampleAdditiveShares _ hw]
   simp [u.ne_zero]
 
 private theorem bind_divZeroDenom_real_eq {F : Type} [Field F] [Fintype F] [DecidableEq F]
@@ -285,7 +228,7 @@ private theorem bind_divZeroDenom_real_eq {F : Type} [Field F] [Fintype F] [Deci
     dsimp only [sharedMulFunctionality] at hw
     rw [ProbComp.sum_sampleAdditiveShares _ hw]
     simp [ProbComp.sum_sampleAdditiveShares _ hrShares]
-  simp [sumInboxMsgs_receivedScheduleOfInbox, hw', r.ne_zero]
+  simp [sumReceivedMsgs_receivedScheduleOfInbox, hw', r.ne_zero]
 
 /-- **Failure of `divSim` on zero-denominator inputs (`= 1` advantage):** whenever `i₀ : I` and
 `∑ i, (ab i).2 = 0`, `divZeroDenomDistinguisher` achieves distinguishing advantage `1` between

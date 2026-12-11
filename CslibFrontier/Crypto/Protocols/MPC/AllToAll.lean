@@ -39,14 +39,17 @@ does not depend on the receiver. The input-sharing step of
 * `Cslib.Crypto.Protocols.MPC.msgStepsWith`, `Cslib.Crypto.Protocols.MPC.allToAllStepsWith`:
   step combinators along a pair list and along all pairs.
 * `Cslib.Crypto.Protocols.MPC.receivedMsgOfInbox`,
-  `Cslib.Crypto.Protocols.MPC.receivedScheduleOfInbox`: received records and transcripts built
-  from an inbox.
+  `Cslib.Crypto.Protocols.MPC.receivedScheduleOfInbox`,
+  `Cslib.Crypto.Protocols.MPC.sumReceivedMsgs`: received records, transcripts, and inbox
+  summation from received transcripts.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.MPC.evalWith_allToAllStepsWith`: in any world `W`, evaluating
   `allToAllStepsWith` deterministically delivers to each party `i` its inbox
   `fun s => send s (st s) i`.
+* `Cslib.Crypto.Protocols.MPC.sumReceivedMsgs_receivedScheduleOfInbox`: summing received message
+  updates along `receivedScheduleOfInbox i inbox_i (allPairs m)` recovers `inbox_i`.
 * `Cslib.Crypto.Protocols.MPC.outputAt_allToAllStepsWith`: on the transcript of inbox `inbox`,
   party `i` outputs `finish i st_i inbox`.
 -/
@@ -84,7 +87,7 @@ namespace Cslib.Crypto.Protocols.MPC
 
 /-- Extract party `i`'s inbox update from message round `p = (s, r)`: the single-slot vector
 `Pi.single s msg` at the receiver `r`, and `0` at every other party. -/
-def extractMsg {m : ℕ} {spec : MultiOracleSpec} {Msg : Type} [Zero Msg]
+@[expose] def extractMsg {m : ℕ} {spec : MultiOracleSpec} {Msg : Type} [Zero Msg]
     (p : Fin m × Fin m) (i : Fin m)
     (recv : (msgRound (spec := spec) Msg p).Received i) : Fin m → Msg :=
   if h : i = p.2 then Pi.single p.1 (recv h) else 0
@@ -137,7 +140,7 @@ theorem deliverMessage_eq_receivedMsgOfInbox {m : ℕ} {spec : MultiOracleSpec} 
   rfl
 
 /-- Sum of party `i`'s received message updates along `L`. -/
-private def sumReceivedMsgs {m : ℕ} {spec : MultiOracleSpec} {Msg : Type} [AddCommMonoid Msg] :
+@[expose] def sumReceivedMsgs {m : ℕ} {spec : MultiOracleSpec} {Msg : Type} [AddCommMonoid Msg] :
     (L : List (Fin m × Fin m)) → (i : Fin m) →
       (msgSchedule (spec := spec) Msg L).Received i → Fin m → Msg
   | [], _, _ => 0
@@ -173,7 +176,9 @@ private theorem evalWith_msgStepsWith {m : ℕ} {spec : MultiOracleSpec} {Msg : 
     simp [msgStepsWith, ih,
       deliverMessage_eq_receivedMsgOfInbox (fun s => send s (st s).1) p, receivedScheduleOfInbox]
 
-private theorem sumReceivedMsgs_receivedScheduleOfInbox {m : ℕ} {spec : MultiOracleSpec}
+/-- Summing party `i`'s received message updates along `receivedScheduleOfInbox i inbox_i`
+over `allPairs m` recovers `inbox_i`. -/
+theorem sumReceivedMsgs_receivedScheduleOfInbox {m : ℕ} {spec : MultiOracleSpec}
     {Msg : Type} [AddCommMonoid Msg] (i : Fin m) (inbox_i : Fin m → Msg) :
     sumReceivedMsgs (spec := spec) (allPairs m) i
       (receivedScheduleOfInbox i inbox_i (allPairs m)) = inbox_i := by

@@ -284,18 +284,29 @@ theorem eval_pi_sampleSlotCoins {k m : ℕ} (parties : Fin k ↪ Fin m)
   rfl
 
 /-- Sampling embedded slot coins along `parties : Fin k ↪ Fin m` preserves uniform per-slot coin
-budgets (`k * cCoin`, in particular `0` when `sampleCoins` is pure). -/
+budgets `cCoin` (in particular `0` when `sampleCoins` is pure), since `parties` is injective so at
+most one slot satisfies `parties s = i`. -/
 theorem isCostBounded_sampleSlotCoins {k m : ℕ} (parties : Fin k ↪ Fin m)
     {Coins : Fin k → Type} (sampleCoins : (s : Fin k) → ProbComp (Coins s))
     (coinCost : ℕ → ℕ) {cCoin : ℕ}
     (hc : ∀ s, OracleComp.IsCostBounded coinCost (sampleCoins s) cCoin) (i : Fin m) :
-    OracleComp.IsCostBounded coinCost (sampleSlotCoins parties sampleCoins i) (k * cCoin) := by
+    OracleComp.IsCostBounded coinCost (sampleSlotCoins parties sampleCoins i) cCoin := by
   dsimp only [sampleSlotCoins]
-  refine OracleComp.isCostBounded_pi fun s => ?_
-  split_ifs
-  · rw [OracleComp.isCostBounded_map_iff]
-    exact hc s
-  · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le cCoin)
+  refine (OracleComp.isCostBounded_pi_sum (c := fun s => if parties s = i then cCoin else 0)
+    fun s => ?_).mono ?_
+  · split_ifs
+    · rw [OracleComp.isCostBounded_map_iff]
+      exact hc s
+    · exact OracleComp.IsCostBounded.pure _ 0
+  · by_cases h : ∃ s₀ : Fin k, parties s₀ = i
+    · obtain ⟨s₀, hs₀⟩ := h
+      have hsum : (∑ s : Fin k, if parties s = i then cCoin else 0) =
+          ∑ s : Fin k, if s = s₀ then cCoin else 0 :=
+        Finset.sum_congr rfl fun s _ => by simp [← hs₀, parties.injective.eq_iff]
+      rw [hsum, Finset.sum_ite_eq' Finset.univ s₀ (fun _ => cCoin)]
+      simp [Finset.mem_univ]
+    · have h' : ∀ s : Fin k, parties s ≠ i := fun s hs => h ⟨s, hs⟩
+      simp [h']
 
 /-- Sample party `i`'s sequence of subprotocol coins along an outer schedule `sc₁`. -/
 @[expose] noncomputable def sampleSubCoins {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
@@ -420,6 +431,33 @@ private theorem restrict_pushScheduleReceived {k m : ℕ} {spec : MultiOracleSpe
     rfl
   | cons r sc ih =>
     simp [pullScheduleReceived, pushScheduleReceived, ih (fun s' => (recv_k s').2)]
+
+/-- Pulling back a coalition-restricted pushed transcript `pushScheduleReceivedRestrict` at
+`parties s ∈ I` recovers `recv ⟨s, ...⟩`. -/
+@[simp] theorem pullScheduleReceived_pushScheduleReceivedRestrict {k m : ℕ}
+    {spec : MultiOracleSpec} (parties : Fin k ↪ Fin m) (I : Finset (Fin m))
+    (sc : Schedule k spec)
+    (recv : (i : subCoalition parties I) → sc.Received i.val)
+    {s : Fin k} (hsI : parties s ∈ I) :
+    pullScheduleReceived parties sc rfl
+        (pushScheduleReceivedRestrict parties I sc recv ⟨parties s, hsI⟩) =
+      recv ⟨s, mem_subCoalition.mpr hsI⟩ := by
+  induction sc with
+  | nil => rfl
+  | cons r rest ih =>
+    cases r with
+    | message a b Msg =>
+      dsimp only [pullScheduleReceived, pushScheduleReceivedRestrict]
+      refine Prod.ext (funext fun h => ?_) (ih (fun i => (recv i).2))
+      dsimp only [pullRoundReceived, pushRoundReceivedRestrict]
+      cases h
+      rfl
+    | oracle op p =>
+      dsimp only [pullScheduleReceived, pushScheduleReceivedRestrict]
+      refine Prod.ext (funext fun idx => funext fun h => ?_) (ih (fun i => (recv i).2))
+      dsimp only [pullRoundReceived, pushRoundReceivedRestrict]
+      cases h
+      rfl
 
 /-- Embed a `k`-party step computation `steps : Steps State_k Out_k sc` along `parties : Fin k ↪
 Fin m`, threading an arbitrary `m`-party outer state `Outer : Fin m → Type` unchanged through the
