@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalition
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Notation
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
@@ -31,18 +30,17 @@ and sharp separation witnesses for the empty coalition (`∅`) of `ProtocolFamil
    are deterministic lifts of the output distributions (`realJoint_empty_eq_map_outputs`,
    `idealJoint_empty_eq_map_outputs`), so `δ`-closeness between real protocol outputs and
    functionality outputs yields concrete `CloseTo` and `SemiHonestWithin` security against `∅`
-   (`closeTo_emptyGame_of_output_closeTo`, `semiHonestWithin_empty_of_output_closeTo`,
-   `semiHonestWithin_empty_of_output_eq`).
+   (`closeTo_emptyGame_of_output_closeTo`, `semiHonestWithin_empty_of_output_closeTo`).
 3. **Sharp separation witnesses:**
-   * `wrongOutputFamily` refutes empty-coalition correctness against every `SimulatorFamily` with
-     exact advantage `1` (`not_wrongOutputFamily_empty_indistinguishableWithin_lt_one`,
-     `not_wrongOutputFamily_empty_semiHonestWithin_lt_one`).
+   * `wrongOutputFamily` and `wrongOutputEnv` witness an empty-coalition correctness failure
+     against every `SimulatorFamily` with exact advantage `1`
+     (`advantage_wrongOutputFamily_empty_eq_one`).
    * `leakyCorrectFamily k` achieves exact `0`-error `SemiHonestWithin` at `∅` for every
      `Resource`, `Within`, and `Encoding` (`leakyCorrectFamily_empty_semiHonestWithin_zero`), yet
-     leaks party `0`'s secret `Fin (k + 1)` input to party `1`, giving universal advantage
-     `k / (k + 1)` against every simulator (`not_leakyCorrectFamily_indistinguishableWithin_lt`,
-     `not_leakyCorrectFamily_semiHonestWithin_lt`) and exact advantage `1` against the constant
-     simulator `leakyZeroSim` (`not_leakyCorrectFamily_fixed_indistinguishableWithin_lt_one`).
+     leaks party `0`'s secret `Fin (k + 1)` input to party `1`, giving `leakyCorrectEnv k`
+     universal advantage `k / (k + 1)` against every simulator (`advantage_leakyCorrectEnv_eq`)
+     and `leakyFixedEnv k` exact advantage `1` against the constant simulator `leakyZeroSim k`
+     (`advantage_leakyFixedEnv_zeroSim_eq_one`).
 
 ## Scope and gaps
 
@@ -147,20 +145,6 @@ theorem indistinguishableWithin_empty_of_forgetViews {ResourceEmpty ResourceI : 
     rw [advantage_empty_eq_forgetViews setup S Z n]
     exact hI n (mapRes n r) (Z.forgetViews I) (hforget n r Z hZ)
 
-/-- Unconstrained `Game.IndistinguishableWithin` against coalition `I` (requiring no restriction
-on `Z : Environment P I`) transfers to `∅` for every resource type and predicate `WithinEmpty`. -/
-theorem indistinguishableWithin_empty_of_forall {ResourceEmpty ResourceI : Type*}
-    {P : ProtocolFamily m} {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)}
-    {S : SimulatorFamily P I}
-    (WithinEmpty : ℕ → ResourceEmpty → Environment P ∅ → Prop)
-    (rI : ℕ → ResourceEmpty → ResourceI) {εI : ℕ → ResourceI → ℝ≥0}
-    (hI : Game.IndistinguishableWithin (P.realGame setup I) (P.idealGame setup I S)
-      (fun _ (_ : ResourceI) _ => True) εI) :
-    Game.IndistinguishableWithin (P.realGame setup ∅)
-      (P.idealGame setup ∅ (SimulatorFamily.empty P)) WithinEmpty
-      (fun n r => εI n (rI n r)) :=
-  indistinguishableWithin_empty_of_forgetViews rI (fun _ _ _ _ => trivial) hI
-
 /-- Concrete `SemiHonestWithin` against `∅` for any encoding `E`, induced from `I`-coalition
 indistinguishability without requiring `S.IsPPT E` or `IsPPT` of `Environment.forgetViews`. -/
 theorem semiHonestWithin_empty_of_forgetViews {ResourceEmpty ResourceI : Type*}
@@ -174,18 +158,6 @@ theorem semiHonestWithin_empty_of_forgetViews {ResourceEmpty ResourceI : Type*}
     P.SemiHonestWithin setup ∅ E WithinEmpty (fun n r => εI n (mapRes n r)) :=
   ⟨SimulatorFamily.empty P, SimulatorFamily.isPPT_empty E,
     indistinguishableWithin_empty_of_forgetViews mapRes hforget hI⟩
-
-/-- Unconstrained `Game.IndistinguishableWithin` at coalition `I` implies concrete
-`SemiHonestWithin` against `∅` for every `WithinEmpty` and `Encoding`. -/
-theorem semiHonestWithin_empty_of_forall {ResourceEmpty ResourceI : Type*}
-    {P : ProtocolFamily m} {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)}
-    {S : SimulatorFamily P I} (E : P.Encoding)
-    (WithinEmpty : ℕ → ResourceEmpty → Environment P ∅ → Prop)
-    (rI : ℕ → ResourceEmpty → ResourceI) {εI : ℕ → ResourceI → ℝ≥0}
-    (hI : Game.IndistinguishableWithin (P.realGame setup I) (P.idealGame setup I S)
-      (fun _ (_ : ResourceI) _ => True) εI) :
-    P.SemiHonestWithin setup ∅ E WithinEmpty (fun n r => εI n (rI n r)) :=
-  semiHonestWithin_empty_of_forgetViews E rI (fun _ _ _ _ => trivial) hI
 
 /-! ### Empty-coalition output correctness equivalence -/
 
@@ -256,17 +228,6 @@ theorem semiHonestWithin_empty_of_output_closeTo {Resource : Type*} {P : Protoco
     Game.closeTo_iff_advantage_le.mp
       (closeTo_emptyGame_of_output_closeTo (setup := setup) (h n) Z)⟩
 
-/-- Exact equality of real and ideal output distributions yields `0`-error concrete
-`SemiHonestWithin` against `∅` for every `{Resource}`, `{Within}`, and `Encoding`. -/
-theorem semiHonestWithin_empty_of_output_eq {Resource : Type*} {P : ProtocolFamily m}
-    (setup : ℕ → PMF P.Desc) (E : P.Encoding)
-    (Within : ℕ → Resource → Environment P ∅ → Prop)
-    (h : ∀ n d x, ((P.protocol n d).realJoint (P.world n d) ∅ x).map Prod.snd =
-      ProbComp.eval (P.functionality n d x)) :
-    P.SemiHonestWithin setup ∅ E Within (fun _ _ => 0) :=
-  semiHonestWithin_empty_of_output_closeTo setup E Within (fun _ => 0) fun n d x => by
-    rw [h n d x]; exact CloseTo.refl _
-
 end ProtocolFamily
 
 end ConcreteLifts
@@ -321,27 +282,6 @@ theorem advantage_wrongOutputFamily_empty_eq_one (setup : ℕ → PMF Unit)
   rw [hreal, hideal]
   simp [Game.advantage, Game.succProbability]
 
-/-- No `Game.IndistinguishableWithin` bound strictly below `1` holds at `∅` on `wrongOutputFamily`
-over any `{Resource}` and `{Within}` admitting `wrongOutputEnv`. -/
-theorem not_wrongOutputFamily_empty_indistinguishableWithin_lt_one {Resource : Type*}
-    (setup : ℕ → PMF Unit) (S : SimulatorFamily wrongOutputFamily ∅)
-    (Within : ℕ → Resource → Environment wrongOutputFamily ∅ → Prop) (ε : ℕ → Resource → ℝ≥0)
-    (n₀ : ℕ) (r₀ : Resource) (hw : Within n₀ r₀ wrongOutputEnv) (hε : ε n₀ r₀ < 1) :
-    ¬ Game.IndistinguishableWithin (wrongOutputFamily.realGame setup ∅)
-      (wrongOutputFamily.idealGame setup ∅ S) Within ε := by
-  refine Game.IndistinguishableWithin.not_of_lt n₀ r₀ wrongOutputEnv hw ?_
-  rwa [advantage_wrongOutputFamily_empty_eq_one]
-
-/-- No `SemiHonestWithin` bound strictly below `1` holds at `∅` on `wrongOutputFamily` for any
-encoding `E` and `{Within}` admitting `wrongOutputEnv`. -/
-theorem not_wrongOutputFamily_empty_semiHonestWithin_lt_one {Resource : Type*}
-    (setup : ℕ → PMF Unit) (E : wrongOutputFamily.Encoding)
-    (Within : ℕ → Resource → Environment wrongOutputFamily ∅ → Prop) (ε : ℕ → Resource → ℝ≥0)
-    (n₀ : ℕ) (r₀ : Resource) (hw : Within n₀ r₀ wrongOutputEnv) (hε : ε n₀ r₀ < 1) :
-    ¬ wrongOutputFamily.SemiHonestWithin setup ∅ E Within ε := by
-  rintro ⟨S, _, hind⟩
-  exact not_wrongOutputFamily_empty_indistinguishableWithin_lt_one setup S Within ε n₀ r₀ hw hε hind
-
 /-- `2`-party protocol family over `Fin (k + 1)` that computes `![x 0, 0]` faithfully (hence is
 `0`-error secure against `∅`) while sending `x 0` in the clear to party `1`. -/
 @[expose] def leakyCorrectFamily (k : ℕ) : ProtocolFamily 2 where
@@ -364,7 +304,8 @@ theorem leakyCorrectFamily_empty_semiHonestWithin_zero {Resource : Type*} (k : �
     (setup : ℕ → PMF Unit) (E : (leakyCorrectFamily k).Encoding)
     (Within : ℕ → Resource → Environment (leakyCorrectFamily k) ∅ → Prop) :
     (leakyCorrectFamily k).SemiHonestWithin setup ∅ E Within (fun _ _ => 0) := by
-  refine ProtocolFamily.semiHonestWithin_empty_of_output_eq setup E Within fun _ d x => ?_
+  refine ProtocolFamily.semiHonestWithin_empty_of_output_closeTo setup E Within (fun _ => 0)
+    fun _ d x => ?_
   cases d
   rw [Protocol.realJoint, Protocol.evalWith_eq]
   simp only [leakyCorrectFamily, Steps.evalWith_message, Steps.evalWith_done,
@@ -374,6 +315,7 @@ theorem leakyCorrectFamily_empty_semiHonestWithin_zero {Resource : Type*} (k : �
       (fun i : Fin 2 => if i = 0 then x 0 else 0) :=
     funext fun i => by split_ifs with hi <;> simp [hi]
   simp only [hconst, PMF.bind_const]
+  exact CloseTo.refl _
 
 /-- `{1}`-coalition environment sampling a uniform `b : Fin (k + 1)` for party `0` and checking
 whether party `1`'s received message equals party `0`'s output. -/
@@ -459,10 +401,7 @@ theorem idealGame_leakyCorrectEnv_succProbability (k : ℕ) (setup : ℕ → PMF
       simp [g, PMF.uniformOfFintype_apply, Fintype.card_fin]
     simp_rw [hrow]
     rw [ENNReal.tsum_mul_right, (ProbComp.eval (leakyZeroInputSim S n)).tsum_coe, one_mul]
-  have hnn := congrArg ENNReal.toNNReal heval
-  simpa only [Game.succProbability, ENNReal.toNNReal_inv, ENNReal.toNNReal_add
-    (ENNReal.natCast_ne_top k) ENNReal.one_ne_top, ENNReal.toNNReal_natCast,
-    ENNReal.toNNReal_one] using hnn
+  ennreal_to_nnreal [Game.succProbability] using heval
 
 /-- Universal `{1}`-coalition distinguishing advantage `k / (k + 1)` on `leakyCorrectFamily k`
 against every simulator `S` (`1 / 2` for `k = 1`, approaching `1` as `k` grows). -/
@@ -471,40 +410,10 @@ theorem advantage_leakyCorrectEnv_eq (k : ℕ) (setup : ℕ → PMF Unit)
     Game.advantage ((leakyCorrectFamily k).realGame setup {1} (leakyCorrectEnv k) n)
         ((leakyCorrectFamily k).idealGame setup {1} S (leakyCorrectEnv k) n) =
       (k : ℝ≥0) / ((k : ℝ≥0) + 1) := by
-  rw [realGame_leakyCorrectEnv_eq_pure_true, Game.advantage,
-    idealGame_leakyCorrectEnv_succProbability]
-  have hreal : Game.succProbability (PMF.pure true) = 1 := by simp [Game.succProbability]
-  rw [hreal, NNReal.nnDist_eq]
-  have hle : ((k : ℝ≥0) + 1)⁻¹ ≤ (1 : ℝ≥0) := inv_le_one_of_one_le₀ (by simp)
-  have h0 : (0 : ℝ≥0) ≤ (1 : ℝ≥0) - ((k : ℝ≥0) + 1)⁻¹ := bot_le
-  rw [tsub_eq_zero_of_le hle, max_eq_left h0]
+  rw [realGame_leakyCorrectEnv_eq_pure_true, Game.advantage_pure_true_left,
+    Game.failProbability_eq, idealGame_leakyCorrectEnv_succProbability]
   have hpos : (0 : ℝ≥0) < (k : ℝ≥0) + 1 := by positivity
-  rw [eq_div_iff hpos.ne']
-  rw [tsub_mul, one_mul, inv_mul_cancel₀ hpos.ne', add_tsub_cancel_right]
-
-/-- **Non-lifting separation (`{1}` vs `∅`):** although `leakyCorrectFamily k` is `0`-error
-secure against `∅`, no `Game.IndistinguishableWithin` bound `< k / (k + 1)` holds at `{1}`
-over any `{Within}` admitting `leakyCorrectEnv k`. -/
-theorem not_leakyCorrectFamily_indistinguishableWithin_lt {Resource : Type*} (k : ℕ)
-    (setup : ℕ → PMF Unit) (S : SimulatorFamily (leakyCorrectFamily k) {1})
-    (Within : ℕ → Resource → Environment (leakyCorrectFamily k) {1} → Prop)
-    (ε : ℕ → Resource → ℝ≥0) (n₀ : ℕ) (r₀ : Resource) (hw : Within n₀ r₀ (leakyCorrectEnv k))
-    (hε : ε n₀ r₀ < (k : ℝ≥0) / ((k : ℝ≥0) + 1)) :
-    ¬ Game.IndistinguishableWithin ((leakyCorrectFamily k).realGame setup {1})
-      ((leakyCorrectFamily k).idealGame setup {1} S) Within ε := by
-  refine Game.IndistinguishableWithin.not_of_lt n₀ r₀ (leakyCorrectEnv k) hw ?_
-  rwa [advantage_leakyCorrectEnv_eq]
-
-/-- No `SemiHonestWithin` bound `< k / (k + 1)` holds at `{1}` on `leakyCorrectFamily k` for any
-encoding `E` and `{Within}` admitting `leakyCorrectEnv k`. -/
-theorem not_leakyCorrectFamily_semiHonestWithin_lt {Resource : Type*} (k : ℕ)
-    (setup : ℕ → PMF Unit) (E : (leakyCorrectFamily k).Encoding)
-    (Within : ℕ → Resource → Environment (leakyCorrectFamily k) {1} → Prop)
-    (ε : ℕ → Resource → ℝ≥0) (n₀ : ℕ) (r₀ : Resource) (hw : Within n₀ r₀ (leakyCorrectEnv k))
-    (hε : ε n₀ r₀ < (k : ℝ≥0) / ((k : ℝ≥0) + 1)) :
-    ¬ (leakyCorrectFamily k).SemiHonestWithin setup {1} E Within ε := by
-  rintro ⟨S, _, hind⟩
-  exact not_leakyCorrectFamily_indistinguishableWithin_lt k setup S Within ε n₀ r₀ hw hε hind
+  rw [eq_div_iff hpos.ne', tsub_mul, one_mul, inv_mul_cancel₀ hpos.ne', add_tsub_cancel_right]
 
 /-- Fixed non-zero input environment (`x 0 = 1`) for `leakyCorrectFamily k` (`1 ≤ k`). -/
 @[expose] def leakyFixedEnv (k : ℕ) : Environment (leakyCorrectFamily k) {1} where
@@ -539,18 +448,6 @@ theorem advantage_leakyFixedEnv_zeroSim_eq_one {k : ℕ} (hk : 1 ≤ k) (setup :
     simp [leakyCorrectFamily, leakyZeroSim, leakyFixedEnv, h1]
   rw [hreal, hideal]
   simp [Game.advantage, Game.succProbability]
-
-/-- Exact `= 1` impossibility refutation for `leakyZeroSim k` (`1 ≤ k`) over any `{Within}`
-admitting `leakyFixedEnv k`. -/
-theorem not_leakyCorrectFamily_fixed_indistinguishableWithin_lt_one {Resource : Type*}
-    {k : ℕ} (hk : 1 ≤ k) (setup : ℕ → PMF Unit)
-    (Within : ℕ → Resource → Environment (leakyCorrectFamily k) {1} → Prop)
-    (ε : ℕ → Resource → ℝ≥0) (n₀ : ℕ) (r₀ : Resource) (hw : Within n₀ r₀ (leakyFixedEnv k))
-    (hε : ε n₀ r₀ < 1) :
-    ¬ Game.IndistinguishableWithin ((leakyCorrectFamily k).realGame setup {1})
-      ((leakyCorrectFamily k).idealGame setup {1} (leakyZeroSim k)) Within ε := by
-  refine Game.IndistinguishableWithin.not_of_lt n₀ r₀ (leakyFixedEnv k) hw ?_
-  rwa [advantage_leakyFixedEnv_zeroSim_eq_one hk]
 
 end Separations
 
