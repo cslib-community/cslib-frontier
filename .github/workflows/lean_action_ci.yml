@@ -1143,7 +1143,8 @@ jobs:
 
   # Fast pull-request advisory job: surfaces source and PR-description notices in under a minute
   # (with a completed job summary, annotations and logs) instead of waiting for `source-checks`'s
-  # Python test suite or the end of `lean-checks`. Non-blocking and excluded from `ci-checks`.
+  # Python test suite or the end of `lean-checks`. Excluded from `ci-checks`; only the `PR title`
+  # step can fail it.
   pr-notices:
     if: github.event_name == 'pull_request'
     name: PR advisory notices
@@ -1236,6 +1237,6 @@ jobs:
           if ! grep -Eq '^(feat|fix|doc|style|refactor|test|chore|perf|ci)(\([^)]+\))?: [^ ].*[^.]$' <<<"$TITLE"; then
             echo "PR title must look like 'feat(Scope): description' with no trailing period."
             echo "Got: $TITLE"
-            echo "After fixing the title, re-run this job."
+            echo "After fixing the title, re-run this job once the workflow run completes, or push a commit."
             exit 1
           fi

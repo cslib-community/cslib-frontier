@@ -481,7 +481,8 @@ class WorkflowHardeningTests(unittest.TestCase):
         title = (WORKFLOWS_DIR / "pr-title.yml").read_text(encoding="utf-8")
         ci = (WORKFLOWS_DIR / "lean_action_ci.yml").read_text(encoding="utf-8")
         self.assertIn("\n    types: [edited]\n", title)
-        self.assertIn("\n    if: github.event.changes.title != null\n", title)
+        # A skipped run on a description edit would hide an earlier failure from `queue_pr.py`.
+        self.assertNotIn("\n    if:", title)
         grep = re.compile(r"grep -Eq '([^']+)'")
         patterns = grep.findall(title)
         self.assertEqual(len(patterns), 1)

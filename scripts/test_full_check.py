@@ -902,6 +902,7 @@ class AdvisoryNoticeTests(unittest.TestCase):
         self.assertIn("if: github.event_name == 'pull_request'", header)
         self.assertNotIn("needs:", header)
         self.assertIn("contents: read", header)
+        self.assertIn("pull-requests: read", header)
         aggregator = "\n".join(job_lines(self.text, AGGREGATOR_JOB))
         self.assertNotIn("pr-notices", aggregator)
         steps = {s["name"]: s for s in job_steps(self.text, "pr-notices") if "name" in s}

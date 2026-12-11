@@ -1,7 +1,8 @@
 name: PR title
 
-# Runs only when a title is edited. The `pr-notices` job of `lean_action_ci.yml` runs the same
-# check when a pull request is opened or pushed to (#13766).
+# Runs when a pull request is edited. The `pr-notices` job of `lean_action_ci.yml` runs the same
+# check when a pull request is opened, reopened or pushed to (#13766). Description and base edits
+# run it too: a skipped run would hide an earlier failure from `queue_pr.py`.
 on:
   pull_request:
     types: [edited]
@@ -10,7 +11,6 @@ permissions: {}
 
 jobs:
   check-title:
-    if: github.event.changes.title != null
     runs-on: ${{ github.event_name == 'pull_request' && vars.CONTROL_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
