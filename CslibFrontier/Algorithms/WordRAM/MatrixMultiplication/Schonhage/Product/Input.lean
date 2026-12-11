@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Program
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Input
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandInput
-public import CslibFrontier.Foundations.Data.List.RowMajor
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandExec
+import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.GetD
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Transfer
 

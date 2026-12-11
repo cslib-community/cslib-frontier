@@ -16,15 +16,16 @@ import CslibFrontier.Tactic.PolyTime
 
 Every nonempty set in `coNP` whose encoding has a decoder has a proof system, usually not a
 polynomially bounded one (`Cslib.Complexity.ProofSystem.exhaustive`). A proof is an encoded
-instance followed by padding. For the certificate length `m` that a verifier for the complement
-prescribes, the proof is checked when `m ≤ ⌊log₂ |π|⌋`. For a nonempty proof `π` this says that
-`π` has at least `2 ^ m` bits. The empty proof passes only with `m = 0`, with its single empty
-certificate. When it passes, checking that the complement's verifier rejects every certificate of
-length `m` takes time polynomial in the length of the proof.
+instance followed by padding. The complement is the projection of a witness set in `P` whose
+witnesses have length exactly `m = p (|enc a|)` for a polynomial `p`. The proof is checked when
+`m ≤ ⌊log₂ |π|⌋`. For a nonempty proof `π` this says that `π` has at least `2 ^ m` bits. The empty
+proof passes only with `m = 0`, with its single empty candidate witness. When it passes, checking
+that no word of length `m` is a witness for the instance takes time polynomial in the length of the
+proof.
 
 ## Main definitions
 
-* `Cslib.Complexity.ProofSystem.exhaustive`: the exhaustive proof system of a verifier for the
+* `Cslib.Complexity.ProofSystem.exhaustive`: the exhaustive proof system of a witness set for the
   complement of a set.
 
 ## Main results
@@ -75,8 +76,10 @@ private theorem computableInPolyTime_exhaustiveAccepts (D : Decoder enc)
   polytime [exhaustiveAccepts, certLength, verifierInstance]
 
 /-- Soundness of the check: an accepted word presents a member of `L`. -/
-private theorem mem_of_exhaustiveAccepts (D : Decoder enc) (hVL : IsVerifier enc p V Lᶜ)
-    {π : List Bool} (h : exhaustiveAccepts D p V π = true) : verifierInstance D π ∈ L := by
+private theorem mem_of_exhaustiveAccepts (D : Decoder enc)
+    (hVL : ∀ a, a ∈ Lᶜ ↔ ∃ w : List Bool, w.length = p.eval (enc a).length ∧
+      V (a, w) = true) {π : List Bool} (h : exhaustiveAccepts D p V π = true) :
+    verifierInstance D π ∈ L := by
   simp only [exhaustiveAccepts, Bool.and_eq_true, decide_eq_true_eq,
     List.all_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at h
   by_contra hnot
@@ -86,7 +89,8 @@ private theorem mem_of_exhaustiveAccepts (D : Decoder enc) (hVL : IsVerifier enc
 
 /-- A framed member followed by `2 ^ m` padding bits passes the check. -/
 private theorem exhaustiveAccepts_delimit_append_replicate (D : Decoder enc)
-    (hVL : IsVerifier enc p V Lᶜ) {a : α} (ha : a ∈ L) :
+    (hVL : ∀ a, a ∈ Lᶜ ↔ ∃ w : List Bool, w.length = p.eval (enc a).length ∧
+      V (a, w) = true) {a : α} (ha : a ∈ L) :
     exhaustiveAccepts D p V
       (delimit (enc a) ++ List.replicate (2 ^ p.eval (enc a).length) false) = true := by
   set m := p.eval (enc a).length
@@ -100,54 +104,69 @@ private theorem exhaustiveAccepts_delimit_append_replicate (D : Decoder enc)
   rw [min_eq_left hm, BitString.mem_enumList] at hw
   exact (hVL a).2 ⟨w, hw, by simpa using hVw⟩ ha
 
-/-- The **exhaustive proof system** of a verifier `V` for the complement of `L`, with a default
-member `a₀`. A word `π` proves the instance its first frame decodes to when the certificate length
-`m` that `V` prescribes for it satisfies `m ≤ ⌊log₂ |π|⌋` and `V` rejects every certificate of
-length `m`; otherwise it proves `a₀`. A member `a` of `L` is proved by its framed encoding
-followed by `2 ^ m` padding bits (`exhaustive_delimit_append_replicate`), so proofs may be
-exponentially long. -/
-def exhaustive (D : Decoder enc) (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
-    (hVL : IsVerifier enc p V Lᶜ) {a₀ : α} (ha₀ : a₀ ∈ L) : ProofSystem enc L where
-  toFun π := if exhaustiveAccepts D p V π then verifierInstance D π else a₀
-  computable := (computableInPolyTime_exhaustiveAccepts D hV).ite'
+variable {W : Set (α × List Bool)}
+
+open Classical in
+/-- Membership in `W`, as a Boolean function. -/
+private noncomputable def witnessTest (W : Set (α × List Bool)) (x : α × List Bool) : Bool :=
+  decide (x ∈ W)
+
+/-- The complement of `L` consists of the instances with a witness of length `p` in `W`. -/
+private theorem mem_compl_iff_witnessTest (hlen : ∀ x ∈ W, x.2.length = p.eval (enc x.1).length)
+    (hWL : Prod.fst '' W = Lᶜ) (a : α) :
+    a ∈ Lᶜ ↔ ∃ w : List Bool, w.length = p.eval (enc a).length ∧ witnessTest W (a, w) = true := by
+  simp only [← hWL, mem_image_fst_iff_of_length_eq hlen, witnessTest, decide_eq_true_eq]
+
+/-- The **exhaustive proof system** of a witness set `W` in `P` for the complement of `L`, whose
+witnesses have length exactly `p (enc a).length`, with a default member `a₀`. A word `π` proves
+the instance its first frame decodes to when the witness length `m` that `p` prescribes for it
+satisfies `m ≤ ⌊log₂ |π|⌋` and no word of length `m` is a witness in `W`; otherwise it proves
+`a₀`. A member `a` of `L` is proved by its framed encoding followed by `2 ^ m` padding bits
+(`exhaustive_delimit_append_replicate`), so proofs may be exponentially long. The normal form
+`mem_NP_iff_exists_length_eq` provides `W` and `p` for every set in `coNP`. -/
+noncomputable def exhaustive (D : Decoder enc) (hW : W ∈ P (encProd enc encBits))
+    (hlen : ∀ x ∈ W, x.2.length = p.eval (enc x.1).length) (hWL : Prod.fst '' W = Lᶜ) {a₀ : α}
+    (ha₀ : a₀ ∈ L) : ProofSystem enc L where
+  toFun π := if exhaustiveAccepts D p (witnessTest W) π then verifierInstance D π else a₀
+  computable := (computableInPolyTime_exhaustiveAccepts D
+    (computableInPolyTime_decide_of_mem_P hW : ComputableInPolyTime (witnessTest W) _ _)).ite'
     (D.computableInPolyTime.comp undelimit) (const a₀)
   range_eq := by
     refine Set.Subset.antisymm ?_ fun a ha => ?_
     · rintro _ ⟨π, rfl⟩
       dsimp only
       split_ifs with h
-      · exact mem_of_exhaustiveAccepts D hVL h
+      · exact mem_of_exhaustiveAccepts D (mem_compl_iff_witnessTest hlen hWL) h
       · exact ha₀
     · refine ⟨delimit (enc a) ++ List.replicate (2 ^ p.eval (enc a).length) false, ?_⟩
-      simp only [exhaustiveAccepts_delimit_append_replicate D hVL ha, ↓reduceIte,
-        verifierInstance, undelimit_delimit_append, D.decode_enc]
+      simp only [exhaustiveAccepts_delimit_append_replicate D
+          (mem_compl_iff_witnessTest hlen hWL) ha, ↓reduceIte, verifierInstance,
+        undelimit_delimit_append, D.decode_enc]
+
+variable (D : Decoder enc) (hW : W ∈ P (encProd enc encBits))
+  (hlen : ∀ x ∈ W, x.2.length = p.eval (enc x.1).length) (hWL : Prod.fst '' W = Lᶜ) {a₀ : α}
+  (ha₀ : a₀ ∈ L)
 
 /-- A member `a` of `L` is proved by its framed encoding followed by `2 ^ m` padding bits, for the
-certificate length `m = p (|enc a|)` of the verifier. -/
-theorem exhaustive_delimit_append_replicate (D : Decoder enc)
-    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) (hVL : IsVerifier enc p V Lᶜ)
-    {a₀ : α} (ha₀ : a₀ ∈ L) {a : α} (ha : a ∈ L) :
-    exhaustive D hV hVL ha₀
+witness length `m = p (|enc a|)`. -/
+theorem exhaustive_delimit_append_replicate {a : α} (ha : a ∈ L) :
+    exhaustive D hW hlen hWL ha₀
       (delimit (enc a) ++ List.replicate (2 ^ p.eval (enc a).length) false) = a := by
   change (if _ then _ else _) = a
-  simp only [exhaustiveAccepts_delimit_append_replicate D hVL ha, ↓reduceIte, verifierInstance,
-    undelimit_delimit_append, D.decode_enc]
+  simp only [exhaustiveAccepts_delimit_append_replicate D (mem_compl_iff_witnessTest hlen hWL) ha,
+    ↓reduceIte, verifierInstance, undelimit_delimit_append, D.decode_enc]
 
 /-- A word whose first frame decodes to an instance outside `L` proves the default member. -/
-theorem exhaustive_eq_of_notMem (D : Decoder enc)
-    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) (hVL : IsVerifier enc p V Lᶜ)
-    {a₀ : α} (ha₀ : a₀ ∈ L) {π : List Bool} (h : verifierInstance D π ∉ L) :
-    exhaustive D hV hVL ha₀ π = a₀ :=
-  ite_eq_right fun hacc => h (mem_of_exhaustiveAccepts D hVL hacc)
+theorem exhaustive_eq_of_notMem {π : List Bool} (h : verifierInstance D π ∉ L) :
+    exhaustive D hW hlen hWL ha₀ π = a₀ :=
+  ite_eq_right fun hacc => h (mem_of_exhaustiveAccepts D (mem_compl_iff_witnessTest hlen hWL) hacc)
 
 /-- Every proof of a non-default member `a ≠ a₀` in `exhaustive` has length satisfying
 `p (|enc a|) ≤ ⌊log₂ |π|⌋`. -/
-theorem eval_length_le_log_of_exhaustive_eq_of_ne (D : Decoder enc)
-    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) (hVL : IsVerifier enc p V Lᶜ)
-    {a₀ : α} (ha₀ : a₀ ∈ L) {π : List Bool} {a : α}
-    (hπ : exhaustive D hV hVL ha₀ π = a) (hne : a ≠ a₀) :
+theorem eval_length_le_log_of_exhaustive_eq_of_ne {π : List Bool} {a : α}
+    (hπ : exhaustive D hW hlen hWL ha₀ π = a) (hne : a ≠ a₀) :
     p.eval (enc a).length ≤ Nat.log 2 π.length := by
-  change (if exhaustiveAccepts D p V π then verifierInstance D π else a₀) = a at hπ
+  change (if exhaustiveAccepts D p (witnessTest W) π then verifierInstance D π else a₀) = a at hπ
   split_ifs at hπ with hacc
   · rw [← hπ]
     simp only [exhaustiveAccepts, certLength, Bool.and_eq_true] at hacc
@@ -155,10 +174,10 @@ theorem eval_length_le_log_of_exhaustive_eq_of_ne (D : Decoder enc)
   · exact absurd hπ.symm hne
 
 /-- **Every nonempty `coNP` set with a decodable encoding has a proof system**: the exhaustive
-proof system of a verifier for its complement. -/
+proof system of a witness set for its complement. -/
 theorem nonempty_of_mem_coNP (D : Decoder enc) (hL : L ∈ coNP enc) (hne : L.Nonempty) :
     Nonempty (ProofSystem enc L) :=
-  let ⟨_, _, hV, hVL⟩ := mem_NP.1 hL
-  ⟨exhaustive D hV hVL hne.some_mem⟩
+  let ⟨_, _, hW, hlen, hWL⟩ := mem_NP_iff_exists_length_eq.1 hL
+  ⟨exhaustive D hW hlen hWL hne.some_mem⟩
 
 end Cslib.Complexity.ProofSystem

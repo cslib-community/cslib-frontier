@@ -638,34 +638,35 @@ private theorem mvstatValid_ref_of_notMem_bad {X : Type*} [Fintype X] {L : ℕ} 
   · refine le_trans ?_ (le_max_left _ _)
     rw [hinv_t]
     have hsq : Real.sqrt a ≤ 4 * δ := by
-      calc Real.sqrt a ≤ Real.sqrt ((4 * δ) ^ 2) := Real.sqrt_le_sqrt (by nlinarith)
+      calc Real.sqrt a ≤ Real.sqrt ((4 * δ) ^ 2) := Real.sqrt_le_sqrt (by nlinarith only [ha_small])
         _ = 4 * δ := Real.sqrt_sq (by positivity)
     calc |p - p'| ≤ δ * Real.sqrt a := hdiff_a
       _ ≤ δ * (4 * δ) := mul_le_mul_of_nonneg_left hsq hδpos.le
-      _ ≤ 12 * δ ^ 2 := by nlinarith
+      _ ≤ 12 * δ ^ 2 := by nlinarith only [sq_nonneg δ]
   · refine le_trans ?_ (le_max_right _ _)
     have ha_big : 16 * δ ^ 2 < a := lt_of_not_ge ha_small
     have ha_pos : 0 < a := lt_of_le_of_lt (by positivity) ha_big
     have hsqrt_gt : 4 * δ < Real.sqrt a := by
-      have h1 : (4 * δ) ^ 2 < a := by nlinarith
+      have h1 : (4 * δ) ^ 2 < a := by nlinarith only [ha_big]
       have h2 := Real.sqrt_lt_sqrt (sq_nonneg _) h1
       rwa [Real.sqrt_sq (by positivity)] at h2
     have hdiff_lt : |p - p'| < a / 4 := by
       have : δ * Real.sqrt a < (Real.sqrt a / 4) * Real.sqrt a :=
-        mul_lt_mul_of_pos_right (by linarith) (Real.sqrt_pos.mpr ha_pos)
+        mul_lt_mul_of_pos_right (by linarith only [hsqrt_gt]) (Real.sqrt_pos.mpr ha_pos)
       have hsq : (Real.sqrt a / 4) * Real.sqrt a = a / 4 := by
         rw [div_mul_eq_mul_div, Real.mul_self_sqrt ha0]
-      linarith
+      linarith only [hdiff_a, this, hsq]
     have hb_ge : 3 / 4 * a ≤ b := by
       have : a - b ≤ |a - b| := le_abs_self _
-      linarith
+      linarith only [hlip, hdiff_lt, this]
     have hprod_ge : b / 2 ≤ p' * (1 - p') := by
       have hprod_eq : p' * (1 - p') = b * (1 - b) := by
         rcases le_total p' (1 - p') with hle | hle
         · rw [show b = p' from min_eq_left hle]
-        · rw [show b = 1 - p' from min_eq_right hle]; ring
+        · rw [show b = 1 - p' from min_eq_right hle]
+          ring
       rw [hprod_eq]
-      nlinarith
+      nlinarith only [hb0, hb_half]
     have hvar_ge : |p - p'| ^ 2 ≤ p' * (1 - p') / t := by
       have hdiv_eq : p' * (1 - p') / t = p' * (1 - p') * (12 * δ ^ 2) := by
         rw [div_eq_mul_inv, ← one_div, hinv_t]
@@ -673,7 +674,7 @@ private theorem mvstatValid_ref_of_notMem_bad {X : Type*} [Fintype X] {L : ℕ} 
       have h1 : |p - p'| ^ 2 ≤ δ ^ 2 * a := by
         have := pow_le_pow_left₀ (abs_nonneg _) hdiff_a 2
         rwa [mul_pow, Real.sq_sqrt ha0] at this
-      nlinarith
+      nlinarith only [h1, hb_ge, hprod_ge, sq_nonneg δ]
     exact (Real.sqrt_sq (abs_nonneg _)).symm.trans_le (Real.sqrt_le_sqrt hvar_ge)
 
 /-! ### `MVSTAT` query lower bound from statistical dimension -/
@@ -980,16 +981,16 @@ private theorem single_step_bhattacharyya_ge {X : Type*} [Fintype X] [DecidableE
           have hsq_eq : (Real.sqrt a - Real.sqrt b) ^ 2 * (Real.sqrt a + Real.sqrt b) ^ 2 =
               (a - b) ^ 2 := by
             have h1 : (Real.sqrt a - Real.sqrt b) * (Real.sqrt a + Real.sqrt b) = a - b := by
-              nlinarith [Real.sq_sqrt ha, Real.sq_sqrt hb]
+              nlinarith only [Real.sq_sqrt ha, Real.sq_sqrt hb]
             rw [← mul_pow, h1]
           have hge : b ≤ (Real.sqrt a + Real.sqrt b) ^ 2 := by
-            nlinarith [Real.sq_sqrt hb, Real.sqrt_nonneg a, Real.sqrt_nonneg b]
+            nlinarith only [Real.sq_sqrt hb, Real.sqrt_nonneg a, Real.sqrt_nonneg b]
           calc b * (Real.sqrt a - Real.sqrt b) ^ 2
               = (Real.sqrt a - Real.sqrt b) ^ 2 * b := by ring
             _ ≤ (Real.sqrt a - Real.sqrt b) ^ 2 * (Real.sqrt a + Real.sqrt b) ^ 2 :=
                 mul_le_mul_of_nonneg_left hge (sq_nonneg _)
             _ = (a - b) ^ 2 := hsq_eq
-        nlinarith
+        nlinarith only [hprod, hdiff_sq, hbpos]
     have hsum : ∑ ℓ : Fin L,
         (Real.sqrt (mvstatProb L D' h {ℓ}) - Real.sqrt (mvstatProb L D h {ℓ})) ^ 2 ≤
         (L : ℝ) * κ ^ 2 := by

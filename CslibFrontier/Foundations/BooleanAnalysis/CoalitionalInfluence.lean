@@ -57,12 +57,6 @@ the existential over the coalition's votes into the unanimous vote `J.piecewise 
 small concrete cases then close by `decide` on the counts. The bribery bounds of Exercise 9.27
 that use these influences are in `CslibFrontier.Foundations.BooleanAnalysis.Bribery`.
 
-The checked client
-[CslibFrontierTests/BooleanAnalysisCoalitionalInfluence.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisCoalitionalInfluence.lean)
-computes the directed influences of one and two voters on the conjunction `threshold 2 2` (by
-parts (a) and (d), and their sum by part (c)) and of one voter on the parity of two voters (by
-unfolding the definition and by parts (b), (c) and (e)).
-
 ## References
 
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]

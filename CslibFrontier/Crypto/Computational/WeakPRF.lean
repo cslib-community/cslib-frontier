@@ -34,7 +34,7 @@ followed by the family's answer at that point; the adversary never chooses the i
 ## Main results
 
 * `Cslib.Crypto.PseudorandomFunction.weakPseudorandomFunction`: every pseudorandom function is a
-  weak pseudorandom function ([KatzLindell2020], Exercise 3.28(a)).
+  weak pseudorandom function ([KatzLindell2020], Exercise 3.28(a), locator not verified).
 * `Cslib.Crypto.not_eufCma_prfMAC_zeroPatch`: the standard fixed-length MAC built from a
   zero-patched family is forgeable with probability one, without any tagging query.
 * `Cslib.Crypto.not_pseudorandomFunction_zeroPatch`: hence no zero-patched family is a
@@ -43,24 +43,26 @@ followed by the family's answer at that point; the adversary never chooses the i
   at most `Q / 2ⁿ` against an adversary making at most `Q` calls.
 * `Cslib.Crypto.WeakPseudorandomFunction.zeroPatch`: zero patching preserves weak security.
 * `Cslib.Crypto.PseudorandomFunction.exists_weak_not_pseudorandom`: if pseudorandom functions
-  exist, some weak pseudorandom function is not pseudorandom ([KatzLindell2020], Exercise 3.28(b)).
+  exist, some weak pseudorandom function is not pseudorandom ([KatzLindell2020], Exercise 3.28(b),
+  locator not verified).
 * `Cslib.Crypto.PseudorandomFunction.exists_weak_not_eufCma_prfMAC`: if pseudorandom functions
   exist, some weak pseudorandom function gives a forgeable fixed-length MAC ([KatzLindell2020],
-  Exercise 4.9).
+  Exercise 4.9, locator not verified).
 
 ## Implementation notes
 
 Both separations use `zeroPatch`, which agrees with the original family except on the all-zero
 query. A weak adversary meets that query only when a uniform point is all-zero, so weak security
 survives with an extra `Q / 2ⁿ`; an adaptive adversary or a MAC forger asks for it directly.
-This is the construction of Exercise 4.9. Another answer to Exercise 3.28(b) evaluates the
+This is the construction of Exercise 4.9 (locator not verified). Another answer to Exercise 3.28(b)
+(locator not verified) evaluates the
 function after rounding odd inputs to even ones; the zero patch is a simpler family that
 separates the same two notions.
 
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Exercise 3.28
-  (printed p. 103) and Exercise 4.9 (printed p. 141).
+  (printed p. 103) and Exercise 4.9 (printed p. 141) (locator not verified).
 -/
 
 public section
@@ -94,10 +96,10 @@ noncomputable def weakPrfIdealGame (adversary : OracleDistinguisher) (n : ℕ) :
   (adversary n []).run fun _ => weakSample n (randomFunctionOracle n table)
 
 /-- A keyed family evaluated in plain polynomial time whose answers at uniformly random points are
-indistinguishable from those of a random function ([KatzLindell2020]): a weakly
-secure PRF, [BonehShoup2023], Definition 4.3 (p. 133), with `n`-bit keys, inputs and outputs,
-against uniform strict oracle-PPT adversaries. Each call returns a uniform point followed by the
-function's value there, as the source's challenger sends both. -/
+indistinguishable from those of a random function ([KatzLindell2020], locator not verified): a
+weakly secure PRF, [BonehShoup2023], Definition 4.3 (p. 133), with `n`-bit keys, inputs and
+outputs, against uniform strict oracle-PPT adversaries. Each call returns a uniform point followed
+by the function's value there, as the source's challenger sends both. -/
 structure WeakPseudorandomFunction (family : List Bool → List Bool → List Bool) : Prop where
   /-- One deterministic machine evaluates the family from the encoded key and query. -/
   polyTime : ComputableInPolyTime (fun pair => family pair.1 pair.2)
@@ -189,8 +191,9 @@ theorem eval_prfIdealGame_weakToPrfDistinguisher (adversary : OracleDistinguishe
   exact eval_interpret_weakToPrfDistinguisher adversary n _ fun point hpoint => by
     simp [randomFunctionOracle, hpoint]
 
-/-- **Every pseudorandom function is weak** ([KatzLindell2020], Exercise 3.28(a)): an adversary
-that only sees random points can be simulated by one that chooses those points itself. -/
+/-- **Every pseudorandom function is weak** ([KatzLindell2020], Exercise 3.28(a), locator not
+verified): an adversary that only sees random points can be simulated by one that chooses those
+points itself. -/
 theorem PseudorandomFunction.weakPseudorandomFunction
     {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
     WeakPseudorandomFunction family where
@@ -257,8 +260,8 @@ theorem eval_eufCmaGame_prfMAC_zeroPatch_zeroForger
   have hkeyLen : key.length = n := BitString.length_of_mem_support_uniformList hkey
   simp [zeroPatch_replicate_false, hkeyLen]
 
-/-- **A forgeable MAC from a patched family** ([KatzLindell2020], Exercise 4.9): the fixed-length
-MAC built from a zero-patched family is never `EUFCMA`. -/
+/-- **A forgeable MAC from a patched family** ([KatzLindell2020], Exercise 4.9, locator not
+verified): the fixed-length MAC built from a zero-patched family is never `EUFCMA`. -/
 theorem not_eufCma_prfMAC_zeroPatch {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime
       (fun pair : List Bool × List Bool => zeroPatch family pair.1 pair.2)
@@ -374,16 +377,16 @@ theorem WeakPseudorandomFunction.zeroPatch {family : List Bool → List Bool →
 /-! ### Separations -/
 
 /-- **A weak pseudorandom function that is not pseudorandom** ([KatzLindell2020],
-Exercise 3.28(b)): zero patching any pseudorandom function gives one. -/
+Exercise 3.28(b), locator not verified): zero patching any pseudorandom function gives one. -/
 theorem PseudorandomFunction.exists_weak_not_pseudorandom
     {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
     ∃ weak, WeakPseudorandomFunction weak ∧ ¬ PseudorandomFunction weak :=
   ⟨zeroPatch family, hprf.weakPseudorandomFunction.zeroPatch,
     not_pseudorandomFunction_zeroPatch family⟩
 
-/-- **A weak pseudorandom function with a forgeable MAC** ([KatzLindell2020], Exercise 4.9):
-zero patching any pseudorandom function gives a weak pseudorandom function whose fixed-length
-MAC is not `EUFCMA`. -/
+/-- **A weak pseudorandom function with a forgeable MAC** ([KatzLindell2020], Exercise 4.9,
+locator not verified): zero patching any pseudorandom function gives a weak pseudorandom function
+whose fixed-length MAC is not `EUFCMA`. -/
 theorem PseudorandomFunction.exists_weak_not_eufCma_prfMAC
     {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
     ∃ weak, ∃ hweak : WeakPseudorandomFunction weak, ¬ (prfMAC weak hweak.polyTime).EUFCMA :=
