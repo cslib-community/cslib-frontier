@@ -39,7 +39,8 @@ This module formalizes the dynamical-systems layer of the continuous-time comput
 * The Jacobian matrix `jacobianMatrix F x` obtained from `fderiv ℝ F x`, reusing `Matrix.IsHurwitz`
   from `CslibFrontier.Foundations.Analysis.ODE.Hurwitz`, dominant spectral decay rate
   `spectralDecayRate`, and characteristic time
-  `characteristicTime J hd hH = (spectralDecayRate J hd)⁻¹ > 0`.
+  `characteristicTime J hd = (spectralDecayRate J hd)⁻¹` (strictly positive for Hurwitz Jacobians
+  via `characteristicTime_pos`).
 
 ## Main definitions
 
@@ -166,7 +167,7 @@ noncomputable def haltingTime {d : ℕ} (γ : ℝ → (Fin d → ℝ)) (H : Set 
   sInf {T : ℝ | EntersAndStays γ H T}
 
 /-- The set of entry-and-stay times is bounded below by `0`. -/
-theorem bddBelow_entersAndStays {d : ℕ} (γ : ℝ → (Fin d → ℝ)) (H : Set (Fin d → ℝ)) :
+private theorem bddBelow_entersAndStays {d : ℕ} (γ : ℝ → (Fin d → ℝ)) (H : Set (Fin d → ℝ)) :
     BddBelow {T : ℝ | EntersAndStays γ H T} :=
   ⟨0, fun _ hT => hT.1⟩
 
@@ -383,16 +384,6 @@ private theorem mem_spectrum_smul_iff {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ)
     exact IsUnit.mul_iff.trans (and_iff_right ((isUnit_iff_ne_zero.mpr hcC).map _))
   exact not_congr hunit
 
-/-- Positive scalar multiplication preserves `Matrix.IsHurwitz`. -/
-theorem isHurwitz_smul {d : ℕ} {J : Matrix (Fin d) (Fin d) ℝ}
-    (hH : J.IsHurwitz) {c : ℝ} (hc : 0 < c) : (c • J).IsHurwitz := by
-  intro μ hμ
-  have hre := hH _ ((mem_spectrum_smul_iff J hc.ne' μ).mp hμ)
-  have hcalc : ((c : ℂ)⁻¹ * μ).re = c⁻¹ * μ.re := by
-    rw [← Complex.ofReal_inv, Complex.re_ofReal_mul]
-  rw [hcalc] at hre
-  nlinarith [inv_pos.mpr hc]
-
 /-- Scaling `J` by `c > 0` scales `spectralDecayRate J hd` by `c`. -/
 theorem spectralDecayRate_smul {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ) (hd : 0 < d)
     {c : ℝ} (hc : 0 < c) :
@@ -427,30 +418,29 @@ theorem spectralDecayRate_smul {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ) (hd : 
     have hmul := mul_le_mul_of_nonneg_left hle hc.le
     rwa [mul_inv_cancel_left₀ hc.ne'] at hmul
 
-/-- The **characteristic time** `τ(J) = 1 / λ(J)` of a Hurwitz Jacobian `J` on `Fin d` with
-`0 < d` ([BenHurSiegelmannFishman2002], §4). Requiring `0 < d` and `J.IsHurwitz` guarantees
-`0 < spectralDecayRate J hd`, excluding `div_zero`. -/
+/-- The **characteristic time** `τ(J) = 1 / λ(J)` of a Jacobian matrix `J` on `Fin d` with
+`0 < d` ([BenHurSiegelmannFishman2002], §4). When `J.IsHurwitz`, `0 < spectralDecayRate J hd` so
+`0 < characteristicTime J hd` (`characteristicTime_pos`), excluding `div_zero`. -/
 noncomputable def characteristicTime {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ)
-    (hd : 0 < d) (_hH : J.IsHurwitz) : ℝ :=
+    (hd : 0 < d) : ℝ :=
   (spectralDecayRate J hd)⁻¹
 
 /-- Unfolding lemma for `characteristicTime`. -/
-theorem characteristicTime_eq {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ)
-    (hd : 0 < d) (hH : J.IsHurwitz) :
-    characteristicTime J hd hH = (spectralDecayRate J hd)⁻¹ := by
+theorem characteristicTime_eq {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ) (hd : 0 < d) :
+    characteristicTime J hd = (spectralDecayRate J hd)⁻¹ := by
   rfl
 
 /-- The characteristic time of a Hurwitz Jacobian is strictly positive. -/
 theorem characteristicTime_pos {d : ℕ} {J : Matrix (Fin d) (Fin d) ℝ}
     (hd : 0 < d) (hH : J.IsHurwitz) :
-    0 < characteristicTime J hd hH :=
+    0 < characteristicTime J hd :=
   inv_pos.mpr (spectralDecayRate_pos hd hH)
 
 /-- **Inverse scaling law for characteristic time**: scaling the Jacobian by `c > 0` divides its
 characteristic time by `c`. -/
 theorem characteristicTime_smul {d : ℕ} {J : Matrix (Fin d) (Fin d) ℝ}
-    (hd : 0 < d) (hH : J.IsHurwitz) {c : ℝ} (hc : 0 < c) :
-    characteristicTime (c • J) hd (isHurwitz_smul hH hc) = characteristicTime J hd hH / c := by
+    (hd : 0 < d) {c : ℝ} (hc : 0 < c) :
+    characteristicTime (c • J) hd = characteristicTime J hd / c := by
   simp only [characteristicTime, spectralDecayRate_smul J hd hc, mul_inv, div_eq_mul_inv, mul_comm]
 
 /-- The complex spectrum of a real diagonal matrix `Matrix.diagonal v` is `{v i | i : Fin d}`. -/
@@ -495,9 +485,8 @@ theorem spectralDecayRate_diagonal {d : ℕ} (hd : 0 < d) (v : Fin d → ℝ) :
   congr 1
 
 /-- Characteristic time of a 1×1 matrix `![![-r]]` is `r⁻¹`. -/
-theorem characteristicTime_fin_one {r : ℝ}
-    (hH : (Matrix.diagonal (fun _ : Fin 1 => -r)).IsHurwitz) :
-    characteristicTime (Matrix.diagonal (fun _ : Fin 1 => -r)) zero_lt_one hH = r⁻¹ := by
+theorem characteristicTime_fin_one {r : ℝ} :
+    characteristicTime (Matrix.diagonal (fun _ : Fin 1 => -r)) zero_lt_one = r⁻¹ := by
   unfold characteristicTime
   rw [spectralDecayRate_diagonal]
   have himg : (Finset.univ.image fun _ : Fin 1 => -(-r)) = {r} := by

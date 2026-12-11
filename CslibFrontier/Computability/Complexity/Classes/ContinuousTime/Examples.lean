@@ -56,10 +56,14 @@ This module exercises the continuous-time model of
    * `haltingTime_maxTrajectory_le` and `le_haltingTime_maxTrajectory_unitGap`: the halting time
      into `Metric.closedBall (Pi.single k 1) (1 / 4)` is `≤ log (4 * m)` whenever the gap is `≥ 1`
      and `≥ log (3 * (m - 1))` on unit-gap instances `[1, ..., 1, 2]` (`m ≥ 2`);
-   * `boundedMaxIndex_mem_FCLOG_of_hypotheses`: for bounded-entry instances
-     `BoundedMaxInstance B` (`2 ≤ B`, which retains arbitrary list length `m` and all unit-gap
-     `Θ(log m)` instances), compiling the `LogspaceUniformNC 1` / `NC` uniformity hypotheses
-     `MaxFlowHypotheses B nc1Discipline` places `boundedMaxIndexFun B` in `FCLOG`.
+   * `boundedMaxIndex_mem_FCLOG_of_hypotheses`: a conditional intermediate step toward the cited
+     `MAX ∈ FCLOG` result (not the unconditional result itself; tracked in #15231). For
+     bounded-entry instances `BoundedMaxInstance B` (`2 ≤ B`, retaining arbitrary list length `m`
+     and all unit-gap `Θ(log m)` instances), assuming the five `LogspaceUniformNC 1` / `NC`
+     circuit-compilation obligations packaged in `MaxFlowHypotheses B nc1Discipline` places
+     `boundedMaxIndexFun B` in `FCLOG`. Discharging `MaxFlowHypotheses` and treating
+     arbitrary-bit-width input rescaling to obtain the unconditional `MAX ∈ FCLOG` theorem are
+     tracked in #15231.
 
 ## Main definitions
 
@@ -358,20 +362,8 @@ private noncomputable def firstBitSystem : ContinuousTimeSystem encBits encBool 
 and input-reading membership in the §7 `AC⁰`-uniform logarithmic class. -/
 theorem firstBitLang_mem_CLOGAC0 : firstBitLang ∈ CLOGAC0 encBits := by
   have htau : firstBitSystem.refCharacteristicTime = 1 := by
-    rw [ContinuousTimeSystem.refCharacteristicTime]
-    have hcongr :
-        characteristicTime
-          (jacobianMatrix
-            (evalField (firstBitSystem.field (firstBitSystem.shape firstBitSystem.ref))
-              (firstBitSystem.params firstBitSystem.ref))
-            (firstBitSystem.attractor firstBitSystem.ref))
-          (firstBitSystem.dim_pos (firstBitSystem.shape firstBitSystem.ref))
-          (firstBitSystem.attractor_hurwitz firstBitSystem.ref) =
-        characteristicTime (Matrix.diagonal (fun _ : Fin 1 => (-1 : ℝ))) zero_lt_one
-          (isHurwitz_diagonal fun _ => by norm_num) := by
-      congr 1
-      exact jacobianMatrix_firstBitField 1 (firstBitParams [true]) (firstBitAttractor [true])
-    rw [hcongr, characteristicTime_fin_one, inv_one]
+    dsimp only [ContinuousTimeSystem.refCharacteristicTime, firstBitSystem]
+    rw [jacobianMatrix_firstBitField, characteristicTime_fin_one, inv_one]
   refine ⟨firstBitSystem, 1, 0, zero_le_one, le_rfl, ?_, ?_⟩
   · intro w
     dsimp only [ContinuousTimeSystem.haltingRegion, firstBitSystem]
@@ -1273,9 +1265,9 @@ theorem isHurwitz_maxJacobian {m : ℕ} (c : Fin m → ℚ) (k : Fin m)
   · simp only [hik, ↓reduceIte]
     linarith [hmax i hik]
 
-/-- Spectral radius bound for `maxJacobian m c k` when `0 < c_i ≤ B` for all `i`. -/
+/-- Spectral radius bound for `maxJacobian m c k` when `0 ≤ c_i ≤ c_k ≤ B` for all `i`. -/
 theorem norm_le_of_mem_spectrum_maxJacobian {m : ℕ} (c : Fin m → ℚ) (k : Fin m) {B : ℝ}
-    (hpos : ∀ i : Fin m, (0 : ℝ) < (c i : ℝ)) (hB : ∀ i : Fin m, (c i : ℝ) ≤ B)
+    (hnonneg : ∀ i : Fin m, (0 : ℝ) ≤ (c i : ℝ)) (hB : (c k : ℝ) ≤ B)
     (hmax : ∀ i : Fin m, (c i : ℝ) ≤ (c k : ℝ))
     {μ : ℂ} (hμ : μ ∈ spectrum ℂ ((maxJacobian m c k).map (algebraMap ℝ ℂ))) :
     ‖μ‖ ≤ B := by
@@ -1283,9 +1275,9 @@ theorem norm_le_of_mem_spectrum_maxJacobian {m : ℕ} (c : Fin m → ℚ) (k : F
   rw [Complex.norm_real, Real.norm_eq_abs, abs_le]
   by_cases hik : i = k
   · simp only [hik, ↓reduceIte]
-    constructor <;> linarith [hpos k, hB k]
+    constructor <;> linarith [hnonneg k, hB]
   · simp only [hik, ↓reduceIte]
-    constructor <;> linarith [hpos i, hB k, hmax i]
+    constructor <;> linarith [hnonneg i, hB, hmax i]
 
 /-- Fixed 2-element reference instance `[1, 2]` (unique maximum at index `1`) for the `MAX` flow. -/
 @[expose] def maxRefInstance : MaxInstance where
@@ -1300,14 +1292,7 @@ theorem characteristicTime_maxRefJacobian :
     characteristicTime
       (jacobianMatrix (evalField (maxVectorField 2) (maxParams maxRefInstance))
         (Pi.single (M := fun _ => ℝ) maxRefInstance.maxIdx (1 : ℝ)))
-      (by omega)
-      (by
-        let cRef : Fin 2 → ℚ := maxParams maxRefInstance
-        let kRef : Fin 2 := maxRefInstance.maxIdx
-        change (jacobianMatrix (evalField (maxVectorField 2) cRef) (Pi.single kRef 1)).IsHurwitz
-        rw [jacobianMatrix_max le_rfl]
-        exact isHurwitz_maxJacobian cRef kRef (by simp [cRef, kRef, maxParams, maxRefInstance])
-          fun i hi => by fin_cases i <;> simp_all [cRef, kRef, maxParams, maxRefInstance]) = 1 := by
+      (by omega) = 1 := by
   let cRef : Fin 2 → ℚ := maxParams maxRefInstance
   let kRef : Fin 2 := maxRefInstance.maxIdx
   rw [characteristicTime_eq, spectralDecayRate_eq]
@@ -1369,13 +1354,15 @@ theorem maxReadout_eq_of_mem_closedBall {m : ℕ} (k : Fin m) {x : Fin m → ℝ
     omega
   simpa using hother ⟨j, by omega⟩ hjk
 
-/-- **Remaining circuit-compilation hypotheses for bounded-entry `MAX ∈ FCLOG`**
-([BenHurSiegelmannFishman2002], §§4 and 7): all dynamical obligations — `IsElementaryFamily`,
-`AC⁰` formula depth, exact ODE trajectory, unconditional full-dimensional basin attraction
-(`attractsExponentiallyOn_maxBasin`), unconditional Hurwitz stability and spectral radius bounds
-(`isHurwitz_maxJacobian`, `norm_le_of_mem_spectrum_maxJacobian`), reference characteristic time
-`τ_ref = 1`, quantized threshold readout, and `Θ(log m)` halting bounds — are proved
-unconditionally above. Only the `D`-uniform circuit compilation obligations remain here. -/
+/-- **Remaining circuit-compilation hypotheses for the conditional bounded-entry `MAX ∈ FCLOG`
+step** (a step after [BenHurSiegelmannFishman2002], §§4 and 7; discharging these obligations and
+arbitrary-bit-width input rescaling for the unconditional `MAX ∈ FCLOG` theorem is tracked in
+#15231): all dynamical obligations — `IsElementaryFamily`, `AC⁰` formula depth, exact ODE
+trajectory, unconditional full-dimensional basin attraction (`attractsExponentiallyOn_maxBasin`),
+unconditional Hurwitz stability and spectral radius bounds (`isHurwitz_maxJacobian`,
+`norm_le_of_mem_spectrum_maxJacobian`), reference characteristic time `τ_ref = 1`, quantized
+threshold readout, and `Θ(log m)` halting bounds — are proved unconditionally above. Only the five
+`D`-uniform circuit-compilation obligations remain here. -/
 structure MaxFlowHypotheses (B : ℕ) (D : UniformityDiscipline) : Prop where
   /-- Uniform extraction of `a.entries.length` in `D.paramClass`. -/
   shape_uniform : BitComputableIn D.paramClass (encBoundedMaxInstance B) encUnary
@@ -1433,8 +1420,8 @@ private theorem max_cast_spectral {B : ℕ} (a : BoundedMaxInstance B) {n : ℕ}
   simp only [Fin.cast_refl, id_eq] at hμ
   rw [jacobianMatrix_max a.two_le_length] at hμ
   refine norm_le_of_mem_spectrum_maxJacobian (maxParams a.toMaxInstance) a.maxIdx
-    (fun i => by dsimp [maxParams]; exact_mod_cast a.pos i)
-    (fun i => by dsimp [maxParams]; exact_mod_cast a.le_bound i)
+    (fun i => by dsimp [maxParams]; exact_mod_cast (a.pos i).le)
+    (by dsimp [maxParams]; exact_mod_cast a.le_bound a.maxIdx)
     (fun i => ?_) hμ
   by_cases hi : i = a.maxIdx
   · simp [hi]
@@ -1612,11 +1599,14 @@ private noncomputable def boundedMaxSystem (B : ℕ) (hB : 2 ≤ B)
   decode_uniform := H.decode_uniform
   ref := ⟨maxRefInstance, fun i => by fin_cases i <;> simp [maxRefInstance] <;> omega⟩
 
-/-- **Conditional step toward `MAX ∈ FCLOG`** (bounded-entry instances `BoundedMaxInstance B`,
-`2 ≤ B`): given the `LogspaceUniformNC 1` / `NC` circuit-compilation hypotheses
-`MaxFlowHypotheses B nc1Discipline`, `boundedMaxIndexFun B` lies in
-`FCLOG (encBoundedMaxInstance B) encNat`. All dynamical, full-basin attraction, Hurwitz stability,
-spectral, readout, and `Θ(log m)` halting-time obligations are discharged unconditionally above. -/
+/-- Conditional intermediate step toward `MAX ∈ FCLOG` — not the unconditional cited
+`MAX ∈ FCLOG` result of [BenHurSiegelmannFishman2002], §§4 and 7 (discharging `MaxFlowHypotheses`
+and arbitrary-bit-width input rescaling to obtain the unconditional theorem is tracked in #15231).
+For bounded-entry instances `BoundedMaxInstance B` (`2 ≤ B`), assuming the five
+`LogspaceUniformNC 1` / `NC` circuit-compilation hypotheses `MaxFlowHypotheses B nc1Discipline`
+places `boundedMaxIndexFun B` in `FCLOG (encBoundedMaxInstance B) encNat`; all dynamical,
+full-basin attraction, Hurwitz stability, spectral, readout, and `Θ(log m)` halting-time
+obligations are discharged unconditionally above. -/
 theorem boundedMaxIndex_mem_FCLOG_of_hypotheses (B : ℕ) (hB : 2 ≤ B)
     (H : MaxFlowHypotheses B nc1Discipline) :
     boundedMaxIndexFun B ∈ FCLOG (encBoundedMaxInstance B) encNat := by

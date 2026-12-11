@@ -118,25 +118,12 @@ theorem normalizedHaltingTime_rescale_invariant {d dRef : ℕ}
     {FRef : (Fin dRef → ℝ) → (Fin dRef → ℝ)} {xRef : Fin dRef → ℝ}
     (hdRef : 0 < dRef)
     (hDiff : DifferentiableAt ℝ FRef xRef)
-    (hStable : (jacobianMatrix FRef xRef).IsHurwitz)
     {c : ℝ} (hc : 0 < c) :
     haltingTime (fun t => γ (c * t)) H /
-        characteristicTime (jacobianMatrix (fun y => c • FRef y) xRef) hdRef
-          (by rw [jacobianMatrix_smul hDiff c]; exact isHurwitz_smul hStable hc) =
-      haltingTime γ H / characteristicTime (jacobianMatrix FRef xRef) hdRef hStable := by
-  have hjac : jacobianMatrix (fun y => c • FRef y) xRef = c • jacobianMatrix FRef xRef :=
-    jacobianMatrix_smul hDiff c
-  have htau :
-      characteristicTime (jacobianMatrix (fun y => c • FRef y) xRef) hdRef
-        (by rw [hjac]; exact isHurwitz_smul hStable hc) =
-      characteristicTime (jacobianMatrix FRef xRef) hdRef hStable / c := by
-    have hcongr :
-        characteristicTime (jacobianMatrix (fun y => c • FRef y) xRef) hdRef
-          (by rw [hjac]; exact isHurwitz_smul hStable hc) =
-        characteristicTime (c • jacobianMatrix FRef xRef) hdRef (isHurwitz_smul hStable hc) := by
-      congr 1
-    rw [hcongr, characteristicTime_smul hdRef hStable hc]
-  rw [haltingTime_rescale hne hc, htau, div_div_div_cancel_right₀ hc.ne']
+        characteristicTime (jacobianMatrix (fun y => c • FRef y) xRef) hdRef =
+      haltingTime γ H / characteristicTime (jacobianMatrix FRef xRef) hdRef := by
+  rw [haltingTime_rescale hne hc, jacobianMatrix_smul hDiff c,
+    characteristicTime_smul hdRef hc, div_div_div_cancel_right₀ hc.ne']
 
 /-- Per-coordinate `1 / 2`-threshold observation of a real state vector, restricting readout to
 `1` bit per coordinate rather than arbitrary real precision. -/
@@ -269,7 +256,7 @@ reference instance `S.ref`. -/
 @[expose] noncomputable def refCharacteristicTime (S : ContinuousTimeSystem encIn encOut D) : ℝ :=
   characteristicTime
     (jacobianMatrix (evalField (S.field (S.shape S.ref)) (S.params S.ref)) (S.attractor S.ref))
-    (S.dim_pos (S.shape S.ref)) (S.attractor_hurwitz S.ref)
+    (S.dim_pos (S.shape S.ref))
 
 /-- The reference characteristic time `τ_ref` is strictly positive. -/
 theorem refCharacteristicTime_pos (S : ContinuousTimeSystem encIn encOut D) :
