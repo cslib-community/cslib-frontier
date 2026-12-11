@@ -100,12 +100,13 @@ open scoped PolyTime
 private def distance (f g : List Bool) : ℕ :=
   (f.zip g).countP fun a => a.1 != a.2
 
-private def repairPair (F : CSP Table ℕ) (f g : List Bool) : Option (Record × Record) :=
+private def repairPair (F : CSP Table ℕ) (f g : List Bool) :
+    Option (OccurrenceRecord ℕ × OccurrenceRecord ℕ) :=
   ((CSP.occurrences F).product (CSP.occurrences F)).find? fun a =>
-    decide (a.1.1 = a.2.1) && decide (a.1 ≠ a.2) &&
+    decide (a.1.constraint = a.2.constraint) && decide (a.1 ≠ a.2) &&
       (readRecord F g a.1 != readRecord F f a.1) &&
       (readRecord F g a.2 != readRecord F f a.2) &&
-      !inconsistent F f a.1.2.2 && inconsistent F g a.1.2.2 &&
+      !inconsistent F f a.1.var && inconsistent F g a.1.var &&
       valid F (flip g [(CSP.occurrences F).idxOf a.1, (CSP.occurrences F).idxOf a.2])
 
 private def repairStep (input : Input) (state : List Bool × ℕ) : List Bool × ℕ :=
@@ -117,30 +118,30 @@ private def repairStep (input : Input) (state : List Bool × ℕ) : List Bool ×
 def repair (input : Input) : List Bool × ℕ :=
   (repairStep input)^[distance input.labels input.comparison] (input.comparison, 0)
 
-private def findStart (input : Input) (g : List Bool) : Option Record :=
-  (CSP.occurrences input.body).find? fun o => decide (o.2.2 ≠ input.excluded) &&
-    inconsistent input.body input.labels o.2.2 && !inconsistent input.body g o.2.2
+private def findStart (input : Input) (g : List Bool) : Option (OccurrenceRecord ℕ) :=
+  (CSP.occurrences input.body).find? fun o => decide (o.var ≠ input.excluded) &&
+    inconsistent input.body input.labels o.var && !inconsistent input.body g o.var
 
 private def flipped (input : Input) (w : WalkCode) : List Bool :=
   flip input.labels (w.steps.flatMap fun a => [a.1, a.2])
 
-/-- Read an actual incidence record at a global position, defaulting to `(0, 0, 0)` when
+/-- Read an actual incidence record at a global position, defaulting to `⟨0, 0, 0⟩` when
 that position is outside the finite original occurrence list. -/
-@[expose] def recordAt (F : CSP Table ℕ) (i : ℕ) : Record :=
-  (CSP.occurrences F).getD i (0, 0, 0)
+@[expose] def recordAt (F : CSP Table ℕ) (i : ℕ) : OccurrenceRecord ℕ :=
+  (CSP.occurrences F).getD i ⟨0, 0, 0⟩
 
 /-- Read the last output port's original variable. An empty walk retains its original start;
 an invalid last position uses the same zero-record default as `recordAt`. -/
 @[expose] def finish (input : Input) (w : WalkCode) : ℕ :=
   w.steps.reverse.head?.elim w.start fun (_, output) =>
-    let (_, _, vertex) := recordAt input.body output
-    vertex
+    (recordAt input.body output).var
 
 private def walkPair (input : Input) (g : List Bool) (w : WalkCode) :
-    Option (Record × Record) :=
+    Option (OccurrenceRecord ℕ × OccurrenceRecord ℕ) :=
   let current := flipped input w
   ((CSP.occurrences input.body).product (CSP.occurrences input.body)).find? fun a =>
-    decide (a.1.2.2 = finish input w) && decide (a.1.1 = a.2.1) && decide (a.1 ≠ a.2) &&
+    decide (a.1.var = finish input w) && decide (a.1.constraint = a.2.constraint) &&
+      decide (a.1 ≠ a.2) &&
       (readRecord input.body current a.1 != readRecord input.body g a.1) &&
       (readRecord input.body current a.2 != readRecord input.body g a.2) &&
       valid input.body (flip current [(CSP.occurrences input.body).idxOf a.1,
@@ -152,7 +153,7 @@ private def walkStep (input : Input) (g : List Bool)
     (walkPair input g state.1).elim state fun a =>
       (⟨state.1.start, state.1.steps ++ [((CSP.occurrences input.body).idxOf a.1,
         (CSP.occurrences input.body).idxOf a.2)]⟩,
-        inconsistent input.body input.labels a.2.2.2)
+        inconsistent input.body input.labels a.2.var)
 
 /-- Second phase on finite buffers. A stopped bit preserves the first reached original defect;
 an exhausted or unsuccessful scan rejects. -/
@@ -166,7 +167,7 @@ def run (input : Input) : Option WalkCode :=
   if input.labels.length = (CSP.occurrences input.body).length ∧
       input.comparison.length = (CSP.occurrences input.body).length then
     let fixed := (repair input).1
-    (findStart input fixed).elim none fun (_, _, vertex) => buildWalk input fixed vertex
+    (findStart input fixed).elim none fun o => buildWalk input fixed o.var
   else none
 
 /-- Work representation: the binary start is framed, and bounded occurrence positions are
@@ -222,7 +223,7 @@ private theorem poly_flipped :
 private theorem poly_recordAt :
     ComputableInPolyTime (fun p : CSP Table ℕ × ℕ => recordAt p.1 p.2)
       (encProd (encCSP encTable encNat) encUnary) encRecord :=
-  ComputableInPolyTime.listGetD_binary (0, 0, 0) (by fun_prop)
+  ComputableInPolyTime.listGetD_binary (OccurrenceRecord.mk 0 0 0) (by fun_prop)
     (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
 
 @[local fun_prop]
@@ -490,7 +491,7 @@ private theorem buildWalk_iter (input : Input) (g : List Bool) (n : ℕ)
           [(occurrenceIndex o, occurrenceIndex p)]⟩ : WalkCode) = code (w.snoc o p) := by
         simp [code, Walk.snoc, List.map_append]
       simp only [Option.map_some, Option.elim_some, record_index, he, inconsistent_eq]
-      rw [show p.record.2.2 = p.var from rfl]
+      rw [show p.record.var = p.var from rfl]
       by_cases hp : Inconsistent (labeling input.body input.labels) p.var
       · simp [hp, walkStep_stopped, EdgeInstance.buildWalk, hs]
       · simpa only [hp, decide_false, EdgeInstance.buildWalk, hs, ite_false] using

@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.MachineLearning.UniformLearning.LowDegreeClasses
+import CslibFrontier.MachineLearning.UniformLearning.LowDegreeClasses
 import Mathlib.Tactic.NormNum
 
 /-! # Tests for learning small decision trees by the low-degree algorithm
@@ -18,7 +18,7 @@ degree `t = 3 = ⌈log₂ (3 / (1 / 2))⌉` satisfies `2 · 3 ≤ (1 / 2) · 2 ^
 examples lets the low-degree algorithm of degree `3` learn that class with error and confidence
 `1 / 2`. -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.UniformLearningDecisionTree
 

@@ -36,10 +36,10 @@ complementing `CuckooHashing` ([PaghRodler2004]), `DoubleTabulation` ([Thorup201
    Hall–Hakimi characterization, computable `cuckooComponent` pseudoforest `iff` (self-loops and
    parallel edges included), dynamic single-key insertion dichotomy, and two-table specialization.
 2. **Simple Tabulation Exact `3`-Wise Independence and `4`-Tuple Dichotomy**
-   ([PatrascuThorup2012]): exact `k`-wise independence for `k ≤ 3` and `1 ≤ c` over every finite
-   `AddCommGroup`, exact `IsEvenQuad` 4-tuple dichotomy over elementary abelian `2`-groups, and
-   general `4`-wise classification `c ≤ 1 ∨ Fintype.card α ≤ 1` over every nontrivial finite
-   `AddCommGroup`.
+   ([PatrascuThorup2012]): downward-closed exact `k`-wise independence for `k ≤ 3` and `1 ≤ c` over
+   every finite `AddCommGroup`, exact `IsEvenQuad` 4-tuple dichotomy over elementary abelian
+   `2`-groups, and general `4`-wise classification `1 ≤ c ∧ (c = 1 ∨ Fintype.card α ≤ 1)` over
+   every nontrivial finite `AddCommGroup`.
 3. **Linear Probing Failure under Exact `3`-Wise Independence** (cf. [PatrascuThorup2010]):
    insertion-order invariance, cyclic overflow pigeonhole, and exact `1 + (b - 3) / 256` average
    probe lower bound (`Ω(log₂ m)`) for Boolean affine hashing at constant load `3 / 4`.
@@ -697,12 +697,14 @@ theorem twoTableCuckoo_iff_card_le_add {K : Type*}
     (T : Fin c → α → G) (x : Fin c → α) : G :=
   ∑ i : Fin c, T i (x i)
 
-/-- Exact uniform `k`-wise independence expressed via zero-`Real` fiber cardinalities. -/
+/-- Exact uniform `k`-wise independence expressed via zero-`Real` fiber cardinalities across all
+tuple sizes `j ≤ k` (downward-closed so small key spaces cannot satisfy `k`-wise independence
+vacuously when a smaller arity fails, e.g., the constant-`0` hash at `c = 0`). -/
 @[expose] def IsExactKWiseSimpleTab (k c : ℕ) (α G : Type*)
     [Fintype α] [DecidableEq α] [AddCommGroup G] [Fintype G] [DecidableEq G] : Prop :=
-  ∀ (x : Fin k → (Fin c → α)), Function.Injective x → ∀ y : Fin k → G,
+  ∀ j ≤ k, ∀ (x : Fin j → (Fin c → α)), Function.Injective x → ∀ y : Fin j → G,
     (Finset.univ.filter fun T : Fin c → α → G =>
-      ∀ r : Fin k, simpleTabEvalGroup T (x r) = y r).card * Fintype.card G ^ k =
+      ∀ r : Fin j, simpleTabEvalGroup T (x r) = y r).card * Fintype.card G ^ j =
       Fintype.card (Fin c → α → G)
 
 /-- Even-multiplicity (`XOR`-rectangle) predicate on four keys `x : Fin 4 → (Fin c → α)`. -/
@@ -824,7 +826,7 @@ empty-sum failure at `k = 1, c = 0`). -/
 theorem isExactKWiseSimpleTab_of_le_three {k c : ℕ} (hk : k ≤ 3) (hc : 1 ≤ c) (α G : Type*)
     [Fintype α] [DecidableEq α] [AddCommGroup G] [Fintype G] [DecidableEq G] :
     IsExactKWiseSimpleTab k c α G := by
-  intro x hinj y
+  intro j hj x hinj y
   have hsurj : Function.Surjective (simpleTabHom (G := G) x) := by
     intro target
     obtain ⟨T, hT⟩ := exists_simpleTab_of_peeling x Finset.univ
@@ -931,7 +933,7 @@ theorem simpleTab_fourTuple_dichotomy {c : ℕ} {α G : Type*}
         rw [Finset.sum_congr rfl fun i _ => h i] at hT
         exact add_left_cancel (hT.trans hsumy.symm)
       rw [hflt]
-      exact isExactKWiseSimpleTab_of_le_three le_rfl hc α G
+      exact isExactKWiseSimpleTab_of_le_three le_rfl hc α G 3 le_rfl
         (fun r => x r.castSucc) (hinj.comp (Fin.castSucc_injective 3)) (fun r => y r.castSucc)
     · rw [ite_eq_right hsumy]
       have hemp : (Finset.univ.filter fun T : Fin c → α → G =>
@@ -943,16 +945,33 @@ theorem simpleTab_fourTuple_dichotomy {c : ℕ} {α G : Type*}
 
 /-- **Exact `4`-Wise Classification** ([PatrascuThorup2012]): for any finite additive commutative
 group `G` with `2 ≤ Fintype.card G`, simple tabulation on `Fin c → α` is `4`-wise independent iff
-`c ≤ 1 ∨ Fintype.card α ≤ 1`. -/
+`1 ≤ c ∧ (c = 1 ∨ Fintype.card α ≤ 1)`. In particular, `c = 0` fails (`1`-wise independence fails
+since the empty sum is constantly `0`). -/
 theorem isExactFourWiseSimpleTab_iff {c : ℕ} {α G : Type*}
     [Fintype α] [DecidableEq α] [AddCommGroup G] [Fintype G] [DecidableEq G]
     (hG : 2 ≤ Fintype.card G) :
-    IsExactKWiseSimpleTab 4 c α G ↔ c ≤ 1 ∨ Fintype.card α ≤ 1 := by
+    IsExactKWiseSimpleTab 4 c α G ↔ 1 ≤ c ∧ (c = 1 ∨ Fintype.card α ≤ 1) := by
   constructor
   · intro h4
+    obtain ⟨g₁, g₂, hne_g⟩ := Fintype.one_lt_card_iff.mp (by omega : 1 < Fintype.card G)
+    have hdom_pos : 0 < Fintype.card (Fin c → α → G) := by
+      rw [Fintype.card_fun, Fintype.card_fun]
+      exact Nat.pow_pos (Nat.pow_pos (by omega))
+    have hc1 : 1 ≤ c := by
+      by_contra hc0
+      obtain rfl : c = 0 := by omega
+      have h1 := h4 1 (by decide) (fun _ => Fin.elim0) (fun r s _ => Subsingleton.elim r s)
+        (fun _ => g₁ - g₂)
+      have hemp : (Finset.univ.filter fun T : Fin 0 → α → G =>
+          ∀ r : Fin 1, simpleTabEvalGroup T Fin.elim0 = g₁ - g₂) = ∅ :=
+        Finset.filter_eq_empty_iff.mpr fun T _ hT =>
+          sub_ne_zero.mpr hne_g (by simpa [simpleTabEvalGroup] using (hT 0).symm)
+      rw [hemp, Finset.card_empty, Nat.zero_mul] at h1
+      omega
+    refine ⟨hc1, ?_⟩
     by_contra h
     push Not at h
-    rcases h with ⟨hc2, hα2⟩
+    rcases h with ⟨hc_ne1, hα2⟩
     obtain ⟨a₀, a₁, hne_a⟩ := Fintype.one_lt_card_iff.mp (by omega : 1 < Fintype.card α)
     let x : Fin 4 → (Fin c → α) := fun r i =>
       match r.val with
@@ -960,8 +979,7 @@ theorem isExactFourWiseSimpleTab_iff {c : ℕ} {α G : Type*}
       | 1 => if i.val = 0 then a₁ else a₀
       | 2 => if i.val = 1 then a₁ else a₀
       | _ => if i.val = 0 ∨ i.val = 1 then a₁ else a₀
-    have hinj : Function.Injective x := by
-      intro r s hrs
+    have hinj : Function.Injective x := fun r s hrs => by
       have h0 : x r ⟨0, by omega⟩ = x s ⟨0, by omega⟩ := congrFun hrs ⟨0, by omega⟩
       have h1 : x r ⟨1, by omega⟩ = x s ⟨1, by omega⟩ := congrFun hrs ⟨1, by omega⟩
       fin_cases r <;> fin_cases s <;> simp only [x, ↓reduceIte, or_false, or_true,
@@ -970,8 +988,7 @@ theorem isExactFourWiseSimpleTab_iff {c : ℕ} {α G : Type*}
           exact (hne_a h1).elim | exact (hne_a h1.symm).elim
     have hrect : ∀ T : Fin c → α → G,
         simpleTabEvalGroup T (x 0) + simpleTabEvalGroup T (x 3) =
-          simpleTabEvalGroup T (x 1) + simpleTabEvalGroup T (x 2) := by
-      intro T
+          simpleTabEvalGroup T (x 1) + simpleTabEvalGroup T (x 2) := fun T => by
       simp only [simpleTabEvalGroup, ← Finset.sum_add_distrib]
       refine Finset.sum_congr rfl fun i _ => ?_
       change T i a₀ + T i (if i.val = 0 ∨ i.val = 1 then a₁ else a₀) =
@@ -981,33 +998,19 @@ theorem isExactFourWiseSimpleTab_iff {c : ℕ} {α G : Type*}
       · by_cases h1 : i.val = 1
         · simp only [h1, Nat.one_ne_zero, ↓reduceIte, or_true]
         · simp only [h0, h1, ↓reduceIte, or_self]
-    obtain ⟨g₁, g₂, hne_g⟩ := Fintype.one_lt_card_iff.mp (by omega : 1 < Fintype.card G)
     let y : Fin 4 → G := fun r => if r = 0 then g₁ - g₂ else 0
     have hemp : (Finset.univ.filter fun T : Fin c → α → G =>
-        ∀ r : Fin 4, simpleTabEvalGroup T (x r) = y r) = ∅ := by
-      rw [Finset.filter_eq_empty_iff]
-      intro T _ hT
-      have hr := hrect T
-      rw [hT 0, hT 1, hT 2, hT 3] at hr
-      simp only [y, ↓reduceIte, Fin.reduceEq, add_zero] at hr
-      exact sub_ne_zero.mpr hne_g hr
-    have h4y := h4 x hinj y
+        ∀ r : Fin 4, simpleTabEvalGroup T (x r) = y r) = ∅ :=
+      Finset.filter_eq_empty_iff.mpr fun T _ hT => by
+        have hr := hrect T
+        rw [hT 0, hT 1, hT 2, hT 3] at hr
+        simp only [y, ↓reduceIte, Fin.reduceEq, add_zero] at hr
+        exact sub_ne_zero.mpr hne_g hr
+    have h4y := h4 4 le_rfl x hinj y
     rw [hemp, Finset.card_empty, Nat.zero_mul] at h4y
-    have hdom_pos : 0 < Fintype.card (Fin c → α → G) := by
-      rw [Fintype.card_fun, Fintype.card_fun]
-      exact Nat.pow_pos (Nat.pow_pos (by omega))
     omega
-  · intro hcase x hinj y
-    have hcard_le : 4 ≤ Fintype.card α ^ c := by
-      simpa only [Fintype.card_fin, Fintype.card_fun] using Fintype.card_le_of_injective x hinj
-    rcases hcase with hc1 | hα1
-    · have hcEq : c = 1 := by
-        by_contra hne
-        have hc0 : c = 0 := by omega
-        rw [hc0, pow_zero] at hcard_le
-        omega
-      subst hcEq
-      have hsurj : Function.Surjective (simpleTabHom (G := G) x) := fun target => by
+  · rintro ⟨hc, rfl | hα1⟩ j hj x hinj y
+    · have hsurj : Function.Surjective (simpleTabHom (G := G) x) := fun target => by
         obtain ⟨T, hT⟩ := exists_simpleTab_of_peeling x Finset.univ
           (fun R _ ⟨r₀, hr₀⟩ => ⟨r₀, hr₀, 0, fun r _ hne hEq =>
             hne (hinj (funext fun i => Subsingleton.elim i 0 ▸ hEq))⟩)
@@ -1016,9 +1019,11 @@ theorem isExactFourWiseSimpleTab_iff {c : ℕ} {α G : Type*}
       rw [filter_simpleTabHom_eq]
       simpa only [Fintype.card_fun, Fintype.card_fin] using
         AddMonoidHom.card_filter_eq_mul_card_of_surjective (simpleTabHom (G := G) x) hsurj y
-    · have hpow : Fintype.card α ^ c ≤ 1 :=
-        (Nat.pow_le_pow_left hα1 c).trans_eq (one_pow c)
-      omega
+    · have hj1 : j ≤ 1 := by
+        have hle : j ≤ Fintype.card α ^ c := by
+          simpa only [Fintype.card_fin, Fintype.card_fun] using Fintype.card_le_of_injective x hinj
+        exact hle.trans ((Nat.pow_le_pow_left hα1 c).trans_eq (one_pow c))
+      exact isExactKWiseSimpleTab_of_le_three (by omega) hc α G j le_rfl x hinj y
 
 /-! ### 3. Open-Addressed Linear Probing and `3`-Wise Independent `Ω(log₂ m)` Failure -/
 

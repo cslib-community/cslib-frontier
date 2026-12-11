@@ -332,7 +332,7 @@ theorem bufBindMkRt_spec {α : Type} {c U V w n_max base ep cost : ℕ}
     exact hmc
   · exact validProg_bind hrt_vp (by
       rw [hrt_st, hrt_res]
-      exact fun hm => hvp ⟨hm.1, (mkBufRt_endAddr_le hep).trans hm.2⟩)
+      exact hvp.of_le (mkBufRt_endAddr_le hep))
 
 private theorem bufBindMkRt_rwConfined {α : Type} {c U V w n_max base ep : ℕ}
     {R W : Set ℕ} {s : Memory.State} {rtProg : BufRt → Memory.Prog α}

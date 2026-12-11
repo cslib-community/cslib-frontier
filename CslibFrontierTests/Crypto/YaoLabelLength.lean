@@ -262,7 +262,7 @@ example {Λ : Type} (family : List Bool → List Bool → List Bool) (F : PrimeO
     (PointPermute.scheme_isValid family).correct F setup (constKey F (n + 2)) (fun n => n + 2) c
     Φ S (yaoSims family c Φ S T₁) (maskedSims F (constKey F (n + 2)) Sm) (ddhSims F S₂) Z
     (clogLen c) hn (Function.update_self ..) (fun _ => Function.update_self ..)
-    (fun _ => Function.update_self ..) (fun _ _ => List.length_replicate)
+    (fun _ => Function.update_self ..) (fun _ _ _ => List.length_replicate)
     (hasTokenLength_pointPermute family n (c n).fn) (Nat.le_pow_clog one_lt_two _)
 
 end CslibFrontierTests.Crypto.YaoLabelLength
