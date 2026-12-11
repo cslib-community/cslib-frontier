@@ -20,15 +20,17 @@ Consolidated regression witnesses for discrete Gaussians, smoothing parameters, 
 minima:
 * Non-degeneracy on `ℤ ⊂ ℝ` (`discreteGaussian ≠ PMF.pure 0`) and degenerate zero-lattice
   boundary (`⊥` gives `PMF.pure 0`).
-* Two-sided non-vacuity bracket `1/2 < η_{1/2}(2ℤ) ≤ 2` and dimension-0 boundary (`η_ε = 0`).
-* Strict separation of successive minima `λ₁ = 1 < λ₂ = 3` on `ℤ × 3ℤ ⊂ ℝ²`.
+* Two-sided non-vacuity bracket `1/2 < η_{1/2}(2ℤ) ≤ 2`, scaling `η_ε(c • L) = |c| η_ε(L)`,
+  and sharp dimension-0 boundary (`η_0 = 0`, `¬ s ≤ η_ε`).
+* Strict separation of successive minima `λ₁ = 1 < λ₂ = 3` and non-degenerate MR07 Lemma 3.3
+  witness on `ℤ × 3ℤ ⊂ ℝ²`.
 -/
 
 -- This regression module intentionally exports no declarations.
 set_option linter.privateModule false
 
 open Module ProbabilityTheory MeasureTheory ZLattice
-open scoped RealInnerProductSpace
+open scoped Pointwise RealInnerProductSpace
 
 noncomputable section
 
@@ -174,24 +176,39 @@ example :
     norm_num at h
     exact h
 
+/-- Scaling `η_ε(c • L) = |c| * η_ε(L)` for `c ≠ 0` and `ε > 0` (positive and negative scalars). -/
+example :
+    ZLattice.smoothingParameter ((-2 : ℝ) • L) (1 / 2) =
+      2 * ZLattice.smoothingParameter L (1 / 2) ∧
+      ZLattice.smoothingParameter ((3 : ℝ) • L) (1 / 2) =
+        3 * ZLattice.smoothingParameter L (1 / 2) := by
+  refine ⟨?_, ?_⟩
+  · rw [ZLattice.smoothingParameter_smul L (by norm_num) (by norm_num)]
+    norm_num
+  · rw [ZLattice.smoothingParameter_smul L (by norm_num) (by norm_num), abs_of_pos (by norm_num)]
+
 private abbrev Point := EuclideanSpace ℝ (Fin 0)
 private abbrev pointBasis := (EuclideanSpace.basisFun (Fin 0) ℝ).toBasis
 private abbrev pointLattice := Submodule.span ℤ (Set.range pointBasis)
 
-/-- Dimension-zero boundary: `η_ε = 0` for all `ε`, and no positive `s` satisfies `s ≤ η_ε`. -/
+/-- Dimension-zero boundary: `η_0 = 0` (sharp `0 ≤ ε` boundary where the admissible set is
+`(0, ∞)`), scaling for `ε > 0`, and no positive `s` satisfies `s ≤ η_ε`. -/
 example (s : ℝ) (hs : 0 < s) (ε : ℝ) (hε : 0 < ε) :
-    ZLattice.smoothingParameter pointLattice (-1) = 0 ∧
+    ZLattice.smoothingParameter pointLattice 0 = 0 ∧
+      ZLattice.smoothingParameter ((2 : ℝ) • pointLattice) ε = 0 ∧
       ¬ s ≤ ZLattice.smoothingParameter pointLattice ε := by
-  refine ⟨ZLattice.smoothingParameter_eq_zero_of_subsingleton pointLattice (-1), ?_⟩
-  rw [ZLattice.le_smoothingParameter_iff pointLattice hs hε]
-  have hsub : ZLattice.gaussianMass
-      (LinearMap.BilinForm.dualSubmodule (innerₗ Point) pointLattice) (1 / s) 0 - 1 = 0 := by
-    let D0 := LinearMap.BilinForm.dualSubmodule (innerₗ Point) pointLattice
-    change ZLattice.gaussianMass D0 (1 / s) 0 - 1 = 0
-    rw [ZLattice.gaussianMass, tsum_eq_single (0 : D0)
-      (fun w hw ↦ absurd (Subsingleton.elim w 0) hw)]
-    simp [gaussianWeight]
-  linarith
+  refine ⟨ZLattice.smoothingParameter_eq_zero_of_subsingleton pointLattice le_rfl, ?_, ?_⟩
+  · rw [ZLattice.smoothingParameter_smul pointLattice (by norm_num) hε,
+      ZLattice.smoothingParameter_eq_zero_of_subsingleton pointLattice hε.le, mul_zero]
+  · rw [ZLattice.le_smoothingParameter_iff pointLattice hs hε]
+    have hsub : ZLattice.gaussianMass
+        (LinearMap.BilinForm.dualSubmodule (innerₗ Point) pointLattice) (1 / s) 0 - 1 = 0 := by
+      let D0 := LinearMap.BilinForm.dualSubmodule (innerₗ Point) pointLattice
+      change ZLattice.gaussianMass D0 (1 / s) 0 - 1 = 0
+      rw [ZLattice.gaussianMass, tsum_eq_single (0 : D0)
+        (fun w hw ↦ absurd (Subsingleton.elim w 0) hw)]
+      simp [gaussianWeight]
+    linarith
 
 /-! ### 3. Strict separation of successive minima on `ℤ × 3ℤ ⊂ ℝ²` (`λ₁ = 1 < λ₂ = 3`) -/
 
@@ -304,5 +321,28 @@ private theorem L2_successiveMinimum_two : ZLattice.successiveMinimum L2 2 = 3 :
 example : ZLattice.minimum L2 < ZLattice.successiveMinimum L2 2 := by
   rw [L2_minimum, L2_successiveMinimum_two]
   norm_num
+
+/-- Non-degenerate MR07 Lemma 3.3 witness on `ℤ × 3ℤ` (`n = 2`, `λ₂ = 3`, `ε = 1/2`):
+strictly positive smoothing parameter and logarithmic RHS, plus dual-mass core bound. -/
+example :
+    0 < ZLattice.smoothingParameter L2 (1 / 2) ∧
+      ZLattice.smoothingParameter L2 (1 / 2) ≤
+        Real.sqrt (Real.log (2 * (finrank ℝ Plane : ℝ) * (1 + 1 / (1 / 2 : ℝ))) / Real.pi) *
+          ZLattice.successiveMinimum L2 (finrank ℝ Plane) ∧
+      0 < Real.sqrt (Real.log (2 * (finrank ℝ Plane : ℝ) * (1 + 1 / (1 / 2 : ℝ))) / Real.pi) *
+          ZLattice.successiveMinimum L2 (finrank ℝ Plane) ∧
+      ZLattice.gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ Plane) L2)
+          (1 / (Real.sqrt (Real.log (2 * (finrank ℝ Plane : ℝ) * (1 + 1 / (1 / 2 : ℝ))) /
+            Real.pi) * ZLattice.successiveMinimum L2 (finrank ℝ Plane))) 0 - 1 ≤ 1 / 2 := by
+  have hrhs :
+      0 < Real.sqrt (Real.log (2 * (finrank ℝ Plane : ℝ) * (1 + 1 / (1 / 2 : ℝ))) / Real.pi) *
+          ZLattice.successiveMinimum L2 (finrank ℝ Plane) := by
+    rw [finrank_euclideanSpace_fin, L2_successiveMinimum_two]
+    have harg : (1 : ℝ) < 2 * (2 : ℕ) * (1 + 1 / (1 / 2 : ℝ)) := by norm_num
+    exact mul_pos (Real.sqrt_pos.mpr (div_pos (Real.log_pos harg) Real.pi_pos)) (by norm_num)
+  exact ⟨ZLattice.smoothingParameter_pos L2 (by norm_num),
+    ZLattice.smoothingParameter_le_sqrt_log_mul_successiveMinimum L2 (1 / 2) (by norm_num), hrhs,
+    ZLattice.gaussianMass_dual_sub_one_le_of_successiveMinimum L2 (1 / 2) (by norm_num) _ hrhs
+      le_rfl⟩
 
 end CslibFrontierTests.DiscreteGaussian

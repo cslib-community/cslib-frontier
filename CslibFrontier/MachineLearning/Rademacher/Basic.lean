@@ -15,7 +15,6 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Probability.BitString.Massart
 import CslibFrontier.Probability.PMF.Expect
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.Group.CompleteLattice
 
 /-!
@@ -211,25 +210,24 @@ theorem rademacherAverage_add_mul_signVal_mul {ι : Type*} {m : ℕ} {a : ι →
     (fun σ => β * ⨆ j, 𝔼 i, signVal (σ i ^^ s i) * a j i)
     (fun σ => β * ⨆ j, 𝔼 i, signVal (σ i) * a j i) fun _ => rfl
 
-/-- **Massart's lemma**, normalized [MohriRostamizadehTalwalkar2018, Theorem 3.7]: the Rademacher
-average of finitely many vectors of Euclidean norm at most `r` is at most `r √(2 log N) / m`. -/
-theorem rademacherAverage_le {ι : Type*} [Fintype ι] {m : ℕ} (a : ι → Fin m → ℝ) {r : ℝ}
-    (hr : 0 ≤ r) (ha : ∀ j, ∑ i, a j i ^ 2 ≤ r ^ 2) :
+/-- **Massart's lemma**, normalized [MohriRostamizadehTalwalkar2018, Theorem 3.7]: for a nonempty
+finite index type `ι` and `0 < m`, the Rademacher average of vectors of Euclidean norm at most `r`
+is at most `r √(2 log N) / m`. -/
+theorem rademacherAverage_le {ι : Type*} [Fintype ι] [Nonempty ι] {m : ℕ} (hm : 0 < m)
+    (a : ι → Fin m → ℝ) {r : ℝ} (hr : 0 ≤ r) (ha : ∀ j, ∑ i, a j i ^ 2 ≤ r ^ 2) :
     rademacherAverage a ≤ r * √(2 * Real.log (Fintype.card ι)) / m := by
   rw [rademacherAverage_eq_expect_ciSup_sum_div]
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp
-  exact div_le_div_of_nonneg_right (expect_ciSup_sum_mul_signVal_le a hr ha) (Nat.cast_nonneg m)
+  exact div_le_div_of_nonneg_right (expect_ciSup_sum_mul_signVal_le a hr ha)
+    (Nat.cast_pos.2 hm).le
 
-/-- Massart's lemma for vectors with entries bounded by `B`: their Euclidean norms are at most
-`B √m`, so the Rademacher average of `N` of them is at most `B √(2 log N / m)`. -/
-theorem rademacherAverage_le_mul_sqrt {ι : Type*} [Fintype ι] {m : ℕ} (a : ι → Fin m → ℝ)
-    {B : ℝ} (hB : 0 ≤ B) (ha : ∀ j i, |a j i| ≤ B) :
+/-- Massart's lemma for vectors with entries bounded by `B` on a nonempty finite index type `ι`
+and `0 < m`: their Euclidean norms are at most `B √m`, so the Rademacher average of `N` of them is
+at most `B √(2 log N / m)`. -/
+theorem rademacherAverage_le_mul_sqrt {ι : Type*} [Fintype ι] [Nonempty ι] {m : ℕ} (hm : 0 < m)
+    (a : ι → Fin m → ℝ) {B : ℝ} (hB : 0 ≤ B) (ha : ∀ j i, |a j i| ≤ B) :
     rademacherAverage a ≤ B * √(2 * Real.log (Fintype.card ι) / m) := by
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp [rademacherAverage, Real.iSup_const_zero]
   have hm' : (0 : ℝ) < m := Nat.cast_pos.2 hm
-  have h := rademacherAverage_le a (r := B * √m) (by positivity) fun j => by
+  have h := rademacherAverage_le hm a (r := B * √m) (by positivity) fun j => by
     calc ∑ i, a j i ^ 2 ≤ ∑ _i : Fin m, B ^ 2 :=
           Finset.sum_le_sum fun i _ => by
             rw [← sq_abs]
@@ -299,19 +297,21 @@ theorem empiricalRademacherComplexity_le_of_finite {F : Set (Z → ℝ)} {B : �
     rintro ⟨_, hp⟩ _
     obtain ⟨f, hf, rfl⟩ := hP.mem_toFinset.1 hp
     exact hF f hf _
+  have : Nonempty hP.toFinset := ⟨⟨_, hP.mem_toFinset.2 ⟨f₀, hf₀, rfl⟩⟩⟩
   rw [empiricalRademacherComplexity_def, Set.ncard_eq_toFinset_card _ hP, ← Fintype.card_coe]
   exact (rademacherAverage_le_of_forall_exists hPa
     fun (f : F) => ⟨⟨_, hP.mem_toFinset.2 ⟨f, f.property, rfl⟩⟩, rfl⟩).trans
-    (rademacherAverage_le_mul_sqrt _ ((abs_nonneg (f₀ (S ⟨0, hm⟩))).trans (hF f₀ hf₀ _)) hPa)
+    (rademacherAverage_le_mul_sqrt hm _ ((abs_nonneg (f₀ (S ⟨0, hm⟩))).trans (hF f₀ hf₀ _)) hPa)
 
-/-- **Massart's lemma for a finite class** bounded by `B`: the empirical Rademacher complexity is
-at most `B √(2 log |F| / m)`. -/
-theorem empiricalRademacherComplexity_le_of_finset {F : Finset (Z → ℝ)} {B : ℝ} (hB : 0 ≤ B)
-    (hF : ∀ f ∈ F, ∀ z, |f z| ≤ B) {m : ℕ} (S : Fin m → Z) :
+/-- **Massart's lemma for a nonempty finite class** bounded by `B` on a nonempty sample (`0 < m`):
+the empirical Rademacher complexity is at most `B √(2 log |F| / m)`. -/
+theorem empiricalRademacherComplexity_le_of_finset {F : Finset (Z → ℝ)} (hFne : F.Nonempty)
+    {B : ℝ} (hB : 0 ≤ B) (hF : ∀ f ∈ F, ∀ z, |f z| ≤ B) {m : ℕ} (hm : 0 < m) (S : Fin m → Z) :
     empiricalRademacherComplexity (F : Set (Z → ℝ)) S ≤ B * √(2 * Real.log F.card / m) := by
+  have : Nonempty (F : Set (Z → ℝ)) := hFne.coe_sort
   rw [empiricalRademacherComplexity_def]
   simpa only [Finset.coe_sort_coe, Fintype.card_coe] using
-    rademacherAverage_le_mul_sqrt (fun (f : (F : Set (Z → ℝ))) i => (f : Z → ℝ) (S i)) hB
+    rademacherAverage_le_mul_sqrt hm (fun (f : (F : Set (Z → ℝ))) i => (f : Z → ℝ) (S i)) hB
       fun f _ => hF f f.property _
 
 variable [Fintype Z]
@@ -347,11 +347,11 @@ theorem rademacherComplexity_nonneg (D : PMF Z) {F : Set (Z → ℝ)} (hne : F.N
   Finset.sum_nonneg fun S _ =>
     mul_nonneg ENNReal.toReal_nonneg (empiricalRademacherComplexity_nonneg hne hF S)
 
-/-- **Massart's lemma for a finite class** bounded by `B`: the Rademacher complexity is at most
-`B √(2 log |F| / m)`. -/
-theorem rademacherComplexity_le_of_finset (D : PMF Z) {F : Finset (Z → ℝ)} {B : ℝ} (hB : 0 ≤ B)
-    (hF : ∀ f ∈ F, ∀ z, |f z| ≤ B) (m : ℕ) :
+/-- **Massart's lemma for a nonempty finite class** bounded by `B` on positive sample size
+`0 < m`: the Rademacher complexity is at most `B √(2 log |F| / m)`. -/
+theorem rademacherComplexity_le_of_finset (D : PMF Z) {F : Finset (Z → ℝ)} (hFne : F.Nonempty)
+    {B : ℝ} (hB : 0 ≤ B) (hF : ∀ f ∈ F, ∀ z, |f z| ≤ B) {m : ℕ} (hm : 0 < m) :
     rademacherComplexity D (F : Set (Z → ℝ)) m ≤ B * √(2 * Real.log F.card / m) :=
-  rademacherComplexity_le D fun S => empiricalRademacherComplexity_le_of_finset hB hF S
+  rademacherComplexity_le D fun S => empiricalRademacherComplexity_le_of_finset hFne hB hF hm S
 
 end Cslib.MachineLearning

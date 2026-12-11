@@ -8,14 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.WordRAM.Randomized.Bounded
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
-public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Frontier-bounded compositional distributional execution (`ExecCodeDistBounded`)
 
-Instantiates `Cslib.WordRAM.ExecCodeDistBy` with `Cslib.WordRAM.Resizable.ExecRandBounded w L`,
+Instantiates `Cslib.WordRAM.ExecCodeDistBy` with `Cslib.WordRAM.ExecRandBounded w L`,
 requiring every load and store inside its base randomized leaves to address memory strictly below
 `L`.
 -/
@@ -30,15 +30,15 @@ open scoped ENNReal
 stay strictly below address `L`. -/
 abbrev ExecCodeDistBounded {B : Basis} {r : ℕ} (w L : ℕ) :
     Code B r → Data r → PMF (Data r) → ℝ≥0∞ → Prop :=
-  ExecCodeDistBy (Resizable.ExecRandBounded w L)
+  ExecCodeDistBy (ExecRandBounded w L)
 
 namespace ExecCodeDistBounded
 
 variable {B : Basis} {r w L : ℕ} {c c₁ c₂ pos neg body : Code B r} {cond : Cond r} {x y : Data r}
   {μ μ₁ μ' : PMF (Data r)} {T T' T₁ T₂ : ℝ≥0∞}
 
-/-- Alias for `ExecCodeDistBy.of_execRand` specialized to `Resizable.ExecRandBounded w L`. -/
-theorem of_execRandBounded {m : ProbComp (Data r × ℕ)} (h : Resizable.ExecRandBounded w L c x m) :
+/-- Alias for `ExecCodeDistBy.of_execRand` specialized to `ExecRandBounded w L`. -/
+theorem of_execRandBounded {m : ProbComp (Data r × ℕ)} (h : ExecRandBounded w L c x m) :
     ExecCodeDistBounded w L c x (Prod.fst <$> m).eval (ProbComp.expect m fun z => (z.2 : ℝ≥0∞)) :=
   ExecCodeDistBy.of_execRand h
 
@@ -77,10 +77,11 @@ theorem loop_geometric (I Q : Data r → Prop) {μ_body : Data r → PMF (Data r
     (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)
     (hb : ∀ z, I z → cond.Holds z → ExecCodeDistBounded w L body z (μ_body z) (T_body z))
     (hB : ∀ z, I z → cond.Holds z → T_body z ≤ B_body)
-    (hinv : ∀ z, I z → cond.Holds z → ∀ y ∈ (μ_body z).support, LoopStateInv cond I Q y)
+    (hinv : ∀ z, I z → cond.Holds z →
+      ∀ y ∈ (μ_body z).support, Probability.PMF.LoopStateInv cond.Holds I Q y)
     (hp_exit : ∀ z, I z → cond.Holds z → p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y})
-    (hx : LoopStateInv cond I Q x) :
-    ExecCodeDistBounded w L (.loop cond body) x (loopExitPMF cond μ_body x)
+    (hx : Probability.PMF.LoopStateInv cond.Holds I Q x) :
+    ExecCodeDistBounded w L (.loop cond body) x (Probability.PMF.loopExit cond.Holds μ_body x)
       ((B_body + 2) / p_exit + 2) :=
   ExecCodeDistBy.loop_geometric I Q hp_pos hp_top hb hB hinv hp_exit hx
 
@@ -103,13 +104,13 @@ theorem toExecCodeDist (h : ExecCodeDistBounded w L c x μ T) : ExecCodeDist w c
 theorem of_execBoundedExact {n : ℕ} (h : ExecBoundedExact w L c x y n) :
     ExecCodeDistBounded w L c x (PMF.pure y) (n : ℝ≥0∞) := by
   simpa [ProbComp.expect_pure, map_pure, ProbComp.eval_pure] using
-    of_execRandBounded (Resizable.ExecRandBounded.of_execBoundedExact h)
+    of_execRandBounded (ExecRandBounded.of_execBoundedExact h)
 
 private theorem execRandBounded_of_inv (Inv : Data r → Prop)
     (hOp : ∀ (o : Op B r) x y, Inv x → o.eval w x = some y → o.BoundedAccess L x ∧ Inv y)
     (hRand : ∀ x (dst src : Fin r) v, Inv x → v ≤ x.regs src → Inv (x.set dst v))
     {m : ProbComp (Data r × ℕ)} (hx : Inv x) (h : ExecRand w c x m) :
-    Resizable.ExecRandBounded w L c x m ∧ ∀ z ∈ m.support, Inv z.1 := by
+    ExecRandBounded w L c x m ∧ ∀ z ∈ m.support, Inv z.1 := by
   have stepPure {a : Data r} {k : ℕ} (ha : Inv a) {z : Data r × ℕ}
       (hz : z ∈ (pure (a, k) : ProbComp (Data r × ℕ)).support) : Inv z.1 := by
     supp_cases hz
@@ -183,16 +184,16 @@ theorem of_inv (Inv : Data r → Prop)
     obtain ⟨y, hy, hzy⟩ := (PMF.mem_support_bind_iff ..).mp hz
     exact (ih2 y hy (hi1 y hy)).2 z hzy
   | @loop_geometric t _ I Q μ_body _ _ _ a hp hpt _ hB hinv hpx ha ihb =>
-    have liftS {z} (hs : LoopStateInv t I Q z) (hi : Inv z) :
-        LoopStateInv t (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) z :=
+    have liftS {z} (hs : Probability.PMF.LoopStateInv t.Holds I Q z) (hi : Inv z) :
+        Probability.PMF.LoopStateInv t.Holds (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) z :=
       hs.elim (fun ⟨h1, h2⟩ => Or.inl ⟨h1, h2, hi⟩) (fun ⟨h1, h2⟩ => Or.inr ⟨h1, h2, hi⟩)
     have hinv' : ∀ z, I z ∧ Inv z → t.Holds z → ∀ y ∈ (μ_body z).support,
-        LoopStateInv t (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) y :=
+        Probability.PMF.LoopStateInv t.Holds (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) y :=
       fun z ⟨hzI, hzInv⟩ hc y hy => liftS (hinv z hzI hc y hy) ((ihb z hzI hc hzInv).2 y hy)
     exact ⟨.loop_geometric (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) hp hpt
       (fun z ⟨hzI, hzInv⟩ hc => (ihb z hzI hc hzInv).1) (fun z ⟨hzI, _⟩ => hB z hzI)
       hinv' (fun z ⟨hzI, _⟩ => hpx z hzI) (liftS ha hx),
-      fun y hy => (mem_support_loopExitPMF hp hpt hinv' (fun z ⟨hzI, _⟩ => hpx z hzI)
+      fun y hy => (Probability.PMF.mem_support_loopExit hp hinv' (fun z ⟨hzI, _⟩ => hpx z hzI)
         (liftS ha hx) hy).1.2.2⟩
 
 end ExecCodeDistBounded

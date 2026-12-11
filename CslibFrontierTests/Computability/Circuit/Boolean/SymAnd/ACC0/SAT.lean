@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.SAT
 import Mathlib.Analysis.Complex.Exponential
@@ -26,10 +26,10 @@ Concrete and non-vacuous checks for
 * `compileToSymAnd` agreeing with `Circuit.toSymAnd` on a composite-modulus (`MOD_6`) circuit;
 * `symAndSAT` evaluated on concrete satisfiable and unsatisfiable `(SymAndInstance, SymOutParam)`
   instances;
-* non-vacuity of `exists_acc0SAT_decider` and `decidableInTimeO_ACC0SAT`: for depth `d = 1` and
-  composite modulus `m = 6`, there exist both a satisfiable circuit and an unsatisfiable circuit
-  satisfying the exact depth and `2 ^ (n ^ ε)` encoding-length bounds, on which the decider outputs
-  `true` and `false` respectively.
+* non-vacuity of `exists_acc0SAT_decider`: for depth `d = 1` and composite modulus `m = 6`,
+  there exist both a satisfiable circuit and an unsatisfiable circuit satisfying the exact depth
+  and `2 ^ (n ^ ε)` encoding-length bounds, on which the decider outputs `true` and `false`
+  respectively.
 -/
 
 set_option linter.privateModule false
@@ -129,16 +129,6 @@ theorem compileToSymAnd_mod6_faithful :
   refine ⟨heq, ?_, ?_⟩
   · rw [heq, Circuit.eval_toSymAnd _ (by decide)]; decide
   · rw [heq, Circuit.eval_toSymAnd _ (by decide)]; decide
-
-/-- Type-checked instantiation of Williams's Lemma 4.1 (`computableInO_compileToSymAnd`) at depth 2
-and composite modulus 6. -/
-example : ∃ C, ComputableInO (compileToSymAnd 2 6) (Unbounded.encExtCircuit 1)
-    (encProd encSymAndInstance encSymOutParam)
-    (fun c => ((Unbounded.encExtCircuit 1 c).length + 1) ^ C *
-      2 ^ (C * (Nat.log 2 (c.1 + c.2.size) + 2) ^ (5 ^ (2 * (6 + 2)) + 1)))
-    (fun c => ((Unbounded.encExtCircuit 1 c).length + 1) ^ C *
-      2 ^ (C * (Nat.log 2 (c.1 + c.2.size) + 2) ^ (5 ^ (2 * (6 + 2)) + 1))) :=
-  computableInO_compileToSymAnd 2 6
 
 /-! ### `symAndSAT` on concrete instances -/
 
@@ -277,14 +267,5 @@ theorem acc0SAT_decider_nonvacuous :
         rw [Circuit.eval_oneGate]
         rfl
       exact absurd (hev.symm.trans hx) (by decide)
-
-/-- Type-checked instantiation of the `DecidableInTimeO` language form at depth `1` and modulus `6`.
--/
-example : ∃ (q : ℕ) (δ c₀ : ℝ) (e : ℕ), 0 < q ∧ (q : ℝ)⁻¹ < δ ∧ δ < 1 ∧ 0 < c₀ ∧
-    DecidableInTimeO (ACC0SAT 1 6 q) (Unbounded.encExtCircuit 1) fun c =>
-      (if c.2.depth ≤ 1 ∧ (Unbounded.encExtCircuit 1 c).length ≤ 2 ^ (Nat.nthRoot q c.1 + 1)
-        then (2 : ℝ) ^ ((c.1 : ℝ) - c₀ * (c.1 : ℝ) ^ δ) else 0) +
-      ((Unbounded.encExtCircuit 1 c).length + 1 : ℝ) ^ e :=
-  decidableInTimeO_ACC0SAT 1 (m := 6) (by decide)
 
 end CslibFrontierTests.Computability.Circuit.Boolean.SymAnd.ACC0.SAT

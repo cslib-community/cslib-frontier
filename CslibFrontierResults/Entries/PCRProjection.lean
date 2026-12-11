@@ -30,19 +30,24 @@ register_result "pcr-to-pc-degree-projection" where
     Verified open-access manuscripts: ECCC TR99-040 for AlekhnovichBenSassonRazborovWigderson2002 \
     (SHA-256 d52247c7, §2.1 Def. 2.5–2.6 pp. 6–7) and UCSD author draft for BussNordstrom2021 \
     (SHA-256 f26bb59b, §1.5.2 p. 38 for PCR-to-PC degree preservation). Paywalled publisher \
-    versions (SICOMP 31(4):1184–1211, IOS Press Handbook Ch. 7) are unverified. Non-vacuity \
-    witness verified in CslibFrontierTests/ProofComplexity/PCRProjection.lean."
+    versions (SICOMP 31(4):1184–1211, IOS Press Handbook Ch. 7) are unverified. Statement \
+    subsequently strengthened from max d k to exact degree d for duplicate-free CNFs \
+    (∀ c ∈ φ, c.Nodup), matching set-of-literals clauses; non-vacuity and boundary witnesses \
+    (including an unused width-3 clause at degree 1 and a duplicate-literal counterexample) are \
+    verified in CslibFrontierTests/ProofComplexity/PCRProjection.lean."
   scope := "Over any commutative ring R and finite variable type V, substituting X (v, true) ↦ X v \
-    and X (v, false) ↦ 1 - X v maps any degree-d PCR refutation of a CNF φ whose clauses have \
-    length at most k to a single-variable PC refutation (from φ.toBoolPolys R ++ boolAxioms V R) \
-    of degree at most max d k (generalizing the field setting of the cited manuscripts)."
+    and X (v, false) ↦ 1 - X v maps any degree-d PCR refutation of a duplicate-free CNF φ \
+    (∀ c ∈ φ, c.Nodup) to a single-variable PC refutation (from φ.toBoolPolys R ++ boolAxioms V R) \
+    of the exact same degree d (generalizing the field setting of the cited manuscripts)."
 
 register_result "pcr-tseitin-linear-degree" where
   title := "Linear PCR degree lower bound for Tseitin formulas on expanders (char ≠ 2)"
   topic := "proof complexity"
   sources := [
     { paper := BussGrigorievImpagliazzoPitassi2001,
-      theorem := "Theorem 10, Corollary 21, and Lemmas 1–2",
+      theorem := "Theorem 10, Corollary 21, and Lemmas 1–2 (linear PC degree lower bound on \
+        Tseitin expanders in char ≠ 2; graph-level bound stated here in the \
+        Ben-Sasson–Wigderson minBalancedCut expansion form e(G) ≤ 2 d)",
       locator := "Author JCSS final manuscript (journalfinal.pdf), §2 pp. 5–6, §3 p. 7, \
         §6 p. 14, §7 p. 19" },
     { paper := AlekhnovichBenSassonRazborovWigderson2002,
@@ -61,12 +66,16 @@ register_result "pcr-tseitin-linear-degree" where
     AlekhnovichBenSassonRazborovWigderson2002 (SHA-256 d52247c7, §2.1 Def. 2.5–2.6 pp. 6–7), and \
     UCSD author draft for BussNordstrom2021 (SHA-256 f26bb59b, §1.5.2 p. 38 & §1.5.4 p. 41). \
     Paywalled publisher versions (JCSS 62(2):267–289, SICOMP 31(4):1184–1211, IOS Press Handbook \
-    Ch. 7) are unverified. Non-vacuity witnesses verified in \
+    Ch. 7) are unverified. Graph-level bound subsequently strengthened from 2 * max d k to exact \
+    2 * d (in the Ben-Sasson–Wigderson minBalancedCut form, matching Tseitin.lean) and expander \
+    threshold lowered to n ≥ 2; non-vacuity witnesses on K₃ (d ≥ 1), K₁₀ (minBalancedCut = 24 > \
+    2 * 9, forcing d ≥ 12), and n = 36001 are verified in \
     CslibFrontierTests/ProofComplexity/PCRProjection.lean."
   scope := "Over every field K with (2 : K) ≠ 0, any degree-d PCR refutation of the Tseitin \
-    formula on a connected multigraph with maximum vertex incidence ≤ k satisfies \
-    minBalancedCut ends ≤ 2 * max d k. Lifting exists_forall_pc_refutableInDegree_le via \
-    RefutableInDegree.of_pcr yields, for every n ≥ 4320001, an unsatisfiable CNF on m ≤ 120 * n \
-    variables with at most 2 ^ 120 * n clauses of length ≤ 120 whose PCR refutation degree d over \
-    every field with 2 ≠ 0 satisfies n ≤ 36000 * d; explicit constants and non-constructive \
-    expander existence are those of this formalization."
+    formula on a connected multigraph satisfies minBalancedCut ends ≤ 2 * d (Ben-Sasson–Wigderson \
+    expansion form, lifted from Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree via \
+    exact-degree RefutableInDegree.of_pcr). Applying this to Multigraph.exists_expander yields, \
+    for every n ≥ 2, an unsatisfiable CNF on m ≤ 120 * n variables with at most 2 ^ 120 * n \
+    clauses of length ≤ 120 whose PCR refutation degree d over every field with 2 ≠ 0 satisfies \
+    n ≤ 36000 * d; explicit constants and non-constructive expander existence are those of this \
+    formalization."
