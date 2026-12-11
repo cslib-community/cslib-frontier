@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Certified word ports for the dual-mode DDH commitment in the CRS-hybrid model
@@ -60,7 +61,6 @@ strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equival
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_crsCommitNetR_openMsg`: polynomial-time
   constructors for commitment-channel replies.
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampCRS`,
-  `Cslib.Crypto.Protocols.UC.computableInPolyTime_elemLenBound`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_dualModeCommit`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_dualModeVerify`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_dualModeExtract`: the dual-mode primitives are
@@ -263,22 +263,18 @@ into `crsCommitRawNetPort.reply`. -/
 /-- The encoded length of a `CRSTriple` in terms of its three words. -/
 private theorem length_encCRSTriple (t : CRSTriple) :
     (encCRSTriple t).length = 2 * t.h.length + 2 * t.u.length + t.v.length + 2 := by
-  simp only [encCRSTriple_apply, encCRSTripleFields, length_encProd, encBits_apply]
-  omega
+  enc_len [encCRSTriple_apply, encCRSTripleFields]
 
 /-- The encoded length of a `CRSCommitMsg` in terms of its two words. -/
 theorem length_encCRSCommitMsg (c : CRSCommitMsg) :
     (encCRSCommitMsg c).length = 2 * c.c₁.length + c.c₂.length + 1 := by
-  simp only [encCRSCommitMsg_apply, encCRSCommitMsgFields, length_encProd, encBits_apply]
-  omega
+  enc_len [encCRSCommitMsg_apply, encCRSCommitMsgFields]
 
 /-- The encoded length of a `CRSOpenMsg`: three bits for the framed bit and the binary word of the
 exponent. -/
 theorem length_encCRSOpenMsg (o : CRSOpenMsg) :
     (encCRSOpenMsg o).length = (encNat o.rand).length + 3 := by
-  simp only [encCRSOpenMsg_apply, encCRSOpenMsgFields, length_encProd, encBool_apply,
-    List.length_singleton]
-  omega
+  enc_len [encCRSOpenMsg_apply, encCRSOpenMsgFields]
 
 /-- Size predicate on a reply of `crsCommitRealNetPort`: every group-element word that the reply
 carries (in a commitment message or in a CRS triple) has at most `B` bits, and the binary word of
@@ -299,14 +295,11 @@ theorem length_crsCommitRealNetPort_reply_le {B L : ℕ}
     (crsCommitRealNetPort.reply r).length ≤ 5 * B + L + 8 := by
   rcases r with r | ((_ | c) | (_ | o) | _) | (_ | crs) | crs
   · have := length_fcomPartyPort_reply_le r
-    simp only [crsCommitRealNetPort_reply, encSum_inl, List.length_cons]
-    omega
+    enc_len [crsCommitRealNetPort_reply]
   all_goals
     simp only [CRSCommitReplyFits] at h
-    simp only [crsCommitRealNetPort_reply, crsCommitRawNetPort_reply, encSum_inl, encSum_inr,
-      encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
-      length_encCRSTriple, length_encCRSCommitMsg, length_encCRSOpenMsg]
-    omega
+    enc_len [crsCommitRealNetPort_reply, crsCommitRawNetPort_reply, length_encCRSTriple,
+      length_encCRSCommitMsg, length_encCRSOpenMsg]
 
 /-- Decoding an arbitrary word as a `CRSCommitMsg` and encoding the result again adds at most one
 bit. -/
@@ -342,9 +335,9 @@ theorem length_clampCRS_le (bound : ℕ) (crs : CRSTriple) :
 
 /-- Word-level scalar multiplication of an encoded group element stays within `elemLenBound`. -/
 theorem length_smul_encode_le (F : PrimeOrderGroupFamily) (desc : F.Desc) (a : ℕ)
-    (x : F.Carrier desc) : (F.smul (desc, a, F.encode desc x)).length ≤ elemLenBound F desc := by
+    (x : F.Carrier desc) : (F.smul (desc, a, F.encode desc x)).length ≤ F.elemLenBound desc := by
   rw [F.smul_encode]
-  exact length_encode_le_elemLenBound F desc _
+  exact F.length_encode_le_elemLenBound desc _
 
 /-! ### Polynomial-time certificates for the dual-mode primitives -/
 
@@ -356,17 +349,6 @@ theorem length_smul_encode_le (F : PrimeOrderGroupFamily) (desc : F.Desc) (a : �
   encCRSTriple_mk_polyTime (computableInPolyTime_clampWord hb (encCRSTriple_h_polyTime hcrs))
     (computableInPolyTime_clampWord hb (encCRSTriple_u_polyTime hcrs))
     (computableInPolyTime_clampWord hb (encCRSTriple_v_polyTime hcrs))
-
-/-- The length bound `elemLenBound F desc` of a computed group description is computable in
-polynomial time, in unary. -/
-@[fun_prop] theorem computableInPolyTime_elemLenBound (F : PrimeOrderGroupFamily) {α : Type}
-    {enc : α ↪ List Bool} {d : α → F.Desc} (hd : ComputableInPolyTime d enc F.encDesc) :
-    ComputableInPolyTime (fun a => elemLenBound F (d a)) enc encUnary := by
-  have hlen : ComputableInPolyTime (fun a => (F.encDesc (d a)).length) enc encUnary :=
-    (ComputableInPolyTime.encoding_length F.encDesc).comp hd
-  exact (ComputableInPolyTime.const F.exists_length_encode_le.choose).unary_mul'
-    ((ComputableInPolyTime.unary_pow F.exists_length_encode_le.choose_spec.choose).comp
-      (hlen.unary_add' (.const 1)))
 
 /-- `dualModeCommit` on a computed group description, CRS triple, bit and binary exponent is
 computable in polynomial time. -/

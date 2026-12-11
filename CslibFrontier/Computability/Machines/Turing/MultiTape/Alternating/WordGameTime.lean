@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Ba
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelOnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 import CslibFrontier.Foundations.Data.Fin.Embedding
 
 /-!

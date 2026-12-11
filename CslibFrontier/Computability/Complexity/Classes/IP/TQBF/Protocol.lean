@@ -11,9 +11,9 @@ public import CslibFrontier.Computability.Complexity.Problems.TQBF
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Logics.Propositional.QBF.Arithmetization
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF
-import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Tactic.Ring
 
 /-!
@@ -245,8 +245,7 @@ theorem acceptProbWith_sample_le [IsDomain F] {ε : ℝ≥0∞}
   classical
   rw [ProbOracleComp.acceptProbWith_sample_bind]
   have hcard : ((p - g).roots.toFinset.card : ℝ≥0∞) ≤ d := by
-    exact_mod_cast (Multiset.toFinset_card_le _).trans
-      ((card_roots' _).trans ((natDegree_sub_le _ _).trans (max_le hp hg)))
+    exact_mod_cast (card_roots_toFinset_le _).trans ((natDegree_sub_le _ _).trans (max_le hp hg))
   refine (Probability.PMF.tsum_mul_le_card_mul_add _ hsampler (p - g).roots.toFinset
     fun z => ?_).trans (by gcongr)
   by_cases hz : p.eval z = g.eval z

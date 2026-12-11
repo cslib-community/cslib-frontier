@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.RSAUnitInversion
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Crypto.Computational.RSAAttacks
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformPoint
 
@@ -162,10 +163,8 @@ def unhashedRSAExistentialForger (pk : RSAPublicKey) (pick : ProbComp (Fin pk.N)
 
 theorem isQueryBounded_unhashedRSAExistentialForger (pk : RSAPublicKey)
     (pick : ProbComp (Fin pk.N)) :
-    (unhashedRSAExistentialForger pk pick).IsQueryBounded 0 := by
-  unfold unhashedRSAExistentialForger
-  simpa using (ProbOracleComp.IsQueryBounded.sample (spec := fun _ : Fin pk.N => ℕ) pick).bind
-    fun σ => OracleComp.IsCostBounded.pure (pk.eval σ, (σ : ℕ)) 0
+    (unhashedRSAExistentialForger pk pick).IsQueryBounded 0 :=
+  (ProbOracleComp.IsQueryBounded.sample pick).bind_pure
 
 /-- The forger of p. 536 wins Attack Game 13.1 against unhashed RSA signatures with
 probability `1`, for every key and every way of picking `σ`. -/
@@ -198,11 +197,9 @@ theorem isQueryBounded_unhashedRSAUniversalForger (pk : RSAPublicKey) (m : Fin p
     (pick : ProbComp ℕ) : (unhashedRSAUniversalForger pk m pick).IsQueryBounded 1 := by
   unfold unhashedRSAUniversalForger
   split
-  · simpa using (ProbOracleComp.IsQueryBounded.sample (spec := fun _ : Fin pk.N => ℕ) pick).bind
-      fun r => (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Fin pk.N => ℕ)
-        (⟨rsaBlind pk.N pk.e m r, Nat.mod_lt _ m.pos⟩ : Fin pk.N)).bind
-          fun σ => OracleComp.IsCostBounded.pure (m, rsaUnblind pk.N r σ) 0
-  · exact OracleComp.IsCostBounded.pure _ 1
+  · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
+      ProbOracleComp.isCostBounded_query_bind fun _ => .pure _ 0
+  · exact .pure _ 1
 
 /-- **Universal forgery of unhashed RSA signatures** ([BonehShoup2023], p. 537, equation (13.4)):
 on a unit `m`, when every `r` that `pick` returns is a unit modulo `N`, the forger's output always
@@ -296,9 +293,8 @@ def rsaMultiplicativeForger (pk : RSAPublicKey) (m₁ m₂ m₃ : M) :
 theorem isQueryBounded_rsaMultiplicativeForger (pk : RSAPublicKey) (m₁ m₂ m₃ : M) :
     (rsaMultiplicativeForger pk m₁ m₂ m₃).IsQueryBounded 2 := by
   unfold rsaMultiplicativeForger
-  simpa using (ProbOracleComp.IsQueryBounded.query (spec := fun _ : M => ℕ) m₁).bind
-    fun σ₁ => (ProbOracleComp.IsQueryBounded.query (spec := fun _ : M => ℕ) m₂).bind
-      fun σ₂ => OracleComp.IsCostBounded.pure (m₃, σ₁ * σ₂ % pk.N) 0
+  refine ProbOracleComp.isCostBounded_query_bind fun _ => ?_
+  exact ProbOracleComp.isCostBounded_query_bind fun _ => .pure _ 0
 
 /-- **Multiplicative forgery** ([BonehShoup2023], equation (13.9)): if the digest of `m₃` is the
 product of the digests of `m₁` and `m₂` modulo `N` and `m₃` is neither of them, the forger wins

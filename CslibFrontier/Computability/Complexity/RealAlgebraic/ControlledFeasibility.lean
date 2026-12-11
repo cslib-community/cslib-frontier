@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Aggregation
 import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalFeasibilityWitness
 import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalLabelDeterminantSign
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Real zeros of controlled polynomial families
@@ -52,14 +52,13 @@ private theorem feasibilityWitnessTest_mem (C : Controlled P enc a) (E : Decoder
     (fun (w, word) => decide
       (criticalFeasibilityDeterminant (ell := d w + 1) (by omega) (C.massExponent w) (P w)
         (hdegree w) word < 0)) ∈ CountingFunction (a + 24) (encProd enc encBits) encBool := by
-  have hf := fst enc encBits
   have hdecode := decodeCriticalFeasibilityWitness_polyTime.comp (snd enc encBits)
-  let C' := C.preprocess Prod.fst hf
+  let C' := C.preprocess Prod.fst (fst enc encBits)
   have hsign := C'.criticalLabelDeterminantSign_mem (Decoder.pair E Decoder.bits)
-    (fun (w, _) => hdpos w) (fun (w, _) => hdegree w) (hd.comp hf)
+    (d := fun p => d p.1) (fun (w, _) => hdpos w) (fun (w, _) => hdegree w) (by polytime)
     (encCriticalFeasibilityWitness_shift_polyTime hdecode)
     (encCriticalFeasibilityWitness_label_polyTime hdecode)
-  have htest := CountingFunction.map hsign (g := fun z : ℤ => decide (z < 0)) (by fun_prop)
+  have htest := CountingFunction.map hsign (g := fun z : ℤ => decide (z < 0)) (by polytime)
   convert htest using 1
   funext q
   apply Bool.eq_iff_iff.mpr
@@ -83,12 +82,11 @@ theorem feasibilityFunction_mem (C : Controlled P enc a) (E : Decoder enc) :
     refine ⟨Q.degreeBound w + 2, ?_⟩
     dsimp only [ell, d]
     omega
-  have hd : ComputableInPolyTime d enc encNat :=
-    binary_mul' (.const 2) (binary_add' Q.degree_computable (.const 1))
-  have hell := binary_add' hd (.const 1)
-  have hw := criticalFeasibilityWitnessWidth_polyTime
-    (binary_pow' (hbase := hell) (hexponent := Q.arity_computable))
-    (unary_mul' Q.arity_computable (binary_size.comp hell))
+  have := Q.degree_computable
+  have hd : ComputableInPolyTime d enc encNat := by polytime [d]
+  have hw := criticalFeasibilityWitnessWidth_polyTime (enc := enc)
+    (D := fun w => (d w + 1) ^ n w) (N := fun w => n w * (d w + 1).size)
+    (by polytime) (unary_mul' Q.arity_computable (binary_size.comp (by polytime)))
   have htest := CountingFunction.exists_bits E (Q.feasibilityWitnessTest_mem E hdpos hdegree hd) hw
   have hcorrect (w : α) :
       (∃ word : List Bool, word.length = criticalFeasibilityWitnessWidth (ell w ^ n w)
@@ -103,7 +101,7 @@ theorem feasibilityFunction_mem (C : Controlled P enc a) (E : Decoder enc) :
     simp only [map_mul, mul_self_eq_zero]
   convert htest using 1
   funext w
-  simp only [decide_eq_true_eq, Function.comp_apply]
+  simp only [decide_eq_true_eq]
   exact congrArg (fun p : Prop => decide p) (propext (hcorrect w).symm)
 
 /-- The real-zero language of an `F_a` controlled polynomial family is in

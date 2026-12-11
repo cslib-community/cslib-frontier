@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Model
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -34,7 +35,8 @@ handler modules (`LeafIntro`, `Forget`, and `Join`) as well as `NodeStep`/`Pass`
 
 ## Main results
 
-* `Cslib.Algorithms.WordRAM.TreeDecomposition.writeDescProg_spec`,
+* `Cslib.Algorithms.WordRAM.TreeDecomposition.writeDescProg_framed`,
+  `Cslib.Algorithms.WordRAM.TreeDecomposition.writeDescProg_spec`,
   `Cslib.Algorithms.WordRAM.TreeDecomposition.writeDescProg_realizes`: correctness and
   realization of `writeDescProg`.
 * `Cslib.Algorithms.WordRAM.TreeDecomposition.NodeDescAt.frame`,
@@ -80,6 +82,23 @@ def writeDescProg (a : DescWriteArgs) : Memory.Prog Unit := do
   Memory.write (a.dCur + 2) a.tblPtr
   Memory.write (a.dCur + 3) a.tblLen
 
+/-- Framed-triple specification for `writeDescProg`: writes `[bagPtr, bagLen, tblPtr, tblLen]`
+into `[a.dCur, a.dCur + 4)` in 4 memory operations without changing the frontier. -/
+theorem writeDescProg_framed {w : ℕ} (a : DescWriteArgs) {s : Memory.State}
+    (hd : a.dCur + 4 ≤ s.frontier)
+    (hbp : Fits w a.bagPtr) (hbl : Fits w a.bagLen)
+    (htp : Fits w a.tblPtr) (htl : Fits w a.tblLen) :
+    Memory.FramedTriple w s (writeDescProg a) 4 (Set.Ico a.dCur (a.dCur + 4)) fun _ s₁ =>
+      s₁.frontier = s.frontier ∧
+      s₁.mem a.dCur = a.bagPtr ∧
+      s₁.mem (a.dCur + 1) = a.bagLen ∧
+      s₁.mem (a.dCur + 2) = a.tblPtr ∧
+      s₁.mem (a.dCur + 3) = a.tblLen := by
+  unfold writeDescProg
+  framed_triple
+  refine ⟨rfl, ?_, ?_, ?_, ?_⟩ <;>
+    simp (disch := omega) only [Function.update_of_ne, Function.update_self]
+
 /-- Memory validity, descriptor storage, and range-framing spec for `writeDescProg`. -/
 theorem writeDescProg_spec {w : ℕ} (a : DescWriteArgs) {s : Memory.State}
     (hd : a.dCur + 4 ≤ s.frontier)
@@ -94,26 +113,9 @@ theorem writeDescProg_spec {w : ℕ} (a : DescWriteArgs) {s : Memory.State}
     s₁.mem (a.dCur + 2) = a.tblPtr ∧
     s₁.mem (a.dCur + 3) = a.tblLen ∧
     memoryCost (writeDescProg a) s ≤ 4 := by
-  unfold writeDescProg
-  let t₁ : Memory.State := ⟨Function.update s.mem a.dCur a.bagPtr, s.frontier⟩
-  let t₂ : Memory.State := ⟨Function.update t₁.mem (a.dCur + 1) a.bagLen, s.frontier⟩
-  let t₃ : Memory.State := ⟨Function.update t₂.mem (a.dCur + 2) a.tblPtr, s.frontier⟩
-  let t₄ : Memory.State := ⟨Function.update t₃.mem (a.dCur + 3) a.tblLen, s.frontier⟩
-  have hst : (Memory.spec 0).clientState s
-      (Memory.write a.dCur a.bagPtr >>= fun _ =>
-        Memory.write (a.dCur + 1) a.bagLen >>= fun _ =>
-        Memory.write (a.dCur + 2) a.tblPtr >>= fun _ =>
-        Memory.write (a.dCur + 3) a.tblLen) = t₄ := rfl
-  refine ⟨validHistory_write_bind (by omega) hbp
-      (validHistory_write_bind (by dsimp only; omega) hbl
-        (validHistory_write_bind (by dsimp only; omega) htp
-          (validHistory_write (by dsimp only; omega) htl))), by rw [hst], ?_, ?_, ?_, ?_, ?_,
-    by simp only [memoryCost_bind', memoryCost_write]; omega⟩
-  · rw [hst]
-    exact ⟨le_rfl, fun x _ hout => by
-      simp (disch := omega) only [t₄, t₃, t₂, t₁, Function.update_of_ne]⟩
-  all_goals rw [hst]; simp (disch := omega) only [t₄, t₃, t₂, t₁, Function.update_of_ne,
-    Function.update_self]
+  obtain ⟨hv, hc, hm, hfr, h0, h1, h2, h3⟩ :=
+    framedTriple_iff_realization.mp (writeDescProg_framed a hd hbp hbl htp htl)
+  exact ⟨hv, hfr, ⟨hm.1, fun x hx hout => hm.2 x hx (by simp; omega)⟩, h0, h1, h2, h3, hc⟩
 
 /-- Exact-basis Word-RAM realization certificate for `writeDescProg`. -/
 theorem writeDescProg_realizes :

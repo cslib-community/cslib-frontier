@@ -13,6 +13,7 @@ import CslibFrontier.Algorithms.Lean.MaxFlow.Menger
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Finset.Sort
 import Mathlib.Order.RelClasses
+import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 
 /-!
 # A crossing-parity pairing from vertex connectivity

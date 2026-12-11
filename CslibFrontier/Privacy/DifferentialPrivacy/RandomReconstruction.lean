@@ -11,7 +11,10 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.Reconstruction
 public import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Foundations.Combinatorics.LittlewoodOfford
 import CslibFrontier.Probability.Chernoff
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Reconstruction from random `±1` queries
@@ -143,8 +146,7 @@ theorem answersWithin_signDot (A : κ → ι → Bool) (d : ι → Bool) {α η 
     (hη : η ≤ 1 / 2) : AnswersWithin A (fun j => signDot (A j) d) d α η := by
   rw [answersWithin_iff]
   simp only [sub_self, abs_zero, hα, filter_true, card_univ]
-  have : (0 : ℝ) ≤ Fintype.card κ := Nat.cast_nonneg _
-  nlinarith
+  cast_nlinarith
 
 /-- Fitting answers is monotone: a larger error `α` and a smaller fraction `1 / 2 + η` are easier
 to meet. -/
@@ -156,8 +158,7 @@ theorem AnswersWithin.mono {A : κ → ι → Bool} {y : κ → ℝ} {d : ι →
     Nat.cast_le.mpr <| card_le_card fun j hj => by
       simp only [mem_filter, mem_univ, true_and] at hj ⊢
       exact hj.trans hα
-  have : (0 : ℝ) ≤ Fintype.card κ := Nat.cast_nonneg _
-  nlinarith
+  cast_nlinarith
 
 /-! ### Anti-concentration and the bad event for one pattern -/
 
@@ -262,14 +263,9 @@ private theorem toOuterMeasure_patternBad_le [DecidableEq ι] [DecidableEq κ] (
       score j v ≤ Fintype.card κ * η := by
     have hrow : ∑ v, ((Probability.PMF.uniformOfFintype (ι → Bool)) v).toReal *
         (if bad v then (1 : ℝ) else 0) ≤ η := by
-      simp only [Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-        Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat, ENNReal.toReal_pow,
-        ENNReal.toReal_ofNat, mul_ite, mul_one, mul_zero]
-      rw [← sum_filter, sum_const, nsmul_eq_mul]
-      have hc := card_abs_sum_le_mul z hη hz
-      have h2 : (0 : ℝ) < 2 ^ Fintype.card ι := by positivity
-      rw [← div_eq_mul_inv, div_le_iff₀ h2]
-      simpa only [bad] using hc
+      rw [Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_le_iff₀ (by positivity)]
+      simpa only [sum_boole, Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat,
+        bad] using card_abs_sum_le_mul z hη hz
     calc ∑ j : κ, ∑ v, ((Probability.PMF.uniformOfFintype (ι → Bool)) v).toReal * score j v
         ≤ ∑ _j : κ, η := sum_le_sum fun j _ => hrow
       _ = Fintype.card κ * η := by rw [sum_const, card_univ, nsmul_eq_mul]
@@ -283,8 +279,7 @@ private theorem toOuterMeasure_patternBad_le [DecidableEq ι] [DecidableEq κ] (
     simp only [Set.mem_ofPred_eq, PatternBad, score, sum_boole]
     constructor <;> intro h' <;> linarith
   rw [hset]
-  rw [ENNReal.le_ofReal_iff_toReal_le (Probability.PMF.toOuterMeasure_ne_top _ _)
-    (Real.exp_pos _).le]
+  ennreal_to_real
   refine h.trans (le_of_eq ?_)
   congr 1
   ring
@@ -299,8 +294,6 @@ private theorem patternBad_diffPattern {A : κ → ι → Bool} {y : κ → ℝ}
   unfold PatternBad
   set Sc : Finset κ := {j | |y j - signDot (A j) c| ≤ α}
   set Sd : Finset κ := {j | |y j - signDot (A j) d| ≤ α}
-  have hinter : (#Sc : ℝ) + #Sd ≤ #(Sc ∩ Sd) + Fintype.card κ := by
-    exact_mod_cast (show #Sc + #Sd ≤ #(Sc ∩ Sd) + Fintype.card κ by finset_card)
   have hcard : (#(Sc ∩ Sd) : ℝ) ≤
       #{j | |∑ i, signVal (A j i) * (diffPattern c d i : ℝ)| ≤ α} := by
     refine Nat.cast_le.mpr (card_le_card fun j hj => ?_)
@@ -308,20 +301,22 @@ private theorem patternBad_diffPattern {A : κ → ι → Bool} {y : κ → ℝ}
     have h := signDot_sub_signDot (A j) c d
     exact ⟨by nlinarith [hj.1.1, hj.1.2, hj.2.1, hj.2.2],
       by nlinarith [hj.1.1, hj.1.2, hj.2.1, hj.2.2]⟩
-  linarith
+  cast_linarith [show #Sc + #Sd ≤ #(Sc ∩ Sd) + Fintype.card κ by finset_card]
 
 /-! ### The attack -/
 
-/-- The queries `A` fail: two databases at Hamming distance at least `((⌊α⌋₊ + 1) / η) ^ 2`
-both answer at least a `1 / 2 + η` fraction of them to within `α`, with the same answers `y`. -/
+/-- The queries `A` fail: two databases `c`, `d` both answer at least a `1 / 2 + η` fraction of
+them to within `α` with the same answers `y`, while differing in at least `((⌊α⌋₊ + 1) / η) ^ 2`
+positions (written division-free as `(⌊α⌋₊ + 1) ^ 2 ≤ η ^ 2 * hammingDist c d` so `η = 0` involves
+no division by zero). -/
 def ReconstructionFails (A : κ → ι → Bool) (α η : ℝ) : Prop :=
   ∃ (y : κ → ℝ) (c d : ι → Bool), AnswersWithin A y c α η ∧ AnswersWithin A y d α η ∧
-    ((⌊α⌋₊ + 1 : ℝ) / η) ^ 2 ≤ hammingDist c d
+    (⌊α⌋₊ + 1 : ℝ) ^ 2 ≤ η ^ 2 * hammingDist c d
 
 /-- Unfolding `ReconstructionFails`. -/
 theorem reconstructionFails_iff {A : κ → ι → Bool} {α η : ℝ} :
     ReconstructionFails A α η ↔ ∃ (y : κ → ℝ) (c d : ι → Bool), AnswersWithin A y c α η ∧
-      AnswersWithin A y d α η ∧ ((⌊α⌋₊ + 1 : ℝ) / η) ^ 2 ≤ hammingDist c d :=
+      AnswersWithin A y d α η ∧ (⌊α⌋₊ + 1 : ℝ) ^ 2 ≤ η ^ 2 * hammingDist c d :=
   Iff.rfl
 
 private theorem three_pow_eq_ofReal_exp (n : ℕ) :
@@ -343,7 +338,7 @@ theorem toOuterMeasure_reconstructionFails_le [DecidableEq ι] [DecidableEq κ] 
   have hcover : {A : κ → ι → Bool | ReconstructionFails A α η} ⊆ ⋃ z, E z := by
     rintro A ⟨y, c, d, hc, hd, hcd⟩
     refine Set.mem_iUnion.2 ⟨diffPattern c d, ?_, patternBad_diffPattern hc hd⟩
-    rw [card_ne_zero_diffPattern]
+    rw [card_ne_zero_diffPattern, div_pow, div_le_iff₀ (sq_pos_of_pos hη), mul_comm]
     exact hcd
   have hE : ∀ z, (Probability.PMF.uniformOfFintype (κ → ι → Bool)).toOuterMeasure (E z) ≤
       ENNReal.ofReal (Real.exp (-(η * Fintype.card κ / 3))) := by
@@ -374,16 +369,18 @@ databases. -/
 noncomputable def reconstructSigned (A : κ → ι → Bool) (α η : ℝ) (y : κ → ℝ) : ι → Bool :=
   if h : ∃ c, AnswersWithin A y c α η then h.choose else fun _ => false
 
-/-- On queries that do not fail, the adversary errs in fewer than `((⌊α⌋₊ + 1) / η) ^ 2`
-positions whenever the answers are within `α` on a `1 / 2 + η` fraction. -/
-theorem hammingDist_reconstructSigned_lt {A : κ → ι → Bool} {α η : ℝ}
+/-- On queries that do not fail (with `η > 0`), the adversary errs in fewer than
+`((⌊α⌋₊ + 1) / η) ^ 2` positions whenever the answers are within `α` on a `1 / 2 + η` fraction. -/
+theorem hammingDist_reconstructSigned_lt {A : κ → ι → Bool} {α η : ℝ} (hη : 0 < η)
     (hA : ¬ ReconstructionFails A α η) {y : κ → ℝ} {d : ι → Bool}
     (hd : AnswersWithin A y d α η) :
     (hammingDist (reconstructSigned A α η y) d : ℝ) < ((⌊α⌋₊ + 1 : ℝ) / η) ^ 2 := by
   have hex : ∃ c, AnswersWithin A y c α η := ⟨d, hd⟩
   rw [reconstructSigned, dite_eq_left hex]
   by_contra hfar
-  exact hA ⟨y, hex.choose, d, hex.choose_spec, hd, not_lt.1 hfar⟩
+  have hfar' : ((⌊α⌋₊ + 1 : ℝ) / η) ^ 2 ≤ hammingDist hex.choose d := not_lt.1 hfar
+  rw [div_pow, div_le_iff₀ (sq_pos_of_pos hη), mul_comm] at hfar'
+  exact hA ⟨y, hex.choose, d, hex.choose_spec, hd, hfar'⟩
 
 /-- **[DworkRoth2014, Theorem 8.2], with a corrected constant.** Draw `m ≥ b n` uniformly random
 `±1` queries on `n` rows. Except with probability at most `exp (-n (η b / 4 - ln 3))` over the
@@ -403,13 +400,12 @@ theorem toOuterMeasure_exists_le_hammingDist_reconstructSigned_le [DecidableEq �
     ((toOuterMeasure_reconstructionFails_le (α := α) hη).trans ?_)
   · rintro A ⟨d, y, hd, hfar⟩
     by_contra hA
-    exact absurd (hammingDist_reconstructSigned_lt hA hd) (not_lt.2 hfar)
+    exact absurd (hammingDist_reconstructSigned_lt hη hA hd) (not_lt.2 hfar)
   · rw [three_pow_eq_ofReal_exp, ← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add]
     refine ENNReal.ofReal_le_ofReal (Real.exp_le_exp.2 ?_)
     have hηm : η * (b * Fintype.card ι) ≤ η * Fintype.card κ :=
       mul_le_mul_of_nonneg_left hm hη.le
-    have hκ : (0 : ℝ) ≤ Fintype.card κ := Nat.cast_nonneg _
-    nlinarith
+    cast_nlinarith
 
 private theorem floor_add_one_le_two_mul {α : ℝ} (hα : 1 / 2 ≤ α) : (⌊α⌋₊ + 1 : ℝ) ≤ 2 * α := by
   rcases lt_or_ge α 1 with h1 | h1
@@ -461,14 +457,15 @@ namespace DifferentiallyPrivate
 variable {R : Type*} {M : (ι → Bool) → PMF R} {ε : ℝ} {δ : ℝ≥0∞}
 
 /-- **Private answers to good `±1` queries are inaccurate.** Let `A` be queries that do not fail
-(for example from `exists_not_reconstructionFails`), and let `M` be `(ε, δ)`-private for Hamming
-adjacency on databases of `n` rows, with outputs from which `ans` reads answers to the queries.
-If on every database the answers are within `α` on at least a `1 / 2 + η` fraction of the queries
-with probability at least `q`, then `(1 + exp ε) (n - ((⌊α⌋₊ + 1) / η) ^ 2) q ≤ n (exp ε + δ)`.
-This combines the attack of [DworkRoth2014, Theorem 8.2] with
-`DifferentiallyPrivate.mul_card_sub_mul_le` (a standard derivation; see [DworkRoth2014, §8.1]). -/
+for `η > 0` (for example from `exists_not_reconstructionFails`), and let `M` be `(ε, δ)`-private
+for Hamming adjacency on databases of `n` rows, with outputs from which `ans` reads answers to the
+queries. If on every database the answers are within `α` on at least a `1 / 2 + η` fraction of the
+queries with probability at least `q`, then
+`(1 + exp ε) (n - ((⌊α⌋₊ + 1) / η) ^ 2) q ≤ n (exp ε + δ)`. This combines the attack of
+[DworkRoth2014, Theorem 8.2] with `DifferentiallyPrivate.mul_card_sub_mul_le` (a standard
+derivation; see [DworkRoth2014, §8.1]). -/
 theorem mul_card_sub_mul_le_of_answersWithin (h : DifferentiallyPrivate HammingAdjacent M ε δ)
-    (hδ : δ ≠ ⊤) {A : κ → ι → Bool} {α η : ℝ} (hA : ¬ ReconstructionFails A α η)
+    (hδ : δ ≠ ⊤) {A : κ → ι → Bool} {α η : ℝ} (hη : 0 < η) (hA : ¬ ReconstructionFails A α η)
     (ans : R → κ → ℝ) {q : ℝ} (hq0 : 0 ≤ q)
     (hq : ∀ d, ENNReal.ofReal q ≤ (M d).toOuterMeasure {o | AnswersWithin A (ans o) d α η}) :
     (1 + Real.exp ε) * (Fintype.card ι - ((⌊α⌋₊ + 1 : ℝ) / η) ^ 2) * q ≤
@@ -476,7 +473,7 @@ theorem mul_card_sub_mul_le_of_answersWithin (h : DifferentiallyPrivate HammingA
   (h.map fun o => reconstructSigned A α η (ans o)).mul_card_sub_mul_le_real hδ hq0 fun d =>
     (hq d).trans (by
       rw [PMF.toOuterMeasure_map_apply]
-      exact (M d).toOuterMeasure.mono fun o ho => (hammingDist_reconstructSigned_lt hA ho).le)
+      exact (M d).toOuterMeasure.mono fun o ho => (hammingDist_reconstructSigned_lt hη hA ho).le)
 
 /-- **Linearly many `±1` queries defeat private accuracy.** If `3 ln 3 · n < η m`, there are `m`
 `±1` queries on databases of `n` rows with the following property. Every `(ε, δ)`-private
@@ -494,7 +491,7 @@ theorem exists_forall_card_mul_one_sub_le_of_answersWithin {α η : ℝ} (hη : 
       Fintype.card ι * (1 - δ.toReal) ≤ ((⌊α⌋₊ + 1 : ℝ) / η) ^ 2 * (1 + Real.exp ε) := by
   obtain ⟨A, hA⟩ := exists_not_reconstructionFails (ι := ι) (κ := κ) (α := α) hη hm
   refine ⟨A, fun M ε δ ans h hδ hM => ?_⟩
-  have := h.mul_card_sub_mul_le_of_answersWithin hδ hA ans zero_le_one fun d => by
+  have := h.mul_card_sub_mul_le_of_answersWithin hδ hη hA ans zero_le_one fun d => by
     rw [hM d, ENNReal.ofReal_one]
   nlinarith [Real.exp_pos ε]
 
@@ -529,12 +526,9 @@ private theorem exists_answersWithin_zero_of_le_two_mul {A : κ → ι → Bool}
       intro j hj
       rw [mem_compl] at hj
       simp only [mem_filter, mem_univ, true_and, y, hj, ↓reduceIte, sub_self, abs_zero, le_refl]
-    have h7' : (7 : ℝ) * Fintype.card κ ≤
-        10 * #({j | |y j - signDot (A j) c| ≤ 0} : Finset κ) := by
-      exact_mod_cast
-        (show 7 * Fintype.card κ ≤ 10 * #({j | |y j - signDot (A j) c| ≤ 0} : Finset κ) by
-          finset_card)
-    linarith
+    cast_linarith
+      [show 7 * Fintype.card κ ≤ 10 * #({j | |y j - signDot (A j) c| ≤ 0} : Finset κ) by
+        finset_card]
   · unfold AnswersWithin
     have hsub : T ∪ W ⊆ ({j | |y j - signDot (A j) d| ≤ 0} : Finset κ) := by
       intro j hj
@@ -544,12 +538,9 @@ private theorem exists_answersWithin_zero_of_le_two_mul {A : κ → ι → Bool}
       · have hjT : j ∈ T := (mem_union.1 hj).resolve_right hjW
         simp only [T, mem_filter, mem_univ, true_and] at hjT
         simp only [y, hjW, ↓reduceIte, hjT, sub_self, abs_zero, le_refl]
-    have h7' : (7 : ℝ) * Fintype.card κ ≤
-        10 * #({j | |y j - signDot (A j) d| ≤ 0} : Finset κ) := by
-      exact_mod_cast
-        (show 7 * Fintype.card κ ≤ 10 * #({j | |y j - signDot (A j) d| ≤ 0} : Finset κ) by
-          finset_card)
-    linarith
+    cast_linarith
+      [show 7 * Fintype.card κ ≤ 10 * #({j | |y j - signDot (A j) d| ≤ 0} : Finset κ) by
+        finset_card]
 
 /-- **The constant `(2 α / η) ^ 2` of [DworkRoth2014, Theorem 8.2] fails at `α = 0`.** Whatever
 the `m ≥ 10` queries on at least two rows, there are answers `y` and two databases at Hamming
@@ -616,11 +607,8 @@ theorem exists_answersWithin_lt_hammingDist {i₁ i₂ : ι} (hi : i₁ ≠ i₂
   by_cases hac : attack y = c
   · refine ⟨d, y, hd', ?_⟩
     rw [hac, h2]
-    push_cast
-    linarith
+    cast_linarith
   · refine ⟨c, y, hc', ?_⟩
-    have h1 : 1 ≤ hammingDist (attack y) c := Nat.one_le_iff_ne_zero.2 (hammingDist_ne_zero.2 hac)
-    have h1' : (1 : ℝ) ≤ hammingDist (attack y) c := by exact_mod_cast h1
-    linarith
+    cast_linarith [Nat.one_le_iff_ne_zero.2 (hammingDist_ne_zero.2 hac)]
 
 end Cslib.Privacy

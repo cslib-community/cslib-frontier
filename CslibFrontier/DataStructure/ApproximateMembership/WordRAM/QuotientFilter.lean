@@ -11,13 +11,13 @@ public import CslibFrontier.DataStructure.ApproximateMembership.QuotientFilter.P
 public import CslibFrontier.DataStructure.ApproximateMembership.WordRAM.QuotientFilter.Code
 public import CslibFrontier.DataStructure.WordRAM.Randomized.ObliviousSequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -88,6 +88,7 @@ public section
 namespace Cslib.DataStructure.ApproximateMembership.QuotientFilter
 
 open Cslib.WordRAM Cslib.DataStructure.WordRAM.Randomized Cslib.Probability
+open Cslib.DataStructure.SeedCoupled (LatentState StepOutcome SeqOutcome)
 open Cslib.DataStructure.HashFamily.WordRAM
 open Cslib.DataStructure.Dictionary.WordRAM.LinearProbing
 open scoped ENNReal BigOperators Finset
@@ -132,10 +133,7 @@ theorem seedRep_congr {base w w₀ b b' k : ℕ} (θ : ReducedPolySeed w₀ b b'
   dsimp only [ReducedKWise.SeedRep]
   refine and_congr (by rw [h base (by wram_omega)]) (forall₂_congr fun j m => ?_)
   have hlt : m.val + reducedLimbCount (reducedTrinomialStep w₀ b b') * j.val <
-      k * reducedLimbCount (reducedTrinomialStep w₀ b b') := by
-    have := Nat.mul_le_mul_right (reducedLimbCount (reducedTrinomialStep w₀ b b')) j.isLt
-    have := m.isLt
-    linarith
+      k * reducedLimbCount (reducedTrinomialStep w₀ b b') := by stride_omega [j.isLt, m.isLt]
   rw [h _ (by wram_omega [hlt])]
 
 /-- Seed-coupled Word-RAM representation invariant linking seed `p : FilterSeed w₀ n`, active key
@@ -271,7 +269,7 @@ theorem allocSpan_execWithin {base w w₀ n k : ℕ}
       x₁.mem = x.mem ∧
       x₁.regs (qfReg 0) = base ∧
       x₁.regs (qfReg 240) = base + space w w₀ n k := by
-  wram_exec [allocSpan, hfr]
+  wram_exec * [allocSpan]
   exact ⟨rfl, by wram_simp, by wram_simp⟩
 
 /-- Initialize the Four-Russians carryless multiplication table, sample the two-stage quotient seed,
@@ -300,20 +298,17 @@ theorem extractSeed_remInitData (base w w₀ n : ℕ) (x : Data rQF) (γ : ℕ) 
     ReducedKWise.extractSeed base w₀ (quotBits w₀ n) (quotBits w₀ n) 5
       (remInitData base w w₀ n x γ).mem =
     ReducedKWise.extractSeed base w₀ (quotBits w₀ n) (quotBits w₀ n) 5 x.mem := by
-  have hmem (a : ℕ) (ha : a ≠ remSeedAddr base w w₀ n) :
-      (remInitData base w w₀ n x γ).mem a = x.mem a :=
-    Function.update_of_ne ha _ _
   have hslice (a c m : ℕ) (hm : a + m ≤ remSeedAddr base w w₀ n) :
       Tabulation.extractSlice a c m (remInitData base w w₀ n x γ).mem =
         Tabulation.extractSlice a c m x.mem := by
-    funext idx; simp only [Tabulation.extractSlice]
-    rw [hmem _ (by have := idx.isLt; omega)]
-  dsimp only [ReducedKWise.extractSeed]
-  refine Prod.ext (by
-    dsimp only [ReducedKWise.extractTop]
-    exact congrArg _ (hslice base (w₀ - 1) 1 (by wram_omega))) (by
-    dsimp only [ReducedKWise.extractBot]
-    exact congrArg _ (hslice (base + 1) _ _ (by wram_omega)))
+    funext idx
+    have : a + idx.val ≠ remSeedAddr base w w₀ n := by have := idx.isLt; omega
+    simp only [Tabulation.extractSlice, remInitData]
+    update_simp
+  refine Prod.ext
+    (congrArg (ReducedKWise.topSliceEquiv w₀) (hslice base (w₀ - 1) 1 (by wram_omega)))
+    (congrArg (ReducedKWise.botSliceEquiv w₀ (quotBits w₀ n) (quotBits w₀ n) 5)
+      (hslice (base + 1) _ _ (by wram_omega)))
 
 theorem map_extractFilterSeed_eval_sampleSeedsComp (base w w₀ n : ℕ) (x₂ : Data rQF) :
     ((sampleSeedsComp base w w₀ n x₂).eval).map
@@ -342,7 +337,7 @@ theorem initSetup_exec {U base w w₀ n k : ℕ}
     (hx₁ : x₁.Bounded w) (hb : x₁.regs (qfReg 0) = base)
     (hfr : x₁.regs (qfReg 240) = base + space w w₀ n k)
     (hzero : ∀ a ∈ (Block.mk base (space w w₀ n k)).footprint, x₁.mem a = 0) :
-    ∃ ν₀ : PMF (LatentState (FilterSeed w₀ n) rQF),
+    ∃ ν₀ : PMF (LatentState (FilterSeed w₀ n) (Data rQF)),
       ExecCodeDist w (initSetup w w₀ n) x₁ (ν₀.map LatentState.data) (setupSteps w₀ n) ∧
       (ν₀.map LatentState.latent = filterSeedLaw w₀ n ∧
         ∀ t ∈ ν₀.support, Rep U w base w₀ n k t.latent ∅ t.data) ∧
@@ -382,12 +377,14 @@ theorem initSetup_exec {U base w w₀ n k : ℕ}
     obtain ⟨hz1_0, htab1, hseed1, hframe1, hsteps1⟩ :=
       ReducedKWise.mem_support_resampleComp hx₂_0 htab hz1
     set y := remInitData base w w₀ n (z1.1.extend kwiseMap x₂) γ.val
+    have hy_mem (a : ℕ) (ha : a ≠ remSeedAddr base w w₀ n) : y.mem a = z1.1.mem a := by
+      update_simp [y, remInitData]
     have hmem_out (a : ℕ) (ha : a < base ∨ fullBase base w w₀ n ≤ a) : y.mem a = x₁.mem a :=
-      (Function.update_of_ne (by rcases ha with h | h <;> wram_omega [h]) _ _).trans <|
+      (hy_mem a (by rcases ha with h | h <;> wram_omega [h])).trans <|
         (hframe1 a (ha.imp_right fun h => by wram_omega [h])).trans
           (hframe_tab a (ha.imp (fun h => by wram_omega [h]) (fun h => by wram_omega [h])))
     have hmem_below : ∀ a < base + ReducedKWise.space w w₀ b b 5, y.mem a = z1.1.mem a :=
-      fun a ha => Function.update_of_ne (by wram_omega [ha]) _ _
+      fun a ha => hy_mem a (by wram_omega [ha])
     have hγ : γ.val < 2 ^ (w₀ - 1) :=
       Nat.lt_of_lt_of_le γ.isLt (Nat.sub_add_cancel Nat.one_le_two_pow).le
     refine ⟨⟨hbdd_z, ?_, ?_, (tableRep_congr hmem_below).mpr htab1, ?_, ?_, ?_⟩,
@@ -404,7 +401,7 @@ theorem initSetup_exec {U base w w₀ n k : ℕ}
         (hmem_out a (Or.inr hle)).trans
           (hzero a (Block.mem_footprint.mpr ⟨by wram_omega [hle], hlt⟩))]
       exact filterInv_empty n _ _
-  let ν₀ : PMF (LatentState (FilterSeed w₀ n) rQF) :=
+  let ν₀ : PMF (LatentState (FilterSeed w₀ n) (Data rQF)) :=
     (sampleSeedsComp base w w₀ n x₂).eval.map fun z => ⟨extractFilterSeed base w w₀ n z.1.mem, z.1⟩
   refine ⟨ν₀, ?_, ⟨by rw [PMF.map_comp]; exact map_extractFilterSeed_eval_sampleSeedsComp ..,
       fun t ht => ?_⟩, fun t ht => ?_⟩
@@ -502,6 +499,8 @@ private theorem clusterOpProg_spec {U base w w₀ n k : ℕ} (hU : U ≤ 2 ^ w�
     cases decide (remHash U w₀ k p.2 u' ∈ bucketRun S (quotHash U w₀ n p.1)
       (remHash U w₀ k p.2) (quotHash U w₀ n p.1 u')) <;> rfl
 
+attribute [local wram_arith] ReducedKWise.evalBound opStepBound
+
 theorem opCode_execWithin {U base w w₀ n k : ℕ}
     (hw₀_pos : 0 < w₀) (hw : 2 * w₀ ≤ w) (hU : U ≤ 2 ^ w₀)
     (hfit_space : Fits w (base + space w w₀ n k))
@@ -526,8 +525,7 @@ theorem opCode_execWithin {U base w w₀ n k : ℕ}
   have hop_lt : opTag o < 4 := by cases o <;> simp [opTag]
   have hfit_u : Fits w u.val := h1 ▸ hx_bdd.1 (qfReg 1)
   set s₀ : Memory.State := ⟨x.mem, base + space w w₀ n k⟩
-  refine WP.exists_execWithin ?_
-  wram_exec [opCode, h1]
+  wram_exec * [opCode]
   refine WP.bounded (hx_bdd.set hfit_u) ?_
   wram_call (ReducedKWise.evalCode_execWithin hw₀_pos (by omega) hU hb_lt.le hc_lt
       (fits_kwiseSpace hfit_space) p.1 u ((x.set (qfReg 246) u.val).comap kwiseMap)
@@ -538,17 +536,15 @@ theorem opCode_execWithin {U base w w₀ n k : ℕ}
     fun j hj => hfr2 j fun i hi => by
       have := i.isLt; have : i.val = j.val := congrArg Fin.val hi; omega
   clear hfr2
-  have hfit_q : Fits w (quotHash U w₀ n p.1 u).val :=
-    (show s2.regs (qfReg 2) = _ from hs2_2) ▸ hs2_bdd.1 (qfReg 2)
-  wram_exec [show s2.regs (qfReg 246) = u.val by regs_frame,
-    show s2.regs (qfReg 2) = (quotHash U w₀ n p.1 u).val from hs2_2]
+  have hfit_q : Fits w (quotHash U w₀ n p.1 u).val := hs2_2 ▸ hs2_bdd.1 (qfReg 2)
+  wram_exec * [show s2.regs (qfReg 246) = u.val by regs_frame, hs2_2]
   refine WP.bounded ((hs2_bdd.set hfit_u).set hfit_q) (WP.Exact.toWP ?_)
   wram_call (remEvalCode_exec hw₀_pos (by omega) hU hfit_space p.2 u
       (x := (s2.set (qfReg 1) u.val).set (qfReg 245) (quotHash U w₀ n p.1 u).val)
       (by regs_frame) (by regs_frame) (by simpa [hs2_mem] using hrem_seed))
     with s5 ⟨hs5_mem, hs5_0, hs5_3, hfr5⟩
   intro hs5_bdd
-  wram_exec [show s5.regs (qfReg 245) = (quotHash U w₀ n p.1 u).val by regs_frame]
+  wram_exec * [show s5.regs (qfReg 245) = (quotHash U w₀ n p.1 u).val by regs_frame]
   have hs6_mem : s5.mem = x.mem := hs5_mem.trans hs2_mem
   have hinv_s6 : FilterInv n S (quotHash U w₀ n p.1) (remHash U w₀ k p.2)
       (extractFilterState base w w₀ n k s5.mem) := by rwa [hs6_mem]
@@ -557,12 +553,9 @@ theorem opCode_execWithin {U base w w₀ n k : ℕ}
       hinv_s6 hS_lt)
     with y ⟨hy_bdd, hy_0, hy_fr, hy_1, hy_mem⟩
   refine ⟨?_, ?_⟩
-  · have hev := ReducedKWise.evalSteps_le w₀ (quotBits w₀ n) (quotBits w₀ n) 5
-    have hmul := Nat.mul_le_mul_left clusterFactor
-      (Nat.add_le_add_right (Nat.mul_le_mul_left 11
-        (hinv_s6.clusterLen_le_seedClusterBound hS_lt u)) 14)
-    dsimp only [ReducedKWise.evalBound, opStepBound, u, Data.set_mem] at hev hmul ⊢
-    omega
+  · dsimp only [u, Data.set_mem] at *
+    stride_omega [ReducedKWise.evalSteps_le w₀ (quotBits w₀ n) (quotBits w₀ n) 5,
+      hinv_s6.clusterLen_le_seedClusterBound hS_lt u]
   · simp only [Data.set_mem, hs6_mem] at hy_fr hy_1 hy_mem
     obtain ⟨hframe_y, hinv', hdec⟩ := clusterOpProg_spec hU hS ho s₀ hinv hS_lt
     have hbelow : ∀ a < base + ReducedKWise.space w w₀ b b 5, y.mem a = x.mem a :=
@@ -637,14 +630,14 @@ private theorem steps_exec_aux {U base w w₀ n k : ℕ}
     (hfit_space : Fits w (base + space w w₀ n k))
     {ε : ℝ≥0∞}
     (prefOps remOps : List (Op U))
-    (ν : PMF (SeqOutcome (FilterSeed w₀ n) (@Result U) rQF))
+    (ν : PMF (SeqOutcome (FilterSeed w₀ n) (@Result U) (Data rQF)))
     (hS : #(activeSet prefOps) ≤ n)
     (hv : ValidOpSeqFrom n (activeSet prefOps) remOps)
     (hseed : ν.map SeqOutcome.latent = filterSeedLaw w₀ n)
     (hsupp : ∀ t ∈ ν.support,
       t.transcript = simTranscript U w₀ n k t.latent ∅ prefOps ∧
       Rep U w base w₀ n k t.latent (activeSet prefOps) t.data) :
-    ∃ (ν_final : PMF (SeqOutcome (FilterSeed w₀ n) (@Result U) rQF)) (T_ops : ℝ≥0∞),
+    ∃ (ν_final : PMF (SeqOutcome (FilterSeed w₀ n) (@Result U) (Data rQF))) (T_ops : ℝ≥0∞),
       ExecSteps (subroutineCode w w₀ n k) (spec U n ε)
         (FilterSeed w₀ n) w base (space w w₀ n k) encode decode remOps ν ν_final T_ops ∧
       ν_final.map SeqOutcome.latent = filterSeedLaw w₀ n ∧
@@ -660,15 +653,15 @@ private theorem steps_exec_aux {U base w w₀ n k : ℕ}
     classical
     set S := activeSet prefOps
     obtain ⟨ho_valid, hos_valid⟩ := hv
-    have hstep (t : SeqOutcome (FilterSeed w₀ n) (@Result U) rQF) (ht : t ∈ ν.support) :=
+    have hstep (t : SeqOutcome (FilterSeed w₀ n) (@Result U) (Data rQF)) (ht : t ∈ ν.support) :=
       let ⟨hrep_p, h1_p, h247_p, _⟩ := prepare_rep hw₀_pos hw hU o (hsupp t ht).2
       opCode_execWithin hw₀_pos hw hU hfit_space hS ho_valid hrep_p h1_p h247_p
-    let nextData (t : SeqOutcome (FilterSeed w₀ n) (@Result U) rQF) : Data rQF :=
+    let nextData (t : SeqOutcome (FilterSeed w₀ n) (@Result U) (Data rQF)) : Data rQF :=
       if ht : t ∈ ν.support then Classical.choose (hstep t ht) else t.data
-    let μ_step (t : SeqOutcome (FilterSeed w₀ n) (@Result U) rQF) :
-        PMF (StepOutcome (FilterSeed w₀ n) (Result o) rQF) :=
+    let μ_step (t : SeqOutcome (FilterSeed w₀ n) (@Result U) (Data rQF)) :
+        PMF (StepOutcome (FilterSeed w₀ n) (Result o) (Data rQF)) :=
       PMF.pure ⟨t.latent, nextData t, simResult U w₀ n k t.latent S o⟩
-    let T_step (t : SeqOutcome (FilterSeed w₀ n) (@Result U) rQF) : ℝ≥0∞ :=
+    let T_step (t : SeqOutcome (FilterSeed w₀ n) (@Result U) (Data rQF)) : ℝ≥0∞ :=
       (opStepBound (seedClusterBound U w₀ n S (opKey o) t.latent.1) : ℝ≥0∞)
     let ν₁ := ν.bind fun t => (μ_step t).map (t.appendStep o)
     have hact : activeSet (prefOps ++ [o]) = stepSet S o := by
@@ -727,11 +720,9 @@ private theorem steps_exec_aux {U base w w₀ n k : ℕ}
   initInv ν₀ :=
     ν₀.map LatentState.latent = filterSeedLaw w₀ n ∧
     ∀ t ∈ ν₀.support, Rep U w base w₀ n k t.latent ∅ t.data
-  validOp _ _ := True
   encode := encode
   decode := decode
   bounded hinv t ht := (hinv.2 t ht).1
-  arguments_fit o _ i _ := by exact encode_fits hw₀_pos hw hU o i
   clear_nodup := by simp +decide [subroutineCode]
   params_not_clear j := Fin.elim0 j
   incCur_eval {x} h1 hfit := by
@@ -744,7 +735,7 @@ private theorem steps_exec_aux {U base w w₀ n k : ℕ}
   setup_exec hx₁ hb hfr _ hz :=
     initSetup_exec hw₀_pos hw hfit_space hx₁ hb hfr hz
   steps_exec ops ν₀ hv hinv := by
-    let ν_seq : PMF (SeqOutcome (FilterSeed w₀ n) (@Result U) rQF) :=
+    let ν_seq : PMF (SeqOutcome (FilterSeed w₀ n) (@Result U) (Data rQF)) :=
       ν₀.map SeqOutcome.ofLatentState
     have hseed_seq : ν_seq.map SeqOutcome.latent = filterSeedLaw w₀ n := by
       dsimp only [ν_seq]

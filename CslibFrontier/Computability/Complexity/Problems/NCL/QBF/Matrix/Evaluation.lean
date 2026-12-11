@@ -82,18 +82,18 @@ local notation "B" => Color.blue
 when the matrix evaluates to true; trying remains active. -/
 @[expose] def evalTerminalBase (p : ℕ) (ls : List Bool) (hl : ls.length = 2 * p)
     (ms : List (List Bool)) (sat : Bool) (h : sat = false → ms.all (hits · ls) = true) :
-    Realization Gate.interp (terminalBase p ms) ([sat, true] ++ ls) [] := by
-  have hn : Realization Gate.interp (network [] (2 * p) ms) ls
+    Realization Gate.interp (terminalBase p ms) ([sat, true] ++ ls) [] :=
+  let hn : Realization Gate.interp (network [] (2 * p) ms) ls
       (ls ++ [ms.all (hits · ls)]) := by
     rw [← hl]
     simpa only [List.append_nil] using evalNetwork [] [] rfl ls ms
-  have hm : Realization Gate.interp (moveLeft (bundle (2 * p)) B [])
+  let hm : Realization Gate.interp (moveLeft (bundle (2 * p)) B [])
       (ls ++ [ms.all (hits · ls)]) (ms.all (hits · ls) :: ls) := by
     simpa only [List.append_nil] using
       Realization.moveLeft (I := Gate.interp) B (ms.all (hits · ls)) [] [] rfl
         (bundle (2 * p)) ls (by simpa only [bundle, List.length_replicate] using hl)
-  have hi := Realization.id (I := Gate.interp) [B, B] [sat, true] rfl
-  exact ((hi.tensor hn).comp (hi.tensor hm)).comp ((evalReturn sat _ h).tensor (evalCaps p ls hl))
+  let hi := Realization.id (I := Gate.interp) [B, B] [sat, true] rfl
+  ((hi.tensor hn).comp (hi.tensor hm)).comp ((evalReturn sat _ h).tensor (evalCaps p ls hl))
 
 private theorem evalReturn_inner (sat value : Bool) (h : sat = false → value = true) :
     ∀ e : returnGate.Inner,

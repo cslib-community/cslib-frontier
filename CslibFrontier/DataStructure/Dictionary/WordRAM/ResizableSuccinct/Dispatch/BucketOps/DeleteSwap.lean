@@ -8,20 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
--- Reads private `gmAt_prependIfIndexedProg` in `compGmAt_compDeleteSwapGenProg`.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
-import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Internal Last-Slot Payload Copy and Swap Machinery for Compacted Deletion
 
-Private payload-copy (`compResolveCopyPairProg`, `compCopyLastPayloadGenProg`) and swap
-(`compDeleteSwapCopyProg`, `compDeleteSwapGenProg`) subroutines and effect lemmas imported via
-`import all` by `DeleteFinish.lean`.
+Payload-copy (`compResolveCopyPairProg`, `compCopyLastPayloadGenProg`) and swap
+(`compDeleteSwapCopyProg`, `compDeleteSwapGenProg`) subroutines and effect lemmas used by
+`DeleteFinish.lean`.
 -/
-
--- This proof-only companion is intentionally private; `DeleteFinish.lean` imports all.
-set_option linter.privateModule false
 
 public section
 
@@ -43,6 +38,8 @@ attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResul
 attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 /-- In-place quotient update at `slotOf N gm b j` preserves `FixedCoupled`. -/
 private theorem FixedCoupled.writeQuot_slotOf {metaBase itemBase U V w N b j q : ℕ}
@@ -103,7 +100,7 @@ private theorem FixedCoupled.writeQuot_slotOf {metaBase itemBase U V w N b j q :
 
 private def compResolveCopyPairProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog (ℕ × ℕ)
   | (((cp, metaBase), b), phys_del) => do
-    let phys_last ← compLastSlotOfGenProg ((cp, metaBase), b)
+    let phys_last ← gmLastSlotOfProg ((cpToGmParams cp, metaBase), b)
     let d_src ← denseOfPhysGenProg ((cp, metaBase), phys_last)
     let d_dst ← denseOfPhysGenProg ((cp, metaBase), phys_del)
     pure (d_src, d_dst)
@@ -112,9 +109,11 @@ private theorem clientState_compResolveCopyPairProg
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (compResolveCopyPairProg d) = s := by
   rcases d with ⟨⟨⟨cp, metaBase⟩, b⟩, phys_del⟩
-  simp only [StateTransitionSpec.clientState, compResolveCopyPairProg, prog_runClient_state_bind,
-    runClient_state_compLastSlotOfGenProg, runClient_state_denseOfPhysGenProg,
-    prog_runClient_state_pure]
+  dsimp only [compResolveCopyPairProg]
+  rw [StateTransitionSpec.clientState_bind, clientState_gmLastSlotOfProg,
+    StateTransitionSpec.clientState_bind, clientState_denseOfPhysGenProg,
+    StateTransitionSpec.clientState_bind, clientState_denseOfPhysGenProg,
+    StateTransitionSpec.clientState_pure]
 
 /-- Precondition for `compResolveCopyPairProg` and `compCopyLastPayloadGenProg`. -/
 private def CompCopyLastPayloadPre (w : ℕ) :
@@ -140,7 +139,7 @@ private theorem realizesBounded_compResolveCopyPair :
       (WordEncoding.encode (α := ((CompParams × ℕ) × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ × ℕ))
       CompResolveCopyPairPre (fun _ _ => 0) := by
-  have hls := realizesBounded_compLastSlotOfGen
+  have hls := realizesBounded_gmLastSlotOf
   have hdp := realizesBounded_denseOfPhysGen
   realize
   all_goals (
@@ -150,11 +149,15 @@ private theorem realizesBounded_compResolveCopyPair :
     have hbc : 1 ≤ bCount N (compGmAt metaBase U w N s.mem) b := by omega
     have hj_last : bCount N (compGmAt metaBase U w N s.mem) b - 1 <
         bCount N (compGmAt metaBase U w N s.mem) b := by omega)
-  · exact ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-      rfl, henv.meta_le_frontier, hslot, hb, hbc⟩
-  · rw [clientState_compLastSlotOfGenProg, clientResult_compLastSlotOfGenProg hslot hb hbc]
+  · exact henv.toGmEnv hmem
+  · exact hslot
+  · exact hb
+  · exact hbc
+  · simp only [cpToGmParams_mk]
+    rw [clientState_gmLastSlotOfProg, clientResult_gmLastSlotOfProg s hslot hb hbc,
+      gmSliceAt_comp_eq]
     exact hcpl.denseOfPhysPre_slotOf henv hslot hb hj_last
-  · rw [clientState_denseOfPhysGenProg, clientState_compLastSlotOfGenProg]
+  · rw [clientState_denseOfPhysGenProg, clientState_gmLastSlotOfProg]
     exact hcpl.denseOfPhysPre_slotOf henv hslot hb hj_del
 
 /-- Copy `(quot, val)` from the last logical slot `bCount N gm b - 1` of bucket `b` into
@@ -168,14 +171,13 @@ private theorem memoryCost_compCopyLastPayloadGenProg_le
     (d : ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (compCopyLastPayloadGenProg d) s ≤ 24 := by
   rcases d with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, b⟩, phys_del⟩
-  simp only [compCopyLastPayloadGenProg, compResolveCopyPairProg, Realization.memoryCost_bind',
-    runClient_state_compLastSlotOfGenProg, runClient_state_denseOfPhysGenProg, memoryCost_pure,
+  have := memoryCost_gmLastSlotOfProg_le ((cpToGmParams cp, metaBase), b) s
+  have := memoryCost_denseOfPhysGenProg_le ((cp, metaBase),
+    (Memory.spec 0).clientResult s (gmLastSlotOfProg ((cpToGmParams cp, metaBase), b))) s
+  have := memoryCost_denseOfPhysGenProg_le ((cp, metaBase), phys_del) s
+  prog_cost [compCopyLastPayloadGenProg, compResolveCopyPairProg,
+    clientState_gmLastSlotOfProg, runClient_state_denseOfPhysGenProg,
     memoryCost_copyCompItemGenProg]
-  have h1 := memoryCost_compLastSlotOfGenProg_le ((cp, metaBase), b) s
-  have h2 := memoryCost_denseOfPhysGenProg_le ((cp, metaBase),
-    (Memory.spec 0).clientResult s (compLastSlotOfGenProg ((cp, metaBase), b))) s
-  have h3 := memoryCost_denseOfPhysGenProg_le ((cp, metaBase), phys_del) s
-  omega
 
 private theorem clientResult_compResolveCopyPairProg {metaBase itemBase U V w N m_items b j_del : ℕ}
     {s_fix s : Memory.State}
@@ -194,10 +196,14 @@ private theorem clientResult_compResolveCopyPairProg {metaBase itemBase U V w N 
   have hbc : 1 ≤ bCount N gm b := Nat.one_le_of_lt hj_del
   have hj_last : bCount N gm b - 1 < bCount N gm b := Nat.sub_lt hbc Nat.one_pos
   dsimp only [compResolveCopyPairProg, gm, td]
-  simp only [client_simps, StateTransitionSpec.clientState, runClient_state_compLastSlotOfGenProg,
-    runClient_state_denseOfPhysGenProg, clientResult_compLastSlotOfGenProg hslot hb hbc,
-    clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj_del]
-  rw [clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj_last]
+  simp only [cpToGmParams_mk]
+  rw [StateTransitionSpec.clientResult_bind, clientState_gmLastSlotOfProg,
+    clientResult_gmLastSlotOfProg s hslot hb hbc, gmSliceAt_comp_eq,
+    StateTransitionSpec.clientResult_bind, clientState_denseOfPhysGenProg,
+    clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj_last,
+    StateTransitionSpec.clientResult_bind, clientState_denseOfPhysGenProg,
+    clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj_del,
+    StateTransitionSpec.clientResult_pure]
 
 private theorem compCopyLastPayloadGenProg_effect {metaBase itemBase U V w N m_cap b j_del : ℕ}
     {s_fix s : Memory.State}
@@ -246,10 +252,14 @@ private theorem compCopyLastPayloadGenProg_effect {metaBase itemBase U V w N m_c
       (writeValProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
         ((0, phys_del),
           valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem phys_last)) := by
-    simp only [s_fix', copyLastPayloadProg, copyLastPayloadGenProg, lastSlotOfGenProg_mk,
+    simp only [s_fix', copyLastPayloadProg, copyLastPayloadGenProg, succinct_param_simps,
       readQuotGenProg_mk, readValGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk]
-    rw [StateTransitionSpec.clientState_bind, clientState_lastSlotOfProg,
-      clientResult_lastSlotOfProg (0, b) s_fix (hcpl.gm_eq ▸ hslot) hb (hcpl.gm_eq ▸ hbc),
+    have hslot_fix : SlotStoreInv N
+        (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) := hcpl.gm_eq ▸ hslot
+    have hbc_fix : 1 ≤ bCount N
+        (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b := hcpl.gm_eq ▸ hbc
+    rw [StateTransitionSpec.clientState_bind, clientState_gmLastSlotOfProg,
+      clientResult_gmLastSlotOfProg s_fix hslot_fix hb hbc_fix, gmSliceAt_dict_eq,
       ← hcpl.gm_eq, StateTransitionSpec.clientState_bind, clientState_readQuotProg,
       clientResult_readQuotProg s_fix hphys_last_lt, StateTransitionSpec.clientState_bind,
       clientState_readValProg, clientResult_readValProg s_fix hphys_last_lt,
@@ -300,24 +310,22 @@ private theorem validProg_compCopyLastPayloadGen {w : ℕ} {d : ((CompParams × 
   have hbc : 1 ≤ bCount N (compGmAt metaBase U w N s.mem) b := by omega
   have hj_last : bCount N (compGmAt metaBase U w N s.mem) b - 1 <
       bCount N (compGmAt metaBase U w N s.mem) b := by omega
-  simp only [compCopyLastPayloadGenProg, compResolveCopyPairProg, bind_assoc]
-  refine validProg_bind
-    (validProg_compLastSlotOfGen
-      ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-        rfl, henv.meta_le_frontier, hslot, hb, hbc⟩) ?_
-  rw [clientState_compLastSlotOfGenProg, clientResult_compLastSlotOfGenProg hslot hb hbc]
-  refine validProg_bind
-    (validProg_denseOfPhysGen (hcpl.denseOfPhysPre_slotOf henv hslot hb hj_last)) ?_
-  rw [clientState_denseOfPhysGenProg, clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj_last]
-  refine validProg_bind
-    (validProg_denseOfPhysGen (hcpl.denseOfPhysPre_slotOf henv hslot hb hj_del)) ?_
-  rw [clientState_denseOfPhysGenProg, clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj_del]
-  simp only [pure_bind]
   obtain ⟨hd_src_lt, _, _⟩ := hcpl.quot_val_at_slotOf hslot hm_items hb hj_last
   obtain ⟨hd_dst_lt, _, _⟩ := hcpl.quot_val_at_slotOf hslot hm_items hb hj_del
-  exact validProg_copyCompItemGen
-    ⟨m_items, henv.compItemEnv, lt_of_lt_of_le hd_src_lt hm_items,
-      lt_of_lt_of_le hd_dst_lt hm_items⟩
+  dsimp only [compCopyLastPayloadGenProg, compResolveCopyPairProg]
+  simp only [cpToGmParams_mk]
+  valid_prog with [clientState_gmLastSlotOfProg,
+    clientResult_gmLastSlotOfProg s hslot hb hbc, gmSliceAt_comp_eq,
+    clientState_denseOfPhysGenProg,
+    clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj_last,
+    clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj_del]
+  · exact (validProg_gmLastSlotOf henv.pos_w hslot hb).of_frontier_le
+      ((gmFrontier_comp_le U w N metaBase).trans henv.meta_le_frontier)
+  · exact validProg_denseOfPhysGen (hcpl.denseOfPhysPre_slotOf henv hslot hb hj_last)
+  · exact validProg_denseOfPhysGen (hcpl.denseOfPhysPre_slotOf henv hslot hb hj_del)
+  · exact validProg_copyCompItemGen
+      ⟨m_items, henv.compItemEnv, lt_of_lt_of_le hd_src_lt hm_items,
+        lt_of_lt_of_le hd_dst_lt hm_items⟩
 
 
 private def compDeleteSwapCopyProg :
@@ -327,7 +335,7 @@ private def compDeleteSwapCopyProg :
     compCopyLastPayloadGenProg (((cp, (metaBase, itemBase)), b), phys_del)
 
 /-- Precondition for `compDeleteSwapGenProg`. -/
-private def CompDeleteSwapPre (w : ℕ) :
+@[expose] def CompDeleteSwapPre (w : ℕ) :
     (((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ) × (ℕ × ℕ) → Memory.State → Prop
   | ((((cp, (metaBase, itemBase)), (b, j_del)), phys_del), (m_last, j_last)), s =>
     ∃ U V N m_cap s_fix L,
@@ -441,31 +449,28 @@ private theorem realizesBounded_compDeleteSwapCopy :
       hval hmem_last).2.2.2.2.2.2.1
 
 /-- Compacted swap helper for `delete` when `j_del < j_last` (`¬ReadsWidth`). -/
-private def compDeleteSwapGenProg :
+def compDeleteSwapGenProg :
     (((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ) × (ℕ × ℕ) → Memory.Prog Unit
   | ((((cp, (metaBase, itemBase)), (b, j_del)), phys_del), (m_last, j_last)) => do
     compDeleteSwapCopyProg (((((cp, (metaBase, itemBase)), b), phys_del), (m_last, j_last)))
     compPrependIfIndexedGenProg (((cp, metaBase), (b, m_last)), j_del)
 
-private theorem memoryCost_compDeleteSwapGenProg_le
+theorem memoryCost_compDeleteSwapGenProg_le
     (d : (((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     memoryCost (compDeleteSwapGenProg d) s ≤ 54 := by
   rcases d with ⟨⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨b, j_del⟩⟩, phys_del⟩, ⟨m_last, j_last⟩⟩
-  simp only [compDeleteSwapGenProg, compDeleteSwapCopyProg, Realization.memoryCost_bind',
-    prog_runClient_state_bind]
-  have h1 := memoryCost_compUnlinkIfIndexedGenProg_le (((cp, metaBase), (b, m_last)), j_last) s
-  set s₁ := (Memory.spec 0).clientState s
-    (compUnlinkIfIndexedGenProg (((cp, metaBase), (b, m_last)), j_last))
-  have h2 := memoryCost_compCopyLastPayloadGenProg_le
-    (((cp, (metaBase, itemBase)), b), phys_del) s₁
-  set s₂ := (Memory.spec 0).clientState s₁
-    (compCopyLastPayloadGenProg (((cp, (metaBase, itemBase)), b), phys_del))
-  have h3 := memoryCost_compPrependIfIndexedGenProg_le
-    (((cp, metaBase), (b, m_last)), j_del) s₂
-  dsimp only [s₁, s₂] at h2 h3 ⊢
-  omega
+  have := memoryCost_compUnlinkIfIndexedGenProg_le (((cp, metaBase), (b, m_last)), j_last) s
+  have := memoryCost_compCopyLastPayloadGenProg_le (((cp, (metaBase, itemBase)), b), phys_del)
+    ((Memory.spec 0).clientState s
+      (compUnlinkIfIndexedGenProg (((cp, metaBase), (b, m_last)), j_last)))
+  have := memoryCost_compPrependIfIndexedGenProg_le (((cp, metaBase), (b, m_last)), j_del)
+    ((Memory.spec 0).clientState
+      ((Memory.spec 0).clientState s
+        (compUnlinkIfIndexedGenProg (((cp, metaBase), (b, m_last)), j_last)))
+      (compCopyLastPayloadGenProg (((cp, (metaBase, itemBase)), b), phys_del)))
+  prog_cost [compDeleteSwapGenProg, compDeleteSwapCopyProg, prog_runClient_state_bind]
 
-private theorem compDeleteSwapGenProg_effect
+theorem compDeleteSwapGenProg_effect
     {metaBase itemBase U V w N m_cap b j_del m_last j_last : ℕ}
     {L : ℕ → ℕ → List ℕ} {s_fix s : Memory.State}
     (henv : CompEpochEnv U V w N metaBase itemBase m_cap s)
@@ -483,7 +488,8 @@ private theorem compDeleteSwapGenProg_effect
     let s' := (Memory.spec 0).clientState s (compDeleteSwapGenProg d)
     let s_fix' := (Memory.spec 0).clientState s_fix
       (deleteSwapProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
-        ((((0, b), j_del), phys_del), (m_last, j_last)))
+        { base := 0, bucket := b, idx := j_del, phys := phys_del,
+          microLast := m_last, lastIdx := j_last })
     CompOpFrame metaBase itemBase U V w N m_cap s s' ∧
     FixedCoupled metaBase itemBase U V w N s_fix' s' := by
   intro phys_del d s' s_fix'
@@ -498,7 +504,7 @@ private theorem compDeleteSwapGenProg_effect
   repeat rw [StateTransitionSpec.clientState_bind]
   exact ⟨hstg.1.trans (hstg.2.1.trans hfr3), hcpl3⟩
 
-private theorem realizesBounded_compDeleteSwapGen :
+theorem realizesBounded_compDeleteSwapGen :
     RealizesBounded .exact compDeleteSwapGenProg
       (WordEncoding.encode (α := (((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ) × (ℕ × ℕ)))
       (WordEncoding.encode (α := Unit))
@@ -522,7 +528,7 @@ private theorem realizesBounded_compDeleteSwapGen :
     exact (compDeleteSwap_stages henv hcpl hslot hm_cap hb hm_last hj_lt hj_last_bc
       hval hmem_last).2.2.2.2.2.2.2
 
-private theorem validProg_compDeleteSwapGen {w : ℕ}
+theorem validProg_compDeleteSwapGen {w : ℕ}
     {d : (((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ) × (ℕ × ℕ)} {s : Memory.State}
     (h : CompDeleteSwapPre w d s) : ValidProg w 0 s (compDeleteSwapGenProg d) := by
   rcases d with ⟨⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨b, j_del⟩⟩, phys_del⟩, ⟨m_last, j_last⟩⟩
@@ -530,12 +536,11 @@ private theorem validProg_compDeleteSwapGen {w : ℕ}
     hb, hm_last, hj_lt, hj_last_bc, rfl, hval, hmem_last⟩ := h
   have hpre := (compDeleteSwap_stages henv hcpl hslot hm_cap hb hm_last hj_lt hj_last_bc
     hval hmem_last).2.2.2.2.2
-  simp only [compDeleteSwapGenProg, compDeleteSwapCopyProg, bind_assoc]
-  exact validProg_bind (validProg_compUnlinkIfIndexedGen hpre.1) <|
-    validProg_bind (validProg_compCopyLastPayloadGen hpre.2.1) <|
-      validProg_compPrependIfIndexedGen hpre.2.2
+  dsimp only [compDeleteSwapGenProg, compDeleteSwapCopyProg]
+  valid_prog [validProg_compUnlinkIfIndexedGen hpre.1,
+    validProg_compCopyLastPayloadGen hpre.2.1, validProg_compPrependIfIndexedGen hpre.2.2]
 
-private theorem compGmAt_compDeleteSwapGenProg
+theorem compGmAt_compDeleteSwapGenProg
     {metaBase itemBase U V w N m_cap b j_del m_last j_last : ℕ}
     {L : ℕ → ℕ → List ℕ} {s_fix s : Memory.State}
     (henv : CompEpochEnv U V w N metaBase itemBase m_cap s)

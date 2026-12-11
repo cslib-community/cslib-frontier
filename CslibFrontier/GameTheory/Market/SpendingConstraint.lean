@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Market.Basic
 public import CslibFrontier.Algorithms.Lean.MaxFlow.RealFlow
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -273,8 +274,7 @@ private theorem spendingUtility_sub_decomp {M : SpendingConstraintMarket I G}
     (∀ seg : M.Seg i, 0 ≤ (M.segBpb p i seg - α) * (s seg - s' seg)) ∧
     0 ≤ α * ((∑ seg : M.Seg i, s seg) - ∑ seg : M.Seg i, s' seg) := by
   refine ⟨?_, fun seg => ?_, ?_⟩
-  · simp only [spendingUtility, sub_mul, mul_sub, Finset.sum_sub_distrib, Finset.mul_sum]
-    ring
+  · sum_ring [spendingUtility]
   · rcases lt_trichotomy (M.segBpb p i seg) α with hlt | heq | hgt
     · rw [ht.2.2.2.1 seg hlt]
       exact mul_nonneg_of_nonpos_of_nonpos (by linarith) (by linarith [(hs'.1 seg).1])
@@ -693,8 +693,7 @@ noncomputable def allocationOfFlow (p : G → ℝ)
 private theorem sum_remGoodRevenue_eq [Fintype I] {M : SpendingConstraintMarket I G}
     (p : G → ℝ) (hbal : ∑ g : G, p g * M.supply g = ∑ i : I, M.budget i) :
     ∑ g : G, M.remGoodRevenue p g = ∑ i : I, M.remBudget p i := by
-  simp only [remGoodRevenue, remBudget, Finset.sum_sub_distrib]
-  rw [hbal, Finset.sum_comm]
+  sum_ring [remGoodRevenue, remBudget, hbal]
 
 /-- **Exercise 5.3(c) allocation soundness** ([Vazirani2007], p. 133): if `p > 0`, forced spending
 does not exceed any good's revenue, total market value equals total budget, and `f` is a feasible
@@ -761,8 +760,7 @@ theorem allocationOfFlow_isEquilibrium [Fintype I] {p : G → ℝ} (hp : ∀ g, 
       · split_ifs <;> ring
   have hbud : ∀ i, ∑ seg : M.Seg i, M.allocationOfFlow p f i seg = M.budget i := fun i => by
     rw [← M.sum_goodSpend_eq_sum]
-    simp_rw [hgood_spend i, Finset.sum_add_distrib, hf_buyer_bal i, hf_sink_sat i, remBudget]
-    ring
+    sum_ring [hgood_spend, hf_buyer_bal, hf_sink_sat, remBudget]
   refine ⟨hp, fun i => ?_, hbud, fun g => ?_⟩
   · rw [M.isOptimalSpending_iff_isThresholdSpending_marginal hp]
     refine ⟨⟨fun seg => ?_, (hbud i).le⟩,
@@ -781,8 +779,7 @@ theorem allocationOfFlow_isEquilibrium [Fintype I] {p : G → ℝ} (hp : ∀ g, 
         mul_le_of_le_one_left (M.segCap_nonneg i seg)
           ((div_le_one hcap_pos).2 (hf.2.1 (.good seg.fst) (.buyer i)))⟩
     · exact ⟨le_rfl, M.segCap_nonneg i seg⟩
-  · simp_rw [hgood_spend _ g, Finset.sum_add_distrib, hf_good_bal g, remGoodRevenue]
-    ring
+  · sum_ring [hgood_spend, hf_good_bal, remGoodRevenue]
 
 /-- **Exercise 5.3(b)–(c) max-flow equilibrium characterization** ([Vazirani2007], p. 133):
 positive prices `p` are equilibrium prices of spending-constraint market `M` if and only if
@@ -815,14 +812,11 @@ theorem exists_isEquilibrium_iff_isMaxRealFlow [Fintype I] {p : G → ℝ} (hp :
     have hflex_le : ∀ g i, flex g i ≤ M.equalityCap p i g := fun g i =>
       Finset.sum_le_sum fun k _ => by split_ifs <;> [exact ((hthresh i).1.1 _).2; exact le_rfl]
     have hflex_good : ∀ g, ∑ i : I, flex g i = M.remGoodRevenue p g := fun g => by
-      have hclear := heq.2.2.2 g
-      simp_rw [hflex_split _ g, Finset.sum_add_distrib] at hclear
-      rw [remGoodRevenue]; linarith
+      rw [remGoodRevenue, ← heq.2.2.2 g]
+      sum_ring [hflex_split]
     have hflex_buyer : ∀ i, ∑ g : G, flex g i = M.remBudget p i := fun i => by
-      have hbud := heq.2.2.1 i
-      rw [← M.sum_goodSpend_eq_sum] at hbud
-      simp_rw [hflex_split i, Finset.sum_add_distrib] at hbud
-      rw [remBudget]; linarith
+      rw [remBudget, ← heq.2.2.1 i, ← M.sum_goodSpend_eq_sum]
+      sum_ring [hflex_split]
     have hrem_nn : ∀ g, 0 ≤ M.remGoodRevenue p g := fun g =>
       hflex_good g ▸ Finset.sum_nonneg fun i _ => hflex_nn g i
     let f : SpendingFlowVertex I G × SpendingFlowVertex I G → ℝ := fun e =>

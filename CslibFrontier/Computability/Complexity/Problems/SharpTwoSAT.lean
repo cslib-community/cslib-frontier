@@ -30,6 +30,7 @@ import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.Polynomial.FiniteDifference
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.UnsatVal
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Data.Nat.Choose.Basic
@@ -162,14 +163,6 @@ theorem SharpTwoSAT_clauseWeightTwoSAT (φ : CNF ℕ) (r : ℕ) :
   · exact absurd (List.all_eq_true.mpr fun c hc =>
       decide_eq_true (length_clause_clauseWeightTwoSAT_le φ r hc)) h
 
-private theorem two_mul_ne_zVar (v r i : ℕ) : 2 * v ≠ zVar r i := by
-  unfold zVar
-  omega
-
-private theorem two_mul_ne_uVar (v r i j : ℕ) : 2 * v ≠ uVar r i j := by
-  unfold uVar
-  omega
-
 /-- Decoding of an odd auxiliary index `2 * (i * (r + 1) + k) + 1` with `k ≤ r`. -/
 private theorem auxVar_decode {r i k w : ℕ} (hk : k < r + 1)
     (hw : w = 2 * (i * (r + 1) + k) + 1) :
@@ -184,21 +177,6 @@ private theorem uVar_decode {r j : ℕ} (i : ℕ) (hj : j < r - 1) :
     uVar r i j % 2 ≠ 0 ∧ (uVar r i j - 1) / 2 / (r + 1) = i ∧
       (uVar r i j - 1) / 2 % (r + 1) = j + 1 :=
   auxVar_decode (by omega) (by unfold uVar; omega)
-
-private theorem zVar_ne_uVar {r i₁ i₂ j : ℕ} (hj : j < r - 1) :
-    zVar r i₁ ≠ uVar r i₂ j := fun h => by
-  have h1 := (zVar_decode r i₁).2.2
-  rw [h, (uVar_decode i₂ hj).2.2] at h1
-  omega
-
-private theorem zVar_inj {r i₁ i₂ : ℕ} (h : zVar r i₁ = zVar r i₂) : i₁ = i₂ := by
-  rw [← (zVar_decode r i₁).2.1, h, (zVar_decode r i₂).2.1]
-
-private theorem uVar_inj {r i₁ i₂ j₁ j₂ : ℕ} (hj₁ : j₁ < r - 1) (hj₂ : j₂ < r - 1)
-    (h : uVar r i₁ j₁ = uVar r i₂ j₂) : i₁ = i₂ ∧ j₁ = j₂ := by
-  have h1 := (uVar_decode i₁ hj₁).2.2
-  rw [h, (uVar_decode i₂ hj₂).2.2] at h1
-  exact ⟨by rw [← (uVar_decode i₁ hj₁).2.1, h, (uVar_decode i₂ hj₂).2.1], by omega⟩
 
 private theorem mem_vars_clauseWeightTwoSAT (φ : CNF ℕ) (r w : ℕ) :
     w ∈ (clauseWeightTwoSAT φ r).vars ↔
@@ -286,8 +264,6 @@ theorem numVars_clauseWeightTwoSAT_le (φ : CNF ℕ) (r : ℕ) :
     · refine Or.inr (Finset.mem_biUnion.mpr ⟨i, Finset.mem_range.mpr hi, Finset.mem_insert_self ..⟩)
     · refine Or.inr (Finset.mem_biUnion.mpr ⟨i, Finset.mem_range.mpr hi,
         Finset.mem_insert_of_mem (Finset.mem_image.mpr ⟨j, Finset.mem_range.mpr hj, rfl⟩)⟩)
-  have hImg : (φ.vars.toFinset.image (2 * ·)).card ≤ φ.vars.toFinset.card :=
-    Finset.card_image_le
   have hVarsLen : φ.vars.toFinset.card ≤ φ.vars.length := List.toFinset_card_le φ.vars
   have hBi : ((Finset.range φ.length).biUnion fun i =>
       insert (zVar r i) ((Finset.range (r - 1)).image (uVar r i))).card ≤
@@ -296,20 +272,11 @@ theorem numVars_clauseWeightTwoSAT_le (φ : CNF ℕ) (r : ℕ) :
     Finset.card_biUnion_le
   have hSum : ∑ i ∈ Finset.range φ.length,
       (insert (zVar r i) ((Finset.range (r - 1)).image (uVar r i))).card ≤
-      ∑ _ ∈ Finset.range φ.length, (r + 1) := by
-    refine Finset.sum_le_sum fun i _ => ?_
-    have h1 := Finset.card_insert_le (zVar r i) ((Finset.range (r - 1)).image (uVar r i))
-    have h2 : ((Finset.range (r - 1)).image (uVar r i)).card ≤ r - 1 :=
-      Finset.card_image_le.trans (by simp)
-    omega
-  have hUnion : (clauseWeightTwoSAT φ r).numVars ≤
-      (φ.vars.toFinset.image (2 * ·)).card +
-        ((Finset.range φ.length).biUnion fun i =>
-          insert (zVar r i) ((Finset.range (r - 1)).image (uVar r i))).card :=
-    (Finset.card_le_card hsub).trans (Finset.card_union_le ..)
+      ∑ _ ∈ Finset.range φ.length, (r + 1) :=
+    Finset.sum_le_sum fun i _ => by finset_card [Finset.card_range (r - 1)]
   have hConstSum : ∑ _ ∈ Finset.range φ.length, (r + 1) = φ.length * (r + 1) := by
-    simp [Finset.sum_const, Finset.card_range, smul_eq_mul]
-  omega
+    simp [Finset.sum_const, Finset.card_range]
+  finset_card [CNF.numVars]
 
 /-- Binary size bound for `SharpTwoSAT (clauseWeightTwoSAT φ r)` whenever `r ≤ φ.length`. -/
 theorem size_SharpTwoSAT_clauseWeightTwoSAT_le {φ : CNF ℕ} {r : ℕ} (hr : r ≤ φ.length) :
@@ -347,50 +314,59 @@ private theorem mono_all_false {m : ℕ} {u : Fin m → Bool}
   | zero => exact h0 hn
   | succ k ih => exact hstep k hn (ih (by omega))
 
+private theorem monoBoolsStepEquiv_inv_prop {m : ℕ} (tail : MonoBools m)
+    (j : ℕ) (hj : j + 1 < m + 1)
+    (hfalse : (Fin.cons true tail.val : Fin (m + 1) → Bool) ⟨j, by omega⟩ = false) :
+    (Fin.cons true tail.val : Fin (m + 1) → Bool) ⟨j + 1, hj⟩ = false := by
+  cases j with
+  | zero => simp at hfalse
+  | succ k =>
+    change (Fin.cons true tail.val : Fin (m + 1) → Bool) (Fin.succ (⟨k, by omega⟩ : Fin m)) = false
+      at hfalse
+    rw [Fin.cons_succ] at hfalse
+    have ht := tail.property k (Nat.lt_of_succ_lt_succ hj) hfalse
+    change (Fin.cons true tail.val : Fin (m + 1) → Bool)
+      (Fin.succ (⟨k + 1, by omega⟩ : Fin m)) = false
+    rw [Fin.cons_succ]
+    exact ht
+
+private def monoBoolsStepToFun {m : ℕ} (u : MonoBools (m + 1)) : Unit ⊕ MonoBools m :=
+  if u.val ⟨0, Nat.succ_pos m⟩ = false then Sum.inl ()
+  else Sum.inr ⟨fun j => u.val j.succ, fun j hj hfalse => by
+    simpa [Fin.succ] using u.property (j + 1) (Nat.succ_lt_succ hj) hfalse⟩
+
+private def monoBoolsStepInvFun {m : ℕ} : Unit ⊕ MonoBools m → MonoBools (m + 1)
+  | Sum.inl () => ⟨fun _ => false, fun _ _ _ => rfl⟩
+  | Sum.inr tail => ⟨Fin.cons true tail.val, monoBoolsStepEquiv_inv_prop tail⟩
+
+private theorem monoBoolsStepEquiv_left_inv {m : ℕ} (u : MonoBools (m + 1)) :
+    monoBoolsStepInvFun (monoBoolsStepToFun u) = u := by
+  obtain ⟨u, hu⟩ := u
+  dsimp only [monoBoolsStepToFun, monoBoolsStepInvFun]
+  split_ifs with h0
+  · exact Subtype.ext (funext fun i => (mono_all_false (fun _ => h0) hu i).symm)
+  · have htrue : u ⟨0, Nat.succ_pos m⟩ = true := Bool.eq_true_of_not_eq_false h0
+    refine Subtype.ext (funext fun i => ?_)
+    cases i using Fin.cases with
+    | zero => exact htrue.symm
+    | succ j => rfl
+
+private theorem monoBoolsStepEquiv_right_inv {m : ℕ} (x : Unit ⊕ MonoBools m) :
+    monoBoolsStepToFun (monoBoolsStepInvFun x) = x := by
+  cases x with
+  | inl u => cases u; rfl
+  | inr tail =>
+    dsimp only [monoBoolsStepToFun, monoBoolsStepInvFun]
+    split_ifs with h
+    · rw [show (⟨0, Nat.succ_pos m⟩ : Fin (m + 1)) = 0 from rfl, Fin.cons_zero] at h
+      exact Bool.noConfusion h
+    · exact congrArg Sum.inr (Subtype.ext (funext fun _ => rfl))
+
 private def monoBoolsStepEquiv (m : ℕ) : MonoBools (m + 1) ≃ Unit ⊕ MonoBools m where
-  toFun u :=
-    if h0 : u.val ⟨0, Nat.succ_pos m⟩ = false then
-      Sum.inl ()
-    else
-      Sum.inr ⟨fun j => u.val j.succ, fun j hj hfalse => by
-        simpa [Fin.succ] using u.property (j + 1) (Nat.succ_lt_succ hj) hfalse⟩
-  invFun
-    | Sum.inl () => ⟨fun _ => false, fun _ _ _ => rfl⟩
-    | Sum.inr tail =>
-      ⟨Fin.cons true tail.val, fun j hj hfalse => by
-        cases j with
-        | zero => simp at hfalse
-        | succ k =>
-          change (Fin.cons true tail.val : Fin (m + 1) → Bool)
-            (Fin.succ (⟨k, by omega⟩ : Fin m)) = false at hfalse
-          rw [Fin.cons_succ] at hfalse
-          have ht := tail.property k (Nat.lt_of_succ_lt_succ hj) hfalse
-          change (Fin.cons true tail.val : Fin (m + 1) → Bool)
-            (Fin.succ (⟨k + 1, by omega⟩ : Fin m)) = false
-          rw [Fin.cons_succ]
-          exact ht⟩
-  left_inv u := by
-    obtain ⟨u, hu⟩ := u
-    dsimp only
-    split_ifs with h0
-    · refine Subtype.ext (funext fun i => ?_)
-      exact (mono_all_false (fun _ => h0) hu i).symm
-    · have htrue : u ⟨0, Nat.succ_pos m⟩ = true := Bool.eq_true_of_not_eq_false h0
-      refine Subtype.ext (funext fun i => ?_)
-      cases i using Fin.cases with
-      | zero => exact htrue.symm
-      | succ j => rfl
-  right_inv x := by
-    cases x with
-    | inl u =>
-      cases u
-      rfl
-    | inr tail =>
-      dsimp only
-      split_ifs with h
-      · rw [show (⟨0, Nat.succ_pos m⟩ : Fin (m + 1)) = 0 from rfl, Fin.cons_zero] at h
-        exact Bool.noConfusion h
-      · exact congrArg Sum.inr (Subtype.ext (funext fun _ => rfl))
+  toFun := monoBoolsStepToFun
+  invFun := monoBoolsStepInvFun
+  left_inv := monoBoolsStepEquiv_left_inv
+  right_inv := monoBoolsStepEquiv_right_inv
 
 private theorem card_monoBools (m : ℕ) : Fintype.card (MonoBools m) = m + 1 := by
   induction m with
@@ -497,92 +473,103 @@ private theorem card_clauseAuxPred (r : ℕ) (sat : Bool) :
       rw [Fintype.card_congr e, Fintype.card_unit]
       rfl
 
+private theorem clauseWeightVarEquiv_even_mem {φ : CNF ℕ} {r : ℕ}
+    {w : (clauseWeightTwoSAT φ r).vars.toFinset} (hev : w.val % 2 = 0) :
+    w.val / 2 ∈ φ.vars.toFinset := by
+  have hw := (mem_vars_clauseWeightTwoSAT φ r w.val).mp (List.mem_toFinset.mp w.property)
+  rcases hw with ⟨v, hv, hwv⟩ | ⟨i, _, hwz | ⟨j, _, hwu⟩⟩
+  · exact (show w.val / 2 = v by omega) ▸ List.mem_toFinset.mpr hv
+  · rw [hwz] at hev; unfold zVar at hev; omega
+  · rw [hwu] at hev; unfold uVar at hev; omega
+
+private theorem clauseWeightVarEquiv_odd_idx {φ : CNF ℕ} {r : ℕ}
+    {w : (clauseWeightTwoSAT φ r).vars.toFinset} (hodd : ¬ w.val % 2 = 0) :
+    (w.val - 1) / 2 / (r + 1) < φ.length := by
+  have hw := (mem_vars_clauseWeightTwoSAT φ r w.val).mp (List.mem_toFinset.mp w.property)
+  rcases hw with ⟨v, _, hwv⟩ | ⟨i', hi', hwz | ⟨j, hj, hwu⟩⟩
+  · omega
+  · rwa [hwz, (zVar_decode r i').2.1]
+  · rwa [hwu, (uVar_decode i' hj).2.1]
+
+private theorem clauseWeightVarEquiv_odd_sub {φ : CNF ℕ} {r : ℕ}
+    {w : (clauseWeightTwoSAT φ r).vars.toFinset} (hodd : ¬ w.val % 2 = 0)
+    (hk : ¬ (w.val - 1) / 2 % (r + 1) = 0) :
+    (w.val - 1) / 2 % (r + 1) - 1 < r - 1 := by
+  have hw := (mem_vars_clauseWeightTwoSAT φ r w.val).mp (List.mem_toFinset.mp w.property)
+  rcases hw with ⟨v, _, hwv⟩ | ⟨i', _, hwz | ⟨j, hj, hwu⟩⟩
+  · omega
+  · exact absurd (by rw [hwz, (zVar_decode r i').2.2]) hk
+  · rw [hwu, (uVar_decode i' hj).2.2]
+    omega
+
+private abbrev clauseWeightVarToFun (φ : CNF ℕ) (r : ℕ)
+    (τ : (clauseWeightTwoSAT φ r).vars.toFinset → Bool) :
+    (φ.vars.toFinset → Bool) × (∀ _ : Fin φ.length, Bool × (Fin (r - 1) → Bool)) :=
+  (fun v => τ ⟨2 * v.val, List.mem_toFinset.mpr
+      ((mem_vars_clauseWeightTwoSAT φ r _).mpr
+        (Or.inl ⟨v.val, List.mem_toFinset.mp v.property, rfl⟩))⟩,
+    fun i =>
+      (τ ⟨zVar r i.val, List.mem_toFinset.mpr
+          ((mem_vars_clauseWeightTwoSAT φ r _).mpr (Or.inr ⟨i.val, i.isLt, Or.inl rfl⟩))⟩,
+        fun j => τ ⟨uVar r i.val j.val, List.mem_toFinset.mpr
+          ((mem_vars_clauseWeightTwoSAT φ r _).mpr
+            (Or.inr ⟨i.val, i.isLt, Or.inr ⟨j.val, j.isLt, rfl⟩⟩))⟩))
+
+private abbrev clauseWeightVarInvFun (φ : CNF ℕ) (r : ℕ)
+    (p : (φ.vars.toFinset → Bool) × (∀ _ : Fin φ.length, Bool × (Fin (r - 1) → Bool)))
+    (w : (clauseWeightTwoSAT φ r).vars.toFinset) : Bool :=
+  if hev : w.val % 2 = 0 then
+    p.1 ⟨w.val / 2, clauseWeightVarEquiv_even_mem hev⟩
+  else
+    let q := (w.val - 1) / 2
+    let i : Fin φ.length := ⟨q / (r + 1), clauseWeightVarEquiv_odd_idx hev⟩
+    if hk : q % (r + 1) = 0 then (p.2 i).1
+    else (p.2 i).2 ⟨q % (r + 1) - 1, clauseWeightVarEquiv_odd_sub hev hk⟩
+
+private theorem clauseWeightVarEquiv_left_inv (φ : CNF ℕ) (r : ℕ)
+    (τ : (clauseWeightTwoSAT φ r).vars.toFinset → Bool) :
+    clauseWeightVarInvFun φ r (clauseWeightVarToFun φ r τ) = τ := by
+  ext w
+  dsimp only [clauseWeightVarInvFun, clauseWeightVarToFun]
+  have hw := (mem_vars_clauseWeightTwoSAT φ r w.val).mp (List.mem_toFinset.mp w.property)
+  rcases hw with ⟨v, hv, hwv⟩ | ⟨i, hi, hwz | ⟨j, hj, hwu⟩⟩
+  · have hev : w.val % 2 = 0 := by omega
+    simp only [hev, ↓reduceDIte]
+    congr 1; ext; dsimp only; omega
+  · obtain ⟨hodd, hdiv, hmod⟩ := zVar_decode r i
+    rw [← hwz] at hodd hdiv hmod
+    simp only [hodd, ↓reduceDIte, hmod]
+    congr 1; exact Subtype.ext (by dsimp only; rw [hdiv, ← hwz])
+  · obtain ⟨hodd, hdiv, hmod⟩ := uVar_decode i hj
+    rw [← hwu] at hodd hdiv hmod
+    simp only [hodd, ↓reduceDIte, hmod, Nat.succ_ne_zero, Nat.add_sub_cancel]
+    congr 1; exact Subtype.ext (by dsimp only; rw [hdiv, ← hwu])
+
+private theorem clauseWeightVarEquiv_right_inv (φ : CNF ℕ) (r : ℕ)
+    (p : (φ.vars.toFinset → Bool) × (∀ _ : Fin φ.length, Bool × (Fin (r - 1) → Bool))) :
+    clauseWeightVarToFun φ r (clauseWeightVarInvFun φ r p) = p := by
+  obtain ⟨σ, aux⟩ := p
+  refine Prod.ext (funext fun x => ?_) (funext fun i => Prod.ext ?_ (funext fun j => ?_))
+  · dsimp only [clauseWeightVarToFun, clauseWeightVarInvFun]
+    have hev : (2 * x.val) % 2 = 0 := by omega
+    simp only [hev, ↓reduceDIte]
+    congr 1; ext; dsimp only; omega
+  · dsimp only [clauseWeightVarToFun, clauseWeightVarInvFun]
+    obtain ⟨hodd, hdiv, hmod⟩ := zVar_decode r i.val
+    simp only [hodd, ↓reduceDIte, hmod]
+    exact congrArg (fun k => (aux k).1) (Fin.ext hdiv)
+  · dsimp only [clauseWeightVarToFun, clauseWeightVarInvFun]
+    obtain ⟨hodd, hdiv, hmod⟩ := uVar_decode i.val j.isLt
+    simp only [hodd, ↓reduceDIte, hmod, Nat.succ_ne_zero, Nat.add_sub_cancel]
+    exact congr (congrArg (fun k => (aux k).2) (Fin.ext hdiv)) (Fin.ext rfl)
+
 private def clauseWeightVarEquiv (φ : CNF ℕ) (r : ℕ) :
     ((clauseWeightTwoSAT φ r).vars.toFinset → Bool) ≃
       (φ.vars.toFinset → Bool) × (∀ _ : Fin φ.length, Bool × (Fin (r - 1) → Bool)) where
-  toFun τ :=
-    (fun v => τ ⟨2 * v.val, List.mem_toFinset.mpr
-        ((mem_vars_clauseWeightTwoSAT φ r _).mpr
-          (Or.inl ⟨v.val, List.mem_toFinset.mp v.property, rfl⟩))⟩,
-      fun i =>
-        (τ ⟨zVar r i.val, List.mem_toFinset.mpr
-            ((mem_vars_clauseWeightTwoSAT φ r _).mpr (Or.inr ⟨i.val, i.isLt, Or.inl rfl⟩))⟩,
-          fun j => τ ⟨uVar r i.val j.val, List.mem_toFinset.mpr
-            ((mem_vars_clauseWeightTwoSAT φ r _).mpr
-              (Or.inr ⟨i.val, i.isLt, Or.inr ⟨j.val, j.isLt, rfl⟩⟩))⟩))
-  invFun p w :=
-    if hev : w.val % 2 = 0 then
-      let v₀ := w.val / 2
-      have hv₀ : v₀ ∈ φ.vars.toFinset := by
-        have hw := (mem_vars_clauseWeightTwoSAT φ r w.val).mp (List.mem_toFinset.mp w.property)
-        rcases hw with ⟨v, hv, hwv⟩ | ⟨i, _, hwz | ⟨j, _, hwu⟩⟩
-        · have : v₀ = v := by omega
-          exact this ▸ List.mem_toFinset.mpr hv
-        · rw [hwz] at hev; unfold zVar at hev; omega
-        · rw [hwu] at hev; unfold uVar at hev; omega
-      p.1 ⟨v₀, hv₀⟩
-    else
-      let q := (w.val - 1) / 2
-      let i := q / (r + 1)
-      let k := q % (r + 1)
-      have hi : i < φ.length := by
-        have hw := (mem_vars_clauseWeightTwoSAT φ r w.val).mp (List.mem_toFinset.mp w.property)
-        change (w.val - 1) / 2 / (r + 1) < φ.length
-        rcases hw with ⟨v, _, hwv⟩ | ⟨i', hi', hwz | ⟨j, hj, hwu⟩⟩
-        · omega
-        · rwa [hwz, (zVar_decode r i').2.1]
-        · rwa [hwu, (uVar_decode i' hj).2.1]
-      if hk : k = 0 then
-        (p.2 ⟨i, hi⟩).1
-      else
-        have hklt : k - 1 < r - 1 := by
-          have hw := (mem_vars_clauseWeightTwoSAT φ r w.val).mp (List.mem_toFinset.mp w.property)
-          change (w.val - 1) / 2 % (r + 1) = 0 → False at hk
-          change (w.val - 1) / 2 % (r + 1) - 1 < r - 1
-          rcases hw with ⟨v, _, hwv⟩ | ⟨i', _, hwz | ⟨j, hj, hwu⟩⟩
-          · omega
-          · exact absurd (by rw [hwz, (zVar_decode r i').2.2]) hk
-          · rw [hwu, (uVar_decode i' hj).2.2]
-            omega
-        (p.2 ⟨i, hi⟩).2 ⟨k - 1, hklt⟩
-  left_inv τ := by
-    ext w
-    have hw := (mem_vars_clauseWeightTwoSAT φ r w.val).mp (List.mem_toFinset.mp w.property)
-    rcases hw with ⟨v, hv, hwv⟩ | ⟨i, hi, hwz | ⟨j, hj, hwu⟩⟩
-    · have hev : w.val % 2 = 0 := by omega
-      simp only [hev, ↓reduceDIte]
-      congr 1
-      ext
-      dsimp only
-      omega
-    · obtain ⟨hodd, hdiv, hmod⟩ := zVar_decode r i
-      rw [← hwz] at hodd hdiv hmod
-      simp only [hodd, ↓reduceDIte, hmod]
-      congr 1
-      exact Subtype.ext (by dsimp only; rw [hdiv, ← hwz])
-    · obtain ⟨hodd, hdiv, hmod⟩ := uVar_decode i hj
-      rw [← hwu] at hodd hdiv hmod
-      simp only [hodd, ↓reduceDIte, hmod, Nat.succ_ne_zero, Nat.add_sub_cancel]
-      congr 1
-      exact Subtype.ext (by dsimp only; rw [hdiv, ← hwu])
-  right_inv p := by
-    obtain ⟨σ, aux⟩ := p
-    refine Prod.ext (funext fun x => ?_) (funext fun i => Prod.ext ?_ (funext fun j => ?_))
-    · dsimp only
-      have hev : (2 * x.val) % 2 = 0 := by omega
-      simp only [hev, ↓reduceDIte]
-      congr 1
-      ext
-      dsimp only
-      omega
-    · dsimp only
-      obtain ⟨hodd, hdiv, hmod⟩ := zVar_decode r i.val
-      simp only [hodd, ↓reduceDIte, hmod]
-      exact congrArg (fun k => (aux k).1) (Fin.ext hdiv)
-    · dsimp only
-      obtain ⟨hodd, hdiv, hmod⟩ := uVar_decode i.val j.isLt
-      simp only [hodd, ↓reduceDIte, hmod, Nat.succ_ne_zero, Nat.add_sub_cancel]
-      exact congr (congrArg (fun k => (aux k).2) (Fin.ext hdiv)) (Fin.ext rfl)
+  toFun := clauseWeightVarToFun φ r
+  invFun := clauseWeightVarInvFun φ r
+  left_inv := clauseWeightVarEquiv_left_inv φ r
+  right_inv := clauseWeightVarEquiv_right_inv φ r
 
 private theorem eval_clauseWeightTwoSAT_iff (φ : CNF ℕ) (r : ℕ)
     (τ : (clauseWeightTwoSAT φ r).vars.toFinset → Bool) :
@@ -912,17 +899,13 @@ theorem clauseWeightCombine_spec (φ : CNF ℕ) :
 @[local fun_prop]
 private theorem computableInPolyTime_zVar {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ}
     (hf : ComputableInPolyTime f enc encUnary) (hg : ComputableInPolyTime g enc encUnary) :
-    ComputableInPolyTime (fun a => zVar (f a) (g a)) enc encNat := by
-  unfold zVar
-  exact ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
+    ComputableInPolyTime (fun a => zVar (f a) (g a)) enc encNat := by polytime [zVar]
 
 @[local fun_prop]
 private theorem computableInPolyTime_uVar {α : Type} {enc : α ↪ List Bool} {f g h : α → ℕ}
     (hf : ComputableInPolyTime f enc encUnary) (hg : ComputableInPolyTime g enc encUnary)
     (hh : ComputableInPolyTime h enc encUnary) :
-    ComputableInPolyTime (fun a => uVar (f a) (g a) (h a)) enc encNat := by
-  unfold uVar
-  exact ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
+    ComputableInPolyTime (fun a => uVar (f a) (g a) (h a)) enc encNat := by polytime [uVar]
 
 private theorem computableInPolyTime_clauseWeightTwoSAT :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => clauseWeightTwoSAT p.1 p.2)

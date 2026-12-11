@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.QueryComplexity.AndOrTree
 public import CslibFrontier.Computability.QueryComplexity.Randomized.ZeroError
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.Data.Finset.Update
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -605,13 +607,8 @@ private theorem totalPot_update {d : ℕ} (b : ℝ) (y : (Fin d → Bool) → Bo
     (seen : (Fin d → Bool) → PairState) (q : Fin d → Bool) (st : PairState) :
     totalPot b y (Function.update seen q st) =
       totalPot b y seen - pairPot b (y q) (seen q) + pairPot b (y q) st := by
-  simp only [totalPot]
-  rw [← add_sum_erase _ _ (mem_univ q), ← add_sum_erase _ (fun q' => pairPot b (y q') (seen q'))
-    (mem_univ q)]
-  have hcongr : ∑ q' ∈ univ.erase q, pairPot b (y q') (Function.update seen q st q') =
-      ∑ q' ∈ univ.erase q, pairPot b (y q') (seen q') :=
-    sum_congr rfl fun q' hq' => by rw [Function.update_of_ne (mem_erase.1 hq').1]
-  rw [Function.update_self, hcongr]
+  rw [totalPot, totalPot,
+    Finset.sum_apply_update_eq_add_sub_of_mem (mem_univ q) (fun q' s => pairPot b (y q') s)]
   ring
 
 /-- On a `y q = false` coordinate, averaging a two-value indicator on `r q = v` over `agreeSet`
@@ -1065,10 +1062,7 @@ private theorem sum_simRandWeights {d : ℕ}
           (fun t' w' => w' * g t') =
         μ.weights t * (Fintype.card ((Fin d → Bool) → Bool) : ℝ)⁻¹ * g (simTree t r) :=
     Finsupp.sum_single_index (zero_mul (g (simTree t r)))
-  rw [sum_congr rfl fun r _ => hsingle r, Fintype.expect_eq_sum_div_card, mul_div_assoc',
-    mul_sum, sum_div]
-  refine Finset.sum_congr rfl fun r _ => ?_
-  ring
+  sum_ring [hsingle, Fintype.expect_eq_sum_div_card, div_eq_mul_inv]
 
 /-- Lazy one-step bottom-up simulation of a randomized decision tree `μ` on `Fin (d + 1) → Bool`:
 draw `t ~ μ` and a uniform coin vector `r : (Fin d → Bool) → Bool`, and run `simTree t r`. -/

@@ -12,16 +12,18 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.GroupTheory.OrderOfElement
 public import Mathlib.RingTheory.AdjoinRoot
 public import Mathlib.RingTheory.Polynomial.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.PolyTime.BinaryField
+import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.List.GetD
@@ -49,27 +51,53 @@ coefficient, and the last payload bit. Shifting the packed word by one position 
 this correction computes the packed successor directly.
 The target modulus search chooses a field with room for one additional coefficient beyond the
 packed word when the packed vertex count is a power of two.
+The verifier modulus search uses the query count and constraint degree bound to give the
+larger field size required for the algebraic consistency check.
+
+Unpacked, a vertex is a word of width `k + 1` with a cyclic layer, and each edge bit gives one
+successor in the next layer. This is the wrapped de Bruijn graph of [BenSassonSudan2008],
+§5.2, Definition 5.5, following [PolishchukSpielman1994]. Its routing rests on the de Bruijn
+property: from any word, the `k + 1` edge bits of a walk determine its endpoint, and every
+endpoint is reached by exactly one bit sequence.
 
 ## Main definitions
 
 * `Cslib.PCP.wrappedDeBruijnClockCode`: the binary polynomial code for the selected clock.
+* `Cslib.PCP.wrappedDeBruijnClockTail`: its coefficient word without the leading one.
+* `Cslib.PCP.wrappedDeBruijnClockOrder`: the multiplicative order of its root.
 * `Cslib.PCP.wrappedDeBruijnTargetCode`: the binary polynomial code for the ambient field.
+* `Cslib.PCP.wrappedDeBruijnVerifierFieldCode`: the modulus code for the verifier's ambient field.
+* `Cslib.PCP.wrappedDeBruijnVerifierModulusTail`: the same modulus as a coefficient word with an
+  implicit leading one.
 * `Cslib.PCP.wrappedDeBruijnVertexWord`: the packed coefficients of a vertex.
 * `Cslib.PCP.wrappedDeBruijnLayerIndex?`: recover the layer from the packed prefix.
 * `Cslib.PCP.wrappedDeBruijnShiftWord`: the coefficients of an affine shift.
 * `Cslib.PCP.wrappedDeBruijnCorrectionBits`: select the shift from a packed vertex and edge bit.
 * `Cslib.PCP.wrappedDeBruijnNeighborWord`: compute the packed word of the successor.
+* `Cslib.PCP.WrappedDeBruijnVertex`: words of width `k + 1` paired with `m + 1` cyclic layers.
+* `Cslib.PCP.wrappedDeBruijnSuccessor`: the successor of a vertex along an edge bit.
+* `Cslib.PCP.wrappedDeBruijnWalk`: the endpoint of the walk following a sequence of edge bits.
 
 ## Main results
 
 * `Cslib.PCP.wrappedDeBruijnClockCode_spec`: the selected modulus supplies a full clock with at
   least `max layers 2` layers and fewer than twice that many.
+* `Cslib.PCP.wrappedDeBruijnClockTail_spec`: the omitted-leading-bit encoding preserves the
+  clock and its layer bounds, and the computed order is exact.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnClockCode`: the clock code can be computed in
   polynomial time from a unary layer request, with the result in unary.
 * `Cslib.PCP.wrappedDeBruijnTargetCode_spec`: the selected target has more elements than the
   vertex count and at most twice as many.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnTargetCode`: the target code is polynomial-time
   in the unary vertex count.
+* `Cslib.PCP.wrappedDeBruijnVerifierFieldCode_spec`: the field size lies in the consistency
+  check's interval and strictly exceeds the evaluation-domain size.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnVerifierFieldCode`: the verifier code is
+  polynomial-time in its unary parameters.
+* `Cslib.PCP.wrappedDeBruijnVerifierModulusTail_spec`: appending the leading one gives the selected
+  modulus polynomial. Its field has strictly more elements than the domain.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnVerifierModulusTail`: writing the tail takes
+  polynomial time in the unary field parameters.
 * `Cslib.PCP.polyOfBits_wrappedDeBruijnVertexWord`: interpreting the packed word gives the
   wrapped vertex polynomial.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnVertexWord`: the packing is polynomial-time
@@ -92,6 +120,13 @@ packed word when the packed vertex count is a power of two.
 * `Cslib.PCP.wrappedDeBruijnEmbedding_step`: the two neighbors use explicitly indexed shifts.
 * `Cslib.PCP.wrappedDeBruijnEmbedding_evaluationDomain`: the packed vertices and their disjoint
   translate form the subspace of one wider coefficient block in the target quotient.
+* `Cslib.PCP.wrappedDeBruijnEmbedding_evaluationDomain_enumList`: the fixed-width coefficient
+  words enumerate the evaluation domain without duplicate residues.
+* `Cslib.PCP.val_wrappedDeBruijnWalk_snd`: a walk of length `t` advances the layer by `t`.
+* `Cslib.PCP.wrappedDeBruijnWalk_fst`: after `k + 1` steps the word is the starting word plus
+  the reversed bits.
+* `Cslib.PCP.existsUnique_wrappedDeBruijnWalk`: between two vertices `k + 1` layers apart there
+  is exactly one walk of length `k + 1`.
 -/
 
 public section
@@ -144,10 +179,70 @@ theorem computableInPolyTime_wrappedDeBruijnClockCode :
   unfold wrappedDeBruijnClockCode
   fun_prop
 
+/-- Select the clock's little-endian coefficient word with the leading one omitted. -/
+def wrappedDeBruijnClockTail (layers : ℕ) : List Bool :=
+  (wrappedDeBruijnClockCode layers).bits.dropLast
+
+/-- The multiplicative order of the selected clock root. There is one additional layer for
+the zero field element. -/
+def wrappedDeBruijnClockOrder (layers : ℕ) : ℕ :=
+  2 ^ Nat.clog 2 (max layers 2) - 1
+
+/-- The executable clock word represents an irreducible modulus whose root has the selected
+order. The requested layers fit in the clock, which uses fewer than twice as many layers
+as the request raised to at least two. -/
+theorem wrappedDeBruijnClockTail_spec (layers : ℕ) :
+    let tail := wrappedDeBruijnClockTail layers
+    let p := polyOfBits (tail ++ [true])
+    tail.length = Nat.clog 2 (max layers 2) ∧ Irreducible p ∧
+      ∃ g : (AdjoinRoot p)ˣ, (g : AdjoinRoot p) = AdjoinRoot.root p ∧
+        orderOf g + 1 = 2 ^ tail.length ∧ orderOf g = wrappedDeBruijnClockOrder layers ∧
+        max layers 2 ≤ orderOf g + 1 ∧ orderOf g + 1 < 2 * max layers 2 := by
+  intro tail p
+  obtain ⟨hirr, hdegree, g, hg, hfull, hlo, hhi⟩ := wrappedDeBruijnClockCode_spec layers
+  have hcode : wrappedDeBruijnClockCode layers ≠ 0 := by
+    intro h
+    exact hirr.ne_zero (h.symm ▸ polyOfCode_zero)
+  obtain ⟨_, hpoly, hlen⟩ := bits_dropLast_polyOfCode_spec hcode
+  have hp : p = polyOfCode (wrappedDeBruijnClockCode layers) := hpoly
+  refine ⟨hlen.trans hdegree, ?_⟩
+  rw [hp]
+  have horder : orderOf g = wrappedDeBruijnClockOrder layers := by
+    rw [wrappedDeBruijnClockOrder, ← hdegree, ← hfull]
+    omega
+  exact ⟨hirr, g, hg, hlen.symm ▸ hfull, horder, hlo, hhi⟩
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- The selected clock coefficient word can be computed in polynomial time in the unary
+layer request. -/
+@[fun_prop]
+theorem computableInPolyTime_wrappedDeBruijnClockTail :
+    ComputableInPolyTime wrappedDeBruijnClockTail encUnary encBits :=
+  ComputableInDegree.bitsDropLast.computableInPolyTime.comp
+    (BinaryField.computableInPolyTime_bits_unary.comp
+      computableInPolyTime_wrappedDeBruijnClockCode)
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- The selected clock order has a polynomial-time unary output from the unary layer request. -/
+@[fun_prop]
+theorem computableInPolyTime_wrappedDeBruijnClockOrder :
+    ComputableInPolyTime wrappedDeBruijnClockOrder encUnary encUnary := by
+  unfold wrappedDeBruijnClockOrder
+  have hmax : ComputableInPolyTime (fun n : ℕ => max n 2) encUnary encUnary := by polytime
+  have hpow := unary_pow_clog_const hmax 2 2
+  polytime
+
 /-- Choose the least-code irreducible modulus for the smallest binary field with strictly more
 elements than the positive vertex count. A zero count returns the code zero. -/
 def wrappedDeBruijnTargetCode (vertices : ℕ) : ℕ :=
   leastIrreducibleCode (4 * vertices) (Nat.log 2 vertices + 1)
+
+private theorem polyOfCode_wrappedDeBruijnTargetCode {vertices : ℕ} (hv : vertices ≠ 0) :
+    polyOfCode (wrappedDeBruijnTargetCode vertices) =
+      leastIrreducible (Nat.log 2 vertices + 1) := by
+  let d := Nat.log 2 vertices + 1
+  have hbound : 2 ^ (d + 1) ≤ 4 * vertices := by nat_log
+  exact polyOfCode_leastIrreducibleCode (Nat.succ_ne_zero _) hbound
 
 /-- The target field has degree one more than the floor binary logarithm of the vertex count.
 In particular, for a full clock and packed width `n`, a vertex count of `2 ^ n` gives a field of
@@ -159,22 +254,14 @@ theorem wrappedDeBruijnTargetCode_spec {vertices : ℕ} (hv : vertices ≠ 0) :
       vertices < Nat.card (AdjoinRoot q) ∧ Nat.card (AdjoinRoot q) ≤ 2 * vertices := by
   let d := Nat.log 2 vertices + 1
   have hd : d ≠ 0 := Nat.succ_ne_zero _
-  have hpow := Nat.pow_log_le_self 2 hv
-  have hbound : 2 ^ (d + 1) ≤ 4 * vertices := by
-    change 2 ^ (Nat.log 2 vertices + 1 + 1) ≤ _
-    rw [pow_succ, pow_succ]
-    omega
   have hcode : polyOfCode (wrappedDeBruijnTargetCode vertices) = leastIrreducible d :=
-    polyOfCode_leastIrreducibleCode hd hbound
+    polyOfCode_wrappedDeBruijnTargetCode hv
   have hcard : Nat.card (AdjoinRoot (leastIrreducible d)) = 2 ^ d := by
     change Nat.card (BinaryField d) = _
     rw [Nat.card_eq_fintype_card, BinaryField.card hd]
   dsimp only
   rw [hcode, natDegree_leastIrreducible hd, hcard]
-  refine ⟨irreducible_leastIrreducible d, rfl, rfl, Nat.lt_pow_succ_log_self one_lt_two _, ?_⟩
-  change 2 ^ (Nat.log 2 vertices + 1) ≤ _
-  rw [pow_succ]
-  omega
+  exact ⟨irreducible_leastIrreducible d, rfl, rfl, by nat_log, by nat_log⟩
 
 /-- Compute the target modulus in polynomial time with a unary vertex count and unary code. -/
 @[fun_prop]
@@ -183,6 +270,126 @@ theorem computableInPolyTime_wrappedDeBruijnTargetCode :
       Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by
   unfold wrappedDeBruijnTargetCode
   fun_prop
+
+/-- Choose the modulus code for the algebraic verifier. In [BenSassonSudan2008],
+Definition 3.6 and Theorem 3.7(2), pp. 563–564, `queries` bounds the number of affine
+evaluation slots, `degree` bounds the individual degree of the constraint polynomial in
+each corresponding answer variable, and `points` is the cardinality of the vanishing
+domain `H`. Return the code zero for a domain with fewer than two points. -/
+def wrappedDeBruijnVerifierFieldCode (queries degree points : ℕ) : ℕ :=
+  wrappedDeBruijnTargetCode (100 * (queries * degree + 1) * (points - 1))
+
+/-- The verifier modulus in constant-term-first binary order, omitting the leading one.
+For fewer than two domain points, the code is zero and the returned tail is empty. -/
+def wrappedDeBruijnVerifierModulusTail (queries degree points : ℕ) : List Bool :=
+  (wrappedDeBruijnVerifierFieldCode queries degree points).bits.dropLast
+
+/-- Field-size selection for [BenSassonSudan2008], Definition 3.6 and Theorem 3.7(2),
+pp. 563–564. Here `queries` bounds affine evaluation slots, `degree` bounds the individual
+degree of the constraint polynomial in each affine answer variable, and `points` is `|H|`.
+The field strictly exceeds both `|H|` and the consistency threshold, and its size is at most
+twice that threshold. The interval requires at least two domain points. -/
+theorem wrappedDeBruijnVerifierFieldCode_spec {queries degree points : ℕ} (hpoints : 1 < points) :
+    let threshold := 100 * (queries * degree + 1) * (points - 1)
+    let q := polyOfCode (wrappedDeBruijnVerifierFieldCode queries degree points)
+    Irreducible q ∧ Nat.card (AdjoinRoot q) = 2 ^ q.natDegree ∧
+      points < Nat.card (AdjoinRoot q) ∧
+      threshold < Nat.card (AdjoinRoot q) ∧ Nat.card (AdjoinRoot q) ≤ 2 * threshold := by
+  let threshold := 100 * (queries * degree + 1) * (points - 1)
+  have hfactor : 2 ≤ 100 * (queries * degree + 1) := by omega
+  have hsize : points ≤ threshold :=
+    (show points ≤ 2 * (points - 1) by omega).trans (Nat.mul_le_mul_right _ hfactor)
+  have hpos : threshold ≠ 0 := by omega
+  obtain ⟨hirr, _, hcard, hlt, hle⟩ := wrappedDeBruijnTargetCode_spec hpos
+  exact ⟨hirr, hcard, hsize.trans_lt hlt, hlt, hle⟩
+
+/-- For a domain with at least two points, appending the monic bit reconstructs the selected
+verifier modulus. There are strictly more field-element words than domain points. -/
+theorem wrappedDeBruijnVerifierModulusTail_spec {queries degree points : ℕ}
+    (hpoints : 1 < points) :
+    let tail := wrappedDeBruijnVerifierModulusTail queries degree points
+    polyOfBits (tail ++ [true]) =
+      polyOfCode (wrappedDeBruijnVerifierFieldCode queries degree points) ∧
+      points < 2 ^ tail.length := by
+  intro tail
+  let code := wrappedDeBruijnVerifierFieldCode queries degree points
+  obtain ⟨hirr, hcard, hsize, _, _⟩ :=
+    wrappedDeBruijnVerifierFieldCode_spec (queries := queries) (degree := degree) hpoints
+  have hcode : code ≠ 0 := by
+    intro h
+    apply hirr.ne_zero
+    change polyOfCode code = 0
+    rw [h, polyOfCode_zero]
+  obtain ⟨_, hpoly, hdegree⟩ := bits_dropLast_polyOfCode_spec hcode
+  exact ⟨hpoly, hsize.trans_eq (hcard.trans (congrArg (2 ^ ·) hdegree.symm))⟩
+
+/-- Restoring the monic bit gives the least-code irreducible modulus word at the
+selected width. -/
+theorem wrappedDeBruijnVerifierModulusTail_canonical {queries degree points : ℕ}
+    (hpoints : 1 < points) :
+    let tail := wrappedDeBruijnVerifierModulusTail queries degree points
+    tail ++ [true] = (leastIrreducibleCode (2 ^ (tail.length + 1)) tail.length).bits := by
+  intro tail
+  let threshold := 100 * (queries * degree + 1) * (points - 1)
+  let code := wrappedDeBruijnTargetCode threshold
+  let d := Nat.log 2 threshold + 1
+  have hthreshold : threshold ≠ 0 :=
+    Nat.mul_ne_zero (Nat.mul_ne_zero (by decide) (Nat.succ_ne_zero _)) (by omega)
+  have hd : d ≠ 0 := Nat.succ_ne_zero _
+  have hpoly : polyOfCode code = leastIrreducible d :=
+    polyOfCode_wrappedDeBruijnTargetCode hthreshold
+  have hcode : code ≠ 0 := by
+    intro h
+    exact (irreducible_leastIrreducible d).ne_zero
+      (hpoly.symm.trans (h.symm ▸ polyOfCode_zero))
+  obtain ⟨hbits, _, hwidth⟩ := bits_dropLast_polyOfCode_spec hcode
+  have hlen : tail.length = d := by
+    change code.bits.dropLast.length = d
+    rw [hwidth, hpoly, natDegree_leastIrreducible hd]
+  have hcanon : code = leastIrreducibleCode (2 ^ (d + 1)) d :=
+    polyOfCode_injective (hpoly.trans (polyOfCode_leastIrreducibleCode hd le_rfl).symm)
+  calc
+    tail ++ [true] = code.bits := hbits.symm
+    _ = (leastIrreducibleCode (2 ^ (d + 1)) d).bits := congrArg Nat.bits hcanon
+    _ = (leastIrreducibleCode (2 ^ (tail.length + 1)) tail.length).bits := by rw [hlen]
+
+/-- The packed modulus width is the degree of the smallest binary field whose cardinality
+strictly exceeds the consistency threshold. -/
+theorem length_wrappedDeBruijnVerifierModulusTail {queries degree points : ℕ}
+    (hpoints : 1 < points) :
+    (wrappedDeBruijnVerifierModulusTail queries degree points).length =
+      Nat.log 2 (100 * (queries * degree + 1) * (points - 1)) + 1 := by
+  have hpos : 0 < points - 1 := Nat.sub_pos_of_lt hpoints
+  rw [← natDegree_polyOfBits_append_true, (wrappedDeBruijnVerifierModulusTail_spec hpoints).1]
+  exact (wrappedDeBruijnTargetCode_spec (by positivity)).2.1
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- The verifier modulus code is polynomial-time in all three unary parameters. -/
+@[fun_prop]
+theorem computableInPolyTime_wrappedDeBruijnVerifierFieldCode {I : Type} {enc : I ↪ List Bool}
+    {queries degree points : I → ℕ}
+    (hqueries : ComputableInPolyTime queries enc encUnary)
+    (hdegree : ComputableInPolyTime degree enc encUnary)
+    (hpoints : ComputableInPolyTime points enc encUnary) :
+    ComputableInPolyTime
+      (fun x => wrappedDeBruijnVerifierFieldCode (queries x) (degree x) (points x))
+      enc encUnary := by
+  unfold wrappedDeBruijnVerifierFieldCode
+  exact computableInPolyTime_wrappedDeBruijnTargetCode.comp (by fun_prop)
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- The verifier modulus tail is polynomial-time in the three unary field parameters. -/
+@[fun_prop]
+theorem computableInPolyTime_wrappedDeBruijnVerifierModulusTail {I : Type} {enc : I ↪ List Bool}
+    {queries degree points : I → ℕ}
+    (hqueries : ComputableInPolyTime queries enc encUnary)
+    (hdegree : ComputableInPolyTime degree enc encUnary)
+    (hpoints : ComputableInPolyTime points enc encUnary) :
+    ComputableInPolyTime (fun x => wrappedDeBruijnVerifierModulusTail (queries x) (degree x)
+      (points x)) enc encBits :=
+  ComputableInDegree.bitsDropLast.computableInPolyTime.comp
+    (BinaryField.computableInPolyTime_bits_unary.comp
+      (computableInPolyTime_wrappedDeBruijnVerifierFieldCode hqueries hdegree hpoints))
 
 private def layerCode {K : Type*} [Field K] (g : Kˣ) (i : Fin (orderOf g + 1)) : K :=
   if i.val = 0 then 0 else (g : K) ^ (i.val - 1)
@@ -278,11 +485,8 @@ private theorem layerPolynomial_step {p : (ZMod 2)[X]} [Fact (Irreducible p)]
     simp only [layerToggle]
     split <;> simp
   have had : a.natDegree ≤ p.natDegree := by
-    refine (natDegree_add_le _ _).trans (max_le ?_ ?_)
-    · have h := natDegree_mul_le (p := X) (q := r)
-      rw [natDegree_X] at h
-      exact h.trans (by omega)
-    · simp
+    rw [show a = X * r + C (layerToggle (orderOf g) i.val) from rfl]
+    nat_degree
   have hq : (a /ₘ p).natDegree ≤ 0 := by
     rw [natDegree_divByMonic a hp]
     omega
@@ -299,6 +503,88 @@ private noncomputable def payloadCode {k : ℕ} (s : ℕ) (w : Fin k → ZMod 2)
 def wrappedDeBruijnWordStep {k : ℕ} (b : ZMod 2) (w : Fin (k + 1) → ZMod 2) :
     Fin (k + 1) → ZMod 2 :=
   Fin.cases (w (Fin.last k) + b) (fun j => w j.castSucc)
+
+/-- A vertex of the wrapped de Bruijn graph: a binary word of width `k + 1` and one of `m + 1`
+cyclic layers. -/
+abbrev WrappedDeBruijnVertex (k m : ℕ) : Type := (Fin (k + 1) → ZMod 2) × Fin (m + 1)
+
+/-- The successor of a wrapped de Bruijn vertex along edge bit `b`: step the word and advance
+the layer cyclically. -/
+@[expose]
+def wrappedDeBruijnSuccessor {k m : ℕ} (b : ZMod 2) (v : WrappedDeBruijnVertex k m) :
+    WrappedDeBruijnVertex k m :=
+  (wrappedDeBruijnWordStep b v.1, v.2 + 1)
+
+/-- The endpoint of the walk from `v` that follows the edge bits in order, first bit first. -/
+@[expose]
+def wrappedDeBruijnWalk {k m : ℕ} (v : WrappedDeBruijnVertex k m) :
+    {t : ℕ} → (Fin t → ZMod 2) → WrappedDeBruijnVertex k m
+  | 0, _ => v
+  | t + 1, bits =>
+    wrappedDeBruijnSuccessor (bits (Fin.last t)) (wrappedDeBruijnWalk v (Fin.init bits))
+
+/-- A walk of length `t` advances the layer by `t`, cyclically. -/
+theorem val_wrappedDeBruijnWalk_snd {k m t : ℕ} (v : WrappedDeBruijnVertex k m)
+    (bits : Fin t → ZMod 2) : ((wrappedDeBruijnWalk v bits).2 : ℕ) = (v.2 + t) % (m + 1) := by
+  induction t with
+  | zero => simp [wrappedDeBruijnWalk, Nat.mod_eq_of_lt v.2.isLt]
+  | succ t ih =>
+    simp only [wrappedDeBruijnWalk, wrappedDeBruijnSuccessor, Fin.val_add, ih, Fin.val_one']
+    rw [Nat.add_mod_mod, Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, Nat.add_assoc]
+
+/-- The word after `t ≤ k + 1` steps: bits that entered at the front are read in reverse, and
+the remaining positions hold the rotated starting word. -/
+private theorem wrappedDeBruijnWalk_fst_apply {k m t : ℕ} (ht : t ≤ k + 1)
+    (v : WrappedDeBruijnVertex k m) (bits : Fin t → ZMod 2) (j : Fin (k + 1)) :
+    (wrappedDeBruijnWalk v bits).1 j =
+      if h : j.val < t then v.1 ⟨j + (k + 1) - t, by omega⟩ + bits ⟨t - 1 - j, by omega⟩
+      else v.1 ⟨j - t, by omega⟩ := by
+  induction t generalizing j with
+  | zero => simp [wrappedDeBruijnWalk]
+  | succ t ih =>
+    have ih' := ih (by omega) (Fin.init bits)
+    simp only [wrappedDeBruijnWalk, wrappedDeBruijnSuccessor, wrappedDeBruijnWordStep]
+    refine Fin.cases ?_ (fun i => ?_) j
+    · rw [Fin.cases_zero, ih' (Fin.last k), dite_eq_right_of_eq_false (eq_false (by simp; omega)),
+        dite_eq_left_of_eq_true (eq_true (by simp))]
+      congr 1
+      simp
+    · rw [Fin.cases_succ, ih' i.castSucc]
+      by_cases hi : i.val < t
+      · rw [dite_eq_left_of_eq_true (eq_true (by simpa using hi)),
+          dite_eq_left_of_eq_true (eq_true (by simp; omega))]
+        simp only [Fin.init]
+        congr 1
+        · exact congrArg v.1 (Fin.ext (by simp; omega))
+        · exact congrArg bits (Fin.ext (by simp; omega))
+      · rw [dite_eq_right_of_eq_false (eq_false (by simpa using hi)),
+          dite_eq_right_of_eq_false (eq_false (by simp; omega))]
+        simp
+
+/-- After `k + 1` steps the word is the starting word plus the reversed edge bits. -/
+theorem wrappedDeBruijnWalk_fst {k m : ℕ} (v : WrappedDeBruijnVertex k m)
+    (bits : Fin (k + 1) → ZMod 2) :
+    (wrappedDeBruijnWalk v bits).1 = v.1 + fun j => bits j.rev := by
+  funext j
+  rw [wrappedDeBruijnWalk_fst_apply le_rfl, dite_eq_left_of_eq_true (eq_true j.isLt), Pi.add_apply]
+  congr 1 <;> congr 1 <;> simp [Fin.ext_iff, Fin.val_rev]
+
+/-- The de Bruijn routing property: between two vertices `k + 1` layers apart there is exactly
+one walk of length `k + 1`. -/
+theorem existsUnique_wrappedDeBruijnWalk {k m : ℕ} (v u : WrappedDeBruijnVertex k m)
+    (hu : (u.2 : ℕ) = (v.2 + (k + 1)) % (m + 1)) :
+    ∃! bits : Fin (k + 1) → ZMod 2, wrappedDeBruijnWalk v bits = u := by
+  refine ⟨fun i => u.1 i.rev - v.1 i.rev, ?_, fun bits hbits => ?_⟩
+  · refine Prod.ext ?_ ?_
+    · rw [wrappedDeBruijnWalk_fst]
+      funext j
+      simp
+    · rw [Fin.ext_iff, val_wrappedDeBruijnWalk_snd, hu]
+  · funext i
+    have h := congrFun (congrArg Prod.fst hbits) i.rev
+    rw [wrappedDeBruijnWalk_fst, Pi.add_apply, Fin.rev_rev] at h
+    rw [← h]
+    ring
 
 private theorem payloadCode_step {k s : ℕ} (b : ZMod 2) (w : Fin (k + 1) → ZMod 2) :
     payloadCode s (wrappedDeBruijnWordStep b w) =
@@ -371,6 +657,13 @@ theorem length_wrappedDeBruijnVertexWord (modulusTail : List Bool) (i : ℕ) (pa
       modulusTail.length + payload.length := by
   simp [wrappedDeBruijnVertexWord, length_modBits]
 
+/-- Dropping the layer prefix recovers the payload. -/
+@[simp]
+theorem drop_wrappedDeBruijnVertexWord (modulusTail : List Bool) (i : ℕ) (payload : List Bool) :
+    (wrappedDeBruijnVertexWord modulusTail i payload).drop modulusTail.length = payload := by
+  rw [wrappedDeBruijnVertexWord, ← length_modBits modulusTail
+    (List.replicate (i - 1) false ++ [decide (0 < i)]), List.drop_left]
+
 private theorem payloadCode_eq_shift_polyOfBits {k : ℕ} (s : ℕ) (w : Fin k → ZMod 2) :
     payloadCode s w = X ^ s * polyOfBits (List.ofFn fun j => BitString.bitEquiv (w j)) := by
   have heval := aeval_polyOfBits (X : (ZMod 2)[X]) (List.ofFn fun j => BitString.bitEquiv (w j))
@@ -388,8 +681,8 @@ private theorem polyOfBits_layerWord {l : List Bool}
     (i : Fin (orderOf g + 1)) :
     polyOfBits (modBits (l ++ [true])
       (List.replicate (i.val - 1) false ++ [decide (0 < i.val)])) = layerPolynomial g i := by
-  have hp := monic_of_ne_zero (Fact.out : Irreducible (polyOfBits (l ++ [true]))).ne_zero
-  rw [polyOfBits_modBits, ← AdjoinRoot.modByMonicHom_mk hp, layerPolynomial]
+  rw [polyOfBits_modBits, ← AdjoinRoot.modByMonicHom_mk (monic_polyOfBits_append_true l),
+    layerPolynomial]
   congr 1
   by_cases hi : i.val = 0
   · simp [hi, layerCode, BitString.bitEquiv_symm_false]
@@ -419,12 +712,7 @@ theorem computableInPolyTime_wrappedDeBruijnVertexWord {I : Type} {enc : I ↪ L
     (hpayload : ComputableInPolyTime payload enc encBits) :
     ComputableInPolyTime (fun x => wrappedDeBruijnVertexWord (modulusTail x) (layer x) (payload x))
       enc encBits := by
-  unfold wrappedDeBruijnVertexWord
-  have hzeros := (bitsReplicate false).comp (unary_sub' hlayer (const 1))
-  have hbit := (of_finite (fun b : Bool => [b]) (encIn := encBool) (encOut := encBits)).comp
-    (unary_lt' (const 0) hlayer)
-  exact bitsAppend (BinaryField.computableInPolyTime_modBits.comp
-    ((bitsAppend hmod (const [true])).prod (bitsAppend hzeros hbit))) hpayload
+  polytime [wrappedDeBruijnVertexWord]
 
 /-- Search layers zero through `order` for the first layer whose word matches the packed prefix.
 Return `none` if no layer matches. The leading one of the monic modulus is implicit. -/
@@ -473,12 +761,7 @@ theorem computableInPolyTime_wrappedDeBruijnLayerIndex {I : Type} {enc : I ↪ L
     (hpacked : ComputableInPolyTime packed enc encBits) :
     ComputableInPolyTime (fun x => wrappedDeBruijnLayerIndex? (modulusTail x) (order x) (packed x))
       enc (encSilentOption encUnary) := by
-  unfold wrappedDeBruijnLayerIndex?
-  apply findWithInput (unary_range' (unary_add.comp (horder.prod (const 1))))
-  have hinput := fst enc encUnary
-  exact beq (computableInPolyTime_wrappedDeBruijnVertexWord (hmod.comp hinput)
-    (snd enc encUnary) (const []))
-    ((bitsTakeWithInput hpacked (length_bits_comp hmod)).comp hinput)
+  polytime [wrappedDeBruijnLayerIndex?]
 
 /-- The highest possible occupied slot is the last word coefficient. -/
 theorem wrappedDeBruijnPolynomial_natDegree_le {p : (ZMod 2)[X]} [Fact (Irreducible p)]
@@ -565,18 +848,7 @@ theorem computableInPolyTime_wrappedDeBruijnShiftWord {I : Type} {enc : I ↪ Li
     (hk : ComputableInPolyTime k enc encUnary) (hc : ComputableInPolyTime correction enc encBits) :
     ComputableInPolyTime (fun x => wrappedDeBruijnShiftWord (modulusTail x) (k x) (correction x))
       enc encBits := by
-  have hbit (i : ℕ) := bitsGetDWithInput hc (const i) false
-  have hsingleton := of_finite (fun b : Bool => [b]) (encIn := encBool) (encOut := encBits)
-  have hxor := of_finite (fun p : Bool × Bool => [p.1 ^^ p.2])
-    (encIn := encProd encBool encBool) (encOut := encBits)
-  have hlen := length_bits_comp hmod
-  unfold wrappedDeBruijnShiftWord
-  exact bitsZipWithInput xor
-    (bitsAppend (hsingleton.comp (hbit 0))
-      ((bitsReplicate false).comp (unary_add' (unary_add' hlen hk) (const 1))))
-    (bitsAppend ((hbit 1).ite' hmod ((bitsReplicate false).comp hlen))
-      (bitsAppend (hxor.comp ((hbit 1).prod (hbit 2)))
-        (bitsAppend ((bitsReplicate false).comp hk) (hsingleton.comp (hbit 3)))))
+  polytime [wrappedDeBruijnShiftWord]
 
 /-- Select the four correction bits from the layer and the last payload bit. -/
 noncomputable def wrappedDeBruijnShiftIndex {p : (ZMod 2)[X]} [Fact (Irreducible p)]
@@ -592,6 +864,20 @@ def wrappedDeBruijnCorrectionBits (degree order layer : ℕ) (packed : List Bool
     (edge : Bool) : List Bool :=
   let last := packed.getD (packed.length - 1) false
   [decide (layer = 0 ∨ layer = order), packed.getD (degree - 1) false, last ^^ edge, last]
+
+/-- Each edge correction has four coordinates. -/
+@[simp]
+theorem length_wrappedDeBruijnCorrectionBits (degree order layer : ℕ) (packed : List Bool)
+    (edge : Bool) : (wrappedDeBruijnCorrectionBits degree order layer packed edge).length = 4 := by
+  simp [wrappedDeBruijnCorrectionBits]
+
+/-- The two edge corrections differ in their third coordinate. -/
+theorem wrappedDeBruijnCorrectionBits_false_ne_true (degree order layer : ℕ) (packed : List Bool) :
+    wrappedDeBruijnCorrectionBits degree order layer packed false ≠
+      wrappedDeBruijnCorrectionBits degree order layer packed true := by
+  intro heq
+  have hbit := congrArg (fun w : List Bool => w[2]?) heq
+  simp [wrappedDeBruijnCorrectionBits] at hbit
 
 private theorem layerDividend_div_coeff_zero {p : (ZMod 2)[X]} [Fact (Irreducible p)]
     (g : (AdjoinRoot p)ˣ) (hg : (g : AdjoinRoot p) = AdjoinRoot.root p)
@@ -621,7 +907,7 @@ theorem wrappedDeBruijnCorrectionBits_eq {l : List Bool}
       List.ofFn fun j => BitString.bitEquiv (wrappedDeBruijnShiftIndex g w i b j) := by
   let p := polyOfBits (l ++ [true])
   let packed := wrappedDeBruijnVertexWord l i.val (List.ofFn fun j => BitString.bitEquiv (w j))
-  have hp := monic_of_ne_zero (Fact.out : Irreducible p).ne_zero
+  have hp : p.Monic := monic_polyOfBits_append_true l
   have hs := (Fact.out : Irreducible p).natDegree_pos
   have hdeg : p.natDegree = l.length := natDegree_polyOfBits_append_true l
   have hpoly : polyOfBits packed = wrappedDeBruijnPolynomial g (w, i) :=
@@ -677,15 +963,7 @@ theorem computableInPolyTime_wrappedDeBruijnCorrectionBits {I : Type} {enc : I �
     (hedge : ComputableInPolyTime edge enc encBool) :
     ComputableInPolyTime (fun x => wrappedDeBruijnCorrectionBits
       (degree x) (order x) (layer x) (packed x) (edge x)) enc encBits := by
-  have htoggle := decide_or (unary_decide_eq hlayer (const 0)) (unary_decide_eq hlayer horder)
-  have htop := bitsGetDWithInput hpacked (unary_sub' hdegree (const 1)) false
-  have hlast := bitsGetDWithInput hpacked
-    (unary_sub' (length_bits_comp hpacked) (const 1)) false
-  unfold wrappedDeBruijnCorrectionBits
-  exact (of_finite (fun c : Bool × Bool × Bool × Bool =>
-    [c.1, c.2.1, c.2.2.1 ^^ c.2.2.2, c.2.2.1])
-    (encIn := encProd encBool (encProd encBool (encProd encBool encBool)))
-    (encOut := encBits)).comp (htoggle.prod (htop.prod (hlast.prod hedge)))
+  polytime [wrappedDeBruijnCorrectionBits]
 
 /-- A quotient wider than the packed polynomial preserves the injective representation. -/
 theorem wrappedDeBruijnEmbedding_injective {p q : (ZMod 2)[X]} [Fact (Irreducible p)]
@@ -758,9 +1036,10 @@ theorem wrappedDeBruijnEmbedding_evaluationDomain {p q : (ZMod 2)[X]}
     mem_degreeLT.mp (wrappedDeBruijnPolynomial_mem_degreeLT g v)
   have hqdegree : (n : WithBot ℕ) < q.degree := by
     rwa [degree_eq_natDegree hq.ne_zero, Nat.cast_lt]
-  have hhigh (v) : (wrappedDeBruijnPolynomial g v + X ^ n).degree < q.degree :=
-    (degree_add_le _ _).trans_lt (max_lt ((hlow v).trans hqdegree)
-      ((degree_X_pow_le n).trans_lt hqdegree))
+  have hhigh (v) : (wrappedDeBruijnPolynomial (k := k) g v + X ^ n).degree < q.degree := by
+    rw [degree_eq_natDegree hq.ne_zero]
+    have _ := hlow v
+    nat_degree
   have htranslate (v) : e v + AdjoinRoot.root q ^ n =
       AdjoinRoot.mk q (wrappedDeBruijnPolynomial g v + X ^ n) := by
     simp only [e, wrappedDeBruijnEmbedding, map_add, map_pow, AdjoinRoot.mk_X]
@@ -782,10 +1061,8 @@ theorem wrappedDeBruijnEmbedding_evaluationDomain {p q : (ZMod 2)[X]}
     · rintro (⟨v, rfl⟩ | ⟨v, rfl⟩)
       · exact ⟨_, mem_degreeLT.mpr ((hlow v).trans (by exact_mod_cast Nat.lt_succ_self n)), rfl⟩
       · refine ⟨_, mem_degreeLT.mpr ?_, (htranslate v).symm⟩
-        have hsucc : (n : WithBot ℕ) < ((n + 1 : ℕ) : WithBot ℕ) :=
-          Nat.cast_lt.mpr (Nat.lt_succ_self n)
-        exact (degree_add_le _ _).trans_lt
-          (max_lt ((hlow v).trans hsucc) ((degree_X_pow_le n).trans_lt hsucc))
+        have _ := hlow v
+        nat_degree
     · rintro ⟨r, hr, rfl⟩
       let a := r.coeff n
       have hr' : r - C a * X ^ n ∈ degreeLT (ZMod 2) n := by
@@ -811,11 +1088,67 @@ theorem wrappedDeBruijnEmbedding_evaluationDomain {p q : (ZMod 2)[X]}
         rw [htranslate]
         simp [heq, ha]
 
+/-- The fixed-width coefficient words enumerate the evaluation domain of the wrapped de Bruijn
+coloring without duplicate residues. They can be supplied as the verifier's vanishing points
+when the quotient modulus can hold the packed vertex and one additional coefficient. -/
+theorem wrappedDeBruijnEmbedding_evaluationDomain_enumList {p q : (ZMod 2)[X]}
+    [Fact (Irreducible p)] (g : (AdjoinRoot p)ˣ) {k : ℕ}
+    (horder : orderOf g + 1 = 2 ^ p.natDegree)
+    (hdeg : p.natDegree + k + 1 < q.natDegree) :
+    let n := p.natDegree + k + 1
+    let e := wrappedDeBruijnEmbedding q g (k := k)
+    let roots := (BitString.enumList (n + 1)).map (AdjoinRoot.mk q ∘ polyOfBits)
+    roots.Nodup ∧ {x | x ∈ roots} =
+      Set.range e ∪ Set.range (fun v => e v + AdjoinRoot.root q ^ n) := by
+  intro n e roots
+  have hroots : roots = List.ofFn (fun i : Fin (2 ^ (n + 1)) =>
+      AdjoinRoot.mk q (polyOfCode i)) := by
+    dsimp only [roots]
+    rw [BitString.enumList_eq_ofFn, List.map_ofFn]
+    congr 1
+    funext i
+    change AdjoinRoot.mk q (polyOfBits (List.ofFn _)) = AdjoinRoot.mk q (polyOfCode i)
+    rw [← BitString.lowBits_eq_ofFn_equivFin_symm (n + 1) i, polyOfBits_lowBits i.isLt]
+  have hmonic := Cslib.monic_of_ne_zero (show q ≠ 0 by rintro rfl; simp at hdeg)
+  have hremainder (i : Fin (2 ^ (n + 1))) :
+      AdjoinRoot.modByMonicHom hmonic (AdjoinRoot.mk q (polyOfCode i)) = polyOfCode i := by
+    rw [AdjoinRoot.modByMonicHom_mk, modByMonic_eq_self_iff hmonic]
+    exact (degree_polyOfCode_lt i.isLt).trans_le
+      (by rw [degree_eq_natDegree hmonic.ne_zero]; exact_mod_cast hdeg)
+  rw [hroots]
+  constructor
+  · apply List.nodup_ofFn_ofInjective
+    intro i j hij
+    apply Fin.ext
+    apply polyOfCode_injective
+    simpa only [hremainder] using congrArg (AdjoinRoot.modByMonicHom hmonic) hij
+  · rw [(wrappedDeBruijnEmbedding_evaluationDomain (q := q) g horder hdeg).2]
+    ext x
+    simp only [Set.mem_ofPred_eq, List.mem_ofFn, SetLike.mem_coe, Submodule.mem_map]
+    constructor
+    · rintro ⟨i, rfl⟩
+      exact ⟨_, mem_degreeLT.mpr (degree_polyOfCode_lt i.isLt), rfl⟩
+    · rintro ⟨f, hf, rfl⟩
+      obtain ⟨m, rfl⟩ := polyOfCode_surjective f
+      have hm : m < 2 ^ (n + 1) := by
+        rcases eq_or_ne m 0 with rfl | hm
+        · positivity
+        apply (Nat.log_lt_iff_lt_pow (by decide : 1 < 2) hm).mp
+        rw [← natDegree_polyOfCode hm]
+        have h := mem_degreeLT.mp hf
+        rw [degree_eq_natDegree (polyOfCode_ne_zero_and_natDegree hm).1] at h
+        exact_mod_cast h
+      exact ⟨⟨m, hm⟩, rfl⟩
+
 /-- Algebraic step toward the short PCP arithmetization tracked in #8457.
 The successor uses one of sixteen shifts because the clock includes zero. This repairs
 the count of distinct nonzero clock powers in [BenSassonSudan2008], Propositions 5.10–5.11.
 The target quotient need not be a field, and callers supply a primitive clock root
-when they need all elements of the smaller field as layer labels. -/
+when they need all elements of the smaller field as layer labels.
+The left side embeds `wrappedDeBruijnSuccessor b (w, i)`. Induction on the walk would give a
+polynomial-side form of `wrappedDeBruijnWalk`: the embedded endpoint is the starting point
+times a power of the root, plus a combination of the shifts along the way. It is not stated
+here. -/
 theorem wrappedDeBruijnEmbedding_step {p q : (ZMod 2)[X]} [Fact (Irreducible p)]
     (g : (AdjoinRoot p)ˣ) (hg : (g : AdjoinRoot p) = AdjoinRoot.root p)
     {k : ℕ} (w : Fin (k + 1) → ZMod 2) (i : Fin (orderOf g + 1)) (b : ZMod 2) :
@@ -920,13 +1253,6 @@ theorem computableInPolyTime_wrappedDeBruijnNeighborWord {I : Type} {enc : I ↪
     ComputableInPolyTime
       (fun x => wrappedDeBruijnNeighborWord (modulusTail x) (order x) (layer x) (packed x) (edge x))
       enc encBits := by
-  have hwidth := length_bits_comp hpacked
-  have hdegree := length_bits_comp hmod
-  have hk := unary_sub' hwidth (unary_add' hdegree (const 1))
-  have hc := computableInPolyTime_wrappedDeBruijnCorrectionBits hdegree horder hlayer hpacked hedge
-  have hs := computableInPolyTime_wrappedDeBruijnShiftWord hmod hk hc
-  have hx := bitsAppend (const [false]) hpacked
-  unfold wrappedDeBruijnNeighborWord
-  exact bitsTakeWithInput (bitsZipWithInput xor hx hs) hwidth
+  polytime [wrappedDeBruijnNeighborWord]
 
 end Cslib.PCP

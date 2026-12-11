@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.FineGrained.PowerTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Exponential time by padding
@@ -82,9 +82,7 @@ theorem exists_computableInPowerExpTime_unary_majorant {α : Type} {enc : α ↪
   have hbase : 1 < base := Nat.one_lt_pow (by omega) (by decide)
   have hstep : 1 ≤ step := Nat.one_le_two_pow
   have hlog : Real.logb (base : ℝ) (step : ℝ) = q := by
-    simp only [base, step, q, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_add, Nat.cast_one,
-      Real.logb, Real.log_pow]
-    field_simp [(Real.log_pos (by norm_num : (1 : ℝ) < 2)).ne']
+    real_log [base, step, q, Real.logb, Real.log_pos one_lt_two]
   have hpq : p < q := by
     have h := (div_lt_iff₀ (sub_pos.mpr hp)).mp ((le_max_right _ _).trans_lt hd)
     exact (lt_div_iff₀ (by positivity)).mpr (by nlinarith)
@@ -93,16 +91,10 @@ theorem exists_computableInPowerExpTime_unary_majorant {α : Type} {enc : α ↪
   have hq₀ : 0 < q := div_pos hd₀ (by positivity)
   have hq₁ : q < 1 := (div_lt_one (by positivity)).mpr (by linarith)
   refine ⟨q, pad, hpq, hq₀, hq₁, ?_, ?_⟩
-  · have hexp : ComputableInPolyTime exponent enc encUnary := by
-      open ComputableInPolyTime in
-      exact unary_mul' (const (A * step))
-        (unary_pow_clog_const (unary_add' hμ (const 1)) step base)
+  · have hexp : ComputableInPolyTime exponent enc encUnary := by polytime [exponent]
     have hpost : ComputableInPolyTime
         (fun a : α × ℕ => a.2 * ((enc a.1).length + 1) ^ e)
-        (encProd enc encUnary) encUnary := by
-      open ComputableInPolyTime in
-      exact unary_mul' (snd _ _)
-        ((unary_pow e).comp (unary_add' ((encoding_length enc).comp (fst _ _)) (const 1)))
+        (encProd enc encUnary) encUnary := by polytime
     obtain ⟨C, D, hpad⟩ := hpost.exists_computableInO_pad hexp
     refine ⟨D * (A * step * step), D,
       (ComputableInTimeO.of_computableInO hpad (T := fun a =>

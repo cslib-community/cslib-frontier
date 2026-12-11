@@ -21,6 +21,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Sigma protocols as public-coin interactive reductions
@@ -511,13 +512,7 @@ theorem isPPTOn_interactiveSimWord {enc : Encoding I YF TF CF ZF}
     (hchal : IsPPTOn enc.index encBits fun i => enc.challenge i <$> sampleChallenge i) :
     IsPPTOn (encProd enc.index encBits) encBits
       (interactiveSimWord enc program sampleChallenge) := by
-  have h1 := hchal.preprocess (input := encProd enc.index encBits) (prepare := Prod.fst)
-    (by fun_prop)
-  have h2 := hprog.preprocess (input := encProd (encProd enc.index encBits) encBits)
-    (prepare := fun q : (I × List Bool) × List Bool => (q.1.1, q.1.2, q.2)) (by fun_prop)
-  exact isPPTOn_iff_encoded.mp (h1.bind_with
-    (h2.map_with (right := encProd encBits (encProd encBits encBits))
-      (f := fun q tzBits => (tzBits.1, (q.2, tzBits.2))) (by fun_prop)))
+  realize_ppt [interactiveSimWord]
 
 variable [∀ i, Fintype (CF i)] [∀ i, Nonempty (CF i)]
 

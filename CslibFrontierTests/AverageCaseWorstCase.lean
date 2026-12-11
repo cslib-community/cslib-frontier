@@ -24,8 +24,8 @@ Checked instances for `CslibFrontier.Computability.Complexity.Classes.AverageCas
   under the uniform ensemble errs on `[true]`, which has probability exactly `1/(1+1)`;
 * a point-mass ensemble, on whose support a heuristic scheme gives an exact polynomial-time
   decider;
-* `(L, U) ∈ AvgP` for `L ∈ P` gives `L ∈ E`; the hypothesis `ExpPaddedNPEasy` follows from
-  `NP ⊆ P`; and the `NE = E` conclusions.
+* `(L, U) ∈ AvgP` for `L ∈ P` gives `L ∈ E`, and `NP ⊆ P` implies `DistNP ⊆ AvgP` and
+  `DistNP ⊆ HeurP`.
 -/
 
 @[expose] public section
@@ -134,22 +134,10 @@ example {L : Set (List Bool)} (hL : (⟨L, ones⟩ : DistProblem) ∈ HeurP) :
 example {L : Set (List Bool)} (hL : L ∈ P encBits) : L ∈ E encBits :=
   mem_E_of_mem_AvgP_uniform (mem_AvgP_of_mem_P (L := ⟨L, Ensemble.uniform⟩) hL)
 
-/-- `NP ⊆ P` implies the padding hypothesis. -/
-example (h : NP encBits ⊆ P encBits) : ExpPaddedNPEasy := expPaddedNPEasy_of_NP_subset_P h
-
-/-- The hypothesis `DistNP ⊆ AvgP` is not vacuous: it follows from `NP ⊆ P`. -/
-example (h : NP encBits ⊆ P encBits) : DistNP ⊆ AvgP :=
-  fun _ hL => mem_AvgP_of_mem_P (h (mem_DistNP.mp hL).1)
-
-/-- Hence `NP ⊆ P` also gives `DistNP ⊆ HeurP`. -/
-example (h : NP encBits ⊆ P encBits) : DistNP ⊆ HeurP :=
-  fun _ hL => AvgP_subset_HeurP (mem_AvgP_of_mem_P (h (mem_DistNP.mp hL).1))
-
-/-- If `DistNP ⊆ HeurP`, then `E = NE` and `EXP = NEXP` for problems on bit words. -/
-example (h : DistNP ⊆ HeurP) : E encBits = NE encBits ∧ EXP encBits = NEXP encBits :=
-  ⟨E_eq_NE_of_DistNP_subset_HeurP h, EXP_eq_NEXP_of_DistNP_subset_HeurP h⟩
-
-/-- If `DistNP ⊆ AvgP`, then `E = NE`. -/
-example (h : DistNP ⊆ AvgP) : E encBits = NE encBits := E_eq_NE_of_DistNP_subset_AvgP h
+/-- The hypotheses `DistNP ⊆ AvgP` and `DistNP ⊆ HeurP` are not vacuous: they follow from
+`NP ⊆ P`. -/
+example (h : NP encBits ⊆ P encBits) : DistNP ⊆ AvgP ∧ DistNP ⊆ HeurP :=
+  have hAvg : DistNP ⊆ AvgP := fun _ hL => mem_AvgP_of_mem_P (h (mem_DistNP.mp hL).1)
+  ⟨hAvg, fun _ hL => AvgP_subset_HeurP (hAvg hL)⟩
 
 end Cslib.Complexity.AverageCaseWorstCaseTests

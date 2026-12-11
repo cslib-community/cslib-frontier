@@ -21,37 +21,34 @@ import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Time–space lower bounds for ordered write-only sorting on branching programs and `MultiTapeTM`
+# Strictly ordered write-only sorting time–space bounds on branching programs and `MultiTapeTM`
 
 This module formalizes multi-output `R`-way deterministic branching programs emitting a sequential
-write-only output stream (`MultiOutputBranchingProgram`) and proves unconditional quadratic
-time–space lower bounds `T · S = Ω(n²)` for **ordered write-only sorting** of `n` integers in
-`Fin R` (`4 * n ≤ R`, including the canonical `R = n ^ 2` range) on both multi-output `R`-way
-branching programs and canonical multi-tape Turing machines (`Turing.MultiTapeTM`), after
-[BorodinCook1982] (*SIAM J. Comput.* 11(2):287–297).
+write-only output stream (`MultiOutputBranchingProgram`) and proves library-original unconditional
+quadratic time–space lower bounds `T · S = Ω(n²)` for **strictly ordered write-only sorting** of
+`n` integers in `Fin R` (`4 * n ≤ R`, including the canonical `R = n ^ 2` range) on both
+multi-output `R`-way branching programs and canonical multi-tape Turing machines
+(`Turing.MultiTapeTM`), adapted from the phase-slicing method of [BorodinCook1982]
+(*SIAM J. Comput.* 11(2):287–297).
 
-## Model scope and comparison with [BorodinCook1982]
-
-Borodin and Cook [BorodinCook1982] prove `T · S = Ω(n² / log n)` for sorting/ranking `n` integers
-in `[1, n²]` on `R`-way branching programs that may emit `(index, rank)` pairs in **arbitrary
-order** (subsequently tightened to `Ω(n²)` in the arbitrary-order model by Beame, 1991). The
-`R`-way branching-program theorems in this module instead require **strictly ordered write-only
-output** (`P.eval x = sortedList x`, or `encodeSortedList b x` in the bit-stream variant): this
-narrower branching-program output convention directly yields `T · S = Ω(n²)` without a `log n`
-factor because each contiguous phase output slice determines `k` consecutive sorted elements from
-only a single starting offset (`n` or `n * b` choices) rather than an arbitrary `k`-element subset.
-The arbitrary-order `(index, rank)` `R`-way branching-program bound of [BorodinCook1982] is not
-formalized here.
-
-On canonical `Turing.MultiTapeTM`, the one-way write-only output tape inherently enforces
-sequential ordered emission (`output = encodeSortedList b x`), so the `MultiTapeTM` sorting lower
-bounds below hold directly for standard write-only sorting Turing machines without any extra
-output-order assumption.
+This module **does not formalize** Borodin and Cook's Main Theorem (§2, p. 289), Theorem (§4,
+p. 295), or sequential-machine extension (§5, pp. 295–296) for `R`-way branching programs emitting
+`(index, rank)` pairs in **arbitrary order** (`T · S = Ω(n² / log n)`, subsequently tightened to
+`Ω(n²)` in the arbitrary-order model by Beame, 1991). The `R`-way branching-program theorems here
+require **strictly ordered write-only output** (`P.eval x = sortedList x`, or
+`encodeSortedList b x` in the bit-stream variant): this narrower output convention directly yields
+`T · S = Ω(n²)` without a `log n` factor because each contiguous phase output slice determines `k`
+consecutive sorted elements from a single starting offset (`n` or `n * b` choices) rather than an
+arbitrary `k`-element subset. On canonical `Turing.MultiTapeTM`, the one-way write-only output tape
+inherently enforces sequential ordered emission (`output = encodeSortedList b x`), so the
+`MultiTapeTM` bounds hold directly for write-only sorting Turing machines writing the sorted bit
+stream sequentially.
 
 1. **Multi-output `R`-way deterministic branching programs**
    (`MultiOutputBranchingProgram`, `MultiOutputBranchingProgram.eval`, `evalTime`, `RunsInTime`,
@@ -59,27 +56,29 @@ output-order assumption.
    sequential write-only output streams (`List Out`) emitted along branch edges and sinks, with
    single-bit `BranchingProgram` embedding via `ofBranchingProgram` and ranked-graph compilation
    preserving node count and time bound.
-2. **Borodin–Cook `k`-output decision-tree counting lemma**: on block-offset inputs
-   `x(π, c) i = (π i) * 4 + c (π i) ∈ Fin R` (`4 * n ≤ R`, `π ∈ Perm (Fin n)`, `c : Fin n → Fin 4`),
-   any `q`-step execution starting from a fixed node (`q ≤ n / 8`) can correctly reconstruct `k`
-   fixed consecutive sorted offsets `c j₀, …, c (j₀ + k - 1)` on at most a
-   `((1 + 8 * q / n) / 4) ^ k ≤ (1 / 2) ^ k` fraction of all `n! * 4 ^ n` inputs.
-3. **Unconditional ordered write-only `R`-way sorting time–space lower bounds (`T · S = Ω(n²)`)**:
-   - `borodinCook_sorting_timeSpace_lower_bound`: every
+2. **Phase-slicing `k`-output decision-tree counting lemma** (after [BorodinCook1982]): on
+   block-offset inputs `x(π, c) i = (π i) * 4 + c (π i) ∈ Fin R` (`4 * n ≤ R`,
+   `π ∈ Perm (Fin n)`, `c : Fin n → Fin 4`), any `q`-step execution starting from a fixed node
+   (`q ≤ n / 8`) can correctly reconstruct `k` fixed consecutive sorted offsets
+   `c j₀, …, c (j₀ + k - 1)` on at most a `((1 + 8 * q / n) / 4) ^ k ≤ (1 / 2) ^ k` fraction of
+   all `n! * 4 ^ n` inputs.
+3. **Unconditional strictly ordered write-only `R`-way sorting time–space lower bounds
+   (`T · S = Ω(n²)`)**:
+   - `orderedSorting_timeSpace_lower_bound`: every
      `MultiOutputBranchingProgram (Fin n) (Fin R) (Fin R)` (`4 * n ≤ R`) that outputs
      `sortedList x = (List.ofFn x).mergeSort (· ≤ ·)` in strictly sorted order in time `T`
      satisfies `n ^ 2 ≤ 64 * T * Nat.clog 2 P.size`.
-   - `borodinCook_sorting_sq_range_timeSpace_lower_bound`: specialization to canonical `R = n ^ 2`
+   - `orderedSorting_sq_range_timeSpace_lower_bound`: specialization to canonical `R = n ^ 2`
      (`4 ≤ n`).
-   - `borodinCook_bitStream_sorting_timeSpace_lower_bound`: bit-stream variant emitting `b`-bit
+   - `bitStream_orderedSorting_timeSpace_lower_bound`: bit-stream variant emitting `b`-bit
      binary encodings (`R ≤ 2 ^ b`, `1 ≤ b`) in strictly sorted order, yielding
      `n ^ 2 ≤ 128 * T * (Nat.clog 2 P.size + Nat.clog 2 b + 2)`.
-4. **Native `Turing.MultiTapeTM` compilation and sorting lower bound**:
+4. **Native `Turing.MultiTapeTM` compilation and write-only sorting lower bound**:
    - `Turing.MultiTapeTM.exists_multiOutputBranchingProgram_runsInTime`: compiles any `T`-step,
      visited-space-`s` `MultiTapeTM` reading `encodeWordVec b x` into a bit-stream
      `MultiOutputBranchingProgram (Fin n) (Fin R) Bool` reusing `Turing.SpaceConfigNode`.
-   - `Turing.MultiTapeTM.borodinCook_sorting_timeSpace_lower_bound` and
-     `Turing.MultiTapeTM.borodinCook_sorting_linearSpace_lower_bound`: unconditional
+   - `Turing.MultiTapeTM.orderedSorting_timeSpace_lower_bound` and
+     `Turing.MultiTapeTM.orderedSorting_linearSpace_lower_bound`: unconditional
      `T · (s + log T + log (n * b)) = Ω(n²)` lower bound directly on canonical `MultiTapeTM`.
 
 ## Main definitions
@@ -91,8 +90,10 @@ output-order assumption.
 * `Cslib.BranchingPrograms.MultiOutputBranchingProgram.eval`,
   `Cslib.BranchingPrograms.MultiOutputBranchingProgram.evalTime`,
   `Cslib.BranchingPrograms.MultiOutputBranchingProgram.RunsInTime`,
-  `Cslib.BranchingPrograms.MultiOutputBranchingProgram.ofBranchingProgram`: output stream, query
-  time, and embedding of single-bit `BranchingProgram`.
+  `Cslib.BranchingPrograms.MultiOutputBranchingProgram.ofBranchingProgram`,
+  `Cslib.BranchingPrograms.MultiOutputBranchingProgram.iterState`,
+  `Cslib.BranchingPrograms.MultiOutputBranchingProgram.emitFromState`: output stream, query
+  time, single-bit `BranchingProgram` embedding, and step-indexed phase-stepping semantics.
 * `Cslib.BranchingPrograms.MultiOutputBranchingProgram.Graph`: ranked graph representation.
 * `Cslib.BranchingPrograms.sortedList`, `Cslib.BranchingPrograms.encodeWordVec`,
   `Cslib.BranchingPrograms.encodeSortedList`: canonical sorting output and `b`-bit binary word
@@ -102,15 +103,16 @@ output-order assumption.
 
 * `Cslib.BranchingPrograms.MultiOutputBranchingProgram.Graph.exists_program_runsInTime`:
   time-bounded compilation of ranked graphs to `MultiOutputBranchingProgram`.
-* `Cslib.BranchingPrograms.borodinCook_sorting_timeSpace_lower_bound`,
-  `Cslib.BranchingPrograms.borodinCook_sorting_sq_range_timeSpace_lower_bound`: unconditional
-  `n ^ 2 ≤ 64 * T * Nat.clog 2 P.size` lower bound for ordered write-only sorting on `R`-way
-  branching programs (after [BorodinCook1982]).
-* `Cslib.BranchingPrograms.borodinCook_bitStream_sorting_timeSpace_lower_bound`: bit-stream
+* `Cslib.BranchingPrograms.orderedSorting_timeSpace_lower_bound`,
+  `Cslib.BranchingPrograms.orderedSorting_sq_range_timeSpace_lower_bound`: unconditional
+  `n ^ 2 ≤ 64 * T * Nat.clog 2 P.size` lower bound for strictly ordered write-only sorting on
+  `R`-way branching programs (adapted from the phase-slicing method of [BorodinCook1982]; not
+  [BorodinCook1982]'s arbitrary-order `(index, rank)` Main Theorem).
+* `Cslib.BranchingPrograms.bitStream_orderedSorting_timeSpace_lower_bound`: bit-stream strictly
   ordered write-only `R`-way sorting time–space lower bound.
 * `Turing.MultiTapeTM.exists_multiOutputBranchingProgram_runsInTime`,
-  `Turing.MultiTapeTM.borodinCook_sorting_timeSpace_lower_bound`,
-  `Turing.MultiTapeTM.borodinCook_sorting_linearSpace_lower_bound`: native `MultiTapeTM`
+  `Turing.MultiTapeTM.orderedSorting_timeSpace_lower_bound`,
+  `Turing.MultiTapeTM.orderedSorting_linearSpace_lower_bound`: native `MultiTapeTM`
   multi-output branching-program compilation and write-only sorting time–space lower bounds.
 
 ## References
@@ -174,7 +176,8 @@ def evalTime (x : ι → α) : {n : ℕ} → Nodes ι α Out n → Fin n → ℕ
       (P.evalTime x) v
 
 /-- The action at node `v`, with successors lifted into `Fin n`. -/
-private def stepOf : {n : ℕ} → Nodes ι α Out n → Fin n → Step ι α Out (Fin n)
+@[expose]
+def stepOf : {n : ℕ} → Nodes ι α Out n → Fin n → Step ι α Out (Fin n)
   | _, .empty, v => v.elim0
   | _, .node P step, v =>
     Fin.lastCases
@@ -307,8 +310,24 @@ private theorem eval_and_evalTime_of_stepOf {n : ℕ} (P : Nodes ι α Out n) (x
         rw [hsu] at ih
         simp only [eval_node_castSucc, evalTime_node_castSucc, ih, and_self]
 
+/-- At a sink of `P.stepOf v`, `P.eval x v` emits the sink list and `P.evalTime x v = 0`. -/
+theorem eval_of_stepOf_sink {n : ℕ} (P : Nodes ι α Out n) (x : ι → α)
+    {v : Fin n} {out : List Out} (h : P.stepOf v = .sink out) :
+    P.eval x v = out ∧ P.evalTime x v = 0 := by
+  simpa only [h] using P.eval_and_evalTime_of_stepOf x v
+
+/-- At a branch of `P.stepOf v`, `P.eval x v` prepends `em (x i)` and `P.evalTime` increments
+by one. -/
+theorem eval_of_stepOf_branch {n : ℕ} (P : Nodes ι α Out n) (x : ι → α)
+    {v : Fin n} {i : ι} {em : α → List Out} {next : α → Fin n}
+    (h : P.stepOf v = .branch i em next) :
+    P.eval x v = em (x i) ++ P.eval x (next (x i)) ∧
+      P.evalTime x v = P.evalTime x (next (x i)) + 1 := by
+  simpa only [h] using P.eval_and_evalTime_of_stepOf x v
+
 /-- Set of input coordinates queried when executing `P` from node `v` on input `x`. -/
-private def queriedCoords [DecidableEq ι] (x : ι → α) :
+@[expose]
+def queriedCoords [DecidableEq ι] (x : ι → α) :
     {n : ℕ} → Nodes ι α Out n → Fin n → Finset ι
   | _, .empty, v => v.elim0
   | _, .node P step, v =>
@@ -319,7 +338,7 @@ private def queriedCoords [DecidableEq ι] (x : ι → α) :
       (P.queriedCoords x) v
 
 /-- The number of queried coordinates starting from `v` is at most `P.evalTime x v`. -/
-private theorem card_queriedCoords_le [DecidableEq ι] (x : ι → α) :
+theorem card_queriedCoords_le [DecidableEq ι] (x : ι → α) :
     ∀ {n : ℕ} (P : Nodes ι α Out n) (v : Fin n), (P.queriedCoords x v).card ≤ P.evalTime x v
   | _, .empty, v => v.elim0
   | _, .node P step, v => by
@@ -337,7 +356,7 @@ private theorem card_queriedCoords_le [DecidableEq ι] (x : ι → α) :
 
 /-- Two inputs agreeing on every coordinate in `P.queriedCoords x v` produce the same output from
 node `v`. -/
-private theorem eval_eq_of_eq_on_queriedCoords [DecidableEq ι] {x y : ι → α} :
+theorem eval_eq_of_eq_on_queriedCoords [DecidableEq ι] {x y : ι → α} :
     ∀ {n : ℕ} (P : Nodes ι α Out n) (v : Fin n),
       (∀ i ∈ P.queriedCoords x v, y i = x i) → P.eval y v = P.eval x v
   | _, .empty, v, _ => v.elim0
@@ -474,12 +493,12 @@ private def oneStepState (P : MultiOutputBranchingProgram ι α Out) (x : ι →
     | .branch i _ next => (next (x i), false)
 
 /-- Iterated execution state after `t` steps. -/
-private def iterState (P : MultiOutputBranchingProgram ι α Out) (x : ι → α) (t : ℕ)
+def iterState (P : MultiOutputBranchingProgram ι α Out) (x : ι → α) (t : ℕ)
     (st : Fin P.size × Bool) : Fin P.size × Bool :=
   (P.oneStepState x)^[t] st
 
 /-- Output symbols emitted during `t` steps starting from state `st`. -/
-private def emitFromState (P : MultiOutputBranchingProgram ι α Out) (x : ι → α) :
+def emitFromState (P : MultiOutputBranchingProgram ι α Out) (x : ι → α) :
     Fin P.size × Bool → ℕ → List Out
   | _, 0 => []
   | (_, true), _ + 1 => []
@@ -496,18 +515,35 @@ private theorem iterState_true (P : MultiOutputBranchingProgram ι α Out) (x : 
     rw [iterState, Function.iterate_succ_apply, oneStepState]
     exact ih
 
-private theorem emitFromState_true (P : MultiOutputBranchingProgram ι α Out) (x : ι → α)
+/-- Zero steps emit nothing from any execution state. -/
+@[simp]
+theorem emitFromState_zero (P : MultiOutputBranchingProgram ι α Out) (x : ι → α)
+    (st : Fin P.size × Bool) : P.emitFromState x st 0 = [] := by
+  unfold emitFromState
+  rfl
+
+/-- Once a sink has been emitted (`done = true`), no further symbols are emitted. -/
+theorem emitFromState_true (P : MultiOutputBranchingProgram ι α Out) (x : ι → α)
     (v : Fin P.size) (t : ℕ) : P.emitFromState x (v, true) t = [] := by
   cases t <;> rfl
 
-private theorem emitFromState_branch (P : MultiOutputBranchingProgram ι α Out) (x : ι → α)
+/-- Executing one or more steps from an active sink node emits its sink output once. -/
+theorem emitFromState_sink (P : MultiOutputBranchingProgram ι α Out) (x : ι → α)
+    {v : Fin P.size} {out : List Out} (q : ℕ) (h : P.nodes.stepOf v = .sink out) :
+    P.emitFromState x (v, false) (q + 1) = out := by
+  simp only [emitFromState, stepOf, h]
+
+/-- Executing `q + 1` steps from an active branch node emits `em (x i)` and continues for `q`
+steps from the chosen successor. -/
+theorem emitFromState_branch (P : MultiOutputBranchingProgram ι α Out) (x : ι → α)
     {v : Fin P.size} {i : ι} {em : α → List Out} {next : α → Fin P.size} (q : ℕ)
-    (h : P.stepOf v = .branch i em next) :
+    (h : P.nodes.stepOf v = .branch i em next) :
     P.emitFromState x (v, false) (q + 1) =
       em (x i) ++ P.emitFromState x (next (x i), false) q := by
-  simp only [emitFromState, h]
+  simp only [emitFromState, stepOf, h]
 
-private theorem emitFromState_add (P : MultiOutputBranchingProgram ι α Out) (x : ι → α) :
+/-- Output emitted over `t₁ + t₂` steps splits at the state reached after `t₁` steps. -/
+theorem emitFromState_add (P : MultiOutputBranchingProgram ι α Out) (x : ι → α) :
     ∀ (t₁ t₂ : ℕ) (st : Fin P.size × Bool),
       P.emitFromState x st (t₁ + t₂) =
         P.emitFromState x st t₁ ++ P.emitFromState x (P.iterState x t₁ st) t₂
@@ -542,7 +578,9 @@ private theorem emitFromState_add (P : MultiOutputBranchingProgram ι α Out) (x
       rw [hst, List.append_assoc]
       exact congrArg (em (x i) ++ ·) (emitFromState_add P x t₁ t₂ (next (x i), false))
 
-private theorem emitFromState_eq_eval_of_evalTime_lt (P : MultiOutputBranchingProgram ι α Out)
+/-- Running for strictly more than `P.nodes.evalTime x v` steps produces the full output
+`P.nodes.eval x v`. -/
+theorem emitFromState_eq_eval_of_evalTime_lt (P : MultiOutputBranchingProgram ι α Out)
     (x : ι → α) :
     ∀ (t : ℕ) (v : Fin P.size), P.nodes.evalTime x v < t →
       P.emitFromState x (v, false) t = P.nodes.eval x v
@@ -562,7 +600,9 @@ private theorem emitFromState_eq_eval_of_evalTime_lt (P : MultiOutputBranchingPr
       exact congrArg (em (x i) ++ ·)
         (emitFromState_eq_eval_of_evalTime_lt P x t (next (x i)) (by omega))
 
-private theorem emitFromState_mul_eq_flatMap (P : MultiOutputBranchingProgram ι α Out) (x : ι → α)
+/-- Output emitted across `r` consecutive phases of `q` steps equals the concatenation of each
+phase's emitted slice. -/
+theorem emitFromState_mul_eq_flatMap (P : MultiOutputBranchingProgram ι α Out) (x : ι → α)
     (q : ℕ) :
     ∀ (r : ℕ) (st : Fin P.size × Bool),
       P.emitFromState x st (r * q) =
@@ -709,12 +749,14 @@ def encodeWordVec {n R : ℕ} (b : ℕ) (x : Fin n → Fin R) : List Bool :=
 def encodeSortedList {n R : ℕ} (b : ℕ) (x : Fin n → Fin R) : List Bool :=
   (sortedList x).flatMap fun a => List.ofFn fun r : Fin b => a.val.testBit r.val
 
-private theorem length_encodeWordVec {n R : ℕ} (b : ℕ) (x : Fin n → Fin R) :
+/-- The length of `encodeWordVec b x` is `n * b`. -/
+theorem length_encodeWordVec {n R : ℕ} (b : ℕ) (x : Fin n → Fin R) :
     (encodeWordVec b x).length = n * b := by
   simp only [encodeWordVec, List.length_flatMap, List.length_ofFn, List.map_const',
     List.sum_replicate, smul_eq_mul]
 
-private theorem getElem_encodeWordVec {n R : ℕ} {b : ℕ} (hb : 1 ≤ b) (x : Fin n → Fin R)
+/-- Bit lookup of `encodeWordVec b x` at flat index `idx < n * b`. -/
+theorem getElem_encodeWordVec {n R : ℕ} {b : ℕ} (hb : 1 ≤ b) (x : Fin n → Fin R)
     (idx : ℕ) (hidx : idx < n * b) :
     (encodeWordVec b x)[idx]'(by rw [length_encodeWordVec]; exact hidx) =
       (x ⟨idx / b, Nat.div_lt_of_lt_mul (by rw [mul_comm]; exact hidx)⟩).val.testBit (idx % b) := by
@@ -1296,11 +1338,12 @@ private theorem card_solved_step_unqueried {n R : ℕ} {Out : Type*} (hnR : 4 * 
     _ ≤ ((1 + 8 * ((q + 1 : ℕ) : ℝ) / n) / 4) ^ #J :=
         weighted_bernoulli_step hn_pos hJpos hVpos (by rw [← hUV]; omega)
 
-/-- **Borodin–Cook `k`-output decision-tree counting lemma**: for any `q`-step execution of a
-`MultiOutputBranchingProgram` starting at state `st`, any prefix `prefixOut`, any fixed target
-subset `J ⊆ V`, and any extractor `extract : List Out → Fin n → Fin 4`, whenever
-`n ≤ 2 * (#U - q)`, at most a `((1 + 8 * q / n) / 4) ^ #J` fraction of all `(U ≃ V) × (V → Fin 4)`
-extensions match `extract` on all `b ∈ J`. -/
+/-- **Phase-slicing `k`-output decision-tree counting lemma** (after [BorodinCook1982]): for any
+`q`-step execution of a `MultiOutputBranchingProgram` starting at state `st`, any prefix
+`prefixOut`, any fixed target subset `J ⊆ V`, and any extractor
+`extract : List Out → Fin n → Fin 4`, whenever `n ≤ 2 * (#U - q)`, at most a
+`((1 + 8 * q / n) / 4) ^ #J` fraction of all `(U ≃ V) × (V → Fin 4)` extensions match `extract` on
+all `b ∈ J`. -/
 private theorem card_solved_le_of_emitFromState {n R : ℕ} {Out : Type*} (hnR : 4 * n ≤ R)
     (P : MultiOutputBranchingProgram (Fin n) (Fin R) Out) (q : ℕ) :
     ∀ (st : Fin P.size × Bool) (prefixOut : List Out) (extract : List Out → Fin n → Fin 4)
@@ -1513,9 +1556,8 @@ private theorem exists_phase_length_gt {α : Type*} (f : ℕ → List α) (r B :
   have hsum_len (m : ℕ) :
       ((List.range m).map f).flatten.length = ((List.range m).map fun i => (f i).length).sum := by
     rw [List.length_flatten, List.map_map]; rfl
-  have hex : ∃ p < r, B < (f p).length := by
-    by_contra! hall
-    have hle : ((List.range r).map fun i => (f i).length).sum ≤ r * B := by
+  obtain ⟨p, hp, hpB⟩ := Finset.exists_lt_of_card_mul_lt_sum (s := range r)
+    (f := fun p => (f p).length) (c := B) <| by
       have h1 (m : ℕ) : ((List.range m).map fun i => (f i).length).sum =
           ∑ p ∈ range m, (f p).length := by
         induction m with
@@ -1523,13 +1565,8 @@ private theorem exists_phase_length_gt {α : Type*} (f : ℕ → List α) (r B :
         | succ m ih =>
           rw [List.range_succ, List.map_append, List.map_singleton, List.sum_append,
             List.sum_singleton, ih, sum_range_succ]
-      rw [h1 r]
-      calc ∑ p ∈ range r, (f p).length ≤ ∑ _p ∈ range r, B :=
-            sum_le_sum fun p hp => hall p (mem_range.1 hp)
-        _ = r * B := by rw [sum_const, card_range, smul_eq_mul]
-    rw [hsum_len] at hL
-    omega
-  obtain ⟨p, hpr, hpB⟩ := hex
+      rw [card_range, ← h1 r, ← hsum_len]; exact hL
+  have hpr : p < r := mem_range.1 hp
   have hsplit :
       ((List.range r).map f).flatten =
         ((List.range p).map f).flatten ++ f p ++
@@ -1756,16 +1793,17 @@ private theorem sq_le_of_not_small_phases {n T M : ℕ} (hT_ge : n ≤ T) (hM_po
     _ ≤ 16 * ((2 * T) * M) := Nat.mul_le_mul_left 16 (Nat.mul_le_mul_right M hTadd)
     _ = 32 * T * M := by ring
 
-/-- **Ordered write-only `R`-way branching-program sorting time–space lower bound
-(`T · S = Ω(n²)`)**, after [BorodinCook1982] (*SIAM J. Comput.* 11(2):287–297): for every `n`,
-`R ≥ 4 * n`, and every multi-output `R`-way deterministic branching program `P` that outputs
-`sortedList x` sequentially in strictly sorted order on every input `x : Fin n → Fin R` within `T`
-queries, `n ^ 2 ≤ 64 * T * Nat.clog 2 P.size`.
+/-- **Strictly ordered write-only `R`-way branching-program sorting time–space lower bound
+(`T · S = Ω(n²)`)** (library-original variant adapted from the phase-slicing method of
+[BorodinCook1982]; not [BorodinCook1982]'s Main Theorem in §2 or Theorem in §4 for arbitrary-order
+`(index, rank)` outputs): for every `n`, `R ≥ 4 * n`, and every multi-output `R`-way deterministic
+branching program `P` that outputs `sortedList x` sequentially in strictly sorted order on every
+input `x : Fin n → Fin R` within `T` queries, `n ^ 2 ≤ 64 * T * Nat.clog 2 P.size`.
 
 Unlike Borodin and Cook's `Ω(n² / log n)` lower bound for arbitrary-order `(index, rank)` outputs,
 requiring strictly ordered write-only emission (`P.eval x = sortedList x`) yields the `Ω(n²)`
 bound directly without a `log n` factor. -/
-theorem borodinCook_sorting_timeSpace_lower_bound {n R T : ℕ} (hnR : 4 * n ≤ R)
+theorem orderedSorting_timeSpace_lower_bound {n R T : ℕ} (hnR : 4 * n ≤ R)
     (P : MultiOutputBranchingProgram (Fin n) (Fin R) (Fin R))
     (hT : P.RunsInTime T) (hsort : ∀ x : Fin n → Fin R, P.eval x = sortedList x) :
     n ^ 2 ≤ 64 * T * Nat.clog 2 P.size := by
@@ -1834,15 +1872,16 @@ theorem borodinCook_sorting_timeSpace_lower_bound {n R T : ℕ} (hnR : 4 * n ≤
   calc n ^ 2 ≤ 32 * T * (2 * S) := hsq
     _ = 64 * T * S := by ring
 
-/-- **Ordered write-only `R`-way sorting time–space lower bound on `Fin (n ^ 2)`**, after
-[BorodinCook1982]: specialization of `borodinCook_sorting_timeSpace_lower_bound` to `R = n ^ 2`
-(`4 ≤ n`) for multi-output branching programs emitting `sortedList x` sequentially in strictly
-sorted order, yielding `n ^ 2 ≤ 64 * T * Nat.clog 2 P.size`. -/
-theorem borodinCook_sorting_sq_range_timeSpace_lower_bound {n T : ℕ} (hn4 : 4 ≤ n)
+/-- **Strictly ordered write-only `R`-way sorting time–space lower bound on `Fin (n ^ 2)`**
+(specialization of `orderedSorting_timeSpace_lower_bound` to `R = n ^ 2`, `4 ≤ n`, adapted from
+[BorodinCook1982]; not [BorodinCook1982]'s arbitrary-order `(index, rank)` Main Theorem): every
+multi-output branching program emitting `sortedList x` sequentially in strictly sorted order within
+`T` queries satisfies `n ^ 2 ≤ 64 * T * Nat.clog 2 P.size`. -/
+theorem orderedSorting_sq_range_timeSpace_lower_bound {n T : ℕ} (hn4 : 4 ≤ n)
     (P : MultiOutputBranchingProgram (Fin n) (Fin (n ^ 2)) (Fin (n ^ 2)))
     (hT : P.RunsInTime T) (hsort : ∀ x : Fin n → Fin (n ^ 2), P.eval x = sortedList x) :
     n ^ 2 ≤ 64 * T * Nat.clog 2 P.size :=
-  borodinCook_sorting_timeSpace_lower_bound (by nlinarith) P hT hsort
+  orderedSorting_timeSpace_lower_bound (by nlinarith) P hT hsort
 
 private theorem length_encodeSortedList {n R : ℕ} (b : ℕ) (x : Fin n → Fin R) :
     (encodeSortedList b x).length = n * b := by
@@ -1935,12 +1974,13 @@ private theorem bitStream_slice_decode_mod_four {n R b : ℕ} (hnR : 4 * n ≤ R
   have := (e.2 j).isLt
   omega
 
-/-- **Ordered write-only bit-stream `R`-way sorting time–space lower bound**, after
-[BorodinCook1982]: for every `n`, `4 * n ≤ R`, `1 ≤ b` with `R ≤ 2 ^ b`, and every bit-emitting
-`R`-way branching program `P` that outputs `encodeSortedList b x` sequentially in strictly sorted
-order on every input `x : Fin n → Fin R` within `T` queries,
-`n ^ 2 ≤ 128 * T * (Nat.clog 2 P.size + Nat.clog 2 b + 2)`. -/
-theorem borodinCook_bitStream_sorting_timeSpace_lower_bound {n R b T : ℕ}
+/-- **Strictly ordered write-only bit-stream `R`-way sorting time–space lower bound**
+(library-original variant adapted from the phase-slicing method of [BorodinCook1982]; not
+[BorodinCook1982]'s arbitrary-order `(index, rank)` Main Theorem): for every `n`, `4 * n ≤ R`,
+`1 ≤ b` with `R ≤ 2 ^ b`, and every bit-emitting `R`-way branching program `P` that outputs
+`encodeSortedList b x` sequentially in strictly sorted order on every input `x : Fin n → Fin R`
+within `T` queries, `n ^ 2 ≤ 128 * T * (Nat.clog 2 P.size + Nat.clog 2 b + 2)`. -/
+theorem bitStream_orderedSorting_timeSpace_lower_bound {n R b T : ℕ}
     (hnR : 4 * n ≤ R) (hb1 : 1 ≤ b) (hRb : R ≤ 2 ^ b)
     (P : MultiOutputBranchingProgram (Fin n) (Fin R) Bool)
     (hT : P.RunsInTime T) (hsort : ∀ x : Fin n → Fin R, P.eval x = encodeSortedList b x) :
@@ -2169,14 +2209,17 @@ theorem exists_multiOutputBranchingProgram_runsInTime {k : ℕ} {State : Type*} 
   rw [← hw_eq]
   exact h0
 
-/-- **Native `Turing.MultiTapeTM` write-only sorting time–space lower bound**, after
-[BorodinCook1982]: every `k`-tape `State`-state `MultiTapeTM` that sorts `encodeWordVec b x` onto
-its write-only output tape as `encodeSortedList b x` on all `x : Fin n → Fin R` (`4 * n ≤ R`,
-`1 ≤ b`, `R ≤ 2 ^ b`) within `T` steps and visited work-tape space `s` satisfies
+/-- **Native `Turing.MultiTapeTM` write-only ordered sorting time–space lower bound** (adapted from
+the phase-slicing method of [BorodinCook1982], derived from
+`bitStream_orderedSorting_timeSpace_lower_bound` via `exists_multiOutputBranchingProgram_runsInTime`
+rather than [BorodinCook1982] §5's extension of the arbitrary-order `(index, rank)` model): every
+`k`-tape `State`-state `MultiTapeTM` that sorts `encodeWordVec b x` onto its one-way write-only
+output tape as `encodeSortedList b x` on all `x : Fin n → Fin R` (`4 * n ≤ R`, `1 ≤ b`,
+`R ≤ 2 ^ b`) within `T` steps and visited work-tape space `s` satisfies
 `n ^ 2 ≤ 128 * T * (Nat.clog 2 ((T + 1) * (n * b + 2) * |BoundedStorage| * 3) + Nat.clog 2 b + 2)`.
 Because `MultiTapeTM`'s one-way write-only output tape inherently enforces sequential ordered
 emission, no extra output-order restriction is imposed on the machine. -/
-theorem borodinCook_sorting_timeSpace_lower_bound {k n R b s T : ℕ} {State : Type*} [Fintype State]
+theorem orderedSorting_timeSpace_lower_bound {k n R b s T : ℕ} {State : Type*} [Fintype State]
     (tm : MultiTapeTM k Bool State) (hnR : 4 * n ≤ R) (hb1 : 1 ≤ b) (hRb : R ≤ 2 ^ b)
     (hspace : ∀ x : Fin n → Fin R, tm.RunsInSpace (encodeWordVec b x) s)
     (hsort : ∀ x : Fin n → Fin R,
@@ -2190,19 +2233,19 @@ theorem borodinCook_sorting_timeSpace_lower_bound {k n R b s T : ℕ} {State : T
   obtain ⟨P, hsize, hT, heval⟩ :=
     tm.exists_multiOutputBranchingProgram_runsInTime (R := R) hn hb1 s T
   rw [← hsize]
-  exact borodinCook_bitStream_sorting_timeSpace_lower_bound hnR hb1 hRb P hT
+  exact bitStream_orderedSorting_timeSpace_lower_bound hnR hb1 hRb P hT
     fun x => (heval x (hspace x)).trans (hsort x)
 
 /-- Logarithmic upper bound on the compiled `MultiOutputBranchingProgram` state count
-`(T + 1) * (n * b + 2) * |BoundedStorage Bool State (fun _ : Fin k => s)| * 3` in terms of
+`(T + 1) * (m + 2) * |BoundedStorage Bool State (fun _ : Fin k => s)| * 3` in terms of
 linear visited work-tape space `s`. -/
-private theorem clog_boundedStorage_config_card_le {k n b s T : ℕ} {State : Type*}
+theorem clog_boundedStorage_config_card_le {k m s T : ℕ} {State : Type*}
     [Fintype State] :
-    Nat.clog 2 ((T + 1) * (n * b + 2) *
+    Nat.clog 2 ((T + 1) * (m + 2) *
       Fintype.card (BoundedStorage Bool State (fun _ : Fin k => s)) * 3) ≤
       storageBoundExp Bool k * (k + 1) * s +
         Nat.clog 2 (storageBoundBase Bool State k) +
-        Nat.clog 2 (T + 1) + Nat.clog 2 (n * b + 2) + 2 := by
+        Nat.clog 2 (T + 1) + Nat.clog 2 (m + 2) + 2 := by
   set B := storageBoundBase Bool State k
   set E := storageBoundExp Bool k
   set D := E * (k + 1)
@@ -2218,26 +2261,27 @@ private theorem clog_boundedStorage_config_card_le {k n b s T : ℕ} {State : Ty
     exact Nat.mul_le_mul_right s (Nat.mul_le_mul_left _ (Nat.le_succ k))
   refine Nat.clog_le_of_le_pow ?_
   have h1 : T + 1 ≤ 2 ^ Nat.clog 2 (T + 1) := Nat.le_pow_clog one_lt_two _
-  have h2 : n * b + 2 ≤ 2 ^ Nat.clog 2 (n * b + 2) := Nat.le_pow_clog one_lt_two _
+  have h2 : m + 2 ≤ 2 ^ Nat.clog 2 (m + 2) := Nat.le_pow_clog one_lt_two _
   have h3 : B ≤ 2 ^ Nat.clog 2 B := Nat.le_pow_clog one_lt_two _
   have h4 : 3 ≤ 2 ^ 2 := by norm_num
-  calc (T + 1) * (n * b + 2) *
+  calc (T + 1) * (m + 2) *
         Fintype.card (BoundedStorage Bool State (fun _ : Fin k => s)) * 3
-      ≤ 2 ^ Nat.clog 2 (T + 1) * 2 ^ Nat.clog 2 (n * b + 2) *
+      ≤ 2 ^ Nat.clog 2 (T + 1) * 2 ^ Nat.clog 2 (m + 2) *
           (2 ^ Nat.clog 2 B * 2 ^ (D * s)) * 2 ^ 2 := by
         gcongr
         exact hsbk.trans (Nat.mul_le_mul_right _ h3)
-    _ = 2 ^ (D * s + Nat.clog 2 B + Nat.clog 2 (T + 1) + Nat.clog 2 (n * b + 2) + 2) := by
+    _ = 2 ^ (D * s + Nat.clog 2 B + Nat.clog 2 (T + 1) + Nat.clog 2 (m + 2) + 2) := by
         simp only [← pow_add]
         congr 1
         omega
 
-/-- **Linear-space-parameter form of the native `MultiTapeTM` write-only sorting lower bound**,
-after [BorodinCook1982]: eliminates `Fintype.card (BoundedStorage ...)` explicitly in terms of
+/-- **Linear-space-parameter form of the native `MultiTapeTM` write-only ordered sorting lower
+bound** (corollary of `Turing.MultiTapeTM.orderedSorting_timeSpace_lower_bound`, adapted from
+[BorodinCook1982]): eliminates `Fintype.card (BoundedStorage ...)` explicitly in terms of
 visited work-tape space `s`, yielding `n ^ 2 ≤ 128 * T * (storageBoundExp Bool k * (k + 1) * s +
 Nat.clog 2 (storageBoundBase Bool State k) + Nat.clog 2 (T + 1) + Nat.clog 2 (n * b + 2) +
 Nat.clog 2 b + 4)`. -/
-theorem borodinCook_sorting_linearSpace_lower_bound {k n R b s T : ℕ} {State : Type*}
+theorem orderedSorting_linearSpace_lower_bound {k n R b s T : ℕ} {State : Type*}
     [Fintype State] (tm : MultiTapeTM k Bool State) (hnR : 4 * n ≤ R) (hb1 : 1 ≤ b)
     (hRb : R ≤ 2 ^ b)
     (hspace : ∀ x : Fin n → Fin R, tm.RunsInSpace (encodeWordVec b x) s)
@@ -2247,8 +2291,8 @@ theorem borodinCook_sorting_linearSpace_lower_bound {k n R b s T : ℕ} {State :
       (storageBoundExp Bool k * (k + 1) * s +
         Nat.clog 2 (storageBoundBase Bool State k) +
         Nat.clog 2 (T + 1) + Nat.clog 2 (n * b + 2) + Nat.clog 2 b + 4) := by
-  have hbase := borodinCook_sorting_timeSpace_lower_bound tm hnR hb1 hRb hspace hsort
-  have hclog := clog_boundedStorage_config_card_le (k := k) (n := n) (b := b) (s := s) (T := T)
+  have hbase := orderedSorting_timeSpace_lower_bound tm hnR hb1 hRb hspace hsort
+  have hclog := clog_boundedStorage_config_card_le (k := k) (m := n * b) (s := s) (T := T)
     (State := State)
   exact hbase.trans (Nat.mul_le_mul_left _ (by omega))
 

@@ -51,12 +51,18 @@ This file proves the sufficiency of `2n` key bits; the matching `2n`-bit key-ent
 
 * `Cslib.Crypto.Protocols.Quantum.OneTimePad.decrypt_encrypt`: decryption is exact.
 * `Cslib.Crypto.Protocols.Quantum.OneTimePad.isDensityMatrix_encrypt`: ciphertexts are states.
+* `Cslib.Crypto.Protocols.Quantum.OneTimePad.encrypt_pureState_ket`: encrypting a basis state
+  `|z⟩` shifts the bit label to `|z + a⟩`.
 * `Cslib.Crypto.Protocols.Quantum.OneTimePad.averageCiphertext_eq`: the average ciphertext of a
   state is maximally mixed.
+* `Cslib.Crypto.Protocols.Quantum.OneTimePad.isDensityMatrix_averageCiphertext`: key-averaged
+  ciphertexts are density matrices.
 * `Cslib.Crypto.Protocols.Quantum.OneTimePad.averageCiphertext_eq_averageCiphertext`: perfect
   secrecy.
 * `Cslib.Crypto.Protocols.Quantum.OneTimePad.averageCiphertextWith_eq`: secrecy against an
   eavesdropper holding a reference system.
+* `Cslib.Crypto.Protocols.Quantum.OneTimePad.isDensityMatrix_averageCiphertextWith`: key-averaged
+  joint ciphertexts are density matrices.
 
 ## References
 
@@ -107,6 +113,23 @@ theorem isDensityMatrix_encrypt {ρ : Op ι} (hρ : IsDensityMatrix ρ)
     (k : (ι → Bool) × (ι → Bool)) : IsDensityMatrix (encrypt k ρ) :=
   let (a, b) := k
   hρ.conj_unitary (pauliString_mem_unitaryGroup a b)
+
+/-- Encrypting a basis state `|z⟩` with the key `(a, b)` gives the basis state `|z + a⟩`: the
+phase flip only contributes a global sign. -/
+theorem encrypt_pureState_ket (a b z : ι → Bool) :
+    encrypt (a, b) (pureState (ket z)) = pureState (ket (z + a)) := by
+  ext y y'
+  simp only [encrypt, pauliString_mul_mul_conjTranspose_apply, pureState_apply, ket_apply]
+  have hz (w : ι → Bool) : (w + a = z) ↔ (w = z + a) := by
+    constructor <;> rintro rfl <;> simp
+  simp only [hz]
+  by_cases hy : y = z + a
+  · by_cases hy' : y' = z + a
+    · subst hy hy'
+      simp only [ite_true, Cslib.BitString.add_cancel_right, star_one, mul_one]
+      rw [← Complex.ofReal_mul, Cslib.BitString.signVal_mul_self, Complex.ofReal_one]
+    · simp [hy, hy']
+  · simp [hy]
 
 /-- The ciphertext averaged over a uniformly random key of `2n` bits: the state of an
 eavesdropper who does not know the key. -/
@@ -195,5 +218,23 @@ theorem averageCiphertextWith_eq_of_partialTraceLeft_eq [Fintype κ] [DecidableE
     (h : partialTraceLeft ρ = partialTraceLeft ρ') :
     averageCiphertextWith ρ = averageCiphertextWith ρ' := by
   rw [averageCiphertextWith_eq, averageCiphertextWith_eq, h]
+
+private theorem isDensityMatrix_halfPow_one (ι : Type*) [Fintype ι] [DecidableEq ι] :
+    IsDensityMatrix ((2 ^ Fintype.card ι : ℂ)⁻¹ • (1 : Op ι)) := by
+  simpa [Fintype.card_fun, Fintype.card_bool] using
+    isDensityMatrix_invCard_smul_one (ι := ι → Bool)
+
+/-- The key-averaged ciphertext of any density matrix is a density matrix. -/
+theorem isDensityMatrix_averageCiphertext {ρ : Op ι} (hρ : IsDensityMatrix ρ) :
+    IsDensityMatrix (averageCiphertext ρ) := by
+  rw [averageCiphertext_eq hρ]
+  exact isDensityMatrix_halfPow_one ι
+
+/-- The key-averaged joint ciphertext of any joint density matrix is a density matrix. -/
+theorem isDensityMatrix_averageCiphertextWith [Fintype κ] [DecidableEq κ]
+    {ρ : Matrix ((ι → Bool) × κ) ((ι → Bool) × κ) ℂ} (hρ : IsDensityMatrix ρ) :
+    IsDensityMatrix (averageCiphertextWith ρ) := by
+  rw [averageCiphertextWith_eq ρ]
+  exact (isDensityMatrix_halfPow_one ι).kronecker hρ.partialTraceLeft
 
 end Cslib.Crypto.Protocols.Quantum.OneTimePad

@@ -13,11 +13,10 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.StatisticalDistance
 public import Mathlib.Data.Nat.Totient
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Game.Statistical
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
 import Mathlib.Data.Nat.Size
@@ -104,7 +103,7 @@ theorem Game.advantage_bind_units_le (N : ℕ) [NeZero N] (k : ZMod N → Game) 
     Game.advantage ((PMF.uniformOfFintype (ZMod N)).bind k)
       ((PMF.uniformOfFintype (ZMod N)ˣ).bind fun u => k u) ≤
       ((N - N.totient : ℕ) : ℝ≥0) / N := by
-  rw [← NNReal.coe_le_coe, Game.advantage_eq_nndist, coe_nndist,
+  rw [← NNReal.coe_le_coe, Game.advantage_eq_nnDist, coe_nnDist,
     show (PMF.uniformOfFintype (ZMod N)ˣ).bind (fun u => k u) =
       ((PMF.uniformOfFintype (ZMod N)ˣ).map Units.val).bind k from (PMF.bind_map _ _ _).symm]
   exact (PMF.dist_bind_le _ _ k).trans_eq (by
@@ -142,17 +141,10 @@ theorem Game.advantage_sampleModNat_units_le {p q n : ℕ} [NeZero (p * q)] (hp 
     Game.advantage
       ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat (p * q)).length) (p * q))).bind k)
       ((PMF.uniformOfFintype (ZMod (p * q))ˣ).bind fun u => k u.val.val) ≤ 5 / 2 ^ n := by
-  have h1 := Game.advantage_bind_sampleModNat_fin_le
-    (n + (encNat (p * q)).length) (p * q) k
-  rw [Probability.PMF.uniformOfFintype_fin_bind] at h1
-  have hw : ((p * q : ℕ) : ℝ≥0) / 2 ^ (n + (encNat (p * q)).length) ≤ 1 / 2 ^ n := by
-    rw [encNat_apply, Nat.size_eq_bits_len, div_le_div_iff₀ (by positivity) (by positivity),
-      one_mul, pow_add, mul_comm ((2 : ℝ≥0) ^ n)]
-    gcongr
-    exact_mod_cast (Nat.lt_size_self (p * q)).le
   calc _ ≤ _ := Game.advantage_triangle _ ((PMF.uniformOfFintype (ZMod (p * q))).bind
         fun x => k x.val) _
-    _ ≤ (1 : ℝ≥0) / 2 ^ n + 4 / 2 ^ n := add_le_add (h1.trans hw)
+    _ ≤ (1 : ℝ≥0) / 2 ^ n + 4 / 2 ^ n := add_le_add
+      (Game.advantage_sampleModNat_zmod_le (p * q) n k)
       ((Game.advantage_bind_units_le (p * q) fun x => k x.val).trans
         (sub_totient_div_lt hp hq hpq hpn hqn).le)
     _ = 5 / 2 ^ n := by ring
@@ -177,9 +169,7 @@ theorem unitOrOne_val_coe_unit {N : ℕ} (u : (ZMod N)ˣ) :
 theorem computableInPolyTime_unitOrOne {α : Type} {input : α ↪ List Bool} {N r : α → ℕ}
     (hN : ComputableInPolyTime N input encNat) (hr : ComputableInPolyTime r input encNat) :
     ComputableInPolyTime (fun a => unitOrOne (N a) (r a)) input encNat := by
-  unfold unitOrOne
-  exact ComputableInPolyTime.ite_decide
-    (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.binary_gcd' hr hN)
-      (ComputableInPolyTime.const 1)) hr (ComputableInPolyTime.const 1)
+  have _ := @ComputableInPolyTime.binary_gcd'
+  realize_ppt [unitOrOne]
 
 end Cslib.Crypto

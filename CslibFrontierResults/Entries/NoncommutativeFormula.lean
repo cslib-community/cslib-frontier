@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Olivia Daniels
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Formula
@@ -45,6 +46,7 @@ register_result "nisan-noncommutative-formula-abp" where
     formula computing the palindrome of degree 2m over n variables has n^m ≤ 2ℓ. The same bound \
     for the double Doub_{2m} of Saptharishi's survey (Section 11.1.2) is a corollary; Nisan's \
     Theorem 4 does not mention the double. Not covered: the upper bound of \
-    Theorem 4 (3), the linear-size circuit and the depth statements, Lemma 1.2–1.4, and the \
-    formula bounds for the determinant and the permanent (Theorem 2). Subtraction gates are \
-    written x + (-1) y, with one more leaf."
+    Theorem 4 (3), the linear-size circuit and the depth statements, and Lemma 1.2–1.4; the \
+    formula bounds for the determinant and the permanent (Theorem 2) are in the entry \
+    nisan-noncommutative-determinant-permanent. Subtraction gates are written x + (-1) y, with \
+    one more leaf."

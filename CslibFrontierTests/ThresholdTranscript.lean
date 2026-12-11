@@ -95,7 +95,9 @@ private theorem readTwice_eval (x : Fin 1 → Bool) :
     readTwice.eval interpretation x = fun _ => x 0 := by
   funext gate
   fin_cases gate
-  · change (Program.empty.gate _).eval interpretation x (Fin.last 0) = x 0
+  · change (readOnce.gate _).eval interpretation x (Fin.last 0).castSucc = x 0
+    rw [Program.eval_gate_castSucc]
+    change (Program.empty.gate _).eval interpretation x (Fin.last 0) = x 0
     rw [Program.eval_gate_last]
     cases hx : x 0 <;>
       dsimp only [Line.eval, interpretation, Function.comp_apply, Wire.elim] <;> norm_num [hx]

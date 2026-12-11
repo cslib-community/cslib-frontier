@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Probability.Entropy.BitString
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Crypto.Computational.OneWay.Normalize
-import CslibFrontier.Crypto.Computational.Pseudoentropy.WordReduction
+import CslibFrontier.Crypto.Computational.Pseudoentropy.OneWay
 import CslibFrontier.Crypto.Computational.GeneratorReindex
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Computability.Probabilistic.UniformNat
@@ -19,14 +20,16 @@ import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Crypto.Primitives.PRG.NextBit
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Conditional Entropy-Preserving Pseudorandom Generators from One-Way Functions
@@ -212,8 +215,7 @@ private theorem uniformOfFintype_fiber_map_val_apply {n : ℕ} {Image : Type*} [
   · rw [map_apply_of_injective _ Subtype.val_injective ⟨z, hfz⟩, PMF.uniformOfFintype_apply]
     congr 2
     exact Fintype.card_congr (Equiv.subtypeEquivRight fun x => by rw [hfz])
-  · rw [PMF.map_apply, tsum_fintype]
-    exact Finset.sum_eq_zero fun b _ => ite_eq_right fun h : z = b.val => hfz (h ▸ b.property)
+  · exact PMF.map_apply_eq_zero_of_forall_ne _ fun b _ h => hfz (h ▸ b.property)
 
 /-- Resampling a preimage uniformly from the fiber of an element drawn uniformly from a
 nonempty regularity bucket recovers `uniformOfFinset (regularityBucket f r) hS`. -/
@@ -559,42 +561,14 @@ private theorem computableInPolyTime_rawGen {g : List Bool → List Bool} {imgLe
     (himgLen : ComputableInPolyTime imgLen encUnary encUnary)
     (d γ_core γ : ℕ) :
     ComputableInPolyTime (rawGen g imgLen d γ_core γ) encBits encBits := by
-  have hk : ComputableInPolyTime
-      (fun z : List Bool => GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) z.length)
-      encBits encUnary :=
-    GeneratorReindex.isPolyTime_parameter
-      (computableInPolyTime_coreSeedLen himgLen d γ_core (.id' (encIn := encUnary)))
-      .length_bits
-  have hw := computableInPolyTime_regWidth hk
-  have hid := ComputableInPolyTime.id' (encIn := encBits)
-  have hr := ComputableInPolyTime.bitsBoundedBinaryValueWithInput hk
-    (.bitsTakeWithInput hid hw)
-  have hx := ComputableInPolyTime.bitsTakeWithInput (.bitsDropWithInput hid hw) hk
-  have hh1Size := ComputableInPolyTime.unary_mul' hk (himgLen.comp hk)
-  have hh1 := ComputableInPolyTime.bitsTakeWithInput
-    (.bitsDropWithInput hid (.unary_add' hw hk)) hh1Size
-  have hh2 := ComputableInPolyTime.bitsTakeWithInput
-    (.bitsDropWithInput hid (.unary_add' (.unary_add' hw hk) hh1Size))
-    (.unary_mul' (computableInPolyTime_h2Rows d γ_core hk) hk)
-  have hpad := ComputableInPolyTime.bitsDropWithInput hid
-    (computableInPolyTime_coreSeedLen himgLen d γ_core hk)
-  have hd1 := LinearHash.computableInPolyTime_wordHash
-    (computableInPolyTime_l1Val d hk hr) hh1 (hg.comp hx)
-  have hd2 := LinearHash.computableInPolyTime_wordHash
-    (.unary_add' (computableInPolyTime_l2Val d hk hr)
-      (computableInPolyTime_mActual d γ hk .length_bits)) hh2 hx
-  exact .bitsAppend (.bitsAppend (.bitsAppend (.bitsAppend hpad hh1) hd1) hh2) hd2
+  realize_ppt [rawGen]
 
 private theorem computableInPolyTime_fullGen {g : List Bool → List Bool} {imgLen : ℕ → ℕ}
     (hg : ComputableInPolyTime g encBits encBits)
     (himgLen : ComputableInPolyTime imgLen encUnary encUnary)
     (d γ_core γ : ℕ) :
-    ComputableInPolyTime (fullGen g imgLen d γ_core γ) encBits encBits :=
-  let hn := ComputableInPolyTime.length_bits
-  let htarget := ComputableInPolyTime.unary_add' hn
-    (.unary_mul' (.const γ) (ComputableInPolyTime.unary_log_two.comp hn))
-  .bitsTakeWithInput (.bitsAppend (computableInPolyTime_rawGen hg himgLen d γ_core γ)
-    ((ComputableInPolyTime.bitsReplicate false).comp htarget)) htarget
+    ComputableInPolyTime (fullGen g imgLen d γ_core γ) encBits encBits := by
+  realize_ppt [fullGen]
 
 /-! ### Seed packing and conditioning events $E_n$ -/
 
@@ -611,11 +585,9 @@ private theorem uniformOfFinset_map {α β : Type*} [Finite α]
   · obtain ⟨a, ha, rfl⟩ := Finset.mem_map.mp hb
     rw [ite_eq_left (Finset.mem_map_of_mem e ha), map_apply_of_injective _ e.injective,
       PMF.uniformOfFinset_apply, ite_eq_left ha]
-  · rw [ite_eq_right hb, PMF.map_apply, tsum_fintype]
-    exact (Finset.sum_eq_zero fun a _ => by
-      by_cases ha : a ∈ s
-      · exact ite_eq_right fun h : b = e a => hb (h ▸ Finset.mem_map_of_mem e ha)
-      · simp only [PMF.uniformOfFinset_apply, ha, ↓reduceIte, ite_self]).symm
+  · rw [ite_eq_right hb]
+    exact (PMF.map_apply_eq_zero_of_forall_ne (f := e) _ fun a ha h =>
+      hb (Finset.mem_map.mpr ⟨a, (PMF.mem_support_uniformOfFinset_iff _ _).mp ha, h⟩)).symm
 
 /-- Product of a nonempty finset with `Finset.univ` under `PMF.uniformOfFinset` factors into
 independent sampling from `PMF.uniformOfFinset` and `PMF.uniformOfFintype`. -/
@@ -677,11 +649,9 @@ private theorem packSeedWords_injective {imgLen : ℕ → ℕ} {d γ_core k n r 
 private def packSeedEmb {imgLen : ℕ → ℕ} {d γ_core k n r : ℕ}
     (hr : r ≤ k) (hfits : coreSeedLen imgLen d γ_core k ≤ n) :
     SeedTuple imgLen d γ_core k n ↪ BitString n :=
-  ⟨fun t => ofList n (packSeedWords r t), fun t t' h => by
-    have h1 := congrArg List.ofFn h
-    rw [ofFn_ofList (length_packSeedWords hr hfits t),
-      ofFn_ofList (length_packSeedWords hr hfits t')] at h1
-    exact packSeedWords_injective h1⟩
+  ⟨fun t => ofList n (packSeedWords r t), fun t t' h =>
+    packSeedWords_injective (ofList_injOn n (length_packSeedWords hr hfits t)
+      (length_packSeedWords hr hfits t') h)⟩
 
 @[simp]
 private theorem ofFn_packSeedEmb {imgLen : ℕ → ℕ} {d γ_core k n r : ℕ}
@@ -1021,6 +991,7 @@ private theorem entropy_fullGen_condSeedSet_ge (g : List Bool → List Bool) (im
     (r : ∀ k, Fin (k + 1)) {n k : ℕ}
     (hk : k = GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n)
     (hfits : coreSeedLen imgLen d γ_core k ≤ n)
+    (hlhl_pos : 1 ≤ lhlPrefixLen d k n)
     (hk_2d : 2 * (d * Nat.log 2 k) ≤ k)
     (hg_len : ∀ x : BitString k, (g (List.ofFn x)).length = imgLen k)
     (hS_eq : S k = regularityBucket
@@ -1079,7 +1050,7 @@ private theorem entropy_fullGen_condSeedSet_ge (g : List Bool → List Bool) (im
         ((unifCoreDist k (imgLen k) m1 m2 c2).bind packWord).map (ofList m_lhl) from
         (PMF.map_bind ..).symm,
       unifCoreDist_bind_pad_append, hlen, Cslib.BitString.uniformList_ofList]
-  refine (entropy_ge_of_dist_uniform_le D_lhl (by
+  refine (entropy_ge_of_dist_uniform_le hlhl_pos D_lhl (by
     rw [hreal_lhl, ← hunif_lhl]
     exact (PMF.dist_bind_le _ _ packLHL).trans hdist)).trans ?_
   have hmap : D_lhl = ((PMF.uniformOfFinset (condSeedSet imgLen d γ_core S r n)
@@ -1106,9 +1077,8 @@ private theorem computableInPolyTime_spliceMatrixWord {α : Type} {encode : α �
     (hh2 : ComputableInPolyTime h2 encode encBits)
     (hquery : ComputableInPolyTime query encode encBits) :
     ComputableInPolyTime
-      (fun a => spliceMatrixWord (k a) (idx a) (h2 a) (query a)) encode encBits :=
-  .bitsAppend (.bitsAppend (.bitsTakeWithInput hh2 (.unary_mul' hidx hk)) hquery)
-    (.bitsDropWithInput hh2 (.unary_mul' (.unary_add' hidx (.const 1)) hk))
+      (fun a => spliceMatrixWord (k a) (idx a) (h2 a) (query a)) encode encBits := by
+  realize_ppt [spliceMatrixWord]
 
 /-- Assemble the word challenge fed to the PRG distinguisher at hybrid step `idx = m2 + j`. -/
 private def wordChallenge (k m1 idx : ℕ) (pad h1 image h2 digest r_word z_tail query : List Bool) :
@@ -1132,10 +1102,8 @@ private theorem computableInPolyTime_wordChallenge {α : Type} {encode : α ↪ 
     (hquery : ComputableInPolyTime query encode encBits) :
     ComputableInPolyTime
       (fun a => wordChallenge (k a) (m1 a) (idx a) (pad a) (h1 a) (image a)
-        (h2 a) (digest a) (r_word a) (z_tail a) (query a)) encode encBits :=
-  .bitsAppend (.bitsAppend (.bitsAppend (.bitsAppend (.bitsAppend (.bitsAppend hpad hh1)
-    (LinearHash.computableInPolyTime_wordHash hm1 hh1 himage))
-    (computableInPolyTime_spliceMatrixWord hk hidx hh2 hquery)) hdigest) hr_word) hz_tail
+        (h2 a) (digest a) (r_word a) (z_tail a) (query a)) encode encBits := by
+  realize_ppt [wordChallenge]
 
 /-- Convert the saved-coin distinguisher into a signed parity predictor for row `idx` of `h2`. -/
 private def wordStepPredictor (evaluate : (ℕ × List Bool) → List Bool → Bool)
@@ -1173,17 +1141,7 @@ private theorem computableInPolyTime_wordStepPredictor {α : Type} {encode : α 
       (fun a => wordStepPredictor evaluate (n a) (k a) (m1 a) (idx a) (pad a) (h1 a)
         (image a) (h2 a) (digest a) (r_word a) (pol_word a) (z_tail a) (coins a) (query a))
       encode encBool := by
-  -- `fun_prop` takes seconds to find this composition through the case split.
-  have heval : ComputableInPolyTime
-      (fun a => evaluate (n a, wordChallenge (k a) (m1 a) (idx a) (pad a) (h1 a) (image a) (h2 a)
-        (digest a) (r_word a) (z_tail a) (query a)) (coins a)) encode encBool :=
-    hevaluate.comp' ((hn.prod (computableInPolyTime_wordChallenge hk hm1 hidx hpad hh1
-      himage hh2 hdigest hr_word hz_tail hquery)).prod hcoins)
-  have hr_bit : ComputableInPolyTime (fun a => (r_word a).headD false) encode encBool :=
-    (ComputableInPolyTime.headD false).comp' hr_word
-  exact ComputableInPolyTime.bool_xor.comp'
-    ((heval.ite hr_bit (ComputableInPolyTime.bool_not.comp' hr_bit)).prod
-      ((ComputableInPolyTime.headD (encA := encBool) false).comp' hpol_word))
+  realize_ppt [wordStepPredictor]
 
 /-- Coin budget for the PRG distinguisher on an output of length `n + γ * Nat.log 2 n` at
 security parameter `n`. -/
@@ -1235,8 +1193,7 @@ private theorem isPPTOn_innerGuessInverter {α : Type} {encode : α ↪ List Boo
     IsPPTOn encode encBits (fun a => innerGuessInverter g evaluate d γ_core deg
       (n a) (k a) (r_val a) (j a) (pad a) (h1 a) (image a)
       (r_word a) (pol_word a) (z_tail a) (coins a)) := by
-  unfold innerGuessInverter
-  fun_prop
+  realize_ppt [innerGuessInverter]
 
 /-- Sample the auxiliary hybrid randomness (`pad`, `h1`, `r_word`, `pol_word`, `z_tail`, `coins`)
 and invoke `innerGuessInverter`. -/
@@ -1273,8 +1230,7 @@ private theorem isPPTOn_stepAuxInverter {α : Type} {encode : α ↪ List Bool}
     (himage : ComputableInPolyTime image encode encBits) :
     IsPPTOn encode encBits (fun a => stepAuxInverter g imgLen evaluate d γ_core γ
       c_eval d_eval deg (k a) (r_val a) (n_offset a) (j a) (image a)) := by
-  unfold stepAuxInverter
-  fun_prop
+  realize_ppt [stepAuxInverter]
 
 /-- Complete uniform PPT inverter reducing conditional PRG distinguishing to inverting `g`:
 samples `r_val`, `n_offset`, and hybrid step `j` in dyadic ranges and runs `stepAuxInverter`. -/
@@ -1296,8 +1252,7 @@ private theorem isPPT_condInverter {g : List Bool → List Bool} {imgLen : ℕ �
       (encProd (encProd encUnary encBits) encBits) encBool)
     (d γ_core γ c_eval d_eval deg : ℕ) :
     IsPPT encBits (condInverter g imgLen evaluate d γ_core γ c_eval d_eval deg) := by
-  unfold condInverter
-  fun_prop
+  realize_ppt [condInverter]
 
 /-- Typed finite predictor matching `wordStepPredictor`. -/
 private def stepPredictor (evaluate : (ℕ × List Bool) → List Bool → Bool)
@@ -1329,10 +1284,8 @@ private theorem eval_innerGuessInverter {k imgLen_k : ℕ}
   have hmatrix : uniformList (h2Rows d γ_core k * k) =
       (PMF.uniformOfFintype (Fin (h2Rows d γ_core k) → BitString k)).map
         (fun rows => List.ofFn ((blocksEquiv (m := h2Rows d γ_core k) (k := k)).symm rows)) := by
-    rw [uniformList,
-      ← PMF.uniformOfFintype_map_equiv (blocksEquiv (m := h2Rows d γ_core k) (k := k)).symm,
-      PMF.map_comp]
-    rfl
+    rw [uniformList]
+    relabel_uniform (blocksEquiv (m := h2Rows d γ_core k) (k := k)).symm
   have hfunction : (fun bits : BitString k => g (List.ofFn bits)) =
       (List.ofFn : BitString imgLen_k → List Bool) ∘ f := funext hf
   have hdecode (predictor : List Bool → Bool) :
@@ -1911,10 +1864,10 @@ private theorem bind_fiberHybridAcceptDist_eq {k imgLen_k : ℕ}
                   z_tail) coins) ^^ pol := by
   have (x₀ : BitString k) : Nonempty {x : BitString k // f x = f x₀} := ⟨⟨x₀, rfl⟩⟩
   conv_rhs => rw [← bind_regularityBucket_fiber_eq f r hS]
-  simp only [fiberHybridAcceptDist, pmf_norm,
-    ← PMF.uniformOfFintype_map_equiv (blocksEquiv (m := h2Rows d γ_core k) (k := k))]
+  simp only [fiberHybridAcceptDist, pmf_norm]
   congr 1; funext x₀
-  pmf_swap with x pad h1 z_tail coins h2
+  pmf_swap with x pad h1 z_tail coins
+  relabel_uniform ← (blocksEquiv (m := h2Rows d γ_core k) (k := k)) with h2
   rw [x.property, Equiv.symm_apply_apply]
   rfl
 
@@ -2012,13 +1965,9 @@ private theorem bind_fiberHybridAcceptDist_top_eq (g : List Bool → List Bool) 
 
 private theorem pow_le_two_pow_two_mul_log (B : ℕ) {k : ℕ} (hk : 2 ≤ k) :
     k ^ B ≤ 2 ^ (2 * B * Nat.log 2 k) := by
-  have hlog : 1 ≤ Nat.log 2 k := Nat.le_log_of_pow_le Nat.one_lt_two hk
-  have hk_le : k ≤ 2 ^ (2 * Nat.log 2 k) :=
-    (Nat.lt_pow_succ_log_self Nat.one_lt_two k).le.trans
-      (Nat.pow_le_pow_right Nat.zero_lt_two (by omega))
-  calc
-    k ^ B ≤ (2 ^ (2 * Nat.log 2 k)) ^ B := Nat.pow_le_pow_left hk_le B
-    _ = 2 ^ (2 * B * Nat.log 2 k) := by rw [← pow_mul]; ring_nf
+  have hlog : 1 ≤ Nat.log 2 k := by nat_log
+  have : (Nat.log 2 k + 1) * B ≤ 2 * B * Nat.log 2 k := by nlinarith
+  nat_log
 
 private theorem log_le_two_mul_log_of_le_pow {E k n : ℕ} (hk : 2 ≤ k) (hn : n ≤ k ^ E) :
     Nat.log 2 n ≤ 2 * E * Nat.log 2 k := by
@@ -2118,7 +2067,7 @@ private theorem dist_condSeedSet_uniform_le (g : List Bool → List Bool) (imgLe
       fun y => ProbComp.eval (adversary n y)) = P₂ :=
     heval_eq (PMF.uniformOfFintype (BitString (n + γ * Nat.log 2 n))) List.ofFn
       fun _ => List.length_ofFn
-  rw [hreal, hideal, Game.advantage_eq_nndist, coe_nndist]
+  rw [hreal, hideal, Game.advantage_eq_nnDist, coe_nnDist]
   refine dist_bool_le_of_xor_sub_le P₁ P₂ _ fun pol => ?_
   have hP₁ : P₁.map (· ^^ pol) =
       (PMF.uniformOfFinset (regularityBucket f (r k)) hS_reg).bind fun x₀ =>
@@ -2202,12 +2151,11 @@ private theorem sqrt_lhl_err_le {E δ k n : ℕ} (hk : 8 ≤ k) (hn_pos : 1 ≤ 
       1 / (4 * (n : ℝ) ^ (δ + 2)) := by
   intro d
   have hk_sq : 8 * k ≤ k ^ 2 := by rw [sq]; exact Nat.mul_le_mul_right k hk
-  have hnat : 2 * (k + 1) * (16 * n ^ (2 * δ + 4)) ≤ 2 ^ (d * Nat.log 2 k) := calc
-    2 * (k + 1) * (16 * n ^ (2 * δ + 4))
-      ≤ k ^ 2 * (k ^ 2 * (k ^ E) ^ (2 * δ + 4)) := by gcongr <;> omega
-    _ = k ^ (E * (2 * δ + 4) + 4) := by rw [← pow_mul]; simp only [pow_add]; ring
-    _ ≤ 2 ^ (d * Nat.log 2 k) := by
-        simpa only [d, mul_assoc] using pow_le_two_pow_two_mul_log _ (by omega : 2 ≤ k)
+  have hnat : 2 * (k + 1) * (16 * n ^ (2 * δ + 4)) ≤ 2 ^ (d * Nat.log 2 k) := by
+    have : 2 * (k + 1) ≤ k ^ 2 := by omega
+    have : 16 ≤ k ^ 2 := by omega
+    have : 2 * (k + 1) * (16 * n ^ (2 * δ + 4)) ≤ k ^ (E * (2 * δ + 4) + 4) := by nat_log
+    exact this.trans (by simpa only [d, mul_assoc] using pow_le_two_pow_two_mul_log _ (by omega))
   have hn_rpos : (0 : ℝ) < n := Nat.cast_pos.mpr hn_pos
   refine (Real.sqrt_le_sqrt ?_).trans_eq (Real.sqrt_sq (by positivity))
   rw [div_pow, one_pow, div_le_div_iff₀ (by positivity) (by positivity), one_mul,
@@ -2219,14 +2167,13 @@ private theorem gl_err_le {E δ k n m : ℕ} (hk : 8 ≤ k) (hn_pos : 1 ≤ n) (
     let deg := E * (δ + 2) + 2
     (m : ℝ) / (2 * (GoldreichLevin.precision deg k : ℝ)) ≤ 1 / (4 * (n : ℝ) ^ δ) := by
   intro deg
-  have hnat : 4 * n ^ δ * m ≤ 2 * GoldreichLevin.precision deg k := calc
-    4 * n ^ δ * m ≤ 4 * n ^ δ * n ^ 2 := by gcongr
-    _ = 4 * n ^ (δ + 2) := by rw [pow_add]; ring
-    _ ≤ k ^ 2 * (k ^ E) ^ (δ + 2) := by
-        gcongr; exact (by omega : 4 ≤ k).trans (Nat.le_self_pow two_ne_zero k)
-    _ = k ^ deg := by rw [← pow_mul]; dsimp [deg]; rw [pow_add]; ring
-    _ ≤ 2 * (k + 1) ^ deg :=
-        (Nat.pow_le_pow_left (by omega) _).trans (Nat.le_mul_of_pos_left _ two_pos)
+  have hnat : 4 * n ^ δ * m ≤ 2 * GoldreichLevin.precision deg k := by
+    have : 4 ≤ k ^ 2 := (by omega : 4 ≤ k).trans (Nat.le_self_pow two_ne_zero k)
+    have : E * (δ + 2) = E * δ + E * 2 := Nat.mul_add E δ 2
+    have : 4 * n ^ δ * m ≤ k ^ deg := by
+      dsimp only [deg]
+      nat_log
+    exact this.trans ((Nat.pow_le_pow_left (by omega) _).trans (Nat.le_mul_of_pos_left _ two_pos))
   have hn_rpos : (0 : ℝ) < n := Nat.cast_pos.mpr hn_pos
   have := GoldreichLevin.precision_pos deg k
   rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul, mul_comm]
@@ -2247,36 +2194,31 @@ private theorem inv_term_le {E δ d γ_core k n m cs_succ : ℕ} {succProb : ℝ
       2 * (d * Nat.log 2 k) + γ_core * Nat.log 2 k + Nat.log 2 k by ring]
     unfold mMax at hm
     omega
-  have h1 : 2 ^ (m + 1) ≤ k ^ (2 * d + γ_core + 2) := calc
-    2 ^ (m + 1) ≤ 2 ^ ((2 * d + γ_core + 1) * Nat.log 2 k + 2) :=
-      Nat.pow_le_pow_right Nat.zero_lt_two (by omega)
-    _ = 4 * 2 ^ ((2 * d + γ_core + 1) * Nat.log 2 k) := by rw [pow_add]; ring
-    _ ≤ k * k ^ (2 * d + γ_core + 1) :=
-      Nat.mul_le_mul (by omega) (two_pow_mul_log_le_pow _ (by omega))
-    _ = k ^ (2 * d + γ_core + 2) := (pow_succ' k _).symm
-  have h2 : dyadicSize m ≤ k ^ 3 := calc
-    dyadicSize m ≤ 2 * (m + 1) := dyadicSize_le m
-    _ ≤ 2 * ((2 * d + γ_core + 2) * k) := by
-        have := Nat.mul_le_mul_left (2 * d + γ_core + 1) (Nat.log_le_self 2 k)
-        have : (2 * d + γ_core + 2) * k = (2 * d + γ_core + 1) * k + k := by ring
-        omega
-    _ ≤ k * (k * k) := by gcongr <;> omega
-    _ = k ^ 3 := by ring
-  have h3 : dyadicSize cs_succ ≤ k ^ (E + 1) := calc
-    dyadicSize cs_succ ≤ 2 * (cs_succ + 1) := dyadicSize_le cs_succ
-    _ ≤ 4 * k ^ E := by have := Nat.one_le_pow E k (by omega); omega
-    _ ≤ k * k ^ E := Nat.mul_le_mul_right _ (by omega)
-    _ = k ^ (E + 1) := (pow_succ' k E).symm
+  have h1 : 2 ^ (m + 1) ≤ k ^ (2 * d + γ_core + 2) := by
+    have : 2 ^ (m + 1) ≤ 4 * 2 ^ ((2 * d + γ_core + 1) * Nat.log 2 k) := by nat_log
+    have := two_pow_mul_log_le_pow (2 * d + γ_core + 1) (by omega : 0 < k)
+    nat_log
+  have h2 : dyadicSize m ≤ k ^ 3 := by
+    have := dyadicSize_le m
+    have := Nat.mul_le_mul_left (2 * d + γ_core + 1) (Nat.log_le_self 2 k)
+    have : dyadicSize m ≤ k * k * k := by nlinarith
+    nat_log
+  have h3 : dyadicSize cs_succ ≤ k ^ (E + 1) := by
+    have := dyadicSize_le cs_succ
+    have := Nat.one_le_pow E k (by omega)
+    have : dyadicSize cs_succ ≤ 4 * k ^ E := by omega
+    nat_log
   have h4 : dyadicSize (k + 1) ≤ k ^ 2 := (dyadicSize_le _).trans (by omega)
   let P_nat := 2 ^ (m + 1) * dyadicSize m * dyadicSize cs_succ * dyadicSize (k + 1) * (k + 1)
-  have hprod_nat : P_nat * (4 * n ^ δ) ≤ (k + 1) ^ D_inv := calc
-    P_nat * (4 * n ^ δ)
-      = 2 ^ (m + 1) * dyadicSize m * dyadicSize cs_succ * dyadicSize (k + 1) *
-          (4 * (k + 1)) * n ^ δ := by dsimp [P_nat]; ring
-    _ ≤ k ^ (2 * d + γ_core + 2) * k ^ 3 * k ^ (E + 1) * k ^ 2 * k ^ 2 * (k ^ E) ^ δ := by
-        gcongr; omega
-    _ = k ^ D_inv := by rw [← pow_mul]; simp only [D_inv, pow_add]
-    _ ≤ (k + 1) ^ D_inv := Nat.pow_le_pow_left (by omega) D_inv
+  have hprod_nat : P_nat * (4 * n ^ δ) ≤ (k + 1) ^ D_inv := by
+    have : 4 * (k + 1) ≤ k ^ 2 := by omega
+    have hP : P_nat * (4 * n ^ δ) ≤ k ^ D_inv := by
+      rw [show P_nat * (4 * n ^ δ) =
+        2 ^ (m + 1) * dyadicSize m * dyadicSize cs_succ * dyadicSize (k + 1) *
+          (4 * (k + 1)) * n ^ δ by dsimp [P_nat]; ring]
+      dsimp only [D_inv]
+      nat_log
+    exact hP.trans (Nat.pow_le_pow_left (by omega) D_inv)
   calc (1 / 2) * (2 : ℝ) ^ (m + 1) * (dyadicSize m : ℝ) * (dyadicSize cs_succ : ℝ) *
         (dyadicSize (k + 1) : ℝ) * (k + 1 : ℝ) * succProb
       = (1 / 2) * (P_nat : ℝ) * succProb := by dsimp [P_nat]; push_cast; ring
@@ -2418,7 +2360,7 @@ private theorem fullGen_condSeedSet_entropy_ge
           exact_mod_cast ((Nat.pow_le_pow_left hlhl_le_n 2).trans
             (Nat.pow_le_pow_right hn_pos (Nat.le_add_left 2 δ))).trans (by omega :
               n ^ (δ + 2) ≤ 4 * n ^ (δ + 2))
-  have hent := entropy_fullGen_condSeedSet_ge g imgLen d γ_core γ S hS r rfl hfits hk_2d
+  have hent := entropy_fullGen_condSeedSet_ge g imgLen d γ_core γ S hS r rfl hfits hlhl_pos hk_2d
     (fun x => by simp only [himgLen, List.length_ofFn]) (hS_eq k) hdist_core
   have hlog_kn := Nat.log_mono_right (b := 2) hk_lt_n.le
   refine le_trans ?_ hent

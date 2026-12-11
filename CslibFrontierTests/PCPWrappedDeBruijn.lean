@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-meta import CslibFrontier.Computability.PCP.WrappedDeBruijn
+meta import CslibFrontier.Computability.PCP.WrappedDeBruijnColoring
 
 /-! Boundary checks for wrapped de Bruijn clock selection, vertex packing and affine shifts. -/
 
@@ -21,6 +21,17 @@ set_option linter.hashCommand false in
 set_option linter.hashCommand false in
 #guard wrappedDeBruijnTargetCode 0 == 0 && wrappedDeBruijnTargetCode 4 == 11
 
+-- The verifier threshold is 200 here, so the next field has 256 elements.
+set_option linter.hashCommand false in
+#guard wrappedDeBruijnVerifierFieldCode 1 1 2 == 283 &&
+  wrappedDeBruijnVerifierFieldCode 1 1 1 == 0
+
+-- The coefficient word drops the degree-eight bit of code 283 and retains its low bit.
+set_option linter.hashCommand false in
+#guard wrappedDeBruijnVerifierModulusTail 1 1 2 ==
+    [true, true, false, true, true, false, false, false] &&
+  wrappedDeBruijnVerifierModulusTail 1 1 1 == []
+
 -- In the four-layer clock, X² reduces to X + 1. The same payload follows both layer words.
 set_option linter.hashCommand false in
 #guard wrappedDeBruijnVertexWord [true, true] 0 [false, true] == [false, false, false, true] &&
@@ -30,6 +41,21 @@ set_option linter.hashCommand false in
 set_option linter.hashCommand false in
 #guard wrappedDeBruijnLayerIndex? [true, true] 3 [true, true, false, true] == some 3 &&
   wrappedDeBruijnLayerIndex? [true, true] 3 [true] == none
+
+-- Layer three and payload two select the third entry in the fourth row. Short rows reject.
+set_option linter.hashCommand false in
+#guard wrappedDeBruijnConstraint? [[], [], [], [4, 7, 9]] [true, true] 3
+    [true, true, false, true] == some 9 &&
+  wrappedDeBruijnConstraint? [[], [], [], [4, 7]] [true, true] 3
+    [true, true, false, true] == none
+
+-- Tabulation preserves the layer and payload orders and gives one column at width zero.
+set_option linter.hashCommand false in
+#guard wrappedDeBruijnConstraint?
+    (wrappedDeBruijnConstraintTable 4 2 fun layer word =>
+      10 * layer + (if word[1]? == some true then 2 else 1))
+    [true, true] 3 [true, true, false, true] == some 32 &&
+  wrappedDeBruijnConstraintTable 2 0 (fun layer word => layer + word.length) == [[0], [1]]
 
 -- The second bit alone selects the modulus. All four bits exercise the two cancellations.
 set_option linter.hashCommand false in
@@ -44,6 +70,11 @@ set_option linter.hashCommand false in
     [false, true, true, false] &&
   wrappedDeBruijnCorrectionBits 2 3 3 [true, true, false, false] true ==
     [true, true, true, false]
+
+-- The zero and one successors use different slots, including on the wrap to layer zero.
+set_option linter.hashCommand false in
+#guard List.ofFn (wrappedDeBruijnLocalQueryIndices 2 3 2 [false, true, true, false]) == [0, 4, 8] &&
+  List.ofFn (wrappedDeBruijnLocalQueryIndices 2 3 3 [true, true, false, true]) == [0, 17, 13]
 
 -- The packed successor agrees on an ordinary transition and on the transition to layer zero.
 set_option linter.hashCommand false in

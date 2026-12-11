@@ -11,7 +11,6 @@ public import CslibFrontier.MachineLearning.OnlineLearning.LowerBounds
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeWeights
 public import Mathlib.Data.Nat.Log
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -88,7 +87,9 @@ private theorem epoch_start_le (t : ℕ) : 2 ^ Nat.log 2 (t + 1) - 1 ≤ t := by
   have h := Nat.pow_log_le_self 2 (by omega : t + 1 ≠ 0)
   omega
 
-private theorem epoch_log_eq {k r : ℕ} (hr : r < 2 ^ k) :
+omit [Fintype ι] in
+/-- For an in-epoch offset `r < 2 ^ k`, round `2 ^ k - 1 + r` lies in epoch `k`. -/
+theorem epoch_log_eq {k r : ℕ} (hr : r < 2 ^ k) :
     Nat.log 2 ((2 ^ k - 1 + r) + 1) = k := by
   have hpos : 1 ≤ 2 ^ k := Nat.one_le_two_pow
   have h1 : 2 ^ k ≤ (2 ^ k - 1 + r) + 1 := by omega
@@ -170,7 +171,9 @@ private theorem doublingPlay_epoch_prefix_le {H : ℕ → (ℕ → ι → ℝ) �
   rw [hsplit_lhs, hsplit_rhs] at hbd
   exact hbd
 
-private theorem sum_sqrt_two_pow_le (K : ℕ) :
+omit [Fintype ι] in
+/-- Geometric-series bound for doubling epochs: `∑ k ≤ K, √(2 ^ k) ≤ (2 + √2) * √(2 ^ K)`. -/
+theorem sum_sqrt_two_pow_le (K : ℕ) :
     ∑ k ∈ range (K + 1), √((2 ^ k : ℕ) : ℝ) ≤ (2 + √2) * √((2 ^ K : ℕ) : ℝ) := by
   induction K with
   | zero =>
@@ -189,7 +192,9 @@ private theorem sum_sqrt_two_pow_le (K : ℕ) :
         _ = (2 + √2) * √((2 ^ (K + 1) : ℕ) : ℝ) := by rw [hstep]; ring
     linarith
 
-private theorem sum_range_epoch_decomp (f : ℕ → ℝ) (K : ℕ) :
+omit [Fintype ι] in
+/-- Decomposing a sum over `[0, 2 ^ K - 1)` into completed geometric epochs `k = 0, …, K - 1`. -/
+theorem sum_range_epoch_decomp {M : Type*} [AddCommMonoid M] (f : ℕ → M) (K : ℕ) :
     ∑ t ∈ range (2 ^ K - 1), f t =
       ∑ k ∈ range K, ∑ s ∈ range (2 ^ k), f (2 ^ k - 1 + s) := by
   induction K with

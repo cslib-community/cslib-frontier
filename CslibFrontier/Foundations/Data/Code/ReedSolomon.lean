@@ -13,7 +13,11 @@ public import Mathlib.Algebra.Polynomial.OfFn
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Lagrange
 public import Mathlib.RingTheory.Polynomial.Basic
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Code.Linear
+import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.LinearAlgebra.Dimension.Constructions
 
 /-!
@@ -57,6 +61,9 @@ Reed–Solomon codes meet the Singleton bound `Cslib.Code.finrank_add_le_card_ad
   codewords have weight at least `n - k + 1`.
 * `Cslib.Code.minDist_reedSolomon`: the minimum distance is `n - k + 1`.
 * `Cslib.Code.eq_of_hammingDist_le_reedSolomon`: unique decoding within radius `2 * e + k ≤ n`.
+* `Cslib.Code.mem_reedSolomon_of_close_mul_eval`: a nearby codeword satisfies a lower degree
+  cutoff when the received word and its coordinatewise polynomial multiple are both close to
+  the larger code.
 * `Cslib.Code.finrank_reedSolomon`: with distinct points and `k ≤ n`, the dimension is `k`.
 
 ## References
@@ -96,6 +103,18 @@ theorem mem_reedSolomon {w : ι → F} :
 theorem eval_mem_reedSolomon (α : ι → F) {p : F[X]} (hp : p.degree < k) :
     (fun i => p.eval (α i)) ∈ reedSolomon α k :=
   mem_reedSolomon.2 ⟨p, hp, rfl⟩
+
+/-- Multiplying a codeword at the reduced cutoff `k - g.natDegree` by the evaluations of
+`g` gives a codeword at cutoff `k`. -/
+theorem mul_eval_mem_reedSolomon {g : F[X]} {word : ι → F}
+    (hword : word ∈ reedSolomon α (k - g.natDegree)) :
+    (fun i => g.eval (α i) * word i) ∈ reedSolomon α k := by
+  obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.mp hword
+  by_cases hp0 : p = 0
+  · simpa only [hp0, eval_zero, mul_zero, Pi.zero_def] using zero_mem (reedSolomon α k)
+  have hpn := (natDegree_lt_iff_degree_lt hp0).mpr hp
+  have hdeg : (g * p).degree < k := by nat_degree
+  simpa only [eval_mul] using eval_mem_reedSolomon α hdeg
 
 /-- The linear **Reed–Solomon evaluation encoder** mapping a coefficient vector `msg : Fin k → F`
 to the codeword `i ↦ (∑ j : Fin k, msg j * (α i) ^ (j : ℕ))` in `reedSolomon α k`, formed by
@@ -177,11 +196,8 @@ variable [Fintype ι] [DecidableEq F]
 
 /-- A nonzero polynomial vanishes at no more of the distinct points `α i` than its degree. -/
 theorem card_filter_eval_eq_zero_le (hα : Function.Injective α) {p : F[X]} (hp : p ≠ 0) :
-    #{i | p.eval (α i) = 0} ≤ p.natDegree := by
-  rw [← card_image_of_injective _ hα]
-  refine card_le_degree_of_subset_roots fun a ha => ?_
-  obtain ⟨i, hi, rfl⟩ := mem_image.1 ha
-  exact (mem_roots hp).2 (mem_filter.1 hi).2
+    #{i | p.eval (α i) = 0} ≤ p.natDegree :=
+  Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hp hα.injOn fun _ hi => (mem_filter.1 hi).2
 
 /-- Two distinct polynomials of `natDegree` at most `d` agree at no more than `d` of the distinct
 points `α i`. -/
@@ -192,8 +208,7 @@ theorem card_filter_eval_eq_eval_le (hα : Function.Injective α) {d : ℕ} {P Q
     congr 1
     ext
     simp [sub_eq_zero]
-  exact hsub ▸ (card_filter_eval_eq_zero_le hα (sub_ne_zero.2 hne)).trans
-    ((natDegree_sub_le P Q).trans (max_le hP hQ))
+  exact hsub ▸ (card_filter_eval_eq_zero_le hα (sub_ne_zero.2 hne)).trans (by nat_degree)
 
 /-- With distinct points, a nonzero codeword of the Reed–Solomon code with degree bound `k` has
 weight at least `n - k + 1`. -/
@@ -232,9 +247,7 @@ theorem minDist_reedSolomon (hα : Function.Injective α) (hk : 1 ≤ k)
   have hnorm : hammingNorm (fun i => (Lagrange.nodal S α).eval (α i)) = Fintype.card ι - k + 1 := by
     have hne : ({i | (Lagrange.nodal S α).eval (α i) ≠ 0} : Finset ι) = univ \ S := by
       ext i
-      exact ⟨fun h => mem_sdiff.2 ⟨mem_univ _, fun hi => (mem_filter.1 h).2
-        (Lagrange.eval_nodal_at_node hi)⟩, fun hi => mem_filter.2 ⟨mem_univ _,
-        Lagrange.eval_nodal_not_at_node fun _ hj h => (mem_sdiff.1 hi).2 (hα h ▸ hj)⟩⟩
+      simp [Lagrange.eval_nodal_eq_zero_iff, hα.eq_iff]
     rw [hammingNorm, hne, card_univ_sdiff, hS]
     omega
   calc minDist (reedSolomon α k : Set (ι → F))
@@ -253,6 +266,44 @@ theorem eq_of_hammingDist_le_reedSolomon (hα : Function.Injective α) {e : ℕ}
     (lt_of_lt_of_le (by exact_mod_cast (by omega : 2 * e < Fintype.card ι - k + 1))
       (le_minDist_reedSolomon hα k))
     hc₁ hc₂ (by rwa [hammingDist_comm]) (by rwa [hammingDist_comm])
+
+/-- Let `w` and its coordinatewise multiple by a polynomial `g` be close to codewords
+`u` and `v` below cutoff `k`. If their combined Hamming error is at most the block length
+minus `k + g.natDegree`, then `u` is already below cutoff `k - g.natDegree`. The multiplier
+may vanish at evaluation points.
+
+This is the algebraic step from the proof of Proposition 6.14 of [BenSassonSudan2008], §6.5,
+pp. 594–595. For the paper's inclusive bounds `d' < d`, take `k = d + 1` and `g = X ^ (d - d')`.
+The bound here counts absolute symbol errors and admits any polynomial multiplier. -/
+theorem mem_reedSolomon_of_close_mul_eval (hα : Function.Injective α) {g : F[X]}
+    {w u v : ι → F} (hu : u ∈ reedSolomon α k) (hv : v ∈ reedSolomon α k)
+    (hsize : hammingDist w u + hammingDist (fun i => g.eval (α i) * w i) v +
+      (k + g.natDegree) ≤ Fintype.card ι) :
+    u ∈ reedSolomon α (k - g.natDegree) := by
+  by_cases hg : g = 0
+  · simpa only [hg, natDegree_zero, Nat.sub_zero] using hu
+  obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.mp hu
+  obtain ⟨q, hq, rfl⟩ := mem_reedSolomon.mp hv
+  by_cases hp0 : p = 0
+  · exact eval_mem_reedSolomon α (by simp [hp0])
+  let agree := Finset.univ.filter fun i => (g * p).eval (α i) = q.eval (α i)
+  have hdist : hammingDist (fun i => (g * p).eval (α i)) (fun i => q.eval (α i)) ≤
+      hammingDist w (fun i => p.eval (α i)) +
+        hammingDist (fun i => g.eval (α i) * w i) (fun i => q.eval (α i)) := by
+    simp only [eval_mul]
+    exact (hammingDist_triangle_left _ _ (fun i => g.eval (α i) * w i)).trans
+      (Nat.add_le_add_right (hammingDist_comp_le_hammingDist fun i z => g.eval (α i) * z) _)
+  have hcard := card_filter_eq_add_hammingDist
+    (fun i => (g * p).eval (α i)) (fun i => q.eval (α i))
+  change agree.card + _ = _ at hcard
+  have hagree : k + g.natDegree ≤ agree.card := by omega
+  have hpn := (natDegree_lt_iff_degree_lt hp0).mpr hp
+  have heq : g * p = q := eq_of_degrees_lt_of_eval_index_eq agree hα.injOn (by nat_degree)
+    (by nat_degree) (fun i hi => (Finset.mem_filter.mp hi).2)
+  have hqNat := (natDegree_lt_iff_degree_lt (heq ▸ mul_ne_zero hg hp0)).mpr hq
+  have hdeg := natDegree_mul hg hp0
+  rw [heq] at hdeg
+  exact eval_mem_reedSolomon α ((natDegree_lt_iff_degree_lt hp0).mp (by omega))
 
 omit [DecidableEq F] in
 /-- With distinct points, the Reed–Solomon code with degree bound `k ≤ n` has dimension `k`. -/

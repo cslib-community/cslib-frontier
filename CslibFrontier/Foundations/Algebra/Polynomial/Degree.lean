@@ -9,17 +9,27 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Degree.Defs
+import Mathlib.Algebra.Polynomial.Degree.Monomial
+import Mathlib.Algebra.Polynomial.Degree.Operations
 
 /-!
 # Polynomial degree bounds
 
 A strict degree cutoff for one factor and a weak cutoff for the other give a
 strict cutoff for the product (`Polynomial.degree_mul_lt_add_of_lt_of_le`).
+A strict cutoff on `degree` also bounds `natDegree` by its predecessor, including
+for the zero polynomial (`Polynomial.natDegree_le_pred_of_degree_lt`).
 -/
 
 public section
 
 namespace Polynomial
+
+/-- A polynomial below the strict cutoff `d` has natural degree at most `d - 1`,
+including when the polynomial is zero and `d = 0`. -/
+theorem natDegree_le_pred_of_degree_lt {R : Type*} [Semiring R] {p : R[X]} {d : ℕ}
+    (h : p.degree < d) : p.natDegree ≤ d - 1 :=
+  natDegree_le_pred (natDegree_le_of_degree_le h.le) (coeff_eq_zero_of_degree_lt h)
 
 /-- If the first factor has degree below `a` and the second has degree at most `b`,
 their product has degree below `a + b`. -/

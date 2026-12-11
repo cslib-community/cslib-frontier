@@ -11,10 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.Normalize
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
-import CslibFrontier.Foundations.Quantum.DensityMatrix.PurificationOverlap
-import Mathlib.Analysis.Matrix.PosDef
-import Mathlib.Analysis.Matrix.Spectrum
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Gentle Measurement Lemma and Quantum Union Bound
@@ -98,19 +97,6 @@ private theorem trace_eq_sum_eigenvalues_re {H : Matrix ι ι ℂ} (hH : H.IsHer
     H.trace.re = ∑ i : ι, hH.eigenvalues i := by
   simpa [Complex.re_sum] using congrArg Complex.re hH.trace_eq_sum_eigenvalues
 
-private theorem trace_mul_self_eq_sum_eigenvalues_sq {H : Matrix ι ι ℂ} (hH : H.IsHermitian) :
-    (H * H).trace.re = ∑ i : ι, (hH.eigenvalues i) ^ 2 := by
-  let U := star hH.eigenvectorUnitary
-  let D : Matrix ι ι ℂ := diagonal fun i => (hH.eigenvalues i : ℂ)
-  have hUD : Unitary.conjStarAlgAut ℂ _ U H = D := hH.conjStarAlgAut_star_eigenvectorUnitary
-  have htr : (H * H).trace = (D * D).trace := by
-    rw [← hUD, ← map_mul]
-    exact (trace_conjStarAlgAut U (H * H)).symm
-  rw [htr, diagonal_mul_diagonal, trace_diagonal, Complex.re_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  norm_cast
-  ring
-
 private theorem traceNorm_of_posSemidef {A : Matrix ι ι ℂ} (hA : A.PosSemidef) :
     A.traceNorm = A.trace.re := by
   rw [hA.isHermitian.traceNorm_eq_sum_abs_eigenvalues, trace_eq_sum_eigenvalues_re hA.isHermitian]
@@ -121,97 +107,29 @@ private theorem traceNorm_pureState (u : EuclideanSpace ℂ ι) :
   rw [traceNorm_of_posSemidef (posSemidef_pureState u), trace_pureState]
   norm_cast
 
-private theorem spectral_diag_sub (U : Matrix ι ι ℂ) (d₁ d₂ : ι → ℝ) :
-    U * diagonal (fun i => (d₁ i : ℂ)) * Uᴴ - U * diagonal (fun i => (d₂ i : ℂ)) * Uᴴ =
-      U * diagonal (fun i => ((d₁ i - d₂ i : ℝ) : ℂ)) * Uᴴ := by
-  rw [← sub_mul, ← mul_sub]
-  congr 2
-  ext a b
-  by_cases hab : a = b <;> simp [hab]
-
-private theorem cfc_sqrt_spectral {A : Matrix ι ι ℂ} (hA : A.PosSemidef) :
-    let U : Matrix ι ι ℂ := (hA.isHermitian.eigenvectorUnitary : Matrix ι ι ℂ)
-    CFC.sqrt A = U * diagonal (fun i => (Real.sqrt (hA.isHermitian.eigenvalues i) : ℂ)) * Uᴴ := by
-  intro U
-  let D : Matrix ι ι ℂ := diagonal (fun i => (Real.sqrt (hA.isHermitian.eigenvalues i) : ℂ))
-  have hUU : Uᴴ * U = 1 := Unitary.coe_star_mul_self hA.isHermitian.eigenvectorUnitary
-  have hD_pos : D.PosSemidef := by
-    rw [posSemidef_diagonal_iff]
-    intro i
-    exact_mod_cast Real.sqrt_nonneg (hA.isHermitian.eigenvalues i)
-  have hsq : (U * D * Uᴴ) * (U * D * Uᴴ) = A := by
-    have hDD : D * D = diagonal (fun i => (hA.isHermitian.eigenvalues i : ℂ)) := by
-      rw [diagonal_mul_diagonal]
-      congr 1; ext i
-      exact_mod_cast Real.mul_self_sqrt (hA.eigenvalues_nonneg i)
-    calc (U * D * Uᴴ) * (U * D * Uᴴ)
-        = U * D * (Uᴴ * U) * D * Uᴴ := by simp only [Matrix.mul_assoc]
-      _ = U * (D * D) * Uᴴ := by rw [hUU, Matrix.mul_one]; simp only [Matrix.mul_assoc]
-      _ = U * diagonal (fun i => (hA.isHermitian.eigenvalues i : ℂ)) * Uᴴ := by rw [hDD]
-      _ = A := hA.isHermitian.spectral_theorem.symm
-  exact CFC.sqrt_unique hsq (hD_pos.mul_mul_conjTranspose_same U).nonneg
-
-private theorem eigenvalues_le_one_of_sub_posSemidef {Λ : Matrix ι ι ℂ}
-    (hΛ : Λ.PosSemidef) (hΛ1 : (1 - Λ).PosSemidef) (i : ι) :
-    hΛ.isHermitian.eigenvalues i ≤ 1 := by
-  let U : Matrix ι ι ℂ := (hΛ.isHermitian.eigenvectorUnitary : Matrix ι ι ℂ)
-  have hUU : Uᴴ * U = 1 := Unitary.coe_star_mul_self hΛ.isHermitian.eigenvectorUnitary
-  have hconj : (Uᴴ * (1 - Λ) * U).PosSemidef := hΛ1.conjTranspose_mul_mul_same U
-  have hUD : Uᴴ * Λ * U = diagonal (fun j => (hΛ.isHermitian.eigenvalues j : ℂ)) := by
-    conv_lhs => rw [hΛ.isHermitian.spectral_theorem]
-    calc Uᴴ * (U * diagonal (fun j => (hΛ.isHermitian.eigenvalues j : ℂ)) * Uᴴ) * U
-        = (Uᴴ * U) * diagonal (fun j => (hΛ.isHermitian.eigenvalues j : ℂ)) * (Uᴴ * U) := by
-          simp only [Matrix.mul_assoc]
-      _ = diagonal (fun j => (hΛ.isHermitian.eigenvalues j : ℂ)) := by
-          rw [hUU, Matrix.one_mul, Matrix.mul_one]
-  have hdiag : Uᴴ * (1 - Λ) * U =
-      diagonal (fun j => ((1 - hΛ.isHermitian.eigenvalues j : ℝ) : ℂ)) := by
-    rw [mul_sub, sub_mul, Matrix.mul_one, hUU, hUD]
-    ext a b; by_cases hab : a = b <;> simp [hab]
-  rw [hdiag, posSemidef_diagonal_iff] at hconj
-  exact sub_nonneg.mp (by exact_mod_cast hconj i)
-
 private theorem posSemidef_one_sub_sqrt {Λ : Matrix ι ι ℂ}
     (hΛ : Λ.PosSemidef) (hΛ1 : (1 - Λ).PosSemidef) :
     (1 - CFC.sqrt Λ).PosSemidef := by
-  let U : Matrix ι ι ℂ := (hΛ.isHermitian.eigenvectorUnitary : Matrix ι ι ℂ)
-  have h1 : (1 : Matrix ι ι ℂ) = U * diagonal (fun _ => ((1 : ℝ) : ℂ)) * Uᴴ := by
-    rw [show (diagonal fun _ : ι => ((1 : ℝ) : ℂ)) = 1 by
-      ext a b; by_cases h : a = b <;> simp [Matrix.one_apply, h], Matrix.mul_one]
-    exact (Unitary.coe_mul_star_self hΛ.isHermitian.eigenvectorUnitary).symm
-  rw [h1, cfc_sqrt_spectral hΛ, spectral_diag_sub]
-  refine PosSemidef.mul_mul_conjTranspose_same ?_ U
-  rw [posSemidef_diagonal_iff]
-  intro i
-  have hle : Real.sqrt (hΛ.isHermitian.eigenvalues i) ≤ 1 :=
-    (Real.sqrt_le_sqrt (eigenvalues_le_one_of_sub_posSemidef hΛ hΛ1 i)).trans_eq Real.sqrt_one
-  exact_mod_cast sub_nonneg.mpr hle
+  rw [← Matrix.le_iff, CFC.sqrt_eq_real_sqrt Λ hΛ.nonneg, cfcₙ_eq_cfc (hf0 := Real.sqrt_zero),
+    ← cfc_const_one ℝ Λ (ha := hΛ.isHermitian.isSelfAdjoint)]
+  refine hΛ.isHermitian.cfc_le_cfc_iff.mpr fun i => ?_
+  have hle : hΛ.isHermitian.eigenvalues i ≤ 1 :=
+    hΛ.isHermitian.le_smul_one_iff_eigenvalues_le.mp
+      (by simpa [one_smul, Matrix.le_iff] using hΛ1) i
+  exact (Real.sqrt_le_sqrt hle).trans_eq Real.sqrt_one
 
 private theorem posSemidef_sqrt_sub_self {Λ : Matrix ι ι ℂ}
     (hΛ : Λ.PosSemidef) (hΛ1 : (1 - Λ).PosSemidef) :
     (CFC.sqrt Λ - Λ).PosSemidef := by
-  let U : Matrix ι ι ℂ := (hΛ.isHermitian.eigenvectorUnitary : Matrix ι ι ℂ)
-  have hspec : Λ = U * diagonal (fun i => (hΛ.isHermitian.eigenvalues i : ℂ)) * Uᴴ :=
-    hΛ.isHermitian.spectral_theorem
-  have heq : CFC.sqrt Λ - Λ = U * diagonal (fun i =>
-      ((Real.sqrt (hΛ.isHermitian.eigenvalues i) -
-        hΛ.isHermitian.eigenvalues i : ℝ) : ℂ)) * Uᴴ := by
-    rw [← spectral_diag_sub, ← cfc_sqrt_spectral hΛ, ← hspec]
-  rw [heq]
-  refine PosSemidef.mul_mul_conjTranspose_same ?_ U
-  rw [posSemidef_diagonal_iff]
-  intro i
+  rw [← Matrix.le_iff, CFC.sqrt_eq_real_sqrt Λ hΛ.nonneg, cfcₙ_eq_cfc (hf0 := Real.sqrt_zero)]
+  conv_lhs => rw [← cfc_id ℝ Λ (ha := hΛ.isHermitian.isSelfAdjoint)]
+  refine hΛ.isHermitian.cfc_le_cfc_iff.mpr fun i => ?_
   have hnn := hΛ.eigenvalues_nonneg i
-  have hle := eigenvalues_le_one_of_sub_posSemidef hΛ hΛ1 i
-  have hsq : hΛ.isHermitian.eigenvalues i ≤ Real.sqrt (hΛ.isHermitian.eigenvalues i) := by
-    conv_lhs => rw [← Real.sqrt_mul_self hnn]
-    exact Real.sqrt_le_sqrt (by nlinarith)
-  exact_mod_cast sub_nonneg.mpr hsq
-
-omit [DecidableEq ι] in
-private theorem trace_mul_re_nonneg {A B : Matrix ι ι ℂ} (hA : A.PosSemidef) (hB : B.PosSemidef) :
-    0 ≤ (A * B).trace.re :=
-  (Complex.nonneg_iff.mp (hA.trace_mul_nonneg hB)).1
+  have hle : hΛ.isHermitian.eigenvalues i ≤ 1 :=
+    hΛ.isHermitian.le_smul_one_iff_eigenvalues_le.mp
+      (by simpa [one_smul, Matrix.le_iff] using hΛ1) i
+  conv_lhs => rw [id, ← Real.sqrt_mul_self hnn]
+  exact Real.sqrt_le_sqrt (by nlinarith)
 
 private theorem sqrt_four_mul (x : ℝ) : Real.sqrt (4 * x) = 2 * Real.sqrt x := by
   rw [Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 4),
@@ -241,7 +159,8 @@ private theorem traceNorm_two_by_two_rank2 (r w : ℝ) (α : ℂ) :
     simp only [a00, a11, Complex.add_re, Complex.neg_re, Complex.ofReal_re]
     ring
   have hsq : l0 ^ 2 + l1 ^ 2 = (r ^ 2 - ‖α‖ ^ 2) ^ 2 + 2 * ‖α‖ ^ 2 * w ^ 2 + w ^ 4 := by
-    have htr2 := trace_mul_self_eq_sum_eigenvalues_sq hA_herm
+    have htr2 : (A * A).trace.re = ∑ i, hA_herm.eigenvalues i ^ 2 :=
+      hA_herm.re_trace_mul_self_eq_sum_eigenvalues_sq
     rw [Fin.sum_univ_two] at htr2
     rw [← htr2, show (A * A).trace = a00 * a00 + a01 * a10 + (a10 * a01 + a11 * a11) by
       simp [A, Matrix.trace, Fin.sum_univ_two]]
@@ -432,7 +351,8 @@ private theorem gentle_purification_identities {ρ Λ : Matrix ι ι ℂ}
   · rw [inner_canonicalPurification, hR_herm]
     calc (R * (S * R)).trace = (S * R * R).trace := by rw [trace_mul_comm]
       _ = (S * ρ).trace := by rw [Matrix.mul_assoc, hRR]
-  · have h1 := trace_mul_re_nonneg (posSemidef_sqrt_sub_self hΛ hΛ1) hρ.posSemidef
+  · have h1 : 0 ≤ ((CFC.sqrt Λ - Λ) * ρ).trace.re :=
+      (posSemidef_sqrt_sub_self hΛ hΛ1).re_trace_mul_nonneg hρ.posSemidef
     rw [sub_mul, trace_sub, Complex.sub_re] at h1
     linarith
 
@@ -449,9 +369,9 @@ theorem traceNorm_sub_sqrt_mul_sqrt_le {ρ Λ : Matrix ι ι ℂ} {ε : ℝ}
   obtain ⟨hptΦ, hptΨ, hnormΦ, hnormΨ, hinner, ht_le_S⟩ :=
     gentle_purification_identities hρ hΛ hΛ1
   set t : ℝ := (Λ * ρ).trace.re
-  have ht_nonneg : 0 ≤ t := trace_mul_re_nonneg hΛ hρ.posSemidef
+  have ht_nonneg : 0 ≤ t := hΛ.re_trace_mul_nonneg hρ.posSemidef
   have ht_le_one : t ≤ 1 := by
-    have h1 := trace_mul_re_nonneg hΛ1 hρ.posSemidef
+    have h1 : 0 ≤ ((1 - Λ) * ρ).trace.re := hΛ1.re_trace_mul_nonneg hρ.posSemidef
     rw [sub_mul, Matrix.one_mul, trace_sub, hρ.trace_eq_one, Complex.sub_re, Complex.one_re] at h1
     linarith
   have ht_le_norm : t ≤ ‖inner ℂ Φ Ψ‖ := by
@@ -554,21 +474,9 @@ private theorem inner_mulVec_of_hermitian {A : Matrix ι ι ℂ} (hA : A.IsHermi
     (u v : EuclideanSpace ℂ ι) :
     inner ℂ (WithLp.toLp 2 (A.mulVec u.ofLp)) v =
       inner ℂ u (WithLp.toLp 2 (A.mulVec v.ofLp)) := by
-  simp only [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, mulVec, Pi.star_apply]
-  have hleft : ∑ i : ι, v.ofLp i * star (∑ j : ι, A i j * u.ofLp j) =
-      ∑ i : ι, ∑ j : ι, v.ofLp i * (star (A i j) * star (u.ofLp j)) := by
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [star_sum, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [star_mul, mul_comm (star (u.ofLp j))]
-  have hright : ∑ j : ι, (∑ i : ι, A j i * v.ofLp i) * star (u.ofLp j) =
-      ∑ j : ι, ∑ i : ι, A j i * v.ofLp i * star (u.ofLp j) := by
-    refine Finset.sum_congr rfl fun j _ => Finset.sum_mul _ _ _
-  rw [hleft, hright, Finset.sum_comm]
-  refine Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun i _ => ?_
-  have hij : star (A i j) = A j i := by
-    simpa [conjTranspose_apply] using congrFun (congrFun hA.eq j) i
-  rw [hij]; ring
+  rw [EuclideanSpace.inner_eq_star_dotProduct, EuclideanSpace.inner_eq_star_dotProduct,
+    WithLp.ofLp_toLp, WithLp.ofLp_toLp, dotProduct_comm (v := v.ofLp),
+    dotProduct_comm (w := star u.ofLp), star_mulVec, hA.eq, dotProduct_mulVec]
 
 omit [DecidableEq ι] in
 private theorem trace_mul_pureState_eq_inner (A : Matrix ι ι ℂ) (ψ : EuclideanSpace ℂ ι) :
@@ -580,7 +488,7 @@ private theorem re_inner_mulVec_nonneg {A : Matrix ι ι ℂ} (hA : A.PosSemidef
     (u : EuclideanSpace ℂ ι) :
     0 ≤ (inner ℂ u (WithLp.toLp 2 (A.mulVec u.ofLp))).re := by
   rw [← trace_mul_pureState_eq_inner A u]
-  exact trace_mul_re_nonneg hA (posSemidef_pureState u)
+  exact hA.re_trace_mul_nonneg (posSemidef_pureState u)
 
 omit [DecidableEq ι] in
 private theorem norm_sq_mulVec_of_hermitian {A : Matrix ι ι ℂ} (hA : A.IsHermitian)
@@ -728,35 +636,6 @@ theorem norm_sub_prod_sqrt_mulVec_sq_add_half_le (Λs : List (Matrix ι ι ℂ))
     simp only [List.map_cons, List.sum_cons]
     linarith
 
-private theorem hermitian_eq_sum_pureState {H : Matrix ι ι ℂ} (hH : H.IsHermitian) :
-    H = ∑ i : ι, ((hH.eigenvalues i : ℝ) : ℂ) • pureState (hH.eigenvectorBasis i) := by
-  let U : Matrix ι ι ℂ := hH.eigenvectorUnitary
-  have hspec : H = U * diagonal (fun i => (hH.eigenvalues i : ℂ)) * Uᴴ := hH.spectral_theorem
-  ext a b
-  have hab := congrFun (congrFun hspec a) b
-  rw [hab]
-  simp only [Matrix.mul_apply, diagonal_apply, mul_ite, mul_zero, Finset.sum_ite_eq',
-    Finset.mem_univ, ↓reduceIte, conjTranspose_apply, Matrix.sum_apply, Matrix.smul_apply,
-    smul_eq_mul, pureState_apply]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  have hva : U a i = (hH.eigenvectorBasis i).ofLp a := hH.eigenvectorUnitary_apply a i
-  have hvb : U b i = (hH.eigenvectorBasis i).ofLp b := hH.eigenvectorUnitary_apply b i
-  rw [hva, hvb]
-  ring
-
-omit [DecidableEq ι] in
-private theorem mul_pureState_mul_conjTranspose (M : Matrix ι ι ℂ) (ψ : EuclideanSpace ℂ ι) :
-    M * pureState ψ * Mᴴ = pureState (WithLp.toLp 2 (M.mulVec ψ.ofLp)) := by
-  ext a b
-  simp only [Matrix.mul_apply, pureState_apply, conjTranspose_apply, mulVec, dotProduct]
-  rw [Finset.sum_mul]
-  conv_lhs => arg 2; ext j; rw [Finset.sum_mul]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [star_sum, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  rw [star_mul]; ring
-
 /-- **Quadratically sharp General-POVM Quantum Union Bound (square-root form)**: generalizing the
 projective bound [Gao2015] to arbitrary POVM effects `0 ≤ Λ ≤ 1` via `CFC.sqrt`, for any density
 matrix `ρ` and any list `Λs` of POVM effects, setting `M = (Λs.map CFC.sqrt).prod` (right-to-left
@@ -784,8 +663,7 @@ theorem quantumUnionBound_sqrt_le {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix
         Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero,
         mul_pureState_mul_conjTranspose, trace_pureState]
       norm_cast
-    rw [hMρ, ← hsum_e, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun i _ => by rw [hH.eigenvectorBasis.orthonormal.1 i]; ring
+    sum_ring [hMρ, v, hH.eigenvectorBasis.orthonormal.1, one_pow, mul_sub, mul_one, hsum_e]
   have hRHS : (Λs.map fun Λ => ((1 - CFC.sqrt Λ) * ρ).trace.re).sum =
       ∑ i : ι, hH.eigenvalues i * (Λs.map fun Λ =>
         (inner ℂ (v i) (WithLp.toLp 2 ((1 - CFC.sqrt Λ).mulVec (v i).ofLp))).re).sum := by
@@ -802,8 +680,7 @@ theorem quantumUnionBound_sqrt_le {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix
     | nil => simp
     | cons Λ rest ih =>
       simp only [List.map_cons, List.sum_cons, hterm Λ]
-      rw [ih, ← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun i _ => by ring
+      sum_ring [ih]
   rw [hLHS, hRHS, Finset.mul_sum]
   refine Finset.sum_le_sum fun i _ => ?_
   have hpure := norm_sub_prod_sqrt_mulVec_sq_add_half_le Λs hΛs (v i)
@@ -834,7 +711,8 @@ theorem quantumUnionBound_le {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ)
       simp only [List.map_cons, List.sum_cons]
       have hΛ := hΛs Λ (List.mem_cons_self ..)
       have hle : ((1 - CFC.sqrt Λ) * ρ).trace.re ≤ ((1 - Λ) * ρ).trace.re := by
-        have hnn := trace_mul_re_nonneg (posSemidef_sqrt_sub_self hΛ.1 hΛ.2) hρ.posSemidef
+        have hnn : 0 ≤ ((CFC.sqrt Λ - Λ) * ρ).trace.re :=
+          (posSemidef_sqrt_sub_self hΛ.1 hΛ.2).re_trace_mul_nonneg hρ.posSemidef
         have hsub : (1 - Λ) * ρ - (1 - CFC.sqrt Λ) * ρ = (CFC.sqrt Λ - Λ) * ρ := by
           rw [← sub_mul]; congr 1; abel
         rw [← hsub, trace_sub, Complex.sub_re] at hnn

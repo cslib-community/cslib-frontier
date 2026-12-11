@@ -587,11 +587,6 @@ private theorem contPayoff₁_titForTat_nil {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ�
   simp only [titForTat₁, titForTat₂, List.getLast?_nil, pdPayoff]
   field_simp; ring
 
-private theorem contPayoff₂_titForTat_nil {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) :
-    contPayoff₂ δ titForTat₁ titForTat₂ [] = 1 := by
-  rw [contPayoff₂_eq_contPayoff₁_swap, swapStrategy_titForTat₂, swapStrategy_titForTat₁]
-  exact contPayoff₁_titForTat_nil hδ₀ hδ₁
-
 /-- **Tit-for-Tat SPNE characterization** ([FriedmanResnickSami2007, Exercise 27.2, p. 696]):
 under NRTV's stage payoffs `(1, 2, 0, -1)`, `(titForTat₁, titForTat₂)` is an SPNE if and only if
 `δ = 1 / 2`. For `δ < 1 / 2`, player 1 profitably defects at `[]`; for `1 / 2 < δ < 1`, player 2

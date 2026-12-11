@@ -18,8 +18,9 @@ import CslibFrontier.Probability.PMF.Uniform
 # Shifted-Key Dual-Mode DDH Cryptosystem for 1-out-of-2 Oblivious Transfer
 
 Defines a shifted-key variant of the dual-mode DDH cryptosystem of
-[PeikertVaikuntanathanWaters2008] (Sections 3–5) over `PrimeOrderGroupFamily`: the exact uniform
-exponent sampler `pvwUnifExp`, core wire record types (`PVWCRS`, `PVWRecvMsg`, `PVWCiphertext`,
+[PeikertVaikuntanathanWaters2008] (Sections 3–5; locator not verified) over
+`PrimeOrderGroupFamily`: the exact uniform exponent sampler `pvwUnifExp`, core wire record types
+(`PVWCRS`, `PVWRecvMsg`, `PVWCiphertext`,
 `PVWSendMsg`), the decryption-mode CRS sampler `pvwRealCRS`, encryption/decryption/choice-
 extraction primitives, exact algebraic decryption correctness (`pvw_decrypt_correct`), and
 messy-branch message hiding (`pvwEncryptBranch_messy_eq`, via `ProjectiveHash`).
@@ -41,7 +42,8 @@ Over `F : PrimeOrderGroupFamily` with `desc := d κ`, prime `q := F.order desc`,
 
 ## Differences from the source
 
-Compared with the DDH instantiation of [PeikertVaikuntanathanWaters2008] (Sections 3–5):
+Compared with the DDH instantiation of [PeikertVaikuntanathanWaters2008] (Sections 3–5; locator
+not verified):
 
 1. **Three-word CRS beside fixed `g`**: The CRS stores three words `(h, u, v)` alongside the group
    family's fixed generator `g`, rather than a four-element tuple `(g₀, h₀, g₁, h₁)`.
@@ -86,8 +88,8 @@ Compared with the DDH instantiation of [PeikertVaikuntanathanWaters2008] (Sectio
 ## References
 
 * [C. Peikert, V. Vaikuntanathan, B. Waters, *A Framework for Efficient and Composable Oblivious
-  Transfer*][PeikertVaikuntanathanWaters2008]: Sections 3–5 (dual-mode cryptosystems, generic UC
-  OT protocol, and DDH instantiation).
+  Transfer*][PeikertVaikuntanathanWaters2008]: Sections 3–5 (locator not verified; dual-mode
+  cryptosystems, generic UC OT protocol, and DDH instantiation).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023]:
   Section 10.5 (Attack Game 10.6, DDH).
 -/

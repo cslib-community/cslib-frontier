@@ -181,7 +181,7 @@ private theorem andreev_fill_of_extends {h : BooleanFunction b}
 
 /-- Updating a single false bit in an `m`-bit string changes its parity by exclusive-or with the
 new value. -/
-private theorem parity_update_of_eq_false {y : BitString m} {t₀ : Fin m} (hy : y t₀ = false)
+theorem parity_update_of_eq_false {y : BitString m} {t₀ : Fin m} (hy : y t₀ = false)
     (v : Bool) :
     parity m (update y t₀ v) = (v ^^ parity m y) := by
   rw [parity, parityOn_eq_xor_erase (mem_univ t₀) (update y t₀ v), update_self,
