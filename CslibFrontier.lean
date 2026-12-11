@@ -12017,6 +12017,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Bl
 public import CslibFrontier.Computability.Communication.Lifting.LogarithmicLifting
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterProofs
 public import CslibFrontier.Foundations.Data.Code.HintDecoding
+public import CslibFrontier.Probability.MaskingWholeTrace
 public import CslibFrontier.Foundations.RingTheory.PowerSeries.Constants
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit.Concrete
 public import CslibFrontier.Crypto.Primitives.SLHDSA.MessageCalls
