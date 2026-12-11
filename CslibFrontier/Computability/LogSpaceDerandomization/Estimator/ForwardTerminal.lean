@@ -18465,8 +18465,8 @@ inductive RawRowReadKind where
   | update
   /-- Read the unscaled update using the place of the waiting resolver. -/
   | inheritUpdate
-  /-- Read the guarded rank operand at the candidate. -/
-  | rankOperand (threshold : Bool)
+  /-- Read the guarded rank operand at a signed offset from the waiting rank scan. -/
+  | rankOperand (threshold forward : Bool)
   /-- Read a retained ordinal without stepping back a group. -/
   | currentClamp
   /-- Read the preceding row at its default or retained ordinal using the caller's place. -/
@@ -19819,37 +19819,41 @@ private noncomputable def resolveUpdateController (m l K N rate : ℕ) :
 open Cslib.StreamArithmetic
   (IndexedDigitOffset encIndexedDigitOffset encIndexedDigitRequest RankPar rankDigits)
 
-/-- Read a rank operand at the raw candidate index and requested place. -/
-@[expose] def rankOperandRoute (threshold : Bool) (index place : ℕ) : Route K :=
-  .inr (.inr (.inr (.inr ⟨.rankOperand threshold, index⟩), ⟨0, place⟩))
+private def rankOffsetRoute (threshold : Bool) (q : IndexedDigitOffset) : Route K :=
+  .inr (.inr (.inr (.inr ⟨.rankOperand threshold q.forward, q.operand⟩), ⟨0, q.distance⟩))
 
-private def groupRankAsk (threshold : Bool) (i : Parameters m K) (q : Option IndexedDigitOffset) :
-    Route K :=
-  (IndexedDigitOffset.decodeRequest i.signalRead.place q).elim
-    (.inl (.inr none)) (fun (c, t) => rankOperandRoute threshold c t)
+/-- Read a rank operand at the raw candidate index and at an offset from the scan's place. -/
+@[expose] def rankOperandRoute (threshold : Bool) (index origin place : ℕ) : Route K :=
+  .inr (.inr (.inr (.inr ⟨.rankOperand threshold (decide (origin ≤ place)), index⟩),
+    ⟨0, (place - origin) + (origin - place)⟩))
 
-private theorem groupRankAsk_space (m K : ℕ) (threshold : Bool) :
-    ComputableInSpace (fun x : Parameters m K × Option IndexedDigitOffset =>
-      groupRankAsk threshold x.1 x.2)
-      (encPair (encParameters m K) (encOption encIndexedDigitOffset)) (encRoute K)
-      fun x => (encPair (encParameters m K) (encOption encIndexedDigitOffset) x).length := by
-  have hc := encRawRowAddress_mk_budget (budget_const (.rankOperand threshold : RawRowReadKind))
-    (fst encNat encNat)
-  have ht := encRowSignalRead_mk_budget (budget_const 0) (snd encNat encNat)
-  have h := budget_sumInr (encB := encForwardOrOperand K)
-    (budget_sumInr (encB := encCall)
-      (budget_prod (budget_sumInr (encB := encFinite RowReadKind)
-        (budget_sumInr (encB := encOption encNat) hc)) ht))
-  have hr := optionElim (encE := encRoute K) (.inl (.inr none)) h
-  have ht := encRowSignalRead_place_budget
-    (budget_comp_linear (budget_parameterRead m K)
-      (fst (encParameters m K) (encOption encIndexedDigitOffset)))
-  have hq := IndexedDigitOffset.budget_decodeRequest ht
-    (snd (encParameters m K) (encOption encIndexedDigitOffset))
-  refine (budget_comp_linear hr hq).of_enc_eq ?_
-  rintro ⟨i, r⟩
-  cases h : IndexedDigitOffset.decodeRequest i.signalRead.place r <;>
-    simp [groupRankAsk, rankOperandRoute, h]
+private def groupRankAsk (threshold : Bool) (q : Option IndexedDigitOffset) : Route K :=
+  q.elim (.inl (.inr none)) (rankOffsetRoute threshold)
+
+private theorem groupRankAsk_at (threshold : Bool) (index origin place : ℕ) :
+    groupRankAsk (K := K) threshold (IndexedDigitOffset.ofRequest origin (some (index, place))) =
+      rankOperandRoute threshold index origin place := by
+  by_cases h : origin ≤ place
+  · simp [groupRankAsk, IndexedDigitOffset.ofRequest, rankOperandRoute, rankOffsetRoute, h,
+      Nat.sub_eq_zero_of_le h]
+  · have h' : place ≤ origin := Nat.le_of_not_ge h
+    simp [groupRankAsk, IndexedDigitOffset.ofRequest, rankOperandRoute, rankOffsetRoute, h,
+      Nat.sub_eq_zero_of_le h']
+
+private theorem groupRankAsk_space (K : ℕ) (threshold : Bool) :
+    ComputableInSpace (groupRankAsk (K := K) threshold)
+      (encOption encIndexedDigitOffset) (encRoute K)
+      fun q => (encOption encIndexedDigitOffset q).length := by
+  let q := budget_id (enc := encIndexedDigitOffset) (.refl _)
+  let kind := budget_finite (encC := encFinite RawRowReadKind)
+    (RawRowReadKind.rankOperand threshold) (encIndexedDigitOffset_forward_budget q)
+  let address := encRawRowAddress_mk_budget kind (encIndexedDigitOffset_operand_budget q)
+  let call := encRowSignalRead_mk_budget (budget_const 0) (encIndexedDigitOffset_distance_budget q)
+  let target := budget_sumInr (encB := encFinite RowReadKind)
+    (budget_sumInr (encB := encOption encNat) address)
+  let route := budget_sumInr (encB := encForwardOrOperand K)
+    (budget_sumInr (encB := encCall) (budget_prod target call))
+  exact (optionElim (.inl (.inr none)) route).of_enc_eq (by intro q; cases q <;> rfl)
 
 private def Parameters.rankReadReady (l N rate : ℕ) (threshold : Bool)
     (lookahead : ℕ) (i : Parameters m K) : Bool :=
@@ -19886,13 +19890,15 @@ private noncomputable def groupRankController (m l K N rate : ℕ) (threshold : 
     (encRowSignalRead_place_budget (budget_parameterRead m K))
   let p := (descriptorGroupRankProc m l K N threshold).comap args hargs
   liftRowRead (p.guard zeroDig (rankReadReady_space m l K N rate threshold 4))
-    (fun x => groupRankAsk threshold x.1 x.2) (groupRankAsk_space m K threshold)
+    (fun x => groupRankAsk threshold x.2)
+    ((budget_comp_linear (groupRankAsk_space K threshold)
+      (snd (encParameters m K) (encOption encIndexedDigitOffset))).of_enc_eq (fun _ => rfl))
 
 /-- Identify the raw operand of a group rank. The candidate itself has already been
 installed in the replayed row. -/
 def Parameters.rankOperand (i : Parameters m K) : Option Bool :=
   match i.current with
-  | .inr (.inr (.inr (.inr ⟨.rankOperand t, _⟩), _)) => some t
+  | .inr (.inr (.inr (.inr ⟨.rankOperand t _, _⟩), _)) => some t
   | _ => none
 
 private theorem rankOperand_space (m K : ℕ) :
@@ -19901,7 +19907,7 @@ private theorem rankOperand_space (m K : ℕ) :
   have h := budget_comp_linear (rowRead_inSpace K)
     (encParameters_current_budget m K (budget_id (.refl _)))
   have read := budget_finite (encC := encOption encBool)
-    (fun k : RawRowReadKind => match k with | .rankOperand t => some t | _ => none)
+    (fun k : RawRowReadKind => match k with | .rankOperand t _ => some t | _ => none)
     (encRawRowAddress_kind_budget (budget_id (.refl _)))
   have right := sumElim (budget_const (encIn := encOption encNat) none) read
   have target := sumElim (budget_const (encIn := encFinite RowReadKind) none) right
@@ -19915,11 +19921,13 @@ private def rankRepresentative (K : ℕ) : Route K :=
   .inl (.inl (.retention (.inl ())))
 
 private def rankDigitKind (threshold : Bool) : RowReadKind :=
-  if threshold then .expression (RowExprProgram.root (.size false)) else .input
+  if threshold then .relativeExpression (RowExprProgram.root (.size false)) true
+  else .relativeInput true
 
-/-- The digit request made after the rank operand passes its representative guard. -/
-def rankDigitRoute (threshold : Bool) (place : ℕ) : Route K :=
-  .inr (.inr (.inl (rankDigitKind threshold), ⟨0, place⟩))
+/-- After a successful representative test, request signal zero at the waiting rank operand's
+digit place. The threshold scan reads the full-size expression. -/
+def rankDigitRoute (threshold : Bool) : Route K :=
+  .inr (.inr (.inl (rankDigitKind threshold), ⟨0, 0⟩))
 
 private noncomputable def rankRepresentativeProc (m K : ℕ) :
     Proc (encParameters m K) (encRoute K) (encReply K) encBool :=
@@ -19929,14 +19937,8 @@ private noncomputable def rankRepresentativeProc (m K : ℕ) :
 private noncomputable def rankSelectedProc (m K : ℕ) (threshold : Bool) :
     Proc (encPair (encParameters m K) encBool) (encRoute K) (encReply K) (encReply K) :=
   let e := encPair (encParameters m K) encBool
-  let hread := budget_comp_linear (budget_parameterRead m K) (fst (encParameters m K) encBool)
-  let call := encRowSignalRead_mk_budget (budget_const 0) (encRowSignalRead_place_budget hread)
-  let mode := budget_const (encB := encFinite RowReadKind) (rankDigitKind threshold)
-  let ask := budget_sumInr (encB := encForwardOrOperand K)
-    (budget_sumInr (encB := encCall)
-      (budget_prod (budget_sumInl (encC := encSum (encOption encNat) encRawRowAddress) mode) call))
-  (Proc.ask (fun x => rankDigitRoute threshold x.1.signalRead.place) Prod.snd
-    ask (snd e (encReply K))).guard (.inr zeroDig) (snd (encParameters m K) encBool)
+  (Proc.ask (fun _ => rankDigitRoute threshold) Prod.snd
+    (budget_const _) (snd e (encReply K))).guard (.inr zeroDig) (snd (encParameters m K) encBool)
 
 private def Parameters.rankOperandEnabled (l N rate : ℕ) (threshold : Bool)
     (i : Parameters m K) : Bool :=
@@ -20557,6 +20559,7 @@ private inductive RowOffsetKind where
   | input
   | previous
   | contribution
+  | rank
 
 private def RowReadKind.offsetDirection (mode : RowOffsetKind) (kind : RowReadKind) : Option Bool :=
   match mode, kind with
@@ -20571,6 +20574,7 @@ private def RawRowReadKind.offsetDirection (mode : RowOffsetKind) (kind : RawRow
   match mode, kind with
   | .previous, .priorClamp => some false
   | .contribution, .relativeContribution forward => some forward
+  | .rank, .rankOperand _ forward => some forward
   | _, _ => none
 
 private def RowReadTarget.offsetDirection (mode : RowOffsetKind) : RowReadTarget → Option Bool
@@ -20662,6 +20666,11 @@ private theorem relativeContribution_replayOffset (signal : Fin 2) (j origin pla
         .contribution) (some origin) = some place :=
   replayOffsetPlace_at origin place
 
+private theorem rankOperandRoute_place (threshold : Bool) (index origin place : ℕ) :
+    replayOffsetPlace ((rankOperandRoute (K := K) threshold index origin place).rowOffset .rank)
+      (some origin) = some place :=
+  replayOffsetPlace_at origin place
+
 private theorem budget_replayOffsetPlace {γ : Type} {e : γ ↪ List Bool} {V : γ → ℕ}
     {offset : γ → Option (Bool × ℕ)} {origin : γ → Option ℕ}
     (ho : ComputableInSpace offset e (encOption (encPair encBool encNat)) V)
@@ -20729,7 +20738,9 @@ private def RowReadTarget.readMode (mode : RowOffsetKind) (target : RowReadTarge
   match mode, target with
   | .expression, .inl (.expression _) | .expression, .inr (.inr ⟨.update, _⟩) => some true
   | .expression, .inl (.relativeExpression _ _) | .expression, .inl (.clampOperand true _)
-  | .expression, .inr (.inr ⟨.inheritUpdate, _⟩) => some false
+  | .expression, .inr (.inr ⟨.inheritUpdate, _⟩)
+  | .expression, .inr (.inr ⟨.rankOperand _ _, _⟩) => some false
+  | .rank, .inl (.groupRank _) => some true
   | .input, .inl .input | .input, .inr (.inr ⟨.input, _⟩) => some true
   | .input, .inl (.relativeInput _) => some false
   | .previous, .inl .previousEntry | .previous, .inl (.thresholdInput false) => some true
@@ -20799,6 +20810,8 @@ private def replayRowPlace (q : Route K) (prev : Route K × Option ℕ) : Option
     replayOffsetPlace (q.rowOffset .input) (readOrigin (prev.1.readMode .input) prev)
   else if (q.rowOffset .contribution).isSome then
     replayOffsetPlace (q.rowOffset .contribution) (readOrigin (prev.1.readMode .contribution) prev)
+  else if (q.rowOffset .rank).isSome then
+    replayOffsetPlace (q.rowOffset .rank) (readOrigin (prev.1.readMode .rank) prev)
   else replayOffsetPlace (q.rowOffset .clamp) (readOrigin (prev.1.readMode .clamp) prev)
 
 private theorem budget_replayRowPlace {γ : Type} {e : γ ↪ List Bool} {V : γ → ℕ}
@@ -20816,7 +20829,7 @@ private theorem budget_replayRowPlace {γ : Type} {e : γ ↪ List Bool} {V : γ
       (budget_ite (budget_optionIsSome (offset .expression)) (shift .expression)
         (budget_ite (budget_optionIsSome (offset .input)) (shift .input)
           (budget_ite (budget_optionIsSome (offset .contribution)) (shift .contribution)
-            (shift .clamp)))))
+            (budget_ite (budget_optionIsSome (offset .rank)) (shift .rank) (shift .clamp))))))
 
 private theorem rowRead_place_length {r : Route K} {target : RowReadTarget} {call : RowSignalRead}
     (h : r.rowRead = some (target, call)) :
@@ -20913,7 +20926,9 @@ private theorem replayRowPlace_length (q : Route K) (prev : Route K × Option �
         · exact relative .input
         · split
           · exact relative .contribution
-          · exact relative .clamp
+          · split
+            · exact relative .rank
+            · exact relative .clamp
 
 private def replayWaiting (l N rate : ℕ) (waiting : List (Frame P l N rate)) :
     Route K × Option ℕ :=
@@ -20948,7 +20963,7 @@ private theorem replayWaiting_space (l N rate : ℕ) :
 private def Route.isRelativePlace (q : Route K) : Bool :=
   q.inheritsPlace || (q.rowOffset .previous).isSome || (q.rowOffset .clamp).isSome ||
     (q.rowOffset .expression).isSome || (q.rowOffset .input).isSome ||
-      (q.rowOffset .contribution).isSome
+      (q.rowOffset .contribution).isSome || (q.rowOffset .rank).isSome
 
 private def packRowPlace (q : Route K) (place : Option ℕ) (invalid : ℕ) :
     Option ReplayedPlace :=
@@ -20964,9 +20979,10 @@ private theorem packRowPlace_admitted (q : Route K) (prev : Route K × Option �
     cases hi : q.inheritsPlace
     · cases hp : q.rowOffset .previous
       · cases ho : q.rowOffset .clamp <;> cases he : q.rowOffset .expression <;>
-          cases hin : q.rowOffset .input <;> cases hc : q.rowOffset .contribution <;> first
+          cases hin : q.rowOffset .input <;> cases hc : q.rowOffset .contribution <;>
+          cases hr : q.rowOffset .rank <;> first
           | rfl
-          | simp [replayRowPlace, replayOffsetPlace, hi, hp, ho, he, hin, hc] at h
+          | simp [replayRowPlace, replayOffsetPlace, hi, hp, ho, he, hin, hc, hr] at h
       · rfl
     · rfl
   cases h : replayRowPlace q prev with
@@ -20988,8 +21004,9 @@ private theorem budget_packRowPlace {γ : Type} {e : γ ↪ List Bool} {V : γ �
     budget_optionIsSome (budget_comp_linear (rowOffset_space K mode) hq)
   let implicit := budget_boolOr (budget_comp_linear (hasRawKind_space K .inheritUpdate) hq)
     (offset .previous)
-  let relative := budget_boolOr (budget_boolOr (budget_boolOr (budget_boolOr implicit
-    (offset .clamp)) (offset .expression)) (offset .input)) (offset .contribution)
+  let relative := budget_boolOr (budget_boolOr (budget_boolOr (budget_boolOr (budget_boolOr
+    implicit (offset .clamp)) (offset .expression)) (offset .input))
+    (offset .contribution)) (offset .rank)
   let choose := optionElimSnd
     (budget_id (enc := encNat) (.refl _)) (snd encNat encNat)
   let absPlace := budget_comp_linear choose (budget_prod hb hs)
@@ -21158,7 +21175,7 @@ private def kind :
     | .input => some (.inr (.row false))
     | .update | .inheritUpdate =>
       some (.inr (.expression (RowExprProgram.root (.entry call.signal))))
-    | .rankOperand t => some (.inr (.rankOperand t))
+    | .rankOperand t _ => some (.inr (.rankOperand t))
     | .currentClamp | .priorClamp => some (.inr .clamp)
     | .relativeContribution _ => some (.inr .contribution)
 
@@ -21189,7 +21206,7 @@ private theorem kind_inSpace :
     (fun x : RawRowReadKind × Fin 2 => match x.1 with
       | .input => some (.inr (.row false))
       | .update | .inheritUpdate => some (.inr (.expression (RowExprProgram.root (.entry x.2))))
-      | .rankOperand t => some (.inr (.rankOperand t))
+      | .rankOperand t _ => some (.inr (.rankOperand t))
       | .currentClamp | .priorClamp => some (.inr .clamp)
       | .relativeContribution _ => some (.inr .contribution))
     (budget_prod (encRawRowAddress_kind_budget (fst encRawRowAddress encRowSignalRead))
@@ -21972,7 +21989,7 @@ private def routeBand (m : ℕ) : Route K → Fin 64
     match address.kind with
     | .input => 25
     | .update | .inheritUpdate => 11
-    | .rankOperand _ => 23
+    | .rankOperand _ _ => 23
     | .currentClamp | .priorClamp => 9
     | .relativeContribution _ => 28
 
@@ -22882,23 +22899,46 @@ private theorem finalRankController_saves (m K rate : ℕ) :
       _ = _ := by simp only [Nat.add_mul, Nat.mul_assoc]
   · exact hs.elim
 
+private theorem groupRankAsk_length (K : ℕ) (threshold : Bool) (q : Option IndexedDigitOffset) :
+    (encRoute K (groupRankAsk threshold q)).length ≤
+      (encOption encIndexedDigitOffset q).length +
+        (4 * Nat.card RawRowReadKind + 2 * Nat.card (Fin 2) + 10) := by
+  cases q with
+  | none =>
+    change 2 ≤ _
+    omega
+  | some address =>
+    let dir := RawRowReadKind.rankOperand threshold address.forward
+    have hdir := (length_encFinite_lt dir).le
+    have hsignal := (length_encFinite_lt (0 : Fin 2)).le
+    change (encRowReadCall
+      (.inr (.inr ⟨dir, address.operand⟩), ⟨0, address.distance⟩)).length + 1 + 1 ≤ _
+    dsimp only [encRowReadCall]
+    simp only [length_encPair, encRowSignalRead_apply, encRawRowAddress_apply, encRowReadTarget,
+      encSum_inr, List.length_cons, encOption_some,
+      Cslib.StreamArithmetic.encIndexedDigitOffset_apply]
+    omega
+
 private theorem groupRankController_saves (m l K N rate : ℕ) (threshold : Bool) :
     ∃ C : ℕ, ∀ {i : Parameters m K} {z : (groupRankController m l K N rate threshold).Z}
       {req : Route K}, i.forward.context.ValidGroup →
       (groupRankController m l K N rate threshold).Saves i z req →
       ∃ r : Row m, i.forward.context.row = some r ∧
-        ((groupRankController m l K N rate threshold).enc z).length +
-          2 * (encRoute K req).length + 1 ≤ C * r.slack ∧
-        (req = .inl (.inr none) ∨ ∃ c t, req = rankOperandRoute threshold c t ∧
+        let bits := ((groupRankController m l K N rate threshold).enc z).length +
+          2 * (encRoute K req).length + 1
+        let j := (replayOffsetPlace (req.rowOffset .rank) (some i.signalRead.place)).getD 0
+        bits ≤ C * r.slack ∧ bits + 66 * j ≤ C * r.slack + 66 * i.signalRead.place ∧
+        (req = .inl (.inr none) ∨ ∃ c t,
+          req = rankOperandRoute threshold c i.signalRead.place t ∧
           c < descriptorCandidateCount m l K N (groups r.query.budget) r.query.producingGroup ∧
           t ≤ i.signalRead.place + 4 ∧ rankReadBound m l N rate threshold 0 t r.slack) := by
-  obtain ⟨A, hA⟩ := descriptorGroupRankProc_saves m l K N rate threshold
-  let tags := 4 * (2 * Nat.card RawRowReadKind + Nat.card (Fin 2)) + 30
-  let C := 2 * A + 2 * rate + tags
+  obtain ⟨A, hA⟩ := descriptorGroupRankProc_saves m l K N threshold
+  let tags := 4 * Nat.card RawRowReadKind + 2 * Nat.card (Fin 2) + 10
+  let C := A + 4 * rate + (2 * tags + 264)
   refine ⟨C, fun {i z req} hv hs => ?_⟩
   let p := descriptorGroupRankProc m l K N threshold
   change ∃ q, (if i.rankReadReady l N rate threshold 4 then
-    p.Saves (i.row.query, i.signalRead.place) z q else False) ∧ req = groupRankAsk threshold i q
+    p.Saves (i.row.query, i.signalRead.place) z q else False) ∧ req = groupRankAsk threshold q
     at hs
   obtain ⟨q, hs, rfl⟩ := hs
   cases hrow : i.forward.context.row with
@@ -22912,51 +22952,50 @@ private theorem groupRankController_saves (m l K N rate : ℕ) (threshold : Bool
       have hd : 0 < r.slack := r.query.slack_pos
       have hroom := (i.rankReadReady_iff hrow l N rate threshold 4).mp hguard
       have ht := rankReadBound_place hroom
-      obtain ⟨hcost, hquery⟩ := hA hg ht hs
-      change (p.enc z).length + 2 * (encOption encIndexedDigitOffset q).length + 1 ≤
-        A * r.slack at hcost
-      have hscale : C * r.slack = 2 * (A * r.slack) +
-          2 * (rate * r.slack) + tags * r.slack := by
+      obtain ⟨hcost, hcanonical, hquery⟩ := hA hg hs
+      let place := i.signalRead.place
+      let j := ((IndexedDigitOffset.decodeRequest place q).map Prod.snd).getD 0
+      let bits := (p.enc z).length + 2 * (encRoute K (groupRankAsk threshold q)).length + 1
+      have hlen : (encRoute K (groupRankAsk threshold q)).length ≤
+          (encOption encIndexedDigitOffset q).length + tags := groupRankAsk_length K threshold q
+      have hbase : bits ≤ A * r.slack + 4 * (place + 4 - j) + 2 * tags := by
+        change (p.enc z).length + 2 * (encOption encIndexedDigitOffset q).length + 1 ≤
+          A * r.slack + 4 * (place + 4 - j) at hcost
+        dsimp only [bits]
+        omega
+      have htags : 2 * tags + 264 ≤ (2 * tags + 264) * r.slack :=
+        Nat.le_mul_of_pos_right _ hd
+      have hscale : C * r.slack =
+          A * r.slack + 4 * (rate * r.slack) + (2 * tags + 264) * r.slack := by
         simp only [C, Nat.add_mul, Nat.mul_assoc]
-      have htags : 4 * (2 * Nat.card RawRowReadKind + Nat.card (Fin 2)) + 30 ≤ tags * r.slack :=
-        Nat.le_mul_of_pos_right tags hd
-      refine ⟨r, rfl, ?_⟩
-      change ((p.enc z).length +
-        2 * (encRoute K (groupRankAsk threshold i q)).length + 1 ≤ _) ∧ _
-      cases hq : IndexedDigitOffset.decodeRequest i.signalRead.place q with
-      | none =>
-        have he : groupRankAsk threshold i q = (.inl (.inr none) : Route K) := by
-          simp [groupRankAsk, hq]
-        rw [he]
-        refine ⟨?_, .inl rfl⟩
+      have hdrop : place + 4 - j ≤ rate * r.slack + 4 :=
+        (Nat.sub_le ..).trans (Nat.add_le_add_right ht _)
+      have hsize : bits ≤ C * r.slack := by rw [hscale]; omega
+      have payment (hj : j ≤ place + 4) : bits + 66 * j ≤ C * r.slack + 66 * place := by
         rw [hscale]
-        change (p.enc z).length + 2 * 2 + 1 ≤ _
         omega
-      | some value =>
-        obtain ⟨c, t⟩ := value
-        have he : groupRankAsk threshold i q = (rankOperandRoute threshold c t : Route K) := by
-          simp [groupRankAsk, hq]
-        rw [he]
-        obtain ⟨hi, hj⟩ := hquery c t hq
-        refine ⟨?_, .inr ⟨c, t, rfl, hi, hj, rankReadBound_operand hroom hj⟩⟩
-        have hindex : (encNat c).length ≤ (encOption encIndexedDigitOffset q).length := by
-          rw [length_encNat_eq_size]
-          exact IndexedDigitOffset.size_operand_decodeRequest_le hq
-        have hplace := (length_encNat_le_self t).trans (hj.trans (Nat.add_le_add_right ht 4))
-        have haddr : (encRoute K (rankOperandRoute threshold c t)).length =
-            4 * (encFinite RawRowReadKind (.rankOperand threshold)).length +
-              2 * (encNat c).length + 2 * (encFinite (Fin 2) 0).length +
-                (encNat t).length + 10 := by
-          change (encRowReadCall (.inr (.inr ⟨.rankOperand threshold, c⟩), ⟨0, t⟩)).length
-            + 1 + 1 = _
-          dsimp only [encRowReadCall]
-          simp only [length_encPair, encRowSignalRead_apply, encRowReadTarget, encSum_inr,
-            List.length_cons, encRawRowAddress_apply]
-          omega
-        have hb := (length_encFinite_lt (RawRowReadKind.rankOperand threshold)).le
-        have hν := (length_encFinite_lt (0 : Fin 2)).le
-        rw [haddr, hscale]
-        omega
+      refine ⟨r, rfl, hsize, ?_⟩
+      change (bits + 66 *
+        (replayOffsetPlace ((groupRankAsk (K := K) threshold q).rowOffset .rank)
+          (some place)).getD 0 ≤ _ + 66 * place) ∧ _
+      change q = IndexedDigitOffset.ofRequest place (IndexedDigitOffset.decodeRequest place q)
+        at hcanonical
+      rcases hdecoded : IndexedDigitOffset.decodeRequest place q with _ | ⟨c, t⟩
+      · have hnone : q = none := by rw [hdecoded] at hcanonical; exact hcanonical
+        have hj : j = 0 := by simp only [j, hdecoded, Option.map_none, Option.getD_none]
+        refine ⟨?_, .inl (by rw [hnone]; rfl)⟩
+        have hpay := payment (show j ≤ place + 4 by omega)
+        rw [show (replayOffsetPlace ((groupRankAsk (K := K) threshold q).rowOffset .rank)
+            (some place)).getD 0 = 0 by rw [hnone]; rfl]
+        simpa only [hj] using hpay
+      · have ⟨hi, hj⟩ := hquery c t hdecoded
+        have hreq : groupRankAsk (K := K) threshold q = rankOperandRoute threshold c place t :=
+          (congrArg (groupRankAsk threshold) (hcanonical.trans
+            (congrArg (IndexedDigitOffset.ofRequest place) hdecoded))).trans (groupRankAsk_at ..)
+        have hplace : j = t := by simp only [j, hdecoded, Option.map_some, Option.getD_some]
+        refine ⟨?_, .inr ⟨c, t, hreq, hi, hj, rankReadBound_operand hroom hj⟩⟩
+        have hpay := payment (show j ≤ place + 4 by rwa [hplace])
+        simpa only [hreq, rankOperandRoute_place, Option.getD_some, hplace] using hpay
     · exact hs.elim
 
 private theorem finalRankController_target {m K rate : ℕ} {statistic : Bool} {i : Parameters m K}
@@ -23108,8 +23147,8 @@ theorem system_groupRank_runsTo (l N rate : ℕ) (threshold : Bool) (call : RowS
     let i := sys.par ((route, waiting), a)
     let proc := sys.proc (groupRankKind P (hread := hread) l N rate threshold)
     let p := descriptorGroupRankParams m l K N threshold r.query call.place
-    (∀ {z c t}, proc.Saves i z (rankOperandRoute threshold c t) →
-      oracle (rankOperandRoute threshold c t) state = (.inr (digits c t), state)) →
+    (∀ {z c t}, proc.Saves i z (rankOperandRoute threshold c call.place t) →
+      oracle (rankOperandRoute threshold c call.place t) state = (.inr (digits c t), state)) →
     (∀ {z}, proc.Saves i z (.inl (.inr none)) →
       oracle (.inl (.inr none)) state = (.inr zeroDig, state)) →
     proc.RunsTo i oracle (proc.start i, none) state
@@ -23123,13 +23162,14 @@ theorem system_groupRank_runsTo (l N rate : ℕ) (threshold : Bool) (call : RowS
   let p := descriptorGroupRankParams m l K N threshold r.query call.place
   let digit (q : Route K) : Dig :=
     match q with
-    | .inr (.inr (.inr (.inr address), payload)) => digits address.index payload.place
+    | .inr (.inr (.inr (.inr address), _)) =>
+      (replayOffsetPlace (q.rowOffset .rank) (some call.place)).elim zeroDig (digits address.index)
     | _ => zeroDig
   let ideal (q : Route K) (s : ℕ × VertexMemory) := ((.inr (digit q) : Reply K), s)
   let digitsOf (q : Route K) (s : ℕ × VertexMemory) :=
     let result := ideal q s
     (result.1.elim (fun _ => zeroDig) id, result.2)
-  let read (q : Option IndexedDigitOffset) := digitsOf (groupRankAsk threshold i q)
+  let read (q : Option IndexedDigitOffset) := digitsOf (groupRankAsk threshold q)
   let scan := (descriptorGroupRankProc m l K N threshold).comap
     (fun i : Parameters m K => (i.row.query, i.signalRead.place))
     (budget_prod (encRow_query_budget (budget_parameterRow m K))
@@ -23139,16 +23179,22 @@ theorem system_groupRank_runsTo (l N rate : ℕ) (threshold : Bool) (call : RowS
       (.inr (rankDigits p.rank p.count digits call.place), state) := by
     simp only [proc, groupRankController, liftRowRead, Proc.script_map, Script.run_bind]
     rw [Proc.run_mapAns _ _ (oracle := digitsOf) (fun _ _ => rfl)]
-    change (let result := ((guarded.script i).mapAsk (groupRankAsk threshold i)).run digitsOf state
+    change (let result := ((guarded.script i).mapAsk (groupRankAsk threshold)).run digitsOf state
       ((.inr result.1 : Reply K), result.2)) = _
-    rw [Proc.run_mapAsk (groupRankAsk threshold i) _ (oracle := read) (fun _ _ => rfl)]
+    rw [Proc.run_mapAsk (groupRankAsk threshold) _ (oracle := read) (fun _ _ => rfl)]
     dsimp only [guarded]
     rw [Proc.run_guard]
     simp only [hg, ↓reduceIte, scan, Proc.script_comap]
     have hrun := run_descriptorGroupRankProc m l K N threshold r.query call.place state
       digits read (fun c t => by
-        simp [read, digitsOf, groupRankAsk, hc, IndexedDigitOffset.decodeRequest_ofRequest,
-          rankOperandRoute, ideal, digit]) rfl hv
+        change (digit (groupRankAsk threshold
+          (IndexedDigitOffset.ofRequest call.place (some (c, t)))), state) = _
+        rw [groupRankAsk_at]
+        change ((replayOffsetPlace
+          ((rankOperandRoute threshold c call.place t : Route K).rowOffset .rank)
+          (some call.place)).elim zeroDig (digits c), state) = _
+        rw [rankOperandRoute_place]
+        rfl) rfl hv
     rw [hr, hc, hrun]
   have hrun := proc.runsTo_raw i ideal state
   rw [he] at hrun
@@ -23157,13 +23203,19 @@ theorem system_groupRank_runsTo (l N rate : ℕ) (threshold : Bool) (call : RowS
   intro z req s hsave hs
   subst s
   have hvalid := (Context.validGroup_iff_of_row hrow).2 hgroup
-  obtain ⟨row, hsome, _, hroute⟩ :=
+  obtain ⟨row, hsome, _, _, hroute⟩ :=
     (groupRankController_saves m l K N rate threshold).choose_spec hvalid hsave
   have e : row = r := Option.some.inj (hsome.symm.trans hrow)
   subst row
   rcases hroute with rfl | ⟨c, t, rfl, _, _, _⟩
   · exact ⟨(hidle hsave).symm, rfl⟩
-  · exact ⟨(hreadDigit hsave).symm, rfl⟩
+  · have h := hreadDigit hsave
+    rw [hc]
+    change (Sum.inr ((replayOffsetPlace
+      ((rankOperandRoute threshold c call.place t : Route K).rowOffset .rank)
+      (some call.place)).elim zeroDig (digits c)), state) = _ ∧ _
+    rw [rankOperandRoute_place]
+    exact ⟨h.symm, rfl⟩
 
 /-- The guarded operand controller for either group rank. -/
 def rankOperandKind (l N rate : ℕ) (threshold : Bool) : (system P l N rate read hread).κ :=
@@ -23172,18 +23224,20 @@ def rankOperandKind (l N rate : ℕ) (threshold : Bool) : (system P l N rate rea
 /-- A rejected representative contributes the zero digit. An accepted one uses the full
 size for the threshold, or signal zero of the group input for the first-coordinate rank.
 The check and selected digit read restore the shared registers. -/
-theorem system_rankOperand_runsTo (l N rate : ℕ) (threshold : Bool) (index : ℕ)
-    (call : RowSignalRead) (a : α) (waiting : List (system P l N rate read hread).Frame)
+theorem system_rankOperand_runsTo (l N rate : ℕ) (threshold : Bool) (index origin place : ℕ)
+    (a : α) (waiting : List (system P l N rate read hread).Frame)
     (state : ℕ × VertexMemory)
     (oracle : Route K → ℕ × VertexMemory → Reply K × ℕ × VertexMemory)
     (representative : Bool) (digit : Dig) {r : Row m}
     (hrow :
-      let route : Route K := .inr (.inr (.inr (.inr ⟨.rankOperand threshold, index⟩), call))
+      let route : Route K := rankOperandRoute threshold index origin place
       ((system P l N rate read hread).par ((route, waiting), a)).forward.context.row = some r)
-    (hplace : rankReadBound m l N rate threshold 0 call.place r.slack)
+    (hc : ((system P l N rate read hread).par
+      ((rankOperandRoute threshold index origin place, waiting), a)).signalRead = ⟨0, place⟩)
+    (hplace : rankReadBound m l N rate threshold 0 place r.slack)
     (hvalid : r.query.validCandidate m l K N = true) :
     let sys := system P l N rate read hread
-    let route : Route K := .inr (.inr (.inr (.inr ⟨.rankOperand threshold, index⟩), call))
+    let route : Route K := rankOperandRoute threshold index origin place
     let i := sys.par ((route, waiting), a)
     let proc := sys.proc (rankOperandKind P (hread := hread) l N rate threshold)
     (∀ {z}, proc.Saves i z (.inl (.inl (.retention (.inl ())))) →
@@ -23191,17 +23245,17 @@ theorem system_rankOperand_runsTo (l N rate : ℕ) (threshold : Bool) (index : �
         (.inl (.inr (.inr representative)), state)) →
     (∀ {z}, proc.Saves i z (.inl (.inr none)) →
       (oracle (.inl (.inr none)) state).2 = state) →
-    (representative = true → ∀ {z}, proc.Saves i z (rankDigitRoute threshold call.place) →
-      oracle (rankDigitRoute threshold call.place) state = (.inr digit, state)) →
+    (representative = true → ∀ {z}, proc.Saves i z (rankDigitRoute threshold) →
+      oracle (rankDigitRoute threshold) state = (.inr digit, state)) →
     proc.RunsTo i oracle (proc.start i, none) state
       (.inr (if representative then digit else zeroDig), state) := by
   intro sys route i k hrep hidle hreadDigit
   let proc := rankOperandController m l K N rate threshold
   change i.forward.context.row = some r at hrow
   have hr : i.row = r := by simp [Parameters.row, hrow]
-  have hc : i.signalRead = call := rfl
   have htag : i.rankOperand = some threshold := rfl
-  have hg := (i.rankReadReady_iff hrow l N rate threshold 0).mpr (hc.symm ▸ hplace)
+  have hp := congrArg RowSignalRead.place hc
+  have hg := (i.rankReadReady_iff hrow l N rate threshold 0).mpr (hp.symm ▸ hplace)
   have hguard : i.rankOperandEnabled l N rate threshold = true := by
     simp [Parameters.rankOperandEnabled, htag, hg, hr, hvalid]
   have henabled : (i.rankOperand.isSome && (i.rankReadReady l N rate threshold 0 &&
@@ -23231,18 +23285,14 @@ theorem system_rankOperand_runsTo (l N rate : ℕ) (threshold : Bool) (index : �
     rw [Proc.script_seq, Proc.run_seqScript _ _ hscan (hidle hsaveIdle)]
     cases representative
     · rfl
-    · have hs : selected.Saves (i, true) () (rankDigitRoute threshold call.place) := by
-        change (if (true : Bool) then
-          rankDigitRoute threshold call.place = rankDigitRoute threshold i.signalRead.place
-          else False)
-        simp only [hc, ↓reduceIte]
+    · have hs : selected.Saves (i, true) () (rankDigitRoute threshold) := by
+        rfl
       have hselected :
-          proc.Saves i (.inr (true, some ())) (rankDigitRoute threshold call.place) :=
+          proc.Saves i (.inr (true, some ())) (rankDigitRoute threshold) :=
         hsave _ _ ⟨hres, .inr ⟨(), rfl, hs⟩⟩
       change ((rankSelectedProc m K threshold).script (i, true)).run oracle state = _
       rw [rankSelectedProc, Proc.run_guard]
-      change oracle (rankDigitRoute threshold i.signalRead.place) state = _
-      rw [hc]
+      change oracle (rankDigitRoute threshold) state = _
       exact hreadDigit rfl hselected
   change proc.raw.RunsTo i oracle (proc.start i, none) state _
   rw [← he]
@@ -24391,6 +24441,54 @@ theorem system_scopeReplay (l N rate rounds : ℕ) (p : EstimatorParams)
     (fun _ _ => rfl)
 
 
+private theorem groupRankChild_read (l N rate : ℕ) (threshold : Bool) (call : RowSignalRead)
+    (index place : ℕ) (a : α) :
+    let sys := system P l N rate read hread
+    ∀ (waiting : List sys.Frame) (saved : sys.Frame),
+      saved.1 = .inr (.inr (.inl (.groupRank threshold), call)) →
+      (sys.par
+        ((rankOperandRoute threshold index call.place place, saved :: waiting), a)).signalRead =
+          ⟨0, place⟩ := by
+  intro sys waiting ⟨route, z⟩ hs
+  change route = _ at hs
+  subst route
+  let req := rankOperandRoute (K := K) threshold index call.place place
+  let parent : Route K := .inr (.inr (.inl (.groupRank threshold), call))
+  let prev := (parent, replayRowPlace parent (replayWaiting P l N rate waiting))
+  have recovered : replayRowPlace req prev = some place :=
+    rankOperandRoute_place threshold index call.place place
+  change RowSignalRead.mk 0 (Option.getD
+    (Option.map ReplayedPlace.place (packRowPlace req (replayRowPlace req prev) _)) _) = _
+  rw [recovered]
+  rfl
+
+private theorem system_rankDigit_read (l N rate : ℕ) (threshold forward : Bool)
+    (index : ℕ) (raw call : RowSignalRead) (a : α) :
+    let sys := system P l N rate read hread
+    let route : Route K :=
+      .inr (.inr (.inr (.inr ⟨.rankOperand threshold forward, index⟩), raw))
+    ∀ (waiting : List sys.Frame) (saved : sys.Frame),
+      let i := sys.par ((route, waiting), a)
+      saved.1 = route → i.signalRead = call → call.place ≤ rate * i.row.slack →
+      (sys.par ((rankDigitRoute threshold, saved :: waiting), a)).signalRead =
+        ⟨0, call.place⟩ := by
+  intro sys route waiting ⟨owner, z⟩ i hs hc hcap
+  change owner = route at hs
+  subst owner
+  let prev := (route, replayRowPlace route (replayWaiting P l N rate waiting))
+  let req := rankDigitRoute (K := K) threshold
+  have howner : readOrigin (route.readMode .expression) prev = some call.place :=
+    system_readOrigin P (hread := hread) l N rate route call .expression a waiting
+      (.inr ⟨rfl, rfl⟩) hc hcap
+  have recovered : replayRowPlace req prev = some call.place := by
+    have hread : replayOffsetPlace (some (true, 0)) (readOrigin (route.readMode .expression) prev) =
+        some call.place := by rw [howner]; rfl
+    cases threshold <;> exact hread
+  change RowSignalRead.mk 0 (Option.getD
+    (Option.map ReplayedPlace.place (packRowPlace req (replayRowPlace req prev) _)) _) = _
+  rw [recovered]
+  cases threshold <;> rfl
+
 end System
 
 section ForwardCharge
@@ -25518,7 +25616,7 @@ theorem system_groupRank_operand_replay (rate : ℕ) (threshold : Bool) (call : 
     ∀ (waiting : List sys.Frame) (z : (sys.proc tag).Z),
       let q : Route K := .inr (.inr (.inl (.groupRank threshold), call))
       let operand : Route K :=
-        .inr (.inr (.inr (.inr ⟨.rankOperand threshold, index⟩), ⟨0, place⟩))
+        rankOperandRoute threshold index call.place place
       let parent := sys.par ((q, waiting), a)
       let child := sys.par ((operand, (q, some ⟨tag, z⟩) :: waiting), a)
       ∀ {r : Row m}, parent.forward.context.row = some r →
@@ -25526,22 +25624,36 @@ theorem system_groupRank_operand_replay (rate : ℕ) (threshold : Bool) (call : 
       (sys.proc tag).Saves parent z operand →
       let target := {r with query := {r.query with ordinal := index}}
       child.forward.context.row = some target ∧
-        target.query.validCandidate m l K N = true ∧
+        target.query.validCandidate m l K N = true ∧ child.signalRead = ⟨0, place⟩ ∧
         rankReadBound m l N rate threshold 0 place target.slack := by
   intro sys tag waiting z q operand parent child r hrow hgroup hs target
   have hvalid := (Context.validGroup_iff_of_row hrow).2 hgroup
   have hs' : (groupRankController m l K N rate threshold).Saves parent z operand := hs
-  obtain ⟨row, hr, _, hroute⟩ :=
+  obtain ⟨row, hr, _, _, hroute⟩ :=
     (groupRankController_saves m l K N rate threshold).choose_spec hvalid hs'
   have e : row = r := Option.some.inj (hr.symm.trans hrow)
   subst row
   rcases hroute with h | ⟨c, t, h, hi, _, hb⟩
-  · simp [operand] at h
-  · have eq : index = c ∧ place = t := by
-      simpa only [operand, rankOperandRoute, Sum.inr.injEq, Prod.mk.injEq,
-        RawRowAddress.mk.injEq, RowSignalRead.mk.injEq, true_and] using h
-    obtain ⟨rfl, rfl⟩ := eq
-    refine ⟨?_, (target.query.validCandidate_iff m l K N).mpr ⟨hgroup, hi⟩, hb⟩
+  · change (Sum.inr _ : Route K) = Sum.inl _ at h
+    cases h
+  · have indexEq : index = c := by
+      exact (RawRowAddress.mk.inj (Sum.inr.inj (Sum.inr.inj
+        (Prod.mk.inj (Sum.inr.inj (Sum.inr.inj h))).1))).2
+    have placeEq : place = t := by
+      have eq := congrArg (fun req : Route K =>
+        replayOffsetPlace (req.rowOffset .rank) (some call.place)) h
+      have horigin : parent.signalRead.place = call.place := rfl
+      rw [horigin] at eq
+      change replayOffsetPlace
+        ((rankOperandRoute (K := K) threshold index call.place place).rowOffset .rank)
+          (some call.place) = _ at eq
+      rw [rankOperandRoute_place, rankOperandRoute_place] at eq
+      exact Option.some.inj eq
+    subst c
+    subst t
+    have recovered := groupRankChild_read (P) (hread := hoperand) l N rate threshold call
+      index place a waiting (q, some ⟨tag, z⟩) rfl
+    refine ⟨?_, (target.query.validCandidate_iff m l K N).mpr ⟨hgroup, hi⟩, recovered, hb⟩
     change (parent.forward.base.step p rounds N (rawInputStep (K := K) index)).row = some target
     exact Context.row_rawInputStep m (K := K) (p := p) (rounds := rounds) (N := N) index hrow
 
@@ -25558,7 +25670,10 @@ private theorem system_groupRank_transition (rate : ℕ) (threshold : Bool) :
       (sys.proc tag).Saves parent z req →
       child.forward.base.ValidGroup ∧ child.rank < parent.rank ∧
         (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
-          2 * (encRoute K q).length + C * parent.rank := by
+          2 * (encRoute K q).length + C * parent.rank ∧
+        (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
+          C * child.rank + 66 * child.signalRead.place ≤
+            2 * (encRoute K q).length + C * parent.rank + 66 * parent.signalRead.place := by
   let sys := system (P) l N rate readOperand hoperand
   let tag : sys.κ := .inr (.groupRank threshold)
   let _ := sys.finite
@@ -25572,7 +25687,7 @@ private theorem system_groupRank_transition (rate : ℕ) (threshold : Bool) :
   let child := sys.par ((req, saved :: waiting), a)
   have hc : parent.forward.context = parent.forward.base := rfl
   have hs' : (groupRankController m l K N rate threshold).Saves parent z req := hs
-  obtain ⟨r, hr, hlocal, hroute⟩ := hD (hc ▸ hv) hs'
+  obtain ⟨r, hr, hlocal, hprecision, hroute⟩ := hD (hc ▸ hv) hs'
   rw [hc] at hr
   have hg := hv r (Option.mem_def.mpr hr)
   have hchild : child.forward.base.ValidGroup ∧ r.slack + child.rank ≤ parent.rank := by
@@ -25598,22 +25713,45 @@ private theorem system_groupRank_transition (rate : ℕ) (threshold : Bool) :
     omega
   have hpay := Nat.mul_le_mul_left C hchild.2
   rw [Nat.mul_add] at hpay
-  change child.forward.base.ValidGroup ∧ child.rank < parent.rank ∧
-    (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
-      2 * (encRoute K q).length + C * parent.rank
-  exact ⟨hchild.1, by omega, by omega⟩
+  have hcoarse :
+      (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
+        2 * (encRoute K q).length + C * parent.rank := by omega
+  have hdrop : child.rank < parent.rank := by omega
+  refine ⟨hchild.1, hdrop, hcoarse, ?_⟩
+  have hplace : child.signalRead.place =
+      (replayOffsetPlace (req.rowOffset .rank) (some parent.signalRead.place)).getD 0 := by
+    rcases hroute with rfl | ⟨c, t, rfl, _, _, _⟩
+    · rfl
+    · have hread := groupRankChild_read (P) (hread := hoperand) l N rate threshold call
+        c t a waiting saved rfl
+      have hc : parent.signalRead.place = call.place := rfl
+      change (sys.par
+        ((rankOperandRoute threshold c call.place t, saved :: waiting), a)).signalRead.place = _
+      rw [hread, hc, rankOperandRoute_place]
+      rfl
+  change (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
+      C * child.rank + 66 * child.signalRead.place ≤
+    2 * (encRoute K q).length + C * parent.rank + 66 * parent.signalRead.place
+  rw [hf, hplace]
+  change ((groupRankController m l K N rate threshold).enc z).length +
+    2 * (encRoute K req).length + 1 +
+    66 * (replayOffsetPlace (req.rowOffset .rank) (some parent.signalRead.place)).getD 0 ≤
+      D * r.slack + 66 * parent.signalRead.place at hprecision
+  dsimp only [C] at hpay ⊢
+  simp only [Nat.add_mul] at hpay ⊢
+  omega
 
 private theorem rankOperandController_saves (m l K N rate : ℕ) :
     ∃ C : ℕ, ∀ {threshold : Bool} {i : Parameters m K}
       {z : (rankOperandController m l K N rate threshold).Z} {req : Route K},
       (rankOperandController m l K N rate threshold).Saves i z req →
-      ∃ r : Row m, i.forward.context.row = some r ∧
+      ∃ r : Row m, i.forward.context.row = some r ∧ i.signalRead.place ≤ rate * r.slack ∧
         ((rankOperandController m l K N rate threshold).enc z).length +
           2 * (encRoute K req).length + 1 ≤ C * r.slack ∧
         (req = rankRepresentative K ∨ req = .inl (.inr none) ∨
-          req = rankDigitRoute threshold i.signalRead.place) := by
+          req = rankDigitRoute threshold) := by
   let tags := 4 * (Nat.card RowReadKind + Nat.card (Fin 2)) + 40
-  let C := 2 * rate + tags
+  let C := tags
   refine ⟨C, fun {threshold i z req} hs => ?_⟩
   let probe := rankRepresentativeProc m K
   let read := rankSelectedProc m K threshold
@@ -25629,59 +25767,55 @@ private theorem rankOperandController_saves (m l K N rate : ℕ) :
     · rename_i hguard
       have hready := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp hguard).2).1
       have hroom := (i.rankReadReady_iff hrow l N rate threshold 0).mp hready
-      have hp := rankReadBound_place hroom
-      have hd : 0 < r.slack := r.query.slack_pos
-      have htags : 4 * (Nat.card RowReadKind + Nat.card (Fin 2)) + 40 ≤ tags * r.slack :=
-        Nat.le_mul_of_pos_right tags hd
-      have hscale : C * r.slack = 2 * (rate * r.slack) + tags * r.slack := by
-        simp only [C, Nat.add_mul, Nat.mul_assoc]
-      refine ⟨r, rfl, ?_⟩
+      have htags : 4 * (Nat.card RowReadKind + Nat.card (Fin 2)) + 40 ≤ C * r.slack :=
+        Nat.le_mul_of_pos_right _ r.query.slack_pos
+      refine ⟨r, rfl, rankReadBound_place hroom, ?_⟩
       rcases Proc.saves_seq hs with ⟨z', hz, henc⟩ | ⟨accept, _, hnext⟩
       · change req = rankRepresentative K at hz
         subst req
         change (controller.enc z).length = 0 + 1 at henc
         refine ⟨?_, .inl rfl⟩
-        rw [henc, hscale]
+        rw [henc]
         change 0 + 1 + 2 * 7 + 1 ≤ _
         omega
       · rcases hnext with ⟨rfl, henc⟩ | ⟨z', hz, henc⟩
         · change (controller.enc z).length = 2 * (encBool accept).length + 2 at henc
           have hb : (encBool accept).length = 1 := rfl
           refine ⟨?_, .inr (.inl rfl)⟩
-          rw [henc, hb, hscale]
+          rw [henc, hb]
           change 2 * 1 + 2 + 2 * 2 + 1 ≤ _
           omega
-        · change (if accept then req = rankDigitRoute threshold i.signalRead.place else False)
+        · change (if accept then req = rankDigitRoute threshold else False)
             at hz
           split at hz
           · subst req
             change (controller.enc z).length = 2 * (encBool accept).length + 3 at henc
             have hb : (encBool accept).length = 1 := rfl
             let mode := rankDigitKind threshold
-            have hlen : (encRoute K (rankDigitRoute threshold i.signalRead.place)).length =
+            have hlen : (encRoute K (rankDigitRoute threshold)).length =
                 2 * (encFinite RowReadKind mode).length + 2 * (encFinite (Fin 2) 0).length +
-                  (encNat i.signalRead.place).length + 6 := by
-              change (encRowReadCall (.inl mode, ⟨0, i.signalRead.place⟩)).length + 1 + 1 = _
+                  (encNat 0).length + 6 := by
+              change (encRowReadCall (.inl mode, ⟨0, 0⟩)).length + 1 + 1 = _
               dsimp only [encRowReadCall]
               simp only [length_encPair, encRowSignalRead_apply, encRowReadTarget, encSum_inl,
                 List.length_cons]
               omega
             have hm := (length_encFinite_lt mode).le
             have hν := (length_encFinite_lt (0 : Fin 2)).le
-            have hplace := (length_encNat_le_self i.signalRead.place).trans hp
+            have hzero := length_encNat_le_self 0
             refine ⟨?_, .inr (.inr rfl)⟩
-            rw [henc, hb, hlen, hscale]
+            rw [henc, hb, hlen]
             omega
           · exact hz.elim
     · exact hs.elim
 
 private theorem system_rankOperand_transition (rate : ℕ) :
     let sys := system (P) l N rate readOperand hoperand
-    ∃ C : ℕ, ∀ {threshold : Bool} {index : ℕ}
+    ∃ C : ℕ, ∀ {threshold forward : Bool} {index : ℕ}
       {call : RowSignalRead} {waiting : List sys.Frame} {a : α}
       {z : (sys.proc (Sum.inr (.rankOperand threshold))).Z} {req : Route K},
       let tag : sys.κ := .inr (.rankOperand threshold)
-      let q : Route K := .inr (.inr (.inr (.inr ⟨.rankOperand threshold, index⟩), call))
+      let q : Route K := .inr (.inr (.inr (.inr ⟨.rankOperand threshold forward, index⟩), call))
       let parent := sys.par ((q, waiting), a)
       let saved : sys.Frame := (q, some ⟨tag, z⟩)
       let child := sys.par ((req, saved :: waiting), a)
@@ -25689,21 +25823,24 @@ private theorem system_rankOperand_transition (rate : ℕ) :
       (sys.proc tag).Saves parent z req →
       child.forward.base.ValidGroup ∧ child.rank < parent.rank ∧
         (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
-          2 * (encRoute K q).length + C * parent.rank := by
+          2 * (encRoute K q).length + C * parent.rank ∧
+        (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
+          C * child.rank + 66 * child.signalRead.place ≤
+            2 * (encRoute K q).length + C * parent.rank + 66 * parent.signalRead.place := by
   let sys := system (P) l N rate readOperand hoperand
   let _ := sys.finite
   obtain ⟨D, hD⟩ := rankOperandController_saves m l K N rate
   let tags := 2 * Nat.card sys.κ + 3
   let C := D + tags
-  refine ⟨C, fun {threshold index call waiting a z req} hv hs => ?_⟩
+  refine ⟨C, fun {threshold forward index call waiting a z req} hv hs => ?_⟩
   let tag : sys.κ := .inr (.rankOperand threshold)
-  let q : Route K := .inr (.inr (.inr (.inr ⟨.rankOperand threshold, index⟩), call))
+  let q : Route K := .inr (.inr (.inr (.inr ⟨.rankOperand threshold forward, index⟩), call))
   let parent := sys.par ((q, waiting), a)
   let saved : sys.Frame := (q, some ⟨tag, z⟩)
   let child := sys.par ((req, saved :: waiting), a)
   have hc : parent.forward.context = parent.forward.base := rfl
   have hs' : (rankOperandController m l K N rate threshold).Saves parent z req := hs
-  obtain ⟨r, hr, hlocal, hroute⟩ := hD hs'
+  obtain ⟨r, hr, hroom, hlocal, hroute⟩ := hD hs'
   rw [hc] at hr
   have hg := hv r (Option.mem_def.mpr hr)
   have hchild : child.forward.base.ValidGroup ∧ r.slack + child.rank ≤ parent.rank := by
@@ -25739,10 +25876,25 @@ private theorem system_rankOperand_transition (rate : ℕ) :
     omega
   have hpay := Nat.mul_le_mul_left C hchild.2
   rw [Nat.mul_add] at hpay
-  change child.forward.base.ValidGroup ∧ child.rank < parent.rank ∧
-    (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
-      2 * (encRoute K q).length + C * parent.rank
-  exact ⟨hchild.1, by omega, by omega⟩
+  have hcoarse :
+      (sys.encFrame saved).length + 1 + (2 * (encRoute K req).length + C * child.rank) ≤
+        2 * (encRoute K q).length + C * parent.rank := by omega
+  have hdrop : child.rank < parent.rank := by omega
+  refine ⟨hchild.1, hdrop, hcoarse, ?_⟩
+  have hplace : child.signalRead.place ≤ parent.signalRead.place := by
+    rcases hroute with rfl | rfl | rfl
+    · exact Nat.zero_le _
+    · exact Nat.zero_le _
+    · have hrow : parent.row = r := by simp [Parameters.row, hc, hr]
+      have hcap : parent.signalRead.place ≤ rate * parent.row.slack := by rwa [hrow]
+      have hread := system_rankDigit_read (P) (hread := hoperand) l N rate threshold forward
+        index call parent.signalRead a waiting saved rfl rfl hcap
+      change ((sys.par ((rankDigitRoute threshold, saved :: waiting), a)).signalRead).place ≤ _
+      rw [hread]
+  change (sys.encFrame saved).length + 1 + 2 * (encRoute K req).length +
+      C * child.rank + 66 * child.signalRead.place ≤
+    2 * (encRoute K q).length + C * parent.rank + 66 * parent.signalRead.place
+  omega
 
 private theorem system_oldDefault_transition (rate : ℕ) :
     let sys := system (P) l N rate readOperand hoperand
@@ -26422,15 +26574,15 @@ theorem system_rowOutputOperand_value (rate limit : ℕ) {a : α} {ι : Type}
     | some c => exact value
 
 private theorem system_rankOperand_value (rate : ℕ) {a : α} {ι : Type}
-    (threshold : Bool) (place : ℕ) (x : RetentionInputDigits ι) (positions : ℕ → Option ι)
-    (r : Row m) (state : ℕ × VertexMemory) :
+    (threshold : Bool) (origin place : ℕ)
+    (x : RetentionInputDigits ι) (positions : ℕ → Option ι) (r : Row m) (state : ℕ × VertexMemory) :
     let sys := system (P) l N rate readOperand hoperand
     let index := r.query.ordinal
-    let q : Route K := rankOperandRoute threshold index place
+    let q : Route K := rankOperandRoute threshold index origin place
     ∀ (A : sys.Meaning a) (waiting : List sys.Frame),
       let i := sys.par ((q, waiting), a)
       A.Inv state → A.Occurs i → i.forward.context.row = some r →
-      r.query.validCandidate m l K N = true →
+      i.signalRead = ⟨0, place⟩ → r.query.validCandidate m l K N = true →
       rankReadBound m l N rate threshold 0 place r.slack →
       (∀ stack : List sys.Frame,
         let child := sys.par ((rankRepresentative K, stack), a)
@@ -26445,7 +26597,7 @@ private theorem system_rankOperand_value (rate : ℕ) {a : α} {ι : Type}
         read.place + descriptorSumWidth m l N r.slack + 8 ≤ rate * r.slack →
         A.value child state = (.inr (x.entry y read.signal read.place), state)) →
       A.value i state = (.inr (x.groupRankOperand threshold positions index place), state) := by
-  intro sys index q A waiting i hstate hi hrow hvalid hplace hrep hinput
+  intro sys index q A waiting i hstate hi hrow hcall hvalid hplace hrep hinput
   let tag := rankOperandKind (P) (hread := hoperand) l N rate threshold
   have hk : A.kind i = some tag := (A.kind_eq q waiting hi.1).symm.trans rfl
   let digit := x.groupRankOperand threshold positions index place
@@ -26458,9 +26610,9 @@ private theorem system_rankOperand_value (rate : ℕ) {a : α} {ι : Type}
   change (sys.proc tag).RunsTo i (fun req => A.value (A.step i req))
     ((sys.proc tag).start i, none) state (.inr digit, state)
   rw [← hmask]
-  refine system_rankOperand_runsTo (P) (hread := hoperand) l N rate threshold index ⟨0, place⟩
+  refine system_rankOperand_runsTo (P) (hread := hoperand) l N rate threshold index origin place
     a waiting state (fun req => A.value (A.step i req)) (positions index).isSome digit
-    hrow hplace hvalid ?_ ?_ ?_
+    hrow hcall hplace hvalid ?_ ?_ ?_
   · intro z hs
     obtain ⟨he, hc⟩ := saved_child_occurs (m := m) (K := K) A hi hk hs
     rw [he]
@@ -26476,12 +26628,17 @@ private theorem system_rankOperand_value (rate : ℕ) {a : α} {ι : Type}
     obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp hp
     obtain ⟨he, hc⟩ := saved_child_occurs (m := m) (K := K) A hi hk hs
     rw [he]
+    have hcurrent : i.row = r := by simp [Parameters.row, hrow]
+    have hcap : place ≤ rate * i.row.slack := hcurrent.symm ▸ rankReadBound_place hplace
+    have hdigitRead := system_rankDigit_read (P) (hread := hoperand) l N rate threshold
+      (decide (origin ≤ place)) index ⟨0, (place - origin) + (origin - place)⟩ ⟨0, place⟩
+      a waiting (q, some ⟨tag, z⟩) rfl hcall hcap
     cases threshold with
     | false =>
         have hb : place + descriptorSumWidth m l N r.slack + 8 ≤ rate * r.slack := by
           simpa only [rankReadBound, rankSizeReserve, Bool.false_eq_true, ↓reduceIte,
             Nat.add_zero, Nat.add_assoc] using hplace
-        have h := hinput hy ⟨0, place⟩ (rankDigitRoute false place) _ rfl rfl rfl hc hrow hb
+        have h := hinput hy ⟨0, place⟩ (rankDigitRoute false) _ rfl rfl hdigitRead hc hrow hb
         simpa only [digit, RetentionInputDigits.groupRankOperand, Bool.false_eq_true, ↓reduceIte,
           RetentionInputDigits.firstRankOperand, hy, Option.elim_some] using h
     | true =>
@@ -26502,10 +26659,8 @@ private theorem system_rankOperand_value (rate : ℕ) {a : α} {ι : Type}
             rw [← heq]
             exact hinput hy operand route stack rfl rfl hread ha hrow' (by
               simpa only [RowReadKind.reserve, Nat.add_zero, Nat.add_assoc] using hbudget))
-          size.root.2 ⟨0, place⟩ none (rankDigitRoute true place) _ rfl rfl hc rfl hrow
+          size.root.2 ⟨0, place⟩ none (rankDigitRoute true) _ rfl hdigitRead hc rfl hrow
           size.root_nonleaf (fun _ => hvalid) hb
-        rw [show rankDigitRoute (K := K) true place =
-          expressionRoute size size.root.2 ⟨0, place⟩ none from rfl]
         have hdigit : digit = NumCtx.dig (x.entry y) ⟨size.root.2.val, place, 0⟩ := by
           simp only [digit, RetentionInputDigits.groupRankOperand, ↓reduceIte,
             RetentionInputDigits.rankOperand, hy, Option.elim_some]
@@ -26561,15 +26716,15 @@ theorem system_groupRank_value (rate : ℕ) {a : α} {ι : Type}
   · intro z index place hs
     obtain ⟨he, hc⟩ := saved_child_occurs (m := m) (K := K) A hi hk hs
     rw [he]
-    obtain ⟨ht, hvalid, htPlace⟩ :=
+    obtain ⟨ht, hvalid, hcall, htPlace⟩ :=
       system_groupRank_operand_replay F m l K N b ηBits rounds p widths hw hwidth init hinit
         depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
         rate threshold call index place a waiting z hrow hrowGroup hs
     let target : Row m := {r with query := {r.query with ordinal := index}}
     exact system_rankOperand_value F m l K N b ηBits rounds p widths hw hwidth init hinit
       depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand)
-      rate threshold place x positions target state A ((q, some ⟨tag, z⟩) :: waiting)
-      hstate hc ht hvalid htPlace
+      rate threshold call.place place x positions target state A ((q, some ⟨tag, z⟩) :: waiting)
+      hstate hc ht hcall hvalid htPlace
       (fun stack hc ht => hrep index stack hc ht hvalid)
       (fun hy read route stack hroute hkind hread hc ht hb =>
         hinput index hy read route stack hroute hkind hread hc ht hvalid hb)
@@ -29688,7 +29843,8 @@ noncomputable def systemMeaning (rate : ℕ) :
                   ((Nat.le_max_right ..).trans (Nat.le_max_left ..))
               · exact (Nat.le_max_right ..).trans
                   ((Nat.le_max_right ..).trans (Nat.le_max_left ..))
-            exact ⟨_, hC, (rankCharge threshold).choose_spec hvalid hs⟩
+            obtain ⟨valid, drop, payment, _⟩ := (rankCharge threshold).choose_spec hvalid hs
+            exact ⟨_, hC, valid, drop, payment⟩
           · rename_i node
             change some (Sum.inr (.expression node)) = some k at hk
             cases hk
@@ -29775,11 +29931,11 @@ noncomputable def systemMeaning (rate : ℕ) :
               obtain ⟨valid, drop, payment, _⟩ := (exprCharge program).choose_spec
                 (q := i.current) (index := some index) (node := root.2) rfl ht hvalid hs
               exact ⟨_, exprFits program, valid, drop, payment⟩
-            | rankOperand threshold =>
+            | rankOperand threshold dir =>
               change some (Sum.inr (.rankOperand threshold)) = some k at hk
               cases hk
               exact ⟨_, (Nat.le_max_left ..).trans (Nat.le_max_right ..),
-                operandCharge.choose_spec hvalid hs⟩
+                (operandCharge.choose_spec hvalid hs).imp_right (And.imp_right And.left)⟩
             | relativeContribution forward =>
               change some (Sum.inr .contribution) = some k at hk
               cases hk

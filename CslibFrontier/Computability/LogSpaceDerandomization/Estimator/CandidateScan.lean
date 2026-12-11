@@ -2433,37 +2433,42 @@ theorem run_descriptorGroupRankProc (m l K N : ℕ) (threshold : Bool) (q : Kept
   rw [descriptorGroupRankProc, Proc.script_comap]
   exact run_relativeRankProc _ s x oracle hread hidle hv
 
-/-- Each rank call fits the group budget. A decoded operand request names an in-range
-raw candidate and can look ahead by four places. Idle requests carry only the frame cost. -/
-theorem descriptorGroupRankProc_saves (m l K N rate : ℕ) (threshold : Bool) :
+/-- The scan charges its saved frame and encoded operand against the group slack plus
+the distance back from the highest requested digit. Every saved operand uses the
+canonical offset for an in-range raw candidate. -/
+theorem descriptorGroupRankProc_saves (m l K N : ℕ) (threshold : Bool) :
     ∃ C : ℕ, ∀ {q : KeptVisitInput} {t : ℕ}
       {z : (descriptorGroupRankProc m l K N threshold).Z} {r : Option IndexedDigitOffset},
-      q.producingGroup < groups q.budget → t ≤ rate * q.slack →
+      q.producingGroup < groups q.budget →
       (descriptorGroupRankProc m l K N threshold).Saves (q, t) z r →
+      let decoded := IndexedDigitOffset.decodeRequest t r
       (((descriptorGroupRankProc m l K N threshold).enc z).length +
-          2 * (encOption encIndexedDigitOffset r).length + 1 ≤ C * q.slack) ∧
-        ∀ i j, IndexedDigitOffset.decodeRequest t r = some (i, j) →
+          2 * (encOption encIndexedDigitOffset r).length + 1 ≤
+            C * q.slack + 4 * (t + 4 - (decoded.map Prod.snd).getD 0)) ∧
+        r = IndexedDigitOffset.ofRequest t decoded ∧
+        ∀ i j, decoded = some (i, j) →
           i < descriptorCandidateCount m l K N (groups q.budget) q.producingGroup ∧
             j ≤ t + 4 := by
   obtain ⟨A, hA⟩ := length_encNat_le_of_le_descriptorCandidateCount m l K N
-  let constant := 4 * Nat.card Cmp + 2 * Nat.card Dig + 285
-  let tags := 4 * 4 + constant
-  refine ⟨20 * A + 4 * rate + tags, fun {q t z r} hg ht hs => ?_⟩
+  let tags := 4 * Nat.card Cmp + 2 * Nat.card Dig + 285
+  refine ⟨20 * A + tags, fun {q t z r} hg hs => ?_⟩
   let p := descriptorGroupRankParams m l K N threshold q t
   obtain ⟨hframe, hindex⟩ := relativeRankProc_saves (p := p) (z := z) hs
   have hn : (encNat p.count).length ≤ A * q.slack := hA hg le_rfl
-  have hd : p.place + 4 - ((IndexedDigitOffset.decodeRequest p.place r).map Prod.snd).getD 0 ≤
-      rate * q.slack + 4 := (Nat.sub_le _ _).trans (Nat.add_le_add_right ht _)
-  have htags : tags ≤ tags * q.slack := Nat.le_mul_of_pos_right tags q.slack_pos
-  refine ⟨hframe.trans ?_, hindex⟩
-  calc
-    _ ≤ 20 * (A * q.slack) + 4 * (rate * q.slack + 4) + constant :=
-      Nat.add_le_add_right (Nat.add_le_add (Nat.mul_le_mul_left 20 hn)
-        (Nat.mul_le_mul_left 4 hd)) _
-    _ = (20 * A + 4 * rate) * q.slack + tags := by
-      simp only [tags, Nat.mul_add, Nat.add_mul, Nat.mul_assoc, Nat.add_assoc]
-    _ ≤ (20 * A + 4 * rate) * q.slack + tags * q.slack :=
-      Nat.add_le_add_left htags _
-    _ = _ := by simp only [Nat.add_mul]
+  have htags : tags ≤ tags * q.slack := Nat.le_mul_of_pos_right _ q.slack_pos
+  refine ⟨hframe.trans ?_, ?_, hindex⟩
+  · let d := t + 4 - ((IndexedDigitOffset.decodeRequest t r).map Prod.snd).getD 0
+    change 20 * (encNat p.count).length + 4 * d + tags ≤
+      (20 * A + tags) * q.slack + 4 * d
+    calc
+      _ ≤ 20 * (A * q.slack) + 4 * d + tags * q.slack :=
+        Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left 20 hn) _) htags
+      _ = _ := by simp only [Nat.add_mul, Nat.mul_assoc]; ac_rfl
+  · have hs' : relativeRankProc.Saves p z r := hs
+    obtain ⟨request, _, rfl⟩ := hs'
+    change IndexedDigitOffset.ofRequest t request =
+      IndexedDigitOffset.ofRequest t
+        (IndexedDigitOffset.decodeRequest t (IndexedDigitOffset.ofRequest t request))
+    rw [IndexedDigitOffset.decodeRequest_ofRequest]
 
 end Matrix.HierarchyParams.H4RankEnvironment

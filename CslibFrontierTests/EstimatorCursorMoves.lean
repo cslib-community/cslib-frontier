@@ -507,18 +507,21 @@ example (p : EstimatorParams) :
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack Cslib.StreamArithmetic in
--- A rank request decodes its digit place and replays the addressed raw candidate.
-example :
-    let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
-    let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨8, 2, 1⟩⟩
-    let inv : Invocation 3 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
-    let rank : Parameters 3 1 :=
-      ⟨inv, .inr (.inr (.inl (.groupRank true), ⟨0, 10⟩)), none, none⟩
-    let request := groupRankAsk true rank (some ⟨7, false, 3⟩)
-    let operand : Parameters 3 1 := ⟨inv, request, none, none⟩
-    request.replay = some (.kept (.inl (some 7))) ∧ operand.signalRead.place = 7 ∧
-      operand.rankOperand = some true ∧ groupRankAsk true rank none = .inl (.inr none) := by
-  exact ⟨rfl, rfl, rfl, rfl⟩
+-- A rank request installs its raw candidate and inherits precision through the guard.
+example {enc : Unit ↪ List Bool}
+    (P : Turing.MultiTapeTM.ProcSystem enc (encInvocation 3 1)
+      (encRequest 1) (encReply 1) encState) :
+    let scan : Route 1 := .inr (.inr (.inl (.groupRank true), ⟨0, 10⟩))
+    let request := groupRankAsk (K := 1) true (some ⟨7, false, 3⟩)
+    let digit := rankDigitRoute (K := 1) true
+    let invalid := groupRankAsk (K := 1) true (some ⟨7, false, 11⟩)
+    request.replay = some (.kept (.inl (some 7))) ∧
+      (replayWaiting P 0 1 32 [(request, none), (scan, none)]).2 = some 7 ∧
+      (replayWaiting P 0 1 32 [(digit, none), (request, none), (scan, none)]).2 = some 7 ∧
+      (replayWaiting P 0 1 32 [(invalid, none), (scan, none)]).2 = none ∧
+      (replayWaiting P 0 1 32 [(request, none)]).2 = none ∧
+      groupRankAsk (K := 1) true none = .inl (.inr none) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack Cslib.StreamArithmetic Turing.MultiTapeTM in
 -- A rejected candidate skips the digit reader. An admitted first coordinate keeps the
@@ -528,14 +531,17 @@ example :
     let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨8, 2, 7⟩⟩
     let inv : Invocation 3 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
     let arg : Parameters 3 1 :=
-      ⟨inv, .inr (.inr (.inr (.inr ⟨.rankOperand false, 7⟩), ⟨1, 4⟩)), none, none⟩
+      ⟨inv, .inr (.inr (.inr (.inr ⟨.rankOperand false true, 7⟩), ⟨1, 0⟩)), none,
+        some ⟨4, true⟩⟩
     let oracle (_ : Route 1) (state : ℕ) : ForwardTerminal.Reply 1 × ℕ :=
       (.inr (toDig 1), state + 1)
     ((rankSelectedProc 3 1 false).script (arg, false)).run oracle 5 = (.inr zeroDig, 5) ∧
-      rankDigitRoute (K := 1) false arg.signalRead.place = .inr (.inr (.inl .input, ⟨0, 4⟩)) ∧
-      rankDigitRoute (K := 1) true arg.signalRead.place =
-        .inr (.inr (.inl (.expression (RowExprProgram.root (.size false))), ⟨0, 4⟩)) :=
-  ⟨rfl, rfl, rfl⟩
+      ((rankSelectedProc 3 1 false).script (arg, true)).run oracle 5 = (.inr (toDig 1), 6) ∧
+      rankDigitRoute (K := 1) false = .inr (.inr (.inl (.relativeInput true), ⟨0, 0⟩)) ∧
+      rankDigitRoute (K := 1) true =
+        .inr (.inr
+          (.inl (.relativeExpression (RowExprProgram.root (.size false)) true), ⟨0, 0⟩)) :=
+  ⟨rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal.ContributionStack Cslib.StreamArithmetic in
 -- A rank-size operand for the second signal inherits the replayed candidate and requests
