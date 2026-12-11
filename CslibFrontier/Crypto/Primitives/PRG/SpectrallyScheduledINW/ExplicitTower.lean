@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Power
 public import CslibFrontier.Foundations.Combinatorics.Expander.Reindex
 public import CslibFrontier.Foundations.Combinatorics.Expander.ShearTranslation
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -376,9 +377,7 @@ theorem explicitMixingTower_logSeed_fools_mixingPermROBP
   -- Seed-length bound follows from `seedBits_explicitMixingTower_le` and `R ≤ L`.
   have hseed : T.seedBits ≤ ((2 * c_b + 196608 : ℕ) : ℝ) * L := by
     have h1 := seedBits_explicitMixingTower_le (c_b * L) L R
-    have hRL' : (R : ℝ) ≤ L := Nat.cast_le.mpr hR_le
-    push_cast at h1 ⊢
-    linarith
+    cast_linarith [h1, hR_le]
   -- Fooling bound follows from `hasDoublyExpSchedule_explicitMixingTower` and `rpow_dyadic_lt_two`.
   refine ⟨hseed, fun {w} hw P hperm hmix => ?_⟩
   have hn_lt : (n : ℝ) < (2 : ℝ) ^ L := by exact_mod_cast lt_two_pow_explicitLogScale n

@@ -252,12 +252,6 @@ private theorem genSymMat_base {X : Type} [Fintype X] {w : ℕ}
     exact Tower.blocks_base x j
   rw [hfn]
 
-private theorem tower_nonempty_seed {X : Type} [Nonempty X] :
-    {k : ℕ} → {V : Type} → Tower X k V → Nonempty V
-  | _, _, .base => inferInstance
-  | _, _, @Tower.step _ _ _ _ _ _ _ prev _ =>
-      @instNonemptyProd _ _ (tower_nonempty_seed prev) inferInstance
-
 section DoublyExpInduction
 
 /-- Key arithmetic step of the doubly-exponential schedule: for `r ≥ 1`, `N ≥ 1`, and
@@ -308,44 +302,31 @@ private theorem doublyExp_budget_step {N lam : ℝ} (hN : 1 ≤ N) {d k : ℕ} (
         ((1 / 3 : ℝ) * N ^ (-((2 : ℝ) ^ (-((d + 1) + 1 : ℤ))))) ^ 2 ≤
       (1 / 3 : ℝ) * N ^ (-((2 : ℝ) ^ (-(d + 1 : ℤ)))) := by
   have hNpos : 0 < N := by linarith
+  have heq : (-((d + 1) + 1 : ℤ)) = -(d + 2 : ℤ) := by omega
+  rw [heq]
+  set p : ℝ := N ^ (-((2 : ℝ) ^ (-(d + 2 : ℤ))))
   set τ : ℝ := (1 / 3 : ℝ) * N ^ (-((2 : ℝ) ^ (-(d + 1 : ℤ))))
-  set τ_prev : ℝ := (1 / 3 : ℝ) * N ^ (-((2 : ℝ) ^ (-((d + 1) + 1 : ℤ))))
-  -- Quadratic term: `τ_prev ^ 2 = τ / 3`.
-  have hsq : τ_prev ^ 2 = (1 / 3 : ℝ) * τ := by
-    dsimp only [τ_prev, τ]
-    rw [mul_pow, ← Real.rpow_natCast (N ^ _) 2, ← Real.rpow_mul hNpos.le]
-    have hexp : -((2 : ℝ) ^ (-((d + 1) + 1 : ℤ))) * (2 : ℕ) = -((2 : ℝ) ^ (-(d + 1 : ℤ))) := by
-      rw [Nat.cast_ofNat, neg_mul, ← zpow_add_one₀ (by norm_num : (2 : ℝ) ≠ 0)]
-      have hz : -((d + 1 : ℤ) + 1) + 1 = -((d : ℤ) + 1) := by omega
+  -- Single dyadic-exponent squaring identity `p * p = 3 * τ` drives both quadratic and cross terms.
+  have hp_sq : p * p = 3 * τ := by
+    dsimp only [p, τ]
+    rw [← Real.rpow_add hNpos]
+    have hexp : -((2 : ℝ) ^ (-(d + 2 : ℤ))) + -((2 : ℝ) ^ (-(d + 2 : ℤ))) =
+        -((2 : ℝ) ^ (-(d + 1 : ℤ))) := by
+      rw [← neg_add, ← two_mul, mul_comm, ← zpow_add_one₀ (by norm_num : (2 : ℝ) ≠ 0)]
+      have hz : -(d + 2 : ℤ) + 1 = -(d + 1 : ℤ) := by omega
       rw [hz]
     rw [hexp]
     ring
-  -- Cross term: `2 * (1 / 8) ^ (2 ^ k) * τ_prev ≤ τ / 3` via `doublyExp_cross_bound`.
-  have hratio : τ_prev * N ^ (-((2 : ℝ) ^ (-(d + 2 : ℤ)))) = τ := by
-    dsimp only [τ_prev, τ]
-    rw [mul_assoc, ← Real.rpow_add hNpos]
-    have hexp : -((2 : ℝ) ^ (-((d + 1) + 1 : ℤ))) + -((2 : ℝ) ^ (-(d + 2 : ℤ))) =
-        -((2 : ℝ) ^ (-(d + 1 : ℤ))) := by
-      have heq1 : (-((d + 1) + 1 : ℤ)) = -(d + 2 : ℤ) := by omega
-      rw [heq1, ← neg_add, ← two_mul, mul_comm, ← zpow_add_one₀ (by norm_num : (2 : ℝ) ≠ 0)]
-      have hz : -((d : ℤ) + 2) + 1 = -((d : ℤ) + 1) := by omega
-      rw [hz]
-    rw [hexp]
   have hidx : -((d : ℤ) + k + 2) = -((d : ℤ) + ((k + 1 : ℕ) : ℤ) + 1) := by
     push_cast
     omega
-  have hcross_raw := doublyExp_cross_bound hN hk (hidx ▸ hsmall)
-  have hτp_nn : 0 ≤ τ_prev := by positivity
-  have hcross : 2 * ((1 / 8 : ℝ) ^ (2 ^ k)) * τ_prev ≤ (1 / 3 : ℝ) * τ :=
-    calc 2 * ((1 / 8 : ℝ) ^ (2 ^ k)) * τ_prev
-        = (1 / 3 : ℝ) * (τ_prev * (6 * ((1 / 8 : ℝ) ^ (2 ^ k)))) := by ring
-      _ ≤ (1 / 3 : ℝ) * (τ_prev * N ^ (-((2 : ℝ) ^ (-(d + 2 : ℤ))))) :=
-          mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hcross_raw hτp_nn) (by norm_num)
-      _ = (1 / 3 : ℝ) * τ := by rw [hratio]
+  have hcross_raw : 6 * (1 / 8 : ℝ) ^ (2 ^ k) ≤ p :=
+    doublyExp_cross_bound hN hk (hidx ▸ hsmall)
+  have hp_nn : 0 ≤ p := by positivity
   have hlam' : lam ≤ (1 / 3 : ℝ) * τ := by
     dsimp only [τ]
     linarith
-  linarith
+  nlinarith
 
 variable {X : Type} [hFX₀ : Fintype X] [Nonempty X]
 
@@ -380,7 +361,7 @@ theorem bilinearBound_genSymMat_sub_uniSymMat_of_doublyExp {L w : ℕ}
   | @step k V D hFV hFD hND prev G ih =>
     intro hFVD d t ht hsmall hsched
     obtain rfl := Subsingleton.elim hFVD (instFintypeProd V D)
-    have hNV : Nonempty V := tower_nonempty_seed prev
+    have hNV : Nonempty V := prev.nonempty_seed
     obtain ⟨hsched_prev, hG⟩ := hsched
     -- Split the `2 ^ (k + 1)` window into two halves of length `2 ^ k` and invoke the IH.
     have hidx_prev : -(((d + 1 : ℕ) : ℤ) + k + 1) = -((d : ℤ) + ((k + 1 : ℕ) : ℤ) + 1) := by
@@ -449,7 +430,7 @@ theorem abs_dens_eval_blocks_sub_le_of_isStepMixing {k w : ℕ} {V : Type} [Fint
     |(dens {v : V | P.eval (T.blocks v) = true} : ℝ) -
         dens {u : Fin (2 ^ k) → X | P.eval u = true}| ≤
       Real.sqrt w / (6 * Real.sqrt N) := by
-  have hNV : Nonempty V := tower_nonempty_seed T
+  have hNV : Nonempty V := T.nonempty_seed
   have hNpos : 0 < N := by linarith
   -- Specialize the spectral induction at root depth `d = 0`.
   have hidx0 : -(0 + k + 1 : ℤ) = -(k + 1 : ℤ) := by omega
