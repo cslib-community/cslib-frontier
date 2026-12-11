@@ -54,7 +54,7 @@ Ordinary `module` test suite supplying positive and negative non-vacuity checks 
      constant-zero generator.
 5. **Concrete modular PRG transfers and bias separations (`ModReductionConcrete`)**:
    * Exercises all public `ModReductionConcrete` transfers under `module` `import` with
-     deterministic-budget predicates (`WithinDetBudget`), including the exact `(N % m) / N` B1
+     deterministic-budget predicates (`WithinDetBudget`), including the exact `(N % m) / N`
      power-of-two regime (`N n = 2 ^ (n + 1), m n = 2 ^ n`) and `not_of_lt` bias separations.
 -/
 
