@@ -10989,7 +10989,7 @@ Erkam Uzun, Simon P. Chung, Vladimir Kolesnikov, Alexandra Boldyreva, and Wenke 
 "Fuzzy Labeled Private Set Intersection with Applications to Private Real-Time Biometric Search."
 *30th USENIX Security Symposium (USENIX Security 21)*, pp. 911–928, USENIX Association, 2021 (bibliography key `UzunChungKolesnikovBoldyrevaLee2021`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are asserted here.
-Motivated the original additive-only BFV Hamming distance, masked label release, decrypted-view server privacy, and sharpness formalization in [FuzzyLabeledPSI/Basic.lean](../CslibFrontier/Crypto/Protocols/FuzzyLabeledPSI/Basic.lean) (`PhaseRel`, `bfvHammingEval`, `bfvHammingEval_correct`, `flpsiServerLaw`, `flpsi_label_correct`, `flpsi_server_privacy`, `flpsi_unitMask_leaks`, `flpsi_zeroMask_releases_label`, `flpsi_composite_t_leaks`).
+Motivated the original additive-only BFV Hamming distance, masked label release, decrypted-view server privacy, and sharpness formalization in [FuzzyLabeledPSI/Basic.lean](../CslibFrontier/Crypto/Protocols/FuzzyLabeledPSI/Basic.lean) (`bfvHammingEval`, `bfvHammingEval_correct`, `flpsiServerLaw`, `flpsi_label_correct`, `flpsi_decryptedView_server_privacy`, `flpsi_unitMask_leaks`, `flpsi_zeroMask_releases_label`, `flpsi_composite_t_leaks`).
 
 <a id="vadhan2006"></a>
 ## vadhan2006
