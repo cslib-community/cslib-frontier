@@ -795,6 +795,22 @@ private theorem computableInPolyTime_wordSnapshot (cap : ℕ) :
     ComputableInPolyTime (wordSnapshot cap) encBits (encPi (encOption encBool)) :=
   ComputableInPolyTime.pi fun i => by realize_ppt [wordSnapshot]
 
+-- A word evaluator that uses only two fixed prefixes has a finite lookup table.
+private theorem computableInPolyTime_of_take (f : List Bool → List Bool → List Bool)
+    (keyCap queryCap : ℕ)
+    (h : ∀ key query, f (key.take keyCap) (query.take queryCap) = f key query) :
+    ComputableInPolyTime (fun p : List Bool × List Bool => f p.1 p.2)
+      (encProd encBits encBits) encBits := by
+  let evaluate (p : (Fin keyCap → Option Bool) × (Fin queryCap → Option Bool)) :=
+    f (wordSnapshotRead p.1) (wordSnapshotRead p.2)
+  have hkey := (computableInPolyTime_wordSnapshot keyCap).comp (.fst encBits encBits)
+  have hquery := (computableInPolyTime_wordSnapshot queryCap).comp (.snd encBits encBits)
+  have heq : evaluate ∘ (fun p : List Bool × List Bool =>
+      (wordSnapshot keyCap p.1, wordSnapshot queryCap p.2)) = fun p => f p.1 p.2 := by
+    funext p
+    simpa only [Function.comp_def, evaluate, wordSnapshotRead_eq_take] using h p.1 p.2
+  exact heq ▸ (ComputableInPolyTime.of_finite (encOut := encBits) evaluate).comp (hkey.prod hquery)
+
 private theorem wordIndex_classWord_take (mode : Bool) (input : List Bool) :
     wordIndex (classWord mode (input.take 4)) = wordIndex (classWord mode input) := by
   rcases input with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩
@@ -804,21 +820,11 @@ private theorem computableInPolyTime_repairedHash (width : ℕ)
     (fallback : Fin 15 ↪ BitString width) :
     ComputableInPolyTime (fun p : List Bool × List Bool => repairedHash width fallback p.1 p.2)
       (encProd encBits encBits) encBits := by
-  let cap := 1 + 15 * width
-  have hkey := (computableInPolyTime_wordSnapshot cap).comp (.fst encBits encBits)
-  have hquery := (computableInPolyTime_wordSnapshot 4).comp (.snd encBits encBits)
-  let evaluate (p : (Fin cap → Option Bool) × (Fin 4 → Option Bool)) :=
-    repairedHash width fallback (wordSnapshotRead p.1) (wordSnapshotRead p.2)
-  have hp := (ComputableInPolyTime.of_finite (encOut := encBits) evaluate).comp (hkey.prod hquery)
-  have heq : evaluate ∘ (fun p : List Bool × List Bool =>
-      (wordSnapshot cap p.1, wordSnapshot 4 p.2)) = fun p =>
-        repairedHash width fallback p.1 p.2 := by
-    funext p
-    simp only [Function.comp_def, evaluate, wordSnapshotRead_eq_take, repairedHash]
-    have hdata : innerKeyData width (p.1.take cap) = innerKeyData width p.1 := by
-      simp only [innerKeyData, cap, List.take_take, min_self]
-    rw [hdata, wordIndex_classWord_take]
-  exact heq ▸ hp
+  refine computableInPolyTime_of_take (repairedHash width fallback) (1 + 15 * width) 4 ?_
+  intro key query
+  have hdata : innerKeyData width (key.take (1 + 15 * width)) = innerKeyData width key := by
+    simp only [innerKeyData, List.take_take, min_self]
+  simp only [repairedHash, hdata, wordIndex_classWord_take]
 
 -- The fixed-width evaluators and the three-query test meet the concrete
 -- bound's side conditions at this parameter.
@@ -854,9 +860,7 @@ private theorem outerKeyTable_take (width : ℕ) (key : List Bool) (query : BitS
   let row := (BitString.equivFin width query).val
   have hrow : row < 2 ^ width := (BitString.equivFin width query).isLt
   have hi : row * width + i.val < 2 ^ width * width := by
-    have h := Nat.mul_le_mul_right width (Nat.succ_le_of_lt hrow)
-    rw [Nat.succ_mul] at h
-    exact (Nat.add_lt_add_left i.isLt (row * width)).trans_le h
+    nlinarith [i.isLt, hrow]
   simp only [outerKeyTable, BitString.ofList, BitString.getD_listRow i.isLt,
     List.getD_eq_getElem?_getD]
   exact congrArg (fun value => value.getD false) (List.getElem?_take_of_lt hi)
@@ -864,18 +868,9 @@ private theorem outerKeyTable_take (width : ℕ) (key : List Bool) (query : BitS
 private theorem computableInPolyTime_sampledOuter :
     ComputableInPolyTime (fun p : List Bool × List Bool => outerWord 10 p.1 p.2)
       (encProd encBits encBits) encBits := by
-  let cap := 2 ^ 10 * 10
-  have hkey := (computableInPolyTime_wordSnapshot cap).comp (.fst encBits encBits)
-  have hquery := (computableInPolyTime_wordSnapshot 10).comp (.snd encBits encBits)
-  let evaluate (p : (Fin cap → Option Bool) × (Fin 10 → Option Bool)) :=
-    (outerWord 10) (wordSnapshotRead p.1) (wordSnapshotRead p.2)
-  have hp := (ComputableInPolyTime.of_finite (encOut := encBits) evaluate).comp (hkey.prod hquery)
-  have heq : evaluate ∘ (fun p : List Bool × List Bool =>
-      (wordSnapshot cap p.1, wordSnapshot 10 p.2)) = fun p => outerWord 10 p.1 p.2 := by
-    funext p
-    simp only [Function.comp_def, evaluate, wordSnapshotRead_eq_take, outerWord, cap,
-      BitString.ofList_take, outerKeyTable_take]
-  exact heq ▸ hp
+  refine computableInPolyTime_of_take (outerWord 10) (2 ^ 10 * 10) 10 ?_
+  intro key query
+  simp only [outerWord, BitString.ofList_take, outerKeyTable_take]
 
 open Filter
 
@@ -885,6 +880,18 @@ private def replaceAt {α : Type} (level : ℕ) (value : α) (schedule : ℕ →
 private def replaceFamilyAt (level : ℕ) (replacement family : List Bool → List Bool → List Bool)
     (key query : List Bool) : List Bool :=
   replaceAt level (replacement key query) (fun _ => family key query) key.length
+
+private theorem replaceFamilyAt_of_length_eq {level : ℕ}
+    (replacement family : List Bool → List Bool → List Bool) {key : List Bool}
+    (hk : key.length = level) : replaceFamilyAt level replacement family key = replacement key := by
+  funext q
+  simp only [replaceFamilyAt, replaceAt, ite_eq_left hk]
+
+private theorem replaceFamilyAt_of_length_ne {level : ℕ}
+    (replacement family : List Bool → List Bool → List Bool) {key : List Bool}
+    (hk : key.length ≠ level) : replaceFamilyAt level replacement family key = family key := by
+  funext q
+  simp only [replaceFamilyAt, replaceAt, ite_eq_right hk]
 
 private theorem computableInPolyTime_replaceFamilyAt {level : ℕ}
     {replacement family : List Bool → List Bool → List Bool}
@@ -920,9 +927,11 @@ private theorem pseudorandomFunctionOver_replaceAt
   · intro key query hq
     by_cases hk : key.length = level
     · simp only [replaceAt, ite_eq_left hk] at hq
-      simpa only [replaceFamilyAt, replaceAt, ite_eq_left hk] using hwidth key query hk hq
+      simpa only [replaceFamilyAt_of_length_eq replacement family hk, replaceAt, ite_eq_left hk]
+        using hwidth key query hk hq
     · simp only [replaceAt, ite_eq_right hk] at hq
-      simpa only [replaceFamilyAt, replaceAt, ite_eq_right hk] using h.length_eq key query hq
+      simpa only [replaceFamilyAt_of_length_ne replacement family hk, replaceAt, ite_eq_right hk]
+        using h.length_eq key query hq
   · intro A ha
     apply negligible_of_eventually_le (h.secure A ha)
     filter_upwards [eventually_gt_atTop level] with n hn
@@ -936,9 +945,7 @@ private theorem pseudorandomFunctionOver_replaceAt
       (family := replaceFamilyAt level replacement family)
       (valid' := fun m q => q.length == inLen m) (family' := family)
       (congrArg (fun i (q : List Bool) => q.length == i) hin)
-      (fun key hk => by
-        funext q
-        simp only [replaceFamilyAt, replaceAt, hk, ite_eq_right hn'])
+      (fun _ hk => replaceFamilyAt_of_length_ne replacement family (hk.trans_ne hn'))
     have hideal := congrArg₂
       (fun i o => ProbComp.eval (prfIdealGame (fun _ => i) (fun _ => o) A n)) hin hout
     rw [eval_prfRealGameOn_length_eq, eval_prfRealGameOn_length_eq] at hreal
@@ -981,9 +988,11 @@ private theorem prefixFreePseudorandomFunctionOn_replaceAt
   · intro key query hq
     by_cases hk : key.length = level
     · simp only [replaceAt, ite_eq_left hk] at hq
-      simpa only [replaceFamilyAt, replaceAt, ite_eq_left hk] using hwidth key query hk hq
+      simpa only [replaceFamilyAt_of_length_eq replacement family hk, replaceAt, ite_eq_left hk]
+        using hwidth key query hk hq
     · simp only [replaceAt, ite_eq_right hk] at hq
-      simpa only [replaceFamilyAt, replaceAt, ite_eq_right hk] using h.length_eq key query hq
+      simpa only [replaceFamilyAt_of_length_ne replacement family hk, replaceAt, ite_eq_right hk]
+        using h.length_eq key query hq
   · intro A ha
     apply negligible_of_eventually_le
       (h.secure (maskLevel level A) (isPrefixFreeOraclePPT_maskLevel ha))
@@ -992,9 +1001,7 @@ private theorem prefixFreePseudorandomFunctionOn_replaceAt
     have hreal := eval_prfRealGameOn_congr_atKeyLength (n := n) A
       (valid := replaceAt level newValid valid) (family := replaceFamilyAt level replacement family)
       (valid' := valid) (family' := family) (by simp only [replaceAt, ite_eq_right hn'])
-      (fun key hk => by
-        funext q
-        simp only [replaceFamilyAt, replaceAt, hk, ite_eq_right hn'])
+      (fun _ hk => replaceFamilyAt_of_length_ne replacement family (hk.trans_ne hn'))
     rw [hreal]
     simp only [prfRealGameOn, prfIdealGameOn, replaceAt, maskLevel, ite_eq_right hn', le_refl]
 
@@ -1007,9 +1014,7 @@ private theorem eval_prfRealGameOn_replaceFamilyAt_eq (level : ℕ)
       (replaceFamilyAt level replacement family) A level) =
       ProbComp.eval (prfRealGameOn (fun _ => newValid) replacement A level) := by
   exact eval_prfRealGameOn_congr_atKeyLength A (by simp only [replaceAt, ite_true])
-    (fun key hk => by
-      funext q
-      simp only [replaceFamilyAt, replaceAt, hk, ite_true])
+    (fun _ hk => replaceFamilyAt_of_length_eq replacement family hk)
 
 private theorem eval_prfRealGame_replaceFamilyAt_eq (level newIn : ℕ) (inLen : ℕ → ℕ)
     (replacement family : List Bool → List Bool → List Bool) (A : OracleDistinguisher) :
@@ -1020,9 +1025,7 @@ private theorem eval_prfRealGame_replaceFamilyAt_eq (level newIn : ℕ) (inLen :
   have hin : replaceAt level newIn inLen level = newIn := by simp only [replaceAt, ite_true]
   exact eval_prfRealGameOn_congr_atKeyLength A
     (congrArg (fun i (q : List Bool) => q.length == i) hin)
-    (fun key hk => by
-      funext q
-      simp only [replaceFamilyAt, replaceAt, hk, ite_true])
+    (fun _ hk => replaceFamilyAt_of_length_eq replacement family hk)
 
 private theorem eval_prfIdealGame_replaceAt_eq (level newIn newOut : ℕ) (inLen outLen : ℕ → ℕ)
     (A : OracleDistinguisher) :
@@ -1133,23 +1136,6 @@ private theorem patchedEncryptedPrfPremises {width cap digest outLen : ℕ → �
     filter_upwards [eventually_gt_atTop badLevel] with n hn
     simp only [digest', replaceAt, ite_eq_right (ne_of_gt hn), le_refl]
 
-private theorem eval_prfIdealGameOn_replaceAt_eq (level newOut : ℕ)
-    (newValid : List Bool → Bool) (valid : ℕ → List Bool → Bool)
-    (outLen : ℕ → ℕ) (A : OracleDistinguisher) :
-    ProbComp.eval (prfIdealGameOn (replaceAt level newValid valid) (replaceAt level newOut outLen)
-      A level) =
-      ProbComp.eval (prfIdealGameOn (fun _ => newValid) (fun _ => newOut) A level) := by
-  simp only [prfIdealGameOn, replaceAt, ite_true]
-
-private theorem eval_hashThenPRFWordIdealRun_replaceAt_eq (level newOut : ℕ)
-    (newValid valid : ℕ → List Bool → Bool)
-    (outLen : ℕ → ℕ) (A : OracleDistinguisher) :
-    ProbComp.eval (PRF.hashThenPRFWordIdealRun (replaceAt level newOut outLen)
-      (replaceAt level (newValid level) valid) A (level, [])) =
-      ProbComp.eval (PRF.hashThenPRFWordIdealRun (fun _ => newOut) newValid
-        A (level, [])) := by
-  simp only [PRF.hashThenPRFWordIdealRun, replaceAt, ite_true]
-
 private theorem encryptedPointwiseComparison_replaceAt_iff (level : ℕ)
     (width cap digest outLen : ℕ → ℕ)
     (hash outer : List Bool → List Bool → List Bool)
@@ -1169,13 +1155,10 @@ private theorem encryptedPointwiseComparison_replaceAt_iff (level : ℕ)
     eval_prfIdealGame_replaceAt_eq level 10 10 digest outLen outerTest,
     eval_prfRealGameOn_replaceFamilyAt_eq level extendedValid _
       (repairedHash 10 fallbackTen) hash innerTest,
-    eval_prfIdealGameOn_replaceAt_eq level 10 extendedValid _ digest innerTest,
     eval_hashThenPRFWordRealGame_replaceAt_eq level
       (PRF.boundedBlockWordValid (fun _ => 1) (fun _ => 2)) _ (repairedHash 10 fallbackTen)
-      hash (outerWord 10) outer test,
-    eval_hashThenPRFWordIdealRun_replaceAt_eq level 10
-      (PRF.boundedBlockWordValid (fun _ => 1) (fun _ => 2)) _ outLen test]
-  simp only [replaceAt, ite_true]
+      hash (outerWord 10) outer test]
+  simp only [prfIdealGameOn, PRF.hashThenPRFWordIdealRun, replaceAt, ite_true]
 
 private theorem isPrefixFreeOn_replaceAt_iff (level : ℕ)
     (width cap digest : ℕ → ℕ) (innerTest : OracleDistinguisher) :
@@ -1193,22 +1176,22 @@ private theorem patchedEncryptedPrf_separation
     (hash outer : List Bool → List Bool → List Bool)
     (outerTest innerTest : OracleDistinguisher)
     (hinner : IsPrefixFreeOn
-        (PRF.nonemptyBlockWordValid (replaceAt (2 ^ 10 * 10) 1 width)
-          (fun n => replaceAt (2 ^ 10 * 10) 2 cap n + 1) (2 ^ 10 * 10))
-        (replaceAt (2 ^ 10 * 10) 10 digest (2 ^ 10 * 10)) (innerTest (2 ^ 10 * 10) [])) :
-    EncryptedPointwiseComparison (2 ^ 10 * 10)
-      (replaceAt (2 ^ 10 * 10) 10 digest) (replaceAt (2 ^ 10 * 10) 10 outLen)
-      (PRF.boundedBlockWordValid (replaceAt (2 ^ 10 * 10) 1 width)
-        (replaceAt (2 ^ 10 * 10) 2 cap))
-      (PRF.nonemptyBlockWordValid (replaceAt (2 ^ 10 * 10) 1 width)
-        (fun n => replaceAt (2 ^ 10 * 10) 2 cap n + 1))
-      (replaceFamilyAt (2 ^ 10 * 10) (repairedHash 10 fallbackTen) hash)
-      (replaceFamilyAt (2 ^ 10 * 10) (outerWord 10) outer)
+        (PRF.nonemptyBlockWordValid (replaceAt badLevel 1 width)
+          (fun n => replaceAt badLevel 2 cap n + 1) badLevel)
+        (replaceAt badLevel 10 digest badLevel) (innerTest badLevel [])) :
+    EncryptedPointwiseComparison badLevel
+      (replaceAt badLevel 10 digest) (replaceAt badLevel 10 outLen)
+      (PRF.boundedBlockWordValid (replaceAt badLevel 1 width)
+        (replaceAt badLevel 2 cap))
+      (PRF.nonemptyBlockWordValid (replaceAt badLevel 1 width)
+        (fun n => replaceAt badLevel 2 cap n + 1))
+      (replaceFamilyAt badLevel (repairedHash 10 fallbackTen) hash)
+      (replaceFamilyAt badLevel (outerWord 10) outer)
       outerTest innerTest (compositeCollisionTest 10) :=
-  (encryptedPointwiseComparison_replaceAt_iff (2 ^ 10 * 10) width cap digest outLen
+  (encryptedPointwiseComparison_replaceAt_iff badLevel width cap digest outLen
     hash outer outerTest innerTest (compositeCollisionTest 10)).mpr
     (no_pointwise_bound_with_prefixFree_witnesses outerTest innerTest
-      ((isPrefixFreeOn_replaceAt_iff (2 ^ 10 * 10) width cap digest innerTest).mp hinner))
+      ((isPrefixFreeOn_replaceAt_iff badLevel width cap digest innerTest).mp hinner))
 
 -- Any admissible baseline yields an asymptotically secure composition whose
 -- three-query test violates the coefficient-one comparison at one parameter.
