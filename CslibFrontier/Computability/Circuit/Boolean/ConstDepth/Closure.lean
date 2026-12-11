@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Threshold.SelfReducibi
 public import CslibFrontier.Computability.Complexity.Classes.PH
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Complexity.Classes.PH.KarpLipton
+import CslibFrontier.Tactic.CircuitBound
 
 /-!
 # Advice hardwiring and nonuniform quantifier elimination for `TC0Wires` and `NCⁱ`
@@ -118,13 +119,6 @@ theorem TC0WiresOn_eq_constDepthWiresOn_threshold {α : Type*} (enc : α ↪ Lis
 
 /-! ### Source rewiring and constant hardwiring -/
 
-/-- Index into `(Circuit.id σ n).append (cFalse.append cTrue)` carrying a variable or Boolean
-constant. -/
-private def sourceIdx {n : ℕ} : Fin n ⊕ Bool → Fin (n + (1 + 1))
-  | .inl i => Fin.castAdd (1 + 1) i
-  | .inr false => Fin.natAdd n (Fin.castAdd 1 (0 : Fin 1))
-  | .inr true => Fin.natAdd n (Fin.natAdd 1 (0 : Fin 1))
-
 /-- **Source substitution in any basis with constant circuits.** Composing `C` with a source
 substitution `ρ : Fin N → Fin n ⊕ Bool` using constant circuits `cFalse` and `cTrue` computes
 `x ↦ C.eval I (substitute ρ x)` with depth at most `C.depth + max cFalse.depth cTrue.depth`,
@@ -140,41 +134,22 @@ theorem Circuit.exists_comp_sources {σ : Signature} {I : Interpretation σ Bool
       D.depth ≤ C.depth + max cFalse.depth cTrue.depth ∧
       D.size = C.size + cFalse.size + cTrue.size ∧
       D.totalFanIn = C.totalFanIn + cFalse.totalFanIn + cTrue.totalFanIn := by
-  let srcLayer : Circuit σ n N :=
-    (Circuit.wiring σ (fun j => sourceIdx (ρ j))).comp
-      ((Circuit.id σ n).append (cFalse.append cTrue))
-  have hsrc_eval (x : BitString n) : srcLayer.eval I x = substitute ρ x := by
-    funext j
-    simp only [srcLayer, Circuit.eval_comp, Circuit.eval_wiring, substitute]
-    rcases h : ρ j with i | (_ | _)
-    · simp [sourceIdx, Circuit.eval_append, Circuit.id, h]
-    · simp only [Function.comp_apply, h, sourceIdx, Circuit.eval_append, Fin.append_right,
-        Fin.append_left, Sum.elim_inr, id_eq]
-      exact hFalse x
-    · simp only [Function.comp_apply, h, sourceIdx, Circuit.eval_append, Fin.append_right,
-        Sum.elim_inr, id_eq]
-      exact hTrue x
-  have hsrc_depth : srcLayer.depth ≤ max cFalse.depth cTrue.depth := by
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    rw [Circuit.depth_wiring, Nat.zero_add]
-    refine (Circuit.depth_append_le _ _).trans ?_
-    have hid : (Circuit.id σ n).depth = 0 := Circuit.depth_wiring _
-    rw [hid]
-    exact max_le (Nat.zero_le _) (Circuit.depth_append_le cFalse cTrue)
-  have hsrc_size : srcLayer.size = cFalse.size + cTrue.size := by
-    simp [srcLayer, Circuit.size_comp, Circuit.size_append, Circuit.id]
-  have hsrc_wire : srcLayer.totalFanIn = cFalse.totalFanIn + cTrue.totalFanIn := by
-    simp only [srcLayer, Circuit.totalFanIn, Circuit.cost_program_comp, Circuit.cost_program_wiring,
-      Circuit.cost_program_append, Circuit.id, Nat.add_zero, Nat.zero_add]
-  refine ⟨C.comp srcLayer, fun x => ?_, ?_, ?_, ?_⟩
+  let srcLayer : Circuit σ n N := projectionCircuit (cFalse.append cTrue) ρ
+  have hsrc_eval (x : BitString n) : srcLayer.eval I x = substitute ρ x :=
+    eval_projectionCircuit (cFalse.append cTrue) ρ (fun x b => by
+      rw [Circuit.eval_append]
+      cases b
+      · exact (Fin.append_left _ _ (0 : Fin 1)).trans (hFalse x)
+      · exact (Fin.append_right _ _ (0 : Fin 1)).trans (hTrue x)) x
+  have hsrc_depth : srcLayer.depth ≤ max cFalse.depth cTrue.depth :=
+    (depth_projectionCircuit_le _ ρ).trans (Circuit.depth_append_le cFalse cTrue)
+  refine ⟨C.comp srcLayer, fun x => ?_, by circuit_bound, ?_, ?_⟩
   · rw [Circuit.eval_comp, hsrc_eval x]
-  · exact (Circuit.depth_comp_le C srcLayer).trans (Nat.add_le_add_left hsrc_depth C.depth)
-  · rw [Circuit.size_comp, hsrc_size]
+  · rw [Circuit.size_comp, size_projectionCircuit, Circuit.size_append]
     omega
   · change (C.comp srcLayer).program.cost σ.Arity = _
-    rw [Circuit.cost_program_comp]
-    change srcLayer.totalFanIn + C.totalFanIn = _
-    rw [hsrc_wire]
+    rw [Circuit.cost_program_comp, cost_program_projectionCircuit, Circuit.cost_program_append]
+    change cFalse.totalFanIn + cTrue.totalFanIn + C.totalFanIn = _
     omega
 
 /-- **Source substitution over any basis extending `Unbounded.signature`**: `+1` depth, `+2` gates,
@@ -187,20 +162,20 @@ theorem Unbounded.exists_comp_sources {σ : Signature} (φ : Unbounded.signature
       D.depth ≤ C.depth + 1 ∧
       D.size = C.size + 2 ∧
       D.totalFanIn = C.totalFanIn := by
-  obtain ⟨D, heval, hdepth, hsize, hwire⟩ :=
-    Circuit.exists_comp_sources (I := I)
-      (Unbounded.constCircuit (n := n) φ false) (Unbounded.constCircuit (n := n) φ true)
-      (fun x => Unbounded.eval_constCircuit false x 0)
-      (fun x => Unbounded.eval_constCircuit true x 0) C ρ
-  refine ⟨D, heval, hdepth.trans ?_, ?_, ?_⟩
-  · exact Nat.add_le_add_left (max_le (Unbounded.depth_constCircuit_le false)
-      (Unbounded.depth_constCircuit_le true)) C.depth
-  · rw [hsize, Unbounded.size_constCircuit, Unbounded.size_constCircuit]
+  refine ⟨C.comp (Unbounded.substituteCircuit φ ρ), fun x => ?_, by circuit_bound, ?_, ?_⟩
+  · rw [Circuit.eval_comp, Unbounded.eval_substituteCircuit]
+  · rw [Circuit.size_comp, Unbounded.size_substituteCircuit]
+    omega
   · have hcc (b : Bool) : (Unbounded.constCircuit (n := n) φ b).totalFanIn = 0 := by
       cases b <;>
         rw [Unbounded.constCircuit, Circuit.totalFanIn_mapOp, Circuit.totalFanIn,
           Circuit.cost_program_oneGate]
-    rw [hwire, hcc, hcc]
+    change (C.comp (Unbounded.substituteCircuit φ ρ)).program.cost σ.Arity = _
+    rw [Circuit.cost_program_comp, Unbounded.substituteCircuit, cost_program_projectionCircuit,
+      Circuit.cost_program_append]
+    change (Unbounded.constCircuit (n := n) φ false).totalFanIn +
+      (Unbounded.constCircuit (n := n) φ true).totalFanIn + C.totalFanIn = C.totalFanIn
+    rw [hcc, hcc]
     omega
 
 /-! ### Advice and prefix hardwiring for `ConstDepthWires` and `NCⁱ` -/

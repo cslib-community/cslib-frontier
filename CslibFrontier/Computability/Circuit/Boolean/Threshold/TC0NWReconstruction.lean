@@ -8,24 +8,25 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.ConstDepth.Closure
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.WorstCase
-public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTellBootstrapping
-public import CslibFrontier.Computability.Circuit.Boolean.Threshold.Parity
+public import CslibFrontier.Computability.Circuit.Boolean.Threshold
 public import CslibFrontier.Computability.Circuit.Boolean.XorLemma
+public import CslibFrontier.Computability.Circuit.FanIn
 public import CslibFrontier.Computability.Complexity.Classes.EXP
-public import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
 public import CslibFrontier.Computability.Complexity.HardnessEncoding.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson
 public import CslibFrontier.Foundations.Data.BitString.List.Dot
-public import CslibFrontier.Foundations.Data.Code.SelfCorrection
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
+import CslibFrontier.Computability.Circuit.Boolean.ConstDepth.Closure
 import CslibFrontier.Computability.Circuit.Boolean.Simps
+import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTellBootstrapping
+import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Potential
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.CircuitBound
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -39,8 +40,9 @@ import Mathlib.Tactic.Ring
 This module formalizes constant-depth (`+ O(1)`) `TC⁰` Nisan–Wigderson reconstruction for the
 multilinear low-degree extension + Hadamard + `k`-fold XOR hardness encoding, following
 Babai–Fortnow–Nisan–Wigderson [BabaiFortnowNisanWigderson1993], Impagliazzo [Impagliazzo1995],
-Yao [Yao1982], Nisan–Wigderson [NisanWigderson1994], and Shaltiel–Viola (SICOMP 2010), as used in
-Chen–Tell derandomization bootstrapping [ChenTell2019] (see also [AroraBarak09], Chapters 19–20).
+Yao [Yao1982], Nisan–Wigderson [NisanWigderson1994], and Shaltiel–Viola [ShaltielViola2010], as
+used in Chen–Tell derandomization bootstrapping [ChenTell2019] (see also [AroraBarak09],
+Chapters 19–20).
 
 Instead of list-decoding Reed–Muller codes via Berlekamp–Welch linear algebra (which requires
 logarithmic depth), we amplify the inner Hadamard-of-LDE encoding with a `k`-fold XOR
@@ -117,6 +119,7 @@ logarithmic depth), we amplify the inner Hadamard-of-LDE encoding with a `k`-fol
 * [A. C. Yao, *Theory and applications of trapdoor functions*][Yao1982]
 * [N. Nisan, A. Wigderson, *Hardness vs randomness*][NisanWigderson1994]
 * [R. Impagliazzo, *Hard-core distributions for somewhat hard problems*][Impagliazzo1995]
+* [R. Shaltiel, E. Viola, *Hardness Amplification Proofs Require Majority*][ShaltielViola2010]
 * [L. Chen, R. Tell, *Bootstrapping Results for Threshold Circuits "Just Beyond" Known Lower
   Bounds*][ChenTell2019]
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09], Chapters 19–20
@@ -296,13 +299,7 @@ private theorem eval_withNegsLayer_natAdd {n : ℕ} (x : BitString n) (t : Fin n
     Circuit.eval_oneGate, Threshold.interpretation_not]
 
 private theorem depth_withNegsLayer_le (n : ℕ) : (withNegsLayer n).depth ≤ 1 := by
-  refine (Circuit.depth_append_le _ _).trans ?_
-  have hid : (Circuit.id Threshold.signature n).depth = 0 := Circuit.depth_wiring _
-  have hpi : (Circuit.pi fun t : Fin n =>
-      Circuit.oneGate (σ := Threshold.signature) .not fun _ => t).depth ≤ 1 :=
-    Circuit.depth_pi_le _ fun _ => (Circuit.depth_oneGate _ _).le
-  rw [hid]
-  exact max_le (Nat.zero_le 1) hpi
+  circuit_bound [withNegsLayer]
 
 private theorem totalFanIn_withNegsLayer (n : ℕ) : (withNegsLayer n).totalFanIn = n := by
   change (withNegsLayer n).program.cost Threshold.signature.Arity = n
@@ -621,22 +618,14 @@ theorem thrComputable_of_approx_truthTableExtension {ℓ₀ w d W : ℕ}
         congrFun ((hCG (eS t).val.2).1 _) 0, single_apply,
         BitString.pointEquiv_symm_pointBits]
     exact hsum_eq
-  · have hline_d (s : Fin (2 * (ℓ₀ + 1))) : (lineCirc s).depth ≤ d + 4 := by
-      dsimp only [lineCirc]
-      have h1 := Circuit.depth_comp_le (Threshold.parityCircuit mS) (Circuit.pi (D s))
-      have h2 := Threshold.depth_parityCircuit_le (n := mS)
-      have h3 : (Circuit.pi (D s)).depth ≤ d + 1 :=
-        Circuit.depth_pi_le (D s) fun t => (hD s t).2.1
-      omega
-    have htop_d : topCirc.depth ≤ d + 5 := by
-      dsimp only [topCirc]
-      have h1 := Circuit.depth_comp_le (thrStrictMajority (2 * (ℓ₀ + 1))) (Circuit.pi lineCirc)
-      have h2 := depth_thrStrictMajority (2 * (ℓ₀ + 1))
-      have h3 : (Circuit.pi lineCirc).depth ≤ d + 4 := Circuit.depth_pi_le lineCirc hline_d
-      omega
-    have hcomp_d := Circuit.depth_comp_le topCirc (withNegsLayer (ℓ₀ * 1))
-    have hneg_d := depth_withNegsLayer_le (ℓ₀ * 1)
-    omega
+  · have hpar_d : (Threshold.parityCircuit mS).depth ≤ 3 := Threshold.depth_parityCircuit_le
+    have hD_d (s : Fin (2 * (ℓ₀ + 1))) (t : Fin mS) : (D s t).depth ≤ d + 1 := (hD s t).2.1
+    have hline_d (s : Fin (2 * (ℓ₀ + 1))) : (lineCirc s).depth ≤ d + 4 := by
+      circuit_bound [lineCirc]
+    have hmaj_d : (thrStrictMajority (2 * (ℓ₀ + 1))).depth ≤ 1 :=
+      (depth_thrStrictMajority _).le
+    have hneg_d : (withNegsLayer (ℓ₀ * 1)).depth ≤ 1 := depth_withNegsLayer_le _
+    circuit_bound [topCirc]
   · have hline_w (s : Fin (2 * (ℓ₀ + 1))) :
         (lineCirc s).totalFanIn ≤ (ℓ₀ + 1) * w * W + ((ℓ₀ + 1) * w) ^ 2 + 2 * ((ℓ₀ + 1) * w) := by
       change (lineCirc s).program.cost Threshold.signature.Arity ≤ _
@@ -926,158 +915,22 @@ theorem IsThrHardCoreMeasure.sum_le {n d W : ℕ} {f : BooleanFunction n} {δ ε
   calc ∑ x, M x ≤ ∑ _x : BitString n, (1 : ℝ) := sum_le_sum fun x _ => (hM.mem_Icc x).2
     _ = 2 ^ n := by simp
 
-section ThrBoosting
-
-open Cslib.Crypto.Pseudoentropy.Boosting
-
-private def thrVote {n : ℕ} (f g : BooleanFunction n) (x : BitString n) : ℝ :=
-  if g x = f x then 1 else -1
-
-private theorem thrVote_sq {n : ℕ} (f g : BooleanFunction n) (x : BitString n) :
-    thrVote f g x ^ 2 = 1 := by
-  unfold thrVote
-  split_ifs <;> norm_num
-
-private theorem sum_mul_thrVote {n : ℕ} (f : BooleanFunction n) (w : BitString n → ℝ)
-    (g : BooleanFunction n) :
-    ∑ x, w x * thrVote f g x = 2 * ∑ x with g x = f x, w x - ∑ x, w x := by
-  have hsplit := sum_filter_add_sum_filter_not univ (fun x => g x = f x) w
-  have hvote : ∑ x, w x * thrVote f g x =
-      ∑ x with g x = f x, w x - ∑ x with ¬g x = f x, w x := by
-    simp only [thrVote, mul_ite, mul_one, mul_neg, sum_ite, sum_neg_distrib, sub_eq_add_neg]
-  linarith
-
-private theorem sum_ite_eq_sub_two_mul {j : ℕ} (v : Fin j → Bool) (b : Bool) :
-    ∑ l, (if v l = b then (1 : ℝ) else -1) = j - 2 * #{l | v l ≠ b} := by
-  have hsplit := card_filter_add_card_filter_not (s := univ) fun l => v l = b
-  simp only [card_univ, Fintype.card_fin] at hsplit
-  have hsplit' : (#{l | v l = b} : ℝ) + #{l | ¬v l = b} = j := by exact_mod_cast hsplit
-  rw [sum_ite, sum_const, sum_const, nsmul_eq_mul, nsmul_eq_mul]
-  change (#{l | v l = b} : ℝ) * 1 + #{l | ¬v l = b} * -1 = j - 2 * #{l | ¬v l = b}
-  linarith
-
-private def thrMargin {n : ℕ} (f : BooleanFunction n)
-    (next : (BitString n → ℝ) → BooleanFunction n) : ℕ → BitString n → ℝ
-  | 0 => 0
-  | j + 1 => fun x => thrMargin f next j x + thrVote f (next (thrMargin f next j)) x
-
-private theorem thrMargin_eq_sum {n : ℕ} (f : BooleanFunction n)
-    (next : (BitString n → ℝ) → BooleanFunction n) (j : ℕ) (x : BitString n) :
-    thrMargin f next j x = ∑ l : Fin j, thrVote f (next (thrMargin f next l)) x := by
-  induction j with
-  | zero => simp [thrMargin]
-  | succ j ih =>
-    simp only [Fin.sum_univ_castSucc, Fin.val_castSucc, Fin.val_last, ← ih]
-    rfl
-
-private theorem sum_weight_mul_thrVote_le {n : ℕ} {f : BooleanFunction n} {rate : ℝ}
-    (hrate : 0 < rate) (next : (BitString n → ℝ) → BooleanFunction n) (x : BitString n) (j : ℕ) :
-    ∑ l ∈ range j, weight rate (thrMargin f next l x) *
-        thrVote f (next (thrMargin f next l)) x ≤
-      1 / (2 * rate) + j * (rate / 2) := by
-  suffices h : ∑ l ∈ range j, weight rate (thrMargin f next l x) *
-      thrVote f (next (thrMargin f next l)) x ≤
-        1 / (2 * rate) - potential rate (thrMargin f next j x) + j * (rate / 2) by
-    linarith [potential_nonneg hrate (thrMargin f next j x)]
-  induction j with
-  | zero =>
-    simp only [range_zero, sum_empty, Nat.cast_zero, zero_mul, add_zero]
-    rw [show thrMargin f next 0 x = 0 from rfl, potential_of_nonpos rate le_rfl]
-    linarith
-  | succ j ih =>
-    rw [sum_range_succ]
-    have hq := potential_le_quadratic hrate (thrMargin f next j x) (thrMargin f next (j + 1) x)
-    have hstep : thrMargin f next (j + 1) x - thrMargin f next j x =
-        thrVote f (next (thrMargin f next j)) x := add_sub_cancel_left _ _
-    rw [hstep, thrVote_sq] at hq
-    push_cast
-    linarith
-
 /-- **Threshold-circuit Impagliazzo hard-core lemma** [Impagliazzo1995]: boosting adds only a
-single `strictMajority` gate (`+1` depth and `T * W + T` wires). -/
+single `strictMajority` gate (`+1` depth and `T * W + T` wires), instantiated directly from
+`exists_hardCoreMeasure_of_strictMajority_closed`. -/
 theorem exists_isThrHardCoreMeasure {n d W T : ℕ} {f : BooleanFunction n} {δ ε : ℝ}
     (hδ : 0 < δ) (hε : 0 < ε) (hT : 1 ≤ 3 * ε ^ 2 * δ ^ 2 * T)
     (hf : ∀ g : BooleanFunction n, ThrComputable n (d + 1) (T * W + T) g →
       (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 - δ) :
     ∃ M, IsThrHardCoreMeasure f d W δ ε M := by
-  by_contra hno
-  set rate := ε * δ with hrate_def
-  have hrate : 0 < rate := mul_pos hε hδ
-  have hN : (0 : ℝ) < 2 ^ n := by positivity
-  have key (N : BitString n → ℝ) : ∃ g : BooleanFunction n,
-      δ * 2 ^ n ≤ ∑ x, weight rate (N x) →
-        ThrComputable n d W g ∧
-          (1 / 2 + ε) * ∑ x, weight rate (N x) < ∑ x with g x = f x, weight rate (N x) := by
-    by_cases hd : δ * 2 ^ n ≤ ∑ x, weight rate (N x)
-    · by_contra! hall
-      exact hno ⟨fun x => weight rate (N x),
-        ⟨fun x => weight_mem_Icc rate (N x), hd, fun g hg => (hall g).2 hg⟩⟩
-    · exact ⟨fun _ => false, fun h => absurd h hd⟩
-  choose next hnext using key
-  let dense (j : ℕ) : Prop := δ * 2 ^ n ≤ ∑ x, weight rate (thrMargin f next j x)
-  have hex : ∃ j, j < T ∧ ¬dense j := by
-    by_contra! hall
-    have hT1 : 0 < T := Nat.pos_of_ne_zero fun h => by norm_num [h] at hT
-    have hT' : 1 ≤ 3 * rate ^ 2 * T := by
-      rw [hrate_def]
-      linarith [show 3 * (ε * δ) ^ 2 * T = 3 * ε ^ 2 * δ ^ 2 * T by ring]
-    have hround (j : ℕ) (hj : j ∈ range T) : 2 * rate * 2 ^ n <
-        ∑ x, weight rate (thrMargin f next j x) * thrVote f (next (thrMargin f next j)) x := by
-      have hd := hall j (mem_range.1 hj)
-      have hgood := (hnext (thrMargin f next j) hd).2
-      rw [sum_mul_thrVote, hrate_def]
-      nlinarith
-    have hlower := sum_lt_sum_of_nonempty (nonempty_range_iff.2 hT1.ne') hround
-    rw [sum_comm] at hlower
-    have hupper : ∑ x : BitString n, ∑ j ∈ range T,
-        weight rate (thrMargin f next j x) * thrVote f (next (thrMargin f next j)) x ≤
-          ∑ _x : BitString n, (1 / (2 * rate) + T * (rate / 2)) :=
-      sum_le_sum fun x _ => sum_weight_mul_thrVote_le hrate next x T
-    simp only [sum_const, card_range, card_univ, BitString.card, nsmul_eq_mul] at hlower hupper
-    push_cast at hlower hupper
-    have h1 : T * (2 * rate) < 1 / (2 * rate) + T * (rate / 2) :=
-      lt_of_mul_lt_mul_right (by linarith [hlower.trans_le hupper]) hN.le
-    have h2 := mul_lt_mul_of_pos_right h1 (by positivity : (0 : ℝ) < 2 * rate)
-    rw [add_mul, one_div_mul_cancel (by positivity : (2 * rate) ≠ 0)] at h2
-    nlinarith
-  classical
-  obtain ⟨j₁, hj₁T, hj₁⟩ := hex
-  let j := Nat.find (⟨j₁, hj₁⟩ : ∃ j, ¬dense j)
-  have hjT : j < T := (Nat.find_min' _ hj₁).trans_lt hj₁T
-  have hjsparse : ¬dense j := Nat.find_spec (⟨j₁, hj₁⟩ : ∃ j, ¬dense j)
-  have hdense (l : ℕ) (hl : l < j) : dense l := not_not.1 (Nat.find_min _ hl)
-  let g : BooleanFunction n :=
-    fun x => strictMajority j fun l : Fin j => next (thrMargin f next l) x
-  have hthr : ThrComputable n (d + 1) (T * W + T) g := by
-    have hmaj := thrComputable_strictMajority (n := n) (m := j) (d := d) (W := W)
-      (fs := fun l : Fin j => next (thrMargin f next l))
-      fun l => (hnext (thrMargin f next l) (hdense l l.isLt)).1
-    exact hmaj.mono le_rfl (Nat.add_le_add (Nat.mul_le_mul_right W hjT.le) hjT.le)
-  have herr (x : BitString n) (hx : g x ≠ f x) : thrMargin f next j x ≤ 0 := by
-    have hcount := le_card_ne_of_strictMajority_ne hx
-    have hcount' : (j : ℝ) ≤ 2 * #{l : Fin j | next (thrMargin f next l) x ≠ f x} := by
-      exact_mod_cast (show j ≤ 2 * #{l : Fin j | next (thrMargin f next l) x ≠ f x} by omega)
-    rw [thrMargin_eq_sum]
-    simp only [thrVote]
-    rw [sum_ite_eq_sub_two_mul (fun l : Fin j => next (thrMargin f next l) x) (f x)]
-    linarith
-  have hfew : (#{x | g x ≠ f x} : ℝ) < δ * 2 ^ n := by
-    calc (#{x | g x ≠ f x} : ℝ) = ∑ x with g x ≠ f x, (1 : ℝ) := by simp
-      _ = ∑ x with g x ≠ f x, weight rate (thrMargin f next j x) :=
-          sum_congr rfl fun x hx =>
-            (weight_of_nonpos hrate.le (herr x (mem_filter.1 hx).2)).symm
-      _ ≤ ∑ x, weight rate (thrMargin f next j x) :=
-          sum_le_sum_of_subset_of_nonneg (filter_subset _ _)
-            fun x _ _ => (weight_mem_Icc rate _).1
-      _ < δ * 2 ^ n := not_le.1 hjsparse
-  have hsplit := card_filter_add_card_filter_not (s := univ) fun x => g x = f x
-  simp only [card_univ, BitString.card] at hsplit
-  have hsplit' : (#{x | g x = f x} : ℝ) + #{x | g x ≠ f x} = 2 ^ n := by exact_mod_cast hsplit
-  have hbound := hf g hthr
-  rw [div_le_iff₀ hN] at hbound
-  linarith
-
-end ThrBoosting
+  obtain ⟨M, hIcc, hdens, hagree⟩ := exists_hardCoreMeasure_of_strictMajority_closed
+    (Small := ThrComputable n d W) (Large := ThrComputable n (d + 1) (T * W + T))
+    hδ hε hT
+    (fun j _ hjT gs hgs =>
+      (thrComputable_strictMajority hgs).mono le_rfl
+        (Nat.add_le_add (Nat.mul_le_mul_right W hjT.le) hjT.le))
+    hf
+  exact ⟨M, ⟨hIcc, hdens, hagree⟩⟩
 
 /-- **A threshold hard-core measure makes `xorPower f k` hard** [Yao1982], [Impagliazzo1995]:
 single-block restriction plus optional negation costs only `+2` depth and `+1` wire. -/
@@ -1210,16 +1063,7 @@ private theorem thrComputable_junta {n a : ℕ} {h : BooleanFunction n} {S : Fin
           Bool.not_false]
       · simp only [↓reduceIte, litLayer, Circuit.eval_append, Fin.append_left,
           Circuit.eval_wiring, Function.comp_apply, hxt]
-  · have hlit_d : litLayer.depth ≤ 1 := by
-      refine (Circuit.depth_append_le _ _).trans ?_
-      rw [Circuit.depth_wiring]
-      exact max_le (Nat.zero_le 1) (Circuit.depth_pi_le _ fun _ => (Circuit.depth_oneGate _ _).le)
-    have hmin_d : (Circuit.pi minterm).depth ≤ 1 :=
-      Circuit.depth_pi_le minterm fun _ => (Circuit.depth_oneGate _ _).le
-    have hor_d : topOr.depth = 1 := Circuit.depth_oneGate _ _
-    have h1 := Circuit.depth_comp_le topOr ((Circuit.pi minterm).comp litLayer)
-    have h2 := Circuit.depth_comp_le (Circuit.pi minterm) litLayer
-    omega
+  · circuit_bound [litLayer, minterm, topOr]
   · change (topOr.comp ((Circuit.pi minterm).comp litLayer)).program.cost
         Threshold.signature.Arity ≤ (a + 1) * 2 ^ a + a
     rw [Circuit.cost_program_comp, Circuit.cost_program_comp, Circuit.cost_program_pi]
@@ -1262,8 +1106,7 @@ private theorem toReal_bind_pure_not {α : Type*} (μ : PMF α) (q : α → Bool
       (μ.bind fun y => PMF.pure (q y)) true = 1 := by
     have htsum := (μ.bind fun y => PMF.pure (q y)).tsum_coe
     rwa [tsum_bool] at htsum
-  have hreal := congrArg ENNReal.toReal hsum
-  rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _), ENNReal.toReal_one] at hreal
+  ennreal_to_real at hsum
   rw [hflip]
   linarith
 
@@ -1335,11 +1178,8 @@ theorem exists_thrComputable_of_nw_distinguisher {ℓ_seed n_xor a M d₀ W : �
       exact (hinC j).1 x
     rw [hin_eq]
     cases T.eval Threshold.interpretation _ 0 <;> cases flipT <;> cases r <;> rfl
-  · have h1 := Circuit.depth_comp_le topNeg (T.comp (Circuit.pi inC))
-    have h2 := Circuit.depth_comp_le T (Circuit.pi inC)
-    have h3 : topNeg.depth ≤ 1 := Threshold.depth_negIf_le _
-    have h4 : (Circuit.pi inC).depth ≤ 3 := Circuit.depth_pi_le inC fun j => (hinC j).2.1
-    omega
+  · have hin_d (j : Fin M) : (inC j).depth ≤ 3 := (hinC j).2.1
+    circuit_bound [topNeg]
   · change (topNeg.comp (T.comp (Circuit.pi inC))).program.cost Threshold.signature.Arity ≤ _
     rw [Circuit.cost_program_comp, Circuit.cost_program_comp, Circuit.cost_program_pi]
     have hpi : ∑ j : Fin M, (inC j).program.cost Threshold.signature.Arity ≤
@@ -1565,8 +1405,8 @@ private theorem multilinearXor_wire_bound {ℓ₀ M a W w : ℕ} (hM : 1 ≤ M) 
         exact Nat.mul_le_mul_right B (Nat.mul_le_mul_right ((M + 2) ^ 2)
           (Nat.mul_le_mul_right ((ℓ₀ + 2) ^ 6) hconst))
 
-/-- **Combined constant-depth `TC⁰` Nisan–Wigderson reconstruction** (Shaltiel–Viola, SICOMP 2010;
-[BabaiFortnowNisanWigderson1993]; [Impagliazzo1995]; [Yao1982]; [NisanWigderson1994]).
+/-- **Combined constant-depth `TC⁰` Nisan–Wigderson reconstruction** [ShaltielViola2010],
+[BabaiFortnowNisanWigderson1993], [Impagliazzo1995], [Yao1982], [NisanWigderson1994].
 If a threshold circuit `T` of depth `≤ d₀` and wire count `≤ W` distinguishes
 `NisanWigderson.generator D (multilinearXorFun f M)` from uniform with advantage at least `1 / 6`,
 then `f` is computed exactly by a threshold circuit of depth at most `d₀ + 18` and wire count at
@@ -1672,9 +1512,7 @@ theorem exists_thrCircuit_of_nw_distinguisher_multilinearXor
   · rw [Subsingleton.elim o 0, Circuit.eval_comp, congrFun (hC1_comp _) 0,
       single_apply, single_apply, asUnitBlocks]
     congr 1
-  · have hcomp_d := Circuit.depth_comp_le C1 castWire
-    have hwire_d : castWire.depth = 0 := Circuit.depth_wiring _
-    omega
+  · circuit_bound [castWire]
   · have hcomp_w : (C1.comp castWire).totalFanIn = C1.totalFanIn := by
       change (C1.comp castWire).program.cost Threshold.signature.Arity =
         C1.program.cost Threshold.signature.Arity
@@ -1901,65 +1739,39 @@ open Turing.MultiTapeTM ComputableInPolyTime Cslib.BinaryField Cslib.HardnessEnc
 
 private theorem two_pow_multilinearXorPadLen_le (x : MultilinearXorInput) :
     2 ^ multilinearXorPadLen x ≤ x.pad + 1 := by
-  rcases Nat.eq_zero_or_pos x.pad with h | h
+  by_cases h : x.pad = 0
   · simp [multilinearXorPadLen, h]
-  · calc 2 ^ multilinearXorPadLen x ≤ 2 ^ Nat.log 2 x.pad :=
-          Nat.pow_le_pow_right (by norm_num) (min_le_right _ _)
-      _ ≤ x.pad := Nat.pow_log_le_self 2 h.ne'
-      _ ≤ x.pad + 1 := Nat.le_succ _
+  · exact (Nat.pow_le_pow_right two_pos (min_le_right _ _)).trans
+      ((Nat.pow_log_le_self 2 h).trans (Nat.le_succ _))
 
+@[fun_prop]
 private theorem computableInPolyTime_multilinearXorPadLen :
     ComputableInPolyTime multilinearXorPadLen encMultilinearXorInput encUnary := by
-  have hid : ComputableInPolyTime (fun x : MultilinearXorInput => x)
-      encMultilinearXorInput encMultilinearXorInput :=
-    of_eq (f := id) fun _ => rfl
-  have hℓ₀ : ComputableInPolyTime (fun x : MultilinearXorInput => x.ℓ₀)
-      encMultilinearXorInput encUnary := encMultilinearXorInput_ℓ₀_polyTime hid
-  have hpad : ComputableInPolyTime (fun x : MultilinearXorInput => x.pad)
-      encMultilinearXorInput encUnary := encMultilinearXorInput_pad_polyTime hid
-  have hlogpad : ComputableInPolyTime (fun x : MultilinearXorInput => Nat.log 2 x.pad)
-      encMultilinearXorInput encUnary :=
-    binary_log_two.comp (unary_to_binary.comp hpad)
   unfold multilinearXorPadLen
-  simpa only [Nat.min_def] using ite_decide (unary_le' hℓ₀ hlogpad) hℓ₀ hlogpad
+  simp only [Nat.min_def]
+  polytime
 
+@[fun_prop]
 private theorem computableInPolyTime_multilinearXor_w :
     ComputableInPolyTime
       (fun x : MultilinearXorInput => (multilinearXorParams (multilinearXorPadLen x) x.M).w)
       encMultilinearXorInput encUnary := by
-  have hℓ := computableInPolyTime_multilinearXorPadLen
-  have hlogℓ : ComputableInPolyTime
-      (fun x : MultilinearXorInput => Nat.log 2 (multilinearXorPadLen x + 2) + 1)
-      encMultilinearXorInput encUnary :=
-    unary_add.comp
-      ((binary_log_two.comp (unary_to_binary.comp (unary_add.comp (hℓ.prod (const 2))))).prod
-        (const 1))
-  have hmax : ComputableInPolyTime
-      (fun x : MultilinearXorInput => max 2 (Nat.log 2 (multilinearXorPadLen x + 2) + 1))
-      encMultilinearXorInput encUnary := by
-    simpa only [Nat.max_def] using ite_decide (unary_le' (const 2) hlogℓ) hlogℓ (const 2)
-  exact hmax
+  dsimp only [multilinearXorParams]
+  simp only [Nat.max_def]
+  polytime
 
+@[fun_prop]
 private theorem computableInPolyTime_multilinearXor_table :
     ComputableInPolyTime
       (fun x : MultilinearXorInput =>
         fieldTable (multilinearXorParams (multilinearXorPadLen x) x.M).w)
       encMultilinearXorInput encTable := by
-  have hid : ComputableInPolyTime (fun x : MultilinearXorInput => x)
-      encMultilinearXorInput encMultilinearXorInput :=
-    of_eq (f := id) fun _ => rfl
-  have hℓ₀ : ComputableInPolyTime (fun x : MultilinearXorInput => x.ℓ₀)
-      encMultilinearXorInput encUnary := encMultilinearXorInput_ℓ₀_polyTime hid
-  have hw := computableInPolyTime_multilinearXor_w
   have hpow : ComputableInPolyTime
       (fun x : MultilinearXorInput =>
         2 ^ ((multilinearXorParams (multilinearXorPadLen x) x.M).w + 1))
       encMultilinearXorInput encUnary := by
-    have hbound : ComputableInPolyTime (fun x : MultilinearXorInput => 8 * (x.ℓ₀ + 2))
-        encMultilinearXorInput encUnary :=
-      unary_mul.comp ((const 8).prod (unary_add.comp (hℓ₀.prod (const 2))))
-    refine binary_to_unary_bounded
-      (binary_two_pow.comp (unary_add.comp (hw.prod (const 1)))) hbound fun x => ?_
+    refine binary_to_unary_bounded (by polytime)
+      (bound := fun x : MultilinearXorInput => 8 * (x.ℓ₀ + 2)) (by polytime) fun x => ?_
     have h1 := (multilinearXorParams_w_bounds (multilinearXorPadLen x) x.M).2.2.1
     have h2 : multilinearXorPadLen x ≤ x.ℓ₀ := min_le_left _ _
     rw [pow_succ]
@@ -1970,7 +1782,8 @@ private theorem computableInPolyTime_multilinearXor_table :
       encMultilinearXorInput encBits := by
     simpa only [modulusBits, Function.comp_def] using
       computableInPolyTime_bits_unary.comp
-        (computableInPolyTime_leastIrreducibleCode.comp (hpow.prod hw))
+        (computableInPolyTime_leastIrreducibleCode.comp
+          (hpow.prod computableInPolyTime_multilinearXor_w))
   simpa only [fieldTable, Function.comp_def] using
     computableInPolyTime_powerMulTable.comp hmod
 
@@ -2018,11 +1831,8 @@ private theorem computableInPolyTime_multilinearXorStep :
       (encProd (encProd encMultilinearXorPar encBool) encUnary) encBool := by
   let encQ := encProd (encProd encMultilinearXorPar encBool) encUnary
   have hqPar : ComputableInPolyTime (fun q : (MultilinearXorPar × Bool) × ℕ => q.1.1)
-      encQ encMultilinearXorPar := (fst _ _).comp (fst _ _)
-  have hqAcc : ComputableInPolyTime (fun q : (MultilinearXorPar × Bool) × ℕ => q.1.2)
-      encQ encBool := (snd _ _).comp (fst _ _)
-  have hqJ : ComputableInPolyTime (fun q : (MultilinearXorPar × Bool) × ℕ => q.2)
-      encQ encUnary := snd _ _
+      encQ encMultilinearXorPar := by
+    polytime
   have htabQ := encMultilinearXorPar_tab_polyTime hqPar
   have hwQ := encMultilinearXorPar_w_polyTime hqPar
   have hℓQ := encMultilinearXorPar_ℓ₀_polyTime hqPar
@@ -2031,87 +1841,52 @@ private theorem computableInPolyTime_multilinearXorStep :
   have hyQ := encMultilinearXorPar_y_polyTime hqPar
   have hblk : ComputableInPolyTime
       (fun q : (MultilinearXorPar × Bool) × ℕ => (q.1.1.y.drop (q.2 * q.1.1.nH)).take q.1.1.nH)
-      encQ encBits :=
-    bitsTakeWithInput (bitsDropWithInput hyQ (unary_mul.comp (hqJ.prod hnHQ))) hnHQ
+      encQ encBits := by
+    polytime
   have hxs : ComputableInPolyTime
       (fun q : (MultilinearXorPar × Bool) × ℕ =>
         (List.range q.1.1.ℓ₀).map fun i =>
           (((q.1.1.y.drop (q.2 * q.1.1.nH)).take q.1.1.nH).drop (i * q.1.1.w)).take q.1.1.w)
       encQ (encList encBits) := by
+    have hblk' : ComputableInPolyTime
+        (fun p : ((MultilinearXorPar × Bool) × ℕ) × ℕ =>
+          (p.1.1.1.y.drop (p.1.2 * p.1.1.1.nH)).take p.1.1.1.nH)
+        (encProd encQ encUnary) encBits := hblk.comp (fst _ _)
     have hwQ' : ComputableInPolyTime
         (fun p : ((MultilinearXorPar × Bool) × ℕ) × ℕ => p.1.1.1.w)
         (encProd encQ encUnary) encUnary := hwQ.comp (fst _ _)
-    exact mapWithInput (unary_range' hℓQ)
-      (bitsTakeWithInput
-        (bitsDropWithInput (hblk.comp (fst _ _)) (unary_mul.comp ((snd _ _).prod hwQ'))) hwQ')
+    exact mapWithInput (by polytime) (by polytime)
   have hlde := computableInPolyTime_ldeVal' htabQ hwQ (const 1) hℓQ
     (const (BitString.enumList 1)) hptsQ hxs
   have hmask : ComputableInPolyTime
       (fun q : (MultilinearXorPar × Bool) × ℕ =>
         (((q.1.1.y.drop (q.2 * q.1.1.nH)).take q.1.1.nH).drop (q.1.1.ℓ₀ * q.1.1.w)).take
           q.1.1.w)
-      encQ encBits :=
-    bitsTakeWithInput (bitsDropWithInput hblk (unary_mul.comp (hℓQ.prod hwQ))) hwQ
+      encQ encBits := by
+    polytime
   have hbit : ComputableInPolyTime
       (fun q : (MultilinearXorPar × Bool) × ℕ =>
         multilinearHardnessBlock q.1.1.tab q.1.1.w q.1.1.ℓ₀ q.1.1.pts
           ((q.1.1.y.drop (q.2 * q.1.1.nH)).take q.1.1.nH))
       encQ encBool :=
     bitsListDot hmask hlde
-  have hxor : ComputableInPolyTime (fun p : Bool × Bool => xor p.1 p.2)
-      (encProd encBool encBool) encBool :=
-    ComputableInPolyTime.of_finite (fun p : Bool × Bool => xor p.1 p.2)
-  simpa only [multilinearXorStep, Function.comp_def] using hxor.comp (hqAcc.prod hbit)
+  polytime [multilinearXorStep]
 
+@[fun_prop]
 private theorem computableInPolyTime_multilinearXor_k :
     ComputableInPolyTime
       (fun x : MultilinearXorInput => (multilinearXorParams (multilinearXorPadLen x) x.M).k)
       encMultilinearXorInput encUnary := by
-  have hid : ComputableInPolyTime (fun x : MultilinearXorInput => x)
-      encMultilinearXorInput encMultilinearXorInput :=
-    of_eq (f := id) fun _ => rfl
-  have hM : ComputableInPolyTime (fun x : MultilinearXorInput => x.M)
-      encMultilinearXorInput encUnary := encMultilinearXorInput_M_polyTime hid
-  have hℓ := computableInPolyTime_multilinearXorPadLen
-  have h2 : ComputableInPolyTime (fun _ : MultilinearXorInput => 2)
-      encMultilinearXorInput encUnary := const 2
-  have h4 : ComputableInPolyTime (fun _ : MultilinearXorInput => 4)
-      encMultilinearXorInput encUnary := by
-    simpa only [Function.comp_def, show (2 : ℕ) * 2 = 4 by norm_num] using
-      unary_mul.comp (h2.prod h2)
-  have h16 : ComputableInPolyTime (fun _ : MultilinearXorInput => 16)
-      encMultilinearXorInput encUnary := by
-    simpa only [Function.comp_def, show (4 : ℕ) * 4 = 16 by norm_num] using
-      unary_mul.comp (h4.prod h4)
-  have h256 : ComputableInPolyTime (fun _ : MultilinearXorInput => 256)
-      encMultilinearXorInput encUnary := by
-    simpa only [Function.comp_def, show (16 : ℕ) * 16 = 256 by norm_num] using
-      unary_mul.comp (h16.prod h16)
-  have h1024 : ComputableInPolyTime (fun _ : MultilinearXorInput => 1024)
-      encMultilinearXorInput encUnary := by
-    simpa only [Function.comp_def, show (4 : ℕ) * 256 = 1024 by norm_num] using
-      unary_mul.comp (h4.prod h256)
-  have hlogM : ComputableInPolyTime
-      (fun x : MultilinearXorInput => Nat.log 2 (12 * x.M) + 1)
-      encMultilinearXorInput encUnary :=
-    unary_add.comp
-      ((binary_log_two.comp
-        (unary_to_binary.comp (unary_mul.comp ((const 12).prod hM)))).prod (const 1))
-  have hk' : ComputableInPolyTime
-      (fun x : MultilinearXorInput =>
-        1024 * (multilinearXorPadLen x + 1) * (Nat.log 2 (12 * x.M) + 1))
-      encMultilinearXorInput encUnary :=
-    unary_mul.comp
-      ((unary_mul.comp (h1024.prod (unary_add.comp (hℓ.prod (const 1))))).prod hlogM)
-  exact hk'
+  dsimp only [multilinearXorParams]
+  polytime
 
+@[fun_prop]
 private theorem computableInPolyTime_multilinearXor_nH :
     ComputableInPolyTime
       (fun x : MultilinearXorInput => (multilinearXorParams (multilinearXorPadLen x) x.M).nH)
-      encMultilinearXorInput encUnary :=
-  unary_add.comp
-    ((unary_mul.comp (computableInPolyTime_multilinearXorPadLen.prod
-      computableInPolyTime_multilinearXor_w)).prod computableInPolyTime_multilinearXor_w)
+      encMultilinearXorInput encUnary := by
+  dsimp only [multilinearXorParams]
+  polytime
 
 /-- **Polynomial-time computability of the padded multilinear-LDE + Hadamard + XOR program**:
 for any decider `gL` running in time and space `O(2 ^ (c₀ * |z|))`, `multilinearXorProgramPadded gL`

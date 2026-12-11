@@ -15,20 +15,10 @@ public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHier
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Classes.PP.AllenderTC0
 public import CslibFrontier.Computability.Complexity.Classes.Time
-public import CslibFrontier.Computability.Circuit.MapOp
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Computability.Complexity.Classes.P.Countable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Linear
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import Mathlib.Data.Nat.Bitwise
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Ring
 
 /-!
@@ -107,7 +97,8 @@ public section
 
 open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean Finset
 open _root_.Turing _root_.Turing.MultiTapeTM
-open ComputableInDegree (boolAnd boolOr)
+open ComputableInDegree (boolAnd boolOr ite_one natAdd_one natSizeUnary modTwoPowNat
+  shiftRightNat shiftLeftNat natTestBit)
 open FirstOrder Language
 
 namespace Cslib.Circuits.Boolean
@@ -168,32 +159,18 @@ theorem DLOGTIMEUniformAC0_subset_AC0 : DLOGTIMEUniformAC0 ⊆ AC0 := by
   exact ConstDepth.mem_iff.mpr ⟨d, s, hs, fun n =>
     ⟨C n, (hC n).1, (hC n).2.1, (hC n).2.2.1⟩⟩
 
-theorem program_lines_mapOp {σ τ : Signature} (φ : σ.Hom τ) {n g : ℕ}
-    (p : Program σ n g) (k : Fin g) :
-    (p.mapOp φ).lines k = (p.lines k).mapOp φ := by
-  induction p with
-  | empty => exact k.elim0
-  | gate p line ih =>
-    induction k using Fin.lastCases with
-    | last =>
-      rw [Program.mapOp_gate, Program.lines_gate_last, Program.lines_gate_last]
-      rfl
-    | cast k =>
-      rw [Program.mapOp_gate, Program.lines_gate_castSucc, Program.lines_gate_castSucc, ih k]
-      rfl
-
 private theorem exists_wires_mapOp_toExt {n g : ℕ} (p : Program Unbounded.signature n g)
     (k : Fin g) (j v : ℕ) :
     (∃ hj : j < ((p.mapOp Unbounded.toExt).lines k).op.arity,
       (((p.mapOp Unbounded.toExt).lines k).wires ⟨j, hj⟩).toNat = v) ↔
     (∃ hj : j < (p.lines k).op.arity, ((p.lines k).wires ⟨j, hj⟩).toNat = v) := by
-  have h := program_lines_mapOp Unbounded.toExt p k
+  have h := Program.lines_mapOp (φ := Unbounded.toExt) p k
   revert h
   generalize (p.mapOp Unbounded.toExt).lines k = L
   rintro rfl
   rfl
 
-theorem directConnectionLanguage_mapOp_toExt
+private theorem directConnectionLanguage_mapOp_toExt
     (C : ∀ n, Circuit Unbounded.signature n 1) :
     directConnectionLanguage (fun n => (C n).mapOp Unbounded.toExt) =
       ac0DirectConnectionLanguage C := by
@@ -205,7 +182,7 @@ theorem directConnectionLanguage_mapOp_toExt
     simp only [Circuit.mapOp_outputs]
     exact Iff.rfl
   | 1 =>
-    simp only [Circuit.size_mapOp, Circuit.mapOp_program, program_lines_mapOp, Line.mapOp_op]
+    simp only [Circuit.size_mapOp, Circuit.mapOp_program, Program.lines_mapOp, Line.mapOp_op]
     refine exists_congr fun hg => ?_
     cases ((C n).program.lines ⟨a0, hg⟩).op <;> rfl
   | 2 =>
@@ -463,151 +440,23 @@ theorem DLOGTIMEUniformAC0_subset_P :
   have hstep_pt : ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × List Bool) × ℕ => evalGateStep decDCL p.1.1.1 p.1.1.2 p.1.2 p.2)
       (encProd (encProd (encProd encUnary encUnary) encBits) encUnary) encBits := by
-    have hq_dcl {γ : Type} {encIn : γ ↪ List Bool}
-        {t a b c e : γ → ℕ}
-        (ht : ComputableInPolyTime t encIn encNat)
-        (ha : ComputableInPolyTime a encIn encNat)
-        (hb : ComputableInPolyTime b encIn encNat)
-        (hc : ComputableInPolyTime c encIn encNat)
-        (he : ComputableInPolyTime e encIn encNat) :
-        ComputableInPolyTime (fun z => decDCL ⟨t z, a z, b z, c z, e z⟩) encIn encBool :=
-      hdec_pt.comp (encTC0DCLQuery_mk_polyTime ht ha hb hc he)
-    let encS := encProd (encProd (encProd encUnary encUnary) encBits) encUnary
-    let encS1 := encProd encS encUnary
-    let encS2 := encProd encS1 encUnary
-    have hnU : ComputableInPolyTime (fun p : ((ℕ × ℕ) × List Bool) × ℕ => p.1.1.1)
-        encS encUnary :=
-      ((ComputableInPolyTime.fst encUnary encUnary).comp
-        (ComputableInPolyTime.fst (encProd encUnary encUnary) encBits)).comp
-        (ComputableInPolyTime.fst (encProd (encProd encUnary encUnary) encBits) encUnary)
-    have hBU : ComputableInPolyTime (fun p : ((ℕ × ℕ) × List Bool) × ℕ => p.1.1.2)
-        encS encUnary :=
-      ((ComputableInPolyTime.snd encUnary encUnary).comp
-        (ComputableInPolyTime.fst (encProd encUnary encUnary) encBits)).comp
-        (ComputableInPolyTime.fst (encProd (encProd encUnary encUnary) encBits) encUnary)
-    have hvals : ComputableInPolyTime (fun p : ((ℕ × ℕ) × List Bool) × ℕ => p.1.2) encS encBits :=
-      (ComputableInPolyTime.snd (encProd encUnary encUnary) encBits).comp
-        (ComputableInPolyTime.fst (encProd (encProd encUnary encUnary) encBits) encUnary)
-    have hgU : ComputableInPolyTime (fun p : ((ℕ × ℕ) × List Bool) × ℕ => p.2) encS encUnary :=
-      ComputableInPolyTime.snd (encProd (encProd encUnary encUnary) encBits) encUnary
-    have hnB : ComputableInPolyTime (fun p : ((ℕ × ℕ) × List Bool) × ℕ => p.1.1.1) encS encNat :=
-      ComputableInPolyTime.unary_to_binary.comp hnU
-    have hgB : ComputableInPolyTime (fun p : ((ℕ × ℕ) × List Bool) × ℕ => p.2) encS encNat :=
-      ComputableInPolyTime.unary_to_binary.comp hgU
-    have hnbU : ComputableInPolyTime (fun p : ((ℕ × ℕ) × List Bool) × ℕ => p.1.1.1 + p.1.1.2)
-        encS encUnary := ComputableInPolyTime.unary_add' hnU hBU
-    have hrangeNB : ComputableInPolyTime
-        (fun p : ((ℕ × ℕ) × List Bool) × ℕ => List.range (p.1.1.1 + p.1.1.2))
-        encS (encList encUnary) :=
-      ComputableInPolyTime.range.comp hnbU
-    have hrangeB : ComputableInPolyTime
-        (fun p : ((ℕ × ℕ) × List Bool) × ℕ => List.range p.1.1.2)
-        encS (encList encUnary) :=
-      ComputableInPolyTime.range.comp hBU
-    have hisNot : ComputableInPolyTime
-        (fun p : ((ℕ × ℕ) × List Bool) × ℕ => decDCL ⟨1, p.1.1.1, p.2, 0, 0⟩) encS encBool :=
-      hq_dcl (.const 1) hnB hgB (.const 0) (.const 0)
-    have hisAnd : ComputableInPolyTime
-        (fun p : ((ℕ × ℕ) × List Bool) × ℕ => decDCL ⟨1, p.1.1.1, p.2, 1, 0⟩) encS encBool :=
-      hq_dcl (.const 1) hnB hgB (.const 1) (.const 0)
-    have hisOr : ComputableInPolyTime
-        (fun p : ((ℕ × ℕ) × List Bool) × ℕ => decDCL ⟨1, p.1.1.1, p.2, 2, 0⟩) encS encBool :=
-      hq_dcl (.const 1) hnB hgB (.const 2) (.const 0)
-    have hnotVal : ComputableInPolyTime
-        (fun p : ((ℕ × ℕ) × List Bool) × ℕ =>
-          !(List.range (p.1.1.1 + p.1.1.2)).any fun u =>
-            decDCL ⟨2, p.1.1.1, p.2, 0, u⟩ && p.1.2.getD u false) encS encBool := by
-      refine ComputableInPolyTime.bool_not.comp
-        (ComputableInPolyTime.anyWithInput hrangeNB ?_)
-      have hed := hq_dcl (.const 2)
-        (hnB.comp (ComputableInPolyTime.fst encS encUnary))
-        (hgB.comp (ComputableInPolyTime.fst encS encUnary))
-        (.const 0)
-        (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd encS encUnary))
-      have hget := ComputableInPolyTime.bitsGetDWithInput
-        (hvals.comp (ComputableInPolyTime.fst encS encUnary))
-        (ComputableInPolyTime.snd encS encUnary) false
-      exact ComputableInPolyTime.bool_and.comp (hed.prod hget)
-    have hS2_ed : ComputableInPolyTime
-        (fun q : ((((ℕ × ℕ) × List Bool) × ℕ) × ℕ) × ℕ =>
-          decDCL ⟨2, q.1.1.1.1.1, q.1.1.2, q.1.2, q.2⟩) encS2 encBool :=
-      hq_dcl (.const 2)
-        ((hnB.comp (ComputableInPolyTime.fst encS encUnary)).comp
-          (ComputableInPolyTime.fst encS1 encUnary))
-        ((hgB.comp (ComputableInPolyTime.fst encS encUnary)).comp
-          (ComputableInPolyTime.fst encS1 encUnary))
-        (ComputableInPolyTime.unary_to_binary.comp
-          ((ComputableInPolyTime.snd encS encUnary).comp (ComputableInPolyTime.fst encS1 encUnary)))
-        (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd encS1 encUnary))
-    have hS2_get : ComputableInPolyTime
-        (fun q : ((((ℕ × ℕ) × List Bool) × ℕ) × ℕ) × ℕ => q.1.1.1.2.getD q.2 false)
-        encS2 encBool :=
-      ComputableInPolyTime.bitsGetDWithInput
-        ((hvals.comp (ComputableInPolyTime.fst encS encUnary)).comp
-          (ComputableInPolyTime.fst encS1 encUnary))
-        (ComputableInPolyTime.snd encS1 encUnary) false
-    have handVal : ComputableInPolyTime
-        (fun p : ((ℕ × ℕ) × List Bool) × ℕ =>
-          (List.range p.1.1.2).all fun j =>
-            (List.range (p.1.1.1 + p.1.1.2)).all fun u =>
-              !decDCL ⟨2, p.1.1.1, p.2, j, u⟩ || p.1.2.getD u false) encS encBool :=
-      ComputableInPolyTime.allWithInput hrangeB
-        (ComputableInPolyTime.allWithInput
-          (hrangeNB.comp (ComputableInPolyTime.fst encS encUnary))
-          (ComputableInPolyTime.bool_or.comp
-            ((ComputableInPolyTime.bool_not.comp hS2_ed).prod hS2_get)))
-    have horVal : ComputableInPolyTime
-        (fun p : ((ℕ × ℕ) × List Bool) × ℕ =>
-          (List.range p.1.1.2).any fun j =>
-            (List.range (p.1.1.1 + p.1.1.2)).any fun u =>
-              decDCL ⟨2, p.1.1.1, p.2, j, u⟩ && p.1.2.getD u false) encS encBool :=
-      ComputableInPolyTime.anyWithInput hrangeB
-        (ComputableInPolyTime.anyWithInput
-          (hrangeNB.comp (ComputableInPolyTime.fst encS encUnary))
-          (ComputableInPolyTime.bool_and.comp (hS2_ed.prod hS2_get)))
-    have hbit_pt :=
-      hisNot.ite' hnotVal (hisAnd.ite' handVal (hisOr.ite' horVal (.const false)))
-    have hsing : ComputableInPolyTime (fun b : Bool => [b]) encBool encBits :=
-      ComputableInPolyTime.of_finite _
-    exact ComputableInPolyTime.bitsAppend hvals (hsing.comp hbit_pt)
+    polytime [evalGateStep]
   have hevalAll_pt : ComputableInPolyTime evalAll encBits encBits := by
-    have hpar : ComputableInPolyTime (fun x : List Bool => (x.length, B x.length))
-        encBits (encProd encUnary encUnary) :=
-      ComputableInPolyTime.length_bits.prod (hB_pt.comp ComputableInPolyTime.length_bits)
-    have hlist : ComputableInPolyTime (fun x : List Bool => List.range (B x.length))
-        encBits (encList encUnary) :=
-      ComputableInPolyTime.range.comp (hB_pt.comp ComputableInPolyTime.length_bits)
     have hBbound : PolyBounded (fun x : List Bool => (encBits x).length)
         (fun x => x.length + B x.length) :=
-      (ComputableInPolyTime.unary_add' ComputableInPolyTime.length_bits
-        (hB_pt.comp ComputableInPolyTime.length_bits)).polyBounded
+      (by polytime : ComputableInPolyTime (fun x : List Bool => x.length + B x.length)
+        encBits encUnary).polyBounded
     refine ComputableInPolyTime.foldlWith (encA := encUnary) (encL := encList encUnary)
       (encB := encBits) (encP := encProd encUnary encUnary)
       (par := fun x => (x.length, B x.length)) (list := fun x => List.range (B x.length))
       (init := id) (step := fun par vals g => evalGateStep decDCL par.1 par.2 vals g)
-      hpar hlist ComputableInPolyTime.id' hstep_pt hBbound ?_
+      (by polytime) (by polytime) (by polytime) hstep_pt hBbound ?_
     intro x i hi
     simp only [List.length_range] at hi
     simp only [encBits_apply, id_eq, length_foldl_evalGateStep, List.length_take, List.length_range]
     omega
   have hevalOut_pt : ComputableInPolyTime evalOut encBits encBool := by
-    have hrange : ComputableInPolyTime (fun x : List Bool => List.range (x.length + B x.length))
-        encBits (encList encUnary) :=
-      ComputableInPolyTime.range.comp
-        (ComputableInPolyTime.unary_add' ComputableInPolyTime.length_bits
-          (hB_pt.comp ComputableInPolyTime.length_bits))
-    refine ComputableInPolyTime.anyWithInput hrange ?_
-    have hq0 : ComputableInPolyTime (fun p : List Bool × ℕ => decDCL ⟨0, p.1.length, p.2, 0, 0⟩)
-        (encProd encBits encUnary) encBool :=
-      hdec_pt.comp (encTC0DCLQuery_mk_polyTime (.const 0)
-        (ComputableInPolyTime.unary_to_binary.comp
-          (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.fst encBits encUnary)))
-        (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd encBits encUnary))
-        (.const 0) (.const 0))
-    have hget := ComputableInPolyTime.bitsGetDWithInput
-      (hevalAll_pt.comp (ComputableInPolyTime.fst encBits encUnary))
-      (ComputableInPolyTime.snd encBits encUnary) false
-    exact ComputableInPolyTime.bool_and.comp (hq0.prod hget)
+    polytime [evalOut]
   refine ⟨evalOut, hevalOut_pt, fun x => ?_⟩
   set n := x.length
   have hsizeB : (C n).size ≤ B n := (hC n).2.2.1.trans (hcs n)
@@ -677,7 +526,7 @@ theorem DLOGTIMEUniformAC0_ssubset_AC0 : DLOGTIMEUniformAC0 ⊂ AC0 := by
     obtain ⟨n, hn⟩ := hf ⟨S, trivial⟩
     exact ⟨n, congrArg Subtype.val hn⟩
 
-/-! ### Linear-time binary bit-slicing primitives (`ComputableInDegree ... 1 1`) -/
+/-! ### Local linear-degree shorthands for DCL construction -/
 
 private theorem mem_DTIME_id_of_degree_one {α : Type} {enc : α ↪ List Bool} {f : α → Bool}
     (hf : ComputableInDegree f enc encBool 1 1) :
@@ -703,14 +552,6 @@ private theorem deg_bin11 {α β₁ β₂ γ : Type} {encA : α ↪ List Bool}
     ComputableInDegree (fun x => f (g₁ x, g₂ x)) encA encC 1 1 :=
   (hf.comp (hg₁.prod hg₂)).mono (d' := 1) (e' := 1) (by decide) (by decide)
 
-theorem deg_ite {α β : Type} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
-    {c : α → Bool} {f g : α → β}
-    (hc : ComputableInDegree c encIn encBool 1 1)
-    (hf : ComputableInDegree f encIn encOut 1 1)
-    (hg : ComputableInDegree g encIn encOut 1 1) :
-    ComputableInDegree (fun a => if c a then f a else g a) encIn encOut 1 1 :=
-  (hc.ite (hf.restrict _) (hg.restrict _)).mono (d' := 1) (e' := 1) (by decide) (by decide)
-
 private theorem deg_natEq {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ}
     (hf : ComputableInDegree f enc encNat 1 1) (hg : ComputableInDegree g enc encNat 1 1) :
     ComputableInDegree (fun a => decide (f a = g a)) enc encBool 1 1 :=
@@ -731,32 +572,6 @@ private theorem deg_natEq_const {α : Type} {enc : α ↪ List Bool} {f : α →
     ComputableInDegree (fun a => decide (f a = c)) enc encBool 1 1 :=
   deg_natEq hf (deg_const1 c)
 
-theorem deg_natAdd {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ}
-    (hf : ComputableInDegree f enc encNat 1 1)
-    (hg : ComputableInDegree g enc encNat 1 1) :
-    ComputableInDegree (fun a => f a + g a) enc encNat 1 1 :=
-  deg_comp11 ComputableInDegree.natAdd (hf.prod hg)
-
-/-- Streaming transducer replacing every bit by a fixed bit `b`. -/
-private def constBitT (b : Bool) : Transducer Bool Unit where
-  q₀ := ()
-  step _ _ := ((), [b])
-  final _ := []
-  length_step_le _ _ := by simp only [List.length_singleton, Nat.one_le_ofNat]
-  length_final_le _ := by simp only [List.length_nil, Nat.zero_le]
-
-private theorem run_constBitT (b : Bool) (w : List Bool) :
-    (constBitT b).run () w = List.replicate w.length b := by
-  induction w with
-  | nil => rfl
-  | cons a w ih =>
-    change [b] ++ (constBitT b).run () w = List.replicate (w.length + 1) b
-    rw [ih, List.replicate_succ, List.singleton_append]
-
-theorem deg_natSizeUnary : ComputableInDegree Nat.size encNat encUnary 1 1 :=
-  ComputableInDegree.of_transducer (constBitT true) fun n => by
-    rw [encUnary_apply, encNat_apply, run_constBitT, Nat.size_eq_bits_len]
-
 private theorem deg_unaryConstMul (c : ℕ) :
     ComputableInDegree (fun w : ℕ => c * w) encUnary encUnary 1 1 := by
   induction c with
@@ -769,147 +584,6 @@ private theorem deg_unaryConstMul (c : ℕ) :
         congr 1
         ring
     exact hadd.mono (d' := 1) (e' := 1) (by decide) (by decide)
-
-theorem deg_ofBits : ComputableInDegree ofBits encBits encNat 1 1 :=
-  ComputableInO.bitsToNat.computableInDegree DegreeBounded.self DegreeBounded.self le_rfl
-
-private theorem testBit_ofBits (l : List Bool) (i : ℕ) :
-    (ofBits l).testBit i = l.getD i false := by
-  induction l generalizing i with
-  | nil =>
-    simp only [ofBits, List.foldr_nil, Nat.zero_testBit, List.getD_nil]
-  | cons b l ih =>
-    cases i with
-    | zero =>
-      simp only [ofBits, List.foldr_cons, Nat.testBit_bit_zero, List.getD_cons_zero]
-    | succ i =>
-      simp only [ofBits, List.foldr_cons, Nat.testBit_bit_succ, List.getD_cons_succ]
-      exact ih i
-
-private theorem ofBits_take_bits (n k : ℕ) : ofBits (n.bits.take k) = n % 2 ^ k := by
-  refine Nat.eq_of_testBit_eq fun i => ?_
-  rw [testBit_ofBits, Nat.testBit_mod_two_pow]
-  by_cases hi : i < k
-  · simp only [hi, decide_true, Bool.true_and, List.getD_eq_getElem?_getD,
-      List.getElem?_take_of_lt hi, Nat.testBit_eq_inth, List.getI_eq_getElem?_getD]
-    rfl
-  · rw [decide_eq_false hi, Bool.false_and, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_none (by simp only [List.length_take]; omega), Option.getD_none]
-
-theorem deg_modTwoPowNat :
-    ComputableInDegree (fun p : ℕ × ℕ => p.1 % 2 ^ p.2) (encProd encNat encUnary) encNat 1 1 := by
-  have htake : ComputableInDegree (fun p : ℕ × ℕ => p.1.bits.take p.2)
-      (encProd encNat encUnary) encBits 1 1 :=
-    ComputableInDegree.bitsTake.of_encIn_eq (fun p : ℕ × ℕ => (p.1.bits, p.2)) fun _ => rfl
-  exact (deg_comp11 deg_ofBits htake).of_enc_eq fun p => by
-    simp only [ofBits_take_bits]
-
-theorem deg_shiftRightNat :
-    ComputableInDegree (fun p : ℕ × ℕ => p.1 / 2 ^ p.2) (encProd encNat encUnary) encNat 1 1 := by
-  have hdrop : ComputableInDegree (fun p : ℕ × ℕ => p.1.bits.drop p.2)
-      (encProd encNat encUnary) encBits 1 1 :=
-    ComputableInDegree.bitsDrop.of_encIn_eq (fun p : ℕ × ℕ => (p.1.bits, p.2)) fun _ => rfl
-  exact hdrop.of_enc_eq fun p => by
-    rw [encNat_apply, encBits_apply, ← Nat.shiftRight_eq_div_pow, Nat.bits_shiftRight]
-
-private theorem bits_mul_two_pow {n : ℕ} (hn : n ≠ 0) (k : ℕ) :
-    (n * 2 ^ k).bits = List.replicate k false ++ n.bits := by
-  induction k with
-  | zero => simp only [pow_zero, Nat.mul_one, List.replicate_zero, List.nil_append]
-  | succ k ih =>
-    have hne : n * 2 ^ k ≠ 0 := Nat.mul_ne_zero hn (Nat.ne_of_gt (by positivity))
-    rw [pow_succ, ← Nat.mul_assoc, Nat.mul_comm (n * 2 ^ k) 2, Nat.bit0_bits _ hne, ih,
-      List.replicate_succ, List.cons_append]
-
-theorem deg_shiftLeftNat :
-    ComputableInDegree (fun p : ℕ × ℕ => p.1 * 2 ^ p.2) (encProd encNat encUnary) encNat 1 1 := by
-  have hc : ComputableInDegree (fun p : ℕ × ℕ => decide (p.1 = 0))
-      (encProd encNat encUnary) encBool 1 1 :=
-    deg_comp11 ComputableInDegree.natIsZero (ComputableInDegree.fst encNat encUnary)
-  have hrep : ComputableInDegree (fun k : ℕ => List.replicate k false) encUnary encBits 1 1 :=
-    ComputableInDegree.of_transducer (constBitT false) fun k => by
-      rw [encBits_apply, encUnary_apply, run_constBitT, List.length_replicate]
-  let encPos := (Function.Embedding.subtype fun p : ℕ × ℕ => decide (p.1 = 0) = false).trans
-    (encProd encNat encUnary)
-  have hpos_rep : ComputableInDegree (fun q : {p : ℕ × ℕ // decide (p.1 = 0) = false} =>
-      List.replicate q.val.2 false) encPos encBits 1 1 :=
-    deg_comp11 hrep ((ComputableInDegree.snd encNat encUnary).restrict _)
-  have hpos_x : ComputableInDegree (fun q : {p : ℕ × ℕ // decide (p.1 = 0) = false} => q.val.1)
-      encPos encNat 1 1 :=
-    (ComputableInDegree.fst encNat encUnary).restrict _
-  have hpos : ComputableInDegree ((fun p : ℕ × ℕ => p.1 * 2 ^ p.2) ∘ Subtype.val)
-      encPos encNat 1 1 :=
-    (hpos_rep.append hpos_x fun q => by
-      have hne : q.val.1 ≠ 0 := by
-        have hq := q.property
-        simp only [decide_eq_false_iff_not] at hq
-        exact hq
-      rw [Function.comp_apply, encNat_apply, encBits_apply, encNat_apply,
-        bits_mul_two_pow hne]).mono (d' := 1) (e' := 1) (by decide) (by decide)
-  have hzero : ComputableInDegree ((fun _ : ℕ × ℕ => (0 : ℕ)) ∘ Subtype.val)
-      ((Function.Embedding.subtype fun p : ℕ × ℕ => decide (p.1 = 0) = true).trans
-        (encProd encNat encUnary)) encNat 1 0 :=
-    (ComputableInDegree.const 0).restrict _
-  have hite := (hc.ite hzero hpos).mono (d' := 1) (e' := 1) (by decide) (by decide)
-  exact hite.of_enc_eq fun p => by
-    by_cases hp : p.1 = 0 <;> simp only [hp, decide_true, decide_false, ↓reduceIte,
-      Bool.false_eq_true, Nat.zero_mul]
-
-/-- **Binary `Nat.testBit` in strict linear time**: checks `b < |a.bits|` via linear-time binary
-bit-length `lengthNat` before converting `b` to unary (`O(b) ≤ O(|a.bits|)` on the `b < |a.bits|`
-branch) and indexing into `a.bits` with `bitsDrop` and `headD`. -/
-private theorem deg_natTestBit :
-    ComputableInDegree (fun p : ℕ × ℕ => p.1.testBit p.2) (encProd encNat encNat) encBool 1 1 := by
-  have hlenNat : ComputableInDegree (fun l : List Bool => l.length) encBits encNat 1 1 :=
-    ComputableInO.lengthNat.computableInDegree DegreeBounded.self DegreeBounded.self le_rfl
-  have hbitsA : ComputableInDegree (fun p : ℕ × ℕ => p.1.bits)
-      (encProd encNat encNat) encBits 1 1 :=
-    (ComputableInDegree.fst encNat encNat).of_enc_eq fun _ => rfl
-  have hlenA : ComputableInDegree (fun p : ℕ × ℕ => p.1.bits.length)
-      (encProd encNat encNat) encNat 1 1 :=
-    deg_comp11 hlenNat hbitsA
-  have hc : ComputableInDegree (fun p : ℕ × ℕ => decide (p.2 < p.1.bits.length))
-      (encProd encNat encNat) encBool 1 1 :=
-    deg_natLt (ComputableInDegree.snd encNat encNat) hlenA
-  let S := {p : ℕ × ℕ // decide (p.2 < p.1.bits.length) = true}
-  let encS : S ↪ List Bool :=
-    (Function.Embedding.subtype fun p : ℕ × ℕ => decide (p.2 < p.1.bits.length) = true).trans
-      (encProd encNat encNat)
-  have hb_unary : ComputableInDegree (fun q : S => q.val.2) encS encUnary 1 1 := by
-    have hb_inO : ComputableInO (fun q : S => q.val.2) encS encNat
-        (fun q => (encS q).length) (fun q => (encS q).length) :=
-      ((ComputableInDegree.snd encNat encNat).restrict _).inO_one
-    have hcomp := ComputableInO.natToUnary.comp hb_inO
-    have hbound : DegreeBounded (fun q : S => (encS q).length)
-        (fun q : S => (encS q).length + q.val.2) 1 := by
-      refine ⟨2, fun q => ?_⟩
-      have hlt : q.val.2 < q.val.1.bits.length := of_decide_eq_true q.property
-      have hlen : q.val.1.bits.length ≤ (encS q).length := by
-        change q.val.1.bits.length ≤ (encProd encNat encNat q.val).length
-        rw [length_encProd, encNat_apply]
-        omega
-      simp only [pow_one]
-      omega
-    exact hcomp.computableInDegree hbound hbound le_rfl
-  have hthen : ComputableInDegree
-      ((fun p : ℕ × ℕ => (p.1.bits.drop p.2).headD false) ∘ Subtype.val) encS encBool 1 1 := by
-    have hdrop : ComputableInDegree (fun q : S => q.val.1.bits.drop q.val.2) encS encBits 1 1 :=
-      deg_comp11 ComputableInDegree.bitsDrop ((hbitsA.restrict _).prod hb_unary)
-    exact (deg_comp11 (ComputableInDegree.headD (enc₁ := encBool) (enc := encBits) false)
-      hdrop).of_enc_eq fun _ => rfl
-  have helse : ComputableInDegree ((fun _ : ℕ × ℕ => false) ∘ Subtype.val)
-      ((Function.Embedding.subtype fun p : ℕ × ℕ => decide (p.2 < p.1.bits.length) = false).trans
-        (encProd encNat encNat)) encBool 1 0 :=
-    (ComputableInDegree.const false).restrict _
-  have hite := (hc.ite hthen helse).mono (d' := 1) (e' := 1) (by decide) (by decide)
-  refine hite.of_enc_eq fun ⟨a, b⟩ => ?_
-  congr 1
-  rw [Nat.testBit_eq_inth, List.getI_eq_getElem?_getD]
-  change a.bits[b]?.getD false = _
-  by_cases hlt : b < a.bits.length
-  · rw [decide_eq_true hlt, ite_eq_left rfl, List.headD_eq_head?_getD, List.head?_drop]
-  · rw [decide_eq_false hlt, ite_eq_right (by decide),
-      List.getElem?_eq_none (Nat.not_lt.mp hlt), Option.getD_none]
 
 /-! ### `LH ⊆ DLOGTIMEUniformAC0`: ordered `FO(≤, BIT)` compilation -/
 
@@ -1897,14 +1571,14 @@ private theorem deg_evalTerm (n_fn g_fn : TC0DCLQuery → ℕ)
   cases t with
   | var i =>
     have hw : ComputableInDegree (fun q => Nat.size (n_fn q)) encTC0DCLQuery encUnary 1 1 :=
-      deg_comp11 deg_natSizeUnary hn
+      deg_comp11 natSizeUnary hn
     have hrw : ComputableInDegree (fun q => i.val * Nat.size (n_fn q))
         encTC0DCLQuery encUnary 1 1 :=
       deg_comp11 (deg_unaryConstMul i.val) hw
     have hdiv : ComputableInDegree (fun q => g_fn q / 2 ^ (i.val * Nat.size (n_fn q)))
         encTC0DCLQuery encNat 1 1 :=
-      deg_comp11 deg_shiftRightNat (hg.prod hrw)
-    exact deg_comp11 deg_modTwoPowNat (hdiv.prod hw)
+      deg_comp11 shiftRightNat (hg.prod hrw)
+    exact deg_comp11 modTwoPowNat (hdiv.prod hw)
   | zero => exact deg_const1 0
   | one => exact deg_const1 1
   | max => exact deg_comp11 ComputableInDegree.natPred hn
@@ -1921,7 +1595,7 @@ private theorem deg_evalStaticAtom (n_fn g_fn : TC0DCLQuery → ℕ)
   | lt t₁ t₂ => exact deg_natLt (deg_evalTerm n_fn g_fn hn hg t₁) (deg_evalTerm n_fn g_fn hn hg t₂)
   | le t₁ t₂ => exact deg_natLe (deg_evalTerm n_fn g_fn hn hg t₁) (deg_evalTerm n_fn g_fn hn hg t₂)
   | bit t₁ t₂ =>
-    exact deg_bin11 deg_natTestBit
+    exact deg_bin11 natTestBit
       (deg_evalTerm n_fn g_fn hn hg t₁) (deg_evalTerm n_fn g_fn hn hg t₂)
 
 private def dclNodeList (K : ℕ) (matchNode : FlatNode → TC0DCLQuery → Bool) :
@@ -1957,7 +1631,7 @@ private theorem deg_nodeKindEq (node : FlatNode) :
       have hcode : ComputableInDegree (fun q : TC0DCLQuery =>
           if evalStaticAtom q.inputLen (gateCoord (Nat.size q.inputLen) q.arg0) a
           then (1 : ℕ) else 2) encTC0DCLQuery encNat 1 1 :=
-        deg_ite hs (deg_const1 1) (deg_const1 2)
+        ite_one hs (deg_const1 1) (deg_const1 2)
       exact (deg_natEq hcode ha1).of_enc_eq fun q => by rw [ha q]
     cases a with
     | letter b t =>
@@ -1966,7 +1640,7 @@ private theorem deg_nodeKindEq (node : FlatNode) :
       have hcode : ComputableInDegree (fun q : TC0DCLQuery =>
           if decide (t.evalNat q.inputLen (gateCoord (Nat.size q.inputLen) q.arg0) < q.inputLen)
           then (if b then (1 : ℕ) else 0) else 2) encTC0DCLQuery encNat 1 1 :=
-        deg_ite hlt (deg_const1 _) (deg_const1 2)
+        ite_one hlt (deg_const1 _) (deg_const1 2)
       exact (deg_natEq hcode ha1).of_enc_eq fun q => by
         congr 1
         simp only [nodeKindCode]
@@ -1992,17 +1666,17 @@ private theorem deg_nodeEdgeMatch (K : ℕ) (node : FlatNode) :
   have ha2 := encTC0DCLQuery_arg2_deg
   have hw : ComputableInDegree (fun q : TC0DCLQuery => Nat.size q.inputLen)
       encTC0DCLQuery encUnary 1 1 :=
-    deg_comp11 deg_natSizeUnary hn
+    deg_comp11 natSizeUnary hn
   have hKw : ComputableInDegree (fun q : TC0DCLQuery => K * Nat.size q.inputLen)
       encTC0DCLQuery encUnary 1 1 :=
     deg_comp11 (deg_unaryConstMul K) hw
   have hmodK : ComputableInDegree (fun q : TC0DCLQuery => q.arg0 % 2 ^ (K * Nat.size q.inputLen))
       encTC0DCLQuery encNat 1 1 :=
-    deg_comp11 deg_modTwoPowNat (ha0.prod hKw)
+    deg_comp11 modTwoPowNat (ha0.prod hKw)
   have hconstShift (c : ℕ) :
       ComputableInDegree (fun q : TC0DCLQuery => c * 2 ^ (K * Nat.size q.inputLen))
         encTC0DCLQuery encNat 1 1 :=
-    deg_bin11 deg_shiftLeftNat (deg_const1 c) hKw
+    deg_bin11 shiftLeftNat (deg_const1 c) hKw
   cases node with
   | atom _ a =>
     cases a with
@@ -2012,11 +1686,11 @@ private theorem deg_nodeEdgeMatch (K : ℕ) (node : FlatNode) :
     | falsum | eq _ _ | lt _ _ | le _ _ | bit _ _ =>
       exact deg_const1 false
   | not _ c =>
-    have hwire := deg_natAdd hn (deg_natAdd (hconstShift c) hmodK)
+    have hwire := natAdd_one hn (natAdd_one (hconstShift c) hmodK)
     exact boolAnd (deg_natEq_const ha1 0) (deg_natEq ha2 hwire)
   | or _ l r =>
-    have hwireL := deg_natAdd hn (deg_natAdd (hconstShift l) hmodK)
-    have hwireR := deg_natAdd hn (deg_natAdd (hconstShift r) hmodK)
+    have hwireL := natAdd_one hn (natAdd_one (hconstShift l) hmodK)
+    have hwireR := natAdd_one hn (natAdd_one (hconstShift r) hmodK)
     exact boolOr
       (boolAnd (deg_natEq_const ha1 0) (deg_natEq ha2 hwireL))
       (boolAnd (deg_natEq_const ha1 1) (deg_natEq ha2 hwireR))
@@ -2027,11 +1701,11 @@ private theorem deg_nodeEdgeMatch (K : ℕ) (node : FlatNode) :
     have hjShift : ComputableInDegree
         (fun q : TC0DCLQuery => q.arg1 * 2 ^ (m * Nat.size q.inputLen))
         encTC0DCLQuery encNat 1 1 :=
-      deg_comp11 deg_shiftLeftNat (ha1.prod hmw)
+      deg_comp11 shiftLeftNat (ha1.prod hmw)
     have hmodm : ComputableInDegree (fun q : TC0DCLQuery => q.arg0 % 2 ^ (m * Nat.size q.inputLen))
         encTC0DCLQuery encNat 1 1 :=
-      deg_comp11 deg_modTwoPowNat (ha0.prod hmw)
-    have hwire := deg_natAdd hn (deg_natAdd (hconstShift b) (deg_natAdd hjShift hmodm))
+      deg_comp11 modTwoPowNat (ha0.prod hmw)
+    have hwire := natAdd_one hn (natAdd_one (hconstShift b) (natAdd_one hjShift hmodm))
     exact boolAnd (deg_natLt ha1 hn) (deg_natEq ha2 hwire)
 
 private theorem deg_dclNodeList (K : ℕ) (matchNode : FlatNode → TC0DCLQuery → Bool)
@@ -2042,10 +1716,10 @@ private theorem deg_dclNodeList (K : ℕ) (matchNode : FlatNode → TC0DCLQuery 
   have ha0 := encTC0DCLQuery_arg0_deg
   have hKw : ComputableInDegree (fun q : TC0DCLQuery => K * Nat.size q.inputLen)
       encTC0DCLQuery encUnary 1 1 :=
-    deg_comp11 (deg_unaryConstMul K) (deg_comp11 deg_natSizeUnary hn)
+    deg_comp11 (deg_unaryConstMul K) (deg_comp11 natSizeUnary hn)
   have hdiv : ComputableInDegree (fun q : TC0DCLQuery => q.arg0 / 2 ^ (K * Nat.size q.inputLen))
       encTC0DCLQuery encNat 1 1 :=
-    deg_comp11 deg_shiftRightNat (ha0.prod hKw)
+    deg_comp11 shiftRightNat (ha0.prod hKw)
   induction pairs with
   | nil => exact deg_const1 false
   | cons p rest ih =>
@@ -2317,11 +1991,11 @@ theorem LH_subset_DLOGTIMEUniformAC0 :
       have ha2 := encTC0DCLQuery_arg2_deg
       have hKw : ComputableInDegree (fun q : TC0DCLQuery => K * Nat.size q.inputLen)
           encTC0DCLQuery encUnary 1 1 :=
-        deg_comp11 (deg_unaryConstMul K) (deg_comp11 deg_natSizeUnary hn)
+        deg_comp11 (deg_unaryConstMul K) (deg_comp11 natSizeUnary hn)
       have houtWire : ComputableInDegree
           (fun q : TC0DCLQuery => q.inputLen + (nodes.length - 1) * 2 ^ (K * Nat.size q.inputLen))
           encTC0DCLQuery encNat 1 1 :=
-        deg_natAdd hn (deg_bin11 deg_shiftLeftNat (deg_const1 (nodes.length - 1)) hKw)
+        natAdd_one hn (deg_bin11 shiftLeftNat (deg_const1 (nodes.length - 1)) hKw)
       exact boolOr
         (boolOr
           (boolAnd
@@ -2333,9 +2007,9 @@ theorem LH_subset_DLOGTIMEUniformAC0 :
             (deg_natEq_const ha2 0)))
         (boolAnd (deg_natEq_const htag 2) (deg_dclNodeList K _ (deg_nodeEdgeMatch K) pairs))
     have hdec : ComputableInDegree dec encTC0DCLQuery encBool 1 1 :=
-      deg_ite (deg_natEq_const encTC0DCLQuery_inputLen_deg 0)
+      ite_one (deg_natEq_const encTC0DCLQuery_inputLen_deg 0)
         (deg_dclOneGate 0 (if b0 then 1 else 2) false)
-        (deg_ite (deg_natEq_const encTC0DCLQuery_inputLen_deg 1)
+        (ite_one (deg_natEq_const encTC0DCLQuery_inputLen_deg 1)
           (deg_dclOneGate 1 (kindCodeLen1 b10 b11) (b10 != b11)) hdecGe2)
     have hset : ac0DirectConnectionLanguage C = {q | dec q = true} := by
       ext ⟨tag, n, a0, a1, a2⟩
