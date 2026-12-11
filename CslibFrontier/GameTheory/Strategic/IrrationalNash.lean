@@ -329,21 +329,21 @@ theorem irrationalThreePlayerGame_cost_zero (s : Fin 3 → Bool) :
     irrationalThreePlayerGame.cost 0 s =
       if s 0 then 2 * (if s 1 then (1 : ℝ) else 0) +
         (if s 1 then (1 : ℝ) else 0) * (if s 2 then (1 : ℝ) else 0) - 1 else 0 := by
-  rw [irrationalThreePlayerGame]
+  unfold irrationalThreePlayerGame; rfl
 
 @[simp]
 theorem irrationalThreePlayerGame_cost_one (s : Fin 3 → Bool) :
     irrationalThreePlayerGame.cost 1 s =
       if s 1 then 1 - 2 * (if s 2 then (1 : ℝ) else 0) -
         (if s 0 then (1 : ℝ) else 0) * (if s 2 then (1 : ℝ) else 0) else 0 := by
-  rw [irrationalThreePlayerGame]
+  unfold irrationalThreePlayerGame; rfl
 
 @[simp]
 theorem irrationalThreePlayerGame_cost_two (s : Fin 3 → Bool) :
     irrationalThreePlayerGame.cost 2 s =
       if s 2 then 1 - 2 * (if s 0 then (1 : ℝ) else 0) -
         (if s 0 then (1 : ℝ) else 0) * (if s 1 then (1 : ℝ) else 0) else 0 := by
-  rw [irrationalThreePlayerGame]
+  unfold irrationalThreePlayerGame; rfl
 
 /-- The unique mixed Nash equilibrium of `irrationalThreePlayerGame`: every player plays `true`
 with probability `√2 - 1` and `false` with probability `2 - √2`. -/
@@ -353,12 +353,12 @@ noncomputable def irrationalThreePlayerEq : Fin 3 → Bool → ℝ :=
 @[simp]
 theorem irrationalThreePlayerEq_true (i : Fin 3) :
     irrationalThreePlayerEq i true = Real.sqrt 2 - 1 := by
-  rw [irrationalThreePlayerEq]; rfl
+  unfold irrationalThreePlayerEq; rfl
 
 @[simp]
 theorem irrationalThreePlayerEq_false (i : Fin 3) :
     irrationalThreePlayerEq i false = 2 - Real.sqrt 2 := by
-  rw [irrationalThreePlayerEq]; rfl
+  unfold irrationalThreePlayerEq; rfl
 
 /-- Every cost entry of `irrationalThreePlayerGame` is an integer in `{-2, -1, 0, 1, 2}`. -/
 theorem irrationalThreePlayerGame_cost_int (i : Fin 3) (s : Fin 3 → Bool) :
@@ -421,6 +421,23 @@ theorem irrationalThreePlayerGame_deviationCost_true {p : Fin 3 → Bool → ℝ
 private theorem sqrt_two_bounds : 1 < Real.sqrt 2 ∧ Real.sqrt 2 < 2 :=
   ⟨(Real.lt_sqrt (by norm_num)).2 (by norm_num), (Real.sqrt_lt' (by norm_num)).2 (by norm_num)⟩
 
+private theorem eq_of_cycle_mul_two_add {α x y z : ℝ} (hα : 0 < α) (hα_eq : α * (2 + α) = 1)
+    (hx : 0 < x) (hy : 0 < y) (hz : 0 < z)
+    (hxy : x * (2 + y) = 1) (hyz : y * (2 + z) = 1) (hzx : z * (2 + x) = 1) :
+    x = α ∧ y = α ∧ z = α := by
+  have hflip {u v : ℝ} (hu : 0 < u) (huv : u * (2 + v) = 1) :
+      (u < α → α < v) ∧ (α < u → v < α) :=
+    ⟨fun h => by nlinarith only [hu, huv, hα, hα_eq, h],
+     fun h => by nlinarith only [hu, huv, hα, hα_eq, h]⟩
+  have hx_eq : x = α := by
+    rcases lt_trichotomy x α with h | h | h
+    · exact absurd ((hflip hz hzx).1 ((hflip hy hyz).2 ((hflip hx hxy).1 h))) h.asymm
+    · exact h
+    · exact absurd ((hflip hz hzx).2 ((hflip hy hyz).1 ((hflip hx hxy).2 h))) h.asymm
+  refine ⟨hx_eq, ?_, ?_⟩
+  · nlinarith only [hxy, hx_eq, hα_eq, hα]
+  · nlinarith only [hzx, hx_eq, hα_eq, hα]
+
 /-- **Complete Nash equilibrium classification for `irrationalThreePlayerGame`**: a mixed strategy
 profile `p` is a mixed Nash equilibrium if and only if `p = irrationalThreePlayerEq` (every player
 places probability `√2 - 1` on `true` and `2 - √2` on `false`). -/
@@ -432,15 +449,14 @@ theorem isMixedNash_irrationalThreePlayerGame_iff {p : Fin 3 → Bool → ℝ} :
     nlinarith only [show α = Real.sqrt 2 - 1 from rfl, Real.mul_self_sqrt zero_le_two]
   constructor
   · intro hp
+    have hd := irrationalThreePlayerGame_deviationCost_true fun j => (hp.1 j).sum_eq_one
     have hstep (i : Fin 3) (b : Bool) (h : p (i + 1) true = if b then 1 else 0) :
         p i true = if (if i = 0 then !b else b) then 1 else 0 := by
       set c := if i = 0 then !b else b
       have hzero : p i (!c) = 0 := hp.eq_zero_of_lt_deviationCost (b := c) (by
         have hnn := (hp.1 (i + 2)).nonneg true
         by_cases hi : i = 0 <;> cases b <;>
-          simp_all [c, irrationalThreePlayerGame_deviationCost_false,
-            irrationalThreePlayerGame_deviationCost_true fun j => (hp.1 j).sum_eq_one] <;>
-          linarith)
+          simp_all [c] <;> linarith)
       rcases Bool.eq_false_or_eq_true c with hc | hc <;>
         simp [hc] at hzero ⊢ <;> linarith [(hp.1 i).bool_apply_false]
     have hnb (i : Fin 3) (b : Bool) : p i true ≠ if b then 1 else 0 := fun h => by
@@ -450,30 +466,16 @@ theorem isMixedNash_irrationalThreePlayerGame_iff {p : Fin 3 → Bool → ℝ} :
       fin_cases i <;> cases b <;> simp at h h3 <;> linarith
     have hpos (i : Fin 3) : 0 < p i true ∧ 0 < p i false :=
       ⟨lt_of_le_of_ne ((hp.1 i).nonneg true) (hnb i false).symm,
-       lt_of_le_of_ne ((hp.1 i).nonneg false) fun h =>
-         hnb i true (by rw [ite_eq_left rfl]; linarith [(hp.1 i).bool_apply_false])⟩
+       lt_of_le_of_ne ((hp.1 i).nonneg false) fun h => hnb i true (by
+         simp only [↓reduceIte]
+         linarith [(hp.1 i).bool_apply_false])⟩
     have heq (i : Fin 3) : p (i + 1) true * (2 + p (i + 2) true) = 1 := by
       have h := (hp.deviationCost_eq_of_pos i (hpos i).1).trans
         (hp.deviationCost_eq_of_pos i (hpos i).2).symm
-      rw [irrationalThreePlayerGame_deviationCost_true (fun j => (hp.1 j).sum_eq_one) i,
-        irrationalThreePlayerGame_deviationCost_false] at h
+      rw [hd i, irrationalThreePlayerGame_deviationCost_false] at h
       split_ifs at h <;> linarith
-    have heq0 : p 1 true * (2 + p 2 true) = 1 := by simpa using heq 0
-    have heq1 : p 2 true * (2 + p 0 true) = 1 := by simpa using heq 1
-    have heq2 : p 0 true * (2 + p 1 true) = 1 := by simpa using heq 2
-    have hflip {x y : ℝ} (hx : 0 < x) (hxy : x * (2 + y) = 1) :
-        (x < α → α < y) ∧ (α < x → y < α) :=
-      ⟨fun h => by nlinarith only [hx, hxy, hα_pos, hα_eq, h],
-       fun h => by nlinarith only [hx, hxy, hα_pos, hα_eq, h]⟩
-    have hp0 : p 0 true = α := by
-      rcases lt_trichotomy (p 0 true) α with h | h | h
-      · exact absurd ((hflip (hpos 2).1 heq1).1
-          ((hflip (hpos 1).1 heq0).2 ((hflip (hpos 0).1 heq2).1 h))) h.asymm
-      · exact h
-      · exact absurd ((hflip (hpos 2).1 heq1).2
-          ((hflip (hpos 1).1 heq0).1 ((hflip (hpos 0).1 heq2).2 h))) h.asymm
-    have hp1 : p 1 true = α := by nlinarith only [heq2, hp0, hα_eq, hα_pos]
-    have hp2 : p 2 true = α := by nlinarith only [heq0, hp1, hα_eq, hα_pos]
+    obtain ⟨hp0, hp1, hp2⟩ := eq_of_cycle_mul_two_add hα_pos hα_eq (hpos 0).1 (hpos 1).1
+      (hpos 2).1 (by simpa using heq 2) (by simpa using heq 0) (by simpa using heq 1)
     funext i b
     have hpt : p i true = α := by fin_cases i <;> assumption
     cases b <;> simp only [irrationalThreePlayerEq_true, irrationalThreePlayerEq_false] <;>
