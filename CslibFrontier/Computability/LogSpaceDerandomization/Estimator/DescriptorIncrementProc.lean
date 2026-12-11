@@ -51,6 +51,13 @@ enc_structure encDescriptorIncrementQuery : DescriptorIncrementQuery where
 @[expose] def descriptorSumWidth (m l N d : ℕ) : ℕ :=
   (80 * l + 2 * N + kindCount m + 2) * (d + 1)
 
+/-- The sum width at positive group slack scales at most linearly from slack one. -/
+theorem descriptorSumWidth_le_mul (m l N : ℕ) {d : ℕ} (hd : 0 < d) :
+    descriptorSumWidth m l N d ≤ descriptorSumWidth m l N 1 * d := by
+  unfold descriptorSumWidth
+  rw [Nat.mul_assoc]
+  exact Nat.mul_le_mul_left _ (by omega)
+
 private theorem descCount_le_width (m l N d : ℕ) : descCount m l N d ≤
     2 ^ descriptorSumWidth m l N d := by
   simpa only [descriptorSumWidth, Nat.mul_succ] using descCount_le m l N d
