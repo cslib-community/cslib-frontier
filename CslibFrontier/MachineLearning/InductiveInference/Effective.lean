@@ -567,9 +567,8 @@ private theorem partrec_stage (hL : UniformlyDecidable L)
     have c₃ := hGc.comp (Computable.pair (Computable.pair (Computable.list_append.comp hσ hτ) hb)
       (hstageAfter.comp Computable.snd))
     have c₄ := (Primrec.eq.decide.to_comp.comp ha hb).computablePred.not
-    exact (ForMathlib.ComputablePred.and c₁
-      (ForMathlib.ComputablePred.and c₂
-        (ForMathlib.ComputablePred.and c₃ c₄))).of_eq fun _ ↦ Iff.rfl
+    exact (ForMathlib.ComputablePred.and c₁ (ForMathlib.ComputablePred.and c₂
+      (ForMathlib.ComputablePred.and c₃ c₄))).of_eq fun _ ↦ Iff.rfl
   have hnext : Partrec fun q : ℕ × List (Option α) => next L G q.1 q.2 :=
     (Partrec.rfindOpt (Computable.option_bind
       ((Computable.decode (α := SearchWitness α)).comp Computable.snd)

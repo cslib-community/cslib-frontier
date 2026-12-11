@@ -501,7 +501,7 @@ end Nat.RecursiveIn
 namespace Cslib.ForMathlib.Nat.RecursiveIn
 
 /-- `Nat.RecursiveIn O` is closed under the unbounded search with offset used by
-`Code.rfind'`. -/
+`Nat.RecursiveIn.Code.rfind'`. -/
 theorem rfind' {O : Set (ℕ →. ℕ)} {f : ℕ →. ℕ} (hf : Nat.RecursiveIn O f) :
     Nat.RecursiveIn O
       (Nat.unpaired fun a m =>
