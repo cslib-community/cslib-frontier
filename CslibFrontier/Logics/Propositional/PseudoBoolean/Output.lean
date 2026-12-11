@@ -92,7 +92,7 @@ solution of the input (`Cslib.Logic.PL.VeriPB.exists_le_of_checkRedOutput`).
   Combinatorial Optimisation*][BogaertsGochtMcCreeshNordstrom2023]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL.VeriPB
 
@@ -108,15 +108,15 @@ structure Instance where
   objective : Option Objective
   /-- The preserved set of a projected enumeration. -/
   preserved : Option (List ℕ) := none
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 namespace Instance
 
 /-- The instance has a solution. -/
-def Satisfiable (I : Instance) : Prop := ∃ σ, ∀ c ∈ I.constraints, c.Holds σ
+@[expose] def Satisfiable (I : Instance) : Prop := ∃ σ, ∀ c ∈ I.constraints, c.Holds σ
 
 /-- The solutions of the instance with objective value at most `v`. -/
-def solsLE (I : Instance) (v : ℤ) : Set (ℕ → Bool) :=
+@[expose] def solsLE (I : Instance) (v : ℤ) : Set (ℕ → Bool) :=
   {σ | (∀ c ∈ I.constraints, c.Holds σ) ∧ objValue I.objective σ ≤ v}
 
 end Instance
@@ -132,7 +132,7 @@ inductive Guarantee where
   | equioptimal
   /-- `EQUIENUMERABLE`. -/
   | equienumerable
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 /-- **The meaning of an output guarantee** between the input `I` and the output `O`, for the
 bound `b` (`none` for infinite), as CakePB's `sem_output` (`npbcScript.sml`, CakeML commit
@@ -141,7 +141,7 @@ bound the projections to `P` of the solutions of `I` of value at most `v` are in
 the projections to `Q` of those of `O`. The two sets of variables may differ, after
 `preserved_add` and `preserved_rm` (§5.10), and even when they agree the bijection need not be
 the identity, since a variable removed and added back may be redefined in between. -/
-def semOutput (I : Instance) (b : Option ℤ) (O : Instance) : Guarantee → Prop
+@[expose] def semOutput (I : Instance) (b : Option ℤ) (O : Instance) : Guarantee → Prop
   | .derivable => I.Satisfiable → O.Satisfiable
   | .equisatisfiable => I.Satisfiable ↔ O.Satisfiable
   | .equioptimal => ∀ v, (∀ u ∈ b, v < u) → ((I.solsLE v).Nonempty ↔ (O.solsLE v).Nonempty)
@@ -149,25 +149,25 @@ def semOutput (I : Instance) (b : Option ℤ) (O : Instance) : Guarantee → Pro
       ∀ v, (∀ u ∈ b, v < u) → ∃ f, Set.BijOn f (proj P '' I.solsLE v) (proj Q '' O.solsLE v)
 
 /-- Every constraint of `ds` is one of `cs`, up to normalization and the order of terms. -/
-def includes (cs ds : List PBConstr) : Bool :=
+@[expose] def includes (cs ds : List PBConstr) : Bool :=
   ds.all fun d => cs.any fun c => sameUpToOrder c.normalize d.normalize
 
 /-- `cs` and `ds` are the same set of constraints, up to normalization and the order of terms. -/
-def sameConstrs (cs ds : List PBConstr) : Bool := includes cs ds && includes ds cs
+@[expose] def sameConstrs (cs ds : List PBConstr) : Bool := includes cs ds && includes ds cs
 
 /-- The constraints of the core set. -/
-def State.coreConstrs (s : State) : List PBConstr := s.core.map (·.2)
+@[expose] def State.coreConstrs (s : State) : List PBConstr := s.core.map (·.2)
 
 /-- The bound `bound` is at most `dbound`, if `dbound` is set. -/
-def State.boundLe (s : State) : Bool := s.dbound.all fun d => s.bound.any (· ≤ d)
+@[expose] def State.boundLe (s : State) : Bool := s.dbound.all fun d => s.bound.any (· ≤ d)
 
 /-- Two objectives agree on every assignment: each bounds the other trivially after
 normalization (CakePB's `eq_obj`). -/
-def Objective.equiv (f g : Objective) : Bool :=
+@[expose] def Objective.equiv (f g : Objective) : Bool :=
   (f.geGoal g).normalize.degree == 0 && (g.geGoal f).normalize.degree == 0
 
 /-- Two optional objectives agree on every assignment, or neither is given. -/
-def objEquiv : Option Objective → Option Objective → Bool
+@[expose] def objEquiv : Option Objective → Option Objective → Bool
   | some f, some g => f.equiv g
   | none, none => true
   | _, _ => false
@@ -184,7 +184,7 @@ state `s` (§4.2), as CakePB's `check_output` (`npbc_checkScript.sml`, CakeML co
   or not `preserved_add` and `preserved_rm` (§5.10) have changed it, as in CakePB and VeriPB.
 
 Constraints are compared up to normalization and the order of terms. -/
-def checkOutput (s : State) (O : Instance) : Guarantee → Bool
+@[expose] def checkOutput (s : State) (O : Instance) : Guarantee → Bool
   | .derivable => s.dbound.isNone && includes s.coreConstrs O.constraints
   | .equisatisfiable =>
     s.dbound.isNone && s.bound.isNone && s.chk && sameConstrs s.coreConstrs O.constraints
@@ -205,7 +205,7 @@ structure OutputSection where
   guarantee : Guarantee
   /-- The output formula of `FILE`; `none` for `IMPLICIT`, whose output is the core set. -/
   file : Option Instance
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 /-- The output of an accepted proof: its guarantee, the output formula and the bound `bound`
 (CakePB's `bound`, `none` for infinite) below which `EQUIOPTIMAL` and `EQUIENUMERABLE` hold. -/
@@ -216,13 +216,13 @@ structure Output where
   formula : Instance
   /-- The bound. -/
   bound : Option ℤ
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 /-- **The checker of a proof with an output section** for the formula `F`, the objective `obj`
 and the preserved set `pres`: run the steps, check the conclusion and the output section, and
 return the output. For `IMPLICIT`, the output formula is the core set, with the final objective
 and the preserved set. -/
-def checkRedOutput (F : List PBConstr) (obj : Option Objective) (P : RedProof)
+@[expose] def checkRedOutput (F : List PBConstr) (obj : Option Objective) (P : RedProof)
     (pres : Option (List ℕ)) (sec : OutputSection) : Option Output :=
   match runTop F obj (State.init F obj pres) P.steps with
   | some s =>
@@ -321,7 +321,9 @@ private theorem exists_bijOn_of_injOn {α β : Type*} [Nonempty β] {A : Set α}
     (fun a b hab => Subtype.ext (hf a.property b.property (congrArg Subtype.val hab)))
     (fun a b hab => Subtype.ext (hg a.property b.property (congrArg Subtype.val hab)))
   refine ⟨fun a => if ha : a ∈ A then (h ⟨a, ha⟩ : β) else Classical.arbitrary β,
-    fun a ha => by simp only [ha, ↓reduceDIte]; exact (h ⟨a, ha⟩).property,
+    fun a ha => by
+      simp only [ha, ↓reduceDIte]
+      exact (h ⟨a, ha⟩).property,
     fun a ha b hb hab => congrArg Subtype.val (hh.1 (Subtype.ext (by
       simpa only [ha, hb, ↓reduceDIte] using hab))),
     fun b hb => ?_⟩
@@ -355,8 +357,12 @@ private theorem equienumerable_injections {F : List PBConstr} {obj : Option Obje
   replace hpres := sameVars_iff.1 hpres
   obtain ⟨P, hP⟩ : ∃ P, pres = some P :=
     Option.isSome_iff_exists.1 (he.pres_some ▸ by simp [hPr])
-  have hPr' : s.pres.getD [] = Pr := by rw [hPr]; rfl
-  have hP' : pres.getD [] = P := by rw [hP]; rfl
+  have hPr' : s.pres.getD [] = Pr := by
+    rw [hPr]
+    rfl
+  have hP' : pres.getD [] = P := by
+    rw [hP]
+    rfl
   have hcore : ∀ τ, AllHold τ s.core ↔ ∀ c ∈ s.coreConstrs, c.Holds τ :=
     fun _ => List.forall_mem_map.symm
   -- The projections to `Pr` and to `Q` determine each other everywhere.
@@ -369,11 +375,15 @@ private theorem equienumerable_injections {F : List PBConstr} {obj : Option Obje
   -- The solutions of the database are solutions of `O`, and those of `O` of the core set.
   have hdbO : ∀ v τ, AllHold τ s.db ∧ objValue s.obj τ ≤ v → τ ∈ O.solsLE v :=
     fun v τ ⟨hτ, hv⟩ => ⟨holds_of_includes hsub ((hcore τ).1 fun e he => hτ e (hinv.sub e he)),
-      by rw [objValue_eq_of_objEquiv hobj]; exact hv⟩
+      by
+        rw [objValue_eq_of_objEquiv hobj]
+        exact hv⟩
   have hOcore : ∀ v τ, τ ∈ O.solsLE v →
       τ ∈ {τ | s.chk = true ∧ AllHold τ s.core ∧ objValue s.obj τ ≤ v} :=
     fun v τ ⟨hτ, hv⟩ => ⟨hchk, (hcore τ).2 (holds_of_includes hsup hτ),
-      by rw [← objValue_eq_of_objEquiv hobj]; exact hv⟩
+      by
+        rw [← objValue_eq_of_objEquiv hobj]
+        exact hv⟩
   refine ⟨P, Q, hP, hQ, fun v hv => ?_⟩
   obtain ⟨f, hfi, hfm, hfid⟩ := he.fwd v (.inl (lt_of_le_bound hle hv le_rfl))
   obtain ⟨g, hgi, hgm, hgid⟩ := he.bwd v
@@ -475,10 +485,14 @@ theorem semOutput_of_checkRedOutput {F : List PBConstr} {obj : Option Objective}
     · rintro ⟨σ, hF, hσv⟩
       obtain ⟨τ, hτ, hw⟩ := fwd σ hF (lt_of_le_bound hle hv hσv)
       exact ⟨τ, holds_of_includes hsub ((hcore τ).1 hτ),
-        by rw [objValue_eq_of_objEquiv hobj]; exact hw.trans hσv⟩
+        by
+          rw [objValue_eq_of_objEquiv hobj]
+          exact hw.trans hσv⟩
     · rintro ⟨τ, hO, hτv⟩
       obtain ⟨σ, hF, hw⟩ := he.exists_of_core hchk ((hcore τ).2 (holds_of_includes hsup hO))
-      exact ⟨σ, hF, hw.trans (by rw [← objValue_eq_of_objEquiv hobj]; exact hτv)⟩
+      exact ⟨σ, hF, hw.trans (by
+        rw [← objValue_eq_of_objEquiv hobj]
+        exact hτv)⟩
   | equienumerable =>
     obtain ⟨P, Q, hP, hQ, hinj⟩ := equienumerable_injections hinv he hout
     refine ⟨P, Q, hP, hQ, fun v hv => ?_⟩
@@ -551,7 +565,9 @@ theorem projections_eq_of_checkRedOutput {F : List PBConstr} {obj : Option Objec
   obtain ⟨P', Q, hP', -, hinj⟩ := equienumerable_injections hinv he hout
   cases (Option.some.inj hP' : Pres = P')
   have hpc := presChanged_of_runTop hP rfl hrun
-  obtain ⟨-, -, heq⟩ := hinj _ (by rw [← hsb, hb]; simp)
+  obtain ⟨-, -, heq⟩ := hinj _ (by
+    rw [← hsb, hb]
+    simp)
   rw [image_solsLE_eq ⟨F, obj, some Pres⟩ Pres (le_max_left _ _),
     image_solsLE_eq o.formula Pres (le_max_right _ _)] at heq
   exact heq hpc

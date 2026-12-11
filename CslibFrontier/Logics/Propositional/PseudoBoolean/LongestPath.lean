@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.DynamicProgramming
 public import Cslib.Foundations.Relation.Defs
-import CslibFrontier.Algorithms.Lean.DFS.TopologicalSort
+public import CslibFrontier.Algorithms.Lean.DFS.TopologicalSort
 import CslibFrontier.Foundations.Relation.TopologicalOrder
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -132,7 +132,8 @@ def formula (src dst : Fin n → Fin m) (s t : Fin m) : List PBConstr :=
 
 private theorem unitFlow_add (a b c w : Fin m) :
     unitFlow a b w + unitFlow b c w = unitFlow a c w := by
-  simp only [unitFlow]; ring
+  simp only [unitFlow]
+  ring
 
 private theorem unitFlow_self (a w : Fin m) : unitFlow a a w = 0 := by simp [unitFlow]
 
@@ -187,7 +188,9 @@ private theorem sum_unitFlow_of_isWalk {u v : Fin m} {l : List (Fin n)}
     (hl : IsWalk src dst u l v) (hnd : l.Nodup) (w : Fin m) :
     ∑ e ∈ l.toFinset, unitFlow (src e) (dst e) w = unitFlow u v w := by
   induction l generalizing u with
-  | nil => cases hl; simp [unitFlow_self]
+  | nil =>
+    cases hl
+    simp [unitFlow_self]
   | cons e l ih =>
     obtain ⟨rfl, hl⟩ := hl
     rw [List.toFinset_cons, Finset.sum_insert (by simpa using (List.nodup_cons.1 hnd).1),
@@ -244,8 +247,10 @@ theorem encodes (hG : Acyclic fun u v => ∃ e, src e = u ∧ dst e = v) (c : Fi
     have hnd := nodup_of_isWalk hG hl
     obtain ⟨σ, hσ⟩ := exists_chosen_eq l.toFinset
     refine ⟨σ, (forall_holds_formula_iff s t σ).2 fun w => ?_, ?_⟩
-    · rw [hσ]; exact sum_unitFlow_of_isWalk hl hnd w
-    · rw [eval_negProfit, hσ, List.sum_toFinset _ hnd, Nat.cast_list_sum, List.map_map]; rfl
+    · rw [hσ]
+      exact sum_unitFlow_of_isWalk hl hnd w
+    · rw [eval_negProfit, hσ, List.sum_toFinset _ hnd, Nat.cast_list_sum, List.map_map]
+      rfl
   exists_val σ hσ := by
     obtain ⟨l, hl, hlS⟩ := exists_isWalk hG s (chosen n σ) ((forall_holds_formula_iff s t σ).1 hσ)
     refine ⟨l, hl, ?_⟩
@@ -258,52 +263,66 @@ theorem encodes (hG : Acyclic fun u v => ∃ e, src e = u ∧ dst e = v) (c : Fi
 /-- The fixed data of a run: the instance, the position of each vertex in the order and the
 position of `t`, and the longest walk found to each vertex, as its length and its
 edges. -/
-private structure Ctx (m n : ℕ) where
+structure Ctx (m n : ℕ) where
+  /-- Edge sources. -/
   src : Fin n → Fin m
+  /-- Edge targets. -/
   dst : Fin n → Fin m
+  /-- Edge lengths. -/
   c : Fin n → ℕ
+  /-- Start vertex. -/
   s : Fin m
+  /-- Target vertex. -/
   t : Fin m
+  /-- Topological position of each vertex. -/
   pos : List ℕ
+  /-- Topological position of `t`. -/
   posT : ℕ
+  /-- Longest walk length and edge list found to each vertex. -/
   dist : List (Option (ℕ × List ℕ))
 
 /-- The position of a vertex in the order. -/
-private def Ctx.at (C : Ctx m n) (v : Fin m) : ℕ := C.pos.getD v.val 0
+@[expose] def Ctx.at (C : Ctx m n) (v : Fin m) : ℕ := C.pos.getD v.val 0
 
 /-- The edges into `v`, loops excepted. -/
-private def Ctx.ins (C : Ctx m n) (v : Fin m) : List (Fin n) :=
+@[expose] def Ctx.ins (C : Ctx m n) (v : Fin m) : List (Fin n) :=
   (List.finRange n).filter fun e => C.dst e = v && C.src e != v
 
 /-- The edges out of `v`, loops excepted. -/
-private def Ctx.outs (C : Ctx m n) (v : Fin m) : List (Fin n) :=
+@[expose] def Ctx.outs (C : Ctx m n) (v : Fin m) : List (Fin n) :=
   (List.finRange n).filter fun e => C.src e = v && C.dst e != v
 
 /-- `v` has a walk from `s` and comes no later than `t`. -/
-private def Ctx.live (C : Ctx m n) (v : Fin m) : Bool :=
+@[expose] def Ctx.live (C : Ctx m n) (v : Fin m) : Bool :=
   (C.dist.getD v.val none).isSome && decide (C.at v ≤ C.posT)
 
 /-- The number of the constraint "the flow into `v` is at least `-unitFlow s t v`". -/
-private def inId (v : Fin m) : ℕ := 2 * v.val + 2
+@[expose] def inId (v : Fin m) : ℕ := 2 * v.val + 2
 
 /-- The unit clause `¬x_e`. -/
-private def offClause (e : Fin n) : PBConstr := Clause.toPB [(e.val, false)]
+@[expose] def offClause (e : Fin n) : PBConstr := Clause.toPB [(e.val, false)]
 
 /-- The proof being written and what it has derived: the numbers of the cut constraints `K_1, …`,
 for each edge the number of a constraint refuting it (`¬x_e`, or `x_e ⇒ Q_{dst e}`), for each
 edge the number of `x_e ⇒ Q_{src e}`, for each vertex its state variable `Q` and the numbers of
 its two halves, and the number of the last unit `Q`. -/
-private structure Run where
+structure Run where
+  /-- The proof log being accumulated. -/
   log : ProofLog
+  /-- Constraint numbers of the cut constraints. -/
   cuts : List ℕ
+  /-- Constraint numbers refuting each edge. -/
   kill : List ℕ
+  /-- Constraint numbers of `x_e ⇒ Q_{src e}` for each edge. -/
   vis : List ℕ
+  /-- For each vertex, `(Q, fwd, bwd)`. -/
   q : List (ℕ × ℕ × ℕ)
+  /-- Constraint number of the last unit `Q`. -/
   unit : ℕ
 
 /-- Process a live vertex `v` at position `k`: reify `Q_v`, derive the transitions into it, the
 implications `x_f ⇒ Q_v` for the edges `f` out of it, and the unit `Q_v` for `v = s` or `v = t`. -/
-private def live (C : Ctx m n) (X : Run) (k : ℕ) (v : Fin m) (d : ℕ) : Run :=
+@[expose] def live (C : Ctx m n) (X : Run) (k : ℕ) (v : Fin m) (d : ℕ) : Run :=
   let pre := (List.finRange n).filter fun e => decide (C.at (C.dst e) ≤ k) && C.c e != 0
   let (e, z, fw, bw) := X.log.reify
     ⟨pre.map fun f => (C.c f, (f.val, false)), (pre.map C.c).sum - d⟩
@@ -339,7 +358,7 @@ private def live (C : Ctx m n) (X : Run) (k : ℕ) (v : Fin m) (d : ℕ) : Run :
 
 /-- Process a vertex `v` that is not live: refute the edges into it from a live vertex by the cut
 constraint after `t`, if `cut`, and the edges out of it by its conservation constraint. -/
-private def dead (C : Ctx m n) (cut : Bool) (X : Run) (v : Fin m) : Run :=
+@[expose] def dead (C : Ctx m n) (cut : Bool) (X : Run) (v : Fin m) : Run :=
   let X := if cut then (C.ins v).foldl (fun X ee =>
     if X.kill.getD ee.val 0 = 0 then
       let (e, u) := X.log.rup (offClause ee) [.neg, .id (X.cuts.getD C.posT 0)]
@@ -352,7 +371,7 @@ private def dead (C : Ctx m n) (cut : Bool) (X : Run) (v : Fin m) : Run :=
 
 /-- Process the next vertex `v` of the order when `t` has a walk from `s`: extend the cut
 constraint by `v`, then process `v`. -/
-private def visit (C : Ctx m n) (X : Run) (v : Fin m) : Run :=
+@[expose] def visit (C : Ctx m n) (X : Run) (v : Fin m) : Run :=
   let k := X.cuts.length
   let (e, K) := if k = 0 then (X.log, inId v)
     else X.log.pol [.id (X.cuts.getD (k - 1) 0), .id (inId v), .add]
@@ -363,7 +382,7 @@ private def visit (C : Ctx m n) (X : Run) (v : Fin m) : Run :=
 
 /-- The longest walks from `s` to each vertex, computed in the order `ord`: for each vertex, its
 length and its edges, or none. -/
-private def longest (src dst : Fin n → Fin m) (c : Fin n → ℕ) (s : Fin m) (ord : List (Fin m)) :
+@[expose] def longest (src dst : Fin n → Fin m) (c : Fin n → ℕ) (s : Fin m) (ord : List (Fin m)) :
     List (Option (ℕ × List ℕ)) :=
   ord.foldl (fun D v =>
     if v = s then D.set v.val (some (0, [])) else
@@ -375,16 +394,20 @@ private def longest (src dst : Fin n → Fin m) (c : Fin n → ℕ) (s : Fin m) 
           | none, _ => b) none)) (List.replicate m none)
 
 /-- The conclusion `BOUNDS -k : q -k` for the optimum `k`, and `BOUNDS INF : q INF` for none. -/
-private def boundsOf : Option ℕ → ℕ → Conclusion
+@[expose] def boundsOf : Option ℕ → ℕ → Conclusion
   | some k, q => .bounds (some (-k)) q (some (-k)) none
   | none, q => .bounds none q none none
 
 /-- The tail of a run: the proof, the number of its final contradiction, the claimed optimum and
 the steps before the proof. -/
-private structure Tail where
+structure Tail where
+  /-- The accumulated proof log. -/
   log : ProofLog
+  /-- Constraint number of the final contradiction. -/
   q : ℕ
+  /-- Claimed optimal walk length, or `none` if unreachable. -/
   opt : Option ℕ
+  /-- Leading steps before the accumulated proof log. -/
   pre : List TopStep
 
 /-- **The proof-logging dynamic program** for the graph of edges `e` from `src e` to `dst e` of
@@ -395,7 +418,8 @@ for none. No theorem says that the checker accepts the proof or that the claimed
 when `Cslib.Logic.PL.VeriPB.checkRed` accepts the proof on an acyclic instance, the claimed optimum
 is the optimum there, or there is no walk
 (`Cslib.Logic.PL.VeriPB.LongestPath.isGreatest_of_checkRed_certify`). -/
-def certify (src dst : Fin n → Fin m) (c : Fin n → ℕ) (s t : Fin m) : Certificate (Option ℕ) :=
+@[expose] def certify (src dst : Fin n → Fin m) (c : Fin n → ℕ) (s t : Fin m) :
+    Certificate (Option ℕ) :=
   let ord := Algorithms.Lean.DFS.topologicalSort
     (fun u => ((List.finRange n).filter fun e => src e = u).map dst) (List.finRange m)
   let pos := (List.finRange m).map ord.idxOf

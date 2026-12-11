@@ -49,7 +49,7 @@ instance `Cslib.Logic.PL.VeriPB.Instance.rename π I` has the values of `I` read
   injective renaming.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL.VeriPB
 
@@ -60,20 +60,20 @@ namespace Instance
 /-! ### Renaming -/
 
 /-- A term with its variable `v` renamed `π v`. -/
-def renameTerm (π : ℕ → ℕ) : ℕ × Literal ℕ → ℕ × Literal ℕ
+@[expose] def renameTerm (π : ℕ → ℕ) : ℕ × Literal ℕ → ℕ × Literal ℕ
   | (a, v, b) => (a, π v, b)
 
 /-- A constraint with each variable `v` renamed `π v`. -/
-def renameConstr (π : ℕ → ℕ) (c : PBConstr) : PBConstr :=
+@[expose] def renameConstr (π : ℕ → ℕ) (c : PBConstr) : PBConstr :=
   ⟨c.terms.map (renameTerm π), c.degree⟩
 
 /-- An objective with each variable `v` renamed `π v`. -/
-def renameObj (π : ℕ → ℕ) (f : Objective) : Objective :=
+@[expose] def renameObj (π : ℕ → ℕ) (f : Objective) : Objective :=
   ⟨f.lin.map fun e => (π e.1, e.2), f.const⟩
 
 /-- **An instance with each variable `v` renamed `π v`**, in its constraints, its objective and
 its preserved set. -/
-def rename (π : ℕ → ℕ) (I : Instance) : Instance :=
+@[expose] def rename (π : ℕ → ℕ) (I : Instance) : Instance :=
   ⟨I.constraints.map (renameConstr π), I.objective.map (renameObj π), I.preserved.map (·.map π)⟩
 
 @[simp] theorem rename_id (I : Instance) : I.rename id = I := by
@@ -87,29 +87,33 @@ def rename (π : ℕ → ℕ) (I : Instance) : Instance :=
   cases obj <;> cases pres <;> simp [rename, renameObj, hcs]
 
 /-- The variables of the constraints and of the objective. -/
-def vars (I : Instance) : Set ℕ :=
+@[expose] def vars (I : Instance) : Set ℕ :=
   {v | (∃ c ∈ I.constraints, ∃ t ∈ c.terms, termVar t = v) ∨
     ∃ f ∈ I.objective, ∃ e ∈ f.lin, e.1 = v}
 
 /-- The variables of the constraints, of the objective and of the preserved set, in this order,
 with repetitions. -/
-def varList (I : Instance) : List ℕ :=
+@[expose] def varList (I : Instance) : List ℕ :=
   (I.constraints.flatMap fun c => c.terms.map termVar) ++
     (I.objective.map fun f => f.lin.map Prod.fst).getD [] ++ I.preserved.getD []
 
 /-- The variables of the constraints, of the objective and of the preserved set. -/
-def allVars (I : Instance) : Set ℕ := {v | v ∈ I.varList}
+@[expose] def allVars (I : Instance) : Set ℕ := {v | v ∈ I.varList}
 
 theorem vars_subset_allVars (I : Instance) : I.vars ⊆ I.allVars := by
   rintro v (⟨c, hc, t, ht, rfl⟩ | ⟨f, hf, e, he, rfl⟩)
   · exact List.mem_append_left _ (List.mem_append_left _
       (List.mem_flatMap.2 ⟨c, hc, List.mem_map_of_mem ht⟩))
   · exact List.mem_append_left _ (List.mem_append_right _
-      (by rw [Option.mem_def.1 hf]; exact List.mem_map_of_mem he))
+      (by
+        rw [Option.mem_def.1 hf]
+        exact List.mem_map_of_mem he))
 
 theorem mem_allVars_of_preserved {I : Instance} {P : List ℕ} (hP : I.preserved = some P)
     {v : ℕ} (hv : v ∈ P) : v ∈ I.allVars :=
-  List.mem_append_right _ (by rw [hP]; exact hv)
+  List.mem_append_right _ (by
+    rw [hP]
+    exact hv)
 
 theorem holds_renameConstr (π : ℕ → ℕ) (c : PBConstr) (σ : ℕ → Bool) :
     (renameConstr π c).Holds σ ↔ c.Holds (σ ∘ π) := by
@@ -134,13 +138,14 @@ theorem proj_map (π : ℕ → ℕ) (P : List ℕ) (σ : ℕ → Bool) :
 /-- **The values of the solutions read through `e`**: for each assignment `τ` of the names `α`
 under which the constraints hold, the variable `v` read as `τ (e v)`, the objective value and the
 projection to `P`. -/
-def valuesVia {α : Type*} (e : ℕ → α) (I : Instance) (P : List ℕ) : Set (ℤ × List Bool) :=
+@[expose] def valuesVia {α : Type*} (e : ℕ → α) (I : Instance) (P : List ℕ) :
+    Set (ℤ × List Bool) :=
   {x | ∃ τ : α → Bool, (∀ c ∈ I.constraints, c.Holds (τ ∘ e)) ∧
     x = (objValue I.objective (τ ∘ e), proj P (τ ∘ e))}
 
 /-- **The values of the solutions**: for each solution, its objective value and its projection to
 `P`. -/
-def values (I : Instance) (P : List ℕ) : Set (ℤ × List Bool) := I.valuesVia id P
+@[expose] def values (I : Instance) (P : List ℕ) : Set (ℤ × List Bool) := I.valuesVia id P
 
 theorem mem_values {I : Instance} {P : List ℕ} {x : ℤ × List Bool} :
     x ∈ I.values P ↔ ∃ σ, (∀ c ∈ I.constraints, c.Holds σ) ∧

@@ -7,9 +7,9 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
+public import CslibFrontier.Logics.Propositional.PseudoBoolean.NormalForm
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Output
 import CslibFrontier.Foundations.Data.Array.SetGrow
-public import Std.Data.HashMap
 import Std.Data.HashSet
 
 /-!
@@ -43,10 +43,8 @@ applies to it unchanged.
 * **Unit propagation** keeps its trail in a hash set and computes the slack once per
   constraint. Distinct deletion numbers are checked with a hash set.
 
-The `PBConstr` section also provides shared normal-form and total-assignment slack lemmas
-(`Cslib.Logic.PL.PBConstr.slack`, `Cslib.Logic.PL.PBConstr.normalize_degree_eq_zero`,
-`Cslib.Logic.PL.PBConstr.isContradiction_normalize`) used by the reification, symmetry-breaking
-and LRAT-translation proofs.
+Shared normal-form and total-assignment slack lemmas live in
+`CslibFrontier.Logics.Propositional.PseudoBoolean.NormalForm`, which this module re-exports.
 
 The proof is by a representation invariant on the compiled state, preserved by each step, as for
 `Cslib.Logic.PL.CNF.checkLRATFast_eq_checkLRATRat`. The representation and the compiled steps are
@@ -61,11 +59,15 @@ and their `decide +kernel` clients are unchanged.
 
 ## Main definitions
 
+* `Cslib.Logic.PL.VeriPB.runTopFastState`: run the compiled steps from an initial state and
+  materialize the resulting reference state.
 * `Cslib.Logic.PL.VeriPB.checkRedFast`, `Cslib.Logic.PL.VeriPB.checkRedOutputFast`: the compiled
   checkers.
 
 ## Main results
 
+* `Cslib.Logic.PL.VeriPB.runTopFastState_eq_runTop`: the compiled step runner agrees with
+  `Cslib.Logic.PL.VeriPB.runTop`.
 * `Cslib.Logic.PL.VeriPB.checkRedFast_eq_checkRed`,
   `Cslib.Logic.PL.VeriPB.checkRedOutputFast_eq_checkRedOutput`: they agree with the reference
   checkers.
@@ -79,85 +81,13 @@ namespace Cslib.Logic.PL
 
 namespace PBConstr
 
-/-! ### Normalization in linear time -/
-
-/-- A linear form under construction: its entries, and the position of each variable among
-them. -/
-structure LinAcc where
-  /-- The position of each variable among the entries. -/
-  pos : Std.HashMap ℕ ℕ
-  /-- The entries, one per variable, in the order of `Cslib.Logic.PL.PBConstr.toLinear`. -/
-  entries : Array (ℕ × ℤ)
-
-/-- Add the term `t` to a linear form under construction, as `Cslib.Logic.PL.PBConstr.insertCoeff`
-does: to the entry of its variable if there is one, and as a new last entry otherwise. -/
-@[expose] def linStep (t : ℕ × Literal ℕ) (acc : LinAcc) : LinAcc :=
-  match acc.pos[termVar t]? with
-  | some i => ⟨acc.pos, acc.entries.modify i fun e => (e.1, e.2 + termCoeff t)⟩
-  | none => ⟨acc.pos.insert (termVar t) acc.entries.size, acc.entries.push (termVar t, termCoeff t)⟩
+/-! ### Fast cutting-planes operations -/
 
 /-- `Cslib.Logic.PL.PBConstr.toLinear` with the positions of the variables hashed: linear time
 instead of quadratic. -/
 private def toLinearFast (ts : List (ℕ × Literal ℕ)) : List (ℕ × ℤ) :=
   (ts.foldr linStep
     ⟨Std.HashMap.emptyWithCapacity ts.length, Array.emptyWithCapacity ts.length⟩).entries.toList
-
-private theorem insertCoeff_of_findIdx?_eq_some {v : ℕ} {a : ℤ} :
-    ∀ {L : List (ℕ × ℤ)} {i : ℕ}, L.findIdx? (·.1 == v) = some i →
-      insertCoeff v a L = L.modify i fun e => (e.1, e.2 + a)
-  | [], _, h => by simp at h
-  | (u, b) :: L, i, h => by
-    rw [List.findIdx?_cons] at h
-    by_cases huv : u = v
-    · subst huv
-      simp only [beq_self_eq_true, ↓reduceIte, Option.some.injEq] at h
-      subst h
-      simp [insertCoeff]
-    · simp only [huv, beq_iff_eq, ↓reduceIte, Option.map_eq_some_iff] at h
-      obtain ⟨j, hj, rfl⟩ := h
-      simp [insertCoeff, huv, insertCoeff_of_findIdx?_eq_some hj]
-
-private theorem insertCoeff_of_findIdx?_eq_none {v : ℕ} {a : ℤ} :
-    ∀ {L : List (ℕ × ℤ)}, L.findIdx? (·.1 == v) = none → insertCoeff v a L = L ++ [(v, a)]
-  | [], _ => rfl
-  | (u, b) :: L, h => by
-    rw [List.findIdx?_cons] at h
-    by_cases huv : u = v
-    · subst huv; simp at h
-    · simp only [huv, beq_iff_eq, ↓reduceIte, Option.map_eq_none_iff] at h
-      simp [insertCoeff, huv, insertCoeff_of_findIdx?_eq_none h]
-
-private theorem findIdx?_modify {α : Type} {p : α → Bool} {f : α → α} (hf : ∀ x, p (f x) = p x) :
-    ∀ (L : List α) (i : ℕ), (L.modify i f).findIdx? p = L.findIdx? p
-  | [], _ => by simp
-  | x :: L, 0 => by simp [List.findIdx?_cons, hf]
-  | x :: L, i + 1 => by simp [List.findIdx?_cons, findIdx?_modify hf L i]
-
-/-- The construction represents the linear form `L`. -/
-@[expose] def LinAcc.Rep (acc : LinAcc) (L : List (ℕ × ℤ)) : Prop :=
-  acc.entries.toList = L ∧ ∀ v, acc.pos[v]? = L.findIdx? (·.1 == v)
-
-/-- Updating a represented linear-form accumulator by one term matches `insertCoeff`. -/
-theorem LinAcc.Rep.linStep {acc : LinAcc} {L : List (ℕ × ℤ)} (h : acc.Rep L)
-    (t : ℕ × Literal ℕ) :
-    (PBConstr.linStep t acc).Rep (insertCoeff (termVar t) (termCoeff t) L) := by
-  obtain ⟨he, hp⟩ := h
-  unfold PBConstr.linStep
-  split
-  · rename_i i hi
-    have hf : L.findIdx? (·.1 == termVar t) = some i := (hp _).symm.trans hi
-    rw [insertCoeff_of_findIdx?_eq_some hf]
-    refine ⟨by simp [Array.toList_modify, he], fun w => ?_⟩
-    rw [findIdx?_modify (f := fun e => (e.1, e.2 + termCoeff t)) (fun _ => rfl), ← hp]
-  · rename_i hi
-    have hf : L.findIdx? (·.1 == termVar t) = none := (hp _).symm.trans hi
-    rw [insertCoeff_of_findIdx?_eq_none hf]
-    refine ⟨by simp [he], fun w => ?_⟩
-    rw [Std.HashMap.getElem?_insert, List.findIdx?_append, ← hp]
-    by_cases hw : termVar t = w
-    · subst hw
-      simp [hi, ← he]
-    · simp [hw]
 
 private theorem toLinearFast_eq (ts : List (ℕ × Literal ℕ)) : toLinearFast ts = toLinear ts := by
   have key : ∀ (ts : List (ℕ × Literal ℕ)) (init : LinAcc), init.Rep [] →
@@ -168,50 +98,12 @@ private theorem toLinearFast_eq (ts : List (ℕ × Literal ℕ)) : toLinearFast 
     | cons t ts ih => exact ih.linStep t
   exact (key ts _ ⟨by simp [Array.emptyWithCapacity], fun v => by simp⟩).1
 
-/-- The linear form of terms on distinct variables lists them in reverse order. -/
-theorem toLinear_of_nodup :
-    ∀ {ts : List (ℕ × Literal ℕ)}, (ts.map termVar).Nodup →
-      toLinear ts = (ts.map fun t => (termVar t, termCoeff t)).reverse
-  | [], _ => rfl
-  | t :: ts, h => by
-    rw [List.map_cons, List.nodup_cons] at h
-    have hn : (toLinear ts).findIdx? (·.1 == termVar t) = none := List.findIdx?_eq_none_iff.2
-      fun e he => beq_eq_false_iff_ne.2 fun heq => h.1 (heq ▸ fst_mem_of_mem_toLinear he)
-    change insertCoeff (termVar t) (termCoeff t) (toLinear ts) = _
-    rw [insertCoeff_of_findIdx?_eq_none hn, toLinear_of_nodup h.2]
-    simp
-
 /-- `Cslib.Logic.PL.PBConstr.normalize` in linear time. -/
 private def normalizeFast (c : PBConstr) : PBConstr :=
   fromLinear (toLinearFast c.terms) ((c.degree : ℤ) - negSum c.terms)
 
 @[simp] private theorem normalizeFast_eq (c : PBConstr) : c.normalizeFast = c.normalize := by
   simp [normalizeFast, normalize, toLinearFast_eq]
-
-/-- The terms of a linear form over distinct variables are on distinct variables. -/
-theorem nodup_termVar_fromLinear {L : List (ℕ × ℤ)} (h : (L.map (·.1)).Nodup) (D : ℤ) :
-    ((fromLinear L D).terms.map termVar).Nodup := by
-  have hprojection : (L.filterMap entryTerm).map termVar =
-      (L.filter fun e => (entryTerm e).isSome).map Prod.fst := by
-    rw [List.map_filterMap, ← List.filterMap_eq_filter, List.map_filterMap]
-    congr 1
-    funext e
-    by_cases hpos : 0 < e.2
-    · simp [entryTerm, Option.guard, hpos]
-    · by_cases hneg : e.2 < 0 <;> simp [entryTerm, Option.guard, hpos, hneg]
-  rw [fromLinear, hprojection]
-  exact h.sublist (List.filter_sublist.map Prod.fst)
-
-/-- The variables of a normalized constraint are distinct. -/
-theorem nodup_termVar_normalize (c : PBConstr) : (c.normalize.terms.map termVar).Nodup :=
-  nodup_termVar_fromLinear (nodup_map_fst_toLinear c.terms) _
-
-/-- The terms of a normalized constraint have positive coefficients. -/
-theorem pos_of_mem_normalize {c : PBConstr}
-    {t : ℕ × Literal ℕ} (ht : t ∈ c.normalize.terms) : 0 < t.1 := by
-  obtain ⟨e, -, he⟩ := List.mem_filterMap.1 ht
-  unfold entryTerm at he
-  split_ifs at he <;> cases he <;> omega
 
 /-- `Cslib.Logic.PL.PBConstr.normalize` of terms on distinct variables, without merging. -/
 private def normalizeDistinct (c : PBConstr) : PBConstr :=
@@ -221,26 +113,6 @@ private def normalizeDistinct (c : PBConstr) : PBConstr :=
 private theorem normalizeDistinct_eq {c : PBConstr} (h : (c.terms.map termVar).Nodup) :
     c.normalizeDistinct = c.normalize := by
   simp [normalizeDistinct, normalize, toLinear_of_nodup h]
-
-/-- **A constraint on distinct variables with positive coefficients is in normal form** up to the
-order of its terms: normalization only reverses them. -/
-theorem normalize_of_nodup {c : PBConstr} (h : (c.terms.map termVar).Nodup)
-    (hpos : ∀ t ∈ c.terms, 0 < t.1) : c.normalize = ⟨c.terms.reverse, c.degree⟩ := by
-  have hfm : (c.terms.map fun t => (termVar t, termCoeff t)).filterMap entryTerm = c.terms := by
-    rw [List.filterMap_map]
-    refine (List.filterMap_congr (g := some) rfl ?_).trans (by simp)
-    rintro ⟨a, v, b⟩ ht
-    have ha := hpos _ ht
-    cases b <;> simp [entryTerm, termCoeff, ha]
-  have hmass :
-      negMass (c.terms.map fun t => (termVar t, termCoeff t)).reverse = negSum c.terms := by
-    simp only [negMass, negSum, List.map_reverse, List.sum_reverse, List.map_map]
-    exact congrArg List.sum
-      (List.map_congr_left fun ⟨a, v, b⟩ _ => by cases b <;> simp [termCoeff])
-  rw [← normalizeDistinct_eq h]
-  simp only [normalizeDistinct, fromLinear, List.filterMap_reverse, hfm, hmass]
-  congr 1
-  omega
 
 /-- `Cslib.Logic.PL.PBConstr.add` through `Cslib.Logic.PL.PBConstr.normalizeFast`. -/
 private def addFast (c d : PBConstr) : PBConstr :=
@@ -297,125 +169,6 @@ private theorem nodup_map_snd (f : ℕ × Literal ℕ → ℕ) (c : PBConstr) :
 
 @[simp] private theorem negateFast_eq (c : PBConstr) : c.negateFast = c.negate := by
   simp [negateFast, negate]
-
-/-! ### Slack and normal forms -/
-
-/-- The slack `∑ aᵢ ℓᵢ - d` of a constraint at a total assignment: the constraint holds exactly
-where its slack is nonnegative (`Cslib.Logic.PL.PBConstr.holds_iff_slack`). This is not the
-propagation slack `Cslib.Logic.PL.VeriPB.slack ρ` of the checker, which is taken over a partial
-trail `ρ`. -/
-@[expose] protected def slack (c : PBConstr) (σ : ℕ → Bool) : ℤ := (lhs σ c.terms : ℤ) - c.degree
-
-theorem holds_iff_slack {c : PBConstr} {σ : ℕ → Bool} : c.Holds σ ↔ 0 ≤ c.slack σ := by
-  unfold Holds PBConstr.slack; omega
-
-/-- The slack of the sum of two constraints, before normalization. -/
-theorem slack_append (c d : PBConstr) (σ : ℕ → Bool) :
-    PBConstr.slack ⟨c.terms ++ d.terms, c.degree + d.degree⟩ σ = c.slack σ + d.slack σ := by
-  simp only [PBConstr.slack, lhs_append, Nat.cast_add]; omega
-
-/-- **Normalization can only lower the slack**: it clamps the degree at `0`, raising it. -/
-theorem slack_normalize_le (c : PBConstr) (σ : ℕ → Bool) : c.normalize.slack σ ≤ c.slack σ := by
-  have h1 := lhs_fromLinear σ (toLinear c.terms) ((c.degree : ℤ) - negSum c.terms)
-  have h2 := lhs_eq_linVal σ c.terms
-  simp only [PBConstr.slack, normalize, fromLinear] at h1 ⊢
-  omega
-
-/-- **Normalization keeps the slack** of a constraint that some assignment gives a nonpositive
-slack: the degree is then not clamped. -/
-theorem slack_normalize_of_exists {c : PBConstr} (h : ∃ τ, c.slack τ ≤ 0) (σ : ℕ → Bool) :
-    c.normalize.slack σ = c.slack σ := by
-  obtain ⟨τ, hτ⟩ := h
-  have h1 := lhs_fromLinear σ (toLinear c.terms) ((c.degree : ℤ) - negSum c.terms)
-  have h2 := lhs_eq_linVal σ c.terms
-  have h3 := lhs_eq_linVal τ c.terms
-  have h4 := lhs_fromLinear τ (toLinear c.terms) ((c.degree : ℤ) - negSum c.terms)
-  have h5 := neg_negMass_le_linVal τ (toLinear c.terms)
-  simp only [PBConstr.slack, normalize, fromLinear] at h1 h4 hτ ⊢
-  omega
-
-/-- The slack of a sum, normalized, is at most the sum of the slacks. -/
-theorem slack_add_le (c d : PBConstr) (σ : ℕ → Bool) :
-    (c.add d).slack σ ≤ c.slack σ + d.slack σ :=
-  (slack_normalize_le _ σ).trans (slack_append c d σ).le
-
-private theorem lhs_add_lhs_negate (σ : ℕ → Bool) (ts : List (ℕ × Literal ℕ)) :
-    lhs σ ts + lhs σ (ts.map fun t => (t.1, Std.Sat.Literal.negate t.2)) = coeffSum ts := by
-  induction ts with
-  | nil => rfl
-  | cons t ts ih =>
-    obtain ⟨a, l⟩ := t
-    simp only [List.map_cons, lhs_cons, coeffSum_cons]
-    have := termVal_add_negate σ a l
-    omega
-
-/-- **The slack of a negation** is at most minus one minus the slack of the normal form. -/
-theorem slack_negate_le (c : PBConstr) (σ : ℕ → Bool) :
-    c.negate.slack σ ≤ -c.normalize.slack σ - 1 := by
-  have := lhs_add_lhs_negate σ c.normalize.terms
-  simp only [PBConstr.slack, negate]
-  omega
-
-/-- An assignment giving every literal of `ts` the value `b`, for terms on distinct variables. -/
-private def allTrue (ts : List (ℕ × Literal ℕ)) (b : Bool) (v : ℕ) : Bool :=
-  ((ts.find? (termVar · == v)).map fun t => termPos t == b).getD false
-
-private theorem eval_allTrue {ts : List (ℕ × Literal ℕ)} (h : (ts.map termVar).Nodup) (b : Bool)
-    {t : ℕ × Literal ℕ} (ht : t ∈ ts) : Literal.eval (allTrue ts b) t.2 = b := by
-  obtain ⟨t', ht'⟩ := Option.isSome_iff_exists.1
-    (List.find?_isSome.2 ⟨t, ht, by simp⟩ : (ts.find? (termVar · == termVar t)).isSome)
-  have hteq : t' = t := List.inj_on_of_nodup_map h (List.mem_of_find?_eq_some ht') ht
-    (by simpa using List.find?_some ht')
-  subst hteq
-  obtain ⟨a, v, p⟩ := t'
-  simp only [termVar_mk] at ht'
-  simp only [Literal.eval, allTrue, ht', Option.map_some, Option.getD_some, termPos_mk]
-  cases p <;> cases b <;> rfl
-
-private theorem lhs_allTrue {ts : List (ℕ × Literal ℕ)} (h : (ts.map termVar).Nodup) (b : Bool) :
-    lhs (allTrue ts b) ts = if b then coeffSum ts else 0 := by
-  have : ∀ us : List (ℕ × Literal ℕ), (∀ t ∈ us, t ∈ ts) →
-      lhs (allTrue ts b) us = if b then coeffSum us else 0 := by
-    intro us hus
-    induction us with
-    | nil => cases b <;> rfl
-    | cons t us ih =>
-      rw [lhs_cons, ih fun t' h' => hus t' (List.mem_cons_of_mem _ h'), termVal,
-        eval_allTrue h b (hus t List.mem_cons_self)]
-      cases b <;> simp
-  exact this ts fun _ h => h
-
-/-- **A normalized constraint with negative slack everywhere is a contradiction**: making every
-literal true gives the sum of the coefficients. -/
-theorem isContradiction_normalize {c : PBConstr} (h : ∀ σ, c.slack σ < 0) :
-    c.normalize.IsContradiction := by
-  have hd := nodup_termVar_normalize c
-  have h1 := (slack_normalize_le c (allTrue c.normalize.terms true)).trans_lt (h _)
-  simp only [PBConstr.slack, lhs_allTrue hd, ite_true] at h1
-  unfold IsContradiction
-  omega
-
-/-- **A normalized constraint that every assignment satisfies has degree `0`**: making every
-literal false gives the left-hand side `0`. -/
-theorem normalize_degree_eq_zero {c : PBConstr} (h : ∀ σ, c.Holds σ) : c.normalize.degree = 0 := by
-  have := (holds_normalize _ c).2 (h (allTrue c.normalize.terms false))
-  rw [Holds, lhs_allTrue (nodup_termVar_normalize c)] at this
-  simpa using this
-
-/-- **A sum is a contradiction** when the slacks of the summands add up to a negative number
-everywhere. -/
-theorem isContradiction_add {c d : PBConstr} (h : ∀ σ, c.slack σ + d.slack σ < 0) :
-    (c.add d).IsContradiction :=
-  isContradiction_normalize fun σ => by rw [slack_append]; exact h σ
-
-/-- **The negation of a constraint that every assignment satisfies is a contradiction.** -/
-theorem isContradiction_negate {c : PBConstr} (h : ∀ σ, c.Holds σ) : c.negate.IsContradiction := by
-  have h0 := normalize_degree_eq_zero h
-  have : coeffSum (c.normalize.terms.map fun t => (t.1, Std.Sat.Literal.negate t.2)) =
-      coeffSum c.normalize.terms := by
-    simp [coeffSum, Function.comp_def]
-  simp only [IsContradiction, negate, this, h0]
-  omega
 
 end PBConstr
 
@@ -572,28 +325,7 @@ private theorem nodupFast_go_iff :
   rw [Bool.eq_iff_iff, nodupFast, nodupFast_go_iff, decide_eq_true_iff]
   simp
 
-/-! ### Lookup -/
-
-theorem lookup_cons (n m : ℕ) (c : PBConstr) (l : List (ℕ × PBConstr)) :
-    lookup ((m, c) :: l) n = if m = n then some c else lookup l n := by
-  by_cases h : m = n <;> simp [lookup, h]
-
-theorem lookup_filter_ne (l : List (ℕ × PBConstr)) (i n : ℕ) :
-    lookup (l.filter (·.1 != i)) n = if n = i then none else lookup l n := by
-  induction l with
-  | nil => simp [lookup]
-  | cons e l ih =>
-    obtain ⟨m, c⟩ := e
-    by_cases hm : m = i
-    · subst hm
-      rw [List.filter_cons_of_neg (by simp), ih, lookup_cons]
-      by_cases hn : n = m <;> simp [hn, eq_comm]
-    · rw [List.filter_cons_of_pos (by simpa using hm), lookup_cons, lookup_cons, ih]
-      by_cases hn : n = i <;> simp [hn, hm]
-
-theorem isSome_lookup_iff (l : List (ℕ × PBConstr)) (n : ℕ) :
-    (lookup l n).isSome ↔ ∃ e ∈ l, e.1 = n := by
-  simp [lookup, List.find?_isSome]
+/-! ### Lookup helpers -/
 
 private theorem any_contains_eq_any_isSome_lookup (l : List (ℕ × PBConstr)) (ids : List ℕ) :
     l.any (fun e => ids.contains e.1) = ids.any fun i => (lookup l i).isSome := by
@@ -700,7 +432,9 @@ private theorem eraseAll_spec (ids : List ℕ) :
       (d.eraseAll ids).WF ∧
         (d.eraseAll ids).toList = d.toList.filter fun e => !ids.contains e.1 := by
   induction ids with
-  | nil => intro d hd; simp [eraseAll, hd]
+  | nil =>
+    intro d hd
+    simp [eraseAll, hd]
   | cons i ids ih =>
     intro d hd
     obtain ⟨hw, hl⟩ := ih (d.erase i) (hd.erase i)
@@ -724,7 +458,8 @@ private theorem WF.compact {d : DB} (hd : d.WF) : d.compact.WF := by
   unfold DB.compact
   split
   · exact ⟨fun e he => hd.lt e (List.mem_of_mem_filter he), fun n => by
-      rw [toList_refilter, hd.get]; rfl⟩
+      rw [toList_refilter, hd.get]
+      rfl⟩
   · exact hd
 
 private theorem push_spec {d : DB} (hd : d.WF) (m : ℕ) (c : PBConstr) :
@@ -737,7 +472,8 @@ private theorem push_spec {d : DB} (hd : d.WF) (m : ℕ) (c : PBConstr) :
       simp only [toList, get, List.filter_cons, Array.getD_setGrow, ↓reduceIte, Option.isSome_some]
       congr 1
       exact List.filter_congr fun e he => by
-        simp [show e.1 ≠ m by have := hd.lt e he; omega]
+        have hlt := hd.lt e he
+        simp [show e.1 ≠ m by omega]
     refine ⟨⟨fun e he => ?_, fun n => ?_⟩, htl⟩
     · rcases List.mem_cons.1 he with rfl | he
       exacts [Array.lt_size_setGrow _ _ _ _,
@@ -745,7 +481,8 @@ private theorem push_spec {d : DB} (hd : d.WF) (m : ℕ) (c : PBConstr) :
     · rw [htl, lookup_cons, hd.get]
       simp only [get, Array.getD_setGrow]
       by_cases h : n = m
-      · subst h; simp
+      · subst h
+        simp
       · simp [h, Ne.symm h]
   · exact ⟨wf_ofList _, toList_ofList _⟩
 
@@ -857,7 +594,8 @@ private theorem stepTopFast_spec (F : List PBConstr) (obj : Option Objective) {f
         | exact ⟨rfl, fun _ h => by cases h⟩
         | refine ⟨?_, fun f' h => ?_⟩
           · simp [FState.toState, (DB.push_spec hf.db f.s.next c).2]
-          · cases h; exact ⟨(DB.push_spec hf.db _ _).1, hf.core⟩
+          · cases h
+            exact ⟨(DB.push_spec hf.db _ _).1, hf.core⟩
     | rup c hs =>
       rw [stepTop_step_of_ne_del _ _ _ (by simp)]
       simp only [stepTopFast, runStep, rupFast_eq hdb]
@@ -888,7 +626,9 @@ private theorem stepTopFast_spec (F : List PBConstr) (obj : Option Objective) {f
     obtain ⟨hw₁, hl₁⟩ := DB.eraseAll_compact_spec hf.db ids
     obtain ⟨hw₂, hl₂⟩ := DB.eraseAll_compact_spec hf.core ids
     split <;> simp [FState.toState, hl₁, hl₂, mkWF hw₁ hw₂]
-  | _ => simp only [stepTopFast]; exact ⟨fallback _, fallbackWF _⟩
+  | _ =>
+    simp only [stepTopFast]
+    exact ⟨fallback _, fallbackWF _⟩
 
 /-- Run the top-level steps on the compiled state. -/
 private def runTopFast (F : List PBConstr) (obj : Option Objective) :
@@ -909,6 +649,18 @@ private theorem runTopFast_spec (F : List PBConstr) (obj : Option Objective) :
     cases h : stepTopFast F obj f t with
     | none => rfl
     | some f' => exact runTopFast_spec F obj ts f' (h₂ f' h)
+
+/-- Run the compiled top-level steps from `State.init F obj pres` and materialize the resulting
+reference state. -/
+def runTopFastState (F : List PBConstr) (obj : Option Objective) (pres : Option (List ℕ))
+    (ts : List TopStep) : Option State :=
+  (runTopFast F obj (.ofState (State.init F obj pres)) ts).map FState.toState
+
+/-- **The compiled step runner agrees with `runTop`** from `State.init F obj pres`. -/
+theorem runTopFastState_eq_runTop (F : List PBConstr) (obj : Option Objective)
+    (pres : Option (List ℕ)) (ts : List TopStep) :
+    runTopFastState F obj pres ts = runTop F obj (State.init F obj pres) ts := by
+  rw [runTopFastState, runTopFast_spec F obj _ _ (FState.wf_ofState _), FState.toState_ofState]
 
 /-- **The compiled checker**, `Cslib.Logic.PL.VeriPB.checkRed` with the database and the core set
 held for fast lookup and deletion, and with the cutting-planes rules and unit propagation in
@@ -931,17 +683,13 @@ def checkRedOutputFast (F : List PBConstr) (obj : Option Objective) (P : RedProo
     else none
   | none => none
 
-private theorem runTopFast_init (F : List PBConstr) (obj : Option Objective) (P : RedProof)
-    (pres : Option (List ℕ)) :
-    (runTopFast F obj (.ofState (State.init F obj pres)) P.steps).map FState.toState =
-      runTop F obj (State.init F obj pres) P.steps := by
-  rw [runTopFast_spec F obj _ _ (FState.wf_ofState _), FState.toState_ofState]
-
 /-- **The compiled checker agrees with the reference checker** on every input. -/
 theorem checkRedFast_eq_checkRed (F : List PBConstr) (obj : Option Objective) (P : RedProof)
     (pres : Option (List ℕ)) : checkRedFast F obj P pres = checkRed F obj P pres := by
   unfold checkRedFast checkRed
-  rw [← runTopFast_init F obj P pres]
+  have h := runTopFastState_eq_runTop F obj pres P.steps
+  rw [runTopFastState] at h
+  rw [← h]
   cases runTopFast F obj (.ofState (State.init F obj pres)) P.steps <;> rfl
 
 /-- The compiled checker of output sections agrees with the reference one on every input. -/
@@ -949,7 +697,9 @@ theorem checkRedOutputFast_eq_checkRedOutput (F : List PBConstr) (obj : Option O
     (P : RedProof) (pres : Option (List ℕ)) (sec : OutputSection) :
     checkRedOutputFast F obj P pres sec = checkRedOutput F obj P pres sec := by
   unfold checkRedOutputFast checkRedOutput
-  rw [← runTopFast_init F obj P pres]
+  have h := runTopFastState_eq_runTop F obj pres P.steps
+  rw [runTopFastState] at h
+  rw [← h]
   cases runTopFast F obj (.ofState (State.init F obj pres)) P.steps <;> rfl
 
 /-- **The compiled code of `checkRed` is `checkRedFast`.** The kernel and `decide` keep reducing

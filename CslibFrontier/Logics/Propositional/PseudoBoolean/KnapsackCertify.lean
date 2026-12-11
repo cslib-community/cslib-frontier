@@ -47,33 +47,6 @@ open PBConstr Inst
 
 variable {n : ℕ}
 
-/-! ### Reachable states -/
-
-namespace Inst
-
-variable (I : Inst)
-
-/-- **The states of a layer are reached**: by an assignment allowed by the domains, and, with
-pruning, within the capacity. -/
-private theorem exists_of_mem_layM {m : Mode} : ∀ {i : ℕ} {st : St}, st ∈ I.layM m i →
-    ∃ σ, I.stOf σ i = st ∧ (m.prune = true → st.1 ≤ I.C)
-  | 0, st, h => by
-    simp only [layM, List.mem_singleton] at h
-    subst h
-    exact ⟨fun _ => false, by simp [stOf, part], fun _ => Nat.zero_le _⟩
-  | i + 1, st, h => by
-    obtain ⟨st₀, h₀, b, -, hk, rfl⟩ := I.mem_nextL h
-    obtain ⟨σ, hσ, -⟩ := exists_of_mem_layM h₀
-    refine ⟨Function.update σ i b, ?_, fun hp => ?_⟩
-    · rw [stOf_succ, Function.update_self]
-      congr 1
-      rw [← hσ]
-      exact I.stOf_update σ i b
-    · simp only [keep, hp, Bool.not_true, Bool.false_or, decide_eq_true_eq] at hk
-      simpa [succSt] using hk
-
-end Inst
-
 /-! ### Sums over `Fin n` -/
 
 private theorem sum_filter_map {α : Type*} (l : List α) (q : α → Bool) (a : α → ℕ) :
@@ -88,38 +61,6 @@ private theorem sum_filter_finRange (σ : ℕ → Bool) (a : Fin n → ℕ) :
   rw [sum_filter_map, chosen, Finset.sum_filter, Fin.sum_univ_def]
 
 /-! ### The logged solution -/
-
-/-- A list of literals assigning `σ` to the variables below `m` solves the constraints over those
-variables that `σ` satisfies. -/
-private theorem solves_range {σ : ℕ → Bool} {m : ℕ} {cs : List PBConstr}
-    (hc : ∀ c ∈ cs, c.Holds σ) (hv : ∀ c ∈ cs, ∀ v ∈ c.vars, v < m) :
-    solves ((List.range m).map fun v => (v, σ v)) cs = true := by
-  have hmem : ∀ v b, (v, b) ∈ (List.range m).map (fun v => (v, σ v)) ↔ v < m ∧ b = σ v := by
-    intro v b
-    simp only [List.mem_map, List.mem_range, Prod.mk.injEq]
-    constructor
-    · rintro ⟨v', h, rfl, rfl⟩; exact ⟨h, rfl⟩
-    · rintro ⟨h, rfl⟩; exact ⟨v, h, rfl, rfl⟩
-  have hcon : ∀ l, ((List.range m).map fun v => (v, σ v)).contains l =
-      decide (l ∈ (List.range m).map fun v => (v, σ v)) := fun l =>
-    Bool.eq_iff_iff.2 (by simp only [List.contains_iff_mem, decide_eq_true_eq])
-  simp only [solves, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_true_eq,
-    hcon]
-  refine ⟨fun l hl => ?_, fun c hc' => ?_⟩
-  · obtain ⟨v, b⟩ := l
-    have := (hmem v b).1 hl
-    simp only [Std.Sat.Literal.negate, hmem, decide_eq_false_iff_not, not_and]
-    intro _ h
-    cases b <;> simp_all
-  · have hf : (c.terms.filter fun t => decide (t.2 ∈ (List.range m).map fun v => (v, σ v))) =
-        c.terms.filter fun t => Literal.eval σ t.2 := by
-      refine List.filter_congr fun t ht => ?_
-      obtain ⟨a, v, b⟩ := t
-      have hvm : v < m := hv c hc' v (List.mem_map_of_mem (f := termVar) ht)
-      simp only [hmem, hvm, true_and, Literal.eval_mk]
-      cases b <;> cases σ v <;> simp
-    rw [hf, ← lhs_eq_coeffSum_filter]
-    exact hc c hc'
 
 section
 
@@ -141,7 +82,8 @@ private theorem rho_eq : ((List.finRange n).map fun i => (i.val, decide (i ∈ s
   simp [σsel, i.isLt]
 
 private theorem chosen_σsel : chosen n (σsel w p B) = (sel w p B).toFinset := by
-  ext i; simp [σsel, i.isLt]
+  ext i
+  simp [σsel, i.isLt]
 
 private theorem assignOf_rho :
     assignOf ((List.finRange n).map fun i => (i.val, decide (i ∈ sel w p B))) = σsel w p B := by
@@ -175,7 +117,8 @@ private theorem impr_eq : impr w p B =
       (((sel w p B).map p).sum + 1) := by
   simp only [impr, Objective.improving, negProfit, List.map_map]
   congr 1
-  · refine List.map_congr_left fun i _ => ?_; simp
+  · refine List.map_congr_left fun i _ => ?_
+    simp
   · omega
 
 private theorem vars_impr {x : ℕ} (h : x ∈ (impr w p B).normalize.vars) : x < n := by
@@ -217,7 +160,9 @@ private theorem refute_last {u : Node} (hu : u.st ∈ (optInst w p B).layM optMo
       (impr w p B).normalize).Holds σ) (hσ : σ u.P = true) : False := by
   obtain ⟨τ, hτ, hfit⟩ := (optInst w p B).exists_of_mem_layM hu
   have h1 := slack_fwd (c := (optInst w p B).cP n u.st) (z := u.P)
-    (fun h => by have := vars_sumTerms h; omega)
+    (fun h => by
+      have := vars_sumTerms h
+      omega)
     (nodup_sumTerms _ _ _) σ
   have h2 := slack_impr w p B σ
   have h3 := Inst.part_add_part σ (optInst w p B).p false n
@@ -225,7 +170,6 @@ private theorem refute_last {u : Node} (hu : u.st ∈ (optInst w p B).layM optMo
   rw [holds_add_iff] at hA
   simp only [Inst.cP, dimC, lhs_sumTerms, hσ, ite_true] at h1 hA
   simp only [Bool.not_false] at h3 h4
-  -- The selection of `τ` fits, so its profit is at most the optimum.
   have hw : (((List.finRange n).filter fun i => τ i.val).map w).sum ≤ B := by
     rw [sum_filter_finRange, ← Inst.part_ofFin]
     have := hfit rfl
@@ -234,7 +178,9 @@ private theorem refute_last {u : Node} (hu : u.st ∈ (optInst w p B).layM optMo
   have hle := Cslib.Algorithms.Lean.Knapsack.sum_map_le_profitDP (w := w) (p := p)
     List.filter_sublist hw
   rw [sum_filter_finRange, ← Inst.part_ofFin] at hle
-  have hq : Inst.part τ (optInst w p B).p false n = u.st.2 := by rw [← hτ]; rfl
+  have hq : Inst.part τ (optInst w p B).p false n = u.st.2 := by
+    rw [← hτ]
+    rfl
   have htot : Inst.tot (optInst w p B).p n = Inst.tot (optInst w p B).p (optInst w p B).n := rfl
   change Inst.part τ (fun j => if h : j < n then p ⟨j, h⟩ else 0) true n ≤ _ at hle
   simp only [optInst, Inst.ofFin] at h1 h2 h3 h4 hq hA hle ⊢
@@ -259,7 +205,7 @@ private theorem run_pols : ∀ (L : List Node) (e : ProofLog) (db : List (ℕ ×
           X.c₂.normalize)
   | [], e, db, h, _ => ⟨db, by simpa [ProofLog.push] using h, Sub.refl _, by simp⟩
   | u :: L, e, db, h, hL => by
-    obtain ⟨h₁, s₁⟩ := Run.add I h (hL u List.mem_cons_self) h.2.2.2.2.2
+    obtain ⟨h₁, s₁⟩ := Run.add I h (hL u List.mem_cons_self) h.2.2
     obtain ⟨db', h', s', hall⟩ := run_pols L _ _ h₁
       (fun v hv => s₁ _ _ (hL v (List.mem_cons_of_mem _ hv)))
     refine ⟨db', ?_, s₁.trans s', ?_⟩
@@ -268,7 +214,7 @@ private theorem run_pols : ∀ (L : List Node) (e : ProofLog) (db : List (ℕ ×
     · simp only [List.length_cons, List.range_succ_eq_map, List.map_cons, Nat.add_zero,
         List.zip_cons_cons, List.mem_cons, List.map_map]
       rintro x (rfl | hx)
-      · exact s' _ _ ((lookup_cons _ _ _ _).trans (ite_eq_left rfl))
+      · exact s' _ _ lookup_cons_self
       · refine hall x ?_
         convert hx using 3
         funext j
@@ -316,8 +262,9 @@ private theorem soli_step : stepTop (formula w B) (some (negProfit p))
       ((initDb (formula w B)).map (·.2)) = true := by
     rw [rho_eq]
     refine solves_range (m := n) (fun c hc => ?_) (fun c hc v hv => ?_) <;>
-      simp only [initDb, formula, List.zipIdx_cons, List.zipIdx_nil, List.map_cons,
-        List.map_nil, List.mem_singleton] at hc <;> subst hc
+      simp only [formula, initDb_singleton, List.map_cons, List.map_nil,
+        List.mem_singleton] at hc <;>
+      subst hc
     · exact (holds_normalize _ _).2 hfit
     · exact vars_capacity w B hv
   have hasg : assigns ((List.finRange n).map fun i => (i.val, decide (i ∈ sel w p B)))
@@ -343,16 +290,17 @@ private theorem ctxOk_opt : (optInst w p B).CtxOk (X₁ w p B) where
   tcb := rfl
   order := rfl
   core := fun x hx v hv => by
-    simp only [X₁, s₀, State.improve, State.addCore, State.log, State.init, initDb, formula,
-      List.zipIdx_cons, List.zipIdx_nil, List.map_cons, List.map_nil, List.mem_cons,
-      List.not_mem_nil, or_false] at hx
+    simp only [X₁, s₀, State.improve, State.addCore, State.log, State.init, formula,
+      initDb_singleton, List.mem_cons, List.not_mem_nil, or_false] at hx
     simp only [optInst, Inst.ofFin]
     rcases hx with rfl | rfl
     · exact vars_impr w p B hv
     · exact vars_capacity w B hv
   avoid := fun v hv => by
     have : ∀ i : Fin n, i.val ≠ v := fun i h => by
-      have := i.isLt; simp only [optInst, Inst.ofFin] at hv; omega
+      have := i.isLt
+      simp only [optInst, Inst.ofFin] at hv
+      omega
     simpa [State.avoidsVar, X₁, s₀, State.improve, State.addCore, State.log, State.init,
       negProfit, List.contains_iff_mem] using this
 
@@ -408,27 +356,19 @@ private theorem final_rup {db : List (ℕ × PBConstr)} {V : ℕ} {rn : LayerRec
 public theorem checkRed_certify :
     checkRed (formula w B) (some (negProfit p)) (certify w p B).proof = true := by
   set I := optInst w p B with hI
-  have hn : I.n = n := rfl
   have h₀ : I.Run (X₁ w p B) ⟨[], 3, I.n⟩ (s₀ w p B).db := by
-    refine I.run_start (X := X₁ w p B) rfl (fun x hx => ?_) (fun x hx v hv => ?_) ?_ ?_
-    · simp only [X₁, s₀, State.improve, State.addCore, State.log, State.init, initDb, formula,
-        List.zipIdx_cons, List.zipIdx_nil, List.map_cons, List.map_nil, List.mem_cons,
-        List.not_mem_nil, or_false] at hx
+    refine I.run_start (X := X₁ w p B) rfl (fun x hx => ?_) (ctxOk_opt w p B).core ?_ ?_
+    · simp only [X₁, s₀, State.improve, State.addCore, State.log, State.init, formula,
+        initDb_singleton, List.mem_cons, List.not_mem_nil, or_false] at hx
       rcases hx with rfl | rfl <;> simp
-    · simp only [X₁, s₀, State.improve, State.addCore, State.log, State.init, initDb, formula,
-        List.zipIdx_cons, List.zipIdx_nil, List.map_cons, List.map_nil, List.mem_cons,
-        List.not_mem_nil, or_false] at hx
-      rcases hx with rfl | rfl
-      · exact vars_impr w p B hv
-      · exact vars_capacity w B hv
-    · simp [X₁, s₀, State.improve, State.addCore, State.log, State.init, initDb, formula, lookup,
-        capacity_eq w p B, hI]
-    · simp [X₁, s₀, State.improve, State.addCore, State.log, State.init, initDb, formula, lookup,
-        impr]
+    · simp [X₁, s₀, State.improve, State.addCore, State.log, State.init, formula, initDb_singleton,
+        lookup, capacity_eq w p B, hI]
+    · simp [X₁, s₀, State.improve, State.addCore, State.log, State.init, formula, initDb_singleton,
+        lookup, impr]
   obtain ⟨db₂, h₂, -, rn, rs, hf, hrn, -, -⟩ := I.forward_spec optMode (ctxOk_opt w p B) h₀
   obtain ⟨db₃, h₃, s₃, hpols⟩ := I.run_pols rn.nodes _ db₂ h₂ (fun u hu => (hrn.nodes u hu).pf)
-  have hr := final_rup w p B (hrn.mono I s₃ le_rfl) (ks := (List.range rn.nodes.length).map
-    ((I.forward optMode).1.next + ·)) (by simp) hpols
+  have hr := final_rup w p B (Inst.LayOk.mono I hrn s₃ le_rfl)
+    (ks := (List.range rn.nodes.length).map ((I.forward optMode).1.next + ·)) (by simp) hpols
   obtain ⟨h₄, -⟩ := Run.rup I h₃ hr (fun v hv => by simp [PBConstr.vars] at hv)
   have hopt : optSteps I = ((((I.forward optMode).1.push
       (rn.nodes.map fun u => .step (.pol [.id u.pf, .id 2, .add])) rn.nodes.length 0).push
@@ -442,7 +382,7 @@ public theorem checkRed_certify :
       ((List.finRange n).map fun i => (i.val, decide (i ∈ sel w p B)))) =
       -((sel w p B).map p).sum := by
     rw [assignOf_rho, eval_σsel]
-  have hrun := h₄.1
+  have hrun := h₄.1.run
   simp only [X₁] at hrun
   have hs := soli_step w p B
   simp only [sel] at hs
@@ -456,9 +396,10 @@ public theorem checkRed_certify :
       rn.nodes.length 0).next, (⟨[], 1⟩ : PBConstr).normalize) :: db₃) ((I.forward optMode).1.push
       (List.map (fun u => TopStep.step (Step.pol [PolOp.id u.pf, PolOp.id 2, PolOp.add])) rn.nodes)
       rn.nodes.length 0).next = true := by
-    simp only [namesContra, lookup_cons, ↓reduceIte, Option.any_some]; decide
+    simp only [namesContra, lookup_cons, ↓reduceIte, Option.any_some]
+    decide
   simp only [Nat.cast_list_sum, List.map_map] at hev
-  simp [checkConclusion, boundsOk, state, s₀, State.improve, State.addCore, State.log,
+  simp [checkConclusion, boundsOk, s₀, State.improve, State.addCore, State.log,
     State.init, lowerTo, objValue, hnc, sel, hev]
 
 /-- **The answer of the certified knapsack is the optimum**: the largest profit of a set of items

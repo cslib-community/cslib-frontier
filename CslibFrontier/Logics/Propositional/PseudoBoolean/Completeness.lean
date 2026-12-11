@@ -11,7 +11,6 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.CompileCuttingPla
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.RupRefutation
 public import Mathlib.Data.List.MinMax
-import CslibFrontier.Logics.Propositional.CuttingPlanes.Completeness
 import Mathlib.Data.Set.Finite.List
 import Batteries.Data.List.Pairwise
 
@@ -707,7 +706,8 @@ theorem exists_mem_assignments (σ : ℕ → Bool) :
     refine ⟨Function.update τ x (σ x), List.mem_flatMap.2 ⟨τ, hτ, ?_⟩, fun y hy => ?_⟩
     · cases σ x <;> simp
     · by_cases hyx : y = x
-      · subst hyx; simp
+      · subst hyx
+        simp
       · rw [Function.update_of_ne hyx]
         exact hag y ((List.mem_cons.1 hy).resolve_left hyx)
 

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.CuttingPlanes
-import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
+import CslibFrontier.Logics.Propositional.PseudoBoolean.NormalForm
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -187,8 +187,15 @@ theorem Dominates.represents_div {c : PBConstr} {I : Ineq ℕ} (hc : c.Dominates
     have h1 : (d : ℤ) ≤ k * ceilDiv d k := by exact_mod_cast le_mul_ceilDiv d hk
     have h2 : (k : ℤ) * ceilDiv d k < d + k := by exact_mod_cast VeriPB.mul_ceilDiv_lt d hk
     have h3 : (negSum ts : ℤ) = k * negSum u := by exact_mod_cast hns
-    refine Ineq.div_eq_of hk hcoeff ?_ ?_ <;>
-      (simp only [toIneq_eq]; rw [h3]; simp only [mul_sub, mul_one]; linarith)
+    refine Ineq.div_eq_of hk hcoeff ?_ ?_
+    · simp only [toIneq_eq]
+      rw [h3]
+      simp only [mul_sub]
+      linarith
+    · simp only [toIneq_eq]
+      rw [h3]
+      simp only [mul_sub]
+      linarith
   rw [Dominates, ← hdiv]
   refine ⟨Finsupp.ext fun v => by simp only [coeff_div, hn.1], ?_⟩
   simp only [bound_div, neg_le_neg_iff]
@@ -230,7 +237,7 @@ inductive CPLine where
   | smul (k p : ℕ)
   /-- The line at position `p` divided by `k`. -/
   | div (k p : ℕ)
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 /-- The `pol` step of a line, when the line at position `p` has the number `n + p`. -/
 @[expose] def CPLine.toStep (n : ℕ) : CPLine → Step
@@ -315,7 +322,9 @@ private theorem Compiled.cons {db : List (ℕ × PBConstr)} {n : ℕ} {ls : List
       exact ⟨c', by simp [lookup_cons, hp.ne', hc'], hJ⟩
     · obtain rfl : I = J := by simpa [List.getElem?_append_right] using hJ
       exact ⟨c, by simp [lookup_cons], hc⟩
-    · rw [List.getElem?_eq_none (by simp; omega)] at hJ
+    · rw [List.getElem?_eq_none (by
+        simp
+        omega)] at hJ
       cases hJ
 
 /-- **Cutting planes proofs compile into `pol` steps.** Let `db` be a database whose numbers are
@@ -408,7 +417,9 @@ theorem exists_check_of_refutableInSize {F : List PBConstr} {s : ℕ}
   obtain ⟨p, c, hc, hcI⟩ := exists_lookup_of_mem hrep hcontra
   have hops := opCount_map_toStep_le (F.length + 1) ann
   refine ⟨⟨ann.map (CPLine.toStep (F.length + 1)), F.length + 1 + p⟩, ?_,
-    by simpa [hann] using hlen, (by dsimp only; omega), by simp [CPLine.isCP_toStep], ann, rfl⟩
+    by simpa [hann] using hlen, (by
+      dsimp only
+      omega), by simp [CPLine.isCP_toStep], ann, rfl⟩
   simp only [check, hrun, namesContra, hc, Option.any_some, decide_eq_true_eq]
   exact hcI.isContradiction
 

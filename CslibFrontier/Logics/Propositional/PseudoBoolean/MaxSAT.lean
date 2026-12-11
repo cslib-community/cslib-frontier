@@ -385,7 +385,9 @@ can be negative, and then `lb.toNat = 0` and the bound is trivial. -/
 theorem le_optimum_of_checkRed {lb : ℤ} {ub : Option ℤ}
     (h : checkRed φ.toPBConstrs (some φ.toObjective) P pres = true)
     (hc : P.conclusion = .bounds (some lb) q ub asg) : (lb.toNat : WithTop ℕ) ≤ φ.optimum :=
-  le_optimum_iff.2 fun _ hσ => by have := le_cost_of_checkRed h hc hσ; omega
+  le_optimum_iff.2 fun _ hσ => by
+    have := le_cost_of_checkRed h hc hσ
+    omega
 
 /-- **Soundness for the upper bound, as an optimum bound**: if the checker accepts
 `conclusion BOUNDS lb : q ub` with a finite `ub` for the encoding, then

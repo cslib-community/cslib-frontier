@@ -8,9 +8,6 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Init
--- `import all`: `agree` runs the private compiled run `runTopFast` on the private compiled state
--- `FState`.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 public meta import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
@@ -18,7 +15,6 @@ public meta import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 /-! # Shared VeriPB text fixtures and compiled-checker agreement tests -/
 
 set_option linter.hashCommand false
-set_option linter.privateModule false
 
 /-! ## Logics/Propositional/VeriPBAuxFixtures.lean -/
 
@@ -935,8 +931,7 @@ open CslibFrontierTests.Logics.Propositional.VeriPBText
 /-- The compiled and the reference runs of `P` reach the same final state, or both reject. -/
 def agree (F : List PBConstr) (obj : Option Objective) (pres : Option (List ℕ))
     (P : RedProof) : Bool :=
-  (runTopFast F obj (.ofState (State.init F obj pres)) P.steps).map FState.toState ==
-    runTop F obj (State.init F obj pres) P.steps
+  runTopFastState F obj pres P.steps == runTop F obj (State.init F obj pres) P.steps
 
 /-- The proof text `pbp` with its output section, if any, replaced by `output NONE;`, so that
 `parseProof` reads it. -/
@@ -1000,10 +995,8 @@ def mixed (n : ℕ) : List TopStep :=
 #guard agree (chain 5) none none ⟨mixed 5, .noClaim⟩
 #guard agree (chain 40) none none ⟨mixed 40, .noClaim⟩
 #guard agree (chain 40) none none ⟨(mixed 40).dropLast, .noClaim⟩
-#guard (runTopFast (chain 40) none (.ofState (State.init (chain 40) none none))
-  (mixed 40).dropLast).isSome
-#guard (runTopFast (chain 40) none (.ofState (State.init (chain 40) none none))
-  (mixed 40)).isNone
+#guard (runTopFastState (chain 40) none none (mixed 40).dropLast).isSome
+#guard (runTopFastState (chain 40) none none (mixed 40)).isNone
 #guard agree (chain 3) none none ⟨[.step (.del [7])], .noClaim⟩
 #guard agree (chain 3) none none ⟨[.deld [1, 2, 1]], .noClaim⟩
 #guard checkRedFast (chain 40) none ⟨mixed 40, .noClaim⟩ ==

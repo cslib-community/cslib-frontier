@@ -78,7 +78,7 @@ solves it (`Cslib.Logic.PL.VeriPB.Elab.holds_of_augValid_sat`).
   Combinatorial Optimisation*][BogaertsGochtMcCreeshNordstrom2023]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL.VeriPB.Elab
 
@@ -111,10 +111,10 @@ inductive Claim where
   | enumPartial (n : ℕ)
   /-- `ENUMERATION_COMPLETE n`. -/
   | enumComplete (n : ℕ)
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 /-- The claim of a kernel conclusion. -/
-def _root_.Cslib.Logic.PL.VeriPB.Conclusion.claim : Conclusion → Claim
+@[expose] def _root_.Cslib.Logic.PL.VeriPB.Conclusion.claim : Conclusion → Claim
   | .unsat _ => .unsat
   | .sat asg => .sat asg
   | .bounds lb _ ub asg => .bounds lb ub asg
@@ -142,49 +142,49 @@ namespace AState
 
 /-- The initial state for the formula `F`: its constraints, numbered from `1` and normalized, form
 the database and the core set. -/
-def init (F : List PBConstr) (obj : Option Objective) (pres : Option (List ℕ)) : AState :=
+@[expose] def init (F : List PBConstr) (obj : Option Objective) (pres : Option (List ℕ)) : AState :=
   ⟨initDb F, initDb F, F.length + 1, obj, pres⟩
 
 /-- The number a reference names: `-k` names the `k`-th most recent number (§5). Labels are outside
 the fragment. -/
-def resolve (A : AState) : Ref → Option ℕ
+@[expose] def resolve (A : AState) : Ref → Option ℕ
   | .abs n => some n
   | .rel k => if k ≤ A.next then some (A.next - k) else none
   | .label _ => none
 
 /-- `j` is the constraint named by an optional reference: the one named, if given, else any. -/
-def Picks (A : AState) : Option Ref → ℕ → Prop
+@[expose] def Picks (A : AState) : Option Ref → ℕ → Prop
   | some r, j => A.resolve r = some j
   | none, _ => True
 
 /-- Add a derived constraint under the next number. -/
-def push (A : AState) (c : PBConstr) : AState :=
+@[expose] def push (A : AState) (c : PBConstr) : AState :=
   { A with db := (A.next, c) :: A.db, next := A.next + 1 }
 
 /-- Delete the constraints with the numbers `ids` from the database and the core set. -/
-def remove (A : AState) (ids : List ℕ) : AState :=
+@[expose] def remove (A : AState) (ids : List ℕ) : AState :=
   { A with db := A.db.filter (fun e => !ids.contains e.1),
            core := A.core.filter (fun e => !ids.contains e.1) }
 
 /-- Move the constraints with the numbers `ids` to the core set, as the kernel's `core id` does. -/
-def promote (A : AState) (ids : List ℕ) : AState :=
+@[expose] def promote (A : AState) (ids : List ℕ) : AState :=
   { A with core := A.db.filter (fun e => ids.contains e.1 && !A.core.contains e) ++ A.core }
 
 /-- The constraint `n` is in the database. -/
-def Live (A : AState) (n : ℕ) : Prop := (lookup A.db n).isSome
+@[expose] def Live (A : AState) (n : ℕ) : Prop := (lookup A.db n).isSome
 
 /-- The constraint `n` is a core constraint. -/
-def IsCore (A : AState) (n : ℕ) : Prop := ∃ e ∈ A.core, e.1 = n
+@[expose] def IsCore (A : AState) (n : ℕ) : Prop := ∃ e ∈ A.core, e.1 = n
 
 /-- A kernel hint may be propagated for a `rup` step with the augmented hints `hs`: the negation
 always, and a constraint if there are no hints or if it is among them. -/
-def Allows (A : AState) : Option (List AHint) → Hint → Prop
+@[expose] def Allows (A : AState) : Option (List AHint) → Hint → Prop
   | _, .neg => True
   | none, .id _ => True
   | some hs, .id n => ∃ r, AHint.ref r ∈ hs ∧ A.resolve r = some n
 
 /-- Every hint of a `rup` step names a constraint of the database. -/
-def HintsLive (A : AState) : Option (List AHint) → Prop
+@[expose] def HintsLive (A : AState) : Option (List AHint) → Prop
   | none => True
   | some hs => ∀ r, AHint.ref r ∈ hs → ∃ n, A.resolve r = some n ∧ A.Live n
 
@@ -193,7 +193,7 @@ end AState
 /-- The kernel operation of a `pol` operation of the fragment, its references resolved in the
 state `A`: the operations `c`, `n`, `m` and `-` and the multiplication and division by `0` are
 outside the fragment. -/
-def AOp.toKernel (A : AState) : AOp → Option PolOp
+@[expose] def AOp.toKernel (A : AState) : AOp → Option PolOp
   | .ref r => (A.resolve r).map .id
   | .lit l => some (.lit l)
   | .add => some .add
@@ -265,8 +265,8 @@ inductive ConclValid (F : List PBConstr) (A : AState) : AConclusion → Claim �
 set `pres`, with the claim `c`: its header, if any, gives the number of constraints of `F`, its
 output section is `NONE`, its rules run from the formula, and its conclusion holds with the claim
 `c` at the end. -/
-def AugValid (F : List PBConstr) (obj : Option Objective) (pres : Option (List ℕ)) (P : AProof)
-    (c : Claim) : Prop :=
+@[expose] def AugValid (F : List PBConstr) (obj : Option Objective) (pres : Option (List ℕ))
+    (P : AProof) (c : Claim) : Prop :=
   P.header.all (· == F.length) = true ∧ P.output = none ∧
     ∃ A, AugRun (AState.init F obj pres) P.steps A ∧ ConclValid F A P.concl c
 
