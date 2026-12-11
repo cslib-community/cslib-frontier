@@ -7,11 +7,8 @@ Authors: Anthropic, PBC, Aviv Bar Natan
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Window
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Main
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Walk
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Exchange
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Num
 import CslibFrontier.Foundations.Data.Finset.DisjointCard
 import CslibFrontier.Tactic.LinarithCast
 

@@ -33,6 +33,7 @@ uniform-average forms are their instances at `s = univ`.
 
 * `Finset.expect_mul_le_rpow_mul_rpow`: Hölder's inequality for averages over a finset.
 * `Finset.expect_rpow_le_rpow_mul_rpow`: log-convexity of moments over a finset.
+* `Finset.sum_rpow_mul_rpow_le`: weighted Hölder's inequality for finite sums.
 * `Fintype.expect_mul_le_rpow_mul_rpow`: Hölder's inequality for uniform averages.
 * `Fintype.expect_rpow_le_rpow_mul_rpow`: log-convexity of moments.
 * `Fintype.expect_rpow_le_rpow_expect`: Jensen's inequality for sublinear powers.
@@ -87,6 +88,24 @@ theorem expect_rpow_le_rpow_mul_rpow (s : Finset ι) {f : ι → ℝ} (hf : ∀ 
     hpow hθ₀.ne', hpow hθ'.ne', one_div_one_div, one_div_one_div] at h
   exact h
 
+/-- **Weighted Hölder's inequality** for finite sums: for `f`, `g` nonnegative on `s` and
+`a, b > 0` with `a + b = 1`, `∑ i ∈ s, f i ^ a * g i ^ b ≤ (∑ i ∈ s, f i) ^ a * (∑ i ∈ s, g i) ^ b`.
+-/
+theorem sum_rpow_mul_rpow_le (s : Finset ι) {f g : ι → ℝ} (hf : ∀ i ∈ s, 0 ≤ f i)
+    (hg : ∀ i ∈ s, 0 ≤ g i) {a b : ℝ} (ha : 0 < a) (hb : 0 < b) (hab : a + b = 1) :
+    ∑ i ∈ s, f i ^ a * g i ^ b ≤ (∑ i ∈ s, f i) ^ a * (∑ i ∈ s, g i) ^ b := by
+  have hpq : a⁻¹.HolderConjugate b⁻¹ :=
+    ⟨by simp only [inv_inv, inv_one, hab], inv_pos.mpr ha, inv_pos.mpr hb⟩
+  have h := Real.inner_le_Lp_mul_Lq_of_nonneg s (f := fun i => f i ^ a) (g := fun i => g i ^ b) hpq
+    (fun i hi => Real.rpow_nonneg (hf i hi) _) (fun i hi => Real.rpow_nonneg (hg i hi) _)
+  refine h.trans_eq ?_
+  simp only [one_div, inv_inv]
+  congr 2
+  · exact sum_congr rfl fun i hi => by
+      rw [← Real.rpow_mul (hf i hi), mul_inv_cancel₀ ha.ne', Real.rpow_one]
+  · exact sum_congr rfl fun i hi => by
+      rw [← Real.rpow_mul (hg i hi), mul_inv_cancel₀ hb.ne', Real.rpow_one]
+
 end Finset
 
 namespace Fintype
@@ -120,9 +139,11 @@ theorem expect_rpow_le_rpow_expect [Nonempty α] {f : α → ℝ} (hf : ∀ x, 0
 /-- A bound on a scaled mean is preserved under a sublinear power when the scale
 on the right is at least the scale on the left. -/
 theorem mul_expect_rpow_le_of_mul_expect_le [Nonempty α] {f : α → ℝ}
-    (hf : ∀ x, 0 ≤ f x) {m M e p : ℝ} (hm : 0 < m) (hmM : m ≤ M) (he : 0 ≤ e)
+    (hf : ∀ x, 0 ≤ f x) {m M e p : ℝ} (hm : 0 < m) (hmM : m ≤ M)
     (hp₀ : 0 < p) (hp₁ : p < 1) (h : m * (𝔼 x, f x) ≤ M * e) :
     m * (𝔼 x, f x ^ p) ≤ M * e ^ p := by
+  have he : 0 ≤ e := nonneg_of_mul_nonneg_right
+    ((mul_nonneg hm.le (expect_nonneg fun x _ => hf x)).trans h) (hm.trans_le hmM)
   have hc : 1 ≤ M / m := (le_div_iff₀ hm).2 (by simpa only [one_mul] using hmM)
   have hmc : m * (M / m) = M := by field_simp
   have hav : (𝔼 x, f x) ≤ M / m * e :=

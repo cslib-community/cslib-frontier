@@ -331,7 +331,7 @@ theorem singleProgram_spec {n w : ℕ} {W : Fin n → Fin n → ℕ}
     (0 < minCut W →
       (2 : ℝ≥0∞) / ((n * (n - 1) : ℕ) : ℝ≥0∞) ≤
         (evalRand w singleProgram (singleTime n) (.init input)).toOuterMeasure
-          {cfg | ∃ y, cfg = .halted (minCut W) y}) := by
+          {cfg | ∃ v y, cfg = .halted v y ∧ (v : ℕ∞) = minCut W}) := by
   intro input
   obtain ⟨hhalt, hcalls, hpost, hhit, -⟩ := program_of_law (T' := singleTime n)
     (singleCode_law hn hW hw htot) (by wram_omega) (inputFits_single hn hw htot)
@@ -724,7 +724,7 @@ theorem amplifiedProgram_spec {R n w : ℕ} {W : Fin n → Fin n → ℕ}
           (Data.init (r := 22) input).mem y.mem) ∧
     (0 < minCut W →
       (evalRand w amplifiedProgram (amplifiedTime R n) (.init input)).toOuterMeasure
-          {cfg | ∀ y, cfg ≠ .halted (minCut W) y} ≤
+          {cfg | ∀ v y, cfg = .halted v y → (v : ℕ∞) ≠ minCut W} ≤
         ((1 : ℝ≥0∞) - (2 : ℝ≥0∞) / ((n * (n - 1) : ℕ) : ℝ≥0∞)) ^ R) := by
   intro input
   obtain ⟨hhalt, hcalls, hpost, -, hmiss⟩ :=
@@ -905,7 +905,7 @@ theorem highProbProgram_spec {n w : ℕ} {W : Fin n → Fin n → ℕ}
           (Data.init (r := 22) input).mem y.mem) ∧
     (0 < minCut W →
       (evalRand w highProbProgram (highProbTime n) (.init input)).toOuterMeasure
-          {cfg | ∀ y, cfg ≠ .halted (minCut W) y} ≤
+          {cfg | ∀ v y, cfg = .halted v y → (v : ℕ∞) ≠ minCut W} ≤
         (1 : ℝ≥0∞) / ((2 * n : ℕ) : ℝ≥0∞)) := by
   intro input
   obtain ⟨hhalt, hcalls, hpost, -, hmiss⟩ :=
@@ -923,7 +923,7 @@ theorem highProbProgram_failure_le_inv_n {n w : ℕ} {W : Fin n → Fin n → �
     (hW : IsMultigraph W)
     (hw : logWidth 3 n ≤ w) (htot : Fits w (totalDoubledWeight W)) :
     (evalRand w highProbProgram (highProbTime n) (.init (n :: flattenMatrix W))).toOuterMeasure
-        {cfg | ∀ y, cfg ≠ .halted (minCut W) y} ≤
+        {cfg | ∀ v y, cfg = .halted v y → (v : ℕ∞) ≠ minCut W} ≤
       (1 : ℝ≥0∞) / (n : ℝ≥0∞) :=
   program_failure_le_inv_n fun hn =>
     ⟨_, _, _, _, highProbCode_law hn hW hw htot, highProbTime_bound hn,

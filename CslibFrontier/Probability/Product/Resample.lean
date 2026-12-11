@@ -27,6 +27,9 @@ coordinates but one in coordinate-wise averaging arguments.
   independent product draw equals binding over `pi (Function.update p i q)`.
 * `Cslib.Probability.PMF.pi_bind_update_coord`: applying a kernel to one coordinate
   replaces only that coordinate’s marginal.
+* `Cslib.Probability.PMF.uniformOfFintype_bind_entry`: exchanging a single `(i₀, j₀)` coordinate
+  of a uniform two-dimensional table with an independent uniform draw when the continuation ignores
+  updates at `(i₀, j₀)`.
 -/
 
 public section
@@ -92,5 +95,37 @@ theorem pi_bind_update_coord [∀ i, Finite (α i)] (p : ∀ j, PMF (α j)) (i :
   rw [pi_update_pure, PMF.bind_map]
   simp only [Function.comp_def, ← PMF.bind_pure_comp, Function.update_idem]
   rw [PMF.bind_comm (pi p) (K v)]
+
+/-- Exchanging a single `(i₀, j₀)` coordinate of a uniform table `ι → κ → α` with an independent
+uniform draw `a : α` when the continuation ignores updates at `(i₀, j₀)`. -/
+theorem uniformOfFintype_bind_entry {ι κ α ε : Type*} [Fintype ι] [DecidableEq ι]
+    [Fintype κ] [DecidableEq κ] [Fintype α] [Nonempty α]
+    (i₀ : ι) (j₀ : κ) (f : (ι → κ → α) → α → PMF ε)
+    (hignore : ∀ g a, f (Function.update g i₀ (Function.update (g i₀) j₀ a)) = f g) :
+    ((PMF.uniformOfFintype (ι → κ → α)).bind fun g => f g (g i₀ j₀)) =
+      (PMF.uniformOfFintype (ι → κ → α)).bind fun g =>
+        (PMF.uniformOfFintype α).bind fun a => f g a := by
+  rw [bind_uniformOfFintype_update i₀ (fun g => f g (g i₀ j₀))]
+  simp only [Function.update_self]
+  rw [PMF.bind_comm]
+  have hrow (g : ι → κ → α) :
+      ((PMF.uniformOfFintype (κ → α)).bind fun row => f (Function.update g i₀ row) (row j₀)) =
+        (PMF.uniformOfFintype α).bind fun a =>
+          (PMF.uniformOfFintype (κ → α)).bind fun row => f (Function.update g i₀ row) a := by
+    rw [bind_uniformOfFintype_update j₀ (fun row => f (Function.update g i₀ row) (row j₀))]
+    refine congrArg _ (funext fun a => congrArg _ (funext fun row => ?_))
+    simp only [Function.update_self]
+    simpa only [Function.update_idem, Function.update_self] using
+      congrFun (hignore (Function.update g i₀ row) a) a
+  simp only [hrow]
+  rw [PMF.bind_comm]
+  have hcol (a : α) :
+      ((PMF.uniformOfFintype (ι → κ → α)).bind fun g =>
+        (PMF.uniformOfFintype (κ → α)).bind fun row => f (Function.update g i₀ row) a) =
+        (PMF.uniformOfFintype (ι → κ → α)).bind fun g => f g a := by
+    rw [PMF.bind_comm]
+    exact (bind_uniformOfFintype_update i₀ (fun g => f g a)).symm
+  simp only [hcol]
+  exact PMF.bind_comm _ _ _
 
 end Cslib.Probability.PMF

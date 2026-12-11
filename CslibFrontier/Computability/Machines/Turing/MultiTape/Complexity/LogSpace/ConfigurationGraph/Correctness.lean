@@ -76,11 +76,11 @@ theorem registers_step (v : FiniteCfg k Bool State) (a : Action k Bool State) :
 theorem readRegisters_vertexID {v : FiniteCfg k Bool State}
     (hf : Fits B (registers v)) :
     readRegisters B (vertexID B v) = registers v := by
-  exact funext fun i => Cslib.Radix.component_pack (pos_of_fits hf) hf i
+  exact funext fun i => Cslib.Radix.component_pack hf i
 
 theorem vertexID_lt {v : FiniteCfg k Bool State}
     (hf : Fits B (registers v)) :
-    vertexID B v < vertexBound (k := k) B := Cslib.Radix.pack_lt (pos_of_fits hf) hf
+    vertexID B v < vertexBound (k := k) B := Cslib.Radix.pack_lt hf
 
 theorem valid_vertexID {v : FiniteCfg k Bool State}
     (hf : Fits B (registers v)) :

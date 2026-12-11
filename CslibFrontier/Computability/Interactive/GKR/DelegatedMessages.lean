@@ -77,20 +77,20 @@ theorem requestWord_ne_encNatList (q : LineEquation I) (msg : Option (List Bool)
 
 /-- Forward a verifier request to the line prover and read its bounded reply. -/
 private noncomputable def queryMsg (q : LineEquation I) (lim : ℕ) (msg : Unit × List Bool) :
-    WordOracleComp Unit (List Bool) :=
+    FunctionOracleComp Unit (List Bool) :=
   List.take lim <$> ProbOracleComp.query ((), requestWord encI q (some msg.2))
 
 /-- Ask for an endorsement bit, then run the amplified verifier with each request identified by
 the equation. An honest prover can decline a false claim before the subprotocol starts. -/
-noncomputable def withMessages (V : LineEquation I → WordOracleComp Unit Bool)
-    (limit : LineEquation I → ℕ) (q : LineEquation I) : WordOracleComp Unit Bool := do
+noncomputable def withMessages (V : LineEquation I → FunctionOracleComp Unit Bool)
+    (limit : LineEquation I → ℕ) (q : LineEquation I) : FunctionOracleComp Unit Bool := do
   let endorsement ← List.take 1 <$> ProbOracleComp.query ((), requestWord encI q none)
   if endorsement = [true] then
     ProbOracleComp.simulate (queryMsg encI q (limit q)) (V q)
   else
     pure false
 
-theorem isOraclePPTOn_withMessages {V : LineEquation I → WordOracleComp Unit Bool}
+theorem isOraclePPTOn_withMessages {V : LineEquation I → FunctionOracleComp Unit Bool}
     {limit : LineEquation I → ℕ} (hV : IsOraclePPTOn (encLineEquation I encI) encBool V)
     (hl : ComputableInPolyTime limit (encLineEquation I encI) encUnary) :
     IsOraclePPTOn (encLineEquation I encI) encBool (withMessages encI V limit) := by
@@ -105,7 +105,7 @@ theorem isOraclePPTOn_withMessages {V : LineEquation I → WordOracleComp Unit B
 
 /-- Framing preserves soundness, including for a prover which changes its state when asked
 whether it endorses the equation. -/
-theorem withMessages_sound {V : LineEquation I → WordOracleComp Unit Bool}
+theorem withMessages_sound {V : LineEquation I → FunctionOracleComp Unit Bool}
     (limit : LineEquation I → ℕ) (q : LineEquation I) (δ : ℝ≥0∞)
     (hs : ∀ P, acceptProb (V q) P ≤ δ) (P : Complexity.Prover Unit) :
     acceptProb (withMessages encI V limit q) P ≤ δ := by
@@ -161,7 +161,7 @@ open Classical in
 /-- A line check run against the combined prover returns the truth value of the equation with
 certainty, while leaving the outer state untouched. -/
 theorem combinedProver_withMessages (C : I → LayeredCircuit)
-    (V : LineEquation I → WordOracleComp Unit Bool)
+    (V : LineEquation I → FunctionOracleComp Unit Bool)
     (answer : LineEquation I → List Bool → List Bool)
     (limit : LineEquation I → ℕ) (hb : ∀ q m, (answer q m).length ≤ limit q)
     (hc : ∀ q, q.Correct C → acceptProb (V q) (Prover.stateless fun r => answer q r.2) = 1)

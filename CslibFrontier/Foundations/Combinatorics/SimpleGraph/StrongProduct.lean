@@ -16,33 +16,35 @@ import Mathlib.Logic.Equiv.Fin.Basic
 
 The *strong product* `G ⊠ H` of simple graphs `G` on `V` and `H` on `W` is the graph on `V × W`
 in which two distinct vertices are adjacent when each coordinate is equal or adjacent. The
-*strong power* `G.strongPow k` is the analogous graph on words `Fin k → V`. In Shannon's
-zero-error model, `G` is the confusability graph of a channel, `G.strongPow k` is the
-confusability graph of words of length `k`, and an independent set of `G.strongPow k` is a
+*strong power* `strongPow G k` is the analogous graph on words `Fin k → V`. In Shannon's
+zero-error model, `G` is the confusability graph of a channel, `strongPow G k` is the
+confusability graph of words of length `k`, and an independent set of `strongPow G k` is a
 zero-error code of block length `k` [Shannon1956].
 
-The independence number is supermultiplicative under the strong product: a product of
-independent sets is independent (`SimpleGraph.indepNum_mul_le_indepNum_strongProd`). Since
-`G.strongPow (m + n) ≃g G.strongPow m ⊠ G.strongPow n` (`SimpleGraph.strongPowAddIso`) and the
-independence number is invariant under isomorphism (`SimpleGraph.Iso.indepNum_eq`), the
-independence numbers of the strong powers are supermultiplicative
-(`SimpleGraph.indepNum_strongPow_add`).
+The independence number is supermultiplicative under the strong product: a product of independent
+sets is independent (`Cslib.ForMathlib.SimpleGraph.indepNum_mul_le_indepNum_strongProd`). Since
+`strongPow G (m + n) ≃g strongPow G m ⊠ strongPow G n`
+(`Cslib.ForMathlib.SimpleGraph.strongPowAddIso`) and the independence number is invariant under
+isomorphism (`SimpleGraph.Iso.indepNum_eq`), the independence numbers of the strong powers are
+supermultiplicative (`SimpleGraph.indepNum_strongPow_add`).
 
-The notation `⊠` is scoped to `SimpleGraph` (use `open SimpleGraph`) because `CategoryTheory`
-uses the same symbol. The name and notation follow the open Mathlib pull request
+The notation `⊠` is scoped to `Cslib.ForMathlib.SimpleGraph` (use
+`open Cslib.ForMathlib.SimpleGraph`) because `CategoryTheory` uses the same symbol. The name and
+notation follow the open Mathlib pull request
 [mathlib4#43170](https://github.com/leanprover-community/mathlib4/pull/43170), which defines
 `G ⊠ H` as `G □ H ⊔ G ×g H` in `Mathlib/Combinatorics/SimpleGraph/Prod.lean`; here the adjacency
 is stated directly.
 
 ## Main definitions
 
-* `SimpleGraph.strongProd`, notation `G ⊠ H`: the strong product.
-* `SimpleGraph.strongPow`: the `k`-th strong power on `Fin k → V`.
-* `SimpleGraph.strongPowAddIso`: `G.strongPow (m + n) ≃g G.strongPow m ⊠ G.strongPow n`.
+* `Cslib.ForMathlib.SimpleGraph.strongProd`, notation `G ⊠ H`: the strong product.
+* `Cslib.ForMathlib.SimpleGraph.strongPow`: the `k`-th strong power on `Fin k → V`.
+* `Cslib.ForMathlib.SimpleGraph.strongPowAddIso`:
+  `strongPow G (m + n) ≃g strongPow G m ⊠ strongPow G n`.
 
 ## Main results
 
-* `SimpleGraph.indepNum_mul_le_indepNum_strongProd`: `α(G) α(H) ≤ α(G ⊠ H)`.
+* `Cslib.ForMathlib.SimpleGraph.indepNum_mul_le_indepNum_strongProd`: `α(G) α(H) ≤ α(G ⊠ H)`.
 * `SimpleGraph.natCard_le_indepNum_strongProd_compl`: `|V| ≤ α(G ⊠ Gᶜ)`.
 * `SimpleGraph.indepNum_strongPow_add`: `α(Gᵐ) α(Gⁿ) ≤ α(Gᵐ⁺ⁿ)`.
 * `SimpleGraph.indepNum_strongPow_le`: `α(Gᵏ) ≤ |V| ^ k`.
@@ -56,9 +58,9 @@ public section
 
 open Finset
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
-variable {V W X : Type*}
+variable {V W : Type*}
 
 /-- The strong product of `G` and `H`: distinct pairs are adjacent when each coordinate is equal or
 adjacent. -/
@@ -90,11 +92,19 @@ are equal or adjacent in every coordinate. -/
 
 @[simp]
 theorem strongPow_adj {k : ℕ} {x y : Fin k → V} :
-    (G.strongPow k).Adj x y ↔ x ≠ y ∧ ∀ i, x i = y i ∨ G.Adj (x i) (y i) :=
+    (strongPow G k).Adj x y ↔ x ≠ y ∧ ∀ i, x i = y i ∨ G.Adj (x i) (y i) :=
   Iff.rfl
 
-instance [DecidableEq V] [DecidableRel G.Adj] {k : ℕ} : DecidableRel (G.strongPow k).Adj :=
+instance [DecidableEq V] [DecidableRel G.Adj] {k : ℕ} : DecidableRel (strongPow G k).Adj :=
   fun _ _ => inferInstanceAs (Decidable (_ ∧ _))
+
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph
+
+open Cslib.ForMathlib.SimpleGraph
+
+variable {V W X : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
 
 theorem eq_or_strongProd_adj {x y : V × W} :
     (x = y ∨ (G ⊠ H).Adj x y) ↔ (x.1 = y.1 ∨ G.Adj x.1 y.1) ∧ (x.2 = y.2 ∨ H.Adj x.2 y.2) := by
@@ -104,7 +114,7 @@ theorem eq_or_strongProd_adj {x y : V × W} :
   · exact h
 
 theorem eq_or_strongPow_adj {k : ℕ} {x y : Fin k → V} :
-    (x = y ∨ (G.strongPow k).Adj x y) ↔ ∀ i, x i = y i ∨ G.Adj (x i) (y i) := by
+    (x = y ∨ (strongPow G k).Adj x y) ↔ ∀ i, x i = y i ∨ G.Adj (x i) (y i) := by
   refine ⟨?_, fun h => (em (x = y)).imp id fun hxy => ⟨hxy, h⟩⟩
   rintro (rfl | ⟨-, h⟩)
   · exact fun _ => .inl rfl
@@ -125,17 +135,25 @@ private def isoOfEqOrAdj {G' : SimpleGraph X} (e : V ≃ X)
       · exact absurd (e.injective h') hadj.ne
       · exact h'
 
+end SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
+
+variable {V W : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
+
 /-- Splitting a word of length `m + n` into its first `m` and last `n` letters is an isomorphism
-`G.strongPow (m + n) ≃g G.strongPow m ⊠ G.strongPow n`. -/
+`strongPow G (m + n) ≃g strongPow G m ⊠ strongPow G n`. -/
 def strongPowAddIso (G : SimpleGraph V) (m n : ℕ) :
-    G.strongPow (m + n) ≃g G.strongPow m ⊠ G.strongPow n :=
+    strongPow G (m + n) ≃g strongPow G m ⊠ strongPow G n :=
   isoOfEqOrAdj (Fin.appendEquiv m n).symm fun x y => by
     rw [eq_or_strongPow_adj, eq_or_strongProd_adj, eq_or_strongPow_adj, eq_or_strongPow_adj,
       Fin.forall_fin_add]
     rfl
 
-/-- Words of length one are letters: `G.strongPow 1 ≃g G`. -/
-def strongPowOneIso (G : SimpleGraph V) : G.strongPow 1 ≃g G :=
+/-- Words of length one are letters: `strongPow G 1 ≃g G`. -/
+def strongPowOneIso (G : SimpleGraph V) : strongPow G 1 ≃g G :=
   isoOfEqOrAdj (Equiv.funUnique (Fin 1) V) fun x y => by
     rw [eq_or_strongPow_adj, Fin.forall_fin_one]
     rfl
@@ -157,6 +175,14 @@ theorem indepNum_mul_le_indepNum_strongProd [Finite V] [Finite W] :
   have h := hind.card_le_indepNum
   rwa [card_product, hs.card_eq, ht.card_eq] at h
 
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph
+
+open Cslib.ForMathlib.SimpleGraph
+
+variable {V : Type*} {G : SimpleGraph V}
+
 /-- The diagonal `{(v, v) | v : V}` is an independent set of size `|V|` in `G ⊠ Gᶜ`. -/
 theorem natCard_le_indepNum_strongProd_compl [Finite V] :
     Nat.card V ≤ (G ⊠ Gᶜ).indepNum := by
@@ -173,30 +199,30 @@ theorem natCard_le_indepNum_strongProd_compl [Finite V] :
   rwa [card_image_of_injective _ (fun _ _ h => (Prod.mk.inj h).1), card_univ,
     ← Nat.card_eq_fintype_card] at h
 
-theorem indepNum_strongPow_zero : (G.strongPow 0).indepNum = 1 :=
-  le_antisymm (by simpa using (G.strongPow 0).indepNum_le_natCard) one_le_indepNum
+theorem indepNum_strongPow_zero : (strongPow G 0).indepNum = 1 :=
+  le_antisymm (by simpa using (strongPow G 0).indepNum_le_natCard) one_le_indepNum
 
-theorem indepNum_strongPow_one [Finite V] : (G.strongPow 1).indepNum = G.indepNum :=
-  G.strongPowOneIso.indepNum_eq
+theorem indepNum_strongPow_one : (strongPow G 1).indepNum = G.indepNum :=
+  (strongPowOneIso G).indepNum_eq
 
 /-- The independence numbers of the strong powers are supermultiplicative. -/
 theorem indepNum_strongPow_add [Finite V] (m n : ℕ) :
-    (G.strongPow m).indepNum * (G.strongPow n).indepNum ≤ (G.strongPow (m + n)).indepNum := by
-  rw [(G.strongPowAddIso m n).indepNum_eq]
+    (strongPow G m).indepNum * (strongPow G n).indepNum ≤ (strongPow G (m + n)).indepNum := by
+  rw [(strongPowAddIso G m n).indepNum_eq]
   exact indepNum_mul_le_indepNum_strongProd
 
 theorem pow_indepNum_le_indepNum_strongPow [Finite V] (k : ℕ) :
-    G.indepNum ^ k ≤ (G.strongPow k).indepNum := by
+    G.indepNum ^ k ≤ (strongPow G k).indepNum := by
   induction k with
   | zero => rw [pow_zero, indepNum_strongPow_zero]
   | succ k ih =>
-    calc G.indepNum ^ (k + 1) = G.indepNum ^ k * (G.strongPow 1).indepNum := by
+    calc G.indepNum ^ (k + 1) = G.indepNum ^ k * (strongPow G 1).indepNum := by
           rw [pow_succ, indepNum_strongPow_one]
-      _ ≤ (G.strongPow k).indepNum * (G.strongPow 1).indepNum := Nat.mul_le_mul_right _ ih
+      _ ≤ (strongPow G k).indepNum * (strongPow G 1).indepNum := Nat.mul_le_mul_right _ ih
       _ ≤ _ := indepNum_strongPow_add k 1
 
 theorem indepNum_strongPow_le [Finite V] (k : ℕ) :
-    (G.strongPow k).indepNum ≤ Nat.card V ^ k := by
-  simpa [Nat.card_fun] using (G.strongPow k).indepNum_le_natCard
+    (strongPow G k).indepNum ≤ Nat.card V ^ k := by
+  simpa [Nat.card_fun] using (strongPow G k).indepNum_le_natCard
 
 end SimpleGraph
