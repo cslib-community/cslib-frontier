@@ -15,7 +15,6 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.Quantum
 import CslibFrontier.Foundations.Quantum.POVM.Mixture
 import CslibFrontier.Foundations.Quantum.POVM.Postprocessing
-import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Concrete Security, Perturbation Bounds, and Reuse Separations for the Quantum One-Time Pad
@@ -34,8 +33,9 @@ distinguishing attacks for key reuse and deterministic keys (building on the QOT
   predicates `Within`.
 * **Imperfect-key perturbation bounds:** if `CloseTo p (PMF.uniformOfFintype _) ε`, then
   `traceDistance (qotpEncryptChannel p ρ) (averageCiphertext ρ) ≤ ε`
-  (`traceDistance_qotpEncryptChannel_le_of_closeTo`, proved via `helstromPOVM_densityProb_sub_false`
-  and `closeTo_iff_tsum_tsub_le`), yielding `2 * ε n` concrete POVM indistinguishability
+  (`traceDistance_qotpEncryptChannel_le_of_closeTo`, proved via
+  `helstromPOVM_densityProb_sub_false`, `POVM.measureDensity_pmf_sum`, `CloseTo.bind_left`, and
+  `CloseTo.abs_toReal_sub_le`), yielding `2 * ε n` concrete POVM indistinguishability
   (`qotpEncryptChannel_indistinguishableWithin_of_closeTo`) and asymptotic recovery along negligible
   key bias (`qotpEncryptChannel_indistinguishable_of_negligible`).
 * **Two-time reuse and deterministic-key separations:**
@@ -111,7 +111,7 @@ noncomputable def qotpEncryptChannel {ι : Type*} [Fintype ι] [DecidableEq ι]
 theorem qotpEncryptChannel_def {ι : Type*} [Fintype ι] [DecidableEq ι]
     (p : PMF ((ι → Bool) × (ι → Bool))) (ρ : Op ι) :
     qotpEncryptChannel p ρ = ∑ k, (p k).toReal • encrypt k ρ := by
-  rfl
+  rw [qotpEncryptChannel]
 
 /-- `qotpEncryptChannel` preserves density matrices for every key distribution `p`. -/
 theorem isDensityMatrix_qotpEncryptChannel {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -174,47 +174,25 @@ theorem traceDistance_qotpEncryptChannel_le_of_closeTo {ι : Type*} [Fintype ι]
     (hclose : CloseTo p (PMF.uniformOfFintype ((ι → Bool) × (ι → Bool))) (ε : ℝ≥0∞))
     {ρ : Op ι} (hρ : IsDensityMatrix ρ) :
     traceDistance (qotpEncryptChannel p ρ) (averageCiphertext ρ) ≤ ε := by
-  let u := PMF.uniformOfFintype ((ι → Bool) × (ι → Bool))
-  let σ₀ := qotpEncryptChannel p ρ
-  let σ₁ := averageCiphertext ρ
-  have hσ₀ : IsDensityMatrix σ₀ := isDensityMatrix_qotpEncryptChannel p hρ
-  have hσ₁ : IsDensityMatrix σ₁ := isDensityMatrix_averageCiphertext hρ
+  let hσ₀ := isDensityMatrix_qotpEncryptChannel p hρ
+  let hσ₁ := isDensityMatrix_averageCiphertext hρ
   let hΔ := hσ₀.posSemidef.isHermitian.sub hσ₁.posSemidef.isHermitian
   let M := helstromPOVM hΔ
   rw [← helstromPOVM_densityProb_sub_false hΔ (by rw [hσ₀.trace_eq_one, hσ₁.trace_eq_one])]
-  have hM0 : M.densityProb σ₀ false =
-      ∑ k, M.densityProb ((p k).toReal • encrypt k ρ) false := by
-    rw [show σ₀ = qotpEncryptChannel p ρ from rfl, qotpEncryptChannel_def, POVM.densityProb_sum]
-  have hM1 : M.densityProb σ₁ false =
-      ∑ k, M.densityProb ((u k).toReal • encrypt k ρ) false := by
-    rw [show σ₁ = qotpEncryptChannel u ρ from (qotpEncryptChannel_uniformOfFintype_eq ρ).symm,
-      qotpEncryptChannel_def, POVM.densityProb_sum]
-  rw [hM0, hM1, ← Finset.sum_sub_distrib]
-  have hterm : ∀ k,
-      M.densityProb ((p k).toReal • encrypt k ρ) false -
-        M.densityProb ((u k).toReal • encrypt k ρ) false ≤
-        (p k - u k).toReal := fun k => by
-    rw [POVM.densityProb_smul, POVM.densityProb_smul, ← sub_mul]
-    have hdm := isDensityMatrix_encrypt hρ k
-    have hw0 : 0 ≤ M.densityProb (encrypt k ρ) false :=
-      M.densityProb_nonneg hdm.posSemidef false
-    have hw1 : M.densityProb (encrypt k ρ) false ≤ 1 := by
-      have hsum := M.sum_densityProb (encrypt k ρ)
-      rw [hdm.trace_eq_one, Complex.one_re, Fintype.sum_bool] at hsum
-      linarith [M.densityProb_nonneg hdm.posSemidef true]
-    rcases le_or_gt (u k) (p k) with hk | hk
-    · have hsub : (p k - u k).toReal = (p k).toReal - (u k).toReal := by
-        ennreal_to_real
-      rw [← hsub]
-      exact mul_le_of_le_one_right ENNReal.toReal_nonneg hw1
-    · rw [tsub_eq_zero_of_le hk.le, ENNReal.toReal_zero]
-      have hle : p k ≤ u k := hk.le
-      ennreal_to_real at hle
-      exact mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr hle) hw0
-  have hclose' : ∑ k, (p k - u k) ≤ (ε : ℝ≥0∞) := by
-    simpa only [tsum_fintype] using closeTo_iff_tsum_tsub_le.mp hclose
-  ennreal_to_real at hclose'
-  exact (Finset.sum_le_sum fun k _ => hterm k).trans hclose'
+  have h0 : M.measureDensity (qotpEncryptChannel p ρ) hσ₀ =
+      p.bind fun k => M.measureDensity (encrypt k ρ) (isDensityMatrix_encrypt hρ k) := by
+    simpa [qotpEncryptChannel] using POVM.measureDensity_pmf_sum M p _ (isDensityMatrix_encrypt hρ)
+  have h1 : M.measureDensity (averageCiphertext ρ) hσ₁ =
+      (PMF.uniformOfFintype _).bind fun k =>
+        M.measureDensity (encrypt k ρ) (isDensityMatrix_encrypt hρ k) := by
+    simpa [qotpEncryptChannel, ← qotpEncryptChannel_uniformOfFintype_eq ρ] using
+      POVM.measureDensity_pmf_sum M (PMF.uniformOfFintype _) _ (isDensityMatrix_encrypt hρ)
+  have hcloseM := ENNReal.ofReal_coe_nnreal ▸ h0 ▸ h1 ▸ hclose.bind_left
+    (fun k => M.measureDensity (encrypt k ρ) (isDensityMatrix_encrypt hρ k))
+  simpa only [PMF.toOuterMeasure_apply_singleton, POVM.measureDensity_apply,
+    ENNReal.toReal_ofReal (M.densityProb_nonneg hσ₀.posSemidef false),
+    ENNReal.toReal_ofReal (M.densityProb_nonneg hσ₁.posSemidef false)] using
+    (le_abs_self _).trans (hcloseM.abs_toReal_sub_le ε.coe_nonneg {false})
 
 /-- **Concrete biased-key secrecy:** if `CloseTo (p n) (PMF.uniformOfFintype _) (ε n)`, then
 `qotpEncryptChannel (p n)` has POVM distinguishing advantage at most `2 * ε n` between any
@@ -289,7 +267,7 @@ theorem qotpTwoTimeAvg_def {ι : Type*} [Fintype ι] [DecidableEq ι]
       ∑ k : (ι → Bool) × (ι → Bool),
         (PMF.uniformOfFintype ((ι → Bool) × (ι → Bool)) k).toReal •
           (encrypt k ρ₁ ⊗ₖ encrypt k ρ₂) := by
-  rfl
+  rw [qotpTwoTimeAvg]
 
 /-- Two-time key-reused ciphertexts remain valid density matrices. -/
 theorem isDensityMatrix_qotpTwoTimeAvg {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -437,5 +415,144 @@ theorem advantage_qotpEncryptChannel_pure_fixedKeyBasisPOVM {ι : Type*} [Fintyp
   simp [show (0 : Bool) = false from rfl]
 
 end Separations
+
+private example :
+    let k₀ : (Fin 2 → Bool) × (Fin 2 → Bool) := (0, 0)
+    let p : PMF ((Fin 2 → Bool) × (Fin 2 → Bool)) :=
+      (PMF.coin ⟨(1 / 4 : ℝ≥0), by norm_num, by norm_num⟩).bind fun b =>
+        if b then PMF.pure k₀ else PMF.uniformOfFintype _
+    let ρ₀ : Op (Fin 2) := pureState (ket (0 : Fin 2 → Bool))
+    let ρ₁ : Op (Fin 2) := pureState (ket (Pi.single (0 : Fin 2) true : Fin 2 → Bool))
+    let hdm₀ : IsDensityMatrix ρ₀ := isDensityMatrix_pureState (norm_ket _)
+    let hdm₁ : IsDensityMatrix ρ₁ := isDensityMatrix_pureState (norm_ket _)
+    traceDistance (qotpEncryptChannel p ρ₀) (averageCiphertext ρ₀) ≤ 1 / 4 ∧
+      Game.IndistinguishableWithin
+        (fun (M : ℕ → POVM Bool (Fin 2 → Bool)) n =>
+          (M n).measureDensity (qotpEncryptChannel p ρ₀)
+            (isDensityMatrix_qotpEncryptChannel _ hdm₀))
+        (fun (M : ℕ → POVM Bool (Fin 2 → Bool)) n =>
+          (M n).measureDensity (qotpEncryptChannel p ρ₁)
+            (isDensityMatrix_qotpEncryptChannel _ hdm₁))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      (2 : ℝ≥0) * (1 / 4) < 1 ∧
+      (Game.advantage
+        ((fixedKeyBasisPOVM k₀ (0 : Fin 2)).measureDensity (qotpEncryptChannel p ρ₀)
+          (isDensityMatrix_qotpEncryptChannel _ hdm₀))
+        ((fixedKeyBasisPOVM k₀ (0 : Fin 2)).measureDensity (qotpEncryptChannel p ρ₁)
+          (isDensityMatrix_qotpEncryptChannel _ hdm₁)) : ℝ) = 1 / 4 ∧
+      ¬ Game.IndistinguishableWithin
+        (fun (M : ℕ → POVM Bool (Fin 2 → Bool)) n =>
+          (M n).measureDensity (qotpEncryptChannel p ρ₀)
+            (isDensityMatrix_qotpEncryptChannel _ hdm₀))
+        (fun (M : ℕ → POVM Bool (Fin 2 → Bool)) n =>
+          (M n).measureDensity (qotpEncryptChannel p ρ₁)
+            (isDensityMatrix_qotpEncryptChannel _ hdm₁))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 8 : ℝ≥0)) := by
+  intro k₀ p ρ₀ ρ₁ hdm₀ hdm₁
+  have hp_coin : CloseTo (PMF.coin ⟨(1 / 4 : ℝ≥0), by norm_num, by norm_num⟩) (PMF.pure false)
+      (1 / 4 : ℝ≥0) := CloseTo.of_one_sub_mul_le fun b => by
+    cases b
+    · suffices (1 : ℝ≥0∞) ≤ ENNReal.ofReal (1 - 4⁻¹) + 4⁻¹ by
+        simpa [PMF.coin_apply, PMF.pure_apply] using this
+      rw [show (4⁻¹ : ℝ≥0∞) = ENNReal.ofReal (4⁻¹ : ℝ) by
+          rw [show (4⁻¹ : ℝ≥0∞) = ((4⁻¹ : ℝ≥0) : ℝ≥0∞) by push_cast; rfl,
+            ← ENNReal.ofReal_coe_nnreal]; push_cast; rfl,
+        ← ENNReal.ofReal_add (by norm_num) (by norm_num), ← ENNReal.ofReal_one]
+      exact ENNReal.ofReal_le_ofReal (by norm_num)
+    · simp [PMF.coin_apply, PMF.pure_apply]
+  have hp : CloseTo p (PMF.uniformOfFintype ((Fin 2 → Bool) × (Fin 2 → Bool))) (1 / 4 : ℝ≥0) := by
+    simpa [p] using hp_coin.bind_left fun b => if b then PMF.pure k₀ else PMF.uniformOfFintype _
+  have hdec (ρ : Op (Fin 2)) : qotpEncryptChannel p ρ =
+      (1 / 4 : ℝ) • encrypt k₀ ρ + (3 / 4 : ℝ) • averageCiphertext ρ := by
+    have hpr (k) : (p k).toReal = (if k = k₀ then 1 / 4 else 0) +
+        (3 / 4 : ℝ) * (PMF.uniformOfFintype ((Fin 2 → Bool) × (Fin 2 → Bool)) k).toReal := by
+      simp only [p, PMF.bind_apply, tsum_fintype, Fintype.sum_bool, PMF.coin_apply, ite_true,
+        Bool.false_eq_true, ite_false, PMF.pure_apply, mul_ite, mul_one, mul_zero,
+        ENNReal.ofReal_coe_nnreal, show (1 : ℝ) - (1 / 4 : ℝ≥0) = ((3 / 4 : ℝ≥0) : ℝ) by norm_num]
+      rw [ENNReal.toReal_add (by split_ifs <;> simp) (ENNReal.mul_ne_top ENNReal.coe_ne_top
+        (PMF.apply_ne_top _ _)), ENNReal.toReal_mul]; by_cases hk : k = k₀ <;> simp [hk]
+    simp_rw [qotpEncryptChannel_def, hpr, add_smul, Finset.sum_add_distrib, ite_smul, zero_smul,
+      Finset.sum_ite_eq', Finset.mem_univ, ite_true, ← smul_smul, ← Finset.smul_sum,
+      ← qotpEncryptChannel_def, qotpEncryptChannel_uniformOfFintype_eq]
+  have hsum (y : Fin 2 → Bool) : (fixedKeyBasisPOVM k₀ (0 : Fin 2)).densityProb
+      (qotpEncryptChannel p (pureState (ket y))) true = if y 0 = false then 5 / 8 else 3 / 8 := by
+    have h1 : (fixedKeyBasisPOVM k₀ (0 : Fin 2)).densityProb (1 : Op (Fin 2)) true = 2 := by
+      rw [fixedKeyBasisPOVM, POVM.densityProb_basis_map, Finset.sum_filter]
+      simpa [k₀, show (0 : Bool) = false from rfl] using congrArg (Nat.cast (R := ℝ)) (by decide :
+        (Finset.univ.filter fun z : Fin 2 → Bool => z 0 = false).card = 2)
+    rw [hdec, ← qotpEncryptChannel_pure, POVM.densityProb_add, POVM.densityProb_smul,
+      POVM.densityProb_smul, densityProb_fixedKeyBasisPOVM_qotpEncryptChannel_pure,
+      averageCiphertext_eq (isDensityMatrix_pureState (norm_ket y)), show (2 ^ Fintype.card
+        (Fin 2) : ℂ)⁻¹ • (1 : Op (Fin 2)) = (1 / 4 : ℝ) • (1 : Op (Fin 2)) by
+        rw [Fintype.card_fin, ← Complex.coe_smul]; congr 1; norm_num, POVM.densityProb_smul, h1]
+    cases hy : y 0 <;> simp <;> norm_num
+  have hadv : (Game.advantage ((fixedKeyBasisPOVM k₀ (0 : Fin 2)).measureDensity
+      (qotpEncryptChannel p ρ₀) (isDensityMatrix_qotpEncryptChannel _ hdm₀))
+      ((fixedKeyBasisPOVM k₀ (0 : Fin 2)).measureDensity (qotpEncryptChannel p ρ₁)
+        (isDensityMatrix_qotpEncryptChannel _ hdm₁)) : ℝ) = 1 / 4 := by
+    dsimp only [ρ₀, ρ₁]; rw [Game.coe_advantage_measureDensity_eq, hsum, hsum]
+    simp [show (0 : Bool) = false from rfl]; norm_num
+  exact ⟨by simpa using traceDistance_qotpEncryptChannel_le_of_closeTo hp hdm₀,
+    (qotpEncryptChannel_indistinguishableWithin_of_closeTo (ι := fun _ => Fin 2) (fun _ => p)
+      (fun _ => 1 / 4) (fun _ => hp) (fun _ => ρ₀) (fun _ => ρ₁) (fun _ => hdm₀)
+      (fun _ => hdm₁) (fun _ (_ : Unit) _ => True)).mono (fun _ _ => by norm_num),
+    by norm_num, hadv, Game.IndistinguishableWithin.not_of_lt 0 ()
+      (fun _ => fixedKeyBasisPOVM k₀ 0) trivial (by rw [← NNReal.coe_lt_coe, hadv]; norm_num)⟩
+
+private example :
+    let Φ : Matrix ((Fin 1 → Bool) × (Fin 1 → Bool)) ((Fin 1 → Bool) × (Fin 1 → Bool)) ℂ :=
+      pureState (maxEntangled (Fin 1 → Bool))
+    let Ψ := encryptWith (fun _ : Fin 1 => true, fun _ => false) Φ
+    let hΦ : IsDensityMatrix Φ := isDensityMatrix_pureState norm_maxEntangled
+    let hΨ : IsDensityMatrix Ψ := isDensityMatrix_encryptWith hΦ _
+    partialTraceLeft Φ = partialTraceLeft Ψ ∧
+      Game.IndistinguishableWithin
+        (fun (M : ℕ → POVM Bool ((Fin 1 → Bool) × (Fin 1 → Bool))) n =>
+          (M n).measureDensity (averageCiphertextWith Φ)
+            (isDensityMatrix_averageCiphertextWith hΦ))
+        (fun (M : ℕ → POVM Bool ((Fin 1 → Bool) × (Fin 1 → Bool))) n =>
+          (M n).measureDensity (averageCiphertextWith Ψ)
+            (isDensityMatrix_averageCiphertextWith hΨ))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun (M : ℕ → POVM Bool ((Fin 1 → Bool) × (Fin 1 → Bool))) n =>
+          (M n).measureDensity Φ hΦ)
+        (fun (M : ℕ → POVM Bool ((Fin 1 → Bool) × (Fin 1 → Bool))) n =>
+          (M n).measureDensity Ψ hΨ)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  intro Φ Ψ hΦ hΨ
+  have htr : partialTraceLeft Φ = partialTraceLeft Ψ := by
+    simp only [Ψ, encryptWith_def]; exact (partialTraceLeft_conj_unitary
+      (pauliString_mem_unitaryGroup _ _) Φ).symm
+  have hprobΦ : (twoTimeReusePOVM (0 : Fin 1)).densityProb Φ true = 1 := by
+    rw [twoTimeReusePOVM, POVM.densityProb_basis_map, Finset.sum_filter]
+    have he (z : (Fin 1 → Bool) × (Fin 1 → Bool)) : (if decide (z.1 0 = z.2 0) = true then
+        (Φ z z).re else 0) = if z.1 = z.2 then (1 / 2 : ℝ) else 0 := by
+      rw [show Φ = pureState (maxEntangled (Fin 1 → Bool)) from rfl, pureState_apply,
+        maxEntangled_apply, show Fintype.card (Fin 1 → Bool) = 2 by decide]
+      by_cases hz : z.1 = z.2
+      · simp only [hz, ite_true, decide_true, Complex.star_def, Complex.conj_ofReal]
+        rw [← Complex.ofReal_mul, Complex.ofReal_re, ← mul_inv, Real.mul_self_sqrt (by norm_num)]
+        norm_num
+      · simp [hz]
+    simp_rw [he, Finset.sum_ite]; simp [(by decide :
+      (Finset.univ.filter fun z : (Fin 1 → Bool) × (Fin 1 → Bool) => z.1 = z.2).card = 2)]
+  have hprobΨ : (twoTimeReusePOVM (0 : Fin 1)).densityProb Ψ true = 0 := by
+    rw [twoTimeReusePOVM, POVM.densityProb_basis_map, Finset.sum_filter]
+    refine Finset.sum_eq_zero fun z _ => ?_
+    by_cases hz : z.1 0 = z.2 0
+    · have hne : z.1 + (fun _ => true) ≠ z.2 := fun h => by have := congrFun h 0; simp [hz] at this
+      simp only [Ψ, encryptWith_def, Matrix.mul_apply, conjTranspose_kronecker, conjTranspose_one,
+        kroneckerMap_apply, conjTranspose_pauliString_apply, pauliString_apply,
+        Fintype.sum_prod_type, Matrix.one_apply, ite_mul, zero_mul, mul_ite, mul_zero, mul_one,
+        Finset.sum_ite_eq', Finset.sum_ite_eq, Finset.mem_univ, ite_true,
+        show Φ = pureState (maxEntangled (Fin 1 → Bool)) from rfl, pureState_apply,
+        maxEntangled_apply, ite_eq_right fun h => absurd h hne]
+      simp
+    · simp [hz]
+  refine ⟨htr, qotpWith_indistinguishableWithin (fun _ => Φ) (fun _ => Ψ) (fun _ => hΦ)
+      (fun _ => hΨ) (fun _ => htr) (fun _ (_ : Unit) _ => True),
+    Game.IndistinguishableWithin.not_of_lt 0 () (fun _ => twoTimeReusePOVM (0 : Fin 1)) trivial
+      (by rw [← NNReal.coe_lt_coe, Game.coe_advantage_measureDensity_eq, hprobΦ, hprobΨ]; norm_num)⟩
 
 end Cslib.Crypto.Protocols.Quantum.OneTimePad
