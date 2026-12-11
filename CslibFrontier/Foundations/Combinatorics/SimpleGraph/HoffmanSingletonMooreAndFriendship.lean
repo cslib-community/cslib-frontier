@@ -174,12 +174,13 @@ degree at most `k` and radius at most `d`. -/
 @[expose] def mooreBound (k d : ℕ) : ℕ :=
   1 + k * ∑ i ∈ Finset.range d, (k - 1) ^ i
 
-/-- At diameter `d = 2` and `1 ≤ k`, the Moore bound equals `k ^ 2 + 1`. -/
-@[simp] theorem mooreBound_two {k : ℕ} (hk : 1 ≤ k) : mooreBound k 2 = k ^ 2 + 1 := by
+/-- At diameter `d = 2`, the Moore bound equals `k ^ 2 + 1`. -/
+@[simp] theorem mooreBound_two (k : ℕ) : mooreBound k 2 = k ^ 2 + 1 := by
   unfold mooreBound
   rw [Finset.sum_range_succ, Finset.sum_range_one, pow_zero, pow_one]
-  zify [hk]
-  ring
+  cases k with
+  | zero => decide
+  | succ k => simp only [Nat.add_sub_cancel]; ring
 
 private def nonBacktrackDarts {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (r : V) : ℕ → Finset (V × V)
@@ -295,13 +296,13 @@ theorem card_le_mooreBound_of_forall_edist_le {V : Type u} [Fintype V]
         exact Finset.card_image_le.trans (card_nonBacktrackDarts_le G r hdeg i)
     _ = mooreBound k d := by rw [mooreBound, Finset.mul_sum]
 
-/-- **Diameter-`2` Moore bound:** if `1 ≤ k`, every vertex has degree at most `k`, and every vertex
+/-- **Diameter-`2` Moore bound:** if every vertex has degree at most `k`, and every vertex
 lies within distance `2` of `r`, then `Fintype.card V ≤ k ^ 2 + 1`. -/
 theorem card_le_sq_add_one_of_forall_edist_le_two {V : Type u} [Fintype V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] {k : ℕ} (hk : 1 ≤ k) (r : V)
+    (G : SimpleGraph V) [DecidableRel G.Adj] {k : ℕ} (r : V)
     (hdeg : ∀ v : V, G.degree v ≤ k) (hdist : ∀ v : V, G.edist r v ≤ 2) :
     Fintype.card V ≤ k ^ 2 + 1 :=
-  (card_le_mooreBound_of_forall_edist_le G r hdeg hdist).trans_eq (mooreBound_two hk)
+  (card_le_mooreBound_of_forall_edist_le G r hdeg hdist).trans_eq (mooreBound_two k)
 
 private def ofNatOdd (d m : ℕ) : Fin (2 * d + 1) :=
   ⟨m % (2 * d + 1), Nat.mod_lt m (by omega)⟩
@@ -1611,12 +1612,12 @@ private theorem srg_krein_poly_nonneg {V : Type u} [Fintype V]
   exact hid ▸ hscale
 
 /-- **Tier 2 — Scott's (1973) Krein inequalities via pure-`ℚ` Bose–Mesner cubic SOS:** when
-`srgDiscriminant k lam mu = d ^ 2` (`1 ≤ d`), both Krein bounds hold for the restricted integer
+`srgDiscriminant k lam mu = d ^ 2`, both Krein bounds hold for the restricted integer
 eigenvalues `r = (λ - μ + d) / 2` and `s = (λ - μ - d) / 2`. -/
 theorem IsStronglyRegular.scott_krein_bounds
     {V : Type u} [Fintype V] {G : SimpleGraph V} [DecidableRel G.Adj] {v k lam mu d : ℕ}
     (hG : IsStronglyRegular G v k lam mu) (hk : 1 ≤ k) (hkv : k + 1 < v) (hmu : 1 ≤ mu)
-    (hd : 1 ≤ d) (hsq : (d : ℤ) ^ 2 = srgDiscriminant k lam mu) :
+    (hsq : (d : ℤ) ^ 2 = srgDiscriminant k lam mu) :
     let r : ℤ := ((lam : ℤ) - (mu : ℤ) + (d : ℤ)) / 2
     let s : ℤ := ((lam : ℤ) - (mu : ℤ) - (d : ℤ)) / 2
     2 * r = (lam : ℤ) - (mu : ℤ) + (d : ℤ) ∧
@@ -1670,7 +1671,14 @@ theorem IsStronglyRegular.scott_krein_bounds
       zify [hlam_lt, show k + 1 ≤ v by omega] at hr'
       linear_combination hr'
     linear_combination -(k : ℤ) * hrs_sum + hrs_prod + hr_int
-  have hd1_int : (1 : ℤ) ≤ (d : ℤ) := by exact_mod_cast hd
+  have hd1_int : (1 : ℤ) ≤ (d : ℤ) := by
+    have hΔ_pos : 1 ≤ srgDiscriminant k lam mu :=
+      (hG.rationality_and_multiplicity_integrality hk hkv hmu).1
+    by_contra hd0
+    have hd_eq0 : (d : ℤ) = 0 := by omega
+    rw [hd_eq0] at hsq
+    norm_num at hsq
+    omega
   have hk1_int : (1 : ℤ) ≤ (k : ℤ) := by exact_mod_cast hk
   have hmu1_int : (1 : ℤ) ≤ (mu : ℤ) := by exact_mod_cast hmu
   have hkv_int : (k : ℤ) + 1 < (v : ℤ) := by exact_mod_cast hkv
@@ -2227,7 +2235,6 @@ theorem not_exists_isStronglyRegular_obstruction_witnesses :
       ¬ IsStronglyRegular H 28 9 0 4 := by
     intro W _ H _ hH
     have hk := hH.scott_krein_bounds (by decide) (by decide) (by decide) (d := 6) (by decide)
-      (by decide)
     norm_num at hk
   refine ⟨?_, ?_, h28_9 V G, ?_, ?_, ?_⟩
   · intro hG
@@ -2283,12 +2290,15 @@ instance instDecidableRelPaleySRGGraphAdj (F : Type u) [Field F] [Fintype F] [De
     (hq : Fintype.card F % 4 = 1) : DecidableRel (paleySRGGraph F hq).Adj :=
   fun u w => inferInstanceAs (Decidable (u ≠ w ∧ ∃ r : F, r ≠ 0 ∧ r ^ 2 = w - u))
 
-/-- Every Paley graph on a finite field `F` of size `q ≥ 5` with `q % 4 = 1` is strongly regular
-with conference parameters `(q, (q - 1) / 2, (q - 5) / 4, (q - 1) / 4)`. -/
+/-- Every Paley graph on a finite field `F` with `|F| % 4 = 1` (automatically `|F| ≥ 5`) is
+strongly regular with conference parameters `(q, (q - 1) / 2, (q - 5) / 4, (q - 1) / 4)`. -/
 theorem isStronglyRegular_paleySRGGraph (F : Type u) [Field F] [Fintype F] [DecidableEq F]
-    (hq : Fintype.card F % 4 = 1) (hq5 : 5 ≤ Fintype.card F) :
+    (hq : Fintype.card F % 4 = 1) :
     IsStronglyRegular (paleySRGGraph F hq) (Fintype.card F)
       ((Fintype.card F - 1) / 2) ((Fintype.card F - 5) / 4) ((Fintype.card F - 1) / 4) := by
+  have hq5 : 5 ≤ Fintype.card F := by
+    have h1 : 1 < Fintype.card F := Fintype.one_lt_card
+    omega
   have hchar2 : ringChar F ≠ 2 := fun hc => by
     have heven := FiniteField.even_card_of_char_two hc
     omega

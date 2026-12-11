@@ -361,7 +361,7 @@ theorem nodes_correct {n U N m : ℕ} (hn : 1 ≤ n) {Q : Finset ℕ} (hQ : Cand
     split_ifs with he
     · simp [not_hasSol_of_empty he]
     obtain ⟨hM1, hMm⟩ := modulus_bounds (nonempty_of_le_card_sq hQ.card hn) hQ.prime hQ.le
-      r₁.bdd r₂.bdd r₃.bdd
+      (labelBits U) T₁ T₂ T₃
     have hheavy := card_heavy_modulus_le hQ.prime hQ.card hn r₁.bdd r₂.bdd r₃.bdd
     generalize modulus Q (labelBits U) T₁ T₂ T₃ = M at hM1 hMm hheavy ⊢
     -- the node itself treats the light elements, and its three children the heavy ones

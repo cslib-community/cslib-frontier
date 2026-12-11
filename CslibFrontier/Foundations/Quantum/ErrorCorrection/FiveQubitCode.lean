@@ -438,13 +438,13 @@ private theorem liftOp_eq_sum_hermPauliN {n : ℕ} (S : Finset (Fin n))
   refine Finset.sum_congr rfl fun α _ => ?_
   rw [liftOp_smul, liftOp_subPauli, smul_smul]
 
-/-- **Pauli vanishing criterion for distance**: if every nontrivial `n`-qubit Hermitian Pauli of
-weight `< d` satisfies `P * E * P = 0`, then `P` has distance `d`. -/
+/-- **Pauli vanishing criterion for distance**: if `2 ≤ codeDim P` and every nontrivial `n`-qubit
+Hermitian Pauli of weight `< d` satisfies `P * E * P = 0`, then `P` has distance `d`. -/
 theorem hasDistance_of_hermPauliN_sandwich_eq_zero {n d : ℕ} {P : QuditOp n 2}
-    (hP : IsCodeProjector P)
+    (hP : IsCodeProjector P) (hdim : 2 ≤ codeDim P)
     (hvan : ∀ σ : Fin n → Fin 2 × Fin 2, σ ≠ 0 → errorWeight σ < d → P * hermPauliN n σ * P = 0) :
     HasDistance P d := by
-  intro S hS O hO
+  refine ⟨hdim, fun S hS O hO => ?_⟩
   obtain ⟨A, rfl⟩ := hO
   obtain ⟨c, hA⟩ := liftOp_eq_sum_hermPauliN S A
   refine ⟨c 0, ?_⟩
@@ -472,13 +472,14 @@ theorem hasDistance_of_hermPauliN_sandwich_eq_zero {n d : ℕ} {P : QuditOp n 2}
     rw [Matrix.mul_smul, Matrix.smul_mul, hvan _ hext_ne hwt, smul_zero]
   · intro h0; exact absurd (Finset.mem_univ _) h0
 
-/-- **Pauli vanishing criterion for non-degeneracy**: if every nontrivial Hermitian Pauli of weight
-`< d` satisfies `P * E * P = 0` and `1 ≤ d`, then `P` is non-degenerate of distance `d`. -/
+/-- **Pauli vanishing criterion for non-degeneracy**: if `2 ≤ codeDim P`, `1 ≤ d`, and every
+nontrivial Hermitian Pauli of weight `< d` satisfies `P * E * P = 0`, then `P` is non-degenerate of
+distance `d`. -/
 theorem isNonDegenerate_of_hermPauliN_sandwich_eq_zero {n d : ℕ} {P : QuditOp n 2}
-    (hP : IsCodeProjector P) (hd1 : 1 ≤ d)
+    (hP : IsCodeProjector P) (hdim : 2 ≤ codeDim P) (hd1 : 1 ≤ d)
     (hvan : ∀ σ : Fin n → Fin 2 × Fin 2, σ ≠ 0 → errorWeight σ < d → P * hermPauliN n σ * P = 0) :
     IsNonDegenerate P d := by
-  refine isNonDegenerate_of_orthogonal (hasDistance_of_hermPauliN_sandwich_eq_zero hP hvan) ?_
+  refine isNonDegenerate_of_orthogonal (hasDistance_of_hermPauliN_sandwich_eq_zero hP hdim hvan) ?_
   intro σ τ hσ hτ
   by_cases hστ : σ = τ
   · subst hστ
@@ -939,11 +940,11 @@ private theorem fiveQubitProjector_hermPauliN_vanish (σ : Fin 5 → Fin 2 × Fi
 
 theorem fiveQubitProjector_hasDistance : HasDistance fiveQubitProjector 3 :=
   hasDistance_of_hermPauliN_sandwich_eq_zero fiveQubitProjector_isCodeProjector
-    fiveQubitProjector_hermPauliN_vanish
+    (by rw [fiveQubitProjector_codeDim]) fiveQubitProjector_hermPauliN_vanish
 
 theorem fiveQubitProjector_isNonDegenerate : IsNonDegenerate fiveQubitProjector 3 :=
-  isNonDegenerate_of_hermPauliN_sandwich_eq_zero fiveQubitProjector_isCodeProjector (by omega)
-    fiveQubitProjector_hermPauliN_vanish
+  isNonDegenerate_of_hermPauliN_sandwich_eq_zero fiveQubitProjector_isCodeProjector
+    (by rw [fiveQubitProjector_codeDim]) (by omega) fiveQubitProjector_hermPauliN_vanish
 
 /-- The `[[5, 1, 3]]` code saturates `quantum_singleton_bound` with equality. -/
 theorem fiveQubitProjector_saturates_singleton :
@@ -1033,7 +1034,10 @@ private theorem fourQubitProjector_ne_zero : fourQubitProjector ≠ 0 :=
     (by rw [fourQubitProjector_codeDim]; omega)
 
 theorem fourQubitProjector_hasDistance : HasDistance fourQubitProjector 2 := by
-  refine hasDistance_of_hermPauliN_sandwich_eq_zero fourQubitProjector_isCodeProjector ?_
+  have hdim : 2 ≤ codeDim fourQubitProjector := by
+    rw [fourQubitProjector_codeDim]
+    omega
+  refine hasDistance_of_hermPauliN_sandwich_eq_zero fourQubitProjector_isCodeProjector hdim ?_
   intro σ hσ hwt
   obtain ⟨i, p, hp, rfl⟩ := exists_update_of_errorWeight_lt_two hσ hwt
   obtain ⟨k, hk⟩ := fourQubitGens_anticomm_wt1 i p hp
@@ -1180,11 +1184,11 @@ private theorem steaneProjector_hermPauliN_vanish (σ : Fin 7 → Fin 2 × Fin 2
 
 theorem steaneProjector_hasDistance : HasDistance steaneProjector 3 :=
   hasDistance_of_hermPauliN_sandwich_eq_zero steaneProjector_isCodeProjector
-    steaneProjector_hermPauliN_vanish
+    (by rw [steaneProjector_codeDim]) steaneProjector_hermPauliN_vanish
 
 theorem steaneProjector_isNonDegenerate : IsNonDegenerate steaneProjector 3 :=
-  isNonDegenerate_of_hermPauliN_sandwich_eq_zero steaneProjector_isCodeProjector (by omega)
-    steaneProjector_hermPauliN_vanish
+  isNonDegenerate_of_hermPauliN_sandwich_eq_zero steaneProjector_isCodeProjector
+    (by rw [steaneProjector_codeDim]) (by omega) steaneProjector_hermPauliN_vanish
 
 /-- Non-vacuity on a non-perfect CSS code: `[[7, 1, 3]]` satisfies both the Quantum Singleton bound
 (`2 < 2^(7 - 4) = 8`) and the non-degenerate Quantum Hamming bound (`2 * 22 = 44 < 2^7 = 128`)
