@@ -3655,6 +3655,7 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.UnitSum
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Incidence
 public import CslibFrontier.Crypto.Computational.MerkleDamgard.Multicollision
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.Recursion
+public import CslibFrontier.Languages.Electrical.LadderTermination
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Hamiltonian
 public import CslibFrontier.Probability.Coding.SetSeparator
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.RandomTarget
@@ -6136,6 +6137,7 @@ public import CslibFrontier.Foundations.Analysis.Lattice.Covolume
 public import CslibFrontier.GameTheory.Strategic.Universality.Realize
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Restriction
 public import CslibFrontier.Foundations.Combinatorics.PermutationPattern.ColumnPattern
+public import CslibFrontier.Languages.Electrical.PhasorCircuit
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Slow
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.TraceSteps
 public import CslibFrontier.Crypto.Computational.RLWE.BFV.Basic
@@ -7902,6 +7904,7 @@ public import CslibFrontier.Logics.SecondOrder.Encoding
 public import CslibFrontier.Algorithms.WordRAM.OrthogonalVectors.SplitZetaPartialMatch.TernaryYates
 public import CslibFrontier.GameTheory.Reputation.WhitewashingWelfare
 public import CslibFrontier.Algorithms.Lean.AhoCorasick.Basic
+public import CslibFrontier.Languages.Electrical.LosslessTwoPort
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.AdaptiveEve
 public import CslibFrontier.Foundations.RingTheory.NoetherNormalizationCohenSeidenbergAndLaskerNoether
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth
