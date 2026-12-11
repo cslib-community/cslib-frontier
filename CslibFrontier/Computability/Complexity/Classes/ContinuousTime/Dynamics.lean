@@ -8,16 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Analysis.ODE.Hurwitz
+public import Mathlib.Analysis.Calculus.ContDiff.Defs
 public import Mathlib.Analysis.Calculus.FDeriv.Basic
-public import Mathlib.Analysis.Calculus.Deriv.Basic
-public import Mathlib.Analysis.Complex.Basic
-public import Mathlib.Analysis.Complex.Exponential
+public import Mathlib.Analysis.ODE.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-public import Mathlib.LinearAlgebra.Matrix.Charpoly.Basic
-public import Mathlib.LinearAlgebra.Matrix.ToLin
 public import Mathlib.Topology.MetricSpace.Pseudo.Defs
 import Mathlib.Analysis.Complex.Polynomial.Basic
-import Mathlib.LinearAlgebra.Matrix.Charpoly.Eigs
+import Mathlib.Analysis.ODE.ExistUnique
 
 /-!
 # Continuous-time ODE dynamics, halting time, and Jacobian characteristic time
@@ -25,40 +23,39 @@ import Mathlib.LinearAlgebra.Matrix.Charpoly.Eigs
 This module formalizes the dynamical-systems layer of the continuous-time computation model in
 [Ben-Hur, Siegelmann, and Fishman, §4][BenHurSiegelmannFishman2002]:
 
-* Autonomous ODE trajectories `IsODETrajectory` via `HasDerivAt` on `[0, ∞)` and exact positive
-  time-rescaling (`IsODETrajectory.rescale`).
+* Forward solutions of autonomous ODEs using Mathlib's
+  `IsIntegralCurveOn γ (fun _ => F) (Set.Ici 0)`
+  (matching `CslibFrontier.Foundations.Analysis.ODE.Autonomous`), with uniqueness on `[0, ∞)` for
+  `C¹` vector fields (`eqOn_Ici_of_contDiff`).
 * Forward-invariant attracting regions (`IsForwardInvariant`), exponential convergence
-  (`ConvergesExponentially`, `AttractsExponentiallyOn`), and precision neighborhoods
-  `Metric.closedBall xStar ε`.
+  (`ConvergesExponentially`), and full-dimensional attracting basins (`AttractsExponentiallyOn`,
+  requiring `R ∈ nhds xStar` to exclude lower-dimensional curves into unstable equilibria).
 * Halting time `haltingTime γ H`, defined as the infimum of nonnegative times after which `γ`
   stays inside the halting region `H`. Whenever `γ` converges exponentially to `xStar` and
   `0 < ε`, the admissible set is provably nonempty
   (`nonempty_entersAndStays_of_convergesExponentially`), attained when `H` is closed
   (`entersAndStays_haltingTime_of_closed`), and scales inversely under constant time rescaling
   (`haltingTime_rescale`).
-* The Jacobian matrix `jacobianMatrix F x` obtained from `fderiv ℝ F x`, Hurwitz stability
-  `IsHurwitzStable` (every complex eigenvalue has strictly negative real part, with `0 < d`
-  guarding against empty state spaces), dominant spectral decay rate `spectralDecayRate`, and
-  characteristic time `characteristicTime J hH = (spectralDecayRate J hH.1)⁻¹ > 0`.
+* The Jacobian matrix `jacobianMatrix F x` obtained from `fderiv ℝ F x`, reusing `Matrix.IsHurwitz`
+  from `CslibFrontier.Foundations.Analysis.ODE.Hurwitz`, dominant spectral decay rate
+  `spectralDecayRate`, and characteristic time
+  `characteristicTime J hd hH = (spectralDecayRate J hd)⁻¹ > 0`.
 
 ## Main definitions
 
-* `Cslib.Complexity.ContinuousTime.IsODETrajectory`,
-  `Cslib.Complexity.ContinuousTime.IsForwardInvariant`,
+* `Cslib.Complexity.ContinuousTime.IsForwardInvariant`,
   `Cslib.Complexity.ContinuousTime.ConvergesExponentially`,
   `Cslib.Complexity.ContinuousTime.AttractsExponentiallyOn`.
 * `Cslib.Complexity.ContinuousTime.EntersAndStays`,
   `Cslib.Complexity.ContinuousTime.haltingTime`.
 * `Cslib.Complexity.ContinuousTime.jacobianMatrix`,
-  `Cslib.Complexity.ContinuousTime.IsHurwitzStable`,
   `Cslib.Complexity.ContinuousTime.spectralDecayRate`,
   `Cslib.Complexity.ContinuousTime.characteristicTime`.
 
 ## Main results
 
-* `Cslib.Complexity.ContinuousTime.IsODETrajectory.rescale`,
-  `Cslib.Complexity.ContinuousTime.AttractsExponentiallyOn.rescale`: positive scalar time rescaling
-  of autonomous ODEs and attracting regions.
+* `Cslib.Complexity.ContinuousTime.eqOn_Ici_of_contDiff`: uniqueness on `[0, ∞)` of integral curves
+  of a `C¹` autonomous vector field.
 * `Cslib.Complexity.ContinuousTime.nonempty_entersAndStays_of_convergesExponentially`,
   `Cslib.Complexity.ContinuousTime.entersAndStays_haltingTime_of_closed`,
   `Cslib.Complexity.ContinuousTime.haltingTime_rescale`: existence, attainment, and rescaling of
@@ -66,8 +63,9 @@ This module formalizes the dynamical-systems layer of the continuous-time comput
 * `Cslib.Complexity.ContinuousTime.characteristicTime_pos`,
   `Cslib.Complexity.ContinuousTime.characteristicTime_smul`: positivity and inverse scaling of the
   Jacobian characteristic time.
-* `Cslib.Complexity.ContinuousTime.characteristicTime_diagonal`: exact characteristic time for
-  diagonal Jacobians.
+* `Cslib.Complexity.ContinuousTime.spectralDecayRate_diagonal`,
+  `Cslib.Complexity.ContinuousTime.characteristicTime_fin_one`: exact spectral decay rate for
+  diagonal Jacobians and characteristic time of a 1×1 matrix.
 
 ## References
 
@@ -79,98 +77,81 @@ public section
 
 namespace Cslib.Complexity.ContinuousTime
 
-/-! ### Autonomous ODE trajectories and forward-invariant attracting regions -/
+/-! ### Forward integral curves and forward-invariant attracting basins -/
 
-/-- A trajectory `γ : ℝ → (Fin d → ℝ)` solves the autonomous initial value problem
-`γ'(t) = F (γ t)` for all `t ≥ 0` with initial state `γ 0 = x₀`. -/
-structure IsODETrajectory {d : ℕ} (F : (Fin d → ℝ) → (Fin d → ℝ))
-    (x₀ : Fin d → ℝ) (γ : ℝ → (Fin d → ℝ)) : Prop where
-  /-- Initial condition at `t = 0`. -/
-  init : γ 0 = x₀
-  /-- Differential equation `dγ/dt = F(γ(t))` on `[0, ∞)`. -/
-  deriv : ∀ t : ℝ, 0 ≤ t → HasDerivAt γ (F (γ t)) t
+/-- Uniqueness on `[0, ∞)` for forward integral curves of a `C¹` autonomous vector field on
+`Fin d → ℝ`. -/
+theorem eqOn_Ici_of_contDiff {d : ℕ} {F : (Fin d → ℝ) → (Fin d → ℝ)} (hF : ContDiff ℝ 1 F)
+    {γ₁ γ₂ : ℝ → (Fin d → ℝ)}
+    (hγ₁ : IsIntegralCurveOn γ₁ (fun _ => F) (Set.Ici 0))
+    (hγ₂ : IsIntegralCurveOn γ₂ (fun _ => F) (Set.Ici 0))
+    (h0 : γ₁ 0 = γ₂ 0) : Set.EqOn γ₁ γ₂ (Set.Ici 0) := by
+  intro t ht
+  have hc₁ : ContinuousOn γ₁ (Set.Icc 0 t) := hγ₁.continuousOn.mono Set.Icc_subset_Ici_self
+  have hc₂ : ContinuousOn γ₂ (Set.Icc 0 t) := hγ₂.continuousOn.mono Set.Icc_subset_Ici_self
+  obtain ⟨R₁, hR₁⟩ := isCompact_Icc.exists_bound_of_continuousOn hc₁
+  obtain ⟨R₂, hR₂⟩ := isCompact_Icc.exists_bound_of_continuousOn hc₂
+  set R : ℝ := max (max R₁ R₂) 0
+  have hmem₁ : ∀ s ∈ Set.Ico 0 t, γ₁ s ∈ Metric.closedBall (0 : Fin d → ℝ) R := fun s hs => by
+    rw [Metric.mem_closedBall, dist_zero_right]
+    exact (hR₁ s (Set.Ico_subset_Icc_self hs)).trans ((le_max_left R₁ R₂).trans (le_max_left _ 0))
+  have hmem₂ : ∀ s ∈ Set.Ico 0 t, γ₂ s ∈ Metric.closedBall (0 : Fin d → ℝ) R := fun s hs => by
+    rw [Metric.mem_closedBall, dist_zero_right]
+    exact (hR₂ s (Set.Ico_subset_Icc_self hs)).trans ((le_max_right R₁ R₂).trans (le_max_left _ 0))
+  obtain ⟨K, hK⟩ := hF.contDiffOn.exists_lipschitzOnWith one_ne_zero
+    (convex_closedBall (0 : Fin d → ℝ) R) (isCompact_closedBall (0 : Fin d → ℝ) R)
+  exact ODE_solution_unique_of_mem_Icc_right (s := fun _ => Metric.closedBall 0 R)
+    (fun _ _ => hK) hc₁
+    (fun s hs => (hγ₁ s hs.1).mono (Set.Ici_subset_Ici.2 hs.1)) hmem₁ hc₂
+    (fun s hs => (hγ₂ s hs.1).mono (Set.Ici_subset_Ici.2 hs.1)) hmem₂ h0 ⟨ht, le_rfl⟩
 
-/-- Every ODE trajectory is continuous on `[0, ∞)`. -/
-theorem IsODETrajectory.continuousOn {d : ℕ} {F : (Fin d → ℝ) → (Fin d → ℝ)}
-    {x₀ : Fin d → ℝ} {γ : ℝ → (Fin d → ℝ)} (hγ : IsODETrajectory F x₀ γ) :
-    ContinuousOn γ (Set.Ici 0) :=
-  fun t ht => (hγ.deriv t ht).continuousAt.continuousWithinAt
-
-/-- Rescaling time by `c > 0`: if `γ` solves `F` from `x₀`, then `t ↦ γ (c * t)` solves `c • F`
-from `x₀`. -/
-theorem IsODETrajectory.rescale {d : ℕ} {F : (Fin d → ℝ) → (Fin d → ℝ)}
-    {x₀ : Fin d → ℝ} {γ : ℝ → (Fin d → ℝ)} (hγ : IsODETrajectory F x₀ γ)
-    {c : ℝ} (hc : 0 < c) :
-    IsODETrajectory (fun x => c • F x) x₀ (fun t => γ (c * t)) where
-  init := by simpa only [mul_zero] using hγ.init
-  deriv t ht := by
-    have hcomp := (hγ.deriv (c * t) (mul_nonneg hc.le ht)).scomp t (hasDerivAt_const_mul c)
-    simpa only [Function.comp_def] using hcomp
-
-/-- A region `R ⊆ ℝ^d` is forward-invariant under `F` when every trajectory of `F` starting in `R`
-remains in `R` for all `t ≥ 0`. -/
+/-- A region `R ⊆ ℝ^d` is forward-invariant under `F` when every forward integral curve of `F`
+starting in `R` remains in `R` for all `t ≥ 0`. -/
 @[expose] def IsForwardInvariant {d : ℕ} (F : (Fin d → ℝ) → (Fin d → ℝ))
     (R : Set (Fin d → ℝ)) : Prop :=
-  ∀ x₀ ∈ R, ∀ γ, IsODETrajectory F x₀ γ → ∀ t : ℝ, 0 ≤ t → γ t ∈ R
-
-/-- Positive scalar rescaling `F ↦ c • F` preserves forward invariance of `R`. -/
-theorem IsForwardInvariant.rescale {d : ℕ} {F : (Fin d → ℝ) → (Fin d → ℝ)}
-    {R : Set (Fin d → ℝ)} (hR : IsForwardInvariant F R) {c : ℝ} (hc : 0 < c) :
-    IsForwardInvariant (fun x => c • F x) R := by
-  intro x₀ hx₀ γ hγ t ht
-  have hinv : IsODETrajectory F x₀ (fun s => γ (c⁻¹ * s)) := by
-    have hr := hγ.rescale (inv_pos.mpr hc)
-    refine ⟨hr.init, fun s hs => ?_⟩
-    have hd := hr.deriv s hs
-    rwa [smul_smul, inv_mul_cancel₀ hc.ne', one_smul] at hd
-  have hmem := hR x₀ hx₀ (fun s => γ (c⁻¹ * s)) hinv (c * t) (mul_nonneg hc.le ht)
-  rwa [inv_mul_cancel_left₀ hc.ne'] at hmem
+  ∀ x₀ ∈ R, ∀ γ, γ 0 = x₀ → IsIntegralCurveOn γ (fun _ => F) (Set.Ici 0) →
+    ∀ t : ℝ, 0 ≤ t → γ t ∈ R
 
 /-- Exponential convergence of a trajectory `γ` to `xStar`: `‖γ t - xStar‖ ≤ C * exp (-α * t)`
 for all `t ≥ 0` with `C ≥ 0` and `α > 0`. -/
 @[expose] def ConvergesExponentially {d : ℕ} (γ : ℝ → (Fin d → ℝ)) (xStar : Fin d → ℝ) : Prop :=
   ∃ C α : ℝ, 0 ≤ C ∧ 0 < α ∧ ∀ t : ℝ, 0 ≤ t → ‖γ t - xStar‖ ≤ C * Real.exp (-α * t)
 
-/-- Time-rescaling by `c > 0` preserves exponential convergence, multiplying the decay rate by
-`c`. -/
-theorem ConvergesExponentially.rescale {d : ℕ} {γ : ℝ → (Fin d → ℝ)} {xStar : Fin d → ℝ}
-    (hγ : ConvergesExponentially γ xStar) {c : ℝ} (hc : 0 < c) :
-    ConvergesExponentially (fun t => γ (c * t)) xStar := by
-  obtain ⟨C, α, hC, hα, hbound⟩ := hγ
-  refine ⟨C, c * α, hC, mul_pos hc hα, fun t ht => ?_⟩
-  have h := hbound (c * t) (mul_nonneg hc.le ht)
-  rwa [show -(c * α) * t = -α * (c * t) by ring]
+/-- Every exponentially convergent trajectory tends to its limit `xStar` as `t → ∞`. -/
+theorem ConvergesExponentially.tendsto {d : ℕ} {γ : ℝ → (Fin d → ℝ)} {xStar : Fin d → ℝ}
+    (hγ : ConvergesExponentially γ xStar) :
+    Filter.Tendsto γ Filter.atTop (nhds xStar) := by
+  obtain ⟨C, α, -, hα, hbound⟩ := hγ
+  rw [tendsto_iff_norm_sub_tendsto_zero]
+  have hlim : Filter.Tendsto (fun t : ℝ => C * Real.exp (-α * t)) Filter.atTop (nhds 0) := by
+    have hmul : Filter.Tendsto (fun t : ℝ => -α * t) Filter.atTop Filter.atBot := by
+      simpa only [Function.comp_def, id, neg_mul] using
+        Filter.tendsto_neg_atTop_atBot.comp (Filter.tendsto_id.const_mul_atTop hα)
+    simpa only [Function.comp_def, mul_zero] using (Real.tendsto_exp_atBot.comp hmul).const_mul C
+  exact squeeze_zero' (Filter.Eventually.of_forall fun _ => norm_nonneg _)
+    (Filter.eventually_atTop.2 ⟨0, hbound⟩) hlim
 
-/-- A forward-invariant attracting region `R` for a fixed point `xStar` of `F`: `xStar ∈ R`,
-`F xStar = 0`, `R` is forward-invariant under `F`, and every trajectory of `F` starting in `R`
-converges exponentially to `xStar`. -/
+/-- A full-dimensional forward-invariant attracting basin `R` for a fixed point `xStar` of `F`:
+`R` is a neighborhood of `xStar` (ruling out degenerate lower-dimensional curves), `F xStar = 0`,
+`R` is forward-invariant under `F`, and every forward integral curve starting in `R` converges
+exponentially to `xStar`. -/
 structure AttractsExponentiallyOn {d : ℕ} (F : (Fin d → ℝ) → (Fin d → ℝ))
     (R : Set (Fin d → ℝ)) (xStar : Fin d → ℝ) : Prop where
-  /-- The attractor belongs to the attracting region. -/
-  attractor_mem : xStar ∈ R
+  /-- The attracting basin contains an open neighborhood of the attractor. -/
+  region_mem_nhds : R ∈ nhds xStar
   /-- The attractor is an equilibrium point of the vector field. -/
   fixedPoint : F xStar = 0
-  /-- Every trajectory starting in `R` remains in `R`. -/
+  /-- Every forward integral curve starting in `R` remains in `R`. -/
   forwardInvariant : IsForwardInvariant F R
-  /-- Every trajectory starting in `R` converges exponentially to `xStar`. -/
-  exponential : ∀ x₀ ∈ R, ∀ γ, IsODETrajectory F x₀ γ → ConvergesExponentially γ xStar
+  /-- Every forward integral curve starting in `R` converges exponentially to `xStar`. -/
+  exponential : ∀ x₀ ∈ R, ∀ γ, γ 0 = x₀ → IsIntegralCurveOn γ (fun _ => F) (Set.Ici 0) →
+    ConvergesExponentially γ xStar
 
-/-- Scaling `F` by a positive constant `c > 0` preserves `AttractsExponentiallyOn`. -/
-theorem AttractsExponentiallyOn.rescale {d : ℕ} {F : (Fin d → ℝ) → (Fin d → ℝ)}
-    {R : Set (Fin d → ℝ)} {xStar : Fin d → ℝ} (hA : AttractsExponentiallyOn F R xStar)
-    {c : ℝ} (hc : 0 < c) :
-    AttractsExponentiallyOn (fun x => c • F x) R xStar where
-  attractor_mem := hA.attractor_mem
-  fixedPoint := by rw [hA.fixedPoint, smul_zero]
-  forwardInvariant := hA.forwardInvariant.rescale hc
-  exponential x₀ hx₀ γ hγ := by
-    have hinv : IsODETrajectory F x₀ (fun s => γ (c⁻¹ * s)) := by
-      have hr := hγ.rescale (inv_pos.mpr hc)
-      refine ⟨hr.init, fun s hs => ?_⟩
-      have hd := hr.deriv s hs
-      rwa [smul_smul, inv_mul_cancel₀ hc.ne', one_smul] at hd
-    have hconv := (hA.exponential x₀ hx₀ _ hinv).rescale hc
-    simpa only [inv_mul_cancel_left₀ hc.ne'] using hconv
+/-- The attractor belongs to any attracting basin `R`. -/
+theorem AttractsExponentiallyOn.attractor_mem {d : ℕ} {F : (Fin d → ℝ) → (Fin d → ℝ)}
+    {R : Set (Fin d → ℝ)} {xStar : Fin d → ℝ} (hA : AttractsExponentiallyOn F R xStar) :
+    xStar ∈ R :=
+  mem_of_mem_nhds hA.region_mem_nhds
 
 /-! ### Precision neighborhoods and halting time -/
 
@@ -203,7 +184,7 @@ theorem haltingTime_le_of_entersAndStays {d : ℕ} {γ : ℝ → (Fin d → ℝ)
     haltingTime γ H ≤ T :=
   csInf_le (bddBelow_entersAndStays γ H) hT
 
-/-- If `γ t ∉ H` for some `t ≥ 0` and the entry-and-stay set is nonempty, then
+/-- If `γ t ∉ H` for some `t` and the entry-and-stay set is nonempty, then
 `t ≤ haltingTime γ H`. -/
 theorem le_haltingTime_of_not_mem {d : ℕ} {γ : ℝ → (Fin d → ℝ)} {H : Set (Fin d → ℝ)}
     (hne : {T : ℝ | EntersAndStays γ H T}.Nonempty) {t : ℝ} (hnot : γ t ∉ H) :
@@ -215,9 +196,12 @@ theorem le_haltingTime_of_not_mem {d : ℕ} {γ : ℝ → (Fin d → ℝ)} {H : 
 /-- Exponential convergence guarantees entry into any positive-radius precision neighborhood
 `Metric.closedBall xStar ε` within time `max 0 (Real.log (C / ε) / α)`. -/
 theorem entersAndStays_closedBall_of_exp_bound {d : ℕ} {γ : ℝ → (Fin d → ℝ)} {xStar : Fin d → ℝ}
-    {C α ε : ℝ} (hC : 0 ≤ C) (hα : 0 < α) (hε : 0 < ε)
+    {C α ε : ℝ} (hα : 0 < α) (hε : 0 < ε)
     (hbound : ∀ t : ℝ, 0 ≤ t → ‖γ t - xStar‖ ≤ C * Real.exp (-α * t)) :
     EntersAndStays γ (Metric.closedBall xStar ε) (max 0 (Real.log (C / ε) / α)) := by
+  have hC : 0 ≤ C := by
+    have h0 := (norm_nonneg (γ 0 - xStar)).trans (hbound 0 le_rfl)
+    simpa only [mul_zero, Real.exp_zero, mul_one] using h0
   refine ⟨le_max_left _ _, fun t ht => ?_⟩
   rw [Metric.mem_closedBall, dist_eq_norm]
   have ht0 : 0 ≤ t := (le_max_left _ _).trans ht
@@ -246,9 +230,9 @@ neighborhood is nonempty. -/
 theorem nonempty_entersAndStays_of_convergesExponentially {d : ℕ} {γ : ℝ → (Fin d → ℝ)}
     {xStar : Fin d → ℝ} {ε : ℝ} (hconv : ConvergesExponentially γ xStar) (hε : 0 < ε) :
     {T : ℝ | EntersAndStays γ (Metric.closedBall xStar ε) T}.Nonempty := by
-  obtain ⟨C, α, hC, hα, hbound⟩ := hconv
+  obtain ⟨C, α, -, hα, hbound⟩ := hconv
   exact ⟨max 0 (Real.log (C / ε) / α),
-    entersAndStays_closedBall_of_exp_bound hC hα hε hbound⟩
+    entersAndStays_closedBall_of_exp_bound hα hε hbound⟩
 
 /-- For a continuous trajectory on `[0, ∞)` and a closed halting region `H` with nonempty
 entry-and-stay set, the infimum `haltingTime γ H` is itself an entry-and-stay time. -/
@@ -258,8 +242,7 @@ theorem entersAndStays_haltingTime_of_closed {d : ℕ} {γ : ℝ → (Fin d → 
     EntersAndStays γ H (haltingTime γ H) := by
   refine ⟨haltingTime_nonneg γ H, fun t ht => ?_⟩
   rcases ht.eq_or_lt with rfl | hlt
-  · -- Approach `t₀ = haltingTime γ H` from above along `t₀ + 1 / (n + 1)`.
-    set t₀ := haltingTime γ H
+  · set t₀ := haltingTime γ H
     have ht₀ : 0 ≤ t₀ := haltingTime_nonneg γ H
     have hseq : ∀ n : ℕ, γ (t₀ + 1 / ((n : ℝ) + 1)) ∈ H := by
       intro n
@@ -293,13 +276,11 @@ theorem haltingTime_rescale {d : ℕ} {γ : ℝ → (Fin d → ℝ)} {H : Set (F
     exact (div_le_iff₀ hc).mp ht |>.trans_eq (mul_comm t c)
   apply le_antisymm
   · rw [le_div_iff₀ hc]
-    -- Show `haltingTime (fun t => γ (c * t)) H * c ≤ haltingTime γ H`
     refine le_csInf hne fun T hT => ?_
     have hT' : EntersAndStays (fun t => γ (c * t)) H (T / c) :=
       ⟨div_nonneg hT.1 hc.le, fun t ht =>
         hT.2 (c * t) (((div_le_iff₀ hc).mp ht).trans_eq (mul_comm t c))⟩
-    have hle := haltingTime_le_of_entersAndStays hT'
-    exact ((le_div_iff₀ hc).mp hle)
+    exact (le_div_iff₀ hc).mp (haltingTime_le_of_entersAndStays hT')
   · refine le_csInf hne' fun T hT => ?_
     rw [div_le_iff₀ hc]
     have hTc : EntersAndStays γ H (c * T) :=
@@ -309,7 +290,7 @@ theorem haltingTime_rescale {d : ℕ} {γ : ℝ → (Fin d → ℝ)} {H : Set (F
     have hle := haltingTime_le_of_entersAndStays hTc
     linarith
 
-/-! ### Jacobian matrix, Hurwitz stability, and characteristic time -/
+/-! ### Jacobian matrix, spectral decay rate, and characteristic time -/
 
 /-- The Jacobian matrix `DF(x)` of a vector field `F : (Fin d → ℝ) → (Fin d → ℝ)` at `x`,
 represented in the standard basis via `LinearMap.toMatrix'`. -/
@@ -335,11 +316,6 @@ theorem jacobianMatrix_smul {d : ℕ} {F : (Fin d → ℝ) → (Fin d → ℝ)} 
   rw [hsmul]
   rfl
 
-/-- A real `d × d` matrix `J` is **Hurwitz-stable** when `0 < d` and every complex eigenvalue of
-`J` has strictly negative real part. Requiring `0 < d` guards against empty state spaces. -/
-@[expose] def IsHurwitzStable {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ) : Prop :=
-  0 < d ∧ ∀ μ : ℂ, (J.map (algebraMap ℝ ℂ)).charpoly.IsRoot μ → μ.re < 0
-
 /-- The finite set of negated real parts `-Re μ` of complex eigenvalues of `J`. -/
 noncomputable def eigenvalueNegReals {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ) : Finset ℝ :=
   (J.map (algebraMap ℝ ℂ)).charpoly.roots.toFinset.image fun μ => -μ.re
@@ -359,10 +335,10 @@ theorem eigenvalueNegReals_nonempty {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ) (
 /-- Membership characterization for `eigenvalueNegReals J`. -/
 theorem mem_eigenvalueNegReals_iff {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ) (r : ℝ) :
     r ∈ eigenvalueNegReals J ↔
-      ∃ μ : ℂ, (J.map (algebraMap ℝ ℂ)).charpoly.IsRoot μ ∧ -μ.re = r := by
+      ∃ μ ∈ spectrum ℂ (J.map (algebraMap ℝ ℂ)), -μ.re = r := by
   have hne : (J.map (algebraMap ℝ ℂ)).charpoly ≠ 0 := (Matrix.charpoly_monic _).ne_zero
   simp only [eigenvalueNegReals, Finset.mem_image, Multiset.mem_toFinset,
-    Polynomial.mem_roots hne]
+    Polynomial.mem_roots hne, Matrix.mem_spectrum_iff_isRoot_charpoly]
 
 /-- The **dominant spectral decay rate** `λ(J) = min { -Re μ | μ ∈ spec_ℂ(J) }` for `0 < d`,
 computed via `Finset.min'` on the provably nonempty `eigenvalueNegReals J`. -/
@@ -374,24 +350,23 @@ theorem spectralDecayRate_eq {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ) (hd : 0 
     spectralDecayRate J hd = (eigenvalueNegReals J).min' (eigenvalueNegReals_nonempty J hd) := by
   rfl
 
-/-- For a Hurwitz-stable matrix, `0 < spectralDecayRate J hH.1`. -/
-theorem spectralDecayRate_pos {d : ℕ} {J : Matrix (Fin d) (Fin d) ℝ} (hH : IsHurwitzStable J) :
-    0 < spectralDecayRate J hH.1 := by
+/-- For a Hurwitz matrix `J` with `0 < d`, `0 < spectralDecayRate J hd`. -/
+theorem spectralDecayRate_pos {d : ℕ} {J : Matrix (Fin d) (Fin d) ℝ} (hd : 0 < d)
+    (hH : J.IsHurwitz) : 0 < spectralDecayRate J hd := by
   unfold spectralDecayRate
   rw [Finset.lt_min'_iff]
   intro r hr
   obtain ⟨μ, hμ, rfl⟩ := (mem_eigenvalueNegReals_iff J r).mp hr
-  linarith [hH.2 μ hμ]
+  linarith [hH μ hμ]
 
-private theorem isRoot_charpoly_smul_iff {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ) {c : ℝ}
+private theorem mem_spectrum_smul_iff {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ) {c : ℝ}
     (hc : c ≠ 0) (μ : ℂ) :
-    ((c • J).map (algebraMap ℝ ℂ)).charpoly.IsRoot μ ↔
-      (J.map (algebraMap ℝ ℂ)).charpoly.IsRoot ((c : ℂ)⁻¹ * μ) := by
+    μ ∈ spectrum ℂ ((c • J).map (algebraMap ℝ ℂ)) ↔
+      (c : ℂ)⁻¹ * μ ∈ spectrum ℂ (J.map (algebraMap ℝ ℂ)) := by
   have hmap : (c • J).map (algebraMap ℝ ℂ) = (c : ℂ) • J.map (algebraMap ℝ ℂ) := by
     ext i j
     simp
-  rw [hmap, ← Matrix.mem_spectrum_iff_isRoot_charpoly, ← Matrix.mem_spectrum_iff_isRoot_charpoly,
-    spectrum.mem_iff, spectrum.mem_iff]
+  rw [hmap, spectrum.mem_iff, spectrum.mem_iff]
   have hcC : (c : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr hc
   have hfactor : algebraMap ℂ (Matrix (Fin d) (Fin d) ℂ) μ - (c : ℂ) • J.map (algebraMap ℝ ℂ) =
       (c : ℂ) • (algebraMap ℂ (Matrix (Fin d) (Fin d) ℂ) ((c : ℂ)⁻¹ * μ) -
@@ -408,13 +383,11 @@ private theorem isRoot_charpoly_smul_iff {d : ℕ} (J : Matrix (Fin d) (Fin d) �
     exact IsUnit.mul_iff.trans (and_iff_right ((isUnit_iff_ne_zero.mpr hcC).map _))
   exact not_congr hunit
 
-/-- Positive scalar multiplication preserves Hurwitz stability. -/
-theorem IsHurwitzStable.smul {d : ℕ} {J : Matrix (Fin d) (Fin d) ℝ}
-    (hH : IsHurwitzStable J) {c : ℝ} (hc : 0 < c) :
-    IsHurwitzStable (c • J) := by
-  refine ⟨hH.1, fun μ hμ => ?_⟩
-  have hroot := (isRoot_charpoly_smul_iff J hc.ne' μ).mp hμ
-  have hre := hH.2 _ hroot
+/-- Positive scalar multiplication preserves `Matrix.IsHurwitz`. -/
+theorem isHurwitz_smul {d : ℕ} {J : Matrix (Fin d) (Fin d) ℝ}
+    (hH : J.IsHurwitz) {c : ℝ} (hc : 0 < c) : (c • J).IsHurwitz := by
+  intro μ hμ
+  have hre := hH _ ((mem_spectrum_smul_iff J hc.ne' μ).mp hμ)
   have hcalc : ((c : ℂ)⁻¹ * μ).re = c⁻¹ * μ.re := by
     rw [← Complex.ofReal_inv, Complex.re_ofReal_mul]
   rw [hcalc] at hre
@@ -433,7 +406,7 @@ theorem spectralDecayRate_smul {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ) (hd : 
     have hmem : c * (-μ.re) ∈ eigenvalueNegReals (c • J) := by
       rw [mem_eigenvalueNegReals_iff]
       refine ⟨(c : ℂ) * μ, ?_, ?_⟩
-      · rw [isRoot_charpoly_smul_iff J hc.ne',
+      · rw [mem_spectrum_smul_iff J hc.ne',
           inv_mul_cancel_left₀ (Complex.ofReal_ne_zero.mpr hc.ne')]
         exact hμ
       · rw [Complex.re_ofReal_mul]
@@ -443,9 +416,8 @@ theorem spectralDecayRate_smul {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ) (hd : 
   · rw [Finset.le_min'_iff]
     intro r hr
     obtain ⟨μ, hμ, rfl⟩ := (mem_eigenvalueNegReals_iff (c • J) r).mp hr
-    have hroot := (isRoot_charpoly_smul_iff J hc.ne' μ).mp hμ
     have hmem : -((c : ℂ)⁻¹ * μ).re ∈ eigenvalueNegReals J :=
-      (mem_eigenvalueNegReals_iff J _).mpr ⟨_, hroot, rfl⟩
+      (mem_eigenvalueNegReals_iff J _).mpr ⟨_, (mem_spectrum_smul_iff J hc.ne' μ).mp hμ, rfl⟩
     have hle : (eigenvalueNegReals J).min' (eigenvalueNegReals_nonempty J hd) ≤
         -((c : ℂ)⁻¹ * μ).re := Finset.min'_le _ _ hmem
     have hcalc : -((c : ℂ)⁻¹ * μ).re = c⁻¹ * (-μ.re) := by
@@ -455,35 +427,35 @@ theorem spectralDecayRate_smul {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ) (hd : 
     have hmul := mul_le_mul_of_nonneg_left hle hc.le
     rwa [mul_inv_cancel_left₀ hc.ne'] at hmul
 
-/-- The **characteristic time** `τ(J) = 1 / λ(J)` of a Hurwitz-stable Jacobian `J`
-([BenHurSiegelmannFishman2002], §4). Taking `hH : IsHurwitzStable J` guarantees
-`0 < spectralDecayRate J hH.1`, excluding `div_zero`. -/
+/-- The **characteristic time** `τ(J) = 1 / λ(J)` of a Hurwitz Jacobian `J` on `Fin d` with
+`0 < d` ([BenHurSiegelmannFishman2002], §4). Requiring `0 < d` and `J.IsHurwitz` guarantees
+`0 < spectralDecayRate J hd`, excluding `div_zero`. -/
 noncomputable def characteristicTime {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ)
-    (hH : IsHurwitzStable J) : ℝ :=
-  (spectralDecayRate J hH.1)⁻¹
+    (hd : 0 < d) (_hH : J.IsHurwitz) : ℝ :=
+  (spectralDecayRate J hd)⁻¹
 
 /-- Unfolding lemma for `characteristicTime`. -/
-theorem characteristicTime_eq {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ) (hH : IsHurwitzStable J) :
-    characteristicTime J hH = (spectralDecayRate J hH.1)⁻¹ := by
+theorem characteristicTime_eq {d : ℕ} (J : Matrix (Fin d) (Fin d) ℝ)
+    (hd : 0 < d) (hH : J.IsHurwitz) :
+    characteristicTime J hd hH = (spectralDecayRate J hd)⁻¹ := by
   rfl
 
-/-- The characteristic time of a Hurwitz-stable Jacobian is strictly positive. -/
-theorem characteristicTime_pos {d : ℕ} {J : Matrix (Fin d) (Fin d) ℝ} (hH : IsHurwitzStable J) :
-    0 < characteristicTime J hH :=
-  inv_pos.mpr (spectralDecayRate_pos hH)
+/-- The characteristic time of a Hurwitz Jacobian is strictly positive. -/
+theorem characteristicTime_pos {d : ℕ} {J : Matrix (Fin d) (Fin d) ℝ}
+    (hd : 0 < d) (hH : J.IsHurwitz) :
+    0 < characteristicTime J hd hH :=
+  inv_pos.mpr (spectralDecayRate_pos hd hH)
 
 /-- **Inverse scaling law for characteristic time**: scaling the Jacobian by `c > 0` divides its
 characteristic time by `c`. -/
 theorem characteristicTime_smul {d : ℕ} {J : Matrix (Fin d) (Fin d) ℝ}
-    (hH : IsHurwitzStable J) {c : ℝ} (hc : 0 < c) :
-    characteristicTime (c • J) (hH.smul hc) = characteristicTime J hH / c := by
-  simp only [characteristicTime, spectralDecayRate_smul J hH.1 hc, mul_inv, div_eq_mul_inv,
-    mul_comm]
+    (hd : 0 < d) (hH : J.IsHurwitz) {c : ℝ} (hc : 0 < c) :
+    characteristicTime (c • J) hd (isHurwitz_smul hH hc) = characteristicTime J hd hH / c := by
+  simp only [characteristicTime, spectralDecayRate_smul J hd hc, mul_inv, div_eq_mul_inv, mul_comm]
 
-/-- A diagonal matrix `Matrix.diagonal v` with `0 < d` and `∀ i, v i < 0` is Hurwitz-stable. -/
-theorem isHurwitzStable_diagonal {d : ℕ} (hd : 0 < d) {v : Fin d → ℝ}
-    (hv : ∀ i, v i < 0) : IsHurwitzStable (Matrix.diagonal v) := by
-  refine ⟨hd, fun μ hμ => ?_⟩
+/-- The complex spectrum of a real diagonal matrix `Matrix.diagonal v` is `{v i | i : Fin d}`. -/
+theorem mem_spectrum_diagonal_iff {d : ℕ} (v : Fin d → ℝ) (μ : ℂ) :
+    μ ∈ spectrum ℂ ((Matrix.diagonal v).map (algebraMap ℝ ℂ)) ↔ ∃ i : Fin d, μ = (v i : ℂ) := by
   have hmap : (Matrix.diagonal v).map (algebraMap ℝ ℂ) =
       Matrix.diagonal (fun i => (v i : ℂ)) := by
     ext i j
@@ -491,15 +463,20 @@ theorem isHurwitzStable_diagonal {d : ℕ} (hd : 0 < d) {v : Fin d → ℝ}
     · subst h
       simp
     · simp [h]
-  rw [hmap, Matrix.charpoly_diagonal, Polynomial.IsRoot.def, Polynomial.eval_prod] at hμ
-  rw [Finset.prod_eq_zero_iff] at hμ
-  obtain ⟨i, -, hi⟩ := hμ
-  simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at hi
-  rw [hi, Complex.ofReal_re]
-  exact hv i
+  rw [Matrix.mem_spectrum_iff_isRoot_charpoly, hmap, Matrix.charpoly_diagonal,
+    Polynomial.IsRoot.def, Polynomial.eval_prod, Finset.prod_eq_zero_iff]
+  simp only [Finset.mem_univ, true_and, Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C,
+    sub_eq_zero]
 
-/-- For a diagonal matrix `Matrix.diagonal v` with `0 < d` and `∀ i, v i < 0`, the spectral decay
-rate is `min_i (-v i)`. -/
+/-- A diagonal matrix `Matrix.diagonal v` with `∀ i, v i < 0` is Hurwitz. -/
+theorem isHurwitz_diagonal {d : ℕ} {v : Fin d → ℝ} (hv : ∀ i, v i < 0) :
+    (Matrix.diagonal v).IsHurwitz := by
+  intro μ hμ
+  obtain ⟨i, rfl⟩ := (mem_spectrum_diagonal_iff v μ).mp hμ
+  simpa only [Complex.ofReal_re] using hv i
+
+/-- For a diagonal matrix `Matrix.diagonal v` with `0 < d`, the spectral decay rate is
+`min_i (-v i)`. -/
 theorem spectralDecayRate_diagonal {d : ℕ} (hd : 0 < d) (v : Fin d → ℝ) :
     spectralDecayRate (Matrix.diagonal v) hd =
       (Finset.univ.image fun i : Fin d => -v i).min'
@@ -509,30 +486,18 @@ theorem spectralDecayRate_diagonal {d : ℕ} (hd : 0 < d) (v : Fin d → ℝ) :
       Finset.univ.image (fun i : Fin d => -v i) := by
     ext r
     rw [mem_eigenvalueNegReals_iff, Finset.mem_image]
-    have hmap : (Matrix.diagonal v).map (algebraMap ℝ ℂ) =
-        Matrix.diagonal (fun i => (v i : ℂ)) := by
-      ext i j
-      by_cases h : i = j
-      · subst h; simp
-      · simp [h]
     constructor
     · rintro ⟨μ, hμ, rfl⟩
-      rw [hmap, Matrix.charpoly_diagonal, Polynomial.IsRoot.def, Polynomial.eval_prod,
-        Finset.prod_eq_zero_iff] at hμ
-      obtain ⟨i, -, hi⟩ := hμ
-      simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at hi
-      exact ⟨i, Finset.mem_univ i, by rw [hi, Complex.ofReal_re]⟩
-    · rintro ⟨i, -, rfl⟩
-      refine ⟨(v i : ℂ), ?_, by simp⟩
-      rw [hmap, Matrix.charpoly_diagonal, Polynomial.IsRoot.def, Polynomial.eval_prod,
-        Finset.prod_eq_zero_iff]
+      obtain ⟨i, rfl⟩ := (mem_spectrum_diagonal_iff v μ).mp hμ
       exact ⟨i, Finset.mem_univ i, by simp⟩
+    · rintro ⟨i, -, rfl⟩
+      exact ⟨(v i : ℂ), (mem_spectrum_diagonal_iff v _).mpr ⟨i, rfl⟩, by simp⟩
   congr 1
 
 /-- Characteristic time of a 1×1 matrix `![![-r]]` is `r⁻¹`. -/
 theorem characteristicTime_fin_one {r : ℝ}
-    (hH : IsHurwitzStable (Matrix.diagonal (fun _ : Fin 1 => -r))) :
-    characteristicTime (Matrix.diagonal (fun _ : Fin 1 => -r)) hH = r⁻¹ := by
+    (hH : (Matrix.diagonal (fun _ : Fin 1 => -r)).IsHurwitz) :
+    characteristicTime (Matrix.diagonal (fun _ : Fin 1 => -r)) zero_lt_one hH = r⁻¹ := by
   unfold characteristicTime
   rw [spectralDecayRate_diagonal]
   have himg : (Finset.univ.image fun _ : Fin 1 => -(-r)) = {r} := by

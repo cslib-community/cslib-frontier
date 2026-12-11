@@ -12,30 +12,27 @@ public import CslibFrontier.Computability.Circuit.Boolean.UniformNC
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.Eval
-public import Mathlib.Analysis.Calculus.FDeriv.Basic
+public import Mathlib.Analysis.Calculus.ContDiff.Defs
 import CslibFrontier.Computability.Circuit.Boolean.UniformFanIn
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
-import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Algebra.MvPolynomial.Degrees
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
-import Mathlib.Analysis.Calculus.FDeriv.Add
-import Mathlib.Analysis.Calculus.FDeriv.Linear
-import Mathlib.Analysis.Calculus.FDeriv.Mul
-import Mathlib.Analysis.Calculus.FDeriv.Pi
+import Mathlib.Analysis.Calculus.ContDiff.Operations
 
 /-!
 # Uniform elementary vector fields for continuous-time computation
 
-This module formalizes the syntax, polynomial semantics, anti-clock-multiplier restrictions,
-binary serialization, and Boolean circuit uniformity machinery for the continuous-time ODE model
-of [Ben-Hur, Siegelmann, and Fishman, §§4 and 7][BenHurSiegelmannFishman2002].
+This module formalizes the syntax, polynomial semantics, syntactic elementary-formula
+restrictions, binary serialization, and Boolean circuit uniformity machinery for the
+continuous-time ODE model of
+[Ben-Hur, Siegelmann, and Fishman, §§4 and 7][BenHurSiegelmannFishman2002].
 
 ## Vector fields and permitted operations
 
 A `VectorFieldExpr d p` represents one coordinate of an autonomous polynomial vector field on `d`
 real state variables `x : Fin d → ℝ` and `p` binary-encoded rational input parameters
 `u : Fin p → ℚ`, built from variables, parameters, rational constants, negation, binary addition,
-binary multiplication, and finite unbounded-arity sums `sum k es`.
+binary multiplication, and finite unbounded-arity sums `sum k es`. Every `VectorFieldFormula`
+evaluates to a `C¹` function (`contDiff_evalField`), giving uniqueness of forward integral curves.
 
 Two formula depth measures resolve the uniformity conventions for `CLOG`:
 
@@ -46,29 +43,25 @@ Two formula depth measures resolve the uniformity conventions for `CLOG`:
   matching the fan-in-two `NC¹`-formula description in the
   [Complexity Zoo](https://complexityzoo.net/Complexity_Zoo:C#clog).
 
-`VectorFieldExpr.balance` compiles any expression into a `sum`-free binary formula with identical
-real evaluation (`eval_balance`), and `binaryDepth_le_depth_mul_clog_size` shows that any
-constant-depth, polynomial-size expression family automatically has `O(log k)` binary depth.
+`binaryDepth_le_depth_mul_clog_size` shows that any constant-depth, polynomial-size expression
+family automatically has `O(log k)` binary depth (`hasFormulaDepth_nc1_of_ac0`).
 
-## Preventing input-dependent overall rate multipliers
+## Syntactic elementary-formula restriction
 
-Because time is normalized by the characteristic time of a fixed reference instance, an
-unrestricted formula family could manufacture an artificial fast clock by multiplying the vector
-field by an input-size-dependent constant `2^k` or `k^r`, by synthesizing exponential scalars via
-repeated squaring, or by multiplying by an input-dependent parameter polynomial `q(u)` such as
-`1 + ∑ u_j²`. `IsElementaryFamily` rules out all of these via four uniform conditions on the
-multivariate polynomial `toMvPolynomial (F k i) ∈ ℚ[x, u]`:
+`IsElementaryFamily` enforces four uniform algebraic constraints on
+`toMvPolynomial (F k i) ∈ ℚ[x, u]`:
 
-1. every rational constant in `F k i` belongs to a single fixed finite set `constSet : Finset ℚ`;
-2. `totalDegree ≤ degBound` uniformly in `k` (ruling out repeated squaring);
+1. every rational constant in `F k i` belongs to one fixed finite set `constSet : Finset ℚ`;
+2. `totalDegree ≤ degBound` uniformly in `k` (ruling out repeated-squaring towers);
 3. every monomial coefficient satisfies `|coeff m| ≤ coeffBound` uniformly in `k` (ruling out
-   growing constants and `k`-fold duplicated sums);
+   growing constants and duplicated sums);
 4. `NoParamMultiplier`: no non-constant parameter-only polynomial `q ∈ ℚ[u]` divides
-   `toMvPolynomial (F k i)` in `ℚ[x, u]` (ruling out parameter-dependent rate multipliers).
+   `toMvPolynomial (F k i)` in `ℚ[x, u]` (ruling out direct parameter multipliers `q(u) * G(x; u)`).
 
-At the same time, `IsElementaryFamily.smul_pos` verifies that fixed positive rational rescalings
-`c • F` preserve elementarity, interacting cleanly with scale invariance of normalized halting
-time.
+Syntactic conditions on `F` alone do not rule out fast clocks smuggled through unbounded
+parameters, auxiliary state amplitudes, zero-trajectory perturbations `u₀ * G + y`, or state-sum
+multipliers `(∑ z_j) * G`; those dynamical fast-clock attacks are excluded by the uniform
+parameter, state, speed, and spectral bounds in `ContinuousTimeSystem`.
 
 ## Circuit uniformity
 
@@ -88,12 +81,10 @@ discipline with `NC` initialization, and `cpDiscipline` captures the §4 `CP` un
   `Cslib.Complexity.ContinuousTime.evalField`,
   `Cslib.Complexity.ContinuousTime.VectorFieldExpr.toMvPolynomial`: real and polynomial semantics.
 * `Cslib.Complexity.ContinuousTime.VectorFieldExpr.depth`,
-  `Cslib.Complexity.ContinuousTime.VectorFieldExpr.binaryDepth`,
-  `Cslib.Complexity.ContinuousTime.VectorFieldExpr.balance`: `AC⁰`-style and `NC¹`-style depths
-  and balanced binary compilation.
+  `Cslib.Complexity.ContinuousTime.VectorFieldExpr.binaryDepth`: `AC⁰`-style and `NC¹`-style
+  depths.
 * `Cslib.Complexity.ContinuousTime.NoParamMultiplier`,
-  `Cslib.Complexity.ContinuousTime.IsElementaryFamily`: elementary-formula restriction ruling out
-  input-dependent rate multipliers.
+  `Cslib.Complexity.ContinuousTime.IsElementaryFamily`: syntactic elementary-formula restriction.
 * `Cslib.Complexity.ContinuousTime.encFieldSpec`: binary serialization of vector field formulas.
 * `Cslib.Complexity.ContinuousTime.BitComputableIn`,
   `Cslib.Complexity.ContinuousTime.UniformityDiscipline`, `ac0Discipline`, `nc1Discipline`,
@@ -101,19 +92,15 @@ discipline with `NC` initialization, and `cpDiscipline` captures the §4 `CP` un
 
 ## Main results
 
-* `Cslib.Complexity.ContinuousTime.VectorFieldExpr.eval_eq_eval₂_toMvPolynomial`: agreement
-  between syntactic evaluation and `MvPolynomial` evaluation.
-* `Cslib.Complexity.ContinuousTime.VectorFieldExpr.differentiableAt_eval`,
-  `Cslib.Complexity.ContinuousTime.differentiableAt_evalField`: every vector field is everywhere
-  differentiable.
-* `Cslib.Complexity.ContinuousTime.VectorFieldExpr.eval_balance`,
-  `Cslib.Complexity.ContinuousTime.VectorFieldExpr.binaryDepth_le_depth_mul_clog_size`:
-  `AC⁰`-depth polynomial-size expressions compile to `O(log)` fan-in-two depth.
-* `Cslib.Complexity.ContinuousTime.IsElementaryFamily.smul_pos`: positive rational rescaling
-  preserves elementarity.
+* `Cslib.Complexity.ContinuousTime.contDiff_evalField`: every vector field formula evaluates to a
+  `C¹` map on `Fin d → ℝ`.
+* `Cslib.Complexity.ContinuousTime.VectorFieldExpr.binaryDepth_le_depth_mul_clog_size`:
+  `AC⁰`-depth polynomial-size expressions have `O(log)` fan-in-two depth.
 * `Cslib.Complexity.ContinuousTime.not_noParamMultiplier_mul_nonconst`,
-  `Cslib.Complexity.ContinuousTime.not_isElementaryFamily_of_unbounded_coeff`: fast-clock attacks
-  violate `IsElementaryFamily`.
+  `Cslib.Complexity.ContinuousTime.not_isElementaryFamily_of_unbounded_coeff`: direct parameter
+  and coefficient-growth fast-clock attacks violate `IsElementaryFamily`.
+* `Cslib.Complexity.ContinuousTime.countable_setOf_bitComputableIn`: countable circuit classes
+  yield only countably many bit-computable functions.
 * `Cslib.Complexity.ContinuousTime.hasFormulaDepth_nc1_of_ac0`: §7 `AC⁰` polynomial-size depth
   embeds into `NC¹` logarithmic binary depth.
 
@@ -161,10 +148,6 @@ variable {d p : ℕ}
 @[expose] def sub (e₁ e₂ : VectorFieldExpr d p) : VectorFieldExpr d p :=
   .add e₁ (.neg e₂)
 
-/-- Scalar multiplication of an expression by a rational constant `c`. -/
-@[expose] def smulConst (c : ℚ) (e : VectorFieldExpr d p) : VectorFieldExpr d p :=
-  .mul (.const c) e
-
 /-- Real-valued evaluation of a `VectorFieldExpr d p` at rational parameters `u` and state `x`. -/
 @[expose] def eval (u : Fin p → ℚ) (x : Fin d → ℝ) : VectorFieldExpr d p → ℝ
   | .var i => x i
@@ -179,11 +162,6 @@ variable {d p : ℕ}
 @[simp] theorem eval_sub (u : Fin p → ℚ) (x : Fin d → ℝ) (e₁ e₂ : VectorFieldExpr d p) :
     (e₁.sub e₂).eval u x = e₁.eval u x - e₂.eval u x := by
   simp [sub, eval, sub_eq_add_neg]
-
-/-- Evaluation of `smulConst` multiplies by `c`. -/
-@[simp] theorem eval_smulConst (c : ℚ) (u : Fin p → ℚ) (x : Fin d → ℝ)
-    (e : VectorFieldExpr d p) :
-    (e.smulConst c).eval u x = (c : ℝ) * e.eval u x := rfl
 
 /-- Exact multivariate polynomial in `ℚ[x_0, ..., x_{d-1}, u_0, ..., u_{p-1}]` denoted by an
 expression, with state variables on `Sum.inl` and input parameters on `Sum.inr`. -/
@@ -202,43 +180,17 @@ expression, with state variables on `Sum.inl` and input parameters on `Sum.inr`.
     (e₁.sub e₂).toMvPolynomial = e₁.toMvPolynomial - e₂.toMvPolynomial := by
   simp [sub, toMvPolynomial, sub_eq_add_neg]
 
-/-- Polynomial of `smulConst` is multiplication by `MvPolynomial.C c`. -/
-@[simp] theorem toMvPolynomial_smulConst (c : ℚ) (e : VectorFieldExpr d p) :
-    (e.smulConst c).toMvPolynomial = MvPolynomial.C c * e.toMvPolynomial := rfl
+private theorem contDiff_eval (u : Fin p → ℚ) :
+    ∀ e : VectorFieldExpr d p, ContDiff ℝ 1 (fun y => e.eval u y)
+  | .var i => (ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : Fin d => ℝ) i).contDiff
+  | .param _ => contDiff_const
+  | .const _ => contDiff_const
+  | .neg e => (contDiff_eval u e).neg
+  | .add e₁ e₂ => (contDiff_eval u e₁).add (contDiff_eval u e₂)
+  | .mul e₁ e₂ => (contDiff_eval u e₁).mul (contDiff_eval u e₂)
+  | .sum _ es => ContDiff.sum fun j _ => contDiff_eval u (es j)
 
-/-- Syntactic evaluation in `ℝ` agrees with evaluating `toMvPolynomial` at `(x, u)`. -/
-theorem eval_eq_eval₂_toMvPolynomial (u : Fin p → ℚ) (x : Fin d → ℝ) :
-    ∀ e : VectorFieldExpr d p,
-      e.eval u x =
-        MvPolynomial.eval₂ (Rat.castHom ℝ) (Sum.elim x fun j => (u j : ℝ)) e.toMvPolynomial
-  | .var i => by simp [eval, toMvPolynomial]
-  | .param j => by simp [eval, toMvPolynomial]
-  | .const q => by simp [eval, toMvPolynomial]
-  | .neg e => by
-    simp only [eval, toMvPolynomial, MvPolynomial.eval₂_neg]
-    exact congrArg Neg.neg (eval_eq_eval₂_toMvPolynomial u x e)
-  | .add e₁ e₂ => by
-    simp only [eval, toMvPolynomial, MvPolynomial.eval₂_add]
-    rw [eval_eq_eval₂_toMvPolynomial u x e₁, eval_eq_eval₂_toMvPolynomial u x e₂]
-  | .mul e₁ e₂ => by
-    simp only [eval, toMvPolynomial, MvPolynomial.eval₂_mul]
-    rw [eval_eq_eval₂_toMvPolynomial u x e₁, eval_eq_eval₂_toMvPolynomial u x e₂]
-  | .sum _ es => by
-    simp only [eval, toMvPolynomial, MvPolynomial.eval₂_sum]
-    exact Finset.sum_congr rfl fun j _ => eval_eq_eval₂_toMvPolynomial u x (es j)
-
-/-- Every `VectorFieldExpr d p` evaluates to a function differentiable everywhere in `x`. -/
-theorem differentiableAt_eval (u : Fin p → ℚ) (x : Fin d → ℝ) :
-    ∀ e : VectorFieldExpr d p, DifferentiableAt ℝ (fun y => e.eval u y) x
-  | .var i => (ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : Fin d => ℝ) i).differentiableAt
-  | .param _ => differentiableAt_const _
-  | .const _ => differentiableAt_const _
-  | .neg e => (differentiableAt_eval u x e).neg
-  | .add e₁ e₂ => (differentiableAt_eval u x e₁).add (differentiableAt_eval u x e₂)
-  | .mul e₁ e₂ => (differentiableAt_eval u x e₁).mul (differentiableAt_eval u x e₂)
-  | .sum _ es => DifferentiableAt.fun_sum fun j _ => differentiableAt_eval u x (es j)
-
-/-! ### Size, depth, binary depth, and balanced compilation -/
+/-! ### Size, depth, and binary depth -/
 
 /-- Total node count of an expression. -/
 @[expose] def size : VectorFieldExpr d p → ℕ
@@ -275,110 +227,6 @@ theorem one_le_size : ∀ e : VectorFieldExpr d p, 1 ≤ e.size
   | .add e₁ e₂ => max e₁.binaryDepth e₂.binaryDepth + 1
   | .mul e₁ e₂ => max e₁.binaryDepth e₂.binaryDepth + 1
   | .sum k es => Finset.univ.sup (fun j => (es j).binaryDepth) + Nat.clog 2 k + 1
-
-/-- Predicate stating that an expression uses only fan-in-at-most-two operations (no `sum`). -/
-@[expose] def IsBinary : VectorFieldExpr d p → Prop
-  | .var _ | .param _ | .const _ => True
-  | .neg e => e.IsBinary
-  | .add e₁ e₂ => e₁.IsBinary ∧ e₂.IsBinary
-  | .mul e₁ e₂ => e₁.IsBinary ∧ e₂.IsBinary
-  | .sum _ _ => False
-
-/-- Compile any expression into a `sum`-free binary formula by replacing every `sum` with a
-balanced binary tree of `add` nodes (`List.balancedFold`). -/
-@[expose] def balance : VectorFieldExpr d p → VectorFieldExpr d p
-  | .var i => .var i
-  | .param j => .param j
-  | .const q => .const q
-  | .neg e => .neg e.balance
-  | .add e₁ e₂ => .add e₁.balance e₂.balance
-  | .mul e₁ e₂ => .mul e₁.balance e₂.balance
-  | .sum k es => (List.finRange k).balancedFold .add (.const 0) (fun j => (es j).balance)
-
-/-- Every compiled expression `e.balance` is strictly fan-in-at-most-two. -/
-theorem isBinary_balance : ∀ e : VectorFieldExpr d p, e.balance.IsBinary
-  | .var _ | .param _ | .const _ => trivial
-  | .neg e => isBinary_balance e
-  | .add e₁ e₂ => ⟨isBinary_balance e₁, isBinary_balance e₂⟩
-  | .mul e₁ e₂ => ⟨isBinary_balance e₁, isBinary_balance e₂⟩
-  | .sum k es =>
-    List.balancedFold_induction (α := VectorFieldExpr d p) (β := Fin k)
-      (op := VectorFieldExpr.add) (e := VectorFieldExpr.const 0)
-      (f := fun j => (es j).balance) (p := fun _ r => r.IsBinary)
-      trivial (fun j => isBinary_balance (es j)) (fun _ _ _ _ _ _ hx hy => ⟨hx, hy⟩)
-      (List.finRange k)
-
-/-- On binary (`sum`-free) expressions, `binaryDepth` equals `depth`. -/
-theorem binaryDepth_eq_depth_of_isBinary :
-    ∀ {e : VectorFieldExpr d p}, e.IsBinary → e.binaryDepth = e.depth
-  | .var _, _ | .param _, _ | .const _, _ => rfl
-  | .neg e, h => congrArg Nat.succ (binaryDepth_eq_depth_of_isBinary h)
-  | .add _ _, ⟨h₁, h₂⟩ => by
-    simp only [binaryDepth, depth, binaryDepth_eq_depth_of_isBinary h₁,
-      binaryDepth_eq_depth_of_isBinary h₂]
-  | .mul _ _, ⟨h₁, h₂⟩ => by
-    simp only [binaryDepth, depth, binaryDepth_eq_depth_of_isBinary h₁,
-      binaryDepth_eq_depth_of_isBinary h₂]
-  | .sum _ _, h => False.elim h
-
-private theorem foldr_add_finRange {M : Type*} [AddCommMonoid M] (k : ℕ) (f : Fin k → M) :
-    ((List.finRange k).map f).foldr (· + ·) 0 = ∑ j : Fin k, f j := by
-  have hsum : ((List.finRange k).map f).foldr (· + ·) 0 = ((List.finRange k).map f).sum := by
-    induction ((List.finRange k).map f) with
-    | nil => rfl
-    | cons a l ih => simp only [List.foldr_cons, List.sum_cons, ih]
-  rw [hsum, Fin.sum_univ_def]
-
-/-- Balanced binary compilation preserves real evaluation on all parameters and states. -/
-theorem eval_balance (u : Fin p → ℚ) (x : Fin d → ℝ) :
-    ∀ e : VectorFieldExpr d p, e.balance.eval u x = e.eval u x
-  | .var _ | .param _ | .const _ => rfl
-  | .neg e => congrArg Neg.neg (eval_balance u x e)
-  | .add e₁ e₂ => congrArg₂ (· + ·) (eval_balance u x e₁) (eval_balance u x e₂)
-  | .mul e₁ e₂ => congrArg₂ (· * ·) (eval_balance u x e₁) (eval_balance u x e₂)
-  | .sum k es => by
-    simp only [balance, eval]
-    rw [List.balancedFold_hom (eval u x) (op' := (· + ·)) (fun _ _ => rfl)]
-    have h0 : eval u x (.const 0) = (0 : ℝ) := by simp [eval]
-    rw [h0, List.balancedFold_eq_foldr, foldr_add_finRange]
-    exact Finset.sum_congr rfl fun j _ => eval_balance u x (es j)
-
-/-- Balanced binary compilation preserves the denoted multivariate polynomial. -/
-theorem toMvPolynomial_balance :
-    ∀ e : VectorFieldExpr d p, e.balance.toMvPolynomial = e.toMvPolynomial
-  | .var _ | .param _ | .const _ => rfl
-  | .neg e => congrArg Neg.neg (toMvPolynomial_balance e)
-  | .add e₁ e₂ => congrArg₂ (· + ·) (toMvPolynomial_balance e₁) (toMvPolynomial_balance e₂)
-  | .mul e₁ e₂ => congrArg₂ (· * ·) (toMvPolynomial_balance e₁) (toMvPolynomial_balance e₂)
-  | .sum k es => by
-    simp only [balance, toMvPolynomial]
-    rw [List.balancedFold_hom toMvPolynomial (op' := (· + ·)) (fun _ _ => rfl)]
-    have h0 : toMvPolynomial (d := d) (p := p) (.const 0) = 0 := by simp [toMvPolynomial]
-    rw [h0, List.balancedFold_eq_foldr, foldr_add_finRange]
-    exact Finset.sum_congr rfl fun j _ => toMvPolynomial_balance (es j)
-
-/-- The balanced compiled formula `e.balance` has depth at most `e.binaryDepth`. -/
-theorem depth_balance_le_binaryDepth : ∀ e : VectorFieldExpr d p, e.balance.depth ≤ e.binaryDepth
-  | .var _ | .param _ | .const _ => le_rfl
-  | .neg e => Nat.succ_le_succ (depth_balance_le_binaryDepth e)
-  | .add e₁ e₂ =>
-    Nat.succ_le_succ (max_le_max (depth_balance_le_binaryDepth e₁)
-      (depth_balance_le_binaryDepth e₂))
-  | .mul e₁ e₂ =>
-    Nat.succ_le_succ (max_le_max (depth_balance_le_binaryDepth e₁)
-      (depth_balance_le_binaryDepth e₂))
-  | .sum k es => by
-    simp only [balance, binaryDepth]
-    have hfold := List.apply_balancedFold_le (α := VectorFieldExpr d p) (β := Fin k)
-      (op := VectorFieldExpr.add) (e := VectorFieldExpr.const 0)
-      (f := fun j => (es j).balance) (l := List.finRange k) depth (c := 1)
-      (D := Finset.univ.sup fun j => (es j).binaryDepth)
-      (fun _ _ => le_rfl)
-      (fun j _ => (depth_balance_le_binaryDepth (es j)).trans
-        (Finset.le_sup (f := fun j => (es j).binaryDepth) (Finset.mem_univ j)))
-      (fun _ => Nat.zero_le _)
-    simp only [List.length_finRange, one_mul] at hfold
-    omega
 
 /-- Every expression's binary formula depth is bounded by its unbounded-sum depth times
 `⌈log₂ (size + 1)⌉ + 1`. Thus constant-depth polynomial-size `AC⁰` formulas automatically have
@@ -428,7 +276,7 @@ theorem binaryDepth_le_depth_mul_clog_size (e : VectorFieldExpr d p) :
       omega
   exact hgen e e.size le_rfl
 
-/-! ### Constants and elementary-formula rate restriction -/
+/-! ### Constants -/
 
 /-- The finite set of rational constants occurring syntactically in an expression. -/
 @[expose] def consts : VectorFieldExpr d p → Finset ℚ
@@ -444,11 +292,6 @@ theorem binaryDepth_le_depth_mul_clog_size (e : VectorFieldExpr d p) :
 @[simp] theorem consts_sub (e₁ e₂ : VectorFieldExpr d p) :
     (e₁.sub e₂).consts = e₁.consts ∪ e₂.consts := rfl
 
-/-- `consts` of `smulConst c e` inserts `c`. -/
-@[simp] theorem consts_smulConst (c : ℚ) (e : VectorFieldExpr d p) :
-    (e.smulConst c).consts = insert c e.consts := by
-  simp [smulConst, consts]
-
 end VectorFieldExpr
 
 /-- Evaluate a `VectorFieldFormula d p` at rational parameters `u` and real state `x`. -/
@@ -456,55 +299,27 @@ end VectorFieldExpr
     (x : Fin d → ℝ) : Fin d → ℝ :=
   fun i => (F i).eval u x
 
-/-- Scalar multiplication of a vector field formula by a rational constant `c`. -/
-@[expose] def smulField {d p : ℕ} (c : ℚ) (F : VectorFieldFormula d p) :
-    VectorFieldFormula d p :=
-  fun i => (F i).smulConst c
+/-- Every `VectorFieldFormula d p` evaluates to a `C¹` function on `Fin d → ℝ`. -/
+theorem contDiff_evalField {d p : ℕ} (F : VectorFieldFormula d p) (u : Fin p → ℚ) :
+    ContDiff ℝ 1 (evalField F u) :=
+  contDiff_pi.mpr fun i => VectorFieldExpr.contDiff_eval u (F i)
 
-/-- Evaluation of `smulField c F` scales `evalField F` by `(c : ℝ)`. -/
-@[simp] theorem evalField_smulField {d p : ℕ} (c : ℚ) (F : VectorFieldFormula d p)
-    (u : Fin p → ℚ) (x : Fin d → ℝ) :
-    evalField (smulField c F) u x = (c : ℝ) • evalField F u x := by
-  ext i
-  simp [evalField, smulField]
+/-! ### Elementary-formula restriction -/
 
-/-- Every `VectorFieldFormula d p` evaluates to a function differentiable everywhere on
-`Fin d → ℝ`. -/
-theorem differentiableAt_evalField {d p : ℕ} (F : VectorFieldFormula d p)
-    (u : Fin p → ℚ) (x : Fin d → ℝ) :
-    DifferentiableAt ℝ (evalField F u) x :=
-  differentiableAt_pi.mpr fun i => (F i).differentiableAt_eval u x
-
-/-! ### Elementary-formula restriction (no artificial fast clock) -/
-
-/-- A vector-field polynomial `P ∈ ℚ[x, u]` has no input-dependent overall rate multiplier when
-every parameter-only polynomial `q ∈ ℚ[u]` dividing `P` in `ℚ[x, u]` is constant
+/-- A vector-field polynomial `P ∈ ℚ[x, u]` has no direct parameter-only factor when every
+parameter-only polynomial `q ∈ ℚ[u]` dividing `P` in `ℚ[x, u]` is constant
 (`q.totalDegree = 0`). -/
 @[expose] def NoParamMultiplier {d p : ℕ} (P : MvPolynomial (Fin d ⊕ Fin p) ℚ) : Prop :=
   ∀ q : MvPolynomial (Fin p) ℚ, MvPolynomial.rename Sum.inr q ∣ P → q.totalDegree = 0
 
 /-- Multiplying any polynomial by a non-constant parameter polynomial `q(u)` (`0 < q.totalDegree`)
-always violates `NoParamMultiplier`: input-dependent overall rate multipliers are ruled out. -/
+always violates `NoParamMultiplier`. -/
 theorem not_noParamMultiplier_mul_nonconst {d p : ℕ} (q : MvPolynomial (Fin p) ℚ)
     (hq : 0 < q.totalDegree) (G : MvPolynomial (Fin d ⊕ Fin p) ℚ) :
     ¬ NoParamMultiplier (MvPolynomial.rename Sum.inr q * G) := by
   intro h
   have hzero := h q (dvd_mul_right _ _)
   omega
-
-/-- Multiplying by a nonzero rational constant preserves `NoParamMultiplier`. -/
-theorem noParamMultiplier_C_mul_iff {d p : ℕ} {c : ℚ} (hc : c ≠ 0)
-    {P : MvPolynomial (Fin d ⊕ Fin p) ℚ} :
-    NoParamMultiplier (MvPolynomial.C c * P) ↔ NoParamMultiplier P := by
-  constructor
-  · intro h q hdvd
-    exact h q (dvd_mul_of_dvd_right hdvd _)
-  · intro h q ⟨r, hr⟩
-    refine h q ⟨MvPolynomial.C c⁻¹ * r, ?_⟩
-    have hmul := congrArg (MvPolynomial.C c⁻¹ * ·) hr
-    simp only [← mul_assoc, ← map_mul, inv_mul_cancel₀ hc, map_one, one_mul] at hmul
-    rw [hmul]
-    ring
 
 private theorem rename_inr_dvd_evalState {d p : ℕ} {q : MvPolynomial (Fin p) ℚ}
     {P : MvPolynomial (Fin d ⊕ Fin p) ℚ} (hdvd : MvPolynomial.rename Sum.inr q ∣ P)
@@ -533,12 +348,8 @@ theorem noParamMultiplier_of_eval_state_eq_C {d p : ℕ} {P : MvPolynomial (Fin 
   intro q hdvd
   obtain ⟨r, hr⟩ := rename_inr_dvd_evalState hdvd v
   rw [heval] at hr
-  have hq0 : q ≠ 0 := by
-    rintro rfl
-    simp [hc] at hr
-  have hr0 : r ≠ 0 := by
-    rintro rfl
-    simp [hc] at hr
+  have hq0 : q ≠ 0 := by rintro rfl; simp [hc] at hr
+  have hr0 : r ≠ 0 := by rintro rfl; simp [hc] at hr
   have hdeg : q.totalDegree + r.totalDegree = 0 := by
     rw [← MvPolynomial.totalDegree_mul_of_isDomain hq0 hr0, ← hr, MvPolynomial.totalDegree_C]
   omega
@@ -563,22 +374,15 @@ theorem noParamMultiplier_param_sub_var {d p : ℕ} (i : Fin d) (j : Fin p) :
   rw [h0] at hdiv0
   rw [h1] at hdiv1
   have hdvd1 : q ∣ (1 : MvPolynomial (Fin p) ℚ) := by
-    have hsub := dvd_sub hdiv0 hdiv1
-    simpa only [sub_sub_cancel] using hsub
+    simpa only [sub_sub_cancel] using dvd_sub hdiv0 hdiv1
   obtain ⟨r, hr⟩ := hdvd1
-  have hq0 : q ≠ 0 := by
-    rintro rfl
-    simp at hr
-  have hr0 : r ≠ 0 := by
-    rintro rfl
-    simp at hr
+  have hq0 : q ≠ 0 := by rintro rfl; simp at hr
+  have hr0 : r ≠ 0 := by rintro rfl; simp at hr
   have hdeg : q.totalDegree + r.totalDegree = 0 := by
     rw [← MvPolynomial.totalDegree_mul_of_isDomain hq0 hr0, ← hr, MvPolynomial.totalDegree_one]
   omega
 
-/-- Any polynomial `q ∈ ℚ[u]` dividing both `X i` and `X j` for distinct parameter indices `i ≠ j`
-must be constant (`q.totalDegree = 0`). -/
-theorem totalDegree_eq_zero_of_dvd_X_of_ne {p : ℕ} {i j : Fin p} (hij : i ≠ j)
+private theorem totalDegree_eq_zero_of_dvd_X_of_ne {p : ℕ} {i j : Fin p} (hij : i ≠ j)
     {q : MvPolynomial (Fin p) ℚ}
     (hi : q ∣ MvPolynomial.X i) (hj : q ∣ MvPolynomial.X j) : q.totalDegree = 0 := by
   obtain ⟨r₁, hr₁⟩ := hi
@@ -596,10 +400,7 @@ theorem totalDegree_eq_zero_of_dvd_X_of_ne {p : ℕ} {i j : Fin p} (hij : i ≠ 
   have hr₁_eq : r₁ = MvPolynomial.C (r₁.coeff 0) :=
     MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp hr₁_zero
   set c : ℚ := r₁.coeff 0
-  have hc0 : c ≠ 0 := by
-    intro hc
-    apply hr₁0
-    rw [hr₁_eq, hc, map_zero]
+  have hc0 : c ≠ 0 := fun hc => hr₁0 (by rw [hr₁_eq, hc, map_zero])
   have hq_eq : q = MvPolynomial.C c⁻¹ * MvPolynomial.X i := by
     have hmul := congrArg (MvPolynomial.C c⁻¹ * ·) hr₁
     rw [hr₁_eq, mul_comm q (MvPolynomial.C c), ← mul_assoc, ← map_mul,
@@ -627,31 +428,24 @@ theorem noParamMultiplier_of_two_distinct_params {d p : ℕ} {P : MvPolynomial (
   have d₂ := rename_inr_dvd_evalState hdvd v₂
   rw [h₁] at d₁
   rw [h₂] at d₂
-  have dvdX₁ : q ∣ MvPolynomial.X i := by
-    obtain ⟨r, hr⟩ := d₁
-    refine ⟨MvPolynomial.C c₁⁻¹ * r, ?_⟩
-    have hmul := congrArg (MvPolynomial.C c₁⁻¹ * ·) hr
-    simp only [← mul_assoc, ← map_mul, inv_mul_cancel₀ hc₁, map_one, one_mul] at hmul
+  have cancelC {a : Fin p} {c : ℚ} (hc : c ≠ 0) (hd : q ∣ MvPolynomial.C c * MvPolynomial.X a) :
+      q ∣ MvPolynomial.X a := by
+    obtain ⟨r, hr⟩ := hd
+    refine ⟨MvPolynomial.C c⁻¹ * r, ?_⟩
+    have hmul := congrArg (MvPolynomial.C c⁻¹ * ·) hr
+    simp only [← mul_assoc, ← map_mul, inv_mul_cancel₀ hc, map_one, one_mul] at hmul
     rw [hmul]
     ring
-  have dvdX₂ : q ∣ MvPolynomial.X j := by
-    obtain ⟨r, hr⟩ := d₂
-    refine ⟨MvPolynomial.C c₂⁻¹ * r, ?_⟩
-    have hmul := congrArg (MvPolynomial.C c₂⁻¹ * ·) hr
-    simp only [← mul_assoc, ← map_mul, inv_mul_cancel₀ hc₂, map_one, one_mul] at hmul
-    rw [hmul]
-    ring
-  exact totalDegree_eq_zero_of_dvd_X_of_ne hij dvdX₁ dvdX₂
+  exact totalDegree_eq_zero_of_dvd_X_of_ne hij (cancelC hc₁ d₁) (cancelC hc₂ d₂)
 
-/-- **Elementary-formula restriction** preventing an ODE family from manufacturing an artificial
-fast clock relative to a fixed reference instance:
+/-- **Syntactic elementary-formula restriction** on a family of polynomial vector fields:
 1. all rational constants across the entire family lie in one fixed finite set `constSet`;
-2. all coordinate polynomials have uniformly bounded total degree `≤ degBound` (blocking
-   repeated-squaring exponential multipliers);
-3. all monomial coefficients have uniformly bounded magnitude `≤ coeffBound` (blocking growing
-   constants and polynomially duplicated sums);
-4. every coordinate polynomial satisfies `NoParamMultiplier` (blocking input-parameter-dependent
-   overall rate multipliers `q(u) * G(x; u)`). -/
+2. all coordinate polynomials have uniformly bounded total degree `≤ degBound`;
+3. all monomial coefficients have uniformly bounded magnitude `≤ coeffBound`;
+4. every coordinate polynomial satisfies `NoParamMultiplier`.
+
+Combined with the uniform parameter, state, trajectory-speed, and spectral bounds on
+`ContinuousTimeSystem`, this rules out input-dependent fast clocks. -/
 structure IsElementaryFamily {dim paramDim : ℕ → ℕ}
     (F : ∀ k, VectorFieldFormula (dim k) (paramDim k)) : Prop where
   /-- All syntactic constants across the family lie in one fixed finite set of rationals. -/
@@ -662,32 +456,6 @@ structure IsElementaryFamily {dim paramDim : ℕ → ℕ}
   exists_coeffBound : ∃ B : ℚ, 0 ≤ B ∧ ∀ k i m, |(F k i).toMvPolynomial.coeff m| ≤ B
   /-- No coordinate polynomial admits a non-constant parameter-only multiplier. -/
   noParamMul : ∀ k i, NoParamMultiplier (F k i).toMvPolynomial
-
-/-- Fixed global positive rational rescaling `F ↦ c • F` preserves `IsElementaryFamily`. -/
-theorem IsElementaryFamily.smul_pos {dim paramDim : ℕ → ℕ}
-    {F : ∀ k, VectorFieldFormula (dim k) (paramDim k)}
-    (hF : IsElementaryFamily F) {c : ℚ} (hc : 0 < c) :
-    IsElementaryFamily (fun k => smulField c (F k)) where
-  exists_constSet := by
-    obtain ⟨S, hS⟩ := hF.exists_constSet
-    refine ⟨insert c S, fun k i => ?_⟩
-    simp only [smulField, VectorFieldExpr.consts_smulConst]
-    exact Finset.insert_subset_insert c (hS k i)
-  exists_degBound := by
-    obtain ⟨D, hD⟩ := hF.exists_degBound
-    refine ⟨D, fun k i => ?_⟩
-    simp only [smulField, VectorFieldExpr.toMvPolynomial_smulConst]
-    have := hD k i
-    total_degree
-  exists_coeffBound := by
-    obtain ⟨B, hB, hcoeff⟩ := hF.exists_coeffBound
-    refine ⟨c * B, mul_nonneg hc.le hB, fun k i m => ?_⟩
-    simp only [smulField, VectorFieldExpr.toMvPolynomial_smulConst, MvPolynomial.coeff_C_mul,
-      abs_mul, abs_of_pos hc]
-    exact mul_le_mul_of_nonneg_left (hcoeff k i m) hc.le
-  noParamMul k i := by
-    simp only [smulField, VectorFieldExpr.toMvPolynomial_smulConst]
-    exact (noParamMultiplier_C_mul_iff hc.ne').mpr (hF.noParamMul k i)
 
 /-- Any family whose monomial coefficients grow without bound across `k` (such as multiplying a
 nonzero vector field by `k + 1` or `2^k`) fails `IsElementaryFamily`. -/
@@ -847,14 +615,11 @@ fixed-arity operators). -/
   ⟨fun e => encList encExprToken e.tokens,
     (encList encExprToken).injective.comp VectorFieldExpr.tokens_injective⟩
 
-/-- Unfolding equation for `encExpr`. -/
-theorem encExpr_apply {d p : ℕ} (e : VectorFieldExpr d p) :
-    encExpr d p e = encList encExprToken e.tokens := rfl
-
 /-- The encoded bit length of an expression is at least its node count `e.size`. -/
 theorem size_le_length_encExpr {d p : ℕ} (e : VectorFieldExpr d p) :
     e.size ≤ (encExpr d p e).length := by
-  rw [encExpr_apply, ← VectorFieldExpr.length_tokens e]
+  change e.size ≤ (encList encExprToken e.tokens).length
+  rw [← VectorFieldExpr.length_tokens e]
   exact length_le_length_encList encExprToken e.tokens
 
 /-- Binary encoding of a `VectorFieldFormula d p` as the framed list of its `d` coordinate
@@ -864,10 +629,6 @@ expressions in index order. -/
   inj' F G h := by
     have hlist := (encList (encExpr d p)).injective h
     exact List.ofFn_injective hlist
-
-/-- Unfolding equation for `encVectorFieldFormula`. -/
-theorem encVectorFieldFormula_apply {d p : ℕ} (F : VectorFieldFormula d p) :
-    encVectorFieldFormula d p F = encList (encExpr d p) (List.ofFn F) := rfl
 
 /-- Binary encoding of a packaged vector field specification `⟨d, p, F⟩` with state dimension `d`
 in unary, parameter count `p` in unary, and coordinate formulas encoded by
@@ -881,9 +642,8 @@ theorem size_le_length_encFieldSpec {d p : ℕ} (F : VectorFieldFormula d p) (i 
     (F i).size ≤ (encFieldSpec ⟨d, p, F⟩).length := by
   have hmem : F i ∈ List.ofFn F := List.mem_ofFn.mpr ⟨i, rfl⟩
   have h1 : (F i).size ≤ (encExpr d p (F i)).length := size_le_length_encExpr (F i)
-  have h2 : (encExpr d p (F i)).length ≤ (encVectorFieldFormula d p F).length := by
-    rw [encVectorFieldFormula_apply]
-    exact length_le_encList_of_mem (encExpr d p) hmem
+  have h2 : (encExpr d p (F i)).length ≤ (encVectorFieldFormula d p F).length :=
+    length_le_encList_of_mem (encExpr d p) hmem
   have h3 : (encVectorFieldFormula d p F).length ≤ (encFieldSpec ⟨d, p, F⟩).length := by
     change (encVectorFieldFormula d p F).length ≤
       (encProd encUnary (encSigma encUnary fun p => encVectorFieldFormula d p)
@@ -933,6 +693,52 @@ structure BitComputableIn {α β : Type} (𝒞 : Set (Language Bool))
   /-- The output-length language lies in `𝒞`. -/
   lenLang_mem : outputLenLanguage encIn encOut f ∈ 𝒞
 
+/-- Any countable ambient language class `𝒞` admits only countably many `BitComputableIn`
+functions, because each function is determined by its output-bit and output-length languages. -/
+theorem countable_setOf_bitComputableIn {α β : Type} {𝒞 : Set (Language Bool)}
+    (h𝒞 : 𝒞.Countable) (encIn : α ↪ List Bool) (encOut : β ↪ List Bool) :
+    {f : α → β | BitComputableIn 𝒞 encIn encOut f}.Countable := by
+  have : Countable (𝒞 ×ˢ 𝒞) := (h𝒞.prod h𝒞).to_subtype
+  let φ : {f : α → β // BitComputableIn 𝒞 encIn encOut f} →
+      {p : Language Bool × Language Bool // p ∈ 𝒞 ×ˢ 𝒞} :=
+    fun f => ⟨(outputBitLanguage encIn encOut f.val, outputLenLanguage encIn encOut f.val),
+      ⟨f.property.bitLang_mem, f.property.lenLang_mem⟩⟩
+  have hφ : Function.Injective φ := by
+    intro ⟨f₁, _⟩ ⟨f₂, _⟩ hpair
+    have hbit : outputBitLanguage encIn encOut f₁ = outputBitLanguage encIn encOut f₂ :=
+      congrArg (fun p => p.val.1) hpair
+    have hlen : outputLenLanguage encIn encOut f₁ = outputLenLanguage encIn encOut f₂ :=
+      congrArg (fun p => p.val.2) hpair
+    refine Subtype.ext (funext fun a => encOut.injective ?_)
+    have hlt_iff (j : ℕ) : j < (encOut (f₁ a)).length ↔ j < (encOut (f₂ a)).length := by
+      have hmem : encBitQuery encIn (j, a) ∈ outputLenLanguage encIn encOut f₁ ↔
+          encBitQuery encIn (j, a) ∈ outputLenLanguage encIn encOut f₂ := by rw [hlen]
+      constructor
+      · intro hj
+        obtain ⟨a', j', heq, hj'⟩ := hmem.mp ⟨a, j, rfl, hj⟩
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((encBitQuery encIn).injective heq)
+        exact hj'
+      · intro hj
+        obtain ⟨a', j', heq, hj'⟩ := hmem.mpr ⟨a, j, rfl, hj⟩
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((encBitQuery encIn).injective heq)
+        exact hj'
+    have hlen_eq : (encOut (f₁ a)).length = (encOut (f₂ a)).length :=
+      le_antisymm (not_lt.mp fun h => (lt_irrefl _) ((hlt_iff _).mp h))
+        (not_lt.mp fun h => (lt_irrefl _) ((hlt_iff _).mpr h))
+    refine List.ext_getElem hlen_eq fun j hj₁ hj₂ => Bool.eq_iff_iff.mpr ?_
+    have hmem : encBitQuery encIn (j, a) ∈ outputBitLanguage encIn encOut f₁ ↔
+        encBitQuery encIn (j, a) ∈ outputBitLanguage encIn encOut f₂ := by rw [hbit]
+    constructor
+    · intro h1
+      obtain ⟨a', j', heq, h2⟩ := hmem.mp ⟨a, j, rfl, by rw [List.getElem?_eq_getElem hj₁, h1]⟩
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((encBitQuery encIn).injective heq)
+      rwa [List.getElem?_eq_getElem hj₂, Option.some.injEq] at h2
+    · intro h2
+      obtain ⟨a', j', heq, h1⟩ := hmem.mpr ⟨a, j, rfl, by rw [List.getElem?_eq_getElem hj₂, h2]⟩
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((encBitQuery encIn).injective heq)
+      rwa [List.getElem?_eq_getElem hj₁, Option.some.injEq] at h1
+  exact Set.countable_coe_iff.mp hφ.countable
+
 /-- `BitComputableIn` is monotone in the ambient Boolean language class `𝒞`. -/
 theorem BitComputableIn.mono {α β : Type} {𝒞₁ 𝒞₂ : Set (Language Bool)}
     {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {f : α → β}
@@ -961,8 +767,8 @@ theorem BitComputableIn.of_nc1_to_nc {α β : Type}
 * `fieldClass`: circuit class generating the serialized vector field description `1^k ↦ ⟨d, p, F⟩`;
 * `initClass`: circuit class computing the rational initial state `x₀(a)` (the source's `NC`
   initialization condition is `LogspaceUniformNCAll`);
-* `paramClass`: circuit class computing the structural size `shape a` and rational parameter list
-  `params a` from `enc a`;
+* `paramClass`: circuit class computing `shape a`, rational parameters `params a`, and the
+  discrete threshold readout decoder `decode`;
 * `usesBinaryDepth`: if `false`, bounds unbounded-sum algebraic depth `depth` (`AC⁰` operations);
   if `true`, bounds fan-in-two balanced depth `binaryDepth` (`NC¹` formulas);
 * `depthBound`: asymptotic depth envelope `D k` (up to a constant factor). -/
@@ -971,7 +777,7 @@ structure UniformityDiscipline where
   fieldClass : Set (Language Bool)
   /-- Boolean language class for computing the rational initial state `x₀(a)`. -/
   initClass : Set (Language Bool)
-  /-- Boolean language class for extracting `shape a` and rational parameters from `enc a`. -/
+  /-- Boolean language class for parameter extraction and discrete readout decoding. -/
   paramClass : Set (Language Bool)
   /-- Whether formula depth is measured as fan-in-two `binaryDepth` (`true`) or unbounded-sum
   `depth` (`false`). -/
@@ -987,7 +793,8 @@ structure UniformityDiscipline where
 
 /-- **§7 `AC⁰`-operations discipline** for `CLOG` ([BenHurSiegelmannFishman2002], §7):
 constant-depth unbounded-sum algebraic vector field formulas generated in `LogspaceUniformAC 0`,
-`LogspaceUniformAC 0` parameter extraction, and `NC` (`LogspaceUniformNCAll`) initialization. -/
+`LogspaceUniformAC 0` parameter extraction and readout decoding, and `NC` (`LogspaceUniformNCAll`)
+initialization. -/
 @[expose] def ac0Discipline : UniformityDiscipline where
   fieldClass := LogspaceUniformAC 0
   initClass := LogspaceUniformNCAll
@@ -997,7 +804,8 @@ constant-depth unbounded-sum algebraic vector field formulas generated in `Logsp
 
 /-- **Complexity Zoo `NC¹`-formula discipline** for `CLOG`:
 logarithmic fan-in-two algebraic formula depth `O(log k)` generated in `LogspaceUniformNC 1`,
-`LogspaceUniformNC 1` parameter extraction, and `NC` (`LogspaceUniformNCAll`) initialization. -/
+`LogspaceUniformNC 1` parameter extraction and readout decoding, and `NC` (`LogspaceUniformNCAll`)
+initialization. -/
 @[expose] def nc1Discipline : UniformityDiscipline where
   fieldClass := LogspaceUniformNC 1
   initClass := LogspaceUniformNCAll
@@ -1006,8 +814,8 @@ logarithmic fan-in-two algebraic formula depth `O(log k)` generated in `Logspace
   depthBound := fun k => Nat.log 2 k + 1
 
 /-- **§4 `CP` uniformity discipline** ([BenHurSiegelmannFishman2002], §4):
-`LogspaceUniformNCAll`-uniform polynomial-size vector field generation, parameter extraction, and
-`NC` initialization, with linear-in-`k` binary depth envelope. -/
+`LogspaceUniformNCAll`-uniform polynomial-size vector field generation, parameter extraction,
+readout decoding, and `NC` initialization, with linear-in-`k` binary depth envelope. -/
 @[expose] def cpDiscipline : UniformityDiscipline where
   fieldClass := LogspaceUniformNCAll
   initClass := LogspaceUniformNCAll
