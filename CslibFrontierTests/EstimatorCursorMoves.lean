@@ -427,6 +427,21 @@ example {enc : Unit ↪ List Bool}
       defaultRead.replay = some (previousStep none) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+open ForwardTerminal ForwardTerminal.ContributionStack in
+-- Old-default replay subtracts one from the waiting threshold operand's place.
+example {enc : Unit ↪ List Bool}
+    (P : Turing.MultiTapeTM.ProcSystem enc (encInvocation 3 1)
+      (encRequest 1) (encReply 1) encState) :
+    let parent (place : ℕ) : Route 1 := .inr (.inr (.inl (.thresholdInput false), ⟨1, place⟩))
+    let read := inheritedClampRoute (K := 1) none 0 1
+    let operand := clampOperandRoute (K := 1) true 0 39 42
+    (replayWaiting P 0 1 4 [(read, none), (parent 40, none)]).2 = some 39 ∧
+      (replayWaiting P 0 1 4 [(operand, none), (read, none), (parent 40, none)]).2 = some 42 ∧
+      (replayWaiting P 0 1 4 [(read, none), (parent 0, none)]).2 = none ∧
+      (replayWaiting P 0 1 4 [(read, none)]).2 = none ∧
+      read.replay = some (previousStep none) :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
 open ForwardTerminal ForwardTerminal.ContributionStack
   Cslib.StreamArithmetic Turing.MultiTapeTM in
 -- A relative input with no waiting expression returns zero without querying the row.
@@ -544,8 +559,8 @@ example :
       ⟨inv, .inr (.inr (.inl (.thresholdInput false), ⟨1, place⟩)), none, none⟩
     let oracle (q : Route 1) (state : ℕ) : ForwardTerminal.Reply 1 × ℕ :=
       match q with
-      | .inr (.inr (.inr (.inl none), req)) =>
-        if req.signal = 0 ∧ req.place = 4 then (.inr (toDig 1), state)
+      | .inr (.inr (.inr (.inr ⟨.priorClamp, 0⟩), req)) =>
+        if req.signal = 0 ∧ req.place = 1 then (.inr (toDig 1), state)
         else (.inr zeroDig, state + 1)
       | _ => (.inr zeroDig, state + 1)
     let proc := oldDefaultController 3 1 32
