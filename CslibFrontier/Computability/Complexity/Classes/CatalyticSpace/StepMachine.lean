@@ -54,8 +54,9 @@ catalytic multi-tape Turing machines (`Cslib.Complexity.CSPACE` and `Cslib.Compl
    `Turing.CounterProgram.Expr` augmented with `inRead`, `catRead`, and `catFlip` instructions at
    arbitrary expression-addressed positions, together with block-placement (`codeAt_of_prefix`,
    `codeAt_append`) and reachability combinators (`Reaches.assign`, `Reaches.assign_bound`,
-   `Reaches.lt`, `Reaches.inRead`, `Reaches.catRead`, `Reaches.catFlip`, `Reaches.forLoop_init`,
-   `Reaches.forLoop_or_rej`, `Reaches.forLoop_or_rej_init`, `Reaches.unaryRead`). Both heads
+   `Reaches.assign_pair`, `Reaches.lt`, `Reaches.inRead`, `Reaches.catRead`, `Reaches.catFlip`,
+   `Reaches.forLoop_init`, `Reaches.forLoop_or_rej`, `Reaches.forLoop_or_rej_init`,
+   `Reaches.unaryRead`). Both heads
    advance only while the current cell is non-blank (`some _`), so head indices never exceed the
    tape length even when the catalytic tape has length `0` or an expression evaluates out of range
    (`CatalyticCounterProgram.mem_CL`).
@@ -1897,6 +1898,16 @@ structure CatCounterCfg : Type where
   unfold flipBitList
   cases cat[j]? <;> simp
 
+/-- Reading bit `j` of `flipBitList cat idx` with default `d` when `idx < cat.length`. -/
+theorem getD_flipBitList {cat : List Bool} {idx j : ℕ} {d : Bool} (hidx : idx < cat.length) :
+    (flipBitList cat idx).getD j d =
+      if j = idx then !(cat.getD idx d) else cat.getD j d := by
+  simp only [flipBitList, List.getElem?_eq_getElem hidx]
+  by_cases hj : j = idx
+  · subst hj
+    simp [List.getD_eq_getElem?_getD, hidx]
+  · simp [List.getD_eq_getElem?_getD, List.getElem?_set_ne (Ne.symm hj), hj]
+
 theorem catalyticTape_flipBitList (cat : List Bool) (j : ℕ) :
     catalyticTape (flipBitList cat j) = flipCell (catalyticTape cat) (j : ℤ) := by
   funext z
@@ -2567,6 +2578,28 @@ theorem CatalyticCounterProgram.Reaches.assign_bound {P : CatalyticCounterProgra
    List.forall_mem_set_of_forall_mem hB hv, by simp [hlen],
    fun _ hne => List.getD_set_ne hne.symm,
    fun hr => List.getD_set_self (by omega)⟩
+
+/-- Two consecutive `.assign` steps with evaluated values `v₁, v₂ ≤ B`, bundling the updated
+register-file bounds, length, and frame equations. -/
+theorem CatalyticCounterProgram.Reaches.assign_pair {P : CatalyticCounterProgram}
+    {w : List Bool} {B l₁ l₂ l₃ r₁ r₂ v₁ v₂ : ℕ} {e₁ e₂ : CounterProgram.Expr}
+    {regs : List ℕ} {cat : List Bool}
+    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = P.registers)
+    (hi₁ : P.instr l₁ = .assign r₁ e₁ l₂) (hi₂ : P.instr l₂ = .assign r₂ e₂ l₃)
+    (he₁ : e₁.eval regs = v₁) (hv₁ : v₁ ≤ B)
+    (he₂ : e₂.eval (regs.set r₁ v₁) = v₂) (hv₂ : v₂ ≤ B) :
+    let regs' := (regs.set r₁ v₁).set r₂ v₂
+    P.Reaches w (P.Running B) ⟨l₁, regs, cat⟩ ⟨l₃, regs', cat⟩ ∧
+    (∀ x ∈ regs', x ≤ B) ∧ regs'.length = P.registers ∧
+    (∀ i, i ≠ r₁ → i ≠ r₂ → regs'.getD i 0 = regs.getD i 0) ∧
+    (r₁ ≠ r₂ → r₁ < P.registers → regs'.getD r₁ 0 = v₁) ∧
+    (r₂ < P.registers → regs'.getD r₂ 0 = v₂) := by
+  obtain ⟨hs1, hB1, hlen1, hne1, hself1⟩ :=
+    Reaches.assign_bound (w := w) (cat := cat) hB hlen hi₁ he₁ hv₁
+  obtain ⟨hs2, hB2, hlen2, hne2, hself2⟩ :=
+    Reaches.assign_bound (w := w) (cat := cat) hB1 hlen1 hi₂ he₂ hv₂
+  exact ⟨hs1.trans hs2, hB2, hlen2, fun i h1 h2 => (hne2 i h2).trans (hne1 i h1),
+    fun h12 hr1 => (hne2 r₁ h12).trans (hself1 hr1), hself2⟩
 
 /-- Single `.lt` comparison branch step under `P.Running B`. -/
 theorem CatalyticCounterProgram.Reaches.lt {P : CatalyticCounterProgram} {w : List Bool}

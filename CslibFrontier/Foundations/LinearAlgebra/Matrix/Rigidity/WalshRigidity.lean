@@ -46,8 +46,8 @@ private theorem correct_rows_cols {ι K : Type*} [Finite ι] [DecidableEq ι] [F
     Matrix.rank_le_card_of_support_subset C.transpose bad <|
       Function.support_subset_iff'.2 fun x hx => funext fun y => ite_eq_right (mt And.right hx)
   refine ⟨A + R + C, ?_, fun x y => ?_⟩
-  · have := Matrix.rank_add_le A R
-    have := Matrix.rank_add_le (A + R) C
+  · have := Cslib.ForMathlib.Matrix.rank_add_le A R
+    have := Cslib.ForMathlib.Matrix.rank_add_le (A + R) C
     omega
   · change A x y + R x y + C x y = _
     by_cases hx : x ∈ bad <;> by_cases hy : y ∈ bad <;> simp [R, C, hx, hy]

@@ -16,7 +16,7 @@ public meta import Lean.Elab.Tactic
 # Stepping through counter programs
 
 The tactic `cp_step` takes one step of a counter program in a goal
-`P.Reaches w Q (l, regs) s'` (`Turing.CounterProgram.Reaches`). It applies the stepping rule of the
+`P.Reaches w Q ⟨l, regs⟩ s'` (`Turing.CounterProgram.Reaches`). It applies the stepping rule of the
 instruction at `l`, proves the side conditions of the rule, and simplifies the configuration the
 step reaches, so that a straight-line part of a reachability proof is a sequence of `cp_step`
 calls instead of a `refine Reaches.assign h hB ?_` and a `simp only [eval_add, …]` per
@@ -144,13 +144,13 @@ private def tryRule (g : MVarId) (eval : Bool) (rule : Name) :
     s.restore
     return none
 
-/-- The label of the source configuration of a goal `P.Reaches w Q (l, regs) s'`, when it is a
+/-- The label of the source configuration of a goal `P.Reaches w Q ⟨l, regs⟩ s'`, when it is a
 conditional, the label a read jumps to, or the `match` on the bit read that `readLabel` unfolds to,
 which no rule applies to. -/
 private def undecidedLabel? (tgt : Lean.Expr) : MetaM (Option Lean.Expr) := do
   let some src := tgt.getAppArgs[3]? | return none
-  unless src.isAppOfArity ``Prod.mk 4 do return none
-  let l := src.getArg! 2
+  unless src.isAppOfArity ``Turing.CounterProgram.Config.mk 2 do return none
+  let l := src.getArg! 0
   if l.isAppOf ``ite || l.isAppOf ``dite || l.isAppOf ``Turing.CounterProgram.readLabel ||
       (← isMatcherApp l) then
     return some l
@@ -209,11 +209,11 @@ private def decideIte (l : Lean.Expr) : TacticM (Option Lean.Expr) := do
 /-- The label of the configuration at argument `i` of a goal `P.Reaches w Q s s'`. -/
 private def labelAt? (tgt : Lean.Expr) (i : Nat) : Option Lean.Expr := do
   let s ← tgt.getAppArgs[i]?
-  guard (s.isAppOfArity ``Prod.mk 4)
-  return s.getArg! 2
+  guard (s.isAppOfArity ``Turing.CounterProgram.Config.mk 2)
+  return s.getArg! 0
 
 /-- Decide the label `if c then l₁ else l₂` of the source configuration of a goal
-`P.Reaches w Q (l, regs) s'` when `c` or `¬c` is a hypothesis or, for a comparison of numbers,
+`P.Reaches w Q ⟨l, regs⟩ s'` when `c` or `¬c` is a hypothesis or, for a comparison of numbers,
 follows by `omega`: rewrite it to `l₁` or `l₂`. When `both` is set, decide instead the label of
 either configuration when the label of the other is `l₁` or `l₂`, which can close the goal. Returns
 the goal unchanged otherwise. -/
@@ -242,7 +242,7 @@ private def close (g : MVarId) : TacticM Bool := do
     return true
   byAssumption g
 
-/-- `cp_step` takes one step of a counter program in a goal `P.Reaches w Q (l, regs) s'`. It
+/-- `cp_step` takes one step of a counter program in a goal `P.Reaches w Q ⟨l, regs⟩ s'`. It
 applies the stepping rule of the instruction at `l`, given by a hypothesis `P.instr l = i` or by
 evaluation of `P.instr l`, then simplifies the configuration after the step and closes the goal by
 `Reaches.refl` or by a hypothesis when it can. The simplification uses the simp set `cp_simps`

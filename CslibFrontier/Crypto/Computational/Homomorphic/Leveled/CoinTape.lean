@@ -168,7 +168,7 @@ supplied tape whenever the component key evaluator is polynomial time. -/
     ComputableInPolyTime (fun a => chooseLinkAtCoins evaluateKey (n a) (keyCoins a)
       (beforeCount a) (afterCount a) (bitIndex a) (challengePk a) (tape a))
       input (Encryption.encChoiceOut encBool) := by
-  realize_ppt [chooseLinkAtCoins, activeLinkState, encLinkState, rejectLinkChoice]
+  realize_ppt [chooseLinkAtCoins, activeLinkState, rejectLinkChoice]
 
 /-- Modular replay uses binary division followed by a unary cap; its clock is polynomial in
 all supplied unary parameters and words, including for a zero depth or capacity. -/

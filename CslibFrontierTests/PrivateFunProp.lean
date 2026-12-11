@@ -29,7 +29,7 @@ run_meta do
   let env ← getEnv
   let check (name : Name) : MetaM Unit := do
     -- Dependency-owned rules are outside this library's regression.
-    if (`_private.Complexity).isPrefixOf name then
+    if (`_private.CslibFrontier).isPrefixOf name then
       unless (env.find? name).isSome do
         logError m!"imported fun_prop rule is unavailable: {name}"
   for (_, rules) in (lambdaTheoremsExt.getState env).theorems do

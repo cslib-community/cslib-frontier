@@ -747,7 +747,7 @@ private theorem encForge_etm_concrete_n4_lt_one (A : CIAdversary) (hq : Game.Wit
 
 private theorem zeroQuery_sample_invariant
     (oracle₁ oracle₂ : (q : Unit × List Bool) → StateT (List Bool) PMF (List Bool)) :
-    let prog : WordOracleComp Unit Bool := do
+    let prog : FunctionOracleComp Unit Bool := do
       let x ← ProbOracleComp.sample (ProbComp.unifFin 3)
       return (x.val == 0)
     ProbOracleComp.runWith oracle₁ prog [] = ProbOracleComp.runWith oracle₂ prog [] := by

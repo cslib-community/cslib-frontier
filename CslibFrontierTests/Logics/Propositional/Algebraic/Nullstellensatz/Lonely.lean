@@ -140,6 +140,7 @@ example :
   have hS_univ : S ≠ univ := fun h => by simp [h] at hS1
   obtain ⟨e, he⟩ := ((Multigraph.connected_toSimpleGraph_iff sampleEnds).1 hconn).2 S hS_ne hS_univ
   have hpos : 0 < #(Multigraph.edgeCut sampleEnds S) := card_pos.2 ⟨e, he⟩
+  have hle : #(Multigraph.edgeCut sampleEnds S) ≤ 0 := Nat.cast_le.1 (hS.trans_le hcut)
   omega
 
 example :

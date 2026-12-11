@@ -34,8 +34,7 @@ Poisson-binomial law gives one-sided (`Cslib.sum_filter_le_sub_choose_mul_pow_le
 `Cslib.sum_filter_le_mul_sub_choose_mul_pow_le`) and two-sided
 (`Cslib.sum_filter_le_abs_sub_choose_mul_pow_le`) Hoeffding tail bounds for `Bin(Q, p)`, together
 with the interval-complement form (`Cslib.sum_filter_notMem_choose_mul_pow_le`) used in Lemma 4.8 of
-`[OpenAI2026ETH]` at `p = (r - 1) / (2 r)`. All tail inequalities hold for every `Q : ℕ`, including
-`Q = 0`.
+`[OpenAI2026ETH]` at `p = (r - 1) / (2 r)`. All tail inequalities require `0 < Q`.
 
 For the unbiased case `p = 1 / 2` in counting form on `ι → Bool`, see
 `Cslib.BitString.card_filter_le_abs_card_filter_sub_half_le`.
@@ -180,63 +179,69 @@ private theorem sum_pi_coin_mean (Q : ℕ) {p : ℝ} (hp₀ : 0 ≤ p) (hp₁ : 
       (coinFamily Q hp₀ hp₁ i b).toReal * (if b then (1 : ℝ) else 0)) = Q * p := by
   simp [coinFamily, Probability.PMF.coin_apply_toReal]
 
-/-- **Upper-tail Hoeffding inequality for `Bin(Q, p)`**: for `p ∈ [0, 1]` and `0 ≤ t`, the
-binomial probability mass on `k - Q p ≥ t` is at most `exp (-2 t² / Q)`. At `Q = 0` the right-hand
-side is `exp 0 = 1`. -/
-theorem sum_filter_le_sub_choose_mul_pow_le (Q : ℕ) {p t : ℝ} (hp₀ : 0 ≤ p) (hp₁ : p ≤ 1)
-    (ht : 0 ≤ t) :
+/-- **Upper-tail Hoeffding inequality for `Bin(Q, p)`**: for `0 < Q`, `p ∈ [0, 1]`, and `0 ≤ t`,
+the binomial probability mass on `k - Q p ≥ t` is at most `exp (-2 t² / Q)`. -/
+theorem sum_filter_le_sub_choose_mul_pow_le (Q : ℕ) (hQ : 0 < Q) {p t : ℝ} (hp₀ : 0 ≤ p)
+    (hp₁ : p ≤ 1) (ht : 0 ≤ t) :
     ∑ k ∈ range (Q + 1) with t ≤ ((k : ℕ) : ℝ) - Q * p,
       (Q.choose k : ℝ) * p ^ k * (1 - p) ^ (Q - k) ≤
     exp (-2 * t ^ 2 / Q) := by
   classical
+  have : Nonempty (Fin (List.replicate Q (⟨p, hp₀, hp₁⟩ : unitInterval)).length) :=
+    Fin.pos_iff_nonempty.mp (by simpa using hQ)
   rw [sum_filter_choose_mul_pow_eq_pi_toOuterMeasure Q hp₀ hp₁ (fun x => t ≤ x - Q * p)]
   have h := Probability.PMF.pi_sum_ge_mean_add (coinFamily Q hp₀ hp₁)
-    (fun _ b => if b then (1 : ℝ) else 0) zero_le_one indicator_mem_Icc ht
+    (fun _ b => if b then (1 : ℝ) else 0) zero_lt_one indicator_mem_Icc ht
   rw [sum_pi_coin_mean Q hp₀ hp₁] at h
   simpa only [Fintype.card_fin, List.length_replicate, one_pow, mul_one, ← le_sub_iff_add_le']
     using h
 
-/-- **Lower-tail Hoeffding inequality for `Bin(Q, p)`**: for `p ∈ [0, 1]` and `0 ≤ t`, the
-binomial probability mass on `Q p - k ≥ t` is at most `exp (-2 t² / Q)`. Derived directly from
+/-- **Lower-tail Hoeffding inequality for `Bin(Q, p)`**: for `0 < Q`, `p ∈ [0, 1]`, and `0 ≤ t`,
+the binomial probability mass on `Q p - k ≥ t` is at most `exp (-2 t² / Q)`. Derived directly from
 `Cslib.Probability.PMF.pi_sum_le_mean_sub`. -/
-theorem sum_filter_le_mul_sub_choose_mul_pow_le (Q : ℕ) {p t : ℝ} (hp₀ : 0 ≤ p) (hp₁ : p ≤ 1)
-    (ht : 0 ≤ t) :
+theorem sum_filter_le_mul_sub_choose_mul_pow_le (Q : ℕ) (hQ : 0 < Q) {p t : ℝ} (hp₀ : 0 ≤ p)
+    (hp₁ : p ≤ 1) (ht : 0 ≤ t) :
     ∑ k ∈ range (Q + 1) with t ≤ Q * p - ((k : ℕ) : ℝ),
       (Q.choose k : ℝ) * p ^ k * (1 - p) ^ (Q - k) ≤
     exp (-2 * t ^ 2 / Q) := by
   classical
+  have : Nonempty (Fin (List.replicate Q (⟨p, hp₀, hp₁⟩ : unitInterval)).length) :=
+    Fin.pos_iff_nonempty.mp (by simpa using hQ)
   rw [sum_filter_choose_mul_pow_eq_pi_toOuterMeasure Q hp₀ hp₁ (fun x => t ≤ Q * p - x)]
   have h := Probability.PMF.pi_sum_le_mean_sub (coinFamily Q hp₀ hp₁)
-    (fun _ b => if b then (1 : ℝ) else 0) zero_le_one indicator_mem_Icc ht
+    (fun _ b => if b then (1 : ℝ) else 0) zero_lt_one indicator_mem_Icc ht
   rw [sum_pi_coin_mean Q hp₀ hp₁] at h
   simpa only [Fintype.card_fin, List.length_replicate, one_pow, mul_one, le_sub_comm] using h
 
-/-- **Two-sided Hoeffding inequality for `Bin(Q, p)`** `[Hoeffding1963]`: for `p ∈ [0, 1]` and
-`0 ≤ t`, the binomial probability mass on `|k - Q p| ≥ t` is at most `2 exp (-2 t² / Q)`. Derived
-directly from `Cslib.Probability.PMF.pi_sum_abs_sub_mean_ge`. -/
-theorem sum_filter_le_abs_sub_choose_mul_pow_le (Q : ℕ) {p t : ℝ} (hp₀ : 0 ≤ p) (hp₁ : p ≤ 1)
-    (ht : 0 ≤ t) :
+/-- **Two-sided Hoeffding inequality for `Bin(Q, p)`** `[Hoeffding1963]`: for `0 < Q`, `p ∈ [0, 1]`,
+and `0 ≤ t`, the binomial probability mass on `|k - Q p| ≥ t` is at most `2 exp (-2 t² / Q)`.
+Derived directly from `Cslib.Probability.PMF.pi_sum_abs_sub_mean_ge`. -/
+theorem sum_filter_le_abs_sub_choose_mul_pow_le (Q : ℕ) (hQ : 0 < Q) {p t : ℝ} (hp₀ : 0 ≤ p)
+    (hp₁ : p ≤ 1) (ht : 0 ≤ t) :
     ∑ k ∈ range (Q + 1) with t ≤ |((k : ℕ) : ℝ) - Q * p|,
       (Q.choose k : ℝ) * p ^ k * (1 - p) ^ (Q - k) ≤
     2 * exp (-2 * t ^ 2 / Q) := by
   classical
+  have : Nonempty (Fin (List.replicate Q (⟨p, hp₀, hp₁⟩ : unitInterval)).length) :=
+    Fin.pos_iff_nonempty.mp (by simpa using hQ)
   rw [sum_filter_choose_mul_pow_eq_pi_toOuterMeasure Q hp₀ hp₁ (fun x => t ≤ |x - Q * p|)]
   have h := Probability.PMF.pi_sum_abs_sub_mean_ge (coinFamily Q hp₀ hp₁)
-    (fun _ b => if b then (1 : ℝ) else 0) zero_le_one indicator_mem_Icc ht
+    (fun _ b => if b then (1 : ℝ) else 0) zero_lt_one indicator_mem_Icc ht
   rw [sum_pi_coin_mean Q hp₀ hp₁] at h
   simpa only [Fintype.card_fin, List.length_replicate, one_pow, mul_one] using h
 
-/-- **Interval-complement Hoeffding bound for `Bin(Q, p)`**: if `I` contains every integer
-`0 ≤ k ≤ Q` within `t` of the mean `Q p`, then the binomial mass outside `I` is at most
+/-- **Interval-complement Hoeffding bound for `Bin(Q, p)`**: for `0 < Q`, if `I` contains every
+integer `0 ≤ k ≤ Q` within `t` of the mean `Q p`, then the binomial mass outside `I` is at most
 `2 exp (-2 t² / Q)`. -/
-theorem sum_filter_notMem_choose_mul_pow_le (Q : ℕ) (I : Finset ℕ) {p t : ℝ} (hp₀ : 0 ≤ p)
-    (hp₁ : p ≤ 1) (ht : 0 ≤ t)
+theorem sum_filter_notMem_choose_mul_pow_le (Q : ℕ) (hQ : 0 < Q) (I : Finset ℕ) {p t : ℝ}
+    (hp₀ : 0 ≤ p) (hp₁ : p ≤ 1) (ht : 0 ≤ t)
     (hI : ∀ k ∈ range (Q + 1), |(k : ℝ) - Q * p| ≤ t → k ∈ I) :
     ∑ k ∈ range (Q + 1) with k ∉ I,
       (Q.choose k : ℝ) * p ^ k * (1 - p) ^ (Q - k) ≤
     2 * exp (-2 * t ^ 2 / Q) := by
   refine (sum_le_sum_of_subset_of_nonneg (fun k hk => ?_) fun k _ _ =>
-    choose_mul_pow_nonneg Q k hp₀ hp₁).trans (sum_filter_le_abs_sub_choose_mul_pow_le Q hp₀ hp₁ ht)
+    choose_mul_pow_nonneg Q k hp₀ hp₁).trans
+      (sum_filter_le_abs_sub_choose_mul_pow_le Q hQ hp₀ hp₁ ht)
   simp only [mem_filter] at hk ⊢
   exact ⟨hk.1, le_of_not_gt fun h => hk.2 (hI k hk.1 h.le)⟩
 

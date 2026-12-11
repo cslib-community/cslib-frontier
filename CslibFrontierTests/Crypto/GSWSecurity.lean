@@ -4,8 +4,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Hiding
 import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Security
+import CslibFrontier.Probability.BitString.SubsetSum.Matrix
 import Mathlib.Logic.Equiv.Bool
 
 /-!
