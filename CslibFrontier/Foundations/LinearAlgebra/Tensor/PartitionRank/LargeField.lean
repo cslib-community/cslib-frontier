@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.DualNumber
+import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Matrix.Block
@@ -22,13 +23,19 @@ import Mathlib.LinearAlgebra.Matrix.Block
 /-!
 # Large-field linear partition-rank vs. analytic-rank bound
 
-This module proves the large-field linear partition-rank upper bound for arbitrary-order
-multilinear forms `T : (∀ k : Fin d, V k) →ₘₗ[F] F` (`d ≥ 2`) over finite fields `F` of
-arbitrary characteristic ([MoshkovitzZhu2022], arXiv:2211.05780v2, Theorem 1.6): when
-`prkFieldThreshold d A ≤ Fintype.card F` (a polynomial threshold in `A` of degree `d - 2`),
-analytic rank at most `A` implies `HasPartitionRank ((2 ^ (d - 1) - 1) * A) T`. The linear
-factor `2 ^ (d - 1) - 1` also matches the doubly-exponential large-field bound of
-[CohenMoshkovitz2023] (Theorem 1).
+This module proves the integer-`A` specialization of the large-field linear partition-rank upper
+bound for arbitrary-order multilinear forms `T : (∀ k : Fin d, V k) →ₘₗ[F] F` (`d ≥ 2`) over
+finite fields `F` of arbitrary characteristic ([MoshkovitzZhu2022], arXiv:2211.05780v2,
+Theorem 1.6). In [MoshkovitzZhu2022] Theorem 1.6, the bound is stated for real analytic rank
+`AR(T)` and `ε ∈ (0, 1]` as `PR(T) ≤ (2 ^ (d - 1) - 1 + ε) · AR(T)` over fields of size
+`|F| ≥ C_d · (AR(T) + 1) ^ (d - 2) / ε`. Specializing to a division-free integer upper bound
+`A : ℕ` on analytic rank (`Fintype.card F ^ A * (sliceZeroFinset j T).card ≥
+∏ k ≠ j, Fintype.card (V k.val)`, i.e. `AR(T) ≤ A`), whenever
+`prkFieldThreshold d A ≤ Fintype.card F` (a polynomial threshold in `A` of degree `d - 2`,
+without a `1 / ε` factor at integer bounds), we obtain
+`HasPartitionRank ((2 ^ (d - 1) - 1) * A) T` (corresponding to `(2 ^ (d - 1) - 1) · ⌈AR(T)⌉`
+for general real `AR(T)`). The linear factor `2 ^ (d - 1) - 1` also matches the doubly-exponential
+large-field bound of [CohenMoshkovitz2023] (Theorem 1).
 
 The proof reduces arbitrary finite-dimensional vector spaces `V : Fin d → Type*` to a uniform
 coordinate space `Fin N → F` via `Cslib.Tensor.exists_fin_surjective_section`, then carries out
@@ -39,19 +46,22 @@ closure, or localization).
 
 ## Main definitions
 
-* `Cslib.Tensor.prkFieldThreshold`: explicit polynomial field-size threshold `Q_d(A)`.
+* `Cslib.Tensor.prkFieldThreshold`: explicit polynomial field-size threshold `Q_d(A)` (`Q_2(A) = 2`
+  for `d ≤ 2`, degree `d - 2` in `A` for `d ≥ 3`).
 
 ## Main results
 
-* `Cslib.Tensor.hasPartitionRank_of_large_field`: over any finite field `F` with
-  `prkFieldThreshold d A ≤ Fintype.card F` (`d ≥ 2`, arbitrary characteristic), analytic rank
-  at most `A` implies `HasPartitionRank ((2 ^ (d - 1) - 1) * A) T`.
+* `Cslib.Tensor.hasPartitionRank_of_large_field`: integer-`A` specialization of
+  [MoshkovitzZhu2022] Theorem 1.6 — over any finite field `F` with
+  `prkFieldThreshold d A ≤ Fintype.card F` (`d ≥ 2`, arbitrary characteristic), an integer
+  analytic-rank bound `A` implies `HasPartitionRank ((2 ^ (d - 1) - 1) * A) T`.
 
 ## References
 
 * [MoshkovitzZhu2022], arXiv:2211.05780v2, Theorem 1.6 (polynomial-threshold large-field bound
-  via local-rank Gibbs walk and differential Schur-complement factorization; see #15021 for
-  the remaining all-finite-fields Theorem 2 objective).
+  via local-rank Gibbs walk and differential Schur-complement factorization, here formalized for
+  integer analytic-rank bounds `A`; see #15021 for the remaining all-finite-fields Theorem 2
+  objective).
 * [CohenMoshkovitz2023], Theorem 1 (doubly-exponential large-field bound with constant
   `2 ^ (d - 1) - 1`).
 -/
@@ -82,37 +92,38 @@ private def IsMultilinearOn {R : Type*} [CommSemiring R] {d N : ℕ}
     Φ (Function.update x k (a • u + b • v)) =
       a * Φ (Function.update x k u) + b * Φ (Function.update x k v))
 
+private lemma extendZero_update {R : Type*} [Zero R] {d N : ℕ} {S : Finset (Fin d)}
+    [DecidableEq ↥S] (m : ∀ _ : ↥S, Fin N → R) (j : ↥S) (w : Fin N → R) :
+    (fun k => if h : k ∈ S then Function.update m j w ⟨k, h⟩ else 0) =
+      Function.update (fun k => if h : k ∈ S then m ⟨k, h⟩ else 0) j.val w := by
+  funext k
+  by_cases hk : k = j.val
+  · subst hk
+    simp only [j.property, ↓reduceDIte, Function.update_self]
+  · rw [Function.update_of_ne hk]
+    split_ifs with hS
+    · exact Function.update_of_ne (fun h : (⟨k, hS⟩ : ↥S) = j => hk (congrArg Subtype.val h)) w m
+    · rfl
+
 private def toSubsetMultilinear {R : Type*} [CommSemiring R] {d N : ℕ} {S : Finset (Fin d)}
     {Φ : (Fin d → Fin N → R) → R} (hΦ : IsMultilinearOn S Φ) :
     (∀ _ : ↥S, Fin N → R) →ₘₗ[R] R where
   toFun y := Φ fun k => if h : k ∈ S then y ⟨k, h⟩ else 0
   map_update_add' m j u v := by
-    have hupd : ∀ w : Fin N → R,
-        (fun k => if h : k ∈ S then Function.update m j w ⟨k, h⟩ else 0) =
-          Function.update (fun k => if h : k ∈ S then m ⟨k, h⟩ else 0) j.val w := fun w => by
-      funext k
-      by_cases hk : k = j.val
-      · subst hk; simp only [j.property, ↓reduceDIte, Function.update_self]
-      · by_cases hS : k ∈ S
-        · have hne : (⟨k, hS⟩ : ↥S) ≠ j := fun h => hk (congrArg Subtype.val h)
-          simp only [hS, ↓reduceDIte, Function.update_of_ne hne, Function.update_of_ne hk]
-        · simp only [hS, ↓reduceDIte, Function.update_of_ne hk]
-    rw [hupd (u + v), hupd u, hupd v]
+    rw [extendZero_update, extendZero_update, extendZero_update]
     simpa only [one_smul, one_mul] using hΦ.2 j.val j.property _ u v 1 1
   map_update_smul' m j c u := by
-    have hupd : ∀ w : Fin N → R,
-        (fun k => if h : k ∈ S then Function.update m j w ⟨k, h⟩ else 0) =
-          Function.update (fun k => if h : k ∈ S then m ⟨k, h⟩ else 0) j.val w := fun w => by
-      funext k
-      by_cases hk : k = j.val
-      · subst hk; simp only [j.property, ↓reduceDIte, Function.update_self]
-      · by_cases hS : k ∈ S
-        · have hne : (⟨k, hS⟩ : ↥S) ≠ j := fun h => hk (congrArg Subtype.val h)
-          simp only [hS, ↓reduceDIte, Function.update_of_ne hne, Function.update_of_ne hk]
-        · simp only [hS, ↓reduceDIte, Function.update_of_ne hk]
-    rw [hupd (c • u), hupd u]
+    rw [extendZero_update, extendZero_update]
     simpa only [zero_smul, add_zero, zero_mul, RingHom.id_apply, smul_eq_mul] using
       hΦ.2 j.val j.property _ u 0 c 0
+
+private lemma prod_update_apply {R : Type*} [CommMonoid R] {d N : ℕ} [DecidableEq (Fin d)]
+    (Y : Fin d → Fin N → R) (k : Fin d) (w : Fin N → R) (idx : Fin d → Fin N) :
+    ∏ m : Fin d, Function.update Y k w m (idx m) =
+      w (idx k) * ∏ m ∈ Finset.univ.erase k, Y m (idx m) := by
+  rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ k), Function.update_self]
+  exact congrArg _ (Finset.prod_congr rfl fun m hm => by
+    rw [Function.update_of_ne (Finset.ne_of_mem_erase hm)])
 
 private def extendTensor {F R : Type*} [CommSemiring F] [CommSemiring R] [Algebra F R]
     {d N : ℕ} (T : (Fin d → Fin N → F) →ₘₗ[F] F) : (Fin d → Fin N → R) →ₘₗ[R] R where
@@ -121,24 +132,12 @@ private def extendTensor {F R : Type*} [CommSemiring F] [CommSemiring R] [Algebr
   map_update_add' Y k u v := by
     simp only [← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun idx _ => ?_
-    have hsplit : ∀ w : Fin N → R,
-        ∏ m : Fin d, Function.update Y k w m (idx m) =
-          w (idx k) * ∏ m ∈ Finset.univ.erase k, Y m (idx m) := fun w => by
-      rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ k), Function.update_self]
-      exact congrArg _ (Finset.prod_congr rfl fun m hm => by
-        rw [Function.update_of_ne (Finset.ne_of_mem_erase hm)])
-    rw [hsplit (u + v), hsplit u, hsplit v, Pi.add_apply]
+    rw [prod_update_apply, prod_update_apply, prod_update_apply, Pi.add_apply]
     ring
   map_update_smul' Y k c u := by
     simp only [RingHom.id_apply, smul_eq_mul, Finset.mul_sum]
     refine Finset.sum_congr rfl fun idx _ => ?_
-    have hsplit : ∀ w : Fin N → R,
-        ∏ m : Fin d, Function.update Y k w m (idx m) =
-          w (idx k) * ∏ m ∈ Finset.univ.erase k, Y m (idx m) := fun w => by
-      rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ k), Function.update_self]
-      exact congrArg _ (Finset.prod_congr rfl fun m hm => by
-        rw [Function.update_of_ne (Finset.ne_of_mem_erase hm)])
-    rw [hsplit (c • u), hsplit u, Pi.smul_apply, smul_eq_mul]
+    rw [prod_update_apply, prod_update_apply, Pi.smul_apply, smul_eq_mul]
     ring
 
 private lemma extendTensor_apply {F R : Type*} [CommSemiring F] [CommSemiring R] [Algebra F R]
@@ -307,12 +306,6 @@ private def adjProj {D : Type*} [CommRing D] {N r : ℕ} (M : Matrix (Fin N) (Fi
       Matrix.mulVec_smul]
     sum_ring
 
-private lemma mulVec_single_one_apply {D : Type*} [CommRing D] {N : ℕ}
-    (M : Matrix (Fin N) (Fin N) D) (j i : Fin N) :
-    M.mulVec (Pi.single j (1 : D)) i = M i j := by
-  simp only [Matrix.mulVec, dotProduct, Pi.single_apply, mul_ite, mul_one, mul_zero,
-    Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-
 private lemma mulVec_adjProj_eq_zero {D : Type*} [CommRing D] [IsDomain D] {N : ℕ}
     (M : Matrix (Fin N) (Fin N) D) {I J : Fin (detRank M) → Fin N}
     (hP : (M.submatrix I J).det ≠ 0) (v : Fin N → D) :
@@ -322,7 +315,7 @@ private lemma mulVec_adjProj_eq_zero {D : Type*} [CommRing D] [IsDomain D] {N : 
     Pi.sub_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply]
   rw [sub_eq_zero, Matrix.mulVec_sum]
   simp only [Finset.sum_apply, Matrix.mulVec_smul, Pi.smul_apply, smul_eq_mul,
-    mulVec_single_one_apply]
+    Matrix.mulVec_single_one, Matrix.col_apply]
   simp only [Matrix.mulVec, dotProduct]
   have h1 : (M.submatrix I J).det * ∑ j₀ : Fin N, M i₀ j₀ * v j₀ =
       ∑ j₀ : Fin N, (∑ α, ∑ β, M i₀ (J α) * (M.submatrix I J).adjugate α β * M (I β) j₀) *
@@ -399,7 +392,7 @@ private lemma adjProj_range_ker_finrank {F : Type*} [Field F] {N : ℕ}
       rintro _ ⟨γ, rfl⟩
       change adjProj M I J (Pi.single (J γ) (1 : F)) = 0
       simp only [adjProj, LinearMap.coe_mk, AddHom.coe_mk, ← hBdef, ← hPdef,
-        mulVec_single_one_apply]
+        Matrix.mulVec_single_one, Matrix.col_apply]
       have hsum : ∀ α : Fin (detRank M),
           ∑ β, B.adjugate α β * M (I β) (J γ) = if α = γ then P else 0 := fun α => by
         simpa only [Matrix.mul_apply, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul, mul_ite,
@@ -509,9 +502,8 @@ private lemma totalDegree_adjugate_submatrix_le {F σ : Type*} [CommRing F] {N r
     (hdeg : ∀ i j, (M i j).totalDegree ≤ μ) (I J : Fin r → Fin N) (α β : Fin r) :
     ((M.submatrix I J).adjugate α β).totalDegree ≤ (r - 1) * μ := by
   rw [Matrix.adjugate_apply, Matrix.det_apply]
-  refine MvPolynomial.totalDegree_finsetSum_le fun π _ => ?_
-  refine (MvPolynomial.totalDegree_smul_le _ _).trans
-    ((MvPolynomial.totalDegree_finsetProd _ _).trans ?_)
+  total_degree
+  rename_i π _
   set t₀ := π.symm β with ht₀def
   rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ t₀)]
   have ht₀ : (((M.submatrix I J).updateRow β (Pi.single α 1)) (π t₀) t₀).totalDegree = 0 := by
@@ -529,6 +521,28 @@ private lemma totalDegree_adjugate_submatrix_le {F σ : Type*} [CommRing F] {N r
         simp only [Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ t₀),
           Finset.card_univ, Fintype.card_fin, smul_eq_mul]
 
+private lemma totalDegree_adjProj_le {F σ : Type*} [CommRing F] {N r μ d_v : ℕ}
+    {M : Matrix (Fin N) (Fin N) (MvPolynomial σ F)}
+    (hdeg : ∀ i j, (M i j).totalDegree ≤ μ) (I J : Fin r → Fin N)
+    {v : Fin N → MvPolynomial σ F} (hv : ∀ j, (v j).totalDegree ≤ d_v) (ν : Fin N) :
+    (adjProj M I J v ν).totalDegree ≤ r * μ + d_v := by
+  cases r with
+  | zero =>
+    simp only [adjProj, LinearMap.coe_mk, AddHom.coe_mk, Pi.smul_apply, smul_eq_mul,
+      Finset.univ_eq_empty, Finset.sum_empty, sub_zero, Matrix.det_isEmpty, one_mul, zero_mul,
+      zero_add]
+    exact hv ν
+  | succ r' =>
+    have hdet : ((M.submatrix I J).det).totalDegree ≤ (r' + 1) * μ := by
+      simpa only [Fintype.card_fin] using
+        MvPolynomial.totalDegree_det_le (M.submatrix I J) μ (fun _ _ => hdeg _ _)
+    have hadj : ∀ α β, ((M.submatrix I J).adjugate α β).totalDegree ≤ r' * μ := fun α β => by
+      simpa only [Nat.add_sub_cancel] using totalDegree_adjugate_submatrix_le hdeg I J α β
+    have hmul : (r' + 1) * μ = r' * μ + μ := by ring
+    simp only [adjProj, LinearMap.coe_mk, AddHom.coe_mk, Pi.sub_apply, Pi.smul_apply,
+      smul_eq_mul, Finset.sum_apply, Matrix.mulVec, dotProduct, Pi.single_apply]
+    total_degree [hdet, hadj, hdeg, hv, hmul]
+
 private lemma vars_adjugate_submatrix_subset {F σ : Type*} [CommRing F] {N r : ℕ}
     {M : Matrix (Fin N) (Fin N) (MvPolynomial σ F)} {V : Finset σ}
     (hvars : ∀ i j, (M i j).vars ⊆ V) (I J : Fin r → Fin N) (α β : Fin r) :
@@ -543,6 +557,29 @@ private lemma vars_adjugate_submatrix_subset {F σ : Type*} [CommRing F] {N r : 
     split_ifs <;> simp only [MvPolynomial.vars_one, MvPolynomial.vars_0, Finset.empty_subset]
   · simp only [Matrix.updateRow_ne h, Matrix.submatrix_apply]
     exact hvars _ _
+
+private lemma vars_adjProj_subset {F σ : Type*} [CommRing F] {N r : ℕ}
+    {M : Matrix (Fin N) (Fin N) (MvPolynomial σ F)} {V : Finset σ}
+    (hvars : ∀ i j, (M i j).vars ⊆ V) (I J : Fin r → Fin N)
+    {v : Fin N → MvPolynomial σ F} (hv : ∀ j, (v j).vars ⊆ V) (ν : Fin N) :
+    (adjProj M I J v ν).vars ⊆ V := by
+  classical
+  simp only [adjProj, LinearMap.coe_mk, AddHom.coe_mk, Pi.sub_apply, Pi.smul_apply,
+    smul_eq_mul, Finset.sum_apply, Matrix.mulVec, dotProduct]
+  refine (MvPolynomial.vars_sub_subset _).trans (Finset.union_subset
+    ((MvPolynomial.vars_mul _ _).trans
+      (Finset.union_subset (vars_det_submatrix_subset hvars I J) (hv ν)))
+    ((MvPolynomial.vars_sum_subset _ _).trans (Finset.biUnion_subset.mpr fun α _ =>
+      (MvPolynomial.vars_mul _ _).trans (Finset.union_subset
+        ((MvPolynomial.vars_sum_subset _ _).trans (Finset.biUnion_subset.mpr fun β _ =>
+          (MvPolynomial.vars_mul _ _).trans (Finset.union_subset
+            (vars_adjugate_submatrix_subset hvars I J α β)
+            ((MvPolynomial.vars_sum_subset _ _).trans (Finset.biUnion_subset.mpr fun j _ =>
+              (MvPolynomial.vars_mul _ _).trans (Finset.union_subset (hvars _ j) (hv j)))))))
+        (by
+          simp only [Pi.single_apply]
+          split_ifs <;> simp only [MvPolynomial.vars_one, MvPolynomial.vars_0,
+            Finset.empty_subset])))))
 
 private lemma schwartz_zippel_half {F σ : Type*} [Field F] [Fintype F] [Fintype σ] [DecidableEq σ]
     {P : MvPolynomial σ F} (hP : P ≠ 0) {D : ℕ} (hdeg : P.totalDegree ≤ D)
@@ -1205,36 +1242,25 @@ private lemma towerMat_and_Y_vars_subset {F : Type*} [Field F] {d N : ℕ} (hd :
       refine (MvPolynomial.vars_prod _).trans (Finset.biUnion_subset.mpr fun m _ => ?_)
       simp only [towerSliceArgs]
       split_ifs with hm0 hms hlt
-      · simp only [Pi.single_apply]; split_ifs <;>
+      · simp only [Pi.single_apply]
+        split_ifs <;>
           simp only [MvPolynomial.vars_one, MvPolynomial.vars_0, Finset.empty_subset]
-      · simp only [Pi.single_apply]; split_ifs <;>
+      · simp only [Pi.single_apply]
+        split_ifs <;>
           simp only [MvPolynomial.vars_one, MvPolynomial.vars_0, Finset.empty_subset]
       · refine ((ih (m.val - 1) (by omega) (by omega)).2 (by omega) (idx m)).trans fun v hv => ?_
-        simp only [varLt, Finset.mem_filter, Finset.mem_univ, true_and] at hv ⊢; omega
+        simp only [varLt, Finset.mem_filter, Finset.mem_univ, true_and] at hv ⊢
+        omega
       · simp only [MvPolynomial.vars_C, Finset.empty_subset]
     refine ⟨hmat_vars, fun ht ν => ?_⟩
     rw [congrFun (towerY_eq_adjProj hd T ω ⟨s, ht⟩) ν]
     have hsub : varLt d N (s + 1) ⊆ varLt d N (s + 2) := fun v hv => by
-      simp only [varLt, Finset.mem_filter, Finset.mem_univ, true_and] at hv ⊢; omega
-    simp only [adjProj, LinearMap.coe_mk, AddHom.coe_mk, Pi.sub_apply, Pi.smul_apply,
-      smul_eq_mul, Finset.sum_apply]
-    refine (MvPolynomial.vars_sub_subset _).trans (Finset.union_subset ?_ ?_)
-    · refine (MvPolynomial.vars_mul _ _).trans (Finset.union_subset
-        ((vars_det_submatrix_subset hmat_vars _ _).trans hsub) ?_)
-      rw [MvPolynomial.vars_X, Finset.singleton_subset_iff]
-      simp only [varLt, Finset.mem_filter, Finset.mem_univ, true_and]; omega
-    · refine (MvPolynomial.vars_sum_subset _ _).trans (Finset.biUnion_subset.mpr fun α _ => ?_)
-      refine (MvPolynomial.vars_mul _ _).trans (Finset.union_subset ?_ (by
-        simp only [Pi.single_apply]; split_ifs <;>
-          simp only [MvPolynomial.vars_one, MvPolynomial.vars_0, Finset.empty_subset]))
-      refine (MvPolynomial.vars_sum_subset _ _).trans (Finset.biUnion_subset.mpr fun β _ => ?_)
-      refine (MvPolynomial.vars_mul _ _).trans (Finset.union_subset
-        ((vars_adjugate_submatrix_subset hmat_vars _ _ α β).trans hsub) ?_)
-      simp only [Matrix.mulVec, dotProduct]
-      refine (MvPolynomial.vars_sum_subset _ _).trans (Finset.biUnion_subset.mpr fun j _ => ?_)
-      refine (MvPolynomial.vars_mul _ _).trans (Finset.union_subset ((hmat_vars _ j).trans hsub) ?_)
-      rw [MvPolynomial.vars_X, Finset.singleton_subset_iff]
-      simp only [varLt, Finset.mem_filter, Finset.mem_univ, true_and]; omega
+      simp only [varLt, Finset.mem_filter, Finset.mem_univ, true_and] at hv ⊢
+      omega
+    refine vars_adjProj_subset (fun i j => (hmat_vars i j).trans hsub) _ _ (fun j => ?_) ν
+    rw [MvPolynomial.vars_X, Finset.singleton_subset_iff]
+    simp only [varLt, Finset.mem_filter, Finset.mem_univ, true_and]
+    omega
 
 private lemma towerMat_and_Y_totalDegree_le {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d)
     (T : (Fin d → Fin N → F) →ₘₗ[F] F) (ω : Anchor d N F) (A : ℕ) :
@@ -1257,92 +1283,58 @@ private lemma towerMat_and_Y_totalDegree_le {F : Type*} [Field F] {d N : ℕ} (h
     intro hs hrprev
     have hmat_deg : ∀ i j, (towerMat hd T ω ⟨s, hs⟩ i j).totalDegree ≤ muSeq A (s + 1) :=
       fun i j => by
-      simp only [towerMat, towerSliceMat, extendTensor_apply]
-      refine MvPolynomial.totalDegree_finsetSum_le fun idx _ => ?_
-      refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-      rw [MvPolynomial.algebraMap_eq, MvPolynomial.totalDegree_C, zero_add]
-      refine (MvPolynomial.totalDegree_finsetProd _ _).trans ?_
+      simp only [towerMat, towerSliceMat, extendTensor_apply, MvPolynomial.algebraMap_eq]
+      total_degree
+      rename_i idx _
       have hterm : ∀ m : Fin d,
           (towerSliceArgs hd ω (towerY hd T ω) ⟨s, hs⟩ i j m (idx m)).totalDegree ≤
             if 1 ≤ m.val ∧ m.val < s + 1 then A * muSeq A m.val + 1 else 0 := fun m => by
-        simp only [towerSliceArgs]
-        by_cases hm0 : m.val = 0
-        · simp only [hm0, ↓reduceDIte, show ¬ (1 ≤ 0 ∧ 0 < s + 1) by omega, ↓reduceIte,
-            Pi.single_apply]
-          split_ifs <;> total_degree
-        · by_cases hms : m.val = s + 1
-          · simp only [hms, Nat.succ_ne_zero, ↓reduceDIte,
-              show ¬ (1 ≤ s + 1 ∧ s + 1 < s + 1) by omega, ↓reduceIte, Pi.single_apply]
-            split_ifs <;> total_degree
-          · by_cases hlt : m.val < s + 1
-            · rw [ite_eq_left_iff.mpr fun h => absurd ⟨by omega, hlt⟩ h]
-              simp only [hm0, hms, hlt, ↓reduceDIte]
-              have hih := (ih (m.val - 1) (by omega) (by omega)
-                (fun t ht1 htlt => hrprev t ht1 (by omega))).2
-                (by
-                  by_cases hm1 : m.val = 1
-                  · exact Or.inl (by omega)
-                  · exact Or.inr (hrprev ⟨m.val - 1, by omega⟩ (by dsimp only; omega)
-                      (by dsimp only; omega)))
-                (by omega) (idx m)
-              rwa [show m.val - 1 + 1 = m.val by omega] at hih
-            · rw [ite_eq_right_iff.mpr fun h => absurd h.2 hlt]
-              simp only [hm0, hms, hlt, ↓reduceDIte]
-              total_degree
+        by_cases h0s : m.val = 0 ∨ m.val = s + 1
+        · rcases h0s with hm0 | hms
+          · simp only [towerSliceArgs, hm0, ↓reduceDIte, Pi.single_apply]
+            total_degree
+          · simp only [towerSliceArgs, hms, Nat.succ_ne_zero, ↓reduceDIte, Pi.single_apply]
+            total_degree
+        · by_cases hlt : m.val < s + 1
+          · have hcond : 1 ≤ m.val ∧ m.val < s + 1 := by omega
+            simp only [towerSliceArgs, show m.val ≠ 0 by omega, show m.val ≠ s + 1 by omega,
+              hlt, hcond, and_self, ↓reduceDIte, ↓reduceIte]
+            have hih := (ih (m.val - 1) (by omega) (by omega)
+              (fun t ht1 htlt => hrprev t ht1 (by omega))).2
+              (by
+                by_cases hm1 : m.val = 1
+                · exact Or.inl (by omega)
+                · exact Or.inr (hrprev ⟨m.val - 1, by omega⟩ (by dsimp only; omega)
+                    (by dsimp only; omega)))
+              (by omega) (idx m)
+            rwa [show m.val - 1 + 1 = m.val by omega] at hih
+          · simp only [towerSliceArgs, show m.val ≠ 0 by omega, show m.val ≠ s + 1 by omega,
+              hlt, ↓reduceDIte]
+            total_degree
       calc ∑ m : Fin d, (towerSliceArgs hd ω (towerY hd T ω) ⟨s, hs⟩ i j m (idx m)).totalDegree
           ≤ ∑ m : Fin d, (if 1 ≤ m.val ∧ m.val < s + 1 then A * muSeq A m.val + 1 else 0) :=
             Finset.sum_le_sum fun m _ => hterm m
+        _ = ∑ m ∈ Finset.range d, (if 1 ≤ m ∧ m < s + 1 then A * muSeq A m + 1 else 0) :=
+            Fin.sum_univ_eq_sum_range
+              (fun m => if 1 ≤ m ∧ m < s + 1 then A * muSeq A m + 1 else 0) d
         _ = ∑ t ∈ Finset.Ico 1 (s + 1), (A * muSeq A t + 1) := by
             rw [← Finset.sum_filter]
-            exact Finset.sum_bij (fun m _ => m.val)
-              (fun _ hm => Finset.mem_Ico.mpr (Finset.mem_filter.mp hm).2)
-              (fun _ _ _ _ h => Fin.ext h)
-              (fun t ht => ⟨⟨t, by have := (Finset.mem_Ico.mp ht).2; omega⟩,
-                Finset.mem_filter.mpr ⟨Finset.mem_univ _, Finset.mem_Ico.mp ht⟩, rfl⟩)
-              (fun _ _ => rfl)
+            congr 1
+            ext t
+            simp only [Finset.mem_filter, Finset.mem_range, Finset.mem_Ico]
+            omega
         _ = muSeq A (s + 1) := sum_Ico_A_mul_muSeq_add_one A (by omega)
     refine ⟨hmat_deg, fun hrs ht ν => ?_⟩
     rw [congrFun (towerY_eq_adjProj hd T ω ⟨s, ht⟩) ν]
-    set sF : Fin (d - 1) := stepOf hd ⟨s, ht⟩
-    set r := towerRank hd T ω sF
-    have hr_mul : r * muSeq A (s + 1) ≤ A * muSeq A (s + 1) := by
+    have hdegY := totalDegree_adjProj_le (v := fun j => MvPolynomial.X ((⟨s, ht⟩ : Fin (d - 2)), j))
+      (d_v := 1) hmat_deg (towerI hd T ω (stepOf hd ⟨s, ht⟩)) (towerJ hd T ω (stepOf hd ⟨s, ht⟩))
+      (fun _ => by total_degree) ν
+    have hr_mul : towerRank hd T ω (stepOf hd ⟨s, ht⟩) * muSeq A (s + 1) ≤
+        A * muSeq A (s + 1) := by
       rcases hrs with rfl | hle
       · simp only [zero_add, muSeq_one, mul_zero, le_rfl]
       · exact Nat.mul_le_mul_right _ hle
-    have hdet_deg : (((towerMat hd T ω sF).submatrix (towerI hd T ω sF)
-        (towerJ hd T ω sF)).det).totalDegree ≤ A * muSeq A (s + 1) := by
-      have h := MvPolynomial.totalDegree_det_le
-        ((towerMat hd T ω sF).submatrix (towerI hd T ω sF) (towerJ hd T ω sF))
-        (muSeq A (s + 1)) (fun _ _ => hmat_deg _ _)
-      rw [Fintype.card_fin] at h; exact h.trans hr_mul
-    have hadj : ∀ α β, (((towerMat hd T ω sF).submatrix (towerI hd T ω sF)
-        (towerJ hd T ω sF)).adjugate α β).totalDegree ≤ (r - 1) * muSeq A (s + 1) :=
-      fun α β => totalDegree_adjugate_submatrix_le hmat_deg _ _ α β
-    simp only [adjProj, LinearMap.coe_mk, AddHom.coe_mk, Pi.sub_apply, Pi.smul_apply,
-      smul_eq_mul, Finset.sum_apply, Matrix.mulVec, dotProduct]
-    refine (MvPolynomial.totalDegree_sub _ _).trans (max_le
-      (by total_degree [hdet_deg])
-      (MvPolynomial.totalDegree_finsetSum_le fun α _ => ?_))
-    have hsingle : ((Pi.single (towerJ hd T ω sF α) (1 : MvPolynomial (TowerVar d N) F) :
-        Fin N → MvPolynomial (TowerVar d N) F) ν).totalDegree = 0 := by
-      simp only [Pi.single_apply]
-      split_ifs <;> simp only [MvPolynomial.totalDegree_one, MvPolynomial.totalDegree_zero]
-    refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-    rw [hsingle, add_zero]
-    refine MvPolynomial.totalDegree_finsetSum_le fun β _ =>
-      (MvPolynomial.totalDegree_mul _ _).trans ?_
-    have hrpos : 1 ≤ r := Nat.pos_of_ne_zero (Fin.pos α).ne'
-    have hmv : (∑ x, towerMat hd T ω sF (towerI hd T ω sF β) x *
-        MvPolynomial.X ((⟨s, ht⟩ : Fin (d - 2)), x)).totalDegree ≤ muSeq A (s + 1) + 1 := by
-      refine MvPolynomial.totalDegree_finsetSum_le fun j _ => ?_
-      have := hmat_deg (towerI hd T ω sF β) j
-      change (towerMat hd T ω sF (towerI hd T ω sF β) j).totalDegree ≤ muSeq A (s + 1) at this
-      total_degree [this]
-    have hmul_eq : (r - 1) * muSeq A (s + 1) + muSeq A (s + 1) = r * muSeq A (s + 1) := by
-      have hr1 : r = (r - 1) + 1 := by omega
-      conv_rhs => rw [hr1, add_mul, one_mul]
-    have := hadj α β
-    omega
+    exact hdegY.trans (Nat.add_le_add_right hr_mul 1)
 
 /-! #### Gibbs walk and existence of a good anchor -/
 
@@ -1371,6 +1363,16 @@ private lemma concreteSliceMat_update_self {F : Type*} [CommRing F] {d N : ℕ} 
   split_ifs with h0 hs <;> try rfl
   exact Function.update_of_ne (fun h => hs (congrArg (fun x => x.val.val) h)) _ _
 
+private lemma update_piSplitAt_symm {ι β : Type*} [DecidableEq ι]
+    (i : ι) (v w : β) (u : {j : ι // j ≠ i} → β) :
+    Function.update ((Equiv.piSplitAt i (fun _ => β)).symm (v, u)) i w =
+      (Equiv.piSplitAt i (fun _ => β)).symm (w, u) := by
+  funext m
+  by_cases hm : m = i
+  · subst hm
+    simp only [Function.update_self, Equiv.piSplitAt_symm_apply, ↓reduceDIte]
+  · simp only [Function.update_of_ne hm, Equiv.piSplitAt_symm_apply, hm, ↓reduceDIte]
+
 private lemma mem_sliceZeroFinset_iff_concreteSliceMat {F : Type*} [CommRing F] [Fintype F]
     {d N : ℕ} (hd : 3 ≤ d) (T : (Fin d → Fin N → F) →ₘₗ[F] F) (s : Fin (d - 1))
     (z : SliceTuple d N F hd) :
@@ -1379,38 +1381,28 @@ private lemma mem_sliceZeroFinset_iff_concreteSliceMat {F : Type*} [CommRing F] 
   have hT_eq : ∀ v₀ : Fin N → F,
       T ((Equiv.piSplitAt (modeZero hd) (fun _ => Fin N → F)).symm (v₀, z)) =
         ∑ i : Fin N, v₀ i * (concreteSliceMat hd T s z).mulVec (z (modeSub hd s)) i := fun v₀ => by
-    have h1 : (Equiv.piSplitAt (modeZero hd) (fun _ => Fin N → F)).symm (v₀, z) =
-        Function.update ((Equiv.piSplitAt (modeZero hd) (fun _ => Fin N → F)).symm (0, z))
-          (modeZero hd) (∑ i : Fin N, v₀ i • Pi.single i (1 : F)) := by
-      rw [← pi_eq_sum_univ' v₀]; funext m
-      by_cases hm : m = modeZero hd
-      · subst hm; simp only [Equiv.piSplitAt_symm_apply, ↓reduceDIte, Function.update_self]
-      · simp only [Equiv.piSplitAt_symm_apply, hm, ↓reduceDIte, Function.update_of_ne hm]
-    rw [h1, T.map_update_sum]
+    conv_lhs =>
+      rw [pi_eq_sum_univ' v₀,
+        ← update_piSplitAt_symm (modeZero hd) (0 : Fin N → F) _ z, T.map_update_sum]
     refine Finset.sum_congr rfl fun i _ => ?_
-    rw [T.map_update_smul, RingHom.id_apply, smul_eq_mul]
+    rw [T.map_update_smul, RingHom.id_apply, smul_eq_mul, update_piSplitAt_symm]
     congr 1
     set sFin : Fin d := (modeSub hd s).val
     have hsne : sFin ≠ modeZero hd := (modeSub hd s).property
-    have h2 : Function.update ((Equiv.piSplitAt (modeZero hd) (fun _ => Fin N → F)).symm (0, z))
-        (modeZero hd) (Pi.single i 1) =
-        Function.update
-          ((Equiv.piSplitAt (modeZero hd) (fun _ => Fin N → F)).symm (Pi.single i 1, z))
-          sFin (∑ j : Fin N, z (modeSub hd s) j • Pi.single j (1 : F)) := by
-      rw [← pi_eq_sum_univ' (z (modeSub hd s))]; funext m
-      by_cases hm0 : m = modeZero hd
-      · subst hm0; simp only [Function.update_self, Function.update_of_ne hsne.symm,
-          Equiv.piSplitAt_symm_apply, ↓reduceDIte]
-      · by_cases hms : m = sFin
-        · subst hms; simp only [Function.update_of_ne hm0, Function.update_self,
-            Equiv.piSplitAt_symm_apply, hm0, ↓reduceDIte]; rfl
-        · simp only [Function.update_of_ne hm0, Function.update_of_ne hms,
-            Equiv.piSplitAt_symm_apply, hm0, ↓reduceDIte]
-    rw [h2, T.map_update_sum]
+    have hsval :
+        (Equiv.piSplitAt (modeZero hd) (fun _ => Fin N → F)).symm (Pi.single i 1, z) sFin =
+          ∑ j : Fin N, z (modeSub hd s) j • Pi.single j (1 : F) := by
+      rw [← pi_eq_sum_univ' (z (modeSub hd s))]
+      simp only [Equiv.piSplitAt_symm_apply, hsne, ↓reduceDIte]
+      rfl
+    rw [← Function.update_eq_self sFin
+        ((Equiv.piSplitAt (modeZero hd) (fun _ => Fin N → F)).symm (Pi.single i 1, z)),
+      hsval, T.map_update_sum]
     simp only [Matrix.mulVec, dotProduct, concreteSliceMat]
     refine Finset.sum_congr rfl fun j _ => ?_
     rw [T.map_update_smul, RingHom.id_apply, smul_eq_mul, mul_comm]
-    congr 2; funext m
+    congr 2
+    funext m
     by_cases hm0 : m = modeZero hd
     · subst hm0
       simp only [Function.update_of_ne hsne.symm, Equiv.piSplitAt_symm_apply, ↓reduceDIte,
@@ -1425,11 +1417,15 @@ private lemma mem_sliceZeroFinset_iff_concreteSliceMat {F : Type*} [CommRing F] 
           ↓reduceDIte]
   rw [mem_sliceZeroFinset_iff]
   constructor
-  · intro hz; funext i
-    have hi := hz (Pi.single i 1); rw [hT_eq] at hi
+  · intro hz
+    funext i
+    have hi := hz (Pi.single i 1)
+    rw [hT_eq] at hi
     simpa only [Pi.single_apply, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq',
       Finset.mem_univ, ↓reduceIte, Pi.zero_apply] using hi
-  · intro hmv v₀; rw [hT_eq, hmv]; simp only [Pi.zero_apply, mul_zero, Finset.sum_const_zero]
+  · intro hmv v₀
+    rw [hT_eq, hmv]
+    simp only [Pi.zero_apply, mul_zero, Finset.sum_const_zero]
 
 private noncomputable def rankIndicator {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d)
     (T : (Fin d → Fin N → F) →ₘₗ[F] F) (A : ℕ) (s : Fin (d - 1)) (z : SliceTuple d N F hd) : ℚ :=
@@ -1450,65 +1446,59 @@ private lemma sum_rankIndicator_le {F : Type*} [Field F] [Fintype F] {d N : ℕ}
   let e : SliceTuple d N F hd ≃ (Fin N → F) × Rest :=
     Equiv.piSplitAt sSub (fun _ => Fin N → F)
   have hmat_eq : ∀ (u : Rest) (v : Fin N → F),
-      concreteSliceMat hd T s (e.symm (v, u)) = concreteSliceMat hd T s (e.symm (0, u)) := by
-    intro u v
-    have hupd : e.symm (v, u) = Function.update (e.symm (0, u)) sSub v := by
-      funext m; by_cases hm : m = sSub
-      · subst hm; rw [Function.update_self]; dsimp only [e]
-        rw [Equiv.piSplitAt_symm_apply]; simp only [↓reduceDIte]
-      · rw [Function.update_of_ne hm]; dsimp only [e]
-        rw [Equiv.piSplitAt_symm_apply, Equiv.piSplitAt_symm_apply]; simp only [hm, ↓reduceDIte]
-    rw [hupd, concreteSliceMat_update_self]
-  have hnat : Fintype.card F ^ (A + 1) *
-      (Finset.univ.filter fun z : SliceTuple d N F hd =>
-        z ∈ sliceZeroFinset (modeZero hd) T ∧ A + 1 ≤ detRank (concreteSliceMat hd T s z)).card ≤
+      concreteSliceMat hd T s (e.symm (v, u)) = concreteSliceMat hd T s (e.symm (0, u)) :=
+    fun u v => by
+      dsimp only [e]
+      rw [← update_piSplitAt_symm sSub (0 : Fin N → F) v u, concreteSliceMat_update_self]
+  set S := Finset.univ.filter fun z : SliceTuple d N F hd =>
+    z ∈ sliceZeroFinset (modeZero hd) T ∧ A + 1 ≤ detRank (concreteSliceMat hd T s z)
+  have hnat : Fintype.card F ^ (A + 1) * S.card ≤
       ∏ _k : {k : Fin d // k ≠ modeZero hd}, Fintype.card F ^ N := by
-    have hbij : (Finset.univ.filter fun z : SliceTuple d N F hd =>
-        z ∈ sliceZeroFinset (modeZero hd) T ∧ A + 1 ≤ detRank (concreteSliceMat hd T s z)).card =
-        (Finset.univ.filter fun p : (Fin N → F) × Rest =>
-          (concreteSliceMat hd T s (e.symm (0, p.2))).mulVec p.1 = 0 ∧
-            A + 1 ≤ detRank (concreteSliceMat hd T s (e.symm (0, p.2)))).card := by
-      refine Finset.card_bij (fun z _ => e z) (fun z hz => ?_)
-        (fun _ _ _ _ h => e.injective h) (fun p hp => ⟨e.symm p, ?_, e.apply_symm_apply p⟩)
-      · have hz' := (Finset.mem_filter.mp hz).2
-        have hmv := (mem_sliceZeroFinset_iff_concreteSliceMat hd T s z).mp hz'.1
-        have hm : concreteSliceMat hd T s z = concreteSliceMat hd T s (e.symm (0, (e z).2)) := by
-          have hze : z = e.symm ((e z).1, (e z).2) := (e.left_inv z).symm
-          conv_lhs => rw [hze]
-          exact hmat_eq _ _
-        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hm ▸ hmv, hm ▸ hz'.2⟩
-      · have hp' := (Finset.mem_filter.mp hp).2
-        refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_, by rw [hmat_eq]; exact hp'.2⟩
-        rw [mem_sliceZeroFinset_iff_concreteSliceMat hd T s, hmat_eq]
-        have hval : e.symm p sSub = p.1 := by
-          dsimp only [e]; rw [Equiv.piSplitAt_symm_apply]; simp only [↓reduceDIte]
-        rw [hval]; exact hp'.1
-    have hcard_eq : (Finset.univ.filter fun p : (Fin N → F) × Rest =>
-        (concreteSliceMat hd T s (e.symm (0, p.2))).mulVec p.1 = 0 ∧
-          A + 1 ≤ detRank (concreteSliceMat hd T s (e.symm (0, p.2)))).card =
-        ∑ u : Rest, if A + 1 ≤ detRank (concreteSliceMat hd T s (e.symm (0, u))) then
+    have hcard_eq : S.card = ∑ u : Rest,
+        if A + 1 ≤ detRank (concreteSliceMat hd T s (e.symm (0, u))) then
           Fintype.card F ^ (N - detRank (concreteSliceMat hd T s (e.symm (0, u)))) else 0 := by
-      rw [Finset.card_eq_sum_ones, ← Finset.sum_fiberwise_of_maps_to (g := Prod.snd)
-        (t := Finset.univ) (fun _ _ => Finset.mem_univ _)]
+      rw [Finset.card_eq_sum_ones,
+        ← Finset.sum_fiberwise_of_maps_to (g := fun z => (e z).2) (t := Finset.univ)
+          (fun _ _ => Finset.mem_univ _)]
       refine Finset.sum_congr rfl fun u _ => ?_
       rw [← Finset.card_eq_sum_ones]
+      have hmat_fib : ∀ z, (e z).2 = u →
+          concreteSliceMat hd T s z = concreteSliceMat hd T s (e.symm (0, u)) := fun z hzu => by
+        have hz : z = e.symm ((e z).1, u) := by
+          rw [← hzu]
+          exact (e.left_inv z).symm
+        rw [hz, hmat_eq]
       split_ifs with hr
       · rw [← card_ker_mulVec_eq (concreteSliceMat hd T s (e.symm (0, u)))]
-        refine Finset.card_bij (fun p _ => p.1) (fun p hp => ?_)
-          (fun p₁ hp₁ p₂ hp₂ h => Prod.ext h (by
-            rw [(Finset.mem_filter.mp hp₁).2, (Finset.mem_filter.mp hp₂).2]))
-          (fun v hv => ⟨(v, u), Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr
-            ⟨Finset.mem_univ _, (Finset.mem_filter.mp hv).2, hr⟩, rfl⟩, rfl⟩)
-        obtain ⟨hp_in, hpu⟩ := Finset.mem_filter.mp hp
-        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hpu ▸ (Finset.mem_filter.mp hp_in).2.1⟩
+        have heval : ∀ v : Fin N → F, e.symm (v, u) sSub = v := fun v => by
+          dsimp only [e]
+          rw [Equiv.piSplitAt_symm_apply]
+          simp only [↓reduceDIte]
+        refine Finset.card_bij (fun z _ => z sSub) (fun z hz => ?_) (fun z₁ hz₁ z₂ hz₂ h => ?_)
+          (fun v hv => ⟨e.symm (v, u), ?_, heval v⟩)
+        · obtain ⟨hzS, hzu⟩ := Finset.mem_filter.mp hz
+          have hmv := (mem_sliceZeroFinset_iff_concreteSliceMat hd T s z).mp
+            (Finset.mem_filter.mp hzS).2.1
+          rw [hmat_fib z hzu] at hmv
+          exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hmv⟩
+        · exact e.injective (Prod.ext h
+            ((Finset.mem_filter.mp hz₁).2.trans (Finset.mem_filter.mp hz₂).2.symm))
+        · refine Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_, ?_⟩, ?_⟩
+          · rw [mem_sliceZeroFinset_iff_concreteSliceMat hd T s, hmat_eq]
+            change (concreteSliceMat hd T s (e.symm (0, u))).mulVec (e.symm (v, u) sSub) = 0
+            rw [heval v]
+            exact (Finset.mem_filter.mp hv).2
+          · rwa [hmat_eq]
+          · simp only [Equiv.apply_symm_apply]
       · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-        intro p hp hpu; exact hr (hpu ▸ (Finset.mem_filter.mp hp).2.2)
+        intro z hz hzu
+        exact hr (hmat_fib z hzu ▸ (Finset.mem_filter.mp hz).2.2)
     have hprod_split : (∏ _k : {k : Fin d // k ≠ modeZero hd}, Fintype.card F ^ N) =
         Fintype.card Rest * Fintype.card F ^ N := by
       rw [Fintype.prod_eq_mul_prod_subtype_ne (fun _ => Fintype.card F ^ N) sSub, mul_comm]
       congr 1
       simp only [Rest, Fintype.card_pi, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-    rw [hbij, hcard_eq, Finset.mul_sum, hprod_split]
+    rw [hcard_eq, Finset.mul_sum, hprod_split]
     calc ∑ u : Rest, Fintype.card F ^ (A + 1) *
           (if A + 1 ≤ detRank (concreteSliceMat hd T s (e.symm (0, u))) then
             Fintype.card F ^ (N - detRank (concreteSliceMat hd T s (e.symm (0, u)))) else 0)
@@ -1520,21 +1510,19 @@ private lemma sum_rankIndicator_le {F : Type*} [Field F] [Fintype F] {d N : ℕ}
           · simp only [mul_zero, Nat.zero_le]
       _ = Fintype.card Rest * Fintype.card F ^ N := by
           simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul]
-  have hle_nat : Fintype.card F * (Finset.univ.filter fun z : SliceTuple d N F hd =>
-      z ∈ sliceZeroFinset (modeZero hd) T ∧ A + 1 ≤ detRank (concreteSliceMat hd T s z)).card ≤
-      (sliceZeroFinset (modeZero hd) T).card := by
+  have hle_nat : Fintype.card F * S.card ≤ (sliceZeroFinset (modeZero hd) T).card := by
     refine Nat.le_of_mul_le_mul_left ?_ (pow_pos (Fintype.card_pos (α := F)) A)
-    calc Fintype.card F ^ A * (Fintype.card F * _) = Fintype.card F ^ (A + 1) * _ := by
+    calc Fintype.card F ^ A * (Fintype.card F * S.card) = Fintype.card F ^ (A + 1) * S.card := by
             rw [pow_succ, mul_assoc]
       _ ≤ _ := hnat.trans hark
-  have hsum_eq : ∑ z ∈ sliceZeroFinset (modeZero hd) T, rankIndicator hd T A s z =
-      ((Finset.univ.filter fun z : SliceTuple d N F hd =>
-        z ∈ sliceZeroFinset (modeZero hd) T ∧
-          A + 1 ≤ detRank (concreteSliceMat hd T s z)).card : ℚ) := by
+  have hsum_eq :
+      ∑ z ∈ sliceZeroFinset (modeZero hd) T, rankIndicator hd T A s z = (S.card : ℚ) := by
     simp only [rankIndicator, Finset.sum_boole]
-    exact congrArg (fun S : Finset _ => (S.card : ℚ)) (by
-      ext z; simp only [Finset.mem_filter, Finset.mem_univ, true_and])
-  rw [hsum_eq]; exact_mod_cast hle_nat
+    exact congrArg (fun U : Finset _ => (U.card : ℚ)) (by
+      ext z
+      simp only [S, Finset.mem_filter, Finset.mem_univ, true_and])
+  rw [hsum_eq]
+  exact_mod_cast hle_nat
 
 private noncomputable def gibbsStep {F : Type*} [Field F] [Fintype F] {d N : ℕ} (hd : 3 ≤ d)
     (T : (Fin d → Fin N → F) →ₘₗ[F] F) (s : Fin (d - 1))
@@ -1573,13 +1561,6 @@ private lemma gibbsStep_sum_eq {F : Type*} [Field F] [Fintype F] {d N : ℕ} (hd
   refine Finset.sum_congr rfl fun u _ => ?_
   set K_u := Finset.univ.filter fun v : Fin N → F =>
     Function.update (e.symm (0, u)) sSub v ∈ sliceZeroFinset (modeZero hd) T
-  have hupd_eq : ∀ v : Fin N → F,
-      Function.update (e.symm (0, u)) sSub v = e.symm (v, u) := fun v => by
-    funext m; by_cases hm : m = sSub
-    · subst hm; rw [Function.update_self]; dsimp only [e]
-      rw [Equiv.piSplitAt_symm_apply]; simp only [↓reduceDIte]
-    · rw [Function.update_of_ne hm]; dsimp only [e]
-      rw [Equiv.piSplitAt_symm_apply, Equiv.piSplitAt_symm_apply]; simp only [hm, ↓reduceDIte]
   have hbij : ∀ g : SliceTuple d N F hd → ℚ,
       ∑ z ∈ sliceZeroFinset (modeZero hd) T with proj z = u, g z =
         ∑ v ∈ K_u, g (Function.update (e.symm (0, u)) sSub v) := fun g => by
@@ -1588,20 +1569,24 @@ private lemma gibbsStep_sum_eq {F : Type*} [Field F] [Fintype F] {d N : ℕ} (hd
       (fun z hz => ?_)
     · have hz' := Finset.mem_filter.mp hz
       have hzeq : Function.update (e.symm (0, u)) sSub (z sSub) = z := by
-        rw [hupd_eq, ← hz'.2]; exact e.left_inv z
+        rw [update_piSplitAt_symm, ← hz'.2]
+        exact e.left_inv z
       exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hzeq.symm ▸ hz'.1⟩
     · apply e.injective
       exact Prod.ext hv ((Finset.mem_filter.mp hz₁).2.trans (Finset.mem_filter.mp hz₂).2.symm)
     · refine Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hv).2, ?_⟩
-      simp only [proj, hupd_eq, Equiv.apply_symm_apply]
+      dsimp only [proj, e]
+      rw [update_piSplitAt_symm, Equiv.apply_symm_apply]
     · have hz' := Finset.mem_filter.mp hz
       have hzeq : Function.update (e.symm (0, u)) sSub (z sSub) = z := by
-        rw [hupd_eq, ← hz'.2]; exact e.left_inv z
+        rw [update_piSplitAt_symm, ← hz'.2]
+        exact e.left_inv z
       rw [hzeq]
   rw [hbij (gibbsStep hd T s f), hbij f]
   have hconst : ∀ v ∈ K_u, gibbsStep hd T s f (Function.update (e.symm (0, u)) sSub v) =
       (K_u.card : ℚ)⁻¹ * ∑ w ∈ K_u, f (Function.update (e.symm (0, u)) sSub w) := fun v _ => by
-    rw [gibbsStep_update_self]; rfl
+    rw [gibbsStep_update_self]
+    rfl
   rw [Finset.sum_congr rfl hconst, Finset.sum_const, nsmul_eq_mul, ← mul_assoc]
   have h0mem : (0 : Fin N → F) ∈ K_u := Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
     rw [mem_sliceZeroFinset_iff_concreteSliceMat hd T s, Function.update_self, Matrix.mulVec_zero]⟩
@@ -1653,7 +1638,10 @@ private lemma sum_anchorWeight_mul_eq {F : Type*} [CommRing F] [Fintype F] {d N 
   classical
   let m1 := modeSub hd ⟨0, by omega⟩
   let proj (z : SliceTuple d N F hd) : Anchor d N F :=
-    fun m => z ⟨m.val, fun h => by have := congrArg Fin.val h; dsimp only [modeZero] at this; omega⟩
+    fun m => z ⟨m.val, fun h => by
+      have := congrArg Fin.val h
+      dsimp only [modeZero] at this
+      omega⟩
   rw [← Finset.sum_fiberwise_of_maps_to (g := proj) (t := Finset.univ)
     (fun _ _ => Finset.mem_univ _)]
   refine Finset.sum_congr rfl fun ω _ => ?_
@@ -1662,13 +1650,17 @@ private lemma sum_anchorWeight_mul_eq {F : Type*} [CommRing F] [Fintype F] {d N 
     Finset.sum_congr rfl fun z hz => by
       have hp := (Finset.mem_filter.mp hz).2
       have hupd : Function.update z m1 0 = mkSliceTuple hd 0 ω := by
-        funext m; by_cases hm : m = m1
-        · subst hm; simp only [Function.update_self, mkSliceTuple, m1, modeSub, ↓reduceDIte]
+        funext m
+        by_cases hm : m = m1
+        · subst hm
+          simp only [Function.update_self, mkSliceTuple, m1, modeSub, ↓reduceDIte]
         · have h1 : m.val.val ≠ 1 := fun h => hm (Subtype.ext (Fin.ext h))
           simp only [Function.update_of_ne hm, mkSliceTuple, h1, ↓reduceDIte, ← hp, proj]
       rw [← hg z 0, hupd]
   rw [hfiber, Finset.sum_const, nsmul_eq_mul]
-  congr 1; norm_cast; symm
+  congr 1
+  norm_cast
+  symm
   refine Finset.card_bij (fun z _ => z m1) (fun z hz => ?_) (fun z₁ hz₁ z₂ hz₂ h1 => ?_)
     (fun v₁ hv₁ => ⟨mkSliceTuple hd v₁ ω, Finset.mem_filter.mpr
       ⟨(Finset.mem_filter.mp hv₁).2, funext fun m => by
@@ -1676,15 +1668,19 @@ private lemma sum_anchorWeight_mul_eq {F : Type*} [CommRing F] [Fintype F] {d N 
       by simp only [mkSliceTuple, m1, ↓reduceDIte]⟩)
   · have hz' := Finset.mem_filter.mp hz
     have heq : mkSliceTuple hd (z m1) ω = z := by
-      funext m; by_cases hm : m = m1
-      · subst hm; simp only [mkSliceTuple, m1, modeSub, ↓reduceDIte]
+      funext m
+      by_cases hm : m = m1
+      · subst hm
+        simp only [mkSliceTuple, m1, modeSub, ↓reduceDIte]
       · have h1 : m.val.val ≠ 1 := fun h => hm (Subtype.ext (Fin.ext h))
         simp only [mkSliceTuple, h1, ↓reduceDIte, ← hz'.2, proj]
     exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, heq.symm ▸ hz'.1⟩
   · have h1' := (Finset.mem_filter.mp hz₁).2
     have h2' := (Finset.mem_filter.mp hz₂).2
-    funext m; by_cases hm : m = m1
-    · subst hm; exact h1
+    funext m
+    by_cases hm : m = m1
+    · subst hm
+      exact h1
     · have h1v : m.val.val ≠ 1 := fun h => hm (Subtype.ext (Fin.ext h))
       have h0v : m.val.val ≠ 0 := fun h => m.property (Fin.ext h)
       exact (congrFun h1' ⟨m.val, by omega⟩).trans (congrFun h2' ⟨m.val, by omega⟩).symm
@@ -1716,26 +1712,41 @@ private lemma towerMat_map_eval_eq {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤
   simp only [Matrix.map_apply, towerMat, towerSliceMat, concreteSliceMat]
   change (MvPolynomial.aeval u) (extendTensor T (towerSliceArgs hd ω (towerY hd T ω) s i j)) = _
   rw [extendTensor_map, extendTensor_self]
-  congr 1; funext m; simp only [towerSliceArgs]
+  congr 1
+  funext m
+  simp only [towerSliceArgs]
   split_ifs with hm0 hms hlt
-  · funext ν; simp only [Pi.single_apply]; split_ifs <;> simp only [map_one, map_zero]
-  · funext ν; simp only [Pi.single_apply]; split_ifs <;> simp only [map_one, map_zero]
-  · have hlt2 : m.val - 1 < d - 2 := by have := s.isLt; omega
-    simp only [evalTowerTuple, hlt, hlt2, ↓reduceDIte]; rfl
+  · funext ν
+    simp only [Pi.single_apply]
+    split_ifs <;> simp only [map_one, map_zero]
+  · funext ν
+    simp only [Pi.single_apply]
+    split_ifs <;> simp only [map_one, map_zero]
+  · have hlt2 : m.val - 1 < d - 2 := by
+      have := s.isLt
+      omega
+    simp only [evalTowerTuple, hlt, hlt2, ↓reduceDIte]
+    rfl
   · simp only [evalTowerTuple, hlt, show m.val ≠ 1 by omega, ↓reduceDIte]
-    funext ν; exact MvPolynomial.aeval_C u _
+    funext ν
+    exact MvPolynomial.aeval_C u _
 
 private def patchBlock {F : Type*} {d N : ℕ} (t : Fin (d - 2))
     (u : TowerVar d N → F) (v : Fin N → F) : TowerVar d N → F :=
   fun x => if x.1 = t then v x.2 else u x
 
+private lemma eval_eq_of_vars_subset {F : Type*} [Field F] {d N s : ℕ}
+    {p : MvPolynomial (TowerVar d N) F} (hvars : p.vars ⊆ varLt d N s)
+    {u₁ u₂ : TowerVar d N → F} (heq : ∀ x, x.1.val + 1 < s → u₁ x = u₂ x) :
+    MvPolynomial.eval u₁ p = MvPolynomial.eval u₂ p :=
+  MvPolynomial.eval₂Hom_congr' rfl (fun x hx _ => heq x (Finset.mem_filter.mp (hvars hx)).2) rfl
+
 private lemma eval_patchBlock_of_vars_subset {F : Type*} [Field F] {d N : ℕ}
     {t : Fin (d - 2)} {p : MvPolynomial (TowerVar d N) F}
     (hvars : p.vars ⊆ varLt d N (t.val + 1)) (u : TowerVar d N → F) (v : Fin N → F) :
-    MvPolynomial.eval (patchBlock t u v) p = MvPolynomial.eval u p := by
-  refine MvPolynomial.eval₂Hom_congr' rfl (fun x hx _ => ?_) rfl
-  have hlt := (Finset.mem_filter.mp (hvars hx)).2
-  simp only [patchBlock, show x.1 ≠ t by intro h; rw [h] at hlt; omega, ↓reduceIte]
+    MvPolynomial.eval (patchBlock t u v) p = MvPolynomial.eval u p :=
+  eval_eq_of_vars_subset hvars fun x hlt => by
+    simp only [patchBlock, show x.1 ≠ t by intro h; rw [h] at hlt; omega, ↓reduceIte]
 
 private lemma evalTowerTuple_patchBlock_succ {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d)
     (T : (Fin d → Fin N → F) →ₘₗ[F] F) (ω : Anchor d N F)
@@ -1799,6 +1810,42 @@ private def blockRangeFunEquiv {α : Type*} {d a b : ℕ} (ha : a < d - 2) (hab 
       dsimp only
       have hne : j.val.val ≠ a := by have := j.property; omega
       simp only [hne, ↓reduceDIte])
+
+private lemma mergeBlocks_blockRangeFunEquiv {F : Type*} {d N a b : ℕ}
+    (ha : a < d - 2) (hab : a < b) (u : TowerVar d N → F) (v : BlockRange d a b → Fin N → F) :
+    mergeBlocks (patchBlock ⟨a, ha⟩ u (blockRangeFunEquiv ha hab v).1)
+      (blockRangeFunEquiv ha hab v).2 = mergeBlocks u v := by
+  funext x
+  dsimp only [mergeBlocks, patchBlock, blockRangeFunEquiv, Equiv.coe_fn_mk]
+  by_cases hx2 : a + 1 ≤ x.1.val ∧ x.1.val < b
+  · have hx1 : a ≤ x.1.val ∧ x.1.val < b := by omega
+    simp only [hx1, hx2, and_self, ↓reduceDIte]
+  · by_cases hx1 : a ≤ x.1.val ∧ x.1.val < b
+    · have hxa : x.1 = ⟨a, ha⟩ := Fin.ext (by dsimp only; omega)
+      simp only [hx2, ↓reduceDIte]
+      simp only [hx1, and_self, ↓reduceDIte]
+      simp only [hxa, ↓reduceIte]
+    · have hne : x.1 ≠ ⟨a, ha⟩ := fun h => hx1 ⟨by rw [h], by rw [h]; exact hab⟩
+      simp only [hx1, hx2, hne, ↓reduceDIte, ↓reduceIte]
+
+private lemma sum_mergeBlocks_eq {F : Type*} [Fintype F] {d N a b : ℕ}
+    (f : (TowerVar d N → F) → ℚ) :
+    ∑ u : TowerVar d N → F, ∑ v : BlockRange d a b → Fin N → F, f (mergeBlocks u v) =
+      (Fintype.card (BlockRange d a b → Fin N → F) : ℚ) * ∑ u : TowerVar d N → F, f u := by
+  let swapFn (p : (TowerVar d N → F) × (BlockRange d a b → Fin N → F)) :
+      (TowerVar d N → F) × (BlockRange d a b → Fin N → F) :=
+    (mergeBlocks p.1 p.2, fun j i => p.1 (j.val, i))
+  have hinv : Function.Involutive swapFn := fun ⟨u, v⟩ =>
+    Prod.ext (funext fun x => by
+      dsimp only [swapFn, mergeBlocks]
+      split_ifs <;> rfl)
+      (funext fun j => funext fun i => by
+        simp only [swapFn, mergeBlocks, j.property, and_self, ↓reduceDIte])
+  rw [← Fintype.sum_prod_type']
+  change (∑ p, f (swapFn p).1) = _
+  rw [Fintype.sum_equiv hinv.toPerm (fun p => f (swapFn p).1) (fun p => f p.1) (fun _ => rfl),
+    Fintype.sum_prod_type]
+  simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Finset.mul_sum]
 
 private lemma detRank_concreteSliceMat_evalTowerTuple {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d)
     (T : (Fin d → Fin N → F) →ₘₗ[F] F) (ω : Anchor d N F) (s : Fin (d - 1))
@@ -1887,15 +1934,18 @@ private lemma gibbsChain_ge_avg_of_bad {F : Type*} [Field F] [Fintype F] {d N : 
           I' J').det ≠ 0 := by
         have hsub : (concreteSliceMat hd T s (evalTowerTuple hd T ω (s.val - 0 + 1) u)).submatrix
             I' J' = (MvPolynomial.eval u).mapMatrix ((towerMat hd T ω s).submatrix I' J') := by
-          simp only [Nat.sub_zero, ← towerMat_map_eval_eq hd T ω s u]; rfl
+          simp only [Nat.sub_zero, ← towerMat_map_eval_eq hd T ω s u]
+          rfl
         rwa [hsub, ← RingHom.map_det]
       simp only [(detMinor_colInj_and_le hdet_ne).2, ↓reduceIte, le_rfl]
-    · simp only [rankIndicator]; split_ifs <;> norm_num
+    · simp only [rankIndicator]
+      split_ifs <;> norm_num
   | succ k ih =>
     intro hks u
     set t : ℕ := s.val - (k + 1)
-    have ht_eq : t = s.val - (k + 1) := rfl
-    have ht_lt : t < d - 2 := by have := s.isLt; omega
+    have ht_lt : t < d - 2 := by
+      have := s.isLt
+      omega
     set tFin : Fin (d - 2) := ⟨t, ht_lt⟩
     by_cases hPt : MvPolynomial.eval u (towerDet hd T ω (stepOf hd tFin)) = 0
     · have hzero : ∀ v : BlockRange d t s.val → Fin N → F,
@@ -1906,20 +1956,18 @@ private lemma gibbsChain_ge_avg_of_bad {F : Type*} [Field F] [Fintype F] {d N : 
         have hvars := vars_det_submatrix_subset
           (towerMat_and_Y_vars_subset hd T ω (stepOf hd tFin)).1
           (towerI hd T ω (stepOf hd tFin)) (towerJ hd T ω (stepOf hd tFin))
-        have heq : MvPolynomial.eval (mergeBlocks u v) (towerDet hd T ω (stepOf hd tFin)) =
-            MvPolynomial.eval u (towerDet hd T ω (stepOf hd tFin)) :=
-          MvPolynomial.eval₂Hom_congr' rfl (fun x hx _ => by
-            have := (Finset.mem_filter.mp (hvars hx)).2
-            dsimp only [varLt, stepOf, tFin] at this
-            simp only [mergeBlocks,
-              show ¬ (t ≤ x.1.val ∧ x.1.val < s.val) by omega, ↓reduceDIte]) rfl
-        exact heq.trans hPt
+        exact (eval_eq_of_vars_subset hvars fun x hlt => by
+          dsimp only [stepOf, tFin] at hlt
+          simp only [mergeBlocks, show ¬ (t ≤ x.1.val ∧ x.1.val < s.val) by omega,
+            ↓reduceDIte]).trans hPt
       have hsum0 : (∑ v : BlockRange d t s.val → Fin N → F,
           if MvPolynomial.eval (mergeBlocks u v) Pprod ≠ 0 then (1 : ℚ) else 0) = 0 :=
-        Finset.sum_eq_zero fun v _ => by simp only [hzero v, ne_eq, not_true_eq_false, ↓reduceIte]
+        Finset.sum_eq_zero fun v _ => by
+          simp only [hzero v, ne_eq, not_true_eq_false, ↓reduceIte]
       rw [hsum0, mul_zero]
       exact gibbsChain_nonneg hd T (k + 1) s hks (fun _ => by
-        simp only [rankIndicator]; split_ifs <;> norm_num) _
+        simp only [rankIndicator]
+        split_ifs <;> norm_num) _
     · have hstep_avg : gibbsChain hd T (k + 1) s hks (rankIndicator hd T A s)
             (evalTowerTuple hd T ω (t + 1) u) =
           ((Fintype.card F ^ N : ℕ) : ℚ)⁻¹ *
@@ -1932,40 +1980,19 @@ private lemma gibbsChain_ge_avg_of_bad {F : Type*} [Field F] [Fintype F] {d N : 
         (Finset.sum_le_sum fun w (_ : w ∈ Finset.univ) => ih (by omega) (patchBlock tFin u w))
         (inv_nonneg.mpr (Nat.cast_nonneg (Fintype.card F ^ N)))
       rw [← hstep_avg] at hge_ih
+      generalize hsub : s.val - k = a at hge_ih
+      obtain rfl : a = t + 1 := by omega
       refine le_trans ?_ hge_ih
       rw [← Finset.mul_sum, ← mul_assoc, ← mul_inv, ← Nat.cast_mul]
-      have hnext_eq : t + 1 = s.val - k := by omega
-      let eV : (BlockRange d t s.val → Fin N → F) ≃
-          (Fin N → F) × (BlockRange d (s.val - k) s.val → Fin N → F) :=
-        hnext_eq ▸ blockRangeFunEquiv ht_lt (by omega)
+      let eV := blockRangeFunEquiv (α := Fin N → F) ht_lt (by omega : t < s.val)
       have hcard_eq : Fintype.card (BlockRange d t s.val → Fin N → F) =
-          Fintype.card F ^ N * Fintype.card (BlockRange d (s.val - k) s.val → Fin N → F) := by
+          Fintype.card F ^ N * Fintype.card (BlockRange d (t + 1) s.val → Fin N → F) := by
         rw [Fintype.card_congr eV, Fintype.card_prod, Fintype.card_fun, Fintype.card_fin]
       rw [hcard_eq]
       refine mul_le_mul_of_nonneg_left ?_ (inv_nonneg.mpr (Nat.cast_nonneg _))
       rw [← Fintype.sum_prod_type']
       refine le_of_eq (Fintype.sum_equiv eV _ _ fun v => ?_)
-      congr 1; refine congrArg (fun f => MvPolynomial.eval f Pprod ≠ 0) (funext fun x => ?_)
-      have heV : ∀ (a : ℕ) (ha : t + 1 = a),
-          mergeBlocks u v x =
-            mergeBlocks (patchBlock tFin u ((ha ▸ blockRangeFunEquiv ht_lt (by omega)) v).1)
-              ((ha ▸ blockRangeFunEquiv ht_lt (by omega)) v).2 x := by
-        rintro _ rfl
-        dsimp only [mergeBlocks, patchBlock, blockRangeFunEquiv, Equiv.coe_fn_mk]
-        by_cases hx2 : t + 1 ≤ x.1.val ∧ x.1.val < s.val
-        · have hx1 : t ≤ x.1.val ∧ x.1.val < s.val := by omega
-          simp only [hx1, hx2, and_self, ↓reduceDIte]
-        · by_cases hx1 : t ≤ x.1.val ∧ x.1.val < s.val
-          · have hxt : x.1 = tFin := Fin.ext (by dsimp only [tFin]; omega)
-            simp only [hx2, ↓reduceDIte]
-            simp only [hx1, and_self, ↓reduceDIte]
-            simp only [hxt, ↓reduceIte]
-            rfl
-          · have hne : x.1 ≠ tFin := fun h =>
-              hx1 (by rw [h]; exact ⟨le_rfl, by dsimp only [tFin]; omega⟩)
-            simp only [hx1, hx2, hne, ↓reduceDIte, ↓reduceIte]
-      dsimp only [eV]
-      exact heV (s.val - k) hnext_eq
+      simp only [eV, tFin, mergeBlocks_blockRangeFunEquiv]
 
 private lemma totalDegree_prod_towerDet_le {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d)
     (T : (Fin d → Fin N → F) →ₘₗ[F] F) (ω : Anchor d N F) (A m : ℕ) (hm : m ≤ d - 1)
@@ -2086,73 +2113,47 @@ private lemma bad_anchor_weight_le_step {F : Type*} [Field F] [Fintype F] {d N :
       exact (MvPolynomial.totalDegree_mul _ _).trans (by omega)
     let V_in := BlockRange d 0 s.val → Fin N → F
     set LHS := gibbsChain hd T s.val s le_rfl (rankIndicator hd T A s) (mkSliceTuple hd 0 ω)
-    have hge_u : ∀ u : TowerVar d N → F,
-        LHS ≥ ((Fintype.card V_in : ℕ) : ℚ)⁻¹ *
-          ∑ v : V_in, if MvPolynomial.eval (mergeBlocks u v) Pprod ≠ 0 then (1 : ℚ) else 0 :=
-      fun u => by
-        have h := gibbsChain_ge_avg_of_bad hd T ω s hs1 I' J' s.val le_rfl u
-        rwa [Nat.sub_self, zero_add, evalTowerTuple_one] at h
     have hsum_all : (Fintype.card (TowerVar d N → F) : ℚ) * LHS ≥
-        ((Fintype.card V_in : ℕ) : ℚ)⁻¹ *
-          ∑ u : TowerVar d N → F, ∑ v : V_in,
-            if MvPolynomial.eval (mergeBlocks u v) Pprod ≠ 0 then (1 : ℚ) else 0 := by
-      rw [Finset.mul_sum]
-      calc (Fintype.card (TowerVar d N → F) : ℚ) * LHS = ∑ _u : TowerVar d N → F, LHS := by
-            simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-        _ ≥ _ := Finset.sum_le_sum fun u _ => hge_u u
-    let swapFn (p : (TowerVar d N → F) × V_in) : (TowerVar d N → F) × V_in :=
-      (mergeBlocks p.1 p.2, fun j i => p.1 (j.val, i))
-    have hswap_inv : Function.Involutive swapFn := fun ⟨u₀, v₀⟩ =>
-      Prod.ext (funext fun x => by
-        dsimp only [swapFn, mergeBlocks]
-        by_cases hx : 0 ≤ x.1.val ∧ x.1.val < s.val
-        · simp only [hx, and_self, ↓reduceDIte]
-        · simp only [hx, ↓reduceDIte])
-        (funext fun j => funext fun i => by
-          simp only [swapFn, mergeBlocks, j.property, and_self, ↓reduceDIte])
-    have hdouble : (∑ u : TowerVar d N → F, ∑ v : V_in,
-          if MvPolynomial.eval (mergeBlocks u v) Pprod ≠ 0 then (1 : ℚ) else 0) =
-        (Fintype.card V_in : ℚ) *
-          ((Finset.univ.filter fun u : TowerVar d N → F =>
-            MvPolynomial.eval u Pprod ≠ 0).card : ℚ) := by
-      rw [← Fintype.sum_prod_type']
-      have hsw := Fintype.sum_equiv hswap_inv.toPerm
-        (fun p : (TowerVar d N → F) × V_in =>
-          if MvPolynomial.eval (swapFn p).1 Pprod ≠ 0 then (1 : ℚ) else 0)
-        (fun p : (TowerVar d N → F) × V_in =>
-          if MvPolynomial.eval p.1 Pprod ≠ 0 then (1 : ℚ) else 0)
-        fun _ => rfl
-      change (∑ p : (TowerVar d N → F) × V_in,
-          if MvPolynomial.eval (swapFn p).1 Pprod ≠ 0 then (1 : ℚ) else 0) = _
-      rw [hsw, Fintype.sum_prod_type]
-      calc _ = ∑ u : TowerVar d N → F, (Fintype.card V_in : ℚ) *
-              (if MvPolynomial.eval u Pprod ≠ 0 then (1 : ℚ) else 0) :=
-            Finset.sum_congr rfl fun u _ => by
-              change (∑ _y : V_in, if MvPolynomial.eval u Pprod ≠ 0 then (1 : ℚ) else 0) = _
-              rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-        _ = _ := by rw [← Finset.mul_sum, Finset.sum_boole]
+        ((Finset.univ.filter fun u : TowerVar d N → F =>
+          MvPolynomial.eval u Pprod ≠ 0).card : ℚ) := by
+      have hge : (Fintype.card (TowerVar d N → F) : ℚ) * LHS ≥
+          ((Fintype.card V_in : ℕ) : ℚ)⁻¹ *
+            ∑ u : TowerVar d N → F, ∑ v : V_in,
+              if MvPolynomial.eval (mergeBlocks u v) Pprod ≠ 0 then (1 : ℚ) else 0 := by
+        calc (Fintype.card (TowerVar d N → F) : ℚ) * LHS
+            = ∑ _u : TowerVar d N → F, LHS := by
+                simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+          _ ≥ ∑ u : TowerVar d N → F, ((Fintype.card V_in : ℕ) : ℚ)⁻¹ *
+                ∑ v : V_in, if MvPolynomial.eval (mergeBlocks u v) Pprod ≠ 0 then (1 : ℚ) else 0 :=
+              Finset.sum_le_sum fun u _ => by
+                have h := gibbsChain_ge_avg_of_bad hd T ω s hs1 I' J' s.val le_rfl u
+                rwa [Nat.sub_self, zero_add, evalTowerTuple_one] at h
+          _ = ((Fintype.card V_in : ℕ) : ℚ)⁻¹ *
+                ∑ u : TowerVar d N → F, ∑ v : V_in,
+                  if MvPolynomial.eval (mergeBlocks u v) Pprod ≠ 0 then (1 : ℚ) else 0 :=
+              (Finset.mul_sum _ _ _).symm
+      rw [sum_mergeBlocks_eq (a := 0) (b := s.val)
+          (f := fun u => if MvPolynomial.eval u Pprod ≠ 0 then (1 : ℚ) else 0),
+        Finset.sum_boole, ← mul_assoc,
+        inv_mul_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), one_mul] at hge
+      exact hge
     have hsz_q : (Fintype.card (TowerVar d N → F) : ℚ) ≤
         2 * ((Finset.univ.filter fun u : TowerVar d N → F =>
           MvPolynomial.eval u Pprod ≠ 0).card : ℚ) := by
-      rw [Fintype.card_fun]; exact_mod_cast schwartz_zippel_half hPne hPdeg hq_2D
-    have hVin_pos : (0 : ℚ) < (Fintype.card V_in : ℚ) := by exact_mod_cast Fintype.card_pos
+      rw [Fintype.card_fun]
+      exact_mod_cast schwartz_zippel_half hPne hPdeg hq_2D
     have hNall_pos : (0 : ℚ) < (Fintype.card (TowerVar d N → F) : ℚ) := by
       exact_mod_cast Fintype.card_pos
-    rw [hdouble, ← mul_assoc, inv_mul_cancel₀ (ne_of_gt hVin_pos), one_mul] at hsum_all
     nlinarith
   have hsum_le : ((1 : ℚ) / 2) * ∑ ω ∈ Es, (anchorWeight hd T ω : ℚ) ≤
       ∑ ω : Anchor d N F, (anchorWeight hd T ω : ℚ) *
         gibbsChain hd T s.val s le_rfl (rankIndicator hd T A s) (mkSliceTuple hd 0 ω) := by
     rw [Finset.mul_sum]
-    calc ∑ ω ∈ Es, ((1 : ℚ) / 2) * (anchorWeight hd T ω : ℚ)
-        ≤ ∑ ω ∈ Es, (anchorWeight hd T ω : ℚ) *
-            gibbsChain hd T s.val s le_rfl (rankIndicator hd T A s) (mkSliceTuple hd 0 ω) :=
-          Finset.sum_le_sum fun ω hω => by
-            rw [mul_comm ((1 : ℚ) / 2)]
-            exact mul_le_mul_of_nonneg_left (hhalf ω hω) (Nat.cast_nonneg _)
-      _ ≤ _ := Finset.sum_le_univ_sum_of_nonneg fun _ =>
-          mul_nonneg (Nat.cast_nonneg _) (gibbsChain_nonneg hd T s.val s le_rfl
-            (fun _ => by simp only [rankIndicator]; split_ifs <;> norm_num) _)
+    refine (Finset.sum_le_sum fun ω hω => ?_).trans (Finset.sum_le_univ_sum_of_nonneg fun _ =>
+      mul_nonneg (Nat.cast_nonneg _) (gibbsChain_nonneg hd T s.val s le_rfl
+        (fun _ => by simp only [rankIndicator]; split_ifs <;> norm_num) _))
+    rw [mul_comm ((1 : ℚ) / 2)]
+    exact mul_le_mul_of_nonneg_left (hhalf ω hω) (Nat.cast_nonneg _)
   rw [sum_anchorWeight_mul_eq hd T _ (gibbsChain_update_first hd T s hs1 _),
     gibbsChain_sum_eq] at hsum_le
   have htail := sum_rankIndicator_le hd T hark s
@@ -2168,10 +2169,8 @@ private lemma exists_good_anchor_and_eval {F : Type*} [Field F] [Fintype F] {d N
   classical
   have hq_unfold :
       max (2 * d - 2) (2 * ((A + 2) * muSeq A (d - 1) - (d - 2))) ≤ Fintype.card F := by
-    simp only [prkFieldThreshold, show ¬ (d ≤ 2) by omega, ↓reduceIte] at hq
-    have hmu : muSeq A (d - 1) = ∑ j ∈ Finset.range (d - 2), (A + 1) ^ j := by
-      simp only [muSeq, show ¬ (d - 1 ≤ 1) by omega, ↓reduceIte]; rfl
-    rwa [hmu]
+    simpa only [prkFieldThreshold, muSeq, show ¬ (d ≤ 2) by omega,
+      show ¬ (d - 1 ≤ 1) by omega, show d - 1 - 1 = d - 2 by omega, ↓reduceIte] using hq
   have hq_2d : 2 * d - 2 ≤ Fintype.card F := (le_max_left _ _).trans hq_unfold
   have hq_2D : 2 * ((A + 2) * muSeq A (d - 1) - (d - 2)) ≤ Fintype.card F :=
     (le_max_right _ _).trans hq_unfold
@@ -2200,19 +2199,18 @@ private lemma exists_good_anchor_and_eval {F : Type*} [Field F] [Fintype F] {d N
       · refine Finset.mem_union_right _ ?_
         have hex : ∃ s : ℕ, ∃ hs : s < d - 1, 1 ≤ s ∧ A + 1 ≤ towerRank hd T ω ⟨s, hs⟩ := by
           rcases hnot with ⟨⟨s, hs⟩, hgt⟩
-          have hs1 : 1 ≤ s := by
-            by_contra hlt
-            obtain rfl : s = 0 := by omega
-            omega
-          exact ⟨s, hs, hs1, by omega⟩
+          refine ⟨s, hs, ?_, by omega⟩
+          by_contra hlt
+          obtain rfl : s = 0 := by omega
+          omega
         let s₀ := Nat.find hex
         rcases Nat.find_spec hex with ⟨hs₀, hs₀1, hgt₀⟩
         refine Finset.mem_biUnion.mpr ⟨⟨s₀ - 1, by omega⟩, Finset.mem_univ _,
           Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun t ht1 htlt => ?_, ?_⟩⟩
         · dsimp only at htlt
           by_contra hgt_t
-          exact Nat.find_min hex (by omega) ⟨t.isLt, ht1, by simpa only [Fin.eta] using
-            (show A + 1 ≤ towerRank hd T ω t by omega)⟩
+          exact Nat.find_min hex (by omega) ⟨t.isLt, ht1, by
+            simpa only [Fin.eta] using (show A + 1 ≤ towerRank hd T ω t by omega)⟩
         · simpa only [succStepOf, show s₀ - 1 + 1 = s₀ by omega] using hgt₀
     have hsum_card : ∑ ω : Anchor d N F, (anchorWeight hd T ω : ℚ) = (Z.card : ℚ) := by
       simpa only [mul_one, Finset.sum_const, nsmul_eq_mul] using
@@ -2220,15 +2218,13 @@ private lemma exists_good_anchor_and_eval {F : Type*} [Field F] [Fintype F] {d N
     have hsum_all : (Z.card : ℚ) ≤ ∑ ω ∈ E1, (anchorWeight hd T ω : ℚ) +
         ∑ j : Fin (d - 2), ∑ ω ∈ badAt j, (anchorWeight hd T ω : ℚ) := by
       rw [← hsum_card]
-      refine (Finset.sum_le_sum_of_subset_of_nonneg hcover
-        (fun _ _ _ => Nat.cast_nonneg _)).trans ?_
-      have hu := Finset.sum_union_inter (s₁ := E1) (s₂ := Finset.univ.biUnion badAt)
-        (f := fun ω => (anchorWeight hd T ω : ℚ))
-      have hnn : 0 ≤ ∑ ω ∈ E1 ∩ Finset.univ.biUnion badAt, (anchorWeight hd T ω : ℚ) :=
-        Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _
+      have hsub := Finset.sum_le_sum_of_subset_of_nonneg hcover
+        (f := fun ω => (anchorWeight hd T ω : ℚ)) (fun _ _ _ => Nat.cast_nonneg _)
+      have hun := Finset.sum_union_le_of_nonneg (s := E1) (t := Finset.univ.biUnion badAt)
+        (f := fun ω => (anchorWeight hd T ω : ℚ)) (fun _ _ => Nat.cast_nonneg _)
       have hbi := Finset.sum_biUnion_le_of_nonneg Finset.univ badAt
         (f := fun ω => (anchorWeight hd T ω : ℚ)) (fun _ _ => Nat.cast_nonneg _)
-      linarith
+      exact hsub.trans (hun.trans (add_le_add le_rfl hbi))
     have hmul_q : (Fintype.card F : ℚ) * (Z.card : ℚ) ≤ ((2 * d - 3 : ℕ) : ℚ) * (Z.card : ℚ) := by
       have h1 : (Fintype.card F : ℚ) * (Z.card : ℚ) ≤
           (Fintype.card F : ℚ) * ∑ ω ∈ E1, (anchorWeight hd T ω : ℚ) +
@@ -2261,7 +2257,8 @@ private lemma exists_good_anchor_and_eval {F : Type*} [Field F] [Fintype F] {d N
   obtain ⟨u, _, hu⟩ := MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hPstar_ne
     (S := (Finset.univ : Finset F)) (by simpa only [Finset.card_univ] using hPstar_deg)
   exact ⟨ω, u, hω_good, fun s h0 => hu (by
-    simp only [Pstar, map_prod]; exact Finset.prod_eq_zero (Finset.mem_univ s) h0)⟩
+    simp only [Pstar, map_prod]
+    exact Finset.prod_eq_zero (Finset.mem_univ s) h0)⟩
 
 /-! #### Backward dual-number induction and Theorem 1.6 -/
 
@@ -2396,16 +2393,20 @@ private noncomputable def pDual {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d)
     (lv : ℕ) (hlv : lv ≤ d - 2) (x : Fin d → Fin N → F) : IterDual F lv :=
   evalDual hd u lv hlv x (towerDet hd T ω ⟨lv, by omega⟩)
 
+private lemma constCoeff_pDual_eq {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d)
+    (T : (Fin d → Fin N → F) →ₘₗ[F] F) (ω : Anchor d N F) (u : TowerVar d N → F)
+    (lv : ℕ) (hlv : lv ≤ d - 2) (x : Fin d → Fin N → F) :
+    constCoeff F lv (pDual hd T ω u lv hlv x) =
+      MvPolynomial.eval u (towerDet hd T ω ⟨lv, by omega⟩) :=
+  constCoeff_evalDual hd u lv hlv x
+    (vars_det_submatrix_subset (towerMat_and_Y_vars_subset hd T ω ⟨lv, by omega⟩).1 _ _)
+
 private lemma pDual_mul_dualInv {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d)
     (T : (Fin d → Fin N → F) →ₘₗ[F] F) (ω : Anchor d N F) (u : TowerVar d N → F)
     (lv : ℕ) (hlv : lv ≤ d - 2) (hu : MvPolynomial.eval u (towerDet hd T ω ⟨lv, by omega⟩) ≠ 0)
     (x : Fin d → Fin N → F) :
-    pDual hd T ω u lv hlv x * dualInv F lv (pDual hd T ω u lv hlv x) = 1 := by
-  refine mul_dualInv_of_constCoeff_ne_zero ?_
-  have hvars := vars_det_submatrix_subset (towerMat_and_Y_vars_subset hd T ω ⟨lv, by omega⟩).1
-    (towerI hd T ω ⟨lv, by omega⟩) (towerJ hd T ω ⟨lv, by omega⟩)
-  dsimp only [pDual, towerDet]
-  rwa [constCoeff_evalDual hd u lv hlv x hvars]
+    pDual hd T ω u lv hlv x * dualInv F lv (pDual hd T ω u lv hlv x) = 1 :=
+  mul_dualInv_of_constCoeff_ne_zero (by rwa [constCoeff_pDual_eq])
 
 private noncomputable def betaCoeff {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d)
     (T : (Fin d → Fin N → F) →ₘₗ[F] F) (ω : Anchor d N F) (u : TowerVar d N → F)
@@ -2515,7 +2516,8 @@ private lemma evalDual_towerY_eq {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d
   have hevX : ∀ i : Fin N, ev1 (MvPolynomial.X (t, i)) =
       mkDual (algebraMap F (IterDual F t.val) (u (t, i)))
         (algebraMap F (IterDual F t.val) (x ⟨t.val + 1, by have := t.isLt; omega⟩ i)) := fun i => by
-    simp only [ev1, evalDual, MvPolynomial.aeval_X, le_rfl, ↓reduceDIte]; exact liftDual_refl _
+    simp only [ev1, evalDual, MvPolynomial.aeval_X, le_rfl, ↓reduceDIte]
+    exact liftDual_refl _
   have hSingle_ev : ∀ α,
       ev1 ((Pi.single (J α) (1 : MvPolynomial (TowerVar d N) F) :
         Fin N → MvPolynomial (TowerVar d N) F) ν) =
@@ -2523,10 +2525,11 @@ private lemma evalDual_towerY_eq {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d
         Fin N → IterDual F t.val) ν) := fun α => by
     simp only [Pi.single_apply]
     split_ifs <;> simp only [map_one, map_zero, TrivSqZeroExt.inl_one, TrivSqZeroExt.inl_zero]
-  have hpinv := pDual_mul_dualInv hd T ω u t.val (by omega) hu x
   have hp_beta : ∀ (v : Fin N → F) α, p * betaCoeff hd T ω u t.val (by omega) α x v =
       ∑ β, ∑ i, ev (B.adjugate α β) * ev (M (I β) i) * algebraMap F (IterDual F t.val) (v i) :=
-    fun v α => by dsimp only [betaCoeff]; rw [← mul_assoc, hpinv, one_mul]
+    fun v α => by
+      dsimp only [betaCoeff]
+      rw [← mul_assoc, pDual_mul_dualInv hd T ω u t.val (by omega) hu x, one_mul]
   have hterm : ∀ α,
       ev1 ((∑ β, B.adjugate α β * M.mulVec (fun j => MvPolynomial.X (t, j)) (I β)) *
         (Pi.single (J α) (1 : MvPolynomial (TowerVar d N) F) :
@@ -2535,21 +2538,18 @@ private lemma evalDual_towerY_eq {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d
         (p * betaCoeff hd T ω u t.val (by omega) α x (x ⟨t.val + 1, by have := t.isLt; omega⟩)) *
       TrivSqZeroExt.inl ((Pi.single (J α) (1 : IterDual F t.val) :
         Fin N → IterDual F t.val) ν) := fun α => by
-    rw [map_mul, hSingle_ev α]; congr 1
+    rw [map_mul, hSingle_ev α]
+    congr 1
     simp only [map_sum, map_mul, Matrix.mulVec, dotProduct, hAdj_ev, hM_ev, hevX]
-    apply TrivSqZeroExt.ext
-    · simp only [mkDual, TrivSqZeroExt.fst_mul, TrivSqZeroExt.fst_sum, TrivSqZeroExt.fst_inl,
-        TrivSqZeroExt.fst_add, TrivSqZeroExt.fst_inr, add_zero]
+    apply TrivSqZeroExt.ext <;>
+    · simp only [mkDual, DualNumber.snd_mul, TrivSqZeroExt.fst_mul, TrivSqZeroExt.fst_sum,
+        TrivSqZeroExt.snd_sum, TrivSqZeroExt.fst_inl, TrivSqZeroExt.snd_inl,
+        TrivSqZeroExt.fst_add, TrivSqZeroExt.snd_add, TrivSqZeroExt.fst_inr,
+        TrivSqZeroExt.snd_inr, zero_mul, add_zero, zero_add]
       rw [hp_beta]
       exact Finset.sum_congr rfl fun β _ => by
-        rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun _ _ => (mul_assoc _ _ _).symm
-    · simp only [mkDual, DualNumber.snd_mul, TrivSqZeroExt.fst_mul, TrivSqZeroExt.snd_sum,
-        TrivSqZeroExt.fst_sum, TrivSqZeroExt.fst_inl, TrivSqZeroExt.snd_inl, TrivSqZeroExt.fst_add,
-        TrivSqZeroExt.snd_add, TrivSqZeroExt.fst_inr, TrivSqZeroExt.snd_inr, zero_mul, add_zero,
-        zero_add]
-      rw [hp_beta]
-      exact Finset.sum_congr rfl fun β _ => by
-        rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun _ _ => (mul_assoc _ _ _).symm
+        rw [Finset.mul_sum]
+        exact Finset.sum_congr rfl fun _ _ => (mul_assoc _ _ _).symm
   simp only [adjProj, LinearMap.coe_mk, AddHom.coe_mk, Pi.sub_apply, Pi.smul_apply, smul_eq_mul,
     Finset.sum_apply]
   rw [map_sub, map_mul, map_sum]
@@ -2579,6 +2579,29 @@ private noncomputable def psiFn {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d)
     (lv : ℕ) (hlv : lv ≤ d - 2) (x : Fin d → Fin N → F) : IterDual F lv :=
   extendTensor T (psiArgs hd T ω u lv hlv x)
 
+private lemma isDualMultilinear_prod {F ι : Type*} [Field F] {d N : ℕ}
+    {lv : ℕ} {hlv : lv ≤ d - 2} (U : Finset ι) (S : ι → Finset (Fin d))
+    (Φ : ι → (Fin d → Fin N → F) → IterDual F lv)
+    (hdisj : (U : Set ι).PairwiseDisjoint S)
+    (hΦ : ∀ i ∈ U, IsDualMultilinear lv hlv (S i) (Φ i)) :
+    IsDualMultilinear lv hlv (U.biUnion S) (fun x => ∏ i ∈ U, Φ i x) := by
+  classical
+  induction U using Finset.induction_on with
+  | empty =>
+    simpa only [Finset.biUnion_empty, Finset.prod_empty, map_one] using
+      isDualMultilinear_const hlv (1 : F)
+  | @insert a s ha ih =>
+    simp_rw [Finset.biUnion_insert, Finset.prod_insert ha]
+    have hdisj_a : Disjoint (S a) (s.biUnion S) :=
+      Finset.disjoint_left.mpr fun m hma hms => by
+        obtain ⟨b, hb, hmb⟩ := Finset.mem_biUnion.mp hms
+        exact Finset.disjoint_left.mp
+          (hdisj (Finset.mem_insert_self a s) (Finset.mem_insert_of_mem hb) (fun h => ha (h ▸ hb)))
+          hma hmb
+    exact isDualMultilinear_mul hdisj_a (hΦ a (Finset.mem_insert_self a s))
+      (ih (hdisj.subset (Finset.subset_insert a s)) fun b hb =>
+        hΦ b (Finset.mem_insert_of_mem hb))
+
 private lemma isDualMultilinear_psiSlice {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d)
     (T : (Fin d → Fin N → F) →ₘₗ[F] F) (ω : Anchor d N F) (u : TowerVar d N → F)
     (lv : ℕ) (hlv : lv ≤ d - 2) (c : Fin N → IterDual F lv)
@@ -2597,51 +2620,41 @@ private lemma isDualMultilinear_psiSlice {F : Type*} [Field F] {d N : ℕ} (hd :
     isDualMultilinear_mul_empty_left (isDualMultilinear_const hlv _) ?_
   let f (m : Fin d) (x : Fin d → Fin N → F) : IterDual F lv :=
     Function.update (psiArgs hd T ω u lv hlv x) mCur c m (idx m)
-  have hf_empty : ∀ m ∈ (Finset.univ : Finset (Fin d)) \ Sact,
-      IsDualMultilinear lv hlv ∅ (f m) := fun m hm => by
-    by_cases hmc : m = mCur
-    · subst hmc; simp only [f, Function.update_self]; exact hc (idx mCur)
-    · have hm_not : m ∉ activeSet d lv := fun h =>
-        (Finset.mem_sdiff.mp hm).2 (Finset.mem_sdiff.mpr ⟨h, Finset.notMem_singleton.mpr hmc⟩)
-      have hm_le : m.val ≠ 0 ∧ m.val ≤ lv := by
-        simp only [activeSet, Finset.mem_filter, Finset.mem_univ, true_and] at hm_not; omega
-      simp only [f, Function.update_of_ne hmc, psiArgs, hm_le.1, hm_le.2, ↓reduceDIte]
-      exact isDualMultilinear_liftDual (by omega) hlv (Finset.empty_subset _)
-        (isDualMultilinear_scriptY hd T ω u ⟨m.val - 1, by omega⟩ (idx m))
   have hprod_empty : IsDualMultilinear lv hlv ∅
       (fun x => ∏ m ∈ Finset.univ \ Sact, f m x) := by
-    have hgen : ∀ U : Finset (Fin d), U ⊆ Finset.univ \ Sact →
-        IsDualMultilinear lv hlv ∅ (fun x => ∏ m ∈ U, f m x) := fun U => by
-      induction U using Finset.induction_on with
-      | empty =>
-        intro _; simpa only [Finset.prod_empty, map_one] using isDualMultilinear_const hlv (1 : F)
-      | @insert a s ha ih =>
-        intro hU; simp_rw [Finset.prod_insert ha]
-        exact isDualMultilinear_mul_empty_left (hf_empty a (hU (Finset.mem_insert_self a s)))
-          (ih fun k hk => hU (Finset.mem_insert_of_mem hk))
-    exact hgen _ (Finset.Subset.refl _)
+    have hemp : (Finset.univ \ Sact).biUnion (fun _ => (∅ : Finset (Fin d))) = ∅ := by
+      ext m
+      simp only [Finset.mem_biUnion, Finset.notMem_empty, and_false, exists_false]
+    simpa only [hemp] using
+      isDualMultilinear_prod (Finset.univ \ Sact) (fun _ => ∅) f
+        (fun _ _ _ _ _ => Finset.disjoint_empty_left ∅) fun m hm => by
+          by_cases hmc : m = mCur
+          · subst hmc
+            simp only [f, Function.update_self]
+            exact hc (idx mCur)
+          · have hm_not : m ∉ activeSet d lv := fun h =>
+              (Finset.mem_sdiff.mp hm).2 (Finset.mem_sdiff.mpr ⟨h, Finset.notMem_singleton.mpr hmc⟩)
+            have hm_le : m.val ≠ 0 ∧ m.val ≤ lv := by
+              simp only [activeSet, Finset.mem_filter, Finset.mem_univ, true_and] at hm_not
+              omega
+            simp only [f, Function.update_of_ne hmc, psiArgs, hm_le.1, hm_le.2, ↓reduceDIte]
+            exact isDualMultilinear_liftDual (by omega) hlv (Finset.empty_subset _)
+              (isDualMultilinear_scriptY hd T ω u ⟨m.val - 1, by omega⟩ (idx m))
   have hprod_act : IsDualMultilinear lv hlv Sact (fun x => ∏ m ∈ Sact, f m x) := by
-    have hgen : ∀ U : Finset (Fin d), U ⊆ Sact →
-        IsDualMultilinear lv hlv U (fun x => ∏ m ∈ U, f m x) := fun U => by
-      induction U using Finset.induction_on with
-      | empty =>
-        intro _; simpa only [Finset.prod_empty, map_one] using isDualMultilinear_const hlv (1 : F)
-      | @insert a s ha ih =>
-        intro hU; simp_rw [Finset.prod_insert ha]
-        have haS := hU (Finset.mem_insert_self a s)
-        have hne : a ≠ mCur := Finset.notMem_singleton.mp (Finset.mem_sdiff.mp haS).2
-        have hfree : a ∈ freeModes d lv := hSact_free haS
-        have hfac : IsDualMultilinear lv hlv {a} (f a) := by
+    simpa only [Finset.biUnion_singleton_eq_self] using
+      isDualMultilinear_prod Sact (fun m => {m}) f
+        (fun _ _ _ _ hne => Finset.disjoint_singleton.mpr hne) fun a haS => by
+          have hne : a ≠ mCur := Finset.notMem_singleton.mp (Finset.mem_sdiff.mp haS).2
+          have hfree : a ∈ freeModes d lv := hSact_free haS
           simp only [f, Function.update_of_ne hne, psiArgs]
           by_cases ha0 : a.val = 0
-          · simp only [ha0, ↓reduceDIte]; exact isDualMultilinear_coord hlv hfree (idx a)
+          · simp only [ha0, ↓reduceDIte]
+            exact isDualMultilinear_coord hlv hfree (idx a)
           · have hnotle : ¬ (a.val ≤ lv) := by
-              have := (Finset.mem_filter.mp (Finset.mem_sdiff.mp haS).1).2; omega
-            simp only [ha0, hnotle, ↓reduceDIte]; exact isDualMultilinear_coord hlv hfree (idx a)
-        simpa only [Finset.singleton_union] using
-          isDualMultilinear_mul (Finset.disjoint_singleton_left.mpr ha) hfac
-            (ih fun k hk => hU (Finset.mem_insert_of_mem hk))
-    exact hgen Sact (Finset.Subset.refl _)
+              have := (Finset.mem_filter.mp (Finset.mem_sdiff.mp haS).1).2
+              omega
+            simp only [ha0, hnotle, ↓reduceDIte]
+            exact isDualMultilinear_coord hlv hfree (idx a)
   change IsDualMultilinear lv hlv Sact (fun x => ∏ m : Fin d, f m x)
   have hsplit : ∀ x, ∏ m : Fin d, f m x =
       (∏ m ∈ Finset.univ \ Sact, f m x) * ∏ m ∈ Sact, f m x :=
@@ -2664,12 +2677,15 @@ private lemma evalDual_towerMat_last_eq {F : Type*} [Field F] {d N : ℕ} (hd : 
   set mZero : Fin d := ⟨0, by omega⟩
   set mLast : Fin d := ⟨d - 1, by omega⟩
   have hne0L : mZero ≠ mLast := fun h => by
-    have := congrArg Fin.val h; dsimp only [mZero, mLast] at this; omega
+    have := congrArg Fin.val h
+    dsimp only [mZero, mLast] at this
+    omega
   simp only [towerMat, towerSliceMat]
   rw [extendTensor_map]
   simp only [extendTensor_apply, Finset.mul_sum]
   refine Finset.sum_congr rfl fun idx _ => ?_
-  rw [← mul_assoc, mul_comm Λ, mul_assoc]; congr 1
+  rw [← mul_assoc, mul_comm Λ, mul_assoc]
+  congr 1
   have hmode : ∀ m : Fin d,
       evalDual hd u (d - 2) le_rfl x (towerSliceArgs hd ω (towerY hd T ω) sLast i₀ j₀ m (idx m)) =
         (if hm : 1 ≤ m.val ∧ m.val < d - 1 then
@@ -2692,8 +2708,10 @@ private lemma evalDual_towerMat_last_eq {F : Type*} [Field F] {d N : ℕ} (hd : 
           ↓reduceDIte, Pi.single_apply]
         split_ifs <;> simp only [map_one, map_zero]
       · have hcond : 1 ≤ m.val ∧ m.val < d - 1 := by
-          have := m.isLt; have : m.val ≠ 0 := fun h => hm0 (Fin.ext h)
-          have : m.val ≠ d - 1 := fun h => hmd (Fin.ext h); omega
+          have := m.isLt
+          have : m.val ≠ 0 := fun h => hm0 (Fin.ext h)
+          have : m.val ≠ d - 1 := fun h => hmd (Fin.ext h)
+          omega
         simp only [towerSliceArgs, sLast, show m.val ≠ 0 by omega, show m.val ≠ d - 2 + 1 by omega,
           show m.val < d - 2 + 1 by omega, hcond, and_self, ↓reduceDIte,
           Function.update_of_ne hmd, Function.update_of_ne hm0, psiArgs,
@@ -2708,21 +2726,20 @@ private lemma evalDual_towerMat_last_eq {F : Type*} [Field F] {d N : ℕ} (hd : 
         rw [← h1, liftDual_trans]
   simp_rw [hmode, Finset.prod_mul_distrib]
   congr 1
-  have hprod_dite : (∏ m : Fin d, if hm : 1 ≤ m.val ∧ m.val < d - 1 then
+  rw [show (∏ m : Fin d, if hm : 1 ≤ m.val ∧ m.val < d - 1 then
       liftDual F (by omega : m.val - 1 ≤ d - 2) (pDual hd T ω u (m.val - 1) (by omega) x) else 1) =
       ∏ m ∈ Finset.univ.filter (fun m : Fin d => 1 ≤ m.val ∧ m.val < d - 1),
-        liftDual F (by omega : m.val - 1 ≤ d - 2) (pDual hd T ω u (m.val - 1) (by omega) x) := by
-    rw [Finset.prod_filter]; exact Finset.prod_congr rfl fun _ _ => by split_ifs <;> rfl
-  rw [hprod_dite]
-  exact Finset.prod_bij (fun m hm => ⟨m.val - 1, by have := (Finset.mem_filter.mp hm).2; omega⟩)
+        liftDual F (by omega : m.val - 1 ≤ d - 2) (pDual hd T ω u (m.val - 1) (by omega) x) by
+    rw [Finset.prod_filter]
+    exact Finset.prod_congr rfl fun _ _ => by split_ifs <;> rfl]
+  symm
+  refine Finset.prod_nbij' (fun t : Fin (d - 2) => (⟨t.val + 1, by omega⟩ : Fin d))
+    (fun m : Fin d => (⟨min (m.val - 1) (d - 3), by omega⟩ : Fin (d - 2)))
+    (fun t _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, by dsimp only; omega⟩)
     (fun _ _ => Finset.mem_univ _)
-    (fun m₁ hm₁ m₂ hm₂ h => Fin.ext (by
-      have := (Finset.mem_filter.mp hm₁).2; have := (Finset.mem_filter.mp hm₂).2
-      have := congrArg Fin.val h; dsimp only at this; omega))
-    (fun t _ => ⟨⟨t.val + 1, by have := t.isLt; omega⟩,
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, by dsimp only; have := t.isLt; omega⟩,
-      Fin.ext (by dsimp only; omega)⟩)
-    (fun _ _ => rfl)
+    (fun t _ => Fin.ext (by dsimp only; omega))
+    (fun m hm => Fin.ext (by have := (Finset.mem_filter.mp hm).2; dsimp only; omega))
+    (fun t _ => rfl)
 
 private lemma extendTensor_expand_mode {F R : Type*} [CommRing F] [CommRing R] [Algebra F R]
     {d N : ℕ} (T : (Fin d → Fin N → F) →ₘₗ[F] F) (Z : Fin d → Fin N → R) (m : Fin d)
@@ -2750,7 +2767,9 @@ private lemma psiFn_base_eq_sum {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d)
   intro sLast mLast
   set mZero : Fin d := ⟨0, by omega⟩
   have hne0L : mZero ≠ mLast := fun h => by
-    have := congrArg Fin.val h; dsimp only [mZero, mLast] at this; omega
+    have := congrArg Fin.val h
+    dsimp only [mZero, mLast] at this
+    omega
   set ev := evalDual hd u (d - 2) le_rfl x
   set Λ : IterDual F (d - 2) :=
     ∏ t : Fin (d - 2), liftDual F (by omega : t.val ≤ d - 2) (pDual hd T ω u t.val (by omega) x)
@@ -2760,15 +2779,10 @@ private lemma psiFn_base_eq_sum {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d)
       IterDual F (d - 2) := fun α β =>
     ev (((towerMat hd T ω sLast).submatrix (towerI hd T ω sLast)
       (towerJ hd T ω sLast)).adjugate α β)
-  have hΛ_inv : Λ * dualInv F (d - 2) Λ = 1 := by
-    refine mul_dualInv_of_constCoeff_ne_zero ?_
-    simp only [Λ, map_prod, constCoeff_liftDual]
-    refine Finset.prod_ne_zero_iff.mpr fun t _ => ?_
-    have hvars := vars_det_submatrix_subset (towerMat_and_Y_vars_subset hd T ω (stepOf hd t)).1
-      (towerI hd T ω (stepOf hd t)) (towerJ hd T ω (stepOf hd t))
-    dsimp only [pDual, towerDet]
-    rw [constCoeff_evalDual hd u t.val (by omega) x hvars]
-    exact hu (stepOf hd t)
+  have hΛ_inv : Λ * dualInv F (d - 2) Λ = 1 :=
+    mul_dualInv_of_constCoeff_ne_zero (by
+      simp only [Λ, map_prod, constCoeff_liftDual, constCoeff_pDual_eq]
+      exact Finset.prod_ne_zero_iff.mpr fun t _ => hu (stepOf hd t))
   have hpinv := pDual_mul_dualInv hd T ω u (d - 2) le_rfl (hu sLast) x
   have hM_fac := evalDual_towerMat_last_eq hd T ω u hu x
   have hschur : ∀ i₀ j₀, pL * M_ev i₀ j₀ =
@@ -2794,49 +2808,43 @@ private lemma psiFn_base_eq_sum {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d)
       ∑ i₀, algebraMap F (IterDual F (d - 2)) (x mZero i₀) *
         M_ev i₀ (towerJ hd T ω sLast α) := fun α => by
     rw [extendTensor_expand_mode T _ mZero (x mZero) (by
-      rw [Function.update_of_ne hne0L]; simp only [psiArgs, mZero, ↓reduceDIte]), Finset.mul_sum]
+      rw [Function.update_of_ne hne0L]
+      simp only [psiArgs, mZero, ↓reduceDIte]), Finset.mul_sum]
     refine Finset.sum_congr rfl fun i₀ _ => ?_
     dsimp only [M_ev]
-    rw [hM_fac i₀ (towerJ hd T ω sLast α), Function.update_comm hne0L]; ring
+    rw [hM_fac i₀ (towerJ hd T ω sLast α), Function.update_comm hne0L]
+    ring
+  have hp_beta : ∀ α, pL * betaCoeff hd T ω u (d - 2) le_rfl α x (x mLast) =
+      ∑ β, ∑ j₀, adj_ev α β * M_ev (towerI hd T ω sLast β) j₀ *
+        algebraMap F (IterDual F (d - 2)) (x mLast j₀) := fun α => by
+    dsimp only [betaCoeff]
+    rw [← mul_assoc, hpinv, one_mul]
   have hL : Λ * pL * psiFn hd T ω u (d - 2) le_rfl x =
       ∑ i₀, ∑ j₀, ∑ α, ∑ β, algebraMap F (IterDual F (d - 2)) (x mZero i₀) *
         M_ev i₀ (towerJ hd T ω sLast α) * adj_ev α β * M_ev (towerI hd T ω sLast β) j₀ *
         algebraMap F (IterDual F (d - 2)) (x mLast j₀) := by
-    dsimp only [psiFn]; rw [hpsi0]; simp_rw [hpsi1]
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun i₀ _ => ?_
-    rw [Finset.mul_sum, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j₀ _ => ?_
-    have h1 : Λ * pL * (algebraMap F (IterDual F (d - 2)) (x mZero i₀) *
-        (algebraMap F (IterDual F (d - 2)) (x mLast j₀) *
-          extendTensor T (Function.update (Function.update (psiArgs hd T ω u (d - 2) le_rfl x)
-            mZero (Pi.single i₀ 1)) mLast (Pi.single j₀ 1)))) =
-        algebraMap F (IterDual F (d - 2)) (x mZero i₀) * (pL * M_ev i₀ j₀) *
-          algebraMap F (IterDual F (d - 2)) (x mLast j₀) := by
-      rw [show M_ev i₀ j₀ = _ from hM_fac i₀ j₀]; ring
-    rw [h1, hschur i₀ j₀]; sum_ring
+    calc Λ * pL * psiFn hd T ω u (d - 2) le_rfl x
+        = ∑ i₀, ∑ j₀, algebraMap F (IterDual F (d - 2)) (x mZero i₀) * (pL * M_ev i₀ j₀) *
+            algebraMap F (IterDual F (d - 2)) (x mLast j₀) := by
+          dsimp only [psiFn]
+          rw [hpsi0]
+          simp_rw [hpsi1, show ∀ i₀ j₀, M_ev i₀ j₀ = _ from hM_fac]
+          sum_ring
+      _ = _ := by
+          simp_rw [hschur]
+          sum_ring
   have hR : Λ * pL * ∑ α, extendTensor T (Function.update (psiArgs hd T ω u (d - 2) le_rfl x)
         mLast (Pi.single (towerJ hd T ω sLast α) 1)) *
         betaCoeff hd T ω u (d - 2) le_rfl α x (x mLast) =
-      ∑ α, ∑ i₀, ∑ β, ∑ j₀, algebraMap F (IterDual F (d - 2)) (x mZero i₀) *
+      ∑ i₀, ∑ j₀, ∑ α, ∑ β, algebraMap F (IterDual F (d - 2)) (x mZero i₀) *
         M_ev i₀ (towerJ hd T ω sLast α) * adj_ev α β * M_ev (towerI hd T ω sLast β) j₀ *
         algebraMap F (IterDual F (d - 2)) (x mLast j₀) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun α _ => ?_
-    have hre : Λ * pL * (extendTensor T (Function.update (psiArgs hd T ω u (d - 2) le_rfl x)
-          mLast (Pi.single (towerJ hd T ω sLast α) 1)) *
-          betaCoeff hd T ω u (d - 2) le_rfl α x (x mLast)) =
-        (Λ * extendTensor T (Function.update (psiArgs hd T ω u (d - 2) le_rfl x)
-          mLast (Pi.single (towerJ hd T ω sLast α) 1))) *
-        (pL * betaCoeff hd T ω u (d - 2) le_rfl α x (x mLast)) := by ring
-    rw [hre, hA_exp α]
-    dsimp only [betaCoeff]; rw [← mul_assoc pL, hpinv, one_mul]; sum_ring
-  have hLHS_mul : Λ * pL * psiFn hd T ω u (d - 2) le_rfl x =
-      Λ * pL * ∑ α : Fin (towerRank hd T ω sLast),
-        extendTensor T (Function.update (psiArgs hd T ω u (d - 2) le_rfl x)
-          mLast (Pi.single (towerJ hd T ω sLast α) 1)) *
-        betaCoeff hd T ω u (d - 2) le_rfl α x (x mLast) := by
-    rw [hL, hR]; sum_ring
+    calc _ = ∑ α, (Λ * extendTensor T (Function.update (psiArgs hd T ω u (d - 2) le_rfl x)
+            mLast (Pi.single (towerJ hd T ω sLast α) 1))) *
+            (pL * betaCoeff hd T ω u (d - 2) le_rfl α x (x mLast)) := by sum_ring
+      _ = _ := by
+          simp_rw [hA_exp, hp_beta]
+          sum_ring
   have hunit : (dualInv F (d - 2) Λ * dualInv F (d - 2) pL) * (Λ * pL) = 1 := by
     calc _ = (Λ * dualInv F (d - 2) Λ) * (pL * dualInv F (d - 2) pL) := by ring
       _ = 1 := by rw [hΛ_inv, hpinv, one_mul]
@@ -2844,47 +2852,63 @@ private lemma psiFn_base_eq_sum {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d)
       = (dualInv F (d - 2) Λ * dualInv F (d - 2) pL) *
           (Λ * pL * psiFn hd T ω u (d - 2) le_rfl x) := by
         rw [← mul_assoc, hunit, one_mul]
-    _ = _ := by rw [hLHS_mul, ← mul_assoc, hunit, one_mul]
+    _ = _ := by rw [hL.trans hR.symm, ← mul_assoc, hunit, one_mul]
+
+private lemma hasDualPrk_psiSlice_tail {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d)
+    (T : (Fin d → Fin N → F) →ₘₗ[F] F) (ω : Anchor d N F) (u : TowerVar d N → F)
+    (lv : ℕ) (hlv : lv ≤ d - 2) :
+    let sF : Fin (d - 1) := ⟨lv, by omega⟩
+    let mCur : Fin d := ⟨lv + 1, by omega⟩
+    HasDualPrk lv hlv (activeSet d lv) (towerRank hd T ω sF)
+      (fun x => ∑ α : Fin (towerRank hd T ω sF),
+        extendTensor T (Function.update (psiArgs hd T ω u lv hlv x) mCur
+          (Pi.single (towerJ hd T ω sF α) 1)) * betaCoeff hd T ω u lv hlv α x (x mCur)) := by
+  intro sF mCur
+  have hsdiff_eq : activeSet d lv \ (activeSet d lv \ {mCur}) = {mCur} := by
+    ext m
+    simp only [activeSet, Finset.mem_sdiff, Finset.mem_filter, Finset.mem_univ, true_and,
+      Finset.mem_singleton, mCur]
+    constructor
+    · rintro ⟨hm, hnot⟩
+      by_contra hne
+      exact hnot ⟨hm, hne⟩
+    · rintro rfl
+      exact ⟨Or.inr le_rfl, fun h => h.2 rfl⟩
+  refine ⟨towerRank hd T ω sF, le_rfl, fun _ => activeSet d lv \ {mCur},
+    fun α x => extendTensor T (Function.update (psiArgs hd T ω u lv hlv x) mCur
+      (Pi.single (towerJ hd T ω sF α) 1)),
+    fun α x => betaCoeff hd T ω u lv hlv α x (x mCur),
+    fun α => ⟨Finset.sdiff_subset,
+      ⟨⟨0, by omega⟩, Finset.mem_sdiff.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, Or.inl rfl⟩,
+        fun h => by
+          have := congrArg Fin.val (Finset.mem_singleton.mp h)
+          dsimp only [mCur] at this
+          omega⟩⟩,
+      hsdiff_eq.symm ▸ ⟨mCur, Finset.mem_singleton_self _⟩,
+      isDualMultilinear_psiSlice hd T ω u lv hlv _ fun i => by
+        simp only [Pi.single_apply]
+        split_ifs
+        · simpa only [map_one] using isDualMultilinear_const (lv := lv) hlv (1 : F)
+        · exact isDualMultilinear_zero hlv (Finset.empty_subset _),
+      hsdiff_eq.symm ▸ isDualMultilinear_betaCoeff_x hd T ω u lv hlv α⟩,
+    fun _ => rfl⟩
 
 private lemma hasDualPrk_psiFn_base {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d)
     (T : (Fin d → Fin N → F) →ₘₗ[F] F) (ω : Anchor d N F) (u : TowerVar d N → F)
     (hu : ∀ s : Fin (d - 1), MvPolynomial.eval u (towerDet hd T ω s) ≠ 0) :
     HasDualPrk (d - 2) le_rfl (activeSet d (d - 2)) (towerRank hd T ω ⟨d - 2, by omega⟩)
       (psiFn hd T ω u (d - 2) le_rfl) := by
-  classical
-  set sLast : Fin (d - 1) := ⟨d - 2, by omega⟩
-  set mZero : Fin d := ⟨0, by omega⟩
-  set mLast : Fin d := ⟨d - 1, by omega⟩
-  have hne0L : mZero ≠ mLast := fun h => by
-    have := congrArg Fin.val h; dsimp only [mZero, mLast] at this; omega
-  have hmLast_eq : (⟨d - 2 + 1, by omega⟩ : Fin d) = mLast :=
-    Fin.ext (by dsimp only [mLast]; omega)
-  have hact_sdiff : activeSet d (d - 2) \ (activeSet d (d - 2) \ {mLast}) = {mLast} := by
-    ext m; simp only [activeSet, Finset.mem_sdiff, Finset.mem_filter, Finset.mem_univ, true_and,
-      Finset.mem_singleton]
-    constructor
-    · rintro ⟨hm, hnot⟩; by_contra hne; exact hnot ⟨hm, hne⟩
-    · rintro rfl; exact ⟨Or.inr (by dsimp only [mLast]; omega), fun h => h.2 rfl⟩
-  refine ⟨towerRank hd T ω sLast, le_rfl, fun _ => activeSet d (d - 2) \ {mLast},
-    fun α x => extendTensor T (Function.update (psiArgs hd T ω u (d - 2) le_rfl x)
-      mLast (Pi.single (towerJ hd T ω sLast α) 1)),
-    fun α x => betaCoeff hd T ω u (d - 2) le_rfl α x (x mLast),
-    fun α => ⟨Finset.sdiff_subset,
-      ⟨mZero, Finset.mem_sdiff.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, Or.inl rfl⟩,
-        Finset.notMem_singleton.mpr hne0L⟩⟩,
-      hact_sdiff.symm ▸ ⟨mLast, Finset.mem_singleton_self _⟩,
-      by
-        have hslice := isDualMultilinear_psiSlice hd T ω u (d - 2) le_rfl
-          (Pi.single (towerJ hd T ω sLast α) 1) fun i => by
-            simp only [Pi.single_apply]; split_ifs
-            · simpa only [map_one] using isDualMultilinear_const (lv := d - 2) le_rfl (1 : F)
-            · exact isDualMultilinear_zero le_rfl (Finset.empty_subset _)
-        rwa [hmLast_eq] at hslice,
-      by
-        rw [hact_sdiff]
-        have hbx := isDualMultilinear_betaCoeff_x hd T ω u (d - 2) le_rfl α
-        rwa [hmLast_eq] at hbx⟩,
-    fun x => psiFn_base_eq_sum hd T ω u hu x⟩
+  have hmLast_eq : (⟨d - 2 + 1, by omega⟩ : Fin d) = ⟨d - 1, by omega⟩ :=
+    Fin.ext (by dsimp only; omega)
+  have htail := hasDualPrk_psiSlice_tail hd T ω u (d - 2) le_rfl
+  dsimp only at htail
+  rw [hmLast_eq] at htail
+  have hfn : (fun x => ∑ α : Fin (towerRank hd T ω ⟨d - 2, by omega⟩),
+      extendTensor T (Function.update (psiArgs hd T ω u (d - 2) le_rfl x)
+        ⟨d - 1, by omega⟩ (Pi.single (towerJ hd T ω ⟨d - 2, by omega⟩ α) 1)) *
+      betaCoeff hd T ω u (d - 2) le_rfl α x (x ⟨d - 1, by omega⟩)) =
+      psiFn hd T ω u (d - 2) le_rfl := funext fun x => (psiFn_base_eq_sum hd T ω u hu x).symm
+  rwa [hfn] at htail
 
 private lemma psiFn_succ_snd {F : Type*} [Field F] {d N : ℕ} (hd : 3 ≤ d)
     (T : (Fin d → Fin N → F) →ₘₗ[F] F) (ω : Anchor d N F) (u : TowerVar d N → F)
@@ -2929,12 +2953,16 @@ private lemma hasDualPrk_psiFn_step {F : Type*} [Field F] {d N : ℕ} (hd : 3 �
     HasDualPrk lv (by omega) (activeSet d lv) (2 * r + towerRank hd T ω ⟨lv, by omega⟩)
       (psiFn hd T ω u lv (by omega)) := by
   have hE_free : activeSet d (lv + 1) ⊆ freeModes d (lv + 1) := fun m hm =>
-    Finset.mem_filter.mpr ⟨Finset.mem_univ _, by have := (Finset.mem_filter.mp hm).2; omega⟩
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
+      have := (Finset.mem_filter.mp hm).2
+      omega⟩
   have hsnd_prk := hasDualPrk_snd hlv hE_free hnext
   have hact_insert :
       insert (⟨lv + 1, by omega⟩ : Fin d) (activeSet d (lv + 1)) = activeSet d lv := by
-    ext m; simp only [activeSet, Finset.mem_insert, Finset.mem_filter, Finset.mem_univ, true_and,
-      Fin.ext_iff]; omega
+    ext m
+    simp only [activeSet, Finset.mem_insert, Finset.mem_filter, Finset.mem_univ, true_and,
+      Fin.ext_iff]
+    omega
   set sF : Fin (d - 1) := ⟨lv, by omega⟩
   set mCur : Fin d := ⟨lv + 1, by omega⟩
   have hdecomp : ∀ x, psiFn hd T ω u lv (by omega) x =
@@ -2956,35 +2984,11 @@ private lemma hasDualPrk_psiFn_step {F : Type*} [Field F] {d N : ℕ} (hd : 3 �
     dsimp only [psiFn]
     conv_lhs => rw [← Function.update_eq_self mCur (psiArgs hd T ω u lv (by omega) x), hvec]
     rw [(extendTensor T).map_update_add, (extendTensor T).map_update_sum]
-    congr 1; exact Finset.sum_congr rfl fun α _ => by
+    congr 1
+    exact Finset.sum_congr rfl fun α _ => by
       rw [(extendTensor T).map_update_smul, RingHom.id_apply, smul_eq_mul, mul_comm]
-  have hsdiff_eq : activeSet d lv \ (activeSet d lv \ {mCur}) = {mCur} := by
-    ext m; simp only [activeSet, Finset.mem_sdiff, Finset.mem_filter, Finset.mem_univ, true_and,
-      Finset.mem_singleton, mCur]
-    constructor
-    · rintro ⟨hm, hnot⟩; by_contra hne; exact hnot ⟨hm, hne⟩
-    · rintro rfl; exact ⟨Or.inr le_rfl, fun h => h.2 rfl⟩
-  have htail_prk : HasDualPrk lv (by omega) (activeSet d lv) (towerRank hd T ω sF)
-      (fun x => ∑ α : Fin (towerRank hd T ω sF),
-        extendTensor T (Function.update (psiArgs hd T ω u lv (by omega) x) mCur
-          (Pi.single (towerJ hd T ω sF α) 1)) * betaCoeff hd T ω u lv (by omega) α x (x mCur)) :=
-    ⟨towerRank hd T ω sF, le_rfl, fun _ => activeSet d lv \ {mCur},
-      fun α x => extendTensor T (Function.update (psiArgs hd T ω u lv (by omega) x) mCur
-        (Pi.single (towerJ hd T ω sF α) 1)),
-      fun α x => betaCoeff hd T ω u lv (by omega) α x (x mCur),
-      fun α => ⟨Finset.sdiff_subset,
-        ⟨⟨0, by omega⟩, Finset.mem_sdiff.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, Or.inl rfl⟩,
-          fun h => by
-            have := congrArg Fin.val (Finset.mem_singleton.mp h)
-            dsimp only [mCur] at this; omega⟩⟩,
-        hsdiff_eq.symm ▸ ⟨mCur, Finset.mem_singleton_self _⟩,
-        isDualMultilinear_psiSlice hd T ω u lv (by omega) _ fun i => by
-          simp only [Pi.single_apply]; split_ifs
-          · simpa only [map_one] using isDualMultilinear_const (lv := lv) (by omega) (1 : F)
-          · exact isDualMultilinear_zero (by omega) (Finset.empty_subset _),
-        hsdiff_eq.symm ▸ isDualMultilinear_betaCoeff_x hd T ω u lv (by omega) α⟩,
-      fun _ => rfl⟩
-  have hcomb := hasDualPrk_add (hact_insert ▸ hsnd_prk) htail_prk
+  have hcomb := hasDualPrk_add (hact_insert ▸ hsnd_prk)
+    (hasDualPrk_psiSlice_tail hd T ω u lv (by omega))
   have hfn_eq : (fun x => (psiFn hd T ω u (lv + 1) hlv x).snd + _) = psiFn hd T ω u lv (by omega) :=
     funext fun x => (hdecomp x).symm
   rwa [hfn_eq] at hcomb
@@ -3003,7 +3007,8 @@ private lemma hasDualPrk_psiFn_down {F : Type*} [Field F] {d N : ℕ} (hd : 3 �
         {⟨⟨d - 2, by omega⟩, by dsimp only; omega⟩} := by
       ext ⟨⟨t, ht⟩, hge⟩
       simp only [Finset.mem_univ, Finset.mem_singleton, Subtype.mk.injEq, Fin.ext_iff, true_iff]
-      dsimp only at hge ⊢; omega
+      dsimp only at hge ⊢
+      omega
     rw [huniv, Finset.sum_singleton, show d - 2 - (d - 2 - 0) = 0 by omega, pow_zero, one_mul]
     exact hasDualPrk_psiFn_base hd T ω u hu
   | k + 1, hk => by
@@ -3022,7 +3027,10 @@ private lemma hasDualPrk_psiFn_down {F : Type*} [Field F] {d N : ℕ} (hd : 3 �
             (psiFn hd T ω u a ha) →
           HasDualPrk b hb (activeSet d b)
             (∑ t : {t : Fin (d - 1) // b ≤ t.val}, 2 ^ (t.val.val - b) * towerRank hd T ω t.val)
-            (psiFn hd T ω u b hb) := by intro _ _ hab _ _ h; subst hab; exact h
+            (psiFn hd T ω u b hb) := by
+        intro _ _ hab _ _ h
+        subst hab
+        exact h
       exact hgen _ _ hlv_eq (by omega) (by omega) hih
     have hstep := hasDualPrk_psiFn_step hd T ω u (by omega) hih'
     have hsum_eq : 2 * (∑ t : {t : Fin (d - 1) // lv + 1 ≤ t.val},
@@ -3035,13 +3043,16 @@ private lemma hasDualPrk_psiFn_down {F : Type*} [Field F] {d N : ℕ} (hd : 3 �
       refine Finset.sum_bij (fun t _ => ⟨t.val, by have := t.property; omega⟩)
         (fun t _ => Finset.mem_erase.mpr ⟨fun h => by
           have := congrArg (fun x => x.val.val) h
-          dsimp only [lvEl] at this; have := t.property; omega, Finset.mem_univ _⟩)
+          dsimp only [lvEl] at this
+          have := t.property
+          omega, Finset.mem_univ _⟩)
         (fun _ _ _ _ h => Subtype.ext
           (congrArg (Subtype.val : {t : Fin (d - 1) // lv ≤ t.val} → Fin (d - 1)) h))
         (fun t ht => ⟨⟨t.val, by
           have hne : t.val.val ≠ lv := fun h =>
             (Finset.ne_of_mem_erase ht) (Subtype.ext (Fin.ext h))
-          have := t.property; omega⟩, Finset.mem_univ _, rfl⟩)
+          have := t.property
+          omega⟩, Finset.mem_univ _, rfl⟩)
         (fun t _ => by
           have := t.property
           rw [← mul_assoc, show 2 * 2 ^ (t.val.val - (lv + 1)) = 2 ^ (t.val.val - lv) by
@@ -3063,14 +3074,20 @@ private lemma hasPartitionRank_uniform_of_large_field {F : Type*} [Field F] [Fin
         (psiFn hd T ω u lv hlv) →
       HasDualPrk 0 (by omega) (activeSet d 0)
         (∑ t : {t : Fin (d - 1) // 0 ≤ t.val}, 2 ^ (t.val.val - 0) * towerRank hd T ω t.val)
-        (psiFn hd T ω u 0 (by omega)) := by intro _ _ h0' h; subst h0'; exact h
+        (psiFn hd T ω u 0 (by omega)) := by
+    intro _ _ h0' h
+    subst h0'
+    exact h
   have h0' := hgen _ (by omega) (Nat.sub_self _) h0
   have hact0 : activeSet d 0 = Finset.univ := by
-    ext m; simp only [activeSet, Finset.mem_filter, Finset.mem_univ, true_and, iff_true]; omega
+    ext m
+    simp only [activeSet, Finset.mem_filter, Finset.mem_univ, true_and, iff_true]
+    omega
   have hpsi0 : psiFn hd T ω u 0 (by omega) = fun x => T x := funext fun x => by
     dsimp only [psiFn]
     have hargs : psiArgs hd T ω u 0 (by omega) x = x := funext fun m => by
-      simp only [psiArgs]; split_ifs <;> first | rfl | omega
+      simp only [psiArgs]
+      split_ifs <;> first | rfl | omega
     rw [hargs, extendTensor_self]
   have hbound : (∑ t : {t : Fin (d - 1) // 0 ≤ t.val},
       2 ^ (t.val.val - 0) * towerRank hd T ω t.val) ≤ (2 ^ (d - 1) - 1) * A := by
@@ -3084,14 +3101,11 @@ private lemma hasPartitionRank_uniform_of_large_field {F : Type*} [Field F] [Fin
           rw [← Finset.sum_mul, Fintype.sum_equiv e0 (fun t => 2 ^ t.val.val)
             (fun t => 2 ^ t.val) fun _ => rfl]
       _ = (2 ^ (d - 1) - 1) * A := by
-          congr 1; rw [Fin.sum_univ_eq_sum_range]
-          have hgeom : ∀ m : ℕ, ∑ j ∈ Finset.range m, 2 ^ j = 2 ^ m - 1 := fun m => by
-            induction m with
-            | zero => rfl
-            | succ m ih =>
-              rw [Finset.sum_range_succ, ih, pow_succ]
-              have := Nat.one_le_two_pow (n := m); omega
-          exact hgeom (d - 1)
+          congr 1
+          rw [Fin.sum_univ_eq_sum_range]
+          have hgeom := geom_sum_mul_add (1 : ℕ) (d - 1)
+          simp only [mul_one, Nat.reduceAdd] at hgeom
+          omega
   rw [hact0, hpsi0] at h0'
   rcases h0' with ⟨k, hk, I, Afn, Bfn, hAB, heq⟩
   refine ⟨k, hk.trans hbound, I,
