@@ -114,6 +114,32 @@ theorem Runs.of_emit_eq {σ : Type*} {M : QueryMachine σ} {w : List Bool}
     Runs M w s₁ s₂ T out' B :=
   hout ▸ h
 
+/-- Single non-halted step with an explicit emitted word. -/
+theorem Runs.step_of_emit {σ : Type*} {M : QueryMachine σ} {w : List Bool} {s s' : σ}
+    {out : List Bool} {B : σ → Prop} (hnh : M.halted s = false)
+    (hnext : M.next (s, M.read w s) = s') (hemit : M.emit (s, M.read w s) = out)
+    (hs : B s) (hs' : B s') :
+    Runs M w s s' 1 out B :=
+  (Runs.step hnh hnext hs hs').of_emit_eq hemit
+
+/-- Bounded `n`-step run obtained by chaining single steps along a state trajectory `st`. -/
+theorem Runs.iterate {σ : Type*} {M : QueryMachine σ} {w : List Bool} {B : σ → Prop}
+    (st : ℕ → σ) (emitStep : ℕ → List Bool) (n : ℕ)
+    (hB : ∀ k ≤ n, B (st k))
+    (hstep : ∀ k < n, M.halted (st k) = false ∧ M.next (st k, M.read w (st k)) = st (k + 1) ∧
+      M.emit (st k, M.read w (st k)) = emitStep k) :
+    Runs M w (st 0) (st n) n ((List.range n).map emitStep).flatten B := by
+  induction n with
+  | zero => exact Runs.refl (hB 0 le_rfl)
+  | succ k ih =>
+    have hprev := ih (fun j hj => hB j (Nat.le_succ_of_le hj))
+      (fun j hj => hstep j (Nat.lt_succ_of_lt hj))
+    obtain ⟨hnh, hnext, hemit⟩ := hstep k (Nat.lt_succ_self k)
+    refine (hprev.trans (Runs.step_of_emit hnh hnext hemit (hB k (Nat.le_succ k))
+      (hB (k + 1) le_rfl))).of_emit_eq ?_
+    rw [List.range_succ, List.map_append, List.map_singleton, List.flatten_append,
+      List.flatten_singleton]
+
 /-- A run from `s₁` to `s₂` with empty finish word produces `M.outputFrom w s₁ T = out`. -/
 theorem Runs.outputFrom_eq {σ : Type*} {M : QueryMachine σ} {w : List Bool}
     {s₁ s₂ : σ} {T : ℕ} {out : List Bool} {B : σ → Prop}

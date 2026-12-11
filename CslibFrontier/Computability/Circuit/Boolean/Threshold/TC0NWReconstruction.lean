@@ -458,87 +458,74 @@ theorem thrComputable_of_approx_truthTableExtension {ℓ₀ w d W : ℕ}
   let j₀ : Fin w := ⟨0, Nat.pos_of_ne_zero hw⟩
   have hp_rm : p ∈ reedMuller F ℓ₀ ℓ₀ := by
     simpa only [show ℓ₀ * (2 ^ 1 - 1) = ℓ₀ by omega] using truthTableExtension_mem_reedMuller h f
-  have hcardF : Fintype.card F = 2 ^ w := BinaryField.card hw
   have hcardV : Fintype.card (Fin ℓ₀ → F) = (2 ^ w) ^ ℓ₀ := by
-    rw [Fintype.card_fun, hcardF, Fintype.card_fin]
-  have hcard_nodes : ℓ₀ + 2 ≤ Fintype.card F := hcardF ▸ hq
+    rw [Fintype.card_fun, BinaryField.card hw, Fintype.card_fin]
+  have hcard_nodes : ℓ₀ + 2 ≤ Fintype.card F := (BinaryField.card hw).symm ▸ hq
   let ν : Fin (ℓ₀ + 1) ↪ F := Code.nonzeroNodes hcard_nodes
-  have hν : ∀ i, ν i ≠ 0 := Code.nonzeroNodes_ne_zero hcard_nodes
   let gridPt : BitString (ℓ₀ * 1) → (Fin ℓ₀ → F) := fun x t => h (BitString.block x t)
-  -- Step 1: Existence of `2 * (ℓ₀ + 1)` fixed directions `vs` recovering `f` at every `x`.
   have hex_vs : ∃ vs : Fin (2 * (ℓ₀ + 1)) → (Fin ℓ₀ → F),
       ∀ x : BitString (ℓ₀ * 1),
         strictMajority (2 * (ℓ₀ + 1))
           (fun s => encAdd (lagrangeDecode ν G (gridPt x) (vs s)) j₀) = f x := by
-    let B : BitString (ℓ₀ * 1) → Finset (Fin ℓ₀ → F) := fun x =>
+    let B (x : BitString (ℓ₀ * 1)) : Finset (Fin ℓ₀ → F) :=
       univ.filter fun v => lagrangeDecode ν G (gridPt x) v ≠ p (gridPt x)
-    let badFor : BitString (ℓ₀ * 1) → Finset (Fin (2 * (ℓ₀ + 1)) → (Fin ℓ₀ → F)) := fun x =>
+    let badFor (x : BitString (ℓ₀ * 1)) : Finset (Fin (2 * (ℓ₀ + 1)) → (Fin ℓ₀ → F)) :=
       univ.filter fun vs => ℓ₀ + 1 ≤ #{s : Fin (2 * (ℓ₀ + 1)) | vs s ∈ B x}
     have hBx (x : BitString (ℓ₀ * 1)) : 16 * #(B x) ≤ Fintype.card (Fin ℓ₀ → F) := by
-      have hline := card_lagrangeDecode_ne_le ν hν hp_rm G (gridPt x)
+      have hline := card_lagrangeDecode_ne_le ν (Code.nonzeroNodes_ne_zero hcard_nodes) hp_rm G
+        (gridPt x)
       rw [hcardV]
-      calc 16 * #(B x) ≤ 16 * ((ℓ₀ + 1) * #{z | G z ≠ p z}) := Nat.mul_le_mul_left 16 hline
-        _ = 16 * (ℓ₀ + 1) * #{z | G z ≠ p z} := by ring
-        _ ≤ (2 ^ w) ^ ℓ₀ := hG_err
+      nlinarith
     let BadAll := (univ : Finset (BitString (ℓ₀ * 1))).biUnion badFor
     have hBadAll_mul :
-        4 ^ (ℓ₀ + 1) * #BadAll ≤ 2 ^ ℓ₀ * (Fintype.card (Fin ℓ₀ → F)) ^ (2 * (ℓ₀ + 1)) := by
+        4 ^ (ℓ₀ + 1) * #BadAll ≤ 2 ^ ℓ₀ * (Fintype.card (Fin ℓ₀ → F)) ^ (2 * (ℓ₀ + 1)) :=
       calc 4 ^ (ℓ₀ + 1) * #BadAll
-          ≤ 4 ^ (ℓ₀ + 1) * ∑ x : BitString (ℓ₀ * 1), #(badFor x) :=
-            Nat.mul_le_mul_left _ card_biUnion_le
-        _ = ∑ x : BitString (ℓ₀ * 1), 4 ^ (ℓ₀ + 1) * #(badFor x) := by rw [mul_sum]
+          ≤ ∑ x : BitString (ℓ₀ * 1), 4 ^ (ℓ₀ + 1) * #(badFor x) := by
+            rw [← mul_sum]
+            exact Nat.mul_le_mul_left _ card_biUnion_le
         _ ≤ ∑ _x : BitString (ℓ₀ * 1), (Fintype.card (Fin ℓ₀ → F)) ^ (2 * (ℓ₀ + 1)) :=
             sum_le_sum fun x _ => four_pow_mul_card_strictMajority_bad_le (B x) (hBx x) (ℓ₀ + 1)
         _ = 2 ^ ℓ₀ * (Fintype.card (Fin ℓ₀ → F)) ^ (2 * (ℓ₀ + 1)) := by
             rw [sum_const, card_univ, BitString.card, Nat.mul_one, smul_eq_mul]
-    have hVpos : 0 < (Fintype.card (Fin ℓ₀ → F)) ^ (2 * (ℓ₀ + 1)) := by
-      rw [hcardV]
-      positivity
     have h2lt4 : 2 ^ ℓ₀ < 4 ^ (ℓ₀ + 1) := by
       have h4 : 4 ^ (ℓ₀ + 1) = 4 * 2 ^ (2 * ℓ₀) := by
         rw [pow_succ', pow_mul]
         norm_num
-      have hle : 2 ^ ℓ₀ ≤ 2 ^ (2 * ℓ₀) := Nat.pow_le_pow_right (by norm_num) (by omega)
-      have hpos : 0 < 2 ^ ℓ₀ := Nat.two_pow_pos ℓ₀
+      have := Nat.pow_le_pow_right two_pos (show ℓ₀ ≤ 2 * ℓ₀ by omega)
+      have := Nat.two_pow_pos ℓ₀
       omega
     have hlt : #BadAll < Fintype.card (Fin (2 * (ℓ₀ + 1)) → (Fin ℓ₀ → F)) := by
       rw [Fintype.card_fun, Fintype.card_fin]
-      have hstrict : 4 ^ (ℓ₀ + 1) * #BadAll <
-          4 ^ (ℓ₀ + 1) * (Fintype.card (Fin ℓ₀ → F)) ^ (2 * (ℓ₀ + 1)) :=
-        hBadAll_mul.trans_lt (Nat.mul_lt_mul_of_pos_right h2lt4 hVpos)
-      exact Nat.lt_of_mul_lt_mul_left hstrict
-    have hne : (univ \ BadAll).Nonempty := by
+      exact Nat.lt_of_mul_lt_mul_left <| hBadAll_mul.trans_lt <|
+        Nat.mul_lt_mul_of_pos_right h2lt4 (by rw [hcardV]; positivity)
+    obtain ⟨vs, hvs⟩ : (univ \ BadAll).Nonempty := by
       rw [← card_pos, card_sdiff, inter_univ, card_univ]
       omega
-    obtain ⟨vs, hvs⟩ := hne
     refine ⟨vs, fun x => ?_⟩
-    have hnotbad : vs ∉ badFor x := fun hmem =>
-      (mem_sdiff.1 hvs).2 (mem_biUnion.2 ⟨x, mem_univ x, hmem⟩)
-    simp only [badFor, mem_filter, mem_univ, true_and, not_le] at hnotbad
+    have hnotbad : #{s : Fin (2 * (ℓ₀ + 1)) | vs s ∈ B x} < ℓ₀ + 1 := by
+      have hm : vs ∉ badFor x := fun hmem =>
+        (mem_sdiff.1 hvs).2 (mem_biUnion.2 ⟨x, mem_univ x, hmem⟩)
+      simpa only [badFor, mem_filter, mem_univ, true_and, not_le] using hm
     by_contra hne_fx
     have hcount := le_card_ne_of_strictMajority_ne hne_fx
-    have hsub_err : (univ.filter fun s : Fin (2 * (ℓ₀ + 1)) =>
-        encAdd (lagrangeDecode ν G (gridPt x) (vs s)) j₀ ≠ f x) ⊆
-        univ.filter fun s : Fin (2 * (ℓ₀ + 1)) => vs s ∈ B x := by
-      intro s hs
-      simp only [mem_filter, mem_univ, true_and, B] at hs ⊢
-      intro heq
-      apply hs
-      rw [heq, show p (gridPt x) = if f x then 1 else 0 from truthTableExtension_block h f x,
-        equivBits_ite_one_zero hw]
-    have hle := card_le_card hsub_err
+    have hle : #{s : Fin (2 * (ℓ₀ + 1)) |
+          encAdd (lagrangeDecode ν G (gridPt x) (vs s)) j₀ ≠ f x} ≤
+        #{s : Fin (2 * (ℓ₀ + 1)) | vs s ∈ B x} :=
+      card_le_card fun s hs => by
+        simp only [mem_filter, mem_univ, true_and, B] at hs ⊢
+        intro heq
+        exact hs (by rw [heq, show p (gridPt x) = if f x then 1 else 0 from
+          truthTableExtension_block h f x, equivBits_ite_one_zero hw])
     omega
   obtain ⟨vs, hvs⟩ := hex_vs
-  -- Step 2: Compile `strictMajority (2 * (ℓ₀ + 1))` of the parity circuits over `withNegsLayer`.
   choose CG hCG using hG_thr
   let S : Finset (Fin (ℓ₀ + 1) × Fin w) :=
     univ.filter fun q => encAdd (lagrangeWeight ν q.1 * BinaryField.basis hw q.2) j₀ = true
   let mS : ℕ := #S
-  have hmS_le : mS ≤ (ℓ₀ + 1) * w := by
-    calc mS ≤ #(univ : Finset (Fin (ℓ₀ + 1) × Fin w)) := card_le_card (subset_univ _)
-      _ = (ℓ₀ + 1) * w := by rw [card_univ, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]
+  have hmS_le : mS ≤ (ℓ₀ + 1) * w :=
+    (card_le_card (subset_univ _)).trans_eq (by
+      rw [card_univ, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin])
   let eS : Fin mS ≃ S := S.equivFin.symm
-  -- Source substitution feeding `pointBits enc (gridPt x + ν i • vs s)` from `(x, !x)`.
   let lineSub (s : Fin (2 * (ℓ₀ + 1))) (i : Fin (ℓ₀ + 1)) :
       Fin (ℓ₀ * w) → Fin (ℓ₀ * 1 + ℓ₀ * 1) ⊕ Bool := fun idx =>
     let q := finProdFinEquiv.symm idx
@@ -546,46 +533,38 @@ theorem thrComputable_of_approx_truthTableExtension {ℓ₀ w d W : ℕ}
     if (q.2 : ℕ) = 0 then
       let pos : Fin (ℓ₀ * 1) := finProdFinEquiv (q.1, (0 : Fin 1))
       if c then .inl (Fin.natAdd (ℓ₀ * 1) pos) else .inl (Fin.castAdd (ℓ₀ * 1) pos)
-    else
-      .inr c
+    else .inr c
   have hlineSub_eval (s : Fin (2 * (ℓ₀ + 1))) (i : Fin (ℓ₀ + 1)) (x : BitString (ℓ₀ * 1)) :
-      substitute (lineSub s i)
-        ((withNegsLayer (ℓ₀ * 1)).eval Threshold.interpretation x) =
-      BitString.pointBits enc (gridPt x + ν i • vs s) := by
+      substitute (lineSub s i) ((withNegsLayer (ℓ₀ * 1)).eval Threshold.interpretation x) =
+        BitString.pointBits enc (gridPt x + ν i • vs s) := by
     funext idx
     set q := finProdFinEquiv.symm idx with hq_def
     have hright : BitString.pointBits enc (gridPt x + ν i • vs s) idx =
         ((if (q.2 : ℕ) < 1 then x (finProdFinEquiv (q.1, (0 : Fin 1))) else false) ^^
           encAdd (ν i * vs s q.1) q.2) := by
       simp only [BitString.pointBits, BitString.blocksEquiv_symm_apply, Function.comp_apply,
-        ← hq_def, enc, AddEquiv.toEquiv_eq_coe, EquivLike.coe_coe]
-      rw [Pi.add_apply, Pi.smul_apply, smul_eq_mul, map_add, Pi.add_apply, Bool.add_eq_xor]
+        ← hq_def, enc, AddEquiv.toEquiv_eq_coe, EquivLike.coe_coe, Pi.add_apply, Pi.smul_apply,
+        smul_eq_mul, map_add, Bool.add_eq_xor]
       refine congrArg (· ^^ _) ?_
       dsimp only [gridPt, h, encAdd]
       rw [BinaryField.embed_apply, AddEquiv.apply_symm_apply]
       split_ifs with hlt
       · rw [BitString.block_apply]
-        congr 1
-        exact congrArg finProdFinEquiv (Prod.ext rfl (Fin.ext (by omega)))
+        exact congrArg (x ∘ finProdFinEquiv) (Prod.ext rfl (Fin.ext (by omega)))
       · rfl
     rw [hright]
     dsimp only [substitute, lineSub]
     rw [← hq_def]
     by_cases hb0 : (q.2 : ℕ) = 0
-    · have hlt : (q.2 : ℕ) < 1 := by omega
-      rw [ite_eq_left hlt, ite_eq_left hb0]
-      cases hc : encAdd (ν i * vs s q.1) q.2
-      · simp only [Bool.false_eq_true, ↓reduceIte, Sum.elim_inl, eval_withNegsLayer_castAdd,
-          Bool.xor_false]
-      · simp only [↓reduceIte, Sum.elim_inl, eval_withNegsLayer_natAdd, Bool.xor_true]
-    · have hnlt : ¬(q.2 : ℕ) < 1 := by omega
-      simp only [hb0, hnlt, ↓reduceIte, Sum.elim_inr, id_eq, Bool.false_xor]
-  -- Compile each active query `(s, t)` on `(x, !x)` via `Unbounded.exists_comp_sources`.
+    · rw [ite_eq_left (by omega : (q.2 : ℕ) < 1), ite_eq_left hb0]
+      cases encAdd (ν i * vs s q.1) q.2 <;>
+        simp only [Bool.false_eq_true, ↓reduceIte, Sum.elim_inl, eval_withNegsLayer_castAdd,
+          eval_withNegsLayer_natAdd, Bool.xor_false, Bool.xor_true]
+    · simp only [hb0, show ¬(q.2 : ℕ) < 1 by omega, ↓reduceIte, Sum.elim_inr, id_eq, Bool.false_xor]
   have hquery (s : Fin (2 * (ℓ₀ + 1))) (t : Fin mS) :
       ∃ D : Circuit Threshold.signature (ℓ₀ * 1 + ℓ₀ * 1) 1,
         (∀ z, D.eval Threshold.interpretation z =
-          (CG (eS t).val.2).eval Threshold.interpretation
-            (substitute (lineSub s (eS t).val.1) z)) ∧
+          (CG (eS t).val.2).eval Threshold.interpretation (substitute (lineSub s (eS t).val.1) z)) ∧
         D.depth ≤ d + 1 ∧ D.totalFanIn ≤ W := by
     obtain ⟨D, hDeval, hDd, _, hDw⟩ := Unbounded.exists_comp_sources
       (I := Threshold.interpretation) Threshold.ofUnbounded (CG (eS t).val.2)
@@ -593,77 +572,52 @@ theorem thrComputable_of_approx_truthTableExtension {ℓ₀ w d W : ℕ}
     exact ⟨D, hDeval, hDd.trans (Nat.add_le_add_right (hCG (eS t).val.2).2.1 1),
       hDw.trans_le (hCG (eS t).val.2).2.2⟩
   choose D hD using hquery
-  let lineCirc (s : Fin (2 * (ℓ₀ + 1))) :
-      Circuit Threshold.signature (ℓ₀ * 1 + ℓ₀ * 1) 1 :=
-    (Threshold.parityCircuit mS).comp (Circuit.pi (D s))
-  let topCirc : Circuit Threshold.signature (ℓ₀ * 1 + ℓ₀ * 1) 1 :=
-    (thrStrictMajority (2 * (ℓ₀ + 1))).comp (Circuit.pi lineCirc)
+  let lineCirc (s : Fin (2 * (ℓ₀ + 1))) := (Threshold.parityCircuit mS).comp (Circuit.pi (D s))
+  let topCirc := (thrStrictMajority (2 * (ℓ₀ + 1))).comp (Circuit.pi lineCirc)
   refine ⟨topCirc.comp (withNegsLayer (ℓ₀ * 1)), fun x => funext fun o => ?_, ?_, ?_⟩
   · rw [Subsingleton.elim o 0, Circuit.eval_comp, single_apply]
     simp only [topCirc, Circuit.eval_comp, eval_thrStrictMajority, Circuit.eval_pi]
     rw [← hvs x]
     congr 1
     funext s
-    simp only [lineCirc, Circuit.eval_comp,
-      congrFun (Threshold.computes_parityCircuit _) 0, single_apply, Circuit.eval_pi]
+    simp only [lineCirc, Circuit.eval_comp, congrFun (Threshold.computes_parityCircuit _) 0,
+      single_apply, Circuit.eval_pi]
     rw [lagrangeDecode, equivBits_sum_mul_eq_parityOn hw, parity, parityOn_eq_sum,
-      parityOn_eq_sum]
-    have hsum_eq : ∑ t : Fin mS,
-        (D s t).eval Threshold.interpretation
-          ((withNegsLayer (ℓ₀ * 1)).eval Threshold.interpretation x) 0 =
-        ∑ q ∈ S, encAdd (G (gridPt x + ν q.1 • vs s)) q.2 := by
-      rw [← Finset.sum_coe_sort S]
-      refine Fintype.sum_equiv eS _ _ fun t => ?_
-      rw [(hD s t).1, hlineSub_eval s (eS t).val.1 x,
-        congrFun ((hCG (eS t).val.2).1 _) 0, single_apply,
-        BitString.pointEquiv_symm_pointBits]
-    exact hsum_eq
+      parityOn_eq_sum, ← Finset.sum_coe_sort S]
+    refine Fintype.sum_equiv eS _ _ fun t => ?_
+    rw [(hD s t).1, hlineSub_eval s (eS t).val.1 x, congrFun ((hCG (eS t).val.2).1 _) 0,
+      single_apply, BitString.pointEquiv_symm_pointBits]
   · have hpar_d : (Threshold.parityCircuit mS).depth ≤ 3 := Threshold.depth_parityCircuit_le
     have hD_d (s : Fin (2 * (ℓ₀ + 1))) (t : Fin mS) : (D s t).depth ≤ d + 1 := (hD s t).2.1
     have hline_d (s : Fin (2 * (ℓ₀ + 1))) : (lineCirc s).depth ≤ d + 4 := by
       circuit_bound [lineCirc]
-    have hmaj_d : (thrStrictMajority (2 * (ℓ₀ + 1))).depth ≤ 1 :=
-      (depth_thrStrictMajority _).le
+    have hmaj_d : (thrStrictMajority (2 * (ℓ₀ + 1))).depth ≤ 1 := (depth_thrStrictMajority _).le
     have hneg_d : (withNegsLayer (ℓ₀ * 1)).depth ≤ 1 := depth_withNegsLayer_le _
     circuit_bound [topCirc]
   · have hline_w (s : Fin (2 * (ℓ₀ + 1))) :
-        (lineCirc s).totalFanIn ≤ (ℓ₀ + 1) * w * W + ((ℓ₀ + 1) * w) ^ 2 + 2 * ((ℓ₀ + 1) * w) := by
-      change (lineCirc s).program.cost Threshold.signature.Arity ≤ _
-      dsimp only [lineCirc]
+        (lineCirc s).program.cost Threshold.signature.Arity ≤
+          (ℓ₀ + 1) * w * W + ((ℓ₀ + 1) * w) ^ 2 + 2 * ((ℓ₀ + 1) * w) := by
       rw [Circuit.cost_program_comp, Circuit.cost_program_pi]
-      have hpi : ∑ t : Fin mS, (D s t).program.cost Threshold.signature.Arity ≤ mS * W := by
-        calc ∑ t : Fin mS, (D s t).program.cost Threshold.signature.Arity
-            ≤ ∑ _t : Fin mS, W := sum_le_sum fun t _ => (hD s t).2.2
-          _ = mS * W := by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
+      have hpi : ∑ t : Fin mS, (D s t).program.cost Threshold.signature.Arity ≤ mS * W :=
+        (sum_le_sum fun t _ => (hD s t).2.2).trans_eq (by
+          rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul])
       have hpar := Threshold.totalFanIn_parityCircuit_le mS
       have h1 : mS * W ≤ (ℓ₀ + 1) * w * W := Nat.mul_le_mul_right W hmS_le
       have h2 : mS ^ 2 ≤ ((ℓ₀ + 1) * w) ^ 2 := Nat.pow_le_pow_left hmS_le 2
-      have h3 : 2 * mS ≤ 2 * ((ℓ₀ + 1) * w) := Nat.mul_le_mul_left 2 hmS_le
-      change (∑ t : Fin mS, (D s t).program.cost Threshold.signature.Arity) +
-          (Threshold.parityCircuit mS).totalFanIn ≤ _
+      change _ + (Threshold.parityCircuit mS).totalFanIn ≤ _
       omega
     change (topCirc.comp (withNegsLayer (ℓ₀ * 1))).program.cost Threshold.signature.Arity ≤ _
-    rw [Circuit.cost_program_comp]
+    rw [Circuit.cost_program_comp, Circuit.cost_program_comp, Circuit.cost_program_pi]
     have hneg_w : (withNegsLayer (ℓ₀ * 1)).program.cost Threshold.signature.Arity = ℓ₀ := by
-      change (withNegsLayer (ℓ₀ * 1)).totalFanIn = ℓ₀
-      rw [totalFanIn_withNegsLayer, Nat.mul_one]
-    have htop_w : topCirc.program.cost Threshold.signature.Arity ≤
-        2 * (ℓ₀ + 1) * ((ℓ₀ + 1) * w * W + ((ℓ₀ + 1) * w + 1) ^ 2) := by
-      dsimp only [topCirc]
-      rw [Circuit.cost_program_comp, Circuit.cost_program_pi]
-      have hmaj : (thrStrictMajority (2 * (ℓ₀ + 1))).program.cost Threshold.signature.Arity =
-          2 * (ℓ₀ + 1) := totalFanIn_thrStrictMajority (2 * (ℓ₀ + 1))
-      have hsum : ∑ s : Fin (2 * (ℓ₀ + 1)), (lineCirc s).program.cost Threshold.signature.Arity ≤
-          2 * (ℓ₀ + 1) * ((ℓ₀ + 1) * w * W + ((ℓ₀ + 1) * w) ^ 2 + 2 * ((ℓ₀ + 1) * w)) := by
-        calc ∑ s : Fin (2 * (ℓ₀ + 1)), (lineCirc s).program.cost Threshold.signature.Arity
-            ≤ ∑ _s : Fin (2 * (ℓ₀ + 1)),
-                ((ℓ₀ + 1) * w * W + ((ℓ₀ + 1) * w) ^ 2 + 2 * ((ℓ₀ + 1) * w)) :=
-              sum_le_sum fun s _ => hline_w s
-          _ = _ := by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-      rw [hmaj]
-      nlinarith
-    rw [hneg_w]
-    omega
+      simpa only [Circuit.totalFanIn, Nat.mul_one] using totalFanIn_withNegsLayer (ℓ₀ * 1)
+    have hmaj := totalFanIn_thrStrictMajority (2 * (ℓ₀ + 1))
+    have hsum : ∑ s : Fin (2 * (ℓ₀ + 1)), (lineCirc s).program.cost Threshold.signature.Arity ≤
+        2 * (ℓ₀ + 1) * ((ℓ₀ + 1) * w * W + ((ℓ₀ + 1) * w) ^ 2 + 2 * ((ℓ₀ + 1) * w)) :=
+      (sum_le_sum fun s _ => hline_w s).trans_eq (by
+        rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul])
+    change _ + (_ + (thrStrictMajority (2 * (ℓ₀ + 1))).totalFanIn) ≤ _
+    rw [hneg_w, hmaj]
+    nlinarith
 
 /-! ### Piece 3: Stage 2 — Hadamard unique decoder in `Threshold.signature` -/
 
@@ -697,11 +651,9 @@ theorem exists_thrComputable_approx_truthTableExtension_of_approx_hardnessEncode
   let enc : F ≃ BitString w := encAdd.toEquiv
   let h : BitString b ↪ F := BinaryField.embed hw hbw
   let p : (Fin ℓ₀ → F) → F := truthTableExtension h f
-  let Hx : (Fin ℓ₀ → F) → BitString w → Bool :=
-    fun x r => H_circ (Fin.append (BitString.pointBits enc x) r)
-  let err : (Fin ℓ₀ → F) → ℕ :=
-    fun x => hammingDist (Hx x) (BitString.hadamardCode (enc (p x)))
-  -- Step 1: Total error `E_all = ∑ x, err x` satisfies `1024 * (ℓ₀ + 1) * E_all ≤ 2^(ℓ₀*w+w)`.
+  let Hx (x : Fin ℓ₀ → F) (r : BitString w) : Bool :=
+    H_circ (Fin.append (BitString.pointBits enc x) r)
+  let err (x : Fin ℓ₀ → F) : ℕ := hammingDist (Hx x) (BitString.hadamardCode (enc (p x)))
   have hE_all_bound : 1024 * (ℓ₀ + 1) * ∑ x : Fin ℓ₀ → F, err x ≤ (2 ^ w) ^ ℓ₀ * 2 ^ w := by
     let E_all := #{y : BitString (ℓ₀ * w + w) | H_circ y ≠ hardnessEncode enc h f y}
     have hE_eq_sum : E_all = ∑ x : Fin ℓ₀ → F, err x := by
@@ -711,154 +663,119 @@ theorem exists_thrComputable_approx_truthTableExtension_of_approx_hardnessEncode
       have hcard_prod : E_all =
           #{xr : (Fin ℓ₀ → F) × BitString w |
             Hx xr.1 xr.2 ≠ BitString.hadamardCode (enc (p xr.1)) xr.2} :=
-        (card_equiv eProd fun xr => by
-          have he : eProd xr = Fin.append (BitString.pointBits enc xr.1) xr.2 := rfl
-          rw [mem_filter, mem_filter]
-          simp only [mem_univ, true_and, he, hardnessEncode_append,
-            BitString.pointEquiv_symm_pointBits, Hx, BitString.hadamardCode_apply]
-          exact Iff.rfl).symm
+        (card_equiv eProd fun ⟨x, r⟩ => by
+          simp only [mem_filter, mem_univ, true_and]
+          change Hx x r ≠ BitString.hadamardCode (enc (p x)) r ↔
+            H_circ (Fin.append (BitString.pointBits enc x) r) ≠
+              hardnessEncode enc h f (Fin.append (BitString.pointBits enc x) r)
+          rw [hardnessEncode_append, BitString.pointEquiv_symm_pointBits]
+          rfl).symm
       rw [hcard_prod, card_filter, Fintype.sum_prod_type]
-      refine sum_congr rfl fun x _ => ?_
-      rw [← card_filter]
-      rfl
-    have hsplit := card_filter_add_card_filter_not (s := (univ : Finset (BitString (ℓ₀ * w + w))))
-      fun y => H_circ y = hardnessEncode enc h f y
-    simp only [card_univ, BitString.card] at hsplit
+      exact sum_congr rfl fun x _ => (card_filter ..).symm
+    have hsplitN : #{y | H_circ y = hardnessEncode enc h f y} + E_all = 2 ^ (ℓ₀ * w + w) := by
+      simpa only [card_univ, BitString.card] using
+        card_filter_add_card_filter_not (s := (univ : Finset (BitString (ℓ₀ * w + w))))
+          (p := fun y => H_circ y = hardnessEncode enc h f y)
     have hsplitR : (#{y | H_circ y = hardnessEncode enc h f y} : ℝ) + (E_all : ℝ) =
-        (2 : ℝ) ^ (ℓ₀ * w + w) := by exact_mod_cast hsplit
-    have hposN : (0 : ℝ) < (2 : ℝ) ^ (ℓ₀ * w + w) := by positivity
-    have hposD : (0 : ℝ) < 1024 * ((ℓ₀ : ℝ) + 1) := by positivity
-    rw [le_div_iff₀ hposN] at hH_agree
-    have hER : (E_all : ℝ) ≤ (2 : ℝ) ^ (ℓ₀ * w + w) / (1024 * ((ℓ₀ : ℝ) + 1)) := by
-      have h1 : (1 - 1 / (1024 * ((ℓ₀ : ℝ) + 1))) * (2 : ℝ) ^ (ℓ₀ * w + w) =
-          (2 : ℝ) ^ (ℓ₀ * w + w) - (2 : ℝ) ^ (ℓ₀ * w + w) / (1024 * ((ℓ₀ : ℝ) + 1)) := by ring
-      linarith
-    have hER2 : (1024 * ((ℓ₀ : ℝ) + 1)) * (E_all : ℝ) ≤ (2 : ℝ) ^ (ℓ₀ * w + w) :=
-      (le_div_iff₀ hposD).1 hER |> fun h' => by linarith
-    have hNat : 1024 * (ℓ₀ + 1) * E_all ≤ 2 ^ (ℓ₀ * w + w) := by exact_mod_cast hER2
+        (2 : ℝ) ^ (ℓ₀ * w + w) := by exact_mod_cast hsplitN
+    rw [le_div_iff₀ (by positivity)] at hH_agree
+    have hNat : 1024 * (ℓ₀ + 1) * E_all ≤ 2 ^ (ℓ₀ * w + w) := by
+      have hD : (0 : ℝ) < 1024 * ((ℓ₀ : ℝ) + 1) := by positivity
+      have hER : (E_all : ℝ) ≤ (2 : ℝ) ^ (ℓ₀ * w + w) / (1024 * ((ℓ₀ : ℝ) + 1)) := by
+        linarith [show (1 - 1 / (1024 * ((ℓ₀ : ℝ) + 1))) * (2 : ℝ) ^ (ℓ₀ * w + w) =
+          (2 : ℝ) ^ (ℓ₀ * w + w) - (2 : ℝ) ^ (ℓ₀ * w + w) / (1024 * ((ℓ₀ : ℝ) + 1)) by ring]
+      exact_mod_cast (by linarith [(le_div_iff₀ hD).1 hER] :
+        (1024 * ((ℓ₀ : ℝ) + 1)) * (E_all : ℝ) ≤ (2 : ℝ) ^ (ℓ₀ * w + w))
     rw [← hE_eq_sum]
-    calc 1024 * (ℓ₀ + 1) * E_all ≤ 2 ^ (ℓ₀ * w + w) := hNat
-      _ = (2 ^ w) ^ ℓ₀ * 2 ^ w := by rw [pow_add, mul_comm ℓ₀ w, pow_mul]
-  -- Step 2: Markov inequality on `BadX = {x | 2 ^ w < 32 * err x}`.
+    exact hNat.trans_eq (by rw [pow_add, mul_comm ℓ₀ w, pow_mul])
   let BadX : Finset (Fin ℓ₀ → F) := univ.filter fun x => 2 ^ w < 32 * err x
   have hBadX : 32 * (ℓ₀ + 1) * #BadX ≤ (2 ^ w) ^ ℓ₀ := by
-    have hmarkov : #BadX * 2 ^ w ≤ 32 * ∑ x : Fin ℓ₀ → F, err x := by
-      calc #BadX * 2 ^ w = ∑ _x ∈ BadX, 2 ^ w := by rw [sum_const, smul_eq_mul]
-        _ ≤ ∑ x ∈ BadX, 32 * err x := sum_le_sum fun x hx => (mem_filter.1 hx).2.le
-        _ = 32 * ∑ x ∈ BadX, err x := by rw [mul_sum]
-        _ ≤ 32 * ∑ x : Fin ℓ₀ → F, err x :=
-            Nat.mul_le_mul_left 32 (sum_le_sum_of_subset (subset_univ BadX))
-    have hmul : 32 * (ℓ₀ + 1) * #BadX * 2 ^ w ≤ (2 ^ w) ^ ℓ₀ * 2 ^ w := by
-      calc 32 * (ℓ₀ + 1) * #BadX * 2 ^ w
-          = 32 * (ℓ₀ + 1) * (#BadX * 2 ^ w) := by ring
-        _ ≤ 32 * (ℓ₀ + 1) * (32 * ∑ x : Fin ℓ₀ → F, err x) := Nat.mul_le_mul_left _ hmarkov
-        _ = 1024 * (ℓ₀ + 1) * ∑ x : Fin ℓ₀ → F, err x := by ring
-        _ ≤ (2 ^ w) ^ ℓ₀ * 2 ^ w := hE_all_bound
-    exact Nat.le_of_mul_le_mul_right hmul (Nat.two_pow_pos w)
-  -- Step 3: For every good `x ∉ BadX` and `j : Fin w`, self-correction has error `≤ 1 / 16`.
+    have hmarkov : #BadX * 2 ^ w ≤ 32 * ∑ x : Fin ℓ₀ → F, err x :=
+      calc #BadX * 2 ^ w ≤ ∑ x ∈ BadX, 32 * err x := by
+            rw [← smul_eq_mul, ← sum_const]
+            exact sum_le_sum fun x hx => (mem_filter.1 hx).2.le
+        _ ≤ 32 * ∑ x : Fin ℓ₀ → F, err x := by
+            rw [← mul_sum]
+            exact Nat.mul_le_mul_left 32 (sum_le_sum_of_subset (subset_univ _))
+    exact Nat.le_of_mul_le_mul_right (by nlinarith :
+      32 * (ℓ₀ + 1) * #BadX * 2 ^ w ≤ (2 ^ w) ^ ℓ₀ * 2 ^ w) (Nat.two_pow_pos w)
   let decBit (ys : Fin (2 * kH) → BitString w) (x : Fin ℓ₀ → F) (j : Fin w) : Bool :=
     strictMajority (2 * kH) fun t => BitString.selfCorrect (Hx x) (Pi.single j true) (ys t)
-  let Gys (ys : Fin (2 * kH) → BitString w) (x : Fin ℓ₀ → F) : F :=
-    enc.symm (decBit ys x)
+  let Gys (ys : Fin (2 * kH) → BitString w) (x : Fin ℓ₀ → F) : F := enc.symm (decBit ys x)
   have hgood_x (x : Fin ℓ₀ → F) (hx : x ∉ BadX) :
-      4 ^ kH * #{ys : Fin (2 * kH) → BitString w | Gys ys x ≠ p x} ≤
-        w * (2 ^ w) ^ (2 * kH) := by
+      4 ^ kH * #{ys : Fin (2 * kH) → BitString w | Gys ys x ≠ p x} ≤ w * (2 ^ w) ^ (2 * kH) := by
     have herr_x : 32 * err x ≤ 2 ^ w := by
-      simp only [BadX, mem_filter, mem_univ, true_and, not_lt] at hx
-      exact hx
+      simpa only [BadX, mem_filter, mem_univ, true_and, not_lt] using hx
     let BH (j : Fin w) : Finset (BitString w) :=
       univ.filter fun y => BitString.selfCorrect (Hx x) (Pi.single j true) y ≠ enc (p x) j
     have hBH_card (j : Fin w) : 16 * #(BH j) ≤ Fintype.card (BitString w) := by
       have hsc : #(BH j) ≤ 2 * err x := by
         have h1 := BitString.card_filter_selfCorrect_ne_le (Hx x)
           ({i | enc (p x) i = true} : Finset (Fin w)) (Pi.single j true)
-        have hpar : parityOn ({i | enc (p x) i = true} : Finset (Fin w)) =
-            BitString.hadamardCode (enc (p x)) := (BitString.hadamardCode_eq_parityOn _).symm
-        rw [hpar, BitString.hadamardCode_single] at h1
-        exact h1
+        rwa [← BitString.hadamardCode_eq_parityOn, BitString.hadamardCode_single] at h1
       rw [BitString.card]
-      calc 16 * #(BH j) ≤ 16 * (2 * err x) := Nat.mul_le_mul_left 16 hsc
-        _ = 32 * err x := by ring
-        _ ≤ 2 ^ w := herr_x
+      omega
     have hsub : (univ.filter fun ys : Fin (2 * kH) → BitString w => Gys ys x ≠ p x) ⊆
         (univ : Finset (Fin w)).biUnion fun j =>
           univ.filter fun ys : Fin (2 * kH) → BitString w =>
             kH ≤ #{t : Fin (2 * kH) | ys t ∈ BH j} := by
       intro ys hys
       simp only [mem_filter, mem_univ, true_and] at hys
-      have hne_bits : decBit ys x ≠ enc (p x) := fun heq =>
-        hys (by simp only [Gys, heq, enc.symm_apply_apply])
       obtain ⟨j, hj⟩ : ∃ j : Fin w, decBit ys x j ≠ enc (p x) j := by
         by_contra hall
         push Not at hall
-        exact hne_bits (funext hall)
+        exact hys (by simp only [Gys, funext hall, enc.symm_apply_apply])
       refine mem_biUnion.2 ⟨j, mem_univ j, mem_filter.2 ⟨mem_univ ys, ?_⟩⟩
-      have hmaj := le_card_ne_of_strictMajority_ne hj
-      have h2k : 2 * kH - (2 * kH) / 2 = kH := by omega
-      rw [h2k] at hmaj
-      simpa only [BH, mem_filter, mem_univ, true_and] using hmaj
+      simpa only [BH, mem_filter, mem_univ, true_and, show 2 * kH - (2 * kH) / 2 = kH by omega]
+        using le_card_ne_of_strictMajority_ne hj
     calc 4 ^ kH * #{ys : Fin (2 * kH) → BitString w | Gys ys x ≠ p x}
-        ≤ 4 ^ kH * ∑ j : Fin w, #{ys : Fin (2 * kH) → BitString w |
-            kH ≤ #{t : Fin (2 * kH) | ys t ∈ BH j}} :=
-          Nat.mul_le_mul_left _ ((card_le_card hsub).trans card_biUnion_le)
-      _ = ∑ j : Fin w, 4 ^ kH * #{ys : Fin (2 * kH) → BitString w |
-            kH ≤ #{t : Fin (2 * kH) | ys t ∈ BH j}} := by rw [mul_sum]
+        ≤ ∑ j : Fin w, 4 ^ kH * #{ys : Fin (2 * kH) → BitString w |
+            kH ≤ #{t : Fin (2 * kH) | ys t ∈ BH j}} := by
+          rw [← mul_sum]
+          exact Nat.mul_le_mul_left _ ((card_le_card hsub).trans card_biUnion_le)
       _ ≤ ∑ _j : Fin w, (Fintype.card (BitString w)) ^ (2 * kH) :=
           sum_le_sum fun j _ => four_pow_mul_card_strictMajority_bad_le (BH j) (hBH_card j) kH
       _ = w * (2 ^ w) ^ (2 * kH) := by
           rw [sum_const, card_univ, Fintype.card_fin, BitString.card, smul_eq_mul]
-  -- Step 4: Average over `ys` to find a tuple with `≤ 1 / (32 * (ℓ₀ + 1))` error on good `x`.
-  have h4kH : 32 * w * (ℓ₀ + 1) ≤ 4 ^ kH := by
-    have hlt : 32 * w * (ℓ₀ + 1) < 2 ^ kH := Nat.lt_pow_succ_log_self one_lt_two _
-    have h24 : 2 ^ kH ≤ 4 ^ kH := Nat.pow_le_pow_left (by norm_num) kH
-    omega
-  have hsum_ys :
-      32 * (ℓ₀ + 1) * ∑ ys : Fin (2 * kH) → BitString w,
-          #{x ∈ univ \ BadX | Gys ys x ≠ p x} ≤
-        ∑ _ys : Fin (2 * kH) → BitString w, (2 ^ w) ^ ℓ₀ := by
-    have hswap : ∑ ys : Fin (2 * kH) → BitString w, #{x ∈ univ \ BadX | Gys ys x ≠ p x} =
-        ∑ x ∈ univ \ BadX, #{ys : Fin (2 * kH) → BitString w | Gys ys x ≠ p x} := by
-      simp only [card_filter]
-      rw [sum_comm]
-    have hcard_good : #(univ \ BadX) ≤ (2 ^ w) ^ ℓ₀ := by
-      calc #(univ \ BadX) ≤ #(univ : Finset (Fin ℓ₀ → F)) := card_le_card (subset_univ _)
-        _ = (2 ^ w) ^ ℓ₀ := by
-            rw [card_univ, Fintype.card_fun, BinaryField.card hw, Fintype.card_fin]
-    have hw_mul : w * (32 * (ℓ₀ + 1) * ∑ ys : Fin (2 * kH) → BitString w,
-        #{x ∈ univ \ BadX | Gys ys x ≠ p x}) ≤
-        w * ((2 ^ w) ^ ℓ₀ * (2 ^ w) ^ (2 * kH)) := by
-      calc w * (32 * (ℓ₀ + 1) * ∑ ys, #{x ∈ univ \ BadX | Gys ys x ≠ p x})
-          = 32 * w * (ℓ₀ + 1) * ∑ ys, #{x ∈ univ \ BadX | Gys ys x ≠ p x} := by ring
-        _ ≤ 4 ^ kH * ∑ ys, #{x ∈ univ \ BadX | Gys ys x ≠ p x} := Nat.mul_le_mul_right _ h4kH
-        _ = ∑ x ∈ univ \ BadX, 4 ^ kH * #{ys | Gys ys x ≠ p x} := by rw [hswap, mul_sum]
-        _ ≤ ∑ _x ∈ univ \ BadX, w * (2 ^ w) ^ (2 * kH) :=
-            sum_le_sum fun x hx => hgood_x x (mem_sdiff.1 hx).2
-        _ = #(univ \ BadX) * (w * (2 ^ w) ^ (2 * kH)) := by rw [sum_const, smul_eq_mul]
-        _ ≤ (2 ^ w) ^ ℓ₀ * (w * (2 ^ w) ^ (2 * kH)) := Nat.mul_le_mul_right _ hcard_good
-        _ = w * ((2 ^ w) ^ ℓ₀ * (2 ^ w) ^ (2 * kH)) := by ring
-    have hcancel := Nat.le_of_mul_le_mul_left hw_mul (Nat.pos_of_ne_zero hw)
-    calc 32 * (ℓ₀ + 1) * ∑ ys, #{x ∈ univ \ BadX | Gys ys x ≠ p x}
-        ≤ (2 ^ w) ^ ℓ₀ * (2 ^ w) ^ (2 * kH) := hcancel
-      _ = ∑ _ys : Fin (2 * kH) → BitString w, (2 ^ w) ^ ℓ₀ := by
-          rw [sum_const, card_univ, Fintype.card_fun, BitString.card, Fintype.card_fin,
-            smul_eq_mul, mul_comm]
-  have hex_ys : ∃ ys : Fin (2 * kH) → BitString w,
+  have h4kH : 32 * w * (ℓ₀ + 1) ≤ 4 ^ kH :=
+    (Nat.lt_pow_succ_log_self one_lt_two _).le.trans (Nat.pow_le_pow_left (by decide) kH)
+  have hsum_ys : 32 * (ℓ₀ + 1) * ∑ ys : Fin (2 * kH) → BitString w,
+        #{x ∈ univ \ BadX | Gys ys x ≠ p x} ≤
+      ∑ _ys : Fin (2 * kH) → BitString w, (2 ^ w) ^ ℓ₀ := by
+    have hcard_good : #(univ \ BadX) ≤ (2 ^ w) ^ ℓ₀ :=
+      (card_le_card (subset_univ _)).trans_eq (by
+        rw [card_univ, Fintype.card_fun, BinaryField.card hw, Fintype.card_fin])
+    set S := ∑ ys : Fin (2 * kH) → BitString w, #{x ∈ univ \ BadX | Gys ys x ≠ p x}
+    have hw_mul : w * (32 * (ℓ₀ + 1) * S) ≤ w * ((2 ^ w) ^ ℓ₀ * (2 ^ w) ^ (2 * kH)) :=
+      calc w * (32 * (ℓ₀ + 1) * S)
+          = 32 * w * (ℓ₀ + 1) * S := by ring
+        _ ≤ 4 ^ kH * S := Nat.mul_le_mul_right S h4kH
+        _ = ∑ x ∈ univ \ BadX, 4 ^ kH * #{ys | Gys ys x ≠ p x} := by
+            dsimp only [S]
+            simp only [card_filter]
+            rw [sum_comm, mul_sum]
+        _ ≤ #(univ \ BadX) * (w * (2 ^ w) ^ (2 * kH)) :=
+            (sum_le_sum fun x hx => hgood_x x (mem_sdiff.1 hx).2).trans_eq (by
+              rw [sum_const, smul_eq_mul])
+        _ ≤ w * ((2 ^ w) ^ ℓ₀ * (2 ^ w) ^ (2 * kH)) := by
+            have := Nat.mul_le_mul_right (w * (2 ^ w) ^ (2 * kH)) hcard_good
+            linarith
+    refine (Nat.le_of_mul_le_mul_left hw_mul (Nat.pos_of_ne_zero hw)).trans_eq ?_
+    rw [sum_const, card_univ, Fintype.card_fun, BitString.card, Fintype.card_fin, smul_eq_mul,
+      mul_comm]
+  obtain ⟨ys, hys_good⟩ : ∃ ys : Fin (2 * kH) → BitString w,
       32 * (ℓ₀ + 1) * #{x ∈ univ \ BadX | Gys ys x ≠ p x} ≤ (2 ^ w) ^ ℓ₀ := by
     by_contra! hall
-    have hstrict : ∑ _ys : Fin (2 * kH) → BitString w, (2 ^ w) ^ ℓ₀ <
-        ∑ ys : Fin (2 * kH) → BitString w, 32 * (ℓ₀ + 1) * #{x ∈ univ \ BadX | Gys ys x ≠ p x} :=
-      sum_lt_sum_of_nonempty univ_nonempty fun ys _ => hall ys
+    have hstrict := sum_lt_sum_of_nonempty (univ_nonempty (α := Fin (2 * kH) → BitString w))
+      fun ys _ => hall ys
     rw [← mul_sum] at hstrict
     omega
-  obtain ⟨ys, hys_good⟩ := hex_ys
   refine ⟨Gys ys, fun j => ?_, ?_⟩
-  · -- Step 5: Compile bit `j` of `Gys ys` in depth `≤ d + 5` and `≤ 4 * kH * W + 18 * kH` wires.
-    have hbit_eq : (fun y : BitString (ℓ₀ * w) =>
+  · have hbit_eq : (fun y : BitString (ℓ₀ * w) =>
           encAdd (Gys ys ((BitString.pointEquiv enc).symm y)) j) =
-        (fun y : BitString (ℓ₀ * w) =>
-          strictMajority (2 * kH) fun t =>
-            H_circ (substitute (appendInputs (ys t)) y) ^^
-              H_circ (substitute (appendInputs (Pi.single j true + ys t)) y)) := by
+        fun y => strictMajority (2 * kH) fun t =>
+          H_circ (substitute (appendInputs (ys t)) y) ^^
+            H_circ (substitute (appendInputs (Pi.single j true + ys t)) y) := by
       funext y
       change enc (enc.symm (decBit ys ((BitString.pointEquiv enc).symm y))) j = _
       simp only [Equiv.apply_symm_apply, decBit, BitString.selfCorrect, Hx,
@@ -871,26 +788,15 @@ theorem exists_thrComputable_approx_truthTableExtension_of_approx_hardnessEncode
       have h1 := thrComputable_substitute hH_thr (appendInputs (ys t))
       have h2 := thrComputable_substitute hH_thr (appendInputs (Pi.single j true + ys t))
       simpa only [show W + W + 8 = 2 * W + 8 by omega] using thrComputable_xor h1 h2
-    have hmaj := thrComputable_strictMajority hvote
-    exact hmaj.mono (by omega) (by ring_nf; omega)
-  · -- Step 6: Combine errors on `BadX` and `univ \ BadX`.
-    have hsub_all : (univ.filter fun x : Fin ℓ₀ → F => Gys ys x ≠ p x) ⊆
-        BadX ∪ (univ \ BadX).filter (fun x => Gys ys x ≠ p x) := by
-      intro x hx
-      rw [mem_union]
-      by_cases hb : x ∈ BadX
-      · exact Or.inl hb
-      · exact Or.inr (mem_filter.2 ⟨mem_sdiff.2 ⟨mem_univ x, hb⟩, (mem_filter.1 hx).2⟩)
-    have hcard_all : #{x : Fin ℓ₀ → F | Gys ys x ≠ p x} ≤
+    exact (thrComputable_strictMajority hvote).mono (by omega) (by ring_nf; omega)
+  · have hcard_all : #{x : Fin ℓ₀ → F | Gys ys x ≠ p x} ≤
         #BadX + #{x ∈ univ \ BadX | Gys ys x ≠ p x} :=
-      (card_le_card hsub_all).trans (card_union_le _ _)
-    have h32 : 32 * (ℓ₀ + 1) * #{x : Fin ℓ₀ → F | Gys ys x ≠ p x} ≤ 2 * (2 ^ w) ^ ℓ₀ := by
-      calc 32 * (ℓ₀ + 1) * #{x : Fin ℓ₀ → F | Gys ys x ≠ p x}
-          ≤ 32 * (ℓ₀ + 1) * (#BadX + #{x ∈ univ \ BadX | Gys ys x ≠ p x}) :=
-            Nat.mul_le_mul_left _ hcard_all
-        _ = 32 * (ℓ₀ + 1) * #BadX + 32 * (ℓ₀ + 1) * #{x ∈ univ \ BadX | Gys ys x ≠ p x} := by ring
-        _ ≤ (2 ^ w) ^ ℓ₀ + (2 ^ w) ^ ℓ₀ := Nat.add_le_add hBadX hys_good
-        _ = 2 * (2 ^ w) ^ ℓ₀ := by ring
+      (card_le_card fun x hx => by
+        rw [mem_union]
+        by_cases hb : x ∈ BadX
+        · exact Or.inl hb
+        · exact Or.inr (mem_filter.2 ⟨mem_sdiff.2 ⟨mem_univ x, hb⟩, (mem_filter.1 hx).2⟩)).trans
+        (card_union_le _ _)
     exact Nat.le_of_mul_le_mul_left (by nlinarith : 2 * (16 * (ℓ₀ + 1) *
       #{x : Fin ℓ₀ → F | Gys ys x ≠ p x}) ≤ 2 * (2 ^ w) ^ ℓ₀) two_pos
 
@@ -1302,108 +1208,69 @@ private theorem multilinearXor_wire_bound {ℓ₀ M a W w : ℕ} (hM : 1 ≤ M) 
       2 ^ 36 * (ℓ₀ + 2) ^ 6 * (M + 2) ^ 2 * (W + M * (a + 1) * 2 ^ a + 2) := by
   intro W4 Thc W3 kH W2
   let B : ℕ := W + M * (a + 1) * 2 ^ a + 2
-  have hB_ge2 : 2 ≤ B := by dsimp only [B]; omega
   have hW4_le : W4 ≤ 2 * B := by
-    have ha_le : a ≤ (a + 1) * 2 ^ a := by
-      have h2a : 1 ≤ 2 ^ a := Nat.one_le_two_pow
-      nlinarith
-    have hMa : M * ((a + 1) * 2 ^ a + a) ≤ 2 * (M * (a + 1) * 2 ^ a) := by
-      have h1 : (a + 1) * 2 ^ a + a ≤ 2 * ((a + 1) * 2 ^ a) := by omega
-      calc M * ((a + 1) * 2 ^ a + a)
-          ≤ M * (2 * ((a + 1) * 2 ^ a)) := Nat.mul_le_mul_left M h1
-        _ = 2 * (M * (a + 1) * 2 ^ a) := by ring
-    dsimp only [W4, B]
-    omega
-  have hThc_le : Thc ≤ 2 ^ 26 * (M + 2) ^ 2 * (ℓ₀ + 2) ^ 2 := by
-    have hMle : M ^ 2 ≤ (M + 2) ^ 2 := Nat.pow_le_pow_left (by omega) 2
-    have hℓle : (ℓ₀ + 1) ^ 2 ≤ (ℓ₀ + 2) ^ 2 := Nat.pow_le_pow_left (by omega) 2
-    have hconst : 48 * 1024 ^ 2 ≤ 2 ^ 26 := by norm_num
-    calc Thc = (48 * 1024 ^ 2) * M ^ 2 * (ℓ₀ + 1) ^ 2 := rfl
-      _ ≤ 2 ^ 26 * (M + 2) ^ 2 * (ℓ₀ + 2) ^ 2 :=
-          Nat.mul_le_mul (Nat.mul_le_mul hconst hMle) hℓle
-  have hThc_ge1 : 1 ≤ Thc := by
-    dsimp only [Thc]
-    have h1 : 1 ≤ M ^ 2 := Nat.one_le_pow 2 M (by omega)
-    have h2 : 1 ≤ (ℓ₀ + 1) ^ 2 := Nat.one_le_pow 2 (ℓ₀ + 1) (by omega)
-    exact Nat.mul_pos (Nat.mul_pos (by norm_num) h1) h2
+    have ha_le : a ≤ (a + 1) * 2 ^ a := by nlinarith [Nat.one_le_two_pow (n := a)]
+    have hMa : M * ((a + 1) * 2 ^ a + a) ≤ 2 * (M * (a + 1) * 2 ^ a) :=
+      (Nat.mul_le_mul_left M (by omega : (a + 1) * 2 ^ a + a ≤ 2 * ((a + 1) * 2 ^ a))).trans_eq
+        (by ring)
+    dsimp only [W4, B]; omega
+  have hThc_le : Thc ≤ 2 ^ 26 * (M + 2) ^ 2 * (ℓ₀ + 2) ^ 2 :=
+    Nat.mul_le_mul (Nat.mul_le_mul (by norm_num) (Nat.pow_le_pow_left (by omega) 2))
+      (Nat.pow_le_pow_left (by omega) 2)
   have hW3_le : W3 ≤ 3 * 2 ^ 26 * (M + 2) ^ 2 * (ℓ₀ + 2) ^ 2 * B := by
-    have h1 : W4 + 2 ≤ 3 * B := by omega
-    calc W3 = Thc * (W4 + 2) := by dsimp only [W3]; ring
-      _ ≤ (2 ^ 26 * (M + 2) ^ 2 * (ℓ₀ + 2) ^ 2) * (3 * B) := Nat.mul_le_mul hThc_le h1
-      _ = 3 * 2 ^ 26 * (M + 2) ^ 2 * (ℓ₀ + 2) ^ 2 * B := by ring
+    have : W4 + 2 ≤ 3 * B := by dsimp only [B] at hW4_le ⊢; omega
+    exact (show W3 = Thc * (W4 + 2) by dsimp only [W3]; ring).trans_le <|
+      (Nat.mul_le_mul hThc_le this).trans_eq (by ring)
   have hW3_ge1 : 1 ≤ W3 := by
-    have : Thc ≤ W3 := by dsimp only [W3]; omega
-    omega
+    have : 1 ≤ M ^ 2 := Nat.one_le_pow 2 M (by omega)
+    have : 1 ≤ (ℓ₀ + 1) ^ 2 := Nat.one_le_pow 2 (ℓ₀ + 1) (by omega)
+    have : 1 ≤ Thc := Nat.mul_pos (Nat.mul_pos (by norm_num) ‹_›) ‹_›
+    dsimp only [W3]; omega
   have hkH_le : kH ≤ 5 * (ℓ₀ + 2) := by
     have harg : 32 * w * (ℓ₀ + 1) < 2 ^ (5 + 2 * (ℓ₀ + 2)) := by
-      have h1 : w * (ℓ₀ + 1) ≤ (ℓ₀ + 2) ^ 2 := by
-        calc w * (ℓ₀ + 1) ≤ (ℓ₀ + 2) * (ℓ₀ + 2) := Nat.mul_le_mul hw_le (by omega)
-          _ = (ℓ₀ + 2) ^ 2 := by ring
+      have h1 : w * (ℓ₀ + 1) ≤ (ℓ₀ + 2) ^ 2 := by nlinarith
       have h2 : ℓ₀ + 2 < 2 ^ (ℓ₀ + 2) := Nat.lt_two_pow_self
       have h3 : (ℓ₀ + 2) ^ 2 < 2 ^ (2 * (ℓ₀ + 2)) := by
-        rw [sq, two_mul, pow_add]
-        exact Nat.mul_lt_mul_of_lt_of_lt h2 h2
-      calc 32 * w * (ℓ₀ + 1) = 32 * (w * (ℓ₀ + 1)) := by ring
-        _ ≤ 32 * (ℓ₀ + 2) ^ 2 := Nat.mul_le_mul_left 32 h1
+        rw [sq, two_mul, pow_add]; exact Nat.mul_lt_mul_of_lt_of_lt h2 h2
+      calc 32 * w * (ℓ₀ + 1) ≤ 32 * (ℓ₀ + 2) ^ 2 := by nlinarith
         _ < 32 * 2 ^ (2 * (ℓ₀ + 2)) := Nat.mul_lt_mul_of_pos_left h3 (by norm_num)
         _ = 2 ^ (5 + 2 * (ℓ₀ + 2)) := by rw [pow_add]; norm_num
     have hlog : Nat.log 2 (32 * w * (ℓ₀ + 1)) < 5 + 2 * (ℓ₀ + 2) := by
       by_cases h0 : 32 * w * (ℓ₀ + 1) = 0
-      · rw [h0, Nat.log_zero_right]
-        omega
+      · rw [h0, Nat.log_zero_right]; omega
       · exact Nat.log_lt_of_lt_pow h0 harg
-    dsimp only [kH]
-    omega
+    dsimp only [kH]; omega
   have hW2_le : W2 ≤ 330 * 2 ^ 26 * (ℓ₀ + 2) ^ 3 * (M + 2) ^ 2 * B := by
     have h1 : W2 ≤ 22 * kH * W3 := by
       have : 18 * kH ≤ 18 * kH * W3 := Nat.le_mul_of_pos_right _ hW3_ge1
-      dsimp only [W2]
-      calc 4 * kH * W3 + 18 * kH ≤ 4 * kH * W3 + 18 * kH * W3 := Nat.add_le_add_left this _
-        _ = 22 * kH * W3 := by ring
-    calc W2 ≤ 22 * kH * W3 := h1
-      _ ≤ 22 * (5 * (ℓ₀ + 2)) * (3 * 2 ^ 26 * (M + 2) ^ 2 * (ℓ₀ + 2) ^ 2 * B) :=
-          Nat.mul_le_mul (Nat.mul_le_mul_left 22 hkH_le) hW3_le
-      _ = 330 * 2 ^ 26 * (ℓ₀ + 2) ^ 3 * (M + 2) ^ 2 * B := by ring
-  have hpw_le : (ℓ₀ + 1) * w ≤ (ℓ₀ + 2) ^ 2 := by
-    calc (ℓ₀ + 1) * w ≤ (ℓ₀ + 2) * (ℓ₀ + 2) := Nat.mul_le_mul (by omega) hw_le
-      _ = (ℓ₀ + 2) ^ 2 := by ring
+      dsimp only [W2]; linarith
+    exact h1.trans <| (Nat.mul_le_mul (Nat.mul_le_mul_left 22 hkH_le) hW3_le).trans_eq (by ring)
+  have hpw_le : (ℓ₀ + 1) * w ≤ (ℓ₀ + 2) ^ 2 := by nlinarith
   have hsq_le : ((ℓ₀ + 1) * w + 1) ^ 2 ≤ 4 * (ℓ₀ + 2) ^ 4 := by
-    have h1 : (ℓ₀ + 1) * w + 1 ≤ 2 * (ℓ₀ + 2) ^ 2 := by
-      have : 1 ≤ (ℓ₀ + 2) ^ 2 := Nat.one_le_pow 2 (ℓ₀ + 2) (by omega)
-      omega
-    calc ((ℓ₀ + 1) * w + 1) ^ 2 ≤ (2 * (ℓ₀ + 2) ^ 2) ^ 2 := Nat.pow_le_pow_left h1 2
-      _ = 4 * (ℓ₀ + 2) ^ 4 := by ring
-  have hC1_le : 2 * (ℓ₀ + 1) * ((ℓ₀ + 1) * w * W2 + ((ℓ₀ + 1) * w + 1) ^ 2) + ℓ₀ ≤
-      2 * (ℓ₀ + 2) * ((ℓ₀ + 2) ^ 2 * W2 + 4 * (ℓ₀ + 2) ^ 4) + (ℓ₀ + 2) := by
-    have h1 : (ℓ₀ + 1) * w * W2 ≤ (ℓ₀ + 2) ^ 2 * W2 := Nat.mul_le_mul_right W2 hpw_le
-    have h2 : 2 * (ℓ₀ + 1) ≤ 2 * (ℓ₀ + 2) := by omega
-    have h3 : 2 * (ℓ₀ + 1) * ((ℓ₀ + 1) * w * W2 + ((ℓ₀ + 1) * w + 1) ^ 2) ≤
-        2 * (ℓ₀ + 2) * ((ℓ₀ + 2) ^ 2 * W2 + 4 * (ℓ₀ + 2) ^ 4) :=
-      Nat.mul_le_mul h2 (Nat.add_le_add h1 hsq_le)
-    omega
-  have hM2_ge1 : 1 ≤ (M + 2) ^ 2 := Nat.one_le_pow 2 (M + 2) (by omega)
+    have h1 : (ℓ₀ + 1) * w + 1 ≤ 2 * (ℓ₀ + 2) ^ 2 := by nlinarith
+    exact (Nat.pow_le_pow_left h1 2).trans_eq (by ring)
   have hℓ5_le : (ℓ₀ + 2) ^ 5 ≤ (ℓ₀ + 2) ^ 6 * (M + 2) ^ 2 * B := by
     have h1 : (ℓ₀ + 2) ^ 5 ≤ (ℓ₀ + 2) ^ 6 := by
-      rw [pow_succ]
-      exact Nat.le_mul_of_pos_right _ (by omega)
-    calc (ℓ₀ + 2) ^ 5 ≤ (ℓ₀ + 2) ^ 6 := h1
-      _ ≤ (ℓ₀ + 2) ^ 6 * ((M + 2) ^ 2 * B) :=
-          Nat.le_mul_of_pos_right _ (Nat.mul_pos (by omega) (by omega))
-      _ = (ℓ₀ + 2) ^ 6 * (M + 2) ^ 2 * B := by ring
+      rw [pow_succ]; exact Nat.le_mul_of_pos_right _ (by omega)
+    have hpos : 0 < (M + 2) ^ 2 * B :=
+      Nat.mul_pos (Nat.one_le_pow 2 (M + 2) (by omega)) (by dsimp only [B]; omega)
+    exact (h1.trans (Nat.le_mul_of_pos_right _ hpos)).trans_eq (by ring)
   have hℓ1_le : ℓ₀ + 2 ≤ (ℓ₀ + 2) ^ 6 * (M + 2) ^ 2 * B :=
-    (Nat.le_self_pow (by omega : 5 ≠ 0) (ℓ₀ + 2)).trans hℓ5_le
+    (Nat.le_self_pow (by decide : 5 ≠ 0) (ℓ₀ + 2)).trans hℓ5_le
   calc 2 * (ℓ₀ + 1) * ((ℓ₀ + 1) * w * W2 + ((ℓ₀ + 1) * w + 1) ^ 2) + ℓ₀
-      ≤ 2 * (ℓ₀ + 2) * ((ℓ₀ + 2) ^ 2 * W2 + 4 * (ℓ₀ + 2) ^ 4) + (ℓ₀ + 2) := hC1_le
+      ≤ 2 * (ℓ₀ + 2) * ((ℓ₀ + 2) ^ 2 * W2 + 4 * (ℓ₀ + 2) ^ 4) + (ℓ₀ + 2) := by
+        have h3 := Nat.mul_le_mul (show 2 * (ℓ₀ + 1) ≤ 2 * (ℓ₀ + 2) by omega)
+          (Nat.add_le_add (Nat.mul_le_mul_right W2 hpw_le) hsq_le)
+        omega
     _ = 2 * (ℓ₀ + 2) ^ 3 * W2 + 8 * (ℓ₀ + 2) ^ 5 + (ℓ₀ + 2) := by ring
     _ ≤ 2 * (ℓ₀ + 2) ^ 3 * (330 * 2 ^ 26 * (ℓ₀ + 2) ^ 3 * (M + 2) ^ 2 * B) +
           8 * ((ℓ₀ + 2) ^ 6 * (M + 2) ^ 2 * B) + ((ℓ₀ + 2) ^ 6 * (M + 2) ^ 2 * B) :=
         Nat.add_le_add (Nat.add_le_add (Nat.mul_le_mul_left _ hW2_le)
           (Nat.mul_le_mul_left 8 hℓ5_le)) hℓ1_le
     _ = (660 * 2 ^ 26 + 9) * (ℓ₀ + 2) ^ 6 * (M + 2) ^ 2 * B := by ring
-    _ ≤ 2 ^ 36 * (ℓ₀ + 2) ^ 6 * (M + 2) ^ 2 * B := by
-        have hconst : 660 * 2 ^ 26 + 9 ≤ 2 ^ 36 := by norm_num
-        exact Nat.mul_le_mul_right B (Nat.mul_le_mul_right ((M + 2) ^ 2)
-          (Nat.mul_le_mul_right ((ℓ₀ + 2) ^ 6) hconst))
+    _ ≤ 2 ^ 36 * (ℓ₀ + 2) ^ 6 * (M + 2) ^ 2 * B :=
+        Nat.mul_le_mul_right B (Nat.mul_le_mul_right ((M + 2) ^ 2)
+          (Nat.mul_le_mul_right ((ℓ₀ + 2) ^ 6) (by norm_num)))
 
 /-- **Combined constant-depth `TC⁰` Nisan–Wigderson reconstruction** [ShaltielViola2010],
 [BabaiFortnowNisanWigderson1993], [Impagliazzo1995], [Yao1982], [NisanWigderson1994].

@@ -32,10 +32,10 @@ binary/unary natural-number bit operations:
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInDegree.boolAnd`, `.boolOr`, `.ite_one`: Boolean connectives and
-  linear-time branching.
-* `Turing.MultiTapeTM.ComputableInDegree.natAdd_one`, `.natSizeUnary`: binary addition combinator
-  and binary bit-length in unary.
+* `Turing.MultiTapeTM.ComputableInDegree.const_one`, `.comp_one`, `.boolAnd`, `.boolOr`,
+  `.ite_one`, `.natAdd_one`, `.natEq_one`, `.natLt_one`, `.natLe_one`, `.natEqConst`:
+  linear-time constants, composition, Boolean connectives, comparisons, and branching.
+* `Turing.MultiTapeTM.ComputableInDegree.natSizeUnary`: binary bit-length in unary.
 * `Turing.MultiTapeTM.ComputableInDegree.modTwoPowNat`, `.shiftRightNat`, `.shiftLeftNat`,
   `.natTestBit`: strict linear-time binary bit-slicing, power-of-two shifts, and bit indexing.
 * `Turing.MultiTapeTM.ComputableInDegree.natToUnary_of_le`: linearly bounded binary-to-unary
@@ -45,6 +45,19 @@ binary/unary natural-number bit operations:
 public section
 
 namespace Turing.MultiTapeTM.ComputableInDegree
+
+/-- A constant function has degree `(1, 1)`. -/
+theorem const_one {α β : Type*} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} (b : β) :
+    ComputableInDegree (fun _ : α => b) encIn encOut 1 1 :=
+  (ComputableInDegree.const b).mono (d' := 1) (e' := 1) (by decide) (by decide)
+
+/-- Composition of two degree-`(1, 1)` functions has degree `(1, 1)`. -/
+theorem comp_one {α β γ : Type*} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+    {encC : γ ↪ List Bool} {f : β → γ} {g : α → β}
+    (hf : ComputableInDegree f encB encC 1 1)
+    (hg : ComputableInDegree g encA encB 1 1) :
+    ComputableInDegree (fun x => f (g x)) encA encC 1 1 :=
+  (hf.comp hg).mono (d' := 1) (e' := 1) (by decide) (by decide)
 
 /-- Boolean conjunction of two linear-time predicates has degree `(1, 1)`. -/
 theorem boolAnd {α : Type} {enc : α ↪ List Bool} {f g : α → Bool}
@@ -80,6 +93,35 @@ theorem natAdd_one {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ}
     (hg : ComputableInDegree g enc encNat 1 1) :
     ComputableInDegree (fun a => f a + g a) enc encNat 1 1 :=
   (ComputableInDegree.natAdd.comp (hf.prod hg)).mono (d' := 1) (e' := 1) (by decide) (by decide)
+
+/-- Binary natural-number equality of two degree-`(1, 1)` functions has degree `(1, 1)`. -/
+theorem natEq_one {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ}
+    (hf : ComputableInDegree f enc encNat 1 1)
+    (hg : ComputableInDegree g enc encNat 1 1) :
+    ComputableInDegree (fun a => decide (f a = g a)) enc encBool 1 1 :=
+  comp_one ComputableInDegree.natEq (hf.prod hg)
+
+/-- Binary natural-number strict inequality of two degree-`(1, 1)` functions has degree `(1, 1)`. -/
+theorem natLt_one {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ}
+    (hf : ComputableInDegree f enc encNat 1 1)
+    (hg : ComputableInDegree g enc encNat 1 1) :
+    ComputableInDegree (fun a => decide (f a < g a)) enc encBool 1 1 :=
+  comp_one ComputableInDegree.natLt (hf.prod hg)
+
+/-- Binary natural-number non-strict inequality of two degree-`(1, 1)` functions has
+degree `(1, 1)`. -/
+theorem natLe_one {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ}
+    (hf : ComputableInDegree f enc encNat 1 1)
+    (hg : ComputableInDegree g enc encNat 1 1) :
+    ComputableInDegree (fun a => decide (f a ≤ g a)) enc encBool 1 1 :=
+  comp_one ComputableInDegree.natLe (hf.prod hg)
+
+/-- Equality of a degree-`(1, 1)` binary natural-number function with a constant has
+degree `(1, 1)`. -/
+theorem natEqConst {α : Type} {enc : α ↪ List Bool} {f : α → ℕ}
+    (hf : ComputableInDegree f enc encNat 1 1) (c : ℕ) :
+    ComputableInDegree (fun a => decide (f a = c)) enc encBool 1 1 :=
+  natEq_one hf (const_one c)
 
 /-- Streaming transducer replacing every bit by a fixed bit `b`. -/
 private def constBitT (b : Bool) : Transducer Bool Unit where

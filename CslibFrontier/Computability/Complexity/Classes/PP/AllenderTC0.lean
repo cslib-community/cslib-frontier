@@ -30,6 +30,7 @@ import CslibFrontier.Computability.Complexity.Classes.Sparse.Turing
 import CslibFrontier.Computability.Complexity.Classes.Time.Polynomial
 import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Linear
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -620,48 +621,6 @@ theorem DLOGTIMEUniformTC0_subset_NC_one : DLOGTIMEUniformTC0 ⊆ NC 1 := by
 theorem DLOGTIMEUniformTC0_subset_PPoly : DLOGTIMEUniformTC0 ⊆ PPoly :=
   DLOGTIMEUniformTC0_subset_NC_one.trans (NC_subset_PPoly 1)
 
-private theorem mem_DTIME_id_of_degree_one {α : Type} {enc : α ↪ List Bool} {f : α → Bool}
-    (hf : ComputableInDegree f enc encBool 1 1) :
-    {a | f a = true} ∈ Complexity.DTIME enc id :=
-  Complexity.setOf_mem_DTIME_of_computableInO hf.inO_one fun _ => le_rfl
-
-private theorem deg_boolAnd {α : Type} {enc : α ↪ List Bool} {f g : α → Bool}
-    (hf : ComputableInDegree f enc encBool 1 1)
-    (hg : ComputableInDegree g enc encBool 1 1) :
-    ComputableInDegree (fun a => f a && g a) enc encBool 1 1 :=
-  ((ComputableInDegree.of_finite (encIn := encProd encBool encBool) (encMid := encBool)
-    fun p : Bool × Bool => p.1 && p.2).comp (hf.prod hg)).mono (by decide) (by decide)
-
-private theorem deg_boolOr {α : Type} {enc : α ↪ List Bool} {f g : α → Bool}
-    (hf : ComputableInDegree f enc encBool 1 1)
-    (hg : ComputableInDegree g enc encBool 1 1) :
-    ComputableInDegree (fun a => f a || g a) enc encBool 1 1 :=
-  ((ComputableInDegree.of_finite (encIn := encProd encBool encBool) (encMid := encBool)
-    fun p : Bool × Bool => p.1 || p.2).comp (hf.prod hg)).mono (by decide) (by decide)
-
-private theorem deg_natEq {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ} {ef eg : ℕ}
-    (hf : ComputableInDegree f enc encNat 1 ef)
-    (hg : ComputableInDegree g enc encNat 1 eg)
-    (hef : ef ≤ 1) (heg : eg ≤ 1) :
-    ComputableInDegree (fun a => decide (f a = g a)) enc encBool 1 1 :=
-  (ComputableInDegree.natEq.comp (hf.prod hg)).mono
-    (max_le le_rfl (by simp only [mul_one]; exact max_le hef heg))
-    (by simp only [mul_one]; exact max_le hef heg)
-
-private theorem deg_natLt {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ} {ef eg : ℕ}
-    (hf : ComputableInDegree f enc encNat 1 ef)
-    (hg : ComputableInDegree g enc encNat 1 eg)
-    (hef : ef ≤ 1) (heg : eg ≤ 1) :
-    ComputableInDegree (fun a => decide (f a < g a)) enc encBool 1 1 :=
-  (ComputableInDegree.natLt.comp (hf.prod hg)).mono
-    (max_le le_rfl (by simp only [mul_one]; exact max_le hef heg))
-    (by simp only [mul_one]; exact max_le hef heg)
-
-private theorem deg_natEq_const {α : Type} {enc : α ↪ List Bool} {f : α → ℕ}
-    (hf : ComputableInDegree f enc encNat 1 1) (c : ℕ) :
-    ComputableInDegree (fun a => decide (f a = c)) enc encBool 1 1 :=
-  deg_natEq hf (ComputableInDegree.const c) le_rfl (Nat.zero_le 1)
-
 private def majorityDCLDec (q : TC0DCLQuery) : Bool :=
   (decide (q.tag = 0) && decide (q.arg0 = q.inputLen) &&
     decide (q.arg1 = 0) && decide (q.arg2 = 0)) ||
@@ -672,28 +631,25 @@ private def majorityDCLDec (q : TC0DCLQuery) : Bool :=
 
 private theorem majorityDCLDec_deg :
     ComputableInDegree majorityDCLDec encTC0DCLQuery encBool 1 1 := by
-  have htag := encTC0DCLQuery_tag_deg
-  have hinp := encTC0DCLQuery_inputLen_deg
-  have ha0 := encTC0DCLQuery_arg0_deg
-  have ha1 := encTC0DCLQuery_arg1_deg
-  have ha2 := encTC0DCLQuery_arg2_deg
-  exact deg_boolOr
-    (deg_boolOr
-      (deg_boolAnd
-        (deg_boolAnd
-          (deg_boolAnd (deg_natEq_const htag 0) (deg_natEq ha0 hinp le_rfl le_rfl))
-          (deg_natEq_const ha1 0))
-        (deg_natEq_const ha2 0))
-      (deg_boolAnd
-        (deg_boolAnd
-          (deg_boolAnd (deg_natEq_const htag 1) (deg_natEq_const ha0 0))
-          (deg_natEq_const ha1 3))
-        (deg_natEq_const ha2 0)))
-    (deg_boolAnd
-      (deg_boolAnd
-        (deg_boolAnd (deg_natEq_const htag 2) (deg_natEq_const ha0 0))
-        (deg_natLt ha1 hinp le_rfl le_rfl))
-      (deg_natEq ha2 ha1 le_rfl le_rfl))
+  open ComputableInDegree (boolAnd boolOr natEq_one natLt_one natEqConst) in
+  exact boolOr
+    (boolOr
+      (boolAnd
+        (boolAnd
+          (boolAnd (natEqConst encTC0DCLQuery_tag_deg 0)
+            (natEq_one encTC0DCLQuery_arg0_deg encTC0DCLQuery_inputLen_deg))
+          (natEqConst encTC0DCLQuery_arg1_deg 0))
+        (natEqConst encTC0DCLQuery_arg2_deg 0))
+      (boolAnd
+        (boolAnd
+          (boolAnd (natEqConst encTC0DCLQuery_tag_deg 1) (natEqConst encTC0DCLQuery_arg0_deg 0))
+          (natEqConst encTC0DCLQuery_arg1_deg 3))
+        (natEqConst encTC0DCLQuery_arg2_deg 0)))
+    (boolAnd
+      (boolAnd
+        (boolAnd (natEqConst encTC0DCLQuery_tag_deg 2) (natEqConst encTC0DCLQuery_arg0_deg 0))
+        (natLt_one encTC0DCLQuery_arg1_deg encTC0DCLQuery_inputLen_deg))
+      (natEq_one encTC0DCLQuery_arg2_deg encTC0DCLQuery_arg1_deg))
 
 private theorem directConnectionLanguage_majority_eq :
     directConnectionLanguage (fun n => Circuit.oneGate (σ := Unbounded.extSignature) (.gate n) id) =
@@ -729,22 +685,29 @@ private theorem directConnectionLanguage_majority_eq :
     simp only [Nat.add_eq_zero_iff, OfNat.ofNat_ne_zero, and_false, false_and,
       Nat.reduceEqDiff, or_self]
 
+/-- The binary direct connection language of the single-extended-gate circuit family
+`fun n => Circuit.oneGate (.gate n) id` lies in `DTIME encTC0DCLQuery id`. -/
+theorem directConnectionLanguage_oneGate_mem_DTIME :
+    directConnectionLanguage (fun n => Circuit.oneGate (σ := Unbounded.extSignature) (.gate n) id) ∈
+      Complexity.DTIME encTC0DCLQuery id := by
+  rw [directConnectionLanguage_majority_eq]
+  exact Complexity.setOf_mem_DTIME_of_computableInO majorityDCLDec_deg.inO_one fun _ => le_rfl
+
 /-- **`Language.ofSlices majority` lies in `DLOGTIMEUniformTC0`**: a single majority gate of fan-in
 `n` whose binary direct connection language is decided in linear time. -/
 theorem majority_mem_DLOGTIMEUniformTC0 :
     Language.ofSlices majority ∈ DLOGTIMEUniformTC0 := by
   let C : ∀ n, Circuit Unbounded.extSignature n 1 :=
     fun n => Circuit.oneGate (σ := Unbounded.extSignature) (.gate n) id
-  refine ⟨C, 1, fun n => n + 1, by fun_prop, ?_, fun n => ?_⟩
-  · rw [directConnectionLanguage_majority_eq]
-    exact mem_DTIME_id_of_degree_one majorityDCLDec_deg
-  · refine ⟨fun x => ?_, (Circuit.depth_oneGate _ _).le, by simp [C], ?_⟩
-    · funext j
-      rw [Language.slice_ofSlices]
-      rfl
-    · simp only [C, Circuit.oneGate, Circuit.FanInAtMost, Program.FanInAtMost,
-        Unbounded.ExtOp.arity]
-      exact ⟨trivial, Nat.le_succ n⟩
+  refine ⟨C, 1, fun n => n + 1, by fun_prop,
+    directConnectionLanguage_oneGate_mem_DTIME, fun n => ?_⟩
+  refine ⟨fun x => ?_, (Circuit.depth_oneGate _ _).le, by simp [C], ?_⟩
+  · funext j
+    rw [Language.slice_ofSlices]
+    rfl
+  · simp only [C, Circuit.oneGate, Circuit.FanInAtMost, Program.FanInAtMost,
+      Unbounded.ExtOp.arity]
+    exact ⟨trivial, Nat.le_succ n⟩
 
 end Cslib.Circuits.Boolean
 

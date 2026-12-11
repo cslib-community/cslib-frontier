@@ -24,11 +24,11 @@ wire-bounded constant-depth and polylogarithmic-depth nonuniform Boolean circuit
 closure under source rewiring and polynomial-length advice/prefix hardwiring, and derives
 nonuniform quantifier elimination for the polynomial hierarchy.
 
-Hardwiring constants and rewiring inputs (`Circuit.exists_comp_sources`,
-`Unbounded.exists_comp_sources`) adds at most `1` to depth, `2` constant gates, and `0` wires
-(`totalFanIn`) over any basis containing `Unbounded.signature`; over the De Morgan basis,
-`substituteCircuit` (`CslibFrontier.Computability.Circuit.Boolean.Substitution`) provides the
-analogous `+1` depth, `+2` gate hardwiring directly (`NC.of_prefix`, `NC.of_advice`).
+Hardwiring constants and rewiring inputs (`Unbounded.exists_comp_sources`) adds at most `1` to
+depth, `2` constant gates, and `0` wires (`totalFanIn`) over any basis containing
+`Unbounded.signature`; over the De Morgan basis, `substituteCircuit`
+(`CslibFrontier.Computability.Circuit.Boolean.Substitution`) provides the analogous `+1` depth,
+`+2` gate hardwiring directly (`NC.of_prefix`, `NC.of_advice`).
 
 Combining advice hardwiring with `P/poly = P/advice` (`PPoly_subset_PAdvice`) shows that any
 nonuniform circuit class closed under polynomial-length advice contains `P/poly` as soon as it
@@ -49,10 +49,10 @@ inclusions `TC0Wires ⊆ NC 1 ⊆ PPoly` and `NC i ⊆ PPoly`, this yields:
 
 * `Cslib.Circuits.Boolean.TC0WiresOn_eq_constDepthWiresOn_threshold`: `TC0WiresOn` equals
   wire-bounded threshold circuits on every encoding.
-* `Cslib.Circuits.Boolean.Circuit.exists_comp_sources`,
-  `Cslib.Circuits.Boolean.Unbounded.exists_comp_sources`: hardwiring constants and rewiring inputs
+* `Cslib.Circuits.Boolean.Unbounded.exists_comp_sources`: hardwiring constants and rewiring inputs
   at `+1` depth, `+2` gates, and `+0` wires.
-* `Cslib.Circuits.Boolean.ConstDepthWires.of_advice`, `Cslib.Circuits.Boolean.NC.of_prefix`,
+* `Cslib.Circuits.Boolean.ConstDepthWires.of_prefix`,
+  `Cslib.Circuits.Boolean.ConstDepthWires.of_advice`, `Cslib.Circuits.Boolean.NC.of_prefix`,
   `Cslib.Circuits.Boolean.NC.of_advice`: closure under polynomially long advice/prefix strings.
 * `Cslib.Complexity.PPoly_subset_of_P_subset_of_advice`: `P ⊆ 𝒞` implies `P/poly ⊆ 𝒞` for any
   circuit class `𝒞` closed under polynomial-length advice.
@@ -64,8 +64,8 @@ inclusions `TC0Wires ⊆ NC 1 ⊆ PPoly` and `NC i ⊆ PPoly`, this yields:
 ## References
 
 * [R. M. Karp, R. J. Lipton, *Some connections between nonuniform and uniform complexity
-  classes*][KarpLipton1980]
-* [E. Allender, M. Koucký, *Amplifying Lower Bounds by Means of Self-Reducibility*]
+  classes*, Theorem 6.1][KarpLipton1980]
+* [E. Allender, M. Koucký, *Amplifying Lower Bounds by Means of Self-Reducibility*, Section 4]
   [AllenderKoucky2010]
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 6.3–6.4][AroraBarak09]
 -/
@@ -124,7 +124,7 @@ substitution `ρ : Fin N → Fin n ⊕ Bool` using constant circuits `cFalse` an
 `x ↦ C.eval I (substitute ρ x)` with depth at most `C.depth + max cFalse.depth cTrue.depth`,
 `C.size + cFalse.size + cTrue.size` gates, and `C.totalFanIn + cFalse.totalFanIn + cTrue.totalFanIn`
 wires. -/
-theorem Circuit.exists_comp_sources {σ : Signature} {I : Interpretation σ Bool} {n N m : ℕ}
+private theorem exists_comp_sources {σ : Signature} {I : Interpretation σ Bool} {n N m : ℕ}
     (cFalse cTrue : Circuit σ n 1)
     (hFalse : ∀ x, cFalse.eval I x 0 = false)
     (hTrue : ∀ x, cTrue.eval I x 0 = true)
@@ -162,21 +162,18 @@ theorem Unbounded.exists_comp_sources {σ : Signature} (φ : Unbounded.signature
       D.depth ≤ C.depth + 1 ∧
       D.size = C.size + 2 ∧
       D.totalFanIn = C.totalFanIn := by
-  refine ⟨C.comp (Unbounded.substituteCircuit φ ρ), fun x => ?_, by circuit_bound, ?_, ?_⟩
-  · rw [Circuit.eval_comp, Unbounded.eval_substituteCircuit]
-  · rw [Circuit.size_comp, Unbounded.size_substituteCircuit]
-    omega
-  · have hcc (b : Bool) : (Unbounded.constCircuit (n := n) φ b).totalFanIn = 0 := by
-      cases b <;>
-        rw [Unbounded.constCircuit, Circuit.totalFanIn_mapOp, Circuit.totalFanIn,
-          Circuit.cost_program_oneGate]
-    change (C.comp (Unbounded.substituteCircuit φ ρ)).program.cost σ.Arity = _
-    rw [Circuit.cost_program_comp, Unbounded.substituteCircuit, cost_program_projectionCircuit,
-      Circuit.cost_program_append]
-    change (Unbounded.constCircuit (n := n) φ false).totalFanIn +
-      (Unbounded.constCircuit (n := n) φ true).totalFanIn + C.totalFanIn = C.totalFanIn
-    rw [hcc, hcc]
-    omega
+  have hcc (b : Bool) : (Unbounded.constCircuit (n := n) φ b).totalFanIn = 0 := by
+    cases b <;>
+      rw [Unbounded.constCircuit, Circuit.totalFanIn_mapOp, Circuit.totalFanIn,
+        Circuit.cost_program_oneGate]
+  obtain ⟨D, hDeval, hDd, hDs, hDw⟩ := Boolean.exists_comp_sources (I := I)
+    (Unbounded.constCircuit φ false) (Unbounded.constCircuit φ true)
+    (fun x => Unbounded.eval_constCircuit false x 0)
+    (fun x => Unbounded.eval_constCircuit true x 0) C ρ
+  refine ⟨D, hDeval, hDd.trans (Nat.add_le_add_left (max_le
+      (Unbounded.depth_constCircuit_le false) (Unbounded.depth_constCircuit_le true)) _), ?_, ?_⟩
+  · rw [hDs, Unbounded.size_constCircuit, Unbounded.size_constCircuit]
+  · simp only [hDw, hcc, Nat.add_zero]
 
 /-! ### Advice and prefix hardwiring for `ConstDepthWires` and `NCⁱ` -/
 
@@ -192,29 +189,37 @@ private theorem slice_eq_substitute_prependInputs {L M : Language Bool} (p : ℕ
   rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, Language.slice_eq_true_iff,
     substitute_prependInputs, List.ofFn_fin_append, ha, h, List.length_ofFn]
 
+/-- **Hardwiring a polynomial-length prefix in `ConstDepthWires I`** over any basis containing
+`Unbounded.signature`: fixing the prefix adds at most `1` to depth, `2` gates, and `0` wires. -/
+theorem ConstDepthWires.of_prefix {σ : Signature} (φ : Unbounded.signature.Hom σ)
+    {I : Interpretation σ Bool} [φ.Preserves Unbounded.interpretation I]
+    {L M : Language Bool} (hM : M ∈ ConstDepthWires I) (p : ℕ → List Bool)
+    (hp : PolynomiallyBounded fun n => (p n).length)
+    (h : ∀ x, x ∈ L ↔ p x.length ++ x ∈ M) :
+    L ∈ ConstDepthWires I := by
+  obtain ⟨d, s, hs, hC⟩ := hM
+  refine ⟨d + 1, fun n => s ((p n).length + n) + 2, by fun_prop, fun n => ?_⟩
+  let a : Fin (p n).length → Bool := fun j => (p n)[j]
+  obtain ⟨C, hCc, hCd, hCs, hCw⟩ := hC ((p n).length + n)
+  obtain ⟨D, hDeval, hDd, hDs, hDw⟩ := Unbounded.exists_comp_sources (I := I) φ C (prependInputs a)
+  refine ⟨D, fun x => ?_, hDd.trans (Nat.add_le_add_right hCd 1), by beta_reduce; omega,
+    by beta_reduce; omega⟩
+  rw [hDeval x, hCc (substitute (prependInputs a) x), slice_eq_substitute_prependInputs p h n]
+  rfl
+
 /-- **Hardwiring polynomial-length advice in `ConstDepthWires I`** over any basis containing
-`Unbounded.signature`: fixing the advice prefix adds at most `1` to depth, `2` gates, and `0` wires.
--/
+`Unbounded.signature`, specializing `ConstDepthWires.of_prefix` to framed advice strings. -/
 theorem ConstDepthWires.of_advice {σ : Signature} (φ : Unbounded.signature.Hom σ)
     {I : Interpretation σ Bool} [φ.Preserves Unbounded.interpretation I]
     {L M : Language Bool} (hM : M ∈ ConstDepthWires I) (α : ℕ → List Bool)
     (hα : PolynomiallyBounded fun n => (α n).length)
     (h : ∀ x, x ∈ L ↔ delimit (α x.length) ++ x ∈ M) :
-    L ∈ ConstDepthWires I := by
-  obtain ⟨d, s, hs, hC⟩ := hM
-  refine ⟨d + 1, fun n => s (2 * (α n).length + 1 + n) + 2, by fun_prop, fun n => ?_⟩
-  let a : Fin (delimit (α n)).length → Bool := fun j => (delimit (α n))[j]
-  obtain ⟨C, hCc, hCd, hCs, hCw⟩ := hC ((delimit (α n)).length + n)
-  obtain ⟨D, hDeval, hDd, hDs, hDw⟩ := Unbounded.exists_comp_sources (I := I) φ C (prependInputs a)
-  refine ⟨D, fun x => ?_, hDd.trans (Nat.add_le_add_right hCd 1), ?_, ?_⟩
-  · rw [hDeval x, hCc (substitute (prependInputs a) x),
-      slice_eq_substitute_prependInputs (fun m => delimit (α m)) h n]
-    rfl
-  · have hCs' : C.size ≤ s (2 * (α n).length + 1 + n) := by simpa only [length_delimit] using hCs
-    beta_reduce; omega
-  · have hCw' : C.totalFanIn ≤ s (2 * (α n).length + 1 + n) := by
-      simpa only [length_delimit] using hCw
-    beta_reduce; omega
+    L ∈ ConstDepthWires I :=
+  ConstDepthWires.of_prefix φ hM (fun n => delimit (α n)) (by
+    have hlen : (fun n => (delimit (α n)).length) = fun n => 2 * (α n).length + 1 :=
+      funext fun n => length_delimit (α n)
+    rw [hlen]
+    fun_prop) h
 
 /-- Logarithmic bound for a polynomially bounded length: if `m ≤ k * (n + 1) ^ k`, then
 `Nat.log 2 m + 1 ≤ (2 * k + 1) * (Nat.log 2 n + 1)`. -/

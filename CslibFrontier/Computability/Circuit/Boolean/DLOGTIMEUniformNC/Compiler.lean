@@ -439,48 +439,6 @@ private theorem getElem?_compileGates (mode : ExtGateMode) (H : ℕ) {n r g loc 
   simp only [compileGates, List.getElem?_map, List.getElem?_range hlt, Option.map_some,
     mul_add_div_right_eq hloc, Nat.mul_add_mod_of_lt hloc]
 
-private theorem csaNodeWire_lt (mode : ExtGateMode) {base r side nodeIdx word bit k : ℕ}
-    (hr : 4 ≤ r) (hside : side < 2) (hbit : bit < wordWidth r)
-    (hnode : nodeIdx < 2 ^ (2 * r) + k) :
-    csaNodeWire mode base r side nodeIdx word bit < stage1Wire mode base r k side bit 0 := by
-  have hW : wordWidth r < 2 ^ r := by have := wordWidth_add_one_lt_two_pow hr; omega
-  have hbit_r : bit < 2 ^ r := lt_trans hbit hW
-  have hfW : falseWire base r < base + stageOffset mode r 1 := by
-    unfold falseWire stageOffset; rw [Nat.one_mul]
-    have := stage0_true_lt mode r; omega
-  unfold csaNodeWire
-  by_cases hlt : nodeIdx < 2 ^ (2 * r)
-  · rw [ite_eq_left hlt]
-    by_cases hwb : word = 0 ∧ bit = 0
-    · rw [ite_eq_left hwb]
-      unfold leafWire stage1Wire stageOffset; rw [Nat.one_mul]
-      have h1 : side * 2 ^ (2 * r) + nodeIdx < 2 ^ (2 * r + 1) := by
-        rw [pow_succ']
-        rcases (by omega : side = 0 ∨ side = 1) with rfl | rfl
-        · simp only [Nat.zero_mul, Nat.zero_add]; omega
-        · simp only [Nat.one_mul]; omega
-      have h2 := stage0_true_lt mode r
-      omega
-    · rw [ite_eq_right hwb]; unfold stage1Wire; omega
-  · rw [ite_eq_right hlt]
-    dsimp only
-    have hk' : nodeIdx - 2 ^ (2 * r) < k := by omega
-    have h1 : (nodeIdx - 2 ^ (2 * r)) * 2 + side + 1 ≤ k * 2 + side := by omega
-    have hm := Nat.mul_le_mul_right (2 ^ r) h1
-    rw [Nat.add_mul, Nat.one_mul] at hm
-    by_cases hw : word = 0
-    · rw [ite_eq_left hw]; unfold stage1Wire
-      have hlt_mul : ((nodeIdx - 2 ^ (2 * r)) * 2 + side) * 2 ^ r + bit <
-          (k * 2 + side) * 2 ^ r + bit := by omega
-      omega
-    · rw [ite_eq_right hw]
-      by_cases hb : bit = 0
-      · rw [ite_eq_left hb]; unfold stage1Wire; omega
-      · rw [ite_eq_right hb]; unfold stage1Wire
-        have hlt_mul : ((nodeIdx - 2 ^ (2 * r)) * 2 + side) * 2 ^ r + (bit - 1) <
-            (k * 2 + side) * 2 ^ r + bit := by omega
-        omega
-
 private theorem stageOffset_le (mode : ExtGateMode) (r : ℕ) {s1 s2 : ℕ} (h12 : s1 ≤ s2) :
     stageOffset mode r s1 ≤ stageOffset mode r s2 :=
   Nat.mul_le_mul_right _ h12
@@ -491,6 +449,121 @@ private theorem stageOffset_mono (mode : ExtGateMode) (r : ℕ) {s1 s2 : ℕ} (h
   have := Nat.mul_le_mul_right (2 ^ stageShift mode r) h12
   rw [Nat.succ_mul] at this
   exact this
+
+private theorem falseWire_lt_stage1 (mode : ExtGateMode) (base r : ℕ) :
+    falseWire base r < base + stageOffset mode r 1 := by
+  unfold falseWire stageOffset
+  rw [Nat.one_mul]
+  have := stage0_true_lt mode r
+  omega
+
+private theorem trueWire_lt_stage1 (mode : ExtGateMode) (base r : ℕ) :
+    trueWire base r < base + stageOffset mode r 1 := by
+  unfold trueWire stageOffset
+  rw [Nat.one_mul]
+  have := stage0_true_lt mode r
+  omega
+
+private theorem falseWire_lt_stage3 (mode : ExtGateMode) (base r step gloc : ℕ) :
+    falseWire base r < stage3Wire mode base r step gloc := by
+  unfold stage3Wire
+  have := falseWire_lt_stage1 mode base r
+  have := stageOffset_le mode r (s1 := 1) (s2 := 3) (by decide)
+  omega
+
+private theorem trueWire_lt_stage3 (mode : ExtGateMode) (base r step gloc : ℕ) :
+    trueWire base r < stage3Wire mode base r step gloc := by
+  unfold stage3Wire
+  have := trueWire_lt_stage1 mode base r
+  have := stageOffset_le mode r (s1 := 1) (s2 := 3) (by decide)
+  omega
+
+private theorem stage2Wire_lt_stage3 (mode : ExtGateMode) {base r b s g' step gloc : ℕ}
+    (hb : b < 2 ^ r) (hs : s < 2) (hg' : g' < 16) :
+    stage2Wire mode base r b s g' < stage3Wire mode base r step gloc := by
+  unfold stage2Wire stage3Wire
+  have := stage2_sub_lt mode r hb hs hg'
+  have := stageOffset_mono mode r (s1 := 2) (s2 := 3) (by decide)
+  omega
+
+private theorem stage3Wire_lt_of_step_lt (mode : ExtGateMode) {base r s1 g1 step gloc : ℕ}
+    (hs1 : s1 < step) (hg1 : g1 < 2 ^ mode.qPad) :
+    stage3Wire mode base r s1 g1 < stage3Wire mode base r step gloc := by
+  unfold stage3Wire
+  have hmul := Nat.mul_le_mul_right (2 ^ mode.qPad) hs1
+  rw [Nat.succ_mul] at hmul
+  omega
+
+private theorem stage1Wire_add (mode : ExtGateMode) (base r k side bit a b : ℕ) :
+    stage1Wire mode base r k side bit a + b = stage1Wire mode base r k side bit (a + b) := by
+  unfold stage1Wire
+  omega
+
+private theorem stage2Wire_add (mode : ExtGateMode) (base r bit side a b : ℕ) :
+    stage2Wire mode base r bit side a + b = stage2Wire mode base r bit side (a + b) := by
+  unfold stage2Wire
+  omega
+
+private theorem stage3Wire_add (mode : ExtGateMode) (base r step a b : ℕ) :
+    stage3Wire mode base r step a + b = stage3Wire mode base r step (a + b) := by
+  unfold stage3Wire
+  omega
+
+private theorem stage3Wire_idx (mode : ExtGateMode) (n r g step gloc : ℕ) :
+    n + (g * blockStride mode r + (stageOffset mode r 3 + (step * 2 ^ mode.qPad + gloc))) =
+      stage3Wire mode (n + g * blockStride mode r) r step gloc := by
+  unfold stage3Wire
+  omega
+
+private theorem stage4Wire_idx (mode : ExtGateMode) (n r g t : ℕ) :
+    n + (g * blockStride mode r + (stageOffset mode r 4 + t)) =
+      stage4Wire mode (n + g * blockStride mode r) r t := by
+  unfold stage4Wire
+  omega
+
+private theorem nat_mod_two_pow_succ_testBit (v m : ℕ) :
+    v % 2 ^ (m + 1) = v % 2 ^ m + (v.testBit m).toNat * 2 ^ m := by
+  rw [Nat.mod_pow_succ, Nat.mul_comm, Nat.testBit_eq_decide_div_mod_eq]
+  rcases Nat.mod_two_eq_zero_or_one (v / 2 ^ m) with h | h <;> simp [h]
+
+private theorem csaNodeWire_lt (mode : ExtGateMode) {base r side nodeIdx word bit k : ℕ}
+    (hr : 4 ≤ r) (hside : side < 2) (hbit : bit < wordWidth r)
+    (hnode : nodeIdx < 2 ^ (2 * r) + k) :
+    csaNodeWire mode base r side nodeIdx word bit < stage1Wire mode base r k side bit 0 := by
+  have hbit_r : bit < 2 ^ r := lt_trans hbit (by have := wordWidth_add_one_lt_two_pow hr; omega)
+  have hfW := falseWire_lt_stage1 mode base r
+  unfold csaNodeWire
+  by_cases hlt : nodeIdx < 2 ^ (2 * r)
+  · rw [ite_eq_left hlt]
+    by_cases hwb : word = 0 ∧ bit = 0
+    · rw [ite_eq_left hwb]
+      unfold leafWire stage1Wire stageOffset
+      rw [Nat.one_mul]
+      have h1 : side * 2 ^ (2 * r) + nodeIdx < 2 ^ (2 * r + 1) := by
+        rw [pow_succ']
+        rcases (by omega : side = 0 ∨ side = 1) with rfl | rfl <;> omega
+      have h2 := stage0_true_lt mode r
+      omega
+    · rw [ite_eq_right hwb]
+      unfold stage1Wire
+      omega
+  · rw [ite_eq_right hlt]
+    dsimp only
+    have h1 : (nodeIdx - 2 ^ (2 * r)) * 2 + side + 1 ≤ k * 2 + side := by omega
+    have hm := Nat.mul_le_mul_right (2 ^ r) h1
+    rw [Nat.add_mul, Nat.one_mul] at hm
+    by_cases hw : word = 0
+    · rw [ite_eq_left hw]
+      unfold stage1Wire
+      omega
+    · rw [ite_eq_right hw]
+      by_cases hb : bit = 0
+      · rw [ite_eq_left hb]
+        unfold stage1Wire
+        omega
+      · rw [ite_eq_right hb]
+        unfold stage1Wire
+        omega
 
 private theorem blockGateAt_wf_0 (mode : ExtGateMode) {n r H g sub : ℕ}
     (hasEdge : ℕ → ℕ → Bool) (kind : ℕ)
@@ -511,8 +584,11 @@ private theorem blockGateAt_wf_0 (mode : ExtGateMode) {n r H g sub : ℕ}
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
         rcases hw with rfl | rfl <;> exact hmw
       · rw [ite_eq_right hside]
-        refine ⟨rfl, fun w hw => by simp only [List.mem_singleton] at hw; subst hw; exact hmw⟩
-    · rw [ite_eq_right hedge]; exact ⟨rfl, fun _ h => by cases h⟩
+        refine ⟨rfl, fun w hw => ?_⟩
+        simp only [List.mem_singleton] at hw
+        exact hw ▸ hmw
+    · rw [ite_eq_right hedge]
+      exact ⟨rfl, fun _ h => by cases h⟩
   · rw [ite_eq_right hsub0]
     by_cases ht1 : sub = 2 ^ (2 * r + 1) + 1 <;>
       (simp only [ht1, ↓reduceIte]; exact ⟨rfl, fun _ h => by cases h⟩)
@@ -524,16 +600,24 @@ private theorem blockGateAt_wf_1 (mode : ExtGateMode) {n r H g sub : ℕ}
       ∀ w ∈ gate.2, w < n + g * blockStride mode r + (stageOffset mode r 1 + sub) := by
   dsimp only [blockGateAt]
   set base := n + g * blockStride mode r
-  have hfW_lt : falseWire base r < base + stageOffset mode r 1 := by
-    unfold falseWire stageOffset; rw [Nat.one_mul]; have := stage0_true_lt mode r; omega
-  set gate := sub % 32; set q0 := sub / 32; set bit := q0 % 2 ^ r
-  set q1 := q0 / 2 ^ r; set side := q1 % 2; set k := q1 / 2
+  have hfW_lt := falseWire_lt_stage1 mode base r
+  set gate := sub % 32
+  set q0 := sub / 32
+  set bit := q0 % 2 ^ r
+  set q1 := q0 / 2 ^ r
+  set side := q1 % 2
+  set k := q1 / 2
   have hsub_eq : sub = ((k * 2 + side) * 2 ^ r + bit) * 32 + gate := by
-    have h1 := (Nat.div_add_mod' sub 32).symm; have h2 := (Nat.div_add_mod' q0 (2 ^ r)).symm
+    have h1 := (Nat.div_add_mod' sub 32).symm
+    have h2 := (Nat.div_add_mod' q0 (2 ^ r)).symm
     have h3 := (Nat.div_add_mod' q1 2).symm
-    dsimp only [gate, q0, bit, q1, side, k] at h1 h2 h3 ⊢; rw [h3] at h2; rw [h2] at h1; exact h1
+    dsimp only [gate, q0, bit, q1, side, k] at h1 h2 h3 ⊢
+    rw [h3] at h2
+    rw [h2] at h1
+    exact h1
   by_cases hcond : k < 2 ^ (2 * r) - 1 ∧ bit < wordWidth r ∧ gate < 30
-  · rw [ite_eq_left hcond]; rcases hcond with ⟨hk, hbit, hgate⟩
+  · rw [ite_eq_left hcond]
+    rcases hcond with ⟨hk, hbit, hgate⟩
     by_cases hfa : gate < 15
     · rw [ite_eq_left hfa, show base + (stageOffset mode r 1 + sub) =
           stage1Wire mode base r k side bit 0 + gate by unfold stage1Wire; rw [hsub_eq]; omega]
@@ -548,7 +632,8 @@ private theorem blockGateAt_wf_1 (mode : ExtGateMode) {n r H g sub : ℕ}
         (by split_ifs <;> (unfold stage1Wire; omega))
         ((csaNodeWire_lt mode hr (k := k) (Nat.mod_lt _ (by decide)) hbit (by omega)).trans
           (by unfold stage1Wire; dsimp only [side]; omega)) (by omega)
-  · rw [ite_eq_right hcond]; exact ⟨rfl, fun _ h => by cases h⟩
+  · rw [ite_eq_right hcond]
+    exact ⟨rfl, fun _ h => by cases h⟩
 
 private theorem blockGateAt_wf_2 (mode : ExtGateMode) {n r H g sub : ℕ}
     (hasEdge : ℕ → ℕ → Bool) (kind : ℕ) (hr : 4 ≤ r) :
@@ -558,31 +643,41 @@ private theorem blockGateAt_wf_2 (mode : ExtGateMode) {n r H g sub : ℕ}
   dsimp only [blockGateAt]
   set base := n + g * blockStride mode r
   have hW_lt : wordWidth r + 1 < 2 ^ r := wordWidth_add_one_lt_two_pow hr
-  have hfW_lt : falseWire base r < base + stageOffset mode r 1 := by
-    unfold falseWire stageOffset; rw [Nat.one_mul]; have := stage0_true_lt mode r; omega
-  set gate := sub % 16; set q0 := sub / 16; set side := q0 % 2; set bit := q0 / 2
+  have hfW_lt := falseWire_lt_stage1 mode base r
+  set gate := sub % 16
+  set q0 := sub / 16
+  set side := q0 % 2
+  set bit := q0 / 2
   have hsub_eq : sub = (bit * 2 + side) * 16 + gate := by
-    have h1 := (Nat.div_add_mod' sub 16).symm; have h2 := (Nat.div_add_mod' q0 2).symm
-    dsimp only [gate, q0, side, bit] at h1 h2 ⊢; rw [h2] at h1; exact h1
+    have h1 := (Nat.div_add_mod' sub 16).symm
+    have h2 := (Nat.div_add_mod' q0 2).symm
+    dsimp only [gate, q0, side, bit] at h1 h2 ⊢
+    rw [h2] at h1
+    exact h1
   by_cases hcond : bit < wordWidth r ∧ gate < 15
-  · rw [ite_eq_left hcond]; rcases hcond with ⟨hbit, hgate⟩
+  · rw [ite_eq_left hcond]
+    rcases hcond with ⟨hbit, hgate⟩
     rw [show base + (stageOffset mode r 2 + sub) = stage2Wire mode base r bit side 0 + gate by
       unfold stage2Wire; rw [hsub_eq]; omega]
     have h1_lt : ∀ {k' side' bit' g' : ℕ}, k' < 2 ^ (2 * r) → side' < 2 → bit' < 2 ^ r →
         g' < 32 → stage1Wire mode base r k' side' bit' g' < stage2Wire mode base r bit side 0 := by
-      intro k' side' bit' g' hk' hs' hb' hg'; unfold stage1Wire stage2Wire
+      intro k' side' bit' g' hk' hs' hb' hg'
+      unfold stage1Wire stage2Wire
       have := stage1_sub_lt mode r hk' hs' hb' hg'
-      have := stageOffset_mono mode r (s1 := 1) (s2 := 2) (by decide); omega
+      have := stageOffset_mono mode r (s1 := 1) (s2 := 2) (by decide)
+      omega
     have hP2 : 2 ≤ 2 ^ (2 * r) := by
       simpa only [pow_one] using Nat.pow_le_pow_right two_pos (show 1 ≤ 2 * r by omega)
     have hst12 := stageOffset_le mode r (s1 := 1) (s2 := 2) (by decide)
     refine fullAdderGate_wf (h1_lt (by omega) (Nat.mod_lt _ (by decide)) (by omega) (by decide))
       ?_ ?_ hgate
     · split_ifs
-      · unfold stage2Wire; omega
+      · unfold stage2Wire
+        omega
       · exact h1_lt (by omega) (Nat.mod_lt _ (by decide)) (by omega) (by decide)
     · split_ifs <;> (unfold stage2Wire; omega)
-  · rw [ite_eq_right hcond]; exact ⟨rfl, fun _ h => by cases h⟩
+  · rw [ite_eq_right hcond]
+    exact ⟨rfl, fun _ h => by cases h⟩
 
 private theorem stage3BodyGate_wf_mod (q' base r step gloc' : ℕ)
     (hr : 4 ≤ r) (hstep : step < wordWidth r) :
@@ -592,82 +687,80 @@ private theorem stage3BodyGate_wf_mod (q' base r step gloc' : ℕ)
   dsimp only [stage3BodyGate]
   set q := q' + 2
   have hW_lt : wordWidth r + 1 < 2 ^ r := wordWidth_add_one_lt_two_pow hr
-  have hfW : falseWire base r < base + stageOffset (.mod q) r 1 := by
-    unfold falseWire stageOffset; rw [Nat.one_mul]; have := stage0_true_lt (.mod q) r; omega
-  have htW : trueWire base r < base + stageOffset (.mod q) r 1 := by
-    unfold trueWire stageOffset; rw [Nat.one_mul]; have := stage0_true_lt (.mod q) r; omega
-  have hf3 : falseWire base r < stage3Wire (.mod q) base r step (gloc' + 7) := by
-    unfold stage3Wire
-    have := stageOffset_le (.mod q) r (s1 := 1) (s2 := 3) (by decide); omega
-  have ht3 : trueWire base r < stage3Wire (.mod q) base r step (gloc' + 7) := by
-    unfold stage3Wire
-    have := stageOffset_le (.mod q) r (s1 := 1) (s2 := 3) (by decide); omega
-  have h2_lt : stage2Wire (.mod q) base r (wordWidth r - 1 - step) 0 9 <
-      stage3Wire (.mod q) base r step (gloc' + 7) := by
-    unfold stage2Wire stage3Wire
-    have := stage2_sub_lt (.mod q) r (bit := wordWidth r - 1 - step) (side := 0) (gate := 9)
-      (by omega) (by decide) (by decide)
-    have := stageOffset_mono (.mod q) r (s1 := 2) (s2 := 3) (by decide)
-    omega
-  have hst3_lt : ∀ {s1 g1 : ℕ}, s1 < step → g1 < 2 ^ (ExtGateMode.mod q).qPad →
-      stage3Wire (.mod q) base r s1 g1 < stage3Wire (.mod q) base r step (gloc' + 7) := by
-    intro s1 g1 hs1 hg1
-    unfold stage3Wire
-    have hmul := Nat.mul_le_mul_right (2 ^ (ExtGateMode.mod q).qPad) hs1
-    rw [Nat.succ_mul] at hmul; omega
+  have h2_lt := stage2Wire_lt_stage3 (.mod q) (base := base) (r := r) (b := wordWidth r - 1 - step)
+    (s := 0) (g' := 9) (step := step) (gloc := gloc' + 7) (by omega) (by decide) (by decide)
   by_cases h7 : gloc' + 7 = 7
   · rw [ite_eq_left h7]
-    exact ⟨rfl, fun w hw => by simp only [List.mem_singleton] at hw; subst hw; exact h2_lt⟩
+    exact ⟨rfl, fun w hw => (List.mem_singleton.mp hw) ▸ h2_lt⟩
   · rw [ite_eq_right h7]
     by_cases hqlt : gloc' + 7 < 8 + 4 * q * q
     · rw [ite_eq_left hqlt]
-      set rem := gloc' + 7 - 8; set su := rem / 4; set c := rem % 4
-      set s := su / q; set u := su % q
+      set rem := gloc' + 7 - 8
+      set su := rem / 4
+      set c := rem % 4
+      set s := su / q
+      set u := su % q
       have hrem_eq : gloc' + 7 = 8 + 4 * su + c := by
-        have := (Nat.div_add_mod rem 4).symm; dsimp only [rem, su, c] at this ⊢; omega
+        have := (Nat.div_add_mod rem 4).symm
+        dsimp only [rem, su, c] at this ⊢
+        omega
       have h4q : 4 * (q * q) = 4 * q * q := by ring
-      have hsu_lt : su < q * q := by dsimp only [su, rem]; omega
-      have hs_lt : s < q := (Nat.div_lt_iff_lt_mul (by omega)).mpr hsu_lt
+      have hsu_lt : su < q * q := by
+        dsimp only [su, rem]
+        omega
       have hu_lt : u < q := Nat.mod_lt _ (by omega)
       have hprev_lt : modPrevWire (.mod q) base r q step u <
           stage3Wire (.mod q) base r step (gloc' + 7) := by
-        unfold modPrevWire; split_ifs
-        · exact ht3
-        · exact hf3
-        · have hmul := Nat.mul_le_mul_right q hu_lt; rw [Nat.succ_mul] at hmul
+        unfold modPrevWire
+        split_ifs
+        · exact trueWire_lt_stage3 (.mod q) base r step (gloc' + 7)
+        · exact falseWire_lt_stage3 (.mod q) base r step (gloc' + 7)
+        · have hmul := Nat.mul_le_mul_right q hu_lt
+          rw [Nat.succ_mul] at hmul
           have hb := ExtGateMode.mod_gloc_bound q
-          exact hst3_lt (by omega) (by omega)
+          exact stage3Wire_lt_of_step_lt (.mod q) (by omega) (by omega)
       match hc : c with
       | 0 =>
         by_cases hm : 2 * u % q = s
-        · rw [ite_eq_left hm]; refine ⟨rfl, fun w hw => ?_⟩
+        · rw [ite_eq_left hm]
+          refine ⟨rfl, fun w hw => ?_⟩
           simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
           rcases hw with rfl | rfl
           · exact hprev_lt
-          · unfold stage3Wire; omega
-        · rw [ite_eq_right hm]; exact ⟨rfl, fun _ h => by cases h⟩
+          · unfold stage3Wire
+            omega
+        · rw [ite_eq_right hm]
+          exact ⟨rfl, fun _ h => by cases h⟩
       | 1 =>
         by_cases hm : (2 * u + 1) % q = s
-        · rw [ite_eq_left hm]; refine ⟨rfl, fun w hw => ?_⟩
+        · rw [ite_eq_left hm]
+          refine ⟨rfl, fun w hw => ?_⟩
           simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
           rcases hw with rfl | rfl
           · exact hprev_lt
           · exact h2_lt
-        · rw [ite_eq_right hm]; exact ⟨rfl, fun _ h => by cases h⟩
+        · rw [ite_eq_right hm]
+          exact ⟨rfl, fun _ h => by cases h⟩
       | 2 =>
-        refine ⟨rfl, fun w hw => by
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-          rcases hw with rfl | rfl <;> (unfold stage3Wire; omega)⟩
+        refine ⟨rfl, fun w hw => ?_⟩
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+        rcases hw with rfl | rfl <;> (unfold stage3Wire; omega)
       | _ + 3 =>
-        have hc3 : c = 3 := by have : c < 4 := Nat.mod_lt _ (by decide); omega
+        have hc3 : c = 3 := by
+          have : c < 4 := Nat.mod_lt _ (by decide)
+          omega
         refine ⟨rfl, fun w hw => ?_⟩
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
         rcases hw with rfl | rfl
         · split_ifs
-          · exact hf3
-          · unfold stage3Wire; have : s * q + u = su := Nat.div_add_mod' su q; omega
-        · unfold stage3Wire; omega
-    · rw [ite_eq_right hqlt]; exact ⟨rfl, fun _ h => by cases h⟩
+          · exact falseWire_lt_stage3 (.mod q) base r step (gloc' + 7)
+          · unfold stage3Wire
+            have : s * q + u = su := Nat.div_add_mod' su q
+            omega
+        · unfold stage3Wire
+          omega
+    · rw [ite_eq_right hqlt]
+      exact ⟨rfl, fun _ h => by cases h⟩
 
 private theorem blockGateAt_wf_3 (mode : ExtGateMode) {n r H g sub : ℕ}
     (hasEdge : ℕ → ℕ → Bool) (kind : ℕ) (hr : 4 ≤ r) :
@@ -677,36 +770,12 @@ private theorem blockGateAt_wf_3 (mode : ExtGateMode) {n r H g sub : ℕ}
   dsimp only [blockGateAt]
   set base := n + g * blockStride mode r
   have hW_lt : wordWidth r + 1 < 2 ^ r := wordWidth_add_one_lt_two_pow hr
-  have hfW : falseWire base r < base + stageOffset mode r 1 := by
-    unfold falseWire stageOffset; rw [Nat.one_mul]; have := stage0_true_lt mode r; omega
-  have htW : trueWire base r < base + stageOffset mode r 1 := by
-    unfold trueWire stageOffset; rw [Nat.one_mul]; have := stage0_true_lt mode r; omega
   set gloc := sub % 2 ^ mode.qPad
   set step := sub / 2 ^ mode.qPad
   have hsub_eq : sub = step * 2 ^ mode.qPad + gloc :=
     (Nat.div_add_mod' sub (2 ^ mode.qPad)).symm
-  have hbase_eq : base + (stageOffset mode r 3 + sub) = stage3Wire mode base r step gloc := by
-    unfold stage3Wire; rw [hsub_eq]; omega
-  rw [hbase_eq]
-  have h2_lt : ∀ {b s g' : ℕ}, b < 2 ^ r → s < 2 → g' < 16 →
-      stage2Wire mode base r b s g' < stage3Wire mode base r step gloc := by
-    intro b s g' hb hs hg'
-    unfold stage2Wire stage3Wire
-    have := stage2_sub_lt mode r hb hs hg'
-    have := stageOffset_mono mode r (s1 := 2) (s2 := 3) (by decide)
-    omega
-  have hf3 : falseWire base r < stage3Wire mode base r step gloc := by
-    unfold stage3Wire
-    have := stageOffset_le mode r (s1 := 1) (s2 := 3) (by decide); omega
-  have ht3 : trueWire base r < stage3Wire mode base r step gloc := by
-    unfold stage3Wire
-    have := stageOffset_le mode r (s1 := 1) (s2 := 3) (by decide); omega
-  have hst3_lt : ∀ {s1 g1 : ℕ}, s1 < step → g1 < 2 ^ mode.qPad →
-      stage3Wire mode base r s1 g1 < stage3Wire mode base r step gloc := by
-    intro s1 g1 hs1 hg1
-    unfold stage3Wire
-    have hmul := Nat.mul_le_mul_right (2 ^ mode.qPad) hs1
-    rw [Nat.succ_mul] at hmul; omega
+  rw [show base + (stageOffset mode r 3 + sub) = stage3Wire mode base r step gloc by
+    unfold stage3Wire; rw [hsub_eq]; omega]
   have hq4 : 16 ≤ 2 ^ mode.qPad := by
     simpa using Nat.pow_le_pow_right two_pos mode.qPad_ge_four
   unfold stage3Gate
@@ -717,28 +786,31 @@ private theorem blockGateAt_wf_3 (mode : ExtGateMode) {n r H g sub : ℕ}
       refine ⟨rfl, fun w hw => ?_⟩
       simp only [stage3BodyGate, List.mem_cons, List.not_mem_nil, or_false] at hw
       rcases hw with rfl | rfl
-      · exact h2_lt (by omega) (by decide) (by decide)
+      · exact stage2Wire_lt_stage3 mode (by omega) (by decide) (by decide)
       · split_ifs with h0
-        · exact hf3
-        · exact hst3_lt (Nat.sub_lt (Nat.pos_of_ne_zero h0) one_pos) (by omega)
+        · exact falseWire_lt_stage3 mode base r step _
+        · exact stage3Wire_lt_of_step_lt mode (Nat.sub_lt (Nat.pos_of_ne_zero h0) one_pos)
+            (by omega)
     | 2 =>
-      refine ⟨rfl, fun w hw => ?_⟩
-      simp only [stage3BodyGate, List.mem_singleton] at hw; subst hw
-      exact h2_lt (by omega) (by decide) (by decide)
+      exact ⟨rfl, fun w hw =>
+        (List.mem_singleton.mp hw) ▸ stage2Wire_lt_stage3 mode (by omega) (by decide) (by decide)⟩
     | 3 | 4 =>
       refine ⟨rfl, fun w hw => ?_⟩
       simp only [stage3BodyGate, List.mem_cons, List.not_mem_nil, or_false] at hw
       rcases hw with rfl | rfl
-      · exact h2_lt (by omega) (by decide) (by decide)
-      · unfold stage3Wire; omega
+      · exact stage2Wire_lt_stage3 mode (by omega) (by decide) (by decide)
+      · unfold stage3Wire
+        omega
     | 5 =>
       refine ⟨rfl, fun w hw => ?_⟩
       simp only [stage3BodyGate, List.mem_cons, List.not_mem_nil, or_false] at hw
       rcases hw with rfl | rfl
-      · unfold stage3Wire; omega
+      · unfold stage3Wire
+        omega
       · split_ifs with h0
-        · exact ht3
-        · exact hst3_lt (Nat.sub_lt (Nat.pos_of_ne_zero h0) one_pos) (by omega)
+        · exact trueWire_lt_stage3 mode base r step 5
+        · exact stage3Wire_lt_of_step_lt mode (Nat.sub_lt (Nat.pos_of_ne_zero h0) one_pos)
+            (by omega)
     | 6 =>
       refine ⟨rfl, fun w hw => ?_⟩
       simp only [stage3BodyGate, List.mem_cons, List.not_mem_nil, or_false] at hw
@@ -753,37 +825,42 @@ private theorem blockGateAt_wf_3 (mode : ExtGateMode) {n r H g sub : ℕ}
       have hWpos : 1 ≤ wordWidth r := by unfold wordWidth; omega
       match gloc with
       | 0 | 1 =>
-        refine ⟨rfl, fun w hw => ?_⟩
-        simp only [stage3RowWGate, List.mem_singleton] at hw; subst hw
-        exact hst3_lt (by omega) (by omega)
+        exact ⟨rfl, fun w hw =>
+          (List.mem_singleton.mp hw) ▸ stage3Wire_lt_of_step_lt mode (by omega) (by omega)⟩
       | 2 =>
         match mode with
-        | .maj | .mod 0 =>
+        | .maj =>
           refine ⟨rfl, fun w hw => ?_⟩
           simp only [stage3RowWGate, List.mem_cons, List.not_mem_nil, or_false] at hw
-          rcases hw with rfl | rfl <;> exact hst3_lt (by omega) (by omega)
+          rcases hw with rfl | rfl <;> exact stage3Wire_lt_of_step_lt .maj (by omega) (by decide)
+        | .mod 0 =>
+          refine ⟨rfl, fun w hw => ?_⟩
+          simp only [stage3RowWGate, List.mem_cons, List.not_mem_nil, or_false] at hw
+          rcases hw with rfl | rfl <;>
+            exact stage3Wire_lt_of_step_lt (.mod 0) (by omega) (by decide)
         | .mod 1 => exact ⟨rfl, fun _ h => by cases h⟩
         | .mod (q' + 2) =>
           refine ⟨rfl, fun w hw => ?_⟩
-          simp only [stage3RowWGate, List.mem_singleton] at hw; subst hw
+          rw [List.mem_singleton.mp hw]
           have hb := ExtGateMode.mod_gloc_bound (q' + 2)
           have h4q : 4 * (q' + 2) ≤ 4 * (q' + 2) * (q' + 2) := by
-            rw [Nat.mul_assoc]; exact Nat.mul_le_mul_left 4 (Nat.le_mul_self _)
-          exact hst3_lt (by omega) (by unfold modOutGloc; omega)
+            rw [Nat.mul_assoc]
+            exact Nat.mul_le_mul_left 4 (Nat.le_mul_self _)
+          exact stage3Wire_lt_of_step_lt (.mod (q' + 2)) (by omega) (by unfold modOutGloc; omega)
       | 3 =>
         refine ⟨rfl, fun w hw => ?_⟩
         simp only [stage3RowWGate, List.mem_cons, List.not_mem_nil, or_false] at hw
         rcases hw with rfl | rfl <;> (
           match kind with
-          | 0 => change stage3Wire mode base r (wordWidth r) 0 < _
-                 rw [hstepW]; unfold stage3Wire; omega
-          | 1 => change stage3Wire mode base r (wordWidth r) 1 < _
-                 rw [hstepW]; unfold stage3Wire; omega
-          | 2 => exact hst3_lt (by omega) (by omega)
-          | _ + 3 => change stage3Wire mode base r (wordWidth r) 2 < _
-                     rw [hstepW]; unfold stage3Wire; omega)
+          | 0 | 1 | _ + 3 =>
+            change stage3Wire mode base r (wordWidth r) _ < _
+            rw [hstepW]
+            unfold stage3Wire
+            omega
+          | 2 => exact stage3Wire_lt_of_step_lt mode (by omega) (by omega))
       | _ + 4 => exact ⟨rfl, fun _ h => by cases h⟩
-    · rw [ite_eq_right hstepW]; exact ⟨rfl, fun _ h => by cases h⟩
+    · rw [ite_eq_right hstepW]
+      exact ⟨rfl, fun _ h => by cases h⟩
 
 private theorem blockGateAt_wf_4 (mode : ExtGateMode) {n r H g sub : ℕ}
     (hasEdge : ℕ → ℕ → Bool) (kind : ℕ) (hr : 4 ≤ r) :
@@ -1136,6 +1213,46 @@ private theorem getElem?_compiled_stage2_fa (mode : ExtGateMode) {n r H g side k
     unfold stage2Wire base; omega
   rw [hidx]; exact hget
 
+private theorem getElem?_compiled_stage0_leaf (mode : ExtGateMode) {n r H g side j v : ℕ}
+    (C : Circuit Unbounded.extSignature n 1) (hg : g < 2 ^ r)
+    (hside : side < 2) (hj : j < 2 ^ r) (hv : v < 2 ^ r) :
+    (compileGates mode n r H C)[g * blockStride mode r +
+        (side * 2 ^ (2 * r) + (j * 2 ^ r + v))]? =
+      some (if sourceHasEdge C g j v then
+          if side = 0 then (.and, [mapWire mode n r H v, mapWire mode n r H v])
+          else (.not, [mapWire mode n r H v])
+        else (.const false, [])) := by
+  have hidx : j * 2 ^ r + v < 2 ^ (2 * r) := by
+    have h1 := Nat.mul_le_mul_right (2 ^ r) hj
+    rw [Nat.succ_mul, ← Nat.pow_add, show r + r = 2 * r by omega] at h1
+    omega
+  have hloc : side * 2 ^ (2 * r) + (j * 2 ^ r + v) < blockStride mode r := by
+    have hsub : side * 2 ^ (2 * r) + (j * 2 ^ r + v) < 2 ^ stageShift mode r := by
+      have hst0 := stage0_true_lt mode r
+      have h2p : side * 2 ^ (2 * r) + (j * 2 ^ r + v) < 2 ^ (2 * r + 1) := by
+        rw [pow_succ']
+        rcases (by omega : side = 0 ∨ side = 1) with rfl | rfl <;> omega
+      omega
+    simpa [stageOffset] using stageOffset_add_lt_blockStride mode (r := r) (st := 0)
+      (by decide) hsub
+  have hget := getElem?_compileGates mode H C hg hloc
+  rwa [blockGate_stage0_leaf mode n r H g side j v _ _ hside hj hv] at hget
+
+private theorem revHeapNode_step_spec {r lvl q : ℕ}
+    (hlvl : lvl + 1 ≤ 2 * r) (hq : q < 2 ^ (2 * r - (lvl + 1))) :
+    let node := revHeapNode (2 * r) (lvl + 1) q
+    let k := node - 2 ^ (2 * r)
+    2 ^ (2 * r) ≤ node ∧ k < 2 ^ (2 * r) - 1 ∧
+      2 * k = revHeapNode (2 * r) lvl (2 * q) ∧
+      2 * k + 1 = revHeapNode (2 * r) lvl (2 * q + 1) ∧
+      2 * q + 1 < 2 ^ (2 * r - lvl) := by
+  refine ⟨revHeapNode_succ_ge hlvl, revHeapNode_succ_sub_lt hlvl hq,
+    two_mul_revHeapNode_succ_sub hlvl, ?_, ?_⟩
+  · rw [two_mul_revHeapNode_succ_sub hlvl, revHeapNode_add_one]
+  · have he : 2 * r - lvl = 2 * r - (lvl + 1) + 1 := by omega
+    rw [he, pow_succ']
+    omega
+
 private theorem eval_block_stage1_csa (mode : ExtGateMode) {n r H g : ℕ}
     (C : Circuit Unbounded.extSignature n 1) (hr : 4 ≤ r) (hH : H < 2 ^ stageShift mode r)
     (hg : g < 2 ^ r) {x : List Bool} (hx : x.length = n) (side : ℕ) (hside : side < 2) :
@@ -1149,13 +1266,11 @@ private theorem eval_block_stage1_csa (mode : ExtGateMode) {n r H g : ℕ}
       csaWordVal mode tr base r side rootNode 1) % 2 ^ W =
       (∑ idx ∈ Finset.range P, (tr.getD (leafWire base r side idx) false).toNat) % 2 ^ W := by
   intro gs tr base P W rootNode
-  have hwfD : Program.IsCodeFrom signature x.length 0 gs := by
-    rw [hx]; exact isCodeFrom_compileGates mode C hr hH
+  have hwfD : Program.IsCodeFrom signature x.length 0 gs :=
+    hx ▸ isCodeFrom_compileGates mode C hr hH
   have hfalse : tr.getD (falseWire base r) false = false :=
     eval_compiled_falseWire mode C hr hH hg hx
   have hW_pos : 1 ≤ W := by unfold W wordWidth; omega
-  have hW_lt : W < 2 ^ r := by have := wordWidth_add_one_lt_two_pow hr; omega
-  have hL_pos : 1 ≤ 2 * r := by omega
   have htree : ∀ lvl ≤ 2 * r, ∀ q < 2 ^ (2 * r - lvl),
       (csaWordVal mode tr base r side (revHeapNode (2 * r) lvl q) 0 +
         csaWordVal mode tr base r side (revHeapNode (2 * r) lvl q) 1) % 2 ^ W =
@@ -1180,12 +1295,8 @@ private theorem eval_block_stage1_csa (mode : ExtGateMode) {n r H g : ℕ}
     | succ lvl ih =>
       intro q hq
       set node := revHeapNode (2 * r) (lvl + 1) q
-      have hge : 2 ^ (2 * r) ≤ node := revHeapNode_succ_ge hlvl
       set k := node - 2 ^ (2 * r)
-      have hk_lt : k < 2 ^ (2 * r) - 1 := revHeapNode_succ_sub_lt hlvl hq
-      have h2k : 2 * k = revHeapNode (2 * r) lvl (2 * q) := two_mul_revHeapNode_succ_sub hlvl
-      have h2k1 : 2 * k + 1 = revHeapNode (2 * r) lvl (2 * q + 1) := by
-        rw [h2k, revHeapNode_add_one]
+      obtain ⟨hge, hk_lt, h2k, h2k1, hq2⟩ := revHeapNode_step_spec hlvl hq
       have hsum_eq : (csaWordVal mode tr base r side node 0 +
           csaWordVal mode tr base r side node 1) % 2 ^ W =
           ((csaWordVal mode tr base r side (2 * k) 0 + csaWordVal mode tr base r side (2 * k) 1) +
@@ -1200,43 +1311,37 @@ private theorem eval_block_stage1_csa (mode : ExtGateMode) {n r H g : ℕ}
         · have hfa := eval_fullAdderGate hwfD hx (baseA := stage1Wire mode base r k side b 0)
             (by unfold stage1Wire base; omega)
             (getElem?_compiled_stage1_fa0 mode C hr hg hk_lt hside hb)
-          rw [show stage1Wire mode base r k side b 0 + 9 = stage1Wire mode base r k side b 9
-              by unfold stage1Wire; omega,
-            show stage1Wire mode base r k side b 0 + 14 = stage1Wire mode base r k side b 14
-              by unfold stage1Wire; omega] at hfa
-          exact hfa
+          simpa only [stage1Wire_add, Nat.zero_add] using hfa
         · have hfa := eval_fullAdderGate hwfD hx (baseA := stage1Wire mode base r k side b 15)
             (by unfold stage1Wire base; omega)
             (getElem?_compiled_stage1_fa1 mode C hr hg hk_lt hside hb)
-          have hc1_eq : (evalCode interpretation false x gs).getD
-              (if b = 0 then falseWire (n + g * blockStride mode r) r
-               else stage1Wire mode (n + g * blockStride mode r) r k side (b - 1) 14) false =
+          rw [stage1Wire_add, stage1Wire_add] at hfa
+          dsimp only [base, tr] at hfa ⊢
+          have hc1_eq : tr.getD (if b = 0 then falseWire base r
+              else stage1Wire mode base r k side (b - 1) 14) false =
               if b = 0 then false
               else tr.getD (stage1Wire mode base r k side (b - 1) 14) false := by
-            split_ifs with hb0 <;> [exact hfalse; rfl]
-          rw [show stage1Wire mode base r k side b 15 + 9 = stage1Wire mode base r k side b 24
-              by unfold stage1Wire; omega,
-            show stage1Wire mode base r k side b 15 + 14 = stage1Wire mode base r k side b 29
-              by unfold stage1Wire; omega] at hfa
-          dsimp only [base, tr] at hfa ⊢
-          rw [hc1_eq] at hfa; exact hfa
-        · simp only [csaNodeWire, Nat.not_lt.mpr hge, ↓reduceIte, k]
-        · dsimp only [csaNodeWire]
-          rw [ite_eq_right (Nat.not_lt.mpr hge), ite_eq_right one_ne_zero]
-          split_ifs with hb0 <;> [exact hfalse; rfl]
-      have hq2 : 2 * q + 1 < 2 ^ (2 * r - lvl) := by
-        have he : 2 * r - lvl = 2 * r - (lvl + 1) + 1 := by omega
-        rw [he, pow_succ']; omega
+            split_ifs
+            · exact hfalse
+            · rfl
+          rwa [hc1_eq] at hfa
+        · have hge' : ¬ node < 2 ^ (2 * r) := Nat.not_lt.mpr hge
+          simp only [csaNodeWire, hge', ↓reduceIte, k]
+        · have hge' : ¬ node < 2 ^ (2 * r) := Nat.not_lt.mpr hge
+          dsimp only [csaNodeWire]
+          rw [ite_eq_right hge', ite_eq_right one_ne_zero]
+          split_ifs
+          · exact hfalse
+          · rfl
       rw [hsum_eq, Nat.add_mod, h2k1, h2k, ih (by omega) (2 * q) (by omega),
-        ih (by omega) (2 * q + 1) hq2, ← Nat.add_mod]
-      have hlo : q * 2 ^ (lvl + 1) = 2 * q * 2 ^ lvl := by rw [pow_succ']; ring
-      have hhi : (q + 1) * 2 ^ (lvl + 1) = (2 * q + 1 + 1) * 2 ^ lvl := by rw [pow_succ']; ring
-      have hmid1 : 2 * q * 2 ^ lvl ≤ (2 * q + 1) * 2 ^ lvl := Nat.mul_le_mul_right _ (by omega)
-      have hmid2 : (2 * q + 1) * 2 ^ lvl ≤ (2 * q + 1 + 1) * 2 ^ lvl :=
-        Nat.mul_le_mul_right _ (by omega)
-      rw [hlo, hhi, Finset.sum_Ico_consecutive _ hmid1 hmid2]
+        ih (by omega) (2 * q + 1) hq2, ← Nat.add_mod,
+        show q * 2 ^ (lvl + 1) = 2 * q * 2 ^ lvl by rw [pow_succ']; ring,
+        show (q + 1) * 2 ^ (lvl + 1) = (2 * q + 1 + 1) * 2 ^ lvl by rw [pow_succ']; ring,
+        Finset.sum_Ico_consecutive _ (Nat.mul_le_mul_right _ (by omega))
+          (Nat.mul_le_mul_right _ (by omega))]
   have htop := htree (2 * r) le_rfl 0 (by simp only [Nat.sub_self, pow_zero, Nat.one_pos])
-  rw [revHeapNode_top hL_pos, Nat.zero_mul, Nat.zero_add, one_mul, Nat.Ico_zero_eq_range] at htop
+  rw [revHeapNode_top (by omega), Nat.zero_mul, Nat.zero_add, one_mul,
+    Nat.Ico_zero_eq_range] at htop
   exact htop
 
 private theorem eval_block_stage2_ripple (mode : ExtGateMode) {n r H g : ℕ}
@@ -1251,30 +1356,29 @@ private theorem eval_block_stage2_ripple (mode : ExtGateMode) {n r H g : ℕ}
     (BitString.equivFin W sumBits : ℕ) =
       ∑ idx ∈ Finset.range P, (tr.getD (leafWire base r side idx) false).toNat := by
   intro gs tr base P W sumBits
-  have hwfD : Program.IsCodeFrom signature x.length 0 gs := by
-    rw [hx]; exact isCodeFrom_compileGates mode C hr hH
+  have hwfD : Program.IsCodeFrom signature x.length 0 gs :=
+    hx ▸ isCodeFrom_compileGates mode C hr hH
   have hfalse : tr.getD (falseWire base r) false = false :=
     eval_compiled_falseWire mode C hr hH hg hx
-  have hW_lt : W < 2 ^ r := by have := wordWidth_add_one_lt_two_pow hr; omega
   set rootK := 2 ^ (2 * r) - 2
   set rootNode := 2 ^ (2 * r) + (2 ^ (2 * r) - 2)
-  have hP2 : 2 ≤ 2 ^ (2 * r) := by
-    simpa only [pow_one] using Nat.pow_le_pow_right two_pos (show 1 ≤ 2 * r by omega)
   let A : BitString W := fun b => tr.getD (stage1Wire mode base r rootK side b.val 24) false
   let B : BitString W := fun b =>
     if b.val = 0 then false else tr.getD (stage1Wire mode base r rootK side (b.val - 1) 29) false
   have hA_eq : (BitString.equivFin W A : ℕ) = csaWordVal mode tr base r side rootNode 0 := by
     unfold csaWordVal
-    congr 2; funext b
+    congr 2
+    funext b
     simp only [csaNodeWire, show ¬ rootNode < 2 ^ (2 * r) by omega, ↓reduceIte, A, rootNode,
       Nat.add_sub_cancel_left, rootK]
   have hB_eq : (BitString.equivFin W B : ℕ) = csaWordVal mode tr base r side rootNode 1 := by
     unfold csaWordVal
-    congr 2; funext b
+    congr 2
+    funext b
     dsimp only [csaNodeWire, B]
     rw [ite_eq_right (show ¬ rootNode < 2 ^ (2 * r) by omega), ite_eq_right one_ne_zero]
     simp only [rootNode, Nat.add_sub_cancel_left, rootK]
-    split_ifs with hb0
+    split_ifs
     · exact hfalse.symm
     · rfl
   have hrip : ∀ k ≤ W,
@@ -1290,57 +1394,41 @@ private theorem eval_block_stage2_ripple (mode : ExtGateMode) {n r H g : ℕ}
       have hfa := eval_fullAdderGate hwfD hx (baseA := stage2Wire mode base r k side 0)
         (by unfold stage2Wire base; omega)
         (getElem?_compiled_stage2_fa mode C hr hg hside hk_lt)
-      rw [show stage2Wire mode base r k side 0 + 9 = stage2Wire mode base r k side 9
-          by unfold stage2Wire; omega,
-        show stage2Wire mode base r k side 0 + 14 = stage2Wire mode base r k side 14
-          by unfold stage2Wire; omega] at hfa
+      rw [stage2Wire_add, stage2Wire_add, Nat.zero_add, Nat.zero_add] at hfa
       have hb_eq : tr.getD (if k = 0 then falseWire base r
           else stage1Wire mode base r rootK side (k - 1) 29) false = B ⟨k, hk_lt⟩ := by
-        dsimp only [B]; split_ifs with hk0
+        dsimp only [B]
+        split_ifs
         · exact hfalse
         · rfl
+      set cin := if k = 0 then false else tr.getD (stage2Wire mode base r (k - 1) side 14) false
       have hc_eq : tr.getD (if k = 0 then falseWire base r
-          else stage2Wire mode base r (k - 1) side 14) false =
-          if k = 0 then false else tr.getD (stage2Wire mode base r (k - 1) side 14) false := by
-        split_ifs with hk0
+          else stage2Wire mode base r (k - 1) side 14) false = cin := by
+        dsimp only [cin]
+        split_ifs
         · exact hfalse
         · rfl
-      have hsum_k : (BitString.equivFin W sumBits : ℕ).testBit k =
-          ((A ⟨k, hk_lt⟩ ^^ B ⟨k, hk_lt⟩) ^^
-            (if k = 0 then false else tr.getD (stage2Wire mode base r (k - 1) side 14) false)) := by
-        rw [BitString.testBit_equivFin sumBits ⟨k, hk_lt⟩]
-        have h1 : sumBits ⟨k, hk_lt⟩ = tr.getD (stage2Wire mode base r k side 9) false := rfl
-        rw [h1, hfa.1, hb_eq, hc_eq]
-      have hcar_k : tr.getD (stage2Wire mode base r k side 14) false =
-          maj3 (A ⟨k, hk_lt⟩) (B ⟨k, hk_lt⟩)
-            (if k = 0 then false else tr.getD (stage2Wire mode base r (k - 1) side 14) false) := by
-        have h2 := hfa.2; rwa [hb_eq, hc_eq] at h2
+      have hprev := ih (by omega)
+      have hcin : (if k = 0 then 0 else
+          (tr.getD (stage2Wire mode base r (k - 1) side 14) false).toNat) = cin.toNat := by
+        dsimp only [cin]
+        split_ifs <;> rfl
+      rw [hcin] at hprev
       have hbit_add : ∀ x y z : Bool,
           ((x ^^ y) ^^ z).toNat + 2 * (maj3 x y z).toNat = x.toNat + y.toNat + z.toNat := by
         decide
-      have hmod (v m : ℕ) : v % 2 ^ (m + 1) = v % 2 ^ m + (v.testBit m).toNat * 2 ^ m := by
-        rw [Nat.mod_pow_succ, Nat.mul_comm, Nat.testBit_eq_decide_div_mod_eq]
-        rcases Nat.mod_two_eq_zero_or_one (v / 2 ^ m) with h | h <;> simp [h]
-      have hprev := ih (by omega)
-      rw [hmod _ k, hmod _ k, hmod _ k,
-        BitString.testBit_equivFin A ⟨k, hk_lt⟩, BitString.testBit_equivFin B ⟨k, hk_lt⟩, hsum_k,
-        ite_eq_right (Nat.succ_ne_zero k), Nat.add_sub_cancel, hcar_k, pow_succ']
-      set cin := if k = 0 then false else tr.getD (stage2Wire mode base r (k - 1) side 14) false
-      have hcin : (if k = 0 then 0 else
-          (tr.getD (stage2Wire mode base r (k - 1) side 14) false).toNat) = cin.toNat := by
-        dsimp only [cin]; split_ifs <;> rfl
-      rw [hcin] at hprev
-      have hba := hbit_add (A ⟨k, hk_lt⟩) (B ⟨k, hk_lt⟩) cin
-      have hmul : (((A ⟨k, hk_lt⟩ ^^ B ⟨k, hk_lt⟩) ^^ cin).toNat +
-          2 * (maj3 (A ⟨k, hk_lt⟩) (B ⟨k, hk_lt⟩) cin).toNat) * 2 ^ k =
-          ((A ⟨k, hk_lt⟩).toNat + (B ⟨k, hk_lt⟩).toNat + cin.toNat) * 2 ^ k :=
-        congrArg (· * 2 ^ k) hba
+      have hmul := congrArg (· * 2 ^ k) (hbit_add (A ⟨k, hk_lt⟩) (B ⟨k, hk_lt⟩) cin)
+      rw [nat_mod_two_pow_succ_testBit _ k, nat_mod_two_pow_succ_testBit _ k,
+        nat_mod_two_pow_succ_testBit _ k, BitString.testBit_equivFin sumBits ⟨k, hk_lt⟩,
+        BitString.testBit_equivFin A ⟨k, hk_lt⟩, BitString.testBit_equivFin B ⟨k, hk_lt⟩,
+        show sumBits ⟨k, hk_lt⟩ = tr.getD (stage2Wire mode base r k side 9) false from rfl,
+        hfa.1, ite_eq_right (Nat.succ_ne_zero k), Nat.add_sub_cancel, hfa.2, hb_eq, hc_eq,
+        pow_succ']
       linarith
   have hfin := hrip W le_rfl
-  have hltS : (BitString.equivFin W sumBits : ℕ) < 2 ^ W := (BitString.equivFin W sumBits).isLt
-  have hltA : (BitString.equivFin W A : ℕ) < 2 ^ W := (BitString.equivFin W A).isLt
-  have hltB : (BitString.equivFin W B : ℕ) < 2 ^ W := (BitString.equivFin W B).isLt
-  rw [Nat.mod_eq_of_lt hltS, Nat.mod_eq_of_lt hltA, Nat.mod_eq_of_lt hltB] at hfin
+  have hltS := (BitString.equivFin W sumBits).isLt
+  rw [Nat.mod_eq_of_lt hltS, Nat.mod_eq_of_lt (BitString.equivFin W A).isLt,
+    Nat.mod_eq_of_lt (BitString.equivFin W B).isLt] at hfin
   have hmod_sum : (BitString.equivFin W sumBits : ℕ) % 2 ^ W =
       ((BitString.equivFin W A : ℕ) + (BitString.equivFin W B : ℕ)) % 2 ^ W := by
     rw [← hfin, Nat.add_mul_mod_self_right]
@@ -1348,12 +1436,13 @@ private theorem eval_block_stage2_ripple (mode : ExtGateMode) {n r H g : ℕ}
     eval_block_stage1_csa mode C hr hH hg hx side hside] at hmod_sum
   have hsum_lt : (∑ idx ∈ Finset.range P, (tr.getD (leafWire base r side idx) false).toNat) <
       2 ^ W := by
-    have hle : (∑ idx ∈ Finset.range P, (tr.getD (leafWire base r side idx) false).toNat) ≤
-        ∑ _idx ∈ Finset.range P, 1 :=
-      Finset.sum_le_sum fun _ _ => Bool.toNat_le _
-    simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one] at hle
+    have hle : (∑ idx ∈ Finset.range P, (tr.getD (leafWire base r side idx) false).toNat) ≤ P :=
+      (Finset.sum_le_sum fun _ _ => Bool.toNat_le _).trans_eq (by simp)
     have hPW : P < 2 ^ W := by
-      unfold P W wordWidth; rw [pow_succ']; have := Nat.two_pow_pos (2 * r); omega
+      unfold P W wordWidth
+      rw [pow_succ']
+      have := Nat.two_pow_pos (2 * r)
+      omega
     omega
   rwa [Nat.mod_eq_of_lt hsum_lt] at hmod_sum
 
@@ -1372,37 +1461,33 @@ private theorem eval_block_stage0_counts (mode : ExtGateMode) {n r H g : ℕ}
       (Finset.univ.filter fun a : Fin line.op.arity =>
         tr.getD (mapWire mode n r H (line.wires a).toNat) false = false).card := by
   intro gs tr base line
-  have hwfD : Program.IsCodeFrom signature x.length 0 gs := by
-    rw [hx]; exact isCodeFrom_compileGates mode C hr hH
+  have hwfD : Program.IsCodeFrom signature x.length 0 gs :=
+    hx ▸ isCodeFrom_compileGates mode C hr hH
   have hg_lt : g < 2 ^ r := by omega
   have har : line.op.arity < 2 ^ r := by
-    have h1 := Program.fanInAtMost_iff.mp hC_fi ⟨g, hg⟩
-    have h2 : 1 ≤ 2 ^ r := Nat.one_le_two_pow
-    change line.op.arity ≤ 2 ^ r - 1 at h1
+    have h1 : line.op.arity ≤ 2 ^ r - 1 := Program.fanInAtMost_iff.mp hC_fi ⟨g, hg⟩
+    have := Nat.one_le_two_pow (n := r)
     omega
-  have hbij : ∀ (f : ℕ → ℕ),
+  have hbij (f : ℕ → ℕ) :
       ∑ idx ∈ Finset.range (2 ^ (2 * r)), f idx =
         ∑ j ∈ Finset.range (2 ^ r), ∑ v ∈ Finset.range (2 ^ r), f (j * 2 ^ r + v) := by
-    intro f
     rw [← Finset.sum_product']
     refine Finset.sum_bij (fun idx _ => (idx / 2 ^ r, idx % 2 ^ r)) ?_ ?_ ?_ ?_
     · intro idx hidx
-      rw [Finset.mem_range] at hidx
       rw [Finset.mem_product, Finset.mem_range, Finset.mem_range]
       refine ⟨(Nat.div_lt_iff_lt_mul (Nat.two_pow_pos r)).mpr ?_, Nat.mod_lt _ (Nat.two_pow_pos r)⟩
-      rwa [← Nat.pow_add, show r + r = 2 * r by omega]
+      rw [← Nat.pow_add, show r + r = 2 * r by omega]
+      exact Finset.mem_range.mp hidx
     · intro a _ b _ hab
-      simp only [Prod.mk.injEq] at hab
-      have ha := (Nat.div_add_mod' a (2 ^ r)).symm
-      have hb := (Nat.div_add_mod' b (2 ^ r)).symm
-      rw [ha, hb, hab.1, hab.2]
+      rw [Prod.mk.injEq] at hab
+      rw [← Nat.div_add_mod' a (2 ^ r), ← Nat.div_add_mod' b (2 ^ r), hab.1, hab.2]
     · intro p hp
       rw [Finset.mem_product, Finset.mem_range, Finset.mem_range] at hp
-      refine ⟨p.1 * 2 ^ r + p.2, Finset.mem_range.mpr ?_, ?_⟩
-      · have h1 := Nat.mul_le_mul_right (2 ^ r) hp.1
-        rw [Nat.succ_mul, ← Nat.pow_add, show r + r = 2 * r by omega] at h1
-        omega
-      · exact Prod.ext (mul_add_div_right_eq hp.2) (Nat.mul_add_mod_of_lt hp.2)
+      refine ⟨p.1 * 2 ^ r + p.2, Finset.mem_range.mpr ?_,
+        Prod.ext (mul_add_div_right_eq hp.2) (Nat.mul_add_mod_of_lt hp.2)⟩
+      have h1 := Nat.mul_le_mul_right (2 ^ r) hp.1
+      rw [Nat.succ_mul, ← Nat.pow_add, show r + r = 2 * r by omega] at h1
+      omega
     · intro idx _
       rw [Nat.div_add_mod' idx (2 ^ r)]
   have hleaf_val (side j v : ℕ) (hside : side < 2) (hj : j < 2 ^ r) (hv : v < 2 ^ r) :
@@ -1411,35 +1496,18 @@ private theorem eval_block_stage0_counts (mode : ExtGateMode) {n r H g : ℕ}
           if side = 0 then tr.getD (mapWire mode n r H v) false
           else !tr.getD (mapWire mode n r H v) false
         else false := by
-    have hidx : j * 2 ^ r + v < 2 ^ (2 * r) := by
-      have h1 := Nat.mul_le_mul_right (2 ^ r) hj
-      rw [Nat.succ_mul, ← Nat.pow_add, show r + r = 2 * r by omega] at h1
-      omega
-    have hloc_lt : side * 2 ^ (2 * r) + (j * 2 ^ r + v) < blockStride mode r := by
-      have hsub : side * 2 ^ (2 * r) + (j * 2 ^ r + v) < 2 ^ stageShift mode r := by
-        have hst0 := stage0_true_lt mode r
-        have h2p : side * 2 ^ (2 * r) + (j * 2 ^ r + v) < 2 ^ (2 * r + 1) := by
-          rw [pow_succ']
-          rcases (by omega : side = 0 ∨ side = 1) with rfl | rfl <;> omega
-        omega
-      simpa [stageOffset] using stageOffset_add_lt_blockStride mode (r := r) (st := 0)
-        (by decide) hsub
-    have hget := getElem?_compileGates mode H C hg_lt hloc_lt
-    rw [blockGate_stage0_leaf mode n r H g side j v _ _ hside hj hv] at hget
+    have hget := getElem?_compiled_stage0_leaf mode (H := H) C hg_lt hside hj hv
     have hwire : n + (g * blockStride mode r + (side * 2 ^ (2 * r) + (j * 2 ^ r + v))) =
         leafWire base r side (j * 2 ^ r + v) := by unfold leafWire base; omega
     by_cases he : sourceHasEdge C g j v = true
     · rw [ite_eq_left he] at hget ⊢
       by_cases hs0 : side = 0
       · rw [ite_eq_left hs0] at hget ⊢
-        have h := getD_evalCode_and hwfD hx hget
-        rw [hwire, Bool.and_self] at h; exact h
+        simpa only [hwire, Bool.and_self] using getD_evalCode_and hwfD hx hget
       · rw [ite_eq_right hs0] at hget ⊢
-        have h := getD_evalCode_not hwfD hx hget
-        rw [hwire] at h; exact h
+        simpa only [hwire] using getD_evalCode_not hwfD hx hget
     · rw [ite_eq_right he] at hget ⊢
-      have h := getD_evalCode_const hwfD hx hget
-      rw [hwire] at h; exact h
+      simpa only [hwire] using getD_evalCode_const hwfD hx hget
   have hcount (side : ℕ) (hside : side < 2) :
       (∑ idx ∈ Finset.range (2 ^ (2 * r)), (tr.getD (leafWire base r side idx) false).toNat) =
         (Finset.univ.filter fun a : Fin line.op.arity =>
@@ -1453,72 +1521,55 @@ private theorem eval_block_stage0_counts (mode : ExtGateMode) {n r H g : ℕ}
             decide (side = 0))).toNat
         else 0 := by
       intro j hjR
-      rw [Finset.mem_range] at hjR
+      have hj_lt := Finset.mem_range.mp hjR
       by_cases hj : j < line.op.arity
       · rw [dite_eq_left hj]
         set v0 := (line.wires ⟨j, hj⟩).toNat
         have hv0 : v0 < 2 ^ r := lt_trans (line.wires ⟨j, hj⟩).toNat_lt hC_sz
         rw [Finset.sum_eq_single v0]
-        · rw [hleaf_val side j v0 hside hjR hv0]
+        · rw [hleaf_val side j v0 hside hj_lt hv0]
           have he : sourceHasEdge C g j v0 = true := by
-            unfold sourceHasEdge
-            simp only [hg, ↓reduceDIte]
-            change (if hj' : j < line.op.arity then decide ((line.wires ⟨j, hj'⟩).toNat = v0)
-              else false) = true
-            simp only [hj, ↓reduceDIte, v0, decide_true]
+            simp only [sourceHasEdge, hg, ↓reduceDIte, hj, line, v0, decide_true]
           rw [ite_eq_left he]
-          by_cases hs0 : side = 0
-          · simp only [hs0, ↓reduceIte, decide_true]
-            cases tr.getD (mapWire mode n r H v0) false <;> rfl
-          · simp only [hs0, ↓reduceIte, decide_false]
-            cases tr.getD (mapWire mode n r H v0) false <;> rfl
+          by_cases hs0 : side = 0 <;>
+            · simp only [hs0, ↓reduceIte, decide_true, decide_false]
+              cases tr.getD (mapWire mode n r H v0) false <;> rfl
         · intro v hvR hne
-          rw [Finset.mem_range] at hvR
-          rw [hleaf_val side j v hside hjR hvR]
+          rw [hleaf_val side j v hside hj_lt (Finset.mem_range.mp hvR)]
           have he : sourceHasEdge C g j v = false := by
-            unfold sourceHasEdge
-            simp only [hg, ↓reduceDIte]
-            change (if hj' : j < line.op.arity then decide ((line.wires ⟨j, hj'⟩).toNat = v)
-              else false) = false
-            simp only [hj, ↓reduceDIte, decide_eq_false_iff_not]
+            simp only [sourceHasEdge, hg, ↓reduceDIte, hj, line, decide_eq_false_iff_not]
             exact Ne.symm hne
-          rw [he]; rfl
-        · intro h; exact absurd (Finset.mem_range.mpr hv0) h
+          rw [he]
+          rfl
+        · exact fun h => absurd (Finset.mem_range.mpr hv0) h
       · rw [dite_eq_right hj]
         refine Finset.sum_eq_zero fun v hvR => ?_
-        rw [Finset.mem_range] at hvR
-        rw [hleaf_val side j v hside hjR hvR]
+        rw [hleaf_val side j v hside hj_lt (Finset.mem_range.mp hvR)]
         have he : sourceHasEdge C g j v = false := by
-          unfold sourceHasEdge
-          simp only [hg, ↓reduceDIte]
-          change (if hj' : j < line.op.arity then decide ((line.wires ⟨j, hj'⟩).toNat = v)
-            else false) = false
-          rw [dite_eq_right hj]
-        rw [he]; rfl
-    rw [Finset.sum_congr rfl hinner]
-    have hsplit : Finset.range (2 ^ r) =
-        Finset.range line.op.arity ∪ Finset.Ico line.op.arity (2 ^ r) := by
-      ext j; simp only [Finset.mem_range, Finset.mem_union, Finset.mem_Ico]; omega
-    have hdisj : Disjoint (Finset.range line.op.arity) (Finset.Ico line.op.arity (2 ^ r)) := by
-      rw [Finset.disjoint_left]; intro j h1 h2
-      rw [Finset.mem_range] at h1; rw [Finset.mem_Ico] at h2; omega
+          simp only [sourceHasEdge, hg, ↓reduceDIte, hj, line]
+        rw [he]
+        rfl
     have hzero : ∑ j ∈ Finset.Ico line.op.arity (2 ^ r),
         (if hj : j < line.op.arity then
           (decide (tr.getD (mapWire mode n r H (line.wires ⟨j, hj⟩).toNat) false =
             decide (side = 0))).toNat
         else 0) = 0 :=
-      Finset.sum_eq_zero fun j hj => by
-        rw [Finset.mem_Ico] at hj; exact dite_eq_right (by omega)
-    rw [hsplit, Finset.sum_union hdisj, hzero, Nat.add_zero, Finset.card_filter]
+      Finset.sum_eq_zero fun j hj => dite_eq_right (by have := (Finset.mem_Ico.mp hj).1; omega)
+    rw [Finset.sum_congr rfl hinner,
+      show Finset.range (2 ^ r) = Finset.range line.op.arity ∪ Finset.Ico line.op.arity (2 ^ r) by
+        ext j; simp only [Finset.mem_range, Finset.mem_union, Finset.mem_Ico]; omega,
+      Finset.sum_union (Finset.disjoint_left.mpr fun j h1 h2 => by
+        rw [Finset.mem_range] at h1
+        rw [Finset.mem_Ico] at h2
+        omega),
+      hzero, Nat.add_zero, Finset.card_filter]
     refine Finset.sum_bij (fun j hj => (⟨j, Finset.mem_range.mp hj⟩ : Fin line.op.arity))
       (fun _ _ => Finset.mem_univ _) (fun _ _ _ _ h => congrArg Fin.val h)
       (fun a _ => ⟨a.val, Finset.mem_range.mpr a.isLt, Fin.ext rfl⟩) fun j hj => ?_
-    have hjlt : j < line.op.arity := Finset.mem_range.mp hj
-    rw [dite_eq_left hjlt]
-    by_cases heq : tr.getD (mapWire mode n r H (line.wires ⟨j, hjlt⟩).toNat) false =
-        decide (side = 0)
-    · simp only [heq, decide_true, Bool.toNat_true, ↓reduceIte]
-    · simp only [heq, decide_false, Bool.toNat_false, ↓reduceIte]
+    rw [dite_eq_left (Finset.mem_range.mp hj)]
+    by_cases heq : tr.getD (mapWire mode n r H (line.wires ⟨j, Finset.mem_range.mp hj⟩).toNat)
+        false = decide (side = 0) <;>
+      simp only [heq, decide_true, decide_false, Bool.toNat_true, Bool.toNat_false, ↓reduceIte]
   exact ⟨by simpa using hcount 0 (by decide), by simpa using hcount 1 (by decide)⟩
 
 private def modSubGate (mode : ExtGateMode) (base r q t s u su : ℕ) : ℕ → Op × List ℕ
@@ -1624,6 +1675,59 @@ private theorem getElem?_compiled_stage3 (mode : ExtGateMode) {n r H g step gloc
       (stage3_sub_lt mode r hs hg3))
   rwa [blockGate_stage3 mode _ _ hs hg3] at h
 
+private theorem getElem?_compiled_stage3_body (mode : ExtGateMode) {n r H g step gloc : ℕ}
+    (C : Circuit Unbounded.extSignature n 1) (hr : 4 ≤ r) (hg : g < 2 ^ r)
+    (hstep : step < wordWidth r) (hg3 : gloc < 2 ^ mode.qPad) :
+    (compileGates mode n r H C)[g * blockStride mode r +
+        (stageOffset mode r 3 + (step * 2 ^ mode.qPad + gloc))]? =
+      some (stage3BodyGate mode (n + g * blockStride mode r) r step gloc) := by
+  have hW := wordWidth_add_one_lt_two_pow hr
+  have h := getElem?_compiled_stage3 mode (H := H) (step := step) C hg (by omega) hg3
+  unfold stage3Gate at h
+  rwa [ite_eq_left hstep] at h
+
+private theorem getElem?_compiled_stage3_rowW (mode : ExtGateMode) {n r H g gloc : ℕ}
+    (C : Circuit Unbounded.extSignature n 1) (hr : 4 ≤ r) (hg : g < 2 ^ r)
+    (hg3 : gloc < 2 ^ mode.qPad) :
+    (compileGates mode n r H C)[g * blockStride mode r +
+        (stageOffset mode r 3 + (wordWidth r * 2 ^ mode.qPad + gloc))]? =
+      some (stage3RowWGate mode (n + g * blockStride mode r) r (sourceKind C g) gloc) := by
+  have hW := wordWidth_add_one_lt_two_pow hr
+  have h := getElem?_compiled_stage3 mode (H := H) (step := wordWidth r) C hg (by omega) hg3
+  unfold stage3Gate at h
+  rwa [ite_eq_right (lt_irrefl _), ite_eq_left rfl] at h
+
+private theorem getElem?_compiled_stage3_mod_sub {mode : ExtGateMode} {q' n r H g t s u : ℕ}
+    (hmode : mode = .mod (q' + 2)) (C : Circuit Unbounded.extSignature n 1) (hr : 4 ≤ r)
+    (hg : g < 2 ^ r) (ht : t < wordWidth r) (hs : s < q' + 2) (hu : u < q' + 2)
+    (c : ℕ) (hc : c < 4) :
+    (compileGates mode n r H C)[g * blockStride mode r +
+        (stageOffset mode r 3 + (t * 2 ^ mode.qPad + (8 + 4 * (s * (q' + 2) + u) + c)))]? =
+      some (modSubGate mode (n + g * blockStride mode r) r (q' + 2) t s u
+        (s * (q' + 2) + u) c) := by
+  set q := q' + 2
+  have hqb : 8 + 4 * q * q < 2 ^ mode.qPad := hmode ▸ ExtGateMode.mod_gloc_bound q
+  have hmul := Nat.mul_le_mul_right q hs
+  rw [Nat.succ_mul] at hmul
+  have h4q : 4 * (q * q) = 4 * q * q := by ring
+  have h := getElem?_compiled_stage3_body mode (H := H) (gloc := 8 + 4 * (s * q + u) + c)
+    C hr hg ht (by omega)
+  rwa [stage3BodyGate_mod_sub hmode _ r t s u c hs hu hc] at h
+
+private theorem getElem?_compiled_stage4 (mode : ExtGateMode) {n r H g t : ℕ}
+    (C : Circuit Unbounded.extSignature n 1) (hH : H < 2 ^ stageShift mode r)
+    (hg : g < 2 ^ r) (ht : t ≤ H) :
+    (compileGates mode n r H C)[g * blockStride mode r + (stageOffset mode r 4 + t)]? =
+      some (if t = 0 then
+          (.and, [stage3Wire mode (n + g * blockStride mode r) r (wordWidth r) 3,
+            stage3Wire mode (n + g * blockStride mode r) r (wordWidth r) 3])
+        else
+          (.and, [stage4Wire mode (n + g * blockStride mode r) r (t - 1),
+            stage4Wire mode (n + g * blockStride mode r) r (t - 1)])) := by
+  have h := getElem?_compileGates mode H C hg
+    (stageOffset_add_lt_blockStride mode (r := r) (st := 4) (by decide) (lt_of_le_of_lt ht hH))
+  rwa [blockGate_stage4 mode _ _ hH ht] at h
+
 private theorem depth_compiled_falseWire (mode : ExtGateMode) {n r H g : ℕ}
     (C : Circuit Unbounded.extSignature n 1) (hr : 4 ≤ r) (hH : H < 2 ^ stageShift mode r)
     (hg : g < 2 ^ r) :
@@ -1666,10 +1770,9 @@ private theorem eval_stage3_mod_ge2 {mode : ExtGateMode} {q' n r H g : ℕ}
   intro gs tr base W Tbits
   set q := q' + 2
   set Tval := (BitString.equivFin W Tbits : ℕ)
-  have hwfD : Program.IsCodeFrom signature x.length 0 gs := by
-    rw [hx]; exact isCodeFrom_compileGates mode C hr hH
+  have hwfD : Program.IsCodeFrom signature x.length 0 gs :=
+    hx ▸ isCodeFrom_compileGates mode C hr hH
   have hW_pos : 1 ≤ W := by unfold W wordWidth; omega
-  have hW_lt : W + 1 < 2 ^ r := wordWidth_add_one_lt_two_pow hr
   have hT_lt : Tval < 2 ^ W := (BitString.equivFin W Tbits).isLt
   have hq_pos : 0 < q := by omega
   have hqb : 8 + 4 * q * q < 2 ^ mode.qPad := hmode ▸ ExtGateMode.mod_gloc_bound q
@@ -1677,11 +1780,6 @@ private theorem eval_stage3_mod_ge2 {mode : ExtGateMode} {q' n r H g : ℕ}
     eval_compiled_falseWire mode C hr hH hg_lt hx
   have htrue : tr.getD (trueWire base r) false = true :=
     eval_compiled_trueWire mode C hr hH hg_lt hx
-  have hget3 (step gloc : ℕ) (hs : step < 2 ^ r) (hg3 : gloc < 2 ^ mode.qPad) :=
-    getElem?_compiled_stage3 mode (H := H) C hg_lt hs hg3
-  have h3_idx (step gloc : ℕ) :
-      n + (g * blockStride mode r + (stageOffset mode r 3 + (step * 2 ^ mode.qPad + gloc))) =
-        stage3Wire mode base r step gloc := by unfold stage3Wire base; omega
   have hdfa : ∀ t ≤ W, ∀ s < q,
       tr.getD (modPrevWire mode base r q t s) false =
         decide ((Tval / 2 ^ (W - t)) % q = s) := by
@@ -1692,16 +1790,18 @@ private theorem eval_stage3_mod_ge2 {mode : ExtGateMode} {q' n r H g : ℕ}
       unfold modPrevWire
       rw [ite_eq_left rfl, Nat.sub_zero, Nat.div_eq_of_lt hT_lt, Nat.zero_mod]
       split_ifs with hs0
-      · subst hs0; simpa using htrue
+      · subst hs0
+        simpa using htrue
       · simpa [Ne.symm hs0] using hfalse
     | succ t iht =>
       intro s hs
       have ht_lt : t < W := by omega
       set bitW := stage2Wire mode base r (W - 1 - t) 0 9
       have hnot_bit : tr.getD (stage3Wire mode base r t 7) false = !tr.getD bitW false := by
-        have hg7 := hget3 t 7 (by omega) (by omega)
-        unfold stage3Gate at hg7; rw [ite_eq_left ht_lt, stage3BodyGate_mod_seven hmode] at hg7
-        simpa only [h3_idx, bitW, W] using getD_evalCode_not hwfD hx hg7
+        have hg7 := getElem?_compiled_stage3_body mode (H := H) C hr hg_lt ht_lt (gloc := 7)
+          (by omega)
+        rw [stage3BodyGate_mod_seven hmode] at hg7
+        simpa only [stage3Wire_idx, bitW, W] using getD_evalCode_not hwfD hx hg7
       have hacc : ∀ k ≤ q,
           tr.getD (if k = 0 then falseWire base r
             else stage3Wire mode base r t (8 + 4 * (s * q + (k - 1)) + 3)) false = true ↔
@@ -1711,121 +1811,94 @@ private theorem eval_stage3_mod_ge2 {mode : ExtGateMode} {q' n r H g : ℕ}
         induction k with
         | zero =>
           simp only [↓reduceIte, hfalse, Bool.false_eq_true, false_iff, not_exists]
-          intro _ h; exact Nat.not_lt_zero _ h.1
+          exact fun _ h => Nat.not_lt_zero _ h.1
         | succ u ihu =>
           have hu_lt : u < q := by omega
           set su := s * q + u
-          have hsu_lt : su < q * q := by
-            have hmul := Nat.mul_le_mul_right q hs
-            rw [Nat.succ_mul] at hmul; omega
-          have hsub_get (c : ℕ) (hc : c < 4) :
-              gs[g * blockStride mode r + (stageOffset mode r 3 +
-                  (t * 2 ^ mode.qPad + (8 + 4 * su + c)))]? =
-                some (modSubGate mode base r q t s u su c) := by
-            have h4q : 4 * (q * q) = 4 * q * q := by ring
-            have hgl : 8 + 4 * su + c < 2 ^ mode.qPad := by omega
-            have hgm := hget3 t (8 + 4 * su + c) (by omega) hgl
-            unfold stage3Gate at hgm; rw [ite_eq_left ht_lt] at hgm
-            rw [stage3BodyGate_mod_sub hmode base r t s u c hs hu_lt hc] at hgm
-            exact hgm
+          have hsub := getElem?_compiled_stage3_mod_sub hmode (H := H) C hr hg_lt ht_lt hs hu_lt
           have hc0 : tr.getD (stage3Wire mode base r t (8 + 4 * su)) false =
               if (2 * u) % q = s then
                 (tr.getD (modPrevWire mode base r q t u) false &&
                   tr.getD (stage3Wire mode base r t 7) false)
               else false := by
-            have hg0 := hsub_get 0 (by decide)
+            have hg0 := hsub 0 (by decide)
             dsimp only [modSubGate] at hg0
             split_ifs with hm0
             · rw [ite_eq_left hm0] at hg0
-              simpa only [h3_idx, Nat.add_zero] using getD_evalCode_and hwfD hx hg0
+              simpa only [stage3Wire_idx, Nat.add_zero] using getD_evalCode_and hwfD hx hg0
             · rw [ite_eq_right hm0] at hg0
-              simpa only [h3_idx, Nat.add_zero] using getD_evalCode_const hwfD hx hg0
+              simpa only [stage3Wire_idx, Nat.add_zero] using getD_evalCode_const hwfD hx hg0
           have hc1 : tr.getD (stage3Wire mode base r t (8 + 4 * su) + 1) false =
               if (2 * u + 1) % q = s then
                 (tr.getD (modPrevWire mode base r q t u) false && tr.getD bitW false)
               else false := by
-            have hg1 := hsub_get 1 (by decide)
+            have hg1 := hsub 1 (by decide)
             dsimp only [modSubGate] at hg1
-            have hidx1 : n + (g * blockStride mode r + (stageOffset mode r 3 +
-                (t * 2 ^ mode.qPad + (8 + 4 * su + 1)))) =
-                stage3Wire mode base r t (8 + 4 * su) + 1 := by unfold stage3Wire base; omega
             split_ifs with hm1
             · rw [ite_eq_left hm1] at hg1
-              simpa only [hidx1, bitW, W] using getD_evalCode_and hwfD hx hg1
+              simpa only [stage3Wire_idx, ← stage3Wire_add, bitW, W] using
+                getD_evalCode_and hwfD hx hg1
             · rw [ite_eq_right hm1] at hg1
-              simpa only [hidx1] using getD_evalCode_const hwfD hx hg1
+              simpa only [stage3Wire_idx, ← stage3Wire_add] using getD_evalCode_const hwfD hx hg1
           have hc2 : tr.getD (stage3Wire mode base r t (8 + 4 * su) + 2) false =
               (tr.getD (stage3Wire mode base r t (8 + 4 * su)) false ||
                 tr.getD (stage3Wire mode base r t (8 + 4 * su) + 1) false) := by
-            have hg2 := hsub_get 2 (by decide)
+            have hg2 := hsub 2 (by decide)
             dsimp only [modSubGate] at hg2
-            have hidx2 : n + (g * blockStride mode r + (stageOffset mode r 3 +
-                (t * 2 ^ mode.qPad + (8 + 4 * su + 2)))) =
-                stage3Wire mode base r t (8 + 4 * su) + 2 := by unfold stage3Wire base; omega
-            simpa only [hidx2] using getD_evalCode_or hwfD hx hg2
+            simpa only [stage3Wire_idx, ← stage3Wire_add] using getD_evalCode_or hwfD hx hg2
           have hc3 : tr.getD (stage3Wire mode base r t (8 + 4 * su + 3)) false =
               (tr.getD (if u = 0 then falseWire base r
                   else stage3Wire mode base r t (8 + 4 * (s * q + (u - 1)) + 3)) false ||
                 tr.getD (stage3Wire mode base r t (8 + 4 * su) + 2) false) := by
-            have hg3 := hsub_get 3 (by decide)
+            have hg3 := hsub 3 (by decide)
             dsimp only [modSubGate] at hg3
-            simpa only [h3_idx] using getD_evalCode_or hwfD hx hg3
+            simpa only [stage3Wire_idx] using getD_evalCode_or hwfD hx hg3
           simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel]
-          rw [hc3, Bool.or_eq_true, ihu (by omega), hc2, Bool.or_eq_true, hc0, hc1]
+          rw [hc3, Bool.or_eq_true, ihu (by omega), hc2, Bool.or_eq_true, hc0, hc1, hnot_bit]
           have hterm : ((if 2 * u % q = s then
-              tr.getD (modPrevWire mode base r q t u) false &&
-                tr.getD (stage3Wire mode base r t 7) false else false) = true ∨
+                tr.getD (modPrevWire mode base r q t u) false && !tr.getD bitW false else false) =
+                true ∨
               (if (2 * u + 1) % q = s then
-                tr.getD (modPrevWire mode base r q t u) false &&
-                  tr.getD bitW false else false) = true) ↔
+                tr.getD (modPrevWire mode base r q t u) false && tr.getD bitW false else false) =
+                true) ↔
               tr.getD (modPrevWire mode base r q t u) false = true ∧
                 (2 * u + (tr.getD bitW false).toNat) % q = s := by
-            rw [hnot_bit]
-            cases hb : tr.getD bitW false
-            · simp only [Bool.not_false, Bool.and_true, Bool.and_false, ite_self,
-                Bool.false_eq_true, or_false, Bool.toNat_false, Nat.add_zero]
-              by_cases hm : 2 * u % q = s <;> simp [hm]
-            · simp only [Bool.not_true, Bool.and_false, Bool.and_true, ite_self,
-                Bool.false_eq_true, false_or, Bool.toNat_true]
-              by_cases hm : (2 * u + 1) % q = s <;> simp [hm]
+            cases tr.getD bitW false <;>
+              · simp only [Bool.not_false, Bool.not_true, Bool.and_true, Bool.and_false, ite_self,
+                  Bool.false_eq_true, or_false, false_or, Bool.toNat_false, Bool.toNat_true,
+                  Nat.add_zero]
+                split_ifs with hm <;> simp [hm]
           rw [hterm]
-          constructor
-          · rintro (⟨u', hu', h⟩ | h)
-            · exact ⟨u', by omega, h⟩
-            · exact ⟨u, Nat.lt_succ_self u, h⟩
-          · rintro ⟨u', hu', h⟩
-            rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hu') with hlt | rfl
-            · exact Or.inl ⟨u', hlt, h⟩
-            · exact Or.inr h
+          exact ⟨fun
+              | .inl ⟨u', hu', h⟩ => ⟨u', by omega, h⟩
+              | .inr h => ⟨u, Nat.lt_succ_self u, h⟩,
+            fun ⟨u', hu', h⟩ => (Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hu')).elim
+              (fun hlt => .inl ⟨u', hlt, h⟩) (fun heq => .inr (heq ▸ h))⟩
       have hstep := hacc q le_rfl
       rw [ite_eq_right (by omega)] at hstep
       unfold modPrevWire
       rw [ite_eq_right (Nat.succ_ne_zero t), Nat.add_sub_cancel, Bool.eq_iff_iff, hstep,
-        decide_eq_true_iff]
-      have hbit_eq : tr.getD bitW false = Tval.testBit (W - 1 - t) :=
-        (BitString.testBit_equivFin Tbits ⟨W - 1 - t, by omega⟩).symm
-      rw [Nat.div_two_pow_sub_succ Tval W t ht_lt, ← hbit_eq]
-      constructor
-      · rintro ⟨u, hu, htu, hmod⟩
-        rw [iht (by omega) u hu, decide_eq_true_iff] at htu
-        have : (2 * (Tval / 2 ^ (W - t)) + (tr.getD bitW false).toNat) % q =
-            (2 * u + (tr.getD bitW false).toNat) % q := by
-          rw [Nat.add_mod, Nat.mul_mod, htu, ← Nat.mod_eq_of_lt hu, ← Nat.mul_mod,
-            ← Nat.add_mod, Nat.mod_eq_of_lt hu]
-        exact this.trans hmod
-      · intro hmod
-        refine ⟨(Tval / 2 ^ (W - t)) % q, Nat.mod_lt _ hq_pos, ?_, ?_⟩
-        · rw [iht (by omega) _ (Nat.mod_lt _ hq_pos), decide_eq_true_iff]
-        · rw [Nat.add_mod, Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod, ← Nat.add_mod, hmod]
+        decide_eq_true_iff, Nat.div_two_pow_sub_succ Tval W t ht_lt,
+        ← show tr.getD bitW false = Tval.testBit (W - 1 - t) from
+          (BitString.testBit_equivFin Tbits ⟨W - 1 - t, by omega⟩).symm]
+      refine ⟨fun ⟨u, hu, htu, hmod⟩ => ?_, fun hmod =>
+        ⟨(Tval / 2 ^ (W - t)) % q, Nat.mod_lt _ hq_pos,
+          by rw [iht (by omega) _ (Nat.mod_lt _ hq_pos), decide_eq_true_iff],
+          by rw [Nat.add_mod, Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod, ← Nat.add_mod, hmod]⟩⟩
+      rw [iht (by omega) u hu, decide_eq_true_iff] at htu
+      have hcong : (2 * (Tval / 2 ^ (W - t)) + (tr.getD bitW false).toNat) % q =
+          (2 * u + (tr.getD bitW false).toNat) % q := by
+        rw [Nat.add_mod, Nat.mul_mod, htu, ← Nat.mod_eq_of_lt hu, ← Nat.mul_mod,
+          ← Nat.add_mod, Nat.mod_eq_of_lt hu]
+      exact hcong.trans hmod
   have h0 := hdfa W le_rfl 0 hq_pos
   unfold modPrevWire at h0
   rw [ite_eq_right (by omega), Nat.sub_self, pow_zero, Nat.div_one, Nat.zero_mul,
     Nat.zero_add] at h0
-  have hget := hget3 W 2 (by omega) (by omega)
-  unfold stage3Gate at hget
-  rw [ite_eq_right (lt_irrefl W), ite_eq_left rfl, stage3RowWGate_two_mod_ge2 hmode] at hget
+  have hget := getElem?_compiled_stage3_rowW mode (H := H) C hr hg_lt (gloc := 2) (by omega)
+  rw [stage3RowWGate_two_mod_ge2 hmode] at hget
   have hev := getD_evalCode_not hwfD hx hget
-  rw [h3_idx] at hev
+  rw [stage3Wire_idx] at hev
   change tr.getD (stage3Wire mode base r W 2) false =
     !tr.getD (stage3Wire mode base r (W - 1) (8 + 4 * (q - 1) + 3)) false at hev
   rw [hev, h0]
@@ -1847,31 +1920,23 @@ private theorem eval_stage3_W2 (mode : ExtGateMode) {n r H g : ℕ}
     tr.getD (stage3Wire mode base r W 2) false =
       modeTargetBool mode (BitString.equivFin W Tbits : ℕ) (BitString.equivFin W Fbits : ℕ) := by
   intro gs tr base W Tbits Fbits hanyT_W hge_W
-  have hwfD : Program.IsCodeFrom signature x.length 0 gs := by
-    rw [hx]; exact isCodeFrom_compileGates mode C hr hH
-  have hW_lt : W + 1 < 2 ^ r := wordWidth_add_one_lt_two_pow hr
+  have hwfD : Program.IsCodeFrom signature x.length 0 gs :=
+    hx ▸ isCodeFrom_compileGates mode C hr hH
   have hq4 : 16 ≤ 2 ^ mode.qPad := by
     simpa using Nat.pow_le_pow_right two_pos mode.qPad_ge_four
-  have hget := getElem?_compileGates mode H C hg_lt
-    (stageOffset_add_lt_blockStride mode (r := r) (st := 3) (by decide)
-      (stage3_sub_lt mode r (by omega : W < 2 ^ r) (gloc := 2) (by omega)))
-  rw [blockGate_stage3 mode _ _ (by omega : W < 2 ^ r) (by omega)] at hget
-  unfold stage3Gate at hget; rw [ite_eq_right (lt_irrefl W), ite_eq_left rfl] at hget
-  have hidx : n + (g * blockStride mode r +
-      (stageOffset mode r 3 + (W * 2 ^ mode.qPad + 2))) =
-      stage3Wire mode base r W 2 := by unfold stage3Wire base; omega
+  have hget := getElem?_compiled_stage3_rowW mode (H := H) C hr hg_lt (gloc := 2) (by omega)
   rcases extGateMode_cases mode with hmode | hmode | hmode | ⟨q', hmode⟩
   · rw [stage3RowWGate_two_maj hmode] at hget
     have hev := getD_evalCode_or hwfD hx hget
-    rw [hidx, Bool.or_self, hge_W] at hev
+    rw [stage3Wire_idx, Bool.or_self, hge_W] at hev
     rw [hev, modeTargetBool_maj hmode]
   · rw [stage3RowWGate_two_mod0 hmode] at hget
     have hev := getD_evalCode_or hwfD hx hget
-    rw [hidx, Bool.or_self, hanyT_W] at hev
+    rw [stage3Wire_idx, Bool.or_self, hanyT_W] at hev
     rw [hev, modeTargetBool_mod hmode, Nat.mod_zero]
   · rw [stage3RowWGate_two_mod1 hmode] at hget
     have hev := getD_evalCode_const hwfD hx hget
-    rw [hidx] at hev
+    rw [stage3Wire_idx] at hev
     rw [hev, modeTargetBool_mod hmode, Nat.mod_one]
     rfl
   · rw [eval_stage3_mod_ge2 hmode C hr hH hg_lt hx, modeTargetBool_mod hmode]
@@ -1886,13 +1951,12 @@ private theorem eval_block_stage3_stage4 (mode : ExtGateMode) {n r H g : ℕ}
     tr.getD (mapWire mode n r H (n + g)) false =
       mode.interp line.op fun a => tr.getD (mapWire mode n r H (line.wires a).toNat) false := by
   intro gs tr line
-  have hwfD : Program.IsCodeFrom signature x.length 0 gs := by
-    rw [hx]; exact isCodeFrom_compileGates mode C hr hH
+  have hwfD : Program.IsCodeFrom signature x.length 0 gs :=
+    hx ▸ isCodeFrom_compileGates mode C hr hH
   set base := n + g * blockStride mode r
   set W := wordWidth r
   have hg_lt : g < 2 ^ r := by omega
   have hW_pos : 1 ≤ W := by unfold W wordWidth; omega
-  have hW_lt : W + 1 < 2 ^ r := wordWidth_add_one_lt_two_pow hr
   have hq4 : 16 ≤ 2 ^ mode.qPad := by
     simpa using Nat.pow_le_pow_right two_pos mode.qPad_ge_four
   have hfalse : tr.getD (falseWire base r) false = false :=
@@ -1910,136 +1974,98 @@ private theorem eval_block_stage3_stage4 (mode : ExtGateMode) {n r H g : ℕ}
   have hF_eq : Fval = (Finset.univ.filter fun a : Fin line.op.arity =>
       tr.getD (mapWire mode n r H (line.wires a).toNat) false = false).card :=
     (eval_block_stage2_ripple mode C hr hH hg_lt hx 1 (by decide)).trans hcntF
-  have hT_lt : Tval < 2 ^ W := (BitString.equivFin W Tbits).isLt
-  have hF_lt : Fval < 2 ^ W := (BitString.equivFin W Fbits).isLt
   have hTF_sum : Tval + Fval = line.op.arity := by
     rw [hT_eq, hF_eq]
-    have hdisj : Disjoint
-        (Finset.univ.filter fun a : Fin line.op.arity =>
-          tr.getD (mapWire mode n r H (line.wires a).toNat) false = true)
-        (Finset.univ.filter fun a : Fin line.op.arity =>
-          tr.getD (mapWire mode n r H (line.wires a).toNat) false = false) := by
-      rw [Finset.disjoint_left]; intro a h1 h2
-      rw [Finset.mem_filter] at h1 h2; rw [h1.2] at h2; cases h2.2
-    have hunion :
-        (Finset.univ.filter fun a : Fin line.op.arity =>
-          tr.getD (mapWire mode n r H (line.wires a).toNat) false = true) ∪
-        (Finset.univ.filter fun a : Fin line.op.arity =>
-          tr.getD (mapWire mode n r H (line.wires a).toNat) false = false) = Finset.univ := by
-      ext a; simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and, iff_true]
-      cases tr.getD (mapWire mode n r H (line.wires a).toNat) false <;> simp
-    rw [← Finset.card_union_of_disjoint hdisj, hunion, Finset.card_univ, Fintype.card_fin]
-  have hget3 (step gloc : ℕ) (hs : step < 2 ^ r) (hg3 : gloc < 2 ^ mode.qPad) :=
-    getElem?_compiled_stage3 mode (H := H) C hg_lt hs hg3
-  have h3_idx (step gloc : ℕ) :
-      n + (g * blockStride mode r + (stageOffset mode r 3 + (step * 2 ^ mode.qPad + gloc))) =
-        stage3Wire mode base r step gloc := by
-    unfold stage3Wire base; omega
-  -- Stage 3 `anyT` (`gloc = 0`) and `anyF` (`gloc = 1`):
+    simpa only [Bool.not_eq_true, Finset.card_univ, Fintype.card_fin] using
+      Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin line.op.arity)))
+        (p := fun a => tr.getD (mapWire mode n r H (line.wires a).toNat) false = true)
   have hany (side : ℕ) (hside : side < 2) (B : BitString W)
       (hB : ∀ k (hk : k < W), tr.getD (stage2Wire mode base r k side 9) false = B ⟨k, hk⟩) :
       ∀ k ≤ W,
         tr.getD (if k = 0 then falseWire base r else stage3Wire mode base r (k - 1) side) false =
           decide ((BitString.equivFin W B : ℕ) % 2 ^ k ≠ 0) := by
-    intro k hk; induction k with
+    intro k hk
+    induction k with
     | zero => simp only [↓reduceIte, pow_zero, Nat.mod_one, ne_eq, not_true_eq_false, decide_false,
         hfalse]
     | succ k ih =>
       have hk_lt : k < W := by omega
-      have hget := hget3 k side (by omega) (by omega)
-      unfold stage3Gate at hget; rw [ite_eq_left hk_lt] at hget
+      have hget := getElem?_compiled_stage3_body mode (H := H) C hr hg_lt hk_lt (gloc := side)
+        (by omega)
       have hev : tr.getD (stage3Wire mode base r k side) false =
           (tr.getD (stage2Wire mode base r k side 9) false ||
             tr.getD (if k = 0 then falseWire base r
               else stage3Wire mode base r (k - 1) side) false) := by
         rcases (by omega : side = 0 ∨ side = 1) with rfl | rfl <;>
-          simpa only [h3_idx] using getD_evalCode_or hwfD hx hget
-      have hmod (v m : ℕ) : v % 2 ^ (m + 1) = v % 2 ^ m + (v.testBit m).toNat * 2 ^ m := by
-        rw [Nat.mod_pow_succ, Nat.mul_comm, Nat.testBit_eq_decide_div_mod_eq]
-        rcases Nat.mod_two_eq_zero_or_one (v / 2 ^ m) with h | h <;> simp [h]
+          simpa only [stage3Wire_idx] using getD_evalCode_or hwfD hx hget
       simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel]
-      rw [hev, ih (by omega), hB k hk_lt, ← BitString.testBit_equivFin B ⟨k, hk_lt⟩, hmod _ k]
+      rw [hev, ih (by omega), hB k hk_lt, ← BitString.testBit_equivFin B ⟨k, hk_lt⟩,
+        nat_mod_two_pow_succ_testBit _ k]
       cases (BitString.equivFin W B : ℕ).testBit k <;> simp
   have hanyT_W : tr.getD (stage3Wire mode base r (W - 1) 0) false = decide (Tval ≠ 0) := by
-    have h := hany 0 (by decide) Tbits (fun _ _ => rfl) W le_rfl
-    rw [ite_eq_right (by omega), Nat.mod_eq_of_lt hT_lt] at h; exact h
+    simpa only [ite_eq_right (by omega : W ≠ 0),
+      Nat.mod_eq_of_lt (BitString.equivFin W Tbits).isLt] using
+      hany 0 (by decide) Tbits (fun _ _ => rfl) W le_rfl
   have hanyF_W : tr.getD (stage3Wire mode base r (W - 1) 1) false = decide (Fval ≠ 0) := by
-    have h := hany 1 (by decide) Fbits (fun _ _ => rfl) W le_rfl
-    rw [ite_eq_right (by omega), Nat.mod_eq_of_lt hF_lt] at h; exact h
+    simpa only [ite_eq_right (by omega : W ≠ 0),
+      Nat.mod_eq_of_lt (BitString.equivFin W Fbits).isLt] using
+      hany 1 (by decide) Fbits (fun _ _ => rfl) W le_rfl
   have hge : ∀ k ≤ W,
       tr.getD (if k = 0 then trueWire base r else stage3Wire mode base r (k - 1) 6) false =
         decide (Fval % 2 ^ k ≤ Tval % 2 ^ k) := by
-    intro k hk; induction k with
+    intro k hk
+    induction k with
     | zero => simp only [↓reduceIte, pow_zero, Nat.mod_one, le_refl, decide_true, htrue]
     | succ k ih =>
       have hk_lt : k < W := by omega
-      have hg3 (gl : ℕ) (hgl : gl < 2 ^ mode.qPad) := by
-        have h := hget3 k gl (by omega) hgl; unfold stage3Gate at h; rwa [ite_eq_left hk_lt] at h
-      have hev2 := by simpa only [h3_idx] using getD_evalCode_not hwfD hx (hg3 2 (by omega))
-      have hev3 := by simpa only [h3_idx] using getD_evalCode_and hwfD hx (hg3 3 (by omega))
-      have hev4 := by simpa only [h3_idx] using getD_evalCode_or hwfD hx (hg3 4 (by omega))
-      have hev5 := by simpa only [h3_idx] using getD_evalCode_and hwfD hx (hg3 5 (by omega))
-      have hev6 := by simpa only [h3_idx] using getD_evalCode_or hwfD hx (hg3 6 (by omega))
-      have hmod (v m : ℕ) : v % 2 ^ (m + 1) = v % 2 ^ m + (v.testBit m).toNat * 2 ^ m := by
-        rw [Nat.mod_pow_succ, Nat.mul_comm, Nat.testBit_eq_decide_div_mod_eq]
-        rcases Nat.mod_two_eq_zero_or_one (v / 2 ^ m) with h | h <;> simp [h]
+      have hg3 (gl : ℕ) (hgl : gl < 2 ^ mode.qPad) :=
+        getElem?_compiled_stage3_body mode (H := H) C hr hg_lt hk_lt hgl
+      have hev2 := by simpa only [stage3Wire_idx] using getD_evalCode_not hwfD hx (hg3 2 (by omega))
+      have hev3 := by simpa only [stage3Wire_idx] using getD_evalCode_and hwfD hx (hg3 3 (by omega))
+      have hev4 := by simpa only [stage3Wire_idx] using getD_evalCode_or hwfD hx (hg3 4 (by omega))
+      have hev5 := by simpa only [stage3Wire_idx] using getD_evalCode_and hwfD hx (hg3 5 (by omega))
+      have hev6 := by simpa only [stage3Wire_idx] using getD_evalCode_or hwfD hx (hg3 6 (by omega))
       simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel]
       rw [hev6, hev3, hev5, hev4, hev2, ih (by omega),
         show tr.getD (stage2Wire mode base r k 0 9) false = Tval.testBit k from
           (BitString.testBit_equivFin Tbits ⟨k, hk_lt⟩).symm,
         show tr.getD (stage2Wire mode base r k 1 9) false = Fval.testBit k from
           (BitString.testBit_equivFin Fbits ⟨k, hk_lt⟩).symm,
-        hmod Fval k, hmod Tval k]
+        nat_mod_two_pow_succ_testBit Fval k, nat_mod_two_pow_succ_testBit Tval k]
       have hfm : Fval % 2 ^ k < 2 ^ k := Nat.mod_lt _ (Nat.two_pow_pos k)
       have htm : Tval % 2 ^ k < 2 ^ k := Nat.mod_lt _ (Nat.two_pow_pos k)
-      cases Tval.testBit k <;> cases Fval.testBit k
-      · simp
-      · simp only [Bool.not_true, Bool.and_false, Bool.false_and, Bool.or_self,
-          Bool.toNat_true, one_mul, Bool.toNat_false, Nat.zero_mul, Nat.add_zero]
-        exact (decide_eq_false (by omega)).symm
-      · simp only [Bool.not_false, Bool.and_true, Bool.true_or, Bool.toNat_false, Nat.zero_mul,
-          Nat.add_zero, Bool.toNat_true, one_mul]
-        exact (decide_eq_true (by omega)).symm
-      · simp only [Bool.not_true, Bool.and_false, Bool.or_false, Bool.true_and, Bool.false_or,
-          Bool.toNat_true, one_mul, Nat.add_le_add_iff_right]
+      cases Tval.testBit k <;> cases Fval.testBit k <;> simp <;> omega
   have hge_W : tr.getD (stage3Wire mode base r (W - 1) 6) false = decide (Fval ≤ Tval) := by
     have h := hge W le_rfl
-    rw [ite_eq_right (by omega), Nat.mod_eq_of_lt hF_lt, Nat.mod_eq_of_lt hT_lt] at h; exact h
+    rw [ite_eq_right (by omega), Nat.mod_eq_of_lt (BitString.equivFin W Fbits).isLt,
+      Nat.mod_eq_of_lt (BitString.equivFin W Tbits).isLt] at h
+    exact h
   have hW_0 : tr.getD (stage3Wire mode base r W 0) false = !decide (Tval ≠ 0) := by
-    have hget := hget3 W 0 (by omega) (by omega)
-    unfold stage3Gate at hget; rw [ite_eq_right (lt_irrefl W), ite_eq_left rfl] at hget
-    simpa only [h3_idx, base, W] using (getD_evalCode_not hwfD hx hget).trans
+    have hget := getElem?_compiled_stage3_rowW mode (H := H) C hr hg_lt (gloc := 0) (by omega)
+    simpa only [stage3Wire_idx, base, W] using (getD_evalCode_not hwfD hx hget).trans
       (congrArg Bool.not (by simpa only [base, W] using hanyT_W))
   have hW_1 : tr.getD (stage3Wire mode base r W 1) false = !decide (Fval ≠ 0) := by
-    have hget := hget3 W 1 (by omega) (by omega)
-    unfold stage3Gate at hget; rw [ite_eq_right (lt_irrefl W), ite_eq_left rfl] at hget
-    simpa only [h3_idx, base, W] using (getD_evalCode_not hwfD hx hget).trans
+    have hget := getElem?_compiled_stage3_rowW mode (H := H) C hr hg_lt (gloc := 1) (by omega)
+    simpa only [stage3Wire_idx, base, W] using (getD_evalCode_not hwfD hx hget).trans
       (congrArg Bool.not (by simpa only [base, W] using hanyF_W))
   have hW_2 : tr.getD (stage3Wire mode base r W 2) false = modeTargetBool mode Tval Fval :=
     eval_stage3_W2 mode C hr hH hg_lt hx hanyT_W hge_W
-  -- Stage 3 final selector `(W, 3)`:
   have hW_3 : tr.getD (stage3Wire mode base r W 3) false =
       mode.interp line.op fun a => tr.getD (mapWire mode n r H (line.wires a).toNat) false := by
-    have hget := hget3 W 3 (by omega) (by omega)
-    unfold stage3Gate at hget; rw [ite_eq_right (lt_irrefl W), ite_eq_left rfl] at hget
+    have hget := getElem?_compiled_stage3_rowW mode (H := H) C hr hg_lt (gloc := 3) (by omega)
     have hev := getD_evalCode_and hwfD hx hget
-    rw [h3_idx, Bool.and_self] at hev
-    rw [hev]
-    have hsk : sourceKind C g = (TC0GateKind.ofExtOp line.op).toNat := by
-      unfold sourceKind; simp only [hg, ↓reduceDIte]; rfl
-    rw [hsk]
+    rw [stage3Wire_idx, Bool.and_self] at hev
+    rw [hev, show sourceKind C g = (TC0GateKind.ofExtOp line.op).toNat by
+      simp only [sourceKind, hg, ↓reduceDIte, line]]
     have haux (L : Line Unbounded.extSignature n C.size) (hL : L = line) :
         tr.getD (stage3RowWGate mode base r (TC0GateKind.ofExtOp L.op).toNat 3).2[0]! false =
           mode.interp L.op fun a => tr.getD (mapWire mode n r H (L.wires a).toNat) false := by
       rcases L with ⟨op, wires⟩
       have hT_op : Tval = (Finset.univ.filter fun a : Fin op.arity =>
-          tr.getD (mapWire mode n r H (wires a).toNat) false = true).card := by
-        rw [hT_eq, ← hL]
+          tr.getD (mapWire mode n r H (wires a).toNat) false = true).card := by rw [hT_eq, ← hL]
       have hF_op : Fval = (Finset.univ.filter fun a : Fin op.arity =>
-          tr.getD (mapWire mode n r H (wires a).toNat) false = false).card := by
-        rw [hF_eq, ← hL]
-      have hTF_op : Tval + Fval = op.arity := by
-        rw [← hL] at hTF_sum; exact hTF_sum
+          tr.getD (mapWire mode n r H (wires a).toNat) false = false).card := by rw [hF_eq, ← hL]
+      have hTF_op : Tval + Fval = op.arity := by rw [← hL] at hTF_sum; exact hTF_sum
       dsimp only [W] at hW_0 hW_1 hanyT_W hW_2
       cases op with
       | ac op =>
@@ -2048,16 +2074,7 @@ private theorem eval_block_stage3_stage4 (mode : ExtGateMode) {n r H g : ℕ}
           simp only [TC0GateKind.ofExtOp, TC0GateKind.toNat, stage3RowWGate,
             List.getElem!_cons_zero, hW_0, ExtGateMode.interp, Unbounded.extInterpretation,
             Unbounded.interpretation]
-          have hT1 : Tval = (tr.getD (mapWire mode n r H (wires 0).toNat) false).toNat := by
-            rw [hT_op]
-            cases hb : tr.getD (mapWire mode n r H (wires 0).toNat) false
-            · rw [Bool.toNat_false, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-              intro a _; rw [Fin.eq_zero a, hb]; decide
-            · rw [Bool.toNat_true, Finset.card_eq_one]
-              refine ⟨0, ?_⟩
-              ext a; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-              rw [Fin.eq_zero a, hb]; simp
-          rw [hT1]
+          rw [hT_op, Finset.card_filter, Fin.sum_univ_one]
           cases tr.getD (mapWire mode n r H (wires 0).toNat) false <;> rfl
         | and m =>
           simp only [TC0GateKind.ofExtOp, TC0GateKind.toNat, stage3RowWGate,
@@ -2065,20 +2082,14 @@ private theorem eval_block_stage3_stage4 (mode : ExtGateMode) {n r H g : ℕ}
             Unbounded.interpretation_and]
           rw [hF_op, Bool.eq_iff_iff, Bool.not_eq_true', decide_eq_false_iff_not, not_not,
             Finset.card_eq_zero, Finset.filter_eq_empty_iff, decide_eq_true_iff]
-          constructor
-          · intro h a
-            simpa only [Bool.eq_false_iff, not_not] using h (Finset.mem_univ a)
-          · intro h a _ hf
-            have ha := h a; rw [ha] at hf; cases hf
+          simp only [Finset.mem_univ, forall_true_left, Bool.eq_false_iff, not_not]
         | or m =>
           simp only [TC0GateKind.ofExtOp, TC0GateKind.toNat, stage3RowWGate,
             List.getElem!_cons_zero, hanyT_W, ExtGateMode.interp, Unbounded.extInterpretation,
             Unbounded.interpretation_or]
           rw [hT_op, Bool.eq_iff_iff, decide_eq_true_iff, Finset.card_ne_zero, Finset.Nonempty,
             decide_eq_true_iff]
-          constructor
-          · rintro ⟨a, ha⟩; exact ⟨a, (Finset.mem_filter.mp ha).2⟩
-          · rintro ⟨a, ha⟩; exact ⟨a, Finset.mem_filter.mpr ⟨Finset.mem_univ a, ha⟩⟩
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and]
       | gate m =>
         simp only [TC0GateKind.ofExtOp, TC0GateKind.toNat, stage3RowWGate,
           List.getElem!_cons_zero, hW_2, ExtGateMode.interp, Unbounded.extInterpretation,
@@ -2088,7 +2099,7 @@ private theorem eval_block_stage3_stage4 (mode : ExtGateMode) {n r H g : ℕ}
           dsimp only [modeTargetBool]
           rw [Bool.eq_iff_iff, decide_eq_true_iff, majority, threshold, decide_eq_true_iff,
             BitString.weight, ← hT_op]
-          have hm_eq : Tval + Fval = m := hTF_op
+          dsimp only [Unbounded.ExtOp.arity] at hTF_op
           omega
         | mod q =>
           dsimp only [modeTargetBool]
@@ -2098,26 +2109,21 @@ private theorem eval_block_stage3_stage4 (mode : ExtGateMode) {n r H g : ℕ}
     rcases k with _ | _ | _ | k <;> exact hres
   have hdelay : ∀ t ≤ H, tr.getD (stage4Wire mode base r t) false =
       tr.getD (stage3Wire mode base r W 3) false := by
-    intro t ht; induction t with
+    intro t ht
+    induction t with
     | zero =>
-      have hget := getElem?_compileGates mode H C hg_lt
-        (stageOffset_add_lt_blockStride mode (r := r) (st := 4) (sub := 0) (by decide) (by omega))
-      rw [blockGate_stage4 mode _ _ hH (Nat.zero_le H), ite_eq_left rfl] at hget
-      have hev := getD_evalCode_and hwfD hx hget
-      rw [show n + (g * blockStride mode r + (stageOffset mode r 4 + 0)) = stage4Wire mode base r 0
-        by unfold stage4Wire base; omega, Bool.and_self] at hev; exact hev
+      have hget := getElem?_compiled_stage4 mode C hH hg_lt (Nat.zero_le H)
+      rw [ite_eq_left rfl] at hget
+      simpa only [stage4Wire_idx, Bool.and_self] using getD_evalCode_and hwfD hx hget
     | succ t ih =>
-      have hget := getElem?_compileGates mode H C hg_lt
-        (stageOffset_add_lt_blockStride mode (r := r) (st := 4) (sub := t + 1) (by decide)
-          (lt_of_le_of_lt ht hH))
-      rw [blockGate_stage4 mode _ _ hH ht, ite_eq_right (Nat.succ_ne_zero t),
-        Nat.add_sub_cancel] at hget
+      have hget := getElem?_compiled_stage4 mode C hH hg_lt ht
+      rw [ite_eq_right (Nat.succ_ne_zero t), Nat.add_sub_cancel] at hget
       have hev := getD_evalCode_and hwfD hx hget
-      rw [show n + (g * blockStride mode r + (stageOffset mode r 4 + (t + 1))) =
-        stage4Wire mode base r (t + 1) by unfold stage4Wire base; omega, Bool.and_self] at hev
+      rw [stage4Wire_idx, Bool.and_self] at hev
       exact hev.trans (ih (by omega))
   rw [show mapWire mode n r H (n + g) = stage4Wire mode base r H by
-    unfold mapWire outOff stage4Wire base; rw [ite_eq_right (by omega), Nat.add_sub_cancel_left]
+    unfold mapWire outOff stage4Wire base
+    rw [ite_eq_right (by omega), Nat.add_sub_cancel_left]
     omega, hdelay H le_rfl, hW_3]
 
 /-- **Exact semantic correctness of `compiledCircuit`**: for any `Unbounded.extSignature` circuit
@@ -2174,99 +2180,95 @@ private theorem depth_stage3_mod_ge2 {mode : ExtGateMode} {q' n r H g D_in : ℕ
   set q := q' + 2
   set W := wordWidth r
   have hwfD : Program.IsCodeFrom signature n 0 gs := isCodeFrom_compileGates mode C hr hH
-  have hW_lt : W + 1 < 2 ^ r := wordWidth_add_one_lt_two_pow hr
   have hqb : 8 + 4 * q * q < 2 ^ mode.qPad := hmode ▸ ExtGateMode.mod_gloc_bound q
   have hfalse_d : (wireDepthsCode n gs).getD (falseWire base r) 0 = 1 :=
     depth_compiled_falseWire mode C hr hH hg_lt
   have htrue_d : (wireDepthsCode n gs).getD (trueWire base r) 0 = 1 :=
     depth_compiled_trueWire mode C hr hH hg_lt
-  have hget3 (step gloc : ℕ) (hs : step < 2 ^ r) (hg3 : gloc < 2 ^ mode.qPad) :=
-    getElem?_compiled_stage3 mode (H := H) C hg_lt hs hg3
-  have h3_idx (step gloc : ℕ) :
-      n + (g * blockStride mode r + (stageOffset mode r 3 + (step * 2 ^ mode.qPad + gloc))) =
-        stage3Wire mode base r step gloc := by unfold stage3Wire base; omega
   have hdfa_d : ∀ t ≤ W, ∀ s < q,
       (wireDepthsCode n gs).getD (modPrevWire mode base r q t s) 0 ≤
         D_in + 30 * r + 12 + t * (q + 4) := by
     intro t ht
     induction t with
     | zero =>
-      intro s _; unfold modPrevWire; rw [ite_eq_left rfl]
+      intro s _
+      unfold modPrevWire
+      rw [ite_eq_left rfl]
       split_ifs <;> omega
     | succ t iht =>
       intro s hs
       have ht_lt : t < W := by omega
       have hnot_d : (wireDepthsCode n gs).getD (stage3Wire mode base r t 7) 0 ≤
           D_in + 30 * r + 11 := by
-        have hg7 := hget3 t 7 (by omega) (by omega)
-        unfold stage3Gate at hg7; rw [ite_eq_left ht_lt, stage3BodyGate_mod_seven hmode] at hg7
-        have hd := getD_wireDepthsCode_not hwfD hg7; rw [h3_idx] at hd
+        have hg7 := getElem?_compiled_stage3_body mode (H := H) C hr hg_lt ht_lt (gloc := 7)
+          (by omega)
+        rw [stage3BodyGate_mod_seven hmode] at hg7
+        have hd := getD_wireDepthsCode_not hwfD hg7
+        rw [stage3Wire_idx] at hd
         have hs2 := hsum_d (W - 1 - t) (by omega)
-        dsimp only [gs, base, W] at hd hs2 ⊢; omega
+        dsimp only [gs, base, W] at hd hs2 ⊢
+        omega
       have hacc_d : ∀ k ≤ q,
           (wireDepthsCode n gs).getD (if k = 0 then falseWire base r
             else stage3Wire mode base r t (8 + 4 * (s * q + (k - 1)) + 3)) 0 ≤
             D_in + 30 * r + 12 + t * (q + 4) + 3 + k := by
         intro k hk
         induction k with
-        | zero => simp only [↓reduceIte, hfalse_d, Nat.add_zero]; omega
+        | zero =>
+          simp only [↓reduceIte, hfalse_d, Nat.add_zero]
+          omega
         | succ u ihu =>
           have hu_lt : u < q := by omega
           set su := s * q + u
-          have hsu_lt : su < q * q := by
-            have hmul := Nat.mul_le_mul_right q hs
-            rw [Nat.succ_mul] at hmul; omega
-          have hsub_get (c : ℕ) (hc : c < 4) :
-              gs[g * blockStride mode r + (stageOffset mode r 3 +
-                  (t * 2 ^ mode.qPad + (8 + 4 * su + c)))]? =
-                some (modSubGate mode base r q t s u su c) := by
-            have h4q : 4 * (q * q) = 4 * q * q := by ring
-            have hgl : 8 + 4 * su + c < 2 ^ mode.qPad := by omega
-            have hgm := hget3 t (8 + 4 * su + c) (by omega) hgl
-            unfold stage3Gate at hgm; rw [ite_eq_left ht_lt] at hgm
-            rw [stage3BodyGate_mod_sub hmode base r t s u c hs hu_lt hc] at hgm
-            exact hgm
+          have hsub := getElem?_compiled_stage3_mod_sub hmode (H := H) C hr hg_lt ht_lt hs hu_lt
           have hpu := iht (by omega) u hu_lt
           have hc0 : (wireDepthsCode n gs).getD (stage3Wire mode base r t (8 + 4 * su)) 0 ≤
               D_in + 30 * r + 12 + t * (q + 4) + 1 := by
-            have hg0 := hsub_get 0 (by decide)
+            have hg0 := hsub 0 (by decide)
             dsimp only [modSubGate] at hg0
             by_cases hm0 : 2 * u % q = s
             · rw [ite_eq_left hm0] at hg0
               have hd := getD_wireDepthsCode_and hwfD hg0
-              rw [h3_idx, Nat.add_zero] at hd; omega
+              rw [stage3Wire_idx, Nat.add_zero] at hd
+              dsimp only [gs, base, W, q, su] at hd hpu hnot_d ⊢
+              omega
             · rw [ite_eq_right hm0] at hg0
               have hd := getD_wireDepthsCode_const hwfD hg0
-              rw [h3_idx, Nat.add_zero] at hd; omega
+              rw [stage3Wire_idx, Nat.add_zero] at hd
+              dsimp only [gs, base, W, q, su] at hd ⊢
+              omega
           have hc1 : (wireDepthsCode n gs).getD (stage3Wire mode base r t (8 + 4 * su) + 1) 0 ≤
               D_in + 30 * r + 12 + t * (q + 4) + 1 := by
-            have hg1 := hsub_get 1 (by decide)
+            have hg1 := hsub 1 (by decide)
             dsimp only [modSubGate] at hg1
-            have hidx1 : n + (g * blockStride mode r + (stageOffset mode r 3 +
-                (t * 2 ^ mode.qPad + (8 + 4 * su + 1)))) =
-                stage3Wire mode base r t (8 + 4 * su) + 1 := by unfold stage3Wire base; omega
             by_cases hm1 : (2 * u + 1) % q = s
             · rw [ite_eq_left hm1] at hg1
-              have hd := getD_wireDepthsCode_and hwfD hg1; rw [hidx1] at hd
+              have hd := getD_wireDepthsCode_and hwfD hg1
+              rw [stage3Wire_idx, ← stage3Wire_add] at hd
               have hs2 := hsum_d (W - 1 - t) (by omega)
-              dsimp only [gs, base, W, q] at hd hs2 hpu ⊢; omega
+              dsimp only [gs, base, W, q, su] at hd hs2 hpu ⊢
+              omega
             · rw [ite_eq_right hm1] at hg1
-              have hd := getD_wireDepthsCode_const hwfD hg1; rw [hidx1] at hd; omega
+              have hd := getD_wireDepthsCode_const hwfD hg1
+              rw [stage3Wire_idx, ← stage3Wire_add] at hd
+              dsimp only [gs, base, W, q, su] at hd ⊢
+              omega
           have hc2 : (wireDepthsCode n gs).getD (stage3Wire mode base r t (8 + 4 * su) + 2) 0 ≤
               D_in + 30 * r + 12 + t * (q + 4) + 2 := by
-            have hg2 := hsub_get 2 (by decide)
+            have hg2 := hsub 2 (by decide)
             dsimp only [modSubGate] at hg2
-            have hidx2 : n + (g * blockStride mode r + (stageOffset mode r 3 +
-                (t * 2 ^ mode.qPad + (8 + 4 * su + 2)))) =
-                stage3Wire mode base r t (8 + 4 * su) + 2 := by unfold stage3Wire base; omega
-            have hd := getD_wireDepthsCode_or hwfD hg2; rw [hidx2] at hd; omega
-          have hc3 : (wireDepthsCode n gs).getD (stage3Wire mode base r t (8 + 4 * su + 3)) 0 ≤
-              D_in + 30 * r + 12 + t * (q + 4) + 3 + (u + 1) := by
-            have hg3 := hsub_get 3 (by decide)
-            dsimp only [modSubGate] at hg3
-            have hd := getD_wireDepthsCode_or hwfD hg3; rw [h3_idx] at hd
-            have hp := ihu (by omega); omega
-          simpa only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel] using hc3
+            have hd := getD_wireDepthsCode_or hwfD hg2
+            rw [stage3Wire_idx, ← stage3Wire_add] at hd
+            dsimp only [gs, base, W, q, su] at hd hc0 hc1 ⊢
+            omega
+          have hg3 := hsub 3 (by decide)
+          dsimp only [modSubGate] at hg3
+          have hd := getD_wireDepthsCode_or hwfD hg3
+          rw [stage3Wire_idx] at hd
+          have hp := ihu (by omega)
+          simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel]
+          dsimp only [gs, base, W, q, su] at hd hc2 hp ⊢
+          omega
       have hfin := hacc_d q le_rfl
       rw [ite_eq_right (by omega)] at hfin
       unfold modPrevWire
@@ -2275,15 +2277,14 @@ private theorem depth_stage3_mod_ge2 {mode : ExtGateMode} {q' n r H g D_in : ℕ
       omega
   have h0 := hdfa_d W le_rfl 0 (by omega)
   unfold modPrevWire at h0
-  rw [ite_eq_right (by unfold W wordWidth; omega), Nat.zero_mul, Nat.zero_add] at h0
-  have hget := hget3 W 2 (by omega) (by omega)
-  unfold stage3Gate at hget
-  rw [ite_eq_right (lt_irrefl W), ite_eq_left rfl, stage3RowWGate_two_mod_ge2 hmode] at hget
-  have hd := getD_wireDepthsCode_not hwfD hget; rw [h3_idx] at hd
+  rw [ite_eq_right (show W ≠ 0 from Nat.succ_ne_zero (2 * r)), Nat.zero_mul, Nat.zero_add] at h0
+  have hget := getElem?_compiled_stage3_rowW mode (H := H) C hr hg_lt (gloc := 2) (by omega)
+  rw [stage3RowWGate_two_mod_ge2 hmode] at hget
+  have hd := getD_wireDepthsCode_not hwfD hget
+  rw [stage3Wire_idx] at hd
   change (wireDepthsCode n gs).getD (stage3Wire mode base r W 2) 0 =
     (wireDepthsCode n gs).getD (stage3Wire mode base r (W - 1) (8 + 4 * (q - 1) + 3)) 0 + 1 at hd
-  have hq6 : q + 4 = q' + 6 := by omega
-  rw [hq6] at h0
+  rw [show q + 4 = q' + 6 by omega] at h0
   omega
 
 private def stage3W2Depth : ExtGateMode → ℕ → ℕ → ℕ
@@ -2297,16 +2298,20 @@ private theorem blockDepth_sub_ge_stage3W2 (mode : ExtGateMode) (D_in r H sel : 
   have hW_eq : wordWidth r = 2 * r + 1 := rfl
   match mode with
   | .maj | .mod 0 | .mod 1 =>
-    dsimp only [blockDepth, stage3W2Depth] at *; rcases hsel with h | h <;> omega
+    dsimp only [blockDepth, stage3W2Depth] at *
+    rcases hsel with h | h <;> omega
   | .mod (q' + 2) =>
     dsimp only [blockDepth, stage3W2Depth] at *
     have hW6 : wordWidth r ≤ wordWidth r * (q' + 6) := Nat.le_mul_of_pos_right _ (by omega)
-    rw [hW_eq] at hsel hW6; rcases hsel with h | h <;> omega
+    rw [hW_eq] at hsel hW6
+    rcases hsel with h | h <;> omega
 
 private theorem add_one_le_blockDepth (mode : ExtGateMode) (r H : ℕ) :
     H + 1 ≤ blockDepth mode r H := by
   match mode with
-  | .maj | .mod 0 | .mod 1 | .mod (_ + 2) => dsimp only [blockDepth]; omega
+  | .maj | .mod 0 | .mod 1 | .mod (_ + 2) =>
+    dsimp only [blockDepth]
+    omega
 
 private theorem depth_stage3_W2 (mode : ExtGateMode) {n r H g D_in : ℕ}
     (C : Circuit Unbounded.extSignature n 1) (hr : 4 ≤ r) (hH : H < 2 ^ stageShift mode r)
@@ -2324,31 +2329,28 @@ private theorem depth_stage3_W2 (mode : ExtGateMode) {n r H g D_in : ℕ}
       (stage3Wire mode (n + g * blockStride mode r) r (wordWidth r) 2) 0 ≤
       stage3W2Depth mode D_in r := by
   have hwfD := isCodeFrom_compileGates mode C hr hH
-  have hW_lt : wordWidth r + 1 < 2 ^ r := wordWidth_add_one_lt_two_pow hr
   have hq4 : 16 ≤ 2 ^ mode.qPad := by
     simpa using Nat.pow_le_pow_right two_pos mode.qPad_ge_four
-  have hget := getElem?_compileGates mode H C hg_lt
-    (stageOffset_add_lt_blockStride mode (r := r) (st := 3) (by decide)
-      (stage3_sub_lt mode r (by omega : wordWidth r < 2 ^ r) (gloc := 2) (by omega)))
-  rw [blockGate_stage3 mode _ _ (by omega : wordWidth r < 2 ^ r) (by omega)] at hget
-  unfold stage3Gate at hget; rw [ite_eq_right (lt_irrefl _), ite_eq_left rfl] at hget
-  have hidx : n + (g * blockStride mode r + (stageOffset mode r 3 +
-      (wordWidth r * 2 ^ mode.qPad + 2))) =
-      stage3Wire mode (n + g * blockStride mode r) r (wordWidth r) 2 := by
-    unfold stage3Wire; omega
+  have hget := getElem?_compiled_stage3_rowW mode (H := H) C hr hg_lt (gloc := 2) (by omega)
   rcases extGateMode_cases mode with hmode | hmode | hmode | ⟨q', hmode⟩
   · rw [stage3RowWGate_two_maj hmode] at hget
-    have hd := getD_wireDepthsCode_or hwfD hget; rw [hidx] at hd
+    have hd := getD_wireDepthsCode_or hwfD hget
+    rw [stage3Wire_idx] at hd
     rw [show stage3W2Depth mode D_in r = D_in + 30 * r + 12 + 4 * wordWidth r + 1 by
-      rw [hmode]; rfl]; omega
+      rw [hmode]; rfl]
+    omega
   · rw [stage3RowWGate_two_mod0 hmode] at hget
-    have hd := getD_wireDepthsCode_or hwfD hget; rw [hidx] at hd
+    have hd := getD_wireDepthsCode_or hwfD hget
+    rw [stage3Wire_idx] at hd
     rw [show stage3W2Depth mode D_in r = D_in + 30 * r + 12 + 4 * wordWidth r + 1 by
-      rw [hmode]; rfl]; omega
+      rw [hmode]; rfl]
+    omega
   · rw [stage3RowWGate_two_mod1 hmode] at hget
-    have hd := getD_wireDepthsCode_const hwfD hget; rw [hidx] at hd
+    have hd := getD_wireDepthsCode_const hwfD hget
+    rw [stage3Wire_idx] at hd
     rw [show stage3W2Depth mode D_in r = D_in + 30 * r + 12 + 4 * wordWidth r + 1 by
-      rw [hmode]; rfl]; omega
+      rw [hmode]; rfl]
+    omega
   · rw [show stage3W2Depth mode D_in r = D_in + 30 * r + 12 + wordWidth r * (q' + 6) + 1 by
       rw [hmode]; rfl]
     exact depth_stage3_mod_ge2 hmode C hr hH hg_lt hsum_d
@@ -2364,18 +2366,15 @@ private theorem depth_block_le (mode : ExtGateMode) {n r H g : ℕ}
   set gs := compileGates mode n r H C
   let wd := wireDepthsCode n gs
   set base := n + g * blockStride mode r
-  set P := 2 ^ (2 * r)
   set W := wordWidth r
   have hwfD : Program.IsCodeFrom signature n 0 gs := isCodeFrom_compileGates mode C hr hH
   have hg_lt : g < 2 ^ r := by omega
-  have hW_lt : W + 1 < 2 ^ r := wordWidth_add_one_lt_two_pow hr
   have hq4 : 16 ≤ 2 ^ mode.qPad := by
     simpa using Nat.pow_le_pow_right two_pos mode.qPad_ge_four
   have hfalse_d : wd.getD (falseWire base r) 0 = 1 :=
     depth_compiled_falseWire mode C hr hH hg_lt
   have htrue_d : wd.getD (trueWire base r) 0 = 1 :=
     depth_compiled_trueWire mode C hr hH hg_lt
-  -- Stage 0 leaf depths: ≤ D_in + 1.
   have hleaf_d (side idx : ℕ) (hside : side < 2) (hidx : idx < 2 ^ (2 * r)) :
       wd.getD (leafWire base r side idx) 0 ≤ D_in + 1 := by
     set j := idx / 2 ^ r
@@ -2383,41 +2382,35 @@ private theorem depth_block_le (mode : ExtGateMode) {n r H g : ℕ}
     have hv : v < 2 ^ r := Nat.mod_lt _ (Nat.two_pow_pos r)
     have hj : j < 2 ^ r := (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos r)).mpr (by
       rwa [← Nat.pow_add, show r + r = 2 * r by omega])
-    have hidx_eq : idx = j * 2 ^ r + v := (Nat.div_add_mod' idx (2 ^ r)).symm
-    have hloc : side * 2 ^ (2 * r) + (j * 2 ^ r + v) < blockStride mode r := by
-      have hsub : side * 2 ^ (2 * r) + (j * 2 ^ r + v) < 2 ^ stageShift mode r := by
-        have hst0 := stage0_true_lt mode r
-        have h2p : side * 2 ^ (2 * r) + (j * 2 ^ r + v) < 2 ^ (2 * r + 1) := by
-          rw [pow_succ']
-          rcases (by omega : side = 0 ∨ side = 1) with rfl | rfl
-          · simp only [Nat.zero_mul, Nat.zero_add]; omega
-          · simp only [Nat.one_mul]; omega
-        omega
-      simpa [stageOffset] using stageOffset_add_lt_blockStride mode (r := r) (st := 0)
-        (by decide) hsub
-    have hget := getElem?_compileGates mode H C hg_lt hloc
-    rw [blockGate_stage0_leaf mode n r H g side j v _ _ hside hj hv] at hget
+    have hget := getElem?_compiled_stage0_leaf mode (H := H) C hg_lt hside hj hv
     have hwire : n + (g * blockStride mode r + (side * 2 ^ (2 * r) + (j * 2 ^ r + v))) =
-        leafWire base r side idx := by unfold leafWire base; rw [hidx_eq]; omega
+        leafWire base r side idx := by
+      unfold leafWire base
+      rw [Nat.div_add_mod' idx (2 ^ r)]
+      omega
     by_cases he : sourceHasEdge C g j v = true
     · have hv_le : wd.getD (mapWire mode n r H v) 0 ≤ D_in := by
-        unfold sourceHasEdge at he
-        rw [dite_eq_left hg] at he
-        dsimp only at he
+        simp only [sourceHasEdge, hg, ↓reduceDIte] at he
         split_ifs at he with hja
-        · rw [decide_eq_true_eq] at he; rw [← he]; exact hchild ⟨j, hja⟩
+        rw [decide_eq_true_eq] at he
+        exact he ▸ hchild ⟨j, hja⟩
       rw [ite_eq_left he] at hget
       by_cases hs0 : side = 0
       · rw [ite_eq_left hs0] at hget
         have h := getD_wireDepthsCode_and hwfD hget
-        rw [hwire] at h; dsimp only [wd] at hv_le ⊢; omega
+        rw [hwire] at h
+        dsimp only [wd] at hv_le ⊢
+        omega
       · rw [ite_eq_right hs0] at hget
         have h := getD_wireDepthsCode_not hwfD hget
-        rw [hwire] at h; dsimp only [wd] at hv_le ⊢; omega
+        rw [hwire] at h
+        dsimp only [wd] at hv_le ⊢
+        omega
     · rw [ite_eq_right he] at hget
       have h := getD_wireDepthsCode_const hwfD hget
-      rw [hwire] at h; dsimp only [wd]; omega
-  -- Stage 1 CSA depths: ≤ D_in + 1 + 12 * lvl.
+      rw [hwire] at h
+      dsimp only [wd]
+      omega
   have hcsa_d (side : ℕ) (hside : side < 2) :
       ∀ lvl ≤ 2 * r, ∀ q < 2 ^ (2 * r - lvl), ∀ word < 2, ∀ b < W,
         wd.getD (csaNodeWire mode base r side (revHeapNode (2 * r) lvl q) word b) 0 ≤
@@ -2431,203 +2424,208 @@ private theorem depth_block_le (mode : ExtGateMode) {n r H g : ℕ}
       unfold csaNodeWire
       rw [ite_eq_left hqP]
       split_ifs
-      · simpa using hleaf_d side q hside hqP
+      · exact hleaf_d side q hside hqP
       · omega
     | succ lvl ih =>
       intro q hq word hword b hb
       set node := revHeapNode (2 * r) (lvl + 1) q
-      have hge : 2 ^ (2 * r) ≤ node := revHeapNode_succ_ge hlvl
       set k := node - 2 ^ (2 * r)
-      have hk_lt : k < 2 ^ (2 * r) - 1 := revHeapNode_succ_sub_lt hlvl hq
-      have h2k : 2 * k = revHeapNode (2 * r) lvl (2 * q) := two_mul_revHeapNode_succ_sub hlvl
-      have h2k1 : 2 * k + 1 = revHeapNode (2 * r) lvl (2 * q + 1) := by
-        rw [h2k, revHeapNode_add_one]
-      have hq2 : 2 * q + 1 < 2 ^ (2 * r - lvl) := by
-        have he : 2 * r - lvl = 2 * r - (lvl + 1) + 1 := by omega
-        rw [he, pow_succ']; omega
+      obtain ⟨hge, hk_lt, h2k, h2k1, hq2⟩ := revHeapNode_step_spec hlvl hq
       have hlay0 (j : ℕ) (hj : j < W) :
           wd.getD (stage1Wire mode base r k side j 9) 0 ≤ D_in + 1 + 12 * lvl + 6 ∧
           wd.getD (stage1Wire mode base r k side j 14) 0 ≤ D_in + 1 + 12 * lvl + 3 := by
         have hfa := depth_fullAdderGate hwfD (baseA := stage1Wire mode base r k side j 0)
-          (by unfold stage1Wire base; omega)
+          (by
+            unfold stage1Wire base
+            omega)
           (getElem?_compiled_stage1_fa0 mode C hr hg_lt hk_lt hside hj)
-        rw [show stage1Wire mode base r k side j 0 + 9 = stage1Wire mode base r k side j 9
-            by unfold stage1Wire; omega,
-          show stage1Wire mode base r k side j 0 + 14 = stage1Wire mode base r k side j 14
-            by unfold stage1Wire; omega] at hfa
+        rw [stage1Wire_add, stage1Wire_add, Nat.zero_add, Nat.zero_add] at hfa
         have ha := ih (by omega) (2 * q) (by omega) 0 (by decide) j hj
         have hb1 := ih (by omega) (2 * q) (by omega) 1 (by decide) j hj
         have hc := ih (by omega) (2 * q + 1) hq2 0 (by decide) j hj
-        rw [← h2k] at ha hb1; rw [← h2k1] at hc
-        dsimp only [wd, base] at ha hb1 hc hfa ⊢; omega
+        rw [← h2k] at ha hb1
+        rw [← h2k1] at hc
+        dsimp only [wd, base, k, node] at ha hb1 hc hfa ⊢
+        omega
       have hlay1 (j : ℕ) (hj : j < W) :
           wd.getD (stage1Wire mode base r k side j 24) 0 ≤ D_in + 1 + 12 * (lvl + 1) ∧
           wd.getD (stage1Wire mode base r k side j 29) 0 ≤ D_in + 1 + 12 * (lvl + 1) := by
         have hfa := depth_fullAdderGate hwfD (baseA := stage1Wire mode base r k side j 15)
-          (by unfold stage1Wire base; omega)
+          (by
+            unfold stage1Wire base
+            omega)
           (getElem?_compiled_stage1_fa1 mode C hr hg_lt hk_lt hside hj)
-        rw [show stage1Wire mode base r k side j 15 + 9 = stage1Wire mode base r k side j 24
-            by unfold stage1Wire; omega,
-          show stage1Wire mode base r k side j 15 + 14 = stage1Wire mode base r k side j 29
-            by unfold stage1Wire; omega] at hfa
+        rw [stage1Wire_add, stage1Wire_add] at hfa
+        simp only [Nat.reduceAdd] at hfa
         have ha := (hlay0 j hj).1
         have hb1 : wd.getD (if j = 0 then falseWire base r
             else stage1Wire mode base r k side (j - 1) 14) 0 ≤ D_in + 1 + 12 * lvl + 6 := by
-          split_ifs with hj0
+          split_ifs
           · omega
-          · have := (hlay0 (j - 1) (by omega)).2; omega
+          · have := (hlay0 (j - 1) (by omega)).2
+            omega
         have hc := ih (by omega) (2 * q + 1) hq2 1 (by decide) j hj
-        rw [← h2k1] at hc; dsimp only [wd, base] at ha hb1 hc hfa ⊢; omega
+        rw [← h2k1] at hc
+        dsimp only [wd, base, k, node] at ha hb1 hc hfa ⊢
+        omega
       unfold csaNodeWire
       rw [ite_eq_right (Nat.not_lt.mpr hge)]
       dsimp only
-      split_ifs with hw0 hb0
+      split_ifs
       · exact (hlay1 b hb).1
-      · dsimp only [wd] at hfalse_d ⊢; omega
+      · dsimp only [wd] at hfalse_d ⊢
+        omega
       · exact (hlay1 (b - 1) (by omega)).2
-  -- Stage 2 ripple-adder depths: `sum[b] ≤ D_in + 30 * r + 10`.
   have hsum_d (side : ℕ) (hside : side < 2) (b : ℕ) (hb : b < W) :
       wd.getD (stage2Wire mode base r b side 9) 0 ≤ D_in + 30 * r + 10 := by
     have hP2 : 2 ≤ 2 ^ (2 * r) := by
       simpa only [pow_one] using Nat.pow_le_pow_right two_pos (show 1 ≤ 2 * r by omega)
-    have hrootA (j : ℕ) (hj : j < W) :
-        wd.getD (stage1Wire mode base r (2 ^ (2 * r) - 2) side j 24) 0 ≤ D_in + 1 + 24 * r := by
-      have h := hcsa_d side hside (2 * r) le_rfl 0 (by simp) 0 (by decide) j hj
+    have hroot (word : ℕ) (hword : word < 2) (j : ℕ) (hj : j < W) :
+        wd.getD (if word = 0 then stage1Wire mode base r (2 ^ (2 * r) - 2) side j 24
+          else if j = 0 then falseWire base r
+          else stage1Wire mode base r (2 ^ (2 * r) - 2) side (j - 1) 29) 0 ≤
+          D_in + 1 + 24 * r := by
+      have h := hcsa_d side hside (2 * r) le_rfl 0 (by simp) word hword j hj
       rw [revHeapNode_top (by omega)] at h
       unfold csaNodeWire at h
-      rw [ite_eq_right (by omega), Nat.add_sub_cancel_left, ite_eq_left rfl] at h
+      rw [ite_eq_right (by omega), Nat.add_sub_cancel_left] at h
+      dsimp only at h
       omega
-    have hrootB (j : ℕ) (hj : j < W) :
-        wd.getD (if j = 0 then falseWire base r
-          else stage1Wire mode base r (2 ^ (2 * r) - 2) side (j - 1) 29) 0 ≤ D_in + 1 + 24 * r := by
-      have h := hcsa_d side hside (2 * r) le_rfl 0 (by simp) 1 (by decide) j hj
-      rw [revHeapNode_top (by omega)] at h
-      unfold csaNodeWire at h
-      rw [ite_eq_right (by omega), Nat.add_sub_cancel_left, ite_eq_right one_ne_zero] at h
+    have hfa_step (k : ℕ) (hk : k < W) (hC : wd.getD (if k = 0 then falseWire base r
+        else stage2Wire mode base r (k - 1) side 14) 0 ≤ D_in + 1 + 24 * r + 3 * k) :
+        wd.getD (stage2Wire mode base r k side 9) 0 ≤ D_in + 1 + 24 * r + 3 * k + 6 ∧
+        wd.getD (stage2Wire mode base r k side 14) 0 ≤ D_in + 1 + 24 * r + 3 * (k + 1) := by
+      have hfa := depth_fullAdderGate hwfD (baseA := stage2Wire mode base r k side 0)
+        (by
+          unfold stage2Wire base
+          omega)
+        (getElem?_compiled_stage2_fa mode C hr hg_lt hside hk)
+      rw [stage2Wire_add, stage2Wire_add, Nat.zero_add, Nat.zero_add] at hfa
+      have hA := by simpa only [↓reduceIte] using hroot 0 (by decide) k hk
+      have hB := by simpa only [one_ne_zero, ↓reduceIte] using hroot 1 (by decide) k hk
+      dsimp only [wd, base] at hA hB hC hfa ⊢
       omega
     have hrip_c : ∀ k ≤ W,
         wd.getD (if k = 0 then falseWire base r else stage2Wire mode base r (k - 1) side 14) 0 ≤
           D_in + 1 + 24 * r + 3 * k := by
       intro k hk
       induction k with
-      | zero => simp only [↓reduceIte, hfalse_d, Nat.mul_zero, Nat.add_zero]; omega
+      | zero =>
+        simp only [↓reduceIte, hfalse_d, Nat.mul_zero, Nat.add_zero]
+        omega
       | succ k ih =>
-        have hk_lt : k < W := by omega
-        have hfa := depth_fullAdderGate hwfD (baseA := stage2Wire mode base r k side 0)
-          (by unfold stage2Wire base; omega)
-          (getElem?_compiled_stage2_fa mode C hr hg_lt hside hk_lt)
-        rw [show stage2Wire mode base r k side 0 + 9 = stage2Wire mode base r k side 9
-            by unfold stage2Wire; omega,
-          show stage2Wire mode base r k side 0 + 14 = stage2Wire mode base r k side 14
-            by unfold stage2Wire; omega] at hfa
-        have hA := hrootA k hk_lt; have hB := hrootB k hk_lt; have hC := ih (by omega)
         simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel]
-        dsimp only [wd, base] at hA hB hC hfa ⊢; omega
-    have hfa := depth_fullAdderGate hwfD (baseA := stage2Wire mode base r b side 0)
-      (by unfold stage2Wire base; omega)
-      (getElem?_compiled_stage2_fa mode C hr hg_lt hside hb)
-    rw [show stage2Wire mode base r b side 0 + 9 = stage2Wire mode base r b side 9
-      by unfold stage2Wire; omega] at hfa
-    have hA := hrootA b hb; have hB := hrootB b hb; have hC := hrip_c b (by omega)
+        exact (hfa_step k (by omega) (ih (by omega))).2
+    have hsum := (hfa_step b hb (hrip_c b (by omega))).1
     have hW_eq : W = 2 * r + 1 := rfl
-    dsimp only [wd, base] at hA hB hC hfa ⊢; omega
-  -- Stage 3 depths:
-  have hget3 (step gloc : ℕ) (hs : step < 2 ^ r) (hg3 : gloc < 2 ^ mode.qPad) :=
-    getElem?_compiled_stage3 mode (H := H) C hg_lt hs hg3
-  have h3_idx (step gloc : ℕ) :
-      n + (g * blockStride mode r + (stageOffset mode r 3 + (step * 2 ^ mode.qPad + gloc))) =
-        stage3Wire mode base r step gloc := by unfold stage3Wire base; omega
+    omega
   have hany_d (side : ℕ) (hside : side < 2) : ∀ k ≤ W,
       wd.getD (if k = 0 then falseWire base r else stage3Wire mode base r (k - 1) side) 0 ≤
         D_in + 30 * r + 10 + k := by
-    intro k hk; induction k with
-    | zero => simp only [↓reduceIte, hfalse_d, Nat.add_zero]; omega
+    intro k hk
+    induction k with
+    | zero =>
+      simp only [↓reduceIte, hfalse_d, Nat.add_zero]
+      omega
     | succ k ih =>
       have hk_lt : k < W := by omega
-      have hget := hget3 k side (by omega) (by omega)
-      unfold stage3Gate at hget; rw [ite_eq_left hk_lt] at hget
+      have hget := getElem?_compiled_stage3_body mode (H := H) C hr hg_lt hk_lt (gloc := side)
+        (by omega)
       have hd : wd.getD (stage3Wire mode base r k side) 0 =
           max (wd.getD (stage2Wire mode base r k side 9) 0)
             (wd.getD (if k = 0 then falseWire base r
               else stage3Wire mode base r (k - 1) side) 0) + 1 := by
         rcases (by omega : side = 0 ∨ side = 1) with rfl | rfl <;>
-          simpa only [h3_idx] using getD_wireDepthsCode_or hwfD hget
+          simpa only [stage3Wire_idx] using getD_wireDepthsCode_or hwfD hget
       simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel]
-      have hS := hsum_d side hside k hk_lt; have hp := ih (by omega)
-      dsimp only [wd] at hS hp hd ⊢; omega
-  have hanyT_d := hany_d 0 (by decide)
-  have hanyF_d := hany_d 1 (by decide)
+      have hS := hsum_d side hside k hk_lt
+      have hp := ih (by omega)
+      dsimp only [wd] at hS hp hd ⊢
+      omega
   have hge_d : ∀ k ≤ W,
       wd.getD (if k = 0 then trueWire base r else stage3Wire mode base r (k - 1) 6) 0 ≤
         D_in + 30 * r + 12 + 4 * k := by
-    intro k hk; induction k with
-    | zero => simp only [↓reduceIte, htrue_d, Nat.mul_zero, Nat.add_zero]; omega
+    intro k hk
+    induction k with
+    | zero =>
+      simp only [↓reduceIte, htrue_d, Nat.mul_zero, Nat.add_zero]
+      omega
     | succ k ih =>
       have hk_lt : k < W := by omega
-      have hg3 (gl : ℕ) (hgl : gl < 2 ^ mode.qPad) := by
-        have h := hget3 k gl (by omega) hgl; unfold stage3Gate at h; rwa [ite_eq_left hk_lt] at h
-      have h2 := by simpa only [h3_idx] using getD_wireDepthsCode_not hwfD (hg3 2 (by omega))
-      have h3 := by simpa only [h3_idx] using getD_wireDepthsCode_and hwfD (hg3 3 (by omega))
-      have h4 := by simpa only [h3_idx] using getD_wireDepthsCode_or hwfD (hg3 4 (by omega))
-      have h5 := by simpa only [h3_idx] using getD_wireDepthsCode_and hwfD (hg3 5 (by omega))
-      have h6 := by simpa only [h3_idx] using getD_wireDepthsCode_or hwfD (hg3 6 (by omega))
-      have hT := hsum_d 0 (by decide) k hk_lt; have hF := hsum_d 1 (by decide) k hk_lt
+      have hg3 (gl : ℕ) (hgl : gl < 2 ^ mode.qPad) :=
+        getElem?_compiled_stage3_body mode (H := H) C hr hg_lt hk_lt hgl
+      have h2 := by
+        simpa only [stage3Wire_idx] using getD_wireDepthsCode_not hwfD (hg3 2 (by omega))
+      have h3 := by
+        simpa only [stage3Wire_idx] using getD_wireDepthsCode_and hwfD (hg3 3 (by omega))
+      have h4 := by simpa only [stage3Wire_idx] using getD_wireDepthsCode_or hwfD (hg3 4 (by omega))
+      have h5 := by
+        simpa only [stage3Wire_idx] using getD_wireDepthsCode_and hwfD (hg3 5 (by omega))
+      have h6 := by simpa only [stage3Wire_idx] using getD_wireDepthsCode_or hwfD (hg3 6 (by omega))
+      have hT := hsum_d 0 (by decide) k hk_lt
+      have hF := hsum_d 1 (by decide) k hk_lt
       have hp := ih (by omega)
       simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel]
-      dsimp only [wd, base] at hT hF hp h2 h3 h4 h5 h6 ⊢; omega
-  have hW_0_d : wd.getD (stage3Wire mode base r W 0) 0 ≤ D_in + 30 * r + 10 + W + 1 := by
-    have hget := hget3 W 0 (by omega) (by omega)
-    unfold stage3Gate at hget; rw [ite_eq_right (lt_irrefl W), ite_eq_left rfl] at hget
-    have hd := getD_wireDepthsCode_not hwfD hget; rw [h3_idx] at hd
-    have h1 := hanyT_d W le_rfl; rw [ite_eq_right (by unfold W wordWidth; omega)] at h1
-    dsimp only [wd, base, W] at hd h1 ⊢; omega
-  have hW_1_d : wd.getD (stage3Wire mode base r W 1) 0 ≤ D_in + 30 * r + 10 + W + 1 := by
-    have hget := hget3 W 1 (by omega) (by omega)
-    unfold stage3Gate at hget; rw [ite_eq_right (lt_irrefl W), ite_eq_left rfl] at hget
-    have hd := getD_wireDepthsCode_not hwfD hget; rw [h3_idx] at hd
-    have h1 := hanyF_d W le_rfl; rw [ite_eq_right (by unfold W wordWidth; omega)] at h1
-    dsimp only [wd, base, W] at hd h1 ⊢; omega
+      dsimp only [wd, base] at hT hF hp h2 h3 h4 h5 h6 ⊢
+      omega
+  have hW_ne : W ≠ 0 := Nat.succ_ne_zero (2 * r)
+  have hT_W : wd.getD (stage3Wire mode base r (W - 1) 0) 0 ≤ D_in + 30 * r + 10 + W := by
+    simpa only [ite_eq_right hW_ne] using hany_d 0 (by decide) W le_rfl
+  have hW_not_d (side : ℕ) (hside : side < 2) :
+      wd.getD (stage3Wire mode base r W side) 0 ≤ D_in + 30 * r + 10 + W + 1 := by
+    have hget := getElem?_compiled_stage3_rowW mode (H := H) C hr hg_lt (gloc := side) (by omega)
+    have h1 := hany_d side hside W le_rfl
+    rw [ite_eq_right hW_ne] at h1
+    rcases (by omega : side = 0 ∨ side = 1) with rfl | rfl <;>
+      · have hd := getD_wireDepthsCode_not hwfD hget
+        rw [stage3Wire_idx] at hd
+        dsimp only [wd, base, W] at hd h1 ⊢
+        omega
   have hW_2_d : wd.getD (stage3Wire mode base r W 2) 0 ≤ stage3W2Depth mode D_in r := by
-    have hT_W := hanyT_d W le_rfl; rw [ite_eq_right (by unfold W wordWidth; omega)] at hT_W
-    have hge_W := hge_d W le_rfl; rw [ite_eq_right (by unfold W wordWidth; omega)] at hge_W
+    have hge_W := hge_d W le_rfl
+    rw [ite_eq_right hW_ne] at hge_W
     exact depth_stage3_W2 mode C hr hH hg_lt (fun b hb => hsum_d 0 (by decide) b hb) hT_W hge_W
   have hW_3_d : wd.getD (stage3Wire mode base r W 3) 0 ≤
       D_in + blockDepth mode r H - (H + 1) := by
-    have hget := hget3 W 3 (by omega) (by omega)
-    unfold stage3Gate at hget; rw [ite_eq_right (lt_irrefl W), ite_eq_left rfl] at hget
-    have hd := getD_wireDepthsCode_and hwfD hget; rw [h3_idx, max_self] at hd
-    have hT := hanyT_d W le_rfl; rw [ite_eq_right (by unfold W wordWidth; omega)] at hT
-    dsimp only [wd]; rw [hd]
+    have hget := getElem?_compiled_stage3_rowW mode (H := H) C hr hg_lt (gloc := 3) (by omega)
+    have hd := getD_wireDepthsCode_and hwfD hget
+    rw [stage3Wire_idx, max_self] at hd
+    dsimp only [wd]
+    rw [hd]
     match sourceKind C g with
-    | 0 => exact blockDepth_sub_ge_stage3W2 mode D_in r H _ (Or.inl hW_0_d)
-    | 1 => exact blockDepth_sub_ge_stage3W2 mode D_in r H _ (Or.inl hW_1_d)
-    | 2 => exact blockDepth_sub_ge_stage3W2 mode D_in r H _ (Or.inl (le_trans hT (by omega)))
+    | 0 => exact blockDepth_sub_ge_stage3W2 mode D_in r H _ (Or.inl (hW_not_d 0 (by decide)))
+    | 1 => exact blockDepth_sub_ge_stage3W2 mode D_in r H _ (Or.inl (hW_not_d 1 (by decide)))
+    | 2 => exact blockDepth_sub_ge_stage3W2 mode D_in r H _ (Or.inl (le_trans hT_W (by omega)))
     | _ + 3 => exact blockDepth_sub_ge_stage3W2 mode D_in r H _ (Or.inr hW_2_d)
   have hdelay_d : ∀ t ≤ H, wd.getD (stage4Wire mode base r t) 0 ≤
       wd.getD (stage3Wire mode base r W 3) 0 + (t + 1) := by
-    intro t ht; induction t with
+    intro t ht
+    induction t with
     | zero =>
-      have hget := getElem?_compileGates mode H C hg_lt
-        (stageOffset_add_lt_blockStride mode (r := r) (st := 4) (sub := 0) (by decide) (by omega))
-      rw [blockGate_stage4 mode _ _ hH (Nat.zero_le H), ite_eq_left rfl] at hget
-      have hd := getD_wireDepthsCode_and hwfD hget
-      rw [show n + (g * blockStride mode r + (stageOffset mode r 4 + 0)) = stage4Wire mode base r 0
-        by unfold stage4Wire base; omega, max_self] at hd; dsimp only [wd, base, W] at hd ⊢; omega
+      have hd := getD_wireDepthsCode_and hwfD
+        (by
+          simpa only [↓reduceIte] using
+            getElem?_compiled_stage4 mode C hH hg_lt (Nat.zero_le H))
+      rw [stage4Wire_idx, max_self] at hd
+      dsimp only [wd, base, W] at hd ⊢
+      omega
     | succ t ih =>
-      have hget := getElem?_compileGates mode H C hg_lt
-        (stageOffset_add_lt_blockStride mode (r := r) (st := 4) (sub := t + 1) (by decide)
-          (lt_of_le_of_lt ht hH))
-      rw [blockGate_stage4 mode _ _ hH ht, ite_eq_right (Nat.succ_ne_zero t),
-        Nat.add_sub_cancel] at hget
-      have hd := getD_wireDepthsCode_and hwfD hget
-      rw [show n + (g * blockStride mode r + (stageOffset mode r 4 + (t + 1))) =
-        stage4Wire mode base r (t + 1) by unfold stage4Wire base; omega, max_self] at hd
-      have hp := ih (by omega); dsimp only [wd, base, W] at hd hp ⊢; omega
+      have hd := getD_wireDepthsCode_and hwfD
+        (by
+          simpa only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel] using
+            getElem?_compiled_stage4 mode C hH hg_lt ht)
+      rw [stage4Wire_idx, max_self] at hd
+      have hp := ih (by omega)
+      dsimp only [wd, base, W] at hd hp ⊢
+      omega
   rw [show mapWire mode n r H (n + g) = stage4Wire mode base r H by
-    unfold mapWire outOff stage4Wire base; rw [ite_eq_right (by omega), Nat.add_sub_cancel_left]
+    unfold mapWire outOff stage4Wire base
+    rw [ite_eq_right (by omega), Nat.add_sub_cancel_left]
     omega]
-  have hfin := hdelay_d H le_rfl; have := add_one_le_blockDepth mode r H
-  dsimp only [wd] at hfin hW_3_d; omega
+  have hfin := hdelay_d H le_rfl
+  have := add_one_le_blockDepth mode r H
+  dsimp only [wd] at hfin hW_3_d
+  omega
 
 /-- **Multiplicative depth bound for `compiledCircuit`**:
 `(compiledCircuit mode C ...).depth ≤ blockDepth mode r H * C.depth`. -/
