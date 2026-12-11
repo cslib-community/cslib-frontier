@@ -446,6 +446,7 @@ public import CslibFrontier.Crypto.Protocols.UC.AdaptiveStorageConcrete
 public import CslibFrontier.Algorithms.GraphIsomorphism.TwinAffineCoset
 public import CslibFrontier.Foundations.Quantum.Algebra.MeasurementDistance
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryGroup
+public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Projection
 public import CslibFrontier.Computability.WordRAM.Resizable.Rename
 public import CslibFrontier.Probability.Product
 public import CslibFrontier.Logics.Propositional.CNF.StdSat
@@ -5014,6 +5015,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.PCP.Power.WithInput
 public import CslibFrontier.MachineLearning.StatisticalQuery.VStatValid
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase3Loop
+public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Controlled
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Encrypt
 public import CslibFrontier.Algorithms.Lean.DPLL.Trail
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.Nayak
@@ -8338,6 +8340,7 @@ public import CslibFrontier.Logics.Propositional.CNF.Coding
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Word
 public import CslibFrontier.Crypto.Computational.DiffieHellman.ListCDHFamily
 public import CslibFrontier.GameTheory.Congestion.BeckmannPotential
+public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Bound
 public import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes.Stability
 public import CslibFrontier.Computability.PCP.TwoProverGame.SymmetricLinearityReduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StepCounter.Unary
