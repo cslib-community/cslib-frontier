@@ -350,6 +350,16 @@ The finite Sylvester–Hadamard rank and off-band edit bounds are steps toward [
 The asymptotic estimates in Lemmas 3.1 and 3.3 and the non-rigidity bound in Theorem 1.1 remain open in this development.
 [Independent agent source check of §§1–3](https://github.com/cslib-community/cslib-frontier/pull/7803#pullrequestreview-6016309173).
 
+<a id="almeidaetal2024"></a>
+## almeidaetal2024
+
+José Bacelar Almeida, Santiago Arranz Olmos, Manuel Barbosa, Gilles Barthe, François Dupressoir, Benjamin Grégoire, Vincent Laporte, Jean-Christophe Léchenet, Cameron Low, Tiago Oliveira, Hugo Pacheco, Miguel Quaresma, Peter Schwabe and Pierre-Yves Strub.
+*Formally Verifying Kyber: Episode V: Machine-Checked IND-CCA Security and Correctness of ML-KEM in EasyCrypt*.
+Author version dated 29 May 2024, https://cryptojedi.org/papers/hakyberv-20240529.pdf (bibliography key `AlmeidaEtAl2024`).
+Checked against that version on 2026-11-14 (SHA-256 `a5ed0be5587f26b6849657bd571d364dffd2342972e6520056d79bf5e76fcddc`): Section 4.2, Figure 3 and the following paragraph (pp. 10–12) give the message-independent core-noise failure event and its inclusion of K-PKE decryption failure; Appendix A, Correctness and Figure 14 (p. 26) quantify correctness over every, possibly unbounded, adversary and give it the secret key.
+`CslibFrontier.Crypto.Computational.SIS.MLKEM.Correctness` formalizes the exact deterministic inclusion and probability bridge for the library's current uniform-matrix and centered-binomial samplers.
+It does not formalize the source's heuristic replacement of the vector-compression error by an independent uniform term, finite numerical failure estimates, the seeded FIPS matrix sampler, MLWE reductions, IND-CCA security, the quantum random-oracle model or resource bounds.
+
 <a id="alon2000"></a>
 ## alon2000
 
@@ -759,6 +769,14 @@ Kenneth J. Arrow and Gerard Debreu.
 "Existence of an Equilibrium for a Competitive Economy."
 *Econometrica* 22(3), 265–290, 1954. https://doi.org/10.2307/1907353 . Bibliographic metadata only (library key `ArrowDebreu1954`); the journal PDF was not directly inspected, so internal theorem and page locators remain `unverified` in the results registry.
 Cited for the Arrow–Debreu competitive equilibrium and Pareto optimality (First Welfare Theorem) foundations in [Basic.lean](../CslibFrontier/GameTheory/Market/Basic.lean).
+
+<a id="asharovjainlopezalttromervaikuntanathanwichs2012"></a>
+## asharovjainlopezalttromervaikuntanathanwichs2012
+
+Gilad Asharov, Abhishek Jain, Adriana López-Alt, Eran Tromer, Vinod Vaikuntanathan, and Daniel Wichs.
+"Multiparty Computation with Low Communication, Computation and Interaction via Threshold FHE."
+*Advances in Cryptology – EUROCRYPT 2012*, LNCS 7237, Springer, 2012, pp. 483–501 (bibliography key `AsharovJainLopezAltTromerVaikuntanathanWichs2012`). https://doi.org/10.1007/978-3-642-29011-4_29 . Bibliographic metadata only (`references.bib`, OpenAlex `W198033559`); the full proceedings PDF was not inspected locally in this pass, so no internal section, lemma, or theorem locators are attributed here.
+Cited in [ThresholdFHE.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE.lean), [ThresholdFHE/Smudging.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Smudging.lean), [ThresholdFHE/Decrypt.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Decrypt.lean), and [ThresholdFHE/Simulation.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Simulation.lean) for polynomial noise smudging and 1-round threshold FHE partial-decryption simulation.
 
 <a id="aspnesbeigelfurstrudich1994"></a>
 ## aspnesbeigelfurstrudich1994
@@ -1265,7 +1283,7 @@ Mihir Bellare, Alexandra Boldyreva, and Silvio Micali.
 "Public-Key Encryption in a Multi-User Setting: Security Proofs and Improvements."
 *Advances in Cryptology – EUROCRYPT 2000*, LNCS 1807, 259–274, Springer, 2000 (bibliography key `BellareBoldyrevaMicali2000`). https://doi.org/10.1007/3-540-45539-6_18 ; publication entry listed in [Mihir Bellare's publications directory](https://cseweb.ucsd.edu/~mihir/papers/).
 Bibliographic record from Springer LNCS; no numbered theorem or page locators from this proceedings paper are claimed.
-Cited as background motivation for tight multi-user ElGamal IND-CPA security under DDH in [Batch.lean](../CslibFrontier/Crypto/Computational/ElGamal/MultiUser/Batch.lean), whose formalization follows [BonehShoup2023] ([bs23](#bs23)) Exercises 10.11 and 11.11 restricted to batch challenge queries.
+Cited as background motivation for tight multi-user ElGamal IND-CPA security under DDH in [Batch.lean](../CslibFrontier/Crypto/Computational/ElGamal/MultiUser/Batch.lean) (batch restriction) and [MultiUser.lean](../CslibFrontier/Crypto/Computational/ElGamal/MultiUser.lean) (adaptive left-or-right oracle), whose formalizations follow [BonehShoup2023] ([bs23](#bs23)) Exercises 10.11 and 11.11.
 
 <a id="bellman58"></a>
 ## bellman58
@@ -1807,6 +1825,14 @@ Dan Boneh, David Freeman, Jonathan Katz, and Brent Waters.
 Checked firsthand against `netcode.pdf` on 2026-12-10 UTC: Section 3.1 Definitions 1–2, Lemma 3, and Definition 4 (pp. 6–8, homomorphic network coding signature scheme interface and Type 1 / Type 2 unforgeability game), Section 3.2 Definition 5 and co-CDH problem (pp. 8–9), and Section 4 Signature Scheme `NCS_1`, Theorem 6, and Lemma 7 (pp. 9–13, ROM security reduction to co-CDH); note `netcode.pdf` numbers theorems and definitions consecutively (`Theorem 6` in §4), whereas the paywalled LNCS 5443 proceedings PDF was not consulted.
 Cited in [LinearHomomorphicSig/Security.lean](../CslibFrontier/Crypto/Computational/LinearHomomorphicSig/Security.lean) (registered in [PairingSignaturesBFKWBGLS.lean](../CslibFrontierResults/Entries/PairingSignaturesBFKWBGLS.lean)) for word-level adaptive ROM unforgeability of `NCS_1` under `PrimeOrderGroupFamily.CoCDH` (`CoCDH.lhsSecure`, `succProbability_lhsUnforgeabilityGame_le`).
 
+<a id="bonehgennarogoldfederjainkimrasmussensahai2018"></a>
+## bonehgennarogoldfederjainkimrasmussensahai2018
+
+Dan Boneh, Rosario Gennaro, Steven Goldfeder, Aayush Jain, Sam Kim, Peter M. R. Rasmussen, and Amit Sahai.
+"Threshold Cryptosystems from Threshold Fully Homomorphic Encryption."
+*Advances in Cryptology – CRYPTO 2018*, LNCS 10991, Springer, 2018, pp. 565–596 (bibliography key `BonehGennaroGoldfederJainKimRasmussenSahai2018`). https://doi.org/10.1007/978-3-319-96884-1_19 . Bibliographic metadata only (`references.bib`, OpenAlex `W2794501668`); the full proceedings PDF was not inspected locally in this pass, so no internal section, lemma, or theorem locators are attributed here.
+Cited in [ThresholdFHE.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE.lean), [ThresholdFHE/Decrypt.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Decrypt.lean), and [ThresholdFHE/Simulation.lean](../CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Simulation.lean) for general monotone access-structure threshold FHE decryption via replicated secret sharing.
+
 <a id="bonehgentryhamburg2007"></a>
 ## bonehgentryhamburg2007
 
@@ -2225,6 +2251,22 @@ Joshua Buresh-Oppenheim.
 Unpublished manuscript, 2006 (bibliography key `BureshOppenheim2006`).
 Bibliographic data from `references.bib`; the manuscript text was not inspected on disk in this pass.
 Cited in [FactoringPPA.lean](../CslibFrontier/Computability/Complexity/Classes/TFNP/FactoringPPA.lean) alongside [jerabek2016](#jerabek2016) for placing finding a square root of `-1` modulo `N ≡ 1 [MOD 4]` or a proper factor of `N` in `PPA`.
+
+<a id="burgisser2000"></a>
+## burgisser2000
+
+Peter Bürgisser.
+*Completeness and Reduction in Algebraic Complexity Theory*.
+Algorithms and Computation in Mathematics, vol. 7, Springer, 2000 (bibliography key `Burgisser2000`). https://doi.org/10.1007/978-3-662-04179-6 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited in [HenselModEval.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/HenselModEval.lean), [HenselLift.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/HenselLift.lean), and [FactorBound.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/FactorBound.lean) alongside [kaltofen1987](#kaltofen1987) for Kaltofen's single-factor Hensel-lifting complexity bound.
+
+<a id="burgisser2004"></a>
+## burgisser2004
+
+Peter Bürgisser.
+"The Complexity of Factors of Multivariate Polynomials."
+*Foundations of Computational Mathematics* 4(4), 369–396, 2004; open-access preprint arXiv:1812.06828v1, https://arxiv.org/abs/1812.06828 (bibliography key `Burgisser2004`). https://doi.org/10.1007/s10208-002-0059-5 . Theorem 1.2 (Section 1.2, pp. 4–5, and Appendix / Section 6, pp. 27–29) states Kaltofen's single-factor Hensel-lifting bound (citing [kaltofen1987](#kaltofen1987) and [burgisser2000](#burgisser2000) Theorem 8.14).
+Cited in [FactorBound.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/FactorBound.lean) and [KaltofenFactorBound.lean](../CslibFrontierResults/Entries/KaltofenFactorBound.lean) for `kaltofen_factor_bound`.
 
 <a id="burlacu2022"></a>
 ## burlacu2022
@@ -3926,8 +3968,8 @@ The coefficient-level K-PKE modules record their model differences (uniform matr
 National Institute of Standards and Technology.
 *Stateless Hash-Based Digital Signature Standard*, Federal Information Processing Standards Publication 205, 2024. https://doi.org/10.6028/NIST.FIPS.205 . Checked on 2026-11-13 against the official PDF (SHA-256 `8ef34228276f3386d23cb0da8c14592b8cfb0db3358016bba64df7a004f8d13d`): Section 4.2 and Figures 2–9 define the canonical 32-byte address and its seven type-specific layouts; Section 4.3 and Table 1 define the address setters, including clearing the final 12 bytes on every type change; Section 4.4 defines the unsigned big-endian integer encoding and Algorithm 4 defines `base_2b`; Section 5, Equations (5.1)–(5.4) fixes `lg_w = 4`, `w = 16`, `len1 = 2n`, `len2 = 3` and `len = 2n + 3` for `n = 16, 24, 32`; Algorithms 7 and 8, lines 1–7 define the shared message conversion and complement checksum, including the four-bit left shift and two-byte big-endian encoding; and Section 11.2, Figure 18 and Table 3 define the 22-byte compressed address used by the SHA2 parameter sets.
 Checked on 2026-11-24 by agent `worker-6605-slhdsa` against the same PDF: Section 4.1 gives the argument and result lengths of the six hash calls, `PRF_msg : B^n × B^n × B* → B^n` and `H_msg : B^n × B^n × B^n × B* → B^m` among them; Algorithm 5 (printed p. 18) defines the chain iteration and its hash-address writes; Algorithm 8 (printed p. 21), lines 8–16, finishes the signature-selected chains and compresses their ordered endpoints with `T_len`; Section 6 and Figure 11 (printed p. 22) give the XMSS signature as `(h' + len) * n` bytes, a WOTS+ signature followed by `h'` authentication nodes; Algorithm 11 (printed p. 25) computes the WOTS+ public key of leaf `idx` and then makes `h'` ordered `H` calls with the specified tree-height and tree-index writes; Section 7.2 and Algorithm 13 (printed p. 28) give its next consumer, the hypertree verifier, which makes `d` Algorithm 11 calls and compares the last result with `PK.root`; Section 9 defines `m = ceil((h - h') / 8) + ceil(h' / 8) + ceil(k * a / 8)` and Table 2 (printed p. 43) lists `n`, `h`, `d`, `h'`, `a`, `k` and `m` for the parameter sets; Algorithm 19 (printed p. 35), lines 2–5, passes an `n`-byte `opt_rand` to `PRF_msg` and then calls `H_msg`; and Sections 11.1, 11.2.1 and 11.2.2 define the SHAKE and SHA2 instantiations of all six calls.
-`CslibFrontier.Crypto.Primitives.SLHDSA.Address` formalizes the address-domain layer with typed 32-byte and 22-byte encodings, `SLHDSA.HashCalls` the four addressed calls `PRF`, `F`, `H` and `T_l`, `SLHDSA.MessageCalls` the two message calls `PRF_msg` and `H_msg`, `SLHDSA.WOTS.Digits` exactly the digit-preprocessing layer, `SLHDSA.WOTS.Chain` Algorithm 5, `SLHDSA.WOTS.PublicKeyFromSignature` Algorithm 8 and `SLHDSA.XMSS.PublicKeyFromSignature` Algorithm 11, with an equation for its address after each loop iteration.
-They do not formalize digest slicing, WOTS+ key generation or signing, XMSS tree generation or signing, FORS, the hypertree, signing, verification or security analysis; in particular, nothing here proves that Algorithm 11 recovers the root of a generated tree.
+`CslibFrontier.Crypto.Primitives.SLHDSA.Address` formalizes the address-domain layer with typed 32-byte and 22-byte encodings, `SLHDSA.HashCalls` the four addressed calls `PRF`, `F`, `H` and `T_l`, `SLHDSA.MessageCalls` the two message calls `PRF_msg` and `H_msg`, `SLHDSA.WOTS.Digits` exactly the digit-preprocessing layer, `SLHDSA.WOTS.Chain` Algorithm 5, `SLHDSA.WOTS.PublicKeyFromSignature` Algorithm 8, `SLHDSA.XMSS.PublicKeyFromSignature` Algorithm 11 together with abstract Algorithm 9 Merkle tree-root recovery (`authenticationNode_eq_treeNode` and `xmssPkFromSig_eq_treeRoot`), and `SLHDSA.Hypertree.Verify` Section 7.1 Figure 13's `(h + d * len) * n`-byte signature equivalence and Section 7.2 Algorithm 13 (`ht_verify`) with hypertree root-recovery correctness over an abstract hypertree of Algorithm 9 trees (`htVerify_eq_true_of_validPath`).
+They do not formalize digest slicing, WOTS+ key generation or signing (Algorithms 6--7), concrete XMSS or hypertree signing (Algorithms 9--10 and 12), FORS, top-level SLH-DSA signing or verification, or security analysis.
 
 FIPS 205 Section 11.2 additionally incorporates FIPS 198-1 HMAC and RFC 8017 MGF1 into the SHA-2 definitions of `PRF_msg` and `H_msg`.
 `CslibFrontier.Crypto.Primitives.Hash.HMAC` and `CslibFrontier.Crypto.Primitives.Hash.MGF1` supply those shared primitives, including the full HMAC key preprocessing and MGF1's four-byte counters.
@@ -4229,6 +4271,14 @@ D. R. Fulkerson.
 The publisher PDF returned HTTP 403 and was not inspected.
 The Dilworth module credits this note with the reduction of Dilworth's theorem to König's theorem through the bipartite graph of the strict order, following the customary attribution; the paper's own formulation is unverified.
 
+<a id="furstenberg1967"></a>
+## furstenberg1967
+
+Harry Furstenberg.
+"Algebraic functions over finite fields."
+*Journal of Algebra* 7(2), 271–277, October 1967 (bibliography key `Furstenberg1967`). https://doi.org/10.1016/0021-8693(67)90061-0 . Bibliographic metadata verified via Crossref on 2026-12-10; the publisher PDF was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [FurstenbergDiagonal.lean](../CslibFrontier/Foundations/RingTheory/PowerSeries/FurstenbergDiagonal.lean) and [ImplicitRootSeries.lean](../CslibFrontier/Foundations/RingTheory/PowerSeries/ImplicitRootSeries.lean) as background for the diagonal extraction identities (`furstenberg_diagonal` and `furstenberg_diagonal_charP`) and the implicit-root series derived from them, which formalize the factored bivariate power-series diagonal step rather than the full rational-diagonalization theorem for algebraic power series.
+
 <a id="furstsaxesipser1984"></a>
 ## furstsaxesipser1984
 
@@ -4361,6 +4411,7 @@ Craig Gentry, Chris Peikert, and Vinod Vaikuntanathan.
 *Proceedings of the 40th Annual ACM Symposium on Theory of Computing (STOC 2008)*, 197–206, 2008. https://doi.org/10.1145/1374376.1374407 . Full version (*How to Use a Short Basis: Trapdoors for Hard Lattices and New Cryptographic Constructions*, dated August 25, 2008, `https://eprint.iacr.org/2007/432`, SHA-256 `7e747881cddd16b7dcf82893682cb9b4c788d7cec5712f80aa4193f2bd30a5b3`) inspected on 2026-11-21: Section 4.1, Lemma 4.2 (1-D discrete Gaussian tail bound, printed p. 14) and Lemma 4.3 (`SampleZ` rejection sampler over `ℤ ∩ [c − s · t(n), c + s · t(n)]`, printed p. 15, including the capped-iteration remark at the end of its proof).
 In `Computability.Probabilistic.DiscreteGaussian1D`, `Cslib.Probability.sampleZ` implements the capped-trial strict-PPT variant over the padded integer proposal interval `[⌊c⌋ - R, ⌊c⌋ + R]` about `⌊c⌋` (`R = ⌊√⌊t² · s²⌋⌋ + 2`, containing the paper's window `ℤ ∩ [c − s · t, c + s · t]`) with explicit unary trial cap `maxTrials` and finite dyadic acceptance precision `prec`, proved in both dual-mass (`ρ_{1/s}(ℤ* \ {0}) ≤ ε ≤ 1/2`) and smoothing-parameter (`η_ε(ℤ) ≤ s`) forms.
 In `Algorithms.LatticeReduction.SampleD` and `Crypto.Computational.LWE.Trapdoor.SamplePre`, `sampleD` and `gpvSamplePreIdeal` (with `gpvSamplePreBoundedIdeal` and `gpvMPTrapdoorIdeal`) follow customary attribution to STOC 2008 / ePrint `2007/432` as idealized noncomputable `PMF`-level intermediate steps without firsthand inspection of those sections (`https://eprint.iacr.org/2007/432.pdf` returned HTTP 403 locally; PPT realization and remaining gaps are tracked in #6861, #1213, and #640).
+In `Crypto.Computational.GPVSignature`, `gpvSigSchemeIdeal` and `gpvSigSchemeIdeal_correct` likewise follow customary attribution to STOC 2008 / ePrint `2007/432` as an idealized `PMF` / `OracleComp` signing interface (`2 ^ (w * n)` preimage table via `PMF.pi` with `gpvClampVec` clamping) without firsthand PDF inspection in this pass (PPT realization and remaining gaps are tracked in #6861, #1213, and #640).
 
 <a id="gertnerishaikushilevitzmalkin1998"></a>
 ## gertnerishaikushilevitzmalkin1998
@@ -4369,6 +4420,14 @@ Yael Gertner, Yuval Ishai, Eyal Kushilevitz and Tal Malkin.
 "Protecting data privacy in private information retrieval schemes."
 *Proceedings of the Thirtieth Annual ACM Symposium on Theory of Computing (STOC '98)*, 151–160, ACM, 1998 (bibliography key `GertnerIshaiKushilevitzMalkin1998`). https://doi.org/10.1145/276698.276723 . Bibliographic metadata and DOI were verified via Crossref and OpenAlex (`W2065265824`) records; the primary PDF was not inspected locally on disk, so internal section, theorem, and page locators are not attributed here.
 Cited by [CDS.lean](../CslibFrontier/Crypto/Protocols/MPC/CDS.lean) for Conditional Disclosure of Secrets (`CDSScheme`), reductions from conditional-release and 1-bit PSM (`cds_of_psm`, `cds_of_psm_bool`), and bidirectional bridges with `AccessScheme` (`cds_of_accessScheme`, `accessSchemeOfCDS`).
+
+<a id="gessel2016"></a>
+## gessel2016
+
+Ira M. Gessel.
+"Lagrange inversion."
+*Journal of Combinatorial Theory, Series A* 144, 212–249, November 2016 (bibliography key `Gessel2016`). https://doi.org/10.1016/j.jcta.2016.06.018 . Bibliographic metadata verified via Crossref on 2026-12-10; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [ImplicitRootSeries.lean](../CslibFrontier/Foundations/RingTheory/PowerSeries/ImplicitRootSeries.lean) as background for characteristic-zero Lagrange inversion and implicit fixed-point power series (`hasFormalSum_fixedPoint_charZero` and `hasFormalSum_implicit_root_charZero`).
 
 <a id="gglrs00"></a>
 ## gglrs00
@@ -4559,7 +4618,7 @@ ECCC TR24-109, revision 2 (27 December 2024). https://eccc.weizmann.ac.il/report
 Oded Goldreich.
 *Foundations of Cryptography, Volume 2: Basic Applications*.
 Cambridge University Press, 2004. https://doi.org/10.1017/CBO9780511721656 . Author's chapter listing and draft availability: https://www.wisdom.weizmann.ac.il/~oded/foc-vol2.html . Author page checked; the full published chapter was not independently audited here.
-Cited by [GMW2PC/Protocol.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/GMW2PC/Protocol.lean) for the textbook presentation in §7.3.3–7.3.4 (Constructions 7.3.7 and 7.3.9, Proposition 7.3.10, Theorem 7.3.11, pp. 643–649), §7.5.2.3 (Construction 7.5.10, p. 706), and §7.5.2.4 (Theorem 7.5.12, p. 707) using the locators recorded in [CircuitEval.lean](../CslibFrontier/Crypto/Protocols/MPC/CircuitEval.lean) and [PolyTime.lean](../CslibFrontier/Crypto/Protocols/MPC/PolyTime.lean), with disclosed deviations to the De Morgan basis and to two 1-out-of-2 bit-OTs (party `0` as sender in both; `.and` share formulas matching `q = 2` of `MPC.shareMulFromOTOut` in [OTMultiplication.lean](../CslibFrontier/Crypto/Protocols/MPC/OTMultiplication.lean), `.or` adding linear `a ⊕ b` via `a ∨ b = a ⊕ b ⊕ (a ∧ b)`, cf. `twoPartyMulProtocol` in [SharedMul.lean](../CslibFrontier/Crypto/Protocols/MPC/SharedMul.lean) and [bs23](#bs23) Exercises 23.4–23.5, pp. 1093–1094).
+Cited by [GMW2PC/Protocol.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/GMW2PC/Protocol.lean) for the textbook presentation in §7.3.3–7.3.4 (Constructions 7.3.7 and 7.3.9, Proposition 7.3.10, Theorem 7.3.11, pp. 643–649), §7.5.2.3 (Construction 7.5.10, p. 706), and §7.5.2.4 (Theorem 7.5.12, p. 707) using the locators recorded in [CircuitEval.lean](../CslibFrontier/Crypto/Protocols/MPC/CircuitEval.lean) and [PolyTime.lean](../CslibFrontier/Crypto/Protocols/MPC/PolyTime.lean), with disclosed deviations to the De Morgan basis and to two 1-out-of-2 bit-OTs (party `0` as sender in both; `.and` share formulas matching `q = 2` of `MPC.shareMulFromOTOut` in [OTMultiplication.lean](../CslibFrontier/Crypto/Protocols/MPC/OTMultiplication.lean), `.or` adding linear `a ⊕ b` via `a ∨ b = a ⊕ b ⊕ (a ∧ b)`, cf. `twoPartyMulProtocol` in [SharedMul.lean](../CslibFrontier/Crypto/Protocols/MPC/SharedMul.lean) and [bs23](#bs23) Exercises 23.4–23.5, pp. 1093–1094), and referenced at chapter level as background (without attributing `F_ZK^Ω` oracle-output authentication or unverified subsection locators) by [MaliciousGMW/HybridModel.lean](../CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW/HybridModel.lean), [MaliciousGMW.lean](../CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW.lean), and [MaliciousGMW/ActiveSeparation.lean](../CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW/ActiveSeparation.lean).
 
 <a id="goldreich98frag"></a>
 ## goldreich98frag
@@ -4571,6 +4630,14 @@ The author's page https://www.wisdom.weizmann.ac.il/~oded/foc-drafts.html posts 
 Printed page numbers run continuously across the four files.
 Read on 2026-11-15: Definitions 2.2.1 (strong one-way functions, p. 29), 2.2.6 (non-uniformly one-way functions, with the remark that follows it, p. 36) and 2.5.1 (hard-core predicates, p. 54); Definitions 3.2.2 (polynomial-time indistinguishability, p. 78) and 3.3.2 (pseudorandom generators, p. 85), the description of one-way permutations as length-preserving one-to-one one-way functions in Section 3.4.1 (p. 91), and the definition of indistinguishability by polynomial-size circuits in Exercise 8 of Chapter 3 (p. 121); Definition 4.2.6 (generalized interactive proofs with a soundness bound, p. 136), the remark that probabilistic polynomial time means a strict bound on the running time (p. 145), and Definition 4.3.8 (auxiliary-input zero knowledge, with the discussion of its clocks that follows it, pp. 151–152).
 The published volume was not inspected, so its numbering is not claimed to match the draft's.
+
+<a id="goldreichmicaliwigderson1987"></a>
+## goldreichmicaliwigderson1987
+
+Oded Goldreich, Silvio Micali, and Avi Wigderson.
+"How to play ANY mental game."
+*Proceedings of the Nineteenth Annual ACM Symposium on Theory of Computing (STOC 1987)*, 218–229, ACM, 1987 (bibliography key `GoldreichMicaliWigderson1987`). https://doi.org/10.1145/28395.28420 . Bibliographic metadata checked via DOI record (`references.bib`); the conference proceedings PDF was not directly inspected, so internal theorem or page locators are not claimed.
+Motivated by the compiler paradigm, [MaliciousGMW/HybridModel.lean](../CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW/HybridModel.lean), [MaliciousGMW.lean](../CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW.lean), and [MaliciousGMW/ActiveSeparation.lean](../CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW/ActiveSeparation.lean) formalize an intermediate idealized `(F_CT, F_Com, F_ZK^Ω)`-hybrid compilation step with hardcoded unanimous abort, transcript- and oracle-authenticated `F_ZK^Ω`, and unrestricted non-PPT simulation, together with active-attack and mandatory-`F_CT` separations; compiling the hybrid functionalities down to oblivious transfer and certifying polynomial-time simulators remain open under [#1212](https://github.com/cslib-community/cslib-frontier/issues/1212).
 
 <a id="goldreichtal2018"></a>
 ## goldreichtal2018
@@ -5914,6 +5981,14 @@ Volker Kaibel and Stefan Weltge.
 "A Short Proof that the Extension Complexity of the Correlation Polytope Grows Exponentially."
 *Discrete & Computational Geometry* 53(2), 397–401, 2015. https://doi.org/10.1007/s00454-014-9655-9 ; arXiv:1307.3543, https://arxiv.org/abs/1307.3543 . Checked against arXiv:1307.3543v6 (25 Feb 2016) on 2026-11-11 UTC: Section 2 (valid subsets of `D(n)`, Lemma 1 for the valid face `F_a`, Lemma 2 for the covering of `D(n)` of size `f`, Theorem 1 proving `xc(CORR(n)) ≥ 1.5^n` via `̺(n) ≤ 2^n`) and Section 3 (the rectangle covering number of `UDISJ(n)` and nondeterministic communication lower bound `log₂(1.5^n)`).
 Journal pagination was taken from bibliographic search records.
+
+<a id="kaltofen1987"></a>
+## kaltofen1987
+
+Erich Kaltofen.
+"Single-Factor Hensel Lifting and Its Application to the Straight-Line Complexity of Certain Polynomials."
+*Proceedings of the Nineteenth Annual ACM Symposium on Theory of Computing (STOC '87)*, ACM, 443–452, 1987 (bibliography key `Kaltofen1987`). https://doi.org/10.1145/28395.28443 . Bibliographic metadata verified via Crossref on 2026-12-10; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [PolyMulTransfer.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/PolyMulTransfer.lean), [BivarSeries.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/BivarSeries.lean), [HenselPrep.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/HenselPrep.lean), [HenselModEval.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/HenselModEval.lean), [HenselLift.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/HenselLift.lean), and [FactorBound.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/FactorBound.lean) at paper level for single-factor Hensel lifting and straight-line polynomial factorization complexity.
 
 <a id="karchmerrazwigderson1995"></a>
 ## karchmerrazwigderson1995
@@ -9325,7 +9400,7 @@ Cited only as an alternative proof; the library does not formalize it.
 Jaikumar Radhakrishnan and Amnon Ta-Shma.
 "Bounds for Dispersers, Extractors, and Depth-Two Superconcentrators."
 *SIAM Journal on Discrete Mathematics* 13(1), 2–24, 2000 (bibliography key `RadhakrishnanTaShma2000`). https://doi.org/10.1137/s0895480197329508 . Checked firsthand on 2026-12-10 UTC against the author-hosted SIAM PDF `RT.siam00.pdf` (23 pages, printed pp. 2–24, SHA-256 `14ebb0eb038656e4e7599d48253f6dcf9ce01d87efc6a72ee3632291100179dc`): Definition 1.2 (disperser graphs, p. 3), Definition 1.3 and Proposition 1.4 (function dispersers and min-entropy `K = 2 ^ k`, pp. 3–4), Theorem 1.5(a) (disperser seed lower bound `D̄ = Ω((1 / ε) log (N / K))` for `1 / M ≤ ε ≤ 1 / 2`, p. 4; proved in §2.1 eqs. (2.1)–(2.2), p. 6, and Appendix A, pp. 15–16), Definitions 1.6–1.7 and Proposition 1.8 (extractors and extractor graphs, pp. 4–5), Theorem 1.9(a) (extractor seed lower bound `D = Ω((1 / ε²) log (N / K))` for `ε ≤ 1 / 2`, `D ≤ M / 2`, p. 5; §2.2.2, p. 8), and Theorem 1.9(b) (extractor entropy-loss lower bound `D K / M = Ω(1 / ε²)` for `D ≤ M / 4`, p. 5; §2.2.3, pp. 9–10).
-Cited in [Basic.lean](../CslibFrontier/Probability/Extractor/RTBounds/Basic.lean) for the supporting Bernoulli, KL, and binomial ratio lemmas used toward the Radhakrishnan–Ta-Shma disperser and seeded-extractor lower bounds.
+Cited in [Basic.lean](../CslibFrontier/Probability/Extractor/RTBounds/Basic.lean) and [RTBounds.lean](../CslibFrontier/Probability/Extractor/RTBounds.lean) (formalization notes and exact scope deviations for Theorems 1.5(a) and 1.9(a)–(b) are recorded in the module header, result entry [ExtractorRTBounds.lean](../CslibFrontierResults/Entries/ExtractorRTBounds.lean), and theorem docstrings).
 
 <a id="rado1946"></a>
 ## rado1946
@@ -9540,8 +9615,11 @@ The module does not claim pseudorandomness, constant-time execution, RSA functio
 
 David Richardson, Mike Rosulek, and Jiayu Xu.
 "Fuzzy PSI via Oblivious Protocol Routing."
-*Cryptology ePrint Archive*, Paper 2024/1642, 2024 (bibliography key `RichardsonRosulekXu2024`). https://eprint.iacr.org/2024/1642 . Sections 4.1 and 4.4 of ePrint 2024/1642 describe bucket hashing and garbled distance comparisons rather than defining this maximal dyadic cover verbatim.
+*Cryptology ePrint Archive*, Paper 2024/1642, 2024 (bibliography key `RichardsonRosulekXu2024`). https://eprint.iacr.org/2024/1642.
+Sections 4.1 and 4.4 of ePrint 2024/1642 describe bucket hashing and garbled distance comparisons rather than defining this maximal dyadic cover, these routers, or ideal routing-hybrid PSI protocols verbatim.
 [ObliviousRoutingPSI/DyadicCover.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI/DyadicCover.lean) provides a standalone canonical maximal dyadic interval decomposition (`DyadicBlock`, `dyadicCover`, `dyadicCover_partition`, `card_dyadicCover_le_log`) toward `#14000` (motivated by RRX24), bounding both candidate enumeration and output cardinality by `2 * (Nat.log 2 (hi - lo + 1) + 1)`.
+[ObliviousRoutingPSI/Router.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI/Router.lean) builds the abstract key-masked `ObliviousRouter` / `NatInterval` / `prefixRouter` / `ballRouter` cover layer over `DyadicCover` (ideal routing-slot uniformity without interactive OPRF, OKVS, or OT).
+[ObliviousRoutingPSI.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI.lean) builds the original ideal routing-hybrid fuzzy PSI functionality step (`idealRoutedFuzzyPSI`, `idealRoutedFuzzyPSI_correct`, `idealRoutedFuzzyPSI_receiver_private`, `idealRoutedFuzzyPSI_sender_private_of_matchPattern`) over `ObliviousRouter`.
 
 <a id="robertsonseymour1986"></a>
 ## robertsonseymour1986
@@ -10308,6 +10386,15 @@ Draft dated November 1, 2005.
 [Author-hosted PDF](https://sgslogic.net/t20/notes/topics-s04.pdf), inspected on 2026-11-12: §2.6, Theorem 2.6.4 and its finite-extension proof, pp. 30–31; register-machine conventions in §1.1.1 and halting-on-input-0 in §2.5.
 This is the checked exposition for `KleenePostJump`; the original Kleene–Post article and Soare locators remain unverified.
 
+<a id="singhjiakate2026"></a>
+## singhjiakate2026
+
+Satvinder Singh, Yanxue Jia, and Aniket Kate.
+"Fuzzy Private Set Intersection for Real-World Datasets."
+Cryptology ePrint Archive, Paper 2026/441, 2026 (bibliography key `SinghJiaKate2026`). https://eprint.iacr.org/2026/441.
+Bibliographic metadata and open abstract checked against the IACR Cryptology ePrint Archive record; the full PDF was not opened locally and internal theorem/page locators are not claimed.
+Motivated the original combinatorial conflict-coloring foundations and non-disjointness counterexamples in [LowDensityFPSI/ConflictColoring.lean](../CslibFrontier/Crypto/Protocols/LowDensityFPSI/ConflictColoring.lean) (closed `≤ δ` receiver matching `fuzzyInter` and sender-side greedy coloring over `ℕ`-valued `SymmDist`).
+
 <a id="sipser13"></a>
 ## sipser13
 
@@ -10441,6 +10528,14 @@ Richard P. Stanley.
 "A zonotope associated with graphical degree sequences."
 *Applied Geometry and Discrete Mathematics: The Victor Klee Festschrift*, DIMACS Series in Discrete Mathematics and Theoretical Computer Science 4, 555–570, American Mathematical Society, 1991 (bibliography key `Stanley1991`). https://doi.org/10.1090/dimacs/004/42 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [OrderedFieldTverbergAndZonotopeEhrhart.lean](../CslibFrontier/Foundations/Combinatorics/Convexity/OrderedFieldTverbergAndZonotopeEhrhart.lean).
+
+<a id="stanley1999"></a>
+## stanley1999
+
+Richard P. Stanley (with an appendix by Sergey Fomin).
+*Enumerative Combinatorics, Volume 2*.
+Cambridge Studies in Advanced Mathematics, vol. 62, Cambridge University Press, 1999 (bibliography key `Stanley1999`). https://doi.org/10.1017/cbo9780511609589 . Bibliographic metadata verified via Crossref on 2026-12-10; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [ImplicitRootSeries.lean](../CslibFrontier/Foundations/RingTheory/PowerSeries/ImplicitRootSeries.lean) as background for characteristic-zero Lagrange inversion and implicit fixed-point power series (`hasFormalSum_fixedPoint_charZero` and `hasFormalSum_implicit_root_charZero`).
 
 <a id="steane1996"></a>
 ## steane1996
@@ -11517,8 +11612,10 @@ The incremental parsing rule (each phrase is the shortest new prefix) is attribu
 Mingxun Zhou, Andrew Park, Wenting Zheng and Elaine Shi.
 "Piano: Extremely Simple, Single-Server PIR with Sublinear Server Computation."
 *2024 IEEE Symposium on Security and Privacy (SP)*, 4296–4314, 2024. https://doi.org/10.1109/SP54263.2024.00055 ; full version (author order Mingxun Zhou, Andrew Park, Elaine Shi and Wenting Zheng): Cryptology ePrint Archive, Paper 2023/452, https://eprint.iacr.org/2023/452.pdf . Checked against the full ePrint version on 2026-11-12: Section 2 and Section 3.1–3.2 (Figure 1 on p. 6, Definition 3.1 on pp. 7–8, Theorems 3.2–3.4 on pp. 8–9), Appendix A (pp. 20–21, Figure 3 compacted query offsets and `√n`-parity server replies), and Appendix C.1–C.2 (pp. 24–26, Theorem C.1 and Lemma C.2).
+Outside-fleet [agent source check](https://github.com/cslib-community/cslib-frontier/pull/10929#pullrequestreview-6211186466) on 2026-12-06 against the 12 November 2023 revision of ePrint 2023/452: §3.2 (pp. 8–9) and Appendix C (pp. 24–27, including Lemma C.2 on pp. 24–26 and Theorem C.3 on pp. 26–27).
 The library packages the Figure 1 `HintTable` client as a single ideal-random-set `Preprocessing.Scheme` (`pianoIdealScheme`, with replacement and backup entries sharing one per-chunk counter `used` that advances on every query while `used x.1 < M₂`, and a fresh uniform dummy query once `used x.1 ≥ M₂`), proving both availability-conditioned deterministic correctness (`HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq` under `CanAnswerSeq`) and exact adaptive multi-query perfect privacy (`isPerfectlyPrivateWith_pianoIdealScheme`) on that same scheme, together with the exact bit-alphabet online communication counts.
-The Theorem 3.3 probabilistic failure-rate bound over `M₁` and `M₂`, the computational PRF privacy reduction of Theorems 3.2 and C.1, pipelining, the Appendix A server algorithm, and Theorem 3.4 storage and runtime bounds remain open ([#6041](https://github.com/cslib-community/cslib-frontier/issues/6041)).
+In `CslibFrontier/Crypto/Protocols/PIR/Preprocessing/PianoFailure.lean`, the library further proves fixed-list marginal primary-table uniformity (`eval_primarySets_runOnlineSteps_pianoIdealScheme`), single-step and deterministic chunk-capped failure bounds (`toOuterMeasure_noHint_uniform_toReal`, `toOuterMeasure_not_canAnswerSeq_pianoIdealScheme_le`, `toOuterMeasure_runQueries_pianoIdealScheme_ne_le`), and the ideal-random-set with-replacement joint `(M₁, M₂)` failure-rate bound over `Q` independent uniform queries (`toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le`, `toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le_exp`).
+The adaptive primary-table uniformity conditional on seen server messages (Lemma C.2), the distinct without-replacement query analysis after a random-permutation hybrid (Theorem C.3), PRF/PRP-instantiated Theorem 3.3, the computational PRF privacy reduction of Theorems 3.2 and C.1, pipelining, the Appendix A server algorithm, and Theorem 3.4 storage and runtime bounds remain open ([#6041](https://github.com/cslib-community/cslib-frontier/issues/6041)).
 
 <a id="zre15"></a>
 ## zre15

@@ -20,9 +20,17 @@ register_result "bonet-pitassi-raz-weak-automatability-interpolation" where
   topic := "proof complexity"
   sources := [
     { paper := BonetPitassiRaz2000, theorem := "Theorem 1.1",
-      locator := "SIAM J. Comput. 29(6), Section 1.1, p. 1941" },
-    { paper := Pudlak2003, theorem := unverified, locator := unverified },
-    { paper := AtseriasBonet2004, theorem := unverified, locator := unverified }
+      locator := "Author copy siam3.pdf (SHA-256 5a8a5c3f; SIAM J. Comput. 29(6) pagination), \
+        Section 1.1, p. 1941 (PDF p. 3)" },
+    { paper := Pudlak2003,
+      theorem := "Section 3, Lemmas 1–2 and Corollary 2 (weak automatizability via polynomial \
+        separability of the canonical NP-pair)",
+      locator := "Author manuscript nppairs.ps (SHA-256 5f2e88e7), §3 pp. 6–7" },
+    { paper := AtseriasBonet2004,
+      theorem := "Section 2 Definitions 4 & 7, Section 3 Theorem 1 (weak automatizability \
+        characterization) and Theorem 3 (projection-closed weakly automatable systems have \
+        feasible interpolation)",
+      locator := "Author manuscript infocomp.pdf (SHA-256 577f8c19), §2 pp. 5–6, §3 pp. 6–8" }
   ]
   theorems := [
     Cslib.Complexity.ProofSystem.IsWeaklyAutomatable.hasPolyTimeInterpolation,
@@ -42,18 +50,28 @@ register_result "bonet-pitassi-raz-weak-automatability-interpolation" where
     CircuitValue.exists_uniformCircuitFamily. Bonet–Pitassi–Raz Theorem 1.1 states the \
     automatizable case; weak automatizability extends it via Pudlák (2003) and Atserias–Bonet \
     (2004)."
-  review := .recorded
-  reviewNote := "BonetPitassiRaz2000 Section 1.1 / Theorem 1.1 (p. 1941) checked; primary PDFs \
-    for Pudlak2003 and AtseriasBonet2004 were not inspected locally, so their theorem/page \
-    locators remain unverified."
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review) against BonetPitassiRaz2000 \
+    (https://www.cs.upc.edu/~bonet/revistas/siam3.pdf, 29 pp., SHA-256 5a8a5c3f, §1.1 Thm. 1.1 \
+    p. 1941 / PDF p. 3), Pudlak2003 author manuscript \
+    (https://users.math.cas.cz/~pudlak/nppairs.ps, 18 pp., SHA-256 5f2e88e7, §3 Lemma 1 p. 6, \
+    Lemma 2 & Corollary 2 p. 7), and AtseriasBonet2004 author manuscript \
+    (https://www.cs.upc.edu/~atserias/papers/autom/infocomp.pdf, 21 pp., SHA-256 577f8c19, \
+    §2 Definitions 4 & 7 pp. 5–6, §3 Theorem 1 pp. 6–7 & Theorem 3 p. 8). Checked both primary \
+    theorems, all three corollaries, SplitCNFInstance, SharedBounded, HasFeasibleInterpolation, \
+    HasPolyTimeInterpolation, ClosedUnderRestrictions, and IsWeaklyAutomatable; journal \
+    pagination of Pudlak2003 (TCS) and AtseriasBonet2004 (IC) not inspected."
 
 register_result "krajicek-pudlak-resolution-feasible-interpolation" where
   title := "Krajíček / Pudlák: canonical Cook–Reckhow Resolution has polynomial-time and \
     feasible interpolation"
   topic := "proof complexity"
   sources := [
-    { paper := Krajicek1997, theorem := unverified, locator := unverified },
-    { paper := Pudlak1997, theorem := unverified, locator := unverified }
+    { paper := Pudlak1997,
+      theorem := "Section 3, Theorem 1 (feasible interpolation for Resolution)",
+      locator := "Author manuscript interpol.ps (11.6.96, SHA-256 0e2217b2), \
+        Sec. 3 Thm. 1 (pp. 5–6)" }
   ]
   theorems := [
     Cslib.Logic.PL.Resolution.proofSystem_hasPolyTimeInterpolation,
@@ -63,7 +81,13 @@ register_result "krajicek-pudlak-resolution-feasible-interpolation" where
     Cslib.Logic.PL.Resolution.proofSystem over encCNF. Resolution refutations are encoded as \
     explicit rule-tagged ProofCert certificates (proved equivalent to CNF.IsProof via \
     isProof_of_checkCert and exists_checkCert_of_isProof). Extracts polynomial-size De Morgan \
-    interpolant circuits uniformly in polynomial time via CNF.interpolantCode."
-  review := .recorded
-  reviewNote := "Primary PDFs for Krajicek1997 and Pudlak1997 were not inspected locally, so exact \
-    theorem/page locators remain unverified."
+    interpolant circuits uniformly in polynomial time via CNF.interpolantCode. Paywalled \
+    historical credit Krajicek1997 (JSL 62(2):457–486) was not inspected locally."
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review) against Pudlak1997 (https://users.math.cas.cz/~pudlak/interpol.ps, \
+    11.6.96, SHA-256 0e2217b2, Sec. 3 Theorem 1 pp. 5–6). Checked \
+    proofSystem_hasPolyTimeInterpolation, proofSystem_hasFeasibleInterpolation, and \
+    Resolution.proofSystem; paywalled JSL 1997 pagination of Pudlak1997 and Krajicek1997 \
+    (JSL 62(2):457–486) were not inspected (Krajicek1997 retained as historical credit in \
+    scope)."

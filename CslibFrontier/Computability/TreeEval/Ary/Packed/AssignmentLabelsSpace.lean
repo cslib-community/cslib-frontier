@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.AssignmentLabels
-public import
-  CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeEncode
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Tactic.Space
 
@@ -29,9 +28,10 @@ namespace Cslib.TreeEval.Ary.Packed.AssignmentLabels
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
 open Turing.MultiTapePTM.BlockComputation.Encoding
 
-/-- Actual binary assignment limit, counter, stride, requested width and child index. -/
-@[expose] noncomputable def encArgs : Args ↪ List Bool :=
-  encProd encNat (encProd encNat (encProd encNat (encProd encNat encNat)))
+/-- Binary assignment limit, counter, stride, requested width and child index, in that order;
+the first four fields are framed. -/
+enc_structure encArgs : Args where
+  limit : encNat, counter : encNat, stride : encNat, width : encNat, child : encNat
 
 /-- Extract a child label in native space linear in its actual encoded arguments. The binary
 limit pays the source word; binary widths alone cannot allocate a list of their numeric size. -/

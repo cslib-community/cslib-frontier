@@ -31,6 +31,9 @@ size of the circuits for `P` allowed to be quasi-polynomial; the construction is
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.SymAnd.exists_checkedDecoderFamily`: unconditional polynomial-time
+  checked decoder family for a polynomial-time function, with per-instance completeness from any
+  small circuit for its run-bit predicate.
 * `Cslib.Circuits.Boolean.SymAnd.exists_checkedDecoders`: checked decoders for a polynomial-time
   function, assuming that every language in `P` has depth-`d` `AC⁰[m]` circuits of
   quasi-polynomial size.
@@ -82,6 +85,76 @@ private theorem certificateLength_polyTime_and_le {nG : List Bool → ℕ}
   dsimp only [Q]
   gcongr
 
+/-- **Unconditional checked `ACC⁰` decoder family for a polynomial-time function** ([Williams2014],
+Lemma 3.1, compression step): for every polynomial-time `F` and polynomial-time widths `a`, `J`,
+every depth `d` and modulus `m`, there exist a polynomial-time width `nG`, a polynomial-time
+run-bit predicate `run`, and polynomial-time check and decoder circuit families of depths at most
+`d + 5` and `d + 2` such that whenever `check (x, e)` is unsatisfiable, `decoder (x, e)` computes
+the first `J x` bits of `F (x, i)`, and at any instance `x` and budget `ℓ`, any depth-`≤ d + 1`
+circuit `G` on `nG x` inputs computing `run (delimit x ++ List.ofFn z)` whose framed code fits in
+`ℓ` yields a certificate `e` of length `ℓ` making `check (x, e)` unsatisfiable. -/
+theorem exists_checkedDecoderFamily (m d : ℕ)
+    {a J : List Bool → ℕ} (ha : ComputableInPolyTime a encBits encUnary)
+    (hJ : ComputableInPolyTime J encBits encUnary)
+    {F : List Bool × List Bool → List Bool}
+    (hF : ComputableInPolyTime F (encProd encBits encBits) encBits) :
+    ∃ (nG : List Bool → ℕ) (run : List Bool → Bool)
+      (check : (p : List Bool × List Bool) → Circuit Unbounded.extSignature (a p.1) 1)
+      (decoder : (p : List Bool × List Bool) → Circuit Unbounded.extSignature (a p.1) (J p.1)),
+      ComputableInPolyTime nG encBits encUnary ∧
+      ComputableInPolyTime run encBits encBool ∧
+      ComputableInPolyTime (fun p => (check p).code) (encProd encBits encBits)
+        (Circuit.encCode Unbounded.encExtOp) ∧
+      ComputableInPolyTime (fun p => (decoder p).code) (encProd encBits encBits)
+        (Circuit.encCode Unbounded.encExtOp) ∧
+      (∀ p, (check p).depth ≤ d + 5) ∧
+      (∀ p, (decoder p).depth ≤ d + 2) ∧
+      (∀ x e, ⟨a x, check (x, e)⟩ ∉
+          SignatureCircuitSAT (Unbounded.extInterpretation (modGate m)) →
+        ∀ (i : BitString (a x)) (j : Fin (J x)),
+          (decoder (x, e)).eval (Unbounded.extInterpretation (modGate m)) i j =
+            (F (x, List.ofFn i)).getD j false) ∧
+      ∀ (x : List Bool) (ℓ : ℕ) (G : Circuit Unbounded.extSignature (nG x) 1),
+        G.depth ≤ d + 1 →
+        (delimit (Circuit.encCode Unbounded.encExtOp G.code)).length ≤ ℓ →
+        (∀ z : BitString (nG x),
+          G.eval (Unbounded.extInterpretation (modGate m)) z 0 =
+            run (delimit x ++ List.ofFn z)) →
+        ∃ e : List Bool, e.length = ℓ ∧
+          ⟨a x, check (x, e)⟩ ∉
+            SignatureCircuitSAT (Unbounded.extInterpretation (modGate m)) := by
+  obtain ⟨t, _, ht, -, k, State, hfin, tm, htm⟩ := computableInPolyTime_queryBit hJ hF
+  obtain ⟨cT, dT, ht⟩ := polynomiallyBounded_iff_le.mp ht
+  have := Fintype.ofFinite State
+  classical
+  have hrun : ∀ w, (tm.runFrom (tm.initCfg w) (cT * (w.length + 1) ^ dT)).state = none ∧
+      (tm.runFrom (tm.initCfg w) (cT * (w.length + 1) ^ dT)).output = [queryBit J F w] :=
+    fun w => (htm w).runFrom_of_le (ht _)
+  obtain ⟨cI, hI⟩ := exists_index_lt_of_determined k State
+  set W := width cT dT cI a J
+  have hW := computableInPolyTime_width cT dT cI ha hJ
+  have hout : ∀ x, outVar (k := k) (State := State) cT dT a J x ≤ W x := fun x =>
+    (index_lt_width hI (Or.inr (Or.inl ⟨_, le_rfl, _, Feature.out_mem_basic _, rfl⟩))).le
+  refine ⟨fun x => J x + W x + a x, runBit tm cT dT J W,
+    fun p => checkCircuit tm cT dT cI a J (d + 1) p.1 p.2,
+    fun p => decoderCircuit (k := k) (State := State) cT dT cI a J (d + 1) p.1 p.2,
+    by fun_prop, computableInPolyTime_runBit tm cT dT hJ hW,
+    computableInPolyTime_checkCircuit_code tm cT dT cI ha hJ (d + 1),
+    computableInPolyTime_decoderCircuit_code k State cT dT cI ha hJ (d + 1) hout,
+    fun p => (depth_checkCircuit_le _ _ _).trans (by omega),
+    fun p => (depth_decoderCircuit_le _ _ _).trans (by omega),
+    fun x e hx i j => eval_decoderCircuit_of_not_mem m hrun hI (d + 1) x e hx i j,
+    fun x ℓ G hGd hfl hGeval => ?_⟩
+  set u := Circuit.encCode Unbounded.encExtOp G.code
+  refine ⟨delimit u ++ List.replicate (ℓ - (delimit u).length) false, ?_, ?_⟩
+  · simp only [List.length_append, List.length_replicate]
+    omega
+  · have hdec : decodeExtWitness (d + 1) (J x + W x + a x)
+        (delimit u ++ List.replicate (ℓ - (delimit u).length) false) = some G :=
+      decodeExtWitness_delimit_append G hGd _
+    refine checkCircuit_not_mem m hI (d + 1) x _ fun z => ?_
+    rw [guessed, hdec, Option.getD_some, hGeval]
+
 /-- **Checked `ACC⁰` decoders for polynomial-time functions** ([Williams2014], Lemma 3.1, for
 decoders computed in polynomial time). If every language in `P` has `AC⁰[m]` circuits of depth `d`
 and quasi-polynomial size, then for every polynomial-time `F` and polynomial-time widths `a`, `J`,
@@ -109,68 +182,29 @@ theorem exists_checkedDecoders {m d : ℕ} (hm : 0 < m)
       ∀ x, ∃ e : List Bool, e.length = R.certLength x ∧
         ⟨a x, R.check (x, e)⟩ ∉
           SignatureCircuitSAT (Unbounded.extInterpretation (modGate m)) := by
-  -- a machine computing the bits of `F`
-  obtain ⟨t, s₀, ht, -, k, State, hfin, tm, htm⟩ := computableInPolyTime_queryBit hJ hF
-  obtain ⟨cT, dT, ht⟩ := polynomiallyBounded_iff_le.mp ht
-  have := Fintype.ofFinite State
-  classical
-  have hrun : ∀ w, (tm.runFrom (tm.initCfg w) (cT * (w.length + 1) ^ dT)).state = none ∧
-      (tm.runFrom (tm.initCfg w) (cT * (w.length + 1) ^ dT)).output = [queryBit J F w] :=
-    fun w => (htm w).runFrom_of_le (ht _)
-  obtain ⟨cI, hI⟩ := exists_index_lt_of_determined k State
-  set W := width cT dT cI a J
-  have hW := computableInPolyTime_width cT dT cI ha hJ
-  have hout : ∀ x, outVar (k := k) (State := State) cT dT a J x ≤ W x := fun x =>
-    (index_lt_width hI (Or.inr (Or.inl ⟨_, le_rfl, _, Feature.out_mem_basic _, rfl⟩))).le
-  -- circuits for the run bits, a language in `P`, with `delimit x` hardwired
-  let L : Language Bool := {w | runBit tm cT dT J W w = true}
-  obtain ⟨s, hs, hC⟩ := hP L ⟨_, computableInPolyTime_runBit tm cT dT hJ hW, fun _ => Iff.rfl⟩
+  obtain ⟨nG, run, check, decoder, hnG, hrun, hcheck, hdec, hdC, hdD, hsound, hcomp⟩ :=
+    exists_checkedDecoderFamily m d ha hJ hF
+  let L : Language Bool := {w | run w = true}
+  obtain ⟨s, hs, hC⟩ := hP L ⟨run, hrun, fun _ => Iff.rfl⟩
   obtain ⟨c₀, hG⟩ := Unbounded.exists_hardwirePrefix_code_le hm hC
   have hcodeQ : QuasipolynomiallyBounded fun N => c₀ * (N + s N + 1) ^ 3 :=
     (QuasipolynomiallyBounded.const c₀).mul
       ((((QuasipolynomiallyBounded.of_polynomiallyBounded (by fun_prop)).add hs).add
         (.const 1)).pow 3)
   obtain ⟨cG, kG, hcode⟩ := hcodeQ.exists_le_two_pow_log_succ
-  -- the code-length budget of the guessed circuit
-  let nG : List Bool → ℕ := fun x => J x + W x + a x
   let Q : ℕ → ℕ := fun N => 2 ^ (cG * (Nat.log 2 N + 1) ^ kG)
   let ℓ : List Bool → ℕ := fun x => 2 * Q ((2 * x.length + 1) + nG x) + 1
-  have hnG : ComputableInPolyTime nG encBits encUnary := by
-    dsimp only [nG]
-    fun_prop
   obtain ⟨hℓ, cℓ, kℓ, hℓ_le⟩ := certificateLength_polyTime_and_le hnG cG kG
-  refine ⟨{ certLength := ℓ, slack := cℓ, degree := kℓ
-            check := fun p => checkCircuit tm cT dT cI a J (d + 1) p.1 p.2
-            decoder := fun p =>
-              decoderCircuit (k := k) (State := State) cT dT cI a J (d + 1) p.1 p.2
-            certLength_polyTime := hℓ
-            certLength_le := hℓ_le
-            check_polyTime := computableInPolyTime_checkCircuit_code tm cT dT cI ha hJ (d + 1)
-            decoder_polyTime :=
-              computableInPolyTime_decoderCircuit_code k State cT dT cI ha hJ (d + 1) hout
-            depth_check_le := fun p => ?_
-            depth_decoder_le := fun p => ?_ },
-    fun x e hx i j => eval_decoderCircuit_of_not_mem m hrun hI (d + 1) x e hx i j, fun x => ?_⟩
-  · exact (depth_checkCircuit_le _ _ _).trans (by omega)
-  · exact (depth_decoderCircuit_le _ _ _).trans (by omega)
-  · -- the guessed circuit: a circuit for the run bits with `delimit x` hardwired
-    obtain ⟨G, hGeval, hGdepth, hGcode⟩ := hG (delimit x) (nG x)
-    replace hGcode := hGcode.trans (hcode ((delimit x).length + nG x))
-    set u := Circuit.encCode Unbounded.encExtOp G.code
-    have hfl : (delimit u).length ≤ ℓ x := by
-      rw [length_delimit]
-      rw [length_delimit] at hGcode
-      change u.length ≤ Q ((2 * x.length + 1) + nG x) at hGcode
-      dsimp only [ℓ]
-      omega
-    refine ⟨delimit u ++ List.replicate (ℓ x - (delimit u).length) false, ?_, ?_⟩
-    · simp only [List.length_append, List.length_replicate]
-      omega
-    · have hdec : decodeExtWitness (d + 1) (J x + W x + a x)
-          (delimit u ++ List.replicate (ℓ x - (delimit u).length) false) = some G :=
-        decodeExtWitness_delimit_append G hGdepth _
-      refine checkCircuit_not_mem m hI (d + 1) x _ fun z => ?_
-      rw [guessed, hdec, Option.getD_some, Bool.eq_iff_iff, hGeval]
-      exact Iff.rfl
+  refine ⟨{ certLength := ℓ, slack := cℓ, degree := kℓ, check := check, decoder := decoder,
+            certLength_polyTime := hℓ, certLength_le := hℓ_le, check_polyTime := hcheck,
+            decoder_polyTime := hdec, depth_check_le := hdC, depth_decoder_le := hdD },
+    hsound, fun x => ?_⟩
+  obtain ⟨G, hGeval, hGdepth, hGcode⟩ := hG (delimit x) (nG x)
+  replace hGcode := hGcode.trans (hcode ((delimit x).length + nG x))
+  have hfl : (delimit (Circuit.encCode Unbounded.encExtOp G.code)).length ≤ ℓ x := by
+    rw [length_delimit] at hGcode ⊢
+    dsimp only [ℓ, Q]
+    omega
+  exact hcomp x (ℓ x) G hGdepth hfl fun z => Bool.eq_iff_iff.2 (hGeval z)
 
 end Cslib.Circuits.Boolean.SymAnd
