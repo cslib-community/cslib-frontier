@@ -8609,6 +8609,7 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Training
 public import CslibFrontier.Computability.Complexity.Problems.STCON
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.LiftingPolyTime
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Succinct
+public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Duality
 public import CslibFrontier.Foundations.Computability.SpectorExactPair
 public import CslibFrontier.Algorithms.Reachability.ShortestWalk
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.RewriteOccurrence

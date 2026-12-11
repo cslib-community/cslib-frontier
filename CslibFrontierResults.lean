@@ -446,6 +446,7 @@ import CslibFrontierResults.Entries.HashingUnionFindDynamicGraph
 import CslibFrontierResults.Entries.ExtensiveSequenceLP
 import CslibFrontierResults.Entries.LiebRobinson
 import CslibFrontierResults.Entries.BranchAndBound
+import CslibFrontierResults.Entries.SumOfSquaresDuality
 import CslibFrontierResults.Entries.DigitalGoods
 import CslibFrontierResults.Entries.BRRY
 import CslibFrontierResults.Entries.KinserSubspaceInequality
