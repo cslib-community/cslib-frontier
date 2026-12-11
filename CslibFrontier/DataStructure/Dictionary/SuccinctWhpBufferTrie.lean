@@ -641,7 +641,87 @@ private theorem bufEnsurePath_props {cTab bChar rKey : ℕ} :
         · exact Or.inr ⟨by simp [bufWalk, ch, nxt, h0, hw_none], hge_leaf⟩
       · simpa only [bufWalk, ch, nxt, hmono1 cur ch h0, h0, ↓reduceIte] using hw_rem
 
-/-- Exact specification of `bufInsert`:
+/-- Re-insertion / in-place update case of `bufInsert`: when `rKey` already has a leaf item in `tr`
+(`bufEverPresent cTab bChar tr rKey = true`), `bufInsert` updates `(itemBkt, itemLoc)` and sets
+`nodeActive := 1` without changing `nodeAlloc`, `itemAlloc`, `bufEverPresent`, or inactive scan
+slots (when `mapFn rKey ≠ none`). -/
+theorem ValidBufTrie.insert_of_everPresent {cTab bChar rKey b loc : ℕ} {tr : BufTrie}
+    {mapFn : ℕ → Option (ℕ × ℕ)} (hv : ValidBufTrie cTab bChar tr mapFn)
+    (hk : rKey < 2 ^ (cTab * bChar)) (hev : bufEverPresent cTab bChar tr rKey = true) :
+    let tr' := bufInsert cTab bChar tr rKey b loc
+    ValidBufTrie cTab bChar tr' (Function.update mapFn rKey (some (b, loc))) ∧
+    tr'.nodeAlloc = tr.nodeAlloc ∧
+    tr'.itemAlloc = tr.itemAlloc ∧
+    (∀ k < 2 ^ (cTab * bChar),
+      bufEverPresent cTab bChar tr' k =
+        if k = rKey then true else bufEverPresent cTab bChar tr k) ∧
+    (mapFn rKey ≠ none → ∀ id, bufCheckSlot tr id = none → bufCheckSlot tr' id = none) := by
+  have ⟨halloc, hzero, hout, hmap, depth, hd0, hedge, hiff, hleaf⟩ := hv
+  dsimp only [bufInsert]
+  have hens := bufEnsurePath_props (cTab := cTab) (bChar := bChar) (rKey := rKey)
+    cTab 0 tr 0 depth (Nat.zero_add cTab) ⟨halloc, hzero, hd0, hedge, hiff, hleaf⟩ halloc hd0
+  dsimp only at hens
+  generalize bufEnsurePath bChar rKey cTab 0 tr 0 = p at hens ⊢
+  rcases p with ⟨tr1, leaf⟩
+  dsimp only at hens ⊢
+  rcases hens with ⟨_, _, hia, _, _, _, _, _, hz_ge1, _, _, hwalk_or, hleaf_lt, hw_rKey,
+    depth1, hinv1, _⟩
+  have hp_edge1 : ∀ u, 1 ≤ u → u < tr1.nodeAlloc → depth1 u = depth1 (tr1.nodeParent u) + 1 :=
+    fun u h1 h2 => (hinv1.edge u h1 h2).2.2.1
+  have htr1_eq : tr1 = tr := by
+    rcases hwalk_or with ⟨_, htr⟩ | ⟨hnone, _⟩
+    · exact htr
+    · simp [bufEverPresent, hnone] at hev
+  have hid1 : tr1.nodeLeafItem leaf ≠ 0 := by
+    rw [htr1_eq] at hw_rKey ⊢
+    simpa [bufEverPresent, hw_rKey] using hev
+  simp only [hid1, ↓reduceIte]
+  obtain ⟨_, _, hil_leaf, _⟩ := hinv1.leaf leaf hleaf_lt hid1
+  refine ⟨?_, congrArg BufTrie.nodeAlloc htr1_eq, hia, ?_, fun hmap_ne id hnone => ?_⟩
+  · refine ⟨by dsimp; exact hinv1.alloc, hinv1.zero,
+      fun k hk_ge => by rw [Function.update_of_ne (by omega)]; exact hout k hk_ge,
+      ?_, depth1, hinv1.d0, hinv1.edge, hinv1.iff, hinv1.leaf⟩
+    intro k hk_lt
+    by_cases heq : k = rKey
+    · subst heq
+      simp [bufLookup, hw_rKey, hid1]
+    · rw [Function.update_of_ne heq, hmap k hk_lt, ← htr1_eq]
+      dsimp only [bufLookup]
+      cases hwk1 : bufWalk bChar tr1.trieChild k cTab 0 0 with
+      | none => rfl
+      | some leaf_k =>
+        have hne_leaf := bufWalk_root_ne_of_ne hinv1.alloc hinv1.d0 hp_edge1 hinv1.iff
+          hk_lt hk heq hwk1 hw_rKey
+        dsimp only
+        simp only [Function.update_of_ne hne_leaf]
+        by_cases hcond_k : tr1.nodeLeafItem leaf_k = 0 ∨ tr1.nodeActive leaf_k = 0
+        · simp [hcond_k]
+        · simp only [hcond_k, ↓reduceIte]
+          push Not at hcond_k
+          have hlk_lt := (bufWalk_props hp_edge1 hinv1.iff cTab 0 0 leaf_k k
+            hinv1.alloc hinv1.d0 hwk1).1
+          have hil_k := (hinv1.leaf leaf_k hlk_lt hcond_k.1).2.2.1
+          have hid_ne : tr1.nodeLeafItem leaf_k - 1 ≠ tr1.nodeLeafItem leaf - 1 :=
+            fun heq_id => hne_leaf (by rw [← hil_k, heq_id, hil_leaf])
+          simp only [Function.update_of_ne hid_ne]
+  · intro k _
+    by_cases heq : k = rKey <;> simp [heq, bufEverPresent, hw_rKey, hid1, ← htr1_eq]
+  · have hact_nz : tr1.nodeActive leaf ≠ 0 := fun hact0 =>
+      hmap_ne (by rw [hmap rKey hk, ← htr1_eq]; simp [bufLookup, hw_rKey, hact0])
+    by_cases hid : id < tr.itemAlloc
+    · rw [← htr1_eq] at hnone
+      simp only [bufCheckSlot, hia, hid, ↓reduceIte] at hnone ⊢
+      by_cases hleaf_eq : tr1.itemLeaf id = leaf
+      · rw [hleaf_eq] at hnone ⊢
+        simp only [Function.update_self]
+        by_cases hli_eq : tr1.nodeLeafItem leaf = id + 1
+        · simp [hli_eq, hact_nz] at hnone
+        · simp [hli_eq]
+      · have hid_ne : id ≠ tr1.nodeLeafItem leaf - 1 := fun h => hleaf_eq (h ▸ hil_leaf)
+        simpa only [Function.update_of_ne hleaf_eq, Function.update_of_ne hid_ne] using hnone
+    · simp [bufCheckSlot, hia, hid]
+
+/-- Full specification of `bufInsert cTab bChar tr rKey b loc`:
 * Preserves `ValidBufTrie` for `Function.update mapFn rKey (some (b, loc))`;
 * Allocates at most `cTab` trie nodes, increments `itemAlloc` by exactly `1` when
   `bufEverPresent cTab bChar tr rKey = false`, and leaves `itemAlloc` unchanged when
@@ -670,140 +750,104 @@ theorem ValidBufTrie.insert_spec {cTab bChar rKey b loc : ℕ} {tr : BufTrie}
       tr'.nodeAlloc = tr.nodeAlloc ∧
       tr'.itemAlloc = tr.itemAlloc ∧
       ∀ id, bufCheckSlot tr id = none → bufCheckSlot tr' id = none) := by
+  by_cases hev : bufEverPresent cTab bChar tr rKey = true
+  · obtain ⟨hv', hna, hia, hev', hchk⟩ := hv.insert_of_everPresent hk hev
+    exact ⟨hv', hna.ge, hna ▸ Nat.le_add_right _ _, by rw [ite_eq_left hev, hia], hev',
+      fun _ => ⟨hna, hia⟩, fun hne => ⟨hna, hia, hchk hne⟩⟩
+  have hever_false : bufEverPresent cTab bChar tr rKey = false := Bool.eq_false_iff.mpr hev
   have ⟨halloc, hzero, hout, hmap, depth, hd0, hedge, hiff, hleaf⟩ := hv
   dsimp only [bufInsert]
   have hens := bufEnsurePath_props (cTab := cTab) (bChar := bChar) (rKey := rKey)
     cTab 0 tr 0 depth (Nat.zero_add cTab) ⟨halloc, hzero, hd0, hedge, hiff, hleaf⟩ halloc hd0
-  dsimp only at hens
   generalize bufEnsurePath bChar rKey cTab 0 tr 0 = p at hens ⊢
   rcases p with ⟨tr1, leaf⟩
   dsimp only at hens ⊢
   rcases hens with ⟨ha_le, ha_ub, hia, hil, hib, hiloc, hact1, hpres1, hz_ge1,
     hmono1, hnew1, hwalk_or, hleaf_lt, hw_rKey, depth1, hinv1, hd1_leaf⟩
-  have hp_edge1 : ∀ u, 1 ≤ u → u < tr1.nodeAlloc → depth1 u = depth1 (tr1.nodeParent u) + 1 :=
-    fun u h1 h2 => (hinv1.edge u h1 h2).2.2.1
-  by_cases hid1 : tr1.nodeLeafItem leaf = 0
-  · simp only [hid1, ↓reduceIte]
-    obtain ⟨hever_false, hmap_none⟩ :
-        bufEverPresent cTab bChar tr rKey = false ∧ mapFn rKey = none := by
-      rw [hmap rKey hk]
-      rcases hwalk_or with ⟨hw_old, htr_eq⟩ | ⟨hw_none, _⟩
-      · simp [bufEverPresent, bufLookup, hw_old, htr_eq ▸ hid1]
-      · simp [bufEverPresent, bufLookup, hw_none]
-    have hother : ∀ k < 2 ^ (cTab * bChar), k ≠ rKey →
-        (∀ l, bufWalk bChar tr.trieChild k cTab 0 0 = some l →
-          bufWalk bChar tr1.trieChild k cTab 0 0 = some l ∧ l < tr.nodeAlloc ∧ l ≠ leaf ∧
-          Function.update tr1.nodeLeafItem leaf (tr1.itemAlloc + 1) l = tr.nodeLeafItem l) ∧
-        (bufWalk bChar tr.trieChild k cTab 0 0 = none →
-          ∀ l, bufWalk bChar tr1.trieChild k cTab 0 0 = some l →
-            Function.update tr1.nodeLeafItem leaf (tr1.itemAlloc + 1) l = 0) := by
-      intro k hk_lt heq
-      refine ⟨fun l hwk_old => ?_, fun hwk_old l hwk1 => ?_⟩
-      · have hwk1 := bufWalk_mono hmono1 cTab 0 0 l k hwk_old
-        have hne_leaf := bufWalk_root_ne_of_ne hinv1.alloc hinv1.d0 hp_edge1 hinv1.iff
-          hk_lt hk heq hwk1 hw_rKey
-        have hlk_lt := (bufWalk_props (fun u h1 h2 => (hedge u h1 h2).2.2.1) hiff
-          cTab 0 0 l k halloc hd0 hwk_old).1
-        exact ⟨hwk1, hlk_lt, hne_leaf, by rw [Function.update_of_ne hne_leaf, hpres1 l hlk_lt]⟩
-      · have hne_leaf := bufWalk_root_ne_of_ne hinv1.alloc hinv1.d0 hp_edge1 hinv1.iff
-          hk_lt hk heq hwk1 hw_rKey
-        have hge_old := bufWalk_ge_of_none hnew1 hinv1.child_lt cTab 0 0 l k hwk_old hwk1
-        rw [Function.update_of_ne hne_leaf, hz_ge1 l hge_old]
-    refine ⟨?_, ha_le, ha_ub, by simp [hever_false, hia], ?_,
-      fun hev => absurd hev (by rw [hever_false]; decide), fun hne => absurd hmap_none hne⟩
-    · refine ⟨by dsimp; have := hinv1.alloc; omega,
-        fun u hu_ge => by
-          dsimp at hu_ge ⊢; rw [Function.update_of_ne (by omega)]; exact hinv1.zero u hu_ge,
-        fun k hk_ge => by rw [Function.update_of_ne (by omega)]; exact hout k hk_ge,
-        ?_, depth1, hinv1.d0, hinv1.edge, hinv1.iff, ?_⟩
-      · intro k hk_lt
-        by_cases heq : k = rKey
-        · subst heq; simp [bufLookup, hw_rKey]
-        · rw [Function.update_of_ne heq, hmap k hk_lt]
-          dsimp only [bufLookup]
-          have ⟨hsome, hnone⟩ := hother k hk_lt heq
-          cases hwk_old : bufWalk bChar tr.trieChild k cTab 0 0 with
-          | some leaf_k =>
-            obtain ⟨hwk1, hlk_lt, hne_leaf, hli_eq⟩ := hsome leaf_k hwk_old
-            rw [hwk1]; simp only [hli_eq, Function.update_of_ne hne_leaf, hact1]
-            by_cases hcond_k : tr.nodeLeafItem leaf_k = 0 ∨ tr.nodeActive leaf_k = 0
-            · simp [hcond_k]
-            · simp only [hcond_k, ↓reduceIte]; push Not at hcond_k
-              have hle_ia := (hleaf leaf_k hlk_lt hcond_k.1).2.1
-              have hid_ne : tr.nodeLeafItem leaf_k - 1 ≠ tr1.itemAlloc := by omega
-              simp only [Function.update_of_ne hid_ne, hib, hiloc]
-          | none =>
-            cases hwk1 : bufWalk bChar tr1.trieChild k cTab 0 0 with
-            | none => rfl
-            | some leaf_k => simp [hnone hwk_old leaf_k hwk1]
-      · intro u hu_lt hnz'
-        dsimp only at hu_lt hnz' ⊢
-        by_cases hu_eq : u = leaf
-        · subst hu_eq; simp only [Function.update_self, Nat.add_sub_cancel]
-          exact ⟨hd1_leaf, le_rfl, trivial, rKey, hk, hw_rKey⟩
-        · rw [Function.update_of_ne hu_eq] at hnz' ⊢
-          obtain ⟨hd_u, hle_u, hil_u, k, hk_lt, hwk⟩ := hinv1.leaf u hu_lt hnz'
-          have hid_ne : tr1.nodeLeafItem u - 1 ≠ tr1.itemAlloc := by omega
-          exact ⟨hd_u, by omega, (Function.update_of_ne hid_ne ..).trans hil_u, k, hk_lt, hwk⟩
+  have hid1 : tr1.nodeLeafItem leaf = 0 := hwalk_or.elim
+    (fun ⟨hw_old, htr_eq⟩ => by
+      subst htr_eq
+      rw [hw_old] at hw_rKey
+      cases hw_rKey
+      simpa [bufEverPresent, hw_old] using hever_false)
+    (fun ⟨_, hge⟩ => hz_ge1 leaf hge)
+  have hmap_none : mapFn rKey = none := by
+    rw [hmap rKey hk]
+    rcases hwalk_or with ⟨hw_old, htr_eq⟩ | ⟨hw_none, _⟩
+    · simp [bufLookup, hw_old, htr_eq ▸ hid1]
+    · simp [bufLookup, hw_none]
+  simp only [hid1, ↓reduceIte]
+  have hother (k : ℕ) (hk_lt : k < 2 ^ (cTab * bChar)) (heq : k ≠ rKey) :
+      (∀ l, bufWalk bChar tr.trieChild k cTab 0 0 = some l →
+        bufWalk bChar tr1.trieChild k cTab 0 0 = some l ∧ l < tr.nodeAlloc ∧ l ≠ leaf ∧
+        Function.update tr1.nodeLeafItem leaf (tr1.itemAlloc + 1) l = tr.nodeLeafItem l) ∧
+      (bufWalk bChar tr.trieChild k cTab 0 0 = none →
+        ∀ l, bufWalk bChar tr1.trieChild k cTab 0 0 = some l →
+          Function.update tr1.nodeLeafItem leaf (tr1.itemAlloc + 1) l = 0) :=
+    ⟨fun l hwk_old =>
+      let hwk1 := bufWalk_mono hmono1 cTab 0 0 l k hwk_old
+      let hne_leaf := bufWalk_root_ne_of_ne hinv1.alloc hinv1.d0
+        (fun u h1 h2 => (hinv1.edge u h1 h2).2.2.1) hinv1.iff hk_lt hk heq hwk1 hw_rKey
+      let hlk_lt := (bufWalk_props (fun u h1 h2 => (hedge u h1 h2).2.2.1) hiff
+        cTab 0 0 l k halloc hd0 hwk_old).1
+      ⟨hwk1, hlk_lt, hne_leaf, by rw [Function.update_of_ne hne_leaf, hpres1 l hlk_lt]⟩,
+     fun hwk_old l hwk1 => by
+      rw [Function.update_of_ne (bufWalk_root_ne_of_ne hinv1.alloc hinv1.d0
+        (fun u h1 h2 => (hinv1.edge u h1 h2).2.2.1) hinv1.iff hk_lt hk heq hwk1 hw_rKey),
+        hz_ge1 l (bufWalk_ge_of_none hnew1 hinv1.child_lt cTab 0 0 l k hwk_old hwk1)]⟩
+  refine ⟨?_, ha_le, ha_ub, by simp [hever_false, hia], ?_,
+    fun h => absurd h hev, fun hne => absurd hmap_none hne⟩
+  · refine ⟨by dsimp; have := hinv1.alloc; omega,
+      fun u hu_ge => by
+        dsimp at hu_ge ⊢
+        rw [Function.update_of_ne (by omega)]
+        exact hinv1.zero u hu_ge,
+      fun k hk_ge => by
+        rw [Function.update_of_ne (by omega)]
+        exact hout k hk_ge,
+      ?_, depth1, hinv1.d0, hinv1.edge, hinv1.iff, ?_⟩
     · intro k hk_lt
-      by_cases heq : k = rKey
-      · subst heq; simp [bufEverPresent, hw_rKey]
-      · simp only [heq, ↓reduceIte, bufEverPresent]
+      rcases eq_or_ne k rKey with rfl | heq
+      · simp [bufLookup, hw_rKey]
+      · rw [Function.update_of_ne heq, hmap k hk_lt]
+        dsimp only [bufLookup]
         have ⟨hsome, hnone⟩ := hother k hk_lt heq
         cases hwk_old : bufWalk bChar tr.trieChild k cTab 0 0 with
         | some leaf_k =>
-          obtain ⟨hwk1, _, _, hli_eq⟩ := hsome leaf_k hwk_old
-          simp [hwk1, hli_eq]
+          obtain ⟨hwk1, hlk_lt, hne_leaf, hli_eq⟩ := hsome leaf_k hwk_old
+          simp only [hwk1, hli_eq, Function.update_of_ne hne_leaf, hact1]
+          by_cases hcond_k : tr.nodeLeafItem leaf_k = 0 ∨ tr.nodeActive leaf_k = 0
+          · simp [hcond_k]
+          · simp only [hcond_k, ↓reduceIte]
+            push Not at hcond_k
+            have := (hleaf leaf_k hlk_lt hcond_k.1).2.1
+            have hid_ne : tr.nodeLeafItem leaf_k - 1 ≠ tr1.itemAlloc := by omega
+            simp only [Function.update_of_ne hid_ne, hib, hiloc]
         | none =>
           cases hwk1 : bufWalk bChar tr1.trieChild k cTab 0 0 with
           | none => rfl
           | some leaf_k => simp [hnone hwk_old leaf_k hwk1]
-  · simp only [hid1, ↓reduceIte]
-    have htr1_eq : tr1 = tr := hwalk_or.elim And.right fun h => absurd (hz_ge1 leaf h.2) hid1
-    obtain ⟨_, _, hil_leaf, _⟩ := hinv1.leaf leaf hleaf_lt hid1
-    have hever_true : bufEverPresent cTab bChar tr rKey = true := by
-      rw [← htr1_eq]; simp [bufEverPresent, hw_rKey, hid1]
-    refine ⟨?_, ha_le, ha_ub, by simp [hever_true, hia], ?_,
-      fun _ => ⟨by rw [htr1_eq], hia⟩, fun hmap_ne => ?_⟩
-    · refine ⟨by dsimp; exact hinv1.alloc, hinv1.zero,
-        fun k hk_ge => by rw [Function.update_of_ne (by omega)]; exact hout k hk_ge,
-        ?_, depth1, hinv1.d0, hinv1.edge, hinv1.iff, hinv1.leaf⟩
-      intro k hk_lt
-      by_cases heq : k = rKey
-      · subst heq; simp [bufLookup, hw_rKey, hid1]
-      · rw [Function.update_of_ne heq, hmap k hk_lt, ← htr1_eq]; dsimp only [bufLookup]
+    · intro u hu_lt hnz'
+      dsimp only at hu_lt hnz' ⊢
+      rcases eq_or_ne u leaf with rfl | hu_eq
+      · simp only [Function.update_self, Nat.add_sub_cancel]
+        exact ⟨hd1_leaf, le_rfl, trivial, rKey, hk, hw_rKey⟩
+      · rw [Function.update_of_ne hu_eq] at hnz' ⊢
+        obtain ⟨hd_u, hle_u, hil_u, k, hk_lt, hwk⟩ := hinv1.leaf u hu_lt hnz'
+        exact ⟨hd_u, by omega, (Function.update_of_ne (by omega) ..).trans hil_u, k, hk_lt, hwk⟩
+  · intro k hk_lt
+    rcases eq_or_ne k rKey with rfl | heq
+    · simp [bufEverPresent, hw_rKey]
+    · simp only [heq, ↓reduceIte, bufEverPresent]
+      have ⟨hsome, hnone⟩ := hother k hk_lt heq
+      cases hwk_old : bufWalk bChar tr.trieChild k cTab 0 0 with
+      | some leaf_k =>
+        have h := hsome leaf_k hwk_old
+        simp [h.1, h.2.2.2]
+      | none =>
         cases hwk1 : bufWalk bChar tr1.trieChild k cTab 0 0 with
         | none => rfl
-        | some leaf_k =>
-          have hne_leaf := bufWalk_root_ne_of_ne hinv1.alloc hinv1.d0 hp_edge1 hinv1.iff
-            hk_lt hk heq hwk1 hw_rKey
-          dsimp only; simp only [Function.update_of_ne hne_leaf]
-          by_cases hcond_k : tr1.nodeLeafItem leaf_k = 0 ∨ tr1.nodeActive leaf_k = 0
-          · simp [hcond_k]
-          · simp only [hcond_k, ↓reduceIte]; push Not at hcond_k
-            have hlk_lt := (bufWalk_props hp_edge1 hinv1.iff cTab 0 0 leaf_k k
-              hinv1.alloc hinv1.d0 hwk1).1
-            have hil_k := (hinv1.leaf leaf_k hlk_lt hcond_k.1).2.2.1
-            have hid_ne : tr1.nodeLeafItem leaf_k - 1 ≠ tr1.nodeLeafItem leaf - 1 :=
-              fun heq_id => hne_leaf (by rw [← hil_k, heq_id, hil_leaf])
-            simp only [Function.update_of_ne hid_ne]
-    · intro k _
-      by_cases heq : k = rKey <;> simp [heq, bufEverPresent, hw_rKey, hid1, ← htr1_eq]
-    · have hact_nz : tr1.nodeActive leaf ≠ 0 := fun hact0 =>
-        hmap_ne (by rw [hmap rKey hk, ← htr1_eq]; simp [bufLookup, hw_rKey, hact0])
-      refine ⟨congrArg BufTrie.nodeAlloc htr1_eq, hia, fun id hnone => ?_⟩
-      by_cases hid : id < tr.itemAlloc
-      · rw [← htr1_eq] at hnone
-        simp only [bufCheckSlot, hia, hid, ↓reduceIte] at hnone ⊢
-        by_cases hleaf_eq : tr1.itemLeaf id = leaf
-        · rw [hleaf_eq] at hnone ⊢
-          simp only [Function.update_self]
-          by_cases hli_eq : tr1.nodeLeafItem leaf = id + 1
-          · simp [hli_eq, hact_nz] at hnone
-          · simp [hli_eq]
-        · have hid_ne : id ≠ tr1.nodeLeafItem leaf - 1 := fun h => hleaf_eq (h ▸ hil_leaf)
-          simpa only [Function.update_of_ne hleaf_eq, Function.update_of_ne hid_ne] using hnone
-      · simp [bufCheckSlot, hia, hid]
+        | some leaf_k => simp [hnone hwk_old leaf_k hwk1]
 
 /-- Forward scan specification: if `bufCheckSlot tr id = some (b, loc)`, then `id < tr.itemAlloc`
 and some active key `k < 2 ^ (cTab * bChar)` maps to `(b, loc)` in `mapFn` (with leaf
