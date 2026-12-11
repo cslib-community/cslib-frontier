@@ -12,13 +12,6 @@ public import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Languages.Probabilistic.RandomPermutation.ExtPermsCard
-import CslibFrontier.Probability.PMF.UniformSubset
-import Mathlib.Data.Finset.Basic
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.CardEmbedding
-import Mathlib.Data.Fintype.Perm
-import Mathlib.Logic.Equiv.List
-import Mathlib.Probability.ProbabilityMassFunction.Monad
 import CslibFrontier.Tactic.FinIndex
 
 /-! # Wang–Ren Relocation Data Structure for Client-Preprocessing PIR

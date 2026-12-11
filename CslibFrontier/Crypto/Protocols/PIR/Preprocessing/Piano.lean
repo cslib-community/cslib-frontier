@@ -9,14 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Basic
 public import Mathlib.Algebra.Ring.BooleanRing
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Data.Fin.Tuple.Basic
 
 /-!
 # The Piano client-preprocessing single-server PIR scheme
@@ -953,7 +948,9 @@ private theorem eval_realAdaptiveFrom_pianoIdealScheme {St : Type}
       exact ih h sa.1
 
 omit [Fintype Chunk] in
-private theorem le_of_update_succ_le {u : Chunk → ℕ} {j₀ j : Chunk} {n : ℕ}
+/-- Monotonicity of a per-chunk usage bound under incrementing `u` at `j₀`: if the incremented
+counter `Function.update u j₀ (u j₀ + 1)` is bounded by `n` at `j`, then `u j ≤ n`. -/
+theorem le_of_update_succ_le {u : Chunk → ℕ} {j₀ j : Chunk} {n : ℕ}
     (hi : Function.update u j₀ (u j₀ + 1) j ≤ n) : u j ≤ n := by
   by_cases hj : j = j₀
   · subst hj
@@ -962,7 +959,9 @@ private theorem le_of_update_succ_le {u : Chunk → ℕ} {j₀ j : Chunk} {n : �
   · simpa only [Function.update_of_ne hj] using hi
 
 omit [Fintype Chunk] in
-private theorem update_entry_eq_of_le {α : Type} (tbl : Chunk → Fin M₂ → α)
+/-- Updating a per-chunk table entry at `(j₀, ⟨u j₀, hk⟩)` leaves every still-unused entry `(j, i)`
+with `Function.update u j₀ (u j₀ + 1) j ≤ i.val` unchanged. -/
+theorem update_entry_eq_of_le {α : Type*} (tbl : Chunk → Fin M₂ → α)
     (u : Chunk → ℕ) (j₀ : Chunk) (hk : u j₀ < M₂) (a : α) (j : Chunk) (i : Fin M₂)
     (hi : Function.update u j₀ (u j₀ + 1) j ≤ i.val) :
     Function.update tbl j₀ (Function.update (tbl j₀) ⟨u j₀, hk⟩ a) j i = tbl j i := by

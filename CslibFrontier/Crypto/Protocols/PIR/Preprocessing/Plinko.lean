@@ -13,13 +13,10 @@ public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Data.Finset.Sort
 import CslibFrontier.Foundations.Data.Finset.OrderedFilter
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Data.Finset.Powerset
 
 /-!
 # The Plinko client-preprocessing single-server PIR scheme
@@ -1439,24 +1436,19 @@ theorem canAnswer_updateHint_iff (iF : InvertiblePRF Key (Fin (nReg + nBackup)) 
     (δ : UpdateSummary c w) (st : PlinkoState c w nReg nBackup Key) (x : Fin c × Fin w) :
     (updateHint iF δ st).CanAnswer iF x ↔ st.CanAnswer iF x := by
   have hcache : ((updateHint iF δ st).cache x).isSome = (st.cache x).isSome := by
-    dsimp only [updateHint]
-    by_cases hxu : x = δ.entry <;> simp [hxu]
-  have hget : (getHint iF (updateHint iF δ st) x).isSome = (getHint iF st x).isSome := by
-    have hisSome (s : PlinkoState c w nReg nBackup Key) :
-        (getHint iF s x).isSome =
-          (findHintSlot iF s x).elim false (slotMatchesBlock iF s x) := by
-      simp only [getHint, Option.bind_eq_bind]
-      cases findHintSlot iF s x with
-      | none => rfl
-      | some j =>
-        dsimp only [Option.bind, Option.elim, slotMatchesBlock]
-        cases s.H j with
-        | none => rfl
-        | some h =>
-          dsimp only
-          cases extractActiveHint iF s.keys j h x <;> rfl
-    simp [hisSome, findHintSlot_updateHint, funext (slotMatchesBlock_updateHint iF δ st x)]
-  simp [CanAnswer, hcache, hget, findBackupSlot_updateHint]
+    by_cases hxu : x = δ.entry <;> simp [updateHint, hxu]
+  have hget (s : PlinkoState c w nReg nBackup Key) :
+      (getHint iF s x).isSome = (findHintSlot iF s x).isSome := by
+    cases hfind : findHintSlot iF s x with
+    | none => simp [getHint, hfind]
+    | some j =>
+      have hm := List.find?_some hfind
+      cases hH : s.H j with
+      | none => simp [slotMatchesBlock, hH] at hm
+      | some h =>
+        cases hE : extractActiveHint iF s.keys j h x <;>
+          simp [getHint, hfind, slotMatchesBlock, hH, hE] at hm ⊢
+  simp [CanAnswer, hcache, hget, findHintSlot_updateHint, findBackupSlot_updateHint]
 
 /-- Batch database update (`UpdateHint`, Figure 7 of
 [Hoover, Patel, Persiano and Yeo][HooverPatelPersianoYeo2025]) preserves `PlinkoState.Valid`: if
