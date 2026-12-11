@@ -11,11 +11,11 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.OPRF
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.RandomOracle
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
+import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Concrete Security and Guessing Bounds for `foprf`
@@ -242,8 +242,8 @@ theorem foprf_ticketConservation_succWithin {Param AdvQ AdvR : Type} {Resource :
 `status` queries). -/
 @[expose] def OPRFAvoidsPoll {Param AdvQ AdvR α : Type}
     (prog : ProbOracleComp (execSpec 2 OPRFInput (OPRFOutput Param) AdvQ AdvR) α) : Prop :=
-  OracleComp.QueriesSatisfy
-    (Sum.elim (fun _ => True) fun
+  ProbOracleComp.QueriesSatisfy
+    (fun
       | .inl (i, .poll) => i ≠ 1
       | _ => True)
     prog
@@ -269,161 +269,7 @@ private theorem mapClientEvalEnv_avoidsPoll {Param AdvQ AdvR : Type} (f : List B
         | _ => exact OracleComp.QueriesSatisfy.query (by simp [mapClientEvalInput])
     · exact OracleComp.QueriesSatisfy.query (by simp)
 
-private theorem runWith_simulation_of_queries {Query : Type} {spec : Query → Type}
-    {S₁ S₂ α : Type}
-    (oracle₁ : (q : Query) → StateT S₁ PMF (spec q))
-    (oracle₂ : (q : Query) → StateT S₂ PMF (spec q))
-    (relate : S₁ → PMF S₂)
-    (InvQ : Query → Prop) (InvS : S₁ → Prop)
-    (hpres : ∀ q s₁, InvQ q → InvS s₁ → ∀ a s₁', (a, s₁') ∈ (oracle₁ q s₁).support → InvS s₁')
-    (hstep : ∀ q s₁, InvQ q → InvS s₁ →
-      (oracle₁ q s₁).bind (fun (a, s₁') => (relate s₁').map (a, ·)) =
-        (relate s₁).bind (oracle₂ q))
-    (prog : ProbOracleComp spec α) (s₁ : S₁)
-    (hprog : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) InvQ) prog)
-    (hs₁ : InvS s₁) :
-    (ProbOracleComp.runWith oracle₁ prog s₁).bind (fun (a, s₁') => (relate s₁').map (a, ·)) =
-      (relate s₁).bind (ProbOracleComp.runWith oracle₂ prog) := by
-  induction prog using OracleComp.induction generalizing s₁ with
-  | pure a =>
-    simp only [ProbOracleComp.runWith_pure, PMF.pure_bind]
-    rfl
-  | query_bind q cont ih =>
-    simp only [PFunctor.FreeM.bind_eq_bind] at hprog ⊢
-    have hq := OracleComp.QueriesSatisfy.liftBind_iff.mp hprog
-    rw [ProbOracleComp.runWith_bind, PMF.bind_bind]
-    have h_rhs :
-        (relate s₁).bind (ProbOracleComp.runWith oracle₂ (OracleComp.query q >>= cont)) =
-          ((relate s₁).bind (fun s₂ =>
-              ProbOracleComp.runWith oracle₂ (OracleComp.query q) s₂)).bind
-            fun r => ProbOracleComp.runWith oracle₂ (cont r.1) r.2 := by
-      rw [PMF.bind_bind]
-      congr 1; funext s₂
-      rw [ProbOracleComp.runWith_bind]
-    rw [h_rhs]
-    rcases q with k | q
-    · simp only [← ProbOracleComp.sample_unifFin, ProbOracleComp.runWith_sample, pmf_norm]
-      pmf_swap
-      exact ih _ s₁ (hq.2 _) hs₁
-    · rw [show ProbOracleComp.runWith oracle₁ (OracleComp.query (.inr q)) s₁ = oracle₁ q s₁ from
-          ProbOracleComp.runWith_query oracle₁ q s₁]
-      rw [show (fun s₂ => ProbOracleComp.runWith oracle₂ (OracleComp.query (.inr q)) s₂) =
-          oracle₂ q from funext (ProbOracleComp.runWith_query oracle₂ q)]
-      rw [← hstep q s₁ hq.1 hs₁, PMF.bind_bind]
-      refine PMF.bind_congr_on_support (oracle₁ q s₁) _ _ fun ⟨r, s₁'⟩ hmem => ?_
-      rw [PMF.bind_map]
-      exact ih r s₁' (hq.2 r) (hpres q s₁ hq.1 hs₁ r s₁' hmem)
-
-private theorem runWith_map_fst_simulation_of_queries {Query : Type} {spec : Query → Type}
-    {S₁ S₂ α : Type}
-    (oracle₁ : (q : Query) → StateT S₁ PMF (spec q))
-    (oracle₂ : (q : Query) → StateT S₂ PMF (spec q))
-    (relate : S₁ → PMF S₂) (InvQ : Query → Prop) (InvS : S₁ → Prop)
-    (hpres : ∀ q s₁, InvQ q → InvS s₁ → ∀ a s₁', (a, s₁') ∈ (oracle₁ q s₁).support → InvS s₁')
-    (hstep : ∀ q s₁, InvQ q → InvS s₁ →
-      (oracle₁ q s₁).bind (fun (a, s₁') => (relate s₁').map (a, ·)) =
-        (relate s₁).bind (oracle₂ q))
-    (prog : ProbOracleComp spec α) (s₁ : S₁)
-    (hprog : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) InvQ) prog)
-    (hs₁ : InvS s₁) :
-    (ProbOracleComp.runWith oracle₁ prog s₁).map Prod.fst =
-      (relate s₁).bind fun s₂ => (ProbOracleComp.runWith oracle₂ prog s₂).map Prod.fst := by
-  have h := congrArg (·.map Prod.fst)
-    (runWith_simulation_of_queries oracle₁ oracle₂ relate InvQ InvS hpres hstep prog s₁
-      hprog hs₁)
-  simpa only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, PMF.bind_const] using h
-
 private abbrev OPRFTableKey := Option (List Bool) × List Bool
-
-private theorem answer_none_some_comm {Value : Type} (d : OPRFTableKey → PMF Value)
-    {k₁ k₂ : OPRFTableKey} (hne : k₁ ≠ k₂)
-    (t : RandomOracle.Cache (fun _ : OPRFTableKey => Value))
-    (h₁ : t k₁ = none) {v₂ : Value} (h₂ : t k₂ = some v₂) :
-    (RandomOracle.answer d k₁ t).bind (fun (y₁, t₁) =>
-      (RandomOracle.answer d k₂ t₁).map (fun (_, t₂) => (y₁, t₂))) =
-      RandomOracle.answer d k₁ t := by
-  rw [RandomOracle.answer_of_none _ _ _ h₁, PMF.bind_map]
-  simp only [PMF.map, Function.comp_def]
-  refine congrArg (PMF.bind (d k₁)) (funext fun y₁ => ?_)
-  have h₂' : Function.update t k₁ (some y₁) k₂ = some v₂ := by
-    simpa [Function.update_of_ne (Ne.symm hne)] using h₂
-  rw [RandomOracle.answer_of_some _ _ _ _ h₂']
-  simp [PMF.pure_bind]
-
-private theorem answer_comm {Value : Type} (d : OPRFTableKey → PMF Value)
-    (k₁ k₂ : OPRFTableKey) (t : RandomOracle.Cache (fun _ : OPRFTableKey => Value)) :
-    (RandomOracle.answer d k₁ t).bind (fun (y₁, t₁) =>
-      (RandomOracle.answer d k₂ t₁).map (fun (_, t₂) => (y₁, t₂))) =
-      (RandomOracle.answer d k₂ t).bind (fun (_, t₁) => RandomOracle.answer d k₁ t₁) := by
-  by_cases heq : k₁ = k₂
-  · subst heq
-    cases h : t k₁ with
-    | some v => simp [RandomOracle.answer_of_some, h]
-    | none =>
-      rw [RandomOracle.answer_of_none _ _ _ h, PMF.bind_map, PMF.bind_map]
-      simp only [Function.comp_def]
-      refine congrArg (PMF.bind _) (funext fun y => ?_)
-      rw [RandomOracle.answer_of_some _ _ _ _ (Function.update_self _ _ _)]
-      simp [PMF.map, PMF.pure_bind]
-  · cases h₁ : t k₁ <;> cases h₂ : t k₂
-    · rw [RandomOracle.answer_of_none _ _ _ h₁, RandomOracle.answer_of_none _ _ _ h₂]
-      simp only [PMF.bind_map, Function.comp_def]
-      have h₂' : ∀ y₁ : Value, Function.update t k₁ (some y₁) k₂ = none := fun y₁ => by
-        simpa [Function.update_of_ne (Ne.symm heq)] using h₂
-      have h₁' : ∀ y₂ : Value, Function.update t k₂ (some y₂) k₁ = none := fun y₂ => by
-        simpa [Function.update_of_ne heq] using h₁
-      simp_rw [RandomOracle.answer_of_none _ _ _ (h₂' _),
-        RandomOracle.answer_of_none _ _ _ (h₁' _), PMF.map, Function.comp_def, PMF.bind_bind,
-        PMF.pure_bind]
-      pmf_swap
-      simp [Function.update_comm heq]
-    · rw [answer_none_some_comm d heq t h₁ h₂, RandomOracle.answer_of_some _ _ _ _ h₂,
-        PMF.pure_bind]
-    · rename_i v₁
-      rw [RandomOracle.answer_of_some _ _ _ _ h₁, PMF.pure_bind]
-      simp_rw [RandomOracle.answer_of_none _ _ _ h₂, PMF.bind_map]
-      simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-      refine congrArg (PMF.bind (d k₂)) (funext fun y₂ => ?_)
-      have h₁' : Function.update t k₂ (some y₂) k₁ = some v₁ := by
-        simpa [Function.update_of_ne heq] using h₁
-      rw [RandomOracle.answer_of_some _ _ _ _ h₁']
-    · simp [RandomOracle.answer_of_some, h₁, h₂]
-
-private noncomputable def evalKeys (outBits : ℕ → ℕ) (κ : ℕ) :
-    List OPRFTableKey → RandomOracle.Cache (fun _ : OPRFTableKey => ℕ) →
-      PMF (RandomOracle.Cache (fun _ : OPRFTableKey => ℕ))
-  | [], t => PMF.pure t
-  | k :: ks, t =>
-    (RandomOracle.answer (fun _ => (dyadicSample outBits κ).eval) k t).bind fun (_, t') =>
-      evalKeys outBits κ ks t'
-
-private theorem evalKeys_append (outBits : ℕ → ℕ) (κ : ℕ) (ks : List OPRFTableKey)
-    (k : OPRFTableKey) (t : RandomOracle.Cache (fun _ : OPRFTableKey => ℕ)) :
-    evalKeys outBits κ (ks ++ [k]) t =
-      (evalKeys outBits κ ks t).bind fun t' =>
-        (RandomOracle.answer (fun _ => (dyadicSample outBits κ).eval) k t').map Prod.snd := by
-  induction ks generalizing t with
-  | nil => dsimp only [List.nil_append, evalKeys]; rw [PMF.pure_bind]; rfl
-  | cons k₀ ks ih =>
-    simp only [List.cons_append, evalKeys, ih, PMF.bind_bind]
-
-private theorem answer_evalKeys_comm (outBits : ℕ → ℕ) (κ : ℕ) (k : OPRFTableKey)
-    (ks : List OPRFTableKey) (t : RandomOracle.Cache (fun _ : OPRFTableKey => ℕ)) :
-    (RandomOracle.answer (fun _ => (dyadicSample outBits κ).eval) k t).bind (fun (y, t') =>
-      (evalKeys outBits κ ks t').map (y, ·)) =
-      (evalKeys outBits κ ks t).bind
-        (RandomOracle.answer (fun _ => (dyadicSample outBits κ).eval) k) := by
-  induction ks generalizing t with
-  | nil => simp [evalKeys]
-  | cons k₀ ks ih =>
-    simp only [evalKeys, PMF.bind_bind]
-    have h1 := answer_comm (fun _ => (dyadicSample outBits κ).eval) k k₀ t
-    have h2 := congrArg (fun m => m.bind fun (y, t₁) =>
-      (evalKeys outBits κ ks t₁).map (y, ·)) h1
-    simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind] at h2 ⊢
-    refine h2.trans ?_
-    congr 1; funext ⟨_, t₁⟩
-    exact ih t₁
 
 private structure OPRFFunState (Param : Type) where
   secParam : ℕ
@@ -523,11 +369,11 @@ private noncomputable def blindStepBack {Param : Type} (outBits : ℕ → ℕ)
       if b.core.serverCorrupt then
         PMF.pure (.status { param := b.core.param, allowed := b.core.allowed, pending := false },
           { core := { b.core with pending := none },
-            deferred := b.deferred ++ [(some (tag.getD []), inp)] })
+            deferred := (some (tag.getD []), inp) :: b.deferred })
       else if b.core.used < b.core.allowed then
         PMF.pure (.status { param := b.core.param, allowed := b.core.allowed, pending := false },
           { core := { b.core with pending := none, used := b.core.used + 1 },
-            deferred := b.deferred ++ [(none, inp)] })
+            deferred := (none, inp) :: b.deferred })
       else
         PMF.pure (.status {
           param := b.core.param, allowed := b.core.allowed, pending := true }, b)
@@ -724,14 +570,12 @@ private theorem execMachine_foprf_step_fun {Param AdvQ AdvR : Type}
         · refine (congrArg (PMF.map _) (idealNetOracle_inl (foprf gen outBits) C i x s')).trans ?_
           by_cases hi : i ∈ C
           · simp only [hi, ↓reduceIte, routedHandler, foprf, StateT.run, PMF.map_comp,
-              Function.comp_def]
-            rw [← foprfOnInput_map_toFunState outBits i x s' (fun h => False.elim (h1 (h ▸ hi))),
-              PMF.map_comp]
-            rfl
+              Function.comp_def, ← foprfOnInput_map_toFunState outBits i x s'
+                (fun h => False.elim (h1 (h ▸ hi)))]
           · simp [hi, routedHandler, PMF.pure_map]
         · refine (congrArg (PMF.map _) (idealNetOracle_inr (foprf gen outBits) C bq s')).trans ?_
-          simp only [routedHandler, foprf, StateT.run, PMF.map_comp, Function.comp_def]
-          rw [← foprfOnBackdoor_map_toFunState outBits bq s', PMF.map_comp]; rfl)
+          simp only [routedHandler, foprf, StateT.run, PMF.map_comp, Function.comp_def,
+            ← foprfOnBackdoor_map_toFunState outBits bq s'])
       (((A κ C).handle qA).run sA') sF'
     simpa only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp] using
       congrArg (PMF.map fun x => (x.1.1, (x.1.2, x.2))) hinner
@@ -764,7 +608,7 @@ private theorem eval_exec_foprf_eq_fun {Param AdvQ AdvR : Type}
   rw [hinit]; simp only [PMF.bind_bind]; congr 1; funext p; congr 1; funext sA
   rw [PMF.pure_bind, Machine.closeEval_runFrom]
   simpa only [pmf_norm, PMF.map, toFunState, RandomOracle.ofList_nil, sF₀] using
-    runWith_map_fst_simulation_of_queries
+    ProbOracleComp.runWith_map_fst_simulation_of_queries
       (fun q t => Machine.closeEval ((M.handle q).run t))
       (execHandler A κ C (funStepIn outBits) (funStepBack outBits))
       (fun st => PMF.pure (st.1, toFunState st.2))
@@ -780,7 +624,8 @@ private theorem eval_exec_foprf_eq_fun {Param AdvQ AdvR : Type}
 
 private noncomputable def relateBlindToFun {Param : Type} (outBits : ℕ → ℕ)
     (b : OPRFBlindState Param) : PMF (OPRFFunState Param) :=
-  (evalKeys outBits b.core.secParam b.deferred b.core.table).map fun tab' =>
+  (RandomOracle.answerList (fun _ => (dyadicSample outBits b.core.secParam).eval)
+    b.deferred b.core.table).map fun tab' =>
     { b.core with table := tab' }
 
 private theorem blindStep_sim_funStep {Param : Type} (outBits : ℕ → ℕ) :
@@ -797,7 +642,9 @@ private theorem blindStep_sim_funStep {Param : Type} (outBits : ℕ → ℕ) :
         simpa [blindStepIn, funStepIn, relateBlindToFun, pmf_norm, PMF.map] using
           congrArg (PMF.map fun (y, tab') => (some (OPRFOutput.value y : OPRFOutput Param),
             ({ b.core with table := tab' } : OPRFFunState Param)))
-            (answer_evalKeys_comm outBits b.core.secParam (none, inp) b.deferred b.core.table)
+            (RandomOracle.answerList_bind_answer
+              (fun _ => (dyadicSample outBits b.core.secParam).eval) b.deferred (none, inp)
+              b.core.table).symm
       | _ => simp [blindStepIn, funStepIn, relateBlindToFun, pmf_norm, PMF.map]
     · have hi1 : i = 1 := by omega
       subst hi1; cases x with
@@ -813,14 +660,33 @@ private theorem blindStep_sim_funStep {Param : Type} (outBits : ℕ → ℕ) :
       | none => simp [blindStepBack, funStepBack, relateBlindToFun, hp, pmf_norm, PMF.map]
       | some inp =>
         dsimp only [blindStepBack, funStepBack, relateBlindToFun, hp]
-        split_ifs with hsc hlt <;> simp [*, evalKeys_append, funStepBack, pmf_norm, PMF.map]
+        let stR : OPRFBackR Param :=
+          .status { param := b.core.param, allowed := b.core.allowed, pending := false }
+        split_ifs with hsc hlt
+        · simpa [funStepBack, hp, hsc, stR, RandomOracle.answerList_cons, pmf_norm, PMF.map] using
+            congrArg (PMF.map fun p =>
+              (stR, ({ b.core with pending := none, table := p.2 } : OPRFFunState Param)))
+              (RandomOracle.answerList_bind_answer
+                (fun _ => (dyadicSample outBits b.core.secParam).eval) b.deferred
+                (some (tag.getD []), inp) b.core.table).symm
+        · simpa [funStepBack, hp, hsc, hlt, stR, RandomOracle.answerList_cons,
+              pmf_norm, PMF.map] using
+            congrArg (PMF.map fun p =>
+              (stR, ({ b.core with pending := none, used := b.core.used + 1, table := p.2 } :
+                OPRFFunState Param)))
+              (RandomOracle.answerList_bind_answer
+                (fun _ => (dyadicSample outBits b.core.secParam).eval) b.deferred (none, inp)
+                b.core.table).symm
+        · simp [funStepBack, hp, hsc, hlt, pmf_norm, PMF.map]
     | offlineEval tag inp =>
       dsimp only [blindStepBack, funStepBack, relateBlindToFun]
       split_ifs with hsc
       · simpa [funStepBack, hsc, pmf_norm, PMF.map] using congrArg (PMF.map fun p =>
           ((OPRFBackR.evalResult (some p.1) : OPRFBackR Param),
             ({ b.core with table := p.2 } : OPRFFunState Param)))
-          (answer_evalKeys_comm outBits b.core.secParam (some tag, inp) b.deferred b.core.table)
+          (RandomOracle.answerList_bind_answer
+            (fun _ => (dyadicSample outBits b.core.secParam).eval) b.deferred (some tag, inp)
+            b.core.table).symm
       · simp [funStepBack, hsc, pmf_norm, PMF.map]
 
 private def dropGhost {Param : Type} (b : OPRFBlindState Param) : OPRFGhostlessState Param :=
@@ -946,7 +812,7 @@ private theorem eval_exec_foprf_eq_ghostless {Param AdvQ AdvR : Type}
     (funStepIn outBits) (funStepBack outBits) (relateBlindToFun outBits)
     (blindStep_sim_funStep outBits).1 (blindStep_sim_funStep outBits).2 (Z κ z) sA b₀
   simp only [show relateBlindToFun outBits b₀ = PMF.pure b₀.core by
-    simp [relateBlindToFun, b₀, evalKeys], PMF.pure_bind] at hbf
+    simp [relateBlindToFun, b₀, RandomOracle.answerList], PMF.pure_bind] at hbf
   have hbg := execHandler_prob_simulation A κ C (blindStepIn outBits) (blindStepBack outBits)
     (ghostlessStepIn outBits) (ghostlessStepBack outBits) (fun b => PMF.pure (dropGhost b))
     (fun i x b => by simpa [pmf_norm, PMF.map] using (blindStep_dropGhost outBits).1 i x b)
