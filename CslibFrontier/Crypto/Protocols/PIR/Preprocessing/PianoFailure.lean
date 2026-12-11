@@ -321,13 +321,12 @@ theorem eval_primarySets_runOnlineSteps_pianoIdealScheme [Fintype Chunk] [Decida
 /-- Exact single-step primary-hint miss probability: for a uniformly sampled table of `M₁` chunked
 sets and any query `x : Chunk × Offset`, no primary hint contains `x` with probability
 `((|Offset| - 1) / |Offset|) ^ M₁`. -/
-theorem toOuterMeasure_noHint_uniform_toReal [Finite Chunk] [Fintype (Chunk → Offset)]
+theorem toOuterMeasure_noHint_uniform_toReal [Fintype (Chunk → Offset)]
     [Fintype Offset] [Nonempty Offset] (M₁ : ℕ) (x : Chunk × Offset) :
     ((PMF.uniformOfFintype (Fin M₁ → Chunk → Offset)).toOuterMeasure
       {T | ¬ ∃ i : Fin M₁, T i x.1 = x.2}).toReal =
       (((Fintype.card Offset : ℝ) - 1) / Fintype.card Offset) ^ M₁ := by
   classical
-  have : Fintype Chunk := Fintype.ofFinite Chunk
   have hmap :
       (PMF.uniformOfFintype (Fin M₁ → Chunk → Offset)).map (fun T i => T i x.1) =
         PMF.uniformOfFintype (Fin M₁ → Offset) := by
@@ -336,10 +335,27 @@ theorem toOuterMeasure_noHint_uniform_toReal [Finite Chunk] [Fintype (Chunk → 
       (fun _ S => S x.1)).symm.trans ?_
     have hfun : (PMF.uniformOfFintype (Chunk → Offset)).map (fun S : Chunk → Offset => S x.1) =
         PMF.uniformOfFintype Offset := by
-      rw [congrArg (fun inst => @PMF.uniformOfFintype (Chunk → Offset) inst)
-          (Subsingleton.elim _ Pi.instFintype),
-        ← Probability.PMF.pi_uniformOfFintype (α := fun _ : Chunk => Offset)]
-      exact Probability.PMF.pi_map_eval (fun _ : Chunk => PMF.uniformOfFintype Offset) x.1
+      let p := (PMF.uniformOfFintype (Chunk → Offset)).map (fun S : Chunk → Offset => S x.1)
+      let y₀ : Offset := Classical.arbitrary Offset
+      have hconst : ∀ y : Offset, p y = p y₀ := fun y => by
+        let e : (Chunk → Offset) ≃ (Chunk → Offset) :=
+          { toFun := fun S => Function.update S x.1 (Equiv.swap y₀ y (S x.1))
+            invFun := fun S => Function.update S x.1 (Equiv.swap y₀ y (S x.1))
+            left_inv := fun S => by simp [Function.update_idem, Function.update_eq_self]
+            right_inv := fun S => by simp [Function.update_idem, Function.update_eq_self] }
+        simp only [p, PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype]
+        refine Fintype.sum_equiv e _ _ fun S => ?_
+        have hiff : y = S x.1 ↔ y₀ = e S x.1 := by
+          dsimp [e]
+          rw [Function.update_self, eq_comm (a := y₀), ← Equiv.eq_symm_apply, Equiv.symm_swap,
+            Equiv.swap_apply_left, eq_comm]
+        simp only [hiff]
+      have hmul := (tsum_fintype p).symm.trans p.tsum_coe
+      simp_rw [hconst, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hmul
+      have hne0 : (Fintype.card Offset : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+      ext y
+      rw [hconst y, PMF.uniformOfFintype_apply, ← one_mul (p y₀),
+        ← ENNReal.inv_mul_cancel hne0 (ENNReal.natCast_ne_top _), mul_assoc, hmul, mul_one]
     simp only [hfun]
     exact Probability.PMF.pi_uniformOfFintype
   have hev :
@@ -348,7 +364,9 @@ theorem toOuterMeasure_noHint_uniform_toReal [Finite Chunk] [Fintype (Chunk → 
         (PMF.uniformOfFintype (Fin M₁ → Offset)).toOuterMeasure
           {f | ∀ i : Fin M₁, f i ≠ x.2} := by
     rw [← hmap, PMF.toOuterMeasure_map_apply]
-    congr 1; ext T; simp only [Set.mem_preimage, Set.mem_ofPred_eq, not_exists]
+    congr 1
+    ext T
+    simp only [Set.mem_preimage, Set.mem_ofPred_eq, not_exists]
   rw [hev, Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
   have hfilt :
       Finset.univ.filter (· ∈ {f : Fin M₁ → Offset | ∀ i : Fin M₁, f i ≠ x.2}) =
@@ -407,17 +425,16 @@ private theorem toOuterMeasure_not_canAnswerSeqProj_le [Fintype Chunk] [Decidabl
           μ.toOuterMeasure {p | ¬ CanAnswerSeqProj p.1 p.2 u' xs} := by
       let d : (Fin M₁ → Chunk → Offset) → (Chunk → Fin M₂ → Chunk → Offset) → Bool :=
         fun T bak => decide (¬ CanAnswerSeqProj T bak u' xs)
-      have hinv := uniform_bind_pianoStepSets_fst (M₁ := M₁) x x.1 idx
-        (fun T bak => PMF.pure (d T bak)) (fun T bak a => by
-          simp only [d, idx, decide_not,
-            canAnswerSeqProj_congr T u' xs (bak_agree_after_step bak u x.1 hk a)])
       have hmap : μ.map (fun p => d (pianoStepSets x (p.1, p.2 x.1 idx)).1 p.2) =
           μ.map (fun p => d p.1 p.2) := by
         dsimp only [μ]
         rw [(Probability.PMF.uniformOfFintype_bind_map
               (fun T bak => d (pianoStepSets x (T, bak x.1 idx)).1 bak)).symm,
             (Probability.PMF.uniformOfFintype_bind_map d).symm]
-        simpa only [PMF.map, Function.comp_def] using hinv
+        exact uniform_bind_pianoStepSets_fst (M₁ := M₁) x x.1 idx
+          (fun T bak => PMF.pure (d T bak)) (fun T bak a => by
+            simp only [d, idx, decide_not,
+              canAnswerSeqProj_congr T u' xs (bak_agree_after_step bak u x.1 hk a)])
       have h1 := PMF.toOuterMeasure_map_apply
         (fun p => d (pianoStepSets x (p.1, p.2 x.1 idx)).1 p.2) μ {true}
       have h2 := PMF.toOuterMeasure_map_apply (fun p => d p.1 p.2) μ {true}
@@ -446,54 +463,32 @@ theorem toOuterMeasure_not_canAnswerSeq_pianoIdealScheme_le [Fintype Chunk] [Dec
     ((ProbComp.eval ((pianoIdealScheme M₁ M₂ Chunk Offset).preprocess db)).toOuterMeasure
       {t | ¬ t.CanAnswerSeq db xs}).toReal ≤
       xs.length * (((Fintype.card Offset : ℝ) - 1) / Fintype.card Offset) ^ M₁ := by
-  have hlaw :
-      (ProbComp.eval ((pianoIdealScheme M₁ M₂ Chunk Offset).preprocess db)).toOuterMeasure
-        {t | ¬ t.CanAnswerSeq db xs} =
+  classical
+  let d₁ : HintTable M₁ M₂ Chunk Offset → Bool := fun t => decide (¬ t.CanAnswerSeq db xs)
+  let d₂ : (Fin M₁ → Chunk → Offset) × (Chunk → Fin M₂ → Chunk → Offset) → Bool :=
+    fun p => decide (¬ CanAnswerSeqProj p.1 p.2 (fun _ => 0) xs)
+  have hmap :
+      (ProbComp.eval ((pianoIdealScheme M₁ M₂ Chunk Offset).preprocess db)).map d₁ =
         (PMF.uniformOfFintype
-          ((Fin M₁ → Chunk → Offset) × (Chunk → Fin M₂ → Chunk → Offset))).toOuterMeasure
-          {p | ¬ CanAnswerSeqProj p.1 p.2 (fun _ => 0) xs} := by
-    have hpre :
-        ProbComp.eval ((pianoIdealScheme M₁ M₂ Chunk Offset).preprocess db) =
-          (PMF.uniformOfFintype
-            ((Fin M₁ → Chunk → Offset) × (Chunk → Fin M₂ → Chunk → Offset))).bind fun p =>
-            (PMF.uniformOfFintype (Chunk → Fin M₂ → Offset)).map fun repl =>
-              streamPreprocess db p.1 repl p.2 := by
-      rw [← PMF.uniformOfFintype_prod]
-      simp only [pianoIdealScheme, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-        PMF.bind_bind, PMF.map, Function.comp_def, PMF.pure_bind]
-      congr 1 with T : 1
-      exact PMF.bind_comm _ _ _
-    rw [hpre, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_apply, tsum_fintype, tsum_fintype]
-    refine Finset.sum_congr rfl fun p _ => ?_
-    have hcongr : ∀ repl,
-        (streamPreprocess db p.1 repl p.2).CanAnswerSeq db xs ↔
-          CanAnswerSeqProj p.1 p.2 (fun _ => 0) xs := fun repl =>
-      canAnswerSeq_iff_proj db _ xs
-    by_cases hp : CanAnswerSeqProj p.1 p.2 (fun _ => 0) xs
-    · simp only [Set.mem_ofPred_eq, hp, not_true_eq_false, Set.indicator_of_notMem,
-        not_false_eq_true]
-      have hzero :
-          ((PMF.uniformOfFintype (Chunk → Fin M₂ → Offset)).map
-            (fun repl => streamPreprocess db p.1 repl p.2)).toOuterMeasure
-            {t | ¬ t.CanAnswerSeq db xs} = 0 := by
-        rw [PMF.toOuterMeasure_map_apply]
-        simp [hcongr, hp]
-      rw [hzero, mul_zero]
-    · simp only [Set.mem_ofPred_eq, hp, not_false_eq_true, Set.indicator_of_mem]
-      have hone :
-          ((PMF.uniformOfFintype (Chunk → Fin M₂ → Offset)).map
-            (fun repl => streamPreprocess db p.1 repl p.2)).toOuterMeasure
-            {t | ¬ t.CanAnswerSeq db xs} = 1 := by
-        rw [PMF.toOuterMeasure_map_apply]
-        have hev : (fun repl => streamPreprocess db p.1 repl p.2) ⁻¹'
-            {t | ¬ t.CanAnswerSeq db xs} = Set.univ := by
-          ext repl; simp [hcongr, hp]
-        rw [hev]
-        have hcompl := Probability.PMF.toOuterMeasure_add_compl_ennreal
-          (PMF.uniformOfFintype (Chunk → Fin M₂ → Offset)) Set.univ
-        simpa only [Set.compl_univ, MeasureTheory.measure_empty, add_zero] using hcompl
-      rw [hone, mul_one]
-  rw [hlaw]
+          ((Fin M₁ → Chunk → Offset) × (Chunk → Fin M₂ → Chunk → Offset))).map d₂ := by
+    have hcongr : ∀ T repl bak,
+        d₁ (streamPreprocess db T repl bak) = d₂ (T, bak) := fun T repl bak =>
+      decide_eq_decide.mpr (not_congr (canAnswerSeq_iff_proj db _ xs))
+    rw [← PMF.uniformOfFintype_prod]
+    simp only [pianoIdealScheme, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+      PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, hcongr, PMF.bind_const]
+  have h1 := PMF.toOuterMeasure_map_apply d₁
+    (ProbComp.eval ((pianoIdealScheme M₁ M₂ Chunk Offset).preprocess db)) {true}
+  have h2 := PMF.toOuterMeasure_map_apply d₂ (PMF.uniformOfFintype _) {true}
+  rw [hmap, h2] at h1
+  have hd₁ : d₁ ⁻¹' {true} = {t | ¬ t.CanAnswerSeq db xs} := by
+    ext t
+    simp only [Set.mem_preimage, Set.mem_singleton_iff, d₁, decide_eq_true_eq, Set.mem_ofPred_eq]
+  have hd₂ : d₂ ⁻¹' {true} = {p | ¬ CanAnswerSeqProj p.1 p.2 (fun _ => 0) xs} := by
+    ext p
+    simp only [Set.mem_preimage, Set.mem_singleton_iff, d₂, decide_eq_true_eq, Set.mem_ofPred_eq]
+  rw [hd₁, hd₂] at h1
+  rw [← h1]
   exact toOuterMeasure_not_canAnswerSeqProj_le (fun _ => 0) xs (fun j => by simpa using hcap j)
 
 /-- Ideal-random-set multi-query correctness failure bound for `pianoIdealScheme` on deterministic
