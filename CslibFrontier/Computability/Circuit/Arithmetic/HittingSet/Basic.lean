@@ -115,7 +115,8 @@ theorem logDenom_mul_derivative_logSeries (i : Fin n) :
     have h := congrArg (PowerSeries.rescale ((i : ℕ) + 1 : F))
       (PowerSeries.derivative_log_mul_one_add_X (A := F))
     rw [map_mul, map_add, map_one, PowerSeries.rescale_X] at h
-    rw [logSeries, PowerSeries.derivative_rescale, Algebra.smul_def, mul_assoc, h, mul_one]
+    rw [logSeries, Cslib.ForMathlib.PowerSeries.derivative_rescale, Algebra.smul_def, mul_assoc, h,
+      mul_one]
     rfl
   have h₂ := congrArg (fun p : F[X] => (p : F⟦X⟧)) (logCoeff_mul (F := F) i)
   simp only [Polynomial.coe_mul, Polynomial.coe_add, Polynomial.coe_one, Polynomial.coe_C,
