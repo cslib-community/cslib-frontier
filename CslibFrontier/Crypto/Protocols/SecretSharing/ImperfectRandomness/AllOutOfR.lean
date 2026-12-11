@@ -11,7 +11,10 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.O
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.ZeroSumPads
 public import Mathlib.FieldTheory.Finite.GaloisField
 public import CslibFrontier.Probability.MinEntropy
-import Mathlib.Tactic
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.SplitIfs
 
 /-!
 # All-out-of-r sharing with imperfect randomness

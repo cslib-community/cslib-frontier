@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.TwoOutOfN
-import Mathlib.Tactic
+import Mathlib.Tactic.NormNum
 
 /-!
 # Two-out-of-n regression clients

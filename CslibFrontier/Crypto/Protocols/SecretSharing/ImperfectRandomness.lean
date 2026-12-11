@@ -12,7 +12,10 @@ public import CslibFrontier.Probability.MinEntropy
 public import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
-import Mathlib.Tactic
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
+import Mathlib.Tactic.SplitIfs
 
 /-!
 # Secret sharing from nonextractable randomness

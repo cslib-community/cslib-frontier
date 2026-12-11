@@ -12,7 +12,10 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.O
 public import Mathlib.FieldTheory.Finite.GaloisField
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
-import Mathlib.Tactic
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
 
 /-!
 # Two-out-of-n sharing from imperfect randomness

@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Algebra.CharP.Two
 public import Mathlib.Algebra.Field.Defs
-import Mathlib.Tactic
 
 /-!
 # Zero-sum pads and their punctured projections
