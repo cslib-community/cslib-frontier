@@ -10,8 +10,12 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTable
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete UC Security, Query-Budget Bounds, and Overwrite Separations for `insertTableIfAbsent`
@@ -21,18 +25,19 @@ This module provides **original library characterizations** (no cited theorem) o
 first-write-wins association table `insertTableIfAbsent`
 (`CslibFrontier/Crypto/Protocols/UC/Functionality/FirstWriteTable.lean`, authored by Karn Seth),
 in the **statistical, unbounded-local-computation, call-bounded UC port model**
-(`CslibFrontier/Crypto/Protocols/UC/Execution.lean`, `#6043`):
+(`CslibFrontier/Crypto/Protocols/UC/Execution.lean`, `#6043`, `#11047`):
 
 1. **Multi-step table laws (`insertTableAll`):** off-key preservation, distinct-key lookup
    commutativity, and multi-step immutability and linear length growth across arbitrary write
    sequences.
 2. **Ideal first-write-wins table functionality & query-budget table growth (`fwt`):** an `n`-party
    ideal functionality exposing `FwtQuery.write` and `FwtQuery.read` on both party and backdoor
-   ports, with a concrete `sP.table.length ≤ s.table.length + q` table-size bound for every
-   `q`-query environment against `dummyAdversary` across all `n : ℕ` and `C : Finset (Fin n)`.
+   ports, with a concrete `s'.table.length ≤ s.table.length + q` table-size bound for every
+   `q`-query program run against `corruptRouter C ((fwt n overwrite).toProtocol κ C)` across all
+   `n : ℕ` and `C : Finset (Fin n)`.
 3. **First-write binding / immutability (`fwtBind`, `fwtBindGame`, `fwtBind_succWithin`):** passive
    monitoring of `fwt` against a first-write snapshot proves `Game.SuccWithin` error `0` across all
-   `n : ℕ`, static corruption sets `C : Finset (Fin n)`, adversaries, `{Resource : Type*}`, and
+   `n : ℕ`, static corruption sets `C : Finset (Fin n)`, adversaries `A`, `{Resource : Type*}`, and
    `Within`, whereas switching to mutable overwrite (`overwrite = true`) is broken with probability
    `1` by the `2`-query attack `fwtOverwriteBindAttack`.
 4. **Key-isolation non-interference (`fwtPreloaded`, `fwtKeyIsoGame`):**
@@ -44,8 +49,10 @@ in the **statistical, unbounded-local-computation, call-bounded UC port model**
 5. **Sharp `q ≤ 1` vs `q = 2` first-write vs mutable-overwrite threshold (`fwtModeGame`):** from an
    empty table, first-write-wins (`overwrite = false`) and mutable overwrite (`overwrite = true`)
    are `0`-error indistinguishable against every `≤ 1`-query environment behind `dummyAdversary`
-   across all `n` and `C` (`fwtMode_oneQuery_indistinguishableWithin`), while the `2`-query
-   distinguisher `fwtOverwriteDistinguishAttack` achieves exact advantage `1`
+   across all `n` and `C` (`fwtMode_oneQuery_indistinguishableWithin`)—necessarily restricted to
+   `dummyAdversary`, since an adversary making two network calls per environment query separates the
+   two modes in one environment query—while the `2`-query distinguisher
+   `fwtOverwriteDistinguishAttack` achieves exact advantage `1`
    (`advantage_fwtOverwriteDistinguishAttack_eq_one`), combinable with
    `Game.IndistinguishableWithin.not_of_lt`.
 
@@ -57,8 +64,8 @@ in the **statistical, unbounded-local-computation, call-bounded UC port model**
   `Cslib.Crypto.Protocols.UC.fwt`: ideal `n`-party first-write-wins (and mutable overwrite) table
   functionality.
 * `Cslib.Crypto.Protocols.UC.FwtBindState`, `Cslib.Crypto.Protocols.UC.FwtBindState.step`,
-  `Cslib.Crypto.Protocols.UC.fwtBind`, `Cslib.Crypto.Protocols.UC.FwtExecInstance`,
-  `Cslib.Crypto.Protocols.UC.fwtBindGame`: monitored binding/immutability functionality and game.
+  `Cslib.Crypto.Protocols.UC.fwtBind`, `Cslib.Crypto.Protocols.UC.fwtBindGame`: monitored
+  binding/immutability functionality and game.
 * `Cslib.Crypto.Protocols.UC.FwtState.maskedStep`, `Cslib.Crypto.Protocols.UC.fwtPreloaded`,
   `Cslib.Crypto.Protocols.UC.fwtKeyIsoGame`, `Cslib.Crypto.Protocols.UC.fwtModeGame`: key-isolation
   and mode-comparison games.
@@ -104,7 +111,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability
-open scoped ENNReal NNReal
+open scoped NNReal
 
 /-! ### 1. Structural and multi-step laws for `insertTableIfAbsent` -/
 
@@ -221,115 +228,76 @@ private theorem fwtState_step_length_le (overwrite : Bool) (q : FwtQuery) (s : F
     · exact Nat.le_refl _
   | read k => exact Nat.le_succ _
 
-private def fwtDummyStep {n : ℕ} (overwrite : Bool) (C : Finset (Fin n))
-    (q : (Fin n × FwtQuery) ⊕ RoutedNetQ n FwtQuery FwtQuery) (s : FwtState) :
-    execSpec n FwtQuery FwtReply (RoutedNetQ n FwtQuery FwtQuery)
-      (RoutedNetR FwtReply FwtReply) q × FwtState :=
-  match q with
-  | .inl (i, fq) =>
-    if i ∈ C then (none, s)
-    else
-      let p := FwtState.step overwrite fq s
-      (some p.1, p.2)
-  | .inr (.inl (i, fq)) =>
-    if i ∈ C then
-      let p := FwtState.step overwrite fq s
-      (.inl (some p.1), p.2)
-    else (.inl none, s)
-  | .inr (.inr bq) =>
-    let p := FwtState.step overwrite bq s
-    (.inr p.1, p.2)
-
-private theorem execMachine_fwt_dummy_handle_run (n : ℕ) (overwrite : Bool) (κ : ℕ)
-    (C : Finset (Fin n))
-    (q : (Fin n × FwtQuery) ⊕ RoutedNetQ n FwtQuery FwtQuery) (s : FwtState) :
-    ((execMachine (fwt n overwrite).toProtocol (dummyAdversary n _ _) κ C).handle q).run
-        (PUnit.unit, s) =
-      pure ((fwtDummyStep overwrite C q s).1, (PUnit.unit, (fwtDummyStep overwrite C q s).2)) := by
-  rcases q with ⟨i, fq⟩ | ⟨⟨i, fq⟩ | bq⟩
-  · by_cases hi : i ∈ C
-    · erw [execMachine_handle_inl_of_mem _ _ κ C hi]
-      simp only [fwtDummyStep, hi, ↓reduceIte]
-      rfl
-    · erw [execMachine_handle_inl_of_notMem _ _ κ C hi]
-      simp only [fwt, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
-        fwtDummyStep, hi, ↓reduceIte, map_pure]
-      rfl
-  · by_cases hi : i ∈ C
-    · erw [execMachine_handle_inr,
-        runFrom_liftNet_bind_of_pure _ _
-          (by
-            erw [Machine.runFrom_query, corruptRouter_handle_inr_inl_of_mem C _ hi, StateT.run_map]
-            simp only [fwt, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure]
-            rfl)]
-      simp only [fwtDummyStep, hi, ↓reduceIte]
-      rfl
-    · erw [execMachine_handle_inr,
-        runFrom_liftNet_bind_of_pure _ _
-          (by
-            erw [Machine.runFrom_query, corruptRouter_handle_inr_inl_of_notMem C _ hi]
-            rfl)]
-      simp only [fwtDummyStep, hi, ↓reduceIte]
-      rfl
-  · erw [execMachine_handle_inr,
-      runFrom_liftNet_bind_of_pure _ _
-        (by
-          erw [Machine.runFrom_query, corruptRouter_handle_inr_inr, StateT.run_map]
-          simp only [fwt, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure]
-          rfl)]
-    simp only [fwtDummyStep]
-    rfl
-
-private theorem fwtDummyStep_length_le {n : ℕ} (overwrite : Bool) (C : Finset (Fin n))
-    (q : (Fin n × FwtQuery) ⊕ RoutedNetQ n FwtQuery FwtQuery) (s : FwtState) :
-    (fwtDummyStep overwrite C q s).2.table.length ≤ s.table.length + 1 := by
-  rcases q with ⟨i, fq⟩ | ⟨⟨i, fq⟩ | bq⟩
-  · by_cases hi : i ∈ C <;> simp [fwtDummyStep, hi, fwtState_step_length_le]
-  · by_cases hi : i ∈ C <;> simp [fwtDummyStep, hi, fwtState_step_length_le]
-  · exact fwtState_step_length_le overwrite bq s
-
 /-- Concrete query-budget table growth bound: starting from `s`, every supported execution of a
-`q`-query program against `fwt n overwrite` behind `dummyAdversary` produces a final table of
-length at most `s.table.length + q`, for all `n : ℕ` and `C : Finset (Fin n)`. -/
+`q`-query program against `corruptRouter C ((fwt n overwrite).toProtocol κ C)` produces a final
+table of length at most `s.table.length + q`, for all `n : ℕ` and `C : Finset (Fin n)`. -/
 theorem fwt_table_length_le_of_isQueryBounded {α : Type} (n : ℕ) (overwrite : Bool) (κ : ℕ)
     (C : Finset (Fin n)) (s : FwtState) {q : ℕ}
     {prog : ProbOracleComp (execSpec n FwtQuery FwtReply (RoutedNetQ n FwtQuery FwtQuery)
       (RoutedNetR FwtReply FwtReply)) α}
     (hq : prog.IsQueryBounded q)
-    {a : α} {sA : PUnit} {sP : FwtState}
-    (hres : (a, (sA, sP)) ∈ (Machine.closeEval
-      ((execMachine (fwt n overwrite).toProtocol (dummyAdversary n _ _) κ C).runFrom
-        prog (PUnit.unit, s))).support) :
-    sP.table.length ≤ s.table.length + q := by
+    {a : α} {s' : FwtState}
+    (hres : (a, s') ∈ (Machine.closeEval
+      ((corruptRouter C ((fwt n overwrite).toProtocol κ C)).runFrom prog s)).support) :
+    s'.table.length ≤ s.table.length + q := by
+  let M := corruptRouter C ((fwt n overwrite).toProtocol κ C)
+  change (a, s') ∈ (Machine.closeEval (M.runFrom prog s)).support at hres
   induction hq generalizing s with
   | pure b m =>
-    erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.mem_support_pure_iff] at hres
-    rcases Prod.mk.inj hres with ⟨_, hst⟩
-    rcases Prod.mk.inj hst with ⟨_, rfl⟩
+    uc_norm at hres
+    supp_cases hres
     exact Nat.le_add_right _ _
   | liftBind req cont m hcont ih =>
-    erw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.mem_support_bind_iff] at hres
-    obtain ⟨⟨r, st⟩, hstep, htail⟩ := hres
     rcases req with k | e
-    · erw [Machine.runFrom_call] at hstep
-      change (r, st) ∈ (Machine.closeEval
-        ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run (PUnit.unit, s))).support
-        at hstep
-      simp only [StateT.run_lift] at hstep
-      erw [Machine.closeEval_bind, PMF.mem_support_bind_iff] at hstep
-      obtain ⟨_, _, hpair⟩ := hstep
-      erw [Machine.closeEval_pure, PMF.mem_support_pure_iff] at hpair
-      rcases Prod.mk.inj hpair with ⟨_, rfl⟩
+    · change (a, s') ∈ (Machine.closeEval
+        (M.runFrom (OracleComp.query (.inl k) >>= cont) s)).support at hres
+      rw [← ProbOracleComp.sample_unifFin k] at hres
+      uc_norm at hres
+      supp_cases hres with ⟨r, htail⟩
       simpa only [Sum.elim_inl, Nat.add_zero] using ih r s htail
-    · erw [Machine.runFrom_call] at hstep
-      change (r, st) ∈ (Machine.closeEval
-        (((execMachine (fwt n overwrite).toProtocol (dummyAdversary n _ _) κ C).handle e).run
-          (PUnit.unit, s))).support at hstep
-      erw [execMachine_fwt_dummy_handle_run, Machine.closeEval_pure,
-        PMF.mem_support_pure_iff] at hstep
-      rcases Prod.mk.inj hstep with ⟨rfl, rfl⟩
-      have hlen := fwtDummyStep_length_le overwrite C e s
-      have hsub := ih _ _ htail
+    · change (a, s') ∈ (Machine.closeEval
+        (M.runFrom (ProbOracleComp.query e >>= cont) s)).support at hres
+      uc_norm at hres
+      supp_cases hres with ⟨⟨r, st⟩, hstep, htail⟩
+      have hl := (fwt n overwrite).corruptRouter_handle_inl_run_pure κ C
+        (onIn := fun _ fq s =>
+          (some (FwtState.step overwrite fq s).1, (FwtState.step overwrite fq s).2))
+        (fun _ _ _ => rfl)
+      have hr := (fwt n overwrite).corruptRouter_handle_inr_run_pure κ C
+        (onIn := fun _ fq s =>
+          (some (FwtState.step overwrite fq s).1, (FwtState.step overwrite fq s).2))
+        (onBack := FwtState.step overwrite) (fun _ _ _ => rfl) (fun _ _ => rfl)
+      have hr_inl := fun i fq (s : FwtState) =>
+        (hr (.inl (i, fq)) s).trans (congrArg pure (routedPure_inl C _ _ i fq s))
+      have hr_inr := fun bq (s : FwtState) =>
+        (hr (.inr bq) s).trans (congrArg pure (routedPure_inr C _ _ bq s))
+      have hfin : ∀ (p : protocolSpec n FwtQuery FwtReply
+            (RoutedNetQ n FwtQuery FwtQuery) (RoutedNetR FwtReply FwtReply) e × FwtState),
+          ((corruptRouter C ((fwt n overwrite).toProtocol κ C)).handle e).run s = pure p →
+          p.2.table.length ≤ s.table.length + 1 → st.table.length ≤ s.table.length + 1 := by
+        intro p hp hle
+        dsimp only [M] at hstep
+        rw [hp] at hstep
+        uc_norm at hstep
+        rw [show st = p.2 from congrArg Prod.snd ((PMF.mem_support_pure_iff _ _).mp hstep)]
+        exact hle
+      have hlen : st.table.length ≤ s.table.length + 1 := by
+        rcases e with ⟨i, fq⟩ | ⟨⟨i, fq⟩ | bq⟩
+        · by_cases hi : i ∈ C
+          · refine hfin (none, s) ?_ (Nat.le_succ _)
+            uc_norm [hl i fq s, hi, ite_true, ite_false]
+          · refine hfin (some (FwtState.step overwrite fq s).1, (FwtState.step overwrite fq s).2)
+              ?_ (fwtState_step_length_le overwrite fq s)
+            uc_norm [hl i fq s, hi, ite_true, ite_false]
+        · by_cases hi : i ∈ C
+          · refine hfin (Sum.inl (some (FwtState.step overwrite fq s).1),
+                (FwtState.step overwrite fq s).2) ?_ (fwtState_step_length_le overwrite fq s)
+            uc_norm [hr_inl i fq s, hi, ite_true, ite_false]
+          · refine hfin (Sum.inl none, s) ?_ (Nat.le_succ _)
+            uc_norm [hr_inl i fq s, hi, ite_true, ite_false]
+        · exact hfin (Sum.inr (FwtState.step overwrite bq s).1, (FwtState.step overwrite bq s).2)
+            (hr_inr bq s) (fwtState_step_length_le overwrite bq s)
+      have hsub := ih r st htail
       simp only [Sum.elim_inr]
       omega
 
@@ -378,26 +346,15 @@ functionality. -/
     pure (some p.1, p.2)
   onBackdoor q s := pure (FwtBindState.step overwrite q s)
 
-/-- Execution instance bundling an adversary `adv`, environment body `env`, and auxiliary input
-`aux` against `fwtBind n overwrite`. -/
-structure FwtExecInstance (n : ℕ) (AdvQ AdvR : Type) : Type 1 where
-  /-- Protocol adversary interacting with `fwtBind` via the routed network port. -/
-  adv : ExecAdversary n FwtQuery FwtReply FwtQuery FwtReply AdvQ AdvR
-  /-- Environment driving party and adversary ports. -/
-  env : ℕ → List Bool → ProbOracleComp (execSpec n FwtQuery FwtReply AdvQ AdvR) Unit
-  /-- Auxiliary input string supplied to `env`. -/
-  aux : List Bool
-
 /-- Concrete first-write binding/immutability game: outputs `true` iff any bound key's lookup
 contradicted its first recorded value during the execution. -/
 @[expose] noncomputable def fwtBindGame (n : ℕ) (overwrite : Bool) (C : Finset (Fin n))
-    {AdvQ AdvR : Type} (cfg : FwtExecInstance n AdvQ AdvR) (κ : ℕ) : Game :=
+    {AdvQ AdvR : Type} (A : ExecAdversary n FwtQuery FwtReply FwtQuery FwtReply AdvQ AdvR)
+    (z : List Bool) (Z : Environment n FwtQuery FwtReply AdvQ AdvR) (κ : ℕ) : Game :=
+  let M := execMachine (fwtBind n overwrite).toProtocol A κ C
   ProbComp.eval do
-    let sP₀ ← (fwtBind n overwrite).init κ C
-    let sA₀ ← (liftAdversary (cfg.adv κ C)).init
-    let (_, _, sP) ← Machine.closeProgram
-      ((execMachine (fwtBind n overwrite).toProtocol cfg.adv κ C).runFrom
-        (cfg.env κ cfg.aux) (sA₀, sP₀))
+    let st₀ ← M.init
+    let (_, _, sP) ← Machine.closeProgram (M.runFrom (Z κ z) st₀)
     pure sP.bad
 
 private def FwtBindInv (s : FwtBindState) : Prop :=
@@ -408,8 +365,7 @@ private theorem fwtBindInv_step (q : FwtQuery) {s : FwtBindState} (hs : FwtBindI
   obtain ⟨tbl, snap, bad⟩ := s
   obtain ⟨htbl, hbad⟩ := hs
   dsimp only at htbl hbad
-  subst htbl
-  subst hbad
+  subst htbl hbad
   cases q with
   | write k v =>
     refine ⟨rfl, ?_⟩
@@ -422,51 +378,51 @@ private theorem fwtBindInv_step (q : FwtQuery) {s : FwtBindState} (hs : FwtBindI
     dsimp only [FwtBindState.step]
     cases hlu : tbl.lookup k <;> simp
 
-/-- For every `n : ℕ`, static corruption set `C`, adversary, and environment, `fwtBindGame n false`
-evaluates to `PMF.pure false`. -/
+/-- For every `n : ℕ`, static corruption set `C`, adversary `A`, auxiliary string `z`, and
+environment `Z`, `fwtBindGame n false C A z Z κ` evaluates to `PMF.pure false`. -/
 theorem fwtBindGame_eq_pure_false (n : ℕ) (C : Finset (Fin n)) {AdvQ AdvR : Type}
-    (cfg : FwtExecInstance n AdvQ AdvR) (κ : ℕ) :
-    fwtBindGame n false C cfg κ = PMF.pure false := by
-  have hrun : ∀ sA₀ (res : Unit × (execMachine (fwtBind n false).toProtocol cfg.adv κ C).State),
+    (A : ExecAdversary n FwtQuery FwtReply FwtQuery FwtReply AdvQ AdvR) (z : List Bool)
+    (Z : Environment n FwtQuery FwtReply AdvQ AdvR) (κ : ℕ) :
+    fwtBindGame n false C A z Z κ = PMF.pure false := by
+  have hrun : ∀ sA₀ (res : Bool × (execMachine (fwtBind n false).toProtocol A κ C).State),
       res ∈ (Machine.closeEval
-        ((execMachine (fwtBind n false).toProtocol cfg.adv κ C).runFrom
-          (cfg.env κ cfg.aux) (sA₀, ({} : FwtBindState)))).support →
+        ((execMachine (fwtBind n false).toProtocol A κ C).runFrom
+          (Z κ z) (sA₀, ({} : FwtBindState)))).support →
       res.2.2.bad = false := by
     intro sA₀ res hres
-    refine (execMachine_invariant_of_mem_support_runFrom (fwtBind n false).toProtocol cfg.adv κ C
+    refine (execMachine_invariant_of_mem_support_runFrom (fwtBind n false).toProtocol A κ C
       (fun a b => FwtBindInv a → FwtBindInv b) (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h))
-      (fun q₀ s₀ r₀ hr₀ => ?_) (cfg.env κ cfg.aux) (sA₀, ({} : FwtBindState)) hres
+      (fun q₀ s₀ r₀ hr₀ => ?_) (Z κ z) (sA₀, ({} : FwtBindState)) hres
       ⟨rfl, rfl⟩).2
     rcases q₀ with ⟨_, q⟩ | q <;>
-      simp only [fwtBind, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
-        Machine.closeEval_pure] at hr₀ <;>
-      erw [PMF.mem_support_pure_iff] at hr₀ <;> cases hr₀ <;>
+      uc_norm [fwtBind, IdealFunctionality.toProtocol, StateT.run] at hr₀ <;>
+      supp_cases hr₀ <;>
       exact fun h => fwtBindInv_step q h
-  dsimp only [fwtBindGame, fwtBind]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun sA₀ _ => ?_
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun res hres => ?_
+  uc_norm [fwtBindGame, execMachine, Machine.comp, corruptRouter, liftAdversary,
+    Machine.liftRight, fwtBind, IdealFunctionality.toProtocol]
+  refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun sA₀ _ => ?_
+  refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun res hres => ?_
   have hbad := hrun sA₀ res hres
   rcases res with ⟨_, _, sP⟩
   exact congrArg PMF.pure hbad
 
 /-- **Concrete `0`-error first-write immutability (`fwtBind`).** Holds for every `n : ℕ`, static
-corruption set `C : Finset (Fin n)`, `{Resource : Type*}`, and `Within`. -/
+corruption set `C : Finset (Fin n)`, adversary `A`, `z`, `{Resource : Type*}`, and `Within`. -/
 theorem fwtBind_succWithin {Resource : Type*} (n : ℕ) (C : Finset (Fin n)) {AdvQ AdvR : Type}
-    (Within : ℕ → Resource → FwtExecInstance n AdvQ AdvR → Prop) :
-    Game.SuccWithin (fwtBindGame n false C) Within (fun _ _ => 0) :=
-  fun κ _ cfg _ => by simp [fwtBindGame_eq_pure_false, Game.succProbability]
+    (A : ExecAdversary n FwtQuery FwtReply FwtQuery FwtReply AdvQ AdvR) (z : List Bool)
+    (Within : ℕ → Resource → Environment n FwtQuery FwtReply AdvQ AdvR → Prop) :
+    Game.SuccWithin (fwtBindGame n false C A z) Within (fun _ _ => 0) :=
+  fun κ _ Z _ => by simp [fwtBindGame_eq_pure_false, Game.succProbability]
 
 /-- `2`-query environment breaking `fwtBind n true` by writing `(k, v₀)` then `(k, v₁)` on the
 backdoor port. -/
 @[expose] def fwtOverwriteBindAttack (n : ℕ) (k v₀ v₁ : List Bool) :
-    ℕ → List Bool →
-      ProbOracleComp (execSpec n FwtQuery FwtReply (RoutedNetQ n FwtQuery FwtQuery)
-        (RoutedNetR FwtReply FwtReply)) Unit :=
+    Environment n FwtQuery FwtReply (RoutedNetQ n FwtQuery FwtQuery)
+      (RoutedNetR FwtReply FwtReply) :=
   fun _ _ => do
     let _ ← queryAdv (.inr (.write k v₀))
     let _ ← queryAdv (.inr (.write k v₁))
-    pure ()
+    pure true
 
 /-- `fwtOverwriteBindAttack` makes at most `2` oracle queries. -/
 theorem fwtOverwriteBindAttack_isQueryBounded (n : ℕ) (k v₀ v₁ : List Bool) (κ : ℕ)
@@ -475,58 +431,45 @@ theorem fwtOverwriteBindAttack_isQueryBounded (n : ℕ) (k v₀ v₁ : List Bool
   (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
     (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
 
-private theorem closeEval_execMachine_dummy_backdoor {n : ℕ}
-    (F : IdealFunctionality n FwtQuery FwtReply FwtQuery FwtReply)
-    (onBack : FwtQuery → F.State → FwtReply × F.State)
-    (hBack : ∀ q s, F.onBackdoor q s = pure (onBack q s))
-    (κ : ℕ) (C : Finset (Fin n)) (q : FwtQuery) (s : F.State) {α : Type}
-    (cont : RoutedNetR FwtReply FwtReply →
-      ProbOracleComp (execSpec n FwtQuery FwtReply (RoutedNetQ n FwtQuery FwtQuery)
-        (RoutedNetR FwtReply FwtReply)) α) :
-    Machine.closeEval ((execMachine F.toProtocol (dummyAdversary n _ _) κ C).runFrom
-        (queryAdv (.inr q) >>= cont) (PUnit.unit, s)) =
-      Machine.closeEval ((execMachine F.toProtocol (dummyAdversary n _ _) κ C).runFrom
-        (cont (.inr (onBack q s).1)) (PUnit.unit, (onBack q s).2)) := by
-  let M := execMachine F.toProtocol (dummyAdversary n _ _) κ C
-  change Machine.closeEval (M.runFrom (ProbOracleComp.query (.inr (.inr q)) >>= cont)
-    (PUnit.unit, s)) = _
-  refine Machine.closeEval_runFrom_query_pure M (.inr (.inr q)) (PUnit.unit, s)
-    (.inr (onBack q s).1) (PUnit.unit, (onBack q s).2) cont ?_
-  erw [execMachine_handle_inr]
-  change Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
-    (corruptRouter C (F.toProtocol κ C)).runFrom
-      (liftNet (do let r ← queryNet (.inr q); pure (r, PUnit.unit))) s) = _
-  rw [Machine.closeEval_map]
-  erw [runFrom_liftNet_bind_of_pure _ _
-    (by
-      erw [Machine.runFrom_query, corruptRouter_handle_inr_inr, StateT.run_map]
-      simp only [IdealFunctionality.toProtocol, StateT.run]
-      erw [hBack q s, ProbOracleComp.sample_pure, map_pure]
-      rfl)]
-  simp only [Machine.liftRightProgram_pure]
-  erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  rfl
-
 /-- Against mutable overwrite (`fwtBind n true`), `fwtOverwriteBindAttack` raises `bad = true` with
 exact probability `1` whenever `v₀ ≠ v₁`, for all `n : ℕ` and `C : Finset (Fin n)`. -/
 theorem succProbability_fwtOverwriteBindAttack_eq_one (n : ℕ) (C : Finset (Fin n))
-    {k v₀ v₁ : List Bool} (hne : v₀ ≠ v₁) (aux : List Bool) (κ : ℕ) :
-    Game.succProbability (fwtBindGame n true C
-      ⟨dummyAdversary n _ _, fwtOverwriteBindAttack n k v₀ v₁, aux⟩ κ) = 1 := by
-  have hgame : fwtBindGame n true C
-      ⟨dummyAdversary n _ _, fwtOverwriteBindAttack n k v₀ v₁, aux⟩ κ = PMF.pure true := by
-    dsimp only [fwtBindGame, fwtBind, liftAdversary, Machine.liftRight, dummyAdversary, Machine.id]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-    change (Machine.closeEval _).bind _ = PMF.pure true
-    dsimp only [fwtOverwriteBindAttack]
-    erw [closeEval_execMachine_dummy_backdoor (fwtBind n true) (FwtBindState.step true)
-      (fun _ _ => rfl) κ C (.write k v₀) {}]
-    erw [closeEval_execMachine_dummy_backdoor (fwtBind n true) (FwtBindState.step true)
-      (fun _ _ => rfl) κ C (.write k v₁)]
-    erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_bind]
-    simp [FwtBindState.step, insertTableIfAbsent, Ne.symm hne]
-  rw [hgame, Game.succProbability]
-  simp
+    {k v₀ v₁ : List Bool} (hne : v₀ ≠ v₁) (z : List Bool) (κ : ℕ) :
+    Game.succProbability (fwtBindGame n true C (dummyAdversary n _ _) z
+      (fwtOverwriteBindAttack n k v₀ v₁) κ) = 1 := by
+  let M := execMachine (fwtBind n true).toProtocol (dummyAdversary n _ _) κ C
+  let s₀ : M.State := (PUnit.unit, {})
+  let s₁ : M.State := (PUnit.unit, (FwtBindState.step true (.write k v₀) {}).2)
+  let s₂ : M.State := (PUnit.unit, (FwtBindState.step true (.write k v₁) s₁.2).2)
+  have hinit : M.init = pure s₀ := by
+    simp [M, s₀, execMachine, Machine.comp, liftAdversary, Machine.liftRight, dummyAdversary,
+      Machine.id, corruptRouter, fwtBind, IdealFunctionality.toProtocol]
+  have hstep (q : FwtQuery) (s : FwtBindState) :
+      (Machine.closeProgram ((M.handle (.inr (.inr q))).run (PUnit.unit, s))).eval =
+        PMF.pure (.inr (FwtBindState.step true q s).1,
+          (PUnit.unit, (FwtBindState.step true q s).2)) := by
+    uc_norm [M, execMachine, Machine.comp, liftAdversary, Machine.liftRight, dummyAdversary,
+      Machine.id, corruptRouter, routeNet, fwtBind, IdealFunctionality.toProtocol, StateT.lift,
+      StateT.run, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure]
+  have hstep0 : (Machine.closeProgram ((M.handle (.inr (.inr (.write k v₀)))).run s₀)).eval =
+      PMF.pure (.inr (FwtBindState.step true (.write k v₀) {}).1, s₁) := hstep (.write k v₀) {}
+  have hstep1 : (Machine.closeProgram ((M.handle (.inr (.inr (.write k v₁)))).run s₁)).eval =
+      PMF.pure (.inr (FwtBindState.step true (.write k v₁) s₁.2).1, s₂) :=
+    hstep (.write k v₁) s₁.2
+  have hgame : fwtBindGame n true C (dummyAdversary n _ _) z
+      (fwtOverwriteBindAttack n k v₀ v₁) κ = PMF.pure true := by
+    change ProbComp.eval (do
+      let st₀ ← M.init
+      let (_, _, sP) ← Machine.closeProgram
+        (M.runFrom (fwtOverwriteBindAttack n k v₀ v₁ κ z) st₀)
+      pure sP.bad) = PMF.pure true
+    uc_norm [hinit, fwtOverwriteBindAttack, queryAdv]
+    rw [hstep0, PMF.pure_bind]
+    dsimp only
+    rw [hstep1, PMF.pure_bind]
+    simp [s₁, s₂, FwtBindState.step, insertTableIfAbsent, Ne.symm hne]
+  simp [hgame, Game.succProbability]
 
 /-! ### 4. Key-isolation non-interference (`fwtPreloaded`, `fwtKeyIsoGame`) -/
 
@@ -591,91 +534,67 @@ private theorem fwtKeyEquiv_maskedStep (kStar : List Bool) (q : FwtQuery) {s₁ 
     · simp [hk]
     · simp [hk, hne k hk]
 
-private theorem corruptRouter_fwtMasked_intertwine {n : ℕ} {α β : Type} (kStar v₀ v₁ : List Bool)
-    (κ : ℕ) (C : Finset (Fin n))
-    (prog : ProbOracleComp (protocolSpec n FwtQuery FwtReply (RoutedNetQ n FwtQuery FwtQuery)
-      (RoutedNetR FwtReply FwtReply)) α)
-    (s₁ s₂ : FwtState) (h : FwtKeyEquiv kStar s₁ s₂)
-    (f g : α × FwtState → ProbOracleComp OracleSpec.empty β)
-    (hfg : ∀ a a₁ a₂, FwtKeyEquiv kStar a₁ a₂ → f (a, a₁) = g (a, a₂)) :
-    ((corruptRouter C ((fwtPreloaded n true kStar v₀).toProtocol κ C)).runFrom prog s₁ >>= f) =
-      ((corruptRouter C ((fwtPreloaded n true kStar v₁).toProtocol κ C)).runFrom prog s₂
-        >>= g) := by
-  let step := FwtState.maskedStep kStar
-  let onIn := fun (_ : Fin n) q s => (some (step q s).1, (step q s).2)
-  have hl := fun v => (fwtPreloaded n true kStar v).corruptRouter_handle_inl_run_pure κ C
-    (onIn := onIn) (fun _ _ _ => rfl)
-  have hr := fun v => (fwtPreloaded n true kStar v).corruptRouter_handle_inr_run_pure κ C
-    (onIn := onIn) (onBack := step) (fun _ _ _ => rfl) (fun _ _ => rfl)
-  let M := fun v => corruptRouter C ((fwtPreloaded n true kStar v).toProtocol κ C)
-  refine Machine.runFrom_intertwine (M v₀) (M v₁) (fun _ => True) (FwtKeyEquiv kStar) prog
-    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-    s₁ s₂ h f g hfg fun q a₁ a₂ _ _ _ ha hk => ?_
-  rcases q with ⟨i, fq⟩ | ⟨⟨i, fq⟩ | bq⟩
-  · erw [hl v₀ i fq a₁, hl v₁ i fq a₂, pure_bind, pure_bind]
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]
-      exact hk none a₁ a₂ ha
-    · simp only [hi, ↓reduceIte, onIn]
-      exact (fwtKeyEquiv_maskedStep kStar fq ha).1 ▸ hk _ _ _ (fwtKeyEquiv_maskedStep kStar fq ha).2
-  · erw [hr v₀ (.inl (i, fq)) a₁, hr v₁ (.inl (i, fq)) a₂, pure_bind, pure_bind,
-      routedPure_inl, routedPure_inl]
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte, onIn]
-      exact (fwtKeyEquiv_maskedStep kStar fq ha).1 ▸ hk _ _ _ (fwtKeyEquiv_maskedStep kStar fq ha).2
-    · simp only [hi, ↓reduceIte]
-      exact hk (.inl none) a₁ a₂ ha
-  · erw [hr v₀ (.inr bq) a₁, hr v₁ (.inr bq) a₂, pure_bind, pure_bind,
-      routedPure_inr, routedPure_inr]
-    exact (fwtKeyEquiv_maskedStep kStar bq ha).1 ▸ hk _ _ _ (fwtKeyEquiv_maskedStep kStar bq ha).2
-
 /-- When `read kStar` is masked, pre-binding `kStar` to `v₀` vs `v₁` produces identical
 distributions for every `n : ℕ`, static corruption set `C`, adversary `A`, and environment `Z`. -/
 theorem fwtKeyIsoGame_eq {n : ℕ} {AdvQ AdvR : Type} (kStar v₀ v₁ : List Bool)
     (C : Finset (Fin n)) (A : ExecAdversary n FwtQuery FwtReply FwtQuery FwtReply AdvQ AdvR)
-    (z : List Bool)
-    (Z : ℕ → List Bool → ProbOracleComp (execSpec n FwtQuery FwtReply AdvQ AdvR) Bool)
-    (κ : ℕ) :
+    (z : List Bool) (Z : Environment n FwtQuery FwtReply AdvQ AdvR) (κ : ℕ) :
     fwtKeyIsoGame true kStar v₀ v₁ false C A z Z κ =
       fwtKeyIsoGame true kStar v₀ v₁ true C A z Z κ := by
-  have heval : ∀ v : List Bool,
-      (exec (fwtPreloaded n true kStar v).toProtocol A C Z κ z).eval =
-        (liftAdversary (A κ C)).init.eval.bind fun sA₀ =>
-          Machine.closeEval (Prod.fst <$>
-            (execMachine (fwtPreloaded n true kStar v).toProtocol A κ C).runFrom
-              (Z κ z) (sA₀, ({ table := [(kStar, v)] } : FwtState))) := by
-    intro v
-    rw [exec, Machine.eval_run_eq_bind_closeEval]
-    let M := execMachine (fwtPreloaded n true kStar v).toProtocol A κ C
-    let g : M.State → PMF Bool := fun s => (Machine.closeEval (M.runFrom (Z κ z) s)).map Prod.fst
-    have hinit : M.init.eval =
-        (liftAdversary (A κ C)).init.eval.bind fun sA₀ =>
-          PMF.pure (sA₀, ({ table := [(kStar, v)] } : FwtState)) := by
-      simp only [M, execMachine, Machine.comp, corruptRouter, fwtPreloaded,
-        IdealFunctionality.toProtocol, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-    exact (congrArg (fun p => p.bind g) hinit).trans <|
-      (PMF.bind_bind _ _ g).trans <|
-        congrArg _ (funext fun sA₀ => (PMF.pure_bind _ g).trans (Machine.closeEval_map _ _).symm)
-  dsimp only [fwtKeyIsoGame]
-  simp only [Bool.false_eq_true, ↓reduceIte, heval]
-  refine congrArg _ (funext fun sA₀ => congrArg Machine.closeEval ?_)
-  dsimp only [execMachine]
-  erw [Machine.runFrom_comp, Machine.runFrom_comp, Functor.map_map, Functor.map_map,
-    ← bind_pure_comp, ← bind_pure_comp]
-  refine corruptRouter_fwtMasked_intertwine kStar v₀ v₁ κ C
-    ((liftAdversary (A κ C)).runFrom (Z κ z) sA₀)
-    { table := [(kStar, v₀)] } { table := [(kStar, v₁)] } ?_
-    (fun x => pure x.1.1) (fun x => pure x.1.1) (fun _ _ _ _ => rfl)
-  refine ⟨by simp, fun k hk => ?_⟩
-  simp [List.lookup_cons, beq_eq_false_iff_ne.mpr hk]
+  simp only [fwtKeyIsoGame, Bool.false_eq_true, ↓reduceIte]
+  congr 1
+  rw [exec_eq_exec_dummy (fwtPreloaded n true kStar v₀).toProtocol,
+    exec_eq_exec_dummy (fwtPreloaded n true kStar v₁).toProtocol,
+    exec_dummyAdversary, exec_dummyAdversary]
+  simp only [Machine.run, Machine.link, IdealFunctionality.toProtocol, fwtPreloaded,
+    corruptRouter, ProbOracleComp.sample_pure, pure_bind]
+  refine congrArg Machine.closeProgram ?_
+  rw [← bind_pure_comp Prod.fst, ← bind_pure_comp Prod.fst]
+  refine Machine.runFrom_intertwine
+    (corruptRouter C ((fwtPreloaded n true kStar v₀).toProtocol κ C))
+    (corruptRouter C ((fwtPreloaded n true kStar v₁).toProtocol κ C))
+    (fun _ => True) (FwtKeyEquiv kStar) (absorbAdversary C A Z κ z)
+    (OracleComp.QueriesSatisfy.of_forall (p := Sum.elim (fun _ => True) (fun _ => True))
+      (fun q => by cases q <;> trivial) _)
+    _ _ ⟨by simp, fun k hk => by simp [List.lookup_cons, beq_eq_false_iff_ne.mpr hk]⟩
+    _ _ (fun _ _ _ _ => rfl) fun q a₁ a₂ k₀ k₁ _ ha hk => ?_
+  have step : ∀ (m₀ : ProbOracleComp OracleSpec.empty _) (m₁ : ProbOracleComp OracleSpec.empty _)
+      (p₀ p₁ : _ × FwtState), m₀ = pure p₀ → m₁ = pure p₁ →
+      p₀.1 = p₁.1 ∧ FwtKeyEquiv kStar p₀.2 p₁.2 → (m₀ >>= k₀) = (m₁ >>= k₁) := by
+    rintro _ _ ⟨r, a⟩ ⟨_, b⟩ rfl rfl ⟨rfl, hab⟩
+    exact (pure_bind _ _).trans ((hk r a b hab).trans (pure_bind _ _).symm)
+  have hl := fun v => (fwtPreloaded n true kStar v).corruptRouter_handle_inl_run_pure κ C
+    (onIn := fun _ q s => Prod.map some id (FwtState.maskedStep kStar q s)) fun _ _ _ => rfl
+  have hr := fun v => (fwtPreloaded n true kStar v).corruptRouter_handle_inr_run_pure κ C
+    (onIn := fun _ q s => Prod.map some id (FwtState.maskedStep kStar q s))
+    (onBack := FwtState.maskedStep kStar) (fun _ _ _ => rfl) fun _ _ => rfl
+  rcases q with ⟨i, fq⟩ | ⟨⟨i, fq⟩ | bq⟩
+  · refine step _ _ _ _ (hl v₀ i fq a₁) (hl v₁ i fq a₂) ?_
+    by_cases hi : i ∈ C
+    · simp [hi, ha]
+    · simp only [hi, ↓reduceIte, Prod.map, id]
+      have hm := fwtKeyEquiv_maskedStep kStar fq ha
+      exact ⟨congrArg some hm.1, hm.2⟩
+  · refine step _ _ _ _
+      ((hr v₀ (.inl (i, fq)) a₁).trans (congrArg pure (routedPure_inl C _ _ i fq a₁)))
+      ((hr v₁ (.inl (i, fq)) a₂).trans (congrArg pure (routedPure_inl C _ _ i fq a₂))) ?_
+    by_cases hi : i ∈ C
+    · simp only [hi, ↓reduceIte, Prod.map, id, Sum.inl.injEq]
+      have hm := fwtKeyEquiv_maskedStep kStar fq ha
+      exact ⟨congrArg some hm.1, hm.2⟩
+    · simp [hi, ha]
+  · refine step _ _ _ _
+      ((hr v₀ (.inr bq) a₁).trans (congrArg pure (routedPure_inr C _ _ bq a₁)))
+      ((hr v₁ (.inr bq) a₂).trans (congrArg pure (routedPure_inr C _ _ bq a₂))) ?_
+    have hm := fwtKeyEquiv_maskedStep kStar bq ha
+    exact ⟨congrArg Sum.inr hm.1, hm.2⟩
 
 /-- **Concrete `0`-error key-isolation non-interference (`fwtKeyIsoGame`).** Holds across all
 `n : ℕ`, `C : Finset (Fin n)`, adversaries `A`, `{Resource : Type*}`, and `Within`. -/
 theorem fwtKeyIso_indistinguishableWithin {Resource : Type*} {n : ℕ} {AdvQ AdvR : Type}
     (kStar v₀ v₁ : List Bool) (C : Finset (Fin n))
     (A : ExecAdversary n FwtQuery FwtReply FwtQuery FwtReply AdvQ AdvR) (z : List Bool)
-    (Within : ℕ → Resource →
-      (ℕ → List Bool → ProbOracleComp (execSpec n FwtQuery FwtReply AdvQ AdvR) Bool) → Prop) :
+    (Within : ℕ → Resource → Environment n FwtQuery FwtReply AdvQ AdvR → Prop) :
     Game.IndistinguishableWithin
       (fwtKeyIsoGame true kStar v₀ v₁ false C A z)
       (fwtKeyIsoGame true kStar v₀ v₁ true C A z)
@@ -686,9 +605,8 @@ theorem fwtKeyIso_indistinguishableWithin {Resource : Type*} {n : ℕ} {AdvQ Adv
 
 /-- `1`-query environment reading `kStar` via the backdoor and checking whether it equals `v₁`. -/
 @[expose] def fwtReadKeyAttack (n : ℕ) (kStar v₁ : List Bool) :
-    ℕ → List Bool →
-      ProbOracleComp (execSpec n FwtQuery FwtReply (RoutedNetQ n FwtQuery FwtQuery)
-        (RoutedNetR FwtReply FwtReply)) Bool :=
+    Environment n FwtQuery FwtReply (RoutedNetQ n FwtQuery FwtQuery)
+      (RoutedNetR FwtReply FwtReply) :=
   fun _ _ => do
     let r ← queryAdv (.inr (.read kStar))
     pure (decide (r = .inr (.value (some v₁))))
@@ -711,19 +629,12 @@ theorem advantage_fwtReadKeyAttack_eq_one (n : ℕ) (C : Finset (Fin n)) {kStar 
       fwtKeyIsoGame false kStar v₀ v₁ b C (dummyAdversary n _ _) z
         (fwtReadKeyAttack n kStar v₁) κ = PMF.pure b := by
     intro b
-    dsimp only [fwtKeyIsoGame, exec]
-    rw [Machine.eval_run_eq_bind_closeEval]
-    dsimp only [execMachine, Machine.comp, corruptRouter, fwtPreloaded,
-      IdealFunctionality.toProtocol, liftAdversary, Machine.liftRight, dummyAdversary, Machine.id]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-    dsimp only [fwtReadKeyAttack]
-    erw [closeEval_execMachine_dummy_backdoor
-      (fwtPreloaded n false kStar (if b then v₁ else v₀)) (FwtState.step false)
-      (fun _ _ => rfl) κ C (.read kStar) { table := [(kStar, if b then v₁ else v₀)] }]
-    erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    cases b <;> simp [FwtState.step, hne]
+    rw [fwtKeyIsoGame, exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
+    uc_norm [fwtReadKeyAttack, queryAdv, corruptRouter, routeNet, IdealFunctionality.toProtocol,
+      fwtPreloaded, StateT.run, FwtState.step]
+    cases b <;> simp [hne]
   rw [heval false, heval true]
-  simp [Game.advantage, Game.succProbability, PMF.pure_apply]
+  exact Game.advantage_pure_of_ne Bool.false_ne_true
 
 /-! ### 5. Sharp `q ≤ 1` vs `q = 2` first-write-wins vs mutable-overwrite threshold -/
 
@@ -734,117 +645,90 @@ theorem advantage_fwtReadKeyAttack_eq_one (n : ℕ) (C : Finset (Fin n)) {kStar 
     (z : List Bool) (Z : Environment n FwtQuery FwtReply AdvQ AdvR) (κ : ℕ) : Game :=
   (exec (fwt n overwrite).toProtocol A C Z κ z).eval
 
-private theorem runFrom_fst_eq_of_isQueryBounded_zero {ιE : Type} {E : ιE → Type} {α : Type}
-    (M₁ M₂ : Machine OracleSpec.empty E) (s₁ : M₁.State) (s₂ : M₂.State)
-    {prog : ProbOracleComp E α} (h0 : prog.IsQueryBounded 0) :
-    Prod.fst <$> M₁.runFrom prog s₁ = Prod.fst <$> M₂.runFrom prog s₂ := by
-  generalize hq : (0 : ℕ) = q at h0
-  induction h0 generalizing s₁ s₂ with
-  | pure a m => rfl
-  | liftBind req cont m hcont ih =>
-    rcases req with k | e
-    · simp only [Sum.elim_inl, Nat.add_zero] at hq
-      rw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_call, Machine.runFrom_call]
-      change Prod.fst <$>
-          ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run s₁ >>=
-            fun x => M₁.runFrom (cont x.1) x.2) =
-        Prod.fst <$>
-          ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run s₂ >>=
-            fun x => M₂.runFrom (cont x.1) x.2)
-      simp only [StateT.run_lift, map_bind, bind_assoc, pure_bind]
-      exact bind_congr fun r => ih r s₁ s₂ hq
-    · simp only [Sum.elim_inr] at hq
-      omega
+private noncomputable def fwtCloseOracle (n : ℕ) (b : Bool) (κ : ℕ) (C : Finset (Fin n))
+    (q : (Fin n × FwtQuery) ⊕ RoutedNetQ n FwtQuery FwtQuery) (t : FwtState) :
+    PMF (execSpec n FwtQuery FwtReply (RoutedNetQ n FwtQuery FwtQuery)
+      (RoutedNetR FwtReply FwtReply) q × FwtState) :=
+  Machine.closeEval (((corruptRouter C ((fwt n b).toProtocol κ C)).handle q).run t)
 
-private theorem fwtState_step_empty_eq (q : FwtQuery) :
-    FwtState.step false q {} = FwtState.step true q {} := by
-  cases q <;> simp [FwtState.step, insertTableIfAbsent]
-
-private theorem fwtDummyStep_empty_eq {n : ℕ} (C : Finset (Fin n))
+private theorem fwtCloseOracle_empty_eq (n κ : ℕ) (C : Finset (Fin n))
     (q : (Fin n × FwtQuery) ⊕ RoutedNetQ n FwtQuery FwtQuery) :
-    fwtDummyStep false C q {} = fwtDummyStep true C q {} := by
+    fwtCloseOracle n false κ C q {} = fwtCloseOracle n true κ C q {} := by
+  have hstep : ∀ fq : FwtQuery, FwtState.step false fq {} = FwtState.step true fq {} :=
+    fun fq => by cases fq <;> simp [FwtState.step, insertTableIfAbsent]
   rcases q with ⟨i, fq⟩ | ⟨⟨i, fq⟩ | bq⟩
-  · by_cases hi : i ∈ C <;> simp [fwtDummyStep, hi, fwtState_step_empty_eq]
-  · by_cases hi : i ∈ C <;> simp [fwtDummyStep, hi, fwtState_step_empty_eq]
-  · simp [fwtDummyStep, fwtState_step_empty_eq]
+  · by_cases hi : i ∈ C <;>
+      uc_norm [fwtCloseOracle, corruptRouter, IdealFunctionality.toProtocol, fwt, hi, hstep]
+  · by_cases hi : i ∈ C <;>
+      uc_norm [fwtCloseOracle, corruptRouter, routeNet, IdealFunctionality.toProtocol, fwt, hi,
+        hstep]
+  · uc_norm [fwtCloseOracle, corruptRouter, routeNet, IdealFunctionality.toProtocol, fwt, hstep]
 
-private theorem execMachine_fwt_dummy_handle_empty_eq (n : ℕ) (κ : ℕ) (C : Finset (Fin n))
-    (q : (Fin n × FwtQuery) ⊕ RoutedNetQ n FwtQuery FwtQuery) :
-    ((execMachine (fwt n false).toProtocol (dummyAdversary n _ _) κ C).handle q).run
-        (PUnit.unit, ({} : FwtState)) =
-      ((execMachine (fwt n true).toProtocol (dummyAdversary n _ _) κ C).handle q).run
-        (PUnit.unit, ({} : FwtState)) := by
-  rw [execMachine_fwt_dummy_handle_run, execMachine_fwt_dummy_handle_run, fwtDummyStep_empty_eq]
-
-private theorem runFrom_fwt_fst_eq_of_isQueryBounded_one {α : Type} (n : ℕ) (κ : ℕ)
+private theorem runWith_fwtCloseOracle_fst_eq_of_isQueryBounded_one {α : Type} (n κ : ℕ)
     (C : Finset (Fin n))
     {prog : ProbOracleComp (execSpec n FwtQuery FwtReply (RoutedNetQ n FwtQuery FwtQuery)
       (RoutedNetR FwtReply FwtReply)) α}
     (h1 : prog.IsQueryBounded 1) :
-    Prod.fst <$> (execMachine (fwt n false).toProtocol (dummyAdversary n _ _) κ C).runFrom
-        prog (PUnit.unit, ({} : FwtState)) =
-      Prod.fst <$> (execMachine (fwt n true).toProtocol (dummyAdversary n _ _) κ C).runFrom
-        prog (PUnit.unit, ({} : FwtState)) := by
+    (ProbOracleComp.runWith (fwtCloseOracle n false κ C) prog {}).map Prod.fst =
+      (ProbOracleComp.runWith (fwtCloseOracle n true κ C) prog {}).map Prod.fst := by
   generalize hq : (1 : ℕ) = q at h1
   induction h1 with
-  | pure a m => rfl
+  | pure a m => simp
   | liftBind req cont m hcont ih =>
     rcases req with k | e
     · simp only [Sum.elim_inl, Nat.add_zero] at hq
-      erw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_call]
-      change Prod.fst <$>
-          ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run
-              (PUnit.unit, ({} : FwtState)) >>=
-            fun x => _) =
-        Prod.fst <$>
-          ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run
-              (PUnit.unit, ({} : FwtState)) >>=
-            fun x => _)
-      simp only [StateT.run_lift, map_bind, bind_assoc, pure_bind]
+      change (ProbOracleComp.runWith _ (OracleComp.query (.inl k) >>= cont) _).map Prod.fst = _
+      rw [← ProbOracleComp.sample_unifFin k, ProbOracleComp.runWith_sample_bind,
+        ProbOracleComp.runWith_sample_bind, PMF.map_bind, PMF.map_bind]
       exact bind_congr fun r => ih r hq
     · simp only [Sum.elim_inr] at hq
       have hm : m = 0 := by omega
       subst hm
-      erw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_call, Machine.runFrom_call,
-        map_bind, map_bind]
-      have hstep := execMachine_fwt_dummy_handle_empty_eq n κ C e
-      change (((execMachine (fwt n false).toProtocol (dummyAdversary n _ _) κ C).handle e).run
-          (PUnit.unit, ({} : FwtState)) >>= _) =
-        (((execMachine (fwt n true).toProtocol (dummyAdversary n _ _) κ C).handle e).run
-          (PUnit.unit, ({} : FwtState)) >>= _)
-      rw [hstep]
-      exact bind_congr fun x =>
-        runFrom_fst_eq_of_isQueryBounded_zero
-          (execMachine (fwt n false).toProtocol (dummyAdversary n _ _) κ C)
-          (execMachine (fwt n true).toProtocol (dummyAdversary n _ _) κ C)
-          x.2 x.2 (hcont x.1)
+      change (ProbOracleComp.runWith (fwtCloseOracle n false κ C)
+        (ProbOracleComp.query (spec := execSpec n FwtQuery FwtReply
+          (RoutedNetQ n FwtQuery FwtQuery) (RoutedNetR FwtReply FwtReply)) e >>= cont)
+        {}).map Prod.fst =
+        (ProbOracleComp.runWith (fwtCloseOracle n true κ C)
+        (ProbOracleComp.query (spec := execSpec n FwtQuery FwtReply
+          (RoutedNetQ n FwtQuery FwtQuery) (RoutedNetR FwtReply FwtReply)) e >>= cont)
+        {}).map Prod.fst
+      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+        ProbOracleComp.runWith_query, PMF.map_bind, PMF.map_bind, fwtCloseOracle_empty_eq]
+      exact bind_congr fun (x : execSpec n FwtQuery FwtReply (RoutedNetQ n FwtQuery FwtQuery)
+          (RoutedNetR FwtReply FwtReply) e × FwtState) =>
+        ProbOracleComp.map_fst_runWith_of_isQueryBounded_zero _ _ (hcont x.1) x.2 x.2
 
 /-- Against any `≤ 1`-query environment behind `dummyAdversary`, first-write-wins (`overwrite =
 false`) and mutable overwrite (`overwrite = true`) from an empty table have identical output
-distributions, for all `n : ℕ` and `C : Finset (Fin n)`. -/
+distributions, for all `n : ℕ` and `C : Finset (Fin n)`. Holds specifically for `dummyAdversary`
+because an unconstrained adversary can issue two network calls per environment query. -/
 theorem fwtModeGame_oneQuery_eq (n : ℕ) (C : Finset (Fin n)) (z : List Bool)
-    (Z : ℕ → List Bool → ProbOracleComp (execSpec n FwtQuery FwtReply
-      (RoutedNetQ n FwtQuery FwtQuery) (RoutedNetR FwtReply FwtReply)) Bool)
+    (Z : Environment n FwtQuery FwtReply (RoutedNetQ n FwtQuery FwtQuery)
+      (RoutedNetR FwtReply FwtReply))
     (κ : ℕ) (hOne : (Z κ z).IsQueryBounded 1) :
     fwtModeGame n false C (dummyAdversary n _ _) z Z κ =
       fwtModeGame n true C (dummyAdversary n _ _) z Z κ := by
-  dsimp only [fwtModeGame, exec]
-  rw [Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval]
-  dsimp only [execMachine, Machine.comp, corruptRouter, fwt, IdealFunctionality.toProtocol,
-    liftAdversary, Machine.liftRight, dummyAdversary, Machine.id]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-  rw [← Machine.closeEval_map, ← Machine.closeEval_map]
-  exact congrArg Machine.closeEval (runFrom_fwt_fst_eq_of_isQueryBounded_one n κ C hOne)
+  let Mfalse := corruptRouter C ((fwt n false).toProtocol κ C)
+  let Mtrue := corruptRouter C ((fwt n true).toProtocol κ C)
+  let s₁ : Mfalse.State := ({} : FwtState)
+  let s₂ : Mtrue.State := ({} : FwtState)
+  have hinitF : Mfalse.init.eval = PMF.pure s₁ := rfl
+  have hinitT : Mtrue.init.eval = PMF.pure s₂ := rfl
+  rw [fwtModeGame, fwtModeGame, exec_dummyAdversary, exec_dummyAdversary]
+  change (Mfalse.run (Z κ z)).eval = (Mtrue.run (Z κ z)).eval
+  rw [Machine.eval_run_of_init_pure _ _ hinitF, Machine.eval_run_of_init_pure _ _ hinitT,
+    Machine.closeEval_runFrom, Machine.closeEval_runFrom]
+  exact runWith_fwtCloseOracle_fst_eq_of_isQueryBounded_one n κ C hOne
 
 /-- **Concrete `0`-error `≤ 1`-query threshold (`fwtModeGame`).** Every resource predicate `Within`
 whose admitted environments make at most `1` oracle query has distinguishing advantage `0` between
-first-write-wins and mutable overwrite, across all `n : ℕ`, `C : Finset (Fin n)`, and
-`{Resource : Type*}`. -/
+first-write-wins and mutable overwrite behind `dummyAdversary`, across all `n : ℕ`,
+`C : Finset (Fin n)`, and `{Resource : Type*}`. -/
 theorem fwtMode_oneQuery_indistinguishableWithin {Resource : Type*} (n : ℕ) (C : Finset (Fin n))
     (z : List Bool)
     (Within : ℕ → Resource →
-      (ℕ → List Bool → ProbOracleComp (execSpec n FwtQuery FwtReply
-        (RoutedNetQ n FwtQuery FwtQuery) (RoutedNetR FwtReply FwtReply)) Bool) → Prop)
+      Environment n FwtQuery FwtReply (RoutedNetQ n FwtQuery FwtQuery)
+        (RoutedNetR FwtReply FwtReply) → Prop)
     (hOne : ∀ κ r Z, Within κ r Z → (Z κ z).IsQueryBounded 1) :
     Game.IndistinguishableWithin
       (fwtModeGame n false C (dummyAdversary n _ _) z)
@@ -857,9 +741,8 @@ theorem fwtMode_oneQuery_indistinguishableWithin {Resource : Type*} (n : ℕ) (C
 /-- `2`-query distinguisher between first-write-wins and mutable overwrite: writes `(k, v₀)`, then
 writes `(k, v₁)`, and outputs whether the second write was accepted. -/
 @[expose] def fwtOverwriteDistinguishAttack (n : ℕ) (k v₀ v₁ : List Bool) :
-    ℕ → List Bool →
-      ProbOracleComp (execSpec n FwtQuery FwtReply (RoutedNetQ n FwtQuery FwtQuery)
-        (RoutedNetR FwtReply FwtReply)) Bool :=
+    Environment n FwtQuery FwtReply (RoutedNetQ n FwtQuery FwtQuery)
+      (RoutedNetR FwtReply FwtReply) :=
   fun _ _ => do
     let _ ← queryAdv (.inr (.write k v₀))
     let r ← queryAdv (.inr (.write k v₁))
@@ -887,19 +770,11 @@ theorem advantage_fwtOverwriteDistinguishAttack_eq_one (n : ℕ) (C : Finset (Fi
       fwtModeGame n b C (dummyAdversary n _ _) z
         (fwtOverwriteDistinguishAttack n k v₀ v₁) κ = PMF.pure b := by
     intro b
-    dsimp only [fwtModeGame, exec]
-    rw [Machine.eval_run_eq_bind_closeEval]
-    dsimp only [execMachine, Machine.comp, corruptRouter, fwt, IdealFunctionality.toProtocol,
-      liftAdversary, Machine.liftRight, dummyAdversary, Machine.id]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-    dsimp only [fwtOverwriteDistinguishAttack]
-    erw [closeEval_execMachine_dummy_backdoor (fwt n b) (FwtState.step b)
-      (fun _ _ => rfl) κ C (.write k v₀) {}]
-    erw [closeEval_execMachine_dummy_backdoor (fwt n b) (FwtState.step b)
-      (fun _ _ => rfl) κ C (.write k v₁)]
-    erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    cases b <;> simp [FwtState.step, insertTableIfAbsent]
+    rw [fwtModeGame, exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
+    uc_norm [fwtOverwriteDistinguishAttack, queryAdv, corruptRouter, routeNet,
+      IdealFunctionality.toProtocol, fwt, StateT.run, FwtState.step, insertTableIfAbsent]
+    cases b <;> simp
   rw [heval false, heval true]
-  simp [Game.advantage, Game.succProbability, PMF.pure_apply]
+  exact Game.advantage_pure_of_ne Bool.false_ne_true
 
 end Cslib.Crypto.Protocols.UC
