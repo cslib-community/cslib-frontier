@@ -142,6 +142,14 @@ open Cslib.Probability Cslib.ProbComp Cslib.Circuits
   | .message s r Msg => .message (parties s) (parties r) Msg
   | .oracle op subParties => .oracle op (subParties.trans parties)
 
+/-- Lifting a schedule via `Round.embed parties` preserves `Schedule.oracleCost`. -/
+@[simp] theorem Schedule.oracleCost_map_embed {k m : ℕ} {spec : MultiOracleSpec}
+    (cost : spec.Op → ℕ) (parties : Fin k ↪ Fin m) (sc : Schedule k spec) :
+    Schedule.oracleCost cost (sc.map (Round.embed parties)) = Schedule.oracleCost cost sc := by
+  induction sc with
+  | nil => rfl
+  | cons r _ ih => cases r <;> simp [Round.embed, ih]
+
 /-- Replace each `.oracle op parties` round in `sc₁` with the lifted schedule
 `(sc₂ op).map (Round.embed parties)`, taking `sc₂` first and matching `sc₁` after the colon
 (Goldreich Definitions 7.5.5–7.5.6 and Theorem 7.5.7, pp. 701–703). -/

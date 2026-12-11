@@ -18,12 +18,13 @@ import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Concrete Security and Separations for `MPC.BarIlanBeaver`
+# Concrete Security and Simulator-Failure Boundaries for `MPC.BarIlanBeaver`
 
-This module equips `CslibFrontier/Crypto/Protocols/MPC/BarIlanBeaver.lean` with resource-indexed
-`Game.SuccWithin` output-sum correctness, `0`-error `Game.IndistinguishableWithin` simulation
-bounds (built atop `JointDistinguisher`, `jointIdealGame`, and `jointRealGame` from
-`MPC.Advantage.Concrete`), and sharp concrete boundary separations.
+This module equips `CslibFrontier/Crypto/Protocols/MPC/BarIlanBeaver.lean` with concrete
+`0`-error `Game.IndistinguishableWithin` simulation wrappers (built atop `JointDistinguisher`,
+`jointIdealGame`, and `jointRealGame` from `MPC.Advantage.Concrete`) together with concrete
+distinguishers recording where the named simulators `invSim` and `divSim` fail outside the
+hypotheses of `idealJoint_eq_realJoint_invProtocol` and `idealJoint_eq_realJoint_divProtocol`.
 
 ## Scope
 
@@ -31,43 +32,32 @@ bounds (built atop `JointDistinguisher`, `jointIdealGame`, and `jointRealGame` f
   `invProtocol_indistinguishableWithin` and `divProtocol_indistinguishableWithin` hold in the
   memoryless `invWorld` hybrid model with the unrestricted `noncomputable` `ProbComp` simulators
   `invSim` and `divSim`; polynomial-time runtime certificates are out of scope (`#5293`).
-* **Boundary conditions are sharp:**
-  Every assumption (`∑ x ≠ 0` for `invProtocol`, `I ≠ Finset.univ` and `∑ b ≠ 0` for
-  `divProtocol`, and nonzero denominator for cleared-denominator checking) is witnessed by a
-  positive probability-`1` or `1 - |F|⁻¹` concrete distinguishing advantage, composing directly
-  with `Game.SuccWithin.not_of_lt` and `Game.IndistinguishableWithin.not_of_lt`.
+* **Named-simulator failure witnesses (not protocol leakage):**
+  `advantage_invProtocol_zero_sum_eq_one`, `advantage_divProtocol_zero_denom_eq_one`, and
+  `advantage_divProtocol_univ_eq` witness defects of the specific simulators `invSim` and `divSim`
+  when `∑ x = 0`, `∑ b = 0`, or `I = Finset.univ` (`0 < m`); they do not assert privacy leakage of
+  `invProtocol` or `divProtocol` (for `I = Finset.univ` the coalition already holds every input and
+  output, and `divSim` fails because `composeSim` draws independent simulated `y_i` rather than
+  matching `(∑ i, b_i)⁻¹`). They compose directly with `Game.IndistinguishableWithin.not_of_lt`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.invSumErrorGame`,
-  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.invMulCheckErrorGame`,
-  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.divSumErrorGame`,
-  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.divClearDenomErrorGame`: algebraic output-sum and
-  cleared-denominator error games for `invProtocol` and `divProtocol`.
 * `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.invZeroOpenDistinguisher`,
   `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.divZeroDenomDistinguisher`,
   `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.divUnivInvSumDistinguisher`: explicit coalition
-  distinguishers witnessing zero-sum opening (`= 1`) and full-coalition (`I = Finset.univ`,
-  `= 1 - |F|⁻¹`) separations.
+  distinguishers witnessing zero-sum opening (`= 1`) and full-coalition `divSim` (`I = Finset.univ`,
+  `= 1 - |F|⁻¹`) failures.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.invSumError_succWithin`,
-  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.invMulCheckError_succWithin`,
-  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.succProbability_invMulCheckErrorGame_eq_one`,
-  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.divSumError_succWithin`,
-  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.divClearDenomError_succWithin`,
-  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.succProbability_divClearDenomErrorGame_eq_one`:
-  `0`-error `Game.SuccWithin` sum-correctness bounds and probability-`1` zero-denominator breaks.
 * `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.invProtocol_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.divProtocol_indistinguishableWithin`: concrete
   `0`-error `Game.IndistinguishableWithin` simulation security over arbitrary `{Resource, Within}`.
 * `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.advantage_invProtocol_zero_sum_eq_one`,
-  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.advantage_invReal_zero_vs_nonzero_eq_one`,
   `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.advantage_divProtocol_zero_denom_eq_one`,
-  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.advantage_divProtocol_univ_eq`: sharp concrete
-  separation advantages (`= 1` for zero input/denominator sum; `= 1 - |F|⁻¹` for
-  `I = Finset.univ`).
+  `Cslib.Crypto.Protocols.MPC.BarIlanBeaver.advantage_divProtocol_univ_eq`: exact concrete
+  distinguishing advantages against `invSim`/`divSim` (`= 1` for zero input/denominator sum;
+  `= 1 - |F|⁻¹` for `divSim` at `I = Finset.univ`).
 -/
 
 public section
@@ -77,129 +67,7 @@ namespace Cslib.Crypto.Protocols.MPC.BarIlanBeaver
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.MPC Cslib.Probability Cslib.ProbComp
 open scoped ENNReal NNReal
 
-/-! ### 1. Concrete output-sum correctness (`Game.SuccWithin`) and zero-denominator breaks -/
-
-/-- Algebraic output-sum error game for `invProtocol`: adversary `A n` picks inputs `x`,
-`invProtocol` executes in `invWorld`, and the game accepts iff `(∑ i, out i) ≠ (∑ i, x i)⁻¹`. -/
-noncomputable def invSumErrorGame (F : ℕ → Type) (m : ℕ → ℕ)
-    [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
-    (A : ∀ n, ProbComp (Fin (m n) → F n)) (n : ℕ) : Game :=
-  (ProbComp.eval (A n)).bind fun x =>
-    ((invProtocol (F n) (m n)).evalWith (invWorld (F n) (m n)) x).map fun res =>
-      decide (∑ i : Fin (m n), res.snd i ≠ (∑ i : Fin (m n), x i)⁻¹)
-
-/-- Exact `0`-error `Game.SuccWithin` output-sum correctness of `invProtocol` over arbitrary
-`{Resource, Within}`. -/
-theorem invSumError_succWithin {Resource : Type*} (F : ℕ → Type) (m : ℕ → ℕ)
-    [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
-    (Within : ℕ → Resource → (∀ n, ProbComp (Fin (m n) → F n)) → Prop) :
-    Game.SuccWithin (invSumErrorGame F m) Within (fun _ _ => 0) := by
-  intro n _ A _
-  have hpure : invSumErrorGame F m A n = PMF.pure false := by
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun x _ =>
-      Probability.PMF.map_eq_pure_iff.mpr fun res hres => ?_
-    simp [sum_output_invProtocol x hres]
-  simp [Game.succProbability, hpure]
-
-/-- Cleared-inverse check error game for `invProtocol`: accepts iff
-`(∑ i, out i) * (∑ i, x i) ≠ 1`. -/
-noncomputable def invMulCheckErrorGame (F : ℕ → Type) (m : ℕ → ℕ)
-    [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
-    (A : ∀ n, ProbComp (Fin (m n) → F n)) (n : ℕ) : Game :=
-  (ProbComp.eval (A n)).bind fun x =>
-    ((invProtocol (F n) (m n)).evalWith (invWorld (F n) (m n)) x).map fun res =>
-      decide ((∑ i : Fin (m n), res.snd i) * (∑ i : Fin (m n), x i) ≠ 1)
-
-/-- Concrete `0`-error `Game.SuccWithin` correctness of `(∑ i, out i) * (∑ i, x i) = 1`
-whenever `Within` enforces nonzero input sums on support. -/
-theorem invMulCheckError_succWithin {Resource : Type*} (F : ℕ → Type) (m : ℕ → ℕ)
-    [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
-    (Within : ℕ → Resource → (∀ n, ProbComp (Fin (m n) → F n)) → Prop)
-    (hnz : ∀ n r A, Within n r A → ∀ x ∈ (ProbComp.eval (A n)).support, ∑ i : Fin (m n), x i ≠ 0) :
-    Game.SuccWithin (invMulCheckErrorGame F m) Within (fun _ _ => 0) := by
-  intro n r A hw
-  have hpure : invMulCheckErrorGame F m A n = PMF.pure false := by
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun x hx =>
-      Probability.PMF.map_eq_pure_iff.mpr fun res hres => ?_
-    simp [sum_output_invProtocol x hres, inv_mul_cancel₀ (hnz n r A hw x hx)]
-  simp [Game.succProbability, hpure]
-
-/-- Concrete `= 1` failure probability of `(∑ i, out i) * (∑ i, x i) = 1` whenever `A n`
-produces zero-sum inputs on its entire support. -/
-theorem succProbability_invMulCheckErrorGame_eq_one (F : ℕ → Type) (m : ℕ → ℕ)
-    [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
-    (n : ℕ) (A : ∀ n, ProbComp (Fin (m n) → F n))
-    (hx : ∀ x ∈ (ProbComp.eval (A n)).support, ∑ i : Fin (m n), x i = 0) :
-    Game.succProbability (invMulCheckErrorGame F m A n) = 1 := by
-  have hpure : invMulCheckErrorGame F m A n = PMF.pure true := by
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun x hx_supp =>
-      Probability.PMF.map_eq_pure_iff.mpr fun res hres => ?_
-    simp [sum_output_invProtocol x hres, hx x hx_supp]
-  simp [Game.succProbability, hpure]
-
-/-- Algebraic output-sum error game for `divProtocol`: accepts iff
-`(∑ i, out i) ≠ (∑ i, (ab i).1) / (∑ i, (ab i).2)`. -/
-noncomputable def divSumErrorGame (F : ℕ → Type) (m : ℕ → ℕ)
-    [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
-    (A : ∀ n, ProbComp (Fin (m n) → F n × F n)) (n : ℕ) : Game :=
-  (ProbComp.eval (A n)).bind fun ab =>
-    ((divProtocol (F n) (m n)).evalWith (invWorld (F n) (m n)) ab).map fun res =>
-      decide (∑ i : Fin (m n), res.snd i ≠ (∑ i : Fin (m n), (ab i).1) / ∑ i : Fin (m n), (ab i).2)
-
-/-- Exact `0`-error `Game.SuccWithin` output-sum correctness of `divProtocol` over arbitrary
-`{Resource, Within}`. -/
-theorem divSumError_succWithin {Resource : Type*} (F : ℕ → Type) (m : ℕ → ℕ)
-    [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
-    (Within : ℕ → Resource → (∀ n, ProbComp (Fin (m n) → F n × F n)) → Prop) :
-    Game.SuccWithin (divSumErrorGame F m) Within (fun _ _ => 0) := by
-  intro n _ A _
-  have hpure : divSumErrorGame F m A n = PMF.pure false := by
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ab _ =>
-      Probability.PMF.map_eq_pure_iff.mpr fun res hres => ?_
-    simp [sum_output_divProtocol ab hres]
-  simp [Game.succProbability, hpure]
-
-/-- Cleared-denominator quotient check error game for `divProtocol`: accepts iff
-`(∑ i, out i) * (∑ i, (ab i).2) ≠ ∑ i, (ab i).1`. -/
-noncomputable def divClearDenomErrorGame (F : ℕ → Type) (m : ℕ → ℕ)
-    [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
-    (A : ∀ n, ProbComp (Fin (m n) → F n × F n)) (n : ℕ) : Game :=
-  (ProbComp.eval (A n)).bind fun ab =>
-    ((divProtocol (F n) (m n)).evalWith (invWorld (F n) (m n)) ab).map fun res =>
-      decide
-        ((∑ i : Fin (m n), res.snd i) * (∑ i : Fin (m n), (ab i).2) ≠ ∑ i : Fin (m n), (ab i).1)
-
-/-- Concrete `0`-error `Game.SuccWithin` correctness of `(∑ i, out i) * (∑ i, b i) = ∑ i, a i`
-whenever `Within` enforces nonzero denominator sums on support. -/
-theorem divClearDenomError_succWithin {Resource : Type*} (F : ℕ → Type) (m : ℕ → ℕ)
-    [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
-    (Within : ℕ → Resource → (∀ n, ProbComp (Fin (m n) → F n × F n)) → Prop)
-    (hnz : ∀ n r A, Within n r A →
-      ∀ ab ∈ (ProbComp.eval (A n)).support, ∑ i : Fin (m n), (ab i).2 ≠ 0) :
-    Game.SuccWithin (divClearDenomErrorGame F m) Within (fun _ _ => 0) := by
-  intro n r A hw
-  have hpure : divClearDenomErrorGame F m A n = PMF.pure false := by
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ab hab =>
-      Probability.PMF.map_eq_pure_iff.mpr fun res hres => ?_
-    simp [sum_output_divProtocol ab hres, div_mul_cancel₀ _ (hnz n r A hw ab hab)]
-  simp [Game.succProbability, hpure]
-
-/-- Concrete `= 1` failure probability of `(∑ i, out i) * (∑ i, b i) = ∑ i, a i` whenever `A n`
-produces zero denominator sums and nonzero numerator sums on its entire support. -/
-theorem succProbability_divClearDenomErrorGame_eq_one (F : ℕ → Type) (m : ℕ → ℕ)
-    [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
-    (n : ℕ) (A : ∀ n, ProbComp (Fin (m n) → F n × F n))
-    (hab : ∀ ab ∈ (ProbComp.eval (A n)).support,
-      ∑ i : Fin (m n), (ab i).2 = 0 ∧ ∑ i : Fin (m n), (ab i).1 ≠ 0) :
-    Game.succProbability (divClearDenomErrorGame F m A n) = 1 := by
-  have hpure : divClearDenomErrorGame F m A n = PMF.pure true := by
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ab hab_supp =>
-      Probability.PMF.map_eq_pure_iff.mpr fun res hres => ?_
-    have ⟨hb₀, ha₀⟩ := hab ab hab_supp
-    simp [sum_output_divProtocol ab hres, hb₀, ha₀.symm]
-  simp [Game.succProbability, hpure]
-
-/-! ### 2. Concrete `0`-error simulation security (`Game.IndistinguishableWithin`) -/
+/-! ### 1. Concrete `0`-error simulation security (`Game.IndistinguishableWithin`) -/
 
 /-- **Concrete `0`-error simulation security of `invProtocol`:** for every field family `F`, party
 counts `m`, coalitions `I`, and nonzero-sum inputs `x` (`∀ n, ∑ i, x n i ≠ 0`), `jointIdealGame`
@@ -217,10 +85,8 @@ theorem invProtocol_indistinguishableWithin {Resource : Type*} (F : ℕ → Type
       (fun D n => jointRealGame (invProtocol (F n) (m n)) (invWorld (F n) (m n)) (I n)
         (x n) (D n) n)
       Within (fun _ _ => 0) :=
-  fun n _ D _ => by
-    dsimp only [jointIdealGame, jointRealGame]
-    rw [ProbComp.eval_bind, idealJoint_eq_realJoint_invProtocol (I n) (x n) (hx n)]
-    exact (Game.advantage_self _).le
+  indistinguishableWithin_of_forall_idealJoint_eq
+    (fun n => idealJoint_eq_realJoint_invProtocol (I n) (x n) (hx n)) Within
 
 /-- **Concrete `0`-error simulation security of `divProtocol`:** for every proper coalition
 `I n ≠ Finset.univ` and nonzero-denominator input tuple `ab` (`∀ n, ∑ i, (ab n i).2 ≠ 0`),
@@ -239,12 +105,10 @@ theorem divProtocol_indistinguishableWithin {Resource : Type*} (F : ℕ → Type
       (fun D n => jointRealGame (divProtocol (F n) (m n)) (invWorld (F n) (m n)) (I n)
         (ab n) (D n) n)
       Within (fun _ _ => 0) :=
-  fun n _ D _ => by
-    dsimp only [jointIdealGame, jointRealGame]
-    rw [ProbComp.eval_bind, idealJoint_eq_realJoint_divProtocol (I n) (hI n) (ab n) (hb n)]
-    exact (Game.advantage_self _).le
+  indistinguishableWithin_of_forall_idealJoint_eq
+    (fun n => idealJoint_eq_realJoint_divProtocol (I n) (hI n) (ab n) (hb n)) Within
 
-/-! ### 3. Sharp concrete separations: zero-sum opening (`= 1`) and `I = Finset.univ` -/
+/-! ### 2. Concrete simulator-failure witnesses (`invSim` and `divSim`) -/
 
 /-- Sums all point-to-point `allToAllSchedule` inbox entries received by party `i`. -/
 @[expose] def sumInboxMsgs {F : Type} [AddCommMonoid F] {m : ℕ} (i : Fin m) :
@@ -317,9 +181,9 @@ private theorem bind_invZeroOpen_real_eq {F : Type} [Field F] [Fintype F] [Decid
     rw [ProbComp.sum_sampleAdditiveShares _ hw, ProbComp.sum_sampleAdditiveShares _ hrShares]
   simp [sumInboxMsgs_receivedScheduleOfInbox, hw', r.ne_zero]
 
-/-- **Sharp `= 1` zero-sum separation for `invProtocol`:** whenever `i₀ : I` and `∑ i, x i = 0`,
-`invZeroOpenDistinguisher` achieves distinguishing advantage `1` between `jointIdealGame` and
-`jointRealGame`. -/
+/-- **Failure of `invSim` on zero-sum inputs (`= 1` advantage):** whenever `i₀ : I` and
+`∑ i, x i = 0`, `invZeroOpenDistinguisher` achieves distinguishing advantage `1` between
+`jointIdealGame` under `invSim` and `jointRealGame`. -/
 theorem advantage_invProtocol_zero_sum_eq_one {F : Type} [Field F] [Fintype F] [DecidableEq F]
     {m : ℕ} {I : Finset (Fin m)} (i₀ : I) (x : Fin m → F)
     (hx : ∑ i : Fin m, x i = 0) {n : ℕ} :
@@ -331,20 +195,6 @@ theorem advantage_invProtocol_zero_sum_eq_one {F : Type} [Field F] [Fintype F] [
   simp only [jointIdealGame, jointRealGame, bind_invZeroOpen_ideal_eq, bind_invZeroOpen_real_eq, hx,
     decide_true]
   exact Game.advantage_pure_of_ne Bool.false_ne_true
-
-/-- **Sharp `= 1` real-execution zero-vs-nonzero sum separation for `invProtocol`:** whenever
-`i₀ : I`, `∑ i, x₀ i = 0`, and `∑ i, x₁ i ≠ 0`, `invZeroOpenDistinguisher` distinguishes the two
-real executions with exact advantage `1`. -/
-theorem advantage_invReal_zero_vs_nonzero_eq_one {F : Type} [Field F] [Fintype F] [DecidableEq F]
-    {m : ℕ} {I : Finset (Fin m)} (i₀ : I) (x₀ x₁ : Fin m → F)
-    (hx₀ : ∑ i : Fin m, x₀ i = 0) (hx₁ : ∑ i : Fin m, x₁ i ≠ 0) {n : ℕ} :
-    Game.advantage
-        (jointRealGame (invProtocol F m) (invWorld F m) I x₀
-          (invZeroOpenDistinguisher F m I i₀) n)
-        (jointRealGame (invProtocol F m) (invWorld F m) I x₁
-          (invZeroOpenDistinguisher F m I i₀) n) = 1 := by
-  simp only [jointRealGame, bind_invZeroOpen_real_eq, hx₀, hx₁, decide_true, decide_false]
-  exact Game.advantage_pure_of_ne Bool.false_ne_true.symm
 
 private theorem pullScheduleReceived_pushScheduleReceivedRestrict {k m : ℕ} {spec : MultiOracleSpec}
     (parties : Fin k ↪ Fin m) (I : Finset (Fin m)) (sc : Schedule k spec)
@@ -437,9 +287,9 @@ private theorem bind_divZeroDenom_real_eq {F : Type} [Field F] [Fintype F] [Deci
     simp [ProbComp.sum_sampleAdditiveShares _ hrShares]
   simp [sumInboxMsgs_receivedScheduleOfInbox, hw', r.ne_zero]
 
-/-- **Sharp `= 1` zero-denominator separation for `divProtocol`:** whenever `i₀ : I` and
+/-- **Failure of `divSim` on zero-denominator inputs (`= 1` advantage):** whenever `i₀ : I` and
 `∑ i, (ab i).2 = 0`, `divZeroDenomDistinguisher` achieves distinguishing advantage `1` between
-`jointIdealGame` and `jointRealGame`. -/
+`jointIdealGame` under `divSim` and `jointRealGame`. -/
 theorem advantage_divProtocol_zero_denom_eq_one {F : Type} [Field F] [Fintype F] [DecidableEq F]
     {m : ℕ} {I : Finset (Fin m)} (i₀ : I) (ab : Fin m → F × F)
     (hb : ∑ i : Fin m, (ab i).2 = 0) {n : ℕ} :
@@ -452,15 +302,15 @@ theorem advantage_divProtocol_zero_denom_eq_one {F : Type} [Field F] [Fintype F]
     hb, decide_true]
   exact Game.advantage_pure_of_ne Bool.false_ne_true
 
-/-- Explicit full-coalition distinguisher for `divProtocol` (`I = Finset.univ`): reconstructs
-every party's sub-protocol inversion output `yi` and denominator share `(vi.input).2` from its
+/-- Explicit full-coalition (`Finset.univ`) distinguisher against `divSim`: reconstructs every
+party's sub-protocol inversion output `yi` and denominator share `vi.input.2` from its
 `divSchedule` view and tests whether `∑ i, yi = (∑ i, vi.input.2)⁻¹`. -/
-@[expose] def divUnivInvSumDistinguisher (F : Type) [Field F] [DecidableEq F] (m : ℕ)
-    (I : Finset (Fin m)) (hI : I = Finset.univ) :
-    JointDistinguisher (divSchedule F m) (fun _ => F × F) (divCoins m) (fun _ => F) I :=
+@[expose] def divUnivInvSumDistinguisher (F : Type) [Field F] [DecidableEq F] (m : ℕ) :
+    JointDistinguisher (divSchedule F m) (fun _ => F × F) (divCoins m) (fun _ => F)
+      Finset.univ :=
   fun v =>
     let yi (i : Fin m) : F :=
-      let vi := v.1 ⟨i, hI ▸ Finset.mem_univ i⟩
+      let vi := v.1 ⟨i, Finset.mem_univ i⟩
       let recvInv :=
         Composition.pullScheduleReceived (Function.Embedding.refl (Fin m)) (invSchedule F m) rfl
           (Schedule.Received.split
@@ -468,7 +318,7 @@ every party's sub-protocol inversion output `yi` and denominator share `(vi.inpu
             vi.received).1
       (invProtocol F m).steps.outputAt i (vi.input.2, ()) recvInv
     pure (decide ((∑ i : Fin m, yi i) =
-      (∑ i : Fin m, (v.1 ⟨i, hI ▸ Finset.mem_univ i⟩).input.2)⁻¹))
+      (∑ i : Fin m, (v.1 ⟨i, Finset.mem_univ i⟩).input.2)⁻¹))
 
 private theorem eval_uniform_univ_sum_decide {F : Type} [Field F] [Fintype F] [DecidableEq F]
     {m : ℕ} (hm : 0 < m) (target : F) :
@@ -495,12 +345,10 @@ private theorem eval_uniform_univ_sum_decide {F : Type} [Field F] [Fintype F] [D
     PMF.uniformOfFintype_apply]
 
 private theorem bind_divUnivInvSum_ideal_eq {F : Type} [Field F] [Fintype F] [DecidableEq F]
-    {m : ℕ} (hm : 0 < m) {I : Finset (Fin m)} (hI : I = Finset.univ) (ab : Fin m → F × F)
-    {n : ℕ} :
-    (jointIdealGame (divFunctionality F m) I (divSim F m I) ab
-      (divUnivInvSumDistinguisher F m I hI) n) true = (Fintype.card F : ℝ≥0∞)⁻¹ := by
+    {m : ℕ} (hm : 0 < m) (ab : Fin m → F × F) {n : ℕ} :
+    (jointIdealGame (divFunctionality F m) Finset.univ (divSim F m Finset.univ) ab
+      (divUnivInvSumDistinguisher F m) n) true = (Fintype.card F : ℝ≥0∞)⁻¹ := by
   have : NeZero m := ⟨Nat.ne_of_gt hm⟩
-  subst hI
   rw [jointIdealGame, ProbComp.eval_bind, eval_idealJoint_divSim]
   simp only [divUnivInvSumDistinguisher, pmf_norm, Schedule.Received.split_append,
     pull_refl_pushRestrict, invViewOf]
@@ -524,10 +372,9 @@ private theorem bind_divUnivInvSum_ideal_eq {F : Type} [Field F] [Fintype F] [De
   exact eval_uniform_univ_sum_decide hm (∑ i : Fin m, (ab i).2)⁻¹
 
 private theorem bind_divUnivInvSum_real_eq {F : Type} [Field F] [Fintype F] [DecidableEq F]
-    {m : ℕ} {I : Finset (Fin m)} (hI : I = Finset.univ) (ab : Fin m → F × F) {n : ℕ} :
-    jointRealGame (divProtocol F m) (invWorld F m) I ab
-        (divUnivInvSumDistinguisher F m I hI) n = PMF.pure true := by
-  subst hI
+    {m : ℕ} (ab : Fin m → F × F) {n : ℕ} :
+    jointRealGame (divProtocol F m) (invWorld F m) Finset.univ ab
+        (divUnivInvSumDistinguisher F m) n = PMF.pure true := by
   rw [jointRealGame, realJoint_divProtocol_eq]
   simp only [divUnivInvSumDistinguisher, ProbComp.eval_pure, PMF.map, PMF.bind_bind,
     PMF.pure_bind, Function.comp_def, Schedule.Received.split_append, pull_refl_pushRestrict]
@@ -541,26 +388,26 @@ private theorem bind_divUnivInvSum_real_eq {F : Type} [Field F] [Fintype F] [Dec
     exact congrFun hsnd.symm i
   simp [hout, hsum]
 
-/-- **Exact `1 - |F|⁻¹` full-coalition separation for `divProtocol`:** whenever `0 < m` and
-`I = Finset.univ`, `divUnivInvSumDistinguisher` achieves distinguishing advantage
-`1 - (Fintype.card F : ℝ≥0)⁻¹` between `jointIdealGame` and `jointRealGame` (in particular
-`≥ 1 / 2` for every finite field `F`). -/
+/-- **Full-coalition defect of `divSim` (`I = Finset.univ`, `1 - |F|⁻¹` advantage):** whenever
+`0 < m`, `divUnivInvSumDistinguisher` achieves distinguishing advantage
+`1 - (Fintype.card F : ℝ≥0)⁻¹` between `jointIdealGame` under `divSim F m Finset.univ` and
+`jointRealGame` (in particular `≥ 1 / 2` for every finite field `F`). -/
 theorem advantage_divProtocol_univ_eq {F : Type} [Field F] [Fintype F] [DecidableEq F]
-    {m : ℕ} (hm : 0 < m) {I : Finset (Fin m)} (hI : I = Finset.univ) (ab : Fin m → F × F)
-    {n : ℕ} :
+    {m : ℕ} (hm : 0 < m) (ab : Fin m → F × F) {n : ℕ} :
     Game.advantage
-        (jointIdealGame (divFunctionality F m) I (divSim F m I) ab
-          (divUnivInvSumDistinguisher F m I hI) n)
-        (jointRealGame (divProtocol F m) (invWorld F m) I ab
-          (divUnivInvSumDistinguisher F m I hI) n) =
+        (jointIdealGame (divFunctionality F m) Finset.univ (divSim F m Finset.univ) ab
+          (divUnivInvSumDistinguisher F m) n)
+        (jointRealGame (divProtocol F m) (invWorld F m) Finset.univ ab
+          (divUnivInvSumDistinguisher F m) n) =
       1 - (Fintype.card F : ℝ≥0)⁻¹ := by
-  have hid : Game.succProbability (jointIdealGame (divFunctionality F m) I (divSim F m I) ab
-      (divUnivInvSumDistinguisher F m I hI) n) = (Fintype.card F : ℝ≥0)⁻¹ := by
-    rw [Game.succProbability, bind_divUnivInvSum_ideal_eq hm hI ab, ENNReal.toNNReal_inv,
+  have hid : Game.succProbability (jointIdealGame (divFunctionality F m) Finset.univ
+      (divSim F m Finset.univ) ab (divUnivInvSumDistinguisher F m) n) =
+      (Fintype.card F : ℝ≥0)⁻¹ := by
+    rw [Game.succProbability, bind_divUnivInvSum_ideal_eq hm ab, ENNReal.toNNReal_inv,
       ENNReal.toNNReal_natCast]
-  have hre : Game.succProbability (jointRealGame (divProtocol F m) (invWorld F m) I ab
-      (divUnivInvSumDistinguisher F m I hI) n) = 1 := by
-    simp [bind_divUnivInvSum_real_eq hI ab, Game.succProbability]
+  have hre : Game.succProbability (jointRealGame (divProtocol F m) (invWorld F m) Finset.univ ab
+      (divUnivInvSumDistinguisher F m) n) = 1 := by
+    simp [bind_divUnivInvSum_real_eq ab, Game.succProbability]
   rw [Game.advantage, hid, hre, NNReal.nnDist_eq,
     tsub_eq_zero_of_le (inv_le_one_of_one_le₀ (by exact_mod_cast Fintype.card_pos (α := F))),
     zero_max]

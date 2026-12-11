@@ -69,6 +69,14 @@ namespace Cslib.Crypto.Protocols.MPC
     (L : List (Fin m × Fin m)) : Schedule m spec :=
   L.map (msgRound Msg)
 
+/-- A pure point-to-point message schedule has zero additive oracle cost. -/
+@[simp] theorem oracleCost_msgSchedule {m : ℕ} {spec : MultiOracleSpec}
+    (cost : spec.Op → ℕ) (Msg : Type) (L : List (Fin m × Fin m)) :
+    Schedule.oracleCost cost (msgSchedule (spec := spec) Msg L) = 0 := by
+  induction L with
+  | nil => rfl
+  | cons _ _ ih => exact ih
+
 /-- Schedule of all-to-all point-to-point messages of type `Msg`. -/
 @[expose, reducible] def allToAllSchedule (m : ℕ) {spec : MultiOracleSpec} (Msg : Type) :
     Schedule m spec :=
