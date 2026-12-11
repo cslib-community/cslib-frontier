@@ -8270,6 +8270,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Sel
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Point
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.LabelingEstimate
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfilesCollar
+public import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 public import CslibFrontier.Crypto.Game.Hop
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDKkt
 public import CslibFrontier.Computability.Probabilistic.PPT.Capture

@@ -7,10 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
 
 /-!
@@ -28,9 +26,6 @@ independent and is not logged.
 
 * `Cslib.Probability.IsOraclePPTOn.query_bounds`: one polynomial bounds calls and request lengths
   uniformly over all inputs and shared stateful oracles.
-* `Cslib.Probability.IsOraclePPTOn.exists_computable_queryBound`: extract a unary polynomial-time
-  computable, polynomially bounded schedule `Q : ℕ → ℕ` from an `IsOraclePPTOn` certificate and a
-  polynomially bounded input-length cap `maxLen`.
 
 ## References
 
@@ -71,29 +66,5 @@ theorem IsOraclePPTOn.query_bounds {Operation α β : Type} [DecidableEq Operati
     (OracleComp.queriesSatisfy_map_iff _ _).mp
       (ProbOracleComp.queriesSatisfy_of_forall_mem_transcript fun State oracle s s' result
         transcript hmem => (hrun State oracle s s' result transcript hmem).2)⟩
-
-/-- Any uniform strict oracle-PPT program admits a unary polynomial-time computable, polynomially
-bounded query-count schedule `Q : ℕ → ℕ` upper-bounding `(program a).IsQueryBounded (Q (idx a))`
-and all external request lengths whenever `(input a).length ≤ maxLen (idx a)` for a polynomially
-bounded input-length cap `maxLen`. -/
-theorem IsOraclePPTOn.exists_computable_queryBound {Operation α β : Type} [DecidableEq Operation]
-    {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {program : α → WordOracleComp Operation β} (h : IsOraclePPTOn input output program)
-    (idx : α → ℕ) {maxLen : ℕ → ℕ} (hmaxLen : PolynomiallyBounded maxLen) :
-    ∃ Q : ℕ → ℕ,
-      Turing.MultiTapeTM.ComputableInPolyTime Q Turing.MultiTapeTM.encUnary
-          Turing.MultiTapeTM.encUnary ∧
-        PolynomiallyBounded Q ∧
-        ∀ a, (input a).length ≤ maxLen (idx a) →
-          (program a).IsQueryBounded (Q (idx a)) ∧
-            (program a).QueriesSatisfy fun request => request.2.length ≤ Q (idx a) := by
-  obtain ⟨cL, dL, hL⟩ := polynomiallyBounded_iff_le.mp hmaxLen
-  obtain ⟨cD, dD, hbounds⟩ := h.query_bounds
-  let Q : ℕ → ℕ := fun n => cD * (cL * (n + 1) ^ dL + 1) ^ dD
-  refine ⟨Q, by dsimp only [Q]; fun_prop, by dsimp only [Q]; fun_prop, fun a ha => ?_⟩
-  have hpoly : cD * ((input a).length + 1) ^ dD ≤ Q (idx a) :=
-    Nat.mul_le_mul_left cD (Nat.pow_le_pow_left
-      (Nat.add_le_add_right (ha.trans (hL (idx a))) 1) dD)
-  exact ⟨(hbounds a).1.mono hpoly, (hbounds a).2.mono fun _ hreq => hreq.trans hpoly⟩
 
 end Cslib.Probability
