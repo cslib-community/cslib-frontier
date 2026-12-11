@@ -1901,59 +1901,58 @@ theorem compileRCodeRand_program {isExact : Bool} {C a r base S_peak w₁ w₂ :
     have hlt := (multiWidthReg r D).isLt
     exact (congrArg t₁.regs (Fin.ext (by simp [rBidirMultiMap, hlt, D]))).symm.trans
       hrel₁.data_rel.width_eq
-  have hsz_eq : c' = .seq (.op (.exactWidth wSlot))
-      (.branch (.lt wSlot (Fin.castAdd 3 (Fin.castAdd r (multiWidthReg r D))))
-        ((compileRCodeMultiWithRand isExact cap (rMultiRand C a) c).rename (rBidirMultiMap r cap))
-        (((RCode.ofCode (unpackAllRegsCode r D)).rename (Fin.castAdd 3)).seq
-          (((compileRCodeSingleWithRand isExact (rSingleRandCode r) c).rename
-            (rBidirSingleMap r cap)).seq
-            ((RCode.ofCode (packAllRegsCode r D)).rename (Fin.castAdd 3))))) := by
-    unfold c' compileRCodeRand; exact compileRCodeWithRand_def ..
+  set br : RCode .exact (rRandBidirRegs r C a) :=
+    .branch (.lt wSlot (Fin.castAdd 3 (Fin.castAdd r (multiWidthReg r D))))
+      ((compileRCodeMultiWithRand isExact cap (rMultiRand C a) c).rename (rBidirMultiMap r cap))
+      (((RCode.ofCode (unpackAllRegsCode r D)).rename (Fin.castAdd 3)).seq
+        (((compileRCodeSingleWithRand isExact (rSingleRandCode r) c).rename
+          (rBidirSingleMap r cap)).seq
+          ((RCode.ofCode (packAllRegsCode r D)).rename (Fin.castAdd 3))))
+  have hsz_eq : c' = .seq (.op (.exactWidth wSlot)) br := by
+    unfold c' compileRCodeRand
+    exact compileRCodeWithRand_def ..
   set Rel := fun (y : RData r) (v : RData (rRandBidirRegs r C a)) =>
     v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap (rBidirMultiMap r cap)) ∧
       ∀ addr < base, v.mem addr = tgt.mem addr
+  have hseq_wrap {T_br : ℝ≥0∞} (hbr : RSim w₂ Lp Rel br t₁ μ T_br) :
+      RSim w₂ Lp Rel c' tgt μ (1 + T_br) := by
+    have hfull : RSim w₂ Lp Rel ((RCode.op (.exactWidth wSlot)).seq br) tgt
+        ((PMF.pure src).bind fun _ => μ)
+        (((1 : ℕ) : ℝ≥0∞) + ∑' y : RData r, (PMF.pure src) y * T_br) :=
+      rSim_seq (rSim_of_demonic (Rel := fun _ v => v = t₁) (y := src) h1) fun _ _ v₁ hv₁ => by
+        subst hv₁
+        exact hbr
+    rwa [PMF.pure_bind, Cslib.Probability.PMF.tsum_pure_mul, Nat.cast_one, ← hsz_eq] at hfull
   refine rSim_to_program_props out h.post_frontier_le ?_
   by_cases hle : w₁ ≤ w₂
   · simp only [hle, ↓reduceIte]
-    have hfull : RSim w₂ Lp Rel _ tgt ((PMF.pure src).bind fun _ => μ) _ :=
-      rSim_seq (rSim_of_demonic (Rel := fun _ v => v = t₁) (y := src) h1)
-      fun _ _ v₁ hv₁ => by
-        subst hv₁
-        exact rSim_branch_neg (x := t₁)
-          (cond := .lt wSlot (Fin.castAdd 3 (Fin.castAdd r (multiWidthReg r D))))
-          (pos := (compileRCodeMultiWithRand isExact cap (rMultiRand C a) c).rename
-            (rBidirMultiMap r cap))
-          hfr0 (by change ¬(t₁.regs wSlot < t₁.regs _); rw [hwSlot, hw₁eq]; omega)
-          (compileRCodeRand_sim_grow (tgt := tgt)
-            (t₁ := t₁) hw₂ hle hC hfitEnd hfr0 rfl ht₁b hrel₁ h)
-    rw [PMF.pure_bind, Cslib.Probability.PMF.tsum_pure_mul, ← hsz_eq] at hfull
-    refine rSim_mono hfull (le_of_eq ?_) fun _ _ _ h => h
     have hov : (1 : ℝ≥0∞) + ((r * (13 * D + 25) : ℕ) + 2) = randBidirOverhead r C a := by
-      exact_mod_cast (by dsimp only [randBidirOverhead, D, cap]; ring :
-        1 + (r * (13 * D + 25) + 2) = randBidirOverhead r C a)
+      exact_mod_cast (by
+        dsimp only [randBidirOverhead, D, cap]
+        ring : 1 + (r * (13 * D + 25) + 2) = randBidirOverhead r C a)
+    refine rSim_mono (hseq_wrap (by
+      dsimp only [br]
+      exact rSim_branch_neg (x := t₁) hfr0 (by
+          change ¬(t₁.regs wSlot < t₁.regs _)
+          rw [hwSlot, hw₁eq]
+          omega)
+        (compileRCodeRand_sim_grow (tgt := tgt) (t₁ := t₁) hw₂ hle hC hfitEnd hfr0 rfl ht₁b
+          hrel₁ h))) (le_of_eq ?_) fun _ _ _ h => h
     rw [← hov]
     dsimp only [D, cap]
     push_cast
     ac_rfl
   · simp only [hle, ↓reduceIte]
-    have hm_sim : RSim w₂ Lp Rel
-        ((compileRCodeMultiWithRand isExact cap (rMultiRand C a) c).rename (rBidirMultiMap r cap))
-        t₁ μ ((randMultiStepFactor C a (rMaxConstBits c) : ℝ≥0∞) * T) :=
-      (rMulti_rSim_core (rBidirMultiMap_injective r cap) hw₂ hC hfitEnd le_rfl h).1 t₁ ht₁b hrel₁
-    have hfull : RSim w₂ Lp Rel _ tgt ((PMF.pure src).bind fun _ => μ) _ :=
-      rSim_seq (rSim_of_demonic (Rel := fun _ v => v = t₁) (y := src) h1)
-      fun _ _ v₁ hv₁ => by
-        subst hv₁
-        exact rSim_branch_pos (x := t₁)
-          (cond := .lt wSlot (Fin.castAdd 3 (Fin.castAdd r (multiWidthReg r D))))
-          (neg := ((RCode.ofCode (unpackAllRegsCode r D)).rename (Fin.castAdd 3)).seq
-            (((compileRCodeSingleWithRand isExact (rSingleRandCode r) c).rename
-              (rBidirSingleMap r cap)).seq
-              ((RCode.ofCode (packAllRegsCode r D)).rename (Fin.castAdd 3))))
-          hfr0 (by change t₁.regs wSlot < t₁.regs _; rw [hwSlot, hw₁eq]; omega) hm_sim
-    rw [PMF.pure_bind, Cslib.Probability.PMF.tsum_pure_mul, ← hsz_eq] at hfull
-    exact rSim_mono hfull (le_of_eq (by rw [← one_add_one_eq_two]; push_cast; ac_rfl))
-        fun _ _ _ h => h
+    refine rSim_mono (hseq_wrap (by
+      dsimp only [br]
+      exact rSim_branch_pos (x := t₁) hfr0 (by
+          change t₁.regs wSlot < t₁.regs _
+          rw [hwSlot, hw₁eq]
+          omega)
+        ((rMulti_rSim_core (rBidirMultiMap_injective r cap) hw₂ hC hfitEnd le_rfl h).1
+          t₁ ht₁b hrel₁))) (le_of_eq ?_) fun _ _ _ h => h
+    rw [← one_add_one_eq_two]
+    ac_rfl
 
 end Cslib.WordRAM.WordSize
 
