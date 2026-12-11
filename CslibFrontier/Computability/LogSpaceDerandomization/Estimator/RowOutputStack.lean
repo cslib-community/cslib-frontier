@@ -1767,12 +1767,11 @@ private theorem clampedEntryFuel_le (e : NumExpr RowOutputInput) (K C D factor c
   ring
 
 /-- Run a numeric entry on the native clamped-row stack. The three operand
-values come from the projected clamped reads, whose lookahead adds 24 places
-to the expression's limit. The workspace bounds cover both the expression
-frames and the lower row calls. All numeric operands are admitted from one
-bound at the reconstructed row's padded-rank request and the digit limit. The
-outer stack can charge the entry's frame budget by rank and digit place separately. -/
-theorem system_entry_calls_of_clampedRow {ι : Type} (e : NumExpr RowOutputInput)
+values come from the row operands on the projected stack. The workspace bounds
+cover both expression frames and lower row calls. All numeric operands are admitted from one
+bound at the reconstructed row's padded-rank request and digit limit. The outer stack can charge
+the entry's frame budget by rank and digit place separately. -/
+theorem system_entry_calls_of_rowOperands {ι : Type} (e : NumExpr RowOutputInput)
     (rowContext : Parameters m K → Context m)
     (hcontext : ComputableInSpace rowContext (ContributionStack.encParameters m K) encContext
       fun x => (ContributionStack.encParameters m K x).length) :
@@ -1802,23 +1801,19 @@ theorem system_entry_calls_of_clampedRow {ι : Type} (e : NumExpr RowOutputInput
       ∀ {AnswerOk : OrdinalStack.Reply K → Prop},
       (∀ i, X.Occurs i → ∀ s, X.Inv s → AnswerOk (.inr (.inr (X.value i s).1))) →
       (∀ d : Dig, AnswerOk (.inr (.inr (.inr d)))) →
-      entry.ordinal < count → limit + 24 ≤ rate * ((init a).rowBudget + 1) →
+      entry.ordinal < count →
       limit ≤ cap a → (NumNode.main e).leaf? = none →
       Inv state → (encState state).length ≤ W → fuel ≤ W →
       factor * (D * (max (capacity + 1) live + 1) + 1) ≤ W →
       row.query.producingGroup < groups row.query.budget → leafFuel ≤ capacity →
-      (∀ y i, |streamVal fun j => (digits.coordinate y i j).val| ≤ 1) →
       root.forward.context.row = some row →
-      (∀ address (call : RowSignalRead) (route : Route K) (stack : List (base).Frame),
-        call.place ≤ limit + 24 → (∀ c, address = some c → c < count) →
-        route.replay = address.map rawInputStep →
-        (base).kind route = some (ContributionStack.clampKind (P) (hread := hoperand) l N rate) →
-        let i := (base).par ((route, stack), a)
-        i.clampedEntry = some ⟨address, call⟩ → i.placeReady = true →
-        X.Occurs i → i.forward.context.row =
-          some (address.elim row fun c => {row with query := {row.query with ordinal := c}}) →
-        X.value i state = (.inr (digits.read address call.signal call.place), state)) →
       let stream : RetentionInputDigits ι := ⟨digits.coordinate, digits.defaultDigit⟩
+      (∀ input j, j ≤ limit →
+        let i := (base).par ((rowOutputLeafRoute entry.ordinal input j, rowFrames), a)
+        X.Occurs i →
+        let digit := stream.rowOutputOperand digits.position K count
+          (digits.position entry.ordinal) input j
+        X.value i state = (.inr digit, state)) →
       Calls out.body out.encFrame encState a W waiting (((req, none), none), state) fuel
         (.inr (.inr (.inr (stream.rowOutputDigits e digits.position K count
           (digits.position entry.ordinal) entry.place))), state) AnswerOk := by
@@ -1829,8 +1824,8 @@ theorem system_entry_calls_of_clampedRow {ι : Type} (e : NumExpr RowOutputInput
     clampedEntryFuel_le e K C D (2 * Nat.card out.κ + 3) meaning.1
   refine ⟨D, placeCharge, ?_⟩
   intro a Inv capacity live hlive hforward hoperandInv entry waiting row digits state W X
-    limit rowFrames root leafFuel req factor fuel AnswerOk admit digitOk hord hroom hlim hroot hInv
-    hstate hW hsize hgroupRow hcapacity hnorm hrow hclamp stream
+    limit rowFrames root leafFuel req factor fuel AnswerOk admit digitOk hord hlim hroot hInv
+    hstate hW hsize hgroupRow hcapacity hrow stream operandValue
   obtain ⟨_, needEq, invEq, workspaceEq, legal⟩ :=
     (meaning.2 a Inv capacity live hlive hforward hoperandInv).property
   have validState : X.Inv state := by rw [invEq]; exact hInv
@@ -1849,13 +1844,11 @@ theorem system_entry_calls_of_clampedRow {ι : Type} (e : NumExpr RowOutputInput
   refine ⟨(legal i).2 ⟨valid, cost.trans hcapacity, agrees⟩, ?_, ?_⟩
   · rw [needEq]
     exact cost
-  exact ContributionStack.system_rowOutputOperand_value F m l K N b ηBits rounds p widths
-    hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread rate limit digits
-    entry.ordinal hord state hroom hnorm X rowFrames validState hrow hclamp input j hj
+  exact operandValue input j hj
 
 /-- The clamped coordinates and the padded rank used by the exposure test execute
 on the row-output stack, restoring both shared registers. -/
-theorem system_exposure_calls_of_clampedRow {ι : Type} (e : NumExpr RowOutputInput)
+theorem system_exposure_calls_of_rowOperands {ι : Type} (e : NumExpr RowOutputInput)
     (rowContext : Parameters m K → Context m)
     (hcontext : ComputableInSpace rowContext (ContributionStack.encParameters m K) encContext
       fun x => (ContributionStack.encParameters m K x).length) :
@@ -1881,24 +1874,19 @@ theorem system_exposure_calls_of_clampedRow {ι : Type} (e : NumExpr RowOutputIn
       ∀ {AnswerOk : OrdinalStack.Reply K → Prop},
       (∀ i, X.Occurs i → ∀ s, X.Inv s → AnswerOk (.inr (.inr (X.value i s).1))) →
       Inv state → factor * (D * (max (capacity + 1) live + 1) + 1) ≤ W →
-      limit + 24 ≤ rate * ((init a).rowBudget + 1) →
       row.query.producingGroup < groups row.query.budget →
-      (∀ y i, |streamVal fun j => (digits.coordinate y i j).val| ≤ 1) →
       root.forward.context.row = some row →
-      (∀ address (call : RowSignalRead) (route : Route K) (stack : List (base).Frame),
-        call.place ≤ limit + 24 → (∀ c, address = some c → c < count) →
-        route.replay = address.map rawInputStep →
-        (base).kind route = some (ContributionStack.clampKind (P) (hread := hoperand) l N rate) →
-        let i := (base).par ((route, stack), a)
-        i.clampedEntry = some ⟨address, call⟩ → i.placeReady = true →
-        X.Occurs i → i.forward.context.row =
-          some (address.elim row fun c => {row with query := {row.query with ordinal := c}}) →
-        X.value i state = (.inr (digits.read address call.signal call.place), state)) →
+      let stream : RetentionInputDigits ι := ⟨digits.coordinate, digits.defaultDigit⟩
+      (∀ ordinal input j, ordinal < count → j ≤ limit →
+        let i := (base).par ((rowOutputLeafRoute ordinal input j, rowFrames), a)
+        X.Occurs i →
+        let digit := stream.rowOutputOperand digits.position K count (digits.position ordinal)
+          input j
+        X.value i state = (.inr digit, state)) →
       ∀ (ordinal : ℕ) (input : RowOutputInput) (j : ℕ), ordinal < count → j ≤ limit →
         let leafFuel := rowOutputLeafBudget ordinal limit root.rank meaning.1
         leafFuel ≤ capacity →
         let route : Route K := rowOutputLeafRoute ordinal input j
-        let stream : RetentionInputDigits ι := ⟨digits.coordinate, digits.defaultDigit⟩
         let reply :=
           stream.rowOutputOperand digits.position K count (digits.position ordinal) input j
         Calls out.body out.encFrame encState a W waiting
@@ -1909,8 +1897,8 @@ theorem system_exposure_calls_of_clampedRow {ι : Type} (e : NumExpr RowOutputIn
     (K := K) (N := N) start hstart (base) rowContext hcontext cap hcap
   refine ⟨D, ?_⟩
   intro a Inv capacity live hlive hforward hoperandInv waiting row digits state limit W X
-    rowFrames root factor AnswerOk admit hInv hsize hroom hgroupRow hnorm hrow hclamp
-    ordinal input j hord hj leafFuel hcapacity route stream reply
+    rowFrames root factor AnswerOk admit hInv hsize hgroupRow hrow stream operandValue
+    ordinal input j hord hj leafFuel hcapacity route reply
   obtain ⟨_, needEq, invEq, workspaceEq, legal⟩ :=
     (meaning.2 a Inv capacity live hlive hforward hoperandInv).property
   have validState : X.Inv state := by rw [invEq]; exact hInv
@@ -1923,10 +1911,7 @@ theorem system_exposure_calls_of_clampedRow {ι : Type} (e : NumExpr RowOutputIn
     (hoperand := hoperand) rate a ordinal limit meaning.1 row input j hj rowFrames hrow hgroupRow
   have admitted : X.Legal i := (legal i).2 ⟨valid, cost.trans hcapacity, agrees⟩
   have result : X.value i state = (.inr reply, state) :=
-    ContributionStack.system_rowOutputOperand_value F m l K N b ηBits rounds p widths
-      hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread rate limit digits
-      ordinal hord state hroom hnorm X rowFrames validState hrow hclamp input j hj
-      ⟨admitted, route, rowFrames, rfl⟩
+    operandValue ordinal input j hord hj ⟨admitted, route, rowFrames, rfl⟩
   have hc := lift a X run admit route waiting state W admitted validState workspace
   change Calls out.body out.encFrame encState a W waiting
     (((.inl (.inr (.inr route)), none), none), state) (factor * (D * X.need i))

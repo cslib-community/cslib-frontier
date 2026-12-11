@@ -31350,7 +31350,8 @@ open Classical in
 retention tests with an admissible catalytic state and both kinds of clamped reads.
 The common precision offset is preserved across group steps. Doubling the slack in
 the preceding group pays for the current group's arithmetic lookahead. The
-remaining opaque calls supply the lower-budget descriptor visits and digits. -/
+final group also supplies all three score operands. The remaining call hypotheses
+supply the lower-budget descriptor visits and digits. -/
 theorem systemWithNativeOperands_clampedRows_values
     (rate offset readRate groupRate ζBits margin scale : ℕ)
     {limit : α → ℕ}
@@ -31427,7 +31428,7 @@ theorem systemWithNativeOperands_clampedRows_values
           A.Occurs i → i.forward.context.row = some (row g c) → A.value i live = (reply, live)
         (∀ c < countAt g, OnRow c (.inl (.inl (.kept (.inl (some c)))))
           (.inl (.inr (.inr (Y.keep g c))))) ∧
-        ∀ c ordinal (call : RowSignalRead) (currentGroup : Bool) (route : Route K),
+        (∀ c ordinal (call : RowSignalRead) (currentGroup : Bool) (route : Route K),
           route.replay = (if currentGroup then ordinal.map rawInputStep
             else (clampedReadRoute ordinal call false).replay) →
           sys.kind route = sys.kind (clampedReadRoute none ⟨0, 0⟩ true) →
@@ -31438,7 +31439,21 @@ theorem systemWithNativeOperands_clampedRows_values
             i.clampedEntry = some ⟨ordinal, call⟩ → i.placeReady = true →
             A.value i live = (.inr
               ((ClampedRowDigits.iterate X K b ηBits M increment (g + 1)).read
-                ordinal call.signal call.place), live) := by
+                ordinal call.signal call.place), live)) ∧
+        ∀ c ordinal (precision : ℕ), g + 1 = groups M →
+          ordinal < NormalizedMoments.compatibleCapacity K 1 0 →
+          precision + 24 ≤ offset + readRate * slack g →
+          ∀ waiting : List sys.Frame,
+            (sys.par ((finalRankRoute false 0, waiting), a)).forward.context.row =
+              some (row g c) →
+            ∀ input t, t ≤ precision →
+              A.Occurs (sys.par ((rowOutputLeafRoute ordinal input t, waiting), a)) →
+              let final := ClampedRowDigits.iterate X K b ηBits M increment (groups M)
+              let streams : RetentionInputDigits ι := ⟨final.coordinate, final.defaultDigit⟩
+              let digit := streams.rowOutputOperand final.position K
+                (NormalizedMoments.compatibleCapacity K 1 0) (final.position ordinal) input t
+              A.value (sys.par ((rowOutputLeafRoute ordinal input t, waiting), a)) live =
+                (.inr digit, live) := by
   intro sys M n Y modulus countAt row slack DAt count old term counts endpoints increments norms
     A typedMemory visits digits g
   induction g using Nat.strong_induction_on with
@@ -31457,39 +31472,68 @@ theorem systemWithNativeOperands_clampedRows_values
     have ceiling : offset + groupRate * slack g ≤ rate * ((init a).rowBudget + 1) :=
       (Nat.add_le_add_left (Nat.mul_le_mul_left _
         (dyadicSlack_groups_le r.query.budget g)) _).trans hceiling
-    refine nativeClampedGroupValues F l K N b ηBits rounds p widths hw
+    have groupValues := nativeClampedGroupValues F l K N b ηBits rounds p widths hw
       hwidth init hinit depth hN hdepth henv hgroup hkind read hread
       rate (offset + groupRate * slack g) (offset + readRate * slack g)
       ζBits margin scale hlimit hlimitSize (hvalue := hvalue)
       X increment vertex (row g 0) cursor memory hwidths hvertex hfield hroof model
       hg headroom retention ceiling hexponent
       (fun j hj => counts j (hj.trans_lt hg))
-      (fun j hj => endpoints j (hj.trans_lt hg)) (increments g hg) (norms g hg) A hInv ?_
-      (fun j hj => visits j (hj.trans_lt hg)) ?_ ?_
-    · intro j hj k hk stack current child hCurrent hSource occurs target
-      exact (ih j hj (hj.trans hg) current hCurrent hSource).1 k hk stack occurs target
-    · intro hpos ordinal _ call inherit stack target child occurs hrow hreadPlace ready placeFits
-      have previous : g - 1 < g := Nat.sub_lt hpos Nat.one_pos
-      have hslack := priorRow_slack concreteParams.m (row g 0) ordinal hpos hg
-      change slack (g - 1) = 2 * slack g at hslack
-      have hcap : call.place ≤ offset + readRate * slack (g - 1) := by
-        rw [hslack, ← Nat.mul_assoc, Nat.mul_comm readRate 2]
-        exact placeFits.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hbackRate) _)
-      let route := clampedReadRoute (K := K) ordinal call false inherit
-      have hreplay : route.replay = some (previousStep ordinal) :=
-        clampedReadRoute_replay ordinal call false inherit
-      have hkindRoute : sys.kind route = some (Sum.inr ArithmeticKind.clamp :
-            (P).κ ⊕ ArithmeticKind) := by
-        cases inherit <;> cases ordinal <;> rfl
-      have hentry : child.clampedEntry = some ⟨ordinal, call⟩ := by
-        rw [clampedEntry_of_route ordinal call false inherit rfl, hreadPlace]
-      have value := (ih (g - 1) previous (previous.trans hg) _ hInv rfl).2
-        (ordinal.getD 0) ordinal call false route hreplay hkindRoute hcap
-        stack occurs hrow hreadPlace hentry ready
-      rw [Nat.sub_add_cancel hpos] at value
-      exact value
-    · intro c signal y j hj hk hsignal hend t ht u hu stack operand occurs hrow hcall
-      exact digits g hg c signal y j hj hk hsignal hend t ht u hu stack _ hInv rfl occurs hrow hcall
+      (fun j hj => endpoints j (hj.trans_lt hg)) (increments g hg) (norms g hg) A hInv
+      (fun j hj k hk stack current hCurrent hSource occurs target =>
+        (ih j hj (hj.trans hg) current hCurrent hSource).1 k hk stack occurs target)
+      (fun j hj => visits j (hj.trans_lt hg)) (by
+        intro hpos ordinal _ call inherit stack target child occurs hrow hreadPlace ready placeFits
+        have previous : g - 1 < g := Nat.sub_lt hpos Nat.one_pos
+        have hslack := priorRow_slack concreteParams.m (row g 0) ordinal hpos hg
+        change slack (g - 1) = 2 * slack g at hslack
+        have hcap : call.place ≤ offset + readRate * slack (g - 1) := by
+          rw [hslack, ← Nat.mul_assoc, Nat.mul_comm readRate 2]
+          exact placeFits.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hbackRate) _)
+        let route := clampedReadRoute (K := K) ordinal call false inherit
+        have hreplay : route.replay = some (previousStep ordinal) :=
+          clampedReadRoute_replay ordinal call false inherit
+        have hkindRoute : sys.kind route = some (Sum.inr ArithmeticKind.clamp :
+              (P).κ ⊕ ArithmeticKind) := by
+          cases inherit <;> cases ordinal <;> rfl
+        have hentry : child.clampedEntry = some ⟨ordinal, call⟩ := by
+          rw [clampedEntry_of_route ordinal call false inherit rfl, hreadPlace]
+        have value := (ih (g - 1) previous (previous.trans hg) _ hInv rfl).2.1
+          (ordinal.getD 0) ordinal call false route hreplay hkindRoute hcap
+          stack occurs hrow hreadPlace hentry ready
+        rw [Nat.sub_add_cancel hpos] at value
+        exact value) (by
+        intro c signal y j hj hk hsignal hend t ht u hu stack operand occurs hrow hcall
+        exact digits g hg c signal y j hj hk hsignal hend t ht u hu stack _ hInv rfl
+          occurs hrow hcall)
+    refine ⟨groupValues.1, groupValues.2, ?_⟩
+    intro c ordinal precision hfinal hord hplace waiting hrow
+    let final := ClampedRowDigits.iterate X K b ηBits M increment (groups M)
+    have hroom : precision + 24 ≤ rate * ((init a).rowBudget + 1) :=
+      hplace.trans ((Nat.le_add_right ..).trans (headroom.trans ceiling))
+    let supplied := exactOrRecursive F N scale (floorOrSupplied b ηBits readValue)
+    have suppliedSpace := exactOrRecursive_inSpace F N scale _
+      (floorOrSupplied_inSpace b ηBits readValue hvalue)
+    have operandSpace := readOperands_inSpace N p.walk ζBits margin rate limit hlimit hlimitSize
+      supplied suppliedSpace
+    refine system_rowOutputOperand_value F concreteParams.m l K N b ηBits rounds p
+      widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
+      (hoperand := operandSpace) rate precision final (r := row g c) ordinal hord
+      (cursor, VertexMemory.ofState memory) hroom
+      (ClampedRowDigits.iterate_norm X K b ηBits M increment (groups M)).2 A waiting
+      hInv hrow ?_
+    intro address call route stack hbound _ hreplay hkind child hentry ready occurs hcontext
+    obtain ⟨entry, _, he⟩ := Option.map_eq_some_iff.mp hentry
+    have readEq : child.signalRead = call := congrArg ClampedRead.read he
+    have htarget : child.forward.context.row = some (row g (address.getD c)) := by
+      cases address <;> exact hcontext
+    have value := groupValues.2 (address.getD c) address call true route hreplay hkind
+      (hbound.trans hplace) stack occurs htarget readEq hentry ready
+    change A.value child (cursor, VertexMemory.ofState memory) =
+      (.inr ((ClampedRowDigits.iterate X K b ηBits M increment (g + 1)).read
+        address call.signal call.place), (cursor, VertexMemory.ofState memory)) at value
+    rw [hfinal] at value
+    exact value
 
 end CanonicalContributions
 
