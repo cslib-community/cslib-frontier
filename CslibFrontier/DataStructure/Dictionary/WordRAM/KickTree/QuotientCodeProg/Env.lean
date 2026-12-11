@@ -332,11 +332,11 @@ section Geometry
 variable {U w n_max : ℕ}
 
 /-- Word width `w` is positive in the large regime. -/
-theorem KickGeom.w_pos (g : KickGeom U w n_max) : 0 < w :=
+private theorem KickGeom.w_pos (g : KickGeom U w n_max) : 0 < w :=
   lt_of_le_of_lt (Nat.zero_le _) g.hm_lt_w
 
 /-- Word width `w` is at least `64` in the large regime. -/
-theorem KickGeom.sixtyFour_le_w (g : KickGeom U w n_max) : 64 ≤ w :=
+private theorem KickGeom.sixtyFour_le_w (g : KickGeom U w n_max) : 64 ≤ w :=
   (by decide : 64 ≤ 26224640).trans (g.hm_ge.trans g.hm_lt_w.le)
 
 /-- Character width `bCharWhp n_max` is at least `16`. -/
@@ -371,7 +371,7 @@ theorem KickGeom.fits_of_lt_log (g : KickGeom U w n_max) {x : ℕ}
   hx.trans (Nat.pow_lt_pow_right Nat.one_lt_two g.hm_lt_w)
 
 /-- Derive `KickGeom U w n_max` from large-regime capacity and key-universe bounds. -/
-theorem kickGeom_of_params {c : ℕ}
+private theorem kickGeom_of_params {c : ℕ}
     (hth : kickThreshold c ≤ n_max) (hn : n_max < 2 ^ w) (hnU : n_max ≤ U) (hU : U ≤ 2 ^ w) :
     KickGeom U w n_max := by
   -- Derive log-width inequalities from `kickThreshold c ≤ n_max < 2 ^ w`.
@@ -431,8 +431,11 @@ private theorem seedSlotBounds_of_params {w c U k n_max base idx : ℕ}
     have hmul : (idx + 1) * seedSpace c w n_max ≤ 32 * seedSpace c w n_max :=
       Nat.mul_le_mul_right _ hidx
     linarith
-  refine ⟨by dsimp only [mkQEnv, mkQuotientParams]; fits [hsp_end],
-    by dsimp only [mkQEnv, mkQuotientParams]; fits [hsp_end], ?_⟩
+  refine ⟨?_, ?_, ?_⟩
+  · dsimp only [mkQEnv, mkQuotientParams]
+    fits [hsp_end]
+  · dsimp only [mkQEnv, mkQuotientParams]
+    fits [hsp_end]
   -- Establish table-dimension fits for `BitPackedDoubleTabulation.HashEnv`.
   dsimp only [mkQEnv, mkQuotientParams]
   have hb_pos : 0 < SuccinctWhp.bCharWhp n_max := lt_of_lt_of_le (by decide) g.bChar_ge_16
@@ -527,11 +530,6 @@ variable {w c U k n_max base : ℕ} {qenv : QEnv} {s : Memory.State}
 theorem QuotientWitness.geom (hw : QuotientWitness w c U k n_max base qenv s) :
     KickGeom U w n_max :=
   kickGeom_of_params hw.hth hw.hn hw.hnU hw.hU
-
-/-- Underlying `HashParams` equality from `QuotientWitness`. -/
-theorem QuotientWitness.hp_eq (hw : QuotientWitness w c U k n_max base qenv s) :
-    qenv.hp = (mkQEnv c U w k n_max base).hp :=
-  congrArg QEnv.hp hw.hqenv
 
 /-- Underlying `QuotientParams` equality from `QuotientWitness`. -/
 theorem QuotientWitness.qp_eq (hw : QuotientWitness w c U k n_max base qenv s) :
