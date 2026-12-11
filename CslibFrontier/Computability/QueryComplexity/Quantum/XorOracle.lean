@@ -20,40 +20,24 @@ query `x`, the last `b` wires the response `y`, and `⊕` is the bitwise XOR (th
 `Fin b → Bool`). Placed on the wires `A` of a register it is the gate of
 `Cslib.Quantum.xorQuery` (`Cslib.Quantum.xorQuery_matrix`).
 
-The query-magnitude argument of [Bennett et al., Theorem 3.3][BBBV1997] rests on three facts about
-this gate, proved here.
-
-* Changing `f` on a set `D` of inputs changes the gate only on the *query slice* of `D`, the basis
-  states whose query part lies in `D` (`Cslib.Quantum.inSlice`). The difference of the two gates
-  factors through that slice (`Cslib.Quantum.xorGate_sub_apply_inSlice`) and has norm at most
-  twice the slice's (`Cslib.Quantum.norm_xorGate_sub_apply_le`).
-* For a family of changes on pairwise disjoint sets `D n`, the slices are orthogonal, so the
-  squared differences sum to at most `4 ‖v‖²` (`Cslib.Quantum.sum_norm_sq_xorGate_sub_le`).
-* A bound `∑ n, ‖(A n) v‖² ≤ c² ‖v‖²` on a family of operators (`Cslib.Quantum.SumSqBound`)
-  survives tensoring with an identity (`Cslib.Quantum.SumSqBound.kronecker_one`) and reindexing
-  along an equivalence (`Cslib.Quantum.SumSqBound.submatrix`). Hence it survives placing gates on
-  some wires of a larger register next to an untouched reference system
-  (`Cslib.Quantum.sum_norm_sq_place_sub_kronecker_le`).
+This module proves the disjoint-query-slice estimate used in the query-magnitude argument
+of [Bennett et al., Theorem 3.3][BBBV1997]. The gate is defined in `Oracle.Basic`.
+`Quantum.QueryEnergy` supplies the operator bound for lifting the estimate to a larger register.
 
 ## Main definitions
 
-* `Cslib.Quantum.xorGate`: the gate `|x, y⟩ ↦ |x, y ⊕ f x⟩` on `a + b` wires.
-* `Cslib.Quantum.inSlice`: the projection onto the basis states whose query part lies in a set.
-* `Cslib.Quantum.SumSqBound`: a family of operators with total squared output at most `c² ‖v‖²`.
+* `Cslib.Quantum.inSlice` projects onto basis states whose address lies in the given set.
 
 ## Main results
 
-* `Cslib.Quantum.xorGate_apply`, `Cslib.Quantum.unitaryEquiv_xorGate_ket`: the entries of the gate
-  and its action on basis states.
-* `Cslib.Quantum.xorQuery_matrix`: placing `xorGate f` on the wires `A` gives `xorQuery f A`.
-* `Cslib.Quantum.xorGate_sub_apply_inSlice`, `Cslib.Quantum.norm_xorGate_sub_apply_le`: changing
-  the function on `D` acts only on the query slice of `D`.
-* `Cslib.Quantum.sum_norm_sq_xorGate_sub_le`: changes on pairwise disjoint sets have total energy
-  at most `4 ‖v‖²`; `Cslib.Quantum.sum_norm_sq_xorGate_update_sub_le` is the case of single-point
-  changes.
-* `Cslib.Quantum.sum_norm_sq_place_sub_kronecker_le`: a gate-level bound survives placement and a
-  reference system; `Cslib.Quantum.sum_norm_sq_place_xorGate_sub_kronecker_le` is the XOR gate
-  case, with constant `2`.
+* `Cslib.Quantum.unitaryEquiv_xorGate_ket` gives the action on a basis state.
+* `Cslib.Quantum.xorGate_sub_apply_inSlice` factors the gate difference through the address
+  slice. `Cslib.Quantum.norm_xorGate_sub_apply_le` bounds its norm by twice the slice norm.
+* `Cslib.Quantum.sum_norm_sq_xorGate_sub_le` bounds the total squared change on disjoint
+  address sets by `4 ‖v‖²`. `Cslib.Quantum.sum_norm_sq_xorGate_update_sub_le` specializes
+  this to single-point changes.
+* `Cslib.Quantum.sum_norm_sq_place_xorGate_sub_kronecker_le` gives the same bound after
+  placing the gates on selected wires in the presence of a reference system.
 
 The circuit-level disturbance bound in `Oracle.QueryDisturbance` compares density matrices.
 `ValueQueryUpdate` treats a single updated value. The bounds here act on vectors and sum
@@ -78,32 +62,6 @@ variable {a b : ℕ}
 local notation "Op " n:max => Matrix (Fin n → Bool) (Fin n → Bool) ℂ
 
 /-! ### The gate -/
-
-/-- The query `x` passes through the gate unchanged. -/
-@[simp] theorem fstBits_xorPerm (f : (Fin a → Bool) → Fin b → Bool) (z : Fin (a + b) → Bool) :
-    BitString.fstBits (xorPerm f z) = BitString.fstBits z :=
-  by rw [xorPerm_apply, BitString.fstBits_append]
-
-/-- The response `y` becomes `y ⊕ f x`. -/
-@[simp] theorem sndBits_xorPerm (f : (Fin a → Bool) → Fin b → Bool) (z : Fin (a + b) → Bool) :
-    BitString.sndBits (xorPerm f z) = BitString.sndBits z + f (BitString.fstBits z) :=
-  by rw [xorPerm_apply, BitString.sndBits_append]
-
-theorem xorPerm_involutive (f : (Fin a → Bool) → Fin b → Bool) : Function.Involutive (xorPerm f) :=
-  fun z => by
-    rw [xorPerm_apply, fstBits_xorPerm, sndBits_xorPerm, BitString.add_cancel_right,
-      BitString.append_fstBits_sndBits]
-
-/-- Two functions give the same permutation on every basis string whose query they agree on. -/
-theorem xorPerm_eq_of_eq {f g : (Fin a → Bool) → Fin b → Bool} {z : Fin (a + b) → Bool}
-    (h : f (BitString.fstBits z) = g (BitString.fstBits z)) : xorPerm f z = xorPerm g z := by
-  rw [xorPerm_apply, xorPerm_apply, h]
-
-/-- The entries of the XOR oracle gate: it is the permutation matrix of `xorPerm f`. -/
-theorem xorGate_apply (f : (Fin a → Bool) → Fin b → Bool) (y z : Fin (a + b) → Bool) :
-    (xorGate f : Matrix (Fin (a + b) → Bool) (Fin (a + b) → Bool) ℂ) y z =
-      if y = xorPerm f z then 1 else 0 :=
-  Gate.ofPerm_apply _ y z
 
 /-- The XOR oracle gate maps the basis state `|z⟩` to `|xorPerm f z⟩`. -/
 theorem unitaryEquiv_xorGate_ket (f : (Fin a → Bool) → Fin b → Bool) (z : Fin (a + b) → Bool) :
