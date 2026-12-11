@@ -455,6 +455,10 @@ example :
 /-- External-`module` register-type and `Fintype`/`DecidableEq` reduction checks under ordinary
 imports (no `import all`), including the recursive `m = 4` and `m = 8` branches. -/
 example :
+    CompressedVReg Bool Bool 0 = Bool ∧
+    CompressedMReg Bool Bool 0 = Bool ∧
+    CompressedVReg Bool Bool 1 = Bool ∧
+    CompressedMReg Bool Bool 1 = Bool ∧
     CompressedVReg Bool Bool 2 = (Bool × Bool) ∧
     CompressedVReg Bool Bool 3 = Bool ∧
     CompressedMReg Bool Bool 3 = Bool ∧
@@ -469,7 +473,7 @@ example :
     @Fintype.card (CompressedMReg Bool Bool 3) instFintypeCompressedMReg = 2 ∧
     @Fintype.card (CompressedVReg Bool Bool 4) instFintypeCompressedVReg = 16 ∧
     @Fintype.card (CompressedMReg Bool Bool 4) instFintypeCompressedMReg = 8 :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 example :
     @decide (((false, true, false, true) : HalveVReg Bool) = (false, false, false, true))
@@ -484,8 +488,15 @@ example :
         (false, false, false, true))
       (instDecidableEqCompressedVReg (VReg := Bool) (MReg := Bool) (m := 4) _ _) = false ∧
     @decide (((false, true, false) : CompressedMReg Bool Bool 4) = (false, true, false))
-      (instDecidableEqCompressedMReg (VReg := Bool) (MReg := Bool) (m := 4) _ _) = true :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      (instDecidableEqCompressedMReg (VReg := Bool) (MReg := Bool) (m := 4) _ _) = true ∧
+    @decide (((false, true, false, (false, true, false, true)) : CompressedVReg Bool Bool 8) =
+        (false, true, false, (false, false, false, true)))
+      (instDecidableEqCompressedVReg (VReg := Bool) (MReg := Bool) (m := 8) _ _) = false ∧
+    @decide (((false, (false, true, false, true), (false, true, false)) :
+          CompressedMReg Bool Bool 8) =
+        (false, (false, true, false, true), (false, true, false)))
+      (instDecidableEqCompressedMReg (VReg := Bool) (MReg := Bool) (m := 8) _ _) = true :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Public verifier-interface checks for `compressToThreeVerifier` on `m ∈ {1, 2, 3}` and
 recursive halving on `m = 4` and `m = 8`, expressed strictly in terms of the input verifiers and

@@ -419,10 +419,6 @@ private theorem halveMessages_lt {m : ℕ} (hm : 4 ≤ m) : halveMessages m < m 
   unfold halveMessages
   omega
 
-private theorem halveMessages_ge_three {m : ℕ} (hm : 4 ≤ m) : 3 ≤ halveMessages m := by
-  unfold halveMessages
-  omega
-
 private theorem halveMessages_mod_two (m : ℕ) : halveMessages m % 2 = 1 := by
   unfold halveMessages
   omega
@@ -2556,199 +2552,189 @@ private theorem four_pow_halvingDepth_le_sq {m : ℕ} (hm : 1 ≤ m) : 4 ^ halvi
   rw [h4]
   exact Nat.pow_le_pow_left h2 2
 
-private def compressFuelVReg (fuel : ℕ) (VReg : Type u) (m : ℕ) : Type u :=
-  Nat.rec (motive := fun _ => Type u → ℕ → Type u)
-    (fun V _ => V)
-    (fun _ ih V k =>
-      match k with
-      | 0 | 1 | 2 | 3 => V
-      | k + 4 => ih (HalveVReg V) (halveMessages (k + 4)))
-    fuel VReg m
+/-- Fuel-bounded structural recursion computing the `(VReg, MReg)` register pair of the
+`3`-message compressed protocol: for `fuel + 1`, pads `m = 2` to `(VReg × MReg, MReg)`, leaves
+`m ∈ {0, 1, 3}` unchanged, and iterates `HalveVReg`/`HalveMReg` on `m + 4`; returns
+`(VReg, MReg)` when `fuel = 0`. -/
+@[expose] def CompressedRegs : ℕ → Type u → Type u → ℕ → Type u × Type u
+  | 0, VReg, MReg, _ => (VReg, MReg)
+  | _ + 1, VReg, MReg, 0 => (VReg, MReg)
+  | _ + 1, VReg, MReg, 1 => (VReg, MReg)
+  | _ + 1, VReg, MReg, 2 => (VReg × MReg, MReg)
+  | _ + 1, VReg, MReg, 3 => (VReg, MReg)
+  | fuel + 1, VReg, MReg, k + 4 =>
+      CompressedRegs fuel (HalveVReg VReg) (HalveMReg VReg MReg) (halveMessages (k + 4))
+termination_by structural fuel => fuel
 
-private def compressFuelMReg (fuel : ℕ) (VReg MReg : Type u) (m : ℕ) : Type u :=
-  Nat.rec (motive := fun _ => Type u → Type u → ℕ → Type u)
-    (fun _ M _ => M)
-    (fun _ ih V M k =>
-      match k with
-      | 0 | 1 | 2 | 3 => M
-      | k + 4 => ih (HalveVReg V) (HalveMReg V M) (halveMessages (k + 4)))
-    fuel VReg MReg m
+/-- Transport any register typeclass preserved by products and single-step halving along
+`CompressedRegs`. -/
+@[expose] def compressedRegsInst (C : Type u → Type u)
+    (hProd : ∀ (V M : Type u), C V → C M → C (V × M))
+    (hHalveV : ∀ (V : Type u), C V → C (HalveVReg V))
+    (hHalveM : ∀ (V M : Type u), C V → C M → C (HalveMReg V M)) :
+    ∀ (fuel : ℕ) (VReg MReg : Type u), C VReg → C MReg → (m : ℕ) →
+      C (CompressedRegs fuel VReg MReg m).1 × C (CompressedRegs fuel VReg MReg m).2
+  | 0, _, _, hV, hM, _ => (hV, hM)
+  | _ + 1, _, _, hV, hM, 0 => (hV, hM)
+  | _ + 1, _, _, hV, hM, 1 => (hV, hM)
+  | _ + 1, VReg, MReg, hV, hM, 2 => (hProd VReg MReg hV hM, hM)
+  | _ + 1, _, _, hV, hM, 3 => (hV, hM)
+  | fuel + 1, VReg, MReg, hV, hM, k + 4 =>
+      compressedRegsInst C hProd hHalveV hHalveM fuel
+        (HalveVReg VReg) (HalveMReg VReg MReg)
+        (hHalveV VReg hV) (hHalveM VReg MReg hV hM) (halveMessages (k + 4))
+termination_by structural fuel => fuel
 
-private instance instFintypeCompressFuelVReg {fuel : ℕ} {VReg : Type u} [Fintype VReg] {m : ℕ} :
-    Fintype (compressFuelVReg fuel VReg m) :=
-  Nat.rec
-    (motive := fun n => ∀ (V : Type u) [Fintype V] (k : ℕ), Fintype (compressFuelVReg n V k))
-    (fun _ inst _ => inst)
-    (fun _ ih V inst k =>
-      match k with
-      | 0 | 1 | 2 | 3 => inst
-      | k + 4 => ih (HalveVReg V) (halveMessages (k + 4)))
-    fuel VReg m
+private instance instFintypeCompressedRegsV {fuel : ℕ} {VReg MReg : Type u}
+    [Fintype VReg] [Fintype MReg] {m : ℕ} :
+    Fintype (CompressedRegs fuel VReg MReg m).1 :=
+  (compressedRegsInst Fintype @instFintypeProd @instFintypeHalveVReg @instFintypeHalveMReg
+    fuel VReg MReg inferInstance inferInstance m).1
 
-private instance instDecidableEqCompressFuelVReg {fuel : ℕ} {VReg : Type u} [DecidableEq VReg]
-    {m : ℕ} : DecidableEq (compressFuelVReg fuel VReg m) :=
-  Nat.rec
-    (motive := fun n => ∀ (V : Type u) [DecidableEq V] (k : ℕ),
-      DecidableEq (compressFuelVReg n V k))
-    (fun _ inst _ => inst)
-    (fun _ ih V inst k =>
-      match k with
-      | 0 | 1 | 2 | 3 => inst
-      | k + 4 => ih (HalveVReg V) (halveMessages (k + 4)))
-    fuel VReg m
+private instance instDecidableEqCompressedRegsV {fuel : ℕ} {VReg MReg : Type u}
+    [DecidableEq VReg] [DecidableEq MReg] {m : ℕ} :
+    DecidableEq (CompressedRegs fuel VReg MReg m).1 :=
+  (compressedRegsInst DecidableEq @instDecidableEqProd @instDecidableEqHalveVReg
+    @instDecidableEqHalveMReg fuel VReg MReg inferInstance inferInstance m).1
 
-private instance instFintypeCompressFuelMReg {fuel : ℕ} {VReg MReg : Type u} [Fintype VReg]
-    [Fintype MReg] {m : ℕ} : Fintype (compressFuelMReg fuel VReg MReg m) :=
-  Nat.rec
-    (motive := fun n => ∀ (V M : Type u) [Fintype V] [Fintype M] (k : ℕ),
-      Fintype (compressFuelMReg n V M k))
-    (fun _ _ _ inst _ => inst)
-    (fun _ ih V M _ inst k =>
-      match k with
-      | 0 | 1 | 2 | 3 => inst
-      | k + 4 => ih (HalveVReg V) (HalveMReg V M) (halveMessages (k + 4)))
-    fuel VReg MReg m
+private instance instFintypeCompressedRegsM {fuel : ℕ} {VReg MReg : Type u}
+    [Fintype VReg] [Fintype MReg] {m : ℕ} :
+    Fintype (CompressedRegs fuel VReg MReg m).2 :=
+  (compressedRegsInst Fintype @instFintypeProd @instFintypeHalveVReg @instFintypeHalveMReg
+    fuel VReg MReg inferInstance inferInstance m).2
 
-private instance instDecidableEqCompressFuelMReg {fuel : ℕ} {VReg MReg : Type u} [DecidableEq VReg]
-    [DecidableEq MReg] {m : ℕ} : DecidableEq (compressFuelMReg fuel VReg MReg m) :=
-  Nat.rec
-    (motive := fun n => ∀ (V M : Type u) [DecidableEq V] [DecidableEq M] (k : ℕ),
-      DecidableEq (compressFuelMReg n V M k))
-    (fun _ _ _ inst _ => inst)
-    (fun _ ih V M _ inst k =>
-      match k with
-      | 0 | 1 | 2 | 3 => inst
-      | k + 4 => ih (HalveVReg V) (HalveMReg V M) (halveMessages (k + 4)))
-    fuel VReg MReg m
+private instance instDecidableEqCompressedRegsM {fuel : ℕ} {VReg MReg : Type u}
+    [DecidableEq VReg] [DecidableEq MReg] {m : ℕ} :
+    DecidableEq (CompressedRegs fuel VReg MReg m).2 :=
+  (compressedRegsInst DecidableEq @instDecidableEqProd @instDecidableEqHalveVReg
+    @instDecidableEqHalveMReg fuel VReg MReg inferInstance inferInstance m).2
 
-private theorem compressFuelVReg_eq :
-    ∀ (fuel₁ fuel₂ : ℕ) (VReg : Type u) {m : ℕ}, 3 ≤ m → m ≤ fuel₁ → m ≤ fuel₂ →
-      compressFuelVReg fuel₁ VReg m = compressFuelVReg fuel₂ VReg m
-  | 0, _, _, _, h3, h1, _ => absurd (h3.trans h1) (by decide)
-  | _, 0, _, _, h3, _, h2 => absurd (h3.trans h2) (by decide)
-  | _ + 1, _ + 1, _, 0, h3, _, _ => absurd h3 (by decide)
-  | _ + 1, _ + 1, _, 1, h3, _, _ => absurd h3 (by decide)
-  | _ + 1, _ + 1, _, 2, h3, _, _ => absurd h3 (by decide)
-  | _ + 1, _ + 1, _, 3, _, _, _ => rfl
-  | fuel₁ + 1, fuel₂ + 1, VReg, m + 4, _, h1, h2 =>
-      compressFuelVReg_eq fuel₁ fuel₂ (HalveVReg VReg)
-        (halveMessages_ge_three (by omega))
-        (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le h1))
-        (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le h2))
-
-private theorem compressFuelMReg_eq :
-    ∀ (fuel₁ fuel₂ : ℕ) (VReg MReg : Type u) {m : ℕ}, 3 ≤ m → m ≤ fuel₁ → m ≤ fuel₂ →
-      compressFuelMReg fuel₁ VReg MReg m = compressFuelMReg fuel₂ VReg MReg m
-  | 0, _, _, _, _, h3, h1, _ => absurd (h3.trans h1) (by decide)
-  | _, 0, _, _, _, h3, _, h2 => absurd (h3.trans h2) (by decide)
-  | _ + 1, _ + 1, _, _, 0, h3, _, _ => absurd h3 (by decide)
-  | _ + 1, _ + 1, _, _, 1, h3, _, _ => absurd h3 (by decide)
-  | _ + 1, _ + 1, _, _, 2, h3, _, _ => absurd h3 (by decide)
-  | _ + 1, _ + 1, _, _, 3, _, _, _ => rfl
-  | fuel₁ + 1, fuel₂ + 1, VReg, MReg, m + 4, _, h1, h2 =>
-      compressFuelMReg_eq fuel₁ fuel₂ (HalveVReg VReg) (HalveMReg VReg MReg)
-        (halveMessages_ge_three (by omega))
+private theorem compressedRegs_eq :
+    ∀ (fuel₁ fuel₂ : ℕ) (VReg MReg : Type u) {m : ℕ}, m ≤ fuel₁ → m ≤ fuel₂ →
+      CompressedRegs fuel₁ VReg MReg m = CompressedRegs fuel₂ VReg MReg m
+  | 0, 0, _, _, 0, _, _ => rfl
+  | 0, _ + 1, _, _, 0, _, _ => rfl
+  | _ + 1, 0, _, _, 0, _, _ => rfl
+  | 0, _, _, _, _ + 1, h1, _ => absurd h1 (by omega)
+  | _, 0, _, _, _ + 1, _, h2 => absurd h2 (by omega)
+  | _ + 1, _ + 1, _, _, 0, _, _ => rfl
+  | _ + 1, _ + 1, _, _, 1, _, _ => rfl
+  | _ + 1, _ + 1, _, _, 2, _, _ => rfl
+  | _ + 1, _ + 1, _, _, 3, _, _ => rfl
+  | fuel₁ + 1, fuel₂ + 1, VReg, MReg, k + 4, h1, h2 =>
+      compressedRegs_eq fuel₁ fuel₂ (HalveVReg VReg) (HalveMReg VReg MReg)
         (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le h1))
         (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le h2))
 
 private noncomputable def compressFuel :
     (fuel : ℕ) → {m : ℕ} → {VReg MReg : Type u} →
     [Fintype VReg] → [DecidableEq VReg] → [Fintype MReg] → [DecidableEq MReg] →
-    (V : QIPVerifier m VReg MReg) → (3 ≤ m) → (m ≤ fuel) →
-    QIPVerifier 3 (compressFuelVReg fuel VReg m) (compressFuelMReg fuel VReg MReg m)
-  | 0, _, _, _, _, _, _, _, _, h3, hle => absurd (h3.trans hle) (by decide)
-  | _ + 1, 0, _, _, _, _, _, _, _, h3, _ => absurd h3 (by decide)
-  | _ + 1, 1, _, _, _, _, _, _, _, h3, _ => absurd h3 (by decide)
-  | _ + 1, 2, _, _, _, _, _, _, _, h3, _ => absurd h3 (by decide)
+    (V : QIPVerifier m VReg MReg) → (1 ≤ m) → (m ≤ fuel) →
+    QIPVerifier 3 (CompressedRegs fuel VReg MReg m).1 (CompressedRegs fuel VReg MReg m).2
+  | 0, _, _, _, _, _, _, _, _, h1, hle => absurd (h1.trans hle) (by decide)
+  | _ + 1, 0, _, _, _, _, _, _, _, h1, _ => absurd h1 (by decide)
+  | _ + 1, 1, _, _, _, _, _, _, V, _, _ => padOneToThreeVerifier V
+  | _ + 1, 2, _, _, _, _, _, _, V, _, _ => padTwoToThreeVerifier V
   | _ + 1, 3, _, _, _, _, _, _, V, _, _ => V
-  | fuel + 1, m + 4, _, _, _, _, _, _, V, _, hle =>
+  | fuel + 1, k + 4, _, _, _, _, _, _, V, _, hle =>
       compressFuel fuel (halveVerifier V (by omega))
-        (halveMessages_ge_three (by omega))
+        (by unfold halveMessages; omega)
         (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le hle))
 
 private theorem compressFuel_heq :
     ∀ (fuel₁ fuel₂ : ℕ) {m : ℕ} {VReg MReg : Type u}
       [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
-      (V : QIPVerifier m VReg MReg) (h3 : 3 ≤ m) (h1 : m ≤ fuel₁) (h2 : m ≤ fuel₂),
-      HEq (compressFuel fuel₁ V h3 h1) (compressFuel fuel₂ V h3 h2)
-  | 0, _, _, _, _, _, _, _, _, _, h3, h1, _ => absurd (h3.trans h1) (by decide)
-  | _, 0, _, _, _, _, _, _, _, _, h3, _, h2 => absurd (h3.trans h2) (by decide)
-  | _ + 1, _ + 1, 0, _, _, _, _, _, _, _, h3, _, _ => absurd h3 (by decide)
-  | _ + 1, _ + 1, 1, _, _, _, _, _, _, _, h3, _, _ => absurd h3 (by decide)
-  | _ + 1, _ + 1, 2, _, _, _, _, _, _, _, h3, _, _ => absurd h3 (by decide)
+      (V : QIPVerifier m VReg MReg) (h1 : 1 ≤ m) (hle₁ : m ≤ fuel₁) (hle₂ : m ≤ fuel₂),
+      HEq (compressFuel fuel₁ V h1 hle₁) (compressFuel fuel₂ V h1 hle₂)
+  | 0, _, _, _, _, _, _, _, _, _, h1, hle₁, _ => absurd (h1.trans hle₁) (by decide)
+  | _, 0, _, _, _, _, _, _, _, _, h1, _, hle₂ => absurd (h1.trans hle₂) (by decide)
+  | _ + 1, _ + 1, 0, _, _, _, _, _, _, _, h1, _, _ => absurd h1 (by decide)
+  | _ + 1, _ + 1, 1, _, _, _, _, _, _, _, _, _, _ => HEq.rfl
+  | _ + 1, _ + 1, 2, _, _, _, _, _, _, _, _, _, _ => HEq.rfl
   | _ + 1, _ + 1, 3, _, _, _, _, _, _, _, _, _, _ => HEq.rfl
-  | fuel₁ + 1, fuel₂ + 1, m + 4, _, _, _, _, _, _, V, _, h1, h2 =>
+  | fuel₁ + 1, fuel₂ + 1, k + 4, _, _, _, _, _, _, V, _, hle₁, hle₂ =>
       compressFuel_heq fuel₁ fuel₂ (halveVerifier V (by omega))
-        (halveMessages_ge_three (by omega))
-        (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le h1))
-        (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le h2))
+        (by unfold halveMessages; omega)
+        (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le hle₁))
+        (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le hle₂))
 
 private theorem compressFuel_completeness_one :
     ∀ (fuel : ℕ) {m : ℕ} {VReg MReg : Type u}
       [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
-      (V : QIPVerifier m VReg MReg) (h3 : 3 ≤ m) (hle : m ≤ fuel),
+      (V : QIPVerifier m VReg MReg) (h1 : 1 ≤ m) (hle : m ≤ fuel),
       (∃ (d : ℕ) (P : UnitaryProver V (Fin (d + 1))), P.acceptProb = 1) →
-        ∃ (d' : ℕ) (Q : UnitaryProver (compressFuel fuel V h3 hle) (Fin (d' + 1))),
+        ∃ (d' : ℕ) (Q : UnitaryProver (compressFuel fuel V h1 hle) (Fin (d' + 1))),
           Q.acceptProb = 1
-  | 0, _, _, _, _, _, _, _, _, h3, hle, _ => absurd (h3.trans hle) (by decide)
-  | _ + 1, 0, _, _, _, _, _, _, _, h3, _, _ => absurd h3 (by decide)
-  | _ + 1, 1, _, _, _, _, _, _, _, h3, _, _ => absurd h3 (by decide)
-  | _ + 1, 2, _, _, _, _, _, _, _, h3, _, _ => absurd h3 (by decide)
+  | 0, _, _, _, _, _, _, _, _, h1, hle, _ => absurd (h1.trans hle) (by decide)
+  | _ + 1, 0, _, _, _, _, _, _, _, h1, _, _ => absurd h1 (by decide)
+  | _ + 1, 1, _, _, _, _, _, _, V, _, _, ⟨d, P, hP⟩ => by
+      obtain ⟨Q, hQ⟩ := padOneToThreeVerifier_prover_to V P
+      exact ⟨d, Q, hQ.trans hP⟩
+  | _ + 1, 2, _, _, _, _, _, _, V, _, _, ⟨d, P, hP⟩ => by
+      obtain ⟨Q, hQ⟩ := padTwoToThreeVerifier_prover_to V P
+      exact ⟨d, Q, hQ.trans hP⟩
   | _ + 1, 3, _, _, _, _, _, _, _, _, _, h => h
-  | fuel + 1, m + 4, _, _, _, _, _, _, V, _, hle, ⟨d, P, hP⟩ => by
+  | fuel + 1, k + 4, _, _, _, _, _, _, V, _, hle, ⟨d, P, hP⟩ => by
       obtain ⟨Q, hQ⟩ := halveVerifier_completeness_one V (by omega) P hP
       exact compressFuel_completeness_one fuel (halveVerifier V (by omega))
-        (halveMessages_ge_three (by omega))
+        (by unfold halveMessages; omega)
         (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le hle))
         ⟨d, Q, hQ⟩
 
 private theorem compressFuel_value_eq_one :
     ∀ (fuel : ℕ) {m : ℕ} {VReg MReg : Type u}
       [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
-      (V : QIPVerifier m VReg MReg) (h3 : 3 ≤ m) (hle : m ≤ fuel),
-      qipUnitaryValue V = 1 → qipUnitaryValue (compressFuel fuel V h3 hle) = 1
-  | 0, _, _, _, _, _, _, _, _, h3, hle, _ => absurd (h3.trans hle) (by decide)
-  | _ + 1, 0, _, _, _, _, _, _, _, h3, _, _ => absurd h3 (by decide)
-  | _ + 1, 1, _, _, _, _, _, _, _, h3, _, _ => absurd h3 (by decide)
-  | _ + 1, 2, _, _, _, _, _, _, _, h3, _, _ => absurd h3 (by decide)
+      (V : QIPVerifier m VReg MReg) (h1 : 1 ≤ m) (hle : m ≤ fuel),
+      qipUnitaryValue V = 1 → qipUnitaryValue (compressFuel fuel V h1 hle) = 1
+  | 0, _, _, _, _, _, _, _, _, h1, hle, _ => absurd (h1.trans hle) (by decide)
+  | _ + 1, 0, _, _, _, _, _, _, _, h1, _, _ => absurd h1 (by decide)
+  | _ + 1, 1, _, _, _, _, _, _, V, _, _, hV => by
+      change qipUnitaryValue (padOneToThreeVerifier V) = 1
+      rw [padOneToThreeVerifier_value, hV]
+  | _ + 1, 2, _, _, _, _, _, _, V, _, _, hV => by
+      change qipUnitaryValue (padTwoToThreeVerifier V) = 1
+      rw [padTwoToThreeVerifier_value, hV]
   | _ + 1, 3, _, _, _, _, _, _, _, _, _, hV => hV
-  | fuel + 1, m + 4, _, _, _, _, _, _, V, _, hle, hV =>
+  | fuel + 1, k + 4, _, _, _, _, _, _, V, _, hle, hV =>
       compressFuel_value_eq_one fuel (halveVerifier V (by omega))
-        (halveMessages_ge_three (by omega))
+        (by unfold halveMessages; omega)
         (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le hle))
         (halveVerifier_value_eq_one V (by omega) hV)
 
 private theorem compressFuel_soundness :
     ∀ (fuel : ℕ) {m : ℕ} {VReg MReg : Type u}
       [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
-      (V : QIPVerifier m VReg MReg) (h3 : 3 ≤ m) (hle : m ≤ fuel)
+      (V : QIPVerifier m VReg MReg) (h1 : 1 ≤ m) (hle : m ≤ fuel)
       {s : ℝ}, qipUnitaryValue V ≤ s →
-        qipUnitaryValue (compressFuel fuel V h3 hle) ≤ 1 - (1 - s) / (4 ^ halvingDepth m : ℝ)
-  | 0, _, _, _, _, _, _, _, _, h3, hle, _, _ => absurd (h3.trans hle) (by decide)
-  | _ + 1, 0, _, _, _, _, _, _, _, h3, _, _, _ => absurd h3 (by decide)
-  | _ + 1, 1, _, _, _, _, _, _, _, h3, _, _, _ => absurd h3 (by decide)
-  | _ + 1, 2, _, _, _, _, _, _, _, h3, _, _, _ => absurd h3 (by decide)
-  | _ + 1, 3, _, _, _, _, _, _, V, _, _, s, hV => by
-      have hd : halvingDepth 3 = 0 := halvingDepth_of_lt_four (by decide)
-      rw [hd]
-      have h1 : 1 - (1 - s) / (4 ^ 0 : ℝ) = s := by norm_num
-      rw [h1]
+        qipUnitaryValue (compressFuel fuel V h1 hle) ≤ 1 - (1 - s) / (4 ^ halvingDepth m : ℝ)
+  | 0, _, _, _, _, _, _, _, _, h1, hle, _, _ => absurd (h1.trans hle) (by decide)
+  | _ + 1, 0, _, _, _, _, _, _, _, h1, _, _, _ => absurd h1 (by decide)
+  | _ + 1, 1, _, _, _, _, _, _, V, _, _, s, hV => by
+      rw [halvingDepth_of_lt_four (by decide), pow_zero, div_one, sub_sub_cancel]
+      change qipUnitaryValue (padOneToThreeVerifier V) ≤ s
+      rwa [padOneToThreeVerifier_value]
+  | _ + 1, 2, _, _, _, _, _, _, V, _, _, s, hV => by
+      rw [halvingDepth_of_lt_four (by decide), pow_zero, div_one, sub_sub_cancel]
+      change qipUnitaryValue (padTwoToThreeVerifier V) ≤ s
+      rwa [padTwoToThreeVerifier_value]
+  | _ + 1, 3, _, _, _, _, _, _, _, _, _, _, hV => by
+      rw [halvingDepth_of_lt_four (by decide), pow_zero, div_one, sub_sub_cancel]
       exact hV
-  | fuel + 1, m + 4, _, _, _, _, _, _, V, _, hle, s, hV => by
+  | fuel + 1, k + 4, _, _, _, _, _, _, V, _, hle, s, hV => by
       have hs0 : 0 ≤ s := (qipUnitaryValue_nonneg V).trans hV
       set s' := 1 - (1 - s) / 4
       have hstep : qipUnitaryValue (halveVerifier V (by omega)) ≤ s' :=
         (halveVerifier_soundness V (by omega) hV).trans
           (one_add_sqrt_div_two_le_one_sub_div_four hs0)
       have hih := compressFuel_soundness fuel (halveVerifier V (by omega))
-        (halveMessages_ge_three (by omega))
+        (by unfold halveMessages; omega)
         (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le hle))
         hstep
-      have hd : halvingDepth (m + 4) = 1 + halvingDepth (halveMessages (m + 4)) :=
+      have hd : halvingDepth (k + 4) = 1 + halvingDepth (halveMessages (k + 4)) :=
         halvingDepth_of_ge_four (by omega)
       have hcalc :
-          1 - (1 - s') / (4 ^ halvingDepth (halveMessages (m + 4)) : ℝ) =
-            1 - (1 - s) / (4 ^ halvingDepth (m + 4) : ℝ) := by
+          1 - (1 - s') / (4 ^ halvingDepth (halveMessages (k + 4)) : ℝ) =
+            1 - (1 - s) / (4 ^ halvingDepth (k + 4) : ℝ) := by
         rw [hd, pow_add, pow_one]
         simp only [s']
         ring
@@ -2756,187 +2742,67 @@ private theorem compressFuel_soundness :
       exact hih
 
 /-- Verifier private register of the `3`-message verifier produced by `compressToThreeVerifier`. -/
-@[expose] def CompressedVReg (VReg MReg : Type u) : ℕ → Type u
-  | 0 => VReg
-  | 1 => VReg
-  | 2 => VReg × MReg
-  | 3 => VReg
-  | m + 4 =>
-      Nat.rec (motive := fun _ => Type u → ℕ → Type u)
-        (fun V _ => V)
-        (fun _ ih V k =>
-          match k with
-          | 0 | 1 | 2 | 3 => V
-          | k + 4 => ih (HalveVReg V) (halveMessages (k + 4)))
-        (m + 4) VReg (m + 4)
+@[expose] def CompressedVReg (VReg MReg : Type u) (m : ℕ) : Type u :=
+  (CompressedRegs m VReg MReg m).1
 
 /-- Message register of the `3`-message verifier produced by `compressToThreeVerifier`. -/
-@[expose] def CompressedMReg (VReg MReg : Type u) : ℕ → Type u
-  | 0 => MReg
-  | 1 => MReg
-  | 2 => MReg
-  | 3 => MReg
-  | m + 4 =>
-      Nat.rec (motive := fun _ => Type u → Type u → ℕ → Type u)
-        (fun _ M _ => M)
-        (fun _ ih V M k =>
-          match k with
-          | 0 | 1 | 2 | 3 => M
-          | k + 4 => ih (HalveVReg V) (HalveMReg V M) (halveMessages (k + 4)))
-        (m + 4) VReg MReg (m + 4)
+@[expose] def CompressedMReg (VReg MReg : Type u) (m : ℕ) : Type u :=
+  (CompressedRegs m VReg MReg m).2
 
 /-- `Fintype` instance for `CompressedVReg`. -/
-@[expose, instance_reducible]
-def instFintypeCompressedVReg {VReg MReg : Type u} [Fintype VReg] [Fintype MReg] :
-    ∀ {m : ℕ}, Fintype (CompressedVReg VReg MReg m)
-  | 0 => inferInstanceAs (Fintype VReg)
-  | 1 => inferInstanceAs (Fintype VReg)
-  | 2 => inferInstanceAs (Fintype (VReg × MReg))
-  | 3 => inferInstanceAs (Fintype VReg)
-  | m + 4 =>
-      Nat.rec
-        (motive := fun n => ∀ (V : Type u) [Fintype V] (k : ℕ),
-          Fintype (Nat.rec (motive := fun _ => Type u → ℕ → Type u)
-            (fun V _ => V)
-            (fun _ ih V k =>
-              match k with
-              | 0 | 1 | 2 | 3 => V
-              | k + 4 => ih (HalveVReg V) (halveMessages (k + 4)))
-            n V k))
-        (fun _ inst _ => inst)
-        (fun _ ih V inst k =>
-          match k with
-          | 0 | 1 | 2 | 3 => inst
-          | k + 4 => ih (HalveVReg V) (halveMessages (k + 4)))
-        (m + 4) VReg (m + 4)
-
-attribute [instance] instFintypeCompressedVReg
+instance instFintypeCompressedVReg {VReg MReg : Type u} [Fintype VReg] [Fintype MReg] {m : ℕ} :
+    Fintype (CompressedVReg VReg MReg m) :=
+  (compressedRegsInst Fintype @instFintypeProd @instFintypeHalveVReg @instFintypeHalveMReg
+    m VReg MReg inferInstance inferInstance m).1
 
 /-- `DecidableEq` instance for `CompressedVReg`. -/
-@[expose, instance_reducible]
-def instDecidableEqCompressedVReg {VReg MReg : Type u} [DecidableEq VReg]
-    [DecidableEq MReg] : ∀ {m : ℕ}, DecidableEq (CompressedVReg VReg MReg m)
-  | 0 => inferInstanceAs (DecidableEq VReg)
-  | 1 => inferInstanceAs (DecidableEq VReg)
-  | 2 => inferInstanceAs (DecidableEq (VReg × MReg))
-  | 3 => inferInstanceAs (DecidableEq VReg)
-  | m + 4 =>
-      Nat.rec
-        (motive := fun n => ∀ (V : Type u) [DecidableEq V] (k : ℕ),
-          DecidableEq (Nat.rec (motive := fun _ => Type u → ℕ → Type u)
-            (fun V _ => V)
-            (fun _ ih V k =>
-              match k with
-              | 0 | 1 | 2 | 3 => V
-              | k + 4 => ih (HalveVReg V) (halveMessages (k + 4)))
-            n V k))
-        (fun _ inst _ => inst)
-        (fun _ ih V inst k =>
-          match k with
-          | 0 | 1 | 2 | 3 => inst
-          | k + 4 => ih (HalveVReg V) (halveMessages (k + 4)))
-        (m + 4) VReg (m + 4)
-
-attribute [instance] instDecidableEqCompressedVReg
+instance instDecidableEqCompressedVReg {VReg MReg : Type u} [DecidableEq VReg] [DecidableEq MReg]
+    {m : ℕ} : DecidableEq (CompressedVReg VReg MReg m) :=
+  (compressedRegsInst DecidableEq @instDecidableEqProd @instDecidableEqHalveVReg
+    @instDecidableEqHalveMReg m VReg MReg inferInstance inferInstance m).1
 
 /-- `Fintype` instance for `CompressedMReg`. -/
-@[expose, instance_reducible]
-def instFintypeCompressedMReg {VReg MReg : Type u} [Fintype VReg] [Fintype MReg] :
-    ∀ {m : ℕ}, Fintype (CompressedMReg VReg MReg m)
-  | 0 => inferInstanceAs (Fintype MReg)
-  | 1 => inferInstanceAs (Fintype MReg)
-  | 2 => inferInstanceAs (Fintype MReg)
-  | 3 => inferInstanceAs (Fintype MReg)
-  | m + 4 =>
-      Nat.rec
-        (motive := fun n => ∀ (V M : Type u) [Fintype V] [Fintype M] (k : ℕ),
-          Fintype (Nat.rec (motive := fun _ => Type u → Type u → ℕ → Type u)
-            (fun _ M _ => M)
-            (fun _ ih V M k =>
-              match k with
-              | 0 | 1 | 2 | 3 => M
-              | k + 4 => ih (HalveVReg V) (HalveMReg V M) (halveMessages (k + 4)))
-            n V M k))
-        (fun _ _ _ inst _ => inst)
-        (fun _ ih V M _ inst k =>
-          match k with
-          | 0 | 1 | 2 | 3 => inst
-          | k + 4 => ih (HalveVReg V) (HalveMReg V M) (halveMessages (k + 4)))
-        (m + 4) VReg MReg (m + 4)
-
-attribute [instance] instFintypeCompressedMReg
+instance instFintypeCompressedMReg {VReg MReg : Type u} [Fintype VReg] [Fintype MReg] {m : ℕ} :
+    Fintype (CompressedMReg VReg MReg m) :=
+  (compressedRegsInst Fintype @instFintypeProd @instFintypeHalveVReg @instFintypeHalveMReg
+    m VReg MReg inferInstance inferInstance m).2
 
 /-- `DecidableEq` instance for `CompressedMReg`. -/
-@[expose, instance_reducible]
-def instDecidableEqCompressedMReg {VReg MReg : Type u} [DecidableEq VReg]
-    [DecidableEq MReg] : ∀ {m : ℕ}, DecidableEq (CompressedMReg VReg MReg m)
-  | 0 => inferInstanceAs (DecidableEq MReg)
-  | 1 => inferInstanceAs (DecidableEq MReg)
-  | 2 => inferInstanceAs (DecidableEq MReg)
-  | 3 => inferInstanceAs (DecidableEq MReg)
-  | m + 4 =>
-      Nat.rec
-        (motive := fun n => ∀ (V M : Type u) [DecidableEq V] [DecidableEq M] (k : ℕ),
-          DecidableEq (Nat.rec (motive := fun _ => Type u → Type u → ℕ → Type u)
-            (fun _ M _ => M)
-            (fun _ ih V M k =>
-              match k with
-              | 0 | 1 | 2 | 3 => M
-              | k + 4 => ih (HalveVReg V) (HalveMReg V M) (halveMessages (k + 4)))
-            n V M k))
-        (fun _ _ _ inst _ => inst)
-        (fun _ ih V M _ inst k =>
-          match k with
-          | 0 | 1 | 2 | 3 => inst
-          | k + 4 => ih (HalveVReg V) (HalveMReg V M) (halveMessages (k + 4)))
-        (m + 4) VReg MReg (m + 4)
+instance instDecidableEqCompressedMReg {VReg MReg : Type u} [DecidableEq VReg] [DecidableEq MReg]
+    {m : ℕ} : DecidableEq (CompressedMReg VReg MReg m) :=
+  (compressedRegsInst DecidableEq @instDecidableEqProd @instDecidableEqHalveVReg
+    @instDecidableEqHalveMReg m VReg MReg inferInstance inferInstance m).2
 
-attribute [instance] instDecidableEqCompressedMReg
+private theorem compressedRegs_of_four_le (VReg MReg : Type u) {m : ℕ} (hm : 4 ≤ m) :
+    CompressedRegs m VReg MReg m =
+      CompressedRegs (halveMessages m) (HalveVReg VReg) (HalveMReg VReg MReg)
+        (halveMessages m) := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hm
+  exact compressedRegs_eq (k + 3) (halveMessages (k + 4)) (HalveVReg VReg) (HalveMReg VReg MReg)
+    (Nat.le_of_lt_succ (halveMessages_lt (by omega))) le_rfl
 
 /-- One-step recursion equation for `CompressedVReg` when `4 ≤ m`. -/
 theorem CompressedVReg_of_four_le (VReg MReg : Type u) {m : ℕ} (hm : 4 ≤ m) :
     CompressedVReg VReg MReg m =
-      CompressedVReg (HalveVReg VReg) (HalveMReg VReg MReg) (halveMessages m) := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hm
-  change compressFuelVReg (k + 3) (HalveVReg VReg) (halveMessages (k + 4)) = _
-  have hge3 : 3 ≤ halveMessages (k + 4) := halveMessages_ge_three (by omega)
-  have hlt : halveMessages (k + 4) < k + 4 := halveMessages_lt (by omega)
-  match h : halveMessages (k + 4) with
-  | 0 | 1 | 2 => omega
-  | 3 => rfl
-  | n + 4 =>
-      exact compressFuelVReg_eq (k + 3) (n + 4) (HalveVReg VReg) (by omega) (by omega) le_rfl
+      CompressedVReg (HalveVReg VReg) (HalveMReg VReg MReg) (halveMessages m) :=
+  congrArg Prod.fst (compressedRegs_of_four_le VReg MReg hm)
 
 /-- One-step recursion equation for `CompressedMReg` when `4 ≤ m`. -/
 theorem CompressedMReg_of_four_le (VReg MReg : Type u) {m : ℕ} (hm : 4 ≤ m) :
     CompressedMReg VReg MReg m =
-      CompressedMReg (HalveVReg VReg) (HalveMReg VReg MReg) (halveMessages m) := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hm
-  change compressFuelMReg (k + 3) (HalveVReg VReg) (HalveMReg VReg MReg) (halveMessages (k + 4)) = _
-  have hge3 : 3 ≤ halveMessages (k + 4) := halveMessages_ge_three (by omega)
-  have hlt : halveMessages (k + 4) < k + 4 := halveMessages_lt (by omega)
-  match h : halveMessages (k + 4) with
-  | 0 | 1 | 2 => omega
-  | 3 => rfl
-  | n + 4 =>
-      exact compressFuelMReg_eq (k + 3) (n + 4) (HalveVReg VReg) (HalveMReg VReg MReg)
-        (by omega) (by omega) le_rfl
+      CompressedMReg (HalveVReg VReg) (HalveMReg VReg MReg) (halveMessages m) :=
+  congrArg Prod.snd (compressedRegs_of_four_le VReg MReg hm)
 
 /-- Single-instance finite-dimensional `m`-to-`3` round-reduction verifier (an iterated-halving
 step toward uniform `QIP(3) = QIP` in #12378, distinct from the direct Figure 3 protocol of
 [KitaevWatrous2000] §4): for any `1 ≤ m`, reduces a fixed `m`-message verifier to a `3`-message
 verifier by iterating `halveVerifier` down to `3` messages (or exact padding for
 `m ∈ {1, 2, 3}`). -/
-noncomputable def compressToThreeVerifier :
-    {m : ℕ} → {VReg MReg : Type u} →
-    [Fintype VReg] → [DecidableEq VReg] → [Fintype MReg] → [DecidableEq MReg] →
-    (V : QIPVerifier m VReg MReg) → (1 ≤ m) →
-    QIPVerifier 3 (CompressedVReg VReg MReg m) (CompressedMReg VReg MReg m)
-  | 0, _, _, _, _, _, _, _, hm => absurd hm (by omega)
-  | 1, _, _, _, _, _, _, V, _ => padOneToThreeVerifier V
-  | 2, _, _, _, _, _, _, V, _ => padTwoToThreeVerifier V
-  | 3, _, _, _, _, _, _, V, _ => V
-  | m + 4, _, _, _, _, _, _, V, _ => compressFuel (m + 4) V (by omega) le_rfl
+noncomputable def compressToThreeVerifier {m : ℕ} {VReg MReg : Type u}
+    [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
+    (V : QIPVerifier m VReg MReg) (hm : 1 ≤ m) :
+    QIPVerifier 3 (CompressedVReg VReg MReg m) (CompressedMReg VReg MReg m) :=
+  compressFuel m V hm le_rfl
 
 /-- Initial private state of `compressToThreeVerifier` on a `1`-message verifier. -/
 @[simp] theorem compressToThreeVerifier_one_v0 {VReg MReg : Type u}
@@ -3036,19 +2902,6 @@ theorem compressToThreeVerifier_two_step_one_apply {VReg MReg : Type u}
     (V : QIPVerifier 3 VReg MReg) (hm : 1 ≤ 3) :
     compressToThreeVerifier V hm = V := by rfl
 
-private theorem compressFuel_heq_compressToThree {fuel m' : ℕ} {VReg MReg : Type u}
-    [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
-    (W : QIPVerifier m' VReg MReg) (h3 : 3 ≤ m') (hle : m' ≤ fuel) :
-    HEq (compressFuel fuel W h3 hle) (compressToThreeVerifier W (by omega)) := by
-  match fuel, m', W, h3, hle with
-  | 0, _, _, h3, hle => exact absurd (h3.trans hle) (by decide)
-  | _ + 1, 0, _, h3, _ => exact absurd h3 (by decide)
-  | _ + 1, 1, _, h3, _ => exact absurd h3 (by decide)
-  | _ + 1, 2, _, h3, _ => exact absurd h3 (by decide)
-  | _ + 1, 3, _, _, _ => exact HEq.rfl
-  | fuel + 1, n + 4, W, _, hle =>
-      exact compressFuel_heq (fuel + 1) (n + 4) W (by omega) hle le_rfl
-
 /-- One-step recursion equation for `compressToThreeVerifier` when `4 ≤ m`: compressing `V`
 equals compressing `halveVerifier V hm` (heterogeneous over the equal register types
 `CompressedVReg_of_four_le` / `CompressedMReg_of_four_le`, and directly homogeneous via
@@ -3059,46 +2912,8 @@ theorem compressToThreeVerifier_heq_of_four_le {m : ℕ} {VReg MReg : Type u}
     HEq (compressToThreeVerifier V (by omega))
       (compressToThreeVerifier (halveVerifier V hm) (by unfold halveMessages; omega)) := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hm
-  exact compressFuel_heq_compressToThree (halveVerifier V hm)
-    (halveMessages_ge_three (by omega))
-    (Nat.le_of_lt_succ (halveMessages_lt (by omega)))
-
-/-- Single-instance completeness helper: `compressToThreeVerifier` preserves the existence of a
-perfect-completeness unitary prover. -/
-private theorem kitaevWatrous_m_to_three_completeness :
-    ∀ {m : ℕ} {VReg MReg : Type u}
-      [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
-      (V : QIPVerifier m VReg MReg) (hm : 1 ≤ m),
-      (∃ (d : ℕ) (P : UnitaryProver V (Fin (d + 1))), P.acceptProb = 1) →
-        ∃ (d' : ℕ) (Q : UnitaryProver (compressToThreeVerifier V hm) (Fin (d' + 1))),
-          Q.acceptProb = 1
-  | 0, _, _, _, _, _, _, _, hm, _ => absurd hm (by omega)
-  | 1, _, _, _, _, _, _, V, _, ⟨d, P, hP⟩ => by
-      obtain ⟨Q, hQ⟩ := padOneToThreeVerifier_prover_to V P
-      exact ⟨d, Q, hQ.trans hP⟩
-  | 2, _, _, _, _, _, _, V, _, ⟨d, P, hP⟩ => by
-      obtain ⟨Q, hQ⟩ := padTwoToThreeVerifier_prover_to V P
-      exact ⟨d, Q, hQ.trans hP⟩
-  | 3, _, _, _, _, _, _, _, _, h => h
-  | m + 4, _, _, _, _, _, _, V, _, h =>
-      compressFuel_completeness_one (m + 4) V (by omega) le_rfl h
-
-/-- `compressToThreeVerifier` preserves optimal unitary value `1`. -/
-private theorem kitaevWatrous_m_to_three_value_eq_one :
-    ∀ {m : ℕ} {VReg MReg : Type u}
-      [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
-      (V : QIPVerifier m VReg MReg) (hm : 1 ≤ m),
-      qipUnitaryValue V = 1 → qipUnitaryValue (compressToThreeVerifier V hm) = 1
-  | 0, _, _, _, _, _, _, _, hm, _ => absurd hm (by omega)
-  | 1, _, _, _, _, _, _, V, _, hV => by
-      change qipUnitaryValue (padOneToThreeVerifier V) = 1
-      rw [padOneToThreeVerifier_value, hV]
-  | 2, _, _, _, _, _, _, V, _, hV => by
-      change qipUnitaryValue (padTwoToThreeVerifier V) = 1
-      rw [padTwoToThreeVerifier_value, hV]
-  | 3, _, _, _, _, _, _, _, _, hV => hV
-  | m + 4, _, _, _, _, _, _, V, _, hV =>
-      compressFuel_value_eq_one (m + 4) V (by omega) le_rfl hV
+  exact compressFuel_heq (k + 3) (halveMessages (k + 4)) (halveVerifier V hm)
+    (by unfold halveMessages; omega) (Nat.le_of_lt_succ (halveMessages_lt (by omega))) le_rfl
 
 /-- Single-instance soundness helper: for `1 ≤ m`, if `qipUnitaryValue V ≤ s`, then
 `qipUnitaryValue (compressToThreeVerifier V hm) ≤ 1 - (1 - s) / m²`. -/
@@ -3109,34 +2924,14 @@ private theorem kitaevWatrous_m_to_three_soundness {m : ℕ} {VReg MReg : Type u
     qipUnitaryValue (compressToThreeVerifier V hm) ≤ 1 - (1 - s) / (m : ℝ) ^ 2 := by
   have hm_pos : (0 : ℝ) < (m : ℝ) ^ 2 := by positivity
   by_cases hs1 : s ≤ 1
-  · have hs_le_bound : s ≤ 1 - (1 - s) / (m : ℝ) ^ 2 := by
-      have hm1 : (1 : ℝ) ≤ (m : ℝ) ^ 2 := one_le_pow₀ (Nat.one_le_cast.mpr hm)
-      have hdiv : (1 - s) / (m : ℝ) ^ 2 ≤ 1 - s :=
-        div_le_self (by linarith) hm1
-      linarith
-    match m, V, hm with
-    | 0, _, hm => exact absurd hm (by omega)
-    | 1, V, _ =>
-        change qipUnitaryValue (padOneToThreeVerifier V) ≤ _
-        rw [padOneToThreeVerifier_value]
-        exact hV.trans hs_le_bound
-    | 2, V, _ =>
-        change qipUnitaryValue (padTwoToThreeVerifier V) ≤ _
-        rw [padTwoToThreeVerifier_value]
-        exact hV.trans hs_le_bound
-    | 3, V, _ =>
-        exact hV.trans hs_le_bound
-    | n + 4, V, _ =>
-        have hiter := compressFuel_soundness (n + 4) V (by omega) le_rfl hV
-        have h4le : ((4 ^ halvingDepth (n + 4) : ℕ) : ℝ) ≤ ((n + 4 : ℕ) : ℝ) ^ 2 := by
-          exact_mod_cast four_pow_halvingDepth_le_sq (m := n + 4) (by omega)
-        have h4pos : (0 : ℝ) < (4 ^ halvingDepth (n + 4) : ℝ) := by positivity
-        have hdiv :
-            (1 - s) / ((n + 4 : ℕ) : ℝ) ^ 2 ≤ (1 - s) / (4 ^ halvingDepth (n + 4) : ℝ) := by
-          refine div_le_div_of_nonneg_left (by linarith) h4pos ?_
-          simpa using h4le
-        refine hiter.trans ?_
-        linarith
+  · have hiter := compressFuel_soundness m V hm le_rfl hV
+    have h4le : ((4 ^ halvingDepth m : ℕ) : ℝ) ≤ (m : ℝ) ^ 2 := by
+      exact_mod_cast four_pow_halvingDepth_le_sq hm
+    have h4pos : (0 : ℝ) < (4 ^ halvingDepth m : ℝ) := by positivity
+    have hdiv : (1 - s) / (m : ℝ) ^ 2 ≤ (1 - s) / (4 ^ halvingDepth m : ℝ) := by
+      refine div_le_div_of_nonneg_left (by linarith) h4pos ?_
+      simpa using h4le
+    exact hiter.trans (by linarith)
   · have hdiv_nonpos : (1 - s) / (m : ℝ) ^ 2 ≤ 0 :=
       div_nonpos_of_nonpos_of_nonneg (by linarith) hm_pos.le
     exact (qipUnitaryValue_le_one _).trans (by linarith)
@@ -3155,8 +2950,8 @@ theorem kitaevWatrous_m_to_three {m : ℕ} {VReg MReg : Type u}
     (qipUnitaryValue V = 1 → qipUnitaryValue (compressToThreeVerifier V hm) = 1) ∧
     (∀ {s : ℝ}, qipUnitaryValue V ≤ s →
       qipUnitaryValue (compressToThreeVerifier V hm) ≤ 1 - (1 - s) / (m : ℝ) ^ 2) :=
-  ⟨kitaevWatrous_m_to_three_completeness V hm,
-   kitaevWatrous_m_to_three_value_eq_one V hm,
+  ⟨compressFuel_completeness_one m V hm le_rfl,
+   compressFuel_value_eq_one m V hm le_rfl,
    fun hV => kitaevWatrous_m_to_three_soundness V hm hV⟩
 
 end GeneralParallelization
