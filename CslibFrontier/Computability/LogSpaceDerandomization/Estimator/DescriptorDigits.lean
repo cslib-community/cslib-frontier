@@ -50,6 +50,11 @@ structure DescriptorRead (m : ℕ) where
   /-- Read a vector digit at the cursor in the unit interval. -/
   vector : VecCallData → ℕ → ℕ → Dig
 
+/-- Read the digit of a typed lower call at the supplied cursor and place. -/
+def DescriptorRead.digitAt {m : ℕ} (read : DescriptorRead m)
+    (call : RowCallData m ⊕ VecCallData) (x t : ℕ) : Dig :=
+  call.elim (fun row => read.row row x t) fun vector => read.vector vector x t
+
 /-- Earlier answers agree with the represented rows and vectors at budgets at least
 the group slack below the current budget. -/
 structure DescriptorRead.Agrees {P N : ℕ} [Fact P.Prime]
@@ -111,8 +116,7 @@ theorem Desc.copyPortDigit_runsTo {α S : Type} {enc : α ↪ List Bool}
       (∀ child, move.1 = true → first = some child → child.clock + d ≤ M →
         ∀ z q, proc.Saves args z q → oracle q s = ScheduledNode.answer root t 0
           (fun input k state =>
-            (CopyWeightedInput.readDigit (read.row child move.2)
-              (fun l => read.vector (child.sourceDetectorCall l) move.2) input k, state))
+            (read.digitAt (input.lowerCall child) move.2 k, state))
           (ctx.resolveTagged q) s) →
       proc.raw.RunsTo args oracle (proc.start args, none) s
         (D.portDigits F a c p τ N M d P σ x read t, s) := by
@@ -126,7 +130,13 @@ theorem Desc.copyPortDigit_runsTo {α S : Type} {enc : α ↪ List Bool}
       obtain ⟨entered, present⟩ := Bool.and_eq_true_iff.mp enabled
       obtain ⟨child, hchild⟩ := Option.isSome_iff_exists.mp present
       have lower := D.firstRowCall_budget_add_slack_le p τ concreteParams.k N M d P σ hchild
-      simpa only [value, detector, hchild, Option.elim_some] using
+      have leaf (input : CopyWeightedInput) (k : ℕ) :
+          read.digitAt (input.lowerCall child) move.2 k =
+            CopyWeightedInput.readDigit (read.row child move.2)
+              (fun l => read.vector (child.sourceDetectorCall l) move.2) input k := by
+        exact input.readDigit_lowerCall child (fun r => read.row r move.2)
+          (fun v => read.vector v move.2) k
+      simpa only [value, detector, hchild, Option.elim_some, leaf] using
         agree child entered hchild lower)
   have digit : D.portDigits F a c p τ N M d P σ x read t =
       if args.1 then copyWeightedDigits (decide (i = 0)) concreteParams.k value detector t
@@ -141,6 +151,67 @@ theorem Desc.copyPortDigit_runsTo {α S : Type} {enc : α ↪ List Bool}
         (fun l => read.vector (child.sourceDetectorCall l) move.2)) else fun _ => zeroDig) t = _
     cases move.1 <;> cases hf : first <;> simp [hf, value, detector]
   exact digit.symm ▸ ran
+
+/-- Interpret the copy digit controller on the shared cursor and its other registers.
+The controller enters the parent only after the descriptor has selected a child row. -/
+def copyPortParentOracle {m : ℕ} {S : Type} (P : ℕ) (i : Fin (m + 1))
+    (child : Option (RowCallData m))
+    (read : RowCallData m → (ℕ × S) → Dig × (ℕ × S)) :
+    CopyParentRead.Request → (ℕ × S) → CopyParentRead.Answer Dig × (ℕ × S) :=
+  CopyParentRead.oracle
+    (fun s => child.elim (false, s) fun _ =>
+      let move := copyEnter m i s.1
+      (move.1, move.2, s.2))
+    (fun s => child.elim (zeroDig, s) fun r => read r s)
+    (fun s => ((copyComplete m P i s.1).2, s.2))
+
+open Turing.MultiTapeTM in
+/-- A copy descriptor enters the parent, reads its weighted digit, and restores
+the original cursor and other registers. The lower read obligation holds only at
+the selected parent, for the child row whose clock pays the group slack. -/
+theorem Desc.copyPortParentRead_runsTo {α S : Type} {enc : α ↪ List Bool}
+    (D : Desc concreteParams.m) (F : PairedTimeLayerFamily enc) (a : α) (c : ℕ)
+    (p : EstimatorParams) (τ : RowTaskData concreteParams.m) (N M d P : ℕ) (σ : EnvData 3)
+    {i j : Fin (concreteParams.m + 1)} (hk : D.kind = .copy i j) (x : ℕ) (hx : x < P)
+    (digit : DescriptorRead concreteParams.m) (t : ℕ) (s : S)
+    (read : RowCallData concreteParams.m → (ℕ × S) → Dig × (ℕ × S)) :
+    let first := D.firstRowCall p τ concreteParams.k N M d P σ
+    let proc := CopyParentRead.proc zeroDig
+    (∀ row parent, first = some row → row.clock + d ≤ M →
+      copyEnter concreteParams.m i x = (true, parent) →
+      read row (parent, s) = (copyWeightedDigits (decide (i = 0)) concreteParams.k
+        (digit.row row parent) (fun l => digit.vector (row.sourceDetectorCall l) parent) t,
+        parent, s)) →
+    proc.raw.RunsTo () (copyPortParentOracle P i first read) (proc.start (), none) (x, s)
+      (D.portDigits F a c p τ N M d P σ x digit t, x, s) := by
+  intro first proc agree
+  have ran := proc.runsTo_raw () (copyPortParentOracle P i first read) (x, s)
+  suffices result : (proc.script ()).run (copyPortParentOracle P i first read) (x, s) =
+      (D.portDigits F a c p τ N M d P σ x digit t, x, s) by
+    exact result ▸ ran
+  dsimp only [copyPortParentOracle, proc]
+  rw [CopyParentRead.run_proc, Desc.portDigits, hk]
+  change _ = ((if (copyEnter concreteParams.m i x).1 then
+    first.elim (fun _ => zeroDig) fun row =>
+      copyWeightedDigits (decide (i = 0)) concreteParams.k
+        (digit.row row (copyEnter concreteParams.m i x).2)
+        (fun l => digit.vector (row.sourceDetectorCall l) (copyEnter concreteParams.m i x).2)
+    else fun _ => zeroDig) t, x, s)
+  cases selected : first with
+  | none => cases (copyEnter concreteParams.m i x).1 <;> rfl
+  | some row =>
+    have lower := D.firstRowCall_budget_add_slack_le p τ concreteParams.k N M d P σ selected
+    rcases move : copyEnter concreteParams.m i x with ⟨entered, parent⟩
+    cases entered with
+    | false =>
+      have h := copyEnter_of_false (m := concreteParams.m) (j := i) (v := x) (by rw [move])
+      have same : parent = x := congrArg Prod.snd (move.symm.trans h)
+      subst parent
+      rfl
+    | true =>
+      have restore := (copyEnter_eq_true_iff_copyComplete hx).mp move
+      simp only [Option.elim_some, ↓reduceIte]
+      rw [agree row parent selected lower move, restore]
 
 /-- The exact descriptor's operand is read directly from the base port. -/
 theorem Desc.portDigits_of_exact {α : Type} {enc : α ↪ List Bool}

@@ -21636,6 +21636,146 @@ theorem Parameters.singlePortOperand_inSpace (p : EstimatorParams) (m K rounds l
     cases flag <;> cases hc : i.singlePortCall p rounds N <;>
       simp [Parameters.singlePortOperand, hlegal, hop, hc]
 
+private theorem valuePlace_replay {i : Parameters m K} {origin : Call} {place : ℕ}
+    (horigin : i.call = some origin) (decoded : operand i = some (true, place)) :
+    ∃ offset, i.current.digitReplay = some (.inr offset) ∧
+      replayValuePlace origin.place offset = some place := by
+  rcases route : i.current with (req | (_ | offset)) | req
+  all_goals simp only [operand, route, Route.operandOffset, Parameters.selected, horigin,
+    Option.getD_some] at decoded
+  all_goals try cases decoded
+  refine ⟨offset, by simp only [Route.digitReplay, Option.map_some], ?_⟩
+  simp [replayValuePlace, decoded]
+
+/-- Registers reconstructed for a copy's value read. Only the descriptor's address and
+digit displacement need to be named in the waiting contribution. -/
+structure CopyValueRead (m : ℕ) where
+  /-- Symbol through which the source cursor enters its parent. -/
+  symbol : Fin (m + 1)
+  /-- Earlier row and port supplying the value and source detector contexts. -/
+  child : RowCallData m
+  /-- Absolute digit place reconstructed from the operand and its owner. -/
+  place : ℕ
+
+/-- Frame the finite source symbol and earlier row call before the binary digit place. -/
+enc_structure encCopyValueRead (m : ℕ) : CopyValueRead m where
+  symbol : (encFinite (Fin (m + 1))), child : (encRowCallData (m := m)), place : encNat
+
+/-- Resolve an owned copy value operand to its source symbol and earlier row.
+Malformed, coefficient, and unrelated descriptor requests produce no copy read. -/
+noncomputable def Parameters.copyValueRead (p : EstimatorParams) (rounds l N rate : ℕ)
+    (i : Parameters m K) : Option (CopyValueRead m) :=
+  if legalOperand l N rate i then
+    match operand i with
+    | some (true, place) => do
+      let row := i.row
+      let D := Desc.ofNat m N row.slack i.selected.descriptor
+      let source ← (DescKind.copySymbol false) D.kind
+      let child ← D.firstRowCall {p with roof := i.context.roof} row.task rounds N
+        row.query.budget row.slack i.context.modulus row.environment
+      pure ⟨source, child, place⟩
+    | _ => none
+  else none
+
+/-- Decode the copy read from the waiting contribution in the common register budget. -/
+theorem Parameters.copyValueRead_inSpace (p : EstimatorParams) (m K rounds l N rate : ℕ) :
+    ComputableInSpace (Parameters.copyValueRead (m := m) (K := K) p rounds l N rate)
+      (encParameters m K) (encOption (encCopyValueRead m))
+      fun i => (encParameters m K i).length := by
+  let out := encOption (encCopyValueRead m)
+  have hr := budget_parameterRow m K
+  have hq := encRow_query_budget hr
+  have hd := budget_comp_linear KeptVisitInput.slack_space hq
+  have hctx := Parameters.context_inSpace m K
+  have hdescriptor := encCall_descriptor_budget (budget_parameterSelected m K)
+  have hD := budget_descOfNat m (budget_const N) hd hdescriptor
+  have hsymbol := budget_finite (encC := encOption (encFinite (Fin (m + 1))))
+    (DescKind.copySymbol false) (encDesc_kind_budget hD)
+  have hchild := budget_firstRowCall p rounds N hD (encRow_task_budget hr)
+    (budget_unaryToNat (encKeptVisitInput_budget_budget hq)) hd
+    (rowContribution_slack hr) (encContext_modulus_budget hctx)
+    (encRow_environment_budget hr) (encContext_roof_budget hctx)
+  let request := budget_optionGetD (false, 0) (operand_inSpace m K)
+  let ready := budget_boolAnd
+    (budget_boolAnd (legalOperand_inSpace m l K N rate) request.fst')
+    (budget_boolAnd (budget_optionIsSome hsymbol) (budget_optionIsSome hchild))
+  let pick := encCopyValueRead_mk_budget m (budget_optionGetD 0 hsymbol)
+    (budget_optionGetD (emptyRowCall m) hchild) request.snd'
+  refine (budget_ite ready (budget_optionSome pick)
+    (budget_const (encB := out) none)).of_enc_eq ?_
+  intro i
+  apply congrArg out
+  cases hGuard : legalOperand l N rate i with
+  | false => simp [Parameters.copyValueRead, hGuard]
+  | true =>
+    cases hread : operand i with
+    | none => simp [Parameters.copyValueRead, hGuard, hread]
+    | some bt =>
+      rcases bt with ⟨flag, place⟩
+      cases flag with
+      | false => simp [Parameters.copyValueRead, hGuard, hread]
+      | true =>
+        let D := Desc.ofNat m N i.row.slack i.selected.descriptor
+        cases hsymbol : DescKind.copySymbol false D.kind <;>
+          cases hchild : D.firstRowCall {p with roof := i.context.roof} i.row.task rounds N
+            i.row.query.budget i.row.slack i.context.modulus i.row.environment <;>
+          dsimp only [D, Row.slack] at hsymbol hchild
+        all_goals
+          simp [Parameters.copyValueRead, hGuard, hread, Row.slack, KeptVisitInput.slack,
+            hsymbol, hchild]
+
+/-- Every selected copy read has the original descriptor's source symbol and a child
+clock at least one group slack below the parent. Its place is the requested value place. -/
+theorem Parameters.copyValueRead_spec (p : EstimatorParams) (rounds l N rate : ℕ)
+    {i : Parameters m K} {q : CopyValueRead m}
+    (h : i.copyValueRead p rounds l N rate = some q) :
+    ∃ (row : Row m) (origin : Call) (offset : IndexedDigitOffset) (target : Fin (m + 1)),
+      i.context.row = some row ∧ i.call = some origin ∧
+      i.current.digitReplay = some (.inr offset) ∧
+      replayValuePlace origin.place offset = some q.place ∧
+      let D := Desc.ofNat m N row.slack origin.descriptor
+      D.kind = .copy q.symbol target ∧
+      D.firstRowCall {p with roof := i.context.roof} row.task rounds N
+        row.query.budget row.slack i.context.modulus row.environment = some q.child ∧
+      q.child.clock + row.slack ≤ row.query.budget := by
+  by_cases legal : legalOperand l N rate i
+  · have present : i.context.row.isSome ∧ i.call.isSome := by
+      unfold legalOperand at legal
+      cases hop : operand i with
+      | none => simp [hop] at legal
+      | some bt =>
+        simp only [hop, Option.any_some, Bool.and_eq_true] at legal
+        exact legal.1.1
+    obtain ⟨row, hrow⟩ := Option.isSome_iff_exists.mp present.1
+    obtain ⟨origin, horigin⟩ := Option.isSome_iff_exists.mp present.2
+    have rowEq : i.row = row := by simp [Parameters.row, hrow]
+    have ownerEq : i.selected = origin := by simp [Parameters.selected, horigin]
+    let D := Desc.ofNat m N row.slack origin.descriptor
+    rw [Parameters.copyValueRead, ite_eq_left legal] at h
+    cases hoperand : operand i with
+    | none => simp [hoperand] at h
+    | some value =>
+      rcases value with ⟨flag, place⟩
+      cases flag with
+      | false => simp [hoperand] at h
+      | true =>
+        simp only [hoperand, rowEq, ownerEq] at h
+        change ((DescKind.copySymbol false D.kind).bind fun source =>
+          (D.firstRowCall {p with roof := i.context.roof} row.task rounds N
+            row.query.budget row.slack i.context.modulus row.environment).bind
+            fun child => some ⟨source, child, place⟩) = some q at h
+        obtain ⟨source, hsource, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨child, hchild, eq⟩ := Option.bind_eq_some_iff.mp h
+        obtain rfl := Option.some.inj eq
+        obtain ⟨offset, tag, digit⟩ := valuePlace_replay horigin hoperand
+        obtain ⟨target, kind⟩ : ∃ target, D.kind = .copy source target := by
+          cases hk : D.kind <;> simp only [DescKind.copySymbol, hk, Bool.false_eq_true,
+            ↓reduceIte, reduceCtorEq, Option.some.injEq] at hsource
+          exact ⟨_, by rw [← hsource]⟩
+        exact ⟨row, origin, offset, target, hrow, horigin, tag, digit, kind, hchild,
+          D.firstRowCall_budget_add_slack_le _ _ rounds N _ _ _ _ hchild⟩
+  · simp [Parameters.copyValueRead, legal] at h
+
 /-- A resolved operand enters the very row specified by the descriptor's single-port value.
 The compact scope keeps the common field and roof. The lower clock leaves at least the
 producing group's slack for the suspended frames. -/
@@ -22256,15 +22396,8 @@ theorem Parameters.singlePortOperand_spec (p : EstimatorParams) (rounds l N rate
   obtain ⟨r, child, hr, hc, hclock, hport, present, decoded, hp, installed⟩ :=
     Parameters.singlePortOperand_scope p rounds l N rate h
   obtain ⟨origin, horigin⟩ := Option.isSome_iff_exists.mp present
-  have read : ∃ offset, i.current.digitReplay = some (.inr offset) ∧
-      replayValuePlace origin.place offset = some q.place := by
-    rcases route : i.current with (req | (_ | offset)) | req
-    all_goals simp only [operand, route, Route.operandOffset, Parameters.selected, horigin,
-      Option.getD_some] at decoded
-    all_goals try cases decoded
-    refine ⟨offset, by simp only [Route.digitReplay, Option.map_some], ?_⟩
-    simp [replayValuePlace, decoded]
-  refine ⟨r, child, origin, hr, horigin, hc, hport, installed, read, ?_⟩
+  refine ⟨r, child, origin, hr, horigin, hc, hport, installed,
+    valuePlace_replay horigin decoded, ?_⟩
   have hq : i.context.query = some r.query := congrArg (Option.map Row.query) hr
   obtain ⟨base, hb, hbudget, hgroup⟩ := i.forward.query_base hq
   have hg := hvalid base (Option.mem_def.mpr hb)

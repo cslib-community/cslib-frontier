@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Dete
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorCallSpace
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyNumExpr
 public import CslibFrontier.Computability.StreamArithmetic.NumSchedule
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcGuard
 
@@ -112,11 +113,53 @@ private theorem copyWeightedExpr_noReciprocal (primary : Bool) (rounds : ℕ) :
     exact exprκ_noReciprocal 0 _ (maxFree rounds)
   · exact ⟨trivial, trivial⟩
 
+/-- The selected earlier row supplies the copied value. The other leaves read
+the source detector at the same parent and in the same child environment. -/
+def CopyWeightedInput.lowerCall {m : ℕ} (child : RowCallData m) :
+    CopyWeightedInput → RowCallData m ⊕ VecCallData
+  | .value => .inl child
+  | .detector i => .inr (child.sourceDetectorCall i)
+
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace in
+/-- Route a selected arithmetic leaf to an earlier row port or source detector.
+An internal arithmetic node is still handled by the numeric schedule. -/
+theorem budget_copyWeightedLeafCall {m : ℕ} {α : Type} {enc : α ↪ List Bool} {V : α → ℕ}
+    (primary : Bool) (rounds : ℕ) {child : α → RowCallData m}
+    {node : α → (copyWeightedExpr primary rounds).ScheduledNode}
+    (hchild : ComputableInSpace child enc encRowCallData V)
+    (hnode : ComputableInSpace node enc
+      (encFinite (copyWeightedExpr primary rounds).ScheduledNode) V) :
+    ComputableInSpace (fun x => (node x).val.leaf?.map (CopyWeightedInput.lowerCall (child x)))
+      enc (encOption (encSum (encRowCallData (m := m)) encVecCallData)) V := by
+  let e := copyWeightedExpr primary rounds
+  have branch (n : e.ScheduledNode) : ComputableInSpace
+      (fun x => n.val.leaf?.map (CopyWeightedInput.lowerCall (child x)))
+      enc (encOption (encSum (encRowCallData (m := m)) encVecCallData)) V := by
+    cases h : n.val.leaf? with
+    | none => exact budget_const none
+    | some input =>
+      cases input with
+      | value => exact budget_optionSome (budget_sumInl hchild)
+      | detector i =>
+        exact budget_optionSome (budget_sumInr (RowCallData.budget_sourceDetectorCall hchild
+          (budget_const i)))
+  exact finite_cases (tagEncoding := encFinite e.ScheduledNode) hnode branch
+
 /-- Interpret the value and indexed detector leaves of the copy expression. -/
 def CopyWeightedInput.readDigit (value : ℕ → Dig) (detector : ℕ → ℕ → Dig) :
     CopyWeightedInput → ℕ → Dig
   | .value => value
   | .detector i => detector i
+
+/-- The typed row and vector calls supply the original copy expression's leaf digit. -/
+theorem CopyWeightedInput.readDigit_lowerCall {m : ℕ} (input : CopyWeightedInput)
+    (child : RowCallData m) (row : RowCallData m → ℕ → Dig)
+    (vector : VecCallData → ℕ → Dig)
+    (t : ℕ) :
+    (input.lowerCall child).elim (fun r => row r t) (fun v => vector v t) =
+      CopyWeightedInput.readDigit (row child) (fun l => vector (child.sourceDetectorCall l))
+        input t := by
+  cases input <;> rfl
 
 /-- Multiply an earlier value by the copy weight, preserving the value's output unit. -/
 noncomputable def copyWeightedDigits (primary : Bool) (rounds : ℕ) (value : ℕ → Dig)

@@ -10,6 +10,7 @@ import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ColumnMulti
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CandidateScan
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CopyParentRead
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CopyPortDigit
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorDigits
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorIncrementProc
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorTerminalProc
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorTermProc
@@ -3414,3 +3415,19 @@ example :
   dsimp only
   exact copyWeightedRootProc_runsTo false false concreteParams.k 2 1 (by decide)
     (fun _ => toDig 1) (fun _ _ => toDig 1) 5 _ (by simp)
+
+open Cslib.SignedDigitStream Turing.MultiTapeTM in
+-- A copy reads at the source parent and restores both registers. A wrong source
+-- symbol or a missing selected row returns zero before moving.
+example :
+    let row : RowCallData 3 := ⟨copyActionTask, 1, env, 0⟩
+    let read (_ : RowCallData 3) (s : ℕ × ℕ) :=
+      if s.1 = 1 then (toDig 1, s) else (toDig 1, s.1, s.2 + 1)
+    let proc := CopyParentRead.proc zeroDig
+    let run (selected : Option (RowCallData 3)) (x : ℕ) :=
+      (proc.script ()).run (copyPortParentOracle 11 (1 : Fin 4) selected read) (x, 7)
+    run (some row) 5 = (toDig 1, 5, 7) ∧ run (some row) 6 = (zeroDig, 6, 7) ∧
+      run none 5 = (zeroDig, 5, 7) := by
+  dsimp only [copyPortParentOracle]
+  simp only [CopyParentRead.run_proc]
+  decide
