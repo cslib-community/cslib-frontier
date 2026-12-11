@@ -10,9 +10,8 @@ module
 public import CslibFrontier.MachineLearning.StatisticalQuery.Basic
 import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Languages.Probabilistic.QueriesWith
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.InnerProductSpace.PiL2
 
 /-!
 # Lower bounds for statistical query learning
@@ -90,18 +89,17 @@ private noncomputable def emb (D : PMF X) (u : X → ℝ) : EuclideanSpace ℝ X
   WithLp.toLp 2 fun x => Real.sqrt (D x).toReal * u x
 
 private theorem inner_emb (D : PMF X) (u v : X → ℝ) :
-    ⟪emb D u, emb D v⟫ = ∑ x, (D x).toReal * (u x * v x) := by
-  simp only [emb, PiLp.inner_apply, RCLike.inner_apply, conj_trivial]
+    ⟪emb D u, emb D v⟫ = Cslib.Probability.PMF.inner D u v := by
+  simp only [emb, Cslib.Probability.PMF.inner, PiLp.inner_apply, RCLike.inner_apply, conj_trivial]
   refine sum_congr rfl fun x _ => ?_
   linear_combination (u x * v x) * Real.mul_self_sqrt (ENNReal.toReal_nonneg (a := D x))
 
 private theorem norm_emb_le (D : PMF X) (u : X → ℝ) (hu : ∀ x, |u x| ≤ 1) : ‖emb D u‖ ≤ 1 := by
   have hsq : ‖emb D u‖ ^ 2 ≤ 1 := by
-    rw [← real_inner_self_eq_norm_sq, inner_emb]
-    calc ∑ x, (D x).toReal * (u x * u x) ≤ ∑ x, (D x).toReal * 1 :=
-          sum_le_sum fun x _ => mul_le_mul_of_nonneg_left
-            (by nlinarith [abs_le.1 (hu x), abs_nonneg (u x), sq_abs (u x)]) ENNReal.toReal_nonneg
-      _ = 1 := by simp only [mul_one, Cslib.Probability.PMF.sum_toReal]
+    rw [← real_inner_self_eq_norm_sq, inner_emb, Cslib.Probability.PMF.inner_self_eq_expect_sq,
+      Cslib.Probability.PMF.expect]
+    exact Cslib.Probability.PMF.sum_toReal_mul_le_of_support D fun x _ => by
+      simpa only [sq_abs] using pow_le_one₀ (n := 2) (abs_nonneg _) (hu x)
   nlinarith [norm_nonneg (emb D u)]
 
 private theorem norm_emb_signVal_le (D : PMF X) (f : X → Bool) :

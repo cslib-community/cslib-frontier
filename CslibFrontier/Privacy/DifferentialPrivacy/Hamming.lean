@@ -86,15 +86,18 @@ theorem hammingAdjacent_update [DecidableEq ι] (x : ι → X) (i : ι) (a : X) 
   · exact hk (Function.update_of_ne (Ne.symm hne) _ _).symm
   · exact hj (Function.update_of_ne hji _ _).symm
 
+/-- Two Hamming-adjacent datasets agree on every coordinate other than one where they differ. -/
+theorem HammingAdjacent.eq_of_ne {x y : ι → X} (h : HammingAdjacent x y) {i j : ι}
+    (hi : x i ≠ y i) (hji : j ≠ i) : x j = y j :=
+  by_contra fun hj => hji (h hj hi)
+
 /-- A Hamming-adjacent dataset is obtained by changing any row in which it differs. -/
 theorem HammingAdjacent.eq_update [DecidableEq ι] {x y : ι → X} (h : HammingAdjacent x y)
     {i : ι} (hi : x i ≠ y i) : y = Function.update x i (y i) := by
   funext j
   rcases eq_or_ne j i with rfl | hji
   · simp
-  · rw [Function.update_of_ne hji]
-    by_contra hj
-    exact hji (h (Ne.symm hj) hi)
+  · rw [Function.update_of_ne hji, (h.eq_of_ne hi hji).symm]
 
 /-- A pair at Hamming distance at most `k + 1` passes through a dataset at distance at most `k`
 from the first and adjacent to the second. -/
@@ -179,7 +182,7 @@ theorem DifferentiallyPrivate.pi {ι X Y : Type*} [Fintype ι] [Finite Y]
     exact le_mul_of_one_le_left zero_le (ENNReal.one_le_ofReal.mpr (Real.one_le_exp hε))
   obtain ⟨i, hi⟩ := Function.ne_iff.mp hxy'
   have hrest : ∀ j ∈ Finset.univ.erase i, M j (x j) (r j) = M j (y j) (r j) := fun j hj => by
-    rw [Classical.not_not.mp fun hne => Finset.ne_of_mem_erase hj (hxy hne hi)]
+    rw [hxy.eq_of_ne hi (Finset.ne_of_mem_erase hj)]
   rw [← Finset.mul_prod_erase _ _ (Finset.mem_univ i),
     ← Finset.mul_prod_erase _ _ (Finset.mem_univ i), Finset.prod_congr rfl hrest, ← mul_assoc]
   gcongr

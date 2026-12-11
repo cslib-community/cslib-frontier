@@ -11,8 +11,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.SignApproximation
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.MachineLearning.StatisticalQuery.Basic
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
-import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.SuppCases
 
@@ -63,7 +61,7 @@ order and returns the answers as a function of the index.
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.MachineLearning.StatisticalQuery
 
@@ -122,7 +120,7 @@ noncomputable def charQuery (S : Finset ι) : Query (ι → Bool) where
   abs_le_one' x y := by rw [abs_mul, abs_signVal, abs_chi, one_mul]
 
 @[simp] theorem charQuery_apply (S : Finset ι) (x : ι → Bool) (y : Bool) :
-    charQuery S x y = signVal y * chi ℝ S x :=
+    charQuery S x y = signVal y * chi ℝ S x := by
   rfl
 
 variable [Fintype ι] [DecidableEq ι]

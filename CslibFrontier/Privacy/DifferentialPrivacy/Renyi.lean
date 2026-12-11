@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Privacy.DifferentialPrivacy.Composition
 public import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
-public import CslibFrontier.Privacy.DifferentialPrivacy.PrivacyLoss
+public import CslibFrontier.Probability.Renyi
+public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Hyperbolic
+import CslibFrontier.Privacy.DifferentialPrivacy.PrivacyLoss
 
 /-!
 # Rényi differential privacy
@@ -166,8 +168,7 @@ theorem adaptiveComposition {M : List R → D → PMF R} {ε : ℕ → ℝ}
       (fun x _ => length_of_mem_support_adaptiveComposition M k x)
       (fun history hl => hl ▸ h history (hl.symm ▸ k.lt_succ_self))).map
       (fun p => p.2 :: p.1) using 2 with x
-    simp [Privacy.adaptiveComposition_succ, monad_bind_eq_bind, monad_pure_eq_pure,
-      PMF.map_bind, PMF.pure_map]
+    exact Privacy.adaptiveComposition_succ_eq_map M k x
 
 /-- Products of local randomizers under `HammingAdjacent`: if `1 < α`, `0 ≤ ε`, and each coordinate
 randomizer `M i` is `(α, ε)`-RDP against arbitrary changes of its own input, their independent
@@ -187,7 +188,7 @@ theorem pi {ι X Y : Type*} [Fintype ι] [Finite Y] {M : ι → X → PMF Y} {α
     funext j
     rcases eq_or_ne j i with rfl | hji
     · simp
-    · rw [Function.update_of_ne hji, Classical.not_not.mp fun hne => hji (hxy hne hi)]
+    · rw [Function.update_of_ne hji, hxy.eq_of_ne hi hji]
   have hR := Probability.PMF.pi_bind_update (Function.update (fun j => M j (x j)) i (M i (y i))) i
   simp only [Function.update_self, Function.update_idem] at hR
   dsimp only

@@ -7,13 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Privacy.DifferentialPrivacy.Basic
 public import CslibFrontier.Probability.Renyi
-public import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
-public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
+public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Hyperbolic
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 
 /-!
 # Privacy-loss bounds on Rényi moments and Rényi divergence
@@ -91,6 +88,49 @@ private theorem mul_div_rpow_add_le {E t P Q : ℝ} (hE : 1 < E) (ht : 0 ≤ t) 
         field_simp
         ring
 
+/-- Difference of the chord coefficients equals `cosh (ε t) + tanh (ε / 2) · sinh (ε t)`. -/
+private theorem chord_sub_eq_cosh_add_tanh_sinh {ε t : ℝ} (hε : 0 < ε) :
+    let E := Real.exp ε
+    (E * E ^ t - (E * E ^ t)⁻¹) / (E - E⁻¹) - (E ^ t - (E ^ t)⁻¹) / (E - E⁻¹) =
+      Real.cosh (ε * t) + Real.tanh (ε / 2) * Real.sinh (ε * t) := by
+  intro E
+  have hE : 1 < E := Real.one_lt_exp_iff.mpr hε
+  have hD : 0 < E - E⁻¹ := sub_pos.mpr ((inv_lt_one_of_one_lt₀ hE).trans hE)
+  have hE1 : E + 1 ≠ 0 := by positivity
+  rw [Real.tanh_half_eq_exp_sub_one_div, Real.cosh_eq, Real.sinh_eq, Real.exp_neg, Real.exp_mul,
+    ← sub_div, div_eq_iff hD.ne']
+  field_simp
+  ring
+
+/-- `ℝ≥0∞` pointwise lift of the chord bound for likelihood ratios in `[e^{-ε}, e^ε]`. -/
+private theorem mul_div_rpow_add_le_ennreal {ε t : ℝ} (hε : 0 < ε) (ht : 0 ≤ t) {p q : ℝ≥0∞}
+    (hpq : p ≤ ENNReal.ofReal (Real.exp ε) * q) (hqp : q ≤ ENNReal.ofReal (Real.exp ε) * p)
+    (hq : q ≠ ⊤) :
+    let E := Real.exp ε
+    p * (p / q) ^ t + ENNReal.ofReal ((E ^ t - (E ^ t)⁻¹) / (E - E⁻¹)) * q ≤
+      ENNReal.ofReal ((E * E ^ t - (E * E ^ t)⁻¹) / (E - E⁻¹)) * p := by
+  intro E
+  rcases eq_or_ne q 0 with rfl | hq0
+  · have hp0 : p = 0 := by simpa using hpq
+    simp [hp0]
+  have hp0 : p ≠ 0 := fun hp0 => hq0 (by simpa [hp0] using hqp)
+  have hp : p ≠ ⊤ := ne_top_of_le_ne_top (ENNReal.mul_ne_top ENNReal.ofReal_ne_top hq) hpq
+  have hE : 1 < E := Real.one_lt_exp_iff.mpr hε
+  have hD : 0 < E - E⁻¹ := sub_pos.mpr ((inv_lt_one_of_one_lt₀ hE).trans hE)
+  have hF1 : 1 ≤ E ^ t := Real.one_le_rpow hE.le ht
+  have hEF1 : 1 ≤ E * E ^ t := one_le_mul_of_one_le_of_one_le hE.le hF1
+  have hY : 0 ≤ (E ^ t - (E ^ t)⁻¹) / (E - E⁻¹) :=
+    div_nonneg (sub_nonneg.mpr ((inv_le_one_of_one_le₀ hF1).trans hF1)) hD.le
+  have hA : 0 ≤ (E * E ^ t - (E * E ^ t)⁻¹) / (E - E⁻¹) :=
+    div_nonneg (sub_nonneg.mpr ((inv_le_one_of_one_le₀ hEF1).trans hEF1)) hD.le
+  have hP : 0 < p.toReal := by ennreal_to_real using pos_iff_ne_zero.mpr hp0
+  have hQ : 0 < q.toReal := by ennreal_to_real using pos_iff_ne_zero.mpr hq0
+  have hPQ : p.toReal ≤ E * q.toReal := by ennreal_to_real using hpq
+  have hQP : q.toReal ≤ E * p.toReal := by ennreal_to_real using hqp
+  have hdiv : (p / q) ^ t ≠ ⊤ := ENNReal.rpow_ne_top_of_nonneg ht (ENNReal.div_ne_top hp hq0)
+  have hreal := mul_div_rpow_add_le hE ht hP hQ hPQ hQP
+  ennreal_to_real using hreal
+
 end Chord
 
 section SingleRound
@@ -108,13 +148,10 @@ theorem renyiMoment_le_of_le_mul {p q : R → ℝ≥0∞} {ε α : ℝ} (hε : 0
       Real.tanh (ε / 2) * Real.sinh (ε * (α - 1))) * ∑' r, p r := by
   set t : ℝ := α - 1
   have ht : 0 ≤ t := sub_nonneg.mpr hα
-  rw [Real.tanh_half_eq_exp_sub_one_div]
   have hq : ∀ r, q r ≠ ⊤ := ne_top_of_tsum_ne_top hfin
-  have hp : ∀ r, p r ≠ ⊤ := fun r => ne_top_of_le_ne_top
-    (ENNReal.mul_ne_top ENNReal.ofReal_ne_top (hq r)) (hpq r)
   rcases hε.eq_or_lt with rfl | hε
-  · have heq : ∀ r, p r = q r := fun r => le_antisymm
-      (by simpa using hpq r) (by simpa using hqp r)
+  · have heq : ∀ r, p r = q r := fun r =>
+      le_antisymm (by simpa using hpq r) (by simpa using hqp r)
     simp only [zero_mul, Real.cosh_zero, Real.sinh_zero, mul_zero, add_zero, ENNReal.ofReal_one,
       one_mul, Probability.renyiMoment]
     refine tsum_le_tsum fun r => ?_
@@ -124,37 +161,19 @@ theorem renyiMoment_le_of_le_mul {p q : R → ℝ≥0∞} {ε α : ℝ} (hε : 0
     · rw [ENNReal.div_self h0 (hq r), ENNReal.one_rpow, mul_one]
   set E := Real.exp ε
   have hE : 1 < E := Real.one_lt_exp_iff.mpr hε
-  have hEinv : E⁻¹ < E := (inv_lt_one_of_one_lt₀ hE).trans hE
-  have hD : 0 < E - E⁻¹ := sub_pos.mpr hEinv
-  set Y := (E ^ t - (E ^ t)⁻¹) / (E - E⁻¹) with hYdef
-  set A := (E * E ^ t - (E * E ^ t)⁻¹) / (E - E⁻¹) with hAdef
+  have hD : 0 < E - E⁻¹ := sub_pos.mpr ((inv_lt_one_of_one_lt₀ hE).trans hE)
+  set Y := (E ^ t - (E ^ t)⁻¹) / (E - E⁻¹)
+  set A := (E * E ^ t - (E * E ^ t)⁻¹) / (E - E⁻¹)
   have hF1 : 1 ≤ E ^ t := Real.one_le_rpow hE.le ht
-  have hEF1 : 1 ≤ E * E ^ t := one_le_mul_of_one_le_of_one_le hE.le hF1
   have hY : 0 ≤ Y := div_nonneg (sub_nonneg.mpr ((inv_le_one_of_one_le₀ hF1).trans hF1)) hD.le
-  have hA : 0 ≤ A := div_nonneg (sub_nonneg.mpr ((inv_le_one_of_one_le₀ hEF1).trans hEF1)) hD.le
-  have hpt : ∀ r, p r * (p r / q r) ^ t + ENNReal.ofReal Y * q r ≤ ENNReal.ofReal A * p r := by
-    intro r
-    rcases eq_or_ne (q r) 0 with hq0 | hq0
-    · have hp0 : p r = 0 := by simpa [hq0] using hpq r
-      simp [hp0, hq0]
-    have hp0 : p r ≠ 0 := fun hp0 => hq0 (by simpa [hp0] using hqp r)
-    have hP : 0 < (p r).toReal := by ennreal_to_real using pos_iff_ne_zero.mpr hp0
-    have hQ : 0 < (q r).toReal := by ennreal_to_real using pos_iff_ne_zero.mpr hq0
-    have hPQ : (p r).toReal ≤ E * (q r).toReal := by ennreal_to_real using hpq r
-    have hQP : (q r).toReal ≤ E * (p r).toReal := by ennreal_to_real using hqp r
-    have hdiv : (p r / q r) ^ t ≠ ⊤ :=
-      ENNReal.rpow_ne_top_of_nonneg ht (ENNReal.div_ne_top (hp r) hq0)
-    have hreal : (p r).toReal * ((p r).toReal / (q r).toReal) ^ t + Y * (q r).toReal ≤
-        A * (p r).toReal := by
-      simpa only [hYdef, hAdef] using mul_div_rpow_add_le hE ht hP hQ hPQ hQP
-    ennreal_to_real using hreal
   have hsum' : Probability.renyiMoment α p q + ENNReal.ofReal Y * ∑' r, p r ≤
       ENNReal.ofReal A * ∑' r, p r :=
     calc Probability.renyiMoment α p q + ENNReal.ofReal Y * ∑' r, p r
         ≤ Probability.renyiMoment α p q + ENNReal.ofReal Y * ∑' r, q r := by gcongr
       _ = ∑' r, (p r * (p r / q r) ^ t + ENNReal.ofReal Y * q r) := by
           rw [Probability.renyiMoment, ← ENNReal.tsum_mul_left, ← tsum_add]
-      _ ≤ ∑' r, ENNReal.ofReal A * p r := tsum_le_tsum hpt
+      _ ≤ ∑' r, ENNReal.ofReal A * p r :=
+          tsum_le_tsum fun r => mul_div_rpow_add_le_ennreal hε ht (hpq r) (hqp r) (hq r)
       _ = ENNReal.ofReal A * ∑' r, p r := ENNReal.tsum_mul_left
   have hfinp : ∑' r, p r ≠ ⊤ := ne_top_of_le_ne_top hfin hsum
   calc Probability.renyiMoment α p q
@@ -162,13 +181,7 @@ theorem renyiMoment_le_of_le_mul {p q : R → ℝ≥0∞} {ε α : ℝ} (hε : 0
         ENNReal.le_sub_of_add_le_right (ENNReal.mul_ne_top ENNReal.ofReal_ne_top hfinp) hsum'
     _ = ENNReal.ofReal (A - Y) * ∑' r, p r := by
         rw [ENNReal.ofReal_sub _ hY, ENNReal.sub_mul fun _ _ => hfinp]
-    _ = _ := by
-        congr 2
-        rw [hAdef, hYdef, Real.cosh_eq, Real.sinh_eq, Real.exp_neg, Real.exp_mul]
-        rw [← sub_div, div_eq_iff hD.ne']
-        have hE1 : E + 1 ≠ 0 := by positivity
-        field_simp
-        ring
+    _ = _ := by rw [chord_sub_eq_cosh_add_tanh_sinh hε]
 
 /-- The Rényi moment bound in exponential form: with `s = ε (α - 1)`,
 `renyiMoment α p q ≤ exp (tanh (ε / 2) · s + s² / 2) · ∑ p`. -/

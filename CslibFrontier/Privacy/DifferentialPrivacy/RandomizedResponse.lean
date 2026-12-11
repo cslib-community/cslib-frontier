@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
 public import CslibFrontier.Privacy.DifferentialPrivacy.Renyi
 public import CslibFrontier.Languages.Probabilistic.Vector
-public import CslibFrontier.Probability.PMF.Coin
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+public import Mathlib.Topology.UnitInterval
+import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SumRing
 
