@@ -177,22 +177,24 @@ theorem natAdd :
   of_inO ComputableInO.natAdd
 
 /-- **Dispatching on the element of a fixed list at a computed index**: if `F x` is computed in
-linear space for every `x`, and the index is computed in linear space, then so is
+linear space for every `x ∈ d :: l`, and the index is computed in linear space, then so is
 `F (l.getD (i a) d) a`. A finite case distinction, as on the instruction at the current label of
 a program. -/
 theorem dispatch {κ : Type*} (l : List κ) (d : κ) (F : κ → α → β)
-    (hF : ∀ x, ComputableInSpace (F x) encIn encB fun a => (encIn a).length) {i : α → ℕ}
+    (hF : ∀ x ∈ d :: l, ComputableInSpace (F x) encIn encB fun a => (encIn a).length) {i : α → ℕ}
     (hi : ComputableInSpace i encIn encNat fun a => (encIn a).length) :
     ComputableInSpace (fun a => F (l.getD (i a) d) a) encIn encB
       fun a => (encIn a).length := by
   induction l generalizing i with
-  | nil => simpa using hF d
+  | nil => simpa using hF d List.mem_cons_self
   | cons x l ih =>
     have hz : ComputableInSpace (fun a => decide (i a = 0)) encIn encBool
         fun a => (encIn a).length := budget_comp_lin natIsZero (.refl _) hi
     have hpred : ComputableInSpace (fun a => i a - 1) encIn encNat
         fun a => (encIn a).length := budget_comp_lin natPred linear_succ hi
-    refine (budget_ite hz (hF x) (ih hpred)).of_enc_eq fun a => ?_
+    refine (budget_ite hz (hF x (List.mem_cons_of_mem d List.mem_cons_self))
+      (ih (fun y hy => hF y (List.mem_cons.mpr ((List.mem_cons.mp hy).imp_right
+        (List.mem_cons_of_mem x)))) hpred)).of_enc_eq fun a => ?_
     rcases i a with _ | c <;> simp
 
 /-- A step of division: subtract the divisor from the remainder and count, while it fits. -/
@@ -428,7 +430,9 @@ theorem iterate_cons (a : ε) (l : List ε) (k : ℕ) :
   | zero => simp
   | succ k ih => rw [Function.iterate_succ_apply', ih, List.replicate_succ]; rfl
 
-/-- **A list of copies**, `List.replicate n a` from `(n, a)`; its work space is that of the list. -/
+/-- **A list of copies**, `List.replicate p.1 p.2` from `p : ℕ × ε`; its work space bound
+multiplies `p.1 + 1` by `(encProd encNat enc p).length + 1` (carrying the encoded-input factor
+`(encProd encNat enc p).length`, rather than just the length of the output list). -/
 theorem replicate [Inhabited ε] :
     ComputableInSpace (fun p : ℕ × ε => List.replicate p.1 p.2) (encProd encNat enc)
       (encList enc) fun p => 64 * ((p.1 + 1) * ((encProd encNat enc p).length + 1)) := by

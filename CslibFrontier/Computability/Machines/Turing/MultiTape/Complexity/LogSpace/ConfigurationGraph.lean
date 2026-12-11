@@ -18,8 +18,9 @@ for every radix `B`: each vertex packs, below `B`, an input position, control ta
 and two ternary stacks plus a head per work tape. The original input word is omitted. When every
 reachable view fits the radix, the graph is exact; a machine using logarithmic work space fits the
 radix `(n+2)^D` for a fixed `D`, so its graph has polynomially many natural-number vertices. A
-vertex *overflows* when one of its steps leaves the radix; a graph in which no reachable vertex
-overflows already represents every reachable view, whatever the space of the machine.
+vertex *overflows* when one of its steps leaves the radix; once the initial view fits the radix,
+a graph in which no reachable vertex overflows already represents every reachable view, whatever
+the space of the machine.
 
 The local edge routine uses one supplied input symbol, forces blank at the native boundary cells,
 and otherwise performs deterministic arithmetic in linear workspace in the binary radix, length
@@ -38,8 +39,8 @@ machine. The graph-to-source correctness theorem applies without a source haltin
 
 * `Turing.MultiTapeNTM.ConfigurationGraph.accepts_iff_reachable_bad`: exact graph of a radix
   fitting every reachable view.
-* `Turing.MultiTapeNTM.ConfigurationGraph.fits_of_not_overflow`: no reachable overflow means
-  every reachable view fits.
+* `Turing.MultiTapeNTM.ConfigurationGraph.fits_of_not_overflow`: when the initial view fits the
+  radix, no reachable overflow means every reachable view fits.
 * `Turing.MultiTapeNTM.ConfigurationGraph.accepts_iff_reachable_bad_of_runsInSpace`: exact graph
   in logarithmic space.
 * `Turing.MultiTapeNTM.ConfigurationGraph.vertexID_lt_pow_of_runsInSpace`: polynomial ID bound.

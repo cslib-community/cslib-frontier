@@ -856,7 +856,7 @@ theorem scanNext_inSpace (M : AuxPDA k Bool StackSym State) (cSpace : ℕ) (targ
   have _ := next_br
   have _ := budget_finite (encC := encNat) Bool.toNat next_br
   have hdisp := ComputableInSpace.dispatch phaseList .haltReject
-    (fun ph p => scanNextPhase M cSpace targetAccept ph p) (fun ph => by
+    (fun ph p => scanNextPhase M cSpace targetAccept ph p) (fun ph _ => by
       cases ph with
       | dfsStep => exact nextPhase_dfsStep_inSpace M cSpace targetAccept
       | dfsPopBit => exact nextPhase_dfsPopBit_inSpace M cSpace targetAccept
