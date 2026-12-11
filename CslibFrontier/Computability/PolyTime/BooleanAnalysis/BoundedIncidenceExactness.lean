@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceSemantics
 import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceExactness.Helpers
+import CslibFrontier.Foundations.BooleanAnalysis.SparseHermiteRecovery
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
@@ -111,7 +112,7 @@ private theorem toJetTable_measurementFold_eq {n' Q r A₀ R J ℓ k' : ℕ} {τ
   let vGroups_t := data.varGroups.getD t.val []
   let grpMeas_t := data.groupMeasurementMatrices.getD t.val []
   have hgms (g : Fin r) := hdata.symm ▸
-    groupMeasurementMatrices_spec (n_free := n') (A₀ := A₀) (R := R) _ sv ss le_rfl t g
+    groupMeasurementMatrices_spec (n_free := n') (A₀ := A₀) (R := R) _ sv ss t g
   have hVG (g : Fin r) : (vGroups_t.getD g.val []).Nodup ∧ (∀ w ∈ vGroups_t.getD g.val [], w < n') ∧
       ∀ v : Fin n', v.val ∈ vGroups_t.getD g.val [] ↔ D.varAssign v t = g :=
     ⟨(href.2.2.1 t g).1, (hgms g).1, fun v => ((href.2.2.1 t g).2.2 v).trans mem_varGroup⟩
@@ -130,7 +131,7 @@ private theorem toJetTable_measurementFold_eq {n' Q r A₀ R J ℓ k' : ℕ} {τ
       factor g x = factor g x' := fun g x x' hm hg =>
     congrArg (evalJetHom n' J ℓ _) (Finset.prod_congr rfl fun f hf =>
       formalEqParityFactor_congr_fiber (k' := k') (ℓ := ℓ) href t
-        (fun h => by rw [hdata]; exact groupMeasurementMatrices_getD_eq _ sv ss t h) hVG
+        (fun h => hdata.symm ▸ groupMeasurementMatrices_getD_eq _ sv ss t h) hVG
         (eqScopeIndex n' eqs' f) (listScopeFamily_eqScopeIndex n' eqs' f).symm.subset
         (fun _ hv => eqDesignRows_of_mem D f
           ((listScopeFamily_eqScopeIndex n' eqs' f).symm.subset hv))
@@ -186,9 +187,8 @@ private theorem toJetTable_measurementFold_eq {n' Q r A₀ R J ℓ k' : ℕ} {τ
       refine Finset.sum_congr rfl fun ug _ => ?_
       simp only [evalGroupFactorJet, Bool.and_eq_true, decide_eq_true_eq]
       split_ifs with hcond
-      · rw [List.getD_map_range _ [] g.isLt, toJetTable_prodJet_groupEquationsAt hcan hvars hk_deg
-          href (fun f _ v _ => by rw [hdata]; exact length_lookupReplacementRow_le _ sv ss f v)
-          t g dDen node indU _,
+      · rw [List.getD_map_range _ [] g.isLt,
+          toJetTable_prodJet_groupEquationsAt hcan hvars hk_deg href t g dDen node indU _,
           funext (getD_applyGroupBits_buildBaseAssignment hVG rep (fun g => by
             rw [List.map_map, List.getD_map_range _ [] g.isLt, Function.comp_apply, hdg_eq g,
               hys g, Option.getD_some, hys_ofFn]) g ug)]

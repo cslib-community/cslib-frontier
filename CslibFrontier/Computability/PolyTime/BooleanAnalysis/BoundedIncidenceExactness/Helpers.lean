@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceSemantics
-public import CslibFrontier.Foundations.BooleanAnalysis.SparseHermiteRecovery
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
@@ -39,7 +38,7 @@ radix-box reindexing (`sum_radix_eq_sum_piFinset_image`), and per-group jet-prod
 
 ## Main results
 
-* `SparsePolyCounter.map_formalEqParityFactor`,
+* `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.map_formalEqParityFactor`,
   `SparsePolyCounter.totalDegree_coeff_prod_formalEqParityFactor_le`:
   specialization and graded total-degree bounds for formal parity factors.
 * `Cslib.Complexity.SubexponentialSAT.SparsePolyCounter.formalEqParityFactor_congr_fiber`:
@@ -153,9 +152,10 @@ theorem totalDegree_coeff_prod_formalEqParityFactor_le {κ : Type*} {n' : ℕ}
 /-! ### 2. Per-Equation Jet Evaluation and Measurement-Fiber Baseline Invariance -/
 
 private theorem toJetTable_evalEquationParityFactorJet_eq {n' J ℓ k' : ℕ} (dDen node : ℤ)
-    {rowsCoeffs : List (List (List ℤ))} (hrows_len : ∀ r_tbl ∈ rowsCoeffs, r_tbl.length ≤ n')
+    {rowsCoeffs : List (List (List ℤ))}
     (indU xList : List Bool) {eq : List (List ℕ)} (heq : IsCanonicalEquation eq)
-    (hdeg : ∀ mon ∈ eq, mon.length ≤ k') (hvars : ∀ mon ∈ eq, ∀ v ∈ mon, v < n') :
+    (hdeg : ∀ mon ∈ eq, mon.length ≤ k') (hvars : ∀ mon ∈ eq, ∀ v ∈ mon, v < n')
+    (hrows_len : ∀ mon ∈ eq, ∀ v ∈ mon, (rowsCoeffs.getD v []).length ≤ n') :
     CommonCountingAccum.toJetTable J ℓ
         (evalEquationParityFactorJet J ℓ k' dDen
           (evalAffineInputZJetTable J node rowsCoeffs indU xList) eq) =
@@ -172,8 +172,10 @@ private theorem toJetTable_evalEquationParityFactorJet_eq {n' J ℓ k' : ℕ} (d
   intro j u
   rw [CommonCountingAccum.toJetTable_apply,
     evalEquationParityFactorJet_entry_eq_parityFactorCleared j.isLt ℓ u.val dDen heq hdeg (θ := θ)
-      (fun _ _ v _ i hi =>
-        rowEntry_evalAffineInputZJetTable_eq_coeff_affineInput hi node hrows_len indU xList v),
+      (fun mon hmon v hv i hi =>
+        (rowEntry_evalAffineInputZJetTable_of_lt hi node rowsCoeffs indU xList v).trans
+          (getD_evalAffineInputZJet_eq_coeff_affineInput_fin hi node (hrows_len mon hmon v hv)
+            indU xList)),
     evalJetHom, RingHom.comp_apply, JetTable.ofPolyVPolyZ_apply, Polynomial.coe_mapRingHom,
     map_formalEqParityFactor]
   refine congrArg (fun P : Polynomial (Polynomial ℤ) => (P.coeff u.val).coeff j.val)
@@ -457,7 +459,6 @@ theorem toJetTable_prodJet_groupEquationsAt {n' Q r A₀ R J ℓ k' : ℕ} {τ :
     {D : ReplacementDesign (listScopeFamily n' (withNeutralScopesList (eqs'.map equationVars) n'))
       Q r A₀ R τ}
     (href : data.Refines (withNeutralScopesList (eqs'.map equationVars) n') D)
-    (hrow_len : ∀ f < eqs'.length, ∀ v < n', (data.lookupReplacementRow f v).length ≤ n')
     (t : Fin Q) (g : Fin r) (dDen node : ℤ) (indU xList : List Bool) :
     CommonCountingAccum.toJetTable J ℓ
         (CommonCountingAccum.prodJet J ℓ
@@ -495,13 +496,21 @@ theorem toJetTable_prodJet_groupEquationsAt {n' Q r A₀ R J ℓ k' : ℕ} {τ :
     have hert : (buildEqRowTables n' eqs' data).getD f.val [] =
         (List.range n').map fun v => data.lookupReplacementRow f.val v :=
       List.getD_map_range _ [] f.isLt
-    have hrows_len :
-        ∀ r_tbl ∈ (buildEqRowTables n' eqs' data).getD f.val [], r_tbl.length ≤ n' := fun _ hr =>
-      let ⟨v, hv, heq⟩ := List.mem_map.mp (hert ▸ hr)
-      heq ▸ hrow_len f.val f.isLt v (List.mem_range.mp hv)
     have hf_mem := List.getElem_mem f.isLt
+    have hrows_len : ∀ mon ∈ eqs'[f.val]'f.isLt, ∀ v ∈ mon,
+        (((buildEqRowTables n' eqs' data).getD f.val []).getD v []).length ≤ n' :=
+      fun mon hmon v hv => by
+        have hv_lt : v < n' := hvars _ hf_mem mon hmon v hv
+        have hv_sc : (⟨v, hv_lt⟩ : Fin n') ∈
+            listScopeFamily n' (withNeutralScopesList (eqs'.map equationVars) n')
+              (eqScopeIndex n' eqs' f) := by
+          rw [listScopeFamily_eqScopeIndex, HeavyBranchFold.mem_equationScope_toFinsetEquation,
+            List.any_eq_true]
+          exact ⟨mon, hmon, decide_eq_true hv⟩
+        rw [hert, List.getD_map_range _ [] hv_lt, ← val_eqScopeIndex n' eqs' f]
+        exact (href.2.2.2.2.1 ⟨eqScopeIndex n' eqs' f, ⟨⟨v, hv_lt⟩, hv_sc⟩⟩).2.1.1.le
     rw [List.getD_eq_getElem eqs' [] f.isLt, toJetTable_evalEquationParityFactorJet_eq dDen node
-      hrows_len indU xList (hcan _ hf_mem) (hk_deg _ hf_mem) (hvars _ hf_mem), hy_U]
+      indU xList (hcan _ hf_mem) (hk_deg _ hf_mem) (hvars _ hf_mem) hrows_len, hy_U]
     refine congrArg (evalJetHom n' J ℓ _) (formalEqParityFactor_congr dDen k' ℓ node fun v hv => ?_)
     have hv_sc : v ∈ listScopeFamily n' (withNeutralScopesList (eqs'.map equationVars) n')
         (eqScopeIndex n' eqs' f) := by rwa [listScopeFamily_eqScopeIndex]

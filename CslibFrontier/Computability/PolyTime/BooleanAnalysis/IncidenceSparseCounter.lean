@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceLoopBound
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkSize
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.IncidenceBranching
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceCountCertificate
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkCorrect
