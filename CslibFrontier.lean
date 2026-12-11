@@ -14161,6 +14161,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridPat
 public import CslibFrontier.Algorithms.WordRAM.Auction
 public import CslibFrontier.Crypto.Protocols.MPC.DCF.Privacy
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Bounds
+public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ENPTradeoff
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.KruskalKatonaDensity
 public import CslibFrontier.Foundations.Combinatorics.Expander.AffineFamily
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.CycleDarts

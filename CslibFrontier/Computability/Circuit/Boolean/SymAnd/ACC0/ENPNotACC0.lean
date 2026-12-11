@@ -31,9 +31,9 @@ import Mathlib.Tactic.GCongr
 A step toward Williams's lower bound for `E ^ NP` ([Williams2014], Theorem 1.2, Section 5), and
 not that theorem: `E ^ NP` is not contained in `ACC⁰`, the class of polynomial size. Williams's
 Theorem 1.2 is stronger in size: for every depth `d` and modulus `m` there are an `ε > 0` and a
-language in `E ^ NP` with no depth-`d` circuits of size `2 ^ n ^ ε` with `MOD_m` gates (open under
-#889). Here the size is polynomial, and a single language has no such circuits of any depth or
-modulus. The proof is assembled from:
+language in `E ^ NP` with no depth-`d` circuits of size `2 ^ n ^ ε` with `MOD_m` gates (proved in
+`CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ENPTradeoff`). Here the size is polynomial,
+and a single language has no such circuits of any depth or modulus. The proof is assembled from:
 
 * the quasilinear succinct reduction of `NTIME (2 ^ n)` to 3-SAT with a polynomial-time clause
   function (`Cslib.Complexity.CookLevin.Quasilinear.exists_polySuccinctReduction`,
@@ -225,8 +225,9 @@ language in `E ^ NP` has no polynomial-size circuits of any constant depth over 
 unbounded fan-in conjunction and disjunction, and `MOD_m` gates, for any modulus `m ≥ 2`.
 Williams's Theorem 1.2 is an exponential size-depth tradeoff: for every depth `d` and modulus `m`
 there are an `ε > 0` and a language in `E ^ NP` with no depth-`d` circuits of size `2 ^ n ^ ε`
-with `MOD_m` gates (open under #889). This theorem has polynomial size instead, and one language
-for every depth and modulus. If `E ^ NP ⊆ ACC⁰`, the witness language
+with `MOD_m` gates (proved as `exists_mem_ENP_exp_size_depth_lower_bound` in
+`CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ENPTradeoff`). This theorem has polynomial
+size instead, and one language for every depth and modulus. If `E ^ NP ⊆ ACC⁰`, the witness language
 of the reduction of `exists_hard_formula`, which is in `E ^ NP`, has small `AC⁰[m]` circuits, and
 with the instance hardwired they compute a satisfying assignment of its formula. -/
 public theorem not_forall_ENP_mem_ACC0 :
