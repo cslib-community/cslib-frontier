@@ -55,9 +55,9 @@ the main theorem (`stochasticallyStable_of_coradius_lt_radius` and
   endpoints and total resistance of finite transition paths.
 * `Cslib.Probability.MarkovChain.minResistance`: minimum path resistance between two states.
 * `Cslib.Probability.MarkovChain.coradius`, `Cslib.Probability.MarkovChain.radius`:
-  Ellison's coradius and basin exit radius ([Ellison2000], Definitions 2–3).
+  Ellison's coradius and basin exit radius ([Ellison2000]).
 * `Cslib.Probability.MarkovChain.IsRegularPerturbation`: regular perturbation of a Markov chain
-  with resistance `cost : S → S → ℕ∞` ([Young1993], Section 3; [Ellison2000], Section 2).
+  with resistance `cost : S → S → ℕ∞` ([Young1993]; [Ellison2000]).
 * `Cslib.Probability.MarkovChain.IsStochasticallyStable`: positive limiting stationary
   probability as `ε → 0⁺` ([Young1993]; [Ellison2000]).
 
@@ -68,7 +68,7 @@ the main theorem (`stochasticallyStable_of_coradius_lt_radius` and
 * `Cslib.Probability.MarkovChain.tendsto_stationary_one_of_coradius_lt_radius`,
   `Cslib.Probability.MarkovChain.tendsto_stationary_zero_of_ne`,
   `Cslib.Probability.MarkovChain.stochasticallyStable_of_coradius_lt_radius`: **Ellison's
-  Radius–Coradius Theorem** ([Ellison2000], Theorem 1) for absorbing limit sets.
+  Radius–Coradius Theorem** ([Ellison2000]) for absorbing limit sets.
 
 ## References
 
@@ -151,7 +151,7 @@ theorem minResistance_triangle (cost : S → S → ℕ∞) (x y z : S) :
   rw [pathResistance_append, hxs]
 
 /-- Ellison's **coradius** of state `w`: the worst-case minimum resistance from any state `x` to
-`w` ([Ellison2000], Definition 3). -/
+`w` ([Ellison2000]). -/
 noncomputable def coradius (cost : S → S → ℕ∞) (w : S) : ℕ∞ :=
   ⨆ x : S, minResistance cost x w
 
@@ -164,7 +164,7 @@ theorem coradius_le_iff {cost : S → S → ℕ∞} {w : S} {r : ℕ∞} :
   iSup_le_iff
 
 /-- Minimum resistance of any path starting at `x` and ending outside `B`; when `x = w ∈ B`, this
-is Ellison's **radius** of the basin `B` ([Ellison2000], Definition 2). -/
+is Ellison's **radius** of the basin `B` ([Ellison2000]). -/
 noncomputable def radius (cost : S → S → ℕ∞) (B : Set S) (x : S) : ℕ∞ :=
   ⨅ (xs : List S) (_ : pathLast x xs ∉ B), pathResistance cost x xs
 
@@ -185,7 +185,9 @@ theorem radius_le_add_radius (cost : S → S → ℕ∞) (B : Set S) (x : S) (xs
     radius cost B x ≤ pathResistance cost x xs + radius cost B (pathLast x xs) := by
   simp only [radius, ENat.add_iInf₂]
   refine le_iInf₂ fun ys hys => ?_
-  refine (iInf₂_le (xs ++ ys) (by rw [pathLast_append]; exact hys)).trans_eq ?_
+  refine (iInf₂_le (xs ++ ys) (by
+    rw [pathLast_append]
+    exact hys)).trans_eq ?_
   rw [pathResistance_append]
 
 theorem radius_le_cost_add_radius (cost : S → S → ℕ∞) (B : Set S) (x y : S) :
@@ -201,8 +203,8 @@ section Definitions
 variable {S : Type*}
 
 /-- A family of Markov chains `P ε` is a **regular perturbation** of `P0` with transition
-resistance `cost : S → S → ℕ∞` ([Young1993], Section 3; [Ellison2000], Section 2) if `P ε → P0`
-as `ε → 0⁺`, `cost x y = 0 ↔ P0 x y ≠ 0`, each finite-resistance transition scales as `Θ(ε ^ k)`,
+resistance `cost : S → S → ℕ∞` ([Young1993]; [Ellison2000]) if `P ε → P0` as `ε → 0⁺`,
+`cost x y = 0 ↔ P0 x y ≠ 0`, each finite-resistance transition scales as `Θ(ε ^ k)`,
 and infinite-resistance transitions vanish for all sufficiently small `ε > 0`. -/
 structure IsRegularPerturbation (P : ℝ → MarkovChain S) (P0 : MarkovChain S)
     (cost : S → S → ℕ∞) : Prop where
@@ -236,6 +238,107 @@ section StationaryExistence
 
 open Cslib.Probability.PMF
 
+private theorem dist_row_le_one_sub_min {S : Type*} [Fintype S] [Nonempty S]
+    (Q : MarkovChain S) {δ : ℝ} (hδ_pos : 0 < δ)
+    (hδ_le : ∀ x y : S, δ ≤ (Q x y).toReal) (x₁ x₂ : S) :
+    dist (Q x₁) (Q x₂) ≤ 1 - δ := by
+  have hcard : (1 : ℝ) ≤ (Fintype.card S : ℝ) := by
+    exact_mod_cast Nat.succ_le_of_lt Fintype.card_pos
+  have hsum : ∑ y : S, |(Q x₁ y).toReal - (Q x₂ y).toReal| ≤
+      2 - 2 * (Fintype.card S : ℝ) * δ := by
+    calc ∑ y : S, |(Q x₁ y).toReal - (Q x₂ y).toReal|
+        ≤ ∑ y : S, (((Q x₁ y).toReal - δ) + ((Q x₂ y).toReal - δ)) := by
+          refine Finset.sum_le_sum fun y _ => ?_
+          have h1 := sub_nonneg.2 (hδ_le x₁ y)
+          have h2 := sub_nonneg.2 (hδ_le x₂ y)
+          rw [show (Q x₁ y).toReal - (Q x₂ y).toReal =
+            ((Q x₁ y).toReal - δ) - ((Q x₂ y).toReal - δ) by ring]
+          exact (abs_sub _ _).trans_eq (by rw [abs_of_nonneg h1, abs_of_nonneg h2])
+      _ = (∑ y : S, (Q x₁ y).toReal) + (∑ y : S, (Q x₂ y).toReal) -
+            2 * (Fintype.card S : ℝ) * δ := by
+          simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib,
+            Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+          ring
+      _ = 2 - 2 * (Fintype.card S : ℝ) * δ := by
+          rw [sum_toReal, sum_toReal]
+          ring
+  rw [dist_eq]
+  have hle1 : 2 - 2 * (Fintype.card S : ℝ) * δ ≤ 2 * (1 - δ) := by
+    nlinarith [hδ_pos.le]
+  linarith
+
+private theorem cauchySeq_iterate_bind {S : Type*} [Fintype S] (Q : MarkovChain S)
+    {c : ℝ} (hc0 : 0 ≤ c) (hc1 : c < 1)
+    (hcontract : ∀ μ ν : PMF S, dist (μ.bind Q) (ν.bind Q) ≤ c * dist μ ν)
+    (x₀ y : S) :
+    CauchySeq (fun n => ((fun μ => μ.bind Q)^[n] (PMF.pure x₀) y).toReal) := by
+  let step : PMF S → PMF S := fun μ => μ.bind Q
+  let μ : ℕ → PMF S := fun n => step^[n] (PMF.pure x₀)
+  have hstep_dist (n : ℕ) : dist (μ n) (μ (n + 1)) ≤ c ^ n := by
+    induction n with
+    | zero => exact dist_le_one _ _
+    | succ n ih =>
+      calc dist (μ (n + 1)) (μ (n + 2))
+          = dist ((μ n).bind Q) ((μ (n + 1)).bind Q) := by
+            simp only [μ, Function.iterate_succ_apply']
+            rfl
+        _ ≤ c * dist (μ n) (μ (n + 1)) := hcontract (μ n) (μ (n + 1))
+        _ ≤ c * c ^ n := mul_le_mul_of_nonneg_left ih hc0
+        _ = c ^ (n + 1) := (pow_succ' c n).symm
+  refine cauchySeq_of_le_geometric c 2 hc1 fun n => ?_
+  rw [Real.dist_eq]
+  have hterm : |(μ n y).toReal - (μ (n + 1) y).toReal| ≤
+      ∑ z : S, |(μ n z).toReal - (μ (n + 1) z).toReal| :=
+    Finset.single_le_sum
+      (f := fun z : S => |(μ n z).toReal - (μ (n + 1) z).toReal|)
+      (fun z _ => abs_nonneg _) (Finset.mem_univ y)
+  have hdist2 : ∑ z : S, |(μ n z).toReal - (μ (n + 1) z).toReal| =
+      2 * dist (μ n) (μ (n + 1)) := by
+    rw [dist_eq]
+    ring
+  linarith [hstep_dist n]
+
+private theorem isStationary_of_iterate_tendsto {S : Type*} [Fintype S] (Q : MarkovChain S)
+    (x₀ : S) (w : S → ℝ)
+    (hw : ∀ y : S,
+      Tendsto (fun n => ((fun μ => μ.bind Q)^[n] (PMF.pure x₀) y).toReal) atTop (𝓝 (w y))) :
+    ∃ π : PMF S, Q.IsStationary π := by
+  let step : PMF S → PMF S := fun μ => μ.bind Q
+  let μ : ℕ → PMF S := fun n => step^[n] (PMF.pure x₀)
+  have hw0 (y : S) : 0 ≤ w y :=
+    ge_of_tendsto (hw y) (Eventually.of_forall fun _ => ENNReal.toReal_nonneg)
+  have hw1 : ∑ y : S, w y = 1 := by
+    have hsum_tend : Tendsto (fun n => ∑ y : S, (μ n y).toReal) atTop (𝓝 (∑ y : S, w y)) :=
+      tendsto_finsetSum Finset.univ fun y _ => hw y
+    have hsum_one : (fun n => ∑ y : S, (μ n y).toReal) = fun _ => (1 : ℝ) :=
+      funext fun n => sum_toReal (μ n)
+    rw [hsum_one] at hsum_tend
+    exact tendsto_nhds_unique hsum_tend tendsto_const_nhds
+  let π : PMF S := ofRealWeights ⟨hw0, hw1⟩
+  refine ⟨π, ?_⟩
+  ext y
+  refine (ENNReal.toReal_eq_toReal_iff'
+    (PMF.apply_ne_top _ y) (PMF.apply_ne_top _ y)).mp ?_
+  have hlimL : Tendsto (fun n => (μ (n + 1) y).toReal) atTop (𝓝 (π y).toReal) := by
+    rw [ofRealWeights_toReal]
+    exact (hw y).comp (tendsto_add_atTop_nat 1)
+  have hlimR : Tendsto (fun n => ∑ x : S, (μ n x).toReal * (Q x y).toReal) atTop
+      (𝓝 (∑ x : S, w x * (Q x y).toReal)) :=
+    tendsto_finsetSum Finset.univ fun x _ => (hw x).mul_const (Q x y).toReal
+  have heq_n (n : ℕ) : (μ (n + 1) y).toReal = ∑ x : S, (μ n x).toReal * (Q x y).toReal := by
+    have hsucc : μ (n + 1) = (μ n).bind Q :=
+      Function.iterate_succ_apply' step n (PMF.pure x₀)
+    rw [hsucc]
+    exact bind_apply_toReal (μ n) Q y
+  simp_rw [← heq_n] at hlimR
+  have hwy : (π y).toReal = ∑ x : S, w x * (Q x y).toReal :=
+    tendsto_nhds_unique hlimL hlimR
+  rw [bind_apply_toReal]
+  calc ∑ x : S, (π x).toReal * (Q x y).toReal
+      = ∑ x : S, w x * (Q x y).toReal :=
+        Finset.sum_congr rfl fun x _ => by rw [ofRealWeights_toReal]
+    _ = (π y).toReal := hwy.symm
+
 /-- **Existence and uniqueness of a stationary distribution**: if some power `P ^ K` of a Markov
 chain on a nonempty finite state space has strictly positive entries everywhere, then `P` has a
 unique stationary distribution. -/
@@ -250,31 +353,8 @@ theorem exists_unique_isStationary_of_pow_pos {S : Type*} [Finite S] [Nonempty S
     ENNReal.toReal_pos (hpos p.1 p.2).ne' (PMF.apply_ne_top (Q p.1) p.2)
   have hδ_le (x y : S) : δ ≤ (Q x y).toReal :=
     Finset.inf'_le (f := fun p : S × S => (Q p.1 p.2).toReal) (Finset.mem_univ (x, y))
-  have hdist_row (x₁ x₂ : S) : dist (Q x₁) (Q x₂) ≤ 1 - δ := by
-    have hcard : (1 : ℝ) ≤ (Fintype.card S : ℝ) := by
-      exact_mod_cast Nat.succ_le_of_lt Fintype.card_pos
-    have hsum : ∑ y : S, |(Q x₁ y).toReal - (Q x₂ y).toReal| ≤
-        2 - 2 * (Fintype.card S : ℝ) * δ := by
-      calc ∑ y : S, |(Q x₁ y).toReal - (Q x₂ y).toReal|
-          ≤ ∑ y : S, (((Q x₁ y).toReal - δ) + ((Q x₂ y).toReal - δ)) := by
-            refine Finset.sum_le_sum fun y _ => ?_
-            have h1 := sub_nonneg.2 (hδ_le x₁ y)
-            have h2 := sub_nonneg.2 (hδ_le x₂ y)
-            rw [show (Q x₁ y).toReal - (Q x₂ y).toReal =
-              ((Q x₁ y).toReal - δ) - ((Q x₂ y).toReal - δ) by ring]
-            exact (abs_sub _ _).trans_eq (by rw [abs_of_nonneg h1, abs_of_nonneg h2])
-        _ = (∑ y : S, (Q x₁ y).toReal) + (∑ y : S, (Q x₂ y).toReal) -
-              2 * (Fintype.card S : ℝ) * δ := by
-            simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib,
-              Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-            ring
-        _ = 2 - 2 * (Fintype.card S : ℝ) * δ := by
-            rw [sum_toReal, sum_toReal]
-            ring
-    rw [dist_eq]
-    have hle1 : 2 - 2 * (Fintype.card S : ℝ) * δ ≤ 2 * (1 - δ) := by
-      nlinarith [hδ_pos.le]
-    linarith
+  have hdist_row : ∀ x₁ x₂ : S, dist (Q x₁) (Q x₂) ≤ 1 - δ :=
+    dist_row_le_one_sub_min Q hδ_pos hδ_le
   let c : ℝ := 1 - δ
   have hc_nonneg : 0 ≤ c := by
     obtain ⟨x₀⟩ := ‹Nonempty S›
@@ -290,65 +370,9 @@ theorem exists_unique_isStationary_of_pow_pos {S : Type*} [Finite S] [Nonempty S
     have h0 : dist μ ν = 0 := by nlinarith [dist_nonneg (x := μ) (y := ν)]
     exact eq_of_dist_eq_zero h0
   obtain ⟨x₀⟩ := ‹Nonempty S›
-  let step : PMF S → PMF S := fun μ => μ.bind Q
-  let μ : ℕ → PMF S := fun n => step^[n] (PMF.pure x₀)
-  have hstep_dist (n : ℕ) : dist (μ n) (μ (n + 1)) ≤ c ^ n := by
-    induction n with
-    | zero => exact dist_le_one _ _
-    | succ n ih =>
-      calc dist (μ (n + 1)) (μ (n + 2))
-          = dist ((μ n).bind Q) ((μ (n + 1)).bind Q) := by
-            simp only [μ, Function.iterate_succ_apply']
-            rfl
-        _ ≤ c * dist (μ n) (μ (n + 1)) := hcontract (μ n) (μ (n + 1))
-        _ ≤ c * c ^ n := mul_le_mul_of_nonneg_left ih hc_nonneg
-        _ = c ^ (n + 1) := (pow_succ' c n).symm
-  have hcoord_cauchy (y : S) : CauchySeq (fun n => (μ n y).toReal) := by
-    refine cauchySeq_of_le_geometric c 2 hc_lt fun n => ?_
-    rw [Real.dist_eq]
-    have hterm : |(μ n y).toReal - (μ (n + 1) y).toReal| ≤
-        ∑ z : S, |(μ n z).toReal - (μ (n + 1) z).toReal| :=
-      Finset.single_le_sum
-        (f := fun z : S => |(μ n z).toReal - (μ (n + 1) z).toReal|)
-        (fun z _ => abs_nonneg _) (Finset.mem_univ y)
-    have hdist2 : ∑ z : S, |(μ n z).toReal - (μ (n + 1) z).toReal| =
-        2 * dist (μ n) (μ (n + 1)) := by
-      rw [dist_eq]; ring
-    linarith [hstep_dist n]
-  choose w hw using fun y => cauchySeq_tendsto_of_complete (hcoord_cauchy y)
-  have hw0 (y : S) : 0 ≤ w y :=
-    ge_of_tendsto (hw y) (Eventually.of_forall fun _ => ENNReal.toReal_nonneg)
-  have hw1 : ∑ y : S, w y = 1 := by
-    have hsum_tend : Tendsto (fun n => ∑ y : S, (μ n y).toReal) atTop (𝓝 (∑ y : S, w y)) :=
-      tendsto_finsetSum Finset.univ fun y _ => hw y
-    have hsum_one : (fun n => ∑ y : S, (μ n y).toReal) = fun _ => (1 : ℝ) :=
-      funext fun n => sum_toReal (μ n)
-    rw [hsum_one] at hsum_tend
-    exact tendsto_nhds_unique hsum_tend tendsto_const_nhds
-  let π : PMF S := ofRealWeights ⟨hw0, hw1⟩
-  have hπQ : Q.IsStationary π := by
-    ext y
-    refine (ENNReal.toReal_eq_toReal_iff'
-      (PMF.apply_ne_top _ y) (PMF.apply_ne_top _ y)).mp ?_
-    have hlimL : Tendsto (fun n => (μ (n + 1) y).toReal) atTop (𝓝 (π y).toReal) := by
-      rw [ofRealWeights_toReal]
-      exact (hw y).comp (tendsto_add_atTop_nat 1)
-    have hlimR : Tendsto (fun n => ∑ x : S, (μ n x).toReal * (Q x y).toReal) atTop
-        (𝓝 (∑ x : S, w x * (Q x y).toReal)) :=
-      tendsto_finsetSum Finset.univ fun x _ => (hw x).mul_const (Q x y).toReal
-    have heq_n (n : ℕ) : (μ (n + 1) y).toReal = ∑ x : S, (μ n x).toReal * (Q x y).toReal := by
-      have hsucc : μ (n + 1) = (μ n).bind Q :=
-        Function.iterate_succ_apply' step n (PMF.pure x₀)
-      rw [hsucc]
-      exact bind_apply_toReal (μ n) Q y
-    simp_rw [← heq_n] at hlimR
-    have hwy : (π y).toReal = ∑ x : S, w x * (Q x y).toReal :=
-      tendsto_nhds_unique hlimL hlimR
-    rw [bind_apply_toReal]
-    calc ∑ x : S, (π x).toReal * (Q x y).toReal
-        = ∑ x : S, w x * (Q x y).toReal :=
-          Finset.sum_congr rfl fun x _ => by rw [ofRealWeights_toReal]
-      _ = (π y).toReal := hwy.symm
+  choose w hw using fun y =>
+    cauchySeq_tendsto_of_complete (cauchySeq_iterate_bind Q hc_nonneg hc_lt hcontract x₀ y)
+  obtain ⟨π, hπQ⟩ := isStationary_of_iterate_tendsto Q x₀ w hw
   have hπP : P.IsStationary π := by
     have hPQ : (P * Q) = (Q * P) := by
       change P * P ^ K = P ^ K * P
@@ -399,7 +423,8 @@ private theorem pathProb_add_survival_le_one (P : MarkovChain S) (w x : S) (xs :
         ENNReal.le_sub_of_add_le_right (survival_ne_top w ys.length y) (ih y hlast)
       calc pathProb P x (y :: ys) + survival P w (y :: ys).length x
           = survival P w (ys.length + 1) x + P x y * pathProb P y ys := by
-            rw [add_comm]; rfl
+            rw [add_comm]
+            rfl
         _ ≤ survival P w (ys.length + 1) x + P x y * (1 - survival P w ys.length y) := by
             gcongr
         _ ≤ 1 := survival_succ_add_le hxw y ys.length
@@ -564,7 +589,8 @@ private theorem pathProb_add_inBSurvival_le_one (P : MarkovChain S) (B : Set S)
                 add_sum_erase _ _ (mem_univ y), sum_apply P x]
       calc pathProb P x (y :: ys) + inBSurvival P B w (y :: ys).length x
           = inBSurvival P B w (ys.length + 1) x + P x y * pathProb P y ys := by
-            rw [add_comm]; rfl
+            rw [add_comm]
+            rfl
         _ ≤ inBSurvival P B w (ys.length + 1) x +
               P x y * (1 - inBSurvival P B w ys.length y) := by
             gcongr
@@ -590,7 +616,9 @@ private theorem exitPartialSum_zero (P : MarkovChain S) (B : Set S) [DecidablePr
 
 private theorem exitPartialSum_le_one (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
     (w : S) : ∀ t x, exitPartialSum P B w t x ≤ 1
-  | 0, x => by rw [exitPartialSum_zero]; split_ifs <;> simp only [le_rfl, zero_le]
+  | 0, x => by
+    rw [exitPartialSum_zero]
+    split_ifs <;> simp only [le_rfl, zero_le]
   | t + 1, x => by
     unfold exitPartialSum
     rw [sum_range_succ']
@@ -604,7 +632,8 @@ private theorem exitPartialSum_le_one (P : MarkovChain S) (B : Set S) [Decidable
         _ = ∑ y, P x y * exitPartialSum P B w t y := by
             rw [sum_comm]
             refine sum_congr rfl fun y _ => ?_
-            rw [← mul_sum]; rfl
+            rw [← mul_sum]
+            rfl
         _ ≤ ∑ y, P x y * 1 :=
             sum_le_sum fun y _ => mul_le_mul_right (exitPartialSum_le_one P B w t y) _
         _ = 1 := by simp only [mul_one, sum_apply]
@@ -632,7 +661,9 @@ private theorem exitPartialSum_succ_of_mem (P : MarkovChain S) (B : Set S) [Deci
         sum_congr rfl fun j _ => by simp [firstExit_succ, hx]
     _ = ∑ y, P x y * exitPartialSum P B w t y := by
         rw [sum_comm]
-        exact sum_congr rfl fun y _ => by rw [← mul_sum]; rfl
+        exact sum_congr rfl fun y _ => by
+          rw [← mul_sum]
+          rfl
 
 private theorem exitPartialSum_self (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
     {w : S} (hw : w ∈ B) (t : ℕ) : exitPartialSum P B w t w = 0 := by
@@ -685,14 +716,6 @@ private theorem survival_le_inBSurvival_add_sum_firstExit (P : MarkovChain S) (B
                 firstExit P B w (j + 1) x * maxSurvival P w (t + 1 - (j + 1)) := zero_le
         exact (zero_add (maxSurvival P w (t + 1))).symm.trans_le
           (add_le_add_left hzero_rest (maxSurvival P w (t + 1)))
-
-private theorem tsum_mul_tsum_eq_tsum_sum_range (f g : ℕ → ℝ≥0∞) :
-    (∑' n, f n) * ∑' n, g n = ∑' n, ∑ k ∈ range (n + 1), f k * g (n - k) := by
-  simp_rw [← Nat.sum_antidiagonal_eq_sum_range_succ fun k l => f k * g l,
-    ← ENNReal.tsum_mul_right, ← ENNReal.tsum_mul_left]
-  rw [← tsum_prod' (f := fun p : ℕ × ℕ => f p.1 * g p.2),
-    ← HasAntidiagonal.sigmaAntidiagonalEquivProd.tsum_eq, tsum_sigma']
-  exact tsum_congr fun _ => Finset.tsum_subtype _ fun ij : ℕ × ℕ => f ij.1 * g ij.2
 
 private theorem hittingTime_le_inBTime_add_exit_mul (P : MarkovChain S) (B : Set S)
     [DecidablePred (· ∈ B)] (w x : S) :
@@ -827,6 +850,123 @@ private theorem one_sub_ofReal {u : ℝ} (hu0 : 0 ≤ u) (hu1 : u ≤ 1) :
         rw [← ENNReal.ofReal_add hu0 (sub_nonneg.2 hu1), add_sub_cancel, ENNReal.ofReal_one]
     _ = ENNReal.ofReal (1 - u) := ENNReal.add_sub_cancel_left ENNReal.ofReal_ne_top
 
+private theorem step_mul_exitPartialSum_le_high (P : MarkovChain S) (B : Set S)
+    [DecidablePred (· ∈ B)] (w y z : S) {b₀ ε stepC_single : ℝ} (hb₀ : 0 ≤ b₀)
+    (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (hb_le : b₀ ≤ stepC_single) {k d : ℕ} (hkd : k ≤ d)
+    (hP : P y z ≤ ENNReal.ofReal (b₀ * ε ^ d)) (s : ℕ) :
+    P y z * exitPartialSum P B w s z ≤ ENNReal.ofReal (stepC_single * ε ^ k) := by
+  have hε_pow : ε ^ d ≤ ε ^ k := pow_le_pow_of_le_one hε0 hε1 hkd
+  calc P y z * exitPartialSum P B w s z
+      ≤ P y z * 1 := mul_le_mul_right (exitPartialSum_le_one P B w _ _) _
+    _ = P y z := mul_one _
+    _ ≤ ENNReal.ofReal (b₀ * ε ^ d) := hP
+    _ ≤ ENNReal.ofReal (stepC_single * ε ^ k) := by
+        refine ENNReal.ofReal_le_ofReal ?_
+        have hle1 : b₀ * ε ^ d ≤ b₀ * ε ^ k := mul_le_mul_of_nonneg_left hε_pow hb₀
+        have hle2 : b₀ * ε ^ k ≤ stepC_single * ε ^ k :=
+          mul_le_mul_of_nonneg_right hb_le (pow_nonneg hε0 k)
+        exact hle1.trans hle2
+
+private theorem step_mul_exitPartialSum_le_lt (P : MarkovChain S) (B : Set S)
+    [DecidablePred (· ∈ B)] (cost : S → S → ℕ∞) (w y z : S) {b₀ ε : ℝ} (hb₀ : 0 ≤ b₀)
+    (hε0 : 0 ≤ ε) {k d : ℕ} (hk1 : 1 ≤ k) (hd_pos : 1 ≤ d) (hd_eq : cost y z = d)
+    (hP : P y z ≤ ENNReal.ofReal (b₀ * ε ^ d)) (M : ℕ → ℝ) (hM_nonneg : ∀ d', 0 ≤ M d')
+    (hIH : ∀ d' < k, ∀ u ∈ B, (d' : ℕ∞) ≤ radius cost B u →
+      ∀ s, exitPartialSum P B w s u ≤ ENNReal.ofReal (M d' * ε ^ d'))
+    (hzB : z ∈ B) (hyR : (k : ℕ∞) ≤ radius cost B y) (s : ℕ) :
+    P y z * exitPartialSum P B w s z ≤
+      ENNReal.ofReal (b₀ * (1 + ∑ d' ∈ range k, M d') * ε ^ k) := by
+  have hkd_lt : k - d < k := Nat.sub_lt hk1 hd_pos
+  have hzR : ((k - d : ℕ) : ℕ∞) ≤ radius cost B z := by
+    have htri := radius_le_cost_add_radius cost B y z
+    rw [hd_eq] at htri
+    have hadd : ((d : ℕ∞) + ((k - d : ℕ) : ℕ∞)) ≤ d + radius cost B z := by
+      have hk_eq : (k : ℕ∞) = d + ((k - d : ℕ) : ℕ∞) := by
+        norm_cast
+        omega
+      rw [← hk_eq]
+      exact hyR.trans htri
+    exact (ENat.add_le_add_iff_left (ENat.natCast_ne_top d)).mp hadd
+  have hE := hIH (k - d) hkd_lt z hzB hzR s
+  have hM_le : M (k - d) ≤ 1 + ∑ d' ∈ range k, M d' := by
+    have h1 := single_le_sum (fun d' _ => hM_nonneg d') (mem_range.2 hkd_lt)
+    linarith
+  have hpow_eq : (b₀ * ε ^ d) * (M (k - d) * ε ^ (k - d)) = (b₀ * M (k - d)) * ε ^ k := by
+    have hε_pow : ε ^ d * ε ^ (k - d) = ε ^ k := by
+      have hkd_add : d + (k - d) = k := by omega
+      rw [← pow_add, hkd_add]
+    calc (b₀ * ε ^ d) * (M (k - d) * ε ^ (k - d))
+        = (b₀ * M (k - d)) * (ε ^ d * ε ^ (k - d)) := by ring
+      _ = (b₀ * M (k - d)) * ε ^ k := by rw [hε_pow]
+  calc P y z * exitPartialSum P B w s z
+      ≤ ENNReal.ofReal (b₀ * ε ^ d) * ENNReal.ofReal (M (k - d) * ε ^ (k - d)) :=
+        mul_le_mul' hP hE
+    _ = ENNReal.ofReal ((b₀ * ε ^ d) * (M (k - d) * ε ^ (k - d))) := by
+        rw [ENNReal.ofReal_mul (mul_nonneg hb₀ (pow_nonneg hε0 d))]
+    _ = ENNReal.ofReal ((b₀ * M (k - d)) * ε ^ k) := by rw [hpow_eq]
+    _ ≤ ENNReal.ofReal (b₀ * (1 + ∑ d' ∈ range k, M d') * ε ^ k) :=
+        ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_right
+          (mul_le_mul_of_nonneg_left hM_le hb₀) (pow_nonneg hε0 k))
+
+private theorem step_mul_exitPartialSum_le (P : MarkovChain S) (B : Set S)
+    [DecidablePred (· ∈ B)] (cost : S → S → ℕ∞) (w : S) (hwB : w ∈ B) {b₀ ε : ℝ}
+    (hb₀ : 0 ≤ b₀) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
+    (hstep : ∀ x y : S, (cost x y = ⊤ → P x y = 0) ∧
+      (∀ k : ℕ, cost x y = k → P x y ≤ ENNReal.ofReal (b₀ * ε ^ k)))
+    (k : ℕ) (hk1 : 1 ≤ k) (M : ℕ → ℝ) (hM_nonneg : ∀ d, 0 ≤ M d)
+    (hIH : ∀ d < k, ∀ u ∈ B, (d : ℕ∞) ≤ radius cost B u →
+      ∀ s, exitPartialSum P B w s u ≤ ENNReal.ofReal (M d * ε ^ d))
+    {t m : ℕ} {U : ℝ≥0∞} {stepC : ℝ}
+    (ih : ∀ z ∈ B, (k : ℕ∞) ≤ radius cost B z →
+      exitPartialSum P B w (t + m) z ≤ zeroBSurvival P B cost w m z * U +
+        ENNReal.ofReal ((m : ℝ) * stepC * ε ^ k))
+    {y : S} (hyR : (k : ℕ∞) ≤ radius cost B y) (z : S) :
+    P y z * exitPartialSum P B w (t + m) z ≤
+      (if cost y z = 0 then P y z else 0) * zeroBSurvival P B cost w m z * U +
+        P y z * ENNReal.ofReal ((m : ℝ) * stepC * ε ^ k) +
+        ENNReal.ofReal (b₀ * (1 + ∑ d ∈ range k, M d) * ε ^ k) := by
+  have hb_le : b₀ ≤ b₀ * (1 + ∑ d ∈ range k, M d) := by
+    have : 0 ≤ ∑ d ∈ range k, M d := sum_nonneg fun d _ => hM_nonneg d
+    nlinarith
+  rcases eq_or_ne z w with rfl | hzw
+  · simp [exitPartialSum_self P B hwB (t + m)]
+  · by_cases hzB : z ∈ B
+    · by_cases hcost0 : cost y z = 0
+      · have hzR : (k : ℕ∞) ≤ radius cost B z := by
+          have htri := radius_le_cost_add_radius cost B y z
+          rw [hcost0, zero_add] at htri
+          exact hyR.trans htri
+        calc P y z * exitPartialSum P B w (t + m) z
+            ≤ P y z * (zeroBSurvival P B cost w m z * U +
+                ENNReal.ofReal ((m : ℝ) * stepC * ε ^ k)) := by
+              gcongr
+              exact ih z hzB hzR
+          _ = (if cost y z = 0 then P y z else 0) * zeroBSurvival P B cost w m z * U +
+                P y z * ENNReal.ofReal ((m : ℝ) * stepC * ε ^ k) := by
+                simp [hcost0, mul_add, mul_assoc]
+          _ ≤ _ := le_self_add
+      · rcases eq_or_ne (cost y z) ⊤ with htop | hne
+        · simp [(hstep y z).1 htop]
+        · let d := (cost y z).toNat
+          have hd_eq : cost y z = d := (ENat.natCast_toNat hne).symm
+          have hd_pos : 1 ≤ d := by
+            have : d ≠ 0 := fun h0 => hcost0 (by simpa [h0] using hd_eq)
+            omega
+          have hP : P y z ≤ ENNReal.ofReal (b₀ * ε ^ d) := (hstep y z).2 d hd_eq
+          by_cases hkd : k ≤ d
+          · exact (step_mul_exitPartialSum_le_high P B w y z hb₀ hε0 hε1 hb_le hkd hP
+              (t + m)).trans (le_add_left le_rfl)
+          · exact (step_mul_exitPartialSum_le_lt P B cost w y z hb₀ hε0 hk1 hd_pos hd_eq hP
+              M hM_nonneg hIH hzB hyR (t + m)).trans (le_add_left le_rfl)
+    · rcases eq_or_ne (cost y z) ⊤ with htop | hne
+      · simp [(hstep y z).1 htop]
+      · let d := (cost y z).toNat
+        have hd_eq : cost y z = d := (ENat.natCast_toNat hne).symm
+        have hkd : k ≤ d := ENat.natCast_le_natCast.mp
+          (hyR.trans ((radius_le_cost_of_notMem hzB).trans_eq hd_eq))
+        exact (step_mul_exitPartialSum_le_high P B w y z hb₀ hε0 hε1 hb_le hkd
+          ((hstep y z).2 d hd_eq) (t + m)).trans (le_add_left le_rfl)
+
 private theorem exitPartialSum_add_le_zeroBSurvival (P : MarkovChain S) (B : Set S)
     [DecidablePred (· ∈ B)] (cost : S → S → ℕ∞) [DecidableRel fun x y => cost x y = 0]
     (w : S) (hwB : w ∈ B) {b₀ ε : ℝ} (hb₀ : 0 ≤ b₀) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
@@ -866,119 +1006,12 @@ private theorem exitPartialSum_add_le_zeroBSurvival (P : MarkovChain S) (B : Set
       let stepC_single : ℝ := b₀ * (1 + ∑ d ∈ range k, M d)
       have hsingle_nonneg : 0 ≤ stepC_single :=
         mul_nonneg hb₀ (add_nonneg zero_le_one (sum_nonneg fun d _ => hM_nonneg d))
-      have hterm (z : S) : P y z * exitPartialSum P B w (t + m) z ≤
-          (if cost y z = 0 then P y z else 0) * zeroBSurvival P B cost w m z * U +
-            P y z * ENNReal.ofReal ((m : ℝ) * stepC * ε ^ k) +
-            ENNReal.ofReal (stepC_single * ε ^ k) := by
-        rcases eq_or_ne z w with rfl | hzw
-        · simp [exitPartialSum_self P B hwB (t + m)]
-        · by_cases hzB : z ∈ B
-          · by_cases hcost0 : cost y z = 0
-            · have hzR : (k : ℕ∞) ≤ radius cost B z := by
-                have htri := radius_le_cost_add_radius cost B y z
-                rw [hcost0, zero_add] at htri
-                exact hyR.trans htri
-              have hzm := ih z hzB hzR
-              calc P y z * exitPartialSum P B w (t + m) z
-                  ≤ P y z * (zeroBSurvival P B cost w m z * U +
-                      ENNReal.ofReal ((m : ℝ) * stepC * ε ^ k)) := by gcongr
-                _ = (if cost y z = 0 then P y z else 0) * zeroBSurvival P B cost w m z * U +
-                      P y z * ENNReal.ofReal ((m : ℝ) * stepC * ε ^ k) := by
-                      simp [hcost0, mul_add, mul_assoc]
-                _ ≤ _ := le_self_add
-            · rcases eq_or_ne (cost y z) ⊤ with htop | hne
-              · simp [(hstep y z).1 htop]
-              · let d := (cost y z).toNat
-                have hd_eq : cost y z = d := (ENat.natCast_toNat hne).symm
-                have hd_pos : 1 ≤ d := by
-                  have : d ≠ 0 := fun h0 => hcost0 (by simpa [h0] using hd_eq)
-                  omega
-                have hP : P y z ≤ ENNReal.ofReal (b₀ * ε ^ d) := (hstep y z).2 d hd_eq
-                by_cases hkd : k ≤ d
-                · have hε_pow : ε ^ d ≤ ε ^ k := pow_le_pow_of_le_one hε0 hε1 hkd
-                  have h1 : P y z * exitPartialSum P B w (t + m) z ≤
-                      ENNReal.ofReal (stepC_single * ε ^ k) := by
-                    calc P y z * exitPartialSum P B w (t + m) z
-                        ≤ P y z * 1 := mul_le_mul_right (exitPartialSum_le_one P B w _ _) _
-                      _ = P y z := mul_one _
-                      _ ≤ ENNReal.ofReal (b₀ * ε ^ d) := hP
-                      _ ≤ ENNReal.ofReal (stepC_single * ε ^ k) := by
-                          refine ENNReal.ofReal_le_ofReal ?_
-                          have hle1 : b₀ * ε ^ d ≤ b₀ * ε ^ k :=
-                            mul_le_mul_of_nonneg_left hε_pow hb₀
-                          have hle2 : b₀ * ε ^ k ≤ stepC_single * ε ^ k := by
-                            refine mul_le_mul_of_nonneg_right ?_ (pow_nonneg hε0 k)
-                            have : 0 ≤ ∑ d' ∈ range k, M d' := sum_nonneg fun d' _ => hM_nonneg d'
-                            nlinarith
-                          exact hle1.trans hle2
-                  exact h1.trans (le_add_left le_rfl)
-                · have hdk : d < k := Nat.lt_of_not_le hkd
-                  have hkd_lt : k - d < k := Nat.sub_lt hk1 hd_pos
-                  have hzR : ((k - d : ℕ) : ℕ∞) ≤ radius cost B z := by
-                    have htri := radius_le_cost_add_radius cost B y z
-                    rw [hd_eq] at htri
-                    have hadd : ((d : ℕ∞) + ((k - d : ℕ) : ℕ∞)) ≤ d + radius cost B z := by
-                      have : (k : ℕ∞) = d + ((k - d : ℕ) : ℕ∞) := by
-                        norm_cast; omega
-                      rw [← this]
-                      exact hyR.trans htri
-                    exact (ENat.add_le_add_iff_left (ENat.natCast_ne_top d)).mp hadd
-                  have hE := hIH (k - d) hkd_lt z hzB hzR (t + m)
-                  have hM_le : M (k - d) ≤ 1 + ∑ d' ∈ range k, M d' := by
-                    have hmem : k - d ∈ range k := mem_range.2 hkd_lt
-                    have h1 := single_le_sum (fun d' _ => hM_nonneg d') hmem
-                    linarith
-                  have hpow_eq : (b₀ * ε ^ d) * (M (k - d) * ε ^ (k - d)) =
-                      (b₀ * M (k - d)) * ε ^ k := by
-                    have hε_pow : ε ^ d * ε ^ (k - d) = ε ^ k := by
-                      have hkd_add : d + (k - d) = k := by omega
-                      rw [← pow_add, hkd_add]
-                    calc (b₀ * ε ^ d) * (M (k - d) * ε ^ (k - d))
-                        = (b₀ * M (k - d)) * (ε ^ d * ε ^ (k - d)) := by ring
-                      _ = (b₀ * M (k - d)) * ε ^ k := by rw [hε_pow]
-                  have hprod_le : P y z * exitPartialSum P B w (t + m) z ≤
-                      ENNReal.ofReal (stepC_single * ε ^ k) := by
-                    calc P y z * exitPartialSum P B w (t + m) z
-                        ≤ ENNReal.ofReal (b₀ * ε ^ d) * ENNReal.ofReal (M (k - d) * ε ^ (k - d)) :=
-                          mul_le_mul' hP hE
-                      _ = ENNReal.ofReal ((b₀ * ε ^ d) * (M (k - d) * ε ^ (k - d))) := by
-                          rw [ENNReal.ofReal_mul (mul_nonneg hb₀ (pow_nonneg hε0 d))]
-                      _ = ENNReal.ofReal ((b₀ * M (k - d)) * ε ^ k) := by rw [hpow_eq]
-                      _ ≤ ENNReal.ofReal (stepC_single * ε ^ k) := by
-                          refine ENNReal.ofReal_le_ofReal ?_
-                          exact mul_le_mul_of_nonneg_right
-                            (mul_le_mul_of_nonneg_left hM_le hb₀) (pow_nonneg hε0 k)
-                  exact hprod_le.trans (le_add_left le_rfl)
-          · rcases eq_or_ne (cost y z) ⊤ with htop | hne
-            · simp [(hstep y z).1 htop]
-            · let d := (cost y z).toNat
-              have hd_eq : cost y z = d := (ENat.natCast_toNat hne).symm
-              have hkd : k ≤ d := by
-                have : (k : ℕ∞) ≤ (d : ℕ∞) :=
-                  hyR.trans ((radius_le_cost_of_notMem hzB).trans_eq hd_eq)
-                exact ENat.natCast_le_natCast.mp this
-              have hP : P y z ≤ ENNReal.ofReal (b₀ * ε ^ d) := (hstep y z).2 d hd_eq
-              have hε_pow : ε ^ d ≤ ε ^ k := pow_le_pow_of_le_one hε0 hε1 hkd
-              have h1 : P y z * exitPartialSum P B w (t + m) z ≤
-                  ENNReal.ofReal (stepC_single * ε ^ k) := by
-                calc P y z * exitPartialSum P B w (t + m) z
-                    ≤ P y z * 1 := mul_le_mul_right (exitPartialSum_le_one P B w _ _) _
-                  _ = P y z := mul_one _
-                  _ ≤ ENNReal.ofReal (b₀ * ε ^ d) := hP
-                  _ ≤ ENNReal.ofReal (stepC_single * ε ^ k) := by
-                      refine ENNReal.ofReal_le_ofReal ?_
-                      have hle1 : b₀ * ε ^ d ≤ b₀ * ε ^ k := mul_le_mul_of_nonneg_left hε_pow hb₀
-                      have hle2 : b₀ * ε ^ k ≤ stepC_single * ε ^ k := by
-                        refine mul_le_mul_of_nonneg_right ?_ (pow_nonneg hε0 k)
-                        have : 0 ≤ ∑ d' ∈ range k, M d' := sum_nonneg fun d' _ => hM_nonneg d'
-                        nlinarith
-                      exact hle1.trans hle2
-              exact h1.trans (le_add_left le_rfl)
       calc ∑ z : S, P y z * exitPartialSum P B w (t + m) z
           ≤ ∑ z : S, ((if cost y z = 0 then P y z else 0) * zeroBSurvival P B cost w m z * U +
               P y z * ENNReal.ofReal ((m : ℝ) * stepC * ε ^ k) +
               ENNReal.ofReal (stepC_single * ε ^ k)) :=
-            sum_le_sum fun z _ => hterm z
+            sum_le_sum fun z _ => step_mul_exitPartialSum_le P B cost w hwB hb₀ hε0 hε1
+              hstep k hk1 M hM_nonneg hIH ih hyR z
         _ = (∑ z : S, (if cost y z = 0 then P y z else 0) *
                 zeroBSurvival P B cost w m z) * U +
               (∑ z : S, P y z) * ENNReal.ofReal ((m : ℝ) * stepC * ε ^ k) +
@@ -1000,6 +1033,66 @@ private theorem exitPartialSum_add_le_zeroBSurvival (P : MarkovChain S) (B : Set
             congr 2
             simp only [Nat.cast_add, Nat.cast_one, stepC, stepC_single]
             ring
+
+private theorem exitPartialSum_mul_step_le (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
+    (cost : S → S → ℕ∞) [DecidableRel fun x y => cost x y = 0]
+    (w : S) (hwB : w ∈ B) {b₀ ε : ℝ} (hb₀ : 0 ≤ b₀) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
+    (hstep : ∀ x y : S, (cost x y = ⊤ → P x y = 0) ∧
+      (∀ k : ℕ, cost x y = k → P x y ≤ ENNReal.ofReal (b₀ * ε ^ k)))
+    {K₀ : ℕ} {c₀ : ℝ} (hc₀_pos : 0 < c₀) (hc₀_le : c₀ ≤ 1)
+    (hinB : ∀ y ∈ B, inBSurvival P B w K₀ y ≤ ENNReal.ofReal (1 - c₀))
+    (k : ℕ) (hk1 : 1 ≤ k) (M : ℕ → ℝ) (hM_nonneg : ∀ d, 0 ≤ M d)
+    (hIH : ∀ d < k, ∀ z ∈ B, (d : ℕ∞) ≤ radius cost B z →
+      ∀ s, exitPartialSum P B w s z ≤ ENNReal.ofReal (M d * ε ^ d)) :
+    let K₁ := K₀ + 1
+    let stepC : ℝ := (Fintype.card S : ℝ) * b₀ * (1 + ∑ d ∈ range k, M d)
+    let Mk : ℝ := (K₁ : ℝ) * stepC / c₀ + 1
+    ∀ q : ℕ, ∀ z ∈ B, (k : ℕ∞) ≤ radius cost B z →
+      exitPartialSum P B w (q * K₁) z ≤ ENNReal.ofReal (Mk * ε ^ k) := by
+  intro K₁ stepC Mk q
+  have hstepC_nonneg : 0 ≤ stepC := by
+    have hsum : 0 ≤ ∑ d ∈ range k, M d := sum_nonneg fun d _ => hM_nonneg d
+    positivity
+  have hMk_pos : 0 < Mk := by positivity
+  induction q with
+  | zero =>
+    intro z hzB _
+    simp only [Nat.zero_mul, exitPartialSum_zero, hzB, not_true_eq_false, ↓reduceIte, zero_le]
+  | succ q ihq =>
+    intro z hzB hzR
+    rw [Nat.succ_mul]
+    let U : ℝ≥0∞ := Finset.univ.sup fun u =>
+      if u ∈ B ∧ (k : ℕ∞) ≤ radius cost B u then exitPartialSum P B w (q * K₁) u else 0
+    have hU : U ≤ ENNReal.ofReal (Mk * ε ^ k) := by
+      refine Finset.sup_le fun u _ => ?_
+      split_ifs with hu
+      · exact ihq u hu.1 hu.2
+      · exact zero_le
+    have hzero_le : zeroBSurvival P B cost w K₁ z ≤ ENNReal.ofReal (1 - c₀) :=
+      (zeroBSurvival_le_inBSurvival P B cost w K₁ z).trans
+        ((inBSurvival_antitone P B w z (Nat.le_succ K₀)).trans (hinB z hzB))
+    have hstep_q := exitPartialSum_add_le_zeroBSurvival P B cost w hwB hb₀ hε0 hε1
+      hstep k hk1 M hM_nonneg hIH (q * K₁) K₁ z hzB hzR
+    have harith : (1 - c₀) * Mk + (K₁ : ℝ) * stepC ≤ Mk := by
+      have hc₀_ne : c₀ ≠ 0 := hc₀_pos.ne'
+      have heq : (1 - c₀) * Mk + (K₁ : ℝ) * stepC = Mk - c₀ := by
+        simp only [Mk]
+        field_simp [hc₀_ne]
+        ring
+      linarith
+    calc exitPartialSum P B w (q * K₁ + K₁) z
+        ≤ zeroBSurvival P B cost w K₁ z * U + ENNReal.ofReal ((K₁ : ℝ) * stepC * ε ^ k) := hstep_q
+      _ ≤ ENNReal.ofReal (1 - c₀) * ENNReal.ofReal (Mk * ε ^ k) +
+            ENNReal.ofReal ((K₁ : ℝ) * stepC * ε ^ k) := by gcongr
+      _ = ENNReal.ofReal (((1 - c₀) * Mk + (K₁ : ℝ) * stepC) * ε ^ k) := by
+          rw [← ENNReal.ofReal_mul (sub_nonneg.2 hc₀_le),
+            ← ENNReal.ofReal_add
+              (mul_nonneg (sub_nonneg.2 hc₀_le) (mul_nonneg hMk_pos.le (pow_nonneg hε0 k)))
+              (mul_nonneg (mul_nonneg (Nat.cast_nonneg K₁) hstepC_nonneg) (pow_nonneg hε0 k))]
+          congr 1
+          ring
+      _ ≤ ENNReal.ofReal (Mk * ε ^ k) :=
+          ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_right harith (pow_nonneg hε0 k))
 
 private theorem exists_exitPartialSum_bound {P : ℝ → MarkovChain S} {cost : S → S → ℕ∞}
     (B : Set S) [DecidablePred (· ∈ B)]
@@ -1035,61 +1128,64 @@ private theorem exists_exitPartialSum_bound {P : ℝ → MarkovChain S} {cost : 
       have hε1 : ε ≤ 1 := hε.2.le.trans hδ₀
       have hIH_d (d : ℕ) (hd : d < k) (z : S) (hzB : z ∈ B) (hzR : (d : ℕ∞) ≤ radius cost B z)
           (s : ℕ) : exitPartialSum (P ε) B w s z ≤ ENNReal.ofReal (M d * ε ^ d) := by
-        have hMeq : M d = M_fn d hd := by dsimp only [M]; split_ifs; rfl
+        have hMeq : M d = M_fn d hd := by
+          dsimp only [M]
+          split_ifs
+          rfl
         rw [hMeq]
         exact (hM_fn d hd).2 ε hε z hzB hzR s
-      have hmult (q : ℕ) : ∀ z ∈ B, (k : ℕ∞) ≤ radius cost B z →
-          exitPartialSum (P ε) B w (q * K₁) z ≤ ENNReal.ofReal (Mk * ε ^ k) := by
-        induction q with
-        | zero =>
-          intro z hzB _
-          simp only [Nat.zero_mul, exitPartialSum_zero, hzB, not_true_eq_false, ↓reduceIte,
-            zero_le]
-        | succ q ihq =>
-          intro z hzB hzR
-          rw [Nat.succ_mul]
-          let U : ℝ≥0∞ := Finset.univ.sup fun u =>
-            if u ∈ B ∧ (k : ℕ∞) ≤ radius cost B u then
-              exitPartialSum (P ε) B w (q * K₁) u
-            else 0
-          have hU : U ≤ ENNReal.ofReal (Mk * ε ^ k) := by
-            refine Finset.sup_le fun u _ => ?_
-            split_ifs with hu
-            · exact ihq u hu.1 hu.2
-            · exact zero_le
-          have hzero_le : zeroBSurvival (P ε) B cost w K₁ z ≤ ENNReal.ofReal (1 - c₀) :=
-            (zeroBSurvival_le_inBSurvival (P ε) B cost w K₁ z).trans
-              ((inBSurvival_antitone (P ε) B w z (Nat.le_succ K₀)).trans (hinB ε hε z hzB))
-          have hstep_q := exitPartialSum_add_le_zeroBSurvival (P ε) B cost w hwB hb₀ hε.1.le hε1
-            (hstep ε hε) k hk1 M hM_nonneg hIH_d (q * K₁) K₁ z hzB hzR
-          have harith : (1 - c₀) * Mk + (K₁ : ℝ) * stepC ≤ Mk := by
-            have hc₀_ne : c₀ ≠ 0 := hc₀_pos.ne'
-            have heq : (1 - c₀) * Mk + (K₁ : ℝ) * stepC = Mk - c₀ := by
-              simp only [Mk]
-              field_simp [hc₀_ne]
-              ring
-            linarith
-          calc exitPartialSum (P ε) B w (q * K₁ + K₁) z
-              ≤ zeroBSurvival (P ε) B cost w K₁ z * U +
-                  ENNReal.ofReal ((K₁ : ℝ) * stepC * ε ^ k) := hstep_q
-            _ ≤ ENNReal.ofReal (1 - c₀) * ENNReal.ofReal (Mk * ε ^ k) +
-                  ENNReal.ofReal ((K₁ : ℝ) * stepC * ε ^ k) := by gcongr
-            _ = ENNReal.ofReal (((1 - c₀) * Mk + (K₁ : ℝ) * stepC) * ε ^ k) := by
-                rw [← ENNReal.ofReal_mul (sub_nonneg.2 hc₀_le),
-                  ← ENNReal.ofReal_add
-                    (mul_nonneg (sub_nonneg.2 hc₀_le)
-                      (mul_nonneg hMk_pos.le (pow_nonneg hε.1.le k)))
-                    (mul_nonneg (mul_nonneg (Nat.cast_nonneg K₁) hstepC_nonneg)
-                      (pow_nonneg hε.1.le k))]
-                congr 1; ring
-            _ ≤ ENNReal.ofReal (Mk * ε ^ k) :=
-                ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_right harith (pow_nonneg hε.1.le k))
+      have hmult := exitPartialSum_mul_step_le (P ε) B cost w hwB hb₀ hε.1.le hε1 (hstep ε hε)
+        hc₀_pos hc₀_le (hinB ε hε) k hk1 M hM_nonneg hIH_d (t + 1) y hyB hyR
       have ht_le : t ≤ (t + 1) * K₁ := by
         have h1 : 1 ≤ K₁ := Nat.le_add_left 1 K₀
         calc t ≤ t + 1 := Nat.le_succ t
           _ = (t + 1) * 1 := (mul_one _).symm
           _ ≤ (t + 1) * K₁ := Nat.mul_le_mul_left (t + 1) h1
-      exact (exitPartialSum_mono (P ε) B w y ht_le).trans (hmult (t + 1) y hyB hyR)
+      exact (exitPartialSum_mono (P ε) B w y ht_le).trans hmult
+
+private theorem exists_reach_path_le (cost : S → S → ℕ∞) (w : S) {r : ℕ}
+    (hcor_le : coradius cost w ≤ r) (x : S) :
+    ∃ xs : List S, pathLast x xs = w ∧ pathResistance cost x xs ≤ r := by
+  have hmin_le : minResistance cost x w ≤ r := (minResistance_le_coradius cost x w).trans hcor_le
+  have hlt_R : minResistance cost x w < (r + 1 : ℕ∞) :=
+    hmin_le.trans_lt (ENat.natCast_lt_natCast.2 (Nat.lt_succ_self r))
+  unfold minResistance at hlt_R
+  rw [iInf_lt_iff] at hlt_R
+  obtain ⟨xs, hres⟩ := hlt_R
+  rw [iInf_lt_iff] at hres
+  obtain ⟨hlast, hres'⟩ := hres
+  exact ⟨xs, hlast, ENat.lt_natCast_add_one_iff.1 hres'⟩
+
+private theorem maxSurvival_tsum_le_of_step (P : MarkovChain S) (w : S) {K₁ r : ℕ}
+    (hK₁_pos : 1 ≤ K₁) {c₁ ε : ℝ} (hc₁_pos : 0 < c₁) (hc₁_le : c₁ ≤ 1)
+    (hε_pos : 0 < ε) (hε1 : ε ≤ 1)
+    (hsurv_bound : ∀ x : S, survival P w K₁ x ≤ ENNReal.ofReal (1 - c₁ * ε ^ r)) :
+    ∑' m, maxSurvival P w m ≤ ENNReal.ofReal ((K₁ : ℝ) / c₁ / ε ^ r) := by
+  have hc₁ε_pos : 0 < c₁ * ε ^ r := mul_pos hc₁_pos (pow_pos hε_pos r)
+  have hc₁ε_le : c₁ * ε ^ r ≤ 1 :=
+    (mul_le_mul hc₁_le (pow_le_one₀ hε_pos.le hε1)
+      (pow_nonneg hε_pos.le r) zero_le_one).trans_eq (one_mul 1)
+  let c := ENNReal.ofReal (1 - c₁ * ε ^ r)
+  have hgeom (k r' : ℕ) : maxSurvival P w (k * K₁ + r') ≤ c ^ k := by
+    refine Finset.sup_le fun z _ => ?_
+    induction k generalizing z with
+    | zero => simpa only [Nat.zero_mul, Nat.zero_add, pow_zero] using survival_le_one w r' z
+    | succ k ih =>
+      calc survival P w ((k + 1) * K₁ + r') z
+          = survival P w ((k * K₁ + r') + K₁) z :=
+            congrArg (survival P w · z) (by ring)
+        _ ≤ c * survival P w (k * K₁ + r') z :=
+            survival_add_le (S := Set.univ) (by simp) (fun y _ => hsurv_bound y) _ z trivial
+        _ ≤ c * c ^ k := mul_le_mul_right (ih z (mem_univ z)) _
+        _ = c ^ (k + 1) := (pow_succ' c k).symm
+  have hinv : (1 - c)⁻¹ = ENNReal.ofReal ((c₁ * ε ^ r)⁻¹) := by
+    dsimp only [c]
+    rw [one_sub_ofReal (sub_nonneg.2 hc₁ε_le) (sub_le_self 1 hc₁ε_pos.le),
+      sub_sub_cancel, ENNReal.ofReal_inv_of_pos hc₁ε_pos]
+  refine (tsum_geometric_le_of_add_le hK₁_pos hgeom).trans_eq ?_
+  rw [hinv, ← ENNReal.ofReal_natCast K₁, ← ENNReal.ofReal_mul (Nat.cast_nonneg K₁)]
+  congr 1
+  field_simp [hc₁_pos.ne', (pow_pos hε_pos r).ne']
 
 private theorem exists_maxSurvival_tsum_bound {P : ℝ → MarkovChain S} {cost : S → S → ℕ∞}
     (w : S) {a₀ δ₀ : ℝ} (ha₀_pos : 0 < a₀) (ha₀_le : a₀ ≤ 1) (hδ₀_le : δ₀ ≤ 1)
@@ -1098,18 +1194,7 @@ private theorem exists_maxSurvival_tsum_bound {P : ℝ → MarkovChain S} {cost 
     ∃ C_hit : ℝ, 0 < C_hit ∧ ∀ ε ∈ Set.Ioo 0 δ₀,
       (∑' m, maxSurvival (P ε) w m ≤ ENNReal.ofReal (C_hit / ε ^ r)) ∧
       (∀ x : S, hittingTime (P ε) w x ≠ ⊤) := by
-  have hreach_path : ∀ x : S, ∃ xs : List S, pathLast x xs = w ∧ pathResistance cost x xs ≤ r := by
-    intro x
-    have hmin_le : minResistance cost x w ≤ r := (minResistance_le_coradius cost x w).trans hcor_le
-    have hlt_R : minResistance cost x w < (r + 1 : ℕ∞) :=
-      hmin_le.trans_lt (ENat.natCast_lt_natCast.2 (Nat.lt_succ_self r))
-    unfold minResistance at hlt_R
-    rw [iInf_lt_iff] at hlt_R
-    obtain ⟨xs, hres⟩ := hlt_R
-    rw [iInf_lt_iff] at hres
-    obtain ⟨hlast, hres'⟩ := hres
-    exact ⟨xs, hlast, ENat.lt_natCast_add_one_iff.1 hres'⟩
-  choose xs_reach hxs_last hxs_res using hreach_path
+  choose xs_reach hxs_last hxs_res using exists_reach_path_le cost w hcor_le
   let K₁ : ℕ := Finset.univ.sup (fun x : S => (xs_reach x).length) + 1
   have hK₁_pos : 1 ≤ K₁ := Nat.le_add_left 1 _
   let c₁ : ℝ := a₀ ^ K₁
@@ -1137,39 +1222,40 @@ private theorem exists_maxSurvival_tsum_bound {P : ℝ → MarkovChain S} {cost 
       _ ≤ 1 - ENNReal.ofReal (c₁ * ε ^ r) := tsub_le_tsub_left hprob1 1
       _ = ENNReal.ofReal (1 - c₁ * ε ^ r) :=
           one_sub_ofReal (mul_nonneg hc₁_pos.le (pow_nonneg hε.1.le r)) hc₁ε
-  have htsum : ∑' m, maxSurvival (P ε) w m ≤ ENNReal.ofReal ((K₁ : ℝ) / c₁ / ε ^ r) := by
-    have hc₁ε_pos : 0 < c₁ * ε ^ r := mul_pos hc₁_pos (pow_pos hε.1 r)
-    have hc₁ε_le : c₁ * ε ^ r ≤ 1 :=
-      (mul_le_mul hc₁_le (pow_le_one₀ hε.1.le hε1)
-        (pow_nonneg hε.1.le r) zero_le_one).trans_eq (one_mul 1)
-    let c := ENNReal.ofReal (1 - c₁ * ε ^ r)
-    have hc_lt : c < 1 := by
-      rw [← ENNReal.ofReal_one]
-      exact (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).2 (by linarith)
-    have hgeom (k r' : ℕ) : maxSurvival (P ε) w (k * K₁ + r') ≤ c ^ k := by
-      refine Finset.sup_le fun z _ => ?_
-      induction k generalizing z with
-      | zero => simpa only [Nat.zero_mul, Nat.zero_add, pow_zero] using survival_le_one w r' z
-      | succ k ih =>
-        calc survival (P ε) w ((k + 1) * K₁ + r') z
-            = survival (P ε) w ((k * K₁ + r') + K₁) z :=
-              congrArg (survival (P ε) w · z) (by ring)
-          _ ≤ c * survival (P ε) w (k * K₁ + r') z :=
-              survival_add_le (S := Set.univ) (by simp) (fun y _ => hsurv_bound y) _ z trivial
-          _ ≤ c * c ^ k := mul_le_mul_right (ih z (mem_univ z)) _
-          _ = c ^ (k + 1) := (pow_succ' c k).symm
-    have hinv : (1 - c)⁻¹ = ENNReal.ofReal ((c₁ * ε ^ r)⁻¹) := by
-      dsimp only [c]
-      rw [one_sub_ofReal (sub_nonneg.2 hc₁ε_le) (sub_le_self 1 hc₁ε_pos.le),
-        sub_sub_cancel, ENNReal.ofReal_inv_of_pos hc₁ε_pos]
-    refine (tsum_geometric_le_of_add_le hK₁_pos hgeom).trans_eq ?_
-    rw [hinv, ← ENNReal.ofReal_natCast K₁, ← ENNReal.ofReal_mul (Nat.cast_nonneg K₁)]
-    congr 1; field_simp [hc₁_pos.ne', (pow_pos hε.1 r).ne']
+  have htsum := maxSurvival_tsum_le_of_step (P ε) w hK₁_pos hc₁_pos hc₁_le hε.1 hε1 hsurv_bound
   refine ⟨htsum, fun x => ?_⟩
   have hle : hittingTime (P ε) w x ≤ ∑' m, maxSurvival (P ε) w m := by
     rw [hittingTime_eq_tsum_survival]
     exact tsum_le_tsum fun m => le_sup (f := fun z : S => survival (P ε) w m z) (mem_univ x)
   exact ne_top_of_le_ne_top (ne_top_of_le_ne_top ENNReal.ofReal_ne_top htsum) hle
+
+private theorem inBSurvival_tsum_le_of_step (P : MarkovChain S) (B : Set S)
+    [DecidablePred (· ∈ B)] (w : S) {K₀ : ℕ} {c₀ : ℝ} (hc₀_pos : 0 < c₀) (hc₀_le : c₀ ≤ 1)
+    (hinB : ∀ y ∈ B, inBSurvival P B w K₀ y ≤ ENNReal.ofReal (1 - c₀)) (x : S) :
+    ∑' t, inBSurvival P B w t x ≤ ENNReal.ofReal (((K₀ + 1 : ℕ) : ℝ) / c₀) := by
+  let K₀' := K₀ + 1
+  have hK₀' : 1 ≤ K₀' := Nat.le_add_left 1 K₀
+  let c := ENNReal.ofReal (1 - c₀)
+  have hgeom (k r' : ℕ) : inBSurvival P B w (k * K₀' + r') x ≤ c ^ k := by
+    induction k generalizing x with
+    | zero =>
+      simpa only [Nat.zero_mul, Nat.zero_add, pow_zero] using inBSurvival_le_one P B w r' x
+    | succ k ih =>
+      calc inBSurvival P B w ((k + 1) * K₀' + r') x
+          = inBSurvival P B w ((k * K₀' + r') + K₀') x :=
+            congrArg (inBSurvival P B w · x) (by ring)
+        _ ≤ c * inBSurvival P B w (k * K₀' + r') x :=
+            inBSurvival_add_le P B w
+              (fun y hy => (inBSurvival_antitone P B w y (Nat.le_succ K₀)).trans (hinB y hy)) _ x
+        _ ≤ c * c ^ k := mul_le_mul_right (ih x) _
+        _ = c ^ (k + 1) := (pow_succ' c k).symm
+  have hinv : (1 - c)⁻¹ = ENNReal.ofReal c₀⁻¹ := by
+    dsimp only [c]
+    rw [one_sub_ofReal (sub_nonneg.2 hc₀_le) (sub_le_self 1 hc₀_pos.le),
+      sub_sub_cancel, ENNReal.ofReal_inv_of_pos hc₀_pos]
+  refine (tsum_geometric_le_of_add_le hK₀' hgeom).trans_eq ?_
+  rw [hinv, ← ENNReal.ofReal_natCast K₀', ← ENNReal.ofReal_mul (Nat.cast_nonneg K₀'),
+    div_eq_mul_inv]
 
 private theorem exists_inBSurvival_tsum_bound {P : ℝ → MarkovChain S} {cost : S → S → ℕ∞}
     (B : Set S) [DecidablePred (· ∈ B)] (w : S) {a₀ δ₀ : ℝ}
@@ -1216,34 +1302,8 @@ private theorem exists_inBSurvival_tsum_bound {P : ℝ → MarkovChain S} {cost 
     calc inBSurvival (P ε) B w K₀ y ≤ 1 - pathProb (P ε) y (ys_basin y) := hsurv_anti
       _ ≤ 1 - ENNReal.ofReal c₀ := tsub_le_tsub_left hprob1 1
       _ = ENNReal.ofReal (1 - c₀) := one_sub_ofReal hc₀_pos.le hc₀_le
-  refine ⟨K₀, c₀, hc₀_pos, hc₀_le, hinB_bound, fun ε hε x => ?_⟩
-  let K₀' := K₀ + 1
-  have hK₀' : 1 ≤ K₀' := Nat.le_add_left 1 K₀
-  let c := ENNReal.ofReal (1 - c₀)
-  have hc_lt : c < 1 := by
-    rw [← ENNReal.ofReal_one]
-    exact (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).2 (by linarith)
-  have hgeom (k r' : ℕ) : inBSurvival (P ε) B w (k * K₀' + r') x ≤ c ^ k := by
-    induction k generalizing x with
-    | zero =>
-      simpa only [Nat.zero_mul, Nat.zero_add, pow_zero] using inBSurvival_le_one (P ε) B w r' x
-    | succ k ih =>
-      calc inBSurvival (P ε) B w ((k + 1) * K₀' + r') x
-          = inBSurvival (P ε) B w ((k * K₀' + r') + K₀') x :=
-            congrArg (inBSurvival (P ε) B w · x) (by ring)
-        _ ≤ c * inBSurvival (P ε) B w (k * K₀' + r') x :=
-            inBSurvival_add_le (P ε) B w
-              (fun y hy => (inBSurvival_antitone (P ε) B w y (Nat.le_succ K₀)).trans
-                (hinB_bound ε hε y hy)) _ x
-        _ ≤ c * c ^ k := mul_le_mul_right (ih x) _
-        _ = c ^ (k + 1) := (pow_succ' c k).symm
-  have hinv : (1 - c)⁻¹ = ENNReal.ofReal c₀⁻¹ := by
-    dsimp only [c]
-    rw [one_sub_ofReal (sub_nonneg.2 hc₀_le) (sub_le_self 1 hc₀_pos.le),
-      sub_sub_cancel, ENNReal.ofReal_inv_of_pos hc₀_pos]
-  refine (tsum_geometric_le_of_add_le hK₀' hgeom).trans_eq ?_
-  rw [hinv, ← ENNReal.ofReal_natCast K₀', ← ENNReal.ofReal_mul (Nat.cast_nonneg K₀'),
-    div_eq_mul_inv]
+  exact ⟨K₀, c₀, hc₀_pos, hc₀_le, hinB_bound,
+    fun ε hε x => inBSurvival_tsum_le_of_step (P ε) B w hc₀_pos hc₀_le (hinB_bound ε hε) x⟩
 
 private theorem exit_mul_le_of_le_cost {P : MarkovChain S} {B : Set S} [DecidablePred (· ∈ B)]
     {w y : S} {b₀ C_exit ε : ℝ} (hb₀ : 0 ≤ b₀) (hC_exit : b₀ ≤ C_exit)
@@ -1263,9 +1323,178 @@ private theorem exit_mul_le_of_le_cost {P : MarkovChain S} {B : Set S} [Decidabl
           mul_le_mul_of_nonneg_left (pow_le_pow_of_le_one hε0 hε1 hRd) hb₀
         exact h1.trans (mul_le_mul_of_nonneg_right hC_exit (pow_nonneg hε0 R))
 
+private theorem step_mul_firstExit_tsum_le (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
+    (cost : S → S → ℕ∞) (w y : S) {b₀ ε : ℝ} (hb₀ : 0 ≤ b₀) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
+    (hstep : ∀ y' : S, (cost w y' = ⊤ → P w y' = 0) ∧
+      (∀ k : ℕ, cost w y' = k → P w y' ≤ ENNReal.ofReal (b₀ * ε ^ k)))
+    (R : ℕ) (hR_le : (R : ℕ∞) ≤ radius cost B w) (M_fn : ℕ → ℝ) (hM_pos : ∀ d, 0 < M_fn d)
+    (hM_exit : ∀ d, ∀ z ∈ B, (d : ℕ∞) ≤ radius cost B z →
+      ∀ t, exitPartialSum P B w t z ≤ ENNReal.ofReal (M_fn d * ε ^ d)) :
+    P w y * ∑' j, firstExit P B w j y ≤
+      ENNReal.ofReal (b₀ * (1 + ∑ d ∈ range (R + 1), M_fn d) * ε ^ R) := by
+  let C_exit : ℝ := b₀ * (1 + ∑ d ∈ range (R + 1), M_fn d)
+  have hsum_M : 0 ≤ ∑ d ∈ range (R + 1), M_fn d := sum_nonneg fun d _ => (hM_pos d).le
+  have hb₀_le_exit : b₀ ≤ C_exit := by nlinarith
+  rcases eq_or_ne (cost w y) ⊤ with htop | hne
+  · simp [(hstep y).1 htop]
+  · let d := (cost w y).toNat
+    have hd : cost w y = d := (ENat.natCast_toNat hne).symm
+    by_cases hyB : y ∈ B
+    · by_cases hRd : R ≤ d
+      · exact exit_mul_le_of_le_cost hb₀ hb₀_le_exit hε0 hε1 hRd ((hstep y).2 d hd)
+      · have hyR : ((R - d : ℕ) : ℕ∞) ≤ radius cost B y := by
+          have htri := radius_le_cost_add_radius cost B w y
+          rw [hd] at htri
+          have hadd : ((d : ℕ∞) + ((R - d : ℕ) : ℕ∞)) ≤ d + radius cost B y := by
+            have hR_eq : (R : ℕ∞) = d + ((R - d : ℕ) : ℕ∞) := by
+              norm_cast
+              omega
+            rw [← hR_eq]
+            exact hR_le.trans htri
+          exact (ENat.add_le_add_iff_left (ENat.natCast_ne_top d)).mp hadd
+        have hexit_y : ∑' j, firstExit P B w j y ≤
+            ENNReal.ofReal (M_fn (R - d) * ε ^ (R - d)) := by
+          rw [tsum_firstExit_eq_iSup]
+          exact iSup_le fun t => hM_exit (R - d) y hyB hyR t
+        have hM_le : M_fn (R - d) ≤ 1 + ∑ d' ∈ range (R + 1), M_fn d' := by
+          have hmem : R - d ∈ range (R + 1) := mem_range.2 (Nat.sub_lt_succ R d)
+          have h1 := single_le_sum (f := fun d' => M_fn d') (fun d' _ => (hM_pos d').le) hmem
+          linarith
+        have hpowR : ε ^ d * ε ^ (R - d) = ε ^ R := by
+          have hsumR : d + (R - d) = R := by omega
+          rw [← pow_add, hsumR]
+        calc P w y * ∑' j, firstExit P B w j y
+            ≤ ENNReal.ofReal (b₀ * ε ^ d) * ENNReal.ofReal (M_fn (R - d) * ε ^ (R - d)) :=
+              mul_le_mul' ((hstep y).2 d hd) hexit_y
+          _ = ENNReal.ofReal ((b₀ * M_fn (R - d)) * ε ^ R) := by
+              rw [← ENNReal.ofReal_mul (mul_nonneg hb₀ (pow_nonneg hε0 d))]
+              congr 1
+              calc (b₀ * ε ^ d) * (M_fn (R - d) * ε ^ (R - d))
+                  = (b₀ * M_fn (R - d)) * (ε ^ d * ε ^ (R - d)) := by ring
+                _ = (b₀ * M_fn (R - d)) * ε ^ R := by rw [hpowR]
+          _ ≤ ENNReal.ofReal (C_exit * ε ^ R) :=
+              ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_right
+                (mul_le_mul_of_nonneg_left hM_le hb₀) (pow_nonneg hε0 R))
+    · have hRd : R ≤ d := ENat.natCast_le_natCast.mp
+        (hR_le.trans ((radius_le_cost_of_notMem hyB).trans_eq hd))
+      exact exit_mul_le_of_le_cost hb₀ hb₀_le_exit hε0 hε1 hRd ((hstep y).2 d hd)
+
+private theorem step_mul_hittingTime_le (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
+    (cost : S → S → ℕ∞) (w y : S) {b₀ ε C_inB C_hit : ℝ} {r : ℕ}
+    (hb₀ : 0 ≤ b₀) (hε_pos : 0 < ε) (hε1 : ε ≤ 1) (hC_inB : 0 ≤ C_inB) (hC_hit : 0 ≤ C_hit)
+    (hstep : ∀ y' : S, (cost w y' = ⊤ → P w y' = 0) ∧
+      (∀ k : ℕ, cost w y' = k → P w y' ≤ ENNReal.ofReal (b₀ * ε ^ k)))
+    (hcost_ne0 : ∀ y' ≠ w, cost w y' ≠ 0)
+    (hinB_tsum : ∀ y' : S, ∑' t, inBSurvival P B w t y' ≤ ENNReal.ofReal C_inB)
+    (hmaxSurv : ∑' m, maxSurvival P w m ≤ ENNReal.ofReal (C_hit / ε ^ r))
+    (hR_le : ((r + 1 : ℕ) : ℕ∞) ≤ radius cost B w) (M_fn : ℕ → ℝ) (hM_pos : ∀ d, 0 < M_fn d)
+    (hM_exit : ∀ d, ∀ z ∈ B, (d : ℕ∞) ≤ radius cost B z →
+      ∀ t, exitPartialSum P B w t z ≤ ENNReal.ofReal (M_fn d * ε ^ d)) :
+    let C_exit := b₀ * (1 + ∑ d ∈ range (r + 2), M_fn d)
+    P w y * hittingTime P w y ≤ ENNReal.ofReal ((b₀ * C_inB + C_exit * C_hit) * ε) := by
+  intro C_exit
+  have hsum_M : 0 ≤ ∑ d ∈ range (r + 2), M_fn d := sum_nonneg fun d _ => (hM_pos d).le
+  have hC_exit : 0 ≤ C_exit := mul_nonneg hb₀ (add_nonneg zero_le_one hsum_M)
+  rcases eq_or_ne y w with rfl | hyw
+  · simp [hittingTime_self]
+  · have hP_eps : P w y ≤ ENNReal.ofReal (b₀ * ε) := by
+      rcases eq_or_ne (cost w y) ⊤ with htop | hne
+      · simp [(hstep y).1 htop]
+      · let d := (cost w y).toNat
+        have hd : cost w y = d := (ENat.natCast_toNat hne).symm
+        have hd1 : 1 ≤ d := by
+          have : d ≠ 0 := fun h0 => hcost_ne0 y hyw (by rw [hd, h0, Nat.cast_zero])
+          omega
+        calc P w y ≤ ENNReal.ofReal (b₀ * ε ^ d) := (hstep y).2 d hd
+          _ ≤ ENNReal.ofReal (b₀ * ε ^ 1) :=
+              ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_left
+                (pow_le_pow_of_le_one hε_pos.le hε1 hd1) hb₀)
+          _ = ENNReal.ofReal (b₀ * ε) := by rw [pow_one]
+    have hP_inB : P w y * ∑' t, inBSurvival P B w t y ≤ ENNReal.ofReal ((b₀ * C_inB) * ε) := by
+      calc P w y * ∑' t, inBSurvival P B w t y
+          ≤ ENNReal.ofReal (b₀ * ε) * ENNReal.ofReal C_inB := mul_le_mul' hP_eps (hinB_tsum y)
+        _ = ENNReal.ofReal ((b₀ * C_inB) * ε) := by
+            rw [← ENNReal.ofReal_mul (mul_nonneg hb₀ hε_pos.le)]
+            congr 1
+            ring
+    have hP_exit : P w y * ∑' j, firstExit P B w j y ≤ ENNReal.ofReal (C_exit * ε ^ (r + 1)) :=
+      step_mul_firstExit_tsum_le P B cost w y hb₀ hε_pos.le hε1 hstep (r + 1) hR_le M_fn hM_pos
+        hM_exit
+    have hP_hit : (P w y * ∑' j, firstExit P B w j y) * ∑' m, maxSurvival P w m ≤
+        ENNReal.ofReal ((C_exit * C_hit) * ε) := by
+      calc (P w y * ∑' j, firstExit P B w j y) * ∑' m, maxSurvival P w m
+          ≤ ENNReal.ofReal (C_exit * ε ^ (r + 1)) * ENNReal.ofReal (C_hit / ε ^ r) :=
+            mul_le_mul' hP_exit hmaxSurv
+        _ = ENNReal.ofReal ((C_exit * C_hit) * ε) := by
+            rw [← ENNReal.ofReal_mul (mul_nonneg hC_exit (pow_nonneg hε_pos.le (r + 1)))]
+            congr 1
+            have hεr : ε ^ r ≠ 0 := (pow_pos hε_pos r).ne'
+            rw [pow_succ]
+            field_simp [hεr]
+    calc P w y * hittingTime P w y
+        ≤ P w y * ((∑' t, inBSurvival P B w t y) +
+            (∑' j, firstExit P B w j y) * ∑' m, maxSurvival P w m) :=
+          mul_le_mul_right (hittingTime_le_inBTime_add_exit_mul P B w y) _
+      _ = P w y * ∑' t, inBSurvival P B w t y +
+            (P w y * ∑' j, firstExit P B w j y) * ∑' m, maxSurvival P w m := by
+          rw [mul_add, mul_assoc]
+      _ ≤ ENNReal.ofReal ((b₀ * C_inB) * ε) + ENNReal.ofReal ((C_exit * C_hit) * ε) :=
+          add_le_add hP_inB hP_hit
+      _ = ENNReal.ofReal ((b₀ * C_inB + C_exit * C_hit) * ε) := by
+          rw [← ENNReal.ofReal_add (mul_nonneg (mul_nonneg hb₀ hC_inB) hε_pos.le)
+            (mul_nonneg (mul_nonneg hC_exit hC_hit) hε_pos.le)]
+          congr 1
+          ring
+
+private theorem stationary_lower_of_returnTime_bound (P : MarkovChain S) (π : PMF S)
+    (hstat : P.IsStationary π) (w : S) (hhit : ∀ x : S, hittingTime P w x ≠ ⊤)
+    {C_ret ε : ℝ} (hC_ret : 0 ≤ C_ret) (hε : 0 ≤ ε)
+    (hret : returnTime P w ≤ 1 + ENNReal.ofReal (C_ret * ε)) :
+    (1 + C_ret * ε)⁻¹ ≤ (π w).toReal := by
+  have hkac := hstat.mul_returnTime_eq_one w fun x _ => hhit x
+  have hret_ge : 1 ≤ returnTime P w := by
+    rw [returnTime_eq]
+    exact le_self_add
+  have hret_ne_top : returnTime P w ≠ ⊤ :=
+    ne_top_of_le_ne_top (ENNReal.add_ne_top.2 ⟨ENNReal.one_ne_top, ENNReal.ofReal_ne_top⟩) hret
+  have hmul_toReal : (π w).toReal * (returnTime P w).toReal = 1 := by
+    rw [← ENNReal.toReal_mul, hkac, ENNReal.toReal_one]
+  have hret_toReal_ge : 1 ≤ (returnTime P w).toReal := by
+    simpa using ENNReal.toReal_mono hret_ne_top hret_ge
+  have hret_toReal_le : (returnTime P w).toReal ≤ 1 + C_ret * ε := by
+    have h1 : returnTime P w ≤ ENNReal.ofReal (1 + C_ret * ε) := by
+      simpa [ENNReal.ofReal_add zero_le_one (mul_nonneg hC_ret hε)] using hret
+    exact ENNReal.toReal_le_of_le_ofReal (add_nonneg zero_le_one (mul_nonneg hC_ret hε)) h1
+  have hpos_ret : 0 < (returnTime P w).toReal := by linarith
+  have hpi_eq : (π w).toReal = ((returnTime P w).toReal)⁻¹ := eq_inv_of_mul_eq_one_left hmul_toReal
+  rw [hpi_eq]
+  exact inv_anti₀ hpos_ret hret_toReal_le
+
+private theorem returnTime_le_of_step_mul_hittingTime (P : MarkovChain S) (w : S) {C_ret c ε : ℝ}
+    (hc_eq : C_ret = (Fintype.card S : ℝ) * c)
+    (hterm : ∀ y : S, P w y * hittingTime P w y ≤ ENNReal.ofReal (c * ε)) :
+    returnTime P w ≤ 1 + ENNReal.ofReal (C_ret * ε) := by
+  rw [returnTime_eq]
+  calc 1 + ∑ y : S, P w y * hittingTime P w y
+      ≤ 1 + ∑ _y : S, ENNReal.ofReal (c * ε) :=
+        add_le_add_right (sum_le_sum fun y _ => hterm y) 1
+    _ = 1 + ENNReal.ofReal (C_ret * ε) := by
+        rw [sum_const, card_univ, nsmul_eq_mul, ← ENNReal.ofReal_natCast (Fintype.card S),
+          ← ENNReal.ofReal_mul (Nat.cast_nonneg _), hc_eq]
+        congr 2
+        ring
+
 end Helpers
 
-/-- **Ellison's Radius–Coradius Theorem (limiting mass `1`)** ([Ellison2000], Theorem 1):
+private theorem tendsto_inv_one_add_mul (C : ℝ) :
+    Tendsto (fun ε => (1 + C * ε)⁻¹) (𝓝[>] 0) (𝓝 1) := by
+  have h1 : Tendsto (fun ε : ℝ => 1 + C * ε) (𝓝[>] 0) (𝓝 1) := by
+    have hid : Tendsto (fun ε : ℝ => ε) (𝓝[>] 0) (𝓝 0) :=
+      continuous_id.continuousAt.tendsto.mono_left nhdsWithin_le_nhds
+    simpa using tendsto_const_nhds.add (tendsto_const_nhds.mul hid)
+  simpa using h1.inv₀ one_ne_zero
+
+/-- **Ellison's Radius–Coradius Theorem (limiting mass `1`)** ([Ellison2000]):
 if `P ε` is a regular perturbation of `P0` with resistance `cost`, `w` is `P0`-absorbing, every
 state in a set `B ∋ w` reaches `w` along a zero-resistance path inside `B`, and
 `coradius cost w < radius cost B w`, then for any family `π ε` eventually stationary for `P ε`,
@@ -1296,23 +1525,20 @@ theorem tendsto_stationary_one_of_coradius_lt_radius {S : Type*} [Finite S]
   have hcor_ne_top : coradius cost w ≠ ⊤ := lt_top_iff_ne_top.1 (hlt.trans_le le_top)
   let r : ℕ := (coradius cost w).toNat
   have hr : coradius cost w = r := (ENat.natCast_toNat hcor_ne_top).symm
-  let R : ℕ := r + 1
-  have hR_le : (R : ℕ∞) ≤ radius cost B w :=
+  have hR_le : ((r + 1 : ℕ) : ℕ∞) ≤ radius cost B w :=
     ENat.natCast_add_one_le_iff.2 (hr ▸ hlt)
   obtain ⟨C_hit, hC_hit_pos, hmaxSurv_tsum⟩ :=
     exists_maxSurvival_tsum_bound w ha₀_pos ha₀_le hδ₀_le hlow hr.le
   obtain ⟨K₀, c₀, hc₀_pos, hc₀_le, hinB_bound, hinB_tsum⟩ :=
     exists_inBSurvival_tsum_bound B w ha₀_pos ha₀_le hδ₀_le hlow hbasin
-  have hexit_all := exists_exitPartialSum_bound B w hwB hb₀_nonneg hδ₀_le hstep_le hc₀_pos hc₀_le
-    hinB_bound
-  choose M_fn hM_fn using hexit_all
+  choose M_fn hM_fn using exists_exitPartialSum_bound B w hwB hb₀_nonneg hδ₀_le hstep_le hc₀_pos
+    hc₀_le hinB_bound
   let C_inB : ℝ := ((K₀ + 1 : ℕ) : ℝ) / c₀
-  let C_exit : ℝ := b₀ * (1 + ∑ d ∈ range (R + 1), M_fn d)
+  let C_exit : ℝ := b₀ * (1 + ∑ d ∈ range (r + 2), M_fn d)
   let C_ret : ℝ := (Fintype.card S : ℝ) * (b₀ * C_inB + C_exit * C_hit)
   have hC_inB_nonneg : 0 ≤ C_inB := div_nonneg (Nat.cast_nonneg _) hc₀_pos.le
-  have hsum_M_nonneg : 0 ≤ ∑ d ∈ range (R + 1), M_fn d := sum_nonneg fun d _ => (hM_fn d).1.le
-  have hC_exit_nonneg : 0 ≤ C_exit := mul_nonneg hb₀_nonneg (add_nonneg zero_le_one hsum_M_nonneg)
-  have hb₀_le_exit : b₀ ≤ C_exit := by nlinarith
+  have hsum_M : 0 ≤ ∑ d ∈ range (r + 2), M_fn d := sum_nonneg fun d _ => (hM_fn d).1.le
+  have hC_exit_nonneg : 0 ≤ C_exit := mul_nonneg hb₀_nonneg (add_nonneg zero_le_one hsum_M)
   have hC_ret_nonneg : 0 ≤ C_ret := mul_nonneg (Nat.cast_nonneg _)
     (add_nonneg (mul_nonneg hb₀_nonneg hC_inB_nonneg)
       (mul_nonneg hC_exit_nonneg hC_hit_pos.le))
@@ -1323,140 +1549,19 @@ theorem tendsto_stationary_one_of_coradius_lt_radius {S : Type*} [Finite S]
       (1 + C_ret * ε)⁻¹ ≤ (π ε w).toReal ∧ (π ε w).toReal ≤ 1 := by
     filter_upwards [hstat, hIoo] with ε hπ_stat hε
     have hε1 : ε ≤ 1 := hε.2.le.trans hδ₀_le
+    have hcost_ne0 : ∀ y' ≠ w, cost w y' ≠ 0 :=
+      fun y' hyw h0 => (hreg.cost_zero_iff w y').1 h0 (habs y' hyw)
     have hterm_ret (y : S) : (P ε) w y * hittingTime (P ε) w y ≤
-        ENNReal.ofReal ((b₀ * C_inB + C_exit * C_hit) * ε) := by
-      rcases eq_or_ne y w with rfl | hyw
-      · simp [hittingTime_self]
-      · have hcost_ne0 : cost w y ≠ 0 := fun h0 => (hreg.cost_zero_iff w y).1 h0 (habs y hyw)
-        have hP_eps : (P ε) w y ≤ ENNReal.ofReal (b₀ * ε) := by
-          rcases eq_or_ne (cost w y) ⊤ with htop | hne
-          · simp [(hstep_le ε hε w y).1 htop]
-          · let d := (cost w y).toNat
-            have hd : cost w y = d := (ENat.natCast_toNat hne).symm
-            have hd1 : 1 ≤ d := by
-              have : d ≠ 0 := fun h0 => hcost_ne0 (by rw [hd, h0, Nat.cast_zero])
-              omega
-            calc (P ε) w y ≤ ENNReal.ofReal (b₀ * ε ^ d) := (hstep_le ε hε w y).2 d hd
-              _ ≤ ENNReal.ofReal (b₀ * ε ^ 1) :=
-                  ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_left
-                    (pow_le_pow_of_le_one hε.1.le hε1 hd1) hb₀_nonneg)
-              _ = ENNReal.ofReal (b₀ * ε) := by rw [pow_one]
-        have hP_inB : (P ε) w y * ∑' t, inBSurvival (P ε) B w t y ≤
-            ENNReal.ofReal ((b₀ * C_inB) * ε) := by
-          calc (P ε) w y * ∑' t, inBSurvival (P ε) B w t y
-              ≤ ENNReal.ofReal (b₀ * ε) * ENNReal.ofReal C_inB :=
-                mul_le_mul' hP_eps (hinB_tsum ε hε y)
-            _ = ENNReal.ofReal ((b₀ * C_inB) * ε) := by
-                rw [← ENNReal.ofReal_mul (mul_nonneg hb₀_nonneg hε.1.le)]
-                congr 1; ring
-        have hP_exit : (P ε) w y * ∑' j, firstExit (P ε) B w j y ≤
-            ENNReal.ofReal (C_exit * ε ^ R) := by
-          rcases eq_or_ne (cost w y) ⊤ with htop | hne
-          · simp [(hstep_le ε hε w y).1 htop]
-          · let d := (cost w y).toNat
-            have hd : cost w y = d := (ENat.natCast_toNat hne).symm
-            by_cases hyB : y ∈ B
-            · by_cases hRd : R ≤ d
-              · exact exit_mul_le_of_le_cost hb₀_nonneg hb₀_le_exit hε.1.le hε1 hRd
-                  ((hstep_le ε hε w y).2 d hd)
-              · have hyR : ((R - d : ℕ) : ℕ∞) ≤ radius cost B y := by
-                  have htri := radius_le_cost_add_radius cost B w y
-                  rw [hd] at htri
-                  have hadd : ((d : ℕ∞) + ((R - d : ℕ) : ℕ∞)) ≤ d + radius cost B y := by
-                    have : (R : ℕ∞) = d + ((R - d : ℕ) : ℕ∞) := by norm_cast; omega
-                    rw [← this]
-                    exact hR_le.trans htri
-                  exact (ENat.add_le_add_iff_left (ENat.natCast_ne_top d)).mp hadd
-                have hexit_y : ∑' j, firstExit (P ε) B w j y ≤
-                    ENNReal.ofReal (M_fn (R - d) * ε ^ (R - d)) := by
-                  rw [tsum_firstExit_eq_iSup]
-                  exact iSup_le fun t => (hM_fn (R - d)).2 ε hε y hyB hyR t
-                have hM_le : M_fn (R - d) ≤ 1 + ∑ d' ∈ range (R + 1), M_fn d' := by
-                  have hmem : R - d ∈ range (R + 1) := mem_range.2 (Nat.sub_lt_succ R d)
-                  have h1 := single_le_sum (f := fun d' => M_fn d')
-                    (fun d' _ => (hM_fn d').1.le) hmem
-                  linarith
-                calc (P ε) w y * ∑' j, firstExit (P ε) B w j y
-                    ≤ ENNReal.ofReal (b₀ * ε ^ d) *
-                        ENNReal.ofReal (M_fn (R - d) * ε ^ (R - d)) :=
-                      mul_le_mul' ((hstep_le ε hε w y).2 d hd) hexit_y
-                  _ = ENNReal.ofReal ((b₀ * M_fn (R - d)) * ε ^ R) := by
-                      rw [← ENNReal.ofReal_mul (mul_nonneg hb₀_nonneg (pow_nonneg hε.1.le d))]
-                      congr 1
-                      have hpowR : ε ^ d * ε ^ (R - d) = ε ^ R := by
-                        have hsumR : d + (R - d) = R := by omega
-                        rw [← pow_add, hsumR]
-                      calc (b₀ * ε ^ d) * (M_fn (R - d) * ε ^ (R - d))
-                          = (b₀ * M_fn (R - d)) * (ε ^ d * ε ^ (R - d)) := by ring
-                        _ = (b₀ * M_fn (R - d)) * ε ^ R := by rw [hpowR]
-                  _ ≤ ENNReal.ofReal (C_exit * ε ^ R) :=
-                      ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_right
-                        (mul_le_mul_of_nonneg_left hM_le hb₀_nonneg) (pow_nonneg hε.1.le R))
-            · have hRd : R ≤ d := ENat.natCast_le_natCast.mp
-                (hR_le.trans ((radius_le_cost_of_notMem hyB).trans_eq hd))
-              exact exit_mul_le_of_le_cost hb₀_nonneg hb₀_le_exit hε.1.le hε1 hRd
-                ((hstep_le ε hε w y).2 d hd)
-        have hP_hit : ((P ε) w y * ∑' j, firstExit (P ε) B w j y) * ∑' m, maxSurvival (P ε) w m ≤
-            ENNReal.ofReal ((C_exit * C_hit) * ε) := by
-          calc ((P ε) w y * ∑' j, firstExit (P ε) B w j y) * ∑' m, maxSurvival (P ε) w m
-              ≤ ENNReal.ofReal (C_exit * ε ^ R) * ENNReal.ofReal (C_hit / ε ^ r) :=
-                mul_le_mul' hP_exit (hmaxSurv_tsum ε hε).1
-            _ = ENNReal.ofReal ((C_exit * C_hit) * ε) := by
-                rw [← ENNReal.ofReal_mul (mul_nonneg hC_exit_nonneg (pow_nonneg hε.1.le R))]
-                congr 1
-                have hεr : ε ^ r ≠ 0 := (pow_pos hε.1 r).ne'
-                simp only [R, pow_succ]
-                field_simp [hεr]
-        calc (P ε) w y * hittingTime (P ε) w y
-            ≤ (P ε) w y * ((∑' t, inBSurvival (P ε) B w t y) +
-                (∑' j, firstExit (P ε) B w j y) * ∑' m, maxSurvival (P ε) w m) :=
-              mul_le_mul_right (hittingTime_le_inBTime_add_exit_mul (P ε) B w y) _
-          _ = (P ε) w y * ∑' t, inBSurvival (P ε) B w t y +
-                ((P ε) w y * ∑' j, firstExit (P ε) B w j y) * ∑' m, maxSurvival (P ε) w m := by
-              rw [mul_add, mul_assoc]
-          _ ≤ ENNReal.ofReal ((b₀ * C_inB) * ε) + ENNReal.ofReal ((C_exit * C_hit) * ε) :=
-              add_le_add hP_inB hP_hit
-          _ = ENNReal.ofReal ((b₀ * C_inB + C_exit * C_hit) * ε) := by
-              rw [← ENNReal.ofReal_add
-                (mul_nonneg (mul_nonneg hb₀_nonneg hC_inB_nonneg) hε.1.le)
-                (mul_nonneg (mul_nonneg hC_exit_nonneg hC_hit_pos.le) hε.1.le)]
-              congr 1; ring
-    have hret : returnTime (P ε) w ≤ 1 + ENNReal.ofReal (C_ret * ε) := by
-      rw [returnTime_eq]
-      calc 1 + ∑ y : S, (P ε) w y * hittingTime (P ε) w y
-          ≤ 1 + ∑ _y : S, ENNReal.ofReal ((b₀ * C_inB + C_exit * C_hit) * ε) :=
-            add_le_add_right (sum_le_sum fun y _ => hterm_ret y) 1
-        _ = 1 + ENNReal.ofReal (C_ret * ε) := by
-            rw [sum_const, card_univ, nsmul_eq_mul, ← ENNReal.ofReal_natCast (Fintype.card S),
-              ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
-            congr 2; simp only [C_ret]; ring
-    have hkac := hπ_stat.mul_returnTime_eq_one w fun x _ => (hmaxSurv_tsum ε hε).2 x
-    have hret_ge : 1 ≤ returnTime (P ε) w := by rw [returnTime_eq]; exact le_self_add
-    have hret_ne_top : returnTime (P ε) w ≠ ⊤ :=
-      ne_top_of_le_ne_top (ENNReal.add_ne_top.2 ⟨ENNReal.one_ne_top, ENNReal.ofReal_ne_top⟩) hret
-    have hmul_toReal : (π ε w).toReal * (returnTime (P ε) w).toReal = 1 := by
-      rw [← ENNReal.toReal_mul, hkac, ENNReal.toReal_one]
-    have hret_toReal_ge : 1 ≤ (returnTime (P ε) w).toReal := by
-      simpa using ENNReal.toReal_mono hret_ne_top hret_ge
-    have hret_toReal_le : (returnTime (P ε) w).toReal ≤ 1 + C_ret * ε := by
-      have h1 : returnTime (P ε) w ≤ ENNReal.ofReal (1 + C_ret * ε) := by
-        simpa [ENNReal.ofReal_add zero_le_one (mul_nonneg hC_ret_nonneg hε.1.le)] using hret
-      exact ENNReal.toReal_le_of_le_ofReal
-        (add_nonneg zero_le_one (mul_nonneg hC_ret_nonneg hε.1.le)) h1
-    have hpos_ret : 0 < (returnTime (P ε) w).toReal := by linarith
-    refine ⟨?_, Cslib.Probability.PMF.toReal_apply_le_one (π ε) w⟩
-    have hpi_eq : (π ε w).toReal = ((returnTime (P ε) w).toReal)⁻¹ :=
-      eq_inv_of_mul_eq_one_left hmul_toReal
-    rw [hpi_eq]
-    exact inv_anti₀ hpos_ret hret_toReal_le
-  have hlower : Tendsto (fun ε => (1 + C_ret * ε)⁻¹) (𝓝[>] 0) (𝓝 1) := by
-    have h1 : Tendsto (fun ε : ℝ => 1 + C_ret * ε) (𝓝[>] 0) (𝓝 1) := by
-      have hid : Tendsto (fun ε : ℝ => ε) (𝓝[>] 0) (𝓝 0) :=
-        continuous_id.continuousAt.tendsto.mono_left nhdsWithin_le_nhds
-      simpa using tendsto_const_nhds.add (tendsto_const_nhds.mul hid)
-    simpa using h1.inv₀ one_ne_zero
-  exact tendsto_of_tendsto_of_tendsto_of_le_of_le' hlower tendsto_const_nhds
-    (hpi_bounds.mono fun _ h => h.1) (hpi_bounds.mono fun _ h => h.2)
+        ENNReal.ofReal ((b₀ * C_inB + C_exit * C_hit) * ε) :=
+      step_mul_hittingTime_le (P ε) B cost w y hb₀_nonneg hε.1 hε1 hC_inB_nonneg hC_hit_pos.le
+        (hstep_le ε hε w) hcost_ne0 (hinB_tsum ε hε) (hmaxSurv_tsum ε hε).1 hR_le M_fn
+        (fun d => (hM_fn d).1) (fun d => (hM_fn d).2 ε hε)
+    have hret : returnTime (P ε) w ≤ 1 + ENNReal.ofReal (C_ret * ε) :=
+      returnTime_le_of_step_mul_hittingTime (P ε) w rfl hterm_ret
+    exact ⟨stationary_lower_of_returnTime_bound (P ε) (π ε) hπ_stat w (hmaxSurv_tsum ε hε).2
+      hC_ret_nonneg hε.1.le hret, Cslib.Probability.PMF.toReal_apply_le_one (π ε) w⟩
+  exact tendsto_of_tendsto_of_tendsto_of_le_of_le' (tendsto_inv_one_add_mul C_ret)
+    tendsto_const_nhds (hpi_bounds.mono fun _ h => h.1) (hpi_bounds.mono fun _ h => h.2)
 
 /-- Under the hypotheses of `tendsto_stationary_one_of_coradius_lt_radius`, every state `x ≠ w`
 has vanishing stationary mass as `ε → 0⁺`. -/
@@ -1501,7 +1606,7 @@ theorem stochasticallyStable_of_coradius_lt_radius {S : Type*} [Finite S]
     IsStochasticallyStable π w :=
   ⟨1, one_pos, tendsto_stationary_one_of_coradius_lt_radius hreg hstat hwB habs hbasin hlt⟩
 
-/-- **Unique stochastic stability** ([Ellison2000], Theorem 1): under the Radius–Coradius
+/-- **Unique stochastic stability** ([Ellison2000]): under the Radius–Coradius
 hypotheses for `w`, `w` is the unique stochastically stable state. -/
 theorem isStochasticallyStable_iff_eq_of_coradius_lt_radius {S : Type*} [Finite S]
     {P : ℝ → MarkovChain S} {P0 : MarkovChain S} {cost : S → S → ℕ∞}

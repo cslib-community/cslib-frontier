@@ -42,7 +42,7 @@ Cournot oligopoly, rather than the symmetric Cournot–Nash equilibrium.
      `q^W ≠ q^CN` (`walrasian_ne_cournotNash_linear`).
 
 2. **Vega-Redondo's Relative-Profit Lemma (`profit_lt_walrasian_of_two_output`):**
-   Following Schaffer's finite-population ESS insight ([Schaffer1989]; [VegaRedondo1997], Lemma 1),
+   Following Schaffer's finite-population ESS insight ([Schaffer1989]; [VegaRedondo1997]),
    in any two-output profile where `k ∈ {1, …, n - 1}` firms play `q^W` and `n - k` firms play
    `q ≠ q^W`, every firm playing `q^W` earns **strictly higher profit** than every firm playing `q`.
 
@@ -87,14 +87,14 @@ Cournot oligopoly, rather than the symmetric Cournot–Nash equilibrium.
   `Cslib.GameTheory.CournotOligopoly.walrasian_ne_cournotNash_linear`: separation of Walrasian and
   Cournot–Nash outputs under linear demand.
 * `Cslib.GameTheory.CournotOligopoly.profit_lt_walrasian_of_two_output`: Vega-Redondo's
-  Relative-Profit Lemma ([VegaRedondo1997], Lemma 1; [Schaffer1989]).
+  Relative-Profit Lemma ([VegaRedondo1997]; [Schaffer1989]).
 * `Cslib.GameTheory.CournotOligopoly.unperturbedChain_eq_pure_iff`,
   `Cslib.GameTheory.CournotOligopoly.isMinimalClosed_unperturbedChain_iff`: absorbing states and
   minimal recurrent classes of unperturbed imitation.
 * `Cslib.GameTheory.CournotOligopoly.vegaRedondo_tendsto_stationary_one`,
   `Cslib.GameTheory.CournotOligopoly.vegaRedondo_isStochasticallyStable_iff`,
   `Cslib.GameTheory.CournotOligopoly.exists_unique_stationary_vegaRedondo`: **Vega-Redondo's
-  Theorem** ([VegaRedondo1997], Theorem 1).
+  Theorem** ([VegaRedondo1997]).
 
 ## References
 
@@ -114,7 +114,7 @@ open scoped ENNReal Topology unitInterval
 
 /-- A symmetric `n`-firm Cournot oligopoly (`n ≥ 2`) on a finite nonnegative output grid `grid`,
 with inverse demand `demand` strictly decreasing on `[0, ∞)` and common cost `cost`
-([VegaRedondo1997], Section 2). -/
+([VegaRedondo1997]). -/
 structure CournotOligopoly where
   /-- Number of competing firms (`n ≥ 2`). -/
   numFirms : ℕ
@@ -184,7 +184,7 @@ theorem totalOutput_update_monomorphic (G : CournotOligopoly) (q₀ : G.Output)
   ring
 
 /-- `qW` is a **Walrasian output** if `qW ∈ G.grid` and `qW` maximizes price-taking profit
-`P(n * qW) * q - C(q)` over `q ∈ G.grid` ([VegaRedondo1997], Section 2). -/
+`P(n * qW) * q - C(q)` over `q ∈ G.grid` ([VegaRedondo1997]). -/
 @[expose] def IsWalrasianOutput (G : CournotOligopoly) (qW : ℝ) : Prop :=
   qW ∈ G.grid ∧ ∀ q ∈ G.grid,
     G.demand ((G.numFirms : ℝ) * qW) * q - G.cost q ≤
@@ -318,7 +318,7 @@ private theorem totalOutput_of_two_output (G : CournotOligopoly) {s : G.State} {
   rw [show (Finset.univ.filter fun i : Fin G.numFirms => (s i : ℝ) = qW) = SW from rfl,
     hsum1, hsum2]
 
-/-- **Vega-Redondo's Relative-Profit Lemma** ([VegaRedondo1997], Lemma 1; [Schaffer1989]):
+/-- **Vega-Redondo's Relative-Profit Lemma** ([VegaRedondo1997]; [Schaffer1989]):
 in any two-output state where at least one firm `i₀` plays a Walrasian output `qW`, at least one
 firm `j₀` plays `q ≠ qW`, and every firm plays either `qW` or `q`, the Walrasian firm `i₀` earns
 **strictly higher profit** than the non-Walrasian firm `j₀`. -/
@@ -1092,7 +1092,7 @@ private theorem vegaRedondo_radius_coradius_hypotheses (G : CournotOligopoly) {q
       (lt_of_lt_of_le (by norm_num : (1 : ℕ∞) < 2) (G.two_le_radius_monomorphic hW))
   exact ⟨hwB, habs, hbasin, hlt⟩
 
-/-- **Vega-Redondo's Theorem (limiting stationary mass `1`)** ([VegaRedondo1997], Theorem 1):
+/-- **Vega-Redondo's Theorem (limiting stationary mass `1`)** ([VegaRedondo1997]):
 under perturbed imitate-the-best dynamics with inertia `inertia ∈ (0, 1)` and independent mutation
 rate `ε → 0⁺`, any eventually stationary distribution family `π ε` concentrates mass `1` on the
 monomorphic Walrasian profile `(q^W, …, q^W)`. -/
@@ -1107,7 +1107,7 @@ theorem vegaRedondo_tendsto_stationary_one (G : CournotOligopoly) {qW : ℝ}
   exact tendsto_stationary_one_of_coradius_lt_radius
     (G.isRegularPerturbation_perturbedChain inertia h0 h1) hstat hwB habs hbasin hlt
 
-/-- **Vega-Redondo's Theorem (unique stochastic stability)** ([VegaRedondo1997], Theorem 1):
+/-- **Vega-Redondo's Theorem (unique stochastic stability)** ([VegaRedondo1997]):
 the monomorphic Walrasian profile `(q^W, …, q^W)` is the unique stochastically stable state of the
 perturbed imitate-the-best dynamics. -/
 theorem vegaRedondo_isStochasticallyStable_iff (G : CournotOligopoly) {qW : ℝ}
