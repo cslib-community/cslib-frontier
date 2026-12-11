@@ -21,7 +21,6 @@ public import CslibFrontier.Computability.WordRAM.Randomized.LoopSegmentLaw
 public import CslibFrontier.Algorithms.Lean.Karger.FastCut
 public import CslibFrontier.Computability.WordRAM.Time
 import CslibFrontier.Algorithms.WordRAM.Karger.OutputLaw
-import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Karger–Stein's recursive `FastCut` algorithm on the word RAM
@@ -820,9 +819,9 @@ theorem baseCaseAndPop_spec {n w fp parentFp b k : ℕ} {W₀ : Fin n → Fin n 
         ∃ C : Finset (Fin n), IsNonTrivialCut C ∧ z.1.regs retVal = cutWeight W₀ C) ∧
       (∀ B : Finset (Fin k),
         0 < minCut W₀ → IsNonTrivialCut B →
-        cutWeight W₀ (pullbackCut part B) = minCut W₀ →
+        ↑(cutWeight W₀ (pullbackCut part B)) = minCut W₀ →
         (2 : ℝ≥0∞) / (30 : ℝ≥0∞) ≤
-          m.eval.toOuterMeasure {z | z.1.regs retVal = minCut W₀}) := by
+          m.eval.toOuterMeasure {z | (z.1.regs retVal : ℕ∞) = minCut W₀}) := by
   obtain ⟨m, hm, hq, hsup, hlaw⟩ := (baseCaseAndPop_law hk2 hk6 hk_reg hrem_reg ha1_reg ha2_reg
     hfp hsp hmem_p hmat hC hfit hsp_fit htot).withSupport
   refine ⟨m, hm, hq, fun z hz => ?_, fun B hmin hB hBmin => ?_⟩
@@ -865,7 +864,7 @@ def ChildMinCutSurvives {n : ℕ} (W₀ : Fin n → Fin n → ℕ) (childFp t : 
     IsContractionOf W₀ part₁ W₁ ∧
     HoldsMatrix d.mem (childFp + 2) t W₁ ∧
     IsNonTrivialCut B₁ ∧
-    cutWeight W₀ (pullbackCut part₁ B₁) = minCut W₀
+    ↑(cutWeight W₀ (pullbackCut part₁ B₁)) = minCut W₀
 
 private theorem branchTail_exec {w fp b k t : ℕ} {x : Data 24}
     (ht6 : 6 ≤ t) (htk : t ≤ k)
@@ -1041,7 +1040,7 @@ theorem branchContractAndPush_spec {n w fp b k : ℕ} {W₀ : Fin n → Fin n �
           HoldsMatrix z.1.mem (childFp + 2) t W') ∧
       (∀ B : Finset (Fin k),
         0 < minCut W₀ → IsNonTrivialCut B →
-        cutWeight W₀ (pullbackCut part B) = minCut W₀ →
+        ↑(cutWeight W₀ (pullbackCut part B)) = minCut W₀ →
         (1 : ℝ≥0∞) / 2 ≤
           m.eval.toOuterMeasure {z | ChildMinCutSurvives W₀ childFp t z.1}) := by
   intro t childFp
@@ -1432,9 +1431,9 @@ theorem fastCutNode_spec {n w : ℕ} {W₀ : Fin n → Fin n → ℕ}
           ∃ C : Finset (Fin n), IsNonTrivialCut C ∧ z.1.regs retVal = cutWeight W₀ C) ∧
         (∀ B : Finset (Fin k),
           0 < minCut W₀ → IsNonTrivialCut B →
-          cutWeight W₀ (pullbackCut part B) = minCut W₀ →
+          ↑(cutWeight W₀ (pullbackCut part B)) = minCut W₀ →
           (2 : ℝ≥0∞) / ((d + 30 : ℕ) : ℝ≥0∞) ≤
-            m.eval.toOuterMeasure {z | z.1.regs retVal = minCut W₀}) := by
+            m.eval.toOuterMeasure {z | (z.1.regs retVal : ℕ∞) = minCut W₀}) := by
   intro d fp parentFp b k W_k part x hk hd h0 hfp hsp hm_p hm_k hm_stg hmat hC hfit hsp_fit
   obtain ⟨m, hm, hq, hsup, hlaw⟩ :=
     fastCutNode_law htot d hk hd h0 hfp hsp hm_p hm_k hm_stg hmat hC hfit hsp_fit
@@ -1571,7 +1570,7 @@ theorem fastCutTree_spec {n w sb : ℕ} {W : Fin n → Fin n → ℕ} {x : Data 
         ∃ C : Finset (Fin n), IsNonTrivialCut C ∧ z.1.regs retVal = cutWeight W C) ∧
       (0 < minCut W →
         (1 : ℝ≥0∞) / ((Nat.log 2 n + 15 : ℕ) : ℝ≥0∞) ≤
-          m.eval.toOuterMeasure {z | z.1.regs retVal = minCut W}) := by
+          m.eval.toOuterMeasure {z | (z.1.regs retVal : ℕ∞) = minCut W}) := by
   obtain ⟨m, hm, hq, hsup, hlaw⟩ :=
     (fastCutTree_law hn hW hsb hnOrig hmat hws_fit hsp_fit htot).withSupport
   exact ⟨m, hm, hq, fun z hz =>
@@ -1671,7 +1670,7 @@ theorem fastCutCode_spec {n w : ℕ} {W : Fin n → Fin n → ℕ}
         ∃ C : Finset (Fin n), IsNonTrivialCut C ∧ z.1.regs retVal = cutWeight W C) ∧
       (0 < minCut W →
         (1 : ℝ≥0∞) / ((Nat.log 2 n + 15 : ℕ) : ℝ≥0∞) ≤
-          m.eval.toOuterMeasure {z | z.1.regs retVal = minCut W}) := by
+          m.eval.toOuterMeasure {z | (z.1.regs retVal : ℕ∞) = minCut W}) := by
   obtain ⟨m, hm, hq, hsup, hlaw⟩ := (fastCutCode_law hn hW hw htot).withSupport
   have hbound := fastCutTime_bound hn
   exact ⟨m, hm, hq, fun z hz => let ⟨⟨hmod, hv⟩, ht⟩ := hsup z hz
@@ -1707,7 +1706,7 @@ theorem fastCutProgram_spec {n w : ℕ} {W : Fin n → Fin n → ℕ}
     (0 < minCut W →
       (1 : ℝ≥0∞) / ((Nat.log 2 n + 15 : ℕ) : ℝ≥0∞) ≤
         (evalRand w fastCutProgram (fastCutTime n) (.init input)).toOuterMeasure
-          {cfg | ∃ y, cfg = .halted (minCut W) y}) := by
+          {cfg | ∃ v y, cfg = .halted v y ∧ (v : ℕ∞) = minCut W}) := by
   intro input
   obtain ⟨hhalt, hcalls, hpost, hhit, -⟩ :=
     program_of_law (fastCutCode_law hn hW hw htot) (T' := fastCutTime n)
@@ -1926,9 +1925,9 @@ theorem fastCutAmpBody_spec {w sb n R i : ℕ} {W : Fin n → Fin n → ℕ} {me
       (∀ z ∈ m.support,
         z.2 + 2 ≤ 2500 * n ^ 2 * (Nat.log 2 n + 2) ∧
         KSAmpInv sb n R (i + 1) W mem₀ z.1 ∧
-        (0 < i → x.regs bestVal = minCut W → z.1.regs bestVal = minCut W)) ∧
+        (0 < i → (x.regs bestVal : ℕ∞) = minCut W → (z.1.regs bestVal : ℕ∞) = minCut W)) ∧
       (0 < minCut W →
-        m.eval.toOuterMeasure {z | z.1.regs bestVal ≠ minCut W} ≤
+        m.eval.toOuterMeasure {z | (z.1.regs bestVal : ℕ∞) ≠ minCut W} ≤
           (1 : ℝ≥0∞) - (1 : ℝ≥0∞) / ((Nat.log 2 n + 15 : ℕ) : ℝ≥0∞)) := by
   obtain ⟨m, hm, hq, hsup, hlaw⟩ :=
     (fastCutAmpBody_law hn hW hiR h1 hws_fit hsp_fit hR_fit htot hinv).withSupport
@@ -1940,8 +1939,9 @@ theorem fastCutAmpBody_spec {w sb n R i : ℕ} {W : Fin n → Fin n → ℕ} {me
   rcases hsup z hz with ⟨⟨hinv', hv⟩, ht⟩
   refine ⟨(Nat.add_le_add_right ht 2).trans hbound, hinv', fun hi hb => ?_⟩
   obtain ⟨v, hv', heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hv
-  simp only [← heq, show i ≠ 0 by omega, ↓reduceIte, hb,
-    min_eq_right (Lean.Karger.minCut_le_of_mem_support_fastCutLaw hn (isContractionOf_id hW) hv')]
+  have hle : x.regs bestVal ≤ v := ENat.natCast_le_natCast.mp
+    (hb.trans_le (Lean.Karger.minCut_le_of_mem_support_fastCutLaw hn (isContractionOf_id hW) hv'))
+  simp only [← heq, show i ≠ 0 by omega, ↓reduceIte, min_eq_right hle, hb]
 
 /-- The native loop has the law of independent trials of the existing amplification client.
 The positive total trial count excludes the empty-client convention at an arbitrary initial word. -/
@@ -2024,7 +2024,7 @@ theorem fastCutHighProbCode_spec {n w : ℕ} {W : Fin n → Fin n → ℕ}
           (Data.init (r := 24) (n :: flattenMatrix W)).mem z.1.mem ∧
         ∃ C : Finset (Fin n), IsNonTrivialCut C ∧ z.1.regs bestVal = cutWeight W C) ∧
       (0 < minCut W →
-        m.eval.toOuterMeasure {z | z.1.regs bestVal ≠ minCut W} ≤
+        m.eval.toOuterMeasure {z | (z.1.regs bestVal : ℕ∞) ≠ minCut W} ≤
           (1 : ℝ≥0∞) / ((2 * n : ℕ) : ℝ≥0∞)) := by
   obtain ⟨m, hm, hq, hsup, hlaw⟩ := (fastCutHighProbCode_law hn hW hw htot).withSupport
   have hbound := fastCutHighProbTime_bound hn
@@ -2063,7 +2063,7 @@ theorem fastCutHighProbProgram_spec {n w : ℕ} {W : Fin n → Fin n → ℕ}
           (Data.init (r := 24) input).mem y.mem) ∧
     (0 < minCut W →
       (evalRand w fastCutHighProbProgram (fastCutHighProbTime n) (.init input)).toOuterMeasure
-          {cfg | ∀ y, cfg ≠ .halted (minCut W) y} ≤
+          {cfg | ∀ v y, cfg = .halted v y → (v : ℕ∞) ≠ minCut W} ≤
         (1 : ℝ≥0∞) / ((2 * n : ℕ) : ℝ≥0∞)) := by
   intro input
   obtain ⟨hhalt, hcalls, hpost, -, hmiss⟩ :=
@@ -2081,7 +2081,7 @@ theorem fastCutHighProbProgram_failure_le_inv_n {n w : ℕ} {W : Fin n → Fin n
     (hw : logWidth 4 n ≤ w) (htot : Fits w (totalDoubledWeight W)) :
     (evalRand w fastCutHighProbProgram (fastCutHighProbTime n)
         (.init (n :: flattenMatrix W))).toOuterMeasure
-        {cfg | ∀ y, cfg ≠ .halted (minCut W) y} ≤
+        {cfg | ∀ v y, cfg = .halted v y → (v : ℕ∞) ≠ minCut W} ≤
       (1 : ℝ≥0∞) / (n : ℝ≥0∞) :=
   program_failure_le_inv_n fun hn =>
     ⟨_, _, _, _, fastCutHighProbCode_law hn hW hw htot, fastCutHighProbTime_bound hn,
