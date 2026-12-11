@@ -649,11 +649,22 @@ example :
         if req.signal = 0 ∧ req.place = 1 then (.inr (toDig 1), state)
         else (.inr zeroDig, state + 1)
       | _ => (.inr zeroDig, state + 1)
-    let proc := oldDefaultController 3 1 32
+    let proc := oldDefaultController 3 1
+    let owner : Route 1 :=
+      .inr (.inr (.inl (.expression (RowExprProgram.root (.threshold false))), ⟨1, 102⟩))
+    let relative := operandExpressionRoute (K := 1) (.thresholdInput false) 1 102 100
+    let routed (caller : Route 1) : Parameters 3 1 :=
+      { arg 2 0 with
+        current := relative
+        replayedPlace := packRowPlace relative (replayRowPlace relative (caller, none)) 100 }
+    let atHighPlace := routed owner
+    let unowned := routed (.inl (.inr none))
     (proc.script (arg 0 5)).run oracle 17 = (.inr zeroDig, 17) ∧
       (proc.script (arg 2 0)).run oracle 17 = (.inr zeroDig, 17) ∧
-      (proc.script (arg 2 5)).run oracle 17 = (.inr (toDig 1), 17) := by
-  exact ⟨rfl, rfl, rfl⟩
+      (proc.script (arg 2 5)).run oracle 17 = (.inr (toDig 1), 17) ∧
+      (proc.script atHighPlace).run oracle 17 = (.inr (toDig 1), 17) ∧
+      (proc.script unowned).run oracle 17 = (.inr zeroDig, 17) := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack Cslib.StreamArithmetic in
 -- At the one nonzero floor place, the floor reader returns one and preserves the state.
