@@ -196,7 +196,7 @@ theorem exists_guard (n : ℕ) :
     have h : ∀ a b c : Fin 3, a + 1 = b → b + 1 = c → a ≠ c ∧ a + 1 ≠ c := by decide
     obtain ⟨hne, ht⟩ := h _ _ _ hxy.1 hyz.1
     exact ⟨fun he => hne (congrArg Prod.fst he), fun he => ht he.1⟩
-  · simp only [degree, sum_const, card_univ, smul_eq_mul]
+  · simp only [degree, sum_const, card_univ, Nat.nsmul_eq_mul]
     exact Nat.mul_comm _ _
 
 end Cslib.Communication.Nondeterministic.LocalCover
