@@ -41,7 +41,7 @@ open scoped Topology
 
 section GNDPriceMapTests
 
-private def twoGoodZ (p : Fin 2 → ℝ) : Fin 2 → ℝ :=
+def twoGoodZ (p : Fin 2 → ℝ) : Fin 2 → ℝ :=
   ![p 1 - p 0, p 0 - p 1]
 
 private lemma twoGoodZ_continuousOn : ContinuousOn twoGoodZ (priceSimplex (Fin 2)) := by
@@ -50,10 +50,10 @@ private lemma twoGoodZ_continuousOn : ContinuousOn twoGoodZ (priceSimplex (Fin 2
   · exact ((continuous_apply 1).sub (continuous_apply 0)).continuousOn
   · exact ((continuous_apply 0).sub (continuous_apply 1)).continuousOn
 
-private lemma twoGoodZ_walras (p : Fin 2 → ℝ) : expenditure p (twoGoodZ p) = 0 := by
+private lemma twoGoodZ_walras (p : Fin 2 → ℝ) : expenditure p (twoGoodZ p) ≤ 0 := by
   rw [expenditure_eq_sum, Fin.sum_univ_two]
   simp only [twoGoodZ, Matrix.cons_val_zero, Matrix.cons_val_one]
-  ring
+  nlinarith [sq_nonneg (p 0 - p 1)]
 
 /-- `![1 / 2, 1 / 2]` is a fixed point of `gndPriceMap twoGoodZ` and a Walrasian equilibrium. -/
 theorem twoGoodZ_fixedPt_and_equilibrium :
@@ -70,10 +70,10 @@ theorem twoGoodZ_fixedPt_and_equilibrium :
   have hnonpos : ∀ g : Fin 2, twoGoodZ ![1 / 2, 1 / 2] g ≤ 0 := fun g => by
     fin_cases g <;> simp [twoGoodZ]
   have hfix : Function.IsFixedPt (gndPriceMap twoGoodZ) ![1 / 2, 1 / 2] :=
-    (isFixedPt_gndPriceMap_iff (le_of_eq (twoGoodZ_walras _))).2 hnonpos
+    (isFixedPt_gndPriceMap_iff (twoGoodZ_walras _)).2 hnonpos
   have heq : IsWalrasianEquilibrium twoGoodZ ![1 / 2, 1 / 2] :=
     (isWalrasianEquilibrium_iff_isFixedPt_gndPriceMap
-      (fun g => by fin_cases g <;> norm_num) (le_of_eq (twoGoodZ_walras _))).2 hfix
+      (fun g => by fin_cases g <;> norm_num) (twoGoodZ_walras _)).2 hfix
   exact ⟨hp_mem, hfix, heq⟩
 
 /-- At `![1 / 3, 2 / 3]`, `gndPriceMap twoGoodZ` strictly raises the price of the over-demanded
@@ -93,7 +93,7 @@ theorem twoGoodZ_off_eq_step :
       norm_num
   have hnot : ¬ Function.IsFixedPt (gndPriceMap twoGoodZ) ![1 / 3, 2 / 3] := by
     intro hfix
-    have hle := (isFixedPt_gndPriceMap_iff (le_of_eq (twoGoodZ_walras _))).1 hfix 0
+    have hle := (isFixedPt_gndPriceMap_iff (twoGoodZ_walras _)).1 hfix 0
     simp only [twoGoodZ, Matrix.cons_val_zero, Matrix.cons_val_one] at hle
     norm_num at hle
   have hsum_max :
@@ -117,7 +117,7 @@ theorem twoGoodZ_exists_gnd_fixedPt :
     ∃ p ∈ priceSimplex (Fin 2), Function.IsFixedPt (gndPriceMap twoGoodZ) p ∧
       p 0 = 1 / 2 ∧ p 1 = 1 / 2 := by
   obtain ⟨p, hp, hfix⟩ := exists_isFixedPt_gndPriceMap twoGoodZ_continuousOn
-  have hle := (isFixedPt_gndPriceMap_iff (le_of_eq (twoGoodZ_walras p))).1 hfix
+  have hle := (isFixedPt_gndPriceMap_iff (twoGoodZ_walras p)).1 hfix
   have h0 : twoGoodZ p 0 ≤ 0 := hle 0
   have h1 : twoGoodZ p 1 ≤ 0 := hle 1
   simp only [twoGoodZ, Matrix.cons_val_zero, Matrix.cons_val_one] at h0 h1
@@ -128,7 +128,7 @@ end GNDPriceMapTests
 
 section CobbDouglasStabilityTests
 
-private def cd2x2Market : CobbDouglasExchangeMarket (Fin 2) (Fin 2) where
+noncomputable def cd2x2Market : CobbDouglasExchangeMarket (Fin 2) (Fin 2) where
   endowment := ![![2, 1], ![1, 2]]
   weight := ![![1 / 2, 1 / 2], ![1 / 3, 2 / 3]]
   endowment_nonneg i g := by fin_cases i <;> fin_cases g <;> norm_num
@@ -196,8 +196,9 @@ theorem cd2x2_tatonnement_lyapunov_and_convergence :
   obtain ⟨k, hk, hsmul⟩ := hGS.eq_smul_of_isWalrasianEquilibrium
     cd2x2Market.isHomogeneousDegZero_excessDemandFn
     cd2x2Market.satisfiesWalrasLaw_excessDemandFn heq cd2x2_pHat_eq
-  refine ⟨p, hp_at0, hode, hsum_sq, hderiv, c * k, mul_pos hc hk, ?_⟩
-  rw [hsmul, smul_smul] at hlim
+  refine ⟨p, hp_at0, hode, hsum_sq, hderiv, c * k⁻¹, mul_pos hc (inv_pos.2 hk), ?_⟩
+  have hck : c * k⁻¹ * k = c := by rw [mul_assoc, inv_mul_cancel₀ hk.ne', mul_one]
+  rw [hsmul, smul_smul, hck]
   exact hlim
 
 end CobbDouglasStabilityTests
@@ -276,12 +277,12 @@ theorem scarf_nonconvergence_from_123 :
     have h := hsum t ht
     rw [Fin.sum_univ_three, Fin.sum_univ_three, hv0, hv1, hv2] at h
     norm_num at h
-    exact h
+    rwa [Fin.sum_univ_three]
   have hprod6 : ∀ t ≥ 0, ∏ j : Fin 3, p t j = 6 := fun t ht => by
     have h := hprod t ht
     rw [Fin.prod_univ_three, Fin.prod_univ_three, hv0, hv1, hv2] at h
     norm_num at h
-    exact h
+    rwa [Fin.prod_univ_three]
   exact ⟨hnot_eq, hdem_eq, p, hp0, hode, hsum14, hprod6, hnot_lim⟩
 
 end ScarfInstabilityTests
