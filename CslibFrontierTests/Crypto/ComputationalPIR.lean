@@ -10,7 +10,7 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Crypto.Protocols.PIR.Computational.Family
+import CslibFrontier.Crypto.Protocols.PIR.Computational.Nonuniform
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
 
@@ -22,7 +22,8 @@ Unconditional joint non-vacuity witnesses for `SingleServerCPIR` and `SingleServ
 `Fin ((n + 1) ^ 2)` databases under binary index encodings), negative correctness check, and
 concrete index-leaking refutations (`not_isCompPrivate_leakIndex`,
 `not_isChosenIndexPrivate_leakIndex`, and empty-`n = 0`-fiber growing-family refutations
-`not_isCompPrivate_leakIndexFamily`, `not_isChosenIndexPrivate_leakIndexFamily`) linked from
+`not_isCompPrivate_leakIndexFamily`, `not_isChosenIndexPrivate_leakIndexFamily`, and the
+nonuniform `not_isNonuniformPrivate_leakIndexFamily`) linked from
 `manual/programs-crypto-and-probability/assumptions.md`, using plain module imports (no
 `import all`).
 -/
@@ -308,6 +309,13 @@ private theorem not_isChosenIndexPrivate_leakIndexFamily :
   dsimp only
   rw [h0, h1, Game.advantage_comm, Game.advantage_pure_false]
   simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+
+/-- Negative privacy witness for `SingleServerCPIRFamily.IsNonuniformPrivate` (#13761): the
+index-leaking `leakIndexCPIRFamily` is not even uniformly private
+(`not_isCompPrivate_leakIndexFamily`), and nonuniform privacy implies uniform privacy. -/
+private theorem not_isNonuniformPrivate_leakIndexFamily :
+    ¬ leakIndexCPIRFamily.IsNonuniformPrivate (fun n => encFinNat (n ^ 2)) := fun h =>
+  not_isCompPrivate_leakIndexFamily h.isCompPrivate
 
 /-- Negative correctness check: a protocol that ignores the answer and always outputs `false` is
 not `IsCorrect` on non-empty databases. -/
