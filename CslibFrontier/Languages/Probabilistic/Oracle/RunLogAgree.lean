@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 
 /-!
@@ -44,10 +44,9 @@ private theorem identicalUntilBad_logStep {O O' : Q → ProbComp R} {bad : Q →
     ProbOracleComp.IdenticalUntilBad (logStep O) (logStep O') fun log => ∃ p ∈ log, bad p.1 := by
   have habsorb : ∀ (O'' : Q → ProbComp R) (q : Q) (s : List (Q × R)), (∃ p ∈ s, bad p.1) →
       ∀ x ∈ (logStep O'' q s).support, ∃ p ∈ x.2, bad p.1 := by
-    intro O'' q s ⟨p, hp, hb⟩ x hx
-    simp only [logStep, ProbComp.eval_map, PMF.mem_support_map_iff] at hx
-    obtain ⟨r, -, rfl⟩ := hx
-    exact ⟨p, List.mem_append_left _ hp, hb⟩
+    intro O'' q s ⟨p, hp, hb⟩
+    rw [logStep, ProbComp.eval_map, PMF.support_map, Set.forall_mem_image]
+    exact fun _ _ => ⟨p, List.mem_append_left _ hp, hb⟩
   refine OracleComp.IdenticalUntilBad.probOracleComp
     ⟨fun q s _ a s' hs' => ?_, habsorb O, habsorb O'⟩
   by_cases hq : bad q
@@ -75,14 +74,8 @@ theorem eval_runLog_apply_eq_of_agree {O O' : Q → ProbComp R} {bad : Q → Pro
 /-- Forgetting the log of `runLog` gives `run`. -/
 theorem map_fst_eval_runLog (A : ProbOracleComp (fun _ : Q => R) α) (O : Q → ProbComp R) :
     (ProbComp.eval (A.runLog O)).map Prod.fst = ProbComp.eval (A.run O) := by
-  rw [runLog, eval_runState, eval_run]
-  have h := runWith_map_state (logStep O) (fun q => StateT.lift (ProbComp.eval (O q)))
-    (fun _ => ()) (fun q s => by
-      simp only [logStep, ProbComp.eval_map, PMF.map_comp]
-      rfl) A []
-  rw [runWith_lift] at h
-  have h' := congrArg (PMF.map Prod.fst) h
-  rw [PMF.map_comp, PMF.map_comp] at h'
-  exact h'.trans ((PMF.map_id _).trans (OracleComp.evalWith_eq_interpret _ _))
+  rw [runLog, eval_runState, eval_run, ← OracleComp.evalWith_eq_interpret]
+  exact runWith_map_fst_of_reply (logStep O) (fun q => ProbComp.eval (O q))
+    (fun q s => by simp only [logStep, ProbComp.eval_map, PMF.map_comp]; exact PMF.map_id _) A []
 
 end Cslib.ProbOracleComp

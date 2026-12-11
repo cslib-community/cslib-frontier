@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Gadget
+public import CslibFrontier.Crypto.Computational.Lattice.QaryKernel
 public import CslibFrontier.Crypto.Computational.LWE.Decoding
 public import Mathlib.LinearAlgebra.Matrix.Block
 import Mathlib.Algebra.BigOperators.Fin
@@ -36,13 +37,13 @@ half-modulus bit decoder `LWE.decode` from `Cslib.Crypto.LWE`:
    `gadgetBasis`):**
    For `q = 2 ^ w`, the lower-bidiagonal integer matrix `S_w ∈ ℤ^{w × w}` with `2` on the diagonal
    and `-1` on the subdiagonal (Section 4.1, Proposition 4.2) has columns in `Λ^⊥(gᵀ)`
-   (`gadgetVector_vecMul_scalarBasis`), determinant `2 ^ w` (`det_scalarBasis`), entry magnitudes
-   at most `2` (`natAbs_scalarBasis_le_two`), and squared Euclidean column norm at most `5`
+   (`gadgetVector_vecMul_scalarBasis`), determinant `2 ^ w` (`det_scalarBasis`), generates
+   `Λ^⊥(gᵀ)` (`scalarBasis_generates`), and has entry magnitudes at most `2`
+   (`natAbs_scalarBasis_le_two`) and squared Euclidean column norm at most `5`
    (`sum_sq_scalarBasis_col_le_five`). Its block-diagonal sum `S = I_ι ⊗ S_w` (`gadgetBasis`)
-   satisfies `G S ≡ 0 (mod 2 ^ w)` (`gadgetMatrix_mul_gadgetBasis`) with the same column norm
-   bounds. The paper deduces that `S_w` is a basis of `Λ^⊥(gᵀ)` from these two facts and the
-   index `|ℤ^w / Λ^⊥(gᵀ)| = q`; that lattice-index argument, and the Gram–Schmidt identity
-   `S̃_w = 2 I`, are not formalized, so the generating-set property is not proved here.
+   satisfies `G S ≡ 0 (mod 2 ^ w)` (`gadgetMatrix_mul_gadgetBasis`), `det S = (2 ^ w) ^ |ι|`
+   (`det_gadgetBasis`), generates `Λ^⊥(G)` (`gadgetBasis_generates`), and satisfies the same
+   column norm bounds. The Gram–Schmidt identity `S̃_w = 2 I` is not formalized here.
 4. **Deterministic `g_G`-inversion (`invertScalar`, `invertGadget`):**
    The iterative nearest-plane algorithm of Section 4.1 recovers `s` from
    `g_G(s, e) = sᵀ G + eᵀ mod 2 ^ w` whenever every integer error coordinate satisfies
@@ -58,12 +59,11 @@ sampling over cosets of `Λ^⊥(G)` are not formalized here.
   primitive gadget vector `g` and matrix `G = I_ι ⊗ gᵀ` over `ZMod (2 ^ w)`.
 * `Cslib.Crypto.LWE.Trapdoor.scalarDecomp`, `Cslib.Crypto.LWE.Trapdoor.gadgetDecomp`,
   `Cslib.Crypto.LWE.Trapdoor.gadgetDecompMatrix`: binary `{0, 1}`-valued integer decompositions.
-* `Cslib.Crypto.LWE.Trapdoor.InScalarKernel`, `Cslib.Crypto.LWE.Trapdoor.InKernelLattice`:
-  membership in `Λ^⊥(gᵀ)` and `Λ^⊥(A)`.
+* `Cslib.Crypto.LWE.Trapdoor.InScalarKernel`: membership in `Λ^⊥(gᵀ)`; membership in `Λ^⊥(A)`
+  is the shared `Cslib.Crypto.InKernelLattice`.
 * `Cslib.Crypto.LWE.Trapdoor.scalarBasis`, `Cslib.Crypto.LWE.Trapdoor.gadgetBasis`: the explicit
-  short kernel matrix `S_w` in `Λ^⊥(gᵀ)` and block matrix `S = I_ι ⊗ S_w` in `Λ^⊥(G)` (shown to be
-  bases in Section 4.1; kernel membership, `det S_w = 2 ^ w`, and norm bounds are proved here,
-  not lattice generation).
+  short kernel matrix `S_w` generating `Λ^⊥(gᵀ)` and block matrix `S = I_ι ⊗ S_w` generating
+  `Λ^⊥(G)`.
 * `Cslib.Crypto.LWE.Trapdoor.gadgetLWE`, `Cslib.Crypto.LWE.Trapdoor.invertScalarAux`,
   `Cslib.Crypto.LWE.Trapdoor.invertScalar`, `Cslib.Crypto.LWE.Trapdoor.invertGadget`: the
   gadget LWE map `g_G(s, e) = sᵀ G + eᵀ` and its iterative Section 4.1 inversion algorithm.
@@ -80,11 +80,14 @@ sampling over cosets of `Λ^⊥(G)` are not formalized here.
   and primitivity of `G`.
 * `Cslib.Crypto.LWE.Trapdoor.gadgetVector_vecMul_scalarBasis`,
   `Cslib.Crypto.LWE.Trapdoor.det_scalarBasis`,
+  `Cslib.Crypto.LWE.Trapdoor.scalarBasis_generates`,
   `Cslib.Crypto.LWE.Trapdoor.sum_sq_scalarBasis_col_le_five`,
   `Cslib.Crypto.LWE.Trapdoor.gadgetMatrix_mul_gadgetBasis`,
-  `Cslib.Crypto.LWE.Trapdoor.sum_sq_gadgetBasis_col_le_five`: `det S_w = 2 ^ w` for `S_w`, and
-  kernel membership and Euclidean column length `≤ √5` for both `S_w` and `S` (Theorem 4.1 /
-  Proposition 4.2; the basis property itself is not proved).
+  `Cslib.Crypto.LWE.Trapdoor.det_gadgetBasis`,
+  `Cslib.Crypto.LWE.Trapdoor.gadgetBasis_generates`,
+  `Cslib.Crypto.LWE.Trapdoor.sum_sq_gadgetBasis_col_le_five`: `det S_w = 2 ^ w`,
+  `det S = (2 ^ w) ^ |ι|`, kernel generation (`S_w` for `Λ^⊥(gᵀ)`, `S` for `Λ^⊥(G)`), and
+  Euclidean column length `≤ √5` for both `S_w` and `S` (Theorem 4.1 / Proposition 4.2).
 * `Cslib.Crypto.LWE.Trapdoor.invertScalar_correct`,
   `Cslib.Crypto.LWE.Trapdoor.invertGadget_gadgetLWE`: exact inversion of `g_G(s, e)` under
   `4 * (e p).natAbs < 2 ^ w` (Theorem 4.1 / Section 4.1).
@@ -157,9 +160,8 @@ theorem mul_gadgetMatrix_transpose [Fintype ι] [DecidableEq ι] (w : ℕ)
     (C : Matrix ρ (ι × Fin w) (ZMod (2 ^ w))) :
     C * (gadgetMatrix w)ᵀ = GSW.recomposeMatrix w C := by
   ext r i
-  have h := congrFun (gadgetMatrix_mulVec w (C r)) i
   simpa only [Matrix.mulVec, dotProduct, Matrix.mul_apply, Matrix.transpose_apply,
-    mul_comm, GSW.recomposeMatrix] using h
+    mul_comm, GSW.recomposeMatrix] using congrFun (gadgetMatrix_mulVec w (C r)) i
 
 /-! ### Deterministic gadget decomposition (`G⁻¹` for `f_G`) -/
 
@@ -215,9 +217,7 @@ theorem natAbs_gadgetDecompMatrix_le_one (w : ℕ) (U : Matrix ι κ (ZMod (2 ^ 
 @[simp] theorem gadgetMatrix_mulVec_gadgetDecomp [Fintype ι] [DecidableEq ι] (w : ℕ)
     (u : ι → ZMod (2 ^ w)) :
     gadgetMatrix w *ᵥ (Int.cast ∘ gadgetDecomp w u) = u := by
-  rw [gadgetMatrix_mulVec]
-  simp only [Function.comp_def, gadgetDecomp, Int.cast_natCast]
-  exact GSW.bitCompose_bitDecomp w u
+  simp [gadgetMatrix_mulVec, Function.comp_def, gadgetDecomp]
 
 /-- `scalarDecomp w` is a deterministic right inverse of `x ↦ ⟨g, x⟩ mod 2 ^ w`. -/
 @[simp] theorem gadgetVector_dotProduct_scalarDecomp (w : ℕ) (u : ZMod (2 ^ w)) :
@@ -248,16 +248,9 @@ theorem gadgetMatrix_surjective [Fintype ι] [DecidableEq ι] (w : ℕ) :
 def InScalarKernel (w : ℕ) (z : Fin w → ℤ) : Prop :=
   gadgetVector w ⬝ᵥ (Int.cast ∘ z) = 0
 
-/-- Membership in the `q`-ary kernel lattice `Λ^⊥(A) = { z ∈ ℤ ^ κ : A z ≡ 0 (mod q) }`
-([MicciancioPeikert2012], Section 2.2). The last conjunct of `Cslib.Crypto.SIS.IsSolution` is
-this condition. -/
-def InKernelLattice {q : ℕ} [Fintype κ] (A : Matrix ρ κ (ZMod q)) (z : κ → ℤ) : Prop :=
-  A *ᵥ (Int.cast ∘ z) = 0
-
-/-- The matrix `S_w ∈ ℤ ^ {w × w}` that [MicciancioPeikert2012], Section 4.1 and
-Proposition 4.2, shows is a short basis of `Λ^⊥(gᵀ)` for `q = 2 ^ w`: `2` on the diagonal, `-1`
-on the first subdiagonal, and `0` elsewhere. This module proves kernel membership and the
-determinant and norm bounds, not the basis property. -/
+/-- The matrix `S_w ∈ ℤ ^ {w × w}` that generates `Λ^⊥(gᵀ)` for `q = 2 ^ w`
+([MicciancioPeikert2012], Section 4.1 and Proposition 4.2): `2` on the diagonal, `-1` on the first
+subdiagonal, and `0` elsewhere. -/
 def scalarBasis (w : ℕ) : Matrix (Fin w) (Fin w) ℤ :=
   fun i j => if i.val = j.val then 2 else if i.val = j.val + 1 then -1 else 0
 
@@ -267,20 +260,15 @@ def scalarBasis (w : ℕ) : Matrix (Fin w) (Fin w) ℤ :=
 
 theorem scalarBasis_eq_zero_of_lt {w : ℕ} {i j : Fin w} (hij : i < j) :
     scalarBasis w i j = 0 := by
-  have hlt : i.val < j.val := hij
-  have hne1 : i.val ≠ j.val := by omega
-  have hne2 : i.val ≠ j.val + 1 := by omega
-  simp [scalarBasis, hne1, hne2]
+  simp [scalarBasis, Nat.ne_of_lt hij, Nat.ne_of_lt (Nat.lt_succ_of_lt hij)]
 
 theorem scalarBasis_isLowerTriangular (w : ℕ) :
-    (scalarBasis w).IsLowerTriangular :=
-  fun _ _ hij => scalarBasis_eq_zero_of_lt hij
+    (scalarBasis w).IsLowerTriangular := fun _ _ => scalarBasis_eq_zero_of_lt
 
 /-- `det(S_w) = 2 ^ w` ([MicciancioPeikert2012], Section 4.1). -/
 @[simp] theorem det_scalarBasis (w : ℕ) :
     (scalarBasis w).det = 2 ^ w := by
-  rw [Matrix.det_of_isLowerTriangular (scalarBasis w) (scalarBasis_isLowerTriangular w)]
-  simp
+  simp [Matrix.det_of_isLowerTriangular _ (scalarBasis_isLowerTriangular w)]
 
 /-- Every entry of `S_w` has magnitude at most `2`. -/
 theorem natAbs_scalarBasis_le_two (w : ℕ) (i j : Fin w) :
@@ -292,29 +280,19 @@ private theorem sum_scalarBasis_col {M : Type*} [AddCommMonoid M] (w : ℕ) (j :
     (f : Fin w → ℤ → M) (hf0 : ∀ i, f i 0 = 0) :
     (∑ i : Fin w, f i (scalarBasis w i j)) =
       if hj : j.val + 1 < w then f j 2 + f ⟨j.val + 1, hj⟩ (-1) else f j 2 := by
-  simp only [scalarBasis]
-  have hdiag : ∀ i : Fin w, i.val = j.val ↔ i = j := fun i => Fin.ext_iff.symm
-  simp only [hdiag]
+  simp only [scalarBasis, Fin.val_inj]
   split_ifs with hj
   · let j' : Fin w := ⟨j.val + 1, hj⟩
-    have hsub : ∀ i : Fin w, i.val = j.val + 1 ↔ i = j' :=
-      fun i => (Fin.ext_iff (a := i) (b := j')).symm
-    have hne : j' ≠ j := by
-      intro h
-      have hval : j.val + 1 = j.val := congrArg Fin.val h
-      omega
+    have hne : j ≠ j' := Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_succ_self _))
+    have hsub (i : Fin w) : i.val = j.val + 1 ↔ i = j' := (Fin.ext_iff (a := i) (b := j')).symm
     simp only [hsub]
-    rw [Finset.sum_eq_add j j' hne.symm
-      (fun i _ ⟨hij, hij'⟩ => by simp [hij, hij', hf0])
-      (fun h => (h (Finset.mem_univ j)).elim)
-      (fun h => (h (Finset.mem_univ j')).elim)]
-    simp [hne, j']
-  · have hno : ∀ i : Fin w, ¬(i.val = j.val + 1) := fun i => by omega
+    rw [Finset.sum_eq_add j j' hne (fun i _ ⟨hij, hij'⟩ => by simp [hij, hij', hf0])
+      (fun h => (h (Finset.mem_univ j)).elim) (fun h => (h (Finset.mem_univ j')).elim)]
+    simp [hne.symm, j']
+  · have hno (i : Fin w) : i.val ≠ j.val + 1 := fun h => hj (h ▸ i.isLt)
     simp only [hno, ↓reduceIte]
-    rw [Finset.sum_eq_single j
-      (fun i _ hij => by simp [hij, hf0])
-      (fun h => (h (Finset.mem_univ j)).elim)]
-    simp
+    exact (Finset.sum_eq_single j (fun i _ hij => by simp [hij, hf0])
+      (fun h => (h (Finset.mem_univ j)).elim)).trans (by simp)
 
 /-- Every column of `S_w` belongs to `Λ^⊥(gᵀ)` ([MicciancioPeikert2012], Section 4.1). -/
 theorem scalarBasis_col_inScalarKernel (w : ℕ) (j : Fin w) :
@@ -326,8 +304,8 @@ theorem scalarBasis_col_inScalarKernel (w : ℕ) (j : Fin w) :
   split_ifs with hj
   · simp only [gadgetVector_apply, Int.cast_ofNat, Int.cast_neg, Int.cast_one, pow_succ]
     ring
-  · simp only [gadgetVector_apply, Int.cast_ofNat]
-    have hjw : j.val + 1 = w := by omega
+  · have hjw : j.val + 1 = w := Nat.le_antisymm j.isLt (not_lt.mp hj)
+    simp only [gadgetVector_apply, Int.cast_ofNat]
     calc
       (2 : ZMod (2 ^ w)) ^ j.val * 2 = 2 ^ (j.val + 1) := (pow_succ 2 j.val).symm
       _ = ((2 ^ w : ℕ) : ZMod (2 ^ w)) := by rw [hjw, Nat.cast_pow, Nat.cast_ofNat]
@@ -335,9 +313,8 @@ theorem scalarBasis_col_inScalarKernel (w : ℕ) (j : Fin w) :
 
 /-- Matrix form of `gᵀ S_w ≡ 0 (mod 2 ^ w)` ([MicciancioPeikert2012], Section 4.1). -/
 @[simp] theorem gadgetVector_vecMul_scalarBasis (w : ℕ) :
-    gadgetVector w ᵥ* (scalarBasis w).map Int.cast = 0 := by
-  funext j
-  exact scalarBasis_col_inScalarKernel w j
+    gadgetVector w ᵥ* (scalarBasis w).map Int.cast = 0 :=
+  funext (scalarBasis_col_inScalarKernel w)
 
 /-- Every column of `S_w` has squared Euclidean length at most `5` (`‖S_w‖ ≤ √5`,
 [MicciancioPeikert2012], Proposition 4.2). -/
@@ -346,9 +323,8 @@ theorem sum_sq_scalarBasis_col_le_five (w : ℕ) (j : Fin w) :
   rw [sum_scalarBasis_col w j (fun _ z => z ^ 2) (fun _ => by simp)]
   split_ifs <;> decide
 
-/-- The block-diagonal matrix `S = I_ι ⊗ S_w`, the short basis of `Λ^⊥(G)` for `q = 2 ^ w` in
-[MicciancioPeikert2012], Section 4 and Theorem 4.1 (only kernel membership and norm bounds are
-proved here). -/
+/-- The block-diagonal matrix `S = I_ι ⊗ S_w`, the short basis generating `Λ^⊥(G)` for `q = 2 ^ w`
+([MicciancioPeikert2012], Section 4 and Theorem 4.1). -/
 def gadgetBasis (w : ℕ) [DecidableEq ι] : Matrix (ι × Fin w) (ι × Fin w) ℤ :=
   fun p q => if p.1 = q.1 then scalarBasis w p.2 q.2 else 0
 
@@ -358,10 +334,7 @@ def gadgetBasis (w : ℕ) [DecidableEq ι] : Matrix (ι × Fin w) (ι × Fin w) 
 /-- Every entry of `S = I_ι ⊗ S_w` has magnitude at most `2`. -/
 theorem natAbs_gadgetBasis_le_two [DecidableEq ι] (w : ℕ) (p q : ι × Fin w) :
     (gadgetBasis w p q).natAbs ≤ 2 := by
-  simp only [gadgetBasis]
-  split_ifs
-  · exact natAbs_scalarBasis_le_two w p.2 q.2
-  · simp
+  by_cases h : p.1 = q.1 <;> simp [gadgetBasis, h, natAbs_scalarBasis_le_two]
 
 /-- `G * S ≡ 0 (mod 2 ^ w)` ([MicciancioPeikert2012], Section 4, Theorem 4.1). -/
 @[simp] theorem gadgetMatrix_mul_gadgetBasis [Fintype ι] [DecidableEq ι] (w : ℕ) :
@@ -376,11 +349,8 @@ theorem natAbs_gadgetBasis_le_two [DecidableEq ι] (w : ℕ) (p q : ι × Fin w)
       (fun h => (h (Finset.mem_univ i)).elim)]
     simp only [↓reduceIte]
     exact scalarBasis_col_inScalarKernel w j
-  · refine Finset.sum_eq_zero fun r _ => Finset.sum_eq_zero fun k _ => ?_
-    by_cases hir : i = r
-    · subst hir
-      simp [hii']
-    · simp [hir]
+  · refine Finset.sum_eq_zero fun r _ => Finset.sum_eq_zero fun _ _ => ?_
+    split_ifs <;> simp_all
 
 /-- Every column of `gadgetBasis w` belongs to `Λ^⊥(G)`. -/
 theorem gadgetBasis_col_inKernelLattice [Fintype ι] [DecidableEq ι] (w : ℕ) (q : ι × Fin w) :
@@ -393,12 +363,117 @@ theorem gadgetBasis_col_inKernelLattice [Fintype ι] [DecidableEq ι] (w : ℕ) 
 theorem sum_sq_gadgetBasis_col_le_five [Fintype ι] [DecidableEq ι] (w : ℕ) (q : ι × Fin w) :
     (∑ p : ι × Fin w, (gadgetBasis w p q) ^ 2) ≤ 5 := by
   rcases q with ⟨i, j⟩
-  simp only [Fintype.sum_prod_type, gadgetBasis_apply]
-  rw [Finset.sum_eq_single i
-    (fun r _ hri => by simp [hri])
+  rw [Fintype.sum_prod_type, Finset.sum_eq_single i (fun r _ hri => by simp [hri])
     (fun h => (h (Finset.mem_univ i)).elim)]
-  simp only [↓reduceIte]
-  exact sum_sq_scalarBasis_col_le_five w j
+  simpa only [gadgetBasis_apply, ↓reduceIte] using sum_sq_scalarBasis_col_le_five w j
+
+/-- Determinant of the block-diagonal gadget basis: `det S = (2 ^ w) ^ |ι|`. -/
+@[simp] theorem det_gadgetBasis [Fintype ι] [DecidableEq ι] (w : ℕ) :
+    (gadgetBasis (ι := ι) w).det = (2 ^ w : ℤ) ^ Fintype.card ι := by
+  have hbd : (gadgetBasis (ι := ι) w).reindex
+      (Equiv.prodComm ι (Fin w)) (Equiv.prodComm ι (Fin w)) =
+      Matrix.blockDiagonal (fun _ : ι => scalarBasis w) := by
+    ext ⟨j₁, i₁⟩ ⟨j₂, i₂⟩
+    by_cases h : i₁ = i₂ <;> simp [h, Matrix.blockDiagonal_apply]
+  rw [← Matrix.det_reindex_self (Equiv.prodComm ι (Fin w)) (gadgetBasis (ι := ι) w), hbd,
+    Matrix.det_blockDiagonal]
+  simp [det_scalarBasis]
+
+private theorem scalarBasis_prefix_dvd (w : ℕ) {z : Fin w → ℤ} (hz : InScalarKernel w z)
+    (j : Fin w) :
+    ((2 : ℤ) ^ (j.val + 1)) ∣ ∑ i ∈ Finset.Iic j, (2 : ℤ) ^ i.val * z i := by
+  have htot : ((2 : ℤ) ^ w) ∣ ∑ i : Fin w, (2 : ℤ) ^ i.val * z i := by
+    have h0 : ((∑ i : Fin w, (2 : ℤ) ^ i.val * z i : ℤ) : ZMod (2 ^ w)) = 0 := by
+      simpa only [InScalarKernel, dotProduct, gadgetVector_apply, Function.comp_apply,
+        Int.cast_sum, Int.cast_mul, Int.cast_pow, Int.cast_ofNat] using hz
+    exact_mod_cast (ZMod.intCast_zmod_eq_zero_iff_dvd _ (2 ^ w)).mp h0
+  have htail : ((2 : ℤ) ^ (j.val + 1)) ∣
+      ∑ i ∈ (Finset.Iic j)ᶜ, (2 : ℤ) ^ i.val * z i := by
+    refine Finset.dvd_sum fun i hi => ?_
+    rw [Finset.mem_compl, Finset.mem_Iic, not_le] at hi
+    exact dvd_mul_of_dvd_left (pow_dvd_pow (2 : ℤ) hi) _
+  have hsplit := Finset.sum_add_sum_compl (Finset.Iic j) (fun i => (2 : ℤ) ^ i.val * z i)
+  exact (dvd_add_left htail).mp (hsplit.symm ▸ (pow_dvd_pow (2 : ℤ) j.isLt).trans htot)
+
+private theorem scalarBasis_row_eval (w : ℕ) (x : Fin w → ℤ) (i : Fin w) :
+    (scalarBasis w *ᵥ x) i =
+      if hi : i.val = 0 then 2 * x i else 2 * x i - x ⟨i.val - 1, by omega⟩ := by
+  simp only [Matrix.mulVec, dotProduct, scalarBasis]
+  split_ifs with hi0
+  · rw [Finset.sum_eq_single i (fun j _ hji => by
+        have h1 : i.val ≠ j.val := fun h => hji (Fin.ext h.symm)
+        have h2 : i.val ≠ j.val + 1 := by omega
+        simp [h1, h2])
+      (fun h => (h (Finset.mem_univ i)).elim)]
+    simp [hi0]
+  · let prev : Fin w := ⟨i.val - 1, by omega⟩
+    have hne : i ≠ prev := Fin.ne_of_val_ne (by dsimp [prev]; omega)
+    rw [Finset.sum_eq_add i prev hne
+      (fun j _ ⟨hji, hjprev⟩ => by
+        have h1 : i.val ≠ j.val := fun h => hji (Fin.ext h.symm)
+        have h2 : i.val ≠ j.val + 1 := fun h => hjprev (Fin.ext (by dsimp [prev]; omega))
+        simp [h1, h2])
+      (fun h => (h (Finset.mem_univ i)).elim)
+      (fun h => (h (Finset.mem_univ prev)).elim)]
+    have h2 : i.val = prev.val + 1 := by dsimp [prev]; omega
+    have hne' : prev.val + 1 ≠ prev.val := Nat.succ_ne_self _
+    simp only [↓reduceIte, h2, hne', Nat.add_sub_cancel]
+    change 2 * x i + (-1) * x prev = 2 * x i - x prev
+    ring
+
+/-- The explicit integer basis `scalarBasis w` generates all of `Λ^⊥(gᵀ)`. -/
+theorem scalarBasis_generates (w : ℕ) {z : Fin w → ℤ} (hz : InScalarKernel w z) :
+    ∃ x : Fin w → ℤ, scalarBasis w *ᵥ x = z := by
+  let S : Fin w → ℤ := fun j => ∑ i ∈ Finset.Iic j, (2 : ℤ) ^ i.val * z i
+  let x : Fin w → ℤ := fun j => S j / (2 : ℤ) ^ (j.val + 1)
+  have hx (j : Fin w) : (2 : ℤ) ^ (j.val + 1) * x j = S j :=
+    Int.mul_ediv_cancel' (scalarBasis_prefix_dvd w hz j)
+  refine ⟨x, funext fun i => ?_⟩
+  rw [scalarBasis_row_eval]
+  split_ifs with hi0
+  · have hIic : Finset.Iic i = {i} := by
+      ext j
+      simp only [Finset.mem_Iic, Finset.mem_singleton, Fin.le_iff_val_le_val, Fin.ext_iff]
+      omega
+    have hSi : S i = z i := by simp [S, hIic, hi0]
+    simpa [hi0, hSi] using hx i
+  · let prev : Fin w := ⟨i.val - 1, by omega⟩
+    have hIic : Finset.Iic i = insert i (Finset.Iic prev) := by
+      ext j
+      simp only [Finset.mem_Iic, Finset.mem_insert, Fin.le_iff_val_le_val, Fin.ext_iff, prev]
+      omega
+    have hnot : i ∉ Finset.Iic prev := by
+      simp only [Finset.mem_Iic, Fin.le_iff_val_le_val, prev]
+      omega
+    have hSdiff : S i = (2 : ℤ) ^ i.val * z i + S prev := by
+      simp only [S, hIic, Finset.sum_insert hnot]
+    have hprev_eq : (2 : ℤ) ^ i.val * x prev = S prev := by
+      simpa only [prev, Nat.sub_add_cancel (Nat.pos_of_ne_zero hi0)] using hx prev
+    have hi_eq : (2 : ℤ) ^ i.val * (2 * x i) = S i := by
+      simpa [pow_succ, mul_assoc] using hx i
+    exact mul_left_cancel₀ (pow_ne_zero i.val (by norm_num : (2 : ℤ) ≠ 0)) (by
+      rw [mul_sub, hi_eq, hSdiff, hprev_eq, add_sub_cancel_right])
+
+/-- The block-diagonal basis `gadgetBasis w` generates all of `Λ^⊥(G)`. -/
+theorem gadgetBasis_generates [Fintype ι] [DecidableEq ι] (w : ℕ)
+    {z : ι × Fin w → ℤ} (hz : InKernelLattice (gadgetMatrix (ι := ι) w) z) :
+    ∃ x : ι × Fin w → ℤ, gadgetBasis w *ᵥ x = z := by
+  have hblock (i : ι) : InScalarKernel w (fun j => z (i, j)) := by
+    have hi := congrFun hz i
+    simp only [Matrix.mulVec, dotProduct, Fintype.sum_prod_type, gadgetMatrix_apply, ite_mul,
+      zero_mul, Function.comp_apply, Pi.zero_apply] at hi
+    rw [Finset.sum_eq_single i
+      (fun r _ hri => Finset.sum_eq_zero fun _ _ => by simp [hri.symm])
+      (fun h => (h (Finset.mem_univ i)).elim)] at hi
+    simpa only [InScalarKernel, dotProduct, gadgetVector_apply, Function.comp_apply,
+      ↓reduceIte] using hi
+  choose xb hxb using fun i => scalarBasis_generates w (hblock i)
+  refine ⟨fun p => xb p.1 p.2, funext fun ⟨i, j⟩ => ?_⟩
+  simp only [Matrix.mulVec, dotProduct, Fintype.sum_prod_type, gadgetBasis_apply, ite_mul, zero_mul]
+  rw [Finset.sum_eq_single i
+    (fun r _ hri => Finset.sum_eq_zero fun _ _ => by simp [hri.symm])
+    (fun h => (h (Finset.mem_univ i)).elim)]
+  simpa only [↓reduceIte, Matrix.mulVec, dotProduct] using congrFun (hxb i) j
 
 /-! ### Deterministic `g_G`-inversion (`Theorem 4.1`, `Section 4.1`) -/
 
@@ -450,30 +525,26 @@ private theorem shifted_sub_mod_eq (w l : ℕ) (hl : l < w) (s : ZMod (2 ^ w)) :
     (2 : ZMod (2 ^ w)) ^ (w - 1 - l) * s -
         (2 : ZMod (2 ^ w)) ^ (w - 1 - l) * ((s.val % 2 ^ l : ℕ) : ZMod (2 ^ w)) =
       ((s.val.testBit l).toNat : ZMod (2 ^ w)) * 2 ^ (w - 1) := by
-  have hexp1 : 2 ^ (w - 1 - l) * 2 ^ l = 2 ^ (w - 1) := by
-    rw [← pow_add, show w - 1 - l + l = w - 1 by omega]
-  have hexp2 : 2 ^ (w - 1 - l) * 2 ^ (l + 1) = 2 ^ w := by
-    rw [← pow_add, show w - 1 - l + (l + 1) = w by omega]
-  have hnat :
-      2 ^ (w - 1 - l) * s.val =
-        2 ^ (w - 1 - l) * (s.val % 2 ^ l) + (s.val.testBit l).toNat * 2 ^ (w - 1) +
-          2 ^ w * (s.val / 2 ^ (l + 1)) := by
+  have hnat : 2 ^ (w - 1 - l) * s.val = 2 ^ (w - 1 - l) * (s.val % 2 ^ l) +
+      (s.val.testBit l).toNat * 2 ^ (w - 1) + 2 ^ w * (s.val / 2 ^ (l + 1)) := by
+    have h1 : 2 ^ (w - 1 - l) * 2 ^ l = 2 ^ (w - 1) := by
+      rw [← pow_add, Nat.sub_add_cancel (Nat.le_sub_one_of_lt hl)]
+    have h2 : 2 ^ (w - 1 - l) * 2 ^ (l + 1) = 2 ^ w := by
+      rw [← pow_add, Nat.sub_sub, Nat.add_comm 1 l, Nat.sub_add_cancel hl]
     calc
       2 ^ (w - 1 - l) * s.val =
-          2 ^ (w - 1 - l) *
-            (s.val % 2 ^ l + (s.val.testBit l).toNat * 2 ^ l +
-              2 ^ (l + 1) * (s.val / 2 ^ (l + 1))) :=
-        congrArg (2 ^ (w - 1 - l) * ·) (nat_decomp_step s.val l)
-      _ = 2 ^ (w - 1 - l) * (s.val % 2 ^ l) +
+          2 ^ (w - 1 - l) * (s.val % 2 ^ l) +
             (s.val.testBit l).toNat * (2 ^ (w - 1 - l) * 2 ^ l) +
-            (2 ^ (w - 1 - l) * 2 ^ (l + 1)) * (s.val / 2 ^ (l + 1)) := by ring
+            (2 ^ (w - 1 - l) * 2 ^ (l + 1)) * (s.val / 2 ^ (l + 1)) := by
+        conv_lhs => rw [nat_decomp_step s.val l]
+        ring
       _ = 2 ^ (w - 1 - l) * (s.val % 2 ^ l) + (s.val.testBit l).toNat * 2 ^ (w - 1) +
-            2 ^ w * (s.val / 2 ^ (l + 1)) := by rw [hexp1, hexp2]
+            2 ^ w * (s.val / 2 ^ (l + 1)) := by rw [h1, h2]
+  have hpow0 : (2 : ZMod (2 ^ w)) ^ w = 0 := by
+    simpa only [Nat.cast_pow, Nat.cast_ofNat] using CharP.cast_eq_zero (ZMod (2 ^ w)) (2 ^ w)
   have hcast := congrArg (fun k : ℕ => (k : ZMod (2 ^ w))) hnat
   push_cast at hcast
-  have hzero : ((2 : ZMod (2 ^ w)) ^ w) = 0 := by
-    exact_mod_cast CharP.cast_eq_zero (ZMod (2 ^ w)) (2 ^ w)
-  rw [ZMod.natCast_zmod_val, hzero, zero_mul, add_zero] at hcast
+  rw [ZMod.natCast_zmod_val, hpow0, zero_mul, add_zero] at hcast
   rw [hcast]
   ring
 
@@ -485,33 +556,19 @@ private theorem invertScalarAux_eq_mod (w : ℕ) (s : ZMod (2 ^ w)) (e : Fin w �
     simp [invertScalarAux, Nat.mod_one]
   | succ l ih =>
     have hlw : l < w := Nat.lt_of_succ_le hl
-    have hw : 0 < w := Nat.zero_lt_of_lt hlw
-    simp only [invertScalarAux, hlw, ↓reduceDIte, ih (Nat.le_of_lt hlw)]
+    simp only [invertScalarAux, hlw, ↓reduceDIte, ih hlw.le]
     let idx : Fin w := ⟨w - 1 - l, by omega⟩
-    have hres :
-        (2 : ZMod (2 ^ w)) ^ idx.val * s + (e idx : ZMod (2 ^ w)) -
-            2 ^ idx.val * ((s.val % 2 ^ l : ℕ) : ZMod (2 ^ w)) =
-          (((s.val.testBit l).toNat : ℤ) * 2 ^ (w - 1) + e idx : ℤ) := by
-      have hshift := shifted_sub_mod_eq w l hlw s
+    have hres : (2 : ZMod (2 ^ w)) ^ idx.val * s + (e idx : ZMod (2 ^ w)) -
+        2 ^ idx.val * ((s.val % 2 ^ l : ℕ) : ZMod (2 ^ w)) =
+        (((s.val.testBit l).toNat : ℤ) * 2 ^ (w - 1) + e idx : ℤ) := by
       push_cast
-      change (2 : ZMod (2 ^ w)) ^ (w - 1 - l) * s + (e idx : ZMod (2 ^ w)) -
-          2 ^ (w - 1 - l) * ((s.val % 2 ^ l : ℕ) : ZMod (2 ^ w)) =
-        ((s.val.testBit l).toNat : ZMod (2 ^ w)) * 2 ^ (w - 1) + (e idx : ZMod (2 ^ w))
-      rw [← hshift]
+      dsimp only [idx]
+      rw [← shifted_sub_mod_eq w l hlw s]
       ring
-    have hdec :
-        LWE.decode w
-            ((2 : ZMod (2 ^ w)) ^ idx.val * s + (e idx : ZMod (2 ^ w)) -
-              2 ^ idx.val * ((s.val % 2 ^ l : ℕ) : ZMod (2 ^ w))) =
-          s.val.testBit l := by
-      rw [hres]
-      exact LWE.decode_eq_of_error hw (s.val.testBit l) (e idx) (he idx)
-    change s.val % 2 ^ l +
-        (LWE.decode w
-          ((2 : ZMod (2 ^ w)) ^ idx.val * s + (e idx : ZMod (2 ^ w)) -
-            2 ^ idx.val * ((s.val % 2 ^ l : ℕ) : ZMod (2 ^ w)))).toNat * 2 ^ l =
-      s.val % 2 ^ (l + 1)
-    rw [hdec, mod_two_pow_succ]
+    change s.val % 2 ^ l + (LWE.decode w ((2 : ZMod (2 ^ w)) ^ idx.val * s +
+      (e idx : ZMod (2 ^ w)) - 2 ^ idx.val * ((s.val % 2 ^ l : ℕ) : ZMod (2 ^ w)))).toNat *
+        2 ^ l = s.val % 2 ^ (l + 1)
+    rw [hres, LWE.decode_eq_of_error (Nat.zero_lt_of_lt hlw) _ _ (he idx), mod_two_pow_succ]
 
 /-- Iterative scalar gadget inversion recovers `s` whenever `4 * (e j).natAbs < 2 ^ w` for every
 coordinate `j` ([MicciancioPeikert2012], Section 4.1, "Inversion"; the paper's condition

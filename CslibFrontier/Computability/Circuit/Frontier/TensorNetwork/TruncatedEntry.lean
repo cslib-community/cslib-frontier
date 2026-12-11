@@ -93,11 +93,11 @@ theorem isRowsFirstBipartite_specNet_iff (P ℓ : ℕ) (fl ζ : List ℕ) (G : D
 theorem length_encDescribed_le_specNet (P ℓ : ℕ) (fl ζ : List ℕ) (G : DescribedNetwork T) :
     (encDescribed encT G).length ≤
       (encDescribed (encSpecDesc encT) (specNet P ℓ fl ζ G)).length := by
-  change (encPair encUnary (encList (encPair (encList encNat) encT))
+  change (encProd encUnary (encList (encProd (encList encNat) encT))
       (G.numEdges, G.vertices)).length ≤
-    (encPair encUnary (encList (encPair (encList encNat) (encSpecDesc encT)))
+    (encProd encUnary (encList (encProd (encList encNat) (encSpecDesc encT)))
       (G.numEdges, G.vertices.map fun v => (v.1, (v.2, P, ℓ, fl, ζ)))).length
-  simp only [length_encPair, length_encList, List.map_map]
+  simp only [length_encProd, length_encList, List.map_map]
   refine Nat.add_le_add_left (List.sum_le_sum fun v _ => ?_) _
   simp only [Function.comp_apply]
   omega
@@ -114,13 +114,13 @@ The vertex bound narrows Theorem D.1 of [OpenAI2026ETH] (p. 53), which asks only
 bound in `s`. The networks of Lemma D.2 (p. 56) and of the fixed-density bound (§D.2, p. 54)
 satisfy it. -/
 @[expose] def TruncEntryAdmissible
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) (C s : ℕ) (G : ℕ × DescribedNetwork T) : Prop :=
   EntryAdmissible ce C s G ∧ G.2.vertices.length ≤ C * s
 
 namespace EntryContraction
 
-variable (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+variable (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
   (encList encNat))
 
 /-- **Specialization keeps networks admissible.** For every entry certificate `ce` and constant
@@ -157,13 +157,12 @@ theorem exists_entryAdmissible_specNet (C : ℕ) :
     have hLL : (DescribedNetwork.encDescribed encT G).length ≤ L' :=
       DescribedNetwork.length_encDescribed_le_specNet P ℓ fl ζ G
     set n := s + L' with hn
-    have hn1 : 1 ≤ n + 1 := by omega
     obtain ⟨hT, hS⟩ := hent u hu bs hbs
     have hbase : C * (s + (DescribedNetwork.encDescribed encT G).length + 1) ^ C ≤
         C * (n + 1) ^ C :=
       Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
     -- The input of the specialized entry is at most `3 n + 3` bits.
-    have hq : (encPair (encSpecDesc encT) encBits ((u.2, P, ℓ, fl, ζ), bs)).length ≤ 3 * n + 3 := by
+    have hq : (encProd (encSpecDesc encT) encBits ((u.2, P, ℓ, fl, ζ), bs)).length ≤ 3 * n + 3 := by
       have h := (DescribedNetwork.specNet P ℓ fl ζ G).length_entryInput_le
         (encT := encSpecDesc encT) hv hbs
       dsimp only at h
@@ -172,29 +171,17 @@ theorem exists_entryAdmissible_specNet (C : ℕ) :
     have hout : (encList encNat (entry u.2 bs)).length ≤ cO * (C * (n + 1) ^ C + 1) :=
       (hcO (u.2, bs)).trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right (hS.trans hbase) 1))
     obtain ⟨hT', hS'⟩ := hK₁ entry ce u.2 P ℓ fl ζ bs
-    have hover : K₁ * ((encPair (encSpecDesc encT) encBits ((u.2, P, ℓ, fl, ζ), bs)).length +
+    have hover : K₁ * ((encProd (encSpecDesc encT) encBits ((u.2, P, ℓ, fl, ζ), bs)).length +
         (encList encNat (entry u.2 bs)).length + 1) ^ K₁ ≤ a * (n + 1) ^ d := by
       refine le_trans ?_ (had n)
       exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
-    have hpow {c e : ℕ} (hc : c ≤ C + a + d) (he : e ≤ C + a + d) :
-        c * (n + 1) ^ e ≤ (C + a + d) * (n + 1) ^ (C + a + d) :=
-      Nat.mul_le_mul hc (Nat.pow_le_pow_right hn1 he)
     have h2 : 2 ^ (C * ceilNineTenths s) ≤ 2 ^ ((C + a + d) * ceilNineTenths s) :=
       Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_right _ (by omega))
     have hX1 : 1 ≤ 2 ^ ((C + a + d) * ceilNineTenths s) := Nat.one_le_two_pow
     have hsplit : C * (n + 1) ^ C + a * (n + 1) ^ d ≤
-        (C + a + d) * (n + 1) ^ (C + a + d) := by
-      have e1 := hpow (c := C) (e := C) (by omega) (by omega)
-      have e2 := hpow (c := a) (e := d) (by omega) (by omega)
-      have e3 : C * (n + 1) ^ (C + a + d) + a * (n + 1) ^ (C + a + d) ≤
-          (C + a + d) * (n + 1) ^ (C + a + d) := by
-        rw [← Nat.add_mul]
-        exact Nat.mul_le_mul_right _ (by omega)
-      have e1' : C * (n + 1) ^ C ≤ C * (n + 1) ^ (C + a + d) :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hn1 (by omega))
-      have e2' : a * (n + 1) ^ d ≤ a * (n + 1) ^ (C + a + d) :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hn1 (by omega))
-      omega
+        (C + a + d) * (n + 1) ^ (C + a + d) :=
+      calc _ ≤ C * (n + 1) ^ (C + a + d) + a * (n + 1) ^ (C + a + d) := by gcongr <;> omega
+        _ ≤ _ := by rw [← Nat.add_mul]; exact Nat.mul_le_mul_right _ (by omega)
     refine ⟨?_, ?_⟩
     · change (specEntryCertificate entry ce).time ((u.2, P, ℓ, fl, ζ), bs) ≤
         (C + a + d) * (n + 1) ^ (C + a + d) * 2 ^ ((C + a + d) * ceilNineTenths s)
@@ -202,13 +189,9 @@ theorem exists_entryAdmissible_specNet (C : ℕ) :
         hT.trans (Nat.mul_le_mul (hbase) h2)
       have hA2 : a * (n + 1) ^ d ≤ a * (n + 1) ^ d * 2 ^ ((C + a + d) * ceilNineTenths s) :=
         Nat.le_mul_of_pos_right _ hX1
-      calc (specEntryCertificate entry ce).time ((u.2, P, ℓ, fl, ζ), bs)
-          ≤ C * (n + 1) ^ C * 2 ^ ((C + a + d) * ceilNineTenths s) +
-              a * (n + 1) ^ d * 2 ^ ((C + a + d) * ceilNineTenths s) := by
-            omega
-        _ = (C * (n + 1) ^ C + a * (n + 1) ^ d) * 2 ^ ((C + a + d) * ceilNineTenths s) := by
-            ring
-        _ ≤ (C + a + d) * (n + 1) ^ (C + a + d) * 2 ^ ((C + a + d) * ceilNineTenths s) := by gcongr
+      have := Nat.mul_le_mul_right (2 ^ ((C + a + d) * ceilNineTenths s)) hsplit
+      rw [Nat.add_mul] at this
+      omega
     · change (specEntryCertificate entry ce).space ((u.2, P, ℓ, fl, ζ), bs) ≤
         (C + a + d) * (n + 1) ^ (C + a + d)
       have := hS.trans hbase
@@ -253,7 +236,7 @@ truncated contraction algorithm for the networks admissible for `ce` with at mos
 `poly(n) 2 ^ O(s / √⌊log₂ s⌋)` and polynomial space, for
 `1 ≤ P ≤ D s (⌊log₂ s⌋ + 1)` and `1 ≤ ℓ ≤ D (s + 1) ^ d`, for fixed `D`, `d`. -/
 noncomputable def TruncatedContractionAlgorithm.ofEntry
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat))
     (A : EntryContractionAlgorithm (encSpecDesc encT) (specEntry entry)
       (EntryAdmissible (specEntryCertificate entry ce))) :
@@ -266,6 +249,6 @@ noncomputable def TruncatedContractionAlgorithm.ofEntry
     (fun C => by
       obtain ⟨K, hK⟩ := EntryContraction.exists_entry_le_of_entryAdmissible ce C
       exact ⟨K, fun s r G hA => hK s r G hA.1⟩)
-    (fun _ _ _ _ hA => ⟨hA.1.2.1, hA.1.2.2.1, hA.2⟩)
+    (fun _ _ _ _ ⟨⟨_, hsm, hmC, _, _⟩, hverts⟩ => ⟨hsm, hmC, hverts⟩)
 
 end Cslib.Circuits.Frontier

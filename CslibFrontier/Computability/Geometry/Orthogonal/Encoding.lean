@@ -30,7 +30,7 @@ namespace Cslib.Orthogonal
 open Turing.MultiTapeTM
 
 /-- A point is encoded by its two binary signed integer coordinates. -/
-def encPoint : Point ↪ List Bool := encPair encIntBin encIntBin
+def encPoint : Point ↪ List Bool := encProd encIntBin encIntBin
 
 /-- A route is encoded by a framed finite list of binary-coordinate points. -/
 def encRoute : Route ↪ List Bool := encList encPoint

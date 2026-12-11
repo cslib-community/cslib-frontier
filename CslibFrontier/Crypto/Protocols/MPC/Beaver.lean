@@ -11,9 +11,13 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Arithmetic Beaver Multiplication Triples, Online Privacy, and Tampered-Opening Attack
@@ -92,10 +96,13 @@ Beaver multiplication:
 * `Cslib.Crypto.Protocols.MPC.Beaver.sum_beaverMulShare`,
   `Cslib.Crypto.Protocols.MPC.Beaver.sum_beaverMulShare_eq_mul`: algebraic reconstruction of the
   product from Beaver output shares.
-* `Cslib.Crypto.Protocols.MPC.Beaver.sum_output_beaverMulProtocol`,
-  `Cslib.Crypto.Protocols.MPC.Beaver.perfectSemiHonestPrivateProper_beaverMul`: output correctness
-  and proper-coalition perfect semi-honest privacy of `beaverMulProtocol` in `beaverTripleWorld`
-  for `sharedMulFunctionality m`.
+* `Cslib.Crypto.Protocols.MPC.Beaver.idealJoint_eq_realJoint_maskedOpening`,
+  `Cslib.Crypto.Protocols.MPC.Beaver.evalWith_beaverMulProtocol`,
+  `Cslib.Crypto.Protocols.MPC.Beaver.sum_output_beaverMulProtocol`,
+  `Cslib.Crypto.Protocols.MPC.Beaver.perfectSemiHonestPrivateProper_beaverMul`: shared
+  masked-opening simulation identity, protocol evaluation, output correctness, and proper-coalition
+  perfect semi-honest privacy of `beaverMulProtocol` in `beaverTripleWorld` for
+  `sharedMulFunctionality m`.
 * `Cslib.Crypto.Protocols.MPC.Beaver.tamperedOpeningExtract_eq`,
   `Cslib.Crypto.Protocols.MPC.Beaver.eval_tamperedOpeningReal`,
   `Cslib.Crypto.Protocols.MPC.Beaver.one_le_add_advantage_tamperedOpening`,
@@ -156,6 +163,18 @@ noncomputable def beaverTripleWorld (p m : ℕ) [NeZero p] :
     MultiOracleWorld (beaverTripleSpec p m) :=
   fun _ q => beaverTripleFunctionality p m q
 
+/-- `beaverTripleFunctionality p m` is distributed as sampling uniform additive mask share pairs
+`ab : Fin m → ZMod p × ZMod p`, invoking `sharedMulFunctionality m ab` to sample additive shares
+of `(∑ i, (ab i).1) * (∑ i, (ab i).2)`, and assembling `fun i => ⟨(ab i).1, (ab i).2, c i⟩`. -/
+theorem eval_beaverTripleFunctionality_eq_bind_sharedMul (p m : ℕ) [NeZero p] (u : Fin m → Unit) :
+    ProbComp.eval (beaverTripleFunctionality p m u) =
+      (PMF.uniformOfFintype (Fin m → ZMod p × ZMod p)).bind fun ab =>
+        (ProbComp.eval (sharedMulFunctionality m ab)).map fun c i =>
+          ⟨(ab i).1, (ab i).2, c i⟩ := by
+  simp only [beaverTripleFunctionality, sharedMulFunctionality, pmf_norm, ProbComp.eval_uniform]
+  relabel_uniform
+    (Equiv.arrowProdEquivProdArrow (Fin m) (fun _ => ZMod p) (fun _ => ZMod p)).symm
+
 /-- Support characterization for `beaverTripleFunctionality`: an `m`-tuple of triple shares lies in
 the support if and only if `∑ i, (t i).c = (∑ i, (t i).a) * (∑ i, (t i).b)`. -/
 theorem mem_support_beaverTripleFunctionality_iff {p m : ℕ} [NeZero p] [NeZero m]
@@ -188,44 +207,15 @@ theorem eval_restrict_beaverTripleFunctionality {p m : ℕ} [NeZero p]
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) (u : Fin m → Unit) :
     (ProbComp.eval (beaverTripleFunctionality p m u)).map I.restrict =
       PMF.uniformOfFintype ((i : I) → TripleShare (ZMod p)) := by
-  obtain ⟨j₀, _⟩ := not_forall.mp (mt Finset.eq_univ_iff_forall.mpr hI)
-  have : NeZero m := ⟨Nat.ne_of_gt j₀.pos⟩
-  simp only [beaverTripleFunctionality, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_uniform, PMF.map_bind, PMF.map_comp]
-  have hc : ∀ (a b : Fin m → ZMod p),
-      (ProbComp.eval
-        (ProbComp.sampleAdditiveShares m ((∑ i : Fin m, a i) * (∑ i : Fin m, b i)))).map
-        (I.restrict ∘ fun (c : Fin m → ZMod p) (i : Fin m) =>
-          (⟨a i, b i, c i⟩ : TripleShare (ZMod p))) =
-      (PMF.uniformOfFintype ((i : I) → ZMod p)).map
-        (fun cI (i : I) => (⟨I.restrict a i, I.restrict b i, cI i⟩ : TripleShare (ZMod p))) := by
-    intro a b
-    rw [← ProbComp.eval_restrict_sampleAdditiveShares I hI
-      ((∑ i : Fin m, a i) * (∑ i : Fin m, b i)), PMF.map_comp]
-    rfl
-  simp_rw [hc]
-  rw [PMF.uniformOfFintype_pi_bind_restrict (π := fun _ => ZMod p) I (fun aI =>
-    (PMF.uniformOfFintype (Fin m → ZMod p)).bind fun b =>
-      (PMF.uniformOfFintype ((i : I) → ZMod p)).map fun cI (i : I) =>
-        (⟨aI i, I.restrict b i, cI i⟩ : TripleShare (ZMod p)))]
-  have hb : ∀ aI : (i : I) → ZMod p,
-      ((PMF.uniformOfFintype (Fin m → ZMod p)).bind fun b =>
-        (PMF.uniformOfFintype ((i : I) → ZMod p)).map fun cI (i : I) =>
-          (⟨aI i, I.restrict b i, cI i⟩ : TripleShare (ZMod p))) =
-      ((PMF.uniformOfFintype ((i : I) → ZMod p)).bind fun bI =>
-        (PMF.uniformOfFintype ((i : I) → ZMod p)).map fun cI (i : I) =>
-          (⟨aI i, bI i, cI i⟩ : TripleShare (ZMod p))) := fun aI =>
-    PMF.uniformOfFintype_pi_bind_restrict (π := fun _ => ZMod p) I (fun bI =>
-      (PMF.uniformOfFintype ((i : I) → ZMod p)).map fun cI (i : I) =>
-        (⟨aI i, bI i, cI i⟩ : TripleShare (ZMod p)))
-  simp_rw [hb, PMF.uniformOfFintype_bind_map]
-  let e : (((i : I) → ZMod p) × ((i : I) → ZMod p) × ((i : I) → ZMod p)) ≃
-      ((i : I) → TripleShare (ZMod p)) :=
-    { toFun := fun ⟨aI, bI, cI⟩ i => ⟨aI i, bI i, cI i⟩
-      invFun := fun t => (fun i => (t i).a, fun i => (t i).b, fun i => (t i).c)
-      left_inv := fun ⟨_, _, _⟩ => rfl
-      right_inv := fun t => by ext i <;> rfl }
-  exact PMF.uniformOfFintype_map_equiv e
+  rw [eval_beaverTripleFunctionality_eq_bind_sharedMul]
+  let e : (ZMod p × ZMod p) × ZMod p ≃ TripleShare (ZMod p) :=
+    { toFun := fun ⟨⟨a, b⟩, c⟩ => ⟨a, b, c⟩
+      invFun := fun t => ((t.a, t.b), t.c)
+      left_inv := fun ⟨⟨_, _⟩, _⟩ => rfl
+      right_inv := fun ⟨_, _, _⟩ => rfl }
+  simpa only [sharedMulFunctionality, e, Equiv.coe_fn_mk] using
+    ProbComp.eval_restrict_maskedAdditiveShares I hI
+      (fun ab => (∑ i : Fin m, (ab i).1) * (∑ i : Fin m, (ab i).2)) e
 
 /-! ### Beaver share multiplication step and algebraic reconstruction -/
 
@@ -265,6 +255,91 @@ theorem sum_beaverMulShare_eq_mul {R : Type} [CommRing R] {m : ℕ} [NeZero m]
   simp only [Prod.fst_sum, Prod.snd_sum, localMaskedOpening, Finset.sum_sub_distrib]
   ring
 
+/-! ### Masked-opening coalition simulation -/
+
+/-- Coalition perfect simulation identity for additive-masked Beaver-style online steps over finite
+commutative groups `Mask` and `G`: given a preprocessing distribution sampling uniform masks
+`mask : Fin m → Mask` and correlated additive shares `c` summing to `preTarget mask`, if
+broadcasting `msgs j = x j - mask j` and outputting
+`z i = baseTerm i (∑ j, msgs j) (mask i) + c i` always sums to `outTarget`, then for every
+coalition `I : Finset (Fin m)` the ideal simulation sampling additive shares `z` of `outTarget`,
+independent uniform masks `maskI` on `I`, and openings `msgsCompl` on `Iᶜ` matches the real joint
+distribution of `I`'s views and all parties' output shares. -/
+theorem idealJoint_eq_realJoint_maskedOpening {m : ℕ}
+    {Mask G : Type} [AddCommGroup Mask] [Fintype Mask] [AddCommGroup G] [Fintype G]
+    {View : Fin m → Type} (I : Finset (Fin m))
+    (x : Fin m → Mask) (preTarget : (Fin m → Mask) → G) (outTarget : G)
+    (baseTerm : Fin m → Mask → Mask → G)
+    (mkView : (i : Fin m) → Mask → G → (Fin m → Mask) → View i)
+    (hsum : ∀ (mask : Fin m → Mask) (c : Fin m → G),
+      (∑ i : Fin m, c i) = preTarget mask →
+      (∑ i : Fin m, (baseTerm i (∑ j : Fin m, (x j - mask j)) (mask i) + c i)) = outTarget) :
+    ((ProbComp.eval (ProbComp.sampleAdditiveShares m outTarget)).bind fun z =>
+      (PMF.uniformOfFintype ((i : I) → Mask)).bind fun maskI =>
+        (PMF.uniformOfFintype ((j : (Iᶜ : Finset (Fin m))) → Mask)).map fun msgsCompl =>
+          let msgs : Fin m → Mask := fun j =>
+            if hj : j ∈ I then x j - maskI ⟨j, hj⟩ else msgsCompl ⟨j, Finset.mem_compl.mpr hj⟩
+          let op : Mask := ∑ j : Fin m, msgs j
+          (fun i : I => mkView i.val (maskI i) (z i.val - baseTerm i.val op (maskI i)) msgs,
+           z)) =
+    ((PMF.uniformOfFintype (Fin m → Mask)).bind fun mask =>
+      (ProbComp.eval (ProbComp.sampleAdditiveShares m (preTarget mask))).map fun c =>
+        let msgs : Fin m → Mask := fun j => x j - mask j
+        let op : Mask := ∑ j : Fin m, msgs j
+        (fun i : I => mkView i.val (mask i.val) (c i.val) msgs,
+         fun i : Fin m => baseTerm i op (mask i) + c i)) := by
+  classical
+  cases m with
+  | zero =>
+    have : IsEmpty I := ⟨fun i => Fin.elim0 i.val⟩
+    ext p
+    have h : ∀ μ : PMF (((i : I) → View i.val) × (Fin 0 → G)), μ p = 1 := fun μ => by
+      have ht := μ.tsum_coe
+      rw [tsum_eq_single p fun q hq => absurd (Subsingleton.elim q p) hq] at ht
+      exact ht
+    exact (h _).trans (h _).symm
+  | succ m =>
+    let j₀ : Fin (m + 1) := 0
+    let E : Finset (Fin (m + 1)) := Finset.univ.erase j₀
+    simp only [pmf_norm, ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase j₀,
+      PMF.uniformOfFintype_bind_map]
+    relabel_uniform
+      (fun q : (Fin (m + 1) → Mask) × ((k : E) → G) =>
+        let (mask, cE) := q
+        let op : Mask := ∑ j : Fin (m + 1), (x j - mask j)
+        (fun k : E => baseTerm k.val op (mask k.val) + cE k,
+         I.restrict mask, Iᶜ.restrict fun j => x j - mask j)) with q
+    · rintro ⟨m₁, cE₁⟩ ⟨m₂, cE₂⟩ h
+      simp only [Prod.mk.injEq] at h
+      rcases h with ⟨hc, hmI, hC⟩
+      have hm : m₁ = m₂ := funext fun j => if hj : j ∈ I then congrFun hmI ⟨j, hj⟩ else
+        sub_right_inj.mp (congrFun hC ⟨j, Finset.mem_compl.mpr hj⟩)
+      subst hm
+      exact Prod.ext rfl (funext fun k => add_left_cancel (congrFun hc k))
+    · have hIcard : I.card + Iᶜ.card = m + 1 := by simp
+      simp only [Fintype.card_prod, Fintype.card_coe, Fintype.card_pi, Finset.prod_const,
+        Finset.card_univ, Fintype.card_fin]
+      rw [← pow_add, hIcard, mul_comm]
+    · rcases q with ⟨mask, cE⟩
+      dsimp only [Finset.restrict]
+      simp only [dite_eq_ite, ite_self]
+      let c := ProbComp.completeSharesErase j₀ (preTarget mask) cE
+      let msgs : Fin (m + 1) → Mask := fun j => x j - mask j
+      let op : Mask := ∑ j : Fin (m + 1), msgs j
+      let z : Fin (m + 1) → G := fun i => baseTerm i op (mask i) + c i
+      have hzE : (fun k : E => baseTerm k.val op (mask k.val) + cE k) = E.restrict z := by
+        ext ⟨k, hk⟩
+        simp [Finset.restrict, z, c, ProbComp.completeSharesErase, (Finset.mem_erase.mp hk).1]
+      have hz_eq :
+          ProbComp.completeSharesErase j₀ outTarget
+            (fun k : E => baseTerm k.val op (mask k.val) + cE k) = z := by
+        rw [hzE]
+        exact ProbComp.completeSharesErase_restrict_erase j₀
+          (hsum mask c (ProbComp.sum_completeSharesErase j₀ _ cE))
+      refine Prod.ext (funext fun ⟨i, _⟩ => congrArg (mkView i (mask i) · msgs) ?_) hz_eq.symm
+      rw [hz_eq]
+      exact (add_sub_cancel_left (baseTerm i op (mask i)) (c i)).symm
+
 /-! ### Synchronous $m$-party Beaver online multiplication protocol and privacy -/
 
 /-- Schedule for `beaverMulProtocol p m`: one joint `beaverTripleSpec p m` preprocessing call
@@ -282,71 +357,24 @@ model (generalizing [BonehShoup2023], Section 23.2.2 to `m` parties;
    `beaverMulShare i op t_i`. -/
 def beaverMulProtocol (p m : ℕ) :
     Protocol m (beaverTripleSpec p m) (beaverMulSchedule p m)
-      (fun _ => ZMod p × ZMod p) (fun _ => Unit) (fun _ => ZMod p) where
-  sampleCoins _ := pure ()
-  steps :=
-    Steps.oracle (m := m) (spec := beaverTripleSpec p m)
-      (State := fun _ => (ZMod p × ZMod p) × Unit)
-      (Out := fun _ => ZMod p)
-      (op := ()) (parties := Function.Embedding.refl (Fin m))
-      (sc := allToAllSchedule m (spec := beaverTripleSpec p m) (ZMod p × ZMod p))
-      (fun _ _ => ())
-      (broadcastSteps m (spec := beaverTripleSpec p m)
-        (Msg := ZMod p × ZMod p)
-        (State := fun i => ((ZMod p × ZMod p) × Unit) ×
-          (Round.oracle (spec := beaverTripleSpec p m) ()
-            (Function.Embedding.refl (Fin m))).Received i)
-        (Out := fun _ => ZMod p)
-        (fun i ((xy_i, _), recv) => localMaskedOpening xy_i (recv i rfl))
-        (fun i (_, recv) msgs => beaverMulShare i (∑ j : Fin m, msgs j) (recv i rfl)))
+      (fun _ => ZMod p × ZMod p) (fun _ => Unit) (fun _ => ZMod p) :=
+  oracleBroadcastProtocol (spec := beaverTripleSpec p m) ()
+    (fun _ _ => ())
+    (fun _ => localMaskedOpening)
+    (fun i msgs ti => beaverMulShare i (∑ j : Fin m, msgs j) ti)
 
-/-- Party `i`'s oracle-round received record in `beaverMulProtocol` determined by its own triple
-share `ti : TripleShare (ZMod p)`. -/
-private def receivedTriple {p m : ℕ} (i : Fin m) (ti : TripleShare (ZMod p)) :
-    (Round.oracle (spec := beaverTripleSpec p m) ()
-      (Function.Embedding.refl (Fin m))).Received i :=
-  fun _ _ => ti
-
-private theorem deliverOracle_refl_eq_receivedTriple {p m : ℕ}
-    (t : Fin m → TripleShare (ZMod p)) (i : Fin m) :
-    Round.deliverOracle (spec := beaverTripleSpec p m) (op := ())
-      (Function.Embedding.refl (Fin m)) t i = receivedTriple i (t i) :=
-  Round.received_oracle_ext fun _ hs => congrArg t hs
-
-/-- Construct party `i`'s complete `PartyView` in `beaverMulProtocol` from its input `xy_i`,
-its triple share `t_i`, and the vector `msgs` of broadcast masked openings. -/
-private def beaverViewOf {p m : ℕ} (i : Fin m) (xy_i : ZMod p × ZMod p)
-    (t_i : TripleShare (ZMod p)) (msgs : Fin m → ZMod p × ZMod p) :
-    PartyView (fun _ => ZMod p × ZMod p) (fun _ => Unit) (beaverMulSchedule p m) i where
-  input := xy_i
-  coins := ()
-  received := (receivedTriple i t_i,
-    receivedScheduleOfInbox (spec := beaverTripleSpec p m) i msgs (allPairs m))
-
-private theorem evalWith_beaverMulProtocol {p m : ℕ} [NeZero p]
-    (xy : Fin m → ZMod p × ZMod p) :
-    (beaverMulProtocol p m).evalWith (beaverTripleWorld p m) xy =
-      (ProbComp.eval (beaverTripleFunctionality p m (fun _ => ()))).map fun t =>
+/-- Evaluating `beaverMulProtocol p m` in any triple-oracle world `W` queries `W ()` once,
+broadcasts `localMaskedOpening (xy j) (t j)` from every party `j`, and outputs
+`beaverMulShare i (∑ j, msgs j) (t i)`. -/
+theorem evalWith_beaverMulProtocol (p m : ℕ)
+    (W : MultiOracleWorld (beaverTripleSpec p m)) (xy : Fin m → ZMod p × ZMod p) :
+    (beaverMulProtocol p m).evalWith W xy =
+      (ProbComp.eval (W () fun _ => ())).map fun t =>
         let msgs : Fin m → ZMod p × ZMod p := fun j => localMaskedOpening (xy j) (t j)
         let op : ZMod p × ZMod p := ∑ j : Fin m, msgs j
-        (fun i => beaverViewOf i (xy i) (t i) msgs,
+        (fun i => oracleBroadcastView (spec := beaverTripleSpec p m) () i (xy i) (t i) msgs,
          fun i => beaverMulShare i op (t i)) := by
-  rw [Protocol.evalWith_eq]
-  change (ProbComp.eval (OracleComp.pi (fun _ : Fin m => (pure () : ProbComp Unit)))).bind _ = _
-  rw [ProbComp.eval_pi_pure, PMF.pure_bind]
-  simp only [beaverMulProtocol, beaverTripleWorld, Steps.evalWith_oracle,
-    evalWith_broadcastSteps, PMF.map_bind, PMF.pure_map]
-  rw [PMF.map]
-  refine congrArg (PMF.bind (ProbComp.eval (beaverTripleFunctionality p m (fun _ => ()))))
-    (funext fun t => congrArg PMF.pure ?_)
-  have hdeliv : ∀ i : Fin m,
-      Round.deliverOracle (spec := beaverTripleSpec p m) (op := ())
-        (Function.Embedding.refl (Fin m)) t i = receivedTriple i (t i) :=
-    deliverOracle_refl_eq_receivedTriple t
-  refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
-  · refine PartyView.ext rfl rfl (Prod.ext (hdeliv i) rfl)
-  · simp only [Protocol.outputOfView, Steps.outputAt, outputAt_broadcastSteps]
-    rfl
+  rw [beaverMulProtocol, evalWith_oracleBroadcastProtocol]
 
 /-- Output correctness of `beaverMulProtocol` (`m > 0`): on every execution in the support of
 `beaverTripleWorld p m`, the parties' outputs sum to `(∑ i, (xy i).1) * (∑ i, (xy i).2)`. -/
@@ -356,7 +384,7 @@ theorem sum_output_beaverMulProtocol {p m : ℕ} [NeZero p] [NeZero m]
         (beaverMulSchedule p m) i) × ((i : Fin m) → ZMod p)}
     (hres : res ∈ ((beaverMulProtocol p m).evalWith (beaverTripleWorld p m) xy).support) :
     (∑ i : Fin m, res.2 i) = (∑ i : Fin m, (xy i).1) * (∑ i : Fin m, (xy i).2) := by
-  rw [evalWith_beaverMulProtocol, PMF.mem_support_map_iff] at hres
+  rw [evalWith_beaverMulProtocol, beaverTripleWorld, PMF.mem_support_map_iff] at hres
   obtain ⟨t, ht, rfl⟩ := hres
   exact sum_beaverMulShare_eq_mul xy t (sum_c_of_mem_support_beaverTripleFunctionality ht)
 
@@ -379,10 +407,10 @@ noncomputable def beaverMulSim (p m : ℕ) [NeZero p] (I : Finset (Fin m)) :
         msgsCompl ⟨j, Finset.mem_compl.mpr hj⟩
     let op : ZMod p × ZMod p := ∑ j : Fin m, msgs j
     return fun i =>
-      beaverViewOf i.1 (xyI i)
+      oracleBroadcastView (spec := beaverTripleSpec p m) () i.val (xyI i)
         { a := aI i
           b := bI i
-          c := zI i - ((if i.1.val = 0 then op.1 * op.2 else 0) +
+          c := zI i - ((if i.val.val = 0 then op.1 * op.2 else 0) +
             op.1 * bI i + op.2 * aI i) }
         msgs
 
@@ -392,143 +420,26 @@ over `ZMod p` (generalizing [BonehShoup2023], Section 23.2.2 to `m` parties; cf.
 theorem perfectSemiHonestPrivateProper_beaverMul (p m : ℕ) [NeZero p] :
     PerfectSemiHonestPrivateProper (beaverMulProtocol p m) (beaverTripleWorld p m)
       (sharedMulFunctionality m) (beaverMulSim p m) := by
-  classical
   intro I hI xy
-  obtain ⟨j₀, hj₀⟩ := not_forall.mp (mt Finset.eq_univ_iff_forall.mpr hI)
+  obtain ⟨j₀, _⟩ := not_forall.mp (mt Finset.eq_univ_iff_forall.mpr hI)
   have : NeZero m := ⟨Nat.ne_of_gt j₀.pos⟩
-  let E : Finset (Fin m) := Finset.univ.erase j₀
-  let target : ZMod p := (∑ i : Fin m, (xy i).1) * (∑ i : Fin m, (xy i).2)
-  let baseTerm (i : Fin m) (op : ZMod p × ZMod p) (ai bi : ZMod p) : ZMod p :=
-    (if i.val = 0 then op.1 * op.2 else 0) + op.1 * bi + op.2 * ai
-  -- Bijection between real preprocessing coins `(a, b, cE)` and ideal coins `(zE, aI, bI, msgsC)`.
-  let equiv :
-      ((Fin m → ZMod p) × (Fin m → ZMod p) × ((k : E) → ZMod p)) ≃
-      (((k : E) → ZMod p) × ((i : I) → ZMod p) × ((i : I) → ZMod p) ×
-        ((j : (Iᶜ : Finset (Fin m))) → ZMod p × ZMod p)) :=
-    { toFun := fun ⟨a, b, cE⟩ =>
-        let msgs : Fin m → ZMod p × ZMod p := fun j => ((xy j).1 - a j, (xy j).2 - b j)
-        let op : ZMod p × ZMod p := ∑ j : Fin m, msgs j
-        (fun k => baseTerm k.1 op (a k.1) (b k.1) + cE k,
-         I.restrict a,
-         I.restrict b,
-         Iᶜ.restrict msgs)
-      invFun := fun ⟨zE, aI, bI, msgsC⟩ =>
-        let a : Fin m → ZMod p := fun j =>
-          if hj : j ∈ I then aI ⟨j, hj⟩ else (xy j).1 - (msgsC ⟨j, Finset.mem_compl.mpr hj⟩).1
-        let b : Fin m → ZMod p := fun j =>
-          if hj : j ∈ I then bI ⟨j, hj⟩ else (xy j).2 - (msgsC ⟨j, Finset.mem_compl.mpr hj⟩).2
-        let msgs : Fin m → ZMod p × ZMod p := fun j => ((xy j).1 - a j, (xy j).2 - b j)
-        let op : ZMod p × ZMod p := ∑ j : Fin m, msgs j
-        (a, b, fun k => zE k - baseTerm k.1 op (a k.1) (b k.1))
-      left_inv := fun ⟨a, b, cE⟩ => by
-        have ha : (fun j => if hj : j ∈ I then a j else (xy j).1 - ((xy j).1 - a j)) = a := by
-          ext j; by_cases hj : j ∈ I <;> simp [hj]
-        have hb : (fun j => if hj : j ∈ I then b j else (xy j).2 - ((xy j).2 - b j)) = b := by
-          ext j; by_cases hj : j ∈ I <;> simp [hj]
-        refine Prod.ext ha (Prod.ext hb ?_)
-        ext k
-        let fa : Fin m → ZMod p :=
-          fun j => if hj : j ∈ I then a j else (xy j).1 - ((xy j).1 - a j)
-        let fb : Fin m → ZMod p :=
-          fun j => if hj : j ∈ I then b j else (xy j).2 - ((xy j).2 - b j)
-        change baseTerm k.1 (∑ j : Fin m, ((xy j).1 - a j, (xy j).2 - b j)) (a k.1) (b k.1) +
-            cE k -
-          baseTerm k.1 (∑ j : Fin m, ((xy j).1 - fa j, (xy j).2 - fb j)) (fa k.1) (fb k.1) = cE k
-        have hfa : fa = a := ha
-        have hfb : fb = b := hb
-        rw [hfa, hfb]
-        exact add_sub_cancel_left _ _
-      right_inv := fun ⟨zE, aI, bI, msgsC⟩ => by
-        dsimp only
-        refine Prod.ext ?_ (Prod.ext ?_ (Prod.ext ?_ ?_))
-        · ext k
-          exact add_sub_cancel _ _
-        · ext ⟨i, hi⟩
-          simp [Finset.restrict, hi]
-        · ext ⟨i, hi⟩
-          simp [Finset.restrict, hi]
-        · ext ⟨j, hj⟩ <;> simp [Finset.restrict, Finset.mem_compl.mp hj] }
-  -- Express `realJoint` as a single map over `uniformOfFintype` of `(a, b, cE)`.
-  have hreal :
-      (beaverMulProtocol p m).realJoint (beaverTripleWorld p m) I xy =
-        (PMF.uniformOfFintype
-          ((Fin m → ZMod p) × (Fin m → ZMod p) × ((k : E) → ZMod p))).map fun ⟨a, b, cE⟩ =>
-            let c := ProbComp.completeSharesErase j₀ ((∑ i : Fin m, a i) * (∑ i : Fin m, b i)) cE
-            let t : Fin m → TripleShare (ZMod p) := fun i => ⟨a i, b i, c i⟩
-            let msgs : Fin m → ZMod p × ZMod p := fun j => localMaskedOpening (xy j) (t j)
-            let op : ZMod p × ZMod p := ∑ j : Fin m, msgs j
-            (fun i : I => beaverViewOf i.1 (xy i.1) (t i.1) msgs,
-             fun i : Fin m => beaverMulShare i op (t i)) := by
-    simp only [pmf_norm, Protocol.realJoint, evalWith_beaverMulProtocol, beaverTripleFunctionality,
-      bind_pure_comp, ProbComp.eval_uniform,
-      ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase j₀,
-      PMF.uniformOfFintype_bind_map]
-    refine congrArg (PMF.map · _) (funext fun ⟨a, b, cE⟩ => rfl)
-  -- Express `idealJoint` as a single map over `uniformOfFintype` of `(zE, aI, bI, msgsC)`.
-  have hideal :
-      ProbComp.eval (idealJoint (sharedMulFunctionality m) I (beaverMulSim p m I) xy) =
-        (PMF.uniformOfFintype
-          (((k : E) → ZMod p) × ((i : I) → ZMod p) × ((i : I) → ZMod p) ×
-            ((j : (Iᶜ : Finset (Fin m))) → ZMod p × ZMod p))).map
-          fun ⟨zE, aI, bI, msgsC⟩ =>
-            let z := ProbComp.completeSharesErase j₀ target zE
-            let msgs : Fin m → ZMod p × ZMod p := fun j =>
-              if hj : j ∈ I then ((xy j).1 - aI ⟨j, hj⟩, (xy j).2 - bI ⟨j, hj⟩)
-              else msgsC ⟨j, Finset.mem_compl.mpr hj⟩
-            let op : ZMod p × ZMod p := ∑ j : Fin m, msgs j
-            (fun i : I =>
-              beaverViewOf i.1 (xy i.1)
-                { a := aI i
-                  b := bI i
-                  c := z i.1 - baseTerm i.1 op (aI i) (bI i) }
-                msgs,
-             z) := by
-    simp only [pmf_norm, idealJoint, sharedMulFunctionality, beaverMulSim, bind_pure_comp,
-      ProbComp.eval_uniform, ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase j₀,
-      PMF.uniformOfFintype_bind_map]
-    refine congrArg (PMF.map · _) (funext fun ⟨zE, aI, bI, msgsC⟩ => rfl)
-  rw [hideal, hreal, ← PMF.uniformOfFintype_map_equiv equiv, PMF.map_comp]
-  refine congrArg (PMF.map · _) (funext fun ⟨a, b, cE⟩ => ?_)
-  dsimp only [Function.comp_def, equiv]
-  simp only [Equiv.coe_fn_mk]
-  dsimp only [Finset.restrict]
-  simp only [dite_eq_ite, ite_self]
-  let c := ProbComp.completeSharesErase j₀ ((∑ i : Fin m, a i) * (∑ i : Fin m, b i)) cE
-  let t : Fin m → TripleShare (ZMod p) := fun i => ⟨a i, b i, c i⟩
-  let msgs : Fin m → ZMod p × ZMod p := fun j => localMaskedOpening (xy j) (t j)
-  let op : ZMod p × ZMod p := ∑ j : Fin m, msgs j
-  let z : Fin m → ZMod p := fun i => beaverMulShare i op (t i)
-  have hc_sum : (∑ i : Fin m, (t i).c) = (∑ i : Fin m, (t i).a) * (∑ i : Fin m, (t i).b) :=
-    ProbComp.sum_completeSharesErase j₀ _ cE
-  have hz_sum : ∑ i : Fin m, z i = target :=
-    sum_beaverMulShare_eq_mul xy t hc_sum
-  have hzE : (fun k : E => baseTerm k.1 op (a k.1) (b k.1) + cE k) = E.restrict z := by
-    ext ⟨k, hk⟩
-    have hne : k ≠ j₀ := (Finset.mem_erase.mp hk).1
-    have hck : c k = cE ⟨k, hk⟩ := by simp [c, ProbComp.completeSharesErase, hne]
-    simp [Finset.restrict, z, beaverMulShare, baseTerm, t, hck, add_assoc]
-  have hz_eq :
-      ProbComp.completeSharesErase j₀ target
-        (fun k : E => baseTerm k.1 op (a k.1) (b k.1) + cE k) = z := by
-    rw [hzE]
-    exact ProbComp.completeSharesErase_restrict_erase j₀ hz_sum
-  change (fun i : I =>
-      beaverViewOf i.1 (xy i.1)
-        { a := a i.1
-          b := b i.1
-          c := ProbComp.completeSharesErase j₀ target
-              (fun k : E => baseTerm k.1 op (a k.1) (b k.1) + cE k) i.1 -
-            baseTerm i.1 op (a i.1) (b i.1) }
-        msgs,
-      ProbComp.completeSharesErase j₀ target
-        (fun k : E => baseTerm k.1 op (a k.1) (b k.1) + cE k)) =
-    (fun i : I => beaverViewOf i.1 (xy i.1) (t i.1) msgs, z)
-  rw [hz_eq]
-  refine Prod.ext (funext fun ⟨i, _⟩ => ?_) rfl
-  have hzi : z i - baseTerm i op (a i) (b i) = c i := by
-    simp [z, beaverMulShare, baseTerm, t, add_assoc]
-  dsimp only [t]
-  rw [hzi]
+  let baseTerm (i : Fin m) (op ab_i : ZMod p × ZMod p) : ZMod p :=
+    (if i.val = 0 then op.1 * op.2 else 0) + op.1 * ab_i.2 + op.2 * ab_i.1
+  simp only [pmf_norm, Protocol.realJoint, beaverMulProtocol, evalWith_oracleBroadcastProtocol,
+    beaverTripleWorld, eval_beaverTripleFunctionality_eq_bind_sharedMul, idealJoint,
+    sharedMulFunctionality, beaverMulSim, bind_pure_comp, ProbComp.eval_uniform]
+  refine Eq.trans ?_ (idealJoint_eq_realJoint_maskedOpening (G := ZMod p) I xy
+    (fun ab => (∑ i : Fin m, (ab i).1) * (∑ i : Fin m, (ab i).2))
+    ((∑ i : Fin m, (xy i).1) * (∑ i : Fin m, (xy i).2))
+    baseTerm
+    (fun i ab_i c_i msgs => oracleBroadcastView (spec := beaverTripleSpec p m) ()
+      i (xy i) ⟨ab_i.1, ab_i.2, c_i⟩ msgs)
+    (fun ab c hc => by
+      simpa only [baseTerm, beaverMulShare, localMaskedOpening, Prod.sub_def] using
+        sum_beaverMulShare_eq_mul xy (fun i => ⟨(ab i).1, (ab i).2, c i⟩) hc))
+  congr 1 with z : 1
+  relabel_uniform
+    (Equiv.arrowProdEquivProdArrow I (fun _ => ZMod p) (fun _ => ZMod p)).symm
 
 /-! ### Additive-error tampered-opening attack illustration on unauthenticated 2-party Beaver
 multiplication -/
@@ -578,13 +489,10 @@ noncomputable def tamperedOpeningReal (p : ℕ) [NeZero p] (x : ZMod p) : ProbCo
 @[simp] theorem eval_tamperedOpeningReal (p : ℕ) [NeZero p] (x : ZMod p) :
     ProbComp.eval (tamperedOpeningReal p x) = PMF.pure x := by
   simp only [tamperedOpeningReal, bind_pure_comp, ProbComp.eval_map]
-  calc (ProbComp.eval (beaverTripleFunctionality p 2 (fun _ => ()))).map _
-      = (ProbComp.eval (beaverTripleFunctionality p 2 (fun _ => ()))).map (fun _ => x) := by
-          refine PMF.map_congr_on_support _ _ _ fun t ht => ?_
-          have hc := sum_c_of_mem_support_beaverTripleFunctionality ht
-          simp only [Fin.sum_univ_two] at hc
-          exact tamperedOpeningExtract_eq x t hc
-    _ = PMF.pure x := PMF.map_const _ x
+  refine (PMF.map_congr_on_support _ _ (fun _ => x) fun t ht => ?_).trans (PMF.map_const _ x)
+  have hc := sum_c_of_mem_support_beaverTripleFunctionality ht
+  simp only [Fin.sum_univ_two] at hc
+  exact tamperedOpeningExtract_eq x t hc
 
 /-- Toy distinguishing test checking whether a candidate value equals `1 : ZMod p`. -/
 noncomputable def tamperedOpeningTestOne (p : ℕ) (prog : ProbComp (ZMod p)) : Game :=
@@ -609,23 +517,8 @@ theorem one_le_add_advantage_tamperedOpening {p : ℕ} [NeZero p] (hp : 2 ≤ p)
     simp [tamperedOpeningTestOne, bind_pure_comp, h01]
   have hreal1 : tamperedOpeningTestOne p (tamperedOpeningReal p 1) = PMF.pure true := by
     simp [tamperedOpeningTestOne, bind_pure_comp]
-  have h1 : Game.advantage (PMF.pure false) (PMF.pure true) = 1 := by
-    rw [Game.advantage_pure_false_left]
-    simp [Game.succProbability]
-  calc (1 : ℝ≥0)
-      = Game.advantage (tamperedOpeningTestOne p (tamperedOpeningReal p 0))
-          (tamperedOpeningTestOne p (tamperedOpeningReal p 1)) := by
-          rw [hreal0, hreal1, h1]
-    _ ≤ Game.advantage (tamperedOpeningTestOne p (tamperedOpeningReal p 0))
-          (tamperedOpeningTestOne p blindGuess) +
-        Game.advantage (tamperedOpeningTestOne p blindGuess)
-          (tamperedOpeningTestOne p (tamperedOpeningReal p 1)) :=
-          Game.advantage_triangle _ _ _
-    _ = Game.advantage (tamperedOpeningTestOne p (tamperedOpeningReal p 0))
-          (tamperedOpeningTestOne p blindGuess) +
-        Game.advantage (tamperedOpeningTestOne p (tamperedOpeningReal p 1))
-          (tamperedOpeningTestOne p blindGuess) := by
-          rw [Game.advantage_comm (tamperedOpeningTestOne p blindGuess)]
+  rw [← Game.advantage_pure_of_ne Bool.false_ne_true, ← hreal0, ← hreal1]
+  game_trans [tamperedOpeningTestOne p blindGuess] using [le_rfl, le_rfl]
 
 /-- Standalone hidden-bit game for `tamperedOpeningReal`: samples a uniform secret bit `b` for
 party `0`'s input `x ∈ {0, 1}`, runs `tamperedOpeningReal p x`, and tests whether the extracted
@@ -671,17 +564,9 @@ theorem le_advantage_tamperedOpeningBitGame {p : ℕ} [NeZero p] (hp : 2 ≤ p)
     · by_cases hg1 : g = 1
       · simp [PMF.uniformOfFintype_apply, hg1]
       · simp [PMF.uniformOfFintype_apply, hg0, hg1]
-  rw [← NNReal.coe_le_coe, Game.coe_advantage, hreal]
-  have hsucc_real : (Game.succProbability (PMF.pure true) : ℝ) = 1 := by
-    simp [Game.succProbability]
-  have hsucc_ideal :
-      (Game.succProbability (tamperedOpeningIdealBitGame p blindGuess) : ℝ) ≤ 1 / 2 := by
-    rw [Game.coe_succProbability]
-    have htr := ENNReal.toReal_mono (by simp) hideal_le
-    simpa [ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div] using htr
-  rw [hsucc_real]
-  have hcast : ((1 / 2 : ℝ≥0) : ℝ) = 1 / 2 := by norm_num
-  rw [hcast]
-  linarith [le_abs_self (1 - (Game.succProbability (tamperedOpeningIdealBitGame p blindGuess) : ℝ))]
+  ennreal_to_real at hideal_le
+  rw [← NNReal.coe_le_coe, hreal, Game.coe_advantage_pure_true_left]
+  push_cast
+  linarith
 
 end Cslib.Crypto.Protocols.MPC.Beaver

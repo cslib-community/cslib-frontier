@@ -12,20 +12,15 @@ public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtrac
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Weak reusability of the common-matrix fuzzy extractor
@@ -128,7 +123,7 @@ structure WordReuseAdversary.IsPPT (A : WordReuseAdversary) : Prop where
   /-- The query stage is uniform strict oracle PPT. -/
   query : IsOraclePPT (Operation := Unit) encBits A.query
   /-- The guessing stage is uniform strict PPT. -/
-  guess : IsPPTOn (encPair encUnary (encPair encBits encBits)) encBool
+  guess : IsPPTOn (encProd encUnary (encProd encBits encBits)) encBool
     fun ⟨κ, state, key⟩ => A.guess κ state key
 
 /-- Binary shift words at modulus `2 ^ w`: the shift `δ : Fin m → ZMod (2 ^ w)` is the request
@@ -192,7 +187,7 @@ def WeaklyReusable {PP Key Helper : ℕ → Type} [∀ κ, Fintype (Key κ)] [�
 /-- **Strong reusability** of a family of public-parameter fuzzy extractors at modulus `2 ^ w κ`
 ([AponChoEldefrawyKatz2017], Definition 3, in asymptotic form): as `WeaklyReusable`, except that
 each shift query leaks the helper and the key of the fresh enrollment, written as the pair
-`encPair (encHelper κ) (encKey κ)` of their words. A bound on the number of queries, as in the
+`encProd (encHelper κ) (encKey κ)` of their words. A bound on the number of queries, as in the
 Section 5 claim, is part of `Admissible`. -/
 def StronglyReusable {PP Key Helper : ℕ → Type} [∀ κ, Fintype (Key κ)] [∀ κ, Nonempty (Key κ)]
     {m w : ℕ → ℕ} (setup : (κ : ℕ) → ProbComp (PP κ))
@@ -202,10 +197,10 @@ def StronglyReusable {PP Key Helper : ℕ → Type} [∀ κ, Fintype (Key κ)] [
     (encKey : (κ : ℕ) → Key κ ↪ List Bool) (Admissible : WordReuseAdversary → Prop) : Prop :=
   ∀ source ∈ sources, Game.Indistinguishable
     (fun A κ => strongReuseRealGame (setup κ) (fe κ) (source κ) (t κ)
-      (A.toReuseAdversary (m κ) (w κ) (encView κ) (encPair (encHelper κ) (encKey κ)) (encKey κ)
+      (A.toReuseAdversary (m κ) (w κ) (encView κ) (encProd (encHelper κ) (encKey κ)) (encKey κ)
         κ))
     (fun A κ => strongReuseIdealGame (setup κ) (fe κ) (source κ) (t κ)
-      (A.toReuseAdversary (m κ) (w κ) (encView κ) (encPair (encHelper κ) (encKey κ)) (encKey κ)
+      (A.toReuseAdversary (m κ) (w κ) (encView κ) (encProd (encHelper κ) (encKey κ)) (encKey κ)
         κ))
     Admissible
 
@@ -369,8 +364,6 @@ private theorem eval_simulatorWords (t : ℕ → ℕ) (A : WordReuseAdversary) (
 
 section PolyTime
 
-open ComputableInPolyTime
-
 /-- `replyWordOf` is computed in polynomial time from polynomial-time inputs. -/
 theorem computableInPolyTime_replyWordOf {α : Type} {input : α ↪ List Bool}
     {m n w t : α → ℕ} {helper request : α → List Bool} {coins : α → List ℕ}
@@ -382,56 +375,18 @@ theorem computableInPolyTime_replyWordOf {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime
       (fun a => replyWordOf (m a) (n a) (w a) (t a) (helper a) (coins a) (request a))
       input encBits := by
-  have hlight : ComputableInPolyTime (fun a => lightShift (m a) (w a) (t a) (request a))
-      input encBool := by
-    unfold lightShift
-    refine unary_le' (countPWithInput (range.comp hm) ?_) ht
-    exact decide_ne (matrixBinaryEntry (hm.comp (fst input encUnary))
-      (hw.comp (fst input encUnary)) (hrequest.comp (fst input encUnary)) (const 0)
-      (snd input encUnary)) (const 0)
-  unfold replyWordOf
-  apply flatMapToBitsWithInput (range.comp hm)
-  apply bitsLow (hw.comp (fst input encUnary))
-  have hcols : ComputableInPolyTime (fun p : α × ℕ => n p.1 + 1) (encPair input encUnary)
-      encUnary := by fun_prop
-  refine binary_add' (binary_add' ?_ ?_) ?_
-  · exact matrixBinaryEntry hcols (hw.comp (fst input encUnary))
-      (hhelper.comp (fst input encUnary)) (snd input encUnary) (const 0)
-  · have hterm : ComputableInPolyTime
-        (fun q : (α × ℕ) × ℕ => Cslib.Matrix.binaryEntry (n q.1.1 + 1) (w q.1.1) (helper q.1.1)
-          q.1.2 (q.2 + 1) * (coins q.1.1).getD q.2 0)
-        (encPair (encPair input encUnary) encUnary) encNat :=
-      binary_mul' (matrixBinaryEntry (hcols.comp (fst _ encUnary))
-          (hw.comp ((fst input encUnary).comp (fst _ encUnary)))
-          (hhelper.comp ((fst input encUnary).comp (fst _ encUnary)))
-          ((snd input encUnary).comp (fst _ encUnary)) (by fun_prop))
-        ((listGetD (encA := encNat) 0).comp
-          ((hcoins.comp ((fst input encUnary).comp (fst _ encUnary))).prod (snd _ encUnary)))
-    exact (show ComputableInPolyTime List.sum (encList encNat) encNat by fun_prop).comp
-      (mapWithInput (range.comp (hn.comp (fst input encUnary))) hterm)
-  · exact ite' (hlight.comp (fst input encUnary))
-      (matrixBinaryEntry (hm.comp (fst input encUnary)) (hw.comp (fst input encUnary))
-        (hrequest.comp (fst input encUnary)) (const 0) (snd input encUnary))
-      (const 0)
+  realize_ppt [replyWordOf, lightShift]
 
 end PolyTime
 
+attribute [local fun_prop] computableInPolyTime_replyWordOf
+
 /-! ### The certificate -/
 
-/-- The security parameter and helper word of a distinguisher input are computable in polynomial
-time from its encoding. -/
-private theorem computableInPolyTime_view :
-    ComputableInPolyTime (fun x : Input m k l w => (x.secParam, helperWord x.helper))
-      (encInput m k l w) (encPair encUnary encBits) :=
-  ((ComputableInPolyTime.fst encUnary (encPair encBits encBits)).prod
-    ((ComputableInPolyTime.snd encUnary (encPair encBits encBits)).snd')).comp
-    (ComputableInPolyTime.of_eq (f := Input.words) fun _ => rfl)
-
-/-- The key word of a distinguisher input is computable in polynomial time from its encoding. -/
-private theorem computableInPolyTime_keyWord :
-    ComputableInPolyTime (fun x : Input m k l w => keyWord x.key) (encInput m k l w) encBits :=
-  (ComputableInPolyTime.snd encUnary (encPair encBits encBits)).fst'.comp
-    (ComputableInPolyTime.of_eq (f := Input.words) fun _ => rfl)
+private theorem computableInPolyTime_words :
+    ComputableInPolyTime (Input.words (m := m) (k := k) (l := l) (w := w))
+      (encInput m k l w) (encProd encUnary (encProd encBits encBits)) :=
+  ComputableInPolyTime.of_eq fun _ => rfl
 
 /-- Every reply of the simulator's word oracle has at most `m * w` bits. -/
 private theorem length_le_of_mem_support_simHandler {m n w t : ℕ} {helper : List Bool}
@@ -440,12 +395,10 @@ private theorem length_le_of_mem_support_simHandler {m n w t : ℕ} {helper : Li
     reply.length ≤ m * w := by
   unfold simHandler at h
   split_ifs at h
-  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.support_bind, PMF.support_pure,
-      Set.mem_iUnion, Set.mem_singleton_iff] at h
-    obtain ⟨coins, _, rfl⟩ := h
+  · supp_cases h with ⟨coins, _, rfl⟩
     simp [replyWordOf, List.length_flatMap, BitString.length_lowBits]
-  · simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at h
-    simp [h]
+  · supp_cases h
+    simp
 
 /-- **`commonMatrixSimulator` is PPT.** When `m, k, l, w, t` are computable in polynomial time in
 unary, the simulator of a uniform strict oracle PPT word adversary is a uniform strict PPT FMR
@@ -457,91 +410,25 @@ theorem isPPT_commonMatrixSimulator (hm : ComputableInPolyTime m encUnary encUna
     {t : ℕ → ℕ} (ht : ComputableInPolyTime t encUnary encUnary)
     {A : WordReuseAdversary} (hA : A.IsPPT) :
     (commonMatrixSimulator (m := m) (k := k) (l := l) (w := w) t A).IsPPT := by
-  let input := encInput m k l w
-  let Call := Input m k l w × (Unit × List Bool) × Unit
-  let encCall : Call ↪ List Bool := encHandlerCall input (encFinEnum Unit) (encFinEnum Unit)
-  have hκ : ComputableInPolyTime (fun x : Input m k l w => x.secParam) input encUnary :=
-    (ComputableInPolyTime.fst encUnary encBits).comp computableInPolyTime_view
-  have hhelper : ComputableInPolyTime (fun x : Input m k l w => helperWord x.helper) input
-      encBits :=
-    (ComputableInPolyTime.snd encUnary encBits).comp computableInPolyTime_view
-  have hκc : ComputableInPolyTime (fun call : Call => call.1.secParam) encCall encUnary :=
-    hκ.comp (ComputableInPolyTime.fst _ _)
-  have hrequest : ComputableInPolyTime (fun call : Call => call.2.1.2) encCall encBits :=
-    (ComputableInPolyTime.snd _ _).fst'.snd'
-  -- The simulator's word oracle is PPT.
-  have hreply := computableInPolyTime_replyWordOf
-    (input := encPair encCall (encList encNat))
-    (m := fun q => m q.1.1.secParam) (n := fun q => k q.1.1.secParam + l q.1.1.secParam)
-    (w := fun q => w q.1.1.secParam) (t := fun q => t q.1.1.secParam)
-    (helper := fun q => helperWord q.1.1.helper) (coins := fun q => q.2)
-    (request := fun q => q.1.2.1.2)
-    (hm.comp (hκc.comp (ComputableInPolyTime.fst _ _)))
-    ((ComputableInPolyTime.unary_add.comp ((hk.comp (hκc.comp (ComputableInPolyTime.fst _ _))).prod
-      (hl.comp (hκc.comp (ComputableInPolyTime.fst _ _))))))
-    (hw.comp (hκc.comp (ComputableInPolyTime.fst _ _)))
-    (ht.comp (hκc.comp (ComputableInPolyTime.fst _ _)))
-    ((hhelper.comp (ComputableInPolyTime.fst _ _)).comp (ComputableInPolyTime.fst _ _))
-    (ComputableInPolyTime.snd _ _)
-    (hrequest.comp (ComputableInPolyTime.fst _ _))
-  have hsim : IsPPTOn encCall encBits (fun call : Call => simHandler (m call.1.secParam)
-      (k call.1.secParam + l call.1.secParam) (w call.1.secParam) (t call.1.secParam)
-      (helperWord call.1.helper) call.2.1) := by
-    have hlen : ComputableInPolyTime (fun call : Call => call.2.1.2.length) encCall encUnary := by
-      fun_prop
-    have hwc : ComputableInPolyTime (fun call : Call => w call.1.secParam) encCall encUnary :=
-      hw.comp hκc
-    have hnc : ComputableInPolyTime (fun call : Call => k call.1.secParam + l call.1.secParam)
-        encCall encUnary :=
-      ComputableInPolyTime.unary_add.comp ((hk.comp hκc).prod (hl.comp hκc))
-    have hcoins : IsPPTOn encCall (encList encNat) (fun call : Call =>
-        OracleComp.replicate (k call.1.secParam + l call.1.secParam)
-          (ProbComp.sampleBinaryNat (w call.1.secParam))) :=
-      hwc.sampleBinaryNat.replicate hnc
-    have hyes : IsPPTOn encCall encBits (fun call : Call => do
-        let coins ← OracleComp.replicate (k call.1.secParam + l call.1.secParam)
-          (ProbComp.sampleBinaryNat (w call.1.secParam))
-        return replyWordOf (m call.1.secParam) (k call.1.secParam + l call.1.secParam)
-          (w call.1.secParam) (t call.1.secParam) (helperWord call.1.helper) coins call.2.1.2) :=
-      hcoins.bind_with hreply.isPPTOn
-    have hcond : ComputableInPolyTime
-        (fun call : Call => decide (call.2.1.2.length = m call.1.secParam * w call.1.secParam))
-        encCall encBool :=
-      ComputableInPolyTime.unary_eq' hlen (ComputableInPolyTime.unary_mul' (hm.comp hκc) hwc)
-    exact IsPPTOn.ite hcond hyes (ComputableInPolyTime.const []).isPPTOn
-  have hhandler : IsPPTOn encCall (encPair encBits (encFinEnum Unit))
-      (fun ⟨x, request, state⟩ => (StateT.lift (simHandler (m x.secParam)
-        (k x.secParam + l x.secParam) (w x.secParam) (t x.secParam) (helperWord x.helper)
-        request) : StateT Unit ProbComp (List Bool)) state) := by
-    refine (hsim.map_pair (second := fun p => (p.2, ()))
-      (ComputableInPolyTime.prod (g := fun _ => ()) (ComputableInPolyTime.snd _ _)
-        (ComputableInPolyTime.const ()))).congr fun call => ?_
-    obtain ⟨x, request, ⟨⟩⟩ := call
-    rfl
-  have hresources : ComputableInPolyTime
-      (fun pair : Input m k l w × List Bool => m pair.1.secParam * w pair.1.secParam)
-      (encPair input encBits) encUnary :=
-    ComputableInPolyTime.unary_mul' (hm.comp (hκ.comp (ComputableInPolyTime.fst _ _)))
-      (hw.comp (hκ.comp (ComputableInPolyTime.fst _ _)))
-  have hrun := hA.query.isPPTOn_runState (input := input) (operationEncoding := encFinEnum Unit)
-    (stateEncoding := encFinEnum Unit)
+  have _ : ComputableInPolyTime (fun x : Input m k l w => x.secParam) (encInput m k l w) encUnary :=
+    computableInPolyTime_words.fst'
+  have _ : ComputableInPolyTime (fun x : Input m k l w => helperWord x.helper)
+      (encInput m k l w) encBits := computableInPolyTime_words.snd'.snd'
+  have _ : ComputableInPolyTime (fun x : Input m k l w => keyWord x.key)
+      (encInput m k l w) encBits := computableInPolyTime_words.snd'.fst'
+  have hrun := hA.query.isPPTOn_runState (input := encInput m k l w)
+    (operationEncoding := encFinEnum Unit) (stateEncoding := encFinEnum Unit)
+    (prepare := fun x => (x.secParam, helperWord x.helper))
     (oracle := fun x request => StateT.lift (simHandler (m x.secParam)
         (k x.secParam + l x.secParam) (w x.secParam) (t x.secParam) (helperWord x.helper)
         request))
     (initial := fun _ => ()) (resources := fun x _ => m x.secParam * w x.secParam)
-    computableInPolyTime_view hhandler (ComputableInPolyTime.const ()) (fun _ _ => True)
-    (fun _ => trivial) hresources fun x request state _ result hresult => by
-      simp only [StateT.lift, ProbComp.eval_bind, ProbComp.eval_pure, PMF.support_bind,
-        PMF.support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hresult
-      obtain ⟨reply, hreply, rfl⟩ := hresult
+    (by realize_ppt) (by realize_ppt [StateT.lift, simHandler]) (by realize_ppt)
+    (fun _ _ => True) (fun _ => trivial) (by realize_ppt) fun x request state _ result hresult => by
+      supp_cases hresult [StateT.lift] with ⟨reply, hreply, rfl⟩
       exact ⟨trivial, length_le_of_mem_support_simHandler hreply, Nat.le_add_right _ _⟩
-  have hguess : IsPPTOn (encPair input (encPair encBits (encFinEnum Unit))) encBool
-      (fun p => A.guess p.1.secParam p.2.1 (keyWord p.1.key)) :=
-    hA.guess.preprocess ((hκ.comp (ComputableInPolyTime.fst _ _)).prod
-      ((ComputableInPolyTime.snd _ _).fst'.prod
-        (computableInPolyTime_keyWord.comp (ComputableInPolyTime.fst _ _))))
   refine (hrun.bind_with (second := fun x out => A.guess x.secParam out.1 (keyWord x.key))
-    hguess).congr fun x => ?_
+    (by realize_ppt)).congr fun x => ?_
   rw [← eval_simulatorWords]
   simp only [simulatorWords, ProbOracleComp.runState_lift, ProbComp.eval_bind, ProbComp.eval_map,
     PMF.bind_map, Function.comp_def]

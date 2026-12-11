@@ -83,7 +83,7 @@ example (G : (List Bool × List Bool) × List (List Bool) → Bool) (a : List Bo
 -- The requests are in `NP`, for the sparse `NP` set `∅` and any polynomial-time `G`.
 example : KadinCensus.language ∅ encBits 1 1
     (fun _ : (List Bool × List Bool) × List (List Bool) => false) ∈
-      NP (encPair encBits (encPair encUnary encBool)) :=
+      NP (encProd encBits (encProd encUnary encBool)) :=
   KadinCensus.language_mem_NP empty_mem_NP Set.finite_empty.mem_SPARSE
     (ComputableInPolyTime.const false)
 

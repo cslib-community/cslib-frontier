@@ -14,7 +14,9 @@ import CslibFrontier.Crypto.Computational.OneWayToPRG
 import CslibFrontier.Crypto.Computational.Stretch
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.BitString.WordsOfLength
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -109,34 +111,22 @@ theorem succProbability_uniformList_test_le {generator : List Bool → List Bool
     · exact PMF.coe_le_one _ _
     simp only [test, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_apply, PMF.pure_apply]
     refine le_of_eq (tsum_eq_zero_iff.2 fun x => ?_)
-    have hne : generator x ≠ List.ofFn r := fun hx => hr <| mem_image.2
-      ⟨x, hP x (by rw [← hlen x, hx, List.length_ofFn]), hx⟩
-    simp [hne]
+    simp [show generator x ≠ List.ofFn r from fun hx => hr <| mem_image.2
+      ⟨x, hP x (by rw [← hlen x, hx, List.length_ofFn]), hx⟩]
   have hgame : distinguishingGame (BitString.uniformList (ℓ n)) (test generator adversary n) true ≤
       ((2 : ℝ≥0∞) ^ ℓ n)⁻¹ * (#T : ℝ≥0∞) := by
     rw [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, BitString.uniformList, PMF.bind_map,
-      PMF.bind_apply, tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-      Function.comp_apply]
-    push_cast
-    calc ∑ r : Fin (ℓ n) → Bool, ((2 : ℝ≥0∞) ^ ℓ n)⁻¹ *
-          ProbComp.eval (test generator adversary n (List.ofFn r)) true
-        ≤ ∑ r : Fin (ℓ n) → Bool, ((2 : ℝ≥0∞) ^ ℓ n)⁻¹ * (if List.ofFn r ∈ T then 1 else 0) :=
-          sum_le_sum fun r _ => by gcongr; exact hle r
-      _ = ((2 : ℝ≥0∞) ^ ℓ n)⁻¹ * (#{r : Fin (ℓ n) → Bool | List.ofFn r ∈ T} : ℝ≥0∞) := by
-          rw [← mul_sum, sum_boole]
-      _ ≤ ((2 : ℝ≥0∞) ^ ℓ n)⁻¹ * (#T : ℝ≥0∞) := by
-          gcongr
-          exact card_le_card_of_injOn List.ofFn (fun r hr => by simpa using hr)
-            fun r _ s _ h => List.ofFn_injective h
-  have hT : (#T : ℝ≥0) ≤ ε * 2 ^ ℓ n :=
-    (by exact_mod_cast card_image_le : (#T : ℝ≥0) ≤ #P).trans hε
-  have hfin : distinguishingGame (BitString.uniformList (ℓ n)) (test generator adversary n) true ≤
-      (ε : ℝ≥0∞) := by
-    refine hgame.trans ?_
-    rw [ENNReal.inv_mul_le_iff (by positivity) (by simp), mul_comm]
-    exact_mod_cast hT
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hfin).trans_eq (ENNReal.toNNReal_coe _)
+      PMF.uniformOfFintype_bind_apply, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+      Nat.cast_pow, Nat.cast_ofNat]
+    gcongr
+    refine (sum_le_sum fun r _ => hle r).trans ?_
+    rw [sum_boole]
+    exact_mod_cast card_le_card_of_injOn List.ofFn (fun r hr => by simpa using hr)
+      fun r _ s _ h => List.ofFn_injective h
+  refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top (hgame.trans ?_)).trans_eq
+    (ENNReal.toNNReal_coe _)
+  rw [ENNReal.inv_mul_le_iff (by positivity) (by simp), mul_comm]
+  exact_mod_cast (by exact_mod_cast card_image_le : (#T : ℝ≥0) ≤ #P).trans hε
 
 end PRGToOneWay
 
@@ -154,7 +144,7 @@ theorem PseudorandomGenerator.oneWay_of_card_le {generator : List Bool → List 
     (isPPT_test hgenerator.polyTime hadversary)
   refine negligible_of_le (hind.add_fun hε) fun n => ?_
   rw [inversionGame_eq_prgRealGame, eval_prgRealGame]
-  exact ((NNReal.le_add_nndist _ _).trans_eq (add_comm _ _)).trans <| by
+  exact ((NNReal.le_add_nnDist _ _).trans_eq (add_comm _ _)).trans <| by
     gcongr
     exact succProbability_uniformList_test_le hgenerator.length_eq adversary n (P n) (hP n)
       (ε n) (hcard n)
@@ -166,8 +156,7 @@ probability at most `2 ^ (1 - n)`. -/
 theorem PseudorandomGenerator.oneWay {generator : List Bool → List Bool} {ℓ : ℕ → ℕ}
     (hgenerator : PseudorandomGenerator generator ℓ) (hℓ : ∀ n, 2 * n ≤ ℓ n) :
     OneWay generator := by
-  have hε : Negligible fun n => (1 / 2 : ℝ≥0) ^ n + (1 / 2) ^ n :=
-    (negligible_geometric (by norm_num)).add (negligible_geometric (by norm_num))
+  have hε : Negligible fun n => (1 / 2 : ℝ≥0) ^ n + (1 / 2) ^ n := by negligible
   refine hgenerator.oneWay_of_card_le hε
     (fun n => BitString.shortWords (ℓ n - n)) (fun n x hx => BitString.mem_shortWords.2 ?_)
     fun n => ?_

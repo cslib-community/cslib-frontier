@@ -14,8 +14,6 @@ public import CslibFrontier.Logics.Propositional.CNF.Compact
 public import CslibFrontier.Logics.Propositional.CNF.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.PolyTime
 
@@ -86,48 +84,36 @@ def ofCompactCNF {V : Type} [DecidableEq V] (φ : CNF V) :
 @[fun_prop]
 theorem isPolyTime_clauseHolds :
     ComputableInPolyTime (fun p : Clause ℕ × (Fin 3 → Bool) => clauseHolds p.1 p.2)
-      (encPair (encClause encUnary) (encPi encBool)) encBool := by
+      (encProd (encClause encUnary) (encPi encBool)) encBool := by
   unfold clauseHolds
   apply anyWithInput (encA := encFinEnum (Fin 3)) (by fun_prop)
   apply finite_cases (branch := fun (i : Fin 3) (p : (Clause ℕ × (Fin 3 → Bool)) × Fin 3) =>
     p.1.1[i.val]?.elim false (fun l => p.1.2 i == l.2)) (snd _ _)
   intro i
-  apply optionElimWithInput (encB := encPair encUnary encBool) <;> fun_prop
+  apply optionElimWithInput (encB := encProd encUnary encBool) <;> fun_prop
 
 /-- The per-edge program charges clause lookup, endpoints, and all 64 entries of its relation. -/
 @[fun_prop]
 theorem isPolyTime_cnfEdge :
     ComputableInPolyTime (fun p : CNF ℕ × (ℕ × Fin 3) => cnfEdge p.1 p.2)
-      (encPair (encCNFOver encUnary) (encPair encUnary (encFinEnum (Fin 3))))
+      (encProd (encCNFOver encUnary) (encProd encUnary (encFinEnum (Fin 3))))
       (Edge.encoding encConstraintTable) := by
-  have hindex : ComputableInPolyTime (Fin.val (n := 3))
-      (encFinEnum (Fin 3)) encUnary := .of_finite _
-  have hclause : ComputableInPolyTime
-      (fun p : CNF ℕ × (ℕ × Fin 3) => p.1.getD p.2.1 [])
-      (encPair (encList (encList (encPair encUnary encBool)))
-        (encPair encUnary (encFinEnum (Fin 3)))) (encList (encPair encUnary encBool)) := by
-    fun_prop
-  have hliteral := ComputableInPolyTime.getElem? (encA := encPair encUnary encBool)
-    hclause (hindex.comp ((snd _ _).snd'))
   unfold cnfEdge
-  refine Edge.isPolyTime_mk (by fun_prop) (by fun_prop) ?_
-  refine pi fun a => pi fun b => ?_
-  have ha : ComputableInPolyTime a (encFinEnum (Fin 3)) encBool := .of_finite _
-  fun_prop
+  refine Edge.encoding_mk_polyTime _ (by polytime) (by polytime) (pi fun a => pi fun b => ?_)
+  have _ : ComputableInPolyTime a (encFinEnum (Fin 3)) encBool := .of_finite _
+  polytime
 
 /-- Constructing all edges and copying their constraints is polynomial-time. -/
 @[fun_prop]
 theorem isPolyTime_ofCNF :
     ComputableInPolyTime (fun p : ℕ × CNF ℕ => ofCNF p.1 p.2)
-      (encPair encUnary (encCNFOver encUnary)) (encoding encConstraintTable) := by
-  have hdarts : ComputableInPolyTime
+      (encProd encUnary (encCNFOver encUnary)) (encoding encConstraintTable) := by
+  have _ : ComputableInPolyTime
       (fun p : ℕ × CNF ℕ => (List.range p.2.length).product (List.finRange 3))
-      (encPair encUnary (encList (encList (encPair encUnary encBool))))
-      (encList (encPair encUnary (encFinEnum (Fin 3)))) := by
-    unfold List.product
-    fun_prop
-  unfold ofCNF
-  fun_prop
+      (encProd encUnary (encList (encList (encProd encUnary encBool))))
+      (encList (encProd encUnary (encFinEnum (Fin 3)))) := by
+    polytime [List.product]
+  polytime [ofCNF]
 
 /-- The complete construction accepts any variable encoding and charges compact renaming. -/
 @[fun_prop]
@@ -147,16 +133,11 @@ def cnfVertexNumber {m : ℕ} : ℕ ⊕ Fin m → ℕ
 /-- The numbering separates all variable vertices and clause vertices. -/
 private theorem cnfVertexNumber_injective (m : ℕ) :
     Function.Injective (cnfVertexNumber (m := m)) := by
-  intro v w h
-  cases v with
-  | inl x =>
-    cases w with
-    | inl y => simp only [cnfVertexNumber] at h; congr 1; lia
-    | inr j => simp only [cnfVertexNumber] at h; lia
-  | inr j =>
-    cases w with
-    | inl y => simp only [cnfVertexNumber] at h; lia
-    | inr k => simp only [cnfVertexNumber] at h; congr 1; apply Fin.ext; lia
+  rintro (x | j) (y | k) h <;> simp only [cnfVertexNumber] at h
+  · exact congrArg Sum.inl (by omega)
+  · omega
+  · omega
+  · exact congrArg Sum.inr (Fin.ext (by omega))
 
 /-- Every clause contributes exactly three edges, including missing-position self-loops. -/
 @[simp]

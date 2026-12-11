@@ -7,9 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Semantics
 public import Mathlib.Data.List.Forall2
+import Cslib.Foundations.Control.Monad.IsMonadHom.List
 
 /-!
 # Traversing a list with an oracle program
@@ -20,7 +22,8 @@ the entries one after the other. When each call `q` may be answered by any eleme
 possible results of the corresponding programs (`OracleComp.mem_supportWith_mapM_iff`), and the
 traversal of `k` entries each costing at most `n` costs at most `k * n`
 (`OracleComp.IsCostBounded.mapM`). Folding a list `xs` with `List.foldlM` whose step costs at most
-`k` costs at most `xs.length * k` (`OracleComp.IsCostBounded.foldlM`).
+`k` costs at most `xs.length * k` (`OracleComp.IsCostBounded.foldlM`), and preserves any
+step-indexed invariant across its possible results (`OracleComp.foldlM_invariant`).
 This is the oracle analogue of `Cslib.ProbComp.mem_support_mapM_iff`.
 
 ## Main results
@@ -32,9 +35,31 @@ This is the oracle analogue of `Cslib.ProbComp.mem_support_mapM_iff`.
 * `Cslib.OracleComp.QueriesSatisfy.mapM`: a traversal makes only the calls its entries make.
 * `Cslib.OracleComp.IsCostBounded.foldlM`: a fold of a list `xs` whose step costs at most `k`
   costs at most `xs.length * k`.
+* `Cslib.OracleComp.foldlM_invariant`: a step-indexed invariant preserved by each fold step holds
+  for every possible result of `List.foldlM`.
+* `Cslib.ProbOracleComp.run_mapM`: running a traversal runs its steps in list order.
+* `Cslib.ProbOracleComp.run_mapM_query`: a list of queries to a fixed function returns its image.
 -/
 
 public section
+
+namespace Cslib.ProbOracleComp
+
+/-- Running a traversal runs each step with the same oracle. -/
+theorem run_mapM {Q I R : Type} {spec : Q → Type} (program : I → ProbOracleComp spec R)
+    (xs : List I) (oracle : (q : Q) → ProbComp (spec q)) :
+    (xs.mapM program).run oracle = xs.mapM (fun x => (program x).run oracle) := by
+  have hom : IsMonadHom (ProbOracleComp spec) ProbComp (fun p => p.run oracle) :=
+    .mk' (fun a => run_pure a oracle) (fun p k => run_bind p k oracle)
+  exact hom.map_listMapM program xs
+
+/-- Against a fixed function, a list of external queries returns the list of its values. -/
+theorem run_mapM_query {Q R : Type} (f : Q → R) (xs : List Q) :
+    (xs.mapM (query (spec := fun _ : Q => R))).run (fun x => pure (f x)) =
+      pure (xs.map f) := by
+  simp only [run_mapM, run_query, List.mapM_pure]
+
+end Cslib.ProbOracleComp
 
 namespace Cslib.OracleComp
 
@@ -52,12 +77,8 @@ theorem mem_supportWith_mapM_iff (possible : (q : ι) → Set (spec q))
   | cons a inputs ih =>
     simp only [List.mapM_cons, mem_supportWith_bind_iff, supportWith_pure,
       Set.mem_singleton_iff, ih]
-    constructor
-    · rintro ⟨b, hb, bs, hbs, rfl⟩
-      exact List.Forall₂.cons hb hbs
-    · intro h
-      cases h with
-      | cons hb hbs => exact ⟨_, hb, _, hbs, rfl⟩
+    exact ⟨fun ⟨_, hb, _, hbs, h⟩ => h ▸ .cons hb hbs,
+      fun | .cons hb hbs => ⟨_, hb, _, hbs, rfl⟩⟩
 
 /-- A traversal of `inputs` whose entries each cost at most `n` costs at most
 `inputs.length * n`. -/
@@ -75,9 +96,7 @@ theorem IsCostBounded.mapM {cost : ι → ℕ} {program : α → OracleComp spec
 theorem QueriesSatisfy.mapM {p : ι → Prop} {program : α → OracleComp spec β} {inputs : List α}
     (h : ∀ a ∈ inputs, QueriesSatisfy p (program a)) :
     QueriesSatisfy p (inputs.mapM program) := by
-  have h' := IsCostBounded.mapM h
-  rw [Nat.mul_zero] at h'
-  exact h'
+  simpa only [QueriesSatisfy, Nat.mul_zero] using IsCostBounded.mapM h
 
 /-- Folding `xs` by steps that each cost at most `k` costs at most `xs.length * k`. -/
 theorem IsCostBounded.foldlM.{u, v, w} {ι : Type u} {spec : OracleSpec.{u, v} ι}
@@ -89,5 +108,24 @@ theorem IsCostBounded.foldlM.{u, v, w} {ι : Type u} {spec : OracleSpec.{u, v} �
   | cons x xs ih =>
     rw [List.foldlM_cons, List.length_cons, Nat.add_mul, one_mul, Nat.add_comm]
     exact (hf init x).bind fun a => ih a
+
+/-- An invariant indexed by the number of processed entries holds for every possible result of
+`List.foldlM` when every possible step on entries of `xs` preserves it. -/
+theorem foldlM_invariant {possible : (q : ι) → Set (spec q)}
+    {f : β → α → OracleComp spec β} {xs : List α} {init : β}
+    (invariant : ℕ → β → Prop) (hbase : invariant 0 init)
+    (hpreserve : ∀ i b a, a ∈ xs → invariant i b →
+      ∀ b' ∈ supportWith possible (f b a), invariant (i + 1) b') :
+    ∀ b ∈ supportWith possible (xs.foldlM f init), invariant xs.length b := by
+  induction xs generalizing init invariant with
+  | nil =>
+    intro b hb
+    exact (eq_of_mem_supportWith_pure hb) ▸ hbase
+  | cons x xs ih =>
+    intro b hb
+    rw [List.foldlM_cons, mem_supportWith_bind_iff] at hb
+    obtain ⟨z', hz', hb⟩ := hb
+    exact ih (fun i y => invariant (i + 1) y) (hpreserve 0 init x List.mem_cons_self hbase z' hz')
+      (fun i b a ha => hpreserve (i + 1) b a (List.mem_cons_of_mem x ha)) b hb
 
 end Cslib.OracleComp

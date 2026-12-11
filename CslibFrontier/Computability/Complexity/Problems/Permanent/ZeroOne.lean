@@ -9,11 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Metric
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ZeroOne.Integer
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
 import CslibFrontier.Tactic.PolyTime
 
@@ -77,22 +73,15 @@ abbrev encWeightedEdgeList : List WeightedEdge ↪ List Bool :=
 
 theorem computableInPolyTime_natTableTriples :
     ComputableInPolyTime natTableTriples encNatTable encWeightedEdgeList := by
-  unfold natTableTriples gridEdges natTableEntry
-  refine flatMapWithInput (range.comp (by fun_prop)) ?_
-  refine mapWithInput (range.comp (by fun_prop)) ?_
-  fun_prop
+  polytime [natTableTriples, gridEdges, natTableEntry]
+
+attribute [local fun_prop] computableInPolyTime_natTableTriples
 
 theorem computableInPolyTime_natChainLength :
     ComputableInPolyTime natChainLength encNatTable encUnary := by
-  unfold natChainLength
-  have h := computableInPolyTime_natTableTriples
-  have hw : ComputableInPolyTime (fun A => (natTableTriples A).map fun t : WeightedEdge => t.weight)
-      encNatTable (encList encNat) := mapWithInput h (by fun_prop)
-  have hs : ComputableInPolyTime
-      (fun A => ((natTableTriples A).map fun t : WeightedEdge => t.weight).sum) encNatTable
-      encNat := by
-    fun_prop
-  exact binary_size.comp hs
+  polytime [natChainLength]
+
+attribute [local fun_prop] computableInPolyTime_natChainLength
 
 /-- `tableChain` as one `flatMap` over the indexed entries. -/
 theorem tableChain_eq_flatMap (L : ℕ) (ts : List WeightedEdge) :
@@ -108,56 +97,15 @@ theorem tableChain_eq_flatMap (L : ℕ) (ts : List WeightedEdge) :
 /-- The arguments `((N, u, v, w), k)` of `chainLevel`: `N`, `u`, `v` and `k` in unary, the weight
 `w` in binary. -/
 abbrev encChainLevelInput : (ℕ × ℕ × ℕ × ℕ) × ℕ ↪ List Bool :=
-  encPair (encPair encUnary (encPair encUnary (encPair encUnary encNat))) encUnary
+  encProd (encProd encUnary (encProd encUnary (encProd encUnary encNat))) encUnary
 
 theorem computableInPolyTime_chainLevel :
     ComputableInPolyTime (fun x : (ℕ × ℕ × ℕ × ℕ) × ℕ =>
         chainLevel x.1.1 x.1.2.1 x.1.2.2.1 x.1.2.2.2 x.2)
       encChainLevelInput encWeightedEdgeList := by
-  have hN : ComputableInPolyTime (fun x : (ℕ × ℕ × ℕ × ℕ) × ℕ => x.1.1)
-      encChainLevelInput encUnary := by
-    fun_prop
-  have hu : ComputableInPolyTime (fun x : (ℕ × ℕ × ℕ × ℕ) × ℕ => x.1.2.1)
-      encChainLevelInput encUnary := by
-    fun_prop
-  have hv : ComputableInPolyTime (fun x : (ℕ × ℕ × ℕ × ℕ) × ℕ => x.1.2.2.1)
-      encChainLevelInput encUnary := by
-    fun_prop
-  have hw : ComputableInPolyTime (fun x : (ℕ × ℕ × ℕ × ℕ) × ℕ => x.1.2.2.2)
-      encChainLevelInput encNat := by
-    fun_prop
-  have hk : ComputableInPolyTime (fun x : (ℕ × ℕ × ℕ × ℕ) × ℕ => x.2)
-      encChainLevelInput encUnary := by
-    fun_prop
-  have hd : ComputableInPolyTime (fun x : (ℕ × ℕ × ℕ × ℕ) × ℕ => x.1.1 + 2 * x.2)
-      encChainLevelInput encUnary := by fun_prop
-  have hr : ComputableInPolyTime (fun x : (ℕ × ℕ × ℕ × ℕ) × ℕ => x.1.1 + 2 * x.2 + 1)
-      encChainLevelInput encUnary := by fun_prop
-  have htgt : ComputableInPolyTime (fun x : (ℕ × ℕ × ℕ × ℕ) × ℕ =>
-      if x.2 = 0 then x.1.2.2.1 else x.1.1 + 2 * x.2 - 2) encChainLevelInput encUnary := by
-    fun_prop
-  have hbit : ComputableInPolyTime (fun x : (ℕ × ℕ × ℕ × ℕ) × ℕ =>
-      if x.1.2.2.2.testBit x.2 then 1 else 0) encChainLevelInput encNat := by
-    have h := ComputableInPolyTime.of_tidy
-      ((ComputableTidilyInPolyTime.of_finite (encA := encBool) (encB := encNat)
-        Bool.toNat).comp (ComputableTidilyInPolyTime.binary_testBit hw.tidy hk.tidy))
-    convert h using 2 with x
-    simp only [Function.comp_apply]
-    cases x.1.2.2.2.testBit x.2 <;> rfl
-  have hone : ComputableInPolyTime (fun _ : (ℕ × ℕ × ℕ × ℕ) × ℕ => 1)
-      encChainLevelInput encNat := by
-    fun_prop
-  have he : ∀ {a b c : (ℕ × ℕ × ℕ × ℕ) × ℕ → ℕ},
-      ComputableInPolyTime a encChainLevelInput encUnary →
-      ComputableInPolyTime b encChainLevelInput encUnary →
-      ComputableInPolyTime c encChainLevelInput encNat →
-      ComputableTidilyInPolyTime (fun x => (⟨a x, b x, c x⟩ : WeightedEdge)) encChainLevelInput
-        encWeightedEdge := fun ha hb hc => (encWeightedEdge_mk_polyTime ha hb hc).tidy
-  refine ComputableInPolyTime.of_tidy ?_
-  unfold chainLevel
-  open ComputableTidilyInPolyTime in
-  exact cons' (he hu htgt hbit) (cons' (he hd hd hone) (cons' (he hd htgt hone)
-    (cons' (he hr hr hone) (cons' (he hd hr hone) (cons' (he hr htgt hone) (const _))))))
+  polytime [chainLevel]
+
+attribute [local fun_prop] computableInPolyTime_chainLevel
 
 theorem natTableEdges_eq (A : List (List ℕ)) :
     natTableEdges A = ((natTableTriples A).zipIdx).flatMap fun p =>
@@ -168,87 +116,48 @@ theorem natTableEdges_eq (A : List (List ℕ)) :
 
 theorem computableInPolyTime_natTableEdges :
     ComputableInPolyTime natTableEdges encNatTable encWeightedEdgeList := by
-  have hts := computableInPolyTime_natTableTriples
-  have hL := computableInPolyTime_natChainLength
-  have hz : ComputableInPolyTime (fun A => (natTableTriples A).zipIdx) encNatTable
-      (encList (encPair encWeightedEdge encUnary)) :=
-    ((ComputableInPolyTime.zipIdx _).comp hts)
-  have hlevel := computableInPolyTime_chainLevel
   rw [show natTableEdges = _ from funext natTableEdges_eq]
-  refine flatMapWithInput hz ?_
-  unfold entryChain
-  refine flatMapWithInput (range.comp (hL.comp (show ComputableInPolyTime
-    (fun x : List (List ℕ) × (WeightedEdge × ℕ) => x.1)
-    (encPair encNatTable (encPair encWeightedEdge encUnary))
-    encNatTable by fun_prop))) ?_
-  have hargs : ComputableInPolyTime
-      (fun x : (List (List ℕ) × (WeightedEdge × ℕ)) × ℕ =>
-        ((x.1.1.length + 2 * natChainLength x.1.1 * x.1.2.2, x.1.2.1.src, x.1.2.1.dst,
-          x.1.2.1.weight), x.2))
-      (encPair (encPair encNatTable (encPair encWeightedEdge encUnary)) encUnary)
-      encChainLevelInput := by
-    have := hL.comp (show ComputableInPolyTime (fun x : (List (List ℕ) × (WeightedEdge × ℕ)) × ℕ
-      => x.1.1) (encPair (encPair encNatTable (encPair encWeightedEdge encUnary)) encUnary)
-      encNatTable by fun_prop)
-    fun_prop
-  have h := hlevel.comp hargs
-  simp only [Function.comp_def] at h
-  exact h
+  refine flatMapWithInput (by polytime) (flatMapWithInput (by polytime) ?_)
+  exact computableInPolyTime_chainLevel.comp
+    (g := fun q : (List (List ℕ) × WeightedEdge × ℕ) × ℕ =>
+      ((q.1.1.length + 2 * natChainLength q.1.1 * q.1.2.2,
+        q.1.2.1.src, q.1.2.1.dst, q.1.2.1.weight), q.2)) (by polytime)
 
 theorem computableInPolyTime_natTableDim :
     ComputableInPolyTime natTableDim encNatTable encUnary := by
-  have hL := computableInPolyTime_natChainLength
-  unfold natTableDim
-  fun_prop
+  polytime [natTableDim]
 
 theorem computableInPolyTime_edgeTable :
     ComputableInPolyTime (fun x : ℕ × List WeightedEdge => edgeTable x.1 x.2)
-      (encPair encUnary encWeightedEdgeList) encBoolTable := by
-  unfold edgeTable
-  refine mapWithInput (range.comp (by fun_prop)) ?_
-  refine mapWithInput (range.comp (by fun_prop)) ?_
-  refine anyWithInput (by fun_prop) ?_
-  fun_prop
+      (encProd encUnary encWeightedEdgeList) encBoolTable := by
+  polytime [edgeTable]
 
 /-- **The nonnegative step of Proposition 6.22 is polynomial-time.** -/
 theorem computableInPolyTime_natTableToZeroOne :
-    ComputableInPolyTime natTableToZeroOne encNatTable encBoolTable := by
-  have h := computableInPolyTime_edgeTable.comp
+    ComputableInPolyTime natTableToZeroOne encNatTable encBoolTable :=
+  computableInPolyTime_edgeTable.comp
     (computableInPolyTime_natTableDim.prod computableInPolyTime_natTableEdges)
-  simp only [Function.comp_def] at h
-  exact h
 
 theorem computableInPolyTime_intTableAbsSum :
     ComputableInPolyTime intTableAbsSum encIntTable encNat := by
-  unfold intTableAbsSum intTableEntry
-  have hl : ComputableInPolyTime (fun A : List (List ℤ) =>
-      (List.range A.length).flatMap fun i =>
-        (List.range A.length).map fun j => ((A.getD i []).getD j 0).natAbs)
-      encIntTable (encList encNat) := by
-    refine flatMapWithInput (range.comp (by fun_prop)) ?_
-    refine mapWithInput (range.comp (by fun_prop)) ?_
-    fun_prop
-  fun_prop
+  polytime [intTableAbsSum, intTableEntry]
+
+attribute [local fun_prop] computableInPolyTime_intTableAbsSum
 
 theorem computableInPolyTime_permanentModulus :
     ComputableInPolyTime permanentModulus encIntTable encNat := by
-  have hS := computableInPolyTime_intTableAbsSum
-  unfold permanentModulus
-  fun_prop
+  polytime [permanentModulus]
+
+attribute [local fun_prop] computableInPolyTime_permanentModulus
 
 theorem computableInPolyTime_reduceIntTable :
     ComputableInPolyTime reduceIntTable encIntTable encNatTable := by
-  have hQ := computableInPolyTime_permanentModulus
-  unfold reduceIntTable intTableEntry
-  refine mapWithInput (range.comp (by fun_prop)) ?_
-  refine mapWithInput (range.comp (by fun_prop)) ?_
-  refine intBin_emodNat' (by fun_prop) (hQ.comp (by fun_prop))
+  polytime [reduceIntTable, intTableEntry]
 
 theorem computableInPolyTime_recoverPermanent :
-    ComputableInPolyTime recoverPermanent (encPair encIntTable encNat) encIntBin := by
-  have hQ := computableInPolyTime_permanentModulus.comp
-    (show ComputableInPolyTime (fun x : List (List ℤ) × ℕ => x.1) (encPair encIntTable encNat)
-      encIntTable by fun_prop)
+    ComputableInPolyTime recoverPermanent (encProd encIntTable encNat) encIntBin := by
+  have _ : ComputableInPolyTime (fun x : List (List ℤ) × ℕ => x.2 % permanentModulus x.1)
+      (encProd encIntTable encNat) encNat := by polytime
   unfold recoverPermanent
   fun_prop
 

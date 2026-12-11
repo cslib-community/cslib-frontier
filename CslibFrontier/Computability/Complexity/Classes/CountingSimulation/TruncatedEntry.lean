@@ -61,7 +61,7 @@ input, and on admissible inputs with `1 ≤ P ≤ D s (⌊log₂ s⌋ + 1)` and
 `1 ≤ ℓ ≤ D (s + 1) ^ d`, for fixed `D`, `d`, in time `poly(n) 2 ^ O(s / √⌊log₂ s⌋)` and
 polynomial space. -/
 noncomputable def truncEntryContractionAlgorithm
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) :
     TruncatedContractionAlgorithm encT entry (TruncEntryAdmissible ce) :=
   TruncatedContractionAlgorithm.ofEntry ce

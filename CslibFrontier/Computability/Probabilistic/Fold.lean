@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.List.Flatten
 
 /-!
 # Strict PPT list folds
@@ -57,35 +58,26 @@ theorem IsOraclePPTOn.foldlM_of_bounded_growth
     {step : Acc → Item → WordOracleComp Operation Acc}
     (hlist : ComputableInPolyTime list input (encList element))
     (hinitial : ComputableInPolyTime initial input output)
-    (hstep : IsOraclePPTOn (encPair output element) output (Function.uncurry step))
+    (hstep : IsOraclePPTOn (encProd output element) output (Function.uncurry step))
     {growth : ℕ} (hgrowth : ∀ acc item, ∀ next ∈ OracleComp.support (step acc item),
       (output next).length ≤ (output acc).length + growth) :
     IsOraclePPTOn input output (fun a => (list a).foldlM step (initial a)) := by
-  have hcount : ComputableInPolyTime (fun a => (list a).length) input encUnary :=
-    (ComputableInPolyTime.length_list element).comp hlist
-  have hprepare : ComputableInPolyTime
-      (fun state : List Item × Acc => (state.2, state.1.headD fallback))
-      (encPair (encList element) output) (encPair output element) :=
-    (ComputableInPolyTime.snd _ _).prod
-      ((ComputableInPolyTime.headD fallback).comp (ComputableInPolyTime.fst _ _))
-  have htail : ComputableInPolyTime
-      (fun state : List Item × Acc => state.1.tail)
-      (encPair (encList element) output) (encList element) :=
-    ((ComputableInPolyTime.tail (encA := element) (encL := encList element)).comp
-      (ComputableInPolyTime.fst _ _))
-  have hloopStep : IsOraclePPTOn (encPair (encList element) output)
-      (encPair (encList element) output) (foldStep fallback step) :=
-    (hstep.preprocess hprepare).pair' htail
-  have hloop := IsOraclePPTOn.iterate_of_bounded_growth hcount (hlist.prod hinitial) hloopStep
-    (growth := growth) fun ⟨items, acc⟩ next hnext => by
-      obtain ⟨nextAcc, hnextAcc, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-      have htail : (encList element items.tail).length ≤ (encList element items).length :=
-        ((List.tail_sublist items).flatMap (frame ∘ element)).length_le
-      have hacc := hgrowth acc (items.headD fallback) nextAcc hnextAcc
-      simp only [encPair_apply, List.length_append, length_frame]
-      omega
-  simpa only [iterate_foldStep_eq_foldlM] using
-    hloop.map (ComputableInPolyTime.snd (encList element) output)
+  have hloopStep : IsOraclePPTOn (encProd (encList element) output)
+      (encProd (encList element) output) (foldStep fallback step) :=
+    (hstep.preprocess (prepare := fun s : List Item × Acc => (s.2, s.1.headD fallback))
+      (by polytime)).pair' (by polytime)
+  have hloop := IsOraclePPTOn.iterate_of_bounded_growth
+    (count := fun a => (list a).length) (initial := fun a => (list a, initial a))
+    (by polytime) (by polytime) hloopStep
+      (growth := growth) fun ⟨items, acc⟩ next hnext => by
+        obtain ⟨nextAcc, hnextAcc, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
+        have htail : (encList element items.tail).length ≤ (encList element items).length :=
+          ((List.tail_sublist items).flatMap (delimit ∘ element)).length_le
+        have hacc := hgrowth acc (items.headD fallback) nextAcc hnextAcc
+        simp only [encProd_apply, List.length_append, length_delimit]
+        omega
+  simpa only [Function.comp_apply, iterate_foldStep_eq_foldlM] using
+    hloop.map (f := Prod.snd) (by polytime)
 
 /-- Fold a strict PPT step over an efficiently computed list, with a constant bound on the
 encoded accumulator's growth on every supported execution. -/
@@ -96,7 +88,7 @@ theorem IsPPTOn.foldlM_of_bounded_growth
     {step : Acc → Item → ProbComp Acc}
     (hlist : ComputableInPolyTime list input (encList element))
     (hinitial : ComputableInPolyTime initial input output)
-    (hstep : IsPPTOn (encPair output element) output (Function.uncurry step))
+    (hstep : IsPPTOn (encProd output element) output (Function.uncurry step))
     {growth : ℕ} (hgrowth : ∀ acc item,
       ∀ next ∈ (ProbComp.eval (step acc item)).support,
       (output next).length ≤ (output acc).length + growth) :
@@ -114,7 +106,6 @@ theorem IsPPTOn.foldlM_of_bounded_growth
     | nil => rfl
     | cons item rest ih =>
       simp only [List.foldlM_cons, ProbOracleComp.sample_bind, ih]
-  apply IsOraclePPTOn.isPPTOn
-  simpa only [← hsample] using hloop
+  exact IsOraclePPTOn.isPPTOn (by simpa only [← hsample] using hloop)
 
 end Cslib.Probability

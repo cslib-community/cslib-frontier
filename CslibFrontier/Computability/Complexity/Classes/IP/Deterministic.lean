@@ -122,7 +122,8 @@ theorem interpret_npQueryVerifier (p : Polynomial ℕ) (V : α × List Bool → 
 /-- **`NP ⊆ dIP`** [Arora and Barak, Theorem 8.3][AroraBarak07]: with one message, the prover
 sending a certificate. -/
 theorem NP_subset_dIP (enc : α ↪ List Bool) : NP enc ⊆ dIP enc := by
-  rintro A ⟨p, V, hV, hA⟩
+  intro A hA
+  obtain ⟨p, V, hV, hA⟩ := mem_NP.1 hA
   refine ⟨npQueryVerifier enc p V, ?_, ?_⟩ <;> simp only [interpret_npQueryVerifier]
   · exact isOraclePPTOn_npVerifier hV
   · exact isInteractiveProof_npVerifier hA

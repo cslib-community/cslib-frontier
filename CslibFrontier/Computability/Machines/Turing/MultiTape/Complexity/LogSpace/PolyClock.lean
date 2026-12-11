@@ -13,9 +13,9 @@ public import CslibFrontier.Init
 # The polynomial clock of logarithmic-space machines
 
 A machine that stays within space `c * (log₂ n + 1)` has polynomially many reachable views on an
-input of length `n` (`Turing.MultiTapeNTM.two_pow_coreLengthBound_log_le`). So if every branch
-halts, every branch halts within `2 * (2 * (n + 1)) ^ d` steps, for an exponent `d` depending only
-on the machine and `c` (`Turing.MultiTapeNTM.exists_runsInTime_polynomial_of_runsInSpace_log`).
+input of length `n` (`Turing.MultiTapeNTM.viewCountBound_log_le_polyClock`). On inputs admitting
+a clock, `2 * (2 * (n + 1)) ^ d` steps also suffice, with `d` depending only on the machine and `c`
+(`Turing.MultiTapeNTM.exists_runsInTime_polynomial_of_runsInSpace_log`).
 This file names that bound, so that the halting-time theorem, the clocked configuration graphs of
 fair-coin machines and the randomized log-space classes state the same clock the same way.
 

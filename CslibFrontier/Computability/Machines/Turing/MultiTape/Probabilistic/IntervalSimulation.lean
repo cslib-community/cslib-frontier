@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalTensor
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 public import CslibFrontier.Foundations.Data.BiTape.OfCells
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 
 /-!
 # Interval steps by finite simulation
@@ -21,7 +22,7 @@ first step towards computing the block-counting networks of #1833 in polynomial 
 **Finite storage** (`Turing.MultiTapePTM.LocalCfg`) keeps the control, the input position as a
 natural number, every work tape as a `Cslib.Turing.BiTape` around its head together with the
 head's absolute position, and only the track of the output
-(`Turing.MultiTapeNTM.ChoiceTable.OutputTrack`), which is all a control record keeps. One coin
+(`Turing.OutputSummary`), which is all a control record keeps. One coin
 step (`Turing.MultiTapePTM.localCoinStep`) applies the table's action; on halted storage it changes
 nothing. Finite storage *represents* a configuration (`Turing.MultiTapePTM.LocalCfg.Represents`)
 when it has its control, input position, head positions, output track and the contents of every
@@ -57,7 +58,7 @@ public section
 
 namespace Turing.MultiTapePTM
 
-open MultiTapeNTM.ChoiceTable Cslib.Turing
+open Cslib.Turing
 
 variable {k : ℕ} {State : Type}
 
@@ -76,7 +77,7 @@ structure LocalCfg (k : ℕ) (State : Type) where
   /-- The absolute position of every work head. -/
   workTapePos : Fin k → ℤ
   /-- The track of the output. -/
-  track : OutputTrack
+  track : OutputSummary
 
 variable (machine : MultiTapePTM k Bool State)
 
@@ -96,7 +97,7 @@ changes nothing when halted. -/
     inputPos := moveInputPosNat input.length l.inputPos a.inputTape
     workTapes := fun h => (l.workTapes h).step (a.workTapes h)
     workTapePos := fun h => l.workTapePos h + (a.workTapes h).2
-    track := l.track.emit a.output }
+    track := l.track.append a.output }
 
 /-- Replaying coins on finite storage. -/
 @[expose] def localRun (input : List Bool) (coins : List Bool) (l : LocalCfg k State) :
@@ -117,7 +118,7 @@ structure LocalCfg.Represents {input : List Bool} (l : LocalCfg k State)
   /-- The work head positions agree. -/
   workTapePos : l.workTapePos = c.workTapePos
   /-- The output track is the track of the configuration's output. -/
-  track : l.track = OutputTrack.ofWord c.output
+  track : l.track = OutputSummary.ofList c.output
 
 /-- A coin step of a fair-coin table applies `coinAction`. -/
 theorem withCoin_step_eq (bit : Bool) {input : List Bool} (c : Cfg k Bool State input) :
@@ -125,16 +126,7 @@ theorem withCoin_step_eq (bit : Bool) {input : List Bool} (c : Cfg k Bool State 
       (machine.coinAction c.state c.inputSymbol c.workTapeSymbols bit).apply c := by
   cases hs : c.state with
   | none =>
-    rw [MultiTapeTM.step_of_halt hs]
-    simp only [coinAction]
-    refine Cfg.ext ?_ ?_ ?_ ?_ ?_
-    · simp [Action.apply, hs]
-    · simp [Action.apply]
-    · funext h
-      simp [Action.apply]
-    · funext h
-      simp [Action.apply]
-    · simp [Action.apply]
+    tm_step [coinAction, hs]
   | some q =>
     rw [MultiTapeTM.step_of_state hs]
     simp only [coinAction, MultiTapeMachine.toTM, MultiTapeTM.tr_ofTr]
@@ -161,7 +153,7 @@ theorem LocalCfg.Represents.localCoinStep {input : List Bool} {l : LocalCfg k St
     cases w <;> simpa [Action.apply, hw] using hstep
   · funext i
     simp [Action.apply, h.workTapePos]
-  · simp [Action.apply, h.track, OutputTrack.ofWord_append]
+  · simp [Action.apply, h.track, OutputSummary.ofList_append]
 
 /-- **A replay preserves the representation.** -/
 theorem LocalCfg.Represents.localRun {input : List Bool} {l : LocalCfg k State}
@@ -237,11 +229,11 @@ with its head on cell `b + offset`, in the middle block. -/
 @[expose] def localStart (input : List Bool) (J : Option (Fin k) → ℤ)
     (cIn : BlockControl k State b) (wIn : Fin k → Fin 3 → ZMod b → Option Bool) :
     LocalCfg k State where
-  state := cIn.1
-  inputPos := (inputPosOfCoord input (b * J none + (cIn.2.1 none).val)).val
-  workTapes h := BiTape.ofCells (windowCells b (wIn h)) (b + (cIn.2.1 (some h)).val)
-  workTapePos h := b * J (some h) + (cIn.2.1 (some h)).val
-  track := cIn.2.2
+  state := cIn.state
+  inputPos := (inputPosOfCoord input (b * J none + (cIn.offsets none).val)).val
+  workTapes h := BiTape.ofCells (windowCells b (wIn h)) (b + (cIn.offsets (some h)).val)
+  workTapePos h := b * J (some h) + (cIn.offsets (some h)).val
+  track := cIn.track
 
 /-- The window cells hold the window: the cell at offset `c` from the start of the window is
 entry `c / b` of the window at `c mod b`. -/
@@ -260,16 +252,12 @@ theorem windowCell_eq (J : Option (Fin k) → ℤ) (w : Fin k → Fin 3 → ZMod
     have hcd : c / b = (d : ℤ) := by
       rw [hd, Int.natCast_div, hcn]
     by_cases hlt : c.toNat < 3 * b
-    · have hcb : d < 3 := by
-        rw [hd, Nat.div_lt_iff_lt_mul (Nat.pos_of_neZero b)]
-        linarith
+    · have hcb : d < 3 := hd.symm ▸ (Nat.div_lt_iff_lt_mul (Nat.pos_of_neZero b)).mpr hlt
       have hcond : 0 ≤ (b * (J (some h) - 1) + c) / b - J (some h) + 1 ∧
           (b * (J (some h) - 1) + c) / b - J (some h) + 1 < 3 := by
-        rw [hdiv, hcd]
-        omega
+        rw [hdiv, hcd]; omega
       have hidx : ((b * (J (some h) - 1) + c) / b - J (some h) + 1).toNat = d := by
-        rw [hdiv, hcd]
-        omega
+        rw [hdiv, hcd]; omega
       have hcast : (((b * (J (some h) - 1) + c : ℤ)) : ZMod b) = ((c.toNat : ℕ) : ZMod b) := by
         rw [Int.cast_add, Int.cast_mul, Int.cast_natCast, ZMod.natCast_self, zero_mul, zero_add,
           ← Int.cast_natCast, hcn]
@@ -281,12 +269,8 @@ theorem windowCell_eq (J : Option (Fin k) → ℤ) (w : Fin k → Fin 3 → ZMod
         simp only [windowCells, List.length_map, List.length_range]
         omega
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hlen]
-      have : 3 ≤ c / b := by
-        rw [hcd]
-        have : 3 ≤ d := hd ▸ (Nat.le_div_iff_mul_le (Nat.pos_of_neZero b)).mpr (by omega)
-        omega
-      rw [dite_eq_right (by rw [hdiv]; omega)]
-      rfl
+      have : 3 ≤ d := hd ▸ (Nat.le_div_iff_mul_le (Nat.pos_of_neZero b)).mpr (by omega)
+      exact dite_eq_right (by rw [hdiv, hcd]; omega)
   · rw [ite_eq_right hc]
     have : c / b < 0 := Int.ediv_neg_of_neg_of_pos (by omega) hb
     exact dite_eq_right (by rw [hdiv]; omega)
@@ -295,11 +279,11 @@ theorem windowCell_eq (J : Option (Fin k) → ℤ) (w : Fin k → Fin 3 → ZMod
 theorem represents_localStart (input : List Bool) (J : Option (Fin k) → ℤ)
     (cIn : BlockControl k State b) (wIn : Fin k → Fin 3 → ZMod b → Option Bool) :
     (localStart b input J cIn wIn).Represents (embedCfg (input := input) b J cIn wIn) := by
-  refine ⟨rfl, rfl, fun h z => ?_, rfl, (OutputTrack.ofWord_toWord _).symm⟩
+  refine ⟨rfl, rfl, fun h z => ?_, rfl, (OutputSummary.ofList_toList _).symm⟩
   rw [localStart, BiTape.read_ofCells]
-  change _ = windowCell b J wIn h (b * J (some h) + (cIn.2.1 (some h)).val + z)
-  rw [show (b : ℤ) * J (some h) + (cIn.2.1 (some h)).val + z =
-      b * (J (some h) - 1) + (((b + (cIn.2.1 (some h)).val : ℕ) : ℤ) + z) by push_cast; ring,
+  change _ = windowCell b J wIn h (b * J (some h) + (cIn.offsets (some h)).val + z)
+  rw [show (b : ℤ) * J (some h) + (cIn.offsets (some h)).val + z =
+      b * (J (some h) - 1) + (((b + (cIn.offsets (some h)).val : ℕ) : ℤ) + z) by push_cast; ring,
     windowCell_eq]
 
 end Window

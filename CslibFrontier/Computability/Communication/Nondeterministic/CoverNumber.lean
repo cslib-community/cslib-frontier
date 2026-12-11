@@ -47,6 +47,8 @@ complexity by the logarithm of its size.
   complexity is `⌈log₂⌉` of the cover number.
 * `Cslib.Communication.Nondeterministic.card_le_coverNumberFun_of_isFoolingSet`: the fooling-set
   bound on cover numbers.
+* `Cslib.Communication.Nondeterministic.clog_card_le_coverNumberFun_ne`: nondeterministic
+  cover-number lower bound `⌈log₂ |X|⌉ ≤ C¹(NE_X)` for non-equality on a finite type `X`.
 
 ## References
 
@@ -65,7 +67,7 @@ variable {X Y : Type*}
 /-- The `z`-cover number of `R` on `A × B`: the least number of rectangles in a `z`-cover of `R` on
 `A × B`, or `⊤` if there is none. -/
 noncomputable def coverNumber (z : Bool) (R : X → Y → Bool → Prop) (A : Set X) (B : Set Y) : ℕ∞ :=
-  ⨅ r : {r : ℕ // ∃ C : Fin r → Set X × Set Y, IsCover z R A B C}, (r.1 : ℕ∞)
+  ⨅ r : {r : ℕ // ∃ C : Fin r → Set X × Set Y, IsCover z R A B C}, (r.val : ℕ∞)
 
 /-- The `z`-cover number of `f` on `A × B`: `coverNumber` of the relation `f x y = b`. For
 `z = true` on all of `X × Y` this is the rectangle covering bound of the Boolean matrix `f`. -/
@@ -95,21 +97,22 @@ theorem IsCover.of_embedding {C : κ → Set X × Set Y} (hC : IsCover z R A B C
 theorem IsCover.coverNumber_le [Fintype κ] {C : κ → Set X × Set Y} (hC : IsCover z R A B C) :
     coverNumber z R A B ≤ Fintype.card κ := by
   classical
-  refine iInf_le (fun r : {r : ℕ // ∃ C : Fin r → Set X × Set Y, IsCover z R A B C} =>
-    (r.1 : ℕ∞)) ⟨Fintype.card κ, _, hC.of_embedding (Fintype.equivFin κ).toEmbedding⟩
+  exact ENat.iInf_subtype_natCast_le (d := id)
+    ⟨_, hC.of_embedding (Fintype.equivFin κ).toEmbedding⟩
 
 /-- Lower bounds on the cover number are lower bounds on the size of every cover. -/
 theorem le_coverNumber_iff {c : ℕ∞} :
-    c ≤ coverNumber z R A B ↔ ∀ r (C : Fin r → Set X × Set Y), IsCover z R A B C → c ≤ r := by
-  simp only [coverNumber, le_iInf_iff, Subtype.forall, forall_exists_index]
+    c ≤ coverNumber z R A B ↔ ∀ r (C : Fin r → Set X × Set Y), IsCover z R A B C → c ≤ r :=
+  (ENat.le_iInf_subtype_natCast_iff (d := id)).trans
+    ⟨fun h r C hC => h r ⟨C, hC⟩, fun h r ⟨C, hC⟩ => h r C hC⟩
 
 /-- `R` has `z`-cover number at most `r` exactly when it has a `z`-cover by `r` rectangles. -/
 theorem coverNumber_le_iff {r : ℕ} :
     coverNumber z R A B ≤ r ↔ ∃ C : Fin r → Set X × Set Y, IsCover z R A B C := by
   classical
-  refine ⟨fun h => ?_, fun ⟨C, hC⟩ => by simpa using hC.coverNumber_le⟩
-  obtain ⟨⟨s, C, hC⟩, hsr⟩ := ENat.iInf_natCast_le_natCast_iff.mp h
-  exact ⟨_, hC.of_embedding (Fin.castLEEmb hsr)⟩
+  exact (ENat.iInf_subtype_natCast_le_natCast_iff (d := id)).trans
+    ⟨fun ⟨_, ⟨C, hC⟩, hsr⟩ => ⟨_, hC.of_embedding (Fin.castLEEmb hsr)⟩,
+      fun ⟨C, hC⟩ => ⟨r, ⟨C, hC⟩, le_rfl⟩⟩
 
 /-- A cover by `2 ^ k` rectangles indexed by `k`-bit guesses is a cover by at most `2 ^ k`
 rectangles. -/
@@ -182,6 +185,30 @@ theorem card_le_coverNumberFun_of_isFoolingSet {S : Finset (X × Y)} (hS : IsFoo
     (S.card : ℕ∞) ≤ coverNumberFun z f A B :=
   le_coverNumberFun_iff.2 fun r _ hC => by
     simpa using (Nat.cast_le (α := ℕ∞)).2 (hC.card_le hS hSAB)
+
+/-- **Nondeterministic cover-number lower bound for non-equality** (`⌈log₂ |X|⌉ ≤ C¹(NE_X)`):
+any `true`-cover of `decide (x ≠ y)` on a finite type `X` has at least `⌈log₂ |X|⌉` rectangles,
+since the `r`-bit signature `x ↦ (i ↦ decide (x ∈ (C i).1))` is injective on `X`. -/
+theorem clog_card_le_coverNumberFun_ne [Fintype X] [DecidableEq X] :
+    (Nat.clog 2 (Fintype.card X) : ℕ∞) ≤
+      coverNumberFun true (fun x y : X => decide (x ≠ y)) Set.univ Set.univ := by
+  classical
+  refine le_coverNumberFun_iff.mpr fun r C hC => Nat.cast_le.mpr ?_
+  obtain ⟨hmono, hcov⟩ := isCover_fun_iff.mp hC
+  let sig (x : X) : BitString r := fun i => decide (x ∈ (C i).1)
+  have hinj : Function.Injective sig := by
+    intro x y hxy
+    by_contra hne
+    obtain ⟨i, hxC, hyC⟩ := hcov x (Set.mem_univ _) y (Set.mem_univ _) (decide_eq_true hne)
+    have hnot : y ∉ (C i).1 := fun hy1 => by
+      have hbad := hmono i y (Set.mem_univ _) hy1 y (Set.mem_univ _) hyC
+      simp at hbad
+    have hi := congrFun hxy i
+    simp only [sig, hxC, hnot, decide_true, decide_false] at hi
+    exact Bool.noConfusion hi
+  have hcard := Fintype.card_le_of_injective sig hinj
+  simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hcard
+  exact Nat.clog_le_of_le_pow hcard
 
 end Nondeterministic
 

@@ -39,37 +39,26 @@ private theorem flip_body {n : ℕ} {R : Set (Fin n → Bool)}
   simp only [PPGadget.flip, PPGadget.project, PPGadget.retarget, PPGadget.substitute,
     PPGadget.conj, PPGadget.relabelFree, CSP.relabel, Constraint.relabel, List.map_append,
     List.map_map, Function.comp_def]
-  congr 1
-  · apply List.map_congr_left
-    rintro ⟨r, scope⟩ _
-    congr 1
-    apply List.map_congr_left
-    intro z _
-    cases z with
-    | inl i =>
-      by_cases hi : i = j
-      · subst i
+  refine congrArg₂ (· ++ ·) (List.map_congr_left fun ⟨_, _⟩ _ => congrArg _ <|
+    List.map_congr_left fun z _ => ?_) (List.map_congr_left fun ⟨_, _⟩ _ => congrArg _ <|
+      List.map_congr_left fun z _ => ?_)
+  · rcases z with i | i
+    · by_cases hi : i = j
+      · subst hi
         simp [attachPortLabel, PPGadget.flipPort, PPGadget.substitutePort]
-      · have hcast : i.castSucc ≠ j.castSucc := fun he => hi (Fin.castSucc_injective _ he)
-        simp [attachPortLabel, PPGadget.flipPort, PPGadget.substitutePort, hi,
-          Equiv.swap_apply_of_ne_of_ne hcast (Fin.castSucc_ne_last i)]
-    | inr i => simp [attachPortLabel, PPGadget.substitutePort]
-  · apply List.map_congr_left
-    rintro ⟨r, scope⟩ _
-    congr 1
-    apply List.map_congr_left
-    intro z _
-    cases z with
-    | inl i =>
-      fin_cases i <;> simp [attachPortLabel, PPGadget.substitutePort]
-    | inr i => simp [attachPortLabel, PPGadget.substitutePort]
+      · simp [attachPortLabel, PPGadget.flipPort, PPGadget.substitutePort, hi,
+          Equiv.swap_apply_of_ne_of_ne ((Fin.castSucc_injective _).ne hi) (Fin.castSucc_ne_last i)]
+    · simp [attachPortLabel, PPGadget.substitutePort]
+  · rcases z with i | i
+    · fin_cases i <;> simp [attachPortLabel, PPGadget.substitutePort]
+    · simp [attachPortLabel, PPGadget.substitutePort]
 
 /-- The exact existing flip interpreter has an actual ordered numerical witness. Its
 noncanonical enlarged boundary is used directly before hiding the old selected marker. -/
 noncomputable def GadgetWitness.flip {n : ℕ} {R : Set (Fin n → Bool)}
     {g : PPGadget arity sem R} (w : GadgetWitness g) (j : Fin n)
     {d : PPGadget arity sem RelationMinor.disequality} (v : GadgetWitness d) :
-    GadgetWitness (g.flip j d) := by
+    GadgetWitness (g.flip j d) :=
   let F := (g.body.relabel Sum.inl ++ d.body.relabel Sum.inr).relabel
     (attachPortLabel n g.numAux d.numAux j 1)
   let Q := Sum.map (Equiv.swap j.castSucc (Fin.last n)) (id : Fin (g.numAux + d.numAux) → _)
@@ -78,28 +67,28 @@ noncomputable def GadgetWitness.flip {n : ℕ} {R : Set (Fin n → Bool)}
     w.attachBinary v j 1
   let deleted := first.forgetAt (j.val + 1) (nodup_binaryAttachmentPorts _ _ j)
     (by rw [length_binaryAttachmentPorts]; omega)
-  have hQ : Function.Injective Q :=
+  let hQ : Function.Injective Q :=
     Sum.map_injective.mpr ⟨(Equiv.swap _ _).injective, Function.injective_id⟩
   let swapped := deleted.relabel Q (fun _ _ _ _ he => hQ he)
-  have hword := eraseIdx_binaryAttachmentPorts_swap n (g.numAux + d.numAux) j
   let swappedCertificate := swapped.certificate
   let swapped' : Witness (F.relabel Q)
       (List.ofFn (fun i : Fin n => Sum.inl i.castSucc)) :=
     ⟨swappedCertificate, by
-      have he := congrArg (fun labels => verify (F.relabel Q) labels swappedCertificate) hword
+      have he := congrArg (fun labels => verify (F.relabel Q) labels swappedCertificate)
+        (eraseIdx_binaryAttachmentPorts_swap n (g.numAux + d.numAux) j)
       exact he ▸ swapped.accepted⟩
   let final := swapped'.relabel P (fun _ _ _ _ he =>
     projectPort_injective n (g.numAux + d.numAux) (Fin.last n) he)
-  have hfinal : (List.ofFn (fun i : Fin n =>
-      (Sum.inl i.castSucc : Fin (n + 1) ⊕ Fin (g.numAux + d.numAux)))).map P =
-        List.ofFn (Sum.inl : Fin n → Fin n ⊕ Fin (1 + (g.numAux + d.numAux))) := by
-    simp [P, List.map_ofFn, Function.comp_def, PPGadget.substitutePort, PPGadget.hidePort]
   let certificate := final.certificate
-  refine ⟨certificate, ?_⟩
-  have hp := congrArg (fun labels => verify ((F.relabel Q).relabel P) labels certificate) hfinal
-  have hacc := hp ▸ final.accepted
-  have hb := congrArg (fun body : CSP Rel (Fin n ⊕ Fin (1 + (g.numAux + d.numAux))) =>
-    verify body (List.ofFn Sum.inl) certificate) (flip_body g j d)
-  exact hb ▸ hacc
+  ⟨certificate, by
+    have hfinal : (List.ofFn (fun i : Fin n =>
+        (Sum.inl i.castSucc : Fin (n + 1) ⊕ Fin (g.numAux + d.numAux)))).map P =
+          List.ofFn (Sum.inl : Fin n → Fin n ⊕ Fin (1 + (g.numAux + d.numAux))) := by
+      simp [P, List.map_ofFn, Function.comp_def, PPGadget.substitutePort, PPGadget.hidePort]
+    have hp := congrArg (fun labels => verify ((F.relabel Q).relabel P) labels certificate) hfinal
+    have hacc := hp ▸ final.accepted
+    have hb := congrArg (fun body : CSP Rel (Fin n ⊕ Fin (1 + (g.numAux + d.numAux))) =>
+      verify body (List.ofFn Sum.inl) certificate) (flip_body g j d)
+    exact hb ▸ hacc⟩
 
 end Cslib.Complexity.CSP.OrderedBoundary

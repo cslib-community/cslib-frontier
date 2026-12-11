@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 
@@ -94,9 +95,9 @@ def IsCompiledSparseSystem (k N maxEqs maxTerms : ℕ) (sys : List (List (List �
 /-- Evaluates `polyCounter (N, compileParitySystemBounded k ψ rows)` when `rows.length ≤ 6 * N`. -/
 def compiledRowCounter (k : ℕ) (polyCounter : ℕ × List (List (List ℕ)) → ℕ)
     (q : (ℕ × CNF ℕ) × List (List Bool)) : ℕ :=
-  let nψ := q.1
-  if decide (q.2.length ≤ 6 * nψ.1) then
-    polyCounter (nψ.1, compileParitySystemBounded k nψ.2 q.2)
+  let ((N, ψ), rows) := q
+  if decide (rows.length ≤ 6 * N) then
+    polyCounter (N, compileParitySystemBounded k ψ rows)
   else 0
 
 /-- Deterministic Section 6.3 fast path: initial Tanner rows via `initialTestsRows`, `3 * N` rounds
@@ -193,30 +194,31 @@ private theorem get_eval_toFinCNF_eq {N : ℕ} (hN : 1 ≤ N) {ψ : CNF ℕ}
     (hsub : ψ.vars.toFinset ⊆ Finset.range N) (σ : Fin N → Bool)
     (e : Fin (toFinCNF N hN ψ).length) :
     ((toFinCNF N hN ψ).get e).eval σ =
-      (ψ.get ⟨e.1, by simpa only [toFinCNF, CNF.relabel, List.length_map] using e.2⟩).eval
+      (ψ.get ⟨e.val, by simpa only [toFinCNF, CNF.relabel, List.length_map] using e.isLt⟩).eval
         (extendFinAssign σ) := by
-  have he_lt : e.1 < ψ.length := by simpa only [toFinCNF, CNF.relabel, List.length_map] using e.2
-  change ((ψ.map (Clause.relabel fun v => ⟨v % N, Nat.mod_lt v hN⟩))[e.1]).eval σ =
-    ψ[e.1].eval (extendFinAssign σ)
+  have he_lt : e.val < ψ.length := by
+    simpa only [toFinCNF, CNF.relabel, List.length_map] using e.isLt
+  change ((ψ.map (Clause.relabel fun v => ⟨v % N, Nat.mod_lt v hN⟩))[e.val]).eval σ =
+    ψ[e.val].eval (extendFinAssign σ)
   rw [List.getElem_map, Clause.eval_relabel]; apply Bool.eq_iff_iff.mpr
   simp only [Clause.eval_eq_true_iff]
   refine exists_congr fun b => and_congr_right fun hb1 => ?_
   have hlt := Finset.mem_range.mp (hsub (List.mem_toFinset.mpr
-    (CNF.mem_vars.mpr ⟨ψ[e.1], List.getElem_mem he_lt, b.2, hb1⟩)))
+    (CNF.mem_vars.mpr ⟨ψ[e.val], List.getElem_mem he_lt, b.2, hb1⟩)))
   simp only [Function.comp_apply, Nat.mod_eq_of_lt hlt, extendFinAssign_lt σ hlt]
 
 private theorem passesTests_toFinCNF_iff {N : ℕ} (hN : 1 ≤ N) {ψ : CNF ℕ}
     (hsub : ψ.vars.toFinset ⊆ Finset.range N) (rows : List (List Bool)) (σ : Fin N → Bool) :
     PassesTests (toFinCNF N hN ψ).violations
         (rows.map (ofList (toFinCNF N hN ψ).length)) σ ↔
-      PassesTests ψ.violations (rows.map fun r (e : Fin ψ.length) => r.getD e.1 false)
+      PassesTests ψ.violations (rows.map fun r (e : Fin ψ.length) => r.getD e.val false)
         (extendFinAssign σ) := by
   have hlen : (toFinCNF N hN ψ).length = ψ.length := by
     simp only [toFinCNF, CNF.relabel, List.length_map]
   simp only [PassesTests, List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
   refine forall₂_congr fun r _ => ?_
   rw [show ofList (toFinCNF N hN ψ).length r ⬝ᵥ (toFinCNF N hN ψ).violations σ =
-      (fun e : Fin ψ.length => r.getD e.1 false) ⬝ᵥ ψ.violations (extendFinAssign σ) from
+      (fun e : Fin ψ.length => r.getD e.val false) ⬝ᵥ ψ.violations (extendFinAssign σ) from
     Fintype.sum_equiv (finCongr hlen) _ _ fun i => by
       simp only [finCongr_apply, Fin.val_cast, ofList, CNF.violations,
         get_eval_toFinCNF_eq hN hsub]; rfl]
@@ -225,8 +227,8 @@ private theorem card_sat_toFinCNF_eq_modelCountOn {N : ℕ} (hN : 1 ≤ N) {ψ :
     (hsub : ψ.vars.toFinset ⊆ Finset.range N) :
     #{σ : Fin N → Bool | (toFinCNF N hN ψ).eval σ = true} = ψ.modelCountOn (Finset.range N) := by
   let eqv : (Fin N → Bool) ≃ (↥(Finset.range N) → Bool) :=
-    ⟨fun σ v => σ ⟨v.1, Finset.mem_range.mp v.2⟩,
-      fun τ i => τ ⟨i.1, Finset.mem_range.mpr i.2⟩, fun _ => rfl, fun _ => rfl⟩
+    ⟨fun σ v => σ ⟨v.val, Finset.mem_range.mp v.property⟩,
+      fun τ i => τ ⟨i.val, Finset.mem_range.mpr i.isLt⟩, fun _ => rfl, fun _ => rfl⟩
   have heval (σ : Fin N → Bool) : (toFinCNF N hN ψ).eval σ =
       ψ.eval (fun v => if hv : v ∈ Finset.range N then eqv σ ⟨v, hv⟩ else false) := by
     rw [eval_toFinCNF_eq hN hsub σ]; refine CNF.eval_congr fun v hv => ?_
@@ -352,11 +354,11 @@ theorem sparseCNFDeclaredCounter_eq_modelCountOn {P : Type*} {NOf BOf : P → �
               Bool.false_ne_true (hfalse.symm.trans ((CNF.violations_eq_zero_iff ψFin σ).mp h0))
             have hdot : ∀ row ∈ initialTestsRows ψ.length (BOf p),
                 ofList ψ.length row ⬝ᵥ
-                  (fun e : Fin ψ.length => ψFin.violations σ ⟨e.1, by omega⟩) = false :=
+                  (fun e : Fin ψ.length => ψFin.violations σ ⟨e.val, by omega⟩) = false :=
               fun row hrow => (Fintype.sum_equiv (finCongr hlen_fin) _ _ fun _ => rfl).symm.trans
                 (hpass (ofList ψFin.length row) (List.mem_map_of_mem hrow))
             let eqv : Fin ψ.length ≃ Fin ψFin.length := finCongr hlen_fin.symm
-            have hwt_eq : weight (fun e : Fin ψ.length => ψFin.violations σ ⟨e.1, by omega⟩) =
+            have hwt_eq : weight (fun e : Fin ψ.length => ψFin.violations σ ⟨e.val, by omega⟩) =
                 weight (ψFin.violations σ) :=
               Finset.card_bij (fun i _ => eqv i)
                 (fun _ hi => by
@@ -365,8 +367,8 @@ theorem sparseCNFDeclaredCounter_eq_modelCountOn {P : Type*} {NOf BOf : P → �
                 (fun j hj => ⟨eqv.symm j,
                   by simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢; exact hj,
                   eqv.apply_symm_apply j⟩)
-            have hz_ne' : (fun e : Fin ψ.length => ψFin.violations σ ⟨e.1, by omega⟩) ≠ 0 :=
-              fun h0 => hz_ne (funext fun e => congrFun h0 ⟨e.1, by omega⟩)
+            have hz_ne' : (fun e : Fin ψ.length => ψFin.violations σ ⟨e.val, by omega⟩) ≠ 0 :=
+              fun h0 => hz_ne (funext fun e => congrFun h0 ⟨e.val, by omega⟩)
             have hdist := hinit_dist _ hz_ne' hdot
             rw [hwt_eq] at hdist; exact hlen_fin.le.trans hdist)
         rw [hcard, hlen_fin, card_sat_toFinCNF_eq_modelCountOn hN1 hsub] at hgreedy
@@ -441,8 +443,8 @@ open Finset Cslib.BitString Cslib.GenericRAM Cslib.GenericRAM.ExhaustiveCountFal
 open Cslib.Logic.PL Cslib.Logic.PL.CNF Cslib.Logic.PL.CNF.GreedyContext
 open Cslib.Complexity.InitialTestsSearch Turing.MultiTapeTM ComputableInPolyTime
 
-private abbrev encCandCtx := encPair encUnary encCNF
-private abbrev encCandIn := encPair encCandCtx (encList encBits)
+private abbrev encCandCtx := encProd encUnary encCNF
+private abbrev encCandIn := encProd encCandCtx (encList encBits)
 
 variable {P : Type} {encP : P ↪ List Bool} {NOf BOf : P → ℕ}
   {polyCounter : ℕ × List (List (List ℕ)) → ℕ}
@@ -451,7 +453,7 @@ variable {P : Type} {encP : P ↪ List Bool} {NOf BOf : P → ℕ}
 Tanner search plus `(3 * N + 1) * ((2 * m) ^ P + 1)` candidate system evaluations inside. -/
 @[expose] def sparseCNFTimeBound (encP : P ↪ List Bool) (NOf BOf : P → ℕ) (k N₀ : ℕ)
     (poly qInit : ℕ → ℕ) (R : P × CNF ℕ → ℕ) (x : P × CNF ℕ) : ℕ :=
-  let L := (encPair encP encCNF x).length; let N := NOf x.1; let B := BOf x.1; let m := x.2.length
+  let L := (encProd encP encCNF x).length; let N := NOf x.1; let B := BOf x.1; let m := x.2.length
   if entersSparseFastPath k N₀ N B x.2 then
     poly L + 2 ^ qInit (B + Nat.log 2 (m + 2)) +
       (3 * N + 1) * (candidateTupleCount m (greedyRowListLength B m) + 1) * (poly L + R x)
@@ -461,28 +463,22 @@ Tanner search plus `(3 * N + 1) * ((2 * m) ^ P + 1)` candidate system evaluation
 most `6 * NOf x.1` equations and polynomial encoded length produced on the Section 6.3 fast path. -/
 @[expose] def ValidPolyTimeBound (encP : P ↪ List Bool) (NOf BOf : P → ℕ) (k N₀ : ℕ)
     {polyCounter : ℕ × List (List (List ℕ)) → ℕ}
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat)
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat)
     (polySys : ℕ → ℕ) (R : P × CNF ℕ → ℕ) : Prop :=
   ∀ x : P × CNF ℕ, entersSparseFastPath k N₀ (NOf x.1) (BOf x.1) x.2 = true →
     ∀ sys : List (List (List ℕ)),
       IsCompiledSparseSystem k (NOf x.1) (6 * NOf x.1)
         (initialRowWeightBound (BOf x.1) x.2.length * 2 ^ k) sys →
-      (encPair encUnary (encList (encList (encList encNat))) (NOf x.1, sys)).length ≤
-        polySys (encPair encP encCNF x).length →
+      (encProd encUnary (encList (encList (encList encNat))) (NOf x.1, sys)).length ≤
+        polySys (encProd encP encCNF x).length →
       cPoly.time (NOf x.1, sys) ≤ R x
-
-private theorem polyBounded_output_of_space {α β : Type} {ei : α ↪ List Bool} {eo : β ↪ List Bool}
-    {f : α → β} (c : NativeCertificate f ei eo)
-    (hs : PolyBounded (fun a => (ei a).length) c.space) :
-    PolyBounded (fun a => (ei a).length) (fun a => (eo (f a)).length) :=
-  let ⟨k, _, hl⟩ := c.computes; ((PolyBounded.const k).mul (hs.add (.const 1))).mono hl
 
 private theorem polyBounded_comp_space {α β γ : Type} {ei : α ↪ List Bool} {em : β ↪ List Bool}
     {eo : γ ↪ List Bool} {f : α → β} {g : β → γ} (d : NativeCertificate g em eo)
     (c : NativeCertificate f ei em) (hd : PolyBounded (fun b => (em b).length) d.space)
     (hc : PolyBounded (fun a => (ei a).length) c.space) :
     PolyBounded (fun a => (ei a).length) (d.comp c).space :=
-  hc.add (hd.comp (polyBounded_output_of_space c hc))
+  hc.add (hd.comp (NativeCertificate.polyBounded_length_of_space (c := c) hc))
 
 private theorem polyBounded_prod_space {α β γ : Type} {ei : α ↪ List Bool} {em : β ↪ List Bool}
     {eo : γ ↪ List Bool} {f : α → β} {g : α → γ} (c : NativeCertificate f ei em)
@@ -492,14 +488,14 @@ private theorem polyBounded_prod_space {α β γ : Type} {ei : α ↪ List Bool}
 
 private theorem polyBounded_pair_len {α β : Type} {ei : α ↪ List Bool} {eo : β ↪ List Bool}
     {f : α → β} (hf : PolyBounded (fun a => (ei a).length) (fun a => (eo (f a)).length)) :
-    PolyBounded (fun a => (ei a).length) (fun a => (encPair ei eo (a, f a)).length) :=
-  ((((PolyBounded.const 2).mul PolyBounded.self).add hf).add (.const 2)).mono fun a => by enc_len
+    PolyBounded (fun a => (ei a).length) (fun a => (encProd ei eo (a, f a)).length) := by
+  growth_poly
 
 private abbrev toSysInput (k : ℕ) (q : (ℕ × CNF ℕ) × List (List Bool)) :
     ℕ × List (List (List ℕ)) := (q.1.1, compileParitySystemBounded k q.1.2 q.2)
 
 private theorem computableInPolyTime_toSysInput (k : ℕ) :
-    ComputableInPolyTime (toSysInput k) encCandIn (encPair encUnary encSparseSystem) :=
+    ComputableInPolyTime (toSysInput k) encCandIn (encProd encUnary encSparseSystem) :=
   ((fst encCandCtx (encList encBits)).fst').prod
     (((computableInPolyTime_compileParitySystemBounded k (encRow := encBits)).comp'
       (((fst encCandCtx (encList encBits)).snd').prod
@@ -512,7 +508,7 @@ private theorem computableInPolyTime_rowLenGuard :
     (unary_mul' (.const 6) ((fst encCandCtx (encList encBits)).fst'))
 
 private noncomputable def compiledRowCertificate (k : ℕ)
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat) :
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat) :
     NativeCertificate (compiledRowCounter k polyCounter) encCandIn encNat :=
   guardedTargetOfPolyTime computableInPolyTime_rowLenGuard
     (cPoly.comp (NativeCertificate.ofPolyTime (computableInPolyTime_toSysInput k)))
@@ -521,8 +517,8 @@ private noncomputable def compiledRowCertificate (k : ℕ)
     (fun _ h => by simp only [compiledRowCounter, h, Bool.false_eq_true, ↓reduceIte])
 
 private theorem polyBounded_compiledRowCertificate_space (k : ℕ)
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat)
-    (hSpace : PolyBounded (fun y => (encPair encUnary encSparseSystem y).length) cPoly.space) :
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat)
+    (hSpace : PolyBounded (fun y => (encProd encUnary encSparseSystem y).length) cPoly.space) :
     PolyBounded (fun q => (encCandIn q).length) (compiledRowCertificate k cPoly).space :=
   polyBounded_branch_space _ _ _
     (NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_rowLenGuard).2
@@ -531,7 +527,7 @@ private theorem polyBounded_compiledRowCertificate_space (k : ℕ)
     PolyBounded.self
 
 private noncomputable def greedyCellTime (k : ℕ)
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat)
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat)
     (a : (ℕ × CNF ℕ) × ℕ × ℕ × ℕ × List (List Bool)) (i j : ℕ) : ℕ :=
   (compiledRowCertificate k cPoly).time (a.1,
     greedyParityRowsAt (fun r => compiledRowCounter k polyCounter (a.1, r))
@@ -539,13 +535,13 @@ private noncomputable def greedyCellTime (k : ℕ)
       [materializeTestRow a.2.2.1 (decodeTestTuple a.2.2.1 a.2.2.2.1 j)])
 
 private noncomputable def greedyMaxCellTime (k : ℕ)
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat)
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat)
     (a : (ℕ × CNF ℕ) × ℕ × ℕ × ℕ × List (List Bool)) : ℕ :=
   listMax (fun i => listMax (greedyCellTime k cPoly a i)
     (List.range (candidateTupleCount a.2.2.1 a.2.2.2.1 + 1))) (List.range (3 * a.2.1 + 1))
 
 private theorem le_greedyMaxCellTime (k : ℕ)
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat)
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat)
     (a : (ℕ × CNF ℕ) × ℕ × ℕ × ℕ × List (List Bool)) {i j : ℕ}
     (hi : i ≤ 3 * a.2.1) (hj : j ≤ candidateTupleCount a.2.2.1 a.2.2.2.1) :
     greedyCellTime k cPoly a i j ≤ greedyMaxCellTime k cPoly a :=
@@ -555,14 +551,14 @@ private theorem le_greedyMaxCellTime (k : ℕ)
 
 open Classical in
 private noncomputable def greedyBoundedCertificate (k : ℕ)
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat) :
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat) :
     NativeCertificate
       (fun a : (ℕ × CNF ℕ) × ℕ × ℕ × ℕ × List (List Bool) =>
         greedyParityRows (fun r => compiledRowCounter k polyCounter (a.1, r))
           a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2)
       (encGreedyInput encCandCtx) (encList encBits) :=
   let cCand := compiledRowCertificate k cPoly
-  if h : PolyBounded (fun y => (encPair encUnary encSparseSystem y).length) cPoly.space then
+  if h : PolyBounded (fun y => (encProd encUnary encSparseSystem y).length) cPoly.space then
     let hG := computableInO_greedy cCand (polyBounded_compiledRowCertificate_space k cPoly h)
       (greedyMaxCellTime k cPoly) (fun a _ hi _ hj => le_greedyMaxCellTime k cPoly a hi hj)
     ⟨fun a => (3 * a.2.1 + 1) * (candidateTupleCount a.2.2.1 a.2.2.2.1 + 1) *
@@ -571,8 +567,8 @@ private noncomputable def greedyBoundedCertificate (k : ℕ)
   else greedyCertificate cCand
 
 private theorem polyBounded_greedyBoundedCertificate_space (k : ℕ)
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat)
-    (hSpace : PolyBounded (fun y => (encPair encUnary encSparseSystem y).length) cPoly.space) :
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat)
+    (hSpace : PolyBounded (fun y => (encProd encUnary encSparseSystem y).length) cPoly.space) :
     PolyBounded (fun a => (encGreedyInput encCandCtx a).length)
       (greedyBoundedCertificate k cPoly).space := by
   let hG := computableInO_greedy (compiledRowCertificate k cPoly)
@@ -584,26 +580,26 @@ private theorem polyBounded_greedyBoundedCertificate_space (k : ℕ)
   rw [heq]; exact PolyBounded.of_polynomiallyBounded _ hG.choose_spec.1
 
 private theorem computableInPolyTime_isEmptyCNF :
-    ComputableInPolyTime (fun x : P × CNF ℕ => x.2.isEmpty) (encPair encP encCNF) encBool :=
+    ComputableInPolyTime (fun x : P × CNF ℕ => x.2.isEmpty) (encProd encP encCNF) encBool :=
   (decide_eq' (snd encP encCNF) (.const [])).of_enc_eq
     fun x => congrArg encBool (by cases x.2 <;> rfl)
 
 private theorem computableInPolyTime_hasEmptyClause :
     ComputableInPolyTime (fun x : P × CNF ℕ => hasEmptyClause x.2)
-      (encPair encP encCNF) encBool :=
+      (encProd encP encCNF) encBool :=
   anyWithInput (snd encP encCNF)
-    ((decide_eq' (snd (encPair encP encCNF) _) (.const [])).of_enc_eq
+    ((decide_eq' (snd (encProd encP encCNF) _) (.const [])).of_enc_eq
       fun p => congrArg encBool (by cases p.2 <;> rfl))
 
 private theorem computableInPolyTime_twoPowN (hNOf : ComputableInPolyTime NOf encP encUnary) :
-    ComputableInPolyTime (fun x : P × CNF ℕ => 2 ^ NOf x.1) (encPair encP encCNF) encNat :=
+    ComputableInPolyTime (fun x : P × CNF ℕ => 2 ^ NOf x.1) (encProd encP encCNF) encNat :=
   binary_two_pow.comp' (hNOf.comp' (fst encP encCNF))
 
 private theorem computableInPolyTime_baseGuard (k : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) :
     ComputableInPolyTime (fun x : P × CNF ℕ =>
       validDeclaredInput k (NOf x.1) x.2 && !x.2.isEmpty && !hasEmptyClause x.2)
-      (encPair encP encCNF) encBool :=
+      (encProd encP encCNF) encBool :=
   ((computableInPolyTime_validDeclaredInput k hNOf).bool_and'
     (bool_not.comp' (computableInPolyTime_isEmptyCNF (encP := encP)))).bool_and'
     (bool_not.comp' (computableInPolyTime_hasEmptyClause (encP := encP)))
@@ -613,7 +609,7 @@ private theorem computableInPolyTime_entersSparseFastPath (k N₀ : ℕ)
     (hBOf : ComputableInPolyTime BOf encP encUnary) :
     ComputableInPolyTime
       (fun x : P × CNF ℕ => entersSparseFastPath k N₀ (NOf x.1) (BOf x.1) x.2)
-      (encPair encP encCNF) encBool := by
+      (encProd encP encCNF) encBool := by
   have hfst := fst encP encCNF; have hN := hNOf.comp' hfst; have hB := hBOf.comp' hfst
   have hm := SAT.computableInPolyTime_length (snd encP encCNF)
   exact ((computableInPolyTime_baseGuard k hNOf).bool_and'
@@ -631,25 +627,25 @@ private def sparseCNFNonFastFallback {P : Type*} (NOf : P → ℕ) (k N₀ : ℕ
 
 private theorem computableInPolyTime_nonExhGuard (k N₀ : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) :
-    ComputableInPolyTime (nonExhGuard NOf k N₀) (encPair encP encCNF) encBool :=
+    ComputableInPolyTime (nonExhGuard NOf k N₀) (encProd encP encCNF) encBool :=
   bool_not.comp' ((computableInPolyTime_baseGuard k hNOf).bool_and'
     (unary_lt' (hNOf.comp' (fst encP encCNF)) (.const N₀)))
 
 private theorem computableInPolyTime_nonExhDirect (k : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) :
-    ComputableInPolyTime (nonExhDirect NOf k) (encPair encP encCNF) encNat :=
+    ComputableInPolyTime (nonExhDirect NOf k) (encProd encP encCNF) encNat :=
   ((computableInPolyTime_validDeclaredInput k hNOf).bool_and'
     (computableInPolyTime_isEmptyCNF (encP := encP))).ite'
     (computableInPolyTime_twoPowN hNOf) (.const 0)
 
 private theorem computableInPolyTime_exhInput (hNOf : ComputableInPolyTime NOf encP encUnary) :
     ComputableInPolyTime (fun x : P × CNF ℕ => (NOf x.1, x.2))
-      (encPair encP encCNF) (encPair encUnary encCNF) :=
+      (encProd encP encCNF) (encProd encUnary encCNF) :=
   (hNOf.comp' (fst encP encCNF)).prod (snd encP encCNF)
 
 private noncomputable def nonFastFallbackCertificate (k N₀ : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) :
-    NativeCertificate (sparseCNFNonFastFallback NOf k N₀) (encPair encP encCNF) encNat :=
+    NativeCertificate (sparseCNFNonFastFallback NOf k N₀) (encProd encP encCNF) encNat :=
   NativeCertificate.branch
     (NativeCertificate.ofPolyTime (computableInPolyTime_nonExhGuard k N₀ hNOf))
     (NativeCertificate.ofPolyTime (computableInPolyTime_nonExhDirect k hNOf))
@@ -688,7 +684,7 @@ private theorem isPolynomial_nonFastFallbackCertificate (k N₀ : ℕ)
 
 private theorem computableInPolyTime_mbPair (hBOf : ComputableInPolyTime BOf encP encUnary) :
     ComputableInPolyTime (fun x : P × CNF ℕ => (x.2.length, BOf x.1))
-      (encPair encP encCNF) (encPair encUnary encUnary) :=
+      (encProd encP encCNF) (encProd encUnary encUnary) :=
   (SAT.computableInPolyTime_length (snd encP encCNF)).prod (hBOf.comp' (fst encP encCNF))
 
 private def assembleGreedyInput (NOf BOf : P → ℕ) (y : (P × CNF ℕ) × List (List Bool)) :
@@ -699,13 +695,13 @@ private theorem computableInPolyTime_assembleGreedyInput
     (hNOf : ComputableInPolyTime NOf encP encUnary)
     (hBOf : ComputableInPolyTime BOf encP encUnary) :
     ComputableInPolyTime (assembleGreedyInput NOf BOf)
-      (encPair (encPair encP encCNF) (encList encBits)) (encGreedyInput encCandCtx) := by
-  have hfst := fst (encPair encP encCNF) (encList encBits)
+      (encProd (encProd encP encCNF) (encList encBits)) (encGreedyInput encCandCtx) := by
+  have hfst := fst (encProd encP encCNF) (encList encBits)
   have hp := hfst.fst'; have hψ := hfst.snd'
   have hN := hNOf.comp' hp; have hm := SAT.computableInPolyTime_length hψ
   exact (hN.prod hψ).prod (hN.prod (hm.prod
     ((greedyRowListLength_polyTime hm (hBOf.comp' hp)).prod
-      (snd (encPair encP encCNF) (encList encBits)))))
+      (snd (encProd encP encCNF) (encList encBits)))))
 
 private def assembleFinalCand (NOf : P → ℕ) (y : (P × CNF ℕ) × List (List Bool)) :
     (ℕ × CNF ℕ) × List (List Bool) := ((NOf y.1.1, y.1.2), y.2)
@@ -713,26 +709,26 @@ private def assembleFinalCand (NOf : P → ℕ) (y : (P × CNF ℕ) × List (Lis
 private theorem computableInPolyTime_assembleFinalCand
     (hNOf : ComputableInPolyTime NOf encP encUnary) :
     ComputableInPolyTime (assembleFinalCand NOf)
-      (encPair (encPair encP encCNF) (encList encBits)) encCandIn :=
-  (((hNOf.comp' ((fst (encPair encP encCNF) (encList encBits)).fst')).prod
-    ((fst (encPair encP encCNF) (encList encBits)).snd')).prod
-    (snd (encPair encP encCNF) (encList encBits)))
+      (encProd (encProd encP encCNF) (encList encBits)) encCandIn :=
+  (((hNOf.comp' ((fst (encProd encP encCNF) (encList encBits)).fst')).prod
+    ((fst (encProd encP encCNF) (encList encBits)).snd')).prod
+    (snd (encProd encP encCNF) (encList encBits)))
 
 private def capByTwoPow (NOf : P → ℕ) (y : (P × CNF ℕ) × ℕ) : ℕ := min (2 ^ NOf y.1.1) y.2
 
 private theorem computableInPolyTime_capByTwoPow
     (hNOf : ComputableInPolyTime NOf encP encUnary) :
-    ComputableInPolyTime (capByTwoPow NOf) (encPair (encPair encP encCNF) encNat) encNat := by
-  have h2pow := (computableInPolyTime_twoPowN hNOf).comp' (fst (encPair encP encCNF) encNat)
-  have hres := snd (encPair encP encCNF) encNat
+    ComputableInPolyTime (capByTwoPow NOf) (encProd (encProd encP encCNF) encNat) encNat := by
+  have h2pow := (computableInPolyTime_twoPowN hNOf).comp' (fst (encProd encP encCNF) encNat)
+  have hres := snd (encProd encP encCNF) encNat
   refine ((binary_le' h2pow hres).ite' h2pow hres).of_enc_eq fun y => congrArg encNat ?_
   by_cases h : 2 ^ NOf y.1.1 ≤ y.2 <;> simp [capByTwoPow, h, Nat.le_of_not_le]
 
 private noncomputable def initRowsCertificate (hBOf : ComputableInPolyTime BOf encP encUnary) :
     NativeCertificate (fun x : P × CNF ℕ => initialTestsRows x.2.length (BOf x.1))
-      (encPair encP encCNF) (encList encBits) :=
+      (encProd encP encCNF) (encList encBits) :=
   let cMB : NativeCertificate (fun p : ℕ × ℕ => initialTestsRows p.1 p.2)
-      (encPair encUnary encUnary) (encList encBits) :=
+      (encProd encUnary encUnary) (encList encBits) :=
     ⟨fun p => 2 ^ initialTestsRows_computableInO.choose (p.2 + Nat.log 2 (p.1 + 2)),
       fun p => initialTestsRows_computableInO.choose_spec.choose (p.1 + p.2),
       initialTestsRows_computableInO.choose_spec.choose_spec.2.2⟩
@@ -740,53 +736,53 @@ private noncomputable def initRowsCertificate (hBOf : ComputableInPolyTime BOf e
 
 private theorem polyBounded_initRowsCertificate_space
     (hBOf : ComputableInPolyTime BOf encP encUnary) :
-    PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length)
+    PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length)
       (initRowsCertificate hBOf).space := by
   have hc := NativeCertificate.ofPolyTime_isPolynomial (computableInPolyTime_mbPair hBOf)
-  have hsum : PolyBounded (fun p : ℕ × ℕ => (encPair encUnary encUnary p).length)
-      (fun p => p.1 + p.2) := PolyBounded.self.mono fun p => by enc_len
+  have hsum : PolyBounded (fun p : ℕ × ℕ => (encProd encUnary encUnary p).length)
+      (fun p => p.1 + p.2) := by growth_poly
   exact hc.2.add (((PolyBounded.of_polynomiallyBounded id
     initialTestsRows_computableInO.choose_spec.choose_spec.2.1).comp hsum).comp
     (computableInPolyTime_mbPair hBOf).polyBounded_length)
 
 private noncomputable def cIdPair (encP : P ↪ List Bool) :
-    NativeCertificate (fun x : P × CNF ℕ => x) (encPair encP encCNF) (encPair encP encCNF) :=
+    NativeCertificate (fun x : P × CNF ℕ => x) (encProd encP encCNF) (encProd encP encCNF) :=
   NativeCertificate.linear (ComputableInO.of_linear (.of_eq fun _ => rfl))
 
 private noncomputable def withInputPost {β γ : Type} {em : β ↪ List Bool} {eo : γ ↪ List Bool}
     {f : P × CNF ℕ → β} {g : (P × CNF ℕ) × β → γ}
-    (c : NativeCertificate f (encPair encP encCNF) em)
-    (hg : ComputableInPolyTime g (encPair (encPair encP encCNF) em) eo) :
-    NativeCertificate (fun x => g (x, f x)) (encPair encP encCNF) eo :=
+    (c : NativeCertificate f (encProd encP encCNF) em)
+    (hg : ComputableInPolyTime g (encProd (encProd encP encCNF) em) eo) :
+    NativeCertificate (fun x => g (x, f x)) (encProd encP encCNF) eo :=
   ((NativeCertificate.ofPolyTime hg).comp ((cIdPair encP).prod c)).congr fun _ => rfl
 
 private theorem polyBounded_withInputPost_space {β γ : Type} {em : β ↪ List Bool}
     {eo : γ ↪ List Bool} {f : P × CNF ℕ → β} {g : (P × CNF ℕ) × β → γ}
-    (c : NativeCertificate f (encPair encP encCNF) em)
-    (hg : ComputableInPolyTime g (encPair (encPair encP encCNF) em) eo)
-    (hs : PolyBounded (fun x => (encPair encP encCNF x).length) c.space) :
-    PolyBounded (fun x => (encPair encP encCNF x).length)
+    (c : NativeCertificate f (encProd encP encCNF) em)
+    (hg : ComputableInPolyTime g (encProd (encProd encP encCNF) em) eo)
+    (hs : PolyBounded (fun x => (encProd encP encCNF x).length) c.space) :
+    PolyBounded (fun x => (encProd encP encCNF x).length)
       (withInputPost (encP := encP) c hg).space :=
   polyBounded_comp_space _ _ (NativeCertificate.ofPolyTime_isPolynomial hg).2
     (polyBounded_prod_space _ _ PolyBounded.self hs)
 
 private theorem exists_withInputPost_time {β γ : Type} {em : β ↪ List Bool}
     {eo : γ ↪ List Bool} {f : P × CNF ℕ → β} {g : (P × CNF ℕ) × β → γ}
-    (c : NativeCertificate f (encPair encP encCNF) em)
-    (hg : ComputableInPolyTime g (encPair (encPair encP encCNF) em) eo)
-    (hs : PolyBounded (fun x => (encPair encP encCNF x).length) c.space) :
+    (c : NativeCertificate f (encProd encP encCNF) em)
+    (hg : ComputableInPolyTime g (encProd (encProd encP encCNF) em) eo)
+    (hs : PolyBounded (fun x => (encProd encP encCNF x).length) c.space) :
     ∃ p : ℕ → ℕ, Cslib.PolynomiallyBounded p ∧
       ∀ x, (withInputPost (encP := encP) c hg).time x ≤
-        c.time x + p (encPair encP encCNF x).length := by
-  have hplen := polyBounded_pair_len (polyBounded_output_of_space c hs)
+        c.time x + p (encProd encP encCNF x).length := by
+  have hplen := polyBounded_pair_len (NativeCertificate.polyBounded_length_of_space (c := c) hs)
   obtain ⟨pG, hpG, _, hG⟩ := exists_mono_poly
     ((NativeCertificate.ofPolyTime_isPolynomial hg).1.comp hplen)
   refine ⟨fun L => L + pG L, Cslib.PolynomiallyBounded.id.add hpG, fun x => ?_⟩
-  have hx : (NativeCertificate.ofPolyTime hg).time (x, f x) ≤ pG (encPair encP encCNF x).length :=
+  have hx : (NativeCertificate.ofPolyTime hg).time (x, f x) ≤ pG (encProd encP encCNF x).length :=
     hG x
-  change (encPair encP encCNF x).length + c.time x +
+  change (encProd encP encCNF x).length + c.time x +
     (NativeCertificate.ofPolyTime hg).time (x, f x) ≤
-    c.time x + ((encPair encP encCNF x).length + pG (encPair encP encCNF x).length); omega
+    c.time x + ((encProd encP encCNF x).length + pG (encProd encP encCNF x).length); omega
 
 private noncomputable def fastPathGreedyInCert
     (hNOf : ComputableInPolyTime NOf encP encUnary)
@@ -796,15 +792,15 @@ private noncomputable def fastPathGreedyInCert
 
 private noncomputable def fastPathFinalCandCert (k : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) (hBOf : ComputableInPolyTime BOf encP encUnary)
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat) :=
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat) :=
   withInputPost ((greedyBoundedCertificate k cPoly).comp (fastPathGreedyInCert hNOf hBOf))
     (computableInPolyTime_assembleFinalCand hNOf)
 
 private noncomputable def fastPathCertificate (k : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) (hBOf : ComputableInPolyTime BOf encP encUnary)
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat) :
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat) :
     NativeCertificate (fun x : P × CNF ℕ => sparseCNFFastPath k (NOf x.1) (BOf x.1) polyCounter x.2)
-      (encPair encP encCNF) encNat :=
+      (encProd encP encCNF) encNat :=
   (withInputPost ((compiledRowCertificate k cPoly).comp (fastPathFinalCandCert k hNOf hBOf cPoly))
     (computableInPolyTime_capByTwoPow hNOf)).congr fun x => by
     dsimp only [Function.comp_apply, capByTwoPow, assembleFinalCand, assembleGreedyInput,
@@ -813,15 +809,15 @@ private noncomputable def fastPathCertificate (k : ℕ)
 private theorem polyBounded_fastPathGreedyInCert_space
     (hNOf : ComputableInPolyTime NOf encP encUnary)
     (hBOf : ComputableInPolyTime BOf encP encUnary) :
-    PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length)
+    PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length)
       (fastPathGreedyInCert hNOf hBOf).space :=
   polyBounded_withInputPost_space _ _ (polyBounded_initRowsCertificate_space (encP := encP) hBOf)
 
 private theorem polyBounded_fastPathFinalCandCert_space (k : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) (hBOf : ComputableInPolyTime BOf encP encUnary)
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat)
-    (hSpace : PolyBounded (fun y => (encPair encUnary encSparseSystem y).length) cPoly.space) :
-    PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length)
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat)
+    (hSpace : PolyBounded (fun y => (encProd encUnary encSparseSystem y).length) cPoly.space) :
+    PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length)
       (fastPathFinalCandCert k hNOf hBOf cPoly).space :=
   polyBounded_withInputPost_space _ _ (polyBounded_comp_space _ _
     (polyBounded_greedyBoundedCertificate_space k cPoly hSpace)
@@ -829,9 +825,9 @@ private theorem polyBounded_fastPathFinalCandCert_space (k : ℕ)
 
 private theorem polyBounded_fastPathCertificate_space (k : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) (hBOf : ComputableInPolyTime BOf encP encUnary)
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat)
-    (hSpace : PolyBounded (fun y => (encPair encUnary encSparseSystem y).length) cPoly.space) :
-    PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length)
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat)
+    (hSpace : PolyBounded (fun y => (encProd encUnary encSparseSystem y).length) cPoly.space) :
+    PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length)
       (fastPathCertificate k hNOf hBOf cPoly).space :=
   polyBounded_withInputPost_space _ _ (polyBounded_comp_space _ _
     (polyBounded_compiledRowCertificate_space k cPoly hSpace)
@@ -867,9 +863,9 @@ private theorem nonFastFallback_agrees {k N₀ : ℕ} (x : P × CNF ℕ)
 noncomputable def sparseCNFDeclaredCertificate (k N₀ : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) (hBOf : ComputableInPolyTime BOf encP encUnary)
     {polyCounter : ℕ × List (List (List ℕ)) → ℕ}
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat) :
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat) :
     NativeCertificate (sparseCNFDeclaredCounter NOf BOf k N₀ polyCounter)
-      (encPair encP encCNF) encNat :=
+      (encProd encP encCNF) encNat :=
   guardedTargetOfPolyTime (computableInPolyTime_entersSparseFastPath k N₀ hNOf hBOf)
     (fastPathCertificate k hNOf hBOf cPoly) (nonFastFallbackCertificate k N₀ hNOf)
     fastPath_agrees nonFastFallback_agrees
@@ -878,9 +874,9 @@ noncomputable def sparseCNFDeclaredCertificate (k N₀ : ℕ)
 theorem polyBounded_sparseCNFDeclaredCertificate_space (k N₀ : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) (hBOf : ComputableInPolyTime BOf encP encUnary)
     {polyCounter : ℕ × List (List (List ℕ)) → ℕ}
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat)
-    (hSpace : PolyBounded (fun y => (encPair encUnary encSparseSystem y).length) cPoly.space) :
-    PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length)
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat)
+    (hSpace : PolyBounded (fun y => (encProd encUnary encSparseSystem y).length) cPoly.space) :
+    PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length)
       (sparseCNFDeclaredCertificate k N₀ hNOf hBOf cPoly).space := by
   unfold sparseCNFDeclaredCertificate
   exact polyBounded_branch_space _ _ _
@@ -891,7 +887,7 @@ theorem polyBounded_sparseCNFDeclaredCertificate_space (k N₀ : ℕ)
 
 private theorem exists_compiledRowCertificate_bounds (k N₀ : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary)
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat) :
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat) :
     ∃ pCandOver polySys : ℕ → ℕ,
       Cslib.PolynomiallyBounded pCandOver ∧ Cslib.PolynomiallyBounded polySys ∧
       ∀ R, ValidPolyTimeBound encP NOf BOf k N₀ cPoly polySys R → ∀ x : P × CNF ℕ,
@@ -900,7 +896,7 @@ private theorem exists_compiledRowCertificate_bounds (k N₀ : ℕ)
           (∀ r ∈ rows, r.length = x.2.length ∧
             r.count true ≤ initialRowWeightBound (BOf x.1) x.2.length) →
           (compiledRowCertificate k cPoly).time ((NOf x.1, x.2), rows) ≤
-            pCandOver (encPair encP encCNF x).length + R x := by
+            pCandOver (encProd encP encCNF x).length + R x := by
   obtain ⟨pRowG, hpRowG, hmRowG, hRowG⟩ := exists_mono_poly
     (NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_rowLenGuard).1
   obtain ⟨pToSys, hpToSys, hmToSys, hToSys⟩ := exists_mono_poly
@@ -920,14 +916,14 @@ private theorem exists_compiledRowCertificate_bounds (k N₀ : ℕ)
   refine ⟨pCandOver, polySys,
     ((hpRowG.comp hcandInBound_poly).add (hpToSys.comp hcandInBound_poly)).add hcandInBound_poly,
     hpSysLen.comp hcandInBound_poly, fun R hR x hfast rows hrlen hrprops => ?_⟩
-  set L := (encPair encP encCNF x).length
+  set L := (encProd encP encCNF x).length
   obtain ⟨hw, hsub⟩ :=
     validDeclaredInput_eq_true_iff.mp (entersSparseFastPath_eq_true_iff.mp hfast).1
   have hN_le : NOf x.1 ≤ pNLen L := by
     simpa only [encUnary_apply, List.length_replicate] using hNLen x
   have hψ_le : (encCNF x.2).length ≤ L := by enc_len [L]
   have hm_le : x.2.length ≤ L :=
-    (SizedListEncoding.length_le (encL := encList _) (encList (encPair encNat encBool)) x.2).trans
+    (SizedListEncoding.length_le (encL := encList _) (encList (encProd encNat encBool)) x.2).trans
       hψ_le
   have hr_enc : (encList encBits rows).length ≤ (7 * pNLen L) * (2 * L + 1) :=
     (length_encList_le encBits rows (b := L) fun r hr => by
@@ -953,13 +949,13 @@ private theorem exists_compiledRowCertificate_bounds (k N₀ : ℕ)
 theorem exists_sparseCNFDeclaredCertificate_bounds (k N₀ : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) (hBOf : ComputableInPolyTime BOf encP encUnary)
     {polyCounter : ℕ × List (List (List ℕ)) → ℕ}
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat)
-    (hSpace : PolyBounded (fun y => (encPair encUnary encSparseSystem y).length) cPoly.space) :
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat)
+    (hSpace : PolyBounded (fun y => (encProd encUnary encSparseSystem y).length) cPoly.space) :
     ∃ poly qInit polySys : ℕ → ℕ,
       Cslib.PolynomiallyBounded poly ∧ Cslib.PolynomiallyBounded qInit ∧
       Cslib.PolynomiallyBounded polySys ∧
       (∀ x, (sparseCNFDeclaredCertificate k N₀ hNOf hBOf cPoly).space x ≤
-        poly (encPair encP encCNF x).length) ∧
+        poly (encProd encP encCNF x).length) ∧
       ∀ R, ValidPolyTimeBound encP NOf BOf k N₀ cPoly polySys R → ∀ x,
         (sparseCNFDeclaredCertificate k N₀ hNOf hBOf cPoly).time x ≤
           2 * (sparseCNFTimeBound encP NOf BOf k N₀ poly qInit R x + 1) := by
@@ -979,7 +975,8 @@ theorem exists_sparseCNFDeclaredCertificate_bounds (k N₀ : ℕ)
     (initRowsCertificate (encP := encP) hBOf) (computableInPolyTime_assembleGreedyInput hNOf hBOf)
     (polyBounded_initRowsCertificate_space (encP := encP) hBOf)
   have hGreedyInSpace := polyBounded_fastPathGreedyInCert_space hNOf hBOf
-  have hGreedyInLen := polyBounded_output_of_space (fastPathGreedyInCert hNOf hBOf) hGreedyInSpace
+  have hGreedyInLen := NativeCertificate.polyBounded_length_of_space
+    (c := fastPathGreedyInCert hNOf hBOf) hGreedyInSpace
   have hCandSpace := polyBounded_compiledRowCertificate_space k cPoly hSpace
   let hG := computableInO_greedy (compiledRowCertificate k cPoly) hCandSpace
     (greedyMaxCellTime k cPoly) (fun a _ hi _ hj => le_greedyMaxCellTime k cPoly a hi hj)
@@ -997,9 +994,7 @@ theorem exists_sparseCNFDeclaredCertificate_bounds (k N₀ : ℕ)
       (polyBounded_fastPathFinalCandCert_space k hNOf hBOf cPoly hSpace))
   let poly (L : ℕ) : ℕ :=
     pSp L + pGuard L + pFall L + pMB L + pAsmG L + pGC L + pAsmF L + pCap L + pCandOver L
-  have hpoly : Cslib.PolynomiallyBounded poly :=
-    (((((((hpSp.add hpGuard).add hpFall).add hpMB).add hpAsmG).add hpGC).add hpAsmF).add
-      hpCap).add hpCandOver
+  have hpoly : Cslib.PolynomiallyBounded poly := by growth_poly
   refine ⟨poly, qInit, polySys, hpoly, hqInit, hpolySys,
     fun x => (hSp x).trans (by dsimp only [poly]; omega), fun R hR x => ?_⟩
   have hg := hGuard x
@@ -1023,14 +1018,14 @@ theorem exists_sparseCNFDeclaredCertificate_bounds (k N₀ : ℕ)
       Nat.mul_le_mul (Nat.mul_le_mul_right _ (by decide))
         (Nat.pow_le_pow_right (Nat.succ_pos _) (by decide))
     have hmax_cell : greedyMaxCellTime k cPoly gIn ≤
-        pCandOver (encPair encP encCNF x).length + R x := by
+        pCandOver (encProd encP encCNF x).length + R x := by
       refine listMax_le fun i hi => listMax_le fun _ _ => ?_
       have hi' : i ≤ 3 * NOf x.1 := by
         have := List.mem_range.mp hi; dsimp only [gIn, assembleGreedyInput] at this; omega
       dsimp only [greedyCellTime, gIn, assembleGreedyInput]
       refine hCandT R hR x hfast _ (by
         rw [List.length_append, List.length_singleton, length_greedyParityRowsAt]
-        exact (Nat.add_le_add (Nat.add_le_add hinit_len hi') (le_refl 1)).trans (by omega)) ?_
+        omega) ?_
       intro r hr; rcases List.mem_append.mp hr with hprev | hcand
       · exact (mem_greedyParityRowsAt _ hprev).elim (fun h0 => hinit_rows r h0) fun ⟨hrl, hrw⟩ =>
           ⟨hrl, hrw.trans hP_le⟩
@@ -1038,17 +1033,17 @@ theorem exists_sparseCNFDeclaredCertificate_bounds (k N₀ : ℕ)
         exact ⟨length_materializeTestRow _ _,
           (count_true_materializeTestRow_decodeTestTuple_le _ _ _).trans hP_le⟩
     have hfinal_cand_t : (compiledRowCertificate k cPoly).time ((NOf x.1, x.2), finalRows) ≤
-        pCandOver (encPair encP encCNF x).length + R x :=
+        pCandOver (encProd encP encCNF x).length + R x :=
       hCandT R hR x hfast finalRows
         (by
           dsimp only [finalRows]; rw [length_greedyParityRows]
-          exact (Nat.add_le_add_right hinit_len _).trans (by omega))
+          omega)
         fun r hr => (mem_greedyParityRowsAt _ hr).elim (fun h0 => hinit_rows r h0)
           fun ⟨hrl, hrw⟩ => ⟨hrl, hrw.trans hP_le⟩
     let K := (3 * NOf x.1 + 1) *
       (candidateTupleCount x.2.length (greedyRowListLength (BOf x.1) x.2.length) + 1)
     have hgreedy_t : (greedyBoundedCertificate k cPoly).time gIn ≤
-        K * (poly (encPair encP encCNF x).length + R x) := by
+        K * (poly (encProd encP encCNF x).length + R x) := by
       have heq : (greedyBoundedCertificate k cPoly).time gIn =
           K * (hG.choose (encGreedyInput encCandCtx gIn).length +
             greedyMaxCellTime k cPoly gIn) := by
@@ -1056,11 +1051,11 @@ theorem exists_sparseCNFDeclaredCertificate_bounds (k N₀ : ℕ)
       rw [heq]; refine Nat.mul_le_mul_left K ((Nat.add_le_add (hGC x) hmax_cell).trans ?_)
       dsimp only [poly]; omega
     have hfinal_absorb : (compiledRowCertificate k cPoly).time ((NOf x.1, x.2), finalRows) ≤
-        K * (poly (encPair encP encCNF x).length + R x) :=
+        K * (poly (encProd encP encCNF x).length + R x) :=
       (hfinal_cand_t.trans (by dsimp only [poly]; omega)).trans
         (Nat.le_mul_of_pos_left _ (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)))
     have ht1 : (initRowsCertificate (encP := encP) hBOf).time x ≤
-        pMB (encPair encP encCNF x).length +
+        pMB (encProd encP encCNF x).length +
           2 ^ qInit (BOf x.1 + Nat.log 2 (x.2.length + 2)) := Nat.add_le_add_right (hMB x) _
     have ht2 := (hAsmG x).trans (Nat.add_le_add_right ht1 _)
     have ht3 := (NativeCertificate.comp_time _ _ x).le.trans (Nat.add_le_add ht2 hgreedy_t)
@@ -1072,21 +1067,21 @@ theorem exists_sparseCNFDeclaredCertificate_bounds (k N₀ : ℕ)
     generalize 2 ^ qInit (BOf x.1 + Nat.log 2 (x.2.length + 2)) = E_init
     generalize (3 * NOf x.1 + 1) *
       (candidateTupleCount x.2.length (greedyRowListLength (BOf x.1) x.2.length) + 1) *
-      (poly (encPair encP encCNF x).length + R x) = T_prod
+      (poly (encProd encP encCNF x).length + R x) = T_prod
     dsimp only [poly]; omega
 
 /-- **Split `ComputableInO` time and polynomial-workspace bound for `sparseCNFDeclaredCounter`.** -/
 theorem computableInO_sparseCNFDeclaredCounter (k N₀ : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) (hBOf : ComputableInPolyTime BOf encP encUnary)
     {polyCounter : ℕ × List (List (List ℕ)) → ℕ}
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat)
-    (hSpace : PolyBounded (fun y => (encPair encUnary encSparseSystem y).length) cPoly.space) :
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat)
+    (hSpace : PolyBounded (fun y => (encProd encUnary encSparseSystem y).length) cPoly.space) :
     ∃ poly qInit polySys : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
       Cslib.PolynomiallyBounded qInit ∧ Cslib.PolynomiallyBounded polySys ∧
       ∀ R, ValidPolyTimeBound encP NOf BOf k N₀ cPoly polySys R →
         ComputableInO (sparseCNFDeclaredCounter NOf BOf k N₀ polyCounter)
-          (encPair encP encCNF) encNat (sparseCNFTimeBound encP NOf BOf k N₀ poly qInit R)
-          (fun x => poly (encPair encP encCNF x).length) := by
+          (encProd encP encCNF) encNat (sparseCNFTimeBound encP NOf BOf k N₀ poly qInit R)
+          (fun x => poly (encProd encP encCNF x).length) := by
   obtain ⟨poly, qInit, polySys, hpoly, hqInit, hpolySys, hS, hT⟩ :=
     exists_sparseCNFDeclaredCertificate_bounds k N₀ hNOf hBOf cPoly hSpace
   exact ⟨poly, qInit, polySys, hpoly, hqInit, hpolySys, fun R hR =>
@@ -1099,7 +1094,7 @@ private def shiftAmount (NOf : P → ℕ) (x : P × CNF ℕ) : ℕ := NOf x.1 - 
 
 private theorem computableInPolyTime_shiftAmount
     (hNOf : ComputableInPolyTime NOf encP encUnary) :
-    ComputableInPolyTime (shiftAmount NOf) (encPair encP encCNF) encNat := by
+    ComputableInPolyTime (shiftAmount NOf) (encProd encP encCNF) encNat := by
   have hN := ComputableInPolyTime.unary_to_binary.comp'
     (hNOf.comp' (ComputableInPolyTime.fst encP encCNF))
   have hnv := ComputableInPolyTime.unary_to_binary.comp'
@@ -1111,8 +1106,8 @@ private theorem computableInPolyTime_shiftAmount
 `ComputableInPolyTime.binary_shiftRight` on `NOf x.1 - x.2.distinctVars.length`. -/
 noncomputable def normalizeDeclaredLeafCertificate
     (hNOf : ComputableInPolyTime NOf encP encUnary) {h : P × CNF ℕ → ℕ}
-    (cLeaf : NativeCertificate h (encPair encP encCNF) encNat) :
-    NativeCertificate (normalizeDeclaredLeaf NOf h) (encPair encP encCNF) encNat :=
+    (cLeaf : NativeCertificate h (encProd encP encCNF) encNat) :
+    NativeCertificate (normalizeDeclaredLeaf NOf h) (encProd encP encCNF) encNat :=
   ((NativeCertificate.ofPolyTime ComputableInPolyTime.binary_shiftRight).comp
     (cLeaf.prod (NativeCertificate.ofPolyTime (computableInPolyTime_shiftAmount hNOf)))).congr
     fun _ => rfl
@@ -1120,9 +1115,9 @@ noncomputable def normalizeDeclaredLeafCertificate
 /-- Polynomial workspace preservation for `normalizeDeclaredLeafCertificate`. -/
 theorem polyBounded_normalizeDeclaredLeafCertificate_space
     (hNOf : ComputableInPolyTime NOf encP encUnary) {h : P × CNF ℕ → ℕ}
-    (cLeaf : NativeCertificate h (encPair encP encCNF) encNat)
-    (hSpace : PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length) cLeaf.space) :
-    PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length)
+    (cLeaf : NativeCertificate h (encProd encP encCNF) encNat)
+    (hSpace : PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length) cLeaf.space) :
+    PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length)
       (normalizeDeclaredLeafCertificate hNOf cLeaf).space := by
   unfold normalizeDeclaredLeafCertificate
   have hSh := NativeCertificate.ofPolyTime_isPolynomial (computableInPolyTime_shiftAmount hNOf)
@@ -1133,19 +1128,18 @@ theorem polyBounded_normalizeDeclaredLeafCertificate_space
 `normalizeDeclaredLeafCertificate`. -/
 theorem exists_normalizeDeclaredLeafCertificate_bounds
     (hNOf : ComputableInPolyTime NOf encP encUnary) {h : P × CNF ℕ → ℕ}
-    (cLeaf : NativeCertificate h (encPair encP encCNF) encNat)
-    (hSpace : PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length) cLeaf.space) :
+    (cLeaf : NativeCertificate h (encProd encP encCNF) encNat)
+    (hSpace : PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length) cLeaf.space) :
     ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
       (∀ x, (normalizeDeclaredLeafCertificate hNOf cLeaf).space x ≤
-        poly (encPair encP encCNF x).length) ∧
+        poly (encProd encP encCNF x).length) ∧
       (∀ x, (normalizeDeclaredLeafCertificate hNOf cLeaf).time x ≤
-        cLeaf.time x + poly (encPair encP encCNF x).length) := by
+        cLeaf.time x + poly (encProd encP encCNF x).length) := by
   have hNormSpace := polyBounded_normalizeDeclaredLeafCertificate_space hNOf cLeaf hSpace
-  have hPairLen : PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length)
-      (fun x => (encPair encNat encNat (h x, shiftAmount NOf x)).length) :=
-    ((((PolyBounded.const 2).mul (polyBounded_output_of_space cLeaf hSpace)).add
-      (computableInPolyTime_shiftAmount hNOf).polyBounded_length).add (.const 2)).mono fun x => by
-      enc_len
+  have hPairLen : PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length)
+      (fun x => (encProd encNat encNat (h x, shiftAmount NOf x)).length) := by
+    growth_poly [NativeCertificate.polyBounded_length_of_space (c := cLeaf) hSpace,
+      computableInPolyTime_shiftAmount hNOf]
   have hShT := (NativeCertificate.ofPolyTime_isPolynomial (computableInPolyTime_shiftAmount hNOf)).1
   have hSrT := (NativeCertificate.ofPolyTime_isPolynomial
     ComputableInPolyTime.binary_shiftRight).1.comp hPairLen
@@ -1160,12 +1154,12 @@ theorem exists_normalizeDeclaredLeafCertificate_bounds
 /-- Split `ComputableInO` time and polynomial-workspace bound for `normalizeDeclaredLeaf`. -/
 theorem computableInO_normalizeDeclaredLeaf
     (hNOf : ComputableInPolyTime NOf encP encUnary) {h : P × CNF ℕ → ℕ}
-    (cLeaf : NativeCertificate h (encPair encP encCNF) encNat)
-    (hSpace : PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length) cLeaf.space) :
+    (cLeaf : NativeCertificate h (encProd encP encCNF) encNat)
+    (hSpace : PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length) cLeaf.space) :
     ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
-      ComputableInO (normalizeDeclaredLeaf NOf h) (encPair encP encCNF) encNat
-        (fun x => cLeaf.time x + poly (encPair encP encCNF x).length)
-        (fun x => poly (encPair encP encCNF x).length) := by
+      ComputableInO (normalizeDeclaredLeaf NOf h) (encProd encP encCNF) encNat
+        (fun x => cLeaf.time x + poly (encProd encP encCNF x).length)
+        (fun x => poly (encProd encP encCNF x).length) := by
   obtain ⟨poly, hpoly, hS, hT⟩ := exists_normalizeDeclaredLeafCertificate_bounds hNOf cLeaf hSpace
   exact ⟨poly, hpoly, (normalizeDeclaredLeafCertificate hNOf cLeaf).computes.mono_le hT hS⟩
 
@@ -1173,9 +1167,9 @@ theorem computableInO_normalizeDeclaredLeaf
 noncomputable def sparseCNFLeafCertificate (k N₀ : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) (hBOf : ComputableInPolyTime BOf encP encUnary)
     {polyCounter : ℕ × List (List (List ℕ)) → ℕ}
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat) :
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat) :
     NativeCertificate (sparseCNFLeafCounter NOf BOf k N₀ polyCounter)
-      (encPair encP encCNF) encNat :=
+      (encProd encP encCNF) encNat :=
   (normalizeDeclaredLeafCertificate hNOf
     (sparseCNFDeclaredCertificate k N₀ hNOf hBOf cPoly)).congr fun _ => rfl
 
@@ -1183,9 +1177,9 @@ noncomputable def sparseCNFLeafCertificate (k N₀ : ℕ)
 theorem polyBounded_sparseCNFLeafCertificate_space (k N₀ : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) (hBOf : ComputableInPolyTime BOf encP encUnary)
     {polyCounter : ℕ × List (List (List ℕ)) → ℕ}
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat)
-    (hSpace : PolyBounded (fun y => (encPair encUnary encSparseSystem y).length) cPoly.space) :
-    PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length)
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat)
+    (hSpace : PolyBounded (fun y => (encProd encUnary encSparseSystem y).length) cPoly.space) :
+    PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length)
       (sparseCNFLeafCertificate k N₀ hNOf hBOf cPoly).space := by
   unfold sparseCNFLeafCertificate
   exact polyBounded_normalizeDeclaredLeafCertificate_space hNOf _
@@ -1195,12 +1189,12 @@ theorem polyBounded_sparseCNFLeafCertificate_space (k N₀ : ℕ)
 theorem exists_sparseCNFLeafCertificate_bounds (k N₀ : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) (hBOf : ComputableInPolyTime BOf encP encUnary)
     {polyCounter : ℕ × List (List (List ℕ)) → ℕ}
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat)
-    (hSpace : PolyBounded (fun y => (encPair encUnary encSparseSystem y).length) cPoly.space) :
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat)
+    (hSpace : PolyBounded (fun y => (encProd encUnary encSparseSystem y).length) cPoly.space) :
     ∃ poly qInit polySys : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
       Cslib.PolynomiallyBounded qInit ∧ Cslib.PolynomiallyBounded polySys ∧
       (∀ x, (sparseCNFLeafCertificate k N₀ hNOf hBOf cPoly).space x ≤
-        poly (encPair encP encCNF x).length) ∧
+        poly (encProd encP encCNF x).length) ∧
       ∀ R, ValidPolyTimeBound encP NOf BOf k N₀ cPoly polySys R → ∀ x,
         (sparseCNFLeafCertificate k N₀ hNOf hBOf cPoly).time x ≤
           2 * (sparseCNFTimeBound encP NOf BOf k N₀ poly qInit R x + 1) := by
@@ -1215,7 +1209,7 @@ theorem exists_sparseCNFLeafCertificate_bounds (k N₀ : ℕ)
     fun R hR x => ?_⟩
   have h1 : (sparseCNFLeafCertificate k N₀ hNOf hBOf cPoly).time x ≤
       (sparseCNFDeclaredCertificate k N₀ hNOf hBOf cPoly).time x +
-        pNorm (encPair encP encCNF x).length := by
+        pNorm (encProd encP encCNF x).length := by
     unfold sparseCNFLeafCertificate; exact hNormT x
   have h2 := hDeclT R hR x
   unfold sparseCNFTimeBound at h2 ⊢; dsimp only at h2 ⊢
@@ -1224,22 +1218,22 @@ theorem exists_sparseCNFLeafCertificate_bounds (k N₀ : ℕ)
   · simp only [hfast, ↓reduceIte] at h2 ⊢
     have hmul := Nat.mul_le_mul_left ((3 * NOf x.1 + 1) *
       (candidateTupleCount x.2.length (greedyRowListLength (BOf x.1) x.2.length) + 1))
-      (show pDecl (encPair encP encCNF x).length + R x ≤
-        poly (encPair encP encCNF x).length + R x by dsimp only [poly]; omega)
+      (show pDecl (encProd encP encCNF x).length + R x ≤
+        poly (encProd encP encCNF x).length + R x by dsimp only [poly]; omega)
     dsimp only [poly] at hmul ⊢; omega
 
 /-- **Split `ComputableInO` time and polynomial-workspace bound for `sparseCNFLeafCounter`.** -/
 theorem computableInO_sparseCNFLeafCounter (k N₀ : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) (hBOf : ComputableInPolyTime BOf encP encUnary)
     {polyCounter : ℕ × List (List (List ℕ)) → ℕ}
-    (cPoly : NativeCertificate polyCounter (encPair encUnary encSparseSystem) encNat)
-    (hSpace : PolyBounded (fun y => (encPair encUnary encSparseSystem y).length) cPoly.space) :
+    (cPoly : NativeCertificate polyCounter (encProd encUnary encSparseSystem) encNat)
+    (hSpace : PolyBounded (fun y => (encProd encUnary encSparseSystem y).length) cPoly.space) :
     ∃ poly qInit polySys : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
       Cslib.PolynomiallyBounded qInit ∧ Cslib.PolynomiallyBounded polySys ∧
       ∀ R, ValidPolyTimeBound encP NOf BOf k N₀ cPoly polySys R →
         ComputableInO (sparseCNFLeafCounter NOf BOf k N₀ polyCounter)
-          (encPair encP encCNF) encNat (sparseCNFTimeBound encP NOf BOf k N₀ poly qInit R)
-          (fun x => poly (encPair encP encCNF x).length) := by
+          (encProd encP encCNF) encNat (sparseCNFTimeBound encP NOf BOf k N₀ poly qInit R)
+          (fun x => poly (encProd encP encCNF x).length) := by
   obtain ⟨poly, qInit, polySys, hpoly, hqInit, hpolySys, hS, hT⟩ :=
     exists_sparseCNFLeafCertificate_bounds k N₀ hNOf hBOf cPoly hSpace
   exact ⟨poly, qInit, polySys, hpoly, hqInit, hpolySys, fun R hR =>

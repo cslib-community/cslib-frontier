@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Communication.Randomized
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Unbounded-error communication
@@ -80,11 +82,9 @@ theorem errorProb_eq_card (P : PrivateCoin a b X Y Z) (R : X → Y → Z → Pro
     P.errorProb R x y =
       (#{r : BitString a × BitString b | ¬R x y (P.run (x, r.1) (y, r.2))} : ℝ) /
         (2 ^ a * 2 ^ b) := by
-  rw [errorProb, PMF.toOuterMeasure_apply_toReal]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_prod, BitString.card, Set.mem_ofPred_eq]
-  rw [Finset.card_filter, Nat.cast_sum, Finset.sum_div]
-  refine Finset.sum_congr rfl fun r _ => ?_
-  split_ifs <;> simp [ENNReal.toReal_inv]
+  simp only [errorProb, PMF.toOuterMeasure_apply_toReal, PMF.uniformOfFintype_apply_toReal,
+    Fintype.card_prod, BitString.card, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
+    Set.mem_ofPred_eq, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
 
 /-- A private-coin protocol solves `R` on `A × B` with *unbounded error* when on every pair of
 inputs from `A × B` its output is related to them with probability more than `1 / 2`, that is, its
@@ -98,11 +98,11 @@ private-coin protocol solving it with unbounded error, with any numbers of rando
 if there is none [Paturi and Simon][PaturiSimon1986]. -/
 noncomputable def uppComplexity (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) : ℕ∞ :=
   ⨅ (a : ℕ) (b : ℕ) (P : {P : PrivateCoin a b X Y Z // P.SolvesUnbounded R A B}),
-    (P.1.depth : ℕ∞)
+    (P.val.depth : ℕ∞)
 
 /-- The unbounded-error communication complexity of computing `f`: `uppComplexity` of the
 relation `f x y = z` on all inputs. -/
-noncomputable def uppComplexityFun (f : X → Y → Z) : ℕ∞ :=
+@[expose] noncomputable def uppComplexityFun (f : X → Y → Z) : ℕ∞ :=
   uppComplexity (fun x y z => f x y = z) Set.univ Set.univ
 
 variable {P : PrivateCoin a b X Y Z} {R : X → Y → Z → Prop} {A A' : Set X} {B B' : Set Y}
@@ -133,37 +133,31 @@ theorem SolvesUnbounded.exists_solves (h : P.SolvesUnbounded R A B) :
   have hN : (0 : ℝ) < 2 ^ a * 2 ^ b := by positivity
   rw [div_lt_iff₀ hN] at hlt
   -- `k < 2 ^ a * 2 ^ b / 2` forces `2 k + 1 ≤ 2 ^ a * 2 ^ b`.
-  have hk : 2 * k + 1 ≤ 2 ^ a * 2 ^ b := by
-    have : (2 * k : ℝ) < 2 ^ a * 2 ^ b := by linarith
-    have : 2 * k < 2 ^ a * 2 ^ b := by exact_mod_cast this
-    omega
-  have hk' : (2 * k + 1 : ℝ) ≤ 2 ^ a * 2 ^ b := by exact_mod_cast hk
+  have hk : 2 * k < 2 ^ a * 2 ^ b := by exact_mod_cast (by linarith : (2 * k : ℝ) < 2 ^ a * 2 ^ b)
   rw [div_le_iff₀ hN]
   field_simp
-  linarith
+  cast_linarith
 
 theorem uppComplexity_le_depth (h : P.SolvesUnbounded R A B) : uppComplexity R A B ≤ P.depth :=
-  (iInf_le _ a).trans <| (iInf_le _ b).trans <|
-    iInf_le (fun P : {P : PrivateCoin a b X Y Z // P.SolvesUnbounded R A B} => (P.1.depth : ℕ∞))
-      ⟨P, h⟩
+  ENat.iInf₂_subtype_natCast_le h
 
 theorem le_uppComplexity_iff {k : ℕ∞} :
     k ≤ uppComplexity R A B ↔
-      ∀ a b (P : PrivateCoin a b X Y Z), P.SolvesUnbounded R A B → k ≤ P.depth := by
-  simp only [uppComplexity, le_iInf_iff, Subtype.forall]
+      ∀ a b (P : PrivateCoin a b X Y Z), P.SolvesUnbounded R A B → k ≤ P.depth :=
+  ENat.le_iInf₂_subtype_natCast_iff
 
 theorem uppComplexity_le_iff {k : ℕ} :
     uppComplexity R A B ≤ k ↔
-      ∃ a b, ∃ P : PrivateCoin a b X Y Z, P.SolvesUnbounded R A B ∧ P.depth ≤ k := by
-  simp only [uppComplexity, ENat.iInf_le_natCast_iff, Nat.cast_le, Subtype.exists, exists_prop]
+      ∃ a b, ∃ P : PrivateCoin a b X Y Z, P.SolvesUnbounded R A B ∧ P.depth ≤ k :=
+  ENat.iInf₂_subtype_natCast_le_natCast_iff
 
 /-- **Unbounded error is the limit of bounded error**: the unbounded-error complexity is the
 infimum of the private-coin complexities with error `ε` over all `ε < 1 / 2`
 [Sherstov and Wu, eq. (2.8)][SherstovWu2019]. -/
 theorem uppComplexity_eq_iInf :
     uppComplexity R A B = ⨅ (ε : ℝ) (_ : ε < 1 / 2), ecomplexity ε R A B := by
-  refine le_antisymm (le_iInf₂ fun ε hε => le_ecomplexity_iff.mpr fun a b P hP =>
-    uppComplexity_le_depth (hP.solvesUnbounded hε)) ?_
+  refine le_antisymm (le_iInf₂ fun ε hε =>
+    ENat.iInf₂_subtype_natCast_mono fun _ _ _ hP => hP.solvesUnbounded hε) ?_
   refine le_uppComplexity_iff.mpr fun a b P hP => ?_
   obtain ⟨ε, hε, h⟩ := hP.exists_solves
   exact (iInf₂_le ε hε).trans (ecomplexity_le_depth h)
@@ -182,7 +176,7 @@ theorem uppComplexity_le_protocol : uppComplexity R A B ≤ Protocol.ecomplexity
 /-- Solving a relation with unbounded error on larger sets is harder. -/
 theorem uppComplexity_mono (hA : A' ⊆ A) (hB : B' ⊆ B) :
     uppComplexity R A' B' ≤ uppComplexity R A B :=
-  le_uppComplexity_iff.mpr fun _ _ _ hP => uppComplexity_le_depth (hP.mono hA hB)
+  ENat.iInf₂_subtype_natCast_mono fun _ _ _ hP => hP.mono hA hB
 
 variable {f : X → Y → Z}
 

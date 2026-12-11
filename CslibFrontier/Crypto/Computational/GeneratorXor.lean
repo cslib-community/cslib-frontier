@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 public import CslibFrontier.Probability.BitString.List
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Crypto.Computational.Basic
@@ -16,10 +15,7 @@ public import CslibFrontier.Crypto.Computational.Nonuniform.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Uniform
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Tactic.PolyTime.Init
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # XOR combination of independently seeded generators
@@ -77,15 +73,11 @@ theorem isPolyTime_generate {α : Type} {input : α ↪ List Bool}
     (hseedBits : ComputableInPolyTime seedBits input encUnary)
     (houtputBits : ComputableInPolyTime outputBits input encUnary)
     (hgenerator : ComputableInPolyTime (fun pair => generator pair.1.1 pair.1.2 pair.2)
-      (encPair (encPair input encUnary) encBits) encBits)
+      (encProd (encProd input encUnary) encBits) encBits)
     (hseed : ComputableInPolyTime seed input encBits) :
     ComputableInPolyTime (fun a =>
       generate (count a) (seedBits a) (outputBits a) (generator a) (seed a)) input encBits := by
-  have h1 := ComputableInPolyTime.fst input encUnary
-  exact .bitsXorWithInput houtputBits
-    (.mapWithInput (ComputableInPolyTime.range.comp hcount)
-      (hgenerator.comp (ComputableInPolyTime.id'.prod (.bitsRowWithInput (hseedBits.comp h1)
-        (.snd _ _) (hseed.comp h1)))))
+  realize_ppt [generate]
 
 attribute [program_certificate] isPolyTime_generate
 
@@ -98,11 +90,11 @@ theorem generate_eq_sum (count seedBits outputBits : ℕ) (generator : ℕ → L
           (generator i.val (List.ofFn (block (ofList (count * seedBits) seed) i)))) := by
   have hrows : (List.range count).map (fun i => generator i (listRow seedBits i seed)) =
       List.ofFn (fun i : Fin count =>
-        generator i.val (List.ofFn (block (ofList (count * seedBits) seed) i))) := by
-    apply List.ext_getElem (by simp)
-    intro i hi hi'
-    simpa only [List.getElem_map, List.getElem_range, List.getElem_ofFn] using
-      congrArg (generator i) (listRow_eq_ofFn seedBits ⟨i, by simpa using hi'⟩ seed)
+        generator i.val (List.ofFn (block (ofList (count * seedBits) seed) i))) :=
+    List.ext_getElem (by simp)
+      fun i _ hi' => by
+        simpa only [List.getElem_map, List.getElem_range, List.getElem_ofFn] using
+          congrArg (generator i) (listRow_eq_ofFn seedBits ⟨i, by simpa using hi'⟩ seed)
   rw [generate, hrows, listXor_eq_ofFn_sum]
 
 /-- Uniform seed blocks are independent; the combiner's law is a sum over their finite tuple. -/
@@ -127,18 +119,15 @@ theorem real_distribution (count seedBits outputBits : ℕ) (generator : ℕ →
       (uniformList (count * seedBits)).map (generate count seedBits outputBits generator) := by
   simp_rw [generate_distribution]
   simp only [pmf_norm, uniformList]
-  let evaluate := fun seeds : Fin count → BitString seedBits =>
-    List.ofFn (∑ j : Fin count, ofList outputBits (generator j.val (List.ofFn (seeds j))))
-  have h := congrArg (PMF.map evaluate)
+  have h := congrArg (PMF.map fun seeds : Fin count → BitString seedBits =>
+      List.ofFn (∑ j : Fin count, ofList outputBits (generator j.val (List.ofFn (seeds j)))))
     (PMF.uniformOfFintype_update (γ := BitString seedBits) i)
   simp only [pmf_norm] at h
   refine Eq.trans ?_ h
   congr 1 with fresh : 1
   congr 1 with seeds : 1
-  apply congrArg List.ofFn
-  apply Finset.sum_congr rfl
-  intro j _
-  rcases eq_or_ne j i with rfl | hji <;> simp [Fin.val_inj, *]
+  exact congrArg List.ofFn (Finset.sum_congr rfl fun j _ => by
+    rcases eq_or_ne j i with rfl | hji <;> simp [Fin.val_inj, *])
 
 /-- One uniform candidate masks the complete XOR, for every fixed choice of the other outputs. -/
 theorem ideal_distribution (count seedBits outputBits : ℕ) (generator : ℕ → List Bool → List Bool)
@@ -149,8 +138,7 @@ theorem ideal_distribution (count seedBits outputBits : ℕ) (generator : ℕ �
         (fun j seed => if j = i.val then challenge else generator j seed))) =
       uniformList outputBits := by
   simp_rw [generate_distribution]
-  simp only [pmf_norm, uniformList]
-  simp only [PMF.map]
+  simp only [pmf_norm, uniformList, PMF.map]
   rw [PMF.bind_comm]
   calc
     _ = (PMF.uniformOfFintype (Fin count → BitString seedBits)).bind
@@ -161,10 +149,8 @@ theorem ideal_distribution (count seedBits outputBits : ℕ) (generator : ℕ �
       simp only [PMF.map_comp, Function.comp_def] at h
       refine Eq.trans ?_ h
       congr 1 with challenge : 1
-      apply congrArg (PMF.pure ∘ List.ofFn)
-      apply Finset.sum_congr rfl
-      intro j _
-      rcases eq_or_ne j i with rfl | hji <;> simp [Fin.val_inj, *]
+      exact congrArg (PMF.pure ∘ List.ofFn) (Finset.sum_congr rfl fun j _ => by
+        rcases eq_or_ne j i with rfl | hji <;> simp [Fin.val_inj, *])
     _ = _ := PMF.bind_const _ _
 
 /-- Simulate every other candidate and insert the supplied challenge at the chosen index. -/
@@ -185,26 +171,14 @@ theorem isPPTOn_test {α : Type} {input : α ↪ List Bool}
     (houtputBits : ComputableInPolyTime outputBits input encUnary)
     (hindex : ComputableInPolyTime index input encUnary)
     (hgenerator : ComputableInPolyTime (fun pair => generator pair.1.1 pair.1.2 pair.2)
-      (encPair (encPair input encUnary) encBits) encBits)
-    (hadversary : IsPPTOn (encPair input encBits) encBool
+      (encProd (encProd input encUnary) encBits) encBits)
+    (hadversary : IsPPTOn (encProd input encBits) encBool
       (fun pair => adversary pair.1 pair.2))
     (hchallenge : ComputableInPolyTime challenge input encBits) :
     IsPPTOn input encBool (fun a =>
       test (count a) (seedBits a) (outputBits a) (generator a) (index a)
         (adversary a) (challenge a)) := by
-  have h1 := ComputableInPolyTime.fst input encBits
-  have hp1 := ComputableInPolyTime.fst (encPair (encPair input encBits) encUnary) encBits
-  have ha := hp1.fst'.fst'
-  have hj := hp1.snd'
-  apply IsPPTOn.bind_with (left := encBits)
-    (ComputableInPolyTime.sampleList (hcount.unary_mul' hseedBits))
-  apply hadversary.preprocess (prepare := fun p : α × List Bool =>
-    (p.1, generate (count p.1) (seedBits p.1) (outputBits p.1)
-      (fun j coins => if j = index p.1 then challenge p.1 else generator p.1 j coins) p.2))
-  refine h1.prod
-    (isPolyTime_generate (hcount.comp h1) (hseedBits.comp h1) (houtputBits.comp h1) ?_ (.snd _ _))
-  exact .ite_decide (hj.decide_eq' (hindex.comp ha)) (hchallenge.comp ha)
-    (hgenerator.comp ((ha.prod hj).prod (.snd _ _)))
+  realize_ppt [test]
 
 /-- XOR combination loses no distinguishing advantage when reducing to a valid candidate. -/
 theorem advantage_eq (count seedBits outputBits : ℕ) (generator : ℕ → List Bool → List Bool)
@@ -233,9 +207,9 @@ theorem indistinguishableWithAdvice {generator : ℕ → ℕ → List Bool → L
     (hseedBits : ComputableInPolyTime seedBits encUnary encUnary)
     (houtputBits : ComputableInPolyTime outputBits encUnary encUnary)
     (hgenerator : ComputableInPolyTime (fun input => generator input.1.1 input.1.2 input.2)
-      (encPair (encPair encUnary encUnary) encBits) encBits)
+      (encProd (encProd encUnary encUnary) encBits) encBits)
     (hchoose : ∀ᶠ n in Filter.atTop, choose n < count n)
-    (hsecure : IndistinguishableWithAdvice (fun n => encPair encBits encUnary (advice n, choose n))
+    (hsecure : IndistinguishableWithAdvice (fun n => encProd encBits encUnary (advice n, choose n))
       (fun n => (uniformList (seedBits n)).map (generator n (choose n)))
       (fun n => uniformList (outputBits n))) :
     IndistinguishableWithAdvice advice
@@ -243,24 +217,13 @@ theorem indistinguishableWithAdvice {generator : ℕ → ℕ → List Bool → L
         (generate (count n) (seedBits n) (outputBits n) (generator n)))
       (fun n => uniformList (outputBits n)) := by
   intro adversary hadversary
-  let reduction := fun (input : (ℕ × (List Bool × ℕ)) × List Bool) =>
-    test (count input.1.1) (seedBits input.1.1) (outputBits input.1.1) (generator input.1.1)
-      input.1.2.2 (fun word => adversary ((input.1.1, input.1.2.1), word)) input.2
-  have h1 := ComputableInPolyTime.fst (encPair encUnary (encPair encBits encUnary)) encBits
-  have hn := h1.fst'
-  have hreduce : IsPPTOn (encPair (encPair encUnary (encPair encBits encUnary)) encBits)
-      encBool reduction := by
-    have hp1 := ComputableInPolyTime.fst
-      (encPair (encPair (encPair encUnary (encPair encBits encUnary)) encBits) encUnary) encBits
-    apply isPPTOn_test
-    · exact hcount.comp hn
-    · exact hseedBits.comp hn
-    · exact houtputBits.comp hn
-    · exact h1.snd'.snd'
-    · exact hgenerator.comp (((hn.comp hp1.fst').prod hp1.snd').prod (.snd _ _))
-    · exact hadversary.preprocess (((hn.prod h1.snd'.fst').comp (.fst _ _)).prod (.snd _ _))
-    · exact .snd _ _
-  apply (hsecure.negligible_encoded (encAdvice := encPair encBits encUnary) hreduce).congr'
+  have hreduce : IsPPTOn (encProd (encProd encUnary (encProd encBits encUnary)) encBits) encBool
+      (fun input =>
+        let ⟨⟨n, adv, idx⟩, ch⟩ := input
+        test (count n) (seedBits n) (outputBits n) (generator n) idx
+          (fun word => adversary ((n, adv), word)) ch) := by
+    realize_ppt
+  refine (hsecure.negligible_encoded (encAdvice := encProd encBits encUnary) hreduce).congr' ?_
   filter_upwards [hchoose] with n hn
   simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind] using
     (advantage_eq (count n) (seedBits n) (outputBits n) (generator n) ⟨choose n, hn⟩
@@ -275,7 +238,7 @@ theorem indistinguishable {generator : ℕ → ℕ → List Bool → List Bool}
     (hseedBits : ComputableInPolyTime seedBits encUnary encUnary)
     (houtputBits : ComputableInPolyTime outputBits encUnary encUnary)
     (hgenerator : ComputableInPolyTime (fun input => generator input.1.1 input.1.2 input.2)
-      (encPair (encPair encUnary encUnary) encBits) encBits)
+      (encProd (encProd encUnary encUnary) encBits) encBits)
     (hchoose : ∀ᶠ n in Filter.atTop, choose n < count n)
     (hsecure : IndistinguishableWithAdvice (fun n => encUnary (choose n))
       (fun n => (uniformList (seedBits n)).map (generator n (choose n)))
@@ -284,14 +247,10 @@ theorem indistinguishable {generator : ℕ → ℕ → List Bool → List Bool}
       (fun n => (uniformList (count n * seedBits n)).map
         (generate (count n) (seedBits n) (outputBits n) (generator n)))
       (fun n => uniformList (outputBits n)) := by
-  apply computationallyIndistinguishable_iff_indistinguishableWithAdvice_nil.mpr
-  apply indistinguishableWithAdvice hcount hseedBits houtputBits hgenerator hchoose
-  apply IndistinguishableWithAdvice.of_negligible_encoded
-  intro test htest
-  have h1 := ComputableInPolyTime.fst (encPair encUnary encUnary) encBits
+  refine computationallyIndistinguishable_iff_indistinguishableWithAdvice_nil.mpr
+    (indistinguishableWithAdvice hcount hseedBits houtputBits hgenerator hchoose
+      (.of_negligible_encoded fun test htest => ?_))
   exact hsecure.negligible_encoded (encAdvice := encUnary)
-    (test := fun input => test ((input.1.1, ([], input.1.2)), input.2))
-    (htest.preprocess ((h1.fst'.prod ((ComputableInPolyTime.const []).prod h1.snd')).prod
-      (.snd _ _)))
+    (test := fun input => test ((input.1.1, ([], input.1.2)), input.2)) (by realize_ppt)
 
 end Cslib.Crypto.GeneratorXor

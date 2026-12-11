@@ -14,13 +14,13 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.FinIndex
 
 /-!
-# Register-machine kernel of the closure loops
+# Register-machine kernel of the closure loop
 
-The counter code compiled from transitive-closure (FO(TC)) and deterministic-transitive-closure
-(FO(DTC)) formulas over the canonical ordered language shares one kernel. It evaluates a term
-whose free variables sit in registers, tests whether the current tuple of a closure loop differs
-from the target tuple, decodes a base-`n` code into a tuple of registers, and loads the source
-tuple of a closure.
+The counter code compiled from deterministic-transitive-closure (FO(DTC)) formulas over the
+canonical ordered language uses a small register-machine kernel. It evaluates a term whose free
+variables sit in registers, tests whether the current tuple of a closure loop differs from the
+target tuple, decodes a base-`n` code into a tuple of registers, and loads the source tuple of a
+closure.
 
 ## Main definitions
 
@@ -38,7 +38,7 @@ tuple of a closure.
 
 ## References
 
-* [N. Immerman, *Languages That Capture Complexity Classes*, Theorems 3.1 and 4.2][Immerman1987]
+* [N. Immerman, *Languages That Capture Complexity Classes*, Theorem 4.2][Immerman1987]
 -/
 
 public section
@@ -63,8 +63,7 @@ theorem eval_termE_of_atomic {v : Vocabulary L} {a : EncodedStructure} [L.Struct
     (h0 : regs.getD 0 0 = a.1) (hv : ∀ x, regs.getD (fv x) 0 = val x)
     (t : (language L).Term α) : (termE fv t).eval regs = ((t.realize val : Fin a.1) : ℕ) := by
   have := hC.term regs (Fin.elim0 : Fin 0 → Fin a.1) h0 hv (fun i => i.elim0) (t.relabel Sum.inl)
-  rw [Term.realize_relabel] at this
-  exact this
+  rwa [Term.realize_relabel] at this
 
 /-- The test of the closure loop: positive exactly when the current tuple differs from the
 target tuple. -/
@@ -110,7 +109,7 @@ theorem reaches_digitsCode {P : CounterProgram} {w : List Bool} {B b r d k n : �
     (hP : P.CodeAt b (assignsCode b d k (digitE r))) (hrd : r < d ∨ d + k ≤ r) (hd : 0 < d)
     {regs : List ℕ} (hlen : d + k ≤ regs.length) (h0 : regs.getD 0 0 = n)
     (hnB : n ≤ B) (hB : ∀ x ∈ regs, x ≤ B) (g : Fin (n ^ k)) (hg : regs.getD r 0 = g) :
-    ∃ regs', P.Reaches w (P.Running B) (b, regs) (b + k, regs') ∧
+    ∃ regs', P.Reaches w (P.Running B) ⟨b, regs⟩ ⟨b + k, regs'⟩ ∧
       regs'.length = regs.length ∧
       (∀ j, (j < d ∨ d + k ≤ j) → regs'.getD j 0 = regs.getD j 0) ∧
       (∀ i : Fin k, regs'.getD (d + i) 0 = finFunctionFinEquiv.symm g i) ∧
@@ -135,7 +134,7 @@ theorem reaches_loadCode {P : CounterProgram} {w : List Bool} {B b base k n : �
     {s₀ : Fin k → Fin n}
     (hsrc : ∀ regs, (∀ j < base, regs.getD j 0 = regs₀.getD j 0) →
       ∀ i, (src i).eval regs = s₀ i) :
-    ∃ regs', P.Reaches w (P.Running B) (b, regs₀) (b + k, regs') ∧
+    ∃ regs', P.Reaches w (P.Running B) ⟨b, regs₀⟩ ⟨b + k, regs'⟩ ∧
       regs'.length = regs₀.length ∧
       (∀ j, (j < base ∨ base + k ≤ j) → regs'.getD j 0 = regs₀.getD j 0) ∧
       (∀ i : Fin k, regs'.getD (base + i) 0 = s₀ i) ∧ ∀ x ∈ regs', x ≤ B := by
@@ -147,10 +146,9 @@ theorem reaches_loadCode {P : CounterProgram} {w : List Bool} {B b base k n : �
       simp only [hi, ↓reduceDIte]
       rw [hsrc regs₀ (fun _ _ => rfl)]
       exact (Fin.isLt _).le.trans hnB)
-  refine ⟨regs', hr, hlen', hout, fun i => ?_, hB'⟩
-  rw [hin i i.isLt]
-  simp only [i.isLt, ↓reduceDIte]
-  exact hsrc regs₀ (fun _ _ => rfl) i
+  exact ⟨regs', hr, hlen', hout, fun i => by
+    rw [hin i i.isLt]
+    simpa only [i.isLt, ↓reduceDIte] using hsrc regs₀ (fun _ _ => rfl) i, hB'⟩
 
 private theorem pair_apply_lt {A : Type*} {k : ℕ} (xs ys : Fin k → A) (i : Fin (2 * k))
     (h : (i : ℕ) < k) : TC.pair xs ys i = xs ⟨i, h⟩ := by
@@ -171,9 +169,7 @@ theorem getD_pair {regs : List ℕ} {base k n : ℕ} {us vs : Fin k → Fin n}
   by_cases h : (i : ℕ) < k
   · rw [pair_apply_lt _ _ _ h]; exact hu ⟨i, h⟩
   · rw [pair_apply_ge _ _ _ (by omega), ← hv]
-    congr 1
-    simp only
-    omega
+    exact congrArg (regs.getD · 0) (by dsimp only; omega)
 
 /-- The registers of the extended assignment of an existential body: the new variable in
 register `base`, the others in their registers. -/

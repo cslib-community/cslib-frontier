@@ -131,7 +131,7 @@ point. -/
 example (F : PrimeOrderGroupFamily) :
     ComputableInPolyTime
       (fun p : F.Desc × List ℕ × ℕ × ℕ => lagrangeWeightNat (F.order p.1) p.2.1 p.2.2.1 p.2.2.2)
-      (encPair F.encDesc (encPair (encList encNat) (encPair encNat encNat))) encNat := by
+      (encProd F.encDesc (encProd (encList encNat) (encProd encNat encNat))) encNat := by
   fun_prop
 
 /-- The combination of the elements `j • g` at a list of nodes read from the input is computable
@@ -140,7 +140,7 @@ example (F : PrimeOrderGroupFamily) :
     ComputableInPolyTime
       (fun a : F.Desc × ℕ × List ℕ => F.encode a.1 (F.lagrangeCombine a.1 a.2.1
         (a.2.2.map fun j : ℕ => (j, (j : ZMod (F.order a.1)) • F.generator a.1))))
-      (encPair F.encDesc (encPair encNat (encList encNat))) encBits := by
+      (encProd F.encDesc (encProd encNat (encList encNat))) encBits := by
   refine computableInPolyTime_encode_lagrangeCombine (by fun_prop) (by fun_prop) ?_
   simp only [List.map_map, Function.comp_def]
   fun_prop

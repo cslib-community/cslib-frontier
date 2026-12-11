@@ -20,7 +20,7 @@ example {α : Type} {input : α ↪ List Bool} {left right : α → ℤ}
   fun_prop
 
 example : ComputableInPolyTime (fun p : ℤ × ℤ => p.1 * p.2)
-    (encPair encIntBin encIntBin) encIntBin :=
+    (encProd encIntBin encIntBin) encIntBin :=
   .intBin_mul' (.fst _ _) (.snd _ _)
 
 example : (-7 : ℤ) * 3 = -21 ∧ (0 : ℤ) * (-3) = 0 := by decide

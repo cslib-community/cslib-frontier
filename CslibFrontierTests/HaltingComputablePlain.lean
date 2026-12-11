@@ -46,22 +46,22 @@ example : True := by
 /-- Nonconstant projection, composition, conditional and product clients under ordinary imports. -/
 example : IsComputable
     (fun p : Bool × Bool => (p.2, if !p.1 then p.2 else false))
-    (encPair encBool encBool) (encPair encBool encBool) := by
+    (encProd encBool encBool) (encProd encBool encBool) := by
   have hfirst : IsComputable (Prod.fst : Bool × Bool → Bool)
-      (encPair encBool encBool) encBool :=
+      (encProd encBool encBool) encBool :=
     (PairEncoding.fst (enc₁ := encBool) (enc₂ := encBool)
-      (enc := encPair encBool encBool)).isComputable
+      (enc := encProd encBool encBool)).isComputable
   have hsecond : IsComputable (Prod.snd : Bool × Bool → Bool)
-      (encPair encBool encBool) encBool :=
+      (encProd encBool encBool) encBool :=
     (PairEncoding.snd (enc₁ := encBool) (enc₂ := encBool)
-      (enc := encPair encBool encBool)).isComputable
+      (enc := encProd encBool encBool)).isComputable
   have hnot : IsComputable Bool.not encBool encBool := IsComputable.of_finite _
   have hfalse : IsComputable (fun _ : Bool × Bool => false)
-      (encPair encBool encBool) encBool := (ComputableInPolyTime.const false).isComputable
+      (encProd encBool encBool) encBool := (ComputableInPolyTime.const false).isComputable
   exact hsecond.prod ((hnot.comp hfirst).ite hsecond hfalse)
 
 /-- Constant output does not require a finite domain or a bound on the copied word length. -/
-example : IsComputable (fun w : List Bool => (w, false)) encBits (encPair encBits encBool) := by
+example : IsComputable (fun w : List Bool => (w, false)) encBits (encProd encBits encBool) := by
   have hfalse : IsComputable (fun _ : List Bool => false) encBits encBool :=
     (ComputableInPolyTime.const false).isComputable
   exact (isComputable_id encBits).prod hfalse

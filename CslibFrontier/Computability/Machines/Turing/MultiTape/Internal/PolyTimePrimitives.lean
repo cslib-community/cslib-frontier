@@ -7,12 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FoldCompiler
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 
 /-!
 # Direct plain polynomial-time primitives
@@ -25,7 +26,7 @@ or bridge participates in their statements or derivations.
 
 * `ComputableInPolyTime.comp`, `.trans`, `.pair`, `.ite`, `.foldl`: direct closure rules.
 * `ComputableInPolyTime.fst`, `.snd`: ordinary encoded-pair projections.
-* `ComputableInPolyTime.frame`, `.unframe`, `.dropFrame`: total word framing and parsers.
+* `ComputableInPolyTime.delimit`, `.undelimit`, `.dropDelimited`: total word framing and parsers.
 -/
 
 public section
@@ -59,18 +60,18 @@ private theorem of_computesPlain {f : α → β} {k : ℕ} {State : Type} [Finit
 
 /-- Frame a raw word with the existing streaming encoder. -/
 @[fun_prop]
-theorem frame : ComputableInPolyTime Turing.MultiTapeTM.frame encBits encBits :=
-  (ComputableInDegree.of_frame (fun _ => rfl)).computableInPolyTime
+theorem delimit : ComputableInPolyTime Cslib.Encoding.delimit encBits encBits :=
+  (ComputableInDegree.of_delimit (fun _ => rfl)).computableInPolyTime
 
 /-- Read the first framed word, including incomplete or malformed inputs. -/
 @[fun_prop]
-theorem unframe : ComputableInPolyTime Turing.MultiTapeTM.unframe encBits encBits :=
-  (ComputableInDegree.of_unframe (fun _ => rfl)).computableInPolyTime
+theorem undelimit : ComputableInPolyTime Cslib.Encoding.undelimit encBits encBits :=
+  (ComputableInDegree.of_undelimit (fun _ => rfl)).computableInPolyTime
 
 /-- Drop the first framed word, including incomplete or malformed inputs. -/
 @[fun_prop]
-theorem dropFrame : ComputableInPolyTime Turing.MultiTapeTM.dropFrame encBits encBits :=
-  (ComputableInDegree.of_dropFrame (fun _ => rfl)).computableInPolyTime
+theorem dropDelimited : ComputableInPolyTime Cslib.Encoding.dropDelimited encBits encBits :=
+  (ComputableInDegree.of_dropDelimited (fun _ => rfl)).computableInPolyTime
 
 /-- **Composition**, through the machine-level composition of tidy machines. The intermediate word
 is no longer than the time of the inner machine. -/
@@ -148,7 +149,7 @@ theorem ite {encC : Bool ↪ List Bool} {c : α → Bool} {f g : α → β}
     (sf := fun a => c₁ * ((encIn a).length + 1) ^ d₁)
     (tg := fun a => c₂ * ((encIn a).length + 1) ^ d₂)
     (sg := fun a => c₂ * ((encIn a).length + 1) ^ d₂)
-    h₀ (fun x => h₁ x.1) (fun x => h₂ x.1)
+    h₀ (fun x => h₁ x.val) (fun x => h₂ x.val)
   refine of_computesTidily (T := fun n =>
       c₀ * (n + 1) ^ d₀ + (c₁ * (n + 1) ^ d₁ + c₂ * (n + 1) ^ d₂) + k)
     (by fun_prop) h (fun a => ?_) (fun a => ?_) <;>
@@ -221,14 +222,14 @@ theorem _root_.Turing.MultiTapeTM.PairEncoding.computableInPolyTime_snd
 /-- Project the first entry of an ordinary framed pair. -/
 @[fun_prop]
 theorem fst {α β : Type u} (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) :
-    ComputableInPolyTime (fun p : α × β => p.1) (encPair enc₁ enc₂) enc₁ :=
-  PairEncoding.computableInPolyTime_fst (enc₁ := enc₁) (enc₂ := enc₂) (enc := encPair enc₁ enc₂)
+    ComputableInPolyTime (fun p : α × β => p.1) (encProd enc₁ enc₂) enc₁ :=
+  PairEncoding.computableInPolyTime_fst (enc₁ := enc₁) (enc₂ := enc₂) (enc := encProd enc₁ enc₂)
 
 /-- Project the second entry of an ordinary framed pair. -/
 @[fun_prop]
 theorem snd {α β : Type u} (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) :
-    ComputableInPolyTime (fun p : α × β => p.2) (encPair enc₁ enc₂) enc₂ :=
-  PairEncoding.computableInPolyTime_snd (enc₁ := enc₁) (enc₂ := enc₂) (enc := encPair enc₁ enc₂)
+    ComputableInPolyTime (fun p : α × β => p.2) (encProd enc₁ enc₂) enc₂ :=
+  PairEncoding.computableInPolyTime_snd (enc₁ := enc₁) (enc₂ := enc₂) (enc := encProd enc₁ enc₂)
 
 /-- Reuse the same realizing machine for an equal encoded output. -/
 theorem of_enc_eq {δ : Type*} {encD : δ ↪ List Bool} {f : α → β} {g : α → δ}
@@ -248,22 +249,22 @@ theorem polyBounded_length {f : α → β} (hf : ComputableInPolyTime f encIn en
 theorem prod {α β₁ β₂ : Type u} {encIn : α ↪ List Bool} {enc₁ : β₁ ↪ List Bool}
     {enc₂ : β₂ ↪ List Bool} {f : α → β₁} {g : α → β₂}
     (hf : ComputableInPolyTime f encIn enc₁) (hg : ComputableInPolyTime g encIn enc₂) :
-    ComputableInPolyTime (fun a => (f a, g a)) encIn (encPair enc₁ enc₂) := pair hf hg
+    ComputableInPolyTime (fun a => (f a, g a)) encIn (encProd enc₁ enc₂) := pair hf hg
 
 /-- Project the first entry after computing a pair; the input universe is independent. -/
 theorem fst' {β₁ β₂ : Type u} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
-    {f : α → β₁ × β₂} (hf : ComputableInPolyTime f encIn (encPair enc₁ enc₂)) :
+    {f : α → β₁ × β₂} (hf : ComputableInPolyTime f encIn (encProd enc₁ enc₂)) :
     ComputableInPolyTime (fun a => (f a).1) encIn enc₁ := (fst enc₁ enc₂).comp hf
 
 /-- Project the second entry after computing a pair; the input universe is independent. -/
 theorem snd' {β₁ β₂ : Type u} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
-    {f : α → β₁ × β₂} (hf : ComputableInPolyTime f encIn (encPair enc₁ enc₂)) :
+    {f : α → β₁ × β₂} (hf : ComputableInPolyTime f encIn (encProd enc₁ enc₂)) :
     ComputableInPolyTime (fun a => (f a).2) encIn enc₂ := (snd enc₁ enc₂).comp hf
 
 /-- Boolean conjunction on its fixed finite input domain. -/
 @[fun_prop]
 theorem bool_and : ComputableInPolyTime (fun p : Bool × Bool => p.1 && p.2)
-    (encPair encBool encBool) encBool := of_finite _
+    (encProd encBool encBool) encBool := of_finite _
 
 /-- Conjunction of two computed Booleans. -/
 theorem bool_and' {γ : Type} {input : γ ↪ List Bool} {left right : γ → Bool}
@@ -280,13 +281,13 @@ theorem bool_not : ComputableInPolyTime Bool.not encBool encBool := of_finite _
 @[fun_prop]
 theorem bool_or :
     ComputableInPolyTime (fun (p : Bool × Bool) => p.1 || p.2)
-  (encPair encBool encBool)
+  (encProd encBool encBool)
   encBool := of_finite _
 
 /-- Boolean exclusive disjunction on its fixed finite input domain. -/
 @[fun_prop]
 theorem bool_xor : ComputableInPolyTime (fun p : Bool × Bool => p.1 ^^ p.2)
-    (encPair encBool encBool) encBool := of_finite _
+    (encProd encBool encBool) encBool := of_finite _
 
 /-- Conjunction preserves the full input encoding of both decision procedures. -/
 @[fun_prop]

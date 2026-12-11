@@ -80,7 +80,7 @@ example (G : Graph) : G.maximumMatchingSubgraph.IsMaximumMatching :=
 example (G : Graph) (M : G.induced.Subgraph) (hM : M.IsMatching) :
     M.edgeSet.ncard ≤ G.maximumMatching.length := maximumMatching_cardinality G M hM
 
-example (G : Graph) (u v : {v // v ∈ G.1}) :
+example (G : Graph) (u v : {v // v ∈ G.vertices}) :
     G.maximumMatchingSubgraph.Adj u v ↔
       (u.val, v.val) ∈ G.maximumMatching ∨ (v.val, u.val) ∈ G.maximumMatching :=
   maximumMatchingSubgraph_adj_iff G u v
@@ -89,17 +89,11 @@ example (G : Graph) {edges : List (ℕ × ℕ)} (h : G.perfectMatching = some ed
     edges = G.maximumMatching ∧ G.maximumMatchingSubgraph.IsPerfectMatching :=
   perfectMatching_spec h
 
-example (G : Graph) : G.decidePerfectMatching = true ↔
-    ∃ M : G.induced.Subgraph, M.IsPerfectMatching := decidePerfectMatching_eq_true G
-
 example : ComputableInPolyTime maximumMatching encGraph encMatching :=
   computableInPolyTime_maximumMatching
 
-example : ComputableInPolyTime perfectMatching encGraph (encOption encMatching) :=
+example : ComputableInPolyTime perfectMatching encGraph (encSilentOption encMatching) :=
   computableInPolyTime_perfectMatching
-
-example : ComputableInPolyTime decidePerfectMatching encGraph encBool :=
-  computableInPolyTime_decidePerfectMatching
 
 example : perfectMatchingProblem ∈ P encGraph := perfectMatchingProblem_mem_P
 
