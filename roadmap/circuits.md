@@ -16,8 +16,6 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 - **Identity testing and hitting sets** ([#891](https://github.com/cslib-community/cslib-frontier/issues/891)): certify timed low-depth PIT (LST Corollary 6 and CKS Theorem 2.3), the unknown-order ROABP generator (AGKS Theorem 1), and the explicit matrix generator and bound for non-commutative ABPs (Forbes–Shpilka Corollary 4.7).
   Certify explicit low-depth hitting-set families (Bhattacharjee et al. Theorem 6.1).
   Formalize the Kabanets–Impagliazzo implication from deterministic PIT to NEXP ⊄ P/poly or the permanent having no polynomial-size arithmetic circuits.
-- **VNP-completeness of the permanent** ([#321](https://github.com/cslib-community/cslib-frontier/issues/321)): Valiant's theorem that the permanent is VNP-complete over fields of characteristic other than two.
-  Hardness still needs formulas for VP witnesses and elimination of Boolean sums with repeated selectors.
 - **Tensor, rank and partial-derivative methods**: arithmetic lower bounds by tensor and rank methods and partial-derivative measures: Nisan–Wigderson's all-orders measure with their elementary symmetric polynomial and iterated matrix multiplication bounds, and shifted partial derivatives.
 - **Depth-reduction chasms**: depth four (Agrawal–Vinay) and depth three (Gupta–Kamath–Kayal–Saptharishi), with uniform construction costs certified separately from gate counts.
 - **Strassen's degree bound**: Bézout's inequality and the `n log d` multiplication lower bound for the power map.

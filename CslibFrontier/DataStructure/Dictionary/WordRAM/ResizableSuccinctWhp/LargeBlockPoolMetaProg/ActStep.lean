@@ -975,8 +975,8 @@ private theorem demoteStep_rep_of_abs {w b : ℕ} {L : BlockPoolLayout} {bp : Bl
     simp only [habs, demoteStepUpd, ite_apply, Function.update_of_ne, ne_eq, reduceCtorEq, ite_self,
       not_false_eq_true,
       Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailOwner.inj)]
-  refine ⟨BlockPoolRep.of_absRep hval hwt hspec.1 (hfb.M.trans hrep.M_eq)
-      (hfb.K.trans hrep.K_eq) (hfb.maxSlabs.trans hrep.maxSlabs_eq) (hspec.2.1 ▸ hrep.nSide_lt)
+  refine ⟨BlockPoolRep.of_absRep hval hwt hspec.coreValid (hfb.M.trans hrep.M_eq)
+      (hfb.K.trans hrep.K_eq) (hfb.maxSlabs.trans hrep.maxSlabs_eq) (hspec.nSide ▸ hrep.nSide_lt)
       { hdr := hhb.1, bktMeta := hbkt.1, bkt_slabOf := hbkt.2.1, bkt_tailRing := hbkt.2.2
         blkTag := fun P hP => (hhb.2.1 P hP).1
         blkMeta1 := fun P hP => (hhb.2.1 P hP.le).2.1 hP
@@ -1318,7 +1318,7 @@ private theorem promoteStepProg_framedTriple {w b : ℕ} {L : BlockPoolLayout} {
     have hcv_if : (if bp.actCode b - 1 + 1 < L.K then bp₁.promoteMidState b
         else bp₁.promoteCommitState b).CoreValid := by
       have h : (bp.actStepOne b).1.CoreValid := (hcv.actStepOne_spec.{0} (hrep.M_eq ▸ hb)
-        (fun h => hrep.maxSlabs_eq ▸ hprom_q (hK ▸ h))).1
+        (fun h => hrep.maxSlabs_eq ▸ hprom_q (hK ▸ h))).coreValid
       rw [hact_eq] at h
       exact h
     rw [hact_eq]

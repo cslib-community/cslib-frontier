@@ -27,6 +27,7 @@ public section
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.GateReply
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace Cslib.TreeEval.Ary.Packed
+open scoped RawController
 
 variable {k s : ℕ} {Q : Type}
 
@@ -53,14 +54,14 @@ abbrev State (k : ℕ) (Q : Type) := RawController.Reply ⊕ GateVector.State k 
     let (gateParams, count) := params
     if ImplicitNode.classify k address = 2 then
       if ImplicitPath.walk k address = 0 then
-        .inl (0, InitialVector.values M e (gateParams.limit, gateParams.context.chunkWidth, count))
+        .inl ⟨0, InitialVector.values M e (gateParams.limit, gateParams.context.chunkWidth, count)⟩
       else .inr (GateVector.initial (prepare k (address, params)))
-    else .inl (0, [])
+    else .inl ⟨0, []⟩
 
 /-- The immediate branch halts; the active branch runs on the same original input. -/
 @[expose] noncomputable def machine (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     QueryMachine (State k Q) where
-  init := .inl (0, [])
+  init := .inl ⟨0, []⟩
   query := Sum.elim (fun _ => 0) (GateVector.machine M e).query
   next := fun (q, symbol) => q.elim (fun reply => .inl reply)
     (fun active => .inr ((GateVector.machine M e).next (active, symbol)))
@@ -70,7 +71,7 @@ abbrev State (k : ℕ) (Q : Type) := RawController.Reply ⊕ GateVector.State k 
 
 /-- Read the retained completed vector without constructing an uncharged return word. -/
 @[expose] def answer : State k Q → RawController.Reply :=
-  Sum.elim id (Sum.elim (fun st => (0, st.values)) (fun _ => (0, [])))
+  Sum.elim id (Sum.elim (fun st => ⟨0, st.values⟩) (fun _ => ⟨0, []⟩))
 
 /-- Both address storage and retained vector parameters are charged. -/
 @[expose] noncomputable def encArgs : Args ↪ List Bool :=
@@ -108,12 +109,12 @@ theorem initial_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
   have := InitialVector.values_inSpace M e
   have := GateVector.initial_inSpace (k := k) (Q := Q)
   have := prepare_inSpace (k := k)
-  space [initial, encArgs, encState, GateVector.encParams, RawController.encReply]
+  space [initial, encArgs, encState, GateVector.encParams]
 
 /-- Reading a reply retains the existing raw-controller encoding. -/
 theorem answer_inSpace : ComputableInSpace (answer (k := k) (Q := Q)) encState
     RawController.encReply (fun a => (encState a).length) := by
-  space [answer, encState, RawController.encReply]
+  space [answer, encState]
 
 /-- Native linear-space certificates for all five components of `machine`, covering immediate
 replies and active gate-vector execution. -/

@@ -43,7 +43,7 @@ private theorem source_encoding_le {k s p r m : ℕ} {Q : Type} [Finite Q]
     (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (limit b : ℕ) [NeZero b]
     (hcapacity : r ≤ limit.size) (hb : Encoding.width k s b ≤ r * m)
     (hsp : 2 ^ m ≤ p) :
-    (encState (.inl (0, InitialVector.values M e (limit, m, r)) : State k Q)).length ≤
+    (encState (.inl ⟨0, InitialVector.values M e (limit, m, r)⟩ : State k Q)).length ≤
       r * (2 * (encNat p).length + 1) + 4 := by
   rw [InitialVector.values_eq_packBits M e limit b hcapacity hb]
   have hlist := length_encList_le encNat
@@ -54,7 +54,8 @@ private theorem source_encoding_le {k s p r m : ℕ} {Q : Type} [Finite Q]
       obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hvalue
       exact length_encNat_mono ((Fin.isLt _).trans_le hsp).le)
   simp only [List.length_ofFn] at hlist
-  simp only [encState, encSum_inl, List.length_cons, RawController.encReply, length_encProd]
+  simp only [encState, encSum_inl, List.length_cons, RawController.encReply_apply,
+    RawController.encReplyFields, length_encProd]
   have hzero : (encNat 0).length = 0 := rfl
   omega
 
@@ -73,7 +74,7 @@ theorem exists_runFrom_nodeAt_bounded {k q s p r m : ℕ} {Q : Type} [Finite Q] 
       ⟨p, 2 ^ m, (k * 3 + 1) * r⟩, point, (2 ^ m) ^ ((k * 3 + 1) * r)⟩, r)
     let args : Args := ((σ, q, path.map Fin.val), params)
     ∃ T values, (machine M e).halted ((machine M e).runFrom w (initial M e args) T) = true ∧
-      answer ((machine M e).runFrom w (initial M e args) T) = (0, values) ∧
+      answer ((machine M e).runFrom w (initial M e args) T) = ⟨0, values⟩ ∧
       (∀ j : Fin r, (values.getD j.val 0 : ZMod p) =
         match (encodedTree (MultiTapePTM.ofDeterministic M) w b
           (scheduleOfNat k q σ) e).nodeAt path with
@@ -98,10 +99,10 @@ theorem exists_runFrom_nodeAt_bounded {k q s p r m : ℕ} {Q : Type} [Finite Q] 
       simpa only [address, hnode, ImplicitNode.kind] using hclass
     by_cases hz : index = 0
     · have hstart : initial M e (address, params) =
-          .inl (0, InitialVector.values M e ((2 ^ m) ^ ((k * 3 + 1) * r), m, r)) := by
+          .inl ⟨0, InitialVector.values M e ((2 ^ m) ^ ((k * 3 + 1) * r), m, r)⟩ := by
         change ((if ImplicitNode.classify k address = 2 then
-          if index = 0 then .inl (0, InitialVector.values M e
-            ((2 ^ m) ^ ((k * 3 + 1) * r), m, r)) else _ else _) : State k Q) = _
+          if index = 0 then .inl ⟨0, InitialVector.values M e
+            ((2 ^ m) ^ ((k * 3 + 1) * r), m, r)⟩ else _ else _) : State k Q) = _
         rw [ite_eq_left htag, ite_eq_left hz]
       refine ⟨0, InitialVector.values M e ((2 ^ m) ^ ((k * 3 + 1) * r), m, r),
         hstart ▸ rfl, hstart ▸ rfl, fun j => ?_, fun t ht => ?_⟩
@@ -151,8 +152,8 @@ theorem exists_runFrom_nodeAt_bounded {k q s p r m : ℕ} {Q : Type} [Finite Q] 
       rw [encodedTree, tree, Descending.nodeAt_tree]
       simp only [Descending.lookup, hdepth, ↓reduceIte]
       split <;> simp [ImplicitNode.kind]
-    have hstart : initial M e (address, params) = .inl (0, []) := by
-      change ((if ImplicitNode.classify k address = 2 then _ else .inl (0, [])) : State k Q) = _
+    have hstart : initial M e (address, params) = .inl ⟨0, []⟩ := by
+      change ((if ImplicitNode.classify k address = 2 then _ else .inl ⟨0, []⟩) : State k Q) = _
       rw [ite_eq_right htag]
     refine ⟨0, [], hstart ▸ rfl, hstart ▸ rfl, fun j => ?_, fun t ht => ?_⟩
     · rw [encodedTree, tree, Descending.nodeAt_tree]
@@ -161,7 +162,7 @@ theorem exists_runFrom_nodeAt_bounded {k q s p r m : ℕ} {Q : Type} [Finite Q] 
     · obtain rfl : t = 0 := by omega
       change (encState ((machine M e).runFrom w (initial M e (address, params)) 0)).length ≤ _
       rw [QueryMachine.runFrom_zero, hstart,
-        show (encState (.inl (0, []) : State k Q)).length = 2 from rfl]
+        show (encState (.inl ⟨0, []⟩ : State k Q)).length = 2 from rfl]
       dsimp only [allowance]
       omega
 
@@ -179,7 +180,7 @@ theorem exists_runFrom_nodeAt_padded_bounded {k q s p r m : ℕ} {Q : Type}
       ⟨p, 2 ^ m, (k * 3 + 1) * r⟩, point, (2 ^ m) ^ ((k * 3 + 1) * r)⟩, r)
     let args : Args := ((σ, q, path.map Fin.val), params)
     ∃ T values, (machine M e).halted ((machine M e).runFrom w (initial M e args) T) = true ∧
-      answer ((machine M e).runFrom w (initial M e args) T) = (0, values) ∧
+      answer ((machine M e).runFrom w (initial M e args) T) = ⟨0, values⟩ ∧
       (∀ j : Fin r, (values.getD j.val 0 : ZMod p) =
         match (encodedTree (MultiTapePTM.ofDeterministic M) w b
           (scheduleOfNat k q σ) e).nodeAt path with
@@ -207,7 +208,7 @@ theorem exists_runFrom_nodeAt {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fact p.
       ⟨p, 2 ^ m, (k * 3 + 1) * r⟩, point, (2 ^ m) ^ ((k * 3 + 1) * r)⟩, r)
     let args : Args := ((σ, q, path.map Fin.val), params)
     ∃ T values, (machine M e).halted ((machine M e).runFrom w (initial M e args) T) = true ∧
-      answer ((machine M e).runFrom w (initial M e args) T) = (0, values) ∧
+      answer ((machine M e).runFrom w (initial M e args) T) = ⟨0, values⟩ ∧
       ∀ j : Fin r, (values.getD j.val 0 : ZMod p) =
         match (encodedTree (MultiTapePTM.ofDeterministic M) w b
           (scheduleOfNat k q σ) e).nodeAt path with
@@ -230,7 +231,7 @@ theorem exists_runFrom_nodeAt_padded {k q s p r m : ℕ} {Q : Type} [Finite Q] [
       ⟨p, 2 ^ m, (k * 3 + 1) * r⟩, point, (2 ^ m) ^ ((k * 3 + 1) * r)⟩, r)
     let args : Args := ((σ, q, path.map Fin.val), params)
     ∃ T values, (machine M e).halted ((machine M e).runFrom w (initial M e args) T) = true ∧
-      answer ((machine M e).runFrom w (initial M e args) T) = (0, values) ∧
+      answer ((machine M e).runFrom w (initial M e args) T) = ⟨0, values⟩ ∧
       ∀ j : Fin r, (values.getD j.val 0 : ZMod p) =
         match (encodedTree (MultiTapePTM.ofDeterministic M) w b
           (scheduleOfNat k q σ) e).nodeAt path with

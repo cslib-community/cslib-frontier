@@ -343,7 +343,9 @@ private theorem modifies_step_update {F : Finset ℕ} {m₁ m₂ : ℕ → ℕ} 
     Modifies F m₁ (Function.update m₂ a v) :=
   modifies_trans_subset h (modifies_update_of_mem ha m₂ v) Finset.Subset.rfl Finset.Subset.rfl
 
-private theorem update_matAddr_eq {wb str k : ℕ} (hstr : k ≤ str) (m : ℕ → ℕ)
+/-- Updating cell `(a, b)` of a row-major `k × k` matrix at base `wb` with stride `str ≥ k`
+preserves every other cell `(i, j)` in `[0..k) × [0..k)`. -/
+theorem update_matAddr_eq {wb str k : ℕ} (hstr : k ≤ str) (m : ℕ → ℕ)
     (a b i j : Fin k) (v : ℕ) :
     Function.update m (wb + a.val * str + b.val) v (wb + i.val * str + j.val) =
       if i = a ∧ j = b then v else m (wb + i.val * str + j.val) := by

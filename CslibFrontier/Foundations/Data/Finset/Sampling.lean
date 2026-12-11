@@ -77,10 +77,14 @@ public section
 open Finset
 open scoped BigOperators
 
-/-- If `0 ≤ p ≤ 1` and `k p ≥ 1`, then `(1 - p) ^ k ≤ 1 / 2`: `k` independent trials, each
+/-- If `p ≤ 1` and `k p ≥ 1`, then `(1 - p) ^ k ≤ 1 / 2`: `k` independent trials, each
 succeeding with probability `p`, all fail with probability at most `1 / 2`. -/
 theorem one_sub_pow_le_half {𝕜 : Type*} [Field 𝕜] [LinearOrder 𝕜] [IsStrictOrderedRing 𝕜]
-    {p : 𝕜} (hp₀ : 0 ≤ p) (hp₁ : p ≤ 1) {k : ℕ} (hk : 1 ≤ k * p) : (1 - p) ^ k ≤ 1 / 2 := by
+    {p : 𝕜} (hp₁ : p ≤ 1) {k : ℕ} (hk : 1 ≤ k * p) : (1 - p) ^ k ≤ 1 / 2 := by
+  have hp₀ : 0 ≤ p := by
+    by_contra! hp
+    have : (k : 𝕜) * p ≤ 0 := mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg k) hp.le
+    linarith
   have hbern : 2 ≤ (1 + p) ^ k := by
     linarith [one_add_mul_le_pow (show (-2 : 𝕜) ≤ p by linarith) k]
   have hprod : (1 - p) ^ k * (1 + p) ^ k ≤ 1 :=
@@ -191,14 +195,14 @@ theorem one_sub_pow_le_dens_filter_exists_apply_mem [Field 𝕜] [LinearOrder �
   have h₀ : (0 : 𝕜) ≤ 1 - dens s := sub_nonneg.mpr (mod_cast dens_le_one)
   exact sub_le_sub_left (pow_le_pow_left₀ h₀ (sub_le_sub_left hq 1) _) 1
 
-/-- **Repeated trials.** If a uniform sample lands in `s` with probability at least `q ≥ 0` and
+/-- **Repeated trials.** If a uniform sample lands in `s` with probability at least `q` and
 `card ι * q ≥ 1`, some of `card ι` independent uniform samples lands in `s` with probability at
 least `1 / 2`. -/
 theorem half_le_dens_filter_exists_apply_mem [Field 𝕜] [LinearOrder 𝕜] [IsStrictOrderedRing 𝕜]
-    {q : 𝕜} (hq₀ : 0 ≤ q) (hq : q ≤ dens s) (hι : 1 ≤ card ι * q) :
+    {q : 𝕜} (hq : q ≤ dens s) (hι : 1 ≤ card ι * q) :
     1 / 2 ≤ (dens {ω : ι → α | ∃ j, ω j ∈ s} : 𝕜) := by
   have hq₁ : q ≤ 1 := hq.trans (mod_cast dens_le_one)
-  linarith [one_sub_pow_le_half hq₀ hq₁ hι,
+  linarith [one_sub_pow_le_half hq₁ hι,
     one_sub_pow_le_dens_filter_exists_apply_mem (ι := ι) hq]
 
 end RepeatedTrials
