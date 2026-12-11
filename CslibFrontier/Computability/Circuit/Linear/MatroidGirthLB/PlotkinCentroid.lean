@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
-public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.CutRank
+import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.CutRank
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.Nat.Prime.Defs
 import Mathlib.Data.Finset.Card

@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
-public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.PlotkinCentroid
-public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanConstants
+import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.PlotkinCentroid
+import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanConstants
 import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
