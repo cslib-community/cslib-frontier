@@ -20471,6 +20471,60 @@ private def Route.operandOffset : Route K → Option IndexedDigitOffset
   | .inl (.inr offset) => offset
   | _ => none
 
+/-- The immediate digit-replay input of an ordinary request. The left tag supplies a
+contribution's origin, and the right tag supplies an operand displacement. -/
+def Route.digitReplay : Route K → Option (ℕ ⊕ IndexedDigitOffset)
+  | .inr (.inl call) => some (.inl call.place)
+  | .inl (.inr off) => off.map Sum.inr
+  | _ => none
+
+/-- Recover the origin or displacement by reading the ordinary request alone. -/
+theorem Route.digitReplay_inSpace (K : ℕ) :
+    ComputableInSpace (Route.digitReplay (K := K)) (encRoute K)
+      (encOption (encSum encNat encIndexedDigitOffset)) fun q => (encRoute K q).length := by
+  let e := encOption (encSum encNat encIndexedDigitOffset)
+  let delta := optionElim (encE := e) none (budget_optionSome
+    (budget_sumInr (encB := encNat) (budget_id (.refl _))))
+  let origin := budget_optionSome (budget_sumInl (encC := encIndexedDigitOffset)
+    (encCall_place_budget (budget_id (.refl _))))
+  refine (sumElim (sumElim (budget_const none) delta)
+    (sumElim origin (budget_const none))).of_enc_eq ?_
+  rintro ((q | (_ | q)) | (q | q)) <;> rfl
+
+/-- Resolve a value request against the immediately preceding contribution. Malformed
+displacements and coefficient requests cannot supply a scoped numeric entry. -/
+def replayValuePlace (origin : ℕ) (offset : IndexedDigitOffset) : Option ℕ :=
+  (decodeOperand origin (some offset)).bind fun (value, place) =>
+    if value then some place else none
+
+/-- Replaying the digit place needs space linear in the origin and displacement. -/
+theorem replayValuePlace_inSpace {β : Type} {e : β ↪ List Bool} {V place : β → ℕ}
+    {offset : β → IndexedDigitOffset} (hp : ComputableInSpace place e encNat V)
+    (ho : ComputableInSpace offset e encIndexedDigitOffset V) :
+    ComputableInSpace (fun x => replayValuePlace (place x) (offset x)) e (encOption encNat) V := by
+  let pick := optionElim none (budget_ite (fst encBool encNat)
+    (budget_optionSome (snd encBool encNat)) (budget_const none))
+  refine (budget_comp_linear pick (budget_decodeOperand hp (budget_optionSome ho))).of_enc_eq ?_
+  intro x
+  cases h : decodeOperand (place x) (some (offset x)) <;> simp [replayValuePlace, h]
+
+/-- At a valid value operand, the decoded place uses at most the origin's bits and
+the framed displacement's bits, up to the single bit of carry. -/
+theorem replayValuePlace_size_le {origin : ℕ} {offset : IndexedDigitOffset} {place : ℕ}
+    (h : replayValuePlace origin offset = some place) :
+    place.size ≤ origin.size + (encOption encIndexedDigitOffset (some offset)).length + 1 := by
+  rcases hd : IndexedDigitOffset.decodeRequest origin (some offset) with _ | ⟨i, t⟩
+  · simp [replayValuePlace, decodeOperand, hd] at h
+  · unfold replayValuePlace decodeOperand at h
+    rw [hd] at h
+    split at h
+    · simp only [Option.map_some, Option.bind_some] at h
+      split at h
+      · cases h
+        exact IndexedDigitOffset.size_decodeRequest_le hd
+      · cases h
+    · cases h
+
 private def operand (i : Parameters m K) : Option (Bool × ℕ) :=
   decodeOperand i.selected.place i.current.operandOffset
 

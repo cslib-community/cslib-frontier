@@ -454,26 +454,42 @@ example :
     let D : Desc 3 := { descriptor 3 0 0 with kind := .direct, left := 1 }
     let expr : NumExpr RowOutputInput := .leaf .first
     let q := RowOutputStack.ValueOperand.operandCall expr 3 9 7
+    let base (D : Desc 3) := operandTestBase expr ⟨⟨root, .row .enter, none, .test, []⟩,
+      operandRoute 9 true 7, some ⟨0, D.toNat 2 2, 9⟩⟩
+    let row := RowOutputStack.ValueOperand.rowLayout expr 3
+    let arithmetic : ComputableInSpace id (encParameters 3 3) (encParameters 3 3)
+        (fun i => (encParameters 3 3 i).length) := budget_id (.refl _)
     let sys (D : Desc 3) := RowOutputStack.ValueOperand.dispatchSystem
-      (operandTestBase expr ⟨⟨root, .row .enter, none, .test, []⟩,
-        operandRoute 9 true 7, some ⟨0, D.toNat 2 2, 9⟩⟩)
-      (RowOutputStack.ValueOperand.rowLayout expr 3) p 3 0 2 32 id (budget_id (.refl _))
-    let runs (D : Desc 3) := (sys D).body (((((q, none), none), []), 5), ())
+      (base D) row p 3 0 2 32 id arithmetic
+    let caller (D : Desc 3) : (sys D).Frame :=
+      let call : Route 3 := .inr (.inl ⟨0, D.toNat 2 2, 9⟩)
+      (.inl (.inl (.inr (.inr call))), none)
+    let runs (D : Desc 3) := (sys D).body (((((q, none), none), [caller D]), 5), ())
     let outgoing (D : Desc 3) : Option (Unit ⊕ ℕ × ℕ) :=
       (runs D).1.elim (fun x => match x.2.1 with
         | .inr (.inl ()) => some (.inl ())
-        | .inr (.inr address) => some (.inr (address.ordinal, address.place))
+        | .inr (.inr address) => some (.inr (address.descriptor, address.ordinal))
         | .inl _ => none) (fun _ => none)
     let fallback := (sys { D with kind := .product }).body
-      (((((.inr (.inl ()), none), none), [(q, none)]), 5), ())
+      (((((.inr (.inl ()), none), none), [(q, none), caller { D with kind := .product }]), 5), ())
     let coefficient : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
       .inl (.inl (.inr (.inr (operandRoute 9 false 7))))
     let ordinary := (sys D).body (((((coefficient, none), none), []), 5), ())
-    outgoing D = some (.inr (1, 7)) ∧ outgoing { D with right := 1 } = none ∧
+    let child : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
+      .inr (.inr ⟨D.toNat 2 2, 1⟩)
+    let unowned := (sys D).body (((((child, none), none), [(q, none)]), 5), ())
+    let replay (waiting : List (sys D).Frame) :=
+      RowOutputStack.ValueOperand.waitingPlace (base D) row p 3 0 2 32 id arithmetic waiting
+    let projected :=
+      RowOutputStack.ValueOperand.ordinaryWaiting (base D) row p 3 0 2 32 id arithmetic
+        [(child, none), (q, none), caller D]
+    outgoing D = some (.inr (D.toNat 2 2, 1)) ∧ outgoing { D with right := 1 } = none ∧
       (runs { D with right := 1 }).2 = 5 ∧
       outgoing { D with kind := .product } = some (.inl ()) ∧
-      fallback.2 = 6 ∧ ordinary.2 = 6 := by
-  decide
+      fallback.2 = 6 ∧ ordinary.2 = 6 ∧ unowned.2 = 5 ∧
+      replay [(q, none), caller D] = some 7 ∧ replay [(q, none)] = none ∧
+      projected.head?.map Prod.fst = some (.inr (.inl ⟨1, 7⟩)) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl⟩ <;> decide
 
 open ForwardTerminal ForwardTerminal.ContributionStack in
 -- A scored value operand projects to the same entry and descriptor scope as a

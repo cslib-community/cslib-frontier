@@ -20171,22 +20171,35 @@ def scoredOperandLayout :
     .inl (.inl (.inr (.inr q)))
   have tagSpace : ComputableInSpace tag encRow sharedGraphEnc fun q => (encRow q).length :=
     budget_sumInl (budget_sumInl (budget_sumInr (budget_sumInr (budget_id (.refl _)))))
-  let hit : SharedGraphCall → Bool
-    | .inl (.inl (.inr (.inr q))) => row.intercept q
-    | _ => false
-  have hitSpace : ComputableInSpace hit sharedGraphEnc encBool
+  let rowRequest : SharedGraphCall → Option (RowOutputStack.Request e capacity)
+    | .inl (.inl (.inr (.inr q))) => some q
+    | _ => none
+  have requestSpace : ComputableInSpace rowRequest sharedGraphEnc (encOption encRow)
       fun q => (sharedGraphEnc q).length := by
-    refine (sumElim (sumElim (sumElim (budget_const false)
-      (sumElim (budget_const false) row.intercept_space)) (budget_const false))
-      (budget_const false)).of_enc_eq ?_
+    refine (sumElim (sumElim (sumElim (budget_const none)
+      (sumElim (budget_const none) (budget_optionSome (budget_id (.refl _)))))
+      (budget_const none)) (budget_const none)).of_enc_eq ?_
     rintro ((((tour | (probe | q)) | (motion | cb))) | (terminal | contour)) <;> rfl
+  have interceptSpace : ComputableInSpace (fun q => (rowRequest q).any row.intercept)
+      sharedGraphEnc encBool fun q => (sharedGraphEnc q).length := by
+    refine (budget_comp_linear (optionElim false row.intercept_space) requestSpace).of_enc_eq ?_
+    intro q
+    cases rowRequest q <;> rfl
+  have replaySpace : ComputableInSpace (fun q => (rowRequest q).bind row.digitReplay)
+      sharedGraphEnc (encOption (encSum encNat encIndexedDigitOffset))
+      fun q => (sharedGraphEnc q).length := by
+    refine (budget_comp_linear (optionElim none row.digitReplay_space) requestSpace).of_enc_eq ?_
+    intro q
+    cases rowRequest q <;> rfl
   exact {
-    intercept := hit
+    intercept := fun q => (rowRequest q).any row.intercept
+    digitReplay := fun q => (rowRequest q).bind row.digitReplay
     entry := tag ∘ row.entry
     scope := tag ∘ row.scope
     idle := tag row.idle
     zero := .inl (.inl (.inr row.zero))
-    intercept_space := hitSpace
+    intercept_space := interceptSpace
+    digitReplay_space := replaySpace
     entry_space := budget_comp_linear (g := tag) tagSpace row.entry_space
     scope_space := budget_comp_linear (g := tag) tagSpace row.scope_space }
 

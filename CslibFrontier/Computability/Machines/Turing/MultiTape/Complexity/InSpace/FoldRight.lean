@@ -129,15 +129,18 @@ theorem budget_foldr_invariant {step : δ → β → β} {l : α → List δ} {i
     exact hpreserve x _ b (List.mem_reverse.mp (List.getElem_mem hj)) hb
   · simpa only [List.length_reverse] using hi
 
-/-- A right fold whose accumulator growth is charged to the current element. -/
-theorem budget_foldr {step : δ → β → β} {l : α → List δ} {init : α → β} {C : ℕ}
+/-- A right fold with a size bound that may include credit for future growth.
+The measure bounds the encoded accumulator and grows by a fixed multiple of each input. -/
+theorem budget_foldr_of_measure {step : δ → β → β} {l : α → List δ} {init : α → β} {C : ℕ}
     (hstep : ComputableInSpace (fun p : β × δ => step p.2 p.1) (encPair encB encD) encB
       fun p => (encPair encB encD p).length)
-    (hgrow : ∀ d b, (encB (step d b)).length ≤ (encB b).length + C * ((encD d).length + 1))
-    (hl : ComputableInSpace l enc (encList encD) S) (hi : ComputableInSpace init enc encB S) :
+    (measure : β → ℕ) (hsize : ∀ b, (encB b).length ≤ measure b)
+    (hgrow : ∀ d b, measure (step d b) ≤ measure b + C * ((encD d).length + 1))
+    (hl : ComputableInSpace l enc (encList encD) S) (hi : ComputableInSpace init enc encB S)
+    (hinit : (fun x => measure (init x)) ≼ S) :
     ComputableInSpace (fun x => (l x).foldr step (init x)) enc encB S := by
-  have hfold (w : List δ) (b : β) : (encB (w.foldl (fun b d => step d b) b)).length ≤
-      (encB b).length + C * (encList encD w).length := by
+  have hfold (w : List δ) (b : β) : measure (w.foldl (fun b d => step d b) b) ≤
+      measure b + C * (encList encD w).length := by
     induction w generalizing b with
     | nil => simp
     | cons d w ih =>
@@ -149,10 +152,21 @@ theorem budget_foldr {step : δ → β → β} {l : α → List δ} {init : α �
       omega
   have hstate (w : List δ) (b : β) (i : ℕ) :
       (encB ((w.take i).foldl (fun b d => step d b) b)).length ≤
-        (encB b).length + C * (encList encD w).length :=
-    (hfold _ _).trans (Nat.add_le_add_left (Nat.mul_le_mul_left _ (length_encList_take w i)) _)
+        measure b + C * (encList encD w).length :=
+    (hsize _).trans ((hfold _ _).trans
+      (Nat.add_le_add_left (Nat.mul_le_mul_left _ (length_encList_take w i)) _))
   exact budget_foldr_prefix hstep hl hi (fun x i _ => hstate (l x).reverse (init x) i)
-    (hi.length_le.add ((budget_listReverse hl).length_le.const_mul C))
+    (hinit.add ((budget_listReverse hl).length_le.const_mul C))
+
+/-- A right fold whose accumulator growth is charged to the current element. -/
+theorem budget_foldr {step : δ → β → β} {l : α → List δ} {init : α → β} {C : ℕ}
+    (hstep : ComputableInSpace (fun p : β × δ => step p.2 p.1) (encPair encB encD) encB
+      fun p => (encPair encB encD p).length)
+    (hgrow : ∀ d b, (encB (step d b)).length ≤ (encB b).length + C * ((encD d).length + 1))
+    (hl : ComputableInSpace l enc (encList encD) S) (hi : ComputableInSpace init enc encB S) :
+    ComputableInSpace (fun x => (l x).foldr step (init x)) enc encB S :=
+  budget_foldr_of_measure hstep (fun b => (encB b).length) (fun _ => le_rfl)
+    hgrow hl hi hi.length_le
 
 /-- Applying a linear-space transformation to each encoded element fits in the
 budget for the original list. -/
