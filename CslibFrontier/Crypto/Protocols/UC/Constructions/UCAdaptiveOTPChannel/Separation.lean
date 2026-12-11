@@ -235,9 +235,7 @@ private theorem bhWriteOnceSepEnv_eq_gen (F : DecodablePrimeOrderGroupFamily) (d
     (funext fun k => ?_)
   fin_cases k <;> simp [bhSepBitProg]
 
-/-- Binding one external query `q` with continuations each bounded by `m` queries makes at most
-`m + 1` queries. -/
-theorem isQueryBounded_query_bind {ι : Type} {spec : ι → Type} {α : Type}
+private theorem isQueryBounded_query_bind {ι : Type} {spec : ι → Type} {α : Type}
     (q : ι) (k : spec q → ProbOracleComp spec α) (m : ℕ)
     (hk : ∀ r, OracleComp.IsQueryBounded (k r) m) :
     OracleComp.IsQueryBounded (ProbOracleComp.query q >>= k) (m + 1) :=

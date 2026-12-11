@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingMid
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Separation
+import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 
 /-!
@@ -17,13 +18,15 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 Companion module to `UCAdaptiveOTPChannel.ErasingPre`, `UCAdaptiveOTPChannel.ErasingMid`, and
 `UCAdaptiveOTPChannel.ErasingDDH`. Defines the constant-budget (`Polynomial.C 9`) adaptive
 simulator `bhOTPSim` against `fsmtGroupAdaptive`, proves its per-activation query bound
-(`bhOTPSim_polyBounded`), and defines the ghost-free mid hybrid machine `bhMidPlainMachine` along
-with distributional equivalence to `bhMidMachine true` (`eval_bhMid_true_eq_plain`).
+(`bhOTPSim_polyBounded`) and honest-run completeness against `fsmtGroupAdaptive`
+(`eval_adaptiveExec_fsmt_bhOTPSim_honest_complete`), and defines the ghost-free mid hybrid machine
+`bhMidPlainMachine` along with distributional equivalence to `bhMidMachine true`
+(`eval_bhMid_true_eq_plain`).
 
-This module provides the simulator construction, constant call-budget certificate, and
-erasure-channel machine-equivalence step only; synchronization invariants and full
-`AdaptiveEmulatesWithin` realization against `fsmtGroupAdaptive` are left to follow-up work under
-#8377.
+This module provides the simulator construction, constant call-budget certificate, honest-run
+ideal-world completeness, and erasure-channel machine-equivalence step only; synchronization
+invariants and full `AdaptiveEmulatesWithin` realization against `fsmtGroupAdaptive` are left to
+follow-up work under #8377.
 
 ## Main definitions
 
@@ -42,6 +45,8 @@ erasure-channel machine-equivalence step only; synchronization invariants and fu
 
 * `Cslib.Crypto.Protocols.UC.bhOTPSim_polyBounded`: `bhOTPSim` makes at most `9` calls per
   activation (`Polynomial.C 9`).
+* `Cslib.Crypto.Protocols.UC.eval_adaptiveExec_fsmt_bhOTPSim_honest_complete`: honest-run
+  completeness of `bhOTPSim` against `fsmtGroupAdaptive` on `bhHonestEnv` with probability `1`.
 * `Cslib.Crypto.Protocols.UC.eval_bhMid_true_eq_plain`: stripping ghost flags leaves
   `bhMidMachine true` distributionally unchanged.
 -/
@@ -131,13 +136,13 @@ structure BHSimState : Type where
 
 /-- Synchronize `BHSimState` with `fsmt`'s observable `SmtStatus` flags (`≤ 5` calls). -/
 @[expose] def bhSimSync (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (st : BHSimState) : ProbOracleComp FsmtNetSpec BHSimState :=
-  queryNet (.net .status) >>= fun rSt =>
+    (st : BHSimState) : ProbOracleComp FsmtNetSpec BHSimState := do
+  let rSt ← queryNet (.net .status)
   let sm : SmtStatus := match rSt with
     | .net sm => sm
     | _ => { submitted := false, live := false, receiverActive := false }
-  bhSimSyncSender F desc sm st.bh >>= fun bh₁ =>
-  bhSimSyncRecv F desc sm bh₁ >>= fun bh₂ =>
+  let bh₁ ← bhSimSyncSender F desc sm st.bh
+  let bh₂ ← bhSimSyncRecv F desc sm bh₁
   bhSimSyncDeliver F desc sm st bh₂
 
 /-- Simulator handler for `.net (.deliverC w)`. -/
@@ -276,109 +281,48 @@ private theorem qb_qbind {ι : Type} {spec : ι → Type} {α : Type} {n : ℕ} 
     (q : ι) (k : spec q → ProbOracleComp spec α) (h : m + 1 ≤ n)
     (hk : ∀ r, OracleComp.IsQueryBounded (k r) m) :
     OracleComp.IsQueryBounded (ProbOracleComp.query q >>= k) n :=
-  (isQueryBounded_query_bind q k m hk).mono h
+  (OracleComp.IsCostBounded.liftBind (Sum.inr q) k m hk).mono h
 
 private theorem qb_bhSimRecvDerive (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (aElem : F.Carrier desc) (s : BHState) :
     OracleComp.IsQueryBounded (bhSimRecvDerive F desc aElem s) 1 :=
-  (OracleComp.IsCostBounded.bind (isQueryBounded_sample_unifFinVal (F.order desc))
-    (fun _ => OracleComp.IsCostBounded.pure _ 0)).mono (by decide)
-
-private theorem qb_bhSimSyncSender (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (sm : SmtStatus) (bh : BHState) :
-    OracleComp.IsQueryBounded (bhSimSyncSender F desc sm bh) 1 := by
-  dsimp only [bhSimSyncSender]
-  by_cases hc : ((0 : Fin 2) ∉ bh.corrupted && sm.submitted && bh.pubA.isNone) = true
-  · simp only [hc, ↓reduceIte]
-    exact (OracleComp.IsCostBounded.bind (isQueryBounded_sample_unifFinVal (F.order desc))
-      (fun _ => OracleComp.IsCostBounded.pure _ 0)).mono (by decide)
-  · simp only [hc, Bool.false_eq_true, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ 1
-
-private theorem qb_bhSimSyncRecv (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (sm : SmtStatus) (bh : BHState) :
-    OracleComp.IsQueryBounded (bhSimSyncRecv F desc sm bh) 1 := by
-  dsimp only [bhSimSyncRecv]
-  by_cases hc1 : ((1 : Fin 2) ∉ bh.corrupted && sm.receiverActive) = true
-  · simp only [hc1, ↓reduceIte]
-    by_cases hc2 : bh.pubB.isNone = true
-    · simp only [hc2, ↓reduceIte]
-      cases bh.deliveredA.bind (F.decode desc) with
-      | none => exact OracleComp.IsCostBounded.pure _ 1
-      | some a => exact qb_bhSimRecvDerive F desc a _
-    · simp only [hc2, Bool.false_eq_true, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ 1
-  · simp only [hc1, Bool.false_eq_true, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ 1
-
-private theorem qb_bhSimSyncDeliver (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (sm : SmtStatus) (st : BHSimState) (bh : BHState) :
-    OracleComp.IsQueryBounded (bhSimSyncDeliver F desc sm st bh) 2 := by
-  dsimp only [bhSimSyncDeliver]
-  by_cases hc1 : ((0 : Fin 2) ∉ bh.corrupted && sm.live && !bh.senderSent) = true
-  · simp only [hc1, ↓reduceIte]
-    by_cases hc2 : (1 : Fin 2) ∉ bh.corrupted
-    · simp only [hc2]
-      exact (OracleComp.IsCostBounded.bind (isQueryBounded_sample_unifFinVal (F.order desc))
-        (fun _ => OracleComp.IsCostBounded.pure _ 0)).mono (by decide)
-    · simp only [hc2, ↓reduceIte]
-      exact qb_qbind 1 _ _ (by decide) fun _ =>
-        qb_qbind 0 _ _ (by decide) fun _ => OracleComp.IsCostBounded.pure _ 0
-  · simp only [hc1, Bool.false_eq_true, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ 2
+  (isQueryBounded_sample_unifFinVal (F.order desc)).bind_pure
 
 private theorem qb_bhSimSync (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (st : BHSimState) : OracleComp.IsQueryBounded (bhSimSync F desc st) 5 :=
-  isQueryBounded_query_bind _ _ 4 fun rSt =>
-    let sm : SmtStatus := match rSt with
-      | AdaptiveNetR.net sm => sm
-      | _ => { submitted := false, live := false, receiverActive := false }
-    OracleComp.IsCostBounded.bind (qb_bhSimSyncSender F desc sm st.bh) fun bh₁ =>
-      OracleComp.IsCostBounded.bind (qb_bhSimSyncRecv F desc sm bh₁) fun bh₂ =>
-        qb_bhSimSyncDeliver F desc sm st bh₂
+    (st : BHSimState) : OracleComp.IsQueryBounded (bhSimSync F desc st) 5 := by
+  refine qb_qbind 4 _ _ le_rfl fun rSt =>
+    OracleComp.IsCostBounded.bind ?_ fun bh₁ =>
+      OracleComp.IsCostBounded.bind ?_ fun bh₂ => ?_
+  · dsimp only [bhSimSyncSender]
+    split_ifs
+    · exact (isQueryBounded_sample_unifFinVal (F.order desc)).bind_pure
+    · exact .pure _ 1
+  · dsimp only [bhSimSyncRecv]
+    split_ifs <;> try exact .pure _ 1
+    cases bh₁.deliveredA.bind (F.decode desc) with
+    | none => exact .pure _ 1
+    | some a => exact qb_bhSimRecvDerive F desc a _
+  · dsimp only [bhSimSyncDeliver]
+    split_ifs <;> try exact .pure _ 2
+    · exact ((isQueryBounded_sample_unifFinVal (F.order desc)).bind_pure).mono (by decide)
+    · exact qb_qbind 1 _ _ le_rfl fun _ => qb_qbind 0 _ _ le_rfl fun _ => .pure _ 0
 
 private theorem qb_bhSimDeliverC (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (w : List Bool) (st : BHSimState) :
     OracleComp.IsQueryBounded (bhSimDeliverC F desc w st) 4 := by
   dsimp only [bhSimDeliverC]
-  split_ifs
-  · exact OracleComp.IsCostBounded.pure _ 4
-  · exact qb_qbind 0 _ _ (by decide) fun _ => OracleComp.IsCostBounded.pure _ 0
-  · exact OracleComp.IsCostBounded.pure _ 4
-  · cases (bhDeliverC F desc w st.bh).delivered with
-    | none => exact OracleComp.IsCostBounded.pure _ 4
+  split_ifs <;> try exact .pure _ 4
+  · exact qb_qbind 0 _ _ (by decide) fun _ => .pure _ 0
+  all_goals
+    cases (bhDeliverC F desc w st.bh).delivered with
+    | none => exact .pure _ 4
     | some _ =>
-      exact qb_qbind 3 _ _ (by decide) fun _ => qb_qbind 2 _ _ (by decide) fun _ =>
-        qb_qbind 1 _ _ (by decide) fun _ => qb_qbind 0 _ _ (by decide) fun _ =>
-          OracleComp.IsCostBounded.pure _ 0
-  · cases (bhDeliverC F desc w st.bh).delivered with
-    | none => exact OracleComp.IsCostBounded.pure _ 4
-    | some _ =>
-      exact qb_qbind 2 _ _ (by decide) fun _ => qb_qbind 1 _ _ (by decide) fun _ =>
-        qb_qbind 0 _ _ (by decide) fun _ => OracleComp.IsCostBounded.pure _ 0
-  · cases (bhDeliverC F desc w st.bh).delivered with
-    | none => exact OracleComp.IsCostBounded.pure _ 4
-    | some _ =>
-      exact qb_qbind 0 _ _ (by decide) fun _ => OracleComp.IsCostBounded.pure _ 0
-  · exact OracleComp.IsCostBounded.pure _ 4
-
-private theorem qb_bhSimBody_net (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (nq : BHNetQ) (st : BHSimState) :
-    OracleComp.IsQueryBounded (bhSimBody F desc (.net nq) st) 4 := by
-  cases nq with
-  | leakA | leakB | leakC => exact OracleComp.IsCostBounded.pure _ 4
-  | deliverA w =>
-    dsimp only [bhSimBody]
-    split_ifs
-    · cases F.decode desc w with
-      | none => exact OracleComp.IsCostBounded.pure _ 4
-      | some a =>
-        exact (OracleComp.IsCostBounded.bind (qb_bhSimRecvDerive F desc a _)
-          (fun _ => OracleComp.IsCostBounded.pure _ 3)).mono (by decide)
-    · cases F.decode desc w <;> exact OracleComp.IsCostBounded.pure _ 4
-    · exact OracleComp.IsCostBounded.pure _ 4
-  | deliverB w =>
-    dsimp only [bhSimBody]
-    split_ifs
-    · exact qb_qbind 0 _ _ (by decide) fun _ => OracleComp.IsCostBounded.pure _ 0
-    · exact OracleComp.IsCostBounded.pure _ 4
-  | deliverC w => exact qb_bhSimDeliverC F desc w st
+      first
+        | exact qb_qbind 0 _ _ (by decide) fun _ => .pure _ 0
+        | exact qb_qbind 2 _ _ (by decide) fun _ => qb_qbind 1 _ _ le_rfl fun _ =>
+            qb_qbind 0 _ _ le_rfl fun _ => .pure _ 0
+        | exact qb_qbind 3 _ _ le_rfl fun _ => qb_qbind 2 _ _ le_rfl fun _ =>
+            qb_qbind 1 _ _ le_rfl fun _ => qb_qbind 0 _ _ le_rfl fun _ => .pure _ 0
 
 private theorem qb_bhSimBody (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (q : AdaptiveNetQ 2 SmtInput BHNetQ) (st : BHSimState) :
@@ -386,30 +330,41 @@ private theorem qb_bhSimBody (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc
   cases q with
   | party i x =>
     dsimp only [bhSimBody]
-    split_ifs
+    split_ifs <;> try exact .pure _ 4
     · cases x with
-      | recv => exact OracleComp.IsCostBounded.pure _ 4
+      | recv => exact .pure _ 4
       | send w =>
         dsimp only
         split_ifs
-        · exact (OracleComp.IsCostBounded.bind (isQueryBounded_sample_unifFinVal (F.order desc))
-            (fun _ => OracleComp.IsCostBounded.pure _ 3)).mono (by decide)
-        · exact OracleComp.IsCostBounded.pure _ 4
+        · exact ((isQueryBounded_sample_unifFinVal (F.order desc)).bind_pure).mono (by decide)
+        · exact .pure _ 4
     · cases st.bh.deliveredA.bind (F.decode desc) with
-      | none => exact OracleComp.IsCostBounded.pure _ 4
-      | some a => exact (OracleComp.IsCostBounded.bind (qb_bhSimRecvDerive F desc a _)
-          (fun _ => OracleComp.IsCostBounded.pure _ 3)).mono (by decide)
-    · exact OracleComp.IsCostBounded.pure _ 4
-    · exact OracleComp.IsCostBounded.pure _ 4
+      | none => exact .pure _ 4
+      | some a => exact ((qb_bhSimRecvDerive F desc a _).bind_pure).mono (by decide)
   | corrupt i =>
     dsimp only [bhSimBody]
     split_ifs <;>
       first
-        | exact OracleComp.IsCostBounded.pure _ 4
-        | exact qb_qbind 0 _ _ (by decide) fun _ => OracleComp.IsCostBounded.pure _ 0
-        | exact qb_qbind 2 _ _ (by decide) fun _ => qb_qbind 1 _ _ (by decide) fun _ =>
-            qb_qbind 0 _ _ (by decide) fun _ => OracleComp.IsCostBounded.pure _ 0
-  | net nq => exact qb_bhSimBody_net F desc nq st
+        | exact .pure _ 4
+        | exact qb_qbind 0 _ _ (by decide) fun _ => .pure _ 0
+        | exact qb_qbind 2 _ _ (by decide) fun _ => qb_qbind 1 _ _ le_rfl fun _ =>
+            qb_qbind 0 _ _ le_rfl fun _ => .pure _ 0
+  | net nq =>
+    cases nq with
+    | leakA | leakB | leakC => exact .pure _ 4
+    | deliverA w =>
+      dsimp only [bhSimBody]
+      split_ifs <;> try exact .pure _ 4
+      · cases F.decode desc w with
+        | none => exact .pure _ 4
+        | some a => exact ((qb_bhSimRecvDerive F desc a _).bind_pure).mono (by decide)
+      · cases F.decode desc w <;> exact .pure _ 4
+    | deliverB w =>
+      dsimp only [bhSimBody]
+      split_ifs
+      · exact qb_qbind 0 _ _ (by decide) fun _ => .pure _ 0
+      · exact .pure _ 4
+    | deliverC w => exact qb_bhSimDeliverC F desc w st
 
 /-- `bhOTPSim` makes at most `9` oracle/coin calls per activation (`Polynomial.C 9`). -/
 theorem bhOTPSim_polyBounded (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
@@ -419,6 +374,53 @@ theorem bhOTPSim_polyBounded (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F
   exact ⟨OracleComp.IsCostBounded.pure _ _, fun q st =>
     OracleComp.IsCostBounded.bind (qb_bhSimSync F (d κ) st)
       (fun st₁ => qb_bhSimBody F (d κ) q st₁)⟩
+
+/-- Honest-run completeness of `bhOTPSim` against `fsmtGroupAdaptive`: when both parties are honest
+(`C₀ = ∅`) and `bhHonestEnv` relays `A`, `B`, and `c` through `bhOTPSim`, receiver `1` recovers
+`F.encode (d κ) (m κ)` with probability `1`. -/
+theorem eval_adaptiveExec_fsmt_bhOTPSim_honest_complete (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (m : (κ : ℕ) → F.Carrier (d κ)) (κ : ℕ) (z : List Bool) :
+    (adaptiveExec .adaptive (fsmtGroupAdaptive F d)
+      (bhOTPSim F d (fun _ => ∅)) (bhHonestEnv F d m) κ z).eval = PMF.pure true := by
+  let M := adaptiveExecMachine .adaptive (fsmtGroupAdaptive F d) (bhOTPSim F d (fun _ => ∅)) κ
+  change Machine.closeEval (M.link (bhHonestEnv F d m κ z)) = PMF.pure true
+  have hne : (1 : Fin 2) ≠ 0 := by decide
+  have hinit : ((fsmtGroupAdaptive F d).applyInitialCorruptions κ ∅ { secParam := κ }) =
+      { secParam := κ } := by
+    have hfin : List.finRange 2 = [0, 1] := by decide
+    simp only [AdaptiveProtocol.applyInitialCorruptions, fsmtGroupAdaptive,
+      IdealFunctionality.toAdaptive, hfin, List.foldl_cons, List.foldl_nil, Finset.notMem_empty,
+      ↓reduceIte]
+  uc_norm [Machine.link, M, adaptiveExecMachine, liftAdaptiveAdversary, Machine.liftRight,
+    Machine.comp, bhHonestEnv, bhOTPSim, fsmtGroupAdaptive, fsmt, IdealFunctionality.toAdaptive,
+    adaptiveRouter, hinit, AdaptiveProtocol.recordSnapshot, StateT.run, SmtState.input,
+    SmtState.backdoor, bhSimSync, bhSimSyncSender, bhSimSyncRecv, bhSimSyncDeliver, bhSimBody,
+    F.isElem_encode, Finset.notMem_empty, hne, Option.isNone_none, Option.isSome_some,
+    Bool.true_and, Bool.false_and, Bool.not_false, Bool.false_eq_true, ↓reduceIte, queryNet]
+  refine (congrArg _ (funext fun a => ?_)).trans (PMF.bind_const _ _)
+  uc_norm [M, adaptiveExecMachine, liftAdaptiveAdversary, Machine.liftRight, Machine.comp,
+    bhOTPSim, fsmtGroupAdaptive, fsmt, IdealFunctionality.toAdaptive, adaptiveRouter,
+    AdaptiveProtocol.recordSnapshot, StateT.run, SmtState.input, SmtState.backdoor, bhSimSync,
+    bhSimSyncSender, bhSimSyncRecv, bhSimSyncDeliver, bhSimRecvDerive, bhSimBody, F.decode_encode,
+    F.isElem_encode, Finset.notMem_empty, hne, Option.isNone_none, Option.isNone_some,
+    Option.isSome_some, Option.bind_some, decide_true, Bool.true_or, Bool.true_and,
+    Bool.false_and, Bool.and_false, Bool.not_false, Bool.false_eq_true, ↓reduceIte, queryNet]
+  refine (congrArg _ (funext fun b => ?_)).trans (PMF.bind_const _ _)
+  uc_norm [M, adaptiveExecMachine, liftAdaptiveAdversary, Machine.liftRight, Machine.comp,
+    bhOTPSim, fsmtGroupAdaptive, fsmt, IdealFunctionality.toAdaptive, adaptiveRouter,
+    AdaptiveProtocol.recordSnapshot, StateT.run, SmtState.input, SmtState.backdoor, bhSimSync,
+    bhSimSyncSender, bhSimSyncRecv, bhSimSyncDeliver, bhSimBody, bhDeliverB, F.isElem_encode,
+    Finset.notMem_empty, hne, Option.isNone_none, Option.isNone_some, Option.isSome_some,
+    decide_true, Bool.true_or, Bool.true_and, Bool.false_and, Bool.and_false, Bool.not_false,
+    Bool.false_eq_true, ↓reduceIte, queryNet]
+  refine (congrArg _ (funext fun c => ?_)).trans (PMF.bind_const _ _)
+  uc_norm [M, adaptiveExecMachine, liftAdaptiveAdversary, Machine.liftRight, Machine.comp,
+    bhOTPSim, fsmtGroupAdaptive, fsmt, IdealFunctionality.toAdaptive, adaptiveRouter,
+    AdaptiveProtocol.recordSnapshot, StateT.run, SmtState.input, SmtState.backdoor, bhSimSync,
+    bhSimSyncSender, bhSimSyncRecv, bhSimSyncDeliver, bhSimBody, bhSimDeliverC, Finset.notMem_empty,
+    hne, Option.isNone_none, Option.isNone_some, Option.isSome_some, decide_true, Bool.true_or,
+    Bool.true_and, Bool.false_and, Bool.and_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+    queryNet]
 
 /-! ### Ghost-free mid hybrid machine `bhMidPlainMachine` -/
 
@@ -493,43 +495,33 @@ private theorem bhPlainHandle_eq_map (F : DecodablePrimeOrderGroupFamily) (desc 
       Prod.map _root_.id BHMidState.inner <$> bhMidHandle F desc true q st := by
   rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | nq)
   · dsimp only [bhPlainHandle, bhMidHandle]
-    by_cases hi : i ∈ st.inner.corrupted
-    · simp only [hi, ↓reduceIte, map_pure]
+    split_ifs with hi hi0
+    · simp only [map_pure]
       rfl
-    · by_cases hi0 : i = 0
-      · subst hi0
-        simp only [hi, ↓reduceIte]
-        have hf (t : BHMidState) :
-            (bhPlainFinish F desc t.inner >>= fun s₂ => pure ((none : Option (List Bool)), s₂)) =
-              Prod.map _root_.id BHMidState.inner <$>
-                (bhMidFinishSender F desc true t >>=
-                  fun st₂ => pure ((none : Option (List Bool)), st₂)) := by
-          rw [bhPlainFinish_eq_map F desc t, bind_map_left, map_bind]
-          simp only [map_pure]
-          rfl
-        cases x with
-        | recv => exact hf st
-        | send w =>
-          dsimp only
-          split_ifs with h
-          · rw [map_bind]
-            exact bind_congr fun a => hf { st with inner := { st.inner with
-              pubA := some (F.encode desc ((a : ZMod (F.order desc)) • F.generator desc)),
-              senderExp := some a, pendingMsg := some w, honestSubmitted := true } }
-          · exact hf st
-      · simp only [hi, hi0, ↓reduceIte, map_bind, map_pure]
-        exact (bind_pure _).symm
+    · subst hi0
+      have hf (t : BHMidState) :
+          (bhPlainFinish F desc t.inner >>= fun s₂ => pure ((none : Option (List Bool)), s₂)) =
+            Prod.map _root_.id BHMidState.inner <$>
+              (bhMidFinishSender F desc true t >>=
+                fun st₂ => pure ((none : Option (List Bool)), st₂)) := by
+        rw [bhPlainFinish_eq_map F desc t, bind_map_left, map_bind]
+        simp only [map_pure]
+        rfl
+      cases x with
+      | recv => exact hf st
+      | send w =>
+        dsimp only
+        split_ifs
+        · rw [map_bind]
+          exact bind_congr fun a => hf { st with inner := { st.inner with
+            pubA := some (F.encode desc ((a : ZMod (F.order desc)) • F.generator desc)),
+            senderExp := some a, pendingMsg := some w, honestSubmitted := true } }
+        · exact hf st
+    · simp only [map_bind, map_pure]
+      exact (bind_pure _).symm
   · rfl
   · dsimp only [bhPlainHandle, bhMidHandle]
-    by_cases hi : i ∈ st.inner.corrupted
-    · by_cases hi0 : i = 0
-      · subst hi0
-        simp only [hi, ↓reduceIte, map_bind, map_pure]
-        rfl
-      · simp only [hi, hi0, ↓reduceIte, map_bind, map_pure]
-        rfl
-    · simp only [hi, ↓reduceIte, map_pure]
-      rfl
+    split_ifs <;> simp only [map_bind, map_pure] <;> rfl
   · rfl
   · simp only [bhPlainHandle, bhMidHandle, map_bind, map_pure]
     rfl

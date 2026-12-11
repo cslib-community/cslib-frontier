@@ -19,6 +19,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Conc
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Core
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingMid
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPre
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSim
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Separation
 import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
@@ -300,6 +301,59 @@ example :
       (schnorrDecodableGroups.order (constD23 0) : ℝ≥0) ^ 2 = (10 / 121 : ℝ≥0) by
     change ((11 - 1 : ℕ) : ℝ≥0) / (11 : ℝ≥0) ^ 2 = (10 / 121 : ℝ≥0)
     norm_num] at hddh
+
+/-! ### `ErasingSim`: concrete lazy `c - m` equivocation and `bhMidPlainMachine` trace on `d23` -/
+
+-- Concrete lazy equivocation (`lazyRecvKey = true`) on `d23`: given simulated ciphertext `c = 7•g`
+-- and ideal-functionality revealed plaintext `m = 3•g`, `bhSimBody (.corrupt 1)` computes
+-- `recvKey = some (encode (4•g))` and clears `lazyRecvKey := false`; and `bhMidPlainMachine`
+-- matches `bhMidMachine true` on `bhZeroPadEnv` (`11 / 121` acceptance through `bhPlainFinish`).
+example :
+    let g := schnorrDecodableGroups.generator d23
+    let wC := schnorrDecodableGroups.encode d23 ((7 : ZMod 11) • g)
+    let wM := schnorrDecodableGroups.encode d23 ((3 : ZMod 11) • g)
+    let wK := schnorrDecodableGroups.encode d23 ((4 : ZMod 11) • g)
+    let stLazy : BHSimState :=
+      { bh := { pubC := some wC, senderSent := true }, lazyRecvKey := true }
+    let mockFsmt : Machine OracleSpec.empty FsmtNetSpec :=
+      { State := Unit
+        init := pure ()
+        handle := fun q () => match q with
+          | .party 1 .recv => pure (.party (some wM), ())
+          | .corrupt _ => pure (.corrupt (some { current := none, history := none }), ())
+          | .net _ => pure (.net { submitted := true, live := true, receiverActive := true }, ())
+          | .party _ _ => pure (.party none, ()) }
+    (mockFsmt.run (bhSimBody schnorrDecodableGroups d23 (.corrupt 1) stLazy)).eval =
+      PMF.pure
+        (.corrupt (some { current := .receiver (some wK) none, history := none }),
+         { bh := { pubC := some wC, senderSent := true, corrupted := {1}, recvKey := some wK },
+           lazyRecvKey := false }) ∧
+    (((bhMidPlainMachine schnorrDecodableGroups d23 ∅).run
+        (bhZeroPadEnv schnorrDecodableGroups constD23 0 [])).eval true).toReal = 11 / 121 := by
+  intro g wC wM wK stLazy mockFsmt
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  have hsub : ((7 : ZMod 11) • g) - ((3 : ZMod 11) • g) = ((4 : ZMod 11) • g) := by
+    rw [← sub_smul]
+    congr 1
+  refine ⟨?_, ?_⟩
+  · change Machine.closeEval (mockFsmt.link _) = _
+    simp only [Machine.link, mockFsmt, bhSimBody, stLazy, bhViewOf, queryNet,
+      Finset.notMem_empty, Finset.insert_empty, h10, ↓reduceIte, Machine.runFrom_bind,
+      Machine.runFrom_query, Machine.runFrom_pure, ProbOracleComp.sample_pure, pure_bind,
+      Option.bind_some, schnorrDecodableGroups.decode_encode, fsmtPartyOutOf, hsub,
+      Machine.closeEval_pure, wK, wC, wM, g]
+    rfl
+  · rw [← eval_bhMid_true_eq_plain schnorrDecodableGroups d23 ∅ _]
+    have hrandS : Game.succProbability
+        (bhMidWorld schnorrDecodableGroups constD23 (fun _ => ∅) true
+          ⟨bhZeroPadEnv schnorrDecodableGroups constD23, []⟩ 0) = (11 / 121 : ℝ≥0) := by
+      rw [bhZeroPadEnv_mid_true_succProbability schnorrDecodableGroups constD23 [] 0]
+      change (11 : ℝ≥0)⁻¹ = (11 / 121 : ℝ≥0)
+      norm_num
+    change ((bhMidWorld schnorrDecodableGroups constD23 (fun _ => ∅) true
+        ⟨bhZeroPadEnv schnorrDecodableGroups constD23, []⟩ 0) true).toReal = 11 / 121
+    rw [← Game.coe_succProbability, hrandS]
+    norm_num
 
 end CslibFrontierTests.Crypto.UCAdaptiveOTPErasingDDH
 
