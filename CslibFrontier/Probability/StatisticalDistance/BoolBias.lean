@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.Sign
-public import CslibFrontier.Probability.PMF
+public import Cslib.Probability.PMF
 public import Cslib.Probability.StatisticalDistance
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.StatisticalDistance
