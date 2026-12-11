@@ -28,14 +28,14 @@ example : ComputableInO (fun l : List ℕ => if l.isEmpty then [] else l.headD 0
   · cases l with
     | nil => simp
     | cons a l =>
-      simp only [encList_cons, List.length_append, length_frame, List.isEmpty_cons, List.headD_cons,
-        List.tail_cons, Bool.false_eq_true, ↓reduceIte, length_encPair]
+      simp only [encList_cons, List.length_append, length_delimit, List.isEmpty_cons,
+        List.headD_cons, List.tail_cons, Bool.false_eq_true, ↓reduceIte, length_encProd]
       omega
 
 /-- Connectives and a test against a constant of a finite type, within the bounds of the pair. -/
 example : ComputableInO (fun p : Bool × Bool => !(p.1 && decide (p.2 = true)) || p.2)
-    (encPair encBool encBool) encBool (fun p => (encPair encBool encBool p).length)
-    fun p => (encPair encBool encBool p).length :=
+    (encProd encBool encBool) encBool (fun p => (encProd encBool encBool p).length)
+    fun p => (encProd encBool encBool p).length :=
   .mono (by fun_prop) 8 (fun _ => by omega) fun _ => by omega
 
 /-- `iteDecide` with `natIsZero'`: the test on `n = 0` costs no more than reading `n`. -/
@@ -46,8 +46,43 @@ example : ComputableInO (fun n => if n = 0 then 1 else n - 1) encNat encNat
 
 /-- `optionIsNone` and `optionGetD` on a computed option. -/
 example : ComputableInO (fun o : Option Bool => o.isNone || o.getD true)
-    (encOption encBool) encBool (fun o => (encOption encBool o).length)
-    fun o => (encOption encBool o).length :=
+    (encSilentOption encBool) encBool (fun o => (encSilentOption encBool o).length)
+    fun o => (encSilentOption encBool o).length :=
   .mono (by fun_prop) 4 (fun _ => by omega) fun _ => by omega
+
+/-- `optionToList'` and `listAppend'` compose without `Inhabited` on the payload type and preserve
+the producer bounds up to a constant factor. -/
+example : ComputableInO (fun p : List Empty × Option Empty => p.1 ++ p.2.toList)
+    (encProd (encList ⟨Empty.elim, fun e => nomatch e⟩)
+      (encSilentOption ⟨Empty.elim, fun e => nomatch e⟩))
+    (encList ⟨Empty.elim, fun e => nomatch e⟩)
+    (fun p => (encProd (encList ⟨Empty.elim, fun e => nomatch e⟩)
+      (encSilentOption ⟨Empty.elim, fun e => nomatch e⟩) p).length)
+    fun p => (encProd (encList ⟨Empty.elim, fun e => nomatch e⟩)
+      (encSilentOption ⟨Empty.elim, fun e => nomatch e⟩) p).length :=
+  .mono (by fun_prop) 2 (fun _ => by omega) fun _ => by omega
+
+/-- `delimit'`, `undelimit'`, `dropDelimited'`, `bitsAppend'` and `bitsLengthUnary'` assemble
+bit-string and unary-length pipelines within linear bounds. -/
+example : ComputableInO
+    (fun p : List Bool × List Bool =>
+      (delimit (undelimit p.1) ++ dropDelimited p.2, (undelimit p.1).length))
+    (encProd encBits encBits) (encProd encBits encUnary)
+    (fun p => (encProd encBits encBits p).length)
+    fun p => (encProd encBits encBits p).length :=
+  .mono (by fun_prop) 3 (fun _ => by omega) fun _ => by omega
+
+/-- Boundary check: `bitsLengthUnary'` produces `encUnary`, not `encNat`, and `bitsAppend'`
+requires `encBits`, not `encNat`. -/
+example : True := by
+  fail_if_success
+    exact (by fun_prop : ComputableInO (fun w : List Bool => w.length)
+      encBits encNat (fun w => w.length) fun w => w.length)
+  fail_if_success
+    exact (by fun_prop : ComputableInO (fun p : List Bool × List Bool => (p.1 ++ p.2).length)
+      (encProd encBits encBits) encNat
+      (fun p => (encProd encBits encBits p).length)
+      fun p => (encProd encBits encBits p).length)
+  trivial
 
 end CslibFrontierTests.FunPropLists

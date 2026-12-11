@@ -20,15 +20,11 @@ public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Find
 public import Mathlib.Data.Nat.Size
 public import Mathlib.Data.Nat.Sqrt
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Algebra.Order.Floor.Semiring
 import Mathlib.Tactic.FieldSimp
@@ -269,20 +265,10 @@ private theorem sum_map_filter_range (n : ℕ) (p : ℕ → Bool) (f : ℕ → �
     (((List.range n).filter p).map f).sum =
       ∑ w ∈ (Finset.range n).filter (fun w => p w = true), f w := by
   induction n with
-  | zero =>
-    simp only [List.range_zero, List.filter_nil, List.map_nil, List.sum_nil, Finset.range_zero,
-      Finset.filter_empty, Finset.sum_empty]
+  | zero => simp
   | succ n ih =>
-    rw [List.range_succ, List.filter_append, List.map_append, List.sum_append, ih,
-      Finset.range_add_one, Finset.filter_insert]
-    by_cases h : p n = true
-    · have hnot : n ∉ (Finset.range n).filter (fun w => p w = true) := fun hm =>
-        (Finset.mem_range.mp (Finset.mem_filter.mp hm).1).ne rfl
-      rw [List.filter_cons_of_pos h, List.filter_nil, List.map_cons, List.map_nil, List.sum_cons,
-        List.sum_nil, add_zero]
-      simp only [h, ↓reduceIte, Finset.sum_insert hnot, add_comm]
-    · rw [List.filter_cons_of_neg h, List.filter_nil, List.map_nil, List.sum_nil, add_zero]
-      simp only [Bool.eq_false_iff.mpr h, Bool.false_eq_true, ↓reduceIte]
+    rw [List.range_succ, Finset.range_add_one, Finset.filter_insert]
+    by_cases h : p n = true <;> simp [h, ih, add_comm]
 
 /-- `binomTailNumerator` as a `Finset` sum over `{0, …, Q}` outside `[A₀, A₀ + R)`. -/
 theorem binomTailNumerator_eq_sum (Q r A₀ R : ℕ) :
@@ -292,12 +278,8 @@ theorem binomTailNumerator_eq_sum (Q r A₀ R : ℕ) :
   unfold binomTailNumerator binomTailTerm
   rw [sum_map_filter_range]
   refine Finset.sum_congr ?_ fun _ _ => rfl
-  ext w; simp only [Finset.mem_filter]
-  exact and_congr_right fun _ => by
-    by_cases h1 : A₀ ≤ w <;> by_cases h2 : w < A₀ + R <;>
-      simp only [h1, h2, decide_true, decide_false, Bool.and_self, Bool.and_false, Bool.false_and,
-        Bool.not_true, Bool.not_false, Bool.false_eq_true, and_self, and_false, false_and,
-        not_true_eq_false, not_false_eq_true]
+  ext w
+  simp; omega
 
 private theorem real_binomTailTerm_mul_two_mul_pow {Q r w : ℕ} (hr : 1 ≤ r) (hw : w ≤ Q) :
     (Q.choose w : ℝ) * (((r : ℝ) - 1) / (2 * r)) ^ w *
@@ -384,22 +366,16 @@ theorem checkReplacementFeasible_eq_true_iff (n M b wmax lam Q r A₀ R : ℕ) :
           (Q.choose w : ℝ) * (((r : ℝ) - 1) / (2 * r)) ^ w *
             (1 - ((r : ℝ) - 1) / (2 * r)) ^ (Q - w) ≤
           1 / ((b : ℝ) * (r : ℝ) ^ 2 * lam) := by
-  constructor
-  · intro h
-    unfold checkReplacementFeasible at h
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨⟨⟨⟨⟨⟨hr2, hR1⟩, hRQ⟩, hAR⟩, hbalM⟩, hbaln⟩, htail⟩ := h
-    have htail_guards : 1 ≤ b ∧ 1 ≤ lam := by
-      unfold checkBinomTail at htail
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at htail
-      exact ⟨htail.1.1.2, htail.1.2⟩
-    exact ⟨hr2, hR1, hRQ, hAR, hbalM, hbaln, htail_guards.1, htail_guards.2,
-      (checkBinomTail_eq_true_iff (by omega) htail_guards.1 htail_guards.2).mp htail⟩
-  · rintro ⟨hr2, hR1, hRQ, hAR, hbalM, hbaln, hb1, hlam1, htail_real⟩
-    have htail := (checkBinomTail_eq_true_iff (by omega) hb1 hlam1).mpr htail_real
-    unfold checkReplacementFeasible
-    simp only [Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨⟨⟨⟨⟨⟨hr2, hR1⟩, hRQ⟩, hAR⟩, hbalM⟩, hbaln⟩, htail⟩
+  unfold checkReplacementFeasible
+  simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+  refine and_congr_right fun hr2 => and_congr_right fun _ => and_congr_right fun _ =>
+    and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun _ => ?_
+  by_cases hb1 : 1 ≤ b
+  · by_cases hlam1 : 1 ≤ lam
+    · rw [checkBinomTail_eq_true_iff (by omega) hb1 hlam1]
+      simp only [hb1, hlam1, true_and]
+    · simp [checkBinomTail, hlam1]
+  · simp [checkBinomTail, hb1]
 
 /-- Exact characterization of `checkScheduleFeasible` in terms of `ReplacementParams`. -/
 theorem checkScheduleFeasible_eq_true_iff (n M b w β : ℕ) :
@@ -414,19 +390,18 @@ theorem checkScheduleFeasible_eq_true_iff (n M b w β : ℕ) :
     unfold checkScheduleFeasible computeScheduleParams checkReplacementFeasible at h
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
     obtain ⟨⟨⟨h20, hR32⟩, hRQ6⟩, ⟨⟨⟨⟨⟨⟨hr2, _⟩, _⟩, _⟩, hbalM⟩, hbaln⟩, htail⟩⟩ := h
-    have hguards : 1 ≤ b ∧ 1 ≤ Nat.clog 2 n := by
-      unfold checkBinomTail at htail
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at htail
-      exact ⟨htail.1.1.2, htail.1.2⟩
-    exact ⟨h20, hr2, hR32, hRQ6, hguards.1, hbalM, hbaln,
-      (checkBinomTail_schedule_eq_true_iff (by omega) (by omega) hguards.1 hguards.2).mp htail⟩
+    unfold checkBinomTail at htail
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at htail
+    have htail' := checkBinomTail_schedule_eq_true_iff (by omega) (by omega) htail.1.1.2 htail.1.2
+    refine ⟨h20, hr2, hR32, hRQ6, htail.1.1.2, hbalM, hbaln, htail'.mp ?_⟩
+    unfold checkBinomTail
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    exact htail
   · rintro ⟨h20, hr2, hR32, hRQ6, hb1, haux_bal, hvar_bal, htail_le⟩
     have hlam1 : 1 ≤ Nat.clog 2 n := Nat.clog_pos Nat.one_lt_two (by omega : 1 < n)
     have hR1 : 1 ≤ ReplacementParams.rowBound β n := by omega
     have hsub := ReplacementParams.interval_subset_range (β := β) hr2 hR1 (by omega)
-    have hk_mem : ReplacementParams.intervalStart β n + ReplacementParams.rowBound β n - 1 ∈
-        ReplacementParams.interval β n := Finset.mem_Icc.mpr ⟨by omega, le_rfl⟩
-    have hk_lt := Finset.mem_range.mp (hsub hk_mem)
+    have hk_lt := Finset.mem_range.mp (hsub (Finset.mem_Icc.mpr ⟨by omega, le_rfl⟩))
     have htail := (checkBinomTail_schedule_eq_true_iff (by omega) hR1 hb1 hlam1).mpr htail_le
     unfold checkScheduleFeasible computeScheduleParams checkReplacementFeasible
     simp only [Bool.and_eq_true, decide_eq_true_eq]
@@ -513,39 +488,35 @@ section PolyTime
 
 open ComputableInPolyTime
 
-attribute [local irreducible] ComputableInPolyTime
+attribute [local fun_prop] binary_mul' binary_le'
 
 /-- The parameter schedule `(λ, ν, r, Q, R, A₀)` computed by `computeScheduleParams`, all in binary:
 the framed `λ`, `ν`, `r`, `Q` and `R` in turn, then `A₀`. -/
 abbrev encReplacementParams : ℕ × ℕ × ℕ × ℕ × ℕ × ℕ ↪ List Bool :=
-  encPair encNat (encPair encNat (encPair encNat (encPair encNat (encPair encNat encNat))))
+  encProd encNat (encProd encNat (encProd encNat (encProd encNat (encProd encNat encNat))))
 
 /-- The size parameters `(((n, M), b), wmax)` of `checkReplacementFeasible` and
 `checkScheduleFeasible`, all in binary and nested to the left: `wmax` follows the framed
 `((n, M), b)`, `b` follows the framed `(n, M)`, and `M` follows the framed `n`. -/
 abbrev encSizeParams : ((ℕ × ℕ) × ℕ) × ℕ ↪ List Bool :=
-  encPair (encPair (encPair encNat encNat) encNat) encNat
+  encProd (encProd (encProd encNat encNat) encNat) encNat
 
 /-- The binomial-tail parameters `(((Q, r), A₀), R)` of `binomTailNumerator`, with `Q` in unary and
 `r`, `A₀` and `R` in binary, nested to the left: `R` follows the framed `((Q, r), A₀)`, `A₀`
 follows the framed `(Q, r)`, and `r` follows the framed unary `Q`. -/
 abbrev encTailParams : ((ℕ × ℕ) × ℕ) × ℕ ↪ List Bool :=
-  encPair (encPair (encPair encUnary encNat) encNat) encNat
+  encProd (encProd (encProd encUnary encNat) encNat) encNat
 
 /-! #### Internal plain building blocks -/
 
 private theorem clog_two_le_size (n : ℕ) : Nat.clog 2 n ≤ n.size :=
   (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (Nat.lt_size_self n).le
 
-private theorem nu_pt :
-    ComputableInPolyTime (fun n : ℕ => Nat.clog 2 (Nat.clog 2 n)) encNat encNat :=
-  binary_clog_two_nat.comp binary_clog_two_nat
-
 /-- `ReplacementParams.numGroups` (`r`) is polynomial-time over binary naturals. -/
 @[fun_prop, program_certificate]
 theorem computableInPolyTime_numGroups :
-    ComputableInPolyTime ReplacementParams.numGroups encNat encNat :=
-  binary_div' (binary_sqrt.comp binary_clog_two_nat) (binary_pow' nu_pt (const 2))
+    ComputableInPolyTime ReplacementParams.numGroups encNat encNat := by
+  polytime [ReplacementParams.numGroups]
 
 /-- `ReplacementParams.numGroups` (`r`) is polynomial-time from binary naturals to unary. -/
 theorem computableInPolyTime_numGroups_unary :
@@ -558,8 +529,8 @@ theorem computableInPolyTime_numGroups_unary :
 /-- `ReplacementParams.numNodes` (`Q`) is polynomial-time over binary naturals. -/
 @[fun_prop, program_certificate]
 theorem computableInPolyTime_numNodes :
-    ComputableInPolyTime ReplacementParams.numNodes encNat encNat :=
-  binary_div' binary_clog_two_nat (binary_mul' (const 128) nu_pt)
+    ComputableInPolyTime ReplacementParams.numNodes encNat encNat := by
+  polytime [ReplacementParams.numNodes]
 
 /-- `ReplacementParams.numNodes` (`Q`) is polynomial-time from binary naturals to unary. -/
 theorem computableInPolyTime_numNodes_unary :
@@ -571,9 +542,8 @@ theorem computableInPolyTime_numNodes_unary :
 /-- `ReplacementParams.rowBound` (`R`) is polynomial-time over binary pairs `(β, n)`. -/
 theorem computableInPolyTime_rowBound :
     ComputableInPolyTime (fun p : ℕ × ℕ => ReplacementParams.rowBound p.1 p.2)
-      (encPair encNat encNat) encNat :=
-  binary_mul' (binary_add' (fst encNat encNat) (const 3))
-    (binary_ceilSqrt.comp (binary_clog_two_nat.comp (snd encNat encNat)))
+      (encProd encNat encNat) encNat := by
+  polytime [ReplacementParams.rowBound]
 
 @[fun_prop, program_certificate]
 theorem computableInPolyTime_rowBound_apply {α : Type} {encIn : α ↪ List Bool} {fβ fn : α → ℕ}
@@ -585,22 +555,15 @@ theorem computableInPolyTime_rowBound_apply {α : Type} {encIn : α ↪ List Boo
 naturals (`encNat` to `encNat`). -/
 @[fun_prop, program_certificate]
 theorem computableInPolyTime_auxDim :
-    ComputableInPolyTime ReplacementParams.auxDim encNat encNat :=
-  binary_pow' computableInPolyTime_numGroups
-    (unary_mul.comp ((const 2).prod computableInPolyTime_numNodes_unary))
+    ComputableInPolyTime ReplacementParams.auxDim encNat encNat := by
+  have := computableInPolyTime_numNodes_unary
+  polytime [ReplacementParams.auxDim]
 
 /-- `ReplacementParams.intervalStart` (`A₀`) is polynomial-time over binary pairs `(β, n)`. -/
 theorem computableInPolyTime_intervalStart :
     ComputableInPolyTime (fun p : ℕ × ℕ => ReplacementParams.intervalStart p.1 p.2)
-      (encPair encNat encNat) encNat := by
-  have hn := snd encNat encNat
-  have hr := computableInPolyTime_numGroups.comp hn
-  have hQ := computableInPolyTime_numNodes.comp hn
-  have hR := computableInPolyTime_rowBound
-  exact binary_div'
-    (binary_sub' (binary_mul' hQ (binary_sub' hr (const 1)))
-      (binary_mul' hr (binary_sub' hR (const 1))))
-    (binary_mul' (const 2) hr)
+      (encProd encNat encNat) encNat := by
+  polytime [ReplacementParams.intervalStart]
 
 @[fun_prop, program_certificate]
 theorem computableInPolyTime_intervalStart_apply {α : Type} {encIn : α ↪ List Bool} {fβ fn : α → ℕ}
@@ -617,11 +580,8 @@ theorem computableInPolyTime_heavyDegreeCutoff :
 /-- `heavyIncidenceCutoff` (`b₀ = ⌈M / n⌉ ⌈√λ_n⌉`) is polynomial-time over binary pairs `(M, n)`. -/
 theorem computableInPolyTime_heavyIncidenceCutoff :
     ComputableInPolyTime (fun p : ℕ × ℕ => heavyIncidenceCutoff p.1 p.2)
-      (encPair encNat encNat) encNat :=
-  binary_mul'
-    (binary_div' (binary_sub' (binary_add' (fst encNat encNat) (snd encNat encNat)) (const 1))
-      (snd encNat encNat))
-    (binary_ceilSqrt.comp (binary_clog_two_nat.comp (snd encNat encNat)))
+      (encProd encNat encNat) encNat := by
+  polytime [heavyIncidenceCutoff]
 
 @[fun_prop, program_certificate]
 theorem computableInPolyTime_heavyIncidenceCutoff_apply {α : Type} {encIn : α ↪ List Bool}
@@ -633,85 +593,55 @@ theorem computableInPolyTime_heavyIncidenceCutoff_apply {α : Type} {encIn : α 
 /-- `chooseBeta` is polynomial-time over binary triples `(lam, b, w)`. -/
 theorem computableInPolyTime_chooseBeta :
     ComputableInPolyTime (fun (((lam, b), w) : (ℕ × ℕ) × ℕ) => chooseBeta lam b w)
-      (encPair (encPair encNat encNat) encNat) encNat := by
-  unfold chooseBeta
-  let encIn := encPair (encPair encNat encNat) encNat
-  have hb_size : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.2.size) encIn encUnary :=
-    binary_size.comp ((fst (encPair encNat encNat) encNat).snd')
-  have hw_size : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.2.size) encIn encUnary :=
-    binary_size.comp (snd (encPair encNat encNat) encNat)
-  have hlist : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × ℕ => (List.range (max p.1.2.size p.2.size + 1)).map (· + 1))
-      encIn (encList encUnary) :=
-    mapWithInput
-      (range.comp (unary_add.comp ((unary_max' hb_size hw_size).prod (const 1))))
-      (unary_add.comp ((snd encIn encUnary).prod (const 1)))
-  have hpred : ComputableInPolyTime
-      (fun q : (((ℕ × ℕ) × ℕ) × ℕ) =>
-        decide (q.1.1.2 ≤ q.1.1.1 ^ q.2) && decide (q.1.2 ≤ q.1.1.1 ^ q.2))
-      (encPair encIn encUnary) encBool := by
-    have hq1 := fst encIn encUnary
-    have hpow := binary_pow' ((hq1.fst').fst') (snd encIn encUnary)
-    exact bool_and' (binary_le' ((hq1.fst').snd') hpow) (binary_le' hq1.snd' hpow)
-  exact unary_to_binary.comp ((findWithInput hlist hpred).optionGetDWithInput (const 1))
+      (encProd (encProd encNat encNat) encNat) encNat := by
+  have := binary_size
+  have := unary_max
+  exact (by polytime [chooseBeta] : ComputableInPolyTime
+    (fun p : (ℕ × ℕ) × ℕ => chooseBeta p.1.1 p.1.2 p.2)
+    (encProd (encProd encNat encNat) encNat) encNat).of_enc_eq fun ⟨⟨_, _⟩, _⟩ => rfl
 
 @[fun_prop, program_certificate]
 theorem computableInPolyTime_chooseBeta_apply {α : Type} {encIn : α ↪ List Bool}
     {flam fb fw : α → ℕ} (hlam : ComputableInPolyTime flam encIn encNat)
     (hb : ComputableInPolyTime fb encIn encNat) (hw : ComputableInPolyTime fw encIn encNat) :
     ComputableInPolyTime (fun x => chooseBeta (flam x) (fb x) (fw x)) encIn encNat :=
-  (computableInPolyTime_chooseBeta.comp ((hlam.prod hb).prod hw)).of_enc_eq fun _ => rfl
+  computableInPolyTime_chooseBeta.comp (g := fun x => ((flam x, fb x), fw x)) (by polytime)
 
 private theorem computableInPolyTime_binomTailTerm :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => binomTailTerm p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary encNat) encUnary) encNat := by
-  have h1 := fst (encPair encUnary encNat) encUnary
-  have hQ := h1.fst'; have hr := h1.snd'; have hw := snd (encPair encUnary encNat) encUnary
-  exact binary_mul'
-    (binary_mul' (binary_choose.comp (hQ.prod hw)) (binary_pow' (binary_sub' hr (const 1)) hw))
-    (binary_pow' (binary_add' hr (const 1)) (unary_sub.comp (hQ.prod hw)))
+      (encProd (encProd encUnary encNat) encUnary) encNat := by
+  have := binary_choose
+  polytime [binomTailTerm]
 
 /-- `binomTailNumerator` is polynomial-time with `Q` in `encUnary` and `(r, A₀, R)` in `encNat`. -/
 theorem computableInPolyTime_binomTailNumerator :
     ComputableInPolyTime
       (fun ((((Q, r), A₀), R) : ((ℕ × ℕ) × ℕ) × ℕ) => binomTailNumerator Q r A₀ R)
       encTailParams encNat := by
-  unfold binomTailNumerator
-  let enc3 := encPair (encPair encUnary encNat) encNat; let encIn := encPair enc3 encNat
-  have hlist : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × ℕ) × ℕ => List.range (p.1.1.1 + 1)) encIn (encList encUnary) :=
-    range.comp (unary_add.comp ((((fst enc3 encNat).fst').fst').prod (const 1)))
-  have hfilter : ComputableInPolyTime
+  have _ := computableInPolyTime_binomTailTerm
+  exact (binary_sum.comp (mapWithInput (f := fun p w => binomTailTerm p.1.1.1 p.1.1.2 w)
+    (by polytime [encTailParams] : ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × ℕ) × ℕ => (List.range (p.1.1.1 + 1)).filter fun w =>
-        !(decide (p.1.2 ≤ w) && decide (w < p.1.2 + p.2))) encIn (encList encUnary) := by
-    refine filterWithInput hlist ?_
-    have hw_b := unary_to_binary.comp (snd encIn encUnary)
-    have hA := ((fst encIn encUnary).fst').snd'; have hR := (fst encIn encUnary).snd'
-    exact bool_not.comp (bool_and' (binary_le' hA hw_b) (binary_lt' hw_b (binary_add' hA hR)))
-  have hsum : ComputableInPolyTime List.sum (encList encNat) encNat := by fun_prop
-  refine hsum.comp (mapWithInput (f := fun p w => binomTailTerm p.1.1.1 p.1.1.2 w) hfilter ?_)
-  have hp := fst encIn encUnary
-  exact computableInPolyTime_binomTailTerm.comp
-    ((((((hp.fst').fst').fst').prod (((hp.fst').fst').snd')).prod (snd encIn encUnary)))
+        !(decide (p.1.2 ≤ w) && decide (w < p.1.2 + p.2)))
+      encTailParams (encList encUnary))
+    (by polytime [encTailParams]))).of_enc_eq fun ⟨⟨⟨_, _⟩, _⟩, _⟩ => rfl
 
 /-- `binomTailNumerator` is also polynomial-time when both `(Q, r)` are given in `encUnary`. -/
 theorem computableInPolyTime_binomTailNumerator_unary :
     ComputableInPolyTime
       (fun ((((Q, r), A₀), R) : ((ℕ × ℕ) × ℕ) × ℕ) => binomTailNumerator Q r A₀ R)
-      (encPair (encPair (encPair encUnary encUnary) encNat) encNat) encNat := by
-  let enc3 := encPair (encPair encUnary encUnary) encNat
-  have hp3 := fst enc3 encNat
+      (encProd (encProd (encProd encUnary encUnary) encNat) encNat) encNat := by
   exact computableInPolyTime_binomTailNumerator.comp
-    (((((hp3.fst').fst').prod (unary_to_binary.comp ((hp3.fst').snd'))).prod hp3.snd').prod
-      (snd enc3 encNat))
+    (g := fun p : ((ℕ × ℕ) × ℕ) × ℕ => (((p.1.1.1, p.1.1.2), p.1.2), p.2))
+    (by polytime [encTailParams])
 
 @[fun_prop] theorem computableInPolyTime_binomTailNumerator_apply {α : Type}
     {encIn : α ↪ List Bool} {fQ fr fA fR : α → ℕ} (hQ : ComputableInPolyTime fQ encIn encUnary)
     (hr : ComputableInPolyTime fr encIn encNat) (hA : ComputableInPolyTime fA encIn encNat)
     (hR : ComputableInPolyTime fR encIn encNat) :
     ComputableInPolyTime (fun x => binomTailNumerator (fQ x) (fr x) (fA x) (fR x)) encIn encNat :=
-  (computableInPolyTime_binomTailNumerator.comp (((hQ.prod hr).prod hA).prod hR)).of_enc_eq
-    fun _ => rfl
+  computableInPolyTime_binomTailNumerator.comp (g := fun x => (((fQ x, fr x), fA x), fR x))
+    (by polytime [encTailParams])
 
 /-- `checkBinomTail` is polynomial-time with `Q` in `encUnary` and `(r, A₀, R, b, lam)` in
 `encNat`. -/
@@ -719,32 +649,24 @@ theorem computableInPolyTime_checkBinomTail :
     ComputableInPolyTime
       (fun ((((((Q, r), A₀), R), b), lam) : ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) =>
         checkBinomTail Q r A₀ R b lam)
-      (encPair (encPair encTailParams encNat) encNat) encBool := by
-  let enc4 := encPair (encPair (encPair encUnary encNat) encNat) encNat
-  let enc5 := encPair enc4 encNat
-  have hp5 := fst enc5 encNat; have hp4 := hp5.fst'
-  have hQ := ((hp4.fst').fst').fst'; have hr := ((hp4.fst').fst').snd'
-  have hb := hp5.snd'; have hlam := snd enc5 encNat
-  have hnum := computableInPolyTime_binomTailNumerator.comp hp4
-  have hlhs := binary_mul' (binary_mul' (binary_mul' hnum hb) (binary_pow' hr (const 2))) hlam
-  have hrhs := binary_pow' (binary_mul' (const 2) hr) hQ
-  exact bool_and'
-    (bool_and' (bool_and' (binary_le' (const 1) hr) (binary_le' (const 1) hb))
-      (binary_le' (const 1) hlam))
-    (binary_le' hlhs hrhs)
+      (encProd (encProd encTailParams encNat) encNat) encBool := by
+  refine (by polytime [checkBinomTail, encTailParams] : ComputableInPolyTime
+      (fun p : ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ =>
+        checkBinomTail p.1.1.1.1.1 p.1.1.1.1.2 p.1.1.1.2 p.1.1.2 p.1.2 p.2)
+      (encProd (encProd encTailParams encNat) encNat) encBool).of_enc_eq
+    fun ⟨⟨⟨⟨⟨_, _⟩, _⟩, _⟩, _⟩, _⟩ => rfl
 
 /-- `checkBinomTail` is also polynomial-time when both `(Q, r)` are given in `encUnary`. -/
 theorem computableInPolyTime_checkBinomTail_unary :
     ComputableInPolyTime
       (fun ((((((Q, r), A₀), R), b), lam) : ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) =>
         checkBinomTail Q r A₀ R b lam)
-      (encPair (encPair (encPair (encPair (encPair encUnary encUnary) encNat) encNat) encNat)
+      (encProd (encProd (encProd (encProd (encProd encUnary encUnary) encNat) encNat) encNat)
         encNat) encBool := by
-  let enc4 := encPair (encPair (encPair encUnary encUnary) encNat) encNat
-  let enc5 := encPair enc4 encNat; have hp5 := fst enc5 encNat; have hp4 := hp5.fst'
   exact computableInPolyTime_checkBinomTail.comp
-    ((((((((hp4.fst').fst').fst').prod (unary_to_binary.comp (((hp4.fst').fst').snd'))).prod
-      ((hp4.fst').snd')).prod hp4.snd').prod hp5.snd').prod (snd enc5 encNat))
+    (g := fun p : ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ =>
+      (((((p.1.1.1.1.1, p.1.1.1.1.2), p.1.1.1.2), p.1.1.2), p.1.2), p.2))
+    (by polytime [encTailParams])
 
 theorem computableInPolyTime_checkBinomTail_apply {α : Type} {encIn : α ↪ List Bool}
     {fQ fr fA fR fb flam : α → ℕ}
@@ -753,12 +675,10 @@ theorem computableInPolyTime_checkBinomTail_apply {α : Type} {encIn : α ↪ Li
     (hb : ComputableInPolyTime fb encIn encNat) (hlam : ComputableInPolyTime flam encIn encNat) :
     ComputableInPolyTime
       (fun x => checkBinomTail (fQ x) (fr x) (fA x) (fR x) (fb x) (flam x)) encIn encBool :=
-  (computableInPolyTime_checkBinomTail.comp
-    (((((hQ.prod hr).prod hA).prod hR).prod hb).prod hlam)).of_enc_eq fun _ => rfl
+  computableInPolyTime_checkBinomTail.comp
+    (g := fun x => (((((fQ x, fr x), fA x), fR x), fb x), flam x)) (by polytime [encTailParams])
 
-private abbrev encFeasible8 : ((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ ↪ List Bool :=
-  encPair (encPair (encPair (encPair (encPair (encPair (encPair encNat encNat) encNat) encNat)
-    encNat) encUnary) encNat) encNat
+attribute [local fun_prop] computableInPolyTime_checkBinomTail_apply
 
 /-- `checkReplacementFeasible` is polynomial-time with `Q` in `encUnary` and
 `(n, M, b, wmax, lam, r, A₀, R)` in `encNat`. -/
@@ -767,23 +687,15 @@ theorem computableInPolyTime_checkReplacementFeasible :
       (fun (((((((((n, M), b), wmax), lam), Q), r), A₀), R) :
           (((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) =>
         checkReplacementFeasible n M b wmax lam Q r A₀ R)
-      (encPair (encPair (encPair (encPair (encPair encSizeParams encNat) encUnary) encNat) encNat)
+      (encProd (encProd (encProd (encProd (encProd encSizeParams encNat) encUnary) encNat) encNat)
         encNat) encBool := by
-  have h8 := fst encFeasible8 encNat
-  have h7 := h8.fst'; have h6 := h7.fst'; have h5 := h6.fst'
-  have h4 := h5.fst'; have h3 := h4.fst'; have h2 := h3.fst'
-  have hn := h2.fst'; have hM := h2.snd'; have hb := h3.snd'
-  have hwmax := h4.snd'; have hlam := h5.snd'; have hQ := h6.snd'
-  have hr := h7.snd'; have hA := h8.snd'; have hR := snd encFeasible8 encNat
-  have hQb := unary_to_binary.comp hQ
-  have hD2 := binary_pow' (binary_pow' hr (unary_mul.comp ((const 2).prod hQ))) (const 2)
-  have hbalM := binary_le' (binary_mul' (binary_mul' (const 2) (binary_add' hb hwmax)) hD2) hM
-  have hbaln := binary_le' (binary_mul' (binary_mul' (const 2) hQb) (binary_pow' hr (const 2))) hn
-  have htail := computableInPolyTime_checkBinomTail.comp
-    (((((hQ.prod hr).prod hA).prod hR).prod hb).prod hlam)
-  exact bool_and' (bool_and' (bool_and' (bool_and' (bool_and'
-    (bool_and' (binary_le' (const 2) hr) (binary_le' (const 1) hR)) (binary_lt' hR hQb))
-    (binary_le' (binary_add' hA hR) (binary_add' hQb (const 1)))) hbalM) hbaln) htail
+  refine (by polytime [checkReplacementFeasible, encSizeParams] : ComputableInPolyTime
+      (fun p : (((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ =>
+        checkReplacementFeasible p.1.1.1.1.1.1.1.1 p.1.1.1.1.1.1.1.2 p.1.1.1.1.1.1.2
+          p.1.1.1.1.1.2 p.1.1.1.1.2 p.1.1.1.2 p.1.1.2 p.1.2 p.2)
+      (encProd (encProd (encProd (encProd (encProd encSizeParams encNat) encUnary) encNat) encNat)
+        encNat) encBool).of_enc_eq
+    fun ⟨⟨⟨⟨⟨⟨⟨⟨_, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ => rfl
 
 /-- `checkReplacementFeasible` is also polynomial-time when both `(Q, r)` are given in
 `encUnary`. -/
@@ -792,15 +704,13 @@ theorem computableInPolyTime_checkReplacementFeasible_unary :
       (fun (((((((((n, M), b), wmax), lam), Q), r), A₀), R) :
           (((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) =>
         checkReplacementFeasible n M b wmax lam Q r A₀ R)
-      (encPair (encPair (encPair (encPair (encPair encSizeParams encNat) encUnary) encUnary) encNat)
+      (encProd (encProd (encProd (encProd (encProd encSizeParams encNat) encUnary) encUnary) encNat)
         encNat) encBool := by
-  let enc8 := encPair (encPair (encPair (encPair (encPair (encPair (encPair encNat encNat) encNat)
-    encNat) encNat) encUnary) encUnary) encNat
-  have h8 := fst enc8 encNat; have h7 := h8.fst'; have h6 := h7.fst'; have h5 := h6.fst'
-  have h4 := h5.fst'; have h3 := h4.fst'; have h2 := h3.fst'
   exact computableInPolyTime_checkReplacementFeasible.comp
-    ((((((((h2.fst'.prod h2.snd').prod h3.snd').prod h4.snd').prod h5.snd').prod h6.snd').prod
-      (unary_to_binary.comp h7.snd')).prod h8.snd').prod (snd enc8 encNat))
+    (g := fun p : (((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ =>
+      ((((((((p.1.1.1.1.1.1.1.1, p.1.1.1.1.1.1.1.2), p.1.1.1.1.1.1.2), p.1.1.1.1.1.2),
+        p.1.1.1.1.2), p.1.1.1.2), p.1.1.2), p.1.2), p.2))
+    (by polytime [encSizeParams])
 
 theorem computableInPolyTime_checkReplacementFeasible_apply {α : Type} {encIn : α ↪ List Bool}
     {fn fM fb fwmax flam fQ fr fA fR : α → ℕ}
@@ -811,20 +721,18 @@ theorem computableInPolyTime_checkReplacementFeasible_apply {α : Type} {encIn :
     (hR : ComputableInPolyTime fR encIn encNat) :
     ComputableInPolyTime (fun x => checkReplacementFeasible (fn x) (fM x) (fb x) (fwmax x) (flam x)
       (fQ x) (fr x) (fA x) (fR x)) encIn encBool :=
-  (computableInPolyTime_checkReplacementFeasible.comp
-    ((((((((hn.prod hM).prod hb).prod hwmax).prod hlam).prod hQ).prod hr).prod hA).prod
-      hR)).of_enc_eq fun _ => rfl
+  computableInPolyTime_checkReplacementFeasible.comp
+    (g := fun x => ((((((((fn x, fM x), fb x), fwmax x), flam x), fQ x), fr x), fA x), fR x))
+    (by polytime [encSizeParams])
+
+attribute [local fun_prop] computableInPolyTime_checkReplacementFeasible_apply
 
 /-- Computing the full Section 4.7 schedule `(λ, ν, r, Q, R, A₀)` is polynomial-time over binary
 pairs `(β, n)`. -/
 theorem computableInPolyTime_computeScheduleParams :
-    ComputableInPolyTime (fun p : ℕ × ℕ => computeScheduleParams p.1 p.2) (encPair encNat encNat)
-      encReplacementParams :=
-  let hn := snd encNat encNat
-  (binary_clog_two_nat.comp hn).prod ((nu_pt.comp hn).prod
-    ((computableInPolyTime_numGroups.comp hn).prod
-      ((computableInPolyTime_numNodes.comp hn).prod
-        (computableInPolyTime_rowBound.prod computableInPolyTime_intervalStart))))
+    ComputableInPolyTime (fun p : ℕ × ℕ => computeScheduleParams p.1 p.2) (encProd encNat encNat)
+      encReplacementParams := by
+  polytime [computeScheduleParams, encReplacementParams]
 
 theorem computableInPolyTime_computeScheduleParams_apply {α : Type} {encIn : α ↪ List Bool}
     {fβ fn : α → ℕ} (hβ : ComputableInPolyTime fβ encIn encNat)
@@ -837,20 +745,9 @@ private theorem computableInPolyTime_checkScheduleFeasible_binary :
     ComputableInPolyTime
       (fun p : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ =>
         checkScheduleFeasible p.1.1.1.1 p.1.1.1.2 p.1.1.2 p.1.2 p.2)
-      (encPair (encPair (encPair (encPair encNat encNat) encNat) encNat) encNat) encBool := by
-  let enc4 := encPair (encPair (encPair encNat encNat) encNat) encNat
-  have h4 := fst enc4 encNat; have h3 := h4.fst'; have h2 := h3.fst'
-  have hn := h2.fst'; have hM := h2.snd'; have hb := h3.snd'
-  have hwmax := h4.snd'; have hβ := snd enc4 encNat
-  have hlam := binary_clog_two_nat.comp hn; have hr := computableInPolyTime_numGroups.comp hn
-  have hQu := computableInPolyTime_numNodes_unary.comp hn
-  have hQb := computableInPolyTime_numNodes.comp hn
-  have hR := computableInPolyTime_rowBound.comp (hβ.prod hn)
-  have hA := computableInPolyTime_intervalStart.comp (hβ.prod hn)
-  have hfeas := computableInPolyTime_checkReplacementFeasible.comp
-    ((((((((hn.prod hM).prod hb).prod hwmax).prod hlam).prod hQu).prod hr).prod hA).prod hR)
-  exact bool_and' (bool_and' (bool_and' (binary_le' (const 20) hn) (binary_le' (const 32) hR))
-    (binary_le' (binary_mul' (const 6) hR) hQb)) hfeas
+      (encProd (encProd (encProd (encProd encNat encNat) encNat) encNat) encNat) encBool := by
+  have := computableInPolyTime_numNodes_unary
+  polytime [checkScheduleFeasible, computeScheduleParams]
 
 theorem computableInPolyTime_checkScheduleFeasible_apply {α : Type} {encIn : α ↪ List Bool}
     {fn fM fb fwmax fβ : α → ℕ} (hn : ComputableInPolyTime fn encIn encNat)
@@ -858,8 +755,11 @@ theorem computableInPolyTime_checkScheduleFeasible_apply {α : Type} {encIn : α
     (hwmax : ComputableInPolyTime fwmax encIn encNat) (hβ : ComputableInPolyTime fβ encIn encNat) :
     ComputableInPolyTime
       (fun x => checkScheduleFeasible (fn x) (fM x) (fb x) (fwmax x) (fβ x)) encIn encBool :=
-  (computableInPolyTime_checkScheduleFeasible_binary.comp
-    ((((hn.prod hM).prod hb).prod hwmax).prod hβ)).of_enc_eq fun _ => rfl
+  computableInPolyTime_checkScheduleFeasible_binary.comp
+    (g := fun x => ((((fn x, fM x), fb x), fwmax x), fβ x)) (by polytime)
+
+attribute [local fun_prop] computableInPolyTime_checkScheduleFeasible_apply
+  computableInPolyTime_numGroups computableInPolyTime_rowBound computableInPolyTime_intervalStart
 
 /-- **Binary-`n` full-schedule and feasibility certificate (Lemma 4.8, p. 34)**: given
 `(n, M, b, wmax, β)` all in binary (`encNat`), computing `(λ, ν, r, Q, R, A₀)` and deciding
@@ -869,11 +769,10 @@ theorem computableInPolyTime_scheduleAndCheck_binary :
     ComputableInPolyTime
       (fun (((((n, M), b), wmax), β) : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) =>
         (computeScheduleParams β n, checkScheduleFeasible n M b wmax β))
-      (encPair encSizeParams encNat) (encPair encReplacementParams encBool) := by
-  let enc4 := encPair (encPair (encPair encNat encNat) encNat) encNat
+      (encProd encSizeParams encNat) (encProd encReplacementParams encBool) := by
   exact (computableInPolyTime_computeScheduleParams.comp
-    ((snd enc4 encNat).prod ((((fst enc4 encNat).fst').fst').fst'))).prod
-    computableInPolyTime_checkScheduleFeasible_binary
+    (g := fun p : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ => (p.2, p.1.1.1.1))
+    (by polytime [encSizeParams])).prod computableInPolyTime_checkScheduleFeasible_binary
 
 /-- **Composed unary-`n` full-schedule and feasibility certificate (§5.5 / Theorem 2.2)**: given
 `(n_unary, M, b, wmax, β)` with `n_unary` in `encUnary` and `(M, b, wmax, β)` in `encNat`,
@@ -887,22 +786,19 @@ theorem computableInPolyTime_scheduleAndCheck_unary :
         (s,
           checkReplacementFeasible n M b wmax lam Q r A₀ R,
           checkScheduleFeasible n M b wmax β))
-      (encPair (encPair (encPair (encPair encUnary encNat) encNat) encNat) encNat)
-      (encPair encReplacementParams (encPair encBool encBool)) := by
-  let enc4 := encPair (encPair (encPair encUnary encNat) encNat) encNat
-  have h4 := fst enc4 encNat; have h3 := h4.fst'; have h2 := h3.fst'
-  have hn := unary_to_binary.comp h2.fst'; have hM := h2.snd'; have hb := h3.snd'
-  have hwmax := h4.snd'; have hβ := snd enc4 encNat
-  have hsched := computableInPolyTime_computeScheduleParams.comp (hβ.prod hn)
-  have hlam := binary_clog_two_nat.comp hn; have hr := computableInPolyTime_numGroups.comp hn
-  have hQu := computableInPolyTime_numNodes_unary.comp hn
-  have hR := computableInPolyTime_rowBound.comp (hβ.prod hn)
-  have hA := computableInPolyTime_intervalStart.comp (hβ.prod hn)
-  have hrep := computableInPolyTime_checkReplacementFeasible.comp
-    ((((((((hn.prod hM).prod hb).prod hwmax).prod hlam).prod hQu).prod hr).prod hA).prod hR)
-  have hchk := computableInPolyTime_checkScheduleFeasible_binary.comp
-    ((((hn.prod hM).prod hb).prod hwmax).prod hβ)
-  exact hsched.prod (hrep.prod hchk)
+      (encProd (encProd (encProd (encProd encUnary encNat) encNat) encNat) encNat)
+      (encProd encReplacementParams (encProd encBool encBool)) := by
+  have := computableInPolyTime_numNodes_unary
+  refine (by polytime [computeScheduleParams, encReplacementParams] : ComputableInPolyTime
+      (fun p : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ =>
+        let s := computeScheduleParams p.2 p.1.1.1.1
+        let (lam, _, r, Q, R, A₀) := s
+        (s,
+          checkReplacementFeasible p.1.1.1.1 p.1.1.1.2 p.1.1.2 p.1.2 lam Q r A₀ R,
+          checkScheduleFeasible p.1.1.1.1 p.1.1.1.2 p.1.1.2 p.1.2 p.2))
+      (encProd (encProd (encProd (encProd encUnary encNat) encNat) encNat) encNat)
+      (encProd encReplacementParams (encProd encBool encBool))).of_enc_eq
+    fun ⟨⟨⟨⟨_, _⟩, _⟩, _⟩, _⟩ => rfl
 
 end PolyTime
 

@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Nondeterministic.CoverNumber
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.Finset.Card
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -149,19 +149,15 @@ private theorem insertPair_injOn {x : α} {U : Finset α} (hx : x ∉ U) :
     · exact ⟨erase_insert ha, erase_eq_of_notMem hb⟩
     · exact ⟨erase_eq_of_notMem ha, erase_insert hb⟩
   have ha : a₁ = a₂ := by
-    have := congrArg (fun p => p.1.erase x) heq
-    rwa [(he t₁ a₁ b₁ hxa₁ hxb₁).1, (he t₂ a₂ b₂ hxa₂ hxb₂).1] at this
+    simpa only [(he t₁ a₁ b₁ hxa₁ hxb₁).1, (he t₂ a₂ b₂ hxa₂ hxb₂).1] using
+      congrArg (fun p => p.1.erase x) heq
   have hb : b₁ = b₂ := by
-    have := congrArg (fun p => p.2.erase x) heq
-    rwa [(he t₁ a₁ b₁ hxa₁ hxb₁).2, (he t₂ a₂ b₂ hxa₂ hxb₂).2] at this
+    simpa only [(he t₁ a₁ b₁ hxa₁ hxb₁).2, (he t₂ a₂ b₂ hxa₂ hxb₂).2] using
+      congrArg (fun p => p.2.erase x) heq
   subst ha hb
-  fin_cases t₁ <;> fin_cases t₂ <;> simp only [insertPair, Prod.mk.injEq] at heq ⊢
-  · exact absurd (heq.1.symm ▸ mem_insert_self x a₁) hxa₁
-  · exact absurd (heq.2.symm ▸ mem_insert_self x b₁) hxb₁
-  · exact absurd (heq.1 ▸ mem_insert_self x a₁) hxa₁
-  · exact absurd (heq.1 ▸ mem_insert_self x a₁) hxa₁
-  · exact absurd (heq.2 ▸ mem_insert_self x b₁) hxb₁
-  · exact absurd (heq.1.symm ▸ mem_insert_self x a₁) hxa₁
+  have hx1 := congrArg (fun p => x ∈ p.1) heq
+  have hx2 := congrArg (fun p => x ∈ p.2) heq
+  fin_cases t₁ <;> fin_cases t₂ <;> simp [insertPair, hxa₁, hxb₁] at hx1 hx2 ⊢
 
 /-- There are `3 ^ U.card` pairs of disjoint subsets of `U` [KaibelWeltge2015, Section 2]. -/
 theorem card_disjointPairs (U : Finset α) : (disjointPairs U).card = 3 ^ U.card := by
@@ -178,25 +174,21 @@ theorem card_disjointPairs (U : Finset α) : (disjointPairs U).card = 3 ^ U.card
             (fun _ h => insertPair_mem hx h) (insertPair_injOn hx) fun ⟨a, b⟩ hab => ?_
           rw [mem_disjointPairs] at hab
           obtain ⟨ha, hb, habd⟩ := hab
-          have hsub : ∀ s : Finset α, s ⊆ insert x U → s.erase x ⊆ U :=
-            fun s hs y hy => by
-              have hmem := hs (mem_of_mem_erase hy)
-              exact (mem_insert.1 hmem).resolve_left (ne_of_mem_erase hy)
+          have hsub (s : Finset α) (hs : s ⊆ insert x U) (hxs : x ∉ s) : s ⊆ U :=
+            fun y hy => (mem_insert.1 (hs hy)).resolve_left fun hyx => hxs (hyx ▸ hy)
+          have herase (s : Finset α) (hs : s ⊆ insert x U) : s.erase x ⊆ U :=
+            hsub _ ((erase_subset x s).trans hs) (notMem_erase x s)
           by_cases hxa : x ∈ a
           · have hxb : x ∉ b := Finset.disjoint_left.1 habd hxa
             refine ⟨(1, a.erase x, b), mem_product.2 ⟨mem_univ _, mem_disjointPairs.2
-              ⟨hsub a ha, fun y hy => (mem_insert.1 (hb hy)).resolve_left
-                (fun hyx => hxb (hyx ▸ hy)), habd.mono_left (erase_subset x a)⟩⟩, ?_⟩
+              ⟨herase a ha, hsub b hb hxb, habd.mono_left (erase_subset x a)⟩⟩, ?_⟩
             simp only [insertPair, insert_erase hxa]
           · by_cases hxb : x ∈ b
             · refine ⟨(2, a, b.erase x), mem_product.2 ⟨mem_univ _, mem_disjointPairs.2
-                ⟨fun y hy => (mem_insert.1 (ha hy)).resolve_left (fun hyx => hxa (hyx ▸ hy)),
-                  hsub b hb, habd.mono_right (erase_subset x b)⟩⟩, ?_⟩
+                ⟨hsub a ha hxa, herase b hb, habd.mono_right (erase_subset x b)⟩⟩, ?_⟩
               simp only [insertPair, insert_erase hxb]
-            · refine ⟨(0, a, b), mem_product.2 ⟨mem_univ _, mem_disjointPairs.2
-                ⟨fun y hy => (mem_insert.1 (ha hy)).resolve_left (fun hyx => hxa (hyx ▸ hy)),
-                  fun y hy => (mem_insert.1 (hb hy)).resolve_left (fun hyx => hxb (hyx ▸ hy)),
-                  habd⟩⟩, rfl⟩
+            · exact ⟨(0, a, b), mem_product.2 ⟨mem_univ _, mem_disjointPairs.2
+                ⟨hsub a ha hxa, hsub b hb hxb, habd⟩⟩, rfl⟩
 
 private def flipPair (p : Finset α × Finset α) : Finset α × Finset α :=
   (p.2, p.1)
@@ -206,14 +198,12 @@ private theorem isValidDisjointSet_image_flipPair {U : Finset α}
     IsValidDisjointSet U (R.image flipPair) := by
   refine ⟨?_, ?_⟩
   · intro p hp
-    rw [mem_image] at hp
-    obtain ⟨q, hq, rfl⟩ := hp
+    obtain ⟨q, hq, rfl⟩ := mem_image.1 hp
     have hqd := mem_disjointPairs.1 (hR.1 hq)
     exact mem_disjointPairs.2 ⟨hqd.2.1, hqd.1, hqd.2.2.symm⟩
   · intro p hp q hq
-    rw [mem_image] at hp hq
-    obtain ⟨p', hp', rfl⟩ := hp
-    obtain ⟨q', hq', rfl⟩ := hq
+    obtain ⟨p', hp', rfl⟩ := mem_image.1 hp
+    obtain ⟨q', hq', rfl⟩ := mem_image.1 hq
     simpa only [flipPair, inter_comm] using hR.2 q' hq' p' hp'
 
 private def leftSplit (x : α) (R : Finset (Finset α × Finset α)) :
@@ -225,24 +215,19 @@ private theorem leftSplit_image_erase_isValid {x : α} {U : Finset α}
     IsValidDisjointSet U ((leftSplit x R).image fun p => (p.1.erase x, p.2.erase x)) := by
   refine ⟨?_, ?_⟩
   · intro p hp
-    rw [mem_image] at hp
-    obtain ⟨q, hq, rfl⟩ := hp
-    have hqR := (mem_filter.1 hq).1
-    obtain ⟨ha, hb, hab⟩ := mem_disjointPairs.1 (hR.1 hqR)
+    obtain ⟨q, hq, rfl⟩ := mem_image.1 hp
+    obtain ⟨ha, hb, hab⟩ := mem_disjointPairs.1 (hR.1 (mem_filter.1 hq).1)
     have hsub : ∀ s : Finset α, s ⊆ insert x U → s.erase x ⊆ U := fun s hs y hy =>
       (mem_insert.1 (hs (mem_of_mem_erase hy))).resolve_left (ne_of_mem_erase hy)
     exact mem_disjointPairs.2
       ⟨hsub q.1 ha, hsub q.2 hb, hab.mono (erase_subset x q.1) (erase_subset x q.2)⟩
   · intro p hp q hq
-    rw [mem_image] at hp hq
-    obtain ⟨p', hp', rfl⟩ := hp
-    obtain ⟨q', hq', rfl⟩ := hq
-    have hp'R := (mem_filter.1 hp').1
-    have hq'R := (mem_filter.1 hq').1
+    obtain ⟨p', hp', rfl⟩ := mem_image.1 hp
+    obtain ⟨q', hq', rfl⟩ := mem_image.1 hq
     have hxq' : x ∉ q'.2 := (mem_filter.1 hq').2.1
     rw [erase_eq_of_notMem hxq', erase_inter,
       erase_eq_of_notMem fun h => hxq' (mem_inter.1 h).2]
-    exact hR.2 p' hp'R q' hq'R
+    exact hR.2 p' (mem_filter.1 hp').1 q' (mem_filter.1 hq').1
 
 private theorem injOn_erase_leftSplit {x : α} {R : Finset (Finset α × Finset α)} :
     Set.InjOn (fun p : Finset α × Finset α => (p.1.erase x, p.2.erase x)) (leftSplit x R) := by
@@ -292,26 +277,14 @@ private theorem subset_leftSplit_union {x : α} {U : Finset α} {R : Finset (Fin
       · by_cases hib : (a, insert x b) ∈ R
         · exfalso
           have hne := hR.2 (insert x a, b) hia (a, insert x b) hib
-          have hinter : insert x a ∩ insert x b = {x} := by
-            ext y
-            simp only [mem_inter, mem_insert, mem_singleton]
-            refine ⟨fun ⟨hy₁, hy₂⟩ => ?_, fun hy => ⟨Or.inl hy, Or.inl hy⟩⟩
-            rcases hy₁ with rfl | hya
-            · rfl
-            · rcases hy₂ with rfl | hyb
-              · rfl
-              · exact absurd (Finset.disjoint_left.1 habd hya) (fun h => h hyb)
-          rw [hinter, card_singleton] at hne
+          rw [← insert_inter_distrib, disjoint_iff_inter_eq_empty.1 habd, insert_empty,
+            card_singleton] at hne
           exact hne rfl
         · right
           refine ⟨(b, a), mem_filter.2 ⟨mem_image.2 ⟨(a, b), hab, rfl⟩, hxa,
             Or.inr fun h => hib ?_⟩, rfl⟩
-          rw [mem_image] at h
-          obtain ⟨q, hq, hqeq⟩ := h
-          have : q = (a, insert x b) := by
-            rw [flipPair, Prod.mk.injEq] at hqeq
-            exact Prod.ext hqeq.2 hqeq.1
-          rwa [← this]
+          obtain ⟨⟨_, _⟩, hq, ⟨rfl, rfl⟩⟩ := mem_image.1 h
+          exact hq
       · left
         exact mem_filter.2 ⟨hab, hxb, Or.inr hia⟩
 
@@ -333,10 +306,8 @@ theorem card_le_two_pow_of_isValidDisjointSet {U : Finset α}
         rw [← card_image_of_injOn injOn_erase_leftSplit]
         exact ih (leftSplit_image_erase_isValid (isValidDisjointSet_image_flipPair hR))
       calc
-        R.card ≤ (leftSplit x R ∪ (leftSplit x (R.image flipPair)).image flipPair).card :=
-          card_le_card (subset_leftSplit_union hR)
-        _ ≤ (leftSplit x R).card + ((leftSplit x (R.image flipPair)).image flipPair).card :=
-          card_union_le _ _
+        R.card ≤ (leftSplit x R).card + ((leftSplit x (R.image flipPair)).image flipPair).card :=
+          card_le_card_add_card fun p hp => mem_union.mp (subset_leftSplit_union hR hp)
         _ ≤ (leftSplit x R).card + (leftSplit x (R.image flipPair)).card :=
           Nat.add_le_add_left card_image_le _
         _ ≤ 2 ^ U.card + 2 ^ U.card := Nat.add_le_add h1 h2
@@ -360,24 +331,16 @@ theorem three_pow_le_two_pow_mul_of_isCover_uniqueDisjointnessRel {κ : Type*} [
       have hp1 : p.1 ∈ (C w).1 := (mem_filter.1 hp).2.1
       have hq2 : q.2 ∈ (C w).2 := (mem_filter.1 hq).2.2
       exact hcov.1 w p.1 (Set.mem_univ _) hp1 q.2 (Set.mem_univ _) hq2⟩
-  have hsub : disjointPairs Finset.univ ⊆ Finset.univ.biUnion R := by
-    intro p hp
-    have hdisj : Disjoint p.1 p.2 := (mem_disjointPairs.1 hp).2.2
-    obtain ⟨w, hw1, hw2⟩ := hcov.2 p.1 (Set.mem_univ _) p.2 (Set.mem_univ _) (by
-      simpa only [Bool.not_true, uniqueDisjointnessRel, Bool.false_eq_true, ↓reduceIte,
-        not_not] using hdisj)
-    exact mem_biUnion.2 ⟨w, mem_univ w, mem_filter.2 ⟨hp, hw1, hw2⟩⟩
-  calc
-    3 ^ Fintype.card α = (disjointPairs (Finset.univ : Finset α)).card :=
-      (card_disjointPairs Finset.univ).symm
-    _ ≤ (Finset.univ.biUnion R).card := card_le_card hsub
-    _ ≤ ∑ w : κ, (R w).card := card_biUnion_le
-    _ ≤ ∑ _w : κ, 2 ^ Fintype.card α :=
-      Finset.sum_le_sum fun w _ =>
-        (card_le_two_pow_of_isValidDisjointSet (hvalid w)).trans_eq
-          (congrArg (2 ^ ·) (Finset.card_univ : (Finset.univ : Finset α).card = Fintype.card α))
-    _ = Fintype.card κ * 2 ^ Fintype.card α := by
-      simp only [Finset.sum_const, smul_eq_mul, card_univ]
+  refine (card_disjointPairs Finset.univ).symm.trans_le <|
+    (card_le_card_mul_of_forall_exists (t := (Finset.univ : Finset κ)) R (fun p hp => by
+      have hdisj : Disjoint p.1 p.2 := (mem_disjointPairs.1 hp).2.2
+      obtain ⟨w, hw1, hw2⟩ := hcov.2 p.1 (Set.mem_univ _) p.2 (Set.mem_univ _) (by
+        simpa only [Bool.not_true, uniqueDisjointnessRel, Bool.false_eq_true, ↓reduceIte,
+          not_not] using hdisj)
+      exact ⟨w, mem_univ w, mem_filter.2 ⟨hp, hw1, hw2⟩⟩)
+      fun w _ => (card_le_two_pow_of_isValidDisjointSet (hvalid w)).trans_eq (congrArg (2 ^ ·)
+        (Finset.card_univ : (Finset.univ : Finset α).card = Fintype.card α))).trans_eq
+      (by rw [card_univ])
 
 private theorem ceilDiv_le_of_three_pow_le {n r : ℕ} (h : 3 ^ n ≤ r * 2 ^ n) :
     (3 ^ n + 2 ^ n - 1) / 2 ^ n ≤ r := by
@@ -427,13 +390,11 @@ theorem three_div_two_pow_le_of_coverNumber_uniqueDisjointnessRel_le {K : Type*}
     (hr : coverNumber true (uniqueDisjointnessRel α) Set.univ Set.univ ≤ r) :
     (3 / 2 : K) ^ Fintype.card α ≤ r := by
   obtain ⟨C, hcov⟩ := coverNumber_le_iff.1 hr
-  have hnat : 3 ^ Fintype.card α ≤ r * 2 ^ Fintype.card α := by
-    simpa only [Fintype.card_fin] using
-      three_pow_le_two_pow_mul_of_isCover_uniqueDisjointnessRel hcov
-  have hcast : ((3 : K) ^ Fintype.card α) ≤ (r : K) * (2 : K) ^ Fintype.card α := by
-    exact_mod_cast hnat
   rw [div_pow, div_le_iff₀ (by positivity)]
-  exact hcast
+  exact_mod_cast (by
+    simpa only [Fintype.card_fin] using
+      three_pow_le_two_pow_mul_of_isCover_uniqueDisjointnessRel hcov :
+    3 ^ Fintype.card α ≤ r * 2 ^ Fintype.card α)
 
 omit [Fintype α] in
 /-- Covering the total predicate `nonUniqueInter α` (`|a ∩ b| ≠ 1`) is at least as hard as
@@ -474,15 +435,10 @@ theorem coverNumberFun_nonUniqueInter_le_vec :
     simp only [nonUniqueInterVec, nonUniqueInter, hfilter]
   refine le_coverNumber_iff.2 fun r C hcov => ?_
   rw [isCover_fun_iff] at hcov
-  have hcov' : IsCover true (fun a b r => nonUniqueInter α a b = r) Set.univ Set.univ
-      (fun w => (f ⁻¹' (C w).1, f ⁻¹' (C w).2)) := by
-    rw [isCover_fun_iff]
-    refine ⟨fun w a _ ha b _ hb => ?_, fun a _ b _ hab => ?_⟩
-    · rw [← heq a b]
-      exact hcov.1 w (f a) (Set.mem_univ _) ha (f b) (Set.mem_univ _) hb
-    · rw [← heq a b] at hab
-      exact hcov.2 (f a) (Set.mem_univ _) (f b) (Set.mem_univ _) hab
-  exact coverNumber_le_iff.2 ⟨_, hcov'⟩
+  refine coverNumber_le_iff.2 ⟨fun w => (f ⁻¹' (C w).1, f ⁻¹' (C w).2), isCover_fun_iff.2
+    ⟨fun w a _ ha b _ hb => ?_, fun a _ b _ hab => ?_⟩⟩
+  · exact heq a b ▸ hcov.1 w (f a) (Set.mem_univ _) ha (f b) (Set.mem_univ _) hb
+  · exact hcov.2 (f a) (Set.mem_univ _) (f b) (Set.mem_univ _) ((heq a b).trans hab)
 
 /-- Nondeterministic `1`-communication complexity of `uniqueDisjointnessRel α` is at least
 `⌈log₂ ⌈(3 / 2) ^ |α|⌉⌉` [KaibelWeltge2015, Section 3]. -/

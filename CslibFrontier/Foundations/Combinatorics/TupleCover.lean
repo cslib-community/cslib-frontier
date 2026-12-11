@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -34,13 +36,14 @@ This is the counting behind the theorem of Fortnow and Santhanam that `NP`-hard 
 OR-distillation unless `coNP ⊆ NP/poly` [BodlaenderJansenKratsch2014, Theorem 2], in the case of
 compression to fewer than `t` bits: `R` is a set of no-instances, `F` compresses a tuple of
 no-instances into a short no-instance, and the covering values form the advice. See
-`CslibFrontier.Computability.Complexity.Parameterized.Distillation`. The complementary witness lemma
-of Dell and van Melkebeek [BodlaenderJansenKratsch2014, Lemma 1] allows compression to
-`O(t log t)` bits; that case needs a cover by a number of values polynomial in `t`, not the halving
-argument, and is not formalized here.
+`CslibFrontier.Computability.Complexity.Parameterized.Distillation`. The general fractional step
+(`Finset.exists_fraction_tupleCover`, where `#Y < s ^ t` yields a value covering at least a `1 / s`
+fraction of `R`) also powers the complementary witness lemma of Dell and van Melkebeek
+[DellVanMelkebeek2014] in `CslibFrontier.Computability.Complexity.Parameterized.OracleProtocol`.
 
 ## Main results
 
+* `Finset.exists_fraction_tupleCover`: some value covers at least a `1 / s` fraction of `R`.
 * `Finset.exists_halving_tupleCover`: some value covers at least half of `R`.
 * `Finset.exists_tupleCover`: `⌊log₂ |R|⌋ + 1` values cover `R`.
 
@@ -48,6 +51,8 @@ argument, and is not formalized here.
 
 * [H. L. Bodlaender, B. M. P. Jansen, S. Kratsch, *Kernelization lower bounds by
   cross-composition*][BodlaenderJansenKratsch2014]
+* [H. Dell and D. van Melkebeek, *Satisfiability allows no nontrivial sparsification unless the
+  polynomial-time hierarchy collapses*][DellVanMelkebeek2014]
 -/
 
 public section
@@ -68,21 +73,19 @@ private theorem mem_tupleCover {R : Finset α} {F : (Fin t → α) → β} {y : 
     a ∈ tupleCover R F y ↔
       a ∈ R ∧ ∃ g : Fin t → α, (∀ i, g i ∈ R) ∧ a ∈ Set.range g ∧ F g = y := by
   classical
-  unfold tupleCover
   exact Finset.mem_filter
 
 private theorem tupleCover_subset (R : Finset α) (F : (Fin t → α) → β) (y : β) :
     tupleCover R F y ⊆ R :=
   fun _ h => (mem_tupleCover.1 h).1
 
-/-- Some value covers at least half of `R`, in the form of the private `tupleCover`. -/
-private theorem exists_two_mul_card_tupleCover (R : Finset α) (hR : R.Nonempty)
-    (F : (Fin t → α) → β) (Y : Finset β) (hY : #Y < 2 ^ t)
+/-- Some value covers at least a `1 / s` fraction of `R`, in the form of the private
+`tupleCover`. -/
+private theorem exists_mul_card_tupleCover (R : Finset α) (hR : R.Nonempty)
+    (F : (Fin t → α) → β) (Y : Finset β) {s : ℕ} (hY : #Y < s ^ t)
     (hFY : ∀ g : Fin t → α, (∀ i, g i ∈ R) → F g ∈ Y) :
-    ∃ y ∈ Y, #R ≤ 2 * #(tupleCover R F y) := by
+    ∃ y ∈ Y, #R ≤ s * #(tupleCover R F y) := by
   classical
-  by_contra hcon
-  push Not at hcon
   -- every tuple of elements of `R` consists of elements covered by its image
   have hcount : #(Fintype.piFinset fun _ : Fin t => R) ≤
       ∑ y ∈ Y, #(Fintype.piFinset fun _ : Fin t => tupleCover R F y) := by
@@ -113,20 +116,26 @@ private theorem exists_two_mul_card_tupleCover (R : Finset α) (hR : R.Nonempty)
     have hYe : Y = ∅ := Finset.card_eq_zero.1 (by simpa using hY)
     have := hFY (fun i => i.elim0) (fun i => i.elim0)
     simp [hYe] at this
-  · have hlt : ∀ y ∈ Y, 2 ^ t * #(tupleCover R F y) ^ t < #R ^ t := fun y hy => by
-      rw [← mul_pow]
-      exact Nat.pow_lt_pow_left (hcon y hy) ht.ne'
-    have h1 : 2 ^ t * #R ^ t ≤ ∑ y ∈ Y, 2 ^ t * #(tupleCover R F y) ^ t := by
-      rw [← Finset.mul_sum]
-      exact Nat.mul_le_mul_left _ hcount
-    have hYne : Y.Nonempty := by
-      obtain ⟨a, ha⟩ := hR
-      exact ⟨_, hFY (fun _ => a) fun _ => ha⟩
-    have h2 : ∑ y ∈ Y, 2 ^ t * #(tupleCover R F y) ^ t < ∑ _y ∈ Y, #R ^ t :=
-      Finset.sum_lt_sum_of_nonempty hYne hlt
-    rw [Finset.sum_const, smul_eq_mul] at h2
-    have h3 : #Y * #R ^ t ≤ 2 ^ t * #R ^ t := Nat.mul_le_mul_right _ hY.le
-    omega
+  · obtain ⟨a, ha⟩ := hR
+    have hYne : Y.Nonempty := ⟨_, hFY (fun _ => a) fun _ => ha⟩
+    have hle : #Y * #R ^ t ≤ ∑ y ∈ Y, (s * #(tupleCover R F y)) ^ t := by
+      simp_rw [mul_pow, ← Finset.mul_sum]
+      exact (Nat.mul_le_mul_right _ hY.le).trans (Nat.mul_le_mul_left _ hcount)
+    obtain ⟨y, hy, hge⟩ := Finset.exists_le_of_card_mul_le_sum hYne hle
+    exact ⟨y, hy, le_of_not_gt fun hlt => (Nat.pow_lt_pow_left hlt ht.ne').not_ge hge⟩
+
+/-- **Fractional covering.** If `F` maps the `t`-tuples of elements of a nonempty finite set `R`
+into a set `Y` of fewer than `s ^ t` values, then some value `y ∈ Y` covers at least a `1 / s`
+fraction of `R`: a subset `C ⊆ R` with `|R| ≤ s |C|` consists of entries of tuples of elements of
+`R` mapped to `y`. -/
+theorem exists_fraction_tupleCover (R : Finset α) (hR : R.Nonempty) (F : (Fin t → α) → β)
+    (Y : Finset β) {s : ℕ} (hY : #Y < s ^ t)
+    (hFY : ∀ g : Fin t → α, (∀ i, g i ∈ R) → F g ∈ Y) :
+    ∃ y ∈ Y, ∃ C ⊆ R, #R ≤ s * #C ∧
+      ∀ a ∈ C, ∃ g : Fin t → α, (∀ i, g i ∈ R) ∧ a ∈ Set.range g ∧ F g = y := by
+  obtain ⟨y, hy, hfrac⟩ := exists_mul_card_tupleCover R hR F Y hY hFY
+  exact ⟨y, hy, tupleCover R F y, tupleCover_subset R F y, hfrac,
+    fun a ha => (mem_tupleCover.1 ha).2⟩
 
 /-- **Halving.** If `F` maps the `t`-tuples of elements of a nonempty finite set `R` into a set `Y`
 of fewer than `2 ^ t` values, then some value `y ∈ Y` covers at least half of `R`: a subset `C ⊆ R`
@@ -134,10 +143,8 @@ with `|R| ≤ 2 |C|` consists of entries of tuples of elements of `R` mapped to 
 theorem exists_halving_tupleCover (R : Finset α) (hR : R.Nonempty) (F : (Fin t → α) → β)
     (Y : Finset β) (hY : #Y < 2 ^ t) (hFY : ∀ g : Fin t → α, (∀ i, g i ∈ R) → F g ∈ Y) :
     ∃ y ∈ Y, ∃ C ⊆ R, #R ≤ 2 * #C ∧
-      ∀ a ∈ C, ∃ g : Fin t → α, (∀ i, g i ∈ R) ∧ a ∈ Set.range g ∧ F g = y := by
-  obtain ⟨y, hy, hhalf⟩ := exists_two_mul_card_tupleCover R hR F Y hY hFY
-  exact ⟨y, hy, tupleCover R F y, tupleCover_subset R F y, hhalf,
-    fun a ha => (mem_tupleCover.1 ha).2⟩
+      ∀ a ∈ C, ∃ g : Fin t → α, (∀ i, g i ∈ R) ∧ a ∈ Set.range g ∧ F g = y :=
+  exists_fraction_tupleCover R hR F Y hY hFY
 
 /-- **Covering by few values.** If `F` maps the `t`-tuples of elements of a finite set `R` into a
 set `Y` of fewer than `2 ^ t` values, then a set `S ⊆ Y` of at most `⌊log₂ |R|⌋ + 1` values covers
@@ -153,34 +160,23 @@ theorem exists_tupleCover (F : (Fin t → α) → β) (Y : Finset β) (hY : #Y <
   intro hFY
   rcases R.eq_empty_or_nonempty with rfl | hR
   · exact ⟨∅, Finset.empty_subset _, by simp, by simp⟩
-  obtain ⟨y, hy, hhalf⟩ := exists_two_mul_card_tupleCover R hR F Y hY hFY
-  set R' := R \ tupleCover R F y with hR'
-  have hcov_pos : 0 < #(tupleCover R F y) := by
-    have := hR.card_pos
-    omega
+  obtain ⟨y, hy, hhalf⟩ := exists_mul_card_tupleCover R hR F Y hY hFY
+  set R' := R \ tupleCover R F y
   have hR'R : R' ⊂ R :=
-    Finset.sdiff_ssubset (tupleCover_subset R F y) (Finset.card_pos.1 hcov_pos)
+    Finset.sdiff_ssubset (tupleCover_subset R F y) (by finset_card)
   by_cases hR'e : R' = ∅
   · refine ⟨{y}, Finset.singleton_subset_iff.2 hy, by simp, fun a ha => ?_⟩
-    have hac : a ∈ tupleCover R F y := by
-      by_contra hac
-      have : a ∈ R' := Finset.mem_sdiff.2 ⟨ha, hac⟩
-      simp [hR'e] at this
-    obtain ⟨-, g, hg, hag, hgy⟩ := mem_tupleCover.1 hac
+    obtain ⟨-, g, hg, hag, hgy⟩ := mem_tupleCover.1 (by finset_card : a ∈ tupleCover R F y)
     exact ⟨g, hg, hag, by simp [hgy]⟩
-  have hpos : 0 < #R' := Finset.card_pos.2 (Finset.nonempty_iff_ne_empty.2 hR'e)
+  have hpos : 0 < #R' := by finset_card
   obtain ⟨S', hS'Y, hS'card, hS'⟩ := ih R' hR'R fun g hg =>
     hFY g fun i => (Finset.mem_sdiff.1 (hg i)).1
   refine ⟨insert y S', Finset.insert_subset hy hS'Y, ?_, fun a ha => ?_⟩
-  · have hcardR' : 2 * #R' ≤ #R := by
-      rw [hR', Finset.card_sdiff_of_subset (tupleCover_subset R F y)]
-      have := Finset.card_le_card (tupleCover_subset R F y)
-      omega
+  · have hcardR' : 2 * #R' ≤ #R := by finset_card [tupleCover_subset R F y]
     have hlog : Nat.log 2 #R' + 1 ≤ Nat.log 2 #R := by
       have h := Nat.log_mono_right (b := 2) hcardR'
       rwa [mul_comm, Nat.log_mul_base Nat.one_lt_two hpos.ne'] at h
-    calc #(insert y S') ≤ #S' + 1 := Finset.card_insert_le _ _
-      _ ≤ Nat.log 2 #R + 1 := by omega
+    finset_card
   · by_cases hac : a ∈ tupleCover R F y
     · obtain ⟨-, g, hg, hag, hgy⟩ := mem_tupleCover.1 hac
       exact ⟨g, hg, hag, hgy ▸ Finset.mem_insert_self _ _⟩

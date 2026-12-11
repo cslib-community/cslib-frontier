@@ -75,7 +75,7 @@ depend on that machine.
 * `Turing.MultiTapeTM.Transducer.computableInLogSpace`: functions computed by finite-state
   transducers are computable in logarithmic space.
 * `Turing.MultiTapeTM.polyBounded_log`: logarithmic bounds are polynomially bounded.
-* `Turing.MultiTapeTM.computableInLogSpace_frame`: framing an encoded input is computable in
+* `Turing.MultiTapeTM.computableInLogSpace_delimit`: framing an encoded input is computable in
   logarithmic space.
 
 ## References
@@ -294,9 +294,9 @@ theorem Transducer.computableInLogSpace {Q : Type} [Finite Q] (τ : Transducer B
 
 /-- **Framing an encoded instance** is computable in logarithmic space, by a finite-state
 transducer (`Turing.MultiTapeTM.Transducer.computableInLogSpace`). -/
-theorem computableInLogSpace_frame {α : Type} (enc : α ↪ List Bool) :
-    ComputableInLogSpace (fun a => enc a) enc (encFramed encBits) :=
+theorem computableInLogSpace_delimit {α : Type} (enc : α ↪ List Bool) :
+    ComputableInLogSpace (fun a => enc a) enc (encDelimited encBits) :=
   Encodings.frameT.computableInLogSpace fun a => by
-    rw [encFramed_apply, encBits_apply, Encodings.frameT_run]
+    rw [encDelimited_apply, encBits_apply, Encodings.frameT_run]
 
 end Turing.MultiTapeTM

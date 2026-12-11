@@ -19,29 +19,29 @@ open Turing.MultiTapeTM
 set_option maxHeartbeats 200000 in
 -- Pin the original guide/default budget as a regression limit; do not raise it.
 example : ComputableInPolyTime (fun p : List ℕ × ℕ => p.1.filter (· ≤ p.2))
-    (encPair (encList encNat) encNat) (encList encNat) := by
+    (encProd (encList encNat) encNat) (encList encNat) := by
   polytime
 
 set_option maxHeartbeats 200000 in
 -- Pin the original guide/default budget as a regression limit; do not raise it.
 example : ComputableInPolyTime (fun p : (List ℕ × ℕ) × ℕ => decide (p.2 ≤ p.1.2))
-    (encPair (encPair (encList encNat) encNat) encNat) encBool := by
+    (encProd (encProd (encList encNat) encNat) encNat) encBool := by
   polytime
 
 set_option maxHeartbeats 200000 in
 -- Pin the original guide/default budget as a regression limit; do not raise it.
 example : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
-    (encPair encNat encNat) encBool := by fun_prop
+    (encProd encNat encNat) encBool := by fun_prop
 
 set_option maxHeartbeats 200000 in
 -- Pin the original guide/default budget as a regression limit; do not raise it.
 example : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
-    (encPair encUnary encUnary) encBool := by polytime
+    (encProd encUnary encUnary) encBool := by polytime
 
 set_option maxHeartbeats 200000 in
 -- Pin the original guide/default budget as a regression limit; do not raise it.
 example : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 < p.2))
-    (encPair encNat encNat) encBool := by polytime
+    (encProd encNat encNat) encBool := by polytime
 
 set_option maxHeartbeats 200000 in
 -- Pin the original guide/default budget as a regression limit; do not raise it.

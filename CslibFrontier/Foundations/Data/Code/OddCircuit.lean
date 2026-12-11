@@ -13,8 +13,8 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dual.Lemmas
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -103,24 +103,23 @@ subset is a circuit: removing a nonempty zero-sum proper subset would leave a sm
 theorem exists_isZeroSumCircuit_odd {T : Finset G} (hT : ∑ x ∈ T, x = 0) (hodd : Odd #T) :
     ∃ S ⊆ T, IsZeroSumCircuit S ∧ Odd #S := by
   classical
-  induction hn : #T using Nat.strong_induction_on generalizing T with
-  | _ n ih =>
-    subst hn
-    by_cases hc : ∀ U ⊂ T, U.Nonempty → ∑ x ∈ U, x ≠ 0
-    · exact ⟨T, Subset.rfl, ⟨card_pos.1 hodd.pos, hT, hc⟩, hodd⟩
-    push Not at hc
-    obtain ⟨U, hUT, hU, hU0⟩ := hc
-    rcases Nat.even_or_odd #U with heven | hUodd
-    · -- The complement of an even zero-sum subset is a smaller odd zero-sum subset.
-      have hsub : T \ U ⊂ T := sdiff_ssubset hUT.subset hU
-      have hsum : ∑ x ∈ T \ U, x = 0 := by rw [sum_sdiff_eq_sub hUT.subset, hT, hU0, sub_zero]
-      have hcard : Odd #(T \ U) := by
-        rw [card_sdiff_of_subset hUT.subset]
-        exact Nat.Odd.sub_even (card_le_card hUT.subset) hodd heven
-      obtain ⟨S, hS, hSc, hSodd⟩ := ih _ (card_lt_card hsub) hsum hcard rfl
-      exact ⟨S, hS.trans hsub.subset, hSc, hSodd⟩
-    · obtain ⟨S, hS, hSc, hSodd⟩ := ih _ (card_lt_card hUT) hU0 hUodd rfl
-      exact ⟨S, hS.trans hUT.subset, hSc, hSodd⟩
+  induction T using (_root_.measure Finset.card).wf.induction
+  rename_i T ih
+  by_cases hc : ∀ U ⊂ T, U.Nonempty → ∑ x ∈ U, x ≠ 0
+  · exact ⟨T, Subset.rfl, ⟨card_pos.1 hodd.pos, hT, hc⟩, hodd⟩
+  push Not at hc
+  obtain ⟨U, hUT, hU, hU0⟩ := hc
+  rcases Nat.even_or_odd #U with heven | hUodd
+  · -- The complement of an even zero-sum subset is a smaller odd zero-sum subset.
+    have hsub : T \ U ⊂ T := sdiff_ssubset hUT.subset hU
+    have hsum : ∑ x ∈ T \ U, x = 0 := by rw [sum_sdiff_eq_sub hUT.subset, hT, hU0, sub_zero]
+    have hcard : Odd #(T \ U) := by
+      rw [card_sdiff_of_subset hUT.subset]
+      exact Nat.Odd.sub_even (card_le_card hUT.subset) hodd heven
+    obtain ⟨S, hS, hSc, hSodd⟩ := ih _ (card_lt_card hsub) hsum hcard
+    exact ⟨S, hS.trans hsub.subset, hSc, hSodd⟩
+  · obtain ⟨S, hS, hSc, hSodd⟩ := ih _ (card_lt_card hUT) hU0 hUodd
+    exact ⟨S, hS.trans hUT.subset, hSc, hSodd⟩
 
 end Circuit
 
@@ -202,7 +201,7 @@ theorem exists_dotProduct_eq_one_of_even {K : Finset (ι → ZMod 2)}
       simpa [comb, Fintype.linearCombination_apply] using ha i
     rw [sum_zmodTwo_smul_eq_sum_filter] at hsum
     have heven := hK ((univ.filter fun x : K => a x ≠ 0).map (Function.Embedding.subtype _))
-      (by intro y hy; obtain ⟨x, -, rfl⟩ := mem_map.1 hy; exact x.2)
+      (by intro y hy; obtain ⟨x, -, rfl⟩ := mem_map.1 hy; exact x.property)
       (by rwa [sum_map])
     rw [card_map] at heven
     simp only [LinearMap.mem_ker, ones, Fintype.linearCombination_apply, smul_eq_mul, mul_one]
@@ -226,14 +225,14 @@ theorem card_filter_forall_mulVec_eq_zero_mul_le {S : Finset (ι → ZMod 2)} (h
     congr 1
     ext r
     simp only [mem_filter, mem_univ, true_and, funext_iff, Pi.zero_apply]
-    exact ⟨fun h x => by simpa [B, mulVec, dotProduct_comm] using h x x.2,
+    exact ⟨fun h x => by simpa [B, mulVec, dotProduct_comm] using h x x.property,
       fun h x hx => by simpa [B, mulVec, dotProduct_comm] using h ⟨x, hx⟩⟩
   have hrank :
       B.rank = Module.finrank (ZMod 2) (Submodule.span (ZMod 2) (↑S : Set (ι → ZMod 2))) := by
     have hrange : Set.range B.row = (↑S : Set (ι → ZMod 2)) := by
       ext x
-      exact ⟨fun ⟨y, hy⟩ => hy ▸ y.2, fun hx => ⟨⟨x, hx⟩, rfl⟩⟩
-    rw [rank_eq_finrank_span_row, hrange]
+      exact ⟨fun ⟨y, hy⟩ => hy ▸ y.property, fun hx => ⟨⟨x, hx⟩, rfl⟩⟩
+    rw [← finrank_span_range_row, hrange]
   have hker := card_ker_mul_two_pow_rank B
   rw [hrank, ← hrows] at hker
   have hle := card_sub_one_le_finrank_span hS
@@ -266,22 +265,19 @@ theorem exists_mulVec_ne_zero_of_sum_lt_one (B : Finset (ι → ZMod 2)) (m : �
   have hcard : (Fintype.card (Matrix (Fin m) ι (ZMod 2)) : ℝ) = 2 ^ (m * Fintype.card ι) := by
     change ((Fintype.card (Fin m → ι → ZMod 2) : ℕ) : ℝ) = _
     simp [ZMod.card, ← pow_mul, mul_comm]
-  have hlt : ∑ M, (Z M : ℝ) < ∑ _M : Matrix (Fin m) ι (ZMod 2), (1 : ℝ) := by
-    rw [sum_const, card_univ, nsmul_eq_mul, mul_one, hcard]
-    rw [← Nat.cast_sum, hdouble, Nat.cast_sum]
-    have hpos : (0 : ℝ) < 2 ^ (m * Fintype.card ι) := by positivity
-    calc ∑ S ∈ C, (#{M : Matrix (Fin m) ι (ZMod 2) | ∀ x ∈ S, M *ᵥ x = 0} : ℝ)
-        ≤ ∑ S ∈ C, (2 : ℝ) ^ (m * Fintype.card ι) * ((2 : ℝ) ^ m)⁻¹ ^ (#S - 1) := by
-          refine sum_le_sum fun S hS => ?_
-          have hS' := (mem_filter.1 hS).2.1
-          have hle := card_filter_forall_mulVec_eq_zero_mul_le hS' m
-          rw [inv_pow, ← pow_mul, le_mul_inv_iff₀ (by positivity)]
-          exact_mod_cast hle
-      _ = 2 ^ (m * Fintype.card ι) * ∑ S ∈ C, ((2 : ℝ) ^ m)⁻¹ ^ (#S - 1) := by
-          rw [mul_sum]
-      _ < 2 ^ (m * Fintype.card ι) * 1 := by gcongr
-      _ = _ := mul_one _
-  obtain ⟨M, -, hM⟩ := exists_lt_of_sum_lt hlt
+  obtain ⟨M, -, hM⟩ := exists_lt_of_sum_lt_card_mul (s := Finset.univ)
+    (f := fun M : Matrix (Fin m) ι (ZMod 2) => (Z M : ℝ)) (c := 1) <| by
+      rw [card_univ, hcard, ← Nat.cast_sum, hdouble, Nat.cast_sum]
+      have hpos : (0 : ℝ) < 2 ^ (m * Fintype.card ι) := by positivity
+      calc ∑ S ∈ C, (#{M : Matrix (Fin m) ι (ZMod 2) | ∀ x ∈ S, M *ᵥ x = 0} : ℝ)
+          ≤ ∑ S ∈ C, (2 : ℝ) ^ (m * Fintype.card ι) * ((2 : ℝ) ^ m)⁻¹ ^ (#S - 1) := by
+            refine sum_le_sum fun S hS => ?_
+            have hS' := (mem_filter.1 hS).2.1
+            have hle := card_filter_forall_mulVec_eq_zero_mul_le hS' m
+            rw [inv_pow, ← pow_mul, le_mul_inv_iff₀ (by positivity)]
+            exact_mod_cast hle
+        _ = 2 ^ (m * Fintype.card ι) * ∑ S ∈ C, ((2 : ℝ) ^ m)⁻¹ ^ (#S - 1) := (mul_sum ..).symm
+        _ < 2 ^ (m * Fintype.card ι) * 1 := by gcongr
   have hZ : Z M = 0 := by exact_mod_cast Nat.lt_one_iff.1 (by exact_mod_cast hM)
   -- Inside `K = B ∩ ker M` every zero-sum subset is even.
   set K := {x ∈ B | M *ᵥ x = 0} with hK

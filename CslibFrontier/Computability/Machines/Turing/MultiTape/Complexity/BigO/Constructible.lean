@@ -11,7 +11,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
+import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.Nat.Bits.Halving
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
@@ -155,7 +157,7 @@ theorem unary_halvings {emit finish : ℕ → List Bool}
     ComputableInO
       (fun x : ℕ × ℕ => ((List.range x.2).map fun i => emit (x.1 / 2 ^ i)).flatten ++
         finish (x.1 / 2 ^ x.2))
-      (encPair encUnary encUnary) encBits (fun x => x.1 + x.2) fun x => x.1 + x.2 := by
+      (encProd encUnary encUnary) encBits (fun x => x.1 + x.2) fun x => x.1 + x.2 := by
   obtain ⟨cE, hE, -⟩ := hemit
   obtain ⟨cF, hF, -⟩ := hfinish
   obtain ⟨c, h⟩ := ComputableInTimeAndSpace.iterate_unary_stream_sum
@@ -209,7 +211,7 @@ theorem unaryToNat : ComputableInO (fun n : ℕ => n) encUnary encNat (fun n => 
       computableTidilyInTimeAndSpace_halfBit) 12
       (fun n => by rw [hlen]; omega) (fun _ => Nat.zero_le _) fun n => by
         unfold Nat.halfBit
-        split_ifs <;> simp only [encBits_apply, List.length_nil, List.length_singleton] <;> omega
+        split_ifs <;> enc_len
   have hnil : ComputableInO (fun _ : ℕ => ([] : List Bool)) encUnary encBits (fun v => v)
       fun v => v :=
     (constZero _).mono 1 (fun n => by rw [hlen]; omega) fun _ => Nat.zero_le _
@@ -231,8 +233,8 @@ theorem lengthNat : ComputableInO (fun l : List Bool => l.length) encBits encNat
 
 /-- The comparison of unary numbers, by counting down, within quadratic time and linear space. -/
 theorem unaryLe : ComputableInO (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
-    (encPair encUnary encUnary) encBool (fun p => ((encPair encUnary encUnary p).length + 1) ^ 2)
-    fun p => (encPair encUnary encUnary p).length + 1 := by
+    (encProd encUnary encUnary) encBool (fun p => ((encProd encUnary encUnary p).length + 1) ^ 2)
+    fun p => (encProd encUnary encUnary p).length + 1 := by
   have hstep :=
     ComputableInDegree.unary_pred.inO_one.comp (fst encUnary encBool)
   have hrep (a b : ℕ) : (List.replicate b true).foldl (fun n _ => n - 1) a = a - b := by
@@ -245,30 +247,20 @@ theorem unaryLe : ComputableInO (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
     ((of_linear (.of_eq (f := fun n => List.replicate n true) (encIn := encUnary)
       (encMid := encBits) fun _ => rfl)).comp (snd encUnary encUnary))
     (fst encUnary encUnary) hstep
-    (R := fun p => 3 * ((encPair encUnary encUnary p).length + 1))
-    (Q := fun p => 3 * ((encPair encUnary encUnary p).length + 1))
-    (B := fun p => (encPair encUnary encUnary p).length)
-    (fun p i hi => by
-      rw [List.take_replicate, hrep]
-      simp only [length_encPair, encUnary_apply, List.length_replicate,
-        encBool_apply, List.length_singleton]
-      omega)
-    (fun p i hi => by
-      rw [List.take_replicate, hrep]
-      simp only [length_encPair, encUnary_apply, List.length_replicate,
-        encBool_apply, List.length_singleton]
-      omega)
-    (fun p i hi => by
-      rw [List.take_replicate, hrep]
-      simp only [length_encPair, encUnary_apply, List.length_replicate]
-      omega)
-  have hz := ComputableInDegree.unary_isZero.inO_one.comp_linear h
-  refine (hz.mono 16 (fun p => ?_) fun p => ?_).of_enc_eq fun p => ?_
-  · simp only [length_encPair, encUnary_apply, List.length_replicate,
-      encBits_apply]
-    nlinarith
-  · enc_len
-  · simp only [Function.comp_apply, hrep, Nat.sub_eq_zero_iff_le]
+    (R := fun p => 3 * ((encProd encUnary encUnary p).length + 1))
+    (Q := fun p => 3 * ((encProd encUnary encUnary p).length + 1))
+    (B := fun p => (encProd encUnary encUnary p).length) ?_ ?_ ?_
+  · have hz := ComputableInDegree.unary_isZero.inO_one.comp_linear h
+    refine (hz.mono 16 (fun p => ?_) fun p => ?_).of_enc_eq fun p => ?_
+    · simp only [length_encProd, encUnary_apply, List.length_replicate,
+        encBits_apply]
+      nlinarith
+    · enc_len
+    · simp only [Function.comp_apply, hrep, Nat.sub_eq_zero_iff_le]
+  all_goals
+    intro p i hi
+    rw [List.take_replicate, hrep]
+    enc_len
 
 end ComputableInO
 
@@ -293,30 +285,30 @@ theorem ComputableInO.natToUnary : ComputableInO (fun n : ℕ => n) encNat encUn
   obtain ⟨ci, hi⟩ := computableInTimeAndSpace_of_const (encIn := encNat) (encOut := encUnary) 1
   obtain ⟨ce, he⟩ := computableInTimeAndSpace_of_const
     (encIn := encUnary) (encOut := encBits) ([] : List Bool)
-  obtain ⟨c₀, hstep, -⟩ := Internal.NormalForm.inO
-    ((ComputableInDegree.unaryAdd (ComputableInDegree.fst encUnary encBool)
-      (ComputableInDegree.fst encUnary encBool) le_rfl le_rfl).inO_one)
+  obtain ⟨c₀, hstep, -⟩ :=
+    (ComputableInDegree.unaryAdd (ComputableInDegree.fst encUnary encBool)
+      (ComputableInDegree.fst encUnary encBool) le_rfl le_rfl).inO_one
   have hemit : ComputableInO (fun p : ℕ × Bool => if p.2 then p.1 else 0)
-      (encPair encUnary encBool) encUnary (fun p => (encPair encUnary encBool p).length)
-      fun p => (encPair encUnary encBool p).length :=
+      (encProd encUnary encBool) encUnary (fun p => (encProd encUnary encBool p).length)
+      fun p => (encProd encUnary encBool p).length :=
     ((ComputableInO.snd encUnary encBool).ite (ComputableInO.fst encUnary encBool)
       (ComputableInO.const 0)).mono 2 (fun p => by split_ifs <;> omega)
       fun p => by split_ifs <;> omega
-  obtain ⟨c₁, hemit, -⟩ := Internal.NormalForm.inO hemit
+  obtain ⟨c₁, hemit, -⟩ := hemit
   have hstate (n j : ℕ) (hj : j ≤ (encNat n).length) :
       streamState 1 (fun p : ℕ × Bool => p.1 + p.1) (encNat n) j = 2 ^ j := by
     rw [streamState, List.foldl_add_self_eq_mul_two_pow, List.length_take, Nat.min_eq_left hj,
       one_mul]
   obtain ⟨D, hD⟩ : ∃ D, D = 3 * c₀ + 3 * c₁ + 8 := ⟨_, rfl⟩
   let reader : InputReader Bool Unit := ⟨(), fun _ b => (none, some b)⟩
-  obtain ⟨K, hK⟩ := ComputableTidilyInTimeAndSpace.streamFold_sum (g := fun n : ℕ => n)
+  obtain ⟨K, hK⟩ := ComputableInTimeAndSpace.streamFold_sum (g := fun n : ℕ => n)
     (encOut := encUnary) (encS := encUnary) (encA := encBool) (encE := encUnary) (encF := encBits)
     reader (fun b => [b]) (fun _ => List.cons_ne_nil _ _)
     (fun a rest => by simp [reader, InputReader.read])
     (fun n => encNat n) (fun n => by simp)
     (init := fun _ => 1) (next := fun p => p.1 + p.1) (emit := fun p => if p.2 then p.1 else 0)
     (finish := fun _ => ([] : List Bool))
-    hi.computableTidilyInTimeAndSpace hstep hemit he.computableTidilyInTimeAndSpace
+    hi hstep hemit he
     (fun n => by
       simp only [encUnary_apply, encBits_apply, List.append_nil]
       rw [streamEmit_double, one_mul, encNat_apply, Nat.foldr_bit_bits])
@@ -325,13 +317,13 @@ theorem ComputableInO.natToUnary : ComputableInO (fun n : ℕ => n) encNat encUn
     (fun n j hj => by
       have h₁ := hstate n j hj.le
       have h₂ := hstate n (j + 1) hj
-      simp only [length_encPair, encUnary_apply, encBool_apply, List.length_singleton,
+      simp only [length_encProd, encUnary_apply, encBool_apply, List.length_singleton,
         List.length_replicate, h₁, h₂, pow_succ, hD]
       nlinarith [Nat.zero_le (c₀ * 2 ^ j), Nat.zero_le (c₁ * 2 ^ j)])
     (fun n j hj => by
       have h₁ := hstate n j hj.le
       have hpow : 2 ^ j ≤ 2 ^ (encNat n).length := Nat.pow_le_pow_right (by norm_num) hj.le
-      simp only [length_encPair, encUnary_apply, encBool_apply, List.length_singleton,
+      simp only [length_encProd, encUnary_apply, encBool_apply, List.length_singleton,
         List.length_replicate, h₁, hD]
       nlinarith [Nat.mul_le_mul_left c₀ hpow, Nat.mul_le_mul_left c₁ hpow])
     (fun n j hj => by
@@ -343,25 +335,20 @@ theorem ComputableInO.natToUnary : ComputableInO (fun n : ℕ => n) encNat encUn
       smul_eq_mul, mul_one]
     exact Nat.mul_le_mul_left D (Nat.add_le_add_right
       (Nat.geomSum_lt le_rfl fun _ => Finset.mem_range.1).le _)
-  have hbound (n : ℕ) : 2 * ci + 2 + (2 * ce + 2) + (encNat n).length +
+  have hbound (n : ℕ) : ci + ce + (encNat n).length +
       (∑ j ∈ Finset.range (encNat n).length, D * (2 ^ j + 1)) +
         (2 ^ (encNat n).length + 1) + 1 ≤ (2 * ci + 2 * ce + 5 * D + 20) * (n + 1) := by
     have h₁ := two_pow_length_encNat_le n
-    have h₂ := Universal.length_encNat_le n
+    have h₂ := length_encNat_le_self n
     have h₃ := hgeom (encNat n).length
     nlinarith
-  refine (ComputableInO.of_bounds (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace hK)
+  refine (ComputableInO.of_bounds hK
     (K * (2 * ci + 2 * ce + 5 * D + 20) + 1)
     (fun n => ?_) (fun n => ?_) fun n => ?_)
-  · calc K * (2 * ci + 2 + (2 * ce + 2) + (encNat n).length +
-          (∑ j ∈ Finset.range (encNat n).length, D * (2 ^ j + 1)) +
-            (2 ^ (encNat n).length + 1) + 1)
-        ≤ K * ((2 * ci + 2 * ce + 5 * D + 20) * (n + 1)) := Nat.mul_le_mul_left K (hbound n)
-      _ ≤ _ := by nlinarith
+  · exact (Nat.mul_le_mul_left K (hbound n)).trans (by nlinarith)
   · have h₁ := two_pow_length_encNat_le n
-    calc K * (0 + 0 + D * (2 ^ (encNat n).length + 1) + (2 ^ (encNat n).length + 1) + 1)
-        ≤ K * ((2 * ci + 2 * ce + 5 * D + 20) * (n + 1)) := Nat.mul_le_mul_left K (by nlinarith)
-      _ ≤ _ := by nlinarith
+    exact (Nat.mul_le_mul_left K
+      (show _ ≤ (2 * ci + 2 * ce + 5 * D + 20) * (n + 1) by nlinarith)).trans (by nlinarith)
   · simp only [encUnary_apply, List.length_replicate]
     exact (Nat.le_succ n).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
 

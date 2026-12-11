@@ -244,14 +244,9 @@ private theorem bits_decide_eq {a b : α → List Bool}
 @[local fun_prop]
 private theorem optionSome' {β : Type} {encB : β ↪ List Bool} {f : α → β}
     (hf : ComputableInPolyTime f encIn encB) :
-    ComputableInPolyTime (fun x => some (f x)) encIn (encOption encB) :=
+    ComputableInPolyTime (fun x => some (f x)) encIn (encSilentOption encB) :=
   (optionSome encB).comp hf
 
-@[local fun_prop]
-private theorem length_list_comp {β : Type} {encB : β ↪ List Bool} {l : α → List β}
-    (hl : ComputableInPolyTime l encIn (encList encB)) :
-    ComputableInPolyTime (fun x => (l x).length) encIn encUnary :=
-  (length_list encB).comp hl
 
 /-- Enumerating the encoded tuples across the `{1, …, H}³` grid is polynomial-time. -/
 @[fun_prop]
@@ -280,7 +275,7 @@ theorem computableInPolyTime_outputWord {n N M Dg H : α → ℕ}
   have hwords := computableInPolyTime_gridPointWords hn hN hM hDg hH
   exact bitsAppend
     (bitsAppend (encodeNat_of_unary (unary_mul' hM hDg))
-      (encodeNat_of_unary ((length_list encBits).comp hwords)))
+      (encodeNat_of_unary hwords.length_list'))
     (bitsFlatten hwords)
 
 /-- Computing `hittingListWord` from unary `(n, s)` is polynomial-time. -/
@@ -301,9 +296,9 @@ attribute [local irreducible] encodeOutput hittingList hittingListWord
 in polynomial time from unary `(n, s)`. -/
 theorem hittingList_polytime :
     ComputableInPolyTime (fun p : ℕ × ℕ => encodeOutput (hittingList p.1 p.2))
-      (encPair encUnary encUnary) encBits := by
+      (encProd encUnary encUnary) encBits := by
   have h : ComputableInPolyTime (fun p : ℕ × ℕ => hittingListWord p.1 p.2)
-      (encPair encUnary encUnary) encBits :=
+      (encProd encUnary encUnary) encBits :=
     computableInPolyTime_hittingListWord (fst encUnary encUnary) (snd encUnary encUnary)
   exact h.of_enc_eq fun p => congrArg encBits (hittingListWord_eq p.1 p.2).symm
 
@@ -328,7 +323,7 @@ theorem computableInPolyTime_inputWord {n s : α → ℕ}
 /-- Parsing a unary input word with `parseInput` is polynomial-time. -/
 @[fun_prop]
 theorem parseInput_polytime :
-    ComputableInPolyTime parseInput encBits (encOption (encPair encUnary encUnary)) := by
+    ComputableInPolyTime parseInput encBits (encSilentOption (encProd encUnary encUnary)) := by
   unfold parseInput inputWord
   fun_prop
 
@@ -337,7 +332,7 @@ theorem parseInput_polytime :
 theorem computableInPolyTime_parseInput {w : α → List Bool}
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun x => parseInput (w x))
-      encIn (encOption (encPair encUnary encUnary)) :=
+      encIn (encSilentOption (encProd encUnary encUnary)) :=
   parseInput_polytime.comp hw
 
 /-- The standalone rational hitting-list generator `hittingGenerator` is computable in
@@ -346,7 +341,7 @@ polynomial time on a multi-tape Turing machine. -/
 theorem hittingGenerator_polytime :
     ComputableInPolyTime hittingGenerator encBits encBits :=
   optionElimWithInput parseInput_polytime (const [])
-    (hittingList_polytime.comp (snd encBits (encPair encUnary encUnary)))
+    (hittingList_polytime.comp (snd encBits (encProd encUnary encUnary)))
 
 /-- End-to-end specification of the polynomial-time rational hitting-list generator:
 `hittingGenerator` is computable in polynomial time on a multi-tape Turing machine, and on

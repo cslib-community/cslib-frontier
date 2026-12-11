@@ -1,12 +1,13 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Erik Demaine. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Erik Demaine
 -/
 
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import Mathlib.Logic.Equiv.Fin.Rotate
 import Mathlib.Tactic.Abel
@@ -18,6 +19,11 @@ The cyclic difference records the exclusive or of each coordinate and its succes
 the last-to-first edge. This is the tuple operation in [KazdaKolmogorovRolinek2018], Definition 14
 (arXiv v6, printed p. 0:6). Coordinates remain ordered; no symmetry of a relation is assumed.
 The empty tuple is included, and every cyclic difference has even parity.
+
+Two cyclic corner-color tuples have the same edge differences when their neighboring
+entry and exit colors agree with the same indexed edge bits.
+Their cyclic differences therefore agree. The existing cyclic-difference kernel theorem
+supplies one uniform shift for the entire tuple. At arity zero the shift is explicitly false.
 
 ## Main definitions
 
@@ -82,50 +88,39 @@ theorem parityOn_cyclicDifference {n : ℕ} (x : Fin n → Bool) :
 /-- Zero differences force a tuple to be constant. The empty tuple is included. -/
 theorem cyclicDifference_eq_zero_iff {n : ℕ} (x : Fin n → Bool) :
     cyclicDifference x = (fun _ => false) ↔ ∃ b, x = fun _ => b := by
-  constructor
-  · intro h
-    cases n with
-    | zero => exact ⟨false, funext fun i => i.elim0⟩
-    | succ n =>
-      refine ⟨x 0, funext ?_⟩
-      intro i
-      induction i using Fin.induction with
-      | zero => rfl
-      | succ i ih =>
-        have hi : finRotate (n + 1) i.castSucc = i.succ := finRotate_of_lt i.isLt
-        have hb := congrFun h i.castSucc
-        change (x i.castSucc ^^ x (finRotate (n + 1) i.castSucc)) = false at hb
-        rw [hi] at hb
-        have he : x i.succ = x i.castSucc := by
-          cases ha : x i.castSucc <;> cases hc : x i.succ <;> simp_all
-        exact he.trans ih
-  · rintro ⟨b, rfl⟩
-    exact cyclicDifference_const n b
+  refine ⟨fun h => ?_, fun ⟨b, hb⟩ => hb ▸ cyclicDifference_const n b⟩
+  cases n with
+  | zero => exact ⟨false, funext fun i => i.elim0⟩
+  | succ n =>
+    refine ⟨x 0, funext fun i => ?_⟩
+    induction i using Fin.induction with
+    | zero => rfl
+    | succ i ih =>
+      have hrot : finRotate (n + 1) i.castSucc = i.succ := finRotate_of_lt i.isLt
+      have hb : (x i.castSucc ^^ x i.succ) = false := hrot ▸ congrFun h i.castSucc
+      refine (?_ : x i.succ = x i.castSucc).trans ih
+      cases ha : x i.castSucc <;>
+        cases hc : x i.succ <;> simp_all
 
 /-- The only ambiguity in recovering a tuple from its cyclic differences is complementation. -/
 theorem cyclicDifference_eq_iff {n : ℕ} (x y : Fin n → Bool) :
     cyclicDifference x = cyclicDifference y ↔ x = y ∨ x = fun i => !y i := by
-  constructor
-  · intro h
-    have hz : cyclicDifference (x + y) = fun _ => false := by
+  refine ⟨fun h => ?_, ?_⟩
+  · have hz : cyclicDifference (x + y) = fun _ => false := by
       rw [cyclicDifference_add, h]
-      funext i
-      simp only [Pi.add_apply, Bool.add_eq_xor, Bool.xor_self]
+      exact funext fun _ => Bool.xor_self _
     obtain ⟨b, hb⟩ := (cyclicDifference_eq_zero_iff (x + y)).mp hz
     cases b
-    · left
-      funext i
-      have hi := congrFun hb i
-      change (x i ^^ y i) = false at hi
-      cases hx : x i <;> cases hy : y i <;> simp_all
-    · right
-      funext i
-      have hi := congrFun hb i
-      change (x i ^^ y i) = true at hi
-      cases hx : x i <;> cases hy : y i <;> simp_all
+    · refine Or.inl <| funext fun i => ?_
+      have hi : (x i ^^ y i) = false := congrFun hb i
+      cases hx : x i <;>
+        cases hy : y i <;> simp_all
+    · refine Or.inr <| funext fun i => ?_
+      have hi : (x i ^^ y i) = true := congrFun hb i
+      cases hx : x i <;>
+        cases hy : y i <;> simp_all
   · rintro (rfl | rfl)
-    · rfl
-    · exact cyclicDifference_not y
+    exacts [rfl, cyclicDifference_not y]
 
 /-- Recover a tuple with initial value zero by summing preceding cyclic differences. -/
 @[expose] def cyclicIntegral {n : ℕ} (d : Fin n → Bool) : Fin n → Bool :=
@@ -154,8 +149,7 @@ theorem cyclicDifference_cyclicIntegral {n : ℕ} (d : Fin n → Bool)
   cases n with
   | zero => exact funext fun i => i.elim0
   | succ n =>
-    funext i
-    refine Fin.lastCases ?_ (fun j => ?_) i
+    refine funext fun i => Fin.lastCases ?_ (fun j => ?_) i
     · have hs : insert (Fin.last n)
           (Finset.univ.filter fun j : Fin (n + 1) => j.val < (Fin.last n).val) =
           Finset.univ := by
@@ -172,11 +166,12 @@ theorem cyclicDifference_cyclicIntegral {n : ℕ} (d : Fin n → Bool)
       rw [finRotate_last, cyclicIntegral_zero, Bool.xor_false]
       change false = (d (Fin.last n) ^^ cyclicIntegral d (Fin.last n)) at hp
       exact Bool.xor_right_inj.mp (hp.symm.trans (Bool.xor_self _).symm)
-    · change (cyclicIntegral d j.castSucc ^^
+    · have hrot : finRotate (n + 1) j.castSucc = j.succ := finRotate_of_lt j.isLt
+      change (cyclicIntegral d j.castSucc ^^
         cyclicIntegral d (finRotate (n + 1) j.castSucc)) = d j.castSucc
-      have hj : finRotate (n + 1) j.castSucc = j.succ := finRotate_of_lt j.isLt
-      rw [hj, cyclicIntegral_succ]
-      cases cyclicIntegral d j.castSucc <;> cases d j.castSucc <;> rfl
+      rw [hrot, cyclicIntegral_succ]
+      cases cyclicIntegral d j.castSucc <;>
+        cases d j.castSucc <;> rfl
 
 /-- The image of cyclic difference is exactly the even-parity tuples, including arity zero. -/
 theorem exists_cyclicDifference_eq_iff {n : ℕ} (d : Fin n → Bool) :
@@ -226,5 +221,40 @@ theorem isSelfComplementary_preimage_cyclicDifference {n : ℕ}
   intro x
   change cyclicDifference x ∈ S ↔ cyclicDifference (fun i => !x i) ∈ S
   rw [cyclicDifference_not]
+
+end Cslib.BitString
+
+namespace Cslib.BitString
+
+/-- Cyclic corner-color tuples with matching edge bits admit one uniform Boolean shift.
+At arity zero, `false` supplies the shift without selecting a coordinate. -/
+theorem exists_uniform_colorSeam {n : ℕ}
+    (sourceCenter sourceVariable gadgetVariable gadgetCenter : Fin n → Bool)
+    (hs : ∀ i, sourceCenter (finRotate n i) = sourceVariable i)
+    (hg : ∀ i, gadgetVariable (finRotate n i) = gadgetCenter i)
+    (he : ∀ i, (sourceCenter i ^^ sourceVariable i) =
+      (gadgetVariable i ^^ gadgetCenter i)) :
+    ∃ K : Bool, (n = 0 → K = false) ∧
+      (∀ i, (gadgetVariable i ^^ K) = sourceCenter i) ∧
+      ∀ i, (gadgetCenter i ^^ K) = sourceVariable i := by
+  cases n with
+  | zero => exact ⟨false, fun _ => rfl, fun i => i.elim0, fun i => i.elim0⟩
+  | succ n =>
+    have hd : Cslib.BitString.cyclicDifference sourceCenter =
+        Cslib.BitString.cyclicDifference gadgetVariable := by
+      funext i
+      simpa only [Cslib.BitString.cyclicDifference, hs, hg] using he i
+    have hz : Cslib.BitString.cyclicDifference (sourceCenter + gadgetVariable) =
+        (fun _ => false) := by
+      rw [Cslib.BitString.cyclicDifference_add, hd]
+      funext i
+      exact Bool.xor_self _
+    obtain ⟨K, hK⟩ := (Cslib.BitString.cyclicDifference_eq_zero_iff _).mp hz
+    have hcenter (i : Fin (n + 1)) : (gadgetVariable i ^^ K) = sourceCenter i := by
+      have hi := congrFun hK i
+      change (sourceCenter i ^^ gadgetVariable i) = K at hi
+      rw [← hi, Bool.xor_left_comm, Bool.xor_self, Bool.xor_false]
+    refine ⟨K, by omega, hcenter, fun i => ?_⟩
+    rw [← hg i, hcenter, hs]
 
 end Cslib.BitString

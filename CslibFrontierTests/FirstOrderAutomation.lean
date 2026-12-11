@@ -4,22 +4,25 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Logics.FirstOrder.Problems.SizedGraph
 import CslibFrontier.Logics.FirstOrder.Projection.Graph
 import CslibFrontier.Logics.FirstOrder.Subformula
 import CslibFrontier.Tactic.FirstOrder
+import CslibFrontier.Tactic.FirstOrder.Simp
 
 /-!
-# Tests for first-order automation
+# First-order automation, projections, and `fo_simp`/`fo_realize` tests
 
-Exercise `fo_qf`, `fo_simp` and `fo_reduction` on formulas, interpretations, projections and
-reductions, including their documented failure modes: quantified formulas are not
-quantifier-free, bare relation constructors block `simp`, and a domain formula that may fail
-leaves the semantic goal about the interpreted structure. The classes of independent sets and
-cliques are shown nonvacuous and distinct on a two-vertex structure. The closure properties of
-`subformulas` are checked on the sentence saying that a graph has no loops.
+Consolidated tactic, projection, and axiom-guard tests for first-order automation.
 -/
 
+set_option linter.privateModule false
+
+/-! ## Tests for first-order automation -/
+namespace Section_FirstOrderAutomation
 namespace CslibFrontierTests.FirstOrderAutomation
 
 open FirstOrder Language Structure CategoryTheory Cslib.Logic Cslib.Logic.FO sizedGraph
@@ -71,6 +74,41 @@ example : ¬ (∀' R.boundedFormula₂ &0 &0 : L.Sentence).IsQF := by
 
 end QF
 
+/-! ### Unfolding hints -/
+
+private def namedGuard {L : Language} (R : L.Relations 2) : L.Formula (Fin 2) :=
+  rel₂ R 0 1 ⊓ ∼(varEq 0 1)
+
+-- A hint applies only to its own call: the unhinted search does not unfold `namedGuard`.
+example {L : Language} (R : L.Relations 2) :
+    (namedGuard R).IsQF ∧ (namedGuard R).IsQF := by
+  constructor
+  · fo_qf [namedGuard]
+  · fail_if_success fo_qf
+    fo_qf [namedGuard]
+
+private def quantifiedGuard {L : Language} (R : L.Relations 2) : L.Sentence :=
+  ∀' R.boundedFormula₂ &0 &0
+
+/-- error: Unknown constant `noSuchGuard` -/
+#guard_msgs in
+example {L : Language} (R : L.Relations 2) : (namedGuard R).IsQF := by
+  fo_qf [noSuchGuard]
+
+/-- error: Declaration 'Cslib.Logic.FO.ProjectionFormula.isQF_leaf' cannot be unfolded. -/
+#guard_msgs in
+example {L : Language} (R : L.Relations 2) : (namedGuard R).IsQF := by
+  fo_qf [ProjectionFormula.isQF_leaf]
+
+-- A hint that occurs in no goal of the search is not reported.
+example {L : Language} (R : L.Relations 2) : (namedGuard R).IsQF := by
+  fo_qf [namedGuard, quantifiedGuard]
+
+/-- Note: fo_qf proves quantifier-freeness from the rules of the Aesop rule set `FirstOrder` -/
+#guard_msgs (whitespace := lax, substring := true) in
+example {L : Language} (R : L.Relations 2) : (quantifiedGuard R).IsQF := by
+  fo_qf [quantifiedGuard]
+
 /-- Concrete interpretations are split by relation symbol and unfolded, and closure under
 isomorphism is registered in the same rule set. -/
 example (N : Language) :
@@ -114,7 +152,7 @@ example (x y : M) :
   fo_simp
 
 example (x : complementSize.Model M) :
-    RelMap sizedGraph.size ![x] ↔ ¬ RelMap sizedGraph.size ![x.1 ()] := by
+    RelMap sizedGraph.size ![x] ↔ ¬ RelMap sizedGraph.size ![x.val ()] := by
   fo_simp
 
 example (x y : M) (h : (complementSize.unitStructure M).RelMap sizedGraph.adj ![x, y]) :
@@ -139,7 +177,8 @@ example (x : Fin 2 → M) :
 /-- The relations of a composite are those of the iterated interpretation. -/
 example (x y : (complementEdges.comp complementSize).Model M) :
     RelMap sizedGraph.adj ![x, y] ↔
-      ¬ RelMap sizedGraph.adj ![x.1 ((), ()), y.1 ((), ())] ∧ x.1 ((), ()) ≠ y.1 ((), ()) := by
+      ¬ RelMap sizedGraph.adj ![x.val ((), ()), y.val ((), ())] ∧
+          x.val ((), ()) ≠ y.val ((), ()) := by
   fo_simp
 
 /-- The domain and relation formulas of a composite interpretation simplify directly. -/
@@ -167,7 +206,8 @@ example (x : Unit × Unit → M) :
 
 example (x y : (complementEdges.comp restrictToSize).Model M) :
     RelMap sizedGraph.adj ![x, y] ↔
-      ¬ RelMap sizedGraph.adj ![x.1 ((), ()), y.1 ((), ())] ∧ x.1 ((), ()) ≠ y.1 ((), ()) := by
+      ¬ RelMap sizedGraph.adj ![x.val ((), ()), y.val ((), ())] ∧
+          x.val ((), ()) ≠ y.val ((), ()) := by
   fo_simp
 
 /-- Higher-dimensional interpretations simplify on the full tuple domain. -/
@@ -197,9 +237,9 @@ example (N : Language) [N.IsRelational] {G : Type*} [N.Structure G] [Language.gr
       (Projection.offDiagonalComplement N)).numeric.Model G) :
     (((Projection.offDiagonalComplement N).comp
       (Projection.offDiagonalComplement N)).inputStructure G).RelMap Language.adj ![x, y] ↔
-      x.1 ((), ()) ≠ y.1 ((), ()) ∧
-        ¬(x.1 ((), ()) ≠ y.1 ((), ()) ∧
-          ¬RelMap Language.adj (fun i => (![x, y] i).1 ((), ()))) := by
+      x.val ((), ()) ≠ y.val ((), ()) ∧
+        ¬(x.val ((), ()) ≠ y.val ((), ()) ∧
+          ¬RelMap Language.adj (fun i => (![x, y] i).val ((), ()))) := by
   fo_simp
 
 example (N : Language) [N.IsRelational] {G : Type*} [N.Structure G] [Language.graph.Structure G]
@@ -218,6 +258,53 @@ example (x : Fin 2 → M) :
       RelMap sizedGraph.adj ![x 0, x 1] := by
   fail_if_success fo_simp
   exact realize_rel₂ x _ 0 1
+
+/-- `reduceFunVecCons` expands `Fin 1`, `Fin 2` and `Fin 3` lambdas over `Matrix.vecCons` into
+explicit tuple literals, while leaving lambdas without `Matrix.vecCons` untouched. -/
+example (u v : Fin 3 → M) :
+    (fun i : Fin 1 => (![u] (![((0 : Fin 1), (2 : Fin 3))] i).1)
+        (![((0 : Fin 1), (2 : Fin 3))] i).2) = ![u 2] ∧
+    (fun i : Fin 2 => (![u, v] (![((0 : Fin 2), (0 : Fin 3)), (1, 2)] i).1)
+        (![((0 : Fin 2), (0 : Fin 3)), (1, 2)] i).2) = ![u 0, v 2] ∧
+    (fun i : Fin 3 => (![u, v] (![((0 : Fin 2), (0 : Fin 3)), (1, 1), (0, 2)] i).1)
+        (![((0 : Fin 2), (0 : Fin 3)), (1, 1), (0, 2)] i).2) = ![u 0, v 1, u 2] := by
+  fo_simp
+
+example (f : Fin 2 → M) (h : (fun i : Fin 2 => f i) = ![f 0, f 1]) :
+    (fun i : Fin 2 => f i) = ![f 0, f 1] := by
+  fail_if_success fo_simp
+  exact h
+
+private def Fin2Alias : Type := Fin 2
+
+/-- `reduceFunVecCons` skips dependent, proof-valued, predicate-valued, and opaque-domain lambdas
+without throwing. -/
+example {α : Type} {P : α → Type} (a b : α) (h : ∀ x, P x)
+    (q : (∀ i : Fin 2, P (![a, b] i)) → Prop) (hq : q fun i : Fin 2 => h (![a, b] i)) :
+    True ∧ q fun i : Fin 2 => h (![a, b] i) := by
+  fo_simp
+  guard_target =ₛ q fun i : Fin 2 => h (![a, b] i)
+  exact hq
+
+example {α : Type} {Q : Prop} (a b : α) (h : α → Q)
+    (q : (Fin 2 → Q) → Prop) (hq : q fun i : Fin 2 => h (![a, b] i)) :
+    True ∧ q fun i : Fin 2 => h (![a, b] i) := by
+  fo_simp
+  guard_target =ₛ q fun i : Fin 2 => h (![a, b] i)
+  exact hq
+
+example {α : Type} (P : α → Prop) (a b : α)
+    (q : (Fin 2 → Prop) → Prop) (hq : q fun i : Fin 2 => P (![a, b] i)) :
+    True ∧ q fun i : Fin 2 => P (![a, b] i) := by
+  fo_simp
+  guard_target =ₛ q fun i : Fin 2 => P (![a, b] i)
+  exact hq
+
+example (a b : M) (q : (Fin2Alias → M) → Prop) (hq : q fun i : Fin2Alias => ![a, b] i) :
+    True ∧ q fun i : Fin2Alias => ![a, b] i := by
+  fo_simp
+  guard_target =ₛ q fun i : Fin2Alias => ![a, b] i
+  exact hq
 
 end Simp
 
@@ -401,3 +488,172 @@ example :
 end Subformulas
 
 end CslibFrontierTests.FirstOrderAutomation
+end Section_FirstOrderAutomation
+
+/-! ## Tests for first-order projections -/
+namespace Section_FirstOrderProjection
+namespace CslibFrontierTests.FirstOrderProjection
+
+open FirstOrder Language Structure Cslib.Logic.FO
+
+local instance {M : Type*} : Language.empty.Structure M := Language.emptyStructure
+
+example : (Projection.offDiagonalComplement Language.empty).IsQF :=
+  Projection.isQF_offDiagonalComplement _
+
+example : ((Projection.offDiagonalComplement Language.empty).comp
+    (Projection.offDiagonalComplement Language.empty)).IsQF :=
+  (Projection.isQF_offDiagonalComplement _).comp (Projection.isQF_offDiagonalComplement _)
+
+/-- Complement on the empty universe still has no elements: the output domain is not forced
+nonempty by the interpretation API. -/
+example : IsEmpty ((Projection.offDiagonalComplement Language.empty).numeric.Model (Fin 0)) := by
+  exact ⟨fun x => (x.val ()).elim0⟩
+
+section Graph
+
+variable {M : Type*} [Language.graph.Structure M]
+
+/-- Loops are removed, regardless of the input relation. -/
+example (a : M) : ¬ ((Projection.offDiagonalComplement Language.empty).rel .adj).toFormula.Realize
+    (fun _ => a) := by
+  rw [Projection.realize_offDiagonalComplement]
+  simp
+
+/-- The positive off-diagonal case is satisfiable, for example for the empty graph on two
+vertices. It is not merely an implication with an impossible hypothesis. -/
+example (a b : M) (hne : a ≠ b) (hedge : ¬ RelMap Language.adj ![a, b]) :
+    ((Projection.offDiagonalComplement Language.empty).rel .adj).toFormula.Realize
+      (fun p => ![a, b] p.1) := by
+  rw [Projection.realize_offDiagonalComplement]
+  exact ⟨hne, hedge⟩
+
+end Graph
+
+example :
+    letI := (⊥ : SimpleGraph (Fin 2)).structure
+    ((Projection.offDiagonalComplement Language.empty).rel .adj).toFormula.Realize
+      (fun p => p.1) := by
+  let := (⊥ : SimpleGraph (Fin 2)).structure
+  rw [Projection.realize_offDiagonalComplement]
+  exact ⟨by decide, by simp [RelMap]⟩
+
+inductive BitRel : ℕ → Type where
+  | left : BitRel 0
+  | right : BitRel 0
+
+def bits : Language := ⟨fun _ => Empty, BitRel⟩
+  deriving IsRelational
+
+@[instance_reducible]
+def bitStructure (a b : Bool) : bits.Structure Unit where
+  RelMap
+    | .left, _ => a = true
+    | .right, _ => b = true
+
+/-- No projection formula, even with quantified numeric guards, computes the conjunction of
+two independent input bits on a fixed numeric universe. -/
+theorem not_twoBitConjunction :
+    ¬ ∃ p : ProjectionFormula Language.empty bits Empty, ∀ a b : Bool,
+      letI := bitStructure a b
+      p.toFormula.Realize (Empty.elim : Empty → Unit) ↔ a = true ∧ b = true := by
+  rintro ⟨p, hp⟩
+  have h (a b : Bool) :
+      letI := bitStructure a b
+      (p.select (M := Unit) Empty.elim).Realize (Empty.elim : Empty → Unit) ↔
+        a = true ∧ b = true := by
+    let := bitStructure a b
+    exact (p.realize_toFormula Empty.elim).symm.trans (hp a b)
+  generalize p.select (M := Unit) Empty.elim = l at h
+  cases l with
+  | const c =>
+    have h₀ := h false false
+    have h₁ := h true true
+    simp only [InputLiteral.Realize, Bool.false_eq_true, and_self, iff_false,
+      iff_true] at h₀ h₁
+    exact h₀ h₁
+  | rel R args neg =>
+    cases R <;> cases neg <;>
+      have h₀ := h false true <;> have h₁ := h true false <;> have h₂ := h true true <;>
+      simp [InputLiteral.Realize, RelMap] at h₀ h₁ h₂
+
+/--
+info: 'Cslib.Logic.FO.Projection.modelEquiv' depends on axioms:
+[propext, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Projection.modelEquiv
+
+end CslibFrontierTests.FirstOrderProjection
+end Section_FirstOrderProjection
+
+/-! ## Ordinary-import regression tests for `fo_simp` and `fo_realize` -/
+namespace Section_FirstOrderSimp
+namespace CslibFrontierTests.FirstOrderSimp
+
+open FirstOrder Language Structure
+
+private def pairDistinctFormula {L : Language} (α : Type*) : L.Formula α :=
+  ∃' ∀' ∼((&0 : L.Term (α ⊕ Fin 2)) =' &1)
+
+private def unaryAllFormula {L : Language} {α : Type*} (R : L.Relations 1) : L.Formula α :=
+  ∀' R.boundedFormula₁ (&0 : L.Term (α ⊕ Fin 1))
+
+private def transitiveEqSentence (L : Language) : L.Sentence :=
+  ∀' ∀' ∀' (((&0 : L.Term (Empty ⊕ Fin 3)) =' &1 ⊓ (&1 =' &2)) ⟹ (&0 =' &2))
+
+private def substRelFormula {L : Language} {α : Type*} (R : L.Relations 3)
+    (x y z : L.Term α) : L.Formula α :=
+  (R.formula ![.var (0 : Fin 3), .var 1, .var 2]).subst ![x, y, z]
+
+private noncomputable def relabeledExFormula {L : Language} {α : Type*}
+    (R : L.Relations 2) (a : α) : L.Formula α :=
+  Formula.iAlls Unit (Formula.iExs Unit
+    (R.formula₂ ((Term.var a).relabel (Sum.inl ∘ Sum.inl)) (.var (.inr ()))))
+
+section
+
+variable {L : Language} {M : Type*} [L.Structure M]
+
+-- `formula_realize_ex`, `BoundedFormula.realize_all`, and `reduceFinSnoc` on `&0`, `&1`.
+example {α : Type*} (v : α → M) :
+    (pairDistinctFormula (L := L) α).Realize v ↔ ∃ x : M, ∀ y : M, x ≠ y := by
+  fo_simp [pairDistinctFormula]
+
+-- `sentence_realize_all`, nested `∀'` of depth 3, and `reduceFinSnoc` on `&0`, `&1`, `&2`.
+example : M ⊨ transitiveEqSentence L ↔ ∀ a b c : M, a = b ∧ b = c → a = c := by
+  fo_simp [transitiveEqSentence]
+
+-- `formula_realize_all` and `reduceFinSnoc` at depth 1 (`n = 0`).
+example {α : Type*} (R : L.Relations 1) (v : α → M) :
+    (unaryAllFormula R).Realize v ↔ ∀ a : M, RelMap R ![a] := by
+  fo_simp [unaryAllFormula]
+
+-- `formula_realize_subst` and `Matrix.cons_val` at index 2.
+example {α : Type*} (R : L.Relations 3) (a b c : α) (v : α → M) :
+    (substRelFormula R (.var a) (.var b) (.var c)).Realize v ↔
+      RelMap R (fun i => ![v a, v b, v c] i) := by
+  fo_simp [substRelFormula]
+
+-- `Function.comp_def` collapsing nested `Sum.inl ∘ Sum.inl` relabelings.
+example {α : Type*} (R : L.Relations 2) (a : α) (v : α → M) :
+    (relabeledExFormula R a).Realize v ↔ ∀ _ : Unit → M, ∃ y : Unit → M, RelMap R ![v a, y ()] := by
+  fo_simp [relabeledExFormula]
+
+-- `Sum.elim_comp_inl` avoids eta-expanded `fun x => v x` so `omega` equates `t.realize v` atoms.
+example {α : Type*} (t : L.Term α) (v : α → ℕ) [L.Structure ℕ] :
+    (Formula.iExs Unit ((t.relabel Sum.inl).equal (.var (.inr ())))).Realize v ↔
+      ∃ u : Unit → ℕ, t.realize v + 1 = u () + 1 := by
+  fo_simp
+  exact exists_congr fun _ => by omega
+
+-- Symbolic `Fin.snoc` indices are left untouched by `reduceFinSnoc`.
+example (p : Fin 2 → M) (x : M) (i : Fin 3) (h : (Fin.snoc p x : Fin 3 → M) i = x) :
+    (Fin.snoc p x : Fin 3 → M) i = x := by
+  fail_if_success fo_simp
+  exact h
+
+end
+
+end CslibFrontierTests.FirstOrderSimp
+end Section_FirstOrderSimp

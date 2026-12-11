@@ -18,17 +18,17 @@ namespace Turing.MultiTapeTM.Tests.LogSpaceWords
 variable {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
 
 /-- Swapping the components of a pair. -/
-example : ComputableInLogSpace (fun p : α × β => (p.2, p.1)) (encPair encA encB)
-    (encPair encB encA) :=
+example : ComputableInLogSpace (fun p : α × β => (p.2, p.1)) (encProd encA encB)
+    (encProd encB encA) :=
   (ComputableInLogSpace.snd encA encB).pair (ComputableInLogSpace.fst encA encB)
 
 /-- Duplicating a value into both components. -/
-example : ComputableInLogSpace (fun a : α => (a, a)) encA (encPair encA encA) :=
+example : ComputableInLogSpace (fun a : α => (a, a)) encA (encProd encA encA) :=
   ComputableInLogSpace.id.pair ComputableInLogSpace.id
 
 /-- Whether the second component of a pair of bit strings is empty. -/
 example : ComputableInLogSpace (fun p : List Bool × List Bool => p.2.isEmpty)
-    (encPair encBits encBits) encBool :=
+    (encProd encBits encBits) encBool :=
   (ComputableInLogSpace.of_isEmpty (encIn := encBits) fun _ => rfl).comp
     (ComputableInLogSpace.snd encBits encBits)
 

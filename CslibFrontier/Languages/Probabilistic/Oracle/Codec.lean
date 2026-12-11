@@ -35,8 +35,8 @@ through the typed oracle.
 * `Cslib.OracleCodec.wordOracle`, `Cslib.OracleCodec.adapt`: the word oracle of a typed oracle,
   and a word program run against a typed oracle.
 * `Cslib.OracleCodec.id`, `Cslib.OracleCodec.bitString`, `Cslib.OracleCodec.comap`,
-  `Cslib.OracleCodec.withOp`: word requests themselves, fixed-width strings, transport along an
-  equivalence of queries, and one copy of a codec per channel.
+  `Cslib.OracleCodec.withOp`, `Cslib.OracleCodec.sum`: word requests themselves,
+  fixed-width strings, transport along an equivalence of queries, and channel composition.
 
 ## Main results
 
@@ -170,22 +170,24 @@ theorem runWith_adapt {State : Type} (oracle : (q : Q) → StateT State PMF (spe
   rw [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret]
   exact congrArg (fun p : StateT State PMF α => p.run s) (c.interpret_adapt _ _ _)
 
-/-- Adapting keeps a cost budget when each query costs at most its request. -/
-theorem isCostBounded_adapt {wordCost : Op × List Bool → ℕ} {cost : Q → ℕ}
+/-- Adapting preserves cost budgets when private samples keep `coinCost` and each mapped query
+costs at most its word request. -/
+theorem isCostBounded_adapt {coinCost : ℕ → ℕ} {wordCost : Op × List Bool → ℕ} {cost : Q → ℕ}
     (hcost : ∀ q, cost q ≤ wordCost (c.encodeQuery q))
     {program : ProbOracleComp (fun _ : Op × List Bool => List Bool) α} {n : ℕ}
-    (h : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) wordCost) program n) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) (c.adapt program) n := by
+    (h : OracleComp.IsCostBounded (Sum.elim coinCost wordCost) program n) :
+    OracleComp.IsCostBounded (Sum.elim coinCost cost) (c.adapt program) n := by
   refine ProbOracleComp.isCostBounded_simulate (fun request => ?_) h
   unfold wordOracle
   split
   · next q hq =>
     rw [← (c.decodeQuery_eq_some_iff _ _).mp hq]
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((ProbOracleComp.isCostBounded_query cost q).mono (hcost q))
+      ((OracleComp.IsCostBounded.query (cost := Sum.elim coinCost cost)
+        (Sum.inr q)).mono (hcost q))
   · exact .pure [] _
 
-/-- Adapting keeps a query budget. -/
+/-- Adapting keeps an external query budget. -/
 theorem isQueryBounded_adapt {program : ProbOracleComp (fun _ : Op × List Bool => List Bool) α}
     {n : ℕ} (h : program.IsQueryBounded n) : (c.adapt program).IsQueryBounded n :=
   c.isCostBounded_adapt (fun _ => le_rfl) h
@@ -202,14 +204,11 @@ theorem isQueryBounded_adapt {program : ProbOracleComp (fun _ : Op × List Bool 
 /-- Adapting along the identity codec changes nothing. -/
 @[simp] theorem adapt_id (program : ProbOracleComp (fun _ : Op × List Bool => List Bool) α) :
     (OracleCodec.id Op).adapt program = program := by
-  have hhandler : OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n))
-      ((OracleCodec.id Op).wordOracle (ProbOracleComp.query (spec := fun _ => List Bool))) =
-      fun q => OracleComp.query q := by
-    funext q
-    rcases q with n | request
-    · exact ProbOracleComp.sample_unifFin n
-    · simp [wordOracle, OracleCodec.id, ProbOracleComp.query, Function.Embedding.coe_refl]
-  rw [adapt, ProbOracleComp.simulate, hhandler, OracleComp.substitute_query_eq_self]
+  have hhandler : (OracleCodec.id Op).wordOracle
+      (ProbOracleComp.query (spec := fun _ => List Bool)) = ProbOracleComp.query := by
+    funext request
+    simp [wordOracle, OracleCodec.id, Function.Embedding.coe_refl]
+  rw [adapt, hhandler, ProbOracleComp.simulate_query_self]
 
 /-- `n`-bit strings on the single word channel: a request carries a query exactly when it has
 `n` bits. -/
@@ -267,6 +266,25 @@ theorem wordOracle_withOp {R : Type} {m : Type → Type v} [Monad m]
       c.wordOracle (fun q => oracle (request.1, q)) ((), request.2) := by
   unfold wordOracle withOp
   cases h : c.decodeQuery ((), request.2) <;> simp [h]
+
+/-- Combine two codecs on disjoint channels by tagging their operations. The payload and the
+reply encoding are those of the selected codec. -/
+@[expose] def sum {Op' Q' : Type} {spec' : Q' → Type}
+    (other : OracleCodec Op' Q' spec') : OracleCodec (Op ⊕ Op') (Q ⊕ Q') (spec ⊕ₒ spec') where
+  encodeQuery
+    | .inl q => (.inl (c.encodeQuery q).1, (c.encodeQuery q).2)
+    | .inr q => (.inr (other.encodeQuery q).1, (other.encodeQuery q).2)
+  decodeQuery
+    | (.inl op, bits) => (c.decodeQuery (op, bits)).map Sum.inl
+    | (.inr op, bits) => (other.decodeQuery (op, bits)).map Sum.inr
+  decodeQuery_eq_some_iff := by
+    rintro ⟨op, bits⟩ q
+    cases op <;> cases q <;>
+      simp [Option.map_eq_some_iff, c.decodeQuery_eq_some_iff,
+        other.decodeQuery_eq_some_iff, Prod.ext_iff]
+  encodeReply
+    | .inl q => c.encodeReply q
+    | .inr q => other.encodeReply q
 
 end OracleCodec
 

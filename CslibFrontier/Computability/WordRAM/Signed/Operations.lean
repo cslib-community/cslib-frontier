@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Signed.State
 public import CslibFrontier.Computability.WordRAM.Signed.Comparison
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Translating signed RAM data operations and tests
@@ -92,20 +93,17 @@ private theorem exec_arithmetic {w : ℕ} {a b : ℤ} (f : Arithmetic)
     (x : WordRAM.Data (r + 9)) (hxa : x.regs left = encode a) (hxb : x.regs right = encode b) :
     ∃ y, ExecWithin (w + 2) (arithmeticCode f) x y 20 ∧
       y.regs result = encode (f.eval a b) ∧ Frame x y := by
+  have lift {t : ℕ} {c : Code .standard (r + 9)} {v : ℤ} (ht : t ≤ 20)
+      (h : ∃ y, ExecWithin (w + 2) c x y t ∧ y.regs result = encode v ∧ Frame x y) :
+      ∃ y, ExecWithin (w + 2) c x y 20 ∧ y.regs result = encode v ∧ Frame x y := by
+    obtain ⟨y, hy, hv', hf⟩ := h
+    exact ⟨y, hy.mono ht, hv', hf⟩
   cases f with
-  | add =>
-    obtain ⟨y, hy, hv, hf⟩ := exec_add ha hb x hxa hxb
-    exact ⟨y, hy.mono (by decide), hv, hf⟩
-  | sub =>
-    obtain ⟨y, hy, hv, hf⟩ := exec_subtract ha hb x hxa hxb
-    exact ⟨y, hy.mono (by decide), hv, hf⟩
-  | mul =>
-    obtain ⟨y, hy, hv, hf⟩ := exec_multiply ha hb hv x hxa hxb
-    exact ⟨y, hy.mono (by decide), hv, hf⟩
+  | add => exact lift (by decide) (exec_add ha hb x hxa hxb)
+  | sub => exact lift (by decide) (exec_subtract ha hb x hxa hxb)
+  | mul => exact lift (by decide) (exec_multiply ha hb hv x hxa hxb)
   | div => exact exec_divide ha hb x hxa hxb
-  | mod =>
-    obtain ⟨y, hy, hv, hf⟩ := exec_modulo ha hb x hxa hxb
-    exact ⟨y, hy.mono (by decide), hv, hf⟩
+  | mod => exact lift (by decide) (exec_modulo ha hb x hxa hxb)
 
 /-- Nonnegative signed addresses are decoded in two instructions without changing source data. -/
 theorem exec_address {w : ℕ} {s : GenericRAM.Data model r} {x : WordRAM.Data (r + 9)}
@@ -116,10 +114,11 @@ theorem exec_address {w : ℕ} {s : GenericRAM.Data model r} {x : WordRAM.Data (
     rw [encode_div_two]
     have := Int.eq_natAbs_of_nonneg ha
     omega
-  have hf : WordRAM.Fits (w + 2) ((s.regs a).toNat) :=
-    (encoded_fits (hx.fits a)).of_le (by unfold encode; split_ifs <;> omega)
-  unfold addressCode
-  wram_exec [hx.regs, hv, two_fits, hf]
+  have hf : WordRAM.Fits (w + 2) ((s.regs a).toNat) := by
+    have := encoded_fits (hx.fits a)
+    unfold encode at this
+    split_ifs at this <;> fits
+  wram_exec * [addressCode, hx.regs, hv, two_fits, hf]
   exact ⟨by wram_simp, (hx.scratch (i := two) (by dsimp [two]; omega) _).scratch
     (i := left) (by dsimp [left]; omega) _⟩
 
@@ -128,8 +127,7 @@ theorem exec_operands {w : ℕ} {s : GenericRAM.Data model r} {x : WordRAM.Data 
     (hx : Represents w s x) (a b : Fin r) :
     ∃ y, ExecWithin (w + 2) (operandsCode a b) x y 2 ∧
       y.regs left = encode (s.regs a) ∧ y.regs right = encode (s.regs b) ∧ Represents w s y := by
-  unfold operandsCode
-  wram_exec [hx.regs]
+  wram_exec * [operandsCode, hx.regs]
   exact ⟨by wram_simp, by wram_simp,
     (hx.scratch (i := left) (by dsimp [left]; omega) _).scratch (i := right) (by simp) _⟩
 
@@ -142,31 +140,27 @@ theorem exec_compileOp {w : ℕ} {s t : GenericRAM.Data model r} {x : WordRAM.Da
   cases o with
   | const d c =>
     by_cases hc : Signed.Fits w c
-    · have ht : s.set d c = t := by
+    · obtain rfl : s.set d c = t := by
         simpa [GenericRAM.Op.eval, model, GenericRAM.Data.put, hc] using he
-      subst t
       exact ⟨_, (Exec.const (encoded_fits hc)).within.mono (by decide), hx.set d hc⟩
     · simp [GenericRAM.Op.eval, model, GenericRAM.Data.put, hc] at he
   | copy d i =>
     have hi := hx.fits i
-    have ht : s.set d (s.regs i) = t := by
+    obtain rfl : s.set d (s.regs i) = t := by
       simpa [GenericRAM.Op.eval, model, GenericRAM.Data.move, hi] using he
-    subst t
     refine ⟨x.set (bank d) (encode (s.regs i)), ?_, hx.set d hi⟩
     simpa only [compileOp, hx.regs] using
       (Exec.copy (B := .standard) (w := w + 2) (x := x) (d := bank d) (s := bank i)).within.mono
         (by decide : 1 ≤ 23)
   | alu f d args =>
     by_cases hv : Signed.Fits w (f.eval (s.regs (args 0)) (s.regs (args 1)))
-    · have ht : s.set d (f.eval (s.regs (args 0)) (s.regs (args 1))) = t := by
+    · obtain rfl : s.set d (f.eval (s.regs (args 0)) (s.regs (args 1))) = t := by
         simpa [GenericRAM.Op.eval, model, GenericRAM.Data.put, hv, Function.comp_def] using he
-      subst t
-      obtain ⟨z, hpre, hza, hzb, hz⟩ := exec_operands hx (args 0) (args 1)
-      obtain ⟨y, hy, hyr, hyf⟩ := exec_arithmetic f (hx.fits _) (hx.fits _) hv z hza hzb
-      -- The two operand copies precede the arithmetic block; the destination copy follows it.
-      refine WP.exists_execWithin (WP.seq (WP.of_execWithin hpre
-        (WP.seq (WP.of_execWithin hy ?_))))
-      wram_exec [hyr]
+      refine WP.exists_execWithin ?_
+      unfold compileOp
+      wram_call (exec_operands hx (args 0) (args 1)) with z ⟨hza, hzb, hz⟩
+      wram_call (exec_arithmetic f (hx.fits _) (hx.fits _) hv z hza hzb) with y ⟨hyr, hyf⟩
+      wram_exec * [hyr]
       exact (hz.of_frame hyf).set d hv
     · simp [GenericRAM.Op.eval, model, GenericRAM.Data.put, hv] at he
   | load d a =>
@@ -174,12 +168,12 @@ theorem exec_compileOp {w : ℕ} {s t : GenericRAM.Data model r} {x : WordRAM.Da
     · simp [GenericRAM.Op.eval, model, hn] at he
     · have hnonneg : 0 ≤ s.regs a := le_of_not_gt (fun h => hn (Or.inl h))
       by_cases hv : Signed.Fits w (s.mem (s.regs a).toNat)
-      · have ht : s.set d (s.mem (s.regs a).toNat) = t := by
+      · obtain rfl : s.set d (s.mem (s.regs a).toNat) = t := by
           simpa [GenericRAM.Op.eval, GenericRAM.Data.move, model, hn, hv] using he
-        subst t
-        obtain ⟨y, hy, hya, hyr⟩ := exec_address hx a hnonneg
-        refine WP.exists_execWithin (WP.seq (WP.of_execWithin hy ?_))
-        wram_exec [hya, hyr.mem]
+        refine WP.exists_execWithin ?_
+        unfold compileOp
+        wram_call (exec_address hx a hnonneg) with y ⟨hya, hyr⟩
+        wram_exec * [hya, hyr.mem]
         exact hyr.set d hv
       · simp [GenericRAM.Op.eval, GenericRAM.Data.move, model, hn, hv] at he
   | store a i =>
@@ -187,12 +181,12 @@ theorem exec_compileOp {w : ℕ} {s t : GenericRAM.Data model r} {x : WordRAM.Da
     · simp [GenericRAM.Op.eval, model, hn] at he
     · have hnonneg : 0 ≤ s.regs a := le_of_not_gt (fun h => hn (Or.inl h))
       have hv := hx.fits i
-      have ht : s.write (s.regs a).toNat (s.regs i) = t := by
+      obtain rfl : s.write (s.regs a).toNat (s.regs i) = t := by
         simpa [GenericRAM.Op.eval, model, hn, hv] using he
-      subst t
-      obtain ⟨y, hy, hya, hyr⟩ := exec_address hx a hnonneg
-      refine WP.exists_execWithin (WP.seq (WP.of_execWithin hy ?_))
-      wram_exec [hya, hyr.regs]
+      refine WP.exists_execWithin ?_
+      unfold compileOp
+      wram_call (exec_address hx a hnonneg) with y ⟨hya, hyr⟩
+      wram_exec * [hya, hyr.regs]
       exact hyr.write _ _
 
 /-- Every successful source test is implemented within fourteen instructions, returning its
@@ -202,32 +196,27 @@ theorem exec_compileCond {w : ℕ} {s : GenericRAM.Data model r} {x : WordRAM.Da
     (he : c.eval w s = some b) :
     ∃ y, ExecWithin (w + 2) (compileCond c) x y 14 ∧
       y.regs result = (if b then 1 else 0) ∧ y.regs two = 1 ∧ Represents w s y := by
-  have h1 : WordRAM.Fits (w + 2) 1 := (two_fits w).of_le (by decide : 1 ≤ 2)
   cases c with
   | test f args =>
     cases f with
     | eq =>
-      change some (decide (s.regs (args 0) = s.regs (args 1))) = some b at he
-      have hb := Option.some.inj he
-      subst b
+      obtain ⟨rfl⟩ : some (decide (s.regs (args 0) = s.regs (args 1))) = some b := he
       have hq : Represents w s (x.set two 1) := hx.scratch (i := two) (by dsimp [two]; omega) 1
       simp only [compileCond]
-      wram_exec [hx.regs, h1]
+      wram_exec * [hx.regs, show WordRAM.Fits (w + 2) 1 by fits [two_fits w]]
       all_goals refine ⟨?_, by wram_simp, hq.scratch (i := result) (by dsimp [result]; omega) _⟩
       all_goals
         wram_simp
         simp only [encode_injective.eq_iff] at hc
         simp [hc]
     | lt =>
-      change some (decide (s.regs (args 0) < s.regs (args 1))) = some b at he
-      have hb := Option.some.inj he
-      subst b
-      obtain ⟨z, hz, hza, hzb, hzr⟩ := exec_operands hx (args 0) (args 1)
-      obtain ⟨y, hy, hyr, hyf⟩ := exec_less (two_fits w) z hza hzb
-      let q := y.set two 1
-      have hlast := Exec.const (B := .standard) (x := y) (d := two) h1
-      refine ⟨q, hz.seq (hy.seq hlast.within), ?_, by simp [q],
+      obtain ⟨rfl⟩ : some (decide (s.regs (args 0) < s.regs (args 1))) = some b := he
+      refine WP.exists_execWithin ?_
+      unfold compileCond
+      wram_call (exec_operands hx (args 0) (args 1)) with z ⟨hza, hzb, hzr⟩
+      wram_call (exec_less (two_fits w) z hza hzb) with y ⟨hyr, hyf⟩
+      wram_exec * [show WordRAM.Fits (w + 2) 1 by fits [two_fits w]]
+      exact ⟨by wram_simp [hyr, decide_eq_true_iff], by wram_simp,
         (hzr.of_frame hyf).scratch (i := two) (by dsimp [two]; omega) _⟩
-      simpa [q, result, two, Fin.mk.injEq] using hyr
 
 end Cslib.GenericRAM.Signed.ToWordRAM

@@ -5,38 +5,33 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (tests for candidate weighted CSP variable elimination)
+-- upstream: local-only (tests)
 
-import CslibFrontier.Logics.Propositional.CSP
-import CslibFrontier.Logics.Propositional.CSP.PartitionFunction.Properties
-import CslibFrontier.Logics.Propositional.CSP.FactorTable
 import CslibFrontier.Algorithms.Lean.CSP.VariableElimination
 import CslibFrontier.Algorithms.Lean.CSP.WeightCost
+import CslibFrontier.Algorithms.WordRAM.VariableElimination
+import CslibFrontier.Logics.Propositional.CSP
+import CslibFrontier.Logics.Propositional.CSP.BinaryDigits
+import CslibFrontier.Logics.Propositional.CSP.FactorTable
+import CslibFrontier.Logics.Propositional.CSP.PartitionFunction.Properties
+import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Logic.Equiv.Fin.Basic
 
-/-!
-# Weighted CSP Partition Function and Variable Elimination Tests
-
-Kernel-checked examples exercising:
-1. Partition function vs. `modelCountOn`, relabeling, isolated variables, and separator
-   conditioning (`Cslib.Logic.PL.CSP`).
-2. `FactorTable` evaluation, repeated scopes, empty scopes, and bridges to
-   `ExplicitTensorNetwork` and `DescribedNetwork`.
-3. Elimination-order sensitivity on a 6-variable Boolean star (`[0, 1, 2, 3, 4, 5]` vs.
-   `[1, 2, 3, 4, 5, 0]`), comparing exact values and `TimeM` / `peakLiveEntries` /
-   `maxOutScopeLen` / `maxJointScopeLen` / `totalArithOps` resource costs.
-4. Exact signed `ℤ`, modular `ZMod 5`, and cleared-denominator `ℚ` elimination with `enc_structure`
-   codec injectivity and bit-length bounds.
--/
+/-! # Tests for weighted CSP partition functions and binary-digit recovery -/
 
 set_option linter.privateModule false
 
+/-! ## Logics/Propositional/CSP/WeightedElimination.lean -/
+
+section
 namespace CslibFrontierTests.WeightedElimination
 
 open Cslib.Logic.PL
 open Cslib.Logic.PL.CSP
 open Cslib.Circuits.Frontier
 open Cslib.Algorithms.Lean.CSP
+open Cslib.Algorithms.WordRAM.VariableElimination
+open Cslib.WordRAM
 open Turing
 open Turing.MultiTapeTM
 
@@ -73,7 +68,7 @@ theorem partitionFunctionOn_satCSP_isolated :
     decide
   rw [hsdiff, Finset.card_singleton, Fintype.card_bool, pow_one] at hcard
   have hpart : satCSP.partitionFunction orWt = 2 := by
-    have h1 := result_eliminateOrderM_ofCSP 2 finTwoEquiv.symm orWt
+    have h1 := result_eliminateOrder_ofCSP 2 finTwoEquiv.symm orWt
       (F := satCSP) (declared := [0, 1]) (order := [0, 1]) (by simp [satCSP_vars])
       Finset.Subset.rfl
     have hvars : ([0, 1] : List ℕ).toFinset = satCSP.vars.toFinset := by
@@ -118,7 +113,7 @@ theorem separator_chain_factorization :
   · exact CSP.partitionFunction_separator chainWt (by decide) (by decide)
   · have hvars : ([0, 1, 2] : List ℕ).toFinset = (sepF1 ++ sepF2).vars.toFinset := by
       decide
-    have h1 := result_eliminateOrderM_ofCSP 2 finTwoEquiv.symm chainWt
+    have h1 := result_eliminateOrder_ofCSP 2 finTwoEquiv.symm chainWt
       (F := sepF1 ++ sepF2) (declared := [0, 1, 2]) (order := [0, 1, 2]) (by rw [hvars])
       Finset.Subset.rfl
     rw [CSP.partitionFunction_eq_partitionFunctionOn, ← hvars, ← h1]
@@ -146,7 +141,7 @@ theorem contraction_edgeTableFactors_exact :
   have hdec : ([0, 1, 2] : List ℕ).toFinset = ({0, 1, 2} : Finset ℕ) := by decide
   simp only [ElimState.eval, ElimState.ofFactors, one_mul] at h2
   rw [hdec] at h2
-  rw [← h2, ← ret_eliminateOrderM]
+  rw [← h2]
   decide
 
 private def sampleExpNet : ExplicitTensorNetwork ℕ :=
@@ -163,7 +158,7 @@ theorem contraction_sampleExpNet_exact :
     decide
   simp only [ElimState.eval, ElimState.ofFactors, one_mul] at h2
   rw [hdec] at h2
-  rw [← h2, ← ret_eliminateOrderM]
+  rw [← h2]
   decide
 
 private def sampleDescNet : DescribedNetwork (List ℕ) :=
@@ -177,7 +172,7 @@ theorem contraction_sampleDescNet_exact :
     DescribedNetwork.contraction tblEval sampleDescNet = 60 := by
   have heval : ∀ v ∈ sampleDescNet.vertices, ∀ bs : List Bool, bs.length = v.1.length →
       tblEval v.2 bs = (Array.ofFn fun i : Fin (2 ^ v.1.length) =>
-        tblEval v.2 ((lsbDecode 2 v.1.length i.1).map fun k => decide (k ≠ 0))).getD
+        tblEval v.2 ((lsbDecode 2 v.1.length i.val).map fun k => decide (k ≠ 0))).getD
           (Cslib.BitString.lsbValue bs) 0 := by
     intro v hv bs hlen
     simp only [sampleDescNet, List.mem_cons, List.not_mem_nil, or_false] at hv
@@ -190,7 +185,7 @@ theorem contraction_sampleDescNet_exact :
   let fs : List (FactorTable ℕ ℕ) := sampleDescNet.vertices.map fun v =>
     { scope := v.1
       entries := Array.ofFn fun i : Fin (2 ^ v.1.length) =>
-        tblEval v.2 ((lsbDecode 2 v.1.length i.1).map fun k => decide (k ≠ 0)) }
+        tblEval v.2 ((lsbDecode 2 v.1.length i.val).map fun k => decide (k ≠ 0)) }
   have h2 := result_eliminateOrder_of_subset (R := ℕ) 2
     (s := ElimState.ofFactors fs [0, 1]) (order := [0, 1]) (by decide)
   have hdec : ([0, 1] : List ℕ).toFinset = Finset.range sampleDescNet.numEdges := by
@@ -198,7 +193,7 @@ theorem contraction_sampleDescNet_exact :
   simp only [ElimState.eval, ElimState.ofFactors, one_mul] at h2
   rw [hdec] at h2
   change FactorTable.contractionOn 2 fs (Finset.range sampleDescNet.numEdges) = 60
-  rw [← h2, ← ret_eliminateOrderM]
+  rw [← h2]
   decide
 
 example :
@@ -223,19 +218,26 @@ private def starInit : ElimState ℕ ℕ :=
 private def hubFirst : List ℕ := [0, 1, 2, 3, 4, 5]
 private def leavesFirst : List ℕ := [1, 2, 3, 4, 5, 0]
 
+private def starHubInst : ElimInstance :=
+  { domain := 2, declared := [0, 1, 2, 3, 4, 5], order := hubFirst, factors := starFactors }
+
+private def starLeavesInst : ElimInstance :=
+  { domain := 2, declared := [0, 1, 2, 3, 4, 5], order := leavesFirst, factors := starFactors }
+
 theorem star_both_orders_equal_value :
-    (eliminateOrderM 2 hubFirst starInit).ret.result =
-      (eliminateOrderM 2 leavesFirst starInit).ret.result ∧
-    (eliminateOrderM 2 leavesFirst starInit).ret.result = 1800 := by
-  constructor <;> decide
+    (eliminateOrder 2 hubFirst starInit).result =
+      (eliminateOrder 2 leavesFirst starInit).result ∧
+    (eliminateOrder 2 leavesFirst starInit).result = 1800 ∧
+    starHubInst.result = 1800 ∧
+    starLeavesInst.result = 1800 := by
+  decide
 
 theorem star_hubFirst_vs_leavesFirst_cost_gap :
     maxOutScopeLen 2 leavesFirst starInit < maxOutScopeLen 2 hubFirst starInit ∧
     maxJointScopeLen 2 leavesFirst starInit < maxJointScopeLen 2 hubFirst starInit ∧
     peakLiveEntries 2 leavesFirst starInit < peakLiveEntries 2 hubFirst starInit ∧
     totalArithOps 2 leavesFirst starInit < totalArithOps 2 hubFirst starInit ∧
-    (eliminateOrderM 2 leavesFirst starInit).time <
-      (eliminateOrderM 2 hubFirst starInit).time := by
+    starLeavesInst.stepBound < starHubInst.stepBound := by
   decide
 
 theorem star_leavesFirst_bounds :
@@ -245,16 +247,104 @@ theorem star_leavesFirst_bounds :
           2 ^ maxJointScopeLen 2 leavesFirst starInit ∧
     peakLiveEntries 2 leavesFirst starInit ≤
       starInit.live.length *
-        max (maxTableEntries starInit.live) (2 ^ maxOutScopeLen 2 leavesFirst starInit) ∧
-    (eliminateOrderM 2 leavesFirst starInit).time ≤
-      leavesFirst.length * (starInit.live.length + 1) +
-        2 ^ maxJointScopeLen 2 leavesFirst starInit *
-          ((maxJointScopeLen 2 leavesFirst starInit + 1) * leavesFirst.length +
-            (starInit.live.length + leavesFirst.length) *
-              (max (maxScopeLen starInit.live) (maxJointScopeLen 2 leavesFirst starInit) + 1)) :=
+        max (maxTableEntries starInit.live) (2 ^ maxOutScopeLen 2 leavesFirst starInit) :=
   ⟨totalArithOps_le_of_intermediate (by decide) leavesFirst starInit,
-   peakLiveEntries_le (by decide) leavesFirst starInit,
-   time_eliminateOrderM_le (by decide) leavesFirst starInit⟩
+   peakLiveEntries_le (by decide) leavesFirst starInit⟩
+
+theorem star_leavesFirst_wordram_exec_at_32 :
+    Fits 32 starLeavesInst.wordBound ∧
+    InputFits 32 starLeavesInst.encode ∧
+    ∃ r C : ℕ, ∃ prog : Program .exact r,
+      ∃ n, Executes 32 prog (.init starLeavesInst.encode) 1800 n ∧
+        n ≤ C * (starLeavesInst.stepBound + 1) + 1 := by
+  have hfit : Fits 32 starLeavesInst.wordBound := by decide
+  have hin : InputFits 32 starLeavesInst.encode := by decide
+  refine ⟨hfit, hin, ?_⟩
+  obtain ⟨r, C, prog, hcomp⟩ := exists_program_variableElimination_singleWord
+  obtain ⟨n, hexec, hn⟩ := hcomp starLeavesInst 32 hfit hin
+  have hres : starLeavesInst.result = 1800 := by decide
+  rw [hres] at hexec
+  exact ⟨r, C, prog, n, hexec, hn⟩
+
+theorem satCSP_wordram_partitionFunction_exec_at_32 :
+    let inst := ElimInstance.ofCSP 2 finTwoEquiv.symm orWt satCSP [0, 1] [0, 1]
+    Fits 32 inst.wordBound ∧
+    InputFits 32 inst.encode ∧
+    ∃ r C : ℕ, ∃ prog : Program .exact r,
+      ∃ n, Executes 32 prog (.init inst.encode)
+          (satCSP.partitionFunctionOn orWt ({0, 1} : Finset ℕ)) n ∧
+        n ≤ C * (inst.stepBound + 1) + 1 := by
+  dsimp only
+  let inst := ElimInstance.ofCSP 2 finTwoEquiv.symm orWt satCSP [0, 1] [0, 1]
+  have hfit : Fits 32 inst.wordBound := by decide
+  have hin : InputFits 32 inst.encode := by decide
+  refine ⟨hfit, hin, ?_⟩
+  obtain ⟨r, C, prog, hcomp⟩ := exists_program_variableElimination_singleWord
+  obtain ⟨n, hexec, hn⟩ := hcomp inst 32 hfit hin
+  have hset : ([0, 1] : List ℕ).toFinset = ({0, 1} : Finset ℕ) := by decide
+  have hres : inst.result = satCSP.partitionFunctionOn orWt ({0, 1} : Finset ℕ) := by
+    rw [← hset]
+    exact ElimInstance.result_ofCSP 2 finTwoEquiv.symm orWt (by simp [satCSP_vars])
+      Finset.Subset.rfl
+  rw [hres] at hexec
+  exact ⟨r, C, prog, n, hexec, hn⟩
+
+private def emptyElimInst : ElimInstance :=
+  { domain := 0, declared := [], order := [], factors := [] }
+
+theorem emptyElimInst_wordram_exec_at_8 :
+    emptyElimInst.result = 1 ∧
+    Fits 8 emptyElimInst.wordBound ∧
+    InputFits 8 emptyElimInst.encode ∧
+    ∃ r C : ℕ, ∃ prog : Program .exact r,
+      ∃ n, Executes 8 prog (.init emptyElimInst.encode) 1 n ∧
+        n ≤ C * (emptyElimInst.stepBound + 1) + 1 := by
+  have hres : emptyElimInst.result = 1 := by decide
+  have hfit : Fits 8 emptyElimInst.wordBound := by decide
+  have hin : InputFits 8 emptyElimInst.encode := by decide
+  refine ⟨hres, hfit, hin, ?_⟩
+  obtain ⟨r, C, prog, hcomp⟩ := exists_program_variableElimination_singleWord
+  obtain ⟨n, hexec, hn⟩ := hcomp emptyElimInst 8 hfit hin
+  rw [hres] at hexec
+  exact ⟨r, C, prog, n, hexec, hn⟩
+
+private def wideWordBoundaryInst : ElimInstance :=
+  ElimInstance.ofCSP 2 finTwoEquiv.symm orWt ([] : CSP Bool ℕ) (List.range 32) (List.range 32)
+
+/-- Wide-word model boundary witness: an empty-constraint CSP on 32 binary variables has
+intermediate joint scope width `maxJointScopeLen = 0`, small serialized length `68`, and input
+words fitting in `8` bits (`InputFits 8`), yet `¬ Fits 32 inst.wordBound` because `wordBound`
+includes `2 ^ 32` for single-word exact storage of the partition function `2 ^ 32`; `w = 33`
+suffices for `exists_program_variableElimination_singleWord` (with `ElimInstance.result_ofCSP`
+identifying `wideWordBoundaryInst.result` with `CSP.partitionFunctionOn`). -/
+theorem wideWordBoundaryInst_requires_width_33 :
+    maxJointScopeLen 2 wideWordBoundaryInst.order wideWordBoundaryInst.initState = 0 ∧
+    wideWordBoundaryInst.encode.length = 68 ∧
+    InputFits 8 wideWordBoundaryInst.encode ∧
+    ¬ Fits 32 wideWordBoundaryInst.wordBound ∧
+    Fits 33 wideWordBoundaryInst.wordBound ∧
+    CSP.partitionFunctionOn orWt ([] : CSP Bool ℕ) (List.range 32).toFinset = 2 ^ 32 ∧
+    wideWordBoundaryInst.result = 2 ^ 32 ∧
+    ∃ r C : ℕ, ∃ prog : Program .exact r,
+      ∃ n, Executes 33 prog (.init wideWordBoundaryInst.encode) (2 ^ 32) n ∧
+        n ≤ C * (wideWordBoundaryInst.stepBound + 1) + 1 := by
+  have hW : maxJointScopeLen 2 wideWordBoundaryInst.order wideWordBoundaryInst.initState = 0 := by
+    decide
+  have hlen : wideWordBoundaryInst.encode.length = 68 := by decide
+  have hin8 : InputFits 8 wideWordBoundaryInst.encode := by decide
+  have hnofit : ¬ Fits 32 wideWordBoundaryInst.wordBound := by decide
+  have hfit33 : Fits 33 wideWordBoundaryInst.wordBound := by decide
+  have hres : wideWordBoundaryInst.result = 2 ^ 32 := by decide
+  have hpart :
+      CSP.partitionFunctionOn orWt ([] : CSP Bool ℕ) (List.range 32).toFinset = 2 ^ 32 := by
+    rw [← ElimInstance.result_ofCSP 2 finTwoEquiv.symm orWt (by decide) Finset.Subset.rfl]
+    exact hres
+  have hin33 : InputFits 33 wideWordBoundaryInst.encode := by decide
+  refine ⟨hW, hlen, hin8, hnofit, hfit33, hpart, hres, ?_⟩
+  obtain ⟨r, C, prog, hcomp⟩ := exists_program_variableElimination_singleWord
+  obtain ⟨n, hexec, hn⟩ := hcomp wideWordBoundaryInst 33 hfit33 hin33
+  rw [hres] at hexec
+  exact ⟨r, C, prog, n, hexec, hn⟩
 
 end OrderSensitivity
 
@@ -265,7 +355,7 @@ private def intFactors : List (FactorTable ℤ ℕ) :=
     { scope := [1, 2], entries := #[2, -1, 0, 3] } ]
 
 theorem int_elimination_exact_and_bounded :
-    (eliminateOrderM 2 [0, 1, 2] (ElimState.ofFactors intFactors [0, 1, 2])).ret.result = -4 ∧
+    (eliminateOrder 2 [0, 1, 2] (ElimState.ofFactors intFactors [0, 1, 2])).result = -4 ∧
     (eliminateOrder 2 [0, 1, 2] (ElimState.ofFactors intFactors [0, 1, 2])).result.natAbs ≤
       2 ^ 3 * 4 ^ 2 := by
   constructor
@@ -278,7 +368,7 @@ private def modFactors : List (FactorTable (ZMod 5) ℕ) :=
     { scope := [1], entries := #[4, 2] } ]
 
 theorem mod5_elimination_exact_and_bounded :
-    (eliminateOrderM 2 [0, 1] (ElimState.ofFactors modFactors [0, 1])).ret.result = (2 : ZMod 5) ∧
+    (eliminateOrder 2 [0, 1] (ElimState.ofFactors modFactors [0, 1])).result = (2 : ZMod 5) ∧
     0 < liveFieldBits 5
       (eliminateOrder 2 (([0, 1] : List ℕ).take 1) (ElimState.ofFactors modFactors [0, 1])).live ∧
     ∀ k : ℕ,
@@ -319,7 +409,6 @@ theorem rat_cleared_elimination_exact_and_bounded :
     ((eliminateOrder 2 [0, 1] (ElimState.ofFactors ratIntFactors [0, 1])).result : ℚ) /
       ((ratDenoms.prod : ℕ) : ℚ) at hscaled
   have hz : (eliminateOrder 2 [0, 1] (ElimState.ofFactors ratIntFactors [0, 1])).result = 26 := by
-    rw [← ret_eliminateOrderM]
     decide
   rw [hz] at hscaled
   constructor
@@ -379,3 +468,52 @@ example : sampleIntRec.toFactorTable ∈ intFactors := by
 end WeightCostsAndEncodings
 
 end CslibFrontierTests.WeightedElimination
+end
+
+/-! ## Logics/Propositional/CSP/BinaryDigits.lean -/
+
+section
+namespace Cslib.Logic.PL.CSP.BinaryDigitsTests
+
+open Polynomial
+
+/-- One unary constraint, so the two local weights are simply added. -/
+def oneVariable : CSP Unit ℕ := [⟨(), [0]⟩]
+
+/-- Unequal four-bit and three-bit weights on the two assignments. -/
+def localWeight (_ : Unit) (w : List Bool) : ℕ := if w.headD false then 13 else 5
+
+private theorem weight_bits :
+    ∀ c ∈ oneVariable, ∀ w : List Bool, w.length = c.scope.length →
+      (localWeight c.rel w).size ≤ 4 := by
+  intro c hc w hw
+  unfold localWeight
+  split <;> decide
+
+example : oneVariable.partitionFunction localWeight = 18 := by decide
+
+example : oneVariable.binaryDegreeBound (fun _ => 4) = 3 ∧
+    oneVariable.binaryPrecision (fun _ => 4) = 5 := by decide
+
+example : (oneVariable.binaryPartitionPolynomial localWeight).eval 2 = 18 := by
+  rw [eval_two_binaryPartitionPolynomial]
+  decide
+
+-- Only four coefficients modulo 32 are needed although one weight already has four bits.
+example : evalCoeffList 2 ((List.range 4).map fun i =>
+    (oneVariable.binaryPartitionPolynomial localWeight).coeff i % 32) = 18 := by
+  calc _ = oneVariable.partitionFunction localWeight :=
+      evalCoeffList_binaryPartitionPolynomial_residues (b := fun _ => 4) weight_bits
+    _ = 18 := by decide
+
+-- Empty CSPs retain their multiplicative empty-product value over arbitrary semirings.
+example : partitionFunction (fun (_ : Unit) (_ : List Bool) => (1 : ℕ[X]))
+    ([] : CSP Unit ℕ) = 1 := by
+  rw [partitionFunction]
+  change (∑ _ : ((vars ([] : CSP Unit ℕ)).toFinset → Bool), (1 : ℕ[X])) = 1
+  rw [Finset.sum_const, Finset.card_univ]
+  have h : Fintype.card ((vars ([] : CSP Unit ℕ)).toFinset → Bool) = 1 := by decide
+  rw [h, one_nsmul]
+
+end Cslib.Logic.PL.CSP.BinaryDigitsTests
+end

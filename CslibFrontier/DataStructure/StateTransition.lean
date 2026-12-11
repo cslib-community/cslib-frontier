@@ -75,8 +75,9 @@ The relational semantics is **demonic** for callers and **angelic** for implemen
   `StateTransitionSpec.clientRun_iff_runClient`: equivalence of relational and functional semantics
   under `[StateTransitionSpec.HasStepFn]`.
 * `StateTransitionSpec.fst_run_eq_toFLTS_mtr`, `StateTransitionSpec.run_append`,
-  `StateTransitionSpec.validHistory_append`, `StateTransitionSpec.totalCost_append`,
-  `StateTransitionSpec.run_runClient`, `StateTransitionSpec.runClient_bind`,
+  `StateTransitionSpec.run_fst_append_singleton`, `StateTransitionSpec.validHistory_append`,
+  `StateTransitionSpec.totalCost_append`, `StateTransitionSpec.run_runClient`,
+  `StateTransitionSpec.runClient_bind`,
   `StateTransitionSpec.clientResult_bind`, `StateTransitionSpec.clientState_bind`,
   `StateTransitionSpec.clientHistory_bind`, `StateTransitionSpec.clientResult_pure`,
   `StateTransitionSpec.clientState_pure`, `StateTransitionSpec.clientHistory_pure`, `eval_bind`,
@@ -773,6 +774,11 @@ theorem run_append (s : D.State) (xs ys : List D.Op) :
   induction xs generalizing s with
   | nil => rfl
   | cons o os ih => simp [ih]
+
+/-- Running a singleton after a prefix advances the final state by one `stepFn` step. -/
+theorem run_fst_append_singleton (s : D.State) (xs : List D.Op) (o : D.Op) :
+    (D.run s (xs ++ [o])).1 = (D.stepFn (D.run s xs).1 o).1 := by
+  rw [run_append, run_cons, run_nil]
 
 /-- Charges compose at the intermediate abstract state. The element type `D.Op` is not indexed, so
 `simp` also uses this for a concrete specification such as `Memory.spec w`, whose `Op` reduces. -/

@@ -7,17 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Crypto.Computational.IndexedSignature
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Tactic.PolyTime.Init
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Counter-stateful signatures from indexed signatures
@@ -32,7 +30,7 @@ dedicated security game.
 
 The counter signing oracle (`counterSigningOracle`) at security parameter `n` holds the counter and
 the signed messages. While `j < capacity n` it signs the request at index `j`, answers with the word
-`encPair encUnary encBits (j, σ)` and advances; once the capacity is exhausted it answers the empty
+`encProd encUnary encBits (j, σ)` and advances; once the capacity is exhausted it answers the empty
 word and records nothing. A signature word is verified by `counterVerify`, which reads `(u, σ)` and
 runs the indexed verifier at `u`. The game `counterEufCmaGame` is the EUF-CMA experiment with this
 oracle; the forger wins with a valid signature on any message it never had signed, of any length,
@@ -98,18 +96,18 @@ variable (S : IndexedSignatureScheme)
 
 /-- The counter signing oracle at security parameter `n`. Its state is the number `j` of
 signatures issued so far and the signed messages, most recent first. While `j < capacity n`, the
-requested message is signed at index `j`, the reply is the word `encPair encUnary encBits (j, σ)`,
+requested message is signed at index `j`, the reply is the word `encProd encUnary encBits (j, σ)`,
 and the state advances; afterwards every request receives the empty word and changes nothing. -/
 def counterSigningOracle (n : ℕ) (sk : List Bool) (request : Unit × List Bool) :
     StateT (ℕ × List (List Bool)) ProbComp (List Bool) := fun state =>
   if state.1 < S.capacity n then do
     let sig ← S.sign sk state.1 request.2
-    return (encPair encUnary encBits (state.1, sig), (state.1 + 1, request.2 :: state.2))
+    return (encProd encUnary encBits (state.1, sig), (state.1 + 1, request.2 :: state.2))
   else
     return ([], state)
 
 /-- Verify a counter signature word on `msg` under `pk`: read the index `u` and the indexed
-signature `σ` from the word `encPair encUnary encBits (u, σ)` (with `requestDecoder`, which reads
+signature `σ` from the word `encProd encUnary encBits (u, σ)` (with `requestDecoder`, which reads
 every word) and check `verify pk u msg σ`. -/
 def counterVerify (pk msg sig : List Bool) : Bool :=
   S.verify pk (requestDecoder.decode sig).1 msg (requestDecoder.decode sig).2
@@ -122,10 +120,9 @@ def counterEufCmaGame (adversary : Forger) (n : ℕ) : ProbComp Bool := do
   let out ← (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
       (S.counterSigningOracle n keys.2)) (adversary n keys.1)).run (0, [])
-  let msig := out.1
-  let state := out.2
-  return decide ((requestDecoder.decode msig.2).1 < S.capacity n) && !state.2.contains msig.1 &&
-    S.counterVerify keys.1 msig.1 msig.2
+  let ⟨⟨msg, sig⟩, _, signed⟩ := out
+  return decide ((requestDecoder.decode sig).1 < S.capacity n) && !signed.contains msg &&
+    S.counterVerify keys.1 msg sig
 
 variable {S}
 
@@ -134,7 +131,7 @@ capacity verifies. -/
 theorem counterVerify_sign (n : ℕ) (keys : List Bool × List Bool)
     (hkeys : keys ∈ (ProbComp.eval (S.keyGen n)).support) {u : ℕ} (hu : u < S.capacity n)
     (msg sig : List Bool) (hsig : sig ∈ (ProbComp.eval (S.sign keys.2 u msg)).support) :
-    S.counterVerify keys.1 msg (encPair encUnary encBits (u, sig)) = true := by
+    S.counterVerify keys.1 msg (encProd encUnary encBits (u, sig)) = true := by
   simp only [counterVerify, requestDecoder.decode_enc]
   exact S.verify_sign n keys hkeys u hu msg sig hsig
 
@@ -147,104 +144,56 @@ theorem counterVerify_of_mem_support_counterSigningOracle (n : ℕ) (keys : List
     (hresult :
       result ∈ (ProbComp.eval (S.counterSigningOracle n keys.2 request (j, signed))).support) :
     S.counterVerify keys.1 request.2 result.1 = true ∧ result.2 = (j + 1, request.2 :: signed) := by
-  simp only [counterSigningOracle, hj, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hresult
-  obtain ⟨sig, hsig, rfl⟩ := hresult
+  supp_cases hresult [counterSigningOracle, hj] with ⟨sig, hsig, rfl⟩
   exact ⟨counterVerify_sign n keys hkeys hj request.2 sig hsig, rfl⟩
 
 /-! ### Efficiency of the game -/
-
-private theorem computableInPolyTime_capacity_comp {γ : Type} {encIn : γ ↪ List Bool}
-    {n : γ → ℕ} (hn : ComputableInPolyTime n encIn encUnary) :
-    ComputableInPolyTime (fun a => S.capacity (n a)) encIn encUnary :=
-  S.capacity_polyTime.comp hn
-
-private theorem computableInPolyTime_verify_comp {γ : Type} {encIn : γ ↪ List Bool}
-    {pk : γ → List Bool} {u : γ → ℕ} {msg sig : γ → List Bool}
-    (hpk : ComputableInPolyTime pk encIn encBits)
-    (hu : ComputableInPolyTime u encIn encUnary)
-    (hmsg : ComputableInPolyTime msg encIn encBits)
-    (hsig : ComputableInPolyTime sig encIn encBits) :
-    ComputableInPolyTime (fun a => S.verify (pk a) (u a) (msg a) (sig a)) encIn encBool :=
-  S.verify_polyTime.comp (hpk.prod (hu.prod (hmsg.prod hsig)))
-
-private theorem computableInPolyTime_decode_requestDecoder {γ : Type} {encIn : γ ↪ List Bool}
-    {w : γ → List Bool} (hw : ComputableInPolyTime w encIn encBits) :
-    ComputableInPolyTime (fun a => requestDecoder.decode (w a))
-      encIn (encPair encUnary encBits) :=
-  requestDecoder.computableInPolyTime.comp hw
-
-attribute [local fun_prop]
-  computableInPolyTime_capacity_comp
-  computableInPolyTime_verify_comp
-  computableInPolyTime_decode_requestDecoder
 
 /-- Running an oracle-PPT forger against `counterSigningOracle` is uniformly strict PPT in the
 unary security parameter, the public key and the secret key. -/
 @[program_certificate]
 theorem isPPTOn_run_counterSigningOracle {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsPPTOn (encPair encUnary (encPair encBits encBits))
-      (encPair (encPair encBits encBits) (encPair encUnary (encList encBits)))
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsPPTOn (encProd encUnary (encProd encBits encBits))
+      (encProd (encProd encBits encBits) (encProd encUnary (encList encBits)))
       (fun caller : ℕ × (List Bool × List Bool) =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
             (S.counterSigningOracle caller.1 caller.2.2)) (adversary caller.1 caller.2.1)).run
           (0, [])) := by
   obtain ⟨c, d, hlen⟩ := S.sign_ppt.length_le
-  have hhandler : IsPPTOn
-      (encPair (encPair encUnary (encPair encBits encBits))
-        (encPair (encPair (encFinEnum Unit) encBits) (encPair encUnary (encList encBits))))
-      (encPair encBits (encPair encUnary (encList encBits)))
-      (fun pair : (ℕ × (List Bool × List Bool)) ×
-          ((Unit × List Bool) × (ℕ × List (List Bool))) =>
-        S.counterSigningOracle pair.1.1 pair.1.2.2 pair.2.1 pair.2.2) := by
-    unfold counterSigningOracle
-    refine IsPPTOn.ite (by fun_prop)
-      ((S.sign_ppt.preprocess (prepare := fun pair :
-          (ℕ × (List Bool × List Bool)) × ((Unit × List Bool) × (ℕ × List (List Bool))) =>
-          (pair.1.2.2, pair.2.2.1, pair.2.1.2)) (by fun_prop)).bind_with
-        (ComputableInPolyTime.isPPTOn (by fun_prop)))
-      (ComputableInPolyTime.isPPTOn (by fun_prop))
-  apply hadversary.run_interpret_preprocess
+  apply hadversary.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
     (prepare := fun caller : ℕ × (List Bool × List Bool) => (caller.1, caller.2.1))
     (initial := fun _ => ((0, []) : ℕ × List (List Bool)))
     (resources := fun caller query =>
       c * (2 * caller.2.2.length + 2 * S.capacity caller.1 + query.length + 3) ^ d +
         2 * S.capacity caller.1 + 2 * query.length + 4)
-    (by fun_prop) hhandler (ComputableInPolyTime.const (0, []))
-    (fun _ _ => True) (fun _ => trivial) (by fun_prop)
-  intro caller request state _ result hresult
-  obtain ⟨j, signed⟩ := state
+    (by realize_ppt) (by realize_ppt [counterSigningOracle]) (by realize_ppt)
+    (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
+  intro caller request ⟨j, signed⟩ _ result hresult
   unfold counterSigningOracle at hresult
   dsimp only at hresult
   split_ifs at hresult with hj
-  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hresult
-    obtain ⟨sig, hsig, rfl⟩ := hresult
+  · supp_cases hresult with ⟨sig, hsig, rfl⟩
     have hsigLen := hlen (caller.2.2, j, request.2) sig hsig
-    simp only [encBits_apply, encUnary_apply, length_encPair, List.length_replicate] at hsigLen
+    simp only [encBits_apply, encUnary_apply, length_encProd, List.length_replicate] at hsigLen
     have hpow : c * (2 * caller.2.2.length + 1 + (2 * j + 1 + request.2.length) + 1) ^ d ≤
         c * (2 * caller.2.2.length + 2 * S.capacity caller.1 + request.2.length + 3) ^ d :=
       Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
     refine ⟨trivial, ?_, ?_⟩
     · enc_len
     · enc_len
-  · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
-    subst hresult
+  · supp_cases hresult
     exact ⟨trivial, by simp, by lia⟩
 
 /-- The whole counter EUF-CMA experiment is uniformly strict PPT in its unary security parameter
 for every oracle-PPT forger. -/
 @[program_certificate]
 theorem isPPTOn_counterEufCmaGame {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsPPTOn encUnary encBool (S.counterEufCmaGame adversary) :=
-  S.keyGen_ppt.bind_with ((S.isPPTOn_run_counterSigningOracle hadversary).bind_with
-    (ComputableInPolyTime.isPPTOn (by
-      unfold counterVerify
-      simp only [List.contains_eq_mem]
-      fun_prop)))
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsPPTOn encUnary encBool (S.counterEufCmaGame adversary) := by
+  have _ := S.isPPTOn_run_counterSigningOracle hadversary
+  realize_ppt [counterEufCmaGame, counterVerify]
 
 /-! ### The security predicate -/
 
@@ -257,11 +206,11 @@ def CounterEUFCMA : Prop :=
   Game.Indistinguishable
     (fun adversary n => ProbComp.eval (S.counterEufCmaGame adversary n))
     (fun _ _ => PMF.pure false)
-    (IsOraclePPT (encPair encBits encBits))
+    (IsOraclePPT (encProd encBits encBits))
 
 /-- Counter EUF-CMA security gives negligible forging probability for every oracle-PPT forger. -/
 theorem CounterEUFCMA.negligible (h : S.CounterEUFCMA) (adversary : Forger)
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     Negligible (fun n =>
       Game.succProbability (ProbComp.eval (S.counterEufCmaGame adversary n))) := by
   simpa only [Game.advantage_pure_false] using h adversary hadversary
@@ -269,12 +218,11 @@ theorem CounterEUFCMA.negligible (h : S.CounterEUFCMA) (adversary : Forger)
 /-- Establish counter EUF-CMA security by bounding every oracle-PPT forger's success
 probability. -/
 theorem CounterEUFCMA.of_negligible
-    (h : ∀ adversary, IsOraclePPT (encPair encBits encBits) adversary →
+    (h : ∀ adversary, IsOraclePPT (encProd encBits encBits) adversary →
       Negligible (fun n =>
         Game.succProbability (ProbComp.eval (S.counterEufCmaGame adversary n)))) :
-    S.CounterEUFCMA := by
-  intro adversary hadversary
-  simpa only [Game.advantage_pure_false] using h adversary hadversary
+    S.CounterEUFCMA :=
+  fun a ha => by simpa only [Game.advantage_pure_false] using h a ha
 
 /-! ### The reduction to indexed forgery -/
 
@@ -286,21 +234,21 @@ word and advance; otherwise answer the empty word. -/
 def counterHandler (n : ℕ) (bound : ℕ → ℕ → ℕ) (request : Unit × List Bool) :
     StateT ℕ (WordOracleComp Unit) (List Bool) := fun j =>
   if j < S.capacity n then
-    (fun sig => (encPair encUnary encBits (j, sig), j + 1)) <$>
+    (fun sig => (encProd encUnary encBits (j, sig), j + 1)) <$>
       (List.take (bound n request.2.length) <$>
-        ProbOracleComp.query ((), encPair encUnary encBits (j, request.2)))
+        ProbOracleComp.query ((), encProd encUnary encBits (j, request.2)))
   else
     pure ([], j)
 
 variable (S) in
 /-- The indexed forger built from a counter forger: run it with `counterHandler` from counter `0`,
-and forward its forgery `(msg, encPair encUnary encBits (u, σ))` as `(u, msg, σ)`. -/
+and forward its forgery `(msg, encProd encUnary encBits (u, σ))` as `(u, msg, σ)`. -/
 def counterForger (bound : ℕ → ℕ → ℕ) (adversary : Forger) : IndexedForger := fun n pk => do
   let out ← (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
       (S.counterHandler n bound)) (adversary n pk)).run 0
-  let msig := out.1
-  return ((requestDecoder.decode msig.2).1, msig.1, (requestDecoder.decode msig.2).2)
+  let ⟨⟨msg, sig⟩, _⟩ := out
+  return ((requestDecoder.decode sig).1, msg, (requestDecoder.decode sig).2)
 
 /-! ### Exact simulation -/
 
@@ -322,13 +270,12 @@ private theorem jointOracle_of_lt {n : ℕ} {sk : List Bool} {bound : ℕ → �
     (hinv : ∀ e ∈ signed, e.1 < j) :
     jointOracle S n sk bound ((), w) (j, signed) =
       (ProbComp.eval (S.sign sk j w)).bind fun σ =>
-        PMF.pure (encPair encUnary encBits (j, List.take (bound n w.length) σ), j + 1,
+        PMF.pure (encProd encUnary encBits (j, List.take (bound n w.length) σ), j + 1,
           (j, w) :: signed) := by
   have hmapApply : ∀ {σ β γ : Type} (f : β → γ) (p : StateT σ PMF β) (state : σ),
       (f <$> p) state = (p state).map (fun r => (f r.1, r.2)) := fun _ _ _ => rfl
-  have hnot : j ∉ signed.map Prod.fst := by
-    simp only [List.mem_map, not_exists, not_and]
-    exact fun e he heq => (hinv e he).ne heq
+  have hnot : j ∉ signed.map Prod.fst :=
+    mt List.mem_map.mp fun ⟨e, he, heq⟩ => (hinv e he).ne heq
   simp only [jointOracle, counterHandler, StateT.run, hj, ↓reduceIte, OracleComp.interpret_map,
     ProbOracleComp.interpret_query, hmapApply, indexedSigningOracle, requestDecoder.decode_enc,
     hnot, not_false_eq_true, and_self, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
@@ -362,24 +309,18 @@ private theorem map_run_jointOracle {n : ℕ} {sk : List Bool} {bound : ℕ → 
     (by simp)
   · rintro ⟨⟨⟩, w⟩ ⟨j, signed⟩ hinv a ⟨j', signed'⟩ hmem
     by_cases hj : j < S.capacity n
-    · rw [jointOracle_of_lt hj hinv] at hmem
-      simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-      obtain ⟨σ, -, -, rfl, rfl⟩ := hmem
-      intro e he
-      rcases List.mem_cons.mp he with rfl | he
-      · exact Nat.lt_succ_self _
-      · exact (hinv e he).trans (Nat.lt_succ_self _)
-    · rw [jointOracle_of_le hj] at hmem
-      simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-      obtain ⟨-, rfl, rfl⟩ := hmem
+    · supp_cases hmem [jointOracle_of_lt hj hinv]
+      exact List.forall_mem_cons.2 ⟨Nat.lt_succ_self _,
+        fun e he => (hinv e he).trans (Nat.lt_succ_self _)⟩
+    · supp_cases hmem [jointOracle_of_le hj]
       exact hinv
   · rintro ⟨⟨⟩, w⟩ ⟨j, signed⟩ hinv
     by_cases hj : j < S.capacity n
     · rw [jointOracle_of_lt hj hinv]
       simp only [counterSigningOracle, hj, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
         PMF.map_bind, PMF.pure_map, List.map_cons]
-      refine PMF.bind_congr_on_support _ _ _ fun σ hσ => ?_
-      rw [List.take_of_length_le (hbound j hj w σ hσ)]
+      exact PMF.bind_congr_on_support _ _ _ fun σ hσ => by
+        rw [List.take_of_length_le (hbound j hj w σ hσ)]
     · rw [jointOracle_of_le hj]
       simp only [counterSigningOracle, hj, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
 
@@ -400,10 +341,9 @@ private theorem eval_indexedEufCmaGame_counterForger (bound : ℕ → ℕ → �
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
             (jointOracle S n keys.2 bound)) (adversary n keys.1)).run (0, [])).map
               (indexedWin S n keys.1) := by
-  simp only [indexedEufCmaGame, counterForger, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbOracleComp.eval_run_interpret, OracleComp.interpret_bind, OracleComp.interpret_pure,
-    StateT.run_bind, StateT.run_pure, ProbOracleComp.run_interpret_run_interpret, PMF.bind_map,
-    PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  simp only [indexedEufCmaGame, counterForger, ProbOracleComp.eval_run_interpret,
+    OracleComp.interpret_bind, OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure,
+    ProbOracleComp.run_interpret_run_interpret, pmf_norm]
   rfl
 
 /-- The counter game is the joint run, judged by the counter forger's win on the projected
@@ -441,43 +381,26 @@ theorem succProbability_counterEufCmaGame_le {bound : ℕ → ℕ → ℕ} {n : 
   refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
   rw [eval_counterEufCmaGame_eq hbound adversary, eval_indexedEufCmaGame_counterForger,
     PMF.bind_apply, PMF.bind_apply]
-  refine tsum_le_tsum fun keys => mul_le_mul_right ?_ _
-  refine PMF.map_true_mono _ fun r _ hwin => ?_
+  refine tsum_le_tsum fun keys => mul_le_mul_right (PMF.map_true_mono _ fun r _ hwin => ?_) _
   simp only [indexedWin, counterVerify, Bool.and_eq_true, Bool.not_eq_eq_eq_not,
     Bool.not_true] at hwin ⊢
   obtain ⟨⟨hcap, hfresh⟩, hverify⟩ := hwin
-  refine ⟨⟨hcap, ?_⟩, hverify⟩
   rw [← Bool.not_eq_true, List.contains_iff_mem] at hfresh ⊢
-  exact fun hmem => hfresh (List.mem_map.mpr ⟨_, hmem, rfl⟩)
+  exact ⟨⟨hcap, fun hmem => hfresh (List.mem_map.mpr ⟨_, hmem, rfl⟩)⟩, hverify⟩
 
 /-! ### Efficiency of the reduction -/
-
-/-- Compose a two-argument unary polynomial-time bound with two unary selectors. -/
-private theorem computableInPolyTime_bound_comp {γ : Type} {encIn : γ ↪ List Bool}
-    {bound : ℕ → ℕ → ℕ} {u v : γ → ℕ}
-    (hbound : ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2)
-      (encPair encUnary encUnary) encUnary)
-    (hu : ComputableInPolyTime u encIn encUnary)
-    (hv : ComputableInPolyTime v encIn encUnary) :
-    ComputableInPolyTime (fun x => bound (u x) (v x)) encIn encUnary :=
-  hbound.comp (hu.prod hv)
 
 /-- `counterHandler` is strict oracle PPT in the caller `(n, pk)`, the request and the counter,
 for every polynomial-time bound. -/
 private theorem isOraclePPTOn_counterHandler {bound : ℕ → ℕ → ℕ}
     (hboundPoly : ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2)
-      (encPair encUnary encUnary) encUnary) :
+      (encProd encUnary encUnary) encUnary) :
     IsOraclePPTOn
-      (encPair (encPair encUnary encBits) (encPair (encPair (encFinEnum Unit) encBits) encUnary))
-      (encPair encBits encUnary)
+      (encProd (encProd encUnary encBits) (encProd (encProd (encFinEnum Unit) encBits) encUnary))
+      (encProd encBits encUnary)
       (fun pair : (ℕ × List Bool) × ((Unit × List Bool) × ℕ) =>
         S.counterHandler pair.1.1 bound pair.2.1 pair.2.2) := by
-  unfold counterHandler
-  exact IsOraclePPTOn.ite (by fun_prop)
-    ((IsOraclePPTOn.query_take () (by fun_prop)
-      (computableInPolyTime_bound_comp hboundPoly (by fun_prop) (by fun_prop))).map_with
-      (by fun_prop))
-    (ComputableInPolyTime.isOraclePPTOn (by fun_prop))
+  realize_ppt [counterHandler]
 
 /-- The counter handler's reply and counter growth are bounded by the truncation bound and the
 capacity, whatever the external oracle answers. -/
@@ -489,33 +412,26 @@ private theorem counterHandler_bound {bound : ℕ → ℕ → ℕ} (c : ℕ × L
         (encUnary j).length + (bound c.1 request.2.length + 2 * S.capacity c.1 + 1) := by
   unfold counterHandler at hresult
   split_ifs at hresult with hj
-  · obtain ⟨sig, hsig, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-    obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hsig
+  · supp_cases hresult with ⟨sig, ⟨raw, -, rfl⟩, rfl⟩
     have htake := List.length_take_le (bound c.1 request.2.length) raw
     enc_len
-  · have h := OracleComp.eq_of_mem_supportWith_pure hresult
-    subst h
+  · supp_cases hresult
     enc_len
 
 /-- The counter forger's reduction is uniformly strict oracle PPT for every oracle-PPT forger and
 every polynomial-time truncation bound. -/
 theorem isOraclePPT_counterForger {bound : ℕ → ℕ → ℕ}
     (hboundPoly : ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2)
-      (encPair encUnary encUnary) encUnary)
-    {adversary : Forger} (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsOraclePPT (encPair encUnary (encPair encBits encBits)) (S.counterForger bound adversary) := by
-  have hb := computableInPolyTime_bound_comp
-    (encIn := encPair (encPair encUnary encBits) encBits)
-    (u := fun pair => pair.1.1) (v := fun pair => pair.2.length)
-    hboundPoly (by fun_prop) (by fun_prop)
-  refine ((hadversary.run_interpret_preprocess_open (prepare := fun c => c)
-      (initial := fun _ => (0 : ℕ))
-      (resources := fun c w => bound c.1 w.length + 2 * S.capacity c.1 + 1)
-      ComputableInPolyTime.id' (isOraclePPTOn_counterHandler hboundPoly)
-      (ComputableInPolyTime.const 0) (fun _ _ => True) (fun _ => trivial) (by fun_prop)
-      (fun c request j _ result hresult =>
-        ⟨trivial, counterHandler_bound c request j hresult⟩)).bind
-    ((ComputableInPolyTime.isOraclePPTOn (Operation := Unit)) (by fun_prop))).isOraclePPT
+      (encProd encUnary encUnary) encUnary)
+    {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsOraclePPT (encProd encUnary (encProd encBits encBits)) (S.counterForger bound adversary) := by
+  have _ := hadversary.run_interpret_preprocess_open (prepare := fun c => c)
+    (initial := fun _ => (0 : ℕ))
+    (resources := fun c w => bound c.1 w.length + 2 * S.capacity c.1 + 1)
+    ComputableInPolyTime.id' (isOraclePPTOn_counterHandler hboundPoly)
+    (by realize_ppt) (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
+    (fun c request j _ result hresult => ⟨trivial, counterHandler_bound c request j hresult⟩)
+  realize_ppt [counterForger]
 
 /-! ### Security -/
 
@@ -543,12 +459,9 @@ at the counter's index and the forgery with its index; it is certified (`isOracl
 and has loss `1` (`succProbability_counterEufCmaGame_le`). -/
 theorem IndexedEUFCMA.counterEUFCMA (h : S.IndexedEUFCMA) : S.CounterEUFCMA := by
   obtain ⟨bound, hboundPoly, hbound⟩ := S.exists_sign_length_bound
-  apply CounterEUFCMA.of_negligible
-  intro adversary hadversary
-  exact negligible_of_le
-    (h.negligible (S.counterForger bound adversary)
-      (isOraclePPT_counterForger hboundPoly hadversary))
-    fun n => succProbability_counterEufCmaGame_le (hbound n) adversary
+  exact CounterEUFCMA.of_negligible fun adversary hadversary =>
+    negligible_of_le (h.negligible _ (isOraclePPT_counterForger hboundPoly hadversary))
+      fun n => succProbability_counterEufCmaGame_le (hbound n) adversary
 
 end IndexedSignatureScheme
 

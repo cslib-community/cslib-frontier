@@ -75,7 +75,7 @@ example : (binaryKL 1 0 + binaryKL 1 1) / 2 < binaryKL 1 (1 / 2) := by
     rw [Real.lt_log_iff_exp_lt (by norm_num)]
     have := Real.exp_one_lt_d9
     have hsq : Real.exp (1 / 2) ^ 2 = Real.exp 1 := by
-      rw [← Real.exp_nat_mul]; norm_num
+      rw [← Real.exp_natCast_mul]; norm_num
     nlinarith [Real.exp_pos (1 / 2)]
   linarith
 
@@ -83,6 +83,6 @@ example : (binaryKL 1 0 + binaryKL 1 1) / 2 < binaryKL 1 (1 / 2) := by
 `C(2, 1) (1 / 2) (1 / 2) exp (2 kl(1 / 2 ‖ 1 / 2)) = 1 / 2 ≤ 1`. -/
 example : ((2 : ℕ).choose 1 : ℝ) * (1 / 2) ^ 1 * (1 - 1 / 2) ^ (2 - 1) *
     Real.exp ((2 : ℕ) * binaryKL ((1 : ℕ) / (2 : ℕ)) (1 / 2)) ≤ 1 :=
-  choose_mul_pow_mul_exp_binaryKL_le_one (by norm_num) (by norm_num)
+  choose_mul_pow_mul_exp_binaryKL_le_one (by norm_num) (by norm_num) (by norm_num)
 
 end CslibFrontierTests.PACBayesKL

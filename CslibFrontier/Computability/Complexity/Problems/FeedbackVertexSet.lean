@@ -11,13 +11,8 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.DirectedCycl
 public import CslibFrontier.Computability.Complexity.Problems.VertexCover
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Complexity.Problems.Graph.VertexColors
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Feedback vertex sets
@@ -132,32 +127,26 @@ every arc between declared vertices with nonzero numbers increases the number. -
 private def check (x : FeedbackVertexSetInstance × List ℕ) : Bool :=
   decide (zeroCount x ≤ x.1.bound) && x.1.graph.edges.all (arcOK x)
 
+@[local fun_prop]
 private theorem computableInPolyTime_arcOK :
     ComputableInPolyTime (fun p : (FeedbackVertexSetInstance × List ℕ) × (ℕ × ℕ) => arcOK p.1 p.2)
-      (encPair (encPair encFeedbackVertexSet (encList encNat)) (encPair encNat encNat))
+      (encProd (encProd encFeedbackVertexSet (encList encNat)) (encProd encNat encNat))
       encBool := by
-  unfold arcOK
-  fun_prop [encGraph_vertices_polyTime]
+  fun_prop [arcOK, encGraph_vertices_polyTime]
 
 private theorem computableInPolyTime_check :
-    ComputableInPolyTime check (encPair encFeedbackVertexSet (encList encNat)) encBool := by
-  have hz : ComputableInPolyTime zeroCount
-      (encPair encFeedbackVertexSet (encList encNat)) encUnary := by
-    unfold zeroCount
-    exact countPWithInput (by fun_prop) (by fun_prop)
-  exact bool_and.comp ((binary_le' (unary_to_binary.comp hz) (by fun_prop)).prod
-    (allWithInput (encGraph_edges_polyTime (by fun_prop)) computableInPolyTime_arcOK))
+    ComputableInPolyTime check (encProd encFeedbackVertexSet (encList encNat)) encBool := by
+  have _ : ComputableInPolyTime zeroCount
+      (encProd encFeedbackVertexSet (encList encNat)) encNat := by polytime [zeroCount]
+  polytime [check]
 
 /-- The distinct declared vertices numbered `0` are counted by `zeroCount`. -/
 private theorem zeroCount_eq (x : FeedbackVertexSetInstance × List ℕ) :
     zeroCount x =
       (x.1.graph.vertices.toFinset.filter fun v => colorOf x.1.graph x.2 v = 0).card := by
-  have hset : x.1.graph.distinctVertices.toFinset = x.1.graph.vertices.toFinset := by
-    ext v
-    simp only [List.mem_toFinset, mem_distinctVertices]
-  rw [zeroCount, List.countP_eq_length_filter,
-    ← List.toFinset_card_of_nodup ((nodup_distinctVertices _).filter _), List.toFinset_filter, hset]
-  simp only [decide_eq_true_eq]
+  have hset : x.1.graph.distinctVertices.toFinset = x.1.graph.vertices.toFinset :=
+    Finset.ext fun _ => by simp only [List.mem_toFinset, mem_distinctVertices]
+  rw [zeroCount, ← (nodup_distinctVertices _).card_eq_countP, hset]
 
 private theorem check_iff (x : FeedbackVertexSetInstance × List ℕ) :
     check x = true ↔
@@ -186,13 +175,12 @@ private def Certifies (x : FeedbackVertexSetInstance) (ρ : List ℕ) : Prop :=
 private theorem mem_of_certifies {G : Graph} {k : ℕ} {ρ : List ℕ} (h : Certifies ⟨G, k⟩ ρ) :
     (⟨G, k⟩ : FeedbackVertexSetInstance) ∈ FeedbackVertexSet := by
   obtain ⟨hcard, hρ⟩ := h
-  refine ⟨G.vertices.toFinset.filter fun v => colorOf G ρ v = 0, fun v hv => ?_, hcard,
+  refine ⟨G.vertices.toFinset.filter fun v => colorOf G ρ v = 0,
+    fun v hv => List.mem_toFinset.1 (Finset.mem_filter.1 hv).1, hcard,
     isDirAcyclic_of_rank (f := colorOf G ρ) fun u v huv => ?_⟩
-  · exact List.mem_toFinset.1 (Finset.mem_filter.1 hv).1
-  · rw [dirAdj_deleteVerts] at huv
-    obtain ⟨⟨hu, hv, huv⟩, huR, hvR⟩ := huv
-    simp only [Finset.mem_filter, List.mem_toFinset, not_and] at huR hvR
-    exact hρ (u, v) huv hu hv (huR hu) (hvR hv)
+  obtain ⟨⟨hu, hv, huv⟩, huR, hvR⟩ := dirAdj_deleteVerts.1 huv
+  simp only [Finset.mem_filter, List.mem_toFinset, not_and] at huR hvR
+  exact hρ (u, v) huv hu hv (huR hu) (hvR hv)
 
 /-- A member has a numbering, at most the number of distinct declared vertices, listed along the
 vertex list. -/
@@ -209,40 +197,32 @@ private theorem exists_certifies {G : Graph} {k : ℕ}
   refine ⟨fun v => if v ∈ R then 0 else f v + 1, fun v hv => ?_, ?_, fun e he h1 h2 h3 h4 => ?_⟩
   · dsimp only
     split
-    · exact Nat.zero_le _
-    · exact (hflt v (mem_deleteVerts_vertices.2 ⟨hv, ‹_›⟩)).trans_le hsub
+    exacts [Nat.zero_le _, (hflt v (mem_deleteVerts_vertices.2 ⟨hv, ‹_›⟩)).trans_le hsub]
   · have hfilter : (G.vertices.toFinset.filter fun v => colorOf G (G.vertices.map fun v =>
         if v ∈ R then 0 else f v + 1) v = 0) = R := by
       ext v
       simp only [Finset.mem_filter, List.mem_toFinset]
-      constructor
-      · rintro ⟨hv, h0⟩
-        rw [colorOf_map hv] at h0
-        split at h0
-        · assumption
-        · omega
-      · intro hv
-        refine ⟨hRV v hv, ?_⟩
-        rw [colorOf_map (hRV v hv)]
-        simp only [hv, ite_true]
-    rw [hfilter]
-    exact hcard
-  · rw [colorOf_map h1] at h3 ⊢
+      exact ⟨fun ⟨hv, h0⟩ => by
+          rw [colorOf_map hv] at h0
+          split at h0 <;> first | assumption | omega,
+        fun hv => ⟨hRV v hv, by rw [colorOf_map (hRV v hv), ite_eq_left hv]⟩⟩
+    exact hfilter.symm ▸ hcard
+  · dsimp only at h1 h2 h3 h4 ⊢
+    rw [colorOf_map h1] at h3 ⊢
     rw [colorOf_map h2] at h4 ⊢
-    split at h3
-    · exact (h3 rfl).elim
-    split at h4
-    · exact (h4 rfl).elim
-    simp only [*, ite_false, Nat.add_lt_add_iff_right]
-    have := hf e.1 e.2 (dirAdj_deleteVerts.2 ⟨⟨h1, h2, he⟩, ‹_›, ‹_›⟩)
-    omega
+    by_cases hR1 : e.1 ∈ R
+    · simp [hR1] at h3
+    by_cases hR2 : e.2 ∈ R
+    · simp [hR2] at h4
+    simp only [hR1, hR2, ↓reduceIte]
+    exact Nat.add_lt_add_right (hf e.1 e.2 (dirAdj_deleteVerts.2 ⟨⟨h1, h2, he⟩, hR1, hR2⟩)) 1
 
 /-- `FeedbackVertexSet` belongs to `NP`, with a listed numbering as the witness. -/
 theorem mem_NP : FeedbackVertexSet ∈ NP encFeedbackVertexSet := by
   refine mem_NP_of_colorOf FeedbackVertexSetInstance.graph computableInPolyTime_check
     (fun ⟨G, k⟩ => by
       rw [encFeedbackVertexSet_apply]
-      exact G.length_vertices_le_encGraph.trans (length_le_encPair_left _ _ (G, k)))
+      exact G.length_vertices_le_encGraph.trans (length_le_encProd_left _ _ (G, k)))
     (fun ⟨G, k⟩ ρ h => mem_of_certifies ((check_iff (⟨G, k⟩, ρ)).1 h)) fun ⟨G, k⟩ h => ?_
   obtain ⟨g, hgle, hg⟩ := exists_certifies h
   exact ⟨g, fun v hv => (hgle v hv).trans G.vertices.toFinset_card_le,
@@ -288,54 +268,37 @@ theorem toFeedbackVertexSet_mem_iff (x : VertexCoverInstance) :
   rw [mem_VertexCover_iff_exists_card_le_mk, toFeedbackVertexSet]
   split_ifs with hk
   · rw [mem_FeedbackVertexSet_iff]
-    constructor
+    refine ⟨?_, ?_⟩
     · rintro ⟨R, hRV, hcard, hacyc⟩
-      refine ⟨hk, R, hRV, fun u hu v hv huv => ?_, hcard⟩
-      by_contra h
+      refine ⟨hk, R, hRV, fun u hu v hv huv => by_contra fun h => ?_, hcard⟩
       push Not at h
-      refine hacyc [u, v] (isDirCycle_iff.2 ⟨List.cons_ne_nil _ _, ?_, ?_⟩)
-      · simpa using huv.ne
-      · rw [Cycle.chain_coe_cons]
-        simp only [List.cons_append, List.nil_append, List.isChain_cons_cons,
-          List.isChain_singleton, and_true]
-        exact ⟨dirAdj_deleteVerts.2 ⟨dirAdj_bidirect.2 ⟨hu, hv, huv⟩, h.1, h.2⟩,
-          dirAdj_deleteVerts.2 ⟨dirAdj_bidirect.2 ⟨hv, hu, huv.symm⟩, h.2, h.1⟩⟩
+      refine hacyc [u, v] (isDirCycle_iff.2 ⟨List.cons_ne_nil _ _, by simpa using huv.ne, ?_⟩)
+      rw [Cycle.chain_coe_cons]
+      simp only [List.cons_append, List.nil_append, List.isChain_cons_cons,
+        List.isChain_singleton, and_true]
+      exact ⟨dirAdj_deleteVerts.2 ⟨dirAdj_bidirect.2 ⟨hu, hv, huv⟩, h.1, h.2⟩,
+        dirAdj_deleteVerts.2 ⟨dirAdj_bidirect.2 ⟨hv, hu, huv.symm⟩, h.2, h.1⟩⟩
     · rintro ⟨-, S, hSV, hS, hcard⟩
       refine ⟨S, hSV, hcard, isDirAcyclic_of_rank (f := fun _ => 0) fun u v huv => ?_⟩
       rw [dirAdj_deleteVerts, dirAdj_bidirect] at huv
       obtain ⟨⟨hu, hv, hadj⟩, huS, hvS⟩ := huv
       exact ((hS u hu v hv hadj).elim huS hvS).elim
-  · constructor
-    · rintro ⟨R, -, hcard, hacyc⟩
-      rw [Nat.le_zero, Finset.card_eq_zero] at hcard
-      subst hcard
-      refine (hacyc [0] (isDirCycle_iff.2 ⟨List.cons_ne_nil _ _, List.nodup_singleton _, ?_⟩)).elim
-      rw [Cycle.chain_singleton]
-      exact dirAdj_deleteVerts.2 ⟨⟨List.mem_singleton_self _, List.mem_singleton_self _,
-        List.mem_singleton_self _⟩, Finset.notMem_empty _, Finset.notMem_empty _⟩
-    · rintro ⟨hk', -⟩
-      exact (hk hk').elim
+  · refine ⟨fun ⟨R, _, hcard, hacyc⟩ => ?_, fun ⟨hk', _⟩ => (hk hk').elim⟩
+    obtain rfl := Finset.card_eq_zero.1 (Nat.le_zero.1 hcard)
+    exact (hacyc [0] (isDirCycle_iff.2 ⟨List.cons_ne_nil _ _, List.nodup_singleton _,
+      (Cycle.chain_singleton _ 0).2
+        (dirAdj_deleteVerts.2 ⟨⟨by simp, by simp, by simp⟩, by simp, by simp⟩)⟩)).elim
 
 /-- Karp's reduction is polynomial-time: the number of distinct declared vertices is computed in
 unary and compared with the binary target. -/
 @[fun_prop]
 theorem computableInPolyTime_toFeedbackVertexSet :
     ComputableInPolyTime toFeedbackVertexSet encVertexCoverInstance encFeedbackVertexSet := by
-  have hn : ComputableInPolyTime (fun x : VertexCoverInstance => x.graph.vertices.toFinset.card)
-      encVertexCoverInstance encUnary := by
+  have _ : ComputableInPolyTime (fun x : VertexCoverInstance => x.graph.vertices.toFinset.card)
+      encVertexCoverInstance encNat := by
     simp_rw [← Graph.length_distinctVertices]
-    exact (length_list encNat).comp (Graph.computableInPolyTime_distinctVertices.comp (by fun_prop))
-  have hb : ComputableInPolyTime (fun x : VertexCoverInstance => bidirect x.graph)
-      encVertexCoverInstance encGraph := by
-    unfold bidirect
-    fun_prop
-  have heq : toFeedbackVertexSet = fun x : VertexCoverInstance =>
-      if decide (x.k ≤ x.graph.vertices.toFinset.card) then ⟨bidirect x.graph, x.k⟩
-      else ⟨⟨[0], [(0, 0)]⟩, 0⟩ := by
-    funext x
-    simp only [toFeedbackVertexSet, decide_eq_true_eq]
-  rw [heq]
-  exact ite' (binary_le' (by fun_prop) (unary_to_binary.comp hn)) (by fun_prop) (const _)
+    polytime
+  polytime [toFeedbackVertexSet, bidirect]
 
 end VertexCover
 

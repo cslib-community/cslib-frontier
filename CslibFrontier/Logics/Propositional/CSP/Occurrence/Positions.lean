@@ -8,12 +8,19 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence
+public import Mathlib.Logic.Equiv.Fin.Rotate
 
 /-!
-# Extensionality in actual occurrence positions
+# Extensionality and cyclic argument succession in occurrence positions
 
 The two original constraint and argument indices identify an occurrence; its variable is
 read from the original scope. No variable-label equality or injectivity premise is needed.
+This module also defines the purely positional cyclic successor `argumentSuccessor` within
+each constraint's ordered scope, without pulling in incidence graphs or rotation systems.
+
+## Main definitions
+
+* `Cslib.Complexity.CSP.argumentSuccessor`: next argument in the same ordered scope.
 -/
 
 public section
@@ -30,3 +37,26 @@ theorem eq_of_positions {Rel V : Type} {F : CSP Rel V} {o p : F.Occurrence}
   exact congrArg (Sigma.mk i) (Fin.ext ha)
 
 end Cslib.Logic.PL.CSP.Occurrence
+
+namespace Cslib.Complexity.CSP
+
+open Cslib.Logic.PL
+
+variable {Rel V : Type} {F : CSP Rel V}
+
+/-- Next position in the same scope, with last-to-first wraparound. -/
+@[expose] def argumentSuccessor (o : F.Occurrence) : F.Occurrence :=
+  ⟨o.1, finRotate _ o.2⟩
+
+/-- The next argument belongs to the same constraint position. -/
+@[simp] theorem argumentSuccessor_constraint (o : F.Occurrence) :
+    (argumentSuccessor o).1 = o.1 := rfl
+
+/-- The scope's cyclic permutation makes argument succession injective. -/
+theorem argumentSuccessor_injective : Function.Injective (argumentSuccessor (F := F)) := by
+  rintro ⟨i, j⟩ ⟨k, l⟩ h
+  have hi : i = k := congrArg Sigma.fst h
+  subst k
+  exact congrArg (Sigma.mk i) ((finRotate _).injective (eq_of_heq (Sigma.mk.inj h).2))
+
+end Cslib.Complexity.CSP

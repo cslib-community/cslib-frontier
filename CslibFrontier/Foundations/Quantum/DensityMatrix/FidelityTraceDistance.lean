@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.PurificationOverlap
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PowersStormer
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 
 /-!
 # Trace distance bounds for fidelity and purification alignment
@@ -65,20 +66,8 @@ omit [DecidableEq ι] in
 private theorem re_trace_mul_conjTranspose_le (A B : Matrix ι ι ℂ) :
     (A * Bᴴ).trace.re ≤
       Real.sqrt (A * Aᴴ).trace.re * Real.sqrt (B * Bᴴ).trace.re := by
-  let a : EuclideanSpace ℂ (ι × ι) := WithLp.toLp 2 fun ij => A ij.1 ij.2
-  let b : EuclideanSpace ℂ (ι × ι) := WithLp.toLp 2 fun ij => B ij.1 ij.2
-  have ha : coefficients a = A := rfl
-  have hb : coefficients b = B := rfl
-  have hn (x : EuclideanSpace ℂ (ι × ι)) :
-      ‖x‖ = Real.sqrt ((coefficients x) * (coefficients x)ᴴ).trace.re := by
-    rw [trace_mul_comm, ← inner_eq_trace_coefficients]
-    change ‖x‖ = Real.sqrt (RCLike.re (inner ℂ x x))
-    rw [← norm_sq_eq_re_inner]
-    exact (Real.sqrt_sq (norm_nonneg _)).symm
-  have h := re_inner_le_norm (𝕜 := ℂ) b a
-  change (inner ℂ b a).re ≤ _ at h
-  rw [inner_eq_trace_coefficients, ha, hb, trace_mul_comm, hn b, hn a, ha, hb] at h
-  exact h.trans_eq (mul_comm _ _)
+  rw [← Real.sqrt_mul (Complex.nonneg_iff.mp (posSemidef_self_mul_conjTranspose A).trace_nonneg).1]
+  exact Real.le_sqrt_of_sq_le (sq_re_trace_mul_conjTranspose_le A B)
 
 private theorem re_trace_unitary_mul_conjTranspose_le (U A B : Matrix ι ι ℂ)
     (hU : U ∈ unitaryGroup ι ℂ) :
@@ -118,42 +107,35 @@ theorem traceDistance_le_sqrt_one_sub_rootFidelity_sq {ρ σ : Matrix ι ι ℂ}
   obtain ⟨U, hU, hF, _⟩ := traceNorm_eq_max_re_trace (P * Q)
   change (Uᴴ * (P * Q)).trace.re = rootFidelity ρ σ at hF
   let A := P * U
-  let B := Q
   have hA : A * Aᴴ = ρ := by
     have hUU : U * Uᴴ = 1 := (mem_unitaryGroup_iff).mp hU
     dsimp only [A]
     rw [conjTranspose_mul, hP, ← Matrix.mul_assoc, Matrix.mul_assoc P, hUU, Matrix.mul_one]
     exact CFC.sqrt_mul_sqrt_self _ hρ.posSemidef.nonneg
-  have hB : B * Bᴴ = σ := by
-    change Q * Qᴴ = σ
+  have hB : Q * Qᴴ = σ := by
     rw [hQ]
     exact CFC.sqrt_mul_sqrt_self _ hσ.posSemidef.nonneg
-  have hf : (B * Aᴴ).trace.re = rootFidelity ρ σ := by
+  have hf : (Q * Aᴴ).trace.re = rootFidelity ρ σ := by
     rw [trace_mul_comm]
-    simpa only [A, B, conjTranspose_mul, hP, Matrix.mul_assoc] using hF
-  have h'f : (A * Bᴴ).trace.re = rootFidelity ρ σ := by
-    rw [← conjTranspose_conjTranspose (A * Bᴴ), trace_conjTranspose,
+    simpa only [A, conjTranspose_mul, hP, Matrix.mul_assoc] using hF
+  have h'f : (A * Qᴴ).trace.re = rootFidelity ρ σ := by
+    rw [← conjTranspose_conjTranspose (A * Qᴴ), trace_conjTranspose,
       Complex.star_def, Complex.conj_re, conjTranspose_mul, conjTranspose_conjTranspose, hf]
-  have hsub : ((A - B) * (A - B)ᴴ).trace.re = 2 - 2 * rootFidelity ρ σ := by
-    rw [conjTranspose_sub, sub_mul, mul_sub, mul_sub, trace_sub, trace_sub, trace_sub,
-      Complex.sub_re, Complex.sub_re, Complex.sub_re, hA, hB, hf, h'f,
-      hρ.trace_eq_one, hσ.trace_eq_one, Complex.one_re]
+  have hsub : ((A - Q) * (A - Q)ᴴ).trace.re = 2 - 2 * rootFidelity ρ σ := by
+    simp only [conjTranspose_sub, sub_mul, mul_sub, trace_sub, Complex.sub_re,
+      hA, hB, hf, h'f, hρ.trace_eq_one, hσ.trace_eq_one, Complex.one_re]
     ring
-  have hadd : ((A + B) * (A + B)ᴴ).trace.re = 2 + 2 * rootFidelity ρ σ := by
-    rw [conjTranspose_add, add_mul, mul_add, mul_add, trace_add, trace_add, trace_add,
-      Complex.add_re, Complex.add_re, Complex.add_re, hA, hB, hf, h'f,
-      hρ.trace_eq_one, hσ.trace_eq_one, Complex.one_re]
+  have hadd : ((A + Q) * (A + Q)ᴴ).trace.re = 2 + 2 * rootFidelity ρ σ := by
+    simp only [conjTranspose_add, add_mul, mul_add, trace_add, Complex.add_re,
+      hA, hB, hf, h'f, hρ.trace_eq_one, hσ.trace_eq_one, Complex.one_re]
     ring
   have hnonneg : 0 ≤ 2 - 2 * rootFidelity ρ σ :=
-    hsub ▸ (Complex.nonneg_iff.mp (posSemidef_self_mul_conjTranspose (A - B)).trace_nonneg).1
-  have h := traceNorm_gram_sub_le A B
-  rw [hA, hB, hsub, hadd, ← Real.sqrt_mul hnonneg] at h
-  have hs :
-      (2 - 2 * rootFidelity ρ σ) * (2 + 2 * rootFidelity ρ σ) =
-        4 * (1 - rootFidelity ρ σ ^ 2) := by ring
-  have hsqrt : Real.sqrt 4 = 2 := by
-    rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-  rw [hs, Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 4), hsqrt] at h
+    hsub ▸ (Complex.nonneg_iff.mp (posSemidef_self_mul_conjTranspose (A - Q)).trace_nonneg).1
+  have h := traceNorm_gram_sub_le A Q
+  rw [hA, hB, hsub, hadd, ← Real.sqrt_mul hnonneg,
+    show (2 - 2 * rootFidelity ρ σ) * (2 + 2 * rootFidelity ρ σ) =
+      2 ^ 2 * (1 - rootFidelity ρ σ ^ 2) by ring,
+    Real.sqrt_mul (by norm_num), Real.sqrt_sq (by norm_num)] at h
   unfold traceDistance
   linarith
 

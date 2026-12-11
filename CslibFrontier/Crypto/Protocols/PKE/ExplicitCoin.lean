@@ -10,9 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.Scheme
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Expect
-public import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -116,8 +117,7 @@ theorem eval_encrypt_eq_toOuterMeasure (P : ExplicitCoinPKE PK SK M R CT) (pk : 
   have h : ProbComp.eval (P.encrypt pk m) =
       (ProbComp.eval P.sampleCoins).map (P.encDet pk m) := by
     simp [encrypt, PMF.map, Function.comp_def]
-  rw [h, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  rfl
+  rw [h, PMF.map_apply_eq_toOuterMeasure]
 
 /-- The randomized public-key encryption scheme `(Gen, Enc, Dec)` of `P`: key generation
 `P.keyGen`, encryption `P.encrypt` with fresh coins, and decryption `P.dec`. -/
@@ -157,6 +157,12 @@ theorem msgFailProb_le_one
   rw [msgFailProb]
   exact PMF.toOuterMeasure_toReal_le_one _ _
 
+/-- `ENNReal.ofReal` of `msgFailProb` is the outer measure of coins failing decryption. -/
+theorem ofReal_msgFailProb (P : ExplicitCoinPKE PK SK M R CT) (pk : PK) (sk : SK) (m : M) :
+    ENNReal.ofReal (P.msgFailProb pk sk m) =
+      (ProbComp.eval P.sampleCoins).toOuterMeasure {r | P.dec sk (P.encDet pk m r) ≠ some m} :=
+  ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _)
+
 /-- If `Dec(sk, Enc(pk, m; r)) = some m` holds for every supported coin `r`, the message failure
 probability at `(pk, sk, m)` is `0`. -/
 theorem msgFailProb_eq_zero_of_support
@@ -164,10 +170,8 @@ theorem msgFailProb_eq_zero_of_support
     (hdec : ∀ r ∈ (ProbComp.eval P.sampleCoins).support, P.dec sk (P.encDet pk m r) = some m) :
     P.msgFailProb pk sk m = 0 := by
   rw [msgFailProb, ENNReal.toReal_eq_zero_iff]
-  left
-  rw [_root_.PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-  intro r hr hne
-  exact hne (hdec r hr)
+  exact Or.inl
+    (PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun r hr hne => hne (hdec r hr))
 
 /-- Worst-case-over-messages decryption failure probability
 `max_{m ∈ M} Pr_{r ← sampleCoins}[Dec(sk, Enc(pk, m; r)) ≠ m]` for a fixed key pair `(pk, sk)`
@@ -189,10 +193,16 @@ theorem keyPairMaxFailProb_nonneg [Fintype M] [Nonempty M]
 
 theorem keyPairMaxFailProb_le_one [Fintype M] [Nonempty M]
     (P : ExplicitCoinPKE PK SK M R CT) (pk : PK) (sk : SK) :
-    P.keyPairMaxFailProb pk sk ≤ 1 := by
-  rw [keyPairMaxFailProb, Finset.sup'_le_iff]
-  intro m _
-  exact P.msgFailProb_le_one pk sk m
+    P.keyPairMaxFailProb pk sk ≤ 1 :=
+  Finset.sup'_le _ _ fun m _ => P.msgFailProb_le_one pk sk m
+
+/-- The expected worst-message decryption failure probability over key generation is finite. -/
+theorem keyGen_expect_maxFailProb_ne_top [Fintype M] [Nonempty M]
+    (P : ExplicitCoinPKE PK SK M R CT) :
+    P.keyGen.expect (fun keys => ENNReal.ofReal (P.keyPairMaxFailProb keys.1 keys.2)) ≠ ⊤ :=
+  ne_top_of_le_ne_top ENNReal.one_ne_top <|
+    Cslib.Probability.PMF.tsum_mul_le_of_forall_le _ fun keys =>
+      ENNReal.ofReal_le_one.mpr (P.keyPairMaxFailProb_le_one keys.1 keys.2)
 
 /-- **HHK17 `δ`-correctness** ([HofheinzHoevelmannsKiltz2017], ePrint 2017/604 (2 Nov 2021), §2.1,
 generalized from uniform coins to `sampleCoins`): the expectation over `(pk, sk) ← keyGen` of the
@@ -216,19 +226,16 @@ theorem deltaCorrect_zero_of_perfect [Fintype M] [Nonempty M]
       ∀ m, ∀ r ∈ (ProbComp.eval P.sampleCoins).support,
         P.dec sk (P.encDet pk m r) = some m) :
     P.DeltaCorrect 0 := by
-  unfold DeltaCorrect
   have hcongr : P.keyGen.expect (fun (pk, sk) => ENNReal.ofReal (P.keyPairMaxFailProb pk sk)) =
-      P.keyGen.expect (fun _ => 0) := by
-    refine ProbComp.expect_congr_on_support ?_
-    rintro ⟨pk, sk⟩ hkeys
-    rw [← ProbComp.support_eval] at hkeys
-    have hmax : P.keyPairMaxFailProb pk sk = 0 := by
-      apply le_antisymm _ (P.keyPairMaxFailProb_nonneg pk sk)
-      rw [keyPairMaxFailProb, Finset.sup'_le_iff]
-      intro m _
-      exact le_of_eq (P.msgFailProb_eq_zero_of_support pk sk m (hperf pk sk hkeys m))
-    simp [hmax]
-  rw [hcongr, ProbComp.expect_zero, ENNReal.toReal_zero]
+      P.keyGen.expect (fun _ => 0) :=
+    ProbComp.expect_congr_on_support fun ⟨pk, sk⟩ hkeys => by
+      rw [← ProbComp.support_eval] at hkeys
+      have h0 : P.keyPairMaxFailProb pk sk = 0 := le_antisymm
+        (Finset.sup'_le _ _ fun m _ =>
+          (P.msgFailProb_eq_zero_of_support pk sk m (hperf pk sk hkeys m)).le)
+        (P.keyPairMaxFailProb_nonneg pk sk)
+      simp [h0]
+  rw [DeltaCorrect, hcongr, ProbComp.expect_zero, ENNReal.toReal_zero]
 
 /-- **HHK17 `γ`-spreadness** ([HofheinzHoevelmannsKiltz2017], ePrint 2017/604 (2 Nov 2021), §2.1,
 generalized from uniform coins to `sampleCoins`): for every supported key pair

@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Encoding
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 
 /-!
 # The class P
@@ -47,6 +48,8 @@ encodings to this notion.
   are in `P`.
 * `Cslib.Complexity.compl_mem_P`, `Cslib.Complexity.P_eq_preimage_compl_P`: `P` is closed under
   complement.
+* `Cslib.Complexity.computableInPolyTime_decide_of_mem_P`: the classical membership test of a
+  problem in `P` is computable in polynomial time.
 
 ## References
 
@@ -89,6 +92,14 @@ theorem mem_P_of_decidableInTimeAndSpace {enc : α ↪ List Bool} {A : Set α} {
     (h : DecidableInTimeAndSpace A enc (fun a => t (enc a).length) s) : A ∈ P enc :=
   let ⟨f, hf, hA⟩ := decidableInTimeAndSpace_iff.mp h
   ⟨f, hf.computableInPolyTime ht, hA⟩
+
+open Classical in
+/-- The classical membership test of a problem in `P` is computable in polynomial time: it agrees
+with every decider. -/
+theorem computableInPolyTime_decide_of_mem_P {enc : α ↪ List Bool} {A : Set α} (hA : A ∈ P enc) :
+    ComputableInPolyTime (fun a => decide (a ∈ A)) enc encBool :=
+  let ⟨f, hf, h⟩ := hA
+  (funext fun a => Bool.eq_iff_iff.2 (by simp [h a]) : f = fun a => decide (a ∈ A)) ▸ hf
 
 /-- The empty problem is in `P`. -/
 theorem empty_mem_P {enc : α ↪ List Bool} : (∅ : Set α) ∈ P enc :=

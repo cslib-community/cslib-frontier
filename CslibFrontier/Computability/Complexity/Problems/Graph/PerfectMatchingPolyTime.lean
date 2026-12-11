@@ -37,7 +37,7 @@ open Cslib.Logic.PL Turing.MultiTapeTM
 
 /-- Listing the edges of `G.induced` is polynomial-time. -/
 theorem computableInPolyTime_edgeList :
-    ComputableInPolyTime edgeList encGraph (encList (encPair encNat encNat)) := by
+    ComputableInPolyTime edgeList encGraph (encList (encProd encNat encNat)) := by
   unfold edgeList encGraph
   fun_prop
 

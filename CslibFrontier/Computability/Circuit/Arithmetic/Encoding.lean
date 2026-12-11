@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic
-public import CslibFrontier.Computability.Circuit.Boolean.Encoding
+public import CslibFrontier.Computability.Circuit.Encoding.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 
@@ -71,7 +71,7 @@ abbrev encRatArithCircuit (m : ℕ) :
 rational input vectors `x : List ℚ`. -/
 abbrev encRatArithCircuitInput (m : ℕ) :
     (Σ n, Circuit (arithSignature ℚ) n m) × List ℚ ↪ List Bool :=
-  Turing.MultiTapeTM.encPair (encRatArithCircuit m)
+  Cslib.Encoding.encProd (encRatArithCircuit m)
     (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encRat)
 
 end Cslib.Circuits
