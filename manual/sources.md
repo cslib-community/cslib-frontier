@@ -3749,9 +3749,9 @@ Cited by [ResKHierarchy.lean](../CslibFrontier/Logics/Propositional/Resolution/R
 <a id="evenshiloach1981"></a>
 ## evenshiloach1981
 
-Shimon Even and Yossi Shiloach.
+Yossi Shiloach and Shimon Even.
 "An On-Line Edge-Deletion Problem."
-*Journal of the ACM* 28(1), 1–4, 1981 (bibliography key `EvenShiloach1981`). https://doi.org/10.1145/322234.322235 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+*Journal of the ACM* 28(1), 1–4, 1981 (bibliography key `EvenShiloach1981`). https://doi.org/10.1145/322234.322235 . Bibliographic metadata verified via CrossRef on 2026-12-11 UTC (confirming official author order Yossi Shiloach and Shimon Even); the ACM JACM PDF is paywalled and was not inspected locally, so no internal theorem locators are attributed here.
 Cited in [DecrementalSSSPAndMatching.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/DecrementalSSSPAndMatching.lean) for decremental bounded-distance shortest-path maintenance (`evenShiloachImpl`).
 
 <a id="fabrikantluthramanevapapadimitrioushenker03"></a>
@@ -4172,7 +4172,8 @@ Cited in [Nepomnjascii.lean](../CslibFrontier/Computability/Complexity/Classes/T
 
 Dimitris Fotakis, Rasmus Pagh, Peter Sanders, and Paul G. Spirakis.
 "Space Efficient Hash Tables with Worst Case Constant Access Time."
-*Theory of Computing Systems* 38(2), 229–248, 2005 (bibliography key `FotakisPaghSandersSpirakis2005`). https://doi.org/10.1007/s00224-004-1195-x . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+*Theory of Computing Systems* 38(2), 229–248, 2005 (bibliography key `FotakisPaghSandersSpirakis2005`). https://doi.org/10.1007/s00224-004-1195-x ; author-hosted journal PDF at https://www.rasmuspagh.net/papers/d-cuckoo-jour.pdf (20 pp., printed pp. 229–248, SHA-256 `998f6703b541a9f5a80e59b4efed12ea2fdf2a36cc2807a99886294f520ddcfd`; page 1 prints `Paul Spirakis`).
+Checked firsthand on 2026-12-11 UTC: §2 (p. 233 [PDF p. 5], bipartite `L`-perfect matching model of `d`-ary cuckoo hashing) and §3.1 proof of Lemma 1 (p. 234 [PDF p. 6], invoking Hall's theorem for bucket capacity `b = 1` only; general capacity `b > 1` is not treated here).
 Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/Dictionary/CuckooPseudoforestAndTabulation.lean) for `d`-ary cuckoo placement equivalences.
 
 <a id="foucartrauhut2013"></a>
@@ -8138,8 +8139,9 @@ Bibliographic metadata as cited in [sergeev2014orcomplement](#sergeev2014orcompl
 
 Ofer Neiman and Shay Solomon.
 "Simple Deterministic Algorithms for Fully Dynamic Maximal Matching."
-*ACM Transactions on Algorithms* 12(1), Article 7, 7:1–7:15, 2016 (bibliography key `NeimanSolomon2016`). https://doi.org/10.1145/2700206 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
-Cited in [DecrementalSSSPAndMatching.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/DecrementalSSSPAndMatching.lean) for deterministic fully dynamic `(3/2)`-approximate matching (`neimanSolomonImpl`).
+*ACM Transactions on Algorithms* 12(1), Article 7, 7:1–7:15, 2016 (bibliography key `NeimanSolomon2016`). https://doi.org/10.1145/2700206 ; preprint arXiv:1207.1277v2 (2013-02-18), https://arxiv.org/pdf/1207.1277.pdf (14 pp., printed pp. 1–13 after title page, SHA-256 `752e5e6d5602a132392b34973705fac2ef7b81f0c4034dd1fb6c6c05705327a0`).
+Checked firsthand against arXiv:1207.1277v2 on 2026-12-11 UTC: §2 (p. 3 [PDF p. 4], citing Hopcroft–Karp 1973 `[13]` for no augmenting paths of length `≤ 2k - 3` implying `(k/(k-1))`-approximate MCM, and `3/2`-approximate MCM at `k = 3`), §3 Theorem 3.2 (pp. 3–8 [PDF pp. 4–9], worst-case `O(√(n + m))` `3/2`-approximate matching using non-linear `F(v)` space), and §5 Theorem 5.1 (p. 12 [PDF p. 13], optimal `O(n + m)`-space amortized `O(√m)` maximal matching); ACM TALG pagination was not inspected locally.
+Cited in [DecrementalSSSPAndMatching.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/DecrementalSSSPAndMatching.lean) for `neimanSolomonImpl` (which combines §3's `3/2`-approximation invariant with §5's `O(n + m)`-space amortized `O(√(|E| + 1))` regime via epoch rebuilds) and `two_mul_opt_le_three_mul_card_of_no_len3_aug`.
 
 <a id="nepomnjascii1970"></a>
 ## nepomnjascii1970
@@ -8953,6 +8955,15 @@ Andy Ozment and Stuart E. Schechter.
 Bibliographic metadata comes from the Chapter 25 bibliography of [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07) (printed p. 649); the workshop paper was not directly inspected.
 Cited as background motivation by [Security/ProtocolAdoption.lean](../CslibFrontier/GameTheory/Security/ProtocolAdoption.lean), following the security-protocol deployment exposition verified in [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07), §25.2.2, p. 636.
 
+<a id="paghrodler2004"></a>
+## paghrodler2004
+
+Rasmus Pagh and Flemming Friche Rodler.
+"Cuckoo Hashing."
+*Journal of Algorithms* 51(2), 122–144, 2004 (bibliography key `PaghRodler2004`). https://doi.org/10.1016/j.jalgor.2003.12.002 ; author journal preprint (8 December 2003) at https://rasmuspagh.net/papers/cuckoo-jour.pdf (27 pp., SHA-256 `0cf134009c3e5f75eba72330b405a88cca33ed56c8cce06c41b3e0d5abbe3cd9`) and BRICS Report RS-01-32 at https://www.brics.dk/RS/01/32/BRICS-RS-01-32.pdf (24 pp., SHA-256 `f656688fcb787daf3ecf2410a4b544426975f17eb637e00a918fd36ce26929bc`).
+Checked firsthand against the 2003 journal preprint on 2026-12-11 UTC: §2 (pp. 3–4, two-table cuckoo placement model and Figure 1) and §2.3 (pp. 6–8, Lemma 1 and closed-loop failure of `l - i + 1` keys hashing to `l - i` cells on p. 7); published *Journal of Algorithms* pagination was not inspected locally.
+Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/Dictionary/CuckooPseudoforestAndTabulation.lean) for the two-table cuckoo placement model (`twoTableCuckoo_iff_card_le_add`).
+
 <a id="paillier99"></a>
 ## paillier99
 
@@ -9053,16 +9064,18 @@ Cited in [MatrixMult/LowerBound.lean](../CslibFrontier/Computability/Circuit/Mon
 
 Mihai Pătraşcu and Mikkel Thorup.
 "On the `k`-Independence Required by Linear Probing and Minwise Independence."
-*Automata, Languages and Programming (ICALP 2010)*, Lecture Notes in Computer Science 6198, 715–726, Springer, 2010 (bibliography key `PatrascuThorup2010`). https://doi.org/10.1007/978-3-642-14165-2_60 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
-Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/Dictionary/CuckooPseudoforestAndTabulation.lean) for `Ω(log m)` linear-probing failure under exact `3`-wise independence (`affineBitHash_linearProbing_omega_log`).
+*Automata, Languages and Programming (ICALP 2010)*, Lecture Notes in Computer Science 6198, 715–726, Springer, 2010 (bibliography key `PatrascuThorup2010`). https://doi.org/10.1007/978-3-642-14165-2_60 ; full version arXiv:1302.5127v3 (2014-12-24), https://arxiv.org/pdf/1302.5127.pdf (29 pp., SHA-256 `243080d4378d2cebca3dd215256b72397227bfe50fa8df83ce45f7883e2268e7`).
+Checked firsthand against arXiv:1302.5127v3 on 2026-12-11 UTC: §1.1 Table 1 (p. 3, `Θ(lg n)` query time and `Θ(n lg n)` construction time for 3-independent linear probing), §2.2 Theorem 5 (pp. 9–12, binary-tree 3-independent scheme with `Ω(n log n)` construction time for any `n` keys), and §2.3 Theorem 8 (pp. 12–16, binary-tree 4-independent scheme with `Ω(log n)` query time for any `n` keys and distinct query key); ICALP 2010 LNCS pagination was not inspected locally.
+Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/Dictionary/CuckooPseudoforestAndTabulation.lean) for `affineBitHash_linearProbing_omega_log`, which proves the 3-independent `Ω(lg n)` query-time entry of Table 1 via an alternate explicit Boolean affine family on a fixed `3/4`-load key set rather than formalizing Theorems 5 or 8.
 
 <a id="patrascuthorup2012"></a>
 ## patrascuthorup2012
 
 Mihai Pătraşcu and Mikkel Thorup.
 "The Power of Simple Tabulation Hashing."
-*Journal of the ACM* 59(3), Article 14, 14:1–14:50, 2012 (bibliography key `PatrascuThorup2012`). https://doi.org/10.1145/2220357.2220361 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
-Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/Dictionary/CuckooPseudoforestAndTabulation.lean) for exact `3`-wise independence and the `4`-tuple XOR-rectangle dichotomy of simple tabulation (`isExactKWiseSimpleTab_of_le_three`, `simpleTab_fourTuple_dichotomy`).
+*Journal of the ACM* 59(3), Article 14, 14:1–14:50, 2012 (bibliography key `PatrascuThorup2012`). https://doi.org/10.1145/2220357.2220361 ; preprint arXiv:1011.5200v2 (2011-05-07), https://arxiv.org/pdf/1011.5200.pdf (48 pp., SHA-256 `22cdc81d93679b1e873bdec963f79d9103f2662e8327da3b93bafe0ab5289cbb`).
+Checked firsthand against arXiv:1011.5200v2 on 2026-12-11 UTC: §1 Introduction (pp. 1–2, defining simple tabulation, noting 3-independence via Wegman–Carter `[WC81]` and non-4-independence) and §6.1 *Fourth Moment of a Fixed Bin* (pp. 33–34, prose between Claim 25 and Claim 26 characterizing 4-tuples with a unique position-character vs even-multiplicity column types 1–4); JACM pagination was not inspected locally.
+Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/Dictionary/CuckooPseudoforestAndTabulation.lean) for exact `3`-wise independence over arbitrary finite `AddCommGroup`s (`isExactKWiseSimpleTab_of_le_three`), the `4`-tuple XOR-rectangle dichotomy (`simpleTab_fourTuple_dichotomy`), and the exact `4`-wise classification (`isExactFourWiseSimpleTab_iff`).
 
 <a id="paturi1992"></a>
 ## paturi1992
@@ -10076,8 +10089,9 @@ Cited by [ResKLowerBound.lean](../CslibFrontier/Logics/Propositional/Resolution/
 
 Raimund Seidel.
 "Understanding the Inverse Ackermann Function."
-*Proceedings of the 22nd European Workshop on Computational Geometry (EWCG 2006)*, 2006 (bibliography key `Seidel2006`). http://cgi.di.uoa.gr/~ewcg06/invited/Seidel.pdf . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
-Cited in [InverseAckermannLowerBound.lean](../CslibFrontier/DataStructure/DisjointSet/InverseAckermannLowerBound.lean) as background on top-down inverse-Ackermann lower-bound analysis.
+*Proceedings of the 22nd European Workshop on Computational Geometry (EWCG 2006)*, 2006 (bibliography key `Seidel2006`). https://cgi.di.uoa.gr/~ewcg06/invited/Seidel.pdf (183 slides, SHA-256 `14d93e998f6d8fb747d6aa2fe99c92af37628e26a7df39714dbc7704367dcc75`).
+Checked firsthand on 2026-12-11 UTC: invited upper-bound slides covering semigroup range-sum upper bounds (slides 1–88) and Seidel–Sharir top-down union-find upper bounds with path compression and path compaction (slides 89–183; two-parameter `α(m, n)` and `Corollary: f(m, n, r) ≤ (α(m, n) + 2)m + 2n` on slide 170; contains no lower bound).
+Cited in [InverseAckermannLowerBound.lean](../CslibFrontier/DataStructure/DisjointSet/InverseAckermannLowerBound.lean) solely as upper-bound context complementing the lower bound.
 
 <a id="seiferasfischermeyer1978"></a>
 ## seiferasfischermeyer1978
@@ -10784,11 +10798,13 @@ Robert Endre Tarjan.
 
 Robert Endre Tarjan.
 *Reference Machines Require Non-Linear Time to Maintain Disjoint Sets*.
-Stanford CS-TR-77-603, March 1977.
-[Report PDF](https://ftpmirror.your.org/pub/misc/bitsavers/pdf/stanford/Stanford_CS_TR_Collection_2025-12-12/PDF/1977/CS-TR-77-603.pdf).
+Stanford CS-TR-77-603, March 1977 (bibliography key `Tarjan1977`).
+[Report PDF](https://ftpmirror.your.org/pub/misc/bitsavers/pdf/stanford/Stanford_CS_TR_Collection_2025-12-12/PDF/1977/CS-TR-77-603.pdf) (48 pp., printed p. `P` = PDF p. `P + 2`, SHA-256 `472af3b45c910aa0ba7eef75ffb83eca610de9eeb7fb5b917596199c980755a7`).
 Section 2, pp. 4–7, checked on 2026-11-14: explicit-reference memory, instruction/record costs, undefined-value traps (p. 6), and equality-only symbols.
 This check corrects the earlier manual claim that behavior on undefined data was unspecified.
-The local model uses total semantics and does not prove source equivalence or the lower bound.
+The pointer-machine model uses total semantics and does not prove source equivalence or the lower bound.
+Sections 4–5 checked firsthand on 2026-12-11 UTC: §4 Theorem 4.1 (p. 18 [PDF p. 20], `O(m · α(m, n))` upper bound), §5 Lemma 5.1 (pp. 25–26 [PDF pp. 27–28], `B(i, j) + 1 ≤ A(i, 2j)`), Theorem 5.3 (pp. 26–30 [PDF pp. 28–32], `km` link lower bound), Corollary 5.1 (pp. 30–31 [PDF pp. 32–33], `(k - 1)m` link lower bound), and Theorem 5.4 (pp. 31–32 [PDF pp. 33–34], `c · m · α(m, n)` reference-machine lower bound with `c = 1 / 148`).
+Cited in [InverseAckermannLowerBound.lean](../CslibFrontier/DataStructure/DisjointSet/InverseAckermannLowerBound.lean) for the two-parameter lower bound and pincer in the narrower memoryless-on-forest-state `AdversaryPolicy` model on sparse sizes `N = 2 ^ hardRank k d`.
 
 <a id="tarjan79"></a>
 ## tarjan79
