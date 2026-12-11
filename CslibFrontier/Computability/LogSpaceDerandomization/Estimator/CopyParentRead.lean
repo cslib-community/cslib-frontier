@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.StreamArithmetic.NumProc
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcSystemEval
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FoldRight
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcAnswer
 import Mathlib.Tactic.DeriveFintype
@@ -195,50 +196,45 @@ variable {α Par Q B R S : Type} [Finite R]
   {ea : α ↪ List Bool} {ep : Par ↪ List Bool} {eq : Q ↪ List Bool}
   {eb : B ↪ List Bool} {es : S ↪ List Bool}
 
-private def ordinaryRequest : Q ⊕ Unit → Option Q :=
-  Sum.elim some (fun _ => none)
+private def hostTrace (P : ProcSystem ea ep eq eb es)
+    {Z : Type} (x : Q × List (Q × Z)) : Q × List P.Frame :=
+  (x.1, x.2.map fun f => (f.1, none))
 
-private def hostTrace (P : ProcSystem ea ep eq eb es) (idle : Q)
-    {Z : Type} (x : (Q ⊕ Unit) × List ((Q ⊕ Unit) × Z)) : Q × List P.Frame :=
-  ((ordinaryRequest x.1).getD idle,
-    x.2.filterMap fun f => (ordinaryRequest f.1).map (fun q => (q, none)))
-
-private theorem hostTrace_space (P : ProcSystem ea ep eq eb es) (idle : Q)
+private theorem hostTrace_space (P : ProcSystem ea ep eq eb es)
     {Z : Type} {ez : Z ↪ List Bool} :
     let _ := P.finite
-    let enc := ProcSystem.encRequestStack (encSum eq encUnit) ez
-    ComputableInSpace (hostTrace P idle) enc (ProcSystem.encRequestStack eq (encOption P.encZ))
+    let enc := ProcSystem.encRequestStack eq ez
+    ComputableInSpace (hostTrace P) enc (ProcSystem.encRequestStack eq (encOption P.encZ))
       fun x => (enc x).length := by
   let _ := P.finite
-  exact ProcSystem.projectRequests_space ordinaryRequest idle (none : Option (Σ k, (P.proc k).Z))
-    (sumElim (budget_optionSome (budget_id (.refl _))) (budget_const none))
+  exact budget_prod (fst eq _) (budget_listMap
+    (budget_prod (fst eq ez) (budget_const (encB := encOption P.encZ) none)) (snd eq _))
 
-variable (P : ProcSystem ea ep eq eb es) (idle : Q)
+variable (P : ProcSystem ea ep eq eb es) (entry : Q → Bool)
+  (entrySpace : ComputableInSpace entry eq encBool fun x => (eq x).length)
   (fallback : R) (route : Request → Q) (decode : B → Answer R)
   (decodeSpace : ComputableInSpace decode eb (encFinite (Answer R)) fun x => (eb x).length)
   (encode : R → B)
   (encodeSpace : ComputableInSpace encode (encFinite R) eb fun x => (encFinite R x).length)
 
-/-- Install a copy parent entry on a request-replaying host. The three copy actions
-go to ordinary host requests and execute on this same stack. Host parameter and
-leaf reconstruction see the original request history with procedure states erased. -/
+/-- Route a reserved host request to the copy parent controller. Host procedures
+can issue that request directly. The entry and its three actions remain on the
+same stack and the original request history is replayed with local states erased. -/
 noncomputable def withHostStack :
-    ProcSystem ea ep (encSum eq encUnit) eb es := by
+    ProcSystem ea ep eq eb es := by
   let _ := P.finite
-  let enc := encSum eq encUnit
-  let controller : P.κ ⊕ Unit → RawProc ep enc eb eb :=
-    Sum.elim (fun k => (P.proc k).mapAsk (fun x => .inl x.2)
-      (budget_sumInl (encC := encUnit) (snd ep eq)))
-      (fun _ => (hostProc fallback (Sum.inl ∘ route) decode decodeSpace encode encodeSpace).raw)
+  let controller : P.κ ⊕ Unit → RawProc ep eq eb eb :=
+    Sum.elim P.proc
+      (fun _ => (hostProc fallback route decode decodeSpace encode encodeSpace).raw)
   let frameEncoding := encOption (encSigma (encFinite (P.κ ⊕ Unit)) fun k => (controller k).enc)
-  let traceEncoding := ProcSystem.encRequestStack enc frameEncoding
+  let traceEncoding := ProcSystem.encRequestStack eq frameEncoding
   refine {
     κ := P.κ ⊕ Unit
     finite := inferInstance
-    kind := Sum.elim (fun q => (P.kind q).map Sum.inl) (fun _ => some (.inr ()))
+    kind := fun q => if entry q then some (.inr ()) else (P.kind q).map Sum.inl
     proc := controller
-    par := fun (trace, a) => P.par (hostTrace P idle trace, a)
-    leaf := fun ((trace, s), a) => P.leaf ((hostTrace P idle trace, s), a)
+    par := fun (trace, a) => P.par (hostTrace P trace, a)
+    leaf := fun ((trace, s), a) => P.leaf ((hostTrace P trace, s), a)
     kind_space := ?_
     leaf_space := ?_
     par_space := ?_ }
@@ -247,30 +243,29 @@ noncomputable def withHostStack :
         (encOption (encFinite P.κ)) target fun k => (encOption (encFinite P.κ) k).length :=
       budget_finite (fun k : Option P.κ => k.map Sum.inl) (budget_id (.refl _))
     let copyKind : Option (P.κ ⊕ Unit) := some (.inr ())
-    exact sumElim (budget_comp_linear tag P.kind_space) (budget_const copyKind)
+    exact budget_ite entrySpace (budget_const copyKind) (budget_comp_linear tag P.kind_space)
   · let regs := encPair traceEncoding es
     let V (x : _ × α) := (regs x.1).length + (ea x.2).length.log2
     have cover : CoversContext regs ea V := .refl _
     have input : (fun x : _ × α => (ea x.2).length.log2) ≼ V :=
       .of_le fun _ => Nat.le_add_left _ _
     have live := budget_registers cover
-    have args := budget_prod (budget_comp_linear (hostTrace_space P idle) live.fst') live.snd'
+    have args := budget_prod (budget_comp_linear (hostTrace_space P) live.fst') live.snd'
     exact budget_let (S := fun a => (ea a).length.log2) args P.leaf_space cover input
   · let V (x : _ × α) := (traceEncoding x.1).length + (ea x.2).length.log2
     have cover : CoversContext traceEncoding ea V := .refl _
     have input : (fun x : _ × α => (ea x.2).length.log2) ≼ V :=
       .of_le fun _ => Nat.le_add_left _ _
-    have trace := budget_comp_linear (hostTrace_space P idle) (budget_registers cover)
+    have trace := budget_comp_linear (hostTrace_space P) (budget_registers cover)
     exact budget_let (S := fun a => (ea a).length.log2) trace P.par_space cover input
 
-/-- The added entry dispatches to the copy parent controller. -/
-theorem withHostStack_entry :
-    let sys := withHostStack P idle fallback route decode decodeSpace encode encodeSpace
-    ∃ k : sys.κ, sys.kind (.inr ()) = some k ∧
-      sys.proc k =
-        (hostProc (ep := ep) (eq := encSum eq encUnit) fallback (Sum.inl ∘ route)
-          decode decodeSpace encode encodeSpace).raw :=
-  ⟨.inr (), rfl, rfl⟩
+/-- A recognized request dispatches to the copy parent controller. -/
+theorem withHostStack_entry (q : Q) (h : entry q = true) :
+    let sys := withHostStack P entry entrySpace fallback route decode decodeSpace encode encodeSpace
+    ∃ k : sys.κ, sys.kind q = some k ∧
+      sys.proc k = (hostProc (ep := ep) (eq := eq) fallback route
+        decode decodeSpace encode encodeSpace).raw := by
+  exact ⟨.inr (), ite_eq_left h, rfl⟩
 
 end Install
 

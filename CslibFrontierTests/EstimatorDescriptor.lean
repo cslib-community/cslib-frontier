@@ -480,11 +480,13 @@ example :
     let runs (D : Desc 3) := (sys D).body (((((q, none), none), [caller D]), 5), ())
     let outgoing (D : Desc 3) : Option (Unit ⊕ ℕ × ℕ) :=
       (runs D).1.elim (fun x => match x.2.1 with
-        | .inr (.inl ()) => some (.inl ())
+        | .inr (.inl false) => some (.inl ())
+        | .inr (.inl true) => none
         | .inr (.inr address) => some (.inr (address.descriptor, address.ordinal))
         | .inl _ => none) (fun _ => none)
-    let fallback := (sys { D with kind := .product }).body
-      (((((.inr (.inl ()), none), none), [(q, none), caller { D with kind := .product }]), 5), ())
+    let product := { D with kind := .product }
+    let fallback := (sys product).body
+      (((((.inr (.inl false), none), none), [(q, none), caller product]), 5), ())
     let coefficient : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
       .inl (.inl (.inr (.inr (operandRoute 9 false 7))))
     let ordinary := (sys D).body (((((coefficient, none), none), []), 5), ())
@@ -3433,29 +3435,37 @@ example :
   decide
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace in
--- The added root suspends on the ordinary host's entry request. An accepted
--- entry updates the live cursor before the copy controller resumes.
+-- An ordinary host controller can call a copy entry. The entry suspends
+-- on its host action without changing the live cursor.
 example :
-    let host : ProcSystem encUnit encUnit (encFinite CopyParentRead.Request)
-        (encFinite (CopyParentRead.Answer Bool)) encNat :=
-      { κ := Empty
+    let request := encSum encBool (encFinite CopyParentRead.Request)
+    let reply := encFinite (CopyParentRead.Answer Bool)
+    let startKind : (Bool ⊕ CopyParentRead.Request) → Option Unit :=
+      Sum.elim (fun b => if b then none else some ()) (fun _ => none)
+    let host : ProcSystem encUnit encUnit request reply encNat :=
+      { κ := Unit
         finite := inferInstance
-        kind _ := none
-        proc k := k.elim
+        kind := startKind
+        proc _ := (Proc.ask (fun _ => .inl true) Prod.snd
+          (budget_const _) (snd encUnit reply)).raw
         par _ := ()
         leaf x := (.inl true, x.1.2 + 1)
-        kind_space := budget_const none
+        kind_space := budget_finite startKind (budget_id (.refl _))
         par_space := budget_const ()
         leaf_space := budget_prod (budget_const _) (budget_natAdd
           (budget_registers (.refl _ : CoversContext _ _ _)).snd' (budget_const 1)) }
-    let sys := CopyParentRead.withHostStack host .enter false id id
+    let isEntry : (Bool ⊕ CopyParentRead.Request) → Bool := Sum.elim id fun _ => false
+    let sys := CopyParentRead.withHostStack host isEntry
+      (budget_finite isEntry (budget_id (.refl _))) false Sum.inr id
       (budget_id (.refl _)) Sum.inr
       (budget_finite Sum.inr (budget_id (.refl _)))
-    let start := sys.body (((((.inr (), none), none), []), 5), ())
-    let outgoing := start.1.elim (fun next => some next.2.1) (fun _ => none)
-    let moved := sys.body (((((.inl .enter, none), none), [(.inr (), none)]), 5), ())
-    outgoing = some (.inl .enter) ∧ start.2 = 5 ∧ moved.2 = 6 := by
-  exact ⟨rfl, rfl, rfl⟩
+    let hostStep := sys.body (((((.inl false, none), none), []), 5), ())
+    let copyStep := sys.body (((((.inl true, none), none), [(.inl false, none)]), 5), ())
+    let moved := sys.body (((((.inr .enter, none), none), [(.inl true, none)]), 5), ())
+    hostStep.1.elim (fun next => some next.2.1) (fun _ => none) = some (.inl true) ∧
+      copyStep.1.elim (fun next => some next.2.1) (fun _ => none) = some (.inr .enter) ∧
+      copyStep.2 = 5 ∧ moved.2 = 6 := by
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack in
 -- A numbered copy read recovers its symbol and digit through the waiting contribution.
@@ -3479,3 +3489,39 @@ example :
       move (request true owner) true 3 = (false, 3) ∧
       move (request true none) true 1 = (false, 1) := by
   decide +kernel
+
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+  ForwardTerminal ForwardTerminal.ContributionStack in
+-- A selected numbered copy uses the same dispatcher as ordinary value operands.
+-- The reserved entry starts the parent controller on that stack.
+example :
+    let number := copyActionDescriptor.toNat 2 2
+    let context : Context 3 := ⟨11, copyActionParams.roof,
+      some ⟨copyActionTask, env, ⟨3, 0, number⟩⟩⟩
+    let pos : Invocation 3 3 := ⟨context, .row .enter, none, .test, [], 3⟩
+    let value : Parameters 3 3 := ⟨pos, operandRoute 9 true 7, some ⟨0, number, 9⟩, none⟩
+    let expr : NumExpr RowOutputInput := .leaf .first
+    let layout := RowOutputStack.ValueOperand.rowLayout expr 3
+    let base := operandTestBase expr value
+    let host := RowOutputStack.ValueOperand.dispatchSystem base layout copyActionParams 3 0 2 32
+      id (budget_id (.refl _)) true
+    let entry : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
+      .inr (.inl true)
+    let ordinary : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
+      .inl (.inl (.inr (.inr (operandRoute 9 true 7))))
+    let action : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
+      .inl (.inl (.inr (.inr (operandRoute 9 false 7))))
+    let result (d : Dig) : OrdinalStack.Reply 3 := .inr (.inr (.inr d))
+    let sys := CopyParentRead.withHostStack host RowOutputStack.ValueOperand.isCopyEntry
+      (RowOutputStack.ValueOperand.isCopyEntry_space (RowOutputStack.encRequest expr 3))
+      zeroDig (fun _ => action) (fun _ => .inl true) (budget_const _) result
+      (budget_finite result (budget_id (.refl _)))
+    let picked := sys.body (((((ordinary, none), none), []), 5), ())
+    let opened := sys.body (((((entry, none), none), [(ordinary, none)]), 5), ())
+    let owner := RowOutputStack.ValueOperand.copyOwner base layout copyActionParams 3 0 2 32
+      id (budget_id (.refl _))
+    picked.1.elim (fun next => some next.2.1) (fun _ => none) = some entry ∧
+      opened.1.elim (fun next => some next.2.1) (fun _ => none) = some action ∧
+      owner [(entry, none), (ordinary, none)] = some (.inl (.inr (.inr
+        (operandRoute 9 true 7))), []) ∧ owner [(ordinary, none)] = none := by
+  exact ⟨rfl, rfl, rfl, rfl⟩

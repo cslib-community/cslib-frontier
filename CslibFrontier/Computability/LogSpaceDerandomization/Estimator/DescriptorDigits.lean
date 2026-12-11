@@ -300,7 +300,9 @@ stack as the host's three copy actions, restoring the source registers. -/
 theorem Desc.copyPortEntry_calls
     {α Par Q B S : Type} {ea : α ↪ List Bool} {ep : Par ↪ List Bool}
     {eq : Q ↪ List Bool} {eb : B ↪ List Bool} {es : ℕ × S ↪ List Bool}
-    (host : ProcSystem ea ep eq eb es) (idle : Q) (route : CopyParentRead.Request → Q)
+    (host : ProcSystem ea ep eq eb es) (entry : Q → Bool)
+    (entrySpace : ComputableInSpace entry eq encBool fun q => (eq q).length)
+    (q : Q) (selected : entry q = true) (route : CopyParentRead.Request → Q)
     (decode : B → CopyParentRead.Answer Dig)
     (decodeSpace : ComputableInSpace decode eb (encFinite (CopyParentRead.Answer Dig))
       fun b => (eb b).length)
@@ -312,44 +314,44 @@ theorem Desc.copyPortEntry_calls
     (digit : DescriptorRead concreteParams.m) (t : ℕ) (s : S)
     (read : RowCallData concreteParams.m → (ℕ × S) → Dig × (ℕ × S)) :
     let first := D.firstRowCall p τ concreteParams.k N M d P σ
-    let sys := CopyParentRead.withHostStack host idle zeroDig route
+    let sys := CopyParentRead.withHostStack host entry entrySpace zeroDig route
       decode decodeSpace encode encodeSpace
     (∀ row parent, first = some row → row.clock + d ≤ M →
       copyEnter concreteParams.m i x = (true, parent) →
       read row (parent, s) = (copyWeightedDigits (decide (i = 0)) concreteParams.k
         (digit.row row parent) (fun l => digit.vector (row.sourceDetectorCall l) parent) t,
         parent, s)) →
-    ∃ (kind : sys.κ) (C : ℕ), sys.kind (.inr ()) = some kind ∧
+    ∃ (kind : sys.κ) (C : ℕ), sys.kind q = some kind ∧
       ∀ (waiting : List sys.Frame) (W budget remaining : ℕ) (Inv : ℕ × S → Prop)
-        (AnswerOk : B → Prop) (oracle : Q ⊕ Unit → (ℕ × S) → B × (ℕ × S)),
-        let args := sys.par ((.inr (), waiting), a)
-        (∀ action state, (oracle (.inl (route action)) state).map decode id =
+        (AnswerOk : B → Prop) (oracle : Q → (ℕ × S) → B × (ℕ × S)),
+        let args := sys.par ((q, waiting), a)
+        (∀ action state, (oracle (route action) state).map decode id =
           copyPortParentOracle P i first read action state) →
         C ≤ W → C + remaining ≤ budget →
         (∀ state, Inv state → (es state).length ≤ W) → Inv (x, s) →
         AnswerOk (encode (D.portDigits F a c p τ N M d P σ x digit t)) →
         (∀ (z : (sys.proc kind).Z) action state,
-          (sys.proc kind).Saves args z (.inl (route action)) → Inv state →
-          let frame : sys.Frame := (.inr (), some ⟨kind, z⟩)
-          Inv (oracle (.inl (route action)) state).2 ∧
+          (sys.proc kind).Saves args z (route action) → Inv state →
+          let frame : sys.Frame := (q, some ⟨kind, z⟩)
+          Inv (oracle (route action) state).2 ∧
             Calls sys.body sys.encFrame es a W (frame :: waiting)
-              (((.inl (route action), none), none), state) remaining
-              (oracle (.inl (route action)) state) AnswerOk) →
-        Calls sys.body sys.encFrame es a W waiting (((.inr (), none), none), (x, s)) budget
+              (((route action, none), none), state) remaining
+              (oracle (route action) state) AnswerOk) →
+        Calls sys.body sys.encFrame es a W waiting (((q, none), none), (x, s)) budget
           (encode (D.portDigits F a c p τ N M d P σ x digit t), x, s) AnswerOk := by
   intro first sys readEq
-  obtain ⟨kind, hkind, hproc⟩ := CopyParentRead.withHostStack_entry host idle zeroDig route
-    decode decodeSpace encode encodeSpace
-  obtain ⟨overhead, calls⟩ := D.copyPortParentRead_calls sys (Sum.inl ∘ route)
+  obtain ⟨kind, hkind, hproc⟩ := CopyParentRead.withHostStack_entry host entry entrySpace
+    zeroDig route decode decodeSpace encode encodeSpace q selected
+  obtain ⟨overhead, calls⟩ := D.copyPortParentRead_calls sys route
     decode decodeSpace encode encodeSpace F a c p τ N M d P σ hk x hx digit t s read readEq
   let _ := sys.finite
-  let charge := 2 * (encSum eq encUnit (.inr ())).length +
+  let charge := 2 * (eq q).length +
     2 * (encFinite sys.κ kind).length + overhead + 4
-  let C := (sys.encFrame (.inr (), none)).length + charge
+  let C := (sys.encFrame (q, none)).length + charge
   refine ⟨kind, C, hkind, ?_⟩
   intro waiting W budget remaining Inv AnswerOk oracle args agrees space pay stateSize live
     answer child
-  refine calls (.inr ()) kind waiting W budget remaining Inv AnswerOk oracle
+  refine calls q kind waiting W budget remaining Inv AnswerOk oracle
     hkind hproc agrees ?_ ?_ ?_ stateSize live answer child
   · exact (Nat.le_add_right ..).trans space
   · exact (Nat.le_add_left ..).trans space
