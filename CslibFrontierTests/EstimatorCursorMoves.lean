@@ -79,7 +79,8 @@ The earlier-row reader would move the cursor. -/
 example (memory : VertexMemory) :
     let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
     let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨2, 1, 0⟩⟩
-    let inv : Invocation 3 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
+    let inv : Invocation 3 1 :=
+      ⟨⟨3, 5, some row⟩, .row .enter, none, .test, [], row.query.budget⟩
     let input : Parameters 3 1 := ⟨inv, operandRoute 9 false 7, some ⟨1, 0, 9⟩, none⟩
     let malformed : Parameters 3 1 := {input with current := .inl (.inr (some ⟨0, false, 10⟩))}
     let value : (Parameters 3 1 × ℕ × VertexMemory) × Unit → Dig × ℕ × VertexMemory :=
@@ -98,7 +99,8 @@ example {α : Type} {enc : α ↪ List Bool} (F : PairedTimeLayerFamily enc) (a 
     (memory : VertexMemory) :
     let task : RowTaskData 0 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
     let row : ForwardTerminal.Row 0 := ⟨task, default, ⟨2, 1, 0⟩⟩
-    let inv : Invocation 0 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
+    let inv : Invocation 0 1 :=
+      ⟨⟨3, 5, some row⟩, .row .enter, none, .test, [], row.query.budget⟩
     let input (number : ℕ) : Parameters 0 1 :=
       ⟨inv, operandRoute 0 true 1, some ⟨0, number, 0⟩, none⟩
     let value : (Parameters 0 1 × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory :=
@@ -312,7 +314,8 @@ open ForwardTerminal ForwardTerminal.ContributionStack
 example :
     let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
     let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨2, 1, 7⟩⟩
-    let inv : Invocation 3 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
+    let inv : Invocation 3 1 :=
+      ⟨⟨3, 5, some row⟩, .row .enter, none, .test, [], row.query.budget⟩
     let arg (ordinal : Option ℕ) (signal : Fin 2) : Parameters 3 1 :=
       ⟨inv, .inr (.inr (.inr (.inl ordinal), ⟨signal, 4⟩)), none, none⟩
     let oracle (_ : Route 1) (state : ℕ) : ForwardTerminal.Reply 1 × ℕ :=
@@ -482,7 +485,8 @@ open ForwardTerminal ForwardTerminal.ContributionStack
 example :
     let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
     let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨2, 1, 7⟩⟩
-    let inv : Invocation 3 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
+    let inv : Invocation 3 1 :=
+      ⟨⟨3, 5, some row⟩, .row .enter, none, .test, [], row.query.budget⟩
     let route := operandExpressionRoute (K := 1) .input 1 4 5
     let replayed := replayRowPlace route (.inl (.inr none), none)
     let arg : Parameters 3 1 :=
@@ -571,7 +575,8 @@ open ForwardTerminal ForwardTerminal.ContributionStack Cslib.StreamArithmetic Tu
 example :
     let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
     let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨8, 2, 7⟩⟩
-    let inv : Invocation 3 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
+    let inv : Invocation 3 1 :=
+      ⟨⟨3, 5, some row⟩, .row .enter, none, .test, [], row.query.budget⟩
     let arg : Parameters 3 1 :=
       ⟨inv, .inr (.inr (.inr (.inr ⟨.rankOperand false true, 7⟩), ⟨1, 0⟩)), none,
         some ⟨4, true⟩⟩
@@ -627,7 +632,8 @@ example :
     let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
     let arg (group place : ℕ) : Parameters 3 1 :=
       let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨8, group, 7⟩⟩
-      let inv : Invocation 3 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
+      let inv : Invocation 3 1 :=
+        ⟨⟨3, 5, some row⟩, .row .enter, none, .test, [], row.query.budget⟩
       ⟨inv, .inr (.inr (.inl (.thresholdInput false), ⟨1, place⟩)), none, none⟩
     let oracle (q : Route 1) (state : ℕ) : ForwardTerminal.Reply 1 × ℕ :=
       match q with
@@ -646,7 +652,8 @@ open ForwardTerminal ForwardTerminal.ContributionStack Cslib.StreamArithmetic in
 example (memory : Cslib.Catalytic.VertexMemory) :
     let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
     let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨8, 2, 7⟩⟩
-    let inv : Invocation 3 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
+    let inv : Invocation 3 1 :=
+      ⟨⟨3, 5, some row⟩, .row .enter, none, .test, [], row.query.budget⟩
     let place := 3 + 10 * row.query.slack + retentionInputExp 2 row.query.slack
     let owner : Route 1 :=
       .inr (.inr (.inl (.expression (RowExprProgram.root (.threshold false))), ⟨0, place + 2⟩))

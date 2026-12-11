@@ -381,7 +381,7 @@ example :
     let root : Context 3 := ⟨5, p.roof, some ⟨τ, env, ⟨3, 0, 0⟩⟩⟩
     let D : Desc 3 := { descriptor 3 0 0 with kind := .direct, left := 1 }
     let input (D : Desc 3) (isValue : Bool) : Parameters 3 3 :=
-      ⟨⟨root, .row .enter, none, .test, []⟩, operandRoute 42 isValue 40,
+      ⟨⟨root, .row .enter, none, .test, [], 3⟩, operandRoute 42 isValue 40,
         some ⟨0, D.toNat 2 2, 42⟩, none⟩
     let read (D : Desc 3) (isValue : Bool) := (input D isValue).singlePortOperand p 3 0 2 32
     let picked : SinglePortOperand := ⟨D.toNat 2 2, 1, 40⟩
@@ -466,7 +466,7 @@ example :
     let D : Desc 3 := { descriptor 3 0 0 with kind := .direct, left := 1 }
     let expr : NumExpr RowOutputInput := .leaf .first
     let q := RowOutputStack.ValueOperand.operandCall expr 3 9 7
-    let base (D : Desc 3) := operandTestBase expr ⟨⟨root, .row .enter, none, .test, []⟩,
+    let base (D : Desc 3) := operandTestBase expr ⟨⟨root, .row .enter, none, .test, [], 3⟩,
       operandRoute 9 true 7, some ⟨0, D.toNat 2 2, 9⟩, none⟩
     let row := RowOutputStack.ValueOperand.rowLayout expr 3
     let arithmetic : ComputableInSpace id (encParameters 3 3) (encParameters 3 3)
@@ -681,6 +681,7 @@ example :
     let j := invoke comparisonStack
     ForwardTerminal.kind 3 q = some .enterVisit ∧
       (step c q).query.map KeptVisitInput.budget = some 1 ∧
+      i.context.rowBudget = 1 ∧ i.precisionCeiling 10 = 40 ∧
       i.resolveEndpoint c copyActionParams 3 2 1 = some 7 ∧
       i.resolveEndpoint c copyActionParams 3 2 2 = none ∧
       j.resolveEndpoint c copyActionParams 3 2 1 = some 1 ∧
@@ -967,8 +968,9 @@ example :
       (invoke (exactRoute, [(right, none), (main, none)])).action = .phase (1, 0) ∧
       (invoke (exactRoute, [(mid, none), (right, none), (main, none)])).action = .test ∧
       (invoke (exactRoute, [(right, none), (main, none)])).waiting = [right, main] ∧
-      (invoke (left, [])).context.query = none := by
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      (invoke (left, [])).context.query = none ∧
+      (invoke (left, [])).precisionCeiling 10 = 40 := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 -- A presence request uses the named candidate rather than the caller's current ordinal.
 -- The first group routes directly to its local descriptor and passes back the full reply.

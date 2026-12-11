@@ -1361,6 +1361,21 @@ private theorem Context.childRow_drop (p : EstimatorParams) (rounds N : ℕ)
   · exact c.firstRead_drop p rounds N hr h
   · exact c.terminalRead_drop p rounds N q hr h
 
+/-- The active row's table budget, or zero when replay has cleared the row. -/
+def Context.rowBudget (c : Context m) : ℕ :=
+  (c.row.map fun r => r.query.budget).getD 0
+
+private theorem rowBudget_inSpace (m : ℕ) :
+    ComputableInSpace (Context.rowBudget (m := m)) encContext encUnary
+      fun c => (encContext c).length := by
+  let row := budget_id (enc := encRow (m := m)) (.refl _)
+  let clock := optionElim 0 (encKeptVisitInput_budget_budget (encRow_query_budget row))
+  refine (budget_comp_linear clock
+    (encContext_row_budget (budget_id (enc := encContext (m := m)) (.refl _)))).of_enc_eq ?_
+  intro c
+  cases h : c.row <;> simp only [Context.rowBudget, h, Option.elim_none, Option.elim_some,
+    Option.map_none, Option.map_some, Option.getD_none, Option.getD_some]
+
 private def Row.frameAllowance (r : Row m) : ℕ :=
   r.task.frameCost + RowTaskData.frameRate m * r.query.budget
 
@@ -1401,6 +1416,43 @@ private theorem Context.childRow_of_none (p : EstimatorParams) (rounds N : ℕ)
     c.childRow p rounds N q = none := by
   by_cases h : q.productMotion.isSome <;>
     simp [childRow, firstRead, terminalRead, hr, h]
+
+private theorem Context.rowBudget_step_le (p : EstimatorParams) (rounds N : ℕ)
+    (c : Context m) (q : Request K) : (c.step p rounds N q).rowBudget ≤ c.rowBudget := by
+  unfold step
+  generalize q.onReplay = request
+  cases request with
+  | row | retention | candidate | compare | visit => exact le_rfl
+  | ordinalGroup req =>
+    cases hr : c.row with
+    | none => simp [replay, TerminalFrame.OrdinalRequest.groupContext, rowBudget, hr]
+    | some row =>
+      simp only [replay, TerminalFrame.OrdinalRequest.groupContext, rowBudget, hr,
+        Option.bind_some, Option.map_some, Option.getD_some]
+      split
+      · exact le_rfl
+      · exact Nat.zero_le _
+  | kept q =>
+    cases hr : c.row with
+    | none => simp [replay, Context.replayKept, rowBudget, hr]
+    | some r =>
+      simp only [replay, replayKept, rowBudget, hr, Option.bind_some, Option.map_some,
+        Option.getD_some, Row.kept]
+      split
+      · exact Nat.zero_le _
+      · simp only [Option.map_some, Option.getD_some, keptMotionContext_budget, le_refl]
+  | descriptor q =>
+    simp only [replay, replayDescriptor]
+    split
+    · cases h : c.childRow p rounds N q with
+      | none => exact Nat.zero_le _
+      | some a =>
+        cases hr : c.row with
+        | none => simp [c.childRow_of_none p rounds N q hr] at h
+        | some r =>
+          simpa only [rowBudget, h, hr, Option.map_some, Option.getD_some, Row.ofCall] using
+            (Nat.le_add_right a.clock r.slack).trans (c.childRow_drop p rounds N q hr h)
+    · exact le_rfl
 
 /-- Bound the reconstructed row's exponent and suffix registers together with the allowance
 for its remaining clock. A missing row has no frame to reconstruct. -/
@@ -6364,13 +6416,15 @@ structure Invocation (m K : ℕ) where
   action : CandidateEndpointAction
   /-- Waiting requests in innermost-first order for replaying pending terminal maps. -/
   waiting : List (Request K)
+  /-- The initial row's unary clock, shared by every invocation in this replay. -/
+  initialBudget : ℕ
 
-/-- Frame the row context, active request, and optional pair before the finite action
-and the framed list of waiting requests. -/
+/-- Frame the row context, active request, optional pair, finite action and waiting
+requests before the initial unary clock. -/
 enc_structure encInvocation (m : ℕ) (K : ℕ) : Invocation m K where
   base : (encContext (m := m)), request : (encRequest K),
   pair : (encOption Proc.encBoundPos), action : (encFinite CandidateEndpointAction),
-  waiting : (encList (encRequest K))
+  waiting : (encList (encRequest K)), initialBudget : encUnary
 
 /-- The phase visits the earlier candidate on the left and the current candidate on the right.
 A comparison request without an immediate candidate pair has no row to visit. -/
@@ -6404,7 +6458,7 @@ private theorem invocationContext_inSpace (m K : ℕ) :
 def Invocation.step (p : EstimatorParams) (rounds N : ℕ) (i : Invocation m K)
     (q : Request K) : Invocation m K :=
   ⟨i.base.step p rounds N q, q, i.request.candidatePair, actionStep i.action q,
-    i.request :: i.waiting⟩
+    i.request :: i.waiting, i.initialBudget⟩
 
 /-- Reconstruct the active invocation from the encoded call stack and the initial row. -/
 def Invocation.reconstruct {α : Type} (p : EstimatorParams) (rounds : ℕ)
@@ -6413,7 +6467,7 @@ def Invocation.reconstruct {α : Type} (p : EstimatorParams) (rounds : ℕ)
   let (stack, a) := x
   let base := ProcSystem.reconstruct init (fun c q => c.step p rounds N q) (stack, a)
   let pair := stack.2.head?.bind (fun f => f.1.candidatePair)
-  ⟨base, stack.1, pair, scopeAction stack, stack.2.map Prod.fst⟩
+  ⟨base, stack.1, pair, scopeAction stack, stack.2.map Prod.fst, (init a).rowBudget⟩
 
 /-- Selecting a comparison side preserves the task and clock. Thus a row supplied by
 the reconstructed invocation still satisfies the initial numeric exponent allowance. -/
@@ -6447,6 +6501,91 @@ theorem Invocation.reconstruct_cons {α : Type} {m l K N b ηBits : ℕ}
       (Invocation.reconstruct p rounds init ((f.1, waiting), a)).step p rounds N q := by
   simp only [Invocation.reconstruct, Invocation.step, ProcSystem.reconstruct_cons, scopeAction]
   rfl
+
+/-- The replayed row budget is bounded by the initial unary clock. This also covers
+replay that has no row, for which the active budget is zero. -/
+theorem Invocation.context_budget_le_initial {α : Type} (p : EstimatorParams) (rounds : ℕ)
+    {m l K N b ηBits : ℕ} (init : α → Context m) (stack : Stack m l K N b ηBits) (a : α) :
+    let i := Invocation.reconstruct p rounds init (stack, a)
+    i.context.rowBudget ≤ i.initialBudget := by
+  obtain ⟨q, waiting⟩ := stack
+  let i := Invocation.reconstruct p rounds init ((q, waiting), a)
+  have hc : i.context.rowBudget ≤ i.base.rowBudget := by
+    cases hs : i.request.comparisonSide with
+    | none => simp [Invocation.context, hs]
+    | some side =>
+      cases hp : i.pair with
+      | none => simp [Invocation.context, hs, hp, Context.rowBudget]
+      | some pair =>
+        cases hr : i.base.row with
+        | none =>
+          simp [Invocation.context, hs, hp, Context.replayKept, Context.rowBudget, hr]
+        | some row =>
+          simp [Invocation.context, hs, hp, Context.replayKept, Context.rowBudget, hr,
+            Row.kept, earlierList, keptMotionContext_budget]
+  refine hc.trans ?_
+  change (ProcSystem.reconstruct init (fun c q => c.step p rounds N q) ((q, waiting), a)).rowBudget
+    ≤ (init a).rowBudget
+  clear hc i
+  induction waiting generalizing q with
+  | nil => exact (init a).rowBudget_step_le p rounds N q
+  | cons f waiting ih =>
+    rw [ProcSystem.reconstruct_cons]
+    exact (Context.rowBudget_step_le p rounds N _ q).trans (ih f.1)
+
+/-- An input-wide arithmetic ceiling in units of the initial clock, with room for
+the zero-clock case. Replaying a child does not change it. -/
+def Invocation.precisionCeiling (rate : ℕ) (i : Invocation m K) : ℕ :=
+  rate * (i.initialBudget + 1)
+
+/-- The precision ceiling is unchanged by a row or arithmetic subcall's forward step. -/
+theorem Invocation.precisionCeiling_step (p : EstimatorParams) (rounds N rate : ℕ)
+    (i : Invocation m K) (q : Request K) :
+    (i.step p rounds N q).precisionCeiling rate = i.precisionCeiling rate := by
+  rfl
+
+private theorem budget_precisionCeiling {γ : Type} {enc : γ ↪ List Bool} {V clock : γ → ℕ}
+    (rate : ℕ) (hclock : ComputableInSpace clock enc encUnary V) :
+    ComputableInSpace (fun x => rate * (clock x + 1)) enc encUnary V := by
+  have hroom : clock ≼ V := by
+    simpa only [encUnary_apply, List.length_replicate] using hclock.length_le
+  let binary := budget_natMul (budget_const rate)
+    (budget_natAdd (budget_unaryToNat hclock) (budget_const 1))
+  have h := budget_comp (of_inO ComputableInO.natToUnary) binary
+    ((hroom.add (.const 1 _)).const_mul rate)
+  exact h
+
+/-- The ceiling converts to unary in space linear in the invocation registers. The
+initial resource bound is already present in unary in those registers. -/
+theorem Invocation.precisionCeiling_inSpace (m K rate : ℕ) :
+    ComputableInSpace (Invocation.precisionCeiling (m := m) (K := K) rate)
+      (encInvocation m K) encUnary fun i => (encInvocation m K i).length :=
+  budget_precisionCeiling rate (encInvocation_initialBudget_budget m K
+    (budget_id (enc := encInvocation m K) (.refl _)))
+
+/-- Compute the reconstructed invocation's ceiling from the read-only input alone.
+The stack can be arbitrary because replay preserves the initial clock. -/
+theorem Invocation.reconstruct_precisionCeiling_inSpace {α : Type} {encA : α ↪ List Bool}
+    (p : EstimatorParams) (rounds rate : ℕ) {m l K N b ηBits : ℕ} (init : α → Context m)
+    (hinit : ComputableInSpace init encA encContext fun a => Nat.log2 (encA a).length)
+    (stack : α → Stack m l K N b ηBits) :
+    ComputableInSpace
+      (fun a => (Invocation.reconstruct p rounds init (stack a, a)).precisionCeiling rate)
+      encA encUnary (fun a => Nat.log2 (encA a).length) := by
+  have clock := budget_comp_linear (rowBudget_inSpace m) hinit
+  exact budget_precisionCeiling rate clock
+
+/-- On a reconstructed invocation, the active group budget can fund any fixed
+multiple of its slack from the common ceiling. -/
+theorem Invocation.groupSpace_le_precisionCeiling {α : Type} (p : EstimatorParams)
+    (rounds rate : ℕ) {m l K N b ηBits : ℕ} (init : α → Context m)
+    (stack : Stack m l K N b ηBits) (a : α) {r : Row m}
+    (hr : (Invocation.reconstruct p rounds init (stack, a)).context.row = some r) :
+    rate * r.slack ≤ (Invocation.reconstruct p rounds init (stack, a)).precisionCeiling rate := by
+  have hb := Invocation.context_budget_le_initial p rounds init stack a
+  change (Invocation.reconstruct p rounds init (stack, a)).context.rowBudget ≤ _ at hb
+  simp only [Context.rowBudget, hr, Option.map_some, Option.getD_some] at hb
+  exact Nat.mul_le_mul_left rate ((dyadicSlack_groups_le _ _).trans (Nat.add_le_add_right hb 1))
 
 private theorem scopeAction_map_frames {m l K N b ηBits : ℕ}
     (q : Request K) (waiting : List (Request K × Option (Σ k,
@@ -7193,6 +7332,7 @@ private theorem waiting_inSpace (m l K N b ηBits : ℕ) :
 
 private theorem invocation_inSpace {α : Type} (m l K N b ηBits rounds : ℕ)
     (p : EstimatorParams) (encA : α ↪ List Bool) (init : α → Context m)
+    (hinit : ComputableInSpace init encA encContext fun a => Nat.log2 (encA a).length)
     (hReplay : ComputableInSpace
       (ProcSystem.reconstruct init (fun c q => c.step p rounds N q))
       (encPair (encStack m l K N b ηBits) encA) encContext
@@ -7206,7 +7346,11 @@ private theorem invocation_inSpace {α : Type} (m l K N b ηBits rounds : ℕ)
   have hp := budget_comp_linear (candidatePair_inSpace K) hf.fst'
   have hact := budget_comp_linear (scopeAction_inSpace m l K N b ηBits) hr
   have hw := budget_comp_linear (waiting_inSpace m l K N b ηBits) hr
-  refine (encInvocation_mk_budget m K hReplay hr.fst' hp hact hw).of_enc_eq ?_
+  have cover : CoversContext e encA (fun x => (e x.1).length + Nat.log2 (encA x.2).length) :=
+    .refl _
+  have initial := budget_ofInput hinit cover (.of_le fun _ => Nat.le_add_left _ _)
+  have hclock := budget_comp_linear (rowBudget_inSpace m) initial
+  refine (encInvocation_mk_budget m K hReplay hr.fst' hp hact hw hclock).of_enc_eq ?_
   rintro ⟨⟨q, waiting⟩, a⟩
   cases waiting <;> rfl
 
@@ -17949,7 +18093,7 @@ noncomputable def system {α : Type} (m l K N b ηBits rounds : ℕ) (p : Estima
   let inv : Stack m l K N b ηBits × α → Invocation m K := Invocation.reconstruct p rounds init
   let hReplay := reconstruct_inSpace m l K N b ηBits rounds p encA init hinit (.refl _)
     depth hN hdepth henv hgroup hkind
-  let hinv := invocation_inSpace m l K N b ηBits rounds p encA init hReplay
+  let hinv := invocation_inSpace m l K N b ηBits rounds p encA init hinit hReplay
   { κ := Kind
     finite := inferInstance
     kind := kind m
