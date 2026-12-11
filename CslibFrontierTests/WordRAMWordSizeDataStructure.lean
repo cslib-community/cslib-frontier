@@ -7,8 +7,6 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.DataStructure.WordRAM.WordSize
-import CslibFrontier.DataStructure.WordRAM.WordSizeRegisterReduce
 import CslibFrontier.DataStructure.WordRAM.WordSizeRand
 
 set_option linter.privateModule false
