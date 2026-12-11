@@ -48,7 +48,7 @@ register_result "branch-and-bound-affine-reduction" where
     Cslib.Algorithms.BranchAndBound.BBdepth_affine_le,
     Cslib.Algorithms.BranchAndBound.BBrank_affine_le
   ]
-  scope := "Generalizes §3 of Dey–Dubey–Molinaro from polytopes to arbitrary sets P, T ⊆ ℝⁿ \
+  scope := "Generalizes §3 of Dey–Dubey–Molinaro from polytopes to arbitrary sets P ⊆ ℝⁿ, T ⊆ ℝᵐ \
     under integral affine maps f(x) = C x + d, using ℕ∞-valued BBdepth, BBrank, and BBhardness \
     (so infeasible or unbounded instances yield ⊤ and boundedness hypotheses are no longer needed \
     for BBdepth_mono, BBhardness_affine_le, BBdepth_affine_le, or BBrank_affine_le). \

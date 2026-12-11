@@ -154,7 +154,7 @@ example : splitZero.size = 3 := by simp [splitZero, BBTree.size]
 
 example : BBhardness halfSingleton = 3 := by
   apply le_antisymm
-  · exact BBhardness_le_of_infeas halfSingleton_infeas splitZero_certifiesInfeas
+  · exact BBhardness_le_of_infeas splitZero_certifiesInfeas
   · exact le_BBhardness_of_infeas halfSingleton_infeas
       (fun _ ht => Nat.cast_le.2 (halfSingleton_size_ge_three ht))
 
@@ -199,7 +199,7 @@ example : BBhardness (∅ : Set (Fin 1 → ℝ)) = 1 := by
   have hleaf : (BBTree.leaf : BBTree 1).CertifiesInfeas ∅ := by
     simp [BBTree.CertifiesInfeas, BBTree.eval]
   apply le_antisymm
-  · exact BBhardness_le_of_infeas hinf hleaf
+  · exact BBhardness_le_of_infeas hleaf
   · exact le_BBhardness_of_infeas hinf fun t _ => Nat.cast_le.2 t.size_pos
 
 private theorem univ_no_solves_one (t : BBTree 1) :
@@ -237,14 +237,12 @@ private theorem univ_no_solves_one (t : BBTree 1) :
   have hlt : B < y 0 := by simp [y]
   linarith
 
-private theorem univ_BBminSize_one_eq_top :
-    BBminSize (Set.univ : Set (Fin 1 → ℝ)) ![1] = ⊤ :=
-  top_le_iff.1 (le_BBminSize_of_forall_solves fun t ht => (univ_no_solves_one t ht).elim)
-
-example : BBminSize (Set.univ : Set (Fin 1 → ℝ)) ![1] = ⊤ := univ_BBminSize_one_eq_top
-
-example : BBhardness (Set.univ : Set (Fin 1 → ℝ)) = ⊤ :=
-  top_le_iff.1 (univ_BBminSize_one_eq_top ▸ BBminSize_le_BBhardness Set.univ ![1])
+example :
+    BBminSize (Set.univ : Set (Fin 1 → ℝ)) ![1] = ⊤ ∧
+      BBhardness (Set.univ : Set (Fin 1 → ℝ)) = ⊤ := by
+  have hmin : BBminSize (Set.univ : Set (Fin 1 → ℝ)) ![1] = ⊤ :=
+    top_le_iff.1 (le_BBminSize_of_forall_solves fun t ht => (univ_no_solves_one t ht).elim)
+  exact ⟨hmin, top_le_iff.1 (hmin ▸ BBminSize_le_BBhardness Set.univ ![1])⟩
 
 example : BBminSize (Set.univ : Set (Fin 1 → ℝ)) 0 = 1 := by
   apply le_antisymm
