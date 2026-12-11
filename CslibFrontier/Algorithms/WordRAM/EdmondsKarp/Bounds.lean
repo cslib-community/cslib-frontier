@@ -8,26 +8,30 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Algorithms.Lean.MaxFlow.EdmondsKarp
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Internal
+import CslibFrontier.Algorithms.WordRAM.ResidualBfs.Semantics
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.ValidProg
 import Mathlib.Tactic.Ring
 
 /-!
-# Internal subroutine cost, admissibility, frame, and accumulator bounds
+# Internal subroutine cost, admissibility, frame, accumulator bounds, and BFS semantics
 
-Memory-operation counts, `ValidHistory`, preservation frames, and cut-accumulator bounds for the
-internal subroutines (`roundStep`, `cutOuterStep`, `augStep`) of
-`Cslib.Algorithms.WordRAM.EdmondsKarp`. Imported privately by
-`CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec`.
+Memory-operation counts, `ValidHistory`, preservation frames, cut-accumulator bounds, and
+residual-graph breadth-first search semantics (`MatLoaded`, `FlowStored`, `readResCap_spec`,
+`bfsProg_spec`) for the internal subroutines (`bfsProg`, `roundStep`, `cutOuterStep`, `augStep`)
+of `Cslib.Algorithms.WordRAM.EdmondsKarp`. Imported privately by
+`CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec` and
+`CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Search`.
 -/
 
 public section
 
 namespace Cslib.Algorithms.WordRAM.EdmondsKarp.Internal
 
-open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
+open Cslib.Algorithms.Lean.MaxFlow Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.Algorithms.WordRAM.EdmondsKarp
 open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure clientState_pure)
 
@@ -61,8 +65,10 @@ private theorem card_filter_ge_split {n lo : ℕ} (hlo : lo < n) (P : Fin n → 
       ext x
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
       constructor
-      · rintro ⟨-, hx⟩; exact Fin.ext hx
-      · rintro rfl; exact ⟨⟨le_rfl, hP⟩, rfl⟩
+      · rintro ⟨-, hx⟩
+        exact Fin.ext hx
+      · rintro rfl
+        exact ⟨⟨le_rfl, hP⟩, rfl⟩
     · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
       rintro x - ⟨⟨-, hPx⟩, hx⟩
       have hxe : x = ⟨lo, hlo⟩ := Fin.ext hx
@@ -100,7 +106,8 @@ private theorem memoryCost_bfsLayerStep_le (c : Ctx) (layer : ℕ) (hl : layer +
   · have hcard : (Finset.univ.filter fun x : Fin c.n =>
         0 ≤ x.val ∧ t.mem (distAddr c x.val) = layer) =
         Finset.univ.filter fun x : Fin c.n => t.mem (distAddr c x.val) = layer := by
-      ext x; simp
+      ext x
+      simp
     rw [hcard] at hmid
     omega
   intro j u t' ⟨hsum, hrel⟩
@@ -116,7 +123,8 @@ private theorem memoryCost_bfsLayerStep_le (c : Ctx) (layer : ℕ) (hl : layer +
       t''.mem (distAddr c x.val) = layer ↔ t'.mem (distAddr c x.val) = layer := fun x => by
     rcases hstep_rel x.val x.isLt with h | ⟨h1, h2⟩
     · rw [h]
-    · rw [h1, h2]; omega
+    · rw [h1, h2]
+      omega
   have hcnt : (Finset.univ.filter fun x : Fin c.n =>
       u + 1 ≤ x.val ∧ t''.mem (distAddr c x.val) = layer) =
       Finset.univ.filter fun x : Fin c.n => u + 1 ≤ x.val ∧ t'.mem (distAddr c x.val) = layer := by
@@ -158,7 +166,8 @@ theorem memoryCost_bfsProg_le (d : Ctx × ℕ) (s : Memory.State) :
   intro j layer t' hsum
   have hl : layer + 1 < c.n := by omega
   have hres : (Memory.spec 0).clientResult t' (bfsLayerStep (c, layer)) = layer + 1 := by
-    unfold bfsLayerStep ResidualBfs.visitLayer; simp only [client_simps]
+    unfold bfsLayerStep ResidualBfs.visitLayer
+    simp only [client_simps]
   rw [hres]
   refine ⟨by omega, ?_⟩
   have hcost := memoryCost_bfsLayerStep_le c layer hl t'
@@ -175,7 +184,8 @@ theorem memoryCost_bfsProg_le (d : Ctx × ℕ) (s : Memory.State) :
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
     rcases hrel x.val x.isLt with h | ⟨h1, h2⟩
     · rw [h]
-    · rw [h1, h2]; omega
+    · rw [h1, h2]
+      omega
   rw [hsame, card_dist_ge_split c layer t', Nat.mul_add]
   omega
 
@@ -257,20 +267,30 @@ theorem validHistory_bfsProg {w : ℕ} {d : Ctx × ℕ} {t : Memory.State}
   unfold bfsProg ResidualBfs.search
   dsimp only
   refine validHistory_bind_inv ht (validHistory_fillConstProg (base := distAddr c 0) (val := c.n)
-    (count := c.n) ht.1 (by have := ht.2; ek_omega) (hws.of_le (by ek_omega))) fun _ t1 ht1 => ?_
-  refine validHistory_bind_inv ht1 (validHistory_write (by have := ht1.2; ek_omega) (fits_zero w))
+    (count := c.n) ht.1 (by
+      have := ht.2
+      ek_omega) (hws.of_le (by ek_omega))) fun _ t1 ht1 => ?_
+  refine validHistory_bind_inv ht1 (validHistory_write (by
+      have := ht1.2
+      ek_omega) (fits_zero w))
     fun _ t2 ht2 => ?_
   refine validHistory_bind_inv ht2
-    (validHistory_write (by have := ht2.2; ek_omega) (hws.of_le (by ek_omega)))
+    (validHistory_write (by
+      have := ht2.2
+      ek_omega) (hws.of_le (by ek_omega)))
     fun _ t3 ht3 => ?_
   refine validHistory_iterate_nat_bind ht3 (fun layer hlayer t' ht' => ⟨?_, ?_⟩)
     fun _ _ _ => validHistory_pure _ _ _
   · unfold bfsLayerStep ResidualBfs.visitLayer
-    refine validHistory_read_bind (by have := ht'.2; ek_omega) ?_
+    refine validHistory_read_bind (by
+      have := ht'.2
+      ek_omega) ?_
     refine validHistory_iterate_nat_bind ht' (fun u hu t'' ht'' => ⟨?_, ?_⟩)
       fun _ _ _ => validHistory_pure _ _ _
     · unfold bfsMidStep ResidualBfs.visitVertex
-      refine validHistory_read_bind (by have := ht''.2; ek_omega) ?_
+      refine validHistory_read_bind (by
+        have := ht''.2
+        ek_omega) ?_
       refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
       refine validHistory_iterate_nat_bind ht'' (fun v hv t3 ht3 => ⟨?_, ?_⟩)
         fun _ _ _ => validHistory_pure _ _ _
@@ -278,7 +298,8 @@ theorem validHistory_bfsProg {w : ℕ} {d : Ctx × ℕ} {t : Memory.State}
         have hrc := validHistory_readResCap (d := ((c, u), v)) ht3 hlay hu hv
         valid_prog [hrc]
         all_goals first
-          | (have := ht3.2; ek_omega)
+          | (have := ht3.2
+             ek_omega)
           | exact hws.of_le (by ek_omega)
       · exact clientResult_bfsInnerStep _ _
     · exact clientResult_bfsMidStep _ _
@@ -304,8 +325,9 @@ private theorem validHistory_augStep {w : ℕ} {d : (Ctx × ℕ) × ℕ} {t : Me
   valid_prog
   all_goals first
     | ek_omega
-    | (have h1 := List.mul_add_lt_sq ‹cur < c.n› ‹_ < c.n›;
-        have h2 := List.mul_add_lt_sq ‹_ < c.n› ‹cur < c.n›; ek_omega)
+    | (have h1 := List.mul_add_lt_sq ‹cur < c.n› ‹_ < c.n›
+       have h2 := List.mul_add_lt_sq ‹_ < c.n› ‹cur < c.n›
+       ek_omega)
     | exact (ht.1.mem_fits _).of_le (Nat.sub_le _ _)
     | exact hwb.of_le (by split_ifs <;> ek_omega)
 
@@ -320,10 +342,14 @@ theorem validHistory_roundStep {w : ℕ} {d : (Ctx × (ℕ × ℕ)) × ℕ} {t :
   have hn : 0 < c.n := by omega
   unfold roundStep
   dsimp only
-  refine validHistory_read_bind (by have := ht.2; ek_omega) ?_
+  refine validHistory_read_bind (by
+    have := ht.2
+    ek_omega) ?_
   refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
   refine validHistory_bind_inv ht (validHistory_bfsProg (d := (c, src)) hc hs ht) fun _ t1 ht1 => ?_
-  refine validHistory_read_bind (by have := ht1.2; ek_omega) ?_
+  refine validHistory_read_bind (by
+    have := ht1.2
+    ek_omega) ?_
   refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
   refine validHistory_bind_inv ht1
     (validHistory_iterate_inv (EkReady w c) bnStep c
@@ -420,5 +446,65 @@ theorem cutOuterStep_acc_le (d : Ctx × (ℕ × ℕ)) (t : Memory.State)
       (fun _ va t' hva => cutInnerStep_acc_le ((c, u), va) t' hva) h
   · rw [clientResult_pure]
     exact h
+
+/-! ### Semantics: residual capacities and the breadth-first search -/
+
+section Semantics
+
+variable {n mb sb B : ℕ} {W : Fin n → Fin n → ℕ} {src snk : Fin n}
+
+/-- The state holds the capacities `W` at `mb`. -/
+@[expose] def MatLoaded (n mb : ℕ) (W : Fin n → Fin n → ℕ) (t : Memory.State) : Prop :=
+  ∀ u v : Fin n, t.mem (mb + u.val * n + v.val) = W u v
+
+/-- The state holds the flow `f` at `sb`. -/
+@[expose] def FlowStored {N : Network (Fin n)} (sb : ℕ) (f : N.Flow) (t : Memory.State) : Prop :=
+  ∀ x y : Fin n, t.mem (sb + x.val * n + y.val) = f x y
+
+theorem MatLoaded.congr {t t' : Memory.State} (hlay : mb + n * n ≤ sb)
+    (hW : MatLoaded n mb W t) (h : ∀ a < sb + n * n, t'.mem a = t.mem a) :
+    MatLoaded n mb W t' := fun u v => by
+  have hlt := List.mul_add_lt_sq u.isLt v.isLt
+  rw [h _ (by omega)]
+  exact hW u v
+
+theorem FlowStored.congr {N : Network (Fin n)} {f : N.Flow} {t t' : Memory.State}
+    (hf : FlowStored sb f t) (h : ∀ a < sb + n * n, t'.mem a = t.mem a) :
+    FlowStored sb f t' := fun x y => by
+  have hlt := List.mul_add_lt_sq x.isLt y.isLt
+  rw [h _ (by omega)]
+  exact hf x y
+
+theorem readResCap_spec (hB : ∀ u v, W u v ≤ B) {t : Memory.State}
+    (hW : MatLoaded n mb W t) {f : (Network.mk W src snk).Flow} (hf : FlowStored sb f t)
+    (u v : Fin n) :
+    (Memory.spec 0).clientResult t (readResCap ((⟨n, mb, sb, B⟩, u.val), v.val)) =
+      f.resCap u v := by
+  unfold readResCap
+  dsimp only [capAddr, flowAddr]
+  rw [clientResult_bind_read, clientResult_bind_read, clientResult_bind_read, hW u v, hf u v,
+    hf v u]
+  have hc : W u v ≤ B ∧ f u v ≤ W u v ∧ f v u ≤ B :=
+    ⟨hB u v, f.le_cap u v, (f.le_cap v u).trans (hB v u)⟩
+  rw [ite_eq_left hc, clientResult_pure]
+  rfl
+
+theorem bfsProg_spec (hB : ∀ u v, W u v ≤ B) (hlay : mb + n * n ≤ sb)
+    {s : Memory.State} (hW : MatLoaded n mb W s)
+    (f : (Network.mk W src snk).Flow) (hf : FlowStored sb f s) :
+    let t := (Memory.spec 0).clientState s (bfsProg (⟨n, mb, sb, B⟩, src.val))
+    (∀ a < sb + n * n, t.mem a = s.mem a) ∧
+      (∀ x : Fin n, t.mem (distAddr ⟨n, mb, sb, B⟩ x.val) = f.resDist x) ∧
+      (∀ x : Fin n, 0 < f.resDist x → f.resDist x < n →
+        ∃ u : Fin n,
+          t.mem (predAddr ⟨n, mb, sb, B⟩ x.val) = u.val ∧
+          f.resDist u + 1 = f.resDist x ∧
+          0 < f.resCap u x) :=
+  ResidualBfs.search_spec Ctx.n (fun c => distAddr c 0) (fun c => predAddr c 0)
+    readResCap (c := ⟨n, mb, sb, B⟩) (N := Network.mk W src snk) f (by rfl)
+    (fun t ht u v => ⟨readResCap_spec hB (hW.congr hlay ht) (hf.congr ht) u v,
+      readResCap_state _ t⟩)
+
+end Semantics
 
 end Cslib.Algorithms.WordRAM.EdmondsKarp.Internal

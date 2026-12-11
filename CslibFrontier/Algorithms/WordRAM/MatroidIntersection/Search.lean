@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.Lean.Matroid.Intersection.Solver
 public import CslibFrontier.Algorithms.Lean.MaxFlow.EdmondsKarp
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
-import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.BfsSemantics
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import Mathlib.Logic.Equiv.Fin.Basic

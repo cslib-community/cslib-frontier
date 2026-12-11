@@ -188,6 +188,13 @@ theorem getElem_flattenMatrix {n : ℕ} (W : Fin n → Fin n → ℕ) (u v : Fin
   congr 1 <;> exact Fin.ext (by
     first | exact Nat.mul_add_div_of_lt _ v.isLt | exact Nat.mul_add_mod_of_lt v.isLt)
 
+theorem mem_flattenMatrix_iff {n : ℕ} {W : Fin n → Fin n → ℕ} {x : ℕ} :
+    x ∈ flattenMatrix W ↔ ∃ u v : Fin n, W u v = x := by
+  rw [flattenMatrix, List.mem_ofFn]
+  refine ⟨fun ⟨idx, h⟩ => ⟨_, _, h⟩, fun ⟨u, v, h⟩ => ?_⟩
+  refine ⟨⟨u.val * n + v.val, by nlinarith [u.isLt, v.isLt]⟩, ?_⟩
+  simpa only [flattenMatrix, List.getElem_ofFn] using (getElem_flattenMatrix W u v).trans h
+
 theorem mem_flattenMatrix_le_totalDoubledWeight {n : ℕ} (W : Fin n → Fin n → ℕ)
     {x : ℕ} (hx : x ∈ flattenMatrix W) :
     x ≤ totalDoubledWeight W := by
