@@ -587,7 +587,7 @@ theorem exec_unlinkAndFreeGCode {P : Params} {w base : ℕ} (hw : Fits w (P.word
         rcases eq_or_ne h' h with rfl | hEq
         · simp at hh'
         · rw [Function.update_of_ne hEq] at hh'
-          obtain ⟨hal', hu', hv'⟩ := (memHandleEdge_eq_some_iff hp h' u v).mp hh'
+          obtain ⟨hal', hu', hv'⟩ := (memHandleEdge_eq_some_iff h' u v).mp hh'
           exact hEq (hp.simple h' h hal' hal_h (hu'.trans hu_h.symm) (hv'.trans hv_h.symm))
       · simp only [Function.update_of_ne hne, memGraph, hhe_upd]
         congr 1
@@ -597,7 +597,7 @@ theorem exec_unlinkAndFreeGCode {P : Params} {w base : ℕ} (hw : Fits w (P.word
           · simp at hh'
           · exact ⟨h', (Function.update_of_ne hEq _ _).symm.trans hh'⟩
         · rcases eq_or_ne h' h with rfl | hEq
-          · obtain ⟨_, hu', hv'⟩ := (memHandleEdge_eq_some_iff hp h' u' v').mp hh'
+          · obtain ⟨_, hu', hv'⟩ := (memHandleEdge_eq_some_iff h' u' v').mp hh'
             exact absurd (Prod.ext (Fin.ext (hu'.symm.trans hu_h)) (Fin.ext (hv'.symm.trans hv_h)))
               hne
           · exact ⟨h', (Function.update_of_ne hEq _ _).trans hh'⟩

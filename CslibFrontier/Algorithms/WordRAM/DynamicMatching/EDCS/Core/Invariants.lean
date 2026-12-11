@@ -39,8 +39,8 @@ memory-congruence (`*.of_eq`) preservation lemmas.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.QuiescentInv.isEDCS`, `QuiescentInv.approx_bound`,
   `QuiescentInv.abstractState`, `QuiescentInv.numH_le_of_epoch_step`: combinatorial bridges from
   quiescent memory states to `IsEDCS`, lazy-epoch matching approximation, and EDCS sparsity.
-* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.MatchInv.isMatching`, `MatchInv.card_memMatching`:
-  validity and cardinality of the extracted matching.
+* `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.MatchInv.card_memMatching`:
+  cardinality of the extracted matching.
 * `Cslib.Algorithms.WordRAM.DynamicMatching.EDCS.HdrInv.of_eq`, `PoolInv.of_eq`,
   `SubgraphInv.of_eq`, `MatchInv.of_eq`, `memPot_congr`: memory-frame congruence lemmas.
 
@@ -361,7 +361,7 @@ variable {P : Params} {base : ℕ} {mem : ℕ → ℕ}
 
 /-- Characterization of `memHandleEdge P base mem h = some (u, v)`. -/
 theorem memHandleEdge_eq_some_iff
-    (_hp : PoolInv P base mem) (h : Fin P.maxEdges) (u : Fin P.nL) (v : Fin P.nR) :
+    (h : Fin P.maxEdges) (u : Fin P.nL) (v : Fin P.nR) :
     memHandleEdge P base mem h = some (u, v) ↔
       mem (aAlive P base + h.val) = 1 ∧
       mem (aUEnd P base + h.val) = u.val ∧
@@ -385,18 +385,18 @@ theorem memHandleEdge_eq_some_iff
 
 /-- Characterization of `memGraph P base mem (u, v) = true`. -/
 theorem memGraph_eq_true_iff
-    (hp : PoolInv P base mem) (u : Fin P.nL) (v : Fin P.nR) :
+    (u : Fin P.nL) (v : Fin P.nR) :
     memGraph P base mem (u, v) = true ↔
       ∃ h : Fin P.maxEdges, mem (aAlive P base + h.val) = 1 ∧
         mem (aUEnd P base + h.val) = u.val ∧ mem (aVEnd P base + h.val) = v.val := by
-  simp only [memGraph, decide_eq_true_eq, memHandleEdge_eq_some_iff hp]
+  simp only [memGraph, decide_eq_true_eq, memHandleEdge_eq_some_iff]
 
 private theorem memH_eq_true_iff
-    (hp : PoolInv P base mem) (hs : SubgraphInv P base mem) (u : Fin P.nL) (v : Fin P.nR) :
+    (hs : SubgraphInv P base mem) (u : Fin P.nL) (v : Fin P.nR) :
     memH P base mem (u, v) = true ↔
       ∃ h : Fin P.maxEdges, mem (aInH P base + h.val) = 1 ∧
         mem (aUEnd P base + h.val) = u.val ∧ mem (aVEnd P base + h.val) = v.val := by
-  simp only [memH, decide_eq_true_eq, memHandleEdge_eq_some_iff hp]
+  simp only [memH, decide_eq_true_eq, memHandleEdge_eq_some_iff]
   constructor
   · rintro ⟨h, ⟨_, hu, hv⟩, hin⟩
     exact ⟨h, hin, hu, hv⟩
@@ -466,7 +466,7 @@ private theorem degLeft_memH_eq
       have hpos := hs.posHL_valid h hin
       rwa [hu] at hpos)
     (fun p hp_lt => hs.adjHL_valid u p hp_lt)
-    (fun v => memH_eq_true_iff hp hs u v)
+    (fun v => memH_eq_true_iff hs u v)
 
 private theorem degRight_memH_eq
     (hp : PoolInv P base mem) (hs : SubgraphInv P base mem) (v : Fin P.nR) :
@@ -484,7 +484,7 @@ private theorem degRight_memH_eq
       have hpos := hs.posHR_valid h hin
       rwa [hv] at hpos)
     (fun p hp_lt => hs.adjHR_valid v p hp_lt)
-    (fun u => (memH_eq_true_iff hp hs u v).trans
+    (fun u => (memH_eq_true_iff hs u v).trans
       ⟨fun ⟨h, hin, hu, hv⟩ => ⟨h, hin, hv, hu⟩, fun ⟨h, hin, hv, hu⟩ => ⟨h, hin, hu, hv⟩⟩)
 
 private theorem card_edgeSet_memH_eq
@@ -493,17 +493,17 @@ private theorem card_edgeSet_memH_eq
   rw [hs.numH_eq]
   refine Finset.card_bij
     (fun e he =>
-      Classical.choose ((memH_eq_true_iff hp hs e.fst e.snd).mp (Finset.mem_filter.mp he).2))
+      Classical.choose ((memH_eq_true_iff hs e.fst e.snd).mp (Finset.mem_filter.mp he).2))
     ?_ ?_ ?_
   · intro ⟨u, v⟩ he
     obtain ⟨hin, _, _⟩ :=
-      Classical.choose_spec ((memH_eq_true_iff hp hs u v).mp (Finset.mem_filter.mp he).2)
+      Classical.choose_spec ((memH_eq_true_iff hs u v).mp (Finset.mem_filter.mp he).2)
     exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hin⟩
   · intro ⟨u₁, v₁⟩ h₁ ⟨u₂, v₂⟩ h₂ heq
     obtain ⟨_, hu₁, hv₁⟩ :=
-      Classical.choose_spec ((memH_eq_true_iff hp hs u₁ v₁).mp (Finset.mem_filter.mp h₁).2)
+      Classical.choose_spec ((memH_eq_true_iff hs u₁ v₁).mp (Finset.mem_filter.mp h₁).2)
     obtain ⟨_, hu₂, hv₂⟩ :=
-      Classical.choose_spec ((memH_eq_true_iff hp hs u₂ v₂).mp (Finset.mem_filter.mp h₂).2)
+      Classical.choose_spec ((memH_eq_true_iff hs u₂ v₂).mp (Finset.mem_filter.mp h₂).2)
     rw [heq] at hu₁ hv₁
     exact Prod.ext (Fin.ext (hu₁.symm.trans hu₂)) (Fin.ext (hv₁.symm.trans hv₂))
   · intro h hh
@@ -513,11 +513,11 @@ private theorem card_edgeSet_memH_eq
     let u : Fin P.nL := ⟨mem (aUEnd P base + h.val), hu_lt⟩
     let v : Fin P.nR := ⟨mem (aVEnd P base + h.val), hv_lt⟩
     have hmem : (u, v) ∈ edgeSet (memH P base mem) := by
-      simp only [edgeSet, Finset.mem_filter, Finset.mem_univ, true_and, memH_eq_true_iff hp hs]
+      simp only [edgeSet, Finset.mem_filter, Finset.mem_univ, true_and, memH_eq_true_iff hs]
       exact ⟨h, hin, rfl, rfl⟩
     refine ⟨(u, v), hmem, ?_⟩
     obtain ⟨hin', hu', hv'⟩ :=
-      Classical.choose_spec ((memH_eq_true_iff hp hs u v).mp (Finset.mem_filter.mp hmem).2)
+      Classical.choose_spec ((memH_eq_true_iff hs u v).mp (Finset.mem_filter.mp hmem).2)
     exact hp.simple _ h (hs.inH_alive _ hin') hal hu' hv'
 
 private theorem sub_le_of_empty_queue {a b g flag len : ℕ} {Q : ℕ → Prop}
@@ -532,13 +532,13 @@ theorem QuiescentInv.isEDCS (hq : QuiescentInv P base mem) :
     IsEDCS (memGraph P base mem) (memH P base mem) P.beta P.betaLo := by
   refine ⟨?_, ?_, ?_⟩
   · intro ⟨u, v⟩ hH
-    rw [memH_eq_true_iff hq.pool hq.sub] at hH
-    rw [memGraph_eq_true_iff hq.pool]
+    rw [memH_eq_true_iff hq.sub] at hH
+    rw [memGraph_eq_true_iff]
     obtain ⟨h, hin, hu, hv⟩ := hH
     exact ⟨h, hq.sub.inH_alive h hin, hu, hv⟩
   · intro u v hH
     rw [degLeft_memH_eq hq.pool hq.sub, degRight_memH_eq hq.pool hq.sub]
-    rw [memH_eq_true_iff hq.pool hq.sub] at hH
+    rw [memH_eq_true_iff hq.sub] at hH
     obtain ⟨h, hin, hu, hv⟩ := hH
     by_contra hgt
     have hp1 := hq.maint.p1_queued h (hq.sub.inH_alive h hin) hin (by rw [hu, hv]; omega)
@@ -552,14 +552,14 @@ theorem QuiescentInv.isEDCS (hq : QuiescentInv P base mem) :
       omega
   · intro u v hG hH
     rw [degLeft_memH_eq hq.pool hq.sub, degRight_memH_eq hq.pool hq.sub]
-    rw [memGraph_eq_true_iff hq.pool] at hG
+    rw [memGraph_eq_true_iff] at hG
     obtain ⟨h, hal, hu, hv⟩ := hG
     have hin0 : mem (aInH P base + h.val) = 0 := by
       rcases hq.sub.inH_bool h with h0 | h1
       · exact h0
       · exfalso
         have : memH P base mem (u, v) = true :=
-          (memH_eq_true_iff hq.pool hq.sub u v).mpr ⟨h, h1, hu, hv⟩
+          (memH_eq_true_iff hq.sub u v).mpr ⟨h, h1, hu, hv⟩
         rw [this] at hH
         cases hH
     have hl2 := hq.maint.l2_scan h hal hin0
@@ -573,15 +573,15 @@ theorem QuiescentInv.isEDCS (hq : QuiescentInv P base mem) :
     unfold Params.betaLo
     omega
 
-/-- `memMatching` is a valid matching in `memGraph` whenever `PoolInv` and `MatchInv` hold. -/
-theorem MatchInv.isMatching
-    (hp : PoolInv P base mem) (hm : MatchInv P base mem) :
+/-- `memMatching` is a valid matching in `memGraph` whenever `MatchInv` holds. -/
+private theorem MatchInv.isMatching
+    (hm : MatchInv P base mem) :
     IsMatching (memGraph P base mem) (memMatching P base mem) := by
   refine ⟨?_, ?_, ?_⟩
   · intro ⟨u, v⟩ he
     have hml := (Finset.mem_filter.mp he).2
     obtain ⟨h, hinM, hu, hv⟩ := (hm.matchL_iff u v).mp hml
-    exact (memGraph_eq_true_iff hp u v).mpr ⟨h, hm.inM_alive h hinM, hu, hv⟩
+    exact (memGraph_eq_true_iff u v).mpr ⟨h, hm.inM_alive h hinM, hu, hv⟩
   · intro u v₁ v₂ h₁ h₂
     have hm₁ : mem (aMatchL P base + u.val) = v₁.val + 1 := (Finset.mem_filter.mp h₁).2
     have hm₂ : mem (aMatchL P base + u.val) = v₂.val + 1 := (Finset.mem_filter.mp h₂).2
@@ -656,7 +656,7 @@ theorem QuiescentInv.approx_bound (hq : QuiescentInv P base mem) :
   graph := memGraph P base mem
   handleEdge := memHandleEdge P base mem
   matching := memMatching P base mem
-  isMatching := hq.matchInv.isMatching hq.pool
+  isMatching := by exact MatchInv.isMatching hq.matchInv
   approx_bound := hq.approx_bound
 
 /-- Epoch-end sparsity bound on `numH` used to charge Hopcroft–Karp rebuilds against `C_epoch`. -/

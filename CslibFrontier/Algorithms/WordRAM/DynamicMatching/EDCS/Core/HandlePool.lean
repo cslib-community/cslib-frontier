@@ -624,7 +624,6 @@ private structure AllocAndLinkPost (P : Params) (base : ℕ) (mem mem' : ℕ →
 private theorem allocAndLinkG_post_invs {P : Params} {base : ℕ} {mem mem' : ℕ → ℕ}
     {h : Fin P.maxEdges} {u : Fin P.nL} {v : Fin P.nR}
     (hp : PoolInv P base mem) (hsub : SubgraphInv P base mem) (hm : MatchInv P base mem)
-    (hp' : PoolInv P base mem')
     (hal_h0 : mem (aAlive P base + h.val) = 0)
     (hy_u : mem' (aUEnd P base + h.val) = u.val)
     (hy_v : mem' (aVEnd P base + h.val) = v.val)
@@ -658,7 +657,7 @@ private theorem allocAndLinkG_post_invs {P : Params} {base : ℕ} {mem mem' : �
     funext fun h' => by
       rcases eq_or_ne h' h with rfl | hne
       · simp only [Function.update_self]
-        exact (memHandleEdge_eq_some_iff hp' h' u v).mpr ⟨hy_al, hy_u, hy_v⟩
+        exact (memHandleEdge_eq_some_iff h' u v).mpr ⟨hy_al, hy_u, hy_v⟩
       · simp only [Function.update_of_ne hne, memHandleEdge, hreg.alive_ne h' hne,
           hreg.uEnd_ne h' hne, hreg.vEnd_ne h' hne]
   have hgr_upd : memGraph P base mem' = Function.update (memGraph P base mem) (u, v) true :=
@@ -1000,7 +999,7 @@ theorem exec_allocAndLinkGCode {P : Params} {w base : ℕ} (hw : Fits w (P.wordB
       have hdup : ∀ h' : Fin P.maxEdges, h' ≠ h → y.mem (aAlive P base + h'.val) = 1 →
           y.mem (aUEnd P base + h'.val) = u.val → y.mem (aVEnd P base + h'.val) = v.val → False :=
         fun h' hne ha' hu' hv' => by
-          have hG : memGraph P base x.mem (u, v) = true := (memGraph_eq_true_iff hp u v).mpr
+          have hG : memGraph P base x.mem (u, v) = true := (memGraph_eq_true_iff u v).mpr
             ⟨h', hreg.alive_ne h' hne ▸ ha', hreg.uEnd_ne h' hne ▸ hu', hreg.vEnd_ne h' hne ▸ hv'⟩
           exact Bool.false_ne_true (hnotG.symm.trans hG)
       by_cases hn1 : h₁ = h <;> by_cases hn2 : h₂ = h
@@ -1061,7 +1060,7 @@ theorem exec_allocAndLinkGCode {P : Params} {w base : ℕ} (hw : Fits w (P.wordB
           (fun y₀ _ heq => by have := hxsR_lt y₀ (heq ▸ List.mem_cons_self); edcs_addr)).trans
           (halloc.frame _ (by edcs_addr) (by edcs_addr)))
   -- Phase 4: Re-establish `SubgraphInv`, `MatchInv`, semantic updates, and potentials.
-  have hpost := allocAndLinkG_post_invs hp hsub hm hpool_y halloc.alive_h0 hy_u hy_v hy_al hy_inH
+  have hpost := allocAndLinkG_post_invs hp hsub hm halloc.alive_h0 hy_u hy_v hy_al hy_inH
     hy_inM mngy hframe_all
   refine ⟨y, h, he_exec,
     (hreg_keep rBase (by decide) (by decide) (by decide)).trans b1,
