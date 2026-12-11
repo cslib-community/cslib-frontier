@@ -178,15 +178,10 @@ theorem injective_lift_iff_injective_and_isUniquelyDecodable {c : α → List β
   · rintro ⟨hc, hud⟩ w₁ w₂ h
     have hflat : (w₁.map c).flatten = (w₂.map c).flatten := by
       simpa only [Language.Hom.lift_eq_flatMap, List.flatMap_def] using h
-    have hmap := hud (w₁.map c) (w₂.map c)
-      (fun x hx => by
-        obtain ⟨a, _, rfl⟩ := List.mem_map.mp hx
-        exact ⟨a, rfl⟩)
-      (fun x hx => by
-        obtain ⟨a, _, rfl⟩ := List.mem_map.mp hx
-        exact ⟨a, rfl⟩)
-      hflat
-    exact (List.map_injective_iff.mpr hc) hmap
+    have hmem : ∀ w : List α, ∀ x ∈ w.map c, x ∈ Set.range c := fun w x hx => by
+      obtain ⟨a, _, rfl⟩ := List.mem_map.mp hx
+      exact ⟨a, rfl⟩
+    exact (List.map_injective_iff.mpr hc) (hud (w₁.map c) (w₂.map c) (hmem w₁) (hmem w₂) hflat)
 
 /-- Every injective nonempty prefix-free code lifts to an injective word morphism. -/
 theorem injective_lift_of_isPrefixFree {c : α → List β}
@@ -195,6 +190,21 @@ theorem injective_lift_of_isPrefixFree {c : α → List β}
     Function.Injective (Language.Hom.lift c) :=
   injective_lift_iff_injective_and_isUniquelyDecodable.mpr
     ⟨hc, hpf.isUniquelyDecodable (by rintro ⟨a, ha⟩; exact hne a ha)⟩
+
+/-! ### Boundary witness: injective letter map whose lifted morphism is not injective -/
+
+private example :
+    let c : Fin 3 → List Bool := fun i =>
+      match i.val with
+      | 0 => [false]
+      | 1 => [true]
+      | _ => [false, true]
+    Function.Injective c ∧ ¬ Function.Injective (Language.Hom.lift c) := by
+  intro c
+  refine ⟨by decide, fun hinj => ?_⟩
+  have heq : Language.Hom.lift c [0, 1] = Language.Hom.lift c [2] := rfl
+  have hlist : ([0, 1] : List (Fin 3)) = [2] := hinj heq
+  exact absurd hlist (by decide)
 
 end UniqueDecipherability
 
@@ -240,7 +250,7 @@ theorem readPrefix?_append {c : α → List β} {syms : List α}
     have hrest : rest = rest' := List.append_cancel_left heq
     rw [hrest]
 
-/-- Executable greedy prefix-code decoder for a finite nonempty code table `syms`. -/
+/-- Executable greedy prefix-code decoder for a finite code table `syms` of nonempty codewords. -/
 def decodePrefix? (c : α → List β) (syms : List α) (hc : ∀ a ∈ syms, c a ≠ [])
     (w : List β) : Option (List α) :=
   if w = [] then
@@ -331,21 +341,6 @@ theorem decodePrefix?_eq_some_iff {c : α → List β} {syms : List α}
     {w : List β} {m : List α} :
     decodePrefix? c syms hc w = some m ↔ (∀ a ∈ m, a ∈ syms) ∧ Language.Hom.lift c m = w :=
   ⟨lift_of_decodePrefix?_eq_some hc, fun ⟨hm, hw⟩ => hw ▸ decodePrefix?_lift hc hpf hm⟩
-
-/-! ### Boundary witness: injective letter map whose lifted morphism is not injective -/
-
-private example :
-    let c : Fin 3 → List Bool := fun i =>
-      match i.val with
-      | 0 => [false]
-      | 1 => [true]
-      | _ => [false, true]
-    Function.Injective c ∧ ¬ Function.Injective (Language.Hom.lift c) := by
-  intro c
-  refine ⟨by decide, fun hinj => ?_⟩
-  have heq : Language.Hom.lift c [0, 1] = Language.Hom.lift c [2] := by rfl
-  have hlist : ([0, 1] : List (Fin 3)) = [2] := hinj heq
-  exact absurd hlist (by decide)
 
 end PrefixDecoder
 

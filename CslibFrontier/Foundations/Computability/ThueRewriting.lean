@@ -23,12 +23,13 @@ on top of `Cslib.PostCorrespondence.Domino` and `Cslib.PostCorrespondence.Rewrit
 A rule set `R : Domino α → Prop` induces the single-step semi-Thue relation `Rewrites R` and the
 Thue congruence `ThueCong R := Relation.EqvGen (Rewrites R)`. When every rule of a finite system
 `R : List (Domino α)` strictly decreases word length (`IsLengthReducing`), `Rewrites (· ∈ R)` is
-terminating and `reduce R hR` computes an irreducible normal form in finitely many leftmost
-rewriting steps. When `Rewrites (· ∈ R)` is additionally Church–Rosser (equivalently confluent),
-`reduce R hR` decides `ThueCong (· ∈ R)` completely (`thueCong_iff_reduce_eq`,
-[BookOtto1993], Chapter 2), providing the algebraic decryption engine used by the Wagner–Magyarik
-([WagnerMagyarik1985]) and Oleshchuk ([Oleshchuk1995]) public-key cryptosystems (surveyed in
-[Niemi1997]) in `CslibFrontier.Crypto.Primitives.LanguageTheoretic`.
+terminating and `reduce R hR` computes an irreducible normal form in finitely many rewriting steps
+(at each step applying the first applicable rule in `R` at its leftmost occurrence). When
+`Rewrites (· ∈ R)` is additionally Church–Rosser (equivalently confluent), `reduce R hR` decides
+`ThueCong (· ∈ R)` completely (`thueCong_iff_reduce_eq`, [BookOtto1993], Chapter 2, §2.1–§2.2),
+providing the algebraic decryption engine used by the Wagner–Magyarik ([WagnerMagyarik1985]) and
+Oleshchuk ([Oleshchuk1995]) public-key cryptosystems (surveyed in [Niemi1997]) in
+`CslibFrontier.Crypto.Primitives.LanguageTheoretic`.
 
 ## Main definitions
 
@@ -36,8 +37,9 @@ rewriting steps. When `Rewrites (· ∈ R)` is additionally Church–Rosser (equ
 * `Cslib.StringRewriting.SymmRules`: the symmetric closure of a rule set (allowing forward and
   backward applications).
 * `Cslib.StringRewriting.IsLengthReducing`: every rule strictly decreases word length.
-* `Cslib.StringRewriting.applyRule?`, `Cslib.StringRewriting.step?`: executable leftmost one-step
-  rewriting for a single domino and for a finite rule list.
+* `Cslib.StringRewriting.applyRule?`, `Cslib.StringRewriting.step?`: executable one-step rewriting
+  for a single domino (leftmost occurrence) and for a finite rule list (leftmost occurrence of the
+  first applicable rule in `R`).
 * `Cslib.StringRewriting.reduce`: executable normal-form reducer for a finite length-reducing
   string-rewriting system.
 * `Cslib.StringRewriting.freeGroupRules`: the length-reducing free-group cancellation rules
@@ -60,7 +62,7 @@ rewriting steps. When `Rewrites (· ∈ R)` is additionally Church–Rosser (equ
   `reduce R hR w` reaches a normal form of `w`.
 * `Cslib.StringRewriting.thueCong_iff_reduce_eq`, `Cslib.StringRewriting.decidableThueCong`:
   normal-form equality decides `ThueCong` for every finite length-reducing Church–Rosser system
-  ([BookOtto1993], Chapter 2).
+  ([BookOtto1993], Chapter 2, §2.1–§2.2).
 * `Cslib.StringRewriting.churchRosser_freeGroupRules`: `freeGroupRules gens` is length-reducing
   and Church–Rosser for every generator list `gens`.
 
@@ -94,16 +96,10 @@ abbrev ThueCong (R : Domino α → Prop) : List α → List α → Prop :=
 @[expose] def SymmRules (R : Domino α → Prop) : Domino α → Prop :=
   fun d => R d ∨ R ⟨d.bottom, d.top⟩
 
-/-- Enlarging the rule set preserves single-step rewriting. -/
-theorem rewrites_mono {R₁ R₂ : Domino α → Prop} (hsub : ∀ d, R₁ d → R₂ d)
-    {u v : List α} (h : Rewrites R₁ u v) : Rewrites R₂ u v := by
-  obtain ⟨p, d, s, hd, rfl, rfl⟩ := h
-  exact ⟨p, d, s, hsub d hd, rfl, rfl⟩
-
 /-- Enlarging the rule set preserves Thue congruence. -/
 theorem ThueCong.mono {R₁ R₂ : Domino α → Prop} (hsub : ∀ d, R₁ d → R₂ d)
     {u v : List α} (h : ThueCong R₁ u v) : ThueCong R₂ u v :=
-  EqvGen.mono (fun _ _ => rewrites_mono hsub) _ _ h
+  EqvGen.mono (fun _ _ hstep => hstep.mono hsub) _ _ h
 
 /-- Thue congruence is closed under prepending an arbitrary word. -/
 theorem ThueCong.append_left {R : Domino α → Prop} {u v : List α}
@@ -292,7 +288,8 @@ theorem applyRule?_eq_none_iff (d : Domino α) :
       · intro hnot ⟨p, s, heq⟩
         exact hnot ⟨a :: p, s, by simp [heq]⟩
 
-/-- Perform one leftmost rewriting step using the first applicable rule in `R`. -/
+/-- Perform one rewriting step by applying the first applicable rule in `R` at its leftmost
+occurrence. -/
 @[expose] def step? (R : List (Domino α)) (w : List α) : Option (List α) :=
   R.findSome? (fun d => applyRule? d w)
 
@@ -362,7 +359,7 @@ theorem reduce_eq_self_of_normal {R : List (Domino α)} (hR : IsLengthReducing (
   rw [reduce_eq, step?_eq_none_iff_normal.mpr hw]
 
 /-- In a finite length-reducing Church–Rosser system, Thue-congruent words have the same reduced
-normal form ([BookOtto1993], Chapter 2). -/
+normal form ([BookOtto1993], Chapter 2, §2.1–§2.2). -/
 theorem reduce_eq_of_thueCong {R : List (Domino α)} (hR : IsLengthReducing (· ∈ R))
     (hCR : ChurchRosser (Rewrites (· ∈ R))) {u v : List α} (h : ThueCong (· ∈ R) u v) :
     reduce R hR u = reduce R hR v := by
@@ -371,9 +368,9 @@ theorem reduce_eq_of_thueCong {R : List (Domino α)} (hR : IsLengthReducing (· 
   exact hCR.normal_eq (normal_reduce R hR u) (normal_reduce R hR v)
     (hu.symm.trans _ _ _ (h.trans _ _ _ hv))
 
-/-- **Church–Rosser word-problem decision theorem** ([BookOtto1993], Chapter 2): in a finite
-length-reducing Church–Rosser string-rewriting system, two words are Thue-congruent if and only if
-their computed normal forms coincide. -/
+/-- **Church–Rosser word-problem decision theorem** ([BookOtto1993], Chapter 2, §2.1–§2.2): in a
+finite length-reducing Church–Rosser string-rewriting system, two words are Thue-congruent if and
+only if their computed normal forms coincide. -/
 theorem thueCong_iff_reduce_eq {R : List (Domino α)} (hR : IsLengthReducing (· ∈ R))
     (hCR : ChurchRosser (Rewrites (· ∈ R))) {u v : List α} :
     ThueCong (· ∈ R) u v ↔ reduce R hR u = reduce R hR v := by
@@ -394,7 +391,7 @@ theorem reduce_eq_of_thueCong_of_normal {R : List (Domino α)} (hR : IsLengthRed
 
 /-- Computable decision procedure for `ThueCong` in a finite length-reducing Church–Rosser
 string-rewriting system. -/
-@[instance_reducible] def decidableThueCong (R : List (Domino α))
+@[expose, instance_reducible] def decidableThueCong (R : List (Domino α))
     (hR : IsLengthReducing (· ∈ R)) (hCR : ChurchRosser (Rewrites (· ∈ R))) :
     DecidableRel (ThueCong (· ∈ R)) :=
   fun u v => decidable_of_iff (reduce R hR u = reduce R hR v) (thueCong_iff_reduce_eq hR hCR).symm
@@ -480,16 +477,17 @@ private theorem join_of_freeGroup_le {gens : List α} {w v₁ v₂ : List (α �
 /-- The free-group cancellation rules are locally confluent. -/
 theorem locallyConfluent_freeGroupRules (gens : List α) :
     LocallyConfluent (Rewrites (· ∈ freeGroupRules gens)) := by
-  intro w v₁ v₂ h₁ h₂
-  obtain ⟨p₁, d₁, s₁, hd₁, hw₁, hv₁⟩ := h₁
-  obtain ⟨p₂, d₂, s₂, hd₂, hw₂, hv₂⟩ := h₂
-  obtain ⟨a₁, ha₁, rfl | rfl⟩ := mem_freeGroupRules_iff.mp hd₁ <;>
-  obtain ⟨a₂, ha₂, rfl | rfl⟩ := mem_freeGroupRules_iff.mp hd₂ <;>
-  ( simp only [List.append_nil] at hv₁ hv₂
-    by_cases hle : p₁.length ≤ p₂.length
-    · exact join_of_freeGroup_le hd₁ hd₂ hw₁ hw₂ hv₁ hv₂ hle
-    · obtain ⟨z, hz₂, hz₁⟩ := join_of_freeGroup_le hd₂ hd₁ hw₂ hw₁ hv₂ hv₁ (by omega)
-      exact ⟨z, hz₁, hz₂⟩ )
+  intro w v₁ v₂ ⟨p₁, d₁, s₁, hd₁, hw₁, hv₁⟩ ⟨p₂, d₂, s₂, hd₂, hw₂, hv₂⟩
+  have hpair : ∀ {d}, d ∈ freeGroupRules gens → ∃ x y, d = ⟨[x, y], []⟩ := fun hd => by
+    obtain ⟨_, _, rfl | rfl⟩ := mem_freeGroupRules_iff.mp hd
+    exacts [⟨_, _, rfl⟩, ⟨_, _, rfl⟩]
+  obtain ⟨x₁, y₁, rfl⟩ := hpair hd₁
+  obtain ⟨x₂, y₂, rfl⟩ := hpair hd₂
+  simp only [List.append_nil] at hv₁ hv₂
+  by_cases hle : p₁.length ≤ p₂.length
+  · exact join_of_freeGroup_le hd₁ hd₂ hw₁ hw₂ hv₁ hv₂ hle
+  · obtain ⟨z, hz₂, hz₁⟩ := join_of_freeGroup_le hd₂ hd₁ hw₂ hw₁ hv₂ hv₁ (by omega)
+    exact ⟨z, hz₁, hz₂⟩
 
 /-- The free-group cancellation system `freeGroupRules gens` is Church–Rosser for every list of
 generators `gens`. -/
@@ -507,10 +505,7 @@ private example :
       ThueCong (· ∈ R) [0] [2] ∧
       ¬ ChurchRosser (Rewrites (· ∈ R)) := by
   intro R
-  have hlen : IsLengthReducing (· ∈ R) := by
-    intro d hd
-    simp only [R, List.mem_cons, List.not_mem_nil, or_false] at hd
-    rcases hd with rfl | rfl <;> decide
+  have hlen : IsLengthReducing (· ∈ R) := by decide
   have h1 : Rewrites (· ∈ R) [0, 1, 2] [2] :=
     ⟨[], ⟨[0, 1], []⟩, [2], by simp [R], rfl, rfl⟩
   have h2 : Rewrites (· ∈ R) [0, 1, 2] [0] :=

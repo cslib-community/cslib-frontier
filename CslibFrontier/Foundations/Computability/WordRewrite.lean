@@ -25,6 +25,7 @@ so the existing correspondence constructions use the same rules.
 
 ## Main results
 
+* `Cslib.PostCorrespondence.Rewrites.mono`: enlarging the rule set preserves single-step rewriting.
 * `Cslib.PostCorrespondence.Rewrites.append_left`,
   `Cslib.PostCorrespondence.Rewrites.append_right`: single rewriting steps are closed under
   prepending and appending arbitrary words.
@@ -58,6 +59,12 @@ end DominoDef
 top word of a domino of `R` is replaced by its bottom word. -/
 @[expose] def Rewrites (R : Domino α → Prop) (u v : List α) : Prop :=
   ∃ p d s, R d ∧ u = p ++ d.top ++ s ∧ v = p ++ d.bottom ++ s
+
+/-- Enlarging the rule set preserves single-step rewriting. -/
+theorem Rewrites.mono {R₁ R₂ : Domino α → Prop} (hsub : ∀ d, R₁ d → R₂ d)
+    {u v : List α} (h : Rewrites R₁ u v) : Rewrites R₂ u v := by
+  obtain ⟨p, d, s, hd, rfl, rfl⟩ := h
+  exact ⟨p, d, s, hsub d hd, rfl, rfl⟩
 
 theorem Rewrites.append_left {R : Domino α → Prop} {u v : List α} (h : Rewrites R u v)
     (w : List α) : Rewrites R (w ++ u) (w ++ v) := by

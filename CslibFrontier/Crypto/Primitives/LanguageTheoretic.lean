@@ -26,7 +26,7 @@ public-key cryptosystems surveyed in Chapter 11 of Volume 2 of the *Handbook of 
 
 Computational security assumptions are kept strictly separate from algebraic correctness. Rather
 than claiming proven IND-CPA or one-way security—for example, [Kari1989] proves NP-hardness of
-finding a standard decryption key via preprocessing for the Salomaa–Welzl iterated-morphism
+finding a standard decryption key via preprocessing for the Salomaa–Yu iterated-morphism
 system alongside ciphertext text-growth analysis, rather than establishing IND-CPA security—we
 prove exact decryption correctness (`PKE.Correct`) alongside the exact algebraic
 CPA-distinguishing barrier: any decider for the public word-choice problem—and in particular any
@@ -76,7 +76,7 @@ advantage `1` in `PKE.cpaExperiment`.
 * Covered from [Niemi1997] (Vol. 2, Ch. 11, pp. 507–524): coding and unique-decipherability
   interfaces for word morphisms (`CslibFrontier.Crypto.Primitives.LanguageTheoretic.MorphismCode`
   and `isPrefixFreeEncoding_injective_lift`), Wagner–Magyarik homomorphic word-problem encryption
-  ([WagnerMagyarik1985]), Salomaa–Welzl projection-invariant DT0L iterated-morphism encryption
+  ([WagnerMagyarik1985]), Salomaa–Yu projection-invariant DT0L iterated-morphism encryption
   ([SalomaaYu1986]), and Oleshchuk Church–Rosser string-rewriting encryption ([Oleshchuk1995]).
 * Deliberately deferred from [Niemi1997]: other formal-language and grammar-based cryptosystems
   surveyed in the chapter, key-finding complexity and ciphertext text-growth analyses (including
@@ -375,7 +375,7 @@ theorem cpaAdvantage_thuePKE_eq_one_of_public_churchRosser {α β : Type}
 
 end ThuePKE
 
-/-! ### Iterated-morphism (DT0L) public-key encryption (Salomaa–Welzl) -/
+/-! ### Iterated-morphism (DT0L) public-key encryption (Salomaa–Yu) -/
 
 section MorphismPKE
 
@@ -489,13 +489,9 @@ theorem not_churchRosser_wagnerMagyarikExamplePubRules :
   have hcong : ThueCong (· ∈ wagnerMagyarikExampleKey.pubKey.pubRules) [0] [3] :=
     (EqvGen.rel _ _ h2).symm.trans _ _ _ (EqvGen.rel _ _ h1)
   have hnorm0 : Normal (Rewrites (· ∈ wagnerMagyarikExampleKey.pubKey.pubRules)) [0] :=
-    normal_of_forall_length_lt fun d hd => by
-      simp only [wagnerMagyarikExampleKey, List.mem_cons, List.not_mem_nil, or_false] at hd
-      rcases hd with rfl | rfl <;> decide
+    step?_eq_none_iff_normal.mp (by decide)
   have hnorm3 : Normal (Rewrites (· ∈ wagnerMagyarikExampleKey.pubKey.pubRules)) [3] :=
-    normal_of_forall_length_lt fun d hd => by
-      simp only [wagnerMagyarikExampleKey, List.mem_cons, List.not_mem_nil, or_false] at hd
-      rcases hd with rfl | rfl <;> decide
+    step?_eq_none_iff_normal.mp (by decide)
   exact absurd (hCR.normal_eq hnorm0 hnorm3 hcong) (by decide)
 
 /-- Concrete Oleshchuk key (`hom` = identity homomorphism) over the two-generator free group with a
