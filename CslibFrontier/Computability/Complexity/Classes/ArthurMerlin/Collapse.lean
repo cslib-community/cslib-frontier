@@ -68,7 +68,7 @@ variable {α : Type} {enc : α ↪ List Bool}
 /-- **`coNP ⊆ AM` gives `Σ₂ ⊆ AM`**: a problem in `Σ₂` is the projection of the `Π₁` problem of
 pairs `(a, w₁)` that the universal quantifier accepts, which is in `coNP`, hence in `AM`. -/
 theorem SigmaP_two_subset_AM_of_coNP_subset_AM
-    (h : coNP (encPair enc encBits) ⊆ AM (encPair enc encBits)) : SigmaP 2 enc ⊆ AM enc := by
+    (h : coNP (encProd enc encBits) ⊆ AM (encProd enc encBits)) : SigmaP 2 enc ⊆ AM enc := by
   intro A hA
   obtain ⟨p, B, hB, rfl⟩ := mem_SigmaP_succ_iff.mp hA
   rw [PiP_one_eq_coNP] at hB

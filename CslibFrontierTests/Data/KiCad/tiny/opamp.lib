@@ -1,0 +1,8 @@
+* single-pole op-amp macromodel, linear
+.subckt myop inp inn vp vn out
+Rin inp inn 1meg
+G1 0 n1 inp inn 1m
+R1 n1 0 100meg
+C1 n1 0 15.9n
+E1 out 0 n1 0 1
+.ends myop

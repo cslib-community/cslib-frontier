@@ -109,42 +109,44 @@ set variables. -/
 variable {m n : ℕ}
 
 /-- Negation. -/
-def not (φ : Formula α m n) : Formula α m n := imp φ falsum
+@[expose] def not (φ : Formula α m n) : Formula α m n := imp φ falsum
 
 /-- Truth. -/
-def top : Formula α m n := imp falsum falsum
+@[expose] def top : Formula α m n := imp falsum falsum
 
 /-- Conjunction. -/
-def and (φ ψ : Formula α m n) : Formula α m n := not (imp φ (not ψ))
+@[expose] def and (φ ψ : Formula α m n) : Formula α m n := not (imp φ (not ψ))
 
 /-- Disjunction. -/
-def or (φ ψ : Formula α m n) : Formula α m n := imp (not φ) ψ
+@[expose] def or (φ ψ : Formula α m n) : Formula α m n := imp (not φ) ψ
 
 /-- Universal quantification over positions. -/
-def all (φ : Formula α (m + 1) n) : Formula α m n := not (ex (not φ))
+@[expose] def all (φ : Formula α (m + 1) n) : Formula α m n := not (ex (not φ))
 
 /-- Universal quantification over sets of positions. -/
-def allSet (φ : Formula α m (n + 1)) : Formula α m n := not (exSet (not φ))
+@[expose] def allSet (φ : Formula α m (n + 1)) : Formula α m n := not (exSet (not φ))
 
 /-- Equality of positions, defined from the order. -/
-def eq (x y : Fin m) : Formula α m n := and (not (lt x y)) (not (lt y x))
+@[expose] def eq (x y : Fin m) : Formula α m n := and (not (lt x y)) (not (lt y x))
 
 /-- The conjunction of the formulas `φ i` for `i ∈ s`. -/
-noncomputable def iInf {ι : Type*} (s : Finset ι) (φ : ι → Formula α m n) : Formula α m n :=
+@[expose] noncomputable def iInf {ι : Type*} (s : Finset ι) (φ : ι → Formula α m n) :
+    Formula α m n :=
   (s.toList.map φ).foldr and top
 
 /-- The disjunction of the formulas `φ i` for `i ∈ s`. -/
-noncomputable def iSup {ι : Type*} (s : Finset ι) (φ : ι → Formula α m n) : Formula α m n :=
+@[expose] noncomputable def iSup {ι : Type*} (s : Finset ι) (φ : ι → Formula α m n) :
+    Formula α m n :=
   (s.toList.map φ).foldr or falsum
 
 /-- `x` is the first position: no position is below it. -/
-def first (x : Fin m) : Formula α m n := all (not (lt (Fin.last m) x.castSucc))
+@[expose] def first (x : Fin m) : Formula α m n := all (not (lt (Fin.last m) x.castSucc))
 
 /-- `x` is the last position: no position is above it. -/
-def last (x : Fin m) : Formula α m n := all (not (lt x.castSucc (Fin.last m)))
+@[expose] def last (x : Fin m) : Formula α m n := all (not (lt x.castSucc (Fin.last m)))
 
 /-- `y` is the successor of `x`: `x < y` and no position lies strictly between them. -/
-def succ (x y : Fin m) : Formula α m n :=
+@[expose] def succ (x y : Fin m) : Formula α m n :=
   and (lt x y) (all (not (and (lt x.castSucc (Fin.last m)) (lt (Fin.last m) y.castSucc))))
 
 /-- The first-order fragment: formulas without set quantifiers. -/
@@ -233,40 +235,25 @@ private theorem realize_foldr_or (l : List (Formula α m n)) :
     (first x : Formula α m n).Realize w v V ↔ (v x : ℕ) = 0 := by
   simp only [first, realize_all, realize_not, realize_lt, Fin.snoc_last, Fin.snoc_castSucc,
     not_lt, Fin.le_def]
-  constructor
-  · intro h
-    have := h ⟨0, Fin.pos (v x)⟩
-    simp only at this
-    omega
-  · intro h i
-    omega
+  exact ⟨fun h => Nat.eq_zero_of_le_zero (h ⟨0, Fin.pos (v x)⟩), fun h i => by omega⟩
 
 @[simp] theorem realize_last (x : Fin m) :
     (last x : Formula α m n).Realize w v V ↔ (v x : ℕ) + 1 = ℓ := by
   simp only [last, realize_all, realize_not, realize_lt, Fin.snoc_last, Fin.snoc_castSucc,
     not_lt, Fin.le_def]
   have hx := (v x).isLt
-  constructor
-  · intro h
-    by_contra hne
-    have := h ⟨v x + 1, by omega⟩
-    simp only at this
-    omega
-  · intro h i
-    have := i.isLt
-    omega
+  refine ⟨fun h => ?_, fun h i => Nat.le_of_lt_succ (i.isLt.trans_eq h.symm)⟩
+  by_contra hne
+  exact Nat.not_succ_le_self _ (h ⟨v x + 1, by omega⟩)
 
 @[simp] theorem realize_succ (x y : Fin m) :
     (succ x y : Formula α m n).Realize w v V ↔ (v y : ℕ) = v x + 1 := by
   simp only [succ, realize_and, realize_lt, realize_all, realize_not, Fin.snoc_last,
     Fin.snoc_castSucc, Fin.lt_def]
   have hy := (v y).isLt
-  constructor
-  · rintro ⟨hxy, h⟩
-    by_contra hne
-    exact h ⟨v x + 1, by omega⟩ ⟨by simp, by simp only; omega⟩
-  · intro h
-    exact ⟨by omega, fun i ⟨h₁, h₂⟩ => by omega⟩
+  refine ⟨fun ⟨hxy, h⟩ => ?_, fun h => ⟨h ▸ Nat.lt_succ_self _, fun i ⟨h₁, h₂⟩ => by omega⟩⟩
+  by_contra hne
+  exact h ⟨v x + 1, by omega⟩ ⟨Nat.lt_succ_self _, Nat.lt_of_le_of_ne hxy (Ne.symm hne)⟩
 
 end Realize
 

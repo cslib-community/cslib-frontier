@@ -41,6 +41,9 @@ true on the inputs of Alice and false on those of Bob that reach it.
   `Cslib.Circuits.Monotone.exists_formula_of_solves`: a monotone formula gives a protocol for the
   monotone game of no greater depth, and conversely.
 * `Cslib.Circuits.Monotone.eformulaDepth_eq_ecomplexity`: the monotone Karchmer–Wigderson theorem.
+* `Cslib.Circuits.ecomplexity_kw_le_of_projection`,
+  `Cslib.Circuits.Monotone.eformulaDepth_le_of_projection`: monotone coordinate-projection
+  transfers for Karchmer–Wigderson complexity and formula depth.
 
 ## References
 
@@ -90,12 +93,10 @@ theorem exceedsAt_run_monotoneKWProtocol (F : Formula Monotone.signature n)
     (hx : F.eval interpretation x = true) (hy : F.eval interpretation y = false) :
     ExceedsAt x y (F.monotoneKWProtocol.run x y) := by
   induction F with
-  | input i => exact ⟨hx, hy⟩
+  | input => exact ⟨hx, hy⟩
   | gate op args ih =>
     cases op with
-    | const b =>
-      simp only [Formula.eval_gate, interpretation_const] at hx hy
-      exact absurd (hx.symm.trans hy) (by decide)
+    | const => exact absurd (hx.symm.trans hy) (by simp)
     | and =>
       simp only [Formula.eval_gate, interpretation_and, Bool.and_eq_true,
         Bool.and_eq_false_iff] at hx hy
@@ -114,19 +115,18 @@ gates on a path. -/
 theorem depth_monotoneKWProtocol_le (F : Formula Monotone.signature n) :
     F.monotoneKWProtocol.depth ≤ F.depthWith binaryCost := by
   induction F with
-  | input i => simp [monotoneKWProtocol]
+  | input => simp [monotoneKWProtocol]
   | gate op args ih =>
-    have hle (j : Fin (Monotone.signature.Arity op)) :
-        (args j).depthWith binaryCost ≤ Finset.univ.sup fun j => (args j).depthWith binaryCost :=
-      Finset.le_sup (f := fun j => (args j).depthWith binaryCost) (Finset.mem_univ j)
+    have hle (j) := (ih j).trans (Finset.le_sup (f := fun j => (args j).depthWith binaryCost)
+      (Finset.mem_univ j))
     cases op with
-    | const b => simp [monotoneKWProtocol]
+    | const => simp [monotoneKWProtocol]
     | and =>
       simp only [monotoneKWProtocol, Protocol.depth_bob, Formula.depthWith_gate, binaryCost_and]
-      exact Nat.add_le_add_right (max_le ((ih 0).trans (hle 0)) ((ih 1).trans (hle 1))) 1
+      exact Nat.add_le_add_right (max_le (hle 0) (hle 1)) 1
     | or =>
       simp only [monotoneKWProtocol, Protocol.depth_alice, Formula.depthWith_gate, binaryCost_or]
-      exact Nat.add_le_add_right (max_le ((ih 1).trans (hle 1)) ((ih 0).trans (hle 0))) 1
+      exact Nat.add_le_add_right (max_le (hle 1) (hle 0)) 1
 
 end Cslib.Circuits.Formula
 
@@ -165,28 +165,26 @@ private theorem eval_monotoneKWFormula (p : KWProtocol (Fin n)) {A B : Set (BitS
     · simp [monotoneKWFormula, hA]
     by_cases hB : B = ∅
     · simp [monotoneKWFormula, hA, hB]
-    obtain ⟨x₀, hx₀⟩ := Set.nonempty_iff_ne_empty.2 hA
-    obtain ⟨y₀, hy₀⟩ := Set.nonempty_iff_ne_empty.2 hB
+    obtain ⟨x₀, hx₀⟩ := Set.ne_empty_iff_nonempty.1 hA
+    obtain ⟨y₀, hy₀⟩ := Set.ne_empty_iff_nonempty.1 hB
     simp only [monotoneKWFormula, hA, hB, ↓reduceIte, Formula.eval_input]
     exact ⟨fun x hx => (hp x hx y₀ hy₀).1, fun y hy => (hp x₀ hx₀ y hy).2⟩
   | alice send p₀ p₁ ih₀ ih₁ =>
-    have h₀ := ih₀ (A := {x ∈ A | send x = false}) (B := B) fun x hx y hy => by
-      simpa [hx.2] using hp x hx.1 y hy
-    have h₁ := ih₁ (A := {x ∈ A | send x = true}) (B := B) fun x hx y hy => by
-      simpa [hx.2] using hp x hx.1 y hy
+    have h₀ := ih₀ (A := {x ∈ A | send x = false}) fun _ hx _ hy => by
+      simpa [hx.2] using hp _ hx.1 _ hy
+    have h₁ := ih₁ (A := {x ∈ A | send x = true}) fun _ hx _ hy => by
+      simpa [hx.2] using hp _ hx.1 _ hy
     refine ⟨fun x hx => ?_, fun y hy => by simp [monotoneKWFormula, h₀.2 y hy, h₁.2 y hy]⟩
-    cases h : send x
-    · simp [monotoneKWFormula, h₀.1 x ⟨hx, h⟩]
-    · simp [monotoneKWFormula, h₁.1 x ⟨hx, h⟩]
+    cases h : send x <;> [simp [monotoneKWFormula, h₀.1 x ⟨hx, h⟩];
+      simp [monotoneKWFormula, h₁.1 x ⟨hx, h⟩]]
   | bob send p₀ p₁ ih₀ ih₁ =>
-    have h₀ := ih₀ (A := A) (B := {y ∈ B | send y = false}) fun x hx y hy => by
-      simpa [hy.2] using hp x hx y hy.1
-    have h₁ := ih₁ (A := A) (B := {y ∈ B | send y = true}) fun x hx y hy => by
-      simpa [hy.2] using hp x hx y hy.1
+    have h₀ := ih₀ (B := {y ∈ B | send y = false}) fun _ hx _ hy => by
+      simpa [hy.2] using hp _ hx _ hy.1
+    have h₁ := ih₁ (B := {y ∈ B | send y = true}) fun _ hx _ hy => by
+      simpa [hy.2] using hp _ hx _ hy.1
     refine ⟨fun x hx => by simp [monotoneKWFormula, h₀.1 x hx, h₁.1 x hx], fun y hy => ?_⟩
-    cases h : send y
-    · simp [monotoneKWFormula, h₀.2 y ⟨hy, h⟩]
-    · simp [monotoneKWFormula, h₁.2 y ⟨hy, h⟩]
+    cases h : send y <;> [simp [monotoneKWFormula, h₀.2 y ⟨hy, h⟩];
+      simp [monotoneKWFormula, h₁.2 y ⟨hy, h⟩]]
 
 /-- The formula of a protocol solving the monotone Karchmer–Wigderson game on `A × B` is true on
 `A`. -/
@@ -207,13 +205,13 @@ bits. -/
 theorem depthWith_monotoneKWFormula_le (p : KWProtocol (Fin n)) (A B : Set (BitString n)) :
     (p.monotoneKWFormula A B).depthWith binaryCost ≤ p.depth := by
   induction p generalizing A B with
-  | output i =>
-    simp only [monotoneKWFormula]
+  | output =>
+    unfold monotoneKWFormula
     split_ifs <;> simp
-  | alice send p₀ p₁ ih₀ ih₁ =>
+  | alice _ _ _ ih₀ ih₁ =>
     rw [monotoneKWFormula, depthWith_or, binaryCost_or, depth_alice]
     exact Nat.add_le_add_right (max_le_max (ih₀ _ _) (ih₁ _ _)) 1
-  | bob send p₀ p₁ ih₀ ih₁ =>
+  | bob _ _ _ ih₀ ih₁ =>
     rw [monotoneKWFormula, depthWith_and, binaryCost_and, depth_bob]
     exact Nat.add_le_add_right (max_le_max (ih₀ _ _) (ih₁ _ _)) 1
 
@@ -239,23 +237,137 @@ theorem exists_kwProtocol_of_computes [NeZero n] {F : Formula signature n}
 `f`, with at most as many AND and OR gates on a path as the protocol sends bits. -/
 theorem exists_formula_of_solves {p : KWProtocol (Fin n)}
     (hp : p.Solves ExceedsAt {x | f x = true} {y | f y = false}) :
-    ∃ F : Formula signature n, F.Computes interpretation f ∧ F.depthWith binaryCost ≤ p.depth := by
-  refine ⟨p.monotoneKWFormula {x | f x = true} {y | f y = false}, fun x => ?_,
+    ∃ F : Formula signature n, F.Computes interpretation f ∧ F.depthWith binaryCost ≤ p.depth :=
+  ⟨p.monotoneKWFormula {x | f x = true} {y | f y = false}, fun x => by
+    cases h : f x
+    exacts [Protocol.eval_monotoneKWFormula_of_mem_right hp h,
+      Protocol.eval_monotoneKWFormula_of_mem_left hp h],
     p.depthWith_monotoneKWFormula_le _ _⟩
-  cases h : f x
-  · exact Protocol.eval_monotoneKWFormula_of_mem_right hp h
-  · exact Protocol.eval_monotoneKWFormula_of_mem_left hp h
 
 /-- **The monotone Karchmer–Wigderson theorem.** The least depth of a monotone formula for a
 function of at least one bit, with constants free, is the communication complexity of its monotone
 Karchmer–Wigderson game; in particular both are `⊤` when no monotone formula computes it. -/
 theorem eformulaDepth_eq_ecomplexity [NeZero n] (f : BooleanFunction n) :
-    eformulaDepth f = Protocol.ecomplexity ExceedsAt {x | f x = true} {y | f y = false} := by
-  refine le_antisymm (Protocol.le_ecomplexity_iff.2 fun p hp => ?_)
-    (Formula.le_minDepthWith_iff.2 fun F hF => ?_)
-  · obtain ⟨F, hF, hd⟩ := exists_formula_of_solves hp
-    exact (Formula.minDepthWith_le hF).trans (by exact_mod_cast hd)
-  · obtain ⟨p, hp, hd⟩ := exists_kwProtocol_of_computes hF
-    exact (Protocol.ecomplexity_le_depth hp).trans (by exact_mod_cast hd)
+    eformulaDepth f = Protocol.ecomplexity ExceedsAt {x | f x = true} {y | f y = false} :=
+  le_antisymm
+    (Protocol.le_ecomplexity_iff.2 fun _ hp => let ⟨_, hF, hd⟩ := exists_formula_of_solves hp
+      (Formula.minDepthWith_le hF).trans (by exact_mod_cast hd))
+    (Formula.le_minDepthWith_iff.2 fun _ hF => let ⟨_, hp, hd⟩ := exists_kwProtocol_of_computes hF
+      (Protocol.ecomplexity_le_depth hp).trans (by exact_mod_cast hd))
 
 end Cslib.Circuits.Monotone
+
+/-! ### Coordinate-projection transfers -/
+
+namespace Cslib.Circuits
+
+/-- Coordinate projection word: each output bit `j` reads either an input bit `x i` or a fixed
+Boolean constant `b j`. -/
+private def projWord {m N : ℕ} (π : Fin N → Option (Fin m)) (b : Fin N → Bool)
+    (x : BitString m) : BitString N :=
+  fun j => match π j with
+    | some i => x i
+    | none => b j
+
+/-- Pulling a monotone Karchmer–Wigderson protocol back along a coordinate projection. -/
+private def pullbackKWProtocol {m N : ℕ} [NeZero m] (π : Fin N → Option (Fin m))
+    (b : Fin N → Bool) : KWProtocol (Fin N) → KWProtocol (Fin m)
+  | .output j => .output (match π j with | some i => i | none => 0)
+  | .alice msg l r =>
+    .alice (fun x => msg (projWord π b x)) (pullbackKWProtocol π b l) (pullbackKWProtocol π b r)
+  | .bob msg l r =>
+    .bob (fun y => msg (projWord π b y)) (pullbackKWProtocol π b l) (pullbackKWProtocol π b r)
+
+private theorem depth_pullbackKWProtocol {m N : ℕ} [NeZero m] (π : Fin N → Option (Fin m))
+    (b : Fin N → Bool) (p : KWProtocol (Fin N)) :
+    (pullbackKWProtocol π b p).depth = p.depth := by
+  induction p with
+  | output _ => rfl
+  | alice _ _ _ ihl ihr => simp [pullbackKWProtocol, Protocol.depth, ihl, ihr]
+  | bob _ _ _ ihl ihr => simp [pullbackKWProtocol, Protocol.depth, ihl, ihr]
+
+private theorem run_pullbackKWProtocol {m N : ℕ} [NeZero m] (π : Fin N → Option (Fin m))
+    (b : Fin N → Bool) (p : KWProtocol (Fin N)) (x y : BitString m) :
+    (pullbackKWProtocol π b p).run x y =
+      match π (p.run (projWord π b x) (projWord π b y)) with
+      | some i => i
+      | none => 0 := by
+  induction p with
+  | output _ => rfl
+  | alice msg l r ihl ihr =>
+    simp only [pullbackKWProtocol, Protocol.run]
+    cases msg (projWord π b x) <;> [exact ihl; exact ihr]
+  | bob msg l r ihl ihr =>
+    simp only [pullbackKWProtocol, Protocol.run]
+    cases msg (projWord π b y) <;> [exact ihl; exact ihr]
+
+/-- **Monotone Karchmer–Wigderson projection transfer:** if `f` is obtained from `g` by fixing
+some input coordinates to constants and renaming/duplicating the rest, then the monotone
+Karchmer–Wigderson complexity of `f` is at most that of `g`. -/
+theorem ecomplexity_kw_le_of_projection {m N : ℕ} [NeZero m]
+    {f : BooleanFunction m} {g : BooleanFunction N}
+    (π : Fin N → Option (Fin m)) (b : Fin N → Bool)
+    (hproj : ∀ x, g (fun j => match π j with | some i => x i | none => b j) = f x) :
+    Protocol.ecomplexity ExceedsAt {x | f x = true} {y | f y = false} ≤
+      Protocol.ecomplexity ExceedsAt {x | g x = true} {y | g y = false} := by
+  cases hc : Protocol.ecomplexity ExceedsAt {x | g x = true} {y | g y = false}
+      using ENat.recTopCoe with
+  | top => exact le_top
+  | coe c =>
+    obtain ⟨p, hp, hpc⟩ := Protocol.ecomplexity_le_iff.mp hc.le
+    refine (Protocol.ecomplexity_le_depth (p := pullbackKWProtocol π b p) ?_).trans ?_
+    · intro x hx y hy
+      have hx' : g (projWord π b x) = true := (hproj x).trans hx
+      have hy' : g (projWord π b y) = false := (hproj y).trans hy
+      have hrun := hp (projWord π b x) hx' (projWord π b y) hy'
+      rw [run_pullbackKWProtocol]
+      rcases hπ : π (p.run (projWord π b x) (projWord π b y)) with _ | i
+      · rcases hrun with ⟨h1, h2⟩
+        simp only [projWord, hπ] at h1 h2
+        exact absurd (h1.symm.trans h2) (by decide)
+      · rcases hrun with ⟨h1, h2⟩
+        simp only [projWord, hπ] at h1 h2
+        exact ⟨h1, h2⟩
+    · rw [depth_pullbackKWProtocol]
+      exact_mod_cast hpc
+
+/-- Substituting depth-zero formulas (input leaves and constants) does not increase weighted
+depth. -/
+private theorem depthWith_bind_le_of_eq_zero {σ : Signature} {m N : ℕ} {cost : σ.Op → ℕ}
+    {s : Fin N → Formula σ m} (hs : ∀ j, (s j).depthWith cost = 0) (F : Formula σ N) :
+    (F.bind s).depthWith cost ≤ F.depthWith cost := by
+  induction F with
+  | input j => simp [hs j]
+  | gate op args ih =>
+    rw [Formula.gate_bind, Formula.depthWith_gate, Formula.depthWith_gate]
+    exact Nat.add_le_add_right
+      (Finset.sup_le fun a _ => (ih a).trans (Finset.le_sup (f := fun a => (args a).depthWith cost)
+        (Finset.mem_univ a))) _
+
+/-- **Monotone formula depth projection transfer:** if `f` is a monotone projection of `g`, then
+`eformulaDepth f ≤ eformulaDepth g`. -/
+theorem Monotone.eformulaDepth_le_of_projection {m N : ℕ}
+    {f : BooleanFunction m} {g : BooleanFunction N}
+    (π : Fin N → Option (Fin m)) (b : Fin N → Bool)
+    (hproj : ∀ x, g (fun j => match π j with | some i => x i | none => b j) = f x) :
+    Monotone.eformulaDepth f ≤ Monotone.eformulaDepth g := by
+  rw [Monotone.eformulaDepth, Formula.minDepthWith]
+  refine le_iInf fun ⟨F, hFg⟩ => ?_
+  let s : Fin N → Formula Monotone.signature m := fun j =>
+    match π j with
+    | some i => .input i
+    | none => Monotone.const (b j)
+  have hcomp : (F.bind s).Computes Monotone.interpretation f := by
+    intro x
+    rw [Formula.eval_bind]
+    have harg : (fun j => (s j).eval Monotone.interpretation x) =
+        (fun j => match π j with | some i => x i | none => b j) := by
+      funext j
+      cases hπ : π j <;> simp [s, hπ]
+    rw [harg, hFg]
+    exact hproj x
+  have hdepth : (F.bind s).depthWith Monotone.binaryCost ≤ F.depthWith Monotone.binaryCost :=
+    depthWith_bind_le_of_eq_zero (fun j => by cases hπ : π j <;> simp [s, hπ]) F
+  exact (Formula.minDepthWith_le hcomp).trans (by exact_mod_cast hdepth)
+
+end Cslib.Circuits

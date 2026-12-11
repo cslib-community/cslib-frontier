@@ -136,7 +136,7 @@ def Unambiguous : Prop :=
 
 /-- The edges of step `t`, each given by its source state, its label, and its target state. -/
 def edges (t : ℕ) : Set (M × (P.newly t → U) × M) :=
-  {e | P.Edge t e.1 e.2.1 e.2.2}
+  {e | Function.uncurry (fun u => Function.uncurry (P.Edge t u)) e}
 
 /-- The *size* of a program with finitely many edges at each used step: its number of edges.
 The ambient state type need not be finite. -/
@@ -169,11 +169,10 @@ theorem IsAcceptingPath.splice {x y z : ι → U} {γ δ : ℕ → M} (hγ : P.I
     · exact hδ.accept
   rcases lt_or_ge s t with hst | hts
   · have hz : (P.newly s).domRestrict z = (P.newly s).domRestrict x :=
-      funext fun i => hzx (P.newly_subset_revealed hst i.2)
-    rw [ite_eq_left hst.le, ite_eq_left (Nat.succ_le_of_lt hst), hz]
-    exact hγ.edge s hs
+      funext fun i => hzx (P.newly_subset_revealed hst i.property)
+    simpa only [ite_eq_left hst.le, ite_eq_left (Nat.succ_le_of_lt hst), hz] using hγ.edge s hs
   · have hz : (P.newly s).domRestrict z = (P.newly s).domRestrict y :=
-      funext fun i => hzy (P.newly_subset_compl hts i.2)
+      funext fun i => hzy (P.newly_subset_compl hts i.property)
     have hδs : (if s ≤ t then γ s else δ s) = δ s := by grind
     rw [hδs, ite_eq_right (by omega), hz]
     exact hδ.edge s hs
@@ -252,9 +251,9 @@ theorem SmallSides.one_lt [Finite ι] [Finite U] {K : ℕ} (hS : P.SmallSides K)
 theorem one_le_size [Finite ι] [Finite U] [Finite M] (hL : 0 < P.length)
     (hne : P.accepted.Nonempty) : 1 ≤ P.size := by
   obtain ⟨x, hx⟩ := hne
-  have h0 : 1 ≤ (P.edges 0).ncard := (ncard_pos (toFinite _)).mpr ⟨_, P.edgeOf_mem_edges hx hL⟩
-  exact h0.trans (Finset.single_le_sum (f := fun t => (P.edges t).ncard)
-    (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr hL))
+  exact (Nat.succ_le_of_lt ((ncard_pos (toFinite _)).mpr ⟨_, P.edgeOf_mem_edges hx hL⟩)).trans
+    (Finset.single_le_sum (f := fun t => (P.edges t).ncard)
+      (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr hL))
 
 /-- The transitions of the sweep of a program are read off the edges taken by the chosen paths,
 so there are no more of them than edges. -/
@@ -288,9 +287,7 @@ theorem ncard_accepted_le_of_smallSides [Finite ι] [Finite U] [Finite M] (hL : 
           rw [sq]
           exact Nat.mul_le_mul_left _ P.transitionCount_sweep_le_size
   · calc P.accepted.ncard ≤ K - 1 := by omega
-      _ ≤ (K - 1) ^ 2 * 1 := by
-          rw [sq, mul_one]
-          exact Nat.le_mul_of_pos_left _ (by omega)
+      _ ≤ (K - 1) ^ 2 * 1 := by nlinarith
       _ ≤ (K - 1) ^ 2 * P.size := Nat.mul_le_mul_left _ (P.one_le_size hL hne)
 
 /-- **The rectangle bound for rectangle-free sets.** A read-once branching program whose
@@ -315,22 +312,16 @@ private theorem IsAcceptingPath.of_eraseNode {t : ℕ} {m : M} {x : ι → U} {�
 theorem isAcceptingPath_eraseNode_iff (hL : 0 < P.length) {t : ℕ} (ht : t ≤ P.length) {m : M}
     {x : ι → U} {γ : ℕ → M} :
     (P.eraseNode t m).IsAcceptingPath x γ ↔ P.IsAcceptingPath x γ ∧ γ t ≠ m := by
-  constructor
-  · intro h
-    refine ⟨h.of_eraseNode, fun hγ => ?_⟩
-    rcases ht.lt_or_eq with ht | ht
-    · exact (h.edge t ht).2.1 ⟨rfl, hγ⟩
-    · refine (h.edge (P.length - 1) (Nat.sub_lt hL one_pos)).2.2 ⟨by omega, ?_⟩
-      rw [show P.length - 1 + 1 = t by omega]
-      exact hγ
-  · rintro ⟨h, hγ⟩
-    refine ⟨h.start, h.accept, fun s hs => ⟨h.edge s hs, ?_, ?_⟩⟩
-    · rintro ⟨rfl, hs'⟩
-      exact hγ hs'
-    · rintro ⟨rfl, hs'⟩
-      exact hγ hs'
+  refine ⟨fun h => ⟨h.of_eraseNode, fun hγ => ?_⟩, fun ⟨h, hγ⟩ => ⟨h.start, h.accept,
+    fun s hs => ⟨h.edge s hs, fun ⟨rfl, h'⟩ => hγ h', fun ⟨rfl, h'⟩ => hγ h'⟩⟩⟩
+  rcases ht.lt_or_eq with ht | rfl
+  · exact (h.edge t ht).2.1 ⟨rfl, hγ⟩
+  · exact (h.edge (P.length - 1) (Nat.sub_lt hL one_pos)).2.2
+      ⟨by omega, by rwa [show P.length - 1 + 1 = P.length by omega]⟩
 
-private theorem Unambiguous.eraseNode (hP : P.Unambiguous) (t : ℕ) (m : M) :
+/-- Deleting a state preserves unambiguity, since every remaining path was already a path of
+the original program. -/
+theorem Unambiguous.eraseNode (hP : P.Unambiguous) (t : ℕ) (m : M) :
     (P.eraseNode t m).Unambiguous :=
   fun x γ δ hγ hδ s hs => hP x γ δ hγ.of_eraseNode hδ.of_eraseNode s hs
 
@@ -339,13 +330,27 @@ through it. -/
 theorem accepted_eraseNode (hP : P.Unambiguous) (hL : 0 < P.length) {t : ℕ} (ht : t ≤ P.length)
     (m : M) : (P.eraseNode t m).accepted = {x ∈ P.accepted | P.path x t ≠ m} := by
   ext x
-  constructor
-  · rintro ⟨γ, hγ⟩
-    obtain ⟨hγ', hγt⟩ := (isAcceptingPath_eraseNode_iff hL ht).mp hγ
-    have hx : x ∈ P.accepted := ⟨γ, hγ'⟩
-    exact ⟨hx, fun h => hγt ((hP x γ _ hγ' (P.isAcceptingPath_path hx) t ht).trans h)⟩
-  · rintro ⟨hx, hxt⟩
-    exact ⟨_, (isAcceptingPath_eraseNode_iff hL ht).mpr ⟨P.isAcceptingPath_path hx, hxt⟩⟩
+  exact ⟨fun ⟨γ, hγ⟩ =>
+    let ⟨hγ', hγt⟩ := (isAcceptingPath_eraseNode_iff hL ht).mp hγ
+    ⟨⟨γ, hγ'⟩, fun h => hγt ((hP x γ _ hγ' (P.isAcceptingPath_path ⟨γ, hγ'⟩) t ht).trans h)⟩,
+    fun ⟨hx, hxt⟩ =>
+      ⟨_, (isAcceptingPath_eraseNode_iff hL ht).mpr ⟨P.isAcceptingPath_path hx, hxt⟩⟩⟩
+
+/-- Deleting the chosen state of `x` at layer `t` removes exactly its sweep peers. -/
+theorem Unambiguous.accepted_eraseNode_path (hP : P.Unambiguous) (hL : 0 < P.length)
+    {t : ℕ} (ht : t ≤ P.length) (x : ι → U) :
+    (P.eraseNode t (P.path x t)).accepted = P.accepted \ P.sweep.peers t x := by
+  rw [accepted_eraseNode hP hL ht]
+  ext y
+  simp only [mem_peers_sweep, mem_ofPred_eq, mem_sdiff]
+  tauto
+
+/-- Deleting a state on an accepting path strictly shrinks the accepted set. -/
+theorem Unambiguous.accepted_eraseNode_path_ssubset (hP : P.Unambiguous) (hL : 0 < P.length)
+    {t : ℕ} (ht : t ≤ P.length) {x : ι → U} (hx : x ∈ P.accepted) :
+    (P.eraseNode t (P.path x t)).accepted ⊂ P.accepted := by
+  rw [hP.accepted_eraseNode_path hL ht]
+  exact sdiff_ssubset_left_iff.mpr ⟨x, hx, (P.mem_peers_sweep).mpr ⟨hx, rfl⟩⟩
 
 /-- Deleting a state does not increase the number of edges of the program. -/
 theorem size_eraseNode_le [Finite ι] [Finite U] [Finite M] (t : ℕ) (m : M) :
@@ -363,11 +368,57 @@ theorem Unambiguous.peers_eq_rectangle (hP : P.Unambiguous) {t : ℕ} (ht : t �
   have hγ := (P.isAcceptingPath_path ha.1).splice (P.isAcceptingPath_path hb.1)
     (ha.2.trans hb.2.symm) (domRestrict_eq_domRestrict_iff.mp haz).symm
     (domRestrict_eq_domRestrict_iff.mp hbz).symm
-  have hz : z ∈ P.accepted := ⟨_, hγ⟩
-  refine ⟨hz, ?_⟩
-  change P.path z t = P.path x t
-  rw [hP z _ _ (P.isAcceptingPath_path hz) hγ t ht, ite_eq_left le_rfl]
-  exact ha.2
+  exact ⟨⟨_, hγ⟩, (hP z _ _ (P.isAcceptingPath_path ⟨_, hγ⟩) hγ t ht).trans
+    ((ite_eq_left le_rfl).trans ha.2)⟩
+
+/-- **Abstract peeling.** Let `Inv` be a predicate on read-once branching programs preserved by
+erasing the state of any accepted input, and let `sz` be a size measure that does not increase on
+erasure and bounds `|accepted| ≤ (K - 1)² · sz` once no state has `K`-large sides. If every
+`K × K`-large peer rectangle of an unambiguous program satisfying `Inv` has signed count at most
+`2 b |peers|`, then `|signedCount S B.accepted| ≤ 2 b |B.accepted| + (K - 1)² · sz B`. -/
+theorem abs_signedCount_accepted_le_of_peeling [Finite ι] [Finite U]
+    {Inv : ReadOnceNBP ι U M → Prop} {sz : ReadOnceNBP ι U M → ℕ}
+    {S : Set (ι → U)} {K : ℕ} {b : ℝ} (hb : 0 ≤ b)
+    (herase : ∀ {B t x}, B.Unambiguous → 0 < B.length → Inv B → t ≤ B.length → x ∈ B.accepted →
+      Inv (B.eraseNode t (B.path x t)))
+    (hsz_erase : ∀ {B t x}, B.Unambiguous → 0 < B.length → Inv B → t ≤ B.length → x ∈ B.accepted →
+      sz (B.eraseNode t (B.path x t)) ≤ sz B)
+    (hrect : ∀ {B t x}, B.Unambiguous → 0 < B.length → Inv B → t ≤ B.length → x ∈ B.accepted →
+      K ≤ (B.sweep.pastSide t x).ncard → K ≤ (B.sweep.futureSide t x).ncard →
+      |signedCount S (B.sweep.peers t x)| ≤ 2 * b * (B.sweep.peers t x).ncard)
+    (hsmall : ∀ {B}, B.Unambiguous → 0 < B.length → Inv B → B.SmallSides K →
+      B.accepted.ncard ≤ (K - 1) ^ 2 * sz B)
+    {B : ReadOnceNBP ι U M} (hB : B.Unambiguous) (hL : 0 < B.length) (hInv : Inv B) :
+    |signedCount S B.accepted| ≤ 2 * b * B.accepted.ncard + ((K - 1) ^ 2 * sz B : ℕ) := by
+  induction B using
+      (_root_.measure fun B : ReadOnceNBP ι U M => B.accepted.ncard).wf.induction with
+  | h B ih =>
+    by_cases hthick : ∃ t ≤ B.length, ∃ x ∈ B.accepted,
+        K ≤ (B.sweep.pastSide t x).ncard ∧ K ≤ (B.sweep.futureSide t x).ncard
+    · obtain ⟨t, ht, x, hx, hA, hC⟩ := hthick
+      have hR : B.sweep.peers t x ⊆ B.accepted := fun _ hy => hy.1
+      have hacc := hB.accepted_eraseNode_path hL ht x
+      have hcard := ncard_sdiff_add_ncard_of_subset hR
+      have hlt := ncard_lt_ncard (hB.accepted_eraseNode_path_ssubset hL ht hx)
+      have hrest := hacc ▸ ih _ hlt (hB.eraseNode _ _) hL (herase hB hL hInv ht hx)
+      have hrect' := hrect hB hL hInv ht hx hA hC
+      have hsize : (((K - 1) ^ 2 * sz (B.eraseNode t (B.path x t)) : ℕ) : ℝ) ≤
+          ((K - 1) ^ 2 * sz B : ℕ) := by
+        exact_mod_cast Nat.mul_le_mul_left _ (hsz_erase hB hL hInv ht hx)
+      have hcardR : ((B.accepted \ B.sweep.peers t x).ncard : ℝ) + (B.sweep.peers t x).ncard =
+          B.accepted.ncard := by exact_mod_cast hcard
+      rw [signedCount_eq_add_sdiff S hR, ← hcardR]
+      linarith [abs_add_le (signedCount S (B.sweep.peers t x))
+        (signedCount S (B.accepted \ B.sweep.peers t x))]
+    · push Not at hthick
+      have hsm : B.SmallSides K := fun t ht x hx =>
+        if hA : K ≤ (B.sweep.pastSide t x).ncard then
+          Or.inr (encard_lt_coe_iff_finite_ncard_lt.mpr ⟨toFinite _, hthick t ht x hx hA⟩)
+        else Or.inl (encard_lt_coe_iff_finite_ncard_lt.mpr ⟨toFinite _, not_le.mp hA⟩)
+      have hcount : (B.accepted.ncard : ℝ) ≤ ((K - 1) ^ 2 * sz B : ℕ) := by
+        exact_mod_cast hsmall hB hL hInv hsm
+      linarith [abs_signedCount_le S B.accepted,
+        mul_nonneg (by linarith : (0 : ℝ) ≤ 2 * b) (Nat.cast_nonneg (α := ℝ) B.accepted.ncard)]
 
 variable (P)
 
@@ -382,51 +433,11 @@ inputs. The argument is due to Sam McGuire. -/
 theorem abs_signedCount_accepted_le [Finite ι] [Finite U] [Finite M] (hP : P.Unambiguous)
     (hL : 0 < P.length) {S : Set (ι → U)} {K : ℕ} {b : ℝ} (hb : 0 ≤ b)
     (hS : RectangleBias S K b) :
-    |signedCount S P.accepted| ≤ 2 * b * P.accepted.ncard + ((K - 1) ^ 2 * P.size : ℕ) := by
-  induction hn : P.accepted.ncard using Nat.strong_induction_on generalizing P with
-  | ind n ih =>
-    subst hn
-    by_cases hthick : ∃ t ≤ P.length, ∃ x ∈ P.accepted,
-        K ≤ (P.sweep.pastSide t x).ncard ∧ K ≤ (P.sweep.futureSide t x).ncard
-    · obtain ⟨t, ht, x, hx, hA, hB⟩ := hthick
-      -- The peers of `x` form a large rectangle; delete their state.
-      have hR : P.sweep.peers t x ⊆ P.accepted := fun _ hy => hy.1
-      have hacc : (P.eraseNode t (P.path x t)).accepted = P.accepted \ P.sweep.peers t x := by
-        rw [accepted_eraseNode hP hL ht]
-        ext y
-        simp only [mem_peers_sweep, mem_ofPred_eq, mem_sdiff]
-        tauto
-      have hcard := ncard_sdiff_add_ncard_of_subset hR
-      have hpos : 0 < (P.sweep.peers t x).ncard := (ncard_pos (toFinite _)).mpr ⟨x, hx, rfl⟩
-      have hrest := ih _ (by rw [hacc]; omega) (P.eraseNode t (P.path x t))
-        (hP.eraseNode _ _) hL rfl
-      rw [hacc] at hrest
-      have hrect : |signedCount S (P.sweep.peers t x)| ≤ 2 * b * (P.sweep.peers t x).ncard := by
-        rw [hP.peers_eq_rectangle ht x]
-        exact hS.abs_signedCount_rectangle_le hA hB
-      have hsize : (((K - 1) ^ 2 * (P.eraseNode t (P.path x t)).size : ℕ) : ℝ) ≤
-          ((K - 1) ^ 2 * P.size : ℕ) := by
-        exact_mod_cast Nat.mul_le_mul_left _ (P.size_eraseNode_le t (P.path x t))
-      have hcardR : ((P.accepted \ P.sweep.peers t x).ncard : ℝ) + (P.sweep.peers t x).ncard =
-          P.accepted.ncard := by exact_mod_cast hcard
-      rw [signedCount_eq_add_sdiff S hR]
-      calc |signedCount S (P.sweep.peers t x) + signedCount S (P.accepted \ P.sweep.peers t x)|
-          ≤ |signedCount S (P.sweep.peers t x)| +
-              |signedCount S (P.accepted \ P.sweep.peers t x)| :=
-            abs_add_le _ _
-        _ ≤ 2 * b * P.accepted.ncard + ((K - 1) ^ 2 * P.size : ℕ) := by
-            rw [← hcardR]
-            linarith
-    · push Not at hthick
-      have hsmall : P.SmallSides K := fun t ht x hx => by
-        by_cases hA : K ≤ (P.sweep.pastSide t x).ncard
-        · exact Or.inr (encard_lt_coe_iff_finite_ncard_lt.mpr
-            ⟨toFinite _, hthick t ht x hx hA⟩)
-        · exact Or.inl (encard_lt_coe_iff_finite_ncard_lt.mpr ⟨toFinite _, not_le.mp hA⟩)
-      have hcount : (P.accepted.ncard : ℝ) ≤ ((K - 1) ^ 2 * P.size : ℕ) := by
-        exact_mod_cast P.ncard_accepted_le_of_smallSides hL hsmall
-      linarith [abs_signedCount_le S P.accepted,
-        mul_nonneg (by linarith : (0 : ℝ) ≤ 2 * b) (Nat.cast_nonneg (α := ℝ) P.accepted.ncard)]
+    |signedCount S P.accepted| ≤ 2 * b * P.accepted.ncard + ((K - 1) ^ 2 * P.size : ℕ) :=
+  abs_signedCount_accepted_le_of_peeling (Inv := fun _ => True) (sz := fun B => B.size) hb
+    (fun _ _ _ _ _ => trivial) (fun {B t x} _ _ _ _ _ => B.size_eraseNode_le t (B.path x t))
+    (fun hB _ _ ht _ hA hB' => hB.peers_eq_rectangle ht _ ▸ hS.abs_signedCount_rectangle_le hA hB')
+    (fun {B} _ hL _ hsm => B.ncard_accepted_le_of_smallSides hL hsm) hP hL trivial
 
 end ReadOnceNBP
 

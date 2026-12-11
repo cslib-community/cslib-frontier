@@ -11,8 +11,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Encoding
 public import CslibFrontier.Crypto.Computational.Homomorphic.Efficiency
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The fixed-key security reduction
@@ -69,7 +68,7 @@ def zeroAdversary (E : Scheme) (adversary : Encryption.Adversary) : Encryption.A
   guess := adversary.guess
 
 variable {E : Scheme}
-  (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+  (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => E.encrypt p.1 p.2.1 p.2.2))
   {adversary : Encryption.Adversary} (hadversary : adversary.IsPPT)
 
@@ -77,43 +76,15 @@ include hencrypt hadversary
 
 /-- Both adversary stages and the complete public encoding have native certificates. -/
 theorem isPPTOn_publicKeyGame (bit : Bool) :
-    IsPPTOn (encPair encUnary encPublicKey) encBool
+    IsPPTOn (encProd encUnary encPublicKey) encBool
       (fun p => publicKeyGame E adversary bit p.1 p.2) := by
-  have hchoose := hadversary.choose
-  have hguess := hadversary.guess
-  have hpublic : ComputableInPolyTime
-      (fun p : ℕ × (List Bool × List (List Bool)) => encPublicKey p.2)
-      (encPair encUnary encPublicKey) encBits :=
-    (ComputableInPolyTime.snd encUnary encPublicKey).of_enc_eq fun _ => rfl
-  unfold publicKeyGame
-  dsimp only [encPublicKey, Encryption.encCircularPublicKey] at hpublic ⊢
-  ppt
+  realize_ppt [publicKeyGame, encPublicKey, Encryption.encCircularPublicKey]
 
 /-- The reduction is uniform strict PPT without any width-computability premise. -/
 theorem isPPT_zeroAdversary
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen) :
-    (zeroAdversary E adversary).IsPPT := by
-  have hchoose := hadversary.choose
-  constructor
-  · change IsPPTOn (encPair encUnary encBits) (encPair (encPair encBool encBool) encBits)
-      (fun p => (zeroAdversary E adversary).choose p.1 p.2)
-    dsimp only [zeroAdversary]
-    apply (hkeyGen.preprocess (ComputableInPolyTime.fst encUnary encBits)).bind_with
-    have hbits : IsPPTOn
-        (encPair (encPair encUnary encBits) (encPair encBits encBits)) (encList encBits)
-        (fun p => E.encryptBits p.1.1 p.1.2 (List.replicate p.2.2.length false)) := by
-      apply Scheme.isPPTOn_encryptBits hencrypt <;> fun_prop
-    apply hbits.bind_with
-    have hpublic : ComputableInPolyTime
-        (fun p : ((ℕ × List Bool) × (List Bool × List Bool)) × List (List Bool) =>
-          (p.1.1.2, p.2))
-        (encPair (encPair (encPair encUnary encBits) (encPair encBits encBits))
-          (encList encBits)) encPublicKey := by
-      dsimp only [encPublicKey, Encryption.encCircularPublicKey]
-      fun_prop
-    exact hchoose.on.preprocess
-      (((ComputableInPolyTime.fst _ _).fst'.fst').prod (hpublic.of_enc_eq fun _ => rfl))
-  · exact hadversary.guess
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen) :
+    (zeroAdversary E adversary).IsPPT :=
+  ⟨by realize_ppt [zeroAdversary, encPublicKey, Encryption.encCircularPublicKey], hadversary.guess⟩
 
 omit hencrypt hadversary in
 /-- A supported auxiliary key supplies exactly the challenge secret's length. Removing that
@@ -126,11 +97,9 @@ theorem eval_zeroAdversary (E : Scheme) (adversary : Encryption.Adversary)
         publicKeyGame E adversary bit n) := by
   simp only [pmf_norm, Encryption.game, Encryption.gameOn, zeroAdversary,
     Encryption.circularPublicKey, publicKeyGame, Scheme.encryptBits, Bool.false_eq_true, ↓reduceIte]
-  apply Probability.PMF.bind_congr_on_support
-  intro keys hkeys
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
   conv_rhs => rw [hwidth keys hkeys]
-  refine (Probability.PMF.bind_congr_on_support _ _ _ ?_).trans (PMF.bind_const _ _)
-  intro auxiliary hauxiliary
-  rw [hwidth auxiliary hauxiliary]
+  exact (Probability.PMF.bind_congr_on_support _ _ _ fun aux haux => by
+    rw [hwidth aux haux]).trans (PMF.bind_const _ _)
 
 end Cslib.Crypto.Homomorphic.FixedKey

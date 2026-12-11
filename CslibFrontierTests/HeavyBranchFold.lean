@@ -42,8 +42,8 @@ example :
 -- Streaming `BooleanFold` count matches `rootCount` and `SparseEquations.commonZeroCount` (`= 8`).
 example : rootCount 4 sys4 = 8 ∧
     commonZeroCount Finset.univ (fun i : Fin sys4.length => toFinsetEquation 4 sys4[i]) = 8 ∧
-    streamBranches rootCount (4, [1, 3], sys4) = (4, (2, ((4, [1, 3], sys4), 8))) ∧
-    countByBranching rootCount (4, [1, 3], sys4) = rootCount 4 sys4 := by decide
+    streamBranches rootCount ⟨4, [1, 3], sys4⟩ = (4, (2, ⟨⟨4, [1, 3], sys4⟩, 8⟩)) ∧
+    countByBranching rootCount ⟨4, [1, 3], sys4⟩ = rootCount 4 sys4 := by decide
 
 /-- Poison-value oracle testing short-circuiting and reduced-system invariants (`b₀ = 1, k = 1`). -/
 private def strictReducedOracle4 (n' : ℕ) (sys' : List (List (List ℕ))) : ℕ :=
@@ -53,7 +53,7 @@ private def strictReducedOracle4 (n' : ℕ) (sys' : List (List (List ℕ))) : �
     rootCount n' sys'
   else 999999
 
-example : countByBranching strictReducedOracle4 (4, [1, 3], sys4) = 8 := by decide
+example : countByBranching strictReducedOracle4 ⟨4, [1, 3], sys4⟩ = 8 := by decide
 
 /-- 5-variable cubic sparse `𝔽₂` system branched on `S = [1, 3]` (`[0, 2, 4] ↦ [0, 1, 2]`). -/
 private def sys5 : List (List (List ℕ)) :=
@@ -66,34 +66,34 @@ example : relabelFreeVar [1, 3] 0 = 0 ∧ relabelFreeVar [1, 3] 2 = 1 ∧
     prepareBranch 5 [1, 3] [true, false] sys5 = .reduced 3 [[[0, 2], [1], []]] ∧
     prepareBranch 5 [1, 3] [true, true] sys5 =
       .reduced 3 [[[0, 2], [1], []], [[1, 2]], [[0], [2]]] ∧
-    rootCount 5 sys5 = 6 ∧ countByBranching rootCount (5, [1, 3], sys5) = 6 ∧
-    streamBranches rootCount (3, [], [[[0, 1]]]) = (1, (0, ((3, [], [[[0, 1]]]), 6))) := by decide
+    rootCount 5 sys5 = 6 ∧ countByBranching rootCount ⟨5, [1, 3], sys5⟩ = 6 ∧
+    streamBranches rootCount ⟨3, [], [[[0, 1]]]⟩ = (1, (0, ⟨⟨3, [], [[[0, 1]]]⟩, 6⟩)) := by decide
 
 -- Compositional `ComputableInPolyTime` checks (`@[fun_prop]`).
 example : ComputableInPolyTime
     (fun p : (ℕ × ℕ) × List (List (List ℕ)) =>
       let S := heavyVarList p.1.1 p.1.2 p.2
       prepareBranch p.1.1 S (List.replicate S.length true) p.2)
-    (encPair (encPair encUnary encNat) (encList (encList (encList encNat))))
+    (encProd (encProd encUnary encNat) (encList (encList (encList encNat))))
     encBranchOutcome := by fun_prop
 
 example : ComputableInPolyTime
     (fun p : List ℕ × (List Bool × List (List ℕ)) =>
       relabelEquation p.1 (substituteEquation p.1 p.2.1 p.2.2))
-    (encPair (encList encNat) (encPair encBits (encList (encList encNat))))
+    (encProd (encList encNat) (encProd encBits (encList (encList encNat))))
     (encList (encList encNat)) := by fun_prop
 
 -- Uniform `ComputableInO` streaming instantiation with polynomial workspace (`no 2 ^ |S|` factor).
 private noncomputable def zeroSolverCert :
     NativeCertificate (fun _ : ℕ × List (List (List ℕ)) => 0)
-      (encPair encUnary (encList (encList (encList encNat)))) encNat :=
+      (encProd encUnary (encList (encList (encList encNat)))) encNat :=
   NativeCertificate.const 0
 
 example :
     let Q_solver := fun inp : BranchInput => (encBranchInput inp).length
     ComputableInO (countByBranching (fun _ _ => 0)) encBranchInput encNat
       (fun inp => stepOverhead (encBranchInput inp).length +
-        (2 ^ inp.2.1.length + 1) * (stepOverhead (encBranchInput inp).length + Q_solver inp))
+        (2 ^ inp.vars.length + 1) * (stepOverhead (encBranchInput inp).length + Q_solver inp))
       (fun inp => stepOverhead (encBranchInput inp).length + Q_solver inp) ∧
     PolyBounded (fun inp => (encBranchInput inp).length)
       (fun inp => stepOverhead (encBranchInput inp).length + Q_solver inp) :=
@@ -102,5 +102,29 @@ example :
       (fun _ _ _ _ _ hred => length_enc_reduced_le hred)
       (fun _ _ _ _ _ hred => length_enc_reduced_le hred),
     polyBounded_branchWorkspace PolyBounded.self⟩
+
+/-- `encBranchInput` produces the exact bit-string of the former tuple encoding
+`encProd encUnary (encProd (encList encNat) encSparseSystem)`. -/
+example (inp : BranchInput) :
+    encBranchInput inp =
+      encProd encUnary (encProd (encList encNat) encSparseSystem)
+        (inp.numVars, inp.vars, inp.system) :=
+  rfl
+
+/-- `encBranchAcc`, `BooleanFold.encStreamState encBranchAcc`, and
+`BooleanFold.encCallbackInput encBranchAcc` preserve the exact bit-strings of the former tuple
+encodings. -/
+example (acc : BranchAcc) :
+    encBranchAcc acc = encProd encBranchInput encNat (acc.input, acc.totalCount) := rfl
+
+example (idx width : ℕ) (acc : BranchAcc) :
+    BooleanFold.encStreamState encBranchAcc (idx, (width, acc)) =
+      BooleanFold.encStreamState (encProd encBranchInput encNat)
+        (idx, (width, (acc.input, acc.totalCount))) := rfl
+
+example (width : ℕ) (vals : List Bool) (acc : BranchAcc) :
+    BooleanFold.encCallbackInput encBranchAcc ((width, vals), acc) =
+      BooleanFold.encCallbackInput (encProd encBranchInput encNat)
+        ((width, vals), (acc.input, acc.totalCount)) := rfl
 
 end Cslib.GenericRAM.HeavyBranchFold.Tests

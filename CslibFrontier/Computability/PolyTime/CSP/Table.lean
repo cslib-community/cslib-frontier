@@ -11,12 +11,11 @@ public import CslibFrontier.Logics.Propositional.CSP.Table
 public import CslibFrontier.Computability.PolyTime.CSP.ToCNF
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native polynomial-time explicit relation tables
@@ -58,39 +57,25 @@ enc_structure encTable : Cslib.Logic.PL.CSP.Table where
 
 /-- Contraction input: table, then feasible reference row, then binary internal positions;
 the table and the reference row are framed by the enclosing pairs. -/
-abbrev encTableContraction := encPair encTable (encPair (encList encBool) (encList encNat))
+abbrev encTableContraction := encProd encTable (encProd (encList encBool) (encList encNat))
 
 /-- Scanning a table for width errors is native polynomial-time, with binary arity. -/
 @[fun_prop] theorem computableInPolyTime_tableWellFormed :
     ComputableInPolyTime Cslib.Logic.PL.CSP.Table.wellFormed encTable encBool := by
-  unfold Cslib.Logic.PL.CSP.Table.wellFormed
-  apply ComputableInPolyTime.allWithInput (by fun_prop)
-  have hlen : ComputableInPolyTime
-      (fun p : Cslib.Logic.PL.CSP.Table × List Bool => p.2.length)
-      (encPair encTable (encList encBool)) encUnary := by fun_prop
-  exact ComputableInPolyTime.decide_eq'
-    (ComputableInPolyTime.unary_to_binary.comp hlen)
-    (by fun_prop)
+  polytime [Cslib.Logic.PL.CSP.Table.wellFormed]
 
 /-- Native row membership uses an actual scan of the supplied row table. -/
 @[fun_prop] theorem computableInPolyTime_tableSem :
     ComputableInPolyTime (fun p : Cslib.Logic.PL.CSP.Table × List Bool => p.1.sem p.2)
-      (encPair encTable (encList encBool)) encBool := by
+      (encProd encTable (encList encBool)) encBool := by
   unfold Cslib.Logic.PL.CSP.Table.sem
   simp only [List.contains_eq_mem]
-  have hlen : ComputableInPolyTime
-      (fun p : Cslib.Logic.PL.CSP.Table × List Bool => p.2.length)
-      (encPair encTable (encList encBool)) encUnary := by fun_prop
-  have heq := ComputableInPolyTime.decide_eq'
-    (ComputableInPolyTime.unary_to_binary.comp hlen)
-    (show ComputableInPolyTime (fun p : Cslib.Logic.PL.CSP.Table × List Bool => p.1.arity)
-      (encPair encTable (encList encBool)) encNat by fun_prop)
-  fun_prop
+  polytime
 
 /-- Binary coordinate lookup charges only the binary index, even beyond the row's end. -/
 theorem computableInPolyTime_tableProject :
     ComputableInPolyTime (fun p : List Bool × List ℕ => project p.1 p.2)
-      (encPair (encList encBool) (encList encNat)) (encList encBool) := by
+      (encProd (encList encBool) (encList encNat)) (encList encBool) := by
   unfold project
   apply ComputableInPolyTime.mapWithInput (by fun_prop)
   exact ComputableInPolyTime.listGetD_binary (encA := encBool) false (by fun_prop) (by fun_prop)
@@ -99,142 +84,76 @@ theorem computableInPolyTime_tableProject :
 theorem computableInPolyTime_tableDeviations :
     ComputableInPolyTime (fun p : (List Bool × List Bool) × List ℕ =>
       deviations p.1.1 p.1.2 p.2)
-      (encPair (encPair (encList encBool) (encList encBool)) (encList encNat)) encUnary := by
+      (encProd (encProd (encList encBool) (encList encBool)) (encList encNat)) encUnary := by
   unfold deviations
   apply ComputableInPolyTime.countPWithInput (by fun_prop)
-  have hleft := ComputableInPolyTime.listGetD_binary (encA := encBool) false
-    (show ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List ℕ) × ℕ => p.1.1.2)
-      (encPair (encPair (encPair (encList encBool) (encList encBool)) (encList encNat)) encNat)
-      (encList encBool) by fun_prop)
-    (show ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List ℕ) × ℕ => p.2)
-      (encPair (encPair (encPair (encList encBool) (encList encBool)) (encList encNat)) encNat)
-      encNat by fun_prop)
-  have hright := ComputableInPolyTime.listGetD_binary (encA := encBool) false
-    (show ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List ℕ) × ℕ => p.1.1.1)
-      (encPair (encPair (encPair (encList encBool) (encList encBool)) (encList encNat)) encNat)
-      (encList encBool) by fun_prop)
-    (show ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List ℕ) × ℕ => p.2)
-      (encPair (encPair (encPair (encList encBool) (encList encBool)) (encList encNat)) encNat)
-      encNat by fun_prop)
-  exact ComputableInPolyTime.bne hleft hright
+  refine ComputableInPolyTime.bne (encB := encBool) ?_ ?_
+  · exact ComputableInPolyTime.listGetD_binary (encA := encBool) false (by fun_prop) (by fun_prop)
+  · exact ComputableInPolyTime.listGetD_binary (encA := encBool) false (by fun_prop) (by fun_prop)
 
 /-- Validate positions without expanding their binary values into unary indices. -/
 theorem computableInPolyTime_tableValidPositions :
     ComputableInPolyTime (fun p : ℕ × List ℕ => validPositions p.1 p.2)
-      (encPair encNat (encList encNat)) encBool := by
-  unfold validPositions
-  apply ComputableInPolyTime.allWithInput (by fun_prop)
-  fun_prop
+      (encProd encNat (encList encNat)) encBool := by
+  polytime [validPositions]
 
 /-- Enumerating outside positions is polynomial in the unary width and binary selection list. -/
 theorem computableInPolyTime_tableOutsidePositions :
     ComputableInPolyTime (fun p : ℕ × List ℕ => outsidePositions p.1 p.2)
-      (encPair encUnary (encList encNat)) (encList encNat) := by
-  have hrange : ComputableInPolyTime List.range encUnary (encList encNat) := by
-    have h := ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary
-    simpa only [Function.comp_def, List.map_id'] using h.comp ComputableInPolyTime.range
+      (encProd encUnary (encList encNat)) (encList encNat) := by
+  have _ := ComputableInPolyTime.range.reencodeList ComputableInPolyTime.unary_to_binary
   unfold outsidePositions
   simp only [List.contains_eq_mem]
-  apply ComputableInPolyTime.filterWithInput (hrange.comp (by fun_prop))
-  fun_prop
+  polytime
 
 /-- Local contraction, including malformed cases, is native polynomial-time in actual input bits. -/
 theorem computableInPolyTime_tableContract :
     ComputableInPolyTime
       (fun p : Cslib.Logic.PL.CSP.Table × List Bool × List ℕ => p.1.contract p.2.1 p.2.2)
       encTableContraction encTable := by
-  have href : ComputableInPolyTime
-      (fun p : Cslib.Logic.PL.CSP.Table × List Bool × List ℕ => p.2.1)
-      encTableContraction (encList encBool) := by fun_prop
-  have hwidth := (ComputableInPolyTime.length_list encBool).comp href
-  have hout := computableInPolyTime_tableOutsidePositions.comp
-    (hwidth.prod (show ComputableInPolyTime
-      (fun p : Cslib.Logic.PL.CSP.Table × List Bool × List ℕ => p.2.2)
-      encTableContraction (encList encNat) by fun_prop))
-  have hguard : ComputableInPolyTime
-      (fun p : Cslib.Logic.PL.CSP.Table × List Bool × List ℕ =>
-        p.1.canContract p.2.1 p.2.2) encTableContraction encBool := by
-    unfold canContract
-    have hv := computableInPolyTime_tableValidPositions.comp
-      ((ComputableInPolyTime.unary_to_binary.comp hwidth).prod (show ComputableInPolyTime
-          (fun p : Cslib.Logic.PL.CSP.Table × List Bool × List ℕ => p.2.2)
-          encTableContraction (encList encNat) by fun_prop))
-    fun_prop
-  have hdev : ComputableInPolyTime
-      (fun p : (Cslib.Logic.PL.CSP.Table × List Bool × List ℕ) × List Bool =>
-        deviations p.1.2.1 p.2 p.1.2.2)
-      (encPair encTableContraction (encList encBool)) encUnary :=
-    computableInPolyTime_tableDeviations.comp
-      (show ComputableInPolyTime
-        (fun p : (Cslib.Logic.PL.CSP.Table × List Bool × List ℕ) × List Bool =>
-          ((p.1.2.1, p.2), p.1.2.2))
-        (encPair encTableContraction (encList encBool))
-        (encPair (encPair (encList encBool) (encList encBool)) (encList encNat)) by fun_prop)
+  have _ := computableInPolyTime_tableOutsidePositions
+  have _ := computableInPolyTime_tableValidPositions
+  have _ := computableInPolyTime_tableDeviations
+  have _ := computableInPolyTime_tableProject
+  have _ : ComputableInPolyTime
+      (fun q : (Cslib.Logic.PL.CSP.Table × List Bool × List ℕ) × List Bool =>
+        deviations q.1.2.1 q.2 q.1.2.2)
+      (encProd encTableContraction (encList encBool)) encUnary := by
+    polytime [encTableContraction]
   have hrows : ComputableInPolyTime
       (fun p : Cslib.Logic.PL.CSP.Table × List Bool × List ℕ =>
-        p.1.rows.filter fun row => decide (deviations p.2.1 row p.2.2 ≤ 1))
+        (p.1.rows.filter fun row => decide (deviations p.2.1 row p.2.2 ≤ 1)).map fun row =>
+          project row (outsidePositions p.2.1.length p.2.2) ++
+            [decide (deviations p.2.1 row p.2.2 = 1)])
       encTableContraction (encList (encList encBool)) := by
-    apply ComputableInPolyTime.filterWithInput (by fun_prop)
-    fun_prop
-  have hproject : ComputableInPolyTime
-      (fun p : (Cslib.Logic.PL.CSP.Table × List Bool × List ℕ) × List Bool =>
-        project p.2 (outsidePositions p.1.2.1.length p.1.2.2))
-      (encPair encTableContraction (encList encBool)) (encList encBool) :=
-    computableInPolyTime_tableProject.comp
-      ((ComputableInPolyTime.snd encTableContraction (encList encBool)).prod
-        (hout.comp (ComputableInPolyTime.fst encTableContraction (encList encBool))))
-  have hnewrows := ComputableInPolyTime.mapWithInput
-    (f := fun (p : Cslib.Logic.PL.CSP.Table × List Bool × List ℕ) (row : List Bool) =>
-      project row (outsidePositions p.2.1.length p.2.2) ++
-        [decide (deviations p.2.1 row p.2.2 = 1)]) hrows
-    (show ComputableInPolyTime
-      (fun p : (Cslib.Logic.PL.CSP.Table × List Bool × List ℕ) × List Bool =>
-        project p.2 (outsidePositions p.1.2.1.length p.1.2.2) ++
-          [decide (deviations p.1.2.1 p.2 p.1.2.2 = 1)])
-      (encPair encTableContraction (encList encBool)) (encList encBool) by fun_prop)
-  have hnewwidth : ComputableInPolyTime
-      (fun p : Cslib.Logic.PL.CSP.Table × List Bool × List ℕ =>
-        (outsidePositions p.2.1.length p.2.2).length + 1) encTableContraction encNat := by
-    apply ComputableInPolyTime.unary_to_binary.comp
-    fun_prop
+    polytime [encTableContraction]
+  have hguard : ComputableInPolyTime
+      (fun p : Cslib.Logic.PL.CSP.Table × List Bool × List ℕ => p.1.canContract p.2.1 p.2.2)
+      encTableContraction encBool := by
+    polytime [canContract, encTableContraction]
   unfold Cslib.Logic.PL.CSP.Table.contract
-  apply hguard.ite
-  · exact (hnewwidth.prod hnewrows).of_enc_eq fun _ => rfl
-  · exact ComputableInPolyTime.const _
+  exact hguard.ite (((by polytime [encTableContraction] : ComputableInPolyTime
+      (fun p : Cslib.Logic.PL.CSP.Table × List Bool × List ℕ =>
+        (outsidePositions p.2.1.length p.2.2).length + 1)
+      encTableContraction encNat).prod hrows).of_enc_eq fun _ => rfl) (ComputableInPolyTime.const _)
 
 /-- One-hot row generation uses unary width and index. -/
 theorem computableInPolyTime_tableOneHot :
     ComputableInPolyTime (fun p : ℕ × ℕ => Cslib.BitString.listSingle p.1 p.2)
-      (encPair encUnary encUnary) (encList encBool) := by
-  unfold Cslib.BitString.listSingle
-  fun_prop
+      (encProd encUnary encUnary) (encList encBool) := by
+  polytime [Cslib.BitString.listSingle]
 
 /-- Exactly-one generation is polynomial in the framed scope list, with binary variable names. -/
 theorem computableInPolyTime_tableExactlyOne :
     ComputableInPolyTime (exactlyOne (V := ℕ)) (encList encNat) encTable := by
-  have hwidth := ComputableInPolyTime.length_list encNat
-  have harity := ComputableInPolyTime.unary_to_binary.comp hwidth
-  have hrows : ComputableInPolyTime
-      (fun scope : List ℕ =>
-        (List.range scope.length).map (Cslib.BitString.listSingle scope.length))
-      (encList encNat) (encList (encList encBool)) := by
-    apply ComputableInPolyTime.mapWithInput (by fun_prop)
-    exact computableInPolyTime_tableOneHot.comp
-      (show ComputableInPolyTime (fun p : List ℕ × ℕ => (p.1.length, p.2))
-        (encPair (encList encNat) encUnary) (encPair encUnary encUnary) by fun_prop)
-  unfold exactlyOne
-  exact (harity.prod hrows).of_enc_eq fun _ => rfl
+  have := computableInPolyTime_tableOneHot
+  have := encTable_mk_deg.computableInPolyTime
+  polytime [exactlyOne]
 
 /-- Exact full encoded table size, including binary arity, bit framing and row framing. -/
 theorem length_encTable {table : Cslib.Logic.PL.CSP.Table} (h : table.wellFormed = true) :
     (encTable table).length = 2 * (encNat table.arity).length + 1 +
       table.rows.length * (6 * table.arity + 1) := by
-  have hbits (row : List Bool) : (encList encBool row).length = 3 * row.length := by
-    simp [length_encList, Nat.mul_comm]
   have hrows : (encList (encList encBool) table.rows).length =
       table.rows.length * (6 * table.arity + 1) := by
     rw [length_encList]
@@ -243,10 +162,10 @@ theorem length_encTable {table : Cslib.Logic.PL.CSP.Table} (h : table.wellFormed
         congr 1
         apply List.map_congr_left
         intro row hr
-        rw [hbits, wellFormed_eq_true.mp h row hr]
+        rw [length_encList_encBool, wellFormed_eq_true.mp h row hr]
         omega
       _ = _ := by simp [Nat.mul_comm]
-  rw [encTable_apply, length_encPair, hrows]
+  rw [encTable_apply, length_encProd, hrows]
 
 /-- At least two distinct internal coordinates make the full encoded local table no larger,
 including its binary arity. This is a local bound, not a whole-solver complexity theorem. -/
@@ -294,7 +213,7 @@ theorem length_encConstraint_exactlyOne (scope : List ℕ) :
     (encConstraint encTable encNat ⟨exactlyOne scope, scope⟩).length =
       4 * (encNat scope.length).length + 3 +
         2 * scope.length * (6 * scope.length + 1) + (encList encNat scope).length := by
-  simp only [encConstraint_apply, length_encPair, length_encTable_exactlyOne]
+  simp only [encConstraint_apply, length_encProd, length_encTable_exactlyOne]
   ring
 
 /-- A concrete quadratic bound in the actual framed binary scope encoding. This resource pays

@@ -39,6 +39,7 @@ obligations they cannot prove as goals; their references say which.
 | `enc_inductive eT : T where …` (command) | `Computability.Machines.Turing.MultiTape.Encodings.Inductive` | declares the encoding of an inductive type and its rules | [Choose a model](../workflows/choosing-models.md#write-the-contract-before-the-proof) |
 | `enc_len`, `enc_len [l] at h ⊢` | `Tactic.EncLen` | a linear bound on encoded lengths | [Close encoded-length arithmetic](#close-encoded-length-arithmetic) |
 | `fits`, `fits [h]` | `Tactic.Fits` | `Fits w v` or `v < 2 ^ w` | [Close word-size bounds](#close-word-size-bounds) |
+| `cast_linarith`, `cast_nlinarith`, with the arguments of `linarith` | `Tactic.LinarithCast` | a linear (or, for `cast_nlinarith`, polynomial) bound in an ordered field that uses facts in `ℕ`, `ℤ`, `ℚ`, `ℚ≥0`, or `ℝ≥0` | [Use counting facts in a real bound](#use-counting-facts-in-a-real-bound) |
 
 **Word-RAM and counter programs**
 
@@ -440,7 +441,7 @@ current branch condition, and `Fits w x` for a constant `x ≤ 24`, a `GlobalMet
 `0 < bucketBits n_max`) or a value `x ≤ n_max`. It fails on any other goal and never searches
 further. It matches hypotheses only up to reducible unfolding, so it never evaluates the programs
 inside `clientResult`; state each bound in the form the goal uses (`4 + 3 * b < globalMetaLen n_max`
-rather than `gmQIdx b < globalMetaLen n_max`). [realizes_gmPushSlabGen](../../CslibFrontier/DataStructure/Dictionary/WordRAM/SuccinctSlabPool.lean)
+rather than `gmQIdx b < globalMetaLen n_max`). [realizes_gmUnlinkTopSlabGen](../../CslibFrontier/DataStructure/Dictionary/WordRAM/SuccinctSlabPool.lean)
 is a complete client in which `dictSide` closes every side goal;
 [realizes_resolveIndexedSlotGen](../../CslibFrontier/DataStructure/Dictionary/WordRAM/SuccinctProg.lean) proves the goals that
 `dictSide` leaves directly. Check both from the repository root with
@@ -523,6 +524,43 @@ If nothing expands, the diagnostic recommends plain `omega`. If the expanded goa
 inspect its bounds, supply missing arithmetic facts or name a local encoding lemma. An unknown
 lemma reports the underlying name-resolution error; check its spelling, namespace and import.
 The tactic neither invents a growth bound nor searches for an encoding definition to unfold.
+
+## Use counting facts in a real bound
+
+A bound in `ℝ` often rests on facts proved in `ℕ`, `ℤ`, `ℚ`, `ℚ≥0`, or `ℝ≥0`, such as `hk : k < n`,
+a rational certificate inequality, or a density or `ℝ≥0` bound. `linarith` casts `ℕ` facts to `ℤ`
+only (and handles `ℝ≥0` only when `Mathlib.Tactic.Linarith.NNRealPreprocessor` is imported), so
+before it can use them in `ℝ` each is restated by hand, as in
+`have hk' : (k : ℝ) + 1 ≤ n := by exact_mod_cast hk`. Import
+`CslibFrontier.Tactic.LinarithCast` and call `cast_linarith` instead: it is `linarith` with a
+preprocessing step that also casts each comparison in `ℕ`, `ℤ`, `ℚ`, `ℚ≥0`, or `ℝ≥0` among the
+hypotheses and supplied terms into each ordered field of the problem (`ℝ≥0` into `ℝ`, `ℚ` into
+other fields), and pushes the casts to the leaves with `push_cast`. It strengthens a strict
+comparison `a < b` of natural numbers or integers to `(a : ℝ) + 1 ≤ b` first, a fact the field
+does not know, and `linarith` adds `0 ≤ (x : ℝ)` for each cast natural number `x`.
+`cast_nlinarith` puts the same step in front of `nlinarith`.
+
+```lean
+-- before:
+--   have hs' : (out.size : ℝ) ≤ 100000 * (batchBudget n c.size S.card r L : ℝ) := by
+--     exact_mod_cast hs
+--   linarith only [hopt, hs']
+cast_linarith only [hopt, hs]
+```
+
+Here `hs` bounds a circuit size in `ℕ` and `hopt` is a real bound, as in the
+[batched fixed powers](../../CslibFrontier/Computability/Circuit/Boolean/Iteration/Batch.lean).
+
+Both take the arguments of `linarith`, including `only [...]`, which also limits the cast facts
+to those listed. Name the natural-number facts the call relies on, as above, even when they are in
+context: the call then shows what it uses, and the unused-variable linter sees the hypothesis used.
+A local definition made with `set`, such as `x := (n : ℝ)`, is the same atom as the cast it
+names. Each cast fact costs a `push_cast` call, so a call with many natural-number hypotheses in
+context costs more than `linarith`; use `cast_linarith only [...]` there, or `linarith` where no
+cast is needed. The tactic derives no new facts about the naturals: products, truncated
+subtraction `a - b` and division stay atoms, so a fact such as `((a - b : ℕ) : ℝ) = (a : ℝ) - b`,
+which needs `b ≤ a`, still has to be supplied. The
+[checked clients](../../CslibFrontierTests/LinarithCast.lean) cover each case.
 
 ## Close negligibility bounds
 

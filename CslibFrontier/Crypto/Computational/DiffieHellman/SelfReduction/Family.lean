@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Retry
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
@@ -26,6 +24,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The DL and CDH self-reductions over a prime-order group family
@@ -77,8 +76,6 @@ rejects every word that encodes no group element
 
 ## Main definitions
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.encDiscreteLogInput`: the input encoding of a word-level
-  discrete-logarithm adversary, as in `DiscreteLog`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.dlSelfReduceAdversary`: one masked call of a word-level
   discrete-logarithm adversary.
 * `Cslib.Crypto.PrimeOrderGroupFamily.dlSelfReduceRetryAdversary`: at most `k n` checked attempts.
@@ -138,12 +135,6 @@ open scoped ENNReal NNReal
 variable (F : PrimeOrderGroupFamily)
 
 /-! ### The programs -/
-
-/-- The input `(n, d, w)` of a word-level discrete-logarithm adversary: the security parameter in
-unary and the group parameters, each framed, then the instance word. It is the input encoding in
-`DiscreteLog`. -/
-abbrev encDiscreteLogInput : ℕ × F.Desc × List Bool ↪ List Bool :=
-  encPair encUnary (encPair F.encDesc encBits)
 
 /-- One masked call of a word-level discrete-logarithm adversary on the input word `x.2`: draw
 `σ` with `sampleExp`, run the adversary on `x.2 + σ • g` computed with `F.add` and `F.smul`, and
@@ -214,25 +205,8 @@ theorem isPPTOn_dlSelfReduceAdversary
     (hA : IsPPTOn F.encDiscreteLogInput encBits fun input => adversary input.1 input.2) :
     IsPPTOn F.encDiscreteLogInput encBits
       (fun input => F.dlSelfReduceAdversary adversary input.1 input.2) := by
-  refine IsPPTOn.bind_with (F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)) ?_
-  refine ((hA.preprocess (prepare := fun p : (ℕ × F.Desc × List Bool) × ℕ =>
-      (p.1.1, p.1.2.1, F.add (p.1.2.1, p.1.2.2,
-        F.smul (p.1.2.1, p.2, F.encode p.1.2.1 (F.generator p.1.2.1)))))
-      (by fun_prop)).map_with
-    (f := fun p guess => Nat.bits (ofBits guess + (F.order p.1.2.1 - p.2 % F.order p.1.2.1)))
-    ?_).congr fun x => ?_
-  · have hbits : ComputableInPolyTime Nat.bits encNat encBits := .of_eq fun _ => rfl
-    have hq : ComputableInPolyTime
-        (fun pair : ((ℕ × F.Desc × List Bool) × ℕ) × List Bool => F.order pair.1.1.2.1)
-        (encPair (encPair F.encDiscreteLogInput encNat) encBits) encNat := by fun_prop
-    have hσ : ComputableInPolyTime
-        (fun pair : ((ℕ × F.Desc × List Bool) × ℕ) × List Bool => pair.1.2)
-        (encPair (encPair F.encDiscreteLogInput encNat) encBits) encNat := by fun_prop
-    have hguess : ComputableInPolyTime
-        (fun pair : ((ℕ × F.Desc × List Bool) × ℕ) × List Bool => ofBits pair.2)
-        (encPair (encPair F.encDiscreteLogInput encNat) encBits) encNat := by fun_prop
-    exact hbits.comp (hguess.binary_add' (hq.binary_sub' (hσ.binary_mod' hq)))
-  · simp
+  have _ : ComputableInPolyTime Nat.bits encNat encBits := .of_eq fun _ => rfl
+  realize_ppt [dlSelfReduceAdversary]
 
 /-- **The checked loop is efficient**: if the word-level adversary is uniform strict PPT and the
 number of attempts `k n` is computable in polynomial time in unary, `dlSelfReduceRetryAdversary`
@@ -243,17 +217,14 @@ theorem isPPTOn_dlSelfReduceRetryAdversary
     {k : ℕ → ℕ} (hk : ComputableInPolyTime k encUnary encUnary) :
     IsPPTOn F.encDiscreteLogInput encBits
       (fun input => F.dlSelfReduceRetryAdversary adversary k input.1 input.2) := by
-  have hattempt : IsPPTOn F.encDiscreteLogInput (encPair encBool encBits)
-      (fun input => F.dlSelfReduceAttempt adversary input.1 input.2) :=
-    ((F.isPPTOn_dlSelfReduceAdversary hA).map_with
-      (f := fun input out => (decide (F.smul (input.2.1, ofBits out,
-        F.encode input.2.1 (F.generator input.2.1)) = input.2.2), out))
-      (by fun_prop)).congr fun _ => rfl
-  have hfuel : ComputableInPolyTime (fun input : ℕ × F.Desc × List Bool => k input.1)
-      F.encDiscreteLogInput encUnary := hk.comp (by fun_prop)
-  exact ((hattempt.retry (good := Prod.fst) (by fun_prop) hfuel).map
-    (f := fun o : Option (Bool × List Bool) => (o.getD (false, [])).2)
-    (by fun_prop)).congr fun _ => rfl
+  have hattempt : IsPPTOn F.encDiscreteLogInput (encProd encBool encBits)
+      (fun input => F.dlSelfReduceAttempt adversary input.1 input.2) := by
+    have _ := F.isPPTOn_dlSelfReduceAdversary hA
+    realize_ppt [dlSelfReduceAttempt]
+  have _ := hattempt.retry (good := Prod.fst) (by realize_ppt) (by realize_ppt :
+    ComputableInPolyTime (fun input : ℕ × F.Desc × List Bool => k input.1)
+      F.encDiscreteLogInput encUnary)
+  realize_ppt [dlSelfReduceRetryAdversary]
 
 /-- The loop with `n * (2 * invEps n)` attempts, the count of
 `negligible_dlSelfReduceRetryAdversary_error`, is uniform strict PPT when `invEps` is computable
@@ -267,68 +238,43 @@ theorem isPPTOn_dlSelfReduceRetryAdversary_invEps
         input.1 input.2) :=
   F.isPPTOn_dlSelfReduceRetryAdversary hA (by fun_prop)
 
-/-- The CDH correction term computed with natural-number scalars, `q - σ % q` for `-σ`, is the
-one of `cdhSelfReduceAdversary`. -/
+/-- Adding the encoded CDH correction term is the subtraction of `cdhSelfReduceAdversary`. -/
 private theorem add_correction_eq (d : F.Desc) (u v w : F.Carrier d) (ρ τ : ℕ) :
-    w + ((((F.order d - τ % F.order d : ℕ) : ZMod (F.order d)) • u +
-        ((F.order d - ρ % F.order d : ℕ) : ZMod (F.order d)) • v) +
-        (((F.order d - ρ % F.order d : ℕ) : ZMod (F.order d)) * (τ : ZMod (F.order d))) •
-          F.generator d) =
+    w + (-((τ : ZMod (F.order d)) • u) - (ρ : ZMod (F.order d)) • v -
+        ((ρ : ZMod (F.order d)) * τ) • F.generator d) =
       w - (τ : ZMod (F.order d)) • u - (ρ : ZMod (F.order d)) • v -
         ((ρ : ZMod (F.order d)) * τ) • F.generator d := by
-  rw [ZMod.natCast_sub_mod_eq_neg, ZMod.natCast_sub_mod_eq_neg]
-  module
+  abel
 
 /-- **The CDH self-reduction is efficient**: if the CDH adversary is uniform strict PPT, so is
 `cdhSelfReduceAdversary`. -/
 theorem isPPT_cdhSelfReduceAdversary {adversary : F.CDHAdversary} (hA : adversary.IsPPT) :
     (F.cdhSelfReduceAdversary adversary).IsPPT := by
-  have hs {α : Type} {enc : α ↪ List Bool} {x : α → F.CDHInput}
-      (hx : ComputableInPolyTime x enc F.encCDHInput) :
-      IsPPTOn enc encNat fun a => F.sampleExp (x a).secParam (x a).groupParameters :=
-    F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
-  let E := encPair (encPair F.encCDHInput encNat) encNat
-  have hx : ComputableInPolyTime (fun p : (F.CDHInput × ℕ) × ℕ => p.1.1) E F.encCDHInput := by
-    fun_prop
-  have hd := F.encCDHInput_groupParameters_polyTime hx
-  have hn := F.encCDHInput_secParam_polyTime hx
-  have hu := F.encCDHInput_leftPublic_polyTime hx
-  have hv := F.encCDHInput_rightPublic_polyTime hx
-  have hρ : ComputableInPolyTime (fun p : (F.CDHInput × ℕ) × ℕ => p.1.2) E encNat := by fun_prop
-  have hτ : ComputableInPolyTime (fun p : (F.CDHInput × ℕ) × ℕ => p.2) E encNat := by fun_prop
-  have hg := computableInPolyTime_encode_generator hd
-  have hq := F.computableInPolyTime_order.comp hd
-  have hcall := IsPPTOn.preprocess hA (F.encCDHInput_mk_polyTime hn hd
-    (computableInPolyTime_encode_add hd hu (computableInPolyTime_encode_natCast_smul hd hρ hg))
-    (computableInPolyTime_encode_add hd hv (computableInPolyTime_encode_natCast_smul hd hτ hg)))
-  have hnegτ := hq.binary_sub' (hτ.binary_mod' hq)
-  have hnegρ := hq.binary_sub' (hρ.binary_mod' hq)
-  have hcorr := computableInPolyTime_encode_add hd (computableInPolyTime_encode_add hd
-    (computableInPolyTime_encode_natCast_smul hd hnegτ hu)
-    (computableInPolyTime_encode_natCast_smul hd hnegρ hv))
-    (computableInPolyTime_encode_natCast_smul hd (hnegρ.binary_mul' hτ) hg)
-  have hfst : ComputableInPolyTime (fun pair : ((F.CDHInput × ℕ) × ℕ) × List Bool => pair.1)
-      (encPair E encBits) E := by fun_prop
-  have hsnd : ComputableInPolyTime (fun pair : ((F.CDHInput × ℕ) × ℕ) × List Bool => pair.2)
-      (encPair E encBits) encBits := by fun_prop
-  have key : IsPPTOn F.encCDHInput encBits fun x : F.CDHInput =>
-      F.sampleExp x.secParam x.groupParameters >>= fun ρ =>
-      F.sampleExp x.secParam x.groupParameters >>= fun τ =>
-      (fun z => F.add (x.groupParameters, z, F.encode x.groupParameters
-        ((((F.order x.groupParameters - τ % F.order x.groupParameters : ℕ) :
-            ZMod (F.order x.groupParameters)) • x.leftPublic +
-          ((F.order x.groupParameters - ρ % F.order x.groupParameters : ℕ) :
-            ZMod (F.order x.groupParameters)) • x.rightPublic) +
-          (((F.order x.groupParameters - ρ % F.order x.groupParameters) * τ : ℕ) :
-            ZMod (F.order x.groupParameters)) • F.generator x.groupParameters))) <$>
-        (F.encode x.groupParameters <$> adversary x.secParam x.groupParameters
-          (x.leftPublic + (ρ : ZMod (F.order x.groupParameters)) • F.generator x.groupParameters)
-          (x.rightPublic +
-            (τ : ZMod (F.order x.groupParameters)) • F.generator x.groupParameters)) := by
-    refine IsPPTOn.bind_with (hs .id') ?_
-    refine IsPPTOn.bind_with (hs (by fun_prop)) ?_
-    exact hcall.map_with
-      (F.computableInPolyTime_add.comp ((hd.comp hfst).prod (hsnd.prod (hcorr.comp hfst))))
+  have hcall : IsPPTOn (encProd (encProd F.encCDHInput encNat) encNat) encBits
+      (fun p : (F.CDHInput × ℕ) × ℕ => F.encode p.1.1.groupParameters <$>
+        adversary p.1.1.secParam p.1.1.groupParameters
+          (p.1.1.leftPublic + (p.1.2 : ZMod (F.order p.1.1.groupParameters)) •
+            F.generator p.1.1.groupParameters)
+          (p.1.1.rightPublic + (p.2 : ZMod (F.order p.1.1.groupParameters)) •
+            F.generator p.1.1.groupParameters)) :=
+    hA.preprocess (prepare := fun p : (F.CDHInput × ℕ) × ℕ =>
+      ⟨p.1.1.secParam, p.1.1.groupParameters,
+        p.1.1.leftPublic + (p.1.2 : ZMod (F.order p.1.1.groupParameters)) •
+          F.generator p.1.1.groupParameters,
+        p.1.1.rightPublic + (p.2 : ZMod (F.order p.1.1.groupParameters)) •
+          F.generator p.1.1.groupParameters⟩) (by realize_ppt)
+  have key : IsPPTOn F.encCDHInput encBits fun x : F.CDHInput => do
+      let ρ ← F.sampleExp x.secParam x.groupParameters
+      let τ ← F.sampleExp x.secParam x.groupParameters
+      let z ← F.encode x.groupParameters <$> adversary x.secParam x.groupParameters
+        (x.leftPublic + (ρ : ZMod (F.order x.groupParameters)) • F.generator x.groupParameters)
+        (x.rightPublic + (τ : ZMod (F.order x.groupParameters)) • F.generator x.groupParameters)
+      return F.add (x.groupParameters, z, F.encode x.groupParameters
+        (-((τ : ZMod (F.order x.groupParameters)) • x.leftPublic) -
+          (ρ : ZMod (F.order x.groupParameters)) • x.rightPublic -
+          ((ρ * τ : ℕ) : ZMod (F.order x.groupParameters)) • F.generator x.groupParameters)) := by
+    have _ := F.computableInPolyTime_add
+    realize_ppt
   refine key.congr fun x => ?_
   simp [cdhSelfReduceAdversary, F.add_encode, F.add_correction_eq]
 
@@ -516,7 +462,7 @@ private theorem toOuterMeasure_eval_dlSelfReduceAttempt_not_le
     simp [F.smul_encode, (F.encode_injective d).eq_iff, (F.smul_generator_injective d).eq_iff]
   rw [hpass]
   have h := F.advantage_dlSelfReduceAdversary_le adversary n d α
-  rw [Experiment.advantage, Game.advantage, NNReal.nndist_eq] at h
+  rw [Experiment.advantage, Game.advantage, NNReal.nnDist_eq] at h
   have h' := tsub_le_iff_right.mpr (tsub_le_iff_left.mp ((le_max_right _ _).trans h))
   exact (ENNReal.coe_le_coe.mpr h').trans_eq (Game.coe_succProbability_ennreal _)
 
@@ -730,7 +676,7 @@ theorem negligible_dlSelfReduceRetryAdversary_error
         {out | out = [] ∨ (ofBits out : ZMod (F.order (d n))) ≠ α n}).toNNReal := by
   have hgeom : Negligible fun n => ((2⁻¹ : ℝ≥0) ^ n) := by negligible
   have hpoly : PolynomiallyBounded fun n => 2 * invEps n + 1 :=
-    ((PolynomiallyBounded.const 2).mul hinvEps.tidy.polynomiallyBounded).add (.const 1)
+    ((PolynomiallyBounded.const 2).mul hinvEps.polynomiallyBounded).add (.const 1)
   have hmod : ∀ᶠ n in Filter.atTop, 1 / (2 ^ n : ℝ) ≤ 1 / (2 * (invEps n : ℝ)) := by
     filter_upwards [hpos, hgeom.eventually_le_inv_polynomial hpoly (fun _ => Nat.succ_pos _)]
       with n hn hlt

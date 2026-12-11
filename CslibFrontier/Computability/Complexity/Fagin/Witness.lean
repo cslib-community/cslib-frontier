@@ -68,12 +68,12 @@ def witnessTable (a : EncodedStructure) (w : List Bool) (i : Φ.Var) : List Bool
 its enumeration are fixed parameters, not parts of the machine input. -/
 @[expose]
 def witnessInput (p : EncodedStructure × List Bool) : EncodedStructure :=
-  (p.1.1, p.1.2 ++ List.ofFn fun j : Fin m => ℓ.witnessTable p.1 p.2 (e j))
+  (p.1.card, p.1.tables ++ List.ofFn fun j : Fin m => ℓ.witnessTable p.1 p.2 (e j))
 
 /-- Materialization does not change the universe. -/
 @[simp]
 theorem witnessInput_card (p : EncodedStructure × List Bool) :
-    (ℓ.witnessInput e p).1 = p.1.1 :=
+    (ℓ.witnessInput e p).1 = p.1.card :=
   rfl
 
 /-- A materialized relation table has one entry for each tuple, including one for arity zero. -/
@@ -95,14 +95,10 @@ Short certificates supply false bits to the missing positions. -/
 theorem wellFormed_witnessTables (a : EncodedStructure) (w : List Bool) :
     (varLanguage.vocabulary Φ.arity e).WellFormed
       (a.1, List.ofFn fun j : Fin m => ℓ.witnessTable a w (e j)) := by
-  constructor
-  · exact List.length_ofFn
-  · intro j
-    change Fin m at j
-    change ((List.ofFn fun j : Fin m => ℓ.witnessTable a w (e j)).getD j []).length =
-      a.1 ^ Φ.arity (e j)
-    rw [List.getD_eq_getElem _ _ (by simp)]
-    simp only [List.getElem_ofFn, length_witnessTable]
+  refine ⟨List.length_ofFn, fun (j : Fin m) => ?_⟩
+  change ((List.ofFn fun j : Fin m => ℓ.witnessTable a w (e j)).getD j []).length =
+    a.1 ^ Φ.arity (e j)
+  simp
 
 variable {K : Language.{u', v'}} (v : Vocabulary K)
 
@@ -141,13 +137,7 @@ theorem decode_witnessInput [K.IsRelational] (a : EncodedStructure) (w : List Bo
         a.1 a.2 _ ha.1 ⟨Φ.arity i, ⟨i, rfl⟩⟩]
       change ((List.ofFn fun j : Fin m => ℓ.witnessTable a w (e j)).getD
         (e.symm i : ℕ) []).getD (tupleIndex x) false = true ↔ _
-      rw [List.getD_eq_getElem
-        (List.ofFn fun j : Fin m => ℓ.witnessTable a w (e j)) []
-        (by simp)]
-      simp only [List.getElem_ofFn]
-      change (ℓ.witnessTable a w (e (e.symm i))).getD (tupleIndex x) false = true ↔
-        x ∈ ℓ.certRel a.1 (encStructure a).length w i
-      rw [Equiv.apply_symm_apply]
+      rw [List.getD_eq_getElem _ [] (by simp), List.getElem_ofFn, Equiv.apply_symm_apply]
       erw [getD_witnessTable ℓ a w i x]
       rfl
 
@@ -178,23 +168,23 @@ open ComputableInPolyTime
 @[fun_prop]
 theorem computableInPolyTime_witnessTable (i : Φ.Var) :
     ComputableInPolyTime (fun p : EncodedStructure × List Bool => ℓ.witnessTable p.1 p.2 i)
-      (encPair encStructure encBits) encBits := by
+      (encProd encStructure encBits) encBits := by
   unfold witnessTable
   refine mapToBitsWithInput (range.comp ((unary_pow _).comp
     ((fst encUnary (encList encBits)).comp (fst encStructure encBits)))) ?_
   refine bitsGetDWithInput
-    ((snd encStructure encBits).comp (fst (encPair encStructure encBits) encUnary)) ?_ false
+    ((snd encStructure encBits).comp (fst (encProd encStructure encBits) encUnary)) ?_ false
   unfold position
   exact unary_add' (unary_mul' (const (ℓ.block i : ℕ))
     ((unary_pow ℓ.degree).comp ((encoding_length encStructure).comp
-      ((fst encStructure encBits).comp (fst (encPair encStructure encBits) encUnary)))))
-    (snd (encPair encStructure encBits) encUnary)
+      ((fst encStructure encBits).comp (fst (encProd encStructure encBits) encUnary)))))
+    (snd (encProd encStructure encBits) encUnary)
 
 /-- The entire witness expansion is computed by an actual polynomial-time machine on the input
 and certificate. No well-formedness or certificate-length premise is needed for its running time. -/
 @[fun_prop]
 theorem computableInPolyTime_witnessInput :
-    ComputableInPolyTime (ℓ.witnessInput e) (encPair encStructure encBits) encStructure := by
+    ComputableInPolyTime (ℓ.witnessInput e) (encProd encStructure encBits) encStructure := by
   unfold witnessInput
   refine ((fst encUnary (encList encBits)).comp (fst encStructure encBits)).prod
     (listAppend' ((snd encUnary (encList encBits)).comp (fst encStructure encBits)) ?_)

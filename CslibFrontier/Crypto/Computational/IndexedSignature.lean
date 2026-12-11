@@ -11,12 +11,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Indexed signature schemes
@@ -40,7 +40,7 @@ The definition here differs from [BonehShoup2023], Definition 14.6, in four labe
 * Indices run over `0, …, q - 1` instead of `1, …, q`. As in the source's message space
   `{1, …, q} × M`, a forgery counts only at an index `u < q`.
 
-A request to the signing oracle is the word `encPair encUnary encBits (u, msg)`. The oracle reads
+A request to the signing oracle is the word `encProd encUnary encBits (u, msg)`. The oracle reads
 every word with the total decoder `requestDecoder`.
 
 ## Main definitions
@@ -84,15 +84,15 @@ open scoped NNReal
 verification input after the public key: the index `u` in unary (not the security parameter), then
 the message and the signature as bit words. The index and the message are framed. -/
 abbrev encIndexedSignedMessage : ℕ × List Bool × List Bool ↪ List Bool :=
-  encPair encUnary (encPair encBits encBits)
+  encProd encUnary (encProd encBits encBits)
 
 /-- Indexed signing input `(sk, u, msg)`: the secret key as a bit word, the index `u` in unary,
 then the message as a bit word. The key and the index are framed. -/
 abbrev encIndexedSignInput : List Bool × ℕ × List Bool ↪ List Bool :=
-  encPair encBits (encPair encUnary encBits)
+  encProd encBits (encProd encUnary encBits)
 
 /-- An adaptive indexed forger receives a unary security parameter and a public key, queries a
-signing oracle on request words `encPair encUnary encBits (u, msg)`, and outputs a candidate
+signing oracle on request words `encProd encUnary encBits (u, msg)`, and outputs a candidate
 `(u, msg, sig)`. -/
 abbrev IndexedForger := ℕ → List Bool → WordOracleComp Unit (ℕ × List Bool × List Bool)
 
@@ -112,13 +112,13 @@ structure IndexedSignatureScheme where
   /-- The capacity is computable in polynomial time, so it is polynomially bounded. -/
   capacity_polyTime : ComputableInPolyTime capacity encUnary encUnary
   /-- Key generation is uniformly strict PPT in the unary security parameter. -/
-  keyGen_ppt : IsPPTOn encUnary (encPair encBits encBits) keyGen
+  keyGen_ppt : IsPPTOn encUnary (encProd encBits encBits) keyGen
   /-- Signing is uniformly strict PPT in the secret key, the unary index and the message. -/
   sign_ppt : IsPPTOn encIndexedSignInput encBits (fun p => sign p.1 p.2.1 p.2.2)
   /-- Verification is computable in plain polynomial time on `(pk, u, msg, sig)`. -/
   verify_polyTime : ComputableInPolyTime
     (fun p : List Bool × ℕ × List Bool × List Bool => verify p.1 p.2.1 p.2.2.1 p.2.2.2)
-    (encPair encBits encIndexedSignedMessage) encBool
+    (encProd encBits encIndexedSignedMessage) encBool
   /-- Every signature produced at an index below the capacity, under a supported key pair, is
   accepted. -/
   verify_sign : ∀ n keys, keys ∈ (ProbComp.eval (keyGen n)).support → ∀ u < capacity n,
@@ -134,23 +134,22 @@ every signature at an index below the capacity on a message of length `L`, under
 at parameter `n`. -/
 theorem exists_sign_length_bound (S : IndexedSignatureScheme) :
     ∃ bound : ℕ → ℕ → ℕ,
-      ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2) (encPair encUnary encUnary) encUnary ∧
+      ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2) (encProd encUnary encUnary) encUnary ∧
       ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, ∀ j < S.capacity n, ∀ msg sig,
         sig ∈ (ProbComp.eval (S.sign keys.2 j msg)).support → sig.length ≤ bound n msg.length := by
   obtain ⟨ck, dk, hlenk⟩ := S.keyGen_ppt.length_le
   obtain ⟨cs, ds, hlens⟩ := S.sign_ppt.length_le
-  have hcap := S.capacity_polyTime
   refine ⟨fun n L => cs * (2 * (ck * (n + 1) ^ dk) + 2 * S.capacity n + L + 3) ^ ds,
-    by fun_prop, fun n keys hkeys j hj msg sig hsig => ?_⟩
+    by realize_ppt, fun n keys hkeys j hj msg sig hsig => ?_⟩
   have hkeyLen := hlenk n keys hkeys
-  simp only [encUnary_apply, List.length_replicate, length_encPair, encBits_apply] at hkeyLen
   have hsigLen := hlens (keys.2, j, msg) sig hsig
-  simp only [length_encPair, encBits_apply, encUnary_apply, List.length_replicate] at hsigLen
+  simp only [length_encProd, encBits_apply, encUnary_apply,
+    List.length_replicate] at hkeyLen hsigLen
   exact hsigLen.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by lia) ds))
 
-/-- The index and message of a request word: `encPair encUnary encBits (u, msg)` decodes to
+/-- The index and message of a request word: `encProd encUnary encBits (u, msg)` decodes to
 `(u, msg)`, and every other word decodes to some pair. -/
-def requestDecoder : Decoder (encPair encUnary encBits) := Decoder.unary.pair Decoder.bits
+def requestDecoder : Decoder (encProd encUnary encBits) := Decoder.unary.pair Decoder.bits
 
 /-- The indexed signing oracle at security parameter `n`. Its state lists the signed pairs, most
 recent first. A request `(u, msg)` is signed when `u < capacity n` and `u` was never used, and then
@@ -182,65 +181,30 @@ the unary security parameter, the public key and the secret key. -/
 @[program_certificate]
 theorem isPPTOn_run_indexedSigningOracle (S : IndexedSignatureScheme) {adversary : IndexedForger}
     (hadversary : IsOraclePPT encIndexedSignedMessage adversary) :
-    IsPPTOn encKeyPairInput (encPair encIndexedSignedMessage (encList (encPair encUnary encBits)))
+    IsPPTOn encKeyPairInput (encProd encIndexedSignedMessage (encList (encProd encUnary encBits)))
       (fun caller : ℕ × (List Bool × List Bool) =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
             (S.indexedSigningOracle caller.1 caller.2.2)) (adversary caller.1 caller.2.1)).run
           []) := by
-  obtain ⟨c, d, hlen⟩ := S.sign_ppt.length_le
-  have hcap := S.capacity_polyTime
-  have hdecode := requestDecoder.computableInPolyTime
-  have hhandler : IsPPTOn
-      (encPair (encPair encUnary (encPair encBits encBits))
-        (encPair (encPair (encFinEnum Unit) encBits) (encList (encPair encUnary encBits))))
-      (encPair encBits (encList (encPair encUnary encBits)))
-      (fun pair : (ℕ × (List Bool × List Bool)) ×
-          ((Unit × List Bool) × List (ℕ × List Bool)) =>
-        S.indexedSigningOracle pair.1.1 pair.1.2.2 pair.2.1 pair.2.2) := by
-    unfold indexedSigningOracle
-    apply IsPPTOn.ite
-    · polytime
-    · refine (S.sign_ppt.preprocess (prepare := fun pair :
-          (ℕ × (List Bool × List Bool)) × ((Unit × List Bool) × List (ℕ × List Bool)) =>
-          (pair.1.2.2, (requestDecoder.decode pair.2.1.2).1,
-            (requestDecoder.decode pair.2.1.2).2)) ?_).bind_with ?_
-      · polytime
-      · apply ComputableInPolyTime.isPPTOn
-        polytime
-    · ppt
-  apply hadversary.run_interpret_preprocess
+  apply hadversary.on.run_interpret_preprocess_of_cons_le
+    (operationEncoding := encFinEnum Unit)
     (prepare := fun caller : ℕ × (List Bool × List Bool) => (caller.1, caller.2.1))
     (initial := fun _ => ([] : List (ℕ × List Bool)))
-    (resources := fun caller query =>
-      c * (2 * caller.2.2.length + 3 * query.length + 4) ^ d + 6 * query.length + 6)
-    (by fun_prop) hhandler (by fun_prop)
-    (fun _ _ => True) (fun _ => trivial) (by fun_prop)
-  intro caller request signed _ result hresult
-  have hu := length_unframe_le request.2
-  have hmsg := length_dropFrame_le request.2
-  have hdecode :
-      requestDecoder.decode request.2 = ((unframe request.2).length, dropFrame request.2) := rfl
+    (entryBound := fun _ w => 3 * w.length + 1)
+    (by realize_ppt) (by realize_ppt [indexedSigningOracle]) (by realize_ppt) (by growth_poly)
+  intro caller request signed result hresult
+  have hu := length_undelimit_le request.2
+  have hmsg := length_dropDelimited_le request.2
   unfold indexedSigningOracle at hresult
   dsimp only at hresult
-  rw [hdecode] at hresult
+  rw [show requestDecoder.decode request.2 =
+      ((undelimit request.2).length, dropDelimited request.2) from rfl] at hresult
   split_ifs at hresult with hguard
-  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hresult
-    obtain ⟨sig, hsig, rfl⟩ := hresult
-    have hsigLen := hlen (caller.2.2, (unframe request.2).length, dropFrame request.2) sig hsig
-    simp only [encBits_apply, encUnary_apply, length_encPair, List.length_replicate] at hsigLen
-    refine ⟨trivial, ?_, ?_⟩
-    · have hpow : c * (2 * caller.2.2.length + 1 + (2 * (unframe request.2).length + 1 +
-          (dropFrame request.2).length) + 1) ^ d ≤
-          c * (2 * caller.2.2.length + 3 * request.2.length + 4) ^ d :=
-        Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
-      dsimp only
-      omega
-    · enc_len
-  · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
-    subst hresult
-    exact ⟨trivial, by simp, by lia⟩
+  · supp_cases hresult with ⟨sig, _, rfl⟩
+    exact Or.inr ⟨_, rfl, by enc_len⟩
+  · supp_cases hresult
+    exact Or.inl rfl
 
 /-- The whole indexed EUF-CMA experiment is uniformly strict PPT in its unary security parameter
 for every oracle-PPT forger. -/
@@ -248,19 +212,8 @@ for every oracle-PPT forger. -/
 theorem isPPTOn_indexedEufCmaGame (S : IndexedSignatureScheme) {adversary : IndexedForger}
     (hadversary : IsOraclePPT encIndexedSignedMessage adversary) :
     IsPPTOn encUnary encBool (S.indexedEufCmaGame adversary) := by
-  have hrun := S.isPPTOn_run_indexedSigningOracle hadversary
-  have hverify := S.verify_polyTime
-  have hpost : ComputableInPolyTime
-      (fun pair : (ℕ × (List Bool × List Bool)) ×
-          ((ℕ × List Bool × List Bool) × List (ℕ × List Bool)) =>
-        decide (pair.2.1.1 < S.capacity pair.1.1) &&
-          !pair.2.2.contains (pair.2.1.1, pair.2.1.2.1) &&
-          S.verify pair.1.2.1 pair.2.1.1 pair.2.1.2.1 pair.2.1.2.2)
-      (encPair (encPair encUnary (encPair encBits encBits))
-        (encPair (encPair encUnary (encPair encBits encBits))
-          (encList (encPair encUnary encBits)))) encBool := by
-    polytime
-  exact S.keyGen_ppt.bind_with (hrun.bind_with hpost.isPPTOn)
+  have _ := S.isPPTOn_run_indexedSigningOracle hadversary
+  realize_ppt [indexedEufCmaGame]
 
 /-- Existential unforgeability of an indexed scheme under adaptive chosen-message attack
 ([BonehShoup2023], Definition 14.6, with the differences listed in the module docstring) against

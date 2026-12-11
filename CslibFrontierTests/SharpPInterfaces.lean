@@ -26,26 +26,26 @@ set_option linter.privateModule false
 open Cslib Cslib.Complexity Cslib.Probability Turing.MultiTapeTM
 
 -- Inclusive threshold and the extra count bit when `f = 2 ^ p`.
-example : PolyTimeOracleProgram (encPair encBits encNat) encBool
+example : PolyTimeOracleProgram (encProd encBits encNat) encBool
     (AnswersBits encBits (fun _ : List Bool => 1))
     (· = fun q : List Bool × ℕ => decide (q.2 ≤ 1)) :=
   threshold_polyTimeOracleProgram (p := 0) (by simp)
 
 example : ComputableInPolyTimeWithOracle
-    ((encPair encBits encNat) '' {q : List Bool × ℕ | q.2 ≤ 1})
+    ((encProd encBits encNat) '' {q : List Bool × ℕ | q.2 ≤ 1})
     (fun _ : List Bool => 1) encBits encNat :=
   computableInPolyTimeWithOracle_threshold (enc := encBits)
     (f := fun _ => 1) (p := 0) (by simp)
 
 example : ComputableInPolyTimeWithOracle
-    ((encPair encBits encNat) '' {q : List Bool × ℕ | q.2 = 0})
+    ((encProd encBits encNat) '' {q : List Bool × ℕ | q.2 = 0})
     (fun _ : List Bool => 0) encBits encNat := by
   simpa using computableInPolyTimeWithOracle_threshold (enc := encBits)
     (f := fun _ => 0) (p := 0) (by simp)
 
 -- Three solutions, including the empty word: exact-length padding must preserve all three.
 example : (fun (_ : List Bool) (w : List Bool) => w.length ≤ 1) ∈ FNP encBits := by
-  refine ⟨⟨1, fun _ _ h => by simpa using h⟩, fun q => decide (q.2.length ≤ 1), ?_, ?_⟩
+  refine mem_FNP.2 ⟨⟨1, fun _ _ h => by simpa using h⟩, fun q => decide (q.2.length ≤ 1), ?_, ?_⟩
   · exact ComputableInPolyTime.unary_le'
       (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd _ _))
       (ComputableInPolyTime.const 1)
@@ -86,13 +86,13 @@ example : ∃ R : List (List Bool) → List Bool → Prop, R ∈ FPSearch encBoo
   exists_mem_FPSearch_sharpPMetricComplete
 
 example {α : Type} {enc : α ↪ List Bool} (R : NPRelation enc) :
-    IsPPTOn (NPRelation.encAdditiveApproximationInput enc) (encPair encNat encNat)
+    IsPPTOn (NPRelation.encAdditiveApproximationInput enc) (encProd encNat encNat)
       (fun q : α × ℕ × ℕ => R.additiveEstimate q.1 q.2.1 q.2.2) :=
   R.isPPTOn_additiveEstimate
 
 -- Fix polynomial inverse accuracy: runtime is polynomial in instance length and unary `t`.
 example {α : Type} {enc : α ↪ List Bool} (R : NPRelation enc) (p : Polynomial ℕ) :
-    IsPPTOn (encPair enc encUnary) (encPair encNat encNat)
+    IsPPTOn (encProd enc encUnary) (encProd encNat encNat)
       (fun q : α × ℕ => R.additiveEstimate q.1 (p.eval (enc q.1).length) q.2) := by
   apply R.isPPTOn_additiveEstimate.preprocess
     (prepare := fun q : α × ℕ => (q.1, p.eval (enc q.1).length, q.2))
@@ -126,7 +126,3 @@ example {α : Type} {enc : α ↪ List Bool} (R : NPRelation enc) (a : α) :
         |(out.1 : ℝ) / out.2 - searchCount R.IsWitness a|}).toReal < 1 := by
   simpa only [Nat.cast_one, div_one, pow_zero] using
     R.additiveEstimate_error a (k := 1) (by decide) 0
-
--- Exercise 6.23 is the existing identity, not Proposition 6.23 above.
-example (A : List (List Bool)) : BipartitePerfectMatchingCount A = ZeroOnePermanent A :=
-  bipartitePerfectMatchingCount_eq_zeroOnePermanent A

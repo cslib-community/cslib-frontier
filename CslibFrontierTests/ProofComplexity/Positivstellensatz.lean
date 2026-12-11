@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Knapsack
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Pigeonhole
 
 /-!
@@ -113,5 +114,54 @@ Positivstellensatz refutation for any set of inequality constraints. -/
 example : RefutableInDegree (∅ : Set (MvPolynomial (Fin 1) ℤ)) {g | g ∈ [1]} 0 := by
   rw [refutableInDegree_empty_iff]
   exact SOS.RefutableInDegree.of_list [(-1, 1)] (by simp) [] (by simp) (by simp) (by simp)
+
+/-! ### Knapsack Positivstellensatz boundary witnesses -/
+
+/-- One-variable half-integral saturation (`n = 1`, `r = 1/2`): `2 * k + 4 = 4 > n + 1 = 2`, so
+equations-only `SOS` saturates at `n + 1 = 2` and both systems have exact threshold `2`. -/
+example (d : ℕ) :
+    SOS.RefutableInDegree
+        ([Algebraic.subsetSumPoly (fun _ : Fin 1 => (1 : ℚ)) (1 / 2)] ++
+          Algebraic.boolAxioms (Fin 1) ℚ) d ↔ 2 ≤ d := by
+  simpa using SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ
+    (ι := Fin 1) (F := ℚ) (j := 0) (r := 1 / 2) (by decide) (by norm_num) (by norm_num)
+
+example (d : ℕ) :
+    RefutableInDegree (boxIneqs (Fin 1) ℚ)
+        (insert (Algebraic.subsetSumPoly (fun _ : Fin 1 => (1 : ℚ)) (1 / 2))
+          (booleanAxioms (Fin 1) ℚ)) d ↔ 2 ≤ d := by
+  simpa using refutableInDegree_subsetSumPoly_one_iff_of_lt_succ
+    (ι := Fin 1) (F := ℚ) (j := 0) (r := 1 / 2) (by decide) (by norm_num) (by norm_num)
+
+/-- Five-variable midpoint saturation (`n = 5`, `j = 2`, `r = 5/2`): equations-only `SOS` saturates
+at `n + 1 = 6` while `0/1` box-inequality `Psatz` has threshold `k + 2 = 4`. -/
+example (d : ℕ) :
+    SOS.RefutableInDegree
+        ([Algebraic.subsetSumPoly (fun _ : Fin 5 => (1 : ℚ)) (5 / 2)] ++
+          Algebraic.boolAxioms (Fin 5) ℚ) d ↔ 6 ≤ d := by
+  simpa using SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ
+    (ι := Fin 5) (F := ℚ) (j := 2) (r := 5 / 2) (by decide) (by norm_num) (by norm_num)
+
+example (d : ℕ) :
+    RefutableInDegree (boxIneqs (Fin 5) ℚ)
+        (insert (Algebraic.subsetSumPoly (fun _ : Fin 5 => (1 : ℚ)) (5 / 2))
+          (booleanAxioms (Fin 5) ℚ)) d ↔ 4 ≤ d := by
+  simpa using refutableInDegree_subsetSumPoly_one_iff_of_lt_succ
+    (ι := Fin 5) (F := ℚ) (j := 2) (r := 5 / 2) (by decide) (by norm_num) (by norm_num)
+
+/-- Empty-variable exterior witness (`n = 0`, `r = -1`): the equation `subsetSumPoly _ (-1)` is
+the constant `-1`, giving a degree-`0` `Psatz` refutation and witnessing why `[Nonempty ι]` is
+required for the exterior threshold `1 ≤ d`. -/
+example :
+    RefutableInDegree (boxIneqs Empty ℚ)
+      (insert (Algebraic.subsetSumPoly (fun _ : Empty => (1 : ℚ)) (-1))
+        (booleanAxioms Empty ℚ)) 0 := by
+  refine RefutableInDegree.of_sum (ι := Unit) (κ := Empty)
+    (fun _ => 1) (fun _ => Algebraic.subsetSumPoly (fun _ : Empty => (1 : ℚ)) (-1))
+    (fun i => i.elim) (fun _ => Set.mem_insert _ _) ?_ (fun i => i.elim) (fun i => i.elim)
+    (fun i => i.elim) ?_
+  · intro _
+    simp [Algebraic.subsetSumPoly]
+  · simp [Algebraic.subsetSumPoly]
 
 end CslibFrontierTests.ProofComplexity.Positivstellensatz

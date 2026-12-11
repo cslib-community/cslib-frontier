@@ -61,6 +61,15 @@ enc_structure encRotationInstance (encRel : Rel ↪ List Bool) : RotationInstanc
   constraints : (encCSP encRel encNat),
   rotation : Graph.encRotationCertificate
 
+/-- The ordered genus-zero check on the binary supplied-rotation record encoding. -/
+theorem verifyRotationInstance_polyTime (encRel : Rel ↪ List Bool) :
+    ComputableInPolyTime
+      (fun I : RotationInstance Rel => verifyRotationCertificate I.constraints I.rotation)
+      (encRotationInstance encRel) encBool :=
+  (computableInPolyTime_verifyRotationCertificate encRel encNat).comp
+    (g := fun I : RotationInstance Rel => (I.constraints, I.rotation))
+    (by unfold encCSPRotationCertificate; fun_prop)
+
 end CSP
 
 /-- Exact-arity satisfiable CSPs whose supplied numerical rotation passes the complete
@@ -79,18 +88,12 @@ fixed finite Boolean language, with binary names and the complete framed record 
 theorem mem_NP {Rel : Type} [Finite Rel] (encRel : Rel ↪ List Bool) (arity : Rel → ℕ)
     (sem : Rel → List Bool → Bool) :
     RotationCSPSAT arity sem ∈ NP (CSP.encRotationInstance encRel) := by
+  open scoped RotationInstance in
   have hforget : PolyTimeReducible (CSP.encRotationInstance encRel) (encCSP encRel encNat)
       {I : CSP.RotationInstance Rel | I.constraints ∈ CSPSAT arity sem} (CSPSAT arity sem) :=
-    ⟨CSP.RotationInstance.constraints,
-      encRotationInstance_constraints_polyTime encRel .id', fun _ => Iff.rfl⟩
-  have hinput : ComputableInPolyTime
-      (fun I : CSP.RotationInstance Rel => (I.constraints, I.rotation))
-      (CSP.encRotationInstance encRel) (CSP.encCSPRotationCertificate encRel encNat) :=
-    (encRotationInstance_constraints_polyTime encRel .id').pair
-      (encRotationInstance_rotation_polyTime encRel .id')
-  have hcheck :=
-    (CSP.computableInPolyTime_verifyRotationCertificate encRel encNat).comp hinput
-  apply mem_NP_of_guard hcheck (hforget.mem_NP (CSPSAT.mem_NP encRel arity sem))
+    ⟨CSP.RotationInstance.constraints, by fun_prop, fun _ => Iff.rfl⟩
+  apply mem_NP_of_guard (CSP.verifyRotationInstance_polyTime encRel)
+    (hforget.mem_NP (CSPSAT.mem_NP encRel arity sem))
   intro I
   exact ⟨fun ⟨hw, hc, hs⟩ => ⟨hc, hw, hs⟩, fun ⟨hc, hw, hs⟩ => ⟨hw, hc, hs⟩⟩
 

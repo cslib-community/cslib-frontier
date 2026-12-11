@@ -10,11 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.SchnorrRelatedNonce
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.NativeROM
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Key recovery from leaked Schnorr signing randomness
@@ -54,6 +55,8 @@ game and bound.
 * `schnorrRelatedNonceExtractWord_schnorrSignCoins`: `schnorrRelatedNonceExtractWord` at `a = 0`,
   `b = r` recovers `F.encScalar d α` on an honest signature when the challenge word is nonzero
   modulo `F.order d`.
+* `isQueryBounded_schnorrLeakedNonceWordAdversary`: `schnorrLeakedNonceWordAdversary` makes at
+  most one external oracle query.
 * `isOraclePPTOn_schnorrLeakedNonceWordAdversary`: `schnorrLeakedNonceWordAdversary` is uniform
   strict oracle PPT with unary `m`.
 * `one_sub_inv_two_pow_le_succProbability_schnorrLeakedNonceWordGame`: against an `m`-bit stateful
@@ -86,18 +89,14 @@ theorem schnorrRelatedNonceExtractWord_schnorrSignCoins (F : PrimeOrderGroupFami
   have hnil : (ofBits ([] : List Bool) : ZMod (F.order d)) = 0 := Nat.cast_zero
   have hc' : (ofBits ([] : List Bool) : ZMod (F.order d)) *
       (ofBits ([] : List Bool) : ZMod (F.order d)) ≠ (ofBits roOut : ZMod (F.order d)) := by
-    rw [hnil, zero_mul]
-    exact hc.symm
-  rw [F.schnorrRelatedNonceExtractWord_eq_encScalar d [] (F.encScalar d r) [] [] roOut
-    ((F.schnorrSignCoins (d, F.encScalar d α, msg, F.encScalar d r, roOut)).2) hc',
+    simpa [hnil] using hc.symm
+  rw [F.schnorrRelatedNonceExtractWord_eq_encScalar d [] (F.encScalar d r) [] [] roOut _ hc',
     F.schnorrSignCoins_encScalar]
   refine congrArg (F.encScalar d) ?_
   simp only [encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits,
     ZMod.natCast_zmod_val, relatedNonceExtract, hnil, mul_zero, zero_add, zero_sub, inv_neg]
-  have hring : -(ofBits roOut : ZMod (F.order d))⁻¹ *
-      (r - (r + (ofBits roOut : ZMod (F.order d)) * α)) =
-      (ofBits roOut : ZMod (F.order d))⁻¹ * (ofBits roOut : ZMod (F.order d)) * α := by ring
-  rw [hring, inv_mul_cancel₀ hc, one_mul]
+  field_simp
+  ring
 
 /-- One-query word-level ROM adversary taking `(d, m, msg, sig, rBits)` and recovering the
 secret-key word from `sig` and the leaked reduced randomness word `rBits`. -/
@@ -106,57 +105,24 @@ def schnorrLeakedNonceWordAdversary (F : PrimeOrderGroupFamily) :
   | (d, m, msg, sig, rBits) =>
     let sigPair := (Decoder.bits.pair Decoder.bits).decode sig
     (fun roOut => F.schnorrRelatedNonceExtractWord (d, [], rBits, [], [], roOut, sigPair.2)) <$>
-      (List.take m <$> ProbOracleComp.query ((), encPair encBits encBits (msg, sigPair.1)))
+      (List.take m <$> ProbOracleComp.query ((), encProd encBits encBits (msg, sigPair.1)))
+
+/-- `schnorrLeakedNonceWordAdversary` makes at most one external oracle query on every input. -/
+theorem isQueryBounded_schnorrLeakedNonceWordAdversary (F : PrimeOrderGroupFamily)
+    (input : F.Desc × ℕ × List Bool × List Bool × List Bool) :
+    (F.schnorrLeakedNonceWordAdversary input).IsQueryBounded 1 := by
+  unfold schnorrLeakedNonceWordAdversary
+  simp only [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
+  exact ProbOracleComp.IsQueryBounded.query _
 
 /-- Efficiency certificate: `schnorrLeakedNonceWordAdversary` is uniform strict oracle PPT
 with `m` encoded in unary. -/
 theorem isOraclePPTOn_schnorrLeakedNonceWordAdversary (F : PrimeOrderGroupFamily) :
     IsOraclePPTOn
-      (encPair F.encDesc (encPair encUnary (encPair encBits (encPair encBits encBits))))
+      (encProd F.encDesc (encProd encUnary (encProd encBits (encProd encBits encBits))))
       encBits F.schnorrLeakedNonceWordAdversary := by
-  have hdef : F.schnorrLeakedNonceWordAdversary = fun input =>
-      (fun roOut => F.schnorrRelatedNonceExtractWord (input.1, [], input.2.2.2.2, [], [], roOut,
-        ((Decoder.bits.pair Decoder.bits).decode input.2.2.2.1).2)) <$>
-        (List.take input.2.1 <$> ProbOracleComp.query ((), encPair encBits encBits
-          (input.2.2.1, ((Decoder.bits.pair Decoder.bits).decode input.2.2.2.1).1))) := by
-    funext ⟨d, m, msg, sig, rBits⟩
-    rfl
-  rw [hdef]
-  let E := encPair F.encDesc (encPair encUnary (encPair encBits (encPair encBits encBits)))
-  have hdec : ComputableInPolyTime
-      (fun x : F.Desc × ℕ × List Bool × List Bool × List Bool =>
-        (Decoder.bits.pair Decoder.bits).decode x.2.2.2.1)
-      E (encPair encBits encBits) := by
-    have hsig : ComputableInPolyTime
-        (fun x : F.Desc × ℕ × List Bool × List Bool × List Bool => x.2.2.2.1) E encBits := by
-      fun_prop
-    exact (Decoder.bits.pair Decoder.bits).computableInPolyTime.comp hsig
-  have hfst : ComputableInPolyTime (fun p : List Bool × List Bool => p.1)
-      (encPair encBits encBits) encBits :=
-    ComputableInPolyTime.fst encBits encBits
-  have hmsg : ComputableInPolyTime
-      (fun x : F.Desc × ℕ × List Bool × List Bool × List Bool => x.2.2.1) E encBits := by
-    fun_prop
-  have hreq : ComputableInPolyTime
-      (fun x : F.Desc × ℕ × List Bool × List Bool × List Bool =>
-        encPair encBits encBits
-          (x.2.2.1, ((Decoder.bits.pair Decoder.bits).decode x.2.2.2.1).1))
-      E encBits :=
-    (hmsg.prod (hfst.comp hdec)).encoding_comp
-  have hm : ComputableInPolyTime
-      (fun x : F.Desc × ℕ × List Bool × List Bool × List Bool => x.2.1) E encUnary := by
-    fun_prop
-  have hqry := IsOraclePPTOn.query_take () hreq hm
-  refine hqry.map_with ?_
-  have harg : ComputableInPolyTime
-      (fun p : (F.Desc × ℕ × List Bool × List Bool × List Bool) × List Bool =>
-        (p.1.1, ([] : List Bool), p.1.2.2.2.2, ([] : List Bool), ([] : List Bool), p.2,
-          ((Decoder.bits.pair Decoder.bits).decode p.1.2.2.2.1).2))
-      (encPair E encBits)
-      (encPair F.encDesc (encPair encBits (encPair encBits (encPair encBits (encPair encBits
-        (encPair encBits encBits)))))) := by
-    fun_prop
-  exact F.computableInPolyTime_schnorrRelatedNonceExtractWord.comp harg
+  have _ := F.computableInPolyTime_schnorrRelatedNonceExtractWord
+  realize_ppt [schnorrLeakedNonceWordAdversary]
 
 /-- Native `WordOracleComp` leaked-randomness key-recovery game: `schnorrSigKeyGen` draws
 `(pk, sk)`, `sampleExp` draws signing randomness `r`, signing executes the exact steps of
@@ -175,8 +141,8 @@ noncomputable def schnorrLeakedNonceWordGame (F : PrimeOrderGroupFamily) (n : �
       (ROMSignature.oracle (BitString m) q.2 cache).map (Prod.map List.ofFn id))
     (do
       let t := F.schnorrCommitBits (d, rBits)
-      let answer ← ProbOracleComp.query ((), encPair encBits encBits (msg, t))
-      let sig := encPair encBits encBits
+      let answer ← ProbOracleComp.query ((), encProd encBits encBits (msg, t))
+      let sig := encProd encBits encBits
         (F.schnorrSignCoins (d, keys.2, msg, rBits, answer.take m))
       let sk' ← adversary (d, m, msg, sig, rBits)
       return decide (sk' = keys.2))
@@ -192,11 +158,12 @@ theorem one_sub_inv_two_pow_le_succProbability_schnorrLeakedNonceWordGame
     1 - (2 ^ m : ℝ≥0)⁻¹ ≤
       Game.succProbability
         (F.schnorrLeakedNonceWordGame n d m msg F.schnorrLeakedNonceWordAdversary) := by
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal]
-  push_cast
+  refine Game.one_sub_le_succProbability_of_failProbability_le
+    (Game.failProbability_le_iff_apply_false_le.mpr ?_)
+  rw [ENNReal.coe_inv (pow_ne_zero _ two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat]
   unfold schnorrLeakedNonceWordGame
-  refine PMF.le_bind_apply_on_support _ fun keys hkeys =>
-    PMF.le_bind_apply_on_support _ fun r _ => ?_
+  refine PMF.bind_apply_le_on_support _ fun keys hkeys =>
+    PMF.bind_apply_le_on_support _ fun r _ => ?_
   rw [F.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hkeys
   obtain ⟨α, _, rfl⟩ := hkeys
   let rZ : ZMod (F.order d) := r
@@ -213,8 +180,8 @@ theorem one_sub_inv_two_pow_le_succProbability_schnorrLeakedNonceWordGame
         (ROMSignature.oracle (BitString m) q.2 cache).map (Prod.map List.ofFn id))
       (do
         let t := F.schnorrCommitBits (d, (r % F.order d).bits)
-        let answer ← ProbOracleComp.query ((), encPair encBits encBits (msg, t))
-        let sig := encPair encBits encBits
+        let answer ← ProbOracleComp.query ((), encProd encBits encBits (msg, t))
+        let sig := encProd encBits encBits
           (F.schnorrSignCoins (d, F.encScalar d α, msg, (r % F.order d).bits, answer.take m))
         let sk' ← F.schnorrLeakedNonceWordAdversary
           (d, m, msg, sig, (r % F.order d).bits)
@@ -246,19 +213,12 @@ theorem one_sub_inv_two_pow_le_succProbability_schnorrLeakedNonceWordGame
   have ofBits_eq_zero_of_fail {c : BitString m} (hc : fail c = true) :
       ofBits (List.ofFn c) = 0 := by
     by_contra hne
-    have hltpow : ofBits (List.ofFn c) < 2 ^ m := by
-      have h := ofBits_lt_two_pow (List.ofFn c)
-      rwa [List.length_ofFn] at h
-    have hlt : ofBits (List.ofFn c) < F.order d := lt_of_lt_of_le hltpow hm
-    have hmod : (ofBits (List.ofFn c) : ZMod (F.order d)) ≠ 0 := by
-      intro hz
-      have hv := congrArg ZMod.val hz
-      rw [ZMod.val_natCast, ZMod.val_zero, Nat.mod_eq_of_lt hlt] at hv
-      exact hne hv
-    have hok :=
-      F.schnorrRelatedNonceExtractWord_schnorrSignCoins d α rZ msg (List.ofFn c) hmod
+    have hlt : ofBits (List.ofFn c) < F.order d :=
+      lt_of_lt_of_le (by simpa only [List.length_ofFn] using ofBits_lt_two_pow (List.ofFn c)) hm
+    have hmod : (ofBits (List.ofFn c) : ZMod (F.order d)) ≠ 0 := fun hz =>
+      hne (Nat.eq_zero_of_dvd_of_lt ((CharP.cast_eq_zero_iff _ (F.order d) _).mp hz) hlt)
     simp only [fail, Bool.not_eq_true', decide_eq_false_iff_not] at hc
-    exact hc hok
+    exact hc (F.schnorrRelatedNonceExtractWord_schnorrSignCoins d α rZ msg (List.ofFn c) hmod)
   have hsub : {c : BitString m | fail c = true}.Subsingleton := by
     intro c₀ hc₀ c₁ hc₁
     have heq : ofBits (List.ofFn c₀) = ofBits (List.ofFn c₁) :=
@@ -266,10 +226,7 @@ theorem one_sub_inv_two_pow_le_succProbability_schnorrLeakedNonceWordGame
     rw [ofBits_ofFn, ofBits_ofFn] at heq
     exact (BitString.equivFin m).injective (Fin.ext heq)
   have hfail := Cslib.Probability.PMF.uniformOfFintype_bind_pure_apply_true_le hsub
-  have hcard : (Fintype.card (BitString m) : ℝ≥0∞) = (2 ^ m : ℝ≥0∞) := by
-    simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
-      Nat.cast_ofNat]
-  rw [hcard] at hfail
+  simp only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] at hfail
   have hfalse :
       g false = ((PMF.uniformOfFintype (BitString m)).bind fun c => PMF.pure (fail c)) true := by
     simp only [g, fail, PMF.bind_apply, PMF.pure_apply]
@@ -277,11 +234,6 @@ theorem one_sub_inv_two_pow_le_succProbability_schnorrLeakedNonceWordGame
     cases decide (F.schnorrRelatedNonceExtractWord (d, [], F.encScalar d rZ, [], [], List.ofFn c,
       (F.schnorrSignCoins (d, F.encScalar d α, msg, F.encScalar d rZ, List.ofFn c)).2) =
         F.encScalar d α) <;> simp
-  have hsum : g true + g false = 1 := by
-    simpa [tsum_bool, add_comm] using PMF.tsum_coe g
-  rw [← hfalse] at hfail
-  calc
-    (1 - (2 ^ m : ℝ≥0∞)⁻¹ : ℝ≥0∞) ≤ 1 - g false := tsub_le_tsub_left hfail 1
-    _ = g true := by rw [← hsum, ENNReal.add_sub_cancel_right (PMF.apply_ne_top _ _)]
+  rwa [← hfalse] at hfail
 
 end Cslib.Crypto.PrimeOrderGroupFamily

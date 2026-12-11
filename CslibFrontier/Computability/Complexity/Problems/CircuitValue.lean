@@ -54,26 +54,27 @@ open Circuits Circuits.Boolean Turing.MultiTapeTM
 /-- **The circuit value problem**: the De Morgan circuits with one output, each with an input of
 its arity, whose output on that input is true. -/
 def CircuitValue : Set (Σ n, Circuit signature n 1 × BitString n) :=
-  {x | x.2.1.eval interpretation x.2.2 0 = true}
+  {⟨_, c, x⟩ | c.eval interpretation x 0 = true}
 
-theorem mem_CircuitValue {x : Σ n, Circuit signature n 1 × BitString n} :
-    x ∈ CircuitValue ↔ x.2.1.eval interpretation x.2.2 0 = true :=
+theorem mem_CircuitValue {n : ℕ} {c : Circuit signature n 1} {x : BitString n} :
+    (⟨n, c, x⟩ : Σ n, Circuit signature n 1 × BitString n) ∈ CircuitValue ↔
+      c.eval interpretation x 0 = true :=
   Iff.rfl
 
 /-- Instances of the circuit value problem encoded by the binary encoding of the circuit
 (`encCircuit`), followed by the input bits. -/
 def encCircuitValue : (Σ n, Circuit signature n 1 × BitString n) ↪ List Bool :=
-  ⟨fun x => encPair (encCircuit 1) encBits (⟨x.1, x.2.1⟩, List.ofFn x.2.2), by
+  ⟨fun ⟨n, c, x⟩ => encProd (encCircuit 1) encBits (⟨n, c⟩, List.ofFn x), by
     rintro ⟨n, c, x⟩ ⟨n', c', x'⟩ h
-    obtain ⟨hc, hx⟩ := Prod.ext_iff.1 ((encPair (encCircuit 1) encBits).injective h)
+    obtain ⟨hc, hx⟩ := Prod.ext_iff.1 ((encProd (encCircuit 1) encBits).injective h)
     obtain ⟨rfl, hc⟩ := Sigma.mk.inj_iff.1 hc
     obtain rfl := eq_of_heq hc
     obtain rfl := List.ofFn_injective hx
     rfl⟩
 
-theorem encCircuitValue_apply (x : Σ n, Circuit signature n 1 × BitString n) :
-    encCircuitValue x = encPair (encPair encUnary encCode) encBits
-      ((x.1, x.2.1.code), List.ofFn x.2.2) :=
+theorem encCircuitValue_apply {n : ℕ} (c : Circuit signature n 1) (x : BitString n) :
+    encCircuitValue ⟨n, c, x⟩ = encProd (encProd encUnary encCode) encBits
+      ((n, c.code), List.ofFn x) :=
   rfl
 
 namespace CircuitValue
@@ -93,12 +94,12 @@ theorem computableInPolyTime_eval :
       x.2.1.eval interpretation x.2.2 0) encCircuitValue encBool := by
   have hraw : ComputableInPolyTime
       (fun x : Σ n, Circuit signature n 1 × BitString n => ((x.1, x.2.1.code), List.ofFn x.2.2))
-      encCircuitValue (encPair (encPair encUnary encCode) encBits) :=
+      encCircuitValue (encProd (encProd encUnary encCode) encBits) :=
     .of_eq fun _ => rfl
   have hout : ComputableInPolyTime
       (fun r : (ℕ × (List (Op × List ℕ) × List ℕ)) × List Bool =>
         evalOutput r.2 r.1.2.1 (r.1.2.2.headD 0))
-      (encPair (encPair encUnary encCode) encBits) encBool := by
+      (encProd (encProd encUnary encCode) encBits) encBool := by
     fun_prop
   rw [funext eval_eq_evalOutput]
   exact hout.comp hraw

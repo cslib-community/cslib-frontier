@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Multiplicative updates for learning with experts
@@ -159,9 +158,7 @@ theorem potential_succ [Nonempty ι] (hφ : ∀ s < t, ∀ i, 0 < φ (ℓ s i)) 
     potential φ ℓ (t + 1) = potential φ ℓ t * ∑ i, prob φ ℓ t i * φ (ℓ t i) := by
   have hΦ := (potential_pos hφ).ne'
   rw [mul_sum]
-  refine sum_congr rfl fun i _ => ?_
-  rw [weight_succ, prob]
-  field_simp
+  exact sum_congr rfl fun i _ => by rw [weight_succ, prob]; field_simp
 
 /-- The distribution is updated multiplicatively: the probability of expert `i` in round `t + 1`
 is its probability in round `t` times its update factor, normalized by the expected update
@@ -176,9 +173,7 @@ theorem prob_succ (hφ : ∀ s < t, ∀ i, 0 < φ (ℓ s i)) (i : ι) :
 theorem sum_prob_mul_pos [Nonempty ι] (hφ : ∀ s < t + 1, ∀ i, 0 < φ (ℓ s i)) :
     0 < ∑ i, prob φ ℓ t i * φ (ℓ t i) := by
   have hφ' : ∀ s < t, ∀ i, 0 < φ (ℓ s i) := fun s hs => hφ s (by omega)
-  have h := potential_pos hφ
-  rw [potential_succ hφ'] at h
-  exact pos_of_mul_pos_right h (potential_pos hφ').le
+  exact pos_of_mul_pos_right (potential_succ hφ' ▸ potential_pos hφ) (potential_pos hφ').le
 
 /-- The potential is `n` times the product of the expected update factors. -/
 theorem potential_eq_card_mul_prod (hφ : ∀ s < t, ∀ i, 0 < φ (ℓ s i)) :
@@ -214,13 +209,9 @@ theorem sum_log_le_log_card_add [Nonempty ι] (hφ : ∀ s < t, ∀ i, 0 < φ (�
 their sum is then `2 √(T L)`. -/
 theorem sqrt_div_mul_add_div_sqrt_div {L T : ℝ} (hL : 0 < L) (hT : 0 < T) :
     √(L / T) * T + L / √(L / T) = 2 * √(T * L) := by
-  rw [sqrt_div hL.le, sqrt_mul hT.le]
-  have ha := sqrt_pos.mpr hL
-  have hb := sqrt_pos.mpr hT
-  have hL' := sq_sqrt hL.le
-  have hT' := sq_sqrt hT.le
-  field_simp
-  nlinarith [hL', hT']
+  have h1 : √(L / T) * T = √(T * L) := by real_log
+  have h2 : L / √(L / T) = √(T * L) := by real_log
+  linarith
 
 /-! ### Adaptive adversaries -/
 
@@ -240,25 +231,14 @@ with factor `φ`. -/
 theorem weight_adaptiveLoss (φ : ℝ → ℝ) (adv : ℕ → (ι → ℝ) → ι → ℝ) (t : ℕ) :
     weight φ (adaptiveLoss φ adv) t = adaptiveWeight φ adv t := by
   induction t with
-  | zero =>
-    funext i
-    rw [weight_zero]
-    rfl
-  | succ t ih =>
-    funext i
-    rw [weight_succ, ih]
-    rfl
+  | zero => exact funext fun i => weight_zero φ _ i
+  | succ t ih => exact funext fun i => by rw [weight_succ, ih]; rfl
 
 /-- Against `adaptiveLoss φ adv`, the loss vector of round `t` is the adversary's response to the
 learner's distribution in round `t`. So the regret bounds, which hold for every loss sequence,
 hold against adaptive adversaries. -/
 theorem adaptiveLoss_eq (φ : ℝ → ℝ) (adv : ℕ → (ι → ℝ) → ι → ℝ) (t : ℕ) :
-    adaptiveLoss φ adv t = adv t (prob φ (adaptiveLoss φ adv) t) := by
-  have h : prob φ (adaptiveLoss φ adv) t =
-      fun j => adaptiveWeight φ adv t j / ∑ k, adaptiveWeight φ adv t k := by
-    funext j
-    rw [prob, potential, weight_adaptiveLoss]
-  rw [h]
-  rfl
+    adaptiveLoss φ adv t = adv t (prob φ (adaptiveLoss φ adv) t) :=
+  congrArg (adv t) (funext fun j => by rw [prob, potential, weight_adaptiveLoss])
 
 end Cslib.MachineLearning.OnlineLearning.Experts

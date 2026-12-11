@@ -168,16 +168,12 @@ theorem norm_checkedVectorGivenBob_sq_inl (S : RepeatedStrategy) (j : Free) (t :
       (noise α : ℝ) * ‖checkedVectorGivenRest G α C S j t (none, y) a b‖ ^ 2 +
         (1 - (noise α : ℝ)) * ‖checkedVectorGivenRest G α C S j t (x, y) a b‖ ^ 2 := by
   let L (x' : Option X) := aliceQuestionsGivenRest G α C j t (x', y)
-  have hL :
-      (fun erase : Bool => L (if erase then none else x)) =
-        fun erase => if erase then L none else L x := by
-    funext erase
-    cases erase <;> rfl
   simp only [checkedVectorGivenBob, aliceGivenMessage, noisyQuestion, PMF.bind_map,
     Function.comp_def, checkedVectorGivenRest]
   change ‖S.averagedCheckedVector C ((coin (noise α)).bind fun erase =>
     L (if erase then none else x)) _ a b‖ ^ 2 = _
-  rw [hL, QuantumStrategy.norm_averagedCheckedVector_sq_coin,
+  simp only [apply_ite L]
+  rw [QuantumStrategy.norm_averagedCheckedVector_sq_coin,
     bobQuestionsGivenRest_congr G α C j t (x, y) (none, y) rfl]
 
 end Cslib.PCP.AnchoredDependency

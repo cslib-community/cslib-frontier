@@ -113,25 +113,25 @@ theorem failProbability_eq (game : Game) : failProbability game = 1 - succProbab
 /-- The distinguishing advantage between two games is the absolute difference of their success
 probabilities. -/
 abbrev advantage (game1 game2 : Game) : ℝ≥0 :=
-  nndist game1.succProbability game2.succProbability
+  nnDist game1.succProbability game2.succProbability
 
 /-- As a real number, the advantage is the absolute difference of the success probabilities. -/
 theorem coe_advantage (game1 game2 : Game) :
     (advantage game1 game2 : ℝ) = |(succProbability game1 : ℝ) - succProbability game2| := by
-  rw [advantage, coe_nndist, NNReal.dist_eq]
+  rw [advantage, coe_nnDist, NNReal.dist_eq]
 
 /-- Distinguishing advantage is at most one. -/
 theorem advantage_le_one (game1 game2 : Game) : advantage game1 game2 ≤ 1 := by
-  rw [advantage, NNReal.nndist_eq]
+  rw [advantage, NNReal.nnDist_eq]
   exact max_le (tsub_le_iff_right.mpr (le_add_right (succProbability_le_one _)))
     (tsub_le_iff_right.mpr (le_add_right (succProbability_le_one _)))
 
 /-- Equal games have zero advantage. -/
-theorem advantage_self (game : Game) : advantage game game = 0 := nndist_self _
+theorem advantage_self (game : Game) : advantage game game = 0 := nnDist_self _
 
 /-- Swapping the games preserves advantage. -/
 theorem advantage_comm (game1 game2 : Game) : advantage game1 game2 = advantage game2 game1 :=
-  nndist_comm _ _
+  nnDist_comm _ _
 
 /-- Complementing both answers preserves advantage. -/
 @[simp] theorem advantage_not (game1 game2 : Game) :
@@ -143,7 +143,7 @@ theorem advantage_comm (game1 game2 : Game) : advantage game1 game2 = advantage 
 
 /-- The elementary game-hopping inequality. -/
 theorem advantage_triangle (first middle last : Game) :
-    advantage first last ≤ advantage first middle + advantage middle last := nndist_triangle _ _ _
+    advantage first last ≤ advantage first middle + advantage middle last := nnDist_triangle _ _ _
 
 /-- Comparing with certain failure measures the probability of success. -/
 @[simp] theorem advantage_pure_false (game : Game) :
@@ -405,6 +405,12 @@ theorem advantage_le_of_apply_le {game1 game2 : Game} {B : ℝ≥0∞} (hB : B �
   rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) hB] at ht1 ht2
   exact abs_sub_le_iff.mpr ⟨sub_le_iff_le_add'.mpr ht1, sub_le_iff_le_add'.mpr ht2⟩
 
+private lemma le_add_ofReal_of_toReal_le {x y : ENNReal} {ε : ℝ} (hx : x ≠ ⊤) (hy : y ≠ ⊤)
+    (hε0 : 0 ≤ ε) (hle : x.toReal ≤ y.toReal + ε) : x ≤ y + ENNReal.ofReal ε := by
+  have hof := ENNReal.ofReal_le_ofReal hle
+  rwa [ENNReal.ofReal_add ENNReal.toReal_nonneg hε0, ENNReal.ofReal_toReal hx,
+    ENNReal.ofReal_toReal hy] at hof
+
 open scoped ENNReal in
 /-- Averaging two families of games over a common first stage preserves any uniform real-valued
 advantage bound. -/
@@ -417,21 +423,13 @@ theorem advantage_bind_le {α : Type*} (d : PMF α) (game1 game2 : α → Game) 
   have h1 (a : α) : game1 a true ≤ game2 a true + ENNReal.ofReal ε := by
     have ha := h a
     rw [coe_advantage, coe_succProbability, coe_succProbability] at ha
-    have hle : (game1 a true).toReal ≤ (game2 a true).toReal + ε :=
-      sub_le_iff_le_add'.mp (abs_sub_le_iff.mp ha).1
-    have hof := ENNReal.ofReal_le_ofReal hle
-    rwa [ENNReal.ofReal_add ENNReal.toReal_nonneg hε0,
-      ENNReal.ofReal_toReal (PMF.apply_ne_top _ _),
-      ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)] at hof
+    exact le_add_ofReal_of_toReal_le (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _) hε0
+      (sub_le_iff_le_add'.mp (abs_sub_le_iff.mp ha).1)
   have h2 (a : α) : game2 a true ≤ game1 a true + ENNReal.ofReal ε := by
     have ha := h a
     rw [coe_advantage, coe_succProbability, coe_succProbability] at ha
-    have hle : (game2 a true).toReal ≤ (game1 a true).toReal + ε :=
-      sub_le_iff_le_add'.mp (abs_sub_le_iff.mp ha).2
-    have hof := ENNReal.ofReal_le_ofReal hle
-    rwa [ENNReal.ofReal_add ENNReal.toReal_nonneg hε0,
-      ENNReal.ofReal_toReal (PMF.apply_ne_top _ _),
-      ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)] at hof
+    exact le_add_ofReal_of_toReal_le (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _) hε0
+      (sub_le_iff_le_add'.mp (abs_sub_le_iff.mp ha).2)
   have hsum1 : (d.bind game1) true ≤ (d.bind game2) true + ENNReal.ofReal ε := by
     rw [PMF.bind_apply, PMF.bind_apply]
     calc ∑' a, d a * game1 a true

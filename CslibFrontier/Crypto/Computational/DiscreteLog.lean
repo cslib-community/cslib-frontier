@@ -47,7 +47,11 @@ are public, and an adversary's running time may depend on their encoded length.
 
 ## Main definitions
 
+* `Cslib.Crypto.encDescBitsPair`: encoding of public group parameters paired with two bit-string
+  element words `(d, x, y)`.
 * `Cslib.Crypto.PrimeOrderGroupFamily`: cyclic groups of prime order with efficient operations.
+* `Cslib.Crypto.PrimeOrderGroupFamily.encDiscreteLogInput`: input encoding `(n, d, w)` of a
+  word-level discrete-logarithm adversary.
 * `Cslib.Crypto.PrimeOrderGroupFamily.discreteLogGame`: the discrete-logarithm experiment.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog`: the discrete-logarithm assumption.
 
@@ -76,6 +80,13 @@ are public, and an adversary's running time may depend on their encoded length.
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
+
+/-- Encoding of public group parameters `d` paired with two bit-string element words `(d, x, y)`:
+the framed encoding `encDesc d` of `d` (`encProd` adds the framing outside `encDesc`), followed by
+framed `x` and unframed `y`. -/
+abbrev encDescBitsPair {Desc : Type} (encDesc : Desc ↪ List Bool) :
+    (Desc × List Bool × List Bool) ↪ List Bool :=
+  encProd encDesc (encProd encBits encBits)
 
 /-- A family of cyclic groups of prime order, indexed by public group parameters, with
 polynomial-time operations on encoded elements. A value `d : F.Desc` selects the group, order
@@ -120,10 +131,10 @@ structure PrimeOrderGroupFamily where
     ComputableInPolyTime (fun d => encode d (generator d)) encDesc encBits
   /-- Addition is computable in polynomial time. -/
   computableInPolyTime_add :
-    ComputableInPolyTime add (encPair encDesc (encPair encBits encBits)) encBits
+    ComputableInPolyTime add (encDescBitsPair encDesc) encBits
   /-- Multiplication by a binary natural number is computable in polynomial time. -/
   computableInPolyTime_smul :
-    ComputableInPolyTime smul (encPair encDesc (encPair encNat encBits)) encBits
+    ComputableInPolyTime smul (encProd encDesc (encProd encNat encBits)) encBits
 
 namespace PrimeOrderGroupFamily
 
@@ -199,6 +210,12 @@ theorem uniform_smul_generator_add {α : Type*} (d : F.Desc) (m : F.Carrier d)
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun γ => f (γ • F.generator d) :=
   uniformOfFintype_bind_smul_add (F.smul_generator_surjective d) m f
 
+/-- The input `(n, d, w)` of a word-level discrete-logarithm adversary: the security parameter in
+unary and the group parameters, each framed, then the instance word. It is the input encoding in
+`DiscreteLog`. -/
+abbrev encDiscreteLogInput : ℕ × F.Desc × List Bool ↪ List Bool :=
+  encProd encUnary (encProd F.encDesc encBits)
+
 /-- The discrete-logarithm experiment ([BonehShoup2023], Attack Game 10.4): draw public group
 parameters and a uniform `α`, give the adversary those parameters and the encoding of `α • g`,
 and accept when the binary number it outputs is `α` modulo `q`. -/
@@ -223,7 +240,7 @@ polynomial in `n`. The adversary writes the exponent as a binary number, read mo
 source's adversary outputs an element of `ℤ_q`. -/
 def DiscreteLog (setup : ℕ → PMF F.Desc) : Prop :=
   ∀ adversary : ℕ → F.Desc × List Bool → ProbComp (List Bool),
-    IsPPTOn (encPair encUnary (encPair F.encDesc encBits)) encBits
+    IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       (fun input => adversary input.1 input.2) →
     Negligible fun n => Game.succProbability (F.discreteLogGame setup adversary n)
 

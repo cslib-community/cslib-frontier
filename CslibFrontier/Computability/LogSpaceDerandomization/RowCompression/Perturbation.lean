@@ -72,11 +72,9 @@ theorem advance_stability_of_increment_error {n K : ℕ} {ρ δ ε : ℝ}
       _ ≤ |a.row y ν - b.row y ν| + |Δ y ν - Δ' y ν| := abs_add_le _ _
       _ ≤ δ + ε := add_le_add (hw y hy ν) (hΔ y hy ν)
   have hz' : |a.defaultValue - b.defaultValue| ≤ δ + ε := hz.trans (le_add_of_nonneg_right hε)
-  constructor
-  · exact (abs_newDefault_sub_newDefault_le hn hK (add_nonneg hδ hε) hz' hinput).trans
-      (by nlinarith)
-  · intro y hy ν
-    exact abs_update_sub_update_le hn hK (add_nonneg hδ hε) hz' hinput hy ν
+  exact ⟨(abs_newDefault_sub_newDefault_le hn hK (add_nonneg hδ hε) hz' hinput).trans
+      (by nlinarith),
+    fun y hy ν => abs_update_sub_update_le hn hK (add_nonneg hδ hε) hz' hinput hy ν⟩
 
 private theorem propagation_succ (δ : ℝ) (ε : ℕ → ℝ) (j : ℕ) :
     28 * (28 ^ j * δ + ∑ i ∈ range j, 28 ^ (j - i) * ε i + ε j) =
@@ -84,10 +82,8 @@ private theorem propagation_succ (δ : ℝ) (ε : ℕ → ℝ) (j : ℕ) :
   have hsum : (∑ i ∈ range j, (28 : ℝ) ^ (j + 1 - i) * ε i) =
       28 * ∑ i ∈ range j, (28 : ℝ) ^ (j - i) * ε i := by
     rw [mul_sum]
-    apply sum_congr rfl
-    intro i hi
-    have hexp : j + 1 - i = (j - i) + 1 := by grind
-    rw [hexp, pow_succ]
+    refine sum_congr rfl fun i hi => ?_
+    rw [show j + 1 - i = (j - i) + 1 by grind, pow_succ]
     ring
   rw [sum_range_succ, hsum]
   simp only [Nat.add_sub_cancel_left, pow_succ]
@@ -118,10 +114,9 @@ theorem iterate_stability_of_increment_error {n K : ℕ → ℕ} {ρ : ℕ → �
       exact add_nonneg (mul_nonneg (by positivity) hδ)
         (sum_nonneg fun i hi => mul_nonneg (by positivity)
           (hε i (Nat.lt_succ_of_lt (mem_range.mp hi))))
-    have h := advance_stability_of_increment_error (ρ := ρ m)
-      (hn m (Nat.lt_succ_self m)) (hK m (Nat.lt_succ_self m)) hbudget
+    simpa only [iterate_succ, propagation_succ] using advance_stability_of_increment_error
+      (ρ := ρ m) (hn m (Nat.lt_succ_self m)) (hK m (Nat.lt_succ_self m)) hbudget
       (hε m (Nat.lt_succ_self m)) ih'.1 ih'.2 (hΔ m (Nat.lt_succ_self m))
-    simpa only [iterate_succ, propagation_succ] using h
 
 section Reference
 
@@ -143,7 +138,7 @@ theorem reference_iterate_firstRank_le (hη : 0 ≤ η) (hηQ : η ≤ Q) (hK : 
     have hb := reference_iterate_bounds (n := n) (K := K) (ρ := ρ) hη hfirst hsecond m
     have hnext := reference_firstRank_le
       (z := (iterate s n (fun _ => K) ρ (fun _ => 0) a m).defaultValue)
-      hη (hρ m (Nat.lt_succ_self m)) hK
+      (hρ m (Nat.lt_succ_self m)) hK
       (hn m (Nat.lt_succ_self m)) hb.1 hb.2
     simpa only [iterate_succ, advance, add_zero] using hnext.trans (max_le hηQ hprev)
 
@@ -158,7 +153,7 @@ theorem reference_stepThreshold_le (hη : 0 ≤ η) (hηQ : η ≤ Q) (hK : 0 < 
     (fun i hi => hn i hi.le) (fun i hi => hρ i hi.le)
   have ht := reference_threshold_le
     (z := (iterate s n (fun _ => K) ρ (fun _ => 0) a m).defaultValue)
-    hη (hρ m le_rfl) hK (hn m le_rfl) hb.1 hb.2
+    (hρ m le_rfl) hK (hn m le_rfl) hb.1 hb.2
   simpa only [stepThreshold, inputRow, add_zero] using ht.trans (max_le hηQ hr)
 
 end Reference

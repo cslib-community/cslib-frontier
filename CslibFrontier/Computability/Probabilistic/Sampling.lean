@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.PPT.Composition
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
+public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
 
 /-!
 # Certified fair-bit and word sampling
@@ -35,7 +35,7 @@ Adapted from Cslib/Computability/Probabilistic/Sampling.lean on the cslib `crypt
 `5ff69ca93402e7c947208dc56396d6d86203ccd8`, using the existing encodings and common machine.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Probability
 
@@ -70,7 +70,7 @@ theorem IsPPTOn.of_seeded {α β : Type} {input : α ↪ List Bool} {output : β
     {count : α → ℕ} {f : α × List Bool → β}
     (hcount : Turing.MultiTapeTM.ComputableInPolyTime count input Turing.MultiTapeTM.encUnary)
     (hf : Turing.MultiTapeTM.ComputableInPolyTime f
-      (Turing.MultiTapeTM.encPair input Turing.MultiTapeTM.encBits) output) :
+      (Cslib.Encoding.encProd input Turing.MultiTapeTM.encBits) output) :
     IsPPTOn input output (fun a => (fun w => f (a, w)) <$> BitString.sampleList (count a)) :=
   (isPPTOn_sampleList.preprocess hcount).map_with hf
 
