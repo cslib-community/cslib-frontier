@@ -872,11 +872,14 @@ some operator `A_S` on `S`. -/
 @[expose] def transversalMatrix (U : Fin n → Matrix (Fin q) (Fin q) ℂ) : QuditOp n q :=
   fun x y => ∏ i : Fin n, U i (x i) (y i)
 
-/-- A quantum code projector `P` on `n` qudits has **distance `d`** if every operator supported on
-fewer than `d` qudits acts as a scalar multiple of `P` when sandwiched by `P`. -/
+/-- A quantum code projector `P` on `n` qudits has **distance `d`** if `2 ≤ codeDim P`
+(excluding degenerate rank-`≤ 1` projectors, where `P * O * P = c • P` holds vacuously for every
+operator `O` and every `d`) and every operator supported on fewer than `d` qudits acts as a scalar
+multiple of `P` when sandwiched by `P`. -/
 @[expose] def HasDistance (P : QuditOp n q) (d : ℕ) : Prop :=
-  ∀ S : Finset (Fin n), S.card < d → ∀ O : QuditOp n q, IsSupportedOn S O →
-    ∃ c : ℂ, P * O * P = c • P
+  2 ≤ codeDim P ∧
+    ∀ S : Finset (Fin n), S.card < d → ∀ O : QuditOp n q, IsSupportedOn S O →
+      ∃ c : ℂ, P * O * P = c • P
 
 /-- A unitary (or general) operator `U` acts trivially on the code subspace `P` up to a unit
 global phase if `U * P = z • P` for some `z : ℂ` with `‖z‖ = 1`. -/
@@ -1079,10 +1082,11 @@ theorem transversalMatrix_mem_unitaryGroup {U : Fin n → Matrix (Fin q) (Fin q)
 
 theorem HasDistance.mono {P : QuditOp n q} {d₁ d₂ : ℕ} (h : d₁ ≤ d₂) (hd : HasDistance P d₂) :
     HasDistance P d₁ :=
-  fun S hS O hO => hd S (lt_of_lt_of_le hS h) O hO
+  ⟨hd.1, fun S hS O hO => hd.2 S (lt_of_lt_of_le hS h) O hO⟩
 
-theorem HasDistance.one {P : QuditOp n q} (hP : IsCodeProjector P) : HasDistance P 1 := by
-  intro S hS O hO
+theorem HasDistance.one {P : QuditOp n q} (hP : IsCodeProjector P) (hdim : 2 ≤ codeDim P) :
+    HasDistance P 1 := by
+  refine ⟨hdim, fun S hS O hO => ?_⟩
   obtain rfl : S = ∅ := Finset.card_eq_zero.mp (Nat.lt_one_iff.mp hS)
   obtain ⟨A, rfl⟩ := hO
   let e : (∅ : Finset (Fin n)) → Fin q := fun i => (Finset.notMem_empty i.val i.property).elim
@@ -1107,14 +1111,14 @@ theorem HasDistance.knillLaflamme_of_support_union_lt {α : Type*} {P : QuditOp 
   have h : ∀ a b, ∃ c : ℂ, P * (E a)ᴴ * E b * P = c • P := fun a b => by
     have hprod : IsSupportedOn (S a ∪ S b) ((E a)ᴴ * E b) :=
       isSupportedOn_mul (isSupportedOn_conjTranspose (hsupp a)) (hsupp b)
-    simpa only [Matrix.mul_assoc] using hd (S a ∪ S b) (hcard a b) _ hprod
+    simpa only [Matrix.mul_assoc] using hd.2 (S a ∪ S b) (hcard a b) _ hprod
   choose c hc using h
   exact ⟨c, hc⟩
 
 theorem HasDistance.proj_mul_oneLocal_mul_proj {P : QuditOp n q} {d : ℕ}
     (hd : HasDistance P d) (hd2 : 2 ≤ d) (i : Fin n) (A : Matrix (Fin q) (Fin q) ℂ) :
     ∃ c : ℂ, P * oneLocalOp i A * P = c • P :=
-  hd {i} (by rw [Finset.card_singleton]; omega) (oneLocalOp i A) (oneLocalOp_isSupportedOn i A)
+  hd.2 {i} (by rw [Finset.card_singleton]; omega) (oneLocalOp i A) (oneLocalOp_isSupportedOn i A)
 
 end QuditRegister
 

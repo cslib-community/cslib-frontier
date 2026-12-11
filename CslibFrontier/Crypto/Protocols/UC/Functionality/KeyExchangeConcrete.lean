@@ -8,8 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
+public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyExchange
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
@@ -52,6 +55,9 @@ Karn Seth), in the **statistical, unbounded-local-computation, call-bounded UC p
      `keHiddenFunctionality keyGen (KeState.backdoor dom)` achieves exact
      `Game.succProbability = ((keyGen κ).eval k₀).toNNReal`, matching
      `fkeChallenge_guess_succWithin` tightly (combinable with `Game.SuccWithin.not_of_lt`).
+5. **Key-sampler closeness (`fke_closeTo_indistinguishableWithin`):** replacing the key sampler of
+   `fke` by one whose key law is `ε κ`-close changes every execution by at most `ε κ`, for every
+   adversary, corruption set, `{Resource : Type*}`, and `Within`.
 
 ## Main definitions
 
@@ -87,6 +93,8 @@ Karn Seth), in the **statistical, unbounded-local-computation, call-bounded UC p
   `Cslib.Crypto.Protocols.UC.keConstGuessAttack_isQueryBounded`,
   `Cslib.Crypto.Protocols.UC.succProbability_keConstGuessAttack_eq`: `1`-query bounds and exact
   attack probabilities for `Game.SuccWithin.not_of_lt` / `Game.IndistinguishableWithin.not_of_lt`.
+* `Cslib.Crypto.Protocols.UC.fke_closeTo_indistinguishableWithin`: statistical closeness of key
+  samplers transfers to `Game.IndistinguishableWithin` for `fke` against every adversary.
 
 ## References
 
@@ -658,5 +666,61 @@ theorem succProbability_keConstGuessAttack_eq (keyGen : ℕ → ProbComp (List B
     erw [execMachine_dummy_status_handle]
     uc_norm [KeState.backdoor, Option.some.injEq, Function.comp_apply]
   rw [Game.succProbability, hgame, Probability.PMF.map_decide_eq_apply_true]
+
+/-! ### Key-sampler closeness -/
+
+/-- Replacing the key sampler of `fke` by a sampler whose key law is `ε κ`-close in `CloseTo`
+changes the execution with any adversary `A` by at most `ε κ`, across all static corruption sets,
+arbitrary `{Resource : Type*}`, and arbitrary `Within`. -/
+theorem fke_closeTo_indistinguishableWithin {keyGen₁ keyGen₂ : ℕ → ProbComp (List Bool)}
+    {dom : ℕ → List Bool → Bool} {ε : ℕ → ℝ≥0}
+    (hclose : ∀ κ, Probability.CloseTo (keyGen₁ κ).eval (keyGen₂ κ).eval (ε κ))
+    {AdvQ AdvR : Type} (A : ExecAdversary 2 Unit (List Bool) KeBackdoor (Bool × Bool) AdvQ AdvR)
+    {Resource : Type*} {Within : ℕ → Resource → UCTest 2 Unit (List Bool) AdvQ AdvR → Prop} :
+    Game.IndistinguishableWithin
+      (ucGame (fke keyGen₁ dom).toProtocol A) (ucGame (fke keyGen₂ dom).toProtocol A)
+      Within (fun κ _ => ε κ) := by
+  rintro κ _ ⟨C, Z, z⟩ _
+  change Game.advantage (exec (fke keyGen₁ dom).toProtocol A C Z κ z).eval
+    (exec (fke keyGen₂ dom).toProtocol A C Z κ z).eval ≤ ε κ
+  rw [exec_eq_exec_dummy _ A, exec_eq_exec_dummy _ A, exec_dummyAdversary, exec_dummyAdversary,
+    Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval]
+  generalize absorbAdversary C A Z κ z = prog
+  by_cases hC : C = ∅
+  · have hinit (kg : ℕ → ProbComp (List Bool)) :
+        (corruptRouter C ((fke kg dom).toProtocol κ C)).init.eval =
+          (kg κ).eval.map fun k =>
+            (({ secParam := κ, external := false, key := some k } : KeState) :
+              (corruptRouter C ((fke kg dom).toProtocol κ C)).State) := by
+      change ((if C = ∅ then
+        (fun k => ({ secParam := κ, external := false, key := some k } : KeState)) <$> kg κ
+        else pure _).eval) = _
+      simp [hC, ProbComp.eval_map]
+    have hbm (kg : ℕ → ProbComp (List Bool)) :
+        (corruptRouter C ((fke kg dom).toProtocol κ C)).init.eval.bind
+          (fun s => (Machine.closeEval ((corruptRouter C
+            ((fke kg dom).toProtocol κ C)).runFrom prog s)).map Prod.fst) =
+        (kg κ).eval.bind fun k =>
+          (Machine.closeEval ((corruptRouter C ((fke keyGen₁ dom).toProtocol κ C)).runFrom
+            prog { secParam := κ, external := false, key := some k })).map Prod.fst := by
+      erw [hinit kg, PMF.bind_map]
+      rfl
+    change Game.advantage
+      ((corruptRouter C ((fke keyGen₁ dom).toProtocol κ C)).init.eval.bind
+        (fun s => (Machine.closeEval ((corruptRouter C
+          ((fke keyGen₁ dom).toProtocol κ C)).runFrom prog s)).map Prod.fst))
+      ((corruptRouter C ((fke keyGen₂ dom).toProtocol κ C)).init.eval.bind
+        (fun s => (Machine.closeEval ((corruptRouter C
+          ((fke keyGen₂ dom).toProtocol κ C)).runFrom prog s)).map Prod.fst)) ≤ ε κ
+    rw [hbm keyGen₁, hbm keyGen₂]
+    exact Game.advantage_bind_le_of_closeTo (hclose κ) fun k =>
+      (Machine.closeEval ((corruptRouter C ((fke keyGen₁ dom).toProtocol κ C)).runFrom
+        prog { secParam := κ, external := false, key := some k })).map Prod.fst
+  · have heq : corruptRouter C ((fke keyGen₁ dom).toProtocol κ C) =
+        corruptRouter C ((fke keyGen₂ dom).toProtocol κ C) := by
+      dsimp only [corruptRouter, IdealFunctionality.toProtocol, fke]
+      simp only [hC, ↓reduceIte]
+    rw [heq, Game.advantage_self]
+    exact bot_le
 
 end Cslib.Crypto.Protocols.UC

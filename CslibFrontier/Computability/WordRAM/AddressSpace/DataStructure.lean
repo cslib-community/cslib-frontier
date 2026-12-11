@@ -23,11 +23,8 @@ indexed by disjoint persistent `state`, read-only `input`, and writable `output`
 `Cslib.WordRAM.AddressSpace.Program.SolvesRandAt` via
 `Cslib.WordRAM.AddressSpace.MultiAddressSpaceDSSpec.toProblemSpec`.
 
-All non-randomized definitions and theorems live in a universe-polymorphic section over
-`ι_s ι_i ι_o : Type*`. The randomized section (`RandDataStructureImpl`, `DataStructureImpl.toRand`,
-and `RandDataStructureImpl.weakenState`) pins `ι_s`, `ι_i`, and `ι_o` to `Type` because
-`Cslib.WordRAM.AddressSpace.stepRand` and `Cslib.WordRAM.AddressSpace.Program.SolvesRandAt` pin the
-address space index type to `Type`.
+All multi-address-space definitions and theorems (both deterministic and randomized) are
+universe-polymorphic over `ι_s ι_i ι_o : Type*`.
 
 The primary ergonomic surface is the zero-overhead three-address-space specialization
 (`Cslib.WordRAM.AddressSpace.ThreeAddressSpacePort`,
@@ -76,8 +73,8 @@ of `Cslib.DataStructure.StateTransitionSpec` and `Cslib.WordRAM.Resizable`.
   finite valid call sequence starting from a bounded state satisfying `impl.inv` preserves `inv` and
   `AddressSpaceStore.Bounded` and satisfies `TracePost`.
 * `Cslib.WordRAM.AddressSpace.UniformDataStructureSolves.weakenState`: zero-copy transport of
-  uniform deterministic implementations along state-address-space capability weakening
-  `AddressSpaceSig.Le`.
+  uniform deterministic implementations along pointwise state-address-space capability weakening
+  `≤`.
 -/
 
 public section
@@ -157,11 +154,11 @@ space store. -/
   | output t => exact ho t
 
 /-- Lift a pointwise capability inclusion on persistent state address spaces to `dsSig`. -/
-theorem dsSig_le_of_state (ι_i : Type*) (σ_o : ι_o → ResizeMode) (hσ : σ_s₁.Le σ_s₂) :
-    (dsSig σ_s₁ ι_i σ_o).Le (dsSig σ_s₂ ι_i σ_o)
+theorem dsSig_le_of_state (ι_i : Type*) (σ_o : ι_o → ResizeMode) (hσ : σ_s₁ ≤ σ_s₂) :
+    dsSig σ_s₁ ι_i σ_o ≤ dsSig σ_s₂ ι_i σ_o
   | .state t => hσ t
-  | .input _ => AddressSpaceMode.Le.refl _
-  | .output _ => AddressSpaceMode.Le.refl _
+  | .input _ => le_rfl
+  | .output _ => le_rfl
 
 /-- CPU-independent relational specification for a multi-address-space persistent-state data
 structure with state signature `σ_s`, read-only input bank `ι_i`, and writable output resize
@@ -290,7 +287,7 @@ inclusion `hσ` with zero copying and unchanged invariant and time bound. In par
 static query runs directly against fixed or resizable mutable state address spaces. -/
 @[expose] def DataStructureImpl.weakenState [DecidableEq ι_s] [DecidableEq ι_i] [DecidableEq ι_o]
     {spec : MultiAddressSpaceDSSpec σ_s₁ ι_i σ_o}
-    (impl : DataStructureImpl σ_s₁ σ_o B r w spec) (hσ : σ_s₁.Le σ_s₂) :
+    (impl : DataStructureImpl σ_s₁ σ_o B r w spec) (hσ : σ_s₁ ≤ σ_s₂) :
     DataStructureImpl σ_s₂ σ_o B r w ⟨spec.initPre, spec.opPre, spec.opPost⟩ where
   inv := impl.inv
   init_inv := impl.init_inv
@@ -315,20 +312,13 @@ theorem UniformDataStructureSolves.weakenState [DecidableEq ι_s] [DecidableEq �
     {allowed : ℕ → AddressSpaceStore (DSPort ι_s ι_i ι_o) → Prop}
     {spec : MultiAddressSpaceDSSpec σ_s₁ ι_i σ_o}
     {time : ℕ → AddressSpaceStore (DSPort ι_s ι_i ι_o) → ℕ}
-    (h : UniformDataStructureSolves B r allowed spec time) (hσ : σ_s₁.Le σ_s₂) :
+    (h : UniformDataStructureSolves B r allowed spec time) (hσ : σ_s₁ ≤ σ_s₂) :
     UniformDataStructureSolves B r allowed
       (⟨spec.initPre, spec.opPre, spec.opPost⟩ : MultiAddressSpaceDSSpec σ_s₂ ι_i σ_o) time :=
   match h with
   | ⟨inv, hinit, hunif⟩ => ⟨inv, hinit, hunif.weaken (dsSig_le_of_state ι_i σ_o hσ)⟩
 
-end Poly
-
 /-! ## Randomized implementations -/
-
-section Rand
-
-variable {ι_s ι_i ι_o : Type} {σ_s σ_s₁ σ_s₂ : AddressSpaceSig ι_s} {σ_o : ι_o → ResizeMode}
-variable {B : Basis} {r w : ℕ}
 
 /-- Randomized fixed-width implementation of `spec`, reusing `Program.SolvesRandAt` directly for
 expected running time, almost-sure halting, and support-wide invariant and postcondition
@@ -363,7 +353,7 @@ invariant, and cast numerical time bound. -/
 `hσ` with zero copying and unchanged invariant and expected time bound. -/
 @[expose] def RandDataStructureImpl.weakenState [DecidableEq ι_s] [DecidableEq ι_i]
     [DecidableEq ι_o] {spec : MultiAddressSpaceDSSpec σ_s₁ ι_i σ_o}
-    (impl : RandDataStructureImpl σ_s₁ σ_o B r w spec) (hσ : σ_s₁.Le σ_s₂) :
+    (impl : RandDataStructureImpl σ_s₁ σ_o B r w spec) (hσ : σ_s₁ ≤ σ_s₂) :
     RandDataStructureImpl σ_s₂ σ_o B r w ⟨spec.initPre, spec.opPre, spec.opPost⟩ where
   inv := impl.inv
   init_inv := impl.init_inv
@@ -371,7 +361,7 @@ invariant, and cast numerical time bound. -/
   opTime := impl.opTime
   op_sound := impl.op_sound.weaken (dsSig_le_of_state ι_i σ_o hσ)
 
-end Rand
+end Poly
 
 /-! ## Three-address-space wrapper -/
 
