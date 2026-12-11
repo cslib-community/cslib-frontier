@@ -7,9 +7,9 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Multiword.Arithmetic
 public import CslibFrontier.Computability.WordRAM.Multiword.Bank
-public import CslibFrontier.Computability.WordRAM.Multiword.Transfer
+import CslibFrontier.Computability.WordRAM.Multiword.Arithmetic
+import CslibFrontier.Computability.WordRAM.Multiword.Transfer
 
 /-!
 # Framed arithmetic on multiword register banks
@@ -39,7 +39,7 @@ other bank entry.
 * [Cormen, Leiserson, Rivest and Stein, *Introduction to Algorithms*][CLRS2009].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword.Bank
 

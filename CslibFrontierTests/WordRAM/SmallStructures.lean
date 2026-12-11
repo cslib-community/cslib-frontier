@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Algorithms.WordRAM.PrimeTable
 import CslibFrontier.Computability.WordRAM.Multiword.Mul
+import CslibFrontier.Computability.WordRAM.Multiword.Shift
 import CslibFrontier.Computability.WordRAM.WordStack
 import CslibFrontier.DataStructure.FusionTree.WordRAM.MSBProgram
 import CslibFrontier.DataStructure.PrefixSums.WordRAM.Dynamic

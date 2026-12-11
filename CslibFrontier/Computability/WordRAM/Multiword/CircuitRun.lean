@@ -7,6 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Multiword.Bank
 public import CslibFrontier.Computability.WordRAM.Multiword.Circuit
 
 /-!
@@ -32,14 +33,14 @@ basis. It tracks the encoded prefix, instruction count, and preservation of memo
 * [Cormen, Leiserson, Rivest and Stein, *Introduction to Algorithms*][CLRS2009].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword.Circuit
 
 variable {n : ℕ}
 
 /-- Values of completed nodes, with future entries zeroed. -/
-def «prefix» (v : Fin n → ℕ) (k : ℕ) : Fin n → ℕ :=
+@[expose] def «prefix» (v : Fin n → ℕ) (k : ℕ) : Fin n → ℕ :=
   fun j => if j.val < k then v j else 0
 
 /-- Completing the next node extends the encoded prefix by one entry. -/

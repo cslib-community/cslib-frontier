@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Multiword.Bank
 public import CslibFrontier.Computability.WordRAM.Multiword.Bitwise
-public import CslibFrontier.Computability.WordRAM.Multiword.Transfer
+import CslibFrontier.Computability.WordRAM.Multiword.Mul
+import CslibFrontier.Computability.WordRAM.Multiword.Transfer
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Tactic.FinIndex
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Checked operations on multiword register banks
@@ -37,7 +37,7 @@ standard instruction per digit. Scalar arithmetic is provided separately in `Ban
 * [Cormen, Leiserson, Rivest and Stein, *Introduction to Algorithms*][CLRS2009].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword.Bank
 
@@ -179,22 +179,27 @@ theorem exec_input {w z : ℕ} (hw : 2 ≤ w) (hz : Fits w z) (d : Fin n) :
       y.mem = (Data.init [z] : Data (capacity n + 4)).mem ∧ y.regs inputReg = z := by
   have hmem1 : (Data.init [z] : Data (capacity n + 4)).mem 1 = z := rfl
   have hnot : inputReg (n := n) ∉ regs d := fun hi => by
-    have hh := mem_regs hi; dsimp only [inputReg] at hh; omega
+    have hh := mem_regs hi
+    dsimp only [inputReg] at hh
+    omega
   refine WP.Exact.exists_exec ?_
   wram_exec [input, fits_one (by omega : w ≠ 0), hmem1]
   refine WP.Exact.name fun u hux => ?_
   have hzero (i : Fin (capacity n + 4)) (hi : 44 ≤ i.val) : u.regs i = 0 := by
     have : i ≠ inputReg := by fin_index
-    rw [hux]; wram_simp [Data.init_regs]
+    rw [hux]
+    wram_simp [Data.init_regs]
   have hu : Encodes w u (fun _ => 0) := fun j =>
     ⟨fun i hi => hzero i (by have := mem_regs hi; omega) ▸ Nat.zero_lt_of_lt (one_lt_radix hw),
       value_eq_zero_of_forall fun i hi => hzero i (by have := mem_regs hi; omega)⟩
-  have huz : u.regs inputReg = z := by rw [hux]; wram_simp
+  have huz : u.regs inputReg = z := by
+    rw [hux]
+    wram_simp
   obtain ⟨y, he, hyb, hyv, hyf, hyp⟩ := Transfer.exec_split_eighteen hw inputReg (regs d)
     (length_regs d) (by dsimp [IsDigit, inputReg]; omega) (digit_regs d) (nodup_regs d) u
     (huz ▸ hz)
-  exact WP.Exact.of_exec he ⟨rfl, encodes_update hu d z hyb (hyv.trans huz) fun i _ hid =>
-    hyp i (by wram_omega) hid, by rw [hyf.1, hux]; rfl,
+  exact WP.Exact.of_exec he ⟨rfl, encodes_update hu d z hyb (hyv.trans huz) fun i hi hid =>
+    hyp i (by dsimp [IsDigit]; omega) hid, by rw [hyf.1, hux]; rfl,
     (hyp inputReg (by dsimp [IsDigit, inputReg]; omega) hnot).trans huz⟩
 
 end Cslib.WordRAM.Multiword.Bank
