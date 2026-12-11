@@ -7464,6 +7464,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Drawi
 public import CslibFrontier.Logics.FirstOrder.Problems.SizedGraph
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCodeProg.IntraNR
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutView
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.BoundedWitnesses
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.PreloadedIteration
 public import CslibFrontier.Foundations.BooleanAnalysis.Bribery
 public import CslibFrontier.Foundations.Algebra.Group.StraightLineProgram
