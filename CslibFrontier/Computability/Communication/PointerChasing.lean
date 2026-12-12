@@ -14,10 +14,6 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Nat.Bitwise
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity

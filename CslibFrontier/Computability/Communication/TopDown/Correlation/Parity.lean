@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Communication.RoundProtocol
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.Data.BitString.Threshold
-import CslibFrontier.Computability.Circuit.Boolean.HardCore
 import CslibFrontier.Computability.Circuit.Boolean.XorLemma
 import CslibFrontier.Computability.Communication.TopDown.Correlation.Density
 import CslibFrontier.Foundations.Data.Finset.Expect

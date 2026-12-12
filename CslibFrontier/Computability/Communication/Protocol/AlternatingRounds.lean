@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Communication.Protocol
 public import Mathlib.Data.Finset.Card
-import Mathlib.Data.Finset.Basic
 
 /-!
 # Variable-length alternating round protocols and bit-preserving normalization

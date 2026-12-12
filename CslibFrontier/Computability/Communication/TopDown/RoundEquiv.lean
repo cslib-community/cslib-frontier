@@ -16,7 +16,6 @@ public import CslibFrontier.Computability.Languages.Slice
 public import Cslib.Foundations.Data.Nat.PolynomialBound
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.CircuitBound
-import Mathlib.Data.Finset.Card
 import Mathlib.Tactic.Ring
 
 /-!

@@ -13,9 +13,6 @@ public import Cslib.Foundations.Data.BitString
 public import Cslib.Probability.PMF
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.ENat.IInf
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF
 
 /-!
 # Randomized communication protocols

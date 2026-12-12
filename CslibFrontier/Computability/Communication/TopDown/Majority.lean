@@ -19,7 +19,6 @@ import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Data.Nat.Choose.Sum
 
 /-!
 # Top-down lower bounds for majority

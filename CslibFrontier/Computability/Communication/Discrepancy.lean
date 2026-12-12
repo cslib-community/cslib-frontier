@@ -14,8 +14,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
-import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Probability.PMF
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
