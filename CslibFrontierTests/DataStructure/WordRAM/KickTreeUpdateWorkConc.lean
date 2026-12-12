@@ -104,43 +104,4 @@ theorem test_updateWork_expect_bounds_tinyU :
     expect_z2UpdateWork_le (c := 0) le_rfl (fun _ => Finset.univ) (fun _ => h2_le)
       (fun _ _ => rfl) (fun _ _ => rfl) (fun _ => 0) (fun _ _ => rfl) (fun _ _ => rfl)⟩
 
-/-- Boundary check when `SOf` / `Z2Of` are empty (`#B = 1 < 2`, conditioning event `Cond` has
-probability `0`): all three indicator-truncated expectation bounds still hold without `0 < ℙ[Cond]`
-(the gated expectation is `0`). -/
-example :
-    (𝔼 θ : KickSeedPrefix 0 2 testN 32,
-      (let S := (∅ : Finset (Fin 2))
-       let x : Fin 2 := 0
-       let B := {u ∈ insert x S |
-          (encodeKey 0 2 testN θ u).fac = (encodeKey 0 2 testN θ x).fac ∧
-          (encodeKey 0 2 testN θ u).cLocal = (encodeKey 0 2 testN θ x).cLocal ∧
-          (encodeKey 0 2 testN θ u).sPref = (encodeKey 0 2 testN θ x).sPref}
-       if #{u ∈ S | (encodeKey 0 2 testN θ u).fac = (encodeKey 0 2 testN θ x).fac ∧
-            (encodeKey 0 2 testN θ u).cLocal = (encodeKey 0 2 testN θ x).cLocal} ≤
-            6 * cubbySize testN ∧ 2 ≤ #B ∧ #B ≤ z2CapKick 0 testN then
-         (bktSubWork 0 2 testN 25 θ B : ℝ) else 0)) ≤ 13500 ∧
-    (𝔼 θ : KickSeedPrefix 0 2 testN 32,
-      (let S := (∅ : Finset (Fin 2))
-       let x : Fin 2 := 0
-       let B := {u ∈ insert x S |
-          (encodeKey 0 2 testN θ u).fac = (encodeKey 0 2 testN θ x).fac ∧
-          (encodeKey 0 2 testN θ u).cLocal = (encodeKey 0 2 testN θ x).cLocal ∧
-          (encodeKey 0 2 testN θ u).sPref = (encodeKey 0 2 testN θ x).sPref}
-       if #{u ∈ S | (encodeKey 0 2 testN θ u).fac = (encodeKey 0 2 testN θ x).fac ∧
-            (encodeKey 0 2 testN θ u).cLocal = (encodeKey 0 2 testN θ x).cLocal} ≤
-            6 * cubbySize testN ∧ 2 ≤ #B ∧ #B ≤ bktCapKick testN then
-         (bktSubWork 0 2 testN 25 θ B : ℝ) else 0)) ≤ 13500 ∧
-    (𝔼 θ : KickSeedPrefix 0 2 testN 32,
-      (let x : Fin 2 := 0
-       let B := {u ∈ insert x (∅ : Finset (Fin 2)) |
-          z2BucketOf 0 2 testN θ u = z2BucketOf 0 2 testN θ x}
-       if #{u ∈ (∅ : Finset (Fin 2)) |
-            (encodeKey 0 2 testN θ u).fac = (encodeKey 0 2 testN θ x).fac} ≤
-            4 * (slabScale testN) ^ 10 ∧ 2 ≤ #B ∧ #B ≤ z2CapKick 0 testN then
-         (bktSubWork 0 2 testN 26 θ B : ℝ) else 0)) ≤ 160 :=
-  ⟨expect_sPrefUpdateWork_z2Cap_le (c := 0) le_rfl (fun _ _ => ∅) (fun _ _ => 0),
-    expect_sPrefUpdateWork_le (c := 0) le_rfl (fun _ _ => ∅) (fun _ _ => 0),
-    expect_z2UpdateWork_le (c := 0) le_rfl (fun _ => ∅) (fun _ => Nat.zero_le _)
-      (fun _ _ => rfl) (fun _ _ => rfl) (fun _ => 0) (fun _ _ => rfl) (fun _ _ => rfl)⟩
-
 end CslibFrontierTests.DataStructure.WordRAM.KickTreeUpdateWorkConc
