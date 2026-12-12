@@ -45,7 +45,7 @@ example : Circuit.run [hq₀, query, query, hq₀] ![false, false] = ket ![false
   rw [← unitaryEquiv_mul, ← map_mul, Gate.hadamard_mul_self, map_one, unitaryEquiv_one]
 
 private def program : OracleCircuit :=
-  [.gate (false, ⟨true, 0, []⟩), .query, .query, .gate (false, ⟨true, 0, []⟩)]
+  [.gate ⟨false, ⟨true, 0, []⟩⟩, .query, .query, .gate ⟨false, ⟨true, 0, []⟩⟩]
 
 example : OracleCircuit.toCircuit 2 identityHash program = [hq₀, query, query, hq₀] := by
   simp only [program, OracleCircuit.toCircuit, List.filterMap_cons,
@@ -64,10 +64,10 @@ example : (OracleCircuit.toCircuit 2 identityHash program).length = 4 := by
 -- Ordinary gate lists embed through the existing phase-code inclusion without changing semantics.
 example (codes : List GateCode) :
     OracleCircuit.toCircuit 2 identityHash
-      ((codes.map fun g => (false, g)).map OracleGateCode.gate) = Circuit.ofCodes 2 codes := by
+      ((codes.map fun g => ⟨false, g⟩).map OracleGateCode.gate) = Circuit.ofCodes 2 codes := by
   rw [OracleCircuit.toCircuit_map_gate, Circuit.ofPhaseCodes_map]
 
-private def phaseProgram : OracleCircuit := [.gate (true, ⟨false, 0, []⟩), .query]
+private def phaseProgram : OracleCircuit := [.gate ⟨true, ⟨false, 0, []⟩⟩, .query]
 
 private theorem phaseProgram_toCircuit : OracleCircuit.toCircuit 2 identityHash phaseProgram =
     [PlacedGate.ctrlPhase false w₀, query] := by
@@ -95,7 +95,7 @@ example : ¬OracleGateCode.WellFormed 1 1 1 .query := by decide
 example : OracleGateCode.toPlacedGate? 1 identityHash .query = none := by
   simp [OracleGateCode.toPlacedGate?]
 
-example : OracleCircuit.toCircuit 1 identityHash [.query, .gate (false, ⟨false, 0, []⟩)] =
+example : OracleCircuit.toCircuit 1 identityHash [.query, .gate ⟨false, ⟨false, 0, []⟩⟩] =
     Circuit.ofCodes 1 [⟨false, 0, []⟩] := by
   simp only [OracleCircuit.toCircuit, List.filterMap_cons, OracleGateCode.toPlacedGate?,
     show ¬1 + 1 ≤ 1 by decide, ↓reduceDIte]
