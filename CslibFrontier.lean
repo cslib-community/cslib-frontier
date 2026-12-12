@@ -1186,6 +1186,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circ
 public import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds.SubcubeMethod
 public import CslibFrontier.Computability.Probabilistic.ControlTime
 public import CslibFrontier.Foundations.LinearAlgebra.HermiteNormalFormPIDModulesAndJordanChevalley
+public import CslibFrontier.Computability.Automata.Tree.Grammar
 public import CslibFrontier.Computability.Complexity.Classes.Space.LangeMcKenzieTapp.Machine
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.SubcubicEquivalences
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Input
