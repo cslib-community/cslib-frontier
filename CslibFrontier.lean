@@ -4970,6 +4970,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Pi
 public import CslibFrontier.Foundations.Data.BitString.BinaryOrder
 public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash
+public import CslibFrontier.Foundations.Combinatorics.Words.MorphicComplexity
 public import CslibFrontier.DataStructure.Linear.Adaptive
 public import CslibFrontier.Algorithms.Lean.MaxTwoSAT.GoemansWilliamson
 public import CslibFrontier.GameTheory.InterdomainRouting.GaoRexford
