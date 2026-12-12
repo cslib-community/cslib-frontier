@@ -344,7 +344,8 @@ theorem abs_correlation_le_of_binomialFactorialMoments
 
 /-- **Average-tail criterion.** The average degree-`d` ambiguity tail controls all of the first
 `d` factorial moments, so the factorial-moment correlation theorem needs no separate moment
-hypothesis. -/
+hypothesis. The sharp binomial-mass envelope gives the same coefficient `2 ^ d - 1` for the
+baseline and tail-dependent terms. -/
 theorem abs_correlation_le_of_binomialAverageTail
     (N : Network Bool ι V E) (L : Set V) (Q : Matrix ι ι (ZMod 2))
     {d : ℕ} (hd : 0 < d) {δ r : ℝ} (hr : 0 ≤ r)
@@ -354,11 +355,11 @@ theorem abs_correlation_le_of_binomialAverageTail
       r ^ 2 * 2 ^ (Q + Qᵀ).cutRank (N.readIn L)) :
     |correlation {x | BitString.quadForm Q x} N.accepted| ≤
       2 * δ + √(1 + 4 * (((2 ^ d - 1 : ℕ) : ℝ) +
-        ((2 ^ (d + 1) - 1 : ℕ) : ℝ) * δ)) * r := by
+        ((2 ^ d - 1 : ℕ) : ℝ) * δ)) * r := by
   classical
   refine N.abs_correlation_le_of_binomialFactorialMoments L Q hd hr ht ?_ hgap
   let A : ℝ := ((2 ^ d - 1 : ℕ) : ℝ)
-  let B : ℝ := ((2 ^ (d + 1) - 1 : ℕ) : ℝ)
+  let B : ℝ := ((2 ^ d - 1 : ℕ) : ℝ)
   have hpoint (m : ℕ) :
       (∑ j ∈ Finset.range d, (m.choose (j + 1) : ℝ)) ≤
         A + B * ((m - 1).choose d : ℝ) := by
@@ -366,7 +367,7 @@ theorem abs_correlation_le_of_binomialAverageTail
     rw [Finset.sum_range_succ', Nat.choose_zero_right] at h
     have hp : 1 ≤ 2 ^ d := Nat.one_le_two_pow
     have hnat : ∑ j ∈ Finset.range d, m.choose (j + 1) ≤
-        (2 ^ d - 1) + (2 ^ (d + 1) - 1) * (m - 1).choose d := by omega
+        (2 ^ d - 1) + (2 ^ d - 1) * (m - 1).choose d := by omega
     dsimp only [A, B]
     exact_mod_cast hnat
   calc

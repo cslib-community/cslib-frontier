@@ -203,7 +203,7 @@ theorem abs_correlation_quadForm_le_of_witnessAverageTail
     |correlation {x | BitString.quadForm Q x}
       {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤
         2 * δ + √(1 + 4 * (((2 ^ d - 1 : ℕ) : ℝ) +
-          ((2 ^ (d + 1) - 1 : ℕ) : ℝ) * δ)) * r := by
+          ((2 ^ d - 1 : ℕ) : ℝ) * δ)) * r := by
   let N := Compiler.hiddenNetwork c I fun _ => Acc
   have he : N.accepted = {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc} := by
     simp only [N, Compiler.accepted_hiddenNetwork, Fin.forall_fin_one]

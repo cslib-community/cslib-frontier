@@ -51,10 +51,11 @@ open scoped Finset
 variable {ι κ : Type*}
 
 /-- The first `d` binomial coefficients of `m` are controlled by the degree-`d`
-ambiguity tail. -/
+ambiguity tail. Both coefficients are sharp: the constant term is attained at `m = d`, and the
+tail coefficient is forced by `m = d + 1`. -/
 theorem sum_choose_le_pow_add_tail (m d : ℕ) :
     ∑ j ∈ Finset.range (d + 1), m.choose j ≤
-      2 ^ d + (2 ^ (d + 1) - 1) * (m - 1).choose d := by
+      2 ^ d + (2 ^ d - 1) * (m - 1).choose d := by
   induction d generalizing m with
   | zero => simp
   | succ d ih =>
@@ -70,8 +71,8 @@ theorem sum_choose_le_pow_add_tail (m d : ℕ) :
       rw [Finset.sum_add_distrib, Nat.add_sub_cancel]
       have hh : m.choose d ≤ (m + 1).choose (d + 1) := by rw [Nat.choose_succ_succ]; omega
       have h := (ih (m + 1)).trans (Nat.add_le_add_left (Nat.mul_le_mul_left _ hh) _)
-      have he' : 2 ^ (d + 2) - 1 = 2 * (2 ^ (d + 1) - 1) + 1 := by
-        have := Nat.one_le_two_pow (n := d + 1)
+      have he' : 2 ^ (d + 1) - 1 = 2 * (2 ^ d - 1) + 1 := by
+        have := Nat.one_le_two_pow (n := d)
         rw [pow_succ]
         omega
       rw [he', add_mul, one_mul, mul_assoc]
@@ -159,7 +160,7 @@ private theorem signed_error (S T : Set (ι → Bool)) (A : (ι → Bool) → Fi
 private theorem sum_mass (A : (ι → Bool) → Finset κ) (d : ℕ) :
     ∑ t ∈ subsetsUpTo κ d, ({x | t ⊆ A x}.ncard : ℝ) ≤
       Fintype.card (ι → Bool) * (2 : ℝ) ^ d +
-        (2 ^ (d + 1) - 1) * ∑ x, (((A x).card - 1).choose d : ℝ) := by
+        (2 ^ d - 1) * ∑ x, (((A x).card - 1).choose d : ℝ) := by
   classical
   have hcard (t : Finset κ) : ({x | t ⊆ A x}.ncard : ℝ) = ∑ x, if t ⊆ A x then 1 else 0 := by
     rw [Finset.sum_boole, Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
@@ -169,7 +170,7 @@ private theorem sum_mass (A : (ι → Bool) → Finset κ) (d : ℕ) :
   refine Finset.sum_le_sum fun x _ => ?_
   rw [sum_subsets_card d (fun _ => 1) (A x)]
   simp only [one_mul]
-  have hp : 1 ≤ 2 ^ (d + 1) := Nat.one_le_two_pow
+  have hp : 1 ≤ 2 ^ d := Nat.one_le_two_pow
   exact_mod_cast sum_choose_le_pow_add_tail (A x).card d
 
 private theorem weighted_rectangles (Q : Matrix ι ι (ZMod 2)) (X : Set ι)
@@ -179,7 +180,7 @@ private theorem weighted_rectangles (Q : Matrix ι ι (ZMod 2)) (X : Set ι)
     let S := {x | BitString.quadForm Q x}
     let N := (Fintype.card (ι → Bool) : ℝ)
     let B : ℝ := ∑ j ∈ Finset.range (d + 1), (Fintype.card κ).choose j
-    let M : ℝ := N * 2 ^ d + (2 ^ (d + 1) - 1) * ∑ x, (((A x).card - 1).choose d : ℝ)
+    let M : ℝ := N * 2 ^ d + (2 ^ d - 1) * ∑ x, (((A x).card - 1).choose d : ℝ)
     |∑ t ∈ subsetsUpTo κ d, binomialSignWeight t.card * signedCount S {x | t ⊆ A x}| ≤
       2 * √(B * M * N / 2 ^ (Q + Qᵀ).cutRank X) := by
   classical
@@ -240,7 +241,7 @@ theorem abs_correlation_quadForm_le_of_binomialTail (Q : Matrix ι ι (ZMod 2)) 
     let N := (Fintype.card (ι → Bool) : ℝ)
     let E := ∑ x, (((A x).card - 1).choose d : ℝ)
     let B : ℝ := ∑ j ∈ Finset.range (d + 1), (Fintype.card κ).choose j
-    let M := N * 2 ^ d + (2 ^ (d + 1) - 1) * E
+    let M := N * 2 ^ d + (2 ^ d - 1) * E
     |correlation {x | BitString.quadForm Q x} T| * N ≤
       2 * E + 2 * √(B * M * N / 2 ^ (Q + Qᵀ).cutRank X) := by
   classical
@@ -377,16 +378,20 @@ private theorem tail_of_gap {a N K B r δ T : ℝ} {d w : ℕ}
     (hT : T ≤ δ * N) (ht : 0 ≤ T)
     (hgap : 2 ^ ((w + 1) * d + d + 3) ≤ r ^ 2 * K)
     (hc : |a| * N ≤ 2 * T +
-      2 * √(B * (N * 2 ^ d + (2 ^ (d + 1) - 1) * T) * N / K)) :
+      2 * √(B * (N * 2 ^ d + (2 ^ d - 1) * T) * N / K)) :
     |a| ≤ 2 * δ + r := by
   by_cases hδ : 1 ≤ 2 * δ
   · exact ha.trans (hδ.trans (le_add_of_nonneg_right hr))
-  let M := N * 2 ^ d + (2 ^ (d + 1) - 1) * T
+  let M := N * 2 ^ d + (2 ^ d - 1) * T
   have hm : M ≤ 2 ^ (d + 1) * N := by
     have h2 : 2 * T ≤ N := by linarith only [hT, mul_lt_mul_of_pos_right (lt_of_not_ge hδ) hn]
+    have hTN : T ≤ N := by linarith
+    have hmul : (2 : ℝ) ^ d * T ≤ 2 ^ d * N :=
+      mul_le_mul_of_nonneg_left hTN (by positivity)
+    have hcoef : ((2 : ℝ) ^ d - 1) * T ≤ 2 ^ d * T := by nlinarith
     unfold M
     rw [pow_succ]
-    linarith only [ht, mul_le_mul_of_nonneg_left h2 (by positivity : (0 : ℝ) ≤ 2 ^ d)]
+    nlinarith
   have hs : √(B * M * N / K) ≤ r * N / 2 := by
     refine Real.sqrt_le_iff.mpr ⟨by positivity, (div_le_iff₀ hk).mpr ?_⟩
     calc
