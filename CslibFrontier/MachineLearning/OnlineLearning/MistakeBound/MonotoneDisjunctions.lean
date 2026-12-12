@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.VCDimension
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Winnow
+public import Mathlib.Data.Nat.Log
 import CslibFrontier.MachineLearning.PACLearning.VCDimension
 import Mathlib.Data.Fintype.EquivFin
 
