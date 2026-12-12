@@ -146,43 +146,6 @@ attribute [local fun_prop]
 
 variable {T : Type} {encT : T ↪ List Bool}
 
-/-! ### The parameters of a call -/
-
-/-- The scale is polynomial-time. -/
-theorem scale_polyTime : ComputableInPolyTime Call.scale (encCall encT) encUnary := by
-  polytime [Call.scale]
-
-/-- The edge bound is polynomial-time. -/
-theorem bound_polyTime : ComputableInPolyTime Call.bound (encCall encT) encUnary := by
-  polytime [Call.bound]
-
-/-- The precision is polynomial-time. -/
-theorem prec_polyTime : ComputableInPolyTime Call.prec (encCall encT) encUnary := by
-  polytime [Call.prec]
-
-/-- The coefficients of the modulus are polynomial-time. -/
-theorem fl_polyTime : ComputableInPolyTime Call.fl (encCall encT) (encList encNat) := by
-  polytime [Call.fl]
-
-/-- The number of rows is polynomial-time. -/
-theorem rows_polyTime : ComputableInPolyTime Call.rows (encCall encT) encNat := by
-  polytime [Call.rows]
-
-/-- The network is polynomial-time. -/
-theorem net_polyTime :
-    ComputableInPolyTime Call.net (encCall encT)
-      (DescribedNetwork.encDescribed (VertexDesc.enc encT)) := by
-  polytime [Call.net]
-
-/-- The number of edges is polynomial-time, in unary. -/
-theorem edges_polyTime : ComputableInPolyTime Call.edges (encCall encT) encUnary := by
-  polytime [Call.edges]
-
-/-- The vertices are polynomial-time. -/
-theorem vertices_polyTime : ComputableInPolyTime (fun x : Call T => x.net.vertices) (encCall encT)
-    (encList (encProd (encList encNat) (VertexDesc.enc encT))) := by
-  polytime
-
 /-! ### The schedule of a call -/
 
 /-- The number of label coordinates is polynomial-time. -/
@@ -335,14 +298,15 @@ attribute [local fun_prop] rowCap_polyTime
 /-- **The packing is polynomial-time** on every call. -/
 theorem packing_polyTime : ComputableInPolyTime packing
     (encCall encT) PacketPacking.encNativePacking :=
-  computableInPolyTime_nativeParentPacking rowCap_polyTime slots_polyTime net_polyTime
+  computableInPolyTime_nativeParentPacking rowCap_polyTime slots_polyTime
+    (encCall_net_polyTime encT .id')
 
 /-- **The number of packets is polynomial-time**, in unary, on every call: there are at most
 `M (2 ^ a) ^ 12 ≤ M (s + 1) ^ 12` of them (`NativeChild.numPackets_nativeParentPacking_le`). -/
 theorem packets_polyTime :
     ComputableInPolyTime (fun x : Call T => (packing x).2.1) (encCall encT) encUnary :=
   computableInPolyTime_numPackets_nativeParentPacking rowCap_polyTime slots_polyTime
-    twoPowSlots_polyTime net_polyTime
+    twoPowSlots_polyTime (encCall_net_polyTime encT .id')
 
 /-- **The weights of the modes of the `i`-th node are polynomial-time.** -/
 theorem weights_polyTime :
@@ -483,7 +447,7 @@ private theorem absorbCursor_polyTime :
 private theorem absorbAcc_polyTime :
     ComputableInPolyTime (fun r : AbsorbIn T => absorbAt (weights r.1.1.1) (nodePrec r.1.1.1) 64
       (mul (wide r.1.1.1) r.1.1.1.fl) (add (wide r.1.1.1) r.1.1.1.fl) (one r.1.1.1.fl)
-      (zero r.1.1.1.fl) r.2 r.1.1.2.2 r.1.2.2) (encAbsorbIn encT)
+      (zero r.1.1.1.fl) r.2 r.1.1.2.acc r.1.2.2) (encAbsorbIn encT)
       (encAcc (encList encNat)) := by
   have _ : ComputableInPolyTime (fun r : AbsorbIn T =>
       BudgetTuples.budgetNext (weights r.1.1.1 r.2.node) (nodePrec r.1.1.1 r.2.node) r.2.exps)
@@ -499,16 +463,17 @@ theorem absorb_polyTime :
       (fun p : (Call T × Frame) × (ℕ × List ℕ) => (scheme ev mk).absorb p.1.1 p.1.2 p.2)
       (encProd (encProd (encCall encT) encFrame) encValue) encFrame := by
   refine (ComputableInPolyTime.optionElimWithInput
-    (value := fun p : (Call T × Frame) × (ℕ × List ℕ) => p.1.2.1)
+    (value := fun p : (Call T × Frame) × (ℕ × List ℕ) => p.1.2.cursor)
     (fallback := fun p : (Call T × Frame) × (ℕ × List ℕ) => p.1.2)
     (body := fun (p : (Call T × Frame) × (ℕ × List ℕ)) (c : State) =>
-      ((cursorNext (weights p.1.1) (nodePrec p.1.1) (nodes p.1.1).length (numPoints p.1.1) 64 c,
+      (⟨cursorNext (weights p.1.1) (nodePrec p.1.1) (nodes p.1.1).length (numPoints p.1.1) 64 c,
         absorbAt (weights p.1.1) (nodePrec p.1.1) 64 (mul (wide p.1.1) p.1.1.fl)
-          (add (wide p.1.1) p.1.1.fl) (one p.1.1.fl) (zero p.1.1.fl) c p.1.2.2 p.2.2) : Frame))
+          (add (wide p.1.1) p.1.1.fl) (one p.1.1.fl) (zero p.1.1.fl) c p.1.2.acc p.2.2⟩ : Frame))
     (by polytime) (by polytime)
-    ((absorbCursor_polyTime (encT := encT)).prod (absorbAcc_polyTime (encT := encT)))).of_enc_eq
+    (encFrame_mk_polyTime (absorbCursor_polyTime (encT := encT))
+      (absorbAcc_polyTime (encT := encT)))).of_enc_eq
     fun p => ?_
-  rcases p with ⟨⟨x, _ | c, acc⟩, y⟩ <;> rfl
+  rcases p with ⟨⟨x, ⟨_ | c, acc⟩⟩, y⟩ <;> rfl
 
 /-- **The value of a call is polynomial-time.** -/
 theorem finish_polyTime :

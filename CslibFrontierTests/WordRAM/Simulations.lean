@@ -13,6 +13,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.WordRAM.Copy
 import CslibFrontier.Computability.WordRAM.Function
 import CslibFrontier.Computability.WordRAM.OfTuring
+import CslibFrontier.Computability.WordRAM.OfTuring.ListOutput
+meta import CslibFrontier.Computability.WordRAM.OfTuring.ListOutput
 import CslibFrontier.Computability.WordRAM.PointerMachine.Input
 import CslibFrontier.Computability.WordRAM.PointerMachine.Simulation
 import CslibFrontier.Computability.WordRAM.RAMInput
@@ -323,6 +325,99 @@ example : ∃ (r : ℕ) (p : Program .additive r) (T W : ℕ → ℕ), Polynomia
 end CslibFrontierTests.WordRAMOfTuring
 
 end WordRAMOfTuringSection
+
+/-! ## WordRAMOfTuringListOutput -/
+
+section WordRAMOfTuringListOutputSection
+
+/-!
+# List-valued Turing machine ⇒ word-RAM simulation clients
+
+Concrete evaluated runs of `simListProgram` across all three branches of `polyPowCode`
+(`k = 0`, `k > 0 ∧ D = 0`, and `k > 0 ∧ D > 0`), including runs whose output length is at least the
+word width `w` (exceeding the `< w` single-register cap of `OfTuring/Space`), together with a
+uniform logarithmic-word-width instantiation on `id : List Bool → List Bool`.
+-/
+
+namespace CslibFrontierTests.WordRAMOfTuringListOutput
+
+open Cslib Cslib.WordRAM Cslib.WordRAM.OfTuring Turing
+
+/-- Run a word-RAM program and inspect the returned address, length-prefixed output list, and
+instruction count upon halting. -/
+private meta def runList {B : Basis} {r : ℕ} (w : ℕ) (p : Program B r) :
+    ℕ → State r → Option (ℕ × List ℕ × ℕ)
+  | 0, _ => none
+  | fuel + 1, s =>
+    match step w p s with
+    | .next t => (runList w p fuel t).map fun x => (x.1, x.2.1, x.2.2 + 1)
+    | .halt v => some (v, outputList s.data.mem v, 1)
+    | .fault => none
+
+/-- Boundary values of `outBase` across `k = 0`, `D = 0`, and positive `(k, D, e)`. -/
+example : outBase 0 3 2 5 = 6 ∧ outBase 2 0 3 5 = 10 ∧ outBase 1 1 1 6 = 23 := by decide
+
+/-- Zero-work-tape bit copier: emits each input bit in order and halts at end of input. -/
+private meta def copyBits (_ : Fin 1) (a : Option Bool) (_ : Fin 0 → Option Bool) :
+    Action 0 Bool (Fin 1) :=
+  match a with
+  | some b => ⟨1, Fin.elim0, some b, some 0⟩
+  | none => ⟨0, Fin.elim0, none, none⟩
+
+private meta def copyBitsProgram : Program .additive (listRegs 0) :=
+  simListProgram 0 0 copyBits 0 (Equiv.refl _)
+
+/-- One-work-tape copier that never touches its work tape, exercising the `k > 0, D = 0` branch. -/
+private meta def copyBits1 (_ : Fin 1) (a : Option Bool) (_ : Fin 1 → Option Bool) :
+    Action 1 Bool (Fin 1) :=
+  match a with
+  | some b => ⟨1, fun _ => (none, 0), some b, some 0⟩
+  | none => ⟨0, fun _ => (none, 0), none, none⟩
+
+private meta def copyBits1Program : Program .additive (listRegs 1) :=
+  simListProgram 0 1 copyBits1 0 (Equiv.refl _)
+
+-- At width `w = 5`, `copyBitsProgram` outputs `6 ≥ w` bits at base address `outBase 0 0 0 6 = 7`
+-- within `setupCost 0 0 0 6 + simTime 0 1 7 + 2` instructions, exceeding scalar `< w` output width.
+#guard runList 5 copyBitsProgram 400 (State.init [1, 0, 1, 1, 0, 1]) ==
+    some (7, [1, 0, 1, 1, 0, 1], 134)
+
+example : 134 ≤ setupCost 0 0 0 6 + simTime 0 1 7 + 2 := by decide
+
+-- The `k = 1, D = 0` branch writes `[1, 0, 1]` at `outBase 1 0 1 3 = 6`.
+#guard runList 5 copyBits1Program 400 (State.init [1, 0, 1]) == some (6, [1, 0, 1], 99)
+
+example : 99 ≤ setupCost 1 0 1 3 + simTime 1 1 4 + 2 := by decide
+
+-- The full counting-loop branch (`k = 1, D = 1, e = 1`) simulates `revFlip` on `[1, 0, 0]` at
+-- width `w = 5`, writing `[1, 1, 0]` at `outBase 1 1 1 3 = 14`.
+#guard runList 5 (simListProgram 1 1 WordRAMOfTuring.revFlip 0 (Equiv.refl _)) 400
+    (State.init [1, 0, 0]) == some (14, [1, 1, 0], 229)
+
+example : 229 ≤ setupCost 1 1 1 3 + simTime 1 2 8 + 2 := by decide
+
+-- On a 6-bit input at width `w = 6` (`output.length = 6 ≥ w`), simulating `revFlip` writes all
+-- six flipped-reversed bits `[0, 1, 0, 0, 1, 0]` at `outBase 1 1 1 6 = 23`.
+#guard runList 6 (simListProgram 1 1 WordRAMOfTuring.revFlip 0 (Equiv.refl _)) 800
+    (State.init [1, 0, 1, 1, 0, 1]) == some (23, [0, 1, 0, 0, 1, 0], 388)
+
+example : 388 ≤ setupCost 1 1 1 6 + simTime 1 2 14 + 2 := by decide
+
+/-- The identity on arbitrary-length bit lists lifts through
+`computesListInTime_of_computableInO_polySpace` to a single fixed `Basis.additive` program running
+in linear time at logarithmic word width. -/
+example : ∃ (C k' r : ℕ) (p : Program .additive r), 0 < k' ∧
+    p.ComputesListInTime (fun _ (b : List Bool) => b.map Bool.toNat)
+      (fun b _ => C * b.length + C * b.length + C)
+      (fun b w => logWidth k' b.length ≤ w)
+      (fun b => b.map Bool.toNat) :=
+  computesListInTime_of_computableInO_polySpace
+    (MultiTapeTM.ComputableInO.id' (encMid := MultiTapeTM.encBits)) (D := 1) (e := 1)
+    fun b => by simp
+
+end CslibFrontierTests.WordRAMOfTuringListOutput
+
+end WordRAMOfTuringListOutputSection
 
 /-! ## WordRAMPointerMachine -/
 

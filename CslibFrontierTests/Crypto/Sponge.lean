@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.Hash.BlockCipherCompression
-import CslibFrontier.Crypto.Primitives.Hash.Sponge
 import CslibFrontier.Crypto.Primitives.Hash.SpongeSecurity
 import CslibFrontier.Tactic.SuppCases
 
@@ -215,8 +214,9 @@ example (k : ℕ) :
       spongeHashCollisionExp 2 0 (prefixBits 2 (by decide)) k zeroCapAdversary true = 1 := by
     unfold spongeHashCollisionExp zeroCapAdversary
     simp only [OracleComp.interpret_bind, OracleComp.interpret_pure, ProbOracleComp.interpret_query,
-      Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure, PMF.map,
-      Function.comp_apply, PMF.pure_bind, evalPerm]
+      evalPerm]
+    simp only [Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure]
+    simp only [PMF.map, Function.comp_apply, PMF.pure_bind]
     have hconst : (fun π : Equiv.Perm (BitString 2 × BitString 0) =>
         PMF.pure (decide (
           List.ofFn (fun _ : Fin 2 => false) ++ List.ofFn (fun _ : Fin 2 => false) ≠
