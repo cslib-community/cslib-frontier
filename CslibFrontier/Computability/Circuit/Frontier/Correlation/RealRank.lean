@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Correlation
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Rectangle
 public import CslibFrontier.Computability.Communication.Rank
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.RealRankLindsey
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.Tactic.FieldSimp
@@ -57,6 +58,9 @@ and the unconditional `2.8006 n` `U₂` correlation bounds are original to this 
   (`4`).
 
 ## Main results
+
+* `Cslib.Circuits.Frontier.sq_correlation_quadForm_mul_le_andXorContraction`: original
+  single-cut bound with arbitrary exterior multiplicities and unique accepting extensions.
 
 * `Cslib.Circuits.Frontier.sq_correlation_quadForm_mul_le_rank_signMatrix`,
   `Cslib.Circuits.Frontier.sq_correlation_quadForm_mul_le_rank_communicationMatrix_add_one`:
@@ -204,6 +208,53 @@ theorem sq_correlation_quadForm_mul_le_rank_communicationMatrix_add_one
       (Communication.communicationMatrix ℝ (cutFun T X)).rank + 1 :=
   (sq_correlation_quadForm_mul_le_rank_signMatrix Q T X).trans
     (by exact_mod_cast Communication.rank_signMatrix_le (cutFun T X))
+
+open Classical in
+omit [DecidableEq ι] in
+/-- Original single-cut bound for `k` canonical AND-to-XOR pairs. The exterior tables `L` and
+`R` count extensions of each input half to its boundary wires. Their contraction `W` counts
+accepting assignments including the shared bits of the pairs. When this count is at most one
+and its support is the target, each pair costs a factor of three in real rank. -/
+theorem sq_correlation_quadForm_mul_le_andXorContraction
+    (Q : Matrix ι ι (ZMod 2)) (T : Set (ι → Bool)) (X : Set ι) (k : ℕ)
+    (L : Matrix (X → Bool) (Fin k → Bool × Bool) ℕ)
+    (R : Matrix (Fin k → Bool × Bool) (↥Xᶜ → Bool) ℕ) :
+    let W := L * kroneckerPow
+      (Basis.pairCount (Basis.andTypeRel false false false 2) (Basis.xorRel false)) k * R
+    (∀ p q, W p q ≤ 1) → (∀ p q, cutFun T X p q = true ↔ 0 < W p q) →
+      correlation {x | BitString.quadForm Q x} T ^ 2 * 2 ^ (Q + Qᵀ).cutRank X ≤
+        (3 : ℝ) ^ k + 1 := by
+  intro W huniq hsupport
+  let A := Basis.pairCount (Basis.andTypeRel false false false 2) (Basis.xorRel false)
+  have hpair (i j : Bool × Bool) :
+      Nat.castRingHom ℝ (A i j) = Communication.communicationMatrix ℝ Basis.andXorMatrix i j := by
+    have hu : ∀ i j, A i j ≤ 1 := by
+      unfold A
+      decide
+    unfold A
+    rw [Basis.pairCount_eq_ite_pairMatrix hu, Communication.communicationMatrix_apply]
+    unfold Basis.andXorMatrix
+    split <;> simp
+  have hpow : (kroneckerPow A k).map (Nat.castRingHom ℝ) =
+      kroneckerPow (Communication.communicationMatrix ℝ Basis.andXorMatrix) k := by
+    ext p q
+    simp only [Matrix.map_apply, kroneckerPow_apply, map_prod, hpair]
+  have hcut : Communication.communicationMatrix ℝ (cutFun T X) =
+      W.map (Nat.castRingHom ℝ) := by
+    ext p q
+    rw [Communication.communicationMatrix_apply, Matrix.map_apply, hsupport]
+    have hu := huniq p q
+    split
+    · rw [show W p q = 1 by omega, map_one]
+    · rw [show W p q = 0 by omega, map_zero]
+  refine (sq_correlation_quadForm_mul_le_rank_communicationMatrix_add_one Q T X).trans ?_
+  have hr : (Communication.communicationMatrix ℝ (cutFun T X)).rank ≤ 3 ^ k := by
+    rw [hcut]
+    change ((L * kroneckerPow A k * R).map (Nat.castRingHom ℝ)).rank ≤ _
+    rw [Matrix.map_mul, Matrix.map_mul, hpow]
+    exact (rank_mul_le_left _ _).trans ((rank_mul_le_right _ _).trans
+      (by simp [Basis.rank_andXorMatrix_real]))
+  exact add_le_add (by exact_mod_cast hr) le_rfl
 
 end CutMatrices
 
