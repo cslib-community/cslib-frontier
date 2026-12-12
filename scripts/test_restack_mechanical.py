@@ -76,6 +76,10 @@ class RestackMechanicalTests(unittest.TestCase):
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.origin)], check=True)
         self.root.mkdir()
         self.git("init", "-q", "-b", "main")
+        # Keep auto-maintenance in both repositories from racing fixture cleanup.
+        self.git("config", "maintenance.auto", "false")
+        self.git("config", "gc.auto", "0")
+        self.git("config", "receive.autogc", "false", root=self.origin)
         self.git("remote", "add", "origin", str(self.origin))
         scripts = {f"scripts/{name}": (ROOT / "scripts" / name).read_text() for name in SCRIPTS}
         self.commit("base", {"lakefile.toml": LAKEFILE, ".gitattributes": ATTRIBUTES,
