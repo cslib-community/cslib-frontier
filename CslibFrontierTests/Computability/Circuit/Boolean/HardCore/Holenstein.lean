@@ -138,8 +138,7 @@ example : 1 ≤ bregmanRounds (1 / 16) (1 / 8) ∧
   have hbound :=
     bregmanRounds_le (δ' := 1 / 16) (ε := 1 / 8) (by norm_num) (by norm_num) (by norm_num)
   have hround :=
-    (two_mul_log_lt_sq_mul_bregmanRounds (δ' := 1 / 16) (ε := 1 / 8) (by norm_num)
-      (by norm_num)).le
+    (two_mul_log_lt_sq_mul_bregmanRounds (δ' := 1 / 16) (ε := 1 / 8) (by norm_num)).le
   have hlt : (bregmanRounds (1 / 16) (1 / 8) : ℝ) ≤ 514 := by
     norm_num at hbound
     linarith
@@ -386,5 +385,24 @@ example :
     exact hle.trans_eq (by norm_num)
   · exact not_isHardCoreMeasure_subcubeParityWitness 2 0 1 (by decide) hs
       (by norm_num) (by norm_num) M
+
+example : bregmanProject (-1 : ℝ) (fun _ : BitString 1 => (0 : ℝ)) = fun _ => 1 / 2 := by
+  simpa using bregmanProject_of_not (n := 1) (δ' := -1) (w := fun _ => 0) (by norm_num)
+
+example : 2 * Real.log (1 / (-1 : ℝ)) < (-1 : ℝ) ^ 2 * bregmanRounds (-1) (-1) :=
+  two_mul_log_lt_sq_mul_bregmanRounds (δ' := -1) (ε := -1) (by norm_num)
+
+example :
+    klDiv pUniform1 (bregmanProject (3 / 4) wSample1) +
+      klDiv (bregmanProject (3 / 4) wSample1) (fun x => wSample1 x / ∑ y, wSample1 y) ≤
+      klDiv pUniform1 wSample1 + Real.log (∑ y, wSample1 y) := by
+  have hp : IsSmoothDist (3 / 4 : ℝ) pUniform1 := by
+    have h := isSmoothDist_uniform (n := 1) (δ' := 3 / 4) (by norm_num)
+    rwa [show (fun _ : BitString 1 => (1 : ℝ) / 2 ^ 1) = pUniform1 from
+      funext fun _ => by dsimp only [pUniform1]; norm_num] at h
+  have hw : ∀ x : BitString 1, 0 < wSample1 x := fun x => by
+    dsimp only [wSample1]
+    split_ifs <;> norm_num
+  exact klDiv_pythagorean_add (by norm_num : (0 : ℝ) < 3 / 4) (by norm_num) hp hw
 
 end CslibFrontierTests.Computability.Circuit.Boolean.HardCore.Holenstein
