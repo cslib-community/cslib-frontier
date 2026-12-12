@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.SIS.MLKEM.Correctness
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontierTests.Crypto.MLKEMFixture
 import Mathlib.Tactic.FinCases
@@ -141,5 +142,41 @@ example : false ∈ (ProbComp.eval (coreNoiseFailureExperiment toy 0)).support :
         decide] using
     decision_mem_coreNoiseFailureExperiment zeroCoreNoiseE₂
       (zeroPoly_mem_samplePolyCBD toy.η₂)
+
+/-- External `module` clients can unfold all four newly exposed definitions
+(`coreNoiseFailureExperiment`, `coreNoiseFailureProbability`, `coreNoiseFailureMass`, and
+`coreNoiseFailProb`): at threshold `toy.q` no coefficient can exceed `toy.q`, so the experiment,
+failure mass, and probability vanish directly by unfolding; at threshold `0`, the supported
+`oneCoreNoiseE₂` draw forces strictly positive `coreNoiseFailProb`. -/
+example :
+    coreNoiseFailureMass toy toy.q = 0 ∧
+    coreNoiseFailureProbability toy toy.q = 0 ∧
+    coreNoiseFailProb toy toy.q zeroA zeroVec zeroVec = 0 ∧
+    0 < coreNoiseFailProb toy 0 zeroA zeroVec zeroVec := by
+  have hno : ∀ A s e r e₁ e₂, ¬ coreNoiseFailure toy toy.q A s e r e₁ e₂ := by
+    intro A s e r e₁ e₂ ⟨i, hi⟩
+    have hle := ZMod.natAbs_valMinAbs_le (coreNoise toy A s e r e₁ e₂ i)
+    have hq : toy.q / 2 < toy.q := by decide
+    omega
+  have hempty : ∀ A s e,
+      {coins : Coins toy |
+        match coins with | (r, e₁, e₂) => coreNoiseFailure toy toy.q A s e r e₁ e₂} = ∅ :=
+    fun A s e => Set.eq_empty_of_forall_notMem fun ⟨r, e₁, e₂⟩ => hno A s e r e₁ e₂
+  have hprob : coreNoiseFailureProbability toy toy.q = 0 := by
+    simp only [coreNoiseFailureProbability, coreNoiseFailureExperiment, ProbComp.eval_bind,
+      ProbComp.eval_pure, _root_.PMF.bind_apply, _root_.PMF.pure_apply,
+      decide_eq_false (hno _ _ _ _ _ _), Bool.true_eq_false, ↓reduceIte, mul_zero, tsum_zero,
+      ENNReal.toReal_zero]
+  have hempty_mass : (ProbComp.eval (sampleCoins toy)).toOuterMeasure ∅ = 0 :=
+    (ProbComp.eval (sampleCoins toy)).toOuterMeasure.empty
+  refine ⟨by simp only [coreNoiseFailureMass, hempty, hempty_mass, ProbComp.expect, mul_zero,
+      tsum_zero], hprob,
+    by simp only [coreNoiseFailProb, hempty, hempty_mass, ENNReal.toReal_zero], ?_⟩
+  rw [coreNoiseFailProb]
+  have hmem_ev : coreNoiseFailure toy 0 zeroA zeroVec zeroVec zeroVec zeroVec oneCoreNoiseE₂ := by
+    decide
+  exact (PMF.toOuterMeasure_toReal_pos_iff _ _).mpr
+    ⟨(zeroVec, zeroVec, oneCoreNoiseE₂), hmem_ev,
+      coinsWith_mem_sampleCoins oneCoreNoiseE₂ oneCoreNoiseE₂_mem_samplePolyCBD⟩
 
 end CslibFrontierTests.Crypto.MLKEMCorrectness

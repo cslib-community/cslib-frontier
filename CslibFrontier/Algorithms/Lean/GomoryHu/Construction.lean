@@ -249,8 +249,9 @@ private theorem gomoryHu_pure_spec {W : Fin n → Fin n → ℕ} (hW : IsMultigr
     IsGomoryHuTree (cutWeight W) (parentGraph res.1) ∧ res.1 r = r ∧ res.2 r = 0 ∧
       ∀ u, u ≠ r →
         IsMinCutBetween (cutWeight W) u (res.1 u)
-            (SimpleGraph.edgeSide (parentGraph res.1) u (res.1 u)) ∧
-          res.2 u = cutWeight W (SimpleGraph.edgeSide (parentGraph res.1) u (res.1 u)) :=
+            (Cslib.ForMathlib.SimpleGraph.edgeSide (parentGraph res.1) u (res.1 u)) ∧
+          res.2 u = cutWeight W
+            (Cslib.ForMathlib.SimpleGraph.edgeSide (parentGraph res.1) u (res.1 u)) :=
   gusfieldWithWeights_spec (cutWeight_compl' hW) (isSubmodular_cutWeight W)
     (fun _ _ hst => isMinCutBetween_ekCut hadj hst)
     (fun _ _ hst => ekValue_eq_cutWeight hadj hst) r 0 (List.nodup_finRange n)

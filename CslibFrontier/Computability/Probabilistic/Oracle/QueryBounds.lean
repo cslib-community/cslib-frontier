@@ -39,7 +39,7 @@ and all external request lengths whenever `(input a).length ≤ maxLen (idx a)` 
 bounded input-length cap `maxLen`. -/
 theorem IsOraclePPTOn.exists_computable_queryBound {Operation α β : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {program : α → WordOracleComp Operation β} (h : IsOraclePPTOn input output program)
+    {program : α → FunctionOracleComp Operation β} (h : IsOraclePPTOn input output program)
     (idx : α → ℕ) {maxLen : ℕ → ℕ} (hmaxLen : PolynomiallyBounded maxLen) :
     ∃ Q : ℕ → ℕ, ComputableInPolyTime Q encUnary encUnary ∧ PolynomiallyBounded Q ∧
       ∀ a, (input a).length ≤ maxLen (idx a) →
@@ -58,7 +58,7 @@ theorem IsOraclePPTOn.exists_computable_queryBound {Operation α β : Type} [Dec
 bounding both external query counts and request lengths of an `IsOraclePPT` program at
 `n + aux.length`. -/
 theorem IsOraclePPT.exists_computable_queryBound {Operation β : Type} [DecidableEq Operation]
-    {output : β ↪ List Bool} {program : ℕ → List Bool → WordOracleComp Operation β}
+    {output : β ↪ List Bool} {program : ℕ → List Bool → FunctionOracleComp Operation β}
     (h : IsOraclePPT output program) :
     ∃ Q : ℕ → ℕ, ComputableInPolyTime Q encUnary encUnary ∧ PolynomiallyBounded Q ∧
       ∀ n aux, (program n aux).IsQueryBounded (Q (n + aux.length)) ∧

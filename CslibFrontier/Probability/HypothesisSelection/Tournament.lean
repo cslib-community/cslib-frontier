@@ -370,7 +370,7 @@ private theorem birgeTournamentSelect_pair_le_zero_or_lt
 /-- Deterministic `11 * r` Hellinger guarantee for `birgeTournamentSelect`: if `h(p, models i₀) ≤ r`
 and no test involving `i₀` makes a `10 * r`-separated error, then the selected model satisfies
 `h(p, models i_hat) ≤ 11 * r`. -/
-theorem birgeTournamentSelect_hellingerDist_le_of_good [Finite α] {p : _root_.PMF α}
+theorem birgeTournamentSelect_hellingerDist_le_of_good {p : _root_.PMF α}
     (s : Finset ι) (hs : s.Nonempty) (models : ι → _root_.PMF α) {n : ℕ} {x : Fin n → α} {r : ℝ}
     {i₀ : ι} (hi₀ : i₀ ∈ s) (hp : hellingerDist p (models i₀) ≤ r)
     (hwin : ∀ j ∈ s, j ≠ i₀ → 10 * r ≤ hellingerDist (models i₀) (models j) →
@@ -385,7 +385,7 @@ theorem birgeTournamentSelect_hellingerDist_le_of_good [Finite α] {p : _root_.P
   linarith [hellingerDist_triangle p (models i₀) (models (birgeTournamentSelect s hs models x))]
 
 /-- Strict deterministic `11 * r` Hellinger guarantee for `birgeTournamentSelect` when `r > 0`. -/
-theorem birgeTournamentSelect_hellingerDist_lt_of_good [Finite α] {p : _root_.PMF α}
+theorem birgeTournamentSelect_hellingerDist_lt_of_good {p : _root_.PMF α}
     (s : Finset ι) (hs : s.Nonempty) (models : ι → _root_.PMF α) {n : ℕ} {x : Fin n → α} {r : ℝ}
     (hr : 0 < r) {i₀ : ι} (hi₀ : i₀ ∈ s) (hp : hellingerDist p (models i₀) ≤ r)
     (hwin : ∀ j ∈ s, j ≠ i₀ → 10 * r ≤ hellingerDist (models i₀) (models j) →

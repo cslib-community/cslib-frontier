@@ -861,13 +861,14 @@ theorem unconditional_separation_instantiations :
       (∀ d : (pyramidOrPebblingCNFFin 0).Derivation [], 4 ≤ d.size + 1) ∧
       (∀ t : DecisionTree (Fin 2) (Clause (Fin 2)),
         t.FindsFalsifiedClause (pyramidOrPebblingCNFFin 0) → 2 ≤ t.leafCount)) ∧
-    ((pyramidOrPebblingCNF 2).RefutableInSize 37 ∧
-      (pyramidOrPebblingCNF 2).RefutableInWidth 4 ∧
+    ((∃ ls : List (Clause (PyramidVertex 2 × Bool)),
+        (pyramidOrPebblingCNF 2).IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 37 ∧ ∀ c ∈ ls, c.width ≤ 4) ∧
       (∀ d : (pyramidOrPebblingCNF 2).Derivation [], 16 ≤ d.size + 1) ∧
       (∀ t : DecisionTree (PyramidVertex 2 × Bool) (Clause (PyramidVertex 2 × Bool)),
         t.FindsFalsifiedClause (pyramidOrPebblingCNF 2) → 8 ≤ t.leafCount)) ∧
-    ((pyramidOrPebblingCNFFin 2).RefutableInSize 37 ∧
-      (pyramidOrPebblingCNFFin 2).RefutableInWidth 4 ∧
+    ((∃ ls : List (Clause (Fin 12)),
+        (pyramidOrPebblingCNFFin 2).IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 37 ∧
+          ∀ c ∈ ls, c.width ≤ 4) ∧
       (∀ d : (pyramidOrPebblingCNFFin 2).Derivation [], 16 ≤ d.size + 1)) ∧
     (∃ h₀ : ℕ, 1 ≤ h₀ ∧ ∀ h : ℕ, h₀ ≤ h →
       let N := (h + 1) * (h + 2)
@@ -875,19 +876,19 @@ theorem unconditional_separation_instantiations :
       ¬ φ.Satisfiable ∧
       φ.length ≤ 2 * N ∧
       (∀ c ∈ φ, c.width ≤ 4) ∧
-      φ.RefutableInSize (5 * N) ∧
-      φ.RefutableInWidth 4 ∧
+      (∃ ls : List (Clause (Fin N)),
+        φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 5 * N ∧ ∀ c ∈ ls, c.width ≤ 4) ∧
       (∀ d : φ.Derivation [], 1 * N ^ 2 < d.size) ∧
       (∀ t : DecisionTree (Fin N) (Clause (Fin N)),
         t.FindsFalsifiedClause φ → 1 * N ^ 2 < t.leafCount)) := by
   rcases pyramid_or_pebbling_tree_vs_general_resolution_separation 0 with
-    ⟨_, _, _, _, _, htree0, hdpll0⟩
-  rcases pyramidOrPebblingCNFFin_separation 0 with ⟨_, _, _, _, _, htreeF0, hdpllF0⟩
+    ⟨_, _, _, _, htree0, hdpll0⟩
+  rcases pyramidOrPebblingCNFFin_separation 0 with ⟨_, _, _, _, htreeF0, hdpllF0⟩
   rcases pyramid_or_pebbling_tree_vs_general_resolution_separation 2 with
-    ⟨_, _, _, hsize2, hwid2, htree2, hdpll2⟩
-  rcases pyramidOrPebblingCNFFin_separation 2 with ⟨_, _, _, hsizeF2, hwidF2, htreeF2, _⟩
-  exact ⟨⟨htree0, hdpll0, htreeF0, hdpllF0⟩, ⟨hsize2, hwid2, htree2, hdpll2⟩,
-    ⟨hsizeF2, hwidF2, htreeF2⟩, pyramidOrPebblingCNFFin_superpolynomial_separation 2 1⟩
+    ⟨_, _, _, href2, htree2, hdpll2⟩
+  rcases pyramidOrPebblingCNFFin_separation 2 with ⟨_, _, _, hrefF2, htreeF2, _⟩
+  exact ⟨⟨htree0, hdpll0, htreeF0, hdpllF0⟩, ⟨href2, htree2, hdpll2⟩,
+    ⟨hrefF2, htreeF2⟩, pyramidOrPebblingCNFFin_superpolynomial_separation 2 1⟩
 
 /-! ### General non-pyramid 3-vertex fork DAG witness (`0 → 2 ← 1`) and `Fin 6` relabeling -/
 

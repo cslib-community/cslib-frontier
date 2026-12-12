@@ -594,16 +594,12 @@ private theorem initEmptyRoot_validHistory {r : BTreeSliceRef} {B : BTreePoolBou
   exact ⟨ftAll.validHistory, clientState_width w _ s ▸ ftAll.post⟩
 
 private theorem splitFullRoot_validHistory {r : BTreeSliceRef} {B : BTreePoolBounds} {w : ℕ}
-    (sl : BTreeSlice) {T : BTreeTree} {mf : ℕ → Option ℕ} {s : Memory.State}
+    (sl : BTreeSlice) {s : Memory.State}
     (hv : r.Valid B w) (hwf : Memory.WellFormed w s) (hfr : r.inFrontier B s.frontier)
-    (hrt : T.rootIdx = sl.root)
-    (hT : ValidSubtree true r.fpBits r.wValLane r.tMin sl.alloc sl.nodes 0 (2 ^ r.fpBits - 1) mf T)
-    (halloc : sl.alloc + 2 ≤ B.nSlice) :
+    (hrt_lt : sl.root < sl.alloc) (halloc : sl.alloc + 2 ≤ B.nSlice) :
     let prog := splitFullRootLayoutOpProg (r, ((sl.alloc, sl.root), sl.nodes sl.root))
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
     Memory.WellFormed w ((Memory.spec 0).clientState s prog) := by
-  obtain ⟨_, _, hlM, hlK, hlV, _, hrM, hrK, hrV, hm3, hk3, hv3⟩ :=
-    splitFullRoot_setup hv hrt hT halloc
   set sp := splitFullNode r.fpBits r.wValLane r.tMin (sl.nodes sl.root)
   dsimp only
   rw [splitFullRootLayoutOpProg_eq, splitNodeLayoutOpProg, splitFullNodeScalarProg_eq_pure,
@@ -612,7 +608,7 @@ private theorem splitFullRoot_validHistory {r : BTreeSliceRef} {B : BTreePoolBou
     (newA := sl.alloc + 2) (idx1 := sl.alloc) (idx2 := sl.alloc + 1) (idx3 := sl.root)
     (nd1 := sp.left) (nd2 := sp.right)
     (nd3 := ⟨2, sp.sep, sl.alloc + ((sl.alloc + 1) <<< r.wValLane)⟩)
-    (by omega) (by omega) (by omega) (by omega) hlM hlK hlV hrM hrK hrV hm3 hk3 hv3
+    (by omega) (by omega) (by omega)
   refine ⟨(validHistory_bind' w _ _ _).mpr ⟨hvh4, trivial⟩, ?_⟩
   rw [clientState_bind, StateTransitionSpec.clientState_pure]
   exact hwf4
@@ -644,7 +640,7 @@ theorem ensureAndSplitRootLayout_validHistory {r : BTreeSliceRef} {B : BTreePool
       ite_eq_right ha_ne, clientState_bind, hcsN, hresN]
     have hm_div : (sl.nodes sl.root).metaWord / 2 = metaCount (sl.nodes sl.root).metaWord := rfl
     by_cases hfull : metaCount (sl.nodes sl.root).metaWord = 2 * r.tMin - 1
-    · have hsp := splitFullRoot_validHistory sl hv hwf hfr hrt hT halloc
+    · have hsp := splitFullRoot_validHistory sl hv hwf hfr hrt_lt halloc
       rw [hm_div, ite_eq_left hfull]
       exact ⟨⟨hvhH, hvhN, hsp.1⟩, hsp.2⟩
     · rw [hm_div, ite_eq_right hfull]

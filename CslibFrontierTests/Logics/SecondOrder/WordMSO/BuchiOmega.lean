@@ -7,6 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Automata.Omega.KupfermanVardiAndMichel
 import CslibFrontier.Computability.Circuit.Boolean.BarringtonAperiodic
 import CslibFrontier.Logics.SecondOrder.WordMSO.BuchiOmega
 import CslibFrontier.Logics.SecondOrder.WordMSO.NonElementaryLowerBound
@@ -194,7 +195,7 @@ theorem witness_compl_and_definable :
   · rw [omegaDefinable_iff_isRegular]
     have hreg : (language infOftenTrueNBA.toBuchi).IsRegular :=
       ⟨Fin 2, inferInstance, infOftenTrueNBA.toBuchi, rfl⟩
-    exact hreg.compl'
+    exact hreg.compl_kv
 
 /-! ### 2. Kernel-evaluated lasso emptiness witnesses and counterexamples -/
 
@@ -243,25 +244,34 @@ theorem witness_kernel_emptiness :
     ⟨noAcceptLoopNBA, h2, h2_bot⟩,
     ⟨infOftenTrueNBA, eventuallyAlwaysFalseNBA, h1, h3a, h3, h3_bot⟩⟩
 
-/-! ### 3. Kernel-evaluated computable `S1S` satisfiability and validity tests -/
+/-! ### 3. Kernel-evaluated `S1S` tests and completeness validity check -/
 
 /-- Kernel-evaluated (`decide`) `S1S` satisfiability and validity checks exercising
-`FinBuchi.compl`, `FinBuchi.inter`, `FinBuchi.projVar`, and `FinBuchi.unext`. -/
+`FinBuchi.compl`, `FinBuchi.inter`, `FinBuchi.projVar`, and `FinBuchi.unext`, together with
+soundness (`s1sSatTest_eq_true_iff`) for the nonempty language witness. -/
 theorem witness_s1s_decision :
     s1sSatTest (Formula.falsum : Sentence Bool) = false ∧
     s1sSatTest (Formula.ex (.letter true (Fin.last 0)) : Sentence Bool) = true ∧
     (Sentence.omegaLanguage
       (Formula.ex (.letter true (Fin.last 0)) : Sentence Bool)).toSet.Nonempty ∧
     s1sSatTest (Formula.imp .falsum .falsum : Sentence Bool) = true ∧
-    s1sValidTest (Formula.falsum : Sentence Bool) = false ∧
+    s1sValidTest (Formula.falsum : Sentence Bool) = false := by
+  refine ⟨by decide, by decide, ?_, by decide, by decide⟩
+  exact (s1sSatTest_eq_true_iff
+    (Formula.ex (.letter true (Fin.last 0)) : Sentence Bool)).1 (by decide)
+
+/-! #### Completeness cross-check for `S1S` validity -/
+
+/-- Completeness check of `s1sValidTest` against the semantic tautology `⊥ → ⊥`.
+Nested `FinBuchi.compl` calls in `s1sValidTest (.imp .falsum .falsum)` generate profile-class
+products exponential in `N ^ 2`, exceeding Lean kernel `decide` recursion depth, so this validity
+check is established via `s1sValidTest_eq_true_iff` rather than `decide`. -/
+private theorem witness_s1s_valid_top :
     s1sValidTest (Formula.imp .falsum .falsum : Sentence Bool) = true := by
-  refine ⟨by decide, by decide, ?_, by decide, by decide, ?_⟩
-  · exact (s1sSatTest_eq_true_iff
-      (Formula.ex (.letter true (Fin.last 0)) : Sentence Bool)).1 (by decide)
-  · exact (s1sValidTest_eq_true_iff (Formula.imp .falsum .falsum : Sentence Bool)).2 (by
-      apply ωLanguage.mem_ext
-      intro w
-      simp [Sentence.mem_omegaLanguage])
+  exact (s1sValidTest_eq_true_iff (Formula.imp .falsum .falsum : Sentence Bool)).2 (by
+    apply ωLanguage.mem_ext
+    intro w
+    simp [Sentence.mem_omegaLanguage])
 
 end CslibFrontierTests.Logics.SecondOrder.WordMSO.BuchiOmega
 end
@@ -444,6 +454,28 @@ example : Fintype.card (Fin 2) ≤ Fintype.card Bool :=
 
 /-! ### Star-free and `FO[<]` counter families for `k = 0, 1, 2` -/
 
+example : sfMismatch 0 =
+    StarFreeExpression.plus
+      (StarFreeExpression.comp (.char .bit0) (StarFreeExpression.comp sfTop (.char .bit1)))
+      (StarFreeExpression.comp (.char .bit1) (StarFreeExpression.comp sfTop (.char .bit0))) :=
+  rfl
+example : (sfMismatch 0).size ≤ 250 := sfMismatch_size_le 0
+example : (sfMismatch 1).size ≤ 1000 := sfMismatch_size_le 1
+example : sfCounterExpr 0 =
+    .comp (.char .hash) (.comp (.compl (sfMismatch 0)) (.char .hash)) := rfl
+example :
+    let p₀ : Fin 3 := (Fin.last 0).castSucc.castSucc
+    let p₁ : Fin 3 := (Fin.last 1).castSucc
+    let p₂ : Fin 3 := Fin.last 2
+    foCounterSentence 0 = .ex (.ex (.ex
+      (Formula.and (Formula.first p₀) (Formula.and (Formula.last p₂) (Formula.and (.lt p₀ p₁)
+        (Formula.and (.lt p₁ p₂) (Formula.and (.letter .hash p₀)
+          (Formula.and (.letter .hash p₁) (Formula.and (.letter .hash p₂)
+            (Formula.and (Formula.all (.imp (.letter .hash (Fin.last 3))
+              (Formula.or (Formula.eq (Fin.last 3) p₀.castSucc)
+                (Formula.or (Formula.eq (Fin.last 3) p₁.castSucc)
+                  (Formula.eq (Fin.last 3) p₂.castSucc)))))
+              (eqFO 0 p₀ p₁ p₁ p₂))))))))))) := rfl
 example : (sfCounterExpr 0).size ≤ 255 := sfCounterExpr_size_le 0
 example : (sfCounterExpr 1).size ≤ 1020 := sfCounterExpr_size_le 1
 example : (sfCounterExpr 2).size ≤ 2295 := sfCounterExpr_size_le 2

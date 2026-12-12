@@ -173,23 +173,7 @@ private theorem meta_preserves_io {L : BlockPoolSysLayout} {w nSide slack : ℕ}
   have hout_io : ∀ a ∈ L.io.ownedSet, t.mem a = s.mem a := fun a ha =>
     hm.2 a (hfr.mem_owned_lt ha) (Set.disjoint_right.mp hv.disjoint ha)
   obtain ⟨hio', harr'⟩ := L.io.congr_of_outside hwIo hio hout_io
-  refine ⟨hio', harr', fun hnz => ?_⟩
-  have hown_pg : ∀ a ∈ L.io.pgL.ownedSet, t.mem a = s.mem a := fun a ha => by
-    apply hout_io a
-    unfold SlotIoLayout.ownedSet
-    rwa [ite_eq_right hnz]
-  have hu_eq : extractPageUnperm L.io.pgL t.mem = extractPageUnperm L.io.pgL s.mem :=
-    extractPageUnperm_congr hwIo fun a ha => hown_pg a (Or.inl ha)
-  refine ⟨hu_eq, fun idx hidx => ?_⟩
-  have hio_p := hio
-  unfold SlotIoLayout.StateInvWithSlack at hio_p
-  rw [ite_eq_right hnz] at hio_p
-  obtain ⟨hi, _, hti, _, _, _⟩ := hio_p
-  have hp_lt := (hi.toPhys_lt hidx).trans_le hti
-  unfold slotIoPairAt
-  have hp_nz : L.io.partner.usePaged ≠ 0 := hnz
-  rw [ite_eq_right hp_nz, ite_eq_right hp_nz, SlotIoLayout.partner_pgL, hu_eq]
-  exact arenaPairAt_congr hwIo (fun a ha => hown_pg a (Or.inr ha)) hp_lt
+  exact ⟨hio', harr', fun hnz => L.io.partner_congr_of_outside hwIo hio hout_io hnz⟩
 
 private theorem io_preserves_meta {L : BlockPoolSysLayout} {w : ℕ} {bp : BlockPoolState}
     {s t : Memory.State} (hv : L.Valid w) (hfr : L.mp.inFrontier s.frontier)
@@ -919,7 +903,7 @@ theorem realizesBounded_bpAppend :
     obtain ⟨hns_res, hns_st, _, hfr₁, hrep₁, _⟩ :=
       bpAppend_io_post hmem hv hfr hinv hcap_io hq hv_lt
     rw [hns_res, hns_st]
-    exact ⟨bp, hv.mp_valid, hfr₁.1, hrep₁, hinv.2.1, hb, hcap_bkt, hn_max, hn_fit⟩
+    exact ⟨bp, hv.mp_valid, hfr₁.1, hrep₁, hinv.2.1, hb, hn_max, hn_fit⟩
   · rcases d with ⟨L, b, q, v⟩
     obtain ⟨bp, hv, hfr, hinv, hcap_io, hb, hcap_bkt, hn_max, hn_fit, hq, hv_lt⟩ := h
     obtain ⟨hns_res, hns_st, hap_wf, hfr₁, hrep₁, hap_io⟩ :=

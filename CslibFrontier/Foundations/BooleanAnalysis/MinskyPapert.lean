@@ -112,7 +112,8 @@ private theorem le_natDegree_of_alt_sign {r : ℕ} {q : ℝ[X]} {pts : Fin (r + 
     rw [hzero, eval_zero, zero_mul] at h0
     exact lt_irrefl 0 h0
   have hex : ∀ i : Fin r, ∃ z ∈ Set.Ioo (pts i.castSucc) (pts i.succ), q.eval z = 0 :=
-    fun i => exists_root_Ioo_of_mul_neg (hmono Fin.castSucc_lt_succ) (halt i)
+    fun i => Cslib.ForMathlib.Polynomial.exists_root_Ioo_of_mul_neg
+      (hmono Fin.castSucc_lt_succ) (halt i)
   choose z hzIoo hzroot using hex
   have hzmono : StrictMono z := fun i j hij =>
     ((hzIoo i).2.trans_le (hmono.monotone (by fin_index))).trans (hzIoo j).1
@@ -467,7 +468,7 @@ theorem le_of_isPTF_tribes {w s m d : ℕ} (hms : m ≤ s) (hmw : (2 * m - 1) ^ 
     if j.val < m then w - ((t : ℤ) - (2 * j.val + 1 : ℕ)).natAbs ^ 2 else 0
   have hReval (t : ℕ) (ht : t ≤ 2 * m) :
       R.eval (t : ℝ) = MvPolynomial.eval (fun j : Fin s => (kVec t j : ℝ)) Q := by
-    rw [MvPolynomial.eval_polynomial_aeval]
+    rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
     exact congrArg (fun v => MvPolynomial.eval v Q)
       (funext fun j => eval_mpParabola_natCast hmw ht j)
   have hRodd (t : ℕ) (ht : t ≤ 2 * m) (hodd : t % 2 = 1) : R.eval (t : ℝ) < 0 := by

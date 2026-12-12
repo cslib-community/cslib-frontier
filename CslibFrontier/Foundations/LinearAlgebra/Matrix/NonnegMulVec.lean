@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Matrix.Mul
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Entrywise nonnegative matrices acting on vectors
@@ -20,7 +19,7 @@ forces any nonnegative vector mapped to zero to be zero.
 
 ## Main results
 
-* `Matrix.mulVec_nonneg`: nonnegative matrices preserve nonnegative vectors.
+* `Cslib.ForMathlib.Matrix.mulVec_nonneg`: nonnegative matrices preserve nonnegative vectors.
 * `Matrix.mulVec_le_one`: substochastic nonnegative matrices preserve the bound `≤ 1`.
 * `Matrix.eq_zero_of_mulVec_nonpos_of_nonneg`: entrywise nonnegative matrices with a positive
   entry in every column have trivial kernel on nonnegative vectors.
@@ -28,7 +27,9 @@ forces any nonnegative vector mapped to zero to be zero.
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 variable {R : Type*}
 
@@ -36,6 +37,12 @@ variable {R : Type*}
 theorem mulVec_nonneg {m n : Type*} [Fintype n] [Semiring R] [PartialOrder R] [IsOrderedRing R]
     {M : Matrix m n R} (hM : ∀ i j, 0 ≤ M i j) {v : n → R} (hv : 0 ≤ v) : 0 ≤ M *ᵥ v :=
   fun i => Finset.sum_nonneg fun j _ => mul_nonneg (hM i j) (hv j)
+
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+variable {R : Type*}
 
 /-- An entrywise nonnegative matrix whose rows sum to at most one maps vectors with entries at
 most one to vectors with entries at most one. -/

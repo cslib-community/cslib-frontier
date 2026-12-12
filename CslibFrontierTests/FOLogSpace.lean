@@ -49,7 +49,7 @@ private def sampleProgram : CounterProgram :=
 
 open Turing CounterProgram in
 /-- Unequal block lengths and a repeated block preserve offsets and emitted word order. -/
-example : sampleProgram.ReachesOut [] (sampleProgram.Active 0) (0, []) (4, [])
+example : sampleProgram.ReachesOut [] (sampleProgram.Active 0) ⟨0, []⟩ ⟨4, []⟩
     [false, true, false, false] := by
   have hlen (x : Bool) (b : ℕ) : (sampleBlock x b).length = sampleLength x := by
     cases x <;> rfl
@@ -76,7 +76,7 @@ example : sampleProgram.ReachesOut [] (sampleProgram.Active 0) (0, []) (4, [])
 open Turing CounterProgram in
 /-- Neither an empty sequence nor repeated zero-length blocks demand an active final state. -/
 example (P : CounterProgram) (b : ℕ) (xs : List Unit) :
-    P.ReachesOut [] (fun _ => False) (b, []) (b, []) [] := by
+    P.ReachesOut [] (fun _ => False) ⟨b, []⟩ ⟨b, []⟩ [] := by
   obtain ⟨rs, hr, rfl⟩ := reachesOut_blocksCode (P := P) (w := []) (Q := fun _ => False)
     (fun (_ : Unit) _ => []) (fun _ => 0)
     (fun _ _ => rfl) (fun _ => []) (fun rs => rs = []) (xs := xs)
@@ -169,8 +169,8 @@ def copyProgram : CounterProgram where
 /-- From position `k`, the copy program emits the rest of the input and halts. -/
 theorem reachesOut_copyProgram (w : List Bool) :
     ∀ e k, w.length - k = e → k ≤ w.length →
-      copyProgram.ReachesOut w (copyProgram.Active ((w.length + 1) ^ 1)) (0, [k])
-        (3, [w.length]) (w.drop k) := by
+      copyProgram.ReachesOut w (copyProgram.Active ((w.length + 1) ^ 1)) ⟨0, [k]⟩
+        ⟨3, [w.length]⟩ (w.drop k) := by
   have hB (k : ℕ) (hk : k ≤ w.length) : ∀ r ∈ [k], r ≤ (w.length + 1) ^ 1 := by
     simp only [List.mem_singleton, pow_one]
     rintro r rfl
@@ -200,7 +200,7 @@ theorem reachesOut_copyProgram (w : List Bool) :
 /-- **The emitting path**: the copy program computes the identity in logarithmic space. -/
 example : ComputableInLogSpace (fun w : List Bool => w) encBits encBits :=
   copyProgram.computableInLogSpace_of_reachesOut 1 fun w =>
-    ⟨(3, [w.length]), w, [], by
+    ⟨⟨3, [w.length]⟩, w, [], by
       have := reachesOut_copyProgram w (w.length - 0) 0 rfl (Nat.zero_le _)
       rw [List.drop_zero] at this
       exact this, rfl, by simp, by simp⟩
@@ -232,7 +232,7 @@ def twiceProgram : CounterProgram where
 
 /-- The loop emits `[true, true]` and exits with the counter at `2`. -/
 example (w : List Bool) :
-    ∃ regs, twiceProgram.ReachesOut w (twiceProgram.Active 5) (0, [5]) (4, regs) [true, true] ∧
+    ∃ regs, twiceProgram.ReachesOut w (twiceProgram.Active 5) ⟨0, [5]⟩ ⟨4, regs⟩ [true, true] ∧
       regs = [2] := by
   obtain ⟨regs, hreach, hr, -⟩ := reachesOut_forCode (P := twiceProgram) (w := w) (B := 5)
     (b := 0) (u := 0) (bound := .const 2) (body := 3) (exit := 4) (N := 2)
@@ -259,7 +259,7 @@ noncomputable def loopProgram : CounterProgram where
 /-- **The free-variable case of the compiler**: on a vertex with a loop, with `x = 0` in register
 `1`, the compiled code goes to the accepting label. -/
 example : ∃ regs, loopProgram.Reaches (encStructure ((1, [ [true] ]) : EncodedStructure))
-    (loopProgram.Running 1) (0, [1, 0]) (1, regs) := by
+    (loopProgram.Running 1) ⟨0, [1, 0]⟩ ⟨1, regs⟩ := by
   obtain ⟨res, regs, hres, hreach, -⟩ :=
     Vocabulary.ModelChecker.reaches_formulaCode (v := graphVocabulary) (P := loopProgram)
       (a := ((1, [ [true] ]) : EncodedStructure)) (B := 1)

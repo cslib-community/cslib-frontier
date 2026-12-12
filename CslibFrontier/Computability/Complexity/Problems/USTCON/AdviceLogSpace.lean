@@ -377,7 +377,7 @@ private def MatrixCellValid (x : List Bool) (n s t u w : ℕ) : Prop :=
 private theorem reaches_scanFrame (adv x : List Bool) {B : ℕ} (hB : adv.length ≤ B) :
     ∀ k ≤ adv.length,
       utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-        (0, [k, 0, 0, 0, 0, 0, 0, 0]) (2, [adv.length, 0, 0, 0, 0, 0, 0, 0]) := by
+        ⟨0, [k, 0, 0, 0, 0, 0, 0, 0]⟩ ⟨2, [adv.length, 0, 0, 0, 0, 0, 0, 0]⟩ := by
   intro k hk
   induction hrem : adv.length - k generalizing k with
   | zero =>
@@ -399,20 +399,20 @@ private theorem reaches_scanXUnary (adv x : List Bool) {B c r onFalse off : ℕ}
     (hbound : ∀ k ≤ x.length, ∀ rv ∈ regs k, rv ≤ B) :
     (∃ k, (∀ i < k, x[off + i]? = some true) ∧ x[off + k]? = some false ∧
           utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-            (c, regs 0) (onFalse, regs k)) ∨
+            ⟨c, regs 0⟩ ⟨onFalse, regs k⟩) ∨
     (∃ k ≤ x.length, (∀ i < k, x[off + i]? = some true) ∧ x[off + k]? = none ∧
           utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-            (c, regs 0) (35, regs k)) := by
+            ⟨c, regs 0⟩ ⟨35, regs k⟩) := by
   set tail := x.drop off
   have htail_len : tail.length ≤ x.length := by simp [tail]
   suffices h : ∀ k ≤ tail.length,
       (∀ i < k, x[off + i]? = some true) →
       (∃ m, (∀ i < m, x[off + i]? = some true) ∧ x[off + m]? = some false ∧
             utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-              (c, regs k) (onFalse, regs m)) ∨
+              ⟨c, regs k⟩ ⟨onFalse, regs m⟩) ∨
       (∃ m ≤ x.length, (∀ i < m, x[off + i]? = some true) ∧ x[off + m]? = none ∧
             utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-              (c, regs k) (35, regs m)) by
+              ⟨c, regs k⟩ ⟨35, regs m⟩) by
     exact h 0 (Nat.zero_le _) (fun _ hi => absurd hi (by omega))
   intro k hk hpre
   induction hrem : tail.length - k generalizing k with
@@ -435,7 +435,7 @@ private theorem reaches_scanXUnary (adv x : List Bool) {B c r onFalse off : ℕ}
     | true =>
       have htr : x[off + k]? = some true := by rw [hsome, hb]
       have hstep : utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-          (c, regs k) (c, regs (k + 1)) := by
+          ⟨c, regs k⟩ ⟨c, regs (k + 1)⟩ := by
         refine Reaches.read hread (hbound k (by omega)) ?_
         simp only [heval k, getElem?_delimit_append_boundary, htr, readLabel]
         refine Reaches.assign hinc (hbound k (by omega)) ?_
@@ -469,11 +469,11 @@ private theorem reaches_scanAndCheckField (adv x : List Bool) {B c r off : ℕ}
     (∃ k, P k ∧ off + k < x.length ∧
           (∀ i < k, x[off + i]? = some true) ∧ x[off + k]? = some false ∧
           utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-            (c, regs 0) (c + 3, regs k)) ∨
+            ⟨c, regs 0⟩ ⟨c + 3, regs k⟩) ∨
     ((¬ ∃ I : USTCONInstance, x = encUSTCON I) ∧
       ∃ regs', (∀ rv ∈ regs', rv ≤ B) ∧
         utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-          (c, regs 0) (35, regs')) := by
+          ⟨c, regs 0⟩ ⟨35, regs'⟩) := by
   rcases reaches_scanXUnary adv x hread hinc regs hset heval hbound with
     ⟨k, hk_bits, hk_sep, hreach⟩ | ⟨k, hk_le, hk_bits, hk_none, hreach⟩
   · have hk_lt : off + k < x.length := (List.getElem?_eq_some_iff.mp hk_sep).1
@@ -555,12 +555,12 @@ private theorem reaches_parseHeader (adv x : List Bool) {B : ℕ}
     (hadv_le : adv.length ≤ B) (hx_le : 2 * adv.length + 1 + x.length ≤ B) :
     (∃ n s t, ParsedHeader x n s t ∧ n + s + t + 3 ≤ x.length + 1 ∧
         utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-          (2, [adv.length, 0, 0, 0, 0, 0, 0, 0])
-          (12, [adv.length, n, s, t, 0, 0, 0, 2 * adv.length + 1 + (n + s + t + 3)])) ∨
+          ⟨2, [adv.length, 0, 0, 0, 0, 0, 0, 0]⟩
+          ⟨12, [adv.length, n, s, t, 0, 0, 0, 2 * adv.length + 1 + (n + s + t + 3)]⟩) ∨
     ((¬ ∃ I : USTCONInstance, x = encUSTCON I) ∧
       ∃ regs, (∀ r ∈ regs, r ≤ B) ∧
         utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-          (2, [adv.length, 0, 0, 0, 0, 0, 0, 0]) (35, regs)) := by
+          ⟨2, [adv.length, 0, 0, 0, 0, 0, 0, 0]⟩ ⟨35, regs⟩) := by
   have hb8 (a b c : ℕ) (ha : a ≤ x.length) (hb : b ≤ x.length) (hc : c ≤ x.length) :
       ∀ r ∈ [adv.length, a, b, c, 0, 0, 0, 0], r ≤ B :=
     bounded8 hadv_le (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
@@ -625,8 +625,8 @@ private theorem reaches_parseHeader (adv x : List Bool) {B : ℕ}
             omega) with
         ⟨t, ht_lt, ht_len, ht_bits, ht_sep, hreachT⟩ | ⟨hnot, regs, hregs, hreachT⟩
       · have hstep11 : utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-            (11, [adv.length, n, s, t, 0, 0, 0, 0])
-            (12, [adv.length, n, s, t, 0, 0, 0, 2 * adv.length + 1 + (n + s + t + 3)]) := by
+            ⟨11, [adv.length, n, s, t, 0, 0, 0, 0]⟩
+            ⟨12, [adv.length, n, s, t, 0, 0, 0, 2 * adv.length + 1 + (n + s + t + 3)]⟩ := by
           cp_step [xOffExpr, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]
         exact Or.inl ⟨n, s, t,
           ⟨hn_pos, hs_lt, ht_lt, hn_bits, hn_sep, hs_bits, hs_sep, ht_bits, ht_sep⟩,
@@ -643,12 +643,12 @@ private theorem reaches_checkCell (adv x : List Bool) {n s t hdr B : ℕ}
     {u w : ℕ} (hu : u < n) (hw : w < n) :
     (MatrixCellValid x n s t u w ∧
       utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-        (14, [adv.length, n, s, t, u, w, 0, hdr])
-        (14, [adv.length, n, s, t, u, w + 1, 0, hdr])) ∨
+        ⟨14, [adv.length, n, s, t, u, w, 0, hdr]⟩
+        ⟨14, [adv.length, n, s, t, u, w + 1, 0, hdr]⟩) ∨
     (¬ MatrixCellValid x n s t u w ∧
       ∃ regs, (∀ r ∈ regs, r ≤ B) ∧
         utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-          (14, [adv.length, n, s, t, u, w, 0, hdr]) (35, regs)) := by
+          ⟨14, [adv.length, n, s, t, u, w, 0, hdr]⟩ ⟨35, regs⟩) := by
   have hb : ∀ r ∈ [adv.length, n, s, t, u, w, 0, hdr], r ≤ B :=
     bounded8 hB.1 hB.2.1 hB.2.2.1 hB.2.2.2.1 (by omega) (by omega) (by omega) hB.2.2.2.2
   have h1 : hdr + (u * n + w) = 2 * adv.length + 1 + (n + s + t + 3 + (u * n + w)) := by omega
@@ -669,8 +669,8 @@ private theorem reaches_checkCell (adv x : List Bool) {n s t hdr B : ℕ}
       cp_step [eval_eqB, decide_true, Bool.toNat_true]
     · have hne : b = true → u ≠ w := fun hb' huw => hdiag ⟨hb', huw⟩
       have h17_18 : utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-          (14, [adv.length, n, s, t, u, w, 0, hdr])
-          (if b then 17 else 18, [adv.length, n, s, t, u, w, 0, hdr]) := by
+          ⟨14, [adv.length, n, s, t, u, w, 0, hdr]⟩
+          ⟨if b then 17 else 18, [adv.length, n, s, t, u, w, 0, hdr]⟩ := by
         cases b
         · simp only [Bool.false_eq_true, ↓reduceIte]
           cp_step
@@ -716,12 +716,12 @@ private theorem reaches_checkRow (adv x : List Bool) {n s t hdr B : ℕ}
     ∀ w ≤ n, (∀ w' < w, MatrixCellValid x n s t u w') →
       ((∀ w' < n, MatrixCellValid x n s t u w') ∧
         utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-          (14, [adv.length, n, s, t, u, w, 0, hdr])
-          (20, [adv.length, n, s, t, u, n, 0, hdr])) ∨
+          ⟨14, [adv.length, n, s, t, u, w, 0, hdr]⟩
+          ⟨20, [adv.length, n, s, t, u, n, 0, hdr]⟩) ∨
       ((¬ ∀ w' < n, MatrixCellValid x n s t u w') ∧
         ∃ regs, (∀ r ∈ regs, r ≤ B) ∧
           utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-            (14, [adv.length, n, s, t, u, w, 0, hdr]) (35, regs)) := by
+            ⟨14, [adv.length, n, s, t, u, w, 0, hdr]⟩ ⟨35, regs⟩) := by
   intro w hw hpre
   induction hrem : n - w generalizing w with
   | zero =>
@@ -750,12 +750,12 @@ private theorem reaches_checkMatrix (adv x : List Bool) {n s t hdr B : ℕ}
       ((∀ u' < n, ∀ w' < n, MatrixCellValid x n s t u' w') ∧
         ∃ w', w' ≤ n ∧
           utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-            (12, [adv.length, n, s, t, u, w, 0, hdr])
-            (21, [adv.length, n, s, t, n, w', 0, hdr])) ∨
+            ⟨12, [adv.length, n, s, t, u, w, 0, hdr]⟩
+            ⟨21, [adv.length, n, s, t, n, w', 0, hdr]⟩) ∨
       ((¬ ∀ u' < n, ∀ w' < n, MatrixCellValid x n s t u' w') ∧
         ∃ regs, (∀ r ∈ regs, r ≤ B) ∧
           utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-            (12, [adv.length, n, s, t, u, w, 0, hdr]) (35, regs)) := by
+            ⟨12, [adv.length, n, s, t, u, w, 0, hdr]⟩ ⟨35, regs⟩) := by
   intro u w hu hw hpre
   induction hrem : n - u generalizing u w with
   | zero =>
@@ -765,15 +765,15 @@ private theorem reaches_checkMatrix (adv x : List Bool) {n s t hdr B : ℕ}
   | succ rem ih =>
     have hu_lt : u < n := by omega
     have hstep12 : utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-        (12, [adv.length, n, s, t, u, w, 0, hdr]) (14, [adv.length, n, s, t, u, 0, 0, hdr]) := by
+        ⟨12, [adv.length, n, s, t, u, w, 0, hdr]⟩ ⟨14, [adv.length, n, s, t, u, 0, 0, hdr]⟩ := by
       cp_step
       cp_step
     rcases reaches_checkRow adv x hhdr hB u hu_lt 0 (Nat.zero_le _)
         (fun _ h => absurd h (by omega)) with
       ⟨hrow, hreach_row⟩ | ⟨hnrow, regs, hregs, hreach_row⟩
     · have hstep20 : utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-          (20, [adv.length, n, s, t, u, n, 0, hdr])
-          (12, [adv.length, n, s, t, u + 1, n, 0, hdr]) := by
+          ⟨20, [adv.length, n, s, t, u, n, 0, hdr]⟩
+          ⟨12, [adv.length, n, s, t, u + 1, n, 0, hdr]⟩ := by
         cp_step
       have hpre' : ∀ u' < u + 1, ∀ w' < n, MatrixCellValid x n s t u' w' := fun u' hu' => by
         rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hu') with hlt' | rfl
@@ -868,12 +868,12 @@ private theorem reaches_validateBody (adv x : List Bool) {n s t hdr B : ℕ}
     (hB : adv.length ≤ B ∧ n ≤ B ∧ s ≤ B ∧ t ≤ B ∧ hdr ≤ B) :
     (∃ I : USTCONInstance, x = encUSTCON I ∧ I.n = n ∧ I.s.val = s ∧ I.t.val = t ∧
       utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-        (12, [adv.length, n, s, t, 0, 0, 0, hdr])
-        (25, [adv.length, n, s, t, s, 0, 0, hdr])) ∨
+        ⟨12, [adv.length, n, s, t, 0, 0, 0, hdr]⟩
+        ⟨25, [adv.length, n, s, t, s, 0, 0, hdr]⟩) ∨
     ((¬ ∃ I : USTCONInstance, x = encUSTCON I) ∧
       ∃ regs, (∀ r ∈ regs, r ≤ B) ∧
         utsWalkProgram.Reaches (delimit adv ++ x) (utsWalkProgram.Running B)
-          (12, [adv.length, n, s, t, 0, 0, 0, hdr]) (35, regs)) := by
+          ⟨12, [adv.length, n, s, t, 0, 0, 0, hdr]⟩ ⟨35, regs⟩) := by
   rcases reaches_checkMatrix adv x hhdr hB 0 0 (Nat.zero_le _) (Nat.zero_le _)
       (fun _ h => absurd h (by omega)) with
     ⟨hmat, w', hw', hreachM⟩ | ⟨hnmat, regs, hregs, hreachM⟩
@@ -928,14 +928,14 @@ private theorem reaches_walkStep (adv : List Bool) (I : USTCONInstance) {B : ℕ
     ∃ v' p', v' < I.n ∧ p' ≤ j + 1 ∧
       runAdviceWalk I v p (adv.drop j) = runAdviceWalk I v' p' (adv.drop (j + 1)) ∧
       utsWalkProgram.Reaches (delimit adv ++ encUSTCON I) (utsWalkProgram.Running B)
-        (25, [adv.length, I.n, I.s, I.t, v, j, p, 2 * adv.length + 1 + (I.n + I.s + I.t + 3)])
-        (25, [adv.length, I.n, I.s, I.t, v', j + 1, p',
-          2 * adv.length + 1 + (I.n + I.s + I.t + 3)]) := by
+        ⟨25, [adv.length, I.n, I.s, I.t, v, j, p, 2 * adv.length + 1 + (I.n + I.s + I.t + 3)]⟩
+        ⟨25, [adv.length, I.n, I.s, I.t, v', j + 1, p',
+          2 * adv.length + 1 + (I.n + I.s + I.t + 3)]⟩ := by
   set hdr := 2 * adv.length + 1 + (I.n + I.s + I.t + 3)
   have hdrop : adv.drop j = adv[j] :: adv.drop (j + 1) := List.drop_eq_getElem_cons hj
   have hstep27 : utsWalkProgram.Reaches (delimit adv ++ encUSTCON I) (utsWalkProgram.Running B)
-      (25, [adv.length, I.n, I.s, I.t, v, j, p, hdr])
-      (if adv[j] then 28 else 29, [adv.length, I.n, I.s, I.t, v, j, p, hdr]) := by
+      ⟨25, [adv.length, I.n, I.s, I.t, v, j, p, hdr]⟩
+      ⟨if adv[j] then 28 else 29, [adv.length, I.n, I.s, I.t, v, j, p, hdr]⟩ := by
     cp_step [eval_eqB, hvt]
     cp_step
     cases hbit : adv[j]
@@ -992,8 +992,8 @@ private theorem reaches_walkLoop (adv : List Bool) (I : USTCONInstance) {B : ℕ
     ∀ (j v p : ℕ), j ≤ adv.length → v < I.n → p ≤ j →
       ∃ regs, (∀ r ∈ regs, r ≤ B) ∧
         utsWalkProgram.Reaches (delimit adv ++ encUSTCON I) (utsWalkProgram.Running B)
-          (25, [adv.length, I.n, I.s, I.t, v, j, p, 2 * adv.length + 1 + (I.n + I.s + I.t + 3)])
-          (if runAdviceWalk I v p (adv.drop j) then 34 else 35, regs) := by
+          ⟨25, [adv.length, I.n, I.s, I.t, v, j, p, 2 * adv.length + 1 + (I.n + I.s + I.t + 3)]⟩
+          ⟨if runAdviceWalk I v p (adv.drop j) then 34 else 35, regs⟩ := by
   set hdr := 2 * adv.length + 1 + (I.n + I.s + I.t + 3)
   intro j v p hj hv hp
   induction hrem : adv.length - j generalizing j v p with
@@ -1042,7 +1042,7 @@ private theorem computableInLogSpace_utsDecider :
   set B := (w.length + 1) ^ 1
   have hB_eq : B = w.length + 1 := pow_one _
   have hphase1 : utsWalkProgram.Reaches w (utsWalkProgram.Running B) utsWalkProgram.init
-      (2, [adv.length, 0, 0, 0, 0, 0, 0, 0]) := by
+      ⟨2, [adv.length, 0, 0, 0, 0, 0, 0, 0]⟩ := by
     simpa [CounterProgram.init, utsWalkProgram, hw_eq] using
       reaches_scanFrame adv x (by omega) 0 (Nat.zero_le _)
   rcases reaches_parseHeader adv x (B := B) (by omega) (by omega) with
@@ -1059,16 +1059,16 @@ private theorem computableInLogSpace_utsDecider :
         (Nat.zero_le _) I.s.isLt (Nat.zero_le _)
       rw [List.drop_zero] at hwalk
       have hwalk' : utsWalkProgram.Reaches w (utsWalkProgram.Running B)
-          (25, [adv.length, n, s, t, s, 0, 0, hdr])
-          (if runAdviceWalk I I.s.val 0 adv then 34 else 35, regs) := by
+          ⟨25, [adv.length, n, s, t, s, 0, 0, hdr]⟩
+          ⟨if runAdviceWalk I I.s.val 0 adv then 34 else 35, regs⟩ := by
         simpa only [hw_eq, hIx, hIn, hIs, hIt, hdr] using hwalk
-      refine ⟨(_, regs), (hphase1.trans (hphase2.trans hphase3)).trans hwalk', ?_, hregs⟩
+      refine ⟨⟨_, regs⟩, (hphase1.trans (hphase2.trans hphase3)).trans hwalk', ?_, hregs⟩
       rw [hIx, utsDecider_encUSTCON]
       cases runAdviceWalk I I.s.val 0 adv <;> rfl
-    · refine ⟨(35, regs), hphase1.trans (hphase2.trans hphase3), ?_, hregs⟩
+    · refine ⟨⟨35, regs⟩, hphase1.trans (hphase2.trans hphase3), ?_, hregs⟩
       rw [utsDecider_of_not_encUSTCON adv x hnot]
       rfl
-  · refine ⟨(35, regs), hphase1.trans hphase2, ?_, hregs⟩
+  · refine ⟨⟨35, regs⟩, hphase1.trans hphase2, ?_, hregs⟩
     rw [utsDecider_of_not_encUSTCON adv x hnot]
     rfl
 

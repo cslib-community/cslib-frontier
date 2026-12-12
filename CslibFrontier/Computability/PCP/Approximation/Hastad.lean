@@ -59,6 +59,8 @@ addressed here.
 ## Main results
 
 * `Cslib.PCP.Hastad.exists_labelling_of_spectralWeight`: spectral decoding of Label Cover tables.
+* `Cslib.PCP.Hastad.expect_spectralWeight_le_one_sub_unsatVal`: edge-averaged spectral weight
+  agreement bound `≤ 1 - unsatVal` without nonemptiness assumptions on the label sets.
 * `Cslib.PCP.Hastad.graphLinearCorr_sq_le`: multi-edge Cauchy–Schwarz + Parseval soundness
   bound.
 * `Cslib.PCP.Hastad.gapLabelCover_dichotomy_lt_one`: for every `ε > 0` and `0 < δ < 1 / 2` there
@@ -87,41 +89,13 @@ open Cslib.BitString Cslib.Complexity Cslib.PCP.Encoded
 
 section LabelCoverSoundness
 
-/-- Any deterministic labelling `(ℓ, r)` of a Label Cover instance `g` satisfies at most
-`g.edges.length * (1 - (g.toGraph projectionEval).unsatVal)` edges. -/
-private theorem sum_satisfies_le_unsatVal {β γ : Type} [DecidableEq γ]
-    (g : Graph (β → γ)) (ℓ : ℕ → β) (r : ℕ → γ) :
-    (∑ i : Fin g.edges.length,
-      if (g.edges.get i).constraint (ℓ (g.edges.get i).src) = r (g.edges.get i).dst then (1 : ℝ)
-      else 0) ≤
-    g.edges.length * (1 - (g.toGraph projectionEval).unsatVal) := by
-  let σ : ℕ → β × γ := fun v => (ℓ v, r v)
-  have hsum :
-      (∑ i : Fin g.edges.length,
-        if (g.edges.get i).constraint (ℓ (g.edges.get i).src) = r (g.edges.get i).dst then (1 : ℝ)
-        else 0) + #((g.toGraph projectionEval).unsatEdges σ) = g.edges.length := by
-    have h1 : ∑ i : Fin g.edges.length,
-        ((if (g.edges.get i).constraint (ℓ (g.edges.get i).src) = r (g.edges.get i).dst then (1 : ℝ)
-          else 0) + (if i ∈ (g.toGraph projectionEval).unsatEdges σ then 1 else 0)) =
-        ∑ _ : Fin g.edges.length, (1 : ℝ) :=
-      sum_congr rfl fun i _ => by
-        simp only [ConstraintGraph.mem_unsatEdges, satisfies_toGraph_projectionEval_iff, σ]
-        split_ifs <;> ring
-    simpa only [sum_add_distrib, sum_boole, filter_mem_eq_inter, univ_inter, sum_const,
-      card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one] using h1
-  have hcard := (g.toGraph projectionEval).card_mul_unsatFrac σ
-  simp only [Fintype.card_fin] at hcard
-  linarith [hcard ▸ mul_le_mul_of_nonneg_left ((g.toGraph projectionEval).unsatVal_le σ)
-    (Nat.cast_nonneg g.edges.length)]
-
-variable {β γ : Type} [Fintype β] [DecidableEq β] [Nonempty β]
-  [Fintype γ] [DecidableEq γ] [Nonempty γ]
+variable {β γ : Type} [Fintype β] [DecidableEq β] [Fintype γ] [DecidableEq γ]
 
 /-- **Spectral decoding of Label Cover tables**: for any Label Cover instance `g : Graph (β → γ)`,
 degree cutoff `k`, left tables `A`, and right tables `B`, there exist deterministic labellings
 `ℓ : ℕ → β` and `r : ℕ → γ` whose number of satisfied edges is at least the total spectral weight
 agreement across all edges of `g`. -/
-theorem exists_labelling_of_spectralWeight (g : Graph (β → γ)) (k : ℕ)
+theorem exists_labelling_of_spectralWeight [Nonempty β] [Nonempty γ] (g : Graph (β → γ)) (k : ℕ)
     (B : ℕ → (γ → Bool) → Bool) (A : ℕ → (β → Bool) → Bool) :
     ∃ (ℓ : ℕ → β) (r : ℕ → γ),
       (∑ i : Fin g.edges.length, ∑ x : β,
@@ -148,16 +122,42 @@ theorem exists_labelling_of_spectralWeight (g : Graph (β → γ)) (k : ℕ)
   refine le_of_eq (sum_congr rfl fun i _ => ?_)
   simp [mul_ite, mul_one, mul_zero, sum_ite_eq]
 
-/-- Total spectral weight agreement across the edges of a Label Cover instance `g` is at most
-`g.edges.length * (1 - (g.toGraph projectionEval).unsatVal)`. -/
-private theorem sum_spectralWeight_le_unsatVal (g : Graph (β → γ)) (k : ℕ)
+/-- **Edge-averaged spectral weight agreement bound**: across any Label Cover instance
+`g : Graph (β → γ)`, the edge-averaged spectral weight agreement of tables `A, B` is at most
+`1 - (g.toGraph projectionEval).unsatVal`, without requiring nonemptiness of `β` or `γ`. -/
+theorem expect_spectralWeight_le_one_sub_unsatVal (g : Graph (β → γ)) (k : ℕ)
     (B : ℕ → (γ → Bool) → Bool) (A : ℕ → (β → Bool) → Bool) :
-    (∑ i : Fin g.edges.length, ∑ x : β,
-      spectralWeight k (A (g.edges.get i).src) x *
-        spectralWeight k (B (g.edges.get i).dst) ((g.edges.get i).constraint x)) ≤
-    g.edges.length * (1 - (g.toGraph projectionEval).unsatVal) := by
+    (𝔼 i : Fin g.edges.length, ∑ x : β,
+      spectralWeight k (A g.edges[i].src) x *
+        spectralWeight k (B g.edges[i].dst) (g.edges[i].constraint x)) ≤
+      1 - (g.toGraph projectionEval).unsatVal := by
+  have hunsat1 := (g.toGraph projectionEval).unsatVal_le_one
+  rcases eq_or_ne g.edges [] with hnil | hne
+  · have : IsEmpty (Fin g.edges.length) := by simp [hnil]
+    rw [univ_eq_empty, expect_empty]
+    linarith
+  rcases isEmpty_or_nonempty β with hβ | hβ
+  · simp only [Fintype.sum_empty, expect_const_zero]
+    linarith
+  have hneU : (univ : Finset (Fin g.edges.length)).Nonempty :=
+    univ_nonempty_iff.2 ⟨⟨0, List.length_pos_of_ne_nil hne⟩⟩
+  have : Nonempty γ :=
+    ⟨(g.edges[0]'(List.length_pos_of_ne_nil hne)).constraint (Classical.arbitrary β)⟩
   obtain ⟨ℓ, r, hℓr⟩ := exists_labelling_of_spectralWeight g k B A
-  exact hℓr.trans (sum_satisfies_le_unsatVal g ℓ r)
+  let σ : ℕ → β × γ := fun v => (ℓ v, r v)
+  have hdiv : (𝔼 i : Fin g.edges.length, ∑ x : β,
+        spectralWeight k (A g.edges[i].src) x *
+          spectralWeight k (B g.edges[i].dst) (g.edges[i].constraint x)) ≤
+      𝔼 i : Fin g.edges.length,
+        ((1 : ℝ) - if i ∈ (g.toGraph projectionEval).unsatEdges σ then 1 else 0) := by
+    rw [Fintype.expect_eq_sum_div_card, Fintype.expect_eq_sum_div_card, Fintype.card_fin]
+    refine div_le_div_of_nonneg_right (hℓr.trans_eq (sum_congr rfl fun i _ => ?_))
+      (Nat.cast_nonneg _)
+    simp only [ConstraintGraph.mem_unsatEdges, satisfies_toGraph_projectionEval_iff, σ]
+    split_ifs <;> ring
+  rw [expect_sub_distrib, expect_const hneU,
+    ConstraintGraph.expect_mem_unsatEdges (g.toGraph projectionEval) σ] at hdiv
+  linarith [hdiv, (g.toGraph projectionEval).unsatVal_le σ]
 
 /-- Average correlation of Håstad's 3-bit linear test across the edges of a Label Cover instance
 `g : Graph (β → γ)`. -/
@@ -173,7 +173,6 @@ noncomputable def graphLinearProb (g : Graph (β → γ)) (δ : ℝ)
   𝔼 i : Fin g.edges.length,
     linearProb (g.edges.get i).constraint δ (B (g.edges.get i).dst) (A (g.edges.get i).src)
 
-omit [Nonempty β] [Nonempty γ] in
 /-- For a Label Cover instance with at least one edge,
 `graphLinearProb g δ B A = 1 / 2 + 1 / 2 * graphLinearCorr g δ B A`. -/
 private theorem graphLinearProb_eq_add_graphLinearCorr {g : Graph (β → γ)}
@@ -184,7 +183,6 @@ private theorem graphLinearProb_eq_add_graphLinearCorr {g : Graph (β → γ)}
   simp only [graphLinearProb, graphLinearCorr, linearProb_eq_add_linearCorr,
     expect_add_distrib, expect_const hne, ← mul_expect]
 
-omit [Nonempty β] [Nonempty γ] in
 /-- **Multi-edge completeness of Håstad's tests**: if `(ℓ, r)` satisfies every edge of a non-empty
 Label Cover instance `g`, then the right Long Code tables `B w = longCode (r w)` are folded and,
 with the left tables `A u = longCode (ℓ u)`, achieve linear acceptance `1 - δ`. -/
@@ -218,32 +216,29 @@ theorem graphLinearCorr_sq_le (g : Graph (β → γ)) {δ : ℝ} (hδ0 : 0 ≤ �
   rcases eq_or_ne g.edges [] with hnil | hne
   · have : IsEmpty (Fin g.edges.length) := by simp [hnil]
     have h0 : graphLinearCorr g δ B A = 0 := by simp [graphLinearCorr]
-    rw [h0, sq, mul_zero]; positivity
-  · have hm_pos : (0 : ℝ) < g.edges.length := Nat.cast_pos.2 (List.length_pos_of_ne_nil hne)
+    rw [h0, sq, mul_zero]
+    positivity
+  · have hneU : (univ : Finset (Fin g.edges.length)).Nonempty :=
+      univ_nonempty_iff.2 ⟨⟨0, List.length_pos_of_ne_nil hne⟩⟩
     refine (sq_expect_le_expect_sq univ _).trans ?_
-    rw [Fintype.expect_eq_sum_div_card, Fintype.card_fin, div_le_iff₀ hm_pos]
-    calc (∑ i : Fin g.edges.length,
-          linearCorr (g.edges.get i).constraint δ
-            (B (g.edges.get i).dst) (A (g.edges.get i).src) ^ 2)
-      _ ≤ ∑ i : Fin g.edges.length,
+    calc (𝔼 i : Fin g.edges.length,
+            linearCorr (g.edges.get i).constraint δ
+              (B (g.edges.get i).dst) (A (g.edges.get i).src) ^ 2)
+      _ ≤ 𝔼 i : Fin g.edges.length,
             ((1 - 2 * δ) ^ (2 * k) +
               (k : ℝ) ^ 2 * ∑ x : β,
-                spectralWeight k (A (g.edges.get i).src) x *
-                  spectralWeight k (B (g.edges.get i).dst) ((g.edges.get i).constraint x)) :=
-        sum_le_sum fun i _ =>
+                spectralWeight k (A g.edges[i].src) x *
+                  spectralWeight k (B g.edges[i].dst) (g.edges[i].constraint x)) :=
+        expect_le_expect fun i _ =>
           linearCorr_sq_le (g.edges.get i).constraint hδ0 hδ1 k
             (hB (g.edges.get i).dst) (A (g.edges.get i).src)
-      _ = g.edges.length * (1 - 2 * δ) ^ (2 * k) +
-            (k : ℝ) ^ 2 * ∑ i : Fin g.edges.length, ∑ x : β,
-              spectralWeight k (A (g.edges.get i).src) x *
-                spectralWeight k (B (g.edges.get i).dst) ((g.edges.get i).constraint x) := by
-        rw [sum_add_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_sum]
-      _ ≤ g.edges.length * (1 - 2 * δ) ^ (2 * k) +
-            (k : ℝ) ^ 2 * (g.edges.length * (1 - (g.toGraph projectionEval).unsatVal)) := by
+      _ = (1 - 2 * δ) ^ (2 * k) + (k : ℝ) ^ 2 * 𝔼 i : Fin g.edges.length, ∑ x : β,
+            spectralWeight k (A g.edges[i].src) x *
+              spectralWeight k (B g.edges[i].dst) (g.edges[i].constraint x) := by
+        rw [expect_add_distrib, expect_const hneU, ← mul_expect]
+      _ ≤ (1 - 2 * δ) ^ (2 * k) + (k : ℝ) ^ 2 * (1 - (g.toGraph projectionEval).unsatVal) := by
         gcongr
-        exact sum_spectralWeight_le_unsatVal g k B A
-      _ = ((1 - 2 * δ) ^ (2 * k) + (k : ℝ) ^ 2 * (1 - (g.toGraph projectionEval).unsatVal)) *
-            g.edges.length := by ring
+        exact expect_spectralWeight_le_one_sub_unsatVal g k B A
 
 /-- When a Label Cover instance `g` has maximum satisfied edge fraction
 `1 - (g.toGraph projectionEval).unsatVal ≤ η` and `(1 - 2 * δ) ^ (2 * k) + k ^ 2 * η ≤ (8 * ε) ^ 2`

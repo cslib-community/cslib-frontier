@@ -45,7 +45,7 @@ theorem sampleCenteredBinomial_tail_le {η : ℕ} (hη : 0 < η) {B : ℝ} (hB :
   have hcount : μ.toOuterMeasure {a | B / 2 ≤ |(a : ℝ) - η / 2|} ≤
       ENNReal.ofReal C := by
     rw [ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) hC]
-    have h := countTrue_deviation η (uniform Bool) (ε := B / 2) (by positivity)
+    have h := countTrue_deviation η hη (uniform Bool) (ε := B / 2) (by positivity)
     simpa only [eval_uniform, PMF.uniformOfFintype_bool_apply_toReal, mul_one_div,
       show -2 * (B / 2) ^ 2 / (η : ℝ) = -B ^ 2 / (2 * η) by field_simp] using h
   have hlaw : eval (sampleCenteredBinomial η) =

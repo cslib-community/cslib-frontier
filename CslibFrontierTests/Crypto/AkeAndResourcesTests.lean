@@ -9,16 +9,12 @@ module
 
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Interactive.Security.Oracle
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Concrete
-import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Experiment
 import CslibFrontier.Crypto.Game.AttackResources
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
-import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.Fintype.Pi
 
 /-!
 # Attack resource models, AKE model, and concrete security framework tests
@@ -583,15 +579,15 @@ example :
     ProbComp.eval (effectiveKey sampleProtocol 0 (.connected 0) false aliceInst
         (mkState [alice, bob] [] [bobFresh])) =
       PMF.pure (some [true, true]) := by
-  simp [effectiveKey, mkState, aliceInst, bobFresh, Instance.compatible, Challenger.hasConnection,
-    mkInst, alice, bob]
+  simp [effectiveKey, mkState, aliceInst, bobFresh, Instance.compatible_iff,
+    Challenger.hasConnection, mkInst, alice, bob]
 
 example :
     ProbComp.eval (effectiveKey sampleProtocol 0 (.connected 0) false aliceInst
         (mkState [alice, bob] []
           [mkInst bob alice .right .finished [false, true] (some .fresh) none])) =
       PMF.pure none := by
-  simp [effectiveKey, mkState, aliceInst, Instance.compatible, Challenger.hasConnection, mkInst,
+  simp [effectiveKey, mkState, aliceInst, Instance.compatible_iff, Challenger.hasConnection, mkInst,
     alice, bob]
 
 example :
@@ -599,22 +595,22 @@ example :
         (mkState [alice, bob] [] [bobFresh,
           mkInst alice bob .left .finished [] (some (.connected 0)) (some [true, true])])) =
       PMF.pure none := by
-  simp [effectiveKey, mkState, aliceInst, bobFresh, Instance.compatible, Challenger.hasConnection,
-    mkInst]
+  simp [effectiveKey, mkState, aliceInst, bobFresh, Instance.compatible_iff,
+    Challenger.hasConnection, mkInst]
 
 example :
     ProbComp.eval (effectiveKey sampleProtocol 0 (.connected 0) false aliceInst
         (mkState [alice, bob] []
           [mkInst bob alice .left .finished [false, true] (some .fresh) (some [true, true])])) =
       PMF.pure none := by
-  simp [effectiveKey, mkState, aliceInst, Instance.compatible, mkInst]
+  simp [effectiveKey, mkState, aliceInst, Instance.compatible_iff, mkInst]
 
 example :
     ProbComp.eval (effectiveKey sampleProtocol 0 (.connected 0) false aliceInst
         (mkState [alice, bob, eve] []
           [mkInst bob eve .right .finished [false, true] (some .fresh) (some [true, true])])) =
       PMF.pure none := by
-  simp [effectiveKey, mkState, aliceInst, Instance.compatible, mkInst, alice, eve]
+  simp [effectiveKey, mkState, aliceInst, Instance.compatible_iff, mkInst, alice, eve]
 
 example :
     ProbComp.eval (effectiveKey sampleProtocol 0 (.connected 0) false aliceInst
@@ -629,13 +625,13 @@ example :
         (mkState [alice, bob] []
           [mkInst bob alice .right .running [false, true] (some .fresh) (some [true, true])])) =
       PMF.pure none := by
-  simp [effectiveKey, mkState, aliceInst, Instance.compatible, mkInst]
+  simp [effectiveKey, mkState, aliceInst, Instance.compatible_iff, mkInst]
 
 example :
     ProbComp.eval (effectiveKey sampleProtocol 0 (.connected 0) false aliceInst
         (mkState [alice, bob] [] [aliceInst])) =
       PMF.pure none := by
-  simp [effectiveKey, mkState, aliceInst, Instance.compatible, mkInst]
+  simp [effectiveKey, mkState, aliceInst, Instance.compatible_iff, mkInst]
 
 example :
     ProbComp.eval (effectiveKey sampleProtocol 0 (.connected 1) false aliceInst
@@ -1077,7 +1073,7 @@ private theorem freshSelf_outputsFreshUserKey (n : ℕ) :
   intro input hadm
   right
   refine ⟨[], [], ?_⟩
-  simp [freshSelfProtocol, mkTrivialProtocol, hadm.1, BitString.eval_sampleList]
+  simp [freshSelfProtocol, mkTrivialProtocol, hadm.parameter_eq, BitString.eval_sampleList]
 
 private theorem freshSelf_concrete_and_asymptotic :
     freshSelfProtocol.StaticallySecureWithin (fun _ _ => .fresh)
@@ -1131,12 +1127,14 @@ private theorem tooLongLeak_eq_twin_run_and_secure (ideal : Option Idealization)
   · refine eval_run_eq_of_step_eq_admissible tooLongLeakProtocol unguardedAbortTwin ideal n rfl rfl
       (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl) (fun input hadm => ?_) adv
     have hlen : ¬ (0 < input.message.length) := by
-      simpa [tooLongLeakProtocol, mkTrivialProtocol, Protocol.TooLong] using hadm.2.2.2.2
+      simpa [tooLongLeakProtocol, mkTrivialProtocol, Protocol.TooLong] using
+        hadm.not_tooLong_message
     simp [tooLongLeakProtocol, unguardedAbortTwin, mkTrivialProtocol, hlen]
   · refine idealSecureWithin_zero_of_no_finished_admissible tooLongLeakProtocol idl ?_ _
     intro k input hadm out hout
     have hlen : ¬ (0 < input.message.length) := by
-      simpa [tooLongLeakProtocol, mkTrivialProtocol, Protocol.TooLong] using hadm.2.2.2.2
+      simpa [tooLongLeakProtocol, mkTrivialProtocol, Protocol.TooLong] using
+        hadm.not_tooLong_message
     simp only [tooLongLeakProtocol, mkTrivialProtocol, hlen, ↓reduceIte, ProbComp.eval_pure,
       PMF.mem_support_pure_iff] at hout
     subst hout; decide
@@ -1190,26 +1188,26 @@ private theorem unregEcho_breaks_concrete_and_asymptotic (pf : PartnerFunction) 
         (fun _ _ => 1 / 2)) ∧
       ¬ unregEchoProtocol.StaticallySecure := by
   have hwithinQ :
-      ¬ unregEchoProtocol.StaticallySecureWithin pf Game.WithinQueries (fun _ _ => 1 / 2) := by
-    refine not_staticallySecureWithin_of_unregisteredPartner unregEchoProtocol pf [] [true] [] []
-      ⟨0, 3, by simp [unregEchoProtocol, mkTrivialProtocol, Protocol.TooLong],
-        by simp [unregEchoProtocol, mkTrivialProtocol, Protocol.TooLong],
-        by decide, unregEcho_step_char 0, withinQueries_singleDeliverAdv _ _ _ _ _, by norm_num⟩
+      ¬ unregEchoProtocol.StaticallySecureWithin pf Game.WithinQueries (fun _ _ => 1 / 2) :=
+    not_staticallySecureWithin_of_unregisteredPartner unregEchoProtocol pf 0 3 [] [true] [] []
+      (by simp [unregEchoProtocol, mkTrivialProtocol, Protocol.TooLong])
+      (by simp [unregEchoProtocol, mkTrivialProtocol, Protocol.TooLong])
+      (by decide) (unregEcho_step_char 0) (withinQueries_singleDeliverAdv _ _ _ _ _) (by norm_num)
   have hwithinTQ :
       ¬ unregEchoProtocol.StaticallySecureWithin pf (Game.WithinTimeAndQueries encBool)
         (fun _ _ => 1 / 2) := by
-    let errPrefix := encDeliverReply ⟨[], .finished, [true], none⟩
-    let adv := singleDeliverAdv [] [] (fun _ => errPrefix.length + 1) (fun _ r => r != errPrefix)
+    let adv := singleDeliverErrorAdv [] [] [true] []
     have hppt : IsOraclePPT encBool adv :=
       isOraclePPT_singleDeliverAdv [] [] _ _ (ComputableInPolyTime.const _) (by ppt)
     rw [isOraclePPT_iff_exists_polyBounded_computesOracleInTimeAndQueries] at hppt
     obtain ⟨T₀, _, _, _, hc, _⟩ := hppt
-    refine not_staticallySecureWithin_of_unregisteredPartner unregEchoProtocol pf [] [true] [] []
-      ⟨0, (T₀ 0 0, 3), by simp [unregEchoProtocol, mkTrivialProtocol, Protocol.TooLong],
-        by simp [unregEchoProtocol, mkTrivialProtocol, Protocol.TooLong],
-        by decide, unregEcho_step_char 0,
-        ⟨Game.withinOracleTime_iff.mpr ⟨T₀, le_rfl, hc⟩, withinQueries_singleDeliverAdv _ _ _ _ _⟩,
-        by norm_num⟩
+    exact not_staticallySecureWithin_of_unregisteredPartner unregEchoProtocol pf 0 (T₀ 0 0, 3)
+      [] [true] [] []
+      (by simp [unregEchoProtocol, mkTrivialProtocol, Protocol.TooLong])
+      (by simp [unregEchoProtocol, mkTrivialProtocol, Protocol.TooLong])
+      (by decide) (unregEcho_step_char 0)
+      ⟨Game.withinOracleTime_iff.mpr ⟨T₀, le_rfl, hc⟩, withinQueries_singleDeliverAdv _ _ _ _ _⟩
+      (by norm_num)
   have hasym : ¬ unregEchoProtocol.StaticallySecure := by
     refine not_staticallySecure_of_unregisteredPartner unregEchoProtocol [] [true] [] [] (by decide)
       (Filter.Frequently.of_forall fun n =>
@@ -1242,10 +1240,9 @@ private theorem zeroKey_step_char (n : ℕ) :
 private theorem zeroKey_two_queries_vs_three (idl : ℕ → Idealization) :
     zeroKeyProtocol.IdealSecureWithin idl (fun n (_ : Unit) adv => Game.WithinQueries n 2 adv)
         (fun _ _ => 0) ∧
-      (let expected := encDeliverReply ⟨[], .finished, [], some [false]⟩
-       let adv := singleDeliverAdv [] [] (fun _ => expected.length + 1) (fun _ r => r == expected)
-       Game.WithinQueries 1 3 adv ∧
-         zeroKeyProtocol.staticAdvantage (fun _ _ => .fresh) adv 1 = 1 / 2) := by
+      Game.WithinQueries 1 3 (singleDeliverPredictAdv [] [] [] [] (fun _ => [false])) ∧
+      zeroKeyProtocol.staticAdvantage (fun _ _ => .fresh)
+        (singleDeliverPredictAdv [] [] [] [] (fun _ => [false])) 1 = 1 / 2 := by
   refine ⟨idealSecureWithin_two_queries zeroKeyProtocol idl,
     withinQueries_singleDeliverAdv _ _ _ _ 1, ?_⟩
   have h := staticAdvantage_singleDeliver_predictableKey_fresh_eq zeroKeyProtocol 1
@@ -1255,15 +1252,15 @@ private theorem zeroKey_two_queries_vs_three (idl : ℕ → Idealization) :
     (zeroKey_step_char 1) rfl
   rw [h]
   simp only [zeroKeyProtocol, mkTrivialProtocol, id_eq]
-  exact NNReal.eq (by rw [NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]; norm_num)
+  apply NNReal.eq
+  rw [NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]
+  norm_num
 
 private theorem zeroKey_adv_zero_and_two :
-    (let expected0 := encDeliverReply ⟨[], .finished, [], some []⟩
-     let adv0 := singleDeliverAdv [] [] (fun _ => expected0.length + 1) (fun _ r => r == expected0)
-     zeroKeyProtocol.staticAdvantage (fun _ _ => .fresh) adv0 0 = 0) ∧
-    (let expected2 := encDeliverReply ⟨[], .finished, [], some [false, false]⟩
-     let adv2 := singleDeliverAdv [] [] (fun _ => expected2.length + 1) (fun _ r => r == expected2)
-     zeroKeyProtocol.staticAdvantage (fun _ _ => .fresh) adv2 2 = 3 / 4) := by
+    zeroKeyProtocol.staticAdvantage (fun _ _ => .fresh)
+        (singleDeliverPredictAdv [] [] [] [] (fun _ => [])) 0 = 0 ∧
+      zeroKeyProtocol.staticAdvantage (fun _ _ => .fresh)
+        (singleDeliverPredictAdv [] [] [] [] (fun _ => [false, false])) 2 = 3 / 4 := by
   refine ⟨?_, ?_⟩
   · have h := staticAdvantage_singleDeliver_predictableKey_fresh_eq zeroKeyProtocol 0
       (fun _ _ => .fresh) [] [] [] []
@@ -1271,16 +1268,16 @@ private theorem zeroKey_adv_zero_and_two :
       (by simp [zeroKeyProtocol, mkTrivialProtocol, Protocol.TooLong])
       (zeroKey_step_char 0) rfl
     simpa [zeroKeyProtocol, mkTrivialProtocol] using h
-  · intro expected2 adv2
-    have h := staticAdvantage_singleDeliver_predictableKey_fresh_eq zeroKeyProtocol 2
+  · have h := staticAdvantage_singleDeliver_predictableKey_fresh_eq zeroKeyProtocol 2
       (fun _ _ => .fresh) [] [] [] [false, false]
       (by simp [zeroKeyProtocol, mkTrivialProtocol, Protocol.TooLong])
       (by simp [zeroKeyProtocol, mkTrivialProtocol, Protocol.TooLong])
       (zeroKey_step_char 2) rfl
-    change zeroKeyProtocol.staticAdvantage (fun _ _ => .fresh) adv2 2 = _ at h
     rw [h]
     simp only [zeroKeyProtocol, mkTrivialProtocol, id_eq]
-    exact NNReal.eq (by rw [NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]; norm_num)
+    apply NNReal.eq
+    rw [NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]
+    norm_num
 
 private theorem zeroKey_breaks_and_exposed (pf : PartnerFunction) :
     (¬ zeroKeyProtocol.StaticallySecureWithin pf Game.WithinQueries (fun _ _ => 1 / 4)) ∧
@@ -1288,17 +1285,15 @@ private theorem zeroKey_breaks_and_exposed (pf : PartnerFunction) :
       (zeroKeyProtocol.IdealSecureWithin
         (fun _ => { partner := fun _ => .vulnerable, exposed := fun _ _ => true })
         (Game.WithinTimeAndQueries encBool) (fun _ _ => 0)) ∧
-      (let errPrefix := encDeliverReply ⟨[], .finished, [], none⟩
-       let adv := singleDeliverAdv [] [] (fun _ => errPrefix.length + 1) (fun _ r => r != errPrefix)
-       zeroKeyProtocol.idealAdvantage
-         (fun _ => { partner := fun _ => .vulnerable, exposed := fun _ _ => false })
-         adv 1 = 1) := by
+      zeroKeyProtocol.idealAdvantage
+        (fun _ => { partner := fun _ => .vulnerable, exposed := fun _ _ => false })
+        (singleDeliverErrorAdv [] [] [] []) 1 = 1 := by
   refine ⟨?_, ?_, idealSecureWithin_vulnerable_exposed zeroKeyProtocol _, ?_⟩
-  · refine not_staticallySecureWithin_of_predictableKey zeroKeyProtocol pf [] [] [] []
+  · refine not_staticallySecureWithin_of_predictableKey zeroKeyProtocol pf 1 3 [] [] [] []
       (fun m => List.replicate m false)
-      ⟨1, 3, by simp [zeroKeyProtocol, mkTrivialProtocol, Protocol.TooLong],
-        by simp [zeroKeyProtocol, mkTrivialProtocol, Protocol.TooLong], zeroKey_step_char 1,
-        withinQueries_singleDeliverAdv _ _ _ _ _, ?_⟩
+      (by simp [zeroKeyProtocol, mkTrivialProtocol, Protocol.TooLong])
+      (by simp [zeroKeyProtocol, mkTrivialProtocol, Protocol.TooLong])
+      (zeroKey_step_char 1) (withinQueries_singleDeliverAdv _ _ _ _ _) ?_
     have hlt : (1 / 4 : ℝ≥0) < 1 - (2 ^ 1 : ℝ≥0)⁻¹ := by
       rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by norm_num)]
       norm_num
@@ -1313,8 +1308,8 @@ private theorem zeroKey_breaks_and_exposed (pf : PartnerFunction) :
       (by simp [zeroKeyProtocol, mkTrivialProtocol, Protocol.TooLong])
       (by simp [zeroKeyProtocol, mkTrivialProtocol, Protocol.TooLong]) ?_
     intro ttp htt rh hrh out hout
-    have h := zeroKey_step_char 1 ttp htt rh hrh out hout
-    exact ⟨h.1, h.2.1, h.2.2.1⟩
+    obtain ⟨hfin, hmsgOut, hpart, _⟩ := zeroKey_step_char 1 ttp htt rh hrh out hout
+    exact ⟨hfin, hmsgOut, hpart⟩
 
 end CslibFrontierTests.Crypto.ConcreteAuthenticatedKeyExchange
 
@@ -1366,7 +1361,7 @@ theorem isPPTOn_twoStageCoin_roundTrip :
 
 /-- Submit `q` on channel `()` and read at most `limit` reply bits, given
 `encProd encBits encUnary`. -/
-def probePrefix (req : List Bool × ℕ) : WordOracleComp Unit (List Bool) :=
+def probePrefix (req : List Bool × ℕ) : FunctionOracleComp Unit (List Bool) :=
   List.take req.2 <$> ProbOracleComp.query ((), req.1)
 
 /-- `probePrefix` runs in `4 * |q| + 2 * limit + 6` halting steps while making at most `1` query
@@ -1410,11 +1405,13 @@ noncomputable def nullOracle : Unit × List Bool → StateT Unit PMF (List Bool)
   fun _ s => PMF.pure ([false], s)
 
 /-- Concrete experiment running `adversary n []` against `rareOracle n`. -/
-noncomputable def rareGame (adversary : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) : Game :=
+noncomputable def rareGame (adversary : ℕ → List Bool → FunctionOracleComp Unit Bool) (n : ℕ) :
+    Game :=
   (ProbOracleComp.runWith (rareOracle n) (adversary n []) ()).map Prod.fst
 
 /-- Reference experiment running `adversary n []` against `nullOracle`. -/
-noncomputable def nullGame (adversary : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) : Game :=
+noncomputable def nullGame (adversary : ℕ → List Bool → FunctionOracleComp Unit Bool) (n : ℕ) :
+    Game :=
   (ProbOracleComp.runWith nullOracle (adversary n []) ()).map Prod.fst
 
 private theorem closeTo_rareOracle_nullOracle (n : ℕ) (req : Unit × List Bool) (s : Unit) :
@@ -1459,7 +1456,7 @@ theorem indistinguishableWithin_rareGame_nullGame :
 /-- Non-vacuity and sharpness: a concrete `1`-query distinguisher achieves exact advantage
 `((2 : ℝ≥0) ^ n)⁻¹` between `rareGame` and `nullGame` at every parameter `n` (e.g. `1 / 4` at
 `n = 2`). -/
-def oneQueryDistinguisher : ℕ → List Bool → WordOracleComp Unit Bool :=
+def oneQueryDistinguisher : ℕ → List Bool → FunctionOracleComp Unit Bool :=
   fun _ _ => do
     let reply ← List.take 1 <$> ProbOracleComp.query ((), [])
     pure (reply.headD false)
@@ -1483,17 +1480,17 @@ theorem advantage_oneQueryDistinguisher (n : ℕ) :
 
 /-- Target game pair whose output bit is complemented relative to `rareGame` / `nullGame`, used to
 check concrete `(t, q) ↦ (t', q')` reduction composition. -/
-noncomputable def compRareGame (adversary : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) :
+noncomputable def compRareGame (adversary : ℕ → List Bool → FunctionOracleComp Unit Bool) (n : ℕ) :
     Game :=
   (rareGame adversary n).map Bool.not
 
-noncomputable def compNullGame (adversary : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) :
+noncomputable def compNullGame (adversary : ℕ → List Bool → FunctionOracleComp Unit Bool) (n : ℕ) :
     Game :=
   (nullGame adversary n).map Bool.not
 
 /-- Concrete reduction negating the target adversary's Boolean output. -/
-def negateAdversary (adversary : ℕ → List Bool → WordOracleComp Unit Bool) :
-    ℕ → List Bool → WordOracleComp Unit Bool :=
+def negateAdversary (adversary : ℕ → List Bool → FunctionOracleComp Unit Bool) :
+    ℕ → List Bool → FunctionOracleComp Unit Bool :=
   fun n aux => Bool.not <$> adversary n aux
 
 /-- Using `ComputesOracleInTimeOn.map` and `Game.IndistinguishableWithin.of_reduction`, a concrete

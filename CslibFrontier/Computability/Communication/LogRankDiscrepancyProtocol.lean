@@ -658,9 +658,8 @@ theorem gamma2Norm_le_sqrt_rank {X Y : Type*} [Finite X] [Finite Y]
   push Not at hlt
   let t : ℝ := (√(r : ℝ) + gamma2Norm A) / 2
   have ht_gt : √(r : ℝ) < t := by dsimp only [t]; linarith
-  have ht_pos : 0 < t := hsqrt_pos.trans ht_gt
   have ht_lt : t < gamma2Norm A := by dsimp only [t]; linarith
-  obtain ⟨W, hW_le, hW_sum⟩ := exists_gamma2Dual_le_one_lt_abs_sum A ht_pos ht_lt
+  obtain ⟨W, hW_le, hW_sum⟩ := exists_gamma2Dual_le_one_lt_abs_sum A ht_lt
   let s : ℝ := (1 + t / √(r : ℝ)) / 2
   have hs_gt1 : 1 < s := by
     have hdiv : 1 < t / √(r : ℝ) := (one_lt_div hsqrt_pos).mpr ht_gt
@@ -669,7 +668,7 @@ theorem gamma2Norm_le_sqrt_rank {X Y : Type*} [Finite X] [Finite Y]
     have hmul : (t / √(r : ℝ)) * √(r : ℝ) = t := div_mul_cancel₀ t hsqrt_pos.ne'
     dsimp only [s]; nlinarith
   obtain ⟨p, q, hp0, hq0, hpq_sum, hG_psd⟩ :=
-    exists_posSemidef_of_gamma2Dual_lt W (lt_of_le_of_lt hW_le hs_gt1)
+    exists_posSemidef_of_gamma2Dual_le W (hW_le.trans hs_gt1.le)
   set N : ℕ := Fintype.card X + Fintype.card Y + 1
   have hN_pos : (0 : ℝ) < (N : ℝ) := by positivity
   set ε : ℝ := (t - s * √(r : ℝ)) / ((N : ℝ) * √(r : ℝ))

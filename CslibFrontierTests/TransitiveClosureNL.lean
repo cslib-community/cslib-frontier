@@ -5,51 +5,34 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure.Converse
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.ReachabilityClosure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Tactic.LogSpace
 
-/-! # FO(TC) ⊆ NL clients -/
+/-! Concrete `FO(TC) = NL` clients: reachability, non-reachability, positive-closure normalization,
+halted-register step-formula boundaries, and direct `reflTransGen_mem_NL` boundary checks. -/
 
-@[expose] public section
+set_option linter.privateModule false
 
-namespace Cslib.Tests.TransitiveClosureNL
+namespace CslibFrontierTests.TransitiveClosureNL
 
-open FirstOrder Language Cslib.Logic Cslib.Logic.FO Cslib.Logic.FO.Ordered Cslib.Complexity
+open FirstOrder Language Turing Cslib.Turing Cslib.Logic Cslib.Logic.FO Cslib.Logic.FO.Ordered
+open Cslib.Complexity Cslib.Complexity.ConfigurationGraph Turing.MultiTapeNTM.ConfigurationGraph
 
-/-- The headline applies to every query defined by an FO(TC) sentence. -/
-example {L : Language} [L.IsRelational] (v : Vocabulary L) {K : Ordered.Query L}
-    (hK : TCDefinable K) : K.encodedLanguage v ∈ NL encStructure :=
-  hK.encodedLanguage_mem_NL v
-
-/-- In particular to every query defined by a sentence with positive closures. -/
-example {L : Language} [L.IsRelational] (v : Vocabulary L) {K : Ordered.Query L}
-    (hK : PosTCDefinable K) : K.encodedLanguage v ∈ NL encStructure :=
-  hK.encodedLanguage_mem_NL v
-
-/-- First-order definable queries are covered too. -/
-example {L : Language} [L.IsRelational] (v : Vocabulary L) {K : Ordered.Query L}
-    (hK : Definable K) : K.encodedLanguage v ∈ NL encStructure :=
-  hK.posTCDefinable.encodedLanguage_mem_NL v
-
-/-! ### Reachability from `0` to `max` in a directed graph -/
-
-/-- One binary edge relation. -/
-inductive Rel : ℕ → Type
+private inductive Rel : ℕ → Type
   | edge : Rel 2
 
-/-- The language of directed graphs. -/
-abbrev G : Language where
+private abbrev G : Language where
   Functions _ := Empty
   Relations := Rel
 
-instance : G.IsRelational := fun _ => inferInstance
+private instance : G.IsRelational := fun _ => inferInstance
 
-/-- The vocabulary listing the edge relation. -/
-def vocabulary : Vocabulary G where
+private def vocabulary : Vocabulary G where
   count := 1
   symbol :=
     { toFun := fun _ => ⟨2, Rel.edge⟩
@@ -57,33 +40,25 @@ def vocabulary : Vocabulary G where
       left_inv := fun _ => Subsingleton.elim _ _
       right_inv := by rintro ⟨_, r⟩; cases r; rfl }
 
-/-- The edge body, with the two endpoints as the bound variables of the closure. -/
-def edgeBody : Operator.Formula (language G) TC.shape [] (Empty ⊕ Fin (2 * 1)) :=
+private def edgeBody : Operator.Formula (language G) TC.shape [] (Empty ⊕ Fin (2 * 1)) :=
   .ofFO (Relations.formula₂ ((LHom.sumInl : G →ᴸ language G).onRelation Rel.edge)
     (Term.var (Sum.inr 0)) (Term.var (Sum.inr 1)))
 
-/-- `max` is reachable from `0` along edges. -/
-def reach : Operator.Formula (language G) TC.shape [] Empty :=
+private def reach : Operator.Formula (language G) TC.shape [] Empty :=
   TC.tc edgeBody (TC.pair ![zero G] ![max G])
 
-/-- The reachability query, stated semantically on vertices. -/
-def Reach : Ordered.Query G :=
+private def Reach : Ordered.Query G :=
   {M | Relation.ReflTransGen (fun x y : Fin M.size => Structure.RelMap (L := G) Rel.edge ![x, y])
     ((zero G).realize (Empty.elim : Empty → Fin M.size))
     ((max G).realize (Empty.elim : Empty → Fin M.size))}
 
-theorem positive_reach : TC.Positive reach true := ⟨rfl, trivial⟩
-
-/-- The sentence `reach` defines the reachability query. -/
-theorem realize_reach (M : Ordered.Structure G) :
+private theorem realize_reach (M : Ordered.Structure G) :
     M ∈ Reach ↔ reach.Realize (M := M) TC.interpretation ScopedEnv.empty Empty.elim := by
   have hedge : ∀ us vs : Fin 1 → Fin M.size,
-      edgeBody.Realize TC.interpretation ScopedEnv.empty
-          (Sum.elim Empty.elim (TC.pair us vs)) ↔
+      edgeBody.Realize TC.interpretation ScopedEnv.empty (Sum.elim Empty.elim (TC.pair us vs)) ↔
         Structure.RelMap (L := G) Rel.edge ![us 0, vs 0] := by
     intro us vs
-    simp only [edgeBody, Operator.Formula.realize_ofFO, Formula.realize_rel₂,
-      LHom.map_onRelation]
+    simp only [edgeBody, Operator.Formula.realize_ofFO, Formula.realize_rel₂, LHom.map_onRelation]
     rfl
   rw [reach, TC.realize_tc_pair]
   simp only [Reach, Set.mem_ofPred_eq, Matrix.cons_val_fin_one]
@@ -95,43 +70,37 @@ theorem realize_reach (M : Ordered.Structure G) :
     exact Relation.ReflTransGen.lift (fun us : Fin 1 → Fin M.size => us 0)
       (fun us vs huv => (hedge us vs).mp huv) _ _ h
 
-/-- **Directed reachability is in native `NL`**, at the source-only encoding of graphs. -/
-example : Reach.encodedLanguage vocabulary ∈ NL encStructure :=
-  PosTCDefinable.encodedLanguage_mem_NL ⟨reach, positive_reach, realize_reach⟩ vocabulary
+private theorem realize_nonReach (M : Ordered.Structure G) :
+    M ∈ Reachᶜ ↔
+      reach.neg.Realize (M := M) TC.interpretation ScopedEnv.empty Empty.elim := by
+  rw [Operator.Formula.realize_neg, ← realize_reach]; rfl
 
-/-! ### Polarity -/
+example : Reach.encodedLanguage vocabulary ∈ NL encStructure ∧
+    Reachᶜ.encodedLanguage vocabulary ∈ NL encStructure ∧
+    PosTCDefinable Reachᶜ ∧
+    ¬ TC.Positive reach.neg true ∧ TC.Positive reach.neg.neg true ∧ TC.width reach = 1 :=
+  ⟨PosTCDefinable.encodedLanguage_mem_NL ⟨reach, ⟨rfl, trivial⟩, realize_reach⟩ vocabulary,
+    TCDefinable.encodedLanguage_mem_NL ⟨reach.neg, realize_nonReach⟩ vocabulary,
+    (tcDefinable_iff_posTCDefinable vocabulary Reachᶜ).mp ⟨reach.neg, realize_nonReach⟩,
+    fun h => Bool.false_ne_true h.1, ⟨rfl, trivial⟩, rfl⟩
 
-/-- A negated closure is not positive. -/
-example : ¬ TC.Positive reach.neg true := fun h => Bool.false_ne_true h.1
-
-/-- A doubly negated closure is positive. -/
-example : TC.Positive reach.neg.neg true := positive_reach
-
-/-- The closure has width one. -/
-example : TC.width reach = 1 := rfl
-
-/-! ### Non-reachability: a negated closure -/
-
-/-- `max` is not reachable from `0`. -/
-def nonReach : Operator.Formula (language G) TC.shape [] Empty := reach.neg
-
-/-- The non-reachability query. -/
-def NonReach : Ordered.Query G := Reachᶜ
-
-/-- The sentence `nonReach` defines the non-reachability query. -/
-theorem realize_nonReach (M : Ordered.Structure G) :
-    M ∈ NonReach ↔
-      nonReach.Realize (M := M) TC.interpretation ScopedEnv.empty Empty.elim := by
-  rw [nonReach, Operator.Formula.realize_neg, ← realize_reach]
-  rfl
-
-/-- `nonReach` lies outside the positive fragment. -/
-example : ¬ TC.Positive nonReach true := fun h => Bool.false_ne_true h.1
-
-/-- **Directed non-reachability is in native `NL`**, via structural closure of `NL` under
-complement (`NL = coNL`). -/
-example : NonReach.encodedLanguage vocabulary ∈ NL encStructure :=
-  TCDefinable.encodedLanguage_mem_NL ⟨nonReach, realize_nonReach⟩ vocabulary
+example {k : ℕ} {State : Type} [Fintype State]
+    {L : Language} {N : ℕ} [Fact (2 ≤ N)] [L.Structure (Fin N)]
+    {inputFormula : Option Bool → (language L).Formula (Fin 1)}
+    {lengthFormula : (language L).Formula (Fin 1)} {w : List Bool}
+    (hinput : ∀ s (a : Fin N), (inputFormula s).Realize ![a] ↔ inputAt w a.val = s)
+    (hlen : ∀ a : Fin N, lengthFormula.Realize ![a] ↔ w.length = a.val) (hn : w.length < N)
+    (ntm : MultiTapeNTM k Bool State) (x y : Register k → Fin N)
+    (hx : (x .control).val = stateCode (none : Option State)) (hxy : x ≠ y) :
+    (stepFormula L inputFormula lengthFormula ntm (fun i => .var (Sum.inl i))
+        (fun i => .var (Sum.inr i))).Realize (Sum.elim x x) ∧
+    ¬ (stepFormula L inputFormula lengthFormula ntm (fun i => .var (Sum.inl i))
+        (fun i => .var (Sum.inr i))).Realize (Sum.elim x y) := by
+  refine ⟨(realize_stepFormula hinput hlen hn ntm _ _ _).mpr (.inl ⟨hx, rfl⟩), ?_⟩
+  rw [realize_stepFormula hinput hlen hn]
+  rintro (⟨_, h⟩ | ⟨q, _, _, _, _, hc, _⟩)
+  · exact hxy (funext fun i => Fin.ext (congrFun h i).symm)
+  · exact Option.some_ne_none q (stateCode_injective (hc.symm.trans hx))
 
 /-! ### Direct `reflTransGen_mem_NL` boundary and client checks -/
 
@@ -165,4 +134,4 @@ example :
       (Relation.ReflTransGen.single ⟨by decide, by decide, rfl⟩).tail
         ⟨by decide, by decide, rfl⟩⟩⟩
 
-end Cslib.Tests.TransitiveClosureNL
+end CslibFrontierTests.TransitiveClosureNL

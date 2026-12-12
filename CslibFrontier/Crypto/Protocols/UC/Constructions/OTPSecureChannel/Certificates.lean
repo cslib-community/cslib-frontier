@@ -412,7 +412,7 @@ private theorem poly_needsCt {γ : Type} {enc : γ ↪ List Bool}
 /-! ### Lowered oracle helpers and PPT certificate builder -/
 
 private abbrev netCall (p : PPTParam 2) (q : RoutedNetQ 2 SmtInput SmtBackdoor) :
-    WordOracleComp Unit (RoutedNetR (List Bool) SmtStatus) :=
+    FunctionOracleComp Unit (RoutedNetR (List Bool) SmtStatus) :=
   ProbOracleComp.lowerWith smtIf p.replyBound (queryNet q)
 private theorem isOraclePPTOn_flush (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) : IsOraclePPTOn (encProd encP encPadSimState) encUnit (fun x =>

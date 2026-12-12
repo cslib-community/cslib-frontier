@@ -989,7 +989,7 @@ private theorem testBit_sum_pow_filter {n : ℕ} (P : Fin n → Bool) (k : ℕ) 
       if hk : k < n then P ⟨k, hk⟩ else false := by
   rw [← Finset.sum_image (f := fun j => 2 ^ j) (g := Fin.val) Fin.val_injective.injOn]
   apply Bool.eq_iff_iff.mpr
-  rw [Nat.testBit_sum_two_pow]
+  rw [Cslib.ForMathlib.Nat.testBit_sum_two_pow]
   simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
   split_ifs with hk
   · exact ⟨fun ⟨i, hi, hval⟩ => by rwa [show (⟨k, hk⟩ : Fin n) = i from Fin.ext hval.symm],
