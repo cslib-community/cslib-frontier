@@ -45,13 +45,15 @@ and Zohner [DemmlerSchneiderZohner2015] (NDSS 2015, Sections III–IV, pp. 5–8
     `Cslib.Circuits.fullSignature 2 Bool`, with functional correctness and injective/terminal
     output-wire invariants.
 * **`CslibFrontier.Crypto.Protocols.MPC.ABY.GarbledConversions`**:
-  - Garbled-circuit `A2Y` (§IV-C, p. 7; `a2yProtocol`) and `A2B = Y2B ∘ A2Y` (§IV-D, p. 7;
-    `a2bProtocol`) over `CslibFrontier.Crypto.Protocols.MPC.Yao.ShareOutput` on
-    `rippleAddCircuit k` in `batchOTWorld k (K × Bool)`.
-  - Garbled-circuit `Y2A` (§IV-F, p. 8; `y2aGarbledProtocol`) over
+  - Per-instance garbled-circuit `A2Y` (step toward §IV-C, p. 7; `a2yProtocol`) and
+    `A2B = Y2B ∘ A2Y` (step toward §IV-D, p. 7; `a2bProtocol`) over
+    `CslibFrontier.Crypto.Protocols.MPC.Yao.ShareOutput` on `rippleAddCircuit k` in
+    `batchOTWorld k (K × Bool)`.
+  - Per-instance `Y2B` + garbled-`B2A` (`k`-OT via `batchOTWorld`) realization of garbled-circuit
+    `Y2A` (step toward §IV-F, p. 8; `y2aGarbledProtocol`) over
     `CslibFrontier.Crypto.Protocols.MPC.Yao` on `y2aAdderCircuit k` in `batchOTWorld k (K × Bool)`.
-  - Output correctness, exact zero-advantage garbler privacy against `{0}`, and concrete
-    PRF-bounded semi-honest evaluator privacy against `{1}` for all three protocols.
+  - Output correctness, exact zero-advantage garbler privacy against `{0}`, and concrete fixed-`k`
+    PRF-reduction semi-honest evaluator privacy against `{1}` for all three protocols.
 
 ## Scope and modeling simplifications
 
@@ -62,10 +64,10 @@ and Zohner [DemmlerSchneiderZohner2015] (NDSS 2015, Sections III–IV, pp. 5–8
   concrete fixed-`k` PRF-bounded evaluator privacy (`{1}`) in `batchOTWorld k (K × Bool)`. No
   asymptotic security parameter, OT-extension instantiation, C-OT bit truncation (§IV-E), PPT
   simulator certification, or malicious security is formalized.
-* **Sign convention and OT re-keying in `y2aGarbledProtocol`:** `y2aGarbledProtocol` computes
-  `(-r, x + r)` over `y2aAdderCircuit k` and transfers `P₁`'s `k` colour bits through
-  `batchOTWorld k (K × Bool)`, rather than reusing `P₁`'s existing `YShare` wire keys with `0` OTs
-  via a subtraction circuit `(r, x - r)`.
+* **Sign convention and `k`-OT realization in `y2aGarbledProtocol`:** `y2aGarbledProtocol`
+  realizes `Y2B` + garbled-`B2A` (`k` OTs via `batchOTWorld k (K × Bool)` inside `MPC.Yao`),
+  computing `(-r, x + r)` over `y2aAdderCircuit k` rather than DSZ15 §IV-F's 0-OT wire-key-reuse
+  subtraction circuit `(r, x - r)`.
 * **Yao wire keys:** `YGarblerShare` uses independent per-wire keys `(key j false, key j true)`
   with point-and-permute colour bits (as noted in [DemmlerSchneiderZohner2015] §III-C1, p. 6,
   matching `Cslib.Crypto.Garbling`), rather than free-XOR correlated offsets `k_1 = k_0 ⊕ R`.
@@ -75,7 +77,8 @@ and Zohner [DemmlerSchneiderZohner2015] (NDSS 2015, Sections III–IV, pp. 5–8
 * [D. Demmler, T. Schneider, and M. Zohner, *ABY – A Framework for Efficient Mixed-Protocol
   Secure Two-Party Computation*][DemmlerSchneiderZohner2015], NDSS 2015, Sections III–IV (pp. 5–8).
 * [V. Kolesnikov and T. Schneider, *Improved Garbled Circuit: Free XOR Gates and
-  Applications*][KolesnikovSchneider2008], ICALP 2008.
+  Applications*][KolesnikovSchneider2008], ICALP 2008, Section 4 ("Integer Adder and Multiplier",
+  pp. 10–11, Fig. 3 of the author's copy; LNCS 5126, pp. 486–498).
 * [M. Bellare, V. T. Hoang, and P. Rogaway, *Foundations of Garbled
   Circuits*][BellareHoangRogaway2012], CCS 2012.
 * [D. Beaver, S. Micali, and P. Rogaway, *The Round Complexity of Secure
