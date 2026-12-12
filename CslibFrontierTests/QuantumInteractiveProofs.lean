@@ -27,7 +27,7 @@ private abbrev verifier : UniformInteractiveVerifier where
   privateWidth n := n + 1
   messageWidth _ := 1
   exchangeTurns _ := [[]]
-  finalTurn _ := [(false, ⟨false, 0, [1]⟩)]
+  finalTurn _ := [⟨false, ⟨false, 0, [1]⟩⟩]
   computableInPolyTime_privateWidth := .unary_succ
   computableInPolyTime_messageWidth := .const 1
   computableInPolyTime_exchangeTurns := .const _
@@ -49,7 +49,7 @@ private theorem interaction_flip :
     ext i
     rfl
   change [⟨1, Gate.not, verifier.proverWires 0 0⟩] ++
-    (Circuit.ofPhaseCodes 2 [(false, ⟨false, 0, [1]⟩)]).mapWires
+    (Circuit.ofPhaseCodes 2 [⟨false, ⟨false, 0, [1]⟩⟩]).mapWires
       (verifier.verifierWires 0 0) = _
   rw [hV]
   have hP : verifier.proverWires 0 0 =
@@ -83,7 +83,7 @@ example : verifier.acceptProb [] (p := 0) (fun _ => 1) = 0 := by
   have hinter : verifier.interaction 0 (p := 0) (fun _ => 1) =
       ⟨1, 1, verifier.proverWires 0 0⟩ :: Circuit.ofCodes 2 [⟨false, 0, [1]⟩] := by
     change [⟨1, 1, verifier.proverWires 0 0⟩] ++
-      (Circuit.ofPhaseCodes 2 [(false, ⟨false, 0, [1]⟩)]).mapWires
+      (Circuit.ofPhaseCodes 2 [⟨false, ⟨false, 0, [1]⟩⟩]).mapWires
         (verifier.verifierWires 0 0) = _
     rw [hV]
     simp [Circuit.ofPhaseCodes, PhaseGateCode.toPlacedGate?, Circuit.ofCodes,
