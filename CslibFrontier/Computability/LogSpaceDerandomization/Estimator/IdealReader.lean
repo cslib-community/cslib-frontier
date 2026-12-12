@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Capp
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedVectors
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Decision
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.BasePorts
+-- Unfolds `DescriptorRead.incrementDigits` to match the machine's descriptor increments.
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorDigits
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Induction
 
 /-!
@@ -29,7 +31,8 @@ This is the mathematical content of an evaluator. What remains for
 `PairedTimeLayerFamily.EvaluatorInLogSpace` is that the digit prefix is computed by a machine in
 logarithmic space. Towards this, the machine's recursive terminal motion, with the retention
 bits and the correction test computed from the reads, returns at every correction row the
-position that the reads store there.
+position that the reads store there, and a row machine whose lower calls return the reads'
+endpoints and digits computes the retention bits and the final row-output digits of the reads.
 
 ## Main definitions
 
@@ -46,6 +49,10 @@ position that the reads store there.
   within `1 / 8` of the start estimate.
 * `PairedTimeLayerFamily.recursiveMotion_left_eq_cappedPositionRead`: at correction rows, the
   machine's recursive motion returns the positions of the reads.
+* `encodedKeep_ofTask`: the retention bits of the reads at a row depend only on its task, budget
+  and environment.
+* `PairedTimeLayerFamily.clampedRows_values_ideal`: the machine's retention bits, clamped reads
+  and final row-output digits are those of the reads, given its lower-budget visits and digits.
 -/
 
 public section
@@ -132,6 +139,28 @@ theorem exists_valid : ∃ q : ReaderParams, q.Valid := by
     linarith
 
 end ReaderParams
+
+/-- The retention bits `encodedKeep` at a row of a task `τ` are those of the candidate row
+`encodedCandidateRow` of `τ` at the row's budget. They do not depend on the row's group or
+ordinal, nor on the modulus and roof of the context. -/
+theorem encodedKeep_ofTask {α : Type} {enc : α ↪ List Bool}
+    (F : Cslib.Complexity.PairedTimeLayerFamily enc)
+    (a : α) (N P : ℕ) [Fact P.Prime] (p : EstimatorParams) (read : DescriptorRead concreteParams.m)
+    (ζBits ηBits c margin modulus roof : ℕ) (τ : RowTask P concreteParams) (σ : Environment P 3)
+    (query : KeptVisitInput) (x : ZMod P) :
+    encodedKeep F a N P p read ζBits ηBits c margin
+        ⟨modulus, roof, some ⟨.ofTask τ, ofEnv σ, query⟩⟩ x.val =
+      (ClampedRowDigits.candidateRow
+        (encodedCandidateRow F a N p τ query.budget σ x read.position fun _ _ => false)
+        concreteParams.K (c + 4 + margin) ηBits query.budget
+        (read.incrementDigits F a p τ N query.budget ζBits c margin σ x)).keep := by
+  have valid : (RowTaskData.ofTask τ).frame.source ≠ (RowTaskData.ofTask τ).frame.terminal ∧
+      (RowTaskData.ofTask τ).frame.a ≤ (RowTaskData.ofTask τ).frame.t :=
+    ⟨τ.frame.ne, τ.frame.usage_le⟩
+  unfold encodedKeep
+  dsimp only
+  rw [dite_eq_left_of_eq_true (eq_true valid)]
+  simp only [RowTaskData.toTask_ofTask, toEnv_ofEnv, ZMod.natCast_zmod_val]
 
 end Matrix.HierarchyParams.H4RankEnvironment.ForwardTerminal
 
@@ -386,5 +415,199 @@ theorem recursiveMotion_left_eq_cappedPositionRead (hq : q.Valid) (hs : s.Valid 
   · intro τ σ M _ port x k hk hd
     rw [hpos]
     exact hexposed τ σ M port x k hk hd
+
+open ContributionStack Turing.MultiTapeTM Cslib.Catalytic in
+/-- **The machine's clamped rows are those of the reads.** For valid constants, a row machine
+whose parameters are those of the reads built budget by budget computes, at the row of a task `τ`
+at budget `M` in environment `σ` and cursor `x`, the retention bits `encodedKeep` of the reads at
+every group, and in the final group the row-output digits of the streams `encodedStreams` and the
+final positions `encodedPos` of the reads. Intermediate clamped reads are those of the reads'
+candidate row `encodedCandidateRow` after each group.
+
+This instantiates `ContributionStack.systemWithNativeOperands_clampedRows_values` with the reads
+`idealReads`: its hypotheses on candidate counts, endpoints, increments and their norms hold for
+the reads. The remaining hypotheses concern the machine: its catalytic memory, and that its
+lower-budget descriptor visits and operand digits return the reads' endpoints and digits. -/
+theorem clampedRows_values_ideal (hq : q.Valid) (hs : s.Valid concreteParams) (a : α)
+    (rounds : ℕ) (widths : α → VertexWidths)
+    (hw : ComputableInSpace widths enc encVertexWidths fun a => Nat.log2 (enc a).length)
+    (hwidth : (fun a => (widths a).size) ≼ fun a => Nat.log2 (enc a).length)
+    (init : α → Context concreteParams.m)
+    (hinit : ComputableInSpace init enc encContext fun a => Nat.log2 (enc a).length)
+    (depth : ℕ) (hN : 0 < q.N) (hdepth : 20 + 8 * rounds ≤ depth)
+    (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
+    (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ depth)
+    (lookup : (Invocation concreteParams.m concreteParams.K × ℕ × VertexMemory) × α →
+      Reply concreteParams.K × ℕ × VertexMemory)
+    (hlookup : ComputableInSpace lookup
+      (encPair (encReadRegisters concreteParams.m concreteParams.K) enc)
+      (encPair (encReply concreteParams.K) encState)
+      fun x => (encReadRegisters concreteParams.m concreteParams.K x.1).length +
+        Nat.log2 (enc x.2).length)
+    (rate offset readRate groupRate : ℕ) {limit : α → ℕ}
+    (hlimit : ComputableInSpace limit enc encNat fun a => Nat.log2 (enc a).length)
+    (hlimitSize : limit ≼ fun a => Nat.log2 (enc a).length)
+    {readValue : (Parameters concreteParams.m concreteParams.K × ℕ × VertexMemory) × α →
+      Dig × ℕ × VertexMemory}
+    (hvalue : ComputableInSpace readValue
+      (encPair (encOperandRegisters concreteParams.m concreteParams.K) enc)
+      (encPair encDig encState)
+      fun x => (encOperandRegisters concreteParams.m concreteParams.K x.1).length +
+        Nat.log2 (enc x.2).length)
+    {p : EstimatorParams} (hp : s.toParams (F.logSize a) = p)
+    (hmodulus : (init a).modulus = F.modulus s a) (hroof : (init a).roof = p.roof)
+    {B digitBits : ℕ} (hwidths : widths a = vertexWidths B digitBits)
+    (hbits : F.modulus s a ≤ 2 ^ digitBits)
+    (τ : RowTask (F.modulus s a) concreteParams) (M : ℕ) (σ : Environment (F.modulus s a) 3)
+    (x : ZMod (F.modulus s a))
+    (hrate : readRate + clampedUpdateOverhead concreteParams.m p.walk q.N ≤ groupRate)
+    (hbackRate : groupRate ≤ 2 * readRate)
+    (hretentionRate : retentionExpressionRate concreteParams.m p.walk q.N (q.c + 4 + q.margin)
+      s.ηBits ≤ groupRate)
+    (hceiling : offset + groupRate * (M + 1) ≤ rate * ((init a).rowBudget + 1))
+    (hexponent : τ.frame.a ≤ limit a) :
+    let P := F.modulus s a
+    let read := F.idealReads q s a
+    let K := concreteParams.K
+    let b := q.c + 4 + q.margin
+    let sys := systemWithNativeOperands
+      (ForwardTerminal.system concreteParams.m p.walk K q.N b s.ηBits rounds p enc F widths hw
+        hwidth init hinit depth hN hdepth henv hgroup hkind lookup hlookup)
+      F p.walk q.N rate p.walk s.ζBits q.margin q.c b s.ηBits limit hlimit hlimitSize readValue
+      hvalue
+    let countAt := descriptorCandidateCount concreteParams.m p.walk K q.N (groups M)
+    let row (g i : ℕ) : Row concreteParams.m := ⟨.ofTask τ, ofEnv σ, ⟨M, g, i⟩⟩
+    let slack g := dyadicSlack (groups M) g
+    let DAt g j := Desc.ofNat concreteParams.m q.N (slack g) j
+    let count g := descCount concreteParams.m p.walk q.N (slack g)
+    let endpoint g j := (DAt g j).encodedEndpoint F a p (.ofTask τ) q.N M (slack g) P (ofEnv σ)
+      x.val read.position
+    let X := encodedCandidateRow F a q.N p τ M σ x read.position fun _ _ => false
+    let increment := read.incrementDigits F a p τ q.N M s.ζBits q.c q.margin σ x
+    let keep := encodedKeep F a q.N P p read s.ζBits s.ηBits q.c q.margin
+      ⟨P, p.roof, some (Row.ofCall ⟨.ofTask τ, M, ofEnv σ, 0⟩)⟩ x.val
+    let streams := encodedStreams F a q.N p read s.ζBits s.ηBits q.c q.margin τ M σ x
+    let pos := encodedPos F a q.N p s.ζBits s.ηBits q.c q.margin read τ M σ x
+    ∀ (A : sys.Meaning a),
+      (∀ live : ℕ × VertexMemory, A.Inv live → live.1 = x.val →
+        ∃ memory : VertexCatState B digitBits, live.2 = VertexMemory.ofState memory) →
+      (∀ g < groups M, ∀ j < count g, (DAt g j).kind ≠ .exact →
+        ∀ (action : CandidateEndpointAction) (stack : List sys.Frame) (live : ℕ × VertexMemory),
+          let child := sys.par ((.inl (.inl (.visit (.inr j))), stack), a)
+          A.Inv live → live.1 = x.val →
+          A.Occurs child → child.forward.context.row = some (row g j) →
+          child.forward.action = action →
+          (∀ v < P, child.forward.resolveEndpoint (init a) p rounds q.N v = some v) →
+          let out := (endpoint g j).elim ((false, 0), live.2)
+            (fun z => action.runNative (widths a) z live.2)
+          A.value child live = (comparisonReply out.1, live.1, out.2)) →
+      (∀ g < groups M, ∀ c (signal : Fin 2) j, j < count g →
+        (DAt g j).kind ≠ .exact → signal = (DAt g j).kind.signal → (endpoint g j).isSome →
+        ∀ t ≤ offset + groupRate * slack g, ∀ u ≤ t + 20,
+        ∀ (stack : List sys.Frame) (live : ℕ × VertexMemory),
+          let operand := sys.par ((operandRoute t true u, stack), a)
+          A.Inv live → live.1 = x.val →
+          A.Occurs operand → operand.forward.context.row = some (row g c) →
+          operand.call = some ⟨signal, j, t⟩ →
+          readValue ((operand, live), a) = ((DAt g j).portDigits F a q.c p (.ofTask τ) q.N M
+            (slack g) P (ofEnv σ) x.val read u, live)) →
+      ∀ g < groups M, ∀ live : ℕ × VertexMemory, A.Inv live → live.1 = x.val →
+        let OnRow (c : ℕ) (route : Route K) (reply : Reply K) := ∀ stack : List sys.Frame,
+          let i := sys.par ((route, stack), a)
+          A.Occurs i → i.forward.context.row = some (row g c) → A.value i live = (reply, live)
+        (∀ c < countAt g, OnRow c (.inl (.inl (.kept (.inl (some c)))))
+          (.inl (.inr (.inr (keep g c))))) ∧
+        (∀ c ordinal (call : RowSignalRead) (currentGroup : Bool) (route : Route K),
+          route.replay = (if currentGroup then ordinal.map rawInputStep
+            else (clampedReadRoute ordinal call false).replay) →
+          sys.kind route = sys.kind (clampedReadRoute none ⟨0, 0⟩ true) →
+          call.place ≤ offset + readRate * slack g →
+          ∀ stack : List sys.Frame,
+            let i := sys.par ((route, stack), a)
+            A.Occurs i → i.forward.context.row = some (row g c) → i.signalRead = call →
+            i.clampedEntry = some ⟨ordinal, call⟩ → i.placeReady = true →
+            A.value i live = (.inr
+              ((ClampedRowDigits.iterate X K b s.ηBits M increment (g + 1)).read
+                ordinal call.signal call.place), live)) ∧
+        ∀ c ordinal (precision : ℕ), g + 1 = groups M →
+          ordinal < compatibleCapacity K 1 0 →
+          precision + 24 ≤ offset + readRate * slack g →
+          ∀ waiting : List sys.Frame,
+            (sys.par ((finalRankRoute false 0, waiting), a)).forward.context.row =
+              some (row g c) →
+            ∀ input t, t ≤ precision →
+              A.Occurs (sys.par ((rowOutputLeafRoute ordinal input t, waiting), a)) →
+              let digit := streams.rowOutputOperand pos K (compatibleCapacity K 1 0)
+                (pos ordinal) input t
+              A.value (sys.par ((rowOutputLeafRoute ordinal input t, waiting), a)) live =
+                (.inr digit, live) := by
+  intro P read K b sys countAt row slack DAt count endpoint X increment keep streams pos A
+    typedMemory visits digits
+  subst hp
+  set p := s.toParams (F.logSize a)
+  have : NeZero q.N := ⟨hN.ne'⟩
+  obtain ⟨h0, hE, hb, -, -, Q, hQb, -, hQ⟩ := idealSetup hq hs a
+  have hdim : F.dim a ≤ P := by
+    simpa [HierarchyBase.size, hierarchyBase] using h0
+  have hread (j : ℕ) : read.Agrees Q q.c M (dyadicSlack (groups M) j) :=
+    (hQ M).2.mono (dyadicSlack_pos _ j)
+  let vertex : ZMod P ↪ ℕ := ⟨ZMod.val, ZMod.val_injective P⟩
+  let n := compatibleCapacity K (groups M)
+  let Y := ClampedRowDigits.candidateRow X K b s.ηBits M increment
+  have hY : Y = { X with keep := Y.keep } := ClampedRowDigits.candidateRow_eq ..
+  -- The reads' endpoints are those of the port system.
+  have hendpoint (g j : ℕ) :
+      (Y.cand n g (CandidateRow.oldLen n g + j)).map vertex = endpoint g j := by
+    have hcand : Y.cand n g (CandidateRow.oldLen n g + j) = X.term g j := by
+      rw [hY]
+      change candPos _ _ (X.term g) _ = _
+      simp [candPos]
+    have he : endpoint g j = _ := (DAt g j).encodedEndpoint_eq_pos Q h0 hQb p τ σ x
+      read.position (hread g).position le_top le_top
+    rw [hcand]
+    change (Option.map Nat.cast (endpoint g j)).map ZMod.val = _
+    rw [he, Option.map_map, Option.map_map]
+    congr 1
+    funext y
+    simp
+  -- The retention bits of the generated candidate row are those of the reads.
+  have hkeep : keep = Y.keep :=
+    encodedKeep_ofTask F a q.N P p read s.ζBits s.ηBits q.c q.margin P p.roof τ σ _ x
+  have general := ContributionStack.systemWithNativeOperands_clampedRows_values F p.walk K q.N b
+    s.ηBits rounds p widths hw hwidth init hinit depth hN hdepth henv hgroup hkind lookup hlookup
+    rate offset readRate groupRate s.ζBits q.margin q.c hlimit hlimitSize hvalue X increment
+    vertex ⟨.ofTask τ, ofEnv σ, ⟨M, 0, 0⟩⟩ x.val hwidths
+    (fun z => (ZMod.val_lt z).trans_le hbits) (hmodulus ▸ hdim) hroof read hrate hbackRate
+    hretentionRate hceiling hexponent
+  rw [hmodulus] at general
+  dsimp only at general
+  intro g hg live hInv hcursor
+  obtain ⟨hkept, hread', hfinal⟩ := general
+    (fun g _ => (CandidateRow.count_eq Y n g).trans
+      (congrArg (CandidateRow.oldLen n g + ·) (congrFun (congrArg CandidateRow.terms hY) g)))
+    (fun g _ j _ => (hendpoint g j).symm) (fun _ _ _ _ => rfl)
+    (fun g hg y signal => (descriptorDigits_increment Q h0 hQb p τ σ x y signal
+      (fun _ => (hQ _).1) hg hq.three_le hq.line hb rfl hE read (hread g)).1)
+    A typedMemory
+    (fun g hg j hj hk action stack live hInv hcursor occurs hrow haction hresolve => by
+      have h := visits g hg j hj hk action stack live hInv hcursor occurs hrow haction
+        hresolve
+      rw [← hendpoint, Option.elim_map] at h
+      exact h)
+    (fun g hg c signal y j hj hk hsignal hy t ht u hu stack live hInv hcursor occurs hrow hcall =>
+      digits g hg c signal j hj hk hsignal
+        (by rw [← hendpoint, Option.isSome_map]; exact Option.isSome_iff_exists.mpr ⟨y, hy⟩)
+        t ht u hu stack live hInv hcursor occurs hrow hcall)
+    g hg live hInv hcursor
+  have hpos : (ClampedRowDigits.iterate X K b s.ηBits M increment (groups M)).position = pos := by
+    rw [ClampedRowDigits.iterate_position]
+    change Y.pos n (groups M) =
+      (encodedCandidateRow F a q.N p τ M σ x read.position keep).pos n (groups M)
+    congr 1
+    exact CandidateRow.eq_of_data (by rw [hY]; rfl) (by rw [hY]; rfl) hkeep.symm
+  refine ⟨fun c hc => by rw [hkeep]; exact hkept c hc, hread', ?_⟩
+  intro c ordinal precision hlast hord hplace waiting hrow input t ht occurs
+  rw [← hpos]
+  exact hfinal c ordinal precision hlast hord hplace waiting hrow input t ht occurs
 
 end Cslib.Complexity.PairedTimeLayerFamily
