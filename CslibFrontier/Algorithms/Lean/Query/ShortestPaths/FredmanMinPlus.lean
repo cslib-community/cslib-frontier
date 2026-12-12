@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.SubcubicEquivalences
 public import Cslib.Algorithms.Lean.Query.Sort.LEQuery
+public import Cslib.Algorithms.Lean.Sort.Merge
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Algorithms.Lean.Query.FreeM.CostHom
 import CslibFrontier.Algorithms.Lean.Query.Sort.Merge.CountBound
@@ -81,7 +82,8 @@ namespace Cslib.Query
 /-! ### Section 1: Keyed mergesort via `List.mergeSortM` and `CountBound.lean` -/
 
 /-- Compare two `(key, value)` pairs by their `WithTop ℤ` value via one `LEQuery` query. -/
-private def comparePairLe {α : Type} (x y : α × WithTop ℤ) : FreeM (LEQuery (WithTop ℤ)) Bool :=
+@[expose]
+def comparePairLe {α : Type} (x y : α × WithTop ℤ) : FreeM (LEQuery (WithTop ℤ)) Bool :=
   LEQuery.ask x.2 y.2
 
 private lemma eval_mergeSortM_perm {α : Type}
@@ -115,7 +117,8 @@ private lemma countQueries_mergeSortM_pair_le {α : Type}
 /-! ### Section 2: Zero-comparison rank lookup & Fredman's block tournament -/
 
 /-- Position of key `a` in an association list (pure, zero comparisons). -/
-private def indexOfKey {α : Type} [DecidableEq α] (a : α) : List (α × WithTop ℤ) → ℕ
+@[expose]
+def indexOfKey {α : Type} [DecidableEq α] (a : α) : List (α × WithTop ℤ) → ℕ
   | [] => 0
   | (b, _) :: tl => if a = b then 0 else indexOfKey a tl + 1
 
@@ -152,18 +155,21 @@ private lemma val_le_of_indexOfKey_le {α : Type} [DecidableEq α]
 
 /-- Block size `d = max 1 ⌊√(n / (⌈log₂ (2 n)⌉ + 1))⌋` for the mergesort-based block `(min, +)`
 product. -/
-private def fredmanBlockSize (n : ℕ) : ℕ :=
+@[expose]
+def fredmanBlockSize (n : ℕ) : ℕ :=
   max 1 (Nat.sqrt (n / (Nat.clog 2 (2 * n) + 1)))
 
 /-- Number of blocks `q = (n + d - 1) / d` covering `Fin n`. -/
-private def fredmanNumBlocks (n : ℕ) : ℕ :=
+@[expose]
+def fredmanNumBlocks (n : ℕ) : ℕ :=
   (n + fredmanBlockSize n - 1) / fredmanBlockSize n
 
 private lemma fredmanBlockSize_pos (n : ℕ) : 1 ≤ fredmanBlockSize n :=
   le_max_left 1 _
 
 /-- Optional finite difference `u - v` gated by finiteness flags `fu, fv`. -/
-private def optDiff (fu fv : Bool) (u v : MinTropical (WithTop ℤ)) : Option (WithTop ℤ) :=
+@[expose]
+def optDiff (fu fv : Bool) (u v : MinTropical (WithTop ℤ)) : Option (WithTop ℤ) :=
   if !fu && !fv then
     match untrop u, untrop v with
     | (a : ℤ), (b : ℤ) => some ((a - b : ℤ) : WithTop ℤ)
@@ -172,7 +178,8 @@ private def optDiff (fu fv : Bool) (u v : MinTropical (WithTop ℤ)) : Option (W
 
 /-- Construct the tagged difference list `{A i k_r - A i k_s, B k_s j - B k_r j}` of length
 `≤ 2 * n` with pairwise-distinct tags in `Fin n ⊕ Fin n`. -/
-private def diffList {n : ℕ}
+@[expose]
+def diffList {n : ℕ}
     (A B : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ)))
     (finA finB : Matrix (Fin n) (Fin n) Bool)
     (kr ks : Fin n) : List ((Fin n ⊕ Fin n) × WithTop ℤ) :=
@@ -232,7 +239,8 @@ private lemma nodup_fst_diffList {n : ℕ}
 
 /-- Minimum of a `Fin q → MinTropical (WithTop ℤ)` vector computed via `q` explicit `LEQuery.ask`
 comparisons. -/
-private def minVecQ :
+@[expose]
+def minVecQ :
     {q : ℕ} → (Fin q → MinTropical (WithTop ℤ)) →
       FreeM (LEQuery (WithTop ℤ)) (MinTropical (WithTop ℤ))
   | 0, _ => pure 0
@@ -267,7 +275,8 @@ private lemma countQueries_minVecQ_le (oracle : {ι : Type} → LEQuery (WithTop
 
 /-- Pure zero-comparison rank tournament on block `b` (using the pre-sorted difference lists
 `sorted r s` for `r < s` and finiteness flags `finA, finB`). -/
-private def blockBestIdx {n d : ℕ} (b : ℕ)
+@[expose]
+def blockBestIdx {n d : ℕ} (b : ℕ)
     (finA finB : Matrix (Fin n) (Fin n) Bool)
     (sorted : Fin d → Fin d → List ((Fin n ⊕ Fin n) × WithTop ℤ))
     (i j : Fin n) : Option (Fin d) :=
@@ -289,6 +298,7 @@ private def blockBestIdx {n d : ℕ} (b : ℕ)
 `FreeM (LEQuery (WithTop ℤ))` (after [Fredman1976]): computes `A * B` using at most
 `12 * n ^ (5 / 2) * √(⌈log₂ (2 n)⌉ + 1)` scalar comparisons, with difference lists sorted via
 `List.mergeSortM`. -/
+@[expose]
 def fredmanMinPlus (n : ℕ)
     (A B : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) :
     FreeM (LEQuery (WithTop ℤ)) (Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) := do
@@ -777,7 +787,8 @@ theorem countQueries_fredmanMinPlus_le (oracle : {ι : Type} → LEQuery (WithTo
 
 /-- Entrywise tropical matrix addition (`min`) charging `m ^ 2` explicit `LEQuery.ask` comparisons,
 so Kleene block-APSP (`D + CAB` and `As + ABA`) performs zero uncharged comparisons. -/
-private def minMatQ (m : ℕ)
+@[expose]
+def minMatQ (m : ℕ)
     (A B : Matrix (Fin m) (Fin m) (MinTropical (WithTop ℤ))) :
     FreeM (LEQuery (WithTop ℤ)) (Matrix (Fin m) (Fin m) (MinTropical (WithTop ℤ))) :=
   FreeM.tabulateMatrix m m fun i j => do
@@ -854,6 +865,7 @@ private lemma countQueries_apspViaMinPlus_minMatQ_le
 /-- **Comparison-complexity APSP algorithm** in `FreeM (LEQuery (WithTop ℤ))` (after
 [Fredman1976]): combines `fredmanMinPlus` and comparison-counted matrix addition with log-free
 Kleene block-APSP (`apspViaMinPlus`), charging every comparison of matrix weights. -/
+@[expose]
 def fredmanAPSP {n : ℕ} (W : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) :
     FreeM (LEQuery (WithTop ℤ)) (Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) :=
   apspViaMinPlus fredmanMinPlus minMatQ W

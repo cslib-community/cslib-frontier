@@ -15,17 +15,18 @@ public import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.Gar
 public import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.Multiplication
 
 /-!
-# Explicit `B₂` Fermat-Ring Negacyclic FFT and `O(w log w log log w)` Integer Multiplication
+# Non-Uniform `B₂` Fermat-Ring Negacyclic FFT and `O(w log w log log w)` Multiplication Bounds
 
-This umbrella module re-exports the clean-room, explicit fan-in-2 Boolean circuits over the
-canonical full binary basis `B₂ = Cslib.Circuits.fullSignature 2 Bool`
+This umbrella module re-exports `Synthesis`-based existence and gate-complexity bounds for
+fan-in-2 Boolean circuits over `B₂ = Cslib.Circuits.fullSignature 2 Bool`
 (`Cslib.Circuits.fullInterpretation (k := 2)`) for arithmetic in Fermat quotient rings
 `ℤ / (2 ^ m + 1) ℤ` (`m = 2 ^ μ`), zero-multiplier power-of-2 twiddle shifts, radix-2 negacyclic
 Cooley–Tukey transforms, multiplier-free Garner CRT reconstruction, and recursive
-Schönhage–Strassen unsigned `2w`-bit integer multiplication (`Cslib.Circuits.Boolean.mulBits w`),
-strictly improving `CslibFrontier.Computability.Circuit.Boolean.Karatsuba`'s `O(w ^ (log₂ 3))`
-bound to `O(w log₂ w log₂ log₂ w)` unconditionally [SchonhageStrassen1971],
-[vonZurGathenGerhard2013], [CooleyTukey1965], [CLRS2009], [KaratsubaOfman1962].
+Schönhage–Strassen unsigned `w × w → 2w`-bit integer multiplication
+(`Cslib.Circuits.Boolean.mulBits w`), strictly improving
+`CslibFrontier.Computability.Circuit.Boolean.Karatsuba`'s `O(w ^ (log₂ 3))` bound to
+`O(w log₂ w log₂ log₂ w)` unconditionally [SchonhageStrassen1971], [vonZurGathenGerhard2013],
+[CooleyTukey1965], [CLRS2009], [KaratsubaOfman1962].
 
 The development is organized into five cohesive submodules:
 
@@ -60,8 +61,8 @@ The development is organized into five cohesive submodules:
   `Cslib.Circuits.Boolean.FermatNegacyclicB2.fermatSubBits`,
   `Cslib.Circuits.Boolean.FermatNegacyclicB2.fermatMulPow2Bits`: canonical Fermat-ring operations.
 * `Cslib.Circuits.Boolean.FermatNegacyclicB2.fermatButterflyGateBudget`,
-  `Cslib.Circuits.Boolean.FermatNegacyclicB2.ssFermatGates`: explicit Schönhage–Strassen `B₂`
-  gate recurrence.
+  `Cslib.Circuits.Boolean.FermatNegacyclicB2.ssFermatGates`: recursive `B₂` gate-budget
+  definitions for Schönhage–Strassen Fermat multiplication.
 
 ## Main results
 
@@ -72,14 +73,16 @@ The development is organized into five cohesive submodules:
 * `Cslib.Circuits.Boolean.FermatNegacyclicB2.exists_b2Circuit_fermatAdd_on_canonical`,
   `Cslib.Circuits.Boolean.FermatNegacyclicB2.exists_b2Circuit_fermatSub_on_canonical`,
   `Cslib.Circuits.Boolean.FermatNegacyclicB2.exists_b2Circuit_fermatMulPow2_on_canonical`:
-  explicit linear-size `B₂` circuits for Fermat addition, subtraction, and power-of-2 twiddles.
+  non-uniform existential linear-size `B₂` circuit bounds (via `Synthesis`) for Fermat addition,
+  subtraction, and power-of-2 twiddles.
 * `Cslib.Circuits.Boolean.FermatNegacyclicB2.exists_b2Circuit_fermatMul`,
-  `Cslib.Circuits.Boolean.FermatNegacyclicB2.ssFermatGates_le_mul_log`: explicit recursive `B₂`
-  Fermat multiplier and `O(2 ^ N * N * log₂ N)` gate bound.
+  `Cslib.Circuits.Boolean.FermatNegacyclicB2.ssFermatGates_le_mul_log`: existential recursive `B₂`
+  Fermat multiplier size bound (via `Synthesis`) and `O(2 ^ N * N * log₂ N)` gate-count bound.
 * `Cslib.Circuits.Boolean.FermatNegacyclicB2.exists_b2Circuit_mulBits_nlogn_loglogn`,
   `Cslib.Circuits.Boolean.FermatNegacyclicB2.complexity_mulBits_b2_le_nlogn_loglogn`,
   `Cslib.Circuits.Boolean.FermatNegacyclicB2.b2_mulBits_strictly_beats_karatsuba_asymptotically`:
-  explicit `O(w log₂ w log₂ log₂ w)` `B₂` circuits for `mulBits w` strictly beating Karatsuba.
+  non-uniform existential `O(w log₂ w log₂ log₂ w)` `B₂` circuit-size upper bounds for `mulBits w`
+  strictly beating Karatsuba.
 
 ## Implementation notes
 

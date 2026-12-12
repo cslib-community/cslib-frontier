@@ -37,13 +37,13 @@ open Turing.MultiTapeTM
 
 variable {Operation α Item Result : Type} [DecidableEq Operation] {input : α ↪ List Bool}
 
-private def mapMStep (fallback : Item) (program : Item → WordOracleComp Operation Result)
-    (state : List Item × List Result) : WordOracleComp Operation (List Item × List Result) :=
+private def mapMStep (fallback : Item) (program : Item → FunctionOracleComp Operation Result)
+    (state : List Item × List Result) : FunctionOracleComp Operation (List Item × List Result) :=
   (fun result => (state.1.tail, state.2 ++ [result])) <$> program (state.1.headD fallback)
 
 omit [DecidableEq Operation] in
 private theorem iterate_mapMStep (fallback : Item)
-    (program : Item → WordOracleComp Operation Result) (xs : List Item) (acc : List Result) :
+    (program : Item → FunctionOracleComp Operation Result) (xs : List Item) (acc : List Result) :
     Prod.snd <$> OracleComp.iterate xs.length (mapMStep fallback program) (xs, acc) =
       (acc ++ ·) <$> xs.mapM program := by
   induction xs generalizing acc with
@@ -59,7 +59,7 @@ original input. An efficiently computed bound covers every supported encoded res
 under arbitrary oracle replies. The fallback only totalizes the loop body. -/
 theorem IsOraclePPTOn.mapM_with_of_bounded_output {item : Item ↪ List Bool}
     {output : Result ↪ List Bool} (fallback : Item) {list : α → List Item}
-    {program : α → Item → WordOracleComp Operation Result} {bound : α → ℕ}
+    {program : α → Item → FunctionOracleComp Operation Result} {bound : α → ℕ}
     (hlist : ComputableInPolyTime list input (encList item))
     (hprogram : IsOraclePPTOn (encProd input item) output (Function.uncurry program))
     (hbound : ComputableInPolyTime bound input encUnary)

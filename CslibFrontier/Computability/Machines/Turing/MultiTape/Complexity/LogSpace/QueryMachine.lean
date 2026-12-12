@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.MultiPass
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
 
@@ -209,34 +210,41 @@ namespace Simulation
 
 /-- The state of a pass of the simulation: the state of the machine, the position in the input,
 and the bit fetched so far. -/
-abbrev PassState (σ : Type*) := σ × ℕ × Option Bool
+structure PassState (σ : Type*) where
+  /-- The simulated query-machine state. -/
+  state : σ
+  /-- The current input bit position. -/
+  pos : ℕ
+  /-- The bit fetched at the queried position, if already passed. -/
+  fetched : Option Bool
+  deriving DecidableEq
 
 /-- Scanning one input bit: count the position, and fetch the bit if it is the queried one. -/
-def passNext : PassState σ × Bool → PassState σ
-  | ((s, pos, fd), b) => (s, pos + 1, if decide (pos = M.query s) then some b else fd)
+def passNext (p : PassState σ × Bool) : PassState σ :=
+  ⟨p.1.state, p.1.pos + 1, if decide (p.1.pos = M.query p.1.state) then some p.2 else p.1.fetched⟩
 
 /-- The word emitted at the end of a pass: that of the simulated step. -/
-def passEmit : PassState σ → List Bool
-  | (s, _, fd) => if M.halted s then [] else M.emit (s, fd)
+def passEmit (q : PassState σ) : List Bool :=
+  if M.halted q.state then [] else M.emit (q.state, q.fetched)
 
 /-- The end of a pass: the simulated step, with the counter and the fetched bit reset. -/
-def passEnd : PassState σ → PassState σ
-  | (s, _, fd) => (if M.halted s then s else M.next (s, fd), 0, none)
+def passEnd (q : PassState σ) : PassState σ :=
+  ⟨if M.halted q.state then q.state else M.next (q.state, q.fetched), 0, none⟩
 
 /-- Another pass follows while the machine has not halted. -/
-def passCont (q : PassState σ) : Bool := !M.halted q.1
+def passCont (q : PassState σ) : Bool := !M.halted q.state
 
 /-- The final word. -/
-def passFinish (q : PassState σ) : List Bool := M.finish q.1
+def passFinish (q : PassState σ) : List Bool := M.finish q.state
 
 theorem streamState_passNext (s : σ) {j : ℕ} (hj : j ≤ w.length) :
-    MultiTapeTM.streamState ((s, 0, none) : PassState σ) (passNext M) w j =
-      (s, j, (w.take j)[M.query s]?) := by
+    MultiTapeTM.streamState (⟨s, 0, none⟩ : PassState σ) (passNext M) w j =
+      ⟨s, j, (w.take j)[M.query s]?⟩ := by
   induction j with
   | zero => simp
   | succ j ih =>
     rw [MultiTapeTM.streamState_succ _ _ _ (by omega), ih (by omega), passNext]
-    simp only [Prod.mk.injEq, true_and, List.getElem?_take]
+    simp only [PassState.mk.injEq, true_and, List.getElem?_take]
     by_cases hq : j = M.query s
     · subst hq
       simp [List.getElem?_eq_getElem (l := w) (i := M.query s) (by omega)]
@@ -244,13 +252,13 @@ theorem streamState_passNext (s : σ) {j : ℕ} (hj : j ≤ w.length) :
       simp [hq, hlt_iff]
 
 theorem streamState_passNext_length (s : σ) :
-    MultiTapeTM.streamState ((s, 0, none) : PassState σ) (passNext M) w w.length =
-      (s, w.length, M.read w s) := by
+    MultiTapeTM.streamState (⟨s, 0, none⟩ : PassState σ) (passNext M) w w.length =
+      ⟨s, w.length, M.read w s⟩ := by
   rw [(streamState_passNext M) w s le_rfl, List.take_length, read]
 
 theorem passState_eq (i : ℕ) :
-    MultiTapeTM.passState ((M.init, 0, none) : PassState σ) (passNext M) (passEnd M) w i =
-      (M.run w i, 0, none) := by
+    MultiTapeTM.passState (⟨M.init, 0, none⟩ : PassState σ) (passNext M) (passEnd M) w i =
+      ⟨M.run w i, 0, none⟩ := by
   induction i with
   | zero => rfl
   | succ i ih =>
@@ -262,9 +270,13 @@ section Parts
 
 open MultiTapeTM ComputableInSpace
 
-/-- The encoding of the states of a pass. -/
-abbrev encPass {τ : Type} (encS : τ ↪ List Bool) : PassState τ ↪ List Bool :=
-  encProd encS (encProd encNat (encSilentOption encBool))
+variable {τ : Type}
+
+/-- The encoding of a `PassState` as the right-nested framed tuple of its fields in order:
+the framed simulated state (`encS`), the framed binary input position (`encNat`), and the
+unframed optional fetched bit (`encSilentOption encBool`). -/
+enc_structure encPass (encS : τ ↪ List Bool) : PassState τ where
+  state : encS, pos : encNat, fetched : (encSilentOption encBool)
 
 variable {σ' : Type} {M' : QueryMachine σ'} {encS' : σ' ↪ List Bool}
 
@@ -273,14 +285,13 @@ theorem passNext_inSpace
     ComputableInSpace (passNext M') (encProd (encPass encS') encBool) (encPass encS')
       fun p => (encProd (encPass encS') encBool p).length := by
   have hq1 := fst (encPass encS') encBool
-  have hs := fst' hq1
-  have hrest := snd' hq1
-  have hpos := fst' hrest
-  have hfd := snd' hrest
+  have hs := encPass_state_budget encS' hq1
+  have hpos := encPass_pos_budget encS' hq1
+  have hfd := encPass_fetched_budget encS' hq1
   have hb := snd (encPass encS') encBool
-  exact budget_prod hs (budget_prod (budget_natSucc hpos)
+  exact encPass_mk_budget encS' hs (budget_natSucc hpos)
     (budget_ite (budget_natEq hpos (budget_comp_linear hquery hs))
-      (budget_optionSome hb) hfd))
+      (budget_optionSome hb) hfd)
 
 theorem passEmit_inSpace
     (hemit : ComputableInSpace M'.emit (encStateRead encS') encBits
@@ -288,9 +299,10 @@ theorem passEmit_inSpace
     (hhalted : ComputableInSpace M'.halted encS' encBool fun s => (encS' s).length) :
     ComputableInSpace (passEmit M') (encPass encS') encBits
       fun q => (encPass encS' q).length :=
-  budget_ite (budget_comp_linear hhalted (fst _ _))
+  budget_ite (budget_comp_linear hhalted (.of_inO (encPass_state_inO encS')))
     (budget_const [])
-    (budget_comp_linear hemit (budget_prod (fst _ _) (snd' (snd _ _))))
+    (budget_comp_linear hemit
+      (budget_prod (.of_inO (encPass_state_inO encS')) (.of_inO (encPass_fetched_inO encS'))))
 
 theorem passEnd_inSpace
     (hnext : ComputableInSpace M'.next (encStateRead encS') encS'
@@ -298,24 +310,25 @@ theorem passEnd_inSpace
     (hhalted : ComputableInSpace M'.halted encS' encBool fun s => (encS' s).length) :
     ComputableInSpace (passEnd M') (encPass encS') (encPass encS')
       fun q => (encPass encS' q).length :=
-  budget_prod
-    (budget_ite (budget_comp_linear hhalted (fst _ _))
-      (fst _ _)
-      (budget_comp_linear hnext (budget_prod (fst _ _) (snd' (snd _ _)))))
-    (budget_prod (budget_const 0) (budget_const none))
+  encPass_mk_budget encS'
+    (budget_ite (budget_comp_linear hhalted (.of_inO (encPass_state_inO encS')))
+      (.of_inO (encPass_state_inO encS'))
+      (budget_comp_linear hnext
+        (budget_prod (.of_inO (encPass_state_inO encS')) (.of_inO (encPass_fetched_inO encS')))))
+    (budget_const 0) (budget_const none)
 
 theorem passCont_inSpace
     (hhalted : ComputableInSpace M'.halted encS' encBool fun s => (encS' s).length) :
     ComputableInSpace (passCont M') (encPass encS') encBool
       fun q => (encPass encS' q).length :=
   budget_finite (encC := encBool) not
-    (budget_comp_linear hhalted (fst _ _))
+    (budget_comp_linear hhalted (.of_inO (encPass_state_inO encS')))
 
 theorem passFinish_inSpace
     (hfinish : ComputableInSpace M'.finish encS' encBits fun s => (encS' s).length) :
     ComputableInSpace (passFinish M') (encPass encS') encBits
       fun q => (encPass encS' q).length :=
-  budget_comp_linear (f := fun q : PassState σ' => q.1) hfinish (fst _ _)
+  budget_comp_linear (f := PassState.state) hfinish (.of_inO (encPass_state_inO encS'))
 
 end Parts
 
@@ -324,24 +337,22 @@ open MultiTapeTM
 /-! ### Logarithmic space -/
 
 theorem length_encPass_le {τ : Type} (encS : τ ↪ List Bool) (q : PassState τ) :
-    let (s, j, _) := q
-    (encPass encS q).length ≤ 2 * (encS s).length + 2 * (encNat j).length + 4 := by
-  obtain ⟨s, j, fd⟩ := q
-  have : (encSilentOption encBool fd).length ≤ 2 := by cases fd <;> simp
-  enc_len
+    (encPass encS q).length ≤ 2 * (encS q.state).length + 2 * (encNat q.pos).length + 4 := by
+  have : (encSilentOption encBool q.fetched).length ≤ 2 := by cases q.fetched <;> simp
+  enc_len [encPass_apply, encPassFields]
 
 end Simulation
 
 open MultiTapeTM Simulation
 
 /-- Run a query machine on the original input from a state computed in space `O(S)`.
-From that state, the executor first halts at `time a` with output `encOut (f a)`. If its states have
-encodings of length `O(S a)`, where `S a` is at least logarithmic in the length of the
+From that state, the executor halts by step `time a` with output `encOut (f a)`. If its states
+have encodings of length `O(S a)`, where `S a` is at least logarithmic in the length of the
 input, and its query, transition, emission, halting test and final word are computable
 within space linear in the encoded state, then `f` is computable within space `O(S a)`. The input
 is not charged, so `S` may be much smaller than the length of the input. -/
-theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : β ↪ List Bool}
-    {σ : Type} {encS : σ ↪ List Bool} (M : QueryMachine σ)
+theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool}
+    {encOut : β ↪ List Bool} {σ : Type} {encS : σ ↪ List Bool} (M : QueryMachine σ)
     (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
     (hnext : ComputableInSpace M.next (encStateRead encS) encS
       fun p => (encStateRead encS p).length)
@@ -352,28 +363,38 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
     {start : α → σ} {f : α → β} (time S : α → ℕ)
     (hinit : ComputableInSpace start enc encS S)
     (hhalt : ∀ a, M.halted (M.runFrom (enc a) (start a) (time a)) = true)
-    (hpre : ∀ a, ∀ t < time a, M.halted (M.runFrom (enc a) (start a) t) = false)
     (hf : ∀ a, encOut (f a) = M.outputFrom (enc a) (start a) (time a))
     (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
     (hsize : ∃ c, ∀ a, ∀ t ≤ time a, (encS (M.runFrom (enc a) (start a) t)).length ≤ c * S a) :
     ∃ t c, ComputableInTimeAndSpace f enc encOut t fun a => c * S a := by
+  classical
+  have hex (a : α) : ∃ t, M.halted (M.runFrom (enc a) (start a) t) = true := ⟨time a, hhalt a⟩
+  let time' (a : α) : ℕ := Nat.find (hex a)
+  have hhalt' (a : α) : M.halted (M.runFrom (enc a) (start a) (time' a)) = true :=
+    Nat.find_spec (hex a)
+  have hpre' (a : α) : ∀ t < time' a, M.halted (M.runFrom (enc a) (start a) t) = false :=
+    fun _ ht => Bool.eq_false_iff.mpr (Nat.find_min (hex a) ht)
+  have hle (a : α) : time' a ≤ time a := Nat.find_le (hhalt a)
+  have hf' (a : α) : encOut (f a) = M.outputFrom (enc a) (start a) (time' a) := by
+    rw [hf a, outputFrom, outputFrom]
+    have hstable := ({ M with init := start a } : QueryMachine σ).output_add_of_halted
+      (enc a) (hhalt' a) (time a - time' a)
+    rwa [Nat.add_sub_of_le (hle a)] at hstable
   let started (a : α) : QueryMachine σ := { M with init := start a }
-  let initial (a : α) : PassState σ := (start a, 0, none)
+  let initial (a : α) : PassState σ := ⟨start a, 0, none⟩
   obtain ⟨cS, hS⟩ := hsize
   have hS1 (a : α) : 1 ≤ S a := (Nat.le_add_left _ _).trans (hlog a)
   have hS' (a : α) (t : ℕ) :
       (encS (M.runFrom (enc a) (start a) t)).length ≤ cS * S a := by
-    rcases le_or_gt t (time a) with h | h
-    · exact hS a t h
+    rcases le_or_gt t (time' a) with h | h
+    · exact hS a t (h.trans (hle a))
     · change (encS ((started a).run (enc a) t)).length ≤ _
-      rw [(started a).run_eq_of_le _ (hhalt a) h.le]
-      exact hS a _ le_rfl
+      rw [(started a).run_eq_of_le _ (hhalt' a) h.le]
+      exact hS a _ (hle a)
   -- the parts of the simulation
-  have hrest : ComputableInSpace (fun _ : α => ((0, none) : ℕ × Option Bool)) enc
-      (encProd encNat (encSilentOption encBool)) S :=
-    ComputableInSpace.budget_const _
   have hinitial : ComputableInSpace initial enc (encPass encS) S :=
-    ComputableInSpace.budget_prod hinit hrest
+    encPass_mk_budget encS hinit (ComputableInSpace.budget_const 0)
+      (ComputableInSpace.budget_const none)
   obtain ⟨_, cI, hI, -⟩ := hinitial
   obtain ⟨cE, hE⟩ := computableInTimeAndSpace_of_const
     (encIn := encProd (encPass encS) encBool) (encOut := encBits) ([] : List Bool)
@@ -385,13 +406,13 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
   -- the states of the passes
   have hP (a : α) (i : ℕ) :
       passState (initial a) (passNext M) (passEnd M) (enc a) i =
-        (M.runFrom (enc a) (start a) i, 0, none) :=
+        ⟨M.runFrom (enc a) (start a) i, 0, none⟩ :=
     passState_eq (started a) (enc a) i
   have hQ (a : α) (i : ℕ) {j : ℕ} (hj : j ≤ (enc a).length) :
       streamState (passState (initial a) (passNext M) (passEnd M) (enc a) i)
         (passNext M) (enc a) j =
         let s := M.runFrom (enc a) (start a) i
-        (s, j, ((enc a).take j)[M.query s]?) := by
+        ⟨s, j, ((enc a).take j)[M.query s]?⟩ := by
     dsimp only
     rw [hP, (streamState_passNext M) _ _ hj]
   -- the encoded pass states fit the workspace bound
@@ -412,46 +433,46 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
         (enc a) i)).length ≤ K * S a := by
     simpa only [streamState_zero] using hlenQ a i (Nat.zero_le _)
   -- the passes
-  have hpass (a : α) : ∀ i ≤ time a - 1,
+  have hpass (a : α) : ∀ i ≤ time' a - 1,
       (passCont M) (passState (initial a) (passNext M) (passEnd M) (enc a)
-        (i + 1)) = decide (i < time a - 1) := by
+        (i + 1)) = decide (i < time' a - 1) := by
     intro i hi
     rw [hP, passCont]
-    have hfirst : M.halted (M.runFrom (enc a) (start a) (i + 1)) = true ↔ time a ≤ i + 1 :=
-      (started a).halted_run_iff (enc a) (hhalt a) (hpre a) (i + 1)
-    rcases Nat.eq_zero_or_pos (time a) with h0 | hpos
+    have hfirst : M.halted (M.runFrom (enc a) (start a) (i + 1)) = true ↔ time' a ≤ i + 1 :=
+      (started a).halted_run_iff (enc a) (hhalt' a) (hpre' a) (i + 1)
+    rcases Nat.eq_zero_or_pos (time' a) with h0 | hpos
     · rw [h0] at hfirst hi ⊢
       have hi0 : i = 0 := by omega
       subst hi0
       simp [hfirst.mpr (by omega)]
-    · by_cases hlt : i < time a - 1
-      · have : M.halted (M.runFrom (enc a) (start a) (i + 1)) = false := hpre a _ (by omega)
+    · by_cases hlt : i < time' a - 1
+      · have : M.halted (M.runFrom (enc a) (start a) (i + 1)) = false := hpre' a _ (by omega)
         simp [this, hlt]
       · simp [hfirst.mpr (by omega), hlt]
   -- the output
   have hout (a : α) : encOut (f a) =
-      ((List.range (time a - 1 + 1)).map fun i =>
+      ((List.range (time' a - 1 + 1)).map fun i =>
         streamEmit (passNext M) (fun p => encBits ((fun _ => ([] : List Bool)) p))
           (passState (initial a) (passNext M) (passEnd M) (enc a) i)
           (enc a) ++
         encBits ((passEmit M) (streamState (passState (initial a)
           (passNext M) (passEnd M) (enc a) i) (passNext M) (enc a) (enc a).length))).flatten ++
       encBits ((passFinish M) (passState (initial a) (passNext M) (passEnd M)
-        (enc a) (time a - 1 + 1))) := by
-    rw [hf, outputFrom, (started a).output_eq_of_not_halted _ (hpre a)]
+        (enc a) (time' a - 1 + 1))) := by
+    rw [hf', outputFrom, (started a).output_eq_of_not_halted _ (hpre' a)]
     simp only [encBits_apply, streamEmit_const_nil, List.nil_append, hP,
       (streamState_passNext_length M), passEmit, passFinish]
-    rcases Nat.eq_zero_or_pos (time a) with h0 | hpos
+    rcases Nat.eq_zero_or_pos (time' a) with h0 | hpos
     · rw [h0]
       have h1 : M.runFrom (enc a) (start a) 1 = start a :=
-        (started a).run_eq_of_le (enc a) (h0 ▸ hhalt a) (Nat.zero_le _)
-      have h2 : M.halted (start a) = true := by simpa [h0] using hhalt a
+        (started a).run_eq_of_le (enc a) (h0 ▸ hhalt' a) (Nat.zero_le _)
+      have h2 : M.halted (start a) = true := by simpa [h0] using hhalt' a
       simp [h1, h2, started]
     · rw [Nat.sub_add_cancel hpos]
       simp only [read, started, run, runFrom]
       congr 2
       refine List.map_congr_left fun i hi => ?_
-      have hlive := hpre a i (List.mem_range.mp hi)
+      have hlive := hpre' a i (List.mem_range.mp hi)
       simp only [runFrom] at hlive
       simp only [hlive, Bool.false_eq_true, ↓reduceIte]
       rfl
@@ -464,10 +485,10 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
     (fun a => enc a) (fun a => by simp)
     (init := initial) (next := (passNext M))
     (emit := fun _ => ([] : List Bool)) (passEmit := (passEmit M)) (passEnd := (passEnd M))
-    (cont := (passCont M)) (finish := (passFinish M)) (g := f) (passes := fun a => time a - 1)
+    (cont := (passCont M)) (finish := (passFinish M)) (g := f) (passes := fun a => time' a - 1)
     hI hN hE hPE hPN hC hF
     hpass hout
-    (tMax := fun a => ∑ i ∈ Finset.range (time a - 1 + 1),
+    (tMax := fun a => ∑ i ∈ Finset.range (time' a - 1 + 1),
       ((∑ j ∈ Finset.range (enc a).length,
         (tN (streamState (passState (initial a) (passNext M) (passEnd M)
           (enc a) i) (passNext M) (enc a) j, (enc a).getD j false) + cE)) +
@@ -513,13 +534,13 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
   refine ⟨_, c * (2 * cI + cF * (K + 1) +
       (2 * cN + cPE + cPN + cC + 4) * (2 * K + 3) + (K + 1) + 1),
     h.mono (fun _ => le_rfl) fun a => ?_⟩
-  have h₁ := hlenP a (time a - 1 + 1)
+  have h₁ := hlenP a (time' a - 1 + 1)
   have hL := hS1 a
   have hInit := Nat.mul_le_mul_left cI hL
   dsimp only at ⊢
   generalize S a = L at *
   generalize (encPass encS (passState (initial a) (passNext M) (passEnd M)
-    (enc a) (time a - 1 + 1))).length = E at *
+    (enc a) (time' a - 1 + 1))).length = E at *
   rw [Nat.mul_assoc]
   refine Nat.mul_le_mul_left c ?_
   nlinarith only [h₁, hL, hInit]
@@ -536,16 +557,15 @@ theorem computableInSpace {α β : Type} {enc : α ↪ List Bool} {encOut : β �
     (hfinish : ComputableInSpace M.finish encS encBits fun s => (encS s).length)
     {f : α → β} (time : α → ℕ)
     (hhalt : ∀ a, M.halted (M.run (enc a) (time a)) = true)
-    (hpre : ∀ a, ∀ t < time a, M.halted (M.run (enc a) t) = false)
     (hf : ∀ a, encOut (f a) = M.output (enc a) (time a))
     (S : α → ℕ) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
     (hsize : ∃ c, ∀ a, ∀ t ≤ time a, (encS (M.run (enc a) t)).length ≤ c * S a) :
     ∃ t c, ComputableInTimeAndSpace f enc encOut t fun a => c * S a :=
   M.computableInSpaceFrom hquery hnext hemit hhalted hfinish time S
-    (ComputableInSpace.budget_const M.init) hhalt hpre hf hlog hsize
+    (ComputableInSpace.budget_const M.init) hhalt hf hlog hsize
 
 /-- **Query machines run in logarithmic space.** Let a query machine halt on every encoded input
-`enc a`, first after `time a` steps, with output `encOut (f a)`. If its states along these runs
+`enc a` by step `time a`, with output `encOut (f a)`. If its states along these runs
 have encodings of logarithmic length in the length of the input, and its query, transition,
 emission, halting test and final word are computable within space linear in the encoded
 state, then `f` is computable in logarithmic space. -/
@@ -560,12 +580,11 @@ theorem computableInLogSpace {α β : Type} {enc : α ↪ List Bool} {encOut : �
     (hfinish : ComputableInSpace M.finish encS encBits fun s => (encS s).length)
     {f : α → β} (time : α → ℕ)
     (hhalt : ∀ a, M.halted (M.run (enc a) (time a)) = true)
-    (hpre : ∀ a, ∀ t < time a, M.halted (M.run (enc a) t) = false)
     (hf : ∀ a, encOut (f a) = M.output (enc a) (time a))
     (hsize : ∃ c, ∀ a, ∀ t ≤ time a,
       (encS (M.run (enc a) t)).length ≤ c * (Nat.log2 (enc a).length + 1)) :
     ComputableInLogSpace f enc encOut :=
-  M.computableInSpace hquery hnext hemit hhalted hfinish time hhalt hpre hf _ (fun _ => le_rfl)
+  M.computableInSpace hquery hnext hemit hhalted hfinish time hhalt hf _ (fun _ => le_rfl)
     hsize
 
 end QueryMachine

@@ -153,7 +153,7 @@ noncomputable def coinIdealGame (adversary : OracleDistinguisher) (N : ℕ) : Pr
 /-! ### The reduction to the PRF games -/
 
 /-- Forward a coin request to the function oracle at its padding, keeping the requested bits. -/
-def coinQuery (N : ℕ) (request : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
+def coinQuery (N : ℕ) (request : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
   List.take (coinRequestDecoder.decode request.2).2 <$>
     ProbOracleComp.query ((), padRequest N (coinRequestDecoder.decode request.2).1)
 
@@ -163,7 +163,7 @@ def coinDistinguisher (adversary : OracleDistinguisher) : OracleDistinguisher :=
     (OracleComp.sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k)) (coinQuery N))
     (adversary N aux)
 
-/-- Interpreting the forwarded program against a stateless word oracle is interpreting the
+/-- Interpreting the forwarded program against a stateless function oracle is interpreting the
 original program against that oracle composed with `coinQuery`. -/
 private theorem interpret_coinDistinguisher (oracle : Unit × List Bool → ProbComp (List Bool))
     (adversary : OracleDistinguisher) (N : ℕ) (aux : List Bool) :

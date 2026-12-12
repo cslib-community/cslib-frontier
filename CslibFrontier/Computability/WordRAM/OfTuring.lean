@@ -58,15 +58,20 @@ from a source.
 ## Main definitions
 
 * `Cslib.WordRAM.OfTuring.tapeAddr`: the memory address of a work-tape cell.
+* `Cslib.WordRAM.OfTuring.actionCodeWith`, `Cslib.WordRAM.OfTuring.stepCodeWith`: action and
+  one-step compilers parameterized by an output-tape snippet or action compiler.
 * `Cslib.WordRAM.OfTuring.simCode`, `Cslib.WordRAM.OfTuring.simProgram`: the simulator of the
   machine with a given transition function, initial state and numbering of its states.
-* `Cslib.WordRAM.OfTuring.Sim`: the data of the simulator represents a configuration.
+* `Cslib.WordRAM.OfTuring.TapesRelOn`, `Cslib.WordRAM.OfTuring.Sim`: guarded work-tape
+  representation and full configuration representation for the simulator.
 
 ## Main results
 
-* `Cslib.WordRAM.OfTuring.setupCode_spec`, `Cslib.WordRAM.OfTuring.stepCode_spec`,
-  `Cslib.WordRAM.OfTuring.loop_spec`: the setup represents the initial configuration, one step of
-  the simulator follows one step of the machine, and the loop follows the run to its halt.
+* `Cslib.WordRAM.OfTuring.setupCode_spec`, `Cslib.WordRAM.OfTuring.actionCodeWith_spec`,
+  `Cslib.WordRAM.OfTuring.stepCodeWith_spec`, `Cslib.WordRAM.OfTuring.stepCode_spec`,
+  `Cslib.WordRAM.OfTuring.loop_spec_of_step`, `Cslib.WordRAM.OfTuring.loop_spec`: the setup
+  represents the initial configuration, one step follows one step of the machine (for either the
+  default scalar output or a custom output invariant), and the loop follows the run to its halt.
 * `Cslib.WordRAM.Code.not_readsWidth_additive`: no structured program over `Basis.additive` reads
   the word size.
 * `Cslib.WordRAM.OfTuring.exec_simCode`, `Cslib.WordRAM.OfTuring.executes_simProgram`: a halting
@@ -343,19 +348,31 @@ def outCode : Option Bool → Code .additive (regs k)
   | some false => addC rPow rPow rPow
   | some true => .seq (addC rVal rVal rPow) (addC rPow rPow rPow)
 
-/-- Apply an action. -/
-def actionCode (e : Q ≃ Fin m) (act : Action k Bool Q) : Code .additive (regs k) :=
+/-- Apply an action using an arbitrary output-tape snippet `outC`. -/
+def actionCodeWith (outC : Option Bool → Code .additive (regs k)) (e : Q ≃ Fin m)
+    (act : Action k Bool Q) : Code .additive (regs k) :=
   .seq (tapesCode act (List.finRange k)) <|
   .seq (headCode act.inputTape) <|
-  .seq (outCode act.output) (constC rState (stateCode e act.state))
+  .seq (outC act.output) (constC rState (stateCode e act.state))
+
+/-- Apply an action. -/
+def actionCode (e : Q ≃ Fin m) (act : Action k Bool Q) : Code .additive (regs k) :=
+  actionCodeWith outCode e act
+
+/-- One step of the machine with transition function `δ`, dispatching on the state and the symbols
+read, and compiling the selected action via `actCode`. -/
+def stepCodeWith (actCode : Action k Bool Q → Code .additive (regs k))
+    (δ : Q → Option Bool → (Fin k → Option Bool) → Action k Bool Q)
+    (e : Q ≃ Fin m) : Code .additive (regs k) :=
+  dispatch rState (fun j => if h : j < m then
+      inputTree fun a => tapesTree (fun s => actCode (δ (e.symm ⟨j, h⟩) a s)) k fun _ => none
+    else skip) m
 
 /-- One step of the machine with transition function `δ`: dispatch on the state and the symbols
 read, and apply the selected action. -/
 def stepCode (δ : Q → Option Bool → (Fin k → Option Bool) → Action k Bool Q)
     (e : Q ≃ Fin m) : Code .additive (regs k) :=
-  dispatch rState (fun j => if h : j < m then
-      inputTree fun a => tapesTree (fun s => actionCode e (δ (e.symm ⟨j, h⟩) a s)) k fun _ => none
-    else skip) m
+  stepCodeWith (actionCode e) δ e
 
 /-- Place the heads of the work tapes in `l` on their cells `0`. -/
 def setupTapes : List (Fin k) → Code .additive (regs k)
@@ -404,6 +421,17 @@ def simBound (k m n t : ℕ) : ℕ := n + 1 + 2 * k * (t + 1) + m + 2
 def newTape (t : ℤ → Option Bool) (p : ℤ) : Option (Option Bool) → ℤ → Option Bool
   | none => t
   | some s => Function.update t p s
+
+/-- The registers and memory of the work tapes represent tape contents `T` and head positions `P`,
+restricted to cells whose addresses satisfy `guard`, on an input of length `n`. -/
+structure TapesRelOn (n : ℕ) (guard : ℕ → Prop) (x : Data (regs k)) (T : Fin k → ℤ → Option Bool)
+    (P : Fin k → ℤ) : Prop where
+  /-- The half-tape registers hold the half-tapes of the heads. -/
+  sgn : ∀ i, x.regs (rSgn i) = sgnOf (P i)
+  /-- The address registers hold the addresses of the head cells. -/
+  adr : ∀ i, x.regs (rAdr i) = tapeAddr k n i (P i)
+  /-- Every guarded cell of every tape holds the code of its symbol. -/
+  tape : ∀ i z, guard (tapeAddr k n i z) → x.mem (tapeAddr k n i z) = symCode (T i z)
 
 /-- The registers and memory of the work tapes represent tape contents `T` and head positions `P`,
 on an input of length `n`. -/
@@ -455,7 +483,8 @@ section Pieces
 
 variable {n w : ℕ} {e : Q ≃ Fin m}
 
-private theorem Consts.of_eq {x y : Data (regs k)} (h : Consts n m x)
+/-- Preserving all constant registers preserves `Consts`. -/
+theorem Consts.of_eq {x y : Data (regs k)} (h : Consts n m x)
     (hy : ∀ d : Fin (regs k), d.val < 12 → d ≠ rState → d ≠ rHead → d ≠ rTmp → d ≠ rCur →
       d ≠ rVal → d ≠ rPow → y.regs d = x.regs d) : Consts n m y where
   zero := (hy rZero (by simp) (by fin_index) (by fin_index) (by fin_index) (by fin_index)
@@ -471,12 +500,26 @@ private theorem Consts.of_eq {x y : Data (regs k)} (h : Consts n m x)
   lim := (hy rLim (by simp) (by fin_index) (by fin_index) (by fin_index) (by fin_index)
     (by fin_index) (by fin_index)).trans h.lim
 
-private theorem TapesRel.set {x : Data (regs k)} {T : Fin k → ℤ → Option Bool} {P : Fin k → ℤ}
-    (h : TapesRel n x T P) {d : Fin (regs k)} (hd : d.val < 12) (v : ℕ) :
-    TapesRel n (x.set d v) T P where
+private theorem TapesRel.toOn {x : Data (regs k)} {T : Fin k → ℤ → Option Bool} {P : Fin k → ℤ}
+    (h : TapesRel n x T P) : TapesRelOn n (fun _ => True) x T P :=
+  ⟨h.sgn, h.adr, fun i z _ => h.tape i z⟩
+
+private theorem TapesRelOn.toTapesRel {x : Data (regs k)} {T : Fin k → ℤ → Option Bool}
+    {P : Fin k → ℤ} (h : TapesRelOn n (fun _ => True) x T P) : TapesRel n x T P :=
+  ⟨h.sgn, h.adr, fun i z => h.tape i z trivial⟩
+
+/-- Setting a non-tape register preserves `TapesRelOn`. -/
+theorem TapesRelOn.set {guard : ℕ → Prop} {x : Data (regs k)} {T : Fin k → ℤ → Option Bool}
+    {P : Fin k → ℤ} (h : TapesRelOn n guard x T P) {d : Fin (regs k)} (hd : d.val < 12) (v : ℕ) :
+    TapesRelOn n guard (x.set d v) T P where
   sgn i := by rw [Data.set_regs, Function.update_of_ne (by fin_index)]; exact h.sgn i
   adr i := by rw [Data.set_regs, Function.update_of_ne (by fin_index)]; exact h.adr i
   tape := h.tape
+
+private theorem TapesRel.set {x : Data (regs k)} {T : Fin k → ℤ → Option Bool} {P : Fin k → ℤ}
+    (h : TapesRel n x T P) {d : Fin (regs k)} (hd : d.val < 12) (v : ℕ) :
+    TapesRel n (x.set d v) T P :=
+  (h.toOn.set hd v).toTapesRel
 
 /-- Setting a scratch register preserves the invariant. -/
 private theorem Sim.set_scratch {inp : List Bool} {x : Data (regs k)} {c : Cfg k Bool Q inp}
@@ -515,12 +558,15 @@ private theorem dispatch_spec {reg : Fin (regs k)} (hreg : reg ≠ rTmp)
 private theorem symCode_le (s : Option Bool) : symCode s ≤ 2 := by
   rcases s with _ | _ | _ <;> simp [symCode]
 
-/-- Writing on tape `i`. -/
-private theorem writeCode_spec {x : Data (regs k)} {T : Fin k → ℤ → Option Bool} {P : Fin k → ℤ}
-    (hT : TapesRel n x T P) (i : Fin k) (wr : Option (Option Bool)) (h2 : Fits w 2) :
+/-- Writing on tape `i` preserves `TapesRelOn` and leaves all memory cells other than
+`tapeAddr k n i (P i)` unchanged. -/
+private theorem writeCode_spec {guard : ℕ → Prop} {x : Data (regs k)}
+    {T : Fin k → ℤ → Option Bool} {P : Fin k → ℤ} (hT : TapesRelOn n guard x T P) (i : Fin k)
+    (wr : Option (Option Bool)) (h2 : Fits w 2) :
     ∃ y, ExecWithin w (writeCode i wr) x y 2 ∧
-      TapesRel n y (Function.update T i (newTape (T i) (P i) wr)) P ∧
-      (∀ d, d ≠ rTmp → y.regs d = x.regs d) ∧ ∀ a, a ≤ n → y.mem a = x.mem a := by
+      TapesRelOn n guard y (Function.update T i (newTape (T i) (P i) wr)) P ∧
+      (∀ d, d ≠ rTmp → y.regs d = x.regs d) ∧
+      ∀ a, a ≠ tapeAddr k n i (P i) → y.mem a = x.mem a := by
   cases wr with
   | none =>
     refine ⟨x, execWithin_skip.mono (by omega), ?_, fun _ _ => rfl, fun _ _ => rfl⟩
@@ -535,46 +581,48 @@ private theorem writeCode_spec {x : Data (regs k)} {T : Fin k → ℤ → Option
       have hv : (x.set rTmp (symCode s)).regs rTmp = symCode s := by wram_simp
       rw [ha, hv] at h
       exact h
-    · refine ⟨fun j => ?_, fun j => ?_, fun j z => ?_⟩
+    · refine ⟨fun j => ?_, fun j => ?_, fun j z hjz_guard => ?_⟩
       · wram_simp; exact hT.sgn j
       · wram_simp; exact hT.adr j
       · simp only [Data.write_mem, Data.set_mem, Function.update_apply]
         by_cases hjz : (j, z) = (i, P i)
         · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hjz
-          simp [newTape]
+          simp only [↓reduceIte, newTape, Function.update_self]
         · simp only [tapeAddr_ne hjz, ↓reduceIte]
-          rw [hT.tape j z]
+          rw [hT.tape j z hjz_guard]
           by_cases hji : j = i
           · subst hji
             have hz : z ≠ P j := fun hz => hjz (by rw [hz])
-            simp [newTape, hz]
-          · simp [hji]
+            simp only [↓reduceIte, newTape, Function.update_of_ne hz]
+          · simp only [hji, ↓reduceIte]
     · intro d hd; wram_simp
     · intro a ha
       simp only [Data.write_mem, Data.set_mem]
-      rw [Function.update_of_ne (by have := lt_tapeAddr k n i (P i); omega)]
+      rw [Function.update_of_ne ha]
 
-/-- Changing only the registers of tape `i` moves its head. -/
-private theorem TapesRel.update {x y : Data (regs k)} {T : Fin k → ℤ → Option Bool} {P : Fin k → ℤ}
-    (h : TapesRel n x T P) (i : Fin k) (p : ℤ)
-    (hs : y.regs (rSgn i) = sgnOf p) (ha : y.regs (rAdr i) = tapeAddr k n i p)
+/-- Changing only the registers of tape `i` moves its head under `TapesRelOn`. -/
+private theorem TapesRelOn.update {guard : ℕ → Prop} {x y : Data (regs k)}
+    {T : Fin k → ℤ → Option Bool} {P : Fin k → ℤ} (h : TapesRelOn n guard x T P) (i : Fin k)
+    (p : ℤ) (hs : y.regs (rSgn i) = sgnOf p) (ha : y.regs (rAdr i) = tapeAddr k n i p)
     (hy : ∀ d, d ≠ rSgn i → d ≠ rAdr i → y.regs d = x.regs d) (hm : y.mem = x.mem) :
-    TapesRel n y T (Function.update P i p) where
+    TapesRelOn n guard y T (Function.update P i p) where
   sgn j := by
     by_cases hj : j = i
-    · subst hj; simpa using hs
+    · subst hj; simpa only [Function.update_self] using hs
     · rw [Function.update_of_ne hj, hy _ (by fin_index) (by fin_index)]; exact h.sgn j
   adr j := by
     by_cases hj : j = i
-    · subst hj; simpa using ha
+    · subst hj; simpa only [Function.update_self] using ha
     · rw [Function.update_of_ne hj, hy _ (by fin_index) (by fin_index)]; exact h.adr j
   tape := hm ▸ h.tape
 
-/-- Moving the head of tape `i`. -/
-private theorem moveCode_spec {x : Data (regs k)} {T : Fin k → ℤ → Option Bool} {P : Fin k → ℤ}
-    (hT : TapesRel n x T P) (hc : Consts n m x) (i : Fin k) (d : SignType)
+/-- Moving the head of tape `i` preserves `TapesRelOn`. -/
+private theorem moveCode_spec {guard : ℕ → Prop} {x : Data (regs k)}
+    {T : Fin k → ℤ → Option Bool} {P : Fin k → ℤ} (hT : TapesRelOn n guard x T P)
+    (hc : Consts n m x) (i : Fin k) (d : SignType)
     (hfit : Fits w (tapeAddr k n i (P i + d))) (h1 : Fits w 1) :
-    ∃ y, ExecWithin w (moveCode i d) x y 6 ∧ TapesRel n y T (Function.update P i (P i + d)) ∧
+    ∃ y, ExecWithin w (moveCode i d) x y 6 ∧
+      TapesRelOn n guard y T (Function.update P i (P i + d)) ∧
       (∀ d', d' ≠ rSgn i → d' ≠ rAdr i → y.regs d' = x.regs d') ∧ y.mem = x.mem := by
   have hsi := hT.sgn i
   have hai := hT.adr i
@@ -585,7 +633,8 @@ private theorem moveCode_spec {x : Data (regs k)} {T : Fin k → ℤ → Option 
   cases d with
   | zero =>
     refine ⟨x, execWithin_skip.mono (by omega), ?_, fun _ _ _ => rfl, rfl⟩
-    simpa using hT
+    simpa only [SignType.zero_eq_zero, SignType.coe_zero, add_zero, Function.update_eq_self]
+      using hT
   | pos =>
     simp only [SignType.pos_eq_one, SignType.coe_one] at hfit ⊢
     unfold moveCode moveRight
@@ -595,12 +644,12 @@ private theorem moveCode_spec {x : Data (regs k)} {T : Fin k → ℤ → Option 
       exact ⟨hT.update i _ (by wram_simp [hsi]; unfold sgnOf; split_ifs <;> omega) (by wram_simp)
         (fun d _ _ => by wram_simp) rfl, fun d _ _ => by wram_simp, rfl⟩
     · have hv : tapeAddr k n i (P i) - 1 = tapeAddr k n i (P i + 1) := by
-        rw [hs, tapeAddr_neg_one]; simp
+        rw [hs, tapeAddr_neg_one]; simp only [neg_add_cancel, add_tsub_cancel_right]
       wram_exec [hsi, hai, hz, ho, hl, hv, sgnOf_eq_zero_iff, tapeAddr_lt_iff, magOf_eq_zero_iff]
       exact ⟨hT.update i _ (by wram_simp; rw [hs]; simp [sgnOf]) (by wram_simp)
         (fun d _ _ => by wram_simp) rfl, fun d _ _ => by wram_simp, rfl⟩
     · have hv : tapeAddr k n i (P i) - 2 * k = tapeAddr k n i (P i + 1) := by
-        rw [← tapeAddr_succ_of_lt_neg_one hs]; simp
+        rw [← tapeAddr_succ_of_lt_neg_one hs]; simp only [add_tsub_cancel_right]
       wram_exec [hsi, hai, hz, hst, hl, hv, sgnOf_eq_zero_iff, tapeAddr_lt_iff, magOf_eq_zero_iff]
       exact ⟨hT.update i _ (by wram_simp [hsi]; unfold sgnOf; split_ifs <;> omega) (by wram_simp)
         (fun d _ _ => by wram_simp) rfl, fun d _ _ => by wram_simp, rfl⟩
@@ -614,7 +663,7 @@ private theorem moveCode_spec {x : Data (regs k)} {T : Fin k → ℤ → Option 
       exact ⟨hT.update i _ (by wram_simp; rw [hs]; simp [sgnOf]) (by wram_simp)
         (fun d _ _ => by wram_simp) rfl, fun d _ _ => by wram_simp, rfl⟩
     · have hv : tapeAddr k n i (P i) - 2 * k = tapeAddr k n i (P i - 1) := by
-        rw [← tapeAddr_pred_of_pos hs]; simp
+        rw [← tapeAddr_pred_of_pos hs]; simp only [add_tsub_cancel_right]
       wram_exec [hsi, hai, hz, hst, hl, hv, sgnOf_eq_zero_iff, tapeAddr_lt_iff, magOf_eq_zero_iff]
       exact ⟨hT.update i _ (by wram_simp [hsi]; unfold sgnOf; split_ifs <;> omega) (by wram_simp)
         (fun d _ _ => by wram_simp) rfl, fun d _ _ => by wram_simp, rfl⟩
@@ -623,33 +672,38 @@ private theorem moveCode_spec {x : Data (regs k)} {T : Fin k → ℤ → Option 
       exact ⟨hT.update i _ (by wram_simp [hsi]; unfold sgnOf; split_ifs <;> omega) (by wram_simp)
         (fun d _ _ => by wram_simp) rfl, fun d _ _ => by wram_simp, rfl⟩
 
-/-- The action on tape `i`: write, then move. -/
-private theorem tapeCode_spec {x : Data (regs k)} {T : Fin k → ℤ → Option Bool} {P : Fin k → ℤ}
-    (hT : TapesRel n x T P) (hc : Consts n m x) (i : Fin k) (a : Option (Option Bool) × SignType)
+/-- The action on tape `i` (write, then move) preserves `TapesRelOn` and leaves all memory cells
+other than `tapeAddr k n i (P i)` unchanged. -/
+private theorem tapeCode_spec {guard : ℕ → Prop} {x : Data (regs k)}
+    {T : Fin k → ℤ → Option Bool} {P : Fin k → ℤ} (hT : TapesRelOn n guard x T P)
+    (hc : Consts n m x) (i : Fin k) (a : Option (Option Bool) × SignType)
     (hfit : Fits w (tapeAddr k n i (P i + a.2))) (h2 : Fits w 2) :
     ∃ y, ExecWithin w (tapeCode i a) x y 8 ∧
-      TapesRel n y (Function.update T i (newTape (T i) (P i) a.1))
+      TapesRelOn n guard y (Function.update T i (newTape (T i) (P i) a.1))
         (Function.update P i (P i + a.2)) ∧
       (∀ d, d ≠ rSgn i → d ≠ rAdr i → d ≠ rTmp → y.regs d = x.regs d) ∧
-      ∀ b, b ≤ n → y.mem b = x.mem b := by
+      ∀ b, b ≠ tapeAddr k n i (P i) → y.mem b = x.mem b := by
   obtain ⟨y₁, h₁, hT₁, hr₁, hm₁⟩ := writeCode_spec hT i a.1 h2
   have hc₁ : Consts n m y₁ := hc.of_eq fun d _ _ _ h _ _ _ => hr₁ d h
   obtain ⟨y, h₂, hT₂, hr₂, hm₂⟩ := moveCode_spec hT₁ hc₁ i a.2 hfit (h2.of_le (by norm_num))
   exact ⟨y, h₁.seq h₂, hT₂, fun d hs ha ht => (hr₂ d hs ha).trans (hr₁ d ht),
     fun b hb => by rw [hm₂, hm₁ b hb]⟩
 
-/-- The actions on the work tapes in a list without repetitions. -/
-private theorem tapesCode_spec (act : Action k Bool Q) :
+/-- The actions on the work tapes in a list without repetitions preserve `TapesRelOn` and leave
+all memory cells outside `{tapeAddr k n i (P i) | i ∈ L}` unchanged. -/
+private theorem tapesCode_spec {guard : ℕ → Prop} (act : Action k Bool Q) :
     ∀ (L : List (Fin k)), L.Nodup → ∀ {x : Data (regs k)} {T : Fin k → ℤ → Option Bool}
-      {P : Fin k → ℤ}, TapesRel n x T P → Consts n m x → Fits w 2 →
+      {P : Fin k → ℤ}, TapesRelOn n guard x T P → Consts n m x → Fits w 2 →
       (∀ i ∈ L, Fits w (tapeAddr k n i (P i + (act.workTapes i).2))) →
       ∃ y, ExecWithin w (tapesCode act L) x y (8 * L.length + 1) ∧
-        TapesRel n y (fun i => if i ∈ L then newTape (T i) (P i) (act.workTapes i).1 else T i)
+        TapesRelOn n guard y
+          (fun i => if i ∈ L then newTape (T i) (P i) (act.workTapes i).1 else T i)
           (fun i => if i ∈ L then P i + (act.workTapes i).2 else P i) ∧
         (∀ d : Fin (regs k), d.val < 12 → d ≠ rTmp → y.regs d = x.regs d) ∧
-        ∀ b, b ≤ n → y.mem b = x.mem b
+        ∀ b, (∀ i ∈ L, b ≠ tapeAddr k n i (P i)) → y.mem b = x.mem b
   | [], _, x, T, P, hT, _, _, _ =>
-    ⟨x, execWithin_skip, by simpa using hT, fun _ _ _ => rfl, fun _ _ => rfl⟩
+    ⟨x, execWithin_skip, by simpa only [List.not_mem_nil, ↓reduceIte] using hT,
+      fun _ _ _ => rfl, fun _ _ => rfl⟩
   | i :: L, hL, x, T, P, hT, hc, h2, hfit => by
     obtain ⟨hiL, hL⟩ := List.nodup_cons.1 hL
     obtain ⟨y₁, h₁, hT₁, hr₁, hm₁⟩ :=
@@ -658,23 +712,29 @@ private theorem tapesCode_spec (act : Action k Bool Q) :
       hc.of_eq fun d hd _ _ ht _ _ _ => hr₁ d (by fin_index) (by fin_index) ht
     obtain ⟨y, h₂, hT₂, hr₂, hm₂⟩ := tapesCode_spec act L hL hT₁ hc₁ h2 (fun j hj => by
       have hji : j ≠ i := fun h => hiL (h ▸ hj)
-      simpa [Function.update_of_ne hji] using hfit j (List.mem_cons_of_mem i hj))
-    refine ⟨y, (h₁.seq h₂).mono (by simp only [List.length_cons]; omega), ?_, ?_,
-      fun b hb => (hm₂ b hb).trans (hm₁ b hb)⟩
+      simpa only [Function.update_of_ne hji] using hfit j (List.mem_cons_of_mem i hj))
+    refine ⟨y, (h₁.seq h₂).mono (by simp only [List.length_cons]; omega), ?_, ?_, fun b hb => ?_⟩
     · convert hT₂ using 1 <;>
         (funext j
-         by_cases hji : j = i <;> simp [hji, hiL])
+         by_cases hji : j = i
+         · subst hji
+           simp only [List.mem_cons, true_or, ↓reduceIte, hiL, Function.update_self]
+         · simp only [List.mem_cons, hji, false_or, Function.update_of_ne hji])
     · intro d hd ht
       refine (hr₂ d hd ht).trans (hr₁ d ?_ ?_ ht)
       · fin_index
       · fin_index
+    · refine (hm₂ b fun j hj => ?_).trans (hm₁ b (hb i List.mem_cons_self))
+      have hji : j ≠ i := fun h => hiL (h ▸ hj)
+      simpa only [Function.update_of_ne hji] using hb j (List.mem_cons_of_mem i hj)
 
-private theorem TapesRel.of_eq {x y : Data (regs k)} {T : Fin k → ℤ → Option Bool} {P : Fin k → ℤ}
-    (h : TapesRel n x T P) (hr : ∀ d : Fin (regs k), 12 ≤ d.val → y.regs d = x.regs d)
-    (hm : y.mem = x.mem) : TapesRel n y T P where
+private theorem TapesRelOn.of_eq {guard : ℕ → Prop} {x y : Data (regs k)}
+    {T : Fin k → ℤ → Option Bool} {P : Fin k → ℤ} (h : TapesRelOn n guard x T P)
+    (hr : ∀ d : Fin (regs k), 12 ≤ d.val → y.regs d = x.regs d)
+    (hm : ∀ a, guard a → y.mem a = x.mem a) : TapesRelOn n guard y T P where
   sgn i := (hr _ (by simp)).trans (h.sgn i)
   adr i := (hr _ (by simp; omega)).trans (h.adr i)
-  tape := hm ▸ h.tape
+  tape i z hguard := (hm _ hguard).trans (h.tape i z hguard)
 
 /-- Moving the input head. -/
 private theorem headCode_spec {x : Data (regs k)} (hc : Consts n m x) {p : Fin (n + 2)}
@@ -749,103 +809,153 @@ private theorem apply_workTapes_eq (act : Action k Bool Q) {inp : List Bool}
   simp only [Action.apply]
   cases (act.workTapes i).1 <;> rfl
 
-/-- Applying an action. -/
-private theorem actionCode_spec (act : Action k Bool Q) {inp : List Bool} {c : Cfg k Bool Q inp}
-    {x : Data (regs k)} (hx : Sim e x c)
+/-- Applying an action with a custom output-tape snippet `outC`, preserving work tapes on `guard`
+and establishing an output invariant `outInv`. -/
+theorem actionCodeWith_spec {guard : ℕ → Prop} {outC : Option Bool → Code .additive (regs k)}
+    {outInv : Data (regs k) → Prop} (act : Action k Bool Q) {inp : List Bool}
+    {c : Cfg k Bool Q inp} {x : Data (regs k)}
+    (hT : TapesRelOn inp.length guard x c.workTapes c.workTapePos)
+    (hc : Consts inp.length m x) (hhead : x.regs rHead = c.inputPos)
+    (hinput : ∀ j (h : j < inp.length), x.mem (j + 1) = inp[j].toNat)
     (hfit : ∀ i, Fits w (tapeAddr k inp.length i ((act.apply c).workTapePos i)))
-    (hbound : inp.length + 2 * k + m + 2 < 2 ^ w) (hout : (act.apply c).output.length < w) :
-    ∃ y, ExecWithin w (actionCode e act) x y (8 * k + 7) ∧ Sim e y (act.apply c) := by
+    (hbound : inp.length + 2 * k + m + 2 < 2 ^ w)
+    (hout : ∀ y₂ : Data (regs k), Consts inp.length m y₂ →
+      y₂.regs rVal = x.regs rVal → y₂.regs rPow = x.regs rPow →
+      (∀ a, (∀ i, a ≠ tapeAddr k inp.length i (c.workTapePos i)) → y₂.mem a = x.mem a) →
+      ∃ y₃, ExecWithin w (outC act.output) y₂ y₃ 2 ∧
+        (∀ r, r ≠ rVal → r ≠ rPow → y₃.regs r = y₂.regs r) ∧
+        (∀ a, a ≤ inp.length ∨ guard a → y₃.mem a = y₂.mem a) ∧
+        outInv (y₃.set rState (stateCode e act.state))) :
+    ∃ y, ExecWithin w (actionCodeWith outC e act) x y (8 * k + 7) ∧
+      Consts inp.length m y ∧
+      y.regs rState = stateCode e (act.apply c).state ∧
+      y.regs rHead = (act.apply c).inputPos ∧
+      TapesRelOn inp.length guard y (act.apply c).workTapes (act.apply c).workTapePos ∧
+      (∀ j (h : j < inp.length), y.mem (j + 1) = inp[j].toNat) ∧
+      outInv y := by
   have h2 : Fits w 2 := by fits
   obtain ⟨y₁, h₁, hT₁, hr₁, hm₁⟩ := tapesCode_spec (n := inp.length) act (List.finRange k)
-    (List.nodup_finRange k) hx.tapes hx.consts h2 (fun i _ => hfit i)
+    (List.nodup_finRange k) hT hc h2 (fun i _ => hfit i)
   simp only [List.mem_finRange, ite_true] at hT₁
-  have hc₁ : Consts inp.length m y₁ := hx.consts.of_eq fun d hd _ _ ht _ _ _ => hr₁ d hd ht
+  have hc₁ : Consts inp.length m y₁ := hc.of_eq fun d hd _ _ ht _ _ _ => hr₁ d hd ht
   obtain ⟨y₂, h₂, hh₂, hr₂, hm₂⟩ := headCode_spec (w := w) hc₁ (p := c.inputPos)
-    (by rw [hr₁ _ (by simp) (by fin_index)]; exact hx.head) act.inputTape (by fits)
+    (by rw [hr₁ _ (by simp) (by fin_index)]; exact hhead) act.inputTape (by fits)
   have hc₂ : Consts inp.length m y₂ := hc₁.of_eq fun d _ _ hh _ _ _ _ => hr₂ d hh
-  obtain ⟨y₃, h₃, hv₃, hp₃, hr₃, hm₃⟩ := outCode_spec (x := y₂) (l := c.output)
-    (by rw [hr₂ _ (by fin_index), hr₁ _ (by simp) (by fin_index)]; exact hx.val)
-    (by rw [hr₂ _ (by fin_index), hr₁ _ (by simp) (by fin_index)]; exact hx.pow) act.output hout
+  obtain ⟨y₃, h₃, hr₃, hm₃, hout₃⟩ := hout y₂ hc₂
+    (by rw [hr₂ _ (by fin_index), hr₁ _ (by simp) (by fin_index)])
+    (by rw [hr₂ _ (by fin_index), hr₁ _ (by simp) (by fin_index)])
+    (fun a ha => by rw [hm₂, hm₁ a (fun i _ => ha i)])
   have hc₃ : Consts inp.length m y₃ := hc₂.of_eq fun d _ _ _ _ _ hv hp => hr₃ d hv hp
   have hst : Fits w (stateCode e act.state) := by
     have := stateCode_le e act.state; fits
   refine ⟨y₃.set rState (stateCode e act.state),
     (h₁.seq (h₂.seq (h₃.seq (execWithin_const hst)))).mono
       (by simp only [List.length_finRange]; omega),
-    { consts := hc₃.of_eq fun d _ hs _ _ _ _ _ => by wram_simp
-      state := by wram_simp; rfl
-      head := by wram_simp; rw [hr₃ _ (by fin_index) (by fin_index)]; exact hh₂
-      val := by wram_simp; exact hv₃
-      pow := by wram_simp; exact hp₃
-      tapes := ?_
-      input := fun j hj => ?_ }⟩
+    hc₃.of_eq fun d _ hs _ _ _ _ _ => by wram_simp,
+    by wram_simp; rfl,
+    by wram_simp; rw [hr₃ _ (by fin_index) (by fin_index)]; exact hh₂,
+    ?_, fun j hj => ?_, hout₃⟩
   · rw [apply_workTapes_eq]
-    exact (((hT₁.of_eq (fun d hd => hr₂ d (by fin_index)) hm₂).of_eq
-      (fun d hd => hr₃ d (by fin_index) (by fin_index)) hm₃).set (by simp) _)
+    exact (((hT₁.of_eq (fun d hd => hr₂ d (by fin_index)) (fun _ _ => by rw [hm₂])).of_eq
+      (fun d hd => hr₃ d (by fin_index) (by fin_index))
+      (fun a ha => hm₃ a (Or.inr ha))).set (by simp) _)
   · simp only [Data.set_mem]
-    rw [hm₃, hm₂, hm₁ _ (by omega)]
-    exact hx.input j hj
+    rw [hm₃ _ (Or.inl (by omega)), hm₂,
+      hm₁ _ (fun i _ => by have := lt_tapeAddr k inp.length i (c.workTapePos i); omega)]
+    exact hinput j hj
 
-/-- Reading the symbols under the work heads. -/
+/-- Applying an action. -/
+private theorem actionCode_spec (act : Action k Bool Q) {inp : List Bool} {c : Cfg k Bool Q inp}
+    {x : Data (regs k)} (hx : Sim e x c)
+    (hfit : ∀ i, Fits w (tapeAddr k inp.length i ((act.apply c).workTapePos i)))
+    (hbound : inp.length + 2 * k + m + 2 < 2 ^ w) (hout : (act.apply c).output.length < w) :
+    ∃ y, ExecWithin w (actionCode e act) x y (8 * k + 7) ∧ Sim e y (act.apply c) := by
+  obtain ⟨y, hy, hc, hst, hh, hT, hin, hv, hp⟩ :=
+    actionCodeWith_spec (guard := fun _ => True) (outC := outCode)
+      (outInv := fun z => z.regs rVal = BitString.lsbValue (act.apply c).output ∧
+        z.regs rPow = 2 ^ (act.apply c).output.length)
+      act hx.tapes.toOn hx.consts hx.head hx.input hfit hbound
+      (fun y₂ _ hval hpow _ => by
+        obtain ⟨y₃, h₃, hv₃, hp₃, hr₃, hm₃⟩ := outCode_spec (x := y₂) (l := c.output)
+          (hval.trans hx.val) (hpow.trans hx.pow) act.output hout
+        exact ⟨y₃, h₃, hr₃, fun a _ => by rw [hm₃],
+          ⟨by wram_simp; exact hv₃, by wram_simp; exact hp₃⟩⟩)
+  exact ⟨y, hy, ⟨hc, hst, hh, hv, hp, hT.toTapesRel, hin⟩⟩
+
+/-- Reading the symbols under the work heads under any invariant `inv` that exposes the current
+work-tape symbols, `rZero = 0`, `rOne = 1`, and is preserved by setting `rCur`. -/
 private theorem tapesTree_spec {inp : List Bool} {c : Cfg k Bool Q inp}
-    (next : (Fin k → Option Bool) → Code .additive (regs k)) {T : ℕ} {post : Data (regs k) → Prop}
-    (hnext : ∀ x, Sim e x c → ∃ y, ExecWithin w (next c.workTapeSymbols) x y T ∧ post y) :
+    {inv : Data (regs k) → Prop} (next : (Fin k → Option Bool) → Code .additive (regs k)) {T : ℕ}
+    {post : Data (regs k) → Prop}
+    (hmem : ∀ x, inv x → ∀ i : Fin k, x.mem (x.regs (rAdr i)) = symCode (c.workTapeSymbols i))
+    (hcur : ∀ x u, inv x → inv (x.set rCur u))
+    (hzero : ∀ x, inv x → x.regs rZero = 0)
+    (hone : ∀ x, inv x → x.regs rOne = 1)
+    (hnext : ∀ x, inv x → ∃ y, ExecWithin w (next c.workTapeSymbols) x y T ∧ post y) :
     ∀ rem, rem ≤ k → ∀ acc : Fin k → Option Bool,
       (∀ i : Fin k, rem ≤ i.val → acc i = c.workTapeSymbols i) →
-      ∀ x, Sim e x c → ∃ y, ExecWithin w (tapesTree next rem acc) x y (T + 5 * rem) ∧ post y
+      ∀ x, inv x → ∃ y, ExecWithin w (tapesTree next rem acc) x y (T + 5 * rem) ∧ post y
   | 0, _, acc, hacc, x, hx => by
     have : acc = c.workTapeSymbols := funext fun i => hacc i (Nat.zero_le _)
     subst this
-    simpa [tapesTree] using hnext x hx
+    simpa only [tapesTree, Nat.mul_zero, Nat.add_zero] using hnext x hx
   | rem + 1, hrem, acc, hacc, x, hx => by
     have h : rem < k := by omega
-    have hcur : x.mem (x.regs (rAdr ⟨rem, h⟩)) = symCode (c.workTapeSymbols ⟨rem, h⟩) := by
-      rw [hx.tapes.adr, hx.tapes.tape]; rfl
-    have hx₁ : Sim e (x.set rCur (x.mem (x.regs (rAdr ⟨rem, h⟩)))) c :=
-      hx.set_scratch (Or.inr rfl) _
+    have hmem' := hmem x hx ⟨rem, h⟩
+    have hx₁ : inv (x.set rCur (x.mem (x.regs (rAdr ⟨rem, h⟩)))) := hcur x _ hx
     have hc1 : (x.set rCur (x.mem (x.regs (rAdr ⟨rem, h⟩)))).regs rCur =
-        symCode (c.workTapeSymbols ⟨rem, h⟩) := by wram_simp; exact hcur
-    have hz := hx₁.consts.zero
-    have ho := hx₁.consts.one
+        symCode (c.workTapeSymbols ⟨rem, h⟩) := by wram_simp; exact hmem'
+    have hz := hzero _ hx₁
+    have ho := hone _ hx₁
     have hacc' (s : Option Bool) (hs : c.workTapeSymbols ⟨rem, h⟩ = s) :
         ∀ j : Fin k, rem ≤ j.val → Function.update acc ⟨rem, h⟩ s j = c.workTapeSymbols j := by
       intro j hj
       by_cases hji : j = ⟨rem, h⟩
-      · subst hji; simp [hs]
+      · subst hji; simp only [Function.update_self, hs]
       · rw [Function.update_of_ne hji]
         exact hacc j (by have : j.val ≠ rem := fun he => hji (Fin.ext he); omega)
     simp only [tapesTree, h, ↓reduceDIte]
     cases hs : c.workTapeSymbols ⟨rem, h⟩ with
     | none =>
-      obtain ⟨y, hy, hQ⟩ := tapesTree_spec next hnext rem (by omega) _ (hacc' none hs) _ hx₁
+      obtain ⟨y, hy, hQ⟩ := tapesTree_spec next hmem hcur hzero hone hnext rem (by omega) _
+        (hacc' none hs) _ hx₁
       refine ⟨y, (ExecWithin.load.seq (ExecWithin.branch_pos ?_ hy)).mono (by omega), hQ⟩
       simp only [Cond.holds_eq, hc1, hz, hs, symCode]
     | some b =>
       cases b with
       | false =>
         obtain ⟨y, hy, hQ⟩ :=
-          tapesTree_spec next hnext rem (by omega) _ (hacc' (some false) hs) _ hx₁
+          tapesTree_spec next hmem hcur hzero hone hnext rem (by omega) _
+            (hacc' (some false) hs) _ hx₁
         refine ⟨y, (ExecWithin.load.seq (ExecWithin.branch_neg ?_
           (ExecWithin.branch_pos ?_ hy))).mono (by omega), hQ⟩
         · simp only [Cond.holds_eq, hc1, hz, hs, symCode]; decide
         · simp only [Cond.holds_eq, hc1, ho, hs, symCode]; decide
       | true =>
         obtain ⟨y, hy, hQ⟩ :=
-          tapesTree_spec next hnext rem (by omega) _ (hacc' (some true) hs) _ hx₁
+          tapesTree_spec next hmem hcur hzero hone hnext rem (by omega) _
+            (hacc' (some true) hs) _ hx₁
         refine ⟨y, (ExecWithin.load.seq (ExecWithin.branch_neg ?_
           (ExecWithin.branch_neg ?_ hy))).mono (by omega), hQ⟩
         · simp only [Cond.holds_eq, hc1, hz, hs, symCode]; decide
         · simp only [Cond.holds_eq, hc1, ho, hs, symCode]; decide
 
-/-- Reading the input symbol. -/
+/-- Reading the input symbol under any invariant `inv` that exposes `rHead`, `rZero`, `rEnd`, the
+input array in memory, and is preserved by setting `rCur`. -/
 private theorem inputTree_spec {inp : List Bool} {c : Cfg k Bool Q inp}
-    (next : Option Bool → Code .additive (regs k)) {T : ℕ} {post : Data (regs k) → Prop}
-    (hnext : ∀ x, Sim e x c → ∃ y, ExecWithin w (next c.inputSymbol) x y T ∧ post y)
-    {x : Data (regs k)} (hx : Sim e x c) :
+    {inv : Data (regs k) → Prop} (next : Option Bool → Code .additive (regs k)) {T : ℕ}
+    {post : Data (regs k) → Prop}
+    (hhead : ∀ x, inv x → x.regs rHead = c.inputPos)
+    (hzero : ∀ x, inv x → x.regs rZero = 0)
+    (hfin : ∀ x, inv x → x.regs rEnd = inp.length + 1)
+    (hinput : ∀ x, inv x → ∀ j (h : j < inp.length), x.mem (j + 1) = inp[j].toNat)
+    (hcur : ∀ x u, inv x → inv (x.set rCur u))
+    (hnext : ∀ x, inv x → ∃ y, ExecWithin w (next c.inputSymbol) x y T ∧ post y)
+    {x : Data (regs k)} (hx : inv x) :
     ∃ y, ExecWithin w (inputTree next) x y (T + 7) ∧ post y := by
-  have hh := hx.head
-  have hz := hx.consts.zero
-  have hf := hx.consts.fin
+  have hh := hhead x hx
+  have hz := hzero x hx
+  have hf := hfin x hx
   have hpl := c.inputPos.isLt
   by_cases h0 : (c.inputPos : ℕ) = 0
   · obtain ⟨y, hy, hQ⟩ := hnext x hx
@@ -862,11 +972,11 @@ private theorem inputTree_spec {inp : List Bool} {c : Cfg k Bool Q inp}
       have hsym : c.inputSymbol = some inp[(c.inputPos : ℕ) - 1] :=
         inputSymbolInner _ (by omega) hj
       have hmem : x.mem (x.regs rHead) = inp[(c.inputPos : ℕ) - 1].toNat := by
-        rw [hh, ← hx.input _ hj]; congr 1; omega
-      have hx₁ : Sim e (x.set rCur (x.mem (x.regs rHead))) c := hx.set_scratch (Or.inr rfl) _
+        rw [hh, ← hinput x hx _ hj]; congr 1; omega
+      have hx₁ : inv (x.set rCur (x.mem (x.regs rHead))) := hcur x _ hx
       have hc1 : (x.set rCur (x.mem (x.regs rHead))).regs rCur =
           inp[(c.inputPos : ℕ) - 1].toNat := by wram_simp; exact hmem
-      have hz₁ := hx₁.consts.zero
+      have hz₁ := hzero _ hx₁
       obtain ⟨y, hy, hQ⟩ := hnext _ hx₁
       rw [hsym] at hy
       have hn0 : ¬(Cond.eq rHead rZero).Holds x := by simp only [Cond.holds_eq, hh, hz]; exact h0
@@ -883,6 +993,43 @@ private theorem inputTree_spec {inp : List Bool} {c : Cfg k Bool Q inp}
           (ExecWithin.branch_neg ?_ hy)))).mono (by omega), hQ⟩
         simp only [Cond.holds_eq, hc1, hz₁, hb]; decide
 
+/-- **Generalized one-step simulation.** Dispatches on the state, input symbol, and work-tape
+symbols, and runs `actCode` on the selected transition action under any invariant `inv`. -/
+theorem stepCodeWith_spec {actCode : Action k Bool Q → Code .additive (regs k)}
+    (δ : Q → Option Bool → (Fin k → Option Bool) → Action k Bool Q)
+    {inp : List Bool} {c : Cfg k Bool Q inp} {q : Q} (hq : c.state = some q)
+    {inv : Data (regs k) → Prop} {post : Data (regs k) → Prop}
+    {x : Data (regs k)} (hx : inv x)
+    (hstate : ∀ y, inv y → y.regs rState = stateCode e c.state)
+    (hhead : ∀ y, inv y → y.regs rHead = c.inputPos)
+    (hzero : ∀ y, inv y → y.regs rZero = 0)
+    (hone : ∀ y, inv y → y.regs rOne = 1)
+    (hfin : ∀ y, inv y → y.regs rEnd = inp.length + 1)
+    (hinput : ∀ y, inv y → ∀ j (h : j < inp.length), y.mem (j + 1) = inp[j].toNat)
+    (htapes : ∀ y, inv y → ∀ i : Fin k, y.mem (y.regs (rAdr i)) = symCode (c.workTapeSymbols i))
+    (htmp : ∀ y u, inv y → inv (y.set rTmp u))
+    (hcur : ∀ y u, inv y → inv (y.set rCur u))
+    (hm : m ≤ 2 ^ w)
+    (hact : ∀ y, inv y →
+      ∃ z, ExecWithin w (actCode (δ q c.inputSymbol c.workTapeSymbols)) y z (8 * k + 7) ∧
+        post z) :
+    ∃ y, ExecWithin w (stepCodeWith actCode δ e) x y (stepCost k m) ∧ post y := by
+  have hv : x.regs rState = e q := by rw [hstate x hx, hq]; rfl
+  have hlt : (e q : ℕ) < m := (e q).isLt
+  have he : e.symm ⟨(e q : ℕ), hlt⟩ = q := by simp only [Fin.eta, Equiv.symm_apply_apply]
+  have hx' := htmp x (e q) hx
+  obtain ⟨y, hy, hS⟩ := inputTree_spec (c := c) (x := x.set rTmp (e q))
+    (fun a => tapesTree (fun s => actCode (δ q a s)) k fun _ => none)
+    (post := post) (T := 13 * k + 7) hhead hzero hfin hinput hcur
+    (fun x₁ hx₁ => (tapesTree_spec (T := 8 * k + 7) (fun s => actCode (δ q c.inputSymbol s))
+      htapes hcur hzero hone hact k le_rfl _
+      (fun i hi => absurd i.isLt (by omega)) x₁ hx₁).imp fun y hy => ⟨hy.1.mono (by omega), hy.2⟩)
+    hx'
+  refine ⟨y, (dispatch_spec (reg := rState) (by fin_index) (T := 13 * k + 14) (N := m) hv hlt hm
+    ?_).mono ?_, hS⟩
+  · simp only [hlt, ↓reduceDIte, he]; exact hy
+  · wram_omega
+
 /-- **One step.** The simulator's step code follows one step of a running configuration. -/
 theorem stepCode_spec (δ : Q → Option Bool → (Fin k → Option Bool) → Action k Bool Q)
     {inp : List Bool} {c : Cfg k Bool Q inp} {q : Q} (hq : c.state = some q)
@@ -892,24 +1039,14 @@ theorem stepCode_spec (δ : Q → Option Bool → (Fin k → Option Bool) → Ac
     (hbound : inp.length + 2 * k + m + 2 < 2 ^ w)
     (hout : ((δ q c.inputSymbol c.workTapeSymbols).apply c).output.length < w) :
     ∃ y, ExecWithin w (stepCode δ e) x y (stepCost k m) ∧
-      Sim e y ((δ q c.inputSymbol c.workTapeSymbols).apply c) := by
-  have hv : x.regs rState = e q := by rw [hx.state, hq]; rfl
-  have hlt : (e q : ℕ) < m := (e q).isLt
-  have he : e.symm ⟨(e q : ℕ), hlt⟩ = q := by simp
-  have hx' := hx.set_scratch (Or.inl rfl) (e q)
-  obtain ⟨y, hy, hS⟩ := inputTree_spec (c := c) (x := x.set rTmp (e q))
-    (fun a => tapesTree (fun s => actionCode e (δ q a s)) k fun _ => none)
-    (post := fun y => Sim e y ((δ q c.inputSymbol c.workTapeSymbols).apply c)) (T := 13 * k + 7)
-    (fun x₁ hx₁ => (tapesTree_spec (T := 8 * k + 7) (fun s => actionCode e (δ q c.inputSymbol s))
-      (fun x₂ hx₂ => actionCode_spec _ hx₂ hfit hbound hout) k le_rfl _
-      (fun i hi => absurd i.isLt (by omega)) x₁ hx₁).imp fun y hy => ⟨hy.1.mono (by omega), hy.2⟩)
-    hx'
-  refine ⟨y, (dispatch_spec (reg := rState) (by fin_index) (T := 13 * k + 14) (N := m) hv hlt ?_
-    ?_).mono ?_, hS⟩
-  · have : m < 2 ^ w := by omega
-    omega
-  · simp only [hlt, ↓reduceDIte, he]; exact hy
-  · wram_omega
+      Sim e y ((δ q c.inputSymbol c.workTapeSymbols).apply c) :=
+  stepCodeWith_spec (actCode := actionCode e) (inv := fun y => Sim e y c)
+    (post := fun y => Sim e y ((δ q c.inputSymbol c.workTapeSymbols).apply c))
+    δ hq hx (fun _ hy => hy.state) (fun _ hy => hy.head) (fun _ hy => hy.consts.zero)
+    (fun _ hy => hy.consts.one) (fun _ hy => hy.consts.fin) (fun _ hy => hy.input)
+    (fun _ hy i => by rw [hy.tapes.adr, hy.tapes.tape]; rfl)
+    (fun _ u hy => hy.set_scratch (Or.inl rfl) u) (fun _ u hy => hy.set_scratch (Or.inr rfl) u)
+    (by omega) (fun _ hy => actionCode_spec _ hy hfit hbound hout)
 
 /-- Placing the heads of the work tapes in a list without repetitions. -/
 private theorem setupTapes_spec : ∀ (L : List (Fin k)), L.Nodup → ∀ {x : Data (regs k)},
@@ -1008,6 +1145,54 @@ theorem length_output_runFrom_mono (c : Cfg k Bool Q inp) {j j' : ℕ} (h : j �
 
 variable {δ : Q → Option Bool → (Fin k → Option Bool) → Action k Bool Q}
 
+/-- **Generalized simulation loop.** If `step` advances an invariant `inv` by one machine step
+within `stepCost k m` instructions whenever the machine has not halted, then the simulator loop
+reaches the halting configuration at `t₀ = j + d` within `d * (stepCost k m + 2) + 2` instructions.
+-/
+theorem loop_spec_of_step {step : Code .additive (regs k)}
+    {inv : Data (regs k) → Cfg k Bool Q inp → Prop}
+    (hδ : ∀ q a s, tm.tr q a s = δ q a s) (e : Q ≃ Fin m) {w t₀ : ℕ}
+    (hstate : ∀ x c, inv x c → x.regs rState = stateCode e c.state)
+    (hstates : ∀ x c, inv x c → x.regs rStates = m)
+    (hrun : ∀ j < t₀, (tm.runFrom (tm.initCfg inp) j).state ≠ none)
+    (hhalt : (tm.runFrom (tm.initCfg inp) t₀).state = none)
+    (hstep : ∀ j < t₀, ∀ q, (tm.runFrom (tm.initCfg inp) j).state = some q →
+      tm.runFrom (tm.initCfg inp) (j + 1) =
+        (δ q (tm.runFrom (tm.initCfg inp) j).inputSymbol
+          (tm.runFrom (tm.initCfg inp) j).workTapeSymbols).apply
+          (tm.runFrom (tm.initCfg inp) j) →
+      ∀ x, inv x (tm.runFrom (tm.initCfg inp) j) →
+        ∃ y, ExecWithin w step x y (stepCost k m) ∧
+          inv y ((δ q (tm.runFrom (tm.initCfg inp) j).inputSymbol
+            (tm.runFrom (tm.initCfg inp) j).workTapeSymbols).apply
+            (tm.runFrom (tm.initCfg inp) j)))
+    (d : ℕ) :
+    ∀ j (x : Data (regs k)), j + d = t₀ → inv x (tm.runFrom (tm.initCfg inp) j) →
+      ∃ y, ExecWithin w (.loop (.lt rState rStates) step) x y
+        (d * (stepCost k m + 2) + 2) ∧ inv y (tm.runFrom (tm.initCfg inp) t₀) := by
+  induction d with
+  | zero =>
+    intro j x hj hx
+    simp only [Nat.add_zero] at hj
+    subst hj
+    refine ⟨x, (ExecWithin.loop_exit ?_).mono (by omega), hx⟩
+    simp only [Cond.holds_lt, hstate _ _ hx, hstates _ _ hx, hhalt, stateCode]; omega
+  | succ d ih =>
+    intro j x hj hx
+    have hjt : j < t₀ := by omega
+    obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.1 (hrun j hjt)
+    have hstep_eq : tm.runFrom (tm.initCfg inp) (j + 1) =
+        (δ q (tm.runFrom (tm.initCfg inp) j).inputSymbol
+          (tm.runFrom (tm.initCfg inp) j).workTapeSymbols).apply
+          (tm.runFrom (tm.initCfg inp) j) := by
+      rw [MultiTapeTM.runFrom_succ, MultiTapeTM.step_of_state hq, hδ]
+    obtain ⟨y₁, h₁, hy₁⟩ := hstep j hjt q hq hstep_eq x hx
+    rw [← hstep_eq] at hy₁
+    obtain ⟨y, h₂, hy⟩ := ih (j + 1) y₁ (by omega) hy₁
+    refine ⟨y, (ExecWithin.loop_iter ?_ h₁ h₂).mono (by rw [Nat.succ_mul]; omega), hy⟩
+    simp only [Cond.holds_lt, hstate _ _ hx, hstates _ _ hx, hq, stateCode]
+    exact (e q).isLt
+
 /-- **The loop.** From a representation of the configuration after `j` steps, the loop of the
 simulator reaches a representation of the halting configuration after `t₀ = j + d` steps, within
 `d (stepCost k m + 2) + 2` instructions. -/
@@ -1020,31 +1205,11 @@ theorem loop_spec (hδ : ∀ q a s, tm.tr q a s = δ q a s) (e : Q ≃ Fin m) {w
     (hout : ∀ j ≤ t₀, (tm.runFrom (tm.initCfg inp) j).output.length < w) (d : ℕ) :
     ∀ j (x : Data (regs k)), j + d = t₀ → Sim e x (tm.runFrom (tm.initCfg inp) j) →
       ∃ y, ExecWithin w (.loop (.lt rState rStates) (stepCode δ e)) x y
-        (d * (stepCost k m + 2) + 2) ∧ Sim e y (tm.runFrom (tm.initCfg inp) t₀) := by
-  induction d with
-  | zero =>
-    intro j x hj hx
-    simp only [Nat.add_zero] at hj
-    subst hj
-    refine ⟨x, (ExecWithin.loop_exit ?_).mono (by omega), hx⟩
-    simp only [Cond.holds_lt, hx.state, hx.consts.states, hhalt, stateCode]; omega
-  | succ d ih =>
-    intro j x hj hx
-    have hjt : j < t₀ := by omega
-    obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.1 (hrun j hjt)
-    have hstep : tm.runFrom (tm.initCfg inp) (j + 1) =
-        (δ q (tm.runFrom (tm.initCfg inp) j).inputSymbol
-          (tm.runFrom (tm.initCfg inp) j).workTapeSymbols).apply
-          (tm.runFrom (tm.initCfg inp) j) := by
-      rw [MultiTapeTM.runFrom_succ, MultiTapeTM.step_of_state hq, hδ]
-    obtain ⟨y₁, h₁, hy₁⟩ := stepCode_spec δ hq hx
-      (by rw [← hstep]; exact hfit (j + 1) (by omega)) hbound
-      (by rw [← hstep]; exact hout (j + 1) (by omega))
-    rw [← hstep] at hy₁
-    obtain ⟨y, h₂, hy⟩ := ih (j + 1) y₁ (by omega) hy₁
-    refine ⟨y, (ExecWithin.loop_iter ?_ h₁ h₂).mono (by rw [Nat.succ_mul]; omega), hy⟩
-    simp only [Cond.holds_lt, hx.state, hx.consts.states, hq, stateCode]
-    exact (e q).isLt
+        (d * (stepCost k m + 2) + 2) ∧ Sim e y (tm.runFrom (tm.initCfg inp) t₀) :=
+  loop_spec_of_step (inv := Sim e) hδ e (fun _ _ hx => hx.state) (fun _ _ hx => hx.consts.states)
+    hrun hhalt (fun j hjt q hq hstep _ hx =>
+      stepCode_spec δ hq hx (hstep ▸ hfit (j + 1) (by omega)) hbound
+        (hstep ▸ hout (j + 1) (by omega))) d
 
 /-- No structured program over `Basis.additive` reads the word size. -/
 theorem _root_.Cslib.WordRAM.Code.not_readsWidth_additive {r : ℕ} (c : Code .additive r) :

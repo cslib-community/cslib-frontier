@@ -227,12 +227,13 @@ private def slotRequest (inp : RedGateIn) (j : ℕ) : List Bool :=
   R.queryLabel inp j ++
     (BitString.lowBits inp.secParam (R.numQuery * inp.gate + j) ++ [R.queryBit inp j])
 
-private noncomputable def queryGate (inp : RedGateIn) : WordOracleComp Unit (List (List Bool)) :=
+private noncomputable def queryGate (inp : RedGateIn) : FunctionOracleComp Unit
+    (List (List Bool)) :=
   OracleComp.iterate R.numQuery
     (fun rs => replyStepWord (inp.secParam + 2) (R.slotRequest inp rs.length) rs) []
 
 private noncomputable def reductionStep (d : GateLoopData) (st : GateLoopState) :
-    WordOracleComp Unit GateLoopState :=
+    FunctionOracleComp Unit GateLoopState :=
   if G.isFreeTable (nextGate d st.labels).2.2 then
     pure ⟨st.labels ++ [(List.zipWith xor (st.labels.getD (leftArg d st.labels) [])
         (st.labels.getD (rightArg d st.labels) [])).take (d.param + 2)],
@@ -245,7 +246,7 @@ private noncomputable def reductionStep (d : GateLoopData) (st : GateLoopState) 
 /-- Run `R`'s gate-by-gate oracle loop on circuit `f`, input `x` and sampled label coins `coins`
 at parameter `k`, and return the assembled privacy view `(F, X, d)`. -/
 noncomputable def buildView (k : ℕ) (f : ConventionalCircuit) (x coins : List Bool) :
-    WordOracleComp Unit PrvView := do
+    FunctionOracleComp Unit PrvView := do
   let ws := f.wires x f.q
   let st ← OracleComp.iterate f.q (R.reductionStep ⟨k, f.n, f.gateList, ws, coins⟩)
     ⟨BitString.listRows f.n (k + 2) coins, []⟩
@@ -474,7 +475,7 @@ private theorem length_transcript_iterate_reductionStep {State : Type}
       supp_cases h₂ [runWith_norm]
       exact ⟨by simp [hlen₁, Nat.add_assoc], htr₁⟩
 
-/-- On any logged execution of `R.prvSimReduction toConv B k []` against a stateful word oracle,
+/-- On any logged execution of `R.prvSimReduction toConv B k []` against a stateful function oracle,
 the transcript length is determined by the adversary's chosen query: `R.numQuery` requests per
 non-free gate when the query is valid and `R.numQuery * f.q ≤ 2 ^ k`, and `0` otherwise. -/
 theorem exists_of_mem_support_runWith_prvSimReduction {Fn σ State : Type}
@@ -519,17 +520,17 @@ private theorem run_queryGate {k : ℕ} (inp : RedGateIn) (hk : inp.secParam = k
       R.queryLabel inp j = labelBits (qs j).label ∧
         BitString.lowBits k (R.numQuery * inp.gate + j) = List.ofFn (qs j).tweak ∧
         R.queryBit inp j = (qs j).bit) :
-    ProbOracleComp.run (R.queryGate inp) ((CCR.codec k).wordOracle fun q => pure (O q)) =
+    ProbOracleComp.run (R.queryGate inp) ((CCR.codec k).functionOracle fun q => pure (O q)) =
       pure (List.ofFn fun j : Fin R.numQuery => labelBits (O (qs j))) := by
   unfold queryGate
   rw [hk, run_iterate_replyStepWord (k + 2) R.numQuery (R.slotRequest inp)
-      ((CCR.codec k).wordOracle fun q => (pure (O q) : ProbComp _))
+      ((CCR.codec k).functionOracle fun q => (pure (O q) : ProbComp _))
       (fun idx => if h : idx < R.numQuery then labelBits (O (qs ⟨idx, h⟩)) else [])
       (fun idx hidx => by
         obtain ⟨hl, ht, hb⟩ := hqs ⟨idx, hidx⟩
         have henc : ((), R.slotRequest inp idx) = (CCR.codec k).encodeQuery (qs ⟨idx, hidx⟩) := by
           simp only [slotRequest, hk, hl, ht, hb, CCR.codec]
-        rw [henc, CCR.wordOracle_codec_encodeQuery, dite_eq_left hidx])]
+        rw [henc, CCR.functionOracle_codec_encodeQuery, dite_eq_left hidx])]
   congr 1
   rw [List.map_range_eq_ofFn]
   refine congrArg List.ofFn (funext fun j => ?_)
@@ -577,7 +578,7 @@ private theorem run_reductionStep
     ProbOracleComp.run (R.reductionStep
         ⟨k, f.val.n, f.val.gateList, f.val.wires x f.val.q, coins⟩
         ⟨labelsUpTo E g.val, blocksUpTo G f.val blk g.val⟩)
-        ((CCR.codec k).wordOracle fun q => pure (O q)) =
+        ((CCR.codec k).functionOracle fun q => pure (O q)) =
       pure ⟨labelsUpTo E (g.val + 1), blocksUpTo G f.val blk (g.val + 1)⟩ := by
   have hAB : f.val.A g < f.val.B g := f.property.A_lt_B g
   have hBg : f.val.B g < f.val.n + 1 + g.val := f.property.B_lt_gate g
@@ -681,7 +682,7 @@ theorem run_buildView {k sz : ℕ} (f : ValidCircuit) (hsz : sz = f.val.q) (x co
         R.outLabel inp (List.ofFn fun j => labelBits (O (qs j))) = labelBits (E (.gate g)) ∧
         R.outBlock inp (List.ofFn fun j => labelBits (O (qs j))) = blk g) :
     ProbOracleComp.run (R.buildView k f.val x coins)
-        ((CCR.codec k).wordOracle fun q => pure (O q)) =
+        ((CCR.codec k).functionOracle fun q => pure (O q)) =
       pure
         { fn := PointPermute.encFn ((k, f.val.n, f.val.m, sz),
             (List.ofFn fun g : Fin sz =>
@@ -697,7 +698,7 @@ theorem run_buildView {k sz : ℕ} (f : ValidCircuit) (hsz : sz = f.val.q) (x co
       ProbOracleComp.run (OracleComp.iterate s
           (R.reductionStep ⟨k, f.val.n, f.val.gateList, f.val.wires x f.val.q, coins⟩)
           ⟨BitString.listRows f.val.n (k + 2) coins, []⟩)
-          ((CCR.codec k).wordOracle fun q => pure (O q)) =
+          ((CCR.codec k).functionOracle fun q => pure (O q)) =
         pure ⟨labelsUpTo E s, blocksUpTo G f.val blk s⟩ := by
     intro s hs
     induction s with
@@ -732,7 +733,7 @@ theorem eval_run_prvSimReduction {Fn σ : Type} (toConv : Fn → ConventionalCir
           else (toConv query.fn).n) * (k + 2))).bind (fun coins =>
         (ProbComp.eval (ProbOracleComp.run
           (R.buildView k (toConv query.fn) query.input coins)
-          ((CCR.codec k).wordOracle fun q => pure (O q)))).bind fun v =>
+          ((CCR.codec k).functionOracle fun q => pure (O q)))).bind fun v =>
           ProbComp.eval ((B k).guess state (some v))) = rhs query state) :
     ProbComp.eval (((CCR.codec k).adapt (R.prvSimReduction toConv B k [])).run
         fun q => pure (O q)) =

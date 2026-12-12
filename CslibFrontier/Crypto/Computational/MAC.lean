@@ -836,7 +836,7 @@ private theorem run_limitToOneQuery_eq_oneTimeSigningPairOracle (M : MACScheme)
     (bound : ℕ → ℕ → ℕ) (n : ℕ) (sk : List Bool)
     (hbound : ∀ msg tag, tag ∈ (ProbComp.eval (M.sign sk msg)).support →
       tag.length ≤ bound n msg.length)
-    (prog : WordOracleComp Unit (List Bool × List Bool)) :
+    (prog : FunctionOracleComp Unit (List Bool × List Bool)) :
     ProbComp.eval (Prod.map Prod.fst id <$> ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
         (M.signingPairOracle n sk))
@@ -1265,7 +1265,7 @@ prepending `record request` to the query log; invalid requests receive `[]` with
 recording. `macLogHandlerOn` is the single-channel case whose log entry is the message. -/
 def macChannelLogHandlerOn {K L : Type} (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ)
     (record : K × List Bool → L) (n : ℕ) (request : K × List Bool) :
-    StateT (List L) (WordOracleComp K) (List Bool) :=
+    StateT (List L) (FunctionOracleComp K) (List Bool) :=
   fun queried =>
     if valid n request.2 then
       (fun tag => (tag, record request :: queried)) <$>
@@ -1279,7 +1279,7 @@ message in the query log; invalid requests receive `[]` without querying or reco
 ([Boneh and Shoup, Section 6.3, Theorem 6.2][BonehShoup2023]). -/
 def macLogHandlerOn (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ)
     (n : ℕ) (request : Unit × List Bool) :
-    StateT (List (List Bool)) (WordOracleComp Unit) (List Bool) :=
+    StateT (List (List Bool)) (FunctionOracleComp Unit) (List Bool) :=
   macChannelLogHandlerOn valid outLen Prod.snd n request
 
 /-- One activation of `macChannelLogHandlerOn` makes at most one external query. -/
@@ -1303,7 +1303,7 @@ theorem isOraclePPTOn_run_macChannelLogHandlerOn {K L α : Type} [DecidableEq K]
     (houtLen : ComputableInPolyTime outLen encUnary encUnary)
     (encK : K ↪ List Bool) {encL : L ↪ List Bool} {record : K × List Bool → L}
     (hrecord : ComputableInPolyTime record (encProd encK encBits) encL)
-    {encOut : α ↪ List Bool} {program : ℕ → List Bool → WordOracleComp K α}
+    {encOut : α ↪ List Bool} {program : ℕ → List Bool → FunctionOracleComp K α}
     (hprogram : IsOraclePPT encOut program)
     {aux : List Bool → List Bool} (haux : ComputableInPolyTime aux encBits encBits) :
     IsOraclePPTOn (encProd encUnary encBits) (encProd encOut (encList encL))
@@ -1502,7 +1502,7 @@ theorem eval_run_macChannelLogHandlerOn {K L α : Type}
     {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ} (record : K × List Bool → L) (n : ℕ)
     (oracle : K × List Bool → List Bool)
     (hlen : ∀ request, valid n request.2 = true → (oracle request).length ≤ outLen n)
-    (prog : WordOracleComp K α) (queried : List L) :
+    (prog : FunctionOracleComp K α) (queried : List L) :
     ProbComp.eval (OracleComp.interpret
       (OracleComp.sumHandler ProbComp.unifFin (fun request => pure (oracle request)))
       ((OracleComp.interpret
@@ -2000,7 +2000,7 @@ queries a nonce-respecting tagging oracle on encoded `(message, nonce)` pairs
 (`encProd encBits encBits (msg, nonce)`), and outputs a candidate `((message, nonce), tag)` triple
 ([Boneh and Shoup, Section 7.5, Attack Game 7.4][BonehShoup2023]). -/
 abbrev NonceMACForger :=
-  ℕ → List Bool → WordOracleComp Unit ((List Bool × List Bool) × List Bool)
+  ℕ → List Bool → FunctionOracleComp Unit ((List Bool × List Bool) × List Bool)
 
 /-- A uniform symmetric nonce-based message authentication code (`NonceMACScheme`) on `msgLen n`-bit
 messages and `nonceLen n`-bit nonces at security parameter `n` (both defaulting to `n`), with plain
@@ -2311,7 +2311,7 @@ theorem SUFCMA.eufCma {M : NonceMACScheme} (h : M.SUFCMA) : M.EUFCMA :=
   h.of_succProbability_le fun adversary _ => M.succProbability_eufCmaGame_le_sufCmaGame adversary
 
 private theorem mem_support_signingPairOracle (M : NonceMACScheme) (n : ℕ) (sk : List Bool)
-    (prog : WordOracleComp Unit ((List Bool × List Bool) × List Bool))
+    (prog : FunctionOracleComp Unit ((List Bool × List Bool) × List Bool))
     (result : (List Bool × List Bool) × List Bool)
     (queriedTriples : List ((List Bool × List Bool) × List Bool))
     (hmem : (result, queriedTriples) ∈ (ProbComp.eval ((OracleComp.interpret

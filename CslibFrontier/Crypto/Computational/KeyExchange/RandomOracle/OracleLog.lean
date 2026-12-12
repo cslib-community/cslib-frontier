@@ -45,6 +45,9 @@ tracked at https://github.com/cslib-community/cslib-frontier/issues/13735):
   `(|Digest| ^ |dom(E)|)⁻¹` under a uniform random oracle.
 * `Cslib.Crypto.KeyExchange.RandomOracle.roAgreesLog_prod_factorization`: exact product
   factorization under `RandomOracle.complete` when `Q_A ∩ Q_B ⊆ dom(E)`.
+* `Cslib.Crypto.KeyExchange.RandomOracle.eval_runLog_sample_bind`,
+  `Cslib.Crypto.KeyExchange.RandomOracle.eval_runLog_query_bind`: step equations for
+  `ProbComp.eval (prog.runLog fun q => pure (H q))` on private random draws and oracle queries.
 * `Cslib.Crypto.KeyExchange.RandomOracle.eval_runLog_apply_eq_intrinsicWeight`,
   `Cslib.Crypto.KeyExchange.RandomOracle.roIntrinsicWeight_le_one`: pointwise decomposition of
   `ProbComp.eval (prog.runLog fun q => pure (H q))` into log agreement and intrinsic weight.
@@ -324,6 +327,38 @@ private theorem roIntrinsicWeight_query_bind {Query Digest α : Type}
   rw [h]
   cases tr <;> rfl
 
+/-- Evaluating `ProbComp.eval (prog.runLog fun q => pure (H q))` on a private sample step. -/
+theorem eval_runLog_sample_bind {Query Digest α : Type} (H : Query → Digest) (n : ℕ)
+    (cont : Fin (n + 1) → ProbOracleComp (ROSpec Query Digest) α) :
+    ProbComp.eval ((ProbOracleComp.sample (ProbComp.unifFin n) >>= cont).runLog
+        fun q => pure (H q)) =
+      (PMF.uniformOfFintype (Fin (n + 1))).bind fun a =>
+        ProbComp.eval ((cont a).runLog fun q => pure (H q)) := by
+  rw [ProbOracleComp.runLog, ProbOracleComp.runState_bind, ProbOracleComp.runState_sample,
+    StateT.run_bind, StateT.run_lift]
+  simp [bind_pure_comp, ProbComp.eval_unifFin, ProbComp.eval_bind, ProbOracleComp.runLog]
+
+/-- Evaluating `ProbComp.eval (prog.runLog fun q => pure (H q))` on an external query step. -/
+theorem eval_runLog_query_bind {Query Digest α : Type} (H : Query → Digest) (q₀ : Query)
+    (cont : Digest → ProbOracleComp (ROSpec Query Digest) α) :
+    ProbComp.eval ((ProbOracleComp.query q₀ >>= cont).runLog fun q => pure (H q)) =
+      (ProbComp.eval ((cont (H q₀)).runLog fun q => pure (H q))).map fun p =>
+        (p.1, (q₀, H q₀) :: p.2) := by
+  rw [ProbOracleComp.runLog, ProbOracleComp.runState_bind, ProbOracleComp.runState_query,
+    StateT.run_bind, show StateT.run (σ := List (Query × Digest)) (m := ProbComp) (α := Digest)
+      ((fun q log => (fun r => (r, log ++ [(q, r)])) <$> (pure (H q) : ProbComp Digest)) q₀)
+      [] = pure (H q₀, [(q₀, H q₀)]) from by simp [StateT.run],
+    pure_bind, ProbOracleComp.eval_runState]
+  have heval : (fun q (log : List (Query × Digest)) =>
+      ProbComp.eval ((fun r => (r, log ++ [(q, r)])) <$> (pure (H q) : ProbComp Digest))) =
+      fun q log => PMF.pure (H q, log ++ [(q, H q)]) :=
+    funext fun _ => funext fun _ => by simp [ProbComp.eval_pure]
+  simpa [ProbOracleComp.runLog, ProbOracleComp.eval_runState, heval] using
+    (ProbOracleComp.runWith_map_state
+      (fun q log => PMF.pure (H q, log ++ [(q, H q)]))
+      (fun q log => PMF.pure (H q, log ++ [(q, H q)]))
+      ((q₀, H q₀) :: ·) (fun _ _ => by simp) (cont (H q₀)) []).symm
+
 /-- Query-step case of `eval_runLog_apply_eq_intrinsicWeight`. -/
 private theorem eval_runLog_query_bind_apply {Query Digest α : Type}
     [DecidableEq Query] [DecidableEq Digest] [DecidableEq α]
@@ -337,24 +372,7 @@ private theorem eval_runLog_query_bind_apply {Query Digest α : Type}
       if roAgreesLog H tr then
         roIntrinsicWeight (ProbOracleComp.query q >>= cont) a tr
       else 0 := by
-  have hstep : ProbComp.eval ((ProbOracleComp.query q >>= cont).runLog fun q' => pure (H q')) =
-      (ProbComp.eval ((cont (H q)).runLog fun q' => pure (H q'))).map
-        fun p => (p.1, (q, H q) :: p.2) := by
-    rw [ProbOracleComp.runLog, ProbOracleComp.runState_bind, ProbOracleComp.runState_query,
-      StateT.run_bind, show StateT.run (σ := List (Query × Digest)) (m := ProbComp) (α := Digest)
-        ((fun q' log => (fun r => (r, log ++ [(q', r)])) <$> (pure (H q') : ProbComp Digest)) q)
-        [] = pure (H q, [(q, H q)]) from by simp [StateT.run],
-      pure_bind, ProbOracleComp.eval_runState]
-    have heval : (fun q' (log : List (Query × Digest)) =>
-        ProbComp.eval ((fun r => (r, log ++ [(q', r)])) <$> (pure (H q') : ProbComp Digest))) =
-        fun q' log => PMF.pure (H q', log ++ [(q', H q')]) :=
-      funext fun _ => funext fun _ => by simp [ProbComp.eval_pure]
-    simpa [ProbOracleComp.runLog, ProbOracleComp.eval_runState, heval] using
-      (ProbOracleComp.runWith_map_state
-        (fun q' log => PMF.pure (H q', log ++ [(q', H q')]))
-        (fun q' log => PMF.pure (H q', log ++ [(q', H q')]))
-        ((q, H q) :: ·) (fun _ _ => by simp) (cont (H q)) []).symm
-  rw [hstep, PMF.map_apply, roIntrinsicWeight_query_bind]
+  rw [eval_runLog_query_bind H q cont, PMF.map_apply, roIntrinsicWeight_query_bind]
   rcases tr with _ | ⟨⟨q', d⟩, rest⟩
   · simp
   · by_cases hq : q' = q
@@ -391,14 +409,8 @@ theorem eval_runLog_apply_eq_intrinsicWeight {Query Digest α : Type}
     · rcases h with ⟨rfl, rfl⟩; simp [roAgreesLog]
     · simp only [Prod.mk.injEq, h, ↓reduceIte]; split_ifs <;> rfl
   | sample_bind n cont ih =>
-    have hs : ProbComp.eval
-        ((ProbOracleComp.sample (ProbComp.unifFin n) >>= cont).runLog fun q => pure (H q)) =
-        (PMF.uniformOfFintype (Fin (n + 1))).bind fun i =>
-          ProbComp.eval ((cont i).runLog fun q => pure (H q)) := by
-      rw [ProbOracleComp.runLog, ProbOracleComp.runState_bind, ProbOracleComp.runState_sample,
-        StateT.run_bind, StateT.run_lift]
-      simp [bind_pure_comp, ProbComp.eval_unifFin, ProbComp.eval_bind, ProbOracleComp.runLog]
-    rw [hs, PMF.bind_apply, tsum_fintype, roIntrinsicWeight_sample_bind]
+    rw [eval_runLog_sample_bind H n cont, PMF.bind_apply, tsum_fintype,
+      roIntrinsicWeight_sample_bind]
     simp_rw [ih, PMF.uniformOfFintype_apply, Fintype.card_fin]
     by_cases hag : roAgreesLog H tr <;> simp [hag, Finset.mul_sum]
   | query_bind q cont ih =>

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.Byzantine.Basic
+public import CslibFrontier.Foundations.Data.Finset.UniqueElem
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Tactic.FinsetCard
@@ -145,13 +146,7 @@ open Finset
 at least `k`, and `none` otherwise. -/
 @[expose] def uniqueAboveOn {P V : Type*} [DecidableEq V] (dom : Finset P) (k : ℕ) (f : P → V) :
     Option V :=
-  let s := (dom.image f).filter fun v => k ≤ (dom.filter fun p => f p = v).card
-  if h : s.card = 1 then
-    some (s.choose (fun _ => True) (by
-      obtain ⟨x, hx⟩ := Finset.card_eq_one.1 h
-      exact ⟨x, ⟨by rw [hx]; exact Finset.mem_singleton_self x, trivial⟩,
-        fun y hy => by rw [hx, Finset.mem_singleton] at hy; exact hy.1⟩))
-  else none
+  ((dom.image f).filter fun v => k ≤ (dom.filter fun p => f p = v).card).uniqueElem?
 
 /-- For `1 ≤ k`, `uniqueAboveOn dom k f = some v` if and only if `v` appears at least `k` times on
 `dom` and every value appearing at least `k` times on `dom` equals `v`. -/
@@ -165,21 +160,10 @@ theorem uniqueAboveOn_eq_some_iff {P V : Type*} [DecidableEq V] {dom : Finset P}
         k ≤ (dom.filter fun p => f p = w).card := by
     simp only [Finset.mem_filter, Finset.mem_image, and_iff_right_iff_imp]
     exact fun hw => (Finset.card_pos.1 (lt_of_lt_of_le hk hw)).imp fun _ => Finset.mem_filter.1
-  dsimp only [uniqueAboveOn]
-  split_ifs with hcard
-  · simp only [Option.some.injEq]
-    obtain ⟨x, hx⟩ := Finset.card_eq_one.1 hcard
-    generalize_proofs hp
-    have hchoose : Finset.choose (fun _ => True) _ hp = x :=
-      Finset.mem_singleton.1 (hx ▸ (Finset.choose_spec (fun _ => True) _ hp).1)
-    rw [hchoose]
-    have hx_mem := (hmem x).1 (hx ▸ Finset.mem_singleton_self x)
-    exact ⟨fun h => h ▸ ⟨hx_mem, fun w hw => Finset.mem_singleton.1 (hx ▸ (hmem w).2 hw)⟩,
-      fun ⟨_, huniq⟩ => huniq x hx_mem⟩
-  · simp only [false_iff, not_and]
-    exact fun hv huniq => hcard (Finset.card_eq_one.2 ⟨v, Finset.ext fun w => by
-      rw [Finset.mem_singleton, hmem]
-      exact ⟨huniq w, fun h => h ▸ hv⟩⟩)
+  rw [uniqueAboveOn, Finset.uniqueElem?_eq_some_iff, Finset.ext_iff]
+  simp only [hmem, Finset.mem_singleton]
+  exact ⟨fun h => ⟨(h v).2 rfl, fun w hw => (h w).1 hw⟩,
+    fun ⟨hv, huniq⟩ w => ⟨huniq w, fun hw => hw ▸ hv⟩⟩
 
 /-- When `dom.card < 2 * k`, at most one value can appear `k` times on `dom`, so
 `uniqueAboveOn dom k f = some v` holds precisely when `v` has multiplicity at least `k`. -/

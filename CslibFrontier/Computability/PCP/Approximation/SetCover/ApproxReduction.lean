@@ -434,7 +434,7 @@ private theorem gapOpt_mem_PromiseP_of_approx {α σ Inst : Type} {enc : α ↪ 
     (hno : ∀ x, x ∈ G.no → P.IsValid (sys x) ∧ r * budget x ≤ opt (sys x) ∧
       (budget x : ℝ) < r * budget x) :
     G ∈ PromiseP encInst := by
-  obtain ⟨p, q, hq, hlow, hhigh⟩ := exists_nat_div_nat_btwn hρ0 hρ
+  obtain ⟨p, q, hq, hlow, hhigh⟩ := exists_nat_div_nat_btwn (lt_of_le_of_lt hρ0 hρ) hρ
   have hqR : (0 : ℝ) < q := Nat.cast_pos.mpr hq
   have hlow := (lt_div_iff₀ hqR).mp hlow
   have hhigh := (div_lt_iff₀ hqR).mp hhigh

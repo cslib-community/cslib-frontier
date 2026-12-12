@@ -245,13 +245,13 @@ theorem extraction_indistinguishableWithin {Resource : Type*} (k : ℕ → ℕ)
     (simulatedOpening_coupled (adv n).sender (k n) (adv n).initial (adv n).finish)
     (adv n).distinguisher
 
-/-- A complete word-oracle sender program paired with a Boolean distinguisher on
+/-- A complete function-oracle sender program paired with a Boolean distinguisher on
 `(receipt, terminalObservation, output)`. -/
 structure CompleteSenderChallenge where
   /-- Auxiliary adversary output type. -/
   Output : Type
-  /-- Complete word-oracle sender program. -/
-  program : WordOracleComp SenderOperation Output
+  /-- Complete function-oracle sender program. -/
+  program : FunctionOracleComp SenderOperation Output
   /-- Boolean distinguisher on public observations and adversary output. -/
   distinguisher : Phased.Observation × Phased.Observation × Output → Game
 
@@ -315,7 +315,7 @@ theorem completeSender_two_mul_negligible_of_concrete (adv : (n : ℕ) → Compl
 /-! ### 3. General-`k` certified `IsOraclePPT` extraction-gap tightness (`2⁻¹ ^ ⌈k / 2⌉`) -/
 
 /-- One OT table-submission query step with parity `b` and constant `Unit` result. -/
-private def submitTableStep (b : Bool) (_ : Unit) : WordOracleComp SenderOperation Unit := do
+private def submitTableStep (b : Bool) (_ : Unit) : FunctionOracleComp SenderOperation Unit := do
   let _ ← List.take 0 <$> ProbOracleComp.query (SenderOperation.table (table b false), [])
   return ()
 
@@ -328,7 +328,7 @@ private theorem isQueryBounded_submitTableStep (b : Bool) :
 Because `strictMajority` resolves ties (`k` even) and strict deficits (`k` odd) to `false`, the
 extractor fixes `false`, whereas honest OT delivers `true` with exact probability
 `(2 : ℝ≥0)⁻¹ ^ (k - k / 2)`. -/
-def halfFlipSenderProgram (k : ℕ) : WordOracleComp SenderOperation Unit := do
+def halfFlipSenderProgram (k : ℕ) : FunctionOracleComp SenderOperation Unit := do
   let _ ← OracleComp.iterate (k / 2) (submitTableStep true) ()
   let _ ← OracleComp.iterate (k - k / 2) (submitTableStep false) ()
   let _ ← List.take 0 <$> ProbOracleComp.query (SenderOperation.seal, [])
