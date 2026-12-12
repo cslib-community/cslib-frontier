@@ -1157,7 +1157,7 @@ private def dispatchInstr {r_p : ℕ} (i : Instr .standard r_p) : Code .standard
 
 /-- Dispatch on `rPc` across `p.drop k` (`k ≤ pc < p.length`), costing `2 * (pc - k)` skipped
 instructions before entering the matching `dispatchInstr`. -/
-private def dispatchList {r_p : ℕ} (k : ℕ) : List (Instr .standard r_p) → Code .standard (r_p + 3)
+def dispatchList {r_p : ℕ} (k : ℕ) : List (Instr .standard r_p) → Code .standard (r_p + 3)
   | [] => .skip
   | [i] => dispatchInstr i
   | i :: rest =>
@@ -1190,6 +1190,11 @@ theorem ofProgramCode_not_readsWidth {r_p : ℕ} {p : Program .standard r_p} (h 
   | op o => exact h ⟨.op o, hi, by cases o <;> simp_all [dispatchInstr, Code.ReadsWidth,
       Instr.ReadsWidth, Op.ReadsWidth, Op.rename, Op.bin]⟩
   | _ => simp [dispatchInstr, Code.ReadsWidth, Op.ReadsWidth, Op.bin] at hrw
+
+/-- `dispatchList 0 p` does not read the machine word width when `p` does not. -/
+theorem dispatchList_not_readsWidth {r_p : ℕ} {p : Program .standard r_p} (h : ¬p.ReadsWidth) :
+    ¬(dispatchList 0 p).ReadsWidth :=
+  ofProgramCode_not_readsWidth h
 
 private theorem embedData_set_slot {r_p : ℕ} (a b c a' b' c' : ℕ) (d : Data r_p) :
     (embedData ![a, b, c] d).set (Fin.natAdd r_p 0) a' = embedData ![a', b, c] d ∧

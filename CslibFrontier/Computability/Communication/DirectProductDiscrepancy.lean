@@ -16,26 +16,15 @@ import CslibFrontier.Computability.Communication.FactorizationNorm
 import CslibFrontier.Computability.Communication.InnerProductRank
 import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Computability.Communication.QuadFormSignRank
-import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.InnerProductSpace.Dual
-import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Analysis.Matrix.Order
-import Mathlib.Analysis.Matrix.PosDef
-import Mathlib.Analysis.Normed.Module.FiniteDimension
-import Mathlib.Analysis.RCLike.Basic
-import Mathlib.Basic.Real.Basic
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.Group.Pointwise
-import Mathlib.Topology.MetricSpace.Bounded
 
 /-!
 # Lee–Shraibman–Špalek `γ₂` Tensor Multiplicativity and Strong Direct Product for Discrepancy
@@ -51,7 +40,7 @@ Strong Direct Product Theorem for public-coin randomized communication complexit
    `gamma2Norm_kronecker_le`):**
    Vector tensor products give `HasFactorNorm (B₁ * B₂) (A ⊗ₖ B)` and
    `gamma2Norm (A ⊗ₖ B) ≤ gamma2Norm A * gamma2Norm B`; Kronecker submultiplicativity in the
-   `L2Operator` norm is imported from `Matrix.l2_opNorm_kronecker_le`.
+   `L2Operator` norm is imported from `Cslib.ForMathlib.Matrix.l2_opNorm_kronecker_le`.
 2. **Dual factorization norm `γ₂*` (`gamma2Dual`) and Grothendieck–cut-norm equivalence:**
    - `gamma2Dual W := sSup {|⟨W, F⟩| | HasFactorNorm 1 F}` satisfies
      `W.cutNorm ≤ gamma2Dual W ≤ 4 * Matrix.krivineConstant * W.cutNorm` (via
@@ -1058,7 +1047,7 @@ private theorem gamma2Dual_kronecker_le_of_lt {X₁ Y₁ X₂ Y₂ : Type*}
       rw [h1, h2]
       ring
     have hC_norm : ‖C₁ ⊗ₖ C₂‖ ≤ 1 :=
-      (Matrix.l2_opNorm_kronecker_le C₁ C₂).trans
+      (Cslib.ForMathlib.Matrix.l2_opNorm_kronecker_le C₁ C₂).trans
         ((mul_le_mul hC₁_le hC₂_le (norm_nonneg C₂) zero_le_one).trans_eq (one_mul 1))
     have hspec := gamma2Dual_weighted_le_l2_opNorm
       (fun x : X₁ × X₂ => a₁ x.1 * a₂ x.2) (fun y : Y₁ × Y₂ => b₁ y.1 * b₂ y.2) (C₁ ⊗ₖ C₂)
