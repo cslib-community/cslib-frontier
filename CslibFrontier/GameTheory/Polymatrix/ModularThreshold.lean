@@ -18,30 +18,43 @@ import Mathlib.Tactic.SplitIfs
 /-!
 # Sharp potential error for modular threshold games
 
-Three players have respectively `2`, `2 * m`, and `2 * m` actions. The first player's two
-pairwise costs compare its binary action with the parity of each opponent's action; the second
-player compares its action with the third player's action. Each comparison has unit rectangle
-circulation bound, but their errors cannot be minimized independently at each player.
+Three players have respectively `2`, `2 * m`, and `r` actions. The first player's two pairwise
+costs compare its binary action with the true parity of each opponent's action; the second player
+compares its action with a reading `q : Fin r → Fin (2 * m)` of the third player's action on the
+left clock's scale. Every arbitrary-action rectangle has unit circulation bound regardless of `q`,
+and an explicit potential attains uniform unilateral error `(4 * m - 1) / (6 * m)` for every `q`.
 
-For positive `m`, an explicit potential attains uniform unilateral error `(4 * m - 1) / (6 * m)`.
-A closed walk which synchronizes the binary and longer action cycles proves that no potential
-can improve this value. In particular, the `2`-by-`4`-by-`4` member has optimal error `7 / 12`.
+For positive `m`, whenever `q` admits a section with constant parity shift (either parity-preserving
+or parity-reversing), pulling any approximate potential back to the equal-period game `game m`
+(`r = 2 * m`, `q = id`) shows that no potential can improve `(4 * m - 1) / (6 * m)`. In particular,
+the `2`-by-`4`-by-`4` equal-period game and every `k`-fold refined modular clock with action counts
+`(2, 2 * m, 2 * m * k)` (`0 < k`) compared by integer division `c ↦ c / k` have optimal uniform
+error `(4 * m - 1) / (6 * m)` (`7 / 12` at `m = 2`).
 
 The theorem concerns this explicit family. Its literature novelty is unestablished; in particular,
 it does not assert a universal upper bound for all games with the same action counts.
 
 ## Main definitions
 
-* `Strategy`: two binary/long-action types indexed by three players.
+* `ClockStrategy`: strategy types with `2`, `2 * m`, and `r` actions for the three players.
+* `Strategy`: two binary/long-action types indexed by three players (`r = 2 * m`).
+* `clockGame`: the unequal-period polymatrix game using true parities and reading `q`.
 * `game`: the polymatrix game built from threshold comparisons and parity pullbacks.
+* `clockPotential`: an explicit sum of three pair potentials using true parities and `q`.
 * `potential`: an explicit sum of three pair potentials.
 
 ## Main results
 
+* `clockGame_hasFourCycleBound`: unit circulation bound for `clockGame q` under any reading `q`.
 * `hasFourCycleBound`: unit circulation bound for every arbitrary-action rectangle.
+* `clockPotential_isApproxPotential`: uniform error `(4 * m - 1) / (6 * m)` for any reading `q`.
 * `isApproxPotential`: the explicit potential attains error `(4 * m - 1) / (6 * m)`.
 * `error_ge_of_isApproxPotential`: a matching lower bound for every potential.
+* `exists_clockPotential_iff`: exact characterization whenever `q` has a constant-parity-shift
+  section.
 * `exists_isApproxPotential_iff`: exact characterization of all feasible uniform errors.
+* `exists_refinedClockPotential_iff`: exact characterization for `k`-fold refined modular clocks
+  compared by integer division (`0 < m`, `0 < k`).
 
 ## References
 
@@ -55,19 +68,20 @@ namespace Cslib.GameTheory.PolymatrixGame.ModularThreshold
 
 open Function Finset
 
-/-- Separate periods for the left and right clocks. -/
-abbrev ClockStrategy (m n : ℕ) : Option Bool → Type
+/-- Strategy types for the unequal-period modular clock game: player `none` has `2` actions,
+`some false` has `2 * m` actions, and `some true` has `r` actions. -/
+abbrev ClockStrategy (m r : ℕ) : Option Bool → Type
   | none => Fin 2
   | some false => Fin (2 * m)
-  | some true => Fin (2 * n)
+  | some true => Fin r
 
-/-- The original, synchronized strategy family. -/
-abbrev Strategy (m : ℕ) := ClockStrategy m m
+/-- The original, synchronized strategy family (`r = 2 * m`). -/
+abbrev Strategy (m : ℕ) := ClockStrategy m (2 * m)
 
 /-- The binary player observes the true clock parities. Only the comparison of the
 two long clocks uses the reading `q` of the right clock on the left clock's scale. -/
-@[expose] def clockGame {m n : ℕ} (q : Fin (2 * n) → Fin (2 * m)) :
-    PolymatrixGame (Option Bool) (ClockStrategy m n) where
+@[expose] def clockGame {m r : ℕ} (q : Fin r → Fin (2 * m)) :
+    PolymatrixGame (Option Bool) (ClockStrategy m r) where
   edgeCost
     | none, some false, a, b => if a.val ≤ b.val % 2 then 1 else 0
     | none, some true, a, c => if a.val ≤ c.val % 2 then 1 else 0
@@ -76,7 +90,7 @@ two long clocks uses the reading `q` of the right clock on the left clock's scal
 
 /-- The modular threshold polymatrix game with equal periods and the identity reading. -/
 @[expose] def game (m : ℕ) : PolymatrixGame (Option Bool) (Strategy m) :=
-  clockGame (m := m) (n := m) id
+  clockGame (m := m) (r := 2 * m) id
 
 private def profile {m : ℕ} (a : Fin 2) (b c : Fin (2 * m)) : ∀ i, Strategy m i
   | none => a
@@ -98,18 +112,21 @@ private theorem update_profile_right {m : ℕ} (a : Fin 2) (b c c' : Fin (2 * m)
   funext i
   rcases i with _ | (_ | _) <;> simp [profile]
 
-private theorem clockCost_none {m n : ℕ} (q : Fin (2 * n) → Fin (2 * m)) (s : ∀ i, ClockStrategy m n i) :
+private theorem clockCost_none {m r : ℕ} (q : Fin r → Fin (2 * m))
+    (s : ∀ i, ClockStrategy m r i) :
     (clockGame q).toCostGame.cost none s =
       (if (s none).val ≤ (s (some false)).val % 2 then 1 else 0) +
       (if (s none).val ≤ (s (some true)).val % 2 then 1 else 0) := by
   simp [toCostGame, clockGame, add_comm]
 
-private theorem clockCost_left {m n : ℕ} (q : Fin (2 * n) → Fin (2 * m)) (s : ∀ i, ClockStrategy m n i) :
+private theorem clockCost_left {m r : ℕ} (q : Fin r → Fin (2 * m))
+    (s : ∀ i, ClockStrategy m r i) :
     (clockGame q).toCostGame.cost (some false) s =
       (if (s (some false)).val ≤ (q (s (some true))).val then 1 else 0) := by
   simp [toCostGame, clockGame, add_comm]
 
-private theorem clockCost_right {m n : ℕ} (q : Fin (2 * n) → Fin (2 * m)) (s : ∀ i, ClockStrategy m n i) :
+private theorem clockCost_right {m r : ℕ} (q : Fin r → Fin (2 * m))
+    (s : ∀ i, ClockStrategy m r i) :
     (clockGame q).toCostGame.cost (some true) s = 0 := by
   simp [toCostGame, clockGame, add_comm]
 
@@ -117,16 +134,16 @@ private theorem cost_none {m : ℕ} (s : ∀ i, Strategy m i) :
     (game m).toCostGame.cost none s =
       (if (s none).val ≤ (s (some false)).val % 2 then 1 else 0) +
       (if (s none).val ≤ (s (some true)).val % 2 then 1 else 0) :=
-  clockCost_none (m := m) (n := m) id s
+  clockCost_none (m := m) (r := 2 * m) id s
 
 private theorem cost_left {m : ℕ} (s : ∀ i, Strategy m i) :
     (game m).toCostGame.cost (some false) s =
       (if (s (some false)).val ≤ (s (some true)).val then 1 else 0) :=
-  clockCost_left (m := m) (n := m) id s
+  clockCost_left (m := m) (r := 2 * m) id s
 
 private theorem cost_right {m : ℕ} (s : ∀ i, Strategy m i) :
     (game m).toCostGame.cost (some true) s = 0 :=
-  clockCost_right (m := m) (n := m) id s
+  clockCost_right (m := m) (r := 2 * m) id s
 
 private def threshold {n : ℕ} (x y : Fin n) : ℝ :=
   if x ≤ y then 1 else 0
@@ -202,12 +219,12 @@ private theorem thresholdPotential_second_error {n : ℕ} {α : ℝ} (hα : 0 �
   rw [heq, abs_mul, abs_of_nonneg hα]
   exact mul_le_mul_of_nonneg_left (abs_threshold_residual_sub_le x y' x y) hα
 
-private def parity {m : ℕ} (a : Fin (2 * m)) : Fin 2 :=
+private def parity {r : ℕ} (a : Fin r) : Fin 2 :=
   ⟨a.val % 2, Nat.mod_lt _ (by decide)⟩
 
 /-- Pair potentials use separate readings of the right clock on its two incident edges. -/
-noncomputable def clockPotential {m n : ℕ} (q : Fin (2 * n) → Fin (2 * m))
-    (s : ∀ i, ClockStrategy m n i) : ℝ :=
+noncomputable def clockPotential {m r : ℕ} (q : Fin r → Fin (2 * m))
+    (s : ∀ i, ClockStrategy m r i) : ℝ :=
   let α := 1 - (4 * (m : ℝ) - 1) / (6 * m)
   thresholdPotential α (s none) (parity (s (some false))) +
     thresholdPotential α (s none) (parity (s (some true))) +
@@ -215,22 +232,22 @@ noncomputable def clockPotential {m n : ℕ} (q : Fin (2 * n) → Fin (2 * m))
 
 /-- The sum of three threshold-pair potentials attaining the optimal uniform error. -/
 noncomputable def potential (m : ℕ) (s : ∀ i, Strategy m i) : ℝ :=
-  clockPotential (m := m) (n := m) id s
+  clockPotential (m := m) (r := 2 * m) id s
 
-/-- Every arbitrary-action rectangle of the modular threshold game has circulation at most
-one in absolute value. -/
-theorem hasFourCycleBound (m : ℕ) :
-    (game m).toCostGame.HasFourCycleBound (fun _ _ => 1) := by
+/-- Every arbitrary-action rectangle of `clockGame q` has circulation at most one in absolute
+value, regardless of the right-clock reading `q`. -/
+theorem clockGame_hasFourCycleBound {m r : ℕ} (q : Fin r → Fin (2 * m)) :
+    (clockGame q).toCostGame.HasFourCycleBound (fun _ _ => 1) := by
   intro s i j hij a b
   rcases i with _ | (_ | _) <;> rcases j with _ | (_ | _) <;> try contradiction
-  · simp only [cost_none, cost_left]
+  · simp only [clockCost_none, clockCost_left]
     convert abs_threshold_rectangle_le (s none) a (parity (s (some false))) (parity b)
       using 1
     simp only [update_self, ne_eq, reduceCtorEq, not_false_eq_true, update_of_ne,
       Option.some.injEq, Bool.true_eq_false, threshold, parity, Fin.le_def]
     congr 1
     ring
-  · simp only [cost_none, cost_right]
+  · simp only [clockCost_none, clockCost_right]
     convert abs_threshold_rectangle_le (s none) a (parity (s (some true))) (parity b)
       using 1
     simp only [update_self, ne_eq, reduceCtorEq, not_false_eq_true, update_of_ne,
@@ -238,7 +255,7 @@ theorem hasFourCycleBound (m : ℕ) :
       threshold, parity, Fin.le_def]
     congr 1
     ring
-  · simp only [cost_none, cost_left]
+  · simp only [clockCost_none, clockCost_left]
     convert abs_threshold_rectangle_le (s none) b (parity a) (parity (s (some false)))
       using 1
     simp only [update_self, ne_eq, Option.some.injEq, Bool.true_eq_false,
@@ -246,15 +263,15 @@ theorem hasFourCycleBound (m : ℕ) :
       threshold, parity, Fin.le_def]
     congr 1
     ring
-  · simp only [cost_left, cost_right]
-    convert abs_threshold_rectangle_le (s (some false)) a (s (some true)) b
+  · simp only [clockCost_left, clockCost_right]
+    convert abs_threshold_rectangle_le (s (some false)) a (q (s (some true))) (q b)
       using 1
     simp only [update_self, ne_eq, Option.some.injEq, Bool.true_eq_false,
       not_false_eq_true, update_of_ne, sub_self, add_zero, Bool.false_eq_true,
       sub_zero, threshold, Fin.le_def]
     congr 1
     ring
-  · simp only [cost_none, cost_right]
+  · simp only [clockCost_none, clockCost_right]
     convert abs_threshold_rectangle_le (s none) b (parity a) (parity (s (some true)))
       using 1
     simp only [sub_self, update_self, ne_eq, reduceCtorEq, not_false_eq_true,
@@ -262,8 +279,8 @@ theorem hasFourCycleBound (m : ℕ) :
       threshold, parity, Fin.le_def]
     congr 1
     ring
-  · simp only [cost_left, cost_right]
-    convert abs_threshold_rectangle_le (s (some false)) b a (s (some true))
+  · simp only [clockCost_left, clockCost_right]
+    convert abs_threshold_rectangle_le (s (some false)) b (q a) (q (s (some true)))
       using 1
     simp only [sub_self, update_self, ne_eq, Option.some.injEq, Bool.true_eq_false,
       not_false_eq_true, update_of_ne, Bool.false_eq_true, zero_add, sub_zero,
@@ -271,9 +288,15 @@ theorem hasFourCycleBound (m : ℕ) :
     congr 1
     ring
 
+/-- Every arbitrary-action rectangle of the modular threshold game has circulation at most
+one in absolute value. -/
+theorem hasFourCycleBound (m : ℕ) :
+    (game m).toCostGame.HasFourCycleBound (fun _ _ => 1) :=
+  clockGame_hasFourCycleBound (m := m) (r := 2 * m) id
+
 /-- Any right-clock reading admits the same upper bound, even when the reading
 does not determine the underlying parity or does not respect the order. -/
-theorem clockPotential_isApproxPotential {m n : ℕ} (q : Fin (2 * n) → Fin (2 * m)) :
+theorem clockPotential_isApproxPotential {m r : ℕ} (q : Fin r → Fin (2 * m)) :
     (clockGame q).toCostGame.IsApproxPotential (fun _ => (4 * (m : ℝ) - 1) / (6 * m))
       (clockPotential q) := by
   intro s i a
@@ -292,7 +315,8 @@ theorem clockPotential_isApproxPotential {m n : ℕ} (q : Fin (2 * n) → Fin (2
     have h₂ := thresholdPotential_first_error (α := 1 - C) (by linarith)
       (s none) a (parity (s (some true)))
     have h := (abs_add_le _ _).trans (add_le_add h₁ h₂)
-    convert h using 1 <;> simp [clockPotential, threshold, parity, C, -Fin.val_fin_le, Fin.le_def] <;>
+    convert h using 1 <;>
+      simp [clockPotential, threshold, parity, C, -Fin.val_fin_le, Fin.le_def] <;>
       congr 1 <;> ring
   · simp only [clockCost_left]
     change |clockPotential q (update s (some false) a) - clockPotential q s -
@@ -321,7 +345,7 @@ so the bound is vacuous. -/
 theorem isApproxPotential {m : ℕ} :
     (game m).toCostGame.IsApproxPotential (fun _ => (4 * (m : ℝ) - 1) / (6 * m))
       (potential m) :=
-  clockPotential_isApproxPotential (m := m) (n := m) id
+  clockPotential_isApproxPotential (m := m) (r := 2 * m) id
 
 /-- One six-step block of the synchronized action cycle. The left comparison contributes
 one extra unit of circulation exactly when the next even action exceeds the previous odd one. -/
@@ -402,73 +426,142 @@ theorem error_ge_of_isApproxPotential {m : ℕ} (hm : 0 < m) {ε : ℝ}
   apply (div_le_iff₀ (show (0 : ℝ) < 6 * m by positivity)).2
   nlinarith only [hwrap, htotal]
 
-/-- A uniform potential-error budget is feasible exactly when it is at least the sharp value. -/
-theorem exists_isApproxPotential_iff {m : ℕ} (hm : 0 < m) (ε : ℝ) :
-    (∃ Φ, (game m).toCostGame.IsApproxPotential (fun _ => ε) Φ) ↔
-      (4 * (m : ℝ) - 1) / (6 * m) ≤ ε := by
-  constructor
-  · rintro ⟨Φ, hΦ⟩
-    exact error_ge_of_isApproxPotential hm hΦ
-  · intro hε
-    exact ⟨potential m, fun s i a => (isApproxPotential s i a).trans hε⟩
-
-/-- A parity-preserving section of the right-clock reading makes the upper bound
-sharp. The other actions on the right clock need not respect parity. -/
-theorem exists_clockPotential_iff {m n : ℕ} (hm : 0 < m)
-    (q : Fin (2 * n) → Fin (2 * m)) (e : Fin (2 * m) → Fin (2 * n))
-    (he : LeftInverse q e) (hp : ∀ i, (e i).val % 2 = i.val % 2) (ε : ℝ) :
+/-- If every left-clock bin `i` has a right-clock representative `c` with constant parity shift
+`d` (`q c = i` and `c.val % 2 = (i.val + d) % 2`), then the upper bound `(4 * m - 1) / (6 * m)`
+is sharp. Both parity-preserving (`d = 0`) and parity-reversing (`d = 1`) sections force equality,
+and unselected right-clock actions need not respect parity. -/
+theorem exists_clockPotential_iff {m r : ℕ} (hm : 0 < m)
+    (q : Fin r → Fin (2 * m))
+    (hsec : ∃ d : ℕ, ∀ i : Fin (2 * m), ∃ c : Fin r, q c = i ∧ c.val % 2 = (i.val + d) % 2)
+    (ε : ℝ) :
     (∃ Φ, (clockGame q).toCostGame.IsApproxPotential (fun _ => ε) Φ) ↔
       (4 * (m : ℝ) - 1) / (6 * m) ≤ ε := by
-  constructor
-  · rintro ⟨Φ, hΦ⟩
-    let f : ∀ i, Strategy m i → ClockStrategy m n i
+  refine ⟨fun ⟨Φ, hΦ⟩ => ?_, fun hε =>
+    ⟨clockPotential q, fun s i a => (clockPotential_isApproxPotential q s i a).trans hε⟩⟩
+  rcases hsec with ⟨d, hsec⟩
+  choose e he hp using hsec
+  rcases Nat.mod_two_eq_zero_or_one d with hd | hd
+  · let f : ∀ i, Strategy m i → ClockStrategy m r i
       | none => id
       | some false => id
       | some true => e
-    let lift (s : ∀ i, Strategy m i) : ∀ i, ClockStrategy m n i := fun i => f i (s i)
-    have hc (s : ∀ i, Strategy m i) (i) :
-        (clockGame q).toCostGame.cost i (lift s) = (game m).toCostGame.cost i s := by
-      rcases i with _ | (_ | _)
-      · simp only [clockCost_none, cost_none, lift, f, id_eq, hp]
-      · simp only [clockCost_left, cost_left, lift, f, id_eq, he _]
-      · rw [clockCost_right, cost_right]
-    refine error_ge_of_isApproxPotential hm (Φ := fun s => Φ (lift s)) ?_
+    refine error_ge_of_isApproxPotential hm (Φ := fun s => Φ (fun j => f j (s j))) ?_
     intro s i a
-    have hu : update (lift s) i (f i a) = lift (update s i a) := by
-      funext j
-      by_cases hj : j = i
-      · subst j
-        simp [lift]
-      · simp only [lift, update_of_ne hj]
-    simpa only [hu, hc] using hΦ (lift s) i (f i a)
-  · intro hε
-    exact ⟨clockPotential q, fun s i a => (clockPotential_isApproxPotential q s i a).trans hε⟩
+    have hc (t : ∀ i, Strategy m i) :
+        (clockGame q).toCostGame.cost i (fun j => f j (t j)) = (game m).toCostGame.cost i t := by
+      rcases i with _ | (_ | _)
+      · have := hp (t (some true))
+        simp only [clockCost_none, cost_none, f, id_eq,
+          show (e (t (some true))).val % 2 = (t (some true)).val % 2 by omega]
+      · simp only [clockCost_left, cost_left, f, id_eq, he]
+      · rw [clockCost_right, cost_right]
+    simpa only [show update (fun j => f j (s j)) i (f i a) = fun j => f j (update s i a j) from
+      funext fun j => (apply_update f s i a j).symm, hc] using hΦ (fun j => f j (s j)) i (f i a)
+  · let rev (x : Fin (2 * m)) : Fin (2 * m) := ⟨2 * m - 1 - x.val, by omega⟩
+    let decRev (x : Fin (2 * m)) : Fin (2 * m) :=
+      if h : x.val + 1 < 2 * m then ⟨2 * m - 2 - x.val, by omega⟩ else ⟨2 * m - 1, by omega⟩
+    let f : ∀ i, Strategy m i → ClockStrategy m r i
+      | none => id
+      | some false => rev
+      | some true => fun c => e (decRev c)
+    refine error_ge_of_isApproxPotential hm
+      (Φ := fun s => -Φ (fun j => f j (s j)) - 2 * ((s none).val : ℝ)) ?_
+    intro s i a
+    have h := hΦ (fun j => f j (s j)) i (f i a)
+    rw [show update (fun j => f j (s j)) i (f i a) = fun j => f j (update s i a j) from
+      funext fun j => (apply_update f s i a j).symm, ← abs_neg] at h
+    refine (congrArg abs ?_).le.trans h
+    rcases i with _ | (_ | _)
+    · have hflip (u : Fin 2) (x : ℕ) : (if u.val ≤ (x + 1) % 2 then (1 : ℝ) else 0) =
+          2 - (u.val : ℝ) - (if u.val ≤ x % 2 then 1 else 0) := by
+        rcases (show u.val = 0 ∨ u.val = 1 by omega) with hu | hu <;>
+          simp only [hu] <;> split_ifs <;> norm_num <;> omega
+      have hb : (2 * m - 1 - (s (some false)).val) % 2 = ((s (some false)).val + 1) % 2 := by omega
+      have hc : (e (decRev (s (some true)))).val % 2 = ((s (some true)).val + 1) % 2 := by
+        have := hp (decRev (s (some true)))
+        dsimp only [decRev] at this ⊢
+        split_ifs at this ⊢ <;> dsimp only at this ⊢ <;> omega
+      simp only [clockCost_none, cost_none, f, rev, id_eq, update_self, update_of_ne,
+        ne_eq, reduceCtorEq, not_false_eq_true, hb, hc, hflip]
+      ring
+    · have hrev (b c : Fin (2 * m)) : (if (rev b).val ≤ (decRev c).val then (1 : ℝ) else 0) =
+          (if c.val + 1 < 2 * m then 1 else 2) - (if b.val ≤ c.val then 1 else 0) := by
+        dsimp only [rev, decRev]
+        by_cases hlt : c.val + 1 < 2 * m <;>
+          simp only [hlt, ↓reduceDIte, ↓reduceIte] <;> split_ifs <;> norm_num <;> omega
+      simp only [clockCost_left, cost_left, f, update_self, update_of_ne, ne_eq, reduceCtorEq,
+        not_false_eq_true, Option.some.injEq, Bool.true_eq_false, he, hrev]
+      ring
+    · simp only [clockCost_right, cost_right, update_of_ne (by decide : none ≠ some true)]
+      ring
 
-/-- A right clock running `k ≥ 2` times as fast, compared by integer division, has exactly
-the same optimal error as the equal-period game. Each comparison bin contains both parities. -/
-theorem exists_refinedClockPotential_iff {m k : ℕ} (hm : 0 < m) (hk : 2 ≤ k) (ε : ℝ) :
-    let q : Fin (2 * (k * m)) → Fin (2 * m) := fun c =>
-      ⟨c.val / k, (Nat.div_lt_iff_lt_mul (by omega)).2 (by
-        rw [mul_assoc, mul_comm m k]
-        exact c.isLt)⟩
-    (∃ Φ, (clockGame q).toCostGame.IsApproxPotential (fun _ => ε) Φ) ↔
+/-- A uniform potential-error budget is feasible exactly when it is at least the sharp value. -/
+theorem exists_isApproxPotential_iff {m : ℕ} (hm : 0 < m) (ε : ℝ) :
+    (∃ Φ, (game m).toCostGame.IsApproxPotential (fun _ => ε) Φ) ↔
+      (4 * (m : ℝ) - 1) / (6 * m) ≤ ε :=
+  exists_clockPotential_iff hm id ⟨0, fun i => ⟨i, rfl, rfl⟩⟩ ε
+
+/-- A right clock subdividing each of the `2 * m` left-clock bins into `k > 0` ticks, compared
+by integer division, has the same sharp uniform potential error `(4 * m - 1) / (6 * m)`. -/
+theorem exists_refinedClockPotential_iff {m k : ℕ} (hm : 0 < m) (hk : 0 < k) (ε : ℝ) :
+    (∃ Φ, (clockGame (m := m) (r := 2 * m * k)
+        (fun c => ⟨c.val / k, (Nat.div_lt_iff_lt_mul hk).2 c.isLt⟩)).toCostGame.IsApproxPotential
+      (fun _ => ε) Φ) ↔
       (4 * (m : ℝ) - 1) / (6 * m) ≤ ε := by
-  intro q
   let δ (i : Fin (2 * m)) := if k * i.val % 2 = i.val % 2 then 0 else 1
-  have hd (i) : δ i < k := by unfold δ; split <;> omega
-  let e (i : Fin (2 * m)) : Fin (2 * (k * m)) := ⟨k * i.val + δ i, by
-    have h := Nat.mul_le_mul_left k (show i.val + 1 ≤ 2 * m from i.isLt)
-    rw [Nat.mul_succ, mul_left_comm k 2 m] at h
+  have hd (i) : δ i < k := by
+    dsimp only [δ]
+    split_ifs with h
+    · exact hk
+    · have hk1 : k ≠ 1 := by
+        intro h1
+        subst h1
+        exact h (by simp)
+      omega
+  refine exists_clockPotential_iff hm _ ⟨0, fun i => ?_⟩ ε
+  refine ⟨⟨k * i.val + δ i, ?_⟩, Fin.ext ?_, ?_⟩
+  · have h := Nat.mul_le_mul_right k (show i.val + 1 ≤ 2 * m from i.isLt)
+    have hmul : k * i.val = i.val * k := Nat.mul_comm k i.val
     have := hd i
-    omega⟩
-  apply exists_clockPotential_iff hm q e
-  · intro i
-    exact Fin.ext (by
-      change (k * i.val + δ i) / k = i.val
-      rw [Nat.mul_add_div (by omega), Nat.div_eq_of_lt (hd i), Nat.add_zero])
-  · intro i
-    change (k * i.val + δ i) % 2 = i.val % 2
-    unfold δ
-    split <;> omega
+    rw [Nat.add_mul, one_mul] at h
+    omega
+  · change (k * i.val + δ i) / k = i.val
+    rw [Nat.mul_add_div hk, Nat.div_eq_of_lt (hd i), Nat.add_zero]
+  · change (k * i.val + δ i) % 2 = (i.val + 0) % 2
+    dsimp only [δ]
+    split_ifs <;> omega
+
+-- Concrete non-vacuity and separation witness: `(2, 4, 8)` refined modular clock (`m = 2, k = 2`),
+-- where every comparison bin contains both parities, attains `7 / 12` and refutes `1 / 2`.
+private example :
+    let q : Fin (2 * 2 * 2) → Fin (2 * 2) := fun c => ⟨c.val / 2, by omega⟩
+    (clockGame q).toCostGame.HasFourCycleBound (fun _ _ => 1) ∧
+      (clockGame q).toCostGame.IsApproxPotential (fun _ => (7 / 12 : ℝ)) (clockPotential q) ∧
+      ¬ ∃ Φ, (clockGame q).toCostGame.IsApproxPotential (fun _ => (1 / 2 : ℝ)) Φ := by
+  intro q
+  refine ⟨clockGame_hasFourCycleBound q, ?_, ?_⟩
+  · convert clockPotential_isApproxPotential q using 1
+    norm_num
+  · rw [exists_refinedClockPotential_iff (m := 2) (k := 2) (by decide) (by decide)]
+    norm_num
+
+-- Concrete odd-period parity-reversing witness: `(2, 4, 7)` with `q c = c / 2` has no
+-- parity-preserving section (bin `3` contains only `6`), yet `d = 1` forces optimal error `7 / 12`.
+private example :
+    let q : Fin 7 → Fin (2 * 2) := fun c => ⟨c.val / 2, by omega⟩
+    ¬ ∃ Φ, (clockGame q).toCostGame.IsApproxPotential (fun _ => (1 / 2 : ℝ)) Φ := by
+  intro q
+  rw [exists_clockPotential_iff (m := 2) (by decide) q ⟨1, fun i =>
+    ⟨⟨2 * i.val + 1 - i.val % 2, by omega⟩, Fin.ext (show (2 * i.val + 1 - i.val % 2) / 2 = i.val
+      by omega), show (2 * i.val + 1 - i.val % 2) % 2 = (i.val + 1) % 2 by omega⟩⟩]
+  norm_num
+
+-- Boundary witness for `0 < k` in `exists_refinedClockPotential_iff`: at `k = 0`, no strategy
+-- profile exists, so even `-1` is vacuously feasible.
+private example :
+    let q : Fin (2 * 1 * 0) → Fin (2 * 1) := Fin.elim0
+    ∃ Φ, (clockGame q).toCostGame.IsApproxPotential (fun _ => (-1 : ℝ)) Φ := by
+  intro q
+  refine ⟨fun _ => 0, fun s => Fin.elim0 (s (some true))⟩
 
 end Cslib.GameTheory.PolymatrixGame.ModularThreshold
