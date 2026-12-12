@@ -818,9 +818,9 @@ theorem matchOptOn_mem_bins {U' n' : ℕ} (h : Scheme U' n')
     (A : Finset (Fin U')) (B : Finset (Fin n')) {a : Fin U'} {b : Fin n'}
     (hab : matchOptOn h A B a = some b) :
     a ∈ A ∧ b ∈ B :=
-  ⟨(mem_sdiff.mp (((matchAux_spec h A B U').1 a).mp
-      (by change (matchOptOn h A B a).isSome; rw [hab]; rfl))).1,
-   (mem_sdiff.mp ((matchAux_spec h A B U').2.1 a b hab)).1⟩
+  ⟨(mem_sdiff.mp ((matchOptOn_isSome_iff_mem_sdiff h A B a).mp
+      (by simp [hab]))).1,
+   (mem_sdiff.mp (matchOptOn_eq_some_mem_sdiff h A B hab)).1⟩
 
 theorem matchOptOn_isSome_iff {U' n' : ℕ} (h : Scheme U' n')
     {A : Finset (Fin U')} {B : Finset (Fin n')} (hle : A.card ≤ B.card)
