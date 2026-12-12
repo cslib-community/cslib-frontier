@@ -279,15 +279,13 @@ private theorem reprogSalted_involutive {τ : ℕ} {ι₀ : Type*}
   · have hne : ∀ j : Fin τ, emb (j, s j) ≠ i := fun j hj => hex ⟨j, hj⟩
     rw [reprogSaltedOracle_of_ne emb s _ _ hne, reprogSaltedOracle_of_ne emb s _ _ hne]
 
-private theorem abs_expect_sub_le {β : Type*} [Fintype β] [Nonempty β]
+/-- Lift a uniform pointwise bound `|f b - g b| ≤ B` over a nonempty finite type `β` to
+`|(𝔼 b, f b) - (𝔼 b, g b)| ≤ B`. -/
+theorem abs_expect_sub_le {β : Type*} [Fintype β] [Nonempty β]
     (f g : β → ℝ) {B : ℝ} (h : ∀ b, |f b - g b| ≤ B) :
     |(𝔼 b : β, f b) - (𝔼 b : β, g b)| ≤ B := by
-  have hc : (0 : ℝ) < Fintype.card β := Nat.cast_pos.mpr Fintype.card_pos
-  rw [expect_eq_sum_div_card, expect_eq_sum_div_card, card_univ, ← sub_div, ← sum_sub_distrib,
-    abs_div, abs_of_pos hc, div_le_iff₀ hc]
-  refine (abs_sum_le_sum_abs _ _).trans ?_
-  calc ∑ b : β, |f b - g b| ≤ ∑ _b : β, B := sum_le_sum fun b _ => h b
-    _ = B * (Fintype.card β : ℝ) := by rw [sum_const, card_univ, nsmul_eq_mul, mul_comm]
+  rw [← Finset.expect_sub_distrib]
+  exact (Finset.abs_expect_le _ _).trans (expect_le univ_nonempty fun b _ => h b)
 
 /-- **Uniform Shared-RO Salted Output-Hiding Corollary**:
 sampling a uniform random oracle `H : ι → α` and `τ` independent uniform secrets `s : Fin τ → ι₀`

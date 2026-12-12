@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Quantum.QROM.O2H
-public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -18,20 +17,23 @@ import Mathlib.Tactic.Ring
 /-!
 # Adaptive Two-Stage and Multi-Proof QROM Reprogramming
 
-This module formalizes tight adaptive Quantum Random Oracle Model (QROM) reprogramming bounds
-building on `CslibFrontier.Crypto.Quantum.QROM.O2H` (following Grilo, Hövelmanns, Hülsing, and
-Majenz, *Tight Adaptive Reprogramming in the QROM*, ASIACRYPT 2021, together with the O2H and
-Fiat–Shamir reprogramming techniques of [AHU2019] and [DFMS2019], locators not verified):
+This module formalizes `q₂`-independent two-stage and multi-proof Quantum Random Oracle Model
+(QROM) reprogramming bounds building on `CslibFrontier.Crypto.Quantum.QROM.O2H` (motivated by
+Grilo, Hövelmanns, Hülsing, and Majenz, *Tight Adaptive Reprogramming in the QROM*,
+ASIACRYPT 2021, together with the O2H and Fiat–Shamir reprogramming techniques of [AHU2019] and
+[DFMS2019], locators not verified):
 
 1. **Coherent stage execution (`runStage`) and association-list reprogramming (`reprogList`)**:
    runs a `QuantumOracleAlg` from an arbitrary incoming coherent state `ψ` and composes
    key-value oracle updates with disjoint-key commutativity.
-2. **Tight two-stage adaptive QROM reprogramming (`qrom_twoStage_reprog_pointwise`,
+2. **`q₂`-independent two-stage QROM reprogramming (`qrom_twoStage_reprog_pointwise`,
    `qrom_twoStage_reprog_le`, `qrom_twoStage_salted_reprog_le`)**: switching a first-stage
-   `q₁`-query quantum algorithm from `H` to a reprogrammed oracle `H'` (agreeing outside a target
-   set `S` of marginal hit probability `≤ δ`) before an arbitrary second-stage quantum algorithm
-   `A₂^{H'}` shifts acceptance probability by at most `2 * q₁ * √δ`, independent of `A₂`'s query
-   count.
+   `q₁`-query quantum algorithm from `H` to an arbitrary reprogrammed oracle `H' ω` (agreeing
+   outside a target set `S ω` of marginal hit probability `≤ δ`) before an arbitrary second-stage
+   quantum algorithm `A₂^{H' ω}` shifts acceptance probability by at most `2 * q₁ * √δ`,
+   independent of `A₂`'s query count. Note that this is the standard-O2H bound linear in `q₁`
+   (valid for arbitrary fixed-`H` reprogramming `H' ω`), as distinct from Grilo et al.'s `√q₁`
+   bound for uniform fresh reprogrammed outputs with a classically measured adaptive query prefix.
 3. **Exact multi-point coordinate resampling (`expect_reprog_fin_swap`,
    `twoPhase_expect_resample`)**: resamples `m` distinct oracle inputs and two-phase `(1 + m)`-query
    salted round-tagged inputs (`FinMRQuery`) uniformly over `H : ι → α`.
@@ -45,8 +47,11 @@ Fiat–Shamir reprogramming techniques of [AHU2019] and [DFMS2019], locators not
 **Model scope:** Inherits the sequential unitary single-query `QuantumOracleAlg` model from
 `CslibFrontier/Crypto/Quantum/QROM/QuantumOracle.lean` (no parallel query rounds, intermediate
 measurements, or quantum advice), passing coherent quantum states between stages via `runStage`.
-Multi-proof reprogramming covers salted two-phase `(1 + m)`-query specifications
-(`QromTwoPhaseSpec`) whose abort predicate is independent of the fresh salt.
+Neither `(ν, S, H')` in `qrom_twoStage_reprog_le` nor the prover request `req` in
+`MultiStageQromAdv` depends on an intermediate quantum measurement of the preceding stage (`req`
+adapts only to classical proof replies from earlier stages). Multi-proof reprogramming covers
+salted two-phase `(1 + m)`-query specifications (`QromTwoPhaseSpec`) whose abort predicate is
+independent of the fresh salt.
 
 ## Main definitions
 
@@ -69,8 +74,8 @@ Multi-proof reprogramming covers salted two-phase `(1 + m)`-query specifications
   disturbance for reprogramming confined to a random salt fiber.
 * `Cslib.Crypto.QROM.qrom_twoStage_reprog_pointwise`,
   `Cslib.Crypto.QROM.qrom_twoStage_reprog_le`,
-  `Cslib.Crypto.QROM.qrom_twoStage_salted_reprog_le`: tight two-stage adaptive QROM reprogramming
-  bounds.
+  `Cslib.Crypto.QROM.qrom_twoStage_salted_reprog_le`: `q₂`-independent two-stage QROM
+  reprogramming bounds.
 * `Cslib.Crypto.QROM.expect_reprog_fin_swap`, `Cslib.Crypto.QROM.twoPhase_expect_resample`:
   exact multi-point and salted two-phase coordinate-resampling identities.
 * `Cslib.Crypto.QROM.evalMultiReal_salt_hiding_le`: multi-stage QROM salt-hiding bound on
@@ -210,34 +215,11 @@ private theorem abs_expect_sub_le_expect_abs {β : Type*} [Fintype β] (f g : β
   rw [← Finset.expect_sub_distrib]
   exact Finset.abs_expect_le _ _
 
-private theorem abs_expect_sub_le_of_forall {β : Type*} [Fintype β] [Nonempty β]
-    (f g : β → ℝ) {B : ℝ} (h : ∀ b, |f b - g b| ≤ B) :
-    |(𝔼 b : β, f b) - (𝔼 b : β, g b)| ≤ B :=
-  (abs_expect_sub_le_expect_abs f g).trans (expect_le univ_nonempty fun b _ => h b)
-
 private theorem abs_expect_swap_le {β γ : Type*} [Fintype β] [Fintype γ] [Nonempty γ]
     (f g : β → γ → ℝ) {B : ℝ} (h : ∀ c, |(𝔼 b, f b c) - (𝔼 b, g b c)| ≤ B) :
     |(𝔼 b, 𝔼 c, f b c) - (𝔼 b, 𝔼 c, g b c)| ≤ B := by
   rw [Finset.expect_comm (f := f), Finset.expect_comm (f := g)]
-  exact abs_expect_sub_le_of_forall _ _ h
-
-private theorem pmf_sum_mul_sqrt_le {Ω : Type*} [Fintype Ω] (ν : PMF Ω) (f : Ω → ℝ)
-    (hf : ∀ ω, 0 ≤ f ω) :
-    ∑ ω : Ω, (ν ω).toReal * Real.sqrt (f ω) ≤ Real.sqrt (∑ ω : Ω, (ν ω).toReal * f ω) := by
-  have hcs := Real.sum_mul_le_sqrt_mul_sqrt (univ : Finset Ω)
-    (fun ω => Real.sqrt (ν ω).toReal) (fun ω => Real.sqrt ((ν ω).toReal * f ω))
-  have hl : (∑ ω : Ω, (ν ω).toReal * Real.sqrt (f ω)) =
-      ∑ ω : Ω, Real.sqrt (ν ω).toReal * Real.sqrt ((ν ω).toReal * f ω) :=
-    sum_congr rfl fun ω _ => by
-      rw [Real.sqrt_mul ENNReal.toReal_nonneg, ← mul_assoc,
-        Real.mul_self_sqrt ENNReal.toReal_nonneg]
-  have hr1 : ∑ ω : Ω, Real.sqrt (ν ω).toReal ^ 2 = 1 := by
-    simp_rw [Real.sq_sqrt ENNReal.toReal_nonneg]
-    exact Cslib.Probability.PMF.sum_toReal ν
-  have hr2 : ∑ ω : Ω, Real.sqrt ((ν ω).toReal * f ω) ^ 2 = ∑ ω : Ω, (ν ω).toReal * f ω :=
-    sum_congr rfl fun ω _ => Real.sq_sqrt (mul_nonneg ENNReal.toReal_nonneg (hf ω))
-  rw [hl]
-  exact hcs.trans_eq (by rw [hr1, hr2, Real.sqrt_one, one_mul])
+  exact abs_expect_sub_le _ _ h
 
 private def saltFiber {ι Salt : Type*} [Fintype ι] [DecidableEq Salt]
     (saltOf : ι → Option Salt) (s : Salt) : Finset ι :=
@@ -259,22 +241,6 @@ private theorem saltFiber_marginal_le {ι Salt : Type*} [Fintype ι] [DecidableE
       (fun hs => absurd (mem_univ s₀) hs)]
     simp only [↓reduceIte, le_rfl]
 
-private theorem pmf_sqrt_extract_le {Ω ι V W α : Type*} [Fintype Ω] [Fintype ι] [DecidableEq ι]
-    [Fintype V] [Fintype W] (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ = 1) (H : ι → α) (ν : PMF Ω) (S : Ω → Finset ι)
-    {δ : ℝ} (hmarg : ∀ i, (∑ ω, if i ∈ S ω then (ν ω).toReal else 0) ≤ δ) :
-    (∑ ω, (ν ω).toReal * (2 * (A.queries : ℝ) * Real.sqrt (extractProb step A H (S ω)))) ≤
-      2 * (A.queries : ℝ) * Real.sqrt δ := by
-  calc _ = 2 * (A.queries : ℝ) * ∑ ω, (ν ω).toReal * Real.sqrt (extractProb step A H (S ω)) := by
-        rw [mul_sum]
-        exact sum_congr rfl fun _ _ => by ring
-    _ ≤ 2 * (A.queries : ℝ) * Real.sqrt (∑ ω, (ν ω).toReal * extractProb step A H (S ω)) :=
-        mul_le_mul_of_nonneg_left (pmf_sum_mul_sqrt_le ν _ fun _ => extractProb_nonneg ..)
-          (by positivity)
-    _ ≤ 2 * (A.queries : ℝ) * Real.sqrt δ := by
-        gcongr
-        exact expected_extractProb_le_of_marginal step A hinit H ν S hmarg
-
 /-- Expected state-distance bound for `runStage` when `G s` agrees with `H` outside salt `s`. -/
 theorem expect_norm_runStage_sub_le_of_salt
     {ι V W α Salt : Type*} [Fintype ι] [Fintype V] [Fintype W] [Fintype Salt] [Nonempty Salt]
@@ -287,16 +253,28 @@ theorem expect_norm_runStage_sub_le_of_salt
   classical
   let A' : QuantumOracleAlg ι V W := ⟨A.queries, ψ, A.unitary⟩
   let ν : PMF Salt := Cslib.Probability.PMF.uniformOfFintype Salt
-  rw [Fintype.expect_eq_sum_div_card, div_eq_inv_mul, mul_sum]
-  refine (sum_le_sum fun s _ => ?_).trans ((pmf_sqrt_extract_le step A' hψ H ν
-    (saltFiber saltOf) (saltFiber_marginal_le saltOf)).trans_eq
-      (by rw [Real.sqrt_inv, div_eq_mul_inv]))
-  have hν : (Fintype.card Salt : ℝ)⁻¹ = (ν s).toReal := by
-    simp only [ν, Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast]
-  rw [hν]
-  exact mul_le_mul_of_nonneg_left (o2h_deterministic_norm step A' fun i hi =>
-    hagree s i fun heq => hi (mem_filter.mpr ⟨mem_univ i, heq⟩)) ENNReal.toReal_nonneg
+  have hexp : (𝔼 s : Salt, extractProb step A' H (saltFiber saltOf s)) ≤
+      (Fintype.card Salt : ℝ)⁻¹ := by
+    have hEq : (𝔼 s : Salt, extractProb step A' H (saltFiber saltOf s)) =
+        ∑ s : Salt, (ν s).toReal * extractProb step A' H (saltFiber saltOf s) := by
+      simp only [ν, Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
+        ENNReal.toReal_natCast, ← mul_sum, Fintype.expect_eq_sum_div_card, div_eq_inv_mul]
+    rw [hEq]
+    exact expected_extractProb_le_of_marginal step A' hψ H ν (saltFiber saltOf)
+      (saltFiber_marginal_le saltOf)
+  calc (𝔼 s : Salt, ‖runStage step A (G s) ψ - runStage step A H ψ‖)
+      ≤ 𝔼 s : Salt,
+          (2 * (A.queries : ℝ) * Real.sqrt (extractProb step A' H (saltFiber saltOf s))) :=
+        expect_le_expect fun s _ => o2h_deterministic_norm step A' fun i hi =>
+          hagree s i fun heq => hi (mem_filter.mpr ⟨mem_univ i, heq⟩)
+    _ = 2 * (A.queries : ℝ) *
+          𝔼 s : Salt, Real.sqrt (extractProb step A' H (saltFiber saltOf s)) := by
+        rw [← Finset.mul_expect]
+    _ ≤ 2 * (A.queries : ℝ) * Real.sqrt (𝔼 s : Salt, extractProb step A' H (saltFiber saltOf s)) :=
+        mul_le_mul_of_nonneg_left (Fintype.expect_sqrt_le_sqrt_expect _ fun _ =>
+          extractProb_nonneg ..) (by positivity)
+    _ ≤ 2 * (A.queries : ℝ) * Real.sqrt (Fintype.card Salt : ℝ)⁻¹ := by gcongr
+    _ = 2 * (A.queries : ℝ) / Real.sqrt (Fintype.card Salt) := by rw [Real.sqrt_inv, div_eq_mul_inv]
 
 /-- **Pointwise two-stage coherent-state QROM reprogramming bound**: switching `A₁` from `H` to
 `H'` (agreeing outside `S`) before `A₂^{H'}` shifts acceptance by `≤ 2 * q₁ * √extractProb`. -/
@@ -314,8 +292,9 @@ theorem qrom_twoStage_reprog_pointwise
   rw [norm_runStage_sub, norm_sub_rev]
   exact o2h_deterministic_norm step A₁ hagree
 
-/-- **General two-stage adaptive QROM reprogramming (tight `2 * q₁ * √δ`, independent of `q₂`)**:
-`|Pr[A₂^{H'}(A₁^H, π) ∈ acc] - Pr[A₂^{H'}(A₁^{H'}, π) ∈ acc]| ≤ 2 * q₁ * √δ`. -/
+/-- **General two-stage `q₂`-independent QROM reprogramming (`2 * q₁ * √δ`, independent of `q₂`)**:
+`|Pr[A₂^{H'}(A₁^H, π) ∈ acc] - Pr[A₂^{H'}(A₁^{H'}, π) ∈ acc]| ≤ 2 * q₁ * √δ` for arbitrary
+reprogramming `H' ω` agreeing with `H` outside `S ω` (linear in `q₁`, via standard O2H). -/
 theorem qrom_twoStage_reprog_le
     {Ω Prf ι V W α : Type*} [Fintype Ω] [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
@@ -329,42 +308,34 @@ theorem qrom_twoStage_reprog_le
       (∑ ω, (ν ω).toReal *
         measureProb (runStage step (A₂ (π ω)) (H' ω) (A₁.run step (H' ω))) (acc (π ω)))| ≤
       2 * (A₁.queries : ℝ) * Real.sqrt δ := by
-  rw [← sum_sub_distrib]
-  refine (abs_sum_le_sum_abs _ _).trans ((sum_le_sum fun ω _ => ?_).trans
-    (pmf_sqrt_extract_le step A₁ hinit H ν S hmarg))
-  rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-  by_cases hm : ω ∈ ν.support
-  · exact mul_le_mul_of_nonneg_left (qrom_twoStage_reprog_pointwise step A₁ (A₂ (π ω))
-      hinit (hagree ω hm) (acc (π ω))) ENNReal.toReal_nonneg
-  · rw [(ν.apply_eq_zero_iff ω).mpr hm, ENNReal.toReal_zero, zero_mul, zero_mul]
+  refine (abs_sum_pmf_sub_le_mul_sqrt ν _ _ (fun ω => extractProb step A₁ H (S ω))
+    (2 * (A₁.queries : ℝ)) (by positivity) (fun _ => extractProb_nonneg ..) fun ω hmem =>
+      qrom_twoStage_reprog_pointwise step A₁ (A₂ (π ω)) hinit (hagree ω hmem) (acc (π ω))).trans ?_
+  gcongr
+  exact expected_extractProb_le_of_marginal step A₁ hinit H ν S hmarg
 
-/-- **Salted `BitString saltBits` two-stage adaptive QROM reprogramming bound**:
-`≤ 2 * q₁ / √(2 ^ saltBits)` for any reprogramming confined to salt fiber `s`. -/
+/-- **Salted two-stage `q₂`-independent QROM reprogramming bound**:
+`≤ 2 * q₁ / √|Salt|` over any nonempty finite salt domain `Salt` for any reprogramming confined
+to salt fiber `s`. -/
 theorem qrom_twoStage_salted_reprog_le
-    {Prf ι V W α : Type*} {saltBits : ℕ} [Fintype ι] [Fintype V] [Fintype W]
+    {Salt Prf ι V W α : Type*} [Fintype Salt] [Nonempty Salt] [Fintype ι] [Fintype V] [Fintype W]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (saltOf : ι → Option (BitString saltBits))
+    (saltOf : ι → Option Salt)
     (A₁ : QuantumOracleAlg ι V W) (hinit : ‖A₁.init‖ = 1)
     (A₂ : Prf → QuantumOracleAlg ι V W) (acc : Prf → Finset (ι × V × W))
-    (H : ι → α) (π : BitString saltBits → Prf) (H' : BitString saltBits → ι → α)
+    (H : ι → α) (π : Salt → Prf) (H' : Salt → ι → α)
     (hagree : ∀ s i, saltOf i ≠ some s → H' s i = H i) :
-    |(𝔼 s : BitString saltBits,
+    |(𝔼 s : Salt,
         measureProb (runStage step (A₂ (π s)) (H' s) (A₁.run step H)) (acc (π s))) -
-      (𝔼 s : BitString saltBits,
+      (𝔼 s : Salt,
         measureProb (runStage step (A₂ (π s)) (H' s) (A₁.run step (H' s))) (acc (π s)))| ≤
-      2 * (A₁.queries : ℝ) / Real.sqrt ((2 : ℝ) ^ saltBits) := by
-  classical
-  have h := qrom_twoStage_reprog_le (δ := (Fintype.card (BitString saltBits) : ℝ)⁻¹)
-    step A₁ hinit A₂ acc H (Cslib.Probability.PMF.uniformOfFintype (BitString saltBits)) π H'
-    (saltFiber saltOf) (fun s _ i hi => hagree s i fun heq => hi (mem_filter.mpr ⟨mem_univ i, heq⟩))
-    (saltFiber_marginal_le saltOf)
-  have heq : ∀ f : BitString saltBits → ℝ,
-      ∑ s, (Cslib.Probability.PMF.uniformOfFintype (BitString saltBits) s).toReal * f s =
-        𝔼 s, f s := fun f => by
-    simp only [Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast, ← mul_sum, Fintype.expect_eq_sum_div_card, div_eq_inv_mul]
-  rwa [heq, heq, BitString.card, Nat.cast_pow, Nat.cast_ofNat, Real.sqrt_inv,
-    ← div_eq_mul_inv] at h
+      2 * (A₁.queries : ℝ) / Real.sqrt (Fintype.card Salt) := by
+  refine (abs_expect_sub_le_expect_abs _ _).trans ((expect_le_expect fun s _ => ?_).trans
+    (expect_norm_runStage_sub_le_of_salt step saltOf A₁ H H' A₁.init hinit hagree))
+  have hn : ∀ K, ‖runStage step (A₂ (π s)) (H' s) (A₁.run step K)‖ = 1 := fun K => by
+    rw [norm_runStage, A₁.norm_run, hinit]
+  refine (abs_measureProb_sub_le_norm_sub (hn H) (hn (H' s)) (acc (π s))).trans_eq ?_
+  rw [norm_runStage_sub, norm_sub_rev, runStage_init, runStage_init]
 
 /-! ### Finite Round-Tagged Queries and Exact Multi-Point Coordinate Resampling -/
 
@@ -398,15 +369,16 @@ theorem embSaltOf_apply {Salt Payload ι : Type*} {μ : ℕ}
     embSaltOf emb (emb q) = some q.salt :=
   emb.injective.extend_apply (fun q => some q.salt) (fun _ => none) q
 
-private theorem expect_update_swap {ι α : Type*} [Fintype ι] [DecidableEq ι]
-    [Fintype α] [Nonempty α] (x₀ : ι) (F : α → (ι → α) → ℝ) :
+private theorem expect_update_swap {ι α M : Type*} [Fintype ι] [DecidableEq ι]
+    [Fintype α] [Nonempty α] [AddCommMonoid M] [Module ℚ≥0 M] (x₀ : ι) (F : α → (ι → α) → M) :
     (𝔼 H : ι → α, F (H x₀) H) = 𝔼 v : α, 𝔼 H : ι → α, F v (Function.update H x₀ v) := by
   rw [← Fintype.expect_expect_update (fun H => F (H x₀) H) x₀, Finset.expect_comm]
   simp only [Function.update_self]
 
 /-- Multi-point exact coordinate resampling for `m` pairwise distinct query points `qs`. -/
-theorem expect_reprog_fin_swap {ι α : Type*} [Fintype ι] [DecidableEq ι] [Fintype α] :
-    ∀ (m : ℕ) (qs : Fin m → ι) (_ : Function.Injective qs) (F : (Fin m → α) → (ι → α) → ℝ),
+theorem expect_reprog_fin_swap {ι α M : Type*} [Fintype ι] [DecidableEq ι] [Fintype α]
+    [AddCommMonoid M] [Module ℚ≥0 M] :
+    ∀ (m : ℕ) (qs : Fin m → ι) (_ : Function.Injective qs) (F : (Fin m → α) → (ι → α) → M),
       (𝔼 H : ι → α, F (fun k => H (qs k)) H) =
         𝔼 cs : Fin m → α, 𝔼 H : ι → α, F cs (reprogList H (List.ofFn fun k => (qs k, cs k)))
   | 0, _, _, F => by
@@ -468,12 +440,12 @@ theorem twoPhaseRealEval_congr_of_salt {Salt Payload ι α Prf : Type*} {m : ℕ
   exact congrArg _ (funext fun k => h _ (embSaltOf_apply emb _))
 
 /-- **Exact two-phase coordinate resampling** over uniform `H` with overlay `ePre` avoiding `s`. -/
-theorem twoPhase_expect_resample {Salt Payload ι α Prf : Type*} {m : ℕ}
-    [Fintype ι] [DecidableEq ι] [Fintype α]
+theorem twoPhase_expect_resample {Salt Payload ι α Prf M : Type*} {m : ℕ}
+    [Fintype ι] [DecidableEq ι] [Fintype α] [AddCommMonoid M] [Module ℚ≥0 M]
     (emb : FinMRQuery Salt Payload (m + 1) ↪ ι) (ePre : List (ι × α)) (s : Salt)
     (hfresh : ∀ e ∈ ePre, embSaltOf emb e.1 ≠ some s) (q1 : Payload)
     (mkQ2 : α → Fin m → Payload) (out : α → (Fin m → α) → Option Prf)
-    (F : Option Prf → (ι → α) → ℝ) :
+    (F : Option Prf → (ι → α) → M) :
     (𝔼 H : ι → α, F (twoPhaseRealEval emb (reprogList H ePre) s q1 mkQ2 out) H) =
       𝔼 c1 : α, 𝔼 cs : Fin m → α, 𝔼 H : ι → α,
         F (out c1 cs) (reprogList H (twoPhaseEntries emb s q1 mkQ2 c1 cs)) := by
@@ -620,16 +592,19 @@ variable (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ 
 variable (emb : FinMRQuery Salt Payload (m + 1) ↪ ι)
 variable (prove : Req → QromTwoPhaseSpec Salt Payload α Prf m Rand)
 
+private theorem expect_Icc_unit {β : Type*} [Fintype β] [Nonempty β] {f : β → ℝ}
+    (hf : ∀ b, 0 ≤ f b ∧ f b ≤ 1) : 0 ≤ (𝔼 b : β, f b) ∧ (𝔼 b : β, f b) ≤ 1 :=
+  ⟨expect_nonneg fun b _ => (hf b).1,
+    (expect_le_expect fun b _ => (hf b).2).trans_eq (by simp only [Fintype.expect_const])⟩
+
 private theorem evalMultiReal_Icc [Fintype Salt] [Nonempty Salt] [Fintype Rand] [Nonempty Rand] :
     ∀ {k} (A : MultiStageQromAdv ι V W Req Prf k) H (ψ : ValueState ι V W), ‖ψ‖ = 1 →
       0 ≤ evalMultiReal step emb prove A H ψ ∧ evalMultiReal step emb prove A H ψ ≤ 1
   | 0, .done _ acc, _, _, hψ => ⟨measureProb_nonneg _ _, (measureProb_le_measureProb_univ _ acc
       ).trans_eq (by rw [measureProb_univ, norm_runStage, hψ, one_pow])⟩
-  | _ + 1, .step sA _ _, H, ψ, hψ => by
-    have hψ' : ‖runStage step sA H ψ‖ = 1 := (norm_runStage ..).trans hψ
-    exact ⟨expect_nonneg fun _ _ => expect_nonneg fun _ _ => (evalMultiReal_Icc _ H _ hψ').1,
-      (expect_le_expect fun _ _ => expect_le_expect fun _ _ =>
-        (evalMultiReal_Icc _ H _ hψ').2).trans_eq (by simp only [Fintype.expect_const])⟩
+  | _ + 1, .step sA _ _, H, ψ, hψ =>
+    expect_Icc_unit fun _ => expect_Icc_unit fun _ =>
+      evalMultiReal_Icc _ H _ ((norm_runStage step sA H ψ).trans hψ)
 
 private theorem evalMultiReal_lip [Fintype Salt] [Nonempty Salt] [Fintype Rand] [Nonempty Rand] :
     ∀ {k} (A : MultiStageQromAdv ι V W Req Prf k) H {u v : ValueState ι V W},
@@ -639,7 +614,7 @@ private theorem evalMultiReal_lip [Fintype Salt] [Nonempty Salt] [Fintype Rand] 
     (abs_measureProb_sub_le_norm_sub ((norm_runStage ..).trans hu)
       ((norm_runStage ..).trans hv) acc).trans_eq (norm_runStage_sub ..)
   | _ + 1, .step _ _ _, H, _, _, hu, hv =>
-    abs_expect_sub_le_of_forall _ _ fun _ => abs_expect_sub_le_of_forall _ _ fun _ =>
+    abs_expect_sub_le _ _ fun _ => abs_expect_sub_le _ _ fun _ =>
       (evalMultiReal_lip _ H ((norm_runStage ..).trans hu)
         ((norm_runStage ..).trans hv)).trans_eq (norm_runStage_sub ..)
 
@@ -690,7 +665,7 @@ theorem evalMultiReal_salt_hiding_le
         2 * (sA.queries : ℝ) / Real.sqrt (Fintype.card Salt) := by
       refine (abs_expect_sub_le_expect_abs _ _).trans ((expect_le_expect fun s _ => ?_).trans
         (expect_norm_runStage_sub_le_of_salt step (embSaltOf emb) sA H G ψ hψ hagree))
-      exact abs_expect_sub_le_of_forall _ _ fun s' => abs_expect_sub_le_of_forall _ _ fun r =>
+      exact abs_expect_sub_le _ _ fun s' => abs_expect_sub_le _ _ fun r =>
         evalMultiReal_lip step emb prove _ (G s) ((norm_runStage ..).trans hψ) hψH
     have hB : |(𝔼 s, 𝔼 s', 𝔼 r, m1 s s' r) - (𝔼 s, 𝔼 s', 𝔼 r, m2 s s' r)| ≤
         (1 : ℝ) / Fintype.card Salt := by
@@ -710,9 +685,9 @@ theorem evalMultiReal_salt_hiding_le
         (k : ℝ) / Fintype.card Salt +
           2 * ((Q - sA.queries : ℕ) : ℝ) / Real.sqrt (Fintype.card Salt) := by
       rw [Finset.expect_comm]
-      refine abs_expect_sub_le_of_forall _ _ fun s' => ?_
+      refine abs_expect_sub_le _ _ fun s' => ?_
       rw [Finset.expect_comm]
-      exact abs_expect_sub_le_of_forall _ _ fun r => ih (ev H s' r) (hqn _) ψH hψH
+      exact abs_expect_sub_le _ _ fun r => ih (ev H s' r) (hqn _) ψH hψH
     refine ((abs_sub_le _ (𝔼 s, 𝔼 s', 𝔼 r, m1 s s' r) _).trans (add_le_add hA
       ((abs_sub_le _ (𝔼 s, 𝔼 s', 𝔼 r, m2 s s' r) _).trans (add_le_add hB hC)))).trans_eq ?_
     rw [Nat.cast_add, Nat.cast_one, Nat.cast_sub hqle]
@@ -744,13 +719,10 @@ private theorem multi_hop_resample
   refine abs_expect_swap_le _ _ fun r => ?_
   by_cases hs : s ∈ used
   · simp only [hs, ↓reduceIte]
-    exact abs_expect_sub_le_of_forall _ _ fun H => abs_sub_le_one_of_Icc
+    exact abs_expect_sub_le _ _ fun H => abs_sub_le_one_of_Icc
       (evalMultiReal_Icc step emb prove _ _ (ψ H) (hψ H))
-      ⟨expect_nonneg fun _ _ => expect_nonneg fun _ _ =>
-          (evalMultiReal_Icc step emb prove _ _ _ (hψ _)).1,
-        (expect_le_expect fun _ _ => expect_le_expect fun _ _ =>
-          (evalMultiReal_Icc step emb prove _ _ _ (hψ _)).2).trans_eq
-          (by simp only [Fintype.expect_const])⟩
+      (expect_Icc_unit fun _ => expect_Icc_unit fun _ =>
+        evalMultiReal_Icc step emb prove _ _ _ (hψ _))
   · simp only [hs, ↓reduceIte]
     have hfr : ∀ e ∈ ePre, embSaltOf emb e.1 ≠ some s := fun e he heq =>
       let ⟨u, hu, hse⟩ := hused e he
@@ -791,7 +763,7 @@ private theorem multi_hop_shift_and_erase
       (k : ℝ) / Fintype.card Salt +
         2 * ((Qpre + Qpost : ℕ) : ℝ) / Real.sqrt (Fintype.card Salt) := by
   let ent s r c1 cs := twoPhaseEntries emb s (sp.q1 r) (sp.mkQ2 r) c1 cs
-  refine abs_expect_sub_le_of_forall _ _ fun H => abs_expect_swap_le _ _ fun r =>
+  refine abs_expect_sub_le _ _ fun H => abs_expect_swap_le _ _ fun r =>
     abs_expect_swap_le _ _ fun c1 => abs_expect_swap_le _ _ fun cs => ?_
   have hagr : ∀ (K : ι → α) s i, embSaltOf emb i ≠ some s →
       reprogList K (ent s r c1 cs) i = K i := fun K s _ hne =>
@@ -807,9 +779,7 @@ private theorem multi_hop_shift_and_erase
     (show _ ≤ (k : ℝ) / Fintype.card Salt + 2 * (Qpost : ℝ) / Real.sqrt (Fintype.card Salt) from
       ?_))).trans_eq (by rw [Nat.cast_add, mul_add, add_div]; ring)
   cases ho : sp.out r c1 cs with
-  | some _ =>
-    simp only [mid, ent, ho, Option.map_some, sub_self, abs_zero]
-    positivity
+  | some _ => simp only [mid, ent, ho, Option.map_some, sub_self, abs_zero]; positivity
   | none =>
     simp only [mid, ho, Option.map_none, Fintype.expect_const]
     exact evalMultiReal_salt_hiding_le step emb prove (reprogList H ePre) _ (hagr _)
@@ -836,16 +806,14 @@ private theorem qrom_multiProof_aux
     have hlip' (H : ι → α) (G : Salt → ι → α)
         (hagr : ∀ s i, embSaltOf emb i ≠ some s → G s i = H i) :
         (𝔼 s : Salt, ‖ψ' (G s) - ψ' H‖) ≤
-          2 * ((Qpre + sA.queries : ℕ) : ℝ) / Real.sqrt (Fintype.card Salt) := by
-      refine (expect_le_expect fun s _ => (norm_sub_le_norm_sub_add_norm_sub _
+          2 * ((Qpre + sA.queries : ℕ) : ℝ) / Real.sqrt (Fintype.card Salt) :=
+      (expect_le_expect fun s _ => (norm_sub_le_norm_sub_add_norm_sub _
         (runStage step sA (reprogList (G s) ePre) (ψ H)) _).trans_eq
-        (by rw [norm_runStage_sub])).trans ?_
-      rw [Finset.expect_add_distrib]
-      exact (add_le_add (hlip H G hagr)
-        (expect_norm_runStage_sub_le_of_salt step (embSaltOf emb) sA (reprogList H ePre)
-          (fun s => reprogList (G s) ePre) (ψ H) (hψ H)
+        (by rw [norm_runStage_sub])).trans ((Finset.expect_add_distrib ..).trans_le
+        ((add_le_add (hlip H G hagr) (expect_norm_runStage_sub_le_of_salt step (embSaltOf emb) sA
+          (reprogList H ePre) (fun s => reprogList (G s) ePre) (ψ H) (hψ H)
           fun s i hi => reprogList_congr_at ePre (hagr s i hi))).trans_eq
-        (by rw [Nat.cast_add, mul_add, add_div])
+          (by rw [Nat.cast_add, mul_add, add_div])))
     let sp := prove req
     simp only [evalMultiReal, evalMultiErase]
     have h1 := multi_hop_resample step emb prove ePre used hused ψ' hψ' sp next
@@ -862,19 +830,21 @@ private theorem qrom_multiProof_aux
       (by push_cast; rw [add_div (used.length : ℝ) (k : ℝ)]; ring)
     refine abs_expect_swap_le _ _ fun s => abs_expect_swap_le _ _ fun r =>
       abs_expect_swap_le _ _ fun c1 => abs_expect_swap_le _ _ fun cs => ?_
-    cases sp.out r c1 cs with
-    | none =>
-      simpa only [List.length_cons, hlen, hq] using
-        qrom_multiProof_aux (next none) (hqn none) ψ' hψ' hlip' ePre (s :: used)
-          fun e he => let ⟨u, hu, hs⟩ := hused e he; ⟨u, List.mem_cons_of_mem _ hu, hs⟩
-    | some mkP =>
-      simp_rw [← reprogList_append]
-      simpa only [List.length_cons, hlen, hq] using
-        qrom_multiProof_aux (next (some (mkP s))) (hqn _) ψ' hψ' hlip'
-          (twoPhaseEntries emb s (sp.q1 r) (sp.mkQ2 r) c1 cs ++ ePre) (s :: used) fun e he =>
-            (List.mem_append.mp he).elim
-              (fun hl => ⟨s, List.mem_cons_self, twoPhaseEntries_salt emb s _ _ c1 cs hl⟩)
-              (fun hr => let ⟨u, hu, hs⟩ := hused e hr; ⟨u, List.mem_cons_of_mem _ hu, hs⟩)
+    let op := (sp.out r c1 cs).map (· s)
+    let eNew := match sp.out r c1 cs with
+      | none => ePre
+      | some _ => twoPhaseEntries emb s (sp.q1 r) (sp.mkQ2 r) c1 cs ++ ePre
+    have hused' : ∀ e ∈ eNew, ∃ u ∈ s :: used, embSaltOf emb e.1 = some u := by
+      intro e he
+      cases ho : sp.out r c1 cs <;> simp only [eNew, ho] at he
+      · let ⟨u, hu, hs⟩ := hused e he; exact ⟨u, List.mem_cons_of_mem _ hu, hs⟩
+      · exact (List.mem_append.mp he).elim
+          (fun hl => ⟨s, List.mem_cons_self, twoPhaseEntries_salt emb s _ _ c1 cs hl⟩)
+          (fun hr => let ⟨u, hu, hs⟩ := hused e hr; ⟨u, List.mem_cons_of_mem _ hu, hs⟩)
+    have hrec := qrom_multiProof_aux (next op) (hqn op) ψ' hψ' hlip' eNew (s :: used) hused'
+    cases ho : sp.out r c1 cs <;>
+      simpa only [op, eNew, ho, Option.map_none, Option.map_some, reprogList_append,
+        List.length_cons, hlen, hq] using hrec
 
 /-- **Sequential `Qp`-proof adaptive QROM Fiat–Shamir reprogramming theorem** (with abort erasure
 and zero `m`-blowup): for any `Qp`-proof coherent quantum adversary making at most `Qro` total
@@ -937,47 +907,47 @@ private theorem oneQuery_xor_measureProb {ι : Type*} [Fintype ι] [DecidableEq 
   rw [valueOracle_apply, boolXorStep, permStep_apply, ket_apply]
   cases G x₀ <;> simp
 
--- Two-stage salted adaptive QROM witness (`saltBits = 4`, `q₁ = 1`):
+-- Two-stage salted QROM witness (`Salt = Fin 16`, `q₁ = 1`):
 -- `0 < 1/16 = LHS ≤ RHS = 1/2 < 1`.
 private example :
-    ∃ (A₁ : QuantumOracleAlg (BitString 4) Bool Unit)
-      (A₂ : Unit → QuantumOracleAlg (BitString 4) Bool Unit)
-      (acc : Unit → Finset (BitString 4 × Bool × Unit))
-      (H : BitString 4 → Bool) (H' : BitString 4 → BitString 4 → Bool),
+    ∃ (A₁ : QuantumOracleAlg (Fin 16) Bool Unit)
+      (A₂ : Unit → QuantumOracleAlg (Fin 16) Bool Unit)
+      (acc : Unit → Finset (Fin 16 × Bool × Unit))
+      (H : Fin 16 → Bool) (H' : Fin 16 → Fin 16 → Bool),
       A₁.queries = 1 ∧ ‖A₁.init‖ = 1 ∧
         (∀ s i, some i ≠ some s → H' s i = H i) ∧
-        let lhs := |(𝔼 s : BitString 4,
+        let lhs := |(𝔼 s : Fin 16,
             measureProb (runStage boolXorStep (A₂ ()) (H' s) (A₁.run boolXorStep H)) (acc ())) -
-          (𝔼 s : BitString 4,
+          (𝔼 s : Fin 16,
             measureProb (runStage boolXorStep (A₂ ()) (H' s)
               (A₁.run boolXorStep (H' s))) (acc ()))|
-        let rhs := 2 * (A₁.queries : ℝ) / Real.sqrt ((2 : ℝ) ^ (4 : ℕ))
+        let rhs := 2 * (A₁.queries : ℝ) / Real.sqrt (Fintype.card (Fin 16))
         lhs = (1 : ℝ) / 16 ∧ rhs = (1 : ℝ) / 2 ∧ 0 < lhs ∧ lhs ≤ rhs ∧ rhs < 1 := by
-  let x₀ : BitString 4 := fun _ => false
-  let A₁ : QuantumOracleAlg (BitString 4) Bool Unit :=
+  let x₀ : Fin 16 := 0
+  let A₁ : QuantumOracleAlg (Fin 16) Bool Unit :=
     { queries := 1, init := ket (x₀, false, ()), unitary := fun _ => LinearIsometry.id }
-  let A₂ : Unit → QuantumOracleAlg (BitString 4) Bool Unit := fun _ =>
+  let A₂ : Unit → QuantumOracleAlg (Fin 16) Bool Unit := fun _ =>
     { queries := 0, init := ket (x₀, false, ()), unitary := fun _ => LinearIsometry.id }
-  let acc : Unit → Finset (BitString 4 × Bool × Unit) := fun _ => {(x₀, true, ())}
-  let H : BitString 4 → Bool := fun _ => false
-  let H' : BitString 4 → BitString 4 → Bool := fun s i => decide (i = s)
+  let acc : Unit → Finset (Fin 16 × Bool × Unit) := fun _ => {(x₀, true, ())}
+  let H : Fin 16 → Bool := fun _ => false
+  let H' : Fin 16 → Fin 16 → Bool := fun s i => decide (i = s)
   have hagree : ∀ s i, some i ≠ some s → H' s i = H i := fun s i hne => by
     simp only [H', H, decide_eq_false_iff_not]
     exact fun h => hne (congrArg some h)
-  have hrun0 (K : BitString 4 → Bool) (ψ : ValueState (BitString 4) Bool Unit) :
+  have hrun0 (K : Fin 16 → Bool) (ψ : ValueState (Fin 16) Bool Unit) :
       runStage boolXorStep (A₂ ()) K ψ = ψ := rfl
-  have hL : (𝔼 s : BitString 4,
+  have hL : (𝔼 s : Fin 16,
       measureProb (runStage boolXorStep (A₂ ()) (H' s) (A₁.run boolXorStep H)) (acc ())) = 0 := by
     simp_rw [hrun0]
     have h0 : measureProb (A₁.run boolXorStep H) (acc ()) = 0 := by
       change measureProb (runStage boolXorStep A₁ H (ket (x₀, false, ()))) {(x₀, true, ())} = 0
       simpa only [H, Bool.false_eq_true, ↓reduceIte] using oneQuery_xor_measureProb x₀ H
     simp only [h0, Fintype.expect_const]
-  have hR : (𝔼 s : BitString 4,
+  have hR : (𝔼 s : Fin 16,
       measureProb (runStage boolXorStep (A₂ ()) (H' s) (A₁.run boolXorStep (H' s))) (acc ())) =
       (1 : ℝ) / 16 := by
     simp_rw [hrun0]
-    rw [Fintype.expect_eq_sum_div_card, BitString.card]
+    rw [Fintype.expect_eq_sum_div_card, Fintype.card_fin]
     rw [sum_eq_single x₀
       (fun s _ hs => by
         rw [← runStage_init, oneQuery_xor_measureProb x₀ (H' s)]
@@ -988,16 +958,16 @@ private example :
     norm_num
   have hbound := qrom_twoStage_salted_reprog_le boolXorStep some A₁ (norm_ket _) A₂ acc H
     (fun _ => ()) H' hagree
-  have hlhs : |(𝔼 s : BitString 4,
+  have hlhs : |(𝔼 s : Fin 16,
       measureProb (runStage boolXorStep (A₂ ()) (H' s) (A₁.run boolXorStep H)) (acc ())) -
-    (𝔼 s : BitString 4,
+    (𝔼 s : Fin 16,
       measureProb (runStage boolXorStep (A₂ ()) (H' s) (A₁.run boolXorStep (H' s))) (acc ()))| =
       (1 : ℝ) / 16 := by
     rw [hL, hR]
     norm_num
-  have hrhs : 2 * (A₁.queries : ℝ) / Real.sqrt ((2 : ℝ) ^ (4 : ℕ)) = (1 : ℝ) / 2 := by
+  have hrhs : 2 * (A₁.queries : ℝ) / Real.sqrt (Fintype.card (Fin 16)) = (1 : ℝ) / 2 := by
     dsimp only [A₁]
-    rw [show ((2 : ℝ) ^ (4 : ℕ)) = 4 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+    rw [Fintype.card_fin, show ((16 : ℕ) : ℝ) = 4 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
     norm_num
   exact ⟨A₁, A₂, acc, H, H', rfl, norm_ket _, hagree, hlhs, hrhs, hlhs ▸ by norm_num,
     hbound, hrhs ▸ by norm_num⟩
