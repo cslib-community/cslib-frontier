@@ -18,10 +18,10 @@ import CslibFrontier.Algorithms.WordRAM.Refuter4n.PolyTimeEvaluator
 import CslibFrontier.Algorithms.WordRAM.Refuter4n.RefuterBound
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Complexity.AffineDisperser.Li.PolyTime
-import CslibFrontier.Computability.GenericRAM.Simulation.Degree
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
 import CslibFrontier.Computability.WordRAM.Turing
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Tactic.EncLen
@@ -43,22 +43,23 @@ An instance `a = ⟨n, d, C⟩ : RefuterInstance` is encoded by `encRefuterInput
 unary paired with the standard circuit encoding `Circuit.encCircuit encFullB2Op 1 ⟨n, C⟩` (which
 likewise encodes the arity `n` in unary), where each `B₂` gate operation `.fn op` is encoded via
 `encNat` of its truth-table tag `ttOf` (`0..15`, `0..4` bits) and each constant `.con c` via
-`encNat (16 + c.toNat)` (`5` bits, `encFullB2Op`). Note that `C.size` counts all lines of `C`
-(including constant and unary gates, rather than treating constants as free).
+`encNat (16 + c.toNat)` (`5` bits, `encFullB2Op`). Note that `C.program.cost binaryB2Cost` counts
+only non-constant binary gates (matching the free-constants/unary-gates convention of `#4322`),
+while `C.size` counts all lines of `C`.
 
 Given any polynomial-time evaluator `ComputableInPolyTime (fun x => f x.length (BitString.ofList
 x.length x)) encBits encBool`, `exists_framedEvaluator_of_computableInPolyTime` produces one uniform
 framed Word-RAM evaluator `ev` with polynomially bounded `space` and `cost`, and `refuterCode ev`
 gives one fixed standard-basis Word-RAM program running in `O(poly(n + C.size) * 2 ^ d)`
 instructions at a polynomial-time unary word width `width`. Simulating this fixed program on a
-multi-tape Turing machine via `WordRAM.transport_inO`, `Basis.standard.nativePrimitives`,
-`GenericRAM.FiniteState.roundCertificate_isPolynomial`, `GenericRAM.FiniteState.runTime_le`,
-and `WordRAM.length_resultEncoding_run_initState_le`, and unpacking the Word-RAM result word
-`2 * pointWord x + 1` into `List Bool`, yields one deterministic multi-tape Turing machine that:
+multi-tape Turing machine via `Program.ComputesInTime.exists_computableInO_pow_of_width` with
+`Basis.standard.nativePrimitives`, and unpacking the Word-RAM result word `2 * pointWord x + 1` into
+`List Bool`, yields one deterministic multi-tape Turing machine that:
 
 * computes the witness string in `ComputableInO` time and space
-  `O((|encRefuterInput a| + 2 ^ a.dim) ^ E)` on every input `a : RefuterInstance`
-  (`exists_turing_refuter_of_computableInPolyTime`);
+  `O((|encRefuterInput a| + 2 ^ a.dim) ^ E)` on every input `a : RefuterInstance`, refuting every
+  circuit `C` with `C.program.cost binaryB2Cost + 9 * d < 4 * n` whenever `f n` is a `d`-affine
+  disperser (`exists_turing_refuter_of_computableInPolyTime`);
 * on every `n`, `d` for which `f n` is a `d`-affine disperser and every circuit `C` with
   `C.size + 9 * d < 4 * n`, halts in time and space at most `K * (n + 2 ^ d) ^ E` with an
   `n`-bit input `x` on which `C(x) ≠ f n x`
@@ -94,8 +95,9 @@ public section
 
 namespace Cslib.Algorithms.WordRAM.Refuter4n
 
-open Cslib Cslib.WordRAM Cslib.GenericRAM Cslib.Circuits Cslib.BitString
+open Cslib Cslib.WordRAM Cslib.Circuits Cslib.BitString
 open Cslib.Circuits.Boolean.AffineDisperser4n Cslib.Circuits.Boolean.AffineDisperserCore
+open Cslib.Circuits.Boolean.SemiCircuit
 open Turing.MultiTapeTM
 
 /-! ### Encoding `RefuterInstance` for Turing-machine refutation -/
@@ -286,19 +288,18 @@ private theorem computableInPolyTime_encodeInput :
       encRefuterInput (encList encNat) := by
   have hd : ComputableInPolyTime (fun a : RefuterInstance => a.dim) encRefuterInput encNat :=
     ComputableInPolyTime.unary_to_binary.comp computableInPolyTime_toProd.fst'
-  have hcirc := computableInPolyTime_arity_code
   have hn : ComputableInPolyTime (fun a : RefuterInstance => a.arity) encRefuterInput encNat :=
-    ComputableInPolyTime.unary_to_binary.comp hcirc.fst'
+    ComputableInPolyTime.unary_to_binary.comp computableInPolyTime_arity_code.fst'
   have hgates : ComputableInPolyTime (fun a : RefuterInstance => a.circuit.code.1)
-      encRefuterInput (encList (Circuit.encGate encFullB2Op)) := hcirc.snd'.fst'
+      encRefuterInput (encList (Circuit.encGate encFullB2Op)) :=
+    computableInPolyTime_arity_code.snd'.fst'
   have houts : ComputableInPolyTime (fun a : RefuterInstance => a.circuit.code.2)
-      encRefuterInput (encList encNat) := hcirc.snd'.snd'
+      encRefuterInput (encList encNat) := computableInPolyTime_arity_code.snd'.snd'
   have hsize : ComputableInPolyTime (fun a : RefuterInstance => a.circuit.size)
       encRefuterInput encNat := by
-    have hl : ComputableInPolyTime (fun a : RefuterInstance => a.circuit.code.1.length)
-        encRefuterInput encNat := by
-      polytime
-    simpa only [Circuit.length_code_fst] using hl
+    simpa only [Circuit.length_code_fst] using
+      (by polytime : ComputableInPolyTime (fun a : RefuterInstance => a.circuit.code.1.length)
+        encRefuterInput encNat)
   have hline := computableInPolyTime_lineTriples
   have hbody : ComputableInPolyTime
       (fun a : RefuterInstance =>
@@ -306,9 +307,9 @@ private theorem computableInPolyTime_encodeInput :
           (a.circuit.code.1.flatMap lineTriples ++ a.circuit.code.2) ++ [a.dim])
       encRefuterInput (encList encNat) := by
     polytime
-  refine hbody.of_enc_eq fun a => congrArg (encList encNat) ?_
-  simp only [encodeInput, encode, List.flatMap_map]
-  rfl
+  exact hbody.of_enc_eq fun a => congrArg (encList encNat) <| by
+    simp only [encodeInput, encode, List.flatMap_map]
+    rfl
 
 /-! ### Auxiliary domination bounds -/
 
@@ -316,26 +317,6 @@ private theorem runEnd_le_linear {n : ℕ} (C : Circuit (fullSignature 2 Bool) n
     runEnd C ≤ 24 * (n + C.size + 1) := by
   simp only [runEnd, layout, Layout.top, nameBound, eqnBound]
   omega
-
-private theorem polyBounded_measure_exists {u v : RefuterInstance → ℕ}
-    (hu : PolyBounded (fun a => (encRefuterInput a).length + 2 ^ a.dim) u)
-    (hv : PolyBounded (fun a => (encRefuterInput a).length + 2 ^ a.dim) v) :
-    ∃ K E, ∀ a, u a ≤ K * (((encRefuterInput a).length + 2 ^ a.dim) ^ E + 1) ∧
-      v a ≤ K * (((encRefuterInput a).length + 2 ^ a.dim) ^ E + 1) := by
-  obtain ⟨C, E, hCE⟩ := (hu.add hv).exists_le
-  refine ⟨C * 2 ^ E, E, fun a => ?_⟩
-  have hM1 : 1 ≤ (encRefuterInput a).length + 2 ^ a.dim :=
-    le_trans (Nat.one_le_pow _ _ Nat.zero_lt_two) (Nat.le_add_left _ _)
-  have hle : (encRefuterInput a).length + 2 ^ a.dim + 1 ≤
-      2 * ((encRefuterInput a).length + 2 ^ a.dim) := by omega
-  have htot : u a + v a ≤ C * 2 ^ E * (((encRefuterInput a).length + 2 ^ a.dim) ^ E + 1) := calc
-    u a + v a ≤ C * ((encRefuterInput a).length + 2 ^ a.dim + 1) ^ E := hCE a
-    _ ≤ C * (2 * ((encRefuterInput a).length + 2 ^ a.dim)) ^ E :=
-      Nat.mul_le_mul_left C (Nat.pow_le_pow_left hle E)
-    _ = C * 2 ^ E * ((encRefuterInput a).length + 2 ^ a.dim) ^ E := by rw [mul_pow, mul_assoc]
-    _ ≤ C * 2 ^ E * (((encRefuterInput a).length + 2 ^ a.dim) ^ E + 1) :=
-      Nat.mul_le_mul_left _ (Nat.le_succ _)
-  exact ⟨le_trans (Nat.le_add_right _ _) htot, le_trans (Nat.le_add_left _ _) htot⟩
 
 private theorem refuter_wordRAM_transport_inO {r : ℕ} {f : ∀ n, BooleanFunction n}
     (ev : FramedEvaluator f r) (hspace : PolynomiallyBounded ev.space)
@@ -345,102 +326,44 @@ private theorem refuter_wordRAM_transport_inO {r : ℕ} {f : ∀ n, BooleanFunct
       encRefuterInput encNat
       (fun a => ((encRefuterInput a).length + 2 ^ a.dim) ^ E₁)
       (fun a => ((encRefuterInput a).length + 2 ^ a.dim) ^ E₁) := by
-  let prog := (refuterCode ev).program (searchBank r SReg.result)
   let M : RefuterInstance → ℕ := fun a => (encRefuterInput a).length + 2 ^ a.dim
-  have hnb : ∀ a : RefuterInstance, nameBound a.circuit = a.arity + a.circuit.size := fun _ => rfl
-  have huPoly : PolyBounded (fun a => (encRefuterInput a).length)
+  obtain ⟨width, hwidth, hwidth_ge⟩ := WordRAM.exists_unary_majorant (by
+    growth_poly [dim_le_length_encRefuterInput, arity_le_length_encRefuterInput,
+      size_le_length_encRefuterInput, runEnd_le_linear] :
+    PolyBounded (fun a => (encRefuterInput a).length)
       (fun a : RefuterInstance =>
-        nameBound a.circuit + 7 + a.dim + (runEnd a.circuit + ev.space a.arity)) := by
-    growth_poly [hnb, dim_le_length_encRefuterInput, arity_le_length_encRefuterInput,
-      size_le_length_encRefuterInput, runEnd_le_linear]
-  obtain ⟨width, hwidth, hwidth_ge⟩ := WordRAM.exists_unary_majorant huPoly
-  have hperPoly : PolyBounded (fun a => (encRefuterInput a).length)
+        a.arity + a.circuit.size + 7 + a.dim + (runEnd a.circuit + ev.space a.arity)))
+  obtain ⟨K₀, e₀, hK₀⟩ := (by
+    growth_poly [arity_le_length_encRefuterInput, size_le_length_encRefuterInput] :
+    PolyBounded (fun a => (encRefuterInput a).length)
       (fun a : RefuterInstance =>
         43970 * (a.arity + a.circuit.size + 1) ^ 5 + 1 +
-          (ev.cost a.arity + 149 * (a.arity + a.circuit.size + 1) ^ 2)) := by
-    growth_poly [arity_le_length_encRefuterInput, size_le_length_encRefuterInput]
-  obtain ⟨K₀, e₀, hK₀⟩ := hperPoly.exists_le
-  let steps : RefuterInstance → ℕ :=
-    fun a => K₀ * ((encRefuterInput a).length + 1) ^ e₀ * 2 ^ a.dim
-  have hdPoly : ComputableInPolyTime (fun a : RefuterInstance => a.dim)
-      encRefuterInput encUnary := computableInPolyTime_toProd.fst'
+          (ev.cost a.arity + 149 * (a.arity + a.circuit.size + 1) ^ 2))).exists_le
+  let steps (a : RefuterInstance) : ℕ := K₀ * ((encRefuterInput a).length + 1) ^ e₀ * 2 ^ a.dim
+  have hdPoly := computableInPolyTime_toProd.fst'
   have hsteps : ComputableInPolyTime steps encRefuterInput encNat := by
-    unfold steps
-    polytime
+    polytime [steps]
   have hRefFits (a : RefuterInstance) : RefuterFits a.dim ev a.circuit (width a) := by
-    have hw := hwidth_ge a
-    have hnbA : nameBound a.circuit = a.arity + a.circuit.size := rfl
-    refine ⟨⟨by omega, by omega⟩, by omega, ?_⟩
-    exact Nat.lt_of_le_of_lt (by omega) Nat.lt_two_pow_self
-  have hFits (a : RefuterInstance) : InputFits (width a) (encodeInput a.dim a.circuit) :=
-    inputFits_encodeInput a.dim a.circuit (hRefFits a).1 (hRefFits a).2.1
-  have hExec (a : RefuterInstance) :
-      ∃ m ≤ steps a, Executes (width a) prog (WordRAM.State.init (encodeInput a.dim a.circuit))
-        (resultWord (refuteSearch a.circuit (f a.arity) a.dim)) m := by
-    obtain ⟨m, hm, hle⟩ := computesInTime_refuter ev a (width a) (hRefFits a) (hFits a)
-    have h2pos : 1 ≤ 2 ^ a.dim := Nat.one_le_pow _ _ Nat.zero_lt_two
+    have := hwidth_ge a
+    have : nameBound a.circuit = a.arity + a.circuit.size := rfl
+    exact ⟨⟨by omega, by omega⟩, by omega, Nat.lt_of_le_of_lt (by omega) Nat.lt_two_pow_self⟩
+  have htime (a : RefuterInstance) : refuterTime a.dim ev a.circuit + 1 ≤ steps a := by
     have hrt := refuterTime_le a.dim ev a.circuit
-    have h1 := Nat.le_mul_of_pos_right (43970 * (a.arity + a.circuit.size + 1) ^ 5 + 1) h2pos
+    have h1 := Nat.le_mul_of_pos_right (43970 * (a.arity + a.circuit.size + 1) ^ 5 + 1)
+      (Nat.one_le_pow a.dim 2 Nat.zero_lt_two)
     have h2 := Nat.mul_le_mul_right (2 ^ a.dim) (hK₀ a)
-    refine ⟨m, hle.trans ?_, hm⟩
     rw [Nat.mul_comm (2 ^ a.dim)] at hrt
     rw [Nat.add_mul] at h2
     dsimp only [steps]
     omega
-  let cSteps := GenericRAM.NativeCertificate.ofPolyTime hsteps
-  let cCfg := GenericRAM.NativeCertificate.ofPolyTime hwidth
-  let initS : RefuterInstance → FiniteState Basis.standard.genericModel (49 + r) :=
-    fun a => WordRAM.initState .standard (49 + r) (encodeInput a.dim a.circuit)
-  obtain ⟨cInit, hInit⟩ :=
-    WordRAM.exists_initState_certificate (B := .standard) (r := 49 + r)
-      computableInPolyTime_encodeInput
-  obtain ⟨hStepsT, hStepsS⟩ := GenericRAM.NativeCertificate.ofPolyTime_isPolynomial hsteps
-  obtain ⟨hCfgT, hCfgS⟩ := GenericRAM.NativeCertificate.ofPolyTime_isPolynomial hwidth
-  have hTrans := WordRAM.transport_inO Basis.standard.encoding Basis.standard.nativePrimitives prog
-    cSteps cCfg cInit (u := fun a => WordRAM.State.init (encodeInput a.dim a.circuit))
-    (fun a => WordRAM.denote_initState (encodeInput a.dim a.circuit)) hExec
-  obtain ⟨hRoundT, hRoundS⟩ := FiniteState.roundCertificate_isPolynomial Basis.standard.encoding
-    Basis.standard.nativePrimitives prog.toGeneric Basis.standard.nativePrimitives_isPolynomial
-  obtain ⟨Crt, Drt, hCrt⟩ := hRoundT.exists_le
-  obtain ⟨Crs, Drs, hCrs⟩ := hRoundS.exists_le
   have hLM : PolyBounded M (fun a => (encRefuterInput a).length) :=
     PolyBounded.self.mono fun _ => Nat.le_add_right _ _
   have h2M : PolyBounded M (fun a => 2 ^ a.dim) :=
     PolyBounded.self.mono fun _ => Nat.le_add_left _ _
-  have hwidthM : PolyBounded M width := hwidth.polyBounded.comp hLM
-  have hinitLenM : PolyBounded M (fun a =>
-      (FiniteState.encoding Basis.standard.encoding (initS a)).length) :=
-    (cInit.polyTime hInit).polyBounded_length.comp hLM
-  have hcfgLen : ∀ a : RefuterInstance,
-      (Basis.standard.encoding.config (width a)).length = width a := fun _ => by
-    simp [Basis.encoding]
-  let rIn : RefuterInstance → ℕ := fun a =>
-    (FiniteState.runInputEncoding Basis.standard.encoding (steps a, (width a, initS a))).length
-  let X : RefuterInstance → ℕ := fun a =>
-    2 * (Basis.standard.encoding.config (width a)).length +
-      WordRAM.stateBound (49 + r) (WordRAM.labelBound prog.toGeneric) (width a)
-        ((encodeInput a.dim a.circuit).length + 1 + steps a) + 2
-  have hTimePoly : PolyBounded M (fun a => cSteps.time a + (cCfg.time a + cInit.time a) +
-      (3 * rIn a +
-        (steps a + 1) * (Crt * (X a) ^ Drt + X a + ((encNat (steps a)).length + 1) ^ 2))) := by
-    simp only [rIn, X, WordRAM.stateBound, FiniteState.runInputEncoding, FiniteState.inputEncoding,
-      length_encProd, length_encodeInput, steps]
-    growth_poly [hcfgLen, size_le_length_encRefuterInput, length_encNat_le_self]
-  have hSpacePoly : PolyBounded M (fun a => cSteps.space a + (cCfg.space a + cInit.space a) +
-      (3 * rIn a + Crs * (X a) ^ Drs + X a + (encNat (steps a)).length)) := by
-    simp only [rIn, X, WordRAM.stateBound, FiniteState.runInputEncoding, FiniteState.inputEncoding,
-      length_encProd, length_encodeInput, steps]
-    growth_poly [hcfgLen, size_le_length_encRefuterInput, length_encNat_le_self]
-  obtain ⟨K, E₁, hKE⟩ := polyBounded_measure_exists hTimePoly hSpacePoly
-  have hOutLen (a : RefuterInstance) (j : ℕ) (hj : j ≤ steps a) :=
-    WordRAM.length_resultEncoding_run_initState_le (hFits a) prog.toGeneric hj
-  refine ⟨E₁, hTrans.mono K (fun a => ?_) (fun a => ?_)⟩
-  · exact (Nat.add_le_add_left (FiniteState.runTime_le Basis.standard.encoding
-      Basis.standard.nativePrimitives prog.toGeneric hCrt (steps a) (width a) (initS a)
-      (hOutLen a)) _).trans (hKE a).1
-  · exact (Nat.add_le_add_left (FiniteState.runSpace_le Basis.standard.encoding
-      Basis.standard.nativePrimitives prog.toGeneric hCrs (steps a) (width a) (initS a)
-      (hOutLen a)) _).trans (hKE a).2
+  exact (computesInTime_refuter ev).exists_computableInO_pow_of_width
+    Basis.standard.nativePrimitives_isPolynomial hwidth hRefFits
+    (fun a => inputFits_encodeInput a.dim a.circuit (hRefFits a).1 (hRefFits a).2.1)
+    computableInPolyTime_encodeInput hsteps htime hLM (by growth_poly [steps])
 
 /-! ### Headline Turing-machine refuter theorems -/
 
@@ -449,7 +372,8 @@ For any polynomial-time Boolean function family `f : ∀ n, BooleanFunction n`, 
 exponent `E` and a function `w : RefuterInstance → List Bool` computable by a single deterministic
 multi-tape Turing machine in time and space `O((|encRefuterInput a| + 2 ^ a.dim) ^ E)` on every
 input `a : RefuterInstance` such that whenever `f n` is a `d`-affine disperser and
-`C.size + 9 * d < 4 * n`, `w ⟨n, d, C⟩` has length `n` and disagrees with `f n` on `C`. -/
+`C.program.cost binaryB2Cost + 9 * d < 4 * n`, `w ⟨n, d, C⟩` has length `n` and disagrees with
+`f n` on `C`. -/
 theorem exists_turing_refuter_of_computableInPolyTime
     {f : ∀ n, BooleanFunction n}
     (hf : ComputableInPolyTime
@@ -459,20 +383,17 @@ theorem exists_turing_refuter_of_computableInPolyTime
         (fun a => ((encRefuterInput a).length + 2 ^ a.dim) ^ E)
         (fun a => ((encRefuterInput a).length + 2 ^ a.dim) ^ E) ∧
       ∀ {n d : ℕ}, IsAffineDisperser (f n) d → ∀ (C : Circuit (fullSignature 2 Bool) n 1),
-        C.size + 9 * d < 4 * n →
+        C.program.cost binaryB2Cost + 9 * d < 4 * n →
         (w ⟨n, d, C⟩).length = n ∧
           C.eval fullInterpretation (BitString.ofList n (w ⟨n, d, C⟩)) 0 ≠
             f n (BitString.ofList n (w ⟨n, d, C⟩)) := by
   obtain ⟨r, ev, hspace, hcost⟩ := exists_framedEvaluator_of_computableInPolyTime hf
   obtain ⟨E₁, hRefO⟩ := refuter_wordRAM_transport_inO ev hspace hcost
-  have hnPoly : ComputableInPolyTime (fun a : RefuterInstance => a.arity)
-      encRefuterInput encUnary := computableInPolyTime_arity_code.fst'
-  obtain ⟨Tn, Sn, hTn, hSn, hnO⟩ := hnPoly.exists_computableInO
+  obtain ⟨Tn, Sn, hTn, hSn, hnO⟩ := computableInPolyTime_arity_code.fst'.exists_computableInO
   have hPair := hnO.prod hRefO
-  have hDecPoly : ComputableInPolyTime (fun p : ℕ × ℕ => BitString.lowBits p.1 (p.2 >>> 1))
-      (encProd encUnary encNat) encBits := by
-    polytime
-  obtain ⟨Td, Sd, hTd, hSd, hDecO⟩ := hDecPoly.exists_computableInO
+  obtain ⟨Td, Sd, hTd, hSd, hDecO⟩ := (by polytime :
+    ComputableInPolyTime (fun p : ℕ × ℕ => BitString.lowBits p.1 (p.2 >>> 1))
+      (encProd encUnary encNat) encBits).exists_computableInO
   obtain ⟨cL, hcL⟩ := hPair.length_le
   let M : RefuterInstance → ℕ := fun a => (encRefuterInput a).length + 2 ^ a.dim
   have hLM : PolyBounded M (fun a => (encRefuterInput a).length) :=
@@ -481,20 +402,23 @@ theorem exists_turing_refuter_of_computableInPolyTime
       (encProd encUnary encNat
         (a.arity, resultWord (refuteSearch a.circuit (f a.arity) a.dim))).length) := by
     growth_poly [hcL]
-  have hCompT : PolyBounded M (fun a =>
-      (Tn a + M a ^ E₁) +
-        Td (a.arity, resultWord (refuteSearch a.circuit (f a.arity) a.dim))) := by
+  have hComp : PolyBounded M (fun a =>
+      ((Tn a + M a ^ E₁) +
+        Td (a.arity, resultWord (refuteSearch a.circuit (f a.arity) a.dim))) +
+      ((Sn a + M a ^ E₁) +
+        Sd (a.arity, resultWord (refuteSearch a.circuit (f a.arity) a.dim)))) := by
     growth_poly
-  have hCompS : PolyBounded M (fun a =>
-      (Sn a + M a ^ E₁) +
-        Sd (a.arity, resultWord (refuteSearch a.circuit (f a.arity) a.dim))) := by
-    growth_poly
-  obtain ⟨K, E, hKE⟩ := polyBounded_measure_exists hCompT hCompS
-  refine ⟨E, fun a =>
+  obtain ⟨K, hK⟩ := hComp.exists_le_self_pow
+  have hBound (a : RefuterInstance) :=
+    (hK a (le_trans (Nat.one_le_pow _ _ Nat.zero_lt_two) (Nat.le_add_left _ _))).trans
+      (Nat.mul_le_mul_left K (Nat.le_succ _))
+  refine ⟨K, fun a =>
       BitString.lowBits a.arity (resultWord (refuteSearch a.circuit (f a.arity) a.dim) >>> 1),
-    (hDecO.comp hPair).mono K (fun a => (hKE a).1) (fun a => (hKE a).2),
+    (hDecO.comp hPair).mono K (fun a => (Nat.le_add_right _ _).trans (hBound a))
+      (fun a => (Nat.le_add_left _ _).trans (hBound a)),
     fun {n d} hdisp C hC => ?_⟩
-  obtain ⟨x, hx, hne⟩ := refuter_result_of_disperser hdisp C hC
+  obtain ⟨x, hx, hne⟩ := refuter_result_of_flag C
+    ((testBit_zero_resultWord _).trans (refuteSearch_isSome_of_cost_lt C (f n) hdisp hC))
   dsimp only
   rw [hx, show 2 * pointWord x + 1 = resultWord (some x) from rfl, resultWord_shiftRight_one]
   change (BitString.lowBits n ((equivFin n x : Fin (2 ^ n)) : ℕ)).length = n ∧ _
@@ -527,7 +451,8 @@ theorem exists_poly_turing_refuter_of_computableInPolyTime
           f n (BitString.ofList n (w ⟨n, d, C⟩)) := by
   obtain ⟨E, w, ⟨c, hts, -⟩, hcorr⟩ := exists_turing_refuter_of_computableInPolyTime hf
   refine ⟨c * (2953 ^ E + 1), 2 * E, w, _, _, hts, fun {n d} hdisp C hC => ?_⟩
-  obtain ⟨hlen, hne⟩ := hcorr hdisp C hC
+  obtain ⟨hlen, hne⟩ := hcorr hdisp C
+    ((Nat.add_le_add_right (cost_binaryB2Cost_le_size C) _).trans_lt hC)
   have h2pos : 1 ≤ 2 ^ d := Nat.one_le_pow d 2 Nat.zero_lt_two
   have hN1 : 1 ≤ n + 2 ^ d := by omega
   have hsum : n + C.size + d + 1 ≤ 6 * (n + 2 ^ d) := by omega

@@ -37,7 +37,7 @@ every input length `n` from arbitrary dirty memory and registers:
 1. compute `S = n + 1 + (2 * k + 1) * (D * (n + 1) ^ deg + 1) + m + 3` in `deg + 11` instructions;
 2. compute the virtual window size `M = 2 ^ ⌈log₂ S⌉` (`S ≤ M < 2 * S`, polynomial in `n`) by
    doubling in `3 * M + 3` instructions;
-3. zero the caller window `[b, b + M)` in `5 * M + 5` instructions;
+3. zero the caller window `[b, b + M)` via `WordRAM.fillConst` in `5 * M + 5` instructions;
 4. write `n` at `b` and unpack the `n` bits of `pointWord x` into `[b + 1, b + n]` in `8 * n + 5`
    instructions;
 5. zero the `OfTuring.regs k` simulator registers in `OfTuring.regs k` instructions;
@@ -314,79 +314,22 @@ private theorem exec_pow2Loop {k w s : ℕ} (hfit : Fits w (2 ^ Nat.clog 2 s)) :
 private theorem exec_pow2Code {k w s : ℕ} (x : Data (OfTuring.regs k + 8))
     (hs : x.regs (eTmp1 k) = s) (hfit : Fits w (2 ^ Nat.clog 2 s)) :
     ∃ y, ExecWithin w (pow2Code k) x y (3 * 2 ^ Nat.clog 2 s + 3) ∧ y.mem = x.mem ∧
-      y.regs (eMod k) = 2 ^ Nat.clog 2 s ∧
-      ∀ r : Fin (OfTuring.regs k + 8), r ≠ eMod k → y.regs r = x.regs r := by
-  have h1 : Fits w 1 := by
-    have := Nat.one_le_pow (Nat.clog 2 s) 2 Nat.zero_lt_two
-    fits
+      y.regs (eMod k) = 2 ^ Nat.clog 2 s ∧ y.regs (eBase k) = x.regs (eBase k) ∧
+      y.regs (eLen k) = x.regs (eLen k) ∧ y.regs (eInp k) = x.regs (eInp k) := by
+  have h1 : Fits w 1 := hfit.of_le (Nat.one_le_pow _ _ Nat.zero_lt_two)
   apply WP.exists_execWithin
   wram_exec [pow2Code, h1]
   refine WP.name fun x₁ hx₁ => ?_
   obtain ⟨y, e₂, my, ym, yr⟩ := exec_pow2Loop hfit (Nat.clog 2 s) 0 x₁ (Nat.zero_add _)
     (by wram_simp [hx₁, hs]) (by wram_simp [hx₁, pow_zero])
   have hcl : Nat.clog 2 s < 2 ^ Nat.clog 2 s := Nat.lt_two_pow_self
-  refine WP.of_execWithin e₂ ⟨by omega, by wram_simp [my, hx₁], ym, fun r hr => ?_⟩
-  rw [yr r hr, hx₁]
-  wram_simp [hr]
-
-/-- Zero-fill `[eBase, eBase + eMod)`. -/
-private def zeroWinCode (k : ℕ) : Code .standard (OfTuring.regs k + 8) :=
-  .seq (.op (.const (eTmp1 k) 0)) <|
-  .seq (.op (.const (eTmp2 k) 0)) <|
-  .seq (.op (.const (eTmp3 k) 1)) <|
-  .loop (.lt (eTmp1 k) (eMod k))
-    (.seq (.op (.bin .add (eAddr k) (eBase k) (eTmp1 k))) <|
-     .seq (.op (.store (eAddr k) (eTmp2 k))) <|
-     .op (.bin .add (eTmp1 k) (eTmp1 k) (eTmp3 k)))
-
-private theorem exec_zeroWinCode {k w b M : ℕ} (x : Data (OfTuring.regs k + 8))
-    (hb : x.regs (eBase k) = b) (hM : x.regs (eMod k) = M) (h1 : Fits w 1)
-    (hfit : Fits w (b + M)) :
-    ∃ y, ExecWithin w (zeroWinCode k) x y (5 * M + 5) ∧
-      (∀ a < M, y.mem (b + a) = 0) ∧
-      Modifies (Block.mk b M).footprint x.mem y.mem ∧
-      y.regs (eBase k) = b ∧ y.regs (eMod k) = M ∧
-      y.regs (eLen k) = x.regs (eLen k) ∧ y.regs (eInp k) = x.regs (eInp k) := by
-  let P (i : ℕ) (z : Data (OfTuring.regs k + 8)) : Prop :=
-    z.regs (eBase k) = b ∧ z.regs (eMod k) = M ∧ z.regs (eTmp2 k) = 0 ∧ z.regs (eTmp3 k) = 1 ∧
-      z.regs (eLen k) = x.regs (eLen k) ∧ z.regs (eInp k) = x.regs (eInp k) ∧
-      (∀ a < i, z.mem (b + a) = 0) ∧ Modifies (Block.mk b M).footprint x.mem z.mem
-  have hbody (z : Data (OfTuring.regs k + 8)) (hz : P (z.regs (eTmp1 k)) z)
-      (hlt : z.regs (eTmp1 k) < M) :
-      ∃ z', ExecWithin w
-          (.seq (.op (.bin .add (eAddr k) (eBase k) (eTmp1 k))) <|
-           .seq (.op (.store (eAddr k) (eTmp2 k))) <|
-           .op (.bin .add (eTmp1 k) (eTmp1 k) (eTmp3 k))) z z' 3 ∧
-        P (z.regs (eTmp1 k) + 1) z' ∧ z'.regs (eTmp1 k) = z.regs (eTmp1 k) + 1 := by
-    obtain ⟨zb, zM, z2, z3, zl, zi, zzero, zmod⟩ := hz
-    set i := z.regs (eTmp1 k) with hi
-    wram_exec [zb, zM, z2, z3, ← hi]
-    refine ⟨⟨by wram_simp [zb, Data.set_regs_of_ne (eBase_ne_eAddr k)],
-      by wram_simp [zM, Data.set_regs_of_ne (eMod_ne_eAddr k)],
-      by wram_simp [z2], by wram_simp [z3], by wram_simp [zl], by wram_simp [zi],
-      fun a ha => ?_, ?_⟩, by wram_simp⟩
-    · rcases Nat.lt_succ_iff_lt_or_eq.1 ha with ha | rfl
-      · wram_simp
-        exact zzero a ha
-      · wram_simp
-    · refine Modifies.block_iff.2 fun a ha => ?_
-      dsimp only at ha
-      wram_simp
-      exact Modifies.block_iff.1 zmod a ha
-  apply WP.exists_execWithin
-  wram_exec [zeroWinCode, h1]
-  refine WP.name fun x₁ hx₁ => ?_
-  have hi0 : x₁.regs (eTmp1 k) = 0 := by
-    wram_simp [hx₁]
-  have hP₀ : P 0 x₁ :=
-    ⟨by wram_simp [hx₁, hb], by wram_simp [hx₁, hM], by wram_simp [hx₁], by wram_simp [hx₁],
-      by wram_simp [hx₁], by wram_simp [hx₁], fun _ h => absurd h (Nat.not_lt_zero _),
-      hx₁ ▸ Modifies.refl _ _⟩
-  obtain ⟨y, e₂, ⟨yb, yM, -, -, yl, yi, yzero, ymod⟩, -⟩ :=
-    ExecWithin.loop_count P (fun _ h => h.2.1) hbody (hi0.symm ▸ Nat.zero_le _) (hi0 ▸ hP₀)
-  refine WP.of_execWithin e₂ ⟨?_, yzero, ymod, yb, yM, yl, yi⟩
-  rw [hi0, Nat.sub_zero]
-  omega
+  have hpres (r : Fin (OfTuring.regs k + 8)) (hr : r ≠ eMod k) : y.regs r = x.regs r := by
+    rw [yr r hr, hx₁]
+    wram_simp [hr]
+  exact WP.of_execWithin e₂ ⟨by omega, by wram_simp [my, hx₁], ym,
+    hpres _ (by fin_index [eBase, eMod, winBank, MemoryWindow.Reg.base, MemoryWindow.Reg.modulus]),
+    hpres _ (by fin_index [eMod, winBank, MemoryWindow.Reg.modulus]),
+    hpres _ (by fin_index [eMod, winBank, MemoryWindow.Reg.modulus])⟩
 
 /-- Write `n` at `mem[b]` and unpack the `n` bits of `pointWord x` into `mem[b + 1 .. b + n]`. -/
 private def unpackCode (k : ℕ) : Code .standard (OfTuring.regs k + 8) :=
@@ -531,7 +474,8 @@ private def tmEvalCode {k m : ℕ} {Q : Type}
     (D deg : ℕ) : Code .standard (OfTuring.regs k + 8) :=
   .seq (spanCode k m D deg) <|
   .seq (pow2Code k) <|
-  .seq (zeroWinCode k) <|
+  .seq (.seq (.op (.const (eTmp2 k) 0)) (.op (.const (eTmp3 k) 1))) <|
+  .seq (fillConst (eBase k) (eMod k) (eTmp2 k) (eTmp3 k) (eTmp1 k) (eAddr k)) <|
   .seq (unpackCode k) <|
   .seq (zeroBankList k (List.finRange (OfTuring.regs k))) <|
   (MemoryWindow.compile
@@ -557,94 +501,94 @@ private theorem exec_tmEvalCode {k m : ℕ} {Q : Type} {f : ∀ n, BooleanFuncti
   have hMfit : Fits w M := by fits
   have hSfit : Fits w S := by fits
   have hw₀_le : w₀ ≤ w := ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).1 hMfit).le
-  have h1fit : Fits w 1 := fits_one (by omega)
-  -- Phases 1–5: span, window size `M = 2 ^ w₀`, zeroing, unpacking `x`, zeroing simulator bank.
+  -- Phases 1–5: span, window size `M = 2 ^ w₀`, zeroing via `fillConst`, unpacking, zeroing bank.
   obtain ⟨s₁, e₁, m₁, st₁, sb₁, sl₁, si₁⟩ := exec_spanCode hD s hlen hSfit
-  obtain ⟨s₂, e₂, m₂, sm₂, sr₂⟩ := exec_pow2Code s₁ st₁ hMfit
-  have sb₂ : s₂.regs (eBase k) = b :=
-    (sr₂ _ (by fin_index [eBase, eMod, winBank, MemoryWindow.Reg.base,
-      MemoryWindow.Reg.modulus])).trans sb₁
-  have sl₂ : s₂.regs (eLen k) = n :=
-    (sr₂ _ (by fin_index [eMod, winBank, MemoryWindow.Reg.modulus])).trans sl₁
-  have si₂ : s₂.regs (eInp k) = pointWord x :=
-    (sr₂ _ (by fin_index [eMod, winBank, MemoryWindow.Reg.modulus])).trans (si₁.trans hinp)
-  obtain ⟨s₃, e₃, hzero₃, hmod₃, sb₃, sm₃, sl₃, si₃⟩ := exec_zeroWinCode s₂ sb₂ sm₂ h1fit hfit
-  have hnS : n + 1 ≤ S := by
-    change n + 1 ≤ n + 1 + (2 * k + 1) * (D * (n + 1) ^ deg + 1) + m + 3
-    omega
-  have hnM : n + 1 ≤ M := hnS.trans hSM
+  obtain ⟨s₂, e₂, m₂, sm₂, sb₂, sl₂, si₂⟩ := exec_pow2Code s₁ st₁ hMfit
+  let s₂' := (s₂.set (eTmp2 k) 0).set (eTmp3 k) 1
+  have sb₂' : s₂'.regs (eBase k) = b := by wram_simp [s₂', sb₂, sb₁, b]
+  have sm₂' : s₂'.regs (eMod k) = M :=
+    (by wram_simp [s₂'] : s₂'.regs (eMod k) = s₂.regs (eMod k)).trans sm₂
+  have sl₂' : s₂'.regs (eLen k) = n := by wram_simp [s₂', sl₂, sl₁]
+  have si₂' : s₂'.regs (eInp k) = pointWord x := by wram_simp [s₂', si₂, si₁, hinp]
+  have ha_ne (r : Fin (OfTuring.regs k + 8)) (hr : OfTuring.regs k + 3 ≤ r.val) : eAddr k ≠ r := by
+    fin_index [eAddr, winBank, MemoryWindow.Reg.address]
+  obtain ⟨s₃, e₃, hr₃, -, hm₃⟩ := fillConst_exec (base := eBase k) (len := eMod k) (val := eTmp2 k)
+    (one := eTmp3 k) (idx := eTmp1 k) (addr := eAddr k) (x := s₂')
+    (by fin_index [eBase, winBank, MemoryWindow.Reg.base])
+    (by fin_index [eMod, winBank, MemoryWindow.Reg.modulus]) (by fin_index) (by fin_index)
+    (eBase_ne_eAddr k).symm (eMod_ne_eAddr k).symm (ha_ne _ (by fin_index)) (ha_ne _ (by fin_index))
+    (ha_ne _ (by fin_index)) (by wram_simp [s₂']) (sb₂' ▸ sm₂' ▸ hfit) (sm₂' ▸ hMfit)
+  have hm₃' : s₃.mem = fill s₂.mem b M 0 := by wram_simp [hm₃, sb₂', sm₂', s₂']
+  have hnM : n + 1 ≤ M :=
+    (Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans hSM))
   obtain ⟨s₄, e₄, hmem₄, hmod₄, sb₄, sm₄, sl₄, si₄⟩ :=
-    exec_unpackCode x s₃ sb₃ sm₃ (sl₃.trans sl₂) (si₃.trans si₂) hw hnM hfit hzero₃
+    exec_unpackCode x s₃
+      ((hr₃ _ (by fin_index [eBase, winBank, MemoryWindow.Reg.base]) (eBase_ne_eAddr k)).trans sb₂')
+      ((hr₃ _ (by fin_index [eMod, winBank, MemoryWindow.Reg.modulus])
+        (eMod_ne_eAddr k)).trans sm₂')
+      ((hr₃ _ (by fin_index) (ha_ne _ (by fin_index)).symm).trans sl₂')
+      ((hr₃ _ (by fin_index) (ha_ne _ (by fin_index)).symm).trans si₂')
+      hw hnM hfit fun a ha =>
+        hm₃'.symm ▸ fill_of_owns ⟨Nat.le_add_right _ _, Nat.add_lt_add_left ha _⟩
   obtain ⟨s₅, e₅, m₅, hregs₅, hhi₅⟩ := exec_zeroBankList (List.finRange (OfTuring.regs k)) s₄
-  have sb₅ : s₅.regs (eBase k) = b :=
-    (hhi₅ _ (by fin_index [eBase, winBank, MemoryWindow.Reg.base])).trans sb₄
-  have sm₅ : s₅.regs (eMod k) = 2 ^ w₀ :=
-    (hhi₅ _ (by fin_index [eMod, winBank, MemoryWindow.Reg.modulus])).trans sm₄
-  have sl₅ : s₅.regs (eLen k) = n := (hhi₅ _ (by fin_index)).trans sl₄
-  have si₅ : s₅.regs (eInp k) = pointWord x := (hhi₅ _ (by fin_index)).trans si₄
   -- Phase 6: simulate `tm` in `MemoryWindow`.
   obtain ⟨hhalt, hout⟩ := htm n x
-  have hsimBound : OfTuring.simBound k m (List.ofFn x).length (D * (n + 1) ^ deg) < 2 ^ w₀ := by
-    rw [List.length_ofFn]
-    exact (simBound_lt_evalSpan le_rfl).trans_le hSM
   have houtLen :
       (tm.runFrom (tm.initCfg (List.ofFn x)) (D * (n + 1) ^ deg)).output.length < w₀ := by
-    simp only [hout, List.length_singleton]
-    omega
-  obtain ⟨ySim, eSim, hyVal⟩ := OfTuring.exec_simCode (fun _ _ _ => rfl) e hhalt hsimBound houtLen
+    simpa only [hout, List.length_singleton] using lt_of_lt_of_le (by decide : 1 < 3) hw₀3
+  obtain ⟨ySim, eSim, hyVal⟩ := OfTuring.exec_simCode (fun _ _ _ => rfl) e hhalt (w := w₀)
+    (by
+      rw [List.length_ofFn]
+      exact (simBound_lt_evalSpan le_rfl).trans_le hSM) houtLen
   obtain ⟨steps, hsteps, eSimExact⟩ := (eSim.mono (Nat.sub_le _ _)).mapOp Basis.additiveHomStandard
-  have hInpFits : InputFits w₀ ((List.ofFn x).map Bool.toNat) := by
-    refine ⟨?_, fun v hv => ?_⟩
-    · change ((List.ofFn x).map Bool.toNat).length < 2 ^ w₀
-      rw [List.length_map, List.length_ofFn]
-      exact lt_of_lt_of_le (by omega) hnM
-    · obtain ⟨bit, -, rfl⟩ := List.mem_map.1 hv
-      have hbit := Bool.toNat_le bit
-      have h8 : 2 ^ 3 ≤ 2 ^ w₀ := Nat.pow_le_pow_right Nat.zero_lt_two hw₀3
-      change bit.toNat < 2 ^ w₀
-      omega
   have hInitBounded :
       (Data.init ((List.ofFn x).map Bool.toNat) : Data (OfTuring.regs k)).Bounded w₀ :=
-    Data.Bounded.init hInpFits
+    Data.Bounded.init ⟨by
+        change ((List.ofFn x).map Bool.toNat).length < M
+        simpa only [List.length_map, List.length_ofFn] using
+          lt_of_lt_of_le (Nat.lt_succ_self n) hnM,
+      fun v hv => by
+        obtain ⟨bit, -, rfl⟩ := List.mem_map.1 hv
+        exact lt_of_le_of_lt (Bool.toNat_le bit)
+          (lt_of_lt_of_le (by decide : 1 < 2 ^ 3) (Nat.pow_le_pow_right Nat.zero_lt_two hw₀3))⟩
   let s₅Win : Data (OfTuring.regs k + 3) := s₅.comap (winBank k)
   let v₅ : Data (OfTuring.regs k) := MemoryWindow.view w₀ b s₅Win
   have hv₅_regs :
-      v₅.regs = (Data.init ((List.ofFn x).map Bool.toNat) : Data (OfTuring.regs k)).regs := by
-    funext i
-    change s₅.regs (winBank k (i.castAdd 3)) = 0
-    simpa using hregs₅ i
-  have hv₅_mem : ∀ a < 2 ^ w₀,
+      v₅.regs = (Data.init ((List.ofFn x).map Bool.toNat) : Data (OfTuring.regs k)).regs :=
+    funext fun i => by simpa [v₅, s₅Win, MemoryWindow.view] using hregs₅ i
+  have hv₅_mem (a : ℕ) (ha : a < 2 ^ w₀) :
       v₅.mem a = (Data.init ((List.ofFn x).map Bool.toNat) : Data (OfTuring.regs k)).mem a := by
-    intro a ha
     change s₅.mem (b + a) % 2 ^ w₀ = _
     rw [m₅, hmem₄ a ha]
     exact Nat.mod_eq_of_lt (hInitBounded.2 a)
   obtain ⟨v₆, eReplay, hv₆_regs, -⟩ :=
     (ExecBoundedExact.of_exec_bounded hInitBounded eSimExact).replay hv₅_regs hv₅_mem
-  have hv₅_bounded : v₅.Bounded w₀ := MemoryWindow.view_bounded w₀ b s₅Win fun i => by
-    change Fits w₀ (v₅.regs i)
-    rw [congrFun hv₅_regs i]
-    exact fits_zero w₀
+  have hv₅_bounded : v₅.Bounded w₀ :=
+    MemoryWindow.view_bounded w₀ b s₅Win fun i => (congrFun hv₅_regs i).symm ▸ fits_zero w₀
   obtain ⟨yWin, eWin, hMatch₆, hMemWin⟩ := MemoryWindow.execWithin
     ⟨steps, hsteps, eReplay.toExec⟩
     (fun h => Code.not_readsWidth_additive _ (Code.readsWidth_of_mapOp Basis.additiveHomStandard h))
-    hv₅_bounded ⟨rfl, sb₅, sm₅⟩ hw₀_le hfit
+    hv₅_bounded ⟨rfl, (hhi₅ _ (by fin_index [eBase, winBank, MemoryWindow.Reg.base])).trans sb₄,
+      (hhi₅ _ (by fin_index [eMod, winBank, MemoryWindow.Reg.modulus])).trans sm₄⟩ hw₀_le hfit
   obtain ⟨s₆, e₆, ⟨hMatch₆', hMemWin'⟩, hFrame₆⟩ :=
     ExecWithin.rename_post (Fin.castAdd_injective (OfTuring.regs k + 3) 5)
       (Q := fun z => MemoryWindow.Matches w₀ b v₆ z ∧
         ∀ a, a < b ∨ b + 2 ^ w₀ ≤ a → z.mem a = s₅Win.mem a)
       ⟨yWin, eWin, hMatch₆, hMemWin⟩
-  refine ⟨s₆, (e₁.seq (e₂.seq (e₃.seq (e₄.seq (e₅.seq e₆))))).mono ?_,
+  refine ⟨s₆, (e₁.seq (e₂.seq (ExecWithin.seq
+      ⟨2, le_rfl, (Exec.const (fits_zero w)).seq (Exec.const (fits_one (by omega)))⟩
+      (ExecWithin.seq ⟨_, le_rfl, e₃⟩ (e₄.seq (e₅.seq e₆)))))).mono ?_,
     ⟨?_, ?_, ?_, hMatch₆'.base_eq, ?_⟩⟩
-  · simp only [evalCost, List.length_finRange, evalWindow]
+  · simp only [sm₂', M, evalCost, List.length_finRange, evalWindow]
     omega
-  · have hr : s₆.regs (eOut k) = v₆.regs OfTuring.rVal := hMatch₆'.regs OfTuring.rVal
-    rw [hr, hv₆_regs, hyVal, hout, lsbValue_singleton]
-  · exact (hFrame₆ (eLen k) fun j => by fin_index [winBank]).trans (sl₅.trans hlen.symm)
-  · exact (hFrame₆ (eInp k) fun j => by fin_index [winBank]).trans (si₅.trans hinp.symm)
-  · refine Modifies.block_iff.2 fun a ha => ?_
-    have h6 : s₆.mem a = s₅.mem a := hMemWin' a ha
-    rw [h6, m₅, Modifies.block_iff.1 hmod₄ a ha, Modifies.block_iff.1 hmod₃ a ha, m₂, m₁]
+  · exact (hMatch₆'.regs OfTuring.rVal).trans (by rw [hv₆_regs, hyVal, hout, lsbValue_singleton])
+  · exact (hFrame₆ (eLen k) fun j => by fin_index [winBank]).trans
+      ((hhi₅ _ (by fin_index)).trans (sl₄.trans hlen.symm))
+  · exact (hFrame₆ (eInp k) fun j => by fin_index [winBank]).trans
+      ((hhi₅ _ (by fin_index)).trans (si₄.trans hinp.symm))
+  · refine Modifies.block_iff.2 fun a ha => (hMemWin' a ha).trans ?_
+    rw [show s₅Win.mem a = s₄.mem a from congrFun m₅ a, Modifies.block_iff.1 hmod₄ a ha, hm₃',
+      fill_of_not_owns fun h => ha.elim (not_lt.2 h.1) (not_le.2 h.2), m₂, m₁]
 
 /-- **Uniform framed Word-RAM evaluator from a polynomial-time multi-tape Turing machine.** -/
 private noncomputable def tmFramedEvaluator {k m : ℕ} {Q : Type} {f : ∀ n, BooleanFunction n}
@@ -692,9 +636,7 @@ theorem exists_framedEvaluator_of_computableInPolyTime {f : ∀ n, BooleanFuncti
     have hf_eq : ∀ {m : ℕ} (_ : m = n) (l : List Bool) (_ : l = List.ofFn x),
         f m (BitString.ofList m l) = f n x := by
       rintro _ rfl _ rfl
-      congr 1
-      funext i
-      simp [BitString.ofList]
+      rw [BitString.ofList_ofFn]
     refine ⟨hhalt, ?_⟩
     exact hout.trans (by
       rw [MultiTapeTM.encBool_apply]
