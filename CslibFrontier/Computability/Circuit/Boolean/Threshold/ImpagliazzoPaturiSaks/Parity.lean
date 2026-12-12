@@ -223,4 +223,28 @@ theorem le_of_computes_parity_explicit {d K : ℕ} (c : Circuit signature n 1)
     exact parity_wire_bound_general (toLeveled c.program d) j d hd1 hlev K hK
       ((wires_toLeveled_le c.program d).trans hw) hval
 
+
+/-! ### Examples -/
+
+/-- In depth three, the exponent `ν₃ - 1 = 6` of `le_of_computes_parity_explicit` beats the
+exponent `3² - 1 = 8` of `sq_le_of_computes_parity`: if `n > 5184 · (5K)^6`, a depth-three
+circuit computing parity on `n` bits needs more than `n K` wires. -/
+private example {K : ℕ} (c : Circuit signature n 1)
+    (hc : c.Computes interpretation (single (parity n))) (hd : c.depth ≤ 3) (hK : 1 ≤ K)
+    (hn : 5184 * (5 * K) ^ 6 < n) : n * K < c.wireCount := by
+  by_contra hw
+  have h := le_of_computes_parity_explicit c hc hd hK (Nat.le_of_not_lt hw)
+  norm_num [layerConst, depthExponent] at h
+  omega
+
+/-- In depth two, `sq_le_of_computes_parity` gives `n ≤ 6K²`: a depth-two circuit computing parity
+on `n > 6K²` bits needs more than `n K` wires. -/
+private example {K : ℕ} (c : Circuit signature n 1)
+    (hc : c.Computes interpretation (single (parity n))) (hd : c.depth ≤ 2) (hK : 1 ≤ K)
+    (hn : 6 * K ^ 2 < n) : n * K < c.wireCount := by
+  by_contra hw
+  have h := sq_le_of_computes_parity c hc hd hK (Nat.le_of_not_lt hw)
+  norm_num at h
+  nlinarith
+
 end Cslib.Circuits.Boolean.WeightedThreshold

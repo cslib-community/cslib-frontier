@@ -188,7 +188,7 @@ def layerExp : ℕ → ℕ × ℕ
   | i + 1 => ((layerExp i).1 + (layerExp i).2 + 1, 2 * (layerExp i).1 + (layerExp i).2)
 
 /-- The constants `(c, c')` with `k ≤ c K^a` and `X ≤ c' K^b` along `layerSeq`. -/
-def layerConst : ℕ → ℕ × ℕ
+@[expose] def layerConst : ℕ → ℕ × ℕ
   | 0 => (1, 1)
   | i + 1 =>
     (6 * (layerConst i).1 * (layerConst i).2,
@@ -204,7 +204,7 @@ theorem one_le_layerConst : ∀ i, 1 ≤ (layerConst i).1 ∧ 1 ≤ (layerConst 
 
 /-- The exponents `ν₀ = ν₁ = 1` and `ν (i + 2) = 2 ν (i + 1) + ν i`, so `ν` runs through
 `1, 1, 3, 7, 17, 41, …` and grows like `(1 + √2)^d`. -/
-def depthExponent : ℕ → ℕ
+@[expose] def depthExponent : ℕ → ℕ
   | 0 => 1
   | 1 => 1
   | i + 2 => 2 * depthExponent (i + 1) + depthExponent i
