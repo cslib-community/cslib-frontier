@@ -108,7 +108,7 @@ variable [Finite I]
 
 /-- Evaluate a chain of `t` transitions against `B` starting from an arbitrary initial state,
 leaving all step inputs open. -/
-@[expose] public noncomputable def chainValue {R S I V E W F : Type*} [CommSemiring R]
+@[expose] public def chainValue {R S I V E W F : Type*} [CommSemiring R]
     [Fintype S] [DecidableEq S] [Fintype V] [Fintype E] [DecidableEq E]
     [Fintype W] [Fintype F] [DecidableEq F] [Finite I]
     (A : OpenBitNetwork R (S ⊕ S ⊕ I) V E) (B : OpenBitNetwork R S W F) :

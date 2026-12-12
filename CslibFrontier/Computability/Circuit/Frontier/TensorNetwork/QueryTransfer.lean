@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.StateTransfer
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.StateTransfer
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -245,7 +246,7 @@ private example :
       g dummy (addr x) rfl (by simp [g, addr]) router B.contraction (B.contraction z * f x)
       fun p ⟨i, hi⟩ => by
         have hok : ok x p = true := by
-          fin_cases i <;> cases hx : x () <;> simp [truth, hx] at hi <;> simp [ok, hx, hi]
+          fin_cases i <;> cases hx : x () <;> simp_all [truth, ok]
         simp only [router, hok, ite_true, hBval]
         rw [← (Equiv.funUnique Unit Bool).symm.sum_comp, Fintype.sum_bool]
         cases hz : z () <;> simp [g, hz]
