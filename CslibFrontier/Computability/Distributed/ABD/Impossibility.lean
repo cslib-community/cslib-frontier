@@ -102,7 +102,9 @@ private lemma mTr_drain_preserves {F : Finset P} {s₀ s₁ : State P S M V}
     have hrest : ∀ b ∈ xl', IsDrainAction F b := fun b hb => hdrain b (List.mem_cons_of_mem a hb)
     cases a with
     | invoke _ _ => exact False.elim ha
-    | stutter => obtain rfl := htr; exact ih hrest hresp₀
+    | stutter =>
+      obtain rfl := htr
+      exact ih hrest hresp₀
     | deliver m =>
       obtain ⟨_, rfl⟩ := htr
       have hmdest : m.dest ∉ F := ha
@@ -176,7 +178,9 @@ private lemma simAfterRead_mTr {A B : Finset P} (hcover : ∀ p : P, p ∈ A ∨
     have hrest : ∀ x ∈ xl', IsDrainAction A x := fun x hx => hdrain x (List.mem_cons_of_mem a hx)
     cases a with
     | invoke _ _ => exact False.elim ha
-    | stutter => obtain rfl := htr; exact ih hrest hsim
+    | stutter =>
+      obtain rfl := htr
+      exact ih hrest hsim
     | deliver e =>
       obtain ⟨he_mem, rfl⟩ := htr
       have hedB : e.dest ∈ B := (hcover e.dest).resolve_left ha
@@ -318,7 +322,8 @@ theorem not_implementsAtomicRegister_of_partition {t : ℕ}
     | doneRead _ _ => simp [OpRecord.isEligible, hk0, hst0] at helig0
     | doneWrite stp₁ =>
       refine ⟨stp₁, hresp₁ 0 hk₁_lt stp₁ (by simp [hst0, OpStatus.respStep?]), ?_⟩
-      rw [hs₁_eq]; congr 1
+      rw [hs₁_eq]
+      congr 1
       simp only [hs₁_eq, List.getElem_cons_zero] at hc0 hk0 hinv0 hst0
       ext <;> assumption
   obtain ⟨stp₁, hstp₁_lt, hs₁_hist⟩ := hs₁_rec
@@ -332,7 +337,7 @@ theorem not_implementsAtomicRegister_of_partition {t : ℕ}
     π.exists_completed_drain_of_invoke hImpl A hA hb₀_notA .read
   -- Run 3: from `s₁`, invoke `read` at `b₀` and replay Run 2's `B`-only prefix.
   have htr₃_0 : π.lts.Tr s₁ (.invoke b₀ .read) (π.doInvoke b₀ .read s₁) :=
-    ⟨by rw [hs₁_procB b₀ hb₀]; rfl, rfl⟩
+    ⟨congrArg ProcState.pending (hs₁_procB b₀ hb₀), rfl⟩
   have hsim₀ := π.simAfterRead_init hb₀ hs₁_procB hs₁_msgB
   obtain ⟨yl, u₂, hyl, hsim₂⟩ := π.simAfterRead_mTr hcover hm₂ hdrain₂ hsim₀
   rcases hsim₂.2.2.2 with ⟨_, _, hs₂_pend, _⟩ | ⟨r, stp_s, stp_u, _, _, hs₂_done, hu₂_done⟩
@@ -343,7 +348,7 @@ theorem not_implementsAtomicRegister_of_partition {t : ℕ}
       hreach_s₁.trans ⟨.invoke b₀ .read :: yl, LTS.MTr.stepL htr₃_0 hyl⟩
     have hu₂_hist : u₂.history =
         [⟨a₀, .write v₁, 0, .doneWrite stp₁⟩, ⟨b₀, .read, s₁.step, .doneRead stp_u v₀⟩] := by
-      rw [hu₂_done, hs₁_hist]; rfl
+      simp [hu₂_done, hs₁_hist]
     exact not_linearizable_write_then_stale_read hne hstp₁_lt
       (hu₂_hist ▸ hImpl.linearizable u₂ hreach_u₂)
 
@@ -422,11 +427,19 @@ private lemma unmap_tr.{w} {P S M V : Type*} [DecidableEq P] [DecidableEq M]
   | invoke caller kind =>
     obtain ⟨hpend, rfl⟩ := htr
     refine ⟨hpend, ?_⟩
-    ext1 <;> [rfl; (funext p; exact unmap_proc_update u.proc caller _ _ p); rfl; rfl]
+    ext1
+    · rfl
+    · exact funext (unmap_proc_update u.proc caller _ _)
+    · rfl
+    · rfl
   | deliver e =>
     obtain ⟨hmem, rfl⟩ := htr
     refine ⟨hmem, ?_⟩
-    ext1 <;> [rfl; (funext p; exact unmap_proc_update u.proc e.dest _ _ p); rfl; rfl]
+    ext1
+    · rfl
+    · exact funext (unmap_proc_update u.proc e.dest _ _)
+    · rfl
+    · rfl
 
 private lemma unmap_mTr.{w} {P S M V : Type*} [DecidableEq P] [DecidableEq M]
     {π : Protocol P S M V} {u u' : State P (ULift.{w} S) M V} {xl : List (Action P M V)}

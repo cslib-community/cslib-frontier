@@ -658,7 +658,8 @@ theorem bss_causal_delivery {F : Set P} {xl : List (BSSAction P V)} {s : BSSStat
     simpa only [bssStateAt, ← bssRun_append, List.take_append_drop] using
       bssRun_delivered_prefix (bssStateAt xl k) (xl.drop k) q
   rw [← hl_eq, List.idxOf_append_of_mem hb₁_k, List.idxOf_append_of_notMem hnot_del₂_k]
-  exact ⟨List.mem_append_left _ hb₁_k, by have := List.idxOf_lt_length_of_mem hb₁_k; omega⟩
+  exact ⟨List.mem_append_left _ hb₁_k,
+    Nat.lt_of_lt_of_le (List.idxOf_lt_length_of_mem hb₁_k) (Nat.le_add_right _ _)⟩
 
 end Invariants
 

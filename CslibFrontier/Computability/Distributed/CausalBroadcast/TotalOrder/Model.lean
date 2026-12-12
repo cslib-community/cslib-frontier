@@ -40,9 +40,8 @@ fixed sequencer (`TotalOrder.Sequencer`) and the `Cslib.FLP` consensus reduction
 
 ## Main results
 
-* `Cslib.Distributed.CausalBroadcast.TotalOrderBroadcastAlg.tr_delivered_prefix`,
-  `Cslib.Distributed.CausalBroadcast.TotalOrderBroadcastAlg.mTr_delivered_prefix`: delivery logs
-  grow monotonically by appending along transitions and finite executions.
+* `Cslib.Distributed.CausalBroadcast.TotalOrderBroadcastAlg.mTr_delivered_prefix`: delivery logs
+  grow monotonically by appending along finite executions.
 
 ## References
 
@@ -278,7 +277,7 @@ def SolvesTotalOrderBroadcast [Fintype P] [DecidableEq P] [DecidableEq M] [Decid
   π.SolvesReliableBroadcast f ∧ π.TotalOrder f
 
 /-- Single transitions only append to each process's `delivered` log. -/
-theorem tr_delivered_prefix [DecidableEq P] [DecidableEq M] [DecidableEq V]
+private theorem tr_delivered_prefix [DecidableEq P] [DecidableEq M] [DecidableEq V]
     (π : TotalOrderBroadcastAlg P M S V) {s s' : BcastState P M S V} {act : BcastAction P M V}
     (htr : π.lts.Tr s act s') (p : P) :
     (s.proc p).delivered <+: (s'.proc p).delivered := by

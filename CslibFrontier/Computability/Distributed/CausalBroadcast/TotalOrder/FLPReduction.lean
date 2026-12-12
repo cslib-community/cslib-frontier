@@ -151,7 +151,7 @@ private theorem msgSim_faulty_iff {St₁ St₂ E₁ E₂ : Type*}
     rw [hmsgs k, Multiset.mem_map] at hm
     obtain ⟨e, he, rfl⟩ := hm
     exact ⟨k, ⟨e, he, (hf_dest e).symm.trans hdest⟩, fun j hkj e' hxj =>
-      (hf_dest e') ▸ hstop j hkj (f e') (by rw [hxs j, hxj]; rfl)⟩
+      (hf_dest e') ▸ hstop j hkj (f e') ((hxs j).trans (congrArg (Option.map f) hxj))⟩
 
 /-- Process fairness is invariant across runs whose pending message multisets and action streams
 are related by an injective destination-preserving event map `f`. -/
@@ -170,7 +170,7 @@ private theorem msgSim_fair_iff {St₁ St₂ E₁ E₂ : Type*}
     rw [hmsgs k, Multiset.mem_map] at hm
     obtain ⟨e, he, rfl⟩ := hm
     obtain ⟨j, hkj, hxj⟩ := hf e ((hf_dest e).symm.trans hdest) k he
-    exact ⟨j, hkj, by rw [hxs j, hxj]; rfl⟩
+    exact ⟨j, hkj, (hxs j).trans (congrArg (Option.map f) hxj)⟩
   · intro hf e hdest k he
     obtain ⟨j, hkj, hxj⟩ :=
       hf (f e) ((hf_dest e).trans hdest) k (hmsgs k ▸ Multiset.mem_map_of_mem f he)

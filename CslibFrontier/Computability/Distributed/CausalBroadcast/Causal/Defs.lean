@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Cslib.Foundations.Semantics.LTS.OmegaExecution
+public import Cslib.Foundations.Semantics.LTS.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 
 /-!
@@ -412,7 +412,7 @@ theorem bssRun_vt_le (s : BSSState P V) (xl : List (BSSAction P V)) (q : P) :
   | cons act xl ih => exact le_trans (bssStep_vt_le s act q) (ih (bssStep s act))
 
 /-- One step of `bssStep` only extends each process's `delivered` log by appending. -/
-theorem bssStep_delivered_prefix (s : BSSState P V) (act : BSSAction P V) (q : P) :
+private theorem bssStep_delivered_prefix (s : BSSState P V) (act : BSSAction P V) (q : P) :
     (s.proc q).delivered <+: ((bssStep s act).proc q).delivered := by
   cases act with
   | broadcast p _ | crashBroadcast p _ _ | deliver p _ =>

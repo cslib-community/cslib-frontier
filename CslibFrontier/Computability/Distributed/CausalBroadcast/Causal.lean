@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.CausalBroadcast.Causal.Safety
+public import Cslib.Foundations.Semantics.LTS.OmegaExecution
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -63,8 +64,8 @@ open Cslib Cslib.ωSequence
 private theorem vtWeight_strictMono {P : Type*} [Fintype P] {u v : P → ℕ} (h : u < v) :
     vtWeight u < vtWeight v := by
   rw [Pi.lt_def] at h
-  exact Finset.sum_lt_sum (fun r _ => h.1 r)
-    (let ⟨r, hr⟩ := h.2; ⟨r, Finset.mem_univ r, hr⟩)
+  obtain ⟨r, hr⟩ := h.2
+  exact Finset.sum_lt_sum (fun p _ => h.1 p) ⟨r, Finset.mem_univ r, hr⟩
 
 section Liveness
 
@@ -240,7 +241,7 @@ theorem bss_live_of_packetSentTo {F : Set P} {ss : ωSequence (BSSState P V)}
   obtain ⟨hb_ts, hb_del⟩ := emittedPacket_spec hem_b
   obtain ⟨_, hstep₀⟩ := he k₀
   rcases hdest_b with hself | hinFlight
-  · exact ⟨k₀ + 1, by rw [hstep₀, ← hself]; exact hb_del⟩
+  · exact ⟨k₀ + 1, by simpa [hstep₀, ← hself] using hb_del⟩
   obtain ⟨k₁, hk₁_ge, hrecv⟩ := hfair.fair_recv ⟨q, b⟩ hq (k₀ + 1) hinFlight
   have hb_pend : b ∈ ((ss (k₁ + 1)).proc q).pending := by
     simp [(he k₁).2, hrecv, bssStep, bssExecRecv]
