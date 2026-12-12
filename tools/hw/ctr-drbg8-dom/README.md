@@ -141,14 +141,14 @@ Recorded results (sv2v 0.0.13.1, Yosys 0.62, nextpnr-ice40 0.11.1, icestorm 2025
 
 | | |
 |---|---|
-| cells | 1,931 SB_LUT4, 2,848 flip-flops, 17 SB_CARRY, no block RAM |
-| HX8K utilisation | 3,866 / 7,680 logic cells (50 %), 50 / 206 I/O, 0 / 32 RAM |
-| Fmax (nextpnr) | 60.1 MHz; icetime 16.96 ns (59.0 MHz) |
+| cells | 2,062 SB_LUT4, 2,976 flip-flops, 17 SB_CARRY, no block RAM |
+| HX8K utilisation | 3,997 / 7,680 logic cells (52 %), 50 / 206 I/O, 0 / 32 RAM |
+| Fmax (nextpnr) | 63.6 MHz; icetime 16.27 ns (61.5 MHz) |
 | share check | passes |
 
-In the share check, 244 of the 1,931 lookup tables see both shares: 228 in the DOM S-box and the
+In the share check, 244 of the 2,062 lookup tables see both shares: 228 in the DOM S-box and the
 DOM AND, 8 in the output XOR and 8 in the Kreyvium key/IV input; the 16 that see both shares of
 one register bit are the output XOR and the Kreyvium input. Kreyvium (544 flip-flops, 8 rounds
-per cycle) takes about 650 logic cells; the masked core alone is about 3,220 (42 %), of which the
-S-box's held PRD (two 28-bit registers) is 56 flip-flops. At 59 MHz an AES call takes about 32 µs
-and a generate request about 128 µs.
+per cycle) takes about 650 logic cells; the masked core alone is about 3,350 (44 %), of which the
+S-box's held PRD (two 28-bit registers) is 56 flip-flops and the buffer that re-shares V 128. At
+61 MHz an AES call takes about 31 µs and a generate request about 122 µs.
