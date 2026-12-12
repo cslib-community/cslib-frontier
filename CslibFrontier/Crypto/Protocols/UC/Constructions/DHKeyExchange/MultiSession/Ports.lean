@@ -24,6 +24,7 @@ and joint simulator (`dhMultiSim`) defined in
 
 * `Cslib.Crypto.Protocols.UC.encSubSessionInput`,
   `Cslib.Crypto.Protocols.UC.encSubSessionBackdoor`,
+  `Cslib.Crypto.Protocols.UC.subSessionInputPort`,
   `Cslib.Crypto.Protocols.UC.subSessionBackdoorPort`: `enc_structure` codecs and `WordPort`
   wrappers for multi-session party and backdoor requests.
 * `Cslib.Crypto.Protocols.UC.keGroupMultiPartyPort`,
@@ -142,7 +143,6 @@ def duplexMultiBackdoorPort {SID : Type} {encSID : SID ↪ List Bool}
     WordPort (SubSessionBackdoor SID DuplexBackdoor) (Option (List Bool)) :=
   subSessionBackdoorPort sidDecoder duplexBackdoorPort
 
-
 @[simp] theorem subSessionBackdoorPort_query {SID BackQ BackR : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) (port : WordPort BackQ BackR) :
     (subSessionBackdoorPort sidDecoder port).query =
@@ -178,8 +178,7 @@ def duplexMultiBackdoorPort {SID : Type} {encSID : SID ↪ List Bool}
 
 @[simp] theorem duplexMultiBackdoorPort_reply {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :
-    (duplexMultiBackdoorPort sidDecoder).reply = duplexBackdoorPort.reply := by
-  ext r; simp [duplexMultiBackdoorPort, subSessionBackdoorPort, duplexBackdoorPort_reply]
+    (duplexMultiBackdoorPort sidDecoder).reply = duplexBackdoorPort.reply := rfl
 
 @[simp] theorem keGroupMultiPartyPort_reply (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} {encSID : SID ↪ List Bool}
