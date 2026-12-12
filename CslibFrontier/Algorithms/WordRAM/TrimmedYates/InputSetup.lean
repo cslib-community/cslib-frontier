@@ -224,7 +224,7 @@ theorem exec_inputSetupCode (inst : Instance) {w : ℕ} (hw : inst.FitsWidth w) 
       Data.init_mem_succ, List.getD_eq_getElem?_getD, List.getElem?_cons_succ, hnL_def, hnR_def,
       length_encodeEntries, le_add_iff_nonneg_left, zero_le, List.getElem?_append_right,
       add_tsub_cancel_right, List.length_map, hj, getElem?_pos, List.getElem_map, Option.getD_some]
-  · exact (htrF.congr_below fun a ha => by
+  · exact (htrF.congr_below fun a _ ha => by
       dsimp only [Data.set_mem]
       exact hfr_R a (Or.inl ha)).mono_bound (by omega)
 

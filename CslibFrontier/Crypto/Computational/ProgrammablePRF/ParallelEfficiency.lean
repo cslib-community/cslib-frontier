@@ -38,7 +38,7 @@ so do the two reductions of the privacy proof (`…ParallelHybrids`).
 
 Running times are not formalized beyond strict PPT: Theorem 5.3's bound
 `O(ℓout · n · log n / δ²) · T_PRG(λ)` is about Figure 2 and is not stated, and it stays open in
-#12289 with the rest of the theorem. The key-size transfer toward Theorem 5.3 is
+#12289 with the theorem's key-size bounds. The key-size transfer toward those is
 `Cslib.Crypto.ProgrammablePRF.parallel_keySizeBounded`.
 
 ## References

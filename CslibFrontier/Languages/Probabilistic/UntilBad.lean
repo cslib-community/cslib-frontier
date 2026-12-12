@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import Mathlib.Probability.ProbabilityMassFunction.Monad
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF
 
 /-!
 # Identical until bad
@@ -58,7 +56,7 @@ reaching one.
   Version 0.6][BonehShoup2023], Theorem 4.7.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.OracleComp
 
@@ -129,7 +127,9 @@ theorem bind_apply_le (h : IdenticalUntilBad first second bad) (program : Oracle
     calc ((interpret first program).run s) x * next x b
         ≤ ((interpret first program).run s) x * 1 :=
           mul_le_mul_of_nonneg_left (PMF.coe_le_one _ _) zero_le
-      _ ≤ _ := by rw [mul_one]; exact le_add_self
+      _ ≤ _ := by
+        rw [mul_one]
+        exact le_add_self
   · have hgood : x ∉ {x : α × σ | bad x.2} := hx
     rw [Set.indicator_of_notMem hgood, add_zero, show x = (x.1, x.2) from rfl,
       h.run_apply program s x.1 x.2 hx]
