@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.FirstOrder.Ordered.Addition
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
+import CslibFrontier.Logics.FirstOrder.Ordered.Addition
 import CslibFrontier.Tactic.FirstOrder
 
 /-!
@@ -38,7 +39,7 @@ they then have no satisfying value.
 * [N. Immerman, *Descriptive Complexity*][Immerman1999], Section 1.2.1.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered
 
@@ -110,7 +111,9 @@ theorem realize_natEq (k : ℕ) (x : (language L).Term α) (v : α → Fin n) :
   | succ k ih =>
     fo_simp [natEq, ih, realize_one_val]
     exact ⟨fun ⟨a, ha, he⟩ => by omega,
-      fun hx => ⟨fun _ => ⟨k, by have := (x.realize v).isLt; omega⟩, rfl, hx.symm⟩⟩
+      fun hx => ⟨fun _ => ⟨k, by
+        have := (x.realize v).isLt
+        omega⟩, rfl, hx.symm⟩⟩
 
 /-- `scaleEq L k x z` holds under `v` iff `k * (x.realize v).val = (z.realize v).val`. -/
 @[simp, fo_realize]
@@ -120,9 +123,13 @@ theorem realize_scaleEq (k : ℕ) (x z : (language L).Term α) (v : α → Fin n
   | zero => fo_simp [scaleEq, ← Fin.val_inj, Nat.zero_mul, eq_comm]
   | succ k ih =>
     fo_simp [scaleEq, ih]
-    refine ⟨fun ⟨a, ha, he⟩ => by rw [Nat.succ_mul]; omega, fun hz => ?_⟩
-    exact ⟨fun _ => ⟨k * (x.realize v).val,
-      by have := (z.realize v).isLt; rw [Nat.succ_mul] at hz; omega⟩,
+    refine ⟨fun ⟨a, ha, he⟩ => by
+      rw [Nat.succ_mul]
+      omega, fun hz => ?_⟩
+    exact ⟨fun _ => ⟨k * (x.realize v).val, by
+        have := (z.realize v).isLt
+        rw [Nat.succ_mul] at hz
+        omega⟩,
       rfl, by simpa only [Nat.succ_mul] using hz⟩
 
 omit [Fact (2 ≤ n)] in
@@ -174,8 +181,13 @@ private theorem shift_iff (x e z : Fin n) :
     · rintro ⟨he, hx⟩
       have hj : i - e.val < n := bitIndex_lt hx
       obtain ⟨i', hi'⟩ := hkeep ⟨i - e.val, hj⟩ hx
-      have hi : i < n := by have := i'.isLt; dsimp at hi'; omega
-      exact (hbits ⟨i, hi⟩).mpr ⟨⟨i - e.val, hj⟩, by dsimp; omega, hx⟩
+      have hi : i < n := by
+        have := i'.isLt
+        dsimp at hi'
+        omega
+      exact (hbits ⟨i, hi⟩).mpr ⟨⟨i - e.val, hj⟩, by
+        dsimp
+        omega, hx⟩
     · intro hz
       obtain ⟨j, hj, hx⟩ := (hbits ⟨i, bitIndex_lt hz⟩).mp hz
       dsimp at hj
@@ -184,10 +196,13 @@ private theorem shift_iff (x e z : Fin n) :
     refine ⟨fun i => ?_, fun j hx => ?_⟩
     · rw [← he, Nat.testBit_mul_two_pow]
       simp only [Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨fun ⟨hi, hx⟩ => ⟨⟨i.val - e.val, bitIndex_lt hx⟩, by dsimp; omega, hx⟩,
+      exact ⟨fun ⟨hi, hx⟩ => ⟨⟨i.val - e.val, bitIndex_lt hx⟩, by
+          dsimp
+          omega, hx⟩,
         fun ⟨j, hj, hx⟩ => ⟨by omega, (show i.val - e.val = j.val by omega) ▸ hx⟩⟩
     · have hz : z.val.testBit (j.val + e.val) = true := by
-        rw [← he, Nat.testBit_mul_two_pow]; simp [hx]
+        rw [← he, Nat.testBit_mul_two_pow]
+        simp [hx]
       exact ⟨⟨j.val + e.val, bitIndex_lt hz⟩, rfl⟩
 
 /-- `shiftLeft L x e z` holds exactly when `x * 2 ^ e = z`; the product is not reduced modulo
@@ -199,12 +214,12 @@ theorem realize_shiftLeft (x e z : (language L).Term α) (v : α → Fin n) :
   rw [← shift_iff]
   fo_simp [shiftLeft]
   exact ⟨fun ⟨hbits, hkeep⟩ =>
-    ⟨fun i => ⟨fun hz => let ⟨j, hj⟩ := (hbits (fun _ => i)).mp hz; ⟨j (), hj⟩,
+    ⟨fun i => ⟨fun hz => ((hbits (fun _ => i)).mp hz).elim fun j hj => ⟨j (), hj⟩,
       fun ⟨j, hj⟩ => (hbits (fun _ => i)).mpr ⟨fun _ => j, hj⟩⟩,
-    fun j hj => let ⟨i, hi⟩ := hkeep (fun _ => j) hj; ⟨i (), hi⟩⟩,
+    fun j hj => (hkeep (fun _ => j) hj).elim fun i hi => ⟨i (), hi⟩⟩,
     fun ⟨hbits, hkeep⟩ =>
-    ⟨fun i => ⟨fun hz => let ⟨j, hj⟩ := (hbits (i ())).mp hz; ⟨fun _ => j, hj⟩,
+    ⟨fun i => ⟨fun hz => ((hbits (i ())).mp hz).elim fun j hj => ⟨fun _ => j, hj⟩,
       fun ⟨j, hj⟩ => (hbits (i ())).mpr ⟨j (), hj⟩⟩,
-    fun j hj => let ⟨i, hi⟩ := hkeep (j ()) hj; ⟨fun _ => i, hi⟩⟩⟩
+    fun j hj => (hkeep (j ()) hj).elim fun i hi => ⟨fun _ => i, hi⟩⟩⟩
 
 end Cslib.Logic.FO.Ordered

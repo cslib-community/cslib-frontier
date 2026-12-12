@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.CNF
-public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.Reachability
 public import CslibFrontier.Logics.FirstOrder.Problems.Coloring
 import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Tagged
 import CslibFrontier.Tactic.FinIndex
@@ -311,6 +310,13 @@ private theorem directed_edge_to_adj (M : Structure FO.cnf) {t₁ t₂ : ColorTa
 
 /-! ### OR-gate arithmetic on `Fin 3` -/
 
+private def boolColor (p : Prop) [Decidable p] : Fin 3 :=
+  if p then 0 else 1
+
+private theorem boolColor_ne_two (p : Prop) [Decidable p] : boolColor p ≠ 2 := by
+  unfold boolColor
+  split_ifs <;> decide
+
 private def orGate0 (u v : Fin 3) : Fin 3 :=
   if u = 0 then 1 else if v = 0 then 2 else 0
 
@@ -352,201 +358,387 @@ private theorem orGate_forces {t f in0 in1 g0 g1 gOut : Fin 3} (htf : t ≠ f)
 
 /-- On inputs colored `0` (true) or `1` (false), `orGateOut` outputs the color of the
 disjunction. -/
-private theorem orGateOut_ite (p q : Prop) [Decidable p] [Decidable q] :
-    orGateOut (if p then 0 else 1) (if q then 0 else 1) = if p ∨ q then 0 else 1 := by
-  by_cases hp : p <;> by_cases hq : q <;> simp [orGateOut, hp, hq]
+private theorem orGateOut_boolColor (p q : Prop) [Decidable p] [Decidable q] :
+    orGateOut (boolColor p) (boolColor q) = boolColor (p ∨ q) := by
+  by_cases hp : p <;> by_cases hq : q <;> simp [boolColor, orGateOut, hp, hq]
+
+private theorem boolColor_congr {p q : Prop} {dp : Decidable p} {dq : Decidable q} (h : p ↔ q) :
+    @boolColor p dp = @boolColor q dq := by
+  cases dp <;> cases dq <;> simp_all [boolColor]
 
 /-! ### Completeness: `Satisfiable M → Colorable 3` -/
 
 open Classical in
+private noncomputable def chainAct {n : ℕ} (L : Fin n → Prop) (x : Fin n) : Fin 3 :=
+  boolColor (L x)
+
+open Classical in
+private noncomputable def chainIn {n : ℕ} (P : Prop) (L : Fin n → Prop) (x : Fin n) : Fin 3 :=
+  boolColor (P ∨ ∃ y < x, L y)
+
+open Classical in
+private noncomputable def chainOut {n : ℕ} (P : Prop) (L : Fin n → Prop) (x : Fin n) : Fin 3 :=
+  boolColor (P ∨ ∃ y ≤ x, L y)
+
+open Classical in
+private theorem chainAct_ne_two {n : ℕ} (L : Fin n → Prop) (x : Fin n) : chainAct L x ≠ 2 :=
+  boolColor_ne_two _
+
+open Classical in
+private theorem chainIn_ne_two {n : ℕ} (P : Prop) (L : Fin n → Prop) (x : Fin n) :
+    chainIn P L x ≠ 2 :=
+  boolColor_ne_two _
+
+open Classical in
+private theorem chainOut_ne_two {n : ℕ} (P : Prop) (L : Fin n → Prop) (x : Fin n) :
+    chainOut P L x ≠ 2 :=
+  boolColor_ne_two _
+
+open Classical in
+private theorem chainIn_zero {n : ℕ} [NeZero n] (P : Prop) (L : Fin n → Prop) :
+    chainIn P L 0 = boolColor P := by
+  have hnlt (y : Fin n) : ¬ y < (0 : Fin n) := Fin.not_lt_zero y
+  simp [chainIn, hnlt]
+
+open Classical in
+private theorem chainIn_succ_eq_chainOut {n : ℕ} (P : Prop) (L : Fin n → Prop) {x x' : Fin n}
+    (hx : x'.val + 1 = x.val) : chainIn P L x = chainOut P L x' :=
+  boolColor_congr (or_congr_right (exists_congr fun _ => and_congr_left fun _ => by fin_index))
+
+open Classical in
+private theorem orGate_chain_proper {n : ℕ} (P : Prop) (L : Fin n → Prop) (x : Fin n) :
+    chainAct L x ≠ orGate1 (chainIn P L x) (chainAct L x) ∧
+      orGate0 (chainIn P L x) (chainAct L x) ≠ orGate1 (chainIn P L x) (chainAct L x) ∧
+      orGate0 (chainIn P L x) (chainAct L x) ≠ chainOut P L x ∧
+      orGate1 (chainIn P L x) (chainAct L x) ≠ chainOut P L x ∧
+      ∀ x' : Fin n, x'.val + 1 = x.val →
+        orGate0 (chainIn P L x) (chainAct L x) ≠ chainOut P L x' := by
+  have hout : orGateOut (chainIn P L x) (chainAct L x) = chainOut P L x := by
+    rw [chainIn, chainAct, orGateOut_boolColor]
+    exact boolColor_congr (by
+      simp only [le_iff_lt_or_eq, or_and_right, exists_or, exists_eq_left, or_assoc])
+  have hin := chainIn_ne_two P L x
+  have ha := chainAct_ne_two L x
+  refine ⟨orGate_in1_ne _ _ hin ha, orGate_g0_ne_g1 _ _ hin ha,
+    hout ▸ orGate_g0_ne_out _ _ hin ha, hout ▸ orGate_g1_ne_out _ _ hin ha, fun x' hx' => ?_⟩
+  rw [← chainIn_succ_eq_chainOut P L hx']
+  exact (orGate_in0_ne _ _ hin ha).symm
+
+private theorem gateG0OutFormula_proper (M : Structure FO.cnf) (P : Fin M.size → Prop)
+    (L : Fin M.size → Fin M.size → Prop) {u v : Fin (4 + 2) → Fin M.size}
+    (hp : gateG0OutFormula.toFormula.Realize
+      (fun q : Fin 2 × Fin (4 + 2) => (![u, v] q.1) q.2)) :
+    orGate0 (chainIn (P (u cPay0)) (L (u cPay0)) (u cPay1)) (chainAct (L (u cPay0)) (u cPay1)) ≠
+      chainOut (P (v cPay0)) (L (v cPay0)) (v cPay1) := by
+  fo_simp [gateG0OutFormula] at hp
+  rcases hp with ⟨hc, hsame | ⟨_, hsucc⟩⟩
+  · rw [hc, hsame]
+    exact (orGate_chain_proper _ _ _).2.2.1
+  · rw [hc]
+    exact (orGate_chain_proper _ _ _).2.2.2.2 _ hsucc
+
+private def satLit (M : Structure FO.cnf) (A : Fin M.size → Prop) (pol : Bool) (c y : Fin M.size) :
+    Prop :=
+  RelMap (M := M) (FO.cnf.lit pol) ![c, y] ∧ (A y ↔ pol = true)
+
+open Classical in
+private noncomputable def satColorTag (M : Structure FO.cnf) (A : Fin M.size → Prop)
+    (t : ColorTag) (c x : Fin M.size) : Fin 3 :=
+  match t with
+  | .pT => 0
+  | .pF => if c = 0 ∧ x = 0 then 1 else 0
+  | .pB => if c = 0 ∧ x = 0 then 2 else 0
+  | .vPos => if c = 0 then (if A x then 2 else 0) else 0
+  | .vNeg => if c = 0 then (if A x then 0 else 2) else 0
+  | .actPos => chainAct (satLit M A true c) x
+  | .actNeg => chainAct (satLit M A false c) x
+  | .posG0 => orGate0 (chainIn False (satLit M A true c) x) (chainAct (satLit M A true c) x)
+  | .posG1 => orGate1 (chainIn False (satLit M A true c) x) (chainAct (satLit M A true c) x)
+  | .posOut => chainOut False (satLit M A true c) x
+  | .negG0 =>
+    orGate0 (chainIn (∃ y, satLit M A true c y) (satLit M A false c) x)
+      (chainAct (satLit M A false c) x)
+  | .negG1 =>
+    orGate1 (chainIn (∃ y, satLit M A true c y) (satLit M A false c) x)
+      (chainAct (satLit M A false c) x)
+  | .negOut => chainOut (∃ y, satLit M A true c y) (satLit M A false c) x
+
+open Classical in
+private noncomputable def satColoring (M : Structure FO.cnf) (A : Fin M.size → Prop)
+    (u : Fin (4 + 2) → Fin M.size) : Fin 3 :=
+  if h : ∃ t : ColorTag, MatchBinaryTag (colorCode t) u then
+    satColorTag M A (Classical.choose h) (u cPay0) (u cPay1)
+  else 0
+
+private theorem satColoring_of_matchBinaryTag (M : Structure FO.cnf) (A : Fin M.size → Prop)
+    {t : ColorTag} {u : Fin (4 + 2) → Fin M.size} (hm : MatchBinaryTag (colorCode t) u) :
+    satColoring M A u = satColorTag M A t (u cPay0) (u cPay1) := by
+  have hex : ∃ t' : ColorTag, MatchBinaryTag (colorCode t') u := ⟨t, hm⟩
+  simp only [satColoring, hex, ↓reduceDIte]
+  rw [colorCode_injective (matchBinaryTag_unique (Classical.choose_spec hex) hm)]
+
+private theorem satColorTag_sameCell_ne {M : Structure FO.cnf} {A : Fin M.size → Prop}
+    {t₁ t₂ : ColorTag} {u v : Fin (4 + 2) → Fin M.size}
+    (h : ∀ c x, satColorTag M A t₁ c x ≠ satColorTag M A t₂ c x)
+    (hp : (ProjectionFormula.guardAnd guardSameCell (.const true) :
+      ProjectionFormula qfNumericLanguage FO.cnf _).toFormula.Realize
+        (fun q : Fin 2 × Fin (4 + 2) => (![u, v] q.1) q.2)) :
+    satColorTag M A t₁ (u cPay0) (u cPay1) ≠ satColorTag M A t₂ (v cPay0) (v cPay1) := by
+  fo_simp [guardSameCell] at hp
+  rw [hp.1, hp.2]
+  exact h _ _
+
+private theorem satColorTag_originBoth_ne {M : Structure FO.cnf} {A : Fin M.size → Prop}
+    {t₁ t₂ : ColorTag} {u v : Fin (4 + 2) → Fin M.size}
+    (hne : satColorTag M A t₁ 0 0 ≠ satColorTag M A t₂ 0 0)
+    (hp : (ProjectionFormula.guardAnd guardOriginBoth (.const true) :
+      ProjectionFormula qfNumericLanguage FO.cnf _).toFormula.Realize
+        (fun q : Fin 2 × Fin (4 + 2) => (![u, v] q.1) q.2)) :
+    satColorTag M A t₁ (u cPay0) (u cPay1) ≠ satColorTag M A t₂ (v cPay0) (v cPay1) := by
+  fo_simp [guardOriginBoth, guardOrigin0] at hp
+  rcases hp with ⟨⟨hu0, hu1⟩, hv0, hv1⟩
+  simpa only [hu0, hu1, hv0, hv1] using hne
+
+private theorem satColorTag_pB_ne {M : Structure FO.cnf} {A : Fin M.size → Prop}
+    {u v : Fin (4 + 2) → Fin M.size} {z : Fin 3}
+    (hp : (ProjectionFormula.guardAnd guardOrigin0 (.const true) :
+      ProjectionFormula qfNumericLanguage FO.cnf _).toFormula.Realize
+        (fun q : Fin 2 × Fin (4 + 2) => (![u, v] q.1) q.2)) (hz : z ≠ 2) :
+    satColorTag M A .pB (u cPay0) (u cPay1) ≠ z := by
+  fo_simp [guardOrigin0] at hp
+  simpa [satColorTag, hp.1, hp.2] using hz.symm
+
+private theorem satColorTag_var_act_ne {M : Structure FO.cnf} {A : Fin M.size → Prop} (pol : Bool)
+    {u v : Fin (4 + 2) → Fin M.size}
+    (hp : (ProjectionFormula.guardAnd guardVarToAct (.const true) :
+      ProjectionFormula qfNumericLanguage FO.cnf _).toFormula.Realize
+        (fun q : Fin 2 × Fin (4 + 2) => (![u, v] q.1) q.2)) :
+    satColorTag M A (if pol then .vPos else .vNeg) (u cPay0) (u cPay1) ≠
+      satColorTag M A (if pol then .actPos else .actNeg) (v cPay0) (v cPay1) := by
+  fo_simp [guardVarToAct] at hp
+  rw [hp.1, hp.2]
+  cases pol <;> by_cases hAv : A (v cPay1)
+  · simp [satColorTag, chainAct, boolColor, satLit, hAv]
+  · simp only [Bool.false_eq_true, ↓reduceIte, satColorTag, hAv]
+    exact (chainAct_ne_two _ _).symm
+  · simp only [↓reduceIte, satColorTag, hAv]
+    exact (chainAct_ne_two _ _).symm
+  · simp [satColorTag, chainAct, boolColor, satLit, hAv]
+
+private theorem satColorTag_pF_var_ne {M : Structure FO.cnf} {A : Fin M.size → Prop} (pol : Bool)
+    {u v : Fin (4 + 2) → Fin M.size}
+    (hp : (ProjectionFormula.guardAnd guardOriginToVar (.const true) :
+      ProjectionFormula qfNumericLanguage FO.cnf _).toFormula.Realize
+        (fun q : Fin 2 × Fin (4 + 2) => (![u, v] q.1) q.2)) :
+    satColorTag M A .pF (u cPay0) (u cPay1) ≠
+      satColorTag M A (if pol then .vPos else .vNeg) (v cPay0) (v cPay1) := by
+  fo_simp [guardOriginToVar, guardOrigin0] at hp
+  cases pol <;>
+    simp only [↓reduceIte, Bool.false_eq_true, satColorTag, hp.1.1, hp.1.2, hp.2, and_self] <;>
+    split_ifs <;> decide
+
+private theorem satColorTag_upper_proper {M : Structure FO.cnf} {A : Fin M.size → Prop}
+    (hA : FO.cnf.Satisfies A) {u v : Fin (4 + 2) → Fin M.size}
+    (h : UpperTagEdge colorCode allColorTags upperColorEdge u v) :
+    satColoring M A u ≠ satColoring M A v := by
+  rcases h with ⟨t₁, _, t₂, _, hm₁, hm₂, p, h12, hp⟩
+  rw [satColoring_of_matchBinaryTag M A hm₁, satColoring_of_matchBinaryTag M A hm₂]
+  cases t₁ <;> cases t₂ <;> simp only [upperColorEdge, Option.some.injEq] at h12
+  all_goals cases h12
+  · exact satColorTag_originBoth_ne (by simp [satColorTag]) hp
+  · exact satColorTag_originBoth_ne (by simp [satColorTag]) hp
+  · fo_simp [guardOrigin0] at hp
+    simp [satColorTag, chainAct, boolColor, satLit, hp.2]
+  · fo_simp [guardOrigin0] at hp
+    simp [satColorTag, chainAct, boolColor, satLit, hp.2]
+  · exact satColorTag_originBoth_ne (by simp [satColorTag]) hp
+  · exact satColorTag_pF_var_ne true hp
+  · exact satColorTag_pF_var_ne false hp
+  · fo_simp [guardOriginToZero1, guardOrigin0] at hp
+    rcases hp with ⟨⟨hu0, hu1⟩, hv1⟩
+    have hv := orGate_in0_ne _ _ (chainIn_ne_two False (satLit M A true (v cPay0)) 0)
+      (chainAct_ne_two (satLit M A true (v cPay0)) 0)
+    rw [chainIn_zero, boolColor, ite_eq_right id] at hv
+    simpa [satColorTag, hu0, hu1, hv1, chainIn_zero, boolColor] using hv
+  · fo_simp [guardOriginToMax1, guardOrigin0] at hp
+    rcases hp with ⟨⟨hu0, hu1⟩, hv1⟩
+    have hgoal : chainOut (∃ y, satLit M A true (v cPay0) y)
+        (satLit M A false (v cPay0)) (v cPay1) = 0 := by
+      obtain ⟨y, hy⟩ := hA (v cPay0)
+      unfold chainOut boolColor
+      exact ite_eq_left (hy.imp (fun h => ⟨y, h.1, iff_of_true h.2 rfl⟩) fun h =>
+        ⟨y, hv1 ▸ QFNumeric.le_maxFin y, h.1, iff_of_false h.2 Bool.false_ne_true⟩)
+    simp [satColorTag, hu0, hu1, hgoal]
+  · exact satColorTag_pB_ne hp (chainAct_ne_two _ _)
+  · exact satColorTag_pB_ne hp (chainAct_ne_two _ _)
+  · exact satColorTag_pB_ne hp (chainOut_ne_two _ _ _)
+  · exact satColorTag_pB_ne hp (chainOut_ne_two _ _ _)
+  · fo_simp [guardSameVar0] at hp
+    rw [hp.1, hp.2.1, hp.2.2]
+    simp only [satColorTag, ↓reduceIte]
+    split_ifs <;> decide
+  · exact satColorTag_var_act_ne true hp
+  · exact satColorTag_var_act_ne false hp
+  · exact satColorTag_sameCell_ne (fun c x => (orGate_chain_proper _ _ _).1) hp
+  · exact satColorTag_sameCell_ne (fun c x => (orGate_chain_proper _ _ _).1) hp
+  · exact satColorTag_sameCell_ne (fun c x => (orGate_chain_proper _ _ _).2.1) hp
+  · exact gateG0OutFormula_proper M (fun _ => False) (satLit M A true) hp
+  · exact satColorTag_sameCell_ne (fun c x => (orGate_chain_proper _ _ _).2.2.2.1) hp
+  · fo_simp [guardBridgeLink] at hp
+    rcases hp with ⟨hc, hu1, hv1⟩
+    have hin0 : chainIn (∃ y, satLit M A true (v cPay0) y) (satLit M A false (v cPay0)) (v cPay1) =
+        chainOut False (satLit M A true (v cPay0)) (u cPay1) := by
+      rw [hv1, chainIn_zero, chainOut]
+      exact boolColor_congr (by simp [hu1, QFNumeric.le_maxFin])
+    have hv := orGate_in0_ne _ _
+      (chainIn_ne_two (∃ y, satLit M A true (v cPay0) y) (satLit M A false (v cPay0)) (v cPay1))
+      (chainAct_ne_two (satLit M A false (v cPay0)) (v cPay1))
+    rw [hin0] at hv
+    simpa [satColorTag, hc, hin0] using hv
+  · exact satColorTag_sameCell_ne (fun c x => (orGate_chain_proper _ _ _).2.1) hp
+  · exact gateG0OutFormula_proper M (fun c => ∃ y, satLit M A true c y) (satLit M A false) hp
+  · exact satColorTag_sameCell_ne (fun c x => (orGate_chain_proper _ _ _).2.2.2.1) hp
+
 private theorem colorable_of_satisfiable (M : Structure FO.cnf) (hM : FO.cnf.Satisfiable M) :
     letI := satToColoringInterpretation.tupleStructure M
     FO.graph.Colorable 3 (Fin (4 + 2) → Fin M.size) := by
   let _ := satToColoringInterpretation.tupleStructure M
   obtain ⟨A, hA⟩ := hM
-  let litPos (c y : Fin M.size) : Prop := RelMap (M := M) FO.cnf.pos ![c, y] ∧ A y
-  let litNeg (c y : Fin M.size) : Prop := RelMap (M := M) FO.cnf.neg ![c, y] ∧ ¬ A y
-  -- An OR-gate chain scans the literals `L` of a clause after a carried-in value `P`; color `0`
-  -- means true and `1` false. Gate `x` combines `inp` (true before `x`) with `act` (literal `x`)
-  -- into `out` (true up to `x`). The positive chain carries in `False`, the negative chain the
-  -- result of the positive one.
-  let act (L : Fin M.size → Prop) (x : Fin M.size) : Fin 3 := if L x then 0 else 1
-  let inp (P : Prop) (L : Fin M.size → Prop) (x : Fin M.size) : Fin 3 :=
-    if P ∨ ∃ y < x, L y then 0 else 1
-  let out (P : Prop) (L : Fin M.size → Prop) (x : Fin M.size) : Fin 3 :=
-    if P ∨ ∃ y ≤ x, L y then 0 else 1
-  have hact_ne2 (L : Fin M.size → Prop) (x : Fin M.size) : act L x ≠ 2 := by
-    dsimp only [act]; split_ifs <;> decide
-  have hinp_ne2 (P : Prop) (L : Fin M.size → Prop) (x : Fin M.size) : inp P L x ≠ 2 := by
-    dsimp only [inp]; split_ifs <;> decide
-  have hle_max (y : Fin M.size) : y ≤ QFNumeric.maxFin M.size := by
-    change y.val ≤ M.size - 1
-    have := y.isLt
-    omega
-  have hout_ne2 (P : Prop) (L : Fin M.size → Prop) (x : Fin M.size) : out P L x ≠ 2 := by
-    dsimp only [out]; split_ifs <;> decide
-  -- The edges of gate `x`, and the link from the output of gate `x'` into gate `x = x' + 1`, are
-  -- properly colored in either chain.
-  have hgate (P : Prop) (L : Fin M.size → Prop) (x : Fin M.size) :
-      act L x ≠ orGate1 (inp P L x) (act L x) ∧
-        orGate0 (inp P L x) (act L x) ≠ orGate1 (inp P L x) (act L x) ∧
-        orGate0 (inp P L x) (act L x) ≠ out P L x ∧
-        orGate1 (inp P L x) (act L x) ≠ out P L x ∧
-        ∀ x' : Fin M.size, x'.val + 1 = x.val → orGate0 (inp P L x) (act L x) ≠ out P L x' := by
-    have hout : orGateOut (inp P L x) (act L x) = out P L x := by
-      rw [orGateOut_ite]
-      simp only [out, le_iff_lt_or_eq, or_and_right, exists_or, exists_eq_left, or_assoc]
-    have hin := hinp_ne2 P L x
-    have ha := hact_ne2 L x
-    refine ⟨orGate_in1_ne _ _ hin ha, orGate_g0_ne_g1 _ _ hin ha,
-      hout ▸ orGate_g0_ne_out _ _ hin ha, hout ▸ orGate_g1_ne_out _ _ hin ha, fun x' hx' => ?_⟩
-    have hlt (y : Fin M.size) : y < x ↔ y ≤ x' := by fin_index
-    have hio : inp P L x = out P L x' := by simp only [inp, out, hlt]
-    exact hio ▸ (orGate_in0_ne _ _ hin ha).symm
-  -- The combined intra-gate / successor edge `g0 ~ out` of either chain of clause `c`.
-  have hgateOut (P : Fin M.size → Prop) (L : Fin M.size → Fin M.size → Prop)
-      {u v : Fin (4 + 2) → Fin M.size}
-      (hp : gateG0OutFormula.toFormula.Realize
-        (fun q : Fin 2 × Fin (4 + 2) => (![u, v] q.1) q.2)) :
-      orGate0 (inp (P (u cPay0)) (L (u cPay0)) (u cPay1)) (act (L (u cPay0)) (u cPay1)) ≠
-        out (P (v cPay0)) (L (v cPay0)) (v cPay1) := by
-    fo_simp [gateG0OutFormula] at hp
-    rcases hp with ⟨hc, hsame | ⟨_, hsucc⟩⟩
-    · rw [hc, hsame]
-      exact (hgate _ _ _).2.2.1
-    · rw [hc]
-      exact (hgate _ _ _).2.2.2.2 _ hsucc
-  let tagCol (t : ColorTag) (c x : Fin M.size) : Fin 3 :=
-    match t with
-    | .pT => 0
-    | .pF => if c = 0 ∧ x = 0 then 1 else 0
-    | .pB => if c = 0 ∧ x = 0 then 2 else 0
-    | .vPos => if c = 0 then (if A x then 2 else 0) else 0
-    | .vNeg => if c = 0 then (if A x then 0 else 2) else 0
-    | .actPos => act (litPos c) x
-    | .actNeg => act (litNeg c) x
-    | .posG0 => orGate0 (inp False (litPos c) x) (act (litPos c) x)
-    | .posG1 => orGate1 (inp False (litPos c) x) (act (litPos c) x)
-    | .posOut => out False (litPos c) x
-    | .negG0 => orGate0 (inp (∃ y, litPos c y) (litNeg c) x) (act (litNeg c) x)
-    | .negG1 => orGate1 (inp (∃ y, litPos c y) (litNeg c) x) (act (litNeg c) x)
-    | .negOut => out (∃ y, litPos c y) (litNeg c) x
-  let col (u : Fin (4 + 2) → Fin M.size) : Fin 3 :=
-    if h : ∃ t : ColorTag, MatchBinaryTag (colorCode t) u then
-      tagCol (Classical.choose h) (u cPay0) (u cPay1)
-    else 0
-  have hcol_tag {t : ColorTag} {u : Fin (4 + 2) → Fin M.size}
-      (hm : MatchBinaryTag (colorCode t) u) :
-      col u = tagCol t (u cPay0) (u cPay1) := by
-    have hex : ∃ t' : ColorTag, MatchBinaryTag (colorCode t') u := ⟨t, hm⟩
-    simp only [col, hex, ↓reduceDIte]
-    have heq : Classical.choose hex = t :=
-      colorCode_injective (matchBinaryTag_unique (Classical.choose_spec hex) hm)
-    rw [heq]
-  have hsameCell (t₁ t₂ : ColorTag) {u v : Fin (4 + 2) → Fin M.size}
-      (h : ∀ c x, tagCol t₁ c x ≠ tagCol t₂ c x)
-      (hp : (ProjectionFormula.guardAnd guardSameCell (.const true) :
-        ProjectionFormula qfNumericLanguage FO.cnf _).toFormula.Realize
-          (fun q : Fin 2 × Fin (4 + 2) => (![u, v] q.1) q.2)) :
-      tagCol t₁ (u cPay0) (u cPay1) ≠ tagCol t₂ (v cPay0) (v cPay1) := by
-    fo_simp [guardSameCell] at hp
-    rw [hp.1, hp.2]
-    exact h _ _
-  have horigBoth (t₁ t₂ : ColorTag) {u v : Fin (4 + 2) → Fin M.size}
-      (hne : tagCol t₁ 0 0 ≠ tagCol t₂ 0 0)
-      (hp : (ProjectionFormula.guardAnd guardOriginBoth (.const true) :
-        ProjectionFormula qfNumericLanguage FO.cnf _).toFormula.Realize
-          (fun q : Fin 2 × Fin (4 + 2) => (![u, v] q.1) q.2)) :
-      tagCol t₁ (u cPay0) (u cPay1) ≠ tagCol t₂ (v cPay0) (v cPay1) := by
-    fo_simp [guardOriginBoth, guardOrigin0] at hp
-    rcases hp with ⟨⟨hu0, hu1⟩, hv0, hv1⟩
-    simpa only [hu0, hu1, hv0, hv1] using hne
-  -- The palette vertex `pB` (color `2`) differs from every Boolean-colored gate vertex.
-  have hpB {u v : Fin (4 + 2) → Fin M.size} {z : Fin 3}
-      (hp : (ProjectionFormula.guardAnd guardOrigin0 (.const true) :
-        ProjectionFormula qfNumericLanguage FO.cnf _).toFormula.Realize
-          (fun q : Fin 2 × Fin (4 + 2) => (![u, v] q.1) q.2)) (hz : z ≠ 2) :
-      tagCol .pB (u cPay0) (u cPay1) ≠ z := by
-    fo_simp [guardOrigin0] at hp
-    simpa [tagCol, hp.1, hp.2] using hz.symm
-  have hupper_proper : ∀ {u v : Fin (4 + 2) → Fin M.size},
-      UpperTagEdge colorCode allColorTags upperColorEdge u v → col u ≠ col v := by
-    rintro u v ⟨t₁, _, t₂, _, hm₁, hm₂, p, h12, hp⟩
-    rw [hcol_tag hm₁, hcol_tag hm₂]
-    cases t₁ <;> cases t₂ <;> simp only [upperColorEdge, Option.some.injEq] at h12
-    all_goals cases h12
-    · exact horigBoth .pT .pF (by simp [tagCol]) hp
-    · exact horigBoth .pT .pB (by simp [tagCol]) hp
-    · fo_simp [guardOrigin0] at hp
-      simp [tagCol, act, litPos, hp.2]
-    · fo_simp [guardOrigin0] at hp
-      simp [tagCol, act, litNeg, hp.2]
-    · exact horigBoth .pF .pB (by simp [tagCol]) hp
-    · fo_simp [guardOriginToVar, guardOrigin0] at hp
-      simp only [tagCol, hp.1.1, hp.1.2, hp.2, and_self, ↓reduceIte]
-      split_ifs <;> decide
-    · fo_simp [guardOriginToVar, guardOrigin0] at hp
-      simp only [tagCol, hp.1.1, hp.1.2, hp.2, and_self, ↓reduceIte]
-      split_ifs <;> decide
-    · fo_simp [guardOriginToZero1, guardOrigin0] at hp
-      rcases hp with ⟨⟨hu0, hu1⟩, hv1⟩
-      have hnlt (y : Fin M.size) : ¬ y < v cPay1 := by fin_index
-      have hin0 : inp False (litPos (v cPay0)) (v cPay1) = 1 := by simp [inp, hnlt]
-      have hv := orGate_in0_ne _ _ (hinp_ne2 False (litPos (v cPay0)) (v cPay1))
-        (hact_ne2 (litPos (v cPay0)) (v cPay1))
-      rw [hin0] at hv
-      simpa [tagCol, hu0, hu1, hin0] using hv
-    · fo_simp [guardOriginToMax1, guardOrigin0] at hp
-      rcases hp with ⟨⟨hu0, hu1⟩, hv1⟩
-      have hgoal : out (∃ y, litPos (v cPay0) y) (litNeg (v cPay0)) (v cPay1) = 0 := by
-        obtain ⟨y, hy⟩ := hA (v cPay0)
-        exact ite_eq_left (hy.imp (⟨y, ·⟩) fun hy => ⟨y, hv1 ▸ hle_max y, hy⟩)
-      simp [tagCol, hu0, hu1, hgoal]
-    · exact hpB hp (hact_ne2 _ _)
-    · exact hpB hp (hact_ne2 _ _)
-    · exact hpB hp (hout_ne2 _ _ _)
-    · exact hpB hp (hout_ne2 _ _ _)
-    · fo_simp [guardSameVar0] at hp
-      simp only [tagCol, hp.1, hp.2.1, hp.2.2, ↓reduceIte]
-      split_ifs <;> decide
-    · fo_simp [guardVarToAct] at hp
-      simp only [tagCol, hp.1, hp.2, ↓reduceIte, act, litPos]
-      by_cases hAv : A (v cPay1)
-      · simp only [hAv, ↓reduceIte, and_true]; split_ifs <;> decide
-      · simp [hAv]
-    · fo_simp [guardVarToAct] at hp
-      simp only [tagCol, hp.1, hp.2, ↓reduceIte, act, litNeg]
-      by_cases hAv : A (v cPay1)
-      · simp [hAv]
-      · simp only [hAv, ↓reduceIte, not_false_eq_true, and_true]; split_ifs <;> decide
-    · exact hsameCell .actPos .posG1 (fun c x => (hgate _ _ _).1) hp
-    · exact hsameCell .actNeg .negG1 (fun c x => (hgate _ _ _).1) hp
-    · exact hsameCell .posG0 .posG1 (fun c x => (hgate _ _ _).2.1) hp
-    · exact hgateOut (fun _ => False) litPos hp
-    · exact hsameCell .posG1 .posOut (fun c x => (hgate _ _ _).2.2.2.1) hp
-    · fo_simp [guardBridgeLink] at hp
-      rcases hp with ⟨hc, hu1, hv1⟩
-      have hin0 : inp (∃ y, litPos (v cPay0) y) (litNeg (v cPay0)) (v cPay1) =
-          out False (litPos (v cPay0)) (u cPay1) := by
-        have hnlt (y : Fin M.size) : ¬ y < v cPay1 := by fin_index
-        have hle (y : Fin M.size) : y ≤ u cPay1 := hu1 ▸ hle_max y
-        simp [inp, out, hnlt, hle]
-      have hv := orGate_in0_ne _ _ (hinp_ne2 (∃ y, litPos (v cPay0) y) (litNeg (v cPay0)) (v cPay1))
-        (hact_ne2 (litNeg (v cPay0)) (v cPay1))
-      rw [hin0] at hv
-      simpa [tagCol, hc, hin0] using hv
-    · exact hsameCell .negG0 .negG1 (fun c x => (hgate _ _ _).2.1) hp
-    · exact hgateOut (fun c => ∃ y, litPos c y) litNeg hp
-    · exact hsameCell .negG1 .negOut (fun c x => (hgate _ _ _).2.2.2.1) hp
-  refine ⟨col, fun u v hadj => ?_⟩
+  refine ⟨satColoring M A, fun u v hadj => ?_⟩
   rw [satToColoringInterpretation,
     FullTupleInterpretation.relMap_tupleStructure_ofQFProjection, satToColoringFormula,
     realize_symmPairBinaryTag (m := 2) colorCode_injective allColorTags asym_upperColorEdge] at hadj
   rcases hadj with huv | hvu
-  · exact hupper_proper huv
-  · exact (hupper_proper hvu).symm
+  · exact satColorTag_upper_proper hA huv
+  · exact (satColorTag_upper_proper hA hvu).symm
 
 /-! ### Soundness: `Colorable 3 → Satisfiable M` -/
+
+private theorem proper_upper_edge {M : Structure FO.cnf} {col : (Fin (4 + 2) → Fin M.size) → Fin 3}
+    (hproper : ∀ u v, (satToColoringInterpretation.tupleStructure M).RelMap Language.adj ![u, v] →
+      col u ≠ col v)
+    {t₁ t₂ : ColorTag} {p : ProjectionFormula qfNumericLanguage FO.cnf (Fin 2 × Fin (4 + 2))}
+    (h12 : upperColorEdge t₁ t₂ = some p) (c₁ x₁ c₂ x₂ : Fin M.size)
+    (hp : p.toFormula.Realize
+      (fun q : Fin 2 × Fin (4 + 2) => (![mkVertex t₁ c₁ x₁, mkVertex t₂ c₂ x₂] q.1) q.2)) :
+    col (mkVertex t₁ c₁ x₁) ≠ col (mkVertex t₂ c₂ x₂) :=
+  hproper _ _ (directed_edge_to_adj M h12 c₁ x₁ c₂ x₂ hp)
+
+private theorem palette_colors_ne {M : Structure FO.cnf} {col : (Fin (4 + 2) → Fin M.size) → Fin 3}
+    (hproper : ∀ u v, (satToColoringInterpretation.tupleStructure M).RelMap Language.adj ![u, v] →
+      col u ≠ col v) :
+    col (mkVertex .pT 0 0) ≠ col (mkVertex .pF 0 0) ∧
+      col (mkVertex .pT 0 0) ≠ col (mkVertex .pB 0 0) ∧
+      col (mkVertex .pF 0 0) ≠ col (mkVertex .pB 0 0) :=
+  ⟨proper_upper_edge hproper (t₁ := .pT) (t₂ := .pF) rfl 0 0 0 0
+      (by simp [guardOriginBoth, guardOrigin0, mkVertex]),
+    proper_upper_edge hproper (t₁ := .pT) (t₂ := .pB) rfl 0 0 0 0
+      (by simp [guardOriginBoth, guardOrigin0, mkVertex]),
+    proper_upper_edge hproper (t₁ := .pF) (t₂ := .pB) rfl 0 0 0 0
+      (by simp [guardOriginBoth, guardOrigin0, mkVertex])⟩
+
+private theorem color_eq_true_or_false_of_pB {M : Structure FO.cnf}
+    {col : (Fin (4 + 2) → Fin M.size) → Fin 3}
+    (hproper : ∀ u v, (satToColoringInterpretation.tupleStructure M).RelMap Language.adj ![u, v] →
+      col u ≠ col v)
+    {t : ColorTag} (ht : upperColorEdge .pB t = some (.guardAnd guardOrigin0 (.const true)))
+    (c x : Fin M.size) :
+    col (mkVertex t c x) = col (mkVertex .pT 0 0) ∨
+      col (mkVertex t c x) = col (mkVertex .pF 0 0) := by
+  obtain ⟨htf, htb, hfb⟩ := palette_colors_ne hproper
+  exact color_or_of_ne htf htb hfb
+    (proper_upper_edge hproper ht 0 0 c x (by simp [guardOrigin0, mkVertex])).symm
+
+private theorem relMap_of_act_color_eq_true {M : Structure FO.cnf}
+    {col : (Fin (4 + 2) → Fin M.size) → Fin 3}
+    (hproper : ∀ u v, (satToColoringInterpretation.tupleStructure M).RelMap Language.adj ![u, v] →
+      col u ≠ col v)
+    {t : ColorTag} {r : FO.cnf.Relations 2} {c x : Fin M.size}
+    (he : upperColorEdge .pT t =
+      some (.guardAnd guardOrigin0 (.negLit r ![(1, cPay0), (1, cPay1)])))
+    (ht : col (mkVertex t c x) = col (mkVertex .pT 0 0)) : RelMap (M := M) r ![c, x] := by
+  by_contra hnr
+  refine proper_upper_edge hproper he 0 0 c x ?_ ht.symm
+  fo_simp [guardOrigin0, mkVertex, hnr]
+
+private theorem actPos_sound_of_color {M : Structure FO.cnf}
+    {col : (Fin (4 + 2) → Fin M.size) → Fin 3}
+    (hproper : ∀ u v, (satToColoringInterpretation.tupleStructure M).RelMap Language.adj ![u, v] →
+      col u ≠ col v)
+    (c x : Fin M.size) (ht : col (mkVertex .actPos c x) = col (mkVertex .pT 0 0)) :
+    RelMap (M := M) FO.cnf.pos ![c, x] ∧ col (mkVertex .vPos 0 x) = col (mkVertex .pB 0 0) := by
+  obtain ⟨htf, htb, hfb⟩ := palette_colors_ne hproper
+  refine ⟨relMap_of_act_color_eq_true hproper rfl ht, Classical.byContradiction fun hnA => ?_⟩
+  have hnf : col (mkVertex .vPos 0 x) ≠ col (mkVertex .pF 0 0) :=
+    (proper_upper_edge hproper (t₁ := .pF) (t₂ := .vPos) rfl 0 0 0 x
+      (by simp [guardOriginToVar, guardOrigin0, mkVertex])).symm
+  have hvPos_t := FO.graph.eq_third_color htf.symm htb.symm hfb hnf hnA
+  exact proper_upper_edge hproper (t₁ := .vPos) (t₂ := .actPos) rfl 0 x c x
+    (by simp [guardVarToAct, mkVertex]) (hvPos_t.trans ht.symm)
+
+private theorem actNeg_sound_of_color {M : Structure FO.cnf}
+    {col : (Fin (4 + 2) → Fin M.size) → Fin 3}
+    (hproper : ∀ u v, (satToColoringInterpretation.tupleStructure M).RelMap Language.adj ![u, v] →
+      col u ≠ col v)
+    (c x : Fin M.size) (ht : col (mkVertex .actNeg c x) = col (mkVertex .pT 0 0)) :
+    RelMap (M := M) FO.cnf.neg ![c, x] ∧ col (mkVertex .vPos 0 x) ≠ col (mkVertex .pB 0 0) := by
+  obtain ⟨htf, htb, hfb⟩ := palette_colors_ne hproper
+  refine ⟨relMap_of_act_color_eq_true hproper rfl ht, fun hAx => ?_⟩
+  have hnf : col (mkVertex .vNeg 0 x) ≠ col (mkVertex .pF 0 0) :=
+    (proper_upper_edge hproper (t₁ := .pF) (t₂ := .vNeg) rfl 0 0 0 x
+      (by simp [guardOriginToVar, guardOrigin0, mkVertex])).symm
+  have hnv := proper_upper_edge hproper (t₁ := .vPos) (t₂ := .vNeg) rfl 0 x 0 x
+    (by simp [guardSameVar0, mkVertex])
+  have hvNeg_t :=
+    FO.graph.eq_third_color htf.symm htb.symm hfb hnf (fun h => hnv (hAx.trans h.symm))
+  exact proper_upper_edge hproper (t₁ := .vNeg) (t₂ := .actNeg) rfl 0 x c x
+    (by simp [guardVarToAct, mkVertex]) (hvNeg_t.trans ht.symm)
+
+/-- If the output of an OR-gate chain of clause `c` is true at position `k`, then its carried-in
+color `inCol` is true or one of its active-literal gates is true. -/
+private theorem orGate_chain_sound {M : Structure FO.cnf} {col : (Fin (4 + 2) → Fin M.size) → Fin 3}
+    (hproper : ∀ u v, (satToColoringInterpretation.tupleStructure M).RelMap Language.adj ![u, v] →
+      col u ≠ col v)
+    {act g0 g1 out : ColorTag}
+    (hact : upperColorEdge .pB act = some (.guardAnd guardOrigin0 (.const true)))
+    (hout : upperColorEdge .pB out = some (.guardAnd guardOrigin0 (.const true)))
+    (h1 : upperColorEdge act g1 = some (.guardAnd guardSameCell (.const true)))
+    (h01 : upperColorEdge g0 g1 = some (.guardAnd guardSameCell (.const true)))
+    (h0o : upperColorEdge g0 out = some gateG0OutFormula)
+    (h1o : upperColorEdge g1 out = some (.guardAnd guardSameCell (.const true)))
+    (c : Fin M.size) {inCol : Fin 3}
+    (hin : inCol = col (mkVertex .pT 0 0) ∨ inCol = col (mkVertex .pF 0 0))
+    (he0 : inCol ≠ col (mkVertex g0 c 0)) :
+    ∀ k : ℕ, (hk : k < M.size) → col (mkVertex out c ⟨k, hk⟩) = col (mkVertex .pT 0 0) →
+      inCol = col (mkVertex .pT 0 0) ∨ ∃ x, col (mkVertex act c x) = col (mkVertex .pT 0 0) := by
+  obtain ⟨htf, -, -⟩ := palette_colors_ne hproper
+  have hgate (x : Fin M.size) {i : Fin 3}
+      (hi : i = col (mkVertex .pT 0 0) ∨ i = col (mkVertex .pF 0 0))
+      (hi0 : i ≠ col (mkVertex g0 c x))
+      (hx : col (mkVertex out c x) = col (mkVertex .pT 0 0)) :
+      i = col (mkVertex .pT 0 0) ∨ col (mkVertex act c x) = col (mkVertex .pT 0 0) :=
+    orGate_forces htf hi (color_eq_true_or_false_of_pB hproper hact c x) hi0
+      (proper_upper_edge hproper h1 c x c x (by simp [guardSameCell, mkVertex]))
+      (proper_upper_edge hproper h01 c x c x (by simp [guardSameCell, mkVertex]))
+      (proper_upper_edge hproper h0o c x c x
+        (by simp [gateG0OutFormula, ProjectionFormula.realize_toFormula_branch, mkVertex]))
+      (proper_upper_edge hproper h1o c x c x (by simp [guardSameCell, mkVertex])) hx
+  intro k
+  induction k with
+  | zero =>
+    intro hk hout0
+    exact (hgate 0 hin he0 hout0).imp_right (⟨0, ·⟩)
+  | succ k ih =>
+    intro hk hout'
+    let x : Fin M.size := ⟨k, by omega⟩
+    have hlink : col (mkVertex out c x) ≠ col (mkVertex g0 c ⟨k + 1, hk⟩) :=
+      (proper_upper_edge hproper h0o c ⟨k + 1, hk⟩ c x (by
+        fo_simp [gateG0OutFormula, mkVertex]
+        exact .inr ⟨by fin_index [x], rfl⟩)).symm
+    rcases hgate ⟨k + 1, hk⟩ (color_eq_true_or_false_of_pB hproper hout c x) hlink hout' with
+      hprev | hact'
+    · exact ih (by omega) hprev
+    · exact .inr ⟨_, hact'⟩
 
 private theorem satisfiable_of_colorable (M : Structure FO.cnf)
     (hcol : letI := satToColoringInterpretation.tupleStructure M;
@@ -554,115 +746,27 @@ private theorem satisfiable_of_colorable (M : Structure FO.cnf)
     FO.cnf.Satisfiable M := by
   let _ := satToColoringInterpretation.tupleStructure M
   obtain ⟨col, hproper⟩ := hcol
-  let tCol := col (mkVertex .pT 0 0)
-  let fCol := col (mkVertex .pF 0 0)
-  let bCol := col (mkVertex .pB 0 0)
-  have hedge {t₁ t₂ : ColorTag}
-      {p : ProjectionFormula qfNumericLanguage FO.cnf (Fin 2 × Fin (4 + 2))}
-      (h12 : upperColorEdge t₁ t₂ = some p) (c₁ x₁ c₂ x₂ : Fin M.size)
-      (hp : p.toFormula.Realize
-        (fun q : Fin 2 × Fin (4 + 2) => (![mkVertex t₁ c₁ x₁, mkVertex t₂ c₂ x₂] q.1) q.2)) :
-      col (mkVertex t₁ c₁ x₁) ≠ col (mkVertex t₂ c₂ x₂) :=
-    hproper _ _ (directed_edge_to_adj M h12 c₁ x₁ c₂ x₂ hp)
-  have htf : tCol ≠ fCol := hedge (t₁ := .pT) (t₂ := .pF) rfl 0 0 0 0
-    (by simp [guardOriginBoth, guardOrigin0, mkVertex])
-  have htb : tCol ≠ bCol := hedge (t₁ := .pT) (t₂ := .pB) rfl 0 0 0 0
-    (by simp [guardOriginBoth, guardOrigin0, mkVertex])
-  have hfb : fCol ≠ bCol := hedge (t₁ := .pF) (t₂ := .pB) rfl 0 0 0 0
-    (by simp [guardOriginBoth, guardOrigin0, mkVertex])
-  let A (x : Fin M.size) : Prop := col (mkVertex .vPos 0 x) = bCol
-  have hvPos_t_of_not_A (x : Fin M.size) (hnA : ¬ A x) : col (mkVertex .vPos 0 x) = tCol := by
-    have hnf : col (mkVertex .vPos 0 x) ≠ fCol :=
-      (hedge (t₁ := .pF) (t₂ := .vPos) rfl 0 0 0 x
-        (by simp [guardOriginToVar, guardOrigin0, mkVertex])).symm
-    exact FO.graph.eq_third_color htf.symm htb.symm hfb hnf hnA
-  have hvNeg_t_of_A (x : Fin M.size) (hAx : A x) : col (mkVertex .vNeg 0 x) = tCol := by
-    have hnf : col (mkVertex .vNeg 0 x) ≠ fCol :=
-      (hedge (t₁ := .pF) (t₂ := .vNeg) rfl 0 0 0 x
-        (by simp [guardOriginToVar, guardOrigin0, mkVertex])).symm
-    have hnv : col (mkVertex .vPos 0 x) ≠ col (mkVertex .vNeg 0 x) :=
-      hedge (t₁ := .vPos) (t₂ := .vNeg) rfl 0 x 0 x
-        (by simp [guardSameVar0, mkVertex])
-    have hnb : col (mkVertex .vNeg 0 x) ≠ bCol := fun h => hnv (hAx.trans h.symm)
-    exact FO.graph.eq_third_color htf.symm htb.symm hfb hnf hnb
-  -- Vertices adjacent to the palette's `pB` are colored true or false.
-  have hbool {t : ColorTag}
-      (ht : upperColorEdge .pB t = some (.guardAnd guardOrigin0 (.const true)))
-      (c x : Fin M.size) : col (mkVertex t c x) = tCol ∨ col (mkVertex t c x) = fCol :=
-    color_or_of_ne htf htb hfb (hedge ht 0 0 c x (by simp [guardOrigin0, mkVertex])).symm
-  have hlit_sound {t : ColorTag} {r : FO.cnf.Relations 2} {c x : Fin M.size}
-      (he : upperColorEdge .pT t =
-        some (.guardAnd guardOrigin0 (.negLit r ![(1, cPay0), (1, cPay1)])))
-      (ht : col (mkVertex t c x) = tCol) : RelMap (M := M) r ![c, x] := by
-    by_contra hnr
-    refine hedge he 0 0 c x ?_ ht.symm
-    fo_simp [guardOrigin0, mkVertex, hnr]
-  have hactPos_sound (c x : Fin M.size) (ht : col (mkVertex .actPos c x) = tCol) :
-      RelMap (M := M) FO.cnf.pos ![c, x] ∧ A x :=
-    ⟨hlit_sound rfl ht, Classical.byContradiction fun hnA =>
-      hedge (t₁ := .vPos) (t₂ := .actPos) rfl 0 x c x (by simp [guardVarToAct, mkVertex])
-        ((hvPos_t_of_not_A x hnA).trans ht.symm)⟩
-  have hactNeg_sound (c x : Fin M.size) (ht : col (mkVertex .actNeg c x) = tCol) :
-      RelMap (M := M) FO.cnf.neg ![c, x] ∧ ¬ A x :=
-    ⟨hlit_sound rfl ht, fun hAx =>
-      hedge (t₁ := .vNeg) (t₂ := .actNeg) rfl 0 x c x (by simp [guardVarToAct, mkVertex])
-        ((hvNeg_t_of_A x hAx).trans ht.symm)⟩
-  -- If the output of an OR-gate chain of clause `c` is true at some position, then its carried-in
-  -- color `inCol` is true or one of its active-literal gates is true.
-  have hchain {act g0 g1 out : ColorTag}
-      (hact : upperColorEdge .pB act = some (.guardAnd guardOrigin0 (.const true)))
-      (hout : upperColorEdge .pB out = some (.guardAnd guardOrigin0 (.const true)))
-      (h1 : upperColorEdge act g1 = some (.guardAnd guardSameCell (.const true)))
-      (h01 : upperColorEdge g0 g1 = some (.guardAnd guardSameCell (.const true)))
-      (h0o : upperColorEdge g0 out = some gateG0OutFormula)
-      (h1o : upperColorEdge g1 out = some (.guardAnd guardSameCell (.const true)))
-      (c : Fin M.size) {inCol : Fin 3} (hin : inCol = tCol ∨ inCol = fCol)
-      (he0 : inCol ≠ col (mkVertex g0 c 0)) :
-      ∀ k : ℕ, (hk : k < M.size) → col (mkVertex out c ⟨k, hk⟩) = tCol →
-        inCol = tCol ∨ ∃ x, col (mkVertex act c x) = tCol := by
-    have hgate (x : Fin M.size) {i : Fin 3} (hi : i = tCol ∨ i = fCol)
-        (hi0 : i ≠ col (mkVertex g0 c x)) (hx : col (mkVertex out c x) = tCol) :
-        i = tCol ∨ col (mkVertex act c x) = tCol :=
-      orGate_forces htf hi (hbool hact c x) hi0
-        (hedge h1 c x c x (by simp [guardSameCell, mkVertex]))
-        (hedge h01 c x c x (by simp [guardSameCell, mkVertex]))
-        (hedge h0o c x c x
-          (by simp [gateG0OutFormula, ProjectionFormula.realize_toFormula_branch, mkVertex]))
-        (hedge h1o c x c x (by simp [guardSameCell, mkVertex])) hx
-    intro k
-    induction k with
-    | zero =>
-      intro hk hout0
-      exact (hgate 0 hin he0 hout0).imp_right (⟨0, ·⟩)
-    | succ k ih =>
-      intro hk hout'
-      let x : Fin M.size := ⟨k, by omega⟩
-      have hlink : col (mkVertex out c x) ≠ col (mkVertex g0 c ⟨k + 1, hk⟩) :=
-        (hedge h0o c ⟨k + 1, hk⟩ c x (by
-          fo_simp [gateG0OutFormula, mkVertex]
-          exact .inr ⟨by fin_index [x], rfl⟩)).symm
-      rcases hgate ⟨k + 1, hk⟩ (hbool hout c x) hlink hout' with hprev | hact'
-      · exact ih (by omega) hprev
-      · exact .inr ⟨_, hact'⟩
-  refine ⟨A, fun c => ?_⟩
+  obtain ⟨htf, -, -⟩ := palette_colors_ne hproper
+  refine ⟨fun x => col (mkVertex .vPos 0 x) = col (mkVertex .pB 0 0), fun c => ?_⟩
   let mx := QFNumeric.maxFin M.size
   have hmx : M.size - 1 < M.size := NumericFunction.index_lt M.size_ge_two .max
-  have hnegOut : col (mkVertex .negOut c mx) = tCol :=
-    (hbool rfl c mx).resolve_right (hedge (t₁ := .pF) (t₂ := .negOut) rfl 0 0 c mx
-      (by simp [guardOriginToMax1, guardOrigin0, mkVertex, mx])).symm
-  rcases hchain (act := .actNeg) (g0 := .negG0) (g1 := .negG1) (out := .negOut)
-      rfl rfl rfl rfl rfl rfl c (hbool rfl c mx)
-      (hedge (t₁ := .posOut) (t₂ := .negG0) rfl c mx c 0
+  have hnegOut : col (mkVertex .negOut c mx) = col (mkVertex .pT 0 0) :=
+    (color_eq_true_or_false_of_pB hproper rfl c mx).resolve_right
+      (proper_upper_edge hproper (t₁ := .pF) (t₂ := .negOut) rfl 0 0 c mx
+        (by simp [guardOriginToMax1, guardOrigin0, mkVertex, mx])).symm
+  rcases orGate_chain_sound hproper (act := .actNeg) (g0 := .negG0) (g1 := .negG1) (out := .negOut)
+      rfl rfl rfl rfl rfl rfl c (color_eq_true_or_false_of_pB hproper rfl c mx)
+      (proper_upper_edge hproper (t₁ := .posOut) (t₂ := .negG0) rfl c mx c 0
         (by simp [guardBridgeLink, mkVertex, mx])) (M.size - 1) hmx hnegOut with
     hposOut | ⟨x, hx⟩
-  · rcases hchain (act := .actPos) (g0 := .posG0) (g1 := .posG1) (out := .posOut)
-        rfl rfl rfl rfl rfl rfl c (.inr rfl)
-        (hedge (t₁ := .pF) (t₂ := .posG0) rfl 0 0 c 0
+  · rcases orGate_chain_sound hproper (act := .actPos) (g0 := .posG0) (g1 := .posG1)
+        (out := .posOut) rfl rfl rfl rfl rfl rfl c (.inr rfl)
+        (proper_upper_edge hproper (t₁ := .pF) (t₂ := .posG0) rfl 0 0 c 0
           (by simp [guardOriginToZero1, guardOrigin0, mkVertex])) (M.size - 1) hmx hposOut with
       hft | ⟨x, hx⟩
     · exact absurd hft.symm htf
-    · exact ⟨x, .inl (hactPos_sound c x hx)⟩
-  · exact ⟨x, .inr (hactNeg_sound c x hx)⟩
+    · exact ⟨x, .inl (actPos_sound_of_color hproper c x hx)⟩
+  · exact ⟨x, .inr (actNeg_sound_of_color hproper c x hx)⟩
 
 end SatToColoring
 
@@ -677,26 +781,6 @@ theorem simpleGraph_satToColoring
   exact StrongHomClass.theory_model (T := Theory.simpleGraph)
     (satToColoringInterpretation.tupleEquiv (by decide) (hI := hI) M)
 
-/-- **Exact `SimpleThreeColorable` preservation of `satToColoringInterpretation`**: on every ordered
-`FO.cnf` structure `M`, the dimension-6 image belongs to `Ordered.SimpleThreeColorable` if and only
-if `M ∈ Ordered.SAT`. -/
-theorem mem_SimpleThreeColorable_satToColoringInterpretation
-    {hI : satToColoringInterpretation.toDomainInterpretation.Admissible}
-    (M : Structure FO.cnf) :
-    satToColoringInterpretation.toDomainInterpretation.map hI M ∈ SimpleThreeColorable ↔
-      M ∈ SAT := by
-  have hiso := satToColoringInterpretation.mem_of_isoClosed
-    FO.graph.isoClosed_SimpleThreeColorable (by decide) (hI := hI) M
-  change satToColoringInterpretation.toDomainInterpretation.map hI M ∈
-    {N : Structure Language.graph | Bundled.of (c := Language.graph.Structure) N ∈
-      FO.graph.SimpleThreeColorable} ↔ _
-  rw [← hiso, mem_SAT]
-  let _ := satToColoringInterpretation.tupleStructure M
-  change ((Fin (4 + 2) → Fin M.size) ⊨ Theory.simpleGraph ∧
-    FO.graph.Colorable 3 (Fin (4 + 2) → Fin M.size)) ↔ FO.cnf.Satisfiable M
-  exact ⟨fun ⟨_, h⟩ => satisfiable_of_colorable M h,
-    fun h => ⟨simpleGraph_tupleStructure M, colorable_of_satisfiable M h⟩⟩
-
 /-- **Exact `ThreeColorable` preservation of `satToColoringInterpretation`**: on every ordered
 `FO.cnf` structure `M`, the dimension-6 image belongs to `Ordered.ThreeColorable` if and only if
 `M ∈ Ordered.SAT`. -/
@@ -705,15 +789,21 @@ theorem mem_ThreeColorable_satToColoringInterpretation
     (M : Structure FO.cnf) :
     satToColoringInterpretation.toDomainInterpretation.map hI M ∈ ThreeColorable ↔
       M ∈ SAT := by
-  have hiso := satToColoringInterpretation.mem_of_isoClosed
-    FO.graph.isoClosed_ThreeColorable (by decide) (hI := hI) M
-  change satToColoringInterpretation.toDomainInterpretation.map hI M ∈
-    {N : Structure Language.graph | Bundled.of (c := Language.graph.Structure) N ∈
-      FO.graph.ThreeColorable} ↔ _
-  rw [← hiso, mem_SAT]
+  rw [satToColoringInterpretation.mem_query_iff_tupleStructure FO.graph.isoClosed_ThreeColorable
+    (fun _ => Iff.rfl) (by decide) M, mem_SAT]
   let _ := satToColoringInterpretation.tupleStructure M
-  change FO.graph.Colorable 3 (Fin (4 + 2) → Fin M.size) ↔ FO.cnf.Satisfiable M
   exact ⟨satisfiable_of_colorable M, colorable_of_satisfiable M⟩
+
+/-- **Exact `SimpleThreeColorable` preservation of `satToColoringInterpretation`**: on every ordered
+`FO.cnf` structure `M`, the dimension-6 image belongs to `Ordered.SimpleThreeColorable` if and only
+if `M ∈ Ordered.SAT`. -/
+theorem mem_SimpleThreeColorable_satToColoringInterpretation
+    {hI : satToColoringInterpretation.toDomainInterpretation.Admissible}
+    (M : Structure FO.cnf) :
+    satToColoringInterpretation.toDomainInterpretation.map hI M ∈ SimpleThreeColorable ↔
+      M ∈ SAT := by
+  rw [mem_SimpleThreeColorable, ← mem_ThreeColorable,
+    mem_ThreeColorable_satToColoringInterpretation, and_iff_right (simpleGraph_satToColoring M)]
 
 /-- **`Ordered.SAT` quantifier-free projection reduces to `Ordered.SimpleThreeColorable`**
 (without `BIT`). -/

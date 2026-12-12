@@ -30,6 +30,8 @@ classical input, writing a basis string agrees with initializing the concatenate
 ## Main definitions
 
 * `Cslib.Quantum.embedState`: a state on selected qubits with a fixed basis string elsewhere.
+* `Cslib.Quantum.tensorInputState`: tensor-product state `|x⟩ ⊗ |ψ⟩` on `n + m` qubits (input
+  register `0 .. n - 1` fixed to `x` and data register `n .. n + m - 1` in state `ψ`).
 * `Cslib.Quantum.parallelSelectCodes`: parallel disjoint-block circuit multiplexer with a one-hot
   Toffoli selector.
 
@@ -38,6 +40,10 @@ classical input, writing a basis string agrees with initializing the concatenate
 * `Cslib.Quantum.ofFn_inputState`: the input basis state is the input word padded with zeros.
 * `Cslib.Quantum.embedState_ket`: embedding a basis state writes its bits on the selected qubits.
 * `Cslib.Quantum.embedState_eq_sum`: the expansion in embedded basis states.
+* `Cslib.Quantum.tensorInputState_eq_embedState`, `Cslib.Quantum.norm_tensorInputState`,
+  `Cslib.Quantum.tensorInputState_smul`, `Cslib.Quantum.tensorInputState_add`,
+  `Cslib.Quantum.tensorInputState_sum`: `tensorInputState` as an `embedState`, its isometry
+  property, and linearity in the data register.
 * `Cslib.Quantum.Circuit.eval_mapWires_embedState`: running a circuit on the selected qubits
   commutes with embedding its input state.
 * `Cslib.Quantum.eval_place_embedState`: placing a gate on selected qubits commutes with
@@ -424,14 +430,14 @@ theorem measureProb_disjoint_oracle_step {o dst : ℕ} {gs rest : List GateCode}
     (hrest_disj : ∀ g ∈ rest, ∀ q ∈ g.qubits, q < o ∨ o + m ≤ q)
     (X : Fin N → Bool) (hXdst : X ⟨dst, hdst⟩ = false) :
     measureProb (Circuit.eval (Circuit.ofCodes N
-        (gs.map (GateCode.shift o) ++ (false, dst, [o]) :: rest)) (ket X)) (accepting N) =
+        (gs.map (GateCode.shift o) ++ ⟨false, dst, [o]⟩ :: rest)) (ket X)) (accepting N) =
       measureProb (Circuit.run (Circuit.ofCodes m gs) (X ∘ blockEmb o ho)) (accepting m) *
         measureProb (Circuit.eval (Circuit.ofCodes N rest)
           (ket (Function.update X ⟨dst, hdst⟩ true))) (accepting N) +
       (1 - measureProb (Circuit.run (Circuit.ofCodes m gs) (X ∘ blockEmb o ho)) (accepting m)) *
         measureProb (Circuit.eval (Circuit.ofCodes N rest) (ket X)) (accepting N) := by
-  rw [show gs.map (GateCode.shift o) ++ (false, dst, [o]) :: rest =
-      gs.map (GateCode.shift o) ++ [(false, dst, [o])] ++ rest by simp,
+  rw [show gs.map (GateCode.shift o) ++ ⟨false, dst, [o]⟩ :: rest =
+      gs.map (GateCode.shift o) ++ [⟨false, dst, [o]⟩] ++ rest by simp,
     Circuit.ofCodes_append, Circuit.ofCodes_append, Circuit.eval_append, Circuit.eval_append,
     Circuit.ofCodes_map_shift ho hgs]
   set φ_out : Qubits m := Circuit.run (Circuit.ofCodes m gs) (X ∘ blockEmb o ho)
@@ -441,14 +447,14 @@ theorem measureProb_disjoint_oracle_step {o dst : ℕ} {gs rest : List GateCode}
       embedState (blockEmb o ho) X φ_out from
     hX ▸ Circuit.eval_mapWires_embedState (Circuit.ofCodes m gs) (blockEmb o ho) X _]
   by_cases hdst_in : o ≤ dst ∧ dst < o + m
-  · have hcnot_map : Circuit.ofCodes N [(false, dst, [o])] =
-        (Circuit.ofCodes m [(false, dst - o, [0])]).mapWires (blockEmb o ho) := by
+  · have hcnot_map : Circuit.ofCodes N [⟨false, dst, [o]⟩] =
+        (Circuit.ofCodes m [⟨false, dst - o, [0]⟩]).mapWires (blockEmb o ho) := by
       by_cases hEq : dst = o
       · subst hEq
         simp [Circuit.ofCodes, GateCode.toPlacedGate?, Circuit.mapWires]
-      · have hsh : GateCode.shift o (false, dst - o, [0]) = (false, dst, [o]) := by
+      · have hsh : GateCode.shift o ⟨false, dst - o, [0]⟩ = ⟨false, dst, [o]⟩ := by
           simp [GateCode.shift, GateCode.relabel, Nat.sub_add_cancel hdst_in.1]
-        simpa [hsh] using Circuit.ofCodes_map_shift ho (gs := [(false, dst - o, [0])])
+        simpa [hsh] using Circuit.ofCodes_map_shift ho (gs := [⟨false, dst - o, [0]⟩])
           (by simpa using GateCode.wellFormed_cnot (by omega) hm (by omega))
     have hconst (φ : Qubits m) (hφ : ‖φ‖ = 1) :
         measureProb (Circuit.eval (Circuit.ofCodes N rest) (embedState (blockEmb o ho) X φ))
@@ -468,10 +474,10 @@ theorem measureProb_disjoint_oracle_step {o dst : ℕ} {gs rest : List GateCode}
       have := congrArg Fin.val h
       simp at this
       omega
-    have hcnot_cl : GateCode.IsClassical N [(false, dst, [o])] :=
+    have hcnot_cl : GateCode.IsClassical N [⟨false, dst, [o]⟩] :=
       List.forall_mem_singleton.mpr ⟨rfl, GateCode.wellFormed_cnot hdst (by omega) (by omega)⟩
     have hcnot_u (u : Fin m → Bool) :
-        Circuit.eval (Circuit.ofCodes N [(false, dst, [o])]) (ket (glue (blockEmb o ho) u X)) =
+        Circuit.eval (Circuit.ofCodes N [⟨false, dst, [o]⟩]) (ket (glue (blockEmb o ho) u X)) =
           ket (glue (blockEmb o ho) u
             (if u ⟨0, hm⟩ then Function.update X ⟨dst, hdst⟩ true else X)) := by
       rw [Circuit.eval_ofCodes_ket hcnot_cl]
@@ -480,7 +486,7 @@ theorem measureProb_disjoint_oracle_step {o dst : ℕ} {gs rest : List GateCode}
         rw [readBit_of_lt _ (by omega), show (⟨o, by omega⟩ : Fin N) = blockEmb o ho ⟨0, hm⟩ from
           Fin.ext (by simp), glue_apply_emb]
       rw [GateCode.classicalRun_cons, GateCode.classicalRun_nil]
-      simp only [GateCode.classicalStep, GateCode.target_mk, GateCode.controls_mk, hdst,
+      simp only [GateCode.classicalStep, hdst,
         ↓reduceDIte, List.all_cons, List.all_nil, Bool.and_true, hread_o,
         glue_of_not _ _ _ hne_dst, hXdst, Bool.false_xor, glue_update_of_not _ _ _ hne_dst]
       cases u ⟨0, hm⟩
@@ -506,7 +512,7 @@ into `outW` controlled by `flag ℓ`, and swaps `outW` into qubit `0`. -/
 def parallelSelectCodes (n W blk0 outW : ℕ) (flag : ℕ → ℕ) (gs : Fin n → List GateCode) :
     List GateCode :=
   ((List.finRange n).flatMap fun ℓ => (gs ℓ).map (GateCode.shift (blk0 + ℓ.val * W))) ++
-    (((List.range n).map fun ℓ => (false, outW, [flag ℓ, blk0 + ℓ * W])) ++
+    (((List.range n).map fun ℓ => ⟨false, outW, [flag ℓ, blk0 + ℓ * W]⟩) ++
       GateCode.swapCodes outW)
 
 /-- Exact gate count of `parallelSelectCodes`. -/
@@ -520,7 +526,7 @@ theorem length_parallelSelectCodes (n W blk0 outW : ℕ) (flag : ℕ → ℕ)
 private theorem isClassical_parallelSelectTail {n W blk0 outW N : ℕ} (hW : 0 < W)
     (hout_blk : outW < blk0) (hN : blk0 + n * W ≤ N)
     {flag : ℕ → ℕ} (hflag_blk : ∀ ℓ < n, flag ℓ < blk0) (hflag_ne : ∀ ℓ < n, flag ℓ ≠ outW) :
-    GateCode.IsClassical N ((List.range n).map fun ℓ => (false, outW, [flag ℓ, blk0 + ℓ * W])) := by
+    GateCode.IsClassical N ((List.range n).map fun ℓ => ⟨false, outW, [flag ℓ, blk0 + ℓ * W]⟩) := by
   intro g hg
   obtain ⟨ℓ, hℓ, rfl⟩ := List.mem_map.mp hg
   have hℓn := List.mem_range.mp hℓ
@@ -578,7 +584,7 @@ theorem measureProb_parallelSelectCodes {n W blk0 outW N : ℕ} (hW : 0 < W) (ho
     ⟨fun p => blkEmb p.1 p.2, fun _ _ h => let ⟨h1, h2⟩ := hblk_inj h; Prod.ext h1 h2⟩
   set parCodes : List GateCode :=
     (List.finRange n).flatMap fun ℓ => (gs ℓ).map (GateCode.shift (blk0 + ℓ.val * W))
-  set selT : List GateCode := (List.range n).map fun ℓ => (false, outW, [flag ℓ, blk0 + ℓ * W])
+  set selT : List GateCode := (List.range n).map fun ℓ => ⟨false, outW, [flag ℓ, blk0 + ℓ * W]⟩
   have hselT_cl : GateCode.IsClassical N selT :=
     isClassical_parallelSelectTail hW hout_blk hN hflag_blk hflag_ne
   let φ : Fin n → Qubits W := fun ℓ => Circuit.run (Circuit.ofCodes W (gs ℓ)) (X ∘ blkEmb ℓ)
@@ -608,8 +614,7 @@ theorem measureProb_parallelSelectCodes {n W blk0 outW N : ℕ} (hW : 0 < W) (ho
         rcases List.mem_map.mp hg with ⟨_, _, rfl⟩
         rcases List.mem_map.mp hg' with ⟨ℓ', hℓ', rfl⟩
         have hfne := hflag_ne ℓ' (List.mem_range.mp hℓ')
-        simp only [GateCode.target_mk, GateCode.controls_mk, List.mem_cons, List.not_mem_nil,
-          or_false]
+        simp only [List.mem_cons, List.not_mem_nil, or_false]
         omega),
       List.foldl_map, hYpre outW hout_blk, hXout,
       List.foldl_ext _ (fun b ℓ => b ^^ (readBit X (flag ℓ) && readBit Y (blk0 + ℓ * W))) _
@@ -659,5 +664,59 @@ theorem measureProb_parallelSelectCodes {n W blk0 outW N : ℕ} (hW : 0 < W) (ho
         (fun h => absurd (mem_univ ℓ₀) h)]
     simp only [G, true_and, ite_not, ← sum_filter, filter_mem_eq_inter, univ_inter,
       Option.elim_some, measureProb, φ, blkEmb]
+
+/-- Tensor-product state `|x⟩ ⊗ |ψ⟩` on `n + m` qubits (input register `0 .. n - 1` in basis
+state `|x⟩`, data register `n .. n + m - 1` in state `ψ`). -/
+@[expose] noncomputable def tensorInputState {n m : ℕ} (x : Fin n → Bool) (ψ : Qubits m) :
+    Qubits (n + m) :=
+  WithLp.toLp 2 fun u =>
+    if u ∘ blockEmb 0 (by omega) = x then
+      ψ.ofLp (u ∘ blockEmb n le_rfl)
+    else 0
+
+/-- `tensorInputState x ψ` is `embedState` on the data block `n .. n + m - 1` with the input
+register fixed to `x`. -/
+theorem tensorInputState_eq_embedState {n m : ℕ} (x : Fin n → Bool) (ψ : Qubits m) :
+    tensorInputState x ψ =
+      embedState (blockEmb n le_rfl) (glue (blockEmb 0 (by omega)) x (fun _ => false)) ψ := by
+  ext u
+  rw [embedState_apply]
+  dsimp only [tensorInputState]
+  refine if_congr ⟨fun h q hq => ?_, fun h => funext fun i => ?_⟩ rfl rfl
+  · have hqn : q.val < n := by
+      by_contra hge
+      exact hq ⟨q.val - n, by omega⟩ (Fin.ext (by simp only [blockEmb_apply_val]; omega))
+    have hqe : q = blockEmb (m := n) 0 (by omega) ⟨q.val, hqn⟩ :=
+      Fin.ext (by simp only [blockEmb_apply_val, add_zero])
+    rw [hqe, glue_apply_emb]
+    exact congrFun h ⟨q.val, hqn⟩
+  · have hnot : ∀ j : Fin m, blockEmb n le_rfl j ≠ blockEmb (m := n) 0 (by omega) i :=
+      fun j hj => by
+        have hv := congrArg Fin.val hj
+        simp only [blockEmb_apply_val, add_zero] at hv
+        omega
+    simpa only [Function.comp_apply, glue_apply_emb] using h (blockEmb 0 (by omega) i) hnot
+
+/-- `tensorInputState x` is an isometry: `‖|x⟩ ⊗ |ψ⟩‖ = ‖ψ‖`. -/
+theorem norm_tensorInputState {n m : ℕ} (x : Fin n → Bool) (ψ : Qubits m) :
+    ‖tensorInputState x ψ‖ = ‖ψ‖ := by
+  rw [tensorInputState_eq_embedState, LinearIsometry.norm_map]
+
+/-- `tensorInputState x` is scalar-linear in the data state. -/
+theorem tensorInputState_smul {n m : ℕ} (x : Fin n → Bool) (c : ℂ) (ψ : Qubits m) :
+    tensorInputState x (c • ψ) = c • tensorInputState x ψ := by
+  rw [tensorInputState_eq_embedState, map_smul, ← tensorInputState_eq_embedState]
+
+/-- `tensorInputState x` is additive in the data state. -/
+theorem tensorInputState_add {n m : ℕ} (x : Fin n → Bool) (ψ₁ ψ₂ : Qubits m) :
+    tensorInputState x (ψ₁ + ψ₂) = tensorInputState x ψ₁ + tensorInputState x ψ₂ := by
+  rw [tensorInputState_eq_embedState, map_add, ← tensorInputState_eq_embedState,
+    ← tensorInputState_eq_embedState]
+
+/-- `tensorInputState x` preserves finite sums in the data state. -/
+theorem tensorInputState_sum {n m : ℕ} {κ : Type*} (s : Finset κ) (x : Fin n → Bool)
+    (f : κ → Qubits m) :
+    tensorInputState x (∑ k ∈ s, f k) = ∑ k ∈ s, tensorInputState x (f k) := by
+  simp_rw [tensorInputState_eq_embedState, map_sum]
 
 end Cslib.Quantum

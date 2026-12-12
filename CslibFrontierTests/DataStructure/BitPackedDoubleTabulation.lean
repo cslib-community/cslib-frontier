@@ -8,7 +8,6 @@ module
 -- upstream: local-only (test file)
 
 import CslibFrontier.Init
-import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.KWiseIndependent.VarianceTail
@@ -84,23 +83,41 @@ theorem multiSalt_collision_nontrivial :
   refine hbound.trans_eq ?_; rw [hcard, Fintype.card_fin]; norm_num
 
 theorem batch_salt_colliding_nontrivial :
-    let H := (id : (Fin 2 × Fin 4 → Fin 16) → Fin 2 × Fin 4 → Fin 16)
-    let Q_set : Finset (Fin 4) := {0, 1}
+    let H := (id : (Fin 2 × Fin 4 → Fin 32) → Fin 2 × Fin 4 → Fin 32)
+    let Q_set : Finset (Fin 4) := univ
     let W_set : Finset (Fin 4) := {0, 1, 2}
-    (dens ({i | 2 * 2 ≤ #(Q_set.filter fun u =>
-      ∃ v ∈ W_set, u ≠ v ∧ ∃ s : Fin 2, H i (s, u) = H i (s, v))} :
-      Finset (Fin 2 × Fin 4 → Fin 16)) : ℝ) ≤ (9 : ℝ) / 16 := by
-  intro H Q_set W_set
-  have hh : IsKWiseIndependentHash (2 * 2) H := isKWiseIndependentHash_id 4
-  have hbound : (dens ({i | 2 * 2 ≤ #(Q_set.filter fun u =>
-      ∃ v ∈ W_set, u ≠ v ∧ ∃ s : Fin 2, H i (s, u) = H i (s, v))} :
-      Finset (Fin 2 × Fin 4 → Fin 16)) : ℝ) ≤
-      (((#Q_set * #W_set * 2 : ℕ) : ℝ) / Fintype.card (Fin 16)) ^ 2 := by
-    convert hh.dens_card_salt_colliding_ge_le Q_set W_set using 3
-    ext i; simp only [Finset.mem_filter, Finset.mem_univ, true_and]; congr! 2; ext u; simp
-  have hQ : #Q_set = 2 := by decide
-  have hW : #W_set = 3 := by decide
-  refine hbound.trans_eq ?_; rw [hQ, hW, Fintype.card_fin]; norm_num
+    let bad : Finset (Fin 2 × Fin 4 → Fin 32) :=
+      {i | 2 * 2 ≤ #(Q_set.filter fun u =>
+        ∃ v ∈ W_set, u ≠ v ∧ ∃ s : Fin 2, H i (s, u) = H i (s, v))}
+    0 < (dens bad : ℝ) ∧ (dens bad : ℝ) ≤ (9 : ℝ) / 16 := by
+  intro H Q_set W_set bad
+  refine ⟨?_, ?_⟩
+  · have hmem : (fun _ : Fin 2 × Fin 4 => (0 : Fin 32)) ∈ bad := by
+      simp only [bad, mem_filter, mem_univ, true_and, H, id_eq]
+      have hall : Q_set.filter (fun u : Fin 4 =>
+          ∃ v ∈ W_set, u ≠ v ∧ ∃ _s : Fin 2, True) = Q_set := by
+        rw [filter_true_of_mem]
+        intro u _
+        by_cases hu0 : u = 0
+        · exact ⟨1, by decide, hu0 ▸ by decide, 0, trivial⟩
+        · exact ⟨0, by decide, hu0, 0, trivial⟩
+      simpa only [hall] using (by decide : 2 * 2 ≤ #Q_set)
+    exact NNRat.cast_pos.mpr (dens_pos.mpr ⟨_, hmem⟩)
+  · have hh : IsKWiseIndependentHash (2 * 2) H := isKWiseIndependentHash_id 4
+    have hbound : (dens bad : ℝ) ≤
+        (((#Q_set * #W_set * 2 : ℕ) : ℝ) / Fintype.card (Fin 32)) ^ 2 := by
+      dsimp only [bad]
+      convert hh.dens_card_salt_colliding_ge_le Q_set W_set using 3
+      ext i
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+      congr! 2
+      ext u
+      simp
+    have hQ : #Q_set = 4 := by decide
+    have hW : #W_set = 3 := by decide
+    refine hbound.trans_eq ?_
+    rw [hQ, hW, Fintype.card_fin]
+    norm_num
 
 /-! ## 2. `BitPackedArrayProg`: round-trip and straddling `ExecBounded` witness -/
 
@@ -164,16 +181,23 @@ example (w w₀ R c_tab d b_char M_out : ℕ) :
   · exact hpCTab_mk ..
   · exact hpD_mk ..
 
+-- `Seed.equivTopBot` preserves all three fields and `DecidableEq` synthesizes from a plain import.
+example (θ : Seed 4 1 8 25 4) :
+    Seed.equivTopBot θ = ((θ.alpha, θ.top), θ.bot) ∧
+    Seed.equivTopBot.symm ((θ.alpha, θ.top), θ.bot) = θ := ⟨rfl, rfl⟩
+
+example : DecidableEq (Seed 4 1 8 25 4) := inferInstance
+
 /-- Non-trivial (`≤ 1 / 4 < 1`) failure bound on `¬ GoodTop` and conditional `2`-wise
 independence on `Fin 2 × W_set`. -/
 theorem sample_goodTop_and_kWise :
     let W_set : Finset (Fin 16) := {0, 1}
     (PMF.uniformOfFintype (Seed 4 1 8 25 4)).toOuterMeasure
-      {θ | ¬ GoodTop 16 4 4 1 8 25 2 W_set θ.1 θ.top} ≤ (1 : ℝ≥0∞) / 4 ∧
-    ∀ θ : Seed 4 1 8 25 4, GoodTop 16 4 4 1 8 25 2 W_set θ.1 θ.top →
+      {θ | ¬ GoodTop 16 4 4 1 8 25 2 W_set θ.alpha θ.top} ≤ (1 : ℝ≥0∞) / 4 ∧
+    ∀ θ : Seed 4 1 8 25 4, GoodTop 16 4 4 1 8 25 2 W_set θ.alpha θ.top →
       IsKWiseIndependentHash 2
         (fun T₂ : DoubleTabBotSeed 8 25 4 => fun su : Fin 2 × W_set =>
-          evalSalted 16 4 4 1 8 25 4 2 (θ.1, θ.top, T₂) (su.1, su.2.val)) := by
+          evalSalted 16 4 4 1 8 25 4 2 ⟨θ.alpha, θ.top, T₂⟩ (su.1, su.2.val)) := by
   intro W_set
   refine ⟨?_, fun θ hgood => isKWiseIndependentHash_evalSalted_of_goodTop
     (by norm_num : 2 ≤ 2 ^ 25) (by decide : min 4 4 ≤ 1 * 25) hgood⟩
@@ -310,7 +334,7 @@ theorem realizesBounded_evalGen_concrete_nonzero :
       change mem' 4 ≤ hpMaskM hp
       rw [hrep'.1]
       exact Nat.le_of_lt_succ (by
-        have := θ.1.isLt
+        have := θ.alpha.isLt
         dsimp only [hp, hpMaskM_mk]
         omega),
       by decide, by decide⟩

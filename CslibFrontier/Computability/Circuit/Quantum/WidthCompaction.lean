@@ -117,7 +117,7 @@ theorem compactGateCodes_exists {N width : ℕ} (hw : 1 ≤ width) {gs : List Ga
       simp [ρ, (hf_ok g hg q hq).1, (hf_ok g hg q hq).2]
     have hinv : (g.relabel f).relabel ρ = g := by
       obtain ⟨_, t, cs⟩ := g
-      simp only [GateCode.relabel, List.map_map, Prod.mk.injEq, true_and]
+      simp only [GateCode.relabel, List.map_map, GateCode.mk.injEq, true_and]
       exact ⟨hq t List.mem_cons_self,
         (List.map_congr_left fun c hc => hq c (List.mem_cons_of_mem _ hc)).trans (List.map_id _)⟩
     have hrel := GateCode.toPlacedGate?_relabel e ρ (fun i => by simp [ρ])

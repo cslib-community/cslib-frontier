@@ -605,9 +605,9 @@ theorem exists_querySteps_sq_acceptProb_plantReflection_sub_le {m n : ℕ} {V : 
 applies Hadamard to ancilla `ctrl`, a forward controlled query to `U wires.length` on target
 `wires` controlled by `ctrl`, and Hadamard to `ctrl`. -/
 @[expose] def hadamardTestCodes (ctrl : ℕ) (wires : List ℕ) : UnitaryOracleCircuit :=
-  [ .gate (false, (true, ctrl, [])),
+  [ .gate (false, ⟨true, ctrl, []⟩),
     .query ⟨false, some ctrl, wires⟩,
-    .gate (false, (true, ctrl, [])) ]
+    .gate (false, ⟨true, ctrl, []⟩) ]
 
 /-- Every instruction in `hadamardTestCodes ctrl wires` is well formed on `W` qubits whenever the
 underlying controlled query is well formed on `W` qubits. -/
@@ -623,13 +623,13 @@ theorem wellFormed_hadamardTestCodes {W ctrl : ℕ} {wires : List ℕ}
 
 private theorem eval_hadamard_embedState_update {n W : ℕ} (e : Fin n ↪ Fin W) (k : Fin W)
     (hk : ∀ i, e i ≠ k) (s : Fin W → Bool) (ψ : Qubits n) :
-    (Circuit.ofCodes W [(true, k.val, [])]).eval (embedState e s ψ) =
+    (Circuit.ofCodes W [⟨true, k.val, []⟩]).eval (embedState e s ψ) =
       (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • embedState e (Function.update s k false) ψ +
       (if s k then -(((Real.sqrt 2)⁻¹ : ℝ) : ℂ) else (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) •
         embedState e (Function.update s k true) ψ := by
   obtain ⟨g, hg⟩ := Option.isSome_iff_exists.mp
-    ((GateCode.isSome_toPlacedGate?_iff (m := W) (g := (true, k.val, []))).mpr ⟨k.isLt, rfl⟩)
-  have hC : Circuit.ofCodes W [(true, k.val, [])] = [g] := by simp [Circuit.ofCodes, hg]
+    ((GateCode.isSome_toPlacedGate?_iff (m := W) (g := ⟨true, k.val, []⟩)).mpr ⟨k.isLt, rfl⟩)
+  have hC : Circuit.ofCodes W [⟨true, k.val, []⟩] = [g] := by simp [Circuit.ofCodes, hg]
   rw [hC, embedState_eq_sum, embedState_eq_sum, embedState_eq_sum, map_sum, Finset.smul_sum,
     Finset.smul_sum, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun z _ => ?_
@@ -686,7 +686,7 @@ theorem eval_hadamardTestCodes_embedState {n r W : ℕ} (U : UnitaryOracle)
     (hq.2.2 k.val rfl).2 (congrArg Fin.val hi ▸ List.getElem_mem i.isLt)
   let pgX : PlacedGate W := ⟨1, Gate.not, ⟨![k], fun i j _ => Subsingleton.elim i j⟩⟩
   let pgU : PlacedGate W := ⟨wires.length, U wires.length, A0⟩
-  have hpgX : GateCode.toPlacedGate? W (false, k.val, []) = some pgX := by
+  have hpgX : GateCode.toPlacedGate? W ⟨false, k.val, []⟩ = some pgX := by
     simp only [GateCode.toPlacedGate?, dite_eq_left k.isLt, pgX]
   have hX (φ : Qubits n) :
       pgX.eval (embedState e s φ) = embedState e (Function.update s k true) φ := by
@@ -705,11 +705,11 @@ theorem eval_hadamardTestCodes_embedState {n r W : ℕ} (U : UnitaryOracle)
       ← PlacedGate.eval, ← PlacedGate.eval]
     exact congrArg pgX.eval hact
   have hsplit : hadamardTestCodes k.val wires =
-      ([.gate (false, (true, k.val, []))] ++ [.query ⟨false, some k.val, wires⟩]) ++
-        [.gate (false, (true, k.val, []))] := rfl
-  have hH : UnitaryOracleCircuit.toCircuit W U [.gate (false, (true, k.val, []))] =
-      Circuit.ofCodes W [(true, k.val, [])] :=
-    UnitaryOracleCircuit.toCircuit_map_gateCode W U [(true, k.val, [])]
+      ([.gate (false, ⟨true, k.val, []⟩)] ++ [.query ⟨false, some k.val, wires⟩]) ++
+        [.gate (false, ⟨true, k.val, []⟩)] := rfl
+  have hH : UnitaryOracleCircuit.toCircuit W U [.gate (false, ⟨true, k.val, []⟩)] =
+      Circuit.ofCodes W [⟨true, k.val, []⟩] :=
+    UnitaryOracleCircuit.toCircuit_map_gateCode W U [⟨true, k.val, []⟩]
   have hQ (v : Qubits W) :
       (UnitaryOracleCircuit.toCircuit W U [.query ⟨false, some k.val, wires⟩]).eval v =
         unitaryEquiv (place A' (Gate.controlledGate (U wires.length))) v := by

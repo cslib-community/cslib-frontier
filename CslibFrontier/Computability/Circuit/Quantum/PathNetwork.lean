@@ -129,7 +129,7 @@ variable {R : Type*} [Zero R] [One R]
 the Hadamard gate it is `neg` when the target enters and leaves as one, and `1` otherwise; for a
 classical gate it is `1` when the outputs are the gate applied to the inputs, and `0` otherwise. -/
 @[expose] def gateEntry (neg : R) (g : GateCode) (ins outs : List Bool) : R :=
-  if g.1 then (if ins.headD false && outs.headD false then neg else 1)
+  if g.isHadamard then (if ins.headD false && outs.headD false then neg else 1)
   else if outs = (ins.headD false ^^ ins.tail.all id) :: ins.tail then 1 else 0
 
 /-- The port at which a gate with first occurrence `b` reads the qubit `j` in copy `c`: the link
@@ -282,39 +282,39 @@ private theorem sgn_mul_sum_trajWeight {R : Type*} [CommRing R] (gs : List GateC
       have ht := hlt t List.mem_cons_self
       set b := s.getD t false ^^ cs.all fun c => s.getD c false
       have hentry (ys : List Bool) :
-          gateEntry (-1 : R) (false, t, cs) ((qubits (false, t, cs)).map fun j => s.getD j false)
+          gateEntry (-1 : R) ⟨false, t, cs⟩ ((qubits ⟨false, t, cs⟩).map fun j => s.getD j false)
               ys = if ys = b :: cs.map (fun j => s.getD j false) then 1 else 0 := by
         simp [gateEntry, qubits, List.all_map, b]
-      have hset : setQubits (fun j => s.getD j false) (qubits (false, t, cs))
+      have hset : setQubits (fun j => s.getD j false) (qubits ⟨false, t, cs⟩)
           (b :: cs.map fun j => s.getD j false) = fun j => (s.set t b).getD j false := by
         rw [qubits, setQubits_controls _ _ _ _ (List.nodup_cons.mp hnd).1, getD_set_eq_update s ht]
       simp only [hentry, ite_mul, one_mul, zero_mul]
       rw [Finset.sum_comm, Finset.mul_sum]
-      have hlen' : (qubits (false, t, cs)).length =
+      have hlen' : (qubits ⟨false, t, cs⟩).length =
           (b :: cs.map fun j => s.getD j false).length := by simp [qubits]
       simp_rw [fun zs => sum_ofFn_ite_eq (b :: cs.map fun j => s.getD j false) hlen'.symm
         (fun ys => trajWeight (-1 : R) gs (setQubits (fun j => s.getD j false)
-          (qubits (false, t, cs)) ys) (List.ofFn zs) Φ), hset]
+          (qubits ⟨false, t, cs⟩) ys) (List.ofFn zs) Φ), hset]
       rw [← Finset.mul_sum]
       exact ih (s.set t b) (by simpa using hgs') σ
     · obtain ⟨ht, rfl⟩ := hwf
-      have hsum1 (f : List Bool → R) : ∑ ys : Fin (qubits (true, t, [])).length → Bool,
+      have hsum1 (f : List Bool → R) : ∑ ys : Fin (qubits ⟨true, t, []⟩).length → Bool,
           f (List.ofFn ys) = ∑ c : Bool, f [c] := by
         change ∑ ys : Fin 1 → Bool, f (List.ofFn ys) = _
         rw [← (Equiv.funUnique (Fin 1) Bool).symm.sum_comp]
         rfl
       rw [hsum1 fun ys => ∑ zs : Fin (occurrences gs).length → Bool,
-        gateEntry (-1 : R) (true, t, []) ((qubits (true, t, [])).map fun j => s.getD j false) ys *
-          trajWeight (-1) gs (setQubits (fun j => s.getD j false) (qubits (true, t, [])) ys)
+        gateEntry (-1 : R) ⟨true, t, []⟩ ((qubits ⟨true, t, []⟩).map fun j => s.getD j false) ys *
+          trajWeight (-1) gs (setQubits (fun j => s.getD j false) (qubits ⟨true, t, []⟩) ys)
             (List.ofFn zs) Φ, Finset.mul_sum,
         hadamardCount_cons_true, ← (Fin.consEquiv fun _ => Bool).sum_comp, Fintype.sum_prod_type]
       refine Finset.sum_congr rfl fun c _ => ?_
       simp only [Fin.consEquiv_apply, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ,
         List.foldl_cons, pathStep, List.headD_cons, List.tail_cons]
-      have hentry : gateEntry (-1 : R) (true, t, [])
-          ((qubits (true, t, [])).map fun j => s.getD j false) [c] = sgn (s.getD t false && c) := by
+      have hentry : gateEntry (-1 : R) ⟨true, t, []⟩
+          ((qubits ⟨true, t, []⟩).map fun j => s.getD j false) [c] = sgn (s.getD t false && c) := by
         simp [gateEntry, qubits, sgn]
-      have hset : setQubits (fun j => s.getD j false) (qubits (true, t, [])) [c] =
+      have hset : setQubits (fun j => s.getD j false) (qubits ⟨true, t, []⟩) [c] =
           fun j => (s.set t c).getD j false := (getD_set_eq_update s ht c).symm
       rw [← Finset.mul_sum, hentry, hset, ← mul_assoc, ← sgn_xor]
       exact ih (s.set t c) (by simpa using hgs') (σ ^^ (s.getD t false && c))

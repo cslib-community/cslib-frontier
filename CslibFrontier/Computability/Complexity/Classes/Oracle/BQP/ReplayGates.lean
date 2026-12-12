@@ -73,32 +73,30 @@ theorem classicalRun_update_of_disjoint {W : ℕ} {gs : List GateCode} {q : ℕ}
     (fun _ => bit) Z
 
 /-- Two-CNOT wire move: when `dst` and `src` are distinct and initially `false` in `Y`,
-running `[(false, dst, [src]), (false, src, [dst])]` after placing `b` on `src` moves `b`
+running `[⟨false, dst, [src]⟩, ⟨false, src, [dst]⟩]` after placing `b` on `src` moves `b`
 onto `dst` and restores `src` to `false`. -/
 theorem classicalRun_moveBit {W dst src : ℕ} (hne : dst ≠ src) (hdst : dst < W) (hsrc : src < W)
     {Y : Fin W → Bool} (hdst0 : readBit Y dst = false) (hsrc0 : readBit Y src = false)
     (b : Bool) :
-    classicalRun [(false, dst, [src]), (false, src, [dst])]
+    classicalRun [⟨false, dst, [src]⟩, ⟨false, src, [dst]⟩]
       (Function.update Y ⟨src, hsrc⟩ b) =
       Function.update Y ⟨dst, hdst⟩ b := by
   set Y' := Function.update Y ⟨src, hsrc⟩ b
   have hY' (u : ℕ) : readBit Y' u = if u = src then b else readBit Y u :=
     readBit_update Y ⟨src, hsrc⟩ b u
-  set Z₁ := classicalStep (false, dst, [src]) Y'
+  set Z₁ := classicalStep ⟨false, dst, [src]⟩ Y'
   have hZ₁ (u : ℕ) : readBit Z₁ u = if u = dst then b else readBit Y' u := by
     rw [readBit_classicalStep]
-    simp only [target_mk, controls_mk, List.all_cons, List.all_nil, Bool.and_true, hY' src,
-      ↓reduceIte]
+    simp only [List.all_cons, List.all_nil, Bool.and_true, hY' src, ↓reduceIte]
     by_cases hu : u = dst
     · subst u
       rw [ite_eq_left rfl, decide_eq_true ⟨rfl, hdst⟩, Bool.true_and, hY' dst, ite_eq_right hne,
         hdst0, Bool.false_xor]
     · rw [ite_eq_right hu, decide_eq_false fun h => hu h.1, Bool.false_and, Bool.xor_false]
   refine funext_readBit fun p => ?_
-  change readBit (classicalStep (false, src, [dst]) Z₁) p = _
+  change readBit (classicalStep ⟨false, src, [dst]⟩ Z₁) p = _
   rw [readBit_classicalStep]
-  simp only [target_mk, controls_mk, List.all_cons, List.all_nil, Bool.and_true, hZ₁ dst,
-    ↓reduceIte]
+  simp only [List.all_cons, List.all_nil, Bool.and_true, hZ₁ dst, ↓reduceIte]
   by_cases hp_dst : p = dst
   · subst p
     rw [hZ₁ dst, ite_eq_left rfl, decide_eq_false fun h => hne h.1, Bool.false_and, Bool.xor_false,
@@ -120,7 +118,7 @@ theorem classicalRun_moveBit {W dst src : ℕ} (hne : dst ≠ src) (hdst : dst <
 `dst .. dst + ℓ - 1`. -/
 private theorem readBit_classicalRun_cnotBlock {W dst src ℓ : ℕ}
     (hdisj : src + ℓ ≤ dst ∨ dst + ℓ ≤ src) (hdst : dst + ℓ ≤ W) (Y : Fin W → Bool) (p : ℕ) :
-    readBit (classicalRun ((List.range ℓ).map fun i => (false, dst + i, [src + i])) Y) p =
+    readBit (classicalRun ((List.range ℓ).map fun i => ⟨false, dst + i, [src + i]⟩) Y) p =
       if dst ≤ p ∧ p < dst + ℓ then
         readBit Y p ^^ readBit Y (src + (p - dst))
       else readBit Y p := by
@@ -132,8 +130,8 @@ private theorem readBit_classicalRun_cnotBlock {W dst src ℓ : ℕ}
 
 /-- Move input word `x` from wires `1 .. ℓ` into `xBase .. xBase + ℓ - 1` and zero `1 .. ℓ`. -/
 @[expose] def moveInputCodes (xBase ℓ : ℕ) : List GateCode :=
-  ((List.range ℓ).map fun i => (false, xBase + i, [1 + i])) ++
-    ((List.range ℓ).map fun i => (false, 1 + i, [xBase + i]))
+  ((List.range ℓ).map fun i => ⟨false, xBase + i, [1 + i]⟩) ++
+    ((List.range ℓ).map fun i => ⟨false, 1 + i, [xBase + i]⟩)
 
 theorem isClassical_moveInputCodes {W xBase ℓ : ℕ} (h1 : ℓ + 1 ≤ xBase)
     (h2 : xBase + ℓ ≤ W) : IsClassical W (moveInputCodes xBase ℓ) :=
@@ -155,7 +153,7 @@ theorem classicalRun_moveInputCodes {W xBase ℓ : ℕ} (h1 : ℓ + 1 ≤ xBase)
     · rw [readBit_inputState (by simp [hx]; omega) 0]
       rfl
     · exact readBit_inputState_of_le (by simp [hx]; omega)
-  set X₁ := classicalRun ((List.range ℓ).map fun i => (false, xBase + i, [1 + i])) X₀
+  set X₁ := classicalRun ((List.range ℓ).map fun i => ⟨false, xBase + i, [1 + i]⟩) X₀
   have hX₁ (q : ℕ) : readBit X₁ q =
       if 1 ≤ q ∧ q < 1 + ℓ then x.getD (q - 1) false
       else if xBase ≤ q ∧ q < xBase + ℓ then x.getD (q - xBase) false
@@ -179,7 +177,7 @@ theorem classicalRun_moveInputCodes {W xBase ℓ : ℕ} (h1 : ℓ + 1 ≤ xBase)
 /-- Copy `Q` output wires from a shifted compiled circuit at `xBase` into prefix wires
 `0 .. Q - 1`. -/
 @[expose] def copyQueryCodes (xBase z Q : ℕ) (outputs : List ℕ) : List GateCode :=
-  (List.range Q).map fun j => (false, j, [xBase + Reversible.outQubit z (outputs.getD j 0)])
+  (List.range Q).map fun j => ⟨false, j, [xBase + Reversible.outQubit z (outputs.getD j 0)]⟩
 
 theorem isClassical_copyQueryCodes {W xBase z Q : ℕ} (outputs : List ℕ)
     (hQ : Q ≤ xBase) (hz : xBase + z < W) : IsClassical W (copyQueryCodes xBase z Q outputs) :=
@@ -253,7 +251,7 @@ and XORing its output bit `0` onto qubit `0`. -/
     (code : List (Circuits.Boolean.Op × List ℕ) × List ℕ) : List GateCode :=
   let z := inW + code.1.length
   ((Reversible.codes inW z code.1).map (GateCode.shift xB)) ++
-    [(false, 0, [xB + Reversible.outQubit z (code.2.getD 0 0)])]
+    [⟨false, 0, [xB + Reversible.outQubit z (code.2.getD 0 0)]⟩]
 
 theorem isClassical_compileBoolBitCodes {W inW xB : ℕ}
     (code : List (Circuits.Boolean.Op × List ℕ) × List ℕ)
@@ -283,7 +281,7 @@ theorem mem_accepting_classicalRun_compileBoolBitCodes {W xB inW : ℕ}
   obtain ⟨hY₁_out_blk, hY₁_out⟩ := Reversible.readBit_shiftedCodes_outQubit C hz_le hw hblk
   rw [compileBoolBitCodes, mem_accepting hW_pos,
     ← readBit_of_lt (classicalRun _ Y₀) hW_pos, classicalRun_append]
-  simp only [classicalRun_cons, classicalRun_nil, readBit_classicalStep, target_mk, controls_mk,
+  simp only [classicalRun_cons, classicalRun_nil, readBit_classicalStep,
     hW_pos, and_self, decide_true, Bool.true_and, List.all_cons, List.all_nil, Bool.and_true]
   rw [hY₁_out_blk 0 (.inl hxB), hlow 0 hxB, Bool.false_xor]
   exact iff_of_eq (congrArg (· = true) (hY₁_out 0))
@@ -309,12 +307,12 @@ theorem classicalRun_uncompute_copy_and_eval {W xB z Q : ℕ} (outputs : List �
     intro g hg
     obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg
     have := List.mem_range.mp hj
-    dsimp only [target_mk]
+    dsimp only
     omega
   have hcopy_hc : ∀ g ∈ copyG, Q ∉ controls g := by
     intro g hg
     obtain ⟨j, _, rfl⟩ := List.mem_map.mp hg
-    simp only [controls_mk, List.mem_singleton]
+    simp only [List.mem_singleton]
     omega
   have hcopy_idem : classicalRun copyG Y₂ = Y₁ := by
     refine funext_readBit fun p => ?_
@@ -328,7 +326,7 @@ theorem classicalRun_uncompute_copy_and_eval {W xB z Q : ℕ} (outputs : List �
   have heval_ht : ∀ g ∈ evalG.reverse, target g ≠ Q := by
     intro g hg
     obtain ⟨g₀, _, rfl⟩ := List.mem_map.mp (List.mem_reverse.mp hg)
-    dsimp only [target, GateCode.shift, GateCode.relabel]
+    dsimp only [GateCode.shift, GateCode.relabel]
     omega
   have heval_hc : ∀ g ∈ evalG.reverse, Q ∉ controls g := by
     intro g hg hmem
@@ -368,20 +366,9 @@ private theorem computableInPolyTime_outQubit {γ : Type} {enc : γ ↪ List Boo
     ComputableInPolyTime (fun c => Reversible.outQubit (z c) (i c)) enc encUnary := by
   polytime [Reversible.outQubit]
 
-theorem computableInPolyTime_notGate {γ : Type} {enc : γ ↪ List Bool} {tgt : γ → ℕ}
-    (htgt : ComputableInPolyTime tgt enc encUnary) :
-    ComputableInPolyTime (fun c => ((false, tgt c, []) : GateCode)) enc encGateCode :=
-  (ComputableInPolyTime.const false).prod (htgt.prod (.const []))
-
-theorem computableInPolyTime_cnotGate {γ : Type} {enc : γ ↪ List Bool} {tgt ctrl : γ → ℕ}
-    (htgt : ComputableInPolyTime tgt enc encUnary)
-    (hctrl : ComputableInPolyTime ctrl enc encUnary) :
-    ComputableInPolyTime (fun c => ((false, tgt c, [ctrl c]) : GateCode)) enc encGateCode :=
-  (ComputableInPolyTime.const false).prod (htgt.prod (hctrl.cons' (.const [])))
-
 theorem computableInPolyTime_swapStoreCodes {γ : Type} {enc : γ ↪ List Bool} {a b : γ → ℕ}
     (ha : ComputableInPolyTime a enc encUnary) (hb : ComputableInPolyTime b enc encUnary) :
-    ComputableInPolyTime (fun c => ([(false, a c, [b c]), (false, b c, [a c])] : List GateCode))
+    ComputableInPolyTime (fun c => ([⟨false, a c, [b c]⟩, ⟨false, b c, [a c]⟩] : List GateCode))
       enc (encList encGateCode) := by
   polytime
 
@@ -397,9 +384,7 @@ theorem computableInPolyTime_map_shift {γ : Type} {enc : γ ↪ List Bool}
     (hgs : ComputableInPolyTime gs enc (encList encGateCode)) :
     ComputableInPolyTime (fun c => (gs c).map (GateCode.shift (o c)))
       enc (encList encGateCode) := by
-  have hshift (o : ℕ) : GateCode.shift o = fun g => (g.1, g.2.1 + o, g.2.2.map (· + o)) := rfl
-  simp only [hshift]
-  polytime
+  polytime [GateCode.shift, GateCode.relabel]
 
 theorem computableInPolyTime_copyQueryCodes {γ : Type} {enc : γ ↪ List Bool}
     {xB z Q : γ → ℕ} {outputs : γ → List ℕ}

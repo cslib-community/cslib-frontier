@@ -158,7 +158,7 @@ theorem restrict_respects (M : Machine Γ Λ) {S : Set Λ}
   respects_of_map_step (step_liftCfg M hS)
 
 /-- Canonical `Inhabited` instance for a set of states supporting a machine. -/
-@[instance_reducible] def Supports.inhabited {M : Machine Γ Λ} {S : Set Λ}
+@[expose, instance_reducible] def Supports.inhabited {M : Machine Γ Λ} {S : Set Λ}
     (hS : Supports M S) : Inhabited S :=
   ⟨⟨default, hS.1⟩⟩
 

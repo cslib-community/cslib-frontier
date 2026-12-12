@@ -123,7 +123,7 @@ theorem BQPSIZE_compl {s : ℕ → ℕ} {L : Language Bool} (hL : L ∈ BQPSIZE 
   intro n
   obtain ⟨w, gs, hw, hlen, hwf, hdec⟩ := hL n
   have hw0 : 0 < w := lt_of_lt_of_le (by omega) hw
-  refine ⟨w, gs ++ [(false, 0, [])], hw, by simp; omega, fun g hg => ?_, fun x hx => ?_⟩
+  refine ⟨w, gs ++ [⟨false, 0, []⟩], hw, by simp; omega, fun g hg => ?_, fun x hx => ?_⟩
   · rcases List.mem_append.mp hg with hg | hg
     · exact hwf g hg
     · rw [List.mem_singleton.mp hg]
@@ -315,7 +315,7 @@ private theorem qubits_disj_map_shift {gs : List GateCode} {o base W : ℕ} (h :
 private theorem qubits_disj_cnotCopy {k base W : ℕ} {dst src : ℕ → ℕ}
     (hdst : ∀ i < k, dst i < base ∨ base + W ≤ dst i)
     (hsrc : ∀ i < k, src i < base ∨ base + W ≤ src i) :
-    DisjBlock base W ((List.range k).map fun i => (false, dst i, [src i])) := by
+    DisjBlock base W ((List.range k).map fun i => ⟨false, dst i, [src i]⟩) := by
   intro g hg q hq
   obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
   have hi' := List.mem_range.mp hi
@@ -341,10 +341,10 @@ using workspace `ws .. ws + M + code.1.length`, and XORing `outW` outputs into
 private def evalRevCodes (M out0 outW ws : ℕ)
     (code : List (Op × List ℕ) × List ℕ) : List GateCode :=
   let z := M + code.1.length
-  ((List.range M).map fun i => (false, ws + i, [i])) ++
+  ((List.range M).map fun i => ⟨false, ws + i, [i]⟩) ++
     (Reversible.codes M z code.1).map (shift ws) ++
     ((List.range outW).map fun j =>
-      (false, out0 + j, [ws + Reversible.outQubit z (code.2.getD j 0)]))
+      ⟨false, out0 + j, [ws + Reversible.outQubit z (code.2.getD j 0)]⟩)
 
 private theorem length_evalRevCodes_le (M out0 outW ws : ℕ)
     (code : List (Op × List ℕ) × List ℕ) :
@@ -400,7 +400,7 @@ private theorem readBit_classicalRun_evalRevCodes {N M outW : ℕ}
   set z := M + C.code.1.length
   have hcopyIn := readBit_classicalRun_cnotCopy (m := N) (k := M) (fun i => ws + i) (fun i => i)
     (fun _ hi => by omega) (fun _ _ _ _ h => by omega) (fun _ _ _ hi => by omega) X
-  set X1 := classicalRun ((List.range M).map fun i => (false, ws + i, [i])) X
+  set X1 := classicalRun ((List.range M).map fun i => ⟨false, ws + i, [i]⟩) X
   have hX1 (p : ℕ) : readBit X1 p =
       if ws ≤ p ∧ p < ws + M then readBit X (p - ws) else readBit X p := by
     split_ifs with hp
@@ -645,7 +645,7 @@ private def seqStepPrep (L : SeqLayout) (prepCode : ℕ → List (Op × List ℕ
 
 private def seqStepCodes (L : SeqLayout) (prepCode : ℕ → List (Op × List ℕ) × List ℕ)
     (gsq : List GateCode) (i : ℕ) : List GateCode :=
-  seqStepPrep L prepCode i ++ gsq.map (shift (L.qOff i)) ++ [(false, L.n + i, [L.qOff i])]
+  seqStepPrep L prepCode i ++ gsq.map (shift (L.qOff i)) ++ [⟨false, L.n + i, [L.qOff i]⟩]
 
 private def seqFinCodes (L : SeqLayout) (finCode : List (Op × List ℕ) × List ℕ) : List GateCode :=
   evalRevCodes (L.n + L.K) L.finOut 1 L.finBase finCode ++ swapCodes L.finOut
@@ -798,7 +798,7 @@ private theorem abs_acceptProb_seqOracleCodes_sub_le (L : SeqLayout)
       have hqOff_eq : L.qOff i = L.base i + L.Wp := rfl
       rw [show seqSuffixCodes L pCode finC.code gsq i = seqStepPrep L pCode i ++
           (gsq.map (shift (L.qOff i)) ++
-            (false, L.n + i, [L.qOff i]) :: seqSuffixCodes L pCode finC.code gsq (i + 1)) by
+            ⟨false, L.n + i, [L.qOff i]⟩ :: seqSuffixCodes L pCode finC.code gsq (i + 1)) by
           simp only [seqSuffixCodes, show L.K - i = m + 1 by omega, show L.K - (i + 1) = m by omega,
             List.range'_succ, List.flatMap_cons, seqStepCodes, List.append_assoc,
             List.cons_append, List.nil_append],

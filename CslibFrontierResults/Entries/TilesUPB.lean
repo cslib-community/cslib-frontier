@@ -21,8 +21,8 @@ register_result "tiles-upb-ppt-entangled-state" where
     { paper := BennettDiVincenzoMorShorSmolinTerhal1999,
       theorem := "Definition 1, Eq. (3) (3×3 Tiles UPB), and Theorem 1 / Eq. (5) (PPT entangled \
         complementary mixed state)",
-      locator := "arXiv:quant-ph/9808030v2 (SHA-256 633759d1), pp. 1–2, Definition 1, Eq. (3), \
-        Theorem 1, and Eq. (5)" }
+      locator := "arXiv:quant-ph/9808030v2 (12 Feb 1999, 4 pp., SHA-256 633759d1), p. 1 (Def. 1, \
+        Eq. (3)) and p. 2 (Thm. 1, Eq. (5))" }
   ]
   theorems := [
     Cslib.Quantum.inner_tilesUPBVec,
@@ -33,14 +33,13 @@ register_result "tiles-upb-ppt-entangled-state" where
     Cslib.Quantum.isPPT_tilesUPBState,
     Cslib.Quantum.not_isSeparable_tilesUPBState
   ]
-  review := .recorded
-  reviewNote := "Primary-source locators verified by authoring pass against \
-    BennettDiVincenzoMorShorSmolinTerhal1999 arXiv:quant-ph/9808030v2 (SHA-256 633759d1, pp. 1–2, \
-    Definition 1, Eq. (3), Theorem 1, Eq. (5)); PRL 82(26) journal pagination was not inspected \
-    locally. Independent non-author 6-point statement-and-definition check by agent \
-    up-rev-12180-r3 (not human review; primary-source PDFs not inspected in that pass) at \
-    https://github.com/cslib-community/cslib-frontier/pull/12180#issuecomment-7494562124; \
-    awaiting independent non-author verification of the pinned PDF locators."
+  review := .agentReviewed
+  reviewNote := "Checked by reviewer-t1-1c-shard1 on 2026-12-11 at commit 6234d7e3c21 (not human \
+    review) against BennettDiVincenzoMorShorSmolinTerhal1999 \
+    https://arxiv.org/pdf/quant-ph/9808030v2 (4 pp., SHA-256 633759d1, p. 1 Def. 1 & Eq. (3), \
+    p. 2 Thm. 1 & Eq. (5); PRL 82(26) journal pagination not inspected). Verified tilesUPBVec, \
+    tilesUPBProj, tilesUPBState, IsDensityMatrix, IsPPT, IsSeparable, and all 7 registered \
+    theorems."
   scope := "Explicit five-vector two-qutrit (3 × 3) Tiles UPB tilesUPBVec in ℂ³ ⊗ ℂ³ with \
     exposed unit product factors tilesLeft / tilesRight (tilesUPBVec_eq_prodState, matching \
     Eq. (3)). Proves orthonormality (inner_tilesUPBVec), unextendibility over all nonzero \

@@ -1,15 +1,15 @@
 /-
 Copyright (c) 2026 Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth, Samuel Schlesinger
+Authors: Karn Seth, Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.BooleanAnalysis.BernoulliPMF
 public import CslibFrontier.Foundations.Combinatorics.Sunflower
-public import CslibFrontier.Probability.PMF
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Nat.Log
 
@@ -19,11 +19,9 @@ import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.Entropy.Fano
 import CslibFrontier.Probability.Entropy.Pi
-import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
@@ -180,12 +178,6 @@ theorem IsSpread.card_filter_le {κ : ℝ} {F : Finset (Finset α)} (h : IsSprea
   rw [zpow_neg, zpow_natCast, inv_mul_eq_div, le_div_iff₀ hpos, mul_comm]
   exact h T
 
-/-- The `q`-random subset of a finite ground type `α`: each element is included independently with
-probability `q ∈ [0, 1]`. -/
-noncomputable def bernoulliSubsetPMF [Fintype α] (q : Set.Icc (0 : ℝ) 1) :
-    PMF (Finset α) :=
-  (PMF.pi fun _ : α => PMF.coin q).map fun w => Finset.univ.filter fun a => w a = true
-
 /-- Explicit computable ALWZ spread threshold
 `κ(r, w) = 16 · r · s · L = Θ(r log(r w) log(r log(r w)))`, where
 `s = ⌈log₂(2 r · max 1 w)⌉` and `L = 2 · ⌈log₂(4 r · max 1 s)⌉`. -/
@@ -205,51 +197,6 @@ section BernoulliSubset
 
 variable {α : Type*} [Fintype α]
 
-/-- Bijection between `Finset α` and Boolean indicators `α → Bool`. -/
-private def finsetEquivBoolFun [DecidableEq α] : Finset α ≃ (α → Bool) where
-  toFun S a := decide (a ∈ S)
-  invFun w := Finset.univ.filter fun a => w a = true
-  left_inv S := by
-    ext a
-    simp
-  right_inv w := by
-    funext a
-    cases h : w a <;> simp [h]
-
-private theorem bernoulliSubsetPMF_eq_pi [DecidableEq α] (q : Set.Icc (0 : ℝ) 1) (Z : Finset α) :
-    bernoulliSubsetPMF q Z = (PMF.pi fun _ : α => PMF.coin q) (finsetEquivBoolFun Z) := by
-  change ((PMF.pi fun _ : α => PMF.coin q).map finsetEquivBoolFun.symm) Z = _
-  conv_lhs => rw [← finsetEquivBoolFun.symm_apply_apply Z]
-  rw [PMF.map_apply_of_injective _ finsetEquivBoolFun.symm.injective]
-
-private theorem card_filter_mem_and_notMem [DecidableEq α] (Z : Finset α) :
-    (Finset.univ.filter fun a : α => a ∈ Z).card = Z.card ∧
-      (Finset.univ.filter fun a : α => a ∉ Z).card = Fintype.card α - Z.card := by
-  refine ⟨?_, ?_⟩
-  · congr 1
-    ext a
-    simp
-  · rw [← Finset.card_univ, ← Finset.card_sdiff_of_subset (Finset.subset_univ Z)]
-    congr 1
-    ext a
-    simp
-
-/-- Point-mass law of `bernoulliSubsetPMF`: each subset `Z ⊆ α` has probability
-`q ^ #Z * (1 - q) ^ (|α| - #Z)`. -/
-theorem bernoulliSubsetPMF_apply (q : Set.Icc (0 : ℝ) 1) (Z : Finset α) :
-    (bernoulliSubsetPMF q Z).toReal =
-      (q : ℝ) ^ Z.card * (1 - (q : ℝ)) ^ (Fintype.card α - Z.card) := by
-  classical
-  rw [bernoulliSubsetPMF_eq_pi, PMF.pi_apply, ENNReal.toReal_prod]
-  have hterm (a : α) :
-      (PMF.coin q (finsetEquivBoolFun Z a)).toReal = if a ∈ Z then (q : ℝ) else 1 - (q : ℝ) := by
-    by_cases ha : a ∈ Z
-    · simp [finsetEquivBoolFun, ha, PMF.coin_apply_toReal]
-    · simp [finsetEquivBoolFun, ha, PMF.coin_apply_toReal]
-  simp_rw [hterm]
-  rw [Finset.prod_ite, Finset.prod_const, Finset.prod_const,
-    (card_filter_mem_and_notMem Z).1, (card_filter_mem_and_notMem Z).2]
-
 private theorem mem_support_bernoulliSubsetPMF {q : Set.Icc (0 : ℝ) 1}
     (hq0 : 0 < (q : ℝ)) (hq1 : (q : ℝ) < 1) (Z : Finset α) :
     Z ∈ (bernoulliSubsetPMF q).support := by
@@ -266,74 +213,36 @@ private theorem entropy_bernoulliSubsetPMF (q : Set.Icc (0 : ℝ) 1) :
     PMF.entropy (bernoulliSubsetPMF (α := α) q) =
       (Fintype.card α : ℝ) * (Real.binEntropy q / Real.log 2) := by
   classical
-  change PMF.entropy ((PMF.pi fun _ : α => PMF.coin q).map finsetEquivBoolFun.symm) = _
-  rw [PMF.entropy_map_of_injective _ finsetEquivBoolFun.symm.injective, PMF.entropy_pi]
+  rw [bernoulliSubsetPMF_eq_map, PMF.entropy_map_of_injective _ BitString.supportEquiv.injective,
+    BitString.bernoulliPMF, PMF.entropy_pi]
   simp [PMF.entropy_coin]
 
 private theorem expect_card_union_bernoulliSubsetPMF [DecidableEq α]
     (q : Set.Icc (0 : ℝ) 1) (A : Finset α) :
     ∑ W : Finset α, (bernoulliSubsetPMF q W).toReal * ((W ∪ A).card : ℝ) =
       (q : ℝ) * Fintype.card α + (1 - (q : ℝ)) * A.card := by
-  have hmap : ∑ W : Finset α, (bernoulliSubsetPMF q W).toReal * ((W ∪ A).card : ℝ) =
-      ∑ w : α → Bool, ((PMF.pi fun _ : α => PMF.coin q) w).toReal *
-        ((finsetEquivBoolFun.symm w ∪ A).card : ℝ) := by
-    refine Fintype.sum_equiv (finsetEquivBoolFun (α := α)) _ _ fun W => ?_
-    rw [bernoulliSubsetPMF_eq_pi, finsetEquivBoolFun.symm_apply_apply]
-  rw [hmap]
+  rw [sum_bernoulliSubsetPMF_mul]
   have hcard (w : α → Bool) :
-      ((finsetEquivBoolFun.symm w ∪ A).card : ℝ) =
+      ((Finset.univ.filter (fun a => w a = true) ∪ A).card : ℝ) =
         ∑ a : α, if (w a = true ∨ a ∈ A) then (1 : ℝ) else 0 := by
     rw [Finset.sum_boole]
     congr 1
     congr 1
     ext a
-    simp [finsetEquivBoolFun]
-  simp_rw [hcard]
-  rw [PMF.sum_pi_mul_sum (fun _ : α => PMF.coin q)
-    (fun a b => if (b = true ∨ a ∈ A) then (1 : ℝ) else 0)]
+    simp
+  simp_rw [hcard, BitString.bernoulliAverage_sum]
   have hterm (a : α) :
-      ∑ b : Bool, (PMF.coin q b).toReal * (if (b = true ∨ a ∈ A) then (1 : ℝ) else 0) =
+      BitString.bernoulliAverage (ι := α) q (fun w => if (w a = true ∨ a ∈ A) then 1 else 0) =
         if a ∈ A then 1 else (q : ℝ) := by
-    rw [Fintype.sum_bool]
     by_cases ha : a ∈ A
-    · simp only [ha, or_true, ↓reduceIte, mul_one, PMF.coin_apply_toReal, Bool.false_eq_true]
-      ring
-    · simp [ha, PMF.coin_apply_toReal]
+    · simp [ha, BitString.bernoulliAverage_const]
+    · simp [ha, BitString.bernoulliAverage_coordinate]
   simp_rw [hterm]
   rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const, nsmul_eq_mul, nsmul_eq_mul, mul_one,
-    (card_filter_mem_and_notMem A).1, (card_filter_mem_and_notMem A).2,
+    Finset.filter_mem_eq_of_subset (Finset.subset_univ A), Finset.filter_notMem_eq_sdiff,
+    Finset.card_sdiff_of_subset (Finset.subset_univ A), Finset.card_univ,
     Nat.cast_sub (Finset.card_le_univ A)]
   ring
-
-private theorem coin_bind_or (q₁ q₂ : Set.Icc (0 : ℝ) 1) :
-    ((PMF.coin q₁).bind fun b₁ => (PMF.coin q₂).map fun b₂ => b₁ || b₂) =
-      PMF.coin ⟨1 - (1 - q₁) * (1 - q₂),
-        ⟨by nlinarith [q₁.property.1, q₁.property.2, q₂.property.1, q₂.property.2],
-         by nlinarith [q₁.property.1, q₁.property.2, q₂.property.1, q₂.property.2]⟩⟩ := by
-  ext b
-  apply (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
-  rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
-  simp only [PMF.map_apply, tsum_fintype, Fintype.sum_bool]
-  cases b with
-  | false =>
-    simp only [Bool.true_or, Bool.false_eq_true, ↓reduceIte, add_zero, mul_zero,
-      Bool.false_or, zero_add, ENNReal.toReal_mul, PMF.coin_apply_toReal]
-    ring
-  | true =>
-    simp only [Bool.true_or, ↓reduceIte, Bool.false_or, Bool.true_eq_false, add_zero]
-    have h1 : (PMF.coin q₂ true + PMF.coin q₂ false).toReal = 1 := by
-      have := PMF.sum_toReal (PMF.coin q₂)
-      rw [Fintype.sum_bool] at this
-      rwa [ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-    have hnt1 : PMF.coin q₁ true * (PMF.coin q₂ true + PMF.coin q₂ false) ≠ ⊤ :=
-      ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
-        (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩)
-    have hnt2 : PMF.coin q₁ false * PMF.coin q₂ true ≠ ⊤ :=
-      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)
-    rw [ENNReal.toReal_add hnt1 hnt2, ENNReal.toReal_mul, ENNReal.toReal_mul, h1,
-      PMF.coin_apply_toReal, PMF.coin_apply_toReal, PMF.coin_apply_toReal, PMF.coin_apply_toReal]
-    simp only [↓reduceIte, Bool.false_eq_true]
-    ring
 
 /-- The union of two independent Bernoulli random subsets with densities `q₁` and `q₂` is a
 Bernoulli random subset with density `1 - (1 - q₁)(1 - q₂)`. -/
@@ -344,38 +253,22 @@ theorem bernoulliSubsetPMF_bind_union [DecidableEq α] (q₁ q₂ : Set.Icc (0 :
         ⟨1 - (1 - q₁) * (1 - q₂),
           ⟨by nlinarith [q₁.property.1, q₁.property.2, q₂.property.1, q₂.property.2],
            by nlinarith [q₁.property.1, q₁.property.2, q₂.property.1, q₂.property.2]⟩⟩ := by
-  let q₃ : Set.Icc (0 : ℝ) 1 :=
-    ⟨1 - (1 - q₁) * (1 - q₂),
-      ⟨by nlinarith [q₁.property.1, q₁.property.2, q₂.property.1, q₂.property.2],
-       by nlinarith [q₁.property.1, q₁.property.2, q₂.property.1, q₂.property.2]⟩⟩
-  have hpi :
-      ((PMF.pi fun _ : α => PMF.coin q₁).bind fun w₁ =>
-        (PMF.pi fun _ : α => PMF.coin q₂).map fun w₂ => fun a => w₁ a || w₂ a) =
-      PMF.pi fun _ : α => PMF.coin q₃ := by
-    have hcomp :
-        ((PMF.pi fun _ : α => PMF.coin q₁).bind fun w₁ =>
-          (PMF.pi fun _ : α => PMF.coin q₂).map fun w₂ => fun a => w₁ a || w₂ a) =
-        PMF.pi fun _ : α => (PMF.coin q₁).bind fun b₁ => (PMF.coin q₂).map fun b₂ => b₁ || b₂ := by
-      rw [PMF.pi_bind]
-      congr 1
-      funext w₁
-      exact (PMF.pi_map (fun _ : α => PMF.coin q₂) (fun a b₂ => w₁ a || b₂)).symm
-    rw [hcomp]
-    simp_rw [coin_bind_or q₁ q₂]
-    rfl
-  change (((PMF.pi fun _ : α => PMF.coin q₁).map finsetEquivBoolFun.symm).bind fun W₁ =>
-      ((PMF.pi fun _ : α => PMF.coin q₂).map finsetEquivBoolFun.symm).map fun W₂ => W₁ ∪ W₂) =
-    (PMF.pi fun _ : α => PMF.coin q₃).map finsetEquivBoolFun.symm
-  rw [PMF.bind_map, ← hpi, PMF.map_bind]
-  refine congrArg _ (funext fun w₁ => ?_)
-  change ((PMF.pi fun _ : α => PMF.coin q₂).map finsetEquivBoolFun.symm).map
-      (fun W₂ => finsetEquivBoolFun.symm w₁ ∪ W₂) =
-    ((PMF.pi fun _ : α => PMF.coin q₂).map fun w₂ a => w₁ a || w₂ a).map finsetEquivBoolFun.symm
-  rw [PMF.map_comp, PMF.map_comp]
+  ext W
+  apply (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
+  let score (V : Finset α) : ℝ := if V = W then 1 else 0
+  have mass (μ : PMF (Finset α)) : (μ W).toReal = ∑ V, (μ V).toReal * score V := by
+    simp [score, mul_ite]
+  simp_rw [mass, PMF.sum_bind_mul, PMF.sum_map_mul, sum_bernoulliSubsetPMF_mul]
+  have hunion (x y : α → Bool) :
+      Finset.univ.filter (fun a => x a = true) ∪ Finset.univ.filter (fun a => y a = true) =
+        Finset.univ.filter (fun a => (x a || y a) = true) := by
+    ext a
+    simp
+  simp_rw [hunion]
+  rw [BitString.bernoulliAverage_union _ _
+    (fun x : α → Bool => score (Finset.univ.filter fun i => x i = true))]
   congr 1
-  funext w₂
-  ext a
-  simp [finsetEquivBoolFun]
+  ring
 
 end BernoulliSubset
 
@@ -532,13 +425,13 @@ private theorem entropy_inter_bernoulliSubsetPMF (q : Set.Icc (0 : ℝ) 1) (B : 
   have hfac : ((bernoulliSubsetPMF q).map fun W => W ∩ B) =
       ((PMF.pi fun _ : α => PMF.coin q).map restrictBool).map
         fun f => ((subsetEquivBoolFun B).symm f).val := by
-    simp only [bernoulliSubsetPMF, PMF.map_comp]
+    simp only [bernoulliSubsetPMF_eq_map, BitString.bernoulliPMF, PMF.map_comp]
     congr 1
     funext w
     ext x
     simp only [Function.comp_apply, Finset.mem_inter, Finset.mem_filter, Finset.mem_univ,
-      true_and, subsetEquivBoolFun, Equiv.coe_fn_symm_mk, Finset.mem_map,
-      Function.Embedding.coeFn_mk, restrictBool]
+      true_and, BitString.supportEquiv_apply, subsetEquivBoolFun, Equiv.coe_fn_symm_mk,
+      Finset.mem_map, Function.Embedding.coeFn_mk, restrictBool]
     constructor
     · rintro ⟨hwx, hxb⟩
       exact ⟨⟨x, hxb⟩, hwx, rfl⟩
@@ -1517,6 +1410,7 @@ private theorem uniform_coloring_marginal_eq_bernoulliSubsetPMF {r : ℕ} [Nonem
     ext a
     simp
   rw [h2, ← PMF.map_comp, h1]
+  rw [bernoulliSubsetPMF_eq_map, BitString.bernoulliPMF]
   rfl
 
 private theorem exists_coloring_hitting_all_classes {r w : ℕ} (hr : 1 ≤ r)

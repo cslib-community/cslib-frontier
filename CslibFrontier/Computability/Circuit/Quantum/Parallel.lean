@@ -356,8 +356,8 @@ theorem Circuit.matrix_comm_of_disjoint {C₁ C₂ : Circuit N}
 /-! ### Relabelled and shifted gate codes -/
 
 /-- The gate code with every qubit number relabelled by `ρ`. -/
-def GateCode.relabel (ρ : ℕ → ℕ) : GateCode → GateCode
-  | (h, t, cs) => (h, ρ t, cs.map ρ)
+def GateCode.relabel (ρ : ℕ → ℕ) (g : GateCode) : GateCode :=
+  ⟨g.isHadamard, ρ g.target, g.controls.map ρ⟩
 
 /-- The gate code `g` with every qubit number increased by `o`. -/
 def GateCode.shift (o : ℕ) (g : GateCode) : GateCode := g.relabel (· + o)
@@ -431,18 +431,18 @@ theorem GateCode.toPlacedGate?_relabel (e : Fin m ↪ Fin N) (ρ : ℕ → ℕ)
     simp only [PlacedGate.mapWires, PlacedGate.mk.injEq, heq_eq_eq, true_and]
     exact Function.Embedding.ext fun i => Fin.ext ((hA i).trans (hρ (A i)))
   match g, hg with
-  | (true, t, []), hg =>
+  | ⟨true, t, []⟩, hg =>
     have ht : t < m := hg.1
     simp only [relabel, toPlacedGate?, ht, hlt ht, ↓reduceDIte, List.map_nil, Option.map_some,
       Option.some.injEq]
     exact key _ _ _ fun i => by fin_cases i; rfl
-  | (true, _, _ :: _), hg => exact absurd hg.2 (List.cons_ne_nil _ _)
-  | (false, t, []), hg =>
+  | ⟨true, _, _ :: _⟩, hg => exact absurd hg.2 (List.cons_ne_nil _ _)
+  | ⟨false, t, []⟩, hg =>
     have ht : t < m := hg.2.2 t (List.mem_cons_self ..)
     simp only [relabel, toPlacedGate?, ht, hlt ht, ↓reduceDIte, List.map_nil, Option.map_some,
       Option.some.injEq]
     exact key _ _ _ fun i => by fin_cases i; rfl
-  | (false, t, [c]), hg =>
+  | ⟨false, t, [c]⟩, hg =>
     obtain ⟨-, hnd, hw⟩ := hg
     have ht : t < m := hw t (by simp)
     have hc : c < m := hw c (by simp)
@@ -452,7 +452,7 @@ theorem GateCode.toPlacedGate?_relabel (e : Fin m ↪ Fin N) (ρ : ℕ → ℕ)
       dite_eq_left (show ρ c < N ∧ ρ t < N ∧ ρ c ≠ ρ t from ⟨hlt hc, hlt ht, hinj hc ht hct⟩),
       Option.map_some, Option.some.injEq]
     exact key _ _ _ fun i => by fin_cases i <;> rfl
-  | (false, t, [c₁, c₂]), hg =>
+  | ⟨false, t, [c₁, c₂]⟩, hg =>
     obtain ⟨-, hnd, hw⟩ := hg
     have ht : t < m := hw t (by simp)
     have hc₁ : c₁ < m := hw c₁ (by simp)
@@ -465,7 +465,7 @@ theorem GateCode.toPlacedGate?_relabel (e : Fin m ↪ Fin N) (ρ : ℕ → ℕ)
         ρ c₂ ≠ ρ t from ⟨hlt hc₁, hlt hc₂, hlt ht, hinj hc₁ hc₂ (by omega),
           hinj hc₁ ht (by omega), hinj hc₂ ht (by omega)⟩), Option.map_some, Option.some.injEq]
     exact key _ _ _ fun i => by fin_cases i <;> rfl
-  | (false, _, _ :: _ :: _ :: _), hg => exact absurd hg.1 (by simp)
+  | ⟨false, _, _ :: _ :: _ :: _⟩, hg => exact absurd hg.1 (by simp)
 
 /-- **A shifted well-formed gate code denotes the gate on the shifted block.** -/
 theorem GateCode.toPlacedGate?_shift {o : ℕ} (h : o + m ≤ N) {g : GateCode}

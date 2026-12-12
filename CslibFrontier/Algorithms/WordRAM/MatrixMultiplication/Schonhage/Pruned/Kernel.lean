@@ -83,7 +83,7 @@ theorem NodeProgress.scan_eq {L f a0 b0 n d p E k : ℕ} {S : Finset (OutStr (n 
     (hx : NodeReady L f a0 b0 (n + 1) d p E S x)
     (hy : NodeProgress L f a0 b0 n d p E S a b x k y) (t : Fin 10) :
     scanSet true t.val (fun i => y.mem (f + 4 * (L + 1) + d * 10 ^ L + i)) S.card =
-      (childSet S (Encoding.termDigits t)).image (fun q => (queryIndex q).val) := by
+      (childSet S (DigitCodes.termDigits t)).image (fun q => (queryIndex q).val) := by
   rw [scanSet_child, Finset.image_congr fun i hi => hy.requests i (Finset.mem_range.mp hi),
     hx.image_read, childCodes_eq_image]
 
@@ -157,15 +157,15 @@ theorem NodeProgress.child_source {L f a0 b0 n d p E base : ℕ}
     (hc : ∀ v, x.mem (base + p + 10 ^ d * (Encoding.leafIndex v).val) =
       Signed.encode (c v)) (v : Leaf n) :
     u.mem (base + (p + k.val * 10 ^ d) + 10 ^ (d + 1) * (Encoding.leafIndex v).val) =
-      Signed.encode (sliceAt c (Encoding.termDigits k) v) := by
+      Signed.encode (sliceAt c (DigitCodes.termDigits k) v) := by
   have hd : d < L := by
     have := hx.depth_add
     omega
-  let t := Encoding.termDigits k
+  let t := DigitCodes.termDigits k
   have hnot := notMem_nodeWrites_before (L := L) (d := d) (hx.source_before hbase (Fin.cons t v))
   have haddr : base + (p + k.val * 10 ^ d) + 10 ^ (d + 1) * (Encoding.leafIndex v).val =
       base + p + 10 ^ d * (Encoding.leafIndex (Fin.cons t v)).val := by
-    rw [leafIndex_cons, Encoding.termDigits.symm_apply_apply k, pow_succ]
+    rw [leafIndex_cons, DigitCodes.termDigits.symm_apply_apply k, pow_succ]
     ring
   rw [haddr, hpush _ (fun h => hnot (childWrites_subset_nodeWrites hd h)), hy.footprint _ hnot]
   exact hc (Fin.cons t v)
@@ -176,11 +176,11 @@ theorem exec_progress_child {w L f a0 b0 n d p E : ℕ}
     (S : Finset (OutStr (n + 1))) (a b : Leaf (n + 1) → ℤ) (x y : Data registers)
     (hx : NodeReady L f a0 b0 (n + 1) d p E S x) (k : Fin 10)
     (hy : NodeProgress L f a0 b0 n d p E S a b x k.val y)
-    (hne : (childSet S (Encoding.termDigits k)).Nonempty)
+    (hne : (childSet S (DigitCodes.termDigits k)).Nonempty)
     (hfit : Fits w (nodeBudget L f a0 b0 E (n + 1))) :
     ∃ z, ExecWithin w step y z (20 * S.card + 42) ∧
       NodeReady L f a0 b0 n (d + 1) (p + k.val * 10 ^ d) (y.regs epoch + 1)
-        (childSet S (Encoding.termDigits k)) z ∧
+        (childSet S (DigitCodes.termDigits k)) z ∧
       Modifies (childWrites L f d) y.mem z.mem ∧
       Fits w (nodeBudget L f a0 b0 (y.regs epoch + 1) n) := by
   have hd : d < L := by
@@ -210,9 +210,9 @@ theorem exec_progress_child {w L f a0 b0 n d p E : ℕ}
   · rw [pow_succ]
     nlinarith only [hx.prefix_lt, k.isLt]
   change z.mem (f + 4 * (d + 1) + j.val) =
-    ![(childSet S (Encoding.termDigits k)).card, p + k.val * 10 ^ d, 10 ^ (d + 1), 0] j
+    ![(childSet S (DigitCodes.termDigits k)).card, p + k.val * 10 ^ d, 10 ^ (d + 1), 0] j
   fin_cases j
-  · change z.mem (f + 4 * (d + 1)) = (childSet S (Encoding.termDigits k)).card
+  · change z.mem (f + 4 * (d + 1)) = (childSet S (DigitCodes.termDigits k)).card
     simpa only [input, hscan, card_image_queryIndex] using hcount
   · exact hpref
   · exact hstride
@@ -238,7 +238,7 @@ theorem exec_progress_empty {w L f a0 b0 n d p E : ℕ}
     (S : Finset (OutStr (n + 1))) (a b : Leaf (n + 1) → ℤ) (x y : Data registers)
     (hx : NodeReady L f a0 b0 (n + 1) d p E S x) (k : Fin 10)
     (hy : NodeProgress L f a0 b0 n d p E S a b x k.val y)
-    (hempty : childSet S (Encoding.termDigits k) = ∅)
+    (hempty : childSet S (DigitCodes.termDigits k) = ∅)
     (hfit : Fits w (nodeBudget L f a0 b0 E (n + 1))) :
     ∃ z, ExecWithin w step y z (20 * S.card + 33) ∧
       NodeProgress L f a0 b0 n d p E S a b x (k.val + 1) z := by
@@ -324,11 +324,11 @@ theorem exec_progress_return {w L f a0 b0 n d p E A B : ℕ}
     (S : Finset (OutStr (n + 1))) (a b : Leaf (n + 1) → ℤ)
     (x y u z : Data registers) (hx : NodeReady L f a0 b0 (n + 1) d p E S x) (k : Fin 10)
     (hy : NodeProgress L f a0 b0 n d p E S a b x k.val y)
-    (hne : (childSet S (Encoding.termDigits k)).Nonempty)
+    (hne : (childSet S (DigitCodes.termDigits k)).Nonempty)
     (hpush : Modifies (childWrites L f d) y.mem u.mem)
     (hz : NodeResult L f a0 b0 n (d + 1) (y.regs epoch + 1)
-      (childSet S (Encoding.termDigits k))
-      (sliceAt a (Encoding.termDigits k)) (sliceAt b (Encoding.termDigits k)) u z)
+      (childSet S (DigitCodes.termDigits k))
+      (sliceAt a (DigitCodes.termDigits k)) (sliceAt b (DigitCodes.termDigits k)) u z)
     (ha : ∀ v, |a v| ≤ (A : ℤ)) (hb : ∀ v, |b v| ≤ (B : ℤ))
     (hw : 0 < w) (hmag : magnitudeBound L A B < 2 ^ (w - 1))
     (hfit : Fits (w + 2) (nodeBudget L f a0 b0 E (n + 1))) :
@@ -359,14 +359,14 @@ theorem exec_progress_return {w L f a0 b0 n d p E A B : ℕ}
   let V := fun c => if h : c < 10 ^ (n + 1) then
     partialValue a b S (queryAt ⟨c, h⟩) k.val else 0
   let C := fun c => if h : c < 10 ^ n then
-    Pruned.childResult a b S (Encoding.termDigits k) (queryAt ⟨c, h⟩) else 0
+    Pruned.childResult a b S (DigitCodes.termDigits k) (queryAt ⟨c, h⟩) else 0
   have hV (q : OutStr (n + 1)) : V (queryIndex q).val = partialValue a b S q k.val := by
     simp only [V, dite_eq_left (queryIndex q).isLt, Fin.eta, queryAt_queryIndex]
   have hC (q : OutStr n) : C (queryIndex q).val =
-      Pruned.childResult a b S (Encoding.termDigits k) q := by
+      Pruned.childResult a b S (DigitCodes.termDigits k) q := by
     simp only [C, dite_eq_left (queryIndex q).isLt, Fin.eta, queryAt_queryIndex]
   have hsel (q : OutStr (n + 1)) : selected true k.val (queryIndex q).val ↔
-      (Encoding.termDigits k).Contributes (q 0) := by
+      (DigitCodes.termDigits k).Contributes (q 0) := by
     simp only [selected, ↓reduceIte, queryIndex_mod, contributes_iff_digit]
   have hlevel : z.regs level = d := by
     simpa only [ite_eq_right (by omega : d + 1 ≠ 0), Nat.add_sub_cancel_right] using hz.level_eq
@@ -383,7 +383,7 @@ theorem exec_progress_return {w L f a0 b0 n d p E A B : ℕ}
       z.mem (f + 4 * (L + 1) + (L + 1) * 10 ^ L + (d + 1) * 10 ^ L + input i / 10) =
         encode (C (input i / 10)) := fun i hi hselected => by
     obtain ⟨q, hq, he⟩ := hquery i hi
-    have htail : Fin.tail q ∈ childSet S (Encoding.termDigits k) :=
+    have htail : Fin.tail q ∈ childSet S (DigitCodes.termDigits k) :=
       mem_childSet.mpr ⟨q, hq, (hsel q).mp (he ▸ hselected), rfl⟩
     rw [← he, queryIndex_div, hC]
     simpa only [Pruned.childResult, hne, ↓reduceIte] using hz.values (Fin.tail q) htail
@@ -447,14 +447,14 @@ theorem exec_ready {w L f a0 b0 A B : ℕ} (n : ℕ) {d p E : ℕ}
         intro hk
         obtain ⟨u, hu, hprevious⟩ := ihk (by omega)
         let t : Fin 10 := ⟨k, by omega⟩
-        by_cases hne : (childSet S (Encoding.termDigits t)).Nonempty
+        by_cases hne : (childSet S (DigitCodes.termDigits t)).Nonempty
         · obtain ⟨v, hpush, hv, hpushFrame, hvfit⟩ := exec_progress_child S a b x u hx t hu hne hfit
-          obtain ⟨z, hz, hchild⟩ := ih (childSet S (Encoding.termDigits t))
-            (sliceAt a (Encoding.termDigits t)) (sliceAt b (Encoding.termDigits t)) v hv
+          obtain ⟨z, hz, hchild⟩ := ih (childSet S (DigitCodes.termDigits t))
+            (sliceAt a (DigitCodes.termDigits t)) (sliceAt b (DigitCodes.termDigits t)) v hv
             (hu.child_source hx t hpushFrame hbeforeA hleft)
             (hu.child_source hx t hpushFrame hbeforeB hright)
-            (fun v => ha (Fin.cons (Encoding.termDigits t) v))
-            (fun v => hb (Fin.cons (Encoding.termDigits t) v)) hvfit
+            (fun v => ha (Fin.cons (DigitCodes.termDigits t) v))
+            (fun v => hb (Fin.cons (DigitCodes.termDigits t) v)) hvfit
           obtain ⟨v', hreturn, hv'⟩ := exec_progress_return S a b x u v z hx t hu hne
             hpushFrame hz ha hb hw hmag hfit
           have hza : z.regs active = 1 := by
@@ -465,7 +465,7 @@ theorem exec_ready {w L f a0 b0 A B : ℕ} (n : ℕ) {d p E : ℕ}
             (by simp [Cond.holds_lt, hz.regs.nil_eq, hza]) hreturn
           refine ⟨v', hv', (hprevious.trans (entered.trans (hchild.trans returned))).mono ?_⟩
           have hweight : childWeightPrefix S (k + 1) =
-              childWeightPrefix S k + traceWeight (childSet S (Encoding.termDigits t)) := by
+              childWeightPrefix S k + traceWeight (childSet S (DigitCodes.termDigits t)) := by
             simpa only [hne, ↓reduceIte, t] using childWeightPrefix_succ S t
           simp only [Nat.add_mul, Nat.one_mul]; omega
         · have hempty := Finset.not_nonempty_iff_eq_empty.mp hne

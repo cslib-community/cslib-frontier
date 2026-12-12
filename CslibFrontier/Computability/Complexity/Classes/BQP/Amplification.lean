@@ -87,7 +87,7 @@ namespace Amplify
 
 /-- CNOT gates copying the first `n` qubits into the blocks `1, …, k` of width `w`. -/
 def copyCodes (n w k : ℕ) : List GateCode :=
-  (List.range k).flatMap fun j => (List.range n).map fun i => (false, i + (j + 1) * w, [i])
+  (List.range k).flatMap fun j => (List.range n).map fun i => ⟨false, i + (j + 1) * w, [i]⟩
 
 /-- The circuit `gs` on each of the blocks `1, …, k` of width `w`. -/
 def copiesCodes (w k : ℕ) (gs : List GateCode) : List GateCode :=
@@ -205,7 +205,7 @@ theorem readBit_classicalRun_copyCodes {N : ℕ} (hn : n ≤ w) (hN : base w k �
     readBit (classicalRun (copyCodes n w k) X) p =
       if ∃ j < k, ∃ i < n, p = i + (j + 1) * w then
         readBit X p ^^ readBit X (p % w) else readBit X p := by
-  have hread : ∀ g ∈ copyCodes n w k, ∀ g' ∈ copyCodes n w k, g.2.1 ∉ g'.2.2 := by
+  have hread : ∀ g ∈ copyCodes n w k, ∀ g' ∈ copyCodes n w k, g.target ∉ g'.controls := by
     intro g hg g' hg'
     simp only [copyCodes, List.mem_flatMap, List.mem_map, List.mem_range] at hg hg'
     obtain ⟨j, hj, i, hi, rfl⟩ := hg
@@ -217,8 +217,8 @@ theorem readBit_classicalRun_copyCodes {N : ℕ} (hn : n ≤ w) (hN : base w k �
     List.foldl_flatMap]
   -- each block contributes the exclusive or of its copies of the input bits
   have hinner (b : Bool) (j : ℕ) :
-      ((List.range n).map fun i => ((false, i + (j + 1) * w, [i]) : GateCode)).foldl
-        (fun b g => b ^^ (decide (p = g.2.1) && g.2.2.all (readBit X))) b =
+      ((List.range n).map fun i => (⟨false, i + (j + 1) * w, [i]⟩ : GateCode)).foldl
+        (fun b g => b ^^ (decide (p = g.target) && g.controls.all (readBit X))) b =
       (b ^^ (decide (∃ i < n, p = i + (j + 1) * w) && readBit X (p % w))) := by
     rw [List.foldl_map]
     by_cases hp : ∃ i < n, p = i + (j + 1) * w
@@ -573,8 +573,7 @@ theorem computableInPolyTime_copiesCodes {w k : γ → ℕ} {gs : γ → List Ga
     (hw : ComputableInPolyTime w enc encUnary) (hk : ComputableInPolyTime k enc encUnary)
     (hgs : ComputableInPolyTime gs enc (encList encGateCode)) :
     ComputableInPolyTime (fun c => copiesCodes (w c) (k c) (gs c)) enc (encList encGateCode) := by
-  have hshift (o : ℕ) : shift o = fun g => (g.1, g.2.1 + o, g.2.2.map (· + o)) := rfl
-  simp only [copiesCodes, hshift]
+  unfold copiesCodes shift GateCode.relabel
   fun_prop
 
 theorem computableInPolyTime_stage {base T b s : γ → ℕ}

@@ -647,20 +647,20 @@ theorem ChannelOpCode.length_realSteps_le (r : ℕ) (op : ChannelOpCode) :
   cases op with
   | unitary g =>
     simp only [realSteps, List.length_map]
-    rcases g with ⟨isP, inv, t, cs⟩
+    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
     cases isP <;> cases inv <;> simp [PhaseGateCode.realCodes, PhaseGateCode.phaseCodes]
   | measure _ => simp [realSteps]
   | reset _ => simp [realSteps]
   | condGate _ g =>
     simp only [realSteps, List.length_map]
-    rcases g with ⟨isP, inv, t, cs⟩
+    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
     cases isP <;> cases inv <;> simp [PhaseGateCode.realCodes, PhaseGateCode.phaseCodes]
 
 private theorem not_mem_wires_realCodes {w c : ℕ} {g : PhaseGateCode}
     (hc : c < w) (hnot : c ∉ g.qubits) :
     ∀ gc ∈ PhaseGateCode.realCodes w g, c ∉ gc.qubits := by
   intro gc hgc
-  rcases g with ⟨isP, inv, t, cs⟩
+  rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
   cases isP with
   | false =>
     simp only [PhaseGateCode.realCodes, Bool.false_eq_true, ↓reduceIte, List.mem_singleton] at hgc
@@ -1009,7 +1009,7 @@ private theorem complexProjDM_realSteps {w : ℕ} {op : ChannelOpCode} (hwf : op
   | condGate c g =>
     obtain ⟨hc, hg, hnot⟩ := hwf
     have hne : PhaseGateCode.realCodes w g ≠ [] := by
-      rcases g with ⟨isP, inv, t, cs⟩
+      rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
       cases isP <;> cases inv <;> simp [PhaseGateCode.realCodes, PhaseGateCode.phaseCodes]
     simp only [ChannelOpCode.realSteps]
     rw [runDM_map_condGate (Nat.lt_succ_of_lt hc) _ (not_mem_wires_realCodes hc hnot) hne,
