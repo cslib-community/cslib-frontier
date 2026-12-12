@@ -51,9 +51,11 @@ separation).
 
 ## Boundary normal form and Bennett (1973)
 
-* `Turing.MultiTapeTM.normalizeBoundaryTM`: compiles any `MultiTapeTM` into an equivalent
-  same-space machine with a fresh zero-in-degree initial state, exact input-boundary tracking
-  (`NoInputClamp` everywhere on all inputs), and a single output emission at halting.
+* `Turing.MultiTapeTM.normalizeBoundaryTM`: compiles any `MultiTapeTM` and empty-input fallback
+  `emptyAns` into a boundary-tracking single-emit normal form with a fresh zero-in-degree initial
+  state, `NoInputClamp` along every reachable configuration from `initCfg input`, and a single
+  output emission upon halting; when `M.ComputesInTimeAndSpace input [b] t s` and
+  `input = [] → emptyAns = b`, it computes `[b]` on `input` within time `2 * t + 3` and space `s`.
 * `Turing.MultiTapeTM.bennett73TM`: compiles any halting decider via a binary history tape and
   clean reverse uncomputation into an `IsReversible` machine running in time `O(t)` and space
   `O(t + s)` leaving all work tapes blank at halting [Bennett1973], yielding
@@ -369,9 +371,12 @@ private noncomputable def normalizeBoundaryTMImpl {k : ℕ} {State : Type*}
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) : MultiTapeTM k Bool (BdStateImpl State) :=
   ofTr .init (normalizeBoundaryTr M emptyAns)
 
-/-- Boundary-aware single-emit normal form of a `MultiTapeTM` decider. Preserves the number of
-work tapes `k` and visited work-tape cells verbatim while guaranteeing `NoInputClamp` on every
-reachable configuration and a single output emission `[b]` on halting. -/
+/-- Boundary-aware single-emit normal form of a `MultiTapeTM` `M` parameterized by an empty-input
+output bit `emptyAns`. Preserves the number of work tapes `k`, enforces `NoInputClamp` on every
+configuration reachable from `initCfg input`, and emits a single bit on halting (`[emptyAns]` on
+`input = []`, or `[decide (decOutTag out = 1)]` when simulating `M` on non-empty inputs). When
+`M.ComputesInTimeAndSpace input [b] t s` and `input = [] → emptyAns = b`, it computes `[b]` on
+`input` within time `2 * t + 3` and space `s` (`normalizeBoundaryTM_spec`). -/
 noncomputable def normalizeBoundaryTM {k : ℕ} {State : Type*}
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) : MultiTapeTM k Bool (BdState State) :=
   normalizeBoundaryTMImpl M emptyAns
@@ -881,9 +886,10 @@ private theorem normalizeBoundaryTM_sim_live_step {k : ℕ} {State : Type*}
       · obtain rfl : s = 1 := by omega
         rw [hrun1, hcb1_wp]
 
-/-- Exact step-by-step simulation of `M` by `normalizeBoundaryTM M emptyAns` on any non-empty input
-`1 ≤ input.length`: every `t` steps of `M` correspond to `τ ≤ 2 * t` steps of `M_bd` visiting the
-exact same work-tape head positions and preserving `BdInv`. -/
+/-- Step-by-step simulation of `M` after the initial step of `normalizeBoundaryTMImpl M emptyAns`
+on a non-empty input `1 ≤ input.length`: every `t` steps of `M` correspond to `τ ≤ 2 * t` steps
+from `Mbd.step (Mbd.initCfg input)` matching `M`'s work-tape state after `t` steps, visiting only
+work-tape head positions visited by `M` within step `t`, and preserving `BdInv`. -/
 private theorem normalizeBoundaryTM_sim_nonempty {k : ℕ} {State : Type*}
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) {input : List Bool} (hne : 1 ≤ input.length) :
     ∀ t : ℕ, ∃ τ : ℕ, τ ≤ 2 * t ∧
@@ -1031,8 +1037,9 @@ private theorem normalizeBoundaryTM_nonempty_space {k : ℕ} {State : Type*}
         · rw [step_of_halt hh]; exact (congrFun hwp i).symm
   exact (Finset.sum_le_sum fun i _ => Finset.card_le_card (hsub i)).trans (hM.2.2 q)
 
-/-- `normalizeBoundaryTM` decides the same Boolean function in the exact same space `s` and time
-`2 * t + 3`, with `NoInputClamp` on every reachable configuration of every input. -/
+/-- When `M.ComputesInTimeAndSpace input [b] t s` and `input = [] → emptyAns = b`,
+`normalizeBoundaryTMImpl M emptyAns` computes `[b]` on `input` within time `2 * t + 3` and
+space `s`, with `NoInputClamp` along every reachable configuration `runFrom (initCfg input) r`. -/
 private theorem normalizeBoundaryTM_spec_impl {k : ℕ} {State : Type*} (M : MultiTapeTM k Bool State)
     (emptyAns : Bool) {input : List Bool} {b : Bool} {t s : ℕ}
     (hM : M.ComputesInTimeAndSpace input [b] t s)
@@ -1087,8 +1094,9 @@ private theorem normalizeBoundaryTM_spec_impl {k : ℕ} {State : Type*} (M : Mul
         rw [runFrom_eq_of_halt Mbd _ (by omega : τ + 1 ≤ r) hh2, NoInputClamp, hh2]
         trivial
 
-/-- `normalizeBoundaryTM` decides the same Boolean function in the exact same space `s` and time
-`2 * t + 3`, with `NoInputClamp` on every reachable configuration of every input. -/
+/-- When `M.ComputesInTimeAndSpace input [b] t s` and `input = [] → emptyAns = b`,
+`normalizeBoundaryTM M emptyAns` computes `[b]` on `input` within time `2 * t + 3` and space `s`,
+with `NoInputClamp` along every reachable configuration `runFrom (initCfg input) r`. -/
 theorem normalizeBoundaryTM_spec {k : ℕ} {State : Type*} (M : MultiTapeTM k Bool State)
     (emptyAns : Bool) {input : List Bool} {b : Bool} {t s : ℕ}
     (hM : M.ComputesInTimeAndSpace input [b] t s)
@@ -2417,8 +2425,9 @@ private theorem bdInvStrong_step {k : ℕ} {State : Type*} (M : MultiTapeTM k Bo
       subst h
       exact bdInvStrong_step_run M emptyAns hne q outTag
 
-/-- `normalizeBoundaryTM` unconditionally never clamps the input head on any input and any step
-count (even when `M` does not halt on `input`). -/
+/-- `normalizeBoundaryTMImpl` unconditionally satisfies `NoInputClamp` at every step count `r`
+along the run from `initCfg input` on any `input : List Bool` (even when `M` does not halt on
+`input`). -/
 private theorem normalizeBoundaryTM_noInputClamp_impl {k : ℕ} {State : Type*}
     (M : MultiTapeTM k Bool State) (emptyAns : Bool) (input : List Bool) (r : ℕ) :
     (normalizeBoundaryTMImpl M emptyAns).NoInputClamp
@@ -3647,8 +3656,8 @@ private theorem bennett73TM_spec_impl {k : ℕ} {State : Type} [Fintype State]
   exact ⟨hcomp, T, hT_le, by change (B.runFrom (B.initCfg input) T).state = none; rw [hrun_T],
     by rw [hrun_T], by rw [hrun_T], by rw [hrun_T]⟩
 
-/-- `normalizeBoundaryTM` unconditionally never clamps the input head on any input and any step
-count (even when `M` does not halt on `input`). -/
+/-- `normalizeBoundaryTM` unconditionally satisfies `NoInputClamp` at every step count `r` along
+the run from `initCfg input` on any `input : List Bool` (even when `M` does not halt on `input`). -/
 theorem normalizeBoundaryTM_noInputClamp {k : ℕ} {State : Type*} (M : MultiTapeTM k Bool State)
     (emptyAns : Bool) (input : List Bool) (r : ℕ) :
     (normalizeBoundaryTM M emptyAns).NoInputClamp
