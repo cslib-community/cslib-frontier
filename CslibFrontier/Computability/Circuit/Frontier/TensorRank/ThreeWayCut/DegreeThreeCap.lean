@@ -111,7 +111,7 @@ private theorem measureReal_rayCross_le {Q : Multigraph W F} (hloop : Q.Loopless
 `(Q.incidenceSet B).ncard = 3`, `E[badCount Q q R · B] ≤ capAt ρ₀`. -/
 theorem integral_badCount_le_capAt {Q : Multigraph W F} (hloop : Q.Loopless)
     (hdeg : Q.MaxDegreeLE 3) {q : ℝ} (hq : 0 ≤ q) {R : ℕ} {ρ₀ : ℝ}
-    (hρ₀ : 0 ≤ ρ₀) (hρ_lt : ρ₀ < 1)
+    (hρ₀ : 0 ≤ ρ₀)
     (hρ : ρ₀ ≤ 2 * q / (1 + q ^ 2) - 3 * (2 * q ^ 2) ^ R)
     {B : W} (h3 : (Q.incidenceSet B).ncard = 3) :
     ∫ ω, (badCount Q q R ω B : ℝ) ∂(Measure.pi fun _ : W => blockMeasure) ≤ capAt ρ₀ := by
@@ -248,7 +248,6 @@ theorem integral_badCount_le_capAt {Q : Multigraph W F} (hloop : Q.Loopless)
       _ ≤ 3 / (2 * π) * (6 * arccos ((1 + 3 * ρ₀) / 4)) := by gcongr
       _ = 6 * straddleBound ρ₀ := by unfold straddleBound; ring
   have hpart2 : P.real Conv ≤ 1 - √((1 + ρ₀) / 2) := by
-    let _ := hρ_lt
     rw [hmp_proj2.measureReal_preimage hSconv_m.nullMeasurableSet]
     exact measureReal_pi_prod_convex_zero_le (norm_unitKernelRow q R B).le
       (hcap_vec e₀ (by simp [s])) (hcap_vec e₁ (by simp [s])) (hcap_vec e₂ (by simp [s]))

@@ -79,7 +79,7 @@ private theorem exists_threeWay_params {ξ : ℝ} (hξ : 0 < ξ) :
 subcubic multigraph `Q`, bounded by `capAt ρ₀ · |Q₃| + 2 · |Q₁₂|`. -/
 private theorem sum_measureReal_cutAnyEvent_le {W F : Type*} [Fintype W] [Fintype F]
     {Q : Multigraph W F} (hloop : Q.Loopless) (hdeg : Q.MaxDegreeLE 3)
-    {q : ℝ} (hq : 0 ≤ q) {R : ℕ} {ρ₀ : ℝ} (hρ₀ : 0 ≤ ρ₀) (hρ_lt : ρ₀ < 1)
+    {q : ℝ} (hq : 0 ≤ q) {R : ℕ} {ρ₀ : ℝ} (hρ₀ : 0 ≤ ρ₀)
     (hρ : ρ₀ ≤ 2 * q / (1 + q ^ 2) - 3 * (2 * q ^ 2) ^ R) :
     ∑ e : F, (Measure.pi fun _ : W => blockMeasure).real (cutAnyEvent Q q R e) ≤
       capAt ρ₀ * ((Finset.univ.filter fun B : W => (Q.incidenceSet B).ncard = 3).card : ℝ) +
@@ -104,7 +104,7 @@ private theorem sum_measureReal_cutAnyEvent_le {W F : Type*} [Fintype W] [Fintyp
         (if 1 ≤ (Q.incidenceSet B).ncard ∧ (Q.incidenceSet B).ncard ≤ 2 then 2 else 0) := by
     by_cases h3 : (Q.incidenceSet B).ncard = 3
     · simp only [h3, ↓reduceIte, show ¬(1 ≤ 3 ∧ 3 ≤ 2) by omega, add_zero]
-      exact integral_badCount_le_capAt hloop hdeg hq hρ₀ hρ_lt hρ h3
+      exact integral_badCount_le_capAt hloop hdeg hq hρ₀ hρ h3
     · simp only [h3, ↓reduceIte, zero_add]
       have hdeg_le : ∫ ω, (badCount Q q R ω B : ℝ) ∂P ≤ ((Q.incidenceSet B).ncard : ℝ) :=
         (integral_mono (hbad_int B) (integrable_const ((Q.incidenceSet B).ncard : ℝ)) fun ω => by
@@ -183,7 +183,7 @@ theorem exists_balanced_threeWayCut {ξ : ℝ} (hξ : 0 < ξ) :
       set Q3 := Finset.univ.filter fun B : cmp.blocks => (Q.incidenceSet B).ncard = 3
       simp_rw [P, measureReal_cutPairEvent_eq_third, ← Finset.mul_sum]
       have hcutAny := sum_measureReal_cutAnyEvent_le cmp.quotient_loopless cmp.quotient_maxDegreeLE
-        hq hρ₀ hρ_lt hρ
+        hq hρ₀ hρ
       have hQ12 : (Q12.card : ℝ) ≤ 8 * h / M := by
         have hM : M * Q12.card ≤ 8 * Nat.card V := by
           simpa [Q12, Q, Nat.card_eq_fintype_card] using hsat.mul_card_deg_one_two_le
