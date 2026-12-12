@@ -9541,6 +9541,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.OnlineGradientDescent
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.HelperOT.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryCollar
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.MultiplyShift
+public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPriorTraceDeviation
 public import CslibFrontier.GameTheory.SocialChoice.Arrow
 public import CslibFrontier.Computability.WordRAM.Multiword.Exact.Core
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.MonicPolyCRT
