@@ -22,21 +22,10 @@ import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.MvPolynomial.Units
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Algebra.CharP.Lemmas
-import Mathlib.Algebra.Field.Subfield.Defs
-import Mathlib.Algebra.MvPolynomial.Eval
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
-import Mathlib.Algebra.MvPolynomial.Rename
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.Nat.Prime.Basic
-import Mathlib.LinearAlgebra.Basis.VectorSpace
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.RingTheory.Algebraic.Integral
 import Mathlib.RingTheory.AlgebraicIndependent.Transcendental
-import Mathlib.RingTheory.Coprime.Lemmas
-import Mathlib.RingTheory.Polynomial.UniqueFactorization
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -115,15 +104,6 @@ namespace MvPolynomial
 /-! ### Section 0: Total-Degree Additivity, Grading, and Partial-Derivative Helpers -/
 
 section Helpers
-
-private theorem totalDegree_pow_of_ne_zero {σ R : Type*} [CommRing R] [IsDomain R]
-    {p : MvPolynomial σ R} (hp : p ≠ 0) (k : ℕ) :
-    (p ^ k).totalDegree = k * p.totalDegree := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [pow_succ', totalDegree_mul_of_isDomain hp (pow_ne_zero k hp), ih]
-    ring
 
 private theorem totalDegree_eq_of_associated {σ F : Type*} [Field F]
     {p q : MvPolynomial σ F} (h : Associated p q) :

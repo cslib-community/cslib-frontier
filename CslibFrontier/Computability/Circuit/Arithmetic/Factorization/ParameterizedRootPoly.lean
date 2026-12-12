@@ -74,27 +74,6 @@ open Finset MvPolynomial Cslib.RingTheory.PowerSeries Cslib.Circuits
 
 section InternalHelpers
 
-/-- Truncating a finite product of multivariate power series at total degree `≤ d` agrees with
-truncating each factor first and then truncating the resulting polynomial product at `≤ d`. -/
-theorem truncTotal_prod_eq_truncateTotalDegree {ι R : Type*} [CommRing R] {n : ℕ}
-    (d : ℕ) (s : Finset ι) (φ : ι → MvPowerSeries (Fin n) R) :
-    MvPowerSeries.truncTotal (d + 1) (∏ i ∈ s, φ i) =
-      truncateTotalDegree d (∏ i ∈ s, MvPowerSeries.truncTotal (d + 1) (φ i)) := by
-  have hmem : MvPowerSeries.truncTotal (d + 1) (∏ i ∈ s, φ i) -
-      ∏ i ∈ s, MvPowerSeries.truncTotal (d + 1) (φ i) ∈
-      MvPolynomial.idealOfVars (Fin n) R ^ (d + 1) := by
-    have hq := map_prod (MvPowerSeries.truncTotalAlgHom (Fin n) R (d + 1)) φ s
-    simp_rw [MvPowerSeries.truncTotalAlgHom_apply] at hq
-    rw [← map_prod] at hq
-    exact Ideal.Quotient.eq.mp hq
-  ext u
-  rw [coeff_truncateTotalDegree]
-  by_cases hu : u.degree ≤ d
-  · rw [ite_eq_left hu, ← sub_eq_zero]
-    have h0 := (MvPolynomial.mem_pow_idealOfVars_iff' ..).mp hmem u (Nat.lt_succ_of_le hu)
-    rwa [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply] at h0
-  · rw [ite_eq_right hu, MvPowerSeries.coeff_truncTotal_eq_ite, ite_eq_right (by omega)]
-
 private theorem natDegree_specZeroPoly_le {R : Type*} [CommSemiring R] {n : ℕ}
     (P : MvPolynomial (Fin (n + 1)) R) :
     (specZeroPoly P).natDegree ≤ P.totalDegree :=
@@ -375,28 +354,10 @@ private theorem truncateTotalDegree_prod_mvHenselRoot {F : Type*} [Field F] {n d
       MvPolynomial.C (ι c_m⁻¹) * MvPolynomial.shift (fun i => ι (b i)) (MvPolynomial.map ι h) := by
   classical
   intro L ι P_h
-  have hcoeff0 :=
-    congrArg (fun P => P.coeff 0) (prod_X_sub_C_mvHenselRoot (L := L) hPh_mon hspec_sep)
-  have hlhs0 : (mvPolyToPowerSeriesPoly (L := L) P_h).coeff 0 =
-      (((MvPolynomial.C (ι c_m⁻¹) : MvPolynomial (Fin n) L) *
-        MvPolynomial.shift (fun i => ι (b i)) (MvPolynomial.map ι h)) :
-          MvPowerSeries (Fin n) L) := by
-    rw [Polynomial.coeff_zero_eq_eval_zero, eval_mvPolyToPowerSeriesPoly_eq_aeval,
-      show MvPolynomial.map ι P_h =
-        MvPolynomial.C (ι c_m⁻¹) * MvPolynomial.map ι (preprocPoly a b h) by simp [P_h],
-      map_mul, aeval_C, MvPowerSeries.algebraMap_apply, MvPolynomial.coe_C]
-    congr 1
-    exact RingHom.congr_fun (show ((aeval (Fin.lastCases (0 : MvPowerSeries (Fin n) L)
-        MvPowerSeries.X) : MvPolynomial (Fin (n + 1)) L →ₐ[L] _).toRingHom.comp
-        ((MvPolynomial.map ι).comp (preprocPoly a b).toRingHom)) =
-        MvPolynomial.coeToMvPowerSeries.ringHom.comp
-          ((MvPolynomial.shift (fun i => ι (b i))).toRingHom.comp (MvPolynomial.map ι)) from
-      ringHom_ext (fun _ => by simp [MvPolynomial.shift, MvPowerSeries.algebraMap_apply])
-        fun _ => by simp [MvPolynomial.shift, MvPowerSeries.algebraMap_apply]) h
-  rw [hlhs0, Polynomial.coeff_zero_eq_eval_zero, Polynomial.eval_prod] at hcoeff0
-  simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, zero_sub, prod_neg,
-    L, hZ_card] at hcoeff0
-  rw [show (-1 : MvPowerSeries (Fin n) L) ^ m = MvPowerSeries.C ((-1 : L) ^ m) by simp] at hcoeff0
+  have hcoeff0 := prod_mvHenselRoot_preprocPoly (L := L) a b c_m h hPh_mon hspec_sep
+  dsimp only at hcoeff0
+  rw [show @Multiset.toFinset L (Classical.decEq L) ((specZeroPoly P_h).map ι).roots =
+      ((specZeroPoly P_h).map ι).roots.toFinset by congr, hZ_card] at hcoeff0
   have hsh : (MvPolynomial.shift (fun i => ι (b i)) (MvPolynomial.map ι h)).totalDegree ≤ d :=
     (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun _ => by total_degree) _).trans
       ((MvPolynomial.totalDegree_map_le ι h).trans hh_deg_le)
@@ -406,7 +367,7 @@ private theorem truncateTotalDegree_prod_mvHenselRoot {F : Type*} [Field F] {n d
       (Nat.lt_succ_of_le (by total_degree)),
     ← MvPowerSeries.smul_eq_C_mul, LinearMap.map_smul, MvPolynomial.smul_eq_C_mul,
     truncTotal_prod_eq_truncateTotalDegree] at htrunc
-  exact htrunc.symm
+  exact htrunc
 
 private theorem eval_paramRootPoly_mul_inv {F L : Type*} [Field F] [Field L] [Algebra F L]
     {n d : ℕ} {H : MvPolynomial (Fin (n + 1)) F} (hH_deg : H.totalDegree ≤ d)
