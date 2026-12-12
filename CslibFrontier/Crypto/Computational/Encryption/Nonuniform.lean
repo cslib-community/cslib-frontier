@@ -56,7 +56,7 @@ These are definitions, not assertions that secure schemes exist.
   Section 11.2 (Attack Game 11.1, p. 436).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Encryption
 
@@ -85,7 +85,8 @@ structure IsPPT (encMsg : Msg ↪ List Bool) (adversary : AdvisedAdversaryOf Msg
     (fun ⟨n, state, ciphertext⟩ => adversary.guess n state ciphertext)
 
 /-- The chosen-message adversary that runs `adversary` on the advice family `advice`. -/
-def withAdvice (advice : ℕ → List Bool) (adversary : AdvisedAdversaryOf Msg) : AdversaryOf Msg where
+@[expose] def withAdvice (advice : ℕ → List Bool) (adversary : AdvisedAdversaryOf Msg) :
+    AdversaryOf Msg where
   choose n pk := adversary.choose ((n, advice n), pk)
   guess := adversary.guess
 
@@ -97,7 +98,8 @@ theorem IsPPT.nilAdvice {encMsg : Msg ↪ List Bool} {adversary : AdvisedAdversa
 end AdvisedAdversaryOf
 
 /-- The advised adversary that ignores its advice and runs `adversary`. -/
-def AdversaryOf.dropAdvice {Msg : Type} (adversary : AdversaryOf Msg) : AdvisedAdversaryOf Msg where
+@[expose] def AdversaryOf.dropAdvice {Msg : Type} (adversary : AdversaryOf Msg) :
+    AdvisedAdversaryOf Msg where
   choose := fun ⟨⟨n, _⟩, pk⟩ => adversary.choose n pk
   guess := adversary.guess
 
@@ -116,7 +118,7 @@ theorem AdversaryOf.IsPPT.dropAdvice {Msg : Type} {encMsg : Msg ↪ List Bool}
 uniform strict PPT adversary whose message selection reads the advice word `advice n`. The advice
 family is not bounded here; its length is charged to the adversary's clock. With empty advice this
 is `INDCPAOn` (`indcpaOn_iff_indcpaOnWithAdvice_nil`). -/
-def INDCPAOnWithAdvice {Msg : Type} (valid : ℕ → List Bool → Msg → Msg → Bool)
+@[expose] def INDCPAOnWithAdvice {Msg : Type} (valid : ℕ → List Bool → Msg → Msg → Bool)
     (encMsg : Msg ↪ List Bool) (advice : ℕ → List Bool)
     (keyGen : ℕ → ProbComp (List Bool × List Bool))
     (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)) : Prop :=
@@ -135,7 +137,7 @@ advice may hard-wire information about every parameter separately. Admitting the
 strengthens the uniform notion, which it implies (`NonuniformINDCPAOn.toINDCPAOn`); the converse
 is not claimed. Plausible: it is the nonuniform form of chosen-plaintext security, met by a
 constant ciphertext and failed by a scheme that leaks its plaintext (the inline examples below). -/
-def NonuniformINDCPAOn {Msg : Type} (valid : ℕ → List Bool → Msg → Msg → Bool)
+@[expose] def NonuniformINDCPAOn {Msg : Type} (valid : ℕ → List Bool → Msg → Msg → Bool)
     (encMsg : Msg ↪ List Bool) (keyGen : ℕ → ProbComp (List Bool × List Bool))
     (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)) : Prop :=
   ∀ advice : ℕ → List Bool, PolynomiallyBounded (fun n => (advice n).length) →
@@ -187,7 +189,7 @@ with its advice word `[true]` against `[false]` reads the bit back with advantag
 private example : ¬ NonuniformWordINDCPA (fun _ => pure ([], [])) (fun _ _ m => pure m) := by
   intro h
   let A : AdvisedAdversaryOf (List Bool) :=
-    { choose := fun input => pure ((input.1.2, [false]), [])
+    { choose := fun ⟨⟨_, advice⟩, _⟩ => pure ((advice, [false]), [])
       guess := fun _ _ ct => pure (ct.headD false) }
   have hA : A.IsPPT encBits := by
     refine ⟨?_, ?_⟩

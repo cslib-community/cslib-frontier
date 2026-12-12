@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.Encryption.Nonuniform
 public import CslibFrontier.Crypto.Computational.Nonuniform.Basic
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Family
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
@@ -99,9 +98,9 @@ index-leaking families. -/
 /-- A sequence computable in polynomial time from `1ⁿ` has polynomially bounded encodings. -/
 private theorem polynomiallyBounded_length_of_polyTime {α : Type} {enc : α ↪ List Bool}
     {f : ℕ → α} (h : ComputableInPolyTime f encUnary enc) :
-    PolynomiallyBounded (fun n => (enc (f n)).length) := by
-  obtain ⟨bound, hbound, hle⟩ := (ComputableInPolySpace.of_polyTime h).polyBounded_length
-  exact hbound.mono_of_le fun n => by simpa [encUnary_apply] using hle n
+    PolynomiallyBounded (fun n => (enc (f n)).length) :=
+  PolyBounded.polynomiallyBounded (by simpa [encUnary_apply] using h.polyBounded_length :
+    PolyBounded (fun n : ℕ => n) _)
 
 /-- Nonuniform privacy implies uniform privacy along polynomial-time index sequences: such
 sequences have polynomially bounded encodings, and a uniform distinguisher ignores empty advice. -/
@@ -141,11 +140,10 @@ of the encoded indices, and runs `test` on the public key and challenge cipherte
 private def queryTestToAdvisedWordAdversary (encodeWord : ℕ → List Bool → List Bool)
     (test : (ℕ × List Bool) × List Bool → ProbComp Bool) :
     Encryption.AdvisedAdversaryOf (List Bool) where
-  choose input :=
-    pure (((encodeWord input.1.1 (undelimit (undelimit input.1.2).tail),
-        encodeWord input.1.1 (dropDelimited (undelimit input.1.2).tail)),
-      (undelimit input.1.2).headD false ::
-        encProd encBits encBits (input.2, dropDelimited input.1.2)))
+  choose := fun ⟨⟨n, advice⟩, pk⟩ =>
+    let pair := undelimit advice
+    pure (((encodeWord n (undelimit pair.tail), encodeWord n (dropDelimited pair.tail)),
+      pair.headD false :: encProd encBits encBits (pk, dropDelimited advice)))
   guess n st ct :=
     if st.headD false then
       test ((n, dropDelimited st.tail), encProd encBits encBits (undelimit st.tail, ct))
