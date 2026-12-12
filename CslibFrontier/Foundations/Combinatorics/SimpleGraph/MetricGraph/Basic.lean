@@ -12,11 +12,8 @@ public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Combinatorics.SimpleGraph.Dart
 public import Mathlib.Topology.MetricSpace.Defs
 public import Mathlib.Topology.UnitInterval
-import Mathlib.Combinatorics.SimpleGraph.Paths
 import Mathlib.Tactic.Linarith
-import Mathlib.Topology.Compactness.Compact
 import Mathlib.Topology.MetricSpace.Infsep
-import Mathlib.Topology.MetricSpace.Pseudo.Lemmas
 
 /-!
 # Continuous metric graphs
@@ -25,16 +22,18 @@ Given a finite connected simple graph `G` on `V` with positive edge weights `w :
 `SimpleGraph.MetricGraph` turns `(G, w)` into a compact geodesic `MetricSpace` by gluing an edge
 segment isometric to `[0, w e]` for each edge `e` of `G` at its endpoint vertices.
 
-The discrete shortest-path distance `SimpleGraph.vertexDist G w u v` is the minimum of
-`SimpleGraph.walkLength w p` over all walks `p : G.Walk u v` (attained by a simple path when `V`
-is finite and edge weights are nonnegative). The distance on `SimpleGraph.MetricGraph W` is given
+The discrete extended shortest-path distance `SimpleGraph.vertexDist G w u v : ℝ≥0∞` is the infimum
+of `ENNReal.ofReal (SimpleGraph.walkLength w p)` over all walks `p : G.Walk u v`, returning `⊤`
+when `u` and `v` are unreachable (and attained by a simple path when `V` is finite, weights are
+nonnegative, and `u` and `v` are reachable). The distance on `SimpleGraph.MetricGraph W` is given
 in closed form from `vertexDist` and the local edge coordinates, yielding `MetricSpace` and
 `CompactSpace` instances directly.
 
 ## Main definitions
 
 * `SimpleGraph.walkLength`: the sum of edge weights along a walk.
-* `SimpleGraph.vertexDist`: the shortest-path distance between vertices under real edge weights.
+* `SimpleGraph.vertexDist`: the extended (`ℝ≥0∞`) shortest-path distance between vertices under
+  real edge weights, returning `⊤` for unreachable pairs.
 * `SimpleGraph.WeightedGraph`: a connected simple graph equipped with positive edge weights.
 * `SimpleGraph.MetricGraph`: the continuous metric space realization of a `WeightedGraph`.
 * `SimpleGraph.MetricGraph.vertex`: the embedding of vertices into `MetricGraph`.
@@ -43,11 +42,13 @@ in closed form from `vertexDist` and the local edge coordinates, yielding `Metri
 
 ## Main results
 
+* `SimpleGraph.vertexDist_eq_top_iff`: `vertexDist` is `⊤` iff the endpoints are unreachable.
 * `SimpleGraph.exists_isPath_walkLength_eq_vertexDist`: shortest walks between reachable vertices
   are attained by simple paths on finite graphs with nonnegative weights.
 * `SimpleGraph.MetricGraph.instMetricSpace`: `MetricGraph W` is a `MetricSpace`.
 * `SimpleGraph.MetricGraph.instCompactSpace`: `MetricGraph W` is a `CompactSpace`.
-* `SimpleGraph.MetricGraph.dist_vertex`: distances between vertices equal `vertexDist`.
+* `SimpleGraph.MetricGraph.edist_vertex`, `SimpleGraph.MetricGraph.dist_vertex`: extended and
+  real distances between vertices equal `vertexDist` and `(vertexDist ...).toReal`.
 * `SimpleGraph.MetricGraph.dist_vertex_edgePoint`: closed-form distance from a vertex to an edge
   point.
 * `SimpleGraph.MetricGraph.dist_edgePoint_edgePoint_of_edge_ne`,
@@ -59,7 +60,7 @@ in closed form from `vertexDist` and the local edge coordinates, yielding `Metri
 
 public section
 
-open scoped unitInterval
+open scoped unitInterval ENNReal
 
 namespace SimpleGraph
 
@@ -116,64 +117,67 @@ section VertexDist
 
 variable {V : Type u} (G : SimpleGraph V) (w : Sym2 V → ℝ)
 
-/-- The shortest-path distance between two vertices in `G` under edge weights `w` (`0` if
-unreachable). -/
-noncomputable def vertexDist (u v : V) : ℝ :=
-  sInf { c : ℝ | ∃ p : G.Walk u v, walkLength w p = c }
+/-- The extended shortest-path distance between two vertices in `G` under nonnegative edge weights
+`w`, returning `⊤` when `u` and `v` are unreachable (`ENNReal.ofReal` clamps negative walk lengths
+to `0`). -/
+noncomputable def vertexDist (u v : V) : ℝ≥0∞ :=
+  ⨅ p : G.Walk u v, ENNReal.ofReal (walkLength w p)
 
 variable {G w}
 
-theorem vertexDist_le (hw : ∀ ⦃a b : V⦄, G.Adj a b → 0 ≤ w s(a, b))
-    {u v : V} (p : G.Walk u v) : vertexDist G w u v ≤ walkLength w p := by
-  refine csInf_le ⟨0, ?_⟩ ⟨p, rfl⟩
-  rintro _ ⟨q, rfl⟩
-  exact walkLength_nonneg w hw q
+theorem vertexDist_le {u v : V} (p : G.Walk u v) :
+    vertexDist G w u v ≤ ENNReal.ofReal (walkLength w p) :=
+  iInf_le _ p
 
-theorem vertexDist_nonneg (hw : ∀ ⦃a b : V⦄, G.Adj a b → 0 ≤ w s(a, b)) (u v : V) :
-    0 ≤ vertexDist G w u v := by
-  by_cases hne : (Set.Nonempty { c : ℝ | ∃ p : G.Walk u v, walkLength w p = c })
-  · exact le_csInf hne fun _ ⟨p, hp⟩ => hp ▸ walkLength_nonneg w hw p
-  · rw [vertexDist, Set.not_nonempty_iff_eq_empty.mp hne, Real.sInf_empty]
+theorem le_vertexDist_iff {u v : V} {c : ℝ≥0∞} :
+    c ≤ vertexDist G w u v ↔ ∀ p : G.Walk u v, c ≤ ENNReal.ofReal (walkLength w p) :=
+  le_iInf_iff
+
+/-- `vertexDist G w u v` is `⊤` if and only if `u` and `v` are unreachable in `G`. -/
+theorem vertexDist_eq_top_iff (u v : V) : vertexDist G w u v = ⊤ ↔ ¬ G.Reachable u v := by
+  constructor
+  · intro h ⟨p⟩
+    exact absurd (le_top.antisymm (h ▸ vertexDist_le p)) ENNReal.ofReal_ne_top
+  · intro h
+    have : IsEmpty (G.Walk u v) := ⟨fun p => h ⟨p⟩⟩
+    exact iInf_of_empty _
 
 @[simp]
-theorem vertexDist_self (hw : ∀ ⦃a b : V⦄, G.Adj a b → 0 ≤ w s(a, b)) (u : V) :
-    vertexDist G w u u = 0 :=
-  le_antisymm ((vertexDist_le hw Walk.nil).trans_eq (walkLength_nil w))
-    (vertexDist_nonneg hw u u)
+theorem vertexDist_self (u : V) : vertexDist G w u u = 0 :=
+  le_antisymm ((vertexDist_le Walk.nil).trans_eq (by simp)) bot_le
 
-theorem vertexDist_adj_le (hw : ∀ ⦃a b : V⦄, G.Adj a b → 0 ≤ w s(a, b))
-    {u v : V} (h : G.Adj u v) : vertexDist G w u v ≤ w s(u, v) :=
-  (vertexDist_le hw h.toWalk).trans_eq (walkLength_toWalk w h)
+theorem vertexDist_adj_le {u v : V} (h : G.Adj u v) :
+    vertexDist G w u v ≤ ENNReal.ofReal (w s(u, v)) :=
+  (vertexDist_le h.toWalk).trans_eq (by rw [walkLength_toWalk])
 
-theorem vertexDist_comm (u v : V) : vertexDist G w u v = vertexDist G w v u := by
-  have heq : { c : ℝ | ∃ p : G.Walk u v, walkLength w p = c } =
-      { c : ℝ | ∃ p : G.Walk v u, walkLength w p = c } := by
-    ext c
-    exact ⟨fun ⟨p, hp⟩ => ⟨p.reverse, (walkLength_reverse w p).trans hp⟩,
-      fun ⟨p, hp⟩ => ⟨p.reverse, (walkLength_reverse w p).trans hp⟩⟩
-  simp only [vertexDist, heq]
+theorem vertexDist_comm (u v : V) : vertexDist G w u v = vertexDist G w v u :=
+  le_antisymm
+    (le_iInf fun p => (vertexDist_le p.reverse).trans_eq (by rw [walkLength_reverse]))
+    (le_iInf fun p => (vertexDist_le p.reverse).trans_eq (by rw [walkLength_reverse]))
 
-theorem vertexDist_triangle {u v x : V} (hw : ∀ ⦃a b : V⦄, G.Adj a b → 0 ≤ w s(a, b))
-    (h1 : G.Reachable u v) (h2 : G.Reachable v x) :
+theorem vertexDist_triangle {u v x : V} :
     vertexDist G w u x ≤ vertexDist G w u v + vertexDist G w v x := by
-  have hS1 : { c : ℝ | ∃ p : G.Walk u v, walkLength w p = c }.Nonempty :=
-    let ⟨p⟩ := h1; ⟨_, p, rfl⟩
-  have hS2 : { c : ℝ | ∃ q : G.Walk v x, walkLength w q = c }.Nonempty :=
-    let ⟨q⟩ := h2; ⟨_, q, rfl⟩
-  refine le_of_forall_pos_le_add fun ε hε => ?_
-  obtain ⟨c₁, ⟨p, rfl⟩, hc₁⟩ := exists_lt_of_csInf_lt hS1 (lt_add_of_pos_right _ (half_pos hε))
-  obtain ⟨c₂, ⟨q, rfl⟩, hc₂⟩ := exists_lt_of_csInf_lt hS2 (lt_add_of_pos_right _ (half_pos hε))
-  change walkLength w p < vertexDist G w u v + ε / 2 at hc₁
-  change walkLength w q < vertexDist G w v x + ε / 2 at hc₂
-  have htri : vertexDist G w u x ≤ walkLength w p + walkLength w q :=
-    (vertexDist_le hw (p.append q)).trans_eq (walkLength_append w p q)
-  linarith
+  by_cases h1 : G.Reachable u v
+  · by_cases h2 : G.Reachable v x
+    · have : Nonempty (G.Walk u v) := h1
+      have : Nonempty (G.Walk v x) := h2
+      conv_rhs => rw [vertexDist, vertexDist]
+      rw [ENNReal.iInf_add]
+      refine le_iInf fun p => ?_
+      rw [ENNReal.add_iInf]
+      refine le_iInf fun q => (vertexDist_le (p.append q)).trans ?_
+      rw [walkLength_append]
+      exact ENNReal.ofReal_add_le
+    · rw [(vertexDist_eq_top_iff v x).2 h2, add_top]
+      exact le_top
+  · rw [(vertexDist_eq_top_iff u v).2 h1, top_add]
+    exact le_top
 
 /-- On a finite graph with nonnegative edge weights, every reachable pair of vertices has a
 simple path achieving `vertexDist`. -/
 theorem exists_isPath_walkLength_eq_vertexDist [Finite V]
     (hw : ∀ ⦃a b : V⦄, G.Adj a b → 0 ≤ w s(a, b)) {u v : V} (hr : G.Reachable u v) :
-    ∃ p : G.Walk u v, p.IsPath ∧ walkLength w p = vertexDist G w u v := by
+    ∃ p : G.Walk u v, p.IsPath ∧ ENNReal.ofReal (walkLength w p) = vertexDist G w u v := by
   classical
   let : Fintype V := Fintype.ofFinite V
   let f : { p : G.Walk u v // p.IsPath } →
@@ -190,38 +194,36 @@ theorem exists_isPath_walkLength_eq_vertexDist [Finite V]
       exact lt_of_lt_of_le hi1 hp.length_lt
     have hget := congrFun hsnd ⟨i, hi⟩
     simpa only [f, Walk.support_getElem_eq_getVert] using hget
-  have hfinType : Finite { p : G.Walk u v // p.IsPath } := Finite.of_injective f hf
+  have : Finite { p : G.Walk u v // p.IsPath } := Finite.of_injective f hf
+  let : Fintype { p : G.Walk u v // p.IsPath } := Fintype.ofFinite _
   obtain ⟨p₀⟩ := hr
-  let S := Set.range fun p : { p : G.Walk u v // p.IsPath } => walkLength w p.val
-  have hne : S.Nonempty := ⟨_, ⟨p₀.bypass, p₀.bypass_isPath⟩, rfl⟩
-  have hfin : S.Finite := Set.finite_range _
-  have hmem : sInf S ∈ S := hfin.isClosed.csInf_mem hne hfin.bddBelow
-  obtain ⟨⟨p, hp⟩, hpeq⟩ := hmem
-  refine ⟨p, hp, hpeq.trans (le_antisymm ?_ ?_)⟩
-  · refine le_csInf ⟨_, p₀, rfl⟩ ?_
-    rintro _ ⟨q, rfl⟩
-    exact (csInf_le hfin.bddBelow ⟨⟨q.bypass, q.bypass_isPath⟩, rfl⟩).trans
-      (walkLength_bypass_le w hw q)
-  · refine le_csInf hne ?_
-    rintro _ ⟨⟨q, _⟩, rfl⟩
-    exact vertexDist_le hw q
+  have : Nonempty { p : G.Walk u v // p.IsPath } := ⟨⟨p₀.bypass, p₀.bypass_isPath⟩⟩
+  obtain ⟨⟨p, hp⟩, -, hmin⟩ := Finset.exists_min_image Finset.univ
+    (fun q : { q : G.Walk u v // q.IsPath } => ENNReal.ofReal (walkLength w q.val))
+    Finset.univ_nonempty
+  refine ⟨p, hp, le_antisymm ?_ (vertexDist_le p)⟩
+  refine le_iInf fun q => (hmin ⟨q.bypass, q.bypass_isPath⟩ (Finset.mem_univ _)).trans ?_
+  exact ENNReal.ofReal_le_ofReal (walkLength_bypass_le w hw q)
 
 theorem vertexDist_pos_of_ne [Finite V] (hw : ∀ ⦃a b : V⦄, G.Adj a b → 0 < w s(a, b))
-    {u v : V} (hr : G.Reachable u v) (hne : u ≠ v) : 0 < vertexDist G w u v := by
-  obtain ⟨p, -, hp⟩ := exists_isPath_walkLength_eq_vertexDist (fun a b h => (hw h).le) hr
-  rw [← hp]
-  cases p with
-  | nil => exact absurd rfl hne
-  | cons hadj q =>
-    rw [walkLength_cons]
-    have hq := walkLength_nonneg w (fun a b h => (hw h).le) q
-    linarith [hw hadj]
+    {u v : V} (hne : u ≠ v) : 0 < vertexDist G w u v := by
+  by_cases hr : G.Reachable u v
+  · obtain ⟨p, -, hp⟩ := exists_isPath_walkLength_eq_vertexDist (fun a b h => (hw h).le) hr
+    rw [← hp, ENNReal.ofReal_pos]
+    cases p with
+    | nil => exact absurd rfl hne
+    | cons hadj q =>
+      rw [walkLength_cons]
+      have hq := walkLength_nonneg w (fun a b h => (hw h).le) q
+      linarith [hw hadj]
+  · rw [(vertexDist_eq_top_iff u v).2 hr]
+    exact ENNReal.zero_lt_top
 
 theorem vertexDist_eq_zero_iff [Finite V] (hw : ∀ ⦃a b : V⦄, G.Adj a b → 0 < w s(a, b))
-    {u v : V} (hr : G.Reachable u v) : vertexDist G w u v = 0 ↔ u = v := by
-  refine ⟨fun h => ?_, fun h => h ▸ vertexDist_self (fun a b hab => (hw hab).le) u⟩
+    {u v : V} : vertexDist G w u v = 0 ↔ u = v := by
+  refine ⟨fun h => ?_, fun h => h ▸ vertexDist_self u⟩
   by_contra hne
-  exact (vertexDist_pos_of_ne hw hr hne).ne' h
+  exact (vertexDist_pos_of_ne hw hne).ne' h
 
 end VertexDist
 
@@ -248,6 +250,10 @@ theorem dart_weight_pos (d : W.graph.Dart) : 0 < W.weight d.edge :=
 
 theorem dart_weight_nonneg (d : W.graph.Dart) : 0 ≤ W.weight d.edge :=
   (W.dart_weight_pos d).le
+
+/-- Since a `WeightedGraph` is connected, `vertexDist` between any two vertices is finite. -/
+theorem vertexDist_ne_top (u v : V) : vertexDist W.graph W.weight u v ≠ ⊤ :=
+  (vertexDist_eq_top_iff u v).not.mpr (not_not.mpr (W.connected u v))
 
 end WeightedGraph
 
@@ -328,23 +334,27 @@ private theorem RawPoint.endOff_nonneg {V : Type u} (W : WeightedGraph V) (b : B
 
 private theorem RawPoint.vertexDist_endV_le {V : Type u} (W : WeightedGraph V) (a b : Bool)
     (p : RawPoint W.graph) :
-    vertexDist W.graph W.weight (p.endV a) (p.endV b) ≤ p.endOff W a + p.endOff W b := by
+    (vertexDist W.graph W.weight (p.endV a) (p.endV b)).toReal ≤ p.endOff W a + p.endOff W b := by
   cases p with
   | vertex v =>
     cases a <;> cases b <;>
-      simp only [RawPoint.endV, RawPoint.endOff, vertexDist_self W.weight_nonneg, add_zero, le_refl]
+      simp only [RawPoint.endV, RawPoint.endOff, vertexDist_self, ENNReal.toReal_zero,
+        add_zero, le_refl]
   | edge d t =>
     have hsum : (t : ℝ) * W.weight d.edge + (1 - (t : ℝ)) * W.weight d.edge = W.weight d.edge := by
       ring
     cases a <;> cases b <;> simp only [RawPoint.endV, RawPoint.endOff]
-    · simp only [vertexDist_self W.weight_nonneg]
+    · simp only [vertexDist_self, ENNReal.toReal_zero]
       exact add_nonneg (mul_nonneg t.property.1 (W.dart_weight_nonneg d))
         (mul_nonneg t.property.1 (W.dart_weight_nonneg d))
     · rw [hsum]
-      exact vertexDist_adj_le W.weight_nonneg d.adj
+      exact ENNReal.toReal_le_of_le_ofReal (W.dart_weight_nonneg d) (vertexDist_adj_le d.adj)
     · rw [add_comm, hsum]
-      exact (vertexDist_adj_le W.weight_nonneg d.adj.symm).trans_eq (congrArg W.weight Sym2.eq_swap)
-    · simp only [vertexDist_self W.weight_nonneg]
+      exact ENNReal.toReal_le_of_le_ofReal (W.dart_weight_nonneg d)
+        ((vertexDist_adj_le d.adj.symm).trans_eq
+          (congrArg (fun e => ENNReal.ofReal (W.weight e))
+            (Sym2.eq_swap : s(d.snd, d.fst) = d.edge)))
+    · simp only [vertexDist_self, ENNReal.toReal_zero]
       exact add_nonneg (mul_nonneg (unitInterval.one_sub_nonneg t) (W.dart_weight_nonneg d))
         (mul_nonneg (unitInterval.one_sub_nonneg t) (W.dart_weight_nonneg d))
 
@@ -579,7 +589,7 @@ theorem edgePoint_injective (d : W.graph.Dart) :
 /-! ### Geodesic distance on raw points -/
 
 private noncomputable def viaEndpoints (W : WeightedGraph V) (p q : RawPoint W.graph) : ℝ :=
-  let vd := vertexDist W.graph W.weight
+  let vd u v := (vertexDist W.graph W.weight u v).toReal
   min
     (min (p.endOff W false + vd (p.endV false) (q.endV false) + q.endOff W false)
          (p.endOff W false + vd (p.endV false) (q.endV true) + q.endOff W true))
@@ -588,7 +598,7 @@ private noncomputable def viaEndpoints (W : WeightedGraph V) (p q : RawPoint W.g
 
 private theorem viaEndpoints_le (W : WeightedGraph V) (p q : RawPoint W.graph) (a b : Bool) :
     viaEndpoints W p q ≤
-      p.endOff W a + vertexDist W.graph W.weight (p.endV a) (q.endV b) + q.endOff W b := by
+      p.endOff W a + (vertexDist W.graph W.weight (p.endV a) (q.endV b)).toReal + q.endOff W b := by
   cases a <;> cases b <;> simp only [viaEndpoints]
   · exact (min_le_left _ _).trans (min_le_left _ _)
   · exact (min_le_left _ _).trans (min_le_right _ _)
@@ -599,14 +609,14 @@ private theorem viaEndpoints_nonneg (W : WeightedGraph V) (p q : RawPoint W.grap
     0 ≤ viaEndpoints W p q := by
   simp only [viaEndpoints, le_min_iff]
   refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩⟩ <;>
-    exact add_nonneg (add_nonneg (RawPoint.endOff_nonneg W _ p)
-      (vertexDist_nonneg W.weight_nonneg _ _)) (RawPoint.endOff_nonneg W _ q)
+    exact add_nonneg (add_nonneg (RawPoint.endOff_nonneg W _ p) ENNReal.toReal_nonneg)
+      (RawPoint.endOff_nonneg W _ q)
 
 private theorem viaEndpoints_comm (W : WeightedGraph V) (p q : RawPoint W.graph) :
     viaEndpoints W p q = viaEndpoints W q p := by
   have swap : ∀ a b : Bool,
-      p.endOff W a + vertexDist W.graph W.weight (p.endV a) (q.endV b) + q.endOff W b =
-      q.endOff W b + vertexDist W.graph W.weight (q.endV b) (p.endV a) + p.endOff W a := by
+      p.endOff W a + (vertexDist W.graph W.weight (p.endV a) (q.endV b)).toReal + q.endOff W b =
+      q.endOff W b + (vertexDist W.graph W.weight (q.endV b) (p.endV a)).toReal + p.endOff W a := by
     intro a b
     rw [vertexDist_comm]
     ring
@@ -618,15 +628,18 @@ private theorem viaEndpoints_comm (W : WeightedGraph V) (p q : RawPoint W.graph)
 private theorem viaEndpoints_le_branch_add_branch (W : WeightedGraph V)
     (p q r : RawPoint W.graph) (a b c e : Bool) :
     viaEndpoints W p r ≤
-      (p.endOff W a + vertexDist W.graph W.weight (p.endV a) (q.endV b) + q.endOff W b) +
-      (q.endOff W c + vertexDist W.graph W.weight (q.endV c) (r.endV e) + r.endOff W e) := by
+      (p.endOff W a + (vertexDist W.graph W.weight (p.endV a) (q.endV b)).toReal + q.endOff W b) +
+      (q.endOff W c + (vertexDist W.graph W.weight (q.endV c) (r.endV e)).toReal +
+        r.endOff W e) := by
   refine (viaEndpoints_le W p r a e).trans ?_
-  have h1 := vertexDist_triangle W.weight_nonneg
-    (W.connected (p.endV a) (q.endV b)) (W.connected (q.endV b) (r.endV e))
-  have h2 := vertexDist_triangle W.weight_nonneg
-    (W.connected (q.endV b) (q.endV c)) (W.connected (q.endV c) (r.endV e))
-  have h3 := RawPoint.vertexDist_endV_le W b c q
-  linarith
+  have hne := W.vertexDist_ne_top
+  have htri (u v x : V) :
+      (vertexDist W.graph W.weight u x).toReal ≤
+        (vertexDist W.graph W.weight u v).toReal + (vertexDist W.graph W.weight v x).toReal :=
+    (ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hne u v, hne v x⟩)
+      vertexDist_triangle).trans_eq (ENNReal.toReal_add (hne u v) (hne v x))
+  linarith [htri (p.endV a) (q.endV b) (r.endV e), htri (q.endV b) (q.endV c) (r.endV e),
+    RawPoint.vertexDist_endV_le W b c q]
 
 open Classical in
 private noncomputable def directDist (W : WeightedGraph V)
@@ -764,7 +777,7 @@ private theorem rawDist_self (W : WeightedGraph V) (p : RawPoint W.graph) :
   cases p with
   | vertex v =>
     simp only [rawDist, viaEndpoints, RawPoint.endOff, RawPoint.endV,
-      vertexDist_self W.weight_nonneg, add_zero, min_self]
+      vertexDist_self, ENNReal.toReal_zero, add_zero, min_self]
   | edge d t =>
     simp only [rawDist, ↓reduceIte, directDist_self]
     exact min_eq_left (viaEndpoints_nonneg W _ _)
@@ -795,9 +808,9 @@ private theorem exists_min_bool_eq (f : Bool → ℝ) : ∃ b, min (f false) (f 
 
 private theorem viaEndpoints_case (W : WeightedGraph V) (p q : RawPoint W.graph) :
     ∃ a b : Bool, viaEndpoints W p q =
-      p.endOff W a + vertexDist W.graph W.weight (p.endV a) (q.endV b) + q.endOff W b := by
+      p.endOff W a + (vertexDist W.graph W.weight (p.endV a) (q.endV b)).toReal + q.endOff W b := by
   let g : Bool → Bool → ℝ := fun a b =>
-    p.endOff W a + vertexDist W.graph W.weight (p.endV a) (q.endV b) + q.endOff W b
+    p.endOff W a + (vertexDist W.graph W.weight (p.endV a) (q.endV b)).toReal + q.endOff W b
   change ∃ a b, min (min (g false false) (g false true)) (min (g true false) (g true true)) = g a b
   obtain ⟨a, ha⟩ := exists_min_bool_eq fun a => min (g a false) (g a true)
   obtain ⟨b, hb⟩ := exists_min_bool_eq (g a)
@@ -867,7 +880,7 @@ private theorem rawDist_eq_zero_of_rel (W : WeightedGraph V) {p q : RawPoint W.g
       refine le_antisymm ?_ (rawDist_nonneg W p q)
       refine (rawDist_le_viaEndpoints W p q).trans ?_
       refine (viaEndpoints_le W p q bp bq).trans ?_
-      rw [hvp, hvq, hop, hoq, vertexDist_self W.weight_nonneg]
+      rw [hvp, hvq, hop, hoq, vertexDist_self, ENNReal.toReal_zero]
       linarith
   | none =>
     cases hq : q.toVertex? with
@@ -905,12 +918,15 @@ private theorem rel_of_rawDist_eq_zero [Finite V] (W : WeightedGraph V)
     rw [hba] at hvia
     have hoa := RawPoint.endOff_nonneg W ba a
     have hob := RawPoint.endOff_nonneg W bb b
-    have hvd := vertexDist_nonneg W.weight_nonneg (a.endV ba) (b.endV bb)
+    have hvd : 0 ≤ (vertexDist W.graph W.weight (a.endV ba) (b.endV bb)).toReal :=
+      ENNReal.toReal_nonneg
     have h1 : a.endOff W ba = 0 := by linarith
-    have h2 : vertexDist W.graph W.weight (a.endV ba) (b.endV bb) = 0 := by linarith
+    have h2 : (vertexDist W.graph W.weight (a.endV ba) (b.endV bb)).toReal = 0 := by linarith
     have h3 : b.endOff W bb = 0 := by linarith
+    have h2' : vertexDist W.graph W.weight (a.endV ba) (b.endV bb) = 0 :=
+      (ENNReal.toReal_eq_zero_iff _).mp h2 |>.resolve_right (W.vertexDist_ne_top _ _)
     have heqV : a.endV ba = b.endV bb :=
-      (vertexDist_eq_zero_iff W.weight_pos (W.connected _ _)).mp h2
+      (vertexDist_eq_zero_iff W.weight_pos).mp h2'
     have toVertex_of_endOff : ∀ (r : RawPoint W.graph) (br : Bool), r.endOff W br = 0 →
         r.toVertex? = some (r.endV br) := by
       intro r br hbr
@@ -959,16 +975,21 @@ noncomputable instance instMetricSpace [Finite V] : MetricSpace (MetricGraph W) 
 
 @[simp]
 theorem dist_vertex [Finite V] (u v : V) :
-    dist (vertex u : MetricGraph W) (vertex v) = vertexDist W.graph W.weight u v := by
+    dist (vertex u : MetricGraph W) (vertex v) = (vertexDist W.graph W.weight u v).toReal := by
   change metricDist W _ _ = _
   dsimp only [vertex, metricDist]
   rw [Quotient.lift₂_mk]
   simp [rawDist, viaEndpoints, RawPoint.endOff, RawPoint.endV]
 
+@[simp]
+theorem edist_vertex [Finite V] (u v : V) :
+    edist (vertex u : MetricGraph W) (vertex v) = vertexDist W.graph W.weight u v := by
+  rw [edist_dist, dist_vertex, ENNReal.ofReal_toReal (W.vertexDist_ne_top u v)]
+
 theorem dist_vertex_edgePoint [Finite V] (u : V) (d : W.graph.Dart) (t : unitInterval) :
     dist (vertex u : MetricGraph W) (edgePoint d t) =
-      min (vertexDist W.graph W.weight u d.fst + (t : ℝ) * W.weight d.edge)
-          (vertexDist W.graph W.weight u d.snd + (1 - (t : ℝ)) * W.weight d.edge) := by
+      min ((vertexDist W.graph W.weight u d.fst).toReal + (t : ℝ) * W.weight d.edge)
+          ((vertexDist W.graph W.weight u d.snd).toReal + (1 - (t : ℝ)) * W.weight d.edge) := by
   change metricDist W _ _ = _
   dsimp only [vertex, edgePoint, metricDist]
   rw [Quotient.lift₂_mk]
@@ -976,8 +997,8 @@ theorem dist_vertex_edgePoint [Finite V] (u : V) (d : W.graph.Dart) (t : unitInt
 
 theorem dist_edgePoint_vertex [Finite V] (d : W.graph.Dart) (t : unitInterval) (u : V) :
     dist (edgePoint d t : MetricGraph W) (vertex u) =
-      min ((t : ℝ) * W.weight d.edge + vertexDist W.graph W.weight d.fst u)
-          ((1 - (t : ℝ)) * W.weight d.edge + vertexDist W.graph W.weight d.snd u) := by
+      min ((t : ℝ) * W.weight d.edge + (vertexDist W.graph W.weight d.fst u).toReal)
+          ((1 - (t : ℝ)) * W.weight d.edge + (vertexDist W.graph W.weight d.snd u).toReal) := by
   rw [dist_comm, dist_vertex_edgePoint]
   simp [vertexDist_comm, add_comm]
 
@@ -995,13 +1016,15 @@ theorem dist_edgePoint_edgePoint_of_edge_ne [Finite V] {d₁ d₂ : W.graph.Dart
     (hne : d₁.edge ≠ d₂.edge) (t₁ t₂ : unitInterval) :
     dist (edgePoint d₁ t₁ : MetricGraph W) (edgePoint d₂ t₂) =
       min
-        (min ((t₁ : ℝ) * W.weight d₁.edge + vertexDist W.graph W.weight d₁.fst d₂.fst +
+        (min ((t₁ : ℝ) * W.weight d₁.edge + (vertexDist W.graph W.weight d₁.fst d₂.fst).toReal +
                 (t₂ : ℝ) * W.weight d₂.edge)
-             ((t₁ : ℝ) * W.weight d₁.edge + vertexDist W.graph W.weight d₁.fst d₂.snd +
+             ((t₁ : ℝ) * W.weight d₁.edge + (vertexDist W.graph W.weight d₁.fst d₂.snd).toReal +
                 (1 - (t₂ : ℝ)) * W.weight d₂.edge))
-        (min ((1 - (t₁ : ℝ)) * W.weight d₁.edge + vertexDist W.graph W.weight d₁.snd d₂.fst +
+        (min ((1 - (t₁ : ℝ)) * W.weight d₁.edge +
+                (vertexDist W.graph W.weight d₁.snd d₂.fst).toReal +
                 (t₂ : ℝ) * W.weight d₂.edge)
-             ((1 - (t₁ : ℝ)) * W.weight d₁.edge + vertexDist W.graph W.weight d₁.snd d₂.snd +
+             ((1 - (t₁ : ℝ)) * W.weight d₁.edge +
+                (vertexDist W.graph W.weight d₁.snd d₂.snd).toReal +
                 (1 - (t₂ : ℝ)) * W.weight d₂.edge)) := by
   classical
   change metricDist W _ _ = _
@@ -1013,13 +1036,13 @@ theorem dist_edgePoint_edgePoint_same [Finite V] (d : W.graph.Dart) (s t : unitI
     dist (edgePoint d s : MetricGraph W) (edgePoint d t) =
       min (|(s : ℝ) - t| * W.weight d.edge)
         (min
-          (min ((s : ℝ) * W.weight d.edge + vertexDist W.graph W.weight d.fst d.fst +
+          (min ((s : ℝ) * W.weight d.edge + (vertexDist W.graph W.weight d.fst d.fst).toReal +
                   (t : ℝ) * W.weight d.edge)
-               ((s : ℝ) * W.weight d.edge + vertexDist W.graph W.weight d.fst d.snd +
+               ((s : ℝ) * W.weight d.edge + (vertexDist W.graph W.weight d.fst d.snd).toReal +
                   (1 - (t : ℝ)) * W.weight d.edge))
-          (min ((1 - (s : ℝ)) * W.weight d.edge + vertexDist W.graph W.weight d.snd d.fst +
+          (min ((1 - (s : ℝ)) * W.weight d.edge + (vertexDist W.graph W.weight d.snd d.fst).toReal +
                   (t : ℝ) * W.weight d.edge)
-               ((1 - (s : ℝ)) * W.weight d.edge + vertexDist W.graph W.weight d.snd d.snd +
+               ((1 - (s : ℝ)) * W.weight d.edge + (vertexDist W.graph W.weight d.snd d.snd).toReal +
                   (1 - (t : ℝ)) * W.weight d.edge))) := by
   classical
   change metricDist W _ _ = _
@@ -1028,11 +1051,14 @@ theorem dist_edgePoint_edgePoint_same [Finite V] (d : W.graph.Dart) (s t : unitI
   simp [rawDist, directDist, viaEndpoints, RawPoint.endOff, RawPoint.endV]
 
 theorem dist_edgePoint_eq_direct_of_vertexDist_eq [Finite V] {d : W.graph.Dart}
-    (hd : vertexDist W.graph W.weight d.fst d.snd = W.weight d.edge) (s t : unitInterval) :
+    (hd : vertexDist W.graph W.weight d.fst d.snd = ENNReal.ofReal (W.weight d.edge))
+    (s t : unitInterval) :
     dist (edgePoint d s : MetricGraph W) (edgePoint d t) = W.weight d.edge * |(s : ℝ) - t| := by
-  rw [dist_edgePoint_edgePoint_same, vertexDist_self W.weight_nonneg,
-    vertexDist_self W.weight_nonneg, hd, vertexDist_comm, hd]
   have hw := W.dart_weight_nonneg d
+  have hdt : (vertexDist W.graph W.weight d.fst d.snd).toReal = W.weight d.edge := by
+    rw [hd, ENNReal.toReal_ofReal hw]
+  rw [dist_edgePoint_edgePoint_same, vertexDist_self, vertexDist_self, ENNReal.toReal_zero,
+    vertexDist_comm d.snd d.fst, hdt]
   have hs0 := s.property.1; have hs1 := s.property.2
   have ht0 := t.property.1; have ht1 := t.property.2
   rw [mul_comm (W.weight d.edge), min_eq_left]
@@ -1132,7 +1158,7 @@ theorem dist_map_le_of_edgePoint_dist_le [Finite V] {W : WeightedGraph V}
   have hvertex (u v : V) :
       dist (f (vertex u)) (f (vertex v)) ≤ dist (vertex u : MetricGraph W) (vertex v) := by
     obtain ⟨w, -, hw⟩ := exists_isPath_walkLength_eq_vertexDist W.weight_nonneg (W.connected u v)
-    rw [dist_vertex, ← hw]
+    rw [dist_vertex, ← hw, ENNReal.toReal_ofReal (walkLength_nonneg W.weight W.weight_nonneg w)]
     clear hw
     induction w with
     | nil => simp

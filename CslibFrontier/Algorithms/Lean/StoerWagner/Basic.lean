@@ -170,32 +170,32 @@ after merging `t` into `s`. -/
 theorem minCut_eq_min_contractMatrix {k : ℕ} {W : Fin (k + 3) → Fin (k + 3) → ℕ}
     (hW : IsMultigraph W) {s t : Fin (k + 3)} (hst : s ≠ t) {X : Finset (Fin (k + 3))}
     (hX : s ∈ X ↔ t ∉ X) (hmin : ∀ Y, (s ∈ Y ↔ t ∉ Y) → cutWeight W X ≤ cutWeight W Y) :
-    minCut W = min (cutWeight W X) (minCut (contractMatrix W s t)) := by
+    minCut W = min ↑(cutWeight W X) (minCut (contractMatrix W s t)) := by
   have hc := isContractionOf_contract (isContractionOf_id hW) hst
   have hXnt : IsNonTrivialCut X := by
     by_cases hs : s ∈ X
     · exact ⟨⟨s, hs⟩, fun h => hX.mp hs (h ▸ Finset.mem_univ t)⟩
     · exact ⟨⟨t, by tauto⟩, fun h => hs (h ▸ Finset.mem_univ s)⟩
-  refine le_antisymm (le_min (minCut_le_cutWeight W hXnt)
-    (minCut_le_of_isContractionOf (by simp) hc)) ?_
+  refine le_antisymm (le_min (minCut_le_cutWeight W hXnt) (minCut_le_of_isContractionOf hc)) ?_
   obtain ⟨C, hCnt, hCw⟩ := exists_minCut_achiever (by simp) W
   rw [← hCw]
   by_cases hsep : s ∈ C ↔ t ∉ C
-  · exact (min_le_left _ _).trans (hmin C hsep)
+  · exact (min_le_left _ _).trans (ENat.natCast_le_natCast.mpr (hmin C hsep))
   · have hsame : s ∈ C ↔ t ∈ C := by tauto
     have hBnt : IsNonTrivialCut (contractCut t C) := isNonTrivialCut_of_pullbackCut
       (contractPart id s t hst) (by rwa [pullbackCut_contractCut id hst hsame, pullbackCut_id])
     exact (min_le_right _ _).trans
-      ((minCut_le_cutWeight _ hBnt).trans_eq (cutWeight_contractCut hW hst hsame))
+      ((minCut_le_cutWeight _ hBnt).trans_eq
+        (congrArg Nat.cast (cutWeight_contractCut hW hst hsame)))
 
 /-- **The phase recursion** in terms of the minimum `s`–`t` cut weight `λ(s, t)`
 (`Cslib.WeightedCut.minCutBetween`): for distinct `s` and `t`, the global minimum cut weight is
 `min (λ(s, t)) (minCut (contractMatrix W s t))`. -/
 theorem minCut_eq_min_minCutBetween {k : ℕ} {W : Fin (k + 3) → Fin (k + 3) → ℕ}
     (hW : IsMultigraph W) {s t : Fin (k + 3)} (hst : s ≠ t) :
-    (minCut W : ℕ∞) = min (minCutBetween W s t) (minCut (contractMatrix W s t) : ℕ∞) := by
+    minCut W = min (minCutBetween W s t) (minCut (contractMatrix W s t)) := by
   obtain ⟨X, hs, ht, hX⟩ := exists_cutWeight_eq_minCutBetween W hst
-  rw [← hX, ← Monotone.map_min (fun _ _ => ENat.natCast_le_natCast.mpr), ENat.natCast_inj]
+  rw [← hX]
   refine minCut_eq_min_contractMatrix hW hst (by tauto) fun Y hY => ?_
   rw [← ENat.natCast_le_natCast, hX]
   by_cases hsY : s ∈ Y
@@ -209,7 +209,7 @@ minimum cut weight after merging `t` into `s`. -/
 theorem minCut_eq_min_of_isMAOrdering {k : ℕ} {W : Fin (k + 3) → Fin (k + 3) → ℕ}
     (hW : IsMultigraph W) {p : List (Fin (k + 3))} {s t : Fin (k + 3)}
     (hl : IsMAOrdering W (p ++ [s, t])) :
-    minCut W = min (cutWeight W {t}) (minCut (contractMatrix W s t)) := by
+    minCut W = min ↑(cutWeight W {t}) (minCut (contractMatrix W s t)) := by
   have hst : s ≠ t := by simpa using (List.nodup_append.mp hl.nodup).2.1
   exact minCut_eq_min_contractMatrix hW hst (by simp [hst])
     fun Y hY => cutWeight_singleton_le_of_isMAOrdering hW hl hY
@@ -220,7 +220,7 @@ theorem run_spec {n : ℕ} {W₀ : Fin n → Fin n → ℕ} :
     ∀ (k : ℕ) {W : Fin (k + 2) → Fin (k + 2) → ℕ} {part : Fin n → Fin (k + 2)},
       IsContractionOf W₀ part W →
       IsNonTrivialCut (run k W part).side ∧ cutWeight W₀ (run k W part).side =
-        (run k W part).weight ∧ (run k W part).weight = minCut W
+        (run k W part).weight ∧ ↑(run k W part).weight = minCut W
   | 0, W, part, hC => by
     have hW := hC.multigraph
     refine ⟨isNonTrivialCut_pullbackCut hC.surj (isNonTrivialCut_singleton (by simp) 1), ?_, ?_⟩
@@ -228,7 +228,7 @@ theorem run_spec {n : ℕ} {W₀ : Fin n → Fin n → ℕ} :
       rw [cutWeight_pullbackCut hC, cutWeight_singleton hW]
     · simp only [run]
       refine le_antisymm ?_ (minCut_le_rowDeg (by simp) hW 1)
-      rw [le_minCut_iff (by simp)]
+      rw [le_minCut_iff]
       intro B hB
       rw [cutWeight_fin_two hW hB, ← cutWeight_singleton hW,
         ← cutWeight_fin_two hW (isNonTrivialCut_singleton (by simp) 1)]
@@ -253,18 +253,18 @@ theorem run_spec {n : ℕ} {W₀ : Fin n → Fin n → ℕ} :
     simp only [run, dite_eq_right hst]
     split_ifs with hle
     · refine ⟨ih1, ih2, ?_⟩
-      rw [hphase, ← ih3, min_eq_right hle]
+      rw [hphase, ← ih3, min_eq_right (ENat.natCast_le_natCast.mpr hle)]
     · refine ⟨hpnt, hpt, ?_⟩
       dsimp only at hle ⊢
-      rw [hphase, min_eq_left (by omega)]
+      rw [hphase, ← ih3, min_eq_left (ENat.natCast_le_natCast.mpr (by omega))]
 
 /-- **Correctness of the Stoer–Wagner algorithm** [StoerWagner1997]: on a multigraph with at least
 two vertices it answers a non-trivial cut of minimum weight, and the weight of that cut. -/
 theorem stoerWagner_spec {n : ℕ} (hn : 2 ≤ n) {W : Fin n → Fin n → ℕ} (hW : IsMultigraph W) :
-    IsNonTrivialCut (stoerWagner W).side ∧ cutWeight W (stoerWagner W).side = minCut W ∧
-      (stoerWagner W).weight = minCut W := by
+    IsNonTrivialCut (stoerWagner W).side ∧ ↑(cutWeight W (stoerWagner W).side) = minCut W ∧
+      ↑(stoerWagner W).weight = minCut W := by
   obtain _ | _ | n := n <;> try omega
   obtain ⟨h1, h2, h3⟩ := run_spec n (isContractionOf_id hW)
-  exact ⟨h1, h2.trans h3, h3⟩
+  exact ⟨h1, (congrArg Nat.cast h2).trans h3, h3⟩
 
 end Cslib.Algorithms.Lean.StoerWagner

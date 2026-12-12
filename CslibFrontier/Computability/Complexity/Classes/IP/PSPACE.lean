@@ -86,8 +86,10 @@ The converse inclusion `PSPACE ⊆ IP` (`Cslib.Complexity.PSPACE_subset_IP`), an
 
 ## Main results
 
-* `Cslib.Complexity.Interaction.image_decodeWord_iterate_firstCode`: the codes enumerate the short
-  words.
+* `Cslib.Complexity.Interaction.image_decodeWord_iterate_firstCode`,
+  `Cslib.Complexity.Interaction.injOn_decodeWord_iterate_firstCode`: the codes bijectively
+  enumerate the short words (`Set.InjOn` on `range (codeCount L)` with image
+  `BitString.shortWords L`).
 * `Cslib.Complexity.Interaction.gameTree_value_eq`: the value is the value of the game tree.
 * `Cslib.Complexity.Interaction.evaluateWith_eq`: the evaluation computes the value of the game
   tree.
@@ -202,8 +204,9 @@ private theorem true_mem_iterate_firstCode {i : ℕ} (hi : i < codeCount L) :
   have := (lsbValue_iterate_firstCode hi).1
   simp [BitString.lsbValue_eq_zero_of_true_not_mem h] at this
 
-/-- **The codes enumerate the short words**: decoding the first `codeCount L` codes gives every word
-of length at most `L` exactly once. -/
+/-- **The codes enumerate the short words**: the image of the first `codeCount L` codes under
+`decodeWord` is `BitString.shortWords L` (paired with `injOn_decodeWord_iterate_firstCode`, every
+short word appears once). -/
 theorem image_decodeWord_iterate_firstCode :
     (range (codeCount L)).image (fun i => decodeWord (increment^[i] (firstCode L))) =
       BitString.shortWords L := by
@@ -218,7 +221,9 @@ theorem image_decodeWord_iterate_firstCode :
     Nat.sub_add_cancel (BitString.lsbValue_pos_of_true_mem (true_mem_encodeWord L w)),
     ← hlen, BitString.iterate_increment_lsbValue, decodeWord_encodeWord]
 
-private theorem injOn_decodeWord_iterate_firstCode :
+/-- **Distinctness of the short-word enumeration**: decoding the first `codeCount L` codes is
+injective on `range (codeCount L)`. -/
+theorem injOn_decodeWord_iterate_firstCode :
     Set.InjOn (fun i => decodeWord (increment^[i] (firstCode L))) (range (codeCount L)) := by
   intro i hi j hj h
   simp only [coe_range, Set.mem_Iio] at hi hj
@@ -636,7 +641,7 @@ stateful prover, by the run of the oracle machine `M` under the clock `fuel a`, 
 problem is exactly an instance on which the value of the programs of `fuel a` coins exceeds half the
 number of coin values: completeness `2 / 3` and the optimal prover give more than half, soundness
 `1 / 3` and the bound on all provers give less. -/
-theorem mem_iff_two_pow_lt_value {V : α → WordOracleComp Unit Bool} {A : Set α}
+theorem mem_iff_two_pow_lt_value {V : α → FunctionOracleComp Unit Bool} {A : Set α}
     {M : MultiTapePTM k Bool Control Unit} {fuel : α → ℕ}
     (hV : ∀ a (S : Type) (oracle : Unit × List Bool → StateT S PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (encBool <$> V a) s =

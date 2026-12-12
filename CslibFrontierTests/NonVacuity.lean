@@ -23,7 +23,7 @@ import CslibFrontier.Foundations.Combinatorics.Expander.Existence
 import CslibFrontier.Foundations.Combinatorics.Expander.AffineTower
 import CslibFrontier.Computability.Kolmogorov.ChainRule
 import CslibFrontier.Computability.Kolmogorov.MultiTape
-import CslibFrontier.Computability.Kolmogorov.NisanWigderson
+import CslibFrontier.Foundations.Data.Code.ListDecoding
 import CslibFrontier.Computability.RAM.Squaring
 import CslibFrontier.Computability.Circuit.Frontier.Reduction
 import CslibFrontier.Computability.Circuit.Frontier.Unconditional
@@ -451,19 +451,9 @@ example : RectangleBias {x : Fin 2 → Bool | x 0 ≠ x 1} 2 0 := by
 
 end Frontier
 
-section KolmogorovNW
+section ListCode
 
-open Cslib Cslib.Kolmogorov Cslib.Crypto.PRG.NisanWigderson
-
-/-- The literal description method runs any list decoder whose outputs have bounded length, so the
-hypothesis of the Nisan–Wigderson step to short descriptions can be met. -/
-example {ℓ n a m L K : ℕ} (D : Design ℓ n a m)
-    (C : ListCode (List Bool) (Fin n → Bool) Bool L) (test : (Fin m → Bool) → Bool)
-    (hC : ∀ w k, (C.decode w k).length ≤ K) :
-    DescriptionMethod.ReconstructionDecoder DescriptionMethod.literal D C test K K where
-  program R k := C.decode (R.guess test) k
-  length_program_le _ k := (hC _ k).trans (Nat.le_add_left _ _)
-  mem_runFor_program _ k := DescriptionMethod.mem_literal_runFor.mpr ⟨hC _ k, rfl⟩
+open Cslib
 
 /-- List decoding, a hypothesis of the Nisan–Wigderson reconstruction, is satisfiable: a decoder
 listing all `Fintype.card α` messages decodes any code at every radius. -/
@@ -472,7 +462,7 @@ example {α ι : Type} [Fintype α] [Fintype ι] (encode : α → ι → Bool) (
       ListCode α ι Bool (Fintype.card α)).ListDecodes ρ :=
   ListCode.listDecodes_of_surjective (fun _ => (Fintype.equivFin α).symm.surjective) ρ
 
-end KolmogorovNW
+end ListCode
 
 section Composition
 

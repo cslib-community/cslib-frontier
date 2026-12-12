@@ -243,12 +243,16 @@ theorem Program.evaluatesInRegisters_iff_blackPebblable {r₀ : Wire n g → U} 
 /-- The least number of registers that evaluates `w` is the black pebbling price of `w` in the
 computation DAG. -/
 theorem Program.sInf_evaluatesInRegisters (r₀ : Wire n g → U) (w : Wire n g) :
-    sInf {s | p.EvaluatesInRegisters I x r₀ s w} = blackPebblingPrice p.dag w := by
+    ((sInf {s : ℕ | p.EvaluatesInRegisters I x r₀ s w} : ℕ) : ℕ∞) = blackPebblingPrice p.dag w := by
   simp only [Program.evaluatesInRegisters_iff_blackPebblable]
-  have hne : BlackPebblable p.dag (Fintype.card (Wire n g)) w :=
-    blackPebblable_fintypeCard p.wellFounded_dag w
-  exact le_antisymm (Nat.sInf_le (blackPebblable_blackPebblingPrice hne))
-    (blackPebblingPrice_le (Nat.sInf_mem (s := {s | BlackPebblable p.dag s w}) ⟨_, hne⟩))
+  have hne_set : {s : ℕ | BlackPebblable p.dag s w}.Nonempty :=
+    ⟨Fintype.card (Wire n g), blackPebblable_fintypeCard p.wellFounded_dag w⟩
+  have hfin : blackPebblingPrice p.dag w ≠ ⊤ :=
+    ne_top_of_le_ne_top (ENat.natCast_ne_top _)
+      (blackPebblingPrice_le_fintypeCard p.wellFounded_dag w)
+  refine le_antisymm ?_ (blackPebblingPrice_le (Nat.sInf_mem hne_set))
+  rw [← ENat.natCast_toNat hfin]
+  exact ENat.natCast_le_natCast.2 (Nat.sInf_le (blackPebblable_blackPebblingPrice hfin))
 
 /-- Every wire can be evaluated with one register per wire. -/
 theorem Program.evaluatesInRegisters_card (r₀ : Wire n g → U) (w : Wire n g) :

@@ -10,6 +10,7 @@ module
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Crypto.Protocols.PIR.CoalitionConcrete
+import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Checked tests for non-interactive and coalition PIR security games

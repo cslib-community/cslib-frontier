@@ -10,16 +10,11 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
-public import Mathlib.Data.Matrix.Basic
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import CslibFrontier.Foundations.Data.Polynomial.CoeffProd
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
-import Mathlib.Algebra.Polynomial.Eval.Subring
 import CslibFrontier.Foundations.Data.Finset.Update
+import CslibFrontier.Foundations.Data.Polynomial.CoeffProd
 import CslibFrontier.Tactic.SumRing
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.LinearAlgebra.Vandermonde
 
 /-!

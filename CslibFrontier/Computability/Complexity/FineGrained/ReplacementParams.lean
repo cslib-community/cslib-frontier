@@ -380,7 +380,7 @@ theorem binomTail_lt_tailBudget {β n b : ℕ} (hβ : 1 ≤ β) (hr : 2 ≤ numG
     rw [div_le_one (by positivity)]
     cast_linarith
   have hhoeff : binomTail β n ≤ 2 * Real.exp (-2 * ((R : ℝ) / 4) ^ 2 / Q) :=
-    sum_filter_notMem_choose_mul_pow_le Q (interval β n) hp₀ hp₁ (by positivity)
+    sum_filter_notMem_choose_mul_pow_le Q hQ_pos (interval β n) hp₀ hp₁ (by positivity)
       fun k _ hk => mem_interval_of_abs_sub_le hr hR (by omega) hk
   have hR_sq : ((β : ℝ) + 3) ^ 2 * lam ≤ (R : ℝ) ^ 2 := by
     have hR_eq : R = (β + 3) * ⌈Real.sqrt lam⌉₊ := rowBound_eq_mul_ceil β n

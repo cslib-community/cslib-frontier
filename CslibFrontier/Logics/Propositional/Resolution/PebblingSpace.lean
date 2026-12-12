@@ -14,7 +14,6 @@ public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.Relation.TopologicalOrder
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Combinatorics.Hall.Finite
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -2244,8 +2243,9 @@ theorem blackWhitePebblingPrice_le_of_refutableInSpace_xorPebbling [Fintype V] {
     [DecidableRel G.Adj] (hirrefl : ∀ v, ¬ G.Adj v v) {d s : ℕ}
     (hd : ∀ v, (Finset.univ.filter (G.Adj · v)).card ≤ d) {t : V}
     (h : (xorPebbling G t).RefutableInSpace s) :
-    blackWhitePebblingPrice G t ≤ 2 * s + d + 2 :=
-  blackWhitePebblingPrice_le (blackWhitePebblable_of_refutableInSpace_xorPebbling hirrefl hd h)
+    blackWhitePebblingPrice G t ≤ 2 * s + d + 2 := by
+  exact_mod_cast
+    blackWhitePebblingPrice_le (blackWhitePebblable_of_refutableInSpace_xorPebbling hirrefl hd h)
 
 end SpaceToPebbling
 
@@ -2310,13 +2310,15 @@ theorem le_clauseSpace_xorPebbling_pyramid {h s : ℕ} (hh : h ≠ 0)
   have hlb := blackWhitePebblingPrice_le_of_refutableInSpace_xorPebbling
     (fun v hv => by simp [pyramid_adj] at hv) (pyramid_inDeg_le_two h) hsp
   rw [blackWhitePebblingPrice_pyramid_top hh] at hlb
+  have hlb' : (h + 1) / 2 + 2 ≤ 2 * s + 2 + 2 := by exact_mod_cast hlb
   omega
 
 /-- **Unconditional `Ω(√N)` clause-space vs. constant-width (`≤ 6`) and linear-size (`O(N)`)
 Resolution separation (Atserias–Dalmau cannot be reversed)**: for every height `h ≥ 1`, letting
 `φ := xorPebbling (pyramid h) (PyramidVertex.top h)` over `N = (h + 1) * (h + 2)` variables:
 1. every clause of `φ` has width at most `6`;
-2. `φ` has a Resolution refutation of width at most `6` and at most `13 * N + 5` lines;
+2. `φ` has a single Resolution refutation of simultaneous width at most `6` and at most
+   `13 * N + 5` lines;
 3. every Resolution refutation of `φ` in clause space `s` satisfies `h ≤ 4 * s + 4` and
    `N ≤ (4 * s + 6) ^ 2` (equivalently `Nat.sqrt N ≤ 4 * s + 6`). -/
 theorem exists_resolution_width_size_space_separation (h : ℕ) (hh : h ≠ 0) :
@@ -2324,22 +2326,27 @@ theorem exists_resolution_width_size_space_separation (h : ℕ) (hh : h ≠ 0) :
     let N := Fintype.card (PyramidVertex h × Bool)
     N = (h + 1) * (h + 2) ∧
     (∀ c ∈ φ, c.width ≤ 6) ∧
-    φ.RefutableInWidth 6 ∧
-    φ.RefutableInSize (13 * N + 5) ∧
+    (∃ ls, φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 13 * N + 5 ∧ ∀ c ∈ ls, c.width ≤ 6) ∧
     ∀ s, φ.RefutableInSpace s → h ≤ 4 * s + 4 ∧ N ≤ (4 * s + 6) ^ 2 := by
   have hN : Fintype.card (PyramidVertex h × Bool) = (h + 1) * (h + 2) := by
     rw [Fintype.card_prod, PyramidVertex.card h, Fintype.card_bool]
     obtain ⟨m, hm⟩ := Nat.even_mul_succ_self (h + 1)
-    have hm' : (h + 1) * (h + 2) = 2 * m := by rw [show h + 2 = h + 1 + 1 by omega, hm, Nat.two_mul]
-    rw [hm', Nat.mul_div_cancel_left m (by decide)]; ring
-  refine ⟨hN, fun c hc => width_le_six_xorPebbling_pyramid h hc,
-    refutableInWidth_xorPebbling_pyramid h,
-    by rw [hN, ← Nat.mul_assoc]; exact refutableInSize_xorPebbling_pyramid h, fun s hsp => ?_⟩
-  have h1 := le_clauseSpace_xorPebbling_pyramid hh hsp
-  have hh_le : h ≤ 4 * s + 4 := by omega
-  refine ⟨hh_le, ?_⟩
-  rw [hN]
-  nlinarith
+    have hm' : (h + 1) * (h + 2) = 2 * m := by
+      rw [show h + 2 = h + 1 + 1 by omega, hm, Nat.two_mul]
+    rw [hm', Nat.mul_div_cancel_left m (by decide)]
+    ring
+  refine ⟨hN, fun c hc => width_le_six_xorPebbling_pyramid h hc, ?_, fun s hsp => ?_⟩
+  · obtain ⟨ls, hls, hnil, hlen, hw⟩ :=
+      exists_refutation_xorPebbling (pyramid_wellFounded h) (pyramid_inDeg_le_two h)
+        (PyramidVertex.top h)
+    refine ⟨ls, hls, hnil, ?_, hw⟩
+    rw [Fintype.card_prod, Fintype.card_bool]
+    omega
+  · have h1 := le_clauseSpace_xorPebbling_pyramid hh hsp
+    have hh_le : h ≤ 4 * s + 4 := by omega
+    refine ⟨hh_le, ?_⟩
+    rw [hN]
+    nlinarith
 
 end PyramidSeparation
 

@@ -297,7 +297,7 @@ private theorem computable_plainStepAdd (m : ℕ) [NeZero m] (S : WordSignatureS
   realize_ppt [plainStepAdd, jucK0]
 
 private noncomputable def jcStep (m : ℕ) [NeZero m] (p : PPTParam 2) (q : JucRoutedQ m)
-    (s : List Bool) : WordOracleComp Unit (JucRoutedR × List Bool) :=
+    (s : List Bool) : FunctionOracleComp Unit (JucRoutedR × List Bool) :=
   (fun y => (y.1, ((jucSigSimCertificate m).codec p.secParam p.corrupted).enc y.2)) <$>
     ProbOracleComp.lowerWith (WordInterface.net (jucIdealNetPort m)) p.replyBound
       (((jucSigSim m p.secParam p.corrupted).handle q).run

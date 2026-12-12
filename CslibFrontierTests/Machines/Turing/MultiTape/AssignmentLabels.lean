@@ -28,6 +28,10 @@ open QueryReplay
 open NativeBlockCodec
 
 -- Named records retain the former binary field order and all framing exactly.
+example (a : AssignmentLabels.Args) : AssignmentLabels.encArgs a =
+    encProd encNat (encProd encNat (encProd encNat (encProd encNat encNat)))
+      (a.limit, a.counter, a.stride, a.width, a.child) := rfl
+
 example (a : Assignments.Args) : Assignments.encArgs a =
     encProd encNat (encProd encNat (encProd encNat encNat))
       (a.limit, a.counter, a.stride, a.width) := rfl
@@ -35,12 +39,12 @@ example (a : Assignments.Args) : Assignments.encArgs a =
 example {k : ℕ} (w : Assignments.Words k) : Assignments.encWords w =
     encProd encBits Providers.Labels.encProviderWords (w.previous, w.providers) := rfl
 
-example : AssignmentLabels.label (65536, 165, 4, 3, 0) = [true, false, true] := by decide
-example : AssignmentLabels.label (65536, 165, 4, 3, 1) = [false, true, false] := by decide
-example : AssignmentLabels.label (65536, 0, 4, 3, 3) = [false, false, false] := by decide
-example : AssignmentLabels.label (1, 0, 1000000000, 1000000000, 0) = [false] := by decide
-example : AssignmentLabels.label (1, 0, 1000000000, 1000000000, 1) = [] := by decide
-example : AssignmentLabels.label (65536, 165, 4, 0, 0) = [] := rfl
+example : AssignmentLabels.label ⟨65536, 165, 4, 3, 0⟩ = [true, false, true] := by decide
+example : AssignmentLabels.label ⟨65536, 165, 4, 3, 1⟩ = [false, true, false] := by decide
+example : AssignmentLabels.label ⟨65536, 0, 4, 3, 3⟩ = [false, false, false] := by decide
+example : AssignmentLabels.label ⟨1, 0, 1000000000, 1000000000, 0⟩ = [false] := by decide
+example : AssignmentLabels.label ⟨1, 0, 1000000000, 1000000000, 1⟩ = [] := by decide
+example : AssignmentLabels.label ⟨65536, 165, 4, 0, 0⟩ = [] := rfl
 
 example : (Assignments.labels 1 ⟨65536, 165, 4, 3⟩).previous = [true, false, true] := by decide
 example : (Assignments.labels 1 ⟨65536, 165, 4, 3⟩).providers 0 0 = [false, true, false] := by

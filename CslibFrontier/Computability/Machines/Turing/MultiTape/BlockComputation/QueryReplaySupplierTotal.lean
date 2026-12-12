@@ -66,7 +66,7 @@ theorem finish_prepare_of_combined_none (M : MultiTapeTM k Bool Q) (e : Q ≃ Fi
       (prepare e ⟨N, b, σ, i, limit, counter, stride⟩) t) =
       List.replicate (Encoding.width k s b) false :=
   finish_prepareWords_of_combined_none M e w N b σ i t _
-    (AssignmentLabels.length_label _ _ _ _ _ (by simpa using hcapacity)) hcombined
+    (AssignmentLabels.length_label _ (by simpa using hcapacity)) hcombined
 
 /-- Failure of any checked input forces the functional gate to FAIL, even when that provider's
 window is absent and its contents would otherwise be unused. -/
@@ -161,6 +161,6 @@ theorem finish_prepare_eq_gate {q : ℕ} (M : MultiTapeTM k Bool Q) (e : Q ≃ F
         (fun h δ => (Encoding.NativeChecked.parse (k := k) e (b, words.providers h δ)).map
           fun raw => raw.toView b))) :=
   finish_prepareWords_eq_gate M e w b σ i _
-    (AssignmentLabels.length_label _ _ _ _ _ (by simpa using hcapacity))
+    (AssignmentLabels.length_label _ (by simpa using hcapacity))
 
 end Turing.MultiTapePTM.BlockComputation.QueryReplay.Supplier

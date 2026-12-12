@@ -111,24 +111,26 @@ theorem witness_isCuckooPlaceable_iff_pseudoforest :
       ¬ IsCuckooPseudoforest badMultigraph₀ badMultigraph₁) := by
   have heqG := isCuckooPlaceable_iff_pseudoforest goodMultigraph₀ goodMultigraph₁
   have hpG : IsCuckooPseudoforest goodMultigraph₀ goodMultigraph₁ := by
-    unfold IsCuckooPseudoforest; decide
-  have hplG : IsCuckooPlaceable goodMultigraph₀ goodMultigraph₁ := heqG.2.2.mpr hpG
-  have hkeyG := heqG.1.mp hplG
-  have hdenG := heqG.2.1.mp hplG
-  have hplG' : IsCuckooPlaceable goodMultigraph₀ goodMultigraph₁ := heqG.1.mpr hkeyG
+    unfold IsCuckooPseudoforest
+    decide
+  have hplG : IsCuckooPlaceable goodMultigraph₀ goodMultigraph₁ := heqG.iff_pseudoforest.mpr hpG
+  have hkeyG := heqG.iff_keyHall.mp hplG
+  have hdenG := heqG.iff_bucketDensity.mp hplG
+  have hplG' : IsCuckooPlaceable goodMultigraph₀ goodMultigraph₁ := heqG.iff_keyHall.mpr hkeyG
   have hpG' : IsCuckooPseudoforest goodMultigraph₀ goodMultigraph₁ :=
-    heqG.2.2.mp (heqG.2.1.mpr hdenG)
+    heqG.iff_pseudoforest.mp (heqG.iff_bucketDensity.mpr hdenG)
   have heqB := isCuckooPlaceable_iff_pseudoforest badMultigraph₀ badMultigraph₁
   have hnotPB : ¬ IsCuckooPseudoforest badMultigraph₀ badMultigraph₁ := by
-    unfold IsCuckooPseudoforest; decide
+    unfold IsCuckooPseudoforest
+    decide
   have hnotPlB : ¬ IsCuckooPlaceable badMultigraph₀ badMultigraph₁ :=
-    fun h => hnotPB (heqB.2.2.mp h)
+    fun h => hnotPB (heqB.iff_pseudoforest.mp h)
   have hnotKeyB : ¬ (∀ T : Finset (Fin 3),
       T.card ≤ (T.image badMultigraph₀ ∪ T.image badMultigraph₁).card) :=
-    fun h => hnotPlB (heqB.1.mpr h)
+    fun h => hnotPlB (heqB.iff_keyHall.mpr h)
   have hnotDenB :
       ¬ (∀ U : Finset (Fin 2), inducedEdgeCount badMultigraph₀ badMultigraph₁ U ≤ U.card) :=
-    fun h => hnotPlB (heqB.2.1.mpr h)
+    fun h => hnotPlB (heqB.iff_bucketDensity.mpr h)
   exact ⟨⟨hplG', hkeyG, hdenG, hpG'⟩, ⟨hnotPlB, hnotKeyB, hnotDenB, hnotPB⟩⟩
 
 /-- First endpoint map for base insertion graph (saturated self-loop `{0}` plus tree `{1, 2}`). -/
@@ -213,7 +215,7 @@ theorem witness_isExactKWiseSimpleTab_of_le_three :
   have h3 := isExactKWiseSimpleTab_of_le_three (k := 3) (c := 2) (by decide) (by decide)
     Bool (ZMod 2)
   have hinj : Function.Injective threeKeys := by decide
-  have hfib := h3 threeKeys hinj ![1, 0, 1]
+  have hfib := h3 3 le_rfl threeKeys hinj ![1, 0, 1]
   have hG : Fintype.card (ZMod 2) ^ 3 = 8 := by decide
   have hDom : Fintype.card (Fin 2 → Bool → ZMod 2) = 16 := by decide
   rw [hG, hDom] at hfib
@@ -256,7 +258,8 @@ theorem witness_simpleTab_fourTuple_dichotomy :
     rw [hcard] at h00
     rcases h00 with ⟨m, hm⟩
     omega
-  have hNonFib := (simpleTab_fourTuple_dichotomy hchar2 hNonInj).1 hNotEven ![1, 0, 0, 0]
+  have hNonFib := (simpleTab_fourTuple_dichotomy hchar2 hNonInj).uniform_of_not_even hNotEven
+    ![1, 0, 0, 0]
   have hG4 : Fintype.card (ZMod 2) ^ 4 = 16 := by decide
   have hDomNon : Fintype.card (Fin 2 → Fin 3 → ZMod 2) = 64 := by decide
   rw [hG4, hDomNon] at hNonFib
@@ -264,10 +267,10 @@ theorem witness_simpleTab_fourTuple_dichotomy :
   have hEven : IsEvenQuad evenQuad := by
     intro i a
     fin_cases i <;> cases a <;> exact ⟨1, by decide⟩
-  have hEvenBranch := (simpleTab_fourTuple_dichotomy hchar2 hEvenInj).2 hEven
-  have hZero := hEvenBranch.1 (fun i a => if i = 0 ∧ a then (1 : ZMod 2) else 0)
-  have hFibEven := hEvenBranch.2 ![1, 1, 0, 0]
-  have hFibOdd := hEvenBranch.2 ![1, 0, 0, 0]
+  have hDich := simpleTab_fourTuple_dichotomy (G := ZMod 2) hchar2 hEvenInj
+  have hZero := hDich.sum_eq_zero_of_even hEven (fun i a => if i = 0 ∧ a then (1 : ZMod 2) else 0)
+  have hFibEven := hDich.fiber_of_even hEven ![1, 1, 0, 0]
+  have hFibOdd := hDich.fiber_of_even hEven ![1, 0, 0, 0]
   have hSumEven : ∑ r : Fin 4, (![1, 1, 0, 0] : Fin 4 → ZMod 2) r = 0 := by decide
   have hSumOdd : ∑ r : Fin 4, (![1, 0, 0, 0] : Fin 4 → ZMod 2) r ≠ 0 := by decide
   have hG3 : Fintype.card (ZMod 2) ^ 3 = 8 := by decide
@@ -276,15 +279,27 @@ theorem witness_simpleTab_fourTuple_dichotomy :
   simp only [hSumOdd, ↓reduceIte, hG3] at hFibOdd
   exact ⟨by omega, hZero, by omega, by omega⟩
 
-/-- Concrete positive (`c = 1`) and negative (`c = 2, |α| = 2`) witnesses exercising both
-directions of `isExactFourWiseSimpleTab_iff` over `ZMod 2` and `ZMod 3`. -/
+/-- Concrete positive (`c = 1`, `c = 2, |α| = 1`) and negative (`c = 0`, `c = 2, |α| = 2`)
+witnesses exercising both directions of `isExactFourWiseSimpleTab_iff` over `ZMod 2` and
+`ZMod 3`. -/
 theorem witness_isExactFourWiseSimpleTab_iff :
     IsExactKWiseSimpleTab 4 1 (Fin 4) (ZMod 2) ∧
+    IsExactKWiseSimpleTab 4 2 Unit (ZMod 2) ∧
+    ¬ IsExactKWiseSimpleTab 4 0 Bool (ZMod 2) ∧
+    ¬ IsExactKWiseSimpleTab 4 0 Empty (ZMod 2) ∧
     ¬ IsExactKWiseSimpleTab 4 2 Bool (ZMod 2) ∧
     ¬ IsExactKWiseSimpleTab 4 2 Bool (ZMod 3) := by
   have hG2 : 2 ≤ Fintype.card (ZMod 2) := by decide
   have hG3 : 2 ≤ Fintype.card (ZMod 3) := by decide
-  have hPos := (isExactFourWiseSimpleTab_iff (c := 1) (α := Fin 4) hG2).mpr (Or.inl le_rfl)
+  have hPos := (isExactFourWiseSimpleTab_iff (c := 1) (α := Fin 4) hG2).mpr ⟨le_rfl, Or.inl rfl⟩
+  have hUnit := (isExactFourWiseSimpleTab_iff (c := 2) (α := Unit) hG2).mpr
+    ⟨by decide, Or.inr (by decide)⟩
+  have hZeroBool : ¬ IsExactKWiseSimpleTab 4 0 Bool (ZMod 2) := fun h => by
+    have hdisj := (isExactFourWiseSimpleTab_iff (c := 0) (α := Bool) hG2).mp h
+    omega
+  have hZeroEmpty : ¬ IsExactKWiseSimpleTab 4 0 Empty (ZMod 2) := fun h => by
+    have hdisj := (isExactFourWiseSimpleTab_iff (c := 0) (α := Empty) hG2).mp h
+    omega
   have hNeg2 : ¬ IsExactKWiseSimpleTab 4 2 Bool (ZMod 2) := by
     intro h
     have hdisj := (isExactFourWiseSimpleTab_iff (c := 2) (α := Bool) hG2).mp h
@@ -295,7 +310,7 @@ theorem witness_isExactFourWiseSimpleTab_iff :
     have hdisj := (isExactFourWiseSimpleTab_iff (c := 2) (α := Bool) hG3).mp h
     have hcard : Fintype.card Bool = 2 := by decide
     omega
-  exact ⟨hPos, hNeg2, hNeg3⟩
+  exact ⟨hPos, hUnit, hZeroBool, hZeroEmpty, hNeg2, hNeg3⟩
 
 /-! ### 3. Linear Probing and `3`-Wise Affine Hashing Witnesses -/
 
@@ -325,7 +340,8 @@ theorem witness_threeQuarterKeyList_spec :
     (threeQuarterKeyList 4 (by decide)).Nodup ∧
     (threeQuarterKeyList 4 (by decide)).length = 12 ∧
     zeroKey 4 ∉ threeQuarterKeyList 4 (by decide) :=
-  threeQuarterKeyList_spec 4 (by decide)
+  let h := threeQuarterKeyList_spec 4 (by decide)
+  ⟨h.nodup, h.length_eq, h.zeroKey_notMem⟩
 
 /-- Concrete `b = 2` witness for `affineBitHash_threeWise` (exact fiber cardinality `1`). -/
 theorem witness_affineBitHash_threeWise :
@@ -367,7 +383,7 @@ theorem witness_affineBitHash_linearProbing_omega_log :
   have hmap : (threeQuarterKeyList 2 (by decide)).map
       (affineBitHash 2 ⟨fun _ _ => false, fun _ => false⟩) = [0, 0, 0] := by
     rw [List.map_congr_left (fun x _ => hzero x), List.map_const',
-      (threeQuarterKeyList_spec 2 (by decide)).2.1]
+      (threeQuarterKeyList_spec 2 (by decide)).length_eq]
     rfl
   have h4 := affineBitHash_linearProbing_omega_log 4 (by decide)
   have h5 := affineBitHash_linearProbing_omega_log 5 (by decide)
@@ -375,9 +391,13 @@ theorem witness_affineBitHash_linearProbing_omega_log :
   have h258 : 256 + (5 - 3) = 258 := by decide
   rw [h257] at h4
   rw [h258] at h5
-  refine ⟨by rw [card_affineSeed]; decide,
+  refine ⟨by
+      rw [card_affineSeed]
+      decide,
     le_trans h4 (Nat.mul_le_mul_left 256 (Finset.sum_le_sum fun _ _ => le_rfl)),
-    by rw [card_affineSeed]; decide,
+    by
+      rw [card_affineSeed]
+      decide,
     le_trans h5 (Nat.mul_le_mul_left 256 (Finset.sum_le_sum fun _ _ => le_rfl)), ?_⟩
   unfold linearProbingProbes
   rw [hmap, hzero]

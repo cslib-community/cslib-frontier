@@ -127,7 +127,7 @@ drawn from `seed : ProbComp S`. -/
 
 /-- `realAdaptiveStep` only depends on `query`, `reconstruct`, and `refresh`, so replacing
 `preprocess` via `Scheme.ofSeed` leaves `realAdaptiveStep` unchanged. -/
-@[simp] theorem Scheme.realAdaptiveStep_ofSeed {ι S H R Q A St : Type}
+private theorem Scheme.realAdaptiveStep_ofSeed {ι S H R Q A St : Type}
     (base : Scheme ι H R Q A) (seed : ProbComp S) (build : (ι → Bool) → S → H)
     (adv : AdaptiveServer ι Q A St) (h : H) (st : St) :
     (base.ofSeed seed build).realAdaptiveStep adv h st = base.realAdaptiveStep adv h st :=
@@ -135,7 +135,7 @@ drawn from `seed : ProbComp S`. -/
 
 /-- `realAdaptiveFrom` only depends on `query`, `reconstruct`, and `refresh`, so replacing
 `preprocess` via `Scheme.ofSeed` leaves `realAdaptiveFrom` unchanged. -/
-@[simp] theorem Scheme.realAdaptiveFrom_ofSeed {ι S H R Q A St : Type}
+private theorem Scheme.realAdaptiveFrom_ofSeed {ι S H R Q A St : Type}
     (base : Scheme ι H R Q A) (seed : ProbComp S) (build : (ι → Bool) → S → H)
     (adv : AdaptiveServer ι Q A St) (k : ℕ) (h : H) (st : St) :
     (base.ofSeed seed build).realAdaptiveFrom adv k h st =
@@ -156,7 +156,7 @@ server `(adv, finalize, db, k, st₀)` into a Boolean `Game` over a preprocessin
 
 /-- Running `adaptiveServerToSeedDistinguisher` on a seed drawn from `seed` equals the final
 server-view experiment for `base.ofSeed seed build`. -/
-theorem eval_adaptiveServerToSeedDistinguisher {ι S H R Q A St : Type}
+private theorem eval_adaptiveServerToSeedDistinguisher {ι S H R Q A St : Type}
     (base : Scheme ι H R Q A) (seed : ProbComp S) (build : (ι → Bool) → S → H)
     (adv : AdaptiveServer ι Q A St) (finalize : St → Bool)
     (db : ι → Bool) (k : ℕ) (st₀ : St) :

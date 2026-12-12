@@ -7,14 +7,24 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.WeightedLeastSquares
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.WeightedLeastSquares
 
-/-! One-dimensional estimates with a nonsingular fixed observation. -/
+/-!
+# Weighted least-squares rank-one update tests
+
+One-dimensional `rankOneEstimate` witness with a nonsingular fixed observation, checking the
+closed-form scalar estimate `2 * a / (1 + a)` and distinct endpoint estimates at `a = 0` and
+`a = 1`.
+-/
+
+set_option linter.privateModule false
+
+namespace CslibFrontierTests.WeightedLeastSquares
 
 open Cslib.LeastSquares Matrix
 
 /-- A fixed unit observation with response zero, followed by an observation with response two. -/
-public theorem scalar_estimate {a : ℝ} (ha : 0 ≤ a) :
+private theorem scalar_estimate {a : ℝ} (ha : 0 ≤ a) :
     rankOneEstimate (1 : Matrix (Fin 1) (Fin 1) ℝ) 0 (fun _ => 1) 2 a =
       fun _ => 2 * a / (1 + a) := by
   rw [rankOneEstimate_eq (by simpa using (PosDef.one :
@@ -25,8 +35,8 @@ public theorem scalar_estimate {a : ℝ} (ha : 0 ≤ a) :
     Pi.zero_apply, smul_eq_mul]
   ring
 
-/-- The two endpoint estimates differ: rounding is not a vacuous constant experiment. -/
-public theorem distinct_endpoints :
+-- The two endpoint estimates differ: rounding is not a vacuous constant experiment.
+example :
     rankOneEstimate (1 : Matrix (Fin 1) (Fin 1) ℝ) 0 (fun _ => 1) 2 0 = 0 ∧
     rankOneEstimate (1 : Matrix (Fin 1) (Fin 1) ℝ) 0 (fun _ => 1) 2 1 = 1 := by
   constructor
@@ -36,3 +46,5 @@ public theorem distinct_endpoints :
   · rw [scalar_estimate (by norm_num)]
     ext i
     norm_num
+
+end CslibFrontierTests.WeightedLeastSquares

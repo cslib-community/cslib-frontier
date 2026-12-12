@@ -39,6 +39,8 @@ generating-function bound, motivated by the geometric thresholds in Appendix A.3
 * `Cslib.sum_choose_le_exp_mul_pow`: a real-parameter generating-function bound.
 * `Cslib.sum_choose_le_exp_one_mul_div_pow`: the bound with parameter `q / e`.
 * `Nat.choose_le_exp_mul_div_pow`: its single-binomial-coefficient consequence, for all `n, k`.
+* `Nat.choose_div_choose_le_pow`: real-division containment bound
+  `C(M, j) / C(q, j) ≤ (M / q) ^ j` for `M ≤ q`, `0 < q`, `j ≤ q`.
 * `Cslib.sum_choose_le_two_rpow_div`: the geometric tail under an exact integer budget test.
 * `Cslib.sum_choose_le_two_pow_div_add_one`: its natural-number rounded form.
 * `Cslib.le_mul_logb_of_two_pow_le_sum_choose_sq`: the logarithmic consequence.
@@ -160,6 +162,18 @@ theorem choose_le_three_mul_div_pow (n k : ℕ) :
       (mul_le_mul_of_nonneg_right Real.exp_one_lt_three.le (Nat.cast_nonneg n))
       (Nat.cast_nonneg k)) k
 
+/-- Sampling-without-replacement containment bound: for `M ≤ q` and `0 < q`,
+`C(M, j) / C(q, j) ≤ (M / q) ^ j` for all `j ≤ q`. Derived from `Nat.choose_mul_pow_le`. -/
+theorem choose_div_choose_le_pow {M q : ℕ} (hMq : M ≤ q) (hq : 0 < q) (j : ℕ) (hj : j ≤ q) :
+    (M.choose j : ℝ) / (q.choose j : ℝ) ≤ ((M : ℝ) / (q : ℝ)) ^ j := by
+  have hnat : M.choose j * q ^ j ≤ q.choose j * M ^ j := Nat.choose_mul_pow_le hMq j
+  have hreal : (M.choose j : ℝ) * (q : ℝ) ^ j ≤ (q.choose j : ℝ) * (M : ℝ) ^ j := by
+    exact_mod_cast hnat
+  have hqj : (0 : ℝ) < (q.choose j : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos hj)
+  have hqp : (0 : ℝ) < (q : ℝ) ^ j := pow_pos (Nat.cast_pos.mpr hq) j
+  rw [div_pow, div_le_div_iff₀ hqj hqp]
+  linarith
+
 end Nat
 
 namespace Cslib
@@ -172,13 +186,17 @@ This is an original corollary of `sum_choose_le_exp_mul_pow`, motivated by Appen
 [OpenAI2026ETH], rather than a verbatim result from that source. Zero input and zero radius are
 included. The parameters are supplied; no parameter-selection or complexity bound is asserted. -/
 theorem sum_choose_le_two_rpow_div {C Γ M B : ℕ} (hC : 4 ≤ C) (hΓ : 4 ≤ Γ)
-    (hM : Γ ≤ M) (hB : 1 ≤ B) (hbudget : B * Γ * Nat.clog 2 (4 * C * M) ≤ M)
+    (hM : 0 < M) (hB : 1 ≤ B) (hbudget : B * Γ * Nat.clog 2 (4 * C * M) ≤ M)
     (N : ℕ) :
     (∑ j ∈ range (Γ * N / M + 1), ((C * N).choose j : ℝ)) ≤ (2 : ℝ) ^ ((N : ℝ) / B) := by
   have hC0 : (0 : ℝ) < C := by exact_mod_cast (show 0 < C by omega)
   have hΓ0 : (0 : ℝ) < Γ := by exact_mod_cast (show 0 < Γ by omega)
-  have hM0 : (0 : ℝ) < M := by exact_mod_cast (show 0 < M by omega)
+  have hM0 : (0 : ℝ) < M := by exact_mod_cast hM
   have hB0 : (0 : ℝ) < B := by exact_mod_cast (show 0 < B by omega)
+  have hclog : 1 ≤ Nat.clog 2 (4 * C * M) := Nat.clog_pos (by decide : 1 < 2) (by nlinarith)
+  have hΓM : Γ ≤ M :=
+    ((Nat.le_mul_of_pos_left Γ (by omega)).trans
+      (Nat.le_mul_of_pos_right _ hclog)).trans hbudget
   let T : ℝ := C * M / Γ
   let a : ℝ := Γ * N / M
   let h := Nat.clog 2 (4 * C * M)
@@ -227,7 +245,7 @@ theorem sum_choose_le_two_rpow_div {C Γ M B : ℕ} (hC : 4 ≤ C) (hΓ : 4 ≤ 
 /-- The natural-number rounding of `sum_choose_le_two_rpow_div`, suitable for a discrete
 leaf-count or round budget. The division in the conclusion is natural-number division. -/
 theorem sum_choose_le_two_pow_div_add_one {C Γ M B : ℕ} (hC : 4 ≤ C) (hΓ : 4 ≤ Γ)
-    (hM : Γ ≤ M) (hB : 1 ≤ B) (hbudget : B * Γ * Nat.clog 2 (4 * C * M) ≤ M)
+    (hM : 0 < M) (hB : 1 ≤ B) (hbudget : B * Γ * Nat.clog 2 (4 * C * M) ≤ M)
     (N : ℕ) :
     ∑ j ∈ range (Γ * N / M + 1), (C * N).choose j ≤ 2 ^ (N / B + 1) := by
   have hB0 : (0 : ℝ) < B := by exact_mod_cast (show 0 < B by omega)

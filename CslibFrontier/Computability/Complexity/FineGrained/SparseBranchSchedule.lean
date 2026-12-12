@@ -284,10 +284,9 @@ theorem Feasible.exists_branch_replacementDesign [Fintype ι] [DecidableEq ι]
         (numNodes n') (numGroups n') (intervalStart β n') (rowBound β n') (tauRat n')) :=
   Feasible.exists_replacementDesign
     (branchAugmentedScope (heavyVars univ F (fun i => equationScope (P i)) b₀) e I P b)
-    hF (Nat.succ_pos b₀) (le_max_right w 1)
+    hF (Nat.succ_pos b₀)
     (varIncidence_branchAugmentedScope_le F I P b₀ hIF e b)
     (card_branchAugmentedScope_le _ e I P b hw)
-    (sum_card_branchAugmentedScope_le F I P b₀ hIF e b)
 
 /-- **Uniform Section 5.5 Theorem 2.2 per-branch schedule feasibility and design existence**:
 For every integer `1 ≤ β`, there exists `n₀ ≥ 20` such that whenever the free-variable count

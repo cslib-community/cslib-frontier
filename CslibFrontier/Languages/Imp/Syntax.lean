@@ -34,8 +34,6 @@ syntax constructors.
 
 public section
 
-open Encodable Denumerable
-
 namespace Cslib.Languages.Imp
 
 /-! ### Syntax of the target language IMP -/
@@ -310,6 +308,11 @@ theorem encodeStmt_decodeStmt (n : ℕ) : encodeStmt (decodeStmt n) = n := by
       have ih2 := ih (n / 4).unpair.2 (lt_of_le_of_lt (n / 4).unpair_right_le hq)
       simp only [encodeStmt, encodeBExp_decodeBExp, ih2, Nat.pair_unpair]; omega
 
+/-- Encoding a sequential composition strictly exceeds the encoding of its left statement. -/
+theorem lt_encode_stmt_seq_left (s₁ s₂ : Stmt) : encodeStmt s₁ < encodeStmt (.seq s₁ s₂) := by
+  have hle : encodeStmt s₁ ≤ Nat.pair (encodeStmt s₁) (encodeStmt s₂) := Nat.left_le_pair _ _
+  simp only [encodeStmt]; omega
+
 /-- Denumerable (and hence primitive-codable) instance for `Stmt`. -/
 instance instDenumerableStmt : Denumerable Stmt :=
   Denumerable.mk'
@@ -320,7 +323,8 @@ instance instDenumerableStmt : Denumerable Stmt :=
 
 private theorem primrec₂_of_encode {α β γ : Type*} [Primcodable α] [Primcodable β]
     [Denumerable γ] (f : α → β → γ) (m r : ℕ)
-    (h : ∀ a b, encode (f a b) = m * Nat.pair (encode a) (encode b) + r) :
+    (h : ∀ a b, Encodable.encode (f a b) =
+      m * Nat.pair (Encodable.encode a) (Encodable.encode b) + r) :
     Primrec₂ f := by
   refine ((Primrec.ofNat (α := γ)).comp
     (Primrec.nat_add.comp

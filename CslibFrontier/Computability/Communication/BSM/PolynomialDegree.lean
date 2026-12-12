@@ -13,6 +13,7 @@ public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Computability.Communication.MonomialCut
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Tactic.LinarithCast
@@ -26,11 +27,7 @@ import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Nat.Log
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Dimension.Finite
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.FreeModule.Finite.Basic
-import Mathlib.LinearAlgebra.LinearIndependent.Defs
+import Mathlib.LinearAlgebra.Matrix.Rank
 
 /-!
 # Polynomials of Bounded Degree in Bounded Simultaneous Messages (BSM)
@@ -375,91 +372,55 @@ theorem two_pow_le_of_polyBSMProtocol_equality {n m d : ℕ}
     (P : PolyBSMProtocol F m d (equality (X := Fin n → Bool))) :
     2 ^ n ≤ (m + 1) ^ d := by
   classical
-  let SubLe := {T : Finset (Fin m) // T.card ≤ d}
-  let φ : SubLe → ((Fin n → Bool) → F) := fun T y =>
-    ∏ j ∈ T.val, bitVal F (P.bob y j)
-  let W : Submodule F ((Fin n → Bool) → F) := Submodule.span F (Set.range φ)
-  let Q : (Fin n → Bool) → ((Fin n → Bool) → F) := fun x y =>
-    bitVal F (equality x y)
-  have hQ_mem : ∀ x : Fin n → Bool, Q x ∈ W := by
-    intro x
-    have hQx_eq : Q x = fun y =>
-        MvPolynomial.eval
-          (Sum.elim (fun i => bitVal F (P.alice x i))
-            (fun j => bitVal F (P.bob y j))) P.carol := by
-      funext y
-      exact (P.correct x y).symm
-    rw [hQx_eq]
-    have hcarol_eq : (fun y =>
-        MvPolynomial.eval
-          (Sum.elim (fun i => bitVal F (P.alice x i))
-            (fun j => bitVal F (P.bob y j))) P.carol) =
-        ∑ mon ∈ P.carol.support,
-          (P.carol.coeff mon *
-            ∏ i : Fin m, (bitVal F (P.alice x i)) ^ (mon (Sum.inl i))) •
-          (fun y => ∏ j : Fin m, (bitVal F (P.bob y j)) ^ (mon (Sum.inr j))) := by
-      funext y
-      rw [MvPolynomial.eval_eq']
-      simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
-      refine Finset.sum_congr rfl fun mon _ => ?_
-      rw [Fintype.prod_sum_type]
-      simp only [Sum.elim_inl, Sum.elim_inr]
-      ring
-    rw [hcarol_eq]
-    refine Submodule.sum_mem W fun mon hmon => Submodule.smul_mem W _ ?_
-    let T : Finset (Fin m) := Finset.univ.filter fun j => mon (Sum.inr j) ≠ 0
-    have hTd : T.card ≤ d := by
-      have hle_sum : T.card ≤ ∑ j ∈ T, mon (Sum.inr j) := by
-        calc T.card = ∑ _j ∈ T, 1 := by simp
-          _ ≤ ∑ j ∈ T, mon (Sum.inr j) := by
-              refine Finset.sum_le_sum fun j hj => ?_
-              have hne : mon (Sum.inr j) ≠ 0 := (Finset.mem_filter.mp hj).right
-              omega
-      have hsum_le_deg : ∑ j ∈ T, mon (Sum.inr j) ≤ mon.sum fun _ k => k := by
-        rw [Finsupp.sum_fintype _ _ (fun _ => rfl), Fintype.sum_sum_type]
-        have hsub : ∑ j ∈ T, mon (Sum.inr j) ≤ ∑ j : Fin m, mon (Sum.inr j) :=
-          Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-        omega
-      have hdeg_le : (mon.sum fun _ k => k) ≤ P.carol.totalDegree :=
-        Finset.le_sup (f := fun s : Fin m ⊕ Fin m →₀ ℕ => s.sum fun _ k => k) hmon
-      exact hle_sum.trans (hsum_le_deg.trans (hdeg_le.trans P.deg_le))
-    have hmon_eq : (fun y : Fin n → Bool =>
-        ∏ j : Fin m, (bitVal F (P.bob y j)) ^ (mon (Sum.inr j))) = φ ⟨T, hTd⟩ := by
-      funext y
-      dsimp only [φ]
-      rw [← Finset.prod_subset (Finset.subset_univ T)]
-      · refine Finset.prod_congr rfl fun j hj => ?_
-        have hne : mon (Sum.inr j) ≠ 0 := (Finset.mem_filter.mp hj).right
-        exact bitVal_pow (P.bob y j) hne
-      · intro j _ hjT
-        have hz : mon (Sum.inr j) = 0 := by
-          by_contra hne
-          exact hjT (Finset.mem_filter.mpr ⟨Finset.mem_univ j, hne⟩)
-        simp [hz]
-    rw [hmon_eq]
-    exact Submodule.subset_span ⟨⟨T, hTd⟩, rfl⟩
-  have hlin : LinearIndependent F (fun x : Fin n → Bool => (⟨Q x, hQ_mem x⟩ : W)) := by
-    rw [Fintype.linearIndependent_iff]
-    intro c hc x0
-    have h0 : (∑ x : Fin n → Bool, c x * Q x x0) = 0 := by
-      have hval := congrFun (congrArg Subtype.val hc) x0
-      simpa [Submodule.coe_sum, Finset.sum_apply, Pi.smul_apply, smul_eq_mul] using hval
-    rw [Finset.sum_eq_single x0] at h0
-    · simpa [Q, equality, bitVal] using h0
-    · intro x _ hx
-      simp [Q, equality, hx, bitVal]
-    · intro h; exact (h (Finset.mem_univ _)).elim
-  have hcard_le : Fintype.card (Fin n → Bool) ≤ Module.finrank F W :=
-    LinearIndependent.fintype_card_le_finrank hlin
-  have hfinrank_le : Module.finrank F W ≤ Fintype.card SubLe := by
-    calc Module.finrank F W
-        ≤ (Set.range φ).toFinset.card := finrank_span_le_card (Set.range φ)
-      _ ≤ Fintype.card SubLe := by
-          rw [Set.toFinset_range]
-          exact Finset.card_image_le
-  have h2n : Fintype.card (Fin n → Bool) = 2 ^ n := by simp
-  rw [h2n] at hcard_le
-  exact hcard_le.trans (hfinrank_le.trans (card_finset_card_le_le_pow m d))
+  let M : Matrix (Fin n → Bool) (Fin n → Bool) F :=
+    Matrix.of fun x y =>
+      MvPolynomial.eval
+        (Sum.elim (fun i => bitVal F (P.alice x i)) (fun j => bitVal F (P.bob y j))) P.carol
+  have hone : M = 1 := by
+    ext x y
+    simp only [M, Matrix.of_apply, Matrix.one_apply, P.correct]
+    by_cases hxy : x = y
+    · simp [hxy, equality, bitVal_true]
+    · simp [hxy, equality, bitVal_false]
+  have hrank : M.rank = 2 ^ n := by
+    rw [hone, Matrix.rank_one]
+    simp
+  have hcard (mon : (Fin m ⊕ Fin m) →₀ ℕ) (hmon : mon ∈ P.carol.support) :
+      (mon.comapDomain Sum.inl Sum.inl_injective.injOn).support.card ≤ d := by
+    let μ := mon.comapDomain Sum.inl Sum.inl_injective.injOn
+    have hsub : μ.support.image Sum.inl ⊆ mon.support := by
+      intro z hz
+      obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hz
+      rw [Finsupp.mem_support_iff] at ha ⊢
+      simpa [μ, Finsupp.comapDomain_apply] using ha
+    calc μ.support.card
+        ≤ (μ.support.image Sum.inl).card :=
+          Finset.card_le_card_of_injOn Sum.inl (fun _ ha => Finset.mem_image_of_mem _ ha)
+            Sum.inl_injective.injOn
+      _ ≤ mon.support.card := Finset.card_le_card hsub
+      _ ≤ mon.sum fun _ k => k := by
+          rw [Finsupp.sum, Finset.card_eq_sum_ones]
+          exact Finset.sum_le_sum fun i hi =>
+            Nat.one_le_iff_ne_zero.mpr (Finsupp.mem_support_iff.mp hi)
+      _ ≤ d := (MvPolynomial.le_totalDegree hmon).trans P.deg_le
+  let supports := P.carol.support.image fun mon =>
+    (mon.comapDomain Sum.inl Sum.inl_injective.injOn).support
+  have hrank_le : M.rank ≤ supports.card := by
+    have h := rank_bitVal_eval_le_ncard_support_comapDomain_inl P.carol P.alice
+      (fun b j => bitVal F (P.bob b j))
+    rw [← Finset.coe_image, Set.ncard_coe_finset] at h
+    simpa [M, supports] using h
+  have hcount : supports.card ≤ (m + 1) ^ d := by
+    rw [← Fintype.card_coe]
+    exact (Fintype.card_le_of_injective
+      (fun S : supports => (⟨S.val, by
+        obtain ⟨mon, hmon, hS⟩ := Finset.mem_image.mp S.property
+        rw [← hS]
+        exact hcard mon hmon⟩ : {T : Finset (Fin m) // T.card ≤ d}))
+      fun _ _ h =>
+        Subtype.ext (congrArg (fun T : {T : Finset (Fin m) // T.card ≤ d} => T.val) h)).trans
+      (card_finset_card_le_le_pow m d)
+  exact (hrank.symm.trans_le hrank_le).trans hcount
 
 /-- **Equality degree-reduction lower bound**
 ([BogdanovEtAl2023], Proposition 4.2, `arXiv:2310.00334v4`, §4):

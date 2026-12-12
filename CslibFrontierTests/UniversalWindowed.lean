@@ -24,8 +24,12 @@ namespace CslibFrontierTests.UniversalWindowed
 open Turing.MultiTapeTM Turing.MultiTapeTM.Universal Turing.MultiTapeTM.Universal.Windowed
 
 -- Named windowed simulation records retain their former right-nested tuple encodings bit-for-bit.
+example (w : Win) : eWin w = encProd eSym (encList eTape) (w.state, w.tapes) := rfl
+
 example (a : Prob) : eProb a = encProd eDesc (encProd encUnary eWin) (a.desc, a.steps, a.win) :=
   rfl
+
+example (s : Sol) : eSol s = encProd eWin (encList encUnary) (s.win, s.out) := rfl
 
 example (s : Saved) :
     eSaved s = encProd encUnary (encProd eWin (encList encUnary)) (s.steps, s.win, s.out) := rfl
@@ -39,16 +43,16 @@ def readZero : Desc where
 
 -- One windowed step reads the coded input cell `some 1` as the input symbol zero.
 example :
-    (wstep readZero (initWin readZero [0, 1])).1.1 = some 1 ∧
+    (wstep readZero (initWin readZero [0, 1])).1.state = some 1 ∧
       (wstep readZero (initWin readZero [0, 1])).2 = some 7 ∧
-      ((wstep readZero (initWin readZero [0, 1])).1.2.map Tape.read) = [some 2, none] ∧
-      ((wstep readZero (initWin readZero [0, 1])).1.2.map Tape.left) =
+      ((wstep readZero (initWin readZero [0, 1])).1.tapes.map Tape.read) = [some 2, none] ∧
+      ((wstep readZero (initWin readZero [0, 1])).1.tapes.map Tape.left) =
         [[some 1, some 0], [some 3]] := by
   decide
 
 -- The windowed simulation of three steps emits the output of the machine.
-example : (sim readZero 3 (extract 3 (initWin readZero [0, 1]))).2 = [7] ∧
-    (sim readZero 3 (extract 3 (initWin readZero [0, 1]))).1.1 = none := by
+example : (sim readZero 3 (extract 3 (initWin readZero [0, 1]))).out = [7] ∧
+    (sim readZero 3 (extract 3 (initWin readZero [0, 1]))).win.state = none := by
   have h := universal_eq_sim readZero [0, 1] 3
   have h₁ := congrArg Prod.fst h
   have h₂ := congrArg Prod.snd h
@@ -56,7 +60,7 @@ example : (sim readZero 3 (extract 3 (initWin readZero [0, 1]))).2 = [7] ∧
   refine ⟨h₁ ▸ by decide, Option.isNone_iff_eq_none.1 (h₂ ▸ by decide)⟩
 
 example (n : ℕ) :
-    (sim readZero n (extract n (initWin readZero [0, 1]))).1.2.length = 2 :=
+    (sim readZero n (extract n (initWin readZero [0, 1]))).win.tapes.length = 2 :=
   (length_sim _ _ _).trans rfl
 
 end CslibFrontierTests.UniversalWindowed

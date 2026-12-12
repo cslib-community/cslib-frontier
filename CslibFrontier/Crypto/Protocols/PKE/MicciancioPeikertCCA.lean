@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.LWE.Basic
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Basic
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.FRD
-public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Smudging
 public import CslibFrontier.Crypto.Protocols.PKE.TagCHK
+public import CslibFrontier.Probability.StatisticalDistance.BoxSmudging
 
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.HiddenBit

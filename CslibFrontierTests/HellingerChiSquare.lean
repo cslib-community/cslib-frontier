@@ -269,6 +269,15 @@ example :
     norm_num
   exact ⟨hmix, hd⟩
 
+/-- External `module` unfolding and positive coordinate evaluation of `weightedSqrt` on the
+infinite (non-`Fintype`) type `ℕ`, ruling out both `-weightedSqrt` and non-`Fintype` `0`
+dummies. -/
+example :
+    (weightedSqrt (PMF.pure (0 : ℕ)) fun n => if n = 0 then (4 : ℝ) else 9).ofLp 0 = 2 := by
+  simp only [weightedSqrt, WithLp.ofLp_toLp, PMF.pure_apply_self, ENNReal.toReal_one,
+    Real.sqrt_one, ↓reduceIte, one_mul]
+  rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+
 end
 
 /-! ### Marked i.i.d. coin events and hypothesis-necessity boundaries -/

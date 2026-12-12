@@ -221,7 +221,7 @@ private theorem branch2_inSpace :
         else (y.1.withCtl ⟨2, y.1.ctl.n₁, y.1.ctl.n₂ + 1, []⟩, [])
       else
         (⟨y.1.ell, y.1.height, y.1.ctl.n₁,
-          (List.replicate y.1.ell 0, List.replicate y.1.ell 0, List.replicate y.1.ell 0),
+          ⟨List.replicate y.1.ell 0, List.replicate y.1.ell 0, List.replicate y.1.ell 0⟩,
           [], .call false 2, runCtl⟩, []))
       encStepInT encStepOut stepBudget := by
   have := len_le_stepBudget

@@ -60,6 +60,8 @@ It is open.
 * `Cslib.Communication.Protocol.rank_communicationMatrix_le`: the rank of the communication matrix
   is at most the number of leaves labelled `true`.
 * `Cslib.Communication.rank_communicationMatrix_le_tilingNumber`: the arbitrary tiling bound.
+* `Cslib.Communication.rank_communicationMatrix_le_of_left_factor`: fiber-factorization rank bound
+  on Alice's side.
 * `Cslib.Communication.Protocol.rank_add_rank_not_le_leafCount`: the ranks of the matrices of `f`
   and of `!f` add up to at most the number of leaves.
 * `Cslib.Communication.clog_rank_le_ecomplexity`: the rank bound.
@@ -152,6 +154,28 @@ theorem rank_communicationMatrix_le_tilingNumber [Finite Y] (R : Type*) [CommSem
   refine le_tilingNumber_iff.mpr fun p hp => ?_
   exact_mod_cast (p.rank_communicationMatrix_le hp).trans
     ((card_le_univ _).trans_eq (card_fin p.size))
+
+/-- Fiber-factorization rank bound on Alice's side: if `g x y = h (τ x) y` with `τ x ∈ S`, then
+`(communicationMatrix R g).rank ≤ #S`. -/
+theorem rank_communicationMatrix_le_of_left_factor {ι : Type*} [Finite Y] (R : Type*)
+    [CommSemiring R] [StrongRankCondition R] (S : Finset ι) (τ : X → ι) (hτ : ∀ x, τ x ∈ S)
+    (h : ι → Y → Bool) (g : X → Y → Bool) (hg : ∀ x y, g x y = h (τ x) y) :
+    (communicationMatrix R g).rank ≤ #S := by
+  classical
+  let U : Matrix X S R := Matrix.of fun x r => if τ x = r.val then 1 else 0
+  let V : Matrix S Y R := Matrix.of fun r y => if h r.val y then 1 else 0
+  have hUV : communicationMatrix R g = U * V := by
+    ext x y
+    simp only [communicationMatrix_apply, Matrix.mul_apply, U, V, Matrix.of_apply,
+      ite_mul, one_mul, zero_mul, hg x y]
+    rw [Finset.sum_eq_single (⟨τ x, hτ x⟩ : S)
+      (fun r _ hr => by simp only [show τ x ≠ r.val from fun heq => hr (Subtype.ext heq.symm),
+        ite_false])
+      (fun hmem => absurd (mem_univ _) hmem)]
+    simp only [ite_true]
+  rw [hUV]
+  exact (Matrix.rank_mul_le_left U V).trans
+    ((Matrix.rank_le_card_width U).trans_eq (Fintype.card_coe S))
 
 namespace Protocol
 

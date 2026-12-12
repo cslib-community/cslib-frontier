@@ -142,9 +142,9 @@ theorem argumentNextIndex_append_last_argument_wrap (F : CSP Rel V) (r : Rel)
 and dense endpoint names are still those of the source, including a now isolated variable. -/
 @[expose] def lastArgumentPrefixGraph (F : CSP Rel V) (r : Rel) (scope : List V) (v : V) : Graph :=
   ⟨(incidenceGraph (F ++ [Constraint.mk r (scope ++ [v])])).vertices,
-    (F ++ [Constraint.mk r scope]).occurrences.map fun (constraint, (_argument, varName)) =>
-      ((F ++ [Constraint.mk r (scope ++ [v])]).distinctVars.idxOf varName,
-        (F ++ [Constraint.mk r (scope ++ [v])]).numVars + constraint)⟩
+    (F ++ [Constraint.mk r scope]).occurrences.map fun rec =>
+      ((F ++ [Constraint.mk r (scope ++ [v])]).distinctVars.idxOf rec.var,
+        (F ++ [Constraint.mk r (scope ++ [v])]).numVars + rec.constraint)⟩
 
 /-- Source incidence is literally this prefix followed by the selected final edge. -/
 theorem incidenceGraph_append_last_argument (F : CSP Rel V) (r : Rel) (scope : List V) (v : V) :
@@ -174,8 +174,8 @@ theorem vertex_lastArgumentDartEquiv_symm (F : CSP Rel V) (r : Rel) (scope : Lis
     List.idxOf_lt_length_of_mem (CSP.mem_occurrences.mpr ⟨o, rfl⟩)
   have he : (lastArgumentPrefixGraph F r scope v).edges.getD (incidenceEdgeIndex o) (0, 0) =
       (S.distinctVars.idxOf o.var, S.numVars + o.1) := by
-    let f : ℕ × ℕ × V → ℕ × ℕ := fun (c, _, varName) =>
-      (S.distinctVars.idxOf varName, S.numVars + c)
+    let f : CSP.OccurrenceRecord V → ℕ × ℕ := fun rec =>
+      (S.distinctVars.idxOf rec.var, S.numVars + rec.constraint)
     change (T.occurrences.map f).getD (incidenceEdgeIndex o) (0, 0) = _
     have hidx' : (incidenceEdgeIndex o : ℕ) < (T.occurrences.map f).length :=
       (List.length_map _).symm ▸ hidx

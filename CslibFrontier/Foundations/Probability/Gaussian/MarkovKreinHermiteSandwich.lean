@@ -258,8 +258,10 @@ private theorem hermiteR_step_interlacing_roots {m : ℕ} {r : Fin (m + 1) → �
     have hsub : m + 1 - m = 1 := by omega
     rw [hsub, pow_one] at hm
     nlinarith
-  obtain ⟨t0, ht0_mem, ht0_root⟩ := exists_root_Ioo_of_mul_neg (by linarith) hleft_mul
-  obtain ⟨tlast, htlast_mem, htlast_root⟩ := exists_root_Ioo_of_mul_neg hB_gt hright_mul
+  obtain ⟨t0, ht0_mem, ht0_root⟩ :=
+    Cslib.ForMathlib.Polynomial.exists_root_Ioo_of_mul_neg (by linarith) hleft_mul
+  obtain ⟨tlast, htlast_mem, htlast_root⟩ :=
+    Cslib.ForMathlib.Polynomial.exists_root_Ioo_of_mul_neg hB_gt hright_mul
   have hmid : ∀ i : Fin m, ∃ x ∈ Set.Ioo (r ⟨i.val, by omega⟩) (r ⟨i.val + 1, by omega⟩),
       (hermiteR (m + 2)).eval x = 0 := by
     intro i
@@ -276,7 +278,8 @@ private theorem hermiteR_step_interlacing_roots {m : ℕ} {r : Fin (m + 1) → �
     have hmul_pos := mul_pos hi1 hi2
     have hmul_neg : (hermiteR (m + 2)).eval (r ⟨i.val, by omega⟩) *
         (hermiteR (m + 2)).eval (r ⟨i.val + 1, by omega⟩) < 0 := by nlinarith
-    exact exists_root_Ioo_of_mul_neg (hr (Fin.mk_lt_mk.mpr (by omega))) hmul_neg
+    exact Cslib.ForMathlib.Polynomial.exists_root_Ioo_of_mul_neg
+      (hr (Fin.mk_lt_mk.mpr (by omega))) hmul_neg
   choose tmid htmid_mem htmid_root using hmid
   exact ⟨t0, tlast, tmid, ht0_mem.right, ht0_root, htlast_mem.left, htlast_root,
     fun i => ⟨htmid_mem i, htmid_root i⟩⟩
