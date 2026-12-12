@@ -12459,6 +12459,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EvenEdges
 public import CslibFrontier.Computability.Languages.LanguageHom
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPrime
 public import CslibFrontier.Crypto.Primitives.IdealCipher.PGV64.Group1
+public import CslibFrontier.Foundations.RepresentationTheory.FiniteGroupPeterWeyl
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Op
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Stage34
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.MetricOracle
@@ -13221,6 +13222,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.GarblerSetup
 public import CslibFrontier.Computability.WordRAM.Multiword.Exact.Mul
 public import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1
 public import CslibFrontier.Crypto.Computational.SNOVA.SigningAttempts
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.LDL
 public import CslibFrontier.Foundations.Combinatorics.Additive.DiasDaSilvaHamidouneAndRestrictedSumsets
 public import CslibFrontier.DataStructure.Memory.Alloc
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.Update
