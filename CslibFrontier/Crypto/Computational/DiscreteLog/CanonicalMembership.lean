@@ -29,7 +29,6 @@ induces a `CanonicalElemMembership` via `(F.decode d w).isSome`
 
 ## Main results
 
-* `Cslib.Crypto.CanonicalElemMembership.isElem_encode`: canonical encodings satisfy `isElem`.
 * `Cslib.Crypto.CanonicalElemMembership.computableInPolyTime_isElem_app`: `fun_prop` certificate
   for applying `isElem` to polynomial-time group parameters and candidate words.
 -/

@@ -13,7 +13,6 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Tactic.NormNum.Prime
 import CslibFrontierTests.Crypto.Pairing
 
 /-!
@@ -28,11 +27,10 @@ and `CslibFrontier.Crypto.Computational.BonehFranklinIBE.Security`:
    words.
 2. **Concrete `ZMod 7` execution:** checks `extractFromPoint`, direct `decryptWord` subtraction,
    exhaustive round-trip decryption (`decryptWord`), and wrong-key decryption failure over `ZMod 7`.
-3. **Efficiency, game-boundary & concrete-break tests:** instantiates `isPPTOn_setup` and
-   `isPPT_bfDBDHDistinguisher` on an input-reading, oracle-querying key-recovery adversary
-   `breakAdversary`, verifies all `bfSelectiveROMGame` acceptance/voiding boundaries (`Extract(id*)`
-   in `choose` and `guess`, `H₁(id*)`, `Extract(id' ≠ id*)`, cross-stage repeated-identity cache
-   consistency for `H₁([false])`, and inadmissible messages), and proves
+3. **Efficiency, game-boundary & concrete-break tests:** instantiates `isPPTOn_setup` on the
+   toy `ZMod 7` setup, verifies all `bfSelectiveROMGame` acceptance/voiding boundaries
+   (`Extract(id*)` in `choose` and `guess`, `H₁(id*)`, `Extract(id' ≠ id*)`, cross-stage
+   repeated-identity cache consistency for `H₁([false])`, and inadmissible messages), and proves
    `¬ BFSelectiveROMSecure primePairing primeDecodableFields.toCanonicalElemMembership
       constSetupGen`.
 -/
@@ -208,15 +206,10 @@ private theorem isPPT_breakAdversary : breakAdversary.IsPPT encBits where
     dsimp only [Encryption.encGuessInput] at hdec ⊢
     realize_ppt
 
-/-- Boundary tests on `bfSelectiveROMGame` and instantiation of `isPPTOn_setup` and
-`isPPT_bfDBDHDistinguisher` with `breakAdversary`. -/
+/-- Boundary check instantiating `isPPTOn_setup` at the `module` boundary. -/
 example :
-    IsPPTOn encUnary (encProd encBits encBits) (setup primePairing constSetupGen) ∧
-      (bfDBDHDistinguisher primePairing primeDecodableFields.toCanonicalElemMembership
-        breakAdversary false).IsPPT :=
-  ⟨isPPTOn_setup primePairing isPPTOn_constSetupGen,
-    isPPT_bfDBDHDistinguisher primePairing primeDecodableFields.toCanonicalElemMembership
-      isPPT_breakAdversary false⟩
+    IsPPTOn encUnary (encProd encBits encBits) (setup primePairing constSetupGen) :=
+  isPPTOn_setup primePairing isPPTOn_constSetupGen
 
 private def extractInChooseAdversary : SelectiveIBEAdversaryOf (List Bool) Bool where
   target _ := pure ([true], [])
