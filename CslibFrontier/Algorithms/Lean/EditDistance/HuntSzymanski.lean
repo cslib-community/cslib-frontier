@@ -16,7 +16,7 @@ import Mathlib.Algebra.BigOperators.Fin
 # Hunt–Szymanski sparse longest common subsequence
 
 The sparse match-list and threshold-array longest common subsequence algorithm of
-[Hunt and Szymanski][HuntSzymanski1977] (surveyed in [Apostolico, §2.2][Apostolico1997]),
+[Hunt and Szymanski][HuntSzymanski1977] (surveyed in [Apostolico][Apostolico1997]),
 reusing the canonical subsequence semantics `Cslib.Algorithms.Lean.EditDistance.lcsLength` and
 threshold bisection `Cslib.Algorithms.Lean.lowerBound`.
 
@@ -62,7 +62,7 @@ instruction bounds live in `CslibFrontier.Algorithms.WordRAM.EditDistance.HuntSz
 
 ## References
 
-* [A. Apostolico, *String Editing and Longest Common Subsequences*, §2.2][Apostolico1997]
+* [A. Apostolico, *String Editing and Longest Common Subsequences*][Apostolico1997]
 * [J. W. Hunt and T. G. Szymanski, *A Fast Algorithm for Computing Longest Common
   Subsequences*][HuntSzymanski1977]
 -/
@@ -265,24 +265,12 @@ theorem pairwise_map_pos_threshStepEntry {entries : List (ThreshEntry α)} {a : 
       (by simpa using by omega) hpq
     simpa only [List.getElem_map] using hpw
 
-private theorem sum_map_eq_fin_sum (f : α → ℕ) (x : List α) :
-    (x.map f).sum = ∑ i : Fin x.length, f x[i] := by
-  induction x with
-  | nil => simp
-  | cons a x ih =>
-    rw [List.map_cons, List.sum_cons, ih]
-    symm
-    exact Fin.sum_univ_succ (f := fun i : Fin (x.length + 1) => f (a :: x)[i])
-
 private theorem sublist_append_singleton_cases {u z : List α} {a : α} (h : z <+ u ++ [a]) :
     z <+ u ∨ ∃ z', z = z' ++ [a] ∧ z' <+ u := by
-  have hrev : z.reverse <+ a :: u.reverse := by
-    simpa [List.reverse_append] using List.reverse_sublist.mpr h
-  rcases List.sublist_cons_iff.mp hrev with h1 | ⟨w, hw, hwu⟩
-  · exact Or.inl (List.reverse_sublist.mp h1)
-  · refine Or.inr ⟨w.reverse, ?_, by simpa using List.reverse_sublist.mpr hwu⟩
-    have := congrArg List.reverse hw
-    simpa [List.reverse_cons] using this
+  obtain ⟨l₁, l₂, rfl, h₁, h₂⟩ := List.sublist_append_iff.mp h
+  rcases List.sublist_singleton.mp h₂ with rfl | rfl
+  · exact Or.inl (by simpa using h₁)
+  · exact Or.inr ⟨l₁, rfl, h₁⟩
 
 private theorem sublist_take_append_singleton {y z : List α} {a : α} {j : ℕ} (hj : j ≤ y.length)
     (h : z ++ [a] <+ y.take j) :
@@ -374,7 +362,7 @@ theorem matchPairs_eq_card (x y : List α) :
     matchPairs x y =
       ((Finset.univ : Finset (Fin x.length × Fin y.length)).filter
         fun p => x[p.1] = y[p.2]).card := by
-  rw [matchPairs, sum_map_eq_fin_sum]
+  rw [matchPairs, ← List.ofFn_getElem_eq_map x (fun a => (matchList a y).length), List.sum_ofFn]
   simp_rw [length_matchList_eq_card]
   rw [← Finset.card_sigma]
   refine Finset.card_bij (fun p _ => (p.1, p.2)) (fun p hp => ?_)

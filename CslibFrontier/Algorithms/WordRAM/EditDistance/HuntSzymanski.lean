@@ -15,6 +15,7 @@ import CslibFrontier.Algorithms.WordRAM.BinarySearch
 import CslibFrontier.Algorithms.WordRAM.MergeSort
 import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
@@ -25,7 +26,7 @@ import Mathlib.Tactic.Linarith
 
 A width-blind, deterministic (`¬ReadsWidth`, `IsRandFree`) `Basis.standard` Word-RAM
 implementation of the sparse longest-common-subsequence algorithm of
-[Hunt and Szymanski][HuntSzymanski1977] (surveyed in [Apostolico, §2.2][Apostolico1997]) over
+[Hunt and Szymanski][HuntSzymanski1977] (surveyed in [Apostolico][Apostolico1997]) over
 arbitrary word sequences `I : WordSeqPair`, reusing the canonical encoding `WordSeqPair.encode`,
 the canonical optimum `Cslib.Algorithms.Lean.EditDistance.lcsLength`, the pure sparse traversal
 `Cslib.Algorithms.Lean.EditDistance.huntSzymanskiLCS`, stable key-indexed merge sort
@@ -74,7 +75,8 @@ at logarithmic word width `w = O(log (m + n + 2))` since `r ≤ m · n`).
 
 * `Cslib.Algorithms.WordRAM.EditDistance.huntSzymanskiInputAdmissible`,
   `huntSzymanskiFitsWidth_of_logWidth`: width admissibility and `O(log (m + n))` width sufficiency.
-* `Cslib.Algorithms.WordRAM.EditDistance.not_readsWidth_huntSzymanskiProgram`,
+* `Cslib.Algorithms.WordRAM.EditDistance.not_readsWidth_huntSzymanskiCode`,
+  `isRandFree_huntSzymanskiCode`, `not_readsWidth_huntSzymanskiProgram`,
   `isRandFree_huntSzymanskiProgram`, `not_readsWidth_huntSzymanskiLengthProgram`,
   `isRandFree_huntSzymanskiLengthProgram`: width-blindness and determinism.
 * `Cslib.Algorithms.WordRAM.EditDistance.huntSzymanskiCode_exec`: end-to-end Word-RAM execution
@@ -88,7 +90,7 @@ at logarithmic word width `w = O(log (m + n + 2))` since `r ≤ m · n`).
 
 ## References
 
-* [A. Apostolico, *String Editing and Longest Common Subsequences*, §2.2][Apostolico1997]
+* [A. Apostolico, *String Editing and Longest Common Subsequences*][Apostolico1997]
 * [J. W. Hunt and T. G. Szymanski, *A Fast Algorithm for Computing Longest Common
   Subsequences*][HuntSzymanski1977]
 -/
@@ -105,34 +107,6 @@ open Cslib.Algorithms.WordRAM.MergeSort (StableKeyOrder)
 open Cslib.WordRAM
 
 /-! ## Section 1: Pure permutation-slice, threshold, and chain invariants -/
-
-private theorem eq_of_pairwise_lt_mem {l₁ l₂ : List ℕ}
-    (h₁ : l₁.Pairwise (· < ·)) (h₂ : l₂.Pairwise (· < ·))
-    (hmem : ∀ x, x ∈ l₁ ↔ x ∈ l₂) : l₁ = l₂ := by
-  induction l₁ generalizing l₂ with
-  | nil =>
-    cases l₂ with
-    | nil => rfl
-    | cons b _ => exact absurd ((hmem b).mpr List.mem_cons_self) (by simp)
-  | cons a as ih =>
-    cases l₂ with
-    | nil => exact absurd ((hmem a).mp List.mem_cons_self) (by simp)
-    | cons b bs =>
-      obtain ⟨ha, has⟩ := List.pairwise_cons.mp h₁
-      obtain ⟨hb, hbs⟩ := List.pairwise_cons.mp h₂
-      have hab : a = b := by
-        rcases List.mem_cons.mp ((hmem a).mp List.mem_cons_self) with rfl | h1
-        · rfl
-        · rcases List.mem_cons.mp ((hmem b).mpr List.mem_cons_self) with h2 | h2
-          · exact h2.symm
-          · have := ha b h2; have := hb a h1; omega
-      subst hab
-      congr 1
-      refine ih has hbs fun x => ?_
-      have hx := hmem x
-      simp only [List.mem_cons] at hx
-      exact ⟨fun h => (hx.mp (Or.inr h)).resolve_left (by have := ha x h; omega),
-        fun h => (hx.mpr (Or.inr h)).resolve_left (by have := hb x h; omega)⟩
 
 private def keyPred (y perm : List ℕ) (a : ℕ) (isLe : Bool) (k : ℕ) : Bool :=
   if isLe then decide (y.getD (perm.getD k 0) 0 ≤ a)
@@ -232,9 +206,12 @@ private theorem perm_slice_eq_matchList (y perm : List ℕ) (a : ℕ)
       have heq : perm[k] = slice[k - lo]'(by omega) := by
         rw [hsl_get (k - lo) (by omega)]; congr 1; omega
       exact heq ▸ List.getElem_mem _
+  have hrev_pw : (matchList a y).reverse.Pairwise (· < ·) := by
+    rw [matchList, List.reverse_reverse]
+    exact List.pairwise_lt_range.filter _
   have hslice_eq : slice = (matchList a y).reverse :=
-    eq_of_pairwise_lt_mem hsl_pw
-      (by rw [matchList, List.reverse_reverse]; exact List.pairwise_lt_range.filter _) hmem
+    ((List.perm_ext_iff_of_nodup (hsl_pw.imp Nat.ne_of_lt) (hrev_pw.imp Nat.ne_of_lt)).mpr hmem)
+      |>.eq_of_pairwise (fun _ _ _ _ h₁ h₂ => (lt_asymm h₁ h₂).elim) hsl_pw hrev_pw
   refine ⟨hhi_ge, hhi_le,
     by simpa only [List.reverse_reverse] using congrArg List.reverse hslice_eq, ?_⟩
   have := congrArg List.length hslice_eq
@@ -293,16 +270,45 @@ private theorem threshStepEntry_bounds {entries : List (ThreshEntry ℕ)} {a j n
       omega
   exact ⟨hk_le, by omega, hout_pw, hout_lt, hout_len_le⟩
 
-private theorem holdsList_set {base k v : ℕ} {xs : List ℕ} {mem : ℕ → ℕ}
-    (h : Block.HoldsList base xs mem) (_hk : k < xs.length) :
-    Block.HoldsList base (xs.set k v) (Function.update mem (base + k) v) := by
-  intro i
-  change Function.update mem (base + k) v (base + i.val) = (xs.set k v)[i.val]
-  have hi : i.val < xs.length := by simpa using i.isLt
-  by_cases hik : i.val = k
-  · simp only [hik, Function.update_self, List.getElem_set_self]
-  · rw [Function.update_of_ne (by omega), List.getElem_set_ne (Ne.symm hik)]
-    exact h.get i.val hi
+/-- Replace slot `k` of `xs` with `v`, or append `v` when `k = xs.length`. -/
+private def listPut (xs : List ℕ) (k v : ℕ) : List ℕ :=
+  if k = xs.length then xs ++ [v] else xs.set k v
+
+private theorem length_listPut (xs : List ℕ) (k v : ℕ) :
+    (listPut xs k v).length = if k = xs.length then xs.length + 1 else xs.length := by
+  unfold listPut
+  split_ifs <;> simp
+
+private theorem getElem_listPut {xs : List ℕ} {k v i : ℕ} (hi : i < (listPut xs k v).length) :
+    (listPut xs k v)[i] =
+      if h : i = k then v
+      else xs[i]'(by rw [length_listPut] at hi; split_ifs at hi <;> omega) := by
+  have hi' : i < if k = xs.length then xs.length + 1 else xs.length := by
+    rwa [← length_listPut]
+  by_cases hk : k = xs.length
+  · simp only [listPut, hk, ↓reduceIte] at hi' ⊢
+    by_cases hik : i = xs.length
+    · subst hik; simp
+    · rw [dite_eq_right hik, List.getElem_append_left (by omega)]
+  · simp only [listPut, hk, ↓reduceIte] at hi' ⊢
+    by_cases hik : i = k
+    · subst hik; simp
+    · rw [dite_eq_right hik, List.getElem_set_ne (Ne.symm hik)]
+
+private theorem holdsList_listPut {base k v : ℕ} {xs : List ℕ} {mem mem' : ℕ → ℕ}
+    (h : Block.HoldsList base xs mem) (hput : mem' (base + k) = v)
+    (hframe : ∀ i < xs.length, i ≠ k → mem' (base + i) = mem (base + i)) :
+    Block.HoldsList base (listPut xs k v) mem' := by
+  intro ⟨i, hi⟩
+  have hi' : i < (listPut xs k v).length := hi
+  change mem' (base + i) = (listPut xs k v)[i]
+  rw [getElem_listPut hi']
+  by_cases hik : i = k
+  · rw [dite_eq_left hik]
+    exact hik ▸ hput
+  · rw [dite_eq_right hik]
+    have hilt : i < xs.length := by rw [length_listPut] at hi'; split_ifs at hi' <;> omega
+    exact (hframe i hilt hik).trans (h.get i hilt)
 
 /-- Linked-node chain in `[poolBase, poolPtr)`: pointer `0` encodes `[]`, and a non-zero address
 `ptr` stores `(ch, prev)` at `(ptr, ptr + 1)` representing `w ++ [ch]`. -/
@@ -560,7 +566,8 @@ def huntSzymanskiProgram : Program .standard 24 :=
 def huntSzymanskiLengthProgram : Program .standard 24 :=
   huntSzymanskiCode.program threshLen
 
-private theorem not_readsWidth_huntSzymanskiCode : ¬huntSzymanskiCode.ReadsWidth := by
+/-- `huntSzymanskiCode` never reads the physical word width. -/
+theorem not_readsWidth_huntSzymanskiCode : ¬huntSzymanskiCode.ReadsWidth := by
   have h1 : ¬(MergeSort.mergeSortPerm.rename sortMap).ReadsWidth := by
     rw [Code.readsWidth_rename]; exact MergeSort.not_readsWidth_mergeSortPerm
   have hlt : ¬(bisectCode regLo regHi regMid regRes regZero regOne probeLtA).ReadsWidth :=
@@ -573,7 +580,8 @@ private theorem not_readsWidth_huntSzymanskiCode : ¬huntSzymanskiCode.ReadsWidt
     matchStepBody, matchStepPrefix, matchStepTail, tracebackCode, tracebackHeader, tracebackPrep,
     tracebackStep, Code.ReadsWidth, Op.ReadsWidth, Op.bin, h1, hlt, hle, hth]
 
-private theorem isRandFree_huntSzymanskiCode : huntSzymanskiCode.IsRandFree := by
+/-- `huntSzymanskiCode` is deterministic (randomness-free). -/
+theorem isRandFree_huntSzymanskiCode : huntSzymanskiCode.IsRandFree := by
   have h1 : (MergeSort.mergeSortPerm.rename sortMap).IsRandFree :=
     Code.isRandFree_rename sortMap MergeSort.isRandFree_mergeSortPerm
   have hlt : (bisectCode regLo regHi regMid regRes regZero regOne probeLtA).IsRandFree :=
@@ -604,9 +612,6 @@ theorem isRandFree_huntSzymanskiLengthProgram : huntSzymanskiLengthProgram.IsRan
 
 /-! ## Section 3: Modular execution invariants and proofs -/
 
-private theorem fin_ne_of_val_lt (a : Fin 24) {b : Fin 24} {k : ℕ}
-    (ha : a.val < k) (hb : k ≤ b.val) : a ≠ b := fun h => by subst h; omega
-
 /-- Fixed base registers and read-only arrays (`x`, `y`, `perm`) preserved throughout the sparse
 traversal and traceback. -/
 private structure BaseState (I : WordSeqPair) (perm : List ℕ) (s : Data 24) : Prop where
@@ -623,27 +628,6 @@ private structure BaseState (I : WordSeqPair) (perm : List ℕ) (s : Data 24) : 
   xHolds : Block.HoldsList 3 I.src s.mem
   yHolds : Block.HoldsList (3 + I.src.length) I.tgt s.mem
   permHolds : Block.HoldsList (3 + I.src.length + I.tgt.length) perm s.mem
-
-private theorem BaseState.set_scratch {I : WordSeqPair} {perm : List ℕ} {s : Data 24}
-    (h : BaseState I perm s) (d : Fin 24) (v : ℕ) (hd : 10 ≤ d.val) :
-    BaseState I perm (s.set d v) :=
-  { rZero := (Data.set_regs_of_ne (fin_ne_of_val_lt regZero (by decide) hd) v).trans h.rZero
-    rOne := (Data.set_regs_of_ne (fin_ne_of_val_lt regOne (by decide) hd) v).trans h.rOne
-    rM := (Data.set_regs_of_ne (fin_ne_of_val_lt regM (by decide) hd) v).trans h.rM
-    rN := (Data.set_regs_of_ne (fin_ne_of_val_lt regN (by decide) hd) v).trans h.rN
-    rXBase := (Data.set_regs_of_ne (fin_ne_of_val_lt regXBase (by decide) hd) v).trans h.rXBase
-    rYBase := (Data.set_regs_of_ne (fin_ne_of_val_lt regYBase (by decide) hd) v).trans h.rYBase
-    rPermBase :=
-      (Data.set_regs_of_ne (fin_ne_of_val_lt regPermBase (by decide) hd) v).trans h.rPermBase
-    rThreshBase :=
-      (Data.set_regs_of_ne (fin_ne_of_val_lt regThreshBase (by decide) hd) v).trans h.rThreshBase
-    rLinkBase :=
-      (Data.set_regs_of_ne (fin_ne_of_val_lt regLinkBase (by decide) hd) v).trans h.rLinkBase
-    rPoolBase :=
-      (Data.set_regs_of_ne (fin_ne_of_val_lt regPoolBase (by decide) hd) v).trans h.rPoolBase
-    xHolds := h.xHolds
-    yHolds := h.yHolds
-    permHolds := h.permHolds }
 
 /-- Mutable Hunt–Szymanski state matching pure `entries : List (ThreshEntry ℕ)` with `numNodes`
 allocated linked nodes in `[poolBase, poolBase + 2 * numNodes)`. -/
@@ -671,6 +655,12 @@ private theorem TraceMem.of_mem_eq {I : WordSeqPair} {entries : List (ThreshEntr
   { sorted := h.sorted, lt_n := h.lt_n, len_le := h.len_le, rLen := hlen, rPtr := hptr,
     threshHolds := hmem ▸ h.threshHolds, links := hmem ▸ h.links }
 
+private theorem TraceMem.set_of_ne {I : WordSeqPair} {entries : List (ThreshEntry ℕ)}
+    {numNodes : ℕ} {s : Data 24} (h : TraceMem I entries numNodes s) {d : Fin 24} (v : ℕ)
+    (h1 : d ≠ threshLen) (h2 : d ≠ regPoolPtr) : TraceMem I entries numNodes (s.set d v) :=
+  h.of_mem_eq rfl ((Data.set_regs_of_ne h1.symm v).trans h.rLen)
+    ((Data.set_regs_of_ne h2.symm v).trans h.rPtr)
+
 private theorem probeKey_exec {I : WordSeqPair} {perm : List ℕ} {w a : ℕ}
     (hw : huntSzymanskiFitsWidth I w)
     (hperm : perm.Perm (List.range I.tgt.length)) (isLe : Bool)
@@ -694,25 +684,17 @@ private theorem probeKey_exec {I : WordSeqPair} {perm : List ℕ} {w a : ℕ}
     simp [List.getD_eq_getElem?_getD,
       List.getElem?_eq_getElem (by omega : s.regs regMid < perm.length),
       List.getElem?_eq_getElem hjlt]
-  cases isLe
+  cases isLe <;>
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    wram_exec * [probeLtA, hbase.rPermBase, hbase.rYBase, hbase.rOne, hbase.rZero, hA, hpm, hym]
+    first
+    | wram_exec * [probeLtA, hbase.rPermBase, hbase.rYBase, hbase.rOne, hbase.rZero, hA, hpm, hym]
+    | wram_exec * [probeLeA, hbase.rPermBase, hbase.rYBase, hbase.rOne, hbase.rZero, hA, hpm, hym]
     all_goals
-      refine ⟨hbase.set_scratch regT0 _ (by decide) |>.set_scratch regT0 _ (by decide)
-          |>.set_scratch regT0 _ (by decide) |>.set_scratch regT0 _ (by decide)
-          |>.set_scratch regRes _ (by decide),
-        rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp [hA], ?_⟩
+      refine ⟨by struct_frame hbase, rfl, by wram_simp, by wram_simp, by wram_simp,
+        by wram_simp [hA], ?_⟩
       wram_simp [hbase.rOne, hbase.rZero]
-      rw [keyPred]; simp only [Bool.false_eq_true, ↓reduceIte]; rw [hgetD]; simp; omega
-  · simp only [↓reduceIte]
-    wram_exec * [probeLeA, hbase.rPermBase, hbase.rYBase, hbase.rOne, hbase.rZero, hA, hpm, hym]
-    all_goals
-      refine ⟨hbase.set_scratch regT0 _ (by decide) |>.set_scratch regT0 _ (by decide)
-          |>.set_scratch regT0 _ (by decide) |>.set_scratch regT0 _ (by decide)
-          |>.set_scratch regRes _ (by decide),
-        rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp [hA], ?_⟩
-      wram_simp [hbase.rOne, hbase.rZero]
-      rw [keyPred]; simp only [↓reduceIte]; rw [hgetD]; simp; omega
+      simp only [keyPred, Bool.false_eq_true, ↓reduceIte]
+      rw [hgetD]; simp; omega
 
 private theorem probeThresh_exec {I : WordSeqPair} {perm : List ℕ}
     {entries : List (ThreshEntry ℕ)} {numNodes w j : ℕ}
@@ -734,16 +716,16 @@ private theorem probeThresh_exec {I : WordSeqPair} {perm : List ℕ}
     simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hm]
   wram_exec * [probeThreshLtJ, hbase.rThreshBase, hbase.rOne, hbase.rZero, hJ, hth]
   all_goals
-    refine ⟨hbase.set_scratch regT0 _ (by decide) |>.set_scratch regT0 _ (by decide)
-        |>.set_scratch regRes _ (by decide),
-      rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp [hJ], ?_⟩
-    wram_simp [hbase.rOne, hbase.rZero]; rw [hgetD]; simp; omega
+    refine ⟨by struct_frame hbase, rfl, by wram_simp, by wram_simp, by wram_simp,
+      by wram_simp [hJ], ?_⟩
+    wram_simp [hbase.rOne, hbase.rZero]
+    rw [hgetD]; simp; omega
 
-private theorem TraceMem.update_step {I : WordSeqPair} {perm : List ℕ}
+private theorem TraceMem.update_step {I : WordSeqPair}
     {entries : List (ThreshEntry ℕ)} {numNodes a j k prevPtr : ℕ} {s s' : Data 24}
-    (hj_lt : j < I.tgt.length) (hplen : perm.length = I.tgt.length)
+    (hj_lt : j < I.tgt.length)
     (hk : k = lowerBound (fun i => decide ((entries.getD i ⟨0, []⟩).pos < j)) 0 entries.length)
-    (hbase : BaseState I perm s) (htm : TraceMem I entries numNodes s)
+    (htm : TraceMem I entries numNodes s)
     (linkList : List ℕ) (hll_len : linkList.length = entries.length)
     (hll_holds : Block.HoldsList (3 + I.src.length + 3 * I.tgt.length) linkList s.mem)
     (hll_chains : ∀ idx (hidx : idx < entries.length),
@@ -753,7 +735,6 @@ private theorem TraceMem.update_step {I : WordSeqPair} {perm : List ℕ}
     (hprev0 : k = 0 → prevPtr = 0)
     (hprevS : ∀ _ : 0 < k, prevPtr = linkList[k - 1]'(by
       have := (lowerBound_threshEntry_spec (j := j) htm.sorted).1; omega))
-    (hbase_r : ∀ r : Fin 24, r.val < 10 → s'.regs r = s.regs r)
     (hm' : s'.mem =
       Function.update
         (Function.update
@@ -767,132 +748,64 @@ private theorem TraceMem.update_step {I : WordSeqPair} {perm : List ℕ}
       if k = entries.length then entries.length + 1 else entries.length)
     (hpp' : s'.regs regPoolPtr =
       3 + I.src.length + 4 * I.tgt.length + 2 * numNodes + 2) :
-    BaseState I perm s' ∧ TraceMem I (threshStepEntry entries a j) (numNodes + 1) s' := by
+    TraceMem I (threshStepEntry entries a j) (numNodes + 1) s' := by
   let poolBase := 3 + I.src.length + 4 * I.tgt.length
   let ptr := poolBase + 2 * numNodes
   obtain ⟨hk_le, hk_lt_n, hout_pw, hout_lt, hout_len_le⟩ :=
     threshStepEntry_bounds (a := a) htm.sorted htm.lt_n hj_lt
   rw [← hk] at hk_le hk_lt_n
   have hlen_le := htm.len_le
-  have hmem_pres : ∀ addr < 3 + I.src.length + 2 * I.tgt.length, s'.mem addr = s.mem addr := by
-    intro addr haddr
-    rw [hm']
-    repeat rw [Function.update_of_ne (by omega)]
-  have hmem_pool : ∀ addr, poolBase ≤ addr → addr < ptr → s'.mem addr = s.mem addr := by
-    intro addr h1 h2
-    rw [hm']
-    repeat rw [Function.update_of_ne (by omega)]
+  have hmem_pool : ∀ addr, poolBase ≤ addr → addr < ptr → s'.mem addr = s.mem addr :=
+    fun addr h1 h2 => by update_simp [hm']
+  have hm_ch : s'.mem ptr = a := by update_simp [hm']
+  have hm_pr : s'.mem (ptr + 1) = prevPtr := by update_simp [hm']
   have hnew_chain : ChainHolds poolBase (ptr + 2) s'.mem ptr
       (if k = 0 then [a] else (entries.getD (k - 1) ⟨0, []⟩).word ++ [a]) := by
-    have hm_ch : s'.mem ptr = a := by
-      rw [hm', Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_of_ne (by omega), Function.update_self]
-    have hm_pr : s'.mem (ptr + 1) = prevPtr := by
-      rw [hm', Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_self]
     by_cases hkz : k = 0
     · rw [ite_eq_left hkz]
-      simpa using ChainHolds.snoc (poolBase := poolBase) (poolPtr := ptr + 2)
-        (mem := s'.mem) (ptr := ptr) (prev := 0) (ch := a) (w := []) (by omega) le_rfl hm_ch
-        (hm_pr.trans (hprev0 hkz)) .nil
-    · rw [ite_eq_right hkz]
-      have hgetD : (entries.getD (k - 1) ⟨0, []⟩).word = entries[k - 1].word := by
-        simp [List.getD_eq_getElem?_getD,
-          List.getElem?_eq_getElem (by omega : k - 1 < entries.length)]
-      rw [hgetD]
-      exact ChainHolds.snoc (by omega) le_rfl hm_ch (hm_pr.trans (hprevS (by omega)))
+      exact .snoc (by omega) le_rfl hm_ch (hm_pr.trans (hprev0 hkz)) .nil
+    · simp only [hkz, ↓reduceIte, List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem (by omega : k - 1 < entries.length), Option.getD_some]
+      exact .snoc (by omega) le_rfl hm_ch (hm_pr.trans (hprevS (by omega)))
         ((hll_chains (k - 1) (by omega)).mono (by omega) hmem_pool)
+  have hth_eq : (threshStepEntry entries a j).map ThreshEntry.pos =
+      listPut (entries.map ThreshEntry.pos) k j := by
+    unfold threshStepEntry listPut
+    simp only [List.length_map, ← hk]
+    split_ifs <;> simp [List.map_set]
   have hth_holds : Block.HoldsList (3 + I.src.length + 2 * I.tgt.length)
-      ((threshStepEntry entries a j).map ThreshEntry.pos) s'.mem := by
-    have h1 := htm.threshHolds.frame
-      (mem' := Function.update (Function.update s.mem ptr a) (ptr + 1) prevPtr)
-      fun addr hlo hhi => by
-        simp only [List.length_map] at hhi
-        rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-    have h2 : Block.HoldsList (3 + I.src.length + 2 * I.tgt.length)
-        ((threshStepEntry entries a j).map ThreshEntry.pos)
-        (Function.update (Function.update (Function.update s.mem ptr a) (ptr + 1) prevPtr)
-          (3 + I.src.length + 2 * I.tgt.length + k) j) := by
-      unfold threshStepEntry
-      dsimp only
-      rw [← hk]
-      by_cases heq : k = entries.length
-      · rw [ite_eq_left heq, List.map_append, List.map_singleton]
-        simpa [heq] using h1.append_one j
-      · rw [ite_eq_right heq, List.map_set]
-        exact holdsList_set h1 (by simp; omega)
-    rw [hm']
-    exact h2.frame fun addr hlo hhi => by
-      simp only [List.length_map] at hhi
-      exact Function.update_of_ne (by omega) _ _
-  let linkList' := if k = entries.length then linkList ++ [ptr] else linkList.set k ptr
-  have hll_holds' : Block.HoldsList (3 + I.src.length + 3 * I.tgt.length) linkList' s'.mem := by
-    have h1 := hll_holds.frame
-      (mem' := Function.update (Function.update (Function.update s.mem ptr a) (ptr + 1) prevPtr)
-        (3 + I.src.length + 2 * I.tgt.length + k) j)
-      fun addr hlo hhi => by repeat rw [Function.update_of_ne (by omega)]
-    rw [hm']
-    dsimp only [linkList']
-    by_cases heq : k = entries.length
-    · rw [ite_eq_left heq]
-      simpa [heq, hll_len] using h1.append_one ptr
-    · rw [ite_eq_right heq]
-      exact holdsList_set h1 (by omega)
-  have hlen_max : (threshStepEntry entries a j).length = max entries.length (k + 1) := by
-    simpa only [← hk] using length_threshStepEntry entries a j
+      ((threshStepEntry entries a j).map ThreshEntry.pos) s'.mem :=
+    hth_eq ▸ holdsList_listPut htm.threshHolds (by update_simp [hm']) fun i hi hne => by
+      simp only [List.length_map] at hi
+      update_simp [hm']
+  let linkList' := listPut linkList k ptr
+  have hll_holds' : Block.HoldsList (3 + I.src.length + 3 * I.tgt.length) linkList' s'.mem :=
+    holdsList_listPut hll_holds (by update_simp [hm']) fun i hi hne => by update_simp [hm']
   have hlen_out : (threshStepEntry entries a j).length =
       if k = entries.length then entries.length + 1 else entries.length := by
-    split_ifs <;> omega
+    simpa [length_listPut] using congrArg List.length hth_eq
   have hll_len' : linkList'.length = (threshStepEntry entries a j).length := by
-    rw [hlen_out]
-    dsimp only [linkList']
-    split_ifs <;> simp [hll_len]
-  refine ⟨
-    { rZero := (hbase_r regZero (by decide)).trans hbase.rZero
-      rOne := (hbase_r regOne (by decide)).trans hbase.rOne
-      rM := (hbase_r regM (by decide)).trans hbase.rM
-      rN := (hbase_r regN (by decide)).trans hbase.rN
-      rXBase := (hbase_r regXBase (by decide)).trans hbase.rXBase
-      rYBase := (hbase_r regYBase (by decide)).trans hbase.rYBase
-      rPermBase := (hbase_r regPermBase (by decide)).trans hbase.rPermBase
-      rThreshBase := (hbase_r regThreshBase (by decide)).trans hbase.rThreshBase
-      rLinkBase := (hbase_r regLinkBase (by decide)).trans hbase.rLinkBase
-      rPoolBase := (hbase_r regPoolBase (by decide)).trans hbase.rPoolBase
-      xHolds := hbase.xHolds.frame fun addr _ hhi => hmem_pres addr (by omega)
-      yHolds := hbase.yHolds.frame fun addr _ hhi => hmem_pres addr (by omega)
-      permHolds := hbase.permHolds.frame fun addr _ hhi => hmem_pres addr (by omega) },
+    rw [hlen_out, length_listPut, hll_len]
+  refine
     { sorted := hout_pw, lt_n := hout_lt, len_le := hout_len_le,
       rLen := htl'.trans hlen_out.symm,
-      rPtr := by
-        rw [hpp']
-        omega,
+      rPtr := by rw [hpp']; omega,
       threshHolds := hth_holds,
       links := ⟨linkList', hll_len', hll_holds', fun idx hidx => by
         let w : List ℕ := if k = 0 then [a] else (entries.getD (k - 1) ⟨0, []⟩).word ++ [a]
         have hget : (threshStepEntry entries a j)[idx] =
-            if h : idx = k then ⟨j, w⟩ else entries[idx]'(by omega) := by
+            if h : idx = k then ⟨j, w⟩
+            else entries[idx]'(by rw [hlen_out] at hidx; split_ifs at hidx <;> omega) := by
           simpa only [← hk] using getElem_threshStepEntry entries a j idx hidx
-        rw [show 3 + I.src.length + 4 * I.tgt.length + 2 * (numNodes + 1) = ptr + 2 by omega, hget]
+        rw [show 3 + I.src.length + 4 * I.tgt.length + 2 * (numNodes + 1) = ptr + 2 by omega, hget,
+          getElem_listPut (hll_len' ▸ hidx)]
         by_cases hik : idx = k
-        · rw [dite_eq_left hik]
-          have hlk : linkList'[idx]'(hll_len' ▸ hidx) = ptr := by
-            dsimp only [linkList']
-            by_cases h1 : k = entries.length
-            · simp only [h1, ↓reduceIte, hik,
-                List.getElem_append_right (by omega : linkList.length ≤ entries.length)]
-              simp [hll_len]
-            · simp only [h1, ↓reduceIte, hik, List.getElem_set_self]
-          rw [hlk]
+        · simp only [hik, ↓reduceDIte]
           exact hnew_chain
-        · rw [dite_eq_right hik]
-          have hlk : linkList'[idx]'(hll_len' ▸ hidx) = linkList[idx]'(by omega) := by
-            dsimp only [linkList']
-            by_cases h1 : k = entries.length
-            · simp only [h1, ↓reduceIte,
-                List.getElem_append_left (by omega : idx < linkList.length)]
-            · simp only [h1, ↓reduceIte, List.getElem_set_ne (Ne.symm hik)]
-          rw [hlk]
-          exact (hll_chains idx (by omega)).mono (by omega) hmem_pool⟩ }⟩
+        · simp only [hik, ↓reduceDIte]
+          have hidx_lt : idx < entries.length := by
+            rw [hlen_out] at hidx; split_ifs at hidx <;> omega
+          exact (hll_chains idx hidx_lt).mono (Nat.le_add_right ptr 2) hmem_pool⟩ }
 
 private theorem matchStepTail_exec {I : WordSeqPair} {perm : List ℕ}
     {entries : List (ThreshEntry ℕ)} {numNodes w a j : ℕ}
@@ -917,24 +830,20 @@ private theorem matchStepTail_exec {I : WordSeqPair} {perm : List ℕ}
   wram_exec * [matchStepTail, hbase.rZero, hbase.rOne, hbase.rLinkBase, hbase.rThreshBase,
     hLo, htm.rLen, htm.rPtr, hA, hJ]
   all_goals
-    suffices hres : BaseState I perm _ ∧
-        TraceMem I (threshStepEntry entries a j) (numNodes + 1) _ from
-      ⟨hres.1, hres.2, by wram_simp [hA], by wram_simp, by wram_simp, by wram_simp⟩
-    exact TraceMem.update_step (k := k)
-      (prevPtr := if 0 < k then s.mem (3 + I.src.length + 3 * I.tgt.length + (k - 1)) else 0)
-      hj_lt hplen rfl hbase htm linkList hll_len hll_holds hll_chains
-      (fun h0 => by simp [h0])
-      (fun hpos => by simp only [hpos, ↓reduceIte]; exact hprev_read hpos)
-      (fun r hr => by
-        simp only [Data.set_regs, Data.write_regs]
-        repeat rw [Function.update_of_ne (fin_ne_of_val_lt r hr (by decide))])
-      (by
-        wram_simp [hLo, htm.rPtr, hA, hJ, hbase.rLinkBase, hbase.rThreshBase, hbase.rZero,
-          hbase.rOne]
-        split_ifs
-        rfl)
-      (by wram_simp [htm.rLen, hbase.rOne]; split_ifs; omega)
-      (by wram_simp [htm.rPtr, hbase.rOne])
+    refine ⟨by struct_frame hbase,
+      TraceMem.update_step (k := k)
+        (prevPtr := if 0 < k then s.mem (3 + I.src.length + 3 * I.tgt.length + (k - 1)) else 0)
+        hj_lt rfl htm linkList hll_len hll_holds hll_chains
+        (fun h0 => by simp [h0])
+        (fun hpos => by simp only [hpos, ↓reduceIte]; exact hprev_read hpos)
+        (by
+          wram_simp [hLo, htm.rPtr, hA, hJ, hbase.rLinkBase, hbase.rThreshBase, hbase.rZero,
+            hbase.rOne]
+          split_ifs
+          rfl)
+        (by wram_simp [htm.rLen, hbase.rOne]; split_ifs; omega)
+        (by wram_simp [htm.rPtr, hbase.rOne]),
+      by wram_simp [hA], by wram_simp, by wram_simp, by wram_simp⟩
 
 private theorem matchStepBody_exec {I : WordSeqPair} {perm : List ℕ}
     {entries : List (ThreshEntry ℕ)} {numNodes w a j hiIdx : ℕ}
@@ -962,9 +871,7 @@ private theorem matchStepBody_exec {I : WordSeqPair} {perm : List ℕ}
       s₁.regs regI = s.regs regI ∧ s₁.regs regJ = j ∧ s₁.regs regLo = 0 ∧
       s₁.regs regHi = entries.length := by
     wram_exec * [matchStepPrefix, hbase.rOne, hbase.rZero, hbase.rPermBase, hMatchHi, htm.rLen, hpm]
-    refine ⟨hbase.set_scratch _ _ (by decide) |>.set_scratch _ _ (by decide)
-      |>.set_scratch _ _ (by decide) |>.set_scratch _ _ (by decide)
-      |>.set_scratch _ _ (by decide),
+    refine ⟨by struct_frame hbase,
       htm.of_mem_eq rfl (by wram_simp [htm.rLen]) (by wram_simp [htm.rPtr]),
       by wram_simp [hA], by wram_simp, by wram_simp [hMatchHi, hbase.rOne], by wram_simp,
       by wram_simp [hpm], by wram_simp [hbase.rZero], by wram_simp [htm.rLen]⟩
@@ -972,23 +879,20 @@ private theorem matchStepBody_exec {I : WordSeqPair} {perm : List ℕ}
   let BInv (q : Data 24) : Prop :=
     BaseState I perm q ∧ TraceMem I entries numNodes q ∧ q.regs regJ = j ∧ q.regs regA = a ∧
     q.regs regMatchLo = s.regs regMatchLo ∧ q.regs regMatchHi = hiIdx ∧ q.regs regI = s.regs regI
-  have hsetB (d : Fin 24) (hd : 17 ≤ d.val) q v (hq : BInv q) : BInv (q.set d v) :=
-    ⟨hq.1.set_scratch d v (by omega),
-      hq.2.1.of_mem_eq rfl
-        ((Data.set_regs_of_ne (fin_ne_of_val_lt threshLen (by decide) hd) v).trans hq.2.1.rLen)
-        ((Data.set_regs_of_ne (fin_ne_of_val_lt regPoolPtr (by decide) hd) v).trans hq.2.1.rPtr),
-      (Data.set_regs_of_ne (fin_ne_of_val_lt regJ (by decide) hd) v).trans hq.2.2.1,
-      (Data.set_regs_of_ne (fin_ne_of_val_lt regA (by decide) hd) v).trans hq.2.2.2.1,
-      (Data.set_regs_of_ne (fin_ne_of_val_lt regMatchLo (by decide) hd) v).trans hq.2.2.2.2.1,
-      (Data.set_regs_of_ne (fin_ne_of_val_lt regMatchHi (by decide) hd) v).trans hq.2.2.2.2.2.1,
-      (Data.set_regs_of_ne (fin_ne_of_val_lt regI (by decide) hd) v).trans hq.2.2.2.2.2.2⟩
   obtain ⟨s₂, ebis, hbInv₂, hLo₂, _⟩ :=
-    bisectCode_exec (L := 0) (R := entries.length) (T_probe := 5)
+    bisectCode_exec (Inv := BInv) (L := 0) (R := entries.length) (T_probe := 5)
     (by decide : [regLo, regHi, regMid, regRes, regZero, regOne].Nodup)
     (fun i => decide ((entries.getD i ⟨0, []⟩).pos < j))
     (fun _ h => h.1.rZero) (fun _ h => h.1.rOne)
-    (fun q v h => hsetB regLo (by decide) q v h) (fun q v h => hsetB regHi (by decide) q v h)
-    (fun q v h => hsetB regMid (by decide) q v h)
+    (fun _ v h => ⟨by struct_frame h.1, h.2.1.set_of_ne v (by decide) (by decide),
+      by wram_simp [h.2.2.1], by wram_simp [h.2.2.2.1], by wram_simp [h.2.2.2.2.1],
+      by wram_simp [h.2.2.2.2.2.1], by wram_simp [h.2.2.2.2.2.2]⟩)
+    (fun _ v h => ⟨by struct_frame h.1, h.2.1.set_of_ne v (by decide) (by decide),
+      by wram_simp [h.2.2.1], by wram_simp [h.2.2.2.1], by wram_simp [h.2.2.2.2.1],
+      by wram_simp [h.2.2.2.2.2.1], by wram_simp [h.2.2.2.2.2.2]⟩)
+    (fun _ v h => ⟨by struct_frame h.1, h.2.1.set_of_ne v (by decide) (by decide),
+      by wram_simp [h.2.2.1], by wram_simp [h.2.2.2.1], by wram_simp [h.2.2.2.2.1],
+      by wram_simp [h.2.2.2.2.2.1], by wram_simp [h.2.2.2.2.2.2]⟩)
     (fun q hq _ hm => by
       obtain ⟨q', eq', hbq', hmq', hloq', hhiq', hmidq', hJq', hresq'⟩ :=
         probeThresh_exec hw q hq.1 hq.2.1 hq.2.2.1 hm
@@ -1027,19 +931,16 @@ private theorem bisectKey_exec {I : WordSeqPair} {perm : List ℕ}
   let KInv (q : Data 24) : Prop :=
     BaseState I perm q ∧ TraceMem I entries numNodes q ∧ q.regs regA = a ∧
     q.regs regI = s.regs regI ∧ q.regs regMatchLo = s.regs regMatchLo
-  have hsetK (d : Fin 24) (hd : 17 ≤ d.val) q v (hq : KInv q) : KInv (q.set d v) :=
-    ⟨hq.1.set_scratch d v (by omega),
-      hq.2.1.of_mem_eq rfl
-        ((Data.set_regs_of_ne (fin_ne_of_val_lt threshLen (by decide) hd) v).trans hq.2.1.rLen)
-        ((Data.set_regs_of_ne (fin_ne_of_val_lt regPoolPtr (by decide) hd) v).trans hq.2.1.rPtr),
-      (Data.set_regs_of_ne (fin_ne_of_val_lt regA (by decide) hd) v).trans hq.2.2.1,
-      (Data.set_regs_of_ne (fin_ne_of_val_lt regI (by decide) hd) v).trans hq.2.2.2.1,
-      (Data.set_regs_of_ne (fin_ne_of_val_lt regMatchLo (by decide) hd) v).trans hq.2.2.2.2⟩
-  obtain ⟨s', eb, hK', hLo', _⟩ := bisectCode_exec (L := 0) (R := I.tgt.length) (T_probe := 7)
+  obtain ⟨s', eb, hK', hLo', _⟩ :=
+    bisectCode_exec (Inv := KInv) (L := 0) (R := I.tgt.length) (T_probe := 7)
     (by decide : [regLo, regHi, regMid, regRes, regZero, regOne].Nodup)
     (keyPred I.tgt perm a isLe) (fun _ h => h.1.rZero) (fun _ h => h.1.rOne)
-    (fun q v h => hsetK regLo (by decide) q v h) (fun q v h => hsetK regHi (by decide) q v h)
-    (fun q v h => hsetK regMid (by decide) q v h)
+    (fun _ v h => ⟨by struct_frame h.1, h.2.1.set_of_ne v (by decide) (by decide),
+      by wram_simp [h.2.2.1], by wram_simp [h.2.2.2.1], by wram_simp [h.2.2.2.2]⟩)
+    (fun _ v h => ⟨by struct_frame h.1, h.2.1.set_of_ne v (by decide) (by decide),
+      by wram_simp [h.2.2.1], by wram_simp [h.2.2.2.1], by wram_simp [h.2.2.2.2]⟩)
+    (fun _ v h => ⟨by struct_frame h.1, h.2.1.set_of_ne v (by decide) (by decide),
+      by wram_simp [h.2.2.1], by wram_simp [h.2.2.2.1], by wram_simp [h.2.2.2.2]⟩)
     (fun q hq _ hm => by
       obtain ⟨q', eq', hbq', hmq', hloq', hhiq', hmidq', hAq', hresq'⟩ :=
         probeKey_exec hw hperm isLe q hq.1 hq.2.2.1 hm
@@ -1084,8 +985,7 @@ private theorem findMatchRange_exec {I : WordSeqPair} {perm : List ℕ}
       TraceMem I entries numNodes s₁ ∧ s₁.regs regA = a ∧ s₁.regs regI = idx ∧
       s₁.regs regLo = 0 ∧ s₁.regs regHi = I.tgt.length := by
     wram_exec * [rowPrefix, hbase.rXBase, hbase.rZero, hbase.rN, hI, hx_read]
-    exact ⟨hbase.set_scratch _ _ (by decide) |>.set_scratch _ _ (by decide)
-        |>.set_scratch _ _ (by decide) |>.set_scratch _ _ (by decide),
+    exact ⟨by struct_frame hbase,
       htm.of_mem_eq rfl (by wram_simp [htm.rLen]) (by wram_simp [htm.rPtr]),
       by wram_simp [hx_read], by wram_simp [hI],
       by wram_simp [hbase.rZero], by wram_simp [hbase.rN]⟩
@@ -1097,7 +997,7 @@ private theorem findMatchRange_exec {I : WordSeqPair} {perm : List ℕ}
       TraceMem I entries numNodes s₃ ∧ s₃.regs regA = a ∧ s₃.regs regI = idx ∧
       s₃.regs regMatchLo = mLo ∧ s₃.regs regLo = mLo ∧ s₃.regs regHi = I.tgt.length := by
     wram_exec * [rowMidInit, hLo₂, hb₂.rN]
-    exact ⟨hb₂.set_scratch _ _ (by decide) |>.set_scratch _ _ (by decide),
+    exact ⟨by struct_frame hb₂,
       htm₂.of_mem_eq rfl (by wram_simp [htm₂.rLen]) (by wram_simp [htm₂.rPtr]),
       by wram_simp [hA₂], by wram_simp [hI₂, hI₁], by wram_simp [hLo₂]; rfl,
       by wram_simp [hLo₂]; rfl, by wram_simp [hb₂.rN]⟩
@@ -1110,7 +1010,7 @@ private theorem findMatchRange_exec {I : WordSeqPair} {perm : List ℕ}
       s₅.regs regI = idx ∧ s₅.regs regMatchLo = mLo ∧
       s₅.regs regMatchHi = lowerBound (keyPred I.tgt perm a true) mLo I.tgt.length := by
     wram_exec * [hLo₄]
-    exact ⟨hb₄.set_scratch regMatchHi _ (by decide),
+    exact ⟨by struct_frame hb₄,
       htm₄.of_mem_eq rfl (by wram_simp [htm₄.rLen]) (by wram_simp [htm₄.rPtr]),
       by wram_simp [hA₄], by wram_simp [hI₄, hI₃], by wram_simp [hML₄, hML₃], by wram_simp [hLo₄]⟩
   obtain ⟨s₅, e5, hb₅, htm₅, hA₅, hI₅, hML₅, hMH₅⟩ := h5
@@ -1209,7 +1109,7 @@ private theorem rowBody_exec {I : WordSeqPair} {perm : List ℕ}
       TraceMem I ((matchList I.src[idx] I.tgt).foldl (fun acc j => threshStepEntry acc I.src[idx] j)
         entries) (numNodes + (matchList I.src[idx] I.tgt).length) s₃ ∧ s₃.regs regI = idx + 1 := by
     wram_exec * [hI₂, hb₂.rOne]
-    exact ⟨hb₂.set_scratch regI _ (by decide),
+    exact ⟨by struct_frame hb₂,
       htm₂.of_mem_eq rfl (by wram_simp [htm₂.rLen]) (by wram_simp [htm₂.rPtr]),
       by wram_simp [hI₂, hb₂.rOne]⟩
   obtain ⟨s₃, e3, hb₃, htm₃, hI₃⟩ := h3
@@ -1257,22 +1157,20 @@ private theorem tracebackLoop_exec {w poolBase outAddr : ℕ} {wLast : List ℕ}
     obtain ⟨hp1, hp2, hm_ch, hch_prev⟩ := hch_snoc.snoc_inv
     refine ⟨hcond, ?_⟩
     wram_exec * [tracebackStep, hmidq, h1q, houtq, hm_ch]
-    have haddr_ne : outAddr + 1 + rest.length ≠ outAddr := by omega
     have hpool_upd : ∀ a, poolBase ≤ a → a < outAddr →
-        Function.update q.mem (outAddr + 1 + rest.length) c a = q.mem a := fun a _ ha =>
-      Function.update_of_ne (by omega) _ _
+        Function.update q.mem (outAddr + 1 + rest.length) c a = q.mem a :=
+      fun a _ ha => by update_simp
     refine ⟨by omega, hsplit.1, by wram_simp [houtq], by wram_simp [htlq], by wram_simp [h0q],
       by wram_simp [h1q], by wram_simp [hmidq, h1q, List.length_cons],
-      by wram_simp [houtq, hmidq, h1q, hhdrq, haddr_ne, List.length_cons], ?_, ?_⟩
+      by wram_simp [houtq, hmidq, h1q, hhdrq, List.length_cons], ?_, ?_⟩
     · wram_simp [houtq, hmidq, h1q, List.length_cons]; exact hch_prev.mono le_rfl hpool_upd
     · wram_simp [houtq, hmidq, h1q, List.length_cons]
       rw [List.drop_eq_getElem_cons hlt_w, show wLast[rest.length] = c by simpa using hsplit.2,
         Block.holdsList_cons_iff]
-      refine ⟨Function.update_self _ _ _, ?_⟩
+      refine ⟨by update_simp, ?_⟩
       rw [show outAddr + 1 + rest.length + 1 = outAddr + 1 + (c :: rest).length by
         simp only [List.length_cons]; omega]
-      exact hholdq.frame fun a ha1 _ =>
-        Function.update_of_ne (by simp only [List.length_cons] at ha1; omega) _ _
+      exact hholdq.frame fun a ha1 _ => by simp only [List.length_cons] at ha1; update_simp
   case post =>
     rintro v m ⟨_, _, houtq, htlq, _, _, _, hhdrq, _, hholdq⟩
     wram_simp at houtq htlq hhdrq hholdq
@@ -1314,8 +1212,8 @@ private theorem tracebackCode_exec {I : WordSeqPair} {perm : List ℕ}
       ExecWithin.branch_neg (B := .standard) (by simp [Cond.holds_lt, h0₁, htl₁, hent])
         ⟨0, le_rfl, .skip⟩
     refine ⟨s₁, (ehdr.seq ebr).mono (by omega), ?_, by simpa [hent] using htl₁, ?_⟩
-    · rw [outputList_eq_iff, hout₁, hm₁, Function.update_self]
-      exact ⟨by simp [hent], Block.holdsList_nil _ _⟩
+    · rw [outputList_eq_iff, hout₁]
+      exact ⟨by update_simp [hm₁]; simp [hent], Block.holdsList_nil _ _⟩
     · simp only [List.getLast?_nil, Option.map_none, Option.getD_none, List.length_nil,
         Nat.add_zero, hout₁]
       dsimp only [outAddr, poolBase]
@@ -1335,15 +1233,11 @@ private theorem tracebackCode_exec {I : WordSeqPair} {perm : List ℕ}
     obtain ⟨linkList, hll_len, hll_holds, hll_chains⟩ := htm.links
     have hptr0 : s₁.mem (3 + I.src.length + 3 * I.tgt.length + (entries.length - 1)) =
         linkList[entries.length - 1]'(by omega) := by
-      have hne : 3 + I.src.length + 3 * I.tgt.length + (entries.length - 1) ≠ outAddr := by
-        dsimp only [outAddr, poolBase]
-        omega
-      rw [hm₁, Function.update_of_ne hne]
+      update_simp [hm₁]
       exact hll_holds.get (entries.length - 1) (by omega)
     have hch0 :
         ChainHolds poolBase outAddr s₁.mem (linkList[entries.length - 1]'(by omega)) wLast :=
-      (hll_chains (entries.length - 1) (by omega)).mono le_rfl fun a _ ha => by
-        rw [hm₁, Function.update_of_ne (by omega)]
+      (hll_chains (entries.length - 1) (by omega)).mono le_rfl fun a _ ha => by update_simp [hm₁]
     have hprep : ∃ s₂, ExecWithin w tracebackPrep s₁ s₂ 4 ∧ s₂.mem = s₁.mem ∧
         s₂.regs out = outAddr ∧ s₂.regs threshLen = entries.length ∧ s₂.regs regZero = 0 ∧
         s₂.regs regOne = 1 ∧ s₂.regs regT1 = linkList[entries.length - 1]'(by omega) ∧
@@ -1359,7 +1253,7 @@ private theorem tracebackCode_exec {I : WordSeqPair} {perm : List ℕ}
     obtain ⟨s₃, eloop, hout₃, htl₃, hhdr₃, hhold₃⟩ :=
       tracebackLoop_exec (w := w) (poolBase := poolBase) (outAddr := outAddr) (wLast := wLast)
         hfit_loop s₂ hout₂ (htl₂.trans hwLast_len.symm) h0₂ h1₂ (hmid₂.trans hwLast_len.symm)
-        (by rw [hm₂, hm₁, Function.update_self, hwLast_len]) (hm₂ ▸ ht1₂ ▸ hch0)
+        (by update_simp [hm₂, hm₁]; exact hwLast_len.symm) (hm₂ ▸ ht1₂ ▸ hch0)
     have hcond_tb : (Cond.lt regZero threshLen).Holds s₁ := by
       rw [Cond.holds_lt, h0₁, htl₁]
       exact hpos
@@ -1550,8 +1444,7 @@ theorem huntSzymanskiCode_exec {w : ℕ} (I : WordSeqPair) (hw : huntSzymanskiFi
       BaseState I perm s₂ ∧ TraceMem I [] 0 s₂ ∧ s₂.regs regI = 0 := by
     dsimp only [huntSzymanskiFitsWidth] at hw
     wram_exec * [huntLoopInit, hb₁.rPoolBase]
-    exact ⟨hb₁.set_scratch _ _ (by decide) |>.set_scratch _ _ (by decide)
-        |>.set_scratch _ _ (by decide),
+    exact ⟨by struct_frame hb₁,
       { sorted := List.Pairwise.nil, lt_n := (fun _ h => nomatch h), len_le := Nat.zero_le _,
         rLen := by wram_simp; rfl, rPtr := by wram_simp [hb₁.rPoolBase],
         threshHolds := Block.holdsList_nil _ _,
