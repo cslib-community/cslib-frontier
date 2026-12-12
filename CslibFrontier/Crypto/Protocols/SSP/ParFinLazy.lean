@@ -23,8 +23,9 @@ combinator over an arbitrary `[DecidableEq SID]` (specializing definitionally to
   on any adaptive client program has the same output distribution as running eager `SSP.parFin M`.
 * `Cslib.Crypto.Protocols.SSP.touchedSessions_transcript_card_le`,
   `Cslib.Crypto.Protocols.SSP.mem_support_parFinLazy_touched_card_le`, and
-  `Cslib.Crypto.Protocols.SSP.mem_support_parFinLazy_init_touched_card_le`: any `b`-query-bounded
-  client touches or initializes at most `b` distinct sessions in `SID`.
+  `Cslib.Crypto.Protocols.SSP.mem_support_parFinLazy_init_touched_card_le`: any client making at
+  most `b` external session queries (counting private coin samples at cost `0`) touches or
+  initializes at most `b` distinct sessions in `SID`.
 * `Cslib.Crypto.Protocols.SSP.eval_run_parFinLazy_eq_parFin_alloc`: for a homogeneous family
   `fun _ : SID => M₀` and any `b`-query-bounded program over `dynSessionSpec SID E`, first-touch
   slot allocation (`allocMachine`) reduces `parFinLazy` to eager `SSP.parFin` over `Fin (b + 1)`
@@ -121,7 +122,7 @@ theorem isBounded_parFinLazy {SID : Type} [DecidableEq SID] {ιE : Type} {E : ι
 
 /-- The `Finset SID` of session identifiers queried along a transcript over
 `probOracleSpec (dynSessionSpec SID E)`. -/
-def touchedSessions {SID : Type} [DecidableEq SID] {ιE : Type} {E : ιE → Type}
+@[expose] def touchedSessions {SID : Type} [DecidableEq SID] {ιE : Type} {E : ιE → Type}
     (t : OracleComp.Transcript (probOracleSpec (dynSessionSpec SID E))) : Finset SID :=
   (t.filterMap fun entry =>
     match entry.fst with
@@ -145,21 +146,33 @@ to `sid` appears in the transcript `t`. -/
   · rintro ⟨q, r, hmem⟩
     exact ⟨⟨Sum.inr (sid, q), r⟩, hmem, rfl⟩
 
-/-- Along any supported run of a `b`-query-bounded program against a stateful oracle over
-`probOracleSpec (dynSessionSpec SID E)`, the `Finset SID` of touched session IDs has cardinality at
-most `b`. -/
+/-- Along any supported run of a program making at most `b` external calls (counting private coin
+samples at cost `0`) against a stateful oracle over `probOracleSpec (dynSessionSpec SID E)`, the
+`Finset SID` of touched session IDs has cardinality at most `b`. -/
 theorem touchedSessions_transcript_card_le {SID : Type} [DecidableEq SID]
     {ιE : Type} {E : ιE → Type} {State γ : Type}
     {prog : ProbOracleComp (dynSessionSpec SID E) γ} {b : ℕ}
-    (hprog : OracleComp.IsQueryBounded prog b)
+    (hprog : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) prog b)
     (oracle : (q : ℕ ⊕ (SID × ιE)) → StateT State PMF (probOracleSpec (dynSessionSpec SID E) q))
     {s s' : State} {res : γ}
     {t : OracleComp.Transcript (probOracleSpec (dynSessionSpec SID E))}
     (hmem : (res, s', t) ∈
       ((OracleComp.interpret (OracleComp.withTranscript oracle) prog).run (s, [])).support) :
-    (touchedSessions t).card ≤ b :=
-  ((List.toFinset_card_le _).trans (List.length_filterMap_le _ t)).trans
-    (hprog.length_transcript_le oracle hmem)
+    (touchedSessions t).card ≤ b := by
+  have hlen : ∀ l : OracleComp.Transcript (probOracleSpec (dynSessionSpec SID E)),
+      (l.filterMap fun entry =>
+        match entry.fst with
+        | .inl _ => none
+        | .inr (sid, _) => some sid).length =
+      (l.map fun entry => Sum.elim (fun _ => 0) (fun _ => 1) entry.1).sum := by
+    intro l
+    induction l with
+    | nil => rfl
+    | cons e l ih =>
+      rcases e with ⟨_ | ⟨sid, q⟩, r⟩
+      · simp [ih]
+      · simp [ih, Nat.add_comm]
+  exact (List.toFinset_card_le _).trans (hlen t ▸ hprog.transcript_cost_le oracle hmem)
 
 /-- An activation of `parFinLazy M` on session `sid` takes the current state of `sid`, sampling
 `(M sid).init` on first touch, runs the activation of `M sid` from it, and stores the result. -/
@@ -222,19 +235,18 @@ theorem mem_support_parFinLazy_touched_card_le {SID : Type} [DecidableEq SID]
       have hle : (insert sid S₀).card ≤ S₀.card + 1 := Finset.card_insert_le sid S₀
       omega
 
-/-- Starting from the initial all-`none` state of `parFinLazy M`, any supported run of a
-`b`-query-bounded program leaves at most `b` distinct sessions initialized. -/
+/-- Starting from the initial all-`none` state of `parFinLazy M`, any supported run of a program
+making at most `b` external calls (counting private coin samples at cost `0`) leaves at most `b`
+distinct sessions initialized. -/
 theorem mem_support_parFinLazy_init_touched_card_le {SID : Type} [DecidableEq SID]
     {ιE : Type} {E : ιE → Type} (M : SID → Machine OracleSpec.empty E) {γ : Type}
     {prog : ProbOracleComp (dynSessionSpec SID E) γ} {b : ℕ}
-    (hprog : OracleComp.IsQueryBounded prog b)
+    (hprog : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) prog b)
     {res : γ} {s' : (parFinLazy M).State}
     (hmem : (res, s') ∈ (Machine.closeEval ((parFinLazy M).runFrom prog (fun _ => none))).support) :
     ∃ S : Finset SID, S.card ≤ b ∧ ∀ sid, (s' sid).isSome → sid ∈ S := by
-  have hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) prog b :=
-    hprog.of_le fun q => by cases q <;> simp
   obtain ⟨S, _, hcard, hnone⟩ :=
-    mem_support_parFinLazy_touched_card_le M hcost ∅ _ (fun _ _ => rfl) hmem
+    mem_support_parFinLazy_touched_card_le M hprog ∅ _ (fun _ _ => rfl) hmem
   refine ⟨S, by simpa using hcard, fun sid hsome => ?_⟩
   by_contra hnot
   simp [hnone sid hnot] at hsome

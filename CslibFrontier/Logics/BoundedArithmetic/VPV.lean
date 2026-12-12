@@ -163,11 +163,9 @@ inductive Sigma0BFormula : List Sort2 → Type
   | bAll {Γ : List Sort2} : LFPNumTerm Γ → Sigma0BFormula (.num :: Γ) → Sigma0BFormula Γ
   | bEx {Γ : List Sort2} : LFPNumTerm Γ → Sigma0BFormula (.num :: Γ) → Sigma0BFormula Γ
 
-/-! #### Internal Renaming and `ℒ_A^2` Term Bounding -/
+/-! #### Renaming, `ℒ_A^2` Term Bounding, and Open Translation -/
 
 private abbrev Ren (Γ Δ : List Sort2) : Type := ∀ {s : Sort2}, ScopedVar Γ s → ScopedVar Δ s
-
-private def renWk {Γ : List Sort2} {t : Sort2} : Ren Γ (t :: Γ) := fun v => .there v
 
 private def renSkip {Δ : List Sort2} : Ren (.num :: Δ) (.num :: .num :: Δ)
   | _, .here => .here
@@ -175,7 +173,9 @@ private def renSkip {Δ : List Sort2} : Ren (.num :: Δ) (.num :: .num :: Δ)
 
 mutual
 
-private def LFPNumTerm.ren {Γ Δ : List Sort2} (r : Ren Γ Δ) : LFPNumTerm Γ → LFPNumTerm Δ
+/-- Rename free variables in an `ℒ_FP` number term along a sort-preserving variable map. -/
+@[expose] def LFPNumTerm.ren {Γ Δ : List Sort2}
+    (r : ∀ {s : Sort2}, ScopedVar Γ s → ScopedVar Δ s) : LFPNumTerm Γ → LFPNumTerm Δ
   | .var v => .var (r v)
   | .zero => .zero
   | .one => .one
@@ -186,12 +186,17 @@ private def LFPNumTerm.ren {Γ Δ : List Sort2} (r : Ren Γ Δ) : LFPNumTerm Γ 
   | .fSE X Y => .fSE (X.ren r) (Y.ren r)
   | .minNum t φ args => .minNum t φ (args.ren r)
 
-private def LFPStrTerm.ren {Γ Δ : List Sort2} (r : Ren Γ Δ) : LFPStrTerm Γ → LFPStrTerm Δ
+/-- Rename free variables in an `ℒ_FP` string term along a sort-preserving variable map. -/
+@[expose] def LFPStrTerm.ren {Γ Δ : List Sort2}
+    (r : ∀ {s : Sort2}, ScopedVar Γ s → ScopedVar Δ s) : LFPStrTerm Γ → LFPStrTerm Δ
   | .svar v => .svar (r v)
   | .compStr t φ args => .compStr t φ (args.ren r)
   | .limRec G H t y args => .limRec G H t (y.ren r) (args.ren r)
 
-private def TermEnv.ren {Γ Γ' Δ : List Sort2} (r : Ren Γ Γ') : TermEnv Γ Δ → TermEnv Γ' Δ
+/-- Rename free variables in an argument tuple `TermEnv Γ Δ` along a sort-preserving variable
+map. -/
+@[expose] def TermEnv.ren {Γ Γ' Δ : List Sort2}
+    (r : ∀ {s : Sort2}, ScopedVar Γ s → ScopedVar Γ' s) : TermEnv Γ Δ → TermEnv Γ' Δ
   | .nil => .nil
   | .consNum t σ => .consNum (t.ren r) (σ.ren r)
   | .consStr T σ => .consStr (T.ren r) (σ.ren r)
@@ -208,30 +213,26 @@ private def OpenFormula.ren {Γ Δ : List Sort2} (r : Ren Γ Δ) : OpenFormula �
   | .or φ ψ => .or (φ.ren r) (ψ.ren r)
   | .imp φ ψ => .imp (φ.ren r) (ψ.ren r)
 
-private def TermEnv.id : (Γ : List Sort2) → TermEnv Γ Γ
+/-- The identity argument tuple mapping each variable of `Γ` to itself. -/
+@[expose] def TermEnv.id : (Γ : List Sort2) → TermEnv Γ Γ
   | [] => .nil
-  | .num :: Γ => .consNum (.var .here) ((TermEnv.id Γ).ren renWk)
-  | .str :: Γ => .consStr (.svar .here) ((TermEnv.id Γ).ren renWk)
+  | .num :: Γ => .consNum (.var .here) ((TermEnv.id Γ).ren fun v => .there v)
+  | .str :: Γ => .consStr (.svar .here) ((TermEnv.id Γ).ren fun v => .there v)
 
-private abbrev L2BoundEnv (Γ Δ : List Sort2) : Type := ∀ {s : Sort2}, ScopedVar Δ s → L2NumTerm Γ
-
-private def l2BoundCons {Γ Δ : List Sort2} {t : Sort2}
-    (b : L2NumTerm Γ) (β : L2BoundEnv Γ Δ) : L2BoundEnv Γ (t :: Δ)
-  | _, .here => b
-  | _, .there w => β w
-
-private def l2SubstBound {Γ Δ : List Sort2} (β : L2BoundEnv Γ Δ) : L2NumTerm Δ → L2NumTerm Γ
+/-- Substitute each variable in an `ℒ_A^2` term by its syntactic `ℒ_A^2` upper bound. -/
+@[expose] def L2NumTerm.substBound {Γ Δ : List Sort2}
+    (β : ScopedEnv (fun _ => L2NumTerm Γ) Δ) : L2NumTerm Δ → L2NumTerm Γ
   | .var v => β v
   | .zero => .zero
   | .one => .one
-  | .add a b => .add (l2SubstBound β a) (l2SubstBound β b)
-  | .mul a b => .mul (l2SubstBound β a) (l2SubstBound β b)
+  | .add a b => .add (a.substBound β) (b.substBound β)
+  | .mul a b => .mul (a.substBound β) (b.substBound β)
   | .len v => β v
 
 mutual
 
 /-- Syntactic `ℒ_A^2` polynomial upper bound on an `ℒ_FP` number term. -/
-def LFPNumTerm.bound {Γ : List Sort2} : LFPNumTerm Γ → L2NumTerm Γ
+@[expose] def LFPNumTerm.bound {Γ : List Sort2} : LFPNumTerm Γ → L2NumTerm Γ
   | .var v => .var v
   | .zero => .zero
   | .one => .one
@@ -240,28 +241,29 @@ def LFPNumTerm.bound {Γ : List Sort2} : LFPNumTerm Γ → L2NumTerm Γ
   | .pd a => a.bound
   | .len T => T.lenBound
   | .fSE X _ => X.lenBound
-  | .minNum t _ args => l2SubstBound args.bound t
+  | .minNum t _ args => t.substBound args.bound
 
 /-- Syntactic `ℒ_A^2` polynomial upper bound on the length `|T|` of an `ℒ_FP` string term `T`. -/
-def LFPStrTerm.lenBound {Γ : List Sort2} : LFPStrTerm Γ → L2NumTerm Γ
+@[expose] def LFPStrTerm.lenBound {Γ : List Sort2} : LFPStrTerm Γ → L2NumTerm Γ
   | .svar v => .len v
-  | .compStr t _ args => l2SubstBound args.bound t
+  | .compStr t _ args => t.substBound args.bound
   | .limRec G _ t y args =>
-    .add (l2SubstBound args.bound G.lenBound)
-      (l2SubstBound (l2BoundCons y.bound args.bound) t)
+    .add (G.lenBound.substBound args.bound)
+      (t.substBound (ScopedEnv.cons y.bound args.bound))
 
-private def TermEnv.bound {Γ : List Sort2} :
-    {Δ : List Sort2} → TermEnv Γ Δ → ∀ {s : Sort2}, ScopedVar Δ s → L2NumTerm Γ
-  | [], .nil, _, v => nomatch v
-  | .num :: _, .consNum a σ, _, v => l2BoundCons a.bound σ.bound v
-  | .str :: _, .consStr T σ, _, v => l2BoundCons T.lenBound σ.bound v
+/-- Pointwise `ℒ_A^2` polynomial upper bounds for an argument tuple `TermEnv Γ Δ`. -/
+@[expose] def TermEnv.bound {Γ : List Sort2} :
+    {Δ : List Sort2} → TermEnv Γ Δ → ScopedEnv (fun _ => L2NumTerm Γ) Δ
+  | [], .nil => ScopedEnv.empty
+  | .num :: _, .consNum a σ => ScopedEnv.cons a.bound σ.bound
+  | .str :: _, .consStr T σ => ScopedEnv.cons T.lenBound σ.bound
 
 end
 
 /-- Translate any `Σ₀ᴮ(ℒ_FP)` formula `φ` to an open `ℒ_FP`-formula `φ⁺` by eliminating each
 bounded quantifier `∀ z < u` and `∃ z < u` via `minNum` bounded by the `ℒ_A^2` upper bound
 `u.bound` (Cook–Nguyen, §8.1 Lemma 8.3). -/
-def Sigma0BFormula.toOpen {Γ : List Sort2} : Sigma0BFormula Γ → OpenFormula Γ
+@[expose] def Sigma0BFormula.toOpen {Γ : List Sort2} : Sigma0BFormula Γ → OpenFormula Γ
   | .eqNum a b => .eqNum a b
   | .eqStr T U => .eqStr T U
   | .leNum a b => .leNum a b
@@ -272,11 +274,13 @@ def Sigma0BFormula.toOpen {Γ : List Sort2} : Sigma0BFormula Γ → OpenFormula 
   | .imp φ ψ => .imp φ.toOpen ψ.toOpen
   | .bAll u φ =>
     let b := u.bound
-    let guard : OpenFormula (.num :: Γ) := .not (.leNum (u.ren renWk) (.var .here))
+    let guard : OpenFormula (.num :: Γ) :=
+      .not (.leNum (u.ren fun v => .there v) (.var .here))
     .eqNum (.minNum b (.and guard (.not φ.toOpen)) (TermEnv.id Γ)) b.toLFP
   | .bEx u φ =>
     let b := u.bound
-    let guard : OpenFormula (.num :: Γ) := .not (.leNum (u.ren renWk) (.var .here))
+    let guard : OpenFormula (.num :: Γ) :=
+      .not (.leNum (u.ren fun v => .there v) (.var .here))
     .not (.eqNum (.minNum b (.and guard φ.toOpen) (TermEnv.id Γ)) b.toLFP)
 
 /-! ### 2. Two-Sorted Interpretations and Semantics -/
@@ -479,7 +483,7 @@ private theorem TermEnv.eval_id (I : LFPInterp.{u}) (Γ : List Sort2) (ρ : Env 
       cases v with
       | here => rfl
       | there w =>
-        simp only [TermEnv.id, TermEnv.eval, TermEnv.eval_ren, ih (envPull renWk ρ)]
+        simp only [TermEnv.id, TermEnv.eval, TermEnv.eval_ren, ih (envPull (fun v => .there v) ρ)]
         rfl
     }
 
@@ -824,21 +828,22 @@ private theorem mul_le_mul {x₁ x₂ y₁ y₂ : M.Num} (hx : M.le x₁ x₂) (
     (M.mul_comm y₂ x₁ ▸ M.mul_comm y₂ x₂ ▸ hleft y₂ x₁ x₂ hx)
 
 private def EnvBoundedBy {Γ Δ : List Sort2} (ρ : Env M.Num M.Str Γ)
-    (ρ' : Env M.Num M.Str Δ) (β : L2BoundEnv Γ Δ) : Prop :=
+    (ρ' : Env M.Num M.Str Δ) (β : ScopedEnv (fun _ => L2NumTerm Γ) Δ) : Prop :=
   (∀ v : ScopedVar Δ .num, M.le (ρ' v) ((β v).eval M.toLFPInterp ρ)) ∧
     (∀ v : ScopedVar Δ .str, M.le (M.len (ρ' v)) ((β v).eval M.toLFPInterp ρ))
 
 private theorem envBoundedBy_consNum {Γ Δ : List Sort2} {ρ : Env M.Num M.Str Γ}
-    {ρ' : Env M.Num M.Str Δ} {β : L2BoundEnv Γ Δ} {x : M.Num} {b : L2NumTerm Γ}
+    {ρ' : Env M.Num M.Str Δ} {β : ScopedEnv (fun _ => L2NumTerm Γ) Δ} {x : M.Num}
+    {b : L2NumTerm Γ}
     (hx : M.le x (b.eval M.toLFPInterp ρ)) (hβ : M.EnvBoundedBy ρ ρ' β) :
-    M.EnvBoundedBy ρ (ScopedEnv.cons x ρ' : Env M.Num M.Str (.num :: Δ)) (l2BoundCons b β) :=
+    M.EnvBoundedBy ρ (ScopedEnv.cons x ρ' : Env M.Num M.Str (.num :: Δ)) (ScopedEnv.cons b β) :=
   ⟨fun v => by cases v with | here => exact hx | there w => exact hβ.1 w,
     fun v => by cases v with | there w => exact hβ.2 w⟩
 
-private theorem eval_le_l2SubstBound {Γ Δ : List Sort2} {ρ : Env M.Num M.Str Γ}
-    {ρ' : Env M.Num M.Str Δ} {β : L2BoundEnv Γ Δ} (hβ : M.EnvBoundedBy ρ ρ' β)
-    (t : L2NumTerm Δ) :
-    M.le (t.eval M.toLFPInterp ρ') ((l2SubstBound β t).eval M.toLFPInterp ρ) := by
+private theorem eval_le_substBound {Γ Δ : List Sort2} {ρ : Env M.Num M.Str Γ}
+    {ρ' : Env M.Num M.Str Δ} {β : ScopedEnv (fun _ => L2NumTerm Γ) Δ}
+    (hβ : M.EnvBoundedBy ρ ρ' β) (t : L2NumTerm Δ) :
+    M.le (t.eval M.toLFPInterp ρ') ((t.substBound β).eval M.toLFPInterp ρ) := by
   induction t with
   | var v => exact hβ.1 v
   | zero => exact M.le_refl M.zero
@@ -860,7 +865,7 @@ private theorem eval_le_boundAux {Γ : List Sort2} (t : LFPNumTerm Γ) (ρ : Env
   | .fSE X _ => exact M.le_trans (M.fSE_le _ _) (len_eval_le_lenBoundAux X ρ)
   | .minNum t₀ φ args =>
     exact M.le_trans (M.minNum_le t₀ φ _)
-      (M.eval_le_l2SubstBound (termEnv_boundedBy args ρ) t₀)
+      (M.eval_le_substBound (termEnv_boundedBy args ρ) t₀)
 
 private theorem len_eval_le_lenBoundAux {Γ : List Sort2} (T : LFPStrTerm Γ)
     (ρ : Env M.Num M.Str Γ) :
@@ -869,20 +874,20 @@ private theorem len_eval_le_lenBoundAux {Γ : List Sort2} (T : LFPStrTerm Γ)
   | .svar _ => exact M.le_refl _
   | .compStr t₀ φ args =>
     exact M.le_trans (M.compStr_len_le t₀ φ _)
-      (M.eval_le_l2SubstBound (termEnv_boundedBy args ρ) t₀)
+      (M.eval_le_substBound (termEnv_boundedBy args ρ) t₀)
   | .limRec G H t₀ y args =>
     simp only [LFPStrTerm.eval, LFPStrTerm.lenBound, L2NumTerm.eval]
     have hargs := termEnv_boundedBy args ρ
     by_cases hy0 : y.eval M.toLFPInterp ρ = M.zero
     · rw [hy0, M.limRec_zero]
       exact M.le_trans (len_eval_le_lenBoundAux G _)
-        (M.le_trans (M.eval_le_l2SubstBound hargs G.lenBound) (M.b8 _ _))
+        (M.le_trans (M.eval_le_substBound hargs G.lenBound) (M.b8 _ _))
     · have hk := M.b12'' (y.eval M.toLFPInterp ρ) hy0
       have hk_le : M.le (M.pd (y.eval M.toLFPInterp ρ)) (y.bound.eval M.toLFPInterp ρ) :=
         M.le_trans (M.pd_le _) (eval_le_boundAux y ρ)
       rw [← hk]
       refine M.le_trans (M.limRec_succ_len_le G H t₀ _ _) ?_
-      refine M.le_trans (M.eval_le_l2SubstBound (M.envBoundedBy_consNum hk_le hargs) t₀) ?_
+      refine M.le_trans (M.eval_le_substBound (M.envBoundedBy_consNum hk_le hargs) t₀) ?_
       rw [M.add_comm]
       exact M.b8 _ _
 
@@ -929,16 +934,17 @@ private theorem minNumVal_eq_bound_iff {Δ : List Sort2} (t : L2NumTerm Δ)
 /-- Eliminate a bounded quantifier over `u` via `minNum` bounded by `u.bound`. -/
 private theorem minNum_guard_eq_bound_iff {Γ : List Sort2} (u : LFPNumTerm Γ)
     (ψ : OpenFormula (.num :: Γ)) (ρ : Env M.Num M.Str Γ) :
-    M.minNumVal u.bound (.and (.not (.leNum (u.ren renWk) (.var .here))) ψ) ρ =
+    M.minNumVal u.bound (.and (.not (.leNum (u.ren fun v => .there v) (.var .here))) ψ) ρ =
         u.bound.eval M.toLFPInterp ρ ↔
       ∀ z : M.Num, M.lt z (u.eval M.toLFPInterp ρ) →
         ¬ ψ.Realize M.toLFPInterp (ScopedEnv.cons z ρ) := by
   have hguard (z : M.Num) :
       let ρz : Env M.Num M.Str (.num :: Γ) := ScopedEnv.cons z ρ
-      ¬ M.le ((u.ren renWk).eval M.toLFPInterp ρz) z ↔ M.lt z (u.eval M.toLFPInterp ρ) := by
+      ¬ M.le ((u.ren fun v => .there v).eval M.toLFPInterp ρz) z ↔
+        M.lt z (u.eval M.toLFPInterp ρ) := by
     intro ρz
     rw [u.eval_ren]
-    have hpull : envPull renWk ρz = ρ := by ext s v; rfl
+    have hpull : envPull (fun v => .there v) ρz = ρ := by ext s v; rfl
     rw [hpull]
     exact M.not_le_iff_lt
   exact (M.minNumVal_eq_bound_iff u.bound _ ρ).trans

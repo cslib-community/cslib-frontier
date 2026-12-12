@@ -7,16 +7,10 @@ Authors: Uladzislau Artsemyeu
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.BranchingProgram.Basic
+public import CslibFrontier.Computability.BranchingProgram.Restriction
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness
-public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import Mathlib.Data.Nat.Log
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Pairwise
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Sum
 
 /-!
 # Nechiporuk's bound for deterministic branching programs
@@ -33,11 +27,6 @@ Summing over pairwise disjoint blocks gives the deterministic branching-program 
 nodes, including sinks. The proof contracts nodes directly and allows inessential variables.
 The element-distinctness specialization gives the finite bound underlying the deterministic
 `Ω(n² / log² n)` bound in [Jukna, Section 15.1, Theorem 15.3][Jukna2012].
-
-## Main definitions
-
-* `Cslib.BranchingPrograms.BranchingProgram.Nodes.queriesIn`: the finset of node indices in `P`
-  whose step queries a coordinate in `Y`.
 
 ## Main results
 
@@ -56,7 +45,7 @@ The element-distinctness specialization gives the finite bound underlying the de
 * [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*, Section 15.1][Jukna2012]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.BranchingPrograms
 
@@ -67,32 +56,6 @@ namespace BranchingProgram
 namespace Nodes
 
 variable {ι α : Type*} [DecidableEq ι]
-
-/-- Indices of nodes in `P` that query a coordinate in `Y`. -/
-def queriesIn (Y : Finset ι) : {n : ℕ} → Nodes ι α n → Finset (Fin n)
-  | _, .empty => ∅
-  | n + 1, .node P step =>
-    let prev := (P.queriesIn Y).map Fin.castSuccEmb
-    match step with
-    | .sink _ => prev
-    | .branch i _ => if i ∈ Y then insert (Fin.last n) prev else prev
-
-@[simp] theorem queriesIn_empty (Y : Finset ι) :
-    (Nodes.empty : Nodes ι α 0).queriesIn Y = ∅ :=
-  rfl
-
-/-- A new sink keeps exactly the earlier query indices. -/
-@[simp] theorem queriesIn_node_sink (Y : Finset ι) {n : ℕ} (P : Nodes ι α n) (b : Bool) :
-    (P.node (.sink b)).queriesIn Y = (P.queriesIn Y).map Fin.castSuccEmb :=
-  rfl
-
-/-- A new branch adds its index exactly when its variable lies in the block. -/
-@[simp] theorem queriesIn_node_branch (Y : Finset ι) {n : ℕ} (P : Nodes ι α n)
-    (i : ι) (next : α → Fin n) :
-    (P.node (.branch i next)).queriesIn Y =
-      if i ∈ Y then insert (Fin.last n) ((P.queriesIn Y).map Fin.castSuccEmb)
-      else (P.queriesIn Y).map Fin.castSuccEmb :=
-  rfl
 
 private theorem mem_queriesIn_castSucc {Y : Finset ι} {n : ℕ} {P : Nodes ι α n}
     {step : Step ι α (Fin n)} {u : Fin n} (hu : u ∈ P.queriesIn Y) :
@@ -156,14 +119,7 @@ theorem sum_card_queriesIn_le {κ : Type*} {s : Finset κ} {Y : κ → Finset ι
     cases step with
     | sink b => simpa only [queriesIn_node_sink, Finset.card_map] using ih.trans (Nat.le_succ n)
     | branch i next =>
-      have hcard (k : κ) :
-          #((P.node (.branch i next)).queriesIn (Y k)) =
-            #(P.queriesIn (Y k)) + if i ∈ Y k then 1 else 0 := by
-        rw [queriesIn_node_branch]
-        split_ifs with hk
-        · rw [Finset.card_insert_of_notMem (last_notMem_map_castSucc _), Finset.card_map]
-        · rw [Finset.card_map, Nat.add_zero]
-      simp_rw [hcard, Finset.sum_add_distrib]
+      simp_rw [card_queriesIn_node_branch, Finset.sum_add_distrib]
       have hones : (∑ k ∈ s, if i ∈ Y k then (1 : ℕ) else 0) ≤ 1 := by
         rw [← Finset.card_filter]
         refine Finset.card_le_one.2 fun a ha b hb => ?_

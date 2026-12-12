@@ -23,7 +23,7 @@ weights `w` is the motivating example; it is symmetric (`f Xᶜ = f X`) and subm
 A **Gomory–Hu tree** (cut-equivalent tree) of `f` ([GomoryHu1961]; [Schrijver2003],
 Section 15.4) is a spanning tree `T` on `V` such that for every tree edge `uv`, the side of `T - uv`
 containing `u` is a minimum `u`–`v` cut of `f`. This module defines Gomory–Hu trees, using the
-sides of tree edges `SimpleGraph.edgeSide`
+sides of tree edges `Cslib.ForMathlib.SimpleGraph.edgeSide`
 (`CslibFrontier.Foundations.Combinatorics.SimpleGraph.EdgeSide`), and proves that for every two
 distinct vertices `s, t`, some edge on the `s`–`t` path of a Gomory–Hu tree has a side that is a
 minimum `s`–`t` cut. Existence of Gomory–Hu trees for symmetric submodular functions is in
@@ -62,7 +62,8 @@ public section
 namespace Cslib.Algorithms.Lean.GomoryHu
 
 open Cslib.Algorithms.Lean.Submodular
-open SimpleGraph (edgeSide mem_edgeSide_of_mem_darts)
+open SimpleGraph (mem_edgeSide_of_mem_darts)
+open Cslib.ForMathlib.SimpleGraph (edgeSide)
 
 variable {V : Type*} {β : Type*}
 

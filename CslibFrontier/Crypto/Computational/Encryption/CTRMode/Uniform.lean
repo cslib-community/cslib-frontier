@@ -116,12 +116,14 @@ def ctrWordKeystream (family : List Bool → List Bool → List Bool) (n : ℕ) 
 /-- Randomized counter-mode encryption ([BonehShoup2023], Section 5.4.2): draw a uniform `n`-bit
 initial value `iv` and output `iv` followed by the message XORed with the keystream of
 `msg.length / n` blocks. -/
+@[expose]
 noncomputable def ctrWordEncrypt (family : List Bool → List Bool → List Bool) :
     ℕ → List Bool → List Bool → ProbComp (List Bool) :=
   ivStreamEncrypt (ctrWordKeystream family)
 
 /-- Counter-mode decryption: accept an `n`-bit initial value followed by whole blocks, and XOR the
 blocks with the keystream from that initial value. -/
+@[expose]
 def ctrWordDecrypt (family : List Bool → List Bool → List Bool) :
     ℕ → List Bool → List Bool → Option (List Bool) :=
   ivStreamDecrypt (ctrWordKeystream family)
@@ -216,13 +218,14 @@ theorem computableInPolyTime_ctrWordDecrypt {family : List Bool → List Bool �
 `n` bits of the reply and append them to the keystream so far. -/
 @[expose]
 def ctrKeystreamStep (n : ℕ) (iv : List Bool) (state : ℕ × List Bool) :
-    WordOracleComp Unit (ℕ × List Bool) :=
+    FunctionOracleComp Unit (ℕ × List Bool) :=
   (fun block => (state.1 + 1, state.2 ++ block)) <$>
     (List.take n <$> ProbOracleComp.query ((), ctrWordCounter n iv state.1))
 
 /-- The keystream of `blocks` blocks from the function oracle, with one query per block. -/
 @[expose]
-def ctrKeystreamQueries (n : ℕ) (iv : List Bool) (blocks : ℕ) : WordOracleComp Unit (List Bool) :=
+def ctrKeystreamQueries (n : ℕ) (iv : List Bool) (blocks : ℕ) : FunctionOracleComp Unit
+    (List Bool) :=
   Prod.snd <$> OracleComp.iterate blocks (ctrKeystreamStep n iv) (0, [])
 
 /-- Computing `blocks` keystream blocks issues at most `blocks` function-oracle queries. -/

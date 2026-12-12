@@ -410,7 +410,7 @@ Definition 4, pp. 8–9): every uniform classical strict-PPT `WordPreimageInvert
 
 /-- Word-level preimage simulatability (`PS`) distinguisher: queries the `Unit` oracle for an
 encoded `(y, xOpt)` pair and outputs a Boolean bit. -/
-abbrev WordPSDistinguisher := ℕ → List Bool → WordOracleComp Unit Bool
+abbrev WordPSDistinguisher := ℕ → List Bool → FunctionOracleComp Unit Bool
 
 /-- Typed view of a `WordPSDistinguisher` at parameter `n`, encoding oracle answers `(y, xOpt)` via
 `encProd encBits (encSilentOption encBits)`. -/
