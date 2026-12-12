@@ -59,7 +59,7 @@ public section
 
 namespace Cslib.Algorithms.Lean.LexBFS
 
-open SimpleGraph
+open SimpleGraph Cslib.ForMathlib.SimpleGraph
 
 variable {α : Type*} {G : SimpleGraph α} {σ : List α}
 
@@ -94,7 +94,7 @@ variable [DecidableEq α]
 The first endpoint occurs earlier in `σ` than the last endpoint, which occurs earlier than the
 second vertex. Earlier vertices see each interior vertex exactly as they see the second vertex. -/
 private theorem IsLexBFSOrder.descent (h : IsLexBFSOrder G σ) (hnd : σ.Nodup)
-    (hG : (G.induce {v | v ∈ σ}).IsChordal) (n : ℕ) :
+    (hG : IsChordal (G.induce {v | v ∈ σ})) (n : ℕ) :
     ∀ (x y z : α) (p : G.Walk x y), σ.idxOf x = n →
       (∀ v ∈ p.support, v ∈ σ) → p.IsPath → p.IsChordless → 2 ≤ p.length → p.getVert 1 = z →
       σ.idxOf x < σ.idxOf y → σ.idxOf y < σ.idxOf z →
@@ -168,7 +168,7 @@ omit [DecidableEq α] in
 /-- In a chordal graph whose vertex order has the four-point property, the neighbors of a vertex
 that come before it are pairwise adjacent. -/
 private theorem IsLexBFSOrder.adj_of_lt (h : IsLexBFSOrder G σ) (hnd : σ.Nodup)
-    (hG : (G.induce {v | v ∈ σ}).IsChordal) {a b c : ℕ} (hc : c < σ.length)
+    (hG : IsChordal (G.induce {v | v ∈ σ})) {a b c : ℕ} (hc : c < σ.length)
     (hbc : b < c) (hab : a < b) (hca : G.Adj σ[c] (σ[a]'(by omega)))
     (hcb : G.Adj σ[c] (σ[b]'(by omega))) : G.Adj (σ[a]'(by omega)) (σ[b]'(by omega)) := by
   classical
@@ -205,7 +205,7 @@ vertices, has the four-point property and induces a chordal graph, then its reve
 elimination order: the neighbors of each vertex that come before it in `σ` are pairwise
 adjacent. -/
 theorem IsLexBFSOrder.isPerfectEliminationOrder_reverse (h : IsLexBFSOrder G σ) (hnd : σ.Nodup)
-    (hG : (G.induce {v | v ∈ σ}).IsChordal) : G.IsPerfectEliminationOrder σ.reverse := by
+    (hG : IsChordal (G.induce {v | v ∈ σ})) : IsPerfectEliminationOrder G σ.reverse := by
   apply isPerfectEliminationOrder_iff_fin.mpr
   refine ⟨List.nodup_reverse.mpr hnd, fun i j k hij hik hjk hcj hck => ?_⟩
   have hj := j.isLt
@@ -229,8 +229,8 @@ chordal; `adj` need agree with `G` only between vertices in `vs`
 [RoseTarjanLueker1976, §4.2, pp. 275–276]. -/
 theorem isPerfectEliminationOrder_reverse_lexBFS {adj : α → α → Bool}
     {vs : List α} (hadj : ∀ u ∈ vs, ∀ v ∈ vs, adj u v = true ↔ G.Adj u v) (hvs : vs.Nodup)
-    (hG : (G.induce {v | v ∈ vs}).IsChordal) :
-    G.IsPerfectEliminationOrder (lexBFS adj vs).reverse :=
+    (hG : IsChordal (G.induce {v | v ∈ vs})) :
+    IsPerfectEliminationOrder G (lexBFS adj vs).reverse :=
   (isLexBFSOrder_lexBFS vs hadj).isPerfectEliminationOrder_reverse (nodup_lexBFS hvs)
     (by rwa [setOf_mem_lexBFS])
 
@@ -240,7 +240,7 @@ Adjacency agreement is needed only on pairs from `vs`
 [RoseTarjanLueker1976, §5.2, p. 280]. -/
 theorem isChordal_induce_iff {adj : α → α → Bool} {vs : List α}
     (hadj : ∀ u ∈ vs, ∀ v ∈ vs, adj u v = true ↔ G.Adj u v) (hvs : vs.Nodup) :
-    (G.induce {v | v ∈ vs}).IsChordal ↔ G.IsPerfectEliminationOrder (lexBFS adj vs).reverse :=
+    IsChordal (G.induce {v | v ∈ vs}) ↔ IsPerfectEliminationOrder G (lexBFS adj vs).reverse :=
   ⟨isPerfectEliminationOrder_reverse_lexBFS hadj hvs, fun h => by
     have hset : {v | v ∈ (lexBFS adj vs).reverse} = {v | v ∈ vs} :=
       Set.ext fun _ => by simp [mem_lexBFS]
@@ -250,7 +250,7 @@ omit [DecidableEq α] in
 /-- A finite graph is chordal exactly when it has a perfect elimination order listing every
 vertex [RoseTarjanLueker1976, Theorem A, p. 268, attributed to Rose and Dirac]. -/
 theorem isChordal_iff_exists_isPerfectEliminationOrder [Finite α] :
-    G.IsChordal ↔ ∃ σ : List α, G.IsPerfectEliminationOrder σ ∧ ∀ v, v ∈ σ := by
+    IsChordal G ↔ ∃ σ : List α, IsPerfectEliminationOrder G σ ∧ ∀ v, v ∈ σ := by
   classical
   have := Fintype.ofFinite α
   refine ⟨fun hG => ⟨(lexBFS (fun u v => decide (G.Adj u v)) Finset.univ.toList).reverse,

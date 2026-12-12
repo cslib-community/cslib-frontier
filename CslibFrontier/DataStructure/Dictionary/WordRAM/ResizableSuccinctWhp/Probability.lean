@@ -145,13 +145,13 @@ private theorem bot_family_bucket_bad_le {c U N m mult : ℕ} (hth : whpThreshol
     (PMF.uniformOfFintype (DoubleTabBotSeed (dTabWhp c) (bCharWhp N) (bWhp N))).toOuterMeasure
       {T₂ | ∃ i : Fin m, ∃ b < numBucketsWhp N,
         mult * capMaxWhp N < #((sets i).filter fun u =>
-          feistelBucket (bWhp N) (bktHash c U N (α, T₁, T₂)) u.val = b)} ≤
+          feistelBucket (bWhp N) (bktHash c U N ⟨α, T₁, T₂⟩) u.val = b)} ≤
       (16 : ℝ≥0∞)⁻¹ * ((N : ℝ≥0∞)⁻¹) ^ c := by
   let μ_b := (PMF.uniformOfFintype
     (DoubleTabBotSeed (dTabWhp c) (bCharWhp N) (bWhp N))).toOuterMeasure
   have hsingle : ∀ p : Fin m × Fin (numBucketsWhp N),
       μ_b {T₂ | mult * capMaxWhp N < #((sets p.1).filter fun u =>
-        feistelBucket (bWhp N) (bktHash c U N (α, T₁, T₂)) u.val = p.2.val)} ≤
+        feistelBucket (bWhp N) (bktHash c U N ⟨α, T₁, T₂⟩) u.val = p.2.val)} ≤
       ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c N))⁻¹ := by
     rintro ⟨i, b⟩
     set a := mult * (2 * slabScale N ^ 12)
@@ -172,7 +172,7 @@ private theorem bot_family_bucket_bad_le {c U N m mult : ℕ} (hth : whpThreshol
       exact_mod_cast hnat
     have hgt : ((mult * capMaxWhp N : ℕ) : ℝ) <
         (#((sets i).filter fun u =>
-          feistelBucket (bWhp N) (bktHash c U N (α, T₁, T₂)) u.val = b.val) : ℝ) := by
+          feistelBucket (bWhp N) (bktHash c U N ⟨α, T₁, T₂⟩) u.val = b.val) : ℝ) := by
       exact_mod_cast hT₂
     have hcap : ((mult * capMaxWhp N : ℕ) : ℝ) = 2 * (a : ℝ) := by
       simp only [a, capMaxWhp]
@@ -180,7 +180,7 @@ private theorem bot_family_bucket_bad_le {c U N m mult : ℕ} (hth : whpThreshol
       ring
     have habs := le_abs_self
       ((#((sets i).filter fun u =>
-          feistelBucket (bWhp N) (bktHash c U N (α, T₁, T₂)) u.val = b.val) : ℝ) -
+          feistelBucket (bWhp N) (bktHash c U N ⟨α, T₁, T₂⟩) u.val = b.val) : ℝ) -
         (#(sets i) : ℝ) / (numBucketsWhp N : ℝ))
     linarith only [hgt, hcap, hmu_le, habs]
   refine le_trans (MeasureTheory.measure_mono ?_)
@@ -269,13 +269,13 @@ theorem toOuterMeasure_not_goodEpochSeeds_le {c U N : ℕ} (hth : whpThreshold c
           exact mul_inv_two_pow_sMaxWhp_le hth (by nlinarith))
     by_contra h
     simp only [Set.mem_union, Set.mem_iUnion, Set.mem_ofPred_eq, not_or, not_exists, not_le] at h
-    have hinj : Set.InjOn (fpReducedKey c U N (α, T₁, T₂)) (win.allKeys : Set (Fin U)) :=
+    have hinj : Set.InjOn (fpReducedKey c U N ⟨α, T₁, T₂⟩) (win.allKeys : Set (Fin U)) :=
       fun _ hu₁ _ hu₂ heq => hgood.1 hu₁ hu₂ (Fin.ext heq)
     have hs_ok : ∀ e : Fin win.numSubs, ∀ b < numBucketsWhp N,
         ∃ s : Fin (sMaxWhp c N), ∀ u ∈ win.subUnions e, ∀ v ∈ win.subUnions e,
           feistelBucket (bWhp N) (bktHash c U N θ_bkt) u.val = b →
           feistelBucket (bWhp N) (bktHash c U N θ_bkt) v.val = b → u ≠ v →
-            fpHash c U N (α, T₁, T₂) s u ≠ fpHash c U N (α, T₁, T₂) s v := by
+            fpHash c U N ⟨α, T₁, T₂⟩ s u ≠ fpHash c U N ⟨α, T₁, T₂⟩ s v := by
       intro e b hb
       obtain ⟨s, hs⟩ := Classical.not_forall_not.mp (h.1 (e, ⟨b, hb⟩))
       exact ⟨s, fun u hu v hv hub hvb hne heq =>

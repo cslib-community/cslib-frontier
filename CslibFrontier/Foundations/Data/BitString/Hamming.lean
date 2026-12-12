@@ -255,11 +255,11 @@ theorem two_mul_hammingDist_proj {i j : ι} (hij : i ≠ j) :
   exact two_mul_hammingDist_parityOn (singleton_injective.ne hij)
 
 /-- The relative Hamming distance between two distinct coordinate projections is one half. -/
-theorem hammingDist_proj_div {𝕜 : Type*} [Semifield 𝕜] [CharZero 𝕜] {i j : ι} (hij : i ≠ j) :
+theorem hammingDist_proj_div {𝕜 : Type*} [Semifield 𝕜] [NeZero (2 : 𝕜)] {i j : ι} (hij : i ≠ j) :
     (hammingDist (fun x : ι → Bool => x i) (fun x => x j) : 𝕜) / 2 ^ Fintype.card ι = 1 / 2 := by
-  have h2 : (2 : 𝕜) ≠ 0 := OfNat.ofNat_ne_zero 2
+  have h2 : (2 : 𝕜) ≠ 0 := NeZero.ne (2 : 𝕜)
   rw [div_eq_div_iff (pow_ne_zero _ h2) h2, one_mul, mul_comm]
-  exact_mod_cast two_mul_hammingDist_proj hij
+  exact_mod_cast congr_arg (fun n : ℕ => (n : 𝕜)) (two_mul_hammingDist_proj hij)
 
 /-- **Shifts of distinct projections by a common function differ on half of the inputs**, however
 complicated the common function `f` is. -/

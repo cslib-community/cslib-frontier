@@ -14,7 +14,7 @@ namespace CslibFrontierTests.QuantumSamplingResources
 open Cslib Cslib.Quantum Cslib.BitString Cslib.Complexity.QuantumContraction
 open Turing.MultiTapeTM
 
-private def repeatedH (n : ℕ) : List GateCode := List.replicate n (true, 0, [])
+private def repeatedH (n : ℕ) : List GateCode := List.replicate n ⟨true, 0, []⟩
 
 private theorem repeatedH_polyTime :
     ComputableInPolyTime repeatedH encUnary (encList encGateCode) := by
