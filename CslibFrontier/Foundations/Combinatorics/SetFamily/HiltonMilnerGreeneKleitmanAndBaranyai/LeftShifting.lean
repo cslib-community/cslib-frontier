@@ -21,7 +21,6 @@ import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Image
 import Mathlib.Data.Fintype.Card
-import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.Tauto
 
 /-!
