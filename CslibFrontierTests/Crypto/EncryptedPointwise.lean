@@ -168,7 +168,7 @@ private def modeHit (log : List (List Bool)) (mode : Bool) : Prop :=
 -- If a random mode is still hidden after the reference run, the entire adaptive trace
 -- observes its equal-word-class pair with probability at most one half.
 open Classical in
-private theorem reference_trace_hit_le_half {α : Type} {program : WordOracleComp Unit α} {w : ℕ}
+private theorem reference_trace_hit_le_half {α : Type} {program : FunctionOracleComp Unit α} {w : ℕ}
     (h : IsPrefixFreeOn extendedValid w program) (oracle : List Bool → List Bool)
     (hbad : ∀ m, extendedValid m = false → oracle m = [])
     (hlen : ∀ m, extendedValid m = true → (oracle m).length = w) :
@@ -195,7 +195,7 @@ open Classical in
 private theorem trace_eq_of_injective_relabeling {I Y α : Type} [Fintype I] [Fintype Y]
     [Nonempty (I ↪ Y)]
     (referenceIndex classIndex : List Bool → I) (label : Y → List Bool)
-    (program : WordOracleComp Unit α) (result : α × List (List Bool))
+    (program : FunctionOracleComp Unit α) (result : α × List (List Bool))
     (href : Set.InjOn referenceIndex (validQueries result.2))
     (hclass : Set.InjOn classIndex (validQueries result.2)) :
     ((PMF.uniformOfFintype (I ↪ Y)).bind fun table =>
@@ -227,7 +227,7 @@ private theorem trace_eq_of_injective_relabeling {I Y α : Type} [Fintype I] [Fi
 
 private noncomputable def labeledTrace {I Y α : Type} [Fintype I] [Fintype Y]
     [DecidableEq I] [DecidableEq Y] [Nonempty (I ↪ Y)]
-    (index : List Bool → I) (label : Y → List Bool) (program : WordOracleComp Unit α) :
+    (index : List Bool → I) (label : Y → List Bool) (program : FunctionOracleComp Unit α) :
     PMF (α × List (List Bool)) :=
   (PMF.uniformOfFintype (I ↪ Y)).bind fun table =>
     wordQueryRunDist (labeledOracle index label table) program
@@ -246,7 +246,7 @@ private theorem withMode_map_snd {α : Type} (trace : Bool → PMF α) :
 open Classical in
 private theorem adaptive_trace_closeTo {I Y α : Type} [Fintype I] [Fintype Y]
     [DecidableEq I] [DecidableEq Y] [Nonempty (I ↪ Y)] {w : ℕ}
-    {program : WordOracleComp Unit α} (h : IsPrefixFreeOn extendedValid w program)
+    {program : FunctionOracleComp Unit α} (h : IsPrefixFreeOn extendedValid w program)
     (referenceIndex : List Bool → I) (classIndex : Bool → List Bool → I)
     (label : Y → List Bool) (hlen : ∀ i, (label i).length = w)
     (href : Set.InjOn referenceIndex {m | extendedValid m = true})
@@ -318,7 +318,7 @@ private theorem word_wordIndex {input : List Bool} (h : input.length ≤ 3) :
 -- half for every adaptive prefix-free test of these finite oracles.
 private theorem binary_class_trace_closeTo
     {Y α : Type} [Fintype Y] [DecidableEq Y] [Nonempty (Fin 15 ↪ Y)]
-    {w : ℕ} {program : WordOracleComp Unit α} (h : IsPrefixFreeOn extendedValid w program)
+    {w : ℕ} {program : FunctionOracleComp Unit α} (h : IsPrefixFreeOn extendedValid w program)
     (label : Y → List Bool)
     (hlen : ∀ i, (label i).length = w) :
     CloseTo (withMode fun _ => labeledTrace wordIndex label program)
@@ -337,7 +337,7 @@ private theorem binary_class_trace_closeTo
       ← word_wordIndex (classWord_length_le b (validQueries_domain log y hy).2), hxy]
 
 private noncomputable def randomFunctionTrace {Y α : Type} [Fintype Y] [Nonempty Y]
-    (label : Y → List Bool) (program : WordOracleComp Unit α) : PMF (α × List (List Bool)) :=
+    (label : Y → List Bool) (program : FunctionOracleComp Unit α) : PMF (α × List (List Bool)) :=
   (PMF.uniformOfFintype (Fin 15 → Y)).bind fun table =>
     wordQueryRunDist (labeledOracle wordIndex label table) program
 
@@ -346,7 +346,7 @@ private noncomputable def randomFunctionTrace {Y α : Type} [Fintype Y] [Nonempt
 open Classical in
 private theorem class_trace_closeTo_randomFunction {Y α : Type} [Fintype Y] [DecidableEq Y]
     [Nonempty Y] [Nonempty (Fin 15 ↪ Y)]
-    {w : ℕ} {program : WordOracleComp Unit α} (h : IsPrefixFreeOn extendedValid w program)
+    {w : ℕ} {program : FunctionOracleComp Unit α} (h : IsPrefixFreeOn extendedValid w program)
     (label : Y → List Bool) (hlen : ∀ i, (label i).length = w) :
     CloseTo
       ((withMode fun b => labeledTrace (wordIndex ∘ classWord b) label program).map Prod.snd)
@@ -463,7 +463,7 @@ private theorem repairedHash_extendable (width : ℕ) (fallback : Fin 15 ↪ Bit
 
 private theorem repairedHash_trace_closeTo {n width : ℕ} {α : Type}
     (fallback : Fin 15 ↪ BitString width) (hn : 1 + 15 * width ≤ n)
-    {program : WordOracleComp Unit α} (h : IsPrefixFreeOn extendedValid width program) :
+    {program : FunctionOracleComp Unit α} (h : IsPrefixFreeOn extendedValid width program) :
     CloseTo
       ((BitString.uniformList n).bind fun key =>
         wordQueryRunDist
@@ -697,7 +697,7 @@ private theorem randomFunctionTrace_output_eq_idealGameOn (n width : ℕ) (A : O
   rcases req with k | ⟨⟨⟩, input⟩
   · rfl
   · by_cases h : extendedValid input = true <;>
-      simp [OracleComp.sumHandler, OracleCodec.wordOracle, extendedWordCodec, labeledOracle, h]
+      simp [OracleComp.sumHandler, OracleCodec.functionOracle, extendedWordCodec, labeledOracle, h]
 
 private def fallbackTen : Fin 15 ↪ BitString 10 :=
   (Fin.castLEEmb (by decide : 15 ≤ 2 ^ 10)).trans (BitString.equivFin 10).symm.toEmbedding

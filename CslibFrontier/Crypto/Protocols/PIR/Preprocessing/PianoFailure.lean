@@ -192,10 +192,7 @@ private theorem runTableSets_congr [DecidableEq Chunk] [DecidableEq Offset]
     simp only [runTableSets]
     split_ifs with hk
     · rw [hbak x.1 ⟨u x.1, hk⟩ le_rfl]
-      refine ih _ _ fun j i hi => hbak j i ?_
-      by_cases hj : j = x.1
-      · subst hj; simp only [Function.update_self] at hi; omega
-      · simpa only [Function.update_of_ne hj] using hi
+      exact ih _ _ fun j i hi => hbak j i (le_of_update_succ_le hi)
     · exact ih T u hbak
 
 private theorem canAnswerSeqProj_congr [DecidableEq Chunk] [DecidableEq Offset]
@@ -209,22 +206,7 @@ private theorem canAnswerSeqProj_congr [DecidableEq Chunk] [DecidableEq Offset]
     simp only [CanAnswerSeqProj]
     refine and_congr_right fun _ => exists_congr fun hk => ?_
     rw [hbak x.1 ⟨u x.1, hk⟩ le_rfl]
-    refine ih _ _ fun j i hi => hbak j i ?_
-    by_cases hj : j = x.1
-    · subst hj; simp only [Function.update_self] at hi; omega
-    · simpa only [Function.update_of_ne hj] using hi
-
-private theorem bak_agree_after_step [DecidableEq Chunk]
-    (bak : Chunk → Fin M₂ → Chunk → Offset) (u : Chunk → ℕ) (j₀ : Chunk) (hk : u j₀ < M₂)
-    (a : Chunk → Offset) (j : Chunk) (i : Fin M₂)
-    (hi : Function.update u j₀ (u j₀ + 1) j ≤ i.val) :
-    Function.update bak j₀ (Function.update (bak j₀) ⟨u j₀, hk⟩ a) j i = bak j i := by
-  by_cases hj : j = j₀
-  · subst hj
-    have hne : i ≠ ⟨u j, hk⟩ := fun heq => by
-      subst heq; simp only [Function.update_self] at hi; omega
-    simp [Function.update_of_ne hne]
-  · simp [Function.update_of_ne hj]
+    exact ih _ _ fun j i hi => hbak j i (le_of_update_succ_le hi)
 
 private theorem uniform_bind_pianoStepSets_fst [Fintype Chunk] [DecidableEq Chunk]
     [Fintype Offset] [DecidableEq Offset] [Nonempty Offset] {ε : Type*}
@@ -281,7 +263,7 @@ private theorem runTableSets_uniform [Fintype Chunk] [DecidableEq Chunk]
       have hstep := uniform_bind_pianoStepSets_fst (M₁ := M₁) x x.1 idx
         (fun T bak => PMF.pure (runTableSets T bak u' xs).1) (fun T bak a => by
           congr 2
-          exact runTableSets_congr T u' xs (bak_agree_after_step bak u x.1 hk a))
+          exact runTableSets_congr T u' xs (update_entry_eq_of_le bak u x.1 hk a))
       simp only [runTableSets, hk, ↓reduceDIte, PMF.map, Function.comp_def]
       rw [hstep]
       exact ih u'
@@ -433,7 +415,7 @@ private theorem toOuterMeasure_not_canAnswerSeqProj_le [Fintype Chunk] [Decidabl
         exact uniform_bind_pianoStepSets_fst (M₁ := M₁) x x.1 idx
           (fun T bak => PMF.pure (d T bak)) (fun T bak a => by
             simp only [d, idx, decide_not,
-              canAnswerSeqProj_congr T u' xs (bak_agree_after_step bak u x.1 hk a)])
+              canAnswerSeqProj_congr T u' xs (update_entry_eq_of_le bak u x.1 hk a)])
       have h1 := PMF.toOuterMeasure_map_apply
         (fun p => d (pianoStepSets x (p.1, p.2 x.1 idx)).1 p.2) μ {true}
       have h2 := PMF.toOuterMeasure_map_apply (fun p => d p.1 p.2) μ {true}
@@ -544,7 +526,8 @@ private theorem sum_uniform_indicator_fst (j : Chunk) :
     nsmul_eq_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
   have hc : (Fintype.card Chunk : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
   have ho : (Fintype.card Offset : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  push_cast; field_simp
+  push_cast
+  field_simp
 
 private theorem toOuterMeasure_replicate_countP_gt_le (Q M₂ : ℕ) (j : Chunk)
     (hM₂ : (Q : ℝ) / Fintype.card Chunk ≤ (M₂ : ℝ) + 1) :
@@ -556,17 +539,12 @@ private theorem toOuterMeasure_replicate_countP_gt_le (Q M₂ : ℕ) (j : Chunk)
   · simp only [OracleComp.replicate_zero, ProbComp.eval_pure, PMF.toOuterMeasure_pure_apply,
       Set.mem_ofPred_eq, List.countP_nil, Nat.not_lt_zero, ↓reduceIte, ENNReal.toReal_zero]
     exact (Real.exp_pos _).le
-  have hrep :
-      ProbComp.eval (OracleComp.replicate Q (ProbComp.uniform (Chunk × Offset))) =
-        (Probability.PMF.pi (fun _ : Fin Q => PMF.uniformOfFintype (Chunk × Offset))).map
-          List.ofFn := by
-    rw [← OracleComp.map_ofFn_replicateFin, ProbComp.eval_map, ProbComp.eval_replicateFin,
-      ProbComp.eval_uniform]
-  rw [hrep, PMF.toOuterMeasure_map_apply]
+  rw [← OracleComp.map_ofFn_replicateFin, ProbComp.eval_map, ProbComp.eval_replicateFin,
+    ProbComp.eval_uniform, PMF.toOuterMeasure_map_apply]
   let score : Fin Q → Chunk × Offset → ℝ := fun _ x => if x.1 = j then 1 else 0
   have hscore : ∀ i (x : Chunk × Offset),
-      x ∈ (PMF.uniformOfFintype (Chunk × Offset)).support → score i x ∈ Set.Icc 0 1 := by
-    intro i x _; dsimp only [score]; split_ifs <;> norm_num
+      x ∈ (PMF.uniformOfFintype (Chunk × Offset)).support → score i x ∈ Set.Icc 0 1 :=
+    fun _ x _ => by by_cases hx : x.1 = j <;> simp [score, hx]
   have hmean :
       (∑ i : Fin Q, ∑ x : Chunk × Offset,
         (PMF.uniformOfFintype (Chunk × Offset) x).toReal * score i x) =
@@ -578,9 +556,9 @@ private theorem toOuterMeasure_replicate_countP_gt_le (Q M₂ : ℕ) (j : Chunk)
   let δ : ℝ := Δ / μ
   have hμ_pos : 0 < μ :=
     div_pos (by exact_mod_cast hQ) (by exact_mod_cast Fintype.card_pos (α := Chunk))
-  have hμ_ne : μ ≠ 0 := hμ_pos.ne'
   have hδ_nn : 0 ≤ δ := div_nonneg (sub_nonneg.mpr hM₂) hμ_pos.le
-  have hmul : (1 + δ) * μ = (M₂ : ℝ) + 1 := by dsimp only [δ, Δ]; field_simp; ring
+  have hmul : (1 + δ) * μ = (M₂ : ℝ) + 1 := by
+    simp [δ, Δ, add_mul, div_mul_cancel₀ _ hμ_pos.ne']
   have hev :
       List.ofFn ⁻¹' {xs : List (Chunk × Offset) | M₂ < xs.countP (fun x => decide (x.1 = j))} =
         {qVec : Fin Q → Chunk × Offset | (1 + δ) * μ ≤ ∑ i : Fin Q, score i (qVec i)} := by
@@ -596,11 +574,10 @@ private theorem toOuterMeasure_replicate_countP_gt_le (Q M₂ : ℕ) (j : Chunk)
   have hch := Probability.PMF.pi_sum_ge_one_add_mul
     (fun _ : Fin Q => PMF.uniformOfFintype (Chunk × Offset)) score hscore hmean.le hδ_nn
   refine hch.trans_eq (congrArg (fun x => Real.exp (-x)) ?_)
-  have h2δ_ne : 2 + Δ / μ ≠ 0 := by change 2 + δ ≠ 0; linarith
-  have hsum_eq : (M₂ : ℝ) + 1 + μ = 2 * μ + Δ := by dsimp only [Δ]; ring
-  have hden_ne : 2 * μ + Δ ≠ 0 := by linarith
+  have hΔ : Δ = δ * μ := (div_mul_cancel₀ Δ hμ_pos.ne').symm
+  have hden : (M₂ : ℝ) + 1 + μ = (2 + δ) * μ := by linarith [hmul]
   change δ ^ 2 * μ / (2 + δ) = Δ ^ 2 / ((M₂ : ℝ) + 1 + μ)
-  rw [hsum_eq]; dsimp only [δ]; field_simp
+  rw [hΔ, hden, mul_pow, sq μ, ← mul_assoc, mul_div_mul_right _ _ hμ_pos.ne']
 
 /-- Ideal-random-set joint `(M₁, M₂)` correctness failure bound over `Q` i.i.d. uniform queries
 for `pianoIdealScheme` (ideal-random-set with-replacement step after
@@ -710,16 +687,17 @@ theorem toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le_exp [Decidabl
       (((Fintype.card Offset : ℝ) - 1) / Fintype.card Offset) ^ M₁ ≤ Real.exp (-t) := by
     rw [show ((Fintype.card Offset : ℝ) - 1) / Fintype.card Offset =
         1 - 1 / Fintype.card Offset by field_simp]
-    exact Real.one_sub_pow_le_exp (div_le_one_of_le₀ ho_ge1 ho_pos.le)
-      (by rw [mul_one_div, le_div_iff₀ ho_pos]; simpa only [mul_comm] using hM₁)
+    refine Real.one_sub_pow_le_exp (div_le_one_of_le₀ ho_ge1 ho_pos.le) ?_
+    rw [mul_one_div, le_div_iff₀ ho_pos]
+    simpa only [mul_comm] using hM₁
   have hterm2 :
       Real.exp (-(((M₂ : ℝ) + 1 - μ) ^ 2 / ((M₂ : ℝ) + 1 + μ))) ≤ Real.exp (-t) := by
     refine Real.exp_le_exp.mpr ?_
-    set Δ : ℝ := (M₂ : ℝ) + 1 - μ
-    have hΔ_ge : t + r ≤ Δ := by dsimp only [Δ]; linarith
+    set Δ : ℝ := (M₂ : ℝ) + 1 - μ with hΔ
+    have hΔ_ge : t + r ≤ Δ := by linarith [hΔ]
     have hΔ_nn : 0 ≤ Δ := by linarith
     have hden_pos : 0 < (M₂ : ℝ) + 1 + μ := by positivity
-    have hden_eq : (M₂ : ℝ) + 1 + μ = 2 * μ + Δ := by dsimp only [Δ]; ring
+    have hden_eq : (M₂ : ℝ) + 1 + μ = 2 * μ + Δ := by linarith [hΔ]
     have hr_sq : r ^ 2 = 2 * μ * t := Real.sq_sqrt (by positivity)
     have hpoly : 0 ≤ (Δ - (t + r)) * (Δ + r) + t * r :=
       add_nonneg (mul_nonneg (sub_nonneg.mpr hΔ_ge) (add_nonneg hΔ_nn hr_nn))
@@ -732,7 +710,8 @@ theorem toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le_exp [Decidabl
     linarith [(le_div_iff₀ hden_pos).mpr hmul]
   have hmain := toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le db Q M₁ M₂ hM₂_base
   have hexp_eq : (Q + Fintype.card Chunk : ℝ) * Real.exp (-t) = Real.exp (-κ) := by
-    simp only [t, neg_add, Real.exp_add, Real.exp_neg, Real.exp_log hsum_pos]; field_simp
+    simp only [t, neg_add, Real.exp_add, Real.exp_neg, Real.exp_log hsum_pos]
+    field_simp
   calc
     ((ProbComp.eval (do
       let xs ← OracleComp.replicate Q (ProbComp.uniform (Chunk × Offset))

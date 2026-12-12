@@ -16,7 +16,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Chordal
 
-open SimpleGraph
+open SimpleGraph Cslib.ForMathlib.SimpleGraph
 
 /-- The walk `0, 1, 2, 3, 0` around the square. -/
 def square : (cycleGraph 4).Walk 0 0 :=
@@ -36,11 +36,11 @@ theorem square_isChordless : square.IsChordless := by
   decide
 
 /-- The four-cycle is not chordal. -/
-example : ¬(cycleGraph 4).IsChordal := fun h =>
+example : ¬IsChordal (cycleGraph 4) := fun h =>
   h square square_isCycle (by decide) square_isChordless
 
 /-- A triangle is chordal: every simple cycle has length at most three. -/
-theorem triangle_isChordal : (⊤ : SimpleGraph (Fin 3)).IsChordal := by
+theorem triangle_isChordal : IsChordal (⊤ : SimpleGraph (Fin 3)) := by
   intro v p hp hlen
   have hcard := hp.nodup_dropLast_support.length_le_card
   simp only [List.length_dropLast, Walk.length_support, Nat.add_sub_cancel,
@@ -48,11 +48,11 @@ theorem triangle_isChordal : (⊤ : SimpleGraph (Fin 3)).IsChordal := by
   omega
 
 /-- Restricting the triangle to two vertices preserves chordality. -/
-example : ((⊤ : SimpleGraph (Fin 3)).induce {v | v ≠ 2}).IsChordal :=
+example : IsChordal ((⊤ : SimpleGraph (Fin 3)).induce {v | v ≠ 2}) :=
   triangle_isChordal.induce _
 
 /-- Renaming the triangle's vertices preserves chordality. -/
-example (e : (⊤ : SimpleGraph (Fin 3)) ≃g cycleGraph 3) : (cycleGraph 3).IsChordal :=
-  e.isChordal_iff.mp triangle_isChordal
+example (e : (⊤ : SimpleGraph (Fin 3)) ≃g cycleGraph 3) : IsChordal (cycleGraph 3) :=
+  (Cslib.ForMathlib.SimpleGraph.Iso.isChordal_iff e).mp triangle_isChordal
 
 end CslibFrontierTests.Chordal

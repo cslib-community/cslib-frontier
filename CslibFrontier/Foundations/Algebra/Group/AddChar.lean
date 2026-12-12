@@ -19,12 +19,13 @@ an additive character applied to a finite sum into the corresponding finite prod
 
 ## Main results
 
-* `AddChar.map_sum_eq_prod`: for any `ψ : AddChar A M`, `ψ (∑ i ∈ s, f i) = ∏ i ∈ s, ψ (f i)`.
+* `Cslib.ForMathlib.AddChar.map_sum_eq_prod`: for any `ψ : AddChar A M`,
+  `ψ (∑ i ∈ s, f i) = ∏ i ∈ s, ψ (f i)`.
 -/
 
 public section
 
-namespace AddChar
+namespace Cslib.ForMathlib.AddChar
 
 /-- An additive character maps a finite sum to the corresponding finite product. -/
 theorem map_sum_eq_prod {ι A M : Type*} [AddCommMonoid A] [CommMonoid M]
@@ -33,4 +34,4 @@ theorem map_sum_eq_prod {ι A M : Type*} [AddCommMonoid A] [CommMonoid M]
   simpa only [← ofAdd_sum, AddChar.toMonoidHom_apply, toAdd_ofAdd] using
     map_prod ψ.toMonoidHom (fun i => Multiplicative.ofAdd (f i)) s
 
-end AddChar
+end Cslib.ForMathlib.AddChar

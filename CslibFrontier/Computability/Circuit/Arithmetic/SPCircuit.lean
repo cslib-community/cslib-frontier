@@ -54,6 +54,9 @@ Lemma 15, §5, p. 12], which depends on the size convention.
 * `Cslib.Circuits.Arithmetic.SPCircuit.IsSimple`: product gates read pairwise distinct wires.
 * `Cslib.Circuits.Arithmetic.SPFormula.IsSimple`: product gates of a formula have pairwise
   distinct arguments.
+* `Cslib.Circuits.Arithmetic.SPCircuit.wireCount`,
+  `Cslib.Circuits.Arithmetic.SPCircuit.wireSize`: total input-wire count across all gates and
+  total wire-and-node size `C.size + C.wireCount + N`.
 * `Cslib.Circuits.Arithmetic.SPCircuit.productDepth`,
   `Cslib.Circuits.Arithmetic.SPCircuit.polynomial`: product-depth and the computed polynomial.
 * `Cslib.Circuits.Arithmetic.SPCircuit.toSPFormula`: the unfolded formula.
@@ -114,6 +117,26 @@ variable {K : Type u} {N : ℕ}
 graph without multiple edges. Sum gates may read a wire several times. -/
 def IsSimple (C : SPCircuit K N) : Prop :=
   ∀ k m, (C.program.lines k).op = .mul m → Function.Injective (C.program.lines k).wires
+
+/-- The total number of input wires read by all gates of an unbounded fan-in circuit (edge count
+with multiplicity in the circuit DAG). -/
+def wireCount (C : SPCircuit K N) : ℕ :=
+  ∑ k : Fin C.size, (C.program.lines k).op.arity
+
+/-- Total wire-and-node size of an unbounded-fan-in arithmetic circuit: the number of gates plus
+the total gate fan-in (`wireCount`) plus the number of input variables. -/
+def wireSize (C : SPCircuit K N) : ℕ :=
+  C.size + C.wireCount + N
+
+/-- Every single-output `SPCircuit` has positive `wireSize`. -/
+theorem wireSize_pos (C : SPCircuit K N) : 0 < C.wireSize := by
+  rcases C.outputs 0 with i | k
+  · have := i.pos
+    unfold wireSize
+    omega
+  · have := k.pos
+    unfold wireSize
+    omega
 
 /-- The product-depth: the largest number of product gates on a path from the output to an
 input. -/

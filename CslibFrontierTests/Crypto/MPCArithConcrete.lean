@@ -194,7 +194,24 @@ example :
           (![(0, 0), (0, 0), (0, 0), (0, 0)] : Fin 4 → ZMod 7 × ZMod 7)).bind
           fun r => ProbComp.eval (D κ r))
       (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
-  Beaver.beaverMul_indistinguishableWithin (p := fun _ => 7) {0, 1, 2} (by decide)
+  Beaver.beaverMul_indistinguishableWithin (p := fun _ => 7) {0, 1, 2}
+    (fun _ => (![(0, 0), (0, 0), (0, 0), (0, 0)] : Fin 4 → ZMod 7 × ZMod 7))
+    (fun _ (_ : Unit) _ => True)
+
+example :
+    Game.IndistinguishableWithin
+      (fun (D : ∀ _ : ℕ, ((i : (Finset.univ : Finset (Fin 4))) →
+          PartyView (fun _ => ZMod 7 × ZMod 7) (fun _ => Unit)
+            (Beaver.beaverMulSchedule 7 4) i) × (Fin 4 → ZMod 7) → ProbComp Bool) κ =>
+        ProbComp.eval (idealJoint (sharedMulFunctionality 4) Finset.univ
+          (Beaver.beaverMulSim 7 4 Finset.univ)
+          (![(0, 0), (0, 0), (0, 0), (0, 0)] : Fin 4 → ZMod 7 × ZMod 7) >>= D κ))
+      (fun D κ =>
+        ((Beaver.beaverMulProtocol 7 4).realJoint (Beaver.beaverTripleWorld 7 4) Finset.univ
+          (![(0, 0), (0, 0), (0, 0), (0, 0)] : Fin 4 → ZMod 7 × ZMod 7)).bind
+          fun r => ProbComp.eval (D κ r))
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  Beaver.beaverMul_indistinguishableWithin (p := fun _ => 7) Finset.univ
     (fun _ => (![(0, 0), (0, 0), (0, 0), (0, 0)] : Fin 4 → ZMod 7 × ZMod 7))
     (fun _ (_ : Unit) _ => True)
 

@@ -23,8 +23,8 @@ public import Mathlib.Data.Finset.Sort
 * `Finset.forall_iff_orderEmbOfFin_and_compl`: split a predicate over the two enumerations.
 * `Finset.eq_glue_iff`, `Finset.glue_inj`: reconstruction and uniqueness.
 * `Finset.eq_glue_of_reconstruct`: reconstruct values through maps on the two parts.
-* `Finset.card_filter_lt_orderEmbOfFin`: elements strictly below the `i`-th element of a linearly
-  ordered finset number `i.val`.
+* `Cslib.ForMathlib.Finset.card_filter_lt_orderEmbOfFin`: elements strictly below the `i`-th
+  element of a linearly ordered finset number `i.val`.
 
 ## References
 
@@ -169,6 +169,10 @@ theorem eq_glue_of_reconstruct {β γ : Type*} {fromSubset : β → α} {fromCom
   exact (eq_glue_iff Q hQ).mpr
     ⟨fun k => (hsubset _ (hin k)).symm, fun k => (hcompl _ (hout k)).symm⟩
 
+end Finset
+
+namespace Cslib.ForMathlib.Finset
+
 /-- The elements of a finite linearly ordered set strictly below its `i`-th element in increasing
 order number exactly `i.val`. -/
 theorem card_filter_lt_orderEmbOfFin {α : Type*} [LinearOrder α] (s : Finset α)
@@ -186,4 +190,4 @@ theorem card_filter_lt_orderEmbOfFin {α : Type*} [LinearOrder α] (s : Finset �
       exact ⟨j.val,
         mem_range.mpr ((s.orderEmbOfFin h).lt_iff_lt.mp (hj ▸ (mem_filter.mp ha).2)), hj⟩
 
-end Finset
+end Cslib.ForMathlib.Finset

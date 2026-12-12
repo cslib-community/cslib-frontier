@@ -28,13 +28,13 @@ Mathlib's `MvPolynomial.schwartz_zippel_totalDegree` bounds the proportion of th
 type `σ`, by renaming along `Fintype.equivFin σ`. For `n` variables over a finite domain with `q`
 elements it reads `#zeros * q ≤ d * q ^ n` (`MvPolynomial.card_filter_eval_eq_zero_mul_card_le`).
 A nonzero polynomial of total degree below `|S|` does not vanish on all of `S ^ σ`
-(`MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card`), a consequence of Mathlib's
-`MvPolynomial.eq_zero_of_eval_zero_at_prod_finset`.
+(`Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card`), a consequence of
+Mathlib's `MvPolynomial.eq_zero_of_eval_zero_at_prod_finset`.
 
 This module also bounds determinants of matrices of multivariate polynomials: a determinant with
 entries of total degree at most `d` has total degree at most the matrix size times `d`
-(`MvPolynomial.totalDegree_det_le`), and perturbing each entry only below degree `d` preserves
-all coefficients at or above that maximal determinant degree
+(`Cslib.ForMathlib.MvPolynomial.totalDegree_det_le`), and perturbing each entry only below degree
+`d` preserves all coefficients at or above that maximal determinant degree
 (`MvPolynomial.coeff_det_eq_of_totalDegree_sub_lt`), adapted from
 [lean-canny](https://github.com/edemaine/lean-canny/blob/970f28a5ecefc1327402ade16c068aa4b1b2c183/LeanCanny/CountingHierarchy/DeterminantTopDegree.lean).
 
@@ -45,10 +45,11 @@ all coefficients at or above that maximal determinant degree
 * `MvPolynomial.card_filter_eval_eq_zero_piFinset_mul_card_le`,
   `MvPolynomial.card_filter_eval_eq_zero_mul_card_le`: its division-free counting form over an
   arbitrary finite grid `S ^ n` and over a finite domain.
-* `MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card`: a nonzero polynomial of total degree
-  below `|S|` has a nonzero value at a point of `S ^ σ`.
-* `MvPolynomial.totalDegree_det_le`, `MvPolynomial.coeff_det_eq_of_totalDegree_sub_lt`: total-degree
-  bound and top-degree coefficient stability for determinants of polynomial matrices.
+* `Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card`: a nonzero polynomial
+  of total degree below `|S|` has a nonzero value at a point of `S ^ σ`.
+* `Cslib.ForMathlib.MvPolynomial.totalDegree_det_le`,
+  `MvPolynomial.coeff_det_eq_of_totalDegree_sub_lt`: total-degree bound and top-degree coefficient
+  stability for determinants of polynomial matrices.
 -/
 
 public section
@@ -111,6 +112,12 @@ theorem card_filter_eval_eq_mul_card_le {R : Type*} [CommRing R] [IsDomain R] [F
   simpa only [map_sub, sub_eq_zero] using
     card_filter_eval_eq_zero_mul_card_le (sub_ne_zero.mpr hne) hdeg
 
+end MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial Finset Fintype
+
 /-- A nonzero polynomial over an integral domain whose total degree is below `|S|` has a nonzero
 value at some point of `S ^ σ`. -/
 theorem exists_eval_ne_zero_of_totalDegree_lt_card {R σ : Type*} [CommRing R] [IsDomain R]
@@ -120,10 +127,6 @@ theorem exists_eval_ne_zero_of_totalDegree_lt_card {R σ : Type*} [CommRing R] [
   exact hp (eq_zero_of_eval_zero_at_prod_finset p (fun _ => S)
     (fun i => (degreeOf_le_totalDegree p i).trans_lt hS) h)
 
-section Determinant
-
-open scoped BigOperators
-
 /-- A determinant of polynomials of total degree at most `d` has total degree at most
 `|ι| * d`. -/
 theorem totalDegree_det_le {R σ ι : Type*} [CommRing R] [Fintype ι] [DecidableEq ι]
@@ -131,6 +134,16 @@ theorem totalDegree_det_le {R σ ι : Type*} [CommRing R] [Fintype ι] [Decidabl
     A.det.totalDegree ≤ card ι * d := by
   rw [Matrix.det_apply]
   total_degree
+
+end Cslib.ForMathlib.MvPolynomial
+
+namespace MvPolynomial
+
+open Finset Fintype
+
+section Determinant
+
+open scoped BigOperators
 
 variable {A σ κ : Type*} [CommRing A]
 

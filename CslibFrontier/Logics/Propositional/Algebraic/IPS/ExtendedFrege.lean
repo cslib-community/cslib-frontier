@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.ExtendedFrege
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS.PolynomialCalculus
-import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Tactic.TotalDegree
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Ring
@@ -1232,9 +1231,6 @@ private def AxiomCompiled [DecidableEq V] (φ : CNF V) (F : List (MvPolynomial V
 /-- Shared compiler for binary schemas whose falsity polynomial is `b * (a * (1 - a))`
 (or `(1 - b) * (a * (1 - a))` when `negateVal = true`), covering `k`, `andElimL`, `andElimR`,
 `orIntroL`, and `orIntroR`. -/
-private theorem prop_size_pos (A : Proposition V) : 1 ≤ A.size := by
-  cases A <;> simp [Proposition.size]
-
 private theorem compileAxiom_binMul [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
     (hboolF : ∀ u ∈ φ.vars, (boolAxiom u : MvPolynomial V R) ∈ F)
     (boundDeg : Bool) (st : DAGState V R F.length) (ρ : V → MvPolynomial V R)
@@ -1247,7 +1243,7 @@ private theorem compileAxiom_binMul [DecidableEq V] {φ : CNF V} {F : List (MvPo
       (if negateVal then 1 - aeval ρ (B.truthPoly R) else aeval ρ (B.truthPoly R)) *
         (aeval ρ (A.truthPoly R) * (1 - aeval ρ (A.truthPoly R)))) :
     AxiomCompiled φ F boundDeg st ρ env ψ := by
-  have hApos := prop_size_pos A
+  have hApos := Frege.Formula.one_le_size A
   obtain ⟨st₁, e₁, env₁, rA, hn₁, he₁, hp₁, hd₁, hu₁, _, hlA, hsA, hbdA⟩ :=
     compileProp hboolF boundDeg st ρ env henv hunbound A
   obtain ⟨st₂, e₂, env₂, rB, hn₂, he₂, hp₂, hd₂, hu₂, hvB, _, _, hbdB⟩ :=
@@ -1519,7 +1515,7 @@ private theorem compileEF_hyp [DecidableEq V] {φ : CNF V} {F : List (MvPolynomi
       (fun k' => by
         simpa only [Fin.cases_succ, ext.eval_lift, List.get_eq_getElem, Fin.val_succ,
           List.getElem_cons_succ] using hinv k') k⟩
-  · have hpos := prop_size_pos c.toFormula
+  · have hpos := Frege.Formula.one_le_size c.toFormula
     simp only [Frege.proofSize_cons]
     omega
   · intro u hu
@@ -1582,7 +1578,7 @@ private theorem compileEF_mp [DecidableEq V] {φ : CNF V} {F : List (MvPolynomia
       (fun k' => by
         simpa only [Fin.cases_succ, ext.eval_lift, List.get_eq_getElem, Fin.val_succ,
           List.getElem_cons_succ] using hinv k') k⟩
-  · have hpos := prop_size_pos χ
+  · have hpos := Frege.Formula.one_le_size χ
     simp only [Frege.proofSize_cons]
     omega
   · intro u hu
@@ -1729,7 +1725,7 @@ private theorem compileFrege_hyp [DecidableEq V] {φ : CNF V} {F : List (MvPolyn
     rw [Proposition.aeval_falsityPoly_congr hcongr, aeval_X_left_apply]
   refine ⟨st', e₀.trans ext, liftEnv ext env, Fin.cases wc (fun k => ext.lift (out k)),
     ?_, envOK_lift ext henv, fun k => ?_⟩
-  · have hpos := prop_size_pos c.toFormula
+  · have hpos := Frege.Formula.one_le_size c.toFormula
     simp only [Frege.proofSize_cons]
     omega
   · refine Fin.cases ⟨hlin_c, hsub_c.trans hρc.symm, hdeg_c.trans (by omega)⟩ (fun k' => ?_) k
@@ -1802,7 +1798,7 @@ private theorem compileFrege_mp [DecidableEq V] {φ : CNF V} {F : List (MvPolyno
     total_degree [hev, Frege.proofSize_cons, hbdχ rfl]
   refine ⟨st₄, e₀.trans ext, liftEnv eTail env₁, Fin.cases w₄ (fun k => ext.lift (out k)),
     ?_, envOK_lift eTail henv₁, fun k => ?_⟩
-  · have hpos := prop_size_pos χ
+  · have hpos := Frege.Formula.one_le_size χ
     simp only [Frege.proofSize_cons]
     omega
   · refine Fin.cases ⟨hlin_new, hsub_new, hdeg_new⟩ (fun k' => ?_) k

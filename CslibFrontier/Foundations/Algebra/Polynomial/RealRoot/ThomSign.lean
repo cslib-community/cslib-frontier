@@ -31,13 +31,19 @@ Adapted from `LeanCanny.Algebra.ThomEncoding` at
 
 public section
 
-namespace Polynomial
+namespace Cslib.ForMathlib.Polynomial
 
-open Set
+open _root_.Polynomial
 
 /-- The sign of the `k`-th derivative at `x`, with order zero giving the sign of `p(x)`. -/
 @[expose] noncomputable def derivativeSign (p : Polynomial ℝ) (x : ℝ) (k : ℕ) : SignType :=
   SignType.sign ((derivative^[k] p).eval x)
+
+end Cslib.ForMathlib.Polynomial
+
+namespace Polynomial
+
+open Set Cslib.ForMathlib.Polynomial
 
 private theorem sign_eval_eq_on_Icc (p : Polynomial ℝ) {a b : ℝ}
     (hs : SignType.sign (p.eval a) = SignType.sign (p.eval b))
@@ -61,14 +67,14 @@ private theorem sign_eval_eq_on_Icc (p : Polynomial ℝ) {a b : ℝ}
     simpa only [Function.comp_apply, ← hs, Icc_self, mem_singleton_iff] using hz'
 
 private theorem derivativeSign_eq_on_Icc : (D : ℕ) → (p : Polynomial ℝ) → (a b : ℝ) →
-    p.natDegree ≤ D → (∀ k ≤ D, p.derivativeSign a k = p.derivativeSign b k) →
-    ∀ z ∈ Icc a b, ∀ k ≤ D, p.derivativeSign z k = p.derivativeSign a k
+    p.natDegree ≤ D → (∀ k ≤ D, derivativeSign p a k = derivativeSign p b k) →
+    ∀ z ∈ Icc a b, ∀ k ≤ D, derivativeSign p z k = derivativeSign p a k
   | 0, p, a, _, hD, _, z, _, k, hk => by
     rw [Nat.eq_zero_of_le_zero hk, eq_C_of_natDegree_eq_zero (Nat.eq_zero_of_le_zero hD)]
     simp only [derivativeSign, Function.iterate_zero_apply, eval_C]
   | D + 1, p, a, b, hD, hs, z, hz, k, hk => by
     have hds (j : ℕ) (hj : j ≤ D) :
-        p.derivative.derivativeSign a j = p.derivative.derivativeSign b j := by
+        derivativeSign p.derivative a j = derivativeSign p.derivative b j := by
       simpa only [derivativeSign, Function.iterate_succ_apply] using hs (j + 1) (by omega)
     have hi := derivativeSign_eq_on_Icc D p.derivative a b
       ((natDegree_derivative_le p).trans (by omega)) hds
@@ -81,7 +87,7 @@ private theorem derivativeSign_eq_on_Icc : (D : ℕ) → (p : Polynomial ℝ) �
 
 private theorem eq_of_derivativeSign_eq_of_le {p : Polynomial ℝ} (hp : p ≠ 0)
     {D : ℕ} (hD : p.natDegree ≤ D) {a b : ℝ} (hab : a ≤ b) (ha : p.IsRoot a)
-    (hs : ∀ k ≤ D, p.derivativeSign a k = p.derivativeSign b k) : a = b := by
+    (hs : ∀ k ≤ D, derivativeSign p a k = derivativeSign p b k) : a = b := by
   by_contra hne
   apply hp
   apply eq_zero_of_infinite_isRoot
@@ -94,9 +100,9 @@ private theorem eq_of_derivativeSign_eq_of_le {p : Polynomial ℝ} (hp : p ≠ 0
 any upper bound on the degree determine the root uniquely. -/
 theorem injOn_derivativeSign_roots (p : Polynomial ℝ) (hp : p ≠ 0) {D : ℕ}
     (hD : p.natDegree ≤ D) :
-    InjOn (fun x (k : Fin D) => p.derivativeSign x (k.val + 1)) {x | p.IsRoot x} := by
+    InjOn (fun x (k : Fin D) => derivativeSign p x (k.val + 1)) {x | p.IsRoot x} := by
   intro a ha b hb h
-  have hs (k : ℕ) (hk : k ≤ D) : p.derivativeSign a k = p.derivativeSign b k :=
+  have hs (k : ℕ) (hk : k ≤ D) : derivativeSign p a k = derivativeSign p b k :=
     match k with
     | 0 => by simp only [derivativeSign, Function.iterate_zero_apply,
         (show p.IsRoot a from ha).eq_zero, (show p.IsRoot b from hb).eq_zero]
@@ -112,7 +118,7 @@ theorem exists_short_derivativeSign_selector (p : Polynomial ℝ) (hp : p ≠ 0)
     (hD : p.natDegree ≤ D) (hDN : D ≤ 2 ^ N) {S : Finset ℝ} (hS : S.Nonempty)
     (hroots : ∀ x ∈ S, p.IsRoot x) :
     ∃ L : List (Fin D × SignType), L.length ≤ N ∧
-      ∃ x ∈ S, ∀ y ∈ S, (∀ c ∈ L, p.derivativeSign y (c.1.val + 1) = c.2) ↔ y = x := by
+      ∃ x ∈ S, ∀ y ∈ S, (∀ c ∈ L, derivativeSign p y (c.1.val + 1) = c.2) ↔ y = x := by
   classical
   exact Finset.exists_short_coordinate_selector hS
     ((p.injOn_derivativeSign_roots hp hD).mono fun x hx => hroots x hx)
