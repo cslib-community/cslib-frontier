@@ -255,6 +255,28 @@ private def liftTrailingBlock {n : ℕ} (M : Matrix (Fin (n - 2)) (Fin (n - 2)) 
       if hb : 2 ≤ b.val then M ⟨a.val - 2, by omega⟩ ⟨b.val - 2, by omega⟩ else 0
     else if a = b then 1 else 0
 
+private lemma liftTrailingBlock_apply_add_two {n : ℕ}
+    (M : Matrix (Fin (n - 2)) (Fin (n - 2)) K) (l : Fin (n - 2)) {a : Fin n} (ha : 2 ≤ a.val) :
+    liftTrailingBlock (n := n) M ⟨l.val + 2, by omega⟩ a = M l ⟨a.val - 2, by omega⟩ := by
+  have hl2 : 2 ≤ l.val + 2 := by omega
+  simp only [liftTrailingBlock, Matrix.of_apply, hl2, ha, ↓reduceDIte, Nat.add_sub_cancel]
+
+private lemma liftTrailingBlock_apply_low_col {n : ℕ}
+    (M : Matrix (Fin (n - 2)) (Fin (n - 2)) K) {x : Fin n} (k : Fin n) (hx : ¬ 2 ≤ x.val) :
+    liftTrailingBlock (n := n) M k x = if k = x then 1 else 0 := by
+  simp only [liftTrailingBlock, Matrix.of_apply]
+  by_cases hk : 2 ≤ k.val
+  · have hne : k ≠ x := fun h => hx (h ▸ hk)
+    simp [hk, hx, hne]
+  · simp [hk]
+
+private lemma liftTrailingBlock_apply_hi_col_low_row {n : ℕ}
+    (M : Matrix (Fin (n - 2)) (Fin (n - 2)) K) {x k : Fin n}
+    (hx : 2 ≤ x.val) (hk : ¬ 2 ≤ k.val) :
+    liftTrailingBlock (n := n) M k x = 0 := by
+  have hne : k ≠ x := fun h => hk (h ▸ hx)
+  simp [liftTrailingBlock, hk, hne]
+
 private lemma liftTrailingBlock_mul {n : ℕ} (hn : 2 ≤ n)
     (A B : Matrix (Fin (n - 2)) (Fin (n - 2)) K) :
     liftTrailingBlock (n := n) A * liftTrailingBlock (n := n) B =
@@ -494,6 +516,186 @@ private lemma exists_hyperbolic_split {n : ℕ} (hn2 : 2 ≤ n) {Ω₁ : Matrix 
         subst hb1
         simp [hb, hb0, hΩ₁.diag_zero idx1]
 
+/-- Lifted congruence by `liftTrailingBlock Q'` preserves a decoupled leading hyperbolic plane
+`{0, 1}` while transforming the trailing `(n - 2) × (n - 2)` block by `Q'`. -/
+private lemma liftTrailingBlock_congr_hyperbolic_split {n : ℕ} (hn2 : 2 ≤ n)
+    {Ω₂ : Matrix (Fin n) (Fin n) K} (hΩ₂_alt : IsAlternatingMat Ω₂)
+    (hΩ₂_0_right : ∀ b : Fin n, Ω₂ ⟨0, by omega⟩ b = if b = ⟨1, by omega⟩ then 1 else 0)
+    (hΩ₂_1_right : ∀ b : Fin n, Ω₂ ⟨1, by omega⟩ b = if b = ⟨0, by omega⟩ then -1 else 0)
+    (Q' M : Matrix (Fin (n - 2)) (Fin (n - 2)) K)
+    (hQ' : Q'.transpose *
+      (Matrix.of fun a b : Fin (n - 2) => Ω₂ ⟨a.val + 2, by omega⟩ ⟨b.val + 2, by omega⟩) * Q' = M)
+    (a b : Fin n) :
+    ((liftTrailingBlock (n := n) Q').transpose * Ω₂ * liftTrailingBlock (n := n) Q') a b =
+      if ha : 2 ≤ a.val then
+        if hb : 2 ≤ b.val then M ⟨a.val - 2, by omega⟩ ⟨b.val - 2, by omega⟩ else 0
+      else if a = ⟨0, by omega⟩ ∧ b = ⟨1, by omega⟩ then 1
+      else if a = ⟨1, by omega⟩ ∧ b = ⟨0, by omega⟩ then -1
+      else 0 := by
+  let idx0 : Fin n := ⟨0, by omega⟩
+  let idx1 : Fin n := ⟨1, by omega⟩
+  have h01 : idx0 ≠ idx1 := Fin.ne_of_val_ne Nat.zero_ne_one
+  have h0_right : ∀ b : Fin n, Ω₂ idx0 b = if b = idx1 then 1 else 0 := hΩ₂_0_right
+  have h1_right : ∀ b : Fin n, Ω₂ idx1 b = if b = idx0 then -1 else 0 := hΩ₂_1_right
+  have hlow : ∀ x y : Fin n, ¬ 2 ≤ x.val →
+      ((liftTrailingBlock (n := n) Q').transpose * Ω₂ * liftTrailingBlock (n := n) Q') x y =
+        if x = idx0 ∧ y = idx1 then 1 else if x = idx1 ∧ y = idx0 then -1 else 0 := by
+    intro x y hx
+    simp only [Matrix.mul_apply, Matrix.transpose_apply]
+    have hrow : ∀ k : Fin n,
+        (∑ l : Fin n, liftTrailingBlock (n := n) Q' l x * Ω₂ l k) = Ω₂ x k := by
+      intro k
+      simp_rw [liftTrailingBlock_apply_low_col Q' _ hx]
+      rw [Finset.sum_eq_single x]
+      · simp
+      · intro l _ hl
+        simp [hl]
+      · intro h
+        exact absurd (Finset.mem_univ _) h
+    simp_rw [hrow]
+    by_cases hx0 : x = idx0
+    · subst hx0
+      simp only [h01, false_and, true_and, ↓reduceIte]
+      simp_rw [h0_right]
+      rw [Finset.sum_eq_single idx1]
+      · simp only [↓reduceIte, one_mul]
+        by_cases hy : 2 ≤ y.val
+        · simp only [idx1, ne_fin_one_of_two_le hy, ↓reduceIte]
+          exact liftTrailingBlock_apply_hi_col_low_row Q' hy (Nat.not_le.mpr Nat.one_lt_two)
+        · rw [liftTrailingBlock_apply_low_col Q' idx1 hy]
+          simp [eq_comm]
+      · intro k _ hk
+        simp [hk]
+      · intro h
+        exact absurd (Finset.mem_univ _) h
+    · have hx1 : x = idx1 := Fin.ext (by
+        have : x.val ≠ 0 := fun h => hx0 (Fin.ext h)
+        dsimp only [idx1]
+        omega)
+      subst hx1
+      simp only [h01.symm, false_and, true_and, ↓reduceIte]
+      simp_rw [h1_right]
+      rw [Finset.sum_eq_single idx0]
+      · simp only [↓reduceIte, neg_one_mul]
+        by_cases hy : 2 ≤ y.val
+        · simp only [idx0, ne_fin_zero_of_two_le hy, ↓reduceIte]
+          rw [liftTrailingBlock_apply_hi_col_low_row Q' hy (Nat.not_le.mpr Nat.zero_lt_two),
+            neg_zero]
+        · rw [liftTrailingBlock_apply_low_col Q' idx0 hy]
+          by_cases h : y = idx0
+          · simp [h]
+          · simp [h, Ne.symm h]
+      · intro k _ hk
+        simp [hk]
+      · intro h
+        exact absurd (Finset.mem_univ _) h
+  by_cases ha : 2 ≤ a.val
+  · by_cases hb : 2 ≤ b.val
+    · simp only [ha, hb, ↓reduceDIte]
+      rw [← hQ']
+      simp only [Matrix.mul_apply, Matrix.transpose_apply]
+      rw [fin_sum_shift_two hn2]
+      · refine Finset.sum_congr rfl fun k _ => ?_
+        have hmid : (∑ l : Fin n,
+              liftTrailingBlock (n := n) Q' l a * Ω₂ l ⟨k.val + 2, by omega⟩) =
+            ∑ l : Fin (n - 2), Q' l ⟨a.val - 2, by omega⟩ *
+              Ω₂ ⟨l.val + 2, by omega⟩ ⟨k.val + 2, by omega⟩ := by
+          rw [fin_sum_shift_two hn2]
+          · refine Finset.sum_congr rfl fun l _ => ?_
+            rw [liftTrailingBlock_apply_add_two Q' l ha]
+          · rw [liftTrailingBlock_apply_hi_col_low_row Q' ha (Nat.not_le.mpr Nat.zero_lt_two),
+              zero_mul]
+          · rw [liftTrailingBlock_apply_hi_col_low_row Q' ha (Nat.not_le.mpr Nat.one_lt_two),
+              zero_mul]
+        rw [hmid, liftTrailingBlock_apply_add_two Q' k hb]
+        rfl
+      · rw [liftTrailingBlock_apply_hi_col_low_row Q' hb (Nat.not_le.mpr Nat.zero_lt_two), mul_zero]
+      · rw [liftTrailingBlock_apply_hi_col_low_row Q' hb (Nat.not_le.mpr Nat.one_lt_two), mul_zero]
+    · simp only [ha, hb, ↓reduceDIte]
+      rw [(hΩ₂_alt.congr (liftTrailingBlock (n := n) Q')).skew b a, hlow b a hb]
+      simp [idx0, idx1, ne_fin_zero_of_two_le ha, ne_fin_one_of_two_le ha]
+  · simp only [ha, ↓reduceDIte]
+    exact hlow a b ha
+
+/-- Reordering a hyperbolic-plane direct sum `J₂ ⊕ darbouxNormalMat (n - 2) r' K` via
+`darbouxReorderPerm` produces `darbouxNormalMat n (r' + 1) K`. -/
+private lemma darbouxReorderPerm_congr_block_sum {n r' : ℕ} (hr : 2 * (r' + 1) ≤ n)
+    {Ω₃ : Matrix (Fin n) (Fin n) K}
+    (hΩ₃ : ∀ a b : Fin n, Ω₃ a b =
+      if ha : 2 ≤ a.val then
+        if hb : 2 ≤ b.val then
+          darbouxNormalMat (n - 2) r' K ⟨a.val - 2, by omega⟩ ⟨b.val - 2, by omega⟩
+        else 0
+      else if a = ⟨0, by omega⟩ ∧ b = ⟨1, by omega⟩ then 1
+      else if a = ⟨1, by omega⟩ ∧ b = ⟨0, by omega⟩ then -1
+      else 0) :
+    (darbouxPermUnit K (darbouxReorderPerm n r' hr)).val.transpose * Ω₃ *
+        (darbouxPermUnit K (darbouxReorderPerm n r' hr)).val =
+      darbouxNormalMat n (r' + 1) K := by
+  let idx0 : Fin n := ⟨0, by omega⟩
+  let idx1 : Fin n := ⟨1, by omega⟩
+  have h01 : idx0 ≠ idx1 := Fin.ne_of_val_ne Nat.zero_ne_one
+  have hΩ₃' : ∀ a b : Fin n, Ω₃ a b =
+      if ha : 2 ≤ a.val then
+        if hb : 2 ≤ b.val then
+          darbouxNormalMat (n - 2) r' K ⟨a.val - 2, by omega⟩ ⟨b.val - 2, by omega⟩
+        else 0
+      else if a = idx0 ∧ b = idx1 then 1
+      else if a = idx1 ∧ b = idx0 then -1
+      else 0 := hΩ₃
+  set ρ := darbouxReorderPerm n r' hr
+  have hρ0 : ∀ x : Fin n, ρ x = idx0 ↔ x.val = 0 := darbouxReorderPerm_eq_zero_iff n r' hr
+  have hρ1 : ∀ x : Fin n, ρ x = idx1 ↔ x.val = r' + 1 := darbouxReorderPerm_eq_one_iff n r' hr
+  have hρ_not2 : ∀ x : Fin n, x.val = 0 ∨ x.val = r' + 1 → ¬ 2 ≤ (ρ x).val := by
+    rintro x (hx | hx)
+    · rw [(hρ0 x).mpr hx]
+      exact Nat.not_le.mpr Nat.zero_lt_two
+    · rw [(hρ1 x).mpr hx]
+      exact Nat.not_le.mpr Nat.one_lt_two
+  ext a b
+  rw [darbouxPermUnit_congr_apply, hΩ₃']
+  by_cases ha0 : a.val = 0
+  · have hpa : ρ a = idx0 := (hρ0 a).mpr ha0
+    rw [dite_eq_right_of_eq_false (eq_false (hρ_not2 a (Or.inl ha0)))]
+    simp only [hpa, h01, true_and, false_and, ↓reduceIte, hρ1,
+      darbouxNormalMat, darbouxSympForm, Matrix.of_apply]
+    split_ifs <;> first | rfl | omega
+  · by_cases har : a.val = r' + 1
+    · have hpa : ρ a = idx1 := (hρ1 a).mpr har
+      rw [dite_eq_right_of_eq_false (eq_false (hρ_not2 a (Or.inr har)))]
+      simp only [hpa, h01.symm, true_and, false_and, ↓reduceIte, hρ0,
+        darbouxNormalMat, darbouxSympForm, Matrix.of_apply]
+      split_ifs <;> first | rfl | omega
+    · have ha2 : 2 ≤ (ρ a).val ∧
+          (ρ a).val - 2 = if a.val < r' + 1 then a.val - 1 else a.val - 2 :=
+        darbouxReorderPerm_val_of_ne n r' hr ha0 har
+      rw [dite_eq_left_of_eq_true (eq_true ha2.left)]
+      by_cases hb_low : b.val = 0 ∨ b.val = r' + 1
+      · rw [dite_eq_right_of_eq_false (eq_false (hρ_not2 b hb_low))]
+        simp only [darbouxNormalMat, darbouxSympForm, Matrix.of_apply]
+        split_ifs <;> first | rfl | omega
+      · push Not at hb_low
+        have hb2 : 2 ≤ (ρ b).val ∧
+            (ρ b).val - 2 = if b.val < r' + 1 then b.val - 1 else b.val - 2 :=
+          darbouxReorderPerm_val_of_ne n r' hr hb_low.left hb_low.right
+        rw [dite_eq_left_of_eq_true (eq_true hb2.left)]
+        simp only [darbouxNormalMat, darbouxSympForm, Matrix.of_apply]
+        have ha_eq := ha2.right
+        have hb_eq := hb2.right
+        by_cases hlt_in : (ρ a).val - 2 < 2 * r' ∧ (ρ b).val - 2 < 2 * r'
+        · have hlt_out : a.val < 2 * (r' + 1) ∧ b.val < 2 * (r' + 1) := by
+            split_ifs at ha_eq hb_eq <;> omega
+          rw [dite_eq_left_of_eq_true (eq_true hlt_in), dite_eq_left_of_eq_true (eq_true hlt_out)]
+          have hiff1 : (ρ a).val - 2 + r' = (ρ b).val - 2 ↔ a.val + (r' + 1) = b.val := by
+            split_ifs at ha_eq hb_eq <;> omega
+          have hiff2 : (ρ b).val - 2 + r' = (ρ a).val - 2 ↔ b.val + (r' + 1) = a.val := by
+            split_ifs at ha_eq hb_eq <;> omega
+          simp [hiff1, hiff2]
+        · have hlt_out : ¬ (a.val < 2 * (r' + 1) ∧ b.val < 2 * (r' + 1)) := by
+            split_ifs at ha_eq hb_eq <;> omega
+          rw [dite_eq_right_of_eq_false (eq_false hlt_in),
+            dite_eq_right_of_eq_false (eq_false hlt_out)]
+
 /-- G. Darboux's alternating-matrix normal form (1882) over every field `K` (including `ZMod 2`):
 every alternating matrix is congruent to `darbouxNormalMat n r K` for some `2 * r ≤ n`. -/
 theorem darboux_alternating_normal_form {n : ℕ} {Ω : Matrix (Fin n) (Fin n) K}
@@ -515,14 +717,9 @@ theorem darboux_alternating_normal_form {n : ℕ} {Ω : Matrix (Fin n) (Fin n) K
       obtain ⟨hn2, P₁, hΩ₁_01⟩ := exists_pivot_one hΩ hij₀
       set Ω₁ : Matrix (Fin n) (Fin n) K := P₁.val.transpose * Ω * P₁.val
       have hΩ₁_alt : IsAlternatingMat Ω₁ := hΩ.congr P₁.val
-      let idx0 : Fin n := ⟨0, by omega⟩
-      let idx1 : Fin n := ⟨1, by omega⟩
-      have h01 : idx0 ≠ idx1 := Fin.ne_of_val_ne Nat.zero_ne_one
       -- Phase 2: decouple `{0, 1}` from `{2, ..., n - 1}` via a unipotent congruence.
       obtain ⟨E, hΩ₂_0_right, hΩ₂_1_right⟩ := exists_hyperbolic_split hn2 hΩ₁_alt hΩ₁_01
       set Ω₂ : Matrix (Fin n) (Fin n) K := E.val.transpose * Ω₁ * E.val
-      have hΩ₂_0_right : ∀ b : Fin n, Ω₂ idx0 b = if b = idx1 then 1 else 0 := hΩ₂_0_right
-      have hΩ₂_1_right : ∀ b : Fin n, Ω₂ idx1 b = if b = idx0 then -1 else 0 := hΩ₂_1_right
       have hΩ₂_alt : IsAlternatingMat Ω₂ := hΩ₁_alt.congr E.val
       -- Phase 3: apply the induction hypothesis to the trailing `(n - 2) × (n - 2)` block.
       let Ω' : Matrix (Fin (n - 2)) (Fin (n - 2)) K :=
@@ -537,191 +734,19 @@ theorem darboux_alternating_normal_form {n : ℕ} {Ω : Matrix (Fin n) (Fin n) K
           val_inv := by rw [liftTrailingBlock_mul hn2, Q'.val_inv, liftTrailingBlock_one]
           inv_val := by rw [liftTrailingBlock_mul hn2, Q'.inv_val, liftTrailingBlock_one] }
       let Ω₃ : Matrix (Fin n) (Fin n) K := Q.val.transpose * Ω₂ * Q.val
-      -- Verify the block structure of `Ω₃ = Qᵀ * Ω₂ * Q`.
-      have hΩ₃_apply : ∀ a b : Fin n, Ω₃ a b =
-          if ha : 2 ≤ a.val then
-            if hb : 2 ≤ b.val then
-              darbouxNormalMat (n - 2) r' K ⟨a.val - 2, by omega⟩ ⟨b.val - 2, by omega⟩
-            else 0
-          else if a = idx0 ∧ b = idx1 then 1
-          else if a = idx1 ∧ b = idx0 then -1
-          else 0 := by
-        intro a b
-        have hcol_low : ∀ x k : Fin n, ¬ 2 ≤ x.val →
-            Q.val k x = if k = x then 1 else 0 := by
-          intro x k hx
-          simp only [Q, liftTrailingBlock, Matrix.of_apply]
-          by_cases hk : 2 ≤ k.val
-          · have hne : k ≠ x := fun h => hx (h ▸ hk)
-            simp [hk, hx, hne]
-          · simp [hk]
-        have hcol_hi : ∀ x k : Fin n, 2 ≤ x.val → ¬ 2 ≤ k.val → Q.val k x = 0 := by
-          intro x k hx hk
-          have hne : k ≠ x := fun h => hk (h ▸ hx)
-          simp [Q, liftTrailingBlock, hk, hne]
-        by_cases ha : 2 ≤ a.val
-        · by_cases hb : 2 ≤ b.val
-          · simp only [ha, hb, ↓reduceDIte]
-            rw [← hQ']
-            simp only [Ω₃, Matrix.mul_apply, Matrix.transpose_apply]
-            rw [fin_sum_shift_two hn2]
-            · refine Finset.sum_congr rfl fun k _ => ?_
-              have hmid : (∑ l : Fin n, Q.val l a * Ω₂ l ⟨k.val + 2, by omega⟩) =
-                  ∑ l : Fin (n - 2), Q'.val l ⟨a.val - 2, by omega⟩ * Ω' l k := by
-                rw [fin_sum_shift_two hn2]
-                · refine Finset.sum_congr rfl fun l _ => ?_
-                  simp only [Q, liftTrailingBlock, Ω', Matrix.of_apply, ha, ↓reduceDIte]
-                  have hl2 : 2 ≤ l.val + 2 := by omega
-                  simp only [hl2, ↓reduceDIte]
-                  have hlsub : (⟨l.val + 2 - 2, by omega⟩ : Fin (n - 2)) = l :=
-                    Fin.ext (Nat.add_sub_cancel l.val 2)
-                  rw [hlsub]
-                · rw [hcol_hi a idx0 ha (Nat.not_le.mpr Nat.zero_lt_two), zero_mul]
-                · rw [hcol_hi a idx1 ha (Nat.not_le.mpr Nat.one_lt_two), zero_mul]
-              rw [hmid]
-              congr 1
-              simp only [Q, liftTrailingBlock, Matrix.of_apply, hb, ↓reduceDIte]
-              have hk2 : 2 ≤ k.val + 2 := by omega
-              simp only [hk2, ↓reduceDIte]
-              have hksub : (⟨k.val + 2 - 2, by omega⟩ : Fin (n - 2)) = k :=
-                Fin.ext (Nat.add_sub_cancel k.val 2)
-              rw [hksub]
-            · rw [hcol_hi b idx0 hb (Nat.not_le.mpr Nat.zero_lt_two), mul_zero]
-            · rw [hcol_hi b idx1 hb (Nat.not_le.mpr Nat.one_lt_two), mul_zero]
-          · simp only [ha, hb, ↓reduceDIte]
-            simp only [Ω₃, Matrix.mul_apply, Matrix.transpose_apply]
-            simp_rw [hcol_low b _ hb]
-            rw [Finset.sum_eq_single b]
-            · simp only [↓reduceIte, mul_one]
-              refine Finset.sum_eq_zero fun l _ => ?_
-              by_cases hl : 2 ≤ l.val
-              · have hΩ₂0 : Ω₂ l b = 0 := by
-                  rw [hΩ₂_alt.skew b l]
-                  by_cases hb0 : b = idx0
-                  · subst hb0
-                    rw [hΩ₂_0_right l]
-                    simp [idx1, ne_fin_one_of_two_le hl]
-                  · have hb1 : b = idx1 := Fin.ext (by
-                      have : b.val ≠ 0 := fun h => hb0 (Fin.ext h)
-                      dsimp only [idx1]
-                      omega)
-                    subst hb1
-                    rw [hΩ₂_1_right l]
-                    simp [idx0, ne_fin_zero_of_two_le hl]
-                rw [hΩ₂0, mul_zero]
-              · rw [hcol_hi a l ha hl, zero_mul]
-            · intro k _ hk
-              simp [hk]
-            · intro h
-              exact absurd (Finset.mem_univ _) h
-        · simp only [ha, ↓reduceDIte]
-          simp only [Ω₃, Matrix.mul_apply, Matrix.transpose_apply]
-          have hrow : ∀ k : Fin n, (∑ l : Fin n, Q.val l a * Ω₂ l k) = Ω₂ a k := by
-            intro k
-            simp_rw [hcol_low a _ ha]
-            rw [Finset.sum_eq_single a]
-            · simp
-            · intro l _ hl
-              simp [hl]
-            · intro h
-              exact absurd (Finset.mem_univ _) h
-          simp_rw [hrow]
-          by_cases ha0 : a = idx0
-          · subst ha0
-            simp only [h01, false_and, true_and, ↓reduceIte]
-            simp_rw [hΩ₂_0_right]
-            rw [Finset.sum_eq_single idx1]
-            · simp only [↓reduceIte, one_mul]
-              by_cases hb : 2 ≤ b.val
-              · simp only [idx1, ne_fin_one_of_two_le hb, ↓reduceIte]
-                exact hcol_hi b idx1 hb (Nat.not_le.mpr Nat.one_lt_two)
-              · rw [hcol_low b idx1 hb]
-                simp [eq_comm]
-            · intro k _ hk
-              simp [hk]
-            · intro h
-              exact absurd (Finset.mem_univ _) h
-          · have ha1 : a = idx1 := Fin.ext (by
-              have : a.val ≠ 0 := fun h => ha0 (Fin.ext h)
-              dsimp only [idx1]
-              omega)
-            subst ha1
-            simp only [h01.symm, false_and, true_and, ↓reduceIte]
-            simp_rw [hΩ₂_1_right]
-            rw [Finset.sum_eq_single idx0]
-            · simp only [↓reduceIte, neg_one_mul]
-              by_cases hb : 2 ≤ b.val
-              · simp only [idx0, ne_fin_zero_of_two_le hb, ↓reduceIte]
-                rw [hcol_hi b idx0 hb (Nat.not_le.mpr Nat.zero_lt_two), neg_zero]
-              · rw [hcol_low b idx0 hb]
-                by_cases h : b = idx0
-                · simp [h]
-                · simp [h, Ne.symm h]
-            · intro k _ hk
-              simp [hk]
-            · intro h
-              exact absurd (Finset.mem_univ _) h
+      have hΩ₃_apply := liftTrailingBlock_congr_hyperbolic_split hn2 hΩ₂_alt hΩ₂_0_right
+        hΩ₂_1_right Q'.val (darbouxNormalMat (n - 2) r' K) hQ'
       -- Phase 4: reorder coordinates via `darbouxReorderPerm` into contiguous Darboux blocks.
       have hr : 2 * (r' + 1) ≤ n := by omega
-      set ρ := darbouxReorderPerm n r' hr
-      let Ptot : Matrix.GeneralLinearGroup (Fin n) K := P₁ * E * Q * darbouxPermUnit K ρ
+      let Ptot : Matrix.GeneralLinearGroup (Fin n) K :=
+        P₁ * E * Q * darbouxPermUnit K (darbouxReorderPerm n r' hr)
       refine ⟨r' + 1, Ptot, hr, ?_⟩
       have htot : Ptot.val.transpose * Ω * Ptot.val =
-          (darbouxPermUnit K ρ).val.transpose * Ω₃ * (darbouxPermUnit K ρ).val := by
+          (darbouxPermUnit K (darbouxReorderPerm n r' hr)).val.transpose * Ω₃ *
+            (darbouxPermUnit K (darbouxReorderPerm n r' hr)).val := by
         simp only [Ptot, Ω₃, Ω₂, Ω₁, Units.val_mul, Matrix.transpose_mul, Matrix.mul_assoc]
       rw [htot]
-      ext a b
-      rw [darbouxPermUnit_congr_apply, hΩ₃_apply]
-      have hρ0 : ∀ x : Fin n, ρ x = idx0 ↔ x.val = 0 := darbouxReorderPerm_eq_zero_iff n r' hr
-      have hρ1 : ∀ x : Fin n, ρ x = idx1 ↔ x.val = r' + 1 := darbouxReorderPerm_eq_one_iff n r' hr
-      have hρ_not2 : ∀ x : Fin n, x.val = 0 ∨ x.val = r' + 1 → ¬ 2 ≤ (ρ x).val := by
-        rintro x (hx | hx)
-        · rw [(hρ0 x).mpr hx]
-          exact Nat.not_le.mpr Nat.zero_lt_two
-        · rw [(hρ1 x).mpr hx]
-          exact Nat.not_le.mpr Nat.one_lt_two
-      by_cases ha0 : a.val = 0
-      · have hpa : ρ a = idx0 := (hρ0 a).mpr ha0
-        rw [dite_eq_right_of_eq_false (eq_false (hρ_not2 a (Or.inl ha0)))]
-        simp only [hpa, h01, true_and, false_and, ↓reduceIte, hρ1,
-          darbouxNormalMat, darbouxSympForm, Matrix.of_apply]
-        split_ifs <;> first | rfl | omega
-      · by_cases har : a.val = r' + 1
-        · have hpa : ρ a = idx1 := (hρ1 a).mpr har
-          rw [dite_eq_right_of_eq_false (eq_false (hρ_not2 a (Or.inr har)))]
-          simp only [hpa, h01.symm, true_and, false_and, ↓reduceIte, hρ0,
-            darbouxNormalMat, darbouxSympForm, Matrix.of_apply]
-          split_ifs <;> first | rfl | omega
-        · have ha2 : 2 ≤ (ρ a).val ∧
-              (ρ a).val - 2 = if a.val < r' + 1 then a.val - 1 else a.val - 2 :=
-            darbouxReorderPerm_val_of_ne n r' hr ha0 har
-          rw [dite_eq_left_of_eq_true (eq_true ha2.left)]
-          by_cases hb_low : b.val = 0 ∨ b.val = r' + 1
-          · rw [dite_eq_right_of_eq_false (eq_false (hρ_not2 b hb_low))]
-            simp only [darbouxNormalMat, darbouxSympForm, Matrix.of_apply]
-            split_ifs <;> first | rfl | omega
-          · push Not at hb_low
-            have hb2 : 2 ≤ (ρ b).val ∧
-                (ρ b).val - 2 = if b.val < r' + 1 then b.val - 1 else b.val - 2 :=
-              darbouxReorderPerm_val_of_ne n r' hr hb_low.left hb_low.right
-            rw [dite_eq_left_of_eq_true (eq_true hb2.left)]
-            simp only [darbouxNormalMat, darbouxSympForm, Matrix.of_apply]
-            have ha_eq := ha2.right
-            have hb_eq := hb2.right
-            by_cases hlt_in : (ρ a).val - 2 < 2 * r' ∧ (ρ b).val - 2 < 2 * r'
-            · have hlt_out : a.val < 2 * (r' + 1) ∧ b.val < 2 * (r' + 1) := by
-                split_ifs at ha_eq hb_eq <;> omega
-              rw [dite_eq_left_of_eq_true (eq_true hlt_in),
-                dite_eq_left_of_eq_true (eq_true hlt_out)]
-              have hiff1 : (ρ a).val - 2 + r' = (ρ b).val - 2 ↔ a.val + (r' + 1) = b.val := by
-                split_ifs at ha_eq hb_eq <;> omega
-              have hiff2 : (ρ b).val - 2 + r' = (ρ a).val - 2 ↔ b.val + (r' + 1) = a.val := by
-                split_ifs at ha_eq hb_eq <;> omega
-              simp [hiff1, hiff2]
-            · have hlt_out : ¬ (a.val < 2 * (r' + 1) ∧ b.val < 2 * (r' + 1)) := by
-                split_ifs at ha_eq hb_eq <;> omega
-              rw [dite_eq_right_of_eq_false (eq_false hlt_in),
-                dite_eq_right_of_eq_false (eq_false hlt_out)]
+      exact darbouxReorderPerm_congr_block_sum hr hΩ₃_apply
 
 /-- An alternating matrix over a field is invertible if and only if its dimension is even (`n = 2m`)
 and it is congruent to the standard Darboux symplectic form `darbouxSympForm m K`. -/
