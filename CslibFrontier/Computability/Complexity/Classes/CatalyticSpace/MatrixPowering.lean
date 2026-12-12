@@ -91,6 +91,22 @@ theorem natMatrix_pow_le {n c : ℕ} (A : Matrix (Fin n) (Fin n) ℕ)
             pow_succ]
           ring
 
+/-- Power-of-two upper bound for powers of a `{0, 1, 2}`-valued `n × n` nonnegative integer matrix:
+whenever `1 ≤ L` and `L * (Nat.clog 2 n + 1) < bitW`, every entry of `A ^ L` is `< 2 ^ bitW`. -/
+theorem natMatrix_pow_lt_two_pow {n L bitW : ℕ} (A : Matrix (Fin n) (Fin n) ℕ)
+    (hA : ∀ u v, A u v ≤ 2) (hL : 1 ≤ L) (hW : L * (Nat.clog 2 n + 1) < bitW)
+    (u v : Fin n) : (A ^ L) u v < 2 ^ bitW := by
+  have hnle : n ≤ 2 ^ Nat.clog 2 n := Nat.le_pow_clog (by decide) n
+  calc (A ^ L) u v
+      ≤ 2 ^ L * n ^ (L - 1) := natMatrix_pow_le A hA L hL u v
+    _ ≤ 2 ^ L * n ^ L := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Fin.pos u) (by omega))
+    _ ≤ 2 ^ L * (2 ^ Nat.clog 2 n) ^ L := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hnle L)
+    _ = 2 ^ (L * (Nat.clog 2 n + 1)) := by
+        rw [← pow_mul, ← pow_add]
+        congr 1
+        ring
+    _ < 2 ^ bitW := Nat.pow_lt_pow_right (by decide) hW
+
 /-- Block-augmented `(K + 1) × (K + 1)` matrix powering: when the bottom row `Fin.last K` of `A`
 is identically zero, for every `L ≥ 1`, `A ^ L` has top-left block `C ^ L`, last column
 `C ^ (L - 1) *ᵥ e`, and bottom row `0`. -/
@@ -230,21 +246,11 @@ private theorem getElem?_encode_entry (u v : Fin I.n) (b : Fin 2) :
   simpa [matrixBits, entryNat, u.isLt, v.isLt] using congrArg some hget
 
 private theorem toMatrix_pow_lt_two_pow_bitWidth (u v : Fin I.n) :
-    (I.toMatrix ℕ ^ (2 ^ Nat.clog 2 I.steps)) u v < 2 ^ I.bitWidth := by
-  let L := 2 ^ Nat.clog 2 I.steps
-  have hLpos : 1 ≤ L := Nat.one_le_pow _ _ (by decide)
-  have hnle : I.n ≤ 2 ^ Nat.clog 2 I.n := Nat.le_pow_clog (by decide) I.n
-  have hle2 : ∀ a b, I.toMatrix ℕ a b ≤ 2 := fun a b => Nat.le_of_lt_succ (I.entry a b).isLt
-  calc (I.toMatrix ℕ ^ L) u v
-      ≤ 2 ^ L * I.n ^ (L - 1) := Cslib.Complexity.natMatrix_pow_le (I.toMatrix ℕ) hle2 L hLpos u v
-    _ ≤ 2 ^ L * I.n ^ L := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right I.n_pos (by omega))
-    _ ≤ 2 ^ L * (2 ^ Nat.clog 2 I.n) ^ L := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hnle L)
-    _ = 2 ^ (L * (Nat.clog 2 I.n + 1)) := by
-        rw [← pow_mul, ← pow_add]
-        congr 1
-        ring
-    _ < 2 ^ I.bitWidth := by
-        exact Nat.pow_lt_pow_right (by decide) (by dsimp only [bitWidth, L]; omega)
+    (I.toMatrix ℕ ^ (2 ^ Nat.clog 2 I.steps)) u v < 2 ^ I.bitWidth :=
+  natMatrix_pow_lt_two_pow (I.toMatrix ℕ)
+    (fun a b => Nat.le_of_lt_succ (I.entry a b).isLt)
+    (Nat.one_le_pow _ _ (by decide))
+    (by dsimp only [bitWidth]; omega) u v
 
 private theorem zmod_toMatrix_pow_val (u v : Fin I.n) :
     ((I.toMatrix (ZMod (2 ^ I.bitWidth)) ^ (2 ^ Nat.clog 2 I.steps)) u v).val =
@@ -1266,7 +1272,7 @@ private theorem reaches_matPow_succ_even (I : MatPowThresholdInstance) {B k' : �
   have hsgn_div : encodeMatPowFrame ⟨wT, sgn, ⟨ph, by omega⟩⟩ / 9 % 2 = if sgn then 1 else 0 :=
     encodeMatPowFrame_div_9_mod_2 _
   have hdisj : dstFin.val ≠ 2 * k' + 1 ∧ dstFin.val ≠ 2 * k' + 2 := by
-    have hd := matPowTarget_disjoint wT (by omega) hk
+    have hd := matPowTarget_disjoint wT hk
     exact ⟨fun h => hd.1 (Fin.ext h), fun h => hd.2 (Fin.ext h)⟩
   have hopB : (if opSgn then 1 else 0) ≤ B := by cases opSgn <;> simp [hMB.one_le]
   have hto63 : matPowThresholdCatProgram.Reaches I.encode (matPowThresholdCatProgram.Running B)
@@ -2044,15 +2050,14 @@ private theorem reaches_outerBit_restore (I : MatPowThresholdInstance) {B bitIdx
       (∀ x ∈ rgNext, x ≤ B) ∧ rgNext.length = 28 ∧
       (∀ i < 14, i ≠ 9 → rgNext.getD i 0 = rg39.getD i 0) ∧
       rgNext.getD 9 0 = bitIdx + 1 := by
-  have hm_pos : 0 < I.bitWidth := Nat.succ_pos _
   have hm2B := hMB.two_bitWidth_le
   obtain ⟨rg27b, catRest, hmp_sub, hB27b, hlen27b, hreg27b, h27b_14, hcl_rest, hmat_rest,
       hoth_rest⟩ :=
     reaches_matPow_call I (l0 := 39) (c15 := 1) (c14 := 1) hMB false rfl rfl rfl (by decide)
       hMB.one_le rg39 catPlus hB39 hlen39 hI (hcl_plus.symm ▸ hcat_fits)
   have hcat_eq : catRest = τ := by
-    refine cat_eq_of_decodeMatRegFile_eq (base := 0) (d := Nat.clog 2 I.steps) I.n_pos hm_pos
-      (hcl_rest.trans hcl_plus) ?_ fun idx _ hidx =>
+    refine cat_eq_of_decodeMatRegFile_eq (base := 0) (n := I.n) (d := Nat.clog 2 I.steps)
+      (m := I.bitWidth) (hcl_rest.trans hcl_plus) ?_ fun idx _ hidx =>
         (hoth_rest idx (by omega)).trans (hoth_plus idx (by omega))
     funext r
     change decodeMats I.n (Nat.clog 2 I.steps) I.bitWidth catRest r =

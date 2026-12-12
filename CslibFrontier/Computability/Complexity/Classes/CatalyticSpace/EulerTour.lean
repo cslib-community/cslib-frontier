@@ -476,6 +476,27 @@ theorem inTree_of_parent {τ : Fin c → Bool} {u v : Vertex W c}
   obtain ⟨d, hd⟩ := hv
   exact ⟨d + 1, by rw [F.parentIter_succ_left, hp]; exact hd⟩
 
+/-- Structural induction on membership in the in-tree rooted at `(none, τ)`. -/
+theorem InTree.induction {F : LocalCatForest W c} {τ : Fin c → Bool} {motive : Vertex W c → Prop}
+    (root : motive (none, τ))
+    (parent : ∀ {u v : Vertex W c}, F.parent u = some v → F.InTree τ v → motive v → motive u)
+    {v : Vertex W c} (hv : F.InTree τ v) : motive v := by
+  obtain ⟨d, hd⟩ := hv
+  induction d generalizing v with
+  | zero =>
+    change some v = some (none, τ) at hd
+    cases Option.some.inj hd
+    exact root
+  | succ d ih =>
+    rw [F.parentIter_succ_left] at hd
+    cases hp : F.parent v with
+    | none =>
+      rw [hp] at hd
+      cases hd
+    | some w =>
+      rw [hp] at hd
+      exact parent hp ⟨d, hd⟩ (ih hd)
+
 /-- **Disjointness of rooted trees**: distinct roots `(none, τ₁)` and `(none, τ₂)`
 have disjoint in-trees. -/
 private theorem inTree_disjoint {τ₁ τ₂ : Fin c → Bool} {v : Vertex W c}
@@ -931,12 +952,10 @@ from `x`. -/
 
 theorem enterCount_mono (x : Vertex W c × Bool) {t₁ t₂ : ℕ} (h : t₁ ≤ t₂) :
     F.enterCount x t₁ ≤ F.enterCount x t₂ := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
-  clear h
-  induction k with
-  | zero => exact le_rfl
-  | succ k ih =>
-    rw [← Nat.add_assoc, enterCount]
+  induction h with
+  | refl => exact le_rfl
+  | step _ ih =>
+    rw [enterCount]
     exact ih.trans (Nat.le_add_right _ _)
 
 private theorem enterCount_strictMono_of_true (x : Vertex W c × Bool) {t₁ t₂ : ℕ}

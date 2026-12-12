@@ -117,7 +117,7 @@ theorem matPowIterSteps_le (k : ℕ) : matPowIterSteps k ≤ 4 * 4 ^ k := by
 /-- At any positive level `k' + 1 = d - restLen`, the target register of the active frame is
 disjoint from the two child scratch registers `2 * k' + 1` and `2 * k' + 2`. -/
 theorem matPowTarget_disjoint {d restLen k' : ℕ} (wT : Bool)
-    (hle : restLen ≤ d) (hk : d - restLen = k' + 1) :
+    (hk : d - restLen = k' + 1) :
     matPowTarget d restLen wT ≠ ⟨2 * k' + 1, by omega⟩ ∧
     matPowTarget d restLen wT ≠ ⟨2 * k' + 2, by omega⟩ := by
   simp only [matPowTarget]
@@ -163,7 +163,7 @@ private theorem matPowIterStep_run_level {R : Type*} [Ring R] (A : R) (d : ℕ) 
     set dst := matPowTarget d rest.length wT
     set a : Fin (2 * d + 1) := ⟨2 * k + 1, by omega⟩
     set b : Fin (2 * d + 1) := ⟨2 * k + 2, by omega⟩
-    have hdisj := matPowTarget_disjoint wT hle hk
+    have hdisj := matPowTarget_disjoint wT hk
     have ha : dst ≠ a := hdisj.1
     have hb : dst ≠ b := hdisj.2
     have hab : a ≠ b := fun h => by

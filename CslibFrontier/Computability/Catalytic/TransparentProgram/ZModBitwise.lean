@@ -449,7 +449,7 @@ theorem flatMatAddr_inj {base n m r₁ u₁ v₁ j₁ r₂ u₂ v₂ j₂ : ℕ}
 
 /-- Two equal-length catalytic tapes agree everywhere if their decoded matrix register files agree
 and they agree on every index outside `[base .. base + (2 * d + 1) * n * n * m)`. -/
-theorem cat_eq_of_decodeMatRegFile_eq {base n d m : ℕ} (hn : 0 < n) (hm : 0 < m)
+theorem cat_eq_of_decodeMatRegFile_eq {base n d m : ℕ}
     {cat₁ cat₂ : List Bool} (hlen : cat₁.length = cat₂.length)
     (hmat : decodeMatRegFile base n d m cat₁ = decodeMatRegFile base n d m cat₂)
     (hout : ∀ idx < cat₁.length,
@@ -467,6 +467,8 @@ theorem cat_eq_of_decodeMatRegFile_eq {base n d m : ℕ} (hn : 0 < n) (hm : 0 < 
       let u := q2 % n
       let r := q2 / n
       have hoff_lt : off < (2 * d + 1) * n * n * m := by omega
+      have hm : 0 < m := Nat.pos_of_ne_zero fun h => by simp [h] at hoff_lt
+      have hn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at hoff_lt
       have hq1_lt : q1 < (2 * d + 1) * n * n :=
         Nat.div_lt_of_lt_mul (lt_of_lt_of_eq hoff_lt (Nat.mul_comm _ m))
       have hq2_lt : q2 < (2 * d + 1) * n :=

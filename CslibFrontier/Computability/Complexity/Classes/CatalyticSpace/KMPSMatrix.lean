@@ -20,10 +20,9 @@ import Mathlib.Tactic.Ring
 Formalizes the region `C` matrix register file view and compositional `KMPSReaches` theorems for
 `kmpsStepMat` (`modes 25..32`):
 
-- Single-bit ripple-carry / ripple-borrow arithmetic (`reaches_ripple`, `reaches_ripple_matEntry`).
-- Matrix entry addition via `reaches_queryEntry` (`reaches_matAdd_cell`, `reaches_matAdd_row`,
-  `reaches_matAdd`).
-- Schoolbook bitwise matrix multiply-accumulate (`reaches_matMul`).
+- Single-bit ripple-carry / ripple-borrow arithmetic on region `C` entries.
+- Matrix entry addition via `reaches_queryEntry`.
+- Schoolbook bitwise matrix multiply-accumulate over `ZMod (2 ^ m)`.
 - Iterative base-37 stack-machine simulation of `matPowIterStep` (`reaches_matPowPass`), updating
   matrix register `0` by `± A ^ (2 ^ d)` while restoring registers `1..2d` and preserving regions
   `A` and `B` bit-for-bit.
@@ -271,8 +270,6 @@ theorem SameOutsideRegionC.catSlice_eq {extraBase cNeed cTot off c : ℕ}
     catSlice cat₁ off c = catSlice cat₂ off c := by
   funext i
   exact h (off + i.val) (by omega) (Or.inl (by omega))
-
-attribute [local irreducible] kmpsParams
 
 /-- Derived parameter inequalities for matrix arithmetic and streaming phases. -/
 theorem kmpsParams_mat_bounds {k : ℕ} {State : Type} [Fintype State]
@@ -1544,6 +1541,12 @@ private theorem reaches_matMul_bi {k : ℕ} {State : Type} [Fintype State]
           simp [show ¬ s.pow.bi ≤ i.val by omega])
     (fun s ct hinS htgtInS hlenS hps hm hlt ⟨hd', hrA', hrB', hneA', hneB', hu', hv', hw', hbj'⟩
         hBs hcatS htgtCatS => by
+      have hsplit := fin_sum_ge_succ s.pow.bi hlt (fun i : Fin p.bitW =>
+        if flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regA s.pow.u s.pow.w i then
+          ∑ j : Fin p.bitW,
+            if flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regB s.pow.w s.pow.v j
+            then signedOne s.pow.sign * (2 ^ (i.val + j.val) : ZMod (2 ^ p.bitW)) else 0
+        else 0)
       cases ha : flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regA s.pow.u s.pow.w
           ⟨s.pow.bi, hlt⟩
       · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, _, _⟩ := hBs.pow_le
@@ -1576,13 +1579,7 @@ private theorem reaches_matMul_bi {k : ℕ} {State : Type} [Fintype State]
         by_cases hEq : r.val = s.pow.dst ∧ u'.val = s.pow.u ∧ v'.val = s.pow.v
         · simp only [hEq, and_self, ↓reduceIte]
           congr 1
-          have hs := fin_sum_ge_succ s.pow.bi hlt (fun i : Fin p.bitW =>
-            if flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regA s.pow.u s.pow.w i then
-              ∑ j : Fin p.bitW,
-                if flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regB s.pow.w s.pow.v j
-                then signedOne s.pow.sign * (2 ^ (i.val + j.val) : ZMod (2 ^ p.bitW)) else 0
-            else 0)
-          simpa only [ha, Bool.false_eq_true, ↓reduceIte, zero_add, ite_and] using hs
+          simpa only [ha, Bool.false_eq_true, ↓reduceIte, zero_add, ite_and] using hsplit
         · simp only [hEq, ↓reduceIte, add_zero]
       · obtain ⟨cat1, tc1, rp1, hlen1, htc1, hout1, hmat1, hreach1, hB1⟩ :=
           reaches_matMul_bj M eS dM pM hcTot s ct hlenS hps hm hd' hrA' hrB' hneA' hneB'
@@ -1597,13 +1594,7 @@ private theorem reaches_matMul_bi {k : ℕ} {State : Type} [Fintype State]
         by_cases hEq : r.val = s.pow.dst ∧ u'.val = s.pow.u ∧ v'.val = s.pow.v
         · simp only [hEq, and_self, ↓reduceIte, hbj', Nat.zero_le, true_and]
           congr 1
-          have hs := fin_sum_ge_succ s.pow.bi hlt (fun i : Fin p.bitW =>
-            if flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regA s.pow.u s.pow.w i then
-              ∑ j : Fin p.bitW,
-                if flatMatEntryBits p.extraBase (p.kThr + 1) p.bitW ct s.pow.regB s.pow.w s.pow.v j
-                then signedOne s.pow.sign * (2 ^ (i.val + j.val) : ZMod (2 ^ p.bitW)) else 0
-            else 0)
-          simpa only [ha, ↓reduceIte, ite_and] using hs
+          simpa only [ha, ↓reduceIte, ite_and] using hsplit
         · simp only [hEq, ↓reduceIte, add_zero])
     st cat hin htgtIn hlenCat hp hmode hbi
     ⟨hdst, hrA, hrB, hneA, hneB, hu, hv, hw, hbj0⟩ hB hcat htgtCat
@@ -2054,10 +2045,6 @@ private theorem reaches_matPowStep_mul {k : ℕ} {State : Type} [Fintype State]
   obtain ⟨_, _, _, _, _, _, _, h64, h37, _, _, _, _, _, _⟩ := kmpsParams_props M eS dM pM w
   obtain ⟨_, _, _, _, h2d2B, hd1B, _, _, _, _⟩ := kmpsParams_mat_bounds M eS dM pM w
   obtain ⟨hstkPos, hmod, hdiv, hrestLen, hdiv18, hdiv9, hmod9⟩ := matPowStack_unpack hstk hstkLen
-  have hrest_le : rest.length ≤ p.dPow := by
-    simp only [List.length_cons] at hlenStk
-    dsimp only [p]
-    omega
   have hdst_val : (if rest.length = 0 then 0 else if rest.length ≤ p.dPow then
         if f.whichTarget then 2 * (k' + 1) + 2 else 2 * (k' + 1) + 1
         else 0) = dst.val := by
@@ -2065,7 +2052,7 @@ private theorem reaches_matPowStep_mul {k : ℕ} {State : Type} [Fintype State]
     dsimp only [p] at h ⊢
     rw [hk] at h
     exact h
-  have hdisj := matPowTarget_disjoint f.whichTarget hrest_le hk
+  have hdisj := matPowTarget_disjoint f.whichTarget hk
   have hpd : st.params.dPow = p.dPow := by rw [hp]
   let st29 : KMPSState :=
     { st with

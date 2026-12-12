@@ -52,7 +52,7 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
 /-! ### Exact computed parameters, catalytic-slice views, and reachability judgment -/
 
 /-- Exact parameter record computed by Phase 0 (`modes 0..4`) on input `w`. -/
-@[expose] def kmpsParams {k : ℕ} {State : Type} [Fintype State]
+def kmpsParams {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (dM : ℕ) (pM : Polynomial ℕ) (w : List Bool) : KMPSParams :=
   let n := w.length
@@ -70,62 +70,72 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
   let initCode := initCleanCode (k := k) eS n s c M.initial
   ⟨n, s, c, pow3, wCard, b, kThr, mSteps, dPow, lPow, bitW, extraBase, initCode⟩
 
+theorem kmpsParams_n_eq {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    (dM : ℕ) (pM : Polynomial ℕ) (w : List Bool) :
+    (kmpsParams M eS dM pM w).n = w.length := by rfl
+
 theorem kmpsParams_s_eq {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (dM : ℕ) (pM : Polynomial ℕ) (w : List Bool) :
-    (kmpsParams M eS dM pM w).s = dM * (Nat.log2 w.length + 1) := rfl
+    (kmpsParams M eS dM pM w).s = dM * (Nat.log2 w.length + 1) := by rfl
 
 theorem kmpsParams_c_eq {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (dM : ℕ) (pM : Polynomial ℕ) (w : List Bool) :
-    (kmpsParams M eS dM pM w).c = pM.eval w.length := rfl
+    (kmpsParams M eS dM pM w).c = pM.eval w.length := by rfl
+
+theorem kmpsParams_pow3_eq {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    (dM : ℕ) (pM : Polynomial ℕ) (w : List Bool) :
+    (kmpsParams M eS dM pM w).pow3 = pow3Window (kmpsParams M eS dM pM w).s := by rfl
 
 theorem kmpsParams_wCard_eq {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (dM : ℕ) (pM : Polynomial ℕ) (w : List Bool) :
     (kmpsParams M eS dM pM w).wCard =
       ptmWCard k (Fintype.card State) w.length (kmpsParams M eS dM pM w).s
-        (kmpsParams M eS dM pM w).c := rfl
+        (kmpsParams M eS dM pM w).c := by rfl
 
 theorem kmpsParams_kThr_eq {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (dM : ℕ) (pM : Polynomial ℕ) (w : List Bool) :
-    (kmpsParams M eS dM pM w).kThr = 2 ^ (2 * (kmpsParams M eS dM pM w).b) := rfl
+    (kmpsParams M eS dM pM w).kThr = 2 ^ (2 * (kmpsParams M eS dM pM w).b) := by rfl
 
 theorem kmpsParams_mSteps_pos {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (dM : ℕ) (pM : Polynomial ℕ) (w : List Bool) :
-    0 < (kmpsParams M eS dM pM w).mSteps :=
-  Nat.succ_pos _
+    0 < (kmpsParams M eS dM pM w).mSteps := by
+  exact Nat.succ_pos _
 
 theorem kmpsParams_dPow_eq {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (dM : ℕ) (pM : Polynomial ℕ) (w : List Bool) :
-    (kmpsParams M eS dM pM w).dPow = Nat.clog 2 ((kmpsParams M eS dM pM w).kThr + 1) := rfl
+    (kmpsParams M eS dM pM w).dPow = Nat.clog 2 ((kmpsParams M eS dM pM w).kThr + 1) := by rfl
 
 theorem kmpsParams_lPow_eq {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (dM : ℕ) (pM : Polynomial ℕ) (w : List Bool) :
-    (kmpsParams M eS dM pM w).lPow = 2 ^ (kmpsParams M eS dM pM w).dPow := rfl
+    (kmpsParams M eS dM pM w).lPow = 2 ^ (kmpsParams M eS dM pM w).dPow := by rfl
 
 theorem kmpsParams_bitW_eq {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (dM : ℕ) (pM : Polynomial ℕ) (w : List Bool) :
-    (kmpsParams M eS dM pM w).bitW = ptmBitWidth (kmpsParams M eS dM pM w).kThr := rfl
+    (kmpsParams M eS dM pM w).bitW = ptmBitWidth (kmpsParams M eS dM pM w).kThr := by rfl
 
 theorem kmpsParams_extraBase_eq {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (dM : ℕ) (pM : Polynomial ℕ) (w : List Bool) :
     (kmpsParams M eS dM pM w).extraBase =
       (kmpsParams M eS dM pM w).c +
-        (kmpsParams M eS dM pM w).mSteps * (kmpsParams M eS dM pM w).b := rfl
+        (kmpsParams M eS dM pM w).mSteps * (kmpsParams M eS dM pM w).b := by rfl
 
 theorem kmpsParams_initCode_eq {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (dM : ℕ) (pM : Polynomial ℕ) (w : List Bool) :
     (kmpsParams M eS dM pM w).initCode =
       initCleanCode (k := k) eS w.length (kmpsParams M eS dM pM w).s
-        (kmpsParams M eS dM pM w).c M.initial := rfl
+        (kmpsParams M eS dM pM w).c M.initial := by rfl
 
 /-- Extract the `c`-bit slice starting at `off` from `cat : List Bool`. -/
 @[expose] def catSlice (cat : List Bool) (off c : ℕ) : Fin c → Bool :=
@@ -255,68 +265,28 @@ private theorem kmpsCfg_ext {st₁ st₂ : KMPSState} {hin₁ : st₁.head.inPos
   rfl
 
 private theorem moveInputPos_stay {n : ℕ} (p : Fin (n + 2)) :
-    moveInputPos p StepDir.stay.toSign = p := by
-  apply Fin.ext
-  simp [moveInputPos, StepDir.toSign, p.isLt]
+    moveInputPos p StepDir.stay.toSign = p :=
+  Fin.ext (by simp [moveInputPos, StepDir.toSign, p.isLt])
 
 private theorem moveInputPos_right {n p : ℕ} (hp : p + 1 < n + 2) :
-    moveInputPos ⟨p, by omega⟩ StepDir.right.toSign = ⟨p + 1, hp⟩ := by
-  apply Fin.ext
-  have hcast : ((p : ℤ) + 1).toNat = p + 1 := by omega
-  simp [moveInputPos, StepDir.toSign, hcast, hp]
+    moveInputPos ⟨p, by omega⟩ StepDir.right.toSign = ⟨p + 1, hp⟩ :=
+  Fin.ext (by simp only [StepDir.toSign, val_moveInputPos_pos]; omega)
 
-private theorem moveInputPos_left {n p : ℕ} (hpos : 0 < p) (hp : p < n + 2) :
-    moveInputPos ⟨p, hp⟩ StepDir.left.toSign = ⟨p - 1, by omega⟩ := by
-  apply Fin.ext
-  have hcast : ((p : ℤ) + (-1 : ℤ)).toNat = p - 1 := by omega
-  simp [moveInputPos, StepDir.toSign, SignType.cast, hcast, show p - 1 < n + 2 by omega]
-
-theorem catalyticTape_at_nat {cat : List Bool} {j : ℕ} (hj : j < cat.length) :
-    catalyticTape cat (j : ℤ) = some (cat.getD j false) := by
-  simp [catalyticTape, List.getD_eq_getElem?_getD, hj]
+private theorem moveInputPos_left {n p : ℕ} (hp : p < n + 2) :
+    moveInputPos ⟨p, hp⟩ StepDir.left.toSign = ⟨p - 1, by omega⟩ :=
+  Fin.ext (by simp only [StepDir.toSign, val_moveInputPos_neg])
 
 private theorem flipCell_catalyticTape_ite (cat : List Bool) (j : ℕ) (fl : Bool) :
     (if fl then flipCell (catalyticTape cat) (j : ℤ) else catalyticTape cat) =
       catalyticTape (if fl then flipBitList cat j else cat) := by
   cases fl <;> simp [catalyticTape_flipBitList]
 
-theorem length_ite_flipBitList (cat : List Bool) (j : ℕ) (fl : Bool) :
-    (if fl then flipBitList cat j else cat).length = cat.length := by
-  cases fl <;> simp
-
-theorem getD_ite_flipBitList {cat : List Bool} {idx j : ℕ} {fl : Bool} (hidx : idx < cat.length) :
-    (if fl then flipBitList cat idx else cat).getD j false =
-      if j = idx then (cat.getD j false) ^^ fl else cat.getD j false := by
-  cases fl
-  · simp
-  · simp only [↓reduceIte, getD_flipBitList hidx]
-    by_cases h : j = idx
-    · subst h
-      simp
-    · simp [h]
-
-theorem list_eq_of_length_and_getD {l₁ l₂ : List Bool} (hlen : l₁.length = l₂.length)
-    (hget : ∀ j < l₁.length, l₁.getD j false = l₂.getD j false) : l₁ = l₂ := by
-  refine List.ext_getElem hlen fun i hi₁ hi₂ => ?_
-  have h := hget i hi₁
-  simpa [List.getD_eq_getElem?_getD, hi₁, hi₂] using h
-
-theorem flipBitList_flipBitList {cat : List Bool} {idx : ℕ} (hidx : idx < cat.length) :
-    flipBitList (flipBitList cat idx) idx = cat := by
-  refine list_eq_of_length_and_getD (by simp) fun j hj => ?_
-  rw [getD_flipBitList (by simpa using hidx)]
-  by_cases hjc : j = idx
-  · subst hjc
-    rw [ite_eq_left rfl, getD_flipBitList hidx, ite_eq_left rfl]
-    simp
-  · rw [ite_eq_right hjc, getD_flipBitList hidx, ite_eq_right hjc]
-
 theorem list_eq_of_slice_and_outside {cat cat' : List Bool} {off c cTot : ℕ}
     (hlen : cat.length = cTot) (hlen' : cat'.length = cTot)
     (hslice : catSlice cat' off c = catSlice cat off c)
     (hout : ∀ j < cTot, (j < off ∨ off + c ≤ j) → cat'.getD j false = cat.getD j false) :
     cat' = cat := by
-  refine list_eq_of_length_and_getD (hlen'.trans hlen.symm) fun j hj => ?_
+  refine list_eq_of_length_and_getD false (hlen'.trans hlen.symm) fun j hj => ?_
   rw [hlen'] at hj
   by_cases hinS : off ≤ j ∧ j < off + c
   · have hget := congrFun hslice ⟨j - off, by omega⟩
@@ -683,6 +653,32 @@ private theorem reaches_iter_noFlip {k : ℕ} {State : Type} [Fintype State]
       (fun r hr => hstep r (by omega))).trans
       (KMPSReaches.kmpsSingle hs hBN (hfcat N (by omega)) (hfcat (N + 1) le_rfl))
 
+/-- Lift `StepMachine.iterate_walk_to_goal` to `KMPSReaches` for 1D head walks without bit flips. -/
+private theorem reaches_walk_to_goal {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    (dM : ℕ) (pM : Polynomial ℕ) {w cat : List Bool} {B cTot bound start goal : ℕ}
+    (hstart : start ≤ bound) (hgoal : goal ≤ bound)
+    (mkSt : ℕ → KMPSState) (hfin : ∀ i ≤ bound, (mkSt i).head.inPos < w.length + 2)
+    (hB : ∀ i ≤ bound, (mkSt i).Bounded B) (hcat : ∀ i ≤ bound, (mkSt i).head.catPos ≤ cTot)
+    (hright : ∀ i (hi : i ≤ bound) (hlt : i < goal),
+      (kmpsStepMachine M eS dM pM).macroStep w (kmpsCfg w (mkSt i) (hfin i hi) cat) =
+        kmpsCfg w (mkSt (i + 1)) (hfin (i + 1) (by omega)) cat)
+    (hleft : ∀ i (hi : i ≤ bound) (hgt : goal < i),
+      (kmpsStepMachine M eS dM pM).macroStep w (kmpsCfg w (mkSt i) (hfin i hi) cat) =
+        kmpsCfg w (mkSt (i - 1)) (hfin (i - 1) (by omega)) cat) :
+    KMPSReaches M eS dM pM w B cTot
+      (kmpsCfg w (mkSt start) (hfin start hstart) cat)
+      (kmpsCfg w (mkSt goal) (hfin goal hgoal) cat) := by
+  let d := if start ≤ goal then goal - start else start - goal
+  obtain ⟨hend, hpre⟩ := iterate_walk_to_goal ((kmpsStepMachine M eS dM pM).macroStep w) hgoal
+    (fun i hi => kmpsCfg w (mkSt i) (hfin i hi) cat) hright hleft d start hstart rfl
+  refine ⟨d, hend, fun t ht => ?_, fun t ht => ?_⟩
+  · obtain ⟨i', hi', hri'⟩ := hpre t (Nat.le_of_lt ht)
+    exact ⟨mkSt i', by rw [hri']; rfl, by rw [hri']; rfl, hB i' hi'⟩
+  · obtain ⟨i', hi', hri'⟩ := hpre t ht
+    rw [hri']
+    exact ⟨Int.natCast_nonneg _, Int.ofNat_le.mpr (hcat i' hi')⟩
+
 /-- Global head-alignment macro-step lemma: whenever `mode ≠ 0`, `kmpsStep` moves `(inPos, catPos)`
 to `(tgtIn, tgtCat)` without mutating `cat` or any other register. -/
 theorem reaches_align {k : ℕ} {State : Type} [Fintype State]
@@ -697,118 +693,70 @@ theorem reaches_align {k : ℕ} {State : Type} [Fintype State]
         { st with head := { st.head with inPos := st.head.tgtIn, catPos := st.head.tgtCat } }
         htgtIn cat) := by
   obtain ⟨hmB, hiB, htiB, hcB, htcB⟩ := hB.head_le
-  let dIn := st.head.inPos - st.head.tgtIn + (st.head.tgtIn - st.head.inPos)
-  let fIn : ℕ → KMPSState := fun r =>
-    { st with head := { st.head with
-      inPos := if st.head.inPos ≤ st.head.tgtIn then st.head.inPos + r else st.head.inPos - r } }
-  have hfin : ∀ r ≤ dIn, (fIn r).head.inPos < w.length + 2 := fun r hr => by
-    dsimp only [fIn, dIn] at hr ⊢
-    split_ifs <;> omega
-  have hIn := reaches_iter_noFlip M eS dM pM (B := B) (cTot := cTot) (cat := cat) dIn fIn hfin
-    (fun _ _ => hcat) fun r hr => by
-      have hiB' : (fIn r).head.inPos ≤ B := by
-        dsimp only [fIn, dIn] at hr ⊢
-        split_ifs <;> omega
-      refine ⟨?_, hB.with_head hmB hiB' htiB hcB htcB⟩
-      by_cases hle : st.head.inPos ≤ st.head.tgtIn
-      · have hlt : (fIn r).head.inPos < (fIn r).head.tgtIn := by
-          simp only [fIn, dIn, hle, ↓reduceIte] at hr ⊢
-          omega
-        have heq : (fIn (r + 1)).head.inPos = (fIn r).head.inPos + 1 := by
-          simp only [fIn, hle, ↓reduceIte]
-          omega
-        have hin' : (fIn r).head.inPos + 1 < w.length + 2 := heq ▸ hfin (r + 1) (by omega)
-        have hstep : kmpsStep M eS dM pM
-            ⟨fIn r, inputSymAt w ⟨(fIn r).head.inPos, hfin r (by omega)⟩,
-              catalyticTape cat ((fIn r).head.catPos : ℤ)⟩ =
-            .cont (fIn (r + 1)) .right false .stay := by
-          simp only [kmpsStep, show (fIn r).head.mode ≠ 0 from hmode, hlt, ↓reduceIte]
-          simp [fIn, hle, Nat.add_assoc]
-        simp only [CatalyticStepMachine.macroStep, kmpsStepMachine, kmpsCfg, hstep,
-          moveInputPos_right hin', Bool.false_eq_true, ↓reduceIte, StepDir.toInt, add_zero]
-        congr 1
-        exact Fin.ext heq.symm
-      · have hgt : (fIn r).head.tgtIn < (fIn r).head.inPos := by
-          simp only [fIn, dIn, hle, ↓reduceIte] at hr ⊢
-          omega
-        have hlt : ¬ (fIn r).head.inPos < (fIn r).head.tgtIn := by omega
-        have heq : (fIn (r + 1)).head.inPos = (fIn r).head.inPos - 1 := by
-          simp only [fIn, hle, ↓reduceIte]
-          omega
-        have hstep : kmpsStep M eS dM pM
-            ⟨fIn r, inputSymAt w ⟨(fIn r).head.inPos, hfin r (by omega)⟩,
-              catalyticTape cat ((fIn r).head.catPos : ℤ)⟩ =
-            .cont (fIn (r + 1)) .left false .stay := by
-          simp only [kmpsStep, show (fIn r).head.mode ≠ 0 from hmode, hlt, hgt, ↓reduceIte]
-          simp [fIn, hle, Nat.sub_sub]
-        simp only [CatalyticStepMachine.macroStep, kmpsStepMachine, kmpsCfg, hstep,
-          moveInputPos_left (show 0 < (fIn r).head.inPos by omega) (hfin r (by omega)),
-          Bool.false_eq_true, ↓reduceIte, StepDir.toInt, add_zero]
-        congr 1
-        exact Fin.ext heq.symm
-  let st1 : KMPSState := { st with head := { st.head with inPos := st.head.tgtIn } }
-  have h0In : fIn 0 = st := by
-    rcases st with ⟨⟨m, ip, ti, cp, tc⟩, p, co, tr, bs, q, sr, pw, rp⟩
-    simp [fIn]
-  have hdIn : fIn dIn = st1 := by
-    rcases st with ⟨⟨m, ip, ti, cp, tc⟩, p, co, tr, bs, q, sr, pw, rp⟩
-    dsimp only [fIn, st1, dIn]
-    congr 2
-    split_ifs <;> omega
-  rw [kmpsCfg_ext (hin₂ := hin) h0In rfl, kmpsCfg_ext (hin₂ := htgtIn) hdIn rfl] at hIn
-  let dCat := st.head.catPos - st.head.tgtCat + (st.head.tgtCat - st.head.catPos)
-  let fCat : ℕ → KMPSState := fun r =>
-    { st1 with head := { st1.head with
-      catPos := if st.head.catPos ≤ st.head.tgtCat then st.head.catPos + r
-        else st.head.catPos - r } }
-  have hfcat : ∀ r ≤ dCat, (fCat r).head.catPos ≤ cTot := fun r hr => by
-    dsimp only [fCat, st1, dCat] at hr ⊢
-    split_ifs <;> omega
-  have hCat := reaches_iter_noFlip M eS dM pM (B := B) (cTot := cTot) (cat := cat) dCat fCat
-    (fun _ _ => htgtIn) hfcat fun r hr => by
-      have hcB' : (fCat r).head.catPos ≤ B := by
-        dsimp only [fCat, st1, dCat] at hr ⊢
-        split_ifs <;> omega
-      refine ⟨?_, hB.with_head hmB htiB htiB hcB' htcB⟩
-      by_cases hle : st.head.catPos ≤ st.head.tgtCat
-      · have hlt : (fCat r).head.catPos < (fCat r).head.tgtCat := by
-          simp only [fCat, st1, dCat, hle, ↓reduceIte] at hr ⊢
-          omega
-        have hstep : kmpsStep M eS dM pM ⟨fCat r, inputSymAt w ⟨(fCat r).head.inPos, htgtIn⟩,
-            catalyticTape cat ((fCat r).head.catPos : ℤ)⟩ =
-            .cont (fCat (r + 1)) .stay false .right := by
-          simp only [kmpsStep, show (fCat r).head.mode ≠ 0 from hmode, hlt, ↓reduceIte]
-          simp [fCat, st1, hle, Nat.add_assoc]
-        have hadd : ((fCat r).head.catPos : ℤ) + 1 = ((fCat (r + 1)).head.catPos : ℤ) := by
-          simp only [fCat, hle, ↓reduceIte]
-          omega
-        simp only [CatalyticStepMachine.macroStep, kmpsStepMachine, kmpsCfg, hstep,
-          moveInputPos_stay, Bool.false_eq_true, ↓reduceIte, StepDir.toInt, hadd]
-        rfl
-      · have hgt : (fCat r).head.tgtCat < (fCat r).head.catPos := by
-          simp only [fCat, st1, dCat, hle, ↓reduceIte] at hr ⊢
-          omega
-        have hlt : ¬ (fCat r).head.catPos < (fCat r).head.tgtCat := by omega
-        have hstep : kmpsStep M eS dM pM ⟨fCat r, inputSymAt w ⟨(fCat r).head.inPos, htgtIn⟩,
-            catalyticTape cat ((fCat r).head.catPos : ℤ)⟩ =
-            .cont (fCat (r + 1)) .stay false .left := by
-          simp only [kmpsStep, show (fCat r).head.mode ≠ 0 from hmode, hlt, hgt, ↓reduceIte]
-          simp [fCat, st1, hle, Nat.sub_sub]
-        have hsub : ((fCat r).head.catPos : ℤ) + (-1 : ℤ) = ((fCat (r + 1)).head.catPos : ℤ) := by
-          simp only [fCat, hle, ↓reduceIte] at hgt hr ⊢
-          omega
-        simp only [CatalyticStepMachine.macroStep, kmpsStepMachine, kmpsCfg, hstep,
-          moveInputPos_stay, Bool.false_eq_true, ↓reduceIte, StepDir.toInt, hsub]
-        rfl
-  have h0Cat : fCat 0 = st1 := by
-    rcases st with ⟨⟨m, ip, ti, cp, tc⟩, p, co, tr, bs, q, sr, pw, rp⟩
-    simp [fCat, st1]
-  have hdCat : fCat dCat =
+  let fIn : ℕ → KMPSState := fun i => { st with head := { st.head with inPos := i } }
+  have hIn := reaches_walk_to_goal M eS dM pM (B := B) (cTot := cTot) (cat := cat)
+    (bound := max st.head.inPos st.head.tgtIn) (Nat.le_max_left _ _) (Nat.le_max_right _ _) fIn
+    (fun _ hi => Nat.lt_of_le_of_lt hi (max_lt hin htgtIn))
+    (fun _ hi => hB.with_head hmB (hi.trans (max_le hiB htiB)) htiB hcB htcB) (fun _ _ => hcat)
+    (fun i hi hlt => by
+      have hi1 : i + 1 < w.length + 2 := Nat.lt_of_le_of_lt hlt htgtIn
+      have hstep : kmpsStep M eS dM pM ⟨fIn i, inputSymAt w ⟨(fIn i).head.inPos,
+          Nat.lt_of_le_of_lt hi (max_lt hin htgtIn)⟩,
+          catalyticTape cat ((fIn i).head.catPos : ℤ)⟩ =
+          .cont (fIn (i + 1)) .right false .stay := by
+        simp [kmpsStep, fIn, hmode, hlt]
+      simp only [CatalyticStepMachine.macroStep, kmpsStepMachine, kmpsCfg, hstep,
+        Bool.false_eq_true, ↓reduceIte, StepDir.toInt, add_zero]
+      congr 1
+      exact moveInputPos_right hi1)
+    (fun i hi hgt => by
+      have hlt : ¬ i < st.head.tgtIn := by omega
+      have hstep : kmpsStep M eS dM pM ⟨fIn i, inputSymAt w ⟨(fIn i).head.inPos,
+          Nat.lt_of_le_of_lt hi (max_lt hin htgtIn)⟩,
+          catalyticTape cat ((fIn i).head.catPos : ℤ)⟩ =
+          .cont (fIn (i - 1)) .left false .stay := by
+        simp [kmpsStep, fIn, hmode, hlt, hgt]
+      simp only [CatalyticStepMachine.macroStep, kmpsStepMachine, kmpsCfg, hstep,
+        Bool.false_eq_true, ↓reduceIte, StepDir.toInt, add_zero]
+      congr 1
+      exact moveInputPos_left (Nat.lt_of_le_of_lt hi (max_lt hin htgtIn)))
+  let st1 : KMPSState := fIn st.head.tgtIn
+  let fCat : ℕ → KMPSState := fun i => { st1 with head := { st1.head with catPos := i } }
+  have hCat := reaches_walk_to_goal M eS dM pM (B := B) (cTot := cTot) (cat := cat)
+    (bound := max st.head.catPos st.head.tgtCat) (Nat.le_max_left _ _) (Nat.le_max_right _ _) fCat
+    (fun _ _ => htgtIn) (fun _ hi => hB.with_head hmB htiB htiB (hi.trans (max_le hcB htcB)) htcB)
+    (fun _ hi => hi.trans (max_le hcat htgtCat))
+    (fun i _ hlt => by
+      have hstep : kmpsStep M eS dM pM ⟨fCat i, inputSymAt w ⟨(fCat i).head.inPos, htgtIn⟩,
+          catalyticTape cat ((fCat i).head.catPos : ℤ)⟩ =
+          .cont (fCat (i + 1)) .stay false .right := by
+        simp [kmpsStep, fCat, st1, fIn, hmode, hlt]
+      simp only [CatalyticStepMachine.macroStep, kmpsStepMachine, kmpsCfg, hstep,
+        moveInputPos_stay, Bool.false_eq_true, ↓reduceIte, StepDir.toInt]
+      rfl)
+    (fun i _ hgt => by
+      have hlt : ¬ i < st.head.tgtCat := by omega
+      have hstep : kmpsStep M eS dM pM ⟨fCat i, inputSymAt w ⟨(fCat i).head.inPos, htgtIn⟩,
+          catalyticTape cat ((fCat i).head.catPos : ℤ)⟩ =
+          .cont (fCat (i - 1)) .stay false .left := by
+        simp [kmpsStep, fCat, st1, fIn, hmode, hlt, hgt]
+      have hsub : ((fCat i).head.catPos : ℤ) + (-1 : ℤ) = ((fCat (i - 1)).head.catPos : ℤ) := by
+        dsimp only [fCat]
+        omega
+      simp only [CatalyticStepMachine.macroStep, kmpsStepMachine, kmpsCfg, hstep,
+        moveInputPos_stay, Bool.false_eq_true, ↓reduceIte, StepDir.toInt, hsub]
+      rfl)
+  have h0In : fIn st.head.inPos = st := by
+    rcases st with ⟨⟨_, _, _, _, _⟩, _, _, _, _, _, _, _, _⟩
+    rfl
+  have h0Cat : fCat st.head.catPos = st1 := by
+    rcases st with ⟨⟨_, _, _, _, _⟩, _, _, _, _, _, _, _, _⟩
+    rfl
+  have hdCat : fCat st.head.tgtCat =
       { st with head := { st.head with inPos := st.head.tgtIn, catPos := st.head.tgtCat } } := by
-    rcases st with ⟨⟨m, ip, ti, cp, tc⟩, p, co, tr, bs, q, sr, pw, rp⟩
-    dsimp only [fCat, st1, dCat]
-    congr 2
-    split_ifs <;> omega
+    rcases st with ⟨⟨_, _, _, _, _⟩, _, _, _, _, _, _, _, _⟩
+    rfl
+  rw [kmpsCfg_ext (hin₂ := hin) h0In rfl] at hIn
   rw [kmpsCfg_ext (hin₂ := htgtIn) h0Cat rfl, kmpsCfg_ext (hin₂ := htgtIn) hdCat rfl] at hCat
   exact hIn.trans hCat
 
@@ -877,6 +825,42 @@ theorem reaches_align_noflip {k : ℕ} {State : Type} [Fintype State]
     (hin' : st'.head.inPos = st.head.tgtIn) (hcat' : st'.head.catPos = st.head.tgtCat) :
     KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st' (hin' ▸ htgtIn) cat) :=
   reaches_align_step M eS dM pM hmode hB hcat htgtCat hstep hin' hcat'
+
+/-- Align `(inPos, catPos) ↦ (tgtIn, tgtCat)`, step into `(mode := m2, tgtCat := addr)`, re-align
+`catPos ↦ addr`, and execute one `.stay`-head step with optional catalytic bit flip `fl`. -/
+theorem reaches_seekCat_step {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    (dM : ℕ) (pM : Polynomial ℕ) {w : List Bool} {B cTot m2 addr : ℕ}
+    {st st' : KMPSState} {hin : st.head.inPos < w.length + 2}
+    {htgtIn : st.head.tgtIn < w.length + 2} {cat : List Bool} {fl : Bool}
+    (hmode : st.head.mode ≠ 0) (hm2 : m2 ≠ 0) (hm2B : m2 ≤ B)
+    (hB : st.Bounded B) (hcat : st.head.catPos ≤ cTot) (htgtCat : st.head.tgtCat ≤ cTot)
+    (haddr : addr ≤ cTot) (haddrB : addr ≤ B)
+    (hstep1 : kmpsStep M eS dM pM
+        ⟨{ st with head := { st.head with inPos := st.head.tgtIn, catPos := st.head.tgtCat } },
+          inputSymAt w ⟨st.head.tgtIn, htgtIn⟩, catalyticTape cat (st.head.tgtCat : ℤ)⟩ =
+      .cont { st with head := { st.head with
+        mode := m2, inPos := st.head.tgtIn, catPos := st.head.tgtCat, tgtCat := addr } }
+        .stay false .stay)
+    (hstep2 : kmpsStep M eS dM pM
+        ⟨{ st with head := { st.head with
+            mode := m2, inPos := st.head.tgtIn, catPos := addr, tgtCat := addr } },
+          inputSymAt w ⟨st.head.tgtIn, htgtIn⟩, catalyticTape cat (addr : ℤ)⟩ =
+      .cont st' .stay fl .stay)
+    (hin' : st'.head.inPos = st.head.tgtIn) (hcat' : st'.head.catPos = addr) :
+    KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat)
+      (kmpsCfg w st' (hin' ▸ htgtIn) (if fl then flipBitList cat addr else cat)) := by
+  obtain ⟨_, _, htiB, _, htcB⟩ := hB.head_le
+  let stA : KMPSState :=
+    { st with head := { st.head with
+      mode := m2, inPos := st.head.tgtIn, catPos := st.head.tgtCat, tgtCat := addr } }
+  have hBA : stA.Bounded B := hB.with_head hm2B htiB htiB htcB haddrB
+  have hr1 := reaches_align_noflip M eS dM pM (hin := hin) (htgtIn := htgtIn) (st' := stA)
+    hmode hB hcat htgtCat hstep1 rfl rfl
+  have hal := reaches_align M eS dM pM stA cat hm2 hBA htgtIn htgtIn htgtCat haddr
+  have hr2 := kmpsSingle_aligned M eS dM pM (hin := htgtIn) (st' := st') (fl := fl) hstep2
+    hBA.with_head_align haddr hin' hcat'
+  exact (hr1.trans hal).trans hr2
 
 /-! ### Phase 0: Startup parameter computation (`reaches_init`, modes `0..4`) -/
 
@@ -1213,6 +1197,28 @@ theorem reaches_init {k : ℕ} {State : Type} [Fintype State]
 
 /-! ### Phase 3: Catalytic bit-slice read/clear & XOR-write (`modes 14..17`) -/
 
+/-- Extend a catalytic-slice invariant on `[off .. off + r)` by one conditional bit flip at
+`off + r`. -/
+private theorem getD_ite_flipBitList_slice_succ {cat catR : List Bool} {off r cTot : ℕ}
+    {fl : Bool} {g : ℕ → Bool} (hlenR : catR.length = cTot) (haddr : off + r < cTot)
+    (hgetR : ∀ j < cTot, catR.getD j false =
+      if off ≤ j ∧ j < off + r then g j else cat.getD j false)
+    (hat : ((cat.getD (off + r) false) ^^ fl) = g (off + r)) :
+    ∀ j < cTot, (if fl then flipBitList catR (off + r) else catR).getD j false =
+      if off ≤ j ∧ j < off + (r + 1) then g j else cat.getD j false := by
+  intro j hj
+  rw [getD_ite_flipBitList (hlenR.symm ▸ haddr)]
+  by_cases hja : j = off + r
+  · subst hja
+    have hprev : catR.getD (off + r) false = cat.getD (off + r) false := by
+      rw [hgetR (off + r) haddr]
+      simp
+    rw [ite_eq_left rfl, hprev, hat]
+    simp only [show off ≤ off + r ∧ off + r < off + (r + 1) by omega, and_self, ↓reduceIte]
+  · rw [ite_eq_right hja, hgetR j hj]
+    have hiff : (off ≤ j ∧ j < off + r) ↔ (off ≤ j ∧ j < off + (r + 1)) := by omega
+    simp [hiff]
+
 /-- Read (and optionally clear) a `len`-bit slice `[off .. off + len)` into `bits.acc`. -/
 theorem reaches_readBits {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
@@ -1241,12 +1247,12 @@ theorem reaches_readBits {k : ℕ} {State : Type} [Fintype State]
         st'.Bounded B := by
   obtain ⟨_, _, htiB, _, htcB⟩ := hB.head_le
   obtain ⟨hboB, hblB, _, _, _, hbrB⟩ := hB.bits_le
+  let g : ℕ → Bool := fun j => if st.bits.clear then false else cat.getD j false
   have hloop : ∀ r ≤ st.bits.len,
       ∃ (catR : List Bool) (tcR : ℕ),
         catR.length = cTot ∧ tcR ≤ cTot ∧ tcR ≤ B ∧
         (∀ j < cTot, catR.getD j false =
-          if st.bits.clear ∧ st.bits.off ≤ j ∧ j < st.bits.off + r then false
-          else cat.getD j false) ∧
+          if st.bits.off ≤ j ∧ j < st.bits.off + r then g j else cat.getD j false) ∧
         let stR : KMPSState :=
           { st with
             head := { st.head with
@@ -1275,10 +1281,7 @@ theorem reaches_readBits {k : ℕ} {State : Type} [Fintype State]
         subst hacc0
         subst hpow0
         rfl
-      refine ⟨cat, st.head.tgtCat, hlenCat, htgtCat, htcB,
-        fun j _ => by
-          have hno : ¬(st.bits.clear = true ∧ st.bits.off ≤ j ∧ j < st.bits.off + 0) := by omega
-          simp only [hno, ↓reduceIte],
+      refine ⟨cat, st.head.tgtCat, hlenCat, htgtCat, htcB, fun j _ => by simp,
         by simpa only [readBitsVal, pow_zero, hst] using hal,
         (hB.with_head (by omega) htiB htiB htcB htcB).with_bits hboB hblB (Nat.zero_le _)
           (Nat.zero_le _) (by omega) hbrB⟩
@@ -1297,52 +1300,34 @@ theorem reaches_readBits {k : ℕ} {State : Type} [Fintype State]
       have haddrB : addr ≤ B := by
         dsimp only [addr]
         omega
-      let st15a : KMPSState := { stR with head := { stR.head with mode := 15, tgtCat := addr } }
-      have hB15a : st15a.Bounded B := hBR.with_head (by omega) htiB htiB htcRB haddrB
       have hbitEq : catR.getD addr false = cat.getD addr false := by
         rw [hgetR addr haddr_lt]
         simp [addr]
       let fl := st.bits.clear && cat.getD addr false
-      let cat' := if fl then flipBitList catR addr else catR
       let stNext : KMPSState :=
         { st with
           head := { st.head with
             mode := 14, inPos := st.head.tgtIn, catPos := addr, tgtCat := addr },
           bits := { st.bits with
             idx := r + 1, acc := readBitsVal cat st.bits.off (r + 1), pow2 := 2 ^ (r + 1) } }
-      have hr14 := kmpsSingle_aligned M eS dM pM (w := w) (st := stR) (st' := st15a)
-        (hin := htgtIn) (cat := catR) (fl := false)
-        (by simp [kmpsStep, kmpsStepBits, stR, st15a, addr, show r < st.bits.len by omega])
-        hBR htcR rfl rfl
-      have hr15 := reaches_align_step M eS dM pM (w := w) (st := st15a) (st' := stNext)
-        (hin := htgtIn) (htgtIn := htgtIn) (cat := catR) (fl := fl)
-        (by dsimp only [st15a]; decide) hB15a htcR haddr_lt.le
+      have hrStep := reaches_seekCat_step M eS dM pM (w := w) (m2 := 15) (addr := addr)
+        (st := stR) (st' := stNext) (hin := htgtIn) (htgtIn := htgtIn) (cat := catR) (fl := fl)
+        (by dsimp only [stR]; decide) (by decide) (by omega) hBR htcR htcR haddr_lt.le haddrB
+        (by simp [kmpsStep, kmpsStepBits, stR, addr, show r < st.bits.len by omega])
         (by
-          simp only [kmpsStep, kmpsStepBits, st15a, stR, stNext,
+          simp only [kmpsStep, kmpsStepBits, stR, stNext,
             catalyticTape_at_nat (hlenR.symm ▸ haddr_lt), hbitEq, Option.getD_some]
           simp [readBitsVal, pow_succ, mul_comm, fl, addr]) rfl rfl
       have h2r1 : 2 ^ (r + 1) ≤ B := (Nat.pow_le_pow_right (by decide) hr).trans hpowB
       have hBNext : stNext.Bounded B :=
         (hB.with_head (by omega) htiB htiB haddrB haddrB).with_bits hboB hblB (by omega)
           ((readBitsVal_lt cat st.bits.off (r + 1)).le.trans h2r1) h2r1 hbrB
-      refine ⟨cat', addr, by rw [length_ite_flipBitList, hlenR], haddr_lt.le, haddrB,
-        fun j hj => ?_, (hreachR.trans hr14).trans hr15, hBNext⟩
-      rw [getD_ite_flipBitList (hlenR.symm ▸ haddr_lt)]
-      by_cases hja : j = addr
-      · rw [ite_eq_left hja, hja, hbitEq]
-        have hinR : st.bits.off ≤ addr ∧ addr < st.bits.off + (r + 1) := by
-          dsimp only [addr]
-          omega
-        cases hcl : st.bits.clear <;> cases hcb : cat.getD addr false
-        all_goals
-          simp only [List.getD_eq_getElem?_getD] at hcb
-          simp [fl, hcl, hcb, hinR]
-      · rw [ite_eq_right hja, hgetR j hj]
-        have hiff : (st.bits.off ≤ j ∧ j < st.bits.off + r) ↔
-            (st.bits.off ≤ j ∧ j < st.bits.off + (r + 1)) := by
-          dsimp only [addr] at hja
-          omega
-        simp [hiff]
+      have hat : ((cat.getD addr false) ^^ fl) = g addr := by
+        dsimp only [fl, g]
+        cases st.bits.clear <;> simp
+      exact ⟨_, addr, by rw [length_ite_flipBitList, hlenR], haddr_lt.le, haddrB,
+        getD_ite_flipBitList_slice_succ (fl := fl) hlenR haddr_lt hgetR hat,
+        hreachR.trans hrStep, hBNext⟩
   obtain ⟨cat', tc', hlen', htc', htcB', hget', hreach', hB'⟩ := hloop st.bits.len le_rfl
   let stEnd : KMPSState :=
     { st with
@@ -1351,7 +1336,11 @@ theorem reaches_readBits {k : ℕ} {State : Type} [Fintype State]
         idx := st.bits.len, acc := readBitsVal cat st.bits.off st.bits.len,
         pow2 := 2 ^ st.bits.len } }
   let stOut : KMPSState := { stEnd with head := { stEnd.head with mode := st.bits.ret } }
-  exact ⟨cat', tc', hlen', htc', htcB', hget',
+  exact ⟨cat', tc', hlen', htc', htcB',
+    fun j hj => by
+      rw [hget' j hj]
+      dsimp only [g]
+      cases st.bits.clear <;> simp,
     hreach'.trans (kmpsSingle_aligned M eS dM pM (st' := stOut) (fl := false)
       (by simp [kmpsStep, kmpsStepBits, stEnd, stOut]) hB' htc' rfl rfl),
     hB'.with_head_mode hbrB⟩
@@ -1433,47 +1422,24 @@ theorem reaches_writeBits {k : ℕ} {State : Type} [Fintype State]
       have haddrB : addr ≤ B := by
         dsimp only [addr]
         omega
-      let st17a : KMPSState := { stR with head := { stR.head with mode := 17, tgtCat := addr } }
-      have hB17a : st17a.Bounded B := hBR.with_head (by omega) htiB htiB htcRB haddrB
       let fl := st.bits.acc.testBit r
-      let cat' := if fl then flipBitList catR addr else catR
       let stNext : KMPSState :=
         { st with
           head := { st.head with
             mode := 16, inPos := st.head.tgtIn, catPos := addr, tgtCat := addr },
           bits := { st.bits with idx := r + 1 } }
-      have hr16 := kmpsSingle_aligned M eS dM pM (w := w) (st := stR) (st' := st17a)
-        (hin := htgtIn) (cat := catR) (fl := false)
-        (by simp [kmpsStep, kmpsStepBits, stR, st17a, addr, show r < st.bits.len by omega])
-        hBR htcR rfl rfl
-      have hr17 := reaches_align_step M eS dM pM (w := w) (st := st17a) (st' := stNext)
-        (hin := htgtIn) (htgtIn := htgtIn) (cat := catR) (fl := fl)
-        (by dsimp only [st17a]; decide) hB17a htcR haddr_lt.le
-        (by simp [kmpsStep, kmpsStepBits, st17a, stR, stNext, fl, addr]) rfl rfl
+      have hrStep := reaches_seekCat_step M eS dM pM (w := w) (m2 := 17) (addr := addr)
+        (st := stR) (st' := stNext) (hin := htgtIn) (htgtIn := htgtIn) (cat := catR) (fl := fl)
+        (by dsimp only [stR]; decide) (by decide) (by omega) hBR htcR htcR haddr_lt.le haddrB
+        (by simp [kmpsStep, kmpsStepBits, stR, addr, show r < st.bits.len by omega])
+        (by simp [kmpsStep, kmpsStepBits, stR, stNext, fl, addr]) rfl rfl
       have hBNext : stNext.Bounded B :=
         (hB.with_head (by omega) htiB htiB haddrB haddrB).with_bits hboB hblB (by omega)
           hbaB hbpB hbrB
-      refine ⟨cat', addr, by rw [length_ite_flipBitList, hlenR], haddr_lt.le, haddrB,
-        fun j hj => ?_, (hreachR.trans hr16).trans hr17, hBNext⟩
-      rw [getD_ite_flipBitList (hlenR.symm ▸ haddr_lt)]
-      by_cases hja : j = addr
-      · subst hja
-        have hinR : st.bits.off ≤ addr ∧ addr < st.bits.off + (r + 1) := by
-          dsimp only [addr]
-          omega
-        have hsub : addr - st.bits.off = r := by
-          dsimp only [addr]
-          omega
-        have hr0 : catR.getD addr false = cat.getD addr false := by
-          rw [hgetR addr haddr_lt]
-          simp [addr]
-        simp only [hr0, fl, hinR, hsub, and_self, ↓reduceIte]
-      · rw [ite_eq_right hja, hgetR j hj]
-        have hiff : (st.bits.off ≤ j ∧ j < st.bits.off + r) ↔
-            (st.bits.off ≤ j ∧ j < st.bits.off + (r + 1)) := by
-          dsimp only [addr] at hja
-          omega
-        simp [hiff]
+      exact ⟨_, addr, by rw [length_ite_flipBitList, hlenR], haddr_lt.le, haddrB,
+        getD_ite_flipBitList_slice_succ (fl := fl) hlenR haddr_lt hgetR
+          (by dsimp only [fl]; rw [Nat.add_sub_cancel_left]),
+        hreachR.trans hrStep, hBNext⟩
   obtain ⟨cat', tc', hlen', htc', htcB', hget', hreach', hB'⟩ := hloop st.bits.len le_rfl
   let stEnd : KMPSState :=
     { st with

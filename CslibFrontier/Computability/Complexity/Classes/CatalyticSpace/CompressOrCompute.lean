@@ -20,11 +20,9 @@ import Mathlib.Tactic.Ring
 Formalizes the Koucký–Mertz–Pyne–Sami (*Collapsing Catalytic Classes*, arXiv:2504.08444v1,
 §1.3, Theorems 1–2) compress-or-compute simulation natively on `Cslib.Complexity.CatalyticStep`:
 
-- Small-tree 1-clean-carry-bit streaming threshold evaluator (`reaches_solveStreamStep_fwd`,
-  `reaches_solveStreamStep_bwd`, `reaches_solveStreamLoop`, `reaches_solveSmallTree`).
-- Brute-force fallback search and cleanup (`reaches_clearSlice`, `reaches_incBrute`,
-  `reaches_bruteSearch`).
-- Recursive Euler-tour compression and exact unwinding (`reaches_compress_and_unwind`).
+- Small-tree 1-clean-carry-bit streaming threshold evaluator (`modes 33..39`).
+- Brute-force fallback search and cleanup (`modes 40..52`).
+- Recursive Euler-tour compression and exact unwinding (`modes 53..56`).
 
 ## Main results
 
@@ -49,8 +47,6 @@ open Cslib.Complexity Cslib.Catalytic
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
 
 /-! ### Parameter equations and offset bounds -/
-
-attribute [local irreducible] kmpsParams
 
 /-- Shared compression-stack offset and power-of-two bounds for `reaches_compPush` and
 `reaches_compPop`. -/
@@ -542,42 +538,6 @@ private theorem readBitsVal_of_bits_eq {cat : List Bool} {off len x : ℕ} (hx :
     exact (Nat.testBit_lt_two_pow
       (lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) (by omega)))).symm
 
-/-- Align `(inPos, catPos) ↦ (tgtIn, tgtCat)`, step into `(mode := m2, tgtCat := addr)`, re-align
-`catPos ↦ addr`, and execute one `.stay`-head step with optional catalytic bit flip `fl`. -/
-private theorem reaches_seekCat_step {k : ℕ} {State : Type} [Fintype State]
-    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
-    (dM : ℕ) (pM : Polynomial ℕ) {w : List Bool} {B cTot m2 addr : ℕ}
-    {st st' : KMPSState} {hin : st.head.inPos < w.length + 2}
-    {htgtIn : st.head.tgtIn < w.length + 2} {cat : List Bool} {fl : Bool}
-    (hmode : st.head.mode ≠ 0) (hm2 : m2 ≠ 0) (hm2B : m2 ≤ B)
-    (hB : st.Bounded B) (hcat : st.head.catPos ≤ cTot) (htgtCat : st.head.tgtCat ≤ cTot)
-    (haddr : addr ≤ cTot) (haddrB : addr ≤ B)
-    (hstep1 : kmpsStep M eS dM pM
-        ⟨{ st with head := { st.head with inPos := st.head.tgtIn, catPos := st.head.tgtCat } },
-          inputSymAt w ⟨st.head.tgtIn, htgtIn⟩, catalyticTape cat (st.head.tgtCat : ℤ)⟩ =
-      .cont { st with head := { st.head with
-        mode := m2, inPos := st.head.tgtIn, catPos := st.head.tgtCat, tgtCat := addr } }
-        .stay false .stay)
-    (hstep2 : kmpsStep M eS dM pM
-        ⟨{ st with head := { st.head with
-            mode := m2, inPos := st.head.tgtIn, catPos := addr, tgtCat := addr } },
-          inputSymAt w ⟨st.head.tgtIn, htgtIn⟩, catalyticTape cat (addr : ℤ)⟩ =
-      .cont st' .stay fl .stay)
-    (hin' : st'.head.inPos = st.head.tgtIn) (hcat' : st'.head.catPos = addr) :
-    KMPSReaches M eS dM pM w B cTot (kmpsCfg w st hin cat)
-      (kmpsCfg w st' (hin' ▸ htgtIn) (if fl then flipBitList cat addr else cat)) := by
-  obtain ⟨_, _, htiB, _, htcB⟩ := hB.head_le
-  let stA : KMPSState :=
-    { st with head := { st.head with
-      mode := m2, inPos := st.head.tgtIn, catPos := st.head.tgtCat, tgtCat := addr } }
-  have hBA : stA.Bounded B := hB.with_head hm2B htiB htiB htcB haddrB
-  have hr1 := reaches_align_noflip M eS dM pM (hin := hin) (htgtIn := htgtIn) (st' := stA)
-    hmode hB hcat htgtCat hstep1 rfl rfl
-  have hal := reaches_align M eS dM pM stA cat hm2 hBA htgtIn htgtIn htgtCat haddr
-  have hr2 := kmpsSingle_aligned M eS dM pM (hin := htgtIn) (st' := st') (fl := fl) hstep2
-    hBA.with_head_align haddr hin' hcat'
-  exact (hr1.trans hal).trans hr2
-
 /-- Extract root return and rank match from `reaches_unwindBounded` output and `boundedRank`. -/
 private theorem unwindBounded_of_rank {W c : ℕ} (F : LocalCatForest W c) {σ : Fin c → Bool}
     {K T s cnt r : ℕ} {x : LocalCatForest.Vertex W c × Bool}
@@ -760,7 +720,7 @@ private theorem reaches_solveStreamStep_bwd {k : ℕ} {State : Type} [Fintype St
   intro p B addr sBit xBit carry' thr
   obtain ⟨_, _, _, _, _, hcNeed_eq, hcNeed_B, h64, _, _, _, _, _, _, _⟩ :=
     kmpsParams_props M eS dM pM w
-  obtain ⟨hbwPos, _, hbwB, _, _, _, _, _, hex_le, _⟩ := kmpsParams_mat_bounds M eS dM pM w
+  obtain ⟨_, _, hbwB, _, _, _, _, _, hex_le, _⟩ := kmpsParams_mat_bounds M eS dM pM w
   obtain ⟨_, _, hti1, _, _⟩ := hB1.head_le
   obtain ⟨hiSB, _⟩ := hB1.stream_le
   obtain ⟨_, _, hp3, hp4, hp5, hp6, hp7, hp8, hp9, hp10⟩ := hB1.pow_le
@@ -812,7 +772,7 @@ private theorem reaches_solveStreamStep_bwd {k : ℕ} {State : Type} [Fintype St
       hB32m hinTgt hinTgt (haddr_lt.le.trans hcTot) (haddr_lt.le.trans hcTot)
   have hcat2_eq : cat2 = cat := by
     refine cat_eq_of_decodeMatRegFile_eq (base := p.extraBase) (n := p.kThr + 1) (d := p.dPow)
-      (m := p.bitW) (Nat.succ_pos _) hbwPos (hlen2.trans hlenCat.symm) ?_ ?_
+      (m := p.bitW) (hlen2.trans hlenCat.symm) ?_ ?_
     · rw [hmat2]
       dsimp only [st32m, p] at hslice1 hmat1 ⊢
       rw [hslice1, hmat1]
@@ -1593,7 +1553,7 @@ private theorem reaches_bruteSmallExit {α : Type} {k : ℕ} {State : Type} [Fin
     (hB2.with_head_mode ((by decide : 52 ≤ 64).trans h64)).with_comp hc1 hc2 (Nat.zero_le _)
   obtain ⟨catClr, tcClr, hlenClr, htcClr, hgetClr, hreach52, hBClr⟩ :=
     reaches_clearSlice M eS dM pM hcTot st52 catR hlenR hp rfl rfl hB52 hin2 hin2 hcat2 hcat2
-  have hcatClr_eq : catClr = cat := list_eq_of_length_and_getD (hlenClr.trans hlenCat.symm)
+  have hcatClr_eq : catClr = cat := list_eq_of_length_and_getD false (hlenClr.trans hlenCat.symm)
     fun j hj => by
       rw [hlenClr] at hj
       rw [hgetClr j hj]
@@ -2448,7 +2408,8 @@ private theorem reaches_compPop {k : ℕ} {State : Type} [Fintype State]
         dsimp only [off2, p] at hin2 ⊢
         omega
       exact hout5 j hj hge hnot2
-  have hcat8_eq : cat8 = cat := list_eq_of_length_and_getD (hlen8.trans hlenCat.symm) fun j hj => by
+  have hcat8_eq : cat8 = cat :=
+    list_eq_of_length_and_getD false (hlen8.trans hlenCat.symm) fun j hj => by
     rw [hlen8] at hj
     rw [hget8 j hj]
     by_cases hin1 : off1 ≤ j ∧ j < off1 + 2 * p.b

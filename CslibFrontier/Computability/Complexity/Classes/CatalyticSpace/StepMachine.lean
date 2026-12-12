@@ -1949,6 +1949,47 @@ theorem catalyticTape_flipBitList (cat : List Bool) (j : ℕ) :
       | some b => simp [List.getElem?_set_ne hne.symm]
     · rfl
 
+/-- Reading `catalyticTape cat` at an in-range natural index returns `some (cat.getD j false)`. -/
+theorem catalyticTape_at_nat {cat : List Bool} {j : ℕ} (hj : j < cat.length) :
+    catalyticTape cat (j : ℤ) = some (cat.getD j false) := by
+  simp [catalyticTape, List.getD_eq_getElem?_getD, hj]
+
+/-- Conditionally flipping one bit preserves the length of a catalytic tape list. -/
+theorem length_ite_flipBitList (cat : List Bool) (j : ℕ) (fl : Bool) :
+    (if fl then flipBitList cat j else cat).length = cat.length := by
+  cases fl <;> simp
+
+/-- Reading bit `j` after conditionally flipping `idx < cat.length` XORs index `idx` by `fl`. -/
+theorem getD_ite_flipBitList {cat : List Bool} {idx j : ℕ} {fl : Bool} (hidx : idx < cat.length) :
+    (if fl then flipBitList cat idx else cat).getD j false =
+      if j = idx then (cat.getD j false) ^^ fl else cat.getD j false := by
+  cases fl
+  · simp
+  · simp only [↓reduceIte, getD_flipBitList hidx]
+    by_cases h : j = idx
+    · subst h
+      simp
+    · simp [h]
+
+/-- Two equal-length lists agree if their defaulted lookups with `d` agree on all valid indices. -/
+theorem list_eq_of_length_and_getD {α : Type*} (d : α) {l₁ l₂ : List α}
+    (hlen : l₁.length = l₂.length)
+    (hget : ∀ j < l₁.length, l₁.getD j d = l₂.getD j d) : l₁ = l₂ := by
+  refine List.ext_getElem hlen fun i hi₁ hi₂ => ?_
+  have h := hget i hi₁
+  simpa [List.getD_eq_getElem?_getD, hi₁, hi₂] using h
+
+/-- Flipping the same in-range index twice restores the catalytic tape list. -/
+theorem flipBitList_flipBitList {cat : List Bool} {idx : ℕ} (hidx : idx < cat.length) :
+    flipBitList (flipBitList cat idx) idx = cat := by
+  refine list_eq_of_length_and_getD false (by simp) fun j _ => ?_
+  rw [getD_flipBitList (by simpa using hidx)]
+  by_cases h : j = idx
+  · subst h
+    rw [ite_eq_left rfl, getD_flipBitList hidx, ite_eq_left rfl]
+    simp
+  · rw [ite_eq_right h, getD_flipBitList hidx, ite_eq_right h]
+
 /-- One high-level step of `P` on read-only input word `w`. -/
 @[expose] def CatalyticCounterProgram.exec (P : CatalyticCounterProgram) (w : List Bool)
     (c : CatCounterCfg) : CatCounterCfg :=

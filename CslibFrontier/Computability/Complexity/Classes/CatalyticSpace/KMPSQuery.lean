@@ -14,11 +14,15 @@ import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSTour
 /-!
 # Macro-step reachability for KMPS on-the-fly matrix entry oracle (`modes 18..24`)
 
-Formalizes `reaches_queryEntry`: on any small tree `|treeFinset σ| < K`, the KMPS step machine
-(`kmpsStepQuery` / `kmpsStepQueryTail`, `modes 18..24`) computes
-`query.val = ptmTreeMatrix M eS w s c σ K u v` via `reaches_findRank`, bounded backward unwind
-(`reaches_unwindBounded`), and `reaches_tourWalkN`, returning to `mode = 27` while restoring the
-entire catalytic tape `cat` bit-for-bit.
+Formalizes the KMPS on-the-fly matrix-entry oracle (`kmpsStepQuery` / `kmpsStepQueryTail`,
+`modes 18..24`) via `reaches_findRank`, bounded backward unwind (`reaches_unwindBounded`), and
+`reaches_tourWalkN`, returning to `mode = 27` while restoring the entire catalytic tape `cat`
+bit-for-bit.
+
+## Main results
+
+* `Cslib.Complexity.CatalyticStep.reaches_queryEntry`: on any small tree `|treeFinset σ| < K`,
+  computes `query.val = ptmTreeMatrix M eS w s c σ K u v` and restores `cat` bit-for-bit.
 -/
 
 public section
@@ -120,36 +124,6 @@ private theorem kmpsSingle_queryTail_noflip {k : ℕ} {State : Type} [Fintype St
   kmpsSingle_queryTail M eS dM pM h1 h2 hi hc hstep hB hcat hin' hcat'
 
 /-! ### Phase 4: On-the-fly bounded-unwind matrix entry oracle (`modes 18..24`) -/
-
-private theorem ptmStepCode_flip_implies_onCell {k : ℕ} {State : Type} [Fintype State]
-    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
-    (n s c pow3Val wCode nx : ℕ) (bit : Bool) (inSym catSym : Option Bool)
-    (hsc : ptmStepCode M eS n s c pow3Val false bit wCode inSym catSym = some (some nx, true)) :
-    decide (wState (Fintype.card State) wCode ≠ 0 ∧
-      1 ≤ wCatPos (Fintype.card State) n c wCode ∧
-      wCatPos (Fintype.card State) n c wCode ≤ c) = true := by
-  by_contra hon
-  simp only [Bool.not_eq_true, decide_eq_false_iff_not] at hon
-  unfold ptmStepCode at hsc
-  dsimp only at hsc
-  by_cases hst0 : wState (Fintype.card State) wCode = 0
-  · simp [hst0] at hsc
-  · simp only [hst0, ↓reduceIte] at hsc
-    by_cases hltS : wState (Fintype.card State) wCode - 1 < Fintype.card State
-    · simp only [hltS, ↓reduceDIte] at hsc
-      have honf : decide (1 ≤ wCatPos (Fintype.card State) n c wCode ∧
-          wCatPos (Fintype.card State) n c wCode ≤ c) = false :=
-        decide_eq_false fun h => hon ⟨hst0, h⟩
-      simp only [catFlipOpt, honf, Bool.false_eq_true, ↓reduceIte] at hsc
-      generalize ((Action.emptyOracleEquiv (M.tr
-          (eS.symm ⟨wState (Fintype.card State) wCode - 1, hltS⟩) inSym
-          (Fin.lastCases catSym _) Empty.elim bit)).workTapes (Fin.last k)).1 = act at hsc
-      generalize shiftBounded (wCatPos (Fintype.card State) n c wCode) (c + 1) _ = sh at hsc
-      generalize stepCleanTapes s pow3Val.size ((2 * s + 1) * pow3Val) k
-        (wTapes (Fintype.card State) n c wCode) _ = tp at hsc
-      rcases act with _ | (_ | _) <;> cases sh <;> cases tp <;> simp at hsc
-    · simp only [hltS, ↓reduceDIte] at hsc
-      cases hsc
 
 /-- Shared post-coin-query transition state (`mode 20` on coin `0`, `mode 9` unwind on coin `1`). -/
 private def queryCoinNextState (st : KMPSState) (coin : Bool) (savedNode savedSteps : ℕ) :
@@ -256,7 +230,8 @@ private theorem reaches_queryCoin_hit {k : ℕ} {State : Type} [Fintype State]
         catalyticTape cat (cell : ℤ) else none) =
       ((ptmForest M eS w p.s p.c).catCell
         ⟨st.query.savedNode - 1, Nat.sub_one_lt_of_le hpos
-          (le_of_le_of_eq hnode (congrArg KMPSParams.wCard hp))⟩).map
+          (le_of_le_of_eq hnode
+            ((congrArg KMPSParams.wCard hp).trans (kmpsParams_wCard_eq M eS dM pM w)))⟩).map
         (catSlice cat st.comp.actOff p.c))
     (hst21b : st21b =
       let p := kmpsParams M eS dM pM w
@@ -272,14 +247,16 @@ private theorem reaches_queryCoin_hit {k : ℕ} {State : Type} [Fintype State]
         (wInPos (Fintype.card State) (kmpsParams M eS dM pM w).n (st.query.savedNode - 1)))
       (((ptmForest M eS w (kmpsParams M eS dM pM w).s (kmpsParams M eS dM pM w).c).catCell
         ⟨st.query.savedNode - 1, Nat.sub_one_lt_of_le hpos
-          (le_of_le_of_eq hnode (congrArg KMPSParams.wCard hp))⟩).map
+          (le_of_le_of_eq hnode
+            ((congrArg KMPSParams.wCard hp).trans (kmpsParams_wCard_eq M eS dM pM w)))⟩).map
         (catSlice cat st.comp.actOff (kmpsParams M eS dM pM w).c)) =
       some (some nx, fl)) :
     let p := kmpsParams M eS dM pM w
     let B := kmpsRegBound k (Fintype.card State) dM pM w.length
     let W := ptmWCard k (Fintype.card State) w.length p.s p.c
     let wCode : Fin W := ⟨st.query.savedNode - 1, Nat.sub_one_lt_of_le hpos
-      (le_of_le_of_eq hnode (congrArg KMPSParams.wCard hp))⟩
+      (le_of_le_of_eq hnode
+        ((congrArg KMPSParams.wCard hp).trans (kmpsParams_wCard_eq M eS dM pM w)))⟩
     let x : LocalCatForest.Vertex W p.c := (some wCode, catSlice cat st.comp.actOff p.c)
     let hit := ptmStepHitsRank M eS w p.s p.c p.kThr st.query.coin x st.query.v
     ∃ (inP' catP' : ℕ) (q' : KMPSQuery) (tr' : KMPSTour) (hin' : inP' < w.length + 2),
@@ -313,13 +290,15 @@ private theorem reaches_queryCoin_hit {k : ℕ} {State : Type} [Fintype State]
       tour := { st.tour with
         fwd := false, node := nx + 1, dir := true, steps := 0, cnt := 0,
         goal := 2 * p.kThr, loopRet := 22 } }
-  have hst_w : st.params.wCard = W := congrArg KMPSParams.wCard hp
+  have hpn : p.n = w.length := kmpsParams_n_eq M eS dM pM w
+  have hpW : p.wCard = W := kmpsParams_wCard_eq M eS dM pM w
+  have hst_w : st.params.wCard = W := (congrArg KMPSParams.wCard hp).trans hpW
   have hres : ptmStepFlat M eS p.n p.s p.c p.pow3 false st.query.coin wCode.val
       (inputSymAt w ⟨ip, hip⟩) ((F.catCell wCode).map x.2) = ⟨true, nx + 1, fl⟩ := by
-    rw [inputSymAt_eq_inputSymbolAt]
-    change ptmStepFlat M eS w.length p.s p.c (pow3Window p.s) false st.query.coin wCode.val
-      (Turing.inputAt w ip) ((F.catCell wCode).map x.2) = ⟨true, nx + 1, fl⟩
-    dsimp only [ptmStepFlat]
+    have hinEq : inputSymAt w ⟨ip, hip⟩ = Turing.inputAt w ip :=
+      inputSymAt_eq_inputSymbolAt w ⟨ip, hip⟩
+    rw [hinEq, hpn, kmpsParams_pow3_eq M eS dM pM w]
+    dsimp only [ptmStepFlat, p, F, x, wCode]
     rw [hsc]
   have hr21 := kmpsSingle_queryTail M eS dM pM (w := w) (st := st21b) (st' := st13)
     (hin := hip) (cat := cat) (fl := fl) (show 21 ≤ 21 by decide) (show 21 ≤ 24 by decide) rfl rfl
@@ -328,19 +307,32 @@ private theorem reaches_queryCoin_hit {k : ℕ} {State : Type} [Fintype State]
       simp only [st21b, st13, ↓reduceIte, hp]
       dsimp only [wCode, ip, cell, tourCellAddr, tourOnCell, p, F, x] at hsimCat hres ⊢
       rw [hsimCat, hres]
-      simp [show nx + 1 ≤ (kmpsParams M eS dM pM w).wCard from Nat.succ_le_of_lt hlt])
+      simp [show nx + 1 ≤ (kmpsParams M eS dM pM w).wCard from hpW.symm ▸ Nat.succ_le_of_lt hlt])
     hB21b hcellC rfl rfl
   have hB13 : st13.Bounded B :=
     (hB21b.with_head_mode ((by decide : 13 ≤ 64).trans h64)).with_tour
-      ((Nat.succ_le_of_lt hlt).trans ((Nat.le_mul_of_pos_left _ (by decide : 0 < 2)).trans h2WB))
+      ((Nat.succ_le_of_lt hlt).trans ((Nat.le_mul_of_pos_left _ (by decide : 0 < 2)).trans
+        (by rw [← kmpsParams_wCard_eq M eS dM pM w]; exact h2WB)))
       htsiB htrB (Nat.zero_le _) (Nat.zero_le _) h2kB ((by decide : 22 ≤ 64).trans h64)
-  have hfl_on : fl = true → tourOnCell (Fintype.card State) p.n p.c wCode.val = true := fun hfl =>
-    ptmStepCode_flip_implies_onCell M eS w.length p.s p.c (pow3Window p.s) wCode.val nx
-      st.query.coin _ _ (hfl ▸ hsc)
+  have hfl_on : fl = true →
+      decide (wState (Fintype.card State) wCode.val ≠ 0 ∧
+        1 ≤ wCatPos (Fintype.card State) w.length p.c wCode.val ∧
+        wCatPos (Fintype.card State) w.length p.c wCode.val ≤ p.c) = true := fun hfl =>
+    (ptmCatCell_isSome_eq _ _ _ _).symm.trans (ptmStepCode_flip_valid M eS (hfl ▸ hsc))
   have hoff' : st.comp.actOff + p.c ≤ kmpsCNeed k (Fintype.card State) dM pM w.length :=
     congrArg KMPSParams.c hp ▸ hoff
   obtain ⟨hslice1, _⟩ := flipBitList_active_slice M eS w p.s p.c st.comp.actOff cTot cat
     hlenCat (by omega) wCode st.head.tgtCat fl hfl_on
+  have hcell_eq : cell = (if decide (wState (Fintype.card State) wCode.val ≠ 0 ∧
+      1 ≤ wCatPos (Fintype.card State) w.length p.c wCode.val ∧
+      wCatPos (Fintype.card State) w.length p.c wCode.val ≤ p.c) then
+      st.comp.actOff + (wCatPos (Fintype.card State) w.length p.c wCode.val - 1)
+      else st.head.tgtCat) := by
+    simp only [cell, tourCellAddr, tourOnCell, hpn]
+  have hslice1' : catSlice cat1 st.comp.actOff p.c =
+      if fl then flipBitAt (catSlice cat st.comp.actOff p.c) (F.catCell wCode)
+      else catSlice cat st.comp.actOff p.c := by
+    simpa only [cat1, ← hcell_eq] using hslice1
   obtain ⟨s, cnt', cat2, in2, cat2Pos, scanI2, ret2, fwd2, scanU2, hin2, hs_le, hlen2,
     hcat2, hslice2, hout2, hbr2, hreach13, hB2⟩ :=
     reaches_unwindBounded M eS dM pM hcTot st13 cat1
@@ -361,11 +353,13 @@ private theorem reaches_queryCoin_hit {k : ℕ} {State : Type} [Fintype State]
       simpa only [boundedRank, st13, st21b, queryCoinAligned, Nat.sub_zero, hnode13, x2] using
         hbr2.symm
     have hhit_def : hit = decide (boundedRank F p.kThr x1.1 = some st.query.v) := by
-      dsimp only [hit, ptmStepHitsRank, x]
-      rw [show wInPos (Fintype.card State) w.length wCode.val = ip from rfl, hsc]
+      dsimp only [hit, ptmStepHitsRank, x, F, p]
+      rw [show wInPos (Fintype.card State) w.length wCode.val = ip by
+        dsimp only [ip, p]
+        rw [kmpsParams_n_eq]]
+      rw [hsc]
       dsimp only
-      rw [dite_eq_left hlt, ← hslice1]
-      rfl
+      rw [dite_eq_left hlt, ← hslice1']
     rw [hhit_def, hbr_eq]
     cases LocalCatForest.tourCode x2 <;> cases x2.2 <;> simp [valOf]
   let st22 : KMPSState :=
@@ -416,18 +410,9 @@ private theorem reaches_queryCoin_hit {k : ℕ} {State : Type} [Fintype State]
     simp only [st9, st22, st13, st21b, Nat.sub_zero, ↓reduceIte] at hB3
     rw [hst9x, hback] at hB3
     simpa only [st23, st9, st22, st13, st21b, x1, LocalCatForest.tourCode_mk, valOf] using hB3
-  obtain ⟨_, hi23, hti23, hc23, _⟩ := hB23.head_le
+  obtain ⟨_, hi23, hti23, _, _⟩ := hB23.head_le
   let st24b : KMPSState :=
     { st23 with head := { st23.head with mode := 24, catPos := cell, tgtCat := cell } }
-  have hr23_24 := (kmpsSingle_queryTail_noflip M eS dM pM (w := w) (st := st23)
-    (st' := { st23 with head := { st23.head with mode := 24, tgtCat := cell } })
-    (hin := hin3) (cat := cat1) (show 21 ≤ 23 by decide) (show 23 ≤ 24 by decide)
-    rfl rfl (by simp [kmpsStepQueryTail, st23, st9, st22, st13, st21b]) hB23 hcat3 rfl rfl).trans
-    (reaches_align M eS dM pM
-      { st23 with head := { st23.head with mode := 24, tgtCat := cell } } cat1
-      (show 24 ≠ 0 by decide)
-      (hB23.with_head ((by decide : 24 ≤ 64).trans h64) hi23 hti23 hc23 hcellB)
-      hin3 hin3 hcat3 hcellC)
   have hB24b : st24b.Bounded B :=
     hB23.with_head ((by decide : 24 ≤ 64).trans h64) hi23 hti23 hcellB hcellB
   have hcat_unflip : (if fl then flipBitList cat1 cell else cat1) = cat := by
@@ -435,22 +420,26 @@ private theorem reaches_queryCoin_hit {k : ℕ} {State : Type} [Fintype State]
     · simp [cat1, hfl]
     · have hon := hfl_on hfl
       have hcell_lt : cell < cat.length := by
-        simp only [cell, tourCellAddr, hon, ↓reduceIte]
-        simp only [tourOnCell, decide_eq_true_eq] at hon
+        rw [hcell_eq]
+        simp only [hon, ↓reduceIte]
+        simp only [decide_eq_true_eq] at hon
         omega
       simpa only [cat1, hfl, ↓reduceIte] using flipBitList_flipBitList hcell_lt
   let stOut := queryCoinNextState st24b st.query.coin st.query.savedNode st.query.savedSteps
-  have hr24 : KMPSReaches M eS dM pM w B cTot (kmpsCfg w st24b hin3 cat1)
+  have hr23_24 : KMPSReaches M eS dM pM w B cTot (kmpsCfg w st23 hin3 cat1)
       (kmpsCfg w stOut ((queryCoinNextState_inPos st24b _ _ _).symm ▸ hin3) cat) := by
-    simpa only [st24b, hcat_unflip] using
-      kmpsSingle_queryTail M eS dM pM (w := w) (st := st24b) (st' := stOut)
-        (hin := hin3) (cat := cat1) (fl := fl) (show 21 ≤ 24 by decide) (show 24 ≤ 24 by decide)
-        rfl rfl
-        (by
+    simpa only [hcat_unflip] using
+      reaches_seekCat_step M eS dM pM (w := w) (m2 := 24) (addr := cell)
+        (st := st23) (st' := stOut) (hin := hin3) (htgtIn := hin3) (cat := cat1) (fl := fl)
+        (by dsimp only [st23]; decide) (by decide) ((by decide : 24 ≤ 64).trans h64)
+        hB23 hcat3 hcat3 hcellC hcellB
+        ((kmpsStep_aligned_queryTail M eS dM pM _ (show 21 ≤ 23 by decide) (show 23 ≤ 24 by decide)
+          rfl rfl).trans (by simp [kmpsStepQueryTail, st23, st9, st22, st13, st21b]))
+        ((kmpsStep_aligned_queryTail M eS dM pM _ (show 21 ≤ 24 by decide) (show 24 ≤ 24 by decide)
+          rfl rfl).trans (by
           dsimp only [stOut]
           unfold kmpsStepQueryTail queryCoinNextState
-          cases hc : st.query.coin <;> simp [st24b, st23, st9, st22, st13, st21b, hc])
-        hB24b hcellC
+          cases hc : st.query.coin <;> simp [st24b, st23, st9, st22, st13, st21b, hc]))
         (queryCoinNextState_inPos st24b _ _ _) (queryCoinNextState_catPos st24b _ _ _)
   have hBOut : stOut.Bounded B := queryCoinNextState_bounded hB24b h64 hqsnB hqssB
   have hr9' : KMPSReaches M eS dM pM w B cTot (kmpsCfg w st9 hin2 cat2)
@@ -459,8 +448,8 @@ private theorem reaches_queryCoin_hit {k : ℕ} {State : Type} [Fintype State]
     simp only [st9, st22, st13, st21b, Nat.sub_zero, ↓reduceIte, hst9x, hback, hcat3_eq] at hreach9
     simpa only [st23, st9, st22, st13, st21b, x1, LocalCatForest.tourCode_mk, valOf] using hreach9
   have htot :=
-    ((((hr21.trans (by simpa only [st13, st21b, Nat.zero_add, hnode13] using hreach13)).trans
-      hr22).trans hr9').trans hr23_24).trans hr24
+    (((hr21.trans (by simpa only [st13, st21b, Nat.zero_add, hnode13] using hreach13)).trans
+      hr22).trans hr9').trans hr23_24
   refine ⟨in3, cell, st24b.query, st24b.tour, hin3, hcellC, rfl, rfl, rfl, rfl, rfl, ?_⟩
   cases hc : st.query.coin <;>
     (simp only [stOut, queryCoinNextState, st24b, st23, st9, st22, st13, st21b, hc, Bool.not_false,
@@ -483,7 +472,8 @@ private theorem reaches_queryCoin {k : ℕ} {State : Type} [Fintype State]
     let B := kmpsRegBound k (Fintype.card State) dM pM w.length
     let W := ptmWCard k (Fintype.card State) w.length p.s p.c
     let wCode : Fin W := ⟨st.query.savedNode - 1, by
-      rw [show st.params.wCard = W by rw [hp]; rfl] at hnode
+      rw [show st.params.wCard = W from
+        (congrArg KMPSParams.wCard hp).trans (kmpsParams_wCard_eq M eS dM pM w)] at hnode
       omega⟩
     let x : LocalCatForest.Vertex W p.c := (some wCode, catSlice cat st.comp.actOff p.c)
     let hit := ptmStepHitsRank M eS w p.s p.c p.kThr st.query.coin x st.query.v
@@ -539,7 +529,9 @@ private theorem reaches_queryCoin {k : ℕ} {State : Type} [Fintype State]
       hr_to_21b.trans hreach', hB'⟩
   · have hhit0 : hit = false := by
       dsimp only [hit, ptmStepHitsRank, x, F]
-      rw [show wInPos (Fintype.card State) w.length wCode.val = ip from rfl]
+      rw [show wInPos (Fintype.card State) w.length wCode.val = ip by
+        dsimp only [ip, p]
+        rw [kmpsParams_n_eq]]
       cases hsc : ptmStepCode M eS w.length p.s p.c (pow3Window p.s) false st.query.coin wCode.val
           (Turing.inputAt w ip) ((F.catCell wCode).map x.2) with
       | none => rfl
@@ -559,22 +551,24 @@ private theorem reaches_queryCoin {k : ℕ} {State : Type} [Fintype State]
           (inputSymAt w ⟨st21b.head.inPos, hip⟩) simCat0
         (res0.ok && decide (0 < res0.nextNode) && decide (res0.nextNode ≤ p0.wCard)) = false := by
       dsimp only [st21b, st21a]
-      simp only [hp, inputSymAt_eq_inputSymbolAt]
-      dsimp only [wCode, ip, cell, tourCellAddr, tourOnCell, p] at hsimCat ⊢
+      have hinEq : inputSymAt w ⟨ip, hip⟩ = Turing.inputAt w ip :=
+        inputSymAt_eq_inputSymbolAt w ⟨ip, hip⟩
+      rw [hp, hinEq]
+      dsimp only [wCode, cell, tourCellAddr, tourOnCell, p] at hsimCat ⊢
       rw [hsimCat]
-      change
-        (let res0 := ptmStepFlat M eS w.length p.s p.c (pow3Window p.s) false st.query.coin
-            wCode.val (Turing.inputAt w ip) ((F.catCell wCode).map x.2)
-         res0.ok && decide (0 < res0.nextNode) && decide (res0.nextNode ≤ W)) = false
-      dsimp only [ptmStepFlat]
+      simp only [kmpsParams_n_eq, kmpsParams_pow3_eq, kmpsParams_wCard_eq,
+        Bool.and_eq_false_iff, decide_eq_false_iff_not, not_lt, not_le]
+      unfold ptmStepFlat
       cases hsc : ptmStepCode M eS w.length p.s p.c (pow3Window p.s) false st.query.coin wCode.val
           (Turing.inputAt w ip) ((F.catCell wCode).map x.2) with
-      | none => rfl
+      | none => simp
       | some q0 =>
         rcases q0 with ⟨_ | nx, fl⟩
-        · rfl
+        · simp
         · have hge : ¬ nx < W := fun hlt => hvalid ⟨nx, fl, hlt, hsc⟩
-          simp [show ¬ nx + 1 ≤ W by omega]
+          right
+          dsimp only [W, p] at hge ⊢
+          omega
     obtain ⟨hmiss, hBmiss⟩ := reaches_queryCoin_miss M eS dM pM st21b cat rfl rfl rfl hB21b
       hip hcellC hcondF
     have htot := KMPSReaches.trans (B := B) hr_to_21b hmiss
@@ -646,7 +640,8 @@ private theorem reaches_queryWalkBack {k : ℕ} {State : Type} [Fintype State]
   obtain ⟨cat2, in2, cat2Pos, scanI2, ret2, scanU2, hin2, hlen2, hcat2, hslice2, hout2,
     hreach9, hB2⟩ :=
     reaches_tourWalkN M eS dM pM hcTot st9 cat1 hlen1 hp rfl
-      (le_of_le_of_eq (Nat.succ_le_of_lt wCode.isLt) (congrArg KMPSParams.wCard hp).symm)
+      (le_of_le_of_eq (Nat.succ_le_of_lt wCode.isLt)
+        ((congrArg KMPSParams.wCard hp).trans (kmpsParams_wCard_eq M eS dM pM w)).symm)
       (Nat.zero_le _) hoff hB9 hinW hinW hcatW hcatW
   have hx1_eq : ((nodeOf W (wCode.val + 1) wCode.isLt,
       catSlice cat1 st.comp.actOff p.c), true) = x1 :=
@@ -814,7 +809,8 @@ theorem reaches_queryEntry {k : ℕ} {State : Type} [Fintype State]
             (hB1.with_head_mode ((by decide : 20 ≤ 64).trans h64)).with_query hquB hqvB
               (Nat.zero_le _)
               (by simpa only [st19, hxCode, valOf] using htn1) hts1 hqscB
-          have hwCardEq : st.params.wCard = W := congrArg KMPSParams.wCard hp
+          have hwCardEq : st.params.wCard = W :=
+            (congrArg KMPSParams.wCard hp).trans (kmpsParams_wCard_eq M eS dM pM w)
           obtain ⟨in2, cat2Pos, q2, tr2, hin2, hcat2, _, hqv2, hqval2, hqsn2, hqss2,
             hreachC0, hBC0⟩ :=
             reaches_queryCoin M eS dM pM hcTot st20 cat1 hlen1 hp rfl (Nat.succ_pos _)

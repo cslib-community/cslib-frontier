@@ -20,7 +20,6 @@ import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatrixPower
 import CslibFrontier.Foundations.Data.Nat.Fields
 import CslibFrontier.Foundations.Data.Nat.RadixUpdate
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Native catalytic PTM configuration forest and tree-indexed transition matrix
@@ -270,6 +269,16 @@ catalytic endmarker. -/
     let cp := wCatPos cardS n c wCode
     if h : 1 ≤ cp ∧ cp ≤ c then some ⟨cp - 1, by omega⟩ else none
 
+/-- Boolean characterization of when `ptmCatCell` points to an active catalytic tape cell. -/
+theorem ptmCatCell_isSome_eq (cardS n c wCode : ℕ) :
+    (ptmCatCell cardS n c wCode).isSome =
+      decide (wState cardS wCode ≠ 0 ∧
+        1 ≤ wCatPos cardS n c wCode ∧ wCatPos cardS n c wCode ≤ c) := by
+  unfold ptmCatCell
+  by_cases h0 : wState cardS wCode = 0
+  · simp [h0]
+  · by_cases h1 : 1 ≤ wCatPos cardS n c wCode ∧ wCatPos cardS n c wCode ≤ c <;> simp [h0, h1]
+
 /-- Shift a `ℕ` position in `[0, maxPos]` by `SignType`, returning `none` if out of bounds. -/
 @[expose] def shiftBounded (pos maxPos : ℕ) : SignType → Option ℕ
   | .neg => if pos = 0 then none else some (pos - 1)
@@ -389,7 +398,9 @@ When `forForest = true`, halted states (`wState = 0`) step to the virtual super-
     | _, _, _ => none
   else none
 
-private theorem ptmStepCode_flip_valid {k : ℕ} {State : Type} [Fintype State]
+/-- A `ptmStepCode` transition flips a catalytic cell (`flip = true`) only when `ptmCatCell` points
+to an active catalytic cell. -/
+theorem ptmStepCode_flip_valid {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     {n s c pow3Val wCode : ℕ} {forForest bit : Bool} {inSym catSym : Option Bool}
     {nextOpt : Option ℕ}
@@ -413,30 +424,13 @@ private theorem ptmStepCode_flip_valid {k : ℕ} {State : Type} [Fintype State]
         have honf : decide (1 ≤ wCatPos (Fintype.card State) n c wCode ∧
             wCatPos (Fintype.card State) n c wCode ≤ c) = false := decide_eq_false hon
         simp only [catFlipOpt, honf, Bool.false_eq_true, ↓reduceIte] at hstep
-        cases hact : ((Action.emptyOracleEquiv (M.tr
+        generalize ((Action.emptyOracleEquiv (M.tr
             (eS.symm ⟨wState (Fintype.card State) wCode - 1, hlt⟩) inSym
-            (Fin.lastCases catSym _) Empty.elim bit)).workTapes (Fin.last k)).1 with
-        | none =>
-          rw [hact] at hstep
-          dsimp only at hstep
-          generalize shiftBounded (wCatPos (Fintype.card State) n c wCode) (c + 1) _ =
-            sh at hstep
-          generalize stepCleanTapes s pow3Val.size ((2 * s + 1) * pow3Val) k
-            (wTapes (Fintype.card State) n c wCode) _ = tp at hstep
-          cases sh <;> cases tp <;> simp at hstep
-        | some o =>
-          cases o with
-          | none =>
-            rw [hact] at hstep
-            dsimp only at hstep
-            generalize shiftBounded (wCatPos (Fintype.card State) n c wCode) (c + 1) _ =
-            sh at hstep
-            generalize stepCleanTapes s pow3Val.size ((2 * s + 1) * pow3Val) k
-              (wTapes (Fintype.card State) n c wCode) _ = tp at hstep
-            cases sh <;> cases tp <;> simp at hstep
-          | some _ =>
-            rw [hact] at hstep
-            simp at hstep
+            (Fin.lastCases catSym _) Empty.elim bit)).workTapes (Fin.last k)).1 = act at hstep
+        generalize shiftBounded (wCatPos (Fintype.card State) n c wCode) (c + 1) _ = sh at hstep
+        generalize stepCleanTapes s pow3Val.size ((2 * s + 1) * pow3Val) k
+          (wTapes (Fintype.card State) n c wCode) _ = tp at hstep
+        rcases act with _ | (_ | _) <;> cases sh <;> cases tp <;> simp at hstep
     · simp only [hlt, ↓reduceDIte] at hstep
       cases hstep
 
@@ -1612,28 +1606,6 @@ theorem mem_iff_ptmTreeMatrix_threshold {α : Type} {k : ℕ} {State : Type} [Fi
   let L := 2 ^ d
   L * (d + 1) + L + 2
 
-private theorem ptmTreeMatrix_pow_lt_two_pow_bitWidth {k : ℕ} {State : Type} [Fintype State]
-    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
-    (w : List Bool) (s c : ℕ) (τ : Fin c → Bool) (K : ℕ) (u v : Fin (K + 1)) :
-    let L := 2 ^ Nat.clog 2 (K + 1)
-    ((ptmTreeMatrix M eS w s c τ K) ^ L) u v < 2 ^ ptmBitWidth K := by
-  intro L
-  set d := Nat.clog 2 (K + 1)
-  have hLpos : 1 ≤ L := Nat.one_le_pow _ _ (by decide)
-  have hKle : K + 1 ≤ 2 ^ d := Nat.le_pow_clog (by decide) (K + 1)
-  calc ((ptmTreeMatrix M eS w s c τ K) ^ L) u v
-      ≤ 2 ^ L * (K + 1) ^ (L - 1) :=
-        natMatrix_pow_le _ (ptmTreeMatrix_le_two M eS w s c τ K) L hLpos u v
-    _ ≤ 2 ^ L * (K + 1) ^ L :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos K) (by omega))
-    _ ≤ 2 ^ L * (2 ^ d) ^ L := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hKle L)
-    _ = 2 ^ (L * (d + 1)) := by
-        rw [← pow_mul, ← pow_add]
-        congr 1
-        ring
-    _ < 2 ^ ptmBitWidth K :=
-        Nat.pow_lt_pow_right (by decide) (by dsimp only [ptmBitWidth, L, d]; omega)
-
 theorem zmod_ptmTreeMatrix_pow_val {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (w : List Bool) (s c : ℕ) (τ : Fin c → Bool) (K : ℕ) (u v : Fin (K + 1)) :
@@ -1648,9 +1620,12 @@ theorem zmod_ptmTreeMatrix_pow_val {k : ℕ} {State : Type} [Fintype State]
     change ((ptmTreeMatrix M eS w s c τ K).map (Nat.castRingHom (ZMod (2 ^ m)))) ^ L = _
     exact (Matrix.map_pow (f := Nat.castRingHom (ZMod (2 ^ m)))
       (ptmTreeMatrix M eS w s c τ K) L).symm
+  have hlt : ((ptmTreeMatrix M eS w s c τ K) ^ L) u v < 2 ^ m :=
+    natMatrix_pow_lt_two_pow _ (ptmTreeMatrix_le_two M eS w s c τ K)
+      (Nat.one_le_pow _ _ (by decide))
+      (Nat.lt_of_le_of_lt (Nat.le_add_right _ L) (Nat.lt_add_of_pos_right (by decide))) u v
   rw [hmap, Matrix.map_apply]
   change (((ptmTreeMatrix M eS w s c τ K ^ L) u v : ℕ) : ZMod (2 ^ m)).val = _
-  rw [ZMod.val_natCast,
-    Nat.mod_eq_of_lt (ptmTreeMatrix_pow_lt_two_pow_bitWidth M eS w s c τ K u v)]
+  rw [ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
 
 end Cslib.Complexity.CatalyticStep
