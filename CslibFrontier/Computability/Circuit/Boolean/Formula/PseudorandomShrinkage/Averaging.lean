@@ -77,7 +77,7 @@ private theorem expect_cost_le_of_sum_withFree_le (draw : Y → PartialAssignmen
   rw [← nsmul_eq_mul, ← Finset.sum_const]
   exact sum_congr rfl fun ρ hρ => by rw [PartialAssignment.mem_withFree.mp hρ]
 
-private theorem expect_decode_fiber_eq {Y : Type*} [Fintype Y] [Nonempty Y]
+private theorem expect_decode_fiber_eq {Y : Type*} [Fintype Y]
     (decode : Y → Option Bool) (p q : ℚ≥0)
     (hp : (𝔼 y, if decode y = none then (1 : ℚ≥0) else 0) = p)
     (hq : ∀ b : Bool, (𝔼 y, if decode y = some b then (1 : ℚ≥0) else 0) = q)
