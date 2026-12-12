@@ -189,4 +189,19 @@ example :
     dist_uniformOfFintype_zmod_units (2 * 5), h10]
   norm_num
 
+/-! ### 4. Module exposure for `halfToLSBPredictor` -/
+
+-- `halfToLSBPredictor` unfolds transparently across `module` boundaries (plain `import`),
+-- fixing its behavior on even moduli such as `pk.N = 2` and `desc6.publicKey` (`N = 6`):
+example (H : RSAPredictor) (n : ℕ) (pk : RSAPublicKey) (y : Fin pk.N) :
+    halfToLSBPredictor H n pk y =
+      H n pk ⟨y * ((pk.N + 1) / 2) ^ pk.e % pk.N, Nat.mod_lt _ y.pos⟩ :=
+  rfl
+
+example :
+    halfToLSBPredictor (fun _ _ _ => pure true) 0 ⟨2, 1⟩ ⟨1, by decide⟩ = pure true ∧
+      halfToLSBPredictor (fun _ _ y => pure (decide (y.val = 0))) 0 desc6.publicKey
+        ⟨4, by decide⟩ = pure true :=
+  ⟨rfl, rfl⟩
+
 end CslibFrontierTests.Crypto.RSALeastSignificantBit
