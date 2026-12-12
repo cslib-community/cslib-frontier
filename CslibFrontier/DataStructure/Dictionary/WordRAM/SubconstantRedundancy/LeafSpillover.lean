@@ -897,10 +897,8 @@ theorem packLeafSpillover_framedTriple {w Q V n' q v : ℕ} {sp : LeafSpillParam
       Nat.mul_add_lt_mul_of_lt_of_lt hq hv⟩ : Fin (Q * V))).trans_le hsu
   obtain ⟨hms_eq, hms_lo, hms_hi⟩ := mulAdd_two_word hw (hq.trans_le hQw) hVw (hv.trans hVw)
   obtain ⟨hsp1, hsp2, _, hsp4, hsp5⟩ := splitTwoWordAt_spec hms_lo hms_hi (hms_eq.symm ▸ hk_lt)
-  have hpre : PackLeafSpilloverPre w (sp, (q, v)) s := ⟨hsp_w, hw, hmSp_lt, hsp_V ▸ hk_lt⟩
-  have hpure := hsp_V ▸ packLeafSpilloverGenProg_eq_split hsp_w (by omega)
-  refine ⟨hpre, ?_⟩
-  rw [hpure]
+  refine ⟨⟨hsp_w, hw, hmSp_lt, hsp_V ▸ hk_lt⟩, ?_⟩
+  rw [packLeafSpilloverGenProg_eq_split hsp_w (by omega), hsp_V]
   refine Memory.FramedTriple.pure ⟨rfl, ?_, ?_, hsp4, hsp5⟩
   · rw [hsp1, hms_eq, hsp_m]
     rfl
