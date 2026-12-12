@@ -965,7 +965,7 @@ inductive TreeTag where
   | a, b => by
       cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (by intro h; cases h)
 
-@[expose] instance : DecidableEq TreeTag := TreeTag.decEq
+instance : DecidableEq TreeTag := TreeTag.decEq
 
 /-- Bottom-up `T₂` evaluation on a complete binary tree of height `D`, given a tag function
 `tag : List Bool → TreeTag`. At depth `D` (`p.length = D`) children are unused; at depth `< D`
