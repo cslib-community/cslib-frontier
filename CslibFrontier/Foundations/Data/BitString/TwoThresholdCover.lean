@@ -7,7 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.BitString.HeavyCover
+public import CslibFrontier.Init
+public import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.BitString.HeavyCover
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -36,7 +38,13 @@ namespace Cslib.BitString
 
 open Finset
 
-variable {ι : Type*} [Fintype ι] [DecidableEq ι] (w : (ι → Bool) → ℕ) {m a b : ℕ}
+variable {ι : Type*}
+
+/-- Bitwise complement on `ι → Bool` is an involution. -/
+private theorem compl_involutive : Function.Involutive (fun (x : ι → Bool) k => !x k) :=
+  fun x => funext fun k => Bool.not_not (x k)
+
+variable [Fintype ι] [DecidableEq ι] (w : (ι → Bool) → ℕ) {m a b : ℕ}
 
 /-- Fixing one bit among four leaves eight patterns. -/
 private theorem card_four_cut_side (hι : Fintype.card ι = 4) (i : ι) (v : Bool) :
@@ -77,35 +85,27 @@ private theorem exists_heavy_on_side (hι : Fintype.card ι = 4)
   have hu (x : ι → Bool) (hx : x i = v) : w x ≤ b := le_of_not_gt fun h => hn x h hx
   have : Nontrivial ι := Fintype.one_lt_card_iff_nontrivial.mp (by omega)
   obtain ⟨j, hji⟩ := exists_ne i
-  let f := fun (x : ι → Bool) (k : ι) => !x k
-  have hf : Function.Involutive f := fun x => funext fun k => Bool.not_not (x k)
   have unique {x y : ι → Bool} (hx : x i ≠ v) (hy : y i ≠ v)
-      (hx' : a < w x) (hy' : a < w y) : x = y := by
-    apply hf.injective
-    apply eq_of_light_on_side w hι hside hsmall i v hu _ _ (hp x hx') (hp y hy')
-    · cases v <;> simpa [f] using hx
-    · cases v <;> simpa [f] using hy
+      (hx' : a < w x) (hy' : a < w y) : x = y :=
+    compl_involutive.injective <| eq_of_light_on_side w hι hside hsmall i v hu
+      (by cases v <;> simpa using hx) (by cases v <;> simpa using hy) (hp x hx') (hp y hy')
   obtain ⟨x, hx, hx'⟩ : ∃ x : ι → Bool, x i ≠ v ∧ a < w x := by
     by_contra! h
-    have hle := sum_le_card_nsmul (univ.filter fun x : ι → Bool => x i = !v) (fun x => w x) a
+    have hle := sum_le_card_nsmul (univ.filter fun x : ι → Bool => x i = !v) w a
       fun x hx => h x (by simp [(mem_filter.mp hx).2])
     rw [card_four_cut_side hι, Nat.nsmul_eq_mul] at hle
     have := (hside i (!v)).trans hle
     omega
   let y := Function.update x j (!x j)
-  have hy : y i ≠ v := by simpa [y, Ne.symm hji] using hx
   have low (z : ι → Bool) (hz : z j = !x j) (hi : z i ≠ v) : w z ≤ a := by
     by_contra! hb
-    have he := unique hx hi hx' hb
-    simp [← he] at hz
-  have hub (z : ι → Bool) (hz : z j = !x j) : w z ≤ b := by
-    by_cases hi : z i = v
-    · exact hu z hi
-    · exact (low z hz hi).trans hab
-  have hyj : y j = !x j := by simp [y]
-  have he : f x = y := eq_of_light_on_side w hι hside hsmall j (!x j) hub
-    rfl hyj (hp x hx') (low y hyj hy)
-  simpa [f, y, Ne.symm hji] using congrFun he i
+    exact absurd (congrFun (unique hx hi hx' hb) j) (by simp [hz])
+  have hub (z : ι → Bool) (hz : z j = !x j) : w z ≤ b :=
+    if hi : z i = v then hu z hi else (low z hz hi).trans hab
+  have hyj : y j = !x j := Function.update_self j (!x j) x
+  have he : (fun k => !x k) = y := eq_of_light_on_side w hι hside hsmall j (!x j) hub
+    rfl hyj (hp x hx') (low y hyj (by simpa [y, Ne.symm hji] using hx))
+  simpa [y, Ne.symm hji] using congrFun he i
 
 /-- Add the same mass to both ends of every pair containing a heavy pattern.
 Every side gains the same amount. The lighter ends stay below the heavy threshold. -/
@@ -115,45 +115,35 @@ private theorem exists_small_cover_of_four_heavy (hι : Fintype.card ι = 4)
     (hgap : (∑ x, w x) + 9 * b + 8 * a < 4 * m)
     (hcard : 4 ≤ #{x | b < w x}) :
     ∃ s : Finset (ι → Bool), #s < 4 ∧ (∀ x ∈ s, b < w x) ∧ (∀ i v, ∃ x ∈ s, x i = v) := by
-  let f := fun (x : ι → Bool) (j : ι) => !x j
-  have hf : Function.Involutive f := fun x => funext fun j => Bool.not_not (x j)
   let u := fun x => if b < w x then b - a else 0
   let d := ∑ x, u x
-  let W := fun x => w x + (u x + u (f x))
+  let W := fun x => w x + (u x + u (fun j => !x j))
   have hd : 4 * (b - a) ≤ d := by
     unfold d u
     rw [← sum_filter, sum_const, Nat.nsmul_eq_mul]
     exact Nat.mul_le_mul_right _ hcard
   have mass (i : ι) (v : Bool) : m + d ≤ ∑ x : ι → Bool with x i = v, W x := by
-    have he : (∑ x : ι → Bool with x i = v, u (f x)) =
+    have he : (∑ x : ι → Bool with x i = v, u (fun j => !x j)) =
         ∑ x : ι → Bool with x i ≠ v, u x := by
       rw [sum_filter, sum_filter]
-      refine Fintype.sum_equiv hf.toPerm _ _ fun x => ?_
-      change _ = if f x i ≠ v then u (f x) else 0
-      cases v <;> simp [f]
-    unfold W
-    rw [sum_add_distrib, sum_add_distrib, he, sum_filter_add_sum_filter_not]
+      refine Fintype.sum_equiv compl_involutive.toPerm _ _ fun x => ?_
+      cases v <;> simp [Function.Involutive.coe_toPerm]
+    simp only [W, sum_add_distrib, he, sum_filter_add_sum_filter_not]
     exact Nat.add_le_add_right (hside i v) d
   have total : (∑ x, W x) = (∑ x, w x) + (d + d) := by
-    unfold W
-    rw [sum_add_distrib, sum_add_distrib]
-    have he : (∑ x, u (f x)) = d := Fintype.sum_equiv hf.toPerm _ _ fun _ => rfl
-    rw [he]
+    simp only [W, sum_add_distrib]
+    rw [Fintype.sum_equiv compl_involutive.toPerm (fun x => u (fun j => !x j)) u fun _ => rfl]
   obtain ⟨s, hs, hw, hc, _⟩ := exists_small_heavy_cover W (b := b) hι.ge mass (by
     rw [hι, total]
     omega)
   refine ⟨s, hι ▸ hs, fun x hx => ?_, hc⟩
   by_contra! hn
   have hu := hw x hx
-  unfold W u at hu
-  rw [ite_eq_right (not_lt.mpr hn)] at hu
+  simp only [W, u, not_lt.mpr hn, ↓reduceIte] at hu
   split at hu
-  next h =>
-    have := hp (f x) (hab.trans_lt h)
-    change w (f (f x)) ≤ a at this
-    rw [hf x] at this
+  · have : w x ≤ a := by simpa only [Bool.not_not] using hp (fun j => !x j) (hab.trans_lt ‹_›)
     omega
-  next => omega
+  · omega
 
 /-- Four cuts with at least `m` positions on each side admit a complementary pair above
 the first threshold or a covering triple above both thresholds. Either threshold may be
@@ -163,8 +153,7 @@ public theorem exists_pair_or_triple_cover (hι : Fintype.card ι = 4)
     (hgap : (∑ x, w x) + 9 * max a b + 8 * a < 4 * m) (hsmall : 6 * b + 2 * a < m) :
     (∃ x, a < w x ∧ a < w (fun i => !x i)) ∨
       ∃ s : Finset (ι → Bool), #s = 3 ∧ (∀ x ∈ s, max a b < w x) ∧ (∀ i v, ∃ x ∈ s, x i = v) := by
-  by_cases h : ∃ x, a < w x ∧ a < w (fun i => !x i)
-  · exact Or.inl h
+  refine or_iff_not_imp_left.mpr fun h => ?_
   push Not at h
   obtain ⟨i⟩ := Fintype.card_pos_iff.mp (show 0 < Fintype.card ι by omega)
   have htwo : m + m ≤ ∑ x, w x := by
@@ -172,9 +161,7 @@ public theorem exists_pair_or_triple_cover (hι : Fintype.card ι = 4)
     simpa using sum_filter_add_sum_filter_not univ (fun x : ι → Bool => x i = true) w
   let B := max a b
   have hab : a ≤ B := le_max_left _ _
-  have hB : 6 * B + 2 * a < m := by
-    unfold B
-    omega
+  have hB : 6 * B + 2 * a < m := by omega
   obtain ⟨s, hs, hw, hc⟩ : ∃ s : Finset (ι → Bool), #s < 4 ∧ (∀ x ∈ s, B < w x) ∧
       (∀ i v, ∃ x ∈ s, x i = v) := by
     by_cases hcard : 4 ≤ #{x | B < w x}
@@ -183,16 +170,16 @@ public theorem exists_pair_or_triple_cover (hι : Fintype.card ι = 4)
       fun _ hx => (mem_filter.mp hx).2, fun j v => ?_⟩
     obtain ⟨x, hx, he⟩ := exists_heavy_on_side w hι hside hB hab h j v
     exact ⟨x, mem_filter.mpr ⟨mem_univ _, hx⟩, he⟩
-  refine Or.inr ⟨s, le_antisymm (Nat.le_of_lt_succ hs) ?_, hw, hc⟩
+  refine ⟨s, le_antisymm (Nat.le_of_lt_succ hs) ?_, hw, hc⟩
   obtain ⟨x, hx, hxi⟩ := hc i true
   obtain ⟨y, hy, hyi⟩ := hc i false
   have hne : y ≠ (fun j => !x j) :=
     ne_of_apply_ne w (ne_of_gt ((h x (hab.trans_lt (hw x hx))).trans_lt (hab.trans_lt (hw y hy))))
   obtain ⟨j, hj⟩ := Function.ne_iff.mp hne
   obtain ⟨z, hz, hzj⟩ := hc j (!x j)
-  refine two_lt_card_iff.mpr ⟨x, y, z, hx, hy, hz, ?_, ?_, ?_⟩
-  · exact ne_of_apply_ne (fun u => u i) (by simp [hxi, hyi])
-  · exact ne_of_apply_ne (fun u => u j) (by simp [hzj])
-  · exact ne_of_apply_ne (fun u => u j) (hzj ▸ hj)
+  exact two_lt_card_iff.mpr ⟨x, y, z, hx, hy, hz,
+    ne_of_apply_ne (· i) (by simp [hxi, hyi]),
+    ne_of_apply_ne (· j) (by simp [hzj]),
+    ne_of_apply_ne (· j) (hzj ▸ hj)⟩
 
 end Cslib.BitString
