@@ -297,7 +297,7 @@ theorem expect_formulaSize_comp_hashFill_le {ι Y : Type*} [Fintype ι] [Fintype
     rw [← hcast]
     exact_mod_cast hQ'
   have hR := expect_formulaSize_comp_hashFill_le_of_independent (n := n) hd hh decode
-    (by positivity) hind f
+    hind f
   have hdP_R : (P : ℝ) ^ 3 ≤ (d : ℝ) := by exact_mod_cast hdP
   have hP3_pos : (0 : ℝ) < (P : ℝ) ^ 3 := by exact_mod_cast pow_pos hP0 3
   have h8 : (8 : ℝ) / (d : ℝ) ≤ 8 / (P : ℝ) ^ 3 :=
