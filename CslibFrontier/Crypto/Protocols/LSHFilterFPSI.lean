@@ -33,8 +33,9 @@ This file formalizes that data flow in an **ideal-OPRF hybrid**. It is original 
 [FalzonAthanasiouHetzKosterMarkatou2026], not a statement of that paper's theorems: each band's
 OPRF is a uniformly random permutation of buckets handed to the client by the ideal functionality,
 the server sees only the client's buckets blinded by uniform group elements, the compact filters
-are partitioned Bloom filters with uniform hashes, and private information retrieval is omitted.
-The execution `idealOPRFExecution` satisfies:
+are partitioned Bloom filters with uniform hashes. Private information retrieval, server privacy
+and malicious security are out of scope; realizing the OPRF is tracked under #14000. The execution
+`idealOPRFExecution` satisfies:
 
 * **Correctness.** A client point near some `y ∈ Y` is missed with probability at most
   `(1 - p₁ ^ k) ^ L` (`idealOPRFExecution_false_negative_le`); a client point far from all of `Y`
@@ -51,6 +52,12 @@ elements; both sizes are fixed by the types of `ServerView`.
 * `ServerView`, `Execution`: the server's randomness, offline filters and online queries, and the
   client's match bits.
 * `idealOPRFExecution`, `serverSim`: the execution distribution and the server-view simulator.
+
+## Main results
+
+* `idealOPRFExecution_serverView_eq_sim`: exact server-view simulation (client privacy).
+* `idealOPRFExecution_false_negative_le`, `idealOPRFExecution_false_positive_le`: the matching
+  error bounds.
 
 ## References
 
@@ -93,80 +100,58 @@ private def token {k L h m n : ℕ} (hash : ι → Point → β) (v : ServerView
     (j : Fin L) (z : Point) : Fin k → β :=
   v.oprfKeys j (andHash hash k (v.lshSeeds j) z)
 
-/-- The offline filters: band `j` stores the OPRF tokens of the band-`j` buckets of `Y`. -/
-private def buildFilters [DecidableEq β] {k L h m : ℕ} (hash : ι → Point → β) (Y : Finset Point)
-    (seeds : Fin L → Fin k → ι) (keys : Fin L → Equiv.Perm (Fin k → β))
-    (H : Fin L → Fin h → (Fin k → β) → Fin m) : Fin L → PartitionedBloomFilter h m :=
-  fun j => PartitionedBloomFilter.build (H j) (Y.image fun y => keys j (andHash hash k (seeds j) y))
-
-/-- The run determined by all sampled randomness. -/
-private def mkExecution [DecidableEq β] [Add G] {k L h m n : ℕ} (hash : ι → Point → β)
-    (encode : (Fin k → β) → G) (Y : Finset Point) (X : Fin n → Point)
-    (seeds : Fin L → Fin k → ι) (keys : Fin L → Equiv.Perm (Fin k → β))
-    (H : Fin L → Fin h → (Fin k → β) → Fin m) (blinds : Fin n → Fin L → G) :
-    Execution ι β G k L h m n :=
-  let v : ServerView ι β G k L h m n :=
-    ⟨seeds, H, keys, buildFilters hash Y seeds keys H,
-      fun i j => encode (andHash hash k (seeds j) (X i)) + blinds i j⟩
-  ⟨v, fun i => decide (∃ j, PartitionedBloomFilter.query (H j) (v.filters j)
-    (token hash v j (X i)) = true)⟩
-
 /-- **Unbalanced fuzzy PSI in the ideal-OPRF hybrid.** The server holds `Y`, the client holds
 `X : Fin n → Point`. Sample `L` bands of `k` LSH row seeds from `seed`, a uniform permutation of
 buckets per band (the ideal OPRF) and uniform partitioned-Bloom-filter hashes per band. The server
 sends one filter per band storing the OPRF tokens of its buckets of `Y`; for each point and band
 the client sends its bucket blinded by a uniform element of `G`, receives the OPRF token, and
 outputs `true` for `X i` when some band's filter accepts. -/
-noncomputable def idealOPRFExecution [Fintype β] [DecidableEq β] [AddCommGroup G] [Fintype G]
-    (seed : PMF ι) (hash : ι → Point → β) (k L h m n : ℕ) [NeZero m]
+@[expose] noncomputable def idealOPRFExecution [Fintype β] [DecidableEq β] [AddGroup G]
+    [Fintype G] (seed : PMF ι) (hash : ι → Point → β) (k L h m n : ℕ) [NeZero m]
     (encode : (Fin k → β) → G) (Y : Finset Point) (X : Fin n → Point) :
     PMF (Execution ι β G k L h m n) :=
   (PMF.iid (PMF.iid seed k) L).bind fun seeds =>
     (PMF.iid (PMF.uniformOfFintype (Equiv.Perm (Fin k → β))) L).bind fun keys =>
       (PMF.iid (PMF.uniformOfFintype (Fin h → (Fin k → β) → Fin m)) L).bind fun H =>
         (PMF.uniformOfFintype (Fin n → Fin L → G)).map fun blinds =>
-          mkExecution hash encode Y X seeds keys H blinds
+          ⟨⟨seeds, H, keys,
+            fun j => PartitionedBloomFilter.build (H j)
+              (Y.image fun y => keys j (andHash hash k (seeds j) y)),
+            fun i j => encode (andHash hash k (seeds j) (X i)) + blinds i j⟩,
+          fun i => decide (∃ j, PartitionedBloomFilter.query (H j)
+            (PartitionedBloomFilter.build (H j)
+              (Y.image fun y => keys j (andHash hash k (seeds j) y)))
+            (keys j (andHash hash k (seeds j) (X i))) = true)⟩
 
 /-- The server-view simulator: samples the server's randomness and filters for `Y` as in
 `idealOPRFExecution`, and uniform online queries. It does not see the client's points. -/
-noncomputable def serverSim [Fintype β] [DecidableEq β] [AddCommGroup G] [Fintype G]
+@[expose] noncomputable def serverSim [Fintype β] [DecidableEq β] [Nonempty G] [Fintype G]
     (seed : PMF ι) (hash : ι → Point → β) (k L h m n : ℕ) [NeZero m] (Y : Finset Point) :
     PMF (ServerView ι β G k L h m n) :=
   (PMF.iid (PMF.iid seed k) L).bind fun seeds =>
     (PMF.iid (PMF.uniformOfFintype (Equiv.Perm (Fin k → β))) L).bind fun keys =>
       (PMF.iid (PMF.uniformOfFintype (Fin h → (Fin k → β) → Fin m)) L).bind fun H =>
         (PMF.uniformOfFintype (Fin n → Fin L → G)).map fun queries =>
-          ⟨seeds, H, keys, buildFilters hash Y seeds keys H, queries⟩
+          ⟨seeds, H, keys, fun j => PartitionedBloomFilter.build (H j)
+            (Y.image fun y => keys j (andHash hash k (seeds j) y)), queries⟩
 
 /-- **Client privacy (ideal-OPRF hybrid).** The server's view is distributed exactly as
 `serverSim`, which sees only `Y` and the client set size `n`. -/
-theorem idealOPRFExecution_serverView_eq_sim [Fintype β] [DecidableEq β] [AddCommGroup G]
+theorem idealOPRFExecution_serverView_eq_sim [Fintype β] [DecidableEq β] [AddGroup G]
     [Fintype G] (seed : PMF ι) (hash : ι → Point → β) (k L h m n : ℕ) [NeZero m]
     (encode : (Fin k → β) → G) (Y : Finset Point) (X : Fin n → Point) :
     (idealOPRFExecution seed hash k L h m n encode Y X).map Execution.serverView =
       serverSim seed hash k L h m n Y := by
-  simp only [idealOPRFExecution, serverSim, mkExecution, PMF.map_bind, PMF.map_comp,
-    Function.comp_def]
+  simp only [idealOPRFExecution, serverSim, PMF.map_bind, PMF.map_comp, Function.comp_def]
   refine congrArg _ (funext fun seeds => ?_)
   refine congrArg _ (funext fun keys => ?_)
   refine congrArg _ (funext fun H => ?_)
   relabel_uniform Equiv.addLeft fun i j => encode (andHash hash k (seeds j) (X i))
 
-/-- A band in which `X i` shares its bucket with some `y ∈ Y` makes the client accept `X i`. -/
-private theorem mkExecution_clientOutput [DecidableEq β] [Add G] {k L h m n : ℕ}
-    (hash : ι → Point → β) (encode : (Fin k → β) → G) (Y : Finset Point) (X : Fin n → Point)
-    (seeds : Fin L → Fin k → ι) (keys : Fin L → Equiv.Perm (Fin k → β))
-    (H : Fin L → Fin h → (Fin k → β) → Fin m) (blinds : Fin n → Fin L → G) {i : Fin n}
-    {y : Point} (hy : y ∈ Y) {j : Fin L}
-    (hj : andHash hash k (seeds j) y = andHash hash k (seeds j) (X i)) :
-    (mkExecution hash encode Y X seeds keys H blinds).clientOutput i = true :=
-  decide_eq_true ⟨j, PartitionedBloomFilter.query_build_of_mem (H j)
-    (Finset.mem_image.mpr ⟨y, hy, congrArg (keys j) hj⟩)⟩
-
 /-- **False negatives.** If `X i` is near some `y ∈ Y`, the client outputs `false` for `X i` with
 probability at most `(1 - p₁ ^ k) ^ L`: the filters have no false negatives, so a miss needs all
 `L` bands to separate `y` from `X i`. -/
-theorem idealOPRFExecution_false_negative_le [Fintype β] [DecidableEq β] [AddCommGroup G]
+theorem idealOPRFExecution_false_negative_le [Fintype β] [DecidableEq β] [AddGroup G]
     [Fintype G] {seed : PMF ι} {hash : ι → Point → β} {near far : Point → Point → Prop}
     {p₁ p₂ : ℝ} (hLSH : IsLocalitySensitive (collisionProb seed hash) near far p₁ p₂)
     (hp₁ : 0 ≤ p₁) (k L h m n : ℕ) [NeZero m] (encode : (Fin k → β) → G) (Y : Finset Point)
@@ -175,26 +160,6 @@ theorem idealOPRFExecution_false_negative_le [Fintype β] [DecidableEq β] [AddC
       {e | e.clientOutput i = false}).toReal ≤ (1 - p₁ ^ k) ^ L := by
   let hit : Set (Fin L → Fin k → ι) :=
     {s | ∃ j, andHash hash k (s j) y = andHash hash k (s j) (X i)}
-  let kernel : (Fin L → Fin k → ι) → PMF (Execution ι β G k L h m n) := fun s =>
-    (PMF.iid (PMF.uniformOfFintype (Equiv.Perm (Fin k → β))) L).bind fun keys =>
-      (PMF.iid (PMF.uniformOfFintype (Fin h → (Fin k → β) → Fin m)) L).bind fun H =>
-        (PMF.uniformOfFintype (Fin n → Fin L → G)).map fun blinds =>
-          mkExecution hash encode Y X s keys H blinds
-  have hstep : ∀ s ∈ (PMF.iid (PMF.iid seed k) L).support, s ∈ hit →
-      ((kernel s).toOuterMeasure {e | e.clientOutput i = false}).toReal ≤ 0 := by
-    rintro s - ⟨j, hj⟩
-    suffices h0 : (kernel s).toOuterMeasure {e | e.clientOutput i = false} = 0 by
-      rw [h0, ENNReal.toReal_zero]
-    refine le_antisymm ?_ zero_le
-    refine PMF.toOuterMeasure_bind_le _ _ _ fun keys => ?_
-    refine PMF.toOuterMeasure_bind_le _ _ _ fun H => ?_
-    rw [PMF.toOuterMeasure_map_apply]
-    have hempty : mkExecution hash encode Y X s keys H ⁻¹' {e | e.clientOutput i = false} = ∅ := by
-      ext blinds
-      simp [mkExecution_clientOutput hash encode Y X s keys H blinds hy hj]
-    rw [hempty, MeasureTheory.measure_empty]
-  have hfail := PMF.toOuterMeasure_bind_failure_toReal_le (PMF.iid (PMF.iid seed k) L) kernel hit
-    {e | e.clientOutput i = false} le_rfl hstep
   have hmiss : ((PMF.iid (PMF.iid seed k) L).toOuterMeasure hitᶜ).toReal =
       (1 - collisionProb seed hash y (X i) ^ k) ^ L := by
     have hset : hitᶜ = {s | ∀ j, s j ∈
@@ -204,8 +169,18 @@ theorem idealOPRFExecution_false_negative_le [Fintype β] [DecidableEq β] [AddC
     rw [hset, PMF.toOuterMeasure_iid_forall, ENNReal.toReal_pow, PMF.toOuterMeasure_toReal_compl,
       ← collisionProb_andHash]
     rfl
-  rw [hmiss, add_zero] at hfail
-  refine hfail.trans (pow_le_pow_left₀ ?_ ?_ L)
+  unfold idealOPRFExecution
+  refine (PMF.toOuterMeasure_bind_failure_toReal_le _ _ hit _ le_rfl ?_).trans ?_
+  · rintro s - ⟨j, hj⟩
+    refine le_of_eq ((congrArg ENNReal.toReal
+      (PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ ?_)).trans ENNReal.toReal_zero)
+    intro e he hfalse
+    supp_cases he with ⟨keys, -, H, -, blinds, rfl⟩
+    simp only [Set.mem_ofPred_eq, decide_eq_false_iff_not, not_exists] at hfalse
+    exact hfalse j (PartitionedBloomFilter.query_build_of_mem (H j)
+      (Finset.mem_image.mpr ⟨y, hy, congrArg (keys j) hj⟩))
+  rw [hmiss, add_zero]
+  refine pow_le_pow_left₀ ?_ ?_ L
   · exact sub_nonneg.mpr (pow_le_one₀ (collisionProb_nonneg _ _ _ _) (collisionProb_le_one _ _ _ _))
   · exact sub_le_sub_left (pow_le_pow_left₀ hp₁ (hLSH.le_of_near _ _ hnear) k) 1
 
@@ -216,20 +191,12 @@ private theorem band_collision_le {seed : PMF ι} {hash : ι → Point → β}
     (hLSH : IsLocalitySensitive (collisionProb seed hash) near far p₁ p₂) (k : ℕ)
     (Y : Finset Point) (x : Point) (hfar : ∀ y ∈ Y, far y x) :
     ((PMF.iid seed k).toOuterMeasure
-      {s | ∃ y ∈ Y, andHash hash k s y = andHash hash k s x}).toReal ≤ (Y.card : ℝ) * p₂ ^ k := by
-  have hU : {s : Fin k → ι | ∃ y ∈ Y, andHash hash k s y = andHash hash k s x} =
-      ⋃ y ∈ Y, {s | andHash hash k s y = andHash hash k s x} := by
-    ext s
-    simp
-  rw [hU]
-  calc _ ≤ ∑ y ∈ Y, ((PMF.iid seed k).toOuterMeasure
-          {s | andHash hash k s y = andHash hash k s x}).toReal :=
-        PMF.toOuterMeasure_toReal_biUnion_finset_le _ Y _
-    _ ≤ ∑ _y ∈ Y, p₂ ^ k := Finset.sum_le_sum fun y hy => by
-        change collisionProb (PMF.iid seed k) (andHash hash k) y x ≤ p₂ ^ k
-        rw [collisionProb_andHash]
-        exact pow_le_pow_left₀ (collisionProb_nonneg _ _ _ _) (hLSH.le_of_far y x (hfar y hy)) k
-    _ = (Y.card : ℝ) * p₂ ^ k := by simp
+      {s | ∃ y ∈ Y, andHash hash k s y = andHash hash k s x}).toReal ≤ (Y.card : ℝ) * p₂ ^ k :=
+  PMF.toOuterMeasure_toReal_le_card_mul _ Y
+    (fun y => {s | andHash hash k s y = andHash hash k s x}) (fun _ hs => hs) fun y hy => by
+      change collisionProb (PMF.iid seed k) (andHash hash k) y x ≤ p₂ ^ k
+      rw [collisionProb_andHash]
+      exact pow_le_pow_left₀ (collisionProb_nonneg _ _ _ _) (hLSH.le_of_far y x (hfar y hy)) k
 
 /-- One band's acceptance experiment for `x`: LSH seeds, OPRF, filter hashes, then the query. -/
 private noncomputable def bandExperiment [Fintype β] [DecidableEq β] (seed : PMF ι)
@@ -249,12 +216,11 @@ private theorem bandExperiment_le [Fintype β] [DecidableEq β] {seed : PMF ι}
     (Y : Finset Point) (x : Point) (hfar : ∀ y ∈ Y, far y x) :
     ((bandExperiment seed hash k h m Y x).toOuterMeasure {b | b = true}).toReal ≤
       (Y.card : ℝ) * p₂ ^ k + (1 - (1 - 1 / (m : ℝ)) ^ Y.card) ^ h := by
-  let sep : Set (Fin k → ι) := {s | ∀ y ∈ Y, andHash hash k s y ≠ andHash hash k s x}
+  let sep : Set (Fin k → ι) := {s | ∃ y ∈ Y, andHash hash k s y = andHash hash k s x}ᶜ
   have hm : (1 : ℝ) ≤ m := by exact_mod_cast (NeZero.one_le : 1 ≤ m)
-  have h0 : 0 ≤ 1 - 1 / (m : ℝ) := sub_nonneg.mpr ((div_le_one (by linarith)).mpr hm)
-  have h1 : 1 - 1 / (m : ℝ) ≤ 1 := by linarith [one_div_nonneg.mpr (zero_le_one.trans hm)]
+  have hm' : 0 ≤ 1 / (m : ℝ) ∧ 1 / (m : ℝ) ≤ 1 := ⟨by positivity, (div_le_one (by linarith)).mpr hm⟩
   have herr : 0 ≤ (1 - (1 - 1 / (m : ℝ)) ^ Y.card) ^ h :=
-    pow_nonneg (sub_nonneg.mpr (pow_le_one₀ h0 h1)) h
+    pow_nonneg (sub_nonneg.mpr (pow_le_one₀ (by linarith [hm'.2]) (by linarith [hm'.1]))) h
   have hfail := PMF.toOuterMeasure_bind_failure_toReal_le (PMF.iid seed k)
     (fun s => (PMF.uniformOfFintype (Equiv.Perm (Fin k → β))).bind fun π =>
       (PMF.uniformOfFintype (Fin h → (Fin k → β) → Fin m)).map fun H =>
@@ -265,26 +231,23 @@ private theorem bandExperiment_le [Fintype β] [DecidableEq β] {seed : PMF ι}
       have hb : π (andHash hash k s x) ∉ Y.image fun y => π (andHash hash k s y) := by
         rintro hmem
         obtain ⟨y, hy, he⟩ := Finset.mem_image.mp hmem
-        exact hs y hy (π.injective he)
+        exact hs ⟨y, hy, π.injective he⟩
       rw [PMF.toOuterMeasure_map_apply]
       exact ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) herr |>.mpr
         (PartitionedBloomFilter.fp_prob_le_of_card_le h m hb Finset.card_image_le)
-  have hsepC : sepᶜ = {s | ∃ y ∈ Y, andHash hash k s y = andHash hash k s x} := by
-    ext s
-    simp [sep]
-  rw [hsepC] at hfail
+  rw [compl_compl] at hfail
   change ((bandExperiment seed hash k h m Y x).toOuterMeasure _).toReal ≤ _ at hfail
   linarith [band_collision_le hLSH k Y x hfar]
 
 /-- Band `j`'s acceptance of `X i` in `idealOPRFExecution` is distributed as `bandExperiment`. -/
-private theorem bandHit_eq [Fintype β] [DecidableEq β] [AddCommGroup G] [Fintype G]
+private theorem bandHit_eq [Fintype β] [DecidableEq β] [AddGroup G] [Fintype G]
     (seed : PMF ι) (hash : ι → Point → β) (k L h m n : ℕ) [NeZero m]
     (encode : (Fin k → β) → G) (Y : Finset Point) (X : Fin n → Point) (i : Fin n) (j : Fin L) :
     (idealOPRFExecution seed hash k L h m n encode Y X).map (fun e =>
       PartitionedBloomFilter.query (e.serverView.filterHashes j) (e.serverView.filters j)
         (token hash e.serverView j (X i))) = bandExperiment seed hash k h m Y (X i) := by
-  simp only [idealOPRFExecution, bandExperiment, mkExecution, buildFilters, token, PMF.map_bind,
-    PMF.map_comp, Function.comp_def]
+  simp only [idealOPRFExecution, bandExperiment, token, PMF.map_bind, PMF.map_comp,
+    Function.comp_def]
   conv_rhs => rw [← PMF.iid_map_eval (PMF.iid seed k) j, PMF.bind_map]
   refine congrArg ((PMF.iid (PMF.iid seed k) L).bind ·) (funext fun s => ?_)
   dsimp only [Function.comp_def]
@@ -306,7 +269,7 @@ private theorem bandHit_eq [Fintype β] [DecidableEq β] [AddCommGroup G] [Finty
 /-- **False positives.** If `X i` is far from every `y ∈ Y`, the client outputs `true` for `X i`
 with probability at most `L * (|Y| * p₂ ^ k + (1 - (1 - 1 / m) ^ |Y|) ^ h)`: a union bound over
 bands, each failing by an LSH collision or a filter false positive. -/
-theorem idealOPRFExecution_false_positive_le [Fintype β] [DecidableEq β] [AddCommGroup G]
+theorem idealOPRFExecution_false_positive_le [Fintype β] [DecidableEq β] [AddGroup G]
     [Fintype G] {seed : PMF ι} {hash : ι → Point → β} {near far : Point → Point → Prop}
     {p₁ p₂ : ℝ} (hLSH : IsLocalitySensitive (collisionProb seed hash) near far p₁ p₂)
     (k L h m n : ℕ) [NeZero m] (encode : (Fin k → β) → G) (Y : Finset Point)
@@ -336,20 +299,27 @@ theorem idealOPRFExecution_false_positive_le [Fintype β] [DecidableEq β] [AddC
 
 /-- A Hamming instance on `Fin 8 → Bool` with bit-sampling LSH (`r₁ = 1`, `r₂ = 4`, so
 `p₁ = 7 / 8`, `p₂ = 1 / 2`), `k = 3`, `L = 2`, `h = 2`, `m = 8`, and a server set of two points:
-the false-positive bound is `1249 / 2048 < 1` for a client point at distance `≥ 4`. -/
+a client point at distance `1` is missed with probability at most `28561 / 262144 < 1`, and one at
+distance `≥ 4` is accepted with probability at most `1249 / 2048 < 1`. -/
 private example :
     let hash : Fin 8 → (Fin 8 → Bool) → Bool := fun i z => z i
     let encode : (Fin 3 → Bool) → (Fin 3 → ZMod 2) := fun b j => if b j then 1 else 0
     let Y : Finset (Fin 8 → Bool) := {fun _ => false, fun i => decide (i.val < 2)}
-    let X : Fin 1 → (Fin 8 → Bool) := ![fun i => decide (4 ≤ i.val)]
-    ((idealOPRFExecution (PMF.uniformOfFintype (Fin 8)) hash 3 2 2 8 1 encode Y X).toOuterMeasure
-      {e | e.clientOutput 0 = true}).toReal < 1 := by
-  intro hash encode Y X
+    let X : Fin 2 → (Fin 8 → Bool) := ![fun i => decide (i.val = 0), fun i => decide (4 ≤ i.val)]
+    let run := idealOPRFExecution (PMF.uniformOfFintype (Fin 8)) hash 3 2 2 8 2 encode Y X
+    (run.toOuterMeasure {e | e.clientOutput 0 = false}).toReal < 1 ∧
+      (run.toOuterMeasure {e | e.clientOutput 1 = true}).toReal < 1 := by
+  intro hash encode Y X run
   have hLSH := isLocalitySensitive_bitSampling (n := Fin 8) (β := Bool) 1 4
-  have hfar : ∀ y ∈ Y, (4 : ℝ) ≤ hammingDist y (X 0) := by
+  have hnear : (hammingDist (fun _ : Fin 8 => false) (X 0) : ℝ) ≤ 1 := by
+    norm_num [X, hammingDist]
+    decide
+  have hfar : ∀ y ∈ Y, (4 : ℝ) ≤ hammingDist y (X 1) := by
     simp only [Y, X, Finset.mem_insert, Finset.mem_singleton, forall_eq_or_imp, forall_eq]
     constructor <;> norm_num [hammingDist] <;> decide
-  refine (idealOPRFExecution_false_positive_le hLSH 3 2 2 8 1 encode Y X hfar).trans_lt ?_
+  refine ⟨(idealOPRFExecution_false_negative_le hLSH (by norm_num) 3 2 2 8 2 encode Y X
+    (Finset.mem_insert_self _ _) hnear).trans_lt (by norm_num),
+    (idealOPRFExecution_false_positive_le hLSH 3 2 2 8 2 encode Y X hfar).trans_lt ?_⟩
   rw [Finset.card_pair fun he => absurd (congrFun he 0) (by decide)]
   norm_num
 
