@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.RingTheory.MvPolynomial.Basic
-public import Mathlib.Data.Sym.Card
-import Mathlib.Data.Finsupp.Weight
+public import Mathlib.Data.Sym.Basic
+import Mathlib.Data.Sym.Card
 public import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+public import Mathlib.LinearAlgebra.Dimension.StrongRankCondition
 
 /-!
 # Dimension of the total-degree filtration
@@ -27,7 +27,8 @@ and an explicit indexing for the monomials in the degree bound for circuits.
 
 ## Main results
 
-* `MvPolynomial.finrank_restrictTotalDegree_fin` computes the dimension over a field.
+* `MvPolynomial.finrank_restrictTotalDegree` computes the rank over a commutative semiring
+  satisfying the strong rank condition.
 -/
 
 public section
@@ -36,45 +37,51 @@ namespace MvPolynomial
 
 open Module
 
-private def slackEquiv (h N : ℕ) :
-    {f : Fin h → ℕ // ∑ i, f i ≤ N} ≃ {g : Fin (h + 1) → ℕ // ∑ i, g i = N} where
-  toFun f := ⟨Fin.cons (N - ∑ i, f.val i) f.val, by
-    rw [Fin.sum_univ_succ]
-    simpa using Nat.sub_add_cancel f.property⟩
-  invFun g := ⟨Fin.tail g.val, by
-    have hg := g.property
-    rw [Fin.sum_univ_succ] at hg
-    change ∑ i : Fin h, g.val i.succ ≤ N
-    omega⟩
-  left_inv f := by ext i; simp
-  right_inv g := by
-    apply Subtype.ext
-    funext i
-    refine Fin.cases ?_ (fun j => ?_) i
-    · have hg := g.property
-      rw [Fin.sum_univ_succ] at hg
-      simp only [Fin.cons_zero]
-      change N - ∑ i : Fin h, g.val i.succ = g.val 0
-      omega
-    · rfl
+variable (σ : Type*) [Fintype σ]
 
-/-- A slack coordinate identifies bounded exponent vectors with multisets of fixed size. -/
-noncomputable def boundedExpEquivSym (h N : ℕ) :
-    {f : Fin h → ℕ // ∑ i, f i ≤ N} ≃ Sym (Fin (h + 1)) N :=
-  (slackEquiv h N).trans (Sym.equivNatSumOfFintype (Fin (h + 1)) N).symm
+/-- The multiplicity of `none` fills the gap between the exponent sum and `N`.
+Each `some i` has multiplicity equal to the exponent of `i`. -/
+@[expose] noncomputable def boundedExpEquivSym (N : ℕ) :
+    {f : σ → ℕ // ∑ i, f i ≤ N} ≃ Sym (Option σ) N :=
+  letI := Classical.decEq σ
+  Equiv.trans (β := {g : Option σ → ℕ // ∑ i, g i = N})
+    { toFun := fun f => ⟨fun i => i.elim (N - ∑ j, f.val j) f.val, by
+        rw [Fintype.sum_option]
+        exact Nat.sub_add_cancel f.property⟩
+      invFun := fun g => ⟨fun i => g.val (some i), by
+        have hg := g.property
+        rw [Fintype.sum_option] at hg
+        change ∑ i, g.val (some i) ≤ N
+        omega⟩
+      left_inv := fun _ => rfl
+      right_inv := fun g => by
+        apply Subtype.ext
+        funext i
+        cases i with
+        | none =>
+          have hg := g.property
+          rw [Fintype.sum_option] at hg
+          change N - ∑ j, g.val (some j) = g.val none
+          omega
+        | some => rfl }
+    (Sym.equivNatSumOfFintype (Option σ) N).symm
 
-/-- The dimension of the polynomials in `h` variables of total degree at most `N`. -/
-theorem finrank_restrictTotalDegree_fin (K : Type*) [Field K] (h N : ℕ) :
-    finrank K (restrictTotalDegree (Fin h) K N) = (N + h).choose h := by
+/-- Counting multisets with a slack coordinate gives the number of bounded exponents. -/
+theorem card_sym_option [DecidableEq σ] (N : ℕ) :
+    Fintype.card (Sym (Option σ) N) = (N + Fintype.card σ).choose (Fintype.card σ) := by
+  rw [Sym.card_sym_eq_choose, Fintype.card_option,
+    show Fintype.card σ + 1 + N - 1 = N + Fintype.card σ by omega, Nat.choose_symm_add]
+
+/-- Rank of the space of polynomials of total degree at most `N`. -/
+theorem finrank_restrictTotalDegree (R : Type*) [CommSemiring R] [StrongRankCondition R] (N : ℕ) :
+    finrank R (restrictTotalDegree σ R N) = (N + Fintype.card σ).choose (Fintype.card σ) := by
   classical
-  rw [restrictTotalDegree, Module.finrank_eq_nat_card_basis (basisRestrictSupport K _)]
-  let e := (Finsupp.equivFunOnFinite (α := Fin h) (M := ℕ)).subtypeEquiv
+  rw [restrictTotalDegree, Module.finrank_eq_nat_card_basis (basisRestrictSupport R _)]
+  let e := (Finsupp.equivFunOnFinite (α := σ) (M := ℕ)).subtypeEquiv
     (p := fun f => (f.sum fun _ n => n) ≤ N) (q := fun f => ∑ i, f i ≤ N)
     (fun f => by simp [Finsupp.sum_fintype])
-  change Nat.card {f : Fin h →₀ ℕ // (f.sum fun _ n => n) ≤ N} = _
-  rw [Nat.card_congr (e.trans (boundedExpEquivSym h N)), Nat.card_eq_fintype_card,
-    Sym.card_sym_eq_choose]
-  simp only [Fintype.card_fin]
-  rw [show h + 1 + N - 1 = N + h by omega, Nat.choose_symm_add]
+  change Nat.card {f : σ →₀ ℕ // (f.sum fun _ n => n) ≤ N} = _
+  rw [Nat.card_congr (e.trans (boundedExpEquivSym σ N)), Nat.card_eq_fintype_card,
+    card_sym_option]
 
 end MvPolynomial

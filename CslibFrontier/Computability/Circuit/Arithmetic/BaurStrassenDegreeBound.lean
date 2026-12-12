@@ -27,7 +27,6 @@ import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Equiv
-import Mathlib.Data.Sym.Card
 import Mathlib.FieldTheory.Fixed
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -1086,7 +1085,8 @@ private theorem setGraphPiece_base_finrank_le (K : Type*) [Field K] (n t : ℕ) 
     FiniteDimensional K (setGraphPiece (insert (1 : MvPolynomial (Fin n) K) (Set.range X)) t) ∧
       Module.finrank K (setGraphPiece (insert (1 : MvPolynomial (Fin n) K) (Set.range X)) t) ≤
         Nat.choose (t + n) n := by
-  have hle := (MvPolynomial.finrank_restrictTotalDegree_fin K n t).le
+  have hle := (MvPolynomial.finrank_restrictTotalDegree (Fin n) K t).le
+  rw [Fintype.card_fin] at hle
   have hsub := baseSetGraphPiece_le_restrictTotalDegree (K := K) n t
   exact ⟨Submodule.finiteDimensional_of_le hsub,
     (Submodule.finrank_mono hsub).trans hle⟩
@@ -1788,8 +1788,8 @@ theorem Circuit.two_pow_nonscalarMulCost_ge_of_linearIndependent [Field K] {D : 
   refine le_two_pow_of_choose_ineq (n := n)
     (C := Finset.univ.sup fun a => (h a).totalDegree) fun M => ?_
   let C := Finset.univ.sup fun a => (h a).totalDegree
-  let e := (MvPolynomial.boundedExpEquivSym n M).symm
-  let v (x : Fin D × Sym (Fin (n + 1)) M) : c.program.graphPiece (C + M) :=
+  let e := (MvPolynomial.boundedExpEquivSym (Fin n) M).symm
+  let v (x : Fin D × Sym (Option (Fin n)) M) : c.program.graphPiece (C + M) :=
     ⟨h x.1 * ∏ i : Fin n, p i ^ (e x.2).val i, by
       have hh : h x.1 ∈ c.program.graphPiece C :=
         MvPolynomial.restrictTotalDegree_le_graphPiece c.program C
@@ -1800,7 +1800,7 @@ theorem Circuit.two_pow_nonscalarMulCost_ge_of_linearIndependent [Field K] {D : 
           (prod_pow_mem_graphPiece c.program p hp _)
       exact c.program.graphPiece_mul_mem hh hpM⟩
   have hv_li : LinearIndependent K v := by
-    have hcomp := hli.comp (fun x : Fin D × Sym (Fin (n + 1)) M =>
+    have hcomp := hli.comp (fun x : Fin D × Sym (Option (Fin n)) M =>
         (x.1, (e x.2).val))
       fun x₁ x₂ hx => Prod.ext (Prod.mk.inj hx).1
         (e.injective (Subtype.ext (Prod.mk.inj hx).2))
@@ -1808,9 +1808,8 @@ theorem Circuit.two_pow_nonscalarMulCost_ge_of_linearIndependent [Field K] {D : 
   have _ : FiniteDimensional K (c.program.graphPiece (C + M)) :=
     c.program.graphPiece_finiteDimensional (C + M)
   calc
-    D * Nat.choose (M + n) n = Fintype.card (Fin D × Sym (Fin (n + 1)) M) := by
-        rw [Fintype.card_prod, Fintype.card_fin, Sym.card_sym_eq_choose, Fintype.card_fin,
-          show n + 1 + M - 1 = M + n by omega, Nat.choose_symm_add]
+    D * Nat.choose (M + n) n = Fintype.card (Fin D × Sym (Option (Fin n)) M) := by
+        rw [Fintype.card_prod, Fintype.card_fin, MvPolynomial.card_sym_option, Fintype.card_fin]
     _ ≤ Module.finrank K (c.program.graphPiece (C + M)) := hv_li.fintype_card_le_finrank
     _ ≤ 2 ^ c.nonscalarMulCost * Nat.choose (C + M + n) n := c.graphPiece_finrank_le (C + M)
     _ = 2 ^ c.nonscalarMulCost * Nat.choose (M + C + n) n := by rw [Nat.add_comm C M]
@@ -4136,5 +4135,3 @@ theorem Circuit.half_min_mul_log_le_three_mul_mulCost_of_esymm {K : Type*} [Comm
 end SymmetricPolynomialBounds
 
 end Cslib.Circuits
-
-
