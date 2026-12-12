@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 public import CslibFrontier.Computability.PolyTime.CNF.SparseCNFLeafCounter.Semantics
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation

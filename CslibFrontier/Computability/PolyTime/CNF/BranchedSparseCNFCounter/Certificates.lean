@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingSparsification
 public import CslibFrontier.Computability.Complexity.FineGrained.GeneralCNFBranchSchedule
-public import CslibFrontier.Computability.Complexity.FineGrained.SparseBranchAsymptotics
-public import CslibFrontier.Computability.Complexity.FineGrained.SparseCountingScale
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.SparsePolyCounter
 public import CslibFrontier.Computability.PolyTime.CNF.SparseCNFLeafCounter

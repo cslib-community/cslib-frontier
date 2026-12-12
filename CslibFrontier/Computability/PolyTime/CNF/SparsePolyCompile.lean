@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.SAT
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 public import CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile.Algebra
 public import CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile.Restriction
 public import CslibFrontier.Logics.Propositional.CNF.Encoding
 public import CslibFrontier.Logics.Propositional.CNF.ParityTests
-import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ComponentBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.OfFn
@@ -468,7 +468,7 @@ private theorem length_encNat_le_of_mem_clause {c : Clause ℕ} {v : ℕ} {b : B
 
 private theorem foldl_expand_bounds (l : List ℕ) (B : ℕ) (hl : ∀ u ∈ l, (encNat u).length ≤ B) :
     ∀ (acc : List (List ℕ)) (d : ℕ),
-      (∀ m ∈ acc, IsCanonicalMonomial m ∧ m.length ≤ d ∧ ∀ u ∈ m, (encNat u).length ≤ B) →
+      (∀ m ∈ acc, m.length ≤ d ∧ ∀ u ∈ m, (encNat u).length ≤ B) →
       let res := l.foldl (fun a v => a ++ a.map fun m => insertSorted m v) acc
       res.length = acc.length * 2 ^ l.length ∧
         ∀ m ∈ res, m.length ≤ d + l.length ∧ ∀ u ∈ m, (encNat u).length ≤ B := by
@@ -476,17 +476,16 @@ private theorem foldl_expand_bounds (l : List ℕ) (B : ℕ) (hl : ∀ u ∈ l, 
   | nil =>
     intro acc d hacc
     exact ⟨by simp only [List.foldl_nil, List.length_nil, pow_zero, Nat.mul_one], fun m hm =>
-      ⟨by simpa only [List.length_nil, Nat.add_zero] using (hacc m hm).2.1, (hacc m hm).2.2⟩⟩
+      ⟨by simpa only [List.length_nil, Nat.add_zero] using (hacc m hm).1, (hacc m hm).2⟩⟩
   | cons v vs ih =>
     intro acc d hacc
     obtain ⟨hr_len, hr_mem⟩ := ih (fun u hu => hl u (List.mem_cons_of_mem v hu))
       (acc ++ acc.map fun m => insertSorted m v) (d + 1) fun m' hm' => by
       rcases List.mem_append.mp hm' with hm1 | hm2
-      · obtain ⟨hmc, hml, hmsz⟩ := hacc m' hm1; exact ⟨hmc, Nat.le_succ_of_le hml, hmsz⟩
+      · exact ⟨Nat.le_succ_of_le (hacc m' hm1).1, (hacc m' hm1).2⟩
       · obtain ⟨m₀, hm₀, rfl⟩ := List.mem_map.mp hm2
-        obtain ⟨hmc, hml, hmsz⟩ := hacc m₀ hm₀
-        refine ⟨isCanonicalMonomial_insertSorted hmc v,
-          (length_insertSorted_le hmc v).trans (Nat.succ_le_succ hml), fun u hu => ?_⟩
+        obtain ⟨hml, hmsz⟩ := hacc m₀ hm₀
+        refine ⟨(length_insertSorted_le m₀ v).trans (Nat.succ_le_succ hml), fun u hu => ?_⟩
         rcases mem_insertSorted.mp hu with hum₀ | huv
         · exact hmsz u hum₀
         · exact huv ▸ hl v List.mem_cons_self
@@ -495,7 +494,7 @@ private theorem foldl_expand_bounds (l : List ℕ) (B : ℕ) (hl : ∀ u ∈ l, 
     exact ⟨by have := (hr_mem m hm).1; simp only [List.length_cons]; omega, (hr_mem m hm).2⟩
 
 private theorem expandPosVars_size_aux (base vs : List ℕ) (k B : ℕ)
-    (hbase_can : IsCanonicalMonomial base) (hbase_len : base.length ≤ k) (hvs_len : vs.length ≤ k)
+    (hbase_len : base.length ≤ k) (hvs_len : vs.length ≤ k)
     (hbase_sz : ∀ u ∈ base, (encNat u).length ≤ B) (hvs_sz : ∀ u ∈ vs, (encNat u).length ≤ B) :
     ∀ i ≤ vs.length,
       (encList (encList encNat) ((vs.take i).foldl
@@ -505,7 +504,7 @@ private theorem expandPosVars_size_aux (base vs : List ℕ) (k B : ℕ)
   have htake_len : (vs.take i).length ≤ k := (List.length_take_le' i vs).trans hvs_len
   obtain ⟨hr_len, hr_mem⟩ := foldl_expand_bounds (vs.take i) B
     (fun u hu => hvs_sz u (List.mem_of_mem_take hu)) [base] k
-    (fun m hm => List.mem_singleton.mp hm ▸ ⟨hbase_can, hbase_len, hbase_sz⟩)
+    (fun m hm => List.mem_singleton.mp hm ▸ ⟨hbase_len, hbase_sz⟩)
   refine (length_encList_le (encList encNat) _ (b := (2 * k) * (2 * B + 1)) fun m hm => ?_).trans ?_
   · obtain ⟨hml, hmu⟩ := hr_mem m hm
     exact (length_encList_le encNat m hmu).trans (Nat.mul_le_mul_right _ (by omega))
@@ -538,7 +537,6 @@ theorem computableInPolyTime_compileClauseBounded (k : ℕ) :
       (fun c i hi => by
         have hlen_c' : (c.take k).length ≤ k := List.length_take_le k c
         exact expandPosVars_size_aux (negVars (c.take k)) (posVars (c.take k)) k (eC c).length
-          (isCanonicalMonomial_sortDedup _)
           ((length_negVars_le _).trans hlen_c') ((length_posVars_le _).trans hlen_c')
           (fun _ hu =>
             length_encNat_le_of_mem_clause (List.mem_of_mem_take (mem_negVars_iff.mp hu)))

@@ -19,10 +19,9 @@ import Mathlib.Tactic.Ring
 # Per-system `2 ^ {O_k(interpolationScale N)}` runtime bound for `branchedPolyCertificate`
 
 This module defines the Proposition 5.3 per-branch polylogarithmic-incidence runtime hypothesis
-`BranchPolylogTimeBound`, establishes the incidence/width and heavy-variable count bounds on
-compiled sparse systems (`heavyVarList_length_le_div_sqrt_clog`), provides reusable subexponential
-polynomial-plus-`2 ^ (A * X)` arithmetic helpers, and proves `polySys_time_bound_of_branchPolylog`,
-following [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH] (§5.4–5.5, §6.3–6.4).
+`BranchPolylogTimeBound`, provides reusable subexponential polynomial-plus-`2 ^ (A * X)`
+arithmetic helpers, and proves `polySys_time_bound_of_branchPolylog`, following
+[OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH] (§5.4–5.5, §6.3–6.4).
 
 ## Main definitions
 
@@ -31,8 +30,6 @@ following [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH] (�
 
 ## Main results
 
-* `Cslib.Complexity.BranchedSparseCNFCounter.heavyVarList_length_le_div_sqrt_clog`: heavy-variable
-  branching list length bound `≤ N / √⌈log₂ N⌉` for top-feasible `mkPaperSparseInput` instances.
 * `Cslib.Complexity.BranchedSparseCNFCounter.polySys_time_bound_of_branchPolylog`:
   `2 ^ {O_k(interpolationScale N)}` runtime bound for `branchedPolyCertificate` on compiled sparse
   systems produced along the Section 6.3 fast path.
@@ -149,7 +146,7 @@ private theorem compiled_system_incidence_bounds (k C_B β_B : ℕ) :
 /-- For `N ≥ 3` and a top-feasible paper sparse input `inp = mkPaperSparseInput N k sys`,
 its branching divisor is at least `2` and its heavy-variable list has length at most
 `N / (Nat.clog 2 N).sqrt`. -/
-theorem heavyVarList_length_le_div_sqrt_clog {N k N₀_top : ℕ} {sys : List (List (List ℕ))}
+private theorem heavyVarList_length_le_div_sqrt_clog {N k N₀_top : ℕ} {sys : List (List (List ℕ))}
     (hN : 3 ≤ N) (htop : checkTopFeasible N₀_top (mkPaperSparseInput N k sys) = true) :
     2 ≤ (mkPaperSparseInput N k sys).params.branchDiv ∧
       (HeavyBranchFold.heavyVarList N (mkPaperSparseInput N k sys).params.heavyThreshold

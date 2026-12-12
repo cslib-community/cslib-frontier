@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Complexity.FineGrained.SparseCountingScale
 public import CslibFrontier.Computability.PolyTime.CNF.BranchedSparseCNFCounter.Certificates
 public import CslibFrontier.Computability.PolyTime.CNF.BranchedSparseCNFCounter.PolySystemTime
 import Mathlib.Tactic.Positivity
@@ -31,8 +32,8 @@ semantic exactness across all width-`≤ k` formulas, and the end-to-end fast-re
   `branchedSparseCNFLeafCounter`), encoding `encLeafInput`, and uniform native certificates with
   global `PolyBounded` workspace.
 * `CslibFrontier.Computability.PolyTime.CNF.BranchedSparseCNFCounter.PolySystemTime`:
-  `BranchPolylogTimeBound`, `heavyVarList_length_le_div_sqrt_clog`, subexponential arithmetic
-  helpers, and `polySys_time_bound_of_branchPolylog`.
+  `BranchPolylogTimeBound`, subexponential arithmetic helpers, and
+  `polySys_time_bound_of_branchPolylog`.
 
 ## Main results
 

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import Mathlib.Data.ZMod.Basic
@@ -356,12 +356,17 @@ theorem isCanonicalMonomial_insertSorted {m : List ℕ} (hm : IsCanonicalMonomia
       (fun ha1 => lt_trans (of_decide_eq_true (List.mem_filter.mp ha1).2) hb')
       fun ha2 => List.mem_singleton.mp ha2 ▸ hb'
 
-/-- Inserting a variable into a canonical monomial increases its length by at most `1`. -/
-theorem length_insertSorted_le {m : List ℕ} (hm : IsCanonicalMonomial m) (v : ℕ) :
+/-- `insertSorted m v` has length at most `m.length + 1`. -/
+theorem length_insertSorted_le (m : List ℕ) (v : ℕ) :
     (insertSorted m v).length ≤ m.length + 1 := by
-  rw [← List.toFinset_card_of_nodup (isCanonicalMonomial_insertSorted hm v).nodup,
-    toFinset_insertSorted, ← List.toFinset_card_of_nodup hm.nodup]
-  exact Finset.card_insert_le v m.toFinset
+  have hlt : m.countP (fun u => decide (v < u)) ≤
+      m.countP (fun u => decide (¬decide (u < v) = true)) :=
+    List.countP_mono_left fun _ _ h =>
+      decide_eq_true fun h' => Nat.lt_asymm (of_decide_eq_true h) (of_decide_eq_true h')
+  have hsum := List.length_eq_countP_add_countP (l := m) (p := fun u => decide (u < v))
+  simp only [insertSorted, List.length_append, List.length_singleton,
+    ← List.countP_eq_length_filter]
+  omega
 
 /-- Evaluating `insertSorted m v` under `σ` conjoins `m.all σ` with `σ v`. -/
 theorem all_insertSorted (m : List ℕ) (v : ℕ) (σ : ℕ → Bool) :
