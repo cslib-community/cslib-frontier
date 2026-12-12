@@ -12076,9 +12076,10 @@ register_result "anchored-prior-redraw-missing-winning-support" where
 
 register_result "anchored-averaged-local-unitary-alignment" where
   title := "Averaged local-unitary alignment of noisy checked-answer branches"
-  topic := "parallel repetition"
+  topic := "nonlocal games"
   sources := [
-    { paper := BavarianVidickYuen2022, theorem := "Lemma 5.12, equations (29)–(31)",
+    { paper := BavarianVidickYuen2022,
+      theorem := "Coordinate-summed alignment step for Lemma 5.12, equations (29)–(31)",
       locator := "arXiv:1509.07466v2, §5.2, printed pp. 22 and 27–28" }
   ]
   theorems := [
@@ -12087,13 +12088,17 @@ register_result "anchored-averaged-local-unitary-alignment" where
     Cslib.PCP.AnchoredDependency.exists_bob_anchorLocalUnitary_le,
     Cslib.PCP.AnchoredDependency.exists_alice_anchorLocalUnitary_le
   ]
-  scope := "Coordinate-summed squared alignment errors for the actual anchored tensor \
-    experiment, with explicit dependence on the checked-win probability and answer alphabet. \
-    The tag can follow its player's question or be fixed at its anchor. A missing winning \
-    observation uses the identity, and its mass contributes to the bound. The fixed-message \
-    alignments go from the doubly anchored branch to the sampled question branch. Alice's \
-    unitary is on the second factor of the Bob-first branch. This gives the averaged step \
-    before the good-coordinate comparison and the repetition decay theorem."
+  scope := "Assuming positive checked-win support, proves division-free coordinate-summed \
+    squared alignment error bounds for the actual anchored tensor experiment with explicit \
+    dependence on the checked-win probability and answer alphabet, using scale factors \
+    α⁴ / 8 (sampled tag) and α⁵ / 8 (fixed anchor tag), trivial at α = 0. Errors use \
+    NormedSpace.normalize (which maps zero vectors to zero), and missing winning-support \
+    mass contributes to the bound. The fixed-message bounds align the doubly anchored \
+    branch to the singly anchored branch with the moving player's sampled question, with \
+    Alice's unitary acting on the second factor of the Bob-first branch. This is the \
+    averaged step prior to good-coordinate extraction, normalization-weight comparison, \
+    and repetition decay. Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6682#pullrequestreview-6002945832."
 
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"

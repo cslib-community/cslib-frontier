@@ -22,7 +22,7 @@ import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Product
-import CslibFrontier.Probability.SmallBias.AlmostIndependent
+import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -1928,12 +1928,12 @@ theorem dist_round_elim_alice_prefix {X Y Z : Type*} [Fintype X] [Fintype Y] [De
           rw [AsymProto.distError, ← PMF.bind_conditionalSnd ν, Fintype.sum_prod_type]
           simp only [PMF.bind_map_prodMk_apply, ENNReal.toReal_mul, mul_assoc, ← Finset.mul_sum,
             P', AsymProto.run_comap, errOf]
-          have htv := PMF.abs_sum_mul_sub_le_dist μ (condCoord μ send m i prev)
+          have htv := PMF.abs_sum_mul_sub_le_of_nonneg μ (condCoord μ send m i prev)
             (fun u => errOf i m prev (bestFull i m prev u) u)
             (fun u => Finset.sum_nonneg fun _ _ =>
               mul_nonneg ENNReal.toReal_nonneg (by split_ifs <;> norm_num))
             (fun u => PMF.sum_mul_le _ _ 1 fun _ => by split_ifs <;> norm_num)
-          rw [dist_comm] at htv
+          rw [one_mul, dist_comm] at htv
           linarith [le_of_abs_le htv]
         calc wF ⟨i, m, prev⟩ * (P' ⟨i, m, prev⟩).distError ν f
             ≤ wF ⟨i, m, prev⟩ * (∑ u : X, (condCoord μ send m i prev u).toReal *
