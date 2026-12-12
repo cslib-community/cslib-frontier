@@ -574,7 +574,7 @@ theorem test_native_leafSlot_single_and_double_word_boundaries :
 /-- General `PackLeafSpilloverPre`/`UnpackLeafSpilloverPre` `clientResult` equations (for an
 arbitrary `sp.memBits` independent of `Spillover.memBits`), exposed `readLeafSlotGenProg`/
 `writeLeafSlotGenProg`, and exact `memoryCost` formulas across all three width regimes. -/
-theorem test_general_pre_clientResult_and_slot_memoryCost :
+private theorem test_general_pre_clientResult_and_slot_memoryCost :
     let sp : LeafSpillParams := ⟨11, 17, barrettMuLo 11 17, barrettMuHi 11 17, 10⟩
     let s₀ : Memory.State := ⟨fun _ => 0, 0⟩
     (Memory.spec 11).clientResult s₀ (packLeafSpilloverGenProg (sp, (200, 9))) = ⟨3, 337, 0⟩ ∧
