@@ -14,7 +14,6 @@ import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Product
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.NatDegree
 
 /-!

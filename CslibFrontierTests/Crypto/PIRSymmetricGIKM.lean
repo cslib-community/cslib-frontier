@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Crypto.Protocols.PIR.CoveringCode
 import CslibFrontier.Crypto.Protocols.PIR.Symmetric.GIKM
-import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Preprocessing
 import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Toy
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Tactic.UniformRelabel

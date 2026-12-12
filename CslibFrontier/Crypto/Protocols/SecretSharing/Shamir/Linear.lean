@@ -7,12 +7,11 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.Uniform
 public import Cslib.Crypto.Protocols.SecretSharing.Shamir
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
 
 /-!
 # Shamir Secret-Sharing Algebraic Homomorphisms, Multiplicative Property, and Marginal Uniformity
