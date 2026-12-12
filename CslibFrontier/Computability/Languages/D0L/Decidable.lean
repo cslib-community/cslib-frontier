@@ -55,7 +55,6 @@ Sequence equivalence (`D0LSystem.SeqEquiv`) is kept strictly separate from langu
 
 ## Main definitions
 
-* `Cslib.Language.D0LSystem.mapEquiv`: transport of a D0L system along an alphabet equivalence.
 * `Cslib.Language.D0LSeqEquivProblem`: a finite-alphabet instance `(alphabetSize, fst, snd)` of
   the D0L sequence equivalence problem, with a `Primcodable` instance.
 * `Cslib.Language.D0LSeqEquivProblem.decide`: computable Boolean decision procedure on concrete
@@ -67,8 +66,6 @@ Sequence equivalence (`D0LSystem.SeqEquiv`) is kept strictly separate from langu
 
 ## Main results
 
-* `Cslib.Language.D0LSystem.word_mapEquiv`, `Cslib.Language.D0LSystem.seqEquiv_mapEquiv_iff`:
-  transport invariance of D0L word sequences and sequence equivalence under alphabet bijections.
 * `Cslib.Language.D0LSeqEquivProblem.primrec_iff`,
   `Cslib.Language.D0LSeqEquivProblem.computable_iff`,
   `Cslib.Language.D0LSystem.primrec_fin_iff`, `Cslib.Language.D0LSystem.computable_fin_iff`:
@@ -353,18 +350,16 @@ private theorem rawPolyEqBool_eq_true_iff (M : ℕ) (p q : RawPoly) :
     set m := finsuppToExp s
     have hm : expToFinsupp M m = s := expToFinsupp_finsuppToExp s
     rw [← hm, coeff_rawPolyToMv, coeff_rawPolyToMv]
-    by_cases hp : ∃ t ∈ p, normExp M t.exp = normExp M m
-    · obtain ⟨t, htp, hte⟩ := hp
+    by_cases h : ∃ t ∈ p ++ q, normExp M t.exp = normExp M m
+    · obtain ⟨t, ht, hte⟩ := h
       have hmt : expToFinsupp M t.exp = expToFinsupp M m := (expToFinsupp_eq_iff M _ _).mpr hte
       rw [← coeff_rawPolyToMv, ← coeff_rawPolyToMv, ← hmt, coeff_rawPolyToMv, coeff_rawPolyToMv]
-      exact hall t.exp (Or.inl ⟨t, htp, rfl⟩)
-    · by_cases hq : ∃ t ∈ q, normExp M t.exp = normExp M m
-      · obtain ⟨t, htq, hte⟩ := hq
-        have hmt : expToFinsupp M t.exp = expToFinsupp M m := (expToFinsupp_eq_iff M _ _).mpr hte
-        rw [← coeff_rawPolyToMv, ← coeff_rawPolyToMv, ← hmt, coeff_rawPolyToMv, coeff_rawPolyToMv]
-        exact hall t.exp (Or.inr ⟨t, htq, rfl⟩)
-      · push Not at hp hq
-        rw [rawPolyCoeff_eq_zero_of_notMem M p m hp, rawPolyCoeff_eq_zero_of_notMem M q m hq]
+      rcases List.mem_append.mp ht with htp | htq
+      · exact hall t.exp (Or.inl ⟨t, htp, rfl⟩)
+      · exact hall t.exp (Or.inr ⟨t, htq, rfl⟩)
+    · push Not at h
+      rw [rawPolyCoeff_eq_zero_of_notMem M p m fun t ht => h t (List.mem_append_left q ht),
+        rawPolyCoeff_eq_zero_of_notMem M q m fun t ht => h t (List.mem_append_right p ht)]
   · intro heq m _
     rw [← coeff_rawPolyToMv, ← coeff_rawPolyToMv, heq]
 
@@ -1325,29 +1320,7 @@ theorem computablePred_seqEquiv_fin (k : ℕ) :
     ComputablePred (fun p : D0LSystem (Fin k) × D0LSystem (Fin k) => p.1.SeqEquiv p.2) :=
   computablePred_d0lSeqEquiv.comp (D0LSeqEquivProblem.primrec_mk k).to_comp
 
-/-! ### Alphabet transport and computable Boolean decision procedures -/
-
-/-- Transport a D0L system along an alphabet equivalence `e : α ≃ β`. -/
-@[expose] def D0LSystem.mapEquiv {α β : Type*} (e : α ≃ β) (G : D0LSystem α) : D0LSystem β :=
-  ⟨_root_.Language.Hom.lift fun b => (G.morphism [e.symm b]).map e, G.axiomWord.map e⟩
-
-private theorem mapEquiv_morphism_map {α β : Type*} (e : α ≃ β) (G : D0LSystem α) (w : List α) :
-    (G.mapEquiv e).morphism (w.map e) = (G.morphism w).map e := by
-  rw [D0LSystem.mapEquiv, _root_.Language.Hom.lift_eq_flatMap, List.flatMap_map,
-    G.morphism.apply_eq_flatMap w, List.map_flatMap]
-  exact List.flatMap_congr fun a _ => by simp only [Equiv.symm_apply_apply]
-
-/-- Iterating a transported D0L system commutes with `List.map e`. -/
-theorem D0LSystem.word_mapEquiv {α β : Type*} (e : α ≃ β) (G : D0LSystem α) (n : ℕ) :
-    (G.mapEquiv e).word n = (G.word n).map e := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [word_succ, word_succ, ih, mapEquiv_morphism_map]
-
-/-- Transport along an alphabet equivalence preserves and reflects sequence equivalence. -/
-theorem D0LSystem.seqEquiv_mapEquiv_iff {α β : Type*} (e : α ≃ β) (G₁ G₂ : D0LSystem α) :
-    (G₁.mapEquiv e).SeqEquiv (G₂.mapEquiv e) ↔ G₁.SeqEquiv G₂ := by
-  simp only [SeqEquiv, word_mapEquiv, (List.map_injective_iff.mpr e.injective).eq_iff]
+/-! ### Computable Boolean decision procedures -/
 
 private def stageCheck (l : List (List ℕ)) (t : ℕ) : Option Bool :=
   if rawCheckDiverge l t then some false
@@ -1412,7 +1385,7 @@ def D0LSystem.decideSeqEquiv {α : Type*} [Fintype α] [DecidableEq α]
       D0LSeqEquivProblem.decide ⟨Fintype.card α, G₁.mapEquiv e, G₂.mapEquiv e⟩)
     (fun e₁ e₂ => Bool.eq_iff_iff.mpr (by
       rw [D0LSeqEquivProblem.decide_eq_true_iff, D0LSeqEquivProblem.decide_eq_true_iff,
-        seqEquiv_mapEquiv_iff, seqEquiv_mapEquiv_iff]))
+        D0LSystem.seqEquiv_mapEquiv_iff, D0LSystem.seqEquiv_mapEquiv_iff]))
     (Fintype.truncEquivFin α)
 
 /-- Soundness and completeness of `D0LSystem.decideSeqEquiv` for any finite alphabet with decidable
@@ -1423,7 +1396,7 @@ theorem D0LSystem.decideSeqEquiv_eq_true_iff {α : Type*} [Fintype α] [Decidabl
   unfold D0LSystem.decideSeqEquiv
   refine Trunc.induction_on (Fintype.truncEquivFin α) fun e => ?_
   change D0LSeqEquivProblem.decide ⟨Fintype.card α, G₁.mapEquiv e, G₂.mapEquiv e⟩ = true ↔ _
-  rw [D0LSeqEquivProblem.decide_eq_true_iff, seqEquiv_mapEquiv_iff]
+  rw [D0LSeqEquivProblem.decide_eq_true_iff, D0LSystem.seqEquiv_mapEquiv_iff]
 
 /-- Computable `Decidable` instance for D0L sequence equivalence over any finite alphabet with
 decidable equality. -/
@@ -1477,6 +1450,24 @@ private example :
           rw [hrep r₂ rfl]
           simp [r₂, show 2 * (k + 1) + 1 = 2 + (2 * k + 1) by omega, List.replicate_add]
     rw [(hform n).1, (hform n).2]
+
+-- Erasing rules (`true ↦ []`): `G₁` erases `true` and regenerates `[false, true]` from `false`,
+-- matching the identity D0L system `G₂` on axiom `[false, true]`.
+private example :
+    let G₁ : D0LSystem Bool := ⟨_root_.Language.Hom.lift fun b => if b then [] else [false, true],
+      [false, true]⟩
+    let G₂ : D0LSystem Bool := ⟨_root_.Language.Hom.lift fun b => [b], [false, true]⟩
+    G₁.morphism [true] = [] ∧ G₁.decideSeqEquiv G₂ = true := by
+  intro G₁ G₂
+  refine ⟨rfl, (G₁.decideSeqEquiv_eq_true_iff G₂).mpr fun n => ?_⟩
+  have hconst : ∀ k, G₁.word k = [false, true] ∧ G₂.word k = [false, true] := by
+    intro k
+    induction k with
+    | zero => exact ⟨rfl, rfl⟩
+    | succ k ih =>
+      rw [D0LSystem.word_succ, D0LSystem.word_succ, ih.1, ih.2]
+      exact ⟨rfl, rfl⟩
+  rw [(hconst n).1, (hconst n).2]
 
 -- Failing instance: distinct sequences over `Bool` (`decideSeqEquiv = false`).
 private example :
