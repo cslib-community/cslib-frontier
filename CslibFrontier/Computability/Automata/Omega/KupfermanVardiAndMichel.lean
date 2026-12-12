@@ -18,6 +18,7 @@ public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.GroupTheory.Perm.Basic
 import CslibFrontier.Computability.Automata.NA.Map
+import CslibFrontier.Computability.Automata.Omega.Konig
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Fintype.BigOperators
@@ -140,29 +141,6 @@ instance instDecidableTrKvComplement {Q α : Type*} [Fintype Q] (A : NA.Buchi Q 
 end Cslib.Automata.NA.Buchi
 
 namespace Cslib.Automata.Omega
-
-private theorem nat_antitone_eventually_const {f : ℕ → ℕ} (hf : ∀ k, f (k + 1) ≤ f k) :
-    ∃ k₀ : ℕ, ∀ k ≥ k₀, f k = f k₀ := by
-  classical
-  have hle : ∀ a b, a ≤ b → f b ≤ f a := by
-    intro a b hab
-    induction b with
-    | zero =>
-      have : a = 0 := by omega
-      subst this
-      exact le_rfl
-    | succ b ih =>
-      by_cases h : a ≤ b
-      · exact le_trans (hf b) (ih h)
-      · have : a = b + 1 := by omega
-        subst this
-        exact le_rfl
-  have hex : ∃ m : ℕ, ∃ k : ℕ, f k = m := ⟨f 0, 0, rfl⟩
-  obtain ⟨k₀, hk₀⟩ := Nat.find_spec hex
-  refine ⟨k₀, fun k hk => le_antisymm (hle k₀ k hk) ?_⟩
-  by_contra hlt
-  have hlt' : f k < Nat.find hex := hk₀ ▸ not_le.mp hlt
-  exact Nat.find_min hex hlt' ⟨k, rfl⟩
 
 private def kvReach {Q α : Type*} (A : NA.Buchi Q α) (w : ωSequence α) : ℕ → Set Q
   | 0 => A.start

@@ -228,7 +228,8 @@ instance instDecidableRelDualAdj {V : Type*} (G : ParityGame V) [DecidableRel G.
       simp only [dual]
       omega
 
-private theorem evenWinsPlay_shift_iff {V : Type*} (G : ParityGame V) (π : ℕ → V) (d : ℕ) :
+/-- Shifting a play by a finite prefix preserves `EvenWinsPlay`. -/
+theorem evenWinsPlay_shift_iff {V : Type*} (G : ParityGame V) (π : ℕ → V) (d : ℕ) :
     G.EvenWinsPlay (fun k => π (d + k)) ↔ G.EvenWinsPlay π := by
   constructor
   · rintro ⟨p, hp, hinf, N, hbd⟩
@@ -247,7 +248,8 @@ private theorem evenWinsPlay_shift_iff {V : Type*} (G : ParityGame V) (π : ℕ 
     dsimp only
     rwa [heq]
 
-private theorem oddWinsPlay_shift_iff {V : Type*} (G : ParityGame V) (π : ℕ → V) (d : ℕ) :
+/-- Shifting a play by a finite prefix preserves `OddWinsPlay`. -/
+theorem oddWinsPlay_shift_iff {V : Type*} (G : ParityGame V) (π : ℕ → V) (d : ℕ) :
     G.OddWinsPlay (fun k => π (d + k)) ↔ G.OddWinsPlay π := by
   rw [← G.dual_evenWinsPlay_iff, ← G.dual_evenWinsPlay_iff]
   exact G.dual.evenWinsPlay_shift_iff π d
@@ -522,10 +524,12 @@ decreasing_by
 private def IsSubarena {V : Type*} (G : ParityGame V) (U : Finset V) : Prop :=
   ∀ u ∈ U, ∃ v ∈ U, G.adj u v
 
-private def WinsPlay {V : Type*} (G : ParityGame V) (plr : Bool) (π : ℕ → V) : Prop :=
+/-- Player `plr` (`true` = Even, `false` = Odd) wins play `π`. -/
+@[expose] def WinsPlay {V : Type*} (G : ParityGame V) (plr : Bool) (π : ℕ → V) : Prop :=
   if plr = true then G.EvenWinsPlay π else G.OddWinsPlay π
 
-private theorem winsPlay_shift_iff {V : Type*} (G : ParityGame V) (plr : Bool) (π : ℕ → V)
+/-- Shifting a play by a finite prefix preserves `WinsPlay plr`. -/
+theorem winsPlay_shift_iff {V : Type*} (G : ParityGame V) (plr : Bool) (π : ℕ → V)
     (d : ℕ) :
     G.WinsPlay plr (fun k => π (d + k)) ↔ G.WinsPlay plr π := by
   cases plr
