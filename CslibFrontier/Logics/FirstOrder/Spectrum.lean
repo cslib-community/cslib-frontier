@@ -62,7 +62,6 @@ signature with functions to a finite relational one in the standard sense.
 ## Main results
 
 * `Cslib.Logic.FO.isBoundedSpectrum_iff_isESOBoundedSpectrum`,
-  `Cslib.Logic.FO.isBoundedAritySpectrum_iff_exists_isBoundedSpectrum`,
   `Cslib.Logic.FO.isFOSpectrum_iff_esoDefinable`,
   `Cslib.Logic.FO.isFOSpectrum_iff_isSigmaOneSpectrum_one`: equivalence between first-order
   relational spectra and `ESO` / `Σ_1^1` over `Language.empty` on nonempty finite structures.
@@ -573,14 +572,10 @@ theorem isBoundedAritySpectrum_zero_of_finite {S : Set ℕ} (hfin : S.Finite)
       simpa only [Finset.coe_empty] using empty_isBoundedSpectrum.isBoundedAritySpectrum
     | @insert m T _ ih =>
       intro hpos'
-      obtain ⟨L₁, hrel₁, hv₁, har₁, φ₁, hφ₁⟩ :=
-        singleton_isBoundedAritySpectrum_zero (hpos' m (Finset.mem_insert_self m T))
-      obtain ⟨L₂, hrel₂, hv₂, har₂, φ₂, hφ₂⟩ :=
-        ih fun n hn => hpos' n (Finset.mem_insert_of_mem hn)
-      have hb₁ : IsBoundedSpectrum 0 (quantifierRank φ₁) {m} :=
-        ⟨L₁, hrel₁, hv₁, har₁, φ₁, le_rfl, hφ₁⟩
-      have hb₂ : IsBoundedSpectrum 0 (quantifierRank φ₂) (T : Set ℕ) :=
-        ⟨L₂, hrel₂, hv₂, har₂, φ₂, le_rfl, hφ₂⟩
+      obtain ⟨_, hb₁⟩ := isBoundedAritySpectrum_iff_exists_isBoundedSpectrum.1
+        (singleton_isBoundedAritySpectrum_zero (hpos' m (Finset.mem_insert_self m T)))
+      obtain ⟨_, hb₂⟩ := isBoundedAritySpectrum_iff_exists_isBoundedSpectrum.1
+        (ih fun n hn => hpos' n (Finset.mem_insert_of_mem hn))
       simpa only [Finset.coe_insert, Set.insert_eq, max_self] using
         (hb₁.union hb₂).isBoundedAritySpectrum
   have heq : (hfin.toFinset : Set ℕ) = S := Set.Finite.coe_toFinset hfin
@@ -597,12 +592,9 @@ theorem isBoundedAritySpectrum_zero_of_cofinite {S : Set ℕ} (hpos : ∀ n ∈ 
       simpa only [Finset.coe_empty, Set.sdiff_empty] using
         pos_isBoundedSpectrum.isBoundedAritySpectrum
     | @insert m T _ ih =>
-      obtain ⟨L₁, hrel₁, hv₁, har₁, φ₁, hφ₁⟩ := compl_singleton_isBoundedAritySpectrum_zero m
-      obtain ⟨L₂, hrel₂, hv₂, har₂, φ₂, hφ₂⟩ := ih
-      have hb₁ : IsBoundedSpectrum 0 (quantifierRank φ₁) ({n | 0 < n} \ {m}) :=
-        ⟨L₁, hrel₁, hv₁, har₁, φ₁, le_rfl, hφ₁⟩
-      have hb₂ : IsBoundedSpectrum 0 (quantifierRank φ₂) ({n | 0 < n} \ (T : Set ℕ)) :=
-        ⟨L₂, hrel₂, hv₂, har₂, φ₂, le_rfl, hφ₂⟩
+      obtain ⟨_, hb₁⟩ := isBoundedAritySpectrum_iff_exists_isBoundedSpectrum.1
+        (compl_singleton_isBoundedAritySpectrum_zero m)
+      obtain ⟨_, hb₂⟩ := isBoundedAritySpectrum_iff_exists_isBoundedSpectrum.1 ih
       have heq : ({n | 0 < n} \ {m}) ∩ ({n | 0 < n} \ (T : Set ℕ)) =
           {n | 0 < n} \ ((insert m T : Finset ℕ) : Set ℕ) := by
         ext n
