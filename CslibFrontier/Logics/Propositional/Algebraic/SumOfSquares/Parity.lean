@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Order.Ring.Defs
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
+import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
@@ -127,10 +128,6 @@ theorem X_sq_sub_one_mem_toPolys [Fintype σ] (P : ParitySystem σ) (i : σ) :
     (X i ^ 2 - 1 : MvPolynomial σ R) ∈ P.toPolys R :=
   mem_toPolys.2 (.inr ⟨i, rfl⟩)
 
-private theorem prod_X_eq_monomial (S : Finset σ) :
-    (∏ i ∈ S, X i : MvPolynomial σ R) = monomial (∑ i ∈ S, single i 1) 1 := by
-  rw [monomial_sum_one]; rfl
-
 /-- The polynomial of an equation with `k` variables has total degree at most `k`. -/
 theorem totalDegree_parityPoly_le (S : Finset σ) (b : Bool) :
     (parityPoly R S b).totalDegree ≤ #S := by
@@ -149,8 +146,8 @@ theorem totalDegree_parityPoly [Nontrivial R] (S : Finset σ) (b : Bool) :
   refine hdeg ▸ le_totalDegree (mem_support_iff.2 ?_)
   have hne : (0 : σ →₀ ℕ) ≠ ∑ i ∈ S, single i 1 :=
     fun h => hS.card_pos.ne (by simpa [← h] using hdeg)
-  rw [parityPoly, prod_X_eq_monomial, AddMonoidAlgebra.coeff_sub_apply, coeff_monomial, coeff_C,
-    ite_eq_right hne]
+  rw [parityPoly, MvPolynomial.prod_X_eq_monomial _ (fun x => x), AddMonoidAlgebra.coeff_sub_apply,
+    coeff_monomial, coeff_C, ite_eq_right hne]
   simp
 
 end Encoding
@@ -341,8 +338,8 @@ private theorem fn_mul_parityPoly (hP : ¬ P.Derives w ∅ true) {S : Finset σ}
   · simp [hp]
   rw [totalDegree_mul_of_isDomain hq0 hp0, totalDegree_parityPoly] at hq
   have hd : P.Derives w S b := Derives.mem hS (by omega)
-  rw [parityPoly, mul_sub, map_sub, prod_X_eq_monomial, fn_mul_monomial, fn_mul_C, fn_eq_sum,
-    oddSupport_sum_single, mul_sum, sub_eq_zero]
+  rw [parityPoly, mul_sub, map_sub, MvPolynomial.prod_X_eq_monomial _ (fun x => x),
+    fn_mul_monomial, fn_mul_C, fn_eq_sum, oddSupport_sum_single, mul_sum, sub_eq_zero]
   refine sum_congr rfl fun m hm => ?_
   have := (card_oddSupport_le_degree m).trans (le_totalDegree hm)
   rw [parityValue_symmDiff hP hd (by omega), mul_left_comm]
@@ -382,7 +379,8 @@ theorem pseudoExpectation_monomial (hP : ¬ P.Derives w ∅ true) (m : σ →₀
 /-- Schoenebeck's pseudo-expectation sends `∏_{i ∈ T} Xᵢ` to `parityValue T`. -/
 theorem pseudoExpectation_prod_X (hP : ¬ P.Derives w ∅ true) (T : Finset σ) :
     (pseudoExpectation (R := R) hP).toLinearMap (∏ i ∈ T, X i) = parityValue P w T := by
-  rw [prod_X_eq_monomial, pseudoExpectation_monomial, oddSupport_sum_single, one_mul]
+  rw [MvPolynomial.prod_X_eq_monomial _ (fun x => x), pseudoExpectation_monomial,
+    oddSupport_sum_single, one_mul]
 
 /-- **Schoenebeck's lemma** [Schoenebeck, Lemma 13][Schoenebeck2008]: over a strictly ordered
 ring, if width-`d` derivations from the parity system `P` do not reach `0 = 1`, its `±1` encoding

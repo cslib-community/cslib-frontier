@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.BQP
 public import CslibFrontier.Computability.Circuit.Quantum.Counter
 public import CslibFrontier.Computability.Circuit.Quantum.Parallel
+import CslibFrontier.Computability.Circuit.Quantum.Input
 import CslibFrontier.Foundations.Combinatorics.MajorityVote.Weighted
 import CslibFrontier.Foundations.Data.Finset.CardFilter
+import CslibFrontier.Foundations.Data.List.FlatMapRange
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -108,6 +110,28 @@ def codes (n w k t : ℕ) (gs : List GateCode) : List GateCode :=
   copyCodes n w k ++ (copiesCodes w k gs ++
     (Counter.codes (base w k) (t + 1) (fun s => (s + 1) * w) k ++ swapCodes (answer w k t)))
 
+/-- Gate count of `Amplify.copyCodes`. -/
+theorem length_copyCodes (n w k : ℕ) : (copyCodes n w k).length = k * n := by
+  rw [copyCodes, List.length_flatMap_range (K := n) fun _ => by simp, Nat.mul_comm]
+
+/-- Explicit gate-count formula for `Amplify.codes`. -/
+theorem length_codes (n w k t : ℕ) (gs : List GateCode) :
+    (codes n w k t gs).length = k * n + k * gs.length + 3 * k * (t + 1) + 4 := by
+  have hcnt : (Counter.codes (base w k) (t + 1) (fun s => (s + 1) * w) k).length =
+      1 + 3 * (t + 1) * k := by
+    unfold Counter.codes Counter.stage
+    rw [List.length_cons, List.length_flatMap_range (K := 3 * (t + 1)) fun _ =>
+      List.length_flatMap_range (K := 3) (fun _ => rfl) (t + 1)]
+    omega
+  unfold codes copiesCodes
+  rw [List.length_append, List.length_append, List.length_append, hcnt, length_copyCodes,
+    List.length_flatMap_range (K := gs.length) (fun _ => by simp)]
+  simp only [swapCodes, length_swapWireCodes]
+  have h2 : gs.length * k = k * gs.length := Nat.mul_comm gs.length k
+  have h3 : 3 * (t + 1) * k = 3 * k * (t + 1) := by
+    rw [Nat.mul_assoc, Nat.mul_comm (t + 1) k, ← Nat.mul_assoc]
+  omega
+
 variable {n w k t : ℕ}
 
 theorem base_eq (w k : ℕ) : base w k = k * w + w := by
@@ -172,12 +196,7 @@ theorem isClassical_copyCodes {N : ℕ} (hn : n ≤ w) (hN : base w k ≤ N) :
   have hi : i < n := List.mem_range.mp hi
   have hlt := (block_lt (k := k) hj (show i < w by omega)).trans_le hN
   have : 0 < (j + 1) * w := Nat.mul_pos (by omega) (by omega)
-  refine ⟨rfl, by simp, ?_, ?_⟩
-  · simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, List.nodup_nil,
-      not_false_eq_true, and_true]
-    omega
-  · simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-    omega
+  exact ⟨rfl, wellFormed_cnot hlt (by omega) (by omega)⟩
 
 /-- In each copy block the CNOT gates XOR the first `n` source bits into the destination.
 All other bits retain their initial values. The destination may contain arbitrary data. -/
@@ -224,23 +243,34 @@ theorem readBit_classicalRun_copyCodes {N : ℕ} (hn : n ≤ w) (hN : base w k �
     · exact Bool.and_eq_false_iff.mpr
         (Or.inl (decide_eq_false fun ⟨i, hi, h⟩ => hp ⟨j, hj, i, by omega, h⟩))
 
-/-- **After the copy step every block holds the input**: started from the input `x` of length
-`n ≤ m ≤ w`, the first `m` qubits of each block read `x`. -/
-theorem classicalRun_copyCodes_comp_block (hn : n ≤ m) (hm : m ≤ w) {x : List Bool}
-    (hx : x.length ≤ n) (j : Fin k) :
-    classicalRun (copyCodes n w k) (inputState (width w k t) x) ∘ block hm j =
+/-- **After a shifted copy step every zeroed block holds the input**: for any offset `o` and basis
+state `X` whose qubits `o .. o + n - 1` read `x` (`x.length ≤ n ≤ m ≤ w`) and whose block
+`o + (j + 1) * w .. o + (j + 1) * w + m - 1` is zeroed, running `(copyCodes n w k).map (shift o)`
+writes `inputState m x` onto those `m` qubits. -/
+theorem classicalRun_copyCodes_comp_blockEmb {o N : ℕ} (hn : n ≤ m) (hm : m ≤ w)
+    (hN : o + base w k ≤ N) {x : List Bool} (hx : x.length ≤ n) {X : Fin N → Bool} {j : Fin k}
+    (hfit : o + (j.val + 1) * w + m ≤ N)
+    (hX_in : ∀ i < n, readBit X (o + i) = x.getD i false)
+    (hX_blk : ∀ i < m, readBit X (o + (j.val + 1) * w + i) = false) :
+    classicalRun ((copyCodes n w k).map (shift o)) X ∘ blockEmb (o + (j.val + 1) * w) hfit =
       inputState m x := by
+  have hcl := isClassical_copyCodes (n := n) (w := w) (k := k) (hn.trans hm) le_rfl
+  have hrun := classicalRun_map_shift hN hcl X
   funext i
   have hiw := i.isLt.trans_le hm
-  have hbase : w ≤ (j + 1) * w := Nat.le_mul_of_pos_left _ (by omega)
-  have hz : readBit (inputState (width w k t) x) (i + (j + 1) * w) = false :=
-    readBit_inputState_of_le (by omega)
-  rw [Function.comp_apply, ← readBit_fin (classicalRun _ _), block_apply, blocks_apply_val,
-    readBit_classicalRun_copyCodes (hn.trans hm) base_lt_width.le, hz]
+  have hq : i.val + (j.val + 1) * w < base w k := block_lt j.isLt hiw
+  have hread (q : ℕ) (hq' : q < base w k) : readBit (X ∘ blockEmb o hN) q = readBit X (o + q) := by
+    rw [readBit_of_lt _ hq', Function.comp_apply, ← readBit_fin X (blockEmb o hN ⟨q, hq'⟩),
+      blockEmb_apply_val, Nat.add_comm]
+  rw [Function.comp_apply, hrun,
+    show blockEmb (o + (j.val + 1) * w) hfit i = blockEmb o hN ⟨i.val + (j.val + 1) * w, hq⟩ from
+      Fin.ext (by simp only [blockEmb_apply_val]; omega),
+    glue_apply_emb, ← readBit_fin (classicalRun _ _),
+    readBit_classicalRun_copyCodes (hn.trans hm) le_rfl, hread _ hq,
+    show o + (i.val + (j.val + 1) * w) = o + (j.val + 1) * w + i.val by omega, hX_blk i i.isLt]
   by_cases hi : (i : ℕ) < n
   · rw [ite_eq_left ⟨j, j.isLt, i, hi, rfl⟩, Bool.false_xor, Nat.add_mul_mod_self_right,
-      Nat.mod_eq_of_lt hiw, readBit_inputState (hx.trans (hn.trans (hm.trans
-        (le_base.trans base_lt_width.le))))]
+      Nat.mod_eq_of_lt hiw, hread i (hiw.trans_le le_base), hX_in i hi]
     rfl
   · rw [ite_eq_right]
     · rw [← readBit_fin (inputState m x) i, readBit_inputState_of_le (by omega)]
@@ -249,6 +279,23 @@ theorem classicalRun_copyCodes_comp_block (hn : n ≤ m) (hm : m ≤ w) {x : Lis
       simp only [Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hiw,
         Nat.mod_eq_of_lt (hi'.trans_le (hn.trans hm))] at hmod
       omega
+
+/-- **After the copy step every block holds the input**: started from the input `x` of length
+`n ≤ m ≤ w`, the first `m` qubits of each block read `x`. -/
+theorem classicalRun_copyCodes_comp_block (hn : n ≤ m) (hm : m ≤ w) {x : List Bool}
+    (hx : x.length ≤ n) (j : Fin k) :
+    classicalRun (copyCodes n w k) (inputState (width w k t) x) ∘ block hm j =
+      inputState m x := by
+  have h := classicalRun_copyCodes_comp_blockEmb (o := 0) (X := inputState (width w k t) x)
+    (j := j) hn hm (by simpa using (base_lt_width (t := t)).le) hx
+    (by simpa using (Nat.add_le_add_left hm _).trans (block_le_width (t := t) j.isLt))
+    (fun i _ => by
+      simpa using readBit_inputState
+        (hx.trans (hn.trans (hm.trans (le_base.trans (base_lt_width (t := t)).le)))) i)
+    fun i _ => by
+      have : w ≤ (j + 1) * w := Nat.le_mul_of_pos_left _ (by omega)
+      simpa using readBit_inputState_of_le (by omega)
+  simpa [show shift 0 = id from funext shift_zero, block] using h
 
 /-- **The copy step keeps the counter's ancillas zero**: started from the input `x` of length
 `n ≤ w`, the qubits from `base w k` on read zero. -/
@@ -358,6 +405,20 @@ theorem sum_accepting_counter_swap (hm : m ≤ w) (hm0 : 0 < m) {X : Fin (width 
     exact if_congr hacc rfl rfl
   · simp [hY]
 
+/-- The threshold circuit `Amplify.codes` is well formed on `Amplify.width w k t` qubits whenever
+`0 < w`, `n ≤ w`, and every gate of `gs` is well formed on `w` qubits. -/
+theorem wellFormed_codes {n w k t : ℕ} {gs : List GateCode} (hw : 0 < w) (hn : n ≤ w)
+    (hgs : ∀ g ∈ gs, WellFormed w g) :
+    ∀ g ∈ codes n w k t gs, WellFormed (width w k t) g := by
+  intro g hg
+  rcases List.mem_append.mp hg with hg | hg
+  · exact (isClassical_copyCodes hn base_lt_width.le g hg).2
+  rcases List.mem_append.mp hg with hg | hg
+  · obtain ⟨j, hj, hg⟩ := List.mem_flatMap.mp hg
+    obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
+    exact (hgs g₀ hg₀).shift (block_le_width (List.mem_range.mp hj))
+  · exact (isClassical_counter_swap hw g hg).2
+
 end Amplify
 
 /-! ### Acceptance probability of the threshold circuit -/
@@ -443,6 +504,57 @@ theorem acceptProb_threshold_codes {n w k t : ℕ} {gs : List GateCode} (hw : 0 
   refine h.trans (sum_congr rfl fun b _ => prod_congr rfl fun j _ => ?_)
   cases b j
   exacts [hfalse, htrue]
+
+/-- The trials of the majority vote: success with probability `p`. -/
+private theorem sum_bernoulli (p : ℝ) : ∑ c : Bool, (if c then p else 1 - p) = 1 := by
+  simp
+
+private theorem trial_nonneg {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (c : Bool) :
+    0 ≤ if c then p else 1 - p := by
+  cases c
+  · exact sub_nonneg.mpr hp1
+  · exact hp0
+
+/-- **Amplifying acceptance of a circuit**: a circuit accepting `x` with probability at least
+`2 / 3` gives an amplified circuit `Amplify.codes n w (2 * r) r gs` accepting `x` with probability
+at least `1 - (8 / 9) ^ r`. -/
+theorem one_sub_le_acceptProb_amplify_codes {n w r : ℕ} {gs : List GateCode}
+    (hw : 0 < w) (hn : n ≤ w) (hgs : ∀ g ∈ gs, WellFormed w g)
+    {x : List Bool} (hx : x.length = n) (hacc : 2 / 3 ≤ acceptProb w gs x) :
+    1 - (8 / 9) ^ r ≤
+      acceptProb (Amplify.width w (2 * r) r) (Amplify.codes n w (2 * r) r gs) x := by
+  set p := acceptProb w gs x
+  have hq := trial_nonneg (acceptProb_nonneg w gs x) (acceptProb_le_one w gs x)
+  have hbad := sum_prod_le_of_card_filter_le (fun c : Bool => if c then p else 1 - p) hq
+    (sum_bernoulli p) {true} (by simpa using (by linarith : (2 : ℝ) ≤ 3 * p)) r
+  simp only [mem_singleton] at hbad
+  have htotal := (Fintype.sum_pow (fun c : Bool => if c then p else 1 - p) (2 * r)).symm
+  rw [sum_bernoulli, one_pow, ← sum_filter_add_sum_filter_not univ
+    (fun b : Fin (2 * r) → Bool => r < (univ.filter fun j => b j = true).card)] at htotal
+  simp only [not_lt] at htotal
+  rw [acceptProb_threshold_codes hw hn hgs x hx]
+  linarith
+
+/-- **Amplifying rejection of a circuit**: a circuit accepting `x` with probability at most `1 / 3`
+gives an amplified circuit `Amplify.codes n w (2 * r) r gs` accepting `x` with probability at most
+`(8 / 9) ^ r`. -/
+theorem acceptProb_amplify_codes_le {n w r : ℕ} {gs : List GateCode}
+    (hw : 0 < w) (hn : n ≤ w) (hgs : ∀ g ∈ gs, WellFormed w g)
+    {x : List Bool} (hx : x.length = n) (hacc : acceptProb w gs x ≤ 1 / 3) :
+    acceptProb (Amplify.width w (2 * r) r) (Amplify.codes n w (2 * r) r gs) x ≤ (8 / 9) ^ r := by
+  set p := acceptProb w gs x
+  have hq := trial_nonneg (acceptProb_nonneg w gs x) (acceptProb_le_one w gs x)
+  have hbad := sum_prod_le_of_card_filter_le (fun c : Bool => if c then p else 1 - p) hq
+    (sum_bernoulli p) {false} (by simpa using (by linarith : (2 : ℝ) ≤ 3 * (1 - p))) r
+  simp only [mem_singleton] at hbad
+  rw [acceptProb_threshold_codes hw hn hgs x hx]
+  refine le_trans (sum_le_sum_of_subset_of_nonneg (fun b hb => ?_)
+    fun b _ _ => prod_nonneg fun j _ => hq _) hbad
+  rw [mem_filter] at hb ⊢
+  refine ⟨mem_univ _, ?_⟩
+  have := card_filter_not (univ : Finset (Fin (2 * r))) (fun j => b j = true)
+  simp only [Bool.not_eq_true, card_univ, Fintype.card_fin] at this
+  omega
 
 namespace Amplify
 
@@ -530,15 +642,7 @@ def threshold (F : UniformCircuitFamily) (k t : ℕ → ℕ)
     have := base_lt_width (w := F.width n) (k := k n) (t := t n)
     omega
   width_pos n := Nat.lt_of_le_of_lt (Nat.zero_le _) base_lt_width
-  wellFormed n g hg := by
-    have hw := F.width_pos n
-    rcases List.mem_append.mp hg with hg | hg
-    · exact (isClassical_copyCodes (F.le_width n) base_lt_width.le g hg).2
-    rcases List.mem_append.mp hg with hg | hg
-    · obtain ⟨j, hj, hg⟩ := List.mem_flatMap.mp hg
-      obtain ⟨g, hg', rfl⟩ := List.mem_map.mp hg
-      exact (F.wellFormed n g hg').shift (block_le_width (List.mem_range.mp hj))
-    · exact (isClassical_counter_swap hw g hg).2
+  wellFormed n := wellFormed_codes (F.width_pos n) (F.le_width n) (F.wellFormed n)
 
 /-- **The acceptance probability of the threshold vote** is the probability that more than `t(n)`
 of `k(n)` independent runs of the family accept, on inputs of length `n`. -/
@@ -565,54 +669,21 @@ theorem acceptProb_amplify (F : UniformCircuitFamily) {r : ℕ → ℕ}
         ∏ j, if b j then F.acceptProb x else 1 - F.acceptProb x :=
   F.acceptProb_threshold _ hr x
 
-/-- The trials of the majority vote: success with probability `p`. -/
-private theorem sum_bernoulli (p : ℝ) : ∑ c : Bool, (if c then p else 1 - p) = 1 := by
-  simp
-
-private theorem trial_nonneg (F : UniformCircuitFamily) (x : List Bool) (c : Bool) :
-    0 ≤ if c then F.acceptProb x else 1 - F.acceptProb x := by
-  cases c
-  · exact sub_nonneg.mpr (F.acceptProb_le_one x)
-  · exact F.acceptProb_nonneg x
-
 /-- **Amplifying acceptance**: a family accepting with probability at least `2 / 3` gives a family
 accepting with probability at least `1 - (8 / 9) ^ r(n)`. -/
 theorem one_sub_le_acceptProb_amplify (F : UniformCircuitFamily) {r : ℕ → ℕ}
     (hr : ComputableInPolyTime r encUnary encUnary) {x : List Bool}
     (hx : 2 / 3 ≤ F.acceptProb x) :
-    1 - (8 / 9) ^ r x.length ≤ (F.amplify r hr).acceptProb x := by
-  set p := F.acceptProb x
-  set R := r x.length
-  have hq := trial_nonneg F x
-  have hbad := sum_prod_le_of_card_filter_le (fun c : Bool => if c then p else 1 - p) hq
-    (sum_bernoulli p) {true} (by simpa using (by linarith : (2 : ℝ) ≤ 3 * p)) R
-  simp only [mem_singleton] at hbad
-  have htotal := (Fintype.sum_pow (fun c : Bool => if c then p else 1 - p) (2 * R)).symm
-  rw [sum_bernoulli, one_pow, ← sum_filter_add_sum_filter_not univ
-    (fun b : Fin (2 * R) → Bool => R < (univ.filter fun j => b j = true).card)] at htotal
-  simp only [not_lt] at htotal
-  rw [acceptProb_amplify]
-  linarith
+    1 - (8 / 9) ^ r x.length ≤ (F.amplify r hr).acceptProb x :=
+  one_sub_le_acceptProb_amplify_codes (F.width_pos _) (F.le_width _) (F.wellFormed _) rfl hx
 
 /-- **Amplifying rejection**: a family accepting with probability at most `1 / 3` gives a family
 accepting with probability at most `(8 / 9) ^ r(n)`. -/
 theorem acceptProb_amplify_le (F : UniformCircuitFamily) {r : ℕ → ℕ}
     (hr : ComputableInPolyTime r encUnary encUnary) {x : List Bool}
     (hx : F.acceptProb x ≤ 1 / 3) :
-    (F.amplify r hr).acceptProb x ≤ (8 / 9) ^ r x.length := by
-  set p := F.acceptProb x
-  have hq := trial_nonneg F x
-  have hbad := sum_prod_le_of_card_filter_le (fun c : Bool => if c then p else 1 - p) hq
-    (sum_bernoulli p) {false} (by simpa using (by linarith : (2 : ℝ) ≤ 3 * (1 - p))) (r x.length)
-  simp only [mem_singleton] at hbad
-  rw [acceptProb_amplify]
-  refine le_trans (sum_le_sum_of_subset_of_nonneg (fun b hb => ?_)
-    fun b _ _ => prod_nonneg fun j _ => hq _) hbad
-  rw [mem_filter] at hb ⊢
-  refine ⟨mem_univ _, ?_⟩
-  have := card_filter_not (univ : Finset (Fin (2 * r x.length))) (fun j => b j = true)
-  simp only [Bool.not_eq_true, card_univ, Fintype.card_fin] at this
-  omega
+    (F.amplify r hr).acceptProb x ≤ (8 / 9) ^ r x.length :=
+  acceptProb_amplify_codes_le (F.width_pos _) (F.le_width _) (F.wellFormed _) rfl hx
 
 end UniformCircuitFamily
 

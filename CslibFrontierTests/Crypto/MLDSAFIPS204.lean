@@ -220,3 +220,153 @@ private def collidingExpansionRows : Option Bool := do
     H.h256.readBytes [] 9 == List.replicate 9 247
 
 #guard collidingExpansionRows == some true
+
+-- Cross-module unfolding (`@[expose]`) checks for all 11 exposed `FIPS204Signing` defs:
+-- `firstAccepted`, `Xofs.signInternal`, `expandMaskReads`, `signingQueries`,
+-- `Xofs.signInternalReads`, `Xofs.signingOracle`, `Xofs.runSigningForger`,
+-- `Xofs.extractLoggedDigest`, `Xofs.sufCmaGame`, `digestRows`, and `Xofs.refreshFirstSign`.
+example :
+    firstAccepted 2 (fun k => if k < 4 then some none else some (some [Fin.ofNat 256 k])) 5 0 =
+      some [4] := by
+  unfold firstAccepted signingRetryLoop
+  rfl
+
+example (H : Xofs) (s : Level) (bytes : List Byte) (formatted : List Bool)
+    (rnd : FixedBytes 32) :
+    H.signInternal s bytes formatted rnd = (do
+      let sk ← decodePrivate s bytes
+      let matrix ← H.expandA s sk.rho
+      let μ := H.representativeFromTr sk.tr formatted
+      let maskSeed := H.h256.read (maskSeedInput sk.key rnd μ) 64
+      H.signingRetries s sk matrix μ (H.expandMask s maskSeed)) ∧
+    H.signInternal .mlDSA44 [] formatted rnd = none := by
+  refine ⟨?_, ?_⟩
+  · unfold Xofs.signInternal Xofs.runSigning Xofs.startSigning
+      Xofs.startSigningWithSeed Xofs.startDecodedSigning
+    cases decodePrivate s bytes with
+    | none => rfl
+    | some sk =>
+      simp only [Option.bind_eq_bind, Option.bind_some]
+      cases H.expandA s sk.rho <;> rfl
+  · unfold Xofs.signInternal Xofs.runSigning Xofs.startSigning
+      Xofs.startSigningWithSeed Xofs.startDecodedSigning
+    rfl
+
+example (s : Level) (seed : List Byte) (κ : ℕ) :
+    expandMaskReads s seed κ =
+      Vector.ofFnM fun i : Fin s.params.ℓ => do
+        let bytes ← Cslib.OracleComp.query
+          ⟨Keccak.bytesToBitsLE (nonceInput seed (κ + i.val)), maskPolyBytes s⟩
+        return decodeMaskRow s bytes := by
+  unfold expandMaskReads
+  rfl
+
+example {R : Type} (s : Level) (sk : PrivateKey s) (A : PublicMatrix s) (μ : List Bool)
+    (seed : List Byte) (reply : Option (List Byte) → R) (fuel κ : ℕ) :
+    signingQueries s sk A μ seed reply 0 κ = pure (reply none) ∧
+    signingAttemptReads s sk A μ seed κ = (do
+      let masks ← expandMaskReads s seed κ
+      let prep := AttemptCommitment.ofMask s A (MLDSA.ringVectorCoeffs masks)
+      let digest ← Cslib.OracleComp.query
+        ⟨commitmentInput s (MLDSA.highBitsVec s.params prep.product) μ, digestBytes s⟩
+      let stream ← Cslib.OracleComp.query ⟨Keccak.bytesToBitsLE digest, 221⟩
+      return finishSigningAttempt s sk prep.mask prep.product digest
+        (sampleInBallBytes s stream)) ∧
+    signingQueries s sk A μ seed reply (fuel + 1) κ = (do
+      match ← signingAttemptReads s sk A μ seed κ with
+      | none => pure (reply none)
+      | some (some sig) => pure (reply (some sig))
+      | some none => signingQueries s sk A μ seed reply fuel (κ + s.params.ℓ)) := by
+  refine ⟨by unfold signingQueries signingRetryLoop; rfl,
+    by unfold signingAttemptReads; rfl, ?_⟩
+  simp only [signingQueries, signingRetryLoop]
+  congr 1
+  funext r
+  rcases r with _ | (_ | sig) <;> rfl
+
+example {R : Type} (H : Xofs) (s : Level) (key : List Byte) (formatted : List Bool)
+    (rnd : FixedBytes 32) (reply : Option (List Byte) → R) :
+    H.signInternalReads .mlDSA44 [] formatted rnd reply = pure (reply none) ∧
+    H.signInternalReads s key formatted rnd reply =
+      (match decodePrivate s key with
+      | none => pure (reply none)
+      | some sk =>
+        match H.expandA s sk.rho with
+        | none => pure (reply none)
+        | some A => do
+          let representative ← Cslib.OracleComp.query ⟨representativeInput sk.tr formatted, 64⟩
+          let μ := Keccak.bytesToBitsLE representative
+          let seed ← Cslib.OracleComp.query ⟨maskSeedInput sk.key rnd μ, 64⟩
+          signingQueries s sk A μ seed reply 814 0) := by
+  refine ⟨?_, ?_⟩
+  · unfold Xofs.signInternalReads; rfl
+  · unfold Xofs.signInternalReads; rfl
+
+example (H : Xofs) (s : Level) (bytes : List Byte) (A : PublicMatrix s) (f : Forgery)
+    (log : List Forgery) :
+    H.extractLoggedDigest s bytes A f log =
+      (log.find? fun g => g.signature.take (digestBytes s) == f.signature.take (digestBytes s))
+        >>= H.extractRepeatedDigest s bytes A f := by
+  unfold Xofs.extractLoggedDigest
+  rfl
+
+example (s : Level) :
+    Keccak.bytesToBitsLE (FixedBytes.toList (n := digestBytes s) (fun _ => 0)) ∈ digestRows s := by
+  unfold digestRows
+  exact Finset.mem_image.mpr ⟨fun _ => 0, Finset.mem_univ _, rfl⟩
+
+example (H : Xofs) (s : Level) (sk : List Byte) (q : SigningQuery) (log : List Forgery)
+    (keys : KeyPair) (adv : SigningForger) :
+    H.signingOracle s sk q log =
+        (Cslib.Probability.PMF.uniformOfFintype (FixedBytes 32)).map (fun rnd =>
+          let sig := H.sign s sk q.message q.context rnd
+          (sig, q.logReply sig log)) ∧
+      H.runSigningForger s keys adv =
+        (Cslib.OracleComp.interpret
+          (Cslib.OracleComp.sumHandler (fun n => StateT.lift (Cslib.ProbComp.unifFin n))
+            fun q log =>
+              H.signAndLog s keys.secretKey q log <$>
+                Cslib.OracleComp.replicateFin 32 (Cslib.ProbComp.unifFin 255))
+          (adv keys.publicKey)).run [] ∧
+      H.sufCmaGame s adv =
+        H.keyExperiment s (fun keys =>
+          (Cslib.ProbOracleComp.runWith (H.signingOracle s keys.secretKey)
+            (adv keys.publicKey) []).map fun (f, log) =>
+              H.winsForgery s keys.publicKey f log) := by
+  refine ⟨?_, ?_, ?_⟩
+  · unfold Xofs.signingOracle Xofs.signAndLog; rfl
+  · unfold Xofs.runSigningForger; rfl
+  · unfold Xofs.sufCmaGame; rfl
+
+example (H : Xofs) (s : Level) (seen : List Bool → ℕ) (bytes : List Byte) (q : SigningQuery)
+    (hq : q.context.length ≤ 255) (rnd : FixedBytes 32)
+    (table : digestRows s → FixedBytes 221) :
+    H.refreshFirstSign s seen bytes ⟨List.replicate 256 0, []⟩ rnd table = PMF.pure (table, none) ∧
+    H.refreshFirstSign .mlDSA44 seen [] ⟨[], []⟩ rnd (fun _ => 0) =
+      PMF.pure ((fun _ => 0), none) ∧
+    H.refreshFirstSign s seen bytes q rnd table =
+      match H.startSigning s bytes (formatMessage q.message q.context) rnd with
+      | none => PMF.pure (table, none)
+      | some st =>
+        let prep := H.prepareAttempt s st.A st.maskSeed 0
+        let w := MLDSA.highBitsVec s.params prep.product
+        let d := H.commitmentDigest s w st.μ
+        let key := expansionRow s d (length_commitmentDigest (H := H) s w st.μ)
+        (Cslib.Probability.PMF.uniformOfFintype (FixedBytes 221)).map fun fresh =>
+          let updated := Function.update table key fresh
+          let K := H.withExpansionRows s seen updated
+          let tape := (H.h256.read key (seen key) ++ List.ofFn fresh).take 221
+          let result :=
+            finishSigningAttempt s st.sk prep.mask prep.product d (sampleInBallBytes s tape)
+          (updated, afterAttempt K st result) := by
+  refine ⟨?_, ?_, ?_⟩
+  · unfold Xofs.refreshFirstSign
+    have hnot : ¬ (List.replicate 256 (0 : Byte)).length ≤ 255 := by
+      rw [List.length_replicate]; decide
+    exact ite_eq_right_iff.mpr fun h => absurd h hnot
+  · unfold Xofs.refreshFirstSign Xofs.startSigning Xofs.startSigningWithSeed
+    have hle : (([] : List Byte).length : ℕ) ≤ 255 := by decide
+    rw [ite_eq_left_iff.mpr fun h => absurd hle h]
+    rfl
+  · unfold Xofs.refreshFirstSign
+    exact ite_eq_left_iff.mpr fun h => absurd hq h

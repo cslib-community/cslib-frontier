@@ -122,6 +122,27 @@ example : evalFrom enc verifier fuel ((), [([false], [false])]) = 0 := by
   rw [evalFrom_eq]
   exact value_eq_zero_of_invalid hinv 3 3
 
+/-- Ordinary-import callers can rewrite sums and cardinalities over `BitString.shortWords L` using
+`image_decodeWord_iterate_firstCode` and `injOn_decodeWord_iterate_firstCode` (checked concretely
+at `L = 1`). -/
+example (L : ℕ) (f : List Bool → ℕ) :
+    (∑ w ∈ BitString.shortWords L, f w =
+      ∑ i ∈ Finset.range (codeCount L),
+        f (decodeWord (Cslib.BitString.increment^[i] (firstCode L)))) ∧
+      (BitString.shortWords L).card = codeCount L := by
+  refine ⟨?_, ?_⟩
+  · rw [← image_decodeWord_iterate_firstCode (L := L),
+      Finset.sum_image injOn_decodeWord_iterate_firstCode]
+  · rw [← image_decodeWord_iterate_firstCode (L := L),
+      Finset.card_image_of_injOn injOn_decodeWord_iterate_firstCode, Finset.card_range]
+
+example :
+    (∑ w ∈ BitString.shortWords 1, (w.length + 1) = 5) ∧ (BitString.shortWords 1).card = 3 := by
+  rw [← image_decodeWord_iterate_firstCode (L := 1),
+    Finset.sum_image injOn_decodeWord_iterate_firstCode,
+    Finset.card_image_of_injOn injOn_decodeWord_iterate_firstCode, Finset.card_range]
+  decide
+
 end CslibFrontierTests.Computability.Complexity.Classes.IP.PSPACE
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.IP.BestReply

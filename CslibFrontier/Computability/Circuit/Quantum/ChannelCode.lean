@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Su
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 /-!
 # General quantum circuit operations with mid-circuit measurements, resets, and classical control
@@ -90,13 +89,9 @@ open scoped ComplexOrder
 
 /-! ### Wire lists for gate codes -/
 
-/-- The list of qubit wires touched by a gate code: its target, then its controls. -/
-@[expose] def GateCode.qubits (g : GateCode) : List ℕ :=
-  g.target :: g.controls
-
 /-- The list of qubit wires touched by a phase gate code. -/
 @[expose] def PhaseGateCode.qubits (g : PhaseGateCode) : List ℕ :=
-  g.2.qubits
+  g.gate.qubits
 
 /-! ### General channel operations and real channel steps -/
 
@@ -327,32 +322,9 @@ theorem flipBitMat_mul_self (w t : ℕ) :
 
 private theorem gateCode_disjoint_wires {q c : ℕ} {g : GateCode} {pg : PlacedGate q}
     (hp : GateCode.toPlacedGate? q g = some pg) (hc : c < q) (hnot : c ∉ g.qubits)
-    (i : Fin pg.arity) : pg.wires i ≠ ⟨c, hc⟩ := by
-  match g, hp, hnot with
-  | ⟨true, t, []⟩, hp, hnot =>
-    obtain ⟨ht, ⟨rfl⟩⟩ := Option.dite_none_right_eq_some.mp hp
-    fin_cases i
-    intro h
-    have hval : t = c := congrArg Fin.val h
-    exact hnot (by simp [GateCode.qubits, hval])
-  | ⟨true, _, _ :: _⟩, hp, _ => simp [GateCode.toPlacedGate?] at hp
-  | ⟨false, t, []⟩, hp, hnot =>
-    obtain ⟨ht, ⟨rfl⟩⟩ := Option.dite_none_right_eq_some.mp hp
-    fin_cases i
-    intro h
-    have hval : t = c := congrArg Fin.val h
-    exact hnot (by simp [GateCode.qubits, hval])
-  | ⟨false, t, [c0]⟩, hp, hnot =>
-    obtain ⟨_, ⟨rfl⟩⟩ := Option.dite_none_right_eq_some.mp hp
-    fin_cases i <;> intro h <;>
-      exact hnot (by
-        simp [GateCode.qubits, Fin.ext_iff, Function.Embedding.coeFn_mk] at h ⊢; omega)
-  | ⟨false, t, [c0, c1]⟩, hp, hnot =>
-    obtain ⟨_, ⟨rfl⟩⟩ := Option.dite_none_right_eq_some.mp hp
-    fin_cases i <;> intro h <;>
-      exact hnot (by
-        simp [GateCode.qubits, Fin.ext_iff, Function.Embedding.coeFn_mk] at h ⊢; omega)
-  | ⟨false, _, _ :: _ :: _ :: _⟩, hp, _ => simp [GateCode.toPlacedGate?] at hp
+    (i : Fin pg.arity) : pg.wires i ≠ ⟨c, hc⟩ :=
+  fun h => hnot ((show (pg.wires i : ℕ) = c from congrArg Fin.val h) ▸
+    GateCode.mem_qubits_toPlacedGate? hp i)
 
 private theorem commute_projBitMat_of_matrix_zero {w c : ℕ} (hc : c < w)
     (U : Matrix (Fin w → Bool) (Fin w → Bool) ℂ)

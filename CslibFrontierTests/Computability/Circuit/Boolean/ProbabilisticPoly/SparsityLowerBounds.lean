@@ -93,6 +93,37 @@ example {ε : ℝ} (P : ProbPoly (ZMod 6) (Fin 3))
   norm_num at h
   linarith
 
+/-- The tradeoff accepts cutoffs above `n` and below `k`: here `n = 2`, `r = k = 1`. -/
+example {S : ℕ} {ε : ℝ} (P : ProbPoly ℚ (Fin 2 ⊕ Fin 2)) (hS : P.SparsityLe S)
+    (herr : P.ComputesWithError 0 1 (compBool 2) ε) :
+    (1 ≤ 3 * ε + (7 / 4 : ℝ) * S) ∧ (1 ≤ 3 * ε + S) := by
+  have bound (D : ℕ) := compBool_sparsity_error_tradeoff (b := (1 : ℚ)) (by norm_num)
+    (D := D) (k := 1) (r := 1) P hS herr (by decide) (by decide) (by decide)
+  constructor
+  · have h := bound 3
+    norm_num at h
+    linarith
+  · have h := bound 0
+    norm_num at h
+    linarith
+
+/-- For `n = 0`, `COMP₀` is true and the constant-one polynomial has error zero and sparsity one.
+Ignoring `k ≤ n` with `r = k = 1` and `D = 2` would yield the false inequality `1 ≤ 1 / 2`. -/
+example :
+    let P : ProbPoly ℚ (Fin 0 ⊕ Fin 0) := ProbPoly.uniform Unit (fun _ => 1)
+    P.SparsityLe 1 ∧ P.ComputesWithError 0 1 (compBool 0) 0 ∧
+      ¬(1 : ℝ) ≤ ((2 : ℝ) ^ 1 + 1) * 0 + 1 / (2 : ℝ) ^ (2 - 1 : ℕ) +
+        1 * (Nat.choose 2 1 : ℝ) * ((1 : ℝ) / 0) ^ 1 := by
+  intro P
+  refine ⟨?_, ?_, by norm_num⟩
+  · intro ω _
+    change (1 : MvPolynomial (Fin 0 ⊕ Fin 0) ℚ).support.card ≤ 1
+    simp
+  · intro z
+    have hz : compBool 0 z = true := by simp [compBool]
+    change P.errorProb 0 1 (compBool 0) z ≤ 0
+    simp [ProbPoly.errorProb, P, ProbPoly.uniform, hz, encodeBit]
+
 /-- Concrete non-vacuity check of Theorem 7 (`exists_probPoly_compBool_pmOne`) over `ℚ` and
 `ZMod 3`, yielding sparsity `≤ 8` and error `≤ 1 / 8` for `compBool 5`. -/
 example :
@@ -139,5 +170,17 @@ example {S : ℕ} (P : ProbPoly (ZMod 2) (Fin 4095)) (hS : P.SparsityLe S)
   rw [hsq] at h
   norm_num at h
   omega
+
+/-- Negative-`d` boundary witness (`d = -1 ≤ 0`) for `not_exists_probPoly_andBool`. -/
+example :
+    ∃ c : ℝ, 1 ≤ c ∧ ∃ m₀ : ℕ, ∀ m ≥ m₀,
+      ∀ {S D : ℕ} {ε : ℝ} (P : ProbPoly (ZMod 2) (Fin m)),
+        (S : ℝ) ≤ (2 : ℝ) ^ ((-1 : ℝ) * (m : ℝ) / c) →
+        (D : ℝ) ≤ (m : ℝ) / c →
+        ε ≤ (2 : ℝ) ^ (-((1 : ℝ) * (m : ℝ) / c)) →
+        P.SparsityLe S →
+        P.DegreeLe D →
+        ¬ P.ComputesWithError (0 : ZMod 2) 1 (andBool m) ε :=
+  not_exists_probPoly_andBool (R := ZMod 2) (by decide) (d := -1) (e := 1) (by norm_num)
 
 end CslibFrontierTests.ProbabilisticPolySparsityLowerBounds

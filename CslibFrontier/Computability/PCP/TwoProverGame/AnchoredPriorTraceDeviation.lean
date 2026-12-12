@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateTr
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscriptDistance
 import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.StatisticalDistance
 
 /-!
 # Trace deviation under an independent selected trial
@@ -160,13 +159,6 @@ the noisy message to the indicated player's question. -/
     ((Q.map (restTranscript C (e i))) r).toReal *
       conditionalTraceNormSq P ρ (restoreCheckedTranscript C (e i) r (tag q)) i (read q)
 
-private theorem weighted_sum_comm {L R : Type*} [Fintype L] [Fintype R]
-    (l : L → ℝ) (r : R → ℝ) (f : L → R → ℝ) :
-    (∑ a, l a * ∑ b, r b * f a b) = ∑ b, r b * ∑ a, l a * f a b := by
-  simp only [mul_sum]
-  rw [sum_comm]
-  simp only [mul_left_comm]
-
 private theorem taggedPairConditionalTraceNormSq_le_of_scores
     (Q : PMF Transcript) (read : PairQ → U) (tag : PairQ → Message)
     (e : Fin m ≃ Free) (ρ : Label × (Fin m → U) → Matrix D D ℂ)
@@ -191,13 +183,21 @@ private theorem taggedPairConditionalTraceNormSq_le_of_scores
   simp only [sum_map_mul (Q.map (restTranscript C (e i)))]
   change _ ≤ ∑ z, (law G.questions α z).toReal *
     ∑ r, (R r).toReal * F r z.1 (read z.2)
-  rw [weighted_sum_comm (fun q => ((G.anchored α).questions q).toReal) (fun r => (R r).toReal)
-        (fun q r => F r (tag q) (read q)),
-    weighted_sum_comm (fun z => (law G.questions α z).toReal) (fun r => (R r).toReal)
-      (fun z r => F r z.1 (read z.2)), mul_sum]
-  refine sum_le_sum fun r _ => ?_
-  rw [mul_left_comm]
-  exact mul_le_mul_of_nonneg_left (compare (F r) (fun _ _ => sq_nonneg _)) ENNReal.toReal_nonneg
+  calc
+    (α : ℝ) / 4 * (∑ q, ((G.anchored α).questions q).toReal *
+        ∑ r, (R r).toReal * F r (tag q) (read q))
+      = ∑ r, (R r).toReal * ((α : ℝ) / 4 *
+          ∑ q, ((G.anchored α).questions q).toReal * F r (tag q) (read q)) := by
+        simp only [mul_sum]
+        rw [sum_comm]
+        exact sum_congr rfl fun r _ => sum_congr rfl fun q _ => by ring
+    _ ≤ ∑ r, (R r).toReal * ∑ z, (law G.questions α z).toReal * F r z.1 (read z.2) :=
+        sum_le_sum fun r _ =>
+          mul_le_mul_of_nonneg_left (compare (F r) (fun _ _ => sq_nonneg _)) ENNReal.toReal_nonneg
+    _ = ∑ z, (law G.questions α z).toReal * ∑ r, (R r).toReal * F r z.1 (read z.2) := by
+        simp only [mul_sum]
+        rw [sum_comm]
+        exact sum_congr rfl fun z _ => sum_congr rfl fun r _ => by ring
 
 /-- Setting Alice's tag to her original question costs a factor at most `4 / α` relative
 to the independently redrawn trial. Use Alice's density family to compare her reduced states. -/
@@ -281,8 +281,13 @@ private theorem taggedPairAnchorTraceNormSq_le_of_erase
     (state (read q) - state anchor).traceNorm ^ 2
   change (α : ℝ) * (∑ q, (p q).toReal * ∑ r, (R r).toReal * g r q) ≤
     (2 * (α : ℝ) + 2) * (∑ q, (p q).toReal * ∑ r, (R r).toReal * f r q)
-  rw [weighted_sum_comm _ _ (fun q r => g r q),
-    weighted_sum_comm _ _ (fun q r => f r q), mul_sum, mul_sum]
+  have hswap (h : Rest (e i) → PairQ → ℝ) :
+      (∑ q, (p q).toReal * ∑ r, (R r).toReal * h r q) =
+        ∑ r, (R r).toReal * ∑ q, (p q).toReal * h r q := by
+    simp only [mul_sum]
+    rw [sum_comm]
+    exact sum_congr rfl fun r _ => sum_congr rfl fun q _ => by ring
+  rw [hswap g, hswap f, mul_sum, mul_sum]
   refine sum_le_sum fun r _ => ?_
   rw [mul_left_comm (α : ℝ), mul_left_comm (2 * (α : ℝ) + 2)]
   apply mul_le_mul_of_nonneg_left _ ENNReal.toReal_nonneg
@@ -326,5 +331,4 @@ theorem rightTaggedPairAnchorTraceNormSq_le (Q : PMF Transcript) (e : Fin m ≃ 
   intro f hf
   rw [TwoProverGame.anchored_questions]
   exact rate_mul_sum_anchorPair_erase_left_le G.questions α α f hf
-
 end Cslib.PCP.AnchoredDependency

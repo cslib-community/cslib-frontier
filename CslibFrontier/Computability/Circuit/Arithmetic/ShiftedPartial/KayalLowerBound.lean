@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SigmaPi
 public import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Combinatorics.SetFamily.PairwiseIntersection
+import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -131,16 +132,6 @@ private theorem sum_single_one_apply {σ : Type*} [DecidableEq σ] (A : Finset �
     (∑ i ∈ A, Finsupp.single i (1 : ℕ)) x = if x ∈ A then 1 else 0 := by
   simp [Finsupp.finsetSum_apply, Finsupp.single_apply]
 
-private theorem prod_X_eq_monomial {R : Type*} [CommSemiring R] {σ : Type*} (B : Finset σ) :
-    (∏ i ∈ B, (MvPolynomial.X i : MvPolynomial σ R)) =
-      MvPolynomial.monomial (∑ i ∈ B, Finsupp.single i 1) 1 := by
-  classical
-  induction B using Finset.induction_on with
-  | empty => simp
-  | @insert a s ha ih =>
-    rw [Finset.prod_insert ha, Finset.sum_insert ha, ih, MvPolynomial.X,
-      MvPolynomial.monomial_mul_monomial, mul_one]
-
 /-- When every block `S u` (`u ∈ U`) has cardinality `d`, `nwDesignPoly S U c` is homogeneous
 of degree `d`. -/
 theorem isHomogeneous_nwDesignPoly {R : Type*} [CommSemiring R] {σ ι : Type*}
@@ -149,7 +140,7 @@ theorem isHomogeneous_nwDesignPoly {R : Type*} [CommSemiring R] {σ ι : Type*}
   classical
   refine Finset.sum_induction _ (fun p : MvPolynomial σ R => p.IsHomogeneous d)
     (fun _ _ hp hq => hp.add hq) (MvPolynomial.isHomogeneous_zero _ _ _) fun u hu => ?_
-  rw [prod_X_eq_monomial, MvPolynomial.C_mul_monomial, mul_one]
+  rw [MvPolynomial.prod_X_eq_monomial _ (fun x => x), MvPolynomial.C_mul_monomial, mul_one]
   exact MvPolynomial.isHomogeneous_monomial (c u) (by simp [map_sum, hS u hu])
 
 /-- When every block `S u` (`u ∈ U`) has cardinality at most `d`, `nwDesignPoly S U c` has total
@@ -160,7 +151,7 @@ theorem totalDegree_nwDesignPoly_le {R : Type*} [CommSemiring R] {σ ι : Type*}
   classical
   refine Finset.sum_induction _ (fun p : MvPolynomial σ R => p.totalDegree ≤ d)
     (fun _ _ hp hq => by total_degree) (by simp) fun u hu => ?_
-  rw [prod_X_eq_monomial, MvPolynomial.C_mul_monomial, mul_one]
+  rw [MvPolynomial.prod_X_eq_monomial _ (fun x => x), MvPolynomial.C_mul_monomial, mul_one]
   refine (MvPolynomial.totalDegree_monomial_le _ (c u)).trans ?_
   change (∑ i ∈ S u, Finsupp.single i (1 : ℕ)).degree ≤ d
   simpa [map_sum] using hS u hu
@@ -177,7 +168,7 @@ private theorem mvHasseDeriv_indicator_prod_X {R : Type*} [CommSemiring R] {σ :
     [DecidableEq σ] (A B : Finset σ) :
     mvHasseDeriv (∑ i ∈ A, Finsupp.single i 1) (∏ j ∈ B, (MvPolynomial.X j : MvPolynomial σ R)) =
       if A ⊆ B then ∏ j ∈ B \ A, (MvPolynomial.X j : MvPolynomial σ R) else 0 := by
-  rw [prod_X_eq_monomial, mvHasseDeriv_monomial]
+  rw [MvPolynomial.prod_X_eq_monomial _ (fun x => x), mvHasseDeriv_monomial]
   by_cases hAB : A ⊆ B
   · simp only [hAB, ↓reduceIte]
     have hsub : (∑ j ∈ B, Finsupp.single j 1) - (∑ i ∈ A, Finsupp.single i 1) =
@@ -196,7 +187,7 @@ private theorem mvHasseDeriv_indicator_prod_X {R : Type*} [CommSemiring R] {σ :
         by_contra hni
         exact Finsupp.mem_support_iff.mp hi (by simp [sum_single_one_apply, hni])
       simp [sum_single_one_apply, hiA, hAB hiA]
-    rw [hsub, hcoeff, Nat.cast_one, one_mul, prod_X_eq_monomial]
+    rw [hsub, hcoeff, Nat.cast_one, one_mul, MvPolynomial.prod_X_eq_monomial _ (fun x => x)]
   · simp only [hAB, ↓reduceIte]
     obtain ⟨a, haA, haB⟩ := Finset.not_subset.mp hAB
     have ha_supp : a ∈ (∑ i ∈ A, Finsupp.single i 1).support := by
@@ -299,7 +290,8 @@ theorem nwDesignPoly_shiftedPartialDim_ge {F : Type*} [Field F] {σ ι : Type*} 
       (k := k) (α := ∑ i ∈ A u, Finsupp.single i 1)
       (by simp [map_sum, hAc u]) (mem_monomialExponentsLe.mp hβB)
     rw [mvHasseDeriv_indicator_nwDesignPoly (R := F) (c := c) hS (hU'U hu) (hAS u) (hAc u ▸ hsk),
-      prod_X_eq_monomial, ← MvPolynomial.smul_eq_C_mul, mul_smul_comm] at hsp
+      MvPolynomial.prod_X_eq_monomial _ (fun x => x), ← MvPolynomial.smul_eq_C_mul,
+      mul_smul_comm] at hsp
     simpa [smul_smul, inv_mul_cancel₀ (hc u (hU'U hu)), MvPolynomial.monomial_mul_monomial] using
       Submodule.smul_mem _ (c u)⁻¹ hsp
   let M_all : Finset (σ →₀ ℕ) := U'.biUnion M

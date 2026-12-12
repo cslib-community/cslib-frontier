@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.RoundProtocol
 public import CslibFrontier.Foundations.BooleanAnalysis.MirrorSets
 import Mathlib.Tactic.Linarith
 
@@ -39,7 +38,7 @@ they face the wrong player.
 * [O. Korten, *Top-Down Lower Bounds for All Depths*][Korten2026]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
@@ -50,7 +49,7 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 /-- A *density rectangle* `X × Y` of rate `p` and deficit `k`: `X` and `Y` are nonempty of deficit
 at most `k`, and for some rate `0 < r ≤ p`, the points of one of them are `(r, k)`-limits of the
 other. -/
-def DensityRectangle (X Y : Finset (ι → Bool)) (p k : ℝ) : Prop :=
+@[expose] def DensityRectangle (X Y : Finset (ι → Bool)) (p k : ℝ) : Prop :=
   X.Nonempty ∧ Y.Nonempty ∧ uniformDeficit X ≤ k ∧ uniformDeficit Y ≤ k ∧
     ∃ r : ℝ, 0 < r ∧ r ≤ p ∧
       ((∀ x ∈ X, IsDensityLimit Y r k x) ∨ (∀ y ∈ Y, IsDensityLimit X r k y))

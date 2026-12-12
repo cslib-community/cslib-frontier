@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.RepresentationTheory.MatrixFourierConvolution
-public import CslibFrontier.Foundations.RepresentationTheory.SchurOrthogonalityFrobeniusReciprocityMackeyAndBrauer
 public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.Analysis.InnerProductSpace.Adjoint
 public import Mathlib.Analysis.InnerProductSpace.PiL2
@@ -57,7 +56,7 @@ convolution flattening and centered trilinear mixing, building directly on the z
    Parseval (`UnitaryFourierSystem.parseval`), and triple-product convolution Plancherel
    (`UnitaryFourierSystem.plancherel_triple_conv`). Using Weyl unitarization
    (`Cslib.unitarizeMatrixRep`) and
-   `Cslib.RepresentationTheory.CharactersAndMackey.exists_completeIrrepSystem`, proves
+   `Cslib.RepresentationTheory.PeterWeyl.exists_splitPeterWeyl_of_isAlgClosed`, proves
    unconditional finite-group complex Plancherel (`Cslib.exists_unitaryFourierSystem_complex`).
 5. **Gowers convolution flattening and centered trilinear mixing:**
    Proves `Cslib.plancherel_conv_l2_sq_le`, `Cslib.plancherel_conv_l2_sq_le_of_orthSystem`, and
@@ -855,20 +854,16 @@ theorem exists_unitaryFourierSystem_complex (G : Type*) [Group G] [Fintype G] :
       (∑ i : Fin r, d i ^ 2 = Fintype.card G) := by
   classical
   have hcard : (Fintype.card G : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  obtain ⟨r, d, ⟨C⟩⟩ :=
-    Cslib.RepresentationTheory.CharactersAndMackey.exists_completeIrrepSystem (K := ℂ) (G := G)
-      hcard
-  have hsplit : ∀ i : Fin r, Module.finrank ℂ ((C.rep i).IntertwiningMap (C.rep i)) = 1 :=
-    fun i => by
-      have := C.irred i
-      exact Representation.IsIrreducible.finrank_intertwiningMap_self (C.rep i)
+  obtain ⟨r, d, C, hsplit, hsq, _⟩ :=
+    Cslib.RepresentationTheory.PeterWeyl.exists_splitPeterWeyl_of_isAlgClosed ℂ G hcard
   have hreg : ∀ g : G, ∑ i : Fin r, (d i : ℂ) * (C.rep i).character g =
       if g = 1 then (Fintype.card G : ℂ) else 0 := fun g => by
     simpa only [Cslib.RepresentationTheory.PeterWeyl.irrepWeight_eq_dim_of_split (hsplit _)] using
       Cslib.RepresentationTheory.PeterWeyl.regularChar_eq_sum_irrepWeight hcard C g
-  obtain ⟨hd_pos, hsq, _, _, _, _⟩ :=
-    Cslib.RepresentationTheory.CharactersAndMackey.schur_second_orthogonality_and_class_functions
-      hcard C
+  have hd_pos : ∀ i : Fin r, 1 ≤ d i := fun i =>
+    Nat.pos_of_ne_zero fun h0 =>
+      (Cslib.RepresentationTheory.PeterWeyl.schur_matrixCoeff_self_split hcard (hsplit i)).1
+        (by rw [h0, Nat.cast_zero])
   refine ⟨r, d,
     { rep := fun i => unitarizeMatrixRep (MatrixFourier.matrixRepStd (C.rep i))
       weight := fun i => (d i : ℂ)
@@ -887,7 +882,7 @@ theorem exists_unitaryFourierSystem_complex (G : Type*) [Group G] [Fintype G] :
           fun i => by rw [trace_unitarizeMatrixRep, MatrixFourier.trace_matrixRepOfBasis]
         simp_rw [htr]
         simpa only [hg, ↓reduceIte] using hreg g },
-    fun _ => rfl, fun i => (hd_pos i).1, hsq⟩
+    fun _ => rfl, hd_pos, hsq⟩
 
 /-! ### Section 5: Gowers convolution flattening and centered mixing -/
 

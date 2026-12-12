@@ -118,9 +118,9 @@ theorem readGM_q_result {U V w n_max h_space base b : ℕ}
 
 private theorem gmRIdx_fits {U V w₀ n_max h_space w base b : ℕ}
     (henv : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base)
-    (hb_pos : 0 < bucketBits n_max) (hw : 0 < w₀) (hnU : n_max ≤ U) (hU : U < 2 ^ w₀)
+    (hb_pos : 0 < bucketBits n_max)
     (hb : b < numBuckets n_max) : Fits w (4 + 3 * b + 1) :=
-  fits_of_le_globalMetaLen henv hb_pos hw hnU hU (le_of_lt (gmRIdx_lt hb_pos hb))
+  fits_of_le_globalMetaLen henv hb_pos (le_of_lt (gmRIdx_lt hb_pos hb))
 
 private theorem bCount_multi_eq {n_max b : ℕ} {gm : ℕ → ℕ}
     (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max) :
@@ -530,7 +530,7 @@ theorem realizes_pushBackTailWriteGen :
   · have hlt := appendTailItem_lt_n_max hw h.2 d s h.1; dsimp only [d] at hlt; omega
   · exact h.1.1
   · have hlt := appendTailItem_lt_n_max hw h.2 d s h.1; dsimp only [d] at hlt; omega
-  · exact gmRIdx_fits h.1.1 h.2 hw hnU hU h.1.2.2.1
+  · exact gmRIdx_fits h.1.1 h.2 h.1.2.2.1
   · exact gmRIdx_lt h.2 h.1.2.2.1
 
 /-- Parameter-free `Memory.Prog` operation appending `(q_val, v_val) = (d.1.2, d.2)` at logical
@@ -819,7 +819,7 @@ theorem realizes_pushBackSlotGen :
     have htot := h.2.2.2.1; unfold totalSlots at htot; rwa [ite_eq_left hc] at htot
   · rw [clientResult_readGMProg _ (by wram_omega : 0 < globalMetaLen n_max)]
     have htot := h.2.2.2.1; unfold totalSlots at htot; rw [ite_eq_left hc] at htot
-    exact fits_of_le_max_n_one h.1 hw hnU hU (by omega)
+    exact fits_of_le_max_n_one h.1 (by omega)
   · exact ⟨h, Nat.pos_of_ne_zero hc⟩
   · rename_i hc0
     have hb_pos := Nat.pos_of_ne_zero hc0
@@ -1182,10 +1182,10 @@ theorem realizes_popBackSlotGen :
   · have hb_pos := Nat.pos_of_ne_zero hc
     exact ⟨h.1, h.2.1.multi_tail hb_pos, h.2.2.1,
       pos_gmRIdx_of_pos_bCount hb_pos h.2.1 h.2.2.1 h.2.2.2, hb_pos⟩
-  · exact gmRIdx_fits h.1 (Nat.pos_of_ne_zero hc) hw hnU hU h.2.2.1
+  · exact gmRIdx_fits h.1 (Nat.pos_of_ne_zero hc) h.2.2.1
   · exact h.1
   · exact gmRIdx_lt (Nat.pos_of_ne_zero hc) h.2.2.1
-  · exact fits_of_le_globalMetaLen h.1 (Nat.pos_of_ne_zero hc) hw hnU hU
+  · exact fits_of_le_globalMetaLen h.1 (Nat.pos_of_ne_zero hc)
       (le_of_lt (gmQIdx_lt (Nat.pos_of_ne_zero hc) h.2.2.1))
   · exact gmQIdx_lt (Nat.pos_of_ne_zero hc) h.2.2.1
   · rename_i hc0 hc1

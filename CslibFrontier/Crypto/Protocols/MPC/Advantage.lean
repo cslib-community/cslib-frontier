@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Game.CloseTo
 
 /-!
 # Distinguishing advantage for semi-honest privacy
@@ -45,6 +47,8 @@ coalition-indexed tuples.
 * `Cslib.Crypto.Protocols.MPC.PerfectSemiHonestPrivate.semiHonestAdvantage_eq_zero`,
   `Cslib.Crypto.Protocols.MPC.PerfectSemiHonestPrivateLe.semiHonestAdvantage_eq_zero`: perfect
   privacy (full or `t`-threshold) gives zero advantage.
+* `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage_le_add_of_closeTo`: world perturbation within
+  statistical distance `ε` adds at most `ε` to `semiHonestAdvantage`.
 * `Cslib.Crypto.Protocols.MPC.restrict_singleton`: restricting a tuple of views to `{i}`.
 
 ## References
@@ -138,6 +142,19 @@ theorem PerfectSemiHonestPrivateLe.semiHonestAdvantage_eq_zero
     (D : ((i : I) → PartyView In Coins sc i) × ((i : Fin m) → Out i) → ProbComp Bool) :
     semiHonestAdvantage proto W f I (S I) x D = 0 :=
   (semiHonestAdvantage_eq_zero_iff proto W f I (S I) x).mpr (h I hI x) D
+
+/-- Shifting a protocol's oracle world from `W₁` to `W₂` by statistical distance `ε` at `evalWith`
+adds at most `ε` to `semiHonestAdvantage`. -/
+theorem semiHonestAdvantage_le_add_of_closeTo (proto : Protocol m spec sc In Coins Out)
+    (W₁ W₂ : MultiOracleWorld spec) (f : Functionality m In Out) (I : Finset (Fin m))
+    (S : CoalitionSimulator sc In Coins Out I) (x : (i : Fin m) → In i)
+    (D : ((i : I) → PartyView In Coins sc i) × ((i : Fin m) → Out i) → ProbComp Bool)
+    {ε : ℝ≥0} (hclose : CloseTo (proto.evalWith W₁ x) (proto.evalWith W₂ x) ε) :
+    semiHonestAdvantage proto W₂ f I S x D ≤ semiHonestAdvantage proto W₁ f I S x D + ε := by
+  have hreal : CloseTo (proto.realJoint W₁ I x) (proto.realJoint W₂ I x) ε := hclose.map _
+  have hle := Game.advantage_bind_le_of_closeTo hreal (fun r => ProbComp.eval (D r))
+  dsimp only [semiHonestAdvantage]
+  exact (Game.advantage_triangle _ _ _).trans (add_le_add le_rfl hle)
 
 /-! ### Singleton coalitions -/
 

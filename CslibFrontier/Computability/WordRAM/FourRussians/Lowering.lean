@@ -1328,6 +1328,21 @@ abbrev MixedOpFamily.toBasis (F : MixedOpFamily) (B : Basis := .standard)
   extendBitOps B (Fin.addCases F.compat F.friendly)
     (Fin.addCases (fun _ => capC?) (fun _ => capF?))
 
+/-- Tag a single uncapped `MixedOpFamily` operation with runtime caps `(Lc, Lf)`. -/
+@[expose] def capMixedOp {F : MixedOpFamily} {B : Basis} {r : ℕ} (Lc Lf : ℕ) :
+    Op (F.toBasis B none none) r → Op (F.toBasis B (some Lc) (some Lf)) r
+  | .const d v => .const d v
+  | .copy d s => .copy d s
+  | .alu (.inl f) d args => .alu (.inl f) d args
+  | .alu (.inr i) d args => .alu (.inr i) d args
+  | .load d a => .load d a
+  | .store a s => .store a s
+
+/-- Tag uncapped `MixedOpFamily` `Code` over arbitrary base basis `B` with caps `(Lc, Lf)`. -/
+@[expose] def capMixedCode {F : MixedOpFamily} {B : Basis} {r : ℕ} (Lc Lf : ℕ) :
+    Code (F.toBasis B none none) r → Code (F.toBasis B (some Lc) (some Lf)) r :=
+  _root_.Cslib.Program.Code.map (Sum.map (capMixedOp Lc Lf) id) id
+
 /-- Bundled lowering output for a `MixedOpFamily` over a `StorageBackend S` with target friendly
 exponent growth rate `ε`, containing sub-table parameters and an inline width-independent
 emitter. -/
