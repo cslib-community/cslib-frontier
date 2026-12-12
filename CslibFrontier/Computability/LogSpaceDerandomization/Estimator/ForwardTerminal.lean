@@ -3651,6 +3651,19 @@ noncomputable def TerminalFrame.sourceEntry (p : EstimatorParams) (rounds N : �
   (Desc.ofNat m N r.slack r.query.ordinal).sourceEntry {p with roof := owner.roof}
     r.task rounds N r.query.budget r.slack owner.modulus r.environment left x
 
+/-- A record's source entry uses only successful left lookups, so it is monotone in them. -/
+theorem TerminalFrame.sourceEntry_mono (p : EstimatorParams) (rounds N : ℕ) (f : TerminalFrame)
+    (parent : Context m) {left left' : RowCallData m → ℕ → Option (Fin K × ℕ)}
+    (hle : ∀ row x r, left row x = some r → left' row x = some r) {x : ℕ}
+    {e : Option (Fin K) × ℕ} (h : f.sourceEntry p rounds N parent left x = some e) :
+    f.sourceEntry p rounds N parent left' x = some e := by
+  unfold sourceEntry at h ⊢
+  cases hs : f.sourceOwner p rounds N parent with
+  | none => simp [hs] at h
+  | some or =>
+    simp only [hs, bind, Option.bind_some] at h ⊢
+    exact Desc.sourceEntry_mono _ _ _ _ _ _ _ _ _ hle h
+
 /-- An accepted recursive source entry identifies its parent row and a recursive child.
 Its clock and the producing group's slack fit in the parent row's budget. -/
 theorem TerminalFrame.sourceEntry_child (p : EstimatorParams) (rounds N : ℕ)
@@ -7964,6 +7977,17 @@ theorem ResolvesOrigin.origin_unique {parent : Context m} {x : ℕ} {o o' : Exac
       obtain ⟨_, rfl⟩ := Prod.mk.inj (Option.some.inj (hentry.symm.trans hentry'))
       obtain rfl := ih hchild'
       rfl
+
+/-- Forward reconstruction uses only successful left lookups, so it is monotone in them. -/
+theorem ResolvesOrigin.mono_left {left' : RowCallData m → ℕ → Option (Fin K × ℕ)}
+    (hle : ∀ row x r, left row x = some r → left' row x = some r) {parent : Context m} {x : ℕ}
+    {o : ExactOrigin} {u v port : ℕ}
+    (h : ResolvesOrigin F a p rounds N left select parent x o u v port) :
+    ResolvesOrigin F a p rounds N left' select parent x o u v port := by
+  induction h with
+  | exact hf hm => exact .exact hf hm
+  | child hf hread hentry _ ih =>
+    exact .child hf hread (TerminalFrame.sourceEntry_mono p rounds N _ _ hle hentry) ih
 
 /-- If each successful port lookup is supplied by its selected descriptor, it reconstructs
 an exact origin and the terminal maps return the lookup's target. The recursive step uses

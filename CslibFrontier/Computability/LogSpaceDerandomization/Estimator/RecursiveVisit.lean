@@ -45,13 +45,17 @@ open Cslib.Probability NormalizedMoments
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
 
 /-- A natural-register lookup reads the mathematical row ports at budgets below the caller's
-budget by at least the group slack. -/
+budget by at least the group slack, for tasks whose kind depth is at most `depth`. A replaying
+machine rejects deeper tasks, so it agrees only up to its depth bound; `depth = ⊤` asks for
+agreement at every task. -/
 abbrev PortSystem.PositionReadAgrees {HP : FourthRootHierarchyParams 16 1 16 32 8}
     {P N : ℕ} [Fact P.Prime] {B : HierarchyBase HP} {E : ℕ → Estimates P HP}
-    (Q : PortSystem B E N) (M d : ℕ) (lookup : RowCallData HP.m → ℕ → Option ℕ) : Prop :=
+    (Q : PortSystem B E N) (M d : ℕ) (depth : ℕ∞)
+    (lookup : RowCallData HP.m → ℕ → Option ℕ) : Prop :=
   ∀ (task : RowTask P HP) (clock : ℕ) (env : Environment P 3) (port : Fin N) (z : ZMod P),
-    clock + d ≤ M → lookup ⟨.ofTask task, clock, ofEnv env, port.val⟩ z.val =
-      (Q.pos task clock env z port).map ZMod.val
+    (task.kind.depth HP.k : ℕ∞) ≤ depth → clock + d ≤ M →
+      lookup ⟨.ofTask task, clock, ofEnv env, port.val⟩ z.val =
+        (Q.pos task clock env z port).map ZMod.val
 
 /-- The caller's terminal test and optional copy symbol, reconstructed for use at a visited
 port. This is temporary register data. A suspended visit can reconstruct it from its descriptor
@@ -1443,10 +1447,11 @@ section Agreement
 variable {HP : FourthRootHierarchyParams 16 1 16 32 8} {P N : ℕ} [Fact P.Prime] [NeZero N]
   {B : HierarchyBase HP} {E : ℕ → Estimates P HP} (Q : PortSystem B E N)
   (D : Desc HP.m) (p : EstimatorParams) (τ : RowTask P HP) {M d : ℕ}
-  (σ : Environment P 3) (lookup : RowCallData HP.m → ℕ → Option ℕ)
-  (hlookup : Q.PositionReadAgrees M d lookup)
+  (σ : Environment P 3) (lookup : RowCallData HP.m → ℕ → Option ℕ) {depth : ℕ∞}
+  (hlookup : Q.PositionReadAgrees M d depth lookup)
+  (hroom : ((20 + 8 * HP.k : ℕ) : ℕ∞) ≤ depth) (hkind : (τ.kind.depth HP.k : ℕ∞) ≤ depth)
 
-include hlookup in
+include hlookup hroom hkind in
 private theorem recursiveEndpoint_eq_termPt (hadm : D.Admissible p τ M d)
     (hne : D.kind ≠ .exact) (x : ZMod P) :
     D.recursiveEndpoint p (.ofTask τ) HP.k N M d P (ofEnv σ) lookup x.val =
@@ -1459,11 +1464,15 @@ private theorem recursiveEndpoint_eq_termPt (hadm : D.Admissible p τ M d)
   have hleftVal : (D.ports N).1.val = D.left % N := rfl
   have hrightVal : (D.ports N).2.val = D.right % N := rfl
   have hscale : (RowTaskData.ofTask τ).frame.a = τ.frame.a := rfl
-  have hchild (task : RowTask P HP) (port : Fin N) (z : ZMod P) :
+  have hfixed {task : RowTask P HP} (h : task.kind.depth HP.k ≤ 20 + 8 * HP.k) :
+      (task.kind.depth HP.k : ℕ∞) ≤ depth :=
+    (Nat.cast_le.mpr h).trans hroom
+  have hchild (task : RowTask P HP) (hd : (task.kind.depth HP.k : ℕ∞) ≤ depth) (port : Fin N)
+      (z : ZMod P) :
       lookup ⟨.ofTask task, D.budget τ.frame.a M d, ofEnv (D.move τ p.walk M d σ), port.val⟩
         z.val = (Q.pos task (D.budget τ.frame.a M d) (D.move τ p.walk M d σ) z port).map ZMod.val :=
-    hlookup task _ _ port z hadm.budget_add_slack_le
-  have hsingle (task : RowTask P HP) :
+    hlookup task _ _ port z hd hadm.budget_add_slack_le
+  have hsingle (task : RowTask P HP) (hd : (task.kind.depth HP.k : ℕ∞) ≤ depth) :
       (if D.right % N = 0 then
         lookup ⟨.ofTask task, D.budget τ.frame.a M d, ofEnv (D.move τ p.walk M d σ), D.left % N⟩
           x.val else none) =
@@ -1472,7 +1481,7 @@ private theorem recursiveEndpoint_eq_termPt (hadm : D.Admissible p τ M d)
           ZMod.val := by
     by_cases hz : D.right % N = 0
     · simpa only [PortSystem.single, hz, hport.mp hz, ↓reduceIte, hleftVal] using
-        hchild task (D.ports N).1 x
+        hchild task hd (D.ports N).1 x
     · simp only [PortSystem.single, hz, hport.not.mp hz, ↓reduceIte, Option.map_none]
   unfold recursiveEndpoint
   rw [D.firstRowCall_of_admissible p τ σ hadm, DescKind.firstRowTask_ofTask]
@@ -1480,16 +1489,17 @@ private theorem recursiveEndpoint_eq_termPt (hadm : D.Admissible p τ M d)
   | prep =>
     by_cases hprep : τ.hasPrep
     · simpa only [hk, hprep, Option.map_some, Desc.line, DescKind.line, PortSystem.termPt,
-        ↓reduceIte, bind, Option.bind_some] using hsingle τ.preparation
+        ↓reduceIte, bind, Option.bind_some] using hsingle τ.preparation hkind
     · simp [hk, hprep, Desc.line, DescKind.line, PortSystem.termPt]
   | direct =>
     simpa only [hk, Option.map_some, Desc.line, DescKind.line, PortSystem.termPt, PortSystem.linePt,
       bind, Option.bind_some]
       using hsingle (τ.direct (D.exponent τ.frame.a d))
+        (hfixed (by simp only [RowTask.direct, RowKind.depth]; omega))
   | neg =>
     simpa only [hk, Option.map_some, Desc.line, DescKind.line, PortSystem.termPt, PortSystem.linePt,
       bind, Option.bind_some]
-      using hsingle τ.negative
+      using hsingle τ.negative (hfixed (by simp only [RowTask.negative, RowKind.depth]; omega))
   | exact => exact (hne hk).elim
   | product =>
     cases hl : τ.leftKind with
@@ -1500,7 +1510,10 @@ private theorem recursiveEndpoint_eq_termPt (hadm : D.Admissible p τ M d)
       rw [D.secondRowCall_of_product p (.ofTask τ) HP.k N M d P (ofEnv σ) hk,
         D.firstRowCall_of_admissible p τ σ hadm, DescKind.firstRowTask_ofTask]
       simp only [hk, hl, Option.map_some, bind, Option.bind_some]
-      have hleft := hchild (τ.left κ) (D.ports N).1 x
+      have hκ : ((τ.left κ).kind.depth HP.k : ℕ∞) ≤ depth :=
+        (Nat.cast_le.mpr (Nat.le_of_add_right_le (RowKind.depth_leftFactor_add_two_le hl))).trans
+          hkind
+      have hleft := hchild (τ.left κ) hκ (D.ports N).1 x
       rw [hleftVal] at hleft
       rw [hleft]
       cases hz : Q.pos (τ.left κ) (D.budget τ.frame.a M d) (D.move τ p.walk M d σ) x
@@ -1512,7 +1525,9 @@ private theorem recursiveEndpoint_eq_termPt (hadm : D.Admissible p τ M d)
         by_cases hy : τ.leftFrame.Y (copyBase P HP) τ.stage (D.move τ p.walk M d σ) z
         · simpa only [Option.map_some, Option.filter_some, hm.mpr hy, decide_eq_true_eq, hy,
             ↓reduceIte, Option.bind_some, ← RowTaskData.ofTask_right, hrightVal, hscale] using
-            hchild (τ.right (D.exponent τ.frame.a d)) (D.ports N).2 z
+            hchild (τ.right (D.exponent τ.frame.a d))
+              (hfixed (by simp only [RowTask.right, RowKind.depth]; omega))
+              (D.ports N).2 z
         · simp only [Option.map_some, Option.filter_some, decide_eq_true_eq, hy, Bool.false_eq_true,
             Bool.eq_false_iff.mpr (hy ∘ hm.mp), ↓reduceIte, Option.bind_none, Option.map_none]
   | copy i j =>
@@ -1523,7 +1538,8 @@ private theorem recursiveEndpoint_eq_termPt (hadm : D.Admissible p τ M d)
       by_cases hs : HierarchyBase.symbol HP x = i
       · let u := HierarchyBase.parent HP x
         have he := (copyEnter_eq_true_iff i x u).mpr ⟨hs, rfl⟩
-        have hleft := hchild (τ.copy (D.exponent τ.frame.a d) i j) (D.ports N).1 u
+        have hleft := hchild (τ.copy (D.exponent τ.frame.a d) i j)
+          (hfixed (by simp [RowTask.copy, RowKind.depth])) (D.ports N).1 u
         rw [hleftVal] at hleft
         simp only [he, hs, ↓reduceIte]
         rw [hleft]
@@ -1539,9 +1555,11 @@ private theorem recursiveEndpoint_eq_termPt (hadm : D.Admissible p τ M d)
     · simp only [hp, hport.not.mp hp, ne_eq, not_false_eq_true, ↓reduceIte, Option.bind_none]
       split <;> rfl
 
-include hlookup in
+include hlookup hroom hkind in
 /-- Given the child row port positions, the recursive visit computes the sparse descriptor
-endpoint, with the original environment used for the terminal word test. -/
+endpoint, with the original environment used for the terminal word test. The lookups need to
+agree only up to a depth bound that admits the caller's task and the fixed bin, correction and
+copy kinds, since every child task is a left factor of the caller or has one of those kinds. -/
 theorem recursiveVisit_eq_pos_of_ne_exact (hne : D.kind ≠ .exact) (x : ZMod P) :
     D.recursiveVisit p (.ofTask τ) HP.k N M d P (ofEnv σ) lookup x.val =
       (D.pos Q p τ M d σ x).map ZMod.val := by
@@ -1549,7 +1567,7 @@ theorem recursiveVisit_eq_pos_of_ne_exact (hne : D.kind ≠ .exact) (x : ZMod P)
   rw [recursiveVisit, D.visitPrelude_ofTask, Desc.pos]
   split_ifs with h
   · simp only [bind, Option.bind_some]
-    rw [D.recursiveEndpoint_eq_termPt Q p τ σ lookup hlookup h.1 hne]
+    rw [D.recursiveEndpoint_eq_termPt Q p τ σ lookup hlookup hroom hkind h.1 hne]
     cases Q.termPt τ (D.line τ.frame.a d) (D.budget τ.frame.a M d) (D.move τ p.walk M d σ)
       x (D.ports N) with
     | none => rfl
@@ -1642,6 +1660,24 @@ port and records that move's incoming index. The other recursive lines need no i
   else
     let r := D.directSourceEntry p τ rounds N M d P σ x
     if r.1 then some (none, r.2) else none
+
+/-- Source entry uses only successful left lookups, so it is monotone in them. -/
+theorem sourceEntry_mono {K : ℕ} (D : Desc m) (p : EstimatorParams) (τ : RowTaskData m)
+    (rounds N M d P : ℕ) (σ : EnvData 3) {left left' : RowCallData m → ℕ → Option (Fin K × ℕ)}
+    (hle : ∀ row x r, left row x = some r → left' row x = some r) {x : ℕ}
+    {e : Option (Fin K) × ℕ} (h : D.sourceEntry p τ rounds N M d P σ left x = some e) :
+    D.sourceEntry p τ rounds N M d P σ left' x = some e := by
+  unfold sourceEntry at h ⊢
+  split_ifs at h ⊢
+  · obtain ⟨row, hrow, h⟩ := Option.bind_eq_some_iff.mp h
+    rw [hrow, Option.bind_some]
+    cases hl : left row x with
+    | none => simp [hl] at h
+    | some r =>
+      rw [hl] at h
+      rw [hle row x r hl]
+      exact h
+  · exact h
 
 /-- At a recursive descriptor, the checked source entry, final child lookup and
 terminal map compute the same endpoint as the forward visit. The entry rejects sources

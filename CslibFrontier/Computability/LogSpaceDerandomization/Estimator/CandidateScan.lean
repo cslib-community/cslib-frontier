@@ -111,7 +111,7 @@ theorem descriptorCandidateVisit_spec {α S R C : Type} [Fintype R]
     (ho : o.Agrees lookup observe fallback act)
     (hact : ∀ y s, let result := action y s
       (result.1, observe result.2) = act y (observe s) ∧ o.cursor result.2 = o.cursor s)
-    (hlookup : Q.PositionReadAgrees M (dyadicSlack (groups M) group) lookup) :
+    (hlookup : Q.PositionReadAgrees M (dyadicSlack (groups M) group) ⊤ lookup) :
     let n := compatibleCapacity capacity (groups M)
     let X := descriptorCandidateRow Q p τ M hcover σ x keep
     (index < CandidateRow.oldLen n group →
@@ -137,7 +137,7 @@ theorem descriptorCandidateVisit_spec {α S R C : Type} [Fintype R]
     have hv := D.runEndpointVisit_spec fallback F a p (.ofTask τ) N M d P (ofEnv σ) o action
       lookup observe act ho hact s hb
     obtain ⟨hok, hr⟩ := hv
-    have he := D.encodedEndpoint_eq_pos Q hP hbase p τ σ x lookup hlookup
+    have he := D.encodedEndpoint_eq_pos Q hP hbase p τ σ x lookup hlookup le_top le_top
     rw [hcur, he] at hok
     simp only [descriptorCandidateVisit, descriptorCandidateRoute,
       CandidateRow.cand, candPos, hi, ↓reduceIte,
@@ -1750,7 +1750,7 @@ theorem descriptorOrdinalVisit_spec {α : Type} {enc : α ↪ List Bool} {K P N 
     ∀ group ≤ groups M,
       (∀ j < group, (o j).cursor = Prod.fst) →
       (∀ j < group, (o j).Agrees lookup Prod.snd (false, 0) act) →
-      (∀ j < group, Q.PositionReadAgrees M (dyadicSlack (groups M) j) lookup) →
+      (∀ j < group, Q.PositionReadAgrees M (dyadicSlack (groups M) j) ⊤ lookup) →
       (∀ j < group, ∀ i < X.count n j, ∀ memory,
         retain j i (x.val, memory) = (X.keep j i, x.val, memory)) →
       (∀ j < group, ∀ i < X.count n j, X.keep j i = true → IsRep (X.cand n j) i) →
@@ -1843,7 +1843,7 @@ private theorem descriptorGroupVisit_spec {α : Type} {enc : α ↪ List Bool} {
     (hcur : ∀ j ≤ group, (o j).cursor = Prod.fst)
     (lookup : RowCallData concreteParams.m → ℕ → Option ℕ)
     (ho : ∀ j ≤ group, (o j).Agrees lookup Prod.snd (false, 0) (action.runNative w))
-    (hlookup : ∀ j ≤ group, Q.PositionReadAgrees M (dyadicSlack (groups M) j) lookup) :
+    (hlookup : ∀ j ≤ group, Q.PositionReadAgrees M (dyadicSlack (groups M) j) ⊤ lookup) :
     let c := compatibleCapacity capacity (groups M)
     let X := descriptorCandidateRow Q p τ M hcover σ x keep
     (∀ j < group, ∀ i < X.count c j, ∀ state,
@@ -1920,7 +1920,7 @@ theorem descriptorCandidateEq_spec {α : Type} {enc : α ↪ List Bool} {K B n P
     (lookup : RowCallData concreteParams.m → ℕ → Option ℕ)
     (ho : ∀ action j, j ≤ group → (o action j).Agrees lookup Prod.snd (false, 0)
       (action.runNative (vertexWidths B n)))
-    (hlookup : ∀ j ≤ group, Q.PositionReadAgrees M (dyadicSlack (groups M) j) lookup) :
+    (hlookup : ∀ j ≤ group, Q.PositionReadAgrees M (dyadicSlack (groups M) j) ⊤ lookup) :
     let c := compatibleCapacity capacity (groups M)
     let X := descriptorCandidateRow Q p τ M hcover σ x keep
     (∀ j < group, ∀ i < X.count c j, ∀ state,
@@ -2115,7 +2115,7 @@ theorem descriptorRepresentative_spec {α : Type} {enc : α ↪ List Bool} {K B 
     (lookup : RowCallData concreteParams.m → ℕ → Option ℕ)
     (ho : ∀ action j, j ≤ group → (o action j).Agrees lookup Prod.snd (false, 0)
       (action.runNative (vertexWidths B n)))
-    (hlookup : ∀ j ≤ group, Q.PositionReadAgrees M (dyadicSlack (groups M) j) lookup) :
+    (hlookup : ∀ j ≤ group, Q.PositionReadAgrees M (dyadicSlack (groups M) j) ⊤ lookup) :
     let c := compatibleCapacity capacity (groups M)
     let X := descriptorCandidateRow Q p τ M hcover σ x keep
     (∀ j < group, ∀ i < X.count c j, ∀ state,

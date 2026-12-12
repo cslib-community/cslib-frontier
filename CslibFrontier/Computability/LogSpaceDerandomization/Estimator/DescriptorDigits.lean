@@ -61,7 +61,7 @@ structure DescriptorRead.Agrees {P N : ℕ} [Fact P.Prime]
     {HP : FourthRootHierarchyParams 16 1 16 32 8} {B : HierarchyBase HP}
     {E : ℕ → Estimates P HP}
     (read : DescriptorRead HP.m) (Q : PortSystem B E N) (c M d : ℕ) : Prop where
-  position : Q.PositionReadAgrees M d read.position
+  position : Q.PositionReadAgrees M d ⊤ read.position
   row (task : RowTask P HP) (clock : ℕ) (env : Environment P 3) (port : Fin N)
       (x : ZMod P) (hclock : clock + d ≤ M) :
     (2 : ℝ) ^ c * streamVal (fun t => (read.row ⟨.ofTask task, clock, ofEnv env, port.val⟩
@@ -398,7 +398,7 @@ theorem Desc.portDigits_value
   | product =>
     obtain ⟨z, left, right, hl, hr, hz, -, -, -, hv⟩ :=
       productPortDigits_value Q D p τ σ hk hpos c hcap hE read.position read.row
-        hread.position hread.row
+        (fun child clock env port u => hread.position child clock env port u le_top) hread.row
     simp only [Desc.portDigits, hk, hl, hr, hz, Option.bind_eq_bind, Option.bind_some,
       Option.pure_def, Option.getD_some]
     exact hv
@@ -480,15 +480,19 @@ theorem Desc.runEndpointVisit_spec {K : ℕ} {S R C : Type} [Fintype R] (fallbac
         hcur hk
 
 open Classical in
-/-- The natural-number endpoint agrees with the sparse term's endpoint, including rejection. -/
+/-- The natural-number endpoint agrees with the sparse term's endpoint, including rejection.
+The lookups need to agree only up to a depth bound admitting the caller's task and the fixed
+child kinds. -/
 theorem Desc.encodedEndpoint_eq_pos
     (Q : PortSystem (F.hierarchyBase concreteParams a) E N)
     (hP : (F.hierarchyBase concreteParams a).size 0 ≤ P)
     (hbase : ∀ x q, Q.base x q = F.basePort a P x q.val)
     (D : Desc concreteParams.m) (p : EstimatorParams) (τ : RowTask P concreteParams)
     {M d : ℕ} (σ : Environment P 3) (x : ZMod P)
-    (lookup : RowCallData concreteParams.m → ℕ → Option ℕ)
-    (hlookup : Q.PositionReadAgrees M d lookup) :
+    (lookup : RowCallData concreteParams.m → ℕ → Option ℕ) {depth : ℕ∞}
+    (hlookup : Q.PositionReadAgrees M d depth lookup)
+    (hroom : ((20 + 8 * concreteParams.k : ℕ) : ℕ∞) ≤ depth)
+    (hkind : (τ.kind.depth concreteParams.k : ℕ∞) ≤ depth) :
     D.encodedEndpoint F a p (.ofTask τ) N M d P (ofEnv σ) x.val lookup =
       (D.pos Q p τ M d σ x).map ZMod.val := by
   by_cases hk : D.kind = .exact
@@ -508,7 +512,7 @@ theorem Desc.encodedEndpoint_eq_pos
         rw [hp] at hsome
         cases hsome
   · rw [encodedEndpoint, ite_eq_right hk]
-    exact D.recursiveVisit_eq_pos_of_ne_exact Q p τ σ lookup hlookup hk x
+    exact D.recursiveVisit_eq_pos_of_ne_exact Q p τ σ lookup hlookup hroom hkind hk x
 
 /-- The signed contribution computed from the stored descriptor and its earlier answers. -/
 @[expose] noncomputable def Desc.contributionDigits (D : Desc concreteParams.m)
@@ -567,7 +571,8 @@ theorem descriptorDigits_increment
   apply descriptorIncrementDigit_value Q p τ σ x y ν term hcover hj hb hζ0 hζ1 hE
   intro i _
   let D := Desc.ofNat concreteParams.m N d i
-  have hend := D.encodedEndpoint_eq_pos Q hP hbase p τ σ x read.position hread.position
+  have hend := D.encodedEndpoint_eq_pos Q hP hbase p τ σ x read.position hread.position le_top
+    le_top
   have heq : D.encodedEndpoint F a p (.ofTask τ) N M d P (ofEnv σ) x.val read.position =
       some y.val ↔ D.pos Q p τ M d σ x = some y := by
     rw [hend]
