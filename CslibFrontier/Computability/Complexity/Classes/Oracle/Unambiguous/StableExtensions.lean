@@ -83,7 +83,7 @@ theorem card_large_extension_le (F : Finset (Term V)) (R T : Finset ι) (hT : T 
       enable (Function.update X a v) Y = enable X Y ∧
       test (Function.update X a v) Y = test X Y)
     (hsmall : 2 * (d : ℝ) * (∑ a, (Fintype.card (V a) : ℝ)⁻¹) ≤ 1 / 4)
-    {ε : ℝ} (hε : 0 ≤ ε) (hcard : ∀ a, 1 ≤ ε * (Fintype.card (V a) : ℝ))
+    {ε : ℝ} (hcard : ∀ a, 1 ≤ ε * (Fintype.card (V a) : ℝ))
     (hguess : 8 * ((d + 1) * H : ℝ) * d * ε ≤ 1 / 2)
     {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     (hcross : (8 * ((d + 1) * H) : ℝ) ^ 2 * (d * m : ℝ) * p ≤ 1 / 8)
@@ -110,7 +110,7 @@ theorem card_large_extension_le (F : Finset (Term V)) (R T : Finset ι) (hT : T 
     simpa only [L, Nat.cast_mul, Nat.cast_add, Nat.cast_one] using hcross
   · intro W _ C hC
     refine card_manyStable_le F R T hT enable test L d (trial R W) (fun _ => filter_subset _ R)
-      hw hfix hε hcard ?_ C hC U (fun X htest hcov =>
+      hw hfix hcard ?_ C hC U (fun X htest hcov =>
         mem_filter.mpr ⟨mem_univ X, htest, hcov⟩)
     simpa only [L, Nat.cast_mul, Nat.cast_add, Nat.cast_one] using hguess
 

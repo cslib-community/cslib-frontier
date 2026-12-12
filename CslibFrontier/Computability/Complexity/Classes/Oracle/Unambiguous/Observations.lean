@@ -135,7 +135,7 @@ theorem card_manyStable_le (F : Finset (Term V)) (R T : Finset ι) (hT : T ⊆ R
     (hfix : ∀ X Y, Y ⊆ R → ∀ a v, enable X Y a = false →
       enable (Function.update X a v) Y = enable X Y ∧
       test (Function.update X a v) Y = test X Y)
-    {ε : ℝ} (hε : 0 ≤ ε) (hcard : ∀ a, 1 ≤ ε * (Fintype.card (V a) : ℝ))
+    {ε : ℝ} (hcard : ∀ a, 1 ≤ ε * (Fintype.card (V a) : ℝ))
     (hsmall : 8 * (L : ℝ) * d * ε ≤ 1 / 2)
     (B : Finset (∀ a, V a))
     (hB : ∀ X ∈ B, test X T = false ∧ ManyStable F X (enable X) T L S)
@@ -182,9 +182,13 @@ theorem card_manyStable_le (F : Finset (Term V)) (R T : Finset ι) (hT : T ⊆ R
     refine (card_invisible_matches_le C invisible P hc
       (fun p h => mem_filter.mpr ⟨mem_univ _, hhid p h⟩) (fun a _ => hcard a)).trans ?_
     rw [mul_assoc]
-    refine mul_le_mul_of_nonneg_left (le_trans (mul_le_mul_of_nonneg_right ?_ hε) hsmall)
-      (Nat.cast_nonneg _)
-    exact_mod_cast hp
+    refine mul_le_mul_of_nonneg_left ?_ (Nat.cast_nonneg _)
+    obtain hP | ⟨q, -⟩ := P.eq_empty_or_nonempty
+    · simp [hP]
+    have hε : 0 ≤ ε := by
+      by_contra h
+      nlinarith [hcard q.1, (Nat.cast_nonneg _ : (0 : ℝ) ≤ Fintype.card (V q.1))]
+    exact (mul_le_mul_of_nonneg_right (by exact_mod_cast hp) hε).trans hsmall
   have hsub : C ⊆ M ∪ {Z ∈ U | obs Z = obs X} := by
     intro Z hZ
     have he := (mem_filter.mp hZ).2

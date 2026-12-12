@@ -90,8 +90,7 @@ theorem sum_bernProb_no_tree_lt
   have hscale : ((m : ℝ) ^ 60)⁻¹ = p * p := retention_eq_mul m
   rw [hscale]
   refine lt_of_le_of_lt (DecisionTree.sum_bernProb_exists_no_tree_le I test R G m (m ^ 3)
-    (m ^ 2 * m) hR (by positivity) ?_ hp0 hp (ε := 4 * (1 / 2) ^ (m ^ 3)) (by positivity)
-    ?_) ?_
+    (m ^ 2 * m) hR (by positivity) ?_ hp0 hp (ε := 4 * (1 / 2) ^ (m ^ 3)) ?_) ?_
   · intro i hi X hg
     exact exists_certificate_of_enablement_trees (F i ∅) X R (enable X) (test i X)
       (hw i hi ∅ (empty_subset _) (Nat.zero_le _)) (hbase i hi X)
@@ -99,7 +98,7 @@ theorem sum_bernProb_no_tree_lt
   · intro i hi T hT hTm B hB
     refine card_large_extension_le (F i T) R T hT enable (test i) (m ^ 2) m (m ^ 3)
       (by positivity) (hw i hi T hT hTm) (hc i hi T hT hTm) (hTest i hi T hT hTm)
-      (hReject i hi T hT hTm) ?_ ?_ (by positivity) hcard ?_ hp0 (by linarith) ?_ B ?_
+      (hReject i hi T hT hTm) ?_ ?_ hcard ?_ hp0 (by linarith) ?_ B ?_
     · intro X Y hY a v ha
       have he := hfix X Y hY a v ha
       refine ⟨he, Bool.eq_iff_iff.mpr ?_⟩

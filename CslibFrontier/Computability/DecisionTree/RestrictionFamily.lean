@@ -63,7 +63,7 @@ theorem sum_bernProb_exists_no_tree_le (I : Finset J) (F : J → X → Finset ι
     (R : Finset ι) (G : X → Prop) (m H c : ℕ) (hR : #R ≤ 2 ^ m) (hH : 0 < H)
     (hcert : ∀ i ∈ I, ∀ x, G x → ∀ Y ⊆ R, F i x Y = true →
       ∃ C : Finset ι, #C ≤ c ∧ ∀ Z ⊆ R, (∀ j ∈ C, j ∈ Z ↔ j ∈ Y) → F i x Z = true)
-    {p ε : ℝ} (hp0 : 0 ≤ p) (hp : p ≤ 1 / 2) (hε : 0 ≤ ε)
+    {p ε : ℝ} (hp0 : 0 ≤ p) (hp : p ≤ 1 / 2)
     (hext : ∀ i ∈ I, ∀ T ⊆ R, #T ≤ m → ∀ B : Finset X,
       (∀ x ∈ B, G x ∧ F i x T = false ∧
         1 / 2 ≤ bernProb R p (fun S => ∃ D ⊆ S \ T, F i x (T ∪ D) = true)) →
@@ -103,7 +103,7 @@ theorem sum_bernProb_exists_no_tree_le (I : Finset J) (F : J → X → Finset ι
     · have hK : (#K : ℝ) ≤ (m + 1 : ℝ) * 2 ^ (m ^ 2) := by
         exact_mod_cast small_sets_bound hR
       refine (add_le_add_right (mul_le_mul_of_nonneg_right hK
-        (show 0 ≤ (Fintype.card X : ℝ) * ε by positivity)) _).trans_eq ?_
+        (by simpa using hext i hi ∅ (empty_subset R) (Nat.zero_le m) ∅ (by simp))) _).trans_eq ?_
       unfold b
       ring
   calc
