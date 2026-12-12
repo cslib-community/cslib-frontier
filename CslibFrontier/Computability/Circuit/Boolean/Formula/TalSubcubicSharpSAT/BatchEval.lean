@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSha
 import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.BitString.Agree
+import CslibFrontier.Foundations.Data.BitString.Flip
 import CslibFrontier.Foundations.Data.Finset.DecodeFinEquiv
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Counting
@@ -69,26 +70,6 @@ namespace Cslib.Circuits.Boolean.TalSubcubicSharpSAT
 open Cslib.BitString Cslib.Circuits Cslib.Circuits.Formula Cslib.Circuits.Formula.Hastad
 open Turing.MultiTapeTM Finset Function
 open scoped BigOperators
-
-/-- Summing satisfying counts of both single-coordinate `Function.update` restrictions doubles the
-satisfying count of `f : BitString n → Bool`. -/
-private theorem card_bitString_update_add {n : ℕ} (f : BitString n → Bool) (i : Fin n) :
-    #{x : BitString n | f (Function.update x i false) = true} +
-      #{x : BitString n | f (Function.update x i true) = true} =
-      2 * #{x : BitString n | f x = true} := by
-  let e := Equiv.piSplitAt i fun _ : Fin n => Bool
-  have hupd : ∀ (b : Bool) (x : BitString n), Function.update x i b = e.symm (b, (e x).2) :=
-    fun b x => e.injective <| Prod.ext (by simp [e]) (funext fun j => by simp [e, j.property])
-  have hcnt : ∀ b : Bool,
-      #{x : BitString n | f (Function.update x i b) = true} =
-        2 * ∑ y, if f (e.symm (b, y)) = true then 1 else 0 := fun b => by
-    rw [Finset.card_filter,
-      Fintype.sum_equiv e _ (fun p => if f (e.symm (b, p.2)) = true then 1 else 0)
-        (fun x => by rw [hupd]),
-      Fintype.sum_prod_type, Fintype.sum_bool, two_mul]
-  rw [hcnt false, hcnt true, ← mul_add, Finset.card_filter,
-    Fintype.sum_equiv e _ (fun p => if f (e.symm p) = true then 1 else 0) (fun x => by simp),
-    Fintype.sum_prod_type, Fintype.sum_bool, add_comm]
 
 private theorem iterate_flatMap_eq {α : Type} (pass : List α → List α) (step : α → List α)
     (hpass : ∀ l, pass l = l.flatMap step) (k : ℕ) (L : List α) :
@@ -190,7 +171,12 @@ private theorem two_pow_mul_satCountOnVars {n : ℕ} :
         omega, pow_succ']
     have h0 := hbranch false
     have h1 := hbranch true
-    have hadd := card_bitString_update_add H.eval vi
+    have hadd : #{x : BitString n | H.eval (Function.update x vi false) = true} +
+        #{x : BitString n | H.eval (Function.update x vi true) = true} =
+        2 * #{x : BitString n | H.eval x = true} := by
+      simpa only [Finset.card_filter, Finset.sum_add_distrib, two_mul] using
+        sum_update_false_add_update_true vi
+          (fun x : BitString n => if H.eval x = true then 1 else 0)
     rw [hpow] at h0 h1
     simp only [satCountOnVars]
     exact Nat.eq_of_mul_eq_mul_left (by decide : 0 < 2) (by linarith)
@@ -760,7 +746,7 @@ private theorem nnfDecomp_leaves_sum_leafSize_le {n k : ℕ} (hk : 1 ≤ k) (H :
     _ = 2 * H.leafSize := by rw [← Finset.mul_sum, DMFormula.sum_occ_eq_leafSize]
 
 /-- Expected post-restriction formula size across `nnfDecomp (talK n) H'` is strictly less than
-`bX / 3` under Håstad shrinkage `hC` and the bound `9 / talK n ≤ p ^ (2 - 1 / (2 * q))`. -/
+`bX / 2` under Håstad shrinkage `hC` and the bound `9 / talK n ≤ p ^ (2 - 1 / (2 * q))`. -/
 private theorem nnfDecomp_expect_formulaSize_lt {q C_nat n lCur : ℕ} (hq : 1 ≤ q) (hC1 : 1 ≤ C_nat)
     (hC : ∀ (G : DMFormula n),
       ∑ ρ : PartialAssignment (Fin n),
@@ -1935,6 +1921,16 @@ def talSrCost (q C_nat dSR : ℕ) (st : RoundState) : ℕ :=
       listMax (fun r => (encFormulaNode r).length) st.good +
       st.good.length.size + (encNat st.bad).length + 1) ^ dSR
 
+private theorem goodNodeInv_init (x : Σ n, Formula signature n) :
+    GoodNodeInv x.1 x.1 (leafCountToks (simplifyNnfToks (formulaTokensToNnf x.2.tokens)))
+      ⟨List.range x.1, simplifyNnfToks (formulaTokensToNnf x.2.tokens)⟩ := by
+  have htok : simplifyNnfToks (formulaTokensToNnf x.2.tokens) =
+      nnfToTokens (nnfSimplify (nnfOfDeMorgan x.2)) := by
+    simp only [formulaTokensToNnf_eq, simplifyNnfToks_eq]
+  exact ⟨nnfSimplify (nnfOfDeMorgan x.2), htok, nnfSimplify_isConstOrNoConst _,
+    by simp only [htok, leafCountToks_nnfToTokens, le_rfl], List.length_range,
+    List.nodup_range, fun u hu => List.mem_range.1 hu, fun i _ => List.mem_range.2 i.isLt⟩
+
 /-- Uniform invariants preserved across every iteration `t` of `shrinkRound q C_nat` starting from
 `talInitState x`. -/
 private theorem shrinkRound_iterate_inv {q C_nat : ℕ} (hq : 1 ≤ q)
@@ -1966,12 +1962,6 @@ private theorem shrinkRound_iterate_inv {q C_nat : ℕ} (hq : 1 ≤ q)
   set initToks := simplifyNnfToks (formulaTokensToNnf x.2.tokens)
   set l0 := leafCountToks initToks
   set table := buildMinNnfTable (2 * talK n) (n + 64)
-  have hinit_tok : initToks = nnfToTokens (nnfSimplify (nnfOfDeMorgan x.2)) := by
-    simp only [initToks, formulaTokensToNnf_eq, simplifyNnfToks_eq]
-  have hinit_good : GoodNodeInv n n l0 ⟨List.range n, initToks⟩ :=
-    ⟨nnfSimplify (nnfOfDeMorgan x.2), hinit_tok, nnfSimplify_isConstOrNoConst _,
-      by simp only [l0, hinit_tok, leafCountToks_nnfToTokens, le_rfl], List.length_range,
-      List.nodup_range, fun u hu => List.mem_range.1 hu, fun i _ => List.mem_range.2 i.isLt⟩
   have hcore : ∀ k,
       let stk := (shrinkRound q C_nat)^[k] (talInitState x)
       stk.env = ⟨n, table⟩ ∧
@@ -1987,7 +1977,7 @@ private theorem shrinkRound_iterate_inv {q C_nat : ℕ} (hq : 1 ≤ q)
         Nat.le_add_right _ _, by simp [talInitState, n, initToks], fun nd hnd => ?_,
         by simp [talInitState, n]⟩
       simp only [Function.iterate_zero, id_eq, talInitState, List.mem_singleton] at hnd
-      subst hnd; exact hinit_good
+      subst hnd; exact goodNodeInv_init x
     | succ k ih =>
       obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := ih
       dsimp only; rw [Function.iterate_succ_apply']
@@ -2387,24 +2377,79 @@ private theorem leafCountToks_init_le_length_encDeMorganFormula (x : Σ n, Formu
   have := (le_length_encDeMorganFormula x).2
   exact ((leafSize_nnfSimplify_le _).trans (leafSize_nnfOfDeMorgan x.2).le).trans (by omega)
 
-private theorem talPoly_mul_pow_le {L C0 D0 E e X d : ℕ} (he : D0 * E + 1 ≤ e) (hd : d ≤ E)
-    (hC0 : 1 ≤ C0) (hX : X ≤ 100 * C0 * (L + 1) ^ D0) :
-    (L + 1) * X ^ d ≤ (100 * C0) ^ E * (L + 1) ^ e := by
+private theorem length_encList_buildMinNnfTable_le (x : Σ n, Formula signature n) :
+    (encList encMinNnfEntry (buildMinNnfTable (2 * talK x.1) (x.1 + 64))).length ≤
+      300000 * ((encDeMorganFormula x).length + 1) ^ 3 := by
+  set L := (encDeMorganFormula x).length
+  set v := 2 * talK x.1
+  have hn_le_L : x.1 ≤ L := (le_length_encDeMorganFormula x).1
+  have h2v_le : 2 ^ v ≤ x.1 + 4 := two_pow_two_mul_talK_le x.1
+  have hv_le : v ≤ x.1 + 4 := (Nat.lt_two_pow_self (n := v)).le.trans h2v_le
+  obtain ⟨htab_len, htab_mem⟩ := buildMinNnfTable_spec v (x.1 + 64)
+  have hentry : ∀ e ∈ buildMinNnfTable v (x.1 + 64),
+      (encMinNnfEntry e).length ≤ 310 * (L + 1) ^ 2 := fun e he => by
+    obtain ⟨G, htok, htt, hlsz, hGv, hcf⟩ := htab_mem e he
+    have htt_len : e.tt.length ≤ L + 4 := by
+      rw [htt, length_nnfTruthTable]
+      omega
+    have htok_len : e.toks.length ≤ 2 * v + 1 :=
+      (htok ▸ length_nnfToTokens_le_two_mul_add_one hcf).trans (by omega)
+    have htok_enc : (encNnfToks e.toks).length ≤ 279 * (L + 1) ^ 2 := by
+      have h1 := (length_encList_le encNnfTok e.toks (b := v + 11) fun t ht =>
+        (length_encNnfTok_le_of_valid <| by
+          rcases mem_nnfToTokens_valid G (htok ▸ ht) with ⟨i, _, h0 | h1, hvi⟩ | h
+          · exact Or.inl ⟨h0, hvi ▸ i.isLt⟩
+          · exact Or.inr (Or.inl ⟨h1, hvi ▸ i.isLt⟩)
+          · exact Or.inr (Or.inr h)).trans (by have := Nat.size_le_self v; omega)).trans
+        (Nat.mul_le_mul_right _ htok_len)
+      have h2 := Nat.mul_le_mul (show 2 * v + 1 ≤ 9 * (L + 1) by omega)
+        (show 2 * (v + 11) + 1 ≤ 31 * (L + 1) by omega)
+      nlinarith only [h1, h2]
+    have hraw : (encMinNnfEntry e).length ≤
+        4 * e.tt.length + 2 * e.leafSz + (encNnfToks e.toks).length + 4 := by
+      enc_len [encMinNnfEntry_apply, encMinNnfEntryFields]
+    have hL1 : L + 1 ≤ (L + 1) ^ 2 := Nat.le_self_pow (by decide) _
+    nlinarith only [hraw, htt_len, hlsz, hGv, hv_le, hn_le_L, htok_enc, hL1]
+  have hlist := (length_encList_le encMinNnfEntry _ (b := 310 * (L + 1) ^ 2) hentry).trans
+    (Nat.mul_le_mul_right _ htab_len)
+  have hsq : 1 ≤ (L + 1) ^ 2 := Nat.one_le_pow _ _ (Nat.succ_pos _)
+  have hmul := Nat.mul_le_mul (show x.1 + 64 ≤ 64 * (L + 1) by omega)
+    (show 2 * (310 * (L + 1) ^ 2) + 1 ≤ 621 * (L + 1) ^ 2 by omega)
+  have hring : (64 * (L + 1)) * (621 * (L + 1) ^ 2) = 39744 * (L + 1) ^ 3 := by ring
+  nlinarith only [hlist, hmul, hring]
+
+private theorem bKey_le (x : Σ n, Formula signature n) :
+    (2 * (leafCountToks (simplifyNnfToks (formulaTokensToNnf x.2.tokens)) + 64) + 1) *
+      (2 * (x.1.size + 11) + 1) + 2 ≤ 4000 * ((encDeMorganFormula x).length + 1) ^ 2 := by
+  have hn_le_L := (le_length_encDeMorganFormula x).1
+  have hl0_le_L := leafCountToks_init_le_length_encDeMorganFormula x
+  have hns := Nat.size_le_self x.1
+  set L := (encDeMorganFormula x).length
+  have h1 := Nat.mul_le_mul
+    (show 2 * (leafCountToks (simplifyNnfToks (formulaTokensToNnf x.2.tokens)) + 64) + 1 ≤
+      130 * (L + 1) by omega)
+    (show 2 * (x.1.size + 11) + 1 ≤ 24 * (L + 1) by omega)
+  have hsq : 1 ≤ (L + 1) ^ 2 := Nat.one_le_pow _ _ (Nat.succ_pos _)
+  nlinarith only [h1, hsq]
+
+private theorem talPoly_mul_pow_le {L E e X d : ℕ} (he : 3 * E + 1 ≤ e) (hd : d ≤ E)
+    (hX : X ≤ 30000000 * (L + 1) ^ 3) :
+    (L + 1) * X ^ d ≤ 30000000 ^ E * (L + 1) ^ e := by
   have h1 := Nat.pow_le_pow_left hX d
   rw [Nat.mul_pow, ← pow_mul] at h1
-  have h2 : X ^ d ≤ (100 * C0) ^ E * (L + 1) ^ (D0 * E) :=
-    h1.trans (Nat.mul_le_mul (Nat.pow_le_pow_right (by omega) hd)
-      (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.mul_le_mul_left D0 hd)))
-  calc (L + 1) * X ^ d ≤ (L + 1) * ((100 * C0) ^ E * (L + 1) ^ (D0 * E)) :=
+  have h2 : X ^ d ≤ 30000000 ^ E * (L + 1) ^ (3 * E) :=
+    h1.trans (Nat.mul_le_mul (Nat.pow_le_pow_right (by decide) hd)
+      (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.mul_le_mul_left 3 hd)))
+  calc (L + 1) * X ^ d ≤ (L + 1) * (30000000 ^ E * (L + 1) ^ (3 * E)) :=
         Nat.mul_le_mul_left _ h2
-    _ = (100 * C0) ^ E * (L + 1) ^ (D0 * E + 1) := by rw [pow_succ]; ring
-    _ ≤ (100 * C0) ^ E * (L + 1) ^ e :=
+    _ = 30000000 ^ E * (L + 1) ^ (3 * E + 1) := by rw [pow_succ]; ring
+    _ ≤ 30000000 ^ E * (L + 1) ^ e :=
         Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) he)
 
-private theorem talPoly_mul_pow_le_P {q n L C0 D0 E e K X d : ℕ} (he : D0 * E + 1 ≤ e)
-    (hd : d ≤ E) (hC0 : 1 ≤ C0) (hK : (100 * C0) ^ E ≤ K) (hX : X ≤ 100 * C0 * (L + 1) ^ D0) :
+private theorem talPoly_mul_pow_le_P {q n L E e K X d : ℕ} (he : 3 * E + 1 ≤ e)
+    (hd : d ≤ E) (hK : 30000000 ^ E ≤ K) (hX : X ≤ 30000000 * (L + 1) ^ 3) :
     (L + 1) * X ^ d ≤ K * (2 ^ (n - Nat.nthRoot q n) * (L + 1) ^ e) :=
-  (talPoly_mul_pow_le he hd hC0 hX).trans <|
+  (talPoly_mul_pow_le he hd hX).trans <|
     (Nat.mul_le_mul_right _ hK).trans
       (Nat.mul_le_mul_left K (Nat.le_mul_of_pos_left _ Nat.one_le_two_pow))
 
@@ -2415,18 +2460,18 @@ private theorem two_pow_sub_talM_le {q C_nat n : ℕ} (hp : TalParamsOK q C_nat 
     exact (Nat.mul_one _).symm.trans_le ((Nat.mul_le_mul_left _ hp.hm1).trans_eq (sq _).symm)
   exact Nat.pow_le_pow_right (by decide) (by omega)
 
-private theorem talExpPoly_mul_pow_le {q C_nat n L C0 D0 E e K A d : ℕ}
-    (hp : TalParamsOK q C_nat n) (hC0 : 1 ≤ C0) (hd : d ≤ E) (he : D0 * E + 1 ≤ e)
-    (hK : (100 * C0) ^ E ≤ K) (hA : A ≤ 100 * C0 * (L + 1) ^ D0) :
+private theorem talExpPoly_mul_pow_le {q C_nat n L E e K A d : ℕ}
+    (hp : TalParamsOK q C_nat n) (hd : d ≤ E) (he : 3 * E + 1 ≤ e)
+    (hK : 30000000 ^ E ≤ K) (hA : A ≤ 30000000 * (L + 1) ^ 3) :
     (L + 1) * ((2 ^ (n - talM q n) + 1) * A ^ d) ≤
       2 * (K * (2 ^ (n - Nat.nthRoot q n) * (L + 1) ^ e)) := by
   have h2m := two_pow_sub_talM_le hp
   have h2pos : 1 ≤ 2 ^ (n - Nat.nthRoot q n) := Nat.one_le_two_pow
   calc (L + 1) * ((2 ^ (n - talM q n) + 1) * A ^ d)
       = (2 ^ (n - talM q n) + 1) * ((L + 1) * A ^ d) := by ring
-    _ ≤ (2 * 2 ^ (n - Nat.nthRoot q n)) * ((100 * C0) ^ E * (L + 1) ^ e) :=
-        Nat.mul_le_mul (by omega) (talPoly_mul_pow_le he hd hC0 hA)
-    _ = 2 * ((100 * C0) ^ E * (2 ^ (n - Nat.nthRoot q n) * (L + 1) ^ e)) := by ring
+    _ ≤ (2 * 2 ^ (n - Nat.nthRoot q n)) * (30000000 ^ E * (L + 1) ^ e) :=
+        Nat.mul_le_mul (by omega) (talPoly_mul_pow_le he hd hA)
+    _ = 2 * (30000000 ^ E * (2 ^ (n - Nat.nthRoot q n) * (L + 1) ^ e)) := by ring
     _ ≤ 2 * (K * (2 ^ (n - Nat.nthRoot q n) * (L + 1) ^ e)) := by gcongr
 
 private theorem talIter_node_bounds {q C_nat : ℕ} (hq : 1 ≤ q)
@@ -2436,14 +2481,11 @@ private theorem talIter_node_bounds {q C_nat : ℕ} (hq : 1 ≤ q)
           rpWeight (1 / (2 ^ talA x.1 : ℝ)) ρ * (Boolean.formulaSize (G.eval ∘ ρ.fill) : ℝ) ≤
         ((C_nat : ℝ) / 2 - 1 / 2) * (1 / (2 ^ talA x.1 : ℝ)) ^ ((2 : ℝ) - 1 / (2 * q : ℝ)) *
           (G.leafSize : ℝ) + 3)
-    (hp : TalParamsOK q C_nat x.1)
-    {C0 D0 : ℕ} (hC0 : 300000 ≤ C0) (hD0 : 2 ≤ D0)
-    (htab : (encList encMinNnfEntry (buildMinNnfTable (2 * talK x.1) (x.1 + 64))).length ≤
-      C0 * ((encDeMorganFormula x).length + 1) ^ D0) (k : ℕ) :
+    (hp : TalParamsOK q C_nat x.1) (k : ℕ) :
     (encRoundHdr (roundHdr ((shrinkRound q C_nat)^[k] (talInitState x)))).length ≤
-      5 * (C0 * ((encDeMorganFormula x).length + 1) ^ D0) ∧
+      5 * (300000 * ((encDeMorganFormula x).length + 1) ^ 3) ∧
     listMax (fun r => (encFormulaNode r).length) ((shrinkRound q C_nat)^[k] (talInitState x)).good ≤
-      C0 * ((encDeMorganFormula x).length + 1) ^ D0 ∧
+      300000 * ((encDeMorganFormula x).length + 1) ^ 3 ∧
     ((shrinkRound q C_nat)^[k] (talInitState x)).good.length ≤ 2 ^ (x.1 - talM q x.1) ∧
     ((shrinkRound q C_nat)^[k] (talInitState x)).good.length.size ≤
       (encDeMorganFormula x).length + 1 ∧
@@ -2452,23 +2494,24 @@ private theorem talIter_node_bounds {q C_nat : ℕ} (hq : 1 ≤ q)
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, _⟩ := shrinkRound_iterate_inv hq x hC hp k
   have hn_le_L : x.1 ≤ (encDeMorganFormula x).length := (le_length_encDeMorganFormula x).1
   have hl0_le_L := leafCountToks_init_le_length_encDeMorganFormula x
+  have htab := length_encList_buildMinNnfTable_le x
   set L := (encDeMorganFormula x).length
   set stk := (shrinkRound q C_nat)^[k] (talInitState x)
-  have hL1_D0 : L + 1 ≤ (L + 1) ^ D0 := Nat.le_self_pow (by omega) _
-  set B := C0 * (L + 1) ^ D0
-  have hstk_hdr : (encRoundHdr (roundHdr stk)).length ≤ 5 * B := by
+  have hL1_3 : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by decide) _
+  have hstk_hdr : (encRoundHdr (roundHdr stk)).length ≤ 5 * (300000 * (L + 1) ^ 3) := by
     have hbase : 6 * x.1 +
-        2 * (leafCountToks (simplifyNnfToks (formulaTokensToNnf x.2.tokens)) + 64) + 10 ≤ B :=
-      ((show _ ≤ 200 * (L + 1) by omega).trans (Nat.mul_le_mul_left 200 hL1_D0)).trans
-        (Nat.mul_le_mul_right _ (by omega))
+        2 * (leafCountToks (simplifyNnfToks (formulaTokensToNnf x.2.tokens)) + 64) + 10 ≤
+        300000 * (L + 1) ^ 3 := by omega
     enc_len [encRoundHdr_apply, encRoundHdrFields, encRoundEnv_apply, encRoundEnvFields,
       roundHdr, h1]
-  have hstk_max : listMax (fun r => (encFormulaNode r).length) stk.good ≤ B :=
+  have hstk_max : listMax (fun r => (encFormulaNode r).length) stk.good ≤
+      300000 * (L + 1) ^ 3 :=
     listMax_le fun nd hnd => (length_encFormulaNode_of_good (h6 nd hnd)).trans <|
       calc 64 * (x.1 + stk.lCur + 2) ^ 2
           ≤ 64 * (66 * (L + 1)) ^ 2 := by gcongr; omega
         _ = 278784 * (L + 1) ^ 2 := by ring
-        _ ≤ B := Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right (Nat.succ_pos _) hD0)
+        _ ≤ 300000 * (L + 1) ^ 3 :=
+            Nat.mul_le_mul (by decide) (Nat.pow_le_pow_right (Nat.succ_pos _) (by decide))
   have hstk_len2m : stk.good.length ≤ 2 ^ (x.1 - talM q x.1) :=
     h7.trans (Nat.pow_le_pow_right (by decide) (by have := hp.stop_bounds.2.2.2.1; omega))
   have hstk_sz : stk.good.length.size ≤ L + 1 :=
@@ -2494,10 +2537,8 @@ private theorem talSrCost_iterate_bounds {q C_nat : ℕ} (hq : 1 ≤ q)
         ((C_nat : ℝ) / 2 - 1 / 2) * (1 / (2 ^ talA x.1 : ℝ)) ^ ((2 : ℝ) - 1 / (2 * q : ℝ)) *
           (G.leafSize : ℝ) + 3)
     (hp : TalParamsOK q C_nat x.1)
-    {C0 D0 E e K dSR : ℕ} (hC0 : 300000 ≤ C0) (hD0 : 2 ≤ D0) (hE : 1 ≤ E) (hdSR : dSR ≤ E)
-    (he : D0 * E + 1 ≤ e) (hK : (100 * C0) ^ E ≤ K)
-    (htab : (encList encMinNnfEntry (buildMinNnfTable (2 * talK x.1) (x.1 + 64))).length ≤
-      C0 * ((encDeMorganFormula x).length + 1) ^ D0) (k : ℕ) :
+    {E e K dSR : ℕ} (hE : 1 ≤ E) (hdSR : dSR ≤ E)
+    (he : 3 * E + 1 ≤ e) (hK : 30000000 ^ E ≤ K) (k : ℕ) :
     ((encDeMorganFormula x).length + 1) *
       (encRoundState ((shrinkRound q C_nat)^[k] (talInitState x))).length ≤
       16 * (K * (2 ^ (x.1 - Nat.nthRoot q x.1) * ((encDeMorganFormula x).length + 1) ^ e)) ∧
@@ -2505,34 +2546,28 @@ private theorem talSrCost_iterate_bounds {q C_nat : ℕ} (hq : 1 ≤ q)
       talSrCost q C_nat dSR ((shrinkRound q C_nat)^[k] (talInitState x)) ≤
       24 * (K * (2 ^ (x.1 - Nat.nthRoot q x.1) * ((encDeMorganFormula x).length + 1) ^ e)) := by
   obtain ⟨hstk_hdr, hstk_max, hstk_len2m, hstk_sz, hstk_bad⟩ :=
-    talIter_node_bounds hq x hC hp hC0 hD0 htab k
+    talIter_node_bounds hq x hC hp k
   have h8 : roundWork q C_nat ((shrinkRound q C_nat)^[k] (talInitState x)) ≤
       2 * 2 ^ (x.1 - talM q x.1) := (shrinkRound_iterate_inv hq x hC hp k).2.2.2.2.2.2.2
   set L := (encDeMorganFormula x).length
   set P := K * (2 ^ (x.1 - Nat.nthRoot q x.1) * (L + 1) ^ e)
   set stk := (shrinkRound q C_nat)^[k] (talInitState x)
-  set B := C0 * (L + 1) ^ D0
-  have h100B : 100 * C0 * (L + 1) ^ D0 = 100 * B := by dsimp only [B]; ring
-  have hL1_D0 : L + 1 ≤ (L + 1) ^ D0 := Nat.le_self_pow (by omega) _
-  have h1_D0 : 1 ≤ (L + 1) ^ D0 := Nat.one_le_pow _ _ (Nat.succ_pos _)
-  have hpowP_L : ∀ {X : ℕ}, X ≤ 100 * B → (L + 1) * X ≤ P := fun hX => by
-    simpa only [pow_one] using talPoly_mul_pow_le_P he hE (by omega) hK (h100B.symm ▸ hX)
-  have hL_B : 5 * (L + 1) ≤ B :=
-    (Nat.mul_le_mul_left 5 hL1_D0).trans (Nat.mul_le_mul_right _ (by omega))
+  have hL1_3 : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by decide) _
+  have hpowP_L : ∀ {X : ℕ}, X ≤ 30000000 * (L + 1) ^ 3 → (L + 1) * X ≤ P := fun hX => by
+    simpa only [pow_one] using talPoly_mul_pow_le_P he hE hK hX
   have hbig_arg : (encRoundHdr (roundHdr stk)).length +
       listMax (fun r => (encFormulaNode r).length) stk.good +
-      stk.good.length.size + (encNat stk.bad).length + 1 ≤ 100 * C0 * (L + 1) ^ D0 := by
-    rw [h100B]; omega
+      stk.good.length.size + (encNat stk.bad).length + 1 ≤ 30000000 * (L + 1) ^ 3 := by omega
   have hstk_enc_L : (L + 1) * (encRoundState stk).length ≤ 16 * P := by
     have hgood_enc : (L + 1) * (encList encFormulaNode stk.good).length ≤ 2 * P := by
-      have h1' := (length_encList_le encFormulaNode stk.good (b := B)
+      have h1' := (length_encList_le encFormulaNode stk.good (b := 300000 * (L + 1) ^ 3)
         fun nd hnd =>
           (le_listMax (f := fun r => (encFormulaNode r).length) hnd).trans hstk_max).trans
         (Nat.mul_le_mul_right _ hstk_len2m)
-      have h2B : 2 * B + 1 ≤ 100 * C0 * (L + 1) ^ D0 := by
-        have : 1 ≤ B := Nat.mul_pos (by omega) h1_D0
-        rw [h100B]; omega
-      have h3' := talExpPoly_mul_pow_le hp (by omega) hE he hK h2B
+      have h3' := talExpPoly_mul_pow_le hp hE he hK
+        (show 2 * (300000 * (L + 1) ^ 3) + 1 ≤ 30000000 * (L + 1) ^ 3 by
+          have : 1 ≤ (L + 1) ^ 3 := Nat.one_le_pow _ _ (Nat.succ_pos _)
+          omega)
       rw [pow_one] at h3'
       exact (Nat.mul_le_mul_left (L + 1)
         (h1'.trans (Nat.mul_le_mul_right _ (Nat.le_succ _)))).trans h3'
@@ -2550,14 +2585,15 @@ private theorem talSrCost_iterate_bounds {q C_nat : ℕ} (hq : 1 ≤ q)
       ((encRoundHdr (roundHdr stk)).length +
         listMax (fun r => (encFormulaNode r).length) stk.good +
         stk.good.length.size + (encNat stk.bad).length + 1) ^ dSR) ≤ 2 * P :=
-    talExpPoly_mul_pow_le hp (by omega) hdSR he hK hbig_arg
+    talExpPoly_mul_pow_le hp hdSR he hK hbig_arg
   have hmul : (L + 1) * ((roundWork q C_nat stk + 1) *
       ((encRoundHdr (roundHdr stk)).length +
         listMax (fun r => (encFormulaNode r).length) stk.good +
         stk.good.length.size + (encNat stk.bad).length + 1) ^ dSR) ≤ 6 * P :=
     (Nat.mul_le_mul_left (L + 1) (Nat.mul_le_mul_right _ (by omega :
       roundWork q C_nat stk + 1 ≤ 3 * (2 ^ (x.1 - talM q x.1) + 1)))).trans (by linarith)
-  rw [Nat.mul_add]; omega
+  rw [Nat.mul_add]
+  omega
 
 /-- Final-stage work domination bound for `talFinalUniq` at round `T_max = Nat.log 2 (x.1 + 4)`. -/
 private theorem talFinalStage_work_bound {q C_nat : ℕ} (hq : 17 ≤ q)
@@ -2569,10 +2605,8 @@ private theorem talFinalStage_work_bound {q C_nat : ℕ} (hq : 17 ≤ q)
           (G.leafSize : ℝ) + 3)
     (hguard : x.2.leafSize ^ q ≤ x.1 ^ (3 * q - 16))
     (hp : TalParamsOK q C_nat x.1)
-    {C0 D0 E e K dFin : ℕ} (hC0 : 300000 ≤ C0) (hD0 : 2 ≤ D0) (hdFin : dFin ≤ E)
-    (he : D0 * E + 1 ≤ e) (hK : (100 * C0) ^ E ≤ K)
-    (htab : (encList encMinNnfEntry (buildMinNnfTable (2 * talK x.1) (x.1 + 64))).length ≤
-      C0 * ((encDeMorganFormula x).length + 1) ^ D0) :
+    {E e K dFin : ℕ} (hdFin : dFin ≤ E)
+    (he : 3 * E + 1 ≤ e) (hK : 30000000 ^ E ≤ K) :
     let L := (encDeMorganFormula x).length
     let P := K * (2 ^ (x.1 - Nat.nthRoot q x.1) * (L + 1) ^ e)
     let stT := (shrinkRound q C_nat)^[Nat.log 2 (x.1 + 4)] (talInitState x)
@@ -2587,9 +2621,8 @@ private theorem talFinalStage_work_bound {q C_nat : ℕ} (hq : 17 ≤ q)
   obtain ⟨hA_raw, _, hU_le⟩ := shrinkRound_trajectory hq x hC hguard hp
   obtain ⟨_, hstopT, hnT_le, _, _, _, hlenT, _⟩ := hA_raw (Nat.log 2 (x.1 + 4))
   obtain ⟨_, hmaxT, _, hszT, hbadT⟩ :=
-    talIter_node_bounds (by omega) x hC hp hC0 hD0 htab (Nat.log 2 (x.1 + 4))
+    talIter_node_bounds (by omega) x hC hp (Nat.log 2 (x.1 + 4))
   have hn_le_L : x.1 ≤ (encDeMorganFormula x).length := (le_length_encDeMorganFormula x).1
-  have hl0_le_L := leafCountToks_init_le_length_encDeMorganFormula x
   dsimp only at hstopT hnT_le hlenT hU_le
   set L := (encDeMorganFormula x).length
   set P := K * (2 ^ (x.1 - Nat.nthRoot q x.1) * (L + 1) ^ e)
@@ -2597,34 +2630,22 @@ private theorem talFinalStage_work_bound {q C_nat : ℕ} (hq : 17 ≤ q)
   set m := talM q x.1
   set l0 := leafCountToks (simplifyNnfToks (formulaTokensToNnf x.2.tokens))
   set bKey := (2 * (l0 + 64) + 1) * (2 * (x.1.size + 11) + 1) + 2
-  set B := C0 * (L + 1) ^ D0
-  have h100B : 100 * C0 * (L + 1) ^ D0 = 100 * B := by dsimp only [B]; ring
-  have hL1_D0 : L + 1 ≤ (L + 1) ^ D0 := Nat.le_self_pow (by omega) _
+  have hL1_3 : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by decide) _
   have hm_le_nT : m ≤ stT.nCur := hp.stop_bounds.2.2.2.1.trans hstopT
   have hL_2m : stT.good.length * 2 ^ (stT.nCur - m) ≤ 2 ^ (x.1 - m) :=
     (Nat.mul_le_mul_right _ hlenT).trans_eq (by rw [← pow_add]; congr 1; omega)
-  have hbKey_le : bKey ≤ 4000 * (L + 1) ^ D0 := by
-    have := Nat.size_le_self x.1
-    have h1 : (2 * (l0 + 64) + 1) * (2 * (x.1.size + 11) + 1) ≤ 3120 * (L + 1) ^ D0 :=
-      (Nat.mul_le_mul (show 2 * (l0 + 64) + 1 ≤ 130 * (L + 1) by omega)
-        (show 2 * (x.1.size + 11) + 1 ≤ 24 * (L + 1) by omega)).trans <|
-        (by ring : 130 * (L + 1) * (24 * (L + 1)) = 3120 * (L + 1) ^ 2).trans_le
-          (Nat.mul_le_mul_left 3120 (Nat.pow_le_pow_right (Nat.succ_pos _) hD0))
-    have : 1 ≤ (L + 1) ^ D0 := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    dsimp only [bKey]; omega
+  have hbKey_le : bKey ≤ 4000 * (L + 1) ^ 3 :=
+    (bKey_le x).trans (Nat.mul_le_mul_left 4000 (Nat.pow_le_pow_right (Nat.succ_pos _) (by decide)))
   have harg_fin : m + bKey + stT.nCur + stT.good.length.size +
       listMax (fun r => (encFormulaNode r).length) stT.good +
-      (encNat stT.bad).length + 1 ≤ 100 * C0 * (L + 1) ^ D0 := by
+      (encNat stT.bad).length + 1 ≤ 30000000 * (L + 1) ^ 3 := by
     have hm_le_L : m ≤ L := by have := hp.hm_le_half; omega
-    have hrest : m + stT.nCur + stT.good.length.size + (encNat stT.bad).length + 1 ≤
-        5 * (L + 1) ^ D0 := (show _ ≤ 5 * (L + 1) by omega).trans (Nat.mul_le_mul_left 5 hL1_D0)
-    have hsum1 : 4005 * (L + 1) ^ D0 ≤ B := Nat.mul_le_mul_right _ (by omega)
-    rw [h100B]; omega
+    omega
   have hpart : (2 ^ (x.1 - m) + 1) * (m + bKey + stT.nCur + stT.good.length.size +
       listMax (fun r => (encFormulaNode r).length) stT.good +
       (encNat stT.bad).length + 1) ^ dFin ≤ 2 * P :=
     (Nat.le_mul_of_pos_left _ (Nat.succ_pos L)).trans
-      (talExpPoly_mul_pow_le hp (by omega) hdFin he hK harg_fin)
+      (talExpPoly_mul_pow_le hp hdFin he hK harg_fin)
   exact (Nat.mul_le_mul_right _ (by omega : _ ≤ 2 * (2 ^ (x.1 - m) + 1))).trans <|
     (Nat.mul_assoc ..).trans_le ((Nat.mul_le_mul_left 2 hpart).trans (by omega))
 
@@ -2637,26 +2658,10 @@ theorem talSharpSAT_branch_bounds {q C_nat N₀ : ℕ} (hq : 17 ≤ q)
         ((C_nat : ℝ) / 2 - 1 / 2) * (1 / (2 ^ talA x.1 : ℝ)) ^ ((2 : ℝ) - 1 / (2 * q : ℝ)) *
           (G.leafSize : ℝ) + 3)
     (hN₀ : N₀ ≤ x.1 → TalParamsOK q C_nat x.1)
-    {cTab dTab cSmIn dSmOut cFP dFP_out dG dSm dSmIn dBF dTmax dSt0 dSR dFP dFin : ℕ}
-    (hcTab :
-      (encList encMinNnfEntry (buildMinNnfTable (2 * talK x.1) (x.1 + 64))).length ≤
-        cTab * ((encDeMorganFormula x).length + 1) ^ dTab)
-    (hcSmIn :
-      (encProd encNat (encList encWeightedNode)
-        (x.1, [⟨List.range x.1,
-          simplifyNnfToks (formulaTokensToNnf x.2.tokens), 1⟩])).length ≤
-        cSmIn * ((encDeMorganFormula x).length + 1) ^ dSmOut)
-    (hcFP :
-      (encProd encUnary encUnary
-        (talM q x.1,
-         (2 * (leafCountToks (simplifyNnfToks (formulaTokensToNnf x.2.tokens)) + 64) + 1) *
-           (2 * (x.1.size + 11) + 1) + 2)).length ≤
-        cFP * ((encDeMorganFormula x).length + 1) ^ dFP_out) :
+    {dG dSm dSmIn dBF dTmax dSt0 dSR dFP dFin : ℕ} :
     let E := dG + dSm + dSmIn + dBF + dTmax + dSt0 + dSR + dFP + dFin + 4
-    let D0 := max (max dTab dSmOut) (max dFP_out 3)
-    let e := D0 * E + 3
-    let C0 := cTab + cSmIn + cFP + 300000
-    let K := (100 * C0) ^ E * 2 ^ N₀ + 100
+    let e := 3 * E + 3
+    let K := 30000000 ^ E * 2 ^ N₀ + 100
     let L := (encDeMorganFormula x).length
     let P := K * (2 ^ (x.1 - Nat.nthRoot q x.1) * (L + 1) ^ e)
     let Riter := listMax
@@ -2693,42 +2698,44 @@ theorem talSharpSAT_branch_bounds {q C_nat N₀ : ℕ} (hq : 17 ≤ q)
         (m + bKey + stT.nCur + stT.good.length.size +
           listMax (fun r => (encFormulaNode r).length) stT.good +
           (encNat stT.bad).length + 1) ^ dFin ≤ 10 * P) := by
-  intro E D0 e C0 K L P Riter Biter
+  intro E e K L P Riter Biter
   have hn_le_L : x.1 ≤ L := (le_length_encDeMorganFormula x).1
   have hE4 : 4 ≤ E := by dsimp only [E]; omega
-  have hD0_2 : 2 ≤ D0 := by dsimp only [D0]; omega
-  have hC0 : 300000 ≤ C0 := by dsimp only [C0]; omega
-  have hK_ge : (100 * C0) ^ E ≤ K :=
+  have hK_ge : 30000000 ^ E ≤ K :=
     (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos N₀)).trans (Nat.le_add_right _ _)
-  have hL1_D0 : L + 1 ≤ (L + 1) ^ D0 := Nat.le_self_pow (by omega) _
-  have he_ge : D0 * E + 1 ≤ e := by dsimp only [e]; omega
-  set B := C0 * (L + 1) ^ D0
-  have h100B : 100 * C0 * (L + 1) ^ D0 = 100 * B := by dsimp only [B]; ring
-  have hB_of : ∀ {v c d}, v ≤ c * (L + 1) ^ d → c ≤ C0 → d ≤ D0 → v ≤ B := fun hv hc hd =>
-    hv.trans (Nat.mul_le_mul hc (Nat.pow_le_pow_right (Nat.succ_pos _) hd))
-  have hpowP_L : ∀ {X d : ℕ}, d ≤ E → X ≤ 100 * B → (L + 1) * X ^ d ≤ P :=
-    fun hd hX => talPoly_mul_pow_le_P he_ge hd (by omega) hK_ge (h100B.symm ▸ hX)
-  have hpowP0 : ∀ {X d : ℕ}, d ≤ E → X ≤ 100 * B → X ^ d ≤ P :=
+  have hL1_3 : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by decide) _
+  have hL2_3 : (L + 1) ^ 2 ≤ (L + 1) ^ 3 := Nat.pow_le_pow_right (Nat.succ_pos _) (by decide)
+  have he_ge : 3 * E + 1 ≤ e := by dsimp only [e]; omega
+  have hpowP_L : ∀ {X d : ℕ}, d ≤ E → X ≤ 30000000 * (L + 1) ^ 3 → (L + 1) * X ^ d ≤ P :=
+    fun hd hX => talPoly_mul_pow_le_P he_ge hd hK_ge hX
+  have hpowP0 : ∀ {X d : ℕ}, d ≤ E → X ≤ 30000000 * (L + 1) ^ 3 → X ^ d ≤ P :=
     fun hd hX => (Nat.le_mul_of_pos_left _ (Nat.succ_pos L)).trans (hpowP_L hd hX)
   have hL_pow : ∀ d ≤ E, (L + 1) ^ d ≤ P := fun d hd =>
-    hpowP0 hd (h100B ▸ hL1_D0.trans (Nat.le_mul_of_pos_left _ (by omega : 0 < 100 * C0)))
+    hpowP0 hd (by omega)
   refine ⟨hL_pow dG (by dsimp only [E]; omega),
     (Nat.le_succ L).trans (by simpa only [pow_one] using hL_pow 1 (by omega)),
     hL_pow dSm (by dsimp only [E]; omega), ?_, ?_⟩
   · intro hlt
     set smNode : WeightedNode :=
       ⟨List.range x.1, simplifyNnfToks (formulaTokensToNnf x.2.tokens), 1⟩
-    have hsm_le : (encProd encNat (encList encWeightedNode) (x.1, [smNode])).length ≤ B :=
-      hB_of hcSmIn (by dsimp only [C0]; omega) (le_trans (le_max_right _ _) (le_max_left _ _))
-    have hlm_le : listMax (fun q => (encWeightedNode q).length) [smNode] ≤ B :=
+    have hsm_le : (encProd encNat (encList encWeightedNode) (x.1, [smNode])).length ≤
+        300000 * (L + 1) ^ 3 := by
+      have hl0_le_L := leafCountToks_init_le_length_encDeMorganFormula x
+      have hns := Nat.size_le_self x.1
+      have hfn : (encFormulaNode ⟨smNode.vars, smNode.toks⟩).length ≤ 256 * (L + 1) ^ 2 :=
+        (length_encFormulaNode_of_good (goodNodeInv_init x)).trans <|
+          (Nat.mul_le_mul_left 64 (Nat.pow_le_pow_left (show x.1 + _ + 2 ≤ 2 * (L + 1) by omega)
+            2)).trans_eq (by ring)
+      enc_len [smNode, encWeightedNode_apply, encWeightedNodeFields,
+        encFormulaNode_apply, encFormulaNodeFields, encNat_apply, Nat.size_eq_bits_len,
+        Nat.size_one] at hfn ⊢
+    have hlm_le : listMax (fun q => (encWeightedNode q).length) [smNode] ≤
+        300000 * (L + 1) ^ 3 :=
       (listMax_le fun q hq => List.mem_singleton.1 hq ▸ by enc_len).trans hsm_le
     set argBF := x.1 + (1 : ℕ).size + listMax (fun q => (encWeightedNode q).length) [smNode] + 1
-    have harg : argBF ≤ 100 * C0 * (L + 1) ^ D0 := by
-      have h1 : x.1 + 2 ≤ B :=
-        ((show x.1 + 2 ≤ 2 * (L + 1) by omega).trans (Nat.mul_le_mul_left 2 hL1_D0)).trans
-          (Nat.mul_le_mul_right _ (by omega))
+    have harg : argBF ≤ 30000000 * (L + 1) ^ 3 := by
       dsimp only [argBF]
-      rw [Nat.size_one, h100B]
+      rw [Nat.size_one]
       omega
     have h2x_tight : 1 * 2 ^ x.1 + 1 ≤ 2 ^ N₀ := by
       have h1 : 2 ^ (x.1 + 1) ≤ 2 ^ N₀ := Nat.pow_le_pow_right (by decide) hlt
@@ -2736,22 +2743,19 @@ theorem talSharpSAT_branch_bounds {q C_nat N₀ : ℕ} (hq : 17 ≤ q)
       have := Nat.one_le_two_pow (n := x.1)
       omega
     refine ⟨hL_pow dSmIn (by dsimp only [E]; omega),
-      by simpa only [pow_one] using hpowP0 (show 1 ≤ E by omega) (by omega : _ ≤ 100 * B), ?_⟩
+      by simpa only [pow_one] using hpowP0 (show 1 ≤ E by omega) (by omega), ?_⟩
     calc (x.1 + 1) * (1 * 2 ^ x.1 + 1) * argBF ^ dBF
         = (1 * 2 ^ x.1 + 1) * ((x.1 + 1) * argBF ^ dBF) := by ring
       _ ≤ 2 ^ N₀ * ((L + 1) * argBF ^ dBF) :=
           Nat.mul_le_mul h2x_tight (Nat.mul_le_mul_right _ (by omega))
-      _ ≤ 2 ^ N₀ * ((100 * C0) ^ E * (L + 1) ^ e) :=
-          Nat.mul_le_mul_left _
-            (talPoly_mul_pow_le he_ge (by dsimp only [E]; omega) (by omega) harg)
-      _ = ((100 * C0) ^ E * 2 ^ N₀) * (L + 1) ^ e := by ring
+      _ ≤ 2 ^ N₀ * (30000000 ^ E * (L + 1) ^ e) :=
+          Nat.mul_le_mul_left _ (talPoly_mul_pow_le he_ge (by dsimp only [E]; omega) harg)
+      _ = (30000000 ^ E * 2 ^ N₀) * (L + 1) ^ e := by ring
       _ ≤ P := Nat.mul_le_mul (Nat.le_add_right _ _) (Nat.le_mul_of_pos_left _ Nat.one_le_two_pow)
   · intro hguard hn_ge stT m l0 bKey
     have hp := hN₀ hn_ge
-    have htab_le := hB_of hcTab (by dsimp only [C0]; omega)
-      (le_trans (le_max_left _ _) (le_max_left _ _))
-    have hstep_k := fun k => talSrCost_iterate_bounds (dSR := dSR) (by omega) x hC hp hC0 hD0_2
-      (by omega) (by dsimp only [E]; omega) he_ge hK_ge htab_le k
+    have hstep_k := fun k => talSrCost_iterate_bounds (dSR := dSR) (by omega) x hC hp
+      (by omega) (by dsimp only [E]; omega) he_ge hK_ge k
     have hlog_le_L : Nat.log 2 (x.1 + 4) + 1 ≤ L + 1 := by
       have hlt_pow : x.1 + 4 < 2 ^ (x.1 + 1) := by
         have := hp.hn16
@@ -2770,9 +2774,7 @@ theorem talSharpSAT_branch_bounds {q C_nat N₀ : ℕ} (hq : 17 ≤ q)
         rw [encNat_apply, Nat.size_eq_bits_len]
         exact (Nat.size_le_self _).trans (by omega)
       have hlog2_L : (L + 1) * ((encNat (Nat.log 2 (x.1 + 4))).length + 1) ^ 2 ≤ P :=
-        hpowP_L (show 2 ≤ E by omega)
-          (h100B ▸ ((show _ ≤ L + 1 by omega).trans hL1_D0).trans
-            (Nat.le_mul_of_pos_left _ (by omega : 0 < 100 * C0)))
+        hpowP_L (show 2 ≤ E by omega) (by omega)
       exact (Nat.mul_le_mul_right _ hlog_le_L).trans <| by
         rw [Nat.mul_add, Nat.mul_add]
         omega
@@ -2780,14 +2782,13 @@ theorem talSharpSAT_branch_bounds {q C_nat N₀ : ℕ} (hq : 17 ≤ q)
       have hstT_enc : (encRoundState stT).length ≤ 16 * P :=
         (Nat.le_mul_of_pos_left _ (Nat.succ_pos L)).trans (hstep_k (Nat.log 2 (x.1 + 4))).1
       have hfp_P : (encProd encUnary encUnary (m, bKey)).length ≤ P := by
-        have : (encProd encUnary encUnary (m, bKey)).length ≤ B :=
-          hB_of hcFP (by dsimp only [C0]; omega)
-            (le_trans (le_max_left _ _) (le_max_right _ _))
-        simpa only [pow_one] using hpowP0 (show 1 ≤ E by omega) (by omega : _ ≤ 100 * B)
+        have hm_le_L : m ≤ L := by have := hp.hm_le_half; omega
+        have hbKey : bKey ≤ 4000 * (L + 1) ^ 2 := bKey_le x
+        simpa only [pow_one] using hpowP0 (show 1 ≤ E by omega) (by enc_len)
       enc_len [encFinalIn_apply, encFinalInFields, -encUnary_apply] at hfp_P ⊢
     exact ⟨hL_pow dFP (by dsimp only [E]; omega), hL_pow dTmax (by dsimp only [E]; omega),
       hL_pow dSt0 (by dsimp only [E]; omega), hiter_T, hfin_in,
-      talFinalStage_work_bound (dFin := dFin) hq x hC hguard hp hC0 hD0_2
-        (by dsimp only [E]; omega) he_ge hK_ge htab_le⟩
+      talFinalStage_work_bound (dFin := dFin) hq x hC hguard hp
+        (by dsimp only [E]; omega) he_ge hK_ge⟩
 
 end Cslib.Circuits.Boolean.TalSubcubicSharpSAT

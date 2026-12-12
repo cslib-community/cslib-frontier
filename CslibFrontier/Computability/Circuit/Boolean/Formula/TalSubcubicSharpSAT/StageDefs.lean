@@ -31,8 +31,8 @@ on `ShrinkageTree.chooseFreeSet` and `Canonicalizer`.
 * `talK`, `talA`, `talM`, `talStop`, `talGuardBool`: block-size, restriction-exponent,
   surviving-variable, stop-threshold, and subcubic leaf-size guard parameters.
 * `satCountOnVars`, `WeightedNode`, `FormulaNode`, `HeavyNode`, `FixNode`, `RoundEnv`,
-  `RoundState`, `HeavyStageIn`, `FixParam`, `FixStageIn`, `RoundHdr`: stage records and their
-  binary-tape encodings.
+  `RoundState`, `HeavyStageIn`, `FixParam`, `FixStageIn`, `RoundHdr`, `FinalIn`: stage records and
+  their binary-tape encodings.
 * `branchWeightedStep`, `branchWeightedPass`, `bruteForceWeighted`, `varDegToks`,
   `splitHeavyNode`, `heavyBranchStep`, `heavyBranchPass`, `heavyStage`, `fixBranchStep`,
   `fixBranchPass`, `decompAndChoose`, `fixStage`, `roundHdr`, `roundStopFlag`, `roundBX`,

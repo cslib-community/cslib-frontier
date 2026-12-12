@@ -688,22 +688,21 @@ theorem mem_nnfToTokens_valid {v : ℕ} (G : DMFormula v) {t : NnfTok}
       · exact Or.inr h
 
 /-- Pigeonhole cardinality bound: any list `l` mapping injectively into `List NnfTok` streams of
-length at most `2 * L + 1` over valid `v`-variable NNF tokens has length at most
-`(2 * v + 5) ^ (2 * L + 1)`. -/
-theorem length_le_pow_of_valid_nnfToks_inj {α : Type*} {v L : ℕ} (l : List α)
+length at most `B` over valid `v`-variable NNF tokens has length at most `(2 * v + 5) ^ B`. -/
+theorem length_le_pow_of_valid_nnfToks_inj {α : Type*} {v B : ℕ} (l : List α)
     (f : Fin l.length → List NnfTok)
-    (hlen : ∀ i, (f i).length ≤ 2 * L + 1)
+    (hlen : ∀ i, (f i).length ≤ B)
     (hval : ∀ i, ∀ t ∈ f i,
       (t.tag = 0 ∧ t.varIdx < v) ∨ (t.tag = 1 ∧ t.varIdx < v) ∨
         t = ⟨2, 0⟩ ∨ t = ⟨3, 0⟩ ∨ t = ⟨4, 0⟩ ∨ t = ⟨5, 0⟩)
     (hinj : ∀ i₁ i₂, f i₁ = f i₂ → i₁ = i₂) :
-    l.length ≤ (2 * v + 5) ^ (2 * L + 1) := by
+    l.length ≤ (2 * v + 5) ^ B := by
   classical
-  let enc : Fin l.length → Fin (2 * L + 1) → Option (Fin (2 * v + 4)) := fun i j =>
+  let enc : Fin l.length → Fin B → Option (Fin (2 * v + 4)) := fun i j =>
     (f i)[j.val]?.map (nnfTokCode v)
   have henc_inj : Function.Injective enc := fun i₁ i₂ heq => hinj i₁ i₂ <|
     List.ext_getElem? fun j => by
-      by_cases hj : j < 2 * L + 1
+      by_cases hj : j < B
       · have h := congrFun heq ⟨j, hj⟩
         dsimp only [enc] at h
         cases h1 : (f i₁)[j]? <;> cases h2 : (f i₂)[j]? <;>
@@ -854,6 +853,34 @@ private theorem validMinEntry_buildMinNnfTableUpTo {v cap L : ℕ} (hL : 1 ≤ L
     (fun _ hℓ => Nat.le_of_lt_succ (List.mem_range.1 (List.mem_of_mem_drop hℓ))) fun e he =>
       validMinEntry_mono hL (validMinEntry_minNnfBase e
         (List.eraseDupsBy_sublist.subset (List.mem_of_mem_take he)))
+
+/-- Length and entry specification of `buildMinNnfTable v cap`: the table has at most `cap`
+entries, and every entry represents a constant or constant-free `DMFormula v` of leaf size at most
+`v` with matching truth table, leaf count, and token stream. -/
+theorem buildMinNnfTable_spec (v cap : ℕ) :
+    (buildMinNnfTable v cap).length ≤ cap ∧
+    ∀ e ∈ buildMinNnfTable v cap,
+      ∃ G : DMFormula v, e.toks = nnfToTokens G ∧ e.tt = nnfTruthTable v (nnfToTokens G) ∧
+        e.leafSz = G.leafSize ∧ G.leafSize ≤ v ∧ G.IsConstOrNoConst := by
+  have hfold_len : ∀ (ls : List ℕ) (acc : List MinNnfEntry),
+      acc.length ≤ cap → (ls.foldl (minNnfStep cap) acc).length ≤ cap := by
+    intro ls
+    induction ls with
+    | nil => intro acc hacc; exact hacc
+    | cons _ _ ih => intro acc _; exact ih _ (List.length_take_le _ _)
+  refine ⟨hfold_len _ _ (List.length_take_le _ _), ?_⟩
+  cases v with
+  | zero =>
+    intro e he
+    have hmem := List.eraseDupsBy_sublist.subset (List.mem_of_mem_take he)
+    simp only [minNnfBase, List.range_zero, List.flatMap_nil, List.append_nil,
+      List.mem_cons, List.not_mem_nil, or_false] at hmem
+    rcases hmem with rfl | rfl
+    · exact ⟨.const false, rfl, (nnfTruthTable_const 0 false).symm, rfl, le_rfl,
+        Or.inl ⟨false, rfl⟩⟩
+    · exact ⟨.const true, rfl, (nnfTruthTable_const 0 true).symm, rfl, le_rfl,
+        Or.inl ⟨true, rfl⟩⟩
+  | succ v => exact validMinEntry_buildMinNnfTableUpTo (Nat.succ_pos v)
 
 private theorem buildMinNnfTableUpTo_one {v cap : ℕ} (hv : 1 ≤ v)
     (hcap : (2 * v + 5) ^ (2 * v + 1) ≤ cap) :
