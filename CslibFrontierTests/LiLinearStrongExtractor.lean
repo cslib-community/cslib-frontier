@@ -59,12 +59,21 @@ example (x₁ x₂ : BitString 8) (a : BitString (2 + 8 - 1)) :
     toeplitzLinearExt 8 2 (x₁ + x₂) a = toeplitzLinearExt 8 2 x₁ a + toeplitzLinearExt 8 2 x₂ a :=
   isLinearStrongExtractor_toeplitz_8_2.2 a x₁ x₂
 
-/-- Concrete `WeakDesign` instance witness: `rrvWeakDesignTwo 2 2` builds two blocks of size `2`
-inside `Fin 8` with exponential overlap bound `≤ 2 * 2 = 4`. -/
-theorem rrvWeakDesignTwo_2_2_overlap_le :
-    ∑ j : Fin 1, (2 : ℝ) ^ #((rrvWeakDesignTwo 2 2 (by omega)).block 1 ∩
-      (rrvWeakDesignTwo 2 2 (by omega)).block (Fin.castLE (by omega) j)) ≤ 4 := by
-  have h := (rrvWeakDesignTwo 2 2 (by omega)).sum_two_pow_inter_le 1
+-- Concrete nontrivial `WeakDesign` overlap witnesses for `rrvWeakDesignTwo`, strictly below
+-- the trivial cardinality bound `i * 2 ^ t` for arbitrary `t`-element sets:
+-- 1. At `t = 2, m = 4`, the 4th block's overlap sum across the first 3 blocks is `≤ 8 < 12`.
+example :
+    ∑ j : Fin 3, (2 : ℝ) ^ #((rrvWeakDesignTwo 2 4 (by omega)).block 3 ∩
+      (rrvWeakDesignTwo 2 4 (by omega)).block (Fin.castLE (by omega) j)) ≤ 8 := by
+  have h := (rrvWeakDesignTwo 2 4 (by omega)).sum_two_pow_inter_le 3
+  norm_num at h
+  simpa using h
+
+-- 2. At `t = 4, m = 8`, the 8th block's overlap sum across the first 7 blocks is `≤ 16 < 112`.
+example :
+    ∑ j : Fin 7, (2 : ℝ) ^ #((rrvWeakDesignTwo 4 8 (by omega)).block 7 ∩
+      (rrvWeakDesignTwo 4 8 (by omega)).block (Fin.castLE (by omega) j)) ≤ 16 := by
+  have h := (rrvWeakDesignTwo 4 8 (by omega)).sum_two_pow_inter_le 7
   norm_num at h
   simpa using h
 
@@ -101,29 +110,40 @@ theorem rsHadamardCode_4_2_add (x y : BitString 4) (idx : BitString (2 + 2)) :
       (rsHadamardCode 4 2 (by omega) x idx != rsHadamardCode 4 2 (by omega) y idx) := by
   simpa [Bool.add_eq_xor] using rsHadamardCode_add 4 2 (by omega) x y idx
 
-/-- Concrete binary Johnson list-decoding witness for `rsHadamardCode 1 2`: at agreement
-`1 / 2 + 1 / 2 = 1`, strictly fewer than `2` codewords agree with any received word (i.e. at
-most `1`). -/
-theorem card_filter_rsHadamardCode_1_2_le_one (recv : BitString (2 + 2) → Bool) :
-    (#({x : BitString 1 |
-        (1 / 2 + 1 / 2) * (2 : ℝ) ^ (2 + 2) ≤
-          #{z : BitString (2 + 2) | rsHadamardCode 1 2 (by omega) x z = recv z}} :
-      Finset (BitString 1)) : ℝ) < 2 := by
-  have hlt := card_filter_rsHadamardCode_agree_mul_lt_one 1 2 (by omega) (δ := 1 / 2)
+-- Concrete nontrivial binary Johnson list-decoding witness for `rsHadamardCode 8 6`: out of
+-- `2 ^ 8 = 256` codewords, at sub-100% agreement `1 / 2 + 1 / 4 = 3 / 4`, strictly fewer than `8`
+-- codewords (i.e. at most `7`) agree with any received word.
+example (recv : BitString (6 + 6) → Bool) :
+    (#({x : BitString 8 |
+        (1 / 2 + 1 / 4) * (2 : ℝ) ^ (6 + 6) ≤
+          #{z : BitString (6 + 6) | rsHadamardCode 8 6 (by omega) x z = recv z}} :
+      Finset (BitString 8)) : ℝ) < 8 := by
+  have hlt := card_filter_rsHadamardCode_agree_mul_lt_one 8 6 (by omega) (δ := 1 / 4)
     (by norm_num) (by
-      have hdeg : rsDeg 1 2 = 1 := rfl
-      rw [hdeg]
-      norm_num) recv
+      have hdeg : (rsDeg 8 6 : ℝ) ≤ 8 := by exact_mod_cast rsDeg_le 8 6 (by omega)
+      have hdiv : (rsDeg 8 6 : ℝ) / (2 * (2 : ℝ) ^ 6) ≤ 8 / (2 * (2 : ℝ) ^ 6) := by gcongr
+      nlinarith) recv
   linarith
 
-/-- Concrete non-vacuous sublinear-seed `trevisanRRVExt` witness: on `n = 2048` input bits,
-`w = 14` gives seed length `1568 < 2048`, output `m = 1`, error `1 / 2`, and min-entropy `k = 7`. -/
-theorem isLinearStrongExtractor_trevisanRRV_2048_1 :
-    IsLinearStrongExtractor (trevisanRRVExt 2048 1 14 (by omega)) 7 (1 / 2) := by
+-- Concrete non-vacuous sublinear-seed `trevisanRRVExt` witness with genuine error `< 1 / 2`:
+-- on `n = 4096` input bits, `w = 17` gives seed length `8 * 17 ^ 2 = 2312 < 4096`, output `m = 1`,
+-- non-trivial error `ε = 1 / 4`, and min-entropy `k = 10`.
+example :
+    IsLinearStrongExtractor (trevisanRRVExt 4096 1 17 (by omega)) 10 (1 / 4) := by
   refine isLinearStrongExtractor_trevisanRRV (hm := by omega) (hw := by omega) (hε := by norm_num)
     (hw_bound := by norm_num) (hk := ?_)
-  have h2 : ((1 : ℕ) : ℝ) / (1 / 2) = 2 := by norm_num
-  rw [h2, Real.logb_self_eq_one (by norm_num)]
+  have h4 : ((1 : ℕ) : ℝ) / (1 / 4) = (2 : ℝ) ^ (2 : ℕ) := by norm_num
+  rw [h4, Real.logb_pow, Real.logb_self_eq_one (by norm_num)]
+  norm_num
+
+-- Multi-bit concrete sublinear-seed `trevisanRRVExt` witness (`n = 8192`, `m = 2`, `w = 20`,
+-- seed `3200 < 8192`, `ε = 1 / 4 < 1 / 2`, `k = 15`).
+example :
+    IsLinearStrongExtractor (trevisanRRVExt 8192 2 20 (by omega)) 15 (1 / 4) := by
+  refine isLinearStrongExtractor_trevisanRRV (hm := by omega) (hw := by omega) (hε := by norm_num)
+    (hw_bound := by norm_num) (hk := ?_)
+  have h8 : ((2 : ℕ) : ℝ) / (1 / 4) = (2 : ℝ) ^ (3 : ℕ) := by norm_num
+  rw [h8, Real.logb_pow, Real.logb_self_eq_one (by norm_num)]
   norm_num
 
 /-- Symmetric power-of-two `trevisanRRVExt` witness (`w = 64`, `m = seed = 32768`, `n = 2 ^ 18`,
