@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Rank
 public import CslibFrontier.Computability.DecisionTree.AndSparsity
+public import CslibFrontier.Computability.QueryComplexity.MonotoneBlockSensitivity
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Computability.QueryComplexity.FMBSFromSparsity
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -30,7 +32,7 @@ exact AND communication-matrix rank identity and 2-bit AND-decision tree simulat
    AND-decision tree of depth `d` yields a deterministic two-party communication protocol of depth
    at most `2d` for `F(x, y) = f(x ∧ y)`.
 3. **Corollary 1 (Dimension-free log-rank for AND-functions)**
-   (`ecomplexityFun_and_le_log_pow_seven_rank`, `ecomplexity_and_le_log_pow_seven_rank`,
+   (`ecomplexityFun_and_le_log_pow_seven_rank`,
    `exists_protocol_and_depth_le_logb_pow_seven_rank`): for every finite domain `ι` and every
    `f : (ι → Bool) → Bool`, letting `r = (communicationMatrix ℝ fun x y => f (x ∧ y)).rank`,
    `D^{cc}(f ∘ ∧) ≤ 11059200 · (⌊log₂ r⌋ + 1)⁷` (and `≤ 86400 · (log₂(r + 2))⁷`), matching the
@@ -45,7 +47,6 @@ exact AND communication-matrix rank identity and 2-bit AND-decision tree simulat
 * `Cslib.Communication.rank_communicationMatrix_and_eq`: exact AND-matrix rank over any field.
 * `Cslib.Communication.ecomplexityFun_and_le_two_mul_andDecisionTree`: `D^{cc}(f ∘ ∧) ≤ 2 DT_∧(f)`.
 * `Cslib.Communication.ecomplexityFun_and_le_log_pow_seven_rank`,
-  `Cslib.Communication.ecomplexity_and_le_log_pow_seven_rank`,
   `Cslib.Communication.exists_protocol_and_depth_le_logb_pow_seven_rank`: [McGuire2026],
   Corollary 1 (dimension-free log-rank for AND-functions).
 * `Cslib.Communication.andDecisionTree_complexity_le_ecomplexityFun_and_pow_seven`: [McGuire2026],
@@ -166,17 +167,6 @@ theorem ecomplexityFun_and_le_log_pow_seven_rank {ι : Type*} [Finite ι]
       _ = 11059200 * (Nat.log 2 (monomialSparsity fun x => bitVal ℝ (f x)) + 1) ^ 7 := by ring
       _ ≤ 11059200 * (Nat.log 2 r + 1) ^ 7 := Nat.mul_le_mul_left _ hpow
   exact (ecomplexityFun_and_le_two_mul_andDecisionTree f).trans (Nat.cast_le.mpr hnat)
-
-/-- **McGuire Corollary 1 (Dimension-free log-rank for AND-functions, `ecomplexity` form matching
-`Communication.LogRankConjecture`)** ([McGuire2026], Corollary 1): for every finite domain `ι` and
-every Boolean function `f : (ι → Bool) → Bool`,
-`D^{cc}(f ∘ ∧) ≤ 11059200 · (⌊log₂ rank(M_{f ∘ ∧})⌋ + 1)⁷`, independent of `|ι|`. -/
-theorem ecomplexity_and_le_log_pow_seven_rank {ι : Type*} [Finite ι]
-    (f : (ι → Bool) → Bool) :
-    let F : (ι → Bool) → (ι → Bool) → Bool := fun x y => f fun i => x i && y i
-    Protocol.ecomplexity (fun x y b => F x y = b) Set.univ Set.univ ≤
-      ((11059200 * (Nat.log 2 (communicationMatrix ℝ F).rank + 1) ^ 7 : ℕ) : ℕ∞) :=
-  ecomplexityFun_and_le_log_pow_seven_rank f
 
 /-- **McGuire Corollary 1 (real `log₂` protocol witness form)** ([McGuire2026], Corollary 1):
 for every finite domain `ι` and every `f : (ι → Bool) → Bool`, there exists a deterministic

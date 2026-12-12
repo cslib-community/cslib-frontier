@@ -28,7 +28,7 @@ Every ordinary coordinate decision tree embeds into an AND-decision tree by quer
 (`complexity_le_decisionTree_complexity`, `complexity_le_card`). Conversely, every AND-decision
 tree of depth `d` computes a Boolean function whose multilinear representation has at most `3 ^ d`
 nonzero monomials and monomial `ℓ₁`-norm at most `3 ^ d` ([KnopLovettMcGuireYuan2021a];
-[McGuire2026], Sections 1–2), giving `log₃ spar(f) ≤ DT_∧(f)` and `‖f‖₁ ≤ 3 ^ DT_∧(f)`.
+[McGuire2026], Section 1), giving `log₃ spar(f) ≤ DT_∧(f)` and `‖f‖₁ ≤ 3 ^ DT_∧(f)`.
 
 The dimension-free upper bound `DT_∧(f) = O(log⁷ spar(f))` of Sam McGuire [McGuire2026] is proved
 in `CslibFrontier.Computability.DecisionTree.AndSparsity`.
@@ -37,7 +37,7 @@ in `CslibFrontier.Computability.DecisionTree.AndSparsity`.
 
 * `Cslib.BitString.andOn`: the conjunction `∏_{i ∈ S} xᵢ` of a subset `S` of coordinates.
 * `Cslib.AndDecisionTree`: AND-decision trees over `ι` with outputs in `β`.
-* `Cslib.AndDecisionTree.eval`, `Cslib.AndDecisionTree.depth`, `Cslib.AndDecisionTree.leafCount`,
+* `Cslib.AndDecisionTree.eval`, `Cslib.AndDecisionTree.depth`,
   `Cslib.AndDecisionTree.Computes`, `Cslib.AndDecisionTree.complexity`.
 * `Cslib.AndDecisionTree.ofDecisionTree`, `Cslib.AndDecisionTree.map`,
   `Cslib.AndDecisionTree.mapQueries`.
@@ -46,7 +46,7 @@ in `CslibFrontier.Computability.DecisionTree.AndSparsity`.
 
 * `Cslib.AndDecisionTree.complexity_le_decisionTree_complexity`,
   `Cslib.AndDecisionTree.complexity_le_card`: `DT_∧(f) ≤ D(f) ≤ |ι|`.
-* `Cslib.AndDecisionTree.complexity_const`, `Cslib.AndDecisionTree.complexity_andOn`,
+* `Cslib.AndDecisionTree.complexity_andOn`,
   `Cslib.AndDecisionTree.complexity_not`,
   `Cslib.AndDecisionTree.complexity_comp_equiv`: basic values and invariance laws.
 * `Cslib.AndDecisionTree.card_monomialSupport_le_three_pow_complexity`,
@@ -135,11 +135,6 @@ variable {ι ι' β γ : Type*}
 @[expose] def depth : AndDecisionTree ι β → ℕ
   | .leaf _ => 0
   | .node _ t₀ t₁ => max t₀.depth t₁.depth + 1
-
-/-- The number of leaves of an AND-decision tree. -/
-@[expose] def leafCount : AndDecisionTree ι β → ℕ
-  | .leaf _ => 1
-  | .node _ t₀ t₁ => t₀.leafCount + t₁.leafCount
 
 /-- Predicate asserting that `t` computes `f` on every input `x : ι → Bool`. -/
 @[expose] def Computes (t : AndDecisionTree ι β) (f : (ι → Bool) → β) : Prop :=
@@ -259,10 +254,6 @@ theorem complexity_le_decisionTree_complexity [Finite ι] (f : (ι → Bool) →
 theorem complexity_le_card [Fintype ι] (f : (ι → Bool) → β) : complexity f ≤ Fintype.card ι := by
   obtain ⟨t, ht, hd⟩ := exists_computes f
   exact (complexity_le_of_computes ht).trans hd
-
-/-- Constant functions have AND-decision tree depth `0`. -/
-theorem complexity_const [Finite ι] (b : β) : complexity (fun _ : ι → Bool => b) = 0 :=
-  Nat.le_zero.mp (complexity_le_of_computes (t := .leaf b) fun _ => rfl)
 
 theorem complexity_eq_zero_of_const [Finite ι] {f : (ι → Bool) → β}
     (h : ∃ b, ∀ x, f x = b) : complexity f = 0 := by

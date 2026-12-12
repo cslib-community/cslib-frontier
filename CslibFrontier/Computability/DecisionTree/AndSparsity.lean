@@ -9,11 +9,17 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.DecisionTree.And
-public import CslibFrontier.Computability.QueryComplexity.FMBSFromSparsity
+public import CslibFrontier.Computability.QueryComplexity.MonotoneBlockSensitivity
+public import CslibFrontier.Computability.QueryComplexity.Sparsity
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Computability.QueryComplexity.FMBSFromSparsity
 import CslibFrontier.Computability.QueryComplexity.ShortDifferenceSmoothness
 import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.RealLog
+import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -101,37 +107,14 @@ private theorem andOn_eq_true_iff_subset_supportEquiv (S : Block n) (x : BitStri
   refine forall₂_congr fun i _ => ?_
   rw [mem_supportEquiv]
 
-private theorem clog_half_le {N : ℕ} (hN : 2 ≤ N) :
-    Nat.clog 2 (N / 2) + 1 ≤ Nat.clog 2 N := by
+private theorem clog_succ_le_of_le_half {k N : ℕ} (hN : 2 ≤ N) (hk : k ≤ (N + 1) / 2) :
+    Nat.clog 2 k + 1 ≤ Nat.clog 2 N := by
   have hd : 1 ≤ Nat.clog 2 N := Nat.clog_pos (by norm_num) (by omega)
   have hpow : N ≤ 2 ^ Nat.clog 2 N := Nat.le_pow_clog (by norm_num) N
-  have hhalf : N / 2 ≤ 2 ^ (Nat.clog 2 N - 1) := by
-    have hsplit : 2 ^ Nat.clog 2 N = 2 * 2 ^ (Nat.clog 2 N - 1) := by
-      conv_lhs => rw [← Nat.sub_add_cancel hd, pow_succ']
-    omega
-  have hle := Nat.clog_le_of_le_pow hhalf
+  have hsplit : 2 ^ Nat.clog 2 N = 2 * 2 ^ (Nat.clog 2 N - 1) := by
+    conv_lhs => rw [← Nat.sub_add_cancel hd, pow_succ']
+  have hle : Nat.clog 2 k ≤ Nat.clog 2 N - 1 := Nat.clog_le_of_le_pow (by omega)
   omega
-
-private theorem clog_sub_half_le {N : ℕ} (hN : 2 ≤ N) :
-    Nat.clog 2 (N - N / 2) + 1 ≤ Nat.clog 2 N := by
-  have hd : 1 ≤ Nat.clog 2 N := Nat.clog_pos (by norm_num) (by omega)
-  have hpow : N ≤ 2 ^ Nat.clog 2 N := Nat.le_pow_clog (by norm_num) N
-  have hhalf : N - N / 2 ≤ 2 ^ (Nat.clog 2 N - 1) := by
-    have hsplit : 2 ^ Nat.clog 2 N = 2 * 2 ^ (Nat.clog 2 N - 1) := by
-      conv_lhs => rw [← Nat.sub_add_cancel hd, pow_succ']
-    omega
-  have hle := Nat.clog_le_of_le_pow hhalf
-  omega
-
-private theorem take_append_drop_take {α : Type*} (Bs : List α) (mid j : ℕ) :
-    Bs.take mid ++ (Bs.drop mid).take j = Bs.take (mid + j) := by
-  induction Bs generalizing mid j with
-  | nil => simp
-  | cons a Bs ih =>
-    cases mid with
-    | zero => simp
-    | succ mid =>
-      simp only [List.take_succ_cons, List.drop_succ_cons, List.cons_append, Nat.succ_add, ih]
 
 /-- Binary-search AND-decision tree locating the first block in `Bs` not contained in `x`, given
 that `acc ⊆ supp(x)` and `¬ (acc ∪ listUnion Bs) ⊆ supp(x)` ([McGuire2026], Section 4). -/
@@ -150,163 +133,118 @@ private def binarySearchPrefix (acc : Block n) (Bs : List (Block n))
       (binarySearchPrefix (acc ∪ listUnion L) R onFail)
 termination_by Bs.length
 decreasing_by
-  all_goals (simp [h]; omega)
+  all_goals
+    simp [h]
+    omega
 
 private theorem depth_binarySearchPrefix_le (D : ℕ)
-    (onFail : Block n → Block n → AndDecisionTree (Fin n) Bool) :
-    ∀ (Bs : List (Block n)) (acc : Block n), Bs ≠ [] →
-      (∀ (j : ℕ) (hj : j < Bs.length),
-        (onFail (acc ∪ listUnion (Bs.take j)) Bs[j]).depth ≤ D) →
-      (binarySearchPrefix acc Bs onFail).depth ≤ Nat.clog 2 Bs.length + D := by
-  suffices aux : ∀ (N : ℕ) (Bs : List (Block n)), Bs.length = N →
-      ∀ (acc : Block n), Bs ≠ [] →
-        (∀ (j : ℕ) (hj : j < Bs.length),
-          (onFail (acc ∪ listUnion (Bs.take j)) Bs[j]).depth ≤ D) →
-        (binarySearchPrefix acc Bs onFail).depth ≤ Nat.clog 2 Bs.length + D from
-    fun Bs => aux Bs.length Bs rfl
-  intro N
-  induction N using Nat.strong_induction_on with
-  | _ N ih =>
-    intro Bs hlen acc hne hD
-    rcases Bs with _ | ⟨B, _ | ⟨B₂, rest⟩⟩
-    · exact (hne rfl).elim
-    · unfold binarySearchPrefix
-      simpa [listUnion_nil] using hD 0 (by simp)
-    · set Bs' : List (Block n) := B :: B₂ :: rest
-      have hN2 : 2 ≤ Bs'.length := by simp [Bs']
-      let mid := Bs'.length / 2
-      let L := Bs'.take mid
-      let R := Bs'.drop mid
-      have hLlen : L.length = mid := by simp [L, mid]; omega
-      have hRlen : R.length = Bs'.length - mid := by simp [R]
-      have hLlt : L.length < N := by omega
-      have hRlt : R.length < N := by omega
-      have hLne : L ≠ [] := by
-        intro h0
-        have : L.length = 0 := by rw [h0]; rfl
-        omega
-      have hRne : R ≠ [] := by
-        intro h0
-        have : R.length = 0 := by rw [h0]; rfl
-        omega
-      have hDL : ∀ (j : ℕ) (hj : j < L.length),
-          (onFail (acc ∪ listUnion (L.take j)) L[j]).depth ≤ D := by
-        intro j hj
-        have hjlt : j < Bs'.length := by omega
+    (onFail : Block n → Block n → AndDecisionTree (Fin n) Bool)
+    (Bs : List (Block n)) (acc : Block n) (hne : Bs ≠ [])
+    (hD : ∀ (j : ℕ) (hj : j < Bs.length),
+      (onFail (acc ∪ listUnion (Bs.take j)) Bs[j]).depth ≤ D) :
+    (binarySearchPrefix acc Bs onFail).depth ≤ Nat.clog 2 Bs.length + D := by
+  match h : Bs with
+  | [] => exact (hne rfl).elim
+  | [B] =>
+    unfold binarySearchPrefix
+    simpa [listUnion_nil] using hD 0 (by simp)
+  | B :: B₂ :: rest =>
+    set Bs' : List (Block n) := B :: B₂ :: rest
+    have hN2 : 2 ≤ Bs'.length := by simp [Bs']
+    set mid := Bs'.length / 2
+    set L := Bs'.take mid
+    set R := Bs'.drop mid
+    have hLlen : L.length = mid := by
+      simp [L, mid]
+      omega
+    have hRlen : R.length = Bs'.length - mid := by simp [R]
+    have hleft := depth_binarySearchPrefix_le D onFail L acc
+      (List.ne_nil_of_length_pos (by omega)) fun j hj => by
         have htake : L.take j = Bs'.take j := by
           rw [List.take_take, Nat.min_eq_left (by omega)]
-        have hget : L[j] = Bs'[j] := List.getElem_take
-        rw [htake, hget]
-        exact hD j hjlt
-      have hDR : ∀ (j : ℕ) (hj : j < R.length),
-          (onFail (acc ∪ listUnion L ∪ listUnion (R.take j)) R[j]).depth ≤ D := by
-        intro j hj
-        have hjlt : mid + j < Bs'.length := by omega
+        simpa only [htake, L, List.getElem_take] using hD j (by omega)
+    have hright := depth_binarySearchPrefix_le D onFail R (acc ∪ listUnion L)
+      (List.ne_nil_of_length_pos (by omega)) fun j hj => by
         have hunion : acc ∪ listUnion L ∪ listUnion (R.take j) =
             acc ∪ listUnion (Bs'.take (mid + j)) := by
-          rw [Finset.union_assoc, ← listUnion_append, take_append_drop_take]
-        have hget : R[j] = Bs'[mid + j] := List.getElem_drop
-        rw [hunion, hget]
-        exact hD (mid + j) hjlt
-      have hleft := ih L.length hLlt L rfl acc hLne hDL
-      have hright := ih R.length hRlt R rfl (acc ∪ listUnion L) hRne hDR
-      have hnode : binarySearchPrefix acc Bs' onFail =
-          .node (acc ∪ listUnion L)
-            (binarySearchPrefix acc L onFail)
-            (binarySearchPrefix (acc ∪ listUnion L) R onFail) := by
-        rw [binarySearchPrefix]
-      rw [hnode, depth_node]
-      have hcL : Nat.clog 2 L.length + 1 ≤ Nat.clog 2 Bs'.length := by
-        rw [hLlen]
-        exact clog_half_le hN2
-      have hcR : Nat.clog 2 R.length + 1 ≤ Nat.clog 2 Bs'.length := by
-        rw [hRlen]
-        exact clog_sub_half_le hN2
-      omega
+          rw [Finset.union_assoc, ← listUnion_append, ← List.take_add]
+        simpa only [hunion, R, List.getElem_drop] using hD (mid + j) (by omega)
+    have hnode : binarySearchPrefix acc Bs' onFail =
+        .node (acc ∪ listUnion L) (binarySearchPrefix acc L onFail)
+          (binarySearchPrefix (acc ∪ listUnion L) R onFail) := by
+      rw [binarySearchPrefix]
+    rw [hnode, depth_node]
+    have hcL := clog_succ_le_of_le_half hN2 (k := L.length) (by omega)
+    have hcR := clog_succ_le_of_le_half hN2 (k := R.length) (by omega)
+    omega
+termination_by Bs.length
+decreasing_by
+  all_goals
+    simp
+    omega
 
 private theorem eval_binarySearchPrefix (val : Bool) (x : BitString n)
-    (onFail : Block n → Block n → AndDecisionTree (Fin n) Bool) :
-    ∀ (Bs : List (Block n)) (acc : Block n), Bs ≠ [] →
-      acc ⊆ supportEquiv x →
-      ¬ acc ∪ listUnion Bs ⊆ supportEquiv x →
-      (∀ (j : ℕ) (hj : j < Bs.length),
-        acc ∪ listUnion (Bs.take j) ⊆ supportEquiv x →
-        ¬ Bs[j] ⊆ supportEquiv x →
-        (onFail (acc ∪ listUnion (Bs.take j)) Bs[j]).eval x = val) →
-      (binarySearchPrefix acc Bs onFail).eval x = val := by
-  suffices aux : ∀ (N : ℕ) (Bs : List (Block n)), Bs.length = N →
-      ∀ (acc : Block n), Bs ≠ [] →
-        acc ⊆ supportEquiv x →
-        ¬ acc ∪ listUnion Bs ⊆ supportEquiv x →
-        (∀ (j : ℕ) (hj : j < Bs.length),
-          acc ∪ listUnion (Bs.take j) ⊆ supportEquiv x →
-          ¬ Bs[j] ⊆ supportEquiv x →
-          (onFail (acc ∪ listUnion (Bs.take j)) Bs[j]).eval x = val) →
-        (binarySearchPrefix acc Bs onFail).eval x = val from
-    fun Bs => aux Bs.length Bs rfl
-  intro N
-  induction N using Nat.strong_induction_on with
-  | _ N ih =>
-    intro Bs hlen acc hne hacc hnot heval
-    rcases Bs with _ | ⟨B, _ | ⟨B₂, rest⟩⟩
-    · exact (hne rfl).elim
-    · unfold binarySearchPrefix
-      have hnotB : ¬ B ⊆ supportEquiv x := by
-        intro hB
-        apply hnot
-        simpa [listUnion] using Finset.union_subset hacc hB
-      simpa [listUnion_nil] using heval 0 (by simp) (by simpa [listUnion_nil] using hacc) hnotB
-    · set Bs' : List (Block n) := B :: B₂ :: rest
-      have hN2 : 2 ≤ Bs'.length := by simp [Bs']
-      let mid := Bs'.length / 2
-      let L := Bs'.take mid
-      let R := Bs'.drop mid
-      have hLlen : L.length = mid := by simp [L, mid]; omega
-      have hRlen : R.length = Bs'.length - mid := by simp [R]
-      have hLlt : L.length < N := by omega
-      have hRlt : R.length < N := by omega
-      have hLne : L ≠ [] := by
-        intro h0
-        have : L.length = 0 := by rw [h0]; rfl
-        omega
-      have hRne : R ≠ [] := by
-        intro h0
-        have : R.length = 0 := by rw [h0]; rfl
-        omega
-      have hnode : binarySearchPrefix acc Bs' onFail =
-          .node (acc ∪ listUnion L)
-            (binarySearchPrefix acc L onFail)
-            (binarySearchPrefix (acc ∪ listUnion L) R onFail) := by
-        rw [binarySearchPrefix]
-      rw [hnode, eval_node]
-      cases hq : andOn (acc ∪ listUnion L) x
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        have hnotL : ¬ acc ∪ listUnion L ⊆ supportEquiv x := by
-          rw [← andOn_eq_true_iff_subset_supportEquiv, hq]
-          decide
-        refine ih L.length hLlt L rfl acc hLne hacc hnotL fun j hj hpre hfail => ?_
-        have hjlt : j < Bs'.length := by omega
-        have htake : L.take j = Bs'.take j := by
-          rw [List.take_take, Nat.min_eq_left (by omega)]
-        have hget : L[j] = Bs'[j] := List.getElem_take
-        rw [htake] at hpre ⊢
-        rw [hget] at hfail ⊢
-        exact heval j hjlt hpre hfail
-      · simp only [↓reduceIte]
-        have haccL : acc ∪ listUnion L ⊆ supportEquiv x :=
-          (andOn_eq_true_iff_subset_supportEquiv _ _).mp hq
-        have hnotR : ¬ acc ∪ listUnion L ∪ listUnion R ⊆ supportEquiv x := by
-          rw [Finset.union_assoc, ← listUnion_append, List.take_append_drop]
-          exact hnot
-        refine ih R.length hRlt R rfl (acc ∪ listUnion L) hRne haccL hnotR fun j hj hpre hfail => ?_
-        have hjlt : mid + j < Bs'.length := by omega
-        have hunion : acc ∪ listUnion L ∪ listUnion (R.take j) =
-            acc ∪ listUnion (Bs'.take (mid + j)) := by
-          rw [Finset.union_assoc, ← listUnion_append, take_append_drop_take]
-        have hget : R[j] = Bs'[mid + j] := List.getElem_drop
-        rw [hunion] at hpre ⊢
-        rw [hget] at hfail ⊢
-        exact heval (mid + j) hjlt hpre hfail
+    (onFail : Block n → Block n → AndDecisionTree (Fin n) Bool)
+    (Bs : List (Block n)) (acc : Block n) (hne : Bs ≠ [])
+    (hacc : acc ⊆ supportEquiv x) (hnot : ¬ acc ∪ listUnion Bs ⊆ supportEquiv x)
+    (heval : ∀ (j : ℕ) (hj : j < Bs.length),
+      acc ∪ listUnion (Bs.take j) ⊆ supportEquiv x →
+      ¬ Bs[j] ⊆ supportEquiv x →
+      (onFail (acc ∪ listUnion (Bs.take j)) Bs[j]).eval x = val) :
+    (binarySearchPrefix acc Bs onFail).eval x = val := by
+  match h : Bs with
+  | [] => exact (hne rfl).elim
+  | [B] =>
+    unfold binarySearchPrefix
+    have hnotB : ¬ B ⊆ supportEquiv x := fun hB =>
+      hnot (by simpa [listUnion] using Finset.union_subset hacc hB)
+    simpa [listUnion_nil] using heval 0 (by simp) (by simpa [listUnion_nil] using hacc) hnotB
+  | B :: B₂ :: rest =>
+    set Bs' : List (Block n) := B :: B₂ :: rest
+    have hN2 : 2 ≤ Bs'.length := by simp [Bs']
+    set mid := Bs'.length / 2
+    set L := Bs'.take mid
+    set R := Bs'.drop mid
+    have hLlen : L.length = mid := by
+      simp [L, mid]
+      omega
+    have hRlen : R.length = Bs'.length - mid := by simp [R]
+    have hnode : binarySearchPrefix acc Bs' onFail =
+        .node (acc ∪ listUnion L) (binarySearchPrefix acc L onFail)
+          (binarySearchPrefix (acc ∪ listUnion L) R onFail) := by
+      rw [binarySearchPrefix]
+    rw [hnode, eval_node]
+    cases hq : andOn (acc ∪ listUnion L) x
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      have hnotL : ¬ acc ∪ listUnion L ⊆ supportEquiv x := by
+        rw [← andOn_eq_true_iff_subset_supportEquiv, hq]
+        decide
+      refine eval_binarySearchPrefix val x onFail L acc
+        (List.ne_nil_of_length_pos (by omega)) hacc hnotL fun j hj hpre hfail => ?_
+      have htake : L.take j = Bs'.take j := by
+        rw [List.take_take, Nat.min_eq_left (by omega)]
+      rw [htake] at hpre ⊢
+      rw [List.getElem_take] at hfail ⊢
+      exact heval j (by omega) hpre hfail
+    · simp only [↓reduceIte]
+      have haccL : acc ∪ listUnion L ⊆ supportEquiv x :=
+        (andOn_eq_true_iff_subset_supportEquiv _ _).mp hq
+      have hnotR : ¬ acc ∪ listUnion L ∪ listUnion R ⊆ supportEquiv x := by
+        rw [Finset.union_assoc, ← listUnion_append, List.take_append_drop]
+        exact hnot
+      refine eval_binarySearchPrefix val x onFail R (acc ∪ listUnion L)
+        (List.ne_nil_of_length_pos (by omega)) haccL hnotR fun j hj hpre hfail => ?_
+      have hunion : acc ∪ listUnion L ∪ listUnion (R.take j) =
+          acc ∪ listUnion (Bs'.take (mid + j)) := by
+        rw [Finset.union_assoc, ← listUnion_append, ← List.take_add]
+      rw [hunion] at hpre ⊢
+      rw [List.getElem_drop] at hfail ⊢
+      exact heval (mid + j) (by omega) hpre hfail
+termination_by Bs.length
+decreasing_by
+  all_goals
+    simp
+    omega
 
 end BinarySearch
 
@@ -323,10 +261,7 @@ private noncomputable def liveMonomials (f : BooleanFunction n) (Y : Block n)
 
 private theorem liveMonomials_empty_empty (f : BooleanFunction n) :
     liveMonomials f ∅ ∅ = nonemptyMonomialSupport fun x => bitVal ℝ (f x) := by
-  have hr : restrictOnes (∅ : Block n) f = f := by
-    funext x
-    simp [restrictOnes]
-  simp [liveMonomials, hr]
+  simp [liveMonomials, restrictOnes_empty]
 
 private theorem restrictOnes_eq_of_subset_supportEquiv (f : BooleanFunction n) {Y : Block n}
     {x : BitString n} (hY : Y ⊆ supportEquiv x) : restrictOnes Y f x = f x := by
@@ -336,16 +271,6 @@ private theorem restrictOnes_eq_of_subset_supportEquiv (f : BooleanFunction n) {
   by_cases hi : i ∈ Y
   · have hxi : x i = true := (mem_supportEquiv x i).mp (hY hi)
     simp [hi, hxi]
-  · simp [hi]
-
-private theorem restrictOnes_restrictOnes_of_subset (f : BooleanFunction n) {Y Y' : Block n}
-    (hYY' : Y ⊆ Y') : restrictOnes Y' (restrictOnes Y f) = restrictOnes Y' f := by
-  funext x
-  rw [restrictOnes, restrictOnes, restrictOnes]
-  congr 1
-  funext i
-  by_cases hi : i ∈ Y
-  · simp [hi, hYY' hi]
   · simp [hi]
 
 /-- Claim 1 termination ([McGuire2026], Section 4): if no monomials remain live at `(Y, ℱ)`, then
@@ -383,8 +308,10 @@ private theorem card_liveMonomials_mono_Y (f : BooleanFunction n) {Y Y' : Block 
     obtain ⟨hTsupp, hTℱ⟩ := Finset.mem_filter.mp hT
     have hcomp : (fun z => bitVal ℝ (restrictOnes Y' f z)) =
         restrictOnes Y' (fun z => bitVal ℝ (restrictOnes Y f z)) := by
+      have hrr : restrictOnes Y' (restrictOnes Y f) = restrictOnes Y' f := by
+        rw [restrictOnes_restrictOnes, Finset.union_eq_right.mpr hYY']
       funext z
-      exact congrArg (bitVal ℝ) (congrFun (restrictOnes_restrictOnes_of_subset f hYY').symm z)
+      exact congrArg (bitVal ℝ) (congrFun hrr.symm z)
     rw [hcomp] at hTsupp
     obtain ⟨S, hSsupp, hST⟩ := Finset.mem_image.mp
       (nonemptyMonomialSupport_restrictOnes_subset_image Y' _ hTsupp)
@@ -415,56 +342,42 @@ private theorem exists_round_step (f : BooleanFunction n) (Y : Block n) (ℱ : F
   intro b t
   set fY := restrictOnes Y f
   set L := liveMonomials f Y ℱ
-  have hfY_nc : ∃ x y, fY x ≠ fY y := by
+  have hs'_pos : 0 < sparsity fY :=
+    let ⟨S, hS⟩ := hL; Finset.card_pos.mpr ⟨S, (Finset.mem_filter.mp hS).1⟩
+  have hb'_ge : 1 ≤ fractionalMonotoneBlockSensitivity fY := by
+    refine one_le_fractionalMonotoneBlockSensitivity_of_nonconst ?_
     by_contra hconst
     push Not at hconst
-    have h0 := (sparsity_eq_zero_iff fY).mpr hconst
-    obtain ⟨S, hS⟩ := hL
-    have hSsupp := (Finset.mem_filter.mp hS).1
-    have hpos : 0 < sparsity fY := Finset.card_pos.mpr ⟨S, hSsupp⟩
+    have := (sparsity_eq_zero_iff fY).mpr hconst
     omega
-  have hb'_ge : 1 ≤ fractionalMonotoneBlockSensitivity fY :=
-    one_le_fractionalMonotoneBlockSensitivity_of_nonconst hfY_nc
   have hb'_le : fractionalMonotoneBlockSensitivity fY ≤ b :=
     fractionalMonotoneBlockSensitivity_restrictOnes_le Y f
   have hb1 : 1 ≤ b := hb'_ge.trans hb'_le
-  have hs'_pos : 0 < sparsity fY := by
-    obtain ⟨S, hS⟩ := hL
-    exact Finset.card_pos.mpr ⟨S, (Finset.mem_filter.mp hS).1⟩
   have hs'_le : sparsity fY ≤ sparsity f :=
     monomialSparsity_restrictOnes_le Y fun x => bitVal ℝ (f x)
   have ht'_le : Nat.ceil (24 * fractionalMonotoneBlockSensitivity fY *
       Real.log (16 * (sparsity fY : ℝ))) ≤ t := by
     refine Nat.ceil_mono ?_
-    have hs'_r : (0 : ℝ) < 16 * (sparsity fY : ℝ) := by positivity
     have hlog_le : Real.log (16 * (sparsity fY : ℝ)) ≤ Real.log (16 * (sparsity f : ℝ)) :=
-      Real.log_le_log hs'_r (by
-        have : (sparsity fY : ℝ) ≤ (sparsity f : ℝ) := by exact_mod_cast hs'_le
-        linarith)
+      Real.log_le_log (by positivity) (by cast_linarith)
     have hlog_nn : 0 ≤ Real.log (16 * (sparsity fY : ℝ)) :=
-      Real.log_nonneg (by
-        have : (1 : ℝ) ≤ (sparsity fY : ℝ) := by exact_mod_cast hs'_pos
-        linarith)
+      Real.log_nonneg (by cast_linarith)
     nlinarith
   let μ : PMF (Block n) := Probability.PMF.uniformOfFinset L hL
-  have hμsupp : ∀ S ∈ μ.support, S ∈ nonemptyMonomialSupport fun x => bitVal ℝ (fY x) := by
-    intro S hS
-    rw [Probability.PMF.mem_support_uniformOfFinset_iff] at hS
-    exact (Finset.mem_filter.mp hS).1
-  obtain ⟨B, hBdiff', hBprob⟩ := exists_popular_diff hfY_nc hμsupp
+  have hμsupp : ∀ S ∈ μ.support, S ∈ nonemptyMonomialSupport fun x => bitVal ℝ (fY x) :=
+    fun S hS => (Finset.mem_filter.mp
+      ((Probability.PMF.mem_support_uniformOfFinset_iff hL S).mp hS)).1
+  obtain ⟨B, hBdiff', hBprob⟩ := exists_popular_diff hμsupp
   have hBdiff : B ∈ diffFamilyLe t (nonemptyMonomialSupport fun x => bitVal ℝ (fY x)) :=
     diffFamilyLe_mono ht'_le _ hBdiff'
   have hBne : B.Nonempty := nonempty_of_mem_diffFamilyLe hBdiff
   have hBdisj : Disjoint B Y := by
-    obtain ⟨i, -, hBi⟩ := mem_diffFamilyLe_iff.mp hBdiff
-    obtain ⟨-, T₀, T, hT₀, -, rfl⟩ := mem_diffFamily_iff.mp hBi
-    have hT₀' : T₀ ∈ nonemptyMonomialSupport (restrictOnes Y fun x => bitVal ℝ (f x)) := hT₀
-    exact (disjoint_of_mem_nonemptyMonomialSupport_restrictOnes hT₀').mono_left Finset.sdiff_subset
-  have hsupp_sub :
-      nonemptyMonomialSupport (fun x => bitVal ℝ (fY x)) ⊆
-        (nonemptyMonomialSupport fun x => bitVal ℝ (f x)).image (· \ Y) :=
-    nonemptyMonomialSupport_restrictOnes_subset_image Y fun x => bitVal ℝ (f x)
-  obtain ⟨K, hKmem, hBK⟩ := exists_mem_diffFamilyLe_sdiff_eq hsupp_sub hBdiff
+    obtain ⟨_, -, hBi⟩ := mem_diffFamilyLe_iff.mp hBdiff
+    obtain ⟨-, T₀, _, hT₀, -, rfl⟩ := mem_diffFamily_iff.mp hBi
+    exact (disjoint_of_mem_nonemptyMonomialSupport_restrictOnes (Z := Y)
+      (g := fun x => bitVal ℝ (f x)) hT₀).mono_left Finset.sdiff_subset
+  obtain ⟨K, hKmem, hBK⟩ := exists_mem_diffFamilyLe_sdiff_eq
+    (nonemptyMonomialSupport_restrictOnes_subset_image Y fun x => bitVal ℝ (f x)) hBdiff
   have hLpos : (0 : ℝ) < (#L : ℝ) := by exact_mod_cast Finset.card_pos.mpr hL
   have hprob_eq : (μ.toOuterMeasure {S : Block n | B ⊆ S}).toReal =
       (#(L.filter fun S => B ⊆ S) : ℝ) / (#L : ℝ) := by
@@ -473,26 +386,20 @@ private theorem exists_round_step (f : BooleanFunction n) (Y : Block n) (ℱ : F
   have hhit_ge : (2 * b)⁻¹ * (#L : ℝ) ≤ (#(L.filter fun S => B ⊆ S) : ℝ) := by
     have hinv : (2 * b)⁻¹ ≤ (2 * fractionalMonotoneBlockSensitivity fY)⁻¹ :=
       inv_anti₀ (by linarith) (by linarith)
-    have hdiv := hinv.trans (hBprob.trans_eq hprob_eq)
-    rwa [le_div_iff₀ hLpos] at hdiv
-  have hsub_ins : liveMonomials f Y (insert B ℱ) ⊆ L.filter (fun S => ¬ B ⊆ S) := by
-    intro S hS
+    exact (le_div_iff₀ hLpos).mp (hinv.trans (hBprob.trans_eq hprob_eq))
+  have hsub_ins : liveMonomials f Y (insert B ℱ) ⊆ L.filter (fun S => ¬ B ⊆ S) := fun S hS => by
     obtain ⟨hSsupp, hSℱ⟩ := Finset.mem_filter.mp hS
-    refine Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨hSsupp, fun F hF =>
-      hSℱ F (Finset.mem_insert_of_mem hF)⟩, fun hBS => ?_⟩
-    exact hSℱ B (Finset.mem_insert_self B ℱ) (hBS.trans Finset.subset_union_right)
-  have hcompl :
-      (#(L.filter fun S => B ⊆ S) : ℝ) + (#(L.filter fun S => ¬ B ⊆ S) : ℝ) = (#L : ℝ) := by
-    exact_mod_cast Finset.card_filter_add_card_filter_not (s := L) (fun S => B ⊆ S)
+    exact Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨hSsupp, fun F hF =>
+      hSℱ F (Finset.mem_insert_of_mem hF)⟩,
+      fun hBS => hSℱ B (Finset.mem_insert_self B ℱ) (hBS.trans Finset.subset_union_right)⟩
+  have hcompl := Finset.card_filter_add_card_filter_not (s := L) (fun S => B ⊆ S)
+  have hle_filt := Finset.card_le_card hsub_ins
   have hle_real : (#(liveMonomials f Y (insert B ℱ)) : ℝ) ≤ (1 - (2 * b)⁻¹) * (#L : ℝ) := by
-    have hle_filt : (#(liveMonomials f Y (insert B ℱ)) : ℝ) ≤
-        (#(L.filter fun S => ¬ B ⊆ S) : ℝ) := by
-      exact_mod_cast Finset.card_le_card hsub_ins
-    linarith
+    cast_linarith
   have hlt_nat : #(liveMonomials f Y (insert B ℱ)) < #L := by
-    have hpinv : (0 : ℝ) < (2 * b)⁻¹ := by positivity
-    have hlt_r : (#(liveMonomials f Y (insert B ℱ)) : ℝ) < (#L : ℝ) := by nlinarith
-    exact_mod_cast hlt_r
+    have : (0 : ℝ) < (2 * b)⁻¹ := by positivity
+    have : (#(liveMonomials f Y (insert B ℱ)) : ℝ) < (#L : ℝ) := by nlinarith
+    exact_mod_cast this
   exact ⟨B, K, hBne, hBdisj, hKmem, hBK, hle_real, hlt_nat⟩
 
 /-- Full round block-list construction ([McGuire2026], Section 4): builds `Bs = [B₁, …, B_N]` with
@@ -556,21 +463,9 @@ private theorem exists_round_blocks (f : BooleanFunction n) (ℱ : Finset (Block
           have hmono : #(liveMonomials f Y' ℱ) ≤ #(liveMonomials f Y ℱ) :=
             card_liveMonomials_mono_Y f Finset.subset_union_left ℱ
           have h12b : 0 ≤ 1 - (2 * b)⁻¹ := by
-            have hnc : ∃ x y, f x ≠ f y := by
-              by_contra hconst
-              push Not at hconst
-              have h0 := (sparsity_eq_zero_iff f).mpr hconst
-              have hle := monomialSparsity_restrictOnes_le Y fun x => bitVal ℝ (f x)
-              obtain ⟨S, hS⟩ := hL
-              have hpos : 0 < monomialSparsity (restrictOnes Y fun x => bitVal ℝ (f x)) :=
-                Finset.card_pos.mpr ⟨S, (Finset.mem_filter.mp hS).1⟩
-              change monomialSparsity (fun x => bitVal ℝ (f x)) = 0 at h0
-              omega
-            have hb1 : 1 ≤ b := one_le_fractionalMonotoneBlockSensitivity_of_nonconst hnc
-            have hinv : (2 * b)⁻¹ ≤ 1 / 2 := by
-              rw [one_div]
-              exact inv_anti₀ (by norm_num) (by linarith)
-            linarith
+            have hLpos : (0 : ℝ) < (#(liveMonomials f Y ℱ) : ℝ) := by
+              exact_mod_cast Finset.card_pos.mpr hL
+            nlinarith [Nat.cast_nonneg (α := ℝ) #(liveMonomials f Y (insert B ℱ))]
           obtain ⟨hd_r, hd_lt⟩ := hdrop' j' hj'
           have hYj : Y ∪ listUnion ((B :: Bs').take (j' + 1)) = Y' ∪ listUnion (Bs'.take j') := by
             simp [listUnion_cons, Y', Finset.union_assoc]
@@ -653,35 +548,19 @@ private theorem exists_andTree_of_liveMonomials (f : BooleanFunction n) (hnc : �
         rw [hL] at hd_r hd_lt
         have hsub_le := (honFail_spec (Y ∪ listUnion (Bs.take j)) Bs[j] hd_lt).2
         refine Nat.le_floor ?_
-        rcases Nat.eq_zero_or_pos
-            #(liveMonomials f (Y ∪ listUnion (Bs.take j)) (insert Bs[j] ℱ)) with hL'0 | hL'pos
+        set L' := #(liveMonomials f (Y ∪ listUnion (Bs.take j)) (insert Bs[j] ℱ))
+        rcases Nat.eq_zero_or_pos L' with hL'0 | hL'pos
         · simp only [hL'0, ↓reduceIte] at hsub_le
-          have hnn : (0 : ℝ) ≤ (C : ℝ) * (2 * b * Real.log (L : ℝ)) := by positivity
-          exact hsub_le.trans hnn
+          exact hsub_le.trans (by positivity)
         · simp only [Nat.ne_of_gt hL'pos, ↓reduceIte] at hsub_le
           have h12b_pos : (0 : ℝ) < 1 - (2 * b)⁻¹ := by
-            have : (2 * b)⁻¹ ≤ 1 / 2 := by
-              rw [one_div]
-              exact inv_anti₀ (by norm_num) (by linarith)
+            have := inv_anti₀ (by norm_num : (0 : ℝ) < 2) (by linarith : (2 : ℝ) ≤ 2 * b)
             linarith
-          have hL'_pos_r :
-              (0 : ℝ) < (#(liveMonomials f (Y ∪ listUnion (Bs.take j)) (insert Bs[j] ℱ)) : ℝ) := by
-            exact_mod_cast hL'pos
-          have hL_pos_r : (0 : ℝ) < (L : ℝ) := by exact_mod_cast hLpos
-          have hlog_step :
-              Real.log (#(liveMonomials f (Y ∪ listUnion (Bs.take j)) (insert Bs[j] ℱ)) : ℝ) ≤
-                -(2 * b)⁻¹ + Real.log (L : ℝ) := by
-            calc Real.log (#(liveMonomials f (Y ∪ listUnion (Bs.take j)) (insert Bs[j] ℱ)) : ℝ)
-                ≤ Real.log ((1 - (2 * b)⁻¹) * (L : ℝ)) := Real.log_le_log hL'_pos_r hd_r
-              _ = Real.log (1 - (2 * b)⁻¹) + Real.log (L : ℝ) :=
-                  Real.log_mul h12b_pos.ne' hL_pos_r.ne'
-              _ ≤ ((1 - (2 * b)⁻¹) - 1) + Real.log (L : ℝ) := by
-                  linarith [Real.log_le_sub_one_of_pos h12b_pos]
-              _ = -(2 * b)⁻¹ + Real.log (L : ℝ) := by ring
-          have hmul_step :
-              1 + 2 * b *
-                Real.log (#(liveMonomials f (Y ∪ listUnion (Bs.take j)) (insert Bs[j] ℱ)) : ℝ) ≤
-                2 * b * Real.log (L : ℝ) := by
+          have hlog_step : Real.log (L' : ℝ) ≤ -(2 * b)⁻¹ + Real.log (L : ℝ) := by
+            have h1 : Real.log (L' : ℝ) ≤ Real.log (1 - (2 * b)⁻¹) + Real.log (L : ℝ) := by
+              real_log [hd_r]
+            linarith [Real.log_le_sub_one_of_pos h12b_pos]
+          have hmul_step : 1 + 2 * b * Real.log (L' : ℝ) ≤ 2 * b * Real.log (L : ℝ) := by
             have h1 := mul_le_mul_of_nonneg_left hlog_step (by positivity : (0 : ℝ) ≤ 2 * b)
             have hcancel : 2 * b * -(2 * b)⁻¹ = -1 := by field_simp [hbpos.ne']
             linarith
@@ -706,24 +585,18 @@ private theorem exists_andTree_of_liveMonomials (f : BooleanFunction n) (hnc : �
           · exact hfail
           · exact hℱ F hFold
         · simp only [↓reduceIte, eval_leaf]
-          have hYN : Y ∪ listUnion Bs ⊆ supportEquiv x :=
-            (andOn_eq_true_iff_subset_supportEquiv _ _).mp hq
-          exact (eval_of_liveMonomials_eq_empty f hYN hℱ hempty).symm
+          exact (eval_of_liveMonomials_eq_empty f
+            ((andOn_eq_true_iff_subset_supportEquiv _ _).mp hq) hℱ hempty).symm
       · simp only [Nat.ne_of_gt hLpos, ↓reduceIte]
         have hd_nat : tree.depth ≤ C + D := by
           simp only [tree, depth_node, depth_leaf]
           have hbs := depth_binarySearchPrefix_le D onFail Bs Y hBsne honFail_depth
           omega
-        have hd_r : (tree.depth : ℝ) ≤ (C : ℝ) + (D : ℝ) := by exact_mod_cast hd_nat
-        linarith
+        cast_linarith
 
 end RoundConstruction
 
 section MainTheorems
-
-private theorem log_two_le_one : Real.log 2 ≤ 1 := by
-  rw [Real.log_le_iff_le_exp (by norm_num)]
-  linarith [Real.add_one_le_exp (1 : ℝ)]
 
 private theorem clog_two_le_logb_add_one {M : ℕ} (hM : 1 ≤ M) :
     (Nat.clog 2 M : ℝ) ≤ Real.logb 2 (M : ℝ) + 1 := by
@@ -732,14 +605,12 @@ private theorem clog_two_le_logb_add_one {M : ℕ} (hM : 1 ≤ M) :
   · have hpos : 1 ≤ Nat.clog 2 M := Nat.clog_pos (by norm_num) hM2
     have hlt : 2 ^ (Nat.clog 2 M - 1) < M := by
       by_contra hle
-      have hle' : M ≤ 2 ^ (Nat.clog 2 M - 1) := not_lt.mp hle
-      have hc := Nat.clog_le_of_le_pow hle'
+      have hc := Nat.clog_le_of_le_pow (not_lt.mp hle)
       omega
-    have hlt_r : ((2 : ℝ) ^ (Nat.clog 2 M - 1)) < (M : ℝ) := by exact_mod_cast hlt
     have hlog : ((Nat.clog 2 M - 1 : ℕ) : ℝ) < Real.logb 2 (M : ℝ) := by
       rw [Real.lt_logb_iff_rpow_lt (by norm_num : (1 : ℝ) < 2) (by exact_mod_cast hM),
         Real.rpow_natCast]
-      exact hlt_r
+      exact_mod_cast hlt
     rw [Nat.cast_sub hpos, Nat.cast_one] at hlog
     linarith
 
@@ -752,9 +623,7 @@ theorem complexity_le_of_fmbs_sparsity {n : ℕ} (f : BooleanFunction n) :
       300 * (fractionalMonotoneBlockSensitivity f) ^ 2 *
         (Real.logb 2 ((sparsity f : ℝ) + 2)) ^ 3 := by
   by_cases hconst : ∀ x y : BitString n, f x = f y
-  · have h0 : complexity f = 0 :=
-      complexity_eq_zero_of_const ⟨f (fun _ => false), fun x => hconst x _⟩
-    rw [h0, Nat.cast_zero]
+  · rw [complexity_eq_zero_of_const ⟨f (fun _ => false), fun x => hconst x _⟩, Nat.cast_zero]
     have hlog_nn : 0 ≤ Real.logb 2 ((sparsity f : ℝ) + 2) :=
       Real.logb_nonneg (by norm_num) (by linarith [Nat.cast_nonneg (α := ℝ) (sparsity f)])
     positivity
@@ -767,74 +636,55 @@ theorem complexity_le_of_fmbs_sparsity {n : ℕ} (f : BooleanFunction n) :
     have hb1 : 1 ≤ b := one_le_fractionalMonotoneBlockSensitivity_of_nonconst hconst
     have hs1 : 1 ≤ s := by
       by_contra h0
-      have h0' : s = 0 := by omega
       obtain ⟨x, y, hxy⟩ := hconst
-      exact hxy ((sparsity_eq_zero_iff f).mp h0' x y)
+      exact hxy ((sparsity_eq_zero_iff f).mp (by omega) x y)
     have hL1 : 1 ≤ L := by
       rw [← Real.logb_self_eq_one (b := (2 : ℝ)) (by norm_num)]
-      exact Real.logb_le_logb_of_le (by norm_num) (by norm_num) (by
-        have : (1 : ℝ) ≤ (s : ℝ) := by exact_mod_cast hs1
-        linarith)
-    have hlog_le_logb (x : ℝ) (hx : 1 ≤ x) : Real.log x ≤ Real.logb 2 x := by
-      have hlogb_nn : 0 ≤ Real.logb 2 x := Real.logb_nonneg (by norm_num) hx
-      have hmul : Real.log x = Real.logb 2 x * Real.log 2 := by
-        rw [Real.logb, div_mul_cancel₀ _ (Real.log_pos (by norm_num : (1 : ℝ) < 2)).ne']
-      nlinarith [log_two_le_one]
+      exact Real.logb_le_logb_of_le (by norm_num) (by norm_num) (by cast_linarith)
+    have hlog_le_L {x : ℝ} (hx0 : 0 < x) (hx : x ≤ (s : ℝ) + 2) : Real.log x ≤ L := by
+      have h1 : Real.log x ≤ Real.log ((s : ℝ) + 2) := Real.log_le_log hx0 hx
+      have h2 : Real.log ((s : ℝ) + 2) = L * Real.log 2 := by
+        rw [show L = Real.log ((s : ℝ) + 2) / Real.log 2 from rfl,
+          div_mul_cancel₀ _ (Real.log_pos (by norm_num : (1 : ℝ) < 2)).ne']
+      nlinarith [Real.log_two_lt_d9]
     have h16s : Real.log (16 * (s : ℝ)) ≤ 4 * L := by
-      have hs_r : (1 : ℝ) ≤ (s : ℝ) := by exact_mod_cast hs1
       have hpow : 16 * (s : ℝ) ≤ ((s : ℝ) + 2) ^ (4 : ℕ) := by
-        have hcube : (27 : ℝ) ≤ ((s : ℝ) + 2) ^ (3 : ℕ) := by
-          calc (27 : ℝ) = (3 : ℝ) ^ (3 : ℕ) := by norm_num
-            _ ≤ ((s : ℝ) + 2) ^ (3 : ℕ) := pow_le_pow_left₀ (by norm_num) (by linarith) 3
+        have hcube : (27 : ℝ) ≤ ((s : ℝ) + 2) ^ (3 : ℕ) :=
+          (by norm_num : (27 : ℝ) = 3 ^ (3 : ℕ)) ▸
+            pow_le_pow_left₀ (by norm_num) (by cast_linarith) 3
         rw [pow_succ]
-        nlinarith
+        cast_nlinarith
       calc Real.log (16 * (s : ℝ))
           ≤ Real.log (((s : ℝ) + 2) ^ (4 : ℕ)) := Real.log_le_log (by positivity) hpow
         _ = 4 * Real.log ((s : ℝ) + 2) := by rw [Real.log_pow]; norm_num
-        _ ≤ 4 * L := by linarith [hlog_le_logb ((s : ℝ) + 2) (by linarith)]
+        _ ≤ 4 * L := by linarith [hlog_le_L (by positivity) le_rfl]
     have ht_le : (t : ℝ) ≤ 97 * b * L := by
       have hceil : (t : ℝ) < 24 * b * Real.log (16 * (s : ℝ)) + 1 :=
-        Nat.ceil_lt_add_one (by
-          have hs_r : (1 : ℝ) ≤ (s : ℝ) := by exact_mod_cast hs1
-          have : 0 ≤ Real.log (16 * (s : ℝ)) := Real.log_nonneg (by linarith)
-          positivity)
+        Nat.ceil_lt_add_one (mul_nonneg (by positivity) (Real.log_nonneg (by cast_linarith)))
       nlinarith
     have hM_pos : 1 ≤ s * (s + 1) ^ t := Nat.mul_pos hs1 (Nat.pow_pos (Nat.succ_pos s))
     have hC_le : (C : ℝ) ≤ 100 * b * L ^ 2 := by
       have hM_le : ((s * (s + 1) ^ t : ℕ) : ℝ) ≤ ((s : ℝ) + 2) ^ (t + 1) := by
-        have hnat : s * (s + 1) ^ t ≤ (s + 2) ^ (t + 1) := by
+        exact_mod_cast (show s * (s + 1) ^ t ≤ (s + 2) ^ (t + 1) by
           rw [pow_succ']
-          exact Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left (by omega) t)
-        exact_mod_cast hnat
+          exact Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left (by omega) t))
       have hlogM : Real.logb 2 ((s * (s + 1) ^ t : ℕ) : ℝ) ≤ ((t : ℝ) + 1) * L := by
-        calc Real.logb 2 ((s * (s + 1) ^ t : ℕ) : ℝ)
-            ≤ Real.logb 2 (((s : ℝ) + 2) ^ (t + 1)) :=
-              Real.logb_le_logb_of_le (by norm_num) (by exact_mod_cast hM_pos) hM_le
-          _ = ((t : ℝ) + 1) * L := by rw [Real.logb_pow, Nat.cast_add, Nat.cast_one]
+        refine (Real.logb_le_logb_of_le (by norm_num) (by exact_mod_cast hM_pos) hM_le).trans_eq ?_
+        rw [Real.logb_pow, Nat.cast_add, Nat.cast_one]
       have hclog := clog_two_le_logb_add_one hM_pos
-      have hCeq : (C : ℝ) = 1 + (Nat.clog 2 (s * (s + 1) ^ t) : ℝ) := by
-        simp [C]
+      have hCeq : (C : ℝ) = 1 + (Nat.clog 2 (s * (s + 1) ^ t) : ℝ) := by simp [C]
       nlinarith
     have hrounds_le : 1 + 2 * b * Real.log (s : ℝ) ≤ 3 * b * L := by
-      have hs_r : (1 : ℝ) ≤ (s : ℝ) := by exact_mod_cast hs1
-      have hlogs : Real.log (s : ℝ) ≤ L :=
-        (Real.log_le_log (by positivity) (by linarith)).trans
-          (hlog_le_logb ((s : ℝ) + 2) (by linarith))
+      have := hlog_le_L (by positivity) (by linarith : (s : ℝ) ≤ (s : ℝ) + 2)
       nlinarith
-    have hL0 : #(liveMonomials f ∅ ∅) = s := by
-      rw [liveMonomials_empty_empty]
-      rfl
     obtain ⟨tree, htree_eval, htree_depth⟩ :=
-      exists_andTree_of_liveMonomials f hconst s ∅ ∅ hL0
-    have hcomp : tree.Computes f := fun x =>
-      htree_eval x (Finset.empty_subset _) (fun _ hF => (Finset.notMem_empty _ hF).elim)
+      exists_andTree_of_liveMonomials f hconst s ∅ ∅ (by rw [liveMonomials_empty_empty]; rfl)
     have hdt_le : (complexity f : ℝ) ≤ (tree.depth : ℝ) := by
-      exact_mod_cast complexity_le_of_computes hcomp
+      exact_mod_cast complexity_le_of_computes fun x =>
+        htree_eval x (Finset.empty_subset _) (fun _ hF => (Finset.notMem_empty _ hF).elim)
     simp only [Nat.ne_of_gt hs1, ↓reduceIte] at htree_depth
-    have hC_nn : 0 ≤ (C : ℝ) := Nat.cast_nonneg C
-    have h1_nn : 0 ≤ 1 + 2 * b * Real.log (s : ℝ) := by
-      have : 0 ≤ Real.log (s : ℝ) := Real.log_nonneg (by exact_mod_cast hs1)
-      positivity
+    have h1_nn : 0 ≤ 1 + 2 * b * Real.log (s : ℝ) :=
+      add_nonneg zero_le_one (mul_nonneg (by positivity) (Real.log_nonneg (by cast_linarith)))
     calc (complexity f : ℝ)
         ≤ (C : ℝ) * (1 + 2 * b * Real.log (s : ℝ)) := hdt_le.trans htree_depth
       _ ≤ (100 * b * L ^ 2) * (3 * b * L) := mul_le_mul hC_le hrounds_le h1_nn (by positivity)
@@ -908,17 +758,8 @@ theorem complexity_le_natLog_pow_seven_sparsity {ι : Type*} [Fintype ι] [Decid
   set s := monomialSparsity fun x => bitVal ℝ (f x)
   have hlog_le : Real.logb 2 ((s : ℝ) + 2) ≤ 2 * ((Nat.log 2 s + 1 : ℕ) : ℝ) := by
     have hpow : (s : ℝ) + 2 ≤ (2 : ℝ) ^ (2 * (Nat.log 2 s + 1)) := by
-      have h1 : s + 2 ≤ 2 ^ (Nat.log 2 s + 2) := by
-        rcases Nat.eq_zero_or_pos s with hs0 | hspos
-        · simp [hs0]
-        · have hlt := Nat.lt_pow_succ_log_self (by norm_num : 1 < 2) s
-          have hpow1 : 2 ≤ 2 ^ (Nat.log 2 s + 1) := by
-            simpa only [pow_one] using Nat.pow_le_pow_right (by norm_num : 0 < 2) (Nat.succ_pos _)
-          rw [pow_succ]
-          omega
-      have h2 : 2 ^ (Nat.log 2 s + 2) ≤ 2 ^ (2 * (Nat.log 2 s + 1)) :=
-        Nat.pow_le_pow_right (by norm_num) (by omega)
-      exact_mod_cast h1.trans h2
+      have h1 : s + 2 ≤ 2 ^ (2 * (Nat.log 2 s + 1)) := by nat_log
+      exact_mod_cast h1
     rw [Real.logb_le_iff_le_rpow (by norm_num : (1 : ℝ) < 2) (by positivity)]
     have hexp : (2 : ℝ) * ((Nat.log 2 s + 1 : ℕ) : ℝ) = ((2 * (Nat.log 2 s + 1) : ℕ) : ℝ) := by
       push_cast

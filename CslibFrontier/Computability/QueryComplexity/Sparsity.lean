@@ -43,7 +43,6 @@ We also record the sparsity bounds for the two examples discussed in
 ## Main definitions
 
 * `Cslib.QueryComplexity.sparsity`: exact monomial sparsity `spar(f)`.
-* `Cslib.QueryComplexity.monomialL1Norm`: monomial `ℓ₁`-norm `‖f‖₁ = ∑_S |α_S|`.
 * `Cslib.QueryComplexity.approxSparsity`: `ε`-approximate sparsity `spar̃_ε(f)`.
 
 ## Main results
@@ -85,11 +84,6 @@ variable {n : ℕ}
 nonzero non-constant monomials in its real multilinear representation ([McGuire2026], Section 1). -/
 @[expose] noncomputable def sparsity (f : BooleanFunction n) : ℕ :=
   BitString.monomialSparsity fun x => bitVal ℝ (f x)
-
-/-- The monomial `ℓ₁`-norm `‖f‖₁ = ∑_S |α_S|` of a Boolean function `f` ([McGuire2026],
-Section 1). -/
-@[expose] noncomputable def monomialL1Norm (f : BooleanFunction n) : ℝ :=
-  BitString.monomialL1Norm fun x => bitVal ℝ (f x)
 
 /-- The `ε`-approximate sparsity `spar̃_ε(f)` of a Boolean function `f`: the minimum monomial
 sparsity of a real function `g : BitString n → ℝ` within `ε` of `f` on every input
@@ -231,88 +225,60 @@ theorem sparsity_kushilevitzIter_le (t : ℕ) :
     sparsity (kushilevitzIter t) ≤ 42 ^ (3 ^ t) := by
   suffices h :
       #(monomialSupport fun x => bitVal ℝ (kushilevitzIter t x)) ≤ 42 ^ ((3 ^ t - 1) / 2) by
-    refine (monomialSparsity_le_card_monomialSupport _).trans (h.trans ?_)
-    exact Nat.pow_le_pow_right (by norm_num) ((Nat.div_le_self _ _).trans (Nat.sub_le _ _))
+    exact (monomialSparsity_le_card_monomialSupport _).trans
+      (h.trans (Nat.pow_le_pow_right (by norm_num) ((Nat.div_le_self _ _).trans (Nat.sub_le _ _))))
   have hk6_deg : (fun x : BitString 6 => bitVal ℝ (kushilevitz6 x)) ∈ lowDegree ℝ (Fin 6) 3 :=
     degree_le_iff_mem_lowDegree.mp degree_kushilevitz6.le
   have hk6_supp : #(monomialSupport fun x : BitString 6 => bitVal ℝ (kushilevitz6 x)) ≤ 42 := by
-    have hle := card_monomialSupport_le_sum_choose_of_mem_lowDegree hk6_deg
-    have h42 : ∑ k ∈ range 4, Nat.choose 6 k = 42 := by decide
-    rw [Fintype.card_fin] at hle
-    exact hle.trans_eq h42
+    simpa only [Fintype.card_fin] using
+      (card_monomialSupport_le_sum_choose_of_mem_lowDegree hk6_deg).trans_eq
+        (by decide : ∑ k ∈ range 4, Nat.choose 6 k = 42)
   induction t with
   | zero =>
     have hdeg0 : (fun x : BitString (6 ^ 0) => bitVal ℝ (kushilevitzIter 0 x)) =
-        monomial ℝ ({⟨0, Nat.one_pos⟩} : Finset (Fin (6 ^ 0))) := by
+        fun x => monomial ℝ ({⟨0, Nat.one_pos⟩} : Finset (Fin (6 ^ 0))) x * (1 : ℝ) := by
       funext x
-      rw [kushilevitzIter_zero, monomial_singleton]
-    have hsub : monomialSupport (monomial ℝ ({⟨0, Nat.one_pos⟩} : Finset (Fin (6 ^ 0)))) ⊆
-        {({⟨0, Nat.one_pos⟩} : Finset (Fin (6 ^ 0)))} := fun S hS => by
-      rw [mem_monomialSupport, monomialCoeff_monomial] at hS
-      rw [mem_singleton]
-      by_contra hne
-      exact hS (ite_eq_right (Ne.symm hne))
-    have hcard :
-        #(monomialSupport fun x : BitString (6 ^ 0) => bitVal ℝ (kushilevitzIter 0 x)) ≤ 1 := by
-      rw [hdeg0]
-      exact (card_le_card hsub).trans_eq (card_singleton _)
-    exact hcard.trans (by norm_num)
+      rw [kushilevitzIter_zero, monomial_singleton, mul_one]
+    rw [hdeg0]
+    exact ((card_monomialSupport_mul_monomial_le _ _).trans
+      (card_monomialSupport_const_le (1 : ℝ))).trans (by norm_num)
   | succ t ih =>
-    have hcomp := card_monomialSupport_comp_le (R := ℝ)
-      (fun y : BitString 6 => bitVal ℝ (kushilevitz6 y))
-      (fun j : Fin 6 => fun x : BitString (6 ^ (t + 1)) =>
-        kushilevitzIter t fun i : Fin (6 ^ t) => x (finProdFinEquiv (i, j)))
+    let slice (j : Fin 6) (x : BitString (6 ^ (t + 1))) : Bool :=
+      kushilevitzIter t fun i : Fin (6 ^ t) => x (finProdFinEquiv (i, j))
     have hslice (j : Fin 6) :
-        #(monomialSupport fun x : BitString (6 ^ (t + 1)) =>
-          bitVal ℝ (kushilevitzIter t fun i : Fin (6 ^ t) => x (finProdFinEquiv (i, j)))) ≤
-          42 ^ ((3 ^ t - 1) / 2) := by
-      let e : Fin (6 ^ t) ↪ Fin (6 ^ (t + 1)) :=
+        #(monomialSupport fun x => bitVal ℝ (slice j x)) ≤ 42 ^ ((3 ^ t - 1) / 2) :=
+      (card_monomialSupport_comp_embedding_le
         ⟨fun i => finProdFinEquiv (i, j), fun _ _ h =>
           congrArg Prod.fst (finProdFinEquiv.injective h)⟩
-      exact (card_monomialSupport_comp_embedding_le e fun y =>
-        bitVal ℝ (kushilevitzIter t y)).trans ih
-    have hprod_le (T : Finset (Fin 6))
-        (hT : T ∈ monomialSupport fun y : BitString 6 => bitVal ℝ (kushilevitz6 y)) :
-        ∏ j ∈ T, #(monomialSupport fun x : BitString (6 ^ (t + 1)) =>
-          bitVal ℝ (kushilevitzIter t fun i : Fin (6 ^ t) => x (finProdFinEquiv (i, j)))) ≤
-        (42 ^ ((3 ^ t - 1) / 2)) ^ 3 := by
-      have hcardT : #T ≤ 3 := by
-        by_contra hlt
-        exact (mem_monomialSupport.mp hT)
-          (subsetMobius_eq_zero_of_mem_lowDegree hk6_deg (Nat.lt_of_not_ge hlt))
-      calc ∏ j ∈ T, #(monomialSupport fun x : BitString (6 ^ (t + 1)) =>
-            bitVal ℝ (kushilevitzIter t fun i : Fin (6 ^ t) => x (finProdFinEquiv (i, j))))
-          ≤ ∏ _j ∈ T, 42 ^ ((3 ^ t - 1) / 2) :=
-            Finset.prod_le_prod fun j _ => hslice j
-        _ = (42 ^ ((3 ^ t - 1) / 2)) ^ #T := by simp
-        _ ≤ (42 ^ ((3 ^ t - 1) / 2)) ^ 3 :=
-            Nat.pow_le_pow_right (by positivity) hcardT
+        fun y => bitVal ℝ (kushilevitzIter t y)).trans ih
     have hsum :
         ∑ T ∈ monomialSupport (fun y : BitString 6 => bitVal ℝ (kushilevitz6 y)),
-          ∏ j ∈ T, #(monomialSupport fun x : BitString (6 ^ (t + 1)) =>
-            bitVal ℝ (kushilevitzIter t fun i : Fin (6 ^ t) => x (finProdFinEquiv (i, j)))) ≤
+          ∏ j ∈ T, #(monomialSupport fun x => bitVal ℝ (slice j x)) ≤
         42 * (42 ^ ((3 ^ t - 1) / 2)) ^ 3 := by
       calc _ ≤ ∑ _T ∈ monomialSupport (fun y : BitString 6 => bitVal ℝ (kushilevitz6 y)),
-              (42 ^ ((3 ^ t - 1) / 2)) ^ 3 := Finset.sum_le_sum hprod_le
+              (42 ^ ((3 ^ t - 1) / 2)) ^ 3 := by
+            refine Finset.sum_le_sum fun T hT => ?_
+            have hcardT : #T ≤ 3 := by
+              by_contra hlt
+              exact (mem_monomialSupport.mp hT)
+                (subsetMobius_eq_zero_of_mem_lowDegree hk6_deg (Nat.lt_of_not_ge hlt))
+            exact (Finset.prod_le_prod fun j _ => hslice j).trans <| by
+              simpa only [Finset.prod_const] using
+                Nat.pow_le_pow_right (by positivity) hcardT
         _ = #(monomialSupport fun y : BitString 6 => bitVal ℝ (kushilevitz6 y)) *
               (42 ^ ((3 ^ t - 1) / 2)) ^ 3 := by simp
         _ ≤ 42 * (42 ^ ((3 ^ t - 1) / 2)) ^ 3 := Nat.mul_le_mul_right _ hk6_supp
     have hexp_eq : 42 * (42 ^ ((3 ^ t - 1) / 2)) ^ 3 = 42 ^ ((3 ^ (t + 1) - 1) / 2) := by
       rw [← pow_mul, ← pow_succ']
-      congr 1
-      have hodd : ∀ k : ℕ, 3 ^ k % 2 = 1 := fun k => by
-        induction k with
-        | zero => rfl
-        | succ k ihk => rw [pow_succ]; omega
-      have hodd_t := hodd t
+      have hodd : 3 ^ t % 2 = 1 := Nat.odd_iff.mp ((by decide : Odd 3).pow)
       have hge1 : 1 ≤ 3 ^ t := Nat.one_le_pow t 3 (by norm_num)
+      congr 1
       rw [pow_succ]
       omega
-    have hfun : (fun x : BitString (6 ^ (t + 1)) => bitVal ℝ (kushilevitzIter (t + 1) x)) =
-        fun x => bitVal ℝ (kushilevitz6 fun j : Fin 6 =>
-          kushilevitzIter t fun i : Fin (6 ^ t) => x (finProdFinEquiv (i, j))) :=
-      funext fun x => congrArg (bitVal ℝ) (kushilevitzIter_succ t x)
-    rw [hfun]
-    exact hcomp.trans (hsum.trans_eq hexp_eq)
+    rw [show (fun x : BitString (6 ^ (t + 1)) => bitVal ℝ (kushilevitzIter (t + 1) x)) =
+        fun x => bitVal ℝ (kushilevitz6 fun j => slice j x) from
+      funext fun x => congrArg (bitVal ℝ) (kushilevitzIter_succ t x)]
+    exact (card_monomialSupport_comp_le (R := ℝ) (fun y => bitVal ℝ (kushilevitz6 y)) slice).trans
+      (hsum.trans_eq hexp_eq)
 
 end Cslib.QueryComplexity

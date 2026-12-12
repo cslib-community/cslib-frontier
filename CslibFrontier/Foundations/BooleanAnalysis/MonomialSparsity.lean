@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.BooleanAnalysis.Degree
+public import Mathlib.Basic.Real.Basic
 public import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
@@ -143,10 +143,6 @@ theorem mem_inducedFamily {𝓜 : Finset (Finset ι)} {X S : Finset ι} :
     S ∈ inducedFamily 𝓜 X ↔ S ∈ 𝓜 ∧ S ⊆ X := by
   simp [inducedFamily]
 
-theorem inducedFamily_subset (𝓜 : Finset (Finset ι)) (X : Finset ι) :
-    inducedFamily 𝓜 X ⊆ 𝓜 :=
-  filter_subset _ _
-
 theorem inducedFamily_mono {𝓜 : Finset (Finset ι)} {X Y : Finset ι} (hXY : X ⊆ Y) :
     inducedFamily 𝓜 X ⊆ inducedFamily 𝓜 Y := by
   intro S hS
@@ -167,17 +163,6 @@ theorem restrictOnes_restrictOnes {α : Type*} (Z₁ Z₂ : Finset ι) (g : (ι 
   funext i
   by_cases h1 : i ∈ Z₁ <;> by_cases h2 : i ∈ Z₂ <;> simp [h1, h2]
 
-theorem restrictOnes_apply_indicator {α : Type*} (Z X : Finset ι) (g : (ι → Bool) → α) :
-    restrictOnes Z g (fun i => decide (i ∈ X)) = g (fun i => decide (i ∈ X ∪ Z)) := by
-  simp only [restrictOnes]
-  congr 1
-  funext i
-  by_cases hX : i ∈ X <;> by_cases hZ : i ∈ Z <;> simp [hX, hZ]
-
-theorem restrictOnes_comp {α β : Type*} (Z : Finset ι) (h : α → β) (g : (ι → Bool) → α) :
-    restrictOnes Z (fun x => h (g x)) = fun x => h (restrictOnes Z g x) :=
-  rfl
-
 section AddCommGroup
 
 variable [AddCommGroup M]
@@ -194,14 +179,6 @@ theorem monomialCoeff_add (g h : (ι → Bool) → M) (S : Finset ι) :
 theorem monomialCoeff_sub (g h : (ι → Bool) → M) (S : Finset ι) :
     monomialCoeff (fun x => g x - h x) S = monomialCoeff g S - monomialCoeff h S :=
   subsetMobius_sub _ _ S
-
-theorem monomialCoeff_neg (g : (ι → Bool) → M) (S : Finset ι) :
-    monomialCoeff (fun x => -g x) S = -monomialCoeff g S := by
-  have h := monomialCoeff_sub (fun _ => (0 : M)) g S
-  simp only [zero_sub] at h
-  have h0 : monomialCoeff (fun _ : ι → Bool => (0 : M)) S = 0 := by
-    simp [monomialCoeff, subsetMobius]
-  rw [h, h0, zero_sub]
 
 theorem monomialCoeff_sum {κ : Type*} (s : Finset κ) (g : κ → (ι → Bool) → M) (S : Finset ι) :
     monomialCoeff (fun x => ∑ k ∈ s, g k x) S = ∑ k ∈ s, monomialCoeff (g k) S :=
@@ -222,10 +199,6 @@ theorem monomialCoeff_const (c : M) (S : Finset ι) :
           (fun _ hT => by rw [card_sdiff_of_subset (mem_powerset.mp hT)])
       rw [hbij, sum_powerset_neg_one_pow_card, ite_eq_right hS]
     rw [← sum_smul, hpow, zero_smul]
-
-theorem monomialCoeff_const_add (c : M) (g : (ι → Bool) → M) {S : Finset ι} (hS : S.Nonempty) :
-    monomialCoeff (fun x => c + g x) S = monomialCoeff g S := by
-  rw [monomialCoeff_add, monomialCoeff_const, ite_eq_right hS.ne_empty, zero_add]
 
 theorem monomialCoeff_const_sub (c : M) (g : (ι → Bool) → M) {S : Finset ι} (hS : S.Nonempty) :
     monomialCoeff (fun x => c - g x) S = -monomialCoeff g S := by
@@ -733,9 +706,6 @@ section L1Norm
 
 variable [Fintype ι]
 
-theorem monomialL1Norm_nonneg (g : (ι → Bool) → ℝ) : 0 ≤ monomialL1Norm g :=
-  sum_nonneg fun _ _ => abs_nonneg _
-
 theorem monomialL1Norm_const (c : ℝ) : monomialL1Norm (fun _ : ι → Bool => c) = |c| := by
   rw [monomialL1Norm, sum_eq_single ∅]
   · simp
@@ -781,13 +751,6 @@ theorem monomialL1Norm_restrictOnes_le (Z : Finset ι) (g : (ι → Bool) → �
           exact sum_nonneg fun _ _ => abs_nonneg _
     _ = monomialL1Norm g :=
         sum_fiberwise_of_maps_to (g := fun S : Finset ι => S \ Z) (fun _ _ => mem_univ _) _
-
-theorem monomialL1Norm_comp_equiv {κ : Type*} [Fintype κ] [DecidableEq κ] (e : ι ≃ κ)
-    (g : (κ → Bool) → ℝ) :
-    monomialL1Norm (fun x => g (x ∘ e.symm)) = monomialL1Norm g := by
-  unfold monomialL1Norm
-  refine Fintype.sum_equiv (Equiv.finsetCongr e) _ _ fun S => ?_
-  rw [monomialCoeff_comp_equiv e g S, Equiv.finsetCongr_apply]
 
 end L1Norm
 

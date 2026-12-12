@@ -14,8 +14,9 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.QueryComplexity.NisanSzegedy
 import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Probability.Product
+import CslibFrontier.Probability.Product.Split
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -206,106 +207,27 @@ private theorem exists_pathWitness_of_le_depth (S : Finset (Fin n)) (B : Fin m �
         rw [DecisionTree.depth_node] at hdepth
         have hmax : t ≤ max (coverTree S B U (avail.erase i)).depth
             (coverTree S B (U ∪ B i) (avail.erase i)).depth := by omega
-        let mkIdx (idx' : Fin t ↪ Fin m) (havail' : ∀ k, idx' k ∈ avail.erase i) :
-            Fin (t + 1) ↪ Fin m :=
-          ⟨Fin.cons i idx', fun x y hxy => by
-            cases x using Fin.cases <;> cases y using Fin.cases
-            · rfl
-            · exfalso
-              rename_i y'
-              have hmem := havail' y'
-              simp only [Fin.cons_zero, Fin.cons_succ] at hxy
-              exact (Finset.notMem_erase i avail) (hxy ▸ hmem)
-            · exfalso
-              rename_i x'
-              have hmem := havail' x'
-              simp only [Fin.cons_zero, Fin.cons_succ] at hxy
-              exact (Finset.notMem_erase i avail) (hxy.symm ▸ hmem)
-            · simp only [Fin.cons_succ] at hxy
-              exact congrArg Fin.succ (idx'.injective hxy)⟩
-        rcases le_max_iff.mp hmax with h0 | h1
-        · obtain ⟨idx', a', havail', hpw'⟩ := ih U (avail.erase i) h0
-          refine ⟨mkIdx idx' havail', Fin.cons false a', fun k => ?_, ?_⟩
-          · exact Fin.cases hi (fun k' => Finset.mem_of_mem_erase (havail' k')) k
-          · exact ⟨hne, hvi, hpw'⟩
-        · obtain ⟨idx', a', havail', hpw'⟩ := ih (U ∪ B i) (avail.erase i) h1
-          refine ⟨mkIdx idx' havail', Fin.cons true a', fun k => ?_, ?_⟩
-          · exact Fin.cases hi (fun k' => Finset.mem_of_mem_erase (havail' k')) k
-          · exact ⟨hne, hvi, hpw'⟩
+        obtain ⟨b, hb⟩ : ∃ b : Bool,
+            t ≤ (coverTree S B (if b then U ∪ B i else U) (avail.erase i)).depth := by
+          rcases le_max_iff.mp hmax with h0 | h1
+          · exact ⟨false, h0⟩
+          · exact ⟨true, h1⟩
+        obtain ⟨idx', a', havail', hpw'⟩ := ih _ (avail.erase i) hb
+        refine ⟨⟨Fin.cons i idx', fun x y hxy => ?_⟩, Fin.cons b a',
+          Fin.cases hi (fun k' => Finset.mem_of_mem_erase (havail' k')), hne, hvi, hpw'⟩
+        cases x using Fin.cases <;> cases y using Fin.cases
+        · rfl
+        · exfalso
+          rename_i y'
+          simp only [Fin.cons_zero, Fin.cons_succ] at hxy
+          exact Finset.notMem_erase i avail (by simpa [← hxy] using havail' y')
+        · exfalso
+          rename_i x'
+          simp only [Fin.cons_zero, Fin.cons_succ] at hxy
+          exact Finset.notMem_erase i avail (by simpa [hxy] using havail' x')
+        · exact congrArg Fin.succ (idx'.injective (by simpa using hxy))
       · rw [dite_eq_right hc] at hdepth
         simp at hdepth
-
-/-- Pulling an i.i.d. product distribution back along an injection `e : Fin t ↪ Fin m` yields the
-i.i.d. product distribution on `Fin t`. -/
-private theorem pi_map_comp_embedding {α : Type*} [Finite α] {t m : ℕ}
-    (e : Fin t ↪ Fin m) (μ : PMF α) :
-    (Probability.PMF.pi fun _ : Fin m => μ).map (fun B k => B (e k)) =
-      Probability.PMF.pi fun _ : Fin t => μ := by
-  classical
-  have := Fintype.ofFinite α
-  ext C
-  rw [PMF.map_apply, tsum_fintype, Probability.PMF.pi_apply]
-  let S : Finset (Fin m) := Finset.univ.image e
-  let eS : Fin t ≃ {j : Fin m // j ∈ S} :=
-    Equiv.ofBijective (fun k => ⟨e k, Finset.mem_image.mpr ⟨k, Finset.mem_univ k, rfl⟩⟩)
-      ⟨fun _ _ h => e.injective (congrArg Subtype.val h), fun ⟨j, hj⟩ => by
-        obtain ⟨k, -, hk⟩ := Finset.mem_image.mp hj
-        exact ⟨k, Subtype.ext hk⟩⟩
-  let split : (Fin m → α) ≃ (Fin t → α) × ({j : Fin m // j ∉ S} → α) :=
-    { toFun := fun B => (fun k => B (e k), fun j => B j.val)
-      invFun := fun p j => if hj : j ∈ S then p.1 (eS.symm ⟨j, hj⟩) else p.2 ⟨j, hj⟩
-      left_inv := fun B => by
-        funext j
-        by_cases hj : j ∈ S
-        · simp only [dite_eq_left hj]
-          have heq : e (eS.symm ⟨j, hj⟩) = j :=
-            congrArg Subtype.val (eS.apply_symm_apply ⟨j, hj⟩)
-          rw [heq]
-        · simp [hj]
-      right_inv := fun p => by
-        ext k
-        · have hk : e k ∈ S := Finset.mem_image.mpr ⟨k, Finset.mem_univ k, rfl⟩
-          simp only [dite_eq_left hk]
-          have : eS.symm ⟨e k, hk⟩ = k := by
-            apply eS.injective
-            rw [eS.apply_symm_apply]
-            rfl
-          rw [this]
-        · simp [k.property] }
-  rw [Fintype.sum_equiv split _ (fun p : (Fin t → α) × ({j : Fin m // j ∉ S} → α) =>
-    if C = p.1 then (∏ k : Fin t, μ (p.1 k)) * (∏ j : {j : Fin m // j ∉ S}, μ (p.2 j)) else 0)
-    (fun B => by
-      simp only [split, Equiv.coe_fn_mk, Probability.PMF.pi_apply]
-      split_ifs with h
-      · rw [← Finset.prod_filter_mul_prod_filter_not Finset.univ (· ∈ S)]
-        congr 1
-        · refine Finset.prod_bij (fun k _ => e k)
-            (fun k _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-              Finset.mem_image.mpr ⟨k, Finset.mem_univ k, rfl⟩⟩)
-            (fun _ _ _ _ h => e.injective h)
-            (fun j hj => by
-              obtain ⟨k, -, rfl⟩ := Finset.mem_image.mp (Finset.mem_filter.mp hj).2
-              exact ⟨k, Finset.mem_univ k, rfl⟩)
-            (fun _ _ => rfl) |>.symm
-        · refine Finset.prod_bij (fun j _ => j.val)
-            (fun j _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, j.property⟩)
-            (fun _ _ _ _ h => Subtype.ext h)
-            (fun j hj => ⟨⟨j, (Finset.mem_filter.mp hj).2⟩, Finset.mem_univ _, rfl⟩)
-            (fun _ _ => rfl) |>.symm
-      · rfl)]
-  rw [Fintype.sum_prod_type]
-  rw [Finset.sum_eq_single C]
-  · simp only [↓reduceIte]
-    rw [← Finset.mul_sum]
-    have h1 : ∑ B' : {j : Fin m // j ∉ S} → α, ∏ j : {j : Fin m // j ∉ S}, μ (B' j) = 1 := by
-      rw [← Fintype.prod_sum (fun (_ : {j : Fin m // j ∉ S}) (a : α) => μ a)]
-      refine Finset.prod_eq_one fun _ _ => ?_
-      simpa only [tsum_fintype] using μ.tsum_coe
-    rw [h1, mul_one]
-  · intro C' _ hne
-    exact Finset.sum_eq_zero fun _ _ => ite_eq_right (Ne.symm hne)
-  · intro hC
-    exact absurd (Finset.mem_univ C) hC
 
 /-- Probability bound for a fixed proposed path ([McGuire2026], Section 5): under `t` independent
 draws from a `p`-smooth distribution `μ`, `Pr[PathWitness S U a C] ≤ p ^ t`. -/
@@ -326,63 +248,35 @@ private theorem prob_pathWitness_le (S : Finset (Fin n)) {p : ℝ} (hp : 0 ≤ p
     intro U a
     by_cases hne : (S \ U).Nonempty
     · set v := (S \ U).min' hne
-      rw [Probability.PMF.toOuterMeasure_apply_toReal]
-      let e : Block n × (Fin t → Block n) ≃ (Fin (t + 1) → Block n) :=
-        Fin.consEquiv fun _ : Fin (t + 1) => Block n
-      rw [← Fintype.sum_equiv e _ _ (fun _ => rfl)]
-      rw [Fintype.sum_prod_type]
-      have hfactor (C₀ : Block n) (C' : Fin t → Block n) :
-          (Probability.PMF.pi (fun _ : Fin (t + 1) => μ) (e (C₀, C'))).toReal =
-            (μ C₀).toReal * (Probability.PMF.pi (fun _ : Fin t => μ) C').toReal := by
-        simp only [e, Fin.consEquiv_apply, Probability.PMF.pi_apply, Fin.prod_univ_succ,
-          Fin.cons_zero, Fin.cons_succ, ENNReal.toReal_mul]
-      calc ∑ C₀ : Block n, ∑ C' : Fin t → Block n,
-              (if e (C₀, C') ∈ {C | PathWitness S U a C} then
-                (Probability.PMF.pi (fun _ : Fin (t + 1) => μ) (e (C₀, C'))).toReal else 0)
-          = ∑ C₀ : Block n, (μ C₀).toReal *
-              if v ∈ C₀ then
-                ((Probability.PMF.pi fun _ : Fin t => μ).toOuterMeasure
-                  {C' | PathWitness S (if a 0 then U ∪ C₀ else U)
-                    (fun k => a k.succ) C'}).toReal
-              else 0 := by
-            refine Finset.sum_congr rfl fun C₀ _ => ?_
-            by_cases hv : v ∈ C₀
-            · rw [ite_eq_left hv, Probability.PMF.toOuterMeasure_apply_toReal, Finset.mul_sum]
-              refine Finset.sum_congr rfl fun C' _ => ?_
-              have hiff : e (C₀, C') ∈ {C | PathWitness S U a C} ↔
-                  C' ∈ {C' | PathWitness S (if a 0 then U ∪ C₀ else U)
-                    (fun k => a k.succ) C'} := by
-                simp only [Set.mem_ofPred_eq, PathWitness, e, Fin.consEquiv_apply, Fin.cons_zero,
-                  Fin.cons_succ]
-                exact ⟨fun ⟨_, _, hpw⟩ => hpw, fun hpw => ⟨hne, hv, hpw⟩⟩
-              by_cases hC' : C' ∈ {C' | PathWitness S (if a 0 then U ∪ C₀ else U)
-                  (fun k => a k.succ) C'}
-              · rw [ite_eq_left (hiff.mpr hC'), ite_eq_left hC', hfactor]
-              · rw [ite_eq_right (mt hiff.mp hC'), ite_eq_right hC', mul_zero]
-            · rw [ite_eq_right hv, mul_zero]
-              refine Finset.sum_eq_zero fun C' _ => ?_
-              refine ite_eq_right fun hmem => hv ?_
-              rcases hmem with ⟨_, hv', _⟩
-              simpa [e, v] using hv'
-        _ ≤ ∑ C₀ : Block n, (μ C₀).toReal * (if v ∈ C₀ then p ^ t else 0) := by
+      rw [Probability.PMF.pi_fin_succ, Probability.PMF.toOuterMeasure_bind_toReal]
+      calc ∑ C₀ : Block n, (μ C₀).toReal *
+              (((Probability.PMF.pi fun _ : Fin t => μ).map (Fin.cons C₀)).toOuterMeasure
+                {C | PathWitness S U a C}).toReal
+          ≤ ∑ C₀ : Block n, (μ C₀).toReal * (if v ∈ C₀ then p ^ t else 0) := by
             refine Finset.sum_le_sum fun C₀ _ =>
               mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+            rw [_root_.PMF.toOuterMeasure_map_apply]
             by_cases hv : v ∈ C₀
-            · rw [ite_eq_left hv, ite_eq_left hv]
-              exact ih _ _
-            · rw [ite_eq_right hv, ite_eq_right hv]
+            · rw [ite_eq_left hv]
+              have hsub : Fin.cons C₀ ⁻¹' {C | PathWitness S U a C} ⊆
+                  {C' | PathWitness S (if a 0 then U ∪ C₀ else U) (fun k => a k.succ) C'} :=
+                fun _ ⟨_, _, hpw⟩ => hpw
+              exact (ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
+                (MeasureTheory.measure_mono hsub)).trans (ih _ _)
+            · rw [ite_eq_right hv]
+              have hempty : Fin.cons C₀ ⁻¹' {C | PathWitness S U a C} = ∅ :=
+                Set.eq_empty_iff_forall_notMem.mpr fun _ ⟨_, hv', _⟩ =>
+                  hv (by simpa [v] using hv')
+              rw [hempty, MeasureTheory.measure_empty, ENNReal.toReal_zero]
         _ = (μ.toOuterMeasure {C₀ : Block n | v ∈ C₀}).toReal * p ^ t := by
-            rw [Probability.PMF.toOuterMeasure_apply_toReal, Finset.sum_mul]
+            rw [Probability.PMF.toOuterMeasure_toReal_eq_sum_ite, Finset.sum_mul]
             refine Finset.sum_congr rfl fun C₀ _ => ?_
             simp only [Set.mem_ofPred_eq]
             split_ifs <;> ring
         _ ≤ p * p ^ t := mul_le_mul_of_nonneg_right (hsmooth v) (pow_nonneg hp t)
         _ = p ^ (t + 1) := (pow_succ' p t).symm
-    · have hempty : {C : Fin (t + 1) → Block n | PathWitness S U a C} = ∅ := by
-        ext C
-        simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
-        rintro ⟨h, _, _⟩
-        exact hne h
+    · have hempty : {C : Fin (t + 1) → Block n | PathWitness S U a C} = ∅ :=
+        Set.eq_empty_iff_forall_notMem.mpr fun _ ⟨h, _, _⟩ => hne h
       rw [hempty, MeasureTheory.measure_empty, ENNReal.toReal_zero]
       exact pow_nonneg hp (t + 1)
 
@@ -414,7 +308,8 @@ private theorem exists_coverTree_depth_le {b : ℝ} (hb : 0 < b) {m : ℕ}
       intro p _
       have hev : {B : Fin m → Block n | PathWitness S Y p.2 (fun k => B (p.1 k))} =
           (fun B k => B (p.1 k)) ⁻¹' {C | PathWitness S Y p.2 C} := rfl
-      rw [hev, ← _root_.PMF.toOuterMeasure_map_apply, pi_map_comp_embedding p.1 μ]
+      rw [hev, ← _root_.PMF.toOuterMeasure_map_apply,
+        Probability.PMF.pi_map_comp_injective (fun _ => μ) p.1.injective]
       exact prob_pathWitness_le S (inv_nonneg.mpr hb.le) hsmooth t Y p.2
     have hcard : (#I : ℝ) ≤ (2 * (m : ℝ)) ^ t := by
       have hle_emb : Fintype.card (Fin t ↪ Fin m) ≤ m ^ t := by
@@ -507,10 +402,7 @@ theorem one_sub_two_mul_mul_fractionalMonotoneBlockSensitivity_le_approxSparsity
       let g : BooleanFunction m := fun z => f (X z)
       let gApprox : BitString m → ℝ := fun z => g' (X z)
       have hX0 : X (fun _ => false) = Y := by
-        have : Xset (fun _ => false) = supportEquiv Y := by simp [Xset]
-        funext i
-        rw [show X (fun _ => false) i = decide (i ∈ Xset (fun _ => false)) from rfl, this]
-        exact congrFun (supportEquiv.left_inv Y) i
+        simp [X, Xset]
       have hXunit (j : Fin m) :
           X (Function.update (fun _ => false) j true) = flipBlock (B j) Y := by
         have hset : Xset (Function.update (fun _ => false) j true) = supportEquiv Y ∪ B j := by
@@ -518,13 +410,10 @@ theorem one_sub_two_mul_mul_fractionalMonotoneBlockSensitivity_le_approxSparsity
           congr 1
           ext i
           simp only [Finset.mem_biUnion, Finset.mem_univ, true_and]
-          constructor
-          · rintro ⟨k, hk⟩
+          exact ⟨fun ⟨k, hk⟩ => by
             by_cases hkj : k = j
             · subst hkj; simpa using hk
-            · simp [hkj] at hk
-          · intro hi
-            exact ⟨j, by simp [hi]⟩
+            · simp [hkj] at hk, fun hi => ⟨j, by simp [hi]⟩⟩
         funext i
         rw [show X (Function.update (fun _ => false) j true) i =
           decide (i ∈ Xset (Function.update (fun _ => false) j true)) from rfl, hset,
@@ -532,13 +421,12 @@ theorem one_sub_two_mul_mul_fractionalMonotoneBlockSensitivity_le_approxSparsity
         by_cases hYi : Y i = true <;> by_cases hBi : i ∈ B j <;> simp [hYi, hBi]
       have hsens_m : m ≤ blockSensitivity g := by
         have hsensAt : m ≤ sensitivityAt g (fun _ => false) := by
-          have hall : ∀ j ∈ (Finset.univ : Finset (Fin m)),
-              IsSensitiveCoord g (fun _ => false) j := fun j _ => by
-            rw [IsSensitiveCoord, Bool.not_false]
-            change f (X (Function.update (fun _ => false) j true)) ≠ f (X (fun _ => false))
-            rw [hXunit j, hX0]
-            exact (hBsens j).2
-          simpa using card_le_sensitivityAt hall
+          simpa using card_le_sensitivityAt (f := g) (x := fun _ => false)
+            (S := Finset.univ) fun j _ => by
+              rw [IsSensitiveCoord, Bool.not_false]
+              change f (X (Function.update (fun _ => false) j true)) ≠ f (X (fun _ => false))
+              rw [hXunit j, hX0]
+              exact (hBsens j).2
         exact hsensAt.trans ((sensitivityAt_le_sensitivity g _).trans
           (sensitivity_le_blockSensitivity g))
       have hdeg : gApprox ∈ lowDegree ℝ (Fin m) (Nat.log 2 (approxSparsity ε f)) := by
@@ -548,24 +436,18 @@ theorem one_sub_two_mul_mul_fractionalMonotoneBlockSensitivity_le_approxSparsity
                 fun z => bitVal ℝ ((coverTree S B (supportEquiv Y) Finset.univ).eval z) := by
           funext z
           simp only [gApprox, X, Pi.add_apply, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
-          rw [apply_indicator_eq_const_add_sum_induced g' (Xset z)]
+          rw [apply_indicator_eq_const_add_sum_induced g' (Xset z), inducedFamily,
+            Finset.sum_filter]
           congr 1
-          have hsum_eq :
-              ∑ S ∈ inducedFamily (nonemptyMonomialSupport g') (Xset z), monomialCoeff g' S =
-              ∑ S ∈ nonemptyMonomialSupport g',
-                monomialCoeff g' S *
-                  bitVal ℝ (decide (S ⊆ Xset z)) := by
-            rw [inducedFamily, Finset.sum_filter]
-            refine Finset.sum_congr rfl fun S _ => ?_
-            by_cases hS : S ⊆ Xset z <;> simp [hS]
-          rw [hsum_eq]
           refine Finset.sum_congr rfl fun S _ => ?_
           rw [eval_coverTree S B (supportEquiv Y) Finset.univ z]
+          change (if S ⊆ Xset z then monomialCoeff g' S else 0) =
+            monomialCoeff g' S * bitVal ℝ (decide (S ⊆ Xset z))
+          by_cases hS : S ⊆ Xset z <;> simp [hS]
         rw [hexp]
         refine Submodule.add_mem _ (const_mem_lowDegree _ _) (Submodule.sum_mem _ fun S hS => ?_)
         refine Submodule.smul_mem _ _ (lowDegree_mono ?_ (DecisionTree.comp_eval_mem_lowDegree _ _))
-        have hle := hBdepth S hS
-        rwa [show #(nonemptyMonomialSupport g') = approxSparsity ε f from hsg'] at hle
+        simpa only [← hsg', monomialSparsity] using hBdepth S hS
       have hns := one_sub_two_mul_mul_blockSensitivity_le_of_mem_lowDegree (f := g) hdeg
         (fun z => happrox (X z))
       have hm_le : (m : ℝ) ≤ (blockSensitivity g : ℝ) := by exact_mod_cast hsens_m
@@ -629,43 +511,49 @@ theorem kushilevitzIter_log_sparsity_rpow_le_fmbs (t : ℕ) :
         ≤ 42 ^ (3 ^ t) := sparsity_kushilevitzIter_le t
       _ ≤ (2 ^ 6) ^ (3 ^ t) := Nat.pow_le_pow_left (by norm_num) _
       _ = 2 ^ (6 * 3 ^ t) := (pow_mul 2 6 (3 ^ t)).symm
+  have hpos : 0 < sparsity (kushilevitzIter t) := by
+    by_contra h0
+    have hconst := (sparsity_eq_zero_iff (kushilevitzIter t)).mp (by omega)
+    have hfmbs0 := (fractionalMonotoneBlockSensitivity_eq_zero_iff (kushilevitzIter t)).mpr hconst
+    rw [fractionalMonotoneBlockSensitivity_kushilevitzIter] at hfmbs0
+    exact absurd hfmbs0 (by positivity)
   have hlog : Real.logb 2 (sparsity (kushilevitzIter t) : ℝ) / 6 ≤ (3 : ℝ) ^ t := by
-    rcases Nat.eq_zero_or_pos (sparsity (kushilevitzIter t)) with h0 | hpos
-    · simp only [h0, Nat.cast_zero, Real.logb_zero, zero_div]
-      positivity
-    · have hle : Real.logb 2 (sparsity (kushilevitzIter t) : ℝ) ≤ (6 * 3 ^ t : ℕ) := by
-        rw [Real.logb_le_iff_le_rpow (by norm_num : (1 : ℝ) < 2) (by positivity),
-          Real.rpow_natCast]
-        exact_mod_cast hspar
-      rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_ofNat] at hle
-      linarith
-  have hlog_nonneg : 0 ≤ Real.logb 2 (sparsity (kushilevitzIter t) : ℝ) / 6 := by
-    rcases Nat.eq_zero_or_pos (sparsity (kushilevitzIter t)) with h0 | hpos
-    · simp [h0]
-    · have h1 : (1 : ℝ) ≤ sparsity (kushilevitzIter t) := by exact_mod_cast hpos
-      exact div_nonneg (Real.logb_nonneg (by norm_num) h1) (by norm_num)
+    have hle : Real.logb 2 (sparsity (kushilevitzIter t) : ℝ) ≤ (6 * 3 ^ t : ℕ) := by
+      rw [Real.logb_le_iff_le_rpow (by norm_num : (1 : ℝ) < 2) (by positivity),
+        Real.rpow_natCast]
+      exact_mod_cast hspar
+    rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_ofNat] at hle
+    linarith
+  have hlog_nonneg : 0 ≤ Real.logb 2 (sparsity (kushilevitzIter t) : ℝ) / 6 :=
+    div_nonneg (Real.logb_nonneg (by norm_num) (by exact_mod_cast hpos)) (by norm_num)
   have hexp_nonneg : 0 ≤ Real.logb 3 6 := Real.logb_nonneg (by norm_num) (by norm_num)
   calc (Real.logb 2 (sparsity (kushilevitzIter t) : ℝ) / 6) ^ Real.logb 3 6
       ≤ ((3 : ℝ) ^ t) ^ Real.logb 3 6 := Real.rpow_le_rpow hlog_nonneg hlog hexp_nonneg
     _ = ((6 ^ t : ℕ) : ℝ) := h3pow
 
-/-- **Sharpness of Theorem 4 on `OR_n`** ([McGuire2026], Section 2.2): `OR_n = threshold n 1` has
-`FMBS(OR_n) = n` (`fractionalMonotoneBlockSensitivity_threshold_one_right`) while
+/-- **Sharpness of Theorem 4 on `OR_n`** ([McGuire2026], Section 2.2): for `n ≥ 1`,
+`OR_n = threshold n 1` has `FMBS(OR_n) = n`
+(`fractionalMonotoneBlockSensitivity_threshold_one_right`) while
 `log₂(spar̃_{1/3}(OR_n)) ≤ (⌊√(2n)⌋ + 1) · log₂(n + 1)`. -/
-theorem logb_approxSparsity_threshold_one_right_le (n : ℕ) :
+theorem logb_approxSparsity_threshold_one_right_le (n : ℕ) (hn : 1 ≤ n) :
     Real.logb 2 (approxSparsity (1 / 3) (threshold n 1) : ℝ) ≤
       (Nat.sqrt (2 * n) + 1 : ℝ) * Real.logb 2 (n + 1 : ℝ) := by
-  rcases Nat.eq_zero_or_pos (approxSparsity (1 / 3) (threshold n 1)) with h0 | hpos
-  · simp only [h0, Nat.cast_zero, Real.logb_zero]
-    exact mul_nonneg (by positivity) (Real.logb_nonneg (by norm_num) (by linarith))
-  · have hbound : ((approxSparsity (1 / 3) (threshold n 1) : ℕ) : ℝ) ≤
-        ((n + 1 : ℝ)) ^ (Nat.sqrt (2 * n) + 1) := by
-      exact_mod_cast approxSparsity_threshold_one_right_le n
-    calc Real.logb 2 (approxSparsity (1 / 3) (threshold n 1) : ℝ)
-        ≤ Real.logb 2 (((n + 1 : ℝ)) ^ (Nat.sqrt (2 * n) + 1)) :=
-          Real.logb_le_logb_of_le (by norm_num) (by positivity) hbound
-      _ = (Nat.sqrt (2 * n) + 1 : ℝ) * Real.logb 2 (n + 1 : ℝ) := by
-          rw [Real.logb_pow, Nat.cast_add, Nat.cast_one]
+  have hnc : ∃ x y, threshold n 1 x ≠ threshold n 1 y := by
+    by_contra hconst
+    push Not at hconst
+    have h0 := (fractionalMonotoneBlockSensitivity_eq_zero_iff (threshold n 1)).mpr hconst
+    rw [fractionalMonotoneBlockSensitivity_threshold_one_right] at h0
+    exact absurd h0 (by positivity)
+  have hpos : 0 < approxSparsity (1 / 3) (threshold n 1) :=
+    one_le_approxSparsity_of_nonconst (ε := (1 / 3 : ℝ≥0)) (by norm_num) hnc
+  have hbound : ((approxSparsity (1 / 3) (threshold n 1) : ℕ) : ℝ) ≤
+      ((n + 1 : ℝ)) ^ (Nat.sqrt (2 * n) + 1) := by
+    exact_mod_cast approxSparsity_threshold_one_right_le n
+  calc Real.logb 2 (approxSparsity (1 / 3) (threshold n 1) : ℝ)
+      ≤ Real.logb 2 (((n + 1 : ℝ)) ^ (Nat.sqrt (2 * n) + 1)) :=
+        Real.logb_le_logb_of_le (by norm_num) (by positivity) hbound
+    _ = (Nat.sqrt (2 * n) + 1 : ℝ) * Real.logb 2 (n + 1 : ℝ) := by
+        rw [Real.logb_pow, Nat.cast_add, Nat.cast_one]
 
 end MainBounds
 
