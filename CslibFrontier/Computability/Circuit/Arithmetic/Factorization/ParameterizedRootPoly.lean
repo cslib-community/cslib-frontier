@@ -18,7 +18,6 @@ import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Data.Rat.Init -- shake: keep
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure -- shake: keep
-import Mathlib.RingTheory.MvPowerSeries.Equiv
 import Mathlib.RingTheory.Polynomial.UniqueFactorization -- shake: keep
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -74,25 +73,6 @@ open Finset MvPolynomial Cslib.RingTheory.PowerSeries Cslib.Circuits
 /-! ### Internal truncation and splitting helpers -/
 
 section InternalHelpers
-
-private theorem truncTotal_prod_eq_truncateTotalDegree {ι R : Type*} [CommRing R] {n : ℕ}
-    (d : ℕ) (s : Finset ι) (φ : ι → MvPowerSeries (Fin n) R) :
-    MvPowerSeries.truncTotal (d + 1) (∏ i ∈ s, φ i) =
-      truncateTotalDegree d (∏ i ∈ s, MvPowerSeries.truncTotal (d + 1) (φ i)) := by
-  have hmem : MvPowerSeries.truncTotal (d + 1) (∏ i ∈ s, φ i) -
-      ∏ i ∈ s, MvPowerSeries.truncTotal (d + 1) (φ i) ∈
-      MvPolynomial.idealOfVars (Fin n) R ^ (d + 1) := by
-    have hq := map_prod (MvPowerSeries.truncTotalAlgHom (Fin n) R (d + 1)) φ s
-    simp_rw [MvPowerSeries.truncTotalAlgHom_apply] at hq
-    rw [← map_prod] at hq
-    exact Ideal.Quotient.eq.mp hq
-  ext u
-  rw [coeff_truncateTotalDegree]
-  by_cases hu : u.degree ≤ d
-  · rw [ite_eq_left hu, ← sub_eq_zero]
-    have h0 := (MvPolynomial.mem_pow_idealOfVars_iff' ..).mp hmem u (Nat.lt_succ_of_le hu)
-    rwa [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply] at h0
-  · rw [ite_eq_right hu, MvPowerSeries.coeff_truncTotal_eq_ite, ite_eq_right (by omega)]
 
 private theorem natDegree_specZeroPoly_le {R : Type*} [CommSemiring R] {n : ℕ}
     (P : MvPolynomial (Fin (n + 1)) R) :
@@ -358,55 +338,6 @@ theorem eval_paramRootPoly_map {F L : Type*} [CommRing F] [CommRing L] [Algebra 
   dsimp only [term, Rem, h₁XY, Hz, dHz, h₁]
   rw [← Polynomial.coeff_map, map_lastVariableEquiv]
 
-open scoped Classical in
-private theorem truncateTotalDegree_prod_mvHenselRoot {F : Type*} [Field F] {n d m : ℕ}
-    {h : MvPolynomial (Fin n) F} (hh_deg_le : h.totalDegree ≤ d) {a b : Fin n → F} {c_m : F}
-    (hPh_mon : (lastVariableEquiv F n (C c_m⁻¹ * preprocPoly a b h)).Monic)
-    (hspec_sep : (specZeroPoly (C c_m⁻¹ * preprocPoly a b h)).Separable)
-    (hZ_card : #((specZeroPoly (C c_m⁻¹ * preprocPoly a b h)).map
-      (algebraMap F (AlgebraicClosure F))).roots.toFinset = m) :
-    let L := AlgebraicClosure F
-    let ι : F →+* L := algebraMap F L
-    let P_h := C c_m⁻¹ * preprocPoly a b h
-    MvPolynomial.C ((-1 : L) ^ m) * truncateTotalDegree d
-        (∏ x ∈ ((specZeroPoly P_h).map ι).roots.toFinset,
-          MvPowerSeries.truncTotal (d + 1) (mvHenselRoot P_h x)) =
-      MvPolynomial.C (ι c_m⁻¹) * MvPolynomial.shift (fun i => ι (b i)) (MvPolynomial.map ι h) := by
-  classical
-  intro L ι P_h
-  have hcoeff0 :=
-    congrArg (fun P => P.coeff 0) (prod_X_sub_C_mvHenselRoot (L := L) hPh_mon hspec_sep)
-  have hlhs0 : (mvPolyToPowerSeriesPoly (L := L) P_h).coeff 0 =
-      (((MvPolynomial.C (ι c_m⁻¹) : MvPolynomial (Fin n) L) *
-        MvPolynomial.shift (fun i => ι (b i)) (MvPolynomial.map ι h)) :
-          MvPowerSeries (Fin n) L) := by
-    rw [Polynomial.coeff_zero_eq_eval_zero, eval_mvPolyToPowerSeriesPoly_eq_aeval,
-      show MvPolynomial.map ι P_h =
-        MvPolynomial.C (ι c_m⁻¹) * MvPolynomial.map ι (preprocPoly a b h) by simp [P_h],
-      map_mul, aeval_C, MvPowerSeries.algebraMap_apply, MvPolynomial.coe_C]
-    congr 1
-    exact RingHom.congr_fun (show ((aeval (Fin.lastCases (0 : MvPowerSeries (Fin n) L)
-        MvPowerSeries.X) : MvPolynomial (Fin (n + 1)) L →ₐ[L] _).toRingHom.comp
-        ((MvPolynomial.map ι).comp (preprocPoly a b).toRingHom)) =
-        MvPolynomial.coeToMvPowerSeries.ringHom.comp
-          ((MvPolynomial.shift (fun i => ι (b i))).toRingHom.comp (MvPolynomial.map ι)) from
-      ringHom_ext (fun _ => by simp [MvPolynomial.shift, MvPowerSeries.algebraMap_apply])
-        fun _ => by simp [MvPolynomial.shift, MvPowerSeries.algebraMap_apply]) h
-  rw [hlhs0, Polynomial.coeff_zero_eq_eval_zero, Polynomial.eval_prod] at hcoeff0
-  simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, zero_sub, prod_neg,
-    L, hZ_card] at hcoeff0
-  rw [show (-1 : MvPowerSeries (Fin n) L) ^ m = MvPowerSeries.C ((-1 : L) ^ m) by simp] at hcoeff0
-  have hsh : (MvPolynomial.shift (fun i => ι (b i)) (MvPolynomial.map ι h)).totalDegree ≤ d :=
-    (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun _ => by total_degree) _).trans
-      ((MvPolynomial.totalDegree_map_le ι h).trans hh_deg_le)
-  have htrunc := congrArg (MvPowerSeries.truncTotal (d + 1)) hcoeff0
-  rw [← MvPolynomial.coe_mul,
-    (MvPowerSeries.truncTotal_coe_eq_self_iff _ (Nat.succ_ne_zero d)).mpr
-      (Nat.lt_succ_of_le (by total_degree)),
-    ← MvPowerSeries.smul_eq_C_mul, LinearMap.map_smul, MvPolynomial.smul_eq_C_mul,
-    truncTotal_prod_eq_truncateTotalDegree] at htrunc
-  exact htrunc.symm
-
 private theorem eval_paramRootPoly_mul_inv {F L : Type*} [Field F] [Field L] [Algebra F L]
     {n d : ℕ} {H : MvPolynomial (Fin (n + 1)) F} (hH_deg : H.totalDegree ≤ d)
     {φ : MvPowerSeries (Fin n) L} (z₀ : L)
@@ -606,25 +537,10 @@ theorem awPhiPoly_paramRootPoly_spec {F : Type*} [Field F] {n d m e : ℕ}
       (MvPolynomial.totalDegree_finsetProd_le_card_mul fun _ _ => Nat.lt_succ_iff.mp
         (MvPowerSeries.totalDegree_truncTotal_lt _ (Nat.succ_ne_zero d))).trans
         (hZ_card ▸ sq d ▸ Nat.mul_le_mul_right d hmd)
-    refine le_trans (b := (MvPolynomial.map ι (Phi.coeff m)).totalDegree)
-      (Finset.sup_le fun s hs => le_totalDegree (mem_support_iff.mpr fun h0 =>
-        mem_support_iff.mp hs (ι.injective (by simpa [coeff_map] using h0)))) ?_
-    rw [hPhim_Z]
+    rw [← MvPolynomial.totalDegree_map_of_injective ι.injective, hPhim_Z]
     total_degree
-  · apply MvPolynomial.map_injective ι ι.injective
-    have hvieta := truncateTotalDegree_prod_mvHenselRoot hh_deg_le hPh_mon hspec_sep hZ_card
-    rw [MvPolynomial.shift, MvPolynomial.map_aeval_eq_aeval_map ι (MvPolynomial.map ι)
-      (RingHom.ext fun _ => by simp [algebraMap_eq]),
-      show (fun i => MvPolynomial.map ι (X i + C ((-b) i))) = fun i => X i + C (-ι (b i)) from
-        funext fun _ => by simp,
-      show aeval (fun i => X i + C (-ι (b i))) = MvPolynomial.shift (fun i => -ι (b i)) from rfl]
-    conv_lhs =>
-      arg 2
-      rw [map_mul, map_C, map_truncateTotalDegree, hPhim_Z, truncateTotalDegree_C_mul, ← mul_assoc,
-        ← C_mul, ← map_mul, mul_assoc, inv_mul_cancel₀ hc_den_ne, mul_one, map_mul, map_pow,
-        map_neg, map_one, mul_comm ((-1 : L) ^ m), C_mul, mul_assoc, hvieta, ← mul_assoc, ← C_mul,
-        ← map_mul, mul_inv_cancel₀ hc_m, map_one, map_one, one_mul]
-    exact MvPolynomial.shift_neg_shift (fun i => ι (b i)) (MvPolynomial.map ι h)
+  · exact shift_neg_truncateTotalDegree_of_map_eq_prod_mvHenselRoot (L := L) hh_deg_le hc_m
+      hc_den_ne hPh_mon hspec_sep hspec_deg hPhim_Z
 
 /-- Specialization of `paramRootPoly d H` at a base-ring scalar `z₀ : F` together with total-degree
 bounds on the intermediate implicit-root summands. -/
