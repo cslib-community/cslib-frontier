@@ -25,6 +25,8 @@ register_result "braverman-explicit-polytime-polyhash-ac0-prg" where
   ]
   theorems := [
     Cslib.Circuits.Boolean.Braverman.polyHashBits_fools,
+    Cslib.Circuits.Boolean.Braverman.computableInPolyTime_polyHashPRG,
+    Cslib.Circuits.Boolean.Braverman.computableInPolyTime_ac0FieldTable,
     Cslib.Circuits.Boolean.Braverman.computableInPolyTime_polyHashBits',
     Cslib.Circuits.Boolean.Braverman.computableInPolyTime_seedCoeffs',
     Cslib.Circuits.Boolean.Braverman.computableInPolyTime_ac0Independence,
@@ -34,9 +36,10 @@ register_result "braverman-explicit-polytime-polyhash-ac0-prg" where
   reviewNote := "Primary open-access ECCC TR09-011 PDF for Braverman2010 (SHA-256 6f28e9e9, \
     matching Entries/MCSPAC0LowerBound.lean) inspected by author for locator recording; \
     published JACM 2010 is paywalled/unverified; awaits independent non-author source check."
-  scope := "Provides a multi-tape Turing-machine polynomial-time computable (ComputableInPolyTime) \
-    bit-level Horner evaluation of k-wise independent polynomials over BinaryField w with \
-    polylogarithmic independence ac0Independence d Δ m and width ac0FieldWidth m, proving that \
-    polyHashBits over uniform (k * w)-bit seeds 1/12-fools every m-input unbounded-fan-in \
-    Boolean circuit of size ≤ (m + 1)^d, fan-in ≤ (m + 1)^d, and depth ≤ Δ (depth counting \
-    negations, matching Braverman.Fooling)."
+  scope := "Provides an end-to-end closed multi-tape Turing-machine polynomial-time computable \
+    (ComputableInPolyTime) PRG polyHashBits (fieldTable (ac0FieldWidth m)) (along with \
+    component combinators) for bit-level Horner evaluation of k-wise independent polynomials \
+    over BinaryField w with polylogarithmic independence ac0Independence d Δ m and width \
+    ac0FieldWidth m, proving that polyHashBits over uniform (k * w)-bit seeds 1/12-fools \
+    every m-input unbounded-fan-in Boolean circuit of size ≤ (m + 1)^d, fan-in ≤ (m + 1)^d, \
+    and depth ≤ Δ (depth counting negations, matching Braverman.Fooling)."
