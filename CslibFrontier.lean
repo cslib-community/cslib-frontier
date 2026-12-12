@@ -4403,6 +4403,7 @@ public import CslibFrontier.Computability.QueryComplexity.Randomized.Nisan
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.ChengHoza
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.GoldenRatio
 public import CslibFrontier.Languages.Electrical.DeviceModels
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ColoringDivisibility
 public import CslibFrontier.Computability.Complexity.Classes.EXP.Berman
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.Selection
 public import CslibFrontier.DataStructure.Dictionary.Memory
