@@ -7,10 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.MachineLearning.OnlineLearning.ZeroSum
+public import CslibFrontier.Probability.Minimax.Value
+public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
+import CslibFrontier.MachineLearning.OnlineLearning.ZeroSum
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
 import Mathlib.Order.ConditionallyCompleteLattice.Finset
 import Mathlib.Tactic.Linarith
@@ -347,12 +348,11 @@ private theorem ciSup_ciInf_le_ciInf_ciSup (M : I → J → ℝ) :
 
 /-- Quantitative `O(1 / √T)` minimax duality gap from coupled multiplicative-weights play on the
 affine rescaling of `M` into `[0, 1]`. -/
-private theorem ciInf_ciSup_le_add_of_coupledMW (M : I → J → ℝ) {T : ℕ} (hT : 0 < T) :
-    let B := (∑ i : I, ∑ j : J, |M i j|) + 1
-    let C := 2 * B * (2 * (√(log (Fintype.card I)) + √(log (Fintype.card J))))
-    (⨅ p : StdSimplex ℝ I, ⨆ j : J, ∑ i, p.weights i * M i j) ≤
-      (⨆ q : StdSimplex ℝ J, ⨅ i : I, ∑ j, q.weights j * M i j) + C / √(T : ℝ) := by
-  intro B C
+private theorem exists_ciInf_ciSup_le_add_div_sqrt (M : I → J → ℝ) :
+    ∃ C : ℝ, ∀ {T : ℕ}, 0 < T →
+      (⨅ p : StdSimplex ℝ I, ⨆ j : J, ∑ i, p.weights i * M i j) ≤
+        (⨆ q : StdSimplex ℝ J, ⨅ i : I, ∑ j, q.weights j * M i j) + C / √(T : ℝ) := by
+  set B := (∑ i : I, ∑ j : J, |M i j|) + 1
   have hB : 0 < B := by
     have : 0 ≤ ∑ i : I, ∑ j : J, |M i j| :=
       sum_nonneg fun _ _ => sum_nonneg fun _ _ => abs_nonneg _
@@ -366,9 +366,12 @@ private theorem ciInf_ciSup_le_add_of_coupledMW (M : I → J → ℝ) {T : ℕ} 
     have h2B : 0 < 2 * B := mul_pos zero_lt_two hB
     exact ⟨div_nonneg (by linarith [neg_le_of_abs_le habs]) h2B.le,
       (div_le_one h2B).mpr (by linarith [le_of_abs_le habs])⟩
+  refine ⟨2 * B * (2 * (√(log (Fintype.card I)) + √(log (Fintype.card J)))), fun {T} hT => ?_⟩
   obtain ⟨p_bar, q_bar, hp0, hp1, hq0, hq1, hle₀⟩ := coupledMW_gap_le hM₀ hT
   have hpair (i : I) (j : J) :
-      ∑ i', p_bar i' * M i' j ≤ ∑ j', q_bar j' * M i j' + C / √(T : ℝ) := by
+      ∑ i', p_bar i' * M i' j ≤
+        ∑ j', q_bar j' * M i j' +
+          2 * B * (2 * (√(log (Fintype.card I)) + √(log (Fintype.card J)))) / √(T : ℝ) := by
     have hM_eq (i' : I) (j' : J) : M i' j' = 2 * B * M₀ i' j' - B := by
       simp only [M₀, mul_div_cancel₀ _ (mul_pos zero_lt_two hB).ne', add_sub_cancel_right]
     simp only [hM_eq, mul_sub, mul_left_comm _ (2 * B), sum_sub_distrib, ← mul_sum, ← sum_mul,
@@ -379,7 +382,8 @@ private theorem ciInf_ciSup_le_add_of_coupledMW (M : I → J → ℝ) {T : ℕ} 
   let sp := StdSimplex.ofFintype p_bar hp0 hp1
   let sq := StdSimplex.ofFintype q_bar hq0 hq1
   have hsup_inf : (⨆ j : J, ∑ i, sp.weights i * M i j) ≤
-      (⨅ i : I, ∑ j, sq.weights j * M i j) + C / √(T : ℝ) := by
+      (⨅ i : I, ∑ j, sq.weights j * M i j) +
+        2 * B * (2 * (√(log (Fintype.card I)) + √(log (Fintype.card J)))) / √(T : ℝ) := by
     rw [← sup'_univ_eq_ciSup, ← inf'_univ_eq_ciInf]
     exact Finset.sup'_le _ _ fun j _ => sub_le_iff_le_add.mp
       (Finset.le_inf' univ_nonempty _ fun i _ => sub_le_iff_le_add.mpr (hpair i j))
@@ -398,8 +402,7 @@ theorem ciSup_ciInf_eq_ciInf_ciSup (M : I → J → ℝ) :
   set δ := (⨅ p : StdSimplex ℝ I, ⨆ j : J, ∑ i, p.weights i * M i j) -
     ⨆ q : StdSimplex ℝ J, ⨅ i : I, ∑ j, q.weights j * M i j
   have hδ : 0 < δ := sub_pos.mpr hlt
-  set B := (∑ i : I, ∑ j : J, |M i j|) + 1
-  set C := 2 * B * (2 * (√(log (Fintype.card I)) + √(log (Fintype.card J))))
+  obtain ⟨C, hgap⟩ := exists_ciInf_ciSup_le_add_div_sqrt M
   obtain ⟨T, hT_gt⟩ := exists_nat_gt ((C / δ) ^ 2 + 1)
   have hT_pos : 0 < T :=
     Nat.cast_pos.mp ((add_pos_of_nonneg_of_pos (sq_nonneg _) zero_lt_one).trans hT_gt)
@@ -407,7 +410,7 @@ theorem ciSup_ciInf_eq_ciInf_ciSup (M : I → J → ℝ) :
     (le_sqrt_of_sq_le le_rfl).trans_lt (sqrt_lt_sqrt (sq_nonneg _) (by linarith))
   have hC_lt : C / √(T : ℝ) < δ := (div_lt_iff₀ (sqrt_pos.mpr (Nat.cast_pos.mpr hT_pos))).mpr
     (by linarith [(div_lt_iff₀ hδ).mp hsT])
-  linarith [ciInf_ciSup_le_add_of_coupledMW M hT_pos]
+  linarith [hgap hT_pos]
 
 /-- **Attained minimax value via coupled no-regret learning**
 [BlumMansour2007AGT, §4.4.2, pp. 89–90]: combining `ciSup_ciInf_eq_ciInf_ciSup` with compactness of

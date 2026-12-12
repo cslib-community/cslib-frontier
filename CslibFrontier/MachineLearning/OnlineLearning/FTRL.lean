@@ -168,7 +168,8 @@ theorem lazyOGD_regret_le {f : ℕ → E → ℝ} (hne : K.Nonempty) (hc : IsCom
     hu T
   refine (sum_le_sum fun t _ => ?_).trans (hb.trans ?_)
   · have := hsub t (x t) (lazyOGD_mem hne hc hK t) u hu
-    rw [inner_sub_right] at this; linarith
+    rw [inner_sub_right] at this
+    linarith
   · have h0 : 0 ≤ ‖x 0 - x₀‖ ^ 2 / (2 * η) := by positivity
     have e : ∑ t ∈ range T, ‖grad t (x t)‖ ^ 2 / (2 * η⁻¹) =
         η / 2 * ∑ t ∈ range T, ‖grad t (x t)‖ ^ 2 := by
@@ -190,8 +191,8 @@ theorem lazyOGD_regret_le_fixed {f : ℕ → E → ℝ} (hne : K.Nonempty) (hc :
   have hc0 : 0 < D / (G * √(T : ℝ)) :=
     div_pos hD0 (mul_pos hG0 (sqrt_pos.mpr (Nat.cast_pos.mpr hT)))
   refine (lazyOGD_regret_le (x₀ := x₀) hne hc hK hc0 hsub hu T).trans ?_
-  exact Finset.fixed_step_sq_sum_le hD0 hG0 hT (norm_nonneg _) hD
-    (fun _ _ => norm_nonneg _) (fun t _ => hG t _ (lazyOGD_mem hne hc hK t))
+  exact Finset.fixed_step_sq_sum_le hD0 hG0 hT (by simpa using hD)
+    (fun t _ => by simpa using hG t _ (lazyOGD_mem hne hc hK t))
 
 end Euclidean
 

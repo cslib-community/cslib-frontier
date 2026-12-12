@@ -224,7 +224,7 @@ theorem ftrlObjective_succ (ψ : E → ℝ) (ℓ : ℕ → E → ℝ) (t : ℕ) 
     ftrlObjective ψ ℓ (t + 1) y = ftrlObjective ψ ℓ t y + ℓ t y := by
   rw [ftrlObjective_def, ftrlObjective_def, sum_range_succ, add_assoc]
 
-theorem timeVaryingFtrlObjective_const (ψ : E → ℝ) (ℓ : ℕ → E → ℝ) (t : ℕ) :
+@[simp] theorem timeVaryingFtrlObjective_const (ψ : E → ℝ) (ℓ : ℕ → E → ℝ) (t : ℕ) :
     timeVaryingFtrlObjective (fun _ => ψ) ℓ t = ftrlObjective ψ ℓ t := by
   funext y
   rw [timeVaryingFtrlObjective_def, ftrlObjective_def]

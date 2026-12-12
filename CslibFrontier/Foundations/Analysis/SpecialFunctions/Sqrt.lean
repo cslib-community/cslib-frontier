@@ -98,11 +98,10 @@ theorem sum_div_sqrt_cumsum_le {a : ℕ → ℝ} (ha : ∀ t, 0 ≤ a t) {ε : �
       simp [S]
 
 /-- Fixed-step `O(G * B * √T)` balance for a finite sum of squares: with `c = B / (G * √T)`,
-`0 ≤ d ≤ B`, and `0 ≤ g t ≤ G` for `t < T` (`T > 0`),
+`|d| ≤ B`, and `|g t| ≤ G` for `t < T` (`T > 0`),
 `d ^ 2 / (2 * c) + c / 2 * ∑ t < T, (g t) ^ 2 ≤ G * B * √T`. -/
 theorem fixed_step_sq_sum_le {B G d : ℝ} {g : ℕ → ℝ} {T : ℕ}
-    (hB : 0 < B) (hG : 0 < G) (hT : 0 < T) (hd0 : 0 ≤ d) (hd : d ≤ B)
-    (hg0 : ∀ t < T, 0 ≤ g t) (hg : ∀ t < T, g t ≤ G) :
+    (hB : 0 < B) (hG : 0 < G) (hT : 0 < T) (hd : |d| ≤ B) (hg : ∀ t < T, |g t| ≤ G) :
     let c := B / (G * Real.sqrt (T : ℝ))
     d ^ 2 / (2 * c) + c / 2 * ∑ t ∈ range T, (g t) ^ 2 ≤ G * B * Real.sqrt (T : ℝ) := by
   intro c
@@ -113,13 +112,14 @@ theorem fixed_step_sq_sum_le {B G d : ℝ} {g : ℕ → ℝ} {T : ℕ}
   have hc_mul : c * (G * Real.sqrt (T : ℝ)) = B := div_mul_cancel₀ B hGs.ne'
   have h1 : d ^ 2 / (2 * c) ≤ G * B * Real.sqrt (T : ℝ) / 2 := by
     calc d ^ 2 / (2 * c) ≤ B ^ 2 / (2 * c) :=
-          div_le_div_of_nonneg_right (pow_le_pow_left₀ hd0 hd 2) (by positivity)
+          div_le_div_of_nonneg_right (sq_abs d ▸ pow_le_pow_left₀ (abs_nonneg d) hd 2)
+            (by positivity)
       _ = G * B * Real.sqrt (T : ℝ) / 2 := by
           rw [div_eq_iff (by positivity)]
           linear_combination B * hc_mul.symm
   have hsum : ∑ t ∈ range T, (g t) ^ 2 ≤ (T : ℝ) * G ^ 2 :=
     (sum_le_sum fun t ht =>
-      pow_le_pow_left₀ (hg0 t (mem_range.mp ht)) (hg t (mem_range.mp ht)) 2).trans_eq (by simp)
+      sq_abs (g t) ▸ pow_le_pow_left₀ (abs_nonneg _) (hg t (mem_range.mp ht)) 2).trans_eq (by simp)
   have h2 : c / 2 * ((T : ℝ) * G ^ 2) = G * B * Real.sqrt (T : ℝ) / 2 := by
     have hTsq : (T : ℝ) = Real.sqrt (T : ℝ) * Real.sqrt (T : ℝ) := (Real.mul_self_sqrt hTr.le).symm
     linear_combination (G * Real.sqrt (T : ℝ) / 2) * hc_mul + (c / 2 * G ^ 2) * hTsq

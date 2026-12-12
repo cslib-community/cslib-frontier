@@ -100,11 +100,11 @@ private theorem eq_zero_of_cumsum_sq_eq_zero {ε : ℝ} {a : ℕ → ℝ} {t : �
     (by simpa only [sum_range_succ, add_assoc] using h0)
 
 private theorem eq_zero_of_sqrt_cumsum_sq_div_eq_zero {ε γ : ℝ} {a : ℕ → ℝ} {t : ℕ}
-    (hε : 0 ≤ ε) (hγ : 0 < γ)
+    (hε : 0 ≤ ε) (hγ : γ ≠ 0)
     (h0 : √(ε + ∑ k ∈ range (t + 1), (a k) ^ 2) / γ = 0) : a t = 0 :=
   eq_zero_of_cumsum_sq_eq_zero hε <|
     (sqrt_eq_zero (add_nonneg hε (sum_nonneg fun _ _ => sq_nonneg _))).mp
-      ((div_eq_zero_iff.mp h0).resolve_right hγ.ne')
+      ((div_eq_zero_iff.mp h0).resolve_right hγ)
 
 private theorem optimal_scale_eq {D : ℝ} (hD0 : 0 < D) :
     D ^ 2 / (2 * (D / √2)) + D / √2 = √2 * D := by
@@ -221,7 +221,7 @@ theorem adaGradNorm_dynamic_sum_inner_le_weighted {K : Set E} {proj : E → E}
         ring)
       (fun t ht => by
         have h0 : w t = 0 → grad t (x t) = 0 := fun hw0 =>
-          norm_eq_zero.mp <| eq_zero_of_sqrt_cumsum_sq_div_eq_zero hε hγ <| by
+          norm_eq_zero.mp <| eq_zero_of_sqrt_cumsum_sq_div_eq_zero hε hγ.ne' <| by
             simpa only [w, S, adaGradNormSqSum_eq] using hw0
         have hstab : (1 / 2 : ℝ) * (‖grad t (x t)‖ ^ 2 / w t) =
             (γ / 2) * (‖grad t (x t)‖ ^ 2 / √(S (t + 1))) := by
@@ -470,7 +470,7 @@ private theorem diag_quad_telescope_le {ι : Type*} [Fintype ι] {w : ℕ → ι
 /-- Monotone diagonal-quadratic OMD regret bound over `m + 1` rounds. -/
 private theorem omd_diagQuad_regret_le {ι : Type*} [Fintype ι] {K : Set (EuclideanSpace ℝ ι)}
     {D : ι → ℝ} (hD : ∀ a ∈ K, ∀ b ∈ K, ∀ i, |a i - b i| ≤ D i)
-    {w : ℕ → ι → ℝ} {m : ℕ} (hw : ∀ t < m + 1, ∀ i, 0 ≤ w t i)
+    {w : ℕ → ι → ℝ} {m : ℕ} (hw0 : ∀ i, 0 ≤ w 0 i)
     {f : ℕ → EuclideanSpace ℝ ι → ℝ} {grad : ℕ → EuclideanSpace ℝ ι → EuclideanSpace ℝ ι}
     {x : ℕ → EuclideanSpace ℝ ι} {u : EuclideanSpace ℝ ι}
     (hx₀ : x 0 ∈ K) (hu : u ∈ K)
@@ -482,6 +482,10 @@ private theorem omd_diagQuad_regret_le {ι : Type*} [Fintype ι] {K : Set (Eucli
     ∑ t ∈ range (m + 1), (f t (x t) - f t u) ≤
       (1 / 2) * ∑ i : ι, w m i * (D i) ^ 2 +
         (1 / 2) * ∑ t ∈ range (m + 1), ∑ i : ι, (grad t (x t) i) ^ 2 / w t i := by
+  have hw : ∀ t < m + 1, ∀ i, 0 ≤ w t i := fun t ht i => by
+    induction t with
+    | zero => exact hw0 i
+    | succ k ih => exact (ih (by omega)).trans (hmono k (by omega) i)
   have hx_mem : ∀ t ≤ m + 1, x t ∈ K := fun | 0, _ => hx₀ | t + 1, ht => (hstep t (by omega)).1
   let ψ (t : ℕ) (z : EuclideanSpace ℝ ι) := (1 / 2) * ∑ i : ι, w t i * (z i) ^ 2
   let gradψ (t : ℕ) (z : EuclideanSpace ℝ ι) : EuclideanSpace ℝ ι :=
@@ -519,7 +523,7 @@ private theorem omd_diagQuad_regret_le {ι : Type*} [Fintype ι] {K : Set (Eucli
     sum_congr rfl fun t ht =>
       sq_sqrt (sum_nonneg fun i _ => div_nonneg (sq_nonneg _) (hw t (mem_range.mp ht) i))
   rw [hmid, hsq] at hbase
-  have hpot := diag_quad_telescope_le (hw 0 (Nat.zero_lt_succ m)) hmono (x := x) (u := u) (D := D)
+  have hpot := diag_quad_telescope_le hw0 hmono (x := x) (u := u) (D := D)
     fun t ht i => (sq_abs (u i - x t i)) ▸
       pow_le_pow_left₀ (abs_nonneg _) (hD u hu (x t) (hx_mem t (by omega)) i) 2
   linarith
@@ -555,11 +559,11 @@ theorem adaGradDiag_regret_le {ι : Type*} [Fintype ι] {K : Set (EuclideanSpace
   | succ m =>
     let w (t : ℕ) (i : ι) := √(ε + ∑ k ∈ range (t + 1), (grad k (x k) i) ^ 2) / γ
     have homd := omd_diagQuad_regret_le hD (w := w) (m := m)
-      (fun _ _ _ => div_nonneg (sqrt_nonneg _) hγ.le) hx₀ hu
+      (fun _ => div_nonneg (sqrt_nonneg _) hγ.le) hx₀ hu
       (fun t _ i => div_le_div_of_nonneg_right (sqrt_le_sqrt (by
         rw [sum_range_succ (n := t + 1), ← add_assoc]
         exact le_add_of_nonneg_right (sq_nonneg _))) hγ.le)
-      (fun _ _ _ hw0 => eq_zero_of_sqrt_cumsum_sq_div_eq_zero hε hγ hw0) hstep hsub
+      (fun _ _ _ hw0 => eq_zero_of_sqrt_cumsum_sq_div_eq_zero hε hγ.ne' hw0) hstep hsub
     calc _ ≤ ∑ i : ι, (D i) ^ 2 / (2 * γ) * √(ε + ∑ t ∈ range (m + 1), (grad t (x t) i) ^ 2) +
             ∑ i : ι, (γ / 2) * ∑ t ∈ range (m + 1),
               (grad t (x t) i) ^ 2 / √(ε + ∑ k ∈ range (t + 1), (grad k (x k) i) ^ 2) :=

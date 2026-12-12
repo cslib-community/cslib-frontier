@@ -29,7 +29,8 @@ This module formalizes the four regret lower-bound theorems and Exercise 4.5 of
 [BlumMansour2007AGT, §4.3, §4.3.1, §4.3.4, and Exercise 4.5, pp. 82–88, 101] in the experts
 setting (`Cslib.MachineLearning.OnlineLearning.Experts`):
 
-* **Causal online algorithms** (`IsOnlineAlgorithm`): in each round `t`, after any `[0, 1]`-valued
+* **Causal online algorithms** (`IsOnlineAlgorithm`, defined in `MultiplicativeUpdate.lean` and
+  re-exported here): in each round `t`, after any `[0, 1]`-valued
   loss history `ℓ 0, …, ℓ (t - 1)`, `H ℓ t` is a probability distribution on `ι` depending only on
   earlier rounds. Guarding the predicate by `[0, 1]` histories matches [BlumMansour2007AGT, §4.2,
   p. 81] and admits every positive multiplicative update (`isOnlineAlgorithm_prob`, including both
@@ -99,24 +100,30 @@ theorem isOnlineAlgorithm_randGreedyProb [Nonempty ι] :
 
 /-! ### Theorem 4.1: Dynamic regret against `G_all` -/
 
+/-- By pigeonhole on a probability distribution, some action `a : ι` has probability at most
+`1 / |ι|`. -/
+private theorem exists_minProbAction [Nonempty ι] {H : (ℕ → ι → ℝ) → ℕ → ι → ℝ}
+    (hH : IsOnlineAlgorithm H) {ℓ : ℕ → ι → ℝ} {t : ℕ}
+    (hℓ : ∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) :
+    ∃ a : ι, H ℓ t a ≤ 1 / Fintype.card ι := by
+  have hsum : ∑ i : ι, H ℓ t i ≤ ∑ _i : ι, (1 / (Fintype.card ι : ℝ)) := by
+    rw [hH.sum_eq_one hℓ, sum_const, card_univ, nsmul_eq_mul, mul_one_div,
+      div_self (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
+  obtain ⟨a, -, ha⟩ := exists_le_of_sum_le univ_nonempty hsum
+  exact ⟨a, ha⟩
+
 /-- Pick an action `a : ι` given prefix losses `ℓ` at round `t` whose probability `H ℓ t a` is at
 most `1 / |ι|` (by pigeonhole on a probability distribution). -/
 private noncomputable def minProbAction [Nonempty ι] {H : (ℕ → ι → ℝ) → ℕ → ι → ℝ}
     (hH : IsOnlineAlgorithm H) {ℓ : ℕ → ι → ℝ} {t : ℕ}
     (hℓ : ∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) : ι :=
-  have hsum : ∑ i : ι, H ℓ t i ≤ ∑ _i : ι, (1 / (Fintype.card ι : ℝ)) := by
-    rw [hH.sum_eq_one hℓ, sum_const, card_univ, nsmul_eq_mul, mul_one_div,
-      div_self (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
-  (exists_le_of_sum_le univ_nonempty hsum).choose
+  (exists_minProbAction hH hℓ).choose
 
 private theorem minProbAction_le [Nonempty ι] {H : (ℕ → ι → ℝ) → ℕ → ι → ℝ}
     (hH : IsOnlineAlgorithm H) {ℓ : ℕ → ι → ℝ} {t : ℕ}
     (hℓ : ∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) :
-    H ℓ t (minProbAction hH hℓ) ≤ 1 / Fintype.card ι := by
-  have hsum : ∑ i : ι, H ℓ t i ≤ ∑ _i : ι, (1 / (Fintype.card ι : ℝ)) := by
-    rw [hH.sum_eq_one hℓ, sum_const, card_univ, nsmul_eq_mul, mul_one_div,
-      div_self (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
-  exact (exists_le_of_sum_le univ_nonempty hsum).choose_spec.2
+    H ℓ t (minProbAction hH hℓ) ≤ 1 / Fintype.card ι :=
+  (exists_minProbAction hH hℓ).choose_spec
 
 /-- **Dynamic regret lower bound against `G_all`** [BlumMansour2007AGT, Theorem 4.1, pp. 82–83]:
 for every causal online algorithm `H` on `N ≥ 1` experts and horizon `T`, there exist a `{0, 1}`
@@ -167,18 +174,21 @@ theorem exists_dynamic_regret_ge [Nonempty ι] {H : (ℕ → ι → ℝ) → ℕ
 
 /-! ### Theorem 4.3: Deterministic lower bound (`L_D^T = T` and `L_min^T = ⌊T / N⌋`) -/
 
-/-- Slack-guarded Boolean adversary for deterministic learners: gives loss `1` to `D`'s chosen
-action and to any expert whose remaining slack `(∑ s < t, nℓ s i) + (T - t)` has dropped to `≤ k`,
-forcing `L_D^T = T` and exact `minCumLoss ℓ T = ⌊T / N⌋`. -/
-private noncomputable def detAdvBool (D : (ℕ → ι → ℝ) → ℕ → ι) (T k : ℕ) : ℕ → ι → Bool :=
+/-- One step of the slack-guarded Boolean adversary for deterministic learners: gives loss `1` to
+`D`'s chosen action and to any expert whose remaining slack `(∑ s < t, nℓ s i) + (T - t)` has
+dropped to `≤ k`, forcing `L_D^T = T` and exact `minCumLoss ℓ T = ⌊T / N⌋`. -/
+private noncomputable def detAdvStep (D : (ℕ → ι → ℝ) → ℕ → ι) (T k t : ℕ)
+    (prev : ∀ s < t, ι → Bool) (i : ι) : Bool :=
   open Classical in
-  WellFounded.fix Nat.lt_wfRel.wf fun t prev =>
-    let ℓ_pre : ℕ → ι → ℝ := fun s i => if hs : s < t then ((prev s hs i).toNat : ℝ) else 0
-    let xt := D ℓ_pre t
-    fun i =>
-      if i = xt ∨
-          (∑ s ∈ attach (range t), (prev s.val (mem_range.mp s.property) i).toNat) + (T - t) ≤ k
-      then true else false
+  let ℓ_pre : ℕ → ι → ℝ := fun s j => if hs : s < t then ((prev s hs j).toNat : ℝ) else 0
+  if i = D ℓ_pre t ∨
+      (∑ s ∈ attach (range t), (prev s.val (mem_range.mp s.property) i).toNat) + (T - t) ≤ k
+  then true else false
+
+/-- Slack-guarded Boolean adversary for deterministic learners, built by well-founded recursion on
+`detAdvStep`. -/
+private noncomputable def detAdvBool (D : (ℕ → ι → ℝ) → ℕ → ι) (T k : ℕ) : ℕ → ι → Bool :=
+  WellFounded.fix Nat.lt_wfRel.wf (detAdvStep D T k)
 
 omit [Fintype ι] in
 private theorem detAdvNat_eq {D : (ℕ → ι → ℝ) → ℕ → ι}
@@ -192,24 +202,24 @@ private theorem detAdvNat_eq {D : (ℕ → ι → ℝ) → ℕ → ι}
   classical
   let ℓ : ℕ → ι → ℝ := fun s j => ((detAdvBool D T k s j).toNat : ℝ)
   have hℓ_mem (s : ℕ) (j : ι) : ℓ s j ∈ Set.Icc (0 : ℝ) 1 := by
-    dsimp only [ℓ]; cases detAdvBool D T k s j <;> norm_num
-  have hfix := WellFounded.fix_eq Nat.lt_wfRel.wf (fun t prev =>
-    let ℓ_pre : ℕ → ι → ℝ := fun s i => if hs : s < t then ((prev s hs i).toNat : ℝ) else 0
-    let xt := D ℓ_pre t
-    fun i => if i = xt ∨
-        (∑ s ∈ attach (range t), (prev s.val (mem_range.mp s.property) i).toNat) + (T - t) ≤ k
-      then true else false) t
+    dsimp only [ℓ]
+    cases detAdvBool D T k s j <;> norm_num
   have hD_eq : D (fun s j => if hs : s < t then ((detAdvBool D T k s j).toNat : ℝ) else 0) t =
       D ℓ t :=
-    hD (fun s hs j => by simp only [hs, ↓reduceDIte]; exact hℓ_mem s j)
-      (fun s hs => by funext j; simp only [ℓ, hs, ↓reduceDIte])
-  have h1 := congrArg Bool.toNat (congrFun hfix i)
+    hD (fun s hs j => by
+        simp only [hs, ↓reduceDIte]
+        exact hℓ_mem s j)
+      (fun s hs => funext fun j => by
+        simp only [ℓ, hs, ↓reduceDIte])
+  have h1 := congrArg Bool.toNat
+    (congrFun (WellFounded.fix_eq Nat.lt_wfRel.wf (detAdvStep D T k) t) i)
   change (detAdvBool D T k t i).toNat = (if i =
       D (fun s j => if hs : s < t then ((detAdvBool D T k s j).toNat : ℝ) else 0) t ∨
         (∑ s ∈ attach (range t), (detAdvBool D T k s.val i).toNat) + (T - t) ≤ k
     then true else false).toNat at h1
   rw [hD_eq, sum_attach (range t) fun s => (detAdvBool D T k s i).toNat] at h1
-  rw [h1]; split_ifs <;> rfl
+  rw [h1]
+  split_ifs <;> rfl
 
 omit [Fintype ι] in
 /-- Invariant: every expert's cumulative loss plus remaining rounds stays at least `k = T / N`. -/
@@ -239,14 +249,16 @@ private theorem detAdvNat_exists_le_div [Nonempty ι] {D : (ℕ → ι → ℝ) 
   let nℓ : ℕ → ι → ℕ := fun s j => (detAdvBool D T k s j).toNat
   let ℓ : ℕ → ι → ℝ := fun s j => (nℓ s j : ℝ)
   have hle1 (s : ℕ) (j : ι) : nℓ s j ≤ 1 := by
-    dsimp only [nℓ]; cases detAdvBool D T k s j <;> simp
+    dsimp only [nℓ]
+    cases detAdvBool D T k s j <;> simp
   by_contra! hgt
   have hno_trig (i : ι) (t : ℕ) (ht : t < T) : nℓ t i = if i = D ℓ t then 1 else 0 := by
     have hnot : ¬ ((∑ s ∈ range t, nℓ s i) + (T - t) ≤ k) := fun htr => by
       have htail : ∑ s ∈ Ico t T, nℓ s i ≤ T - t :=
         (sum_le_sum fun s _ => hle1 s i).trans_eq (by simp)
       have hcap : ∑ s ∈ range T, nℓ s i ≤ k := by
-        rw [← sum_range_add_sum_Ico _ ht.le]; omega
+        rw [← sum_range_add_sum_Ico _ ht.le]
+        omega
       exact not_le_of_gt (hgt i) hcap
     dsimp only [nℓ, ℓ] at hnot ⊢
     rw [detAdvNat_eq hD T k t i]
@@ -278,15 +290,19 @@ theorem exists_deterministic_loss_eq_and_minCumLoss_eq [Nonempty ι] {D : (ℕ �
   set k := T / Fintype.card ι
   let ℓ : ℕ → ι → ℝ := fun t i => ((detAdvBool D T k t i).toNat : ℝ)
   refine ⟨ℓ, fun t _ i => by
-      dsimp only [ℓ]; cases detAdvBool D T k t i <;> simp only [Bool.toNat_false, Bool.toNat_true,
-        Nat.cast_zero, Nat.cast_one, or_true, true_or],
+      dsimp only [ℓ]
+      cases detAdvBool D T k t i <;>
+        simp only [Bool.toNat_false, Bool.toNat_true, Nat.cast_zero, Nat.cast_one, or_true,
+          true_or],
     (sum_congr rfl fun t _ => (by
       dsimp only [ℓ]
       rw [detAdvNat_eq hD T k t (D ℓ t)]
       simp [ℓ] : ℓ t (D ℓ t) = 1)).trans (by simp),
     le_antisymm ?_ ?_⟩
   · obtain ⟨i₀, hi₀⟩ := detAdvNat_exists_le_div hD T
-    exact (minCumLoss_le ℓ T i₀).trans (by dsimp only [ℓ]; exact_mod_cast hi₀)
+    refine (minCumLoss_le ℓ T i₀).trans ?_
+    dsimp only [ℓ]
+    exact_mod_cast hi₀
   · refine le_minCumLoss_iff.mpr fun i => ?_
     have hge := detAdvNat_slack_ge hD (Nat.div_le_self T (Fintype.card ι)) le_rfl i
     rw [Nat.sub_self, add_zero] at hge
@@ -565,7 +581,9 @@ private theorem card_fin_mod_fiber_ge {T k : ℕ} (hk : 0 < k) (r : Fin k) :
     intro t ht
     obtain ⟨q, -, rfl⟩ := mem_image.mp ht
     simp only [mem_filter, mem_univ, true_and, f]
-    exact Fin.ext (by dsimp only; rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt r.isLt])
+    exact Fin.ext (by
+      dsimp only
+      rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt r.isLt])
   calc T / k = (univ.image f).card := by rw [card_image_of_injective _ hf_inj, card_univ,
         Fintype.card_fin]
     _ ≤ _ := card_le_card hf_mem
@@ -586,7 +604,9 @@ private theorem sqrt_mul_log_le_two_mul_log2 {N T : ℕ} (hN : 2 ≤ N) (hT : Na
     calc log (N : ℝ) ≤ log ((2 : ℝ) ^ (2 * k)) := log_le_log (Nat.cast_pos.mpr (by omega)) hN_le
       _ = (2 * k : ℕ) * log 2 := log_pow 2 (2 * k)
       _ ≤ (2 * k : ℕ) * 1 := by gcongr
-      _ = 2 * (k : ℝ) := by push_cast; ring
+      _ = 2 * (k : ℝ) := by
+          push_cast
+          ring
   have hT_le : (T : ℝ) ≤ 2 * ((k : ℝ) * B) := by
     have hdiv : T < k * (B + 1) := Nat.lt_mul_div_succ T hk
     exact_mod_cast hdiv.le.trans (by nlinarith : k * (B + 1) ≤ 2 * (k * B))

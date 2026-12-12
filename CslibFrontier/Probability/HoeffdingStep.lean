@@ -113,6 +113,6 @@ theorem log_sum_mul_exp_le [Fintype α] (q : PMF α) (g : α → ℝ) {a b : ℝ
         (Real.exp_pos _))
       (Finset.single_le_sum (f := fun x => (q x).toReal * Real.exp (t * g x))
         (fun _ _ => mul_nonneg ENNReal.toReal_nonneg (Real.exp_pos _).le) (Finset.mem_univ x₀))
-  exact (Real.log_le_log hpos hmul).trans_eq (Real.log_exp _)
+  exact (Real.log_le_iff_le_exp hpos).mpr hmul
 
 end Cslib.Probability.PMF

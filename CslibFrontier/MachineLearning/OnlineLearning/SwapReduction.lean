@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Stochastic
 public import CslibFrontier.MachineLearning.OnlineLearning.InternalRegret
 public import CslibFrontier.MachineLearning.OnlineLearning.LowerBounds
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.MachineLearning.OnlineLearning.SwapRegret
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Multi-armed bandit transcripts, policies, and per-arm statistics

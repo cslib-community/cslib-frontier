@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-public import Mathlib.Analysis.SpecialFunctions.Sqrt
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 
@@ -38,9 +36,6 @@ the expected update factor `∑ i, prob φ ℓ t i * φ (ℓ t i)`. Taking logar
 `∑ s < t, log φ (ℓ s i) ≤ log n + ∑ s < t, log (∑ j, prob φ ℓ s j * φ (ℓ s j))`.
 This is the argument of [AroraHazanKale2012, proof of Theorem 2.1], stated once for every
 positive factor.
-
-The tuned learning rate `η = √(L / T)` balances the two terms `η T + L / η` of the regret bounds
-at `2 √(T L)` (`sqrt_div_mul_add_div_sqrt_div`).
 
 The declarations of the experts setting live in the namespace
 `Cslib.MachineLearning.OnlineLearning.Experts`.
@@ -73,8 +68,6 @@ The declarations of the experts setting live in the namespace
   `Cslib.MachineLearning.OnlineLearning.Experts.sum_log_prob_mul_le_neg_mul`: the potential
   inequality and its linear-upper-bound corollary.
 * `Cslib.MachineLearning.OnlineLearning.Experts.adaptiveLoss_eq`: adaptive adversaries.
-* `Cslib.MachineLearning.OnlineLearning.Experts.sqrt_div_mul_add_div_sqrt_div`: the tuned
-  learning rate.
 
 ## References
 
@@ -248,12 +241,6 @@ theorem isOnlineAlgorithm_prob [Nonempty ι] {φ : ℝ → ℝ}
   nonneg hℓ i := prob_nonneg (fun s hs j => hφ _ (hℓ s hs j)) i
   sum_eq_one hℓ := sum_prob (fun s hs j => hφ _ (hℓ s hs j))
   congr _ h := prob_congr h
-
-/-- The tuned learning rate `η = √(L / T)` balances the two terms `η T + L / η` of a regret bound:
-their sum is then `2 √(T L)`. -/
-theorem sqrt_div_mul_add_div_sqrt_div {L T : ℝ} (hL : 0 < L) (hT : 0 < T) :
-    √(L / T) * T + L / √(L / T) = 2 * √(T * L) :=
-  Real.sqrt_div_mul_add_div_sqrt_div hL hT
 
 /-! ### Adaptive adversaries -/
 

@@ -11,6 +11,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.EllipticalPotential
 public import CslibFrontier.MachineLearning.OnlineLearning.ExpConcave
 public import CslibFrontier.MachineLearning.OnlineLearning.OnlineMirrorDescent
 public import Mathlib.Order.Filter.Extr
+import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -39,7 +40,7 @@ log-determinant lemma lives in `CslibFrontier.MachineLearning.OnlineLearning.Ell
 (both re-exported here). Applying the master adaptive local-norm OMD inequality with directional
 curvature (`omd_adaptive_regret_le`) to `ψ t z = (β / 2) * mahalanobisSq (A (t + 1)) z` and
 `μ t u x = (β / 2) * ⟪g t, u - x⟫ ^ 2` cancels the inter-round potential drift identically against
-the exp-concavity curvature term (`ons_omd_regret_le`), and combining the dual-norm sum with
+the exp-concavity curvature term, and combining the dual-norm sum with
 `elliptical_potential_le` yields:
 
 * `ons_regret_le`: exact closed-form regret bound
@@ -410,7 +411,7 @@ private theorem ons_omd_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : 
     (hK : Convex ℝ K) {f : ℕ → EuclideanSpace ℝ (Fin d) → ℝ}
     {grad : ℕ → EuclideanSpace ℝ (Fin d) → EuclideanSpace ℝ (Fin d)}
     {β ε : ℝ} (hβ : 0 < β) (hε : 0 < ε) {x₀ u : EuclideanSpace ℝ (Fin d)}
-    (hx₀ : x₀ ∈ K) (hu : u ∈ K) (T : ℕ)
+    (hu : u ∈ K) (T : ℕ)
     (hcurv : ∀ t < T,
       let x := ons K grad β ε x₀ t
       f t x - f t u ≤ ⟪grad t x, x - u⟫ - β / 2 * ⟪grad t x, u - x⟫ ^ 2) :
@@ -446,7 +447,7 @@ private theorem ons_omd_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : 
         dsimp only [primal]
         rw [hB, mul_pow, sq_sqrt hβ.le, map_sub, norm_sub_rev, ← map_sub, norm_sq_sqrtEquiv]
         linarith)
-      (fun t _ => isAdaptiveOMDStep_mahalanobisProj ⟨x₀, hx₀⟩ hcl hK (hpd (t + 1)) hβ
+      (fun t _ => isAdaptiveOMDStep_mahalanobisProj ⟨u, hu⟩ hcl hK (hpd (t + 1)) hβ
         (grad t (x t)) (x t))
       hcurv
     have hstep (t : ℕ) (v y : EuclideanSpace ℝ (Fin d)) :
@@ -488,7 +489,7 @@ theorem ons_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) 
   · have hsub : ∀ t, x t = u := fun t => Subsingleton.elim _ _
     simp only [hsub, sub_self, sum_const_zero, Nat.cast_zero, zero_div, zero_mul, add_zero]
     positivity
-  have homd := ons_omd_regret_le hcl hK hβ hε hx₀ hu T fun t _ => by
+  have homd := ons_omd_regret_le hcl hK hβ hε hu T fun t _ => by
     have hxt : x t ∈ K := ons_mem hcl hK grad β hε hx₀ t
     have hql := (hEC t).quadratic_lower_bound_of_bounds hβ h2β hβGD hxt hu
       (hgrad t (x t) hxt) (hG t (x t) hxt) (hD u hu (x t) hxt)

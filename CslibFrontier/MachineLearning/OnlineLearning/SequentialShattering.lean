@@ -44,6 +44,8 @@ dimension at most `d`.
 * `Cslib.MachineLearning.OnlineLearning.finClassToReal`,
   `Cslib.MachineLearning.OnlineLearning.boolClassToReal`: real-valued embeddings of
   `Fin n`-valued and `Bool`-valued function classes.
+* `Cslib.MachineLearning.OnlineLearning.IsSeqTreeCover`: zero-cover predicate for a family of
+  label trees over an instance tree `x`.
 * `Cslib.MachineLearning.OnlineLearning.seqCoverSum`: the combinatorial sequential covering
   bound `∑ i ∈ range (d + 1), n.choose i * K ^ i`.
 

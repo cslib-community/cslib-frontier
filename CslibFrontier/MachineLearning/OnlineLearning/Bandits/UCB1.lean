@@ -12,6 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
 import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -207,7 +208,8 @@ theorem ucb1Policy_isMeasurable [Nonempty ι] : (ucb1Policy (ι := ι)).IsMeasur
   have hpull_const (vals : Fin t → ℝ) (j : ι) :
       pullCount (H vals) j = (univ.filter fun r : Fin t => arms r = j).card := pullCount_ofFn _ j
   have hunpulled_const (vals : Fin t → ℝ) : unpulledArms (H vals) = unpulledArms (H 0) := by
-    ext j; simp [unpulledArms, hpull_const]
+    ext j
+    simp [unpulledArms, hpull_const]
   by_cases hun : (unpulledArms (H 0)).Nonempty
   · have hconst (vals : Fin t → ℝ) :
         ucb1Policy.choose (H vals) = (unpulledArms (H 0)).min' hun := by
@@ -215,10 +217,12 @@ theorem ucb1Policy_isMeasurable [Nonempty ι] : (ucb1Policy (ι := ι)).IsMeasur
       simp_rw [hunpulled_const vals]
     by_cases hi : (unpulledArms (H 0)).min' hun = i
     · have hset : {vals : Fin t → ℝ | ucb1Policy.choose (H vals) = i} = Set.univ := by
-        ext vals; simp [hconst vals, hi]
+        ext vals
+        simp [hconst vals, hi]
       exact hset ▸ MeasurableSet.univ
     · have hset : {vals : Fin t → ℝ | ucb1Policy.choose (H vals) = i} = ∅ := by
-        ext vals; simp [hconst vals, hi]
+        ext vals
+        simp [hconst vals, hi]
       exact hset ▸ MeasurableSet.empty
   · have hmeas_idx (j : ι) : Measurable fun vals : Fin t → ℝ => ucb1Index (H vals) j := by
       have hmeas_sum : Measurable fun vals : Fin t → ℝ => feedbackSum (H vals) j := by
@@ -394,7 +398,10 @@ private theorem measureReal_stackMean_deviation_le (B : StochasticBandit ι) {T 
       1 / (t : ℝ) ^ 4 := by
     have harg : -(m * c) ^ 2 / (2 * ((m * (‖(1 : ℝ) - 0‖₊ / 2) ^ 2 : ℝ≥0) : ℝ)) =
         -(4 * log t) := by
-      push_cast; rw [sub_zero, norm_one, mul_pow, sq_sqrt (by positivity)]; field_simp; ring
+      push_cast
+      rw [sub_zero, norm_one, mul_pow, sq_sqrt (by positivity)]
+      field_simp
+      ring
     rw [harg, exp_neg, show (4 : ℝ) * log t = (4 : ℕ) * log t by norm_num, exp_natCast_mul,
       exp_log htR, one_div]
   constructor
@@ -454,22 +461,13 @@ private theorem pullCount_ucb1_le_add_sum [Nonempty ι] {T ℓ : ℕ} (hℓ : 1 
 /-- Elementary telescoping bound `∑_{t ∈ Ico K T} 2 / t³ ≤ 1` for `2 ≤ K`. -/
 private theorem sum_Ico_two_div_cube_le_one {K T : ℕ} (hK : 2 ≤ K) :
     ∑ t ∈ Ico K T, (2 / (t : ℝ) ^ 3) ≤ 1 := by
-  by_cases hKT : K < T
-  · have hle : ∑ t ∈ Ico K T, (2 / (t : ℝ) ^ 3) ≤
-        ∑ t ∈ Ico 2 T, (1 / ((t : ℝ) - 1) - 1 / (t : ℝ)) := by
-      refine (sum_le_sum_of_subset_of_nonneg (Ico_subset_Ico_left hK)
-        fun _ _ _ => by positivity).trans (sum_le_sum fun t ht => ?_)
-      have ht2 := (mem_Ico.mp ht).1
-      rw [div_sub_div 1 1 (by cast_linarith) (by cast_linarith),
-        div_le_div_iff₀ (pow_pos (by cast_linarith) 3) (by cast_nlinarith)]
-      cast_nlinarith [sq_nonneg ((t : ℝ) - 1)]
-    have htel : ∑ t ∈ Ico 2 T, (1 / ((t : ℝ) - 1) - 1 / (t : ℝ)) = 1 - 1 / ((T : ℝ) - 1) := by
-      have hsum := Finset.sum_Ico_sub (fun t : ℕ => -(1 / ((t : ℝ) - 1))) (hK.trans hKT.le)
-      have htwo : (2 : ℝ) - 1 = 1 := by norm_num
-      simpa only [neg_sub_neg, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat, add_sub_cancel_right,
-        htwo, div_one] using hsum
-    linarith [one_div_nonneg.mpr (show (0 : ℝ) ≤ T - 1 by cast_linarith)]
-  · rw [Ico_eq_empty hKT, sum_empty]; norm_num
+  calc ∑ t ∈ Ico K T, (2 / (t : ℝ) ^ 3)
+      ≤ ∑ t ∈ Ico K T, (1 / (t : ℝ) ^ 2) := sum_le_sum fun t ht => by
+        have ht2 : 2 ≤ t := hK.trans (mem_Ico.mp ht).1
+        rw [div_le_div_iff₀ (pow_pos (by cast_linarith) 3) (pow_pos (by cast_linarith) 2)]
+        cast_nlinarith
+    _ ≤ 1 / ((K : ℝ) - 1) := Finset.sum_Ico_inv_sq_le hK
+    _ ≤ 1 := (div_le_one (by cast_linarith)).mpr (by cast_linarith)
 
 /-- **UCB1 bad-round trichotomy**: if `UCB1` picks a suboptimal arm `i` at a post-initialization
 round `t ∈ [K, T)` after at least `8 ln T / Δ_i²` pulls of `i`, then either the optimal arm `iStar`
@@ -478,7 +476,7 @@ under-concentrates at some pull count `s ∈ [1, t]` or arm `i` over-concentrate
 private theorem ucb1_badRound_trichotomy [Nonempty ι] (B : StochasticBandit ι) {T t ℓ : ℕ}
     (hKt : Fintype.card ι ≤ t) (htT : t < T) {i iStar : ι}
     (hiStar : B.mean iStar = B.bestMean) (hgap : 0 < B.gap i)
-    (hℓ1 : 1 ≤ ℓ) (hx_le_ℓ : 8 * log T / B.gap i ^ 2 ≤ ℓ) {X : ι × Fin T → ℝ}
+    (hx_le_ℓ : 8 * log T / B.gap i ^ 2 ≤ ℓ) {X : ι × Fin T → ℝ}
     (hch : ucb1Policy.choose (runStochastic ucb1Policy X t) = i)
     (hℓ_le_ni : ℓ ≤ pullCount (runStochastic ucb1Policy X t) i) :
     ∃ s : Fin t,
@@ -496,6 +494,7 @@ private theorem ucb1_badRound_trichotomy [Nonempty ι] (B : StochasticBandit ι)
   set s_star := pullCount hist iStar
   set s_i := pullCount hist i
   have hs_star_1 : 1 ≤ s_star := one_le_pullCount_ucb1 X hKt iStar
+  have hs_i_1 : 1 ≤ s_i := one_le_pullCount_ucb1 X hKt i
   have hs_star_t : s_star ≤ t := (pullCount_le_length hist iStar).trans_eq (length_runStochastic ..)
   have hs_i_t : s_i ≤ t := (pullCount_le_length hist i).trans_eq (length_runStochastic ..)
   rw [ucb1Index_def, ucb1Index_def, length_runStochastic ucb1Policy X t,
@@ -506,9 +505,11 @@ private theorem ucb1_badRound_trichotomy [Nonempty ι] (B : StochasticBandit ι)
       log_le_log (Nat.cast_pos.mpr (by omega)) (by exact_mod_cast htT.le)
     have hsi_ge : 8 * log T / B.gap i ^ 2 ≤ s_i := hx_le_ℓ.trans (by exact_mod_cast hℓ_le_ni)
     have hfrac : 2 * log t / s_i ≤ (B.gap i / 2) ^ 2 := by
-      rw [div_le_iff₀ (by cast_linarith [hℓ1, hℓ_le_ni])]
+      rw [div_le_iff₀ (by cast_linarith [hs_i_1])]
       have hmul : (B.gap i / 2) ^ 2 * (8 * log T / B.gap i ^ 2) = 2 * log T := by
-        have := hgap.ne'; field_simp; ring
+        have := hgap.ne'
+        field_simp
+        ring
       linarith [mul_le_mul_of_nonneg_left hsi_ge (sq_nonneg (B.gap i / 2))]
     linarith [(sqrt_le_sqrt hfrac).trans_eq (sqrt_sq (by positivity))]
   by_contra hneither
@@ -524,7 +525,7 @@ the bad-round event has probability at most `2 / t ^ 3`. -/
 private theorem measureReal_badRound_le [Nonempty ι] (B : StochasticBandit ι) {T t ℓ : ℕ}
     (hK2 : 2 ≤ Fintype.card ι) (hKt : Fintype.card ι ≤ t) (htT : t < T) {i iStar : ι}
     (hiStar : B.mean iStar = B.bestMean) (hgap : 0 < B.gap i)
-    (hℓ1 : 1 ≤ ℓ) (hx_le_ℓ : 8 * log T / B.gap i ^ 2 ≤ ℓ) :
+    (hx_le_ℓ : 8 * log T / B.gap i ^ 2 ≤ ℓ) :
     (B.sampleMeasure T).real
         {X : ι × Fin T → ℝ | ucb1Policy.choose (runStochastic ucb1Policy X t) = i ∧
           ℓ ≤ pullCount (runStochastic ucb1Policy X t) i} ≤
@@ -539,7 +540,7 @@ private theorem measureReal_badRound_le [Nonempty ι] (B : StochasticBandit ι) 
   refine (measureReal_le_card_mul (B.sampleMeasure T) (univ : Finset (Bool × Fin t)) E
     (c := 1 / (t : ℝ) ^ 4) ?_ ?_).trans_eq ?_
   · intro X ⟨hch, hℓ_le_ni⟩
-    obtain ⟨s, h1 | h2⟩ := ucb1_badRound_trichotomy B hKt htT hiStar hgap hℓ1 hx_le_ℓ hch hℓ_le_ni
+    obtain ⟨s, h1 | h2⟩ := ucb1_badRound_trichotomy B hKt htT hiStar hgap hx_le_ℓ hch hℓ_le_ni
     · exact ⟨(true, s), mem_univ _, h1⟩
     · exact ⟨(false, s), mem_univ _, h2⟩
   · rintro ⟨_ | _, s⟩ _
@@ -559,7 +560,9 @@ theorem ucb1_expectedPulls_le_add_two [Nonempty ι] (B : StochasticBandit ι) {T
     B.expectedPulls ucb1Policy T i ≤ 8 * log T / B.gap i ^ 2 + 2 := by
   obtain ⟨iStar, hiStar_mean, _⟩ := B.exists_optimal_arm
   have hK2 : 2 ≤ Fintype.card ι := Fintype.one_lt_card_iff.mpr ⟨i, iStar, fun h => by
-    subst h; rw [B.gap_def, hiStar_mean, sub_self] at hgap; exact lt_irrefl 0 hgap⟩
+    subst h
+    rw [B.gap_def, hiStar_mean, sub_self] at hgap
+    exact lt_irrefl 0 hgap⟩
   rcases eq_or_lt_of_le hT with rfl | hT2
   · have hsum := B.sum_expectedPulls_eq ucb1Policy_isMeasurable 1
     have hsingle := single_le_sum (fun j _ => B.expectedPulls_nonneg ucb1Policy 1 j) (mem_univ i)
@@ -599,7 +602,7 @@ theorem ucb1_expectedPulls_le_add_two [Nonempty ι] (B : StochasticBandit ι) {T
             rw [integral_indicator_const _ (hbad_meas t), smul_eq_mul, mul_one]
       _ ≤ ∑ t ∈ Ico (Fintype.card ι) T, (2 / (t : ℝ) ^ 3) :=
           sum_le_sum fun t ht => measureReal_badRound_le B hK2 (mem_Ico.mp ht).1 (mem_Ico.mp ht).2
-            hiStar_mean hgap hℓ1 (Nat.le_ceil x)
+            hiStar_mean hgap (Nat.le_ceil x)
       _ ≤ 1 := sum_Ico_two_div_cube_le_one hK2
   linarith
 
@@ -670,7 +673,8 @@ theorem ucb1_stochasticRegret_le_sqrt_add [Nonempty ι] (B : StochasticBandit ι
           = B.expectedPulls ucb1Policy T i * (B.gap i ^ 2 * B.expectedPulls ucb1Policy T i) := by
             ring
         _ ≤ B.expectedPulls ucb1Policy T i * (8 * log T + 2) := mul_le_mul_of_nonneg_left hΔ2N hN0
-    · rw [le_antisymm (le_of_not_gt hpos) (B.gap_nonneg i), zero_mul, sq, zero_mul]; positivity
+    · rw [le_antisymm (le_of_not_gt hpos) (B.gap_nonneg i), zero_mul, sq, zero_mul]
+      positivity
   refine le_sqrt_of_sq_le ?_
   calc (∑ i : ι, B.gap i * B.expectedPulls ucb1Policy T i) ^ 2
       ≤ (univ.card : ℝ) * ∑ i ∈ univ, (B.gap i * B.expectedPulls ucb1Policy T i) ^ 2 :=

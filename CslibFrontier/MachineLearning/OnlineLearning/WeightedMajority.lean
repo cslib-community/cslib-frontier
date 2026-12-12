@@ -99,11 +99,23 @@ end
 
 variable {advice : ℕ → ι → Bool} {outcome : ℕ → Bool}
 
+omit [Fintype ι] in
+private theorem expertLoss_mem_zero_one (t : ℕ) (i : ι) :
+    expertLoss advice outcome t i = 0 ∨ expertLoss advice outcome t i = 1 := by
+  rw [expertLoss_apply]
+  split_ifs <;> simp
+
+omit [Fintype ι] in
+private theorem mwFactor_expertLoss_pos {η : ℝ} (hη' : η ≤ 1 / 2) (t : ℕ) (i : ι) :
+    0 < mwFactor η (expertLoss advice outcome t i) := by
+  rcases expertLoss_mem_zero_one (advice := advice) (outcome := outcome) t i with h | h <;>
+    rw [mwFactor_apply, h] <;> linarith
+
 /-- In any round where a weighted-majority prediction `pred t` errs, the experts agreeing with
 `pred t` were wrong and carry at least half the total weight, so the expected `expertLoss` is at
 least `1 / 2`. -/
-private theorem half_le_expected_expertLoss_of_mistake [Nonempty ι] {η : ℝ} (hη : 0 < η)
-    (hη' : η ≤ 1 / 2) {pred : ℕ → Bool} {t : ℕ}
+private theorem half_le_expected_expertLoss_of_mistake [Nonempty ι] {η : ℝ} (hη' : η ≤ 1 / 2)
+    {pred : ℕ → Bool} {t : ℕ}
     (hpred :
       ∑ i with advice t i ≠ pred t, weight (mwFactor η) (expertLoss advice outcome) t i ≤
         ∑ i with advice t i = pred t, weight (mwFactor η) (expertLoss advice outcome) t i)
@@ -111,9 +123,8 @@ private theorem half_le_expected_expertLoss_of_mistake [Nonempty ι] {η : ℝ} 
     1 / 2 ≤ ∑ j, prob (mwFactor η) (expertLoss advice outcome) t j *
       expertLoss advice outcome t j := by
   set ℓ := expertLoss advice outcome
-  have hφ : ∀ s < t, ∀ j, 0 < mwFactor η (ℓ s j) := fun s _ j => by
-    simp only [ℓ, mwFactor_apply, expertLoss_apply]; split_ifs <;> linarith
-  have hΦ := potential_pos hφ
+  have hΦ := potential_pos (φ := mwFactor η) (ℓ := ℓ) (t := t) fun s _ j =>
+    mwFactor_expertLoss_pos hη' s j
   have hsplit := sum_filter_add_sum_filter_not univ (fun j => advice t j = pred t)
     (weight (mwFactor η) ℓ t)
   have hfilt : ∑ j, prob (mwFactor η) ℓ t j * ℓ t j =
@@ -142,11 +153,14 @@ theorem wm_mistakes_le {η : ℝ} (hη : 0 < η) (hη' : η ≤ 1 / 2) (pred : �
       2 * (1 + η) * #{t ∈ range T | advice t i ≠ outcome t} + 2 * log (Fintype.card ι) / η := by
   have : Nonempty ι := ⟨i⟩
   set ℓ := expertLoss advice outcome
+  have h01 (t : ℕ) (j : ι) : ℓ t j = 0 ∨ ℓ t j = 1 :=
+    expertLoss_mem_zero_one (advice := advice) (outcome := outcome) t j
   have hηℓ : ∀ s < T, ∀ j, η * ℓ s j ≤ 1 / 2 := fun s _ j => by
-    simp only [ℓ, expertLoss_apply]; split_ifs <;> linarith
+    rcases h01 s j with h | h <;> rw [h] <;> linarith
   have hmw := mw_regret_le_sq hη hηℓ i
   have hsq : ∑ t ∈ range T, ℓ t i ^ 2 = ∑ t ∈ range T, ℓ t i :=
-    sum_congr rfl fun t _ => by simp only [ℓ, expertLoss_apply]; split_ifs <;> norm_num
+    sum_congr rfl fun t _ => by
+      rcases h01 t i with h | h <;> rw [h] <;> norm_num
   have hcount_i : ∑ t ∈ range T, ℓ t i = #{t ∈ range T | advice t i ≠ outcome t} := by
     simp only [ℓ, expertLoss_apply, sum_boole]
   have hlow : (1 / 2 : ℝ) * #{t ∈ range T | pred t ≠ outcome t} ≤
@@ -155,12 +169,11 @@ theorem wm_mistakes_le {η : ℝ} (hη : 0 < η) (hη' : η ≤ 1 / 2) (pred : �
     refine sum_le_sum fun t ht => ?_
     split_ifs with hne
     · simpa only [mul_one] using
-        half_le_expected_expertLoss_of_mistake hη hη' (hpred t (mem_range.mp ht)) hne
+        half_le_expected_expertLoss_of_mistake hη' (hpred t (mem_range.mp ht)) hne
     · rw [mul_zero]
-      have hφt : ∀ s < t, ∀ j, 0 < mwFactor η (ℓ s j) := fun s _ j => by
-        simp only [ℓ, mwFactor_apply, expertLoss_apply]; split_ifs <;> linarith
-      exact sum_nonneg fun j _ => mul_nonneg (prob_nonneg hφt j)
-        (by simp only [ℓ, expertLoss_apply]; split_ifs <;> norm_num)
+      exact sum_nonneg fun j _ => mul_nonneg
+        (prob_nonneg (fun s _ k => mwFactor_expertLoss_pos hη' s k) j)
+        (by rcases h01 t j with h | h <;> simp [h])
   rw [hsq, hcount_i] at hmw
   linarith [show 2 * (log (Fintype.card ι) / η) = 2 * log (Fintype.card ι) / η by ring]
 

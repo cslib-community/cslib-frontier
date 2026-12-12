@@ -326,10 +326,15 @@ private theorem runStochastic_last_value_eq_sum_indicator [Fintype ι] (t : ℕ)
     by_cases h : a₀ = a ∧ s₀ = s.val
     · rw [ite_eq_left h]
       apply Set.indicator_of_mem
-      exact ⟨h.1, by change pullCount _ a = s.val; rw [← h.1]; exact h.2⟩
+      refine ⟨h.1, ?_⟩
+      change pullCount _ a = s.val
+      rw [← h.1]
+      exact h.2
     · rw [ite_eq_right h, Set.indicator_of_notMem]
       rintro ⟨ha, hs⟩
-      exact h ⟨ha, by dsimp only [a₀, s₀]; rwa [ha]⟩
+      refine h ⟨ha, ?_⟩
+      dsimp only [a₀, s₀]
+      rwa [ha]
   simp_rw [hind]
   split_ifs with hs₀
   · rw [sum_eq_single a₀
@@ -360,14 +365,20 @@ theorem measurable_runStochastic_arms_and_vals [Finite ι]
     have hpull := measurableSet_pullCount_eq_of_arms pol hA
     refine ⟨fun r i => Fin.lastCases ?_ (fun r₀ => ?_) r,
       fun r => Fin.lastCases ?_ (fun r₀ => ?_) r⟩
-    · convert hchoose i using 1; ext X; simp [runStochastic_succ]
-    · convert hA r₀ i using 1; ext X; simp [runStochastic_succ]
+    · convert hchoose i using 1
+      ext X
+      simp [runStochastic_succ]
+    · convert hA r₀ i using 1
+      ext X
+      simp [runStochastic_succ]
     · rw [show (fun X : ι × Fin T → ℝ =>
           ((runStochastic pol X (t + 1))[(Fin.last t).val]'(by simp)).value) = _ from
         funext (runStochastic_last_value_eq_sum_indicator pol t)]
       exact Finset.measurable_sum univ fun a _ => Finset.measurable_sum univ fun s _ =>
         (measurable_pi_apply (a, s)).indicator ((hchoose a).inter (hpull a s.val))
-    · convert hV r₀ using 1; funext X; simp [runStochastic_succ]
+    · convert hV r₀ using 1
+      funext X
+      simp [runStochastic_succ]
 
 /-- Measurability of the round-`t` decision event `{X | pol.choose (runStochastic pol X t) = i}`
 when `pol.IsMeasurable`. -/

@@ -11,11 +11,8 @@ public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProject
 import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.InfiniteSum.Basic
 import Mathlib.Topology.Algebra.Monoid
 import Mathlib.Topology.Compactness.Compact
 
@@ -568,33 +565,26 @@ private theorem blackwell_expect_sum_dist_sq_step {S : Set E} (hc : IsComplete S
   have hkr : (0 : ℝ) < (k : ℝ) := Nat.cast_pos.mpr hkpos
   set X := sumPayoff m adv h
   set s := metricProjection S ((k : ℝ)⁻¹ • X)
-  have hys : ‖(k : ℝ)⁻¹ • X - s₀‖ ≤ R := by
-    have h1 := norm_sumPayoff_sub_le m adv hR h
-    rw [hh, norm_sub_smul_eq_mul hkr] at h1
-    exact le_of_mul_le_mul_left h1 hkr
-  have h1 (i : I) :
-      ‖sumPayoff m adv (i :: h) -
-        ((k + 1 : ℕ) : ℝ) • metricProjection S
-          (((k + 1 : ℕ) : ℝ)⁻¹ • sumPayoff m adv (i :: h))‖ ^ 2 ≤
-      ‖X - (k : ℝ) • s‖ ^ 2 + 2 * ⟪X - (k : ℝ) • s, m i (adv h) - s⟫ + (2 * R) ^ 2 := by
-    have hm := norm_add_sub_smul_metricProjection_sq_le hc hS hs₀ X (m i (adv h)) k
-    have hms : ‖m i (adv h) - s‖ ^ 2 ≤ (2 * R) ^ 2 := pow_le_pow_left₀ (norm_nonneg _)
-      (norm_sub_metricProjection_le_two_mul hc hS hs₀ (hR i (adv h)) hys) 2
-    simp only [sumPayoff_cons]
-    linarith
+  have hys : ‖(k : ℝ)⁻¹ • X - s₀‖ ≤ R := le_of_mul_le_mul_left
+    ((norm_sub_smul_eq_mul hkr X s₀).symm ▸ hh ▸ norm_sumPayoff_sub_le m adv hR h) hkr
   have hcross : ⟪X - (k : ℝ) • s, expectedPayoff m (strat.prob h) (adv h) - s⟫ ≤ 0 := by
     rw [← smul_inv_smul₀ hkr.ne' X, ← smul_sub, real_inner_smul_left]
-    refine mul_nonpos_of_nonneg_of_nonpos hkr.le ?_
-    simpa only [hh] using hstep
-  have hlin : ∑ i : I, strat.prob h i * ⟪X - (k : ℝ) • s, m i (adv h) - s⟫ =
-      ⟪X - (k : ℝ) • s, expectedPayoff m (strat.prob h) (adv h) - s⟫ := by
-    simp only [expectedPayoff, inner_sub_right, inner_sum, real_inner_smul_right,
-      mul_sub, sum_sub_distrib, ← sum_mul, strat.sum_eq_one, one_mul]
-  have hsum := sum_le_sum fun i (_ : i ∈ univ) =>
-    mul_le_mul_of_nonneg_left (h1 i) (strat.nonneg h i)
-  simp only [mul_add, sum_add_distrib, ← sum_mul, strat.sum_eq_one, one_mul,
-    mul_left_comm (strat.prob h _) 2, ← mul_sum, hlin] at hsum
-  linarith
+    exact mul_nonpos_of_nonneg_of_nonpos hkr.le (by simpa only [hh] using hstep)
+  calc ∑ i : I, strat.prob h i * _
+      ≤ ∑ i : I, strat.prob h i *
+          (‖X - (k : ℝ) • s‖ ^ 2 + 2 * ⟪X - (k : ℝ) • s, m i (adv h) - s⟫ + (2 * R) ^ 2) :=
+        sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (by
+          have hms := pow_le_pow_left₀ (norm_nonneg _)
+            (norm_sub_metricProjection_le_two_mul hc hS hs₀ (hR i (adv h)) hys) 2
+          simp only [sumPayoff_cons]
+          linarith [norm_add_sub_smul_metricProjection_sq_le hc hS hs₀ X (m i (adv h)) k])
+          (strat.nonneg h i)
+    _ = ‖X - (k : ℝ) • s‖ ^ 2 +
+          2 * ⟪X - (k : ℝ) • s, expectedPayoff m (strat.prob h) (adv h) - s⟫ + (2 * R) ^ 2 := by
+        simp only [expectedPayoff, inner_sub_right, inner_sum, real_inner_smul_right, mul_add,
+          mul_sub, sum_add_distrib, sum_sub_distrib, ← sum_mul, strat.sum_eq_one, one_mul,
+          mul_left_comm (strat.prob h _) 2, ← mul_sum]
+    _ ≤ _ := by linarith
 
 /-- Scaled expected squared projection residual grows by at most `(2 * R) ^ 2` per round. -/
 private theorem blackwell_expect_sum_dist_sq_le {S : Set E} (hc : IsComplete S) (hS : Convex ℝ S)
@@ -619,20 +609,17 @@ private theorem blackwell_expect_sum_dist_sq_le {S : Set E} (hc : IsComplete S) 
         ((distToSet_le_norm_sub hc hS hs₀ (m i (adv []))).trans
           (by linarith [hR i (adv [])] : _ ≤ 2 * R)) 2) (strat.nonneg [] i)).trans_eq ?_
       rw [← sum_mul, strat.sum_eq_one, one_mul]
-    · have hmono : expectHistory strat k [] (fun x => ∑ i, strat.prob x i *
-            ‖sumPayoff m adv (i :: x) -
-              ((k + 1 : ℕ) : ℝ) • metricProjection S
-                (((k + 1 : ℕ) : ℝ)⁻¹ • sumPayoff m adv (i :: x))‖ ^ 2) ≤
-          expectHistory strat k [] (fun h =>
-            ‖sumPayoff m adv h -
-              (k : ℝ) • metricProjection S ((k : ℝ)⁻¹ • sumPayoff m adv h)‖ ^ 2 +
-              (2 * R) ^ 2) :=
-        expectHistory_mono strat fun h hh => by
-          have hh' : h.length = k := by simpa only [List.length_nil, zero_add] using hh
-          exact blackwell_expect_sum_dist_sq_step hc hS hs₀ m hR strat adv hkpos hh'
-            (hstep h (hh' ▸ hkpos))
-      rw [expectHistory_add, expectHistory_const] at hmono
-      cast_linarith
+    · calc expectHistory strat k [] _
+          ≤ expectHistory strat k [] (fun h => ‖sumPayoff m adv h -
+              (k : ℝ) • metricProjection S ((k : ℝ)⁻¹ • sumPayoff m adv h)‖ ^ 2 + (2 * R) ^ 2) :=
+            expectHistory_mono strat fun h hh => by
+              have hh' : h.length = k := by simpa only [List.length_nil, zero_add] using hh
+              exact blackwell_expect_sum_dist_sq_step hc hS hs₀ m hR strat adv hkpos hh'
+                (hstep h (hh' ▸ hkpos))
+        _ = expectHistory strat k [] (fun h => ‖sumPayoff m adv h -
+              (k : ℝ) • metricProjection S ((k : ℝ)⁻¹ • sumPayoff m adv h)‖ ^ 2) + (2 * R) ^ 2 := by
+            rw [expectHistory_add, expectHistory_const]
+        _ ≤ _ := by cast_linarith
 
 /-- **Randomized adaptive Blackwell squared-distance bound** [Blackwell1956]: if at every nonempty
 history `h`, `strat.prob h` places the expected vector payoff inside the supporting halfspace at
@@ -651,17 +638,11 @@ theorem blackwell_expect_dist_sq_le {S : Set E} (hc : IsComplete S) (hS : Convex
       (fun h => distToSet S ((T : ℝ)⁻¹ • sumPayoff m adv h) ^ 2) ≤
     (2 * R) ^ 2 / (T : ℝ) := by
   have hTpos : (0 : ℝ) < (T : ℝ) := Nat.cast_pos.mpr hT
-  have hscale :
-      expectHistory strat T []
-        (fun h => ‖sumPayoff m adv h -
-          (T : ℝ) • metricProjection S ((T : ℝ)⁻¹ • sumPayoff m adv h)‖ ^ 2) =
-      (T : ℝ) ^ 2 * expectHistory strat T []
-        (fun h => distToSet S ((T : ℝ)⁻¹ • sumPayoff m adv h) ^ 2) := by
-    rw [← expectHistory_smul]
-    simp only [norm_sub_smul_eq_mul hTpos, mul_pow, distToSet]
-  have hmul := hscale ▸ blackwell_expect_sum_dist_sq_le hc hS hs₀ m hRnn hR strat adv hstep T
-  rw [le_div_iff₀ hTpos]
-  exact le_of_mul_le_mul_left (by linarith) hTpos
+  have hmul := blackwell_expect_sum_dist_sq_le hc hS hs₀ m hRnn hR strat adv hstep T
+  simp only [norm_sub_smul_eq_mul hTpos, mul_pow, expectHistory_smul] at hmul
+  rw [sq, mul_assoc] at hmul
+  rw [le_div_iff₀' hTpos]
+  exact le_of_mul_le_mul_left (by simpa only [distToSet, mul_pow] using hmul) hTpos
 
 /-- `L¹` expected distance bound `𝔼[dist(x̄_T, S)] ≤ 2 * R / √T` via Cauchy–Schwarz/Jensen. -/
 theorem blackwell_expect_dist_le {S : Set E} (hc : IsComplete S) (hS : Convex ℝ S)

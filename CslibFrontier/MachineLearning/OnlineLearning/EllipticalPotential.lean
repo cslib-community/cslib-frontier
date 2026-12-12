@@ -30,8 +30,6 @@ used in Online Newton Step and linear-bandit analyses [Hazan2022, HazanAgarwalKa
   `Real.log A.det ≤ d * Real.log (A.trace / d)` for positive definite `d × d` matrices `A`.
 * `regularizedGram_posDef`: positive definiteness of the regularized outer-product matrix
   `ε • 1 + ∑ s < t, vecMulVec (g s) (g s)`.
-* `elliptical_potential_le_log_det_sub`: telescoping step bounding
-  `∑ t < T, g_tᵀ A_{t+1}⁻¹ g_t ≤ log det(A_T) - log det(A_0)`.
 * `elliptical_potential_le`: closed-form elliptical potential lemma
   `∑ t < T, g_tᵀ A_{t+1}⁻¹ g_t ≤ d * log (1 + T * G ^ 2 / (d * ε))` for bounded vectors
   `‖g t‖ ≤ G`.
@@ -44,8 +42,7 @@ used in Online Newton Step and linear-bandit analyses [Hazan2022, HazanAgarwalKa
   trace AM–GM bound.
 * `Cslib.MachineLearning.OnlineLearning.OCO.regularizedGram_posDef`: positive definiteness of
   regularized Gram matrices.
-* `Cslib.MachineLearning.OnlineLearning.OCO.elliptical_potential_le_log_det_sub`,
-  `Cslib.MachineLearning.OnlineLearning.OCO.elliptical_potential_le`: elliptical potential bounds.
+* `Cslib.MachineLearning.OnlineLearning.OCO.elliptical_potential_le`: elliptical potential bound.
 
 ## References
 
@@ -136,7 +133,7 @@ private theorem trace_regularizedGram_eq (ε : ℝ) (g : ℕ → EuclideanSpace 
 /-- Telescoping log-determinant bound for regularized outer-product matrices: for
 `A t = ε • 1 + ∑ s < t, g_s g_sᵀ` with `ε > 0`,
 `∑ t < T, g_tᵀ A_{t+1}⁻¹ g_t ≤ log det(A_T) - log det(A_0)`. -/
-theorem elliptical_potential_le_log_det_sub {ε : ℝ} (hε : 0 < ε)
+private theorem elliptical_potential_le_log_det_sub {ε : ℝ} (hε : 0 < ε)
     (g : ℕ → EuclideanSpace ℝ (Fin d)) (T : ℕ) :
     let A : ℕ → Matrix (Fin d) (Fin d) ℝ :=
       fun t => ε • (1 : Matrix (Fin d) (Fin d) ℝ) +

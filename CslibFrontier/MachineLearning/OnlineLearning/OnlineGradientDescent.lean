@@ -360,9 +360,9 @@ theorem ogd_regret_le_fixed_of_norm_sub_le {f : ℕ → E → ℝ} (hP : IsPytha
   set c := B / (G * √(T : ℝ))
   have hc : 0 < c := div_pos hB0 (mul_pos hG0 (sqrt_pos.mpr (Nat.cast_pos.mpr hT)))
   have hbase := ogd_sum_inner_le_of_const (grad := grad) (x₀ := x₀) hP hc hu T
-  have hbal := Finset.fixed_step_sq_sum_le
-    (g := fun t => ‖grad t (ogd proj (fun _ => c) grad x₀ t)‖) hB0 hG0 hT (norm_nonneg _) hx₀u
-    (fun _ _ => norm_nonneg _) (fun t _ => hG t _ (ogd_mem hP hx₀ t))
+  have hbal := Finset.fixed_step_sq_sum_le (d := ‖x₀ - u‖)
+    (g := fun t => ‖grad t (ogd proj (fun _ => c) grad x₀ t)‖) hB0 hG0 hT (by simpa using hx₀u)
+    (fun t _ => by simpa using hG t _ (ogd_mem hP hx₀ t))
   linarith
 
 /-- **Fixed step size**: for a known horizon `T ≥ 1`, the constant step size `D / (G √T)` gives

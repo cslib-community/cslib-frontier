@@ -10,6 +10,7 @@ module
 public import CslibFrontier.MachineLearning.OnlineLearning.FTRL.Core
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeUpdate
 public import Mathlib.Data.Matrix.Mul
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SumRing
 import Mathlib.MeasureTheory.Constructions.Pi
@@ -244,15 +245,9 @@ omit [Fintype α] [Nonempty α] [LinearOrder α] in
 private theorem volume_coordSlab [DecidableEq ι] (δ : ι → ℝ) (i : ι) :
     volume (coordSlab δ i) = ENNReal.ofReal |δ i| := by
   unfold coordSlab
-  split_ifs
-  · simp only [Real.volume_Icc_pi, Pi.zero_apply, sub_zero]
-    rw [← mul_prod_erase univ _ (mem_univ i),
-      prod_eq_one fun x hx => by simp [Function.update_of_ne (ne_of_mem_erase hx)],
-      mul_one, Function.update_self]
-  · simp only [Real.volume_Icc_pi, Pi.one_apply]
-    rw [← mul_prod_erase univ _ (mem_univ i),
-      prod_eq_one fun x hx => by simp [Function.update_of_ne (ne_of_mem_erase hx)],
-      mul_one, Function.update_self, sub_sub_cancel]
+  split_ifs <;>
+  · rw [Real.volume_Icc_pi, prod_eq_single i (fun j _ hj => by simp [hj]) (by simp)]
+    simp
 
 omit [Fintype α] [Nonempty α] [LinearOrder α] in
 /-- Volume of `Set.Icc (0 : ι → ℝ) 1 \ Set.Icc δ (1 + δ)` is at most `∑ i, |δ i|` (covered by `|ι|`
@@ -262,7 +257,7 @@ private theorem volume_Icc_diff_shift_le (δ : ι → ℝ) :
   classical
   have hsub : Set.Icc (0 : ι → ℝ) 1 \ Set.Icc δ (1 + δ) ⊆
       ⋃ i ∈ (univ : Finset ι), coordSlab δ i := by
-    intro u ⟨hu01, hnot⟩
+    rintro u ⟨hu01, hnot⟩
     have ⟨i, hi⟩ : ∃ i : ι, ¬ (δ i ≤ u i ∧ u i ≤ 1 + δ i) := by
       by_contra! hall
       exact hnot ⟨fun i => (hall i).1, fun i => (hall i).2⟩
@@ -277,23 +272,16 @@ private theorem volume_Icc_diff_shift_le (δ : ι → ℝ) :
       rcases eq_or_ne j i with rfl | hji
       · rw [Function.update_self, abs_of_nonneg hδi]
         linarith
-      · rw [Function.update_of_ne hji]
-        exact hu01.2 j
+      · simpa [Function.update_of_ne hji] using hu01.2 j
     · have hδi : ¬ 0 ≤ δ i := by linarith
       rw [ite_eq_right hδi]
       refine ⟨fun j => ?_, hu01.2⟩
       rcases eq_or_ne j i with rfl | hji
       · rw [Function.update_self, abs_of_neg (not_le.mp hδi)]
         linarith
-      · rw [Function.update_of_ne hji]
-        exact hu01.1 j
-  calc volume (Set.Icc (0 : ι → ℝ) 1 \ Set.Icc δ (1 + δ))
-      ≤ volume (⋃ i ∈ (univ : Finset ι), coordSlab δ i) := measure_mono hsub
-    _ ≤ ∑ i ∈ (univ : Finset ι), volume (coordSlab δ i) :=
-        measure_biUnion_finset_le univ (coordSlab δ)
-    _ = ∑ i : ι, ENNReal.ofReal |δ i| := sum_congr rfl fun i _ => volume_coordSlab δ i
-    _ = ENNReal.ofReal (∑ i : ι, |δ i|) :=
-        (ENNReal.ofReal_sum_of_nonneg fun i _ => abs_nonneg _).symm
+      · simpa [Function.update_of_ne hji] using hu01.1 j
+  exact (measure_mono hsub).trans <| (measure_biUnion_finset_le univ _).trans_eq <| by
+    simp [volume_coordSlab, ENNReal.ofReal_sum_of_nonneg]
 
 /-- Translation-invariance form of `fplProb` at round `t + 1`: shifts the unit cube by `δ = ε • ℓ t`
 while keeping the round-`t` leader partition `{z | fplLeader v (c₀ + z) = a}` fixed. -/
@@ -306,8 +294,10 @@ private theorem fplProb_succ_eq_volume_shift (v : α → ι → ℝ) (ε : ℝ) 
   set δ := ε • ℓ t
   have hpre : Set.Icc (0 : ι → ℝ) 1 ∩ {u | fplLeader v (ε • ∑ s ∈ range (t + 1), ℓ s + u) = a} =
       (fun u i => u i + δ i) ⁻¹' (Set.Icc δ (1 + δ) ∩ {z | fplLeader v (c₀ + z) = a}) := by
-    have hc : ∀ u, ε • ∑ s ∈ range (t + 1), ℓ s + u = c₀ + fun j => u j + δ j := fun u => by
-      rw [sum_range_succ, smul_add]; ext i; simp only [Pi.add_apply]; ring
+    have hc (u : ι → ℝ) : ε • ∑ s ∈ range (t + 1), ℓ s + u = c₀ + fun j => u j + δ j := by
+      ext i
+      simp only [c₀, δ, sum_range_succ, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+      ring
     ext u
     simp only [hc, Set.mem_inter_iff, Set.mem_preimage, Set.mem_Icc, Pi.le_def, Pi.zero_apply,
       Pi.one_apply, Pi.add_apply, Set.mem_ofPred_eq]
@@ -318,29 +308,6 @@ private theorem fplProb_succ_eq_volume_shift (v : α → ι → ℝ) (ε : ℝ) 
     measurePreserving_add_right volume (δ i)).measure_preimage
       (isClosed_Icc.measurableSet.inter
         (measurableSet_fplLeader_shift_eq v c₀ a)).nullMeasurableSet]
-
-/-- Pointwise drop in `fplProb` from round `t` to `t + 1` is bounded by the volume of the
-non-overlapping cube slice `(Icc 0 1 \ Icc δ (1 + δ)) ∩ A a`. -/
-private theorem fplProb_sub_succ_le_volume_sdiff (v : α → ι → ℝ) (ε : ℝ) (ℓ : ℕ → ι → ℝ)
-    (t : ℕ) (a : α) :
-    fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a ≤
-      (volume ((Set.Icc (0 : ι → ℝ) 1 \ Set.Icc (ε • ℓ t) (1 + ε • ℓ t)) ∩
-        {z | fplLeader v (ε • ∑ s ∈ range t, ℓ s + z) = a})).toReal := by
-  set S := Set.Icc (0 : ι → ℝ) 1
-  set S' := Set.Icc (ε • ℓ t) (1 + ε • ℓ t)
-  set A := {z | fplLeader v (ε • ∑ s ∈ range t, ℓ s + z) = a}
-  rw [fplProb_succ_eq_volume_shift]
-  change (volume (S ∩ A)).toReal - (volume (S' ∩ A)).toReal ≤ _
-  have hsub : S ∩ A ⊆ (S' ∩ A) ∪ ((S \ S') ∩ A) := fun u ⟨huS, huA⟩ =>
-    if huS' : u ∈ S' then Or.inl ⟨huS', huA⟩ else Or.inr ⟨⟨huS, huS'⟩, huA⟩
-  have hvol := (measure_mono (μ := volume) hsub).trans (measure_union_le _ _)
-  have hfin1 : volume (S' ∩ A) ≠ ⊤ :=
-    ne_top_of_le_ne_top isCompact_Icc.measure_ne_top (measure_mono Set.inter_subset_left)
-  have hfin2 : volume ((S \ S') ∩ A) ≠ ⊤ :=
-    ne_top_of_le_ne_top isCompact_Icc.measure_ne_top
-      (measure_mono (Set.inter_subset_left.trans Set.sdiff_subset))
-  ennreal_to_real at hvol
-  linarith
 
 /-- Per-round stability of `fplProb`: if `v a ⬝ᵥ ℓ t - v b ⬝ᵥ ℓ t ≤ R` for all `a, b : α`, then
 for `ε ≥ 0`,
@@ -359,24 +326,35 @@ theorem fpl_stability_step (v : α → ι → ℝ) {ε R : ℝ} (hε : 0 ≤ ε)
   have hh0 (a : α) : 0 ≤ h a := sub_nonneg.mpr (inf'_le (fun b => v b ⬝ᵥ ℓ t) (mem_univ a))
   have hhR (a : α) : h a ≤ R := by
     obtain ⟨b₀, _, hb₀⟩ := exists_mem_eq_inf' univ_nonempty (fun b : α => v b ⬝ᵥ ℓ t)
-    dsimp only [h, m]; rw [hb₀]; exact hspan a b₀
-  have hshift_m : ∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * (v a ⬝ᵥ ℓ t) =
-      ∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * h a := by
-    rw [← add_zero (∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * h a),
-      ← show ((∑ a : α, fplProb v ε ℓ t a) - ∑ a : α, fplProb v ε ℓ (t + 1) a) * m = 0 by
-        rw [sum_fplProb, sum_fplProb, sub_self, zero_mul]]
-    sum_ring [h, sub_mul, mul_sub]
-  rw [hshift_m]
-  calc ∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * h a
-      ≤ ∑ a : α, (volume ((S \ S') ∩ {z | fplLeader v (c₀ + z) = a})).toReal * h a :=
-        sum_le_sum fun a _ =>
-          mul_le_mul_of_nonneg_right (fplProb_sub_succ_le_volume_sdiff v ε ℓ t a) (hh0 a)
+    dsimp only [h, m]
+    rw [hb₀]
+    exact hspan a b₀
+  have hdrop (a : α) : fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a ≤
+      (volume ((S \ S') ∩ {z | fplLeader v (c₀ + z) = a})).toReal := by
+    rw [fplProb_succ_eq_volume_shift]
+    set A := {z | fplLeader v (c₀ + z) = a}
+    have hvol := (measure_mono (μ := volume) (show S ∩ A ⊆ (S' ∩ A) ∪ ((S \ S') ∩ A) from
+      fun u ⟨huS, huA⟩ => if huS' : u ∈ S' then Or.inl ⟨huS', huA⟩ else Or.inr ⟨⟨huS, huS'⟩, huA⟩)
+      ).trans (measure_union_le _ _)
+    have hfin1 : volume (S' ∩ A) ≠ ⊤ :=
+      ne_top_of_le_ne_top isCompact_Icc.measure_ne_top (measure_mono Set.inter_subset_left)
+    have hfin2 : volume ((S \ S') ∩ A) ≠ ⊤ :=
+      ne_top_of_le_ne_top isCompact_Icc.measure_ne_top
+        (measure_mono (Set.inter_subset_left.trans Set.sdiff_subset))
+    ennreal_to_real at hvol
+    change (volume (S ∩ A)).toReal - (volume (S' ∩ A)).toReal ≤ _
+    linarith
+  calc ∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * (v a ⬝ᵥ ℓ t)
+      = ∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * h a +
+          (∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a)) * m := by sum_ring [h]
+    _ = ∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * h a := by
+        rw [sum_sub_distrib, sum_fplProb, sum_fplProb, sub_self, zero_mul, add_zero]
     _ ≤ ∑ a : α, (volume ((S \ S') ∩ {z | fplLeader v (c₀ + z) = a})).toReal * R :=
-        sum_le_sum fun a _ => mul_le_mul_of_nonneg_left (hhR a) ENNReal.toReal_nonneg
-    _ = (∑ a : α, (volume ((S \ S') ∩ {z | fplLeader v (c₀ + z) = a})).toReal) * R :=
-        (sum_mul _ _ _).symm
+        sum_le_sum fun a _ =>
+          (mul_le_mul_of_nonneg_right (hdrop a) (hh0 a)).trans
+            (mul_le_mul_of_nonneg_left (hhR a) ENNReal.toReal_nonneg)
     _ = (volume (S \ S')).toReal * R := by
-        rw [sum_volume_inter_fplLeader_toReal v c₀
+        rw [← sum_mul, sum_volume_inter_fplLeader_toReal v c₀
           (isClosed_Icc.measurableSet.diff isClosed_Icc.measurableSet)
           (ne_top_of_le_ne_top isCompact_Icc.measure_ne_top (measure_mono Set.sdiff_subset))]
     _ ≤ (∑ i : ι, |δ i|) * R :=
@@ -406,9 +384,6 @@ private theorem sum_fplTrajCell_marginal (v : α → ι → ℝ) (ε : ℝ) (ℓ
       Disjoint (fplTrajCell v ε ℓ w₁) (fplTrajCell v ε ℓ w₂) :=
     fun _ _ hne => Set.disjoint_left.mpr fun _ h1 h2 => hne <| funext fun j =>
       (Set.mem_iInter₂.mp h1.2 j (mem_univ j)).symm.trans (Set.mem_iInter₂.mp h2.2 j (mem_univ j))
-  have hfin (w : Fin (T + 1) → α) : volume (fplTrajCell v ε ℓ w) ≠ ⊤ :=
-    ne_top_of_le_ne_top (by rw [volume_unitIcc]; exact ENNReal.one_ne_top)
-      (measure_mono Set.inter_subset_left)
   have hprob_k (a : α) :
       fplProb v ε ℓ k.val a = ∑ w with w k = a, (volume (fplTrajCell v ε ℓ w)).toReal := by
     have hunion : Set.Icc (0 : ι → ℝ) 1 ∩ {u | fplLeader v (ε • ∑ s ∈ range k.val, ℓ s + u) = a} =
@@ -421,16 +396,12 @@ private theorem sum_fplTrajCell_marginal (v : α → ι → ℝ) (ε : ℝ) (ℓ
         fun ⟨_, hwk, hu, hw⟩ => ⟨hu, (hw k trivial).trans hwk⟩⟩
     unfold fplProb
     rw [hunion, measure_biUnion_finset (fun w₁ _ w₂ _ hne => hdisj hne) (fun w _ => hmeas w),
-      ENNReal.toReal_sum fun w _ => hfin w]
-  simp only [hprob_k, sum_mul]
-  calc ∑ w : Fin (T + 1) → α, (volume (fplTrajCell v ε ℓ w)).toReal * F (w k)
-      = ∑ w : Fin (T + 1) → α,
-          ∑ a : α, if w k = a then (volume (fplTrajCell v ε ℓ w)).toReal * F a else 0 :=
-        sum_congr rfl fun w _ => by simp only [sum_ite_eq, mem_univ, ↓reduceIte]
-    _ = ∑ a : α, ∑ w : Fin (T + 1) → α,
-          if w k = a then (volume (fplTrajCell v ε ℓ w)).toReal * F a else 0 := sum_comm
-    _ = ∑ a : α, ∑ w with w k = a, (volume (fplTrajCell v ε ℓ w)).toReal * F a :=
-        sum_congr rfl fun a _ => (sum_filter _ _).symm
+      ENNReal.toReal_sum fun w _ =>
+        ne_top_of_le_ne_top isCompact_Icc.measure_ne_top
+          (measure_mono (show fplTrajCell v ε ℓ w ⊆ Set.Icc 0 1 from Set.inter_subset_left))]
+  rw [← sum_fiberwise_of_maps_to (g := fun w : Fin (T + 1) → α => w k) (fun _ _ => mem_univ _)]
+  refine sum_congr rfl fun a _ => ?_
+  rw [sum_congr rfl fun w hw => by rw [(mem_filter.mp hw).2], ← sum_mul, hprob_k]
 
 /-- Per-trajectory-cell BTL bound from `OCO.IsFTRL.regret_le_add_sum_sub`. -/
 private theorem fplTrajCell_btl_le (v : α → ι → ℝ) {ε D : ℝ} (hε : 0 < ε)
@@ -441,27 +412,23 @@ private theorem fplTrajCell_btl_le (v : α → ι → ℝ) {ε D : ℝ} (hε : 0
       (volume (fplTrajCell v ε ℓ w)).toReal * (∑ t : Fin T, (v a_star ⬝ᵥ ℓ t.val) + D / ε +
         ∑ t : Fin T, (v (w t.castSucc) ⬝ᵥ ℓ t.val - v (w t.succ) ⬝ᵥ ℓ t.val)) := by
   by_cases hzero : volume (fplTrajCell v ε ℓ w) = 0
-  · simp only [hzero, ENNReal.toReal_zero, zero_mul, le_refl]
+  · simp [hzero]
   · obtain ⟨u, hu⟩ := nonempty_of_measure_ne_zero hzero
     have hxu (k : Fin (T + 1)) : fplLeader v (ε • ∑ s ∈ range k.val, ℓ s + u) = w k :=
       Set.mem_iInter₂.mp hu.2 k (mem_univ k)
     refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
     have hftrl := (isFTRL_fplLeader v hε ℓ u).regret_le_add_sum_sub (Set.mem_univ a_star) T
-    change ∑ t ∈ range T,
-        (v (fplLeader v (ε • ∑ s ∈ range t, ℓ s + u)) ⬝ᵥ ℓ t - v a_star ⬝ᵥ ℓ t) ≤
-      (1 / ε) * (v a_star ⬝ᵥ u) - (1 / ε) * (v (fplLeader v (ε • ∑ s ∈ range 0, ℓ s + u)) ⬝ᵥ u) +
-        ∑ t ∈ range T, (v (fplLeader v (ε • ∑ s ∈ range t, ℓ s + u)) ⬝ᵥ ℓ t -
-          v (fplLeader v (ε • ∑ s ∈ range (t + 1), ℓ s + u)) ⬝ᵥ ℓ t) at hftrl
     rw [sum_sub_distrib, sum_range (fun t => v _ ⬝ᵥ ℓ t), sum_range (fun t => v a_star ⬝ᵥ ℓ t),
       sum_range (fun t => v _ ⬝ᵥ ℓ t - v _ ⬝ᵥ ℓ t)] at hftrl
+    have hxu0 (t : Fin T) : fplLeader v (ε • ∑ s ∈ range t.val, ℓ s + u) = w t.castSucc :=
+      hxu t.castSucc
+    have hxu1 (t : Fin T) : fplLeader v (ε • ∑ s ∈ range (t.val + 1), ℓ s + u) = w t.succ :=
+      hxu t.succ
+    simp only [hxu0, hxu1] at hftrl
     have hpert : (1 / ε) * (v a_star ⬝ᵥ u) -
         (1 / ε) * (v (fplLeader v (ε • ∑ s ∈ range 0, ℓ s + u)) ⬝ᵥ u) ≤ D / ε := by
       rw [← mul_sub, one_div_mul_eq_div]
       exact div_le_div_of_nonneg_right (hD a_star _ u hu.1) hε.le
-    simp_rw [show ∀ t : Fin T, fplLeader v (ε • ∑ s ∈ range t.val, ℓ s + u) = w t.castSucc from
-        fun t => hxu t.castSucc,
-      show ∀ t : Fin T, fplLeader v (ε • ∑ s ∈ range (t.val + 1), ℓ s + u) = w t.succ from
-        fun t => hxu t.succ] at hftrl
     linarith
 
 /-- **Follow-the-Perturbed-Leader expected regret bound**: suppose on the unit cube
@@ -482,33 +449,26 @@ theorem fpl_regret_le (v : α → ι → ℝ) {ε D R A : ℝ} (hε : 0 < ε) (h
   have hsum_μw : ∑ w : Fin (T + 1) → α, μw w = 1 := by
     simpa only [mul_one, Fin.val_zero, sum_fplProb] using
       sum_fplTrajCell_marginal v ε ℓ (T := T) 0 (fun _ => 1)
+  have hmarg (k : Fin T → Fin (T + 1)) :
+      ∑ w : Fin (T + 1) → α, μw w * ∑ t : Fin T, (v (w (k t)) ⬝ᵥ ℓ t.val) =
+        ∑ t : Fin T, ∑ a : α, fplProb v ε ℓ (k t).val a * (v a ⬝ᵥ ℓ t.val) := by
+    simp_rw [mul_sum]
+    rw [sum_comm]
+    exact sum_congr rfl fun t _ => sum_fplTrajCell_marginal v ε ℓ (k t) (fun a => v a ⬝ᵥ ℓ t.val)
   have hsum_btl := sum_le_sum fun (w : Fin (T + 1) → α) (_ : w ∈ univ) =>
     fplTrajCell_btl_le v hε (ℓ := ℓ) hD a_star w
-  have hlhs_eq : (∑ w : Fin (T + 1) → α, μw w * ∑ t : Fin T, (v (w t.castSucc) ⬝ᵥ ℓ t.val)) =
-      ∑ t ∈ range T, ∑ a : α, fplProb v ε ℓ t a * (v a ⬝ᵥ ℓ t) := by
-    simp_rw [mul_sum]; rw [sum_comm, sum_range]
-    exact sum_congr rfl fun t _ => by
-      simpa only [Fin.val_castSucc] using
-        sum_fplTrajCell_marginal v ε ℓ t.castSucc (fun a => v a ⬝ᵥ ℓ t.val)
-  have hrhs_eq : (∑ w : Fin (T + 1) → α, μw w *
-      (∑ t : Fin T, (v a_star ⬝ᵥ ℓ t.val) + D / ε +
-        ∑ t : Fin T, (v (w t.castSucc) ⬝ᵥ ℓ t.val - v (w t.succ) ⬝ᵥ ℓ t.val))) =
-      ∑ t ∈ range T, (v a_star ⬝ᵥ ℓ t) + D / ε +
-        ∑ t ∈ range T, ∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * (v a ⬝ᵥ ℓ t) := by
-    simp only [mul_add, sum_add_distrib, ← sum_mul, hsum_μw, one_mul, sum_range]
-    congr 1; simp_rw [mul_sum]; rw [sum_comm]
-    refine sum_congr rfl fun t _ => ?_
-    simp only [mul_sub, sum_sub_distrib, sub_mul]
-    rw [sum_fplTrajCell_marginal v ε ℓ t.castSucc (fun a => v a ⬝ᵥ ℓ t.val),
-      sum_fplTrajCell_marginal v ε ℓ t.succ (fun a => v a ⬝ᵥ ℓ t.val),
-      Fin.val_castSucc, Fin.val_succ]
-  rw [hlhs_eq, hrhs_eq] at hsum_btl
+  change ∑ w : Fin (T + 1) → α, μw w * _ ≤ ∑ w : Fin (T + 1) → α, μw w * _ at hsum_btl
+  simp only [mul_add, sum_add_distrib, ← sum_mul, hsum_μw, one_mul,
+    sum_sub_distrib, mul_sub] at hsum_btl
+  rw [hmarg Fin.castSucc, hmarg Fin.succ] at hsum_btl
   have hstab_sum : ∑ t ∈ range T, ∑ a : α,
       (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * (v a ⬝ᵥ ℓ t) ≤ ε * (R * A * T) :=
     (sum_le_sum fun t ht =>
       (fpl_stability_step v hε.le hR ℓ t (hspan t (mem_range.mp ht))).trans
         (mul_le_mul_of_nonneg_left (hl1 t (mem_range.mp ht)) (mul_nonneg hε.le hR))).trans_eq
       (by sum_ring [card_range])
+  simp only [sub_mul, sum_sub_distrib, sum_range] at hstab_sum ⊢
+  simp only [Fin.val_castSucc, Fin.val_succ] at hsum_btl
   linarith
 
 /-- **Tuned FPL expected regret `2 * √(D * (R * A * T))`**: setting `ε = √(D / (R * A * T))`
@@ -531,7 +491,7 @@ theorem fpl_regret_le_sqrt (v : α → ι → ℝ) {D R A : ℝ} (hD_pos : 0 < D
   congr 1
   change D / √(D / M) + √(D / M) * M = 2 * √(D * M)
   rw [add_comm]
-  exact (Experts.sqrt_div_mul_add_div_sqrt_div hD_pos hM).trans (by rw [mul_comm M D])
+  exact (Real.sqrt_div_mul_add_div_sqrt_div hD_pos hM).trans (by rw [mul_comm M D])
 
 end Leader
 
@@ -573,7 +533,8 @@ theorem fpl_experts_regret_le_sqrt {ℓ : ℕ → ι → ℝ} {T : ℕ} (hT : 0 
     linarith
   have hspan (t : ℕ) (ht : t < T) (a b : ι) :
       Pi.single a (1 : ℝ) ⬝ᵥ ℓ t - Pi.single b (1 : ℝ) ⬝ᵥ ℓ t ≤ 1 := by
-    simp only [single_dotProduct, one_mul]; linarith [(hℓ t ht b).1, (hℓ t ht a).2]
+    simp only [single_dotProduct, one_mul]
+    linarith [(hℓ t ht b).1, (hℓ t ht a).2]
   have hl1 (t : ℕ) (ht : t < T) : ∑ i : ι, |ℓ t i| ≤ Fintype.card ι := by
     calc ∑ i : ι, |ℓ t i| ≤ ∑ _i : ι, (1 : ℝ) :=
           sum_le_sum fun i _ => by

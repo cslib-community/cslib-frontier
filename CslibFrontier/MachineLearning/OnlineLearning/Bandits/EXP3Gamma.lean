@@ -112,7 +112,7 @@ theorem exp3GammaWeight_pos (γ : ℝ) (hist : List (BanditStep ι)) (i : ι) :
     simp only [exp3GammaWeight, List.foldl_append, List.foldl_cons, List.foldl_nil]
     exact mul_pos ih (exp_pos _)
 
-theorem sum_exp3GammaWeight_pos [Nonempty ι] (γ : ℝ) (hist : List (BanditStep ι)) :
+private theorem sum_exp3GammaWeight_pos [Nonempty ι] (γ : ℝ) (hist : List (BanditStep ι)) :
     0 < ∑ k, exp3GammaWeight γ hist k :=
   sum_pos (fun k _ => exp3GammaWeight_pos γ hist k) univ_nonempty
 
@@ -256,7 +256,7 @@ private theorem exp3Gamma_log_sum_weight_step_le [Nonempty ι] {γ : ℝ} (hγ0 
       linarith [div_nonneg hγ0.le hK.le]
     have hquad : 0 ≤ x + (exp 1 - 2) * x ^ 2 :=
       add_nonneg hx0 (mul_nonneg (by linarith [add_one_le_exp (1 : ℝ)]) (sq_nonneg x))
-    nlinarith [Real.exp_le_one_add_add_exp_one_sub_two_mul_sq hx0 hx1,
+    nlinarith [Real.exp_le_one_add_add_exp_one_sub_two_mul_sq hx1,
       mul_le_mul_of_nonneg_right hw_le_p hquad,
       div_nonneg (exp3GammaWeight_pos γ hist j).le hW.le]
   have hratio : (∑ j, exp3GammaWeight γ (hist ++ [step]) j) / W ≤

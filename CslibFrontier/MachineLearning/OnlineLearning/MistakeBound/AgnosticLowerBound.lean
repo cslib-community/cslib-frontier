@@ -254,20 +254,16 @@ private theorem two_mul_countP_ofFn_majority {k : ℕ} (x : α) {y₀ y₁ : Boo
     congr 1
   set n₀ : ℕ := #(univ.filter fun r : Fin k => b r = y₀)
   set n₁ : ℕ := #(univ.filter fun r : Fin k => b r = y₁)
-  have hne0 : (univ.filter fun r : Fin k => y₀ ≠ b r) = univ.filter fun r => b r = y₁ := by
-    ext r
-    simp only [mem_filter, mem_univ, true_and]
-    cases y₀ <;> cases y₁ <;> cases b r <;> simp_all
-  have hne1 : (univ.filter fun r : Fin k => y₁ ≠ b r) = univ.filter fun r => b r = y₀ := by
-    ext r
-    simp only [mem_filter, mem_univ, true_and]
-    cases y₀ <;> cases y₁ <;> cases b r <;> simp_all
+  have hbool (u v z : Bool) (h : u ≠ v) : u ≠ z ↔ z = v := by
+    cases u <;> cases v <;> cases z <;> simp_all
+  have hne0 : (univ.filter fun r : Fin k => y₀ ≠ b r) = univ.filter fun r => b r = y₁ :=
+    filter_congr fun r _ => hbool y₀ y₁ (b r) hne
+  have hne1 : (univ.filter fun r : Fin k => y₁ ≠ b r) = univ.filter fun r => b r = y₀ :=
+    filter_congr fun r _ => hbool y₁ y₀ (b r) hne.symm
   have hsum_card : n₀ + n₁ = k := by
     have h := card_filter_add_card_filter_not (s := (univ : Finset (Fin k))) (fun r => b r = y₀)
-    have hnot : (univ.filter fun r : Fin k => ¬ b r = y₀) = univ.filter fun r => b r = y₁ := by
-      ext r
-      simp only [mem_filter, mem_univ, true_and]
-      cases y₀ <;> cases y₁ <;> cases b r <;> simp_all
+    have hnot : (univ.filter fun r : Fin k => ¬ b r = y₀) = univ.filter fun r => b r = y₁ :=
+      filter_congr fun r _ => (ne_comm.trans (hbool y₀ y₁ (b r) hne))
     simpa only [n₀, n₁, hnot, card_univ, Fintype.card_fin] using h
   have hmin : #(univ.filter fun r : Fin k => c x ≠ b r) = min n₀ n₁ := by
     rw [hc]

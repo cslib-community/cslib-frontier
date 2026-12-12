@@ -73,8 +73,8 @@ Applying the FTRL regret bounds with `ℓ¹`-norm strong convexity (`σ = 1`) an
 
 ## References
 
-Exact section and corollary numbers below beyond those verified in `FTRL.lean` are unverified
-against primary PDFs.
+Exact section and corollary numbers below beyond those verified in
+`CslibFrontier/MachineLearning/OnlineLearning/FTRL/Core.lean` are unverified against primary PDFs.
 
 * [F. Orabona, *A Modern Introduction to Online Learning*][Orabona2019], §7 (locators for entropic
   FTRL / Hedge unverified against primary PDF)
@@ -145,12 +145,13 @@ theorem negEntropy_sub_le_log_card {p q : ι → ℝ} (hp : p ∈ simplex ι) (h
     negEntropy p - negEntropy q ≤ Real.log (Fintype.card ι) := by
   linarith [negEntropy_nonpos hp, neg_log_card_le_negEntropy hq]
 
-/-- For `x ≥ 0` and `y > 0`, `x * log (x / y) = x * log x - x * log y` (including `x = 0`). -/
-private theorem mul_log_div_eq {x y : ℝ} (hx : 0 ≤ x) (hy : 0 < y) :
+/-- For `y ≠ 0`, `x * log (x / y) = x * log x - x * log y` (including `x = 0`). -/
+private theorem mul_log_div_eq {x y : ℝ} (hy : y ≠ 0) :
     x * Real.log (x / y) = x * Real.log x - x * Real.log y := by
-  rcases hx.eq_or_lt with rfl | hx_pos
+  rcases eq_or_ne x 0 with rfl | hx
   · simp
-  · rw [Real.log_div hx_pos.ne' hy.ne']; ring
+  · rw [Real.log_div hx hy]
+    ring
 
 /-- Left-endpoint Pinsker lower bound for a convex combination `a • p + b • q` on `simplex ι`:
 `2 * (b * ‖p - q‖₁ / 2) ^ 2 ≤ KL(p ‖ a • p + b • q)`. -/
@@ -204,7 +205,8 @@ theorem strongConvexOnWrt_negEntropy :
         by_contra hne
         linarith [mul_nonneg ha (hp.1 i), mul_pos hb_pos (lt_of_le_of_ne (hq.1 i) (Ne.symm hne))]
       simp [hp0, hq0, ← hm0]
-    · rw [mul_log_div_eq (hp.1 i) hm_pos, mul_log_div_eq (hq.1 i) hm_pos, hm_i]; ring
+    · rw [mul_log_div_eq hm_pos.ne', mul_log_div_eq hm_pos.ne', hm_i]
+      ring
   have hpin_p := pinsker_convex_comb_left hp hq ha_pos hb hab
   have hpin_q := pinsker_convex_comb_left hq hp hb_pos ha (add_comm a b ▸ hab)
   rw [add_comm (b • q) (a • p),
@@ -252,7 +254,7 @@ theorem entropicFTRLProb_const_eq_hedge (η : ℝ) (loss : ℕ → ι → ℝ) (
 /-- Relative-entropy identity for the time-varying entropic FTRL objective: on `simplex ι`, the
 excess objective over `entropicFTRLProb η loss t` equals `KL(p ‖ pStar t) / η t`. -/
 private theorem timeVaryingFtrlObjective_entropic_sub [Nonempty ι] {η : ℕ → ℝ}
-    (hη : ∀ t, 0 < η t) (loss : ℕ → ι → ℝ) (t : ℕ) {p : ι → ℝ} (hp : p ∈ simplex ι) :
+    (loss : ℕ → ι → ℝ) {t : ℕ} (hηt : η t ≠ 0) {p : ι → ℝ} (hp : p ∈ simplex ι) :
     timeVaryingFtrlObjective (fun t p => negEntropy p / η t) (fun t p => ∑ i, p i * loss t i) t p -
       timeVaryingFtrlObjective (fun t p => negEntropy p / η t) (fun t p => ∑ i, p i * loss t i) t
         (entropicFTRLProb η loss t) =
@@ -271,13 +273,13 @@ private theorem timeVaryingFtrlObjective_entropic_sub [Nonempty ι] {η : ℕ �
     have h1 : ∑ i, q i * Real.log (q i / pStar i) =
         ∑ i, q i * Real.log (q i) - ∑ i, q i * Real.log (pStar i) := by
       rw [← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun i _ => mul_log_div_eq (hq.1 i) (entropicFTRLProb_pos ..)
+      exact Finset.sum_congr rfl fun i _ => mul_log_div_eq (entropicFTRLProb_pos ..).ne'
     have hterm : ∑ i, q i * Real.log (q i / pStar i) - Real.log Z =
         ∑ i, q i * Real.log (q i) + η t * ∑ s ∈ range t, ∑ i, q i * loss s i := by
       rw [h1]
       conv_lhs => arg 2; rw [← one_mul (Real.log Z), ← hq.2]
       sum_ring [hlog_pStar, mul_sub]
-    rw [hterm, add_div, mul_div_cancel_left₀ _ (hη t).ne']
+    rw [hterm, add_div, mul_div_cancel_left₀ _ hηt]
   have hself : ∑ i, pStar i * Real.log (pStar i / pStar i) = 0 :=
     Finset.sum_eq_zero fun i _ => by
       rw [div_self (entropicFTRLProb_pos η loss t i).ne', Real.log_one, mul_zero]
@@ -306,13 +308,13 @@ theorem isTimeVaryingFTRL_entropic_iff [Nonempty ι] {η : ℕ → ℝ} (hη : �
           (fun t p => ∑ i, p i * loss t i) t (entropicFTRLProb η loss t) ≤
         timeVaryingFtrlObjective (fun t p => negEntropy p / η t)
           (fun t p => ∑ i, p i * loss t i) t p
-      linarith [timeVaryingFtrlObjective_entropic_sub hη loss t hp,
+      linarith [timeVaryingFtrlObjective_entropic_sub loss (hη t).ne' hp,
         div_nonneg hgibbs (hη t).le]⟩
   refine ⟨fun hx => funext fun t => ?_, fun h => h ▸ hmin_pStar⟩
   have heq := le_antisymm (hx.objective_le t (entropicFTRLProb_mem_simplex η loss t))
     (hmin_pStar.objective_le t (hx.mem t))
   have hkl0 : ∑ i, x t i * Real.log (x t i / entropicFTRLProb η loss t i) = 0 := by
-    have hdiv := timeVaryingFtrlObjective_entropic_sub hη loss t (hx.mem t)
+    have hdiv := timeVaryingFtrlObjective_entropic_sub loss (hη t).ne' (hx.mem t)
     rw [heq, sub_self] at hdiv
     exact (div_eq_zero_iff.mp hdiv.symm).resolve_right (hη t).ne'
   have hpmf := (sum_mul_log_div_eq_zero_iff (hsupp t (hx.mem t))).mp

@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Agnostic
+public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Littlestone
+public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Randomized
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Agnostic
 import CslibFrontier.Probability.HoeffdingStep
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith

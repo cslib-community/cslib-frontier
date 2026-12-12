@@ -10,7 +10,6 @@ module
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Halving
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.VCDimension
 import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.SOA
-import CslibFrontier.MachineLearning.PACLearning.VCDimension
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Fintype.Card
 import Mathlib.Order.Interval.Finset.Nat

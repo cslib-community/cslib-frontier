@@ -44,8 +44,7 @@ mistake count `optMistakes C` under every adaptive adversary (`adaptive_regret_l
 
 ## Main results
 
-* `Cslib.MachineLearning.OnlineLearning.MistakeBound.optMistakes_empty`,
-  `Cslib.MachineLearning.OnlineLearning.MistakeBound.exists_eq_optMistakes`,
+* `Cslib.MachineLearning.OnlineLearning.MistakeBound.exists_eq_optMistakes`,
   `Cslib.MachineLearning.OnlineLearning.MistakeBound.optMistakes_le`: basic properties of
   `optMistakes`.
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.adaptive_expectedMistakes_eq`: adaptive
