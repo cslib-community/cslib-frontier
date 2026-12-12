@@ -290,14 +290,6 @@ variable {α : Type} {enc : α ↪ List Bool}
 attribute [local fun_prop, local program_certificate] binaryWord_polyTime
 
 @[local fun_prop]
-private theorem bitsBeq_polyTime {f g : α → List Bool}
-    (hf : ComputableInPolyTime f enc encBits) (hg : ComputableInPolyTime g enc encBits) :
-    ComputableInPolyTime (fun a => f a == g a) enc encBool := by
-  have h1 : ComputableInPolyTime f enc (encList encBool) := ComputableInPolyTime.bitsToList.comp hf
-  have h2 : ComputableInPolyTime g enc (encList encBool) := ComputableInPolyTime.bitsToList.comp hg
-  fun_prop
-
-@[local fun_prop]
 private theorem chunkBits_polyTime {n : α → ℕ}
     (hn : ComputableInPolyTime n enc encUnary) :
     ComputableInPolyTime (fun a => chunkBits (n a)) enc encUnary :=
@@ -423,24 +415,6 @@ private theorem labelSignBits_polyTime {inst : α → OctahedralTuckerInstance} 
   fun_prop
 
 @[local fun_prop]
-private theorem bitsHeadD_polyTime {w : α → List Bool}
-    (hw : ComputableInPolyTime w enc encBits) (d : Bool) :
-    ComputableInPolyTime (fun a => (w a).headD d) enc encBool := by
-  have heq : (fun a => (w a).headD d) = (fun a => (w a).getD 0 d) := by
-    funext a
-    cases w a <;> rfl
-  rw [heq]
-  fun_prop
-
-@[local fun_prop]
-private theorem listGetD_polyTime {β : Type} {encB : β ↪ List Bool}
-    {l : α → List β} {i : α → ℕ}
-    (hl : ComputableInPolyTime l enc (encList encB))
-    (hi : ComputableInPolyTime i enc encUnary) (d : β) :
-    ComputableInPolyTime (fun a => (l a).getD (i a) d) enc encB :=
-  ComputableInPolyTime.listGetDWithInput hl hi d
-
-@[local fun_prop]
 private theorem flagK_polyTime {n : α → ℕ} {w : α → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hw : ComputableInPolyTime w enc encBits) :
@@ -497,7 +471,7 @@ private theorem flagVecBits_polyTime {n k r : α → ℕ} {ps : α → List ℕ}
       enc encBits := by
   unfold flagVecBits
   refine ComputableInPolyTime.flatMapToBitsWithInput (by fun_prop) ?_
-  have _ := ComputableInPolyTime.anyWithInput
+  have := ComputableInPolyTime.anyWithInput
     (test := fun (p : α × ℕ) (q : ℕ) => decide ((ps p.1).getD q 0 = p.2))
     (by fun_prop : ComputableInPolyTime (fun p : α × ℕ => List.range (r p.1 + 1))
       (encProd enc encUnary) (encList encUnary)) (by fun_prop)

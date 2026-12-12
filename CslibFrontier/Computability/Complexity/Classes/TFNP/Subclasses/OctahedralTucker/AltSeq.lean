@@ -310,22 +310,14 @@ theorem card_succAbove_IsAltSeq_le_two (g : Fin (m + 1) → ℤ)
   have hinj : Function.Injective (fun i : Fin (m + 1) => (g i).natAbs) := by
     intro i j hij
     by_contra hne
-    have hex : ∃ r ∈ ({r₁, r₂, r₃} : Finset (Fin (m + 1))), r ≠ i ∧ r ≠ j := by
+    obtain ⟨r, hrS, hri, hrj⟩ : ∃ r ∈ S, r ≠ i ∧ r ≠ j := by
       by_cases h1 : r₁ ≠ i ∧ r₁ ≠ j
-      · exact ⟨r₁, by simp, h1⟩
+      · exact ⟨r₁, hr₁, h1⟩
       · by_cases h2 : r₂ ≠ i ∧ r₂ ≠ j
-        · exact ⟨r₂, by simp, h2⟩
-        · refine ⟨r₃, by simp, ?_⟩
+        · exact ⟨r₂, hr₂, h2⟩
+        · refine ⟨r₃, hr₃, ?_⟩
           by_contra h3'
           omega
-    obtain ⟨r, hr_in, hri, hrj⟩ := hex
-    have hrS : r ∈ S := by
-      rcases Finset.mem_insert.1 hr_in with rfl | hr_in
-      · exact hr₁
-      · rcases Finset.mem_insert.1 hr_in with rfl | hr_in
-        · exact hr₂
-        · rcases Finset.mem_singleton.1 hr_in with rfl
-          exact hr₃
     have halt := (Finset.mem_filter.1 hrS).2
     rcases Fin.exists_succAbove_eq hri.symm with ⟨i', hi'⟩
     rcases Fin.exists_succAbove_eq hrj.symm with ⟨j', hj'⟩

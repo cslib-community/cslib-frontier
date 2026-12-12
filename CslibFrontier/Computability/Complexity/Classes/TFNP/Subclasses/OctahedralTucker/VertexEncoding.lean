@@ -28,7 +28,7 @@ label magnitudes, signs, and alternating-sequence predicates to `Cslib.Combinato
   canonical flag `(m, perm, sgn)` with `sgn (Fin.last m) = true`.
 * `Cslib.Complexity.OctahedralTucker.encodeTuckerVertex`, `rootTuckerVertex`: canonical bit
   encoding of `TuckerVertex` and the dimension-`0` root vertex.
-* `Cslib.Complexity.OctahedralTucker.embedVec`, `vertexLam`, `vertexFlagLam`: embedding of
+* `Cslib.Complexity.OctahedralTucker.embedVec`, `vertexFlagLam`: embedding of
   sub-dimensional flag sign vectors into `Fin (inst.dim + 2) → Option Bool` and their labels.
 
 ## Main results
@@ -789,13 +789,9 @@ section SemanticBridge
 
 variable (inst : OctahedralTuckerInstance)
 
-/-- Label of a `k`-dimensional sign vector embedded into `inst.dim + 2`. -/
-@[expose] def vertexLam (k : ℕ) (x : Fin k → Option Bool) : ℤ :=
-  inst.label (embedVec (inst.dim + 2) k x)
-
 /-- Label of the `r`-th flag vertex of a `TuckerVertex (inst.dim + 2)`. -/
 @[expose] def vertexFlagLam (v : TuckerVertex (inst.dim + 2)) (r : Fin (v.m + 1)) : ℤ :=
-  vertexLam inst (v.m + 1) (flagVec v.perm v.sgn r)
+  inst.label (embedVec (inst.dim + 2) (v.m + 1) (flagVec v.perm v.sgn r))
 
 theorem vertexFlagLam_ne_zero (v : TuckerVertex (inst.dim + 2)) (r : Fin (v.m + 1)) :
     vertexFlagLam inst v r ≠ 0 :=
@@ -809,7 +805,7 @@ theorem flagMags_getD (v : TuckerVertex (inst.dim + 2)) (r : ℕ) :
   · simp only [flagMags, List.getD_eq_getElem?_getD, List.getElem?_map,
       List.getElem?_range hr, Option.map_some, Option.getD_some, hr, ↓reduceDIte]
     rw [flagVecBits_eq_encodeSignVec v hr]
-    simp only [vertexFlagLam, vertexLam, OctahedralTuckerInstance.label_eq]
+    simp only [vertexFlagLam, OctahedralTuckerInstance.label_eq]
     split_ifs <;> simp
   · have hlen : (flagMags inst (inst.dim + 2) (v.m + 1)
         (psOfPerm (inst.dim + 2) v.perm) (sgsOfSgn (inst.dim + 2) v.sgn)).length ≤ r := by
@@ -828,7 +824,7 @@ theorem flagLabSigns_getD (v : TuckerVertex (inst.dim + 2)) (r : ℕ) :
     rw [flagVecBits_eq_encodeSignVec v hr]
     have hm := labelMagUnary_pos inst (encodeSignVec (inst.dim + 2)
       (embedVec (inst.dim + 2) (v.m + 1) (flagVec v.perm v.sgn ⟨r, hr⟩)))
-    simp only [vertexFlagLam, vertexLam, OctahedralTuckerInstance.label_eq]
+    simp only [vertexFlagLam, OctahedralTuckerInstance.label_eq]
     by_cases hls : labelSignBits inst (encodeSignVec (inst.dim + 2)
         (embedVec (inst.dim + 2) (v.m + 1) (flagVec v.perm v.sgn ⟨r, hr⟩))) = true <;>
       simp [hls, hm]
