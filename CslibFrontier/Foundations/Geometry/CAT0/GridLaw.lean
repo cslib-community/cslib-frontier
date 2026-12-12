@@ -251,7 +251,7 @@ theorem expect_powersetCard_sdiff (T : Finset ι) {j k : ℕ} (hjk : j + k ≤ T
 /-! ### Averaging decreases the pair variances -/
 
 omit [Fintype ι] in
-/-- The pair variance of the averaged grid, by Equation (6.1). -/
+/-- Averaging the pointwise midpoint inequality (6.1) bounds the pair variance. -/
 private theorem pv_mid_le [Fintype ι] {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y]
     (g : (ι → A) → Y) (J S : Finset ι) (u v : ι → A) :
     pv (fun x => mid (g (J.piecewise u x)) (g (J.piecewise v x))) S ≤
@@ -308,7 +308,7 @@ theorem E_avgStep [Nonempty A] (L : GridLaw M ι A) (j : ℕ) (hj : ∀ ω, j �
   field_simp
 
 /-- **Averaging decreases the pair variances** [OpenAI2026HamiltonianPermanent, Section 6.1,
-Equation (6.1)]: `V_k(avg L) ≤ V_k(L) - Def_{j,k}(L) / 4`. -/
+consequence of Equation (6.1)] gives `V_k(avg L) ≤ V_k(L) - Def_{j,k}(L) / 4`. -/
 theorem V_avgStep_le [Nonempty A] (L : GridLaw M ι A) (j k : ℕ)
     (hjk : ∀ ω, j + k ≤ (L.act ω).card) :
     (L.avgStep j (fun ω => (Nat.le_add_right j k).trans (hjk ω))).V k ≤
