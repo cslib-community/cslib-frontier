@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceEntry
 import CslibFrontier.Computability.GenericRAM.Native.SubsetPairFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives

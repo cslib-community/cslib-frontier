@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.MvPolynomial.Equiv
 
 /-!
 # Addressed interpolation of binary-field polynomial terms

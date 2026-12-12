@@ -13,10 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.PolyTime.FieldOps.Algebra
 public import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.PolyTime
@@ -50,7 +46,7 @@ public section
 
 namespace Cslib
 
-open Finset Polynomial Turing.MultiTapeTM
+open Finset Turing.MultiTapeTM
 
 namespace FieldOps
 
@@ -204,7 +200,7 @@ theorem padd (h : IsPolyTime ops encπ encα) {s : γ → π} {P Q : γ → List
       fun x => by
         congr 1
         omega
-  exact mapWithInput (range.comp hmax) (by polytime)
+  exact listTabulate hmax (by polytime)
 
 /-- Compositional polynomial-time certificate for `FieldOps.psmul`. -/
 theorem psmul (h : IsPolyTime ops encπ encα) {s : γ → π} {c : γ → α} {P : γ → List α}

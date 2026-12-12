@@ -14,7 +14,6 @@ public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
