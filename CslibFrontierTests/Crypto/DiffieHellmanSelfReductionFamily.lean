@@ -171,7 +171,7 @@ example (α : ℕ → ZMod (F.order d)) :
         (d, F.encode d (α n • F.generator d)))).toOuterMeasure
         {out | out = [] ∨ (ofBits out : ZMod (F.order d)) ≠ α n}).toNNReal :=
   F.negligible_dlSelfReduceRetryAdversary_error (adversary := guessZero F)
-    (invEps := fun _ => F.order d) (by fun_prop) (fun _ => d) α
+    (invEps := fun _ => F.order d) (.const (F.order d)) (fun _ => d) α
     (Filter.Eventually.of_forall fun _ => (F.prime_order d).pos)
     (Filter.Eventually.of_forall fun n => by
       rw [succProbability_discreteLogGame_guessZero]
@@ -184,7 +184,7 @@ example (α : ℕ → ZMod (F.order d)) :
         (F.dlSelfReduceRetryAdversary (guessZero F) fun n => n * (2 * F.order d)) n d
         (α n • F.generator d))).toOuterMeasure {x | x ≠ α n}).toNNReal :=
   F.negligible_discreteLogAdversary_dlSelfReduceRetryAdversary_error (adversary := guessZero F)
-    (invEps := fun _ => F.order d) (by fun_prop) (fun _ => d) α
+    (invEps := fun _ => F.order d) (.const (F.order d)) (fun _ => d) α
     (Filter.Eventually.of_forall fun _ => (F.prime_order d).pos)
     (Filter.Eventually.of_forall fun n => by
       rw [succProbability_discreteLogGame_guessZero]
