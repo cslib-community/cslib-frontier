@@ -10,24 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.RepresentationTheory.MatrixFourierConvolution
 public import CslibFrontier.Foundations.RepresentationTheory.SchurOrthogonalityFrobeniusReciprocityMackeyAndBrauer
-public import Mathlib.Algebra.Star.Module
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LDL
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Field.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Data.Matrix.Basis
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.LinearAlgebra.Matrix.Trace
-import Mathlib.LinearAlgebra.Trace
 import Mathlib.RepresentationTheory.Maschke
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Group
-import Mathlib.Tactic.Ring
 
 /-!
 # Finite-Group Peter–Weyl, Non-Abelian Fourier Inversion, Plancherel, and Parseval Theorem
@@ -63,40 +47,43 @@ The formalization covers three tiers:
      `regularChar_eq_sum_irrepWeight`),
    * completeness builder from dimension saturation (`completeIrrepSystemOfSumEqCard`),
    * non-degeneracy of the module trace pairing `Tr_V(A * B)` on `End_G(V)` and existence of
-     dual intertwiner bases (`trace_intertwiner_nondegenerate`, `exists_dualIntertwinerBasis`),
+     dual intertwiner bases (`DualIntertwinerBasis`, `trace_intertwiner_nondegenerate`,
+     `exists_dualIntertwinerBasis`),
    * non-split Schur matrix-coefficient orthogonality (`schur_matrixCoeff_cross_eq_zero`,
      `schur_matrixCoeff_self_nonsplit`),
    * non-Abelian Fourier inversion, injectivity, and Plancherel identities
      (`peterWeyl_inversion`, `fourierMat_injective`, `plancherel_inner`, `plancherel_inv`),
    * central primitive idempotents `centralIdempotent S i` weighted by `irrepWeight`,
      unconditional non-vanishing `(irrepWeight (S.rep i) : K) ≠ 0`, centrality, mutual
-     orthogonality, resolution of unity, and isotypic projection (`fourierMat_centralIdempotent`,
-     `irrepWeight_cast_ne_zero`, `groupConv_centralIdempotent_comm`,
-     `groupConv_centralIdempotent_mul`, `sum_centralIdempotent_eq_single_one`,
-     `fourierMat_groupConv_centralIdempotent`),
+     orthogonality, resolution of unity, and isotypic projection (`centralIdempotent_conj`,
+     `fourierMat_centralIdempotent`, `irrepWeight_cast_ne_zero`,
+     `groupConv_centralIdempotent_comm`, `groupConv_centralIdempotent_mul`,
+     `sum_centralIdempotent_eq_single_one`, `fourierMat_groupConv_centralIdempotent`),
    * full non-split Wedderburn–Artin `K`-algebra equivalence onto the product of intertwiner
-     centralizers (`wedderburnArtinEquiv`).
+     centralizers (`intertwinerCentralizer`, `wedderburnArtinEquiv`).
 2. **Split coprime systems (`∀ i, finrank K (End_G(S.rep i)) = 1`, no `[IsAlgClosed K]`):**
    * Maschke irreducibility criterion (`isIrreducible_of_finrank_intertwiner_eq_one`),
-   * `irrepWeight = d_i`, `(d_i : K) ≠ 0`, `∑ d_i ^ 2 = |G|`,
+   * `irrepWeight = d_i` (`irrepWeight_eq_dim_of_split`), `(d_i : K) ≠ 0`,
+     `∑ d_i ^ 2 = |G|` (`sum_dim_sq_eq_card_of_split`),
    * classical split Schur matrix-coefficient orthogonality, Fourier inversion, Plancherel, and
-     class-function Fourier expansion without `[IsAlgClosed K]`,
+     class-function Fourier expansion without `[IsAlgClosed K]` (`schur_matrixCoeff_self_split`,
+     `peterWeyl_inversion_split`, `plancherel_split`, `classFun_fourier_inversion_split`),
    * explicit Peter–Weyl matrix-coefficient basis `matrixCoeffBasis` of `G → K`,
    * explicit matrix-block `K`-algebra isomorphism
      `splitWedderburnArtinEquiv : MonoidAlgebra K G ≃ₐ[K] ∀ i, Matrix (Fin (d i)) (Fin (d i)) K`,
    * unconditional `[IsAlgClosed K]` instantiation (`exists_splitPeterWeyl_of_isAlgClosed`).
 3. **Star-Hermitian, weighted-invariant, unitary, and ordered-field SPD Parseval:**
    Over any `[Field K] [StarRing K]`, given invertible `ρ_i`-invariant forms `H_i`
-   (`(matrixRepStd ρ_i g)ᴴ * H_i * matrixRepStd ρ_i g = H_i`):
+   (`IsInvariantForm`, i.e., `(matrixRepStd ρ_i g)ᴴ * H_i * matrixRepStd ρ_i g = H_i`):
    * exact non-split conjugate Schur orthogonality (`schur_matrixCoeff_conj_self_nonsplit`),
-   * weighted Hermitian Plancherel and Parseval (`plancherel_star_weighted`,
-     `parseval_star_weighted`),
+   * weighted Hermitian Plancherel (`plancherel_star_weighted`),
    * unitary and orthogonal Frobenius Parseval (`plancherel_unitary`, `parseval_unitary`,
      `parseval_orthogonal`),
-   * zero-`Real` Weyl unitarian averaging `gramAvg` (symmetric, invariant, and positive-definite)
-     and canonical ordered-field weighted Parseval `parseval_gramAvg` over every linearly ordered
-     field `K` (e.g. `ℚ`), combining `parseval_star_weighted` with `Matrix.exists_inv_of_posDef`
-     and `Matrix.weightedHS_nonneg_and_eq_zero_iff` from
+   * zero-`Real` Weyl unitarian averaging `gramAvg` (symmetric `gramAvg_transpose`, invariant
+     `gramAvg_invariant`, and positive-definite `gramAvg_posDef`) and canonical ordered-field
+     weighted Parseval `parseval_gramAvg` over every linearly ordered field `K` (e.g. `ℚ`),
+     combining `plancherel_star_weighted` with `Matrix.isUnit_of_posDef` and
+     `Matrix.weightedHS_nonneg_and_eq_zero_iff` from
      `CslibFrontier.Foundations.LinearAlgebra.Matrix.LDL`.
 
 ## References
@@ -541,27 +528,17 @@ private theorem mul_single_mul_entry {K : Type u} {d₁ d₂ : ℕ} [Semiring K]
     (a b : Fin d₁) (c d : Fin d₂) :
     (A * Matrix.single b c (1 : K) * B) a d = A a b * B c d := by
   rw [Matrix.mul_apply, Finset.sum_eq_single c]
-  · rw [Matrix.mul_apply, Finset.sum_eq_single b]
-    · simp only [Matrix.single_apply_same, mul_one]
-    · intro x _ hx; simp only [Matrix.single_apply, hx.symm, false_and, ↓reduceIte, mul_zero]
-    · intro h; exact absurd (Finset.mem_univ b) h
-  · intro y _ hy
-    rw [Matrix.mul_apply, Finset.sum_eq_zero, zero_mul]
-    intro x _; simp only [Matrix.single_apply, hy.symm, and_false, ↓reduceIte, mul_zero]
+  · rw [Matrix.mul_single_apply_same, mul_one]
+  · intro y _ hy; rw [Matrix.mul_single_apply_of_ne (1 : K) b c a y hy A, zero_mul]
   · intro h; exact absurd (Finset.mem_univ c) h
 
 private theorem trace_single_mul {K : Type u} {d : ℕ} [Semiring K]
     (b c : Fin d) (M : Matrix (Fin d) (Fin d) K) :
     (Matrix.single b c (1 : K) * M).trace = M c b := by
-  simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply]
+  simp only [Matrix.trace, Matrix.diag_apply]
   rw [Finset.sum_eq_single b]
-  · rw [Finset.sum_eq_single c]
-    · simp only [Matrix.single_apply_same, one_mul]
-    · intro x _ hx; simp only [Matrix.single_apply, hx.symm, and_false, ↓reduceIte, zero_mul]
-    · intro h; exact absurd (Finset.mem_univ c) h
-  · intro y _ hy
-    refine Finset.sum_eq_zero fun x _ => ?_
-    simp only [Matrix.single_apply, hy.symm, false_and, ↓reduceIte, zero_mul]
+  · rw [Matrix.single_mul_apply_same, one_mul]
+  · intro y _ hy; exact Matrix.single_mul_apply_of_ne (1 : K) b c y y hy M
   · intro h; exact absurd (Finset.mem_univ b) h
 
 private theorem toMatrix'_intertwine_iff {K : Type u} {G : Type v} {d₁ d₂ : ℕ} [Field K] [Group G]
@@ -588,9 +565,8 @@ end PrivateHelpers
 
 /-! ### 2. Non-split Schur weights, trace duality, and general orthogonality -/
 
-/-- For any irreducible representation `ρ`, `1 ≤ finrank K (End_G(ρ))` since `id ≠ 0`. -/
-theorem finrank_intertwiner_pos_of_isIrreducible {K : Type u} {G : Type v} {V : Type*} [Field K]
-    [Group G] [AddCommGroup V] [Module K V] [FiniteDimensional K V]
+private theorem finrank_intertwiner_pos_of_isIrreducible {K : Type u} {G : Type v} {V : Type*}
+    [Field K] [Group G] [AddCommGroup V] [Module K V] [FiniteDimensional K V]
     {ρ : Representation K G V} (hρ : ρ.IsIrreducible) :
     0 < Module.finrank K (ρ.IntertwiningMap ρ) := by
   have := nontrivial_of_isIrreducible hρ
@@ -1090,9 +1066,7 @@ case (`finrank K (End_G(ρ)) = 1`), this equals the full matrix algebra `⊤`. -
   Subalgebra.centralizer K
     {T : Matrix (Fin d) (Fin d) K | ∀ g : G, T * matrixRepStd ρ g = matrixRepStd ρ g * T}
 
-/-- Casimir trace-dual identity: `(w_i : K) • ∑ α, B.basis α * B.dual α = 1` for every dual basis
-`B` of `End_G(S.rep i)`. -/
-theorem dualBasis_sum_mul_eq_one {K : Type u} {G : Type v} [Field K] [Group G] [Fintype G]
+private theorem dualBasis_sum_mul_eq_one {K : Type u} {G : Type v} [Field K] [Group G] [Fintype G]
     (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
     (S : CompleteIrrepSystem K G r d) (i : Fin r) {k : ℕ}
     (B : DualIntertwinerBasis (S.rep i) k) :
@@ -1324,11 +1298,11 @@ private noncomputable def complProjIntertwiner {K : Type u} {G : Type v} {V : Ty
         hact q.fst q.snd]
 
 /-- **Maschke irreducibility criterion:** in coprime characteristic `(|G| : K) ≠ 0`, any
-finite-dimensional representation `ρ` with `finrank K (End_G(ρ)) = 1` is irreducible. (Fails in
-modular characteristic, e.g. the 2D standard representation of `S₃` over `𝔽₃`.) -/
+representation `ρ` with `finrank K (End_G(ρ)) = 1` is irreducible. (Fails in modular
+characteristic, e.g. the 2D standard representation of `S₃` over `𝔽₃`.) -/
 theorem isIrreducible_of_finrank_intertwiner_eq_one {K : Type u} {G : Type v} {V : Type*}
     [Field K] [Group G] [Fintype G] (hcard : (Fintype.card G : K) ≠ 0)
-    [AddCommGroup V] [Module K V] [FiniteDimensional K V] {ρ : Representation K G V}
+    [AddCommGroup V] [Module K V] {ρ : Representation K G V}
     (h1 : Module.finrank K (ρ.IntertwiningMap ρ) = 1) :
     ρ.IsIrreducible := by
   have hnt : Nontrivial V := by
@@ -1375,6 +1349,7 @@ theorem isIrreducible_of_finrank_intertwiner_eq_one {K : Type u} {G : Type v} {V
     fin_cases i
     · exact (smul_eq_zero.mp hc0).resolve_right hwn
     · exact (smul_eq_zero.mp hc1).resolve_right hw'n
+  have : Module.Finite K (ρ.IntertwiningMap ρ) := Module.finite_of_finrank_eq_succ h1
   have hle := hli.fintype_card_le_finrank
   rw [Fintype.card_fin, h1] at hle
   omega
@@ -1389,10 +1364,8 @@ private theorem pos_dim_of_finrank_intertwiner_eq_one {K : Type u} {G : Type v} 
     Representation.IntertwiningMap.ext (LinearMap.ext fun _ => Subsingleton.elim _ _)⟩
   rw [Module.finrank_zero_of_subsingleton] at h1; exact zero_ne_one h1
 
-/-- Every endomorphism of an absolutely irreducible representation (`finrank End_G = 1`) is a
-scalar multiple of the identity matrix. -/
-theorem end_eq_smul_one_of_finrank_eq_one {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G]
-    {ρ : Representation K G (Fin d → K)}
+private theorem end_eq_smul_one_of_finrank_eq_one {K : Type u} {G : Type v} {d : ℕ} [Field K]
+    [Group G] {ρ : Representation K G (Fin d → K)}
     (h1 : Module.finrank K (ρ.IntertwiningMap ρ) = 1)
     {M : Matrix (Fin d) (Fin d) K} (hM : ∀ g : G, M * matrixRepStd ρ g = matrixRepStd ρ g * M) :
     ∃ c : K, M = c • (1 : Matrix (Fin d) (Fin d) K) := by
@@ -1496,10 +1469,8 @@ theorem plancherel_split {K : Type u} {G : Type v} [Field K] [Group G] [Fintype 
   by
   simpa only [irrepWeight_eq_dim_of_split (hsplit _)] using plancherel_inner hcard S f h
 
-/-- On a class function `f`, the matrix Fourier transform at any split irrep `ρ` is scalar:
-`f̂(ρ) = (|G| * d⁻¹ * ⟨f, χ̃⟩_G) • I`, where `χ̃(x) = χ(x⁻¹)`. -/
-theorem fourierMat_classFun_eq_smul_one {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G]
-    [Fintype G] (hcard : (Fintype.card G : K) ≠ 0) {ρ : Representation K G (Fin d → K)}
+private theorem fourierMat_classFun_eq_smul_one {K : Type u} {G : Type v} {d : ℕ} [Field K]
+    [Group G] [Fintype G] (hcard : (Fintype.card G : K) ≠ 0) {ρ : Representation K G (Fin d → K)}
     (h1 : Module.finrank K (ρ.IntertwiningMap ρ) = 1) {f : G → K}
     (hf : ∀ x g : G, f (x * g * x⁻¹) = f g) :
     fourierMat (matrixRepStd ρ) f =
@@ -1753,21 +1724,6 @@ theorem plancherel_star_weighted {K : Type u} {G : Type v} [Field K] [StarRing K
             rw [Matrix.mul_assoc]
   rw [hrev]; simp only [Matrix.mul_assoc]
 
-/-- **Weighted Hermitian Parseval identity** (`h = f` specialization of `plancherel_star_weighted`).
-Positive-definiteness of `H_i` is required for termwise nonnegativity (see
-`Matrix.weightedHS_nonneg_and_eq_zero_iff` and `parseval_gramAvg`). -/
-theorem parseval_star_weighted {K : Type u} {G : Type v} [Field K] [StarRing K] [Group G]
-    [Fintype G] (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
-    (S : CompleteIrrepSystem K G r d)
-    (H Hinv : ∀ i : Fin r, Matrix (Fin (d i)) (Fin (d i)) K)
-    (hinvL : ∀ i : Fin r, Hinv i * H i = 1)
-    (hH : ∀ i : Fin r, IsInvariantForm (S.rep i) (H i)) (f : G → K) :
-    ∑ g : G, f g * star (f g) = (Fintype.card G : K)⁻¹ * ∑ i : Fin r,
-      (irrepWeight (S.rep i) : K) *
-        (fourierMat (matrixRepStd (S.rep i)) f * Hinv i *
-          (fourierMat (matrixRepStd (S.rep i)) f)ᴴ * H i).trace :=
-  plancherel_star_weighted hcard S H Hinv hinvL hH f f
-
 /-- **Unitary Plancherel identity** (`H_i = 1`, i.e.
 `(matrixRepStd ρ_i g)ᴴ * matrixRepStd ρ_i g = 1`):
 `∑ g, f g * star (h g) = |G|⁻¹ ∑ i, w_i * Tr(f̂(ρ_i) * ĥ(ρ_i)ᴴ)`. -/
@@ -1880,13 +1836,15 @@ theorem parseval_gramAvg {K : Type u} {G : Type v} [Field K] [LinearOrder K] [Is
   let : StarRing K := starRingOfComm
   have : TrivialStar K := ⟨fun _ => rfl⟩
   have hcard : (Fintype.card G : K) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  choose Hinv hinvL _ using fun i : Fin r =>
-    Matrix.exists_inv_of_posDef (fun v hv => gramAvg_posDef (S.rep i) hv)
+  choose u hu using fun i : Fin r =>
+    Matrix.isUnit_of_posDef (fun v hv => gramAvg_posDef (S.rep i) hv)
+  let Hinv : ∀ i : Fin r, Matrix (Fin (d i)) (Fin (d i)) K := fun i => ↑(u i)⁻¹
+  have hinvL : ∀ i : Fin r, Hinv i * gramAvg (S.rep i) = 1 := fun i => hu i ▸ (u i).inv_mul
   refine ⟨Hinv, hinvL, fun f => ?_, fun f i => ?_⟩
-  · have h := parseval_star_weighted hcard S (fun i => gramAvg (S.rep i)) Hinv hinvL
+  · have h := plancherel_star_weighted hcard S (fun i => gramAvg (S.rep i)) Hinv hinvL
       (fun i g => by
         rw [Matrix.conjTranspose_eq_transpose_of_trivial]
-        exact gramAvg_invariant (S.rep i) g) f
+        exact gramAvg_invariant (S.rep i) g) f f
     simpa only [star_trivial, Matrix.conjTranspose_eq_transpose_of_trivial] using h
   · exact Matrix.weightedHS_nonneg_and_eq_zero_iff (gramAvg_transpose (S.rep i))
       (fun v hv => gramAvg_posDef (S.rep i) hv) (hinvL i) (fourierMat (matrixRepStd (S.rep i)) f)

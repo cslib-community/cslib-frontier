@@ -18,7 +18,7 @@ import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 This module provides a strictly zero-`Real`, zero-`Complex` (`assert_not_exists Real`,
 `assert_not_exists Complex`) symmetric `LDLᵀ` factorization over arbitrary fields with a
-preorder/partial order (such as `ℚ`), together with invertibility of positive-definite matrices and
+preorder (such as `ℚ`), together with invertibility of positive-definite matrices and
 nonnegativity/definiteness of the weighted Hilbert–Schmidt trace form `Tr(A * H⁻¹ * Aᵀ * H)`.
 
 `CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDef` imports this module and wraps
@@ -33,8 +33,7 @@ nonnegativity/definiteness of the weighted Hilbert–Schmidt trace form `Tr(A * 
   symmetric matrix `M` whose quadratic form is nonnegative with zero-form vectors in `ker M` as
   `M = L * diagonal d * Lᵀ` with `L` unit lower triangular and `d ≥ 0`.
 * `Matrix.exists_LDL_of_symm_pos`: for symmetric strictly positive-definite `M`, `d > 0`.
-* `Matrix.exists_inv_of_posDef`: every positive-definite matrix over a field admits a two-sided
-  inverse.
+* `Matrix.isUnit_of_posDef`: every positive-definite matrix over a field with a preorder is a unit.
 * `Matrix.weightedHS_nonneg_and_eq_zero_iff`: for symmetric positive-definite `H` over a linearly
   ordered field with `Hinv * H = 1`, `0 ≤ (A * Hinv * Aᵀ * H).trace` with equality iff `A = 0`.
 -/
@@ -131,7 +130,7 @@ theorem exists_LDL_of_symm_nonneg {K : Type*} [Field K] [Preorder K] :
 /-- **Zero-`Real` symmetric `LDLᵀ` factorization for positive-definite quadratic forms:** every
 symmetric matrix `M` with `∀ x ≠ 0, 0 < dotProduct x (M *ᵥ x)` factors as `M = L * diagonal d * Lᵀ`
 with `L` unit lower triangular and every `d i > 0`. -/
-theorem exists_LDL_of_symm_pos {K : Type*} [Field K] [PartialOrder K] {n : ℕ}
+theorem exists_LDL_of_symm_pos {K : Type*} [Field K] [Preorder K] {n : ℕ}
     {M : Matrix (Fin n) (Fin n) K} (hM : Mᵀ = M)
     (hpd : ∀ x : Fin n → K, x ≠ 0 → 0 < dotProduct x (M *ᵥ x)) :
     ∃ (L : Matrix (Fin n) (Fin n) K) (d : Fin n → K), L.IsLowerTriangular ∧ (∀ i, L i i = 1) ∧
@@ -160,17 +159,16 @@ theorem exists_LDL_of_symm_pos {K : Type*} [Field K] [PartialOrder K] {n : ℕ}
       mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
   exact hq ▸ hpd v hv
 
-/-- Every positive-definite matrix over a field with a preorder admits a two-sided inverse. -/
-theorem exists_inv_of_posDef {K : Type*} {n : Type*} [Fintype n] [DecidableEq n]
+/-- Every positive-definite matrix over a field with a preorder is a unit. -/
+theorem isUnit_of_posDef {K : Type*} {n : Type*} [Fintype n] [DecidableEq n]
     [Field K] [Preorder K] {H : Matrix n n K}
     (hpd : ∀ v : n → K, v ≠ 0 → 0 < dotProduct v (H *ᵥ v)) :
-    ∃ Hinv : Matrix n n K, Hinv * H = 1 ∧ H * Hinv = 1 := by
-  obtain ⟨u, hu⟩ := Matrix.mulVec_injective_iff_isUnit.mp fun v₁ v₂ h => by
+    IsUnit H :=
+  Matrix.mulVec_injective_iff_isUnit.mp fun v₁ v₂ h => by
     by_contra hne
     have hpos := hpd (v₁ - v₂) (sub_ne_zero.mpr hne)
     rw [Matrix.mulVec_sub, h, sub_self, dotProduct_zero] at hpos
     exact lt_irrefl 0 hpos
-  exact ⟨(↑u⁻¹ : Matrix n n K), by rw [← hu]; exact u.inv_mul, by rw [← hu]; exact u.mul_inv⟩
 
 /-- **Nonnegativity and definiteness of the weighted Hilbert–Schmidt trace form** over every
 linearly ordered field `K` (e.g. `ℚ`, zero `Real`): if `H` is symmetric positive-definite with
@@ -183,48 +181,31 @@ theorem weightedHS_nonneg_and_eq_zero_iff {K : Type*} {d : ℕ} [Field K] [Linea
   obtain ⟨L, c, hL, h1, hc, hH⟩ := exists_LDL_of_symm_pos hsym hpd
   obtain ⟨u, hu⟩ := isUnit_of_isLowerTriangular hL h1
   let Linv : Matrix (Fin d) (Fin d) K := ↑u⁻¹
-  have hLinvL : Linv * L = 1 := by rw [← hu]; exact u.inv_mul
-  have hLLinv : L * Linv = 1 := by rw [← hu]; exact u.mul_inv
+  have hLinvL : Linv * L = 1 := hu ▸ u.inv_mul
+  have hLLinv : L * Linv = 1 := hu ▸ u.mul_inv
   have hLtLinvt : Lᵀ * Linvᵀ = 1 := by rw [← transpose_mul, hLinvL, transpose_one]
   have hLinvtLt : Linvᵀ * Lᵀ = 1 := by rw [← transpose_mul, hLLinv, transpose_one]
   have hDinv : diagonal c * diagonal (fun i => (c i)⁻¹) = 1 := by
-    ext i j
-    simp only [diagonal_mul_diagonal, diagonal_apply, Matrix.one_apply]
-    split_ifs with h
-    · subst h; exact mul_inv_cancel₀ (ne_of_gt (hc i))
-    · rfl
+    rw [diagonal_mul_diagonal, ← diagonal_one]
+    exact congrArg diagonal (funext fun i => mul_inv_cancel₀ (ne_of_gt (hc i)))
+  have hHR : H * (Linvᵀ * diagonal (fun i => (c i)⁻¹) * Linv) = 1 := by
+    rw [hH, Matrix.mul_assoc, Matrix.mul_assoc, ← Matrix.mul_assoc Lᵀ, ← Matrix.mul_assoc Lᵀ,
+      hLtLinvt, Matrix.one_mul, ← Matrix.mul_assoc (diagonal c), hDinv, Matrix.one_mul, hLLinv]
   have hHinv : Hinv = Linvᵀ * diagonal (fun i => (c i)⁻¹) * Linv := by
-    have hHR : H * (Linvᵀ * diagonal (fun i => (c i)⁻¹) * Linv) = 1 := by
-      rw [hH]
-      calc L * diagonal c * Lᵀ * (Linvᵀ * diagonal (fun i => (c i)⁻¹) * Linv)
-          = L * (diagonal c * ((Lᵀ * Linvᵀ) * diagonal (fun i => (c i)⁻¹))) * Linv := by
-              simp only [Matrix.mul_assoc]
-        _ = L * (diagonal c * diagonal (fun i => (c i)⁻¹)) * Linv := by
-              rw [hLtLinvt, Matrix.one_mul]
-        _ = 1 := by rw [hDinv, Matrix.mul_one, hLLinv]
     rw [← Matrix.mul_one Hinv, ← hHR, ← Matrix.mul_assoc, hinvL, Matrix.one_mul]
   let B : Matrix (Fin d) (Fin d) K := Lᵀ * A * Linvᵀ
   have htrace : (A * Hinv * Aᵀ * H).trace =
       ∑ i : Fin d, ∑ j : Fin d, c i * (c j)⁻¹ * (B i j) ^ 2 := by
     have hprod : (A * Hinv * Aᵀ * H).trace =
         (B * diagonal (fun j => (c j)⁻¹) * Bᵀ * diagonal c).trace := by
-      rw [hHinv, hH]
-      have hrot : (A * (Linvᵀ * diagonal (fun j => (c j)⁻¹) * Linv) * Aᵀ *
-            (L * diagonal c * Lᵀ)).trace =
-          (Lᵀ * (A * (Linvᵀ * diagonal (fun j => (c j)⁻¹) * Linv) * Aᵀ *
-            (L * diagonal c))).trace := by
-        rw [← Matrix.mul_assoc (A * _ * _), Matrix.trace_mul_comm]
-      rw [hrot]
+      rw [hHinv, hH, ← Matrix.mul_assoc (A * _ * Aᵀ), Matrix.trace_mul_cycle]
       congr 1
       simp only [B, transpose_mul, transpose_transpose, Matrix.mul_assoc]
     rw [hprod]
-    conv_lhs =>
-      simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, diagonal_apply,
-        transpose_apply, mul_ite, mul_zero, ite_mul, zero_mul, Finset.sum_ite_eq',
-        Finset.mem_univ, ↓reduceIte]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [Finset.sum_mul]
-    exact Finset.sum_congr rfl fun j _ => by ring
+    simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, diagonal_apply,
+      transpose_apply, mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
+      Finset.sum_mul]
+    exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
   rw [htrace]
   have hnn : ∀ i j, 0 ≤ c i * (c j)⁻¹ * (B i j) ^ 2 := fun i j =>
     mul_nonneg (mul_nonneg (hc i).le (inv_nonneg.mpr (hc j).le)) (sq_nonneg _)
@@ -241,7 +222,6 @@ theorem weightedHS_nonneg_and_eq_zero_iff {K : Type*} {d : ℕ} [Field K] [Linea
           rw [← Matrix.mul_assoc Linvᵀ, hLinvtLt, Matrix.one_mul]
       _ = 0 := by rw [hB0, Matrix.mul_zero, Matrix.zero_mul]
   · rintro rfl
-    simp only [B, Matrix.zero_mul, Matrix.zero_apply, ne_eq,
-      OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, mul_zero, Finset.sum_const_zero]
+    simp [B]
 
 end Matrix
