@@ -378,7 +378,7 @@ theorem not_isKrylovSeparating_invertible_zmod5 :
 /-- Concrete boundary checks for public `projectedKrylovStepOutput` (status `0` on a non-separating
 projection over `ZMod 2`) and public `adaptiveKrylovOutput` (`decodeAdaptiveVec` lies in
 `krylovSubspace` without `import all`). -/
-theorem krylov_output_public_decoders_boundary :
+private theorem krylov_output_public_decoders_boundary :
     let inst₁ : ProjectedSparseSystem :=
       { system := { dim := 1, modulus := 2, rows := ![[(0, 1)]], rhs := ![1] }
         modulusPrime := by decide
