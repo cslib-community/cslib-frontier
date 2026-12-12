@@ -39,6 +39,8 @@ normalization `x ↦ ‖x‖⁻¹ • x`. Using Mathlib's `stdGaussian_map` and 
 * For odd dimension `d = 2 K + 3`, exact disintegration of `sphereMeasure (2 K + 3)` along the
   first coordinate `s ∈ [-1, 1]` with Gegenbauer density `gegenbauerNormConst K * (1 - s²) ^ K`
   (`integral_sphereMeasure_disintegrate_e0`), where `0 < gegenbauerNormConst K ≤ K + 1`.
+  The law `sphereMeasure_eq_map_latitudePoint` realizes this as a pushforward of independent
+  `latitudeMeasure K` and `sphereMeasure (2 K + 2)` samples.
 * Symmetry and marginal invariance of the spherical ring averaging operator `ringAvg s`
   (`ringStep_map_eq_sphereMeasure`, `integral_sphereMeasure_ringAvg_symm`).
 
@@ -588,23 +590,50 @@ theorem ringStep_norm_ae {d : ℕ} (hd : 2 ≤ d) {s : ℝ} (hs : s ∈ Icc (-1 
 
 /-! ### Exact disintegration in odd dimension `2 K + 3` -/
 
-/-- Exact disintegration of `sphereMeasure (2 K + 3)` along coordinate `0` (`s ∈ [-1, 1]`):
-`∫ y, Φ y ∂sphereMeasure (2 K + 3) = c_K ∫_{-1}^1 (ringAvg s Φ e₀) (1 - s²) ^ K ds`. -/
-theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
-    {Φ : EuclideanSpace ℝ (Fin (2 * K + 3)) → ℝ} (hΦ : Measurable Φ)
-    (hbd : ∃ B, ∀ y, |Φ y| ≤ B) :
-    ∫ y, Φ y ∂sphereMeasure (2 * K + 3) =
-      gegenbauerNormConst K *
-        ∫ s in (-1 : ℝ)..1,
-          ringAvg s Φ (EuclideanSpace.single 0 1) * (1 - s ^ 2) ^ K := by
-  obtain ⟨B, hB⟩ := hbd
-  have hB0 : 0 ≤ B := (abs_nonneg _).trans (hB 0)
-  let d := 2 * K + 3
-  let m := 2 * K + 2
-  let e0 : EuclideanSpace ℝ (Fin d) := EuclideanSpace.single 0 1
-  -- Coordinate split `emb : ℝ × EuclideanSpace ℝ (Fin m) → EuclideanSpace ℝ (Fin d)`.
-  let emb : ℝ × EuclideanSpace ℝ (Fin m) → EuclideanSpace ℝ (Fin d) :=
-    fun p => WithLp.toLp 2 (Fin.cons p.1 (WithLp.ofLp p.2))
+/-- The law of the first coordinate in dimension `2 K + 3`. At `K = 0` its density
+is constant on `(-1, 1]`. -/
+noncomputable def latitudeMeasure (K : ℕ) : Measure ℝ :=
+  (volume.restrict (Ioc (-1 : ℝ) 1)).withDensity fun s =>
+    ENNReal.ofReal (gegenbauerNormConst K * (1 - s ^ 2) ^ K)
+
+theorem integral_latitudeMeasure (K : ℕ) (g : ℝ → ℝ) :
+    ∫ s, g s ∂latitudeMeasure K =
+      gegenbauerNormConst K * ∫ s in (-1 : ℝ)..1, g s * (1 - s ^ 2) ^ K := by
+  have hm : Measurable (fun s : ℝ =>
+      ENNReal.ofReal (gegenbauerNormConst K * (1 - s ^ 2) ^ K)) := by
+    have h : Continuous (fun s : ℝ => gegenbauerNormConst K * (1 - s ^ 2) ^ K) := by
+      fun_prop
+    exact ENNReal.continuous_ofReal.measurable.comp h.measurable
+  rw [latitudeMeasure, integral_withDensity_eq_integral_toReal_smul hm
+    (Filter.Eventually.of_forall fun _ => ENNReal.ofReal_lt_top),
+    intervalIntegral.integral_of_le (by norm_num : (-1 : ℝ) ≤ 1), ← integral_const_mul]
+  refine setIntegral_congr_fun measurableSet_Ioc fun s hs => ?_
+  rw [ENNReal.toReal_ofReal (mul_nonneg (gegenbauerNormConst_pos K).le
+    (pow_nonneg (one_sub_sq_nonneg hs.1.le hs.2) K)), smul_eq_mul]
+  ring
+
+instance isProbabilityMeasure_latitudeMeasure (K : ℕ) :
+    IsProbabilityMeasure (latitudeMeasure K) := by
+  apply isProbabilityMeasure_iff_real.mpr
+  have h := integral_latitudeMeasure K (fun _ => 1)
+  simp only [integral_const, smul_eq_mul, mul_one, one_mul] at h
+  rw [h, gegenbauerNormConst, inv_mul_cancel₀]
+  exact (lt_of_lt_of_le (by positivity) (integral_one_sub_sq_pow_ge K)).ne'
+
+/-- Build a point with latitude `s` from an independent equatorial direction `u`. -/
+@[expose] noncomputable def latitudePoint (K : ℕ)
+    (p : ℝ × EuclideanSpace ℝ (Fin (2 * K + 2))) : EuclideanSpace ℝ (Fin (2 * K + 3)) :=
+  WithLp.toLp 2 (Fin.cons p.1 (WithLp.ofLp (√(1 - p.1 ^ 2) • p.2)))
+
+private theorem gaussian_split (m : ℕ) :
+    let d := m + 1
+    let emb : ℝ × EuclideanSpace ℝ (Fin m) → EuclideanSpace ℝ (Fin d) :=
+      fun p => WithLp.toLp 2 (Fin.cons p.1 (WithLp.ofLp p.2))
+    Measurable emb ∧
+      (∀ (t : ℝ) (v : EuclideanSpace ℝ (Fin m)), ‖emb (t, v)‖ ^ 2 = t ^ 2 + ‖v‖ ^ 2) ∧
+      MeasurePreserving emb ((gaussianReal 0 1).prod (stdGaussian (EuclideanSpace ℝ (Fin m))))
+        (stdGaussian (EuclideanSpace ℝ (Fin d))) := by
+  intro d emb
   have hemb_meas : Measurable emb := by
     refine (MeasurableEquiv.toLp 2 (Fin d → ℝ)).measurable.comp (measurable_pi_iff.mpr fun i => ?_)
     refine Fin.cases measurable_fst (fun j => ?_) i
@@ -643,119 +672,32 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
     congr 1
     ext ⟨t, v⟩ i
     refine Fin.cases ?_ ?_ i <;> simp [emb, Fin.insertNthEquiv]
-  -- Express `ringAvg s Φ e0` as an integral over `u ~ sphereMeasure m`!
-  have hring_eq (s : ℝ) :
-      ringAvg s Φ e0 = ∫ u, Φ (emb (s, √(1 - s ^ 2) • u)) ∂sphereMeasure m := by
-    unfold ringAvg sphereMeasure
-    have hfm1 : Measurable (fun h : EuclideanSpace ℝ (Fin d) => Φ (ringStep s e0 h)) :=
-      hΦ.comp (measurable_ringStep.comp (measurable_const.prodMk
-        (measurable_const.prodMk measurable_id)))
-    have hfm2 : Measurable (fun u : EuclideanSpace ℝ (Fin m) =>
-        Φ (emb (s, √(1 - s ^ 2) • u))) :=
-      hΦ.comp (hemb_meas.comp (measurable_const.prodMk (measurable_id.const_smul (√(1 - s ^ 2)))))
-    rw [← hmp_split.map_eq,
-      integral_map hmp_split.measurable.aemeasurable hfm1.aestronglyMeasurable,
-      integral_map (measurable_normalizeVec m).aemeasurable hfm2.aestronglyMeasurable]
-    have hstep (t : ℝ) (v : EuclideanSpace ℝ (Fin m)) :
-        ringStep s e0 (emb (t, v)) = emb (s, √(1 - s ^ 2) • normalizeVec v) := by
-      have hinner : ⟪emb (t, v), e0⟫ = t := by
-        simp [emb, e0, EuclideanSpace.inner_single_right]
-      have hsub : emb (t, v) - t • e0 = emb (0, v) := by
-        ext i; refine Fin.cases ?_ ?_ i <;> simp [emb, e0]
-      have hnorm0 : ‖emb (0, v)‖ = ‖v‖ := by
-        have hsq := hemb_norm_sq 0 v
-        nlinarith [norm_nonneg (emb (0, v)), norm_nonneg v]
-      simp only [ringStep, hinner, hsub, normalizeVec, hnorm0]
-      ext i
-      refine Fin.cases ?_ ?_ i <;> simp [emb, e0]
-    simp_rw [hstep]
-    have hint : Integrable
-        (fun p : ℝ × EuclideanSpace ℝ (Fin m) => Φ (emb (s, √(1 - s ^ 2) • normalizeVec p.2)))
-        ((gaussianReal 0 1).prod (stdGaussian (EuclideanSpace ℝ (Fin m)))) :=
-      Integrable.of_bound
-        (hfm2.comp ((measurable_normalizeVec m).comp measurable_snd)).aestronglyMeasurable
-        B (Filter.Eventually.of_forall fun p => by simpa [Real.norm_eq_abs] using hB _)
-    rw [integral_prod _ hint]
-    simp [integral_const]
-  -- Define `g s := ringAvg s Φ e0`.
-  let g : ℝ → ℝ := fun s => ∫ u, Φ (emb (s, √(1 - s ^ 2) • u)) ∂sphereMeasure m
-  have hg_eq : ∀ s, ringAvg s Φ e0 = g s := hring_eq
-  have hg_meas : Measurable g := by
-    have hm : Measurable (fun p : ℝ × EuclideanSpace ℝ (Fin m) =>
-        Φ (emb (p.1, √(1 - p.1 ^ 2) • p.2))) :=
-      hΦ.comp (hemb_meas.comp (measurable_fst.prodMk
-        ((Real.continuous_sqrt.measurable.comp
-          (measurable_const.sub (measurable_fst.pow_const 2))).smul measurable_snd)))
-    exact hm.stronglyMeasurable.integral_prod_right.measurable
-  have hg_bd : ∀ s, |g s| ≤ B := fun s =>
-    abs_integral_le_integral_abs.trans <|
-      (integral_mono_of_nonneg (Filter.Eventually.of_forall fun _ => abs_nonneg _)
-        (integrable_const B) (Filter.Eventually.of_forall fun u => hB _)).trans
-        (by rw [integral_const, probReal_univ, one_smul])
-  -- Express `∫ y, Φ y ∂sphereMeasure d` as `∫ t, ∫ z, g(t/√(t²+‖z‖²))`.
-  have hlhs_eq :
-      ∫ y, Φ y ∂sphereMeasure d =
-        ∫ t, ∫ z : EuclideanSpace ℝ (Fin m), g (t / √(t ^ 2 + ‖z‖ ^ 2))
-          ∂stdGaussian (EuclideanSpace ℝ (Fin m)) ∂gaussianReal 0 1 := by
-    unfold sphereMeasure
-    have hfm : Measurable (fun x : EuclideanSpace ℝ (Fin d) => Φ (normalizeVec x)) :=
-      hΦ.comp (measurable_normalizeVec d)
-    rw [integral_map (measurable_normalizeVec d).aemeasurable hΦ.aestronglyMeasurable,
-      ← hmp_split.map_eq,
-      integral_map hmp_split.measurable.aemeasurable hfm.aestronglyMeasurable]
-    have hint_all : Integrable (fun p : ℝ × EuclideanSpace ℝ (Fin m) => Φ (normalizeVec (emb p)))
-        ((gaussianReal 0 1).prod (stdGaussian (EuclideanSpace ℝ (Fin m)))) :=
-      Integrable.of_bound (hfm.comp hemb_meas).aestronglyMeasurable
-        B (Filter.Eventually.of_forall fun p => by simpa [Real.norm_eq_abs] using hB _)
-    rw [integral_prod _ hint_all]
-    refine integral_congr_ae (Filter.Eventually.of_forall fun t => ?_)
-    -- Apply independence of `normalizeVec z` and `‖z‖` under `stdGaussian` on `Fin m`!
-    let Ψ : EuclideanSpace ℝ (Fin m) × ℝ → ℝ := fun q =>
-      Φ (emb (t / √(t ^ 2 + q.2 ^ 2), (q.2 / √(t ^ 2 + q.2 ^ 2)) • q.1))
-    have hΨ_meas : Measurable Ψ := by
-      have hden_m : Measurable (fun q : EuclideanSpace ℝ (Fin m) × ℝ => √(t ^ 2 + q.2 ^ 2)) :=
-        Real.continuous_sqrt.measurable.comp (measurable_const.add (measurable_snd.pow_const 2))
-      exact hΦ.comp (hemb_meas.comp
-        ((measurable_const.div hden_m).prodMk ((measurable_snd.div hden_m).smul measurable_fst)))
-    have hΨ_bd : ∃ C, ∀ q, |Ψ q| ≤ C := ⟨B, fun q => hB _⟩
-    have hcongr : ∀ᵐ z ∂stdGaussian (EuclideanSpace ℝ (Fin m)),
-        Φ (normalizeVec (emb (t, z))) = Ψ (normalizeVec z, ‖z‖) := by
-      filter_upwards [ae_ne_zero_stdGaussian (d := m) (by omega)] with z hz
-      have hnorm_pos : 0 < ‖z‖ := norm_pos_iff.mpr hz
-      have htot : ‖emb (t, z)‖ = √(t ^ 2 + ‖z‖ ^ 2) := by
-        rw [← Real.sqrt_sq (norm_nonneg _), hemb_norm_sq]
-      congr 1
-      ext i
-      refine Fin.cases ?_ ?_ i
-      · simp [normalizeVec, emb, htot, div_eq_inv_mul]
-      · intro j
-        simp only [normalizeVec, emb, htot, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul,
-          Fin.cons_succ]
-        field_simp [hnorm_pos.ne']
-    dsimp only
-    rw [integral_congr_ae hcongr,
-      integral_stdGaussian_normalize_norm (d := m) (by omega) hΨ_meas hΨ_bd]
-    have hswap :
-        ∫ u, ∫ z, Ψ (u, ‖z‖) ∂stdGaussian (EuclideanSpace ℝ (Fin m)) ∂sphereMeasure m =
-          ∫ z, ∫ u, Ψ (u, ‖z‖) ∂sphereMeasure m ∂stdGaussian (EuclideanSpace ℝ (Fin m)) := by
-      refine integral_integral_swap ?_
-      exact Integrable.of_bound
-        (hΨ_meas.comp (measurable_fst.prodMk
-          (continuous_norm.measurable.comp measurable_snd))).aestronglyMeasurable
-        B (Filter.Eventually.of_forall fun p => by
-          dsimp only [Function.uncurry]; rw [Real.norm_eq_abs]; exact hB _)
-    rw [hswap]
-    refine integral_congr_ae ?_
-    filter_upwards [ae_ne_zero_stdGaussian (d := m) (by omega)] with z hz
-    have hnorm_pos : 0 < ‖z‖ := norm_pos_iff.mpr hz
-    have hrad_eq : ‖z‖ / √(t ^ 2 + ‖z‖ ^ 2) = √(1 - (t / √(t ^ 2 + ‖z‖ ^ 2)) ^ 2) := by
-      have hden : 0 < t ^ 2 + ‖z‖ ^ 2 := by positivity
-      have h1 : 1 - (t / √(t ^ 2 + ‖z‖ ^ 2)) ^ 2 = ‖z‖ ^ 2 / (t ^ 2 + ‖z‖ ^ 2) := by
-        rw [div_pow, Real.sq_sqrt hden.le]
-        field_simp [hden.ne']
-        ring
-      rw [h1, Real.sqrt_div (sq_nonneg _), Real.sqrt_sq hnorm_pos.le]
-    simp only [Ψ, g, hrad_eq]
+  exact ⟨hemb_meas, hemb_norm_sq, hmp_split⟩
+
+theorem measurable_latitudePoint (K : ℕ) : Measurable (latitudePoint K) := by
+  have h := (gaussian_split (2 * K + 2)).1
+  exact h.comp (measurable_fst.prodMk
+    ((Real.continuous_sqrt.measurable.comp
+      (measurable_const.sub (measurable_fst.pow_const 2))).smul measurable_snd))
+
+private theorem integral_map_latitudePoint (K : ℕ)
+    {Φ : EuclideanSpace ℝ (Fin (2 * K + 3)) → ℝ} (hΦ : Measurable Φ)
+    (hbd : ∃ B, ∀ y, |Φ y| ≤ B) :
+    ∫ y, Φ y ∂(((latitudeMeasure K).prod (sphereMeasure (2 * K + 2))).map (latitudePoint K)) =
+      ∫ s, ∫ u, Φ (latitudePoint K (s, u)) ∂sphereMeasure (2 * K + 2) ∂latitudeMeasure K := by
+  obtain ⟨B, hB⟩ := hbd
+  rw [integral_map (measurable_latitudePoint K).aemeasurable hΦ.aestronglyMeasurable]
+  exact integral_prod _ (Integrable.of_bound
+    (hΦ.comp (measurable_latitudePoint K)).aestronglyMeasurable B
+    (Filter.Eventually.of_forall fun p => by simpa [Real.norm_eq_abs] using hB _))
+
+private theorem integral_gaussian_latitude (K : ℕ) {g : ℝ → ℝ} (hg : Measurable g)
+    (hbd : ∃ B, ∀ s, |g s| ≤ B) :
+    let m := 2 * K + 2
+    ∫ t, ∫ z : EuclideanSpace ℝ (Fin m), g (t / √(t ^ 2 + ‖z‖ ^ 2))
+        ∂stdGaussian (EuclideanSpace ℝ (Fin m)) ∂gaussianReal 0 1 =
+      ∫ s, g s ∂latitudeMeasure K := by
+  intro m
   -- Radial density of `‖z‖` under `stdGaussian` on `Fin m` is `∝ r^(2K+1) exp(-r²/2)`.
   have hradial_law (F : ℝ → ℝ) (hF : Measurable F) (hFbd : ∃ C, ∀ r, |F r| ≤ C) :
       ∫ z : EuclideanSpace ℝ (Fin m), F ‖z‖ ∂stdGaussian (EuclideanSpace ℝ (Fin m)) =
@@ -1104,9 +1046,177 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
     simp_rw [one_mul] at h1
     unfold gegenbauerNormConst
     exact eq_inv_of_mul_eq_one_left h1.symm
-  rw [hlhs_eq, h2d g hg_meas ⟨B, hg_bd⟩, hconst_id]
-  simp_rw [← hg_eq]
-  rfl
+  rw [h2d g hg hbd, hconst_id, integral_latitudeMeasure]
+
+private theorem integral_sphereMeasure_latitude (K : ℕ)
+    {Φ : EuclideanSpace ℝ (Fin (2 * K + 3)) → ℝ} (hΦ : Measurable Φ)
+    (hbd : ∃ B, ∀ y, |Φ y| ≤ B) :
+    ∫ y, Φ y ∂sphereMeasure (2 * K + 3) =
+      ∫ y, Φ y ∂(((latitudeMeasure K).prod (sphereMeasure (2 * K + 2))).map (latitudePoint K)) := by
+  rw [integral_map_latitudePoint K hΦ hbd]
+  obtain ⟨B, hB⟩ := hbd
+  let d := 2 * K + 3
+  let m := 2 * K + 2
+  let emb : ℝ × EuclideanSpace ℝ (Fin m) → EuclideanSpace ℝ (Fin d) :=
+    fun p => WithLp.toLp 2 (Fin.cons p.1 (WithLp.ofLp p.2))
+  have hemb_meas : Measurable emb := (gaussian_split m).1
+  have hemb_norm_sq : ∀ (t : ℝ) (v : EuclideanSpace ℝ (Fin m)),
+      ‖emb (t, v)‖ ^ 2 = t ^ 2 + ‖v‖ ^ 2 := (gaussian_split m).2.1
+  have hmp_split : MeasurePreserving emb
+      ((gaussianReal 0 1).prod (stdGaussian (EuclideanSpace ℝ (Fin m))))
+      (stdGaussian (EuclideanSpace ℝ (Fin d))) := (gaussian_split m).2.2
+  let g : ℝ → ℝ := fun s => ∫ u, Φ (emb (s, √(1 - s ^ 2) • u)) ∂sphereMeasure m
+  have hg_meas : Measurable g := by
+    have hm : Measurable (fun p : ℝ × EuclideanSpace ℝ (Fin m) =>
+        Φ (emb (p.1, √(1 - p.1 ^ 2) • p.2))) :=
+      hΦ.comp (hemb_meas.comp (measurable_fst.prodMk
+        ((Real.continuous_sqrt.measurable.comp
+          (measurable_const.sub (measurable_fst.pow_const 2))).smul measurable_snd)))
+    exact hm.stronglyMeasurable.integral_prod_right.measurable
+  have hg_bd : ∀ s, |g s| ≤ B := fun s =>
+    abs_integral_le_integral_abs.trans <|
+      (integral_mono_of_nonneg (Filter.Eventually.of_forall fun _ => abs_nonneg _)
+        (integrable_const B) (Filter.Eventually.of_forall fun u => hB _)).trans
+        (by rw [integral_const, probReal_univ, one_smul])
+  -- Express `∫ y, Φ y ∂sphereMeasure d` as `∫ t, ∫ z, g(t/√(t²+‖z‖²))`.
+  have hlhs_eq :
+      ∫ y, Φ y ∂sphereMeasure d =
+        ∫ t, ∫ z : EuclideanSpace ℝ (Fin m), g (t / √(t ^ 2 + ‖z‖ ^ 2))
+          ∂stdGaussian (EuclideanSpace ℝ (Fin m)) ∂gaussianReal 0 1 := by
+    unfold sphereMeasure
+    have hfm : Measurable (fun x : EuclideanSpace ℝ (Fin d) => Φ (normalizeVec x)) :=
+      hΦ.comp (measurable_normalizeVec d)
+    rw [integral_map (measurable_normalizeVec d).aemeasurable hΦ.aestronglyMeasurable,
+      ← hmp_split.map_eq,
+      integral_map hmp_split.measurable.aemeasurable hfm.aestronglyMeasurable]
+    have hint_all : Integrable (fun p : ℝ × EuclideanSpace ℝ (Fin m) => Φ (normalizeVec (emb p)))
+        ((gaussianReal 0 1).prod (stdGaussian (EuclideanSpace ℝ (Fin m)))) :=
+      Integrable.of_bound (hfm.comp hemb_meas).aestronglyMeasurable
+        B (Filter.Eventually.of_forall fun p => by simpa [Real.norm_eq_abs] using hB _)
+    rw [integral_prod _ hint_all]
+    refine integral_congr_ae (Filter.Eventually.of_forall fun t => ?_)
+    -- Apply independence of `normalizeVec z` and `‖z‖` under `stdGaussian` on `Fin m`!
+    let Ψ : EuclideanSpace ℝ (Fin m) × ℝ → ℝ := fun q =>
+      Φ (emb (t / √(t ^ 2 + q.2 ^ 2), (q.2 / √(t ^ 2 + q.2 ^ 2)) • q.1))
+    have hΨ_meas : Measurable Ψ := by
+      have hden_m : Measurable (fun q : EuclideanSpace ℝ (Fin m) × ℝ => √(t ^ 2 + q.2 ^ 2)) :=
+        Real.continuous_sqrt.measurable.comp (measurable_const.add (measurable_snd.pow_const 2))
+      exact hΦ.comp (hemb_meas.comp
+        ((measurable_const.div hden_m).prodMk ((measurable_snd.div hden_m).smul measurable_fst)))
+    have hΨ_bd : ∃ C, ∀ q, |Ψ q| ≤ C := ⟨B, fun q => hB _⟩
+    have hcongr : ∀ᵐ z ∂stdGaussian (EuclideanSpace ℝ (Fin m)),
+        Φ (normalizeVec (emb (t, z))) = Ψ (normalizeVec z, ‖z‖) := by
+      filter_upwards [ae_ne_zero_stdGaussian (d := m) (by omega)] with z hz
+      have hnorm_pos : 0 < ‖z‖ := norm_pos_iff.mpr hz
+      have htot : ‖emb (t, z)‖ = √(t ^ 2 + ‖z‖ ^ 2) := by
+        rw [← Real.sqrt_sq (norm_nonneg _), hemb_norm_sq]
+      congr 1
+      ext i
+      refine Fin.cases ?_ ?_ i
+      · simp [normalizeVec, emb, htot, div_eq_inv_mul]
+      · intro j
+        simp only [normalizeVec, emb, htot, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul,
+          Fin.cons_succ]
+        field_simp [hnorm_pos.ne']
+    dsimp only
+    rw [integral_congr_ae hcongr,
+      integral_stdGaussian_normalize_norm (d := m) (by omega) hΨ_meas hΨ_bd]
+    have hswap :
+        ∫ u, ∫ z, Ψ (u, ‖z‖) ∂stdGaussian (EuclideanSpace ℝ (Fin m)) ∂sphereMeasure m =
+          ∫ z, ∫ u, Ψ (u, ‖z‖) ∂sphereMeasure m ∂stdGaussian (EuclideanSpace ℝ (Fin m)) := by
+      refine integral_integral_swap ?_
+      exact Integrable.of_bound
+        (hΨ_meas.comp (measurable_fst.prodMk
+          (continuous_norm.measurable.comp measurable_snd))).aestronglyMeasurable
+        B (Filter.Eventually.of_forall fun p => by
+          dsimp only [Function.uncurry]; rw [Real.norm_eq_abs]; exact hB _)
+    rw [hswap]
+    refine integral_congr_ae ?_
+    filter_upwards [ae_ne_zero_stdGaussian (d := m) (by omega)] with z hz
+    have hnorm_pos : 0 < ‖z‖ := norm_pos_iff.mpr hz
+    have hrad_eq : ‖z‖ / √(t ^ 2 + ‖z‖ ^ 2) = √(1 - (t / √(t ^ 2 + ‖z‖ ^ 2)) ^ 2) := by
+      have hden : 0 < t ^ 2 + ‖z‖ ^ 2 := by positivity
+      have h1 : 1 - (t / √(t ^ 2 + ‖z‖ ^ 2)) ^ 2 = ‖z‖ ^ 2 / (t ^ 2 + ‖z‖ ^ 2) := by
+        rw [div_pow, Real.sq_sqrt hden.le]
+        field_simp [hden.ne']
+        ring
+      rw [h1, Real.sqrt_div (sq_nonneg _), Real.sqrt_sq hnorm_pos.le]
+    simp only [Ψ, g, hrad_eq]
+  exact hlhs_eq.trans (integral_gaussian_latitude K hg_meas ⟨B, hg_bd⟩)
+
+/-- The normalized Gaussian is the image of a product measure. The residual dimension
+is at least two, even for `K = 0`, so the zero residual has Gaussian mass zero. -/
+theorem sphereMeasure_eq_map_latitudePoint (K : ℕ) :
+    sphereMeasure (2 * K + 3) =
+      ((latitudeMeasure K).prod (sphereMeasure (2 * K + 2))).map (latitudePoint K) := by
+  refine Measure.ext fun A hA => ?_
+  apply (ENNReal.toReal_eq_toReal_iff' (measure_ne_top _ _) (measure_ne_top _ _)).mp
+  have hi : Measurable (A.indicator (1 : EuclideanSpace ℝ (Fin (2 * K + 3)) → ℝ)) :=
+    measurable_one.indicator hA
+  have h := integral_sphereMeasure_latitude K hi ⟨1, fun y => by
+    by_cases hy : y ∈ A <;> simp [hy]⟩
+  rw [integral_indicator_one hA, integral_indicator_one hA] at h
+  exact h
+
+/-- Exact disintegration of `sphereMeasure (2 K + 3)` along coordinate `0` (`s ∈ [-1, 1]`):
+`∫ y, Φ y ∂sphereMeasure (2 K + 3) = c_K ∫_{-1}^1 (ringAvg s Φ e₀) (1 - s²) ^ K ds`. -/
+theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
+    {Φ : EuclideanSpace ℝ (Fin (2 * K + 3)) → ℝ} (hΦ : Measurable Φ)
+    (hbd : ∃ B, ∀ y, |Φ y| ≤ B) :
+    ∫ y, Φ y ∂sphereMeasure (2 * K + 3) =
+      gegenbauerNormConst K *
+        ∫ s in (-1 : ℝ)..1,
+          ringAvg s Φ (EuclideanSpace.single 0 1) * (1 - s ^ 2) ^ K := by
+  rw [sphereMeasure_eq_map_latitudePoint K, integral_map_latitudePoint K hΦ hbd,
+    integral_latitudeMeasure]
+  obtain ⟨B, hB⟩ := hbd
+  let d := 2 * K + 3
+  let m := 2 * K + 2
+  let emb : ℝ × EuclideanSpace ℝ (Fin m) → EuclideanSpace ℝ (Fin d) :=
+    fun p => WithLp.toLp 2 (Fin.cons p.1 (WithLp.ofLp p.2))
+  have hemb_meas : Measurable emb := (gaussian_split m).1
+  have hemb_norm_sq : ∀ (t : ℝ) (v : EuclideanSpace ℝ (Fin m)),
+      ‖emb (t, v)‖ ^ 2 = t ^ 2 + ‖v‖ ^ 2 := (gaussian_split m).2.1
+  have hmp_split : MeasurePreserving emb
+      ((gaussianReal 0 1).prod (stdGaussian (EuclideanSpace ℝ (Fin m))))
+      (stdGaussian (EuclideanSpace ℝ (Fin d))) := (gaussian_split m).2.2
+  let e0 : EuclideanSpace ℝ (Fin d) := EuclideanSpace.single 0 1
+  have hring_eq (s : ℝ) :
+      ringAvg s Φ e0 = ∫ u, Φ (emb (s, √(1 - s ^ 2) • u)) ∂sphereMeasure m := by
+    unfold ringAvg sphereMeasure
+    have hfm1 : Measurable (fun h : EuclideanSpace ℝ (Fin d) => Φ (ringStep s e0 h)) :=
+      hΦ.comp (measurable_ringStep.comp (measurable_const.prodMk
+        (measurable_const.prodMk measurable_id)))
+    have hfm2 : Measurable (fun u : EuclideanSpace ℝ (Fin m) =>
+        Φ (emb (s, √(1 - s ^ 2) • u))) :=
+      hΦ.comp (hemb_meas.comp (measurable_const.prodMk (measurable_id.const_smul (√(1 - s ^ 2)))))
+    rw [← hmp_split.map_eq,
+      integral_map hmp_split.measurable.aemeasurable hfm1.aestronglyMeasurable,
+      integral_map (measurable_normalizeVec m).aemeasurable hfm2.aestronglyMeasurable]
+    have hstep (t : ℝ) (v : EuclideanSpace ℝ (Fin m)) :
+        ringStep s e0 (emb (t, v)) = emb (s, √(1 - s ^ 2) • normalizeVec v) := by
+      have hinner : ⟪emb (t, v), e0⟫ = t := by
+        simp [emb, e0, EuclideanSpace.inner_single_right]
+      have hsub : emb (t, v) - t • e0 = emb (0, v) := by
+        ext i; refine Fin.cases ?_ ?_ i <;> simp [emb, e0]
+      have hnorm0 : ‖emb (0, v)‖ = ‖v‖ := by
+        have hsq := hemb_norm_sq 0 v
+        nlinarith [norm_nonneg (emb (0, v)), norm_nonneg v]
+      simp only [ringStep, hinner, hsub, normalizeVec, hnorm0]
+      ext i
+      refine Fin.cases ?_ ?_ i <;> simp [emb, e0]
+    simp_rw [hstep]
+    have hint : Integrable
+        (fun p : ℝ × EuclideanSpace ℝ (Fin m) => Φ (emb (s, √(1 - s ^ 2) • normalizeVec p.2)))
+        ((gaussianReal 0 1).prod (stdGaussian (EuclideanSpace ℝ (Fin m)))) :=
+      Integrable.of_bound
+        (hfm2.comp ((measurable_normalizeVec m).comp measurable_snd)).aestronglyMeasurable
+        B (Filter.Eventually.of_forall fun p => by simpa [Real.norm_eq_abs] using hB _)
+    rw [integral_prod _ hint]
+    simp [integral_const]
+  congr 1
+  refine intervalIntegral.integral_congr fun s _ => ?_
+  exact congrArg (fun a : ℝ => a * (1 - s ^ 2) ^ K) (hring_eq s).symm
 
 /-- Two-variable disintegration of `sphereMeasure (2 K + 3) × sphereMeasure (2 K + 3)` into the
 inner product `s = ⟪x, y⟫` with density `gegenbauerNormConst K * (1 - s²) ^ K`. -/
