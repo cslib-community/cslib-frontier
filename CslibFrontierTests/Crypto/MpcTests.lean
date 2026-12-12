@@ -221,6 +221,27 @@ example (D : ((i : ({2} : Finset (Fin 3))) →
   (perfectSemiHonestPrivateLe_bgwSum params3).semiHonestAdvantage_eq_zero
     (by decide) sampleInputs3 D
 
+/-- `bgwSumFunctionality` requires only `[AddCommMonoid F]` (here `ℕ`, not a field), and the
+exposed BGW definitions unfold from an external `module` without `import all`, including off-domain
+inputs (`I = Finset.univ` with `I.card > params3.threshold`). -/
+example :
+    bgwSumFunctionality (F := ℕ) 3 ![1, 2, 3] = pure (fun _ => 6) ∧
+    bgwDegreeReduceShare params3 (fun _ _ => (0 : ZMod 5)) 0 = 0 ∧
+    bgwSumSim params3 Finset.univ (fun _ => (0 : ZMod 5)) (fun _ => 0) =
+      pure (fun i : (Finset.univ : Finset (Fin 3)) => bgwSumViewOf params3 i.val 0 0 0 0) ∧
+    (∀ v ∈ (ProbComp.eval
+        (bgwDegreeReductionViewSim params3 Finset.univ (fun _ => (1, 2)))).support,
+      (v ⟨0, Finset.mem_univ 0⟩).input = (1, 2)) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp [bgwSumFunctionality, Functionality.ofDeterministic, Fin.sum_univ_three]
+  · simp [bgwDegreeReduceShare, Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero]
+  · simp [bgwSumSim]
+  · intro v hv
+    simp only [bgwDegreeReductionViewSim, bind_pure_comp, ProbComp.eval_map,
+      PMF.mem_support_map_iff] at hv
+    obtain ⟨_, _, rfl⟩ := hv
+    rfl
+
 end CslibFrontierTests.Crypto.BGW
 
 end BGWSection
@@ -295,16 +316,34 @@ example :
     ProbComp.eval (idealJoint (sharedMulFunctionality 3) I
       (beaverMulSim 5 3 I) sampleInputs3) =
     (beaverMulProtocol 5 3).realJoint (beaverTripleWorld 5 3) I sampleInputs3 :=
-  perfectSemiHonestPrivateProper_beaverMul 5 3 {0, 1} (by decide) sampleInputs3
+  perfectSemiHonestPrivate_beaverMul 5 3 {0, 1} sampleInputs3
 
-/-- Edge case `m = 1`, `I = ∅` for `perfectSemiHonestPrivateProper_beaverMul`. -/
+/-- Edge case `m = 1`, `I = ∅` for `perfectSemiHonestPrivate_beaverMul`. -/
 example :
     let I : Finset (Fin 1) := ∅
     let xy : Fin 1 → ZMod 5 × ZMod 5 := ![(3, 4)]
     ProbComp.eval (idealJoint (sharedMulFunctionality 1) I
       (beaverMulSim 5 1 I) xy) =
     (beaverMulProtocol 5 1).realJoint (beaverTripleWorld 5 1) I xy :=
-  perfectSemiHonestPrivateProper_beaverMul 5 1 ∅ (by decide) ![(3, 4)]
+  perfectSemiHonestPrivate_beaverMul 5 1 ∅ ![(3, 4)]
+
+/-- Boundary cases `I = Finset.univ` (`m = 3`) and `m = 0` for `perfectSemiHonestPrivate_beaverMul`
+and `sum_beaverMulShare_eq_mul`. -/
+example :
+    ProbComp.eval (idealJoint (sharedMulFunctionality 3) Finset.univ
+      (beaverMulSim 5 3 Finset.univ) sampleInputs3) =
+    (beaverMulProtocol 5 3).realJoint (beaverTripleWorld 5 3) Finset.univ sampleInputs3 :=
+  perfectSemiHonestPrivate_beaverMul 5 3 Finset.univ sampleInputs3
+
+example (xy : Fin 0 → ZMod 5 × ZMod 5) :
+    ProbComp.eval (idealJoint (sharedMulFunctionality 0) ∅ (beaverMulSim 5 0 ∅) xy) =
+      (beaverMulProtocol 5 0).realJoint (beaverTripleWorld 5 0) ∅ xy :=
+  perfectSemiHonestPrivate_beaverMul 5 0 ∅ xy
+
+example (xy : Fin 0 → ZMod 5 × ZMod 5) (t : Fin 0 → TripleShare (ZMod 5)) :
+    (∑ i : Fin 0, beaverMulShare i (∑ j : Fin 0, localMaskedOpening (xy j) (t j)) (t i)) =
+      (∑ i : Fin 0, (xy i).1) * (∑ i : Fin 0, (xy i).2) :=
+  sum_beaverMulShare_eq_mul xy t (by simp)
 
 /-! ### 2. Concrete tampered-opening attack illustration over `ZMod 5` -/
 
