@@ -3468,6 +3468,7 @@ public import CslibFrontier.Probability.Distributional.Distinguishing
 public import CslibFrontier.Probability.Minimax
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 public import CslibFrontier.Crypto.Protocols.MAC.OneTime
+public import CslibFrontier.Computability.Automata.DPDA.StoreLanguage
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.Lowness
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.FastInsertClean
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Pushforward
@@ -6365,6 +6366,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.WeightedRichardson.Constructio
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Word
 public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Representation
 public import CslibFrontier.Computability.WordRAM.Word
+public import CslibFrontier.Computability.Automata.MPDA.StoreLanguage
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Step
 public import CslibFrontier.Logics.Propositional.CSP.MaxCSP
 public import CslibFrontier.Computability.Pebbling.ReversiblePathReachable
