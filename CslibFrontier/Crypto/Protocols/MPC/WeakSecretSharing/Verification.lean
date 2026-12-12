@@ -29,10 +29,11 @@ acts as intermediary toward every `P j` as receiver:
    broadcast the piece, which makes it public.
 
 This module formalizes the replies of step 3, the conclusion of step 4, the receiver's later
-acceptance, and the guarantee that the source states as Lemma 4 (p. 78): the honest parties form a
-*coalition* (Definition 2, p. 78), that is, whenever an honest `P i` concludes that an honest
-`P j` will accept its piece, `P j` does. It is a step toward the weak secret-sharing theorem of
-[RabinBenOr1989] (#10426), not that theorem.
+acceptance, and the *private-verification consistency half* of Definition 2 and Lemma 4 of
+[RabinBenOr1989] (p. 78): whenever an honest `P i` concludes that an honest `P j` will accept its
+piece, `P j` does. The broadcast fallback when `P i` is unsatisfied and dealer disqualification are
+left to follow-up work under #10426; this module is a step toward the weak secret-sharing theorem
+of [RabinBenOr1989] (#10426), not that theorem.
 
 ## Mapping to the source
 
@@ -160,23 +161,25 @@ structure DealerStrategy (F : Type) (n k : ℕ) where
 
 variable {F : Type} [Add F] [Mul F] {n k : ℕ}
 
-/-- The parties in `H` form a coalition (Definition 2 of [RabinBenOr1989], p. 78) after the
-modified verification with challenges `D`: whenever a party `P i` in `H` concludes that another
-party `P j` in `H` will accept its piece, `P j` does accept it. A party that does not reach this
-conclusion has its piece made public instead. -/
+/-- The private-verification consistency half of Definition 2 of [RabinBenOr1989] (p. 78) after
+the modified verification with challenges `D`: whenever a party `P i` in `H` concludes that another
+party `P j` in `H` will accept its piece, `P j` does accept it. A dealer whose check vectors all
+fail satisfies this vacuously because every honest intermediary is unsatisfied; the broadcast
+fallback (making an unsatisfied party's piece public or disqualifying a refusing dealer) is left
+to #10426. -/
 @[expose] def IsCoalition (d : DealerStrategy F n k) (D : Challenges n k) (H : Finset (Fin n)) :
     Prop :=
   ∀ i ∈ H, ∀ j ∈ H, i ≠ j →
     (d.reply D i j).IntSatisfied ⟨d.piece i, d.masks i j⟩ (d.checks i j) (D (i, j)).val →
       (d.reply D i j).RecvAccepts ⟨d.piece i, d.masks i j⟩ (d.checks i j) (D (i, j)).val
 
-/-- **The honest parties form a coalition**, after Lemma 4 of [RabinBenOr1989] (p. 78), with the
-error term that the source leaves implicit; a step toward the weak secret-sharing theorem there
-(#10426), not that theorem. Against every dealer, over uniformly random challenges, a set `H` of
-honest parties fails to be a coalition with probability at most
-`|H| * (|H| - 1) / (2 * k).choose k`: for each ordered pair of distinct parties in `H` the
-intermediary is wrongly satisfied only if its challenge set is the set of consistent check
-vectors (`CutChoose.toOuterMeasure_fooled_le`). -/
+/-- Intermediate step toward the weak secret-sharing theorem of [RabinBenOr1989] (#10426), not that
+theorem: the private-verification consistency half of Lemma 4 (p. 78), with the error term that the
+source leaves implicit (leaving the broadcast fallback and disqualification to #10426). Against
+every dealer, over uniformly random challenges, `IsCoalition d D H` fails (some honest intermediary
+is falsely satisfied) with probability at most `|H| * (|H| - 1) / (2 * k).choose k`: for each
+ordered pair of distinct parties in `H` the intermediary is wrongly satisfied only if its challenge
+set is the set of consistent check vectors (`CutChoose.toOuterMeasure_fooled_le`). -/
 theorem toOuterMeasure_not_isCoalition_le (d : DealerStrategy F n k) (H : Finset (Fin n)) :
     (PMF.uniformOfFintype (Challenges n k)).toOuterMeasure {D | ¬ IsCoalition d D H} ≤
       ((H.card * (H.card - 1) : ℕ) : ℝ≥0∞) * ((2 * k).choose k : ℝ≥0∞)⁻¹ := by
@@ -199,7 +202,8 @@ theorem toOuterMeasure_not_isCoalition_le (d : DealerStrategy F n k) (H : Finset
 /-- Non-vacuity witness at `n = 3`, `k = 2` with two honest parties `H = {0, 1}`: a dealer that
 approves half-consistent check vectors violates `IsCoalition` on the challenge `{0, 1}` while
 `toOuterMeasure_not_isCoalition_le` bounds the failure probability by `2 / 6 < 1`, whereas
-replacing the check vectors with a valid pair makes `IsCoalition` hold for every challenge. -/
+replacing the check vectors with a valid pair satisfies both `IntSatisfied` and `RecvAccepts`
+non-vacuously and makes `IsCoalition` hold for every challenge. -/
 private example :
     let checks : Fin 3 → Fin 3 → Fin 4 → CheckVec ℕ :=
       fun _ _ r => ⟨0, if r.val < 2 then 0 else 1⟩
@@ -213,9 +217,13 @@ private example :
       (PMF.uniformOfFintype (Challenges 3 2)).toOuterMeasure {D | ¬ IsCoalition dApprove D H} ≤
         (2 : ℝ≥0∞) * (6 : ℝ≥0∞)⁻¹ ∧
       (2 : ℝ≥0∞) * (6 : ℝ≥0∞)⁻¹ < 1 ∧
+      (dReplace.reply D₀ 0 1).IntSatisfied ⟨dReplace.piece 0, dReplace.masks 0 1⟩
+        (dReplace.checks 0 1) (D₀ (0, 1)).val ∧
+      (dReplace.reply D₀ 0 1).RecvAccepts ⟨dReplace.piece 0, dReplace.masks 0 1⟩
+        (dReplace.checks 0 1) (D₀ (0, 1)).val ∧
       ∀ D, IsCoalition dReplace D H := by
   intro checks dApprove dReplace H D₀
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, by decide, by decide, ?_⟩
   · intro hcoal
     have hrecv := hcoal 0 (by decide) 1 (by decide) (by decide) (by decide)
     exact (by decide : ¬ CutChoose.RecvAccepts ⟨dApprove.piece 0, dApprove.masks 0 1⟩
