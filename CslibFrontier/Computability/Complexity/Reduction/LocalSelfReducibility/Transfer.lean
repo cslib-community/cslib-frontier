@@ -15,10 +15,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.VariableBase
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Foundations.Data.Nat.Clog
-import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Tactic.LogSpace
 
 /-!
@@ -194,26 +195,6 @@ private theorem polyStride_gt {rB : List Bool → ℕ} {C D m : ℕ}
   rw [hw] at hle
   omega
 
-private theorem bits_two_pow (k : ℕ) : (2 ^ k).bits = List.replicate k false ++ [true] := by
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    rw [Nat.pow_succ', Nat.bit0_bits (2 ^ k) (Nat.two_pow_pos k).ne', ih, List.replicate_succ,
-      List.cons_append]
-
-private theorem polyBounded_le_two_pow_clog_two {γ : Type} {encIn : γ ↪ List Bool}
-    {f g : γ → ℕ} (hg : ComputableInLogSpace g encIn encUnary)
-    (hfg : ∀ a, f a ≤ 2 ^ Nat.clog 2 (g a)) :
-    PolyBounded (fun a => (encIn a).length) f := by
-  obtain ⟨A, D, hA⟩ := hg.polyBounded_length.exists_le
-  refine PolyBounded.of_forall_le (2 * A + 2) D fun a => ?_
-  have hg_le : g a ≤ A * ((encIn a).length + 1) ^ D := by
-    simpa only [encUnary_apply, List.length_replicate] using hA a
-  have hpow : 1 ≤ ((encIn a).length + 1) ^ D := Nat.one_le_pow _ _ (Nat.succ_pos _)
-  have h1 := Nat.two_pow_clog_two_le (g a)
-  have h2 := hfg a
-  nlinarith
-
 @[local fun_prop]
 private theorem computableInLogSpace_twoPowClogTwo {γ : Type} {encIn : γ ↪ List Bool}
     {f : γ → ℕ} (hf : ComputableInLogSpace f encIn encUnary) :
@@ -221,8 +202,9 @@ private theorem computableInLogSpace_twoPowClogTwo {γ : Type} {encIn : γ ↪ L
   have hbin : ComputableInLogSpace (fun a => 2 ^ Nat.clog 2 (f a)) encIn encNat :=
     (show ComputableInLogSpace
         (fun a => List.replicate (Nat.clog 2 (f a)) false ++ [true]) encIn encBits by
-      logspace).congr fun a => by rw [encNat_apply, bits_two_pow, encBits_apply]
-  exact hbin.toUnary_of_polyBounded (polyBounded_le_two_pow_clog_two hf fun _ => le_rfl)
+      logspace).congr fun a => by rw [encNat_two_pow, encBits_apply]
+  exact hbin.toUnary_of_polyBounded
+    (by simpa only [encUnary_apply, List.length_replicate] using hf.polyBounded_length.two_pow_clog)
 
 @[local fun_prop]
 private theorem computableInLogSpace_bitsReverse :
@@ -667,8 +649,8 @@ theorem LogSpaceTruthTableSelfReducible.logSpaceTruthTableAutoreducible_of_reduc
     let sufVal (p : DepEvalInput α) : ℕ := binaryValue ((p.word.drop (cut p.inst)).take (k p.inst))
     have hsufVal_log : ComputableInLogSpace sufVal (encDepEvalInput α encA) encUnary :=
       (computableInLogSpace_binaryValue.comp' (by logspace [cut, k])).toUnary_of_polyBounded
-        (polyBounded_le_two_pow_clog_two (g := fun p : DepEvalInput α => (f p.inst).length)
-          (by logspace) fun _ => (binaryValue_lt_two_pow _).le.trans
+        ((hf.comp' (encDepEvalInput_inst_logSpace α encA)).polyBounded_length.two_pow_clog.mono
+          fun _ => (binaryValue_lt_two_pow _).le.trans
             (Nat.pow_le_pow_right (by decide) (List.length_take_le _ _)))
     let hDep (p : DepEvalInput α) : Bool :=
       dB (p.word, (List.range (rB p.word)).map fun i =>

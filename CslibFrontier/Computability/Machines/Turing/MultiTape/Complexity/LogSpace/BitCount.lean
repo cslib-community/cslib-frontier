@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Basic
 
 /-!
 # Counting bits of a word in logarithmic space
