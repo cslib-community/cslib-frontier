@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
-import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 
 /-!
 # The global-setup lifting as a substitution

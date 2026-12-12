@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.ClosedRun
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Probability.HockeyStick
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -84,19 +85,6 @@ private theorem runWith_liftBind (h : (q : ι) → τ → PMF (spec q × τ)) (q
 private theorem closeTo_one {X : Type} (μ ν : PMF X) : CloseTo μ ν 1 :=
   fun E => (PMF.toOuterMeasure_le_one μ E).trans le_add_self
 
-/-- Statistical distance bounds the gap of expectations of `[0, 1]`-valued functions. -/
-private theorem tsum_mul_le_of_closeTo {X : Type} {μ ν : PMF X} {ε : ℝ≥0∞} (h : CloseTo μ ν ε)
-    (f : X → ℝ≥0∞) (hf : ∀ x, f x ≤ 1) :
-    ∑' x, μ x * f x ≤ ∑' x, ν x * f x + ε := by
-  calc ∑' x, μ x * f x ≤ ∑' x, (ν x * f x + (μ x - ν x)) := by
-        refine tsum_le_tsum fun x => ?_
-        calc μ x * f x ≤ (ν x + (μ x - ν x)) * f x := mul_le_mul_left le_add_tsub _
-          _ = ν x * f x + (μ x - ν x) * f x := add_mul _ _ _
-          _ ≤ ν x * f x + (μ x - ν x) :=
-            add_le_add le_rfl (mul_le_of_le_one_right zero_le (hf x))
-    _ = ∑' x, ν x * f x + ∑' x, (μ x - ν x) := tsum_add
-    _ ≤ ∑' x, ν x * f x + ε := add_le_add le_rfl (closeTo_iff_tsum_tsub_le.1 h)
-
 /-- An expectation of a sum is the sum of the expectations. -/
 private theorem tsum_mul_add {X : Type} (μ : PMF X) (A B : X → ℝ≥0∞) :
     ∑' x, μ x * (A x + B x) = ∑' x, μ x * A x + ∑' x, μ x * B x := by
@@ -152,10 +140,11 @@ theorem toOuterMeasure_runWith_add_le_of_potential {h₁ h₂ : (q : ι) → τ 
             tsum_le_tsum fun r => mul_le_mul_right (ih r.1 r.2).1 _
         _ = ∑' r, μ₁ r * F₂ r + ∑' r, μ₁ r * Ex r := tsum_mul_add _ _ _
         _ ≤ ∑' r, μ₂ r * F₂ r + δ' + ∑' r, μ₁ r * Ex r :=
-            add_le_add (tsum_mul_le_of_closeTo hclose' F₂ hF₂) le_rfl
+            add_le_add (Cslib.Probability.PMF.tsum_mul_le_add_of_closeTo hclose' hF₂) le_rfl
         _ = ∑' r, μ₂ r * F₂ r + ∑' r, μ₁ r * Ex r + δ' := add_right_comm _ _ _
     · calc ∑' r, μ₂ r * F₂ r + G t ≤ ∑' r, μ₁ r * F₂ r + δ q t + G t :=
-            add_le_add (tsum_mul_le_of_closeTo (hclose q t).symm F₂ hF₂) le_rfl
+            add_le_add (Cslib.Probability.PMF.tsum_mul_le_add_of_closeTo (hclose q t).symm hF₂)
+              le_rfl
         _ = ∑' r, μ₁ r * F₂ r + (G t + δ q t) := by rw [add_assoc, add_comm (δ q t)]
         _ ≤ ∑' r, μ₁ r * F₂ r + ∑' r, μ₁ r * G r.2 := add_le_add le_rfl hG
         _ = ∑' r, μ₁ r * (F₂ r + G r.2) := (tsum_mul_add _ _ _).symm

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Execution
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QueryCoupling
-public import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 
 /-!
 # Port budgets from call budgets

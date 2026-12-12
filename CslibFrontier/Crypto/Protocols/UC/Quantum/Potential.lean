@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QueryCoupling
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Potential
 import CslibFrontier.Crypto.Protocols.UC.Machine.Potential
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 
 /-!
 # Port costs paid for by a potential
