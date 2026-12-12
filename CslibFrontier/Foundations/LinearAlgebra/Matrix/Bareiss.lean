@@ -252,8 +252,9 @@ private theorem sumUnitEquiv_inl (k : ℕ) (a : Fin k) : sumUnitEquiv k (Sum.inl
 private theorem sumUnitEquiv_inr (k : ℕ) (u : Unit) : sumUnitEquiv k (Sum.inr u) = Fin.last k :=
   rfl
 
-private theorem det_snoc_eq_det_border {R : Type*} [CommRing R] (A : Matrix (Fin m) (Fin n) R)
-    (S : Fin k → Fin m) (C : Fin k → Fin n) (p : Fin m) (q : Fin n) :
+/-- Appending one row and column computes the bordered determinant, for arbitrary index types. -/
+theorem det_snoc_eq_det_border {R ι κ : Type*} [CommRing R] (A : Matrix ι κ R)
+    (S : Fin k → ι) (C : Fin k → κ) (p : ι) (q : κ) :
     (A.submatrix (Fin.snoc S p) (Fin.snoc C q)).det =
       (border (A.submatrix S C) (fun a => A (S a) q) (fun b => A p (C b)) (A p q)).det := by
   rw [← det_submatrix_equiv_self (sumUnitEquiv k)]
