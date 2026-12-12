@@ -18,12 +18,14 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Exposure tests for correction and auxiliary row ports
+# Exposure tests for correction, auxiliary and detector score ports
 
 A correction precursor has auxiliary score one. The auxiliary class gives all positive
-auxiliary scores a port of their own, independently of the incoming cap. Both tests read
-finite approximations of the first signal and default-padded rank from the same raw row.
-A port that passes either test has a unique ordinal, and the rank excludes omitted defaults.
+auxiliary scores a port of their own, independently of the incoming cap. The
+detector score test covers the score function's smaller support threshold.
+All tests read finite approximations of the first signal and default-padded rank
+from the same row. An exposed port has a unique ordinal, and the rank excludes
+omitted defaults.
 
 ## Main definitions
 
@@ -44,12 +46,14 @@ namespace Matrix.HierarchyParams.H4RankEnvironment
 open Cslib Cslib.RowCompression Cslib.SignedDigitStream Cslib.StreamArithmetic
 open Matrix.FourthRootHierarchyParams Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
 
-/-- The two exposure tests in [OpenAI2026LogSpace, Section 5.5, Lemma 5.5].
-The correction test selects precursor ports before the incoming cap. The auxiliary
-test selects ports for reading pre-incoming scores. -/
+/-- Finite-margin exposure tests for the three uses of a retained row.
+The correction and auxiliary tests implement the precursor and pre-incoming
+classes of [OpenAI2026LogSpace, Section 5.5, Lemma 5.5]. The detector score test
+uses margins for the concrete score cutoff and row gate. -/
 inductive RowAccessClass
   | correction
   | auxiliary
+  | score
 
 namespace RowAccessClass
 
@@ -57,11 +61,13 @@ namespace RowAccessClass
 @[expose] noncomputable def entryThreshold : RowAccessClass → ℝ → ℝ
   | .correction, θ => 3 * θ / 8
   | .auxiliary, θ => θ / 10
+  | .score, θ => θ / 500
 
 /-- The strict upper threshold for the approximated padded rank. -/
 @[expose] noncomputable def rankThreshold : RowAccessClass → ℝ → ℝ
   | .correction, θ => θ / 200
   | .auxiliary, θ => θ / 40
+  | .score, θ => θ / 1000
 
 /-- The finite-margin test on the approximated first signal and padded rank.
 Membership in the source and terminal masks is checked separately. -/
@@ -106,6 +112,28 @@ theorem auxiliary_of_ne_zero (hθ : 0 < θ)
   have hq := lt_of_not_ge fun hle => h (polynomialAuxCutoff4_eq_zero_of_rank_ge hθ hle)
   simp only [Admits, entryThreshold, rankThreshold]
   exact ⟨by linarith [(abs_le.mp hv).2], by linarith [(abs_le.mp hr).1]⟩
+
+/-- A nonzero concrete detector score passes the score exposure test at the
+same prefix error used for the other exposure tests. -/
+theorem score_of_ne_zero
+    (hv : |v - v'| ≤ concreteParams.θ / 10000)
+    (hr : |r - r'| ≤ concreteParams.θ / 10000)
+    (h : concreteParams.ϕ v * concreteParams.ρ r ≠ 0) :
+    score.Admits concreteParams.θ v' r' := by
+  obtain ⟨entry, rank⟩ := mul_ne_zero_iff.mp h
+  have he : concreteParams.δ₀ < v :=
+    lt_of_not_ge fun hle => entry (concreteParams.ϕ_zero _ hle)
+  have hq : r < concreteParams.η₂ :=
+    lt_of_not_ge fun hle => rank (concreteParams.ρ_zero _ hle)
+  have cutoff : concreteParams.δ₀ = concreteParams.θ / 400 := by
+    rw [concreteParams, concrete_δ₀, concrete_θ]
+  have gate : concreteParams.η₂ = concreteParams.δ₀ / 500 := by
+    rw [concreteParams, concrete_η₂, concrete_δ₀]
+  rw [gate, cutoff] at hq
+  rw [cutoff] at he
+  simp only [Admits, entryThreshold, rankThreshold]
+  exact ⟨by linarith [(abs_le.mp hv).2, concreteParams.θ_pos],
+    by linarith [(abs_le.mp hr).1, concreteParams.θ_pos]⟩
 
 /-- The analytical witness is one on the auxiliary class. -/
 theorem witness_one_of_auxiliary (hθ : 0 < θ)

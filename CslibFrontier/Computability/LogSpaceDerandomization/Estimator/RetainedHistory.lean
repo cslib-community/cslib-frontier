@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Desc
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ForwardTerminal
 
 /-!
-# Retained histories and auxiliary score buckets
+# Retained histories and score buckets
 
 A successful lookup in the final retained list identifies the descriptor that first
 supplied the position. Its natural-number endpoint, evaluated using agreeing lower
@@ -257,18 +257,19 @@ theorem retainedLookup_eq_of_complete_mark
   exact hval.trans (congrArg (fun r : ℕ × SourceTour.Node K => some r.1) he.symm)
 
 open Classical in
-/-- The guarded column tour counts distinct sources in a positive auxiliary score bucket.
+/-- The guarded column tour counts distinct sources in a positive score bucket.
 The exposure uses the clamped row and padded rank. Retained-list agreement covers both
 present and absent ordinals, and accepted marks read the prescribed digit stream.
 The outer exposure test must preserve every eligible start.
 With `bound = M`, the coverage premise concerns only earlier budgets. -/
-theorem marks_retainedAuxiliary_scoreBucket
+theorem marks_retained_scoreBucket
     (back : RowCallData concreteParams.m → Fin K → ℕ → Option ℕ)
     (inverse : ∀ row x y i, left row x = some (i, y) ↔ back row i y = some x)
     (τ : RowTask P concreteParams) (σ : Environment P 3) (M : ℕ) (hM : M ≤ bound) (y : ZMod P)
     (entry : ZMod P → ZMod P → ℝ) (rank : ZMod P → ℝ)
     (read : ZMod P → ℕ → Dig) (readPort : SourceTour.Node K → ℕ → ℕ → Dig)
-    (t : ℕ) {word : ℕ} (hword : 0 < word) (exposed : ℕ × SourceTour.Node K → Bool) :
+    (t : ℕ) {word : ℕ} (hword : 0 < word) (classify : RowAccessClass)
+    (exposed : ℕ × SourceTour.Node K → Bool) :
     let call (i : ℕ) : RowCallData concreteParams.m := ⟨.ofTask τ, M, ofEnv σ, i⟩
     let owner (i : ℕ) : Context concreteParams.m := ⟨P, p.roof, some (Row.ofCall (call i))⟩
     let root := owner 0
@@ -285,7 +286,7 @@ theorem marks_retainedAuxiliary_scoreBucket
     let sources : Finset (ZMod P) := {x | τ.frame.X (copyBase P concreteParams) σ x}
     let eligible (s : ℕ) (k : SourceTour.Node K) :=
       ∃ x ∈ sources, s = x.val ∧
-        RowAccessClass.auxiliary.Admits concreteParams.θ (entry x y) (rank x) ∧
+        classify.Admits concreteParams.θ (entry x y) (rank x) ∧
         ∃ i, selects x i k
     let ordinal := SourceTour.scopedKeptOrdinal p.walk concreteParams.K N keep
     let g := SourceTour.retainedGraph p concreteParams.k N root left back F a ordinal
@@ -300,9 +301,8 @@ theorem marks_retainedAuxiliary_scoreBucket
     (∀ x ∈ sources,
       |firstRank terminals concreteParams.K (state x).defaultValue (state x).row - rank x| ≤
         concreteParams.θ / 10000) →
-    (∀ x, streamVal (fun j => (read x j).val) =
-      taskClamped p (F.hierarchyBase concreteParams a) E M b τ
-        (fun v _ r => polynomialAuxCutoff4 concreteParams.θ v r) σ x y) →
+    (∀ x ∈ sources, streamVal (fun j => (read x j).val) ≠ 0 →
+      classify.Admits concreteParams.θ (entry x y) (rank x)) →
     (∀ s k, ¬eligible s k → streamVal (fun j => (readPort k s j).val) = 0) →
     (∀ x ∈ sources, ∀ k, eligible x.val k → readPort k x.val = read x) →
     (∀ s k, eligible s k → exposed (s, k) = true) →
@@ -334,10 +334,10 @@ theorem marks_retainedAuxiliary_scoreBucket
     (SourceTour.retainedGraph_mark_complete p concreteParams.k N root left back F a ordinal [])
     keeps]
   let cursor : ZMod P ↪ ℕ := ⟨ZMod.val, ZMod.val_injective P⟩
-  refine marks_taskAuxClamped_scoreBucket Q p τ (fun {m} hm => hcover m (hm.trans_le hM)) σ y
+  refine marks_taskClamped_scoreBucket Q p τ (fun {m} hm => hcover m (hm.trans_le hM)) σ y
     (fun x => keep root x.val) b (fun x hx => htests x (mem_filter.mpr ⟨mem_univ _, hx⟩))
-    g hsound cursor start sink htarget trivial hbelow read readPort eligible t hword entry rank
-    he hr hread ?_ hzero ?_ (fun x k hx => hdigit x hx k)
+    g hsound cursor start sink htarget trivial hbelow read readPort eligible t hword
+    classify entry rank he hr hread ?_ hzero ?_ (fun x k hx => hdigit x hx k)
   · intro s k
     constructor
     · rintro ⟨hlegal, _, hmark, hreach, x, hx, rfl, hadmit, i, f, hf, hk⟩

@@ -98,6 +98,41 @@ theorem run_detectorLineDigits {V S : Type} {K : ℕ} {encQ : Option (ℕ × ℕ
 end
 
 open Classical in
+/-- A nonzero detector score passes the exposure test on the clamped row, giving
+the coverage premise for the positive score bucket count. -/
+theorem detectorScore_admits (B : HierarchyBase concreteParams)
+    (p : EstimatorParams) (E : ℕ → Estimates P concreteParams)
+    (M i b : ℕ) (v : VecTask P) (σ : Environment P 3) (x y : ZMod P) (entry rank : ℝ) :
+    let τ := v.score (HP := concreteParams) i
+    let row := taskClampedState p B E M b τ σ x
+    let terminals : Finset (ZMod P) := {z | τ.frame.Y (copyBase P concreteParams) τ.frame.a σ z}
+    taskTable p B E M τ (taskFn p τ) σ x y = taskClamped p B E M b τ (taskFn p τ) σ x y →
+    |row.row y 0 - entry| ≤ concreteParams.θ / 10000 →
+    |firstRank terminals concreteParams.K row.defaultValue row.row - rank| ≤
+      concreteParams.θ / 10000 →
+    rowEst p B E M τ σ x y ≠ 0 →
+    RowAccessClass.score.Admits concreteParams.θ entry rank := by
+  intro τ row terminals clamped he hr hscore
+  have opened : Open p.A M τ.rank τ.frame.a τ.frame.u := by
+    by_contra closed
+    apply hscore
+    rw [rowEst, ite_eq_right closed]
+  have noDetectors : τ.detectors.isSome = false := rfl
+  have unmasked : τ.masked = false := rfl
+  have scoreEq : rowEst p B E M τ σ x y = taskTable p B E M τ (taskFn p τ) σ x y := by
+    rw [rowEst, ite_eq_left opened, noDetectors]
+    simp only [preTable, unmasked, Bool.false_eq_true, false_and, ↓reduceIte, mul_one]
+  have nonzero : concreteParams.ϕ (row.row y 0) *
+      concreteParams.ρ (firstRank terminals concreteParams.K row.defaultValue row.row) ≠ 0 := by
+    rw [scoreEq, clamped] at hscore
+    unfold taskClamped clampedTable at hscore
+    change concreteParams.ϕ (row.row y 0) *
+      concreteParams.ρ (firstRank terminals concreteParams.K row.defaultValue row.row) ≠ 0
+      at hscore
+    exact hscore
+  exact RowAccessClass.score_of_ne_zero he hr nonzero
+
+open Classical in
 /-- The order statistic of the listed estimates equals the detector line. The list
 covers each nonzero score in the retained source mask, and each score stream uses
 the row unit `2 ^ c`. -/

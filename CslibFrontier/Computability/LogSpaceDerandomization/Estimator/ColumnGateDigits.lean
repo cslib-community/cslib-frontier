@@ -246,10 +246,10 @@ theorem rowEst_zero_of_correction_overfull {HP : FourthRootHierarchyParams 16 1 
   simp [rowEst, hτ, hgate]
 
 open Classical in
-/-- The scored tour counts the positive bucket of pre-incoming auxiliary scores. Eligible
-starts reach the target exactly through the exposed ports. The exposure test, score and digit
-query use the same clamped row and padded rank. -/
-theorem marks_taskAuxClamped_scoreBucket {HP : FourthRootHierarchyParams 16 1 16 32 8}
+/-- A scored tour counts the sources in a positive bucket when the exposure test covers
+all nonzero scores. The clamped row and padded rank certify the unique exposed
+ordinal of each source, and the tour reaches the target through that ordinal. -/
+theorem marks_taskClamped_scoreBucket {HP : FourthRootHierarchyParams 16 1 16 32 8}
     {P : ℕ} [Fact P.Prime] {B : HierarchyBase HP} {E : ℕ → Estimates P HP}
     {N : ℕ} [NeZero N] (Q : PortSystem B E N) (p : EstimatorParams) (τ : RowTask P HP)
     {M : ℕ} (hcover : ∀ {m}, m < M → Q.CoversRowsAt m)
@@ -267,19 +267,20 @@ theorem marks_taskAuxClamped_scoreBucket {HP : FourthRootHierarchyParams 16 1 16
     (hb : motion.Below h (cursor y, target))
     (read : ZMod P → ℕ → Dig) (readPort : κ → S → ℕ → Dig)
     (eligible : S → κ → Prop) (t : ℕ) {q : ℕ}
-    (hq : 0 < q) (entry : ZMod P → ZMod P → ℝ) (rank : ZMod P → ℝ) :
+    (hq : 0 < q) (classify : RowAccessClass)
+    (entry : ZMod P → ZMod P → ℝ) (rank : ZMod P → ℝ) :
     let a (x : ZMod P) := taskClampedState p B E M b τ σ x
     let terminals : Finset (ZMod P) := {z | τ.frame.Y (copyBase P HP) τ.frame.a σ z}
     let port (x : ZMod P) (i : Fin (compatibleCapacity HP.K 1 0)) :=
-      RowAccessClass.auxiliary.position HP.θ (entry x) (rank x)
+      classify.position HP.θ (entry x) (rank x)
         ((descriptorCandidateRow Q p τ M hcover σ x (keep x)).pos
           (compatibleCapacity HP.K (groups M)) (groups M)) i.val
     let sources : Finset (ZMod P) := {x | τ.frame.X (copyBase P HP) σ x}
     (∀ x ∈ sources, |(a x).row y 0 - entry x y| ≤ HP.θ / 10000) →
     (∀ x ∈ sources,
       |firstRank terminals HP.K (a x).defaultValue (a x).row - rank x| ≤ HP.θ / 10000) →
-    (∀ x, streamVal (fun j => (read x j).val) =
-      taskClamped p B E M b τ (fun v _ r => polynomialAuxCutoff4 HP.θ v r) σ x y) →
+    (∀ x ∈ sources, streamVal (fun j => (read x j).val) ≠ 0 →
+      classify.Admits HP.θ (entry x y) (rank x)) →
     (∀ s a, LegalMotion a ∧ LegalCursor s ∧ motion.mark a = true ∧
       motion.Reach (s, a) (cursor y, target) ∧ eligible s a ↔
         ∃ x ∈ sources, s = cursor x ∧ ∃ i, port x i = some y ∧ start x i a) →
@@ -289,7 +290,7 @@ theorem marks_taskAuxClamped_scoreBucket {HP : FourthRootHierarchyParams 16 1 16
     ((ScoreTerminalTour.tour motion t readPort).marks true
       (h + (2 * (t + 5) + 2)) ((q, cursor y), .motion target)).length =
       #{x ∈ sources | scoreWord (read x) t = q} := by
-  intro a terminals port sources he hr hread hreach hzero hstart hreadPort
+  intro a terminals port sources he hr hadmits hreach hzero hstart hreadPort
   apply ScoreTerminalTour.marks_sourceBucket_length_of_starts motion t readPort hs htarget hy hb
     sources (fun x a => ∃ i, port x i = some y ∧ start x i a) cursor read eligible
     hreach ?_ ?_ ?_ true
@@ -299,18 +300,15 @@ theorem marks_taskAuxClamped_scoreBucket {HP : FourthRootHierarchyParams 16 1 16
   · intro x a hx ha
     exact hreadPort x a hx ((hreach (cursor x) a).mpr ⟨x, hx, rfl, ha⟩).2.2.2.2
   · intro x hx hw
-    have hn : taskClamped p B E M b τ (fun v _ r => polynomialAuxCutoff4 HP.θ v r)
-        σ x y ≠ 0 := by
+    have hn : streamVal (fun j => (read x j).val) ≠ 0 := by
       intro hz
-      exact hq.ne' (hw.symm.trans (scoreWord_eq_zero ((hread x).trans hz) t))
-    change polynomialAuxCutoff4 HP.θ ((a x).row y 0)
-      (firstRank terminals HP.K (a x).defaultValue (a x).row) ≠ 0 at hn
+      exact hq.ne' (hw.symm.trans (scoreWord_eq_zero hz t))
     have hlist := descriptorCandidateRow_final_posList Q p τ hcover σ x (keep x) b
       (hkeep x (mem_filter.mp hx).2)
     obtain ⟨i, hi, hindex⟩ :=
       (RowAccessClass.existsUnique_position HP.θ_pos hlist (entry x) (rank x) y
         (he x hx) (hr x hx)).mpr
-        (RowAccessClass.auxiliary_of_ne_zero HP.θ_pos (he x hx) (hr x hx) hn)
+        (hadmits x hx hn)
     obtain ⟨k, hk, hnode⟩ := hstart x i hx hi
     refine ⟨k, ⟨i, hi, hk⟩, ?_⟩
     rintro u ⟨j, hj, hu⟩

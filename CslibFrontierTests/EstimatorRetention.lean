@@ -50,6 +50,32 @@ example :
   exact ⟨h, Cslib.polynomialPrepCutoff4_eq_zero (by norm_num) (by norm_num),
     RowAccessClass.auxiliary_one_of_correction (by norm_num) (by norm_num) (by norm_num) h⟩
 
+open Matrix.FourthRootHierarchyParams Cslib in
+-- A unit detector score lies below the auxiliary exposure threshold.
+example :
+    let v := concreteParams.θ / 200
+    concreteParams.ϕ v * concreteParams.ρ 0 = 1 ∧
+      RowAccessClass.score.Admits concreteParams.θ v 0 ∧
+      ¬RowAccessClass.auxiliary.Admits concreteParams.θ v 0 := by
+  intro v
+  have entry : concreteParams.ϕ v = 1 := by
+    unfold v
+    rw [concreteParams, concrete_ϕ, concrete_θ, polynomialSwitch4_of_ge]
+    all_goals norm_num
+  have rank : concreteParams.ρ 0 = 1 := concreteParams.ρ_one 0 concreteParams.η_pos.le
+  refine ⟨by rw [entry, rank, one_mul], ?_, ?_⟩
+  · apply RowAccessClass.score_of_ne_zero (v := v) (r := 0)
+    · rw [sub_self, abs_zero]
+      positivity
+    · rw [sub_self, abs_zero]
+      positivity
+    · rw [entry, rank, one_mul]
+      exact one_ne_zero
+  · intro admits
+    have cutoff := admits.1
+    change concreteParams.θ / 10 < concreteParams.θ / 200 at cutoff
+    linarith [concreteParams.θ_pos]
+
 open Cslib.RowCompression in
 -- The padded rank rejects an omitted default of one, even when the real row contains
 -- fewer positions than the requested rank.
