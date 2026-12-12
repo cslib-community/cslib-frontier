@@ -12189,7 +12189,7 @@ register_result "anchored-common-alignment-normalization-coordinates" where
 
 register_result "anchored-two-anchor-remaining-transcript-distance" where
   title := "Distance to the winning two-anchor transcript"
-  topic := "parallel repetition"
+  topic := "nonlocal games"
   sources := [
     { paper := BavarianVidickYuen2022, theorem := "Equation (68)",
       locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–32" }
@@ -12198,11 +12198,12 @@ register_result "anchored-two-anchor-remaining-transcript-distance" where
   scope := "Summed statistical distance from the winning remaining-transcript marginal to \
     its two-anchor conditional law over the unchecked coordinates of the repeated tensor game. \
     The bound retains the prior anchor weight, with the conditional PMF fallback at null pairs. \
-    Outside-fleet source check by coord-6b6b1583 on #6692."
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6003026221."
 
 register_result "anchored-alignment-under-two-anchor-conditioning" where
   title := "Alignment and normalization under the winning two-anchor law"
-  topic := "parallel repetition"
+  topic := "nonlocal games"
   sources := [
     { paper := BavarianVidickYuen2022, theorem := "Equations (68)–(73)",
       locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–32" }
@@ -12213,7 +12214,8 @@ register_result "anchored-alignment-under-two-anchor-conditioning" where
     The alignment means use the filtered two-anchor kernel, and each alignment threshold \
     increases by at most twice the selected statistical-distance threshold. This step precedes \
     constructing the strategy and deriving an exponential decay estimate. \
-    Outside-fleet source check by coord-6b6b1583 on #6692."
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6003026221."
 
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"
