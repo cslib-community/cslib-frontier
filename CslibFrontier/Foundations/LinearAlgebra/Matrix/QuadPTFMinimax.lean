@@ -485,7 +485,7 @@ private theorem posSemidef_of_trace_nonneg {d : ℕ} {P : Matrix (Fin d) (Fin d)
     (hH : P.IsHermitian) (h : ∀ v : Fin d → ℝ, 0 ≤ (P * vecMulVec v v).trace) :
     P.PosSemidef := by
   refine Matrix.PosSemidef.of_dotProduct_mulVec_nonneg hH fun v => ?_
-  simpa [Matrix.mul_vecMulVec, Matrix.trace_vecMulVec, dotProduct_comm] using h v
+  simpa [Matrix.trace_mul_vecMulVec_self] using h v
 
 private theorem symmetrize_isHermitian {d : ℕ} (A : Matrix (Fin d) (Fin d) ℝ) :
     ((1 / 2 : ℝ) • (A + Aᵀ)).IsHermitian := by

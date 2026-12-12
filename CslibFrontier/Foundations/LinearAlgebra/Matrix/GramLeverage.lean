@@ -58,18 +58,6 @@ theorem trace_mul_vecMulVec_self [Fintype ι] (M : Matrix ι ι ℝ) (u : ι →
     (M * vecMulVec u u).trace = u ⬝ᵥ (M *ᵥ u) := by
   rw [Matrix.mul_vecMulVec, Matrix.trace_vecMulVec, dotProduct_comm]
 
-/-- Inverse of a congruence `T * G * Tᵀ` for invertible `T` and `G`. -/
-theorem inv_mul_mul_transpose [Fintype ι] [DecidableEq ι]
-    {T G : Matrix ι ι ℝ} (hT : IsUnit T.det) (hG : IsUnit G.det) :
-    (T * G * Tᵀ)⁻¹ = T⁻¹ᵀ * G⁻¹ * T⁻¹ := by
-  refine inv_eq_right_inv ?_
-  calc (T * G * Tᵀ) * (T⁻¹ᵀ * G⁻¹ * T⁻¹)
-      = T * (G * ((Tᵀ * T⁻¹ᵀ) * G⁻¹)) * T⁻¹ := by simp only [Matrix.mul_assoc]
-    _ = T * T⁻¹ := by
-        rw [← transpose_mul, nonsing_inv_mul T hT, transpose_one, Matrix.one_mul,
-          mul_nonsing_inv G hG, Matrix.mul_one]
-    _ = 1 := mul_nonsing_inv T hT
-
 /-- Quadratic-form invariance under invertible congruence `T⁻¹ᵀ * M * T⁻¹`. -/
 theorem dotProduct_invTranspose_mul_mul_inv_mulVec [Fintype ι] [DecidableEq ι]
     {T : Matrix ι ι ℝ} (hT : IsUnit T.det) (M : Matrix ι ι ℝ) (u : ι → ℝ) :
@@ -277,15 +265,9 @@ theorem leverageScore_convexComb_le [Fintype ι] [DecidableEq ι] (φ : X → ι
 
 /-- **Foster's leverage trace identity** (Foster, 1949): weighted leverage scores sum to `|ι|`. -/
 theorem sum_weightedLeverage_eq_card [Fintype ι] [DecidableEq ι] (φ : X → ι → ℝ) {w : X → ℝ}
-    (hG : (gramMatrix φ w).PosDef) :
+    (hG : IsUnit (gramMatrix φ w).det) :
     ∑ x, weightedLeverage φ w x = Fintype.card ι :=
-  sum_mul_leverageScore_eq_card hG.det_pos.ne'.isUnit
-
-/-- Every nonnegative-weight leverage score is nonnegative. -/
-theorem weightedLeverage_nonneg [Fintype ι] [DecidableEq ι] (φ : X → ι → ℝ) {w : X → ℝ}
-    (hG : (gramMatrix φ w).PosDef) {x : X} (hwx : 0 ≤ w x) :
-    0 ≤ weightedLeverage φ w x :=
-  mul_nonneg hwx (leverageScore_nonneg hG x)
+  sum_mul_leverageScore_eq_card hG
 
 /-- Every nonnegative-weight leverage score is at most `1`. -/
 theorem weightedLeverage_le_one [Fintype ι] [DecidableEq ι] (φ : X → ι → ℝ) {w : X → ℝ}
@@ -313,10 +295,10 @@ theorem weightedLeverage_le_one [Fintype ι] [DecidableEq ι] (φ : X → ι →
 
 /-- `GL(ι, ℝ)` invariance of `weightedLeverage`. -/
 theorem weightedLeverage_mulVec [Fintype ι] [DecidableEq ι] {T : Matrix ι ι ℝ}
-    (hT : IsUnit T.det) (φ : X → ι → ℝ) {w : X → ℝ} (hG : (gramMatrix φ w).PosDef) (x : X) :
+    (hT : IsUnit T.det) (φ : X → ι → ℝ) (w : X → ℝ) (x : X) :
     weightedLeverage (fun y => T *ᵥ φ y) w x = weightedLeverage φ w x := by
   simp only [weightedLeverage, leverageScore, gramMatrix_mulVec,
-    inv_mul_mul_transpose hT hG.det_pos.ne'.isUnit,
+    Matrix.mul_inv_rev, ← Matrix.transpose_nonsing_inv, ← Matrix.mul_assoc,
     dotProduct_invTranspose_mul_mul_inv_mulVec hT]
 
 end GramLeverage

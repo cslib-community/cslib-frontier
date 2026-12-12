@@ -960,9 +960,7 @@ theorem exists_johnProb_leverageScore_le {X : Type*} [Fintype X] {d : ℕ} (hd :
     exists_johnWeights_of_spanning φ hspan
   have hd_pos : (0 : ℝ) < d := Nat.cast_pos.mpr hd
   set μ : X → ℝ := fun x => (d : ℝ)⁻¹ * w x
-  have hgram_eq : gramMatrix φ μ = (d : ℝ)⁻¹ • gramMatrix φ w := by
-    ext i j
-    simp only [gramMatrix_apply, Matrix.smul_apply, smul_eq_mul, μ, mul_assoc, ← Finset.mul_sum]
+  have hgram_eq : gramMatrix φ μ = (d : ℝ)⁻¹ • gramMatrix φ w := gramMatrix_smul φ (d : ℝ)⁻¹ w
   have hμ_pd : (gramMatrix φ μ).PosDef := by
     rw [hgram_eq]; exact hw_pd.smul (inv_pos.mpr hd_pos)
   have hμ_inv : (gramMatrix φ μ)⁻¹ = (d : ℝ) • (gramMatrix φ w)⁻¹ := by

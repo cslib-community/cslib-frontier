@@ -325,7 +325,7 @@ private theorem det_le_of_leverageScore_le_card (v : X → ι → ℝ) {w : X �
     exact (Real.log_le_log_iff hG'.det_pos hG.det_pos).mp (by linarith)
   · have hle0 : (gramMatrix v w').det ≤ 0 := by
       by_contra! hpos
-      exact hG' ((gramMatrix_posSemidef v hw'.1).posDef_of_det_pos hpos)
+      exact hG' ((gramMatrix_posSemidef v hw'.1).posDef_iff_det_ne_zero.mpr hpos.ne')
     linarith [hG.det_pos]
 
 /-- Existence of a D-optimal probability weight on `designSimplex X` for spanning vectors `v`,
@@ -391,7 +391,7 @@ theorem exists_card_le_quadForm_inv (v : X → ι → ℝ) {w : X → ℝ}
           Finset.sum_lt_sum (fun x _ => mul_le_mul_of_nonneg_left (h x).le (hw.1 x))
             ⟨x₀, mem_univ x₀, mul_lt_mul_of_pos_left (h x₀) hx₀⟩
       _ = Fintype.card ι := by rw [← Finset.sum_mul, hw.2, one_mul]
-  linarith [sum_weightedLeverage_eq_card v hG]
+  linarith [sum_weightedLeverage_eq_card v hG.det_pos.ne'.isUnit]
 
 /-- Helper: D-optimality in `log det` implies the uniform dispersion bound `v x ⬝ᵥ G⁻¹ v x ≤ |ι|`.
 -/
@@ -429,7 +429,8 @@ private theorem quadForm_le_card_of_log_det_max (v : X → ι → ℝ) {w : X �
     have hdet' : (gramMatrix v w').det = (v x i₀) ^ 2 := by
       rw [gramMatrix_single, one_smul, hdet1, vecMulVec_apply, sq]
     have hG'pd : (gramMatrix v w').PosDef :=
-      (gramMatrix_posSemidef v hw'.1).posDef_of_det_pos (by rw [hdet']; linarith)
+      (gramMatrix_posSemidef v hw'.1).posDef_iff_det_ne_zero.mpr
+        (ne_of_gt (by rw [hdet']; linarith))
     have hle := (Real.log_le_log_iff hG'pd.det_pos hG.det_pos).mp (hopt w' hw' hG'pd)
     rw [hdet', hdet1 G] at hle; linarith
   · obtain ⟨hw', hG'pd, _, hgt⟩ :=
@@ -488,7 +489,7 @@ theorem kieferWolfowitz_compl_slackness (v : X → ι → ℝ) {w : X → ℝ}
   have hsum : ∑ y, w y * ((Fintype.card ι : ℝ) - v y ⬝ᵥ ((gramMatrix v w)⁻¹ *ᵥ v y)) = 0 := by
     simp only [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul, hw.2, one_mul]
     have hfost : ∑ y, w y * (v y ⬝ᵥ ((gramMatrix v w)⁻¹ *ᵥ v y)) = Fintype.card ι :=
-      sum_weightedLeverage_eq_card v hG
+      sum_weightedLeverage_eq_card v hG.det_pos.ne'.isUnit
     linarith
   have hterm := (Finset.sum_eq_zero_iff_of_nonneg fun y _ =>
     mul_nonneg (hw.1 y) (sub_nonneg.mpr (hkw y))).mp hsum x (mem_univ x)
@@ -848,7 +849,7 @@ theorem kieferWolfowitz_approx_duality (v : X → ι → ℝ) {w : X → ℝ}
     rwa [det_smul] at hle
   · have hle0 : (gramMatrix v w').det ≤ 0 := by
       by_contra! hpos
-      exact hG' ((gramMatrix_posSemidef v hw'.1).posDef_of_det_pos hpos)
+      exact hG' ((gramMatrix_posSemidef v hw'.1).posDef_iff_det_ne_zero.mpr hpos.ne')
     exact le_trans hle0 (by positivity [hG.det_pos])
 
 /-- **Approximate complementary slackness** in `ℓ₁`: if `∀ x, v x ⬝ᵥ G⁻¹ v x ≤ (1 + ε) |ι|`
@@ -859,8 +860,8 @@ theorem kieferWolfowitz_approx_compl_slackness (v : X → ι → ℝ) {w : X →
     ∑ x, |weightedLeverage v w x - (Fintype.card ι : ℝ) * w x| ≤ 2 * (Fintype.card ι : ℝ) * ε := by
   set d : ℝ := (Fintype.card ι : ℝ)
   have hzero : ∑ x, (weightedLeverage v w x - d * w x) = 0 := by
-    rw [Finset.sum_sub_distrib, sum_weightedLeverage_eq_card v hG, ← Finset.mul_sum, hw.2,
-      mul_one, sub_self]
+    rw [Finset.sum_sub_distrib, sum_weightedLeverage_eq_card v hG.det_pos.ne'.isUnit,
+      ← Finset.mul_sum, hw.2, mul_one, sub_self]
   have hpoint : ∀ x, |weightedLeverage v w x - d * w x| ≤
       2 * (d * ε * w x) - (weightedLeverage v w x - d * w x) := fun x => by
     have htop : weightedLeverage v w x - d * w x ≤ d * ε * w x := by

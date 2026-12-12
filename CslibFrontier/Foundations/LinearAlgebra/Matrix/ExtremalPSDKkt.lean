@@ -608,7 +608,8 @@ theorem kkt_stationarity {d' m : ℕ} (S : Finset (Fin m)) (hSne : S.Nonempty)
       (Eventually.of_forall fun t => by simp only [objF, Finset.sum_apply])).congr_deriv heq_sum
   have hderiv_det : HasDerivAt (fun t : ℝ => (d' : ℝ)⁻¹ * Real.log (Xstar + t • H).det)
       (((d' : ℝ)⁻¹ • Xstar⁻¹) * H).trace 0 := by simpa [Matrix.smul_mul, Matrix.trace_smul,
-        smul_eq_mul] using (hXpd.hasDerivAt_log_det_add_smul H).const_mul (d' : ℝ)⁻¹
+        smul_eq_mul] using
+        (Matrix.hasDerivAt_log_det_add_smul hXpd.det_pos.ne'.isUnit H).const_mul (d' : ℝ)⁻¹
   have htr0 : (H * H).trace = 0 := by
     have hd0 := hlocal.hasDerivAt_eq_zero (hderiv_obj.sub hderiv_det)
     rwa [← Matrix.trace_sub, ← Matrix.sub_mul] at hd0

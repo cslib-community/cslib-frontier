@@ -13,7 +13,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
-import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
@@ -26,14 +25,13 @@ import Mathlib.Tactic.Ring
 Unified real positive-definite and positive-semidefinite matrix calculus over arbitrary finite
 index types `ι`:
 
-* PSD/PD structural helpers: entrywise Cauchy–Schwarz (`Matrix.PosSemidef.sq_le_diag_mul_diag`),
-  positive-determinant criterion (`Matrix.PosSemidef.posDef_of_det_pos`), symmetric PD square roots
-  (`Matrix.PosDef.exists_symm_sqrt`), and convexity of the PD cone (`Matrix.PosDef.convex_combo`).
+* PSD/PD structural helpers: entrywise Cauchy–Schwarz (`Matrix.PosSemidef.sq_le_diag_mul_diag`)
+  and convexity of the PD cone (`Matrix.PosDef.convex_combo`).
 * PD-cone spectral lower bound (`Matrix.PosDef.exists_sub_smul_one_posSemidef`) and directional
   openness (`Matrix.PosDef.eventually_posDef_add_smul`).
 * Jacobi's determinant and log-determinant derivative formulas via the Leibniz expansion
   (`Matrix.hasDerivAt_det_one_add_smul`, `Matrix.hasDerivAt_det_add_smul`,
-  `Matrix.PosDef.hasDerivAt_log_det_add_smul`, `Matrix.hasDerivAt_log_det_of_entries`).
+  `Matrix.hasDerivAt_log_det_add_smul`, `Matrix.hasDerivAt_log_det_of_entries`).
 * Eigenvalue `log det` trace inequalities and strict concavity
   (`Matrix.PosDef.log_det_le_trace_sub_card`, `Matrix.PosDef.log_det_eq_trace_sub_card_iff`,
   `Matrix.PosDef.log_det_sub_log_det_le_trace`,
@@ -61,26 +59,6 @@ theorem PosSemidef.sq_le_diag_mul_diag {M : Matrix ι ι ℝ} (hM : M.PosSemidef
   rw [sq_abs, mul_pow, Real.sq_sqrt (hM.diag_nonneg (i := i)),
     Real.sq_sqrt (hM.diag_nonneg (i := j))] at hsq
   exact hsq
-
-/-- A real positive semidefinite matrix with positive determinant is positive definite. -/
-theorem PosSemidef.posDef_of_det_pos [Fintype ι] [DecidableEq ι] {M : Matrix ι ι ℝ}
-    (hM : M.PosSemidef) (hdet : 0 < M.det) : M.PosDef := by
-  rw [hM.isHermitian.posDef_iff_eigenvalues_pos]
-  intro i
-  have hp : (∏ j, hM.isHermitian.eigenvalues j) ≠ 0 := by
-    have hd := hM.isHermitian.det_eq_prod_eigenvalues
-    simp only [RCLike.ofReal_real_eq_id, id_eq] at hd
-    rw [← hd]; exact hdet.ne'
-  exact lt_of_le_of_ne (hM.eigenvalues_nonneg i)
-    ((Finset.prod_ne_zero_iff.mp hp) i (mem_univ i)).symm
-
-/-- Existence of a symmetric positive definite square root for a real positive definite matrix. -/
-theorem PosDef.exists_symm_sqrt [Fintype ι] {M : Matrix ι ι ℝ} (hM : M.PosDef) :
-    ∃ C : Matrix ι ι ℝ, C.PosDef ∧ Cᵀ = C ∧ C * C = M := by
-  classical
-  have hCpd : (CFC.sqrt M).PosDef := IsStrictlyPositive.posDef hM.isStrictlyPositive.sqrt
-  exact ⟨CFC.sqrt M, hCpd, hCpd.isHermitian.isSymm.eq,
-    CFC.sqrt_mul_sqrt_self M hM.posSemidef.nonneg⟩
 
 /-- Positive definiteness of a convex combination of positive definite matrices. -/
 theorem PosDef.convex_combo {A B : Matrix ι ι ℝ} (hA : A.PosDef) (hB : B.PosDef)
@@ -111,45 +89,53 @@ theorem PosDef.eventually_posDef_add_smul [Finite ι] {M H : Matrix ι ι ℝ}
     ∀ᶠ t : ℝ in 𝓝 0, (M + t • H).PosDef := by
   classical
   have := Fintype.ofFinite ι
-  obtain ⟨c, hc, hMc⟩ := hM.exists_sub_smul_one_posSemidef
+  obtain ⟨c, hc, hlb⟩ := hM.exists_pos_mul_re_dotProduct_self_le
   have hH_herm : H.IsHermitian := by
     rwa [IsHermitian, conjTranspose_eq_transpose_of_trivial]
-  let B : ℝ := 1 + ∑ i : ι, |hH_herm.eigenvalues i|
+  let B : ℝ := 1 + ∑ i : ι, ∑ j : ι, |H i j|
   have hB : 0 < B := by positivity
-  have hH_le : (B • (1 : Matrix ι ι ℝ) - H).PosSemidef := by
-    refine Matrix.le_iff.mp (hH_herm.le_smul_one_iff_eigenvalues_le.mpr fun i => ?_)
-    have hi : |hH_herm.eigenvalues i| ≤ ∑ j : ι, |hH_herm.eigenvalues j| :=
-      Finset.single_le_sum (f := fun j => |hH_herm.eigenvalues j|)
-        (fun j _ => abs_nonneg _) (Finset.mem_univ i)
-    linarith [le_abs_self (hH_herm.eigenvalues i)]
-  have hH_ge : (B • (1 : Matrix ι ι ℝ) + H).PosSemidef := by
-    have hneg_le : (-B) • (1 : Matrix ι ι ℝ) ≤ H := by
-      rw [← Algebra.algebraMap_eq_smul_one,
-        algebraMap_le_iff_le_spectrum (ha := hH_herm.isSelfAdjoint),
-        hH_herm.spectrum_real_eq_range_eigenvalues, Set.forall_mem_range]
-      intro i
-      have hi : |hH_herm.eigenvalues i| ≤ ∑ j : ι, |hH_herm.eigenvalues j| :=
-        Finset.single_le_sum (f := fun j => |hH_herm.eigenvalues j|)
-          (fun j _ => abs_nonneg _) (Finset.mem_univ i)
-      linarith [neg_abs_le (hH_herm.eigenvalues i)]
-    simpa only [neg_smul, sub_neg_eq_add, add_comm] using Matrix.le_iff.mp hneg_le
+  have hH_bound : ∀ v : ι → ℝ, |v ⬝ᵥ (H *ᵥ v)| ≤ B * (v ⬝ᵥ v) := fun v => by
+    have hv_sq : ∀ i : ι, v i ^ 2 ≤ v ⬝ᵥ v := fun i => by
+      simpa only [dotProduct, sq] using Finset.single_le_sum (f := fun k => v k * v k)
+        (fun k _ => mul_self_nonneg (v k)) (Finset.mem_univ i)
+    calc |v ⬝ᵥ (H *ᵥ v)|
+        = |∑ i : ι, ∑ j : ι, H i j * (v i * v j)| := by
+          congr 1
+          simp only [dotProduct, mulVec, Finset.mul_sum]
+          exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
+      _ ≤ ∑ i : ι, ∑ j : ι, |H i j * (v i * v j)| :=
+          (Finset.abs_sum_le_sum_abs _ _).trans
+            (Finset.sum_le_sum fun i _ => Finset.abs_sum_le_sum_abs _ _)
+      _ ≤ ∑ i : ι, ∑ j : ι, |H i j| * (v ⬝ᵥ v) := by
+          refine Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => ?_
+          rw [abs_mul]
+          refine mul_le_mul_of_nonneg_left ?_ (abs_nonneg _)
+          have h1 : |v i * v j| ≤ (v i ^ 2 + v j ^ 2) / 2 := by
+            rw [abs_mul]
+            nlinarith [sq_nonneg (|v i| - |v j|), sq_abs (v i), sq_abs (v j)]
+          linarith [hv_sq i, hv_sq j]
+      _ ≤ B * (v ⬝ᵥ v) := by
+          have hvv : 0 ≤ v ⬝ᵥ v := Finset.sum_nonneg fun k _ => mul_self_nonneg (v k)
+          simp only [← Finset.sum_mul, B]
+          nlinarith
   filter_upwards [Metric.ball_mem_nhds (0 : ℝ) (div_pos hc hB)] with t ht
   have htabs : |t| < c / B := by
     simpa only [Metric.mem_ball, Real.dist_eq, sub_zero] using ht
   have htB : |t| * B < c := (lt_div_iff₀ hB).mp htabs
-  rcases le_total 0 t with ht0 | ht0
-  · have hc' : 0 < c - t * B := by rw [abs_of_nonneg ht0] at htB; linarith
-    have heq : M + t • H =
-        (c - t * B) • (1 : Matrix ι ι ℝ) + ((M - c • 1) + t • (B • 1 + H)) := by
-      ext i j; simp only [Matrix.add_apply, Matrix.sub_apply, Matrix.smul_apply, smul_eq_mul]; ring
-    rw [heq]
-    exact (PosDef.one.smul hc').add_posSemidef (hMc.add (hH_ge.smul ht0))
-  · have hc' : 0 < c + t * B := by rw [abs_of_nonpos ht0, neg_mul] at htB; linarith
-    have heq : M + t • H =
-        (c + t * B) • (1 : Matrix ι ι ℝ) + ((M - c • 1) + (-t) • (B • 1 - H)) := by
-      ext i j; simp only [Matrix.add_apply, Matrix.sub_apply, Matrix.smul_apply, smul_eq_mul]; ring
-    rw [heq]
-    exact (PosDef.one.smul hc').add_posSemidef (hMc.add (hH_le.smul (neg_nonneg.mpr ht0)))
+  refine PosDef.of_dotProduct_mulVec_pos
+    (hM.isHermitian.add (hH_herm.smul (IsSelfAdjoint.all t))) fun v hv => ?_
+  have hvv : 0 < v ⬝ᵥ v := by
+    simpa only [star_trivial, one_mulVec] using
+      (PosDef.one (n := ι) (R := ℝ)).dotProduct_mulVec_pos hv
+  have hMv : c * (v ⬝ᵥ v) ≤ v ⬝ᵥ (M *ᵥ v) := by
+    simpa only [RCLike.re_to_real, star_trivial] using hlb v
+  have htH : -(|t| * (B * (v ⬝ᵥ v))) ≤ t * (v ⬝ᵥ (H *ᵥ v)) :=
+    (abs_le.mp <| by
+      rw [abs_mul]
+      exact mul_le_mul_of_nonneg_left (hH_bound v) (abs_nonneg t)).1
+  simp only [star_trivial, add_mulVec, smul_mulVec, dotProduct_add, dotProduct_smul,
+    smul_eq_mul]
+  linarith [mul_lt_mul_of_pos_right htB hvv]
 
 end BasicHelpers
 
@@ -216,20 +202,20 @@ theorem hasDerivAt_det_add_smul {A : Matrix ι ι ℝ} (hA : IsUnit A.det) (H : 
   rw [hEq]
   exact (hasDerivAt_det_one_add_smul (A⁻¹ * H)).const_mul A.det
 
-/-- 1D Jacobi formula for `log det` along any line `t ↦ M + t • H` at `M ≻ 0`:
-`d/dt|_{t=0} log det (M + t • H) = tr (M⁻¹ H)`. -/
-theorem PosDef.hasDerivAt_log_det_add_smul {M : Matrix ι ι ℝ} (hM : M.PosDef)
+/-- 1D Jacobi formula for `log det` along any line `t ↦ A + t • H` at an invertible matrix `A`:
+`d/dt|_{t=0} log det (A + t • H) = tr (A⁻¹ H)`. -/
+theorem hasDerivAt_log_det_add_smul {A : Matrix ι ι ℝ} (hA : IsUnit A.det)
     (H : Matrix ι ι ℝ) :
-    HasDerivAt (fun t : ℝ => Real.log (M + t • H).det) (M⁻¹ * H).trace 0 := by
-  have h := (hasDerivAt_det_add_smul hM.det_pos.ne'.isUnit H).log
-    (by simpa only [zero_smul, add_zero] using hM.det_pos.ne')
-  simpa only [zero_smul, add_zero, mul_div_cancel_left₀ _ hM.det_pos.ne'] using h
+    HasDerivAt (fun t : ℝ => Real.log (A + t • H).det) (A⁻¹ * H).trace 0 := by
+  have h := (hasDerivAt_det_add_smul hA H).log
+    (by simpa only [zero_smul, add_zero] using hA.ne_zero)
+  simpa only [zero_smul, add_zero, mul_div_cancel_left₀ _ hA.ne_zero] using h
 
 /-- General 1D Jacobi formula for any entrywise differentiable matrix curve `A : ℝ → Matrix ι ι ℝ`
-with `A 0` positive definite and `A'(0) = B`:
+with `A 0` invertible and `A'(0) = B`:
 `d/dt|_{t=0} log det (A t) = tr ((A 0)⁻¹ B)`. -/
 theorem hasDerivAt_log_det_of_entries {A : ℝ → Matrix ι ι ℝ} {B : Matrix ι ι ℝ}
-    (hA0 : (A 0).PosDef)
+    (hA0 : IsUnit (A 0).det)
     (hdiff : ∀ i j, HasDerivAt (fun t => A t i j) (B i j) 0) :
     HasDerivAt (fun t => Real.log (A t).det) ((A 0)⁻¹ * B).trace 0 := by
   let raw (M H : Matrix ι ι ℝ) : ℝ :=
@@ -247,7 +233,7 @@ theorem hasDerivAt_log_det_of_entries {A : ℝ → Matrix ι ι ℝ} {B : Matrix
       (f := fun i t => F t (σ i) i) (f' := fun i => H (σ i) i)
       fun i _ => hF (σ i) i).const_mul ((Equiv.Perm.sign σ : ℤ) : ℝ)
     convert hprod using 1
-  have hlin_det := hasDerivAt_det_add_smul hA0.det_pos.ne'.isUnit B
+  have hlin_det := hasDerivAt_det_add_smul hA0 B
   have hlin_raw : HasDerivAt (fun t : ℝ => (A 0 + t • B).det) (raw (A 0) B) 0 := by
     have h := hraw (fun t : ℝ => A 0 + t • B) B fun i j => by
       have h1 := (hasDerivAt_const (0 : ℝ) (A 0 i j)).fun_add
@@ -257,8 +243,8 @@ theorem hasDerivAt_log_det_of_entries {A : ℝ → Matrix ι ι ℝ} {B : Matrix
     simpa only [zero_smul, add_zero] using h
   have hAdet := hraw A B hdiff
   rw [hlin_raw.unique hlin_det] at hAdet
-  have hlog := hAdet.log hA0.det_pos.ne'
-  rwa [mul_div_cancel_left₀ _ hA0.det_pos.ne'] at hlog
+  have hlog := hAdet.log hA0.ne_zero
+  rwa [mul_div_cancel_left₀ _ hA0.ne_zero] at hlog
 
 end JacobiCalculus
 
@@ -270,9 +256,10 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 private theorem exists_whitened_posDef {A B : Matrix ι ι ℝ} (hA : A.PosDef) (hB : B.PosDef) :
     ∃ C : Matrix ι ι ℝ, C.PosDef ∧ C * C = A⁻¹ ∧ (C * B * C).PosDef ∧
       (C * B * C).det = B.det / A.det ∧ (C * B * C).trace = (A⁻¹ * B).trace := by
-  obtain ⟨C, hCpd, hCsym, hCsq⟩ := hA.inv.exists_symm_sqrt
-  have hstar : star C = C := by
-    simpa only [star_eq_conjTranspose, conjTranspose_eq_transpose_of_trivial] using hCsym
+  let C : Matrix ι ι ℝ := CFC.sqrt A⁻¹
+  have hCpd : C.PosDef := IsStrictlyPositive.posDef hA.inv.isStrictlyPositive.sqrt
+  have hCsq : C * C = A⁻¹ := CFC.sqrt_mul_sqrt_self A⁻¹ hA.inv.posSemidef.nonneg
+  have hstar : star C = C := hCpd.isHermitian
   have hSpd : (C * B * C).PosDef := by
     have h := (IsUnit.posDef_star_right_conjugate_iff hCpd.isUnit).mpr hB
     simpa only [hstar] using h
@@ -378,7 +365,7 @@ theorem PosDef.log_det_concave {A B : Matrix ι ι ℝ} (hA : A.PosDef) (hB : B.
   linear_combination h1 + h2 + htr + (Real.log M.det - Fintype.card ι) * hst
 
 /-- Strict concavity of `log det` on positive definite matrices: for `s, t > 0` with `s + t = 1`,
-equality holds iff `A = B`. -/
+if `s * log (det A) + t * log (det B) = log (det (s • A + t • B))`, then `A = B`. -/
 theorem PosDef.log_det_strictConcave {A B : Matrix ι ι ℝ} (hA : A.PosDef) (hB : B.PosDef)
     {s t : ℝ} (hs : 0 < s) (ht : 0 < t) (hst : s + t = 1)
     (heq : s * Real.log A.det + t * Real.log B.det = Real.log (s • A + t • B).det) :

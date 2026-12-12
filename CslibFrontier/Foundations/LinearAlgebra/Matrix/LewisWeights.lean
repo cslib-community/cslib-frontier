@@ -207,7 +207,7 @@ theorem sum_weights_eq_card {v : X → ι → ℝ} {p : ℝ} {M : Matrix ι ι �
   have hcov_pd : (gramMatrix v (lewisRowWeight v p w)).PosDef := h.inv_eq ▸ h.posDef.inv
   calc ∑ x, w x = ∑ x, weightedLeverage v (lewisRowWeight v p w) x :=
         Finset.sum_congr rfl fun x _ => h.eq_weightedLeverage hp x
-    _ = Fintype.card ι := sum_weightedLeverage_eq_card v hcov_pd
+    _ = Fintype.card ι := sum_weightedLeverage_eq_card v hcov_pd.det_pos.ne'.isUnit
 
 /-- Every `ℓ_p` Lewis weight satisfies `w x ≤ 1`. -/
 theorem weight_le_one {v : X → ι → ℝ} {p : ℝ} {M : Matrix ι ι ℝ} {w : X → ℝ}
@@ -242,12 +242,8 @@ theorem map_mulVec {v : X → ι → ℝ} {p : ℝ} {M : Matrix ι ι ℝ} {w : 
     · rw [lewisRowWeight_of_ne_zero (fun y => T *ᵥ v y) p w (fun h => hx (hiff.mp h)),
         lewisRowWeight_of_ne_zero v p w hx]
   refine ⟨hM'pd, ?_, fun x => ?_⟩
-  · rw [hrow, gramMatrix_mulVec, ← h.inv_eq]
-    rw [← nonsing_inv_nonsing_inv (T * M⁻¹ * Tᵀ) (by
-      rw [det_mul, det_mul, det_transpose]
-      exact (hT.mul h.posDef.inv.det_pos.ne'.isUnit).mul hT)]
-    rw [inv_mul_mul_transpose hT h.posDef.inv.det_pos.ne'.isUnit,
-      nonsing_inv_nonsing_inv M h.posDef.det_pos.ne'.isUnit]
+  · rw [hrow, gramMatrix_mulVec, ← h.inv_eq, Matrix.mul_inv_rev, Matrix.mul_inv_rev,
+      ← Matrix.transpose_nonsing_inv, nonsing_inv_nonsing_inv T hT, ← Matrix.mul_assoc]
   · rw [h.weight_eq x, dotProduct_invTranspose_mul_mul_inv_mulVec hT]
 
 /-- Uniform row-scaling invariance: scaling every vector by `c ≠ 0` scales `M` by `(c ^ 2)⁻¹`
@@ -485,7 +481,7 @@ theorem exists_lewisPair (v : X → ι → ℝ) (hv : ∀ u : ι → ℝ, (∀ x
     (isCompact_lewisConstraint v hv hp).exists_isMaxOn ⟨c₀ • 1, ⟨hM₀_psd, hM₀_sum.le⟩⟩
       continuous_id.matrix_det.continuousOn
   have hMdet_pos : 0 < M.det := lt_of_lt_of_le hM₀_pd.det_pos (hMmax ⟨hM₀_psd, hM₀_sum.le⟩)
-  have hMpd : M.PosDef := hMpsd.posDef_of_det_pos hMdet_pos
+  have hMpd : M.PosDef := hMpsd.posDef_iff_det_ne_zero.mpr hMdet_pos.ne'
   set SM : ℝ := ∑ x, (v x ⬝ᵥ (M *ᵥ v x)) ^ (p / 2)
   have hSM_pos : 0 < SM := hS_pos M hMpd
   have hSM_eq : SM = d := le_antisymm hMsum <| by
@@ -519,7 +515,7 @@ theorem exists_lewisPair (v : X → ι → ℝ) (hv : ∀ u : ι → ℝ, (∀ x
     filter_upwards [hMpd.eventually_posDef_add_smul hRsym] with t ht
     simpa only [zero_smul, add_zero] using hΨ_max (M + t • Rmat) ht
   have hderiv_Ψ : HasDerivAt (fun t : ℝ => Ψ (M + t • Rmat)) (Rmat * Rmat).trace 0 := by
-    have h1 := hMpd.hasDerivAt_log_det_add_smul Rmat
+    have h1 := hasDerivAt_log_det_add_smul hMpd.det_pos.ne'.isUnit Rmat
     have h2 := ((hasDerivAt_lewisSum_add_smul v hp hMpd Rmat).log
       (by simpa only [zero_smul, add_zero] using hSM_pos.ne')).const_mul (2 * d / p)
     convert h1.fun_sub h2 using 1
@@ -763,7 +759,7 @@ private theorem IsLewisPair.hasDerivAt_lewisLogDualObj_line {v : X → ι → �
     refine HasDerivAt.fun_sum fun x _ => ?_
     have hex := ((hlin_y x).const_mul (1 - 2 / p)).exp.mul_const (v x.val i * v x.val j)
     simpa only [zero_mul, add_zero, mul_comm (Real.exp _) ((1 - 2 / p) * z x)] using hex
-  have hd1 := hasDerivAt_log_det_of_entries (hA0 ▸ h.posDef.inv) hAdiff
+  have hd1 := hasDerivAt_log_det_of_entries (hA0 ▸ h.posDef.inv.det_pos.ne'.isUnit) hAdiff
   have hd2 : HasDerivAt
       (fun t : ℝ => (2 / p - 1) * ∑ x : {x : X // v x ≠ 0}, Real.exp (Real.log (w x.val) + t * z x))
       ((2 / p - 1) * ∑ x : {x : X // v x ≠ 0}, z x * Real.exp (Real.log (w x.val))) 0 := by
