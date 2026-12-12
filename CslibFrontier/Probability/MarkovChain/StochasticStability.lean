@@ -907,7 +907,7 @@ theorem tendsto_stationary_one_of_coradius_lt_radius {S : Type*} [Finite S]
       rw [← ENNReal.toReal_mul, hπ_stat.mul_returnTime_eq_one w fun x _ => hfin x,
         ENNReal.toReal_one]
     have hret_pos : 0 < (returnTime (P ε) w).toReal :=
-      lt_of_le_of_ne ENNReal.toReal_nonneg fun h0 => by simp [h0] at hmul_toReal
+      lt_of_le_of_ne ENNReal.toReal_nonneg fun h0 => by simp [← h0] at hmul_toReal
     refine ⟨(eq_inv_of_mul_eq_one_left hmul_toReal) ▸ inv_anti₀ hret_pos hret_toReal,
       Cslib.Probability.PMF.toReal_apply_le_one (π ε) w⟩
   exact tendsto_of_tendsto_of_tendsto_of_le_of_le' (tendsto_inv_one_add_mul C_ret)
