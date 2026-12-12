@@ -139,25 +139,19 @@ theorem expect_spectralWeight_le_one_sub_unsatVal (g : Graph (β → γ)) (k : �
   rcases isEmpty_or_nonempty β with hβ | hβ
   · simp only [Fintype.sum_empty, expect_const_zero]
     linarith
-  have hneU : (univ : Finset (Fin g.edges.length)).Nonempty :=
-    univ_nonempty_iff.2 ⟨⟨0, List.length_pos_of_ne_nil hne⟩⟩
   have : Nonempty γ :=
     ⟨(g.edges[0]'(List.length_pos_of_ne_nil hne)).constraint (Classical.arbitrary β)⟩
   obtain ⟨ℓ, r, hℓr⟩ := exists_labelling_of_spectralWeight g k B A
-  let σ : ℕ → β × γ := fun v => (ℓ v, r v)
-  have hdiv : (𝔼 i : Fin g.edges.length, ∑ x : β,
+  have hsum : (∑ i : Fin g.edges.length, ∑ x : β,
         spectralWeight k (A g.edges[i].src) x *
           spectralWeight k (B g.edges[i].dst) (g.edges[i].constraint x)) ≤
-      𝔼 i : Fin g.edges.length,
-        ((1 : ℝ) - if i ∈ (g.toGraph projectionEval).unsatEdges σ then 1 else 0) := by
-    rw [Fintype.expect_eq_sum_div_card, Fintype.expect_eq_sum_div_card, Fintype.card_fin]
-    refine div_le_div_of_nonneg_right (hℓr.trans_eq (sum_congr rfl fun i _ => ?_))
-      (Nat.cast_nonneg _)
-    simp only [ConstraintGraph.mem_unsatEdges, satisfies_toGraph_projectionEval_iff, σ]
-    split_ifs <;> ring
-  rw [expect_sub_distrib, expect_const hneU,
-    ConstraintGraph.expect_mem_unsatEdges (g.toGraph projectionEval) σ] at hdiv
-  linarith [hdiv, (g.toGraph projectionEval).unsatVal_le σ]
+      g.edges.length * (1 - (g.toGraph projectionEval).unsatVal) := by
+    refine hℓr.trans ?_
+    simpa only [Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero] using
+      card_filter_satisfies_le_mul_one_sub_unsatVal g ℓ r
+  rw [Fintype.expect_eq_sum_div_card, Fintype.card_fin]
+  exact (div_le_iff₀ (Nat.cast_pos.2 (List.length_pos_of_ne_nil hne))).2
+    (by simpa only [mul_comm] using hsum)
 
 /-- Average correlation of Håstad's 3-bit linear test across the edges of a Label Cover instance
 `g : Graph (β → γ)`. -/

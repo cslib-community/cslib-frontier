@@ -66,7 +66,7 @@ entropy `M₂` ([LeoneOlivieroHamma2022]):
    Every frustration-free check Hamiltonian admits unit states of energy `≤ ε` with
    `M₂(ψ) ≤ 4 log₂(1 / ε) + 4` independent of `n`. On `magicLocalHamiltonian K`, the explicit
    state `psiK K ∝ (12 / 13) |T⟩^{⊗K} + (5 / 13) |0^K⟩` has energy `< 1 / 10`, maximal
-   stabilizer nullity `K`, and constant 2-Rényi entropy `M₂(psiK K) < 16` for all `K ≥ 1`.
+   stabilizer nullity `K`, and constant 2-Rényi entropy `M₂(psiK K) < 16` for all `K : ℕ`.
 
 ## Main definitions
 
@@ -86,8 +86,9 @@ entropy `M₂` ([LeoneOlivieroHamma2022]):
 
 ## Main results
 
-* `Cslib.Quantum.isotropic_centralizer_dim_le`:
-  isotropic centralizer dimension bound `finrank S + |B| ≤ N`.
+* `Cslib.Quantum.stabilizerSubspace_zero`, `Cslib.Quantum.isotropic_centralizer_dim_le`:
+  trivial stabilizer subspace on the zero vector and isotropic centralizer dimension bound
+  `finrank S + |B| ≤ N`.
 * `Cslib.Quantum.stabilizerNullity_adaptive_le`:
   subadditivity of stabilizer nullity under adaptive Clifford + `T` circuits.
 * `Cslib.Quantum.stabilizerNullity_energy_lb`, `Cslib.Quantum.adaptive_tGate_energy_lb`:
@@ -628,12 +629,8 @@ theorem hermPauliOp_eq_pauliXWithY {N : ℕ} {a : Fin N → Bool} {v : Fin N} (h
         exact ⟨by simp only [toZModSpace_apply, hv, bitEquiv_symm_true],
           by simp only [Pi.single_eq_same]⟩
     rw [hfilt, Finset.card_singleton]
-  have hsingle : (toZModSpace (Fin N)).symm (Pi.single v (1 : ZMod 2)) = Pi.single v true := by
-    funext i
-    by_cases h : i = v
-    · subst h; simp only [toZModSpace_symm_apply, Pi.single_eq_same]; rfl
-    · simp only [toZModSpace_symm_apply, Pi.single_eq_of_ne h]; rfl
-  rw [hermPauliOp, hy, pow_one, LinearEquiv.symm_apply_apply, hsingle, pauliXWithY]
+  rw [hermPauliOp, hy, pow_one, LinearEquiv.symm_apply_apply, ← bitEquiv_symm_true,
+    ← toZModSpace_single, LinearEquiv.symm_apply_apply, pauliXWithY]
 
 /-- `IsPauliStabilizer ψ p` holds when `hermPauliOp p` fixes `ψ` up to sign `±1`. -/
 @[expose] def IsPauliStabilizer {N : ℕ} (ψ : Qubits N) (p : PauliVec N) : Prop :=
@@ -667,13 +664,18 @@ private lemma isPauliStabilizer_symp_zero {N : ℕ} {ψ : Qubits N} (hψ : ψ �
   have hψ0 : ψ.ofLp = 0 := (smul_eq_zero.mp hzero).resolve_left hcoeff
   exact hψ (by ext z; exact congrFun hψ0 z)
 
-private theorem isPauliStabilizer_zero {N : ℕ} (ψ : Qubits N) : IsPauliStabilizer ψ 0 :=
+/-- The identity Pauli `0` stabilizes every `N`-qubit state `ψ`. -/
+theorem isPauliStabilizer_zero {N : ℕ} (ψ : Qubits N) : IsPauliStabilizer ψ 0 :=
   ⟨false, by
     rw [hermPauliOp_zero, Matrix.one_mulVec]
     simp only [Bool.false_eq_true, ↓reduceIte, one_smul]⟩
 
-private theorem isPauliStabilizer_add {N : ℕ} {ψ : Qubits N} (hψ : ψ ≠ 0) {p q : PauliVec N}
+/-- Pauli stabilizers of a state `ψ` are closed under addition in `PauliVec N`. -/
+theorem isPauliStabilizer_add {N : ℕ} {ψ : Qubits N} {p q : PauliVec N}
     (hp : IsPauliStabilizer ψ p) (hq : IsPauliStabilizer ψ q) : IsPauliStabilizer ψ (p + q) := by
+  by_cases hψ : ψ = 0
+  · subst hψ
+    exact ⟨false, by simp [Matrix.mulVec_zero, smul_zero]⟩
   have hcomm := isPauliStabilizer_symp_zero hψ hp hq
   rcases hp with ⟨sp, hsp⟩
   rcases hq with ⟨sq, hsq⟩
@@ -693,7 +695,8 @@ private theorem isPauliStabilizer_add {N : ℕ} {ψ : Qubits N} (hψ : ψ ≠ 0)
   · exact ⟨sp ^^ sq, by cases sp <;> cases sq <;> simpa using hact'⟩
   · exact ⟨!(sp ^^ sq), by cases sp <;> cases sq <;> simpa using hact'⟩
 
-private theorem isPauliStabilizer_smul {N : ℕ} {ψ : Qubits N} (r : ZMod 2) {p : PauliVec N}
+/-- Pauli stabilizers of a state `ψ` are closed under `ZMod 2`-scalar multiplication. -/
+theorem isPauliStabilizer_smul {N : ℕ} {ψ : Qubits N} (r : ZMod 2) {p : PauliVec N}
     (hp : IsPauliStabilizer ψ p) : IsPauliStabilizer ψ (r • p) := by
   fin_cases r
   · change IsPauliStabilizer ψ ((0 : ZMod 2) • p)
@@ -703,20 +706,26 @@ private theorem isPauliStabilizer_smul {N : ℕ} {ψ : Qubits N} (r : ZMod 2) {p
     rwa [one_smul]
 
 /-- The unsigned stabilizer subspace `Stab(|ψ⟩) ≤ PauliVec N` (equal to `⊥` if `ψ = 0`). -/
-noncomputable def stabilizerSubspace {N : ℕ} (ψ : Qubits N) :
+@[expose] noncomputable def stabilizerSubspace {N : ℕ} (ψ : Qubits N) :
     Submodule (ZMod 2) (PauliVec N) :=
-  if hψ : ψ = 0 then ⊥
+  if ψ = 0 then ⊥
   else
     { carrier := {p | IsPauliStabilizer ψ p}
       zero_mem' := isPauliStabilizer_zero ψ
-      add_mem' := fun hp hq => isPauliStabilizer_add hψ hp hq
+      add_mem' := fun hp hq => isPauliStabilizer_add hp hq
       smul_mem' := fun r _ hp => isPauliStabilizer_smul r hp }
+
+/-- For the zero vector `0 : Qubits N`, `stabilizerSubspace 0 = ⊥`. -/
+@[simp] theorem stabilizerSubspace_zero {N : ℕ} :
+    stabilizerSubspace (0 : Qubits N) = ⊥ := by
+  unfold stabilizerSubspace
+  exact ite_eq_left rfl
 
 /-- For a nonzero state `ψ`, membership in `stabilizerSubspace ψ` is `IsPauliStabilizer ψ p`. -/
 theorem mem_stabilizerSubspace_iff {N : ℕ} {ψ : Qubits N} (hψ : ψ ≠ 0) (p : PauliVec N) :
     p ∈ stabilizerSubspace ψ ↔ IsPauliStabilizer ψ p := by
   unfold stabilizerSubspace
-  rw [dite_eq_right hψ]
+  rw [ite_eq_right hψ]
   rfl
 
 /-- The stabilizer subspace of any state is isotropic under `pauliSymp`. -/
@@ -725,7 +734,7 @@ theorem stabilizerSubspace_isotropic {N : ℕ} (ψ : Qubits N) :
   by_cases hψ : ψ = 0
   · intro p hp q _
     unfold stabilizerSubspace at hp
-    rw [dite_eq_left hψ, Submodule.mem_bot] at hp
+    rw [ite_eq_left hψ, Submodule.mem_bot] at hp
     subst hp
     unfold pauliSymp
     simp only [Prod.fst_zero, Prod.snd_zero, Pi.zero_apply, zero_mul, add_zero,
@@ -1910,19 +1919,12 @@ theorem magicLocalHamiltonian_commuting (K : ℕ) : (magicLocalHamiltonian K).Is
 private lemma magicLocalHamiltonian_fixes_magicProductState (K : ℕ) (i : Fin K) :
     (magicLocalHamiltonian K).checks i *ᵥ (magicProductState K).ofLp =
       (magicProductState K).ofLp := by
-  have hsingle : toZModSpace (Fin K) (Pi.single i true) = Pi.single i (1 : ZMod 2) := by
-    funext k
-    by_cases h : k = i
-    · subst h
-      simp only [toZModSpace_apply, Pi.single_eq_same, bitEquiv_symm_true]
-    · simp only [toZModSpace_apply, Pi.single_eq_of_ne h]
-      rfl
+  have hsingle : toZModSpace (Fin K) (Pi.single i true) = Pi.single i (1 : ZMod 2) :=
+    toZModSpace_single i true
   have hX : hermPauliOp (Pi.single i 1, 0) = pauliXPow (Pi.single i true) := by
     rw [← hsingle, hermPauliOp_of_X]
   have hY : hermPauliOp (Pi.single i 1, Pi.single i 1) = pauliXWithY (Pi.single i true) i := by
-    have hsi : (Pi.single i true : Fin K → Bool) i = true :=
-      Pi.single_eq_same (M := fun _ => Bool) i true
-    rw [← hermPauliOp_eq_pauliXWithY hsi, hsingle]
+    rw [← hermPauliOp_eq_pauliXWithY (Pi.single_eq_same (M := fun _ => Bool) i true), hsingle]
   dsimp only [magicLocalHamiltonian]
   rw [hX, hY, Matrix.smul_mulVec, Matrix.add_mulVec]
   ext x
@@ -2479,22 +2481,18 @@ private lemma stabilizerSubspace_psiK_eq_bot {K : ℕ}
     linarith
 
 /-- **Explicit Separation Between Stabilizer Nullity and `M₂`:**
-For all `K ≥ 1`, the unit state `psiK K` achieves energy `< 1 / 10` on `magicLocalHamiltonian K`,
+For all `K : ℕ`, the unit state `psiK K` achieves energy `< 1 / 10` on `magicLocalHamiltonian K`,
 maximal linear stabilizer nullity `stabilizerNullity (psiK K) = K`, and constant 2-Rényi purity
 `1 / 40000 < stabilizerRenyi2Xi (psiK K)` (`stabilizerRenyi2 (psiK K) < 16`). -/
-theorem psiK_nullity_vs_renyi2 {K : ℕ} (hK : 1 ≤ K) :
+theorem psiK_nullity_vs_renyi2 {K : ℕ} :
     ‖psiK K‖ = 1 ∧
     (magicLocalHamiltonian K).energy (pureState (psiK K)) < 1 / 10 ∧
     stabilizerNullity (psiK K) = K ∧
     (1 / 40000 : ℝ) < stabilizerRenyi2Xi (psiK K) ∧
     stabilizerRenyi2 (psiK K) < 16 := by
   have hr_pos : 0 < ((Real.sqrt 2)⁻¹ : ℝ) ^ K := by positivity
-  have hr_le1 : ((Real.sqrt 2)⁻¹ : ℝ) ^ K ≤ 1 := by
-    refine pow_le_one₀ (by positivity) ?_
-    rw [inv_le_one_iff₀]
-    right
-    rw [Real.le_sqrt zero_le_one zero_le_two]
-    norm_num
+  have hr_le1 : ((Real.sqrt 2)⁻¹ : ℝ) ^ K ≤ 1 := pow_le_one₀ (by positivity)
+    (inv_le_one_of_one_le₀ ((Real.le_sqrt zero_le_one zero_le_two).2 (by norm_num)))
   have hraw_sq : ‖psiKRaw K‖ ^ 2 = 1 + (120 / 169 : ℝ) * ((Real.sqrt 2)⁻¹ : ℝ) ^ K := by
     have h := norm_sq_comb_ket (norm_magicProductState K) (by norm_num : (0 : ℝ) ≤ 12 / 13)
       (by norm_num : (0 : ℝ) ≤ 5 / 13) (magicProductState_entry_zero K)
@@ -2512,11 +2510,15 @@ theorem psiK_nullity_vs_renyi2 {K : ℕ} (hK : 1 ≤ K) :
         ((‖psiKRaw K‖⁻¹ * (5 / 13) : ℝ) : ℂ) • ket (fun _ => false) := by
       dsimp only [psiK, psiKRaw]
       rw [smul_add, smul_smul, smul_smul, Complex.ofReal_mul, Complex.ofReal_mul]
+    have hE_ket : (magicLocalHamiltonian K).energy (pureState (ket (fun _ => false))) ≤ 1 / 2 := by
+      rcases Nat.eq_zero_or_pos K with rfl | hK
+      · rw [CheckHamiltonian.energy_eq_avg_checkDefect]
+        norm_num
+      · exact (magicLocalHamiltonian_energy_ket_zero hK).le
     rw [hlin, checkHamiltonian_energy_of_linearComb (magicLocalHamiltonian K)
-      (magicLocalHamiltonian_fixes_magicProductState K), mul_pow, inv_pow,
-      magicLocalHamiltonian_energy_ket_zero hK]
-    have hinv_lt1 : (‖psiKRaw K‖ ^ 2)⁻¹ < 1 := inv_lt_one_of_one_lt₀ hZ_gt1
-    nlinarith
+      (magicLocalHamiltonian_fixes_magicProductState K), mul_pow, inv_pow]
+    nlinarith [inv_lt_one_of_one_lt₀ hZ_gt1, mul_le_mul_of_nonneg_left hE_ket
+      (by positivity : 0 ≤ (‖psiKRaw K‖ ^ 2)⁻¹ * (5 / 13 : ℝ) ^ 2)]
   have hXi_gt : (1 / 40000 : ℝ) < stabilizerRenyi2Xi (psiK K) := by
     have hval : (psiK K).ofLp (fun _ => false) =
         ((‖psiKRaw K‖⁻¹ * ((12 / 13 : ℝ) * ((Real.sqrt 2)⁻¹ : ℝ) ^ K + 5 / 13) : ℝ) : ℂ) := by
@@ -2524,21 +2526,20 @@ theorem psiK_nullity_vs_renyi2 {K : ℕ} (hK : 1 ≤ K) :
       rw [WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, psiKRaw_entry_zero, Complex.ofReal_mul]
     have hov : (25 / 338 : ℝ) < ‖(psiK K).ofLp (fun _ => false)‖ ^ 2 := by
       rw [hval, Complex.norm_real, Real.norm_of_nonneg (by positivity), mul_pow, inv_pow]
-      have h1 : (5 / 13 : ℝ) ^ 2 < ((12 / 13 : ℝ) * ((Real.sqrt 2)⁻¹ : ℝ) ^ K + 5 / 13) ^ 2 := by
+      have hsq : (5 / 13 : ℝ) ^ 2 <
+          ((12 / 13 : ℝ) * ((Real.sqrt 2)⁻¹ : ℝ) ^ K + 5 / 13) ^ 2 := by
         nlinarith
-      have h2 : (2 : ℝ)⁻¹ < (‖psiKRaw K‖ ^ 2)⁻¹ := inv_strictAnti₀ (by linarith) hZ_lt2
-      nlinarith
-    have hnum : (1 / 40000 : ℝ) < (25 / 338 : ℝ) ^ 4 := by norm_num
-    exact (hnum.trans (pow_lt_pow_left₀ hov (by norm_num) (by norm_num))).trans_le
+      nlinarith [inv_strictAnti₀ (by linarith) hZ_lt2, hsq]
+    exact ((by norm_num : (1 / 40000 : ℝ) < (25 / 338 : ℝ) ^ 4).trans
+      (pow_lt_pow_left₀ hov (by norm_num) (by norm_num))).trans_le
       (stabilizerRenyi2Xi_ge_basis_overlap_pow_four (psiK K) (fun _ => false))
   have hM2_lt : stabilizerRenyi2 (psiK K) < 16 := by
-    unfold stabilizerRenyi2
-    have h1 := Real.logb_lt_logb (b := 2) (by norm_num) (by norm_num) hXi_gt
-    have hpow : (2 : ℝ) ^ (-16 : ℝ) < (1 / 40000 : ℝ) := by
+    have hpow : (2 : ℝ) ^ (-16 : ℝ) < stabilizerRenyi2Xi (psiK K) := by
       rw [show (-16 : ℝ) = ((-16 : ℤ) : ℝ) by norm_num, Real.rpow_intCast]
-      norm_num
-    have h3 := Real.logb_lt_logb (b := 2) (by norm_num) (by positivity) hpow
-    rw [Real.logb_rpow two_pos (by norm_num)] at h3
+      exact lt_trans (by norm_num) hXi_gt
+    have hlog := Real.logb_lt_logb (b := 2) (by norm_num) (by positivity) hpow
+    rw [Real.logb_rpow two_pos (by norm_num)] at hlog
+    unfold stabilizerRenyi2
     linarith
   have hnull : stabilizerNullity (psiK K) = K := by
     unfold stabilizerNullity

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.Dangerous
-public import CslibFrontier.Foundations.Data.Finset.BigHalf
+import CslibFrontier.Foundations.Data.Finset.BigHalf
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -134,5 +134,17 @@ theorem exists_densityStep (g : Fin m → Fin m → Bool) (τ σ : ℝ)
     ext y
     simp only [Q, mem_gadgetFiber]
     exact and_congr_right fun _ => forall₂_congr fun i hi => by rw [hab i hi]
+
+/-- Local ingredients for simulation, with the speaker's density lower than the listener's.
+This interface does not assume any recursively simulated protocol. -/
+structure DensityOracle (g : Fin m → Fin m → Bool) (τ σ : ℝ) : Prop where
+  /-- Obtain one valid step for any message function. -/
+  step : ∀ (F : Finset (Fin n)) (X Y : Finset (Fin n → Fin m)),
+    X.Nonempty → Y.Nonempty → IsDense σ F X → IsDense τ F Y →
+    ∀ send, ∃ st : DensityStep n m, st.Valid g τ σ F X Y send
+  /-- Realize any prescribed output on the residual free coordinates. -/
+  full : ∀ (F : Finset (Fin n)) (X Y : Finset (Fin n → Fin m)),
+    X.Nonempty → Y.Nonempty → IsDense σ F X → IsDense τ F Y →
+    ∀ z : Fin n → Bool, ∃ x ∈ X, ∃ y ∈ Y, ∀ i ∈ F, g (x i) (y i) = z i
 
 end Cslib.Communication.Lifting
