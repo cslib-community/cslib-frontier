@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.Approximation.Hastad
-public import CslibFrontier.Computability.PCP.Approximation.ThreeXOR
-public import CslibFrontier.Logics.Propositional.CSP.UnsatVal
+public import CslibFrontier.Logics.Propositional.CSP.Boolean
+public import CslibFrontier.Computability.PolyTime.CSP.ToCNF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Foundations.Data.Finset.Expect
@@ -126,7 +126,7 @@ structure Tables.Valid {β γ : Type} {m : ℕ} (T : Tables β γ m) : Prop wher
   mem_noiseDigits : ∀ r, r ∈ T.noiseDigits
 
 /-- Canonical `Tables` built from `Fintype` instances and a chosen folding pivot `y₀ : γ`. -/
-noncomputable def Tables.ofFintype {β γ : Type} [Fintype β] [DecidableEq β]
+@[expose] noncomputable def Tables.ofFintype {β γ : Type} [Fintype β] [DecidableEq β]
     [Fintype γ] [DecidableEq γ] (m : ℕ) (y₀ : γ) : Tables β γ m where
   pivot := y₀
   rightIdx f := (Fintype.equivFin (γ → Bool) f).val
