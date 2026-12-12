@@ -1381,10 +1381,8 @@ private theorem eq_or_exists_cons_of_mem_answer_support {q : PermQuery G} {cache
     by_cases hne : (freshAnswers cache q).Nonempty
     · supp_cases hmem [RandomPermutation.answer_of_cachedAnswer_eq_none hq hne]
       exact .inr ⟨_, rfl⟩
-    · cases q <;>
-        (simp only [RandomPermutation.cachedAnswer, RandomPermutation.freshAnswers] at hq hne
-         supp_cases hmem [RandomPermutation.answer, hq, dite_eq_right hne]
-         exact .inr ⟨_, rfl⟩)
+    · supp_cases hmem [RandomPermutation.answer_of_cachedAnswer_eq_none_of_not_nonempty hq hne]
+      exact .inr ⟨_, rfl⟩
 
 omit [AddGroup G] in
 private theorem mem_of_mem_answer_support {q : PermQuery G} {cache cache' : Cache G} {a : G}

@@ -558,7 +558,7 @@ private theorem irreducible_nonneg_eigenvector_pos {R : Type u} [Field R] [Linea
     {i₀ : Fin n} (hi₀ : 0 < u i₀) (heig : A *ᵥ u = mu • u) :
     ∀ i : Fin n, 0 < u i := by
   have hmu_nn : 0 ≤ mu := by
-    have hAu_nn : 0 ≤ (A *ᵥ u) i₀ := Matrix.mulVec_nonneg hA.nonneg hu i₀
+    have hAu_nn : 0 ≤ (A *ᵥ u) i₀ := Cslib.ForMathlib.Matrix.mulVec_nonneg hA.nonneg hu i₀
     rw [heig, Pi.smul_apply, smul_eq_mul] at hAu_nn
     exact nonneg_of_mul_nonneg_left hAu_nn hi₀
   intro i
@@ -720,7 +720,7 @@ private theorem exists_nonneg_subeigenvector_on_min_zero_minor {R : Type u} [Fie
       exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ T)
         fun j _ _ => mul_nonneg (hA i j) (hu_nn j)
     · simp only [u, hi, ↓reduceDIte, mul_zero]
-      exact Matrix.mulVec_nonneg hA hu_nn i
+      exact Cslib.ForMathlib.Matrix.mulVec_nonneg hA hu_nn i
 
 private theorem irreducible_proper_principalMinor_pos_at_rho {R : Type u} [Field R] [LinearOrder R]
     [IsStrictOrderedRing R] [IsRealClosed R] {n : ℕ} (hn : 1 ≤ n)
@@ -1520,7 +1520,8 @@ theorem nonneg_perron_root_spec {R : Type u} [Field R] [LinearOrder R]
               with ⟨hunit₂, hinv₂_nn⟩
             let w₂ : Fin Sᶜ.card → R := (ρ₁ • 1 - A₂)⁻¹ *ᵥ (C *ᵥ v₁)
             have hw₂nn : ∀ b, 0 ≤ w₂ b :=
-              Matrix.mulVec_nonneg hinv₂_nn (Matrix.mulVec_nonneg (fun _ _ => hA _ _) hv₁nn)
+              Cslib.ForMathlib.Matrix.mulVec_nonneg hinv₂_nn
+                (Cslib.ForMathlib.Matrix.mulVec_nonneg (fun _ _ => hA _ _) hv₁nn)
             have hw₂eq : C *ᵥ v₁ + A₂ *ᵥ w₂ = ρ₁ • w₂ := by
               have hrec : (ρ₁ • 1 - A₂) *ᵥ w₂ = C *ᵥ v₁ := by
                 rw [Matrix.mulVec_mulVec,

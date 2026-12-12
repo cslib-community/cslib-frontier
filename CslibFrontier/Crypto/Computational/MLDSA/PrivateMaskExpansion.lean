@@ -145,7 +145,7 @@ private theorem keyGen_maskStreams {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
     (G := maskStreams base ha t T₁ T₂ rows) s seed rfl
   · rw [Xofs.expandKeySeed, Xofs.expandKeySeed]
     exact raw _ (by rw [length_keySeedInput]; decide) _
-  · intro nonce
+  · intro nonce _
     dsimp only [ExtendableOutput.readBytes]
     apply maskStreams_off
     rintro ⟨i, suf⟩ eq
@@ -449,7 +449,8 @@ private theorem changed_implies_seed {a b n : ℕ} (C : QuantumSigningForger) (b
     addressSeed C addr ∈ Set.range t := by
   change addr.any (fun v => decide (_ ≠ _)) = true at changeAt
   obtain ⟨x, hx, ne⟩ := Xofs.shake256QueryInput_of_queryTable_ne
-    (H := maskStreams base ha t T₁ T₂ rows) (G := base.withPrefixTables T₁ T₂) rfl changeAt
+    (H := maskStreams base ha t T₁ T₂ rows) (G := base.withPrefixTables T₁ T₂)
+    (fun _ _ => rfl) changeAt
   by_contra miss
   have h : prefixSeed x ∉ Set.range t := by
     simpa only [addressSeed, hx, Option.getD_some] using miss

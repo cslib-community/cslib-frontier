@@ -710,7 +710,7 @@ namespace CslibFrontierTests.Crypto.ConcreteSigmaEfficient
 private def parityRel (_ : Unit) (x : Bool × Bool) (y : Bool) : Prop :=
   xor x.1 x.2 = y
 
-private def parityEnc :
+def parityEnc :
     Encoding Unit (fun _ => Bool) (fun _ => Bool) (fun _ => Bool) (fun _ => Bool × Bool) where
   index := encUnit
   statement := fun _ => encBool
@@ -721,7 +721,7 @@ private def parityEnc :
 private def parityEncW : ∀ _ : Unit, (Bool × Bool) ↪ List Bool :=
   fun _ => encProd encBool encBool
 
-private noncomputable def paritySigma :
+noncomputable def paritySigma :
     ∀ _ : Unit, SigmaProtocol (Bool × Bool) Bool Bool Bool (Bool × Bool)
   | () =>
       { State := Bool × Bool
@@ -735,7 +735,7 @@ private noncomputable def paritySigma :
 
 private def x₀ : ∀ _ : Unit, Bool × Bool := fun _ => (true, false)
 private def x₁ : ∀ _ : Unit, Bool × Bool := fun _ => (false, true)
-private def y₀ : ∀ _ : Unit, Bool := fun _ => true
+def y₀ : ∀ _ : Unit, Bool := fun _ => true
 
 private theorem rel_x₀ : parityRel () (x₀ ()) (y₀ ()) := rfl
 private theorem rel_x₁ : parityRel () (x₁ ()) (y₀ ()) := rfl
@@ -779,7 +779,7 @@ private theorem verifierRealizedBy_parityVerWord :
   cases y <;> cases t <;> cases c <;> cases z1 <;> cases z2 <;>
     simp [parityVerWord, parityEnc, paritySigma]
 
-private noncomputable def parityWordSim :
+noncomputable def parityWordSim :
     Unit × List Bool × List Bool → ProbComp (List Bool × List Bool) :=
   fun input => do
     let z₁ ← ProbComp.uniform Bool
@@ -966,7 +966,7 @@ example :
     PolyBounded.of_forall_le cg dg fun _ => le_rfl⟩,
     fun _ => ⟨hcompC.mono hlec, hcompG.mono hleg⟩⟩
 
-private noncomputable def paritySampleChallenge : Unit → ProbComp Bool :=
+noncomputable def paritySampleChallenge : Unit → ProbComp Bool :=
   fun _ => ProbComp.uniform Bool
 
 private noncomputable def parityConstChallenge : Unit → ProbComp Bool :=
@@ -998,7 +998,7 @@ private theorem paritySimulate_accepts_unique :
   cases htz
   cases c₀ <;> cases c <;> cases z₁ <;> cases z₂ <;> simp [paritySigma, Accepts, y₀]
 
-private theorem parity_wordAcceptanceGame_eq (n : ℕ) :
+theorem parity_wordAcceptanceGame_eq (n : ℕ) :
     Game.succProbability
       (wordAcceptanceGame paritySigma parityEnc () (y₀ ())
         (wordGuessingProver parityEnc paritySampleChallenge parityWordSim) n) = 1 / 2 := by
@@ -1011,18 +1011,15 @@ private theorem parity_wordAcceptanceGame_eq (n : ℕ) :
   simpa [Fintype.card_bool] using h
 
 /-- Exact `1 / 2` acceptance sharpness and strict PPT certification for the parity
-word-guessing prover. -/
+word-guessing prover on `paritySigma` and `parityEnc`. -/
 theorem parity_wordGuessing_sharpness_witness :
-    ∃ (P : ∀ _ : Unit, SigmaProtocol (Bool × Bool) Bool Bool Bool (Bool × Bool))
-      (enc : Encoding Unit (fun _ => Bool) (fun _ => Bool) (fun _ => Bool) (fun _ => Bool × Bool))
-      (sampleChallenge : Unit → ProbComp Bool)
-      (wordSim : Unit × List Bool × List Bool → ProbComp (List Bool × List Bool)),
-      MaliciousProver.IsPPT enc.index (wordGuessingProver enc sampleChallenge wordSim) ∧
+    MaliciousProver.IsPPT parityEnc.index
+        (wordGuessingProver parityEnc paritySampleChallenge parityWordSim) ∧
       ∀ n, Game.succProbability
-        (wordAcceptanceGame P enc () true (wordGuessingProver enc sampleChallenge wordSim) n) =
+        (wordAcceptanceGame paritySigma parityEnc () (y₀ ())
+          (wordGuessingProver parityEnc paritySampleChallenge parityWordSim) n) =
           1 / 2 :=
-  ⟨paritySigma, parityEnc, paritySampleChallenge, parityWordSim,
-    isPPT_parityGuessingProver, parity_wordAcceptanceGame_eq⟩
+  ⟨isPPT_parityGuessingProver, parity_wordAcceptanceGame_eq⟩
 
 -- Exact `1 / 2` sharpness and PPT certification also hold for a deterministic challenge sampler.
 example (n : ℕ) :

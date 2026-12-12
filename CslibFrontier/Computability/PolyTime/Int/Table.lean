@@ -47,22 +47,22 @@ polynomial-time composition rules (`Cslib.computableInPolyTime_rowEntry`,
   `@[fun_prop]` polynomial-time certificates over unary indices/dimensions and `encIntBin` entries.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 
 /-! ### Shape, lookup, and rectangular tabulation -/
 
 /-- Shape predicate for a dense `r × c` integer table: `r` rows, each of length `c`. -/
-def IsTableShape (r c : ℕ) (rows : List (List ℤ)) : Prop :=
+@[expose] def IsTableShape (r c : ℕ) (rows : List (List ℤ)) : Prop :=
   rows.length = r ∧ ∀ row ∈ rows, row.length = c
 
 /-- Entry `(i, j)` of a table stored as a list of integer rows; missing entries read as `0`. -/
-def rowEntry (rows : List (List ℤ)) (i j : ℕ) : ℤ :=
+@[expose] def rowEntry (rows : List (List ℤ)) (i j : ℕ) : ℤ :=
   (rows.getD i []).getD j 0
 
 /-- Construct the `r × c` list of rows whose `(i, j)` entry is `g i j` for `i < r` and `j < c`. -/
-def tabulateTable (r c : ℕ) (g : ℕ → ℕ → ℤ) : List (List ℤ) :=
+@[expose] def tabulateTable (r c : ℕ) (g : ℕ → ℕ → ℤ) : List (List ℤ) :=
   (List.range r).map fun i => (List.range c).map fun j => g i j
 
 /-- Tabulating an `r × c` table produces `r` rows. -/
@@ -151,7 +151,7 @@ structure TableIndex (α : Type) : Type where
   row : ℕ
   /-- Zero-based column index of the entry being computed. -/
   col : ℕ
-  deriving DecidableEq, Repr
+  deriving @[expose] DecidableEq, Repr
 
 variable {α : Type}
 

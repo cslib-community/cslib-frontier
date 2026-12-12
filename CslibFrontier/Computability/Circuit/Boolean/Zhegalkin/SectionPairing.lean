@@ -13,7 +13,6 @@ public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Data.Finset.Sort
 public import Mathlib.Data.Fintype.Prod
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.Ring
 
 /-!
 # Internal horizontal-section column-pairing combinatorics
@@ -24,13 +23,15 @@ Internal partition of row-section active columns into consecutive pairs and odd 
 
 ## Main definitions
 
-* `Cslib.Circuits.blockIndices`, `activeRows`, `pairedCols`, `oddCols`, `sectionPeers`:
-  horizontal-section blocks and column-pairing partition.
+* `Cslib.Circuits.SectionPeer`, `sectionPeerFinset`, `blockIndices`, `activeRows`, `pairedCols`,
+  `oddCols`, `sectionPeers`: horizontal-section blocks, section-peer triples, and column-pairing
+  partition.
 
 ## Main results
 
 * `Cslib.Circuits.sum_filter_hasCol_eq`, `two_mul_sum_card_pairedCols_le`,
-  `sum_card_oddCols_le`: monoid partition identity and double-counting bounds.
+  `sum_card_pairedCols_sub_one_le_div`, `sum_card_oddCols_le`: monoid partition identity and
+  double-counting bounds.
 -/
 
 public section
@@ -71,17 +72,35 @@ theorem card_blockIndices_le (k width q : ℕ) (hw : 0 < width) :
 
 section SectionPairing
 
-/-- Horizontal section index and peer row pair `(u, (r₁, r₂))`. -/
-abbrev SectionPeer (m : ℕ) := ℕ × (Fin m × Fin m)
+/-- Horizontal section index and peer row pair `(sec, row₁, row₂)`. -/
+@[ext]
+structure SectionPeer (m : ℕ) where
+  /-- Horizontal section index `u`. -/
+  sec : ℕ
+  /-- First row index `r₁`. -/
+  row₁ : Fin m
+  /-- Second row index `r₂`. -/
+  row₂ : Fin m
 
-/-- Horizontal section index `u` of a section-peer tuple. -/
-abbrev SectionPeer.sec {m : ℕ} (up : SectionPeer m) : ℕ := up.1
+instance {m : ℕ} : DecidableEq (SectionPeer m) :=
+  fun a b =>
+    decidable_of_iff (a.sec = b.sec ∧ a.row₁ = b.row₁ ∧ a.row₂ = b.row₂)
+      ⟨fun ⟨h₁, h₂, h₃⟩ => SectionPeer.ext h₁ h₂ h₃, fun h => h ▸ ⟨rfl, rfl, rfl⟩⟩
 
-/-- First row index `r₁` of a section-peer tuple. -/
-abbrev SectionPeer.row₁ {m : ℕ} (up : SectionPeer m) : Fin m := up.2.1
+/-- All candidate section-peer triples `(sec, row₁, row₂)` across the `m ⌈/⌉ p` horizontal
+sections of height `p`. -/
+@[expose] def sectionPeerFinset (m p : ℕ) : Finset (SectionPeer m) :=
+  (range (m ⌈/⌉ p)).biUnion fun u =>
+    (univ : Finset (Fin m × Fin m)).map
+      ⟨fun pair => ⟨u, pair.1, pair.2⟩,
+        fun _ _ h => Prod.ext (congrArg SectionPeer.row₁ h) (congrArg SectionPeer.row₂ h)⟩
 
-/-- Second row index `r₂` of a section-peer tuple. -/
-abbrev SectionPeer.row₂ {m : ℕ} (up : SectionPeer m) : Fin m := up.2.2
+/-- A section-peer triple lies in `sectionPeerFinset m p` iff its section index is below
+`m ⌈/⌉ p`. -/
+theorem mem_sectionPeerFinset {m p : ℕ} {up : SectionPeer m} :
+    up ∈ sectionPeerFinset m p ↔ up.sec < m ⌈/⌉ p := by
+  simp only [sectionPeerFinset, mem_biUnion, mem_range, mem_map, mem_univ, true_and]
+  exact ⟨fun ⟨_, hu, _, h⟩ => h ▸ hu, fun hu => ⟨up.sec, hu, (up.row₁, up.row₂), rfl⟩⟩
 
 variable {Col : Type*} [Fintype Col] {m : ℕ}
 
@@ -277,6 +296,43 @@ theorem two_mul_sum_card_pairedCols_le (hasCol : Fin m → Col → Bool) {p : �
     _ = ∑ r : Fin m, #{c : Col | hasCol r c = true} := by
         simp only [card_filter]
         exact sum_comm
+
+/-- The sum of `#(pairedCols hasCol p up.sec up.row₁ up.row₂) - 1` over any finset
+`S : Finset (SectionPeer m)` is at most `W / (2 * s)` whenever `0 < s` and `s` times the weight of
+`hasCol` is at most `W`. -/
+theorem sum_card_pairedCols_sub_one_le_div (hasCol : Fin m → Col → Bool) {s p W : ℕ}
+    (hs : 0 < s) (hW : s * ∑ r : Fin m, #{c : Col | hasCol r c = true} ≤ W)
+    {S : Finset (SectionPeer m)} :
+    ∑ up ∈ S, (#(pairedCols hasCol p up.sec up.row₁ up.row₂) - 1) ≤ W / (2 * s) := by
+  suffices hpos : ∀ {q : ℕ}, 0 < q →
+      ∑ up ∈ S, (#(pairedCols hasCol q up.sec up.row₁ up.row₂) - 1) ≤ W / (2 * s) by
+    rcases Nat.eq_zero_or_pos p with rfl | hp
+    · refine (sum_congr rfl fun up _ => congrArg (fun T => #T - 1) (filter_congr fun c _ =>
+        Eq.to_iff <| congrArg (fun T : Finset (Fin m) =>
+            ∃ t : Fin (#T / 2),
+              T.orderEmbOfFin rfl ⟨2 * t.val, by have := t.isLt; omega⟩ = up.row₁ ∧
+              T.orderEmbOfFin rfl ⟨2 * t.val + 1, by have := t.isLt; omega⟩ = up.row₂)
+          (filter_congr fun r _ => by
+            rw [Nat.div_zero, Nat.div_eq_of_lt (Nat.lt_succ_of_lt r.isLt)]))).trans_le
+        (hpos (Nat.succ_pos m))
+    · exact hpos hp
+  intro q hq
+  have hsum : ∑ up ∈ S, (#(pairedCols hasCol q up.sec up.row₁ up.row₂) - 1) ≤
+      ∑ u ∈ range (m ⌈/⌉ q), ∑ pair : Fin m × Fin m, #(pairedCols hasCol q u pair.1 pair.2) := by
+    rw [← sum_filter_of_ne (p := (· ∈ sectionPeerFinset m q)) fun up _ hne =>
+      let ⟨c, hc⟩ := card_pos.mp (by omega : 0 < #(pairedCols hasCol q up.sec up.row₁ up.row₂))
+      mem_sectionPeerFinset.mpr ((mem_pairedCols_imp hc).2.1 ▸ div_lt_ceilDiv up.row₁.isLt hq)]
+    exact ((sum_le_sum_of_subset fun _ h => (mem_filter.mp h).2).trans
+      (sum_le_sum fun _ _ => Nat.sub_le _ _)).trans_eq <|
+      (sum_biUnion fun _ _ _ _ hne => Finset.disjoint_left.mpr fun _ h₁ h₂ =>
+        let ⟨_, _, e₁⟩ := mem_map.mp h₁
+        let ⟨_, _, e₂⟩ := mem_map.mp h₂
+        hne (congrArg SectionPeer.sec (e₁.trans e₂.symm))).trans
+        (sum_congr rfl fun _ _ => sum_map _ _ _)
+  refine (Nat.le_div_iff_mul_le (Nat.mul_pos two_pos hs)).mpr ?_
+  rw [mul_comm, mul_assoc, mul_left_comm]
+  exact (Nat.mul_le_mul_left s ((Nat.mul_le_mul_left 2 hsum).trans
+    (two_mul_sum_card_pairedCols_le hasCol hq))).trans hW
 
 /-- The total number of odd-leftover columns across all rows is at most `(m ⌈/⌉ p) * |Col|`. -/
 theorem sum_card_oddCols_le (hasCol : Fin m → Col → Bool) {p : ℕ} (hp : 0 < p) :

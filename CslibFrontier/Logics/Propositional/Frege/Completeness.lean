@@ -42,7 +42,8 @@ principle and carry-save binary arithmetic:
 4. **Symbol-size-tracked derivability and tautology compilation**
    (`Cslib.Logic.PL.Frege.DerivesIn`, `Cslib.Logic.PL.Frege.GrowsSize`,
    `Cslib.Logic.PL.Frege.derivesIn_tautSubst`, `Cslib.Logic.PL.Frege.GrowsSize.addTaut`,
-   `Cslib.Logic.PL.Frege.GrowsSize.cut`, `Cslib.Logic.PL.Frege.allBool`): additive total
+   `Cslib.Logic.PL.Frege.DerivesIn.of_taut`, `Cslib.Logic.PL.Frege.GrowsSize.cut`,
+   `Cslib.Logic.PL.Frege.allBool`): additive total
    symbol-size tracking and linear-in-`M` compilation of fixed-atom propositional tautologies
    directly from `derivableInSizeAndWidth_of_valid`.
 
@@ -71,8 +72,9 @@ principle and carry-save binary arithmetic:
   of `Cslib.Logic.PL.Frege`.
 * `Cslib.Logic.PL.Frege.derivableInSizeAndWidth_iff_subst`: structural biconditional replacement.
 * `Cslib.Logic.PL.Frege.derivesIn_tautSubst`, `Cslib.Logic.PL.Frege.GrowsSize.addTaut`,
-  `Cslib.Logic.PL.Frege.GrowsSize.cut`: linear-in-`M` compilation of substituted tautologies and
-  size-preserving proof replay.
+  `Cslib.Logic.PL.Frege.DerivesIn.of_taut`, `Cslib.Logic.PL.Frege.GrowsSize.cut`: linear-in-`M`
+  compilation of substituted tautologies, `k`-ary tautology detachment, and size-preserving proof
+  replay.
 
 ## References
 
@@ -1199,6 +1201,72 @@ theorem GrowsSize.addTaut {Γ L : List (Formula V)} (hL : IsProof Γ L)
   obtain ⟨L₂, g₂, h₂⟩ := hdet prems L₁ g₁.proof h₁
     (fun p hp => g₁.subset _ (hprems p hp)) le_rfl
   exact ⟨L₂, (g₁.trans g₂).mono (by rw [Nat.add_mul]), h₂⟩
+
+/-- Derive `concl.subst A` in `Frege` from a `k`-atom tautology `imps (hyps ++ prems) concl`,
+direct hypothesis memberships `hhyps` in `Γ`, and `DerivesIn` proofs of the remaining premises
+`prems`, summing the derived premise budgets with the tautology, hypothesis, and detachment
+overhead `(tautBound k t + t * ((hyps ++ prems).length + 1)) * (M + 1)` where
+`t = (imps (hyps ++ prems) concl).size`. -/
+theorem DerivesIn.of_taut {Γ : List (Formula V)}
+    {k : ℕ} (hyps prems : List (Formula (Fin k))) (concl : Formula (Fin k))
+    (htaut : ∀ σ : Fin k → Bool, (imps (hyps ++ prems) concl).eval σ = true)
+    (A : Fin k → Formula V) {M : ℕ} (hA : ∀ i, (A i).size ≤ M)
+    (hhyps : ∀ h ∈ hyps, Proposition.subst A h ∈ Γ)
+    {budgets : List ℕ}
+    (hprems : List.Forall₂ (fun p s => DerivesIn Γ (Proposition.subst A p) s) prems budgets) :
+    DerivesIn Γ (Proposition.subst A concl)
+      (budgets.sum +
+        (tautBound k (imps (hyps ++ prems) concl).size +
+          (imps (hyps ++ prems) concl).size * ((hyps ++ prems).length + 1)) * (M + 1)) := by
+  have hbase : ∀ (ps : List (Formula (Fin k))) (bs : List ℕ),
+      List.Forall₂ (fun p s => DerivesIn Γ (Proposition.subst A p) s) ps bs →
+      ∃ L₁, IsProof Γ L₁ ∧ (∀ p ∈ ps, Proposition.subst A p ∈ L₁) ∧ proofSize L₁ ≤ bs.sum := by
+    intro ps bs h
+    induction h with
+    | nil => exact ⟨[], .nil, by simp, le_rfl⟩
+    | cons hp _ ih =>
+      obtain ⟨L₁, hL₁, hmem₁, hs₁⟩ := hp
+      obtain ⟨L₂, hL₂, hmem₂, hs₂⟩ := ih
+      refine ⟨L₁ ++ L₂, hL₂.append hL₁, fun q hq => ?_, ?_⟩
+      · rcases List.mem_cons.1 hq with rfl | hq'
+        · exact List.mem_append_left _ hmem₁
+        · exact List.mem_append_right _ (hmem₂ q hq')
+      · rw [proofSize_append, List.sum_cons]
+        omega
+  obtain ⟨L₁, hL₁, hmem₁, hsz₁⟩ := hbase prems budgets hprems
+  have haddHyps : ∀ (hs : List (Formula (Fin k))), (∀ h ∈ hs, Proposition.subst A h ∈ Γ) →
+      ∃ L₂, IsProof Γ L₂ ∧ (∀ h ∈ hs, Proposition.subst A h ∈ L₂) ∧ (∀ φ ∈ L₁, φ ∈ L₂) ∧
+        proofSize L₂ ≤ proofSize L₁ + (hs.map Proposition.size).sum * (M + 1) := by
+    intro hs
+    induction hs with
+    | nil => exact fun _ => ⟨L₁, hL₁, by simp, fun _ h => h, by simp⟩
+    | cons h hs ih =>
+      intro hhs
+      obtain ⟨L₂, hL₂, hmem₂, hsub₂, hsz₂⟩ := ih fun q hq => hhs q (List.mem_cons_of_mem _ hq)
+      refine ⟨Proposition.subst A h :: L₂, hL₂.hyp (hhs h List.mem_cons_self), fun q hq => ?_,
+        fun φ hφ => List.mem_cons_of_mem _ (hsub₂ φ hφ), ?_⟩
+      · rcases List.mem_cons.1 hq with rfl | hq'
+        · exact List.mem_cons_self
+        · exact List.mem_cons_of_mem _ (hmem₂ q hq')
+      · have hsub_sz : (Proposition.subst A h).size ≤ h.size * (M + 1) :=
+          (size_subst_le fun a _ => hA a).trans (Nat.mul_le_mul_left _ (by omega))
+        rw [proofSize_cons, List.map_cons, List.sum_cons, Nat.add_mul]
+        omega
+  obtain ⟨L₂, hL₂, hmemH, hsub₁, hsz₂⟩ := haddHyps hyps hhyps
+  have hsum_hyps : ∀ (hs : List (Formula (Fin k))),
+      (hs.map Proposition.size).sum ≤ (imps (hs ++ prems) concl).size := by
+    intro hs
+    induction hs with
+    | nil => exact Nat.zero_le _
+    | cons h hs ih => simp only [List.cons_append, imps_cons, Proposition.size, List.map_cons,
+        List.sum_cons]; omega
+  obtain ⟨L', ⟨M', rfl, hL', hszM⟩, hconcl⟩ := GrowsSize.addTaut hL₂ (hyps ++ prems) concl htaut A
+    hA fun p hp => (List.mem_append.1 hp).elim (hmemH p) (fun hp' => hsub₁ _ (hmem₁ p hp'))
+  refine ⟨M' ++ L₂, hL', hconcl, ?_⟩
+  have hhyps_le := Nat.mul_le_mul_right (M + 1) (hsum_hyps hyps)
+  rw [proofSize_append, Nat.mul_add (imps (hyps ++ prems) concl).size, mul_one,
+    ← Nat.add_assoc, Nat.add_mul]
+  omega
 
 /-- Fast kernel-decidable universal quantifier over `Fin k → Bool` for compiling fixed-atom
 tautology templates. -/
