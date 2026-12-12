@@ -54,9 +54,11 @@ shared by exponential-savings circuit evaluation and batched list algorithms (in
   `list_two_step_ind`, `evens_streamEmit`): streaming multiplicity counting on sorted tagged keys
   and even/odd stride-2 lemmas over `streamEvens` and `odds` for Yates / cyclic-rotation
   butterflies.
-* **Batched index/key gather** (`gatherByKey`, `gatherByKey_eq`, `computableInO_gatherByKey`,
-  `gatherByIndex`, `gatherByIndex_eq`, `computableInO_gatherByIndex`): quasi-linear batched lookup
-  via tag-sorted `radixSortLSB` (`2 * idx` for data, `2 * idx + 1` for queries) and streaming scan.
+* **Batched index/key gather** (`gatherByKey`, `gatherByKey_eq`, `length_gatherByKey`,
+  `mem_gatherByKey`, `computableInO_gatherByKey`, `gatherByIndex`, `gatherByIndex_eq`,
+  `length_gatherByIndex`, `mem_gatherByIndex`, `computableInO_gatherByIndex`): quasi-linear batched
+  lookup via tag-sorted `radixSortLSB` (`2 * idx` for data, `2 * idx + 1` for queries) and
+  streaming scan, with unconditional length, membership, and empty-input interface laws.
 
 ## Main definitions
 
@@ -1661,13 +1663,7 @@ def gatherByIndex {α : Type*} (b : ℕ) (default : α) (table : List α)
     (queries : List ℕ) : List α :=
   gatherByKey b default (indexEntriesFrom 0 table) queries
 
-/-! #### Functional correctness (`gatherByKey_eq`, `gatherByIndex_eq`) -/
-
-private theorem length_tagQueriesFrom {α : Type*} (default : α) (pos : ℕ) (queries : List ℕ) :
-    (tagQueriesFrom default pos queries).length = queries.length := by
-  induction queries generalizing pos with
-  | nil => rfl
-  | cons _ _ ih => simp only [tagQueriesFrom, List.length_cons, ih]
+/-! #### Unconditional structural, length, and membership laws -/
 
 private theorem tagQueriesFrom_eq_map_zipIdx {α : Type*} (default : α) (pos : ℕ)
     (queries : List ℕ) :
@@ -1678,18 +1674,143 @@ private theorem tagQueriesFrom_eq_map_zipIdx {α : Type*} (default : α) (pos : 
   | cons idx rest ih =>
     simp only [tagQueriesFrom, List.zipIdx_cons, List.map_cons, ih]
 
-private theorem length_indexEntriesFrom {α : Type*} (pos : ℕ) (table : List α) :
-    (indexEntriesFrom pos table).length = table.length := by
-  induction table generalizing pos with
-  | nil => rfl
-  | cons _ _ ih => simp only [indexEntriesFrom, List.length_cons, ih]
-
 private theorem indexEntriesFrom_eq_zipIdx {α : Type*} (pos : ℕ) (table : List α) :
     indexEntriesFrom pos table = (table.zipIdx pos).map Prod.swap := by
   induction table generalizing pos with
   | nil => rfl
   | cons v rest ih =>
     simp only [indexEntriesFrom, List.zipIdx_cons, List.map_cons, Prod.swap_prod_mk, ih]
+
+private theorem gatherScan_mem_bounds {α : Type*} (default : α)
+    (st₀ : GatherScanState α) (l : List (List Bool × GatherPayload α)) :
+    (gatherScan default st₀ l).length ≤ l.length ∧
+      ∀ p ∈ gatherScan default st₀ l,
+        (∃ item ∈ l, p.1 = Nat.bits item.2.pos) ∧
+        (p.2 = default ∨ p.2 = st₀.curVal ∨ ∃ item ∈ l, p.2 = item.2.val) := by
+  induction l generalizing st₀ with
+  | nil => simp [gatherScan]
+  | cons a t ih =>
+    obtain ⟨hl, hm⟩ := ih (gatherScanNext st₀ a)
+    unfold gatherScan
+    cases hq : a.2.isQuery
+    · simp only [gatherScanEmit, hq, Bool.false_eq_true, ↓reduceIte, List.nil_append,
+        List.length_cons]
+      refine ⟨hl.trans (Nat.le_succ _), fun p hp => ?_⟩
+      obtain ⟨⟨it, hit, h1⟩, hv⟩ := hm p hp
+      refine ⟨⟨it, List.mem_cons_of_mem _ hit, h1⟩, ?_⟩
+      rcases hv with hv_eq | hst | ⟨it', hit', hv_eq⟩
+      · exact Or.inl hv_eq
+      · simp only [gatherScanNext, hq, Bool.false_eq_true, ↓reduceIte] at hst
+        exact Or.inr (Or.inr ⟨a, List.mem_cons_self .., hst⟩)
+      · exact Or.inr (Or.inr ⟨it', List.mem_cons_of_mem _ hit', hv_eq⟩)
+    · simp only [gatherScanEmit, hq, ↓reduceIte, List.singleton_append, List.length_cons]
+      refine ⟨Nat.succ_le_succ hl, fun p hp => ?_⟩
+      rw [List.mem_cons] at hp
+      rcases hp with rfl | hp'
+      · refine ⟨⟨a, List.mem_cons_self .., rfl⟩, ?_⟩
+        split_ifs
+        · exact Or.inr (Or.inl rfl)
+        · exact Or.inl rfl
+      · obtain ⟨⟨it, hit, h1⟩, hv⟩ := hm p hp'
+        simp only [gatherScanNext, hq, ↓reduceIte] at hv
+        exact ⟨⟨it, List.mem_cons_of_mem _ hit, h1⟩,
+          hv.imp id (Or.imp id fun ⟨it', hit', hv_eq⟩ => ⟨it', List.mem_cons_of_mem _ hit', hv_eq⟩)⟩
+
+private theorem length_gatherScan {α : Type*} (default : α) (st : GatherScanState α)
+    (items : List (List Bool × GatherPayload α)) :
+    (gatherScan default st items).length = items.countP (fun item => item.2.isQuery) := by
+  induction items generalizing st with
+  | nil => rfl
+  | cons item rest ih =>
+    rw [gatherScan, List.length_append, ih, List.countP_cons]
+    by_cases hq : item.2.isQuery <;> simp [gatherScanEmit, hq, Nat.add_comm]
+
+/-- Unconditionally, `gatherByKey` outputs one answer per query. -/
+theorem length_gatherByKey {α : Type*} (b : ℕ) (default : α) (data : List (ℕ × α))
+    (queries : List ℕ) :
+    (gatherByKey b default data queries).length = queries.length := by
+  unfold gatherByKey gatherAnswered
+  rw [List.length_map, (perm_radixSortLSB queries.length.size _).length_eq, length_gatherScan,
+    (perm_radixSortLSB (b + 1) _).countP_eq, List.countP_append,
+    List.countP_eq_zero.2 fun _ ha => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.1 ha
+      exact Bool.false_ne_true,
+    Nat.zero_add, tagQueriesFrom_eq_map_zipIdx, List.countP_map]
+  change (queries.zipIdx 0).countP (fun _ => true) = queries.length
+  rw [List.countP_eq_length.2 (fun _ _ => rfl), List.length_zipIdx]
+
+/-- Unconditionally, `gatherByIndex` outputs one answer per query. -/
+theorem length_gatherByIndex {α : Type*} (b : ℕ) (default : α) (table : List α)
+    (queries : List ℕ) :
+    (gatherByIndex b default table queries).length = queries.length := by
+  rw [gatherByIndex, length_gatherByKey]
+
+/-- On an empty query list, `gatherByKey` unconditionally returns `[]`. -/
+theorem gatherByKey_nil {α : Type*} (b : ℕ) (default : α) (data : List (ℕ × α)) :
+    gatherByKey b default data [] = [] :=
+  List.eq_nil_of_length_eq_zero (length_gatherByKey b default data [])
+
+/-- On an empty query list, `gatherByIndex` unconditionally returns `[]`. -/
+theorem gatherByIndex_nil {α : Type*} (b : ℕ) (default : α) (table : List α) :
+    gatherByIndex b default table [] = [] :=
+  List.eq_nil_of_length_eq_zero (length_gatherByIndex b default table [])
+
+/-- Every element returned by `gatherByKey` is either `default` or a value stored in `data`. -/
+theorem mem_gatherByKey {α : Type*} (b : ℕ) (default : α) (data : List (ℕ × α))
+    (queries : List ℕ) {y : α} (hy : y ∈ gatherByKey b default data queries) :
+    y = default ∨ ∃ p ∈ data, p.2 = y := by
+  unfold gatherByKey gatherAnswered at hy
+  rw [List.mem_map] at hy
+  obtain ⟨⟨_, v⟩, hp_mem, rfl⟩ := hy
+  rw [(perm_radixSortLSB queries.length.size _).mem_iff] at hp_mem
+  obtain ⟨_, hval⟩ := (gatherScan_mem_bounds default ⟨false, 0, default⟩ _).2 _ hp_mem
+  rcases hval with rfl | rfl | ⟨it, hit, rfl⟩
+  · exact Or.inl rfl
+  · exact Or.inl rfl
+  · rw [(perm_radixSortLSB (b + 1) _).mem_iff, List.mem_append, List.mem_map,
+      tagQueriesFrom_eq_map_zipIdx, List.mem_map] at hit
+    rcases hit with ⟨p, hp_data, rfl⟩ | ⟨_, _, rfl⟩
+    · exact Or.inr ⟨p, hp_data, rfl⟩
+    · exact Or.inl rfl
+
+/-- Every element returned by `gatherByIndex` is either `default` or an entry of `table`. -/
+theorem mem_gatherByIndex {α : Type*} (b : ℕ) (default : α) (table : List α)
+    (queries : List ℕ) {y : α} (hy : y ∈ gatherByIndex b default table queries) :
+    y = default ∨ y ∈ table := by
+  unfold gatherByIndex at hy
+  rcases mem_gatherByKey b default (indexEntriesFrom 0 table) queries hy with
+    rfl | ⟨p, hp, rfl⟩
+  · exact Or.inl rfl
+  · rw [indexEntriesFrom_eq_zipIdx, List.mem_map] at hp
+    obtain ⟨⟨v, _⟩, hv, rfl⟩ := hp
+    exact Or.inr (List.fst_mem_of_mem_zipIdx hv)
+
+/-- On an empty data table, `gatherByKey` unconditionally returns `queries.length` copies of
+`default` regardless of `b` or query magnitudes. -/
+theorem gatherByKey_nil_data {α : Type*} (b : ℕ) (default : α) (queries : List ℕ) :
+    gatherByKey b default [] queries = List.replicate queries.length default :=
+  List.eq_replicate_iff.2 ⟨length_gatherByKey b default [] queries, fun _ hy =>
+    (mem_gatherByKey b default [] queries hy).elim id fun ⟨_, hmem, _⟩ => by cases hmem⟩
+
+/-- On an empty table, `gatherByIndex` unconditionally returns `queries.length` copies of
+`default` regardless of `b` or query magnitudes. -/
+theorem gatherByIndex_nil_table {α : Type*} (b : ℕ) (default : α) (queries : List ℕ) :
+    gatherByIndex b default [] queries = List.replicate queries.length default := by
+  rw [gatherByIndex, indexEntriesFrom, gatherByKey_nil_data]
+
+/-! #### Functional correctness (`gatherByKey_eq`, `gatherByIndex_eq`) -/
+
+private theorem length_tagQueriesFrom {α : Type*} (default : α) (pos : ℕ) (queries : List ℕ) :
+    (tagQueriesFrom default pos queries).length = queries.length := by
+  induction queries generalizing pos with
+  | nil => rfl
+  | cons _ _ ih => simp only [tagQueriesFrom, List.length_cons, ih]
+
+private theorem length_indexEntriesFrom {α : Type*} (pos : ℕ) (table : List α) :
+    (indexEntriesFrom pos table).length = table.length := by
+  induction table generalizing pos with
+  | nil => rfl
+  | cons _ _ ih => simp only [indexEntriesFrom, List.length_cons, ih]
 
 private theorem gatherScan_append {α : Type*} (default : α) (st : GatherScanState α)
     (l₁ l₂ : List (List Bool × GatherPayload α)) :
@@ -1991,41 +2112,6 @@ private theorem gatherScan_streamEmit {α : Type} (encα : α ↪ List Bool) (de
   | nil => rfl
   | cons a t ih =>
     simp only [gatherScan, encList_append, streamEmit, ih]
-
-private theorem gatherScan_mem_bounds {α : Type*} (default : α)
-    (st₀ : GatherScanState α) (l : List (List Bool × GatherPayload α)) :
-    (gatherScan default st₀ l).length ≤ l.length ∧
-      ∀ p ∈ gatherScan default st₀ l,
-        (∃ item ∈ l, p.1 = Nat.bits item.2.pos) ∧
-        (p.2 = default ∨ p.2 = st₀.curVal ∨ ∃ item ∈ l, p.2 = item.2.val) := by
-  induction l generalizing st₀ with
-  | nil => simp [gatherScan]
-  | cons a t ih =>
-    obtain ⟨hl, hm⟩ := ih (gatherScanNext st₀ a)
-    unfold gatherScan
-    cases hq : a.2.isQuery
-    · simp only [gatherScanEmit, hq, Bool.false_eq_true, ↓reduceIte, List.nil_append,
-        List.length_cons]
-      refine ⟨hl.trans (Nat.le_succ _), fun p hp => ?_⟩
-      obtain ⟨⟨it, hit, h1⟩, hv⟩ := hm p hp
-      refine ⟨⟨it, List.mem_cons_of_mem _ hit, h1⟩, ?_⟩
-      rcases hv with hv_eq | hst | ⟨it', hit', hv_eq⟩
-      · exact Or.inl hv_eq
-      · simp only [gatherScanNext, hq, Bool.false_eq_true, ↓reduceIte] at hst
-        exact Or.inr (Or.inr ⟨a, List.mem_cons_self .., hst⟩)
-      · exact Or.inr (Or.inr ⟨it', List.mem_cons_of_mem _ hit', hv_eq⟩)
-    · simp only [gatherScanEmit, hq, ↓reduceIte, List.singleton_append, List.length_cons]
-      refine ⟨Nat.succ_le_succ hl, fun p hp => ?_⟩
-      rw [List.mem_cons] at hp
-      rcases hp with rfl | hp'
-      · refine ⟨⟨a, List.mem_cons_self .., rfl⟩, ?_⟩
-        split_ifs
-        · exact Or.inr (Or.inl rfl)
-        · exact Or.inl rfl
-      · obtain ⟨⟨it, hit, h1⟩, hv⟩ := hm p hp'
-        simp only [gatherScanNext, hq, ↓reduceIte] at hv
-        exact ⟨⟨it, List.mem_cons_of_mem _ hit, h1⟩,
-          hv.imp id (Or.imp id fun ⟨it', hit', hv_eq⟩ => ⟨it', List.mem_cons_of_mem _ hit', hv_eq⟩)⟩
 
 private theorem computableInO_gatherScan {α : Type} (encα : α ↪ List Bool) (default : α) :
     ∃ d, ComputableInO
