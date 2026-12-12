@@ -934,7 +934,7 @@ section CommutingWords
 variable {α : Type u}
 
 /-- A word belongs to `{t}∗` iff it is a finite repetition `(List.replicate m t).flatten`. -/
-theorem mem_singleton_kstar_iff {t w : List α} :
+private theorem mem_singleton_kstar_iff {t w : List α} :
     w ∈ (KStar.kstar (α := Language α) ({t} : Set (List α)) : Set (List α)) ↔
       ∃ m : ℕ, w = (List.replicate m t).flatten := by
   constructor
