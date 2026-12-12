@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Tseitin
 import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Data.Nat.Size
 
 /-!
 # Field arithmetic for the decoder of the succinct tableau

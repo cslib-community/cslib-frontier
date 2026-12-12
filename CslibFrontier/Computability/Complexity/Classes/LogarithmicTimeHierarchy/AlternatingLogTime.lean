@@ -18,9 +18,6 @@ import CslibFrontier.Logics.FirstOrder.Ordered.BitSum
 import CslibFrontier.Logics.FirstOrder.Ordered.Division
 import CslibFrontier.Logics.FirstOrder.Ordered.Packing
 import CslibFrontier.Tactic.FirstOrder
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Nat.Bitwise
-import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 

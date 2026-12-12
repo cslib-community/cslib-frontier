@@ -16,10 +16,8 @@ import CslibFrontier.Computability.Circuit.Boolean.RevHeap
 import CslibFrontier.Computability.Circuit.Encoding.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Relation.RelatesWithinSteps
-import Mathlib.Data.Nat.Size
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 

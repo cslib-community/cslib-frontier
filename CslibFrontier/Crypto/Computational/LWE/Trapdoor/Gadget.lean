@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Computational.Lattice.QaryKernel
 public import CslibFrontier.Crypto.Computational.LWE.Decoding
 public import Mathlib.LinearAlgebra.Matrix.Block
 import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Micciancio–Peikert primitive gadget matrices, short bases, and gadget inversion
