@@ -10448,6 +10448,7 @@ public import CslibFrontier.Computability.QueryComplexity.CertificateComposition
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IntegralCoordinates
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Disintegration
 public import CslibFrontier.DataStructure.VanEmdeBoas.Layout
+public import CslibFrontier.Foundations.Algebra.PBWGrassmann.PBWEnvelopingAlgebra
 public import CslibFrontier.Probability.SaksZhou.Sweep
 public import CslibFrontier.Algorithms.ExactTriangle.ParameterChoice.CostGeometry
 public import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani
@@ -11487,6 +11488,7 @@ public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.Exact.PolyTime
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 public import CslibFrontier.Foundations.Combinatorics.Expander.Hitting
+public import CslibFrontier.Foundations.Algebra.PBWGrassmann.FreeLieMonomials
 public import CslibFrontier.Probability.Renyi
 public import CslibFrontier.Foundations.Computability.MyhillNerodeMinimalDFAAndSyntacticMonoid
 public import CslibFrontier.Probability.Minimax.Value
@@ -12492,6 +12494,7 @@ public import CslibFrontier.Crypto.Primitives.IdealCipher.PGV64.Basic
 public import CslibFrontier.Computability.Communication.KRWUniversal.DirectSum
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.Parity
 public import CslibFrontier.Foundations.Data.BitString.Combination.PolyTime
+public import CslibFrontier.Foundations.Algebra.PBWGrassmann.GrassmannPlucker
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
 public import CslibFrontier.Foundations.Analysis.Brouwer.Simplex
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.WeightDimensions
@@ -13917,6 +13920,7 @@ public import CslibFrontier.Foundations.Geometry.Orthogonal
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.ResetWords
 public import CslibFrontier.Computability.Complexity.Classes.PH.Projection
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotRowTasks
+public import CslibFrontier.Foundations.Algebra.PBWGrassmann.PBWUniversalAndFiltration
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Correctness
 public import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
