@@ -7365,6 +7365,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Pad
 public import CslibFrontier.Logics.BoundedArithmetic.VPV
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Depth
 public import CslibFrontier.Computability.WordRAM.Trace
+public import CslibFrontier.Crypto.Protocols.FuzzyVOLEPSI.Soundness
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture
 public import CslibFrontier.Crypto.Protocols.UC.JointStateConcrete
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Reset
