@@ -801,10 +801,10 @@ theorem framedTriple_writeSliceHeaderLayout {r : BTreeSliceRef} {B : BTreePoolBo
     writePackedGenProg ((((r.base, r.offHdr), (r.hdrBits, r.w)), r.hdrIdx), newA)
 
 theorem rwConfined_writeSliceAllocLayout {r : BTreeSliceRef} {B : BTreePoolBounds}
-    {s : Memory.State} {newA : ℕ} (hw : 0 < r.w) (hhdr : r.hdrIdx + 1 < B.hdrCap) :
+    {s : Memory.State} {newA : ℕ} (hw : 0 < r.w) (hhdr : r.hdrIdx < B.hdrCap) :
     Memory.RWConfined (r.hdrOwnedSet B) (r.hdrOwnedSet B) s
       (writeSliceAllocLayoutProg (r, newA)) :=
-  rwConfined_writePackedGen (N := B.hdrCap) hw (by omega) Set.Subset.rfl Set.Subset.rfl
+  rwConfined_writePackedGen (N := B.hdrCap) hw hhdr Set.Subset.rfl Set.Subset.rfl
 
 theorem memoryCost_writeSliceAllocLayout (d : BTreeSliceRef × ℕ) (s : Memory.State) :
     memoryCost (writeSliceAllocLayoutProg d) s = 4 := by
@@ -1499,19 +1499,17 @@ theorem whp_other_slice_memRep {c U V w n_max base sIdx sIdx' bd : ℕ}
   exact (whpBTreeSliceRef_memRep_iff (base := base) (U := U) (V := V) (w := w)
     (sIdx := sIdx') hth).mpr hoth
 
-theorem whp_nodeOut_hdrFrame {c U V w n_max base sIdx : ℕ} {m₁ m₂ : ℕ → ℕ}
-    (henv : WhpLargeEnv c U V w n_max w base) (hsIdx : sIdx < 3 * numBucketsWhp n_max)
+theorem whp_nodeOut_hdrFrame {c U V w n_max base sIdx : ℕ} {tR : Bool} {m₁ m₂ : ℕ → ℕ}
+    (hw : 0 < w) (hth : whpThreshold c ≤ n_max)
     (hout : ∀ a, a ∉ (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base sIdx).nodeOwnedSet
       (whpBTreePoolBounds n_max) → m₂ a = m₁ a) :
     (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base sIdx).HdrEntryFrame
-      (whpBTreePoolBounds n_max) true m₁ m₂ := by
-  have hr_val := valid_whpBTreeSliceRef henv hsIdx
-  have hdisj0 := hr_val.hdisj0
-  have hdisj1 := hr_val.hdisj1
-  have hdisj2 := hr_val.hdisj2
+      (whpBTreePoolBounds n_max) tR m₁ m₂ := by
+  have := largeOffsetChain c U V w n_max
   intro i hi _ _
-  refine readPacked_congr hr_val.w_pos (hidx := hi) fun a ha => hout a ?_
-  simp only [BTreeSliceRef.nodeOwnedSet, BTreeSliceRef.seg, Set.mem_union, Set.mem_Ico] at ha ⊢
+  dsimp only [BTreeSliceRef.rdHdr, whpBTreeSliceRef, whpBTreePoolBounds] at hi ⊢
+  rw [wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth]
+  refine readPacked_congr hw (hidx := hi) fun a ha => hout a (whp_nodeOwned_outside hth (.inl ?_))
   omega
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
