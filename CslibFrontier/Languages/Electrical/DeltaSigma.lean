@@ -120,8 +120,9 @@ convention.
   error interval recovers the errors from their residues.
 
 Only the offsets of the fractional spurs follow from these results: a sequence of period `P`
-has spectral lines at multiples of `f_PFD / P` only. Their amplitudes and dithering are outside
-this module; #10441 tracks them.
+has spectral lines at multiples of `f_PFD / P` only (`MASH.dft_output_eq_zero` in
+`CslibFrontier.Languages.Electrical.DeltaSigmaSpur`, with Banerjee's Table 21.2). Their
+amplitudes and dithering are outside this module; #10441 tracks them.
 
 ## References
 
