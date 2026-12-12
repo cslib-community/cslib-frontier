@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.AdaptiveCommitmentCall
 import CslibFrontier.Foundations.Quantum.POVM.Mixture
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Probability.IID.FirstSome
 import CslibFrontier.Probability.PMF.RestrictSupport
 
 /-!
@@ -428,17 +428,6 @@ private theorem publicDrawData_withDigestRegister (s : Level) (pair : MLDSA.Publ
   split <;> split <;>
     simp_all [PMF.map_bind, PMF.pure_map, Function.comp_def, packTranscript, accepted]
 
-private theorem findSomeM_map_option {α β ι : Type} (p : PMF (Option α)) (f : α → β) :
-    ∀ xs : List ι,
-      (xs.findSomeM? fun _ => p.map (Option.map f)) =
-        (xs.findSomeM? fun _ => p).map (Option.map f)
-  | [] => by simp [List.findSomeM?_nil, PMF.monad_pure_eq_pure, PMF.pure_map]
-  | _ :: xs => by
-    simp only [List.findSomeM?_cons, PMF.monad_pure_eq_pure, PMF.monad_bind_eq_bind,
-      PMF.bind_map, PMF.map_bind]
-    refine congrArg (PMF.bind p) (funext fun x => ?_)
-    cases x <;> simp [findSomeM_map_option p f xs, PMF.pure_map]
-
 private noncomputable def publicRequest (s : Level) (H : Xofs)
     (pair : MLDSA.PublicKey s.params) (tr : List Byte)
     (D : DigestMap s) (q : SigningQuery) (done : DigestMap s → Option (List Byte) → Game) : Game :=
@@ -487,7 +476,7 @@ private theorem publicRequest_eq_signingCall (s : Level) (H base : Xofs)
         ((List.range 814).findSomeM? fun _ => publicDraw s pair G).map
           (Option.map fun t => (t.point, t.digest, t.reply)) := by
       simp_rw [← publicDrawData_withDigestRegister s pair H D]
-      exact findSomeM_map_option (publicDraw s pair G) _ _
+      exact PMF.findSomeM_map_option (publicDraw s pair G) _ _
     simp only [publicRequest, signingCall, ctx, ↓reduceIte, hdraw, pmf_norm]
     refine congrArg (PMF.bind _) (funext fun x => ?_)
     cases x with

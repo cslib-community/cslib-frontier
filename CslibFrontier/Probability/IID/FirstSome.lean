@@ -27,6 +27,8 @@ This module adds no definitions; it composes `PMF.iid` with `Fin.findSome?`.
   search through the same number of trials.
 * `Cslib.Probability.PMF.map_findSome_iid_apply_none`: exact failure mass of the first-success
   map over IID trials.
+* `Cslib.Probability.PMF.findSomeM_map_option`: mapping an `Option` function across repeated
+  independent trials commutes with `List.findSomeM?`.
 
 ## References
 
@@ -62,5 +64,16 @@ theorem iid_map_findSome {α β ι : Type} (p : PMF α) (finish : α → Option 
     cases h : finish v with
     | none => simpa only [Option.none_or] using ih
     | some a => exact PMF.map_const _ (some a)
+
+/-- Mapping an `Option` function across each independent trial in `List.findSomeM?` commutes with
+`PMF.map (Option.map f)`. -/
+theorem findSomeM_map_option {α β ι : Type} (p : PMF (Option α)) (f : α → β) (xs : List ι) :
+    (xs.findSomeM? fun _ => p.map (Option.map f)) =
+      (xs.findSomeM? fun _ => p).map (Option.map f) := by
+  have identity := PMF.iid_map_findSome p id xs
+  simp only [PMF.map_id, id_eq] at identity
+  rw [← PMF.iid_map_findSome, ← identity, PMF.map_comp]
+  exact congrArg (fun h => (PMF.iid p xs.length).map h)
+    (funext fun v => (Fin.map_findSome? v f).symm)
 
 end Cslib.Probability.PMF
