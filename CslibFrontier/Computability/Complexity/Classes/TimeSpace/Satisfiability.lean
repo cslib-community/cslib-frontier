@@ -754,7 +754,7 @@ private theorem exists_simulations_of_mem {L : Set (CNF ℕ)}
     symbolAt_locate (hform x).2.2.1 j
   rw [hAeq]
   exact ⟨mem_SigmaTwoTIME_succ_pow_of_virtualRun (M := M) (ι := fun x => encCNF (Φ x)) hMΦ hlook
-      hsym (by omega) hcost' hpoly hT hS,
+      hsym hcost' hpoly hT hS,
     hrunDet (M := M) (ι := fun x => encCNF (Φ x)) hMΦ hlook hsym (by omega) hcost' hpoly hT hS⟩
 
 /-! ### The lower bounds -/
@@ -973,12 +973,9 @@ public theorem exists_SAT_notMem_TISP_rpow_of_lt_goldenRatio {c : ℝ} (hc : c <
     (fun _ _ => mem_SAT) hgap
   refine ⟨1 / Q, by positivity, hmain (Ct := 1) (Cs := 1) (fun n => ?_) fun n => ?_⟩
   · rw [Nat.one_mul]
-    rcases le_total c 0 with h | h
-    · exact ((Nat.pow_le_pow_left (floor_rpow_le_one_of_nonpos h n) q).trans_eq (one_pow q)).trans
-        (Nat.one_le_pow _ _ (Nat.succ_pos n))
-    · exact floor_rpow_pow_le_succ_pow h ((le_div_iff₀ (Nat.cast_pos.mpr hq)).mp hcp) n
+    exact floor_rpow_pow_le_succ_pow ((le_div_iff₀ (Nat.cast_pos.mpr hq)).mp hcp) n
   · rw [Nat.one_mul]
     simpa only [pow_one] using floor_rpow_pow_le_succ_pow (α := 1 / (Q : ℝ)) (p := 1) (q := Q)
-      (by positivity) (by rw [Nat.cast_one, one_div_mul_cancel (Nat.cast_ne_zero.mpr hQ.ne')]) n
+      (by rw [Nat.cast_one, one_div_mul_cancel (Nat.cast_ne_zero.mpr hQ.ne')]) n
 
 end Cslib.Complexity

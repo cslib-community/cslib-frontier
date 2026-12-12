@@ -83,7 +83,7 @@ theorem length_encoding_circuitCodes_le (n : ℕ) (code : List (Op × List ℕ) 
 
 /-- Reading the compiled elementary gates as oracle instructions introduces no coherent queries. -/
 theorem within_circuitCodes (n : ℕ) (code : List (Op × List ℕ) × List ℕ) :
-    OracleCircuit.Within ((circuitCodes n code).map fun g => OracleGateCode.gate (false, g))
+    OracleCircuit.Within ((circuitCodes n code).map fun g => OracleGateCode.gate ⟨false, g⟩)
       (n + code.1.length + 1) (encList encGateCode (circuitCodes n code)).length
       ⟨n + code.1.length + 1, 3 * code.1.length + 3, 0,
         (encList encGateCode (circuitCodes n code)).length⟩ := by

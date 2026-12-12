@@ -282,8 +282,9 @@ theorem gramSchmidt_swap_self (b : Fin n → E) {i j : Fin n} (hij : (j : ℕ) =
   · rw [himg]
     exact add_mem (Submodule.orthogonal_le
       (Submodule.span_mono (Set.image_mono (Set.Iio_subset_Iio hlt.le)))
-      (gramSchmidt_mem_orthogonal_span_Iio ℝ b j))
-      (Submodule.smul_mem _ _ (gramSchmidt_mem_orthogonal_span_Iio ℝ b i))
+      (Cslib.ForMathlib.InnerProductSpace.gramSchmidt_mem_orthogonal_span_Iio ℝ b j))
+      (Submodule.smul_mem _ _
+        (Cslib.ForMathlib.InnerProductSpace.gramSchmidt_mem_orthogonal_span_Iio ℝ b i))
 
 /-- An exchange step at `i` makes `‖b*ᵢ‖²` smaller than `δ` times its old value. -/
 theorem IsSwapStep.exists_norm_sq_lt {δ : ℝ} {b c : Fin n → E} (h : IsSwapStep δ b c) :

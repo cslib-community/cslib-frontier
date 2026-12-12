@@ -239,8 +239,8 @@ theorem exec_tabulateMul {w d domPtr free rootF rootG B : ℕ}
         ⟨hu, hval, hmem, fun i hi => hu.regs_eq (mulCellBody_preserves i hi)⟩
     have hXp : dom[p] ∈ dom := List.getElem_mem hp
     have hmlt := setMask_lt dom[p]
-    have htF := htrieF.congr_below hsmem
-    have htG := htrieG.congr_below hsmem
+    have htF := htrieF.congr_below fun _ _ => hsmem _
+    have htG := htrieG.congr_below fun _ _ => hsmem _
     wram_exec * [mulCellBody]
     wram_call (exec_trieGet (bound := free) (fn := fnF)) with u₁ ⟨hu₁_val, hu₁_mem, hu₁_regs⟩
     rw [(hvalF _ hXp).1] at hu₁_val

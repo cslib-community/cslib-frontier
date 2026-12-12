@@ -744,7 +744,8 @@ private theorem mem_parallel_edges {n : ℕ} {N₀ N₁ : MonotoneSwitchingNetwo
       exact (Relation.ReflTransGen.single hbridge1).trans
         (hmid.trans (Relation.ReflTransGen.single hbridge2))
 
-private def combineAux {n : ℕ} (zero : Bool)
+/-- Auxiliary constant-eliminating combination for monotone formula translation. -/
+@[expose] def combineAux {n : ℕ} (zero : Bool)
     (comb : MonotoneSwitchingNetwork n → MonotoneSwitchingNetwork n → MonotoneSwitchingNetwork n)
     (l r : Bool ⊕ MonotoneSwitchingNetwork n) : Bool ⊕ MonotoneSwitchingNetwork n :=
   match l, r with
@@ -806,7 +807,7 @@ private theorem combineAux_spec {n : ℕ} (zero : Bool) (op : Bool → Bool → 
 
 /-- Constant-eliminating translation of a monotone formula into a Boolean constant or an
 undirected monotone switching network with at most `2 * leafSize` vertices. -/
-private def ofFormulaAux {n : ℕ} :
+@[expose] def ofFormulaAux {n : ℕ} :
     Formula Monotone.signature n → Bool ⊕ MonotoneSwitchingNetwork n
   | .input i => .inr (input n i)
   | .gate (.const b) _ => .inl b
@@ -835,7 +836,7 @@ private theorem ofFormulaAux_spec {n : ℕ} (F : Formula Monotone.signature n) :
 
 /-- Undirected monotone switching network simulating a monotone formula `F` with vertex count
 at most `2 * F.leafSize + 2`. -/
-def ofFormula {n : ℕ} (F : Formula Monotone.signature n) :
+@[expose] def ofFormula {n : ℕ} (F : Formula Monotone.signature n) :
     MonotoneSwitchingNetwork n :=
   match ofFormulaAux F with
   | .inl b => const n b

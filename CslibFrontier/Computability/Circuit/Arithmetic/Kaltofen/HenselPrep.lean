@@ -15,10 +15,11 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.RingTheory.Coprime.Basic
 
+import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
+import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.Line
 import CslibFrontier.Foundations.RingTheory.Polynomial.FractionRingCoprime
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Algebra.MvPolynomial.Funext
 import Mathlib.RingTheory.Polynomial.Resultant.Basic
 import Mathlib.Tactic.Ring
 
@@ -186,26 +187,14 @@ theorem eval₂_one_eq_double_sum {F : Type*} [CommRing F] {m d : ℕ}
 
 /-! ### Private shear helpers, Gauss's lemma, and resultant coprime specialization -/
 
-private lemma exists_eval_ne_zero {F : Type*} [CommRing F] [IsDomain F] [Infinite F] {σ : Type*}
-    {p : MvPolynomial σ F} (hp : p ≠ 0) :
-    ∃ x : σ → F, MvPolynomial.eval x p ≠ 0 := by
-  by_contra! h
-  exact hp (MvPolynomial.funext fun x ↦ (h x).trans (map_zero _).symm)
-
 private lemma exists_shear_top_ne_zero {F : Type*} [Field F] [Infinite F] {m : ℕ}
     {p : MvPolynomial (Fin (m + 1)) F} (hp : p ≠ 0) :
     ∃ α : Fin m → F,
       MvPolynomial.eval (Fin.cons 1 α)
         (MvPolynomial.homogeneousComponent p.totalDegree p) ≠ 0 := by
-  classical
-  obtain ⟨s, hs, hmax⟩ := Finset.exists_max_image p.support (fun s ↦ s.sum fun _ k ↦ k)
-    (MvPolynomial.support_nonempty.mpr hp)
-  have hsd : Finsupp.degree s = p.totalDegree := le_antisymm
-    (Finset.le_sup (f := fun t : Fin (m + 1) →₀ ℕ ↦ t.sum fun _ k ↦ k) hs) (Finset.sup_le hmax)
-  obtain ⟨v, hv⟩ := exists_eval_ne_zero (mul_ne_zero (MvPolynomial.X_ne_zero 0)
-    fun (h0 : MvPolynomial.homogeneousComponent p.totalDegree p = 0) ↦
-      MvPolynomial.mem_support_iff.mp hs <| by
-        simpa [MvPolynomial.coeff_homogeneousComponent, hsd] using congrArg (fun r ↦ r.coeff s) h0)
+  obtain ⟨v, hv⟩ := Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero
+    (mul_ne_zero (MvPolynomial.X_ne_zero 0)
+      (MvPolynomial.homogeneousComponent_totalDegree_ne_zero hp))
   rw [map_mul, MvPolynomial.eval_X] at hv
   refine ⟨fun i ↦ (v 0)⁻¹ * v i.succ, ?_⟩
   rw [show Fin.cons (1 : F) (fun i ↦ (v 0)⁻¹ * v i.succ) = (v 0)⁻¹ • v from
@@ -250,7 +239,7 @@ theorem exists_eval_isCoprime_of_isRelPrime {F : Type*} [Field F] [Infinite F] {
         (Polynomial.natDegree_map_eq_of_injective (IsFractionRing.injective R (FractionRing R)) G₁)
         (Polynomial.natDegree_map_eq_of_injective (IsFractionRing.injective R (FractionRing R)) H₁),
         hzero, map_zero])).2 (Polynomial.isCoprime_map_fractionRing_of_isRelPrime hrel)
-  obtain ⟨β, hβ⟩ := exists_eval_ne_zero
+  obtain ⟨β, hβ⟩ := Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero
     (mul_ne_zero (mul_ne_zero (Polynomial.leadingCoeff_ne_zero.mpr hG0)
       (Polynomial.leadingCoeff_ne_zero.mpr hH0)) hres_ne)
   rw [map_mul, map_mul] at hβ

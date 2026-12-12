@@ -49,6 +49,8 @@ open leanprover-community/mathlib4#33601.
   one-step rewrites and derivations from a single nonterminal.
 * `ContextFreeGrammar.derives_of_unitReach`: reflexive-transitive unit-rule reachability implies
   derivation.
+* `ContextFreeGrammar.exists_finset_terminal`: every context-free grammar generates words over a
+  finite sub-alphabet of terminals.
 * `Symbol.flatMap_terminal_eq`: flattening a terminal-preserving symbol-to-word map over a terminal
   word leaves it unchanged.
 * `Symbol.map`, `ContextFreeRule.map`, `ContextFreeGrammar.produces_map_iff`,
@@ -188,6 +190,30 @@ theorem derives_of_unitReach {A B : g.NT}
   | refl => exact .refl _
   | tail _ hstep ih =>
     exact ih.trans_produces (produces_nonterminal_iff.mpr ⟨_, hstep, rfl, rfl⟩)
+
+/-- Every context-free grammar generates words over a finite sub-alphabet of terminals. -/
+theorem exists_finset_terminal (g : ContextFreeGrammar T) :
+    ∃ S : Finset T, ∀ w ∈ g.language, ∀ a ∈ w, a ∈ S := by
+  classical
+  let S : Finset T := (g.rules.toList.flatMap fun r =>
+    r.output.filterMap fun s =>
+      match s with | .terminal a => some a | .nonterminal _ => none).toFinset
+  have hinv : ∀ {u v : List (Symbol T g.NT)}, g.Derives u v →
+      (∀ a, Symbol.terminal a ∈ u → a ∈ S) → ∀ a, Symbol.terminal a ∈ v → a ∈ S := by
+    intro u v hder hu
+    induction hder with
+    | refl => exact hu
+    | tail _ hstep ih =>
+      intro a ha
+      obtain ⟨r, hr, hrw⟩ := hstep
+      obtain ⟨p, q, hpq, rfl⟩ := hrw.exists_parts
+      simp only [List.mem_append] at ha
+      rcases ha with (hap | har) | haq
+      · exact ih a (by rw [hpq]; simp [hap])
+      · exact List.mem_toFinset.mpr (List.mem_flatMap.mpr
+          ⟨r, Finset.mem_toList.mpr hr, List.mem_filterMap.mpr ⟨.terminal a, har, rfl⟩⟩)
+      · exact ih a (by rw [hpq]; simp [haq])
+  exact ⟨S, fun w hw a ha => hinv hw (fun _ hb => by simp at hb) a (List.mem_map_of_mem ha)⟩
 
 end ContextFreeGrammar
 

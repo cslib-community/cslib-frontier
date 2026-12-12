@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Factorization.ImplicitRoot
 import CslibFrontier.Computability.Circuit.Arithmetic.Factorization.SymmetricRootFormula
 import CslibFrontier.Computability.Circuit.Arithmetic.Gradient
 import CslibFrontier.Foundations.Data.MvPolynomial.LowDegreeRoot
+import CslibFrontier.Foundations.Data.MvPolynomial.Units
 import CslibFrontier.Foundations.RingTheory.PowerSeries.BlowupFurstenberg
 import CslibFrontier.Foundations.RingTheory.PowerSeries.MultivariateHensel
 import CslibFrontier.Tactic.TotalDegree
@@ -416,9 +417,8 @@ private lemma adjoinRoot_eval_specZeroPoly_eq_zero {F : Type*} [Field F] {n : �
 
 private theorem aw_prod_truncTotal_mvHenselRoot {F L : Type u} [Field F] [CharZero F]
     [Field L] [Algebra F L] {n d : ℕ}
-    {P_h : MvPolynomial (Fin (n + 1)) F} (hsep : (specZeroPoly P_h).Separable)
+    {P_h : MvPolynomial (Fin (n + 1)) F}
     {μ : Polynomial F} (hμ_mon : μ.Monic) (hμ_irr : Irreducible μ)
-    (hμ_dvd : μ ∣ specZeroPoly P_h)
     (β : Fin μ.natDegree → L)
     (hμ_split : μ.map (algebraMap F L) =
       ∏ i : Fin μ.natDegree, ((Polynomial.X : Polynomial L) - Polynomial.C (β i))) :
@@ -485,7 +485,7 @@ private theorem aw_prod_truncTotal_mvHenselRoot {F L : Type u} [Field F] [CharZe
       (by simpa [Polynomial.aeval_def] using hα_root)
     have hlift_α : lift_i α = β i :=
       AdjoinRoot.liftAlgHom_root (p := μ) (Algebra.ofId F L) (β i) _
-    rw [← mvHenselRoot_map_algHom hsep lift_i hlift_α (adjoinRoot_eval_specZeroPoly_eq_zero hμ_dvd),
+    rw [← hlift_α, ← mvHenselRoot_map_algHom P_h lift_i α,
       show MvPowerSeries.truncTotal (d + 1)
           (MvPowerSeries.map lift_i.toRingHom (mvHenselRoot P_h α)) =
         MvPolynomial.map lift_i.toRingHom P_E by
@@ -607,7 +607,7 @@ private theorem border_approx_irred_factor_of_mu {F : Type u} [Field F] [CharZer
       MvPolynomial.map (algebraMap F L) Φ_u =
         ∏ i : Fin d_u, MvPowerSeries.truncTotal (d + 1) (mvHenselRoot P_h (β i)) :=
     fun L _ _ _ β hμ_split =>
-      aw_prod_truncTotal_mvHenselRoot hsep hμ_mon hμ_irr hμ_dvd β hμ_split
+      aw_prod_truncTotal_mvHenselRoot hμ_mon hμ_irr β hμ_split
   have hΦ_deg : Φ_u.totalDegree ≤ d_u * d := by
     obtain ⟨β, hμ_prod⟩ := exists_fin_roots_of_monic_map (L := AlgebraicClosure F) hμ_mon
     rw [← MvPolynomial.totalDegree_map_of_injective (algebraMap F (AlgebraicClosure F)).injective,

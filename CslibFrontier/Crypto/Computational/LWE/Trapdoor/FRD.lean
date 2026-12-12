@@ -11,11 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.ZMod.Defs
+public import Mathlib.RingTheory.AdjoinRoot
 
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.LinearAlgebra.Matrix.ToLin
-import Mathlib.RingTheory.AdjoinRoot
 
 /-!
 # Full-rank-difference (FRD) tag encoding over `ZMod (2 ^ w)`
@@ -47,7 +45,11 @@ iff its determinant reduces to a unit modulo `2`.
 
 ## Main results
 
+* `Cslib.Crypto.LWE.Trapdoor.leftMulMatrix_adjoinRoot_root`: companion-matrix formula for left
+  multiplication by `AdjoinRoot.root f` over any commutative ring.
 * `Cslib.Crypto.LWE.Trapdoor.frdMatrix_zero`: the zero tag maps to the zero matrix.
+* `Cslib.Crypto.LWE.Trapdoor.frdMatrix_eq_sum_pow`: explicit companion-matrix power sum for
+  `frdMatrix w f u` when `f.natDegree = n`.
 * `Cslib.Crypto.LWE.Trapdoor.frdMatrix_sub_isUnit`: distinct tags map to matrices with invertible
   difference over `ZMod (2 ^ w)` (`f` irreducible of degree `n`).
 * `Cslib.Crypto.LWE.Trapdoor.frdMatrix_isUnit`: nonzero tags map to invertible matrices.
@@ -95,6 +97,59 @@ private noncomputable def companionHom (hf : f.Monic) (hn : f.natDegree = n) :
 private theorem companionMod2_eq (hf : f.Monic) (hn : f.natDegree = n) :
     companionMod2 f n = companionHom hf hn (AdjoinRoot.root f) := by
   rw [companionMod2, dite_eq_left ⟨hf, hn⟩]
+  rfl
+
+/-- Left multiplication by `AdjoinRoot.root f` in `AdjoinRoot.powerBasis' hf` is the companion
+matrix of `f` over any commutative ring `R`. -/
+theorem leftMulMatrix_adjoinRoot_root {R : Type*} [CommRing R] {f : R[X]} (hf : f.Monic) :
+    Algebra.leftMulMatrix (AdjoinRoot.powerBasis' hf).basis (AdjoinRoot.root f) =
+      Matrix.of fun i j : Fin (AdjoinRoot.powerBasis' hf).dim =>
+        if j.val + 1 = (AdjoinRoot.powerBasis' hf).dim then -f.coeff i.val
+        else if i.val = j.val + 1 then 1 else 0 := by
+  cases subsingleton_or_nontrivial R
+  · exact Subsingleton.elim _ _
+  have hmin : (AdjoinRoot.powerBasis' hf).minpolyGen = f := by
+    set pb := AdjoinRoot.powerBasis' hf
+    by_contra hne
+    have hlt : (f - pb.minpolyGen).degree < pb.dim := by
+      rw [AdjoinRoot.powerBasis'_dim, ← Polynomial.degree_eq_natDegree hf.ne_zero]
+      exact Polynomial.degree_sub_lt_left (by
+          rw [pb.degree_minpolyGen, AdjoinRoot.powerBasis'_dim,
+            Polynomial.degree_eq_natDegree hf.ne_zero])
+        hf.ne_zero (by rw [hf.leadingCoeff, pb.minpolyGen_monic.leadingCoeff])
+    have hroot : Polynomial.aeval pb.gen (f - pb.minpolyGen) = 0 := by
+      rw [map_sub, pb.aeval_minpolyGen, AdjoinRoot.powerBasis'_gen, AdjoinRoot.aeval_eq,
+        AdjoinRoot.mk_self, sub_zero]
+    exact (pb.dim_le_degree_of_root (sub_ne_zero.mpr (Ne.symm hne)) hroot).not_gt hlt
+  simpa only [AdjoinRoot.powerBasis'_gen, hmin] using (AdjoinRoot.powerBasis' hf).leftMulMatrix
+
+/-- Explicit companion-matrix power sum for `frdMatrix w f u` when `f.natDegree = n`. -/
+theorem frdMatrix_eq_sum_pow (hn : f.natDegree = n) (u : Fin n → ZMod 2) :
+    frdMatrix w f u =
+      ∑ i : Fin n, ((u i).val : ZMod (2 ^ w)) •
+        (Matrix.of fun r c : Fin n =>
+          if c.val + 1 = n then ((f.coeff r.val).val : ZMod (2 ^ w))
+          else if r.val = c.val + 1 then 1 else 0) ^ (i : ℕ) := by
+  by_cases hn0 : n = 0
+  · subst hn0
+    exact Subsingleton.elim _ _
+  have hf : f.Monic :=
+    (by decide : ∀ c : ZMod 2, c ≠ 0 → c = 1) _ (Polynomial.leadingCoeff_ne_zero.2 fun h =>
+      hn0 (by rw [← hn, h, natDegree_zero]))
+  have hC : companionLift w f n = Matrix.of fun r c : Fin n =>
+      if c.val + 1 = n then ((f.coeff r.val).val : ZMod (2 ^ w))
+      else if r.val = c.val + 1 then 1 else 0 := by
+    subst hn
+    ext r c
+    rw [companionLift, Matrix.map_apply, companionMod2, dite_eq_left ⟨hf, rfl⟩]
+    change liftMod2 w (Algebra.leftMulMatrix (AdjoinRoot.powerBasis' hf).basis
+      (AdjoinRoot.root f) (finCongr (AdjoinRoot.powerBasis'_dim hf).symm r)
+      (finCongr (AdjoinRoot.powerBasis'_dim hf).symm c)) = _
+    rw [leftMulMatrix_adjoinRoot_root hf]
+    simp only [Matrix.of_apply, AdjoinRoot.powerBasis'_dim, finCongr_apply, Fin.val_cast,
+      CharTwo.neg_eq]
+    split_ifs <;> simp only [liftMod2, ZMod.val_one, Nat.cast_one, ZMod.val_zero, Nat.cast_zero]
+  rw [frdMatrix, hC]
   rfl
 
 /-- The zero tag is encoded by the zero matrix. -/

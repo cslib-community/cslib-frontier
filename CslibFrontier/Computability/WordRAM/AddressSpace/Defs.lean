@@ -53,6 +53,8 @@ of `Cslib.DataStructure.StateTransitionSpec`.
 * `Cslib.WordRAM.AddressSpace.Op.ReadsWidth`, `Cslib.WordRAM.AddressSpace.Instr.ReadsWidth`,
   `Cslib.WordRAM.AddressSpace.Program.ReadsWidth`: syntactic CPU-register-width read predicates
   with decidability instances.
+* `Cslib.WordRAM.AddressSpace.Op.mapPort`: reindex address space ports of a data instruction along a
+  port map backed by pointwise capability inclusion.
 * `Cslib.WordRAM.AddressSpace.Op.weaken`, `Cslib.WordRAM.AddressSpace.Instr.weaken`,
   `Cslib.WordRAM.AddressSpace.Program.weaken`: capability weakening along pointwise `≤` on
   `AddressSpaceSig`.
@@ -499,20 +501,26 @@ theorem Op.eval_mono_width [DecidableEq ι] {w w' : ℕ} {o : Op σ B r} {x y : 
     exact Data.put_eq_some.mpr ⟨hv.mono hw, rfl⟩
   | copy | store | shrink => exact h
 
-/-- Coerce a data instruction along a pointwise inclusion of address space capabilities. -/
-@[expose] def Op.weaken (hσ : σ₁ ≤ σ₂) : Op σ₁ B r → Op σ₂ B r
+/-- Reindex the address space ports referenced by a data instruction along `f`. -/
+@[expose] def Op.mapPort {ι₁ : Type*} {ι₂ : Type*}
+    {σ₁ : AddressSpaceSig ι₁} {σ₂ : AddressSpaceSig ι₂}
+    (f : ι₁ → ι₂) (hle : ∀ i, σ₁ i ≤ σ₂ (f i)) : Op σ₁ B r → Op σ₂ B r
   | .const d v => .const d v
   | .copy d s => .copy d s
-  | .alu f d args => .alu f d args
-  | .load d t a => .load d t a
+  | .alu fn d args => .alu fn d args
+  | .load d t a => .load d (f t) a
   | .store t ht a s =>
-    let ⟨hwrite, _, _⟩ := hσ t
-    .store t (hwrite ht) a s
+    let ⟨hwrite, _, _⟩ := hle t
+    .store (f t) (hwrite ht) a s
   | .shrink t ht =>
-    let ⟨_, _, hshrink⟩ := hσ t
-    .shrink t (hshrink ht)
-  | .addressSpaceLen d t => .addressSpaceLen d t
-  | .addressSpaceWidth d t => .addressSpaceWidth d t
+    let ⟨_, _, hshrink⟩ := hle t
+    .shrink (f t) (hshrink ht)
+  | .addressSpaceLen d t => .addressSpaceLen d (f t)
+  | .addressSpaceWidth d t => .addressSpaceWidth d (f t)
+
+/-- Coerce a data instruction along a pointwise inclusion of address space capabilities. -/
+@[expose] def Op.weaken (hσ : σ₁ ≤ σ₂) (o : Op σ₁ B r) : Op σ₂ B r :=
+  o.mapPort id hσ
 
 /-- Coerce an instruction along a pointwise inclusion of address space capabilities. -/
 @[expose] def Instr.weaken (hσ : σ₁ ≤ σ₂) : Instr σ₁ B r → Instr σ₂ B r

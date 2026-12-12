@@ -19,9 +19,8 @@ import Mathlib.Algebra.MvPolynomial.CommRing
 A formal variable has total degree at most one, even over the trivial coefficient semiring, and its
 `n`-th power has total degree at most `n` (`totalDegree_X_le`, `totalDegree_X_pow_le`), with the
 same bound and exact value for `1 - X i` (`totalDegree_one_sub_X_le`, `totalDegree_one_sub_X`).
-Mapping coefficients cannot increase total degree (`totalDegree_map_le`), and injective coefficient
-maps preserve it (`totalDegree_map_of_injective`); multiplying by a constant cannot increase total
-degree (`totalDegree_C_mul_le`). Structural combinators propagate explicit bounds
+Mapping coefficients or multiplying by a constant cannot increase total degree
+(`totalDegree_map_le`, `totalDegree_C_mul_le`). Structural combinators propagate explicit bounds
 through sums, differences, products, powers, and finite products (`totalDegree_add_le`,
 `totalDegree_sub_le`, `totalDegree_mul_le`, `totalDegree_pow_le`, `totalDegree_finsetProd_le`,
 `totalDegree_finsetProd_le_card_mul`). These bounds support divided differences and residue
@@ -163,12 +162,6 @@ theorem totalDegree_map_le {S T σ : Type*} [CommSemiring S] [CommSemiring T]
     (φ : S →+* T) (v : MvPolynomial σ S) :
     (v.map φ).totalDegree ≤ v.totalDegree :=
   Finset.sup_mono (MvPolynomial.support_map_subset φ v)
-
-/-- Mapping coefficients along an injective ring homomorphism preserves total degree. -/
-theorem totalDegree_map_of_injective {S T σ : Type*} [CommSemiring S] [CommSemiring T]
-    {φ : S →+* T} (hφ : Function.Injective φ) (v : MvPolynomial σ S) :
-    (v.map φ).totalDegree = v.totalDegree := by
-  rw [totalDegree, totalDegree, support_map_of_injective v hφ]
 
 /-- The degree vector of `F`: its degree `degreeOf i F` in each variable `i`. -/
 noncomputable def degreeVec {σ R : Type*} [CommSemiring R] [DecidableEq σ]

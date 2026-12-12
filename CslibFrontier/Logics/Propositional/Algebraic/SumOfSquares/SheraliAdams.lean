@@ -433,17 +433,88 @@ structure LocalDistribution [DecidableEq σ] (I : Set (MvPolynomial σ R)) (d : 
   consistent : ∀ {U V : Finset σ} (hU : #U ≤ d) (hV : #V ≤ d) (hUV : U ⊆ V) (z : ↥U → Bool),
     ∑ y ∈ Finset.univ.filter (fun y : ↥V → Bool => ∀ u : ↥U, y ⟨u.val, hUV u.property⟩ = z u),
       prob V hV y = prob U hU z
-  /-- Every Sherali–Adams term with factor in `I` has nonnegative moment. -/
-  term_nonneg : ∀ (pos neg : Finset σ), Disjoint pos neg →
-    ∀ (factor : Option (MvPolynomial σ R)), (∀ f ∈ factor, f ∈ I) →
-      #pos + #neg + factor.elim 0 MvPolynomial.totalDegree ≤ d →
+  /-- Every Sherali–Adams term multiplied by an inequality `f ∈ I` has nonnegative moment. -/
+  ineq_nonneg : ∀ (pos neg : Finset σ), Disjoint pos neg →
+    ∀ f ∈ I, #pos + #neg + f.totalDegree ≤ d →
       0 ≤ PseudoExpectation.multilinearMomentMap (R := R)
         (fun S => if hS : #S ≤ d then
           ∑ y ∈ Finset.univ.filter (fun y : ↥S → Bool => ∀ s : ↥S, y s = true),
             prob S hS y else 0)
-        (juntaPoly pos neg * factor.elim 1 id)
+        (juntaPoly pos neg * f)
 
 namespace LocalDistribution
+
+/-- The multilinear moment of `juntaPoly pos neg` under a locally consistent `0/1` distribution `μ`
+equals `μ.prob (pos ∪ neg)` on the indicator assignment of `pos` whenever `pos` and `neg` are
+disjoint and `#pos + #neg ≤ d`. -/
+theorem multilinearMomentMap_juntaPoly [DecidableEq σ] {I : Set (MvPolynomial σ R)} {d : ℕ}
+    (μ : LocalDistribution (σ := σ) (R := R) I d)
+    {pos neg : Finset σ} (hdisj : Disjoint pos neg) (hcard : #pos + #neg ≤ d) :
+    PseudoExpectation.multilinearMomentMap (R := R)
+      (fun S => if hS : #S ≤ d then
+        ∑ y ∈ Finset.univ.filter (fun y : ↥S → Bool => ∀ s : ↥S, y s = true), μ.prob S hS y
+      else 0)
+      (juntaPoly pos neg) =
+      μ.prob (pos ∪ neg) ((card_union_le pos neg).trans hcard)
+        (fun u => decide (u.val ∈ pos)) := by
+  induction neg using Finset.induction_on generalizing pos with
+  | empty =>
+    have hprod : (∏ v ∈ pos, (X v : MvPolynomial σ R)) =
+        monomial (Finsupp.indicator pos fun _ _ => (1 : ℕ)) 1 := by
+      simpa using MvPolynomial.prod_X_pow (R := R) (fun _ : σ => 1) pos
+    have hsupp : (Finsupp.indicator pos fun _ _ => (1 : ℕ)).support = pos :=
+      Finset.ext fun _ => by simp [Finsupp.indicator_apply]
+    have hpos : #pos ≤ d := by simpa using hcard
+    rw [juntaPoly_def, prod_empty, mul_one, hprod, PseudoExpectation.multilinearMomentMap_monomial,
+      hsupp, one_mul, dite_eq_left hpos,
+      show (Finset.univ.filter fun y : ↥pos → Bool => ∀ s : ↥pos, y s = true) =
+        {fun _ => true} from Finset.ext fun _ => by simp [funext_iff], sum_singleton]
+    have hcast : ∀ U (hU : #U ≤ d), U = pos →
+        μ.prob pos hpos (fun _ => true) = μ.prob U hU (fun u => decide (u.val ∈ pos)) :=
+      fun | _, hU, rfl => congrArg (μ.prob _ hU) (funext fun u => by simp [u.property])
+    exact hcast (pos ∪ ∅) ((card_union_le pos ∅).trans hcard) (union_empty pos)
+  | @insert w neg hw ih =>
+    have hw_pos : w ∉ pos := Finset.disjoint_right.1 hdisj (mem_insert_self w neg)
+    have hdisj' : Disjoint pos neg := Finset.disjoint_of_subset_right (subset_insert w neg) hdisj
+    have hdisj_w : Disjoint (insert w pos) neg := Finset.disjoint_insert_left.2 ⟨hw, hdisj'⟩
+    rw [card_insert_of_notMem hw] at hcard
+    have hcard_w : #(insert w pos) + #neg ≤ d := by linarith [card_insert_of_notMem hw_pos]
+    have hpoly : juntaPoly (R := R) pos (insert w neg) =
+        juntaPoly pos neg - juntaPoly (insert w pos) neg := by
+      simp only [juntaPoly_def, prod_insert hw, prod_insert hw_pos]
+      ring
+    rw [hpoly, map_sub, ih hdisj' (by omega), ih hdisj_w hcard_w]
+    let U := pos ∪ neg
+    let V := pos ∪ insert w neg
+    let yT : ↥V → Bool := fun u => decide (u.val ∈ insert w pos)
+    let yF : ↥V → Bool := fun u => decide (u.val ∈ pos)
+    have hU : #U ≤ d := (card_union_le pos neg).trans (by omega)
+    have hV : #V ≤ d := (card_union_le pos (insert w neg)).trans (by omega)
+    have hUV : U ⊆ V := Finset.union_subset_union_right (subset_insert w neg)
+    have hwV : w ∈ V := mem_union_right pos (mem_insert_self w neg)
+    have hcastW : ∀ W (hW : #W ≤ d), W = V →
+        μ.prob W hW (fun u => decide (u.val ∈ insert w pos)) = μ.prob V hV yT :=
+      fun | _, _, rfl => rfl
+    rw [hcastW _ ((card_union_le _ _).trans hcard_w) (by simp [V, insert_union, union_insert])]
+    have hcons := μ.consistent hU hV hUV (fun u => decide (u.val ∈ pos))
+    have hfilt : (Finset.univ.filter fun y : ↥V → Bool =>
+          ∀ u : ↥U, y ⟨u.val, hUV u.property⟩ = decide (u.val ∈ pos)) = {yT, yF} := by
+      ext y
+      simp only [mem_filter, mem_univ, true_and, mem_insert, mem_singleton]
+      refine ⟨fun hy => ?_, ?_⟩
+      · have hy_eq : y = fun u : ↥V => if u.val = w then y ⟨w, hwV⟩ else decide (u.val ∈ pos) :=
+          funext fun ⟨v, hv⟩ => dite (v = w)
+            (fun h => (congrArg y (Subtype.ext h)).trans (ite_eq_left h).symm)
+            (fun h => (hy ⟨v, by simpa [V, U, h] using hv⟩).trans (ite_eq_right h).symm)
+        rcases Bool.dichotomy (y ⟨w, hwV⟩) with hyw | hyw
+        · exact Or.inr (hy_eq.trans (funext fun ⟨v, _⟩ => by
+            simpa [yF, hyw] using fun h (hvw : v = w) => hw_pos (hvw ▸ h)))
+        · exact Or.inl (hy_eq.trans (funext fun ⟨v, _⟩ => by simp [yT, hyw]))
+      · rintro (rfl | rfl) ⟨v, hv⟩
+        · simp [yT, show v ≠ w from fun h => absurd (h ▸ hv) (by simp [U, hw_pos, hw])]
+        · rfl
+    rw [hfilt, sum_pair (fun h => by simpa [yT, yF, hw_pos] using congrFun h ⟨w, hwV⟩)] at hcons
+    exact (eq_sub_of_add_eq' hcons).symm
 
 /-- Every locally consistent `0/1` probability distribution induces a Sherali–Adams
 `PseudoExpectation` of degree `d`. -/
@@ -463,7 +534,14 @@ noncomputable def toPseudoExpectation [DecidableEq σ] {I : Set (MvPolynomial σ
         exact absurd s.property (notMem_empty _)
       rw [hsub]
       exact μ.sum_prob_eq_one ∅ (Nat.zero_le _))
-    μ.term_nonneg
+    (fun pos neg hdisj factor hf hdeg => by
+      cases factor with
+      | none =>
+        simp only [Option.elim_none, mul_one] at hdeg ⊢
+        rw [μ.multilinearMomentMap_juntaPoly hdisj hdeg]
+        exact μ.prob_nonneg _ _ _
+      | some f =>
+        exact μ.ineq_nonneg pos neg hdisj f (hf f rfl) hdeg)
 
 /-- `LocalDistribution.toPseudoExpectation` evaluates monomials via the all-`true` marginal mass
 on subsets of size at most `d`. -/

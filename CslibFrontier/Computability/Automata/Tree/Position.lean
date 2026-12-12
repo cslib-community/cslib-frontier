@@ -25,7 +25,8 @@ finite ranked trees (`Cslib.Logic.TreeMSO`).
 
 ## Main definitions
 
-* `Cslib.Automata.Tree.RTree.rootSym`: the symbol at the root of a ranked tree.
+* `Cslib.Automata.Tree.RTree.rootSym`, `Cslib.Automata.Tree.Context.rootSym?`: the symbol at the
+  root of a ranked tree or single-hole context.
 * `Cslib.Automata.Tree.RTree.subtree?`: partial subtree lookup along a child-index address.
 * `Cslib.Automata.Tree.RTree.Pos`: the type of valid positions (tree domain `dom(t)`) of `t`.
 * `Cslib.Automata.Tree.RTree.rootPos`, `Cslib.Automata.Tree.RTree.childShift`,
@@ -320,3 +321,20 @@ theorem countSym_eq_one_iff (p : A.Symbol → Bool) (t : RTree A) :
               exact absurd (Fin.ext (List.cons.inj heq).left) hj
 
 end Cslib.Automata.Tree.RTree
+
+namespace Cslib.Automata.Tree.Context
+
+variable {A : RankedAlphabet.{u}}
+
+/-- The root symbol of a single-hole context, or `none` for the trivial hole context. -/
+@[expose] def rootSym? : Context A → Option A.Symbol
+  | .hole => none
+  | .node f _ _ _ => some f
+
+@[simp] theorem rootSym?_hole : (Context.hole : Context A).rootSym? = none := rfl
+
+@[simp] theorem rootSym?_node (f : A.Symbol) (idx : Fin (A.rank f)) (hc : Context A)
+    (oc : (i : Fin (A.rank f)) → i ≠ idx → RTree A) :
+    (Context.node f idx hc oc).rootSym? = some f := rfl
+
+end Cslib.Automata.Tree.Context

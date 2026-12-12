@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.Probabilistic.UntilBad
+public import CslibFrontier.Languages.Probabilistic.QueryCount
+public import Mathlib.Probability.ProbabilityMassFunction.Monad
 import CslibFrontier.Probability.PMF.BindFailure
-import CslibFrontier.Probability.PMF.Event
 
 /-!
 # Accumulating bad-event probability with two query costs
@@ -79,7 +79,8 @@ theorem toOuterMeasure_bad_le_two_budgets {ι σ β : Type} {spec : ι → Type}
             add_le_add (add_le_add hb le_rfl) le_rfl
         _ = b s + ((k₁ + cost₁ q : ℕ) : ℝ≥0∞) * δ +
               (((k₂ - cost₂ q) + cost₂ q : ℕ) : ℝ≥0∞) * δ' := by
-            simp only [Nat.cast_add]; ring
+            simp only [Nat.cast_add]
+            ring
         _ = b s + ((k₁ + cost₁ q : ℕ) : ℝ≥0∞) * δ + (k₂ : ℝ≥0∞) * δ' := by
             rw [Nat.sub_add_cancel hle₂]
     simp only [run_interpret_bind, run_interpret_query, Probability.PMF.monad_bind_eq_bind]
