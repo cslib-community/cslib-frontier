@@ -11,11 +11,11 @@ public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204ResponseBinding
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.QueryCount
+public import CslibFrontier.Languages.Probabilistic.Vector
 import Batteries.Data.Vector.Lemmas
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -471,9 +471,9 @@ theorem evalPure_signingQueries_succ {R : Type} (H : Xofs) (s : Level) (sk : Pri
       | some none =>
         OracleComp.evalPure (ExtendableOutput.Request.answer H.h256)
           (signingQueries s sk A μ seed reply fuel (κ + s.params.ℓ)) := by
-  simp only [signingQueries, signingRetryLoop, OracleComp.evalPure_bind,
-    evalPure_signingAttemptReads, Xofs.attempt, Xofs.attemptWithMask, AttemptCommitment.ofMask,
-    tabulateRingVector_eq]
+  rw [signingQueries_succ]
+  simp only [OracleComp.evalPure_bind, evalPure_signingAttemptReads, Xofs.attempt,
+    Xofs.attemptWithMask, AttemptCommitment.ofMask, tabulateRingVector_eq]
   rcases finishSigningAttempt s sk (ringVectorCoeffs (H.expandMask s seed κ)) _ _ _ with
     _ | _ | _ <;> rfl
 
@@ -757,13 +757,6 @@ and accept a verifying triple precisely when the signer never returned it. -/
     (ProbOracleComp.runWith (H.signingOracle s keys.secretKey) (adv keys.publicKey) []).map
       fun (f, log) => H.winsForgery s keys.publicKey f log
 
-/-- Unfold `Xofs.sufCmaGame` for any adaptive signing forger `adv`. -/
-theorem Xofs.sufCmaGame_eq (H : Xofs) (s : Level) (adv : SigningForger) :
-    H.sufCmaGame s adv =
-      H.keyExperiment s fun keys =>
-        (ProbOracleComp.runWith (H.signingOracle s keys.secretKey) (adv keys.publicKey) []).map
-          fun (f, log) => H.winsForgery s keys.publicKey f log := rfl
-
 /-- FIPS 202 specialization of the strong chosen-message game. -/
 noncomputable abbrev sufCmaGame := Xofs.sufCmaGame Xofs.shake
 
@@ -914,23 +907,6 @@ Malformed requests return the FIPS error. A rejected response retries with the n
           finishSigningAttempt s st.sk prep.mask prep.product d (sampleInBallBytes s tape)
         (updated, afterAttempt K st result)
   else PMF.pure (table, none)
-
-/-- `Xofs.refreshFirstSign` immediately rejects requests whose context exceeds 255 bytes without
-modifying the digest table. -/
-theorem Xofs.refreshFirstSign_of_context_gt (H : Xofs) (s : Level) (seen : List Bool → ℕ)
-    (bytes : List Byte) (q : SigningQuery) (rnd : FixedBytes 32)
-    (table : digestRows s → FixedBytes 221) (hq : 255 < q.context.length) :
-    H.refreshFirstSign s seen bytes q rnd table = PMF.pure (table, none) := by
-  simp [Xofs.refreshFirstSign, Nat.not_le_of_gt hq]
-
-/-- When signing initialization fails, `Xofs.refreshFirstSign` returns `(table, none)` without
-modifying the digest table. -/
-theorem Xofs.refreshFirstSign_of_startSigning_none (H : Xofs) (s : Level) (seen : List Bool → ℕ)
-    (bytes : List Byte) (q : SigningQuery) (rnd : FixedBytes 32)
-    (table : digestRows s → FixedBytes 221)
-    (hs : H.startSigning s bytes (formatMessage q.message q.context) rnd = none) :
-    H.refreshFirstSign s seen bytes q rnd table = PMF.pure (table, none) := by
-  simp [Xofs.refreshFirstSign, hs]
 
 private theorem refreshFirstSign_bind {α : Type} {H : Xofs} {s : Level} {seed : FixedBytes 32}
     {keys : KeyPair} (hg : H.keyGen s seed = some keys) (seen : List Bool → ℕ)
