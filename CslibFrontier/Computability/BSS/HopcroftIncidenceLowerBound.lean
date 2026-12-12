@@ -275,16 +275,6 @@ theorem lineThrough_contains_right (p q : ℝ × ℝ) : (lineThrough p q).Contai
     field_simp [hne]
     ring
 
-/-- Two distinct points in `ℝ²` determine a unique `AffineLineR2`. -/
-theorem affineLineR2_eq_of_contains_two {ℓ₁ ℓ₂ : AffineLineR2} {p q : ℝ × ℝ} (hpq : p ≠ q)
-    (h1p : ℓ₁.Contains p) (h1q : ℓ₁.Contains q)
-    (h2p : ℓ₂.Contains p) (h2q : ℓ₂.Contains q) : ℓ₁ = ℓ₂ :=
-  affineLineR2Equiv.injective <| affineLine2_eq_of_contains_two hpq
-    ((affineLineR2Equiv_contains_iff ℓ₁ p).mpr h1p)
-    ((affineLineR2Equiv_contains_iff ℓ₁ q).mpr h1q)
-    ((affineLineR2Equiv_contains_iff ℓ₂ p).mpr h2p)
-    ((affineLineR2Equiv_contains_iff ℓ₂ q).mpr h2q)
-
 /-- The finite set of affine lines determined by pairs of distinct points in `P`. -/
 @[expose] noncomputable def connectingLines (P : Finset (ℝ × ℝ)) : Finset AffineLineR2 :=
   open scoped Classical in

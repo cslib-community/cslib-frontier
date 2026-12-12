@@ -36,7 +36,8 @@ admissible-order structures used by the pure and Word-RAM cost-scaling solvers.
 * `Cslib.Algorithms.WordRAM.CostScalingMinCostFlow.sharpCycleNetwork`, `sharpCycleZeroFlow`,
   `sharpCycleUnitFlow`: explicit directed `n`-cycle witness at `|c_π| = (n - 1) * ε`.
 * `Cslib.Algorithms.WordRAM.CostScalingMinCostFlow.Pseudoflow`, `Pseudoflow.IsAdmissible`,
-  `AdmissibleOrdered`, `RefineState`, `ofFlow`: pseudoflows and relabel-to-front phase state.
+  `AdmissibleOrdered`, `RefineState`, `ofFlow`, `flowDiffRel`: pseudoflows, flow-difference
+  reachability, and relabel-to-front phase state.
 
 ## Main results
 
@@ -71,7 +72,6 @@ public section
 namespace Cslib.Algorithms.WordRAM.CostScalingMinCostFlow
 
 open Cslib.WordRAM
-open Cslib.WordRAM.Signed
 open Cslib.Algorithms.Lean.MaxFlow
 open Cslib.Algorithms.Lean.MaxFlow.CostNetwork
 open Cslib.Encoding
@@ -131,13 +131,19 @@ theorem cost_natAbs_le_maxAbsCost (inst : CostFlowInstance) (u v : Fin inst.n) :
   Finset.le_sup (f := fun p : Fin inst.n × Fin inst.n => (inst.cost p.fst p.snd).natAbs)
     (Finset.mem_univ (u, v))
 
+private theorem flatMap_finRange_eq_imp {α : Type*} {n : ℕ} {f g : Fin n → Fin n → α}
+    (h : ((List.finRange n).flatMap fun u => (List.finRange n).map (f u)) =
+      ((List.finRange n).flatMap fun u => (List.finRange n).map (g u))) (u v : Fin n) :
+    f u v = g u v := by
+  have hlt : u.val * n + v.val < n * n := List.mul_add_lt_sq u.isLt v.isLt
+  have ha := List.getElem_flatMap_finRange f u v ((List.length_flatMap_finRange f).symm ▸ hlt)
+  have hb := List.getElem_flatMap_finRange g u v ((List.length_flatMap_finRange g).symm ▸ hlt)
+  rw [← ha, ← hb]
+  simp only [h]
+
 theorem length_encode (inst : CostFlowInstance) :
     inst.encode.length = 1 + 2 * inst.n * inst.n + inst.n := by
-  have hflat : ∀ (g : Fin inst.n → Fin inst.n → ℕ),
-      ((List.finRange inst.n).flatMap fun u => (List.finRange inst.n).map (g u)).length =
-        inst.n * inst.n := fun _ => by
-    simp [List.length_flatMap, List.map_const', List.sum_replicate]
-  simp only [encode, List.length_cons, List.length_append, hflat,
+  simp only [encode, List.length_cons, List.length_append, List.length_flatMap_finRange,
     List.length_map, List.length_finRange]
   ring
 
@@ -147,7 +153,6 @@ theorem encode_injective : Function.Injective encode := by
   rcases b with ⟨nb, capb, costb, balb⟩
   simp only [encode, List.cons.injEq] at h
   rcases h with ⟨rfl, hrest⟩
-  -- Split the concatenated capacity, cost, and balance sections by their fixed lengths.
   have hlen1 :
       ((List.finRange na).flatMap fun u => (List.finRange na).map fun v => capa u v).length =
       ((List.finRange na).flatMap fun u => (List.finRange na).map fun v => capb u v).length := by
@@ -162,36 +167,9 @@ theorem encode_injective : Function.Injective encode := by
     simp
   obtain ⟨h12, hbal⟩ := List.append_inj hrest hlen12
   obtain ⟨hcap, hcost⟩ := List.append_inj h12 hlen1
-  -- Recover pointwise equality of `cap`, `cost`, and `balance`.
-  have hcap_eq : capa = capb := by
-    funext u v
-    have hlt : u.val * na + v.val < na * na := List.mul_add_lt_sq u.isLt v.isLt
-    have hlen : ((List.finRange na).flatMap fun a => (List.finRange na).map (capa a)).length =
-        na * na := by
-      simp [List.length_flatMap, List.map_const', List.sum_replicate]
-    have hlenb : ((List.finRange na).flatMap fun a => (List.finRange na).map (capb a)).length =
-        na * na := by
-      simp [List.length_flatMap, List.map_const', List.sum_replicate]
-    have ha := List.getElem_flatMap_finRange capa u v (hlen.symm ▸ hlt)
-    have hb := List.getElem_flatMap_finRange capb u v (hlenb.symm ▸ hlt)
-    rw [← ha, ← hb]
-    simp only [hcap]
-  have hcost_eq : costa = costb := by
-    funext u v
-    have hlt : u.val * na + v.val < na * na := List.mul_add_lt_sq u.isLt v.isLt
-    have hlen : ((List.finRange na).flatMap fun a =>
-        (List.finRange na).map fun b => Signed.encode (costa a b)).length = na * na := by
-      simp [List.length_flatMap, List.map_const', List.sum_replicate]
-    have hlenb : ((List.finRange na).flatMap fun a =>
-        (List.finRange na).map fun b => Signed.encode (costb a b)).length = na * na := by
-      simp [List.length_flatMap, List.map_const', List.sum_replicate]
-    have ha := List.getElem_flatMap_finRange (fun x y => Signed.encode (costa x y)) u v
-      (hlen.symm ▸ hlt)
-    have hb := List.getElem_flatMap_finRange (fun x y => Signed.encode (costb x y)) u v
-      (hlenb.symm ▸ hlt)
-    apply Signed.encode_injective
-    rw [← ha, ← hb]
-    simp only [hcost]
+  have hcap_eq : capa = capb := funext fun u => funext fun v => flatMap_finRange_eq_imp hcap u v
+  have hcost_eq : costa = costb := funext fun u => funext fun v =>
+    Signed.encode_injective (flatMap_finRange_eq_imp hcost u v)
   have hbal_eq : bala = balb := by
     funext v
     have hget := congrArg (fun l : List ℕ => l[v.val]?) hbal
@@ -341,29 +319,32 @@ private theorem cut_sum_flow_diff_eq_zero [DecidableEq V] {M : CostNetwork V ℤ
   rw [← sum_sdiff_antisymm S (fun x y => (g x y : ℤ) - (f x y : ℤ))]
   exact htot
 
-private def diffRel {M : CostNetwork V ℤ} (f g : M.Flow) (x y : V) : Prop :=
+/-- Flow-difference reachability step between raw flow matrices `f` and `g`:
+either `g` carries strictly less flow than `f` on `(x, y)` or strictly more on `(y, x)`. -/
+@[expose] def flowDiffRel (f g : V → V → ℕ) (x y : V) : Prop :=
   g x y < f x y ∨ f y x < g y x
 
 private theorem exists_path_of_diffRel_rev {M : CostNetwork V ℤ}
-    {f g : M.Flow} {u v : V} (hrev : diffRel f g v u) :
-    Relation.ReflTransGen (diffRel f g) u v := by
+    {f g : M.Flow} {u v : V} (hrev : flowDiffRel f.toFun g.toFun v u) :
+    Relation.ReflTransGen (flowDiffRel f.toFun g.toFun) u v := by
   by_contra hnr
   classical
-  let S : Finset V := Finset.univ.filter fun z => Relation.ReflTransGen (diffRel f g) u z
+  let S : Finset V := Finset.univ.filter fun z =>
+    Relation.ReflTransGen (flowDiffRel f.toFun g.toFun) u z
   have huS : u ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_univ u, Relation.ReflTransGen.refl⟩
   have hvS : v ∈ Finset.univ \ S := Finset.mem_sdiff.mpr ⟨Finset.mem_univ v, by simp [S, hnr]⟩
   have hnonneg : ∀ x ∈ S, ∀ y ∈ Finset.univ \ S,
       0 ≤ ((g x y : ℤ) - (f x y : ℤ)) - ((g y x : ℤ) - (f y x : ℤ)) := fun x hx y hy => by
-    have hnot : ¬ diffRel f g x y := fun hxy =>
+    have hnot : ¬ flowDiffRel f.toFun g.toFun x y := fun hxy =>
       (Finset.mem_sdiff.mp hy).2
         (Finset.mem_filter.mpr ⟨Finset.mem_univ y, (Finset.mem_filter.mp hx).2.tail hxy⟩)
-    unfold diffRel at hnot
+    unfold flowDiffRel at hnot
     omega
   have hpos_uv : 0 < ((g u v : ℤ) - (f u v : ℤ)) - ((g v u : ℤ) - (f v u : ℤ)) := by
-    have hnot : ¬ diffRel f g u v := fun huv =>
+    have hnot : ¬ flowDiffRel f.toFun g.toFun u v := fun huv =>
       (Finset.mem_sdiff.mp hvS).2
         (Finset.mem_filter.mpr ⟨Finset.mem_univ v, (Finset.mem_filter.mp huS).2.tail huv⟩)
-    unfold diffRel at hnot hrev
+    unfold flowDiffRel at hnot hrev
     omega
   have hsum_pos :
       0 < ∑ x ∈ S, ∑ y ∈ Finset.univ \ S,
@@ -373,20 +354,10 @@ private theorem exists_path_of_diffRel_rev {M : CostNetwork V ℤ}
   have hzero := cut_sum_flow_diff_eq_zero f g S
   omega
 
-private theorem exists_path_of_flow_diff_lt {M : CostNetwork V ℤ}
-    {f g : M.Flow} {u v : V} (hlt : f u v < g u v) :
-    Relation.ReflTransGen (diffRel f g) u v :=
-  exists_path_of_diffRel_rev (Or.inr hlt)
-
-private theorem exists_path_of_flow_diff_gt {M : CostNetwork V ℤ}
-    {f g : M.Flow} {u v : V} (hlt : g u v < f u v) :
-    Relation.ReflTransGen (diffRel f g) v u :=
-  exists_path_of_diffRel_rev (Or.inl hlt)
-
 private theorem lift_diffPath_to_resWalk {M : CostNetwork V ℤ} {f g : M.Flow} :
     ∀ (p : List V) (x y : V),
       p.Nodup → p.head? = some x → p.getLast? = some y →
-      (∀ e ∈ p.consecutivePairs, diffRel f g e.fst e.snd) →
+      (∀ e ∈ p.consecutivePairs, flowDiffRel f.toFun g.toFun e.fst e.snd) →
       ∃ rest : List (ResArc V),
         g.IsResWalk x y rest ∧
         rest.map ResArc.src = p.dropLast ∧
@@ -402,9 +373,9 @@ private theorem lift_diffPath_to_resWalk {M : CostNetwork V ℤ} {f g : M.Flow} 
     have hlast' : (w :: qs).getLast? = some y := by
       simpa [List.getLast?_cons_cons] using hl
     have hnd' : (w :: qs).Nodup := (List.nodup_cons.mp hnd).2
-    have hstep : diffRel f g z w := harcs (z, w) (by simp)
-    have hrest_arcs : ∀ e ∈ (w :: qs).consecutivePairs, diffRel f g e.fst e.snd := fun e he =>
-      harcs e (List.mem_cons_of_mem _ he)
+    have hstep : flowDiffRel f.toFun g.toFun z w := harcs (z, w) (by simp)
+    have hrest_arcs : ∀ e ∈ (w :: qs).consecutivePairs, flowDiffRel f.toFun g.toFun e.fst e.snd :=
+      fun e he => harcs e (List.mem_cons_of_mem _ he)
     obtain ⟨rest, hwalk, hsrcs, hfres⟩ := lift_diffPath_to_resWalk (w :: qs) w y hnd' rfl hlast'
       hrest_arcs
     rcases hstep with hlt | hlt
@@ -441,6 +412,23 @@ private theorem dropLast_nodup_not_mem_last {α : Type*} {p : List α} {y : α}
     obtain ⟨hnd_drop, _, hdisj⟩ := List.nodup_append.mp hnd
     exact List.nodup_cons.mpr ⟨fun hmem => hdisj y hmem y (List.mem_singleton_self y) rfl, hnd_drop⟩
 
+private theorem resCycle_cons_of_path {M : CostNetwork V ℤ} {f g : M.Flow}
+    {a₀ : ResArc V} (hcap : 0 < g.resCap a₀)
+    (hreach : Relation.ReflTransGen (flowDiffRel f.toFun g.toFun) a₀.dst a₀.src) :
+    ∃ rest : List (ResArc V),
+      g.IsResCycle (a₀ :: rest) ∧
+      rest.length ≤ Fintype.card V - 1 ∧
+      (∀ b ∈ rest, 0 < f.resCap (flipArc b)) := by
+  classical
+  obtain ⟨p, hnd, hh, hl, harcs⟩ := exists_nodup_list_of_reflTransGen hreach
+  obtain ⟨rest, hwalk, hsrcs, hfres⟩ := lift_diffPath_to_resWalk p a₀.dst a₀.src hnd hh hl harcs
+  have hcyc : g.IsResCycle (a₀ :: rest) := by
+    refine ⟨⟨rfl, hcap, hwalk⟩, ?_⟩
+    simpa only [List.map_cons, hsrcs] using dropLast_nodup_not_mem_last hnd hl
+  have hlen := isResCycle_length_le_card hcyc
+  simp only [List.length_cons] at hlen
+  exact ⟨rest, hcyc, by omega, hfres⟩
+
 private theorem exists_resCycle_of_flow_diff {M : CostNetwork V ℤ}
     {f g : M.Flow} {u v : V} (hne : g u v ≠ f u v) :
     ∃ (a₀ : ResArc V) (rest : List (ResArc V)),
@@ -448,36 +436,19 @@ private theorem exists_resCycle_of_flow_diff {M : CostNetwork V ℤ}
       rest.length ≤ Fintype.card V - 1 ∧
       (∀ b ∈ rest, 0 < f.resCap (flipArc b)) ∧
       ((f u v < g u v ∧ a₀ = ⟨v, u, false⟩) ∨ (g u v < f u v ∧ a₀ = ⟨u, v, true⟩)) := by
-  classical
   rcases Nat.lt_or_gt_of_ne hne with hlt | hgt
-  · have hreach := exists_path_of_flow_diff_gt hlt
-    obtain ⟨p, hnd, hh, hl, harcs⟩ := exists_nodup_list_of_reflTransGen hreach
-    obtain ⟨rest, hwalk, hsrcs, hfres⟩ := lift_diffPath_to_resWalk p v u hnd hh hl harcs
-    have ha₀_cap : 0 < g.resCap ⟨u, v, true⟩ := by
+  · have ha₀_cap : 0 < g.resCap ⟨u, v, true⟩ := by
       have := f.le_cap u v
       simp only [CostNetwork.Flow.resCap, ↓reduceIte]
       omega
-    have hcyc : g.IsResCycle (⟨u, v, true⟩ :: rest) := by
-      refine ⟨⟨rfl, ha₀_cap, hwalk⟩, ?_⟩
-      simpa only [List.map_cons, hsrcs] using dropLast_nodup_not_mem_last hnd hl
-    have hlen := isResCycle_length_le_card hcyc
-    have hrest_le : rest.length ≤ Fintype.card V - 1 := by
-      simp only [List.length_cons] at hlen
-      omega
+    obtain ⟨rest, hcyc, hrest_le, hfres⟩ :=
+      resCycle_cons_of_path ha₀_cap (exists_path_of_diffRel_rev (Or.inl hlt))
     exact ⟨⟨u, v, true⟩, rest, hcyc, hrest_le, hfres, Or.inr ⟨hlt, rfl⟩⟩
-  · have hreach := exists_path_of_flow_diff_lt hgt
-    obtain ⟨p, hnd, hh, hl, harcs⟩ := exists_nodup_list_of_reflTransGen hreach
-    obtain ⟨rest, hwalk, hsrcs, hfres⟩ := lift_diffPath_to_resWalk p u v hnd hh hl harcs
-    have ha₀_cap : 0 < g.resCap ⟨v, u, false⟩ := by
+  · have ha₀_cap : 0 < g.resCap ⟨v, u, false⟩ := by
       simp only [CostNetwork.Flow.resCap, Bool.false_eq_true, ↓reduceIte]
       omega
-    have hcyc : g.IsResCycle (⟨v, u, false⟩ :: rest) := by
-      refine ⟨⟨rfl, ha₀_cap, hwalk⟩, ?_⟩
-      simpa only [List.map_cons, hsrcs] using dropLast_nodup_not_mem_last hnd hl
-    have hlen := isResCycle_length_le_card hcyc
-    have hrest_le : rest.length ≤ Fintype.card V - 1 := by
-      simp only [List.length_cons] at hlen
-      omega
+    obtain ⟨rest, hcyc, hrest_le, hfres⟩ :=
+      resCycle_cons_of_path ha₀_cap (exists_path_of_diffRel_rev (Or.inr hgt))
     exact ⟨⟨v, u, false⟩, rest, hcyc, hrest_le, hfres, Or.inl ⟨hgt, rfl⟩⟩
 
 private theorem list_map_neg_sum {α : Type*} (g : α → ℤ) :
@@ -658,7 +629,8 @@ private theorem succ_mod_pred {n : ℕ} (hn : 2 ≤ n) (u : Fin n) :
     rw [hun, Nat.sub_add_cancel (by omega : 1 ≤ n), Nat.mod_self,
       Nat.zero_add, Nat.mod_eq_of_lt (by omega : n - 1 < n)]
 
-private theorem sharpCycleUnitFlow_balance_eq (n : ℕ) (hn : 2 ≤ n) (v : Fin n) :
+/-- The unit cycle flow on `sharpCycleNetwork n ε` satisfies flow conservation at every vertex. -/
+theorem sharpCycleUnitFlow_balance_eq (n : ℕ) (hn : 2 ≤ n) (v : Fin n) :
     (∑ w : Fin n, ((if w.val = (v.val + 1) % n then 1 else 0 : ℕ) : ℤ)) -
       (∑ u : Fin n, ((if v.val = (u.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 0 := by
   have hn0 : 0 < n := by omega
@@ -692,8 +664,8 @@ private theorem sharpCycleUnitFlow_balance_eq (n : ℕ) (hn : 2 ≤ n) (v : Fin 
 /-- Unit circulation around the cycle of `sharpCycleNetwork n ε`. -/
 @[expose] def sharpCycleUnitFlow (n : ℕ) (hn : 2 ≤ n) (ε : ℤ) : (sharpCycleNetwork n ε).Flow where
   toFun u v := if v.val = (u.val + 1) % n then 1 else 0
-  le_cap u v := le_rfl
-  balance_eq v := by exact sharpCycleUnitFlow_balance_eq n hn v
+  le_cap _ _ := le_rfl
+  balance_eq := sharpCycleUnitFlow_balance_eq n hn
 
 private def sharpCyclePotential (n : ℕ) (ε : ℤ) (v : Fin n) : ℤ :=
   if v.val = 0 then 0 else ((n - v.val : ℕ) : ℤ) * ε

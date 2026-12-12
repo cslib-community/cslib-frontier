@@ -526,9 +526,9 @@ name/number or precise locator has not yet been collected; it must not be guesse
 The results that the curated formal abstracts selected until their retirement on 2026-11-08,
 registered against the library theorems that the abstracts' bridges applied. A group whose
 theorems live in several modules is split into one entry per module. Bibliography keys come from
-the citations of the defining modules. The depth-two threshold bounds for Andreev's function are
-left out: they are original results, which `results/README.md` admits only once original results
-have an explicit representation.
+the citations of the defining modules. The library-original depth-two weighted threshold circuit
+bounds for Andreev's function are registered separately with `original := true` and
+`sources := []` in `CslibFrontierResults/Entries/AndreevThreshold.lean`.
 -/
 
 register_result "connectivity-evasiveness" where
@@ -6329,18 +6329,20 @@ register_result "beaver-multiplication-gate-honest-but-curious" where
   ]
   theorems := [
     Cslib.Crypto.Protocols.MPC.Beaver.sum_output_beaverMulProtocol,
-    Cslib.Crypto.Protocols.MPC.Beaver.perfectSemiHonestPrivateProper_beaverMul
+    Cslib.Crypto.Protocols.MPC.Beaver.perfectSemiHonestPrivate_beaverMul
   ]
-  scope := "Over ZMod p for any p > 0 (the book: a prime q) and for any number m ≥ 1 of parties \
-    (the book: two, P₁ and P₂, with a dealer); the correctness theorem assumes m ≥ 1, and for \
-    m = 0 there is no proper coalition. The dealer functionality beaverTripleFunctionality \
+  scope := "Over ZMod p for any p > 0 (the book: a prime q) and for any number m of parties \
+    (the book: two, P₁ and P₂, with a dealer); the correctness theorem assumes m ≥ 1, while \
+    privacy holds for every m ≥ 0 and every static coalition I (including I = Finset.univ, since \
+    sharedMulFunctionality is a share-to-share functionality whose corrupted inputs already \
+    include every share of I). The dealer functionality beaverTripleFunctionality \
     gives party i the triple share (a_i, b_i, c_i), where a and b are uniform share vectors and \
     c is a uniform additive sharing of (Σa)(Σb); for m = 2 this is the book's Beaver triple \
     sharing (p. 1007). beaverMulProtocol is Figure 23.3 for m parties: each party broadcasts \
     (x_i − a_i, y_i − b_i), all parties sum the openings to (u, v), and party i outputs \
     [i = 0]·uv + u·b_i + v·a_i + c_i. sum_output_beaverMulProtocol: on every execution the \
-    output shares sum to (Σx)(Σy). perfectSemiHonestPrivateProper_beaverMul: for every proper \
-    static coalition I (any set of parties other than all of them) and all inputs, the joint \
+    output shares sum to (Σx)(Σy). perfectSemiHonestPrivate_beaverMul: for every static \
+    coalition I and all inputs, the joint \
     law of I's views and all parties' outputs equals the law obtained by drawing the outputs \
     from the ideal functionality sharedMulFunctionality (a fresh uniform additive sharing of \
     (Σx)(Σy)) and the views from the explicit simulator beaverMulSim, given I's inputs and \
@@ -11430,7 +11432,9 @@ register_result "herlihy-commuting-or-overwriting-rmw-impossibility" where
       locator := "§3.2, printed p. 134" }
   ]
   theorems := [
-    Cslib.Distributed.SharedMemory.not_waitFreeConsensus_rmw_of_three_le,
+    Cslib.Distributed.SharedMemory.not_waitFreeConsensus_rmw_of_three_le
+  ]
+  corollaries := [
     Cslib.Distributed.SharedMemory.exists_testAndSet_consensus_iff
   ]
   scope := "Deterministic asynchronous P-process shared-memory Protocol ([Fintype P] \
