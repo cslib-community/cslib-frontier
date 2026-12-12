@@ -41,7 +41,7 @@ private def mat1x2Int : Matrix (Fin 1) (Fin 2) ℤ :=
   Matrix.of fun _ _ => 1
 
 private theorem mat1x2Int_hasMaxSubdetLe : HasMaxSubdetLe mat1x2Int 1 := by
-  refine ⟨le_rfl, fun k rSub cSub hrSub _ => ?_⟩
+  intro k rSub cSub hrSub _
   have hk : k ≤ 1 := by
     simpa using Fintype.card_le_of_injective rSub hrSub
   rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hk with rfl | rfl
@@ -312,5 +312,34 @@ example :
       hxStar hsStar hAxStar hDualStar hCompStar
     exact hTardos.right.right 0 (by simp [sTilde]; norm_num)
 
+section Regression14502
+
+example {ι κ : Type*} {A : Matrix ι κ ℤ} {Δ : ℕ} (hΔ : HasMaxSubdetLe A Δ) : 1 ≤ Δ :=
+  hΔ.one_le
+
+example : 1 ≤ (1 : ℕ) :=
+  mat1x2Int_hasMaxSubdetLe.one_le
+
+example {κ K : Type*} [Fintype κ] [Field K] [LinearOrder K] [IsStrictOrderedRing K] [FloorRing K]
+    (κBound : K) (p : κ → K) (j : κ) :
+    let r := (tardosCeilObj κBound p j : K) -
+      (tardosScale (Fintype.card κ) κBound / vecInfNorm p) * p j
+    0 ≤ r ∧ r < 1 :=
+  tardosCeilObj_rem_bounds κBound p j
+
+example {κ K : Type*} [Fintype κ] [Field K] [LinearOrder K] [IsStrictOrderedRing K] [FloorRing K]
+    {κBound : K} (hκ_pos : 0 < κBound) {p : κ → K} (hp_ne : p ≠ 0) (j : κ) :
+    |(tardosCeilObj κBound p j : K)| ≤ tardosScale (Fintype.card κ) κBound + 1 :=
+  tardosCeilObj_abs_le hκ_pos hp_ne j
+
+example {ι κ K : Type*} [Fintype ι] [Fintype κ] [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+    [FloorRing K] {A : Matrix ι κ K} {p sTilde : κ → K} {yTilde : ι → K} {κBound : K}
+    (hκ_pos : 0 < κBound) (hp_ker : A *ᵥ p = 0) (hp_ne : p ≠ 0)
+    (hsTilde_nonneg : 0 ≤ sTilde)
+    (hDualTilde : Aᵀ *ᵥ yTilde + sTilde = fun j => (tardosCeilObj κBound p j : K)) :
+    ∃ i : κ, (Fintype.card κ : K) * κBound + 1 ≤ sTilde i :=
+  exists_tardos_dual_slack_ge hκ_pos hp_ker hp_ne hsTilde_nonneg hDualTilde
+
+end Regression14502
 
 end CslibFrontierTests.Foundations.LinearAlgebra.Matrix.CircuitImbalance
