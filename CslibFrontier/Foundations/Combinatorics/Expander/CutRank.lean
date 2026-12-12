@@ -7,10 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 public import CslibFrontier.Foundations.Combinatorics.Expander.SimpleGraph
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CutRank
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 
 /-!
 # Spectral expansion and cut rank
@@ -24,21 +23,24 @@ exterior neighbor. Combining these facts gives, over every field,
 `(1 - μ²) * s * (n - s) ≤ d * cutRank(S) * (s + μ² * (n - s))`.
 
 Both statements are expressed without division. Thus the estimates include empty sets, and
-the cut-rank statement does not require choosing an induced matching. The graph is supplied
-as a simple rotation map; this module does not construct a near-Ramanujan family.
+the cut-rank statement does not require choosing an induced matching. More generally, on any
+regular rotation map (allowing self-loops or parallel edges), `k` upper-triangular pivots whose
+columns vanish on a residual subset `S ⊆ X` add `k` to the residual block rank before spectral
+expansion is applied to `S` (`Cslib.RotationMap.card_mul_card_le_cutRank_sub_pivots_mul`).
+This module does not construct a near-Ramanujan family.
 
 ## Main results
 
-* `Cslib.RotationMap.IsSimple.card_mul_card_le_cutRank_sub_pivots_mul`: an original additive
-  estimate that credits every triangular pivot before applying expansion to the remaining rows.
-
+* `Cslib.RotationMap.card_mul_card_le_cutRank_sub_pivots_mul`: an original additive estimate
+  on any regular rotation map that credits `k` triangular pivots before applying expansion to
+  the residual rows `S ⊆ X`.
 * `Cslib.RotationMap.IsSimple.card_mul_card_le_card_neighbors_mul`: Tanner's neighborhood
   estimate from the sharp mixing lemma.
-* `Cslib.RotationMap.IsSimple.mul_card_mul_card_compl_le_cutRank_mul`: the resulting
-  quantitative cut-rank estimate over every field.
-* `Cslib.RotationMap.IsSimple.card_le_fortyOne_mul_cutRank`: a simple degree-seven graph with
-  normalized spectral expansion at most `7 / 10` has cut rank at least `n / 41` across every
-  cut whose two sides have at least `n / 3` vertices.
+* `Cslib.RotationMap.mul_card_mul_card_compl_le_cutRank_mul`: the resulting quantitative
+  cut-rank estimate over every field, for any regular rotation map.
+* `Cslib.RotationMap.card_le_fortyOne_mul_cutRank`: a degree-seven regular rotation map with
+  normalized spectral expansion at most `7 / 10` has adjacency cut rank at least `n / 41`
+  across every cut whose two sides have at least `n / 3` vertices.
 
 ## References
 
@@ -77,26 +79,16 @@ private theorem tanner_of_mixing {s t n d μ : ℝ} (hs : 0 < s) (ht : 0 ≤ t)
     nlinarith [mul_nonneg hn.le (mul_nonneg (sq_nonneg μ) (sub_nonneg.mpr hsn))]
 
 variable {V D K : Type*} [Fintype V] [Fintype D] [Nonempty D] [DecidableEq V]
-  {G : RotationMap V D}
 
-/-- **Tanner's neighborhood estimate**, in division-free form
-[Hoory, Linial, and Wigderson, Theorem 4.15][HooryLinialWigderson2006]. The normalized spectral
-bound controls the full neighborhood of every vertex set, including neighbors inside the set. -/
-theorem IsSimple.card_mul_card_le_card_neighbors_mul (hG : G.IsSimple) (S : Finset V) :
+private theorem card_mul_card_le_card_mul_of_interedges (G : RotationMap V D)
+    (S T : Finset V) (hinter : G.interedges S T = S ×ˢ univ) :
     (#S : ℝ) * Fintype.card V ≤
-      #(S.biUnion (fun v ↦ G.toSimpleGraph.neighborFinset v)) *
-        (#S + G.spectralExpansion ^ 2 * (Fintype.card V - #S)) := by
-  classical
+      #T * (#S + G.spectralExpansion ^ 2 * (Fintype.card V - #S)) := by
   by_cases hS : S = ∅
-  · simp [hS]
+  · simp only [hS, card_empty, Nat.cast_zero, zero_mul, zero_add, sub_zero]
+    positivity
   have hSne : S.Nonempty := ne_empty_iff_nonempty.mp hS
   have : Nonempty V := ⟨hSne.choose⟩
-  let T := S.biUnion (fun v ↦ G.toSimpleGraph.neighborFinset v)
-  have hinter : G.interedges S T = S ×ˢ univ := by
-    ext p
-    simp only [mem_interedges, mem_product, mem_univ, and_true]
-    exact ⟨And.left, fun hp ↦ ⟨hp, mem_biUnion.mpr ⟨p.1, hp,
-      (G.toSimpleGraph.mem_neighborFinset _ _).mpr (hG.toSimpleGraph_adj_iff.mpr ⟨p.2, rfl⟩)⟩⟩⟩
   have hmix := G.abs_card_interedges_sub_le S T
   simp only [hinter, card_product, card_univ, Nat.cast_mul, card_compl,
     Nat.cast_sub (card_le_univ S), Nat.cast_sub (card_le_univ T),
@@ -105,91 +97,91 @@ theorem IsSimple.card_mul_card_le_card_neighbors_mul (hG : G.IsSimple) (S : Fins
     (Nat.cast_pos.mpr Fintype.card_pos) (Nat.cast_le.mpr (card_le_univ S))
     (Nat.cast_le.mpr (card_le_univ T)) (Nat.cast_pos.mpr Fintype.card_pos) hmix
 
-/-- Spectral neighborhood expansion gives a cut-rank lower bound over every field. Writing
-`s = |S|`, `n = |V|`, `d = |D|`, and `μ = G.spectralExpansion`, this is
+/-- Original hybrid bound. A sequence of `k` upper-triangular pivots `(r i, c i)` across a cut `X`
+has an edge on its diagonal, no later edge in each pivot column, and no edge from any pivot column
+to the residual row set `S ⊆ X`. Spectral expansion is applied only to `S`, charging all of `X`
+for internal neighbors and self-loops while bounding exterior neighbors by the degree times the
+remaining rank `cutRank X - k`. This holds over every field, for any regular rotation map
+(including multigraphs with self-loops or parallel edges), and includes `S = ∅` and `k = 0`. -/
+theorem card_mul_card_le_cutRank_sub_pivots_mul [Field K] (G : RotationMap V D)
+    (S X : Finset V) (hSX : S ⊆ X) {k : ℕ} (r c : Fin k → V)
+    (hr : ∀ i, r i ∈ X) (hc : ∀ i, c i ∉ X)
+    (hp : ∀ i, G.toSimpleGraph.Adj (r i) (c i))
+    (ht : ∀ i j, j < i → ¬ G.toSimpleGraph.Adj (r i) (c j))
+    (hz : ∀ v ∈ S, ∀ j, ¬ G.toSimpleGraph.Adj v (c j)) :
+    k ≤ (G.toSimpleGraph.adjMatrix K).cutRank (↑X : Set V) ∧
+      (#S : ℝ) * Fintype.card V ≤
+        (#X + (((G.toSimpleGraph.adjMatrix K).cutRank (↑X : Set V) : ℝ) - k) * Fintype.card D) *
+          (#S + G.spectralExpansion ^ 2 * (Fintype.card V - #S)) := by
+  have hrk : (G.toSimpleGraph.adjMatrix K).blockRank (↑S : Set V) (↑X : Set V)ᶜ + k ≤
+      (G.toSimpleGraph.adjMatrix K).cutRank (↑X : Set V) :=
+    G.toSimpleGraph.blockRank_add_pivots_le (K := K) (↑S : Set V) (↑X : Set V) (↑X : Set V)ᶜ
+      (coe_subset.mpr hSX) r c hr hc hp ht hz
+  have hk : k ≤ (G.toSimpleGraph.adjMatrix K).cutRank (↑X : Set V) :=
+    (Nat.le_add_left _ _).trans hrk
+  let T := X ∪ S.biUnion (fun v ↦ G.toSimpleGraph.neighborFinset v)
+  have hinter : G.interedges S T = S ×ˢ univ := by
+    ext ⟨v, i⟩
+    simp only [mem_interedges, mem_product, mem_univ, and_true]
+    refine ⟨And.left, fun hv ↦ ⟨hv, ?_⟩⟩
+    by_cases hloop : G.neighbor v i = v
+    · exact mem_union_left _ (hloop.symm ▸ hSX hv)
+    · exact mem_union_right _ (mem_biUnion.mpr ⟨v, hv,
+        (G.toSimpleGraph.mem_neighborFinset _ _).mpr
+          (G.toSimpleGraph_adj.mpr ⟨Ne.symm hloop, i, rfl⟩)⟩)
+  have hdeg : ∀ v ∈ S, G.toSimpleGraph.degree v ≤ Fintype.card D := fun v _ ↦ by
+    have hsub : G.toSimpleGraph.neighborFinset v ⊆ univ.image (G.neighbor v) := fun w hw ↦ by
+      obtain ⟨_, i, hi⟩ := G.toSimpleGraph_adj.mp ((G.toSimpleGraph.mem_neighborFinset _ _).mp hw)
+      exact mem_image.mpr ⟨i, mem_univ i, hi⟩
+    calc
+      G.toSimpleGraph.degree v = #(G.toSimpleGraph.neighborFinset v) :=
+        (G.toSimpleGraph.card_neighborFinset_eq_degree v).symm
+      _ ≤ #(univ.image (G.neighbor v)) := card_le_card hsub
+      _ ≤ #univ := card_image_le
+      _ = Fintype.card D := card_univ
+  have hcover := G.toSimpleGraph.card_union_neighbors_le_card_add_blockRank_mul (K := K) S X
+    (Fintype.card D) hdeg
+  refine ⟨hk, (card_mul_card_le_card_mul_of_interedges G S T hinter).trans ?_⟩
+  apply mul_le_mul_of_nonneg_right _ (add_nonneg (Nat.cast_nonneg _)
+    (mul_nonneg (sq_nonneg _) (sub_nonneg.mpr (Nat.cast_le.mpr (card_le_univ S)))))
+  rw [← Nat.cast_sub hk]
+  exact_mod_cast hcover.trans (Nat.add_le_add_left
+    (Nat.mul_le_mul_right _ (Nat.le_sub_of_add_le hrk)) _)
+
+variable {G : RotationMap V D}
+
+/-- **Tanner's neighborhood estimate**, in division-free form
+[Hoory, Linial, and Wigderson, Theorem 4.15][HooryLinialWigderson2006]. The normalized spectral
+bound controls the full neighborhood of every vertex set, including neighbors inside the set. -/
+theorem IsSimple.card_mul_card_le_card_neighbors_mul (hG : G.IsSimple) (S : Finset V) :
+    (#S : ℝ) * Fintype.card V ≤
+      #(S.biUnion (fun v ↦ G.toSimpleGraph.neighborFinset v)) *
+        (#S + G.spectralExpansion ^ 2 * (Fintype.card V - #S)) := by
+  refine card_mul_card_le_card_mul_of_interedges G S _ ?_
+  ext p
+  simp only [mem_interedges, mem_product, mem_univ, and_true]
+  exact ⟨And.left, fun hp ↦ ⟨hp, mem_biUnion.mpr ⟨p.1, hp,
+    (G.toSimpleGraph.mem_neighborFinset _ _).mpr (hG.toSimpleGraph_adj_iff.mpr ⟨p.2, rfl⟩)⟩⟩⟩
+
+/-- Spectral neighborhood expansion gives a cut-rank lower bound over every field, for any
+regular rotation map (allowing self-loops or parallel edges). Writing `s = |S|`, `n = |V|`,
+`d = |D|`, and `μ = G.spectralExpansion`, this is
 `(1 - μ²) s (n - s) ≤ d * cutRank(S) * (s + μ² (n - s))`. -/
-theorem IsSimple.mul_card_mul_card_compl_le_cutRank_mul [Field K] (hG : G.IsSimple)
+theorem mul_card_mul_card_compl_le_cutRank_mul [Field K] (G : RotationMap V D)
     (S : Finset V) :
     (1 - G.spectralExpansion ^ 2) * (#S : ℝ) * (Fintype.card V - #S) ≤
       Fintype.card D * ((G.toSimpleGraph.adjMatrix K).cutRank (↑S : Set V) : ℝ) *
         (#S + G.spectralExpansion ^ 2 * (Fintype.card V - #S)) := by
-  have hcover' : (#(S.biUnion (fun v ↦ G.toSimpleGraph.neighborFinset v)) : ℝ) ≤
-      #S + ((G.toSimpleGraph.adjMatrix K).cutRank (↑S : Set V) : ℝ) * Fintype.card D := by
-    exact_mod_cast G.toSimpleGraph.card_neighbors_le_card_add_cutRank_mul (K := K) S
-      (Fintype.card D) (fun v _ ↦ (hG.isRegularOfDegree v).le)
-  have hnonneg : 0 ≤ (#S : ℝ) + G.spectralExpansion ^ 2 * (Fintype.card V - #S) :=
-    add_nonneg (Nat.cast_nonneg _)
-      (mul_nonneg (sq_nonneg _) (sub_nonneg.mpr (Nat.cast_le.mpr (card_le_univ S))))
-  have hcombined := (hG.card_mul_card_le_card_neighbors_mul S).trans
-    (mul_le_mul_of_nonneg_right hcover' hnonneg)
-  calc
-    (1 - G.spectralExpansion ^ 2) * (#S : ℝ) * (Fintype.card V - #S) =
-        (#S : ℝ) * Fintype.card V -
-          #S * (#S + G.spectralExpansion ^ 2 * (Fintype.card V - #S)) := by ring
-    _ ≤ (#S + ((G.toSimpleGraph.adjMatrix K).cutRank (↑S : Set V) : ℝ) * Fintype.card D) *
-          (#S + G.spectralExpansion ^ 2 * (Fintype.card V - #S)) -
-            #S * (#S + G.spectralExpansion ^ 2 * (Fintype.card V - #S)) := by gcongr
-    _ = _ := by ring
-
-omit [Nonempty D] in
-/-- A triangular pivot sequence across the cut `X` contributes its full length to rank
-in addition to the block on the remaining rows `S`. The pivot columns vanish on these rows. -/
-private theorem blockRank_add_pivots_le_cutRank [Field K] (S X : Finset V) (hSX : S ⊆ X)
-    {k : ℕ} (r : Fin k → ↥X) (c : Fin k → ↥((↑X : Set V)ᶜ))
-    (hp : ∀ i, G.toSimpleGraph.Adj (r i) (c i))
-    (ht : ∀ i j, j < i → ¬ G.toSimpleGraph.Adj (r i) (c j))
-    (hz : ∀ v ∈ S, ∀ j, ¬ G.toSimpleGraph.Adj v (c j)) :
-    (G.toSimpleGraph.adjMatrix K).blockRank (↑S : Set V) (↑X : Set V)ᶜ + k ≤
-      (G.toSimpleGraph.adjMatrix K).cutRank (↑X : Set V) := by
-  classical
-  let M : Matrix ↥X ↥((↑X : Set V)ᶜ) K :=
-    (G.toSimpleGraph.adjMatrix K).submatrix Subtype.val Subtype.val
-  let U : Set ↥X := {v | v.val ∈ S}
-  let B := Set.range c
-  have hzero : ∀ x ∈ U, ∀ y ∈ B, M x y = 0 := by
-    rintro x hx _ ⟨i, rfl⟩
-    simp only [M, submatrix_apply, SimpleGraph.adjMatrix_apply, if_neg (hz x hx i)]
-  have htri : (M.submatrix r c).IsUpperTriangular := by
-    intro i j hij
-    simp only [M, submatrix_apply, SimpleGraph.adjMatrix_apply, if_neg (ht i j hij)]
-  have hdet : (M.submatrix r c).det ≠ 0 := by
-    rw [det_of_isUpperTriangular htri]
-    simpa only [M, submatrix_apply, SimpleGraph.adjMatrix_apply, hp, if_true,
-      Finset.prod_const_one] using (one_ne_zero : (1 : K) ≠ 0)
-  have hrank : (M.submatrix r c).rank = k := by
-    rw [rank_of_det_ne_zero hdet, Fintype.card_fin]
-  rw [blockRank_eq_rank, cutRank_eq_rank]
-  refine le_trans (Nat.add_le_add ?_ ?_) (M.rank_submatrix_add_le_of_eq_zero U B hzero)
-  · exact rank_submatrix_le (M.submatrix (Subtype.val : U → ↥X) id)
-      (fun v : ↥S => (⟨⟨v, hSX v.property⟩, v.property⟩ : U)) id
-  · rw [← hrank]
-    exact rank_submatrix_le (M.submatrix id (Subtype.val : B → _)) r
-      (fun i => (⟨c i, Set.mem_range_self i⟩ : B))
-
-/-- Original hybrid bound. A sequence of `k` pivots has a neighbor on its diagonal, no later
-neighbor in its column, and no column neighbor in the residual row set `S ⊆ X`. Expansion is
-applied only to `S`. All of `X` is charged for possible interior neighbors, while the exterior
-cost is bounded by the degree times the remaining rank. This includes the empty core. -/
-theorem IsSimple.card_mul_card_le_cutRank_sub_pivots_mul [Field K] (hG : G.IsSimple)
-    (S X : Finset V) (hSX : S ⊆ X) {k : ℕ} (r : Fin k → ↥X) (c : Fin k → ↥((↑X : Set V)ᶜ))
-    (hp : ∀ i, G.toSimpleGraph.Adj (r i) (c i))
-    (ht : ∀ i j, j < i → ¬ G.toSimpleGraph.Adj (r i) (c j))
-    (hz : ∀ v ∈ S, ∀ j, ¬ G.toSimpleGraph.Adj v (c j)) :
-    let ρ := (G.toSimpleGraph.adjMatrix K).cutRank (↑X : Set V)
-    k ≤ ρ ∧ (#S : ℝ) * Fintype.card V ≤
-      (#X + ((ρ : ℝ) - k) * Fintype.card D) *
-        (#S + G.spectralExpansion ^ 2 * (Fintype.card V - #S)) := by
-  intro ρ
-  have hr := blockRank_add_pivots_le_cutRank (K := K) S X hSX r c hp ht hz
-  have hk : k ≤ ρ := (Nat.le_add_left _ _).trans hr
-  refine ⟨hk, (hG.card_mul_card_le_card_neighbors_mul S).trans ?_⟩
-  apply mul_le_mul_of_nonneg_right _ (add_nonneg (Nat.cast_nonneg _)
-    (mul_nonneg (sq_nonneg _) (sub_nonneg.mpr (Nat.cast_le.mpr (card_le_univ S)))))
-  have hcover := G.toSimpleGraph.card_neighbors_le_card_add_blockRank_mul (K := K) S X
-    (Fintype.card D) (fun v _ ↦ (hG.isRegularOfDegree v).le)
-  rw [← Nat.cast_sub hk]
-  exact_mod_cast hcover.trans (Nat.add_le_add_left
-    (Nat.mul_le_mul_right _ (Nat.le_sub_of_add_le hr)) _)
+  have h := (G.card_mul_card_le_cutRank_sub_pivots_mul (K := K) S S Subset.rfl
+    Fin.elim0 Fin.elim0 (fun i ↦ i.elim0) (fun i ↦ i.elim0) (fun i ↦ i.elim0)
+    (fun i ↦ i.elim0) (fun _ _ i ↦ i.elim0)).2
+  linarith [h, show
+    (1 - G.spectralExpansion ^ 2) * (#S : ℝ) * (Fintype.card V - #S) -
+      Fintype.card D * ((G.toSimpleGraph.adjMatrix K).cutRank (↑S : Set V) : ℝ) *
+        (#S + G.spectralExpansion ^ 2 * (Fintype.card V - #S)) =
+    (#S : ℝ) * Fintype.card V -
+      (#S + (((G.toSimpleGraph.adjMatrix K).cutRank (↑S : Set V) : ℝ) - (0 : ℕ)) *
+        Fintype.card D) * (#S + G.spectralExpansion ^ 2 * (Fintype.card V - #S)) by ring]
 
 private theorem balanced_cut_rank_bound {n s r : ℝ} (hn : 0 ≤ n) (hr : 0 ≤ r)
     (hlo : n ≤ 3 * s) (hhi : 2 * s ≤ n)
@@ -209,11 +201,11 @@ private theorem balanced_cut_rank_bound {n s r : ℝ} (hn : 0 ≤ n) (hr : 0 ≤
   convert hpoly.trans (mul_le_mul_of_nonneg_left hbound (by norm_num : (0 : ℝ) ≤ 41))
     using 1 <;> ring
 
-/-- Every balanced cut of a simple degree-seven graph with normalized spectral expansion at most
-`7 / 10` has adjacency cut rank at least `n / 41`, over every field. Both sides of the cut must
-contain at least `n / 3` vertices. The theorem assumes the graph and its spectral certificate;
-it does not assert the existence or explicit construction of such a graph. -/
-theorem IsSimple.card_le_fortyOne_mul_cutRank [Field K] (hG : G.IsSimple)
+/-- Every balanced cut of a degree-seven regular rotation map with normalized spectral expansion
+at most `7 / 10` has adjacency cut rank at least `n / 41`, over every field. Both sides of the cut
+must contain at least `n / 3` vertices. The theorem assumes the rotation map and its spectral
+certificate; it does not assert the existence or explicit construction of such a graph. -/
+theorem card_le_fortyOne_mul_cutRank [Field K] (G : RotationMap V D)
     (hD : Fintype.card D = 7) (hμ : G.spectralExpansion ≤ 7 / 10) (S : Finset V)
     (hlo : Fintype.card V ≤ 3 * #S) (hhi : 3 * #S ≤ 2 * Fintype.card V) :
     Fintype.card V ≤ 41 * (G.toSimpleGraph.adjMatrix K).cutRank (↑S : Set V) := by
@@ -223,7 +215,7 @@ theorem IsSimple.card_le_fortyOne_mul_cutRank [Field K] (hG : G.IsSimple)
   have hsmall (T : Finset V) (hTlo : Fintype.card V ≤ 3 * #T)
       (hThi : 2 * #T ≤ Fintype.card V) :
       Fintype.card V ≤ 41 * (G.toSimpleGraph.adjMatrix K).cutRank (↑T : Set V) := by
-    have hbase := hG.mul_card_mul_card_compl_le_cutRank_mul (K := K) T
+    have hbase := G.mul_card_mul_card_compl_le_cutRank_mul (K := K) T
     simp only [hD, Nat.cast_ofNat] at hbase
     have hns : (0 : ℝ) ≤ Fintype.card V - #T :=
       sub_nonneg.mpr (Nat.cast_le.mpr (card_le_univ T))
