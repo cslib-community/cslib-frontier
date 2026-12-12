@@ -10461,6 +10461,7 @@ public import CslibFrontier.Computability.WordRAM.LoopPrefix
 public import CslibFrontier.Logics.RealArithmetic.FormulaEquation
 public import CslibFrontier.Logics.FirstOrder.Encoding.Layout
 public import CslibFrontier.DataStructure.CountMin.Probability
+public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SparseNoLightCodeword
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.WitnessVerifier
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Accounting
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Initialize
