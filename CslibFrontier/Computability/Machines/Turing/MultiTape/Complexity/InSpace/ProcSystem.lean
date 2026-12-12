@@ -38,7 +38,9 @@ as the run witness (`ProcSystem.calls_proc`).
 
 * `Turing.MultiTapeTM.ProcSystem.calls_leaf`, `Turing.MultiTapeTM.ProcSystem.calls_raw`, and
   `Turing.MultiTapeTM.ProcSystem.calls_proc`: the runs of a request.
-* `Turing.MultiTapeTM.ProcSystem.computableInSpace`: the value of a system in small space.
+* `Turing.MultiTapeTM.ProcSystem.computableInSpace_with_answers`: the value of a system in
+  small space, with an input-dependent bound on its answers.
+* `Turing.MultiTapeTM.ProcSystem.computableInSpace`: the same with a fixed answer-size bound.
 -/
 
 public section
@@ -136,16 +138,19 @@ variable {P} {W n : ℕ} {a : α} {l : List P.Frame}
 
 /-- **A leaf** answers at once. -/
 theorem calls_leaf {q : Req} (hq : P.kind q = none) {s : σ}
-    (hf : (P.encFrame (q, none)).length ≤ W) (hs : (encS s).length ≤ W) :
+    (hf : (P.encFrame (q, none)).length ≤ W) (hs : (encS s).length ≤ W)
+    (AnswerOk : β → Prop := fun _ => True) (hanswer : AnswerOk (P.leaf (((q, l), s), a)).1 :=
+      by trivial) :
     Calls P.body P.encFrame encS a W l (((q, none), none), s) n
-      (P.leaf (((q, l), s), a)) := by
-  refine .ret ?_ hf hs
+      (P.leaf (((q, l), s), a)) AnswerOk := by
+  refine .ret ?_ hf hs hanswer
   simp only [body, ans, hq, Option.elim_none]
 
 /-- **A request is answered by the run of its procedure**, if its requests are answered by `oracle`.
 Only the frames that the procedure saves have to be short. The answer of a request may depend on
 the request and the state, and not on the frame that waits. -/
 theorem calls_raw {q : Req} {k : P.κ} (hq : P.kind q = some k) {p : Par} {Inv : σ → Prop}
+    {AnswerOk : β → Prop}
     {oracle : Req → σ → β × σ} (hp : P.par ((q, l), a) = p) {s : σ} {t : β × σ}
     (hrun : (P.proc k).RunsTo p oracle ((P.proc k).start p, none) s t)
     (hlen₀ : (P.encFrame (q, none)).length ≤ W)
@@ -154,9 +159,9 @@ theorem calls_raw {q : Req} {k : P.κ} (hq : P.kind q = some k) {p : Par} {Inv :
     (hchild : ∀ z q' s, (P.proc k).Saves p z q' → Inv s → Inv (oracle q' s).2 ∧
       ∃ n₁, (P.encFrame (q, some ⟨k, z⟩)).length + 1 + n₁ ≤ n ∧
         Calls P.body P.encFrame encS a W ((q, some ⟨k, z⟩) :: l) (((q', none), none), s) n₁
-          (oracle q' s))
-    (hs : Inv s) :
-    Calls P.body P.encFrame encS a W l (((q, none), none), s) n t := by
+          (oracle q' s) AnswerOk)
+    (hs : Inv s) (hanswer : AnswerOk t.1) :
+    Calls P.body P.encFrame encS a W l (((q, none), none), s) n t AnswerOk := by
   have hbody (z : Option (Σ k, (P.proc k).Z)) (o : Option β) (c : (P.proc k).Z × Option β)
       (hz : z.bind (untag k) = some c.1 ∧ o = c.2 ∨ z = none ∧ c = ((P.proc k).start p, none))
       (s : σ) (hs : Inv s) : P.body ((((((q, z) : P.Frame), o), l), s), a) =
@@ -170,7 +175,7 @@ theorem calls_raw {q : Req} {k : P.κ} (hq : P.kind q = some k) {p : Par} {Inv :
     (frame := fun z => (q, some ⟨k, z⟩)) (child := fun q' => (q', none)) (c₀ := ((q, none), none))
     (hbody _ _ _ (.inr ⟨rfl, rfl⟩))
     (fun c => hbody _ _ c (.inl ⟨by rw [Option.bind_some, untag_mk], rfl⟩))
-    hlen₀ hlen hS hchild hs
+    hlen₀ hlen hS AnswerOk hchild hs hanswer
 
 /-- **A request is answered by the run of the script of its procedure**, if this is the procedure
 `p₀`. -/
@@ -186,7 +191,7 @@ theorem calls_proc {q : Req} {k : P.κ} (hq : P.kind q = some k) {p : Par} {Inv 
           (oracle q' s))
     {s : σ} (hs : Inv s) :
     Calls P.body P.encFrame encS a W l (((q, none), none), s) n ((p₀.script p).run oracle s) :=
-  calls_raw hq hp (hk ▸ p₀.runsTo_raw p oracle s) hlen₀ hlen hS hchild hs
+  calls_raw hq hp (hk ▸ p₀.runsTo_raw p oracle s) hlen₀ hlen hS hchild hs trivial
 
 /-! ### The space of the body -/
 
@@ -346,8 +351,25 @@ end Space
 
 /-- **The value of a system of procedures.** If the frames in control and the states have length at
 most `W`, and the saved frames along any chain of calls have cost at most `B`, then the space is
-`O(S + W + B + log n)`, where `S` is that of the first request. Answers have bounded length. See
+`O(S + W + B + b + log n)`, where `S` is that of the first request. The answer bound `b`
+only applies to values admitted by the run predicate. See
 `Turing.MultiTapeTM.ComputableInSpace.recWithCalls`. -/
+theorem computableInSpace_with_answers (P : ProcSystem encA encPar encReq encB encS)
+    {init : α → Req × σ}
+    {f : α → β × σ} {S W B b : α → ℕ} {AnswerOk : α → β → Prop}
+    (hinit : ComputableInSpace init encA (encProd encReq encS) S)
+    (hb : ∀ a v, AnswerOk a v → (encB v).length ≤ b a)
+    (h : ∀ a, Calls P.body P.encFrame encS a (W a) [] ((((init a).1, none), none), (init a).2) (B a)
+      (f a) (AnswerOk a)) :
+    ComputableInSpace f encA (encProd encB encS)
+      fun a => S a + W a + B a + b a + Nat.log2 (encA a).length := by
+  let _ := P.finite
+  have hinit' : ComputableInSpace (fun a => ((((init a).1, none) : P.Frame), (init a).2)) encA
+      (encProd P.encFrame encS) S :=
+    budget_prod (budget_prod hinit.fst' (budget_const none)) hinit.snd'
+  exact ComputableInSpace.recWithCalls hinit' P.body_space hb h
+
+/-- A fixed bound on all answer words is absorbed into the space constant. -/
 theorem computableInSpace (P : ProcSystem encA encPar encReq encB encS) {init : α → Req × σ}
     {f : α → β × σ} {S W B : α → ℕ} {b : ℕ}
     (hinit : ComputableInSpace init encA (encProd encReq encS) S)
@@ -356,11 +378,13 @@ theorem computableInSpace (P : ProcSystem encA encPar encReq encB encS) {init : 
       (f a)) :
     ComputableInSpace f encA (encProd encB encS)
       fun a => S a + W a + B a + Nat.log2 (encA a).length := by
-  let _ := P.finite
-  have hinit' : ComputableInSpace (fun a => ((((init a).1, none) : P.Frame), (init a).2)) encA
-      (encProd P.encFrame encS) S :=
-    budget_prod (budget_prod hinit.fst' (budget_const none)) hinit.snd'
-  exact ComputableInSpace.recWithCalls hinit' P.body_space hb h
+  refine (P.computableInSpace_with_answers hinit (b := fun _ => b)
+    (fun _ v _ => hb v) h).weaken ⟨b + 1, fun a => ?_⟩
+  have h₁ : b ≤ b * (S a + W a + B a + Nat.log2 (encA a).length + 1) :=
+    Nat.le_mul_of_pos_right _ (by omega)
+  dsimp only
+  rw [Nat.add_mul, Nat.one_mul]
+  omega
 
 end ProcSystem
 

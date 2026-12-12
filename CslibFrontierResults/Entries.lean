@@ -17,6 +17,7 @@ import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditioning
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscriptDistance
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditionalStates
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateTraceDistance
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
 import CslibFrontier.Computability.PCP.TwoProverGame.GameAlgebraPerfect
 import CslibFrontier.Computability.PCP.TwoProverGame.LinearSystem
@@ -6325,18 +6326,20 @@ register_result "beaver-multiplication-gate-honest-but-curious" where
   ]
   theorems := [
     Cslib.Crypto.Protocols.MPC.Beaver.sum_output_beaverMulProtocol,
-    Cslib.Crypto.Protocols.MPC.Beaver.perfectSemiHonestPrivateProper_beaverMul
+    Cslib.Crypto.Protocols.MPC.Beaver.perfectSemiHonestPrivate_beaverMul
   ]
-  scope := "Over ZMod p for any p > 0 (the book: a prime q) and for any number m ≥ 1 of parties \
-    (the book: two, P₁ and P₂, with a dealer); the correctness theorem assumes m ≥ 1, and for \
-    m = 0 there is no proper coalition. The dealer functionality beaverTripleFunctionality \
+  scope := "Over ZMod p for any p > 0 (the book: a prime q) and for any number m of parties \
+    (the book: two, P₁ and P₂, with a dealer); the correctness theorem assumes m ≥ 1, while \
+    privacy holds for every m ≥ 0 and every static coalition I (including I = Finset.univ, since \
+    sharedMulFunctionality is a share-to-share functionality whose corrupted inputs already \
+    include every share of I). The dealer functionality beaverTripleFunctionality \
     gives party i the triple share (a_i, b_i, c_i), where a and b are uniform share vectors and \
     c is a uniform additive sharing of (Σa)(Σb); for m = 2 this is the book's Beaver triple \
     sharing (p. 1007). beaverMulProtocol is Figure 23.3 for m parties: each party broadcasts \
     (x_i − a_i, y_i − b_i), all parties sum the openings to (u, v), and party i outputs \
     [i = 0]·uv + u·b_i + v·a_i + c_i. sum_output_beaverMulProtocol: on every execution the \
-    output shares sum to (Σx)(Σy). perfectSemiHonestPrivateProper_beaverMul: for every proper \
-    static coalition I (any set of parties other than all of them) and all inputs, the joint \
+    output shares sum to (Σx)(Σy). perfectSemiHonestPrivate_beaverMul: for every static \
+    coalition I and all inputs, the joint \
     law of I's views and all parties' outputs equals the law obtained by drawing the outputs \
     from the ideal functionality sharedMulFunctionality (a fresh uniform additive sharing of \
     (Σx)(Σy)) and the views from the explicit simulator beaverMulSim, given I's inputs and \
@@ -11426,7 +11429,9 @@ register_result "herlihy-commuting-or-overwriting-rmw-impossibility" where
       locator := "§3.2, printed p. 134" }
   ]
   theorems := [
-    Cslib.Distributed.SharedMemory.not_waitFreeConsensus_rmw_of_three_le,
+    Cslib.Distributed.SharedMemory.not_waitFreeConsensus_rmw_of_three_le
+  ]
+  corollaries := [
     Cslib.Distributed.SharedMemory.exists_testAndSet_consensus_iff
   ]
   scope := "Deterministic asynchronous P-process shared-memory Protocol ([Fintype P] \
@@ -11923,6 +11928,39 @@ register_result "bvy-bob-information-after-anchored-wins" where
     probability, and the identity of the reduced state is on support. The sum permits zero \
     unchecked coordinates. Outside-fleet source check by coord-6b6b1583 at \
     https://github.com/cslib-community/cslib-frontier/pull/6671#pullrequestreview-6002505516."
+
+register_result "bvy-conditional-trace-deviation-after-anchored-wins" where
+  title := "Squared trace deviations of conditional states after anchored wins"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Equation (43) and its player-exchanged form",
+      locator := "arXiv:1509.07466v2, §5.2, printed p. 25" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.exists_alice_sum_conditionalTraceNormSq_le_after_wins,
+    Cslib.PCP.AnchoredDependency.exists_bob_sum_conditionalTraceNormSq_le_after_wins
+  ]
+  scope := "For finite tensor strategies with local POVMs, sum over the unchecked coordinates \
+    and average over the actual winning transcript and the revealed question. The squared full \
+    trace norm between the two conditional marginals is bounded by twice the difference of \
+    the log checked-answer alphabet size and the log checked win probability. Logs are natural. \
+    The win event must have positive probability, and the state identification is on support. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6673#pullrequestreview-6002693108."
+
+register_result "bvy-independent-prior-trial-after-anchored-wins" where
+  title := "Statistical cost of independently redrawing the selected anchored trial"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Full-trial variant around equation (48)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 25–26" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.sum_dist_trial_rest_independent_given_wins]
+  scope := "The replacement law draws the tagged message and both questions jointly from their \
+    original prior, independently of the winning marginal of the remaining transcript. The \
+    summed statistical distance is weighted by half the squared anchor rate. Outside-fleet \
+    source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6673#pullrequestreview-6002693108."
 
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"

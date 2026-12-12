@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Multiword.Workspace
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import Mathlib.Data.Nat.Choose.Basic
 
 /-!
 # Schoolbook multiplication on the checked word RAM
@@ -55,7 +54,7 @@ are excluded: their floor-half radix is one and cannot represent a nonzero integ
 * [Cormen, Leiserson, Rivest and Stein, *Introduction to Algorithms*][CLRS2009].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword.Schoolbook
 
@@ -65,7 +64,7 @@ variable {r : ℕ}
 
 /-- The in-place form of `LimbUpdate.program`: five ordinary instructions for one multiply-add,
 overwriting the destination digit after reading it. -/
-def cell (a b d : Fin (r + 4)) : Code .standard (r + 4) := ram[
+@[expose] def cell (a b d : Fin (r + 4)) : Code .standard (r + 4) := ram[
   total ← a * b;
   total ← total + d;
   total ← total + carry;
@@ -85,15 +84,19 @@ private theorem exec_cell {w : ℕ} (x : Data (r + 4)) (a b d : Fin (r + 4))
   have hβ : 0 < radix w := Nat.two_pow_pos _
   refine WP.Exact.exists_exec ?_
   wram_exec [cell, hbase, hs]
-  refine ⟨?_, ?_, ?_, rfl, fun i hi _ _ => by simp only [List.mem_singleton] at hi; wram_simp⟩
-  · wram_simp; exact Nat.mod_lt _ hβ
+  refine ⟨?_, ?_, ?_, rfl, fun i hi _ _ => by
+    simp only [List.mem_singleton] at hi
+    wram_simp⟩
+  · wram_simp
+    exact Nat.mod_lt _ hβ
   · wram_simp
     exact (Nat.div_lt_iff_lt_mul hβ).mpr
       (by simpa only [pow_two] using limb_update_lt_sq ha hb hx hc)
-  · wram_simp; exact Nat.mod_add_div _ _
+  · wram_simp
+    exact Nat.mod_add_div _ _
 
 /-- Update a full row. The final self-copy gives the empty row a one-instruction execution. -/
-def row (a : Fin (r + 4)) : List (Fin (r + 4)) → List (Fin (r + 4)) →
+@[expose] def row (a : Fin (r + 4)) : List (Fin (r + 4)) → List (Fin (r + 4)) →
     Code .standard (r + 4)
   | b :: bs, d :: ds => .seq (cell a b d) (row a bs ds)
   | _, _ => .op (.copy carry carry)
@@ -163,7 +166,7 @@ private theorem exec_row {w : ℕ} (I : Set (Fin (r + 4)))
 
 /-- Unrolled schoolbook rows. `ds` is the current accumulator and `os` supplies one fresh
 high digit per remaining multiplicand digit. The multiplier gains a leading zero each row. -/
-def rows : List (Fin (r + 4)) → List (Fin (r + 4)) → List (Fin (r + 4)) →
+@[expose] def rows : List (Fin (r + 4)) → List (Fin (r + 4)) → List (Fin (r + 4)) →
     List (Fin (r + 4)) → Code .standard (r + 4)
   | a :: as, bs, ds, d :: os =>
     .seq (.op (.const carry 0)) (.seq (row a bs ds)
@@ -171,7 +174,7 @@ def rows : List (Fin (r + 4)) → List (Fin (r + 4)) → List (Fin (r + 4)) →
   | _, _, _, _ => .op (.const carry 0)
 
 /-- Exact instruction count of the unrolled rows, including empty-row self-copies. -/
-def rowCost : ℕ → ℕ → ℕ
+@[expose] def rowCost : ℕ → ℕ → ℕ
   | 0, _ => 1
   | m + 1, n => 5 * n + 3 + rowCost m (n + 1)
 
@@ -297,9 +300,7 @@ private theorem exec_rows {w : ℕ} (hw : 2 ≤ w) (I : Set (Fin (r + 4)))
         frame_trans (frame_mono hfxu (by simp)) hyf⟩
       have huValDs : value (radix w) (z.set d (z.regs carry)) (ds ++ [d]) =
           value (radix w) x ds + x.regs a * value (radix w) x bs := by
-        simp only [value, List.map_append, Nat.ofDigits_append, List.length_map,
-          List.map_singleton, Nat.ofDigits_singleton]
-        change value (radix w) _ ds + radix w ^ ds.length * (z.set d (z.regs carry)).regs d = _
+        rw [value_append, value_singleton]
         wram_simp [hfzu.value_eq_of_digits (β := radix w) hds_d hdis_d, hzeq,
           hx₀I (has a List.mem_cons_self),
           value_congr (β := radix w) fun i hi => hx₀I (hbs i hi),
@@ -312,7 +313,7 @@ private theorem exec_rows {w : ℕ} (hw : 2 ≤ w) (I : Set (Fin (r + 4)))
       ring
 
 /-- Clear the initial accumulator; the empty clear uses one carry self-copy. -/
-def clear : List (Fin (r + 4)) → Code .standard (r + 4)
+@[expose] def clear : List (Fin (r + 4)) → Code .standard (r + 4)
   | [] => .op (.copy carry carry)
   | d :: ds => .seq (.op (.const d 0)) (clear ds)
 
@@ -320,7 +321,9 @@ def clear : List (Fin (r + 4)) → Code .standard (r + 4)
 theorem size_clear (ds : List (Fin (r + 4))) : (clear ds).size = ds.length + 1 := by
   induction ds with
   | nil => rfl
-  | cons d ds ih => simp only [clear, Program.Code.size, ih, List.length_cons]; omega
+  | cons d ds ih =>
+    simp only [clear, Program.Code.size, ih, List.length_cons]
+    omega
 
 /-- Clearing distinct digit registers zeroes them in `ds.length + 1` instructions, changing only
 them and the carry workspace. -/
@@ -341,13 +344,65 @@ theorem exec_clear {w : ℕ} (ds : List (Fin (r + 4)))
     refine ⟨by simp only [List.length_cons], fun i hi => ?_,
       frame_trans (frame_set_mem x 0) (frame_mono hyf (by simp))⟩
     rcases List.mem_cons.mp hi with rfl | hi
-    · rw [hyf.digit_regs (hds i List.mem_cons_self) (List.nodup_cons.mp hnd).1]; wram_simp
+    · rw [hyf.digit_regs (hds i List.mem_cons_self) (List.nodup_cons.mp hnd).1]
+      wram_simp
     · exact hy i hi
 
 /-- Complete multiplication: initialize the radix and zero, clear the initial accumulator,
 and execute all rows. Operand and output register lists are fixed at code construction time. -/
-def program (as bs ds os : List (Fin (r + 4))) : Code .standard (r + 4) :=
+@[expose] def program (as bs ds os : List (Fin (r + 4))) : Code .standard (r + 4) :=
   .seq setup (.seq (clear ds) (rows as bs ds os))
+
+/-- A multiplication cell writes only its output digit and arithmetic workspace. -/
+private theorem preserves_cell (a b d i : Fin (r + 4)) (hi : IsDigit i) (hid : i ≠ d) :
+    (cell a b d).Preserves i := by
+  obtain ⟨ht, hc, _, _⟩ := digit_ne hi
+  simp only [cell, Code.Preserves, Op.dest_bin, ne_eq, Option.some.injEq]
+  exact ⟨Ne.symm ht, Ne.symm ht, Ne.symm ht, Ne.symm hid, Ne.symm hc⟩
+
+/-- Every digit register outside a row's destinations is syntactically preserved. -/
+private theorem preserves_row (a : Fin (r + 4)) : (bs ds : List (Fin (r + 4))) →
+    (i : Fin (r + 4)) → IsDigit i → i ∉ ds → (row a bs ds).Preserves i
+  | [], _, _, hi, _ | _ :: _, [], _, hi, _ =>
+    by simpa only [row, Code.Preserves, Op.dest, ne_eq, Option.some.injEq] using
+      Ne.symm (digit_ne hi).2.1
+  | b :: bs, d :: ds, i, hi, hid =>
+    ⟨preserves_cell a b d i hi (fun he => hid (by simp [he])),
+      preserves_row a bs ds i hi (fun hm => hid (by simp [hm]))⟩
+
+/-- Every digit register outside all row destinations is syntactically preserved. -/
+private theorem preserves_rows : (as bs ds os : List (Fin (r + 4))) →
+    (i : Fin (r + 4)) → IsDigit i → i ∉ ds ++ os → (rows as bs ds os).Preserves i
+  | [], _, _, _, _, hi, _ | _ :: _, _, _, [], _, hi, _ =>
+    by simpa only [rows, Code.Preserves, Op.dest, ne_eq, Option.some.injEq] using
+      Ne.symm (digit_ne hi).2.1
+  | a :: as, bs, ds, d :: os, i, hi, hid => by
+    simp only [rows, Code.Preserves, Op.dest, ne_eq, Option.some.injEq]
+    refine ⟨Ne.symm (digit_ne hi).2.1,
+      preserves_row a bs ds i hi (fun hm => hid (by simp [hm])),
+      by simpa only [Code.Preserves, Op.dest, ne_eq, Option.some.injEq] using
+        (show d ≠ i from fun he => hid (by simp [he])),
+      preserves_rows as (zero :: bs) (ds ++ [d]) os i hi ?_⟩
+    exact fun hm => hid (by
+      simpa only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false, or_assoc] using hm)
+
+/-- Clearing an accumulator preserves every digit register outside it. -/
+theorem preserves_clear : (ds : List (Fin (r + 4))) →
+    (i : Fin (r + 4)) → IsDigit i → i ∉ ds → (clear ds).Preserves i
+  | [], _, hi, _ =>
+    by simpa only [clear, Code.Preserves, Op.dest, ne_eq, Option.some.injEq] using
+      Ne.symm (digit_ne hi).2.1
+  | d :: ds, i, hi, hid =>
+    ⟨by simpa only [Code.Preserves, Op.dest, ne_eq, Option.some.injEq] using
+        (show d ≠ i from fun he => hid (by simp [he])),
+      preserves_clear ds i hi (fun hm => hid (by simp [hm]))⟩
+
+/-- Multiplication writes only destination digits and the four reserved workspace registers. -/
+theorem preserves_program (as bs ds os : List (Fin (r + 4)))
+    (i : Fin (r + 4)) (hi : IsDigit i) (hid : i ∉ ds ++ os) :
+    (program as bs ds os).Preserves i :=
+  ⟨preserves_setup i hi, preserves_clear ds i hi (fun hm => hid (by simp [hm])),
+    preserves_rows as bs ds os i hi hid⟩
 
 /-- Exact code size, which is also the exact execution time on valid inputs. -/
 theorem size_program (as bs ds os : List (Fin (r + 4)))
@@ -405,7 +460,7 @@ theorem exec {w : ℕ} (hw : 2 ≤ w) (as bs ds os : List (Fin (r + 4)))
     (frame_input hyf hI (fun j hj => (houtI j hj).2) (Or.inr hi)).trans (hui hi)⟩
 
 /-- A contiguous list of digit registers, after the four reserved workspace registers. -/
-def registers (start len : ℕ) (h : start + len ≤ r) : List (Fin (r + 4)) :=
+@[expose] def registers (start len : ℕ) (h : start + len ≤ r) : List (Fin (r + 4)) :=
   List.ofFn fun i : Fin len => ⟨4 + start + i.val, by omega⟩
 
 /-- Every register in `registers start len h` has physical index in
@@ -424,23 +479,23 @@ theorem nodup_registers (start len : ℕ) (h : start + len ≤ r) :
     Fin.ext (by simpa using congrArg Fin.val hij)
 
 /-- The first operand occupies the first `m` digit registers. -/
-def leftRegs (m n : ℕ) : List (Fin (2 * (m + n) + 4)) :=
+@[expose] def leftRegs (m n : ℕ) : List (Fin (2 * (m + n) + 4)) :=
   registers 0 m (by omega)
 
 /-- The second operand follows the first. -/
-def rightRegs (m n : ℕ) : List (Fin (2 * (m + n) + 4)) :=
+@[expose] def rightRegs (m n : ℕ) : List (Fin (2 * (m + n) + 4)) :=
   registers m n (by omega)
 
 /-- The `m + n` result digits follow both operands. -/
-def outputRegs (m n : ℕ) : List (Fin (2 * (m + n) + 4)) :=
+@[expose] def outputRegs (m n : ℕ) : List (Fin (2 * (m + n) + 4)) :=
   registers (m + n) (n + m) (by omega)
 
 /-- Initial zero accumulator, with the second operand's length. -/
-def lowRegs (m n : ℕ) : List (Fin (2 * (m + n) + 4)) :=
+@[expose] def lowRegs (m n : ℕ) : List (Fin (2 * (m + n) + 4)) :=
   (outputRegs m n).take n
 
 /-- One fresh high digit for each schoolbook row. -/
-def highRegs (m n : ℕ) : List (Fin (2 * (m + n) + 4)) :=
+@[expose] def highRegs (m n : ℕ) : List (Fin (2 * (m + n) + 4)) :=
   (outputRegs m n).drop n
 
 private theorem lengths (m n : ℕ) :
@@ -472,7 +527,7 @@ private theorem layout (m n : ℕ) :
 
 /-- A concrete schoolbook program with `2 * (m + n) + 4` registers and no address words.
 The code and register count depend only on the limb counts, not on the physical word width. -/
-def fixedProgram (m n : ℕ) : Code .standard (2 * (m + n) + 4) :=
+@[expose] def fixedProgram (m n : ℕ) : Code .standard (2 * (m + n) + 4) :=
   program (leftRegs m n) (rightRegs m n) (lowRegs m n) (highRegs m n)
 
 /-- Exact code size of the fixed-register schoolbook multiplication program. -/
@@ -530,7 +585,7 @@ theorem exec_eighteen {w : ℕ} (hw : 2 ≤ w) (x : Data 76)
 
 /-- Encode two fixed digit tuples into the concrete layout, with zero workspace and memory.
 This is an input encoding, not a RAM conversion routine. -/
-def input (m n : ℕ) (a : Fin m → ℕ) (b : Fin n → ℕ) : Data (2 * (m + n) + 4) :=
+@[expose] def input (m n : ℕ) (a : Fin m → ℕ) (b : Fin n → ℕ) : Data (2 * (m + n) + 4) :=
   ⟨fun i =>
     if h : 4 ≤ i.val ∧ i.val < 4 + m then a ⟨i.val - 4, by omega⟩
     else if h : 4 + m ≤ i.val ∧ i.val < 4 + m + n then
