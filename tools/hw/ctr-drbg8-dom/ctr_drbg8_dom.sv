@@ -29,7 +29,8 @@
 //    Key and V) never reach the recombination.
 //  * Randomness: `ctr_drbg8_dom_core` takes 8 fresh bits per cycle on rnd_i (ideal randomness).
 //    In the load frame they go to the key window refresh (the byte) and the increment (rnd_i[0]
-//    for the DOM AND, rnd_i[1] for the V refresh), in the output frame to the Key refresh (the
+//    for the DOM AND, rnd_i[1] for the V refresh, rnd_i[7:2] into a 128-bit buffer that
+//    re-shares V as it is copied into the state), in the output frame to the Key refresh (the
 //    byte); in every other cycle all 8 go into a 28-bit fill register. The S-box's 28-bit PRD
 //    input is a register `prd_q`, loaded from the fill only while the S-box is idle or in the
 //    last cycle of an evaluation, so it is held for the whole evaluation (as OpenTitan's
@@ -55,6 +56,7 @@ module ctr_drbg8_dom_share #(
   input  logic       c_i,         // this share of the carry
   input  logic       rv_i,        // V refresh bit
   input  logic [7:0] rk_r_i,      // refresh byte: key window (load frame), Key (output frame)
+  input  logic [7:0] rs_i,        // refresh byte of V as it is copied into the state
   input  logic       load_i, rnd_i, outf_i, odd_i, phase_a_i, kupd_i, kword0_i,
   input  logic [3:0] u_i,
   input  logic [3:0] frame_i,
@@ -108,7 +110,7 @@ module ctr_drbg8_dom_share #(
     if (adv_i) begin
       for (i = 0; i < 15; i = i + 1) s[i] <= s[i + 1];
       s[15] <= s[0];
-      if (load_i && !phase_a_i) s[15] <= v[0];
+      if (load_i && !phase_a_i) s[15] <= v[0] ^ rs_i;
       if (rnd_i && phase_a_i) s[15] <= sbox_out_i;
       if (sr_cyc_i) for (i = 0; i < 15; i = i + 1) s[i] <= s[sr_src(i + 1)];
       if (mc_cyc_i) begin
@@ -181,6 +183,15 @@ module ctr_drbg8_dom_core (
       if (!load && !outf) prd_fill <= {prd_fill[19:0], rnd_i};
       if (!sbox_use || sbox_req) prd_q <= prd_fill;
     end
+  end
+
+  // the refresh of V as it is copied into the state (load frame, second half): 128 bits taken from
+  // rnd_i[7:2] during the increment, which uses only rnd_i[1:0], one byte per copied byte
+  logic [127:0] vbuf;
+  always_ff @(posedge clk_i) begin
+    if (rst_i) vbuf <= 128'd0;
+    else if (inc_act) vbuf <= {vbuf[121:0], rnd_i[7:2]};
+    else if (adv && load && !phase_a) vbuf <= {vbuf[119:0], 8'd0};
   end
 
   logic [7:0] sbox_in_a, sbox_in_b, sbox_out_a, sbox_out_b;
@@ -257,6 +268,7 @@ module ctr_drbg8_dom_core (
 
   ctr_drbg8_dom_share #(.IS_A(1'b1)) u_sa (
     .clk_i, .adv_i(adv), .inc_rot_i(inc_rot), .c_i(c_a), .rv_i(rnd_i[1]), .rk_r_i(rnd_i),
+    .rs_i(vbuf[127:120]),
     .load_i(load), .rnd_i(rnd), .outf_i(outf), .odd_i(odd), .phase_a_i(phase_a), .kupd_i(kupd),
     .kword0_i(kword0), .u_i(u), .frame_i(frame), .sr_cyc_i(sr_cyc), .mc_cyc_i(mc_cyc),
     .clear_i(state == ST_CLEAR), .commit_i(state == ST_COMMIT), .seed_use_i(seed_use),
@@ -264,6 +276,7 @@ module ctr_drbg8_dom_core (
     .sbox_in_o(sbox_in_a), .out_q_o(out_a), .v_lsb_o(x_a));
   ctr_drbg8_dom_share #(.IS_A(1'b0)) u_sb (
     .clk_i, .adv_i(adv), .inc_rot_i(inc_rot), .c_i(c_b), .rv_i(rnd_i[1]), .rk_r_i(rnd_i),
+    .rs_i(vbuf[127:120]),
     .load_i(load), .rnd_i(rnd), .outf_i(outf), .odd_i(odd), .phase_a_i(phase_a), .kupd_i(kupd),
     .kword0_i(kword0), .u_i(u), .frame_i(frame), .sr_cyc_i(sr_cyc), .mc_cyc_i(mc_cyc),
     .clear_i(state == ST_CLEAR), .commit_i(state == ST_COMMIT), .seed_use_i(seed_use),
