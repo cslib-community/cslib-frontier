@@ -7601,6 +7601,7 @@ public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle.Simulation
 public import CslibFrontier.Foundations.Quantum.Algebra.SpectralCut
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteSlab
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Program
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.ConfigBound
 public import CslibFrontier.Computability.LogSpaceDerandomization.EstimatorSchedule
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalCount

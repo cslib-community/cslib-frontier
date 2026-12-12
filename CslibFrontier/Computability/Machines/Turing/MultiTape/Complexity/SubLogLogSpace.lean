@@ -13,6 +13,7 @@ public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Computability.DFA
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.ConstantSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ConfigBound
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 
@@ -383,7 +384,7 @@ private lemma extend_shifted_segment {w w' : List Symbol} {δ : ℕ}
 /-- Extend `q` on `w.take i ++ w.drop j` by a left-side (`isLeft = true`, `inputPos ≤ i`, shift `0`)
 or right-side (`isLeft = false`, `j + 1 ≤ inputPos`, shift `j - i`) segment of `p`. -/
 private lemma extend_cut_segment {w : List Symbol} {i j : ℕ} (isLeft : Bool)
-    (hi : 1 ≤ i) (hij : i ≤ j) (hj : j ≤ w.length)
+    (hij : i ≤ j) (hj : j ≤ w.length)
     (p : ntm.RunPath w) (q : ntm.ComputationPath (w.take i ++ w.drop j))
     {a b : ℕ} (hab : a ≤ b) (hb : b ≤ p.length)
     (hside : ∀ t, a ≤ t → ∀ ht : t < b,
@@ -398,92 +399,74 @@ private lemma extend_cut_segment {w : List Symbol} {i j : ℕ} (isLeft : Bool)
       (∀ t, a ≤ t → ∀ ht : t ≤ b,
         ∃ v' : Fin (q'.length + 1), (q'.toRunPath v').storage = (p ⟨t, by omega⟩).storage) := by
   let w' := w.take i ++ w.drop j
-  have hw' : w'.length = i + (w.length - j) := by simp [w', Nat.min_eq_left (hij.trans hj)]
-  cases isLeft with
-  | true =>
-    simp only [↓reduceIte] at hside ha_pos ⊢
-    have hpos : ∀ t, a ≤ t → ∀ ht : t ≤ b, (p ⟨t, by omega⟩).inputPos.val - 0 < w'.length + 2 := by
-      intro t ht₁ ht₂
+  let δ := if isLeft then 0 else j - i
+  have hlen_take : (w.take i).length = i := by simp [Nat.min_eq_left (hij.trans hj)]
+  have hw' : w'.length = i + (w.length - j) := by simp [w', hlen_take]
+  have hpos : ∀ t, a ≤ t → ∀ ht : t ≤ b, (p ⟨t, by omega⟩).inputPos.val - δ < w'.length + 2 := by
+    intro t ht₁ ht₂
+    cases isLeft with
+    | false =>
+      have := (p ⟨t, by omega⟩).inputPos.isLt
+      simp only [δ, Bool.false_eq_true, ↓reduceIte]
+      omega
+    | true =>
+      simp only [δ, ↓reduceIte] at hside ha_pos ⊢
       by_cases hlt : t < b
-      · have := hside t ht₁ hlt
-        omega
+      · exact lt_of_le_of_lt (Nat.sub_le _ _) (lt_of_le_of_lt (hside t ht₁ hlt) (by omega))
       · by_cases hta : t = a
         · subst hta
-          have : q.last.inputPos.val < w'.length + 2 := q.last.inputPos.isLt
-          omega
+          exact ha_pos ▸ q.last.inputPos.isLt
         · have hprev := hside (t - 1) (by omega) (by omega)
           have hstep := inputPos_step_abs_sub_le (p.step ⟨t - 1, by omega⟩)
-          have hfin₁ : (⟨t - 1, by omega⟩ : Fin p.length).castSucc = ⟨t - 1, by omega⟩ :=
-            Fin.ext rfl
-          have hfin₂ : (⟨t - 1, by omega⟩ : Fin p.length).succ = ⟨t, by omega⟩ :=
-            Fin.ext (Nat.sub_add_cancel (by omega))
-          rw [hfin₁, hfin₂] at hstep
+          rw [show (⟨t - 1, by omega⟩ : Fin p.length).castSucc = ⟨t - 1, by omega⟩ from rfl,
+            show (⟨t - 1, by omega⟩ : Fin p.length).succ = ⟨t, by omega⟩ from
+              Fin.ext (Nat.sub_add_cancel (by omega))] at hstep
           omega
-    refine extend_shifted_segment (δ := 0) p q hab hb hpos ?_ ha_pos ha_st
-    intro t ht₁ ht₂ out
-    set c₁ := p (⟨t, by omega⟩ : Fin p.length).castSucc
-    have hc₁ : c₁.inputPos.val ≤ i := hside t ht₁ ht₂
-    refine step_transport_shifted (δ := 0) (p.step ⟨t, by omega⟩)
-      (hpos t ht₁ (by omega)) (hpos (t + 1) (by omega) (by omega))
-      (fun out₀ => ?_) (fun d => ?_) out
-    · let d₁ : Cfg k Symbol State w' :=
-        ⟨c₁.state, ⟨c₁.inputPos.val - 0, hpos t ht₁ (by omega)⟩, c₁.workTapes, c₁.workTapePos, out₀⟩
-      change d₁.inputSymbol = c₁.inputSymbol
+  refine extend_shifted_segment (δ := δ) p q hab hb hpos ?_ ha_pos ha_st
+  intro t ht₁ ht₂ out
+  set c₁ := p (⟨t, by omega⟩ : Fin p.length).castSucc
+  have hc₁ : if isLeft then c₁.inputPos.val ≤ i else j + 1 ≤ c₁.inputPos.val := hside t ht₁ ht₂
+  refine step_transport_shifted (δ := δ) (p.step ⟨t, by omega⟩)
+    (hpos t ht₁ (by omega)) (hpos (t + 1) (by omega) (by omega))
+    (fun out₀ => ?_) (fun d => ?_) out
+  · let d₁ : Cfg k Symbol State w' :=
+      ⟨c₁.state, ⟨c₁.inputPos.val - δ, hpos t ht₁ (by omega)⟩, c₁.workTapes, c₁.workTapePos, out₀⟩
+    change d₁.inputSymbol = c₁.inputSymbol
+    cases isLeft with
+    | true =>
+      simp only [↓reduceIte] at hc₁
       by_cases h0 : c₁.inputPos.val = 0
-      · rw [inputSymbol_eq_none_of_boundary (cfg := d₁) (Or.inl h0),
+      · rw [inputSymbol_eq_none_of_boundary (cfg := d₁) (Or.inl (by dsimp [d₁, δ]; omega)),
           inputSymbol_eq_none_of_boundary (cfg := c₁) (Or.inl h0)]
-      · rw [inputSymbolInner (cfg := d₁) (c₁.inputPos.val - 1) (by dsimp [d₁]; omega) (by omega),
+      · rw [inputSymbolInner (cfg := d₁) (c₁.inputPos.val - 1) (by dsimp [d₁, δ]; omega) (by omega),
           inputSymbolInner (cfg := c₁) (c₁.inputPos.val - 1) (by omega) (by omega)]
         congr 1
         dsimp only [w']
-        rw [List.getElem_append_left (by simp [Nat.min_eq_left (hij.trans hj)]; omega),
-          List.getElem_take]
-    · have hv₁ := val_moveInputPos_eq
-        (⟨c₁.inputPos.val - 0, hpos t ht₁ (by omega)⟩ : Fin (w'.length + 2)) d
-      have hv₂ := val_moveInputPos_eq c₁.inputPos d
-      change (moveInputPos (⟨c₁.inputPos.val - 0, hpos t ht₁ (by omega)⟩ : Fin (w'.length + 2))
-        d).val = (moveInputPos c₁.inputPos d).val - 0
-      rcases signType_cast_cases d with hm | hm | hm <;>
-        simp only [hm] at hv₁ hv₂ <;> omega
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at hside ha_pos ⊢
-    have hpos : ∀ t, a ≤ t → ∀ ht : t ≤ b,
-        (p ⟨t, by omega⟩).inputPos.val - (j - i) < w'.length + 2 := fun t _ _ => by
-      have := (p ⟨t, by omega⟩).inputPos.isLt
-      omega
-    refine extend_shifted_segment (δ := j - i) p q hab hb hpos ?_ ha_pos ha_st
-    intro t ht₁ ht₂ out
-    set c₁ := p (⟨t, by omega⟩ : Fin p.length).castSucc
-    have hc₁ : j + 1 ≤ c₁.inputPos.val := hside t ht₁ ht₂
-    refine step_transport_shifted (δ := j - i) (p.step ⟨t, by omega⟩)
-      (hpos t ht₁ (by omega)) (hpos (t + 1) (by omega) (by omega))
-      (fun out₀ => ?_) (fun d => ?_) out
-    · let d₁ : Cfg k Symbol State w' :=
-        ⟨c₁.state, ⟨c₁.inputPos.val - (j - i), hpos t ht₁ (by omega)⟩,
-          c₁.workTapes, c₁.workTapePos, out₀⟩
-      change d₁.inputSymbol = c₁.inputSymbol
+        rw [List.getElem_append_left (by omega), List.getElem_take]
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at hc₁
       by_cases hend : c₁.inputPos.val = w.length + 1
-      · rw [inputSymbol_eq_none_of_boundary (cfg := d₁) (Or.inr (by dsimp [d₁]; omega)),
+      · rw [inputSymbol_eq_none_of_boundary (cfg := d₁) (Or.inr (by dsimp [d₁, δ]; omega)),
           inputSymbol_eq_none_of_boundary (cfg := c₁) (Or.inr hend)]
       · have hlt_w : c₁.inputPos.val - 1 < w.length := by have := c₁.inputPos.isLt; omega
-        rw [inputSymbolInner (cfg := d₁) (d₁.inputPos.val - 1) (by dsimp [d₁]; omega)
-              (by dsimp [d₁]; omega),
+        rw [inputSymbolInner (cfg := d₁) (d₁.inputPos.val - 1) (by dsimp [d₁, δ]; omega)
+              (by dsimp [d₁, δ]; omega),
           inputSymbolInner (cfg := c₁) (c₁.inputPos.val - 1) (by omega) hlt_w]
         congr 1
-        dsimp only [w', d₁]
-        have hlen_take : (w.take i).length = i := by simp [Nat.min_eq_left (hij.trans hj)]
-        rw [List.getElem_append_right (by omega), List.getElem_drop]
+        dsimp only [w', d₁, δ]
+        rw [List.getElem_append_right (by simp [hlen_take]; omega), List.getElem_drop]
         congr 1
+        simp only [Bool.false_eq_true, ↓reduceIte]
         omega
-    · have hv₁ := val_moveInputPos_eq
-        (⟨c₁.inputPos.val - (j - i), hpos t ht₁ (by omega)⟩ : Fin (w'.length + 2)) d
-      have hv₂ := val_moveInputPos_eq c₁.inputPos d
-      have hlt := c₁.inputPos.isLt
-      change (moveInputPos
-        (⟨c₁.inputPos.val - (j - i), hpos t ht₁ (by omega)⟩ : Fin (w'.length + 2))
-        d).val = (moveInputPos c₁.inputPos d).val - (j - i)
+  · have hv₁ := val_moveInputPos_eq
+      (⟨c₁.inputPos.val - δ, hpos t ht₁ (by omega)⟩ : Fin (w'.length + 2)) d
+    have hv₂ := val_moveInputPos_eq c₁.inputPos d
+    have hlt := c₁.inputPos.isLt
+    change (moveInputPos ⟨c₁.inputPos.val - δ, hpos t ht₁ (by omega)⟩ d).val =
+      (moveInputPos c₁.inputPos d).val - δ
+    cases isLeft <;> simp only [δ, Bool.false_eq_true, ↓reduceIte] at hc₁ hv₁ ⊢ <;>
       rcases signType_cast_cases d with hm | hm | hm <;>
-        simp only [hm] at hv₁ hv₂ <;> omega
+      simp only [hm] at hv₁ hv₂ <;> omega
 
 end Transport
 
@@ -833,7 +816,7 @@ private lemma cut_and_paste (p : ntm.ComputationPath w) {i j : ℕ}
           (by omega)
         split_ifs at hs ⊢ with hpar <;> simp_all [bd]
       obtain ⟨q', hq'_pos, hq'_st, hq'_old, hq'_new⟩ :=
-        extend_cut_segment (decide (r % 2 = 0)) hi hij.le hj p.toRunPath q hab hb hside
+        extend_cut_segment (decide (r % 2 = 0)) hij.le hj p.toRunPath q hab hb hside
           (by
             rw [hq_pos' hr_le, ha_pos]
             by_cases hpar : r % 2 = 0 <;> simp [bd, hpar]
@@ -942,18 +925,18 @@ private lemma crossingTimes_length_le_of_minimal {k : ℕ} {Symbol State : Type*
     wlog hlt : t₁ < t₂ generalizing t₁ t₂
     · exact this t₂ ht₂ t₁ ht₁ htag.symm (Ne.symm hne)
         (lt_of_le_of_ne (not_lt.mp hlt) (Ne.symm hne))
-    have h1 := congrArg Prod.fst htag
+    simp only [tag, Prod.mk.injEq, Fin.ext_iff] at htag
+    obtain ⟨hside_eq, hcard_eq, hst_eq⟩ := htag
     have hst : (p.toRunPath t₁.succ).storage = (p.toRunPath t₂.succ).storage :=
       Storage.toBounded_injOn p.spaceUsedByTape (p.storage_fitsIn_at t₁.succ)
-        (p.storage_fitsIn_at t₂.succ) (congrArg (fun x => x.2.2) htag)
+        (p.storage_fitsIn_at t₂.succ) hst_eq
     have hpos : (p.toRunPath t₁.succ).inputPos = (p.toRunPath t₂.succ).inputPos := by
       have he₁ := crossing_endpoints p.toRunPath b ((mem_crossingTimes_iff _ _ _).mp ht₁)
       have he₂ := crossing_endpoints p.toRunPath b ((mem_crossingTimes_iff _ _ _).mp ht₂)
       apply Fin.ext
-      rcases he₁ with ⟨_, ha⟩ | ⟨_, ha⟩ <;> rcases he₂ with ⟨_, hb⟩ | ⟨_, hb⟩ <;> simp_all [tag]
+      rcases he₁ with ⟨_, ha⟩ | ⟨_, ha⟩ <;> rcases he₂ with ⟨_, hb⟩ | ⟨_, hb⟩ <;> simp_all
     have heq_f : W.filter (· < t₁.succ) = W.filter (· < t₂.succ) :=
-      filter_eq_of_card_eq (fun _ _ h => lt_trans h (Fin.succ_lt_succ_iff.mpr hlt))
-        (congrArg (fun x => x.2.1.val) htag)
+      filter_eq_of_card_eq (fun _ _ h => lt_trans h (Fin.succ_lt_succ_iff.mpr hlt)) hcard_eq
     obtain ⟨q, hq_len, hq_vis⟩ :=
       excise_loop p (Fin.succ_lt_succ_iff.mpr hlt) (Prod.ext hpos hst)
     have hq_sp : p.space ≤ q.space := hW_space q.toRunPath fun τ hτ => hq_vis τ <| by
@@ -1188,9 +1171,8 @@ theorem exists_const_runsInSpace_of_isLittleO_log_log {k : ℕ} {Symbol State : 
     rw [hp_len]
     exact Nat.find_min' hexPath ⟨q, rfl, hq⟩
   have hlen_le : n ≤ 2 ^ (2 ^ (C * s n + A)) := by
-    have hw_len' : w.length = n := hw_len
-    rw [← hw_len']
-    exact (minimal_word_length_le hSpace p hp_gt hw_min hp_min).trans (hExp (s w.length))
+    simpa only [n, ← hw_len] using
+      (minimal_word_length_le hSpace p hp_gt hw_min hp_min).trans (hExp (s w.length))
   have hll_le : Real.log (Real.log (n : ℝ)) ≤ ((C * s n + A : ℕ) : ℝ) :=
     log_log_le_of_le_two_pow_two_pow (le_trans (le_max_left 16 N₀) hn_ge) hlen_le
   have ⟨hbd, hll_ge⟩ := hN₀ n (le_trans (le_max_right 16 N₀) hn_ge)

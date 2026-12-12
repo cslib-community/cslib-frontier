@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Cslib.Computability.Machines.Turing.MultiTape.ConfigBound
 public import Cslib.Computability.Machines.Turing.MultiTape.Deterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import Mathlib.Computability.DFA
 import Cslib.Computability.Languages.RegularLanguage
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ConfigBound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
 
 /-!
@@ -133,12 +133,8 @@ theorem decidableInTimeAndSpace_zeroSpace_of_isRegular {L : Language Bool} (hL :
         List.nil_append, DFA.eval]
       rfl
   have hind : [decide (M.eval w ∈ M.accept)] = [indicator M.accepts w] := by
-    simp only [indicator]
-    split_ifs with h
-    · have h' : M.eval w ∈ M.accept := h
-      simp [h']
-    · have h' : M.eval w ∉ M.accept := h
-      simp [h']
+    by_cases h : M.evalFrom M.start w ∈ M.accept <;>
+      simp [indicator, DFA.accepts, DFA.acceptsFrom, DFA.eval, h]
   have hstate : ((ofDFA M).runFrom ((ofDFA M).initCfg w) (w.length + 1)).Halted := by
     change ((ofDFA M).runFrom ((ofDFA M).initCfg w) (w.length + 1)).state = none
     rw [hhalt]
@@ -153,18 +149,6 @@ end MultiTapeTM
 /-! ### Constant-space nondeterministic machines decide only regular languages -/
 
 namespace MultiTapeNTM
-
-/-- Every intermediate storage along a computation path fits in the windows given by the path's
-per-tape space. -/
-theorem ComputationPath.storage_fitsIn_at {k : ℕ} {Symbol State : Type*}
-    {ntm : MultiTapeNTM k Symbol State} {w : List Symbol}
-    (p : ntm.ComputationPath w) (u : Fin (p.length + 1)) :
-    (p.toRunPath u).storage.FitsIn p.spaceUsedByTape := by
-  let pref : ntm.ComputationPath w :=
-    ⟨p.toRunPath.take u, by rw [RelSeries.head_take]; exact p.head_eq⟩
-  have hmono : ∀ r, pref.spaceUsedByTape r ≤ p.spaceUsedByTape r := fun r =>
-    Finset.card_le_card (RunPath.visitedByTapeHead_take_subset p.toRunPath u r)
-  exact RelSeries.last_take p.toRunPath u ▸ Storage.FitsIn_mono hmono pref.storage_fitsIn
 
 section ConstSpace
 
@@ -236,10 +220,7 @@ private lemma clampMove_mark {Symbol : Type*} (w : List Symbol) (p : Fin (w.leng
   have hval := val_moveInputPos_eq p m
   have := p.isLt
   dsimp only [markAt]
-  split_ifs with h₀ h₁
-  · cases m <;> simp [Marked.clampMove] at hval ⊢ <;> omega
-  · cases m <;> simp [Marked.clampMove] at hval ⊢ <;> omega
-  · cases m <;> simp [Marked.clampMove] at hval ⊢ <;> omega
+  split_ifs with h₀ h₁ <;> cases m <;> simp [Marked.clampMove] at hval ⊢ <;> omega
 
 /-- Output tape contents clamped to length at most one (`[]`, `[s]`, or length `≥ 2`). -/
 private inductive ClampedOut (Symbol : Type*) where
@@ -286,48 +267,6 @@ private instance {Symbol : Type*} [Finite Symbol] : Finite (ClampedOut Symbol) :
   intro a b h
   cases a <;> cases b <;> simp_all
 
-/-- Reconstruct a `Storage` from a `BoundedStorage` over constant window `B`. -/
-private def Storage.ofBounded {k : ℕ} {Symbol State : Type*} {B : ℕ}
-    (b : BoundedStorage Symbol State (fun _ : Fin k => B)) : Storage Symbol State k where
-  state := b.1
-  workTapes i z := if h : z ∈ window B then b.2.1 i ⟨z, h⟩ else none
-  workTapePos i := (b.2.2 i).val
-
-private lemma Storage.ofBounded_toBounded {k : ℕ} {Symbol State : Type*} {B : ℕ}
-    {s : Storage Symbol State k} (hs : s.FitsIn (fun _ : Fin k => B)) :
-    Storage.ofBounded (s.toBounded (fun _ : Fin k => B)) = s := by
-  apply Storage.ext
-  · rfl
-  · funext i z
-    simp only [Storage.ofBounded, Storage.toBounded]
-    split_ifs with hz
-    · rfl
-    · by_contra hne
-      exact hz (mem_window.mpr (hs.cell_le i z (Ne.symm hne)))
-  · funext i
-    have hmem : s.workTapePos i ∈ window B := mem_window.mpr (hs.pos_le i)
-    simp [Storage.ofBounded, Storage.toBounded, hmem]
-
-/-- The effect of an `Action` on the `Storage` component of a configuration. -/
-private def applyStorage {k : ℕ} {Symbol State : Type*}
-    (action : Action k Symbol State) (s : Storage Symbol State k) : Storage Symbol State k where
-  state := action.state
-  workTapes i := match (action.workTapes i).1 with
-    | none => s.workTapes i
-    | some sym => Function.update (s.workTapes i) (s.workTapePos i) sym
-  workTapePos i := s.workTapePos i + (action.workTapes i).2
-
-/-- The initial storage of a machine, independent of the input word. -/
-private def initStorage {k : ℕ} {Symbol State : Type*} (ntm : MultiTapeNTM k Symbol State) :
-    Storage Symbol State k where
-  state := some ntm.q₀
-  workTapes _ _ := none
-  workTapePos _ := 0
-
-private lemma initStorage_fitsIn {k : ℕ} {Symbol State : Type*} (ntm : MultiTapeNTM k Symbol State)
-    (B : ℕ) : (initStorage ntm).FitsIn (fun _ : Fin k => B) :=
-  ⟨fun _ => by simp [initStorage], fun _ _ h => absurd rfl h⟩
-
 /-- Control states of the two-way nondeterministic automaton simulating a space-`B` machine. -/
 private inductive SimState (k : ℕ) (Symbol State : Type*) (B : ℕ) where
   | init
@@ -355,15 +294,16 @@ private def simTwoWayNA {k : ℕ} {Symbol State : Type*} (ntm : MultiTapeNTM k S
   Tr q x m q' :=
     match q, q' with
     | .init, .run b .empty =>
-      x = .leftEnd ∧ m = .pos ∧ b = (initStorage ntm).toBounded (fun _ : Fin k => B)
+      x = .leftEnd ∧ m = .pos ∧
+        b = (Storage.init ntm.q₀ : Storage Symbol State k).toBounded (fun _ : Fin k => B)
     | .run b out, .run b' out' =>
       ∃ (st : State) (action : Action k Symbol State),
         let s := Storage.ofBounded b
         s.state = some st ∧
         ntm.Tr st x.toInputSymbol (fun i => s.workTapes i (s.workTapePos i)) action ∧
         m = x.clampMove action.inputTape ∧
-        (applyStorage action s).FitsIn (fun _ : Fin k => B) ∧
-        b' = (applyStorage action s).toBounded (fun _ : Fin k => B) ∧
+        (action.applyStorage s).FitsIn (fun _ : Fin k => B) ∧
+        b' = (action.applyStorage s).toBounded (fun _ : Fin k => B) ∧
         out' = out.push action.output
     | .run b (.single s), .sweep => b.1 = none ∧ s = yes ∧ m = .zero
     | .sweep, .sweep => (x = .leftEnd ∨ ∃ a, x = .sym a) ∧ m = .pos
@@ -510,7 +450,8 @@ private lemma simTwoWayNA_backward {k : ℕ} {Symbol State : Type*}
       | empty =>
         obtain ⟨rfl, rfl, rfl⟩ := htr
         refine ⟨⟨RelSeries.singleton _ (ntm.initCfg w), rfl⟩, ?_,
-          (Storage.ofBounded_toBounded (initStorage_fitsIn ntm B)).symm, rfl⟩
+          (Storage.ofBounded_toBounded (Storage.fitsIn_init ntm.q₀ (fun _ : Fin k => B))).symm,
+          rfl⟩
         simp only [RelSeries.last_singleton, initCfg, Cfg.init]
         have h1 : (c'.pos.val : ℤ) = 1 := by simpa [hc_inv] using hpos
         have h2 : ((1 : Fin (w.length + 2)).val : ℕ) = 1 := by simp
