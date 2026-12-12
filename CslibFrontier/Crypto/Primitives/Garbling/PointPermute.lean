@@ -836,16 +836,16 @@ private theorem rankedCoinMap_bijective {W R : Type*} [Finite W] [Finite R]
   refine (Fintype.bijective_iff_injective_and_card _).mpr ⟨?_, ?_⟩
   · rintro (w | r) (w' | r') h <;> simp only [rankedCoinMap, Fin.mk.injEq] at h
     · exact congrArg Sum.inl (eW.injective (Fin.ext h))
-    · exact absurd h (by have := (eW w).isLt; omega)
-    · exact absurd h (by have := (eW w').isLt; omega)
+    · have := (eW w).isLt
+      omega
+    · have := (eW w').isLt
+      omega
     · have hord {u v : {g : Fin flags.length // flags[g] = b} × Fin width}
           (hu : (u.fst.val : ℕ) < v.fst.val)
           (heq : off + width * (flags.take u.fst.val.val).count b + u.snd.val =
             off + width * (flags.take v.fst.val.val).count b + v.snd.val) : False := by
         have hc := count_take_lt_of_eq flags b u.fst.val.isLt u.fst.property hu
-        have := u.snd.isLt
-        have := v.snd.isLt
-        nlinarith
+        nlinarith [u.snd.isLt, v.snd.isLt]
       have hg : (eR r).fst.val = (eR r').fst.val := by
         rcases lt_trichotomy ((eR r).fst.val : ℕ) (eR r').fst.val with hlt | heq | hgt
         · exact False.elim (hord hlt h)
