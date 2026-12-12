@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.LinearAlgebra.Pi
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.SetTheory.Cardinal.Finite
 public import Mathlib.Algebra.Module.Submodule.Range
+import Mathlib.LinearAlgebra.Pi
 import Mathlib.GroupTheory.Index
 import Mathlib.LinearAlgebra.Dual.Lemmas
 
@@ -92,10 +93,10 @@ private theorem mem_evalSum (M : I → U →ₗ[K] V) (e : J ↪ I) (x : J → X
   change ∑ j, M (e j) ((Function.extend e A 0) (e j) (x j)) = _
   simp only [e.injective.extend_apply, hA]
 
-private theorem count_edge [Fintype X] [DecidableEq J] [Finite V]
+private theorem count_edge [Fintype X] [DecidableEq J]
     [Fintype (I → X →ₗ[K] U)] [DecidableEq V] (M : I → U →ₗ[K] V) (e : J ↪ I)
     (hsize : Nat.card (Set.range fun y : J → U => ∑ j, M (e j) (y j)) = Nat.card (J → X))
-    (hbig : ∀ i, Nat.card {x : J → X // ∃ j, x j = 0} ≤ Nat.card (M i).range) :
+    (hbig : ∀ j, Nat.card {x : J → X // ∃ l, x l = 0} ≤ Nat.card (M (e j)).range) :
     ∑ x : J → X, #{A | evalSum M e x A = 0} ≤ 3 * Fintype.card (I → X →ₗ[K] U) := by
   classical
   let p (x : J → X) := ∃ j, x j = 0
@@ -104,6 +105,7 @@ private theorem count_edge [Fintype X] [DecidableEq J] [Finite V]
   have hpart : ∑ x ∈ s with p x, #{A | f x A = 0} ≤ Fintype.card (I → X →ₗ[K] U) := by
     apply sum_fiber_le _ f
     intro x hx
+    have : Finite (f x).range := Finite.Set.finite_range (f x)
     have hne := (mem_erase.mp (mem_filter.mp hx).1).1
     obtain ⟨j, hj⟩ := Function.ne_iff.mp hne
     have hsub : ((M (e j)).range : Set V) ⊆ (f x).range := by
@@ -115,11 +117,12 @@ private theorem count_edge [Fintype X] [DecidableEq J] [Finite V]
       simpa [apply_ite, map_zero] using h
     refine (card_le_card (filter_subset_filter p (subset_univ s))).trans ?_
     rw [← Fintype.card_subtype, ← Nat.card_eq_fintype_card]
-    exact (hbig (e j)).trans (Nat.card_le_card_of_injective
+    exact (hbig j).trans (Nat.card_le_card_of_injective
       (Set.inclusion hsub) (Set.inclusion_injective hsub))
   have hfull : ∑ x ∈ s with ¬ p x, #{A | f x A = 0} ≤ Fintype.card (I → X →ₗ[K] U) := by
     apply sum_fiber_le _ f
     intro x hx
+    have : Finite (f x).range := Finite.Set.finite_range (f x)
     have hsub : (Set.range fun y : J → U => ∑ j, M (e j) (y j)) ⊆ (f x).range := by
       rintro _ ⟨y, rfl⟩
       exact mem_evalSum M e x y fun j hj => ((mem_filter.mp hx).2 ⟨j, hj⟩).elim
@@ -133,7 +136,7 @@ private theorem count_edge [Fintype X] [DecidableEq J] [Finite V]
     card_le_univ _
   exact (Nat.add_le_add hzero h).trans_eq (by omega)
 
-private theorem range_eq_of_injective [Finite V]
+private theorem range_eq_of_injective [Finite U]
     (M : I → U →ₗ[K] V) (e : J ↪ I) (A : I → X →ₗ[K] U)
     (hsize : Nat.card (Set.range fun y : J → U => ∑ j, M (e j) (y j)) = Nat.card (J → X))
     (hinj : Function.Injective fun x : J → X => ∑ j, M (e j) (A (e j) (x j))) :
@@ -143,20 +146,15 @@ private theorem range_eq_of_injective [Finite V]
       Set.range (fun y : J → U => ∑ j, M (e j) (y j)) := by
     rintro _ ⟨x, rfl⟩
     exact ⟨fun j => A (e j) (x j), rfl⟩
-  exact Set.Finite.eq_of_subset_of_card_le (Set.toFinite _) hsub
+  exact Set.Finite.eq_of_subset_of_card_le (Set.finite_range _) hsub
     (hsize.trans (Nat.card_congr (Equiv.ofInjective _ hinj))).le
 
-/-- Compress a family of subspaces presented by `M i` using one linear map `A i` per vertex.
-Each edge is an embedding of the same position type `J`. Assume its original sum has the
-size of `J → X` and each vertex image is at least as large as the set of tuples with
-a zero coordinate. Then at most a `2 / (|K| - 1)` fraction of edges lose any part of their sum.
-There are no restrictions on intersections between edges. -/
-public theorem exists_compression_preserving_edge_sums
-    [Finite K] [Finite I] [Finite E] [Finite U] [Finite X] [Finite V]
+private theorem compress_finite
+    [Finite K] [Finite I] [Finite E] [Finite U] [Finite X]
     (M : I → U →ₗ[K] V) (edge : E → J ↪ I)
     (hsize : ∀ e, Nat.card (Set.range fun y : J → U => ∑ j, M (edge e j) (y j)) =
       Nat.card (J → X))
-    (hbig : ∀ i, Nat.card {x : J → X // ∃ j, x j = 0} ≤ Nat.card (M i).range) :
+    (hbig : ∀ e j, Nat.card {x : J → X // ∃ l, x l = 0} ≤ Nat.card (M (edge e j)).range) :
     ∃ A : I → X →ₗ[K] U, Nat.card {e : E //
       Set.range (fun x : J → X => ∑ j, M (edge e j) (A (edge e j) (x j))) ≠
       Set.range (fun y : J → U => ∑ j, M (edge e j) (y j))} * (Nat.card K - 1) ≤
@@ -173,7 +171,7 @@ public theorem exists_compression_preserving_edge_sums
   let cost (A : I → X →ₗ[K] U) (e : E) := if bad A e then Nat.card K - 1 else 0
   have he (e : E) : ∑ A, cost A e ≤ ∑ _ : I → X →ₗ[K] U, (2 : ℕ) := by
     have hc : ∑ A, (1 + cost A e) ≤ 3 * Fintype.card (I → X →ₗ[K] U) := by
-      have h := count_edge M (edge e) (hsize e) hbig
+      have h := count_edge M (edge e) (hsize e) (hbig e)
       simp only [Finset.card_filter] at h
       rw [sum_comm] at h
       refine le_trans (sum_le_sum fun A _ => ?_) h
@@ -196,6 +194,33 @@ public theorem exists_compression_preserving_edge_sums
   refine ⟨A, ?_⟩
   simp only [cost, ← sum_filter, sum_const, smul_eq_mul, card_univ] at hA
   rw [Nat.card_eq_fintype_card, Fintype.card_subtype, Nat.card_eq_fintype_card (α := E), mul_comm 2]
+  exact hA
+
+/-- Compress a family of subspaces presented by `M i` using one linear map `A i` per vertex.
+Each edge is an embedding of the same position type `J`. Assume its original sum has the
+size of `J → X` and each incident vertex image is at least as large as the set of tuples
+with a zero coordinate. Then at most a `2 / (|K| - 1)` fraction of edges lose part of their sum.
+There are no restrictions on intersections between edges. -/
+public theorem exists_compression_preserving_edge_sums
+    [Finite K] [Finite E] [Finite U] [Finite X]
+    (M : I → U →ₗ[K] V) (edge : E → J ↪ I)
+    (hsize : ∀ e, Nat.card (Set.range fun y : J → U => ∑ j, M (edge e j) (y j)) =
+      Nat.card (J → X))
+    (hbig : ∀ e j, Nat.card {x : J → X // ∃ l, x l = 0} ≤ Nat.card (M (edge e j)).range) :
+    ∃ A : I → X →ₗ[K] U, Nat.card {e : E //
+      Set.range (fun x : J → X => ∑ j, M (edge e j) (A (edge e j) (x j))) ≠
+      Set.range (fun y : J → U => ∑ j, M (edge e j) (y j))} * (Nat.card K - 1) ≤
+        2 * Nat.card E := by
+  classical
+  let S := Set.range (fun p : E × J => edge p.1 p.2)
+  let inc (e : E) : J ↪ S :=
+    ⟨fun j => ⟨edge e j, (e, j), rfl⟩, fun _ _ h => (edge e).injective (congrArg Subtype.val h)⟩
+  obtain ⟨A, hA⟩ := compress_finite (fun i : S => M i.val) inc hsize hbig
+  let F := Function.extend (Subtype.val : S → I) A 0
+  have hf (e : E) (j : J) : F (edge e j) = A (inc e j) :=
+    Subtype.val_injective.extend_apply A 0 (inc e j)
+  refine ⟨F, ?_⟩
+  simp only [hf]
   exact hA
 
 end Cslib
