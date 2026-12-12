@@ -28,7 +28,12 @@ prices below a given function form a compact set.
 
 ## Main results
 
-* `Cslib.PartyTensor.isPrice_iff_forall_exists`: the definition by approximation.
+* `Cslib.PartyTensor.isPrice_iff_forall_exists`, `Cslib.PartyTensor.mem_priceCone_iff`,
+  `Cslib.PartyTensor.mem_prices_iff`, `Cslib.PartyTensor.mem_prices_iff_forall_exists`,
+  `Cslib.PartyTensor.isPrice_iff`: definitional and approximation characterizations.
+* `Cslib.PartyTensor.zero_mem_priceCone`, `Cslib.PartyTensor.wireExponent_mem_priceCone`,
+  `Cslib.PartyTensor.priceCone_subset_prices`, `Cslib.PartyTensor.priceCone_comp`,
+  `Cslib.PartyTensor.priceCone_smul`: cone introduction, closure, and inclusion in `prices`.
 * `Cslib.PartyTensor.IsPrice.nonneg`, `IsPrice.self`, `IsPrice.symm`, `IsPrice.triangle`: prices are
   pseudometrics.
 * `Cslib.PartyTensor.IsPrice.comp`, `IsPrice.smul`, `Cslib.PartyTensor.isClosed_setOf_isPrice`,
@@ -58,14 +63,40 @@ section Finite
 
 variable (K) in
 /-- The multiples `c • F.wireExponent`, `c ≥ 0`, of the wire exponents of spectral points. -/
-def priceCone (V : Type) [Fintype V] [DecidableEq V] : Set (V → V → ℝ) :=
+@[expose] def priceCone (V : Type) [Fintype V] [DecidableEq V] : Set (V → V → ℝ) :=
   {d | ∃ (F : SpectralPoint K V) (c : ℝ), 0 ≤ c ∧ d = fun u v => c * F.wireExponent u v}
 
 variable (K) in
 /-- The prices on a finite set of parties: the closure of `priceCone`. -/
-def prices (V : Type) [Fintype V] [DecidableEq V] : Set (V → V → ℝ) := closure (priceCone K V)
+@[expose] def prices (V : Type) [Fintype V] [DecidableEq V] : Set (V → V → ℝ) :=
+  closure (priceCone K V)
 
 variable {U V : Type} [Fintype U] [DecidableEq U] [Fintype V] [DecidableEq V]
+
+variable (K) in
+/-- Membership characterization for `priceCone K V`. -/
+theorem mem_priceCone_iff (d : V → V → ℝ) :
+    d ∈ priceCone K V ↔
+      ∃ (F : SpectralPoint K V) (c : ℝ), 0 ≤ c ∧ d = fun u v => c * F.wireExponent u v :=
+  Iff.rfl
+
+/-- Every spectral point's wire exponent belongs to `priceCone K V`. -/
+theorem wireExponent_mem_priceCone (F : SpectralPoint K V) : F.wireExponent ∈ priceCone K V :=
+  ⟨F, 1, zero_le_one, by funext u v; simp⟩
+
+/-- The identically zero matrix belongs to `priceCone K V`. -/
+theorem zero_mem_priceCone : (0 : V → V → ℝ) ∈ priceCone K V :=
+  ⟨SpectralPoint.support K V, 0, le_rfl, by funext u v; simp⟩
+
+variable (K V) in
+/-- The cone `priceCone K V` is contained in its closure `prices K V`. -/
+theorem priceCone_subset_prices : priceCone K V ⊆ prices K V :=
+  subset_closure
+
+variable (K) in
+/-- Definitional membership characterization for `prices K V` as `closure (priceCone K V)`. -/
+theorem mem_prices_iff (d : V → V → ℝ) : d ∈ prices K V ↔ d ∈ closure (priceCone K V) :=
+  Iff.rfl
 
 theorem priceCone_comp (f : U → V) {d : V → V → ℝ} (h : d ∈ priceCone K V) :
     (fun a b => d (f a) (f b)) ∈ priceCone K U := by
@@ -108,8 +139,14 @@ section General
 variable (K) in
 /-- A function `w` on the pairs of a set `Y` is a *price* if all its pull-backs to finite sets are.
 -/
-def IsPrice {Y : Type*} (w : Y → Y → ℝ) : Prop :=
+@[expose] def IsPrice {Y : Type*} (w : Y → Y → ℝ) : Prop :=
   ∀ (n : ℕ) (f : Fin n → Y), (fun i j => w (f i) (f j)) ∈ prices K (Fin n)
+
+variable (K) in
+/-- Definitional characterization of `IsPrice K w` via finite-set pull-backs into `prices`. -/
+theorem isPrice_iff {Y : Type*} (w : Y → Y → ℝ) :
+    IsPrice K w ↔ ∀ (n : ℕ) (f : Fin n → Y), (fun i j => w (f i) (f j)) ∈ prices K (Fin n) :=
+  Iff.rfl
 
 variable {Y : Type*} {w : Y → Y → ℝ}
 
@@ -141,8 +178,8 @@ theorem IsPrice.exists_spectralPoint (h : IsPrice K w) {V : Type} [Fintype V] [D
     Real.dist_eq _ _ ▸ (dist_pi_lt_iff hδ).1 ((dist_pi_lt_iff hδ).1 hd a) b⟩
 
 /-- `0` is a price. -/
-theorem isPrice_zero : IsPrice K fun _ _ : Y => 0 := fun n _ =>
-  subset_closure ⟨SpectralPoint.support K (Fin n), 0, le_rfl, by simp⟩
+theorem isPrice_zero : IsPrice K fun _ _ : Y => 0 := fun _ _ =>
+  priceCone_subset_prices K _ zero_mem_priceCone
 
 /-- **Paper: Definition A.4 (def:price).** A price on a finite set `V` is a limit of multiples
 `s · d_φ`, `s ≥ 0`, with `φ` a spectral point on `V`; a function on the pairs of an arbitrary set
@@ -157,6 +194,16 @@ theorem isPrice_iff_forall_exists {V : Type} [Fintype V] [DecidableEq V] (d : V 
   refine ⟨_, ⟨F, s, hs, rfl⟩, (dist_pi_lt_iff hδ).2 fun u => (dist_pi_lt_iff hδ).2 fun v => ?_⟩
   rw [Real.dist_eq]
   exact hd u v
+
+variable (K) in
+/-- Approximation characterization of membership in `prices K V`. -/
+theorem mem_prices_iff_forall_exists {V : Type} [Fintype V] [DecidableEq V] (d : V → V → ℝ) :
+    d ∈ prices K V ↔ ∀ δ : ℝ, 0 < δ → ∃ (F : SpectralPoint K V) (s : ℝ), 0 ≤ s ∧
+      ∀ u v, |d u v - s * F.wireExponent u v| < δ :=
+  ⟨fun hd => (isPrice_iff_forall_exists d).1 (isPrice_of_mem hd),
+   fun h => by
+     have hP : IsPrice K d := (isPrice_iff_forall_exists d).2 h
+     simpa using hP.mem id⟩
 
 /-- Prices are pseudometrics. By Lemma A.2 the wire exponents are, and the conditions are closed and
 kept by multiples. -/
