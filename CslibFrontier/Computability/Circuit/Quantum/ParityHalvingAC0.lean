@@ -346,9 +346,10 @@ private theorem exists_nat_two_pow_inv_lt {ε : ℝ} (hε : 0 < ε) :
   linarith
 
 private theorem div_lt_quarter_of_mul_le {a b Cε : ℕ} {ε : ℝ}
-    (hε : 0 < ε) (ha : 0 < a) (hb : 0 < b) (hCε : 4 / ε < (Cε : ℝ))
+    (hε : 0 < ε) (ha : 0 < a) (hCε : 4 / ε < (Cε : ℝ))
     (hle : (Cε + 1) * a ≤ b) :
     (a : ℝ) / (b : ℝ) < ε / 4 := by
+  have hb : 0 < b := lt_of_lt_of_le (Nat.mul_pos (Nat.succ_pos Cε) ha) hle
   have hR : ((Cε : ℝ) + 1) * (a : ℝ) ≤ (b : ℝ) := by exact_mod_cast hle
   have hlt : (4 / ε) * (a : ℝ) < (b : ℝ) :=
     lt_of_lt_of_le (mul_lt_mul_of_pos_right (by linarith) (Nat.cast_pos.2 ha)) hR
@@ -453,8 +454,7 @@ theorem parityHalving_ac0_asymptotic_ceiling (d : ℕ) {S : ℕ → ℕ} (hS : P
         _ ≤ 2 ^ (5 * u) * 2 ^ u := Nat.mul_le_mul
             (hn_lt.le.trans (Nat.pow_le_pow_right (by omega) (by omega : t + 1 ≤ 5 * u))) (by omega)
     simpa only [Nat.cast_mul, Nat.cast_pow] using
-      div_lt_quarter_of_mul_le hε (Nat.mul_pos hn_pos (Nat.pow_pos (by omega)))
-        (Nat.pow_pos (by omega)) hCε hprod
+      div_lt_quarter_of_mul_le hε (Nat.mul_pos hn_pos (Nat.pow_pos (by omega))) hCε hprod
   have hterm4 : 4 * (B : ℝ) / ((I.card / (16 * s + 1) ^ (C.depth + 1) : ℕ) : ℝ) < ε / 4 := by
     have hposQ : 0 < I.card / Q :=
       lt_of_lt_of_le (Nat.mul_pos (Nat.mul_pos (by omega) (by omega)) (by omega)) hI_div_ge
@@ -464,7 +464,7 @@ theorem parityHalving_ac0_asymptotic_ceiling (d : ℕ) {S : ℕ → ℕ} (hS : P
     refine (div_le_div_of_nonneg_left (by positivity) (Nat.cast_pos.2 hposQ)
       (Nat.cast_le.2 hdiv_C)).trans_lt ?_
     simpa only [Nat.cast_mul, Nat.cast_ofNat] using
-      div_lt_quarter_of_mul_le hε (by omega) hposQ hCε hle_nat
+      div_lt_quarter_of_mul_le hε (by omega) hCε hle_nat
   linarith
 
 /-- **Exact-circuit impossibility corollary**: no constant-depth, polynomially bounded `AC⁰`

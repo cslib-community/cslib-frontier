@@ -14,9 +14,12 @@ public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Computability.Circuit.Boolean.Hastad
 import CslibFrontier.Computability.Circuit.Quantum.ParityHalvingAC0.Internal.ReadOnceRestriction
+import CslibFrontier.Foundations.Combinatorics.FunctionPlaces
 import CslibFrontier.Foundations.Data.BitString.Parity.Weight
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Algebra.BigOperators.Field
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -90,49 +93,47 @@ theorem card_agree_affine_parityHalving_le {k : ℕ} (hk : 1 ≤ k) (W₀ : ℕ)
   have hEcard : E.card = 2 ^ (k - 1) := card_evenOffset hk W₀
   have hIpow (w : BitString k) (hw : w ∈ E) :
       Complex.I ^ (BitString.weight w + W₀) =
-        signC (decide (((BitString.weight w + W₀) / 2) % 2 = 1)) := by
+        ((signVal (decide (((BitString.weight w + W₀) / 2) % 2 = 1)) : ℝ) : ℂ) := by
     have hev : (BitString.weight w + W₀) % 2 = 0 := (Finset.mem_filter.1 hw).2
     have h2 : BitString.weight w + W₀ = 2 * ((BitString.weight w + W₀) / 2) := by omega
     conv_lhs => rw [h2, pow_mul, Complex.I_sq]
     rcases Nat.mod_two_eq_zero_or_one ((BitString.weight w + W₀) / 2) with h0 | h1
-    · simp only [h0, zero_ne_one, decide_false, signC, Bool.false_eq_true, ↓reduceIte]
+    · simp only [h0, zero_ne_one, decide_false, signVal_false, Complex.ofReal_one]
       exact (Nat.even_iff.2 h0).neg_one_pow
-    · simp only [h1, decide_true, signC, ↓reduceIte]
+    · simp only [h1, decide_true, signVal_true, Complex.ofReal_neg, Complex.ofReal_one]
       exact (Nat.odd_iff.2 h1).neg_one_pow
   have hsum_val :
-      signC c * ∑ w ∈ E, signC (parityOn S w) * Complex.I ^ (BitString.weight w + W₀) =
+      ((signVal c : ℝ) : ℂ) *
+          ∑ w ∈ E, ((signVal (parityOn S w) : ℝ) : ℂ) * Complex.I ^ (BitString.weight w + W₀) =
         ((2 * (G.card : ℝ) - (E.card : ℝ) : ℝ) : ℂ) := by
     rw [Finset.mul_sum]
     have hterm (w : BitString k) (hw : w ∈ E) :
-        signC c * (signC (parityOn S w) * Complex.I ^ (BitString.weight w + W₀)) =
+        ((signVal c : ℝ) : ℂ) *
+            (((signVal (parityOn S w) : ℝ) : ℂ) * Complex.I ^ (BitString.weight w + W₀)) =
           if (parityOn S w ^^ c) = decide (((BitString.weight w + W₀) / 2) % 2 = 1)
           then (1 : ℂ) else (-1 : ℂ) := by
-      rw [hIpow w hw, ← mul_assoc, mul_comm (signC c), ← signC_xor]
-      cases parityOn S w ^^ c <;>
-        cases decide (((BitString.weight w + W₀) / 2) % 2 = 1) <;>
-        simp [signC]
+      rw [hIpow w hw, ← mul_assoc, ← Complex.ofReal_mul, mul_comm (signVal c), ← signVal_xor,
+        ← Complex.ofReal_mul, signVal_mul_signVal]
+      split_ifs <;> simp
     rw [Finset.sum_congr rfl hterm, Finset.sum_ite, Finset.sum_const, Finset.sum_const,
-      nsmul_eq_mul, nsmul_eq_mul, mul_one, mul_neg_one]
-    have hcomp : (E.filter fun w =>
-        ¬ (parityOn S w ^^ c) = decide (((BitString.weight w + W₀) / 2) % 2 = 1)).card =
-        E.card - G.card := by
-      have h := Finset.card_filter_add_card_filter_not (s := E)
-        (fun w => (parityOn S w ^^ c) = decide (((BitString.weight w + W₀) / 2) % 2 = 1))
-      exact Nat.eq_sub_of_add_eq' h
+      nsmul_eq_mul, nsmul_eq_mul, mul_one, mul_neg_one, Finset.card_filter_not]
     have hGle : G.card ≤ E.card := Finset.card_filter_le _ _
-    rw [hcomp]
     have hsub : ((E.card - G.card : ℕ) : ℂ) = (E.card : ℂ) - (G.card : ℂ) :=
       Nat.cast_sub hGle
     rw [hsub]
     push_cast
     ring
   have hnorm_bound : |2 * (G.card : ℝ) - (E.card : ℝ)| ≤ (Real.sqrt 2) ^ k := by
-    have hsc : ‖signC c‖ = 1 := by cases c <;> simp [signC]
+    have hsc : ‖((signVal c : ℝ) : ℂ)‖ = 1 := by
+      rw [Complex.norm_real, Real.norm_eq_abs, abs_signVal]
     calc |2 * (G.card : ℝ) - (E.card : ℝ)|
         = ‖((2 * (G.card : ℝ) - (E.card : ℝ) : ℝ) : ℂ)‖ := (Complex.norm_real _).symm
-      _ = ‖signC c * ∑ w ∈ E, signC (parityOn S w) * Complex.I ^ (BitString.weight w + W₀)‖ := by
+      _ = ‖((signVal c : ℝ) : ℂ) *
+            ∑ w ∈ E, ((signVal (parityOn S w) : ℝ) : ℂ) *
+              Complex.I ^ (BitString.weight w + W₀)‖ := by
           rw [hsum_val]
-      _ = ‖∑ w ∈ E, signC (parityOn S w) * Complex.I ^ (BitString.weight w + W₀)‖ := by
+      _ = ‖∑ w ∈ E, ((signVal (parityOn S w) : ℝ) : ℂ) *
+            Complex.I ^ (BitString.weight w + W₀)‖ := by
           rw [norm_mul, hsc, one_mul]
       _ ≤ (Real.sqrt 2) ^ k := norm_sum_evenWeight_sign_I_pow_le W₀ S
   have hle : 2 * (G.card : ℝ) - (E.card : ℝ) ≤ (Real.sqrt 2) ^ k :=
@@ -151,107 +152,6 @@ theorem card_agree_affine_parityHalving_le {k : ℕ} (hk : 1 ≤ k) (W₀ : ℕ)
 
 /-! ### 2. Double-counting identities and Stage 1–3 combination -/
 
-/-- Product of a two-valued function on `Fin m` equal to `a` on a `k`-element subset `S` and `b`
-outside `S`. -/
-private theorem prod_stageTwo_box {m : ℕ} (S : Finset (Fin m)) (k a b : ℕ) (hSc : S.card = k)
-    (f : Fin m → ℕ) (hf : ∀ i, f i = if i ∈ S then a else b) :
-    ∏ i : Fin m, f i = a ^ k * b ^ (m - k) := by
-  simp only [hf, Finset.prod_ite, Finset.prod_const]
-  have h1 : (Finset.univ.filter fun i : Fin m => i ∈ S).card = k := by
-    have hfilt : (Finset.univ.filter fun i : Fin m => i ∈ S) = S := by
-      ext i
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    rw [hfilt, hSc]
-  have h2 : (Finset.univ.filter fun i : Fin m => i ∉ S).card = m - k := by
-    have h := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin m)))
-      (fun i => i ∈ S)
-    rw [Finset.card_univ, Fintype.card_fin, h1] at h
-    omega
-  rw [h1, h2]
-
-/-- Double-counting pairs `(u, w) ∈ U × W` satisfying `R u w` when every `w ∈ W` has exactly `c`
-matching `u ∈ U`. -/
-private theorem sum_card_filter_agrees_eq {α β : Type*}
-    (U : Finset α) (W : Finset β) (R : α → β → Prop) [DecidableRel R] (c : ℕ)
-    (hc : ∀ w ∈ W, (U.filter fun u => R u w).card = c) :
-    ∑ u ∈ U, (W.filter (R u)).card = W.card * c := by
-  calc ∑ u ∈ U, (W.filter (R u)).card
-      = ∑ u ∈ U, ∑ w ∈ W, if R u w then 1 else 0 :=
-        Finset.sum_congr rfl fun u _ => Finset.card_filter _ _
-    _ = ∑ w ∈ W, ∑ u ∈ U, if R u w then 1 else 0 := Finset.sum_comm
-    _ = ∑ w ∈ W, (U.filter fun u => R u w).card :=
-        Finset.sum_congr rfl fun w _ => (Finset.card_filter _ _).symm
-    _ = ∑ _w ∈ W, c := Finset.sum_congr rfl hc
-    _ = W.card * c := by rw [Finset.sum_const, smul_eq_mul]
-
-/-- Fiberwise count of `u : Fin m → Fin (2 * B)` with `stageTwoFreeCount B u = k` satisfying a
-coordinatewise predicate `Q` that admits all free values and exactly `c` non-free values per
-coordinate. -/
-private theorem card_filter_stageTwoFreeCount_and_forall {m B k c : ℕ} (hB : 2 ≤ B)
-    (Q : Fin m → Fin (2 * B) → Prop) [∀ i, DecidablePred (Q i)]
-    (hfree : ∀ i (v : Fin (2 * B)), v.val < 2 → Q i v)
-    (hfixed : ∀ i, (Finset.univ.filter fun v : Fin (2 * B) => ¬ v.val < 2 ∧ Q i v).card = c) :
-    (Finset.univ.filter fun u : Fin m → Fin (2 * B) =>
-        stageTwoFreeCount B u = k ∧ ∀ i, Q i (u i)).card =
-      m.choose k * 2 ^ k * c ^ (m - k) := by
-  have hAfree : (Finset.univ.filter fun v : Fin (2 * B) => v.val < 2).card = 2 :=
-    (card_stageTwo_buckets hB).1
-  let freeSet (u : Fin m → Fin (2 * B)) : Finset (Fin m) :=
-    Finset.univ.filter fun i => (u i).val < 2
-  rw [Finset.card_eq_sum_card_fiberwise (f := freeSet)
-    (t := (Finset.univ : Finset (Fin m)).powersetCard k) fun u hu =>
-      Finset.mem_powersetCard.2 ⟨Finset.subset_univ _, (Finset.mem_filter.1 hu).2.1⟩]
-  have hfiber (S : Finset (Fin m)) (hS : S ∈ (Finset.univ : Finset (Fin m)).powersetCard k) :
-      ((Finset.univ.filter fun u : Fin m → Fin (2 * B) =>
-          stageTwoFreeCount B u = k ∧ ∀ i, Q i (u i)).filter fun u => freeSet u = S).card =
-        2 ^ k * c ^ (m - k) := by
-    have hScard : S.card = k := (Finset.mem_powersetCard.1 hS).2
-    let box : Fin m → Finset (Fin (2 * B)) := fun i =>
-      if i ∈ S then Finset.univ.filter fun v => v.val < 2
-      else Finset.univ.filter fun v => ¬ v.val < 2 ∧ Q i v
-    have hset :
-        ((Finset.univ.filter fun u : Fin m → Fin (2 * B) =>
-            stageTwoFreeCount B u = k ∧ ∀ i, Q i (u i)).filter fun u => freeSet u = S) =
-          Fintype.piFinset box := by
-      ext u
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fintype.mem_piFinset]
-      constructor
-      · rintro ⟨⟨-, hQ⟩, hfs⟩ i
-        by_cases hi : i ∈ S
-        · simp only [box, ite_eq_left hi, Finset.mem_filter, Finset.mem_univ, true_and]
-          have hi' : i ∈ freeSet u := hfs.symm ▸ hi
-          exact (Finset.mem_filter.1 hi').2
-        · simp only [box, ite_eq_right hi, Finset.mem_filter, Finset.mem_univ, true_and]
-          exact ⟨fun hlt => hi (hfs ▸ Finset.mem_filter.2 ⟨Finset.mem_univ _, hlt⟩), hQ i⟩
-      · intro hpi
-        have hfs : freeSet u = S := by
-          ext i
-          simp only [freeSet, Finset.mem_filter, Finset.mem_univ, true_and]
-          have hi := hpi i
-          by_cases hiS : i ∈ S
-          · simp only [box, ite_eq_left hiS, Finset.mem_filter, Finset.mem_univ, true_and] at hi
-            exact iff_of_true hi hiS
-          · simp only [box, ite_eq_right hiS, Finset.mem_filter, Finset.mem_univ, true_and] at hi
-            exact iff_of_false hi.1 hiS
-        have hfc : stageTwoFreeCount B u = k := by
-          change (freeSet u).card = k
-          rw [hfs, hScard]
-        refine ⟨⟨hfc, fun i => ?_⟩, hfs⟩
-        have hi := hpi i
-        by_cases hiS : i ∈ S
-        · simp only [box, ite_eq_left hiS, Finset.mem_filter, Finset.mem_univ, true_and] at hi
-          exact hfree i (u i) hi
-        · simp only [box, ite_eq_right hiS, Finset.mem_filter, Finset.mem_univ, true_and] at hi
-          exact hi.2
-    rw [hset, Fintype.card_piFinset]
-    refine prod_stageTwo_box S k 2 c hScard (fun i => (box i).card) fun i => ?_
-    simp only [box]
-    split_ifs
-    · exact hAfree
-    · exact hfixed i
-  rw [Finset.sum_congr rfl hfiber, Finset.sum_const, Finset.card_powersetCard,
-    Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_assoc]
-
 /-- Exact Stage 2 average preservation: averaging the subcube win rate over all Stage-2
 restrictions `u : Fin m → Fin (2 * B)` reproduces the exact global even-weight win rate. -/
 private theorem stageTwo_sum_subWin_eq {m B : ℕ} (hB : 2 ≤ B) (W₁ : ℕ)
@@ -267,100 +167,102 @@ private theorem stageTwo_sum_subWin_eq {m B : ℕ} (hB : 2 ≤ B) (W₁ : ℕ)
   intro avg
   set W := Finset.univ.filter fun w : BitString m => (BitString.weight w + W₁) % 2 = 0 ∧ P w
   obtain ⟨hAfree, hAfalse, hAtrue⟩ := card_stageTwo_buckets hB
-  have hfc_mem (u : Fin m → Fin (2 * B)) : stageTwoFreeCount B u ∈ Finset.range (m + 1) := by
-    refine Finset.mem_range.2 (Nat.lt_succ_of_le ?_)
-    simpa only [stageTwoFreeCount, Finset.card_univ, Fintype.card_fin] using
-      Finset.card_filter_le (Finset.univ : Finset (Fin m)) (fun i => (u i).val < 2)
+  have hfc_mem (u : Fin m → Fin (2 * B)) : stageTwoFreeCount B u ∈ Finset.range (m + 1) :=
+    Finset.mem_range.2 (Nat.lt_succ_of_le (by
+      simpa only [stageTwoFreeCount, Finset.card_univ, Fintype.card_fin] using
+        Finset.card_filter_le (Finset.univ : Finset (Fin m)) (fun i => (u i).val < 2)))
   rw [← Finset.sum_fiberwise_of_maps_to (g := stageTwoFreeCount B)
     (t := Finset.range (m + 1)) (fun u _ => hfc_mem u)]
-  have hslice (k : ℕ) (hk : k ∈ Finset.range (m + 1)) :
-      ∑ u ∈ Finset.univ.filter (fun u : Fin m → Fin (2 * B) => stageTwoFreeCount B u = k),
+  refine (Finset.sum_congr rfl fun k hk => ?_).trans (by
+    rw [← Finset.sum_mul, ← Nat.cast_sum, Finset.sum_card_fiberwise_eq_card_filter,
+      Finset.filter_true_of_mem fun u _ => hfc_mem u])
+  rcases Nat.eq_zero_or_pos k with rfl | hkpos
+  · refine (Finset.sum_congr rfl fun u hu => ?_).trans (by rw [Finset.sum_const, nsmul_eq_mul])
+    simp only [ite_eq_left (Finset.mem_filter.1 hu).2]
+  · have hkm : k ≤ m := Nat.lt_succ_iff.1 (Finset.mem_range.1 hk)
+    set U := Finset.univ.filter fun u : Fin m → Fin (2 * B) => stageTwoFreeCount B u = k
+    have hcount_agree (w : BitString m) :
+        (U.filter fun u => (stageTwoAssign B u).Agrees w).card =
+          m.choose k * 2 ^ k * (B - 1) ^ (m - k) := by
+      let A (i : Fin m) : Finset (Fin (2 * B)) := Finset.univ.filter fun v =>
+        ∀ b, (if v.val < 2 then none else if v.val ≤ B then some false else some true) =
+          some b → w i = b
+      have hA_free (i : Fin m) : #{v ∈ A i | v.val < 2} = 2 := by
+        convert hAfree using 2
+        ext v
+        simp only [A, Finset.mem_filter, Finset.mem_univ, true_and, and_iff_right_iff_imp]
+        intro h1 b hb
+        simp only [ite_eq_left h1, reduceCtorEq] at hb
+      have hA_fix (i : Fin m) : #{v ∈ A i | ¬ v.val < 2} = B - 1 := by
+        have hmem (v : Fin (2 * B)) : (v ∈ A i ∧ ¬ v.val < 2) ↔
+            ¬ v.val < 2 ∧ if w i then ¬ v.val ≤ B else v.val ≤ B := by
+          simp only [A, Finset.mem_filter, Finset.mem_univ, true_and, Bool.forall_bool]
+          cases w i <;> by_cases h1 : v.val < 2 <;> by_cases h2 : v.val ≤ B <;> simp [h1, h2]
+        cases hwi : w i
+        · exact (congrArg Finset.card (Finset.ext fun v => by
+            simpa [Finset.mem_filter, hwi] using hmem v)).trans hAfalse
+        · exact (congrArg Finset.card (Finset.ext fun v => by
+            simpa [Finset.mem_filter, hwi] using hmem v)).trans hAtrue
+      refine (congrArg Finset.card (Finset.ext fun u => ?_)).trans <|
+        (Finset.card_pi_places_card A (fun v : Fin (2 * B) => v.val < 2) k).trans ?_
+      · rw [Finset.mem_filter, Finset.mem_filter]
+        simp only [A, stageTwoFreeCount, PartialAssignment.Agrees, stageTwoAssign,
+          Finset.mem_filter, Finset.mem_univ, true_and]
+        exact and_comm
+      · simp_rw [hA_free, hA_fix]
+        rw [Finset.sum_congr rfl fun S hS => by
+          rw [Finset.prod_ite_mem_const, Fintype.card_fin, (Finset.mem_powersetCard.1 hS).2],
+          Finset.sum_const, Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin,
+          smul_eq_mul, mul_assoc]
+    have hcount_U : U.card = m.choose k * 2 ^ k * (2 * (B - 1)) ^ (m - k) := by
+      have hnot : (Finset.univ.filter fun v : Fin (2 * B) => ¬ v.val < 2).card = 2 * (B - 1) := by
+        rw [Finset.card_filter_not, Finset.card_univ, Fintype.card_fin, hAfree]
+        omega
+      have h := Finset.card_places_card (ι := Fin m) (fun v : Fin (2 * B) => v.val < 2) k
+      simp only [Fintype.card_fin, hAfree, hnot, ← mul_assoc] at h
+      exact (congrArg Finset.card (Finset.ext fun u => by
+        rw [Finset.mem_filter, Finset.mem_filter]
+        simp only [stageTwoFreeCount, Finset.mem_univ, true_and])).trans h
+    have hdc : ∑ u ∈ U, (W.filter fun w => (stageTwoAssign B u).Agrees w).card =
+        W.card * (m.choose k * 2 ^ k * (B - 1) ^ (m - k)) := by
+      have habove (u : Fin m → Fin (2 * B)) :
+          (W.filter fun w => (stageTwoAssign B u).Agrees w) =
+            W.bipartiteAbove (fun u w => (stageTwoAssign B u).Agrees w) u :=
+        Finset.ext fun w => by simp only [Finset.mem_filter, Finset.mem_bipartiteAbove]
+      rw [Finset.sum_congr rfl fun u _ => congrArg Finset.card (habove u),
+        Finset.sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow,
+        Finset.sum_congr rfl fun w _ => (congrArg Finset.card (Finset.ext fun u => by
+          simp only [Finset.mem_bipartiteBelow, Finset.mem_filter])).trans (hcount_agree w),
+        Finset.sum_const, smul_eq_mul]
+    have hnat : 2 ^ (m - 1) * (∑ u ∈ U, (W.filter fun w => (stageTwoAssign B u).Agrees w).card) =
+        2 ^ (k - 1) * U.card * W.card := by
+      rw [hdc, hcount_U, mul_pow,
+        show 2 ^ (m - 1) = 2 ^ (k - 1) * 2 ^ (m - k) from
+          (congrArg (2 ^ ·) (by omega)).trans (pow_add 2 (k - 1) (m - k))]
+      ring
+    have hcongr : ∑ u ∈ U,
         (if stageTwoFreeCount B u = 0 then avg
          else ((Finset.univ.filter fun w : BitString m =>
            (BitString.weight w + W₁) % 2 = 0 ∧ (stageTwoAssign B u).Agrees w ∧ P w).card : ℝ) /
            (2 ^ (stageTwoFreeCount B u - 1) : ℝ)) =
-        ((Finset.univ.filter fun u : Fin m → Fin (2 * B) =>
-          stageTwoFreeCount B u = k).card : ℝ) * avg := by
-    rcases Nat.eq_zero_or_pos k with rfl | hkpos
-    · refine (Finset.sum_congr rfl fun u hu => ?_).trans (by rw [Finset.sum_const, nsmul_eq_mul])
-      simp only [ite_eq_left (Finset.mem_filter.1 hu).2]
-    · have hkm : k ≤ m := Nat.lt_succ_iff.1 (Finset.mem_range.1 hk)
-      set U := Finset.univ.filter fun u : Fin m → Fin (2 * B) => stageTwoFreeCount B u = k
-      have hcount_agree (w : BitString m) :
-          (U.filter fun u => (stageTwoAssign B u).Agrees w).card =
-            m.choose k * 2 ^ k * (B - 1) ^ (m - k) := by
-        let Q (i : Fin m) (v : Fin (2 * B)) : Prop :=
-          ∀ b, (if v.val < 2 then none else if v.val ≤ B then some false else some true) =
-            some b → w i = b
-        have heq : (U.filter fun u => (stageTwoAssign B u).Agrees w) =
-            Finset.univ.filter fun u : Fin m → Fin (2 * B) =>
-              stageTwoFreeCount B u = k ∧ ∀ i, Q i (u i) := by
-          ext u
-          rw [Finset.mem_filter, Finset.mem_filter, Finset.mem_filter]
-          simp only [Finset.mem_univ, true_and, PartialAssignment.Agrees, stageTwoAssign, Q]
-        rw [heq]
-        refine card_filter_stageTwoFreeCount_and_forall hB Q
-          (fun _ v hv b hb => by simp only [ite_eq_left hv, reduceCtorEq] at hb) (fun i => ?_)
-        by_cases hwi : w i = true
-        · convert hAtrue using 2
-          ext v
-          simp only [Q, hwi, Finset.mem_filter, Finset.mem_univ, true_and, Bool.forall_bool]
-          by_cases h1 : v.val < 2 <;> by_cases h2 : v.val ≤ B <;> simp [h1, h2]
-        · have hwi' : w i = false := Bool.eq_false_iff.2 hwi
-          convert hAfalse using 2
-          ext v
-          simp only [Q, hwi', Finset.mem_filter, Finset.mem_univ, true_and, Bool.forall_bool]
-          by_cases h1 : v.val < 2 <;> by_cases h2 : v.val ≤ B <;> simp [h1, h2]
-      have hcount_U : U.card = m.choose k * 2 ^ k * (2 * (B - 1)) ^ (m - k) := by
-        have hUeq : U = Finset.univ.filter fun u : Fin m → Fin (2 * B) =>
-            stageTwoFreeCount B u = k ∧ ∀ _i : Fin m, True := by
-          ext u
-          simp [U]
-        rw [hUeq]
-        refine card_filter_stageTwoFreeCount_and_forall hB (fun _ _ => True)
-          (fun _ _ _ => trivial) (fun _ => ?_)
-        have h := Finset.card_filter_add_card_filter_not
-          (s := (Finset.univ : Finset (Fin (2 * B)))) (fun v => v.val < 2)
-        rw [Finset.card_univ, Fintype.card_fin, hAfree] at h
-        simp only [and_true]
-        omega
-      have hdc := sum_card_filter_agrees_eq U W (fun u w => (stageTwoAssign B u).Agrees w)
-        (m.choose k * 2 ^ k * (B - 1) ^ (m - k)) (fun w _ => hcount_agree w)
-      have hnat : 2 ^ (m - 1) * (∑ u ∈ U, (W.filter fun w => (stageTwoAssign B u).Agrees w).card) =
-          2 ^ (k - 1) * U.card * W.card := by
-        rw [hdc, hcount_U, mul_pow,
-          show 2 ^ (m - 1) = 2 ^ (k - 1) * 2 ^ (m - k) by
-            rw [← pow_add]
-            congr 1
-            omega]
-        ring
-      have hcongr : ∑ u ∈ U,
-          (if stageTwoFreeCount B u = 0 then avg
-           else ((Finset.univ.filter fun w : BitString m =>
-             (BitString.weight w + W₁) % 2 = 0 ∧ (stageTwoAssign B u).Agrees w ∧ P w).card : ℝ) /
-             (2 ^ (stageTwoFreeCount B u - 1) : ℝ)) =
-          (∑ u ∈ U, ((W.filter fun w => (stageTwoAssign B u).Agrees w).card : ℝ)) /
-            (2 ^ (k - 1) : ℝ) := by
-        rw [Finset.sum_div]
-        refine Finset.sum_congr rfl fun u hu => ?_
-        have hku : stageTwoFreeCount B u = k := (Finset.mem_filter.1 hu).2
-        have hfilt : (Finset.univ.filter fun w : BitString m =>
-            (BitString.weight w + W₁) % 2 = 0 ∧ (stageTwoAssign B u).Agrees w ∧ P w) =
-            W.filter fun w => (stageTwoAssign B u).Agrees w := by
-          ext w
-          simp only [W, Finset.mem_filter, Finset.mem_univ, true_and]
-          tauto
-        rw [ite_eq_right (by omega), hku, hfilt]
-      rw [hcongr]
-      have hreal : (2 ^ (m - 1) : ℝ) *
-          (∑ u ∈ U, ((W.filter fun w => (stageTwoAssign B u).Agrees w).card : ℝ)) =
-          (2 ^ (k - 1) : ℝ) * (U.card : ℝ) * (W.card : ℝ) := by exact_mod_cast hnat
-      dsimp only [avg]
-      field_simp [show (2 ^ (m - 1) : ℝ) ≠ 0 by positivity,
-        show (2 ^ (k - 1) : ℝ) ≠ 0 by positivity]
-      linarith
-  rw [Finset.sum_congr rfl hslice, ← Finset.sum_mul, ← Nat.cast_sum,
-    Finset.sum_card_fiberwise_eq_card_filter, Finset.filter_true_of_mem fun u _ => hfc_mem u]
+        (∑ u ∈ U, ((W.filter fun w => (stageTwoAssign B u).Agrees w).card : ℝ)) /
+          (2 ^ (k - 1) : ℝ) := by
+      rw [Finset.sum_div]
+      refine Finset.sum_congr rfl fun u hu => ?_
+      rw [ite_eq_right (Nat.ne_of_gt ((Finset.mem_filter.1 hu).2.symm ▸ hkpos)),
+        (Finset.mem_filter.1 hu).2]
+      congr 3
+      ext w
+      simp only [W, Finset.mem_filter, Finset.mem_univ, true_and]
+      tauto
+    rw [hcongr]
+    have hreal : (2 ^ (m - 1) : ℝ) *
+        (∑ u ∈ U, ((W.filter fun w => (stageTwoAssign B u).Agrees w).card : ℝ)) =
+        (2 ^ (k - 1) : ℝ) * (U.card : ℝ) * (W.card : ℝ) := by exact_mod_cast hnat
+    dsimp only [avg]
+    field_simp [show (2 ^ (m - 1) : ℝ) ≠ 0 by positivity,
+      show (2 ^ (k - 1) : ℝ) ≠ 0 by positivity]
+    linarith
 
 /-- Exact double-counting for Stage 1: averaging the subcube win rate over
 `ρ₁ ∈ PartialAssignment.withFree (Fin m) m₁` reproduces the exact global win rate. -/
@@ -401,17 +303,17 @@ private theorem stageOne_sum_eq {m m₁ : ℕ} (hm₁ : 1 ≤ m₁) (hml : m₁ 
       (fun S _ => PartialAssignment.free_outside S x)
   have hdc : ∑ ρ ∈ R, (Finset.univ.filter fun x : BitString m =>
         parity m x = false ∧ ρ.Agrees x ∧ P x).card = W.card * m.choose m₁ := by
-    have hcongr : ∑ ρ ∈ R, (Finset.univ.filter fun x : BitString m =>
-          parity m x = false ∧ ρ.Agrees x ∧ P x).card =
-        ∑ ρ ∈ R, (W.filter fun x => ρ.Agrees x).card := by
-      refine Finset.sum_congr rfl fun ρ _ => ?_
-      congr 1
+    have habove (ρ : PartialAssignment (Fin m)) :
+        (Finset.univ.filter fun x : BitString m => parity m x = false ∧ ρ.Agrees x ∧ P x) =
+          W.bipartiteAbove (fun ρ x => ρ.Agrees x) ρ := by
       ext x
-      simp only [W, Finset.mem_filter, Finset.mem_univ, true_and]
+      simp only [W, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_bipartiteAbove]
       tauto
-    rw [hcongr]
-    exact sum_card_filter_agrees_eq R W (fun ρ x => ρ.Agrees x) (m.choose m₁)
-      (fun x _ => hcount_agree x)
+    rw [Finset.sum_congr rfl fun ρ _ => congrArg Finset.card (habove ρ),
+      Finset.sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow,
+      Finset.sum_congr rfl fun x _ => (congrArg Finset.card (Finset.ext fun ρ => by
+        simp only [Finset.mem_bipartiteBelow, Finset.mem_filter])).trans (hcount_agree x),
+      Finset.sum_const, smul_eq_mul]
   rw [hdc, PartialAssignment.card_withFree, Fintype.card_fin,
     show 2 ^ (m - 1) = 2 ^ (m₁ - 1) * 2 ^ (m - m₁) by
       rw [← pow_add]

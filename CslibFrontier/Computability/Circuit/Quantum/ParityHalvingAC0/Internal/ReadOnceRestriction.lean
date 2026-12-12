@@ -11,10 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.DecisionTree.Prune
 public import CslibFrontier.Computability.DecisionTree.Restrict
 public import CslibFrontier.Foundations.Data.BitString.Parity
+public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Data.BitString.Parity.Weight
+import CslibFrontier.Foundations.Data.BitString.Sign.Parity
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -70,91 +73,25 @@ theorem card_free_stageTwoAssign {m : ℕ} (B : ℕ) (u : Fin m → Fin (2 * B))
     true_and]
   split_ifs with h1 h2 <;> simp [h1]
 
-/-- The set of variables queried anywhere in a decision tree. -/
-private def treeVars {ι β : Type*} [DecidableEq ι] : DecisionTree ι β → Finset ι
-  | .leaf _ => ∅
-  | .node i t₀ t₁ => insert i (treeVars t₀ ∪ treeVars t₁)
-
-/-- A decision tree is read-once if no variable is queried twice along any root-to-leaf path. -/
-private def ReadOnce {ι β : Type*} [DecidableEq ι] : DecisionTree ι β → Prop
-  | .leaf _ => True
-  | .node i t₀ t₁ => i ∉ treeVars t₀ ∧ i ∉ treeVars t₁ ∧ ReadOnce t₀ ∧ ReadOnce t₁
-
-private theorem mem_treeVars_prune_imp_none {ι β : Type*} [DecidableEq ι]
-    (t : DecisionTree ι β) (ρ : PartialAssignment ι) {j : ι}
-    (hj : j ∈ treeVars (t.prune ρ)) : ρ j = none := by
-  induction t generalizing ρ with
-  | leaf b => simp only [DecisionTree.prune, treeVars, Finset.notMem_empty] at hj
+private theorem restrict_eq_of_queriesDistinctFrom {ι β : Type*} [DecidableEq ι]
+    {A : Finset ι} {t : DecisionTree ι β} (ht : t.QueriesDistinctFrom A)
+    {ρ₁ ρ₂ : PartialAssignment ι} (h : ∀ j, j ∉ A → ρ₁ j = ρ₂ j) :
+    t.restrict ρ₁ = t.restrict ρ₂ := by
+  induction t generalizing A with
+  | leaf _ => rfl
   | node i t₀ t₁ ih₀ ih₁ =>
-    simp only [DecisionTree.prune] at hj
-    cases hρ : ρ i with
-    | none =>
-      simp only [hρ, treeVars, Finset.mem_insert, Finset.mem_union] at hj
-      rcases hj with rfl | h0 | h1
-      · exact hρ
-      · have hne : j ≠ i := by
-          intro hji
-          subst hji
-          have := ih₀ _ h0
-          simp only [Function.update_self, reduceCtorEq] at this
-        have := ih₀ _ h0
-        rwa [Function.update_of_ne hne] at this
-      · have hne : j ≠ i := by
-          intro hji
-          subst hji
-          have := ih₁ _ h1
-          simp only [Function.update_self, reduceCtorEq] at this
-        have := ih₁ _ h1
-        rwa [Function.update_of_ne hne] at this
-    | some b =>
-      cases b with
-      | false =>
-        simp only [hρ] at hj
-        exact ih₀ ρ hj
-      | true =>
-        simp only [hρ] at hj
-        exact ih₁ ρ hj
+    obtain ⟨hi, h₀, h₁⟩ := ht
+    have hupd : ∀ j, j ∉ insert i A → ρ₁ j = ρ₂ j :=
+      fun j hj => h j fun hA => hj (Finset.mem_insert_of_mem hA)
+    simp only [DecisionTree.restrict, h i hi, ih₀ h₀ hupd, ih₁ h₁ hupd]
 
-private theorem readOnce_prune {ι β : Type*} [DecidableEq ι]
-    (t : DecisionTree ι β) (ρ : PartialAssignment ι) : ReadOnce (t.prune ρ) := by
-  induction t generalizing ρ with
-  | leaf b => trivial
-  | node i t₀ t₁ ih₀ ih₁ =>
-    simp only [DecisionTree.prune]
-    cases hρ : ρ i with
-    | none =>
-      refine ⟨?_, ?_, ih₀ _, ih₁ _⟩
-      · intro hi
-        have := mem_treeVars_prune_imp_none t₀ _ hi
-        simp only [Function.update_self, reduceCtorEq] at this
-      · intro hi
-        have := mem_treeVars_prune_imp_none t₁ _ hi
-        simp only [Function.update_self, reduceCtorEq] at this
-    | some b =>
-      cases b with
-      | false => exact ih₀ ρ
-      | true => exact ih₁ ρ
-
-private theorem restrict_eq_of_eq_on_treeVars {ι β : Type*} [DecidableEq ι]
-    (t : DecisionTree ι β) {ρ₁ ρ₂ : PartialAssignment ι}
-    (h : ∀ j ∈ treeVars t, ρ₁ j = ρ₂ j) : t.restrict ρ₁ = t.restrict ρ₂ := by
-  induction t with
-  | leaf b => rfl
-  | node i t₀ t₁ ih₀ ih₁ =>
-    have hi : ρ₁ i = ρ₂ i := h i (Finset.mem_insert_self i _)
-    have h0 : t₀.restrict ρ₁ = t₀.restrict ρ₂ :=
-      ih₀ fun j hj => h j (Finset.mem_insert_of_mem (Finset.mem_union_left _ hj))
-    have h1 : t₁.restrict ρ₁ = t₁.restrict ρ₂ :=
-      ih₁ fun j hj => h j (Finset.mem_insert_of_mem (Finset.mem_union_right _ hj))
-    simp only [DecisionTree.restrict, hi, h0, h1]
-
-private theorem restrict_stageTwoAssign_update_of_notMem {m B : ℕ}
-    (t : DecisionTree (Fin m) Bool) {i : Fin m} (hi : i ∉ treeVars t)
-    (u : Fin m → Fin (2 * B)) (v : Fin (2 * B)) :
-    t.restrict (stageTwoAssign B (Function.update u i v)) = t.restrict (stageTwoAssign B u) := by
-  refine restrict_eq_of_eq_on_treeVars t fun j hj => ?_
-  have hji : j ≠ i := fun h => hi (h ▸ hj)
-  simp only [stageTwoAssign, Function.update_of_ne hji]
+private theorem restrict_stageTwoAssign_update_of_queriesDistinctFrom {m B : ℕ}
+    {A : Finset (Fin m)} {t : DecisionTree (Fin m) Bool} (ht : t.QueriesDistinctFrom A)
+    {i : Fin m} (hi : i ∈ A) (u : Fin m → Fin (2 * B)) (v : Fin (2 * B)) :
+    t.restrict (stageTwoAssign B (Function.update u i v)) = t.restrict (stageTwoAssign B u) :=
+  restrict_eq_of_queriesDistinctFrom ht fun j hj => by
+    have hne : j ≠ i := fun h => hj (h ▸ hi)
+    simp only [stageTwoAssign, Function.update_of_ne hne]
 
 /-- Factoring out an independent coordinate `i` from a `Finset` count over `Fin m → Fin N`. -/
 private theorem mul_card_filter_coord_mem_and_indep {m N : ℕ} (hN : 0 < N) (i : Fin m)
@@ -251,8 +188,8 @@ private theorem card_filter_depth_restrict_leaf {m B k : ℕ} (hk : 1 ≤ k) (b 
 factoring out the independent coordinate `i` bounds `2 * B` times the count of restrictions leaving
 depth `≥ k`. -/
 private theorem two_mul_B_mul_card_filter_depth_node_le {m B k : ℕ} (hB : 2 ≤ B)
-    {i : Fin m} {t₀ t₁ : DecisionTree (Fin m) Bool}
-    (hi₀ : i ∉ treeVars t₀) (hi₁ : i ∉ treeVars t₁)
+    {A : Finset (Fin m)} {i : Fin m} {t₀ t₁ : DecisionTree (Fin m) Bool}
+    (ht₀ : t₀.QueriesDistinctFrom (insert i A)) (ht₁ : t₁.QueriesDistinctFrom (insert i A))
     (Pfree : (Fin m → Fin (2 * B)) → Prop) [DecidablePred Pfree]
     (hPfree_indep : ∀ u v, Pfree (Function.update u i v) ↔ Pfree u)
     (hPfree_imp : ∀ u, (u i).val < 2 →
@@ -300,10 +237,12 @@ private theorem two_mul_B_mul_card_filter_depth_node_le {m B k : ℕ} (hB : 2 �
     Pfree hPfree_indep
   have hcfalse := mul_card_filter_coord_mem_and_indep (by omega : 0 < 2 * B) i Afalse
     (fun u => k ≤ (t₀.restrict (stageTwoAssign B u)).depth)
-    (fun u v => by rw [restrict_stageTwoAssign_update_of_notMem t₀ hi₀])
+    (fun u v => by
+      rw [restrict_stageTwoAssign_update_of_queriesDistinctFrom ht₀ (Finset.mem_insert_self i A)])
   have hctrue := mul_card_filter_coord_mem_and_indep (by omega : 0 < 2 * B) i Atrue
     (fun u => k ≤ (t₁.restrict (stageTwoAssign B u)).depth)
-    (fun u v => by rw [restrict_stageTwoAssign_update_of_notMem t₁ hi₁])
+    (fun u v => by
+      rw [restrict_stageTwoAssign_update_of_queriesDistinctFrom ht₁ (Finset.mem_insert_self i A)])
   have hmul := Nat.mul_le_mul_left (2 * B) hsplit
   rw [hAfree] at hcfree
   rw [hAfalse] at hcfalse
@@ -312,17 +251,17 @@ private theorem two_mul_B_mul_card_filter_depth_node_le {m B k : ℕ} (hB : 2 �
 
 /-- Depth-`≥ 1` collapse bound for read-once decision trees under `stageTwoAssign B`:
 at most a `t.depth / B` fraction of `u : Fin m → Fin (2 * B)` leave `t.restrict` non-constant. -/
-private theorem card_filter_depth_restrict_ge_one_le_of_readOnce {m B : ℕ} (hB : 2 ≤ B)
-    (t : DecisionTree (Fin m) Bool) (ht : ReadOnce t) :
+private theorem card_filter_depth_restrict_ge_one_le_of_queriesDistinctFrom {m B : ℕ} (hB : 2 ≤ B)
+    {A : Finset (Fin m)} (t : DecisionTree (Fin m) Bool) (ht : t.QueriesDistinctFrom A) :
     B * (Finset.univ.filter fun u : Fin m → Fin (2 * B) =>
         1 ≤ (t.restrict (stageTwoAssign B u)).depth).card ≤ t.depth * (2 * B) ^ m := by
-  induction t with
+  induction t generalizing A with
   | leaf b =>
     rw [card_filter_depth_restrict_leaf (by omega) b, mul_zero]
     exact Nat.zero_le _
   | node i t₀ t₁ ih₀ ih₁ =>
-    obtain ⟨hi₀, hi₁, hro₀, hro₁⟩ := ht
-    have hstep := two_mul_B_mul_card_filter_depth_node_le (k := 1) hB hi₀ hi₁
+    obtain ⟨_, hro₀, hro₁⟩ := ht
+    have hstep := two_mul_B_mul_card_filter_depth_node_le (k := 1) hB hro₀ hro₁
       (fun _ => True) (fun _ _ => Iff.rfl) (fun _ _ _ => trivial)
     have huniv : (Finset.univ.filter fun _ : Fin m → Fin (2 * B) => True).card = (2 * B) ^ m := by
       simp only [Finset.filter_true, Finset.card_univ, Fintype.card_fun, Fintype.card_fin]
@@ -385,23 +324,23 @@ private theorem coeff_depth_two_le (B d : ℕ) (hB : 2 ≤ B) (hd : 2 ≤ d) :
 /-- Depth-`≥ 2` collapse bound for read-once decision trees under `stageTwoAssign B`:
 at most a `t.depth * (t.depth - 1) / B ^ 2` fraction of `u : Fin m → Fin (2 * B)` leave
 `t.restrict` with depth at least `2`. -/
-private theorem card_filter_depth_restrict_ge_two_le_of_readOnce {m B : ℕ} (hB : 2 ≤ B)
-    (t : DecisionTree (Fin m) Bool) (ht : ReadOnce t) :
+private theorem card_filter_depth_restrict_ge_two_le_of_queriesDistinctFrom {m B : ℕ} (hB : 2 ≤ B)
+    {A : Finset (Fin m)} (t : DecisionTree (Fin m) Bool) (ht : t.QueriesDistinctFrom A) :
     B ^ 2 * (Finset.univ.filter fun u : Fin m → Fin (2 * B) =>
         2 ≤ (t.restrict (stageTwoAssign B u)).depth).card ≤
       t.depth * (t.depth - 1) * (2 * B) ^ m := by
-  induction t with
+  induction t generalizing A with
   | leaf b =>
     rw [card_filter_depth_restrict_leaf (by omega) b, mul_zero]
     exact Nat.zero_le _
   | node i t₀ t₁ ih₀ ih₁ =>
-    obtain ⟨hi₀, hi₁, hro₀, hro₁⟩ := ht
-    have hstep := two_mul_B_mul_card_filter_depth_node_le (k := 2) hB hi₀ hi₁
+    obtain ⟨_, hro₀, hro₁⟩ := ht
+    have hstep := two_mul_B_mul_card_filter_depth_node_le (k := 2) hB hro₀ hro₁
       (fun u => 1 ≤ (t₀.restrict (stageTwoAssign B u)).depth ∨
         1 ≤ (t₁.restrict (stageTwoAssign B u)).depth)
       (fun u v => by
-        rw [restrict_stageTwoAssign_update_of_notMem t₀ hi₀,
-          restrict_stageTwoAssign_update_of_notMem t₁ hi₁])
+        rw [restrict_stageTwoAssign_update_of_queriesDistinctFrom hro₀ (Finset.mem_insert_self i A),
+          restrict_stageTwoAssign_update_of_queriesDistinctFrom hro₁ (Finset.mem_insert_self i A)])
       (fun u h1 hdepth => by
         have hst : stageTwoAssign B u i = none := by simp only [stageTwoAssign, ite_eq_left h1]
         simp only [DecisionTree.restrict, hst, DecisionTree.depth_node] at hdepth
@@ -425,11 +364,11 @@ private theorem card_filter_depth_restrict_ge_two_le_of_readOnce {m B : ℕ} (hB
       omega
     have h10 : B * (Finset.univ.filter fun u : Fin m → Fin (2 * B) =>
         1 ≤ (t₀.restrict (stageTwoAssign B u)).depth).card ≤ (d - 1) * (2 * B) ^ m :=
-      (card_filter_depth_restrict_ge_one_le_of_readOnce hB t₀ hro₀).trans
+      (card_filter_depth_restrict_ge_one_le_of_queriesDistinctFrom hB t₀ hro₀).trans
         (Nat.mul_le_mul_right _ hd0)
     have h11 : B * (Finset.univ.filter fun u : Fin m → Fin (2 * B) =>
         1 ≤ (t₁.restrict (stageTwoAssign B u)).depth).card ≤ (d - 1) * (2 * B) ^ m :=
-      (card_filter_depth_restrict_ge_one_le_of_readOnce hB t₁ hro₁).trans
+      (card_filter_depth_restrict_ge_one_le_of_queriesDistinctFrom hB t₁ hro₁).trans
         (Nat.mul_le_mul_right _ hd1)
     have h20 : B ^ 2 * (Finset.univ.filter fun u : Fin m → Fin (2 * B) =>
         2 ≤ (t₀.restrict (stageTwoAssign B u)).depth).card ≤ (d - 1) * (d - 2) * (2 * B) ^ m :=
@@ -480,7 +419,8 @@ theorem card_filter_depth_restrict_ge_two_le {m B : ℕ} (hB : 2 ≤ B)
     B ^ 2 * (Finset.univ.filter fun u : Fin m → Fin (2 * B) =>
         2 ≤ ((t.prune PartialAssignment.empty).restrict (stageTwoAssign B u)).depth).card ≤
       t.depth * (t.depth - 1) * (2 * B) ^ m :=
-  (card_filter_depth_restrict_ge_two_le_of_readOnce hB _ (readOnce_prune t _)).trans
+  (card_filter_depth_restrict_ge_two_le_of_queriesDistinctFrom hB _
+    (DecisionTree.queriesDistinctFrom_prune (A := ∅) (by simp) t)).trans
     (Nat.mul_le_mul_right _ (Nat.mul_le_mul (DecisionTree.depth_prune_le t _)
       (Nat.sub_le_sub_right (DecisionTree.depth_prune_le t _) 1)))
 
@@ -495,10 +435,7 @@ theorem card_filter_stageTwoFreeCount_le {m B : ℕ} (hB : 2 ≤ B) :
   have hAfree : (Finset.univ.filter fun v : Fin (2 * B) => v.val < 2).card = 2 :=
     (card_stageTwo_buckets hB).1
   have hAnot : (Finset.univ.filter fun v : Fin (2 * B) => ¬ v.val < 2).card = 2 * B - 2 := by
-    have h := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin (2 * B))))
-      (fun v => v.val < 2)
-    rw [Finset.card_univ, Fintype.card_fin, hAfree] at h
-    omega
+    rw [Finset.card_filter_not, Finset.card_univ, Fintype.card_fin, hAfree]
   have hcast : ((2 * B - 2 : ℕ) : ℤ) = 2 * (B : ℤ) - 2 := by omega
   have hXsum : ∑ v : Fin (2 * B), X v = 0 := by
     simp only [X, Finset.sum_ite, Finset.sum_const, nsmul_eq_mul, hAfree, hAnot, hcast]
@@ -636,30 +573,6 @@ theorem exists_parityOn_xor_const_of_forall_depth_le_one {k n : ℕ}
       cases parityOn (Sj j) w <;> cases cj j <;> cases parityOn S w <;> cases c <;> rfl
   simpa only [parity] using hind Finset.univ
 
-/-- Complex `±1` sign of a Boolean bit (`true ↦ -1`, `false ↦ 1`). -/
-@[expose] def signC (b : Bool) : ℂ :=
-  if b then -1 else 1
-
-/-- `signC` turns Boolean XOR into multiplication in `ℂ`. -/
-theorem signC_xor (a b : Bool) : signC (a ^^ b) = signC a * signC b := by
-  cases a <;> cases b <;> simp [signC]
-
-private theorem signC_parityOn_prod {k : ℕ} (S : Finset (Fin k)) (w : BitString k) :
-    signC (parityOn S w) = ∏ i ∈ S, signC (w i) := by
-  induction S using Finset.induction_on with
-  | empty => simp only [parityOn_empty, signC, Bool.false_eq_true, ↓reduceIte, Finset.prod_empty]
-  | insert i S hi ih =>
-    rw [parityOn_insert hi, signC_xor, Finset.prod_insert hi, ih]
-
-private theorem signC_parityOn {k : ℕ} (S : Finset (Fin k)) (w : BitString k) :
-    signC (parityOn S w) = ∏ i : Fin k, if i ∈ S then signC (w i) else 1 := by
-  rw [Finset.prod_ite, Finset.prod_const_one, mul_one]
-  have hfilt : (Finset.univ.filter fun i : Fin k => i ∈ S) = S := by
-    ext i
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  rw [hfilt]
-  exact signC_parityOn_prod S w
-
 private theorem norm_one_add_I : ‖(1 : ℂ) + Complex.I‖ = Real.sqrt 2 := by
   rw [Complex.norm_def, Complex.normSq_apply]
   norm_num
@@ -668,24 +581,30 @@ private theorem norm_one_sub_I : ‖(1 : ℂ) - Complex.I‖ = Real.sqrt 2 := by
   rw [Complex.norm_def, Complex.normSq_apply]
   norm_num
 
-private theorem norm_sum_full_signC_mul_pow {k : ℕ} (S : Finset (Fin k)) {ζ : ℂ}
+private theorem norm_sum_full_signVal_mul_pow {k : ℕ} (S : Finset (Fin k)) {ζ : ℂ}
     (hζ : ζ = Complex.I ∨ ζ = -Complex.I) :
-    ‖∑ w : BitString k, signC (parityOn S w) * ζ ^ BitString.weight w‖ = (Real.sqrt 2) ^ k := by
+    ‖∑ w : BitString k, ((signVal (parityOn S w) : ℝ) : ℂ) * ζ ^ BitString.weight w‖ =
+      (Real.sqrt 2) ^ k := by
   have hterm (w : BitString k) :
-      signC (parityOn S w) * ζ ^ BitString.weight w =
-        ∏ i : Fin k, (if i ∈ S then signC (w i) else 1) * ζ ^ (w i).toNat := by
-    rw [signC_parityOn, BitString.weight_eq_sum_toNat, ← Finset.prod_pow_eq_pow_sum,
+      ((signVal (parityOn S w) : ℝ) : ℂ) * ζ ^ BitString.weight w =
+        ∏ i : Fin k, (if i ∈ S then ((signVal (w i) : ℝ) : ℂ) else 1) * ζ ^ (w i).toNat := by
+    have hsign : ((signVal (parityOn S w) : ℝ) : ℂ) =
+        ∏ i : Fin k, if i ∈ S then ((signVal (w i) : ℝ) : ℂ) else 1 := by
+      rw [signVal_parityOn, Complex.ofReal_prod, Finset.prod_ite, Finset.prod_const_one, mul_one,
+        Finset.filter_mem_eq_inter, Finset.univ_inter]
+    rw [hsign, BitString.weight_eq_sum_toNat, ← Finset.prod_pow_eq_pow_sum,
       Finset.prod_mul_distrib]
   simp_rw [hterm]
   rw [← Fintype.prod_sum (fun (i : Fin k) (b : Bool) =>
-    (if i ∈ S then signC b else 1) * ζ ^ b.toNat)]
+    (if i ∈ S then ((signVal b : ℝ) : ℂ) else 1) * ζ ^ b.toNat)]
   rw [norm_prod]
   have hfac (i : Fin k) :
-      ‖∑ b : Bool, (if i ∈ S then signC b else 1) * ζ ^ b.toNat‖ = Real.sqrt 2 := by
+      ‖∑ b : Bool, (if i ∈ S then ((signVal b : ℝ) : ℂ) else 1) * ζ ^ b.toNat‖ = Real.sqrt 2 := by
     rw [Fintype.sum_bool]
     by_cases hi : i ∈ S
-    · simp only [hi, ↓reduceIte, signC, Bool.false_eq_true, Bool.toNat_true, Bool.toNat_false,
-        pow_one, pow_zero, mul_one, neg_one_mul]
+    · simp only [hi, ↓reduceIte, signVal_true, signVal_false, Complex.ofReal_neg,
+        Complex.ofReal_one, Bool.toNat_true, Bool.toNat_false, pow_one, pow_zero, mul_one,
+        neg_one_mul]
       rcases hζ with rfl | rfl
       · simpa only [neg_add_eq_sub] using norm_one_sub_I
       · simpa only [neg_neg, add_comm] using norm_one_add_I
@@ -699,23 +618,28 @@ private theorem norm_sum_full_signC_mul_pow {k : ℕ} (S : Finset (Fin k)) {ζ :
 `W₀`: `‖∑_{w : (wt w + W₀) even} (-1)^(parityOn S w) * I^(wt w + W₀)‖ ≤ (√2) ^ k`. -/
 theorem norm_sum_evenWeight_sign_I_pow_le {k : ℕ} (W₀ : ℕ) (S : Finset (Fin k)) :
     ‖∑ w ∈ Finset.univ.filter (fun w : BitString k => (BitString.weight w + W₀) % 2 = 0),
-        signC (parityOn S w) * Complex.I ^ (BitString.weight w + W₀)‖ ≤ (Real.sqrt 2) ^ k := by
+        ((signVal (parityOn S w) : ℝ) : ℂ) * Complex.I ^ (BitString.weight w + W₀)‖ ≤
+      (Real.sqrt 2) ^ k := by
   have htwo : (2 : ℂ) *
       ∑ w ∈ Finset.univ.filter (fun w : BitString k => (BitString.weight w + W₀) % 2 = 0),
-        signC (parityOn S w) * Complex.I ^ (BitString.weight w + W₀) =
-      Complex.I ^ W₀ * (∑ w : BitString k, signC (parityOn S w) * Complex.I ^ BitString.weight w) +
+        ((signVal (parityOn S w) : ℝ) : ℂ) * Complex.I ^ (BitString.weight w + W₀) =
+      Complex.I ^ W₀ *
+        (∑ w : BitString k, ((signVal (parityOn S w) : ℝ) : ℂ) * Complex.I ^ BitString.weight w) +
       (-Complex.I) ^ W₀ *
-        (∑ w : BitString k, signC (parityOn S w) * (-Complex.I) ^ BitString.weight w) := by
+        (∑ w : BitString k,
+          ((signVal (parityOn S w) : ℝ) : ℂ) * (-Complex.I) ^ BitString.weight w) := by
     rw [Finset.mul_sum, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
     rw [Finset.sum_filter]
     refine Finset.sum_congr rfl fun w _ => ?_
     have hneg : (-Complex.I : ℂ) ^ (BitString.weight w + W₀) =
         (-1 : ℂ) ^ (BitString.weight w + W₀) * Complex.I ^ (BitString.weight w + W₀) := by
       rw [neg_eq_neg_one_mul, mul_pow]
-    have hsplit : Complex.I ^ W₀ * (signC (parityOn S w) * Complex.I ^ BitString.weight w) +
-        (-Complex.I) ^ W₀ * (signC (parityOn S w) * (-Complex.I) ^ BitString.weight w) =
+    have hsplit : Complex.I ^ W₀ *
+          (((signVal (parityOn S w) : ℝ) : ℂ) * Complex.I ^ BitString.weight w) +
+        (-Complex.I) ^ W₀ *
+          (((signVal (parityOn S w) : ℝ) : ℂ) * (-Complex.I) ^ BitString.weight w) =
         (1 + (-1 : ℂ) ^ (BitString.weight w + W₀)) *
-          (signC (parityOn S w) * Complex.I ^ (BitString.weight w + W₀)) := by
+          (((signVal (parityOn S w) : ℝ) : ℂ) * Complex.I ^ (BitString.weight w + W₀)) := by
       have h1 : Complex.I ^ W₀ * Complex.I ^ BitString.weight w =
           Complex.I ^ (BitString.weight w + W₀) := by
         rw [pow_add]
@@ -724,16 +648,20 @@ theorem norm_sum_evenWeight_sign_I_pow_le {k : ℕ} (W₀ : ℕ) (S : Finset (Fi
           (-Complex.I : ℂ) ^ (BitString.weight w + W₀) := by
         rw [pow_add]
         ring
-      calc Complex.I ^ W₀ * (signC (parityOn S w) * Complex.I ^ BitString.weight w) +
-            (-Complex.I) ^ W₀ * (signC (parityOn S w) * (-Complex.I) ^ BitString.weight w)
-          = signC (parityOn S w) * (Complex.I ^ W₀ * Complex.I ^ BitString.weight w) +
-            signC (parityOn S w) * ((-Complex.I) ^ W₀ * (-Complex.I) ^ BitString.weight w) := by
+      calc Complex.I ^ W₀ *
+              (((signVal (parityOn S w) : ℝ) : ℂ) * Complex.I ^ BitString.weight w) +
+            (-Complex.I) ^ W₀ *
+              (((signVal (parityOn S w) : ℝ) : ℂ) * (-Complex.I) ^ BitString.weight w)
+          = ((signVal (parityOn S w) : ℝ) : ℂ) *
+              (Complex.I ^ W₀ * Complex.I ^ BitString.weight w) +
+            ((signVal (parityOn S w) : ℝ) : ℂ) *
+              ((-Complex.I) ^ W₀ * (-Complex.I) ^ BitString.weight w) := by
             ring
-        _ = signC (parityOn S w) * Complex.I ^ (BitString.weight w + W₀) +
-            signC (parityOn S w) * ((-1 : ℂ) ^ (BitString.weight w + W₀) *
+        _ = ((signVal (parityOn S w) : ℝ) : ℂ) * Complex.I ^ (BitString.weight w + W₀) +
+            ((signVal (parityOn S w) : ℝ) : ℂ) * ((-1 : ℂ) ^ (BitString.weight w + W₀) *
               Complex.I ^ (BitString.weight w + W₀)) := by rw [h1, h2, hneg]
         _ = (1 + (-1 : ℂ) ^ (BitString.weight w + W₀)) *
-            (signC (parityOn S w) * Complex.I ^ (BitString.weight w + W₀)) := by ring
+            (((signVal (parityOn S w) : ℝ) : ℂ) * Complex.I ^ (BitString.weight w + W₀)) := by ring
     rw [hsplit]
     rcases Nat.mod_two_eq_zero_or_one (BitString.weight w + W₀) with heven | hodd
     · simp only [heven, ↓reduceIte]
@@ -748,28 +676,29 @@ theorem norm_sum_evenWeight_sign_I_pow_le {k : ℕ} (W₀ : ℕ) (S : Finset (Fi
       ring
   have hnorm_two : 2 *
       ‖∑ w ∈ Finset.univ.filter (fun w : BitString k => (BitString.weight w + W₀) % 2 = 0),
-        signC (parityOn S w) * Complex.I ^ (BitString.weight w + W₀)‖ ≤ 2 * (Real.sqrt 2) ^ k := by
+        ((signVal (parityOn S w) : ℝ) : ℂ) * Complex.I ^ (BitString.weight w + W₀)‖ ≤
+      2 * (Real.sqrt 2) ^ k := by
     calc 2 * ‖∑ w ∈ Finset.univ.filter (fun w : BitString k => (BitString.weight w + W₀) % 2 = 0),
-            signC (parityOn S w) * Complex.I ^ (BitString.weight w + W₀)‖
+            ((signVal (parityOn S w) : ℝ) : ℂ) * Complex.I ^ (BitString.weight w + W₀)‖
         = ‖(2 : ℂ) * ∑ w ∈ Finset.univ.filter (fun w : BitString k =>
             (BitString.weight w + W₀) % 2 = 0),
-            signC (parityOn S w) * Complex.I ^ (BitString.weight w + W₀)‖ := by
+            ((signVal (parityOn S w) : ℝ) : ℂ) * Complex.I ^ (BitString.weight w + W₀)‖ := by
           rw [norm_mul, Complex.norm_ofNat]
       _ = ‖Complex.I ^ W₀ * (∑ w : BitString k,
-            signC (parityOn S w) * Complex.I ^ BitString.weight w) +
-          (-Complex.I) ^ W₀ *
-            (∑ w : BitString k, signC (parityOn S w) * (-Complex.I) ^ BitString.weight w)‖ := by
+            ((signVal (parityOn S w) : ℝ) : ℂ) * Complex.I ^ BitString.weight w) +
+          (-Complex.I) ^ W₀ * (∑ w : BitString k,
+            ((signVal (parityOn S w) : ℝ) : ℂ) * (-Complex.I) ^ BitString.weight w)‖ := by
           rw [htwo]
       _ ≤ ‖Complex.I ^ W₀ * (∑ w : BitString k,
-            signC (parityOn S w) * Complex.I ^ BitString.weight w)‖ +
-          ‖(-Complex.I) ^ W₀ *
-            (∑ w : BitString k, signC (parityOn S w) * (-Complex.I) ^ BitString.weight w)‖ :=
+            ((signVal (parityOn S w) : ℝ) : ℂ) * Complex.I ^ BitString.weight w)‖ +
+          ‖(-Complex.I) ^ W₀ * (∑ w : BitString k,
+            ((signVal (parityOn S w) : ℝ) : ℂ) * (-Complex.I) ^ BitString.weight w)‖ :=
           norm_add_le _ _
       _ = (Real.sqrt 2) ^ k + (Real.sqrt 2) ^ k := by
           rw [norm_mul, norm_mul, norm_pow, norm_pow, Complex.norm_I, norm_neg, Complex.norm_I,
             one_pow, one_mul, one_mul,
-            norm_sum_full_signC_mul_pow S (Or.inl rfl),
-            norm_sum_full_signC_mul_pow S (Or.inr rfl)]
+            norm_sum_full_signVal_mul_pow S (Or.inl rfl),
+            norm_sum_full_signVal_mul_pow S (Or.inr rfl)]
       _ = 2 * (Real.sqrt 2) ^ k := by ring
   linarith
 

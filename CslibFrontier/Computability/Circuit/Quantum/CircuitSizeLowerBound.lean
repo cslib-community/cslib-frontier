@@ -207,7 +207,7 @@ private theorem exists_hard_continuous_u4_of_packing {α : Type*} {n a D c_log :
     {K c_den num ε : ℝ} (hn : 1 ≤ n) (hD_pos : 0 < D) (hK : 1 ≤ K) (hε : 0 < ε)
     (hKε : K * ε ≤ 1 / 2) (hnum_pos : 0 < num) (hnum_le : num ≤ (D : ℝ) * (1 / 2))
     (harg_le : 1 + 4 * (D : ℝ) / ε ≤ (2 : ℝ) ^ (c_log * n) / ε)
-    (hc_den_log : 32 * (c_log : ℝ) ≤ c_den) (hc_den_32 : 32 ≤ c_den)
+    (hc_den_log : 32 * (c_log : ℝ) ≤ c_den)
     (P : Finset α) (hPcard : (1 / (K * ε)) ^ D ≤ (P.card : ℝ))
     (Approx ApproxNet : Circuit (n + a) → α → Prop)
     (hperturb : ∀ x ∈ P, ∀ C D' : Circuit (n + a), Approx C x →
@@ -219,13 +219,18 @@ private theorem exists_hard_continuous_u4_of_packing {α : Type*} {n a D c_log :
       num / (c_den * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε))) ≤
         (C.length : ℝ) := by
   classical
+  have hc_den_32 : 32 ≤ c_den := by
+    have hc_log_pos : 1 ≤ c_log := by
+      by_contra h0
+      rw [show c_log = 0 by omega, zero_mul, pow_zero] at harg_le
+      have hD1 : (1 : ℝ) ≤ (D : ℝ) := Nat.one_le_cast.2 hD_pos
+      have : (1 : ℝ) / ε < 4 * (D : ℝ) / ε := (div_lt_div_iff_of_pos_right hε).2 (by linarith)
+      linarith
+    linarith [(Nat.one_le_cast (α := ℝ)).2 hc_log_pos]
   set L : ℝ := num / (c_den * ((n : ℝ) + Real.log ((n + a : ℝ) + 2) + Real.log (1 / ε)))
   have hε_lt_one : ε < 1 := by nlinarith
-  have hlog1_pos : 0 < Real.log ((n + a : ℝ) + 2) := by
-    apply Real.log_pos
-    have : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-    have : (0 : ℝ) ≤ (a : ℝ) := Nat.cast_nonneg a
-    linarith
+  have hlog1_pos : 0 < Real.log ((n + a : ℝ) + 2) :=
+    Real.log_pos (by linarith [Nat.cast_nonneg (α := ℝ) n, Nat.cast_nonneg (α := ℝ) a])
   have hlog2_pos : 0 < Real.log (1 / ε) := by
     apply Real.log_pos
     rw [one_lt_div hε]
@@ -262,8 +267,8 @@ private theorem exists_hard_continuous_u4_of_packing {α : Type*} {n a D c_log :
       have hlog2_lt : Real.log 2 < 1 := Real.log_two_lt_one
       nlinarith [mul_nonneg (Nat.cast_nonneg (α := ℝ) c_log) (Nat.cast_nonneg (α := ℝ) n)]
     have hlog_m : Real.log (((n + a : ℕ) : ℝ) + 1) ≤ Real.log ((n + a : ℝ) + 2) := by
-      apply Real.log_le_log (by positivity)
-      push_cast
+      refine Real.log_le_log (by positivity) ?_
+      rw [Nat.cast_add]
       linarith
     have hden_le :
         2 * Real.log (((n + a : ℕ) : ℝ) + 1) + 32 * Real.log (1 + 4 * (D : ℝ) / ε) ≤
@@ -327,7 +332,7 @@ theorem exists_hard_state_continuous_u4 (n a : ℕ) (hn : 1 ≤ n) {ε : ℝ}
   obtain ⟨ψ, hψP, hhard⟩ := exists_hard_continuous_u4_of_packing
     (c_log := 5) (K := 48) (c_den := 160) (num := (2 ^ n : ℝ) * (1 / 2))
     hn hD_pos (by norm_num) hε (by linarith) (by positivity) (by linarith) harg_le
-    (by norm_num) (by norm_num) P
+    (by norm_num) P
     (by
       have h12 : 12 * (4 * ε) = 48 * ε := by ring
       rwa [h12] at hPcard)
@@ -389,7 +394,7 @@ theorem exists_hard_unitary_continuous_u4 (n a : ℕ) (hn : 1 ≤ n) {ε : ℝ}
   obtain ⟨U, _, hhard⟩ := exists_hard_continuous_u4_of_packing
     (a := a) (c_log := 4) (K := 160) (c_den := 144) (num := (3 / 8 : ℝ) * (4 ^ n : ℝ))
     hn hD_pos (by norm_num) hε (by linarith) (by positivity) (by linarith) harg_le
-    (by norm_num) (by norm_num) P
+    (by norm_num) P
     (by
       have h40 : 40 * (4 * ε) = 160 * ε := by ring
       rwa [h40] at hPcard)
