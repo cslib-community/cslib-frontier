@@ -89,7 +89,8 @@ private theorem writeSliceAllocLayout_memRep {r : BTreeSliceRef} {B : BTreePoolB
     ∀ a, a ∉ r.hdrOwnedSet B → s'.mem a = s.mem a := by
   have hw := hv.w_pos
   have hA_lt : newA < 2 ^ r.hdrBits := hnewA.trans_lt hv.hnSliceHdr
-  have hrw := rwConfined_writeSliceAllocLayout (newA := newA) (s := s) hw hv.hhdrIdx
+  have hrw := rwConfined_writeSliceAllocLayout (newA := newA) (s := s) hw
+    (Nat.lt_of_succ_lt hv.hhdrIdx)
   have hout : ∀ a, a ∉ r.hdrOwnedSet B →
       ((Memory.spec 0).clientState s (writeSliceAllocLayoutProg (r, newA))).mem a = s.mem a :=
     fun _ ha => hrw.mem_eq_of_not_mem ha
@@ -117,7 +118,7 @@ private theorem threeNodeWrites_rwConfined {r : BTreeSliceRef} {B : BTreePoolBou
     Memory.RWConfined (r.ownedSet B) (r.ownedSet B) s prog := by
   have hw := hv.w_pos
   have hnr := hv.hnodeRange
-  have hhdr := hv.hhdrIdx
+  have hhdr := Nat.lt_of_succ_lt hv.hhdrIdx
   have subN : r.nodeOwnedSet B ⊆ r.ownedSet B := Set.subset_union_right
   have subH : r.hdrOwnedSet B ⊆ r.ownedSet B := Set.subset_union_left
   refine Memory.RWConfined.bind_same
