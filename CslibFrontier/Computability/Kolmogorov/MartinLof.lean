@@ -540,7 +540,7 @@ private theorem tsum_two_inv_pow_shift (m : ℕ) :
 with shifted tolerance `(m + i + 1)` so its level-`m` union has measure at most `2⁻¹ ^ m`. -/
 def universalMartinLofTest : MartinLofTest where
   cover m := {w | ∃ jn : ℕ × ℕ, w ∈ mlCappedList (ofNat Code jn.1, m + jn.1 + 1) jn.2}
-  re := ComputablePred.rePred_exists computablePred_mem_mlCappedList
+  re := ForMathlib.ComputablePred.rePred_exists computablePred_mem_mlCappedList
   measure_le m := by
     let U : Set (ℕ → Bool) := ⋃ j : ℕ,
       ⋃ w ∈ {w | ∃ n : ℕ, w ∈ mlCappedList (ofNat Code j, m + j + 1) n},
@@ -656,7 +656,7 @@ private theorem compressTest_re :
   have hpred : ComputablePred (Function.uncurry fun (mw : ℕ × List Bool) (k : ℕ) =>
       compressCand (mw, k) = true) :=
     primrec_compressCand.to_comp.computablePred
-  refine (ComputablePred.rePred_exists hpred).of_eq fun ⟨m, w⟩ => ?_
+  refine (ForMathlib.ComputablePred.rePred_exists hpred).of_eq fun ⟨m, w⟩ => ?_
   constructor
   · rintro ⟨k, hk⟩
     cases hc : DescriptionMethod.universalPrefixCand k with
@@ -927,7 +927,7 @@ private theorem solovayToMLTest_re (e : Code) (K : ℕ) :
       solovayMLCand e K (mv, n) = true) :=
     ((primrec_solovayMLCand e K).to_comp.comp
       (Computable.pair Computable.fst Computable.snd)).computablePred
-  refine (ComputablePred.rePred_exists hpred).of_eq fun ⟨m, v⟩ => ?_
+  refine (ForMathlib.ComputablePred.rePred_exists hpred).of_eq fun ⟨m, v⟩ => ?_
   simp [solovayMLCand, Cslib.BitString.mem_enumList]
 
 open scoped Classical in
@@ -1407,7 +1407,7 @@ private theorem martinLofToSolovayTest_re (e : Code) :
       (Primrec.eq.decide.to_comp.comp Computable.snd
         (Computable.fst.comp Computable.fst)).computablePred
     exact (ComputablePred.exists_mem_list heq hlist.to_comp).of_eq fun arg => by simp
-  exact ComputablePred.rePred_exists hmem
+  exact ForMathlib.ComputablePred.rePred_exists hmem
 
 private theorem martinLofToSolovayTest_level_sum_le (T : MartinLofTest) (e : Code)
     (he : ∀ p : ℕ × List Bool, p.2 ∈ T.cover p.1 ↔ (e.eval (encode p)).Dom) (k : ℕ) :

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rational
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
@@ -36,8 +37,11 @@ input, and registered with `fun_prop`.
 
 * `Cslib.Circuits.Rational.threshold`: the rank expansion threshold
   `rankBound s * delta n s`.
-* `Cslib.Circuits.Rational.generatorParameters`: the parameters
-  `(truncation, exponent, ambientDimension, degree, gridSize, matrixDimension)` of the generator.
+* `Cslib.Circuits.Rational.GeneratorParameters`,
+  `Cslib.Circuits.Rational.encGeneratorParameters`: structured record of the six generator
+  parameters `(truncation, exponent, ambientDimension, degree, gridSize, matrixDimension)` and its
+  unary `enc_structure` encoding.
+* `Cslib.Circuits.Rational.generatorParameters`: the parameter schedule for `(n, s)`.
 
 ## Main results
 
@@ -93,12 +97,42 @@ theorem Parameters.degree_eq (n s : ℕ) :
 theorem hittingList_dimension (n s : ℕ) :
     (hittingList n s).dimension = Generator.matrixDimension (Parameters.exponent n s) := rfl
 
+/-- The six natural parameters `(N, e, M, Dg, H, d)` of the rational hitting-list generator. -/
+structure GeneratorParameters where
+  /-- Number of retained columns (`N`). -/
+  truncation : ℕ
+  /-- Binary logarithm exponent (`e`) of the rank expansion threshold. -/
+  exponent : ℕ
+  /-- Ambient power-of-two dimension (`M = 2 ^ (e + 1)`). -/
+  ambientDimension : ℕ
+  /-- Cyclotomic ring degree (`Dg = 2 ^ e`). -/
+  degree : ℕ
+  /-- Grid side length (`H`). -/
+  gridSize : ℕ
+  /-- Common matrix dimension (`d = M * Dg`) of the hitting list. -/
+  matrixDimension : ℕ
+  deriving DecidableEq, Repr
+
+/-- Unary encoding of `GeneratorParameters` as the right-nested framed tuple of its six fields
+`(truncation, exponent, ambientDimension, degree, gridSize, matrixDimension)` in declaration order;
+every field except `matrixDimension` is framed. -/
+enc_structure encGeneratorParameters : GeneratorParameters where
+  truncation : encUnary,
+  exponent : encUnary,
+  ambientDimension : encUnary,
+  degree : encUnary,
+  gridSize : encUnary,
+  matrixDimension : encUnary
+
 /-- The parameters `(N, e, M, Dg, H, d)` of the hitting-list generator: the truncation, the
 exponent, the ambient dimension, the cyclotomic degree, the grid size and the matrix dimension. -/
-def generatorParameters (n s : ℕ) : ℕ × ℕ × ℕ × ℕ × ℕ × ℕ :=
-  (Parameters.truncation n s, Parameters.exponent n s, Parameters.ambientDimension n s,
-    CyclotomicRing.degree (Parameters.exponent n s), Parameters.gridSize n s,
-    Generator.matrixDimension (Parameters.exponent n s))
+def generatorParameters (n s : ℕ) : GeneratorParameters where
+  truncation := Parameters.truncation n s
+  exponent := Parameters.exponent n s
+  ambientDimension := Parameters.ambientDimension n s
+  degree := CyclotomicRing.degree (Parameters.exponent n s)
+  gridSize := Parameters.gridSize n s
+  matrixDimension := Generator.matrixDimension (Parameters.exponent n s)
 
 variable {α : Type} {input : α ↪ List Bool} {n s : α → ℕ}
 
@@ -189,9 +223,7 @@ theorem computableInPolyTime_matrixDimension
 /-- All generator parameters, in unary, from `n` and `s` in unary. -/
 theorem computableInPolyTime_generatorParameters :
     ComputableInPolyTime (fun p : ℕ × ℕ => generatorParameters p.1 p.2)
-      (encProd encUnary encUnary)
-      (encProd encUnary (encProd encUnary (encProd encUnary (encProd encUnary
-        (encProd encUnary encUnary))))) := by
+      (encProd encUnary encUnary) encGeneratorParameters := by
   fun_prop [generatorParameters]
 
 /-- The common dimension of the hitting list, in unary, from `n` and `s` in unary. -/

@@ -16,7 +16,7 @@ public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF
 
 An extendable prefix-free PRF acts as a computational universal hash. Evaluating a second,
 independently keyed PRF on its digest gives a PRF on bounded whole-block messages. This is
-[BonehShoup2023], v0.6, §6.5, printed pp. 231–232, in the strict word-oracle model. Both games
+[BonehShoup2023], v0.6, §6.5, printed pp. 231–232, in the strict function-oracle model. Both games
 give empty replies to malformed messages. The encrypted function accepts the empty word.
 The inner prefix-free PRF game accepts nonempty queries only.
 

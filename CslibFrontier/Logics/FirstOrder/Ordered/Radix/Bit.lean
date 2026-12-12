@@ -83,7 +83,7 @@ theorem realize_cardinality {m : ℕ} (B : (language L).Term α)
     rw [hmax, hone] at he
     exact ⟨hN, by lia⟩
   · have hcap : n < (B.realize v).val ^ m := by
-      simpa only [he] using Nat.ofDigits_ofFn_lt hB _ hN
+      simpa only [he] using Nat.ofDigits_ofFn_lt _ hN
     obtain ⟨M, hM, hMv⟩ := exists_word (B.realize v) (by lia : n - 1 < (B.realize v).val ^ m)
     obtain ⟨O, hO, hOv⟩ := exists_word (B.realize v) (by lia : 1 < (B.realize v).val ^ m)
     refine ⟨fun p => (![M, O] p.1) p.2, hM, hMv, hO, hOv, hB.le, hM, hO, hN, ?_⟩

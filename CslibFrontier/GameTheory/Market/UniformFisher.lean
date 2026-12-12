@@ -12,8 +12,6 @@ public import CslibFrontier.GameTheory.Market.BalancedFlow
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Rat.Lemmas
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -332,7 +330,7 @@ uniform price `x` is feasible on `(A, B)` iff `{.source}` is a minimum `s`–`t`
 theorem isUniformFeasibleOn_iff_source_minCut {M : UniformFisherMarket I G}
     {A : Finset G} {B : Finset I} {x : ℝ} (hx : 0 ≤ x) :
     M.IsUniformFeasibleOn A B x ↔
-      cutWeight (M.flowNetwork A B x) ({.source} : Finset (LinearFisherMarket.FlowVertex I G)) =
+      ↑(cutWeight (M.flowNetwork A B x) ({.source} : Finset (LinearFisherMarket.FlowVertex I G))) =
         minRealCutBetween (M.flowNetwork A B x) .source .sink := by
   rw [flowNetwork, LinearFisherMarket.source_minCut_bipCap_iff
     (fun g _ => mul_nonneg hx (M.supply_nonneg g)) (fun i _ => M.budget_nonneg i)]
@@ -348,9 +346,10 @@ theorem isUniformFeasibleOn_iff_maxFlow_eq {M : UniformFisherMarket I G}
     (hFmax : IsMaxRealFlow (M.flowNetwork A B x) .source .sink (realNetOut F .source)) :
     M.IsUniformFeasibleOn A B x ↔ realNetOut F .source = x * M.supplySum A := by
   classical
-  have hval : realNetOut F .source = minRealCutBetween (M.flowNetwork A B x) .source .sink :=
-    IsGreatest.unique hFmax (isMaxRealFlow_minRealCutBetween (M.flowNetwork_nonneg hx) (by simp))
-  rw [isUniformFeasibleOn_iff_source_minCut hx, cutWeight_flowNetwork_source, ← hval, eq_comm]
+  have hval : ↑(realNetOut F .source) = minRealCutBetween (M.flowNetwork A B x) .source .sink :=
+    (isMaxRealFlow_minRealCutBetween (M.flowNetwork_nonneg hx) (by simp)).mp hFmax
+  rw [isUniformFeasibleOn_iff_source_minCut hx, cutWeight_flowNetwork_source, ← hval,
+    WithTop.coe_eq_coe, eq_comm]
 
 omit [DecidableEq I] [DecidableEq G] in
 /-- At any feasible uniform price `x ≥ 0`, every maximum `s`–`t` flow in `N(x)` saturates all
@@ -616,10 +615,10 @@ theorem cutGoods_maxMinCut_eq_maxTightSet {M : UniformFisherMarket I G}
   have hW_nn : ∀ u v, 0 ≤ W u v := M.flowNetwork_nonneg hx0
   have hfeas : M.IsUniformFeasibleOn A B xStar :=
     (isUniformFeasibleOn_iff_le_minPrice hA hsup xStar).2 le_rfl
-  have hsrc_min : cutWeight W ({.source} : Finset (LinearFisherMarket.FlowVertex I G)) =
+  have hsrc_min : ↑(cutWeight W ({.source} : Finset (LinearFisherMarket.FlowVertex I G))) =
       minRealCutBetween W .source .sink :=
     (isUniformFeasibleOn_iff_source_minCut hx0).1 hfeas
-  have hmin_eq : minRealCutBetween W .source .sink = xStar * M.supplySum A := by
+  have hmin_eq : minRealCutBetween W .source .sink = ↑(xStar * M.supplySum A) := by
     rw [← hsrc_min, cutWeight_flowNetwork_source]
   obtain ⟨hSStar_sub, -, hSStar_tight, hSStar_max⟩ := maxTightSet_spec (B := B) hA hsup
   apply Finset.Subset.antisymm
@@ -628,7 +627,7 @@ theorem cutGoods_maxMinCut_eq_maxTightSet {M : UniformFisherMarket I G}
     have hTA : T ⊆ A := Finset.filter_subset _ _
     have hsX := source_mem_maxMinCut hF hFmax (by simp)
     have htX := sink_notMem_maxMinCut W F .sink
-    have hX_min : cutWeight W X = minRealCutBetween W .source .sink :=
+    have hX_min : ↑(cutWeight W X) = minRealCutBetween W .source .sink :=
       cutWeight_maxMinCut hW_nn (by simp) hF hFmax
     have hnc := LinearFisherMarket.no_cross_of_minCut
       (fun g _ => mul_nonneg hx0 (M.supply_nonneg g)) (fun i _ => M.budget_nonneg i) hsX htX hX_min
@@ -648,15 +647,17 @@ theorem cutGoods_maxMinCut_eq_maxTightSet {M : UniformFisherMarket I G}
         (∑ g ∈ A \ T, xStar * M.supply g) + xStar * M.supplySum T := by
       rw [supplySum, supplySum, Finset.mul_sum, Finset.mul_sum,
         ← Finset.sum_union Finset.disjoint_sdiff.symm, Finset.sdiff_union_of_subset hTA]
+    have hX_eq : cutWeight W X = xStar * M.supplySum A :=
+      WithTop.coe_injective (hX_min.trans hmin_eq)
     have hT_tight : M.IsTightOn A B xStar T :=
-      ⟨hTA, le_antisymm (hfeas T hTA) (by linarith [hX_min, hmin_eq, hcw, hbud_le, hsplit])⟩
+      ⟨hTA, le_antisymm (hfeas T hTA) (by linarith [hX_eq, hcw, hbud_le, hsplit])⟩
     exact hSStar_max T hT_tight
   · -- `mkCut S* (Γ_B(S*))` is a min-cut, hence `⊆ X`, giving `S* ⊆ cutGoods A X`.
     set Y := LinearFisherMarket.mkCut SStar (M.nbr B SStar)
-    have hcw_Y : cutWeight W Y = minRealCutBetween W .source .sink := by
+    have hcw_Y : ↑(cutWeight W Y) = minRealCutBetween W .source .sink := by
       have hW_bip : W = LinearFisherMarket.bipCap A B (fun g => xStar * M.supply g) M.budget
           (fun g i => M.desires i g) := rfl
-      rw [hmin_eq, hW_bip, LinearFisherMarket.cutWeight_bipCap_mkCut hSStar_sub
+      rw [hmin_eq, WithTop.coe_eq_coe, hW_bip, LinearFisherMarket.cutWeight_bipCap_mkCut hSStar_sub
         (M.nbr_subset B SStar) fun g hg i hi hdes => (Finset.mem_sdiff.1 hi).2
           (mem_nbr.2 ⟨(Finset.mem_sdiff.1 hi).1, g, hg, hdes⟩)]
       have hsplit : xStar * M.supplySum A =
@@ -801,10 +802,10 @@ theorem isUniformFeasibleOn_sdiff_maxTightSet [Finite I] [Finite G] {M : Uniform
     rw [hsum1, supplySum, Finset.mul_sum]
     exact Finset.sum_congr rfl fun g hg => hsat_rem g hg
   rw [isUniformFeasibleOn_iff_source_minCut hx0]
-  have hle_min : realNetOut (LinearFisherMarket.toRealFlow fRem) .source ≤
+  have hle_min : ↑(realNetOut (LinearFisherMarket.toRealFlow fRem) .source) ≤
       minRealCutBetween (M.flowNetwork (A \ SStar) (B \ TStar) xStar) .source .sink :=
-    (isMaxRealFlow_minRealCutBetween (M.flowNetwork_nonneg hx0) (by simp)).2
-      ⟨LinearFisherMarket.toRealFlow fRem, hFRem, rfl⟩
+    (le_minRealCutBetween_iff _ _).mpr fun X hs ht =>
+      WithTop.coe_le_coe.mpr (hFRem.realNetOut_le_cutWeight hs ht)
   rw [hval, ← cutWeight_flowNetwork_source M (A \ SStar) (B \ TStar) xStar] at hle_min
   exact le_antisymm hle_min
     (minRealCutBetween_le_cutWeight _ (Finset.mem_singleton_self _) (by simp))

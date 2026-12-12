@@ -538,17 +538,17 @@ theorem client_maybeStartPromote_refinement {bp : BlockPoolState} (hv : bp.CoreV
     bp'.CoreValid ∧ bp'.actCode b = 1 ∧ bp'.actCur b = 0 ∧ bp'.actBlk b = P_act ∧
     P_act + 3 ≤ bp.bFull ∧
     (∀ b' < bp.M, ∀ loc' < bp.bktCount b', bp'.toPhys b' loc' = bp.toPhys b' loc') := by
-  obtain ⟨hcv', _, _, htp'⟩ := hv.maybeStartBktJob_spec hb
-  obtain ⟨_, _, hP_add3, _, _, _, _, _, hac'⟩ := hv.maybeStartPromote_frame hc0 h5
+  have hbm := hv.maybeStartBktJob_spec hb
+  have hpf := hv.maybeStartPromote_frame hc0 h5
   have hbp : bp.maybeStartBktJob b = bp.maybeStartPromoteState b := by
     unfold BlockPoolState.maybeStartBktJob
     rw [ite_eq_right (not_not.mpr hc0), ite_eq_left ⟨hr, hq, h5⟩]
   have hac0 : bp.actCur b = 0 := by rw [BlockPoolState.actCur_of_val hc0, ite_eq_left rfl]
-  refine ⟨hcv', ?_, ?_, ?_, ?_, htp'⟩
+  refine ⟨hbm.coreValid, ?_, ?_, ?_, ?_, hbm.toPhys⟩
   · rw [hbp]; exact Function.update_self ..
-  · rw [hbp, hac' b, hac0]
+  · rw [hbp, hpf.actCur b, hac0]
   · rw [hbp, clientFindPromoteIdx_eq]; exact Function.update_self ..
-  · rw [clientFindPromoteIdx_eq]; exact hP_add3
+  · rw [clientFindPromoteIdx_eq]; exact hpf.blk_add_three_le
 
 theorem client_promoteMid_step_refinement {bp : BlockPoolState} (hv : bp.CoreValid)
     {b : ℕ} (hb : b < bp.M) (hc0 : bp.actCode b ≠ 0) (hc_lt : bp.actCode b < bp.K)
@@ -646,9 +646,8 @@ theorem client_topClean_startSwap_refinement {bp : BlockPoolState} (hv : bp.Core
     osw = some ⟨P * bp.K, D * bp.K⟩ ∧ P * bp.K < bp.nSide ∧ D * bp.K < bp.nSide ∧
     (∀ {α : Type*} (arr : ℕ → α) (b' loc' : ℕ), b' < bp.M → loc' < bp.bktCount b' →
       applySwaps osw.toList arr (bp'.toPhys b' loc') = arr (bp.toPhys b' loc')) := by
-  obtain ⟨_, _, hD_add3, _, hv_s, htp_s, _, _, _, _, htc_eq⟩ :=
-    hv.topClean_startSwap_spec hge2 ha1 ht0 ht2 h3
-  have hspec := hv_s.topSwapStepOne_spec
+  have hs := hv.topClean_startSwap_spec hge2 ha1 ht0 ht2 h3
+  have hspec := hs.coreValid.topSwapStepOne_spec
   have hK : 1 < bp.K := by have := hv.K_ge; omega
   have hstep : (bp.startTopSwap (bp.bFull - 2) (bp.unresStack bp.findTopSwapIdx)).topSwapStepOne =
       ({ bp.startTopSwap (bp.bFull - 2) (bp.unresStack bp.findTopSwapIdx) with topSwapCur := 1 },
@@ -656,12 +655,12 @@ theorem client_topClean_startSwap_refinement {bp : BlockPoolState} (hv : bp.Core
     unfold BlockPoolState.topSwapStepOne BlockPoolState.startTopSwap
     simp only [Nat.add_zero, one_ne_zero, ↓reduceIte, hK]
   rw [hstep] at hspec
-  rw [htc_eq, hstep]
+  rw [hs.topCleanOne_eq, hstep]
   obtain ⟨hcv', _, _, hsw', harr'⟩ := hspec
   obtain ⟨hp1, hp2⟩ := hsw' _ rfl
   rw [clientFindTopSwapIdx_eq]
-  exact ⟨hcv', hD_add3, rfl, rfl, rfl, rfl, rfl, hp1, hp2, fun arr b' loc' hb' hloc' =>
-    (harr' arr b' loc' hb' hloc').trans (congrArg arr (htp_s b' loc'))⟩
+  exact ⟨hcv', hs.dst_add_three_le, rfl, rfl, rfl, rfl, rfl, hp1, hp2, fun arr b' loc' hb' hloc' =>
+    (harr' arr b' loc' hb' hloc').trans (congrArg arr (hs.toPhys b' loc'))⟩
 
 theorem actMidPool_single_tick_smoke (arr : ℕ → ℕ) :
     let r₀ := actMidPool.actStepOne 0

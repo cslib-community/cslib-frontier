@@ -62,7 +62,7 @@ theorem isPPTOn_chooseLinkAt {n beforeCount afterCount bitIndex : α → ℕ}
     IsPPTOn input (encProd (encProd encBool encBool) encBits)
       (fun a => E.chooseLinkAt (n a) (beforeCount a) (afterCount a) (bitIndex a)
         (challengePk a)) := by
-  realize_ppt [chooseLinkAt, activeLinkState, encLinkState]
+  realize_ppt [chooseLinkAt, activeLinkState]
 
 include hencrypt htest in
 /-- The guessing stage is native strict PPT on every saved string, including malformed ones. -/
@@ -73,8 +73,7 @@ theorem isPPTOn_guessLink {n : α → ℕ} {state challengeCiphertext : α → L
     (hchallenge : ComputableInPolyTime challengeCiphertext input encBits) :
     IsPPTOn input encBool
       (fun a => E.guessLink test (n a) (state a) (challengeCiphertext a)) := by
-  have _ := linkStateDecoder.computableInPolyTime
-  realize_ppt [guessLink, encLinkState]
+  realize_ppt [guessLink]
 
 include hkeyGen hencrypt htest
 

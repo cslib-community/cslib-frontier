@@ -12,10 +12,9 @@ public import Mathlib.Algebra.Polynomial.Bivariate
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolynomialDegree
+import CslibFrontier.Foundations.RingTheory.Polynomial.FractionRingCoprime
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.RingTheory.Localization.FractionRing
-import Mathlib.RingTheory.Polynomial.GaussLemma
 import Mathlib.RingTheory.Polynomial.Resultant.Basic
 
 /-!
@@ -38,48 +37,6 @@ open scoped Polynomial.Bivariate
 
 variable {F : Type*} [Field F]
 
-private lemma isCoprime_map_fractionRing_of_isRelPrime {f g : F[X][Y]} (hfg : IsRelPrime f g) :
-    IsCoprime (f.map (algebraMap F[X] (FractionRing F[X])))
-      (g.map (algebraMap F[X] (FractionRing F[X]))) := by
-  classical
-  let K := FractionRing F[X]
-  let i : F[X] →+* K := algebraMap F[X] K
-  set d : K[X] := EuclideanDomain.gcd (f.map i) (g.map i)
-  have hd_left : d ∣ f.map i := EuclideanDomain.gcd_dvd_left _ _
-  have hd_right : d ∣ g.map i := EuclideanDomain.gcd_dvd_right _ _
-  have hd_unit : IsUnit d := by
-    by_cases hd0 : d = 0
-    · have h0 : ∀ {p : F[X][Y]}, d ∣ p.map i → p = 0 := fun hp =>
-        map_injective i (IsFractionRing.injective F[X] K) <| by
-          simpa only [Polynomial.map_zero] using zero_dvd_iff.1 (hd0 ▸ hp)
-      exact absurd (hfg (by rw [h0 hd_left]) (by rw [h0 hd_right])) not_isUnit_zero
-    · let d₁ : F[X][Y] := IsLocalization.integerNormalization (nonZeroDivisors F[X]) d
-      obtain ⟨c, hc0, hc⟩ := IsLocalization.integerNormalization_spec (nonZeroDivisors F[X]) d
-      have hc_ne : i c ≠ 0 :=
-        ((injective_iff_map_eq_zero i).1 (IsFractionRing.injective F[X] K) c).mt
-          (nonZeroDivisors.ne_zero hc0)
-      have hd_dvd : d₁.primPart.map i ∣ d := ⟨C ((i c)⁻¹ * i d₁.content), by
-        have hmap : C (i c) * d = C (i d₁.content) * d₁.primPart.map i := by
-          have h1 : d₁.map i = C (i c) * d := by
-            simpa only [Algebra.smul_def, algebraMap_apply] using hc
-          rw [← h1]; conv_lhs => rw [d₁.eq_C_content_mul_primPart]
-          rw [Polynomial.map_mul, Polynomial.map_C]
-        calc d = C (i c)⁻¹ * (C (i c) * d) := by
-              rw [← mul_assoc, ← C_mul, inv_mul_cancel₀ hc_ne, C_1, one_mul]
-          _ = d₁.primPart.map i * C ((i c)⁻¹ * i d₁.content) := by
-              rw [hmap, C_mul]; ring⟩
-      exact isUnit_or_eq_zero_of_isUnit_integerNormalization_primPart hd0
-        (hfg (d₁.isPrimitive_primPart.dvd_of_fraction_map_dvd_fraction_map (hd_dvd.trans hd_left))
-          (d₁.isPrimitive_primPart.dvd_of_fraction_map_dvd_fraction_map (hd_dvd.trans hd_right)))
-  obtain ⟨u, hu⟩ := hd_unit
-  refine ⟨↑u⁻¹ * EuclideanDomain.gcdA (f.map i) (g.map i),
-    ↑u⁻¹ * EuclideanDomain.gcdB (f.map i) (g.map i), ?_⟩
-  have hbez := EuclideanDomain.gcd_eq_gcd_ab (f.map i) (g.map i)
-  calc _ = (↑u⁻¹ : K[X]) * (f.map i * EuclideanDomain.gcdA (f.map i) (g.map i) +
-            g.map i * EuclideanDomain.gcdB (f.map i) (g.map i)) := by ring
-    _ = ↑u⁻¹ * (u : K[X]) := by rw [← hbez, hu]
-    _ = 1 := Units.inv_mul u
-
 private lemma resultant_ne_zero_of_isRelPrime {f g : F[X][Y]} {M : ℕ}
     (hfg : IsRelPrime f g) (hg0 : g ≠ 0) (hfM : f.natDegree ≤ M) :
     Polynomial.resultant f g M g.natDegree ≠ 0 := by
@@ -89,7 +46,8 @@ private lemma resultant_ne_zero_of_isRelPrime {f g : F[X][Y]} {M : ℕ}
     have h1 := congrArg i h0
     rw [map_zero, ← Polynomial.resultant_map_map,
       ← natDegree_map_eq_of_injective hinj f, ← natDegree_map_eq_of_injective hinj g] at h1
-    exact Polynomial.resultant_ne_zero _ _ (isCoprime_map_fractionRing_of_isRelPrime hfg) h1
+    exact Polynomial.resultant_ne_zero _ _
+      (Polynomial.isCoprime_map_fractionRing_of_isRelPrime hfg) h1
   rw [← Nat.add_sub_of_le hfM, Polynomial.resultant_add_left_deg _ _ _ _ _ le_rfl]
   exact mul_ne_zero (mul_ne_zero (pow_ne_zero _ (neg_ne_zero.2 one_ne_zero))
     (pow_ne_zero _ (leadingCoeff_ne_zero.2 hg0))) hbase

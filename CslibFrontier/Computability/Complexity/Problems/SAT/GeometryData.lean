@@ -23,20 +23,14 @@ namespace Cslib.Complexity.SAT
 open Orthogonal
 
 /-- An incidence records its clause index, variable index, and clause-to-variable route. -/
-abbrev LocalIncidence := ℕ × ℕ × Route
-
-namespace LocalIncidence
-
-/-- The local index of the incident clause. -/
-abbrev clauseIndex (e : LocalIncidence) : ℕ := e.1
-
-/-- The local index of the incident variable. -/
-abbrev variableIndex (e : LocalIncidence) : ℕ := e.2.1
-
-/-- The route from the clause position to the variable position. -/
-abbrev route (e : LocalIncidence) : Route := e.2.2
-
-end LocalIncidence
+structure LocalIncidence where
+  /-- The local index of the incident clause. -/
+  clauseIndex : ℕ
+  /-- The local index of the incident variable. -/
+  variableIndex : ℕ
+  /-- The route from the clause position to the variable position. -/
+  route : Route
+  deriving DecidableEq
 
 /-- Finite local replacement data. Variables and clauses have separate zero-based indices.
 `terminalVariables`, `boundaryPorts`, and `accessRoutes` have corresponding orders. -/

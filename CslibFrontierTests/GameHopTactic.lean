@@ -246,7 +246,7 @@ example (μ : PMF ℕ) (ν : PMF Bool) (ξ : PMF (Fin 2))
 
 /-- Peeling and one-step independent swapping across `Game.runStatelessOracle` stages. -/
 example (o₁ o₂ : List Bool → List Bool)
-    (prog₁ : WordOracleComp Unit ℕ) (prog₂ : WordOracleComp Unit Bool)
+    (prog₁ : FunctionOracleComp Unit ℕ) (prog₂ : FunctionOracleComp Unit Bool)
     (f g : ℕ → Bool → Game) (ε : ℝ≥0)
     (h : ∀ out₁ ∈ (ProbComp.eval
       ((prog₁.runState fun req (s : Unit) => pure (o₁ req.2, s)).run ())).support,

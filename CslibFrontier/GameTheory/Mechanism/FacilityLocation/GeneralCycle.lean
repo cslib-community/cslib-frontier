@@ -212,7 +212,7 @@ private lemma walkLength_ge_of_reachable_deleteEdges {d : W.graph.Dart}
     {w : V} (hw : (vertex w : MetricGraph W) ∈ cycleCore W) :
     ∀ {a : V} (p : W.graph.Walk a w),
       (W.graph.deleteEdges {d.edge}).Reachable d.snd a →
-      W.weight d.edge + W.graph.vertexDist W.weight d.fst w ≤ walkLength W.weight p := by
+      W.weight d.edge + (W.graph.vertexDist W.weight d.fst w).toReal ≤ walkLength W.weight p := by
   have hbridge : ¬ (W.graph.deleteEdges {d.edge}).Reachable d.fst d.snd := fun h =>
     hnot (inCycleCore_of_reachable_deleteEdges d h)
   have hnw := not_reachable_deleteEdges_of_not_inCycleCore hnot hfst hw
@@ -226,7 +226,8 @@ private lemma walkLength_ge_of_reachable_deleteEdges {d : W.graph.Dart}
     · rw [he]
       rcases Sym2.eq_iff.mp he with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
       · exact absurd hreach.symm hbridge
-      · linarith [vertexDist_le W.weight_nonneg q]
+      · linarith [ENNReal.toReal_le_of_le_ofReal (walkLength_nonneg W.weight W.weight_nonneg q)
+          (vertexDist_le q)]
     · have hadj' : (W.graph.deleteEdges {d.edge}).Adj x y := ⟨hadj, by simp [he]⟩
       have hpos : 0 ≤ W.weight s(x, y) := (W.dart_weight_pos ⟨(x, y), hadj⟩).le
       linarith [ih hw hnw (hreach.trans hadj'.reachable)]
@@ -236,9 +237,11 @@ private lemma vertexDist_ge_of_reachable_deleteEdges [Finite V] {d : W.graph.Dar
     (hfst : (vertex d.fst : MetricGraph W) ∈ cycleCore W)
     {w : V} (hw : (vertex w : MetricGraph W) ∈ cycleCore W)
     {a : V} (hreach : (W.graph.deleteEdges {d.edge}).Reachable d.snd a) :
-    W.weight d.edge + W.graph.vertexDist W.weight d.fst w ≤ W.graph.vertexDist W.weight a w := by
+    W.weight d.edge + (W.graph.vertexDist W.weight d.fst w).toReal ≤
+      (W.graph.vertexDist W.weight a w).toReal := by
   obtain ⟨p, _, hp⟩ := exists_isPath_walkLength_eq_vertexDist W.weight_nonneg (W.connected a w)
-  exact hp ▸ walkLength_ge_of_reachable_deleteEdges hnot hfst hw p hreach
+  rw [← hp, ENNReal.toReal_ofReal (walkLength_nonneg W.weight W.weight_nonneg p)]
+  exact walkLength_ge_of_reachable_deleteEdges hnot hfst hw p hreach
 
 private lemma dist_cycleCore_vertex_ge_of_reachable_deleteEdges [Finite V] {d : W.graph.Dart}
     (hnot : ¬ InCycleCore W d.edge)
@@ -257,11 +260,11 @@ private lemma dist_cycleCore_vertex_ge_of_reachable_deleteEdges [Finite V] {d : 
     vertexDist_comm d_b.fst u, vertexDist_comm d_b.snd u]
   exact le_min
     (by linarith [(min_le_left
-      ((t_b : ℝ) * W.weight d_b.edge + W.graph.vertexDist W.weight d.fst d_b.fst)
-      ((1 - (t_b : ℝ)) * W.weight d_b.edge + W.graph.vertexDist W.weight d.fst d_b.snd))])
+      ((t_b : ℝ) * W.weight d_b.edge + (W.graph.vertexDist W.weight d.fst d_b.fst).toReal)
+      ((1 - (t_b : ℝ)) * W.weight d_b.edge + (W.graph.vertexDist W.weight d.fst d_b.snd).toReal))])
     (by linarith [(min_le_right
-      ((t_b : ℝ) * W.weight d_b.edge + W.graph.vertexDist W.weight d.fst d_b.fst)
-      ((1 - (t_b : ℝ)) * W.weight d_b.edge + W.graph.vertexDist W.weight d.fst d_b.snd))])
+      ((t_b : ℝ) * W.weight d_b.edge + (W.graph.vertexDist W.weight d.fst d_b.fst).toReal)
+      ((1 - (t_b : ℝ)) * W.weight d_b.edge + (W.graph.vertexDist W.weight d.fst d_b.snd).toReal))])
 
 /-- Moving from a cycle-core vertex `d.fst` along a non-core dart `d` moves strictly away from
 every point `b ∈ cycleCore W`: `dist b (edgePoint d t) = dist b (vertex d.fst) + t * w`. -/
@@ -406,10 +409,10 @@ private lemma abs_sub_mul_weight_le_of_dist_edgePoint_le {d : W.graph.Dart} {s t
     (hd : dist (edgePoint d s) (edgePoint d t) ≤ r) :
     |(s : ℝ) - t| * W.weight d.edge ≤ r := by
   have hw := (W.dart_weight_pos d).le
-  have hr' : r < W.graph.vertexDist W.weight d.fst d.snd := by rwa [dist_vertex] at hr
-  have hr'' : r < W.graph.vertexDist W.weight d.snd d.fst := by rwa [vertexDist_comm]
-  rw [dist_edgePoint_edgePoint_same, vertexDist_self W.weight_nonneg,
-    vertexDist_self W.weight_nonneg, min_le_iff, min_le_iff, min_le_iff, min_le_iff] at hd
+  have hr' : r < (W.graph.vertexDist W.weight d.fst d.snd).toReal := by rwa [dist_vertex] at hr
+  have hr'' : r < (W.graph.vertexDist W.weight d.snd d.fst).toReal := by rwa [vertexDist_comm]
+  rw [dist_edgePoint_edgePoint_same, vertexDist_self, vertexDist_self, ENNReal.toReal_zero,
+    min_le_iff, min_le_iff, min_le_iff, min_le_iff] at hd
   rcases hd with h | ((h | h) | (h | h))
   · exact h
   · rw [add_zero] at h

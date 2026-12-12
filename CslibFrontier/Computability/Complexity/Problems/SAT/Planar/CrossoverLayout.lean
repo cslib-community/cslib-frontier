@@ -71,7 +71,7 @@ theorem incidence_simple {e : IncidenceRoute SplitVariable} (he : e ∈ incidenc
 theorem incidence_isSimple {e : IncidenceRoute SplitVariable} (he : e ∈ incidenceRoutes) :
     IsSimple e.route :=
   LocalGeometry.incidence_isSimple geometry_check
-    (List.mem_map_of_mem (f := fun e => (e.clause, splitVariables.idxOf e.var, e.route)) he)
+    (e := ⟨e.clause, splitVariables.idxOf e.var, e.route⟩) (List.mem_map.mpr ⟨e, he, rfl⟩)
 
 /-- Every continuous intersection of distinct incidence routes is a shared graph endpoint. -/
 theorem routes_contact {e f : IncidenceRoute SplitVariable}

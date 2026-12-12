@@ -118,7 +118,8 @@ theorem push?_iff_demonicGrow {t t' : AddressSpace}
   | .load d a => .load d t a
   | .store a s => .store t ht a s
 
-private theorem cond_holds_congr_mem (c : Cond r) (regs : Fin r → ℕ) (mem : ℕ → ℕ) :
+/-- Register-only `Cond.Holds` evaluation is independent of the backing memory function. -/
+theorem cond_holds_congr_mem (c : Cond r) (regs : Fin r → ℕ) (mem : ℕ → ℕ) :
     c.Holds ⟨regs, fun _ => 0⟩ ↔ c.Holds ⟨regs, mem⟩ := by
   cases c <;> rfl
 
@@ -512,7 +513,9 @@ private theorem ofRData_setAddressSpace (w : ℕ) (x : Resizable.RData r) (f : �
     (ofRData w x).setAddressSpace () ⟨w, f, m⟩ = ofRData w ⟨x.regs, m, f⟩ :=
   Data.ext rfl (funext fun () => rfl)
 
-private theorem ofRData_toRData {w : ℕ} {x : Data Unit r} (hw : (x.addressSpaces ()).width = w) :
+/-- Embedding `toRData x` back at width `w` recovers `x` whenever its address space has width `w`.
+-/
+theorem ofRData_toRData {w : ℕ} {x : Data Unit r} (hw : (x.addressSpaces ()).width = w) :
     ofRData w (toRData x) = x :=
   Data.ext rfl (funext fun () => AddressSpace.ext hw.symm rfl rfl)
 
@@ -548,6 +551,23 @@ theorem liftResizableOp_eval {w : ℕ} {o : WordRAM.Op B r} {x : Resizable.RData
         ofRData_setAddressSpace w x x.frontier _
     · simp [Op.eval, liftResizableOp, liftSingleOp, Resizable.evalResizable, ofRData,
         AddressSpace.write?, ha]
+
+/-- Specialization of `liftResizableOp_eval` for `w`-bounded embedded states `ofRData w x`. -/
+theorem liftResizableOp_eval_bounded {w : ℕ} {o : WordRAM.Op B r} {x : Resizable.RData r}
+    (hx : (ofRData w x).Bounded w) :
+    (liftResizableOp o).eval w (ofRData w x) =
+      (Resizable.evalResizable w o x).map (ofRData w) :=
+  liftResizableOp_eval (match o with
+    | .load _ _ => fun ha => (hx.2 ()).1 _ ha
+    | .store _ s => fun _ => hx.1 s
+    | .const .. | .copy .. | .alu .. => trivial)
+
+/-- Evaluating `Op.shrink` on `ofRData w x` clears and drops the top word when `1 ≤ x.frontier`. -/
+theorem eval_shrink_ofRData {w : ℕ} {x : Resizable.RData r} (hpos : 1 ≤ x.frontier) :
+    (Op.shrink (σ := singleResizableSig) (B := B) (r := r) () rfl).eval w (ofRData w x) =
+      some (ofRData w ⟨x.regs, clear x.mem (x.frontier - 1) 1, x.frontier - 1⟩) := by
+  simpa [Op.eval, ofRData, AddressSpace.pop?, hpos, clear_succ, clear_zero] using
+    ofRData_setAddressSpace w x (x.frontier - 1) (Function.update x.mem (x.frontier - 1) 0)
 
 private theorem liftResizableOp_eval_eq_some {w : ℕ} {o : WordRAM.Op B r} {x y : Data Unit r}
     (hz : ∀ a, (x.addressSpaces ()).frontier ≤ a → (x.addressSpaces ()).mem a = 0)
@@ -607,11 +627,7 @@ theorem rDemonicExec_to_codeExecPeak {w L_peak n : ℕ} {c : Resizable.RCode B r
   induction h with
   | skip hL hp => exact .skip ⟨hp, rfl, hL, hx⟩
   | @op o x y _ hL he hp =>
-    have he' := (liftResizableOp_eval (w := w) (o := o) (x := x)
-      (match o with
-      | .load _ a => fun ha => (hx.2 ()).1 _ ha
-      | .store _ s => fun _ => hx.1 s
-      | .const .. | .copy .. | .alu .. => trivial)).trans (congrArg (Option.map (ofRData w)) he)
+    have he' := (liftResizableOp_eval_bounded hx).trans (congrArg (Option.map (ofRData w)) he)
     exact .op he' ⟨hp, rfl, hL, Op.eval_bounded hx he'⟩
   | @grow dst x _ hL hfit hp =>
     refine .grow hfit fun v t' hpush => ?_
@@ -626,11 +642,7 @@ theorem rDemonicExec_to_codeExecPeak {w L_peak n : ℕ} {c : Resizable.RCode B r
       · simpa [ofRData, Data.set, Data.setAddressSpace, Function.update_of_ne hid] using hx.1 i
     · simpa [Data.set, Data.setAddressSpace] using hbt
   | @shrink x _ hL hpos hp =>
-    have he' : (Op.shrink (σ := singleResizableSig) (B := B) (r := r) () rfl).eval w
-        (ofRData w x) =
-        some (ofRData w ⟨x.regs, clear x.mem (x.frontier - 1) 1, x.frontier - 1⟩) := by
-      simpa [Op.eval, ofRData, AddressSpace.pop?, hpos, clear_succ, clear_zero] using
-        ofRData_setAddressSpace w x (x.frontier - 1) (Function.update x.mem (x.frontier - 1) 0)
+    have he' := eval_shrink_ofRData (B := B) (w := w) hpos
     exact .op he' ⟨hp, rfl, hL, Op.eval_bounded hx he'⟩
   | rand => exact hrf.elim
   | seq _ _ ih₁ ih₂ =>

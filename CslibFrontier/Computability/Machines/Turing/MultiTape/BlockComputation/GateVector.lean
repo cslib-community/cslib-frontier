@@ -31,7 +31,11 @@ open scoped QueryGate Interpolation
 variable {k s : ℕ} {Q : Type}
 
 /-- Actual interpolation parameters and the number of requested output coordinates. -/
-abbrev Params := QueryGate.Params Interpolation.Context × ℕ
+structure Params where
+  /-- Interpolation parameters (context, grid, point, and loop limit) for each coordinate call. -/
+  gate : QueryGate.Params Interpolation.Context
+  /-- Number of requested output coordinates. -/
+  count : ℕ
 
 /-- Parameters, the next coordinate and the already returned coordinate prefix. -/
 structure CallerState where
@@ -52,30 +56,28 @@ abbrev State (k : ℕ) (Q : Type) :=
   { params with context := { params.context with chunk := chunk } }
 
 /-- Initialize one coordinate's interpolation from the caller's actual stored parameters. -/
-@[expose] def start : CallerState → Interpolation.State k Q :=
-  fun ⟨(params, _), chunk, _⟩ => Interpolation.initial (setChunk params chunk)
+@[expose] def start (st : CallerState) : Interpolation.State k Q :=
+  Interpolation.initial (setChunk st.params.gate st.chunk)
 
 /-- Read a completed interpolation accumulator; suspended states have no returned answer. -/
 @[expose] def answer : Interpolation.State k Q → ℕ :=
   Sum.elim (fun st => st.acc) (fun _ => 0)
 
 /-- Return one reduced coordinate and advance without retaining the callee. -/
-@[expose] def resume : CallerState → Interpolation.State k Q → CallerState :=
-  fun ⟨params, chunk, values⟩ returned =>
-    ⟨params, chunk + 1, values ++ [answer returned % params.1.grid.modulus]⟩
+@[expose] def resume (st : CallerState) (returned : Interpolation.State k Q) : CallerState :=
+  ⟨st.params, st.chunk + 1, st.values ++ [answer returned % st.params.gate.grid.modulus]⟩
 
 /-- Request another coordinate exactly while the output cursor is below the runtime count. -/
-@[expose] def request : CallerState → Option (Interpolation.State k Q) :=
-  fun ⟨(params, count), chunk, values⟩ =>
-    if chunk < count then some (start ⟨(params, count), chunk, values⟩) else none
+@[expose] def request (st : CallerState) : Option (Interpolation.State k Q) :=
+  if st.chunk < st.params.count then some (start st) else none
 
 /-- The default caller is halted; actual states are supplied through `initial`. -/
 @[expose] def caller : QueryMachine CallerState where
-  init := ⟨(Interpolation.template, 0), 0, []⟩
+  init := ⟨⟨Interpolation.template, 0⟩, 0, []⟩
   query _ := 0
   next := Prod.fst
   emit _ := []
-  halted := fun ⟨(_, count), chunk, _⟩ => decide (count ≤ chunk)
+  halted := fun st => decide (st.params.count ≤ st.chunk)
   finish _ := []
 
 /-- One fixed vector machine reuses one interpolation callee at a time. -/
@@ -86,9 +88,10 @@ abbrev State (k : ℕ) (Q : Type) :=
 /-- Actual parameters start with an empty prefix and zero cursor. -/
 @[expose] def initial (params : Params) : State k Q := .inl ⟨params, 0, []⟩
 
-/-- All parameters are explicitly retained beside the runtime output count. -/
-@[expose] def encParams : Params ↪ List Bool :=
-  encProd (QueryGate.encParams Interpolation.encContext) encNat
+/-- Binary encoding of `(gate, count)`: framed interpolation parameters
+(`QueryGate.encParams Interpolation.encContext`) followed by binary output count (`encNat`). -/
+enc_structure encParams : Params where
+  gate : (QueryGate.encParams Interpolation.encContext), count : encNat
 
 /-- Binary encoding of `(params, (chunk, values))`: retained parameters (`encParams`), binary
 coordinate cursor (`encNat`), and framed natural-number prefix (`encList encNat`). -/
@@ -113,7 +116,7 @@ theorem start_inSpace : ComputableInSpace (start (k := k) (Q := Q)) encCaller
     Interpolation.encState (fun a => (encCaller a).length) := by
   have := Interpolation.initial_inSpace (k := k) (Q := Q)
   have := budget_comp_linear (encIn := encCaller) setChunk_inSpace
-    (f := fun a : CallerState => (a.params.1, a.chunk)) (by space)
+    (f := fun a : CallerState => (a.params.gate, a.chunk)) (by space)
   space [start]
 
 /-- Reading a completed accumulator needs no output stream. -/

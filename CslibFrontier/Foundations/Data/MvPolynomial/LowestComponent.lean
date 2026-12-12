@@ -35,10 +35,12 @@ polynomial.
 
 ## Main results
 
-* `MvPolynomial.homogeneousComponent_mul_eq_zero`, `MvPolynomial.homogeneousComponent_mul`: the
-  product `r * q` starts where `q` does, with the constant coefficient of `r` as a factor.
-* `MvPolynomial.homogeneousComponent_pderiv`, `MvPolynomial.homogeneousComponent_iteratedPDeriv`:
-  homogeneous components of partial derivatives.
+* `MvPolynomial.homogeneousComponent_mul_eq_zero`,
+  `Cslib.ForMathlib.MvPolynomial.homogeneousComponent_mul`: the product `r * q` starts where `q`
+  does, with the constant coefficient of `r` as a factor.
+* `Cslib.ForMathlib.MvPolynomial.homogeneousComponent_pderiv`,
+  `MvPolynomial.homogeneousComponent_iteratedPDeriv`: homogeneous components of partial
+  derivatives.
 * `MvPolynomial.linearIndependent_of_homogeneousComponent`: polynomials with linearly independent
   lowest components are linearly independent.
 * `MvPolynomial.aeval_mul_left_of_isHomogeneous`, `MvPolynomial.pow_dvd_aeval_mul_left`: scaling
@@ -163,6 +165,16 @@ theorem homogeneousComponent_mul_eq_zero {q : MvPolynomial σ R} {e : ℕ}
   have hsum := Finset.mem_antidiagonal.1 hx
   rw [hq x.2 (by omega), mul_zero]
 
+end CommSemiring
+
+end MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
+
+variable {σ R : Type*} [CommSemiring R]
+
 /-- If the homogeneous components of `q` of degree less than `e` vanish, the component of degree
 `e` of `r * q` is the constant coefficient of `r` times the component of degree `e` of `q`. -/
 theorem homogeneousComponent_mul {q : MvPolynomial σ R} {e : ℕ}
@@ -188,6 +200,16 @@ theorem homogeneousComponent_pderiv (j : ℕ) (i : σ) (q : MvPolynomial σ R) :
   simp only [add_left_inj]
   split_ifs <;> simp
 
+end Cslib.ForMathlib.MvPolynomial
+
+namespace MvPolynomial
+
+variable {σ R : Type*}
+
+section CommSemiring
+
+variable [CommSemiring R]
+
 /-- The component of degree `j` of an iterated partial derivative of order `k` is the iterated
 partial derivative of the component of degree `j + k`. -/
 theorem homogeneousComponent_iteratedPDeriv {k : ℕ} (α : Fin k → σ) (j : ℕ)
@@ -197,8 +219,8 @@ theorem homogeneousComponent_iteratedPDeriv {k : ℕ} (α : Fin k → σ) (j : �
   induction k generalizing j with
   | zero => rfl
   | succ k ih =>
-    rw [iteratedPDeriv_succ_apply, homogeneousComponent_pderiv, ih, iteratedPDeriv_succ_apply,
-      add_right_comm, add_assoc]
+    rw [iteratedPDeriv_succ_apply, Cslib.ForMathlib.MvPolynomial.homogeneousComponent_pderiv, ih,
+      iteratedPDeriv_succ_apply, add_right_comm, add_assoc]
 
 /-- An iterated partial derivative of order greater than `m` kills a homogeneous polynomial of
 degree `m`. -/

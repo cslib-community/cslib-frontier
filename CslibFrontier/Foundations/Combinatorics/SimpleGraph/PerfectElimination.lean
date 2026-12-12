@@ -31,21 +31,29 @@ Closing such a path in a chordal graph forces a chord to an interior vertex.
 
 ## Main definitions
 
-* `SimpleGraph.IsChordal`: no cycle of length at least four is chordless [Golumbic2004].
-* `SimpleGraph.IsPerfectEliminationOrder`: perfect elimination orders of a vertex list.
+* `Cslib.ForMathlib.SimpleGraph.IsChordal`: no cycle of length at least four is chordless
+  [Golumbic2004].
+* `Cslib.ForMathlib.SimpleGraph.IsPerfectEliminationOrder`: perfect elimination orders of a vertex
+  list.
 
 ## Main results
 
-* `SimpleGraph.IsChordal.of_embedding`, `SimpleGraph.IsChordal.induce`,
-  `SimpleGraph.Iso.isChordal_iff`: chordality under induced embeddings and isomorphisms.
+* `Cslib.ForMathlib.SimpleGraph.IsChordal.of_embedding`,
+  `Cslib.ForMathlib.SimpleGraph.IsChordal.induce`,
+  `Cslib.ForMathlib.SimpleGraph.Iso.isChordal_iff`: chordality under induced embeddings and
+  isomorphisms.
+* `SimpleGraph.cycleGraph_adj_iff_val`: adjacency in a cycle graph via consecutive indices and
+  wraparound.
 * `SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained`: the excluded-cycle characterization.
 * `SimpleGraph.isPerfectEliminationOrder_iff_fin`: a decidable form of the order predicate.
-* `SimpleGraph.IsPerfectEliminationOrder.of_cons`,
-  `SimpleGraph.IsPerfectEliminationOrder.adj_of_cons`: elimination of the first vertex.
-* `SimpleGraph.IsChordal.exists_adj_of_isPath_induce`: closing an induced path forces
-  an interior chord.
-* `SimpleGraph.IsPerfectEliminationOrder.isChordal_induce`,
-  `SimpleGraph.IsPerfectEliminationOrder.isChordal`: elimination orders imply chordality.
+* `Cslib.ForMathlib.SimpleGraph.IsPerfectEliminationOrder.of_cons`,
+  `Cslib.ForMathlib.SimpleGraph.IsPerfectEliminationOrder.adj_of_cons`: elimination of the first
+  vertex.
+* `Cslib.ForMathlib.SimpleGraph.IsChordal.exists_adj_of_isPath_induce`: closing an induced path
+  forces an interior chord.
+* `Cslib.ForMathlib.SimpleGraph.IsPerfectEliminationOrder.isChordal_induce`,
+  `Cslib.ForMathlib.SimpleGraph.IsPerfectEliminationOrder.isChordal`: elimination orders imply
+  chordality.
 
 ## References
 
@@ -56,7 +64,9 @@ Closing such a path in a chordal graph forces a chord to an interior vertex.
 
 public section
 
-namespace SimpleGraph
+open SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
 
 variable {V W : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
 
@@ -68,23 +78,31 @@ def IsChordal (G : SimpleGraph V) : Prop :=
   ∀ ⦃v : V⦄ (p : G.Walk v v), p.IsCycle → 4 ≤ p.length → ¬p.IsChordless
 
 /-- A graph that embeds as an induced subgraph into a chordal graph is chordal. -/
-theorem IsChordal.of_embedding (hG : G.IsChordal) (f : H ↪g G) : H.IsChordal := by
+theorem IsChordal.of_embedding (hG : IsChordal G) (f : H ↪g G) : IsChordal H := by
   intro v p hp hlen hc
   exact hG (p.map f.toHom) (hp.map f.injective)
     (by simpa only [Walk.length_map] using hlen) (Walk.IsChordless.map f hc)
 
 /-- Induced subgraphs of chordal graphs are chordal. -/
-theorem IsChordal.induce (hG : G.IsChordal) (s : Set V) : (G.induce s).IsChordal :=
+theorem IsChordal.induce (hG : IsChordal G) (s : Set V) : IsChordal (G.induce s) :=
   hG.of_embedding (Embedding.induce s)
 
 /-- Chordality is invariant under graph isomorphism. -/
-theorem Iso.isChordal_iff (e : G ≃g H) : G.IsChordal ↔ H.IsChordal :=
+theorem Iso.isChordal_iff (e : G ≃g H) : IsChordal G ↔ IsChordal H :=
   ⟨fun h => h.of_embedding e.symm.toEmbedding, fun h => h.of_embedding e.toEmbedding⟩
+
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph
+
+open Cslib.ForMathlib.SimpleGraph
+
+variable {V : Type*} {G : SimpleGraph V}
 
 /-! ### Cycle graphs -/
 
 /-- Adjacency in a cycle graph expressed by consecutive positions and wraparound. -/
-private theorem cycleGraph_adj_iff_val {n : ℕ} (hn : 2 ≤ n) {u v : Fin n} :
+theorem cycleGraph_adj_iff_val {n : ℕ} (hn : 2 ≤ n) {u v : Fin n} :
     (cycleGraph n).Adj u v ↔
       u.val + 1 = v.val ∨ v.val + 1 = u.val ∨ (u.val = 0 ∧ v.val + 1 = n) ∨
         (v.val = 0 ∧ u.val + 1 = n) := by
@@ -198,7 +216,7 @@ private theorem exists_embedding_of_isCycle {v : V} {p : G.Walk v v} (hp : p.IsC
 /-- Chordality is equivalent to excluding induced cycle graphs of length at least four.
 This relates the walk definition to the representation used by elimination-order arguments. -/
 theorem isChordal_iff_not_cycleGraph_isIndContained :
-    G.IsChordal ↔ ∀ n, 4 ≤ n → ¬cycleGraph n ⊴ G := by
+    IsChordal G ↔ ∀ n, 4 ≤ n → ¬cycleGraph n ⊴ G := by
   constructor
   · intro hG n hn he
     obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le (show 3 ≤ n by omega)
@@ -210,12 +228,18 @@ theorem isChordal_iff_not_cycleGraph_isIndContained :
   · intro hG v p hp hlen hc
     exact hG p.length hlen (exists_embedding_of_isCycle hp hc)
 
+end SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+variable {V : Type*} {G : SimpleGraph V}
+
 /-! ### Closing induced paths -/
 
 /-- Closing a chordless path of at least two edges in a chordal induced subgraph forces the
 closing vertex to have a neighbor in the interior of the path. Induced paths use Mathlib's
 `Walk.IsPath` and `Walk.IsChordless` together. -/
-theorem IsChordal.exists_adj_of_isPath_induce {s : Set V} (hG : (G.induce s).IsChordal)
+theorem IsChordal.exists_adj_of_isPath_induce {s : Set V} (hG : IsChordal (G.induce s))
     {x y w : V} {p : G.Walk x y} (hp : p.IsPath) (hc : p.IsChordless) (hlen : 2 ≤ p.length)
     (hps : ∀ v ∈ p.support, v ∈ s) (hws : w ∈ s) (hw : w ∉ p.support)
     (hx : G.Adj w x) (hy : G.Adj w y) :
@@ -280,17 +304,25 @@ structure IsPerfectEliminationOrder (G : SimpleGraph V) (σ : List V) : Prop whe
     G.IsClique {v | ∃ j : Fin σ.length, i < j ∧ σ[j] = v ∧ G.Adj σ[i] v}
 
 /-- Two distinct later neighbors of a vertex in a perfect elimination order are adjacent. -/
-theorem IsPerfectEliminationOrder.adj {σ : List V} (h : G.IsPerfectEliminationOrder σ)
+theorem IsPerfectEliminationOrder.adj {σ : List V} (h : IsPerfectEliminationOrder G σ)
     (i j k : ℕ) (hj : j < σ.length) (hk : k < σ.length) (hij : i < j) (hik : i < k)
     (hjk : j ≠ k) (hij' : G.Adj (σ[i]'(hij.trans hj)) σ[j])
     (hik' : G.Adj (σ[i]'(hij.trans hj)) σ[k]) : G.Adj σ[j] σ[k] :=
   h.clique ⟨i, hij.trans hj⟩ ⟨⟨j, hj⟩, hij, rfl, hij'⟩ ⟨⟨k, hk⟩, hik, rfl, hik'⟩
     (fun he => hjk (h.nodup.getElem_inj_iff.mp he))
 
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph
+
+open Cslib.ForMathlib.SimpleGraph
+
+variable {V : Type*} {G : SimpleGraph V}
+
 /-- Perfect elimination orders with positions in `Fin σ.length`; with decidable vertex equality
 and decidable adjacency, this is a decidable proposition. -/
 theorem isPerfectEliminationOrder_iff_fin {σ : List V} :
-    G.IsPerfectEliminationOrder σ ↔ σ.Nodup ∧ ∀ i j k : Fin σ.length, i < j → i < k → j ≠ k →
+    IsPerfectEliminationOrder G σ ↔ σ.Nodup ∧ ∀ i j k : Fin σ.length, i < j → i < k → j ≠ k →
       G.Adj σ[i] σ[j] → G.Adj σ[i] σ[k] → G.Adj σ[j] σ[k] := by
   constructor
   · intro h
@@ -302,9 +334,15 @@ theorem isPerfectEliminationOrder_iff_fin {σ : List V} :
     obtain ⟨k, hik, rfl, hikb⟩ := hb
     exact h i j k hij hik (fun he => hab (congrArg (fun t : Fin σ.length => σ[t]) he)) hija hikb
 
+end SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+variable {V : Type*} {G : SimpleGraph V}
+
 /-- Dropping the first vertex of a perfect elimination order leaves a perfect elimination order. -/
 theorem IsPerfectEliminationOrder.of_cons {v : V} {σ : List V}
-    (h : G.IsPerfectEliminationOrder (v :: σ)) : G.IsPerfectEliminationOrder σ := by
+    (h : IsPerfectEliminationOrder G (v :: σ)) : IsPerfectEliminationOrder G σ := by
   apply isPerfectEliminationOrder_iff_fin.mpr
   refine ⟨(List.nodup_cons.mp h.nodup).2, fun i j k hij hik hjk => ?_⟩
   exact h.adj (i.val + 1) (j.val + 1) (k.val + 1) (Nat.succ_lt_succ j.isLt)
@@ -314,7 +352,7 @@ theorem IsPerfectEliminationOrder.of_cons {v : V} {σ : List V}
 /-- The later listed neighbors of the first vertex of a perfect elimination order are pairwise
 adjacent. -/
 theorem IsPerfectEliminationOrder.adj_of_cons {v : V} {σ : List V}
-    (h : G.IsPerfectEliminationOrder (v :: σ)) {a b : V} (ha : a ∈ σ) (hb : b ∈ σ) (hab : a ≠ b)
+    (h : IsPerfectEliminationOrder G (v :: σ)) {a b : V} (ha : a ∈ σ) (hb : b ∈ σ) (hab : a ≠ b)
     (hva : G.Adj v a) (hvb : G.Adj v b) : G.Adj a b := by
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem ha
   obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hb
@@ -329,7 +367,7 @@ theorem IsPerfectEliminationOrder.adj_of_cons {v : V} {σ : List V}
 order: the vertex of the cycle listed first has two nonadjacent neighbors on the cycle, both
 listed after it. -/
 private theorem IsPerfectEliminationOrder.not_embedding {σ : List V}
-    (h : G.IsPerfectEliminationOrder σ) {n : ℕ} (hn : 4 ≤ n) (f : cycleGraph n ↪g G)
+    (h : IsPerfectEliminationOrder G σ) {n : ℕ} (hn : 4 ≤ n) (f : cycleGraph n ↪g G)
     (hf : ∀ x, f x ∈ σ) : False := by
   classical
   let p : Fin n → ℕ := fun x => σ.idxOf (f x)
@@ -347,14 +385,14 @@ private theorem IsPerfectEliminationOrder.not_embedding {σ : List V}
 
 /-- **A perfect elimination order induces a chordal graph.** -/
 theorem IsPerfectEliminationOrder.isChordal_induce {σ : List V}
-    (h : G.IsPerfectEliminationOrder σ) : (G.induce {v | v ∈ σ}).IsChordal :=
+    (h : IsPerfectEliminationOrder G σ) : IsChordal (G.induce {v | v ∈ σ}) :=
   isChordal_iff_not_cycleGraph_isIndContained.mpr fun _ hn ⟨f⟩ =>
     h.not_embedding hn (f.trans (Embedding.induce _)) fun x => (f x).property
 
 /-- **Graphs with a perfect elimination order are chordal.** -/
-theorem IsPerfectEliminationOrder.isChordal {σ : List V} (h : G.IsPerfectEliminationOrder σ)
-    (hσ : ∀ v, v ∈ σ) : G.IsChordal :=
+theorem IsPerfectEliminationOrder.isChordal {σ : List V} (h : IsPerfectEliminationOrder G σ)
+    (hσ : ∀ v, v ∈ σ) : IsChordal G :=
   isChordal_iff_not_cycleGraph_isIndContained.mpr fun _ hn ⟨f⟩ =>
     h.not_embedding hn f fun x => hσ (f x)
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

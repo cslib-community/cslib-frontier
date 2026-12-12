@@ -191,7 +191,7 @@ theorem polyOfBits_modulusBits : polyOfBits modulusBits = leastIrreducible 8 := 
   BinaryField.equivFin (w := 8) (by norm_num)
 
 /-- Interpret a byte as the corresponding element of `BinaryField 8`. -/
-noncomputable def field (a : Byte) : BinaryField 8 := equivBinaryField.symm a
+@[expose] noncomputable def field (a : Byte) : BinaryField 8 := equivBinaryField.symm a
 
 private theorem field_eq_mk (a : Byte) :
     field a = AdjoinRoot.mk (leastIrreducible 8) (polyOfBits (bits a)) := by

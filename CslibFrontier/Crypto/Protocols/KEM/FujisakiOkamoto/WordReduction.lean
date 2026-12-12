@@ -34,7 +34,7 @@ adversary of `Encryption.gameOn`, and proves that it is uniform strict PPT whene
 it wraps is uniform strict oracle PPT.
 
 **Adversaries.** A word-level ROM IND-CCA adversary is a program
-`A : ℕ → List Bool → WordOracleComp CCAOp Bool`. At parameter `n` it receives the challenge word
+`A : ℕ → List Bool → FunctionOracleComp CCAOp Bool`. At parameter `n` it receives the challenge word
 `Encryption.encKEMChallenge (pk, k*, c*)`, the layout of the word-level KEM distinguishers of
 `Encryption.KEMINDCPA`, and calls the oracles `G`, `H` and decapsulation (`CCAOp`). Its efficiency
 is `IsOraclePPT encBool A`.
@@ -199,7 +199,7 @@ noncomputable def simFilterWordHandler
 empty caches, and report whether the target `m` was queried to `G`. -/
 noncomputable def simFilterWordHit
     (d : ℕ → List Bool → List (List Bool × List Bool) → List Bool → Bool)
-    (A : ℕ → List Bool → WordOracleComp CCAOp Bool) (n : ℕ) (pk m cStar kStar : List Bool) :
+    (A : ℕ → List Bool → FunctionOracleComp CCAOp Bool) (n : ℕ) (pk m cStar kStar : List Bool) :
     ProbComp Bool := do
   let (_, st) ← (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
@@ -215,7 +215,7 @@ whether `m₁` was queried to `G`. It is the word-level counterpart of
 `Scheme.romFilterCpaReduction`. -/
 noncomputable def romFilterCpaReductionWord
     (d : ℕ → List Bool → List (List Bool × List Bool) → List Bool → Bool)
-    (A : ℕ → List Bool → WordOracleComp CCAOp Bool) : Encryption.AdversaryOf (List Bool) where
+    (A : ℕ → List Bool → FunctionOracleComp CCAOp Bool) : Encryption.AdversaryOf (List Bool) where
   choose n pk := do
     let m₀ ← BitString.sampleList (P.msgLen n)
     let m₁ ← BitString.sampleList (P.msgLen n)
@@ -227,7 +227,7 @@ noncomputable def romFilterCpaReductionWord
 
 /-- **The native IND-CPA reduction for `FO-notbot`**: `romFilterCpaReductionWord` with every
 decapsulation query answered, the word-level counterpart of `Scheme.romCpaReduction`. -/
-noncomputable def romCpaReductionWord (A : ℕ → List Bool → WordOracleComp CCAOp Bool) :
+noncomputable def romCpaReductionWord (A : ℕ → List Bool → FunctionOracleComp CCAOp Bool) :
     Encryption.AdversaryOf (List Bool) :=
   P.romFilterCpaReductionWord keyLen (fun _ _ _ _ => true) A
 
@@ -235,7 +235,7 @@ noncomputable def romCpaReductionWord (A : ℕ → List Bool → WordOracleComp 
 filter `simBotCheck`, which answers a decapsulation query only when some cached `G` query
 `(m, r)` re-encrypts to it under `encDet n pk`. It is the word-level counterpart of
 `Scheme.romBotCpaReduction`. -/
-noncomputable def romBotCpaReductionWord (A : ℕ → List Bool → WordOracleComp CCAOp Bool) :
+noncomputable def romBotCpaReductionWord (A : ℕ → List Bool → FunctionOracleComp CCAOp Bool) :
     Encryption.AdversaryOf (List Bool) :=
   P.romFilterCpaReductionWord keyLen (fun n => Scheme.simBotCheck (P.toExplicitCoin n)) A
 
@@ -654,7 +654,7 @@ theorem IsEfficient.isPPT_romFilterCpaReductionWord {P : WordPKE} (hP : P.IsEffi
     {keyLen : ℕ → ℕ} (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     {d : ℕ → List Bool → List (List Bool × List Bool) → List Bool → Bool}
     (hd : ComputableInPolyTime (fun (n, pk, cache, c) => d n pk cache c) encFilterInput encBool)
-    {A : ℕ → List Bool → WordOracleComp CCAOp Bool} (hA : IsOraclePPT encBool A) :
+    {A : ℕ → List Bool → FunctionOracleComp CCAOp Bool} (hA : IsOraclePPT encBool A) :
     (P.romFilterCpaReductionWord keyLen d A).IsPPT encBits where
   choose := by
     have ⟨hmsgLen, _, _, _, _, _⟩ := hP
@@ -760,7 +760,7 @@ uniform strict oracle PPT ROM IND-CCA adversary `A` is a uniform strict PPT chos
 adversary. -/
 theorem IsEfficient.isPPT_romBotCpaReductionWord {P : WordPKE} (hP : P.IsEfficient)
     {keyLen : ℕ → ℕ} (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
-    {A : ℕ → List Bool → WordOracleComp CCAOp Bool} (hA : IsOraclePPT encBool A) :
+    {A : ℕ → List Bool → FunctionOracleComp CCAOp Bool} (hA : IsOraclePPT encBool A) :
     (P.romBotCpaReductionWord keyLen A).IsPPT encBits :=
   hP.isPPT_romFilterCpaReductionWord hkeyLen hP.computableInPolyTime_simBotCheck hA
 
@@ -770,7 +770,7 @@ uniform strict oracle PPT ROM IND-CCA adversary `A` is a uniform strict PPT chos
 adversary. -/
 theorem IsEfficient.isPPT_romCpaReductionWord {P : WordPKE} (hP : P.IsEfficient)
     {keyLen : ℕ → ℕ} (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
-    {A : ℕ → List Bool → WordOracleComp CCAOp Bool} (hA : IsOraclePPT encBool A) :
+    {A : ℕ → List Bool → FunctionOracleComp CCAOp Bool} (hA : IsOraclePPT encBool A) :
     (P.romCpaReductionWord keyLen A).IsPPT encBits :=
   hP.isPPT_romFilterCpaReductionWord hkeyLen (d := fun _ _ _ _ => true)
     (ComputableInPolyTime.const true) hA

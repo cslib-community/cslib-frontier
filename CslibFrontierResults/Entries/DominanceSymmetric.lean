@@ -22,23 +22,24 @@ register_result "nash-symmetric-existence" where
   title := "Symmetric mixed Nash equilibrium existence for finite player-symmetric games"
   topic := "game theory"
   sources := [
-    { paper := Nash1951, theorem := "Theorem 2", locator := "p. 289" },
-    { paper := Papadimitriou2007, theorem := unverified,
-      locator := "Example 2.2, pp. 30–31, and Section 2.3.1, p. 34" }
+    { paper := Papadimitriou2007, theorem := "Example 2.2",
+      locator := "pp. 30–31, and Section 2.3.1, p. 34" }
   ]
   theorems := [
     Cslib.GameTheory.CostGame.IsSymmetric.exists_isSymmetricMixedNash
   ]
-  scope := "Specializes the full game-automorphism invariance of Nash (1951), Theorem 2, \
-    printed p. 289 to interchangeable players on a common nonempty finite action type A: \
-    finite n-player cost-minimization games whose costs satisfy G.cost i (s ∘ π) = \
-    G.cost (π i) s for every player permutation π admit a mixed strategy x : A → ℝ whose \
-    constant profile (fun _ => x) is a mixed Nash equilibrium. Proved nonconstructively via \
-    Brouwer's fixed-point theorem applied to CostGame.nashMap on a single simplex (handling \
-    empty player sets directly). The two-player bimatrix specialization \
-    BimatrixGame.IsSymmetric.exists_isSymmetricNash in Bimatrix/Symmetric.lean follows directly \
-    via toSymmCostGame (not duplicated as a separate entry because register_result requires a \
-    single defining module)."
+  scope := "Finite n-player cost-minimization games with interchangeable players on a common \
+    nonempty finite action type A whose costs satisfy G.cost i (s ∘ π) = G.cost (π i) s for \
+    every player permutation π admit a mixed strategy x : A → ℝ whose constant profile \
+    (fun _ => x) is a mixed Nash equilibrium (Papadimitriou 2007, Example 2.2, pp. 30–31, and \
+    Section 2.3.1, p. 34). Proved nonconstructively via Brouwer's fixed-point theorem applied to \
+    CostGame.nashMap on a single simplex (handling empty player sets directly). Does not \
+    formalize the strictly stronger full game-automorphism invariance of Nash (1951), Theorem 2, \
+    p. 289 (which requires invariance under all payoff-preserving pure-strategy permutations \
+    inducing player permutations, including action-relabeling symmetries). The two-player \
+    bimatrix specialization BimatrixGame.IsSymmetric.exists_isSymmetricNash in \
+    Bimatrix/Symmetric.lean follows directly via toSymmCostGame (not duplicated as a separate \
+    entry because register_result requires a single defining module)."
 
 register_result "small-support-approx-nash" where
   title := "Existence of uniform-multiset small-support ε-approximate Nash equilibria"
@@ -66,26 +67,27 @@ register_result "small-support-approx-nash" where
     see also Papadimitriou 2007, Section 2.6.6, p. 45)."
 
 register_result "dmp-half-nash" where
-  title := "Daskalakis–Mehta–Papadimitriou 1/2-approximate Nash equilibrium theorem"
+  title := "Existence and two-step best-response output bound for (1/2)-approximate bimatrix \
+    Nash equilibria"
   topic := "game theory"
-  sources := [
-    { paper := DaskalakisMehtaPapadimitriou2006, theorem := "Theorem 1",
-      locator := "Section 3" },
-    { paper := Papadimitriou2007, theorem := unverified,
-      locator := "Section 2.6.6, p. 45" }
-  ]
+  original := true
+  sources := []
   theorems := [
     Cslib.GameTheory.BimatrixGame.isApproxNash_half_dmp,
     Cslib.GameTheory.BimatrixGame.exists_dmp_half_isApproxNash
   ]
-  scope := "Covers the game-theoretic additive 1/2 output and existence guarantee of \
-    Daskalakis, Mehta, and Papadimitriou (2006), Section 3, Theorem 1 (without machine running \
-    time), using the same two successive pure best responses and [0, 1] payoffs: for any finite \
-    bimatrix game with payoffs in [0, 1], any pure row i₀, any pure best response j₀ of \
-    player 2 to i₀, and any pure best response i₁ of player 1 to j₀, the pair \
-    ((1/2) e_{i₀} + (1/2) e_{i₁}, e_{j₀}) is an additive (1/2)-approximate Nash equilibrium. \
-    Papadimitriou (2007), Section 2.6.6, p. 45 cites the (1/2)-approximate existence result \
-    without printing the explicit two-step construction."
+  scope := "Game-theoretic additive (1/2)-approximate Nash output and (2, 1)-support existence \
+    guarantee over ℝ (without a machine running-time claim): for any finite bimatrix game with \
+    payoffs in [0, 1], any pure row i₀, any pure best response j₀ of player 2 to i₀, and any \
+    pure best response i₁ of player 1 to j₀, the pair ((1/2) e_{i₀} + (1/2) e_{i₁}, e_{j₀}) is \
+    an additive (1/2)-approximate Nash equilibrium. Motivated by the two-step construction of \
+    Daskalakis, Mehta, and Papadimitriou (2006) (WINE 2006, LNCS 4286, pp. 297–306; full text \
+    paywalled and internal theorem locator unverified, Springer abstract claims a linear-time \
+    algorithm) and summarized algorithmically without the construction in Papadimitriou (2007), \
+    Section 2.6.6, p. 45. Neither algorithmic citation is listed in sources here because these \
+    theorems make no running-time claim; polynomial-time MultiTapeTM computability of the \
+    two-step solver (still not linear time) is proved separately as dmpHalfCode_polytime and \
+    dmpHalfCode_isApproxNash in Bimatrix/ApproxNashSupportSearch.lean."
 
 register_result "dominant-strategy-equilibrium" where
   title := "Dominant-strategy equilibria are pure Nash equilibria and strictly dominant \

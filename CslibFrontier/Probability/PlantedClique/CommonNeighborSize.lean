@@ -11,7 +11,6 @@ public import CslibFrontier.Probability.PlantedClique.CommonNeighbors
 public import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -102,10 +101,11 @@ private theorem mean_allTrue {ι : Type*} [Fintype ι] [DecidableEq ι] :
     simp [h]
   · simp
 
-/-- Hoeffding's upper tail for the seed's common-neighborhood size. The mean is
-`|S| - |T| + (n - |S|) / 2^|T|`, and no distributional premise is supplied by the caller. -/
+/-- Hoeffding's upper tail for the seed's common-neighborhood size, when `S` does not cover all `n`
+vertices (`S.card < n`). The mean is `|S| - |T| + (n - |S|) / 2^|T|`, and no distributional premise
+is supplied by the caller. -/
 theorem prob_commonNeighborhood_card_ge_mean_add {n : ℕ} (S T : Finset (Fin n))
-    (hT : T ⊆ S) {ε : ℝ} (hε : 0 ≤ ε) :
+    (hT : T ⊆ S) (hS : S.card < n) {ε : ℝ} (hε : 0 ≤ ε) :
     ((PMF.uniformOfFintype (Coins n)).toOuterMeasure {ω |
       (S.card - T.card : ℕ) + ((n - S.card : ℕ) : ℝ) * (2 ^ T.card : ℝ)⁻¹ + ε ≤
         (((sample S ω).commonNeighborhood T).card : ℝ)}).toReal ≤
@@ -117,8 +117,12 @@ theorem prob_commonNeighborhood_card_ge_mean_add {n : ℕ} (S T : Finset (Fin n)
     intro v row _
     dsimp only [score]
     split_ifs <;> norm_num
+  have hSc : 0 < Sᶜ.card := by
+    rw [Finset.card_compl, Fintype.card_fin]
+    omega
+  have : Nonempty ↥Sᶜ := (Finset.card_pos.mp hSc).to_subtype
   have h := pi_sum_ge_mean_add (fun _ : ↥Sᶜ => PMF.uniformOfFintype (↥T → Bool))
-    (fun _ row => score row) zero_le_one hb hε
+    (fun _ row => score row) zero_lt_one hb hε
   have hm : (∑ _v : ↥Sᶜ, ∑ row : ↥T → Bool,
       ((PMF.uniformOfFintype (↥T → Bool)) row).toReal * score row) =
       ((n - S.card : ℕ) : ℝ) * (2 ^ T.card : ℝ)⁻¹ := by
@@ -166,7 +170,7 @@ theorem prob_commonNeighborhood_card_ge_twice {n : ℕ} (S T : Finset (Fin n))
     have hdle : ((n - S.card : ℕ) : ℝ) ≤ n := by exact_mod_cast Nat.sub_le n S.card
     have hsle : ((S.card - T.card : ℕ) : ℝ) ≤ S.card := by
       exact_mod_cast Nat.sub_le S.card T.card
-    have hb := prob_commonNeighborhood_card_ge_mean_add S T hT
+    have hb := prob_commonNeighborhood_card_ge_mean_add S T hT (by omega)
       (show 0 ≤ (n : ℝ) * p from mul_nonneg hnn.le hp.le)
     have hsub : {ω : Coins n | (S.card : ℝ) + 2 * n * p ≤
         (((sample S ω).commonNeighborhood T).card : ℝ)} ⊆

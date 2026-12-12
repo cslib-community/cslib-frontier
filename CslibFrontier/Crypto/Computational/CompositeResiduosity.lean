@@ -50,7 +50,7 @@ modulus and run them.
 ## Main results
 
 * `Cslib.Crypto.BalancedModulus.Desc.coprime_totient`: `gcd(N, φ(N)) = 1` for every valid
-  description ([KatzLindell2020], Claim 15.7).
+  description ([KatzLindell2020], Claim 15.7, locator not verified).
 * `Cslib.Crypto.BalancedModulus.Desc.totient_eq`: the computed totient `(p - 1) * (q - 1)` is
   `φ(N)`.
 * `Cslib.Crypto.powSelfHom_pow_totient`, `Cslib.Crypto.dcrTotientTest_eq_decide`,
@@ -62,8 +62,18 @@ modulus and run them.
 
 ## References
 
+* [P. Paillier, *Public-Key Cryptosystems Based on Composite Degree Residuosity
+  Classes*][Paillier1999], Section 2, Definition 1 and Conjecture 1, p. 3 (author postprint).
+* [I. B. Damgård, M. J. Jurik, *A Generalisation, a Simplification and some Applications of
+  Paillier's Probabilistic Public-Key System*][DamgardJurik2001], Section 3, Conjecture 1,
+  p. 6 (PDF p. 8, BRICS RS-00-45).
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
+  Section 11.8, Exercise 11.13(b), p. 462, with computational indistinguishability in
+  Section 3.11, Attack Game 3.3 and Definition 3.4, p. 82.
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Chapter 15,
-  Section 15.3.1, Claim 15.7, and Definition 15.10.
+  Section 15.2 (textbook context; Section 15.2 title confirmed from the 3rd-edition TOC, while
+  numbered items such as Claim 15.7 and Definition 15.10 are not verified against the
+  closed-access body text).
 -/
 
 @[expose] public section
@@ -124,7 +134,8 @@ theorem Desc.totient_eq (d : Desc) : d.totient = d.modulus.totient := by
       ((Nat.coprime_primes d.property.prime_fst d.property.prime_snd).mpr d.property.fst_ne_snd),
     Nat.totient_prime d.property.prime_fst, Nat.totient_prime d.property.prime_snd]
 
-/-- **Claim 15.7** ([KatzLindell2020]) for a valid description: `gcd(N, φ(N)) = 1`. -/
+/-- **Claim 15.7** ([KatzLindell2020], locator not verified) for a valid description:
+`gcd(N, φ(N)) = 1`. -/
 theorem Desc.coprime_totient (d : Desc) : d.modulus.Coprime d.modulus.totient :=
   Paillier.coprime_totient d.property.prime_fst d.property.prime_snd
     d.property.fst_ne_snd d.property.two_lt_fst
@@ -138,25 +149,34 @@ end BalancedModulus
 
 open BalancedModulus
 
-/-- The real game of the decisional composite residuosity problem ([KatzLindell2020],
-Definition 15.10): draw `(p, q) ← setup n` and run `dcrRealExperiment` at `N = p * q`, giving the
-distinguisher `N` and the least representative of the uniform `N`-th residue modulo `N ^ 2`. -/
+/-- The real game of the decisional composite residuosity problem ([Paillier1999], Section 2,
+Definition 1 and Conjecture 1, p. 3 of the author postprint; [DamgardJurik2001], Section 3,
+Conjecture 1, p. 6 / PDF p. 8 of BRICS RS-00-45; [BonehShoup2023], Section 11.8,
+Exercise 11.13(b), p. 462): draw `(p, q) ← setup n` and run `dcrRealExperiment` at
+`N = p * q`, giving the distinguisher `N` and the least representative of the uniform `N`-th
+residue modulo `N ^ 2`. -/
 noncomputable def dcrRealGame (setup : ℕ → PMF Desc)
     (distinguisher : ℕ → ℕ × ℕ → ProbComp Bool) (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => dcrRealExperiment d.modulus fun y =>
     distinguisher n (d.modulus, (y : ZMod (d.modulus ^ 2)).val)
 
-/-- The random game of the decisional composite residuosity problem ([KatzLindell2020],
-Definition 15.10): draw `(p, q) ← setup n` and run `dcrRandomExperiment` at `N = p * q`, giving
-the distinguisher `N` and the least representative of a uniform unit modulo `N ^ 2`. -/
+/-- The random game of the decisional composite residuosity problem ([Paillier1999], Section 2,
+Definition 1 and Conjecture 1, p. 3 of the author postprint; [DamgardJurik2001], Section 3,
+Conjecture 1, p. 6 / PDF p. 8 of BRICS RS-00-45; [BonehShoup2023], Section 11.8,
+Exercise 11.13(b), p. 462): draw `(p, q) ← setup n` and run `dcrRandomExperiment` at
+`N = p * q`, giving the distinguisher `N` and the least representative of a uniform unit
+modulo `N ^ 2`. -/
 noncomputable def dcrRandomGame (setup : ℕ → PMF Desc)
     (distinguisher : ℕ → ℕ × ℕ → ProbComp Bool) (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => dcrRandomExperiment d.modulus fun y =>
     distinguisher n (d.modulus, (y : ZMod (d.modulus ^ 2)).val)
 
-/-- The **decisional composite residuosity assumption** relative to a law `setup` on balanced
-moduli ([KatzLindell2020], Definition 15.10): every uniform strict PPT distinguisher, given `N`,
-has negligible advantage in telling a uniform `N`-th residue modulo `N ^ 2` from a uniform unit
+/-- The **decisional composite residuosity assumption** relative to an arbitrary law `setup` on
+balanced moduli ([Paillier1999], Section 2, Definition 1 and Conjecture 1, p. 3 of the author
+postprint; [DamgardJurik2001], Section 3, Conjecture 1, p. 6 / PDF p. 8 of BRICS RS-00-45;
+[BonehShoup2023], Section 11.8, Exercise 11.13(b), p. 462, with Section 3.11, Attack Game 3.3 and
+Definition 3.4, p. 82): every uniform strict PPT distinguisher, given `(1^n, (N, y))`, has
+negligible advantage in telling a uniform `N`-th residue modulo `N ^ 2` from a uniform unit
 modulo `N ^ 2`. -/
 def DCR (setup : ℕ → PMF Desc) : Prop :=
   Game.Indistinguishable (dcrRealGame setup) (dcrRandomGame setup) fun distinguisher =>
@@ -173,8 +193,11 @@ def dcrTotientTest (N y a b : ℕ) : Bool :=
     y ^ ((a - 1) * (b - 1)) % (if N = 0 then 1 else N ^ 2) = 1)
 
 /-- Explicit PPT reduction from decisional composite residuosity distinguishing to integer
-factoring ([KatzLindell2020], Section 15.3.1): given `(N, y)`, run the factoring algorithm `F n N`
-to obtain `(a, b)` and test whether `y ^ ((a - 1) * (b - 1)) ≡ 1 [MOD N ^ 2]`. -/
+factoring ([Paillier1999], Section 3, Lemma 2, p. 4; Theorem 1 and Lemma 5, p. 5; Theorem 3 and
+eq. (3), p. 6 of the author postprint, where Paillier tests via Carmichael's `λ(n)` while this
+reduction raises to `φ(N) = (a - 1) * (b - 1)`; cf. [KatzLindell2020], Section 15.2, locator not
+verified): given `(N, y)`, run the factoring algorithm `F n N` to obtain `(a, b)` and test whether
+`y ^ ((a - 1) * (b - 1)) ≡ 1 [MOD N ^ 2]`. -/
 def factorToDCR (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) (Ny : ℕ × ℕ) : ProbComp Bool := do
   let ab ← F n Ny.1
   return dcrTotientTest Ny.1 Ny.2 ab.1 ab.2

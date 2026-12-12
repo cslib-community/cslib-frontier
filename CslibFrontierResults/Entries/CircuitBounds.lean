@@ -35,7 +35,12 @@ register_result "nisan-free-constants-formula-abp-lower-bound" where
   topic := "algebraic complexity"
   sources := [
     { paper := Nisan1991NonCommutative, theorem := unverified, locator := unverified },
-    { paper := Saptharishi2026Survey, theorem := unverified, locator := unverified }
+    { paper := Saptharishi2026Survey,
+      theorem := "Chapter chap:evalDim (The Partial Derivative Matrix), Theorem \
+        thm:nis-noncomm-abp and unnumbered theorem for Doub_d / Pal_d (homogeneous ABP rank \
+        lower bound only; does not cover det/perm weak equivalence or free-constants formula \
+        compilation)",
+      locator := "GitHub rev af95c539, chap_PDM.tex (SHA-256 ea707ee0), L35–L40 & L70–L81" }
   ]
   theorems := [
     Cslib.Circuits.Formula.exists_labelledBP_of_leafSize,
@@ -55,16 +60,25 @@ register_result "nisan-free-constants-formula-abp-lower-bound" where
     2^n ≤ F.leafSize + 1 for every formula weakly equivalent to noncommPermanent K n or \
     cayleyDeterminant K n, and n^m + 1 ≤ F.leafSize for palindrome K (Fin n) m and doubled K \
     (Fin n) m (n, m ≥ 1). Complements nisan-noncommutative-formula-abp and \
-    nisan-noncommutative-determinant-permanent (which count constant leaves as well)."
+    nisan-noncommutative-determinant-permanent (which count constant leaves as well). Kept at \
+    .recorded because Saptharishi2026Survey chap_PDM.tex only covers the homogeneous ABP rank \
+    bound for Doub_d / Pal_d, while Nisan1991NonCommutative (covering det/perm weak equivalence \
+    and formula compilation) is paywalled/uninspected."
 
 register_result "finite-variable-fo-dag-circuit-compilation" where
   title := "Variable-count-aware DAG compilation of FO^v and FO^v[arb] into constant-depth \
     unbounded fan-in circuits"
   topic := "descriptive complexity"
   sources := [
-    { paper := Immerman1999, theorem := unverified, locator := unverified },
-    { paper := Libkin2004, theorem := unverified, locator := unverified },
-    { paper := BarringtonImmermanStraubing1990, theorem := unverified, locator := unverified }
+    { paper := Libkin2004,
+      theorem := "Section 6.2 Theorem 6.4 and Proposition 6.6",
+      locator := "author-hosted fmt.pdf, printed pp. 92–93 (PDF pp. 104–105)" },
+    { paper := Immerman1999,
+      theorem := "Section 5.2 Remark 5.7 and Section 5.4 Theorem 5.22",
+      locator := "author-hosted ch5.pdf, printed p. 97 (PDF p. 9) and p. 108 (PDF p. 20)" },
+    { paper := Rossman2008,
+      theorem := "Section 1.2 Proposition 1.3",
+      locator := "author-hosted STOC 2008 PDF (k-clique-stoc.pdf), p. 3" }
   ]
   theorems := [
     Cslib.Circuits.Boolean.ModelChecking.FiniteVariable.exists_circuit_realize_structure,
@@ -74,21 +88,35 @@ register_result "finite-variable-fo-dag-circuit-compilation" where
   corollaries := [
     Cslib.Circuits.Boolean.ModelChecking.FiniteVariable.exists_circuit_computes_clique
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Checked all 3 theorems, 1 corollary, and \
+    FO/circuit compilation definitions for faithfulness. Verified Libkin2004 \
+    (https://homepages.inf.ed.ac.uk/libkin/fmt/fmt.pdf, SHA-256 dac2cdd4073f0232) at §6.2 Thm. \
+    6.4 & Prop. 6.6 (pp. 92–93 / PDF pp. 104–105), Immerman1999 \
+    (https://people.cs.umass.edu/~immerman/book/ch5.pdf, SHA-256 a694f03703436889) at §5.2 \
+    Remark 5.7 & §5.4 Thm. 5.22 (pp. 97, 108 / PDF pp. 9, 20), and Rossman2008 \
+    (https://users.cs.duke.edu/~br148/k-clique-stoc.pdf, SHA-256 fbf172ba30beffa1) at §1.2 \
+    Prop. 1.3 (p. 3). Moved paywalled BarringtonImmermanStraubing1990 credit to scope."
   scope := "Intermediate compilation step supplying the variable-exponent circuit upper bound for \
     rossman-fo-arb-strict-variable-hierarchy. Every v-variable first-order formula φ (including \
     arbitrary built-in numerical relations over a sum language or GraphExpansion) compiles to an \
     unbounded fan-in DAG circuit (Circuit Unbounded.signature) of size at most 2 * formulaSize φ \
     * n^v, AND/OR gate count at most formulaSize φ * n^v, unweighted depth at most formulaDepth \
-    φ, and AND/OR depth at most andOrDepth φ (independent of n). Nonuniform in n."
+    φ, and AND/OR depth at most andOrDepth φ (independent of n). Nonuniform in n. Historical \
+    FO = AC⁰ characterization due to Barrington–Immerman–Straubing (1990, JCSS, paywalled)."
 
 register_result "rossman-fo-arb-strict-variable-hierarchy" where
   title := "Rossman: k-clique is undefinable in FO^v[arb] for 4v < k + 1, separating the \
     finite-variable hierarchy with arbitrary numerical predicates"
   topic := "descriptive complexity"
   sources := [
-    { paper := Rossman2008, theorem := unverified, locator := unverified },
-    { paper := Immerman1999, theorem := unverified, locator := unverified }
+    { paper := Rossman2008,
+      theorem := "Section 1.1 Theorem 1.2 and Section 1.2 Proposition 1.3, Corollaries 1.4–1.5",
+      locator := "author-hosted STOC 2008 PDF (k-clique-stoc.pdf), pp. 2–3" },
+    { paper := Immerman1999,
+      theorem := "Section 5.2 Remark 5.7 and Section 5.4 Theorem 5.22",
+      locator := "author-hosted ch5.pdf, printed p. 97 (PDF p. 9) and p. 108 (PDF p. 20)" }
   ]
   theorems := [
     Cslib.Circuits.Boolean.RossmanClique.clique_not_foVarDefinable_arb,
@@ -99,7 +127,14 @@ register_result "rossman-fo-arb-strict-variable-hierarchy" where
     Cslib.Circuits.Boolean.RossmanClique.hasClique_foVarDefinableArb,
     Cslib.Circuits.Boolean.RossmanClique.foVar_arb_ssubset
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Checked all 3 theorems, 2 corollaries, and \
+    FO(arb) variable-hierarchy definitions for faithfulness. Verified Rossman2008 \
+    (https://users.cs.duke.edu/~br148/k-clique-stoc.pdf, SHA-256 fbf172ba30beffa1) at §1.1 Thm. \
+    1.2 (p. 2) and §1.2 Prop. 1.3 & Cors. 1.4–1.5 with arbitrary-numerical-predicates remark \
+    (pp. 2–3), and Immerman1999 (https://people.cs.umass.edu/~immerman/book/ch5.pdf, SHA-256 \
+    a694f03703436889) at §5.2 Remark 5.7 & §5.4 Thm. 5.22 (pp. 97, 108)."
   scope := "Unconditional. For 3 ≤ k and 4 * v < k + 1, HasClique k is not definable in \
     FO^v[arb] (FOVarDefinableArb v, allowing arbitrary n-dependent numerical structures on Fin n), \
     whereas HasClique k lies in FO^k[arb]. Consequently FO^v[arb] ⊂ FO^{max 3 (4 * v)}[arb] for \
@@ -150,8 +185,10 @@ register_result "hastad-ac0-exponential-parity-correlation" where
     bounded-width DNFs and CNFs"
   topic := "circuit complexity"
   sources := [
-    { paper := Hastad1986, theorem := unverified, locator := unverified },
-    { paper := Jukna2012, theorem := unverified, locator := unverified }
+    { paper := Jukna2012,
+      theorem := "Section 12.3 Theorem 12.3 and Section 12.3.2 Theorem 12.12 (Håstad 1986)",
+      locator := "author draft bool-V7.pdf, printed p. 338 (PDF p. 345) and pp. 342–343 \
+        (PDF pp. 349–350)" }
   ]
   theorems := [
     Cslib.Circuits.Boolean.Unbounded.abs_expect_signVal_mul_parity_le_rpow_of_depthWith_le,
@@ -162,23 +199,34 @@ register_result "hastad-ac0-exponential-parity-correlation" where
     Cslib.Circuits.Boolean.Unbounded.abs_expect_signVal_cnf_mul_parity_le,
     Cslib.Circuits.Boolean.Unbounded.abs_expect_signVal_mul_parity_le_rpow_of_formula
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Checked both theorems and all 3 corollaries in \
+    ParityCorrelation.lean for faithfulness and non-vacuity. Verified Jukna2012 \
+    (https://web.vu.lt/mif/s.jukna/boolean/bool-V7.pdf, SHA-256 c8eef12631c393e1) at §12.3 Thm. \
+    12.3 (p. 338 / PDF p. 345) and §12.3.2 Thm. 12.12 (pp. 342–343 / PDF pp. 349–350). Moved \
+    paywalled primary credit Hastad1986 (STOC 1986 / MIT Press 1987) to scope; Lean proves the \
+    1/d-exponent correlation bound directly via the switching lemma rather than Jukna's \
+    Klivans–Vadhan majority-amplification reduction."
   scope := "Unconditional. Lifts the single-switching lemma (Hastad.Sharp) to parity correlation \
     bounds on unbounded fan-in Boolean circuits (Circuit Unbounded.signature) of AND/OR depth d \
     ≥ 1 (negations free): |𝔼[signVal (C x) * signVal (parity n x)]| ≤ 2 * C.size / 2^(n^(1/d)/17) \
     for n ≥ 34^d, and eventually ≤ 2^(-n^(1/d)/34) for every polynomial-size depth-d family. \
     Explicit constants are formalization-specific; optimal 1/(d-1) exponent is in \
-    hastad-tal-multi-switching-fourier-tail-and-fooling."
+    hastad-tal-multi-switching-fourier-tail-and-fooling. Originating result due to Håstad \
+    (1986, STOC 1986 / MIT Press 1987, paywalled); verified against Jukna (2012, bool-V7.pdf) \
+    Theorem 12.12 (whose proof uses Klivans–Vadhan majority amplification rather than direct \
+    switching-lemma correlation)."
 
 register_result "hastad-tal-multi-switching-fourier-tail-and-fooling" where
   title := "Håstad–Tal: multi-switching lemma, optimal-exponent AC⁰ parity correlation and \
     Fourier tails, and linear-depth-exponent k-wise independent fooling"
   topic := "circuit complexity"
   sources := [
-    { paper := Tal2017, theorem := unverified, locator := unverified },
-    { paper := Braverman2010, theorem := unverified, locator := unverified },
-    { paper := LinialMansourNisan1993, theorem := unverified, locator := unverified },
-    { paper := Hastad1986, theorem := unverified, locator := unverified }
+    { paper := Tal2017,
+      theorem := "Theorem 1, Lemma 15, Theorems 16, 18, 20, 21, 40, Corollary 41, Lemma 45, and \
+        Theorem 46",
+      locator := "LIPIcs 79 (CCC 2017), pp. 15:2, 15:8–15:10, 15:18, and 15:23–15:25" }
   ]
   theorems := [
     Cslib.Circuits.Boolean.Unbounded.card_filter_not_multiShallow_le,
@@ -187,22 +235,33 @@ register_result "hastad-tal-multi-switching-fourier-tail-and-fooling" where
     Cslib.Circuits.Boolean.Unbounded.fools_ac0_of_isKWiseIndependent_linearExp,
     Cslib.Circuits.Boolean.Unbounded.isSandwiched_ac0_linearExp
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Checked all 5 theorems in \
+    MultiSwitchingHastadTal.lean for faithfulness and non-vacuity. Verified Tal2017 against \
+    LIPIcs PDF (https://drops.dagstuhl.de/storage/00lipics/lipics-vol079-ccc2017/\
+    LIPIcs.CCC.2017.15/LIPIcs.CCC.2017.15.pdf, SHA-256 448e26b94641d8fd): §1.1 Thm. 1 \
+    (p. 15:2), §3 Lemma 15 & Thms. 16, 18 (pp. 15:8–15:9; parity correlation follows at k = n, \
+    cf. §1 p. 15:2), §4.1 Thms. 20–21 (pp. 15:9–15:10), §7.2 Thm. 40 & Cor. 41 (p. 15:18), and \
+    App. B Lemma 45 & Thm. 46 (pp. 15:23–15:25, μ-dependent one-sided approximator f'_ℓ ≤ F ∨ \
+    E_ν; isSandwiched_ac0_linearExp follows via Bazzi LP duality, cf. App. C p. 15:26 for DNFs). \
+    Moved paywalled/unreachable originating credits (Braverman2010, LinialMansourNisan1993, \
+    Hastad1986) to scope."
   scope := "Unconditional. Formalizes whole-term 8k-alphabet multi-switching for families of \
     width-k DNFs and deduces optimal-exponent (O(log M)^(d-1)) AC⁰ parity correlation and \
     high-degree L² Fourier tail bounds by AND/OR depth d ≥ 1, plus linear-in-d exponent \
     k-wise independent fooling ((65536 * q)^(4 * d + 14) for depth ≤ d, size ≤ 2^q, fan-in ≤ \
     2^q - 1) and matching sandwiching polynomials. Numerical constants (32k+1, 68, 272, 340, \
-    65536) are explicit formalization bounds rather than tightest literature constants."
+    65536) are explicit formalization bounds rather than tightest literature constants. \
+    Originating credits (paywalled/unreachable): Håstad (1986/2014), Linial–Mansour–Nisan \
+    (1993), and Braverman (2010)."
 
 register_result "hoyer-lee-spalek-exact-adversary-threshold-majority" where
-  title := "Høyer–Lee–Špalek: exact spectral and negative-weight adversary values for threshold \
-    and majority functions"
+  title := "Exact nonnegative and negative-weight spectral adversary values for threshold and \
+    majority functions"
   topic := "query complexity"
-  sources := [
-    { paper := HoyerLeeSpalek2007, theorem := unverified, locator := unverified },
-    { paper := Jukna2012, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     Cslib.Quantum.spectralAdversary_threshold_eq,
     Cslib.Quantum.generalAdversary_threshold_eq,
@@ -212,12 +271,25 @@ register_result "hoyer-lee-spalek-exact-adversary-threshold-majority" where
     Cslib.Quantum.opNorm_le_sqrt_mul_maxDiffNorm_of_threshold,
     Cslib.Quantum.generalAdversary_threshold_sq_eq
   ]
-  review := .recorded
-  scope := "Unconditional. For every 1 ≤ k ≤ n, spectralAdversary (threshold n k) = \
-    generalAdversary (threshold n k) = √(k * (n + 1 - k)), and for every n, \
-    generalAdversary (majority n) ^ 2 = ((n + 1) ^ 2 / 4 : ℕ), over all signed adversary \
-    matrices. Upper bound uses tensor-product unit embeddings and polynomial integration on \
-    [0, 1]; lower bound is witnessed by the adjacent-layer Hamming-1 incidence matrix."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Reclassified as library-original (keeping the \
+    registry slug stable) after inspecting HoyerLeeSpalek2007 \
+    (https://arxiv.org/pdf/quant-ph/0611054v2.pdf, SHA-256 8c705081dc3243ba; defines ADV/ADV± \
+    at §1.1 Defs. 1–2, p. 3, and proves formula lower bounds at §4 Thm. 7, but does not state \
+    exact threshold/majority values) and Jukna2012 \
+    (https://web.vu.lt/mif/s.jukna/boolean/bool-V7.pdf, SHA-256 c8eef12631c393e1; proves \
+    Khrapchenko's bound Thm. 6.31, printed p. 178 / PDF p. 185, without defining ADV±). Checked \
+    all 3 theorems, 2 corollaries, and spectralAdversary/generalAdversary definitions for \
+    soundness and non-vacuity."
+  scope := "Library-original exact evaluation of the Høyer–Lee–Špalek nonnegative and \
+    negative-weight adversary bounds (HoyerLeeSpalek2007, arXiv:quant-ph/0611054v2 §1.1 Defs. \
+    1–2 & §4 Thm. 7; cf. Khrapchenko's threshold formula bound in Jukna2012 Thm. 6.31). \
+    Unconditional: for every 1 ≤ k ≤ n, spectralAdversary (threshold n k) = generalAdversary \
+    (threshold n k) = √(k * (n + 1 - k)), and for every n, generalAdversary (majority n) ^ 2 \
+    = ((n + 1) ^ 2 / 4 : ℕ), over all signed adversary matrices. Upper bound uses \
+    tensor-product unit embeddings and polynomial integration on [0, 1]; lower bound is \
+    witnessed by the adjacent-layer Hamming-1 incidence matrix."
 
 register_result "sparse-negation-boundary-cover-and-fusion-clique-lower-bound" where
   title := "Amano–Maruoka / Sung–Tanaka boundary cover and shared-bottom-negation Wigderson \
@@ -249,14 +321,27 @@ register_result "gottesman-knill-clifford-tableau-soundness" where
     Clifford quantum circuits"
   topic := "quantum complexity"
   sources := [
-    { paper := Gottesman1998, theorem := unverified, locator := unverified },
-    { paper := AaronsonGottesman2004, theorem := unverified, locator := unverified }
+    { paper := Gottesman1998,
+      theorem := "Section 2 eqs. (1)–(6), Section 3 eqs. (7)–(9) and Table 1, Section 5, and \
+        Section 8 Theorem 1",
+      locator := "arXiv:quant-ph/9807006v1, pp. 3–5, 8–10, and 19" },
+    { paper := AaronsonGottesman2004,
+      theorem := "Section II Theorem 1 and Section III tableau, rowsum, and Proposition 3",
+      locator := "arXiv:quant-ph/0406196v5 (18 Jun 2008), pp. 3–5" }
   ]
   theorems := [
     Cslib.Quantum.GottesmanKnill.conj_toMatrix_opsToCircuit,
     Cslib.Quantum.GottesmanKnill.clifford_circuit_tableau_soundness
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Checked conj_toMatrix_opsToCircuit, \
+    clifford_circuit_tableau_soundness, PauliRow, Tableau.IsValid, and TableauStabilizes for \
+    faithfulness and non-vacuity. Verified Gottesman1998 (arXiv:quant-ph/9807006v1, \
+    https://arxiv.org/pdf/quant-ph/9807006.pdf, SHA-256 4c5f0b3c818cb85f) at §2 eqs. (1)–(6) \
+    (pp. 3–4), §3 eqs. (7)–(9) & Table 1 (pp. 4–5), §5 (pp. 8–10), and §8 Thm. 1 (p. 19), and \
+    AaronsonGottesman2004 (arXiv:quant-ph/0406196v5, https://arxiv.org/pdf/quant-ph/0406196.pdf, \
+    SHA-256 ef9e472536b380b6) at §II Thm. 1 (p. 3) and §III tableau/rowsum/Prop. 3 (pp. 4–5)."
   scope := "Unitary soundness step feeding gottesman-knill-chp-born-rule-simulation. Proves \
     lossless compilation between List (CliffordOp n) and canonical Cslib.Quantum.Circuit over \
     cliffordGateSet = {H, S, CNOT, X, Y, Z, CZ, SWAP}, exact matrix faithfulness of PauliRow \
@@ -268,8 +353,15 @@ register_result "gottesman-knill-chp-born-rule-simulation" where
     dyadic outcome probabilities, and T|+⟩ non-Clifford impossibility"
   topic := "quantum complexity"
   sources := [
-    { paper := Gottesman1998, theorem := unverified, locator := unverified },
-    { paper := AaronsonGottesman2004, theorem := unverified, locator := unverified }
+    { paper := Gottesman1998,
+      theorem := "Section 7 eqs. (35)–(36) and measurement rules, and Section 8 Theorem 1 \
+        (algebraic simulation half, without classical TM runtime bound) with non-universality \
+        remark",
+      locator := "arXiv:quant-ph/9807006v1, pp. 14–15 and 19" },
+    { paper := AaronsonGottesman2004,
+      theorem := "Section II Theorem 1 and Section III CHP measurement rules, Proposition 3, \
+        and stabilizer inner-product formula",
+      locator := "arXiv:quant-ph/0406196v5 (18 Jun 2008), pp. 3–5" }
   ]
   theorems := [
     Cslib.Quantum.GottesmanKnill.gottesman_knill_single_qubit_simulation,
@@ -281,7 +373,17 @@ register_result "gottesman-knill-chp-born-rule-simulation" where
     Cslib.Quantum.GottesmanKnill.gottesman_knill_circuit_measure_eq,
     Cslib.Quantum.GottesmanKnill.tPlus_marginal_not_clifford_preparable
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Checked all 4 theorems, 2 corollaries, and \
+    singleMeasureProb/multiMeasureAux/tableauOutcomeProb/tPlusCircuit definitions for \
+    faithfulness and non-vacuity. Verified Gottesman1998 (arXiv:quant-ph/9807006v1, \
+    https://arxiv.org/pdf/quant-ph/9807006.pdf, SHA-256 4c5f0b3c818cb85f) at §7 eqs. (35)–(36) \
+    & measurement rules (pp. 14–15) and §8 Thm. 1 & π/8-gate non-universality remark (p. 19), \
+    and AaronsonGottesman2004 (arXiv:quant-ph/0406196v5, \
+    https://arxiv.org/pdf/quant-ph/0406196.pdf, SHA-256 ef9e472536b380b6) at §II Thm. 1 (p. 3) \
+    and §III deterministic/random measurement rules, Prop. 3, and 2^(-s/2) inner-product \
+    formula (pp. 4–5)."
   scope := "Algebraic/simulation half of Gottesman–Knill on canonical pure-unitary \
     Cslib.Quantum.Circuit initialized on computational basis states |x⟩ with a final \
     computational-basis measurement (no classical Turing-machine runtime bound is claimed). \
@@ -295,8 +397,14 @@ register_result "bremner-montanaro-shepherd-noisy-iqp-low-degree-ceiling" where
     ceilings for noisy quantum circuits"
   topic := "quantum complexity"
   sources := [
-    { paper := BremnerMontanaroShepherd2017, theorem := unverified, locator := unverified },
-    { paper := ODonnell2014, theorem := unverified, locator := unverified }
+    { paper := BremnerMontanaroShepherd2017,
+      theorem := "Section 1.1 Theorem 4 (analytic Fourier-truncation half, without classical TM \
+        runtime bound) and Section 3–3.1 Fourier damping and L1 truncation analysis",
+      locator := "arXiv:1610.01808v4 (21 Apr 2017), p. 4 and pp. 12–13" },
+    { paper := ODonnell2014,
+      theorem := "Section 1.4 Proposition 1.8 and Parseval's Theorem, and Section 2.4 \
+        Definition 2.46 and Proposition 2.47",
+      locator := "arXiv:2105.10386v1, p. 25 and p. 55" }
   ]
   theorems := [
     Cslib.Quantum.IQP.depolLayerDensity_fourierCoeff_eq_damped,
@@ -309,7 +417,15 @@ register_result "bremner-montanaro-shepherd-noisy-iqp-low-degree-ceiling" where
     Cslib.Quantum.IQP.noiseOp_lowDegree_l2_tail_le,
     Cslib.Quantum.IQP.noiseOp_lowDegree_l1_le
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Checked all 5 theorems, 2 corollaries, and \
+    noisyReadoutPMF/fullNoisyOutputPMF/depolLayerDensity definitions for faithfulness and \
+    non-vacuity. Verified BremnerMontanaroShepherd2017 (arXiv:1610.01808v4, \
+    https://arxiv.org/pdf/1610.01808.pdf, SHA-256 2d707caf2a429be9) at §1.1 Thm. 4 (p. 4) and \
+    §3–3.1 Fourier damping and Parseval L1 truncation (pp. 12–13), and ODonnell2014 \
+    (arXiv:2105.10386v1, https://arxiv.org/pdf/2105.10386.pdf, SHA-256 624b33577351086b) at \
+    §1.4 Prop. 1.8 & Parseval (p. 25) and §2.4 Def. 2.46 & Prop. 2.47 (p. 55)."
   scope := "Analytic approximation ceilings (no classical Turing-machine sampler runtime bound is \
     claimed). Under independent single-qubit depolarizing readout noise γ ∈ [0, 1], Fourier \
     coefficients damp by (1 - γ)^#S; under collision bound ∑ p(x)² ≤ B * 2^(-n) (or ensemble \
@@ -357,8 +473,10 @@ register_result "all-field-equality-lifting-monotone-span-program-gen" where
     { paper := Gal2001, theorem := unverified, locator := unverified },
     { paper := Bennett1989, theorem := unverified, locator := unverified },
     { paper := Cook1974, theorem := unverified, locator := unverified },
-    { paper := Nordstrom2015Survey, theorem := "Theorem 4.8",
-      locator := "manuscript version of 25 March 2015, Theorem 4.8 (pyramids)" }
+    { paper := Nordstrom2015Survey,
+      theorem := "Section 4.3 Theorem 4.8 (Cook pyramid black-pebbling lower bound ingredient \
+        only; does not cover span programs or equality lifting)",
+      locator := "PebblingSurveyTMP.pdf (25 Mar 2015, SHA-256 9fe79725), §4.3 p. 17" }
   ]
   theorems := [
     Cslib.Circuits.MonotoneSpanProgram.rank_eqLiftMatrix_ge,
@@ -378,4 +496,7 @@ register_result "all-field-equality-lifting-monotone-span-program-gen" where
     Nullstellensatz dual on the height-h pyramid (using Cook's pyramid lower bound, Nordström \
     Theorem 4.8) and Gál's Hadamard-rank criterion to prove \
     2^((1/2) * n^(1/4)) ≤ P.size for every monotone span program separating GenReachable n at \
-    every n ≥ 6561."
+    every n ≥ 6561. Kept at .recorded because Nordstrom2015Survey only covers the pyramid \
+    pebbling ingredient (Theorem 4.8, p. 17), while the core all-field Nullstellensatz-to-MSP \
+    lifting framework (Robere–Pitassi–Rossman–Cook 2016, Pitassi–Robere 2018) and paywalled \
+    Gal2001 / Bennett1989 / Cook1974 were not inspected."

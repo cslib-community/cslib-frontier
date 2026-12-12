@@ -245,7 +245,7 @@ theorem eventually_rpow_lt_two_mul_log2_le_sq {s : ℕ → ℕ} (hn : ∀ᶠ n i
     exact_mod_cast (hm_le_rpow.trans (Real.rpow_le_rpow_of_exponent_le hsR1 hβ2.le)).trans_eq
       (Real.rpow_two _)
   have hlogR : ((Nat.log2 m : ℝ) + 1) ≤ 2 * ((Nat.log 2 (s n) : ℝ) + 1) := by
-    have := Nat.log2_le_two_mul_log2_add_one (by omega) hm_le_sq
+    have := Nat.log2_le_two_mul_log2_add_one hm_le_sq
     simp only [Nat.log2_eq_log_two] at this ⊢
     cast_linarith
   have hnat_bd : 2 * c * (m * (Nat.log2 m + 1)) ≤ s n ^ 2 := by
@@ -300,7 +300,7 @@ theorem eventually_sq_div_log2_sq_mul_log2_le_sq {s : ℕ → ℕ}
   have hns_le_t : s n ≤ t := (Nat.le_div_iff_mul_le (pow_pos hLpos 2)).mpr
     ((Nat.mul_le_mul_left _ hL2).trans_eq (sq (s n)).symm)
   have hlogt : Nat.log2 t + 1 ≤ 2 * L := by
-    have := Nat.log2_le_two_mul_log2_add_one (by omega) (ht ▸ Nat.div_le_self (s n ^ 2) (L ^ 2))
+    have := Nat.log2_le_two_mul_log2_add_one (ht ▸ Nat.div_le_self (s n ^ 2) (L ^ 2))
     dsimp only [L]; omega
   have ht_log : t * (Nat.log2 t + 1) ≤ 2 * (s n ^ 2 / L) := by
     have ht_mul_L : t * L ≤ s n ^ 2 / L := by

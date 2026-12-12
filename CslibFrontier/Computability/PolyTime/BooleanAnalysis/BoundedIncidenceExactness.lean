@@ -9,12 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceSemantics
-import CslibFrontier.Foundations.Combinatorics.SharedSummaries
-import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceExactness.Helpers
+import CslibFrontier.Foundations.BooleanAnalysis.SparseHermiteRecovery
+import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Data.List.GetD
 
 /-!
 # Exact root-count correctness for the bounded-incidence branch evaluator (Proposition 5.3)
@@ -34,8 +33,8 @@ Exactness holds on feasible prepared inputs (`prepareBranchEvalInput (n', eqs')`
 `validBranchEvalParams` or the unary resource-dimension guard `validDesignShape` (which bounds
 measurement and group dimensions rather than certifying arbitrary designs) and return `0`.
 
-The proofs build on the Stage-1 and Stage-2 scope and local-assignment lemmas of
-`BoundedIncidenceSemantics`.
+The formal parity-factor, fiber-invariance, and per-group jet helpers live in
+`BoundedIncidenceExactness.Helpers`.
 
 ## Main results
 
@@ -56,566 +55,22 @@ namespace Cslib.Complexity.SubexponentialSAT.SparsePolyCounter
 
 open Finset Cslib Cslib.BitString Cslib.Complexity Cslib.GenericRAM Cslib.LinearAlgebra
 
-/-! ### 1. Formal Cleared Parity-Factor Polynomials and Graded Degree Subring -/
+/-! ### 1. Two-Pass Measurement Step and Fiber Jet Fold Equivalence -/
 
 section Stage2Exactness
 
-private noncomputable def formalClearedMonomialSum {n' : ℕ} (dDen : ℤ) (k' : ℕ)
-    (θ : Fin n' → Polynomial (MvPolynomial (Fin n') ℤ))
-    (𝓜 : Finset (Finset (Fin n'))) : Polynomial (MvPolynomial (Fin n') ℤ) :=
-  ∑ M ∈ 𝓜, Polynomial.C (MvPolynomial.C (dDen ^ (k' - #M))) * ∏ v ∈ M, θ v
-
-private noncomputable def formalEqParityFactor {n' : ℕ} (dDen : ℤ) (k' ℓ : ℕ)
-    (rows : Fin n' → Fin n' → Polynomial ℤ) (node : ℤ) (x : BitString n')
-    (𝓜 : Finset (Finset (Fin n'))) : Polynomial (Polynomial (MvPolynomial (Fin n') ℤ)) :=
-  parityFactorCleared ℓ (Polynomial.C (MvPolynomial.C (dDen ^ k')))
-    (formalClearedMonomialSum dDen k' (fun v => Cslib.AffineTaylor.affineInput (rows v) node x) 𝓜)
-
-private noncomputable def evalJetHom (n' J ℓ : ℕ) (y : Fin n' → ℤ) :
-    Polynomial (Polynomial (MvPolynomial (Fin n') ℤ)) →+* JetTable J ℓ ℤ :=
-  (JetTable.ofPolyVPolyZ J ℓ).comp
-    (Polynomial.mapRingHom (Polynomial.mapRingHom (MvPolynomial.eval y)))
-
-private theorem map_formalEqParityFactor {n' : ℕ} (dDen : ℤ) (k' ℓ : ℕ)
-    (rows : Fin n' → Fin n' → Polynomial ℤ) (node : ℤ) (x : BitString n')
-    (𝓜 : Finset (Finset (Fin n'))) (y : Fin n' → ℤ) :
-    (formalEqParityFactor dDen k' ℓ rows node x 𝓜).map
-        (Polynomial.mapRingHom (MvPolynomial.eval y)) =
-      parityFactorCleared ℓ (Polynomial.C (dDen ^ k'))
-        (clearedMonomialSumPoly dDen k'
-    (fun v => (Cslib.AffineTaylor.affineInput (rows v) node x).map (MvPolynomial.eval y))
-          𝓜) := by
-  unfold clearedMonomialSumPoly clearedMonomialPoly
-  simp only [formalEqParityFactor,
-    map_parityFactorCleared (Polynomial.mapRingHom (MvPolynomial.eval y)),
-    Polynomial.map_C, Polynomial.coe_mapRingHom, MvPolynomial.eval_C, formalClearedMonomialSum,
-    Polynomial.map_sum, Polynomial.map_mul, Polynomial.map_prod]
-
-private noncomputable def gradedDegSubring (n' : ℕ) :
-    Subring (Polynomial (MvPolynomial (Fin n') ℤ)) where
-  carrier := {Q | ∀ j, (Q.coeff j).totalDegree ≤ j}
-  mul_mem' {P Q} hP hQ j := by total_degree [Polynomial.coeff_mul]
-  one_mem' j := by total_degree [Polynomial.coeff_one]
-  add_mem' {P Q} hP hQ j := by total_degree [Polynomial.coeff_add]
-  zero_mem' j := by simp
-  neg_mem' {P} hP j := by total_degree [Polynomial.coeff_neg]
-
-private theorem const_mem_gradedDegSubring (n' : ℕ) (c : ℤ) :
-    Polynomial.C (MvPolynomial.C c) ∈ gradedDegSubring n' := fun j => by
-  total_degree [Polynomial.coeff_C]
-
-private theorem formalClearedMonomialSum_mem_gradedDegSubring {n' : ℕ} (dDen : ℤ) (k' : ℕ)
-    (rows : Fin n' → Fin n' → Polynomial ℤ) (node : ℤ) (x : BitString n')
-    (𝓜 : Finset (Finset (Fin n'))) :
-    formalClearedMonomialSum dDen k' (fun v => Cslib.AffineTaylor.affineInput (rows v) node x) 𝓜 ∈
-      gradedDegSubring n' :=
-  Subring.sum_mem _ fun _ _ =>
-    Subring.mul_mem _ (const_mem_gradedDegSubring n' _)
-      (Subring.prod_mem _ fun v _ j =>
-        Cslib.AffineTaylor.totalDegree_coeff_affineInput_le (rows v) node x j)
-
-private theorem totalDegree_coeff_prod_formalEqParityFactor_le {κ : Type*} {n' : ℕ}
-    (I_eq : Finset κ) (dDen : ℤ) (k' ℓ : ℕ) (rows : κ → Fin n' → Fin n' → Polynomial ℤ)
-    (node : ℤ) (x : BitString n') (P_eq : κ → Finset (Finset (Fin n'))) (s j : ℕ) :
-    ((((∏ f ∈ I_eq, formalEqParityFactor dDen k' ℓ (rows f) node x (P_eq f)).coeff s).coeff
-        j)).totalDegree ≤ j := by
-  let S := gradedDegSubring n'
-  let ΔS : S := ⟨Polynomial.C (MvPolynomial.C (dDen ^ k')), const_mem_gradedDegSubring n' _⟩
-  let AS (f : κ) : S :=
-    ⟨_, formalClearedMonomialSum_mem_gradedDegSubring dDen k' (rows f) node x (P_eq f)⟩
-  have hprod : (∏ f ∈ I_eq, formalEqParityFactor dDen k' ℓ (rows f) node x (P_eq f)) =
-      (∏ f ∈ I_eq, parityFactorCleared ℓ ΔS (AS f)).map S.subtype := by
-    rw [Polynomial.map_prod]
-    exact Finset.prod_congr rfl fun f _ => (map_parityFactorCleared S.subtype ℓ ΔS (AS f)).symm
-  rw [hprod, Polynomial.coeff_map]
-  exact (((∏ f ∈ I_eq, parityFactorCleared ℓ ΔS (AS f)).coeff s)).property j
-
-/-! ### 2. Per-Equation Jet Evaluation and Measurement-Fiber Baseline Invariance -/
-
-private theorem length_lookupReplacementRow_le {n' D_cap Q r A₀ R : ℕ}
-    (augScopes sv ss : List (List ℕ)) (f v : ℕ) :
-    ((buildReplacementDesignData n' D_cap Q r A₀ R augScopes sv ss).lookupReplacementRow
-      f v).length ≤ n' := by
-  let data := buildReplacementDesignData n' D_cap Q r A₀ R augScopes sv ss
-  change (data.replacementRows.getD (data.incidences.idxOf (f, v)) []).length ≤ n'
-  by_cases hlt : data.incidences.idxOf (f, v) < data.replacementRows.length
-  · rw [List.getD_eq_getElem _ [] hlt]
-    obtain ⟨e, _, he⟩ := List.mem_map.mp (show _ ∈ List.map _ _ from List.getElem_mem hlt)
-    simpa only [← he, CopyPlacement.pullbackReplacementRow] using
-      (isTableShape_tabulateTable n' R _).1.le
-  · rw [List.getD_eq_default _ [] (Nat.not_lt.mp hlt)]
-    simp
-
-private theorem toJetTable_evalEquationParityFactorJet_eq {n' J ℓ k' : ℕ} (dDen node : ℤ)
-    {rowsCoeffs : List (List (List ℤ))} (hrows_len : ∀ r_tbl ∈ rowsCoeffs, r_tbl.length ≤ n')
-    (indU xList : List Bool) {eq : List (List ℕ)} (heq : IsCanonicalEquation eq)
-    (hdeg : ∀ mon ∈ eq, mon.length ≤ k') (hvars : ∀ mon ∈ eq, ∀ v ∈ mon, v < n') :
-    CommonCountingAccum.toJetTable J ℓ
-        (evalEquationParityFactorJet J ℓ k' dDen
-          (evalAffineInputZJetTable J node rowsCoeffs indU xList) eq) =
-      evalJetHom n' J ℓ (fun i => bitVal ℤ (indU.getD i.val false))
-        (formalEqParityFactor dDen k' ℓ
-          (fun v i => Polynomial.ofCoeffList ((rowsCoeffs.getD v.val []).getD i.val []))
-          node (fun i => xList.getD i.val false) (HeavyBranchFold.toFinsetEquation n' eq)) := by
-  let θ (v : ℕ) : Polynomial ℤ :=
-    (Cslib.AffineTaylor.affineInput
-      (fun i : Fin n' => Polynomial.ofCoeffList ((rowsCoeffs.getD v []).getD i.val [])) node
-      (fun i : Fin n' => xList.getD i.val false)).map
-      (MvPolynomial.eval fun i : Fin n' => bitVal ℤ (indU.getD i.val false))
-  apply JetTable.ext; intro j u
-  rw [CommonCountingAccum.toJetTable_apply,
-    evalEquationParityFactorJet_entry_eq_parityFactorCleared j.isLt ℓ u.val dDen heq hdeg (θ := θ)
-      (fun _ _ v _ i hi =>
-        rowEntry_evalAffineInputZJetTable_eq_coeff_affineInput hi node hrows_len indU xList v),
-    evalJetHom, RingHom.comp_apply, JetTable.ofPolyVPolyZ_apply, Polynomial.coe_mapRingHom,
-    map_formalEqParityFactor]
-  refine congrArg (fun P : Polynomial (Polynomial ℤ) => (P.coeff u.val).coeff j.val)
-    (congrArg (parityFactorCleared ℓ (Polynomial.C (dDen ^ k'))) ?_)
-  unfold clearedMonomialSumPoly clearedMonomialPoly
-  rw [← HeavyBranchFold.image_toFinsetEquation_val hvars,
-    Finset.sum_image fun _ _ _ _ h => Finset.image_injective Fin.val_injective h]
-  exact Finset.sum_congr rfl fun M _ => by
-    rw [Finset.card_image_of_injective M Fin.val_injective,
-      Finset.prod_image fun _ _ _ _ h => Fin.ext h]
-
-private theorem evalBoolRow_restrictGroup_eq_sum (Vg : List ℕ) (row : List ℤ)
-    (ug : BitString Vg.length) :
-    BooleanMeasurements.evalBoolRow (Vg.map fun v => row.getD v 0) (List.ofFn ug) =
-      ∑ j : Fin Vg.length, row.getD Vg[j] 0 * bitVal ℤ (ug j) := by
-  unfold BooleanMeasurements.evalBoolRow
-  rw [List.length_map, List.sum_map_range]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [List.getD_eq_getElem (List.ofFn ug) false (by simp only [List.length_ofFn]; exact j.isLt),
-    List.getElem_ofFn, List.getD_eq_getElem _ 0 (by simp only [List.length_map]; exact j.isLt),
-    List.getElem_map, Fin.getElem_fin]
-  cases ug j <;> simp only [bitVal, mul_zero, mul_one, ↓reduceIte, Bool.false_eq_true]
-
-private theorem localBitsEquiv_apply_of_eq {n' r : ℕ} {vGroups_t : List (List ℕ)}
-    {varAssign : Fin n' → Fin r}
-    (hVG : ∀ g : Fin r, (vGroups_t.getD g.val []).Nodup ∧ (∀ w ∈ vGroups_t.getD g.val [], w < n') ∧
-      ∀ v : Fin n', v.val ∈ vGroups_t.getD g.val [] ↔ varAssign v = g)
-    (u : ∀ g : Fin r, BitString (vGroups_t.getD g.val []).length) {v : Fin n'} {g : Fin r}
-    (hv : varAssign v = g) :
-    localBitsEquiv hVG u v = u g ((groupIdxEquiv (hVG g)).symm ⟨v, hv⟩) := by
-  subst hv; exact localBitsEquiv_apply hVG u v
-
-private theorem sum_measurementRow_localBitsEquiv_eq {n' r : ℕ} {vGroups_t : List (List ℕ)}
-    {varAssign : Fin n' → Fin r}
-    (hVG : ∀ g : Fin r, (vGroups_t.getD g.val []).Nodup ∧ (∀ w ∈ vGroups_t.getD g.val [], w < n') ∧
-      ∀ v : Fin n', v.val ∈ vGroups_t.getD g.val [] ↔ varAssign v = g)
-    (row : List ℤ) (u : ∀ g : Fin r, BitString (vGroups_t.getD g.val []).length) :
-    (∑ i : Fin n', row.getD i.val 0 * bitVal ℤ (localBitsEquiv hVG u i)) =
-      ∑ g : Fin r, BooleanMeasurements.evalBoolRow
-        ((vGroups_t.getD g.val []).map fun v => row.getD v 0) (List.ofFn (u g)) := by
-  rw [← Finset.sum_fiberwise_of_maps_to (fun i _ => Finset.mem_univ (varAssign i))]
-  refine Finset.sum_congr rfl fun g _ => ?_
-  rw [evalBoolRow_restrictGroup_eq_sum]
-  refine (Finset.sum_bij (fun j _ => (groupIdxEquiv (hVG g) j).val)
-    (fun j _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (groupIdxEquiv (hVG g) j).property⟩)
-    (fun _ _ _ _ h => (groupIdxEquiv (hVG g)).injective (Subtype.ext h))
-    (fun i hi => ⟨(groupIdxEquiv (hVG g)).symm ⟨i, (Finset.mem_filter.mp hi).2⟩, Finset.mem_univ _,
-      congrArg Subtype.val ((groupIdxEquiv (hVG g)).apply_symm_apply _)⟩)
-    fun j _ => ?_).symm
-  rw [localBitsEquiv_apply_of_eq hVG u (groupIdxEquiv (hVG g) j).property,
-    (groupIdxEquiv (hVG g)).symm_apply_apply, val_groupIdxEquiv (hVG g) j]
-
-/-- A cleared parity factor reads its rows and input bits only on the variables of its equation:
-if the affine inputs agree on `equationScope 𝓜`, so do the factors. -/
-private theorem formalEqParityFactor_congr {n' : ℕ} (dDen : ℤ) (k' ℓ : ℕ)
-    {rows rows' : Fin n' → Fin n' → Polynomial ℤ} (node : ℤ) {x x' : BitString n'}
-    {𝓜 : Finset (Finset (Fin n'))}
-    (h : ∀ v ∈ equationScope 𝓜, Cslib.AffineTaylor.affineInput (rows v) node x =
-      Cslib.AffineTaylor.affineInput (rows' v) node x') :
-    formalEqParityFactor dDen k' ℓ rows node x 𝓜 =
-      formalEqParityFactor dDen k' ℓ rows' node x' 𝓜 :=
-  congrArg (parityFactorCleared ℓ _) <| Finset.sum_congr rfl fun M hM =>
-    congrArg (_ * ·) <| Finset.prod_congr rfl fun v hvM => h v (Finset.mem_biUnion.mpr ⟨M, hM, hvM⟩)
-
-/-- Local bit assignments with equal group measurements and equal bits on the factor's group
-give equal cleared parity factors for any equation scoped inside that factor. -/
-private theorem formalEqParityFactor_congr_fiber {n' D_cap Q r A₀ R k' ℓ : ℕ} {τ : ℚ}
-    {augScopes sv ss : List (List ℕ)} {data : ReplacementDesignData}
-    (hdata : data = buildReplacementDesignData n' D_cap Q r A₀ R augScopes sv ss)
-    {D : ReplacementDesign (listScopeFamily n' augScopes) Q r A₀ R τ}
-    (href : data.Refines augScopes D) (t : Fin Q)
-    (hVG : ∀ g : Fin r, ((data.varGroups.getD t.val []).getD g.val []).Nodup ∧
-      (∀ w ∈ (data.varGroups.getD t.val []).getD g.val [], w < n') ∧
-      ∀ v : Fin n', v.val ∈ (data.varGroups.getD t.val []).getD g.val [] ↔ D.varAssign v t = g)
-    (f_aug : Fin augScopes.length) {g : Fin r} (hfg : D.factorAssign f_aug t = g)
-    {𝓜 : Finset (Finset (Fin n'))}
-    (hscope : equationScope 𝓜 ⊆ listScopeFamily n' augScopes f_aug) (dDen : ℤ)
-    (x x' : ∀ h : Fin r, BitString ((data.varGroups.getD t.val []).getD h.val []).length)
-    (hmeas_eq : ∀ h : Fin r,
-      BooleanMeasurements.evalBoolMatrix
-        ((data.groupMeasurementMatrices.getD t.val []).getD h.val [])
-        (List.ofFn (x h)) =
-      BooleanMeasurements.evalBoolMatrix
-        ((data.groupMeasurementMatrices.getD t.val []).getD h.val [])
-        (List.ofFn (x' h))) (hg_eq : x g = x' g) :
-    let scope := listScopeFamily n' augScopes
-    let rows : Fin n' → Fin n' → Polynomial ℤ := fun v i =>
-      if hv : v ∈ scope f_aug then
-        varReplacementRowScaledInt Q r A₀ R D.place (BalancedSchedules.scopeVarOf scope)
-          ⟨f_aug, ⟨v, hv⟩⟩ i
-      else 0
-    formalEqParityFactor dDen k' ℓ rows ((t.val : ℤ) + 1) (localBitsEquiv hVG x) 𝓜 =
-      formalEqParityFactor dDen k' ℓ rows ((t.val : ℤ) + 1) (localBitsEquiv hVG x') 𝓜 := by
-  intro scope rows
-  subst hfg
-  let x₁ := localBitsEquiv hVG x
-  let x₂ := localBitsEquiv hVG x'
-  have hmulVec : (varMeasurementMatrix Q r A₀ R ℚ D.place
-        (BalancedSchedules.scopeVarOf scope)).mulVec (fun i => bitVal ℚ (x₁ i)) =
-      (varMeasurementMatrix Q r A₀ R ℚ D.place
-        (BalancedSchedules.scopeVarOf scope)).mulVec (fun i => bitVal ℚ (x₂ i)) := by
-    rw [← sub_eq_zero, ← Matrix.mulVec_sub]
-    change (varMeasurementMatrix Q r A₀ R ℚ D.place (BalancedSchedules.scopeVarOf scope)).mulVec
-      (fun i => bitVal ℚ (x₁ i) - bitVal ℚ (x₂ i)) = 0
-    rw [href.2.2.2.2.2.1]
-    intro row hrow
-    obtain ⟨idx, hidx, rfl⟩ := List.getElem_of_mem hrow
-    have hrow_eq (y : ∀ h : Fin r, BitString ((data.varGroups.getD t.val []).getD h.val []).length)
-        (h : Fin r) :
-        BooleanMeasurements.evalBoolRow (((data.varGroups.getD t.val []).getD h.val []).map
-          fun v => data.measurementMatrix[idx].getD v 0) (List.ofFn (y h)) =
-        (BooleanMeasurements.evalBoolMatrix
-          ((data.groupMeasurementMatrices.getD t.val []).getD h.val []) (List.ofFn (y h))).getD
-          idx 0 := by
-      have hCth : (data.groupMeasurementMatrices.getD t.val []).getD h.val [] =
-          CopyPlacement.restrictGroupColumns ((data.varGroups.getD t.val []).getD h.val [])
-            data.measurementMatrix := by
-        subst hdata
-        simp only [buildReplacementDesignData, List.map_map, List.getD_map_range _ [] t.isLt,
-          Function.comp_apply, List.getD_map_range _ [] h.isLt]
-      rw [hCth, BooleanMeasurements.evalBoolMatrix, CopyPlacement.restrictGroupColumns,
-        List.getD_eq_getElem _ 0 (by simp only [List.length_map]; exact hidx),
-        List.getElem_map, List.getElem_map]
-    have hint_eq : (∑ i : Fin n', data.measurementMatrix[idx].getD i.val 0 * bitVal ℤ (x₁ i)) =
-        ∑ i : Fin n', data.measurementMatrix[idx].getD i.val 0 * bitVal ℤ (x₂ i) := by
-      rw [sum_measurementRow_localBitsEquiv_eq hVG, sum_measurementRow_localBitsEquiv_eq hVG]
-      exact Finset.sum_congr rfl fun h _ => by rw [hrow_eq, hrow_eq, hmeas_eq h]
-    have hbit (b : Bool) : ((bitVal ℤ b : ℤ) : ℚ) = bitVal ℚ b := by cases b <;> rfl
-    have hq_eq : (∑ i : Fin n', (data.measurementMatrix[idx].getD i.val 0 : ℚ) * bitVal ℚ (x₁ i)) =
-        ∑ i : Fin n', (data.measurementMatrix[idx].getD i.val 0 : ℚ) * bitVal ℚ (x₂ i) := by
-      simpa only [Int.cast_sum, Int.cast_mul, hbit] using congrArg (Int.cast : ℤ → ℚ) hint_eq
-    simp only [mul_sub, Finset.sum_sub_distrib, hq_eq, sub_self]
-  have hgrp (w) (hw : w ∈ varGroup D.varAssign t (D.factorAssign f_aug t)) : x₁ w = x₂ w := by
-    simp only [x₁, x₂, localBitsEquiv_apply_of_eq hVG _ (mem_varGroup.mp hw), hg_eq]
-  refine formalEqParityFactor_congr dDen k' ℓ _ fun v hv => ?_
-  let e : BalancedSchedules.ScopeIncidence scope := ⟨f_aug, ⟨v, hscope hv⟩⟩
-  rw [show rows v = varReplacementRowScaledInt Q r A₀ R D.place (BalancedSchedules.scopeVarOf scope)
-    e from funext fun _ => dite_eq_left (hscope hv)]
-  apply Cslib.AffineTaylor.affineInput_congr_baseline
-  have hscaled_q :
-      ((evalVarReplacementRowScaledIntPoly D e x₁).map (Int.castRingHom ℚ)).eval (nodePoint t) =
-      ((evalVarReplacementRowScaledIntPoly D e x₂).map (Int.castRingHom ℚ)).eval (nodePoint t) := by
-    simp only [map_evalVarReplacementRowScaledIntPoly, Polynomial.eval_mul, Polynomial.eval_C,
-      eval_evalVarReplacementRowPoly_nodePoint_eq_of_eq_on_varGroup D e t x₁ x₂
-        hgrp hmulVec]
-  rw [show (nodePoint t : ℚ) = Int.castRingHom ℚ ((t.val : ℤ) + 1) by simp [nodePoint],
-    Polynomial.eval_map_apply, Polynomial.eval_map_apply] at hscaled_q
-  have heval_sum (y : Fin n' → Bool) :
-      (evalVarReplacementRowScaledIntPoly D e y).eval ((t.val : ℤ) + 1) =
-        ∑ i : Fin n', (varReplacementRowScaledInt Q r A₀ R D.place
-          (BalancedSchedules.scopeVarOf scope) e i).eval ((t.val : ℤ) + 1) * bitVal ℤ (y i) := by
-    dsimp only [evalVarReplacementRowScaledIntPoly]
-    rw [← Polynomial.coe_evalRingHom, map_sum]
-    simp only [Polynomial.coe_evalRingHom, Polynomial.eval_mul, Polynomial.eval_C, mul_comm, scope]
-  have hint_eval := Int.cast_injective (by simpa only [Int.coe_castRingHom] using hscaled_q)
-  rwa [heval_sum x₁, heval_sum x₂] at hint_eval
-
-/-- Index of the scope of the `f`-th equation in the neutral-scope-augmented scope family; the
-equation scopes come first. -/
-private def eqScopeIndex (n' : ℕ) (eqs' : List (List (List ℕ))) (f : Fin eqs'.length) :
-    Fin (withNeutralScopesList (eqs'.map equationVars) n').length :=
-  withNeutralScopesIndexEquiv (eqs'.map equationVars) n'
-    (Sum.inl ⟨f.val, by simp only [List.length_map]; exact f.isLt⟩)
-
-/-- The equation scope index has the equation's own index as its value. -/
-private theorem val_eqScopeIndex (n' : ℕ) (eqs' : List (List (List ℕ))) (f : Fin eqs'.length) :
-    (eqScopeIndex n' eqs' f).val = f.val :=
-  val_withNeutralScopesIndexEquiv_inl _ _ _
-
-/-- The augmented scope of the `f`-th equation is the variable scope of that equation. -/
-private theorem listScopeFamily_eqScopeIndex (n' : ℕ) (eqs' : List (List (List ℕ)))
-    (f : Fin eqs'.length) :
-    listScopeFamily n' (withNeutralScopesList (eqs'.map equationVars) n') (eqScopeIndex n' eqs' f) =
-      equationScope (HeavyBranchFold.toFinsetEquation n' (eqs'[f.val]'f.isLt)) := by
-  rw [eqScopeIndex, listScopeFamily_withNeutralScopesList]
-  exact listScopeFamily_map_equationVars n' eqs' f
-
-/-- Scaled integer replacement rows of the design `D` on the scope of the `f`-th equation,
-extended by zero outside that scope. -/
-private noncomputable def eqDesignRows {n' Q r A₀ R : ℕ} {τ : ℚ} {eqs' : List (List (List ℕ))}
-    (D : ReplacementDesign (listScopeFamily n' (withNeutralScopesList (eqs'.map equationVars) n'))
-      Q r A₀ R τ) (f : Fin eqs'.length) (v i : Fin n') : Polynomial ℤ :=
-  let scope := listScopeFamily n' (withNeutralScopesList (eqs'.map equationVars) n')
-  if hv : v ∈ scope (eqScopeIndex n' eqs' f) then
-    varReplacementRowScaledInt Q r A₀ R D.place (BalancedSchedules.scopeVarOf scope)
-      ⟨eqScopeIndex n' eqs' f, ⟨v, hv⟩⟩ i
-  else 0
-
-/-! ### 3. Measurement-Tuple Coverage and Two-Pass Fiber Jet Fold Equivalence -/
-
-private theorem sliceBlocks_iff_eq_flatten {r m : ℕ} (L : Fin r → List ℤ)
-    (hL : ∀ g : Fin r, (L g).length = m) {word : List ℤ} (hw : word.length = r * m) :
-    (∀ g : Fin r, (word.drop (g.val * m)).take m = L g) ↔ word = (List.ofFn L).flatten := by
-  induction r generalizing word with
-  | zero =>
-    simp only [Nat.zero_mul, List.length_eq_zero_iff] at hw; subst hw
-    exact ⟨fun _ => rfl, fun _ g => Fin.elim0 g⟩
-  | succ r ih =>
-    have htake_len : (word.take m).length = m :=
-      List.length_take_of_le (by rw [hw, Nat.succ_mul]; omega)
-    have hih := ih (fun g => L g.succ) (fun g => hL g.succ)
-      (show (word.drop m).length = r * m by rw [List.length_drop, hw, Nat.succ_mul]; omega)
-    rw [List.ofFn_succ, List.flatten_cons]
-    refine ⟨fun h => ?_, fun h g => ?_⟩
-    · have h0 : word.take m = L 0 := by simpa using h 0
-      have hdrop : word.drop m = (List.ofFn fun g => L g.succ).flatten :=
-        hih.mp fun g => by
-          simpa only [Fin.val_succ, Nat.succ_mul, add_comm _ m, List.drop_drop] using h g.succ
-      rw [← List.take_append_drop m word, h0, hdrop]
-    · obtain ⟨h0, hrest⟩ := List.append_inj (by rwa [List.take_append_drop])
-        (htake_len.trans (hL 0).symm)
-      refine Fin.cases (by simpa using h0) (fun g' => ?_) g
-      simpa only [Fin.val_succ, Nat.succ_mul, add_comm _ m, ← List.drop_drop] using
-        hih.mpr hrest g'
-
-private theorem natAbs_evalBoolRow_le_sum (row : List ℤ) (bs : List Bool) :
-    (BooleanMeasurements.evalBoolRow row bs).natAbs ≤ (row.map Int.natAbs).sum := by
-  rw [BooleanMeasurements.evalBoolRow, List.sum_map_range_eq_sum_range,
-    ← List.sum_range_getD_eq_sum_map row 0 Int.natAbs]
-  exact (Int.natAbs_sum_le _ _).trans (Finset.sum_le_sum fun _ _ => by split_ifs <;> simp)
-
-/-- On the scope of the `f`-th equation, `eqDesignRows` is the scaled integer replacement row of
-the corresponding incidence. -/
-private theorem eqDesignRows_of_mem {n' Q r A₀ R : ℕ} {τ : ℚ} {eqs' : List (List (List ℕ))}
-    (D : ReplacementDesign (listScopeFamily n' (withNeutralScopesList (eqs'.map equationVars) n'))
-      Q r A₀ R τ) (f : Fin eqs'.length) {v : Fin n'}
-    (hv : v ∈ listScopeFamily n' (withNeutralScopesList (eqs'.map equationVars) n')
-      (eqScopeIndex n' eqs' f)) :
-    eqDesignRows D f v = varReplacementRowScaledInt Q r A₀ R D.place
-      (BalancedSchedules.scopeVarOf _) ⟨eqScopeIndex n' eqs' f, ⟨v, hv⟩⟩ :=
-  funext fun _ => dite_eq_left hv
-
-/-- A left fold whose step keeps a fixed context `c`, and acts on the accumulator through `φ` as
-`step'` does, is after `φ` the fold of `step'`. -/
-private theorem foldl_fixedContext {γ α β ι : Type*} (step : γ × α → ι → γ × α) (φ : α → β)
-    (step' : β → ι → β) (c : γ)
-    (hstep : ∀ acc w, (step (c, acc) w).1 = c ∧ φ (step (c, acc) w).2 = step' (φ acc) w)
-    (ws : List ι) (acc : α) :
-    φ (ws.foldl step (c, acc)).2 = ws.foldl step' (φ acc) := by
-  induction ws generalizing acc with
-  | nil => rfl
-  | cons w ws ih =>
-    rw [List.foldl_cons, List.foldl_cons,
-      show step (c, acc) w = (c, (step (c, acc) w).2) from Prod.ext (hstep acc w).1 rfl, ih,
-      (hstep acc w).2]
-
-/-- Reindexing decoded signed measurement words by the measurement box. When every local
-measurement is a length-`m` word with entries in `[-D, D]`, each realizable measurement tuple is
-the block decomposition of exactly one radix index, so a sum over the radix indices of a summand
-that vanishes off realizable tuples is the sum over the box. -/
-private theorem sum_radix_eq_sum_piFinset_image {r m D : ℕ} {X : Fin r → Type*}
-    [∀ g, Fintype (X g)] {A : Type*} [AddCommMonoid A] (meas : ∀ g, X g → List ℤ)
-    (hlen : ∀ g x, (meas g x).length = m)
-    (hbound : ∀ g x, ∀ z ∈ meas g x, -(D : ℤ) ≤ z ∧ z ≤ D)
-    (F : (Fin r → List ℤ) → A) (hF : ∀ y, F y ≠ 0 → ∀ g, ∃ x, meas g x = y g) :
-    ∑ idx : Fin ((2 * D + 1) ^ (r * m)),
-        F (fun g => ((Cslib.Radix.measurementValues (r * m) D idx.val).drop (g.val * m)).take m) =
-      ∑ y ∈ Fintype.piFinset fun g => univ.image (meas g), F y := by
-  let mv := Cslib.Radix.measurementValues (r * m) D
-  let split (word : List ℤ) (g : Fin r) : List ℤ := (word.drop (g.val * m)).take m
-  have hcov (u : ∀ g, X g) :
-      ∃! idx : Fin ((2 * D + 1) ^ (r * m)), split (mv idx.val) = fun g => meas g (u g) := by
-    have hW_bnd (z) (hz : z ∈ (List.ofFn fun g => meas g (u g)).flatten) :
-        -(D : ℤ) ≤ z ∧ z ≤ D := by
-      obtain ⟨_, hsub, hz⟩ := List.mem_flatten.mp hz
-      obtain ⟨g, rfl⟩ := List.mem_ofFn.mp hsub
-      exact hbound g (u g) z hz
-    obtain ⟨idx, hidx, huniq⟩ := Cslib.Radix.measurementValues_coverage (r * m) D _
-      (by simp [List.sum_ofFn, hlen]) hW_bnd
-    have hsplit (j : Fin ((2 * D + 1) ^ (r * m))) : split (mv j.val) = (fun g => meas g (u g)) ↔
-        mv j.val = (List.ofFn fun g => meas g (u g)).flatten :=
-      funext_iff.trans (sliceBlocks_iff_eq_flatten _ (fun g => hlen g (u g))
-        (Cslib.Radix.length_measurementValues (r * m) D j.val))
-    exact ⟨idx, (hsplit idx).mpr hidx, fun j hj => huniq j ((hsplit j).mp hj)⟩
-  refine Finset.sum_bij_ne_zero (fun idx _ _ => split (mv idx.val)) ?_ ?_ ?_ fun _ _ _ => rfl
-  · exact fun idx _ hne => Fintype.mem_piFinset.mpr fun g =>
-      let ⟨x, hx⟩ := hF _ hne g; Finset.mem_image.mpr ⟨x, Finset.mem_univ _, hx⟩
-  · intro a _ ha b _ _ hab
-    choose u hu using hF _ ha
-    exact (hcov u).unique (funext fun g => (hu g).symm)
-      (hab.symm.trans (funext fun g => (hu g).symm))
-  · intro y _ hne
-    choose u hu using hF y hne
-    obtain ⟨idx, hidx, -⟩ := hcov u
-    have hy : split (mv idx.val) = y := hidx.trans (funext hu)
-    exact ⟨idx, Finset.mem_univ _, by change F (split (mv idx.val)) ≠ 0; rwa [hy], hy⟩
-
-/-- Under `localBitsEquiv`, the product of the `indE`-restricted local cubes is the restricted
-global cube `{x | ∀ i ∈ supportOfList n' indE, x i = true}`. -/
-private theorem sum_piFinset_checkRestrictedGroup_eq {n' r : ℕ} {vGroups_t : List (List ℕ)}
-    {varAssign : Fin n' → Fin r}
-    (hVG : ∀ g : Fin r, (vGroups_t.getD g.val []).Nodup ∧ (∀ w ∈ vGroups_t.getD g.val [], w < n') ∧
-      ∀ v : Fin n', v.val ∈ vGroups_t.getD g.val [] ↔ varAssign v = g)
-    (indE : List Bool) {A : Type*} [AddCommMonoid A] (F : (Fin n' → Bool) → A) :
-    ∑ u ∈ Fintype.piFinset (fun g : Fin r =>
-        univ.filter fun ug : BitString (vGroups_t.getD g.val []).length =>
-          checkRestrictedGroup n' indE (vGroups_t.getD g.val []) (List.ofFn ug) = true),
-        F (localBitsEquiv hVG u) =
-      ∑ x ∈ univ.filter (fun x : Fin n' → Bool => ∀ i ∈ supportOfList n' indE, x i = true),
-        F x := by
-  refine Finset.sum_equiv (localBitsEquiv hVG) (fun u => ?_) fun _ _ => rfl
-  simp only [Fintype.mem_piFinset, Finset.mem_filter, Finset.mem_univ, true_and]
-  refine ⟨fun h i hi => ?_, fun h g =>
-    (checkRestrictedGroup_ofFn_iff indE (hVG g).2.1 (u g)).mpr fun j hj => ?_⟩
-  · rw [localBitsEquiv_apply hVG]
-    exact (checkRestrictedGroup_ofFn_iff indE (hVG _).2.1 _).mp (h _) _
-      (by rwa [← val_groupIdxEquiv (hVG (varAssign i)),
-        congrArg Subtype.val ((groupIdxEquiv (hVG _)).apply_symm_apply ⟨i, rfl⟩)])
-  · have h' := h (groupIdxEquiv (hVG g) j).val (by rwa [val_groupIdxEquiv (hVG g) j])
-    rwa [localBitsEquiv_apply_of_eq hVG u (groupIdxEquiv (hVG g) j).property,
-      (groupIdxEquiv (hVG g)).symm_apply_apply] at h'
-
-/-- At node `t`, the executable product of cleared parity-factor jets over the equations that
-`groupEquationsAt` assigns to group `g` is the jet of the formal product over the equations whose
-design factor group is `g`, evaluated at the Boolean point `indU`. -/
-private theorem toJetTable_prodJet_groupEquationsAt {n' Q r A₀ R J ℓ k' : ℕ} {τ : ℚ}
-    {eqs' : List (List (List ℕ))} {sv ss : List (List ℕ)}
-    (hcan : ∀ eq ∈ eqs', IsCanonicalEquation eq)
-    (hvars : ∀ eq ∈ eqs', ∀ m ∈ eq, ∀ v ∈ m, v < n')
-    (hk_deg : ∀ eq ∈ eqs', ∀ m ∈ eq, m.length ≤ k')
-    {data : ReplacementDesignData}
-    (hdata : data = buildReplacementDesignData n' (r ^ (2 * Q)) Q r A₀ R
-      (withNeutralScopesList (eqs'.map equationVars) n') sv ss)
-    {D : ReplacementDesign (listScopeFamily n' (withNeutralScopesList (eqs'.map equationVars) n'))
-      Q r A₀ R τ}
-    (href : data.Refines (withNeutralScopesList (eqs'.map equationVars) n') D)
-    (t : Fin Q) (g : Fin r) (dDen node : ℤ) (indU xList : List Bool) :
-    CommonCountingAccum.toJetTable J ℓ
-        (CommonCountingAccum.prodJet J ℓ
-          ((groupEquationsAt eqs' data.factorGroups (buildEqRowTables n' eqs' data) t.val g).map
-            fun eqPair => evalEquationParityFactorJet J ℓ k' dDen
-              (evalAffineInputZJetTable J node eqPair.2 indU xList) eqPair.1)) =
-      evalJetHom n' J ℓ (fun i => bitVal ℤ (decide (i ∈ supportOfList n' indU)))
-        (∏ f ∈ univ.filter (fun f : Fin eqs'.length =>
-            D.factorAssign (eqScopeIndex n' eqs' f) t = g),
-          formalEqParityFactor dDen k' ℓ (eqDesignRows D f) node (fun i => xList.getD i.val false)
-            (HeavyBranchFold.toFinsetEquation n' (eqs'[f.val]'f.isLt))) := by
-  rw [CommonCountingAccum.toJetTable_prodJet]
-  unfold groupEquationsAt
-  rw [← List.map_coe_finRange_eq_range, List.filter_map]
-  simp only [List.map_map, Function.comp_def]
-  let p_pred : Fin eqs'.length → Bool := fun f =>
-    decide ((data.factorGroups.getD f.val []).getD t.val 0 = g.val)
-  let F_jet : Fin eqs'.length → JetTable J ℓ ℤ := fun f =>
-    evalJetHom n' J ℓ (fun i => bitVal ℤ (decide (i ∈ supportOfList n' indU)))
-      (formalEqParityFactor dDen k' ℓ (eqDesignRows D f) node (fun i => xList.getD i.val false)
-        (HeavyBranchFold.toFinsetEquation n' (eqs'[f.val]'f.isLt)))
-  have hy_U : (fun i : Fin n' => bitVal ℤ (indU.getD i.val false)) =
-      fun i => bitVal ℤ (decide (i ∈ supportOfList n' indU)) :=
-    funext fun i => congrArg (bitVal ℤ) (Bool.eq_iff_iff.mpr
-      (by simp only [decide_eq_true_eq, mem_supportOfList]))
-  -- Each executable equation jet is the jet of its formal parity factor with the design rows.
-  have hmap_eq :
-      ((List.finRange eqs'.length).filter p_pred).map (fun f =>
-        CommonCountingAccum.toJetTable J ℓ
-          (evalEquationParityFactorJet J ℓ k' dDen
-            (evalAffineInputZJetTable J node ((buildEqRowTables n' eqs' data).getD f.val [])
-              indU xList) (eqs'.getD f.val []))) =
-      ((List.finRange eqs'.length).filter p_pred).map F_jet := by
-    refine List.map_congr_left fun f _ => ?_
-    have hert : (buildEqRowTables n' eqs' data).getD f.val [] =
-        (List.range n').map fun v => data.lookupReplacementRow f.val v :=
-      List.getD_map_range _ [] f.isLt
-    have hrows_len :
-        ∀ r_tbl ∈ (buildEqRowTables n' eqs' data).getD f.val [], r_tbl.length ≤ n' := by
-      rw [hert]; rintro _ hr_tbl
-      obtain ⟨v, _, rfl⟩ := List.mem_map.mp hr_tbl
-      rw [hdata]; exact length_lookupReplacementRow_le _ _ _ _ _
-    have hf_mem := List.getElem_mem f.isLt
-    rw [List.getD_eq_getElem eqs' [] f.isLt, toJetTable_evalEquationParityFactorJet_eq dDen node
-      hrows_len indU xList (hcan _ hf_mem) (hk_deg _ hf_mem) (hvars _ hf_mem), hy_U]
-    refine congrArg (evalJetHom n' J ℓ _) (formalEqParityFactor_congr dDen k' ℓ node fun v hv => ?_)
-    have hv_sc : v ∈ listScopeFamily n' (withNeutralScopesList (eqs'.map equationVars) n')
-        (eqScopeIndex n' eqs' f) := by rwa [listScopeFamily_eqScopeIndex]
-    refine congrArg (fun row => Cslib.AffineTaylor.affineInput row node _) ?_
-    rw [eqDesignRows_of_mem D f hv_sc]
-    funext i
-    rw [hert, List.getD_map_range _ [] v.isLt, ← (href.2.2.2.2.1 ⟨_, ⟨v, hv_sc⟩⟩).2.2 i]
-    exact congrArg (fun a =>
-      Polynomial.ofCoeffList ((data.lookupReplacementRow a v.val).getD i.val []))
-      (val_eqScopeIndex n' eqs' f).symm
-  rw [hmap_eq, ← List.prod_toFinset F_jet ((List.nodup_finRange _).filter p_pred), ← map_prod]
-  refine congrArg (evalJetHom n' J ℓ _) (Finset.prod_congr ?_ fun _ _ => rfl)
-  ext f
-  simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and, Finset.mem_filter,
-    Finset.mem_univ, p_pred, decide_eq_true_eq]
-  rw [← val_eqScopeIndex n' eqs' f, href.2.2.2.1 (eqScopeIndex n' eqs' f) t, Fin.ext_iff]
-
-private theorem groupMeasurementMatrices_spec {n' D_cap Q r A₀ R : ℕ}
-    (augScopes sv ss : List (List ℕ)) (hD_cap : r ^ (2 * Q) ≤ D_cap)
-    (t : Fin Q) (g : Fin r) :
-    let data := buildReplacementDesignData n' D_cap Q r A₀ R augScopes sv ss
-    let Vg := (data.varGroups.getD t.val []).getD g.val []
-    let Ctg := (data.groupMeasurementMatrices.getD t.val []).getD g.val []
-    (∀ w ∈ Vg, w < n') ∧ Ctg.length = data.measurementMatrix.length ∧
-      ∀ row ∈ Ctg, row.length = Vg.length ∧ (row.map Int.natAbs).sum ≤ r ^ (2 * Q) := by
-  intro data Vg Ctg
-  have hr : 1 ≤ r := Nat.succ_le_of_lt (Nat.zero_le g.val |>.trans_lt g.isLt)
-  let varScheds := normalizeVarSchedules n' Q r sv
-  have hVg_eq : Vg = CopyPlacement.varGroupList varScheds t.val g.val := by
-    dsimp only [Vg, data, buildReplacementDesignData, varScheds]
-    rw [List.getD_map_range _ [] t.isLt, List.getD_map_range _ [] g.isLt]
-  have hVg_lt : ∀ w ∈ Vg, w < n' := fun w hw => by
-    rw [hVg_eq, CopyPlacement.mem_varGroupList] at hw
-    simpa only [varScheds, length_normalizeVarSchedules] using hw.1
-  have hVg_nodup : Vg.Nodup := by
-    rw [hVg_eq]
-    exact CopyPlacement.nodup_varGroupList varScheds t.val g.val
-  have hCtg_eq : Ctg = CopyPlacement.restrictGroupColumns Vg data.measurementMatrix := by
-    dsimp only [Ctg, data, buildReplacementDesignData]
-    rw [List.map_map, List.getD_map_range _ [] t.isLt, Function.comp_apply, List.map_map,
-      List.getD_map_range _ [] g.isLt, Function.comp_apply, ← hVg_eq]
-  refine ⟨hVg_lt, ?_, fun row hrow => ?_⟩
-  · rw [hCtg_eq, CopyPlacement.restrictGroupColumns, List.length_map]
-  · rw [hCtg_eq, CopyPlacement.restrictGroupColumns, List.mem_map] at hrow
-    obtain ⟨fullRow, hfull, rfl⟩ := hrow
-    refine ⟨List.length_map _,
-      (CopyPlacement.sum_natAbs_restrictGroupRow_le hVg_nodup fullRow).trans ?_⟩
-    dsimp only [data, buildReplacementDesignData] at hfull
-    rw [CopyPlacement.pullbackMeasurementMatrix, List.mem_flatMap] at hfull
-    obtain ⟨c, _, hfull_map⟩ := hfull
-    obtain ⟨auxRow, haux, rfl⟩ := List.mem_map.mp hfull_map
-    have haux_abs : ∀ z ∈ auxRow, |z| ≤ 1 := fun z hz =>
-      abs_mem_auxMeasurementRowsBounded_le_one haux hz
-    rw [auxMeasurementRowsBounded_eq_auxMeasurementRows hD_cap] at haux
-    have haux_len : auxRow.length = r ^ (2 * Q) :=
-      (isTableShape_auxMeasurementRows Q r A₀ R).2 auxRow haux
-    let labels := incidenceLabelsList n' Q r augScopes sv ss
-    have hpls_nodup : ((CopyPlacement.fiberRanks labels).zip labels).Nodup :=
-      CopyPlacement.nodup_zip_fiberRanks labels
-    have hpls_lt : ∀ p ∈ (CopyPlacement.fiberRanks labels).zip labels, p.2 < auxRow.length := by
-      intro p hp
-      obtain ⟨idx, hidx, rfl⟩ := List.getElem_of_mem hp
-      have hl : idx < labels.length := by
-        simpa only [List.length_zip, CopyPlacement.length_fiberRanks, Nat.min_self] using hidx
-      let l := labels[idx]
-      have hmem : l ∈ incidenceLabelsList n' Q r augScopes sv ss := List.getElem_mem hl
-      rw [haux_len, List.getElem_zip]
-      rw [incidenceLabelsList_eq_ofFn hr] at hmem
-      obtain ⟨i, hi_eq⟩ := List.mem_ofFn.mp hmem
-      change l < r ^ (2 * Q)
-      rw [← hi_eq]
-      exact encodeAuxLabel_lt _
-    have haux_sum := List.sum_le_length_nsmul (auxRow.map Int.natAbs) 1 fun _ hz => by
-      obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hz
-      exact Int.ofNat_le.mp (Int.natCast_natAbs y ▸ haux_abs y hy)
-    rw [List.length_map, smul_eq_mul, mul_one] at haux_sum
-    exact (CopyPlacement.sum_natAbs_pullbackMeasurementRow_le hpls_nodup hpls_lt c).trans
-      (haux_sum.trans_eq haux_len)
+/-- Unclamped per-node `SubsetStepCtx` assembled at node `t` during `evalBoundedIncidenceBranch`. -/
+private def nodeSubsetStepCtx (n' Q r J ℓ k' : ℕ) (dDen : ℤ) (eqs' : List (List (List ℕ)))
+    (data : ReplacementDesignData) (eqRowTables : List (List (List (List ℤ)))) (t : ℕ) :
+    SubsetStepCtx :=
+  { numVars := n', numGroups := r, measRows := data.measurementMatrix.length,
+    measCount := r * data.measurementMatrix.length, entryCap := r ^ (2 * Q),
+    jetOrder := J, precision := ℓ, maxDegree := k',
+    node := (t : ℤ) + 1, denom := dDen,
+    varGroups := data.varGroups.getD t [],
+    groupMeasMatrices := data.groupMeasurementMatrices.getD t [],
+    groupEqLists := (List.range r).map fun g =>
+      groupEquationsAt eqs' data.factorGroups eqRowTables t g }
 
 /-- At node `t`, the executable measurement fold over all decoded measurement words computes the
 sum, over the `indE`-restricted Boolean cube, of the jets at `indU` of the product of formal
@@ -646,163 +101,113 @@ private theorem toJetTable_measurementFold_eq {n' Q r A₀ R J ℓ k' : ℕ} {τ
         groupMeasMatrices := data.groupMeasurementMatrices.getD t.val [],
         indE := indE, indU := indU, groupEqLists := grpEqLists }
     CommonCountingAccum.toJetTable J ℓ
-        (MeasurementFold.run measurementStepBody (r * m_rows, r ^ (2 * Q))
-          (measCtx, zeroJet J ℓ)).2.2.2 =
+        (MeasurementFold.run measurementStepBody ⟨r * m_rows, r ^ (2 * Q)⟩
+          (measCtx, zeroJet J ℓ)).2.acc.2 =
       ∑ x ∈ univ.filter (fun x : Fin n' → Bool => ∀ i ∈ supportOfList n' indE, x i = true),
         evalJetHom n' J ℓ (fun i => bitVal ℤ (decide (i ∈ supportOfList n' indU)))
           (∏ f : Fin eqs'.length,
             formalEqParityFactor dDen k' ℓ (eqDesignRows D f) node x
               (HeavyBranchFold.toFinsetEquation n' (eqs'[f.val]'f.isLt))) := by
   intro m_rows node dDen eqRowTables grpEqLists measCtx
-  let emb := eqScopeIndex n' eqs'
   let vGroups_t := data.varGroups.getD t.val []
   let grpMeas_t := data.groupMeasurementMatrices.getD t.val []
-  let P_eq : Fin eqs'.length → Finset (Finset (Fin n')) := fun f =>
-    HeavyBranchFold.toFinsetEquation n' (eqs'[f.val]'f.isLt)
-  let y_U : Fin n' → ℤ := fun i => bitVal ℤ (decide (i ∈ supportOfList n' indU))
-  have hgms (g : Fin r) : (∀ w ∈ vGroups_t.getD g.val [], w < n') ∧
-      (grpMeas_t.getD g.val []).length = m_rows ∧
-      ∀ row ∈ grpMeas_t.getD g.val [], row.length = (vGroups_t.getD g.val []).length ∧
-        (row.map Int.natAbs).sum ≤ r ^ (2 * Q) := by
-    dsimp only [vGroups_t, grpMeas_t, m_rows]; rw [hdata]
-    exact groupMeasurementMatrices_spec (n' := n') (A₀ := A₀) (R := R) _ sv ss le_rfl t g
+  have hgms (g : Fin r) := hdata.symm ▸
+    groupMeasurementMatrices_spec (n_free := n') (A₀ := A₀) (R := R) _ sv ss t g
   have hVG (g : Fin r) : (vGroups_t.getD g.val []).Nodup ∧ (∀ w ∈ vGroups_t.getD g.val [], w < n') ∧
       ∀ v : Fin n', v.val ∈ vGroups_t.getD g.val [] ↔ D.varAssign v t = g :=
     ⟨(href.2.2.1 t g).1, (hgms g).1, fun v => ((href.2.2.1 t g).2.2 v).trans mem_varGroup⟩
-  have hdg_eq (g : Fin r) : min (2 * n') (vGroups_t.getD g.val []).length =
-      (vGroups_t.getD g.val []).length :=
-    Nat.min_eq_right ((href.2.2.1 t g).2.1.trans (Nat.div_le_self _ _))
-  -- The executable fold is the shared-summary factorization of `Cslib.SharedSummaries`, with
-  -- measurement map `meas`, restricted local cubes `allowed` and grouped factors `factor`.
-  let meas : ∀ g : Fin r, BitString (vGroups_t.getD g.val []).length → List ℤ := fun g ug =>
+  let meas (g : Fin r) (ug : BitString (vGroups_t.getD g.val []).length) :=
     BooleanMeasurements.evalBoolMatrix (grpMeas_t.getD g.val []) (List.ofFn ug)
-  let allowed : ∀ g : Fin r, Finset (BitString (vGroups_t.getD g.val []).length) := fun g =>
-    univ.filter fun ug =>
-      checkRestrictedGroup n' indE (vGroups_t.getD g.val []) (List.ofFn ug) = true
-  let factor : Fin r → (∀ g : Fin r, BitString (vGroups_t.getD g.val []).length) →
-      JetTable J ℓ ℤ := fun g u =>
-    evalJetHom n' J ℓ y_U
-      (∏ f ∈ univ.filter (fun f : Fin eqs'.length => D.factorAssign (emb f) t = g),
-        formalEqParityFactor dDen k' ℓ (eqDesignRows D f) node (localBitsEquiv hVG u) (P_eq f))
-  let rep₀ : ∀ y : (Fin r → List ℤ), (∀ g, ∃ ug, meas g ug = y g) →
-      ∀ g : Fin r, BitString (vGroups_t.getD g.val []).length := fun y hy g => (hy g).choose
-  let split : List ℤ → Fin r → List ℤ := fun word g => (word.drop (g.val * m_rows)).take m_rows
-  let fiber : (Fin r → List ℤ) → JetTable J ℓ ℤ :=
-    SharedSummaries.fiberContribution meas allowed factor rep₀
+  let allowed (g : Fin r) := univ.filter fun ug : BitString (vGroups_t.getD g.val []).length =>
+    checkRestrictedGroup n' indE (vGroups_t.getD g.val []) (List.ofFn ug) = true
+  let factor (g : Fin r) (u : ∀ h : Fin r, BitString (vGroups_t.getD h.val []).length) :=
+    evalJetHom n' J ℓ (fun i => bitVal ℤ (decide (i ∈ supportOfList n' indU)))
+      (∏ f ∈ univ.filter (fun f : Fin eqs'.length =>
+          D.factorAssign (eqScopeIndex n' eqs' f) t = g),
+        formalEqParityFactor dDen k' ℓ (eqDesignRows D f) node (localBitsEquiv hVG u)
+          (HeavyBranchFold.toFinsetEquation n' (eqs'[f.val]'f.isLt)))
+  let fiber := SharedSummaries.fiberContribution meas allowed factor (fun _ hy g => (hy g).choose)
   have hloc : ∀ g x x', (∀ h, meas h (x h) = meas h (x' h)) → x g = x' g →
       factor g x = factor g x' := fun g x x' hm hg =>
-    congrArg (evalJetHom n' J ℓ y_U) (Finset.prod_congr rfl fun f hf =>
-      formalEqParityFactor_congr_fiber (k' := k') (ℓ := ℓ) hdata href t hVG (emb f)
-        (Finset.mem_filter.mp hf).2 (listScopeFamily_eqScopeIndex n' eqs' f).symm.subset dDen
-        x x' hm hg)
-  -- One step adds the fiber contribution of the measurement tuple sliced from `word`.
-  have hstep (p_par : ℕ × ℕ) (word : List ℤ) (acc : JetRows) :
-      (measurementStepBody ((p_par, word), (measCtx, acc))).1 = measCtx ∧
-      CommonCountingAccum.toJetTable J ℓ
-        (measurementStepBody ((p_par, word), (measCtx, acc))).2 =
-      CommonCountingAccum.toJetTable J ℓ acc + fiber (split word) := by
-    unfold measurementStepBody
-    dsimp only [measCtx]
-    split_ifs with hAll
-    · refine ⟨rfl, ?_⟩
-      rw [CommonCountingAccum.toJetTable_addJet]
-      refine congrArg (CommonCountingAccum.toJetTable J ℓ acc + ·) ?_
-      have hAll_mem (g : Fin r) : (BooleanMeasurements.search Prod.fst Prod.snd
-          ((grpMeas_t.getD g.val [], split word g), (vGroups_t.getD g.val []).length)).isSome =
-          true := by
-        simpa only [vGroups_t, grpMeas_t, hdg_eq g] using
-          (List.all_eq_true.mp hAll) _ (List.mem_map_of_mem (List.mem_range.mpr g.isLt))
-      let reps := ((List.range r).map fun g =>
-        BooleanMeasurements.search Prod.fst Prod.snd
-          ((grpMeas_t.getD g [], (word.drop (g * m_rows)).take m_rows),
-            min (2 * n') (vGroups_t.getD g []).length)).map fun o => o.getD []
-      have hreps_spec (g : Fin r) : (reps.getD g.val []).length = (vGroups_t.getD g.val []).length ∧
-          BooleanMeasurements.evalBoolMatrix (grpMeas_t.getD g.val []) (reps.getD g.val []) =
-            split word g := by
-        dsimp only [reps]
-        rw [List.map_map, List.getD_map_range _ [] g.isLt, Function.comp_apply, hdg_eq g]
-        obtain ⟨ys, hys⟩ := Option.isSome_iff_exists.mp (hAll_mem g)
-        rw [hys, Option.getD_some]
-        exact BooleanMeasurements.search_some Prod.fst Prod.snd _ hys
-      let rep : ∀ g : Fin r, BitString (vGroups_t.getD g.val []).length := fun g j =>
-        (reps.getD g.val [])[j.val]'((hreps_spec g).1.symm ▸ j.isLt)
-      have hreps_ofFn (g : Fin r) : reps.getD g.val [] = List.ofFn (rep g) :=
-        List.ext_getElem ((hreps_spec g).1.trans (List.length_ofFn).symm) fun k _ _ => by
-          simp only [List.getElem_ofFn, rep]
-      have hrep_meas (g : Fin r) : meas g (rep g) = split word g := by
-        simpa only [meas, ← hreps_ofFn g] using (hreps_spec g).2
-      change CommonCountingAccum.toJetTable J ℓ (CommonCountingAccum.prodJet J ℓ _) = _
-      rw [CommonCountingAccum.toJetTable_prodJet]
-      nth_rw 1 [List.map_map]
-      conv_lhs => arg 1; arg 2; rw [← List.map_coe_finRange_eq_range]
-      rw [List.map_map, ← List.ofFn_eq_map, List.prod_ofFn]
-      simp only [Function.comp_apply, show ∀ g : Fin r, min (2 * n')
-        ((data.varGroups.getD t.val []).getD g.val []).length =
-          (vGroups_t.getD g.val []).length from
-        hdg_eq, CommonCountingAccum.toJetTable_streamGroupJetSum_eq_sum]
-      have hy : ∀ g, ∃ ug, meas g ug = split word g := fun g => ⟨rep g, hrep_meas g⟩
-      dsimp only [fiber]
-      unfold SharedSummaries.fiberContribution
-      rw [dite_eq_left hy]
-      refine Finset.prod_congr rfl fun g _ => ?_
-      rw [Finset.filter_filter, Finset.sum_filter]
-      refine Finset.sum_congr rfl fun ug _ => ?_
-      unfold evalGroupFactorJet; dsimp only
-      split_ifs with h1 h2 h2
-      · dsimp only [grpEqLists]
-        rw [List.getD_map_range _ [] g.isLt, toJetTable_prodJet_groupEquationsAt hcan hvars hk_deg
-          hdata href t g dDen node indU _, funext (getD_applyGroupBits_buildBaseAssignment hVG rep
-          hreps_ofFn g ug)]
-        refine hloc g _ _ (fun h => ?_) (by simp only [Function.update_self])
-        rcases eq_or_ne h g with rfl | hne
-        · simp
-        · simpa only [Function.update_of_ne hne] using (hrep_meas h).trans (hy h).choose_spec.symm
-      · exact absurd (by simpa only [Bool.and_eq_true, decide_eq_true_eq] using h1) h2
-      · exact absurd (by simpa only [Bool.and_eq_true, decide_eq_true_eq] using h2) h1
-      · exact CommonCountingAccum.toJetTable_zeroJet J ℓ
-    · refine ⟨rfl, ?_⟩
-      have hy : ¬ ∀ g, ∃ ug, meas g ug = split word g := fun hy =>
-        hAll (List.all_eq_true.mpr fun opt hopt => by
-          obtain ⟨g_nat, hg_mem, rfl⟩ := List.mem_map.mp hopt
-          let g : Fin r := ⟨g_nat, List.mem_range.mp hg_mem⟩
-          rw [show min (2 * n') ((data.varGroups.getD t.val []).getD g.val []).length =
-            (vGroups_t.getD g.val []).length from hdg_eq g, Option.isSome_iff_ne_none]
-          exact fun hnone => (BooleanMeasurements.search_eq_none_iff_cube Prod.fst Prod.snd _).mp
-            hnone (hy g).choose (hy g).choose_spec)
-      simp only [fiber, SharedSummaries.fiberContribution, dite_eq_right hy, add_zero]
-  clear_value eqRowTables grpEqLists measCtx
-  -- Fold the step over all decoded measurement words.
+    congrArg (evalJetHom n' J ℓ _) (Finset.prod_congr rfl fun f hf =>
+      formalEqParityFactor_congr_fiber (k' := k') (ℓ := ℓ) href t
+        (fun h => hdata.symm ▸ groupMeasurementMatrices_getD_eq _ sv ss t h) hVG
+        (eqScopeIndex n' eqs' f) (listScopeFamily_eqScopeIndex n' eqs' f).symm.subset
+        (fun _ hv => eqDesignRows_of_mem D f
+          ((listScopeFamily_eqScopeIndex n' eqs' f).symm.subset hv))
+        dDen x x' hm ((Finset.mem_filter.mp hf).2.symm ▸ hg))
+  have hdg_eq (g : Fin r) : min (2 * n') ((data.varGroups.getD t.val []).getD g.val []).length =
+      ((data.varGroups.getD t.val []).getD g.val []).length :=
+    Nat.min_eq_right ((href.2.2.1 t g).2.1.trans (Nat.div_le_self _ _))
+  -- Fold the per-word measurement step over all decoded words, then reindex by the measurement box.
   rw [MeasurementFold.run_accumulator,
-    foldl_fixedContext (fun st w => measurementStepBody (((r * m_rows, r ^ (2 * Q)), w), st))
-      (CommonCountingAccum.toJetTable J ℓ) (fun T w => T + fiber (split w)) measCtx
-      (fun acc w => hstep _ w acc),
+    List.foldl_fixedContext (fun st w => measurementStepBody ⟨⟨⟨r * m_rows, r ^ (2 * Q)⟩, w⟩, st⟩)
+      (CommonCountingAccum.toJetTable J ℓ)
+      (fun T w => T + fiber fun g => (w.drop (g.val * m_rows)).take m_rows) measCtx,
     CommonCountingAccum.toJetTable_zeroJet, ← List.foldl_map, ← List.sum_eq_foldl, List.map_map,
     List.sum_map_range]
-  -- Each local measurement is a length-`m_rows` word with entries in `[-r ^ (2Q), r ^ (2Q)]`, and
-  -- only realizable tuples contribute, so the decoded words are reindexed by the measurement box.
-  have hlen (g ug) : (meas g ug).length = m_rows :=
-    (BooleanMeasurements.length_evalBoolMatrix _ _).trans (hgms g).2.1
-  have hbound (g ug z) (hz : z ∈ meas g ug) :
-      -((r ^ (2 * Q) : ℕ) : ℤ) ≤ z ∧ z ≤ ((r ^ (2 * Q) : ℕ) : ℤ) := by
-    obtain ⟨row, hrow, rfl⟩ := List.mem_map.mp hz
-    exact abs_le.mp (Int.natCast_natAbs _ ▸ Int.ofNat_le.mpr
-      ((natAbs_evalBoolRow_le_sum row _).trans ((hgms g).2.2 row hrow).2))
-  have hreal (y) (hy : fiber y ≠ 0) : ∀ g, ∃ ug, meas g ug = y g := by
-    by_contra h
-    exact hy (by simp only [fiber, SharedSummaries.fiberContribution, dite_eq_right h])
-  refine (sum_radix_eq_sum_piFinset_image meas hlen hbound fiber hreal).trans ?_
-  -- Factor through the shared summaries; the local bits then form the restricted global cube.
-  refine (SharedSummaries.sum_prod_eq_sum_measurement_fibers meas _
-    (fun g ug => Finset.mem_image_of_mem _ (Finset.mem_univ ug)) allowed factor hloc rep₀
-    fun y hy g => (hy g).choose_spec).symm.trans ?_
-  rw [← sum_piFinset_checkRestrictedGroup_eq hVG indE]
-  refine Finset.sum_congr rfl fun u _ => ?_
-  dsimp only [factor]
-  rw [← map_prod]
-  exact congrArg (evalJetHom n' J ℓ y_U)
-    (Finset.prod_fiberwise_of_maps_to (fun f _ => Finset.mem_univ _) _)
+  · refine (sum_radix_eq_sum_piFinset_image meas
+      (fun g ug => (BooleanMeasurements.length_evalBoolMatrix _ _).trans (hgms g).2.1)
+      (fun g ug z hz => by
+        obtain ⟨row, hrow, rfl⟩ := List.mem_map.mp hz
+        exact abs_le.mp (Int.natCast_natAbs _ ▸ Int.ofNat_le.mpr
+          ((BooleanMeasurements.natAbs_evalBoolRow_le_sum row _).trans ((hgms g).2.2 row hrow).2)))
+      fiber (fun y hy => by_contra fun h =>
+        hy (by simp only [fiber, SharedSummaries.fiberContribution, dite_eq_right h]))).trans ?_
+    refine (SharedSummaries.sum_prod_eq_sum_measurement_fibers meas _
+      (fun g ug => Finset.mem_image_of_mem _ (Finset.mem_univ ug)) allowed factor hloc
+      (fun _ hy g => (hy g).choose) fun y hy g => (hy g).choose_spec).symm.trans ?_
+    rw [← sum_piFinset_checkRestrictedGroup_eq hVG indE]
+    refine Finset.sum_congr rfl fun u _ => ?_
+    simpa only [factor, map_prod] using congrArg (evalJetHom n' J ℓ _)
+      (Finset.prod_fiberwise_of_maps_to (fun f _ => Finset.mem_univ _) _)
+  · intro acc word _
+    dsimp only [measurementStepBody, measCtx, fiber]
+    split_ifs with hAll
+    · refine ⟨rfl, (CommonCountingAccum.toJetTable_addJet _ _ _ _).trans <| congrArg _ ?_⟩
+      choose ys hys using fun g : Fin r => Option.isSome_iff_exists.mp (by
+        simpa only [vGroups_t, grpMeas_t, hdg_eq g] using
+          (List.all_eq_true.mp hAll) _ (List.mem_map_of_mem (List.mem_range.mpr g.isLt)))
+      have hys_spec (g : Fin r) := BooleanMeasurements.search_some Prod.fst Prod.snd _ (hys g)
+      let rep (g : Fin r) : BitString (vGroups_t.getD g.val []).length :=
+        fun j => (ys g)[j.val]'((hys_spec g).1.symm ▸ j.isLt)
+      have hys_ofFn (g : Fin r) : ys g = List.ofFn (rep g) :=
+        List.ext_getElem ((hys_spec g).1.trans List.length_ofFn.symm) fun i hi _ =>
+          (List.getElem_ofFn (f := rep g) (i := i) _).symm
+      have hrep_meas (g : Fin r) : meas g (rep g) = (word.drop (g.val * m_rows)).take m_rows := by
+        simpa only [meas, ← hys_ofFn g] using (hys_spec g).2
+      have hy : ∀ g, ∃ ug, meas g ug = (word.drop (g.val * m_rows)).take m_rows :=
+        fun g => ⟨rep g, hrep_meas g⟩
+      rw [CommonCountingAccum.toJetTable_prodJet]
+      nth_rw 1 [List.map_map]
+      rw [List.prod_map_range, SharedSummaries.fiberContribution, dite_eq_left hy]
+      refine Finset.prod_congr rfl fun g _ => ?_
+      simp only [Function.comp_apply, CommonCountingAccum.toJetTable_streamGroupJetSum_eq_sum,
+        hdg_eq g, allowed, Finset.filter_filter, Finset.sum_filter]
+      refine Finset.sum_congr rfl fun ug _ => ?_
+      simp only [evalGroupFactorJet, Bool.and_eq_true, decide_eq_true_eq]
+      split_ifs with hcond
+      · rw [List.getD_map_range _ [] g.isLt,
+          toJetTable_prodJet_groupEquationsAt hcan hvars hk_deg href t g dDen node indU _,
+          funext (getD_applyGroupBits_buildBaseAssignment hVG rep (fun g => by
+            rw [List.map_map, List.getD_map_range _ [] g.isLt, Function.comp_apply, hdg_eq g,
+              hys g, Option.getD_some, hys_ofFn]) g ug)]
+        exact hloc g _ _ (fun h => match h, eq_or_ne h g with
+          | _, Or.inl rfl => by simp only [Function.update_self]
+          | h, Or.inr hhg => by simpa only [Function.update_of_ne hhg] using
+              (hrep_meas h).trans (hy h).choose_spec.symm) (by simp only [Function.update_self])
+      · exact CommonCountingAccum.toJetTable_zeroJet J ℓ
+    · refine ⟨rfl, ?_⟩
+      have hy : ¬ ∀ g, ∃ ug, meas g ug = (word.drop (g.val * m_rows)).take m_rows := fun hy =>
+        hAll (List.all_eq_true.mpr fun _ hopt => by
+          obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hopt
+          let gf : Fin r := ⟨g, List.mem_range.mp hg⟩
+          rw [hdg_eq gf, Option.isSome_iff_ne_none]
+          exact fun hnone => (BooleanMeasurements.search_eq_none_iff_cube Prod.fst Prod.snd _).mp
+            hnone (hy gf).choose (hy gf).choose_spec)
+      rw [SharedSummaries.fiberContribution, dite_eq_right hy, add_zero]
 
-/-! ### 4. Restricted Subset-Pair Möbius Fold and Exact Node Taylor-Jet Identity -/
+/-! ### 2. Restricted Subset-Pair Möbius Fold and Exact Node Taylor-Jet Identity -/
 
 /-- At node `t`, the executable restricted subset-pair Möbius fold computes the Taylor jet at
 `t + 1` of the cleared parity product of the design's scaled integer replacement rows. -/
@@ -820,26 +225,16 @@ private theorem toJetTable_subsetPairFold_eq {n' Q r A₀ R q ℓ k' : ℕ} {τ 
     let P_eq : Fin eqs'.length → Finset (Finset (Fin n')) := fun f =>
       HeavyBranchFold.toFinsetEquation n' (eqs'[f.val]'f.isLt)
     let J := q + 1
-    let m_rows := data.measurementMatrix.length
     let node : ℤ := (t.val : ℤ) + 1
     let dDen : ℤ := (commonDenom Q R : ℤ)
-    let eqRowTables := buildEqRowTables n' eqs' data
-    let grpEqLists := (List.range r).map fun g =>
-      groupEquationsAt eqs' data.factorGroups eqRowTables t.val g
-    let subCtx : SubsetStepCtx :=
-      { numVars := n', numGroups := r, measRows := m_rows,
-        measCount := r * m_rows, entryCap := r ^ (2 * Q),
-        jetOrder := J, precision := ℓ, maxDegree := k',
-        node := node, denom := dDen,
-        varGroups := data.varGroups.getD t.val [],
-        groupMeasMatrices := data.groupMeasurementMatrices.getD t.val [],
-        groupEqLists := grpEqLists }
+    let subCtx := nodeSubsetStepCtx n' Q r J ℓ k' dDen eqs' data (buildEqRowTables n' eqs' data)
+      t.val
     CommonCountingAccum.toJetTable J ℓ
         (SubsetPairFold.run subsetPairStepBody n' q (subCtx, zeroJet J ℓ)).2 =
       CommonCountingAccum.taylorOuterVJet J ℓ node
         (univariateClearedParityProduct univ P_eq dDen k' ℓ
           (designReplacementScaledIntMap D (eqScopeIndex n' eqs'))) := by
-  intro P_eq J m_rows node dDen eqRowTables grpEqLists subCtx
+  intro P_eq J node dDen subCtx
   -- `G E U` is the measurement-fold jet of the cube restricted by `E`, at the Boolean point `U`.
   let G : Finset (Fin n') → Finset (Fin n') → JetTable J ℓ ℤ := fun E U =>
     ∑ x ∈ univ.filter (fun x : Fin n' → Bool => ∀ i ∈ E, x i = true),
@@ -848,81 +243,63 @@ private theorem toJetTable_subsetPairFold_eq {n' Q r A₀ R q ℓ k' : ℕ} {τ 
   let mobBody : SubsetPairFold.DecodedPair × JetTable J ℓ ℤ → JetTable J ℓ ℤ := fun p =>
     let term := G (supportOfList n' p.1.indE) (supportOfList n' p.1.indU)
     if p.1.negSign = true then p.2 - term else p.2 + term
-  -- One step adds or subtracts the measurement-fold jet of its decoded subset pair.
-  have hstep (acc : JetRows) (item : SubsetPairFold.DecodedPair) :
-      (subsetPairStepBody (item, (subCtx, acc))).1 = subCtx ∧
-      CommonCountingAccum.toJetTable J ℓ (subsetPairStepBody (item, (subCtx, acc))).2 =
-        mobBody (item, CommonCountingAccum.toJetTable J ℓ acc) := by
-    refine ⟨rfl, ?_⟩
-    unfold subsetPairStepBody
-    dsimp only [subCtx, mobBody]
-    rw [CommonCountingAccum.toJetTable_addJet]
-    have hm : CommonCountingAccum.toJetTable J ℓ
-        (MeasurementFold.run measurementStepBody (r * m_rows, r ^ (2 * Q))
-          ({ numVars := n', numGroups := r, measRows := m_rows,
-             jetOrder := J, precision := ℓ, maxDegree := k',
-             node := node, denom := dDen,
-             varGroups := data.varGroups.getD t.val [],
-             groupMeasMatrices := data.groupMeasurementMatrices.getD t.val [],
-             indE := item.indE, indU := item.indU, groupEqLists := grpEqLists },
-            zeroJet J ℓ)).2.2.2 =
-        G (supportOfList n' item.indE) (supportOfList n' item.indU) :=
-      toJetTable_measurementFold_eq (J := J) (ℓ := ℓ) hcan hvars hk_deg hdata
-        href t item.indE item.indU
-    cases item.negSign <;> simp only [Bool.false_eq_true, ↓reduceIte,
-      CommonCountingAccum.toJetTable_smulJet, hm, neg_one_smul, sub_eq_add_neg]
   rw [SubsetPairFold.run_eq_foldl_map,
-    foldl_fixedContext (fun st item => subsetPairStepBody (item, st))
-      (CommonCountingAccum.toJetTable J ℓ) (fun T item => mobBody (item, T)) subCtx hstep,
+    List.foldl_fixedContext (fun st item => subsetPairStepBody (item, st))
+      (CommonCountingAccum.toJetTable J ℓ) (fun T item => mobBody (item, T)) subCtx,
     CommonCountingAccum.toJetTable_zeroJet, ← SubsetPairFold.run_eq_foldl_map mobBody n' q 0,
     SubsetPairFold.run_mobius_eq_sum_restricted_subsets]
-  -- Compare entrywise; each entry is a Möbius sum of evaluations of a low-degree polynomial.
-  apply JetTable.ext
-  intro j u_col
-  let p_formal (x : Fin n' → Bool) : MvPolynomial (Fin n') ℤ :=
-    (((∏ f : Fin eqs'.length, formalEqParityFactor dDen k' ℓ (eqDesignRows D f) node x
-      (P_eq f)).coeff u_col.val).coeff j.val)
-  have hlhs_entry :
-      (∑ E ∈ (univ : Finset (Fin n')).powerset.filter (fun E => #E ≤ q),
-        ∑ U ∈ E.powerset, (-1 : JetTable J ℓ ℤ) ^ (#E - #U) * G E U) j u_col =
-      ∑ E ∈ (univ : Finset (Fin n')).powerset.filter (fun E => #E ≤ q),
-        ∑ U ∈ E.powerset, (-1 : ℤ) ^ (#E - #U) *
-          ∑ x ∈ univ.filter (fun x : Fin n' → Bool => ∀ i ∈ E, x i = true),
-            MvPolynomial.eval (fun i => bitVal ℤ (decide (i ∈ U))) (p_formal x) := by
-    simp only [JetTable.sum_apply]
-    refine Finset.sum_congr rfl fun E _ => Finset.sum_congr rfl fun U _ => ?_
-    have hneg : (-1 : JetTable J ℓ ℤ) ^ (#E - #U) =
-        (((-1 : ℤ) ^ (#E - #U) : ℤ) : JetTable J ℓ ℤ) := by simp
-    rw [hneg, ← zsmul_eq_mul, JetTable.coe_zsmul, smul_eq_mul]
-    simp only [G, JetTable.sum_apply, evalJetHom, RingHom.comp_apply, JetTable.ofPolyVPolyZ_apply,
-      Polynomial.coe_mapRingHom, Polynomial.coeff_map, p_formal]
-  have hp_deg (x : Fin n' → Bool) : (p_formal x).totalDegree ≤ q :=
-    (totalDegree_coeff_prod_formalEqParityFactor_le univ dDen k' ℓ (eqDesignRows D) node x P_eq
-      u_col.val j.val).trans (Nat.lt_succ_iff.mp j.isLt)
-  rw [hlhs_entry, CommonCountingAccum.taylorOuterVJet_apply]
-  refine (Eq.symm
-    (by convert Cslib.BitString.sum_eval_eq_restricted_subsets q p_formal hp_deg)).trans ?_
-  -- The Boolean sum of coefficients on the RHS matches entrywise evaluation on the LHS.
-  change _ = Polynomial.lcoeff ℤ j.val (Polynomial.taylor node
-    (univariateClearedParityCoord univ P_eq dDen k' ℓ
-      (designReplacementScaledIntMap D (eqScopeIndex n' eqs')) u_col.val))
-  rw [taylor_univariateClearedParityCoord, univariateClearedParityCoord_eq_sum, map_sum]
-  refine Finset.sum_congr (by ext; simp) fun x _ => ?_
-  dsimp only [p_formal, Polynomial.lcoeff_apply]
-  rw [← Polynomial.coeff_map, ← Polynomial.coe_mapRingHom, ← Polynomial.coeff_map,
-    Polynomial.map_prod]
-  refine congrArg (fun P : Polynomial (Polynomial ℤ) => (P.coeff u_col.val).coeff j.val)
-    (Finset.prod_congr rfl fun f _ => ?_)
-  rw [map_formalEqParityFactor]
-  refine congrArg (parityFactorCleared ℓ _)
-    (Finset.sum_congr rfl fun M hM => congrArg (_ * ·) (Finset.prod_congr rfl fun v hvM => ?_))
-  have hv_sc : v ∈ listScopeFamily n' (withNeutralScopesList (eqs'.map equationVars) n')
-      (eqScopeIndex n' eqs' f) :=
-    (listScopeFamily_eqScopeIndex n' eqs' f).symm ▸ Finset.mem_biUnion.mpr ⟨M, hM, hvM⟩
-  dsimp only
-  rw [Cslib.AffineTaylor.map_eval_self_affineInput,
-    designReplacementScaledIntMap_of_mem D _ x hv_sc, eqDesignRows_of_mem D f hv_sc]
-  exact congrArg (Polynomial.taylor node) (Finset.sum_congr rfl fun _ _ => mul_comm _ _)
+  · apply JetTable.ext
+    intro j u_col
+    let p_formal (x : Fin n' → Bool) : MvPolynomial (Fin n') ℤ :=
+      (((∏ f : Fin eqs'.length, formalEqParityFactor dDen k' ℓ (eqDesignRows D f) node x
+        (P_eq f)).coeff u_col.val).coeff j.val)
+    have hlhs_entry :
+        (∑ E ∈ (univ : Finset (Fin n')).powerset.filter (fun E => #E ≤ q),
+          ∑ U ∈ E.powerset, (-1 : JetTable J ℓ ℤ) ^ (#E - #U) * G E U) j u_col =
+        ∑ E ∈ (univ : Finset (Fin n')).powerset.filter (fun E => #E ≤ q),
+          ∑ U ∈ E.powerset, (-1 : ℤ) ^ (#E - #U) *
+            ∑ x ∈ univ.filter (fun x : Fin n' → Bool => ∀ i ∈ E, x i = true),
+              MvPolynomial.eval (fun i => bitVal ℤ (decide (i ∈ U))) (p_formal x) := by
+      simp only [JetTable.sum_apply]
+      refine Finset.sum_congr rfl fun E _ => Finset.sum_congr rfl fun U _ => ?_
+      rw [show (-1 : JetTable J ℓ ℤ) ^ (#E - #U) = (((-1 : ℤ) ^ (#E - #U) : ℤ) : JetTable J ℓ ℤ) by
+        simp, ← zsmul_eq_mul, JetTable.coe_zsmul, smul_eq_mul]
+      simp only [G, JetTable.sum_apply, evalJetHom_apply, p_formal]
+    have hp_deg (x : Fin n' → Bool) : (p_formal x).totalDegree ≤ q :=
+      (totalDegree_coeff_prod_formalEqParityFactor_le univ dDen k' ℓ (eqDesignRows D) node x P_eq
+        u_col.val j.val).trans (Nat.lt_succ_iff.mp j.isLt)
+    rw [hlhs_entry, CommonCountingAccum.taylorOuterVJet_apply]
+    refine (Eq.symm
+      (by convert Cslib.BitString.sum_eval_eq_restricted_subsets q p_formal hp_deg)).trans ?_
+    change _ = Polynomial.lcoeff ℤ j.val (Polynomial.taylor node
+      (univariateClearedParityCoord univ P_eq dDen k' ℓ
+        (designReplacementScaledIntMap D (eqScopeIndex n' eqs')) u_col.val))
+    rw [taylor_univariateClearedParityCoord, univariateClearedParityCoord_eq_sum, map_sum]
+    refine Finset.sum_congr (by ext; simp) fun x _ => ?_
+    dsimp only [p_formal, Polynomial.lcoeff_apply]
+    rw [← Polynomial.coeff_map, ← Polynomial.coe_mapRingHom, ← Polynomial.coeff_map,
+      Polynomial.map_prod]
+    refine congrArg (fun P : Polynomial (Polynomial ℤ) => (P.coeff u_col.val).coeff j.val)
+      (Finset.prod_congr rfl fun f _ => ?_)
+    rw [map_formalEqParityFactor]
+    refine congrArg (parityFactorCleared ℓ _)
+      (Finset.sum_congr rfl fun M hM => congrArg (_ * ·) (Finset.prod_congr rfl fun v hvM => ?_))
+    have hv_sc : v ∈ listScopeFamily n' (withNeutralScopesList (eqs'.map equationVars) n')
+        (eqScopeIndex n' eqs' f) :=
+      (listScopeFamily_eqScopeIndex n' eqs' f).symm ▸ Finset.mem_biUnion.mpr ⟨M, hM, hvM⟩
+    dsimp only
+    rw [Cslib.AffineTaylor.map_eval_self_affineInput,
+      designReplacementScaledIntMap_of_mem D _ x hv_sc, eqDesignRows_of_mem D f hv_sc]
+    exact congrArg (Polynomial.taylor node) (Finset.sum_congr rfl fun _ _ => mul_comm _ _)
+  · intro acc item _
+    refine ⟨rfl, ?_⟩
+    unfold subsetPairStepBody
+    dsimp only [subCtx, nodeSubsetStepCtx, mobBody]
+    rw [CommonCountingAccum.toJetTable_addJet]
+    have hm := toJetTable_measurementFold_eq (J := J) (ℓ := ℓ) hcan hvars hk_deg hdata href t
+      item.indE item.indU
+    cases item.negSign <;> simp only [Bool.false_eq_true, ↓reduceIte,
+      CommonCountingAccum.toJetTable_smulJet, hm, neg_one_smul, sub_eq_add_neg, G, P_eq, node, dDen]
 
 /-- Clearing a nonzero integer denominator `Ω` from the rational Taylor jet of `Ω⁻¹ • H`
 recovers the integer Taylor jet of `H`. -/
@@ -932,7 +309,8 @@ private theorem zsmul_taylorOuterVJet_map_mul_inv {J ℓ : ℕ} (node Ω : ℤ) 
         (H.map (Polynomial.mapRingHom (Int.castRingHom ℚ)) *
           Polynomial.C (Polynomial.C ((Ω : ℚ)⁻¹))) =
       JetTable.castRingHom ℚ (CommonCountingAccum.taylorOuterVJet J ℓ node H) := by
-  apply JetTable.ext; intro j u
+  apply JetTable.ext
+  intro j u
   simp only [JetTable.coe_zsmul, zsmul_eq_mul, JetTable.castRingHom_apply,
     CommonCountingAccum.taylorOuterVJet_apply, Polynomial.coeff_mul_C, Polynomial.coeff_map,
     Polynomial.coe_mapRingHom]
@@ -942,7 +320,7 @@ private theorem zsmul_taylorOuterVJet_map_mul_inv {J ℓ : ℕ} (node Ω : ℤ) 
 
 end Stage2Exactness
 
-/-! ### 5. Exact Root-Count Recovery (`evalBoundedIncidenceBranch_eq_rootCount`) -/
+/-! ### 3. Exact Root-Count Recovery (`evalBoundedIncidenceBranch_eq_rootCount`) -/
 
 /-- **Proposition 5.3 exact root-count correctness**
 ([OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], §§5.3–5.5, Proposition 5.3,
@@ -954,128 +332,103 @@ theorem evalBoundedIncidenceBranch_eq_rootCount {N₀_branch n' : ℕ}
     (hfeas : checkBranchFeasible N₀_branch (n', eqs') = true) :
     evalBoundedIncidenceBranch (prepareBranchEvalInput (n', eqs')) =
       HeavyBranchFold.rootCount n' eqs' := by
-  have hvalid := validBranchEvalParams_prepare_of_feasible hfeas
-  have hf_all := feasible_of_checkBranchFeasible hfeas
-  dsimp only [prepareBranchEvalInput] at hf_all
-  obtain ⟨_, hcan, hvars, hF⟩ := hf_all
+  obtain ⟨_, hcan, hvars, hF⟩ := feasible_of_checkBranchFeasible hfeas
   have href_ex := exists_refines_prepare_of_feasible hfeas
-  dsimp only [prepareBranchEvalInput, ParameterCheck.computeScheduleParams] at href_ex
+  dsimp only [prepareBranchEvalInput, ParameterCheck.computeScheduleParams] at hF href_ex
   obtain ⟨hQn, hRn, hrn, hA₀n, haux, hshape, D, href, _, hrmeas_le⟩ := href_ex
-  let b := branchMaxFactorIncidence n' eqs'; let w := branchMaxFactorWidth n' eqs'
-  let β := ParameterCheck.chooseBeta (Nat.clog 2 n') b w
-  let r := ReplacementParams.numGroups n'; let Q := ReplacementParams.numNodes n'
-  let R := ReplacementParams.rowBound β n'; let A₀ := ReplacementParams.intervalStart β n'
+  let β := ParameterCheck.chooseBeta (Nat.clog 2 n')
+    (branchMaxFactorIncidence n' eqs') (branchMaxFactorWidth n' eqs')
+  let r := ReplacementParams.numGroups n'
+  let Q := ReplacementParams.numNodes n'
+  let R := ReplacementParams.rowBound β n'
   let k' := sysMaxDegree eqs'
-  have hQ_pos : 0 < Q := lt_of_le_of_lt (Nat.zero_le R) hF.rowBound_lt_numNodes
   let augScopes := withNeutralScopesList (eqs'.map equationVars) n'
-  let edges := scopeIncidencesList n' augScopes
-  let scheds := BalancedSchedules.constructBalancedSchedules n' augScopes.length Q r (b + w) edges
-  let data := buildReplacementDesignData n' (r ^ (2 * Q)) Q r A₀ R augScopes scheds.1 scheds.2
-  rw [Nat.min_eq_right hQn, Nat.min_eq_right hRn, Nat.min_eq_right hrn,
-    Nat.min_eq_right hA₀n, Nat.min_eq_right haux] at hshape href hrmeas_le
-  have hmaxQ : max 1 (ReplacementParams.numNodes n') = ReplacementParams.numNodes n' :=
-    Nat.max_eq_right (by omega)
-  change validDesignShape n' r eqs'.length data = true at hshape
-  change data.Refines augScopes D at href
-  have hc_meas : min (4 * (n' + 1) * (eqs'.length * n' + n' + 1))
-      (r * data.measurementMatrix.length) = r * data.measurementMatrix.length :=
-    Nat.min_eq_right (hrmeas_le.trans
-      ((by omega : n' ≤ eqs'.length * n' + n' + 1).trans (Nat.le_mul_of_pos_left _ (by omega))))
-  unfold evalBoundedIncidenceBranch
-  simp only [hvalid, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-  dsimp only [prepareBranchEvalInput, ParameterCheck.computeScheduleParams]
-  simp only [hmaxQ, Nat.min_eq_right hQn, Nat.min_eq_right hRn, Nat.min_eq_right hrn,
-    Nat.min_eq_right hA₀n, Nat.min_eq_right haux]
-  change (if !validDesignShape n' r eqs'.length data then 0 else _) = _
+  let scheds := BalancedSchedules.constructBalancedSchedules n' augScopes.length Q r
+    (branchMaxFactorIncidence n' eqs' + branchMaxFactorWidth n' eqs')
+    (scopeIncidencesList n' augScopes)
+  let data := buildReplacementDesignData n' (r ^ (2 * Q)) Q r
+    (ReplacementParams.intervalStart β n') R augScopes scheds.1 scheds.2
+  have hQ_pos : 0 < Q := lt_of_le_of_lt (Nat.zero_le R) hF.rowBound_lt_numNodes
+  rw [evalBoundedIncidenceBranch, validBranchEvalParams_prepare_of_feasible hfeas]
+  simp only [prepareBranchEvalInput, ParameterCheck.computeScheduleParams, Bool.not_true,
+    Bool.false_eq_true, ↓reduceIte,
+    Nat.max_eq_right (by omega : 1 ≤ ReplacementParams.numNodes n'), Nat.min_eq_right hQn,
+    Nat.min_eq_right hRn, Nat.min_eq_right hrn, Nat.min_eq_right hA₀n, Nat.min_eq_right haux]
+    at hshape href hrmeas_le ⊢
   simp only [hshape, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-  rw [hc_meas, href.2.1]
-  let ℓ := n' + 1; let q := (k' * (R - 1)) * (eqs'.length + 2 * n') / Q; let J := q + 1
-  let dDen : ℤ := (commonDenom Q R : ℤ); let Ω : ℤ := ((dDen ^ k') ^ (2 * ℓ - 1)) ^ eqs'.length
+  rw [Nat.min_eq_right (hrmeas_le.trans
+      ((by omega : n' ≤ eqs'.length * n' + n' + 1).trans (Nat.le_mul_of_pos_left _ (by omega)))),
+    href.2.1]
+  let ℓ := n' + 1
+  let q := (k' * (R - 1)) * (eqs'.length + 2 * n') / Q
+  let J := q + 1
+  let dDen : ℤ := (commonDenom Q R : ℤ)
+  let Ω : ℤ := ((dDen ^ k') ^ (2 * ℓ - 1)) ^ eqs'.length
   let nodes : List ℤ := (List.range Q).map fun (t : ℕ) => ((t : ℤ) + 1)
-  let eqRowTables := buildEqRowTables n' eqs' data
   let nodeJets : List JetRows := (List.range Q).map fun (t : ℕ) =>
-    let subCtx : SubsetStepCtx :=
-      { numVars := n', numGroups := r, measRows := data.measurementMatrix.length,
-        measCount := r * data.measurementMatrix.length, entryCap := r ^ (2 * Q),
-        jetOrder := J, precision := ℓ, maxDegree := k',
-        node := (t : ℤ) + 1, denom := dDen,
-        varGroups := data.varGroups.getD t [],
-        groupMeasMatrices := data.groupMeasurementMatrices.getD t [],
-        groupEqLists := (List.range r).map fun g =>
-          groupEquationsAt eqs' data.factorGroups eqRowTables t g }
-    (SubsetPairFold.run subsetPairStepBody n' q (subCtx, zeroJet J ℓ)).2
+    (SubsetPairFold.run subsetPairStepBody n' q
+      (nodeSubsetStepCtx n' Q r J ℓ k' dDen eqs' data (buildEqRowTables n' eqs' data) t,
+        zeroJet J ℓ)).2
   change min (2 ^ n') (CommonCountingAccum.recoverOuterJetSumModPowTwo nodes J ℓ Ω nodeJets).toNat =
     HeavyBranchFold.rootCount n' eqs'
-  let emb := eqScopeIndex n' eqs'
-  let P_eq : Fin eqs'.length → Finset (Finset (Fin n')) := fun f =>
-    HeavyBranchFold.toFinsetEquation n' eqs'[f]
-  have hk_list : ∀ eq ∈ eqs', ∀ m ∈ eq, m.length ≤ k' := fun _ heq _ hm =>
-    length_mem_le_sysMaxDegree heq hm
-  have hk_fin : ∀ f ∈ (univ : Finset (Fin eqs'.length)), ∀ M ∈ P_eq f, #M ≤ k' := fun f _ M hM => by
-    obtain ⟨m, hm, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hM)
-    exact (Finset.card_le_card_of_injOn Fin.val
-      (fun _ hi => List.mem_toFinset.mpr (Finset.mem_filter.mp hi).2)
-      fun _ _ _ _ h => Fin.ext h).trans
-      ((List.toFinset_card_le m).trans (hk_list _ (List.getElem_mem f.isLt) m hm))
+  let P_eq (f : Fin eqs'.length) := HeavyBranchFold.toFinsetEquation n' eqs'[f]
+  have hk_fin : ∀ f ∈ (univ : Finset (Fin eqs'.length)), ∀ M ∈ P_eq f, #M ≤ k' := fun f _ _ hM =>
+    HeavyBranchFold.card_le_of_mem_toFinsetEquation
+      (fun _ hm => length_mem_le_sysMaxDegree (List.getElem_mem f.isLt) hm) hM
   have hΩ_eq : Ω = clearedProductDenom dDen k' ℓ #(univ : Finset (Fin eqs'.length)) := by
     simp only [Ω, clearedProductDenom, Finset.card_univ, Fintype.card_fin]
   have hΩ_ne : Ω ≠ 0 := hΩ_eq ▸ clearedProductDenom_ne_zero (commonDenom_intCast_ne_zero Q R) k' ℓ _
   let H_tilde := univariateClearedParityProduct univ P_eq dDen k' ℓ
-    (designReplacementScaledIntMap D emb)
+    (designReplacementScaledIntMap D (eqScopeIndex n' eqs'))
   let P_rat : Polynomial (Polynomial ℚ) :=
     H_tilde.map (Polynomial.mapRingHom (Int.castRingHom ℚ)) *
       Polynomial.C (Polynomial.C ((Ω : ℚ)⁻¹))
-  let H_zero : Fin ℓ → ℤ := fun u => (H_tilde.coeff u.val).eval 0 / Ω
-  have hnodes_nodup : nodes.Nodup := List.Nodup.map (fun _ _ h => by omega) List.nodup_range
-  have hlen_nj : nodeJets.length = nodes.length := by
-    simp only [nodeJets, nodes, List.length_map, List.length_range]
+  let H_zero (u : Fin ℓ) : ℤ := (H_tilde.coeff u.val).eval 0 / Ω
   have hclear (i : Fin nodes.length) :
       Ω • CommonCountingAccum.taylorOuterVJet J ℓ ((nodes[i.val]'i.isLt : ℤ) : ℚ) P_rat =
-        JetTable.castRingHom ℚ
-          (CommonCountingAccum.toJetTable J ℓ (nodeJets[i.val]'(hlen_nj.symm ▸ i.isLt))) := by
-    let t : Fin Q := ⟨i.val, by simpa only [nodes, List.length_map, List.length_range] using i.isLt⟩
+        JetTable.castRingHom ℚ (CommonCountingAccum.toJetTable J ℓ
+          (nodeJets[i.val]'(by simpa only [nodeJets, nodes, List.length_map] using i.isLt))) := by
     simp only [nodeJets, nodes, List.getElem_map, List.getElem_range]
-    rw [toJetTable_subsetPairFold_eq hcan hvars hk_list rfl href t]
+    rw [toJetTable_subsetPairFold_eq hcan hvars (fun _ h _ m => length_mem_le_sysMaxDegree h m)
+      rfl href ⟨i.val, by simpa only [nodes, List.length_map, List.length_range] using i.isLt⟩]
     exact zsmul_taylorOuterVJet_map_mul_inv _ Ω hΩ_ne H_tilde
-  clear_value scheds edges data eqRowTables nodeJets
+  clear_value scheds data
   have hdeg (u : Fin ℓ) : (P_rat.coeff u.val).natDegree < nodes.length * J := by
-    have hle1 : (P_rat.coeff u.val).natDegree ≤ (H_tilde.coeff u.val).natDegree := by
-      simp only [P_rat, Polynomial.coeff_mul_C, Polynomial.coeff_map, Polynomial.coe_mapRingHom]
-      exact Polynomial.natDegree_mul_le.trans (by simp [Polynomial.natDegree_map_le])
+    simp only [P_rat, Polynomial.coeff_mul_C, Polynomial.coeff_map, Polynomial.coe_mapRingHom]
     have hle2 : (H_tilde.coeff u.val).natDegree ≤ (k' * (R - 1)) * (eqs'.length + 2 * n') := by
       simpa only [H_tilde, univariateClearedParityCoord, Finset.card_univ, Fintype.card_fin, ℓ,
         Nat.add_sub_cancel] using
-        natDegree_univariateClearedParityCoord_design_le D emb univ P_eq hk_fin u.isLt
-    have := Nat.div_add_mod ((k' * (R - 1)) * (eqs'.length + 2 * n')) Q
-    have := Nat.mod_lt ((k' * (R - 1)) * (eqs'.length + 2 * n')) hQ_pos
-    simp only [nodes, List.length_map, List.length_range, J, q, Nat.mul_succ]; omega
+        natDegree_univariateClearedParityCoord_design_le D (eqScopeIndex n' eqs') univ P_eq hk_fin
+          u.isLt
+    exact ((Polynomial.natDegree_mul_le.trans (by simp [Polynomial.natDegree_map_le])).trans
+      hle2).trans_lt (by simpa only [nodes, List.length_map, List.length_range, J, q] using
+        Nat.lt_mul_div_succ ((k' * (R - 1)) * (eqs'.length + 2 * n')) hQ_pos)
   have hH0 (u : Fin ℓ) : (P_rat.coeff u.val).eval 0 = (H_zero u : ℚ) := by
-    have hmul_div : Ω * H_zero u = (H_tilde.coeff u.val).eval 0 := Int.mul_ediv_cancel' (by
-      rw [hΩ_eq]
-      exact dvd_eval_zero_univariateClearedParityCoord univ P_eq dDen (by omega : 1 ≤ ℓ)
-        (designReplacementScaledIntMap D emb) hk_fin
-        (fun x f _ _ _ v _ => eval_zero_designReplacementScaledIntMap D emb x f v) u.val)
+    have hdvdΩ : Ω ∣ (H_tilde.coeff u.val).eval 0 := hΩ_eq ▸
+      dvd_eval_zero_univariateClearedParityCoord univ P_eq dDen (by omega : 1 ≤ ℓ)
+        (designReplacementScaledIntMap D (eqScopeIndex n' eqs')) hk_fin
+        (fun x f _ _ _ v _ => eval_zero_designReplacementScaledIntMap D _ x f v) u.val
     simp only [P_rat, Polynomial.coeff_mul_C, Polynomial.coeff_map, Polynomial.coe_mapRingHom,
       Polynomial.eval_mul, Polynomial.eval_C]
-    rw [show (0 : ℚ) = Int.castRingHom ℚ 0 from rfl, Polynomial.eval_map_apply,
-      Int.coe_castRingHom, ← hmul_div]
+    rw [show (0 : ℚ) = Int.castRingHom ℚ 0 from rfl, Polynomial.eval_map_apply, Int.coe_castRingHom]
+    nth_rw 1 [← Int.mul_ediv_cancel' hdvdΩ]
     dsimp only
     rw [Int.cast_mul, mul_comm (Ω : ℚ), mul_assoc,
       mul_inv_cancel₀ (Int.cast_ne_zero.mpr hΩ_ne), mul_one]
   have hrc_le := HeavyBranchFold.rootCount_le_two_pow n' eqs'
-  have hcount₁ : (HeavyBranchFold.rootCount n' eqs' : ℤ) < (2 : ℤ) ^ ℓ := by
-    exact_mod_cast hrc_le.trans_lt (Nat.pow_lt_pow_right (by omega) (by omega))
   have hdvd : (2 : ℤ) ^ ℓ ∣ (∑ u : Fin ℓ, H_zero u) - (HeavyBranchFold.rootCount n' eqs' : ℤ) := by
-    have hmod_eq := emod_sum_ediv_eval_zero_clearedParityCoord_design_eq_commonZeroCount D emb univ
-      P_eq (by omega : n' < ℓ) hk_fin
-    rw [← hΩ_eq, ← HeavyBranchFold.rootCount_eq_commonZeroCount hcan hvars] at hmod_eq
-    change (∑ s ∈ Finset.range ℓ, (H_tilde.coeff s).eval 0 / Ω) % (2 : ℤ) ^ ℓ = _ at hmod_eq
-    rw [← Fin.sum_univ_eq_sum_range (fun s => (H_tilde.coeff s).eval 0 / Ω) ℓ] at hmod_eq
-    change (∑ u : Fin ℓ, H_zero u) % (2 : ℤ) ^ ℓ = _ at hmod_eq
-    have := Int.mul_ediv_add_emod (∑ u : Fin ℓ, H_zero u) ((2 : ℤ) ^ ℓ)
-    exact ⟨(∑ u : Fin ℓ, H_zero u) / (2 : ℤ) ^ ℓ, by omega⟩
-  rw [CommonCountingAccum.recoverOuterJetSumModPowTwo_eq hnodes_nodup hΩ_ne nodeJets hlen_nj P_rat
-      H_zero hclear hdeg hH0 (Nat.cast_nonneg _) hcount₁ hdvd,
+    have hmod := emod_sum_ediv_eval_zero_clearedParityCoord_design_eq_commonZeroCount D
+      (eqScopeIndex n' eqs') univ P_eq (Nat.lt_succ_self n') hk_fin
+    rw [← hΩ_eq, ← HeavyBranchFold.rootCount_eq_commonZeroCount hcan hvars,
+      ← Fin.sum_univ_eq_sum_range] at hmod
+    exact Int.modEq_iff_dvd.mp (by
+      rw [Int.ModEq, ← show (∑ u : Fin ℓ, H_zero u) % (2 : ℤ) ^ ℓ = _ from hmod, Int.emod_emod])
+  rw [CommonCountingAccum.recoverOuterJetSumModPowTwo_eq
+      (List.Nodup.map (fun _ _ h => by omega) List.nodup_range) hΩ_ne nodeJets
+      (by simp only [nodeJets, List.length_map]) P_rat H_zero hclear hdeg hH0
+      (Nat.cast_nonneg _)
+      (by exact_mod_cast hrc_le.trans_lt (Nat.pow_lt_pow_right (by omega) (Nat.lt_succ_self n')))
+      hdvd,
     Int.toNat_natCast, Nat.min_eq_right hrc_le]
 
 end Cslib.Complexity.SubexponentialSAT.SparsePolyCounter

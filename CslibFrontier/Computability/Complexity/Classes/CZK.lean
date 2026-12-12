@@ -123,7 +123,7 @@ auxiliary word per length, and the test reads polynomially bounded advice, which
 choice; ranging over all `select` gives the source's uniform bound. -/
 @[expose] def HasSimulation {α : Type} (enc : α ↪ List Bool) (yes : Set α)
     (P : α → Prover Unit) : Prop :=
-  ∀ V : α × List Bool → WordOracleComp Unit (List Bool),
+  ∀ V : α × List Bool → FunctionOracleComp Unit (List Bool),
     IsOraclePPTOn (encProd enc encBits) encBits V →
     ∃ S : α × List Bool → ProbComp (List Bool),
       IsPPTOn (encProd enc encBits) encBits S ∧
@@ -165,7 +165,7 @@ whose honest prover is auxiliary-input computational zero knowledge on the yes-i
 (`ComputationalZeroKnowledge.HasSimulation`), with respect to the encoding `enc` of instances.
 One honest prover per instance both convinces the verifier and is simulated. -/
 @[expose] def PromiseCZK {α : Type} (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
-  {X | ∃ (V : α → WordOracleComp Unit Bool) (P : α → Prover Unit),
+  {X | ∃ (V : α → FunctionOracleComp Unit Bool) (P : α → Prover Unit),
     IsOraclePPTOn enc encBool V ∧
     (∀ a ∈ X.yes, 2 / 3 ≤ acceptProb (V a) (P a)) ∧
     (∀ a ∈ X.no, ∀ P', acceptProb (V a) P' ≤ 1 / 3) ∧

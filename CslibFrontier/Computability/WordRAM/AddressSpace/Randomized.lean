@@ -478,7 +478,8 @@ private theorem runRand_eq_of_halted_at [DecidableEq ι] {w T t : ℕ} {adv : Ad
   obtain ⟨addressSpaces, rfl⟩ := hhalt cfg (by simpa [evalRand, ProbComp.support_eval] using hmem)
   exact runRand_halted w (adv.shift T) p k addressSpaces
 
-private theorem absorbing_mass_mono [DecidableEq ι] {w t₁ t₂ : ℕ} {adv : Adv ι r}
+/-- Probability mass on any absorbing outcome `c` is monotone non-decreasing in the step horizon. -/
+theorem absorbing_mass_mono [DecidableEq ι] {w t₁ t₂ : ℕ} {adv : Adv ι r}
     {p : Program σ B r} {s : State ι r} {c : Outcome ι r}
     (habs : ∀ a k, runRand w a p k c = pure c) (hle : t₁ ≤ t₂) :
     evalRand w adv p t₁ s c ≤ evalRand w adv p t₂ s c := by
