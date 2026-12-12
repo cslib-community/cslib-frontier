@@ -70,18 +70,18 @@ private theorem feasibleCutStates_iff (s : N.edgeCut L → Bool) (z : ι → Boo
   exact ⟨γ, hγ, (domRestrict_eq_domRestrict_iff.mpr
     (hγα.mono (N.edgeCut_subset_touching L))).trans ha⟩
 
-variable [Finite E] [Fintype ι]
+variable [Finite E]
 
 open Classical in
 /-- The cut multiplicity factors through one index per assignment of the crossing wires. -/
-private theorem rank_cutMultiplicity :
+private theorem rank_cutMultiplicity [Finite ι] :
     let X := N.readIn L
     let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool
     (Matrix.of fun (p : X → Bool) (q : ↥Xᶜ → Bool) =>
       ((N.feasibleCutStates L (e.symm (p, q))).ncard : ℝ)).rank ≤ 2 ^ (N.edgeCut L).ncard := by
   let X := N.readIn L
   let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool
-  letI := Fintype.ofFinite ↥(N.edgeCut L)
+  let := Fintype.ofFinite ↥(N.edgeCut L)
   let A : Matrix (X → Bool) (N.edgeCut L → Bool) ℝ := Matrix.of fun p s =>
     if ∃ x, X.domRestrict x = p ∧ s ∈ N.feasibleCutStates L x then 1 else 0
   let B : Matrix (N.edgeCut L → Bool) (↥Xᶜ → Bool) ℝ := Matrix.of fun s q =>
@@ -99,7 +99,7 @@ private theorem rank_cutMultiplicity :
     refine Finset.sum_congr rfl fun s _ => ?_
     have hs := N.feasibleCutStates_iff L s z
     rw [hp, hq] at hs
-    simp only [A, B, Matrix.of_apply, hs, ite_mul, one_mul, zero_mul, ite_and]
+    simp only [A, B, X, Matrix.of_apply, hs, ite_mul, one_mul, zero_mul, ite_and]
   dsimp only
   rw [h]
   refine (rank_mul_le_left A B).trans ((rank_le_card_width A).trans ?_)
@@ -130,7 +130,7 @@ private theorem exists_count_sign_polynomial (D : Finset ℕ) :
 cut assignments belonging to `D`. Squared correlation times `2^ρ` is at most the number of
 monomials of degree at most `D.card` on the space indexed by cut assignments. There is no
 bound on the number of ways a fixed cut assignment can be extended. -/
-theorem sq_correlation_quadForm_mul_le_of_cutMultiplicity
+theorem sq_correlation_quadForm_mul_le_of_cutMultiplicity [Fintype ι]
     (Q : Matrix ι ι (ZMod 2)) (D : Finset ℕ)
     (hD : ∀ x ∈ N.accepted, (N.feasibleCutStates L x).ncard ∈ D) :
     correlation {x | BitString.quadForm Q x} N.accepted ^ 2 *
