@@ -12235,6 +12235,7 @@ public import CslibFrontier.Computability.Complexity.Problems.MaxCut
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.Basic
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingData
 public import CslibFrontier.Foundations.NumberTheory.SqrtPrimeWindow
+public import CslibFrontier.Computability.BranchingProgram.Erasure.Peak
 public import CslibFrontier.Probability.Uniform
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.PrefixBackPtr
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Relocation
