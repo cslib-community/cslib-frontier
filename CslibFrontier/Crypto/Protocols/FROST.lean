@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Interpolation
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
