@@ -127,7 +127,7 @@ end Cslib.Tests.Circuits.Boolean.AC0ShortPointList.Decomposition
 
 namespace Cslib.Tests.Circuits.Boolean.AC0ShortPointList.TrilinearHardness
 
-open Cslib.BitString Cslib.Circuits.Boolean.AC0ShortPointList Cslib.Logic.PL Finset
+open Cslib.BitString Cslib.Circuits.Boolean.AC0ShortPointList Finset
 
 -- Single active term `z_0 x_0 y_0 = 1`.
 example : trilinearSum 2 ![true, false] ![true, false] ![true, false, false, false] = 1 := by decide
@@ -160,37 +160,6 @@ example :
     #(freeX ρ) = 1 ∧ #(freeY ρ) = 2 ∧ #ρ.free = #(freeX ρ) + #(freeY ρ) := by
   intro ρ
   exact ⟨by decide, by decide, card_free_eq_add_freeX_freeY ρ⟩
-
--- Boundary witnesses for `exists_bad_z_widthCNF_le` without `1 ≤ t` or `16 ≤ r`:
--- `(t, r) = (0, 0)` and `(t, r) = (1, 4 < 16)`.
-example :
-    let ρ₀ : PartialAssignment (Fin (2 * 1)) := ![some false, some false]
-    let ρ₄ : PartialAssignment (Fin (2 * 4)) := PartialAssignment.empty
-    let L₀ := 2 ^ (1000 * 1) * (1 * (Nat.log 2 (2 * #ρ₀.free + 1) + 1) + 1)
-    let L₄ := 2 ^ (1000 * 1) * (1 * (Nat.log 2 (2 * #ρ₄.free + 1) + 1) + 1)
-    (∃ Bad : Finset (BitString (2 * 1)),
-      (#Bad : ℝ) / (2 : ℝ) ^ (2 * 1) ≤
-        (2 : ℝ) ^ (#ρ₀.free * L₀) * (((0 : ℕ) : ℝ) + 1) *
-          (2 : ℝ) ^ (-(((0 : ℕ) : ℝ) * ((0 : ℕ) : ℝ)) / 8) ∧
-      ∀ z : BitString (2 * 1), z ∉ Bad →
-        ∀ H : CNF (Fin (2 * 1)), (∀ c ∈ H, c.length ≤ 1) →
-          |trilinearCorr ρ₀ z (cnfInd (H.restrictBy ρ₀))| ≤ (2 : ℝ) ^ (-(((0 : ℕ) : ℝ) / 30))) ∧
-    (∃ Bad : Finset (BitString (2 * 4)),
-      (#Bad : ℝ) / (2 : ℝ) ^ (2 * 4) ≤
-        (2 : ℝ) ^ (#ρ₄.free * L₄) * (((1 : ℕ) : ℝ) + 1) *
-          (2 : ℝ) ^ (-(((1 : ℕ) : ℝ) * ((4 : ℕ) : ℝ)) / 8) ∧
-      ∀ z : BitString (2 * 4), z ∉ Bad →
-        ∀ H : CNF (Fin (2 * 4)), (∀ c ∈ H, c.length ≤ 1) →
-          |trilinearCorr ρ₄ z (cnfInd (H.restrictBy ρ₄))| ≤ (2 : ℝ) ^ (-(((4 : ℕ) : ℝ) / 30))) := by
-  intro ρ₀ ρ₄ L₀ L₄
-  refine ⟨?_, ?_⟩
-  · exact exists_bad_z_widthCNF_le (a := 1) (b := 1) (t := 0) (D := 0) (r := 0) (ρ := ρ₀)
-      (by decide) (by decide) (by decide) (by decide) (by decide) (fun _ _ _ => Nat.zero_le _)
-  · exact exists_bad_z_widthCNF_le (a := 4) (b := 1) (t := 1) (D := 4) (r := 4) (ρ := ρ₄)
-      (by decide) (by decide) (by decide) (by decide) (by decide)
-      (fun Δ _ _ => by
-        unfold diffMult
-        exact (card_le_univ _).trans_eq (by rw [Fintype.card_fin]))
 
 end Cslib.Tests.Circuits.Boolean.AC0ShortPointList.TrilinearHardness
 

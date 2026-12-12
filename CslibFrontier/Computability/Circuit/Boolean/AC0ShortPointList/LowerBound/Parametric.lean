@@ -122,8 +122,6 @@ structure LowerBoundParams (n d s b D₀ t : ℕ) (p : ℝ) : Prop where
   width_le : b ≤ s
   /-- Difference-multiplicity threshold `D₀ ≥ 1`. -/
   diffMult_pos : 1 ≤ D₀
-  /-- Moment order `t ≥ 1` for the Toeplitz kernel bound. -/
-  moment_pos : 1 ≤ t
   /-- Stage-1 switching condition ensuring `s` free coordinates remain after `d - 3` rounds. -/
   stage1_cond : s * (16 * s + 1) ^ (d - 3) ≤ (2 * (n / 4)) / 17
   /-- Positive Stage-2 survival probability `p > 0`. -/

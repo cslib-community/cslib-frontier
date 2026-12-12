@@ -1190,7 +1190,7 @@ private theorem card_bad_z_single_le {a t D r : ℕ} (ht : 1 ≤ t)
         ring
 
 /-- **Simultaneous correlation bound against all width-`b` CNFs** for `T_a(·, z)` under a good
-restriction `ρ` of `(x, y)` ([Li and Zhong][LiZhong2026]):
+restriction `ρ` of `(x, y)` ([Li and Zhong][LiZhong2026], Appendix D.1 Proposition D.1):
 if `r ≤ min #(freeX ρ) #(freeY ρ)`, `m_free = #ρ.free ≤ 6 * r`, `4 * t ≤ r`,
 `t * D ≤ #(freeY ρ)`, and `freeY ρ` has difference multiplicity at most `D`, then there exists a
 bad set `Bad : Finset (BitString (2 * a))` of fraction at most
@@ -1215,33 +1215,16 @@ theorem exists_bad_z_widthCNF_le {a b t D r : ℕ}
   by_cases hcond : 1 ≤ t ∧ 16 ≤ r
   swap
   · refine ⟨univ, ?_, fun z hz => absurd (mem_univ z) hz⟩
-    have hcard : (#(univ : Finset (BitString (2 * a))) : ℝ) / (2 : ℝ) ^ (2 * a) = 1 := by
-      rw [card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-      push_cast
-      exact div_self (by positivity)
-    rw [hcard]
-    rcases Nat.eq_zero_or_pos t with rfl | ht
-    · simp only [Nat.cast_zero, zero_add, mul_one, zero_mul, neg_zero, zero_div, Real.rpow_zero]
-      exact one_le_pow₀ one_le_two
-    · have hr_lt : r < 16 := by omega
-      have ht3 : t ≤ 3 := by omega
-      have hL1 : 1 ≤ L := by dsimp only [L]; exact Nat.mul_pos Nat.one_le_two_pow (Nat.succ_pos _)
-      have hm2r : 2 * r ≤ mFree := by
-        dsimp only [mFree]
-        rw [card_free_eq_add_freeX_freeY]
-        omega
-      have hmL : 2 * r ≤ mFree * L := hm2r.trans (Nat.le_mul_of_pos_right mFree hL1)
-      have hexp_nn : 0 ≤ ((mFree * L : ℕ) : ℝ) + -((t : ℝ) * (r : ℝ)) / 8 := by
-        have ht_r : (t : ℝ) ≤ 3 := by exact_mod_cast ht3
-        have hmL_r : 2 * (r : ℝ) ≤ ((mFree * L : ℕ) : ℝ) := by exact_mod_cast hmL
-        nlinarith [Nat.cast_nonneg (α := ℝ) r]
-      have hpow_ge : (1 : ℝ) ≤
-          (2 : ℝ) ^ (mFree * L) * (2 : ℝ) ^ (-((t : ℝ) * (r : ℝ)) / 8) := by
-        rw [← Real.rpow_natCast (2 : ℝ) (mFree * L), ← Real.rpow_add two_pos]
-        exact Real.one_le_rpow one_le_two hexp_nn
-      have ht1_ge : (1 : ℝ) ≤ (t : ℝ) + 1 := by linarith [Nat.cast_nonneg (α := ℝ) t]
-      rw [mul_assoc, mul_comm ((t : ℝ) + 1), ← mul_assoc]
-      exact one_le_mul_of_one_le_of_one_le hpow_ge ht1_ge
+    have hm2r : 2 * r ≤ #ρ.free := card_free_eq_add_freeX_freeY ρ ▸ by omega
+    have hmL : 2 * r ≤ mFree * L :=
+      hm2r.trans (Nat.le_mul_of_pos_right _ (Nat.mul_pos Nat.one_le_two_pow (Nat.succ_pos _)))
+    have ht3 : t ≤ 3 := by omega
+    have hpow : (1 : ℝ) ≤ (2 : ℝ) ^ (mFree * L) * (2 : ℝ) ^ (-((t : ℝ) * (r : ℝ)) / 8) := by
+      rw [← Real.rpow_natCast (2 : ℝ) (mFree * L), ← Real.rpow_add two_pos]
+      exact Real.one_le_rpow one_le_two (by cast_nlinarith [Nat.cast_nonneg (α := ℝ) r])
+    rw [card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
+      Nat.cast_ofNat, div_self (by positivity), mul_assoc, mul_comm ((t : ℝ) + 1), ← mul_assoc]
+    exact one_le_mul_of_one_le_of_one_le hpow (by linarith [Nat.cast_nonneg (α := ℝ) t])
   obtain ⟨ht, hr16⟩ := hcond
   let eF : Fin mFree ≃ ρ.free := (Fintype.equivFinOfCardEq (by rw [Fintype.card_coe])).symm
   let liftInd (K : Finset (BitString mFree)) (w : BitString (2 * a)) : ℝ :=
@@ -1257,8 +1240,9 @@ theorem exists_bad_z_widthCNF_le {a b t D r : ℕ}
     have hbad_seq (seq : Fin L → BitString mFree) :
         (#(badFor seq) : ℝ) / (2 : ℝ) ^ (2 * a) ≤
           ((t : ℝ) + 1) * (2 : ℝ) ^ (-((t : ℝ) * (r : ℝ)) / 8) :=
-      card_bad_z_single_le ht hrx hry hr16 ht4 htD hD _
-        (fun w => by dsimp only [liftInd]; split_ifs <;> norm_num)
+      card_bad_z_single_le ht hrx hry hr16 ht4 htD hD _ fun w => by
+        dsimp only [liftInd]
+        split_ifs <;> norm_num
     calc (#Bad : ℝ) / (2 : ℝ) ^ (2 * a)
         ≤ (∑ seq : Fin L → BitString mFree, (#(badFor seq) : ℝ) / (2 : ℝ) ^ (2 * a)) := by
           rw [← Finset.sum_div]
@@ -1297,35 +1281,28 @@ theorem exists_bad_z_widthCNF_le {a b t D r : ℕ}
           · exact (eA ⟨j.val, h⟩).property
           · exact ha₀,
           fun hx => ⟨⟨(eA.symm ⟨x, hx⟩).val, lt_of_lt_of_le (eA.symm ⟨x, hx⟩).isLt (hA i).2.1⟩,
-            by rw [dite_eq_left (eA.symm ⟨x, hx⟩).isLt]; simp⟩⟩
+            by simp only [dite_eq_left (eA.symm ⟨x, hx⟩).isLt, Fin.eta,
+              Equiv.apply_symm_apply]⟩⟩
       have hnot : z ∉ badFor seq := fun h => hz (mem_biUnion.2 ⟨seq, mem_univ seq, h⟩)
       simp only [badFor, mem_filter, mem_univ, true_and, not_le, himg_eq] at hnot
       exact hnot.le
     have hR_mul_γ : (R : ℝ) * γ ≤ (2 : ℝ) ^ (-((r : ℝ) / 30)) := by
       have h8000 : ((8 * (1000 : ℕ) : ℝ) ^ (((1000 : ℕ) : ℝ)⁻¹)) ≤
           (2 : ℝ) ^ ((14 : ℝ) / 1000) := by
-        calc _ ≤ ((2 : ℝ) ^ (14 : ℕ)) ^ (((1000 : ℕ) : ℝ)⁻¹) :=
-              Real.rpow_le_rpow (by norm_num) (by norm_num) (by positivity)
-          _ = (2 : ℝ) ^ ((14 : ℝ) / 1000) := by
-              rw [← Real.rpow_natCast, ← Real.rpow_mul two_pos.le]
-              norm_num
-      have hR_bound : (R : ℝ) ≤ (2 : ℝ) ^ ((14 : ℝ) / 1000 * (mFree : ℝ)) := by
-        calc (R : ℝ)
-            ≤ ((∑ j ∈ range (mFree / 1000 + 1), mFree.choose j * 2 ^ j : ℕ) : ℝ) := by
-              exact_mod_cast hR
-          _ ≤ ((8 * (1000 : ℕ) : ℝ) ^ (((1000 : ℕ) : ℝ)⁻¹)) ^ mFree :=
-              sum_choose_mul_two_pow_le (by norm_num)
-          _ ≤ ((2 : ℝ) ^ ((14 : ℝ) / 1000)) ^ mFree := pow_le_pow_left₀ (by positivity) h8000 mFree
-          _ = (2 : ℝ) ^ ((14 : ℝ) / 1000 * (mFree : ℝ)) := by
-              rw [← Real.rpow_natCast, ← Real.rpow_mul two_pos.le]
+        refine (Real.rpow_le_rpow (by norm_num) (by norm_num :
+          (8 * (1000 : ℕ) : ℝ) ≤ (2 : ℝ) ^ (14 : ℕ)) (by positivity)).trans_eq ?_
+        rw [← Real.rpow_natCast, ← Real.rpow_mul two_pos.le]
+        norm_num
+      have hR_bound : (R : ℝ) ≤ ((2 : ℝ) ^ ((14 : ℝ) / 1000)) ^ mFree :=
+        (Nat.cast_le.2 hR).trans ((sum_choose_mul_two_pow_le (by norm_num)).trans
+          (pow_le_pow_left₀ (by positivity) h8000 mFree))
       calc (R : ℝ) * γ
-          ≤ (2 : ℝ) ^ ((14 : ℝ) / 1000 * (mFree : ℝ)) * (2 : ℝ) ^ (-((r : ℝ) / 8)) :=
-            mul_le_mul_of_nonneg_right hR_bound (Real.rpow_pos_of_pos two_pos _).le
-        _ = (2 : ℝ) ^ ((14 : ℝ) / 1000 * (mFree : ℝ) - (r : ℝ) / 8) := by
+          ≤ (2 : ℝ) ^ ((14 : ℝ) / 1000 * (mFree : ℝ)) * (2 : ℝ) ^ (-((r : ℝ) / 8)) := by
+            rw [← Real.rpow_natCast, ← Real.rpow_mul two_pos.le] at hR_bound
+            exact mul_le_mul_of_nonneg_right hR_bound (Real.rpow_pos_of_pos two_pos _).le
+        _ ≤ (2 : ℝ) ^ (-((r : ℝ) / 30)) := by
             rw [← Real.rpow_add two_pos]
-            ring_nf
-        _ ≤ (2 : ℝ) ^ (-((r : ℝ) / 30)) :=
-            Real.rpow_le_rpow_of_exponent_le one_le_two (by cast_linarith)
+            exact Real.rpow_le_rpow_of_exponent_le one_le_two (by cast_linarith)
     have hlin : trilinearCorr ρ z (cnfInd (H.restrictBy ρ)) =
         ∑ i : Fin R, trilinearCorr ρ z (liftInd (widthClosure b (A i))) := by
       sum_ring [trilinearCorr, hexp_ind]
