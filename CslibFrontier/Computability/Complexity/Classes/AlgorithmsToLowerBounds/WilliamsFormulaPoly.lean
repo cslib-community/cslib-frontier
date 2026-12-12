@@ -593,7 +593,8 @@ theorem hasForallSubexpNCCAPP_one_of_forall_subexp_FormulaCAPP
     (show PolynomiallyBounded (fun n => Cu * (E_bd n + 1) ^ du + Cp * (F_len_bd n + 1) ^ dp) by
       dsimp only [F_len_bd]; fun_prop)
   obtain ⟨N₀, hN₀⟩ := eventually_atTop.mp
-    (Nat.eventually_mul_pow_mul_two_pow_le_two_pow_nthRoot (by omega : 0 < r_exp) Cq dq 1)
+    (Nat.eventually_mul_pow_mul_two_pow_nthRoot_le (by omega : 0 < r_exp)
+      (by omega : r_exp < 2 * r_exp) Cq dq 1)
   let C_fin : ℕ := Cq * (N₀ + 1) ^ dq * 2 ^ N₀ + 1
   refine ⟨approx ∘ unfoldBounded c_d, fun c => T_u c + T_a (unfoldBounded c_d c), C_fin,
     computableInO_space_le_time (hO_a.comp hO_u), fun c hsz hdep => ?_⟩
