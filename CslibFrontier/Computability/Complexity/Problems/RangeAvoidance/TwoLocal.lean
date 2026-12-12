@@ -1731,16 +1731,11 @@ def solveTwoLocal (d : RangeAvoidanceData) : List Bool :=
     else false
 
 /-- `solveTwoLocal d` outputs a bitstring of length `d.outputLen`. -/
-theorem length_solveTwoLocal (d : RangeAvoidanceData) :
+@[simp] theorem length_solveTwoLocal (d : RangeAvoidanceData) :
     (solveTwoLocal d).length = d.outputLen := by
   unfold solveTwoLocal
   dsimp only
   rw [List.length_map, List.length_range]
-
-/-- `solveTwoLocal d` is empty if and only if `d.outputLen = 0`. -/
-theorem solveTwoLocal_eq_nil_iff {d : RangeAvoidanceData} :
-    solveTwoLocal d = [] ↔ d.outputLen = 0 := by
-  rw [← List.length_eq_zero_iff, length_solveTwoLocal]
 
 private theorem count_false_eq_length_filter {l : List Bool} :
     ((List.range l.length).filter fun i => !l.getD i true).length + l.count true = l.length := by
@@ -2043,9 +2038,7 @@ theorem solveTwoLocal_rangeAvoidance (a : RangeAvoidanceInstance) (h2 : a.val.Is
   set parityC := xorDot lam cVec
   set rStar := lam.findIdx id
   set jStar := unfixedOuts.getD rStar m
-  have hlen_y : (solveTwoLocal a.val).length = m :=
-    length_solveTwoLocal a.val
-  refine ⟨hlen_y, fun x hx => ?_⟩
+  refine ⟨length_solveTwoLocal a.val, fun x hx => ?_⟩
   have hout_val (j : ℕ) (hj : j < m) :
       evalOutput (List.ofFn x) a.val.code.1 (a.val.code.2.getD j 0) =
         (solveTwoLocal a.val).getD j false := by

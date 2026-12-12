@@ -84,11 +84,11 @@ theorem solveTwoLocal_andOrNot_avoids :
     RangeAvoidance andOrNotInst (solveTwoLocal andOrNotInst.val) :=
   solveTwoLocal_rangeAvoidance andOrNotInst andOrNotData_isKLocal_two
 
-example : (solveTwoLocal andOrNotInst.val).length = andOrNotInst.val.outputLen :=
-  length_solveTwoLocal andOrNotInst.val
-
-example (d : RangeAvoidanceData) (h : d.outputLen = 0) : solveTwoLocal d = [] :=
-  solveTwoLocal_eq_nil_iff.mpr h
+example : solveTwoLocal ⟨1, 1, ([], [0])⟩ ≠ [] := by
+  intro h
+  have hlen := congrArg List.length h
+  rw [length_solveTwoLocal] at hlen
+  simp at hlen
 
 theorem api_smoke :
     (∀ j : Fin andOrNotInst.val.outputLen,
