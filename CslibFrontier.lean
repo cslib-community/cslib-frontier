@@ -14023,6 +14023,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Alt
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.Exec
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeModel
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF
+public import CslibFrontier.Foundations.Combinatorics.GramRigidity
 public import CslibFrontier.Foundations.Analysis.Asymptotics.CostBoundCombinators
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.DualMode
 public import CslibFrontier.Computability.Languages.ChomskySchutzenberger
