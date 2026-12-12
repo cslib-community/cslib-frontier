@@ -22,27 +22,33 @@ privacy loss grows like `√k ε` instead of the `k ε` of basic composition
 (`DifferentiallyPrivate.adaptiveComposition`).
 
 The source proves the theorem through the KL divergence bound `ε (e^ε - 1)` and Azuma's
-inequality. Here the proof bounds the Rényi power-ratio moment of the privacy loss in each
-round (`renyiMoment_le_exp`), multiplies the bounds along the transcript
-(`renyiMoment_transcriptWeight_le`) and applies Markov's inequality
-(`Probability.tsum_tsub_le_renyiMoment`). The per-round bound gives the sharper linear term
-`k ε tanh (ε / 2) = k ε (e^ε - 1) / (e^ε + 1)` in place of `k ε (e^ε - 1)`
-(`DifferentiallyPrivate.advancedComposition_sqrt`), the third bound of
-[KairouzOhViswanath2017, Theorem 3.4]. Their proof also bounds a moment generating function, after
-reducing to an extremal pair of four-point distributions.
-For `δ > 0`, each round is replaced by `ε`-close sub-probability kernels that keep all but `δ` of
-the mass (`Cslib.Probability.PMF.exists_subprob_of_hockeyStick_le`); `k` rounds then lose at most
-`k δ` of the mass (`one_le_tsum_transcriptWeight_add`).
+inequality. Here the proof replaces each round by `ε`-close sub-probability kernels scaled to
+retained mass `1 - δ i` (`Cslib.Probability.PMF.exists_subprob_of_hockeyStick_le`), bounds the
+Rényi power-ratio moment of the privacy loss in each round (`renyiMoment_le_exp`), multiplies the
+bounds along the transcript (`renyiMoment_transcriptWeight_le`) while tracking the surviving
+transcript weight `∏ i < k, (1 - δ i)` (`prod_le_tsum_transcriptWeight`), and applies Markov's
+inequality (`Probability.tsum_tsub_le_renyiMoment`). This gives the sharper linear term
+`k ε tanh (ε / 2) = k ε (e^ε - 1) / (e^ε + 1)` in place of `k ε (e^ε - 1)` together with the
+multiplicative failure probability `1 - (∏ i < k, (1 - δ i)) (1 - δ')`
+(`DifferentiallyPrivate.advancedComposition_sqrt_prod`), the common-`ε` specialization of the third
+bound of [KairouzOhViswanath2017, Theorem 3.5] (and the third bound of
+[KairouzOhViswanath2017, Theorem 3.4] for constant `δ`). Their proof also bounds a moment
+generating function, after reducing to an extremal pair of four-point distributions. Weakening the
+survival product by a union bound yields the additive-failure corollary
+`DifferentiallyPrivate.advancedComposition_sqrt` (`k δ + δ'`), and `tanh (ε / 2) ≤ e^ε - 1` then
+gives `DifferentiallyPrivate.advancedComposition`.
 
 The adaptive adversary of the source's composition experiment [DworkRoth2014, Definition 3.7],
 which chooses in every round two adjacent inputs and a private mechanism from its coins and the
 previous outputs, is covered by `DifferentiallyPrivate.advancedComposition_experiment`; the view
 consists of the adversary's coins and all outputs, as in the source.
 
-The source states the theorem for all `δ' ≥ 0` (implicitly `δ' ≤ 1`, reading `ln (1/0) = ∞`).
-Lean's `Real.log` has `Real.log (1 / 0) = 0` and `Real.sqrt` returns `0` on negative arguments
-(`ln (1 / δ') < 0` when `δ' > 1`), so the statements here assume `0 < δ' ≤ 1` (and `0 < δ' < 1`,
-`0 < k` in `advancedComposition_of_target`, where `√(2k ln (1/δ'))` appears in the denominator).
+Both [DworkRoth2014] and [KairouzOhViswanath2017, Theorems 3.4–3.5] allow `δ' = 0` (reading
+`ln (1/0) = ∞`). Lean's `Real.log` has `Real.log (1 / 0) = 0` and `Real.sqrt` returns `0` on
+negative arguments (`ln (1 / δ') < 0` when `δ' > 1`), so the statements here assume `0 < δ' ≤ 1`
+(and `0 < δ' < 1`, `0 < k` in `advancedComposition_of_target`, where `√(2k ln (1/δ'))` appears in
+the denominator), while including the endpoints `ε = 0`, `k = 0`, `δ' = 1`, and arbitrary
+`δ i : ℝ≥0∞` (clipped via `1 - δ i = 0` when `δ i ≥ 1`).
 
 ## Main definitions
 
@@ -52,14 +58,15 @@ Lean's `Real.log` has `Real.log (1 / 0) = 0` and `Real.sqrt` returns `0` on nega
 
 * `Cslib.Privacy.prod_le_tsum_transcriptWeight`: round-dependent lower bound on the total
   transcript weight of a kernel.
-* `Cslib.Privacy.hockeyStick_adaptiveComposition_le_prod`: survival-product hockey-stick
-  composition bound for round-dependent budgets `δ : ℕ → ℝ≥0∞`.
-* `Cslib.Privacy.DifferentiallyPrivate.advancedComposition_sqrt_prod`: survival-product
-  refinement of `advancedComposition_sqrt` with failure probability
-  `1 - (∏ i < k, (1 - δ i)) (1 - δ')`.
+* `Cslib.Privacy.hockeyStick_adaptiveComposition_le_prod`: one-pair slack formulation with
+  round-dependent survival factors corresponding to the common-`ε` specialization of
+  [KairouzOhViswanath2017, Theorem 3.5] (and Theorem 3.4 for constant `δ`).
+* `Cslib.Privacy.DifferentiallyPrivate.advancedComposition_sqrt_prod`: common-`ε` specialization of
+  the third bound of [KairouzOhViswanath2017, Theorem 3.5] (and Theorem 3.4 for constant `δ`), with
+  failure probability `1 - (∏ i < k, (1 - δ i)) (1 - δ')`.
 * `Cslib.Privacy.DifferentiallyPrivate.advancedComposition`: [DworkRoth2014, Theorem 3.20].
-* `Cslib.Privacy.DifferentiallyPrivate.advancedComposition_sqrt`: the `tanh` refinement
-  [KairouzOhViswanath2017, Theorem 3.4].
+* `Cslib.Privacy.DifferentiallyPrivate.advancedComposition_sqrt`: the additive-failure corollary
+  (`k δ + δ'`) of `advancedComposition_sqrt_prod` for constant `δ`.
 * `Cslib.Privacy.DifferentiallyPrivate.advancedComposition_tanh`: the form with a free slack
   parameter `a`, privacy `(k ε tanh (ε / 2) + a ε, exp (-a² / (2k)) + k δ)`.
 * `Cslib.Privacy.DifferentiallyPrivate.advancedComposition_experiment`: the composition
@@ -253,31 +260,6 @@ theorem prod_le_tsum_transcriptWeight {K : List R → R → ℝ≥0∞} {m : ℕ
     · exact mul_le_mul' le_rfl (by simpa only [he] using hm h (by omega))
     · rw [transcriptWeight_eq_zero_of_length_ne K k h he, zero_mul, zero_mul]
 
-/-- Mass deficit: if every round of a sub-probability kernel keeps all but `δ` of the mass, then
-`k` rounds keep all but `k δ`. -/
-theorem one_le_tsum_transcriptWeight_add {K : List R → R → ℝ≥0∞} {δ : ℝ≥0∞}
-    (hK : ∀ h, ∑' r, K h r ≤ 1) (hδ : ∀ h, 1 ≤ ∑' r, K h r + δ) :
-    ∀ k : ℕ, 1 ≤ ∑' l, transcriptWeight K k l + k * δ
-  | 0 => by rw [tsum_transcriptWeight_zero, Nat.cast_zero, zero_mul, add_zero]
-  | k + 1 => by
-    have ih := one_le_tsum_transcriptWeight_add hK hδ k
-    calc (1 : ℝ≥0∞) ≤ ∑' l, transcriptWeight K k l + k * δ := ih
-      _ = ∑' h, transcriptWeight K k h * 1 + k * δ := by simp only [mul_one]
-      _ ≤ ∑' h, transcriptWeight K k h * (∑' r, K h r + δ) + k * δ := by
-          gcongr with h
-          exact hδ h
-      _ = ∑' h, transcriptWeight K k h * ∑' r, K h r + (∑' h, transcriptWeight K k h) * δ +
-            k * δ := by
-          rw [← ENNReal.tsum_mul_right, ← tsum_add]
-          simp only [mul_add]
-      _ ≤ ∑' l, transcriptWeight K (k + 1) l + 1 * δ + k * δ := by
-          rw [tsum_transcriptWeight_succ]
-          gcongr
-          exact tsum_transcriptWeight_le_one hK k
-      _ = ∑' l, transcriptWeight K (k + 1) l + ((k + 1 : ℕ) : ℝ≥0∞) * δ := by
-          push_cast
-          ring
-
 end Transcript
 
 section Main
@@ -395,13 +377,15 @@ private theorem one_sub_prod_mul_le (δ : ℕ → ℝ≥0∞) (q : ℝ≥0∞) (
   rw [← add_assoc]
   exact hsum.trans (add_le_add (hstep (hprod_le k)) le_rfl)
 
-/-- Original survival-product refinement of `hockeyStick_adaptiveComposition_le` for
-round-dependent budgets `δ : ℕ → ℝ≥0∞`: if after every history `h` of length `i < k` both
-directions of the one-round hockey-stick divergence at factor `e^ε` are at most `δ i`, then for
-`k > 0` and `a ≥ 0` the `k`-round transcripts have hockey-stick divergence at most
-`1 - (∏ i < k, (1 - δ i)) * (1 - exp (-a² / (2k)))` at factor `exp (k ε tanh (ε / 2) + a ε)`.
-Interchanging `x` and `y` gives the reverse inequality, and any round with `δ i ≥ 1` saturates
-the product to give the tight trivial bound `1`. -/
+/-- One-pair hockey-stick slack formulation corresponding to the common-`ε` specialization of the
+third bound of [KairouzOhViswanath2017, Theorem 3.5] (and Theorem 3.4 for constant `δ`): if after
+every history `h` of length `i < k` both directions of the one-round hockey-stick divergence at
+factor `e^ε` are at most `δ i`, then for `k > 0` and `a ≥ 0` the `k`-round transcripts have
+hockey-stick divergence at most `1 - (∏ i < k, (1 - δ i)) * (1 - exp (-a² / (2k)))` at factor
+`exp (k ε tanh (ε / 2) + a ε)`. Interchanging `x` and `y` gives the reverse inequality. As an
+implementation and endpoint difference from [KairouzOhViswanath2017], this is proved directly via
+scaled sub-probability kernels and Rényi moments, admits `ε = 0`, and allows arbitrary
+`δ : ℕ → ℝ≥0∞` (any round with `δ i ≥ 1` clips `1 - δ i` to `0` and saturates the bound to `1`). -/
 theorem hockeyStick_adaptiveComposition_le_prod {M : List R → D → PMF R} {x y : D} {ε : ℝ}
     {δ : ℕ → ℝ≥0∞} (hε : 0 ≤ ε) (k : ℕ) (hk : 0 < k)
     (hxy : ∀ h, h.length < k →
@@ -524,11 +508,17 @@ theorem DifferentiallyPrivate.advancedComposition_tanh {Adj : D → D → Prop}
       (fun hist => DifferentiallyPrivate.iff_hockeyStick_le.mp (h hist) hxy)
       (fun hist => DifferentiallyPrivate.iff_hockeyStick_le.mp (h hist) (hAdj hxy)) k hk ha
 
-/-- Original survival-product refinement of `DifferentiallyPrivate.advancedComposition_sqrt`:
-if after every history of length `i < k` the mechanism is `(ε, δ i)`-private for a symmetric
-adjacency relation, then for every `0 < δ' ≤ 1`, `k` adaptive rounds are
-`(√(2k ln (1/δ')) ε + k ε tanh (ε / 2), 1 - (∏ i < k, (1 - δ i)) (1 - δ'))`-private. For
-constant `δ` the failure term specializes to `1 - (1 - δ)^k (1 - δ')`. -/
+/-- Common-`ε` specialization of the third bound of [KairouzOhViswanath2017, Theorem 3.5]
+(equation (8), arXiv:1311.0776v4 p. 9; for constant `δ`, the third bound of
+[KairouzOhViswanath2017, Theorem 3.4], equation (7), p. 8): if after every history of length
+`i < k` the mechanism is `(ε, δ i)`-private for a symmetric adjacency relation, then for every
+`0 < δ' ≤ 1`, `k` adaptive rounds are
+`(√(2k ln (1/δ')) ε + k ε tanh (ε / 2), 1 - (∏ i < k, (1 - δ i)) (1 - δ'))`-private.
+Compared with the source (which assumes `εᵢ > 0`, `δᵢ ∈ [0, 1]`, `δ' ∈ [0, 1]` and reduces to
+extremal four-point distributions), the proof here uses scaled sub-probability kernels and Rényi
+moments, excludes `δ' = 0` (where Lean's `Real.log (1 / 0) = 0`), scopes per-round assumptions to
+`history.length < k`, and includes the endpoints `ε = 0`, `k = 0`, `δ' = 1`, and clipped budgets
+`δ i ≥ 1` in `ℝ≥0∞` (which saturate the failure bound to `1`). -/
 theorem DifferentiallyPrivate.advancedComposition_sqrt_prod {Adj : D → D → Prop}
     (hAdj : ∀ ⦃x y⦄, Adj x y → Adj y x) {M : List R → D → PMF R} {ε : ℝ} {δ : ℕ → ℝ≥0∞}
     (hε : 0 ≤ ε) (k : ℕ)
@@ -560,12 +550,13 @@ theorem DifferentiallyPrivate.advancedComposition_sqrt_prod {Adj : D → D → P
   rw [hδ, add_comm (k * ε * Real.tanh (ε / 2))] at hbound
   exact hbound
 
-/-- Advanced composition with `tanh`: `k` adaptive rounds of `(ε, δ)`-private mechanisms are
-`(√(2k ln (1/δ')) ε + k ε tanh (ε / 2), k δ + δ')`-private for every `0 < δ' ≤ 1`. This is the
-third bound of [KairouzOhViswanath2017, Theorem 3.4], whose linear term is
-`k ε (e^ε - 1) / (e^ε + 1) = k ε tanh (ε / 2)`, with the failure probability
-`1 - (1 - δ)^k (1 - δ')` weakened to `k δ + δ'`. Since `tanh (ε / 2) ≤ e^ε - 1`, it sharpens
-[DworkRoth2014, Theorem 3.20]. -/
+/-- Additive-failure corollary of `DifferentiallyPrivate.advancedComposition_sqrt_prod` for
+constant `δ`: `k` adaptive rounds of `(ε, δ)`-private mechanisms are
+`(√(2k ln (1/δ')) ε + k ε tanh (ε / 2), k δ + δ')`-private for every `0 < δ' ≤ 1`. It weakens
+the survival-product failure bound `1 - (1 - δ)^k (1 - δ')` of the third bound of
+[KairouzOhViswanath2017, Theorem 3.4] (whose linear term is
+`k ε (e^ε - 1) / (e^ε + 1) = k ε tanh (ε / 2)`) to `k δ + δ'`; since
+`tanh (ε / 2) ≤ e^ε - 1`, it sharpens [DworkRoth2014, Theorem 3.20]. -/
 theorem DifferentiallyPrivate.advancedComposition_sqrt {Adj : D → D → Prop}
     (hAdj : ∀ ⦃x y⦄, Adj x y → Adj y x) {M : List R → D → PMF R} {ε : ℝ} {δ : ℝ≥0∞}
     (hε : 0 ≤ ε) (h : ∀ history, DifferentiallyPrivate Adj (M history) ε δ) (k : ℕ) {δ' : ℝ}
