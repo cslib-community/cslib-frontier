@@ -1550,6 +1550,7 @@ public import CslibFrontier.Probability.SmallBias.ViolaLowDegree
 public import CslibFrontier.Crypto.Protocols.MPC.ABY.OTConversions
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.Quantitative
 public import CslibFrontier.Logics.SecondOrder.Horn.LeastFixedPoint
+public import CslibFrontier.Crypto.Protocols.ProxySignature.Word
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Hadamard
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.GameTheory.SocialChoice.SinglePeaked.Tree
