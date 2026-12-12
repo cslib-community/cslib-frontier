@@ -306,7 +306,7 @@ variable {α β : Type*} [MeasurableSpace α] [MeasurableSingletonClass α]
 open Classical in
 private theorem ehkv_bin_pullback_le {s : Type*} [MeasurableSpace s] [MeasurableSingletonClass s]
     [Finite s] {m : ℕ} {ε : ℝ} (P : Measure s) [IsProbabilityMeasure P] (c : Set s)
-    (A : Learner s Bool m) (Dbin : Measure (s × Bool)) [IsProbabilityMeasure Dbin]
+    (A : Learner s Bool m) (Dbin : Measure (s × Bool))
     (hDbin : Dbin = P.map fun x => (x, decide (x ∈ c)))
     (hreal : IsRealizableBy Dbin (Set.univ : ConceptClass s Bool)) :
     (Measure.pi fun _ : Fin m => P) {xs : Fin m → s |
