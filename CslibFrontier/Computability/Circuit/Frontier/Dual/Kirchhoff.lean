@@ -81,6 +81,10 @@ library.
 
 ## Main results
 
+* `Cslib.Circuits.Frontier.Dual.KirchhoffDecomposition.existsUnique_normalized_on_component`
+  selects a unique witness on a chosen spanning tree without changing any cut sum.
+* `Cslib.Circuits.Frontier.Dual.KirchhoffDecomposition.existsUnique_splice_on_tree_iff`
+  characterizes splices with zero chord values on a possibly cyclic component.
 * `Cslib.Circuits.Frontier.Multigraph.sum_netFlow_eq_cutFlow`: Kirchhoff's divergence identity.
 * `Cslib.Circuits.Frontier.Multigraph.exists_netFlow_eq_iff`: `coker = A` solvability on any
   connected multigraph component (including cyclic multigraphs).
@@ -816,6 +820,87 @@ theorem exists_splice_on_component_iff [Finite V] {P : Set V} {x y z : ι → A}
     exact Finset.sum_congr rfl fun v hv =>
       hdem_out ((toFinite _).mem_toFinset.mp hv).1 ((toFinite _).mem_toFinset.mp hv).2
   rw [hsum_in, hsum_out, ← sub_eq_add_neg, sub_eq_zero]
+
+/-- Original normalization on one additive component. With the external assignment fixed,
+a selected spanning tree carries the demands uniquely when every chord is set to zero.
+Every cut sum, including every earlier prefix message, is preserved. -/
+theorem existsUnique_normalized_on_component [Finite V] (j : ιK) {T : Set E}
+    (hT : T ⊆ D.addEdges j)
+    (hc : (N.subgraph (D.addVerts j) T
+      (fun _ he => D.addEdges_endpoints j (hT he))).toSimpleGraph.Connected)
+    (hf : N.IsForest (D.addVerts j) T (fun _ he => D.addEdges_endpoints j (hT he)))
+    {x : ι → A} {α : E → A} (ha : ∀ v ∈ D.addVerts j, N.Constraint v x α) :
+    ∃! w : E → A, EqOn w α (D.addEdges j)ᶜ ∧ EqOn w 0 (D.addEdges j \ T) ∧
+      (∀ v ∈ D.addVerts j, N.Constraint v x w) ∧
+      ∀ P, N.cutFlow (D.addEdges j) P w = N.cutFlow (D.addEdges j) P α := by
+  classical
+  let F := D.addEdges j
+  let a : E → A := fun e => if e ∈ F then 0 else α e
+  have hr {w : E → A} (hz : EqOn w 0 (F \ T)) (v : V) :
+      N.netFlow T w v = N.netFlow F w v := by
+    unfold Multigraph.netFlow
+    refine Finset.sum_subset (fun e he => (toFinite F).mem_toFinset.mpr
+      (hT ((toFinite T).mem_toFinset.mp he))) ?_
+    intro e he he'
+    have hw : w e = 0 := hz ⟨(toFinite F).mem_toFinset.mp he,
+      fun h => he' ((toFinite T).mem_toFinset.mpr h)⟩
+    simp [Multigraph.edgeContribution, hw]
+  have hd {w : E → A} (ho : EqOn w α Fᶜ) (v : V) (hv : v ∈ D.addVerts j) :
+      N.Constraint v x w ↔ N.netFlow F w v = N.netFlow F α v := by
+    rw [D.constraint_add_iff j v hv,
+      D.demand_congr j v hv x x w α (fun _ _ => rfl) (fun _ _ he => ho he),
+      (D.constraint_add_iff j v hv x α).mp (ha v hv)]
+  obtain ⟨w, hw, hwf⟩ := (N.exists_netFlow_eq_iff _ hc a (N.netFlow F α)).mpr
+    (N.sum_netFlow_eq_zero_of_endpoints (D.addEdges_endpoints j) α)
+  have ho : EqOn w α Fᶜ := fun e he => (hw (fun ht => he (hT ht))).trans (if_neg he)
+  have hz : EqOn w 0 (F \ T) := fun e he => (hw he.2).trans (if_pos he.1)
+  have hflow (v) (hv : v ∈ D.addVerts j) :
+      N.netFlow F w v = N.netFlow F α v := (hr hz v).symm.trans (hwf v hv)
+  refine ⟨w, ⟨ho, hz, fun v hv => (hd ho v hv).mpr (hflow v hv), ?_⟩, ?_⟩
+  · intro P
+    rw [← N.sum_netFlow_inter_eq_cutFlow (D.addEdges_endpoints j) P w,
+      ← N.sum_netFlow_inter_eq_cutFlow (D.addEdges_endpoints j) P α]
+    exact Finset.sum_congr rfl fun v hv => hflow v ((toFinite _).mem_toFinset.mp hv).1
+  · rintro u ⟨hu, huz, huc, -⟩
+    refine N.eq_of_netFlow_eq_of_isForest hf ?_ fun v hv => ?_
+    · intro e he
+      by_cases h : e ∈ F
+      · exact (huz ⟨h, he⟩).trans (hz ⟨h, he⟩).symm
+      · exact (hu h).trans (ho h).symm
+    · exact (hr huz v).trans (((hd hu v hv).mp (huc v hv)).trans (hwf v hv).symm)
+
+open Classical in
+/-- The same cut equation decides whether a component splice has a unique representative
+with zero flow off the chosen tree inside the component. -/
+theorem existsUnique_splice_on_tree_iff [Finite V] {P : Set V} {x y z : ι → A} {α β : E → A}
+    (hx : N.Satisfies x α) (hy : N.Satisfies y β)
+    (hcut : EqOn α β (N.edgeCut P \ D.allAddEdges))
+    (hzx : EqOn z x (N.readIn P)) (hzy : EqOn z y (N.readIn P)ᶜ) (j : ιK) {T : Set E}
+    (hT : T ⊆ D.addEdges j)
+    (hc : (N.subgraph (D.addVerts j) T
+      (fun _ he => D.addEdges_endpoints j (hT he))).toSimpleGraph.Connected)
+    (hf : N.IsForest (D.addVerts j) T (fun _ he => D.addEdges_endpoints j (hT he))) :
+    (∃! w : E → A, EqOn w ((N.touching P).piecewise α β) (D.addEdges j)ᶜ ∧
+      EqOn w 0 (D.addEdges j \ T) ∧ ∀ v ∈ D.addVerts j, N.Constraint v z w) ↔
+      N.cutFlow (D.addEdges j) P α = N.cutFlow (D.addEdges j) P β := by
+  rw [← D.exists_splice_on_component_iff hx hy hcut hzx hzy j]
+  constructor
+  · rintro ⟨w, ⟨ho, -, h⟩, -⟩
+    exact ⟨w, ho, h⟩
+  · rintro ⟨w, ho, h⟩
+    obtain ⟨u, ⟨hu, hz, huc, -⟩, huniq⟩ :=
+      D.existsUnique_normalized_on_component j hT hc hf h
+    refine ⟨u, ⟨hu.trans ho, hz, huc⟩, ?_⟩
+    rintro v ⟨hv, hvz, hvc⟩
+    have hvo := hv.trans ho.symm
+    refine huniq v ⟨hvo, hvz, hvc, fun Q => ?_⟩
+    rw [← N.sum_netFlow_inter_eq_cutFlow (D.addEdges_endpoints j) Q v,
+      ← N.sum_netFlow_inter_eq_cutFlow (D.addEdges_endpoints j) Q w]
+    refine Finset.sum_congr rfl fun i hi => ?_
+    have hi' := ((toFinite _).mem_toFinset.mp hi).1
+    rw [(D.constraint_add_iff j i hi' z v).mp (hvc i hi'),
+      (D.constraint_add_iff j i hi' z w).mp (h i hi')]
+    exact D.demand_congr j i hi' z z v w (fun _ _ => rfl) fun _ _ he => hvo he
 
 /-- **Simultaneous `COPY` + Kirchhoff global splicing theorem.** If satisfying runs `(x, α)` and
 `(y, β)` have the same compressed state `D.state P` across cut `P`, then splicing `x` on
