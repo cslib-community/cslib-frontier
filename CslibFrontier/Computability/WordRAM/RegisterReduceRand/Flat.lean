@@ -159,9 +159,6 @@ private theorem rand_step_sim (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {subWidth
         ∃ z, cfg = .running z) ∧
       (runRand w' prog d (.running ⟨offs u.pc, emb base off slots door u.data⟩)).eval =
         (stepRand w p (.running u)).eval.map (liftRandCfg base off slots door offs) := by
-  let w' := targetWidth subWidth w
-  let offs := programOffset φ subWidth off slots basePC p
-  let s' : State 3 := ⟨offs u.pc, emb base off slots door u.data⟩
   rcases hpc : p[u.pc]? with _ | instr
   · exact absurd (by simp [stepRand_none hpc]) hnf
   cases instr with
