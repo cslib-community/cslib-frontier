@@ -7,12 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.KLocality
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
+public import CslibFrontier.Probability.KLocality
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformImage
-import Mathlib.Algebra.BigOperators.Pi
 
 /-!
 # Marginal tables and low-degree energies
@@ -27,8 +26,16 @@ is the expectation of a product of literals.
 * `Cslib.BitString.sameMarginals_iff_monomials` describes the marginal fiber by moments.
 * `Cslib.BitString.isKLocal_uniformOfFinset_of_energy` turns nonnegative polynomial
   penalties into local uniform laws, including penalties with interactions of both signs.
+* `Cslib.BitString.localizationComplexity_uniform_le_of_graph` turns a nonnegative
+  degree-`k` energy whose zero set is the graph of a witness map over `s` into an upper
+  bound on `localizationComplexity`.
 
-See the support characterization in [Schlesinger and Grochow][SchlesingerGrochow2026].
+## References
+
+* [Schlesinger and Grochow][SchlesingerGrochow2026], lines 473–476 of `main.tex` (at revision
+  `692eb639f66fabe12b3fac5b697db8b930d4a225`), equivalence of order-`k` marginals and
+  monomial moments, and Theorem `thm:face-gibbs`, lines 554–572, uniform sufficiency
+  direction of the face–Gibbs characterization.
 -/
 
 public section
@@ -145,14 +152,12 @@ theorem localizationComplexity_uniform_le_of_graph [Finite ι] {m : ℕ}
     intro z
     rw [Finset.mem_image]
     constructor
-    · have he : Sum.elim (z ∘ Sum.inl) (z ∘ Sum.inr) = z := by
-        funext i
-        cases i <;> rfl
-      intro h
-      obtain ⟨hx, hy⟩ := (hz (z ∘ Sum.inl) (z ∘ Sum.inr)).mp (he.symm ▸ h)
+    · intro h
+      obtain ⟨hx, hy⟩ :=
+        (hz (z ∘ Sum.inl) (z ∘ Sum.inr)).mp ((Sum.elim_comp_inl_inr z).symm ▸ h)
       refine ⟨_, hx, ?_⟩
       unfold F
-      rw [hy, he]
+      rw [hy, Sum.elim_comp_inl_inr]
     · rintro ⟨x, hx, rfl⟩
       exact (hz x (w x)).mpr ⟨hx, rfl⟩
   rw [PMF.map_comp]

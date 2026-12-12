@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.KLocality
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -23,26 +24,21 @@ linear in `t`. We choose a concrete weight that makes the gain strictly larger.
 
 ## Main results
 
-* `Cslib.Probability.PMF.exists_entropy_gt_of_new_atom` gives the entropy gain.
 * `Cslib.BitString.IsKLocal.support_subset` rules out new atoms for all laws
   matching the prescribed marginals.
 
-This is the maximal-support step of the face characterization in
-[Schlesinger and Grochow][SchlesingerGrochow2026].
+## References
+
+* [Schlesinger and Grochow][SchlesingerGrochow2026], Lemma `lem:max-support`
+  (lines 495–510 of `main.tex` at revision `692eb639f66fabe12b3fac5b697db8b930d4a225`),
+  maximal feasible support on the order-`k` marginal fiber.
 -/
 
 public section
 
-namespace Cslib.Probability.PMF
+namespace Cslib.BitString
 
-variable {α : Type*}
-
-/-- Real, nonnegative masses with sum one define a probability law with those masses. -/
-theorem exists_of_toReal [Fintype α] (w : α → ℝ) (hw : ∀ a, 0 ≤ w a) (hs : ∑ a, w a = 1) :
-    ∃ p : PMF α, ∀ a, (p a).toReal = w a := by
-  have h : ∑ a, ENNReal.ofReal (w a) = 1 := by
-    rw [← ENNReal.ofReal_sum_of_nonneg fun a _ => hw a, hs, ENNReal.ofReal_one]
-  exact ⟨PMF.ofFintype _ h, fun a => ENNReal.toReal_ofReal (hw a)⟩
+open Cslib.Probability.PMF
 
 private theorem negMulLog_mix_ge {x y t : ℝ} (hx : 0 ≤ x) (hy : 0 ≤ y) (hy' : y ≤ 1)
     (ht : 0 ≤ t) (ht' : t ≤ 1) :
@@ -51,11 +47,9 @@ private theorem negMulLog_mix_ge {x y t : ℝ} (hx : 0 ≤ x) (hy : 0 ≤ y) (hy
     (show y ∈ Set.Ici (0 : ℝ) from hy) (sub_nonneg.mpr ht') ht (sub_add_cancel 1 t)
   exact (le_add_of_nonneg_right (mul_nonneg ht (Real.negMulLog_nonneg hy hy'))).trans h
 
-/-- If `q` has even one atom missing from `p`, some strict mixture improves entropy over `p`. -/
-theorem exists_entropy_gt_of_new_atom [Finite α] {p q : PMF α} {a : α}
-    (ha : a ∉ p.support)
-    (hb : a ∈ q.support) :
-    ∃ (t : ℝ) (r : PMF α), 0 < t ∧ t < 1 ∧
+private theorem exists_entropy_gt_of_new_atom {α : Type*} [Finite α] {p q : PMF α} {a : α}
+    (ha : a ∉ p.support) (hb : a ∈ q.support) :
+    ∃ (t : ℝ) (r : PMF α),
       (∀ x, (r x).toReal = (1 - t) * (p x).toReal + t * (q x).toReal) ∧
       entropy p < entropy r := by
   classical
@@ -67,12 +61,16 @@ theorem exists_entropy_gt_of_new_atom [Finite α] {p q : PMF α} {a : α}
   let t := Real.exp (-((T + 1) / (q a).toReal))
   have ht : 0 < t := Real.exp_pos _
   have ht' : t < 1 := Real.exp_lt_one_iff.mpr (neg_neg_of_pos (div_pos (by positivity) hq))
-  obtain ⟨r, hr⟩ := exists_of_toReal (fun x => (1 - t) * (p x).toReal + t * (q x).toReal)
-    (fun x => add_nonneg (mul_nonneg (sub_nonneg.mpr ht'.le) ENNReal.toReal_nonneg)
-      (mul_nonneg ht.le ENNReal.toReal_nonneg)) (by
-        rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum, sum_toReal, sum_toReal,
-          mul_one, mul_one, sub_add_cancel])
-  refine ⟨t, r, ht, ht', hr, ?_⟩
+  let hw : (∀ x, 0 ≤ (1 - t) * (p x).toReal + t * (q x).toReal) ∧
+      ∑ x, ((1 - t) * (p x).toReal + t * (q x).toReal) = 1 :=
+    ⟨fun x => add_nonneg (mul_nonneg (sub_nonneg.mpr ht'.le) ENNReal.toReal_nonneg)
+       (mul_nonneg ht.le ENNReal.toReal_nonneg), by
+       rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum, sum_toReal, sum_toReal,
+         mul_one, mul_one, sub_add_cancel]⟩
+  let r := ofRealWeights hw
+  have hr (x : α) : (r x).toReal = (1 - t) * (p x).toReal + t * (q x).toReal :=
+    ofRealWeights_toReal hw x
+  refine ⟨t, r, hr, ?_⟩
   have gain : (q a).toReal * Real.negMulLog t = t * (T + 1) := by
     rw [Real.negMulLog, show Real.log t = -((T + 1) / (q a).toReal) from Real.log_exp _]
     rw [neg_mul_neg, mul_left_comm, mul_div_cancel₀ _ hq.ne']
@@ -96,12 +94,6 @@ theorem exists_entropy_gt_of_new_atom [Finite α] {p q : PMF α} {a : α}
   change T < (1 - t) * T + t * (T + 1)
   linarith
 
-end Cslib.Probability.PMF
-
-namespace Cslib.BitString
-
-open Cslib.Probability.PMF
-
 /-- Every law with the same prescribed marginals is supported on the entropy maximizer. -/
 theorem IsKLocal.support_subset {ι : Type*} [Finite ι] {k : ℕ} {p q : PMF (ι → Bool)}
     (hp : IsKLocal k p) (h : SameMarginals k p q) : q.support ⊆ p.support := by
@@ -109,7 +101,7 @@ theorem IsKLocal.support_subset {ι : Type*} [Finite ι] {k : ℕ} {p q : PMF (�
   let := Fintype.ofFinite ι
   intro a ha
   by_contra hn
-  obtain ⟨t, r, _, _, hr, hlt⟩ := exists_entropy_gt_of_new_atom hn ha
+  obtain ⟨t, r, hr, hlt⟩ := exists_entropy_gt_of_new_atom hn ha
   refine hlt.not_ge (hp r fun s hs => ?_)
   ext u
   apply (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
