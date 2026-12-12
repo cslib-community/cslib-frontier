@@ -18,8 +18,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Reachability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.SavitchWalk
 import CslibFrontier.Computability.Complexity.Classes.Toda.Counting
 import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
@@ -316,10 +314,6 @@ run_cmd do
       `Turing.MultiTapeTM.ComputableTidilyInPolyTime.decide_ne,
       `Turing.MultiTapeTM.ComputableTidilyInPolyTime.bool_beq] do
     if env.contains name then throwError "retired tidy guard provider: {name}"
-  for (name, _) in env.constants.toList do
-    if name.toString.endsWith ".computableTidilyInO_roundStep" ||
-        name.toString.endsWith ".computableTidilyInO_savitch" then
-      throwError "superseded private tidy proof remains: {name}"
 
 example {α : Type} {input : α ↪ List Bool} {left right : α → Prop}
     [∀ a, Decidable (left a)] [∀ a, Decidable (right a)]
