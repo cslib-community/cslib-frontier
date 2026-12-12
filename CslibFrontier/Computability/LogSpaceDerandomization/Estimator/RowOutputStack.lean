@@ -308,18 +308,26 @@ private theorem gatedOrdinalOutput {R : Type} (resolved : Option ℕ) (count : �
     · simp only [hi, ite_true, Option.any_some, decide_eq_true_eq, Option.elim_some]
     · simp only [hi, ite_false, Option.any_none, Bool.false_eq_true, Option.elim_none]
 
+/-- The signed digit of the addressed row output and scheduled arithmetic node. -/
+@[expose] noncomputable def numericEntryDigit {ι : Type} (x : RetentionInputDigits ι)
+    (pos : ℕ → Option ι) (K count : ℕ) (entry : NumericEntry e) : Dig :=
+  NumCtx.dig (x.rowOutputOperand pos K count (pos entry.position.ordinal))
+    ⟨(entryNode entry).val, entry.position.place, 0⟩
+
 open Cslib.LogSpaceEstimation NormalizedMoments in
 /-- The score of a recovered source is zero off the exposure test, and is the
 selected entry's digit in the same clamped row when the test succeeds. -/
 @[expose] noncomputable def scoreRowDigit {ι : Type} (e : NumExpr RowOutputInput)
     (m walk capacity N K : ℕ) (c : RowAccessClass) (θ : ℝ) (b precision : ℕ)
     (q : KeptVisitInput) (node : SourceTour.Node K) (place : ℕ) (keep : ℕ → ℕ → Bool)
-    (x : RetentionInputDigits ι) (pos : ℕ → Option ι) : Dig :=
+    (x : RetentionInputDigits ι) (pos : ℕ → Option ι)
+    (numericNode : Option e.ScheduledNode := none) : Dig :=
   let count := compatibleCapacity capacity 1 0
   let resolved := SourceTour.retainedOrdinal m walk capacity N q node keep
   if SourceTour.retainedExposure m walk capacity N q node c θ b precision keep x pos then
-    (resolved.bind pos).elim zeroDig fun y =>
-      x.rowOutputDigits e pos capacity count (some y) place
+    resolved.elim zeroDig fun i =>
+      (pos i).elim zeroDig fun _ => numericEntryDigit x pos capacity count
+        ⟨numericNode, ⟨i, place⟩⟩
   else zeroDig
 
 open Cslib.LogSpaceEstimation NormalizedMoments in
@@ -331,10 +339,11 @@ theorem scoreRowDigit_of_exposure {ι : Type} (e : NumExpr RowOutputInput)
     (pass : SourceTour.retainedExposure m walk capacity N q node c θ b precision keep x pos =
       true)
     (ordinal : SourceTour.retainedOrdinal m walk capacity N q node keep = some i)
-    (endpoint : pos i = some y) :
-    scoreRowDigit e m walk capacity N K c θ b precision q node place keep x pos =
-      x.rowOutputDigits e pos capacity (compatibleCapacity capacity 1 0) (some y) place := by
-  simp only [scoreRowDigit, pass, ite_true, ordinal, Option.bind_some, endpoint, Option.elim_some]
+    (endpoint : pos i = some y) (numericNode : Option e.ScheduledNode := none) :
+    scoreRowDigit e m walk capacity N K c θ b precision q node place keep x pos numericNode =
+      numericEntryDigit x pos capacity (compatibleCapacity capacity 1 0)
+        ⟨numericNode, ⟨i, place⟩⟩ := by
+  simp only [scoreRowDigit, pass, ite_true, ordinal, endpoint, Option.elim_some]
 
 open Classical Cslib.LogSpaceEstimation TerminalFrame NormalizedMoments in
 /-- A retained score uses the row output at its selected ordinal and digit place.
@@ -344,10 +353,10 @@ theorem scoreProc_runsTo_of_row {S ι : Type} (e : NumExpr RowOutputInput)
     (m walk capacity N K : ℕ) (c : RowAccessClass) {θ : ℝ} (hθ : 0 ≤ θ)
     (b precision : ℕ) (q : KeptVisitInput) (node : SourceTour.Node K) (place : ℕ)
     (oracle : Request e capacity → S → OrdinalStack.Reply capacity × S)
-    (s : S) (keep : ℕ → ℕ → Bool) (x : RetentionInputDigits ι) (pos : ℕ → Option ι) :
+    (s : S) (keep : ℕ → ℕ → Bool) (x : RetentionInputDigits ι) (pos : ℕ → Option ι)
+    (numericNode : Option e.ScheduledNode) :
     let count := compatibleCapacity capacity 1 0
-    let output (i : ℕ) :=
-      x.rowOutputDigits e pos capacity count (pos i) place
+    let output (i : ℕ) := numericEntryDigit x pos capacity count ⟨numericNode, ⟨i, place⟩⟩
     (∀ r, oracle (.inl (.inr (.inl r))) s =
       (ordinalRetentionReply m walk capacity N q
         (fun req i live => (i.elim false (keep (q.producingGroup - req.lag)), live)) r s).map
@@ -359,16 +368,18 @@ theorem scoreProc_runsTo_of_row {S ι : Type} (e : NumExpr RowOutputInput)
     (∀ j ≤ precision, oracle (.inl (.inr (.inr (finalRankRoute false j)))) s =
       (.inr (.inr (.inr (x.finalRankDigits pos capacity count j))), s)) →
     (∀ i < count,
-      oracle (.inr (.inl ⟨none, ⟨i, place⟩⟩)) s = (.inr (.inr (.inr (output i))), s)) →
-    let score := scoreProc e m walk capacity N K c θ b precision
-    let digit := scoreRowDigit e m walk capacity N K c θ b precision q node place keep x pos
+      oracle (.inr (.inl ⟨numericNode, ⟨i, place⟩⟩)) s =
+        (.inr (.inr (.inr (output i))), s)) →
+    let score := scoreProc e m walk capacity N K c θ b precision numericNode
+    let digit := scoreRowDigit e m walk capacity N K c θ b precision q node place
+      keep x pos numericNode
     score.raw.RunsTo ((q, node), place) oracle (score.start ((q, node), place), none) s
       (digit, s) := by
   intro count output hgroup hidle hentry hrank houtput score digit
   let resolved := SourceTour.retainedOrdinal m walk capacity N q node keep
-  apply scoreProc_runsTo (node := none)
+  apply scoreProc_runsTo (node := numericNode)
   have run := SourceTour.routedRetainedScoreProc_runsTo m walk capacity N q node c hθ
-    b precision s keep x pos output (fun r => oracle (scoreRequest place r))
+    b precision s keep x pos output (fun r => oracle (scoreRequest place r numericNode))
     hgroup hidle hentry hrank houtput
   convert run using 2
   have equal : digit = (if SourceTour.retainedExposure m walk capacity N q node c θ b precision
@@ -378,9 +389,9 @@ theorem scoreProc_runsTo_of_row {S ι : Type} (e : NumExpr RowOutputInput)
     · obtain ⟨i, y, hi, hy⟩ := SourceTour.retainedExposure_endpoint m walk capacity N q node
         c hθ b precision keep x pos h
       have hr : resolved = some i := hi
-      simp only [h, ite_true, hr, Option.elim_some, output, hy, count]
+      simp only [h, ite_true, hr, Option.elim_some, output, count]
       exact scoreRowDigit_of_exposure e m walk capacity N K c θ b precision q node place
-        keep x pos h hi hy
+        keep x pos h hi hy numericNode
     · simp only [digit, scoreRowDigit, h, Bool.false_eq_true, ite_false]
   rw [equal]
   dsimp only [resolved]
@@ -498,9 +509,7 @@ read the clamped row, and administrative requests return signed zero. -/
     digit (x.finalRankDigits pos capacity count call.place)
   | .inl (.inr (.inr (.inr (.inr (.inr (.inr ⟨.currentClamp, ordinal⟩), call))))) =>
     digit ((pos ordinal).elim zeroDig fun y => x.entry y call.signal call.place)
-  | .inr (.inl ⟨node, entry⟩) =>
-    digit (NumCtx.dig (x.rowOutputOperand pos capacity count (pos entry.ordinal))
-      ⟨(entryNode ⟨node, entry⟩).val, entry.place, 0⟩)
+  | .inr (.inl entry) => digit (numericEntryDigit x pos capacity count entry)
   | _ => digit zeroDig
 
 open Cslib.LogSpaceEstimation TerminalFrame NormalizedMoments in
@@ -509,7 +518,8 @@ may replay an older producing group. The exposure and numeric calls read the
 current clamped row, and the idle request supplies signed zero. -/
 structure ScoreRowCalls (m walk capacity N K : ℕ) (q : KeptVisitInput)
     (node : SourceTour.Node K) (place precision : ℕ)
-    (native : Request e capacity → Prop) : Prop where
+    (native : Request e capacity → Prop)
+    (numericNode : Option e.ScheduledNode := none) : Prop where
   /-- Read the retained ordinal in an addressed group of the recovered source. -/
   retention : ∀ address : Option OrdinalRequest,
     (∀ a, address = some a → ∃ f, SourceTour.retainedAddress node = some f ∧
@@ -523,7 +533,8 @@ structure ScoreRowCalls (m walk capacity N K : ℕ) (q : KeptVisitInput)
   /-- Read the padded rank at a place used by the exposure test. -/
   rank : ∀ j ≤ precision, native (.inl (.inr (.inr (finalRankRoute false j))))
   /-- Evaluate the score expression at the selected ordinal and digit place. -/
-  numeric : ∀ i < compatibleCapacity capacity 1 0, native (.inr (.inl ⟨none, ⟨i, place⟩⟩))
+  numeric : ∀ i < compatibleCapacity capacity 1 0,
+    native (.inr (.inl ⟨numericNode, ⟨i, place⟩⟩))
 
 open Cslib.LogSpaceEstimation TerminalFrame in
 /-- The canonical row replies preserve the cursor and callback state. -/
@@ -546,9 +557,10 @@ open Cslib.LogSpaceEstimation TerminalFrame in
 /-- Changing the certificate for each row request preserves the route coverage. -/
 theorem ScoreRowCalls.imp {m walk capacity N K : ℕ} {q : KeptVisitInput}
     {node : SourceTour.Node K} {place precision : ℕ} {native other : Request e capacity → Prop}
-    (calls : ScoreRowCalls m walk capacity N K q node place precision native)
+    {numericNode : Option e.ScheduledNode}
+    (calls : ScoreRowCalls m walk capacity N K q node place precision native numericNode)
     (h : ∀ r, native r → other r) :
-    ScoreRowCalls m walk capacity N K q node place precision other where
+    ScoreRowCalls m walk capacity N K q node place precision other numericNode where
   retention address haddr := h _ (calls.retention address haddr)
   idle := h _ calls.idle
   coordinate i hi j hj := h _ (calls.coordinate i hi j hj)
@@ -559,12 +571,13 @@ open Cslib.LogSpaceEstimation TerminalFrame in
 /-- A legal suspended score frame has the certificate for its requested row call. -/
 theorem ScoreRowCalls.saved {m walk capacity N K : ℕ} {q : KeptVisitInput}
     {node : SourceTour.Node K} {place precision : ℕ} {native : Request e capacity → Prop}
-    (calls : ScoreRowCalls m walk capacity N K q node place precision native)
+    {numericNode : Option e.ScheduledNode}
+    (calls : ScoreRowCalls m walk capacity N K q node place precision native numericNode)
     (c : RowAccessClass) (θ : ℝ) (b : ℕ) :
-    let score := scoreProc e m walk capacity N K c θ b precision
+    let score := scoreProc e m walk capacity N K c θ b precision numericNode
     ∀ {z r}, score.Saves ((q, node), place) z r → native r := by
   intro score z r saved
-  obtain ⟨_, bound⟩ := scoreProc_saves_bound e m walk capacity N K c θ b precision
+  obtain ⟨_, bound⟩ := scoreProc_saves_bound e m walk capacity N K c θ b precision numericNode
   obtain ⟨source, rfl, next⟩ := bound saved
   cases source with
   | retention address =>
@@ -597,13 +610,15 @@ theorem scoreProc_row_calls {α Par S ι : Type} {capacity : ℕ}
     (m walk N K : ℕ) (c : RowAccessClass) {θ : ℝ} (hθ : 0 ≤ θ)
     (b precision : ℕ) (q : KeptVisitInput) (node : SourceTour.Node K) (place : ℕ)
     (s : S) (keep : ℕ → ℕ → Bool) (x : RetentionInputDigits ι) (pos : ℕ → Option ι)
-    (need : Request e capacity → ℕ) {AnswerOk : OrdinalStack.Reply capacity → Prop} :
-    let score := scoreProc e m walk capacity N K c θ b precision
+    (need : Request e capacity → ℕ) {AnswerOk : OrdinalStack.Reply capacity → Prop}
+    (numericNode : Option e.ScheduledNode) :
+    let score := scoreProc e m walk capacity N K c θ b precision numericNode
     let reply := scoreRowReply e m walk capacity N q keep x pos
-    let digit := scoreRowDigit e m walk capacity N K c θ b precision q node place keep x pos
+    let digit := scoreRowDigit e m walk capacity N K c θ b precision q node place
+      keep x pos numericNode
     let native (r : Request e capacity) := Calls P.body P.encFrame encS a W waiting
       (((r, none), none), s) (need r) (reply r s) AnswerOk
-    ScoreRowCalls m walk capacity N K q node place precision native →
+    ScoreRowCalls m walk capacity N K q node place precision native numericNode →
     let input := ((q, node), place)
     let readRow := fun r (state : ℕ × S) => (reply r state.2).map id (state.1, ·)
     (∀ word d, d = digit →
@@ -614,7 +629,7 @@ theorem scoreProc_row_calls {α Par S ι : Type} {capacity : ℕ}
   · intro word d hd
     subst d
     refine scoreProc_runsTo_of_row e m walk capacity N K c hθ b precision q node place readRow
-      (word, s) keep x pos ?_ rfl (fun _ _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+      (word, s) keep x pos numericNode ?_ rfl (fun _ _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
     intro address
     cases address with
     | none => rfl

@@ -557,6 +557,21 @@ theorem unitScoreAsk_of_score {k : P.κ} {tp : TPar} {rp : RPar}
       .inr (.inr (.inr (.inl {entry with node := some node}))) := by
   simp [unitScoreAsk, scoreOwner, hreader, hrow, hscore, unitScoreRequest]
 
+/-- The wrapper sends the probe guard and every retained score request to the same
+destination as an inverse reader constructed with the selected arithmetic node. -/
+theorem unitScoreAsk_on_inverseScoreRequest {k : P.κ} {tp : TPar} {rp : RPar}
+    {input : Option ((KeptVisitInput × SourceTour.Node K) × ℕ)} {r : Row m} {i : ℕ}
+    (hreader : reader k = true) (hrow : (owner rp).row = some r)
+    (hscore : r.task.kind = .score i) (place : ℕ)
+    (request : Unit ⊕ SourceTour.RoutedScoreRequest capacity) :
+    unitScoreAsk P reader node owner k
+      ((tp, rp, input), .inr (request.map id (RowOutputStack.scoreRequest place ·))) =
+      .inr (request.map id (RowOutputStack.scoreRequest place · (some node))) := by
+  rcases request with guard | request
+  · simp [unitScoreAsk, scoreOwner, hreader, hrow, hscore, unitScoreRequest]
+  · cases request <;> simp [unitScoreAsk, scoreOwner, hreader, hrow, hscore,
+      unitScoreRequest, RowOutputStack.scoreRequest]
+
 /-- Other procedure kinds retain their requests even inside a score row. -/
 theorem unitScoreAsk_of_otherKind {k : P.κ} (h : reader k = false) (params) (q) :
     unitScoreAsk P reader node owner k (params, q) = q := by

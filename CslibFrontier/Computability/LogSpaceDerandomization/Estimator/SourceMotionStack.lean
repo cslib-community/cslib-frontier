@@ -18466,7 +18466,7 @@ theorem scoredTerminal_replayedProbe_calls_of_rows {φ β ι : Type} (hθ : 0 �
     keep x pos
   obtain ⟨scoreRun, hrows⟩ := RowOutputStack.scoreProc_row_calls row a rowStack rowBound
     m p.walk N K classify hθ b precision rowQuery node j s.2 keep x pos need
-    (AnswerOk := fun v => AnswerOk (.inl (.inl (.inr v)))) calls
+    (AnswerOk := fun v => AnswerOk (.inl (.inl (.inr v)))) none calls
   have hscore := scoreRun 0 (read node s.2 j) hread
   let digitInput := (fun (_, _, input) => input)
     (scoping.par ((digitRequest, historyOf (phase true :: waiting)), a))

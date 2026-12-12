@@ -577,7 +577,7 @@ example :
     dsimp only [count, NormalizedMoments.compatibleCapacity]
     positivity
   have run := RowOutputStack.scoreProc_runsTo_of_row expr 3 2 3 2 4 .auxiliary (θ := 1)
-    (by norm_num) 0 0 q node 4 oracle 11 (fun _ i => i == 0) x pos
+    (by norm_num) 0 0 q node 4 oracle 11 (fun _ i => i == 0) x pos none
     (fun _ => rfl) rfl (fun _ _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
   have exposed : SourceTour.retainedExposure 3 2 3 2 q node .auxiliary 1 0 0
       (fun _ i => i == 0) x pos = false := by
@@ -677,7 +677,8 @@ private theorem scoreFinalRank_zero (x : RetentionInputDigits Unit) (count : ℕ
   decide
 
 -- A successful exposure reads the second coordinate at the requested place.
--- The very same row gives digit zero one place earlier and restores the cursor in both runs.
+-- A selected child bypasses the outer scaling. The same row gives digit zero one place
+-- earlier and restores the cursor in both runs.
 example :
     let origin : ExactOrigin := ⟨[⟨0, 9⟩, ⟨1, 0⟩], ⟨0, 4⟩⟩
     let node := SourceTour.atSource (K := 4) origin [some 1, some 2]
@@ -685,15 +686,17 @@ example :
     let x : RetentionInputDigits Unit := ⟨fun _ i => unitBitDigit (if i = 0 then 0 else 4),
       fun _ => zeroDig⟩
     let pos : ℕ → Option Unit := fun i => if i = 0 then some () else none
-    let expr : NumExpr RowOutputInput := .leaf .second
+    let expr : NumExpr RowOutputInput := .mul (.const 1 4) (.leaf .second)
+    let selected : expr.ScheduledNode := ⟨.main (.leaf .second), by
+      exact NumExpr.child_mem_nodes expr.main_mem_nodes (b := true)⟩
     let oracle := RowOutputStack.scoreRowReply (S := ℕ) expr 3 2 3 2 q
       (fun _ i => i == 0) x pos
-    let score := RowOutputStack.scoreProc expr 3 2 3 2 4 .auxiliary 1 0 0
+    let score := RowOutputStack.scoreProc expr 3 2 3 2 4 .auxiliary 1 0 0 (some selected)
     score.raw.RunsTo ((q, node), 4) oracle (score.start ((q, node), 4), none) 11
       (toDig 1, 11) ∧
     score.raw.RunsTo ((q, node), 3) oracle (score.start ((q, node), 3), none) 11
       (zeroDig, 11) := by
-  intro origin node q x pos expr oracle score
+  intro origin node q x pos expr selected oracle score
   let count := NormalizedMoments.compatibleCapacity 3 1 0
   have ordinal : SourceTour.retainedOrdinal 3 2 3 2 q node (fun _ i => i == 0) = some 0 := by
     decide
@@ -711,15 +714,16 @@ example :
     norm_num [RowAccessClass.entryThreshold, RowAccessClass.rankThreshold,
       RetentionInputDigits.firstRankOperand, pos, x, zeroDig, unitBitDigit, toDig]
   have run (j : ℕ) := RowOutputStack.scoreProc_runsTo_of_row expr 3 2 3 2 4 .auxiliary (θ := 1)
-    (by norm_num) 0 0 q node j oracle 11 (fun _ i => i == 0) x pos
+    (by norm_num) 0 0 q node j oracle 11 (fun _ i => i == 0) x pos (some selected)
     (fun _ => rfl) rfl (fun _ _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
-  simp only [RowOutputStack.scoreRowDigit, exposed, ordinal, Option.bind_some, ↓reduceIte] at run
-  have digit (j : ℕ) : x.rowOutputDigits expr pos 3 count (some ()) j = unitBitDigit 4 j := by
+  simp only [RowOutputStack.scoreRowDigit, exposed, ordinal, Option.elim_some, ↓reduceIte] at run
+  have digit (j : ℕ) :
+      x.rowOutputDigits (.leaf .second) pos 3 count (some ()) j = unitBitDigit 4 j := by
     rw [RetentionInputDigits.rowOutputDigits, NumCtx.dig_leaf]
     rfl
   have applyRun (j : ℕ) := run j
   change ∀ j, score.raw.RunsTo ((q, node), j) oracle (score.start ((q, node), j), none) 11
-    (x.rowOutputDigits expr pos 3 count (some ()) j, 11) at applyRun
+    (x.rowOutputDigits (.leaf .second) pos 3 count (some ()) j, 11) at applyRun
   simp only [digit] at applyRun
   exact ⟨applyRun 4, applyRun 3⟩
 
