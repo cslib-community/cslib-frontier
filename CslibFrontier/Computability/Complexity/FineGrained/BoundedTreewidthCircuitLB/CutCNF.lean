@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Circuit.TreewidthSeparator
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
-import CslibFrontier.Computability.Circuit.Program
+import CslibFrontier.Computability.Circuit.CutProgram
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.List.GetD
@@ -845,127 +845,6 @@ private def evalFullOp2 (op : (fullSignature 2 Bool).Op) (a b : Bool) : Bool :=
   | .con v => v
   | .fn f => f (fun i => if i.val = 0 then a else b)
 
-private def wireRank {n g : ℕ} : Wire n g → ℕ
-  | .input _ => 0
-  | .gate j => j.val + 1
-
-private theorem wireRank_lines_lt {σ : Signature} {n g : ℕ} (p : Program σ n g) (j : Fin g)
-    (a : Fin (σ.Arity (p.lines j).op)) :
-    wireRank ((p.lines j).wires a) < wireRank (n := n) (.gate j) := by
-  cases hw : (p.lines j).wires a with
-  | input _ => exact Nat.succ_pos _
-  | gate j' => exact Nat.succ_lt_succ (p.lt_of_lines_wires_eq_gate j a j' hw)
-
-private def residualEvalB2 {r : ℕ} (W : Circuit (fullSignature 2 Bool) r 1)
-    (Cut : Finset (Fin W.size)) (z : Fin W.size → Bool) (y : BitString r) :
-    Wire r W.size → Bool
-  | .input i => y i
-  | .gate j =>
-    if j ∈ Cut then z j
-    else fullInterpretation (k := 2) (W.program.lines j).op
-      fun a => residualEvalB2 W Cut z y ((W.program.lines j).wires a)
-termination_by w => wireRank w
-decreasing_by exact wireRank_lines_lt W.program j a
-
-private def gateCheckB2 {r : ℕ} (W : Circuit (fullSignature 2 Bool) r 1)
-    (Cut : Finset (Fin W.size)) (z : Fin W.size → Bool) (y : BitString r) (j : Fin W.size) :
-    Bool :=
-  fullInterpretation (k := 2) (W.program.lines j).op
-    fun a => residualEvalB2 W Cut z y ((W.program.lines j).wires a)
-
-private theorem residualEvalB2_input {r : ℕ} (W : Circuit (fullSignature 2 Bool) r 1)
-    (Cut : Finset (Fin W.size)) (z : Fin W.size → Bool) (y : BitString r) (i : Fin r) :
-    residualEvalB2 W Cut z y (.input i) = y i := by
-  rw [residualEvalB2]
-
-private theorem residualEvalB2_gate_of_mem {r : ℕ} (W : Circuit (fullSignature 2 Bool) r 1)
-    (Cut : Finset (Fin W.size)) (z : Fin W.size → Bool) (y : BitString r)
-    {j : Fin W.size} (hj : j ∈ Cut) :
-    residualEvalB2 W Cut z y (.gate j) = z j := by
-  rw [residualEvalB2]; exact ite_eq_left hj
-
-private theorem residualEvalB2_gate_of_notMem {r : ℕ} (W : Circuit (fullSignature 2 Bool) r 1)
-    (Cut : Finset (Fin W.size)) (z : Fin W.size → Bool) (y : BitString r)
-    {j : Fin W.size} (hj : j ∉ Cut) :
-    residualEvalB2 W Cut z y (.gate j) = gateCheckB2 W Cut z y j := by
-  rw [residualEvalB2]; exact ite_eq_right hj
-
-private theorem residualEvalB2_congr {r : ℕ} (W : Circuit (fullSignature 2 Bool) r 1)
-    (Cut : Finset (Fin W.size)) {z₁ z₂ : Fin W.size → Bool}
-    (hz : ∀ j ∈ Cut, z₁ j = z₂ j) (y : BitString r) (w : Wire r W.size) :
-    residualEvalB2 W Cut z₁ y w = residualEvalB2 W Cut z₂ y w := by
-  cases w with
-  | input i => rw [residualEvalB2_input, residualEvalB2_input]
-  | gate j =>
-    induction j using WellFoundedLT.induction with
-    | ind j ih =>
-      by_cases hj : j ∈ Cut
-      · rw [residualEvalB2_gate_of_mem W Cut _ y hj, residualEvalB2_gate_of_mem W Cut _ y hj,
-          hz j hj]
-      · rw [residualEvalB2_gate_of_notMem W Cut _ y hj,
-          residualEvalB2_gate_of_notMem W Cut _ y hj, gateCheckB2, gateCheckB2]
-        refine congrArg (fullInterpretation (k := 2) (W.program.lines j).op) (funext fun a => ?_)
-        cases hwa : (W.program.lines j).wires a with
-        | input _ => rw [residualEvalB2_input, residualEvalB2_input]
-        | gate j' => exact ih j' (W.program.lt_of_lines_wires_eq_gate j a j' hwa)
-
-private theorem eval_eq_iff_exists_cutAssign {r : ℕ} (W : Circuit (fullSignature 2 Bool) r 1)
-    (Cut : Finset (Fin W.size)) (y : BitString r) (target : Bool) :
-    W.eval (fullInterpretation (k := 2)) y 0 = target ↔
-      ∃ z : Fin W.size → Bool,
-        residualEvalB2 W Cut z y (W.outputs 0) = target ∧
-        ∀ j ∈ Cut, gateCheckB2 W Cut z y j = z j := by
-  have htrace_gate (j : Fin W.size) :
-      W.program.trace (fullInterpretation (k := 2)) y (.gate j) =
-        fullInterpretation (k := 2) (W.program.lines j).op
-          fun a => W.program.trace (fullInterpretation (k := 2)) y ((W.program.lines j).wires a) :=
-    (W.program.lines_eval (fullInterpretation (k := 2)) y j).symm
-  have hres_eq (z : Fin W.size → Bool) (hcons : ∀ j ∈ Cut, gateCheckB2 W Cut z y j = z j)
-      (w : Wire r W.size) :
-      residualEvalB2 W Cut z y w = W.program.trace (fullInterpretation (k := 2)) y w := by
-    cases w with
-    | input i => exact residualEvalB2_input W Cut z y i
-    | gate j =>
-      induction j using WellFoundedLT.induction with
-      | ind j ih =>
-        have hstep : gateCheckB2 W Cut z y j =
-            W.program.trace (fullInterpretation (k := 2)) y (.gate j) := by
-          rw [gateCheckB2, htrace_gate]
-          refine congrArg (fullInterpretation (k := 2) (W.program.lines j).op) (funext fun a => ?_)
-          cases hwa : (W.program.lines j).wires a with
-          | input i => exact residualEvalB2_input W Cut z y i
-          | gate j' => exact ih j' (W.program.lt_of_lines_wires_eq_gate j a j' hwa)
-        by_cases hj : j ∈ Cut
-        · rw [residualEvalB2_gate_of_mem W Cut z y hj, ← hcons j hj, hstep]
-        · rw [residualEvalB2_gate_of_notMem W Cut z y hj, hstep]
-  constructor
-  · intro hev
-    let z : Fin W.size → Bool := fun j => W.program.eval (fullInterpretation (k := 2)) y j
-    have hstep_z (w : Wire r W.size) :
-        residualEvalB2 W Cut z y w = W.program.trace (fullInterpretation (k := 2)) y w := by
-      cases w with
-      | input i => exact residualEvalB2_input W Cut z y i
-      | gate j =>
-        induction j using WellFoundedLT.induction with
-        | ind j ih =>
-          by_cases hj : j ∈ Cut
-          · rw [residualEvalB2_gate_of_mem W Cut z y hj]; rfl
-          · rw [residualEvalB2_gate_of_notMem W Cut z y hj, gateCheckB2, htrace_gate]
-            refine congrArg (fullInterpretation (k := 2) (W.program.lines j).op)
-              (funext fun a => ?_)
-            cases hwa : (W.program.lines j).wires a with
-            | input i => exact residualEvalB2_input W Cut z y i
-            | gate j' => exact ih j' (W.program.lt_of_lines_wires_eq_gate j a j' hwa)
-    refine ⟨z, (hstep_z (W.outputs 0)).trans hev, fun j _ => ?_⟩
-    rw [gateCheckB2]
-    change fullInterpretation (k := 2) (W.program.lines j).op _ =
-      W.program.trace (fullInterpretation (k := 2)) y (.gate j)
-    rw [htrace_gate]
-    exact congrArg (fullInterpretation (k := 2) (W.program.lines j).op) (funext fun _ => hstep_z _)
-  · rintro ⟨z, hout, hcons⟩
-    rw [Circuit.eval, Function.comp_apply, ← hres_eq z hcons (W.outputs 0)]
-    exact hout
-
 private def lookupEnv (env : List (ℕ × Bool)) (w : ℕ) : Bool :=
   env.foldl (fun acc p => if p.1 = w then p.2 else acc) false
 
@@ -1056,19 +935,25 @@ private theorem evalFullOp2_line_code {r g : ℕ} (line : Line (fullSignature 2 
     · rfl
     · omega
 
-private theorem evalCodeCut_eq_residualEvalB2 {r : ℕ} (W : Circuit (fullSignature 2 Bool) r 1)
+private theorem evalCodeCut_eq_residualEval {r : ℕ} (W : Circuit (fullSignature 2 Bool) r 1)
     (cut : List ℕ) (Cut : Finset (Fin W.size)) (hcut_iff : ∀ j : Fin W.size, j.val ∈ cut ↔ j ∈ Cut)
     (z : Fin W.size → Bool) (y : BitString r) (env : List (ℕ × Bool)) :
+    let T := Cut.image Wire.gate
     (evalCodeCut r W.code.1 cut env).length = r + W.size ∧
     (∀ w : Wire r W.size,
       (∀ d ∈ residualWireDep W Cut w,
         lookupEnv env (depWireToNat r d) = Sum.elim y z d) →
-      (evalCodeCut r W.code.1 cut env).getD w.toNat false = residualEvalB2 W Cut z y w) ∧
+      (evalCodeCut r W.code.1 cut env).getD w.toNat false =
+        W.program.residualEval (fullInterpretation (k := 2)) T (Wire.elim y z) y w) ∧
     (∀ j : Fin W.size,
       (∀ d ∈ gateCheckWireDep W Cut j,
         lookupEnv env (depWireToNat r d) = Sum.elim y z d) →
-      gateCheckCodeCut r W.code.1 cut env j.val = gateCheckB2 W Cut z y j) := by
+      gateCheckCodeCut r W.code.1 cut env j.val =
+        W.program.gateCheck (fullInterpretation (k := 2)) T (Wire.elim y z) y (.gate j)) := by
+  intro T
   have hlen_code : W.code.1.length = W.size := Circuit.length_code_fst W
+  have hin_notMem (i : Fin r) : (Wire.input i : Wire r W.size) ∉ T := by simp [T]
+  have hgate_mem (j : Fin W.size) : (Wire.gate j : Wire r W.size) ∈ T ↔ j ∈ Cut := by simp [T]
   have hpref (t : ℕ) (ht : t ≤ W.size) :
       let vals := ((W.code.1.zipIdx).take t).foldl (evalCodeCutStep (r, cut, env))
         ((List.range r).map (lookupEnv env))
@@ -1077,7 +962,8 @@ private theorem evalCodeCut_eq_residualEvalB2 {r : ℕ} (W : Circuit (fullSignat
       (∀ j : Fin W.size, j.val < t →
         (∀ d ∈ residualWireDep W Cut (.gate j),
           lookupEnv env (depWireToNat r d) = Sum.elim y z d) →
-        vals.getD (r + j.val) false = residualEvalB2 W Cut z y (.gate j)) := by
+        vals.getD (r + j.val) false =
+          W.program.residualEval (fullInterpretation (k := 2)) T (Wire.elim y z) y (.gate j)) := by
     induction t with
     | zero =>
       refine ⟨by simp, fun i => by simp [List.getD_eq_getElem?_getD, i.isLt], fun _ hj => by omega⟩
@@ -1098,21 +984,25 @@ private theorem evalCodeCut_eq_residualEvalB2 {r : ℕ} (W : Circuit (fullSignat
           rw [ite_eq_left rfl]
           by_cases hcut : t ∈ cut
           · have hCut : (⟨t, ht_lt⟩ : Fin W.size) ∈ Cut := (hcut_iff ⟨t, ht_lt⟩).mp hcut
-            rw [ite_eq_left hcut, residualEvalB2_gate_of_mem W Cut z y hCut]
+            rw [ite_eq_left hcut,
+              W.program.residualEval_of_mem _ T _ y ((hgate_mem ⟨t, ht_lt⟩).mpr hCut)]
             exact hag (.inr ⟨t, ht_lt⟩) (by rw [residualWireDep_gate_of_mem W Cut hCut]; simp)
           · have hnotCut : (⟨t, ht_lt⟩ : Fin W.size) ∉ Cut :=
               fun h => hcut ((hcut_iff ⟨t, ht_lt⟩).mpr h)
-            rw [ite_eq_right hcut, residualEvalB2_gate_of_notMem W Cut z y hnotCut, gateCheckB2,
+            rw [ite_eq_right hcut,
+              W.program.residualEval_of_notMem_gate _ T _ y
+                (mt (hgate_mem ⟨t, ht_lt⟩).mp hnotCut),
               code_getElem_eq_lines W ⟨t, ht_lt⟩]
             refine evalFullOp2_line_code (W.program.lines ⟨t, ht_lt⟩) _
-              (residualEvalB2 W Cut z y) fun a => ?_
+              (W.program.residualEval (fullInterpretation (k := 2)) T (Wire.elim y z) y) fun a => ?_
             have hsub : ∀ d ∈ residualWireDep W Cut ((W.program.lines ⟨t, ht_lt⟩).wires a),
                 lookupEnv env (depWireToNat r d) = Sum.elim y z d := fun d hd =>
               hag d (residualWireDep_gate_of_notMem W Cut hnotCut ▸
                 Finset.mem_biUnion.mpr ⟨a, Finset.mem_univ a, hd⟩)
             cases hwa : (W.program.lines ⟨t, ht_lt⟩).wires a with
             | input i =>
-              rw [Wire.toNat_input, hin i, residualEvalB2_input]
+              rw [Wire.toNat_input, hin i,
+                W.program.residualEval_of_notMem_input _ T _ y (hin_notMem i)]
               exact hsub (.inl i) (by rw [hwa, residualWireDep_input]; simp)
             | gate j' =>
               rw [Wire.toNat_gate]
@@ -1125,18 +1015,20 @@ private theorem evalCodeCut_eq_residualEvalB2 {r : ℕ} (W : Circuit (fullSignat
   obtain ⟨hL, hin, hgt⟩ := htake ▸ hpref W.size le_rfl
   have hwire : ∀ w : Wire r W.size,
       (∀ d ∈ residualWireDep W Cut w, lookupEnv env (depWireToNat r d) = Sum.elim y z d) →
-      (evalCodeCut r W.code.1 cut env).getD w.toNat false = residualEvalB2 W Cut z y w := by
+      (evalCodeCut r W.code.1 cut env).getD w.toNat false =
+        W.program.residualEval (fullInterpretation (k := 2)) T (Wire.elim y z) y w := by
     rintro (i | j) hag
-    · rw [Wire.toNat_input, residualEvalB2_input, evalCodeCut, hin i]
+    · rw [Wire.toNat_input, W.program.residualEval_of_notMem_input _ T _ y (hin_notMem i),
+        evalCodeCut, hin i]
       exact hag (.inl i) (by rw [residualWireDep_input]; simp)
     · exact hgt j j.isLt hag
   refine ⟨hL, hwire, fun j hag => ?_⟩
   have hj_code : j.val < W.code.1.length := by rw [hlen_code]; exact j.isLt
   have hgate_eq : W.code.1.getD j.val (.con false, []) = (W.program.lines j).code := by
     rw [List.getD_eq_getElem _ _ hj_code, code_getElem_eq_lines W j]
-  rw [gateCheckCodeCut, hgate_eq, gateCheckB2]
+  rw [gateCheckCodeCut, hgate_eq, Program.gateCheck]
   exact evalFullOp2_line_code (W.program.lines j) (evalCodeCut r W.code.1 cut env)
-    (residualEvalB2 W Cut z y) fun a =>
+    (W.program.residualEval (fullInterpretation (k := 2)) T (Wire.elim y z) y) fun a =>
       hwire _ fun d hd => hag d (Finset.mem_biUnion.mpr ⟨a, Finset.mem_univ a, hd⟩)
 
 private def reindexWire (r : ℕ) (cut : List ℕ) (w : ℕ) : ℕ :=
@@ -1163,15 +1055,55 @@ def circuitCutCNF (K_dep K_chk : ℕ) (r : ℕ)
       else [(S_out.zip a).map fun p => (reindexWire r cut p.1, !p.2)]
   cutClauses ++ outClauses
 
+private theorem buildDepTable_entry_bounds (K_dep K_chk r : ℕ)
+    (gates : List ((fullSignature 2 Bool).Op × List ℕ)) (cut : List ℕ) :
+    ∀ w : ℕ, ((buildDepTable K_dep K_chk r gates cut).2.getD w []).length ≤ K_chk + 1 ∧
+      ∀ u ∈ (buildDepTable K_dep K_chk r gates cut).2.getD w [], u < r ∨ ∃ c ∈ cut, u = r + c := by
+  have hfold : ∀ (l : List (((fullSignature 2 Bool).Op × List ℕ) × ℕ)) (st : Bool × List (List ℕ)),
+      (∀ e ∈ st.2, e.length ≤ K_chk + 1 ∧ ∀ u ∈ e, u < r ∨ ∃ c ∈ cut, u = r + c) →
+      ∀ e ∈ (l.foldl (depTableStep K_dep K_chk (r, cut)) st).2,
+        e.length ≤ K_chk + 1 ∧ ∀ u ∈ e, u < r ∨ ∃ c ∈ cut, u = r + c := by
+    intro l
+    induction l with
+    | nil => intro st hst; exact hst
+    | cons elem l ih =>
+      intro st hst
+      refine ih _ fun e he => ?_
+      dsimp only [depTableStep] at he
+      by_cases hg : elem.2 ∈ cut
+      · simp only [hg, ↓reduceIte, List.mem_append, List.mem_singleton] at he
+        rcases he with he | rfl
+        · exact hst e he
+        · exact ⟨by simp, fun u hu => Or.inr ⟨elem.2, hg, List.mem_singleton.mp hu⟩⟩
+      · simp only [hg, ↓reduceIte, List.mem_append, List.mem_singleton] at he
+        rcases he with he | rfl
+        · exact hst e he
+        · split_ifs
+          · refine ⟨(foldl_dedupCapStep_props K_chk _ [] List.nodup_nil (Nat.zero_le _)).2.1,
+              fun u hu => ?_⟩
+            obtain ⟨w, _, huw⟩ := List.mem_flatMap.mp (dedupCap_subset K_chk _ hu)
+            by_cases hw : w < st.2.length
+            · rw [List.getD_eq_getElem _ _ hw] at huw
+              exact (hst _ (List.getElem_mem hw)).2 u huw
+            · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at huw
+              exact nomatch huw
+          · exact ⟨Nat.zero_le _, fun _ hu => nomatch hu⟩
+  have hall := hfold gates.zipIdx (true, (List.range r).map fun i => [i]) fun e he => by
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp he
+    exact ⟨by simp, fun u hu => Or.inl ((List.mem_singleton.mp hu).trans_lt (List.mem_range.mp hi))⟩
+  intro w
+  by_cases hw : w < (buildDepTable K_dep K_chk r gates cut).2.length
+  · rw [List.getD_eq_getElem _ _ hw]
+    exact hall _ (List.getElem_mem hw)
+  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
+    exact ⟨Nat.zero_le _, fun _ hu => nomatch hu⟩
+
 /-- Width (`≤ K_chk + 1`) and variable range (`< r + cut.length`) of `circuitCutCNF`. -/
-theorem circuitCutCNF_width_and_vars (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_dep)
-    (hK : K_dep ≤ K_chk) {r : ℕ} (W : Circuit (fullSignature 2 Bool) r 1) (cut : List ℕ)
-    (Cut : Finset (Fin W.size)) (hcut_iff : ∀ j : Fin W.size, j.val ∈ cut ↔ j ∈ Cut)
-    (target : Bool) :
-    (∀ cl ∈ circuitCutCNF K_dep K_chk r W.code cut target, cl.length ≤ K_chk + 1) ∧
-    (∀ cl ∈ circuitCutCNF K_dep K_chk r W.code cut target, ∀ lit ∈ cl, lit.1 < r + cut.length) := by
-  obtain ⟨htbl_len, hbd, _, _⟩ := buildDepTable_spec_full K_dep K_chk hK1 hK W cut Cut hcut_iff
-  set tbl := (buildDepTable K_dep K_chk r W.code.1 cut).2
+theorem circuitCutCNF_width_and_vars (K_dep K_chk r : ℕ)
+    (code : List ((fullSignature 2 Bool).Op × List ℕ) × List ℕ) (cut : List ℕ) (target : Bool) :
+    (∀ cl ∈ circuitCutCNF K_dep K_chk r code cut target, cl.length ≤ K_chk + 1) ∧
+    (∀ cl ∈ circuitCutCNF K_dep K_chk r code cut target, ∀ lit ∈ cl, lit.1 < r + cut.length) := by
+  have htbl := buildDepTable_entry_bounds K_dep K_chk r code.1 cut
   have hreidx_lt : ∀ w, (w < r ∨ ∃ c ∈ cut, w = r + c) → reindexWire r cut w < r + cut.length := by
     rintro w (hwr | ⟨c, hc, rfl⟩)
     · rw [reindexWire, ite_eq_left hwr]; omega
@@ -1182,26 +1114,23 @@ theorem circuitCutCNF_width_and_vars (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_dep)
     intro lit hlit
     obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hlit
     exact hreidx_lt p.1 (hS p.1 (List.of_mem_zip hp).1)
-  have htbl_mem (w u : ℕ) (hu : u ∈ tbl.getD w []) : u < r ∨ ∃ c ∈ cut, u = r + c := by
-    by_cases hw : w < r + W.size
-    · exact (hbd w hw).2 u hu |>.imp id fun ⟨c, hc, _, h⟩ => ⟨c, hc, h⟩
-    · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at hu; exact nomatch hu
-  have hcut_deps_mem (c u : ℕ) (hu : u ∈ cutGateDeps K_chk W.code.1 tbl c) :
+  have hcut_deps_mem (c u : ℕ)
+      (hu : u ∈ cutGateDeps K_chk code.1 (buildDepTable K_dep K_chk r code.1 cut).2 c) :
       u < r ∨ ∃ c' ∈ cut, u = r + c' := by
     obtain ⟨w, _, huw⟩ := List.mem_flatMap.mp (dedupCap_subset K_chk _ hu)
-    exact htbl_mem w u huw
+    exact (htbl w).2 u huw
   constructor
   · intro cl hcl
     simp only [circuitCutCNF, List.mem_append, List.mem_flatMap, List.mem_map] at hcl
     rcases hcl with ⟨c, _, a, ha, rfl⟩ | ⟨a, ha, hif⟩
-    · have : ((cutGateDeps K_chk W.code.1 (buildDepTable K_dep K_chk r W.code.1 cut).2 c).zip
-          a).length ≤ K_chk := by
-        rw [List.length_zip, BitString.mem_enumList.mp ha]; omega
-      simp only [List.length_cons, List.length_map]; omega
+    · have ha_len := BitString.mem_enumList.mp ha
+      simp only [List.length_cons, List.length_map, List.length_zip, ha_len]; omega
     · split_ifs at hif
       · exact nomatch hif
       · rw [List.mem_singleton] at hif; subst hif
-        rw [List.length_map, List.length_zip, BitString.mem_enumList.mp ha]; omega
+        have hlen_out := (htbl (code.2.getD 0 0)).1
+        have ha_len := BitString.mem_enumList.mp ha
+        simp only [List.length_map, List.length_zip, ha_len]; omega
   · intro cl hcl lit hlit
     simp only [circuitCutCNF, List.mem_append, List.mem_flatMap, List.mem_map] at hcl
     rcases hcl with ⟨c, hc, a, _, rfl⟩ | ⟨a, _, hif⟩
@@ -1211,7 +1140,7 @@ theorem circuitCutCNF_width_and_vars (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_dep)
     · split_ifs at hif
       · exact nomatch hif
       · rw [List.mem_singleton] at hif; subst hif
-        exact hS_lt _ (htbl_mem _) a lit hlit
+        exact hS_lt _ (htbl _).2 a lit hlit
 
 private theorem clause_eval_neg_zip_false (σ : ℕ → Bool) (f : ℕ → ℕ) (S : List ℕ) :
     Clause.eval σ ((S.zip (S.map (σ ∘ f))).map fun p => (f p.1, !p.2)) = false := by
@@ -1296,7 +1225,9 @@ private theorem circuitCutCNF_cutClauses_iff (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_
         gateCheckCodeCut r W.code.1 cut ((cutGateDeps K_chk W.code.1 tbl c).zip a) c) ::
         ((cutGateDeps K_chk W.code.1 tbl c).zip a).map
           fun p => (reindexWire r cut p.1, !p.2)) = true) ↔
-      ∀ j ∈ Cut, gateCheckB2 W Cut zFull y j = zFull j := by
+      ∀ j ∈ Cut,
+        W.program.gateCheck (fullInterpretation (k := 2)) (Cut.image Wire.gate) (Wire.elim y zFull)
+          y (.gate j) = zFull j := by
   intro Cut tbl σ zFull
   have hcut_iff : ∀ j : Fin W.size, j.val ∈ cut ↔ j ∈ Cut := fun j => by simp [Cut]
   obtain ⟨htbl_len, hbd, _, hdom⟩ := buildDepTable_spec_full K_dep K_chk hK1 hK W cut Cut hcut_iff
@@ -1311,8 +1242,9 @@ private theorem circuitCutCNF_cutClauses_iff (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_
       (hm : ∀ i (hi : i < (cutGateDeps K_chk W.code.1 tbl j.val).length),
         σ (reindexWire r cut (cutGateDeps K_chk W.code.1 tbl j.val)[i]) = a[i]'(ha ▸ hi)) :
       gateCheckCodeCut r W.code.1 cut ((cutGateDeps K_chk W.code.1 tbl j.val).zip a) j.val =
-        gateCheckB2 W Cut zFull y j :=
-    (evalCodeCut_eq_residualEvalB2 W cut Cut hcut_iff zFull y _).2.2 j fun d hd =>
+        W.program.gateCheck (fullInterpretation (k := 2)) (Cut.image Wire.gate) (Wire.elim y zFull)
+          y (.gate j) :=
+    (evalCodeCut_eq_residualEval W cut Cut hcut_iff zFull y _).2.2 j fun d hd =>
       lookupEnv_cut_agree W cut Cut hcut_iff y z _ a ha hm ((hchk_dom j hj).2 _ |>.mpr ⟨d, hd, rfl⟩)
         (by
           cases d with
@@ -1355,7 +1287,8 @@ private theorem circuitCutCNF_outClauses_iff (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_
           (W.code.2.getD 0 0) false = target then []
         else [((tbl.getD (W.code.2.getD 0 0) []).zip a).map
           fun p => (reindexWire r cut p.1, !p.2)]) = true) ↔
-      residualEvalB2 W Cut zFull y (W.outputs 0) = target := by
+      W.program.residualEval (fullInterpretation (k := 2)) (Cut.image Wire.gate)
+        (Wire.elim y zFull) y (W.outputs 0) = target := by
   intro Cut tbl σ zFull
   have hcut_iff : ∀ j : Fin W.size, j.val ∈ cut ↔ j ∈ Cut := fun j => by simp [Cut]
   obtain ⟨htbl_len, hbd, _, hdom⟩ := buildDepTable_spec_full K_dep K_chk hK1 hK W cut Cut hcut_iff
@@ -1366,8 +1299,9 @@ private theorem circuitCutCNF_outClauses_iff (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_
   have hout_agree (a : List Bool) (ha : S_out.length = a.length)
       (hm : ∀ i (hi : i < S_out.length), σ (reindexWire r cut S_out[i]) = a[i]'(ha ▸ hi)) :
       (evalCodeCut r W.code.1 cut (S_out.zip a)).getD (W.outputs 0).toNat false =
-        residualEvalB2 W Cut zFull y (W.outputs 0) :=
-    (evalCodeCut_eq_residualEvalB2 W cut Cut hcut_iff zFull y (S_out.zip a)).2.1 (W.outputs 0)
+        W.program.residualEval (fullInterpretation (k := 2)) (Cut.image Wire.gate)
+          (Wire.elim y zFull) y (W.outputs 0) :=
+    (evalCodeCut_eq_residualEval W cut Cut hcut_iff zFull y (S_out.zip a)).2.1 (W.outputs 0)
       fun d hd => lookupEnv_cut_agree W cut Cut hcut_iff y z S_out a ha hm
         ((hwire_dom (W.outputs 0) _).mpr ⟨d, hd, rfl⟩) (by
           cases d with
@@ -1405,8 +1339,11 @@ private theorem circuitCutCNF_eval_iff_cutAssign (K_dep K_chk : ℕ) (hK1 : 1 �
     let zFull : Fin W.size → Bool := fun j =>
       if hj : j.val ∈ cut then z ⟨cut.idxOf j.val, List.idxOf_lt_length_of_mem hj⟩ else false
     (circuitCutCNF K_dep K_chk r W.code cut target).eval σ = true ↔
-      residualEvalB2 W Cut zFull y (W.outputs 0) = target ∧
-      ∀ j ∈ Cut, gateCheckB2 W Cut zFull y j = zFull j := by
+      W.program.residualEval (fullInterpretation (k := 2)) (Cut.image Wire.gate)
+        (Wire.elim y zFull) y (W.outputs 0) = target ∧
+      ∀ j ∈ Cut,
+        W.program.gateCheck (fullInterpretation (k := 2)) (Cut.image Wire.gate)
+          (Wire.elim y zFull) y (.gate j) = zFull j := by
   intro Cut σ zFull
   simp only [circuitCutCNF, CNF.eval_append, Bool.and_eq_true, CNF.eval_flatMap_eq_true_iff,
     CNF.eval_map_eq_true_iff, BitString.mem_enumList]
@@ -1429,29 +1366,39 @@ theorem eval_eq_iff_exists_eval_circuitCutCNF (K_dep K_chk : ℕ) (hK1 : 1 ≤ K
           (fun v => if hv : v < r then y ⟨v, hv⟩
             else if hz : v - r < cut.length then z ⟨v - r, hz⟩ else false) = true := by
   let Cut : Finset (Fin W.size) := Finset.univ.filter fun j => j.val ∈ cut
-  rw [eval_eq_iff_exists_cutAssign W Cut y target]
+  let T : Finset (Wire r W.size) := Cut.image Wire.gate
+  change W.program.trace (fullInterpretation (k := 2)) y (W.outputs 0) = target ↔ _
+  rw [W.program.trace_eq_iff_exists_cutAssign
+    (fullInterpretation (k := 2)) T y (W.outputs 0) target]
   constructor
-  · rintro ⟨zFull, hout, hcons⟩
+  · rintro ⟨yCut, hout, hcons⟩
     let z : Fin cut.length → Bool :=
-      fun i => zFull ⟨cut[i.val], hcut_lt _ (List.getElem_mem i.isLt)⟩
+      fun i => yCut (.gate ⟨cut[i.val], hcut_lt _ (List.getElem_mem i.isLt)⟩)
+    let zFull : Fin W.size → Bool := fun j =>
+      if hj : j.val ∈ cut then z ⟨cut.idxOf j.val, List.idxOf_lt_length_of_mem hj⟩ else false
     refine ⟨z, (circuitCutCNF_eval_iff_cutAssign K_dep K_chk hK1 hK W cut hcut_lt hok y target
       z).mpr ?_⟩
-    have hz_eq : ∀ j ∈ Cut,
-        (if hj : j.val ∈ cut then z ⟨cut.idxOf j.val, List.idxOf_lt_length_of_mem hj⟩ else false) =
-          zFull j := fun j hj => by
+    have hy_eq : ∀ w ∈ T, Wire.elim y zFull w = yCut w := by
+      intro w hw
+      obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp hw
       have hjc : j.val ∈ cut := (Finset.mem_filter.mp hj).2
-      simp only [hjc, ↓reduceDIte, z]
-      exact congrArg zFull (Fin.ext (List.getElem_idxOf (List.idxOf_lt_length_of_mem hjc)))
-    refine ⟨(residualEvalB2_congr W Cut hz_eq y (W.outputs 0)).trans hout, fun j hj => ?_⟩
-    dsimp only; rw [hz_eq j hj, gateCheckB2]
-    have harg : (fun a => residualEvalB2 W Cut _ y ((W.program.lines j).wires a)) =
-        (fun a => residualEvalB2 W Cut zFull y ((W.program.lines j).wires a)) :=
-      funext fun _ => residualEvalB2_congr W Cut hz_eq y _
-    rw [harg]; exact hcons j hj
+      simp only [Wire.elim_gate, zFull, hjc, ↓reduceDIte, z]
+      exact congrArg (fun k => yCut (.gate k))
+        (Fin.ext (List.getElem_idxOf (List.idxOf_lt_length_of_mem hjc)))
+    refine ⟨(W.program.residualEval_congr _ T hy_eq y (W.outputs 0)).trans hout, fun j hj => ?_⟩
+    have hmem : (Wire.gate j : Wire r W.size) ∈ T := Finset.mem_image_of_mem _ hj
+    calc W.program.gateCheck (fullInterpretation (k := 2)) T (Wire.elim y zFull) y (.gate j)
+        = W.program.gateCheck (fullInterpretation (k := 2)) T yCut y (.gate j) :=
+          W.program.gateCheck_congr _ T hy_eq y (.gate j)
+      _ = yCut (.gate j) := hcons (.gate j) hmem
+      _ = zFull j := (hy_eq (.gate j) hmem).symm
   · rintro ⟨z, hev⟩
-    exact ⟨fun j => if hj : j.val ∈ cut then
-        z ⟨cut.idxOf j.val, List.idxOf_lt_length_of_mem hj⟩ else false,
-      (circuitCutCNF_eval_iff_cutAssign K_dep K_chk hK1 hK W cut hcut_lt hok y target z).mp hev⟩
+    obtain ⟨hout, hcons⟩ :=
+      (circuitCutCNF_eval_iff_cutAssign K_dep K_chk hK1 hK W cut hcut_lt hok y target z).mp hev
+    refine ⟨Wire.elim y (fun j => if hj : j.val ∈ cut then
+        z ⟨cut.idxOf j.val, List.idxOf_lt_length_of_mem hj⟩ else false), hout, fun t ht => ?_⟩
+    obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp ht
+    exact hcons j hj
 
 /-! ### Polynomial-time certificates for `buildDepTable`, `evalCodeCut`, and `circuitCutCNF` -/
 

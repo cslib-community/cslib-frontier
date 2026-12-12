@@ -22,11 +22,10 @@ import CslibFrontier.Computability.Circuit.Boolean.ACC0
 import CslibFrontier.Computability.Circuit.Boolean.NegationNormalForm
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
 import CslibFrontier.Computability.Circuit.Boolean.ValiantDepthReduction
+import CslibFrontier.Computability.Circuit.CriticalPath
 import CslibFrontier.Computability.Circuit.Formula.Composition
 import CslibFrontier.Computability.Circuit.Unfolding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.NumberTheory.Bertrand
 
 /-!
@@ -1341,10 +1340,6 @@ theorem not_linear_size_log_depth_b2_of_starCoverCost_lb
 
 section DepthThreeDAGToStarCover
 
-private def wireRankUnb {n g : ℕ} : Wire n g → ℕ
-  | .input _ => 0
-  | .gate j => j.val + 1
-
 /-- Chase zero-cost `.not` chains in `p : Program Unbounded.signature n g` down to a literal
 `Sum.inl (i, pol)` or an `.and`/`.or` gate `Sum.inr (j, pol)`. -/
 private def stripNot {n g : ℕ} (p : Program Unbounded.signature n g)
@@ -1357,11 +1352,8 @@ private def stripNot {n g : ℕ} (p : Program Unbounded.signature n g)
       stripNot p ((p.lines j).wires ⟨0, by simp [h]⟩) (!pol)
     | .and _ => Sum.inr (j, pol)
     | .or _ => Sum.inr (j, pol)
-termination_by wireRankUnb w
-decreasing_by
-  cases hw : (p.lines j).wires ⟨0, by simp [h]⟩ with
-  | input _ => exact Nat.succ_pos _
-  | gate j' => exact Nat.succ_lt_succ (p.lt_of_lines_wires_eq_gate j _ j' hw)
+termination_by w.rank
+decreasing_by exact p.rank_lt_of_lines_eq j rfl ⟨0, by simp [h]⟩
 
 private def evalStripped {n g : ℕ} (p : Program Unbounded.signature n g) (x : BitString n) :
     (Fin n × Bool) ⊕ (Fin g × Bool) → Bool
@@ -1390,13 +1382,13 @@ private theorem stripNot_gate_props {n g : ℕ} (p : Program Unbounded.signature
     (h : stripNot p w pol = Sum.inr (j, b)) :
     (p.lines j).op ≠ .not ∧
     p.depthsWith Unbounded.andOrCost j ≤ p.wireDepthsWith Unbounded.andOrCost w ∧
-    j.val < wireRankUnb w := by
+    j.val < w.rank := by
   refine p.wire_induction
     (P := fun w => ∀ (pol : Bool) {j : Fin g} {b : Bool},
       stripNot p w pol = Sum.inr (j, b) →
         (p.lines j).op ≠ .not ∧
         p.depthsWith Unbounded.andOrCost j ≤ p.wireDepthsWith Unbounded.andOrCost w ∧
-        j.val < wireRankUnb w)
+        j.val < w.rank)
     (fun i pol _ _ hc => by simp [stripNot] at hc)
     (fun k ih pol j' b' hc => ?_) w pol h
   unfold stripNot at hc
@@ -1406,11 +1398,7 @@ private theorem stripNot_gate_props {n g : ℕ} (p : Program Unbounded.signature
     have hle := p.wireDepthsWith_lines_add_le Unbounded.andOrCost k ⟨0, by simp [hnot]⟩
     have hcost0 : Unbounded.andOrCost (p.lines k).op = 0 := by rw [hnot]; rfl
     rw [hcost0, add_zero] at hle
-    have hwlt : wireRankUnb ((p.lines k).wires ⟨0, by simp [hnot]⟩) < k.val + 1 := by
-      cases hw : (p.lines k).wires ⟨0, by simp [hnot]⟩ with
-      | input _ => exact Nat.succ_pos _
-      | gate k' => exact Nat.succ_lt_succ (p.lt_of_lines_wires_eq_gate k _ k' hw)
-    exact ⟨hne, hd.trans hle, hrk.trans hwlt⟩
+    exact ⟨hne, hd.trans hle, hrk.trans (p.rank_lt_of_lines_eq k rfl ⟨0, by simp [hnot]⟩)⟩
   · rename_i m hand
     simp only [Sum.inr.injEq, Prod.mk.injEq] at hc
     rcases hc with ⟨rfl, rfl⟩
@@ -1492,10 +1480,8 @@ private theorem strippedRank_stripNot_le {n g : ℕ} (p : Program Unbounded.sign
   | inl _ => exact Nat.zero_le _
   | inr _ =>
     obtain ⟨_, _, hrk⟩ := stripNot_gate_props p _ _ hsn
-    have hw : wireRankUnb ((p.lines j).wires a) < j.val + 1 := by
-      cases hw0 : (p.lines j).wires a with
-      | input _ => exact Nat.succ_pos _
-      | gate k => exact Nat.succ_lt_succ (p.lt_of_lines_wires_eq_gate j a k hw0)
+    have hw := p.rank_lt_of_lines_eq j rfl a
+    simp only [Wire.rank_gate] at hw
     dsimp only [strippedRank]
     omega
 

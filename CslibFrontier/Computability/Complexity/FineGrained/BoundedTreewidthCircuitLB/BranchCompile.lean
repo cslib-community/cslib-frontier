@@ -42,6 +42,11 @@ open Cslib.Complexity.CookLevin.Quasilinear
 def natToBitString (r u : ℕ) : BitString r :=
   fun i => u.testBit (r - 1 - i.val)
 
+/-- Coordinate equation for `natToBitString`. -/
+@[simp] theorem natToBitString_apply (r u : ℕ) (i : Fin r) :
+    natToBitString r u i = u.testBit (r - 1 - i.val) := by
+  rfl
+
 private theorem ofFn_natToBitString {r u : ℕ} (hu : u < 2 ^ r) :
     List.ofFn (natToBitString r u) = BitString.binaryWord r u := by
   have hrev := BitString.binaryWord_reverse_eq_lowBits hu
@@ -86,11 +91,6 @@ private theorem testBit_low_eq (e w k : ℕ) :
     · subst hke; simp [hbf]
     · simp [hke]
 
-private theorem testBit_add_two_pow_mul {τ lowVal high : ℕ} (hlow : lowVal < 2 ^ τ) (k : ℕ) :
-    (lowVal + 2 ^ τ * high).testBit k =
-      if k < τ then lowVal.testBit k else high.testBit (k - τ) := by
-  rw [Nat.add_comm, Nat.testBit_two_pow_mul_add _ hlow]
-
 private def bitsToNat : ℕ → (ℕ → Bool) → ℕ
   | 0, _ => 0
   | n + 1, σ => bitsToNat n σ + if σ n then 2 ^ n else 0
@@ -110,7 +110,7 @@ private theorem testBit_bitsToNat (τ : ℕ) (σ : ℕ → Bool) (k : ℕ) :
     · rw [ite_eq_left hσ]
       have hlt := bitsToNat_lt n σ
       have heq : bitsToNat n σ + 2 ^ n = bitsToNat n σ + 2 ^ n * 1 := by ring
-      rw [heq, testBit_add_two_pow_mul hlt, ih]
+      rw [heq, Nat.testBit_add_two_pow_mul hlt, ih]
       by_cases hkn : k < n
       · simp [hkn, show k < n + 1 by omega]
       · by_cases hke : k = n
@@ -277,7 +277,7 @@ private theorem wireSubst_eq {τ r copyIdx cutLen t mode param high constLow low
       else if hwc : w - r < cutLen then z ⟨w - r, hwc⟩ else false) := by
   have hlow_lt := lowVal_lt_of_wireModeRel ht hm
   by_cases hwr : w < r
-  · simp only [hwr, ↓reduceDIte, natToBitString, testBit_add_two_pow_mul hlow_lt]
+  · simp only [hwr, ↓reduceDIte, natToBitString, Nat.testBit_add_two_pow_mul hlow_lt]
     set k := r - 1 - w with hk_def
     have hk_eq : r - 1 - w = k := hk_def.symm
     by_cases hkτ : τ ≤ k
@@ -2201,11 +2201,8 @@ theorem allBranchCNFsOfSpec_spec (K_dep K_chk : ℕ) (hK1 : 1 ≤ K_dep) (hK : K
         (fun v => W.eval (fullInterpretation (k := 2)) (natToBitString r v) 0) = true ↔
       ∀ φ ∈ cnfs, φ ∉ KSAT (K_chk + 1)) := by
   intro Λ R r cnfs
-  let Cut : Finset (Fin W.size) := Finset.univ.filter fun j => j.val ∈ cut
-  have hcut_iff : ∀ j : Fin W.size, j.val ∈ cut ↔ j ∈ Cut := fun j => by
-    simp only [Cut, Finset.mem_filter, Finset.mem_univ, true_and]
-  have hF := circuitCutCNF_width_and_vars K_dep K_chk hK1 hK W cut Cut hcut_iff false
-  have hT := circuitCutCNF_width_and_vars K_dep K_chk hK1 hK W cut Cut hcut_iff true
+  have hF := circuitCutCNF_width_and_vars K_dep K_chk r W.code cut false
+  have hT := circuitCutCNF_width_and_vars K_dep K_chk r W.code cut true
   have heval : ∀ (y : BitString r) (target : Bool),
       W.eval (fullInterpretation (k := 2)) y 0 = target ↔
       ∃ z : Fin cut.length → Bool,

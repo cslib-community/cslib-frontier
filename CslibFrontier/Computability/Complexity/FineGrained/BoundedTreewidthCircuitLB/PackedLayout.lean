@@ -1090,7 +1090,7 @@ theorem PackedSpec.toReduction_formula {H : Set (List Bool)} (spec : PackedSpec)
 /-! ### Shift-equivariance of repeating gate families -/
 
 /-- Relabel all four wire indices of a `Gate` by `f`. -/
-def gateMapVars (f : ℕ → ℕ) (g : Gate) : Gate :=
+@[expose] def gateMapVars (f : ℕ → ℕ) (g : Gate) : Gate :=
   ⟨g.op, f g.out, f g.a, f g.b, f g.c⟩
 
 private theorem clause_gateMapVars (f : ℕ → ℕ) (g : Gate) (s : ℕ) :

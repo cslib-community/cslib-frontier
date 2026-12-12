@@ -11,8 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Full
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.SeriesParallel
-import CslibFrontier.Computability.Circuit.FanIn
-import CslibFrontier.Computability.Circuit.Program
+import CslibFrontier.Computability.Circuit.CriticalPath
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Separator
 import Mathlib.Tactic.Ring
 
@@ -144,31 +143,25 @@ variable {σ : Signature} {n : ℕ}
 
 /-- Backward gate cone of a wire `w` in `C` avoiding cut gates `Cut`: all non-cut gates reachable
 backwards from `w` without passing through `Cut`. -/
-@[expose] def backwardCone (C : Circuit σ n 1) (Cut : Finset (Fin C.size)) :
+def backwardCone (C : Circuit σ n 1) (Cut : Finset (Fin C.size)) :
     Wire n C.size → Finset (Fin C.size)
   | .input _ => ∅
   | .gate j =>
     if j ∈ Cut then ∅
     else insert j (Finset.univ.biUnion fun a => backwardCone C Cut ((C.program.lines j).wires a))
-termination_by w => match w with | .input _ => 0 | .gate j => j.val + 1
-decreasing_by
-  cases hw : (C.program.lines j).wires a with
-  | input _ => exact Nat.succ_pos _
-  | gate j' => exact Nat.succ_lt_succ (C.program.lt_of_lines_wires_eq_gate j a j' hw)
+termination_by w => w.rank
+decreasing_by exact C.program.rank_lt_of_lines_eq j rfl a
 
 /-- Boundary wires (input wires `.inl i` and cut gates `.inr c`) supplying the value of wire `w`
 in `C` when evaluation stops at cut gates `Cut`. -/
-@[expose] def residualWireDep (C : Circuit σ n 1) (Cut : Finset (Fin C.size)) :
+def residualWireDep (C : Circuit σ n 1) (Cut : Finset (Fin C.size)) :
     Wire n C.size → Finset (Fin n ⊕ Fin C.size)
   | .input i => {.inl i}
   | .gate j =>
     if j ∈ Cut then {.inr j}
     else Finset.univ.biUnion fun a => residualWireDep C Cut ((C.program.lines j).wires a)
-termination_by w => match w with | .input _ => 0 | .gate j => j.val + 1
-decreasing_by
-  cases hw : (C.program.lines j).wires a with
-  | input _ => exact Nat.succ_pos _
-  | gate j' => exact Nat.succ_lt_succ (C.program.lt_of_lines_wires_eq_gate j a j' hw)
+termination_by w => w.rank
+decreasing_by exact C.program.rank_lt_of_lines_eq j rfl a
 
 /-- Boundary wires (inputs and cut gates) supplying the immediate input wires of gate `j` in `C`
 without short-circuiting at `j` itself. -/
@@ -347,6 +340,40 @@ private example :
     rw [h1]
     exact ⟨⟨0, by decide⟩, rfl⟩
   refine ⟨C, rfl, hadj, hsp, hsp.treewidth_le_two⟩
+
+/-- External-module witness exercising `.series` and `.parallel` adjacency on `SeriesParallelSpec`:
+a 3-gate triangle circuit embeds into `.parallel (.series .edge .edge) .edge`. -/
+private example :
+    ∃ C : Circuit (fullSignature 2 Bool) 1 1,
+      C.size = 3 ∧ IsSeriesParallel (gateGraph C) ∧ HasTreewidthLe C 2 := by
+  let g0 : Line (fullSignature 2 Bool) 1 0 := ⟨.fn fun t => t 0, fun _ => .input 0⟩
+  let g1 : Line (fullSignature 2 Bool) 1 1 := ⟨.fn fun t => !t 0, fun _ => .gate 0⟩
+  let g2 : Line (fullSignature 2 Bool) 1 2 :=
+    ⟨.fn fun t => t 0 && t 1, fun i => if i.val = 0 then .gate 0 else .gate 1⟩
+  let C : Circuit (fullSignature 2 Bool) 1 1 :=
+    ⟨.gate (.gate (.gate .empty g0) g1) g2, fun _ => .gate 2⟩
+  have hsp : IsSeriesParallel (gateGraph C) := by
+    refine ⟨.parallel (.series .edge .edge) .edge, ⟨fun v => ⟨v.val, v.isLt⟩, ?_⟩,
+      fun _ _ h => Fin.ext (congrArg Fin.val h)⟩
+    intro u v huv
+    have hne : u ≠ v := (gateGraph C).ne_of_adj huv
+    simp only [SeriesParallelSpec.toSimpleGraph_parallel_adj,
+      SeriesParallelSpec.toSimpleGraph_series_adj, SeriesParallelSpec.toSimpleGraph_edge_adj]
+    fin_cases u <;> fin_cases v
+    · exact (hne rfl).elim
+    · exact Or.inr ⟨⟨0, by decide⟩, ⟨1, by decide⟩, Or.inl ⟨rfl, rfl⟩, rfl, rfl⟩
+    · exact Or.inl ⟨⟨0, by decide⟩, ⟨2, by decide⟩,
+        Or.inl ⟨⟨0, by decide⟩, ⟨1, by decide⟩, Or.inl ⟨rfl, rfl⟩, rfl, rfl⟩, rfl, rfl⟩
+    · exact Or.inr ⟨⟨1, by decide⟩, ⟨0, by decide⟩, Or.inr ⟨rfl, rfl⟩, rfl, rfl⟩
+    · exact (hne rfl).elim
+    · exact Or.inl ⟨⟨1, by decide⟩, ⟨2, by decide⟩,
+        Or.inr ⟨⟨1, by decide⟩, ⟨0, by decide⟩, Or.inr ⟨rfl, rfl⟩, rfl, rfl⟩, rfl, rfl⟩
+    · exact Or.inl ⟨⟨2, by decide⟩, ⟨0, by decide⟩,
+        Or.inl ⟨⟨1, by decide⟩, ⟨0, by decide⟩, Or.inr ⟨rfl, rfl⟩, rfl, rfl⟩, rfl, rfl⟩
+    · exact Or.inl ⟨⟨2, by decide⟩, ⟨1, by decide⟩,
+        Or.inr ⟨⟨0, by decide⟩, ⟨1, by decide⟩, Or.inl ⟨rfl, rfl⟩, rfl, rfl⟩, rfl, rfl⟩
+    · exact (hne rfl).elim
+  exact ⟨C, rfl, hsp, hsp.treewidth_le_two⟩
 
 /-- Non-vacuity witness: the input-reading language `{x : List Bool | x.getD 0 false = true}`
 belongs to `DuffinSeriesParallelLinearSize (fullInterpretation (k := 2))`, hence also to

@@ -55,10 +55,10 @@ and sub-`2 ^ n` nondeterministic simulation.
 
 ## Model boundaries and open gaps
 
-* **Premise status:** Both `¬NETH` and `¬NSETH` are refuted on `main` via
-  `Cslib.Complexity.CountingNativeEndpoint.not_ETH` / `not_SETH` (from the non-peer-reviewed
-  fast-counting chain for [OpenAI2026ETH]); these conditional implications themselves do not depend
-  on that root.
+* **Premise status:** Both `NETH` and `NSETH` are refuted on `main` (establishing `¬NETH` and
+  `¬NSETH`) via `Cslib.Complexity.CountingNativeEndpoint.not_ETH` / `not_SETH` (from the
+  non-peer-reviewed fast-counting chain for [OpenAI2026ETH]); these conditional implications
+  themselves do not depend on that root.
 * **Valiant series-parallel (VSP) gap (tracked in #15901):** `IsSeriesParallel` covers Duffin
   two-terminal series-parallel graphs (`treewidth ≤ 2`) on gates only, which is strictly narrower
   than [Valiant1977]'s level-labeled non-crossing VSP circuits (synchronous `1`-subdivisions of

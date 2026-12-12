@@ -26,8 +26,11 @@ composition, proves that every TTSP graph admits a nice tree decomposition of wi
 
 * `SimpleGraph.SeriesParallelSpec`: syntax tree of a two-terminal series-parallel graph with source
   `0` and sink `1`.
+* `SimpleGraph.SeriesParallelSpec.seriesLeftMap`, `seriesRightMap`, `parallelLeftMap`,
+  `parallelRightMap`: canonical vertex embeddings for series and parallel composition.
 * `SimpleGraph.SeriesParallelSpec.toSimpleGraph`: underlying undirected simple graph on
-  `Fin (sp.internalCount + 2)`.
+  `Fin (sp.internalCount + 2)`, characterized by `toSimpleGraph_edge_adj`,
+  `toSimpleGraph_series_adj`, and `toSimpleGraph_parallel_adj`.
 * `SimpleGraph.IsSeriesParallel`: predicate that a simple graph admits an injective graph
   homomorphism into some `SeriesParallelSpec.toSimpleGraph`.
 
@@ -63,7 +66,7 @@ namespace SeriesParallelSpec
 
 /-- Left embedding for series composition: `0 ↦ 0`, `1 ↦ 2 + left.internalCount`, internal
 vertex `2 + i ↦ 2 + i`. -/
-private def seriesLeftMap (left right : SeriesParallelSpec) :
+@[expose] def seriesLeftMap (left right : SeriesParallelSpec) :
     Fin (left.internalCount + 2) → Fin ((series left right).internalCount + 2) := fun v =>
   if v.val = 0 then ⟨0, by simp [internalCount]⟩
   else if v.val = 1 then ⟨2 + left.internalCount, by simp [internalCount]; omega⟩
@@ -71,20 +74,20 @@ private def seriesLeftMap (left right : SeriesParallelSpec) :
 
 /-- Right embedding for series composition: `0 ↦ 2 + left.internalCount`, `1 ↦ 1`, internal
 vertex `2 + j ↦ 3 + left.internalCount + j`. -/
-private def seriesRightMap (left right : SeriesParallelSpec) :
+@[expose] def seriesRightMap (left right : SeriesParallelSpec) :
     Fin (right.internalCount + 2) → Fin ((series left right).internalCount + 2) := fun v =>
   if v.val = 0 then ⟨2 + left.internalCount, by simp [internalCount]; omega⟩
   else if v.val = 1 then ⟨1, by simp [internalCount]⟩
   else ⟨left.internalCount + 1 + v.val, by have := v.isLt; simp [internalCount]; omega⟩
 
 /-- Left embedding for parallel composition: `v ↦ v`. -/
-private def parallelLeftMap (left right : SeriesParallelSpec) :
+@[expose] def parallelLeftMap (left right : SeriesParallelSpec) :
     Fin (left.internalCount + 2) → Fin ((parallel left right).internalCount + 2) := fun v =>
   ⟨v.val, by have := v.isLt; simp [internalCount]; omega⟩
 
 /-- Right embedding for parallel composition: `0 ↦ 0`, `1 ↦ 1`, internal vertex
 `2 + j ↦ 2 + left.internalCount + j`. -/
-private def parallelRightMap (left right : SeriesParallelSpec) :
+@[expose] def parallelRightMap (left right : SeriesParallelSpec) :
     Fin (right.internalCount + 2) → Fin ((parallel left right).internalCount + 2) := fun v =>
   if v.val = 0 then ⟨0, by simp [internalCount]⟩
   else if v.val = 1 then ⟨1, by simp [internalCount]⟩
@@ -177,6 +180,28 @@ def toSimpleGraph (sp : SeriesParallelSpec) :
 adjacent and no other pair is adjacent. -/
 @[simp] theorem toSimpleGraph_edge_adj {u v : Fin (edge.internalCount + 2)} :
     edge.toSimpleGraph.Adj u v ↔ (u.val = 0 ∧ v.val = 1) ∨ (u.val = 1 ∧ v.val = 0) :=
+  Iff.rfl
+
+/-- Adjacency characterization for series composition `.series left right`: two vertices are
+adjacent iff they are images of an adjacent pair under `seriesLeftMap` or `seriesRightMap`. -/
+@[simp] theorem toSimpleGraph_series_adj {left right : SeriesParallelSpec}
+    {u v : Fin ((series left right).internalCount + 2)} :
+    (series left right).toSimpleGraph.Adj u v ↔
+      (∃ a b, left.toSimpleGraph.Adj a b ∧
+        seriesLeftMap left right a = u ∧ seriesLeftMap left right b = v) ∨
+      (∃ a b, right.toSimpleGraph.Adj a b ∧
+        seriesRightMap left right a = u ∧ seriesRightMap left right b = v) :=
+  Iff.rfl
+
+/-- Adjacency characterization for parallel composition `.parallel left right`: two vertices are
+adjacent iff they are images of an adjacent pair under `parallelLeftMap` or `parallelRightMap`. -/
+@[simp] theorem toSimpleGraph_parallel_adj {left right : SeriesParallelSpec}
+    {u v : Fin ((parallel left right).internalCount + 2)} :
+    (parallel left right).toSimpleGraph.Adj u v ↔
+      (∃ a b, left.toSimpleGraph.Adj a b ∧
+        parallelLeftMap left right a = u ∧ parallelLeftMap left right b = v) ∨
+      (∃ a b, right.toSimpleGraph.Adj a b ∧
+        parallelRightMap left right a = u ∧ parallelRightMap left right b = v) :=
   Iff.rfl
 
 /-- Core `NiceTree` for a TTSP graph whose root bag is `{0, 1}` and whose maximum bag size is at
