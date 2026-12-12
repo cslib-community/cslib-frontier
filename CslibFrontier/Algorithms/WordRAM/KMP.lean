@@ -495,10 +495,9 @@ private theorem searchBody_spec {w : ℕ} (I : PatternTextInput) (hp : 0 < I.pat
     hadv_k.trans (advance_eq_maxPrefixSuffixUpTo_take_succ (p := I.pat.toArray) (t := I.txt.toArray)
       (by simpa using hp) (by simpa using hpi_sz) hpi_tab hi_arr hs.k_eq)
   by_cases hfull : v regk = I.pat.length
-  · have hpsuf : I.pat.toArray.toList <:+ I.txt.toArray.toList.take (s.regs regidx + 1) := by
-      have h :=
-        take_maxPrefixSuffixUpTo_isSuffix I.pat (I.txt.take (s.regs regidx + 1)) I.pat.length
-      rwa [← hk'_max, hfull, List.take_length] at h
+  · have hpsuf : I.pat.toArray.toList <:+ I.txt.toArray.toList.take (s.regs regidx + 1) :=
+      (maxPrefixSuffixUpTo_eq_length_iff I.pat (I.txt.take (s.regs regidx + 1))).mp
+        (hk'_max.symm.trans hfull)
     obtain ⟨hm_le_i1, hmatch_here⟩ := (toList_isSuffix_take_iff_isMatchAt hi_arr).mp hpsuf
     rw [List.size_toArray] at hm_le_i1
     have hpi_idx : I.pat.length - 1 < pi.size := by omega
@@ -559,8 +558,7 @@ private theorem searchBody_spec {w : ℕ} (I : PatternTextInput) (hp : 0 < I.pat
         ⟨by rw [List.size_toArray]; omega,
           by rwa [show s.regs regidx + 1 - I.pat.toArray.size = sh by
             rw [List.size_toArray]; omega]⟩
-      have := le_maxPrefixSuffixUpTo (B := I.pat.length) le_rfl le_rfl
-        (by simpa only [List.take_length] using hsuf)
+      have := (maxPrefixSuffixUpTo_eq_length_iff I.pat (I.txt.take (s.regs regidx + 1))).mpr hsuf
       omega
     wram_exec * [searchPostBranch, hfull]
     refine ⟨?_, ?_⟩
@@ -596,14 +594,10 @@ private theorem nonemptyPatCode_spec {w : ℕ} (I : PatternTextInput) (hp : 0 < 
   wram_loop_potential (SearchInv I pi) potential (searchPotential I.txt.length) [hrx.tn_eq]
   · have hnil : matchesUpTo I 0 = [] :=
       List.filter_eq_nil_iff.mpr fun _ _ => by simp only [decide_eq_true_eq]; omega
-    have hk0 : 0 = maxPrefixSuffixUpTo I.pat (I.txt.take 0) (I.pat.length - 1) := by
-      have := (take_maxPrefixSuffixUpTo_isSuffix I.pat [] (I.pat.length - 1)).length_le
-      simp only [List.take_zero, List.length_take, List.length_nil] at *
-      omega
     constructor <;> wram_simp [Data.set_mem, Data.havoc_mem, hnil, List.length_nil, hpi_holds₁,
       Block.holdsList_nil]
     · exact Nat.zero_le _
-    · exact hk0
+    · simp only [List.take_zero, maxPrefixSuffixUpTo_nil]
     · ram_keep hpat using hmem_fr₁
     · ram_keep htxt using hmem_fr₁
   · intro _ _ hinv hc

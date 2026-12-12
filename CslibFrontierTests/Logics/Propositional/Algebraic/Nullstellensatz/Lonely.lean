@@ -95,6 +95,42 @@ def sampleEnds : Fin 1 → Sym2 (Fin 2) := fun _ => s((0 : Fin 2), 1)
 /-- Vertex charge on `Fin 2` with nonzero total charge `1`. -/
 def sampleCharge : Fin 2 → ZMod 3 := fun v => if v = 0 then 1 else 0
 
+/-- External `module` transparency check: `CNF.mod3TseitinFormula` unfolds definitionally through
+ordinary imports without `import all`. -/
+example :
+    CNF.mod3TseitinFormula sampleEnds sampleCharge =
+      ((univ : Finset (Fin 1)).toList.map fun e =>
+        Clause.exclude ({(e, 0), (e, 1)} : Finset (Fin 1 × Fin 2)) (fun _ => true)) ++
+      ((univ : Finset (Fin 2)).toList.flatMap fun v =>
+        let inc := Multigraph.incidence sampleEnds v
+        let bad : Finset (inc → ZMod 3) :=
+          univ.filter fun b =>
+            ∑ e : inc, modQIncSign 3 sampleEnds v e.val * b e ≠ sampleCharge v
+        bad.toList.map fun b =>
+          Clause.exclude (inc ×ˢ (univ : Finset (Fin 2))) fun p =>
+            if p.2 = 0 then decide ((if h : p.1 ∈ inc then b ⟨p.1, h⟩ else 0) = 1)
+            else decide ((if h : p.1 ∈ inc then b ⟨p.1, h⟩ else 0) = 2)) :=
+  rfl
+
+/-- External `module` clause inspection and semantics: the exclusivity 2-clause for edge `0`
+belongs to `CNF.mod3TseitinFormula`, the zero-charge formula is satisfied by all-`false` and
+refuted by `(true, true)`, and the nonzero-charge formula is refuted by all-`false`. -/
+example :
+    Clause.exclude ({((0 : Fin 1), (0 : Fin 2)), (0, 1)} : Finset (Fin 1 × Fin 2))
+        (fun _ => true) ∈ CNF.mod3TseitinFormula sampleEnds (fun _ => 0) ∧
+      (CNF.mod3TseitinFormula sampleEnds (fun _ => 0)).eval (fun _ => false) = true ∧
+      (CNF.mod3TseitinFormula sampleEnds (fun _ => 0)).eval (fun _ => true) = false ∧
+      (CNF.mod3TseitinFormula sampleEnds sampleCharge).eval (fun _ => false) = false := by
+  refine ⟨CNF.mem_mod3TseitinFormula.2 (Or.inl ⟨0, rfl⟩), ?_, ?_, ?_⟩
+  · rw [CNF.eval_mod3TseitinFormula_eq_true_iff]
+    exact ⟨fun _ h => Bool.false_ne_true h.1, fun v => by simp⟩
+  · rw [Bool.eq_false_iff, ne_eq, CNF.eval_mod3TseitinFormula_eq_true_iff]
+    exact fun h => h.1 0 ⟨rfl, rfl⟩
+  · rw [Bool.eq_false_iff, ne_eq, CNF.eval_mod3TseitinFormula_eq_true_iff]
+    intro h
+    have h0 := h.2 0
+    simp [sampleCharge] at h0
+
 example :
     ¬ (CNF.mod3TseitinFormula sampleEnds sampleCharge).Satisfiable ∧
       (CNF.mod3TseitinFormula sampleEnds sampleCharge).length ≤ 7 ∧

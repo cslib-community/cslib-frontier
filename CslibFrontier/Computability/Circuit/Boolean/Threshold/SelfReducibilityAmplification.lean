@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
+public import CslibFrontier.Computability.Circuit.Boolean.Multiplicity
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.LocalCircuit
 public import CslibFrontier.Computability.Circuit.FanIn
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
@@ -232,17 +233,19 @@ theorem AC0_eq_constDepthWires : AC0 = ConstDepthWires Unbounded.interpretation 
     beta_reduce
     omega
 
-/-- Simulating `Unbounded.multCircuit` by constant-depth circuits with polynomially bounded size
-and wire count places `AC0Mod q` inside `ConstDepthWires J`. -/
-private theorem constDepthWires_of_modMult {τ : Signature} {J : Interpretation τ Bool} (q : ℕ)
+/-- Simulating `Unbounded.multCircuit` for a symmetric gate family `f` (realized via `G` on input
+count and Hamming weight) by constant-depth circuits with polynomially bounded gate and wire counts
+places `ConstDepth (Unbounded.extInterpretation f)` inside `ConstDepthWires J`. -/
+theorem ConstDepthWires.of_multSimulation {τ : Signature} {J : Interpretation τ Bool}
+    {f : ∀ m, BooleanFunction m} {G : ℕ → ℕ → Bool}
+    (hf : ∀ m x, f m x = G m (BitString.weight x))
     (impl : ∀ op : Unbounded.MultOp, Circuit τ (Unbounded.multSignature.Arity op) 1)
-    (himpl : ∀ op, (impl op).Computes J
-      (single (Unbounded.multInterpretation (Unbounded.modCount q) op)))
+    (himpl : ∀ op, (impl op).Computes J (single (Unbounded.multInterpretation G op)))
     {D : ℕ} {S : ℕ → ℕ} (hS : Monotone S) (hS_poly : PolynomiallyBounded S)
     (hD : ∀ op, (impl op).depth ≤ D)
     (hsz : ∀ op, (impl op).size ≤ S (Unbounded.multSignature.Arity op))
     (hw : ∀ op, (impl op).totalFanIn ≤ S (Unbounded.multSignature.Arity op)) :
-    AC0Mod q ⊆ ConstDepthWires J := by
+    ConstDepth (Unbounded.extInterpretation f) ⊆ ConstDepthWires J := by
   rintro L hL
   obtain ⟨d, s, hs, hC⟩ := ConstDepth.mem_iff.1 hL
   refine ⟨D * d, fun n => s n * S (n + s n), by fun_prop, fun n => ?_⟩
@@ -262,8 +265,7 @@ private theorem constDepthWires_of_modMult {τ : Signature} {J : Interpretation 
     (Circuit.size_simulate _ _ ▸ hsum (·.size) hsz).trans hmul,
     (Circuit.totalFanIn_simulate _ _ ▸ hsum (·.totalFanIn) hw).trans hmul⟩
   · have he := Circuit.eval_simulate (Unbounded.multCircuit C) impl himpl
-    have hm := Unbounded.eval_multCircuit (G := Unbounded.modCount q)
-      (Unbounded.modGate_eq_modCount q) C
+    have hm := Unbounded.eval_multCircuit hf C
     exact (congrFun he x).trans ((congrFun hm x).trans (hc x))
   · exact (Circuit.depth_simulate_le _ _).trans
       (((Unbounded.multCircuit C).depthWith_le_mul_depth fun _ => hD _).trans
@@ -281,7 +283,7 @@ gate count and depth while bounding wire count by `C.size * max q 1 * (n + C.siz
 theorem AC0Mod_eq_constDepthWires (q : ℕ) :
     AC0Mod q = ConstDepthWires (Unbounded.extInterpretation (modGate q)) := by
   refine Set.Subset.antisymm ?_ ConstDepthWires.subset_constDepth
-  refine constDepthWires_of_modMult q (modReduceOp q) ?_
+  refine ConstDepthWires.of_multSimulation (Unbounded.modGate_eq_modCount q) (modReduceOp q) ?_
     (D := 1) (S := fun a => max q 1 * a + 1)
     (fun _ _ h => by dsimp only; gcongr) (by fun_prop) ?_ ?_ ?_
   · intro op x
@@ -471,7 +473,9 @@ theorem TC0Wires_eq_constDepthWires_threshold :
 /-- **`ACC⁰ ⊆ TC0Wires`** [AllenderKoucky2010]: simulating each multiplicity-reduced `MOD_q` gate
 via `Unbounded.modMultCircuit` keeps both gate count and wire count polynomial. -/
 theorem ACC0_subset_TC0Wires : ACC0 ⊆ TC0Wires := by
-  refine Set.iUnion₂_subset fun q _ => constDepthWires_of_modMult q (Unbounded.modMultCircuit q)
+  refine Set.iUnion₂_subset fun q _ =>
+    ConstDepthWires.of_multSimulation (Unbounded.modGate_eq_modCount q)
+      (Unbounded.modMultCircuit q)
     (Unbounded.computes_modMultCircuit q)
     (D := 5) (S := fun a => 9 * (max q 1 * a + 1) ^ 2)
     (fun _ _ h => by dsimp only; gcongr) (by fun_prop)

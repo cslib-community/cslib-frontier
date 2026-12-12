@@ -43,54 +43,59 @@ namespace Cslib.Complexity.Graph
 
 open Orthogonal
 
-/-- Vertex positions and edge routes, in their graph-list orders. No graph data are duplicated.
--/
-abbrev OrthogonalDrawing : Type := List Point × List Route
+/-- Vertex positions and edge routes, in their graph-list orders. No graph data are duplicated. -/
+@[ext]
+structure OrthogonalDrawing where
+  /-- Vertex positions in declared vertex-list order. -/
+  positions : List Point
+  /-- Edge routes in listed edge-occurrence order. -/
+  routes : List Route
+  deriving DecidableEq, Repr, Inhabited
 
 /-- Displayed position of a declared vertex, using its first position in the vertex list. -/
 def drawingPosition (G : Graph) (d : OrthogonalDrawing) (v : ℕ) : Point :=
-  d.1.getD (G.vertices.idxOf v) (0, 0)
+  d.positions.getD (G.vertices.idxOf v) (0, 0)
 
 /-- A supplied planar orthogonal embedding of the loopless listed graph. Parallel listed edges
 have distinct simple routes; all contacts are tested in the real plane. -/
 structure IsPlanarOrthogonalDrawing (G : Graph) (d : OrthogonalDrawing) : Prop where
   /-- Exactly one position per declared vertex. -/
-  vertexCount : d.1.length = G.vertices.length
+  vertexCount : d.positions.length = G.vertices.length
   /-- Exactly one route per listed edge occurrence. -/
-  edgeCount : d.2.length = G.edges.length
+  edgeCount : d.routes.length = G.edges.length
   /-- Labels describe distinct vertices. -/
   labelsNodup : G.vertices.Nodup
   /-- Distinct declared vertices have distinct positions. -/
-  positionsNodup : d.1.Nodup
+  positionsNodup : d.positions.Nodup
   /-- Both endpoints of every edge are declared. -/
   endpointsDeclared : ∀ e ∈ G.edges, e.1 ∈ G.vertices ∧ e.2 ∈ G.vertices
   /-- This interface concerns loopless graphs. -/
   loopless : ∀ e ∈ G.edges, e.1 ≠ e.2
   /-- Route endpoints are the incident vertices, in either order. -/
   endpoints : ∀ i (hi : i < G.edges.length),
-    let r := d.2.getD i []
+    let r := d.routes.getD i []
     let a := drawingPosition G d G.edges[i].1
     let b := drawingPosition G d G.edges[i].2
     (r.head? = some a ∧ r.getLast? = some b) ∨
       (r.head? = some b ∧ r.getLast? = some a)
   /-- Every segment is nondegenerate and axis aligned. -/
-  orthogonal : ∀ i < G.edges.length, IsOrthogonal (d.2.getD i [])
+  orthogonal : ∀ i < G.edges.length, IsOrthogonal (d.routes.getD i [])
   /-- Every route has no retracing, repeated points, or self-crossing. -/
-  simple : ∀ i < G.edges.length, IsSimple (d.2.getD i [])
+  simple : ∀ i < G.edges.length, IsSimple (d.routes.getD i [])
   /-- A route visits only its incident graph vertices. -/
   avoidsVertices : ∀ i (hi : i < G.edges.length), ∀ v ∈ G.vertices,
-    realPoint (drawingPosition G d v) ∈ support (d.2.getD i []) →
+    realPoint (drawingPosition G d v) ∈ support (d.routes.getD i []) →
       v = G.edges[i].1 ∨ v = G.edges[i].2
   /-- Distinct routes intersect only at common graph endpoints. -/
   contacts : ∀ i (hi : i < G.edges.length), ∀ j (hj : j < G.edges.length), i ≠ j →
-    ∀ p ∈ support (d.2.getD i []), p ∈ support (d.2.getD j []) →
+    ∀ p ∈ support (d.routes.getD i []), p ∈ support (d.routes.getD j []) →
       ∃ v ∈ G.vertices, (v = G.edges[i].1 ∨ v = G.edges[i].2) ∧
         (v = G.edges[j].1 ∨ v = G.edges[j].2) ∧ p = realPoint (drawingPosition G d v)
 
 /-- Every listed position and route point lies in the nonnegative integer rectangle. -/
 def drawingFits (d : OrthogonalDrawing) (width height : ℕ) : Prop :=
-  (∀ p ∈ d.1, 0 ≤ p.1 ∧ p.1 ≤ width ∧ 0 ≤ p.2 ∧ p.2 ≤ height) ∧
-    ∀ r ∈ d.2, ∀ p ∈ r, 0 ≤ p.1 ∧ p.1 ≤ width ∧ 0 ≤ p.2 ∧ p.2 ≤ height
+  (∀ p ∈ d.positions, 0 ≤ p.1 ∧ p.1 ≤ width ∧ 0 ≤ p.2 ∧ p.2 ≤ height) ∧
+    ∀ r ∈ d.routes, ∀ p ∈ r, 0 ≤ p.1 ∧ p.1 ≤ width ∧ 0 ≤ p.2 ∧ p.2 ≤ height
 
 /-- A larger rectangle preserves bounds on every displayed vertex and route point. -/
 theorem drawingFits_mono {d : OrthogonalDrawing} {w h w' h' : ℕ}
@@ -106,10 +111,10 @@ theorem drawingFits_mono {d : OrthogonalDrawing} {w h w' h' : ℕ}
     exact ⟨hb.1, hb.2.1.trans hw', hb.2.2.1, hb.2.2.2.trans hh'⟩
 
 /-- The sum of Manhattan lengths of all incidence routes. -/
-def drawingWireLength (d : OrthogonalDrawing) : ℕ := (d.2.map wireLength).sum
+def drawingWireLength (d : OrthogonalDrawing) : ℕ := (d.routes.map wireLength).sum
 
 /-- The number of consecutive segments in all incidence routes. -/
 def drawingSegmentCount (d : OrthogonalDrawing) : ℕ :=
-  (d.2.map fun r => r.consecutivePairs.length).sum
+  (d.routes.map fun r => r.consecutivePairs.length).sum
 
 end Cslib.Complexity.Graph
