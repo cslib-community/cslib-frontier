@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.Realization.GlueVector
 import CslibFrontier.Computability.WordRAM.Realization.Loop
 import CslibFrontier.Computability.WordRAM.Realization.Primitive
 import CslibFrontier.Computability.WordRAM.Realization.While
+import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Realize
 import Mathlib.Data.Nat.BinaryRec
 
@@ -92,41 +93,33 @@ private theorem queryFree_work_grows (n m a : ℕ) (s : Memory.State) (h : n < m
   rw [identity_work, identity_work]
   omega
 
-/-- The uniform loop witness has a genuine zero-width, zero-fuel flat execution. -/
+/-- Data-bearing body witness for `identityBody` (zero classical choice). -/
+private def identityBodyWitness :
+    Realizes.Witness .exact identityBody bodyInput wordOutput
+      (fun w d _ => Fits w d.2) (fun _ _ => 2) :=
+  let h := Realizes.Witness.glueVectorOfScalars bodyInput wordOutput
+    (fun d : Unit × ℕ => d.2) (fun _ v => v 0) (fun _ v => v 0) (fun _ => 1)
+    (P := fun _ => True) (fun d i => by
+      fin_cases i
+      rfl)
+    (fun _ => GlueComputes.Witness.proj 0 (fun _ _ => le_rfl))
+  h.consequence (fun _ _ _ _ _ hs => ⟨trivial, fun _ => hs⟩) (fun _ _ => le_rfl)
+
+/-- Data-bearing runtime loop witness (`loopEmit`) for `identityBodyWitness`. -/
+private noncomputable def identityLoopWitness :=
+  Realizes.Witness.iterateRuntime unitInput wordOutput identityBodyWitness
+
+/-- The data-bearing `Realizes.Witness.iterateRuntime` (`loopEmit`) witness has a genuine
+zero-width, zero-fuel flat execution. -/
 example :
-    let n := identityLoop_realizes.scratchSize
+    let n := identityLoopWitness.scratchSize
     let r := 2 + (1 + n + 1) + 1
     let frontier : Fin r := ⟨r - 1, by omega⟩
     let src : Fin 2 → Fin r := fun i => ⟨i.val, by omega⟩
     let tmp : Fin (1 + n + 1) → Fin r := fun i => ⟨2 + i.val, by omega⟩
-    let p := (identityLoop_realizes.code frontier src tmp).program (tmp 0)
+    let p := (identityLoopWitness.code frontier src tmp).program (tmp 0)
     ∃ steps, Executes 0 p ⟨0, ⟨fun _ => 0, fun _ => 0⟩⟩ 0 steps := by
-  let n := identityLoop_realizes.scratchSize
-  let r := 2 + (1 + n + 1) + 1
-  let frontier : Fin r := ⟨r - 1, by omega⟩
-  let src : Fin 2 → Fin r := fun i => ⟨i.val, by omega⟩
-  let tmp : Fin (1 + n + 1) → Fin r := fun i => ⟨2 + i.val, by omega⟩
-  have hi : Function.Injective tmp := by
-    intro i j h
-    apply Fin.ext
-    have hh := congrArg (fun a : Fin r => a.val) h
-    dsimp only [tmp] at hh
-    omega
-  have hd (i : Fin 2) (j : Fin (1 + n + 1)) : src i ≠ tmp j := by
-    intro h
-    have hh := congrArg (fun a : Fin r => a.val) h
-    dsimp only [src, tmp] at hh
-    omega
-  have hf (j : Fin (1 + n + 1)) : tmp j ≠ frontier := by
-    intro h
-    have hh := congrArg (fun a : Fin r => a.val) h
-    dsimp only [tmp, frontier, r] at hh
-    omega
-  have hs (i : Fin 2) : src i ≠ frontier := by
-    intro h
-    have hh := congrArg (fun a : Fin r => a.val) h
-    dsimp only [src, frontier, r] at hh
-    omega
+  intro n r frontier src tmp p
   let x : Data r := ⟨fun _ => 0, fun _ => 0⟩
   have hx : x.Bounded 0 := ⟨fun _ => fits_zero 0, fun _ => fits_zero 0⟩
   have hin : x.regs ∘ src =
@@ -135,8 +128,9 @@ example :
     funext i
     fin_cases i <;> rfl
   obtain ⟨y, ⟨steps, _, hy⟩, _, hout, _⟩ :=
-    (identityLoop_realizes.code_spec frontier src tmp hi hd hf hs).2 0 (((), 0), 0) x hx hin
-      trivial trivial
+    (identityLoopWitness.code_spec frontier src tmp (by fin_index [tmp])
+      (by fin_index [src, tmp]) (by fin_index [tmp, frontier])
+      (by fin_index [src, frontier])).2 0 (((), 0), 0) x hx hin trivial trivial
   have ho : y.regs (tmp 0) = 0 := hout 0
   refine ⟨steps + 1, ?_⟩
   simpa only [ho] using hy.executes (tmp 0)
@@ -486,30 +480,106 @@ private theorem rank_half {a : ℕ} (ha : 0 < a) : rank a = rank (a >>> 1) + 1 :
     simp only [rank, Nat.ne_of_gt ha, ↓reduceIte, hh] at *
     omega
 
-private theorem halving_realizes :
-    Realizes .exact (fun (d, a) => boundedWhile guard half d (rank a + 8) a) words word
-      (fun w (_, a) _ => Fits w a ∧ rank a ≤ rank a + 8)
-      (fun (d, a) s => whileWork guard half (fun _ _ => 3) d (rank a + 8) a s) := by
-  realize [half_realizes zeroInput]
-  intro hv
-  refine whileSafe_of_measure _ _ _ w _ (fun a _ => Fits w a) (fun a _ => rank a)
-    (fun a _ _ hr => by
-      have ha := rank_eq_zero hr
+private theorem rank_le_self (a : ℕ) : rank a ≤ a := by
+  by_cases ha : a = 0
+  · simp [ha, rank]
+  · by_cases ha1 : a = 1
+    · simp [ha1, rank]
+    · have ha0 : 0 < a := by omega
+      have hm := rank_half ha0
+      have hdiv : a >>> 1 = a / 2 := Nat.shiftRight_eq_div_pow a 1
+      have ih := rank_le_self (a >>> 1)
+      omega
+decreasing_by
+  rw [Nat.shiftRight_eq_div_pow]
+  omega
+
+private def rankStep (p : Unit × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) :=
+  pure (p.2.1 >>> 1, p.2.2 + 1)
+
+private def halvingRankProg (d : Unit × ℕ) : Memory.Prog ℕ := do
+  let p ← boundedWhile (fun _ (p : ℕ × ℕ) => 0 < p.1) rankStep () (rank d.2 + 8) (d.2, 0)
+  pure p.2
+
+private theorem halvingRank_loop (d : Unit) (n a b : ℕ) (hr : rank a ≤ n) :
+    boundedWhile (fun _ (p : ℕ × ℕ) => 0 < p.1) rankStep d n (a, b) = pure (0, b + rank a) := by
+  induction n generalizing a b with
+  | zero =>
+    have ha := rank_eq_zero (a := a) (by omega)
+    subst a
+    rfl
+  | succ n ih =>
+    by_cases ha : 0 < a
+    · have hm := rank_half ha
+      simpa only [boundedWhile, ha, ↓reduceIte, rankStep, pure_bind,
+        ih (a >>> 1) (b + 1) (by omega), Nat.add_assoc, Nat.add_comm 1 (rank (a >>> 1))] using
+        congrArg (fun k => pure (0, b + k)) hm.symm
+    · have : a = 0 := by omega
       subst a
-      change ¬(0 < 0)
-      omega)
-    (fun a t hi hg _ => by
-      change 0 < a at hg
-      refine ⟨⟨hg, hi⟩, ?_, ?_⟩
-      · exact hi.of_le (Nat.shiftRight_le a 1)
-      · change rank (a >>> 1) < rank a
-        have := rank_half hg
-        omega) h.1 h.2 hv
+      simp [boundedWhile, rank]
+
+private theorem halvingRank_work_le (n a b : ℕ) (hr : rank a ≤ n) (s : Memory.State) :
+    whileWork (fun _ (p : ℕ × ℕ) => 0 < p.1) rankStep (fun _ _ => 0) () n (a, b) s ≤
+      rank a := by
+  induction n generalizing a b s with
+  | zero =>
+    have ha := rank_eq_zero (a := a) (by omega)
+    subst a
+    simp [whileWork, rank]
+  | succ n ih =>
+    by_cases ha : 0 < a
+    · have hm := rank_half ha
+      change (if 0 < a then 0 + whileWork (fun _ (p : ℕ × ℕ) => 0 < p.1) rankStep (fun _ _ => 0)
+        () n (a >>> 1, b + 1) s + 1 else 0) ≤ _
+      rw [ite_eq_left ha]
+      have := ih (a >>> 1) (b + 1) (by omega) s
+      omega
+    · have : a = 0 := by omega
+      subst a
+      simp [whileWork, rank]
+
+private theorem halvingRank_realizes :
+    Realizes .exact halvingRankProg words word
+      (fun w (_, a) _ => Fits w a)
+      (fun (_, a) _ => rank a + 1) := by
+  have hraw : Realizes .exact halvingRankProg words word
+      (fun w (_, a) s =>
+        Fits w a ∧
+        whileSafe (fun _ (p : ℕ × ℕ) => 0 < p.1) rankStep
+          (fun w p _ => Fits w 1 ∧ Fits w (p.2.2 + 1)) w () (rank a + 8) (a, 0) s)
+      (fun (_, a) s =>
+        whileWork (fun _ (p : ℕ × ℕ) => 0 < p.1) rankStep (fun _ _ => 0) () (rank a + 8)
+          (a, 0) s + 1) := by
+    unfold halvingRankProg rankStep
+    realize
+    · exact fun _ => h.2
+    · exact Nat.le_succ _
+  refine hraw.consequence_work (fun w ⟨_, a⟩ s _ _ hv ha => ?_) (fun _ ⟨_, a⟩ s _ _ _ _ => ?_)
+  · refine ⟨ha, ?_⟩
+    refine whileSafe_of_measure (fun _ (p : ℕ × ℕ) => 0 < p.1) rankStep
+      (fun w p _ => Fits w 1 ∧ Fits w (p.2.2 + 1)) w ()
+      (fun p _ => p.2 + rank p.1 = rank a ∧ p.1 ≤ a) (fun p _ => rank p.1)
+      (fun p _ _ hr hg => by
+        have hp := rank_eq_zero hr
+        omega)
+      (fun p _ hI hg _ => by
+        have hm := rank_half hg
+        have hle := rank_le_self a
+        have hshr : p.1 >>> 1 ≤ p.1 := Nat.shiftRight_le p.1 1
+        simp only [rankStep, StateTransitionSpec.clientResult, StateTransitionSpec.runClient_pure']
+        refine ⟨⟨ha.of_le (by omega), ha.of_le (by omega)⟩, ⟨by omega, by omega⟩, by omega⟩)
+      ⟨Nat.zero_add _, le_rfl⟩ (Nat.le_add_right _ _) ((validHistory_bind' w _ _ s).mp hv).1
+  · have hle := halvingRank_work_le (rank a + 8) a 0 (by omega) s
+    dsimp only
+    omega
 
 private theorem loop_zero (d : Unit) (n a : ℕ) (hr : rank a ≤ n) :
     boundedWhile guard half d n a = pure 0 := by
   induction n generalizing a with
-  | zero => have ha := rank_eq_zero (a := a) (by omega); subst a; rfl
+  | zero =>
+    have ha := rank_eq_zero (a := a) (by omega)
+    subst a
+    rfl
   | succ n ih =>
     by_cases ha : 0 < a
     · have hm := rank_half ha
@@ -522,7 +592,10 @@ private theorem loop_zero (d : Unit) (n a : ℕ) (hr : rank a ≤ n) :
 private theorem loop_work (d : Unit) (n a : ℕ) (hr : rank a ≤ n) (s : Memory.State) :
     whileWork guard half (fun _ _ => 3) d n a s = 4 * rank a := by
   induction n generalizing a s with
-  | zero => have ha := rank_eq_zero (a := a) (by omega); subst a; rfl
+  | zero =>
+    have ha := rank_eq_zero (a := a) (by omega)
+    subst a
+    rfl
   | succ n ih =>
     by_cases ha : 0 < a
     · have hm := rank_half ha
@@ -604,76 +677,70 @@ example (w n a : ℕ) (s : Memory.State) (hr : rank a ≤ n) :
       omega) trivial hv
   simpa [hsource, StateTransitionSpec.clientResult, StateTransitionSpec.clientState, rank] using h
 
-/-- Scratch size selected for the certified halving loop. -/
-noncomputable def halvingScratch : ℕ := halving_realizes.scratchSize
+/-- Scratch size selected from `Prop`-valued `halvingRank_realizes`. -/
+private noncomputable def halvingScratch : ℕ := halvingRank_realizes.scratchSize
 
-/-- Uniform exchange factor selected for the certified halving loop. -/
-noncomputable def halvingFactor : ℕ := halving_realizes.factor
+/-- Uniform register count for `halvingCode`. -/
+private noncomputable abbrev halvingRegs : ℕ := 2 + (1 + halvingScratch + 1) + 2
+
+private theorem halvingRegs_ge : 6 ≤ halvingRegs := by
+  dsimp only [halvingRegs]
+  omega
+
+/-- Uniform exchange factor selected from `Prop`-valued `halvingRank_realizes`. -/
+private noncomputable def halvingFactor : ℕ := halvingRank_realizes.factor
 
 /-- Allocation frontier register for `halvingCode`. -/
-noncomputable def halvingFrontier : Fin (2 + (1 + halvingScratch + 1) + 2) :=
-  ⟨2 + (1 + halvingScratch + 1) + 1, by omega⟩
+private noncomputable def halvingFrontier : Fin halvingRegs :=
+  ⟨2 + (1 + halvingScratch + 1) + 1, by
+    dsimp only [halvingRegs]
+    omega⟩
 
 /-- Argument registers for `halvingCode`. -/
-noncomputable def halvingSrc (i : Fin 2) : Fin (2 + (1 + halvingScratch + 1) + 2) :=
-  ⟨i.val, by have := i.isLt; omega⟩
+private noncomputable def halvingSrc (i : Fin 2) : Fin halvingRegs :=
+  ⟨i.val, Nat.lt_of_lt_of_le i.isLt (Nat.le_trans (by decide) halvingRegs_ge)⟩
 
 /-- Result and scratch registers for `halvingCode`. -/
-noncomputable def halvingTmp (i : Fin (1 + halvingScratch + 1)) :
-    Fin (2 + (1 + halvingScratch + 1) + 2) :=
-  ⟨2 + i.val, by have := i.isLt; omega⟩
+private noncomputable def halvingTmp (i : Fin (1 + halvingScratch + 1)) : Fin halvingRegs :=
+  ⟨2 + i.val, by
+    dsimp only [halvingRegs]
+    omega⟩
 
 /-- Result register of `halvingCode`. -/
-noncomputable def halvingOut : Fin (2 + (1 + halvingScratch + 1) + 2) :=
+private noncomputable def halvingOut : Fin halvingRegs :=
   halvingTmp (Fin.castAdd (halvingScratch + 1) 0)
 
 /-- Disjoint caller register preserved by `halvingCode`. -/
-noncomputable def halvingControl : Fin (2 + (1 + halvingScratch + 1) + 2) :=
-  ⟨2 + (1 + halvingScratch + 1), by omega⟩
+private noncomputable def halvingControl : Fin halvingRegs :=
+  ⟨2 + (1 + halvingScratch + 1), by
+    dsimp only [halvingRegs]
+    omega⟩
 
-/-- Concrete native halving body emitted by `halving_realizes`. -/
-noncomputable def halvingCode : Code .exact (2 + (1 + halvingScratch + 1) + 2) :=
-  halving_realizes.code halvingFrontier halvingSrc halvingTmp
+/-- Selected native code witness from `Prop`-valued `halvingRank_realizes` (`Classical.choose`);
+because the target returns `rank a`, no loop-free constant emitter can witness the `Prop`. -/
+private noncomputable def halvingCode : Code .exact halvingRegs :=
+  halvingRank_realizes.code halvingFrontier halvingSrc halvingTmp
 
-/-- One concrete code/ABI/factor works at every width, even zero, overwrites a non-zero initial
-output register, and preserves every old memory cell and a separate caller word. The native budget
-uses the actual logarithmic work, not the cutoff. -/
+/-- One selected witness from `halvingRank_realizes` works at every width (including zero),
+overwrites `halvingOut = keep` with `rank a`, and preserves memory and `halvingControl`. -/
 theorem uniform_halving :
     ∀ w a keep mem, Fits w a → Fits w keep → (∀ i, Fits w (mem i)) →
-      let x : Data (2 + (1 + halvingScratch + 1) + 2) :=
+      let x : Data halvingRegs :=
         ⟨fun i => if i.val = 1 then a else if i.val = 0 then 0 else keep, mem⟩
-      x.mem = mem ∧ x.regs ⟨1, by omega⟩ = a ∧
+      x.regs ⟨1, Nat.lt_of_lt_of_le (by decide) halvingRegs_ge⟩ = a ∧
         x.regs halvingOut = keep ∧ x.regs halvingControl = keep ∧
         ∃ y, ExecWithin w halvingCode x y
-            (halvingFactor * (4 * (if a = 0 then 0 else a.log2 + 1) + 1)) ∧
-          y.regs halvingOut = 0 ∧ y.mem = mem ∧ y.regs halvingControl = keep := by
-  intro w a keep mem ha hk hm
-  let r := 2 + (1 + halvingScratch + 1) + 2
-  have hi : Function.Injective halvingTmp := by
-    intro i j h
-    apply Fin.ext
-    have hh := congrArg Fin.val h
-    change 2 + i.val = 2 + j.val at hh
-    omega
+            (halvingFactor * ((if a = 0 then 0 else a.log2 + 1) + 2)) ∧
+          y.regs halvingOut = (if a = 0 then 0 else a.log2 + 1) ∧ y.mem = mem ∧
+          y.regs halvingControl = keep := by
+  intro w a keep mem ha hk hm x
+  have hi : Function.Injective halvingTmp := by fin_index [halvingTmp]
   have hd (i : Fin 2) (j : Fin (1 + halvingScratch + 1)) : halvingSrc i ≠ halvingTmp j := by
-    intro h
-    have hh := congrArg Fin.val h
-    change i.val = 2 + j.val at hh
-    have := i.isLt
-    omega
+    fin_index [halvingSrc, halvingTmp]
   have hf (j : Fin (1 + halvingScratch + 1)) : halvingTmp j ≠ halvingFrontier := by
-    intro h
-    have hh := congrArg Fin.val h
-    change 2 + j.val = 2 + (1 + halvingScratch + 1) + 1 at hh
-    have := j.isLt
-    omega
+    fin_index [halvingTmp, halvingFrontier]
   have hs (i : Fin 2) : halvingSrc i ≠ halvingFrontier := by
-    intro h
-    have hh := congrArg Fin.val h
-    change i.val = 2 + (1 + halvingScratch + 1) + 1 at hh
-    have := i.isLt
-    omega
-  let x : Data r := ⟨fun i => if i.val = 1 then a else if i.val = 0 then 0 else keep, mem⟩
+    fin_index [halvingSrc, halvingFrontier]
   have hx : x.Bounded w := by
     refine ⟨fun i => ?_, hm⟩
     change Fits w (if i.val = 1 then a else if i.val = 0 then 0 else keep)
@@ -681,68 +748,66 @@ theorem uniform_halving :
   have hin : x.regs ∘ halvingSrc = words ((), a) := by
     funext i
     fin_cases i <;> rfl
-  have hsource := loop_zero () (rank a + 8) a (by omega)
-  have hsafe : Fits w a ∧ rank a ≤ rank a + 8 := ⟨ha, by omega⟩
+  have hsource : halvingRankProg ((), a) = pure (rank a) := by
+    change (boundedWhile (fun _ (p : ℕ × ℕ) => 0 < p.1) rankStep () (rank a + 8) (a, 0) >>=
+      fun p => pure p.2) = pure (rank a)
+    rw [halvingRank_loop () (rank a + 8) a 0 (by omega), pure_bind, Nat.zero_add]
   have hvalid : (Memory.spec w).ValidHistory (memoryState halvingFrontier x)
       ((Memory.spec w).clientHistory (memoryState halvingFrontier x)
-        (boundedWhile guard half () (rank a + 8) a)) := by
+        (halvingRankProg ((), a))) := by
     rw [hsource]
     trivial
   obtain ⟨y, hy, hmy, hout, hframe⟩ :=
-    (halving_realizes.code_spec halvingFrontier halvingSrc halvingTmp hi hd hf hs).2
-      w ((), a) x hx hin hsafe hvalid
+    (halvingRank_realizes.code_spec halvingFrontier halvingSrc halvingTmp hi hd hf hs).2
+      w ((), a) x hx hin ha hvalid
   dsimp only at hy hmy hout
-  rw [hsource, memoryCost_pure, halving_work] at hy
-  have hyout : y.regs halvingOut = 0 := by
+  rw [hsource, memoryCost_pure] at hy
+  have hyout : y.regs halvingOut = rank a := by
     dsimp only [halvingOut]
-    change y.regs (halvingTmp (Fin.castAdd (halving_realizes.scratchSize + 1) 0)) = 0
+    change y.regs (halvingTmp (Fin.castAdd (halvingRank_realizes.scratchSize + 1) 0)) = rank a
     simpa [hsource, word, StateTransitionSpec.clientResult] using hout 0
-  have hxout : x.regs halvingOut = keep := rfl
   have hxctrl : x.regs halvingControl = keep := by
-    have h1 : halvingControl.val ≠ 1 := by change 2 + (1 + halvingScratch + 1) ≠ 1; omega
-    have h0 : halvingControl.val ≠ 0 := by change 2 + (1 + halvingScratch + 1) ≠ 0; omega
     change (if halvingControl.val = 1 then a
       else if halvingControl.val = 0 then 0 else keep) = keep
-    rw [ite_eq_right h1, ite_eq_right h0]
+    split_ifs with h1 h0
+    · exact absurd h1 (by
+        change 2 + (1 + halvingScratch + 1) ≠ 1
+        omega)
+    · exact absurd h0 (by
+        change 2 + (1 + halvingScratch + 1) ≠ 0
+        omega)
+    · rfl
   have hctrl : y.regs halvingControl = keep := by
-    have hcf : halvingControl ≠ halvingFrontier := by
-      intro h
-      have hh := congrArg Fin.val h
-      change 2 + (1 + halvingScratch + 1) = 2 + (1 + halvingScratch + 1) + 1 at hh
-      omega
-    have hct (j : Fin (1 + halvingScratch + 1)) : halvingTmp j ≠ halvingControl := by
-      intro h
-      have hh := congrArg Fin.val h
-      change 2 + j.val = 2 + (1 + halvingScratch + 1) at hh
-      have := j.isLt
-      omega
-    rw [hframe halvingControl hcf hct]
+    rw [hframe halvingControl (by fin_index [halvingControl, halvingFrontier])
+      (by fin_index [halvingTmp, halvingControl])]
     exact hxctrl
-  refine ⟨rfl, rfl, hxout, hxctrl, y, ?_, hyout, ?_, hctrl⟩
-  · simpa only [halvingCode, halvingFactor, Nat.zero_add, rank] using hy
+  refine ⟨rfl, rfl, hxctrl, y, ?_, hyout, ?_, hctrl⟩
+  · simpa only [halvingCode, halvingFactor, Nat.zero_add, rank, Nat.add_assoc] using hy
   · rw [hsource] at hmy
     exact congrArg Memory.State.mem hmy
 
--- The SAME selected native code has an initial false exit at width zero, and four genuine
--- query-free halving iterations at width four, overwriting `halvingOut = 9` to `0` while
--- retaining the caller word and dirty memory.
+-- The SAME selected witness runs with false guard at width zero (`0 ↦ 0`) and computes non-trivial
+-- logarithmic rank `4` at width four (`15 ↦ 4`), overwriting `halvingOut = 9` while preserving
+-- caller register and dirty memory.
 example :
-    (∃ y, ExecWithin 0 halvingCode ⟨fun _ => 0, fun _ => 0⟩ y halvingFactor ∧
+    (∃ y, ExecWithin 0 halvingCode ⟨fun _ => 0, fun _ => 0⟩ y (halvingFactor * 2) ∧
         y.regs halvingOut = 0) ∧
-    (let x : Data (2 + (1 + halvingScratch + 1) + 2) :=
+    (let x : Data halvingRegs :=
         ⟨fun i => if i.val = 1 then 15 else if i.val = 0 then 0 else 9, fun _ => 9⟩;
-      x.regs ⟨1, by omega⟩ = 15 ∧ x.regs halvingOut = 9 ∧
-        ∃ y, ExecWithin 4 halvingCode x y (halvingFactor * 17) ∧
-          y.regs halvingOut = 0 ∧ y.mem 100 = 9 ∧ y.regs halvingControl = 9) := by
+      x.regs ⟨1, Nat.lt_of_lt_of_le (by decide) halvingRegs_ge⟩ = 15 ∧ x.regs halvingOut = 9 ∧
+        ∃ y, ExecWithin 4 halvingCode x y (halvingFactor * 6) ∧
+          y.regs halvingOut = 4 ∧ y.mem 100 = 9 ∧ y.regs halvingControl = 9) := by
   have h₀ := uniform_halving 0 0 0 (fun _ => 0) (by decide) (by decide) (fun _ => by decide)
-  obtain ⟨-, -, -, -, y₀, hy₀, ho₀, -, -⟩ := h₀
+  obtain ⟨-, -, -, y₀, hy₀, ho₀, -, -⟩ := h₀
   have hx₀ : (⟨fun i => if i.val = 1 then 0 else if i.val = 0 then 0 else 0, fun _ => 0⟩ :
-      Data (2 + (1 + halvingScratch + 1) + 2)) = ⟨fun _ => 0, fun _ => 0⟩ := by
+      Data halvingRegs) = ⟨fun _ => 0, fun _ => 0⟩ := by
     ext i <;> simp
   rw [hx₀] at hy₀
   have h₁₅ := uniform_halving 4 15 9 (fun _ => 9) (by decide) (by decide) (fun _ => by decide)
-  obtain ⟨-, hin, hxout, -, y₁₅, hy₁₅, ho₁₅, hm₁₅, hc₁₅⟩ := h₁₅
-  exact ⟨⟨y₀, by simpa using hy₀, ho₀⟩, hin, hxout, y₁₅, hy₁₅, ho₁₅, congrFun hm₁₅ 100, hc₁₅⟩
+  obtain ⟨hin, hxout, -, y₁₅, hy₁₅, ho₁₅, hm₁₅, hc₁₅⟩ := h₁₅
+  refine ⟨⟨y₀, by simpa using hy₀, ho₀⟩, hin, hxout, y₁₅, ?_, ?_, congrFun hm₁₅ 100, hc₁₅⟩
+  · simpa using hy₁₅
+  · simpa using ho₁₅
 
 end CslibFrontierTests.WordRAMRealizationWhile
 
