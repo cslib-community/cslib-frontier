@@ -22,12 +22,11 @@ representation, its challenge-splitting and leaf-count arithmetic (`n_Δ = λ - 
 co-path localization and seed-reconstruction completeness, and multi-tree BAVC-to-VOLE correlation
 preservation (composing `Cslib.Crypto.FAEST.conversionCorrelation` and `conversionCorrelation_valid`
 with `VOLECorrelation.commitWitness` from `CslibFrontier.Crypto.Protocols.VOLE.Basic`).
-Deterministic sequential-fold collision extraction and OneTree opening consistency follow in a
-separate PR under #4987.
 
 This module provides intermediate deterministic and algebraic building blocks toward #4987;
-computational PRG/RO hiding, concrete AES/QuickSilver circuits, and full FAEST signature
-reductions remain open under #4987.
+deterministic sequential-fold collision extraction, OneTree opening consistency, computational
+PRG/RO hiding, concrete AES/QuickSilver circuits, and full FAEST signature reductions remain open
+under #4987.
 
 ## Main definitions
 

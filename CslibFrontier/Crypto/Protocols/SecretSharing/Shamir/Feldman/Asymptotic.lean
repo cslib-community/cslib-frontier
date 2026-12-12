@@ -514,19 +514,6 @@ open scoped ENNReal NNReal
 
 variable (F : PrimeOrderGroupFamily)
 
-private theorem natCast_mul_div_two_pow_le (n t q : ℕ) :
-    (t : ℝ≥0∞) * (q : ℝ≥0∞) / 2 ^ (n + t + q.size) ≤ (2 : ℝ≥0∞)⁻¹ ^ n := by
-  have hq : (q : ℝ≥0∞) ≤ 2 ^ q.size := by exact_mod_cast (Nat.lt_size_self q).le
-  have ht : (t : ℝ≥0∞) ≤ 2 ^ t := by exact_mod_cast (Nat.lt_two_pow_self).le
-  have hX : (2 : ℝ≥0∞) ^ t * 2 ^ q.size ≠ 0 := by positivity
-  have hXt : (2 : ℝ≥0∞) ^ t * 2 ^ q.size ≠ ⊤ := by finiteness
-  calc (t : ℝ≥0∞) * q / 2 ^ (n + t + q.size)
-      ≤ (2 ^ t * 2 ^ q.size) / 2 ^ (n + t + q.size) := by gcongr
-    _ = 1 * (2 ^ t * 2 ^ q.size) / (2 ^ n * (2 ^ t * 2 ^ q.size)) := by
-        rw [one_mul, pow_add, pow_add, mul_assoc]
-    _ = 1 / 2 ^ n := ENNReal.mul_div_mul_right _ _ hX hXt
-    _ = (2 : ℝ≥0∞)⁻¹ ^ n := by rw [one_div, ENNReal.inv_pow]
-
 /-- Word-level statistical simulation of Feldman views (this module's asymptotic formulation of
 Feldman's discrete-logarithm secrecy argument): for a coalition of at most `t` nonzero nodes and
 every secret `s`, the uniform strict-PPT simulator fed only `(n, d, s • g)` outputs a view within
@@ -540,12 +527,10 @@ theorem closeTo_realWordViewDist_simViewWord (threshold : F.Desc → ℕ)
       ((2 : ℝ≥0∞)⁻¹ ^ n) := by
   have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
   rw [realWordViewDist_eq_map_simWordViewOf F d hlen hxs s, simViewWord, ProbComp.eval_map]
-  have h := ProbComp.closeTo_replicate_sampleModIndex (threshold d)
-    (n + threshold d + (F.order d).size) (F.order d)
-  rw [ProbComp.sampleModIndex_eq_sampleModNat _ (F.prime_order d).pos] at h
+  have h := ProbComp.closeTo_replicate_sampleModNat_add_size (threshold d) n (F.order d)
+  rw [one_div, ENNReal.inv_pow] at h
   simpa only [PMF.map_comp, Function.comp_def] using
-    (h.mono (natCast_mul_div_two_pow_le n (threshold d) (F.order d))).map
-      (simWordViewOf F d (threshold d) (coalition d) (F.encode d (s • F.generator d)))
+    h.map (simWordViewOf F d (threshold d) (coalition d) (F.encode d (s • F.generator d)))
 
 /-- Per-parameter word-level secret-recovery reduction (this module's asymptotic formulation of
 Feldman's discrete-logarithm secrecy argument): at every security parameter `n`, the probability
