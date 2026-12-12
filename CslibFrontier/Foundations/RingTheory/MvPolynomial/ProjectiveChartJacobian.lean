@@ -5,7 +5,7 @@ Authors: Vincent Liew
 -/
 
 module
--- upstream: candidate
+-- upstream: candidate (Mathlib, Jacobian criteria on projective charts)
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.PDeriv
@@ -277,7 +277,7 @@ section NormalPowers
 
 open Finset
 
-variable {k A σ ι : Type*} [CommRing k] [CommRing A] [Algebra k A]
+variable {k A σ ι : Type*} [CommSemiring k] [CommRing A] [Algebra k A]
 
 /-- Under a normal deformation `φ`, the coefficient of `T ^ |d| X ^ d` in the image of
 `P * g ^ a` vanishes when `|d| ≤ |a|` unless `a = d`, when it is the value of `P`. -/
@@ -316,27 +316,32 @@ theorem linearIndependent_mul_normal_powers [Fintype ι] [DecidableEq ι] {e : �
     LinearIndependent k fun q : β × (ι →₀ ℕ) => P q.1 * q.2.prod fun i n => g i ^ n := by
   classical
   obtain ⟨φ, u, hφ, hf, hu⟩ := exists_jacobian_normal_deformation x g hg hJ
-  refine linearIndependent_iff'.mpr fun t c hc j hjt => by_contra fun hj => ?_
-  -- A term with nonzero coefficient and exponent of least degree.
-  obtain ⟨z, hz, hmin⟩ := (t.filter (c · ≠ 0)).exists_min_image (fun q => q.2.degree)
+  refine linearIndependent_iff'ₛ.mpr fun t c d hc j hjt => by_contra fun hj => ?_
+  -- A term with differing coefficients and exponent of least degree.
+  obtain ⟨z, hz, hmin⟩ := (t.filter fun q => c q ≠ d q).exists_min_image (fun q => q.2.degree)
     ⟨j, mem_filter.mpr ⟨hjt, hj⟩⟩
+  let F (W : MvPolynomial σ k) : A := ((φ W).coeff z.2.degree).coeff z.2
   have hterm (q) (hq : q ∈ t) :
-      ((φ (c q • (P q.1 * q.2.prod fun i n => g i ^ n))).coeff z.2.degree).coeff z.2 =
-        if q.2 = z.2 then c q • aeval x (P q.1) else 0 := by
-    by_cases hq0 : c q = 0
+      F (c q • (P q.1 * q.2.prod fun i n => g i ^ n)) -
+          F (d q • (P q.1 * q.2.prod fun i n => g i ^ n)) =
+        if q.2 = z.2 then c q • aeval x (P q.1) - d q • aeval x (P q.1) else 0 := by
+    by_cases hq0 : c q = d q
     · simp [hq0]
-    · simp only [map_smul, AddMonoidAlgebra.coeff_smul_apply, smul_ite, smul_zero,
+    · simp only [F, map_smul, AddMonoidAlgebra.coeff_smul_apply, smul_ite, smul_zero,
         coeff_normal_power x g φ u hφ hf hu _ _ (hmin q (mem_filter.mpr ⟨hq, hq0⟩))]
-  have he := congrArg (fun W => ((φ W).coeff z.2.degree).coeff z.2) hc
-  simp only [map_sum, AddMonoidAlgebra.coeff_sum, Finsupp.finsetSum_apply, map_zero,
-    AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply] at he
+      rw [ite_sub_ite, sub_zero]
+  have he := congrArg F hc
+  simp only [F, map_sum, AddMonoidAlgebra.coeff_sum, Finsupp.finsetSum_apply] at he
+  rw [← sub_eq_zero, ← sum_sub_distrib] at he
   rw [sum_congr rfl hterm, ← sum_filter] at he
-  have hs : ∑ b ∈ (t.filter (·.2 = z.2)).image Prod.fst, c (b, z.2) • aeval x (P b) = 0 := by
+  have hs : ∑ b ∈ (t.filter (·.2 = z.2)).image Prod.fst,
+      (c (b, z.2) • aeval x (P b) - d (b, z.2) • aeval x (P b)) = 0 := by
     rw [sum_image fun p hp q hq h =>
       Prod.ext h ((mem_filter.mp hp).2.trans (mem_filter.mp hq).2.symm)]
     exact (sum_congr rfl fun q hq => by rw [← (mem_filter.mp hq).2]).trans he
+  rw [sum_sub_distrib, sub_eq_zero] at hs
   have hz' := mem_filter.mp hz
-  exact hz'.2 (linearIndependent_iff'.mp hP _ _ hs z.1
+  exact hz'.2 (linearIndependent_iff'ₛ.mp hP _ _ _ hs z.1
     (mem_image_of_mem _ (mem_filter.mpr ⟨hz'.1, rfl⟩)))
 
 end NormalPowers
