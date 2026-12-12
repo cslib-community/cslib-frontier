@@ -17,6 +17,9 @@ import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Preprocess
 import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Query
 import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Regs
 import CslibFrontier.Computability.WordRAM.CountingLoop
+import Mathlib.Algebra.Ring.GeomSum
+import Mathlib.Data.Nat.Find
+import Mathlib.Data.Nat.Log
 
 /-!
 # Complete Word-RAM solver and initialized program for [ChanItakuraMaYu2026], Theorem 2.2
@@ -41,6 +44,10 @@ Assembles `preprocessCode` and `queryStep` into `solveFromTries`, and joins `inp
 * `Cslib.Algorithms.WordRAM.TrimmedYates.executesList_program`: complete initialized Word-RAM bound
   for [ChanItakuraMaYu2026], Theorem 2.2 / Problem 2.1 (`ExecutesList` in
   `O((d + 1)² · (n + ∑_{j ≤ s} C(d, j) + |Cs| · ∑_{s ≤ j ≤ t₁ + t₂} C(t₁ + t₂, j)))` instructions).
+
+* `Cslib.Algorithms.WordRAM.TrimmedYates.exists_thresholdTrial`: doubling the interpreter
+  budget until a threshold succeeds costs at most four times the number of candidates
+  times the actual runtime of any candidate, measured in simulated instructions.
 
 ## References
 
@@ -249,5 +256,93 @@ theorem executesList_program (inst : Instance) {t₁ t₂ w : ℕ}
   rw [heq_conv] at hex
   exact ⟨n, hex, hn.trans
     (Nat.mul_le_mul_left _ (Nat.add_le_add_left (Nat.mul_le_mul_left _ hmax_le) _))⟩
+
+/-! ### Choosing a threshold by bounded executions -/
+
+/-- Test cutoffs in order, restarting the initialized solver with `2 ^ k` instructions each.
+Return the first threshold whose run reports a halt within that budget. -/
+@[expose] def thresholdTrial (inst : Instance) (w : ℕ) (choices : List ℕ) (k : ℕ) : Option ℕ :=
+  choices.find? fun s =>
+    (run w program (2 ^ k) (.init ({ inst with s := s } : Instance).encode)).any
+      fun vn => decide (vn.2 ≤ 2 ^ k)
+
+private theorem thresholdTrial_succeeds {inst : Instance} {w k s n : ℕ}
+    {choices : List ℕ} {out : List ℕ} (hs : s ∈ choices)
+    (hex : ExecutesList w program (.init ({ inst with s := s } : Instance).encode) out n)
+    (hn : n ≤ 2 ^ k) : ∃ t, thresholdTrial inst w choices k = some t := by
+  obtain ⟨v, hv⟩ := hex.executes
+  cases h : thresholdTrial inst w choices k with
+  | some t => exact ⟨t, rfl⟩
+  | none =>
+    unfold thresholdTrial at h
+    have hfail := List.find?_eq_none.mp h s hs
+    simp [run_mono hv.run_eq hn, hn] at hfail
+
+/-- The first successful doubling round selects a correct ranked-convolution solver.
+The total fuel offered through this round is at most `4 * choices.length` times the
+actual running time of **each** listed cutoff, including input setup and preprocessing.
+The accounting is for simulated Word-RAM instructions. It excludes interpreter overhead. -/
+theorem exists_thresholdTrial (inst : Instance) (w : ℕ) (choices : List ℕ) {t₁ t₂ : ℕ}
+    (hleft : ∀ p ∈ inst.leftEntries, p.2 ≠ 0 → #p.1 = t₁)
+    (hright : ∀ p ∈ inst.rightEntries, p.2 ≠ 0 → #p.1 = t₂)
+    (hqueries : ∀ C ∈ inst.queries, #C = t₁ + t₂)
+    (hchoices : choices ≠ [])
+    (hfit : ∀ s ∈ choices, Instance.FitsWidth { inst with s := s } w) :
+    ∃ k s n, thresholdTrial inst w choices k = some s ∧ s ∈ choices ∧
+      (∀ j < k, thresholdTrial inst w choices j = none) ∧
+      ExecutesList w program (.init ({ inst with s := s } : Instance).encode)
+        ((inst.queries.map (subsetConvolution inst.leftFn inst.rightFn)).map Signed.encode) n ∧
+      n ≤ 2 ^ k ∧
+      ∀ t ∈ choices, ∀ out m,
+        ExecutesList w program (.init ({ inst with s := t } : Instance).encode) out m →
+        choices.length * (∑ j ∈ range (k + 1), 2 ^ j) ≤ choices.length * (4 * m) := by
+  have hrun (s : ℕ) (hs : s ∈ choices) :
+      ∃ n, ExecutesList w program (.init ({ inst with s := s } : Instance).encode)
+        ((inst.queries.map (subsetConvolution inst.leftFn inst.rightFn)).map Signed.encode) n := by
+    obtain ⟨n, hex, -⟩ := computesListInTime_program _ w (hfit s hs) (hfit s hs).inputFits
+    have heq : inst.queries.map (coveringProduct inst.leftFn inst.rightFn) =
+        inst.queries.map (subsetConvolution inst.leftFn inst.rightFn) :=
+      List.map_congr_left fun C hC => coveringProduct_eq_subsetConvolution
+        (evalEntries_ranked hleft) (evalEntries_ranked hright) (hqueries C hC)
+    rw [← heq]
+    exact ⟨n, hex⟩
+  have hsome : ∃ k, ∃ s, thresholdTrial inst w choices k = some s := by
+    obtain ⟨s, hs⟩ := List.exists_mem_of_ne_nil choices hchoices
+    obtain ⟨n, hex⟩ := hrun s hs
+    exact ⟨Nat.clog 2 n, thresholdTrial_succeeds hs hex (Nat.le_pow_clog (by decide) n)⟩
+  classical
+  let k := Nat.find hsome
+  obtain ⟨s, hs⟩ : ∃ s, thresholdTrial inst w choices k = some s := Nat.find_spec hsome
+  have hfirst (j : ℕ) (hj : j < k) : thresholdTrial inst w choices j = none := by
+    cases he : thresholdTrial inst w choices j with
+    | none => rfl
+    | some t => exact (Nat.find_min hsome hj ⟨t, he⟩).elim
+  have hwin := hs
+  unfold thresholdTrial at hwin
+  have hmem := List.mem_of_find?_eq_some hwin
+  obtain ⟨n, hex⟩ := hrun s hmem
+  refine ⟨k, s, n, hs, hmem, hfirst, hex, ?_, ?_⟩
+  · have hbudget := List.find?_some hwin
+    simp only [Option.any_eq_true, decide_eq_true_eq] at hbudget
+    obtain ⟨⟨v, r⟩, hv, hr⟩ := hbudget
+    obtain ⟨u, hu⟩ := hex.executes
+    exact (hu.unique (Executes.of_run hv)).2.trans_le hr
+  · intro t ht out m hm
+    refine Nat.mul_le_mul_left _ ?_
+    have hsum : (∑ j ∈ range (k + 1), 2 ^ j : ℕ) + 1 = 2 ^ (k + 1) := by
+      simpa only [mul_one] using geom_sum_mul_add (1 : ℕ) (k + 1)
+    cases hk : k with
+    | zero =>
+      obtain ⟨v, hv⟩ := hm.executes
+      have hpos := hv.pos
+      simpa using (show 1 ≤ 4 * m by omega)
+    | succ j =>
+      have hlt : 2 ^ j < m := by
+        by_contra! hle
+        obtain ⟨u, hu⟩ := thresholdTrial_succeeds ht hm hle
+        rw [hfirst j (by omega)] at hu
+        contradiction
+      rw [hk, pow_succ, pow_succ] at hsum
+      omega
 
 end Cslib.Algorithms.WordRAM.TrimmedYates
