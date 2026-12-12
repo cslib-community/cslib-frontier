@@ -8,15 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
+public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.PH
-import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier.Encoding
-import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds
 import CslibFrontier.Computability.Complexity.Classes.EXP.Assignment
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
-import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 import CslibFrontier.Tactic.PolyTime
 
@@ -45,6 +43,8 @@ against `P ⊂ EXP` (`Cslib.Complexity.P_ssubset_EXP`).
 
 ## Main results
 
+* `Cslib.Complexity.smallWitnessLanguage_mem_SigmaP_two`: small-witness satisfiability of
+  uniformly constructible succinct 3-CNF formulas lies in `Σ₂ᵖ`.
 * `Cslib.Complexity.EXP_eq_SigmaP_two_of_EXP_subset_PPoly`: **Meyer's theorem**, if every
   language in `EXP` is in `P/poly`, then `EXP = Σ₂ᵖ`.
 * `Cslib.Complexity.exists_mem_EXP_notMem_PPoly_of_P_eq_NP`: if `P = NP`, then some language in
@@ -67,7 +67,7 @@ open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Boolean.SuccinctVerifi
 /-- Small-witness satisfiability of uniformly constructible succinct formulas is in `Σ₂`: guess
 the certificate of a circuit with at most `s a` gates, and check that the circuit looking for a
 clause violated by its truth table is unsatisfiable, which is a `coNP` condition. -/
-private theorem smallWitnessLanguage_mem_SigmaP_two {α : Type} {enc : α ↪ List Bool}
+theorem smallWitnessLanguage_mem_SigmaP_two {α : Type} {enc : α ↪ List Bool}
     {q r s : α → ℕ} {D : ∀ a, Circuit signature (q a) (3 * (r a + 1))}
     (hq : ComputableInPolyTime q enc encUnary) (hr : ComputableInPolyTime r enc encUnary)
     (hs : ComputableInPolyTime s enc encUnary)

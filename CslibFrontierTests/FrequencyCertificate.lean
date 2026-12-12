@@ -74,7 +74,13 @@ example (ω₁ ω₂ : ℝ) (h₁ : |ω₁| ≤ 997) (h₂ : 999 ≤ |ω₂|) :
 example : rc.gainGe 0 0 ⟨0, some 999⟩ (50119 / 100000) = false := by decide +kernel
 example : rc.gainLe 0 0 ⟨997, none⟩ (50118 / 100000) = false := by decide +kernel
 example : dbLe (50119 / 100000) (-3) = false := by decide +kernel
+example : dbLe (-1) 0 = false := by decide +kernel
 example : dbGe (50118 / 100000) (-3) = false := by decide +kernel
+
+/-- Negative lower gain bounds are accepted without a nonnegativity hypothesis. -/
+example {ω : ℝ} (hω : (⟨0, some 997⟩ : FreqBand).Mem ω) :
+    ((-1 / 2 : ℚ) : ℝ) ≤ ‖rc.toSystem.transferFunction (ω * I) 0 0‖ :=
+  rc.le_norm_of_gainGe (γ := -1 / 2) (by decide +kernel) hω
 
 theorem rc_dc : rc.dcCheck = true := by decide +kernel
 example : (rc.dcGain == [[1]]) = true := by decide +kernel

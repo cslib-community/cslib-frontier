@@ -183,8 +183,8 @@ theorem ancestry_copies_injective (hg : Grown sem f rs es) (v : V)
     | some o =>
       simp only [Log.ancestry, hfind, Walk.snoc, List.mem_append, List.mem_singleton] at hs ht
       rcases hs with hs | rfl <;> rcases ht with ht | rfl
-      exacts [old hs ht, (hne hs (congrArg Prod.snd hc)).elim,
-        (hne ht (congrArg Prod.snd hc).symm).elim, rfl]
+      exacts [old hs ht, (hne hs (congrArg Copy.time hc)).elim,
+        (hne ht (congrArg Copy.time hc).symm).elim, rfl]
 
 /-- The reconstructed path of every visited variable starts at one of the supplied roots. -/
 theorem ancestry_start_root (hg : Grown sem f rs es) {v : V}

@@ -145,7 +145,7 @@ theorem binWitness1_executes :
       n ≤ subquadraticEditDistSteps 2 5 4 := by
   have hfit := (FinAlphabetPair.fitsWidth_of_fixedLogWidth (by decide : 1 ≤ 2) binWitness1
     le_rfl).inputFits
-  exact computesInTime_fourRussiansEditDist_fixed 2 (by decide) binWitness1
+  exact computesInTime_fourRussiansEditDist_fixed 2 binWitness1
     (FinAlphabetPair.fixedLogWidth 2 5 4) le_rfl hfit
 
 /-- Concrete instantiation of `computesInTime_fourRussiansEditDist_fixed` on `ternWitness1`. -/
@@ -155,7 +155,7 @@ theorem ternWitness1_executes :
       n ≤ subquadraticEditDistSteps 3 5 5 := by
   have hfit := (FinAlphabetPair.fitsWidth_of_fixedLogWidth (by decide : 1 ≤ 3) ternWitness1
     le_rfl).inputFits
-  exact computesInTime_fourRussiansEditDist_fixed 3 (by decide) ternWitness1
+  exact computesInTime_fourRussiansEditDist_fixed 3 ternWitness1
     (FinAlphabetPair.fixedLogWidth 3 5 5) le_rfl hfit
 
 /-- Concrete strict sub-quadratic witness for binary alphabet (`σ = 2`) at `n = 2 ^ 60`:
@@ -197,5 +197,93 @@ theorem ternary_strict_subquadratic_witness :
   dsimp only
   rw [ht]
   omega
+
+/-! ## 5. External-`module` Transparency and `σ = 0` Boundary Checks -/
+
+-- External-`module` transparency checks: `blockTiledEditDist` and `fourRussiansEditDistProgram`
+-- unfold definitionally in the kernel through ordinary `public import` (no `import all`).
+example : blockTiledEditDist 2 (by decide) 2 (by decide) [0, 1] [1, 0] = 2 := by
+  decide
+
+-- Non-divisible string lengths (`3` vs `t = 2`) exercise target padding and remainder-row sweeps
+-- during kernel reduction.
+example : blockTiledEditDist 2 (by decide) 2 (by decide) [0, 1, 0] [1, 0, 1] = 2 := by
+  decide
+
+example : fourRussiansEditDistProgram =
+    fourRussiansEditDistCode.program FourRussiansReg.regAns :=
+  rfl
+
+example : fourRussiansEditDistProgram.head? = some (.op (.const FourRussiansReg.rZero 0)) :=
+  rfl
+
+example : fourRussiansEditDistProgram.getLast? = some (.halt FourRussiansReg.regAns) :=
+  rfl
+
+/-- info: true -/
+#guard_msgs in
+#eval checkFlatRun (⟨[], []⟩ : FinAlphabetPair 0)
+
+-- Concrete `σ = 0` witnesses confirming the strengthened arithmetic, admissibility, execution,
+-- and complexity theorems hold without `1 ≤ σ`.
+example : InputAdmissible (fun _ (I : FinAlphabetPair 0) => I.encode)
+    (fun I w => FinAlphabetPair.fixedLogWidth 0 I.src.length I.tgt.length ≤ w) :=
+  FinAlphabetPair.inputAdmissible_fixed
+
+example : ∃ n, Executes (FinAlphabetPair.fixedLogWidth 0 0 0) fourRussiansEditDistProgram
+    (.init (⟨[], []⟩ : FinAlphabetPair 0).encode)
+    (editDist Costs.unit ([] : List (Fin 0)) []) n ∧
+    n ≤ subquadraticEditDistSteps 0 0 0 := by
+  have hfit : InputFits (FinAlphabetPair.fixedLogWidth 0 0 0)
+      (⟨[], []⟩ : FinAlphabetPair 0).encode := by
+    have h3 : Fits (FinAlphabetPair.fixedLogWidth 0 0 0) 3 :=
+      fits_of_lt_pow (by decide : 3 < (0 + 0 + 2 + 1) ^ (0 + 4))
+    refine ⟨h3, fun v hv => ?_⟩
+    simp only [FinAlphabetPair.encode, List.length_nil, List.map_nil, List.append_nil,
+      List.mem_cons, List.not_mem_nil, or_false] at hv
+    rcases hv with rfl | rfl | rfl <;> exact h3.of_le (Nat.zero_le 3)
+  exact computesInTime_fourRussiansEditDist_fixed 0 ⟨[], []⟩
+    (FinAlphabetPair.fixedLogWidth 0 0 0) le_rfl hfit
+
+example : UniformComputableInTime .standard
+    (fun I : FinAlphabetPair 0 => editDist Costs.unit I.src I.tgt)
+    (fun _ => FinAlphabetPair.encode)
+    (fun I _ => subquadraticEditDistSteps 0 I.src.length I.tgt.length)
+    (fun I w => FinAlphabetPair.fixedLogWidth 0 I.src.length I.tgt.length ≤ w) :=
+  uniformComputableInTime_fourRussiansEditDist_fixed 0
+
+example : UniformComputableInO .standard
+    (fun I : FinAlphabetPair 0 => editDist Costs.unit I.src I.tgt)
+    (fun _ => FinAlphabetPair.encode)
+    (fun I => max I.src.length I.tgt.length)
+    (fun n _ => ⌈(n : ℝ) ^ 2 / max 1 ((Real.log (n : ℝ)) ^ 2)⌉₊)
+    (fun I w => FinAlphabetPair.fixedLogWidth 0 I.src.length I.tgt.length ≤ w) :=
+  uniformComputableInO_fourRussiansEditDist_div_log_sq 0
+
+example : ∃ (k : ℕ) (prog : Program .standard k),
+    ¬prog.ReadsWidth ∧ prog.IsRandFree ∧
+    prog.ComputesInTime (fun _ (I : FinAlphabetPair 0) => I.encode)
+      (fun I _ => subquadraticEditDistSteps 0 I.src.length I.tgt.length)
+      (fun I w => FinAlphabetPair.fixedLogWidth 0 I.src.length I.tgt.length ≤ w)
+      (fun I => editDist Costs.unit I.src I.tgt) ∧
+    InputAdmissible (fun _ (I : FinAlphabetPair 0) => I.encode)
+      (fun I w => FinAlphabetPair.fixedLogWidth 0 I.src.length I.tgt.length ≤ w) ∧
+    (∃ C : ℝ, 0 < C ∧ ∀ m n : ℕ, 4 ≤ max m n →
+      (subquadraticEditDistSteps 0 m n : ℝ) ≤
+        C * ((max m n : ℕ) : ℝ) ^ 2 / (Real.log ((max m n : ℕ) : ℝ)) ^ 2) ∧
+    (∃ N₀ : ℕ, ∀ n ≥ N₀, subquadraticEditDistSteps 0 n n < n ^ 2) :=
+  exists_subquadratic_editDistance_wordRAM 0
+
+example : ∃ C : ℝ, 0 < C ∧ ∀ m n : ℕ, 4 ≤ max m n →
+    (subquadraticEditDistSteps 0 m n : ℝ) ≤
+      C * ((max m n : ℕ) : ℝ) ^ 2 / (Real.log ((max m n : ℕ) : ℝ)) ^ 2 :=
+  subquadraticEditDistSteps_rect_le_div_log_sq
+
+example : Filter.Tendsto (fun n : ℕ => (subquadraticEditDistSteps 0 n n : ℝ) / (n : ℝ) ^ 2)
+    Filter.atTop (nhds 0) :=
+  tendsto_subquadraticEditDistSteps_div_sq_zero
+
+example : ∃ N₀ : ℕ, ∀ n ≥ N₀, subquadraticEditDistSteps 0 n n < n ^ 2 :=
+  exists_subquadraticEditDistSteps_lt_sq
 
 end CslibFrontierTests.Algorithms.WordRAM.EditDistance.SubquadraticEditDistance

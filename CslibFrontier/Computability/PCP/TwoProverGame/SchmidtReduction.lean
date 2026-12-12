@@ -46,6 +46,15 @@ noncomputable def swap (S : QuantumStrategy X Y A B ι κ) : QuantumStrategy Y X
   unfold swap
   rfl
 
+@[simp] theorem swap_bob (S : QuantumStrategy X Y A B ι κ) : S.swap.bob = S.alice := by
+  unfold swap
+  rfl
+
+theorem swap_state (S : QuantumStrategy X Y A B ι κ) :
+    S.swap.state = WithLp.toLp 2 (S.state.ofLp ∘ Equiv.prodComm κ ι) := by
+  unfold swap
+  rfl
+
 @[simp] theorem prob_swap (S : QuantumStrategy X Y A B ι κ) (x : X) (y : Y) (a : A) (b : B) :
     S.swap.prob y x b a = S.prob x y a b := by
   rw [prob_eq, prob_eq]
@@ -78,7 +87,7 @@ noncomputable def changeBasis (S : QuantumStrategy X Y A B ι κ)
   norm_state := by
     have h := mem_unitaryGroup_iff.mp (kronecker_mem_unitary hU hV)
     rw [star_eq_conjTranspose] at h
-    rw [norm_toLp_mulVec_of_conjTranspose_mul_self (by
+    rw [Cslib.ForMathlib.Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self (by
       rw [conjTranspose_conjTranspose]
       exact h), S.norm_state]
   alice x := (S.alice x).comap U hU
