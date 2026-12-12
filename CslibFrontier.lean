@@ -10308,6 +10308,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Permanent.ThreeSAT
 public import CslibFrontier.Logics.FirstOrder.Encoding.PowerBound
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateLookup
 public import CslibFrontier.Foundations.Quantum.Algebra.PauliFamily
+public import CslibFrontier.Computability.Circuit.Boolean.Mod6.ModSixORWalsh
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Core
 public import CslibFrontier.Computability.Communication.GapHamming
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Parts
@@ -14013,6 +14014,7 @@ public import CslibFrontier.Computability.Languages.Dyck
 public import CslibFrontier.Logics.FirstOrder.Problems.ColoringReduction
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Twin
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap
+public import CslibFrontier.Computability.Circuit.Boolean.Mod6.ModSixORBarriers
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Insert
 public import CslibFrontier.Foundations.Combinatorics.YoungTableaux.Basic
