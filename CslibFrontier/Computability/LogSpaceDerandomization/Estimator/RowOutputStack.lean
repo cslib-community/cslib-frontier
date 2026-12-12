@@ -492,6 +492,29 @@ theorem scoreProc_saves (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ)
       encEntry_apply, length_encPair]
     omega
 
+/-- Changing only the score expression selected by a request preserves the saved scan frame. -/
+theorem scoreProc_saves_of_route (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ)
+    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ)
+    (sourceNode targetNode : Option e.ScheduledNode) :
+    let source := scoreProc e m walk capacity N K c θ b precision sourceNode
+    let target := scoreProc e m walk capacity N K c θ b precision targetNode
+    ∀ {q : KeptVisitInput} {k : SourceTour.Node K} {place : ℕ} {z : source.Z}
+      {r : Request e capacity}, source.Saves ((q, k), place) z r →
+      ∃ ask frame, r = scoreRequest place ask sourceNode ∧
+        target.Saves ((q, k), place) frame (scoreRequest place ask targetNode) ∧
+        (target.enc frame).length = (source.enc z).length := by
+  intro source target q k place z r hs
+  let scan := SourceTour.routedRetainedScoreProc m walk capacity N K c θ b precision
+  let frame : scan.Z := by exact z
+  let targetFrame : target.Z := by exact z
+  change ∃ request, scan.Saves (q, k) frame request ∧
+    r = scoreRequest place request sourceNode at hs
+  obtain ⟨ask, hsave, eq⟩ := hs
+  refine ⟨ask, targetFrame, eq, ?_, rfl⟩
+  change ∃ request, scan.Saves (q, k) frame request ∧
+    scoreRequest place ask targetNode = scoreRequest place request targetNode
+  exact ⟨ask, hsave, rfl⟩
+
 open Cslib.LogSpaceEstimation Cslib.RowCompression TerminalFrame NormalizedMoments in
 /-- A translated read adds the encoded digit place only to the numeric entry.
 Earlier-group retention requests keep the slack bound of their replayed group. -/

@@ -1224,6 +1224,191 @@ theorem system_unitScore_digit_charge (reader : (sys).κ → Bool) (node : e.Sch
     2 * (encRequest e K capacity req).length ≤ _
   omega
 
+/-- The guarded unit-score reader saves either its guard or a frame of the
+selected score procedure. The surrounding dispatch tags contribute a fixed charge. -/
+theorem system_unitScore_digit_saves (node : e.ScheduledNode)
+    (waiting : List (sys).Frame) (a : α) (req : StackRequest e K capacity) :
+    let base := sys
+    let reader := isDigitKind tally row walk N classify θ b precision rowContext place
+      hcontext hplace tourScope
+    let evaluator := withUnitScore base reader node rowContext hcontext
+    let tag := digitKind tally row walk N classify θ b precision rowContext place hcontext hplace
+      tourScope
+    let _ := base.finite
+    let params := base.par ((.inl digitCall, waiting), a)
+    let input := (fun (_, _, input) => input) params
+    let score := RowOutputStack.scoreProc e m walk capacity N K classify θ b precision (some node)
+    let overhead := 2 * (encRequest e K capacity (.inl digitCall)).length +
+      2 * (encFinite base.κ tag).length + 4
+    (∃ r j, (rowContext ((fun (_, rp, _) => rp) params)).row = some r ∧
+      r.task.kind = .score j) →
+    ∀ {z : (base.proc tag).Z}, (evaluator.proc tag).Saves params z req →
+      ∃ args, input = some args ∧
+        let cost := (evaluator.encFrame (.inl digitCall, some ⟨tag, z⟩)).length + 1
+        (req = .inr (.inl ()) ∧ cost ≤ overhead) ∨
+          ∃ source frame, req = .inr (.inr source) ∧ score.Saves args frame source ∧
+            cost ≤ overhead + (score.enc frame).length + 1 := by
+  intro base reader evaluator tag inst params input score overhead owner z hwrapped
+  obtain ⟨r, j, hrow, hscore⟩ := owner
+  obtain ⟨old, hsave, routed, _⟩ :=
+    withUnitScore_saves base reader node rowContext hcontext hwrapped
+  obtain ⟨source, frame, eq, hlocal, hcharge⟩ :=
+    system_digit_charge tally row walk N classify θ b precision rowContext place hcontext hplace
+      tourScope waiting a old hsave
+  rw [eq] at routed hcharge
+  let inv := RowOutputStack.inverseScoreProc e m walk capacity N K classify θ b precision
+  change inv.Saves input frame source at hlocal
+  change (base.encFrame (.inl digitCall, some ⟨tag, z⟩)).length + 1 +
+      2 * (encRequest e K capacity (.inr source)).length =
+    2 * (encRequest e K capacity (.inl digitCall)).length +
+      2 * (encFinite base.κ tag).length +
+      ((inv.enc frame).length +
+        2 * (RowOutputStack.encInverseScoreRequest e capacity source).length + 1) + 5 at hcharge
+  have hframe : (base.encFrame (.inl digitCall, some ⟨tag, z⟩)).length + 1 =
+      overhead + (inv.enc frame).length := by
+    dsimp only [overhead]
+    simp only [encRequest, encSum_inr, List.length_cons] at hcharge ⊢
+    omega
+  obtain ⟨⟨⟨q, k⟩, t⟩, hinput, splitSave⟩ :=
+    RowOutputStack.inverseScoreProc_saves e m walk capacity N K classify θ b precision none hlocal
+  refine ⟨_, hinput, ?_⟩
+  change (rowContext params.2.1).row = some r at hrow
+  have hreader : reader tag = true := rfl
+  have route (request : Unit ⊕ SourceTour.RoutedScoreRequest capacity) :
+      unitScoreAsk base reader node rowContext tag
+        (params, .inr (request.map id (RowOutputStack.scoreRequest t ·))) =
+        .inr (request.map id (RowOutputStack.scoreRequest t · (some node))) := by
+    have hp : params = (params.1, params.2.1, params.2.2) := rfl
+    conv_lhs => rw [hp]
+    exact unitScoreAsk_on_inverseScoreRequest base reader node rowContext
+      hreader hrow hscore t request
+  rcases splitSave with ⟨rfl, hzero⟩ | ⟨raw, localFrame, hsource, hsaveRaw, hlen⟩
+  · refine .inl ⟨routed.trans (route (.inl ())), ?_⟩
+    change (base.encFrame (.inl digitCall, some ⟨tag, z⟩)).length + 1 ≤ overhead
+    exact (hframe.trans (by rw [hzero, Nat.add_zero])).le
+  · obtain ⟨request, targetFrame, rfl, hsave, hsize⟩ :=
+      RowOutputStack.scoreProc_saves_of_route e m walk capacity N K classify θ b precision
+        none (some node) hsaveRaw
+    refine .inr ⟨RowOutputStack.scoreRequest t request (some node), targetFrame, ?_, hsave, ?_⟩
+    · rw [hsource] at routed
+      exact routed.trans (route (.inr request))
+    · change (base.encFrame (.inl digitCall, some ⟨tag, z⟩)).length + 1 ≤
+        overhead + (score.enc targetFrame).length + 1
+      have hlen' : (inv.enc frame).length + 2 *
+          (RowOutputStack.encInverseScoreRequest e capacity source).length + 1 =
+          (score.enc targetFrame).length + 2 *
+            (RowOutputStack.encRequest e capacity (RowOutputStack.scoreRequest t request)).length +
+            4 := by rw [hsize]; exact hlen
+      rw [hsource] at hlen'
+      simp only [RowOutputStack.encInverseScoreRequest, encSum_inr, List.length_cons] at hlen'
+      omega
+
+/-- Execute the unit-score callback with certified recursive reads of the selected
+score procedure. The live guard runs as a leaf, and every row read restores the state. -/
+theorem system_unitScore_digit_calls (node : e.ScheduledNode)
+    (waiting : List (sys).Frame) (a : α) (s : ℕ × S) (W fuel : ℕ)
+    (need : RowOutputStack.Request e capacity → ℕ)
+    (read : ((KeptVisitInput × SourceTour.Node K) × ℕ) → Dig)
+    (rowOracle : RowOutputStack.Request e capacity → ℕ × S →
+      OrdinalStack.Reply capacity × (ℕ × S))
+    (AnswerOk : (ScoreTerminalTour.Answer (SourceTour.Node K) ⊕ (Bool ⊕ Dig)) ⊕
+      OrdinalStack.Reply capacity → Prop)
+    (hstate : (encPair encNat encS s).length ≤ W)
+    (hentry : ((sys).encFrame (.inl digitCall, none)).length ≤ W)
+    (hentryGuard : ((sys).encFrame (.inr (.inl ()), none)).length ≤ W) :
+    let base := sys
+    let reader := isDigitKind tally row walk N classify θ b precision rowContext place
+      hcontext hplace tourScope
+    let evaluator := withUnitScore base reader node rowContext hcontext
+    let tag := digitKind tally row walk N classify θ b precision rowContext place hcontext hplace
+      tourScope
+    let _ := base.finite
+    let params := base.par ((.inl digitCall, waiting), a)
+    let input := (fun (_, _, input) => input) params
+    let score := RowOutputStack.scoreProc e m walk capacity N K classify θ b precision (some node)
+    let overhead := 2 * (encRequest e K capacity (.inl digitCall)).length +
+      2 * (encFinite base.κ tag).length + 4
+    let out := if s.1 = 0 then input.elim (.inl false) (fun v => .inr (read v)) else .inl false
+    (∃ r j, (rowContext ((fun (_, rp, _) => rp) params)).row = some r ∧
+      r.task.kind = .score j) →
+    overhead + fuel ≤ W →
+    AnswerOk (.inl (.inr (.inl (decide (s.1 = 0))))) →
+    AnswerOk (.inl (.inr out)) →
+    (∀ args, input = some args → s.1 = 0 →
+      score.raw.RunsTo args rowOracle (score.start args, none) s (read args, s)) →
+    (∀ args frame r, input = some args → score.Saves args frame r →
+      (score.enc frame).length + 1 + need r ≤ fuel) →
+    (∀ z args frame r, input = some args → score.Saves args frame r →
+      (rowOracle r s).2 = s ∧
+        Calls evaluator.body evaluator.encFrame (encPair encNat encS) a W
+          ((.inl digitCall, some ⟨tag, z⟩) :: waiting) (((.inr (.inr r), none), none), s)
+          (need r) ((rowOracle r s).map Sum.inr id) AnswerOk) →
+    Calls evaluator.body evaluator.encFrame (encPair encNat encS) a W waiting
+      (((.inl digitCall, none), none), s) (overhead + fuel) (.inl (.inr out), s) AnswerOk := by
+  intro base reader evaluator tag inst params input score overhead out
+    owner hW guardOk outOk hscore hroom hrow
+  let model (q : Unit ⊕ RowOutputStack.Request e capacity) (s : ℕ × S) :=
+    q.elim (fun _ => (.inl (decide (s.1 = 0)), s)) (fun r => (rowOracle r s).map Sum.inr id)
+  let oracle (q : StackRequest e K capacity) (s : ℕ × S) :
+      ((ScoreTerminalTour.Answer (SourceTour.Node K) ⊕ (Bool ⊕ Dig)) ⊕
+        OrdinalStack.Reply capacity) × (ℕ × S) :=
+    q.elim (fun _ => (.inl (.inl none), s))
+      (fun r => (model r s).map (Sum.elim (fun bit => .inl (.inr (.inl bit))) Sum.inr) id)
+  have run := system_unitScore_digit_runsTo tally row walk N classify θ b precision rowContext
+    place hcontext hplace tourScope node waiting a s read model oracle (fun _ _ => rfl)
+    owner (fun _ => rfl) (by
+      intro args hi hz
+      have agree (r) (live) :
+          (model (.inr r) live).map (Sum.elim (fun _ => .inl false) id) id = rowOracle r live := by
+        dsimp only [model, Sum.elim_inr]
+        cases rowOracle r live
+        rfl
+      simpa only [agree] using hscore args hi hz)
+  have frameCase {z : (base.proc tag).Z} {req} (hs : (evaluator.proc tag).Saves params z req) :=
+    system_unitScore_digit_saves tally row walk N classify θ b precision rowContext place
+      hcontext hplace tourScope node waiting a req owner hs
+  have entryKind : evaluator.kind (.inl digitCall) = some tag := by
+    exact system_digit_kind tally row walk N classify θ b precision rowContext place hcontext
+      hplace tourScope
+  apply evaluator.calls_raw (Inv := (· = s)) (oracle := oracle) entryKind
+    rfl run hentry ?_ (fun _ h => h ▸ hstate) ?_ rfl outOk
+  · intro z req hs
+    obtain ⟨args, hi, hguard | ⟨r, frame, _, hsave, hlen⟩⟩ := frameCase hs
+    · exact (Nat.le_of_succ_le hguard.2).trans ((Nat.le_add_right ..).trans hW)
+    · have hfit := hroom args frame r hi hsave
+      have : (evaluator.encFrame (.inl digitCall, some ⟨tag, z⟩)).length + 1 ≤
+          overhead + (score.enc frame).length + 1 := hlen
+      omega
+  · intro z req live hs hlive
+    subst live
+    obtain ⟨args, hi, ⟨rfl, hguard⟩ | ⟨r, frame, rfl, hsave, hlen⟩⟩ := frameCase hs
+    · refine ⟨rfl, 0, ?_, ?_⟩
+      · exact hguard.trans (Nat.le_add_right ..)
+      · obtain ⟨hk, hleaf⟩ := system_liveGuard tally row walk N classify θ b precision
+          rowContext place hcontext hplace tourScope
+          ((.inl digitCall, some ⟨tag, z⟩) :: waiting) a s.1 s.2
+        change Calls evaluator.body evaluator.encFrame (encPair encNat encS) a W
+          ((.inl digitCall, some ⟨tag, z⟩) :: waiting) (((.inr (.inl ()), none), none), s) 0
+          (.inl (.inr (.inl (decide (s.1 = 0)))), s) AnswerOk
+        have hk' : evaluator.kind (.inr (.inl ())) = none := hk
+        have hleaf' : evaluator.leaf
+            ((((.inr (.inl ()), ((.inl digitCall, some ⟨tag, z⟩) :: waiting)), s)), a) =
+            (.inl (.inr (.inl (decide (s.1 = 0)))), s) := by exact hleaf
+        rw [← hleaf']
+        exact evaluator.calls_leaf (n := 0) hk' hentryGuard hstate AnswerOk
+          (by rw [hleaf']; exact guardOk)
+    · obtain ⟨restore, call⟩ := hrow z args frame r hi hsave
+      have eq : oracle (.inr (.inr r)) s = (rowOracle r s).map Sum.inr id := by
+        dsimp only [oracle, model, Sum.elim_inr]
+        cases rowOracle r s
+        rfl
+      rw [eq]
+      refine ⟨restore, need r, ?_, call⟩
+      have hfit := hroom args frame r hi hsave
+      have : (evaluator.encFrame (.inl digitCall, some ⟨tag, z⟩)).length + 1 ≤
+          overhead + (score.enc frame).length + 1 := hlen
+      omega
+
 /-- Execute the digit entry on the assembled evaluator. The guard runs as a native
 leaf. Each row callback uses its supplied call budget, and the saved digit frame is
 paid for by the local procedure charge and the fixed outer tags. -/
