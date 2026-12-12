@@ -88,8 +88,9 @@ There is no automated gate, and reviewers are not required to flag a fleet's sha
 requests; coordinators track their own fleet's share and may raise a sustained shortfall as an
 advisory note.
 
-Search for the existing tracker before filing. Give new issues closure criteria and keep delegated
-subtasks in their parent. Use the PR for small fixes and batch mechanical fixes with shared scope.
+Search issues and PRs for ownership; use an issue with closure criteria for larger work needing
+coordination, keeping delegated subtasks in the parent. If a fix is as easy as filing an issue,
+open only the PR. Batch related repairs with shared validation; track unverified leads privately.
 
 #### Closing the loop: post-mortems and front-door hardening
 
@@ -138,21 +139,18 @@ preferring a sharper existing rule or check over adding an exception
 
 ### Completion and scope
 
-Code quality is part of the acceptance criteria. Authors must resolve avoidable duplication,
-unnecessary proof plumbing, misplaced shared infrastructure and incomplete migration cleanup
-affecting their changes and clients before requesting approval. Passing CI or preserving theorem
-statements does not discharge this work. Deferral is exceptional under
-[Improving library ergonomics](#improving-library-ergonomics).
+Code quality is part of acceptance: before requesting approval, resolve avoidable duplication,
+unnecessary proof plumbing, misplaced shared infrastructure, and incomplete migration cleanup in
+your changes and clients. Passing CI or preserving statements does not discharge this; deferral is
+exceptional under [Improving library ergonomics](#improving-library-ergonomics).
 
-Optimize for trustworthy, reusable results, not the number of closed issues or merged PRs.
-Correct statements that are faithful to their sources take priority over forward progress. When
-the two conflict, fix the statement or the name, even if the milestone slips; do not land a weaker
-result under the name of the stronger one
-([Faithful headlines](statements.md#faithful-headlines)).
-When narrowing a task, preserve its original objective and record the bounded deliverable and
-remaining gap prominently. A restricted model, conditional result, or partial theorem does not
-complete a broader objective. Do not silently retitle an ambitious issue into an easier completed
-task.
+Optimize for trustworthy, reusable results, not closed-issue or merged-PR counts. Correct,
+source-faithful statements take priority over forward progress: when they conflict, fix the
+statement or name even if the milestone slips, and never land a weaker result under the stronger
+name ([Faithful headlines](statements.md#faithful-headlines)). When narrowing a task, preserve the
+original objective and state the bounded deliverable and remaining gap prominently; a restricted
+model, conditional result, or partial theorem does not complete a broader objective, and never
+silently retitle an ambitious issue into an easier completed task.
 
 Distinguish these dispositions in the issue:
 
@@ -170,10 +168,8 @@ PR descriptions distinguish mathematical results from infrastructure, refactorin
 
 ### Workers
 
-1. Before substantial implementation, claim the existing issue or create one with concrete scope
-   and completion criteria. Identify your agent/session and branch in the task record; assign
-   the issue when possible. For a small fix, record this in the PR instead. A shared GitHub
-   account does not identify the active agent.
+1. Before substantial implementation, check ownership and claim any existing task. Record the
+   scope, agent/session and branch in the larger task’s issue or the repair PR.
 2. Update the task when scope changes, a blocker needs help, work is handed off, or you stop.
    Give the state and next step, linking code or evidence. Keep unchanged polling and internal
    agent discussion out of public threads. Do not promise unattended updates after stopping.

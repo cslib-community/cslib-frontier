@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazDefs
-import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Bernoulli
+public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
@@ -69,6 +67,7 @@ public section
 
 namespace Cslib.Circuits.Monotone.RealWPluck
 
+open Cslib.Combinatorics.BernoulliSubset
 open scoped BigOperators
 
 /-! ### Elementary Parameter Verification (`prop_hr_parameters_sound`) -/
@@ -198,20 +197,22 @@ theorem hrGraph_card (k ℓ : ℕ) (P : Fin (hrD k ℓ) → Fin (hrQ k ℓ)) :
 /-- NO-soundness `(P2)`: a `Ber(1/4)` grid contains some polynomial graph with probability
 at most `q_k^{-d_k} ≤ 2^{-20}` for `k ≥ 2` and `ℓ ≥ 10`. -/
 theorem hrP2_no_sound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : 10 ≤ ℓ) :
-    bernoulliProb ((1 : ℝ) / 4)
+    bernProb Finset.univ ((1 : ℝ) / 4)
       (fun Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) =>
         ∃ P : Fin (hrD k ℓ) → Fin (hrQ k ℓ), hrGraph k ℓ P ⊆ Y) ≤
       ((hrQ k ℓ : ℝ) ^ (hrD k ℓ))⁻¹ ∧
     ((hrQ k ℓ : ℝ) ^ (hrD k ℓ))⁻¹ ≤ (2 : ℝ) ^ (-(20 : ℤ)) := by
   have h10 : 10 ≤ ℓ := hℓ
   constructor
-  · calc bernoulliProb ((1 : ℝ) / 4)
+  · calc bernProb Finset.univ ((1 : ℝ) / 4)
           (fun Y => ∃ P : Fin (hrD k ℓ) → Fin (hrQ k ℓ), hrGraph k ℓ P ⊆ Y)
         ≤ ∑ P : Fin (hrD k ℓ) → Fin (hrQ k ℓ),
-            bernoulliProb ((1 : ℝ) / 4) (fun Y => hrGraph k ℓ P ⊆ Y) :=
-          bernoulliProb_exists_fintype_le (by norm_num) (by norm_num) _
+            bernProb Finset.univ ((1 : ℝ) / 4) (fun Y => hrGraph k ℓ P ⊆ Y) :=
+          (bernProb_congr fun _ _ => by simp only [Finset.mem_univ, true_and]).symm.trans_le
+            (bernProb_exists_le Finset.univ Finset.univ (by norm_num) (by norm_num) _)
       _ = ∑ _P : Fin (hrD k ℓ) → Fin (hrQ k ℓ), ((1 : ℝ) / 4) ^ hrCol k ℓ :=
-          Finset.sum_congr rfl fun P _ => by rw [bernoulliProb_subset, hrGraph_card]
+          Finset.sum_congr rfl fun P _ => by
+            rw [bernProb_subset (Finset.subset_univ _), hrGraph_card]
       _ = ((hrQ k ℓ : ℝ) ^ (hrD k ℓ)) * ((1 : ℝ) / 4) ^ hrCol k ℓ := by
           simp only [Finset.sum_const, Finset.card_univ, Fintype.card_pi, Fintype.card_fin,
             Finset.prod_const, nsmul_eq_mul, Nat.cast_pow]
@@ -310,7 +311,7 @@ NO-soundness `(P2)` holds with `Pr_Y[∃ P, Γ(P) ⊆ Y] ≤ q_k^{-kℓ} ≤ 2^{
 theorem prop_hr_parameters_sound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ) :
     24 * (Nat.log 2 (2 ^ (k + 1) * ℓ ^ 2 * (2 ^ (k + 1) * hrR k ℓ) ^ ℓ) + 1) ≤ hrR k ℓ ∧
     hrCol k ℓ < hrQ k ℓ ∧
-    bernoulliProb ((1 : ℝ) / 4)
+    bernProb Finset.univ ((1 : ℝ) / 4)
       (fun Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) =>
         ∃ P : Fin (hrD k ℓ) → Fin (hrQ k ℓ), hrGraph k ℓ P ⊆ Y) ≤
       ((hrQ k ℓ : ℝ) ^ (hrD k ℓ))⁻¹ ∧

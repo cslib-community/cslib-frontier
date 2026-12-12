@@ -7,16 +7,17 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Private internal `enc_structure` encodings of the budgeted universal fold state and input header
--- are verified against their pre-migration nested `encProd` layouts.
+-- Narrow `import all` solely to verify that private `enc_structure` encodings match the former
+-- nested-pair tuple encodings bit-for-bit.
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Transition
 import all CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.SpaceBudget
+import all CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedInit
 
 /-!
-# Encodings of budgeted universal machine fold records
+# Encoding-preservation tests for universal machine `enc_structure` records
 
-Checked equalities verifying that the `enc_structure` encodings in
-`CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.SpaceBudget` produce the same
-encoded words as the former tuple encodings.
+Checked equalities confirming that `eSSt`, `eBudgetHeader`, `eRequest`, and `eMid` produce the
+exact same bitstrings as their former nested-pair tuple encodings.
 -/
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.Universal
@@ -26,3 +27,10 @@ example (st : St) (b : ℕ) (out : List ℕ) :
 
 example (d : Desc) (t b : ℕ) :
     eBudgetHeader ⟨d, t, b⟩ = encProd eDesc (encProd encNat encUnary) (d, t, b) := rfl
+
+example (r : InputCursor.Request) :
+    InputCursor.eRequest r = encProd InputCursor.eCache InputCursor.eObservation
+      (r.cache, r.observation) := rfl
+
+example (d : Desc) (t : ℕ) (xs : List (Option ℕ)) :
+    Windowed.eMid ⟨d, t, xs⟩ = encProd eDesc (encProd encUnary (encList eSym)) (d, t, xs) := rfl

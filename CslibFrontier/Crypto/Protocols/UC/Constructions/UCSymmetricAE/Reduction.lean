@@ -103,7 +103,7 @@ structure AERedState : Type where
 /-- Two-channel reduction handler implementing the `C = ∅` UC execution on top of
 `SymmetricCipher.aeRealOracle` / `SymmetricCipher.aeIdealOracle`. -/
 @[expose] def aeReductionHandler (n ctB : ℕ) :
-    aeExecWire.Channel × List Bool → StateT AERedState (WordOracleComp Bool) (List Bool)
+    aeExecWire.Channel × List Bool → StateT AERedState (FunctionOracleComp Bool) (List Bool)
   | (.inl (), req), st =>
     let (i, inp) := aePartyPort.queryDecoder.decode req
     if i = 0 then

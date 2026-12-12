@@ -12,11 +12,9 @@ public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.GroupTheory.Perm.Basic
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.OptimalStopping.ProphetSample
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.TailQuantile
-import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.FinsetCard
@@ -536,41 +534,7 @@ private theorem tsum_tiePayoff_list (τ : ℝ≥0) (coin : PMF Bool) :
           (∑' o, withCoin coin L[k.val] o * (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0))
   | [] => by rw [tieExpectedReward_eq]; simp [payoff_nil]
   | μ :: rest => by
-    have hrec : tieExpectedReward τ coin (μ :: rest) =
-        (∑' o, withCoin coin μ o * (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0)) +
-          (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = false} *
-            tieExpectedReward τ coin rest := by
-      have hpay : ∀ (M : List (PMF ℝ≥0)),
-          tieExpectedReward τ coin M =
-            ∑' os, jointLaw (M.map (withCoin coin)) os *
-              payoff (tieRule τ) coinReward [] os := fun M => tieExpectedReward_eq τ coin M
-      rw [hpay (μ :: rest), List.map_cons, tsum_jointLaw_cons_mul]
-      have hconst (o : ℝ≥0 × Bool) :
-          ∑' os, jointLaw (rest.map (withCoin coin)) os *
-              payoff (tieRule τ) coinReward [] (o :: os) =
-            (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0) +
-              (if tieAccept τ o = false then (1 : ℝ≥0∞) else 0) *
-                tieExpectedReward τ coin rest := by
-        rw [hpay rest]
-        have hdrop : ∀ past os, payoff (tieRule τ) coinReward past os =
-            payoff (tieRule τ) coinReward [] os := by
-          intro past os
-          induction os generalizing past with
-          | nil => rfl
-          | cons a as ih =>
-            simp only [payoff_cons, tieRule, coinReward]
-            by_cases h : tieAccept τ a = true <;> simp [h, ih]
-        cases h : tieAccept τ o
-        · simp only [payoff_cons, tieRule, h, Bool.false_eq_true, ↓reduceIte, zero_add, one_mul]
-          exact tsum_congr fun os => by rw [hdrop [o] os]
-        · simp only [payoff_cons, tieRule, h, ↓reduceIte, coinReward, Bool.true_eq_false,
-            zero_mul, add_zero, tsum_mul_const]
-      simp_rw [hconst, mul_add, tsum_add, ← mul_assoc, ENNReal.tsum_mul_right]
-      congr 2
-      rw [PMF.toOuterMeasure_apply]
-      refine tsum_congr fun o => ?_
-      cases h : tieAccept τ o <;> simp [Set.indicator, h]
-    rw [hrec, tsum_tiePayoff_list τ coin rest]
+    rw [tieExpectedReward_cons, tsum_tiePayoff_list τ coin rest]
     change _ = ∑ k : Fin (rest.length + 1),
       (∏ m ∈ Finset.univ.filter (fun m : Fin (rest.length + 1) => m < k),
         (withCoin coin (μ :: rest)[m.val]).toOuterMeasure {o | tieAccept τ o = false}) *
@@ -617,42 +581,6 @@ private theorem sum_before_prod_mul_accept {n : ℕ} (q r : Fin n → ℝ≥0∞
   rw [← hprod]
   exact hmain n (fun j => q (σ j)) (fun j => r (σ j)) fun j => hqr (σ j)
 
-private theorem accept_expect_eq (τ : ℝ≥0) (coin : PMF Bool) (μ : PMF ℝ≥0) :
-    ∑' o, withCoin coin μ o * (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0) =
-      (τ : ℝ≥0∞) * (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = true} +
-        ∑' x, μ x * ((x - τ : ℝ≥0) : ℝ≥0∞) := by
-  have hpt (o : ℝ≥0 × Bool) :
-      (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0) =
-        (τ : ℝ≥0∞) * (if tieAccept τ o then 1 else 0) + ((o.1 - τ : ℝ≥0) : ℝ≥0∞) := by
-    by_cases h : tieAccept τ o = true
-    · have hle : τ ≤ o.1 := by
-        simp only [tieAccept, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true] at h
-        rcases h with h | ⟨h, -⟩
-        · exact h.le
-        · exact h.ge
-      simp only [h, ↓reduceIte, mul_one]
-      rw [← ENNReal.coe_add, add_tsub_cancel_of_le hle]
-    · have hle : o.1 ≤ τ := by
-        simp only [tieAccept, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, not_or,
-          not_and] at h
-        exact not_lt.mp h.1
-      have h' : tieAccept τ o = false := by simpa using h
-      simp [h', tsub_eq_zero_of_le hle]
-  have hfst : ∑' o, withCoin coin μ o * ((o.1 - τ : ℝ≥0) : ℝ≥0∞) =
-      ∑' x, μ x * ((x - τ : ℝ≥0) : ℝ≥0∞) := by
-    rw [tsum_withCoin_mul]
-    refine tsum_congr fun x => ?_
-    rw [← add_mul, Cslib.Probability.PMF.apply_true_add_apply_false, one_mul]
-  have hprob : (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = true} =
-      ∑' o, withCoin coin μ o * (if tieAccept τ o then (1 : ℝ≥0∞) else 0) := by
-    rw [PMF.toOuterMeasure_apply]
-    refine tsum_congr fun o => ?_
-    cases h : tieAccept τ o <;> simp [Set.indicator, h]
-  rw [hprob, ← hfst, ← ENNReal.tsum_mul_left, ← tsum_add]
-  refine tsum_congr fun o => ?_
-  rw [hpt o, mul_add]
-  ring
-
 /-! ### The `1 - 1/e` prophet secretary inequality -/
 
 /-- **Prophet secretary bound for a calibrated threshold**: if `(τ, coin)` has overall rejection
@@ -669,37 +597,30 @@ theorem prophetSecretary_bound_of_prod_reject {n : ℕ} (μ : Fin n → PMF ℝ�
   set r : Fin n → ℝ≥0∞ := fun i => (withCoin coin (μ i)).toOuterMeasure {o | tieAccept τ o = false}
   set B : Fin n → ℝ≥0∞ := fun i => ∑' x, μ i x * ((x - τ : ℝ≥0) : ℝ≥0∞)
   have hqr (i : Fin n) : q i + r i = 1 := by
-    have hcompl : {o | tieAccept τ o = false} = {o | tieAccept τ o = true}ᶜ := by
-      ext o; simp
+    have hcompl : {o | tieAccept τ o = false} = {o | tieAccept τ o = true}ᶜ := by ext o; simp
     simpa only [q, r, hcompl] using
       toOuterMeasure_add_compl_ennreal (withCoin coin (μ i)) {o | tieAccept τ o = true}
   have hr_le1 (i : Fin n) : r i ≤ 1 := toOuterMeasure_le_one _ _
-  have hr_ne_top (i : Fin n) : r i ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (hr_le1 i)
   have hr_pos (i : Fin n) : 0 < (r i).toReal := by
-    have hne0 : r i ≠ 0 := by
-      intro h0
-      have hp0 : ∏ j : Fin n, r j = 0 := Finset.prod_eq_zero (Finset.mem_univ i) h0
-      rw [hprod] at hp0
-      exact (ENNReal.ofReal_pos.mpr (Real.exp_pos _)).ne' hp0
-    exact ENNReal.toReal_pos hne0 (hr_ne_top i)
-  have hr_real_le1 (i : Fin n) : (r i).toReal ≤ 1 := by
-    ennreal_to_real using hr_le1 i
-  have hprod_real : Real.exp (-1) ≤ ∏ i : Fin n, (r i).toReal := by
-    ennreal_to_real using hprod.ge
+    refine ENNReal.toReal_pos (fun h0 => ?_) (ne_top_of_le_ne_top ENNReal.one_ne_top (hr_le1 i))
+    have hp0 : ∏ j : Fin n, r j = 0 := Finset.prod_eq_zero (Finset.mem_univ i) h0
+    rw [hprod] at hp0
+    exact (ENNReal.ofReal_pos.mpr (Real.exp_pos _)).ne' hp0
+  have hr_real_le1 (i : Fin n) : (r i).toReal ≤ 1 := by ennreal_to_real using hr_le1 i
+  have hprod_real : Real.exp (-1) ≤ ∏ i : Fin n, (r i).toReal := by ennreal_to_real using hprod.ge
   have hsplit (σ : Equiv.Perm (Fin n)) :
       tieExpectedReward τ coin (List.ofFn (μ ∘ σ)) =
         (τ : ℝ≥0∞) * ENNReal.ofReal (1 - Real.exp (-1)) +
           ∑ i : Fin n,
             (∏ j ∈ Finset.univ.filter (fun j => σ.symm j < σ.symm i), r j) * B i := by
     rw [tsum_tiePayoff_list]
-    have hlen : (List.ofFn (μ ∘ σ)).length = n := List.length_ofFn
-    let eFin : Fin (List.ofFn (μ ∘ σ)).length ≃ Fin n := finCongr hlen
+    let eFin : Fin (List.ofFn (μ ∘ σ)).length ≃ Fin n := finCongr List.length_ofFn
     rw [Fintype.sum_equiv eFin _ (fun k : Fin n =>
       (∏ m ∈ Finset.univ.filter (fun m : Fin n => m < k), r (σ m)) *
         ((τ : ℝ≥0∞) * q (σ k) + B (σ k))) (fun k => by
           have hget : (List.ofFn (μ ∘ σ))[k.val] = μ (σ (eFin k)) := by
             rw [List.getElem_ofFn]; rfl
-          rw [hget, accept_expect_eq]
+          rw [hget, tsum_withCoin_mul_ite_tieAccept]
           congr 1
           refine Finset.prod_bij (fun m _ => eFin m)
             (fun m hm => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hm).2⟩)
@@ -709,26 +630,19 @@ theorem prophetSecretary_bound_of_prod_reject {n : ℕ} (μ : Fin n → PMF ℝ�
             fun m _ => by rw [List.getElem_ofFn]; rfl)]
     simp_rw [mul_add, Finset.sum_add_distrib]
     congr 1
-    · have hτ : ∑ k : Fin n,
+    · rw [show ∑ k : Fin n,
           (∏ m ∈ Finset.univ.filter (fun m : Fin n => m < k), r (σ m)) * ((τ : ℝ≥0∞) * q (σ k)) =
           (τ : ℝ≥0∞) * ∑ k : Fin n,
-            (∏ m ∈ Finset.univ.filter (fun m : Fin n => m < k), r (σ m)) * q (σ k) := by
-        sum_ring
-      rw [hτ]
+            (∏ m ∈ Finset.univ.filter (fun m : Fin n => m < k), r (σ m)) * q (σ k) by sum_ring]
       congr 1
       have h1 := sum_before_prod_mul_accept q r hqr σ
       rw [hprod] at h1
-      have hsub : 1 - ENNReal.ofReal (Real.exp (-1)) = ENNReal.ofReal (1 - Real.exp (-1)) := by
-        rw [ENNReal.ofReal_sub 1 (Real.exp_pos _).le, ENNReal.ofReal_one]
-      rw [← hsub]
+      rw [ENNReal.ofReal_sub 1 (Real.exp_pos _).le, ENNReal.ofReal_one]
       exact ENNReal.eq_sub_of_add_eq ENNReal.ofReal_ne_top h1
-    · refine Fintype.sum_equiv σ _ _ fun k => ?_
-      congr 1
-      refine Finset.prod_bij (fun m _ => σ m)
-        (fun m hm => by simpa using hm)
-        (fun _ _ _ _ h => σ.injective h)
-        (fun j hj => ⟨σ.symm j, by simpa using hj, by simp⟩)
-        fun _ _ => rfl
+    · refine Fintype.sum_equiv σ _ _ fun k => congrArg (· * B (σ k)) <|
+        Finset.prod_bij (fun m _ => σ m) (fun _ hm => by simpa using hm)
+          (fun _ _ _ _ h => σ.injective h)
+          (fun j hj => ⟨σ.symm j, by simpa using hj, by simp⟩) (fun _ _ => rfl)
   have hsec : secretaryTieExpectedReward τ coin μ =
       (τ : ℝ≥0∞) * ENNReal.ofReal (1 - Real.exp (-1)) +
         ∑ i : Fin n,
@@ -738,11 +652,8 @@ theorem prophetSecretary_bound_of_prod_reject {n : ℕ} (μ : Fin n → PMF ℝ�
     rw [secretaryTieExpectedReward]
     simp_rw [hsplit, mul_add, Finset.sum_add_distrib]
     congr 1
-    · rw [← Finset.sum_mul]
-      have hsum1 : ∑ σ : Equiv.Perm (Fin n), uniformOfFintype (Equiv.Perm (Fin n)) σ = 1 := by
-        rw [← tsum_fintype (L := SummationFilter.unconditional _)]
-        exact (uniformOfFintype (Equiv.Perm (Fin n))).tsum_coe
-      rw [hsum1, one_mul]
+    · rw [← Finset.sum_mul, ← tsum_fintype (L := SummationFilter.unconditional _),
+        (uniformOfFintype (Equiv.Perm (Fin n))).tsum_coe, one_mul]
     · sum_ring
   have hsurv (i : Fin n) :
       ENNReal.ofReal (1 - Real.exp (-1)) ≤
@@ -757,12 +668,7 @@ theorem prophetSecretary_bound_of_prod_reject {n : ℕ} (μ : Fin n → PMF ℝ�
     exact one_sub_exp_neg_one_le_avg_before_prod i (fun j => (r j).toReal)
       hr_pos hr_real_le1 hprod_real
   have hmax : expectedMax (List.ofFn μ) ≤ (τ : ℝ≥0∞) + ∑ i : Fin n, B i := by
-    have h := expectedMax_le_add_sum τ (List.ofFn μ)
-    have hsum : ((List.ofFn μ).map fun ν => ∑' x, ν x * ((x - τ : ℝ≥0) : ℝ≥0∞)).sum =
-        ∑ i : Fin n, B i := by
-      rw [List.map_ofFn, List.sum_ofFn]
-      rfl
-    rwa [hsum] at h
+    simpa [B, List.map_ofFn, List.sum_ofFn] using expectedMax_le_add_sum τ (List.ofFn μ)
   calc ENNReal.ofReal (1 - Real.exp (-1)) * expectedMax (List.ofFn μ)
       ≤ ENNReal.ofReal (1 - Real.exp (-1)) * ((τ : ℝ≥0∞) + ∑ i : Fin n, B i) := by gcongr
     _ = (τ : ℝ≥0∞) * ENNReal.ofReal (1 - Real.exp (-1)) +

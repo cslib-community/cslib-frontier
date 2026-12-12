@@ -29,6 +29,8 @@ combinators.
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.Succinct.validMem_clientState`,
+  `Cslib.DataStructure.Dictionary.WordRAM.Succinct.ValidProg.of_le`,
+  `Cslib.DataStructure.Dictionary.WordRAM.Succinct.ValidProg.of_frontier_le`,
   `Cslib.DataStructure.Dictionary.WordRAM.Succinct.validProg_pure`,
   `Cslib.DataStructure.Dictionary.WordRAM.Succinct.validProg_bind`,
   `Cslib.DataStructure.Dictionary.WordRAM.Succinct.bind_of_readOnly`,
@@ -67,6 +69,16 @@ theorem validMem_clientState {α : Type} {w F : ℕ} {s : Memory.State} {p : Mem
     ValidMem w F ((Memory.spec 0).clientState s p) :=
   ⟨wellFormed_clientState hm.1 (hp hm),
     hm.2.trans (Memory.frontier_le_clientState (w := 0) s p)⟩
+
+/-- Monotonicity of `ValidProg` in the required minimum frontier `F`. -/
+theorem ValidProg.of_le {α : Type} {w F₁ F₂ : ℕ} {s : Memory.State} {p : Memory.Prog α}
+    (hle : F₁ ≤ F₂) (hp : ValidProg w F₁ s p) : ValidProg w F₂ s p :=
+  fun hm => hp ⟨hm.1, hle.trans hm.2⟩
+
+/-- Discharge a `ValidProg w F` proof to `ValidProg w 0` once `F ≤ s.frontier` is known. -/
+theorem ValidProg.of_frontier_le {α : Type} {w F : ℕ} {s : Memory.State} {p : Memory.Prog α}
+    (hf : F ≤ s.frontier) (hp : ValidProg w F s p) : ValidProg w 0 s p :=
+  fun hm => hp ⟨hm.1, hf⟩
 
 theorem validProg_pure {α : Type} {w F : ℕ} {s : Memory.State} (a : α) :
     ValidProg w F s (pure a) :=

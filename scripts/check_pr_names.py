@@ -11,7 +11,7 @@ Markdown text (the body of PR N fetched with `gh pr view N --json body`, a file,
 input, or the `pull_request` event payload that GitHub Actions stores at `$GITHUB_EVENT_PATH`),
 keeps those that look like Lean names, and reports the ones not declared in the sources of the
 checked-out revision (or of `--root DIR`): `CslibFrontier/`, `CslibFrontierTests/`,
-`CslibFrontierKiCadTests/`, `CslibFrontierResults/`, `scripts/`, every
+`CslibFrontierResults/`, `scripts/`, every
 package under `.lake/packages` (cslib, Mathlib, Batteries, ...) and, when `lean` is on the path,
 the toolchain's `Init`, `Std` and `Lean` sources. Run it on the PR's head checkout.
 
@@ -74,7 +74,7 @@ from proof_lengths import masks
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL_DIRS = (
-    "CslibFrontier", "CslibFrontierTests", "CslibFrontierKiCadTests",
+    "CslibFrontier", "CslibFrontierTests",
     "CslibFrontierResults", "scripts",
 )
 

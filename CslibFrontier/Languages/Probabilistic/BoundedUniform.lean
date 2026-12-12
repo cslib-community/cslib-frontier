@@ -214,6 +214,13 @@ theorem eval_sampleUniformInterval_some (bound attempts value : ℕ) :
       ring
     · simp [hv]
 
+/-- Every index that the interval sampler can return is below the bound. -/
+theorem lt_of_mem_support_sampleUniformInterval {bound attempts value : ℕ}
+    (h : some value ∈ (ProbComp.eval (sampleUniformInterval bound attempts)).support) :
+    value < bound := by
+  by_contra hv
+  exact (PMF.mem_support_iff _ _).1 h (by simp [eval_sampleUniformInterval_some, hv])
+
 /-- Positive bounds accept with probability at least one half on each attempt. -/
 theorem intervalFailure_le_half {bound : ℕ} (hbound : 0 < bound) :
     intervalFailure bound ≤ 1 / 2 := by

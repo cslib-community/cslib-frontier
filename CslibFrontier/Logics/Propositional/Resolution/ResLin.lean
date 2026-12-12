@@ -128,6 +128,8 @@ coefficient bit-lengths, rather than the stronger clause-count theorem of
 
 * `Cslib.Logic.PL.ResLin.IsProof.holds`, `Cslib.Logic.PL.ResLin.RefutableInSize.not_satisfiable`:
   soundness of `Res(lin_R)` over every commutative ring `R`.
+* `Cslib.Logic.PL.ResLin.IsProof.lineProof`: a `Res(lin_R)` derivation is a derivation by
+  `Cslib.Logic.PL.ResLin.semanticRules`, the sound rules with at most two premises.
 * `Cslib.Logic.PL.ResLin.toResLin_of_resolution`: linear-line simulation of Resolution in
   `Res(lin_R)`.
 * `Cslib.Logic.PL.ResLin.refutableInBitSize_resXor_tseitin`,
@@ -400,64 +402,63 @@ theorem ResXorRefutableInBitSize.toRefutableInSize {V : Type*} [DecidableEq V] {
   let ⟨ls, hls, hbot, hsz⟩ := h
   ⟨ls, hls, hbot, (length_le_proofXorBitSize ls).trans hsz⟩
 
+/-- The rules of semantic `Res(lin_R)`: every inference on linear clauses from at most two
+premises that is sound on Boolean assignments. -/
+@[expose] def semanticRules {V R : Type*} [Semiring R] : Set (LineRule (LinClause V R)) :=
+  {r | r.premises.length ≤ 2 ∧ ∀ σ, (∀ p ∈ r.premises, p.Holds σ) → r.concl.Holds σ}
+
+/-- **`Res(lin_R)` derivations are line proofs by sound rules.** Over every commutative ring `R`,
+each rule of `Res(lin_R)` has at most two premises and is sound, so a derivation is a derivation by
+`semanticRules` with the same lines. -/
+theorem IsProof.lineProof {V R : Type*} [DecidableEq V] [CommRing R] [DecidableEq R]
+    {Γ : Set (LinClause V R)} {ls : List (LinClause V R)} (h : IsProof Γ ls) :
+    LineProof semanticRules Γ ls := by
+  induction h with
+  | nil => exact .nil
+  | hyp _ hC ih => exact ih.hyp hC
+  | boolAx v _ ih =>
+    exact ih.step (r := ⟨[], boolAxiom v⟩) ⟨by simp, fun σ _ => holds_boolAxiom σ v⟩ (by simp)
+  | tautZero _ ih =>
+    exact ih.step (r := ⟨[], {0}⟩)
+      ⟨by simp, fun σ _ => ⟨0, Finset.mem_singleton_self 0, LinEq.holds_zero σ⟩⟩ (by simp)
+  | @linComb ls α β C₁ C₂ e₁ e₂ _ h₁ h₂ ih =>
+    refine ih.step (r := ⟨[insert e₁ C₁, insert e₂ C₂], insert (α • e₁ + β • e₂) (C₁ ∪ C₂)⟩)
+      ⟨by simp, fun σ hσ => ?_⟩ (by simp [h₁, h₂])
+    obtain ⟨f₁, hf₁, hσ₁⟩ := hσ (insert e₁ C₁) (by simp)
+    obtain ⟨f₂, hf₂, hσ₂⟩ := hσ (insert e₂ C₂) (by simp)
+    rcases Finset.mem_insert.1 hf₁ with rfl | hf₁
+    · rcases Finset.mem_insert.1 hf₂ with rfl | hf₂
+      · refine ⟨_, Finset.mem_insert_self _ _, ?_⟩
+        rw [LinEq.Holds, LinEq.eval_add, LinEq.eval_smul, LinEq.eval_smul, hσ₁, hσ₂, mul_zero,
+          mul_zero, add_zero]
+      · exact ⟨f₂, Finset.mem_insert_of_mem (Finset.mem_union_right _ hf₂), hσ₂⟩
+    · exact ⟨f₁, Finset.mem_insert_of_mem (Finset.mem_union_left _ hf₁), hσ₁⟩
+  | @simplify ls C c hc _ hmem ih =>
+    refine ih.step (r := ⟨[insert (LinEq.ofConst c) C], C⟩) ⟨by simp, fun σ hσ => ?_⟩
+      (by simp [hmem])
+    obtain ⟨f, hf, hσf⟩ := hσ (insert (LinEq.ofConst c) C) (by simp)
+    rcases Finset.mem_insert.1 hf with rfl | hf
+    · exact (hc (by simpa [LinEq.Holds] using hσf)).elim
+    · exact ⟨f, hf, hσf⟩
+  | @weaken ls C D _ hmem hsub ih =>
+    refine ih.step (r := ⟨[C], D⟩) ⟨by simp, fun σ hσ => ?_⟩ (by simp [hmem])
+    obtain ⟨f, hf, hσf⟩ := hσ C (by simp)
+    exact ⟨f, hsub hf, hσf⟩
+  | @scaleContract ls C e γ hγ _ hmem ih =>
+    refine ih.step (r := ⟨[insert (γ • e) C], insert e C⟩) ⟨by simp, fun σ hσ => ?_⟩
+      (by simp [hmem])
+    obtain ⟨f, hf, hσf⟩ := hσ (insert (γ • e) C) (by simp)
+    rcases Finset.mem_insert.1 hf with rfl | hf
+    · rw [LinEq.Holds, LinEq.eval_smul] at hσf
+      exact ⟨e, Finset.mem_insert_self _ _, hγ _ hσf⟩
+    · exact ⟨f, Finset.mem_insert_of_mem hf, hσf⟩
+
 /-- **Soundness of `Res(lin_R)`**: over every commutative ring `R`, any Boolean assignment
 satisfying all hypotheses in `Γ` satisfies every line of a `Res(lin_R)` derivation. -/
 theorem IsProof.holds {V R : Type*} [DecidableEq V] [CommRing R] [DecidableEq R]
     {Γ : Set (LinClause V R)} {ls : List (LinClause V R)} (h : IsProof Γ ls)
-    {σ : V → Bool} (hσ : ∀ C ∈ Γ, C.Holds σ) : ∀ C ∈ ls, C.Holds σ := by
-  induction h with
-  | nil => intro _ hm; cases hm
-  | hyp _ hC ih =>
-    intro D hD
-    rcases List.mem_cons.mp hD with rfl | hD'
-    · exact hσ _ hC
-    · exact ih D hD'
-  | boolAx v _ ih =>
-    intro D hD
-    rcases List.mem_cons.mp hD with rfl | hD'
-    · exact holds_boolAxiom σ v
-    · exact ih D hD'
-  | tautZero _ ih =>
-    intro D hD
-    rcases List.mem_cons.mp hD with rfl | hD'
-    · exact ⟨0, Finset.mem_singleton_self 0, LinEq.holds_zero σ⟩
-    · exact ih D hD'
-  | @linComb ls₀ α β C₁ C₂ e₁ e₂ _ h1 h2 ih =>
-    intro D hD
-    rcases List.mem_cons.mp hD with rfl | hD'
-    · obtain ⟨a₁, ha₁, hha₁⟩ := ih _ h1
-      obtain ⟨a₂, ha₂, hha₂⟩ := ih _ h2
-      rcases Finset.mem_insert.mp ha₁ with rfl | hC₁
-      · rcases Finset.mem_insert.mp ha₂ with rfl | hC₂
-        · refine ⟨α • a₁ + β • a₂, Finset.mem_insert_self _ _, ?_⟩
-          simp only [LinEq.Holds, LinEq.eval_add, LinEq.eval_smul]
-          rw [hha₁, hha₂]; ring
-        · exact ⟨a₂, Finset.mem_insert_of_mem (Finset.mem_union_right C₁ hC₂), hha₂⟩
-      · exact ⟨a₁, Finset.mem_insert_of_mem (Finset.mem_union_left C₂ hC₁), hha₁⟩
-    · exact ih D hD'
-  | @simplify ls₀ C c hc _ hmem ih =>
-    intro D hD
-    rcases List.mem_cons.mp hD with rfl | hD'
-    · obtain ⟨a, ha, hha⟩ := ih _ hmem
-      rcases Finset.mem_insert.mp ha with rfl | hC
-      · exact absurd (by simpa [LinEq.Holds] using hha) hc
-      · exact ⟨a, hC, hha⟩
-    · exact ih D hD'
-  | @weaken ls₀ C D' _ hmem hsub ih =>
-    intro D hD
-    rcases List.mem_cons.mp hD with rfl | hD'
-    · obtain ⟨a, ha, hha⟩ := ih _ hmem
-      exact ⟨a, hsub ha, hha⟩
-    · exact ih D hD'
-  | @scaleContract ls₀ C e γ hγ _ hmem ih =>
-    intro D hD
-    rcases List.mem_cons.mp hD with rfl | hD'
-    · obtain ⟨a, ha, hha⟩ := ih _ hmem
-      rcases Finset.mem_insert.mp ha with rfl | hC
-      · refine ⟨e, Finset.mem_insert_self _ _, ?_⟩
-        exact hγ (e.eval σ) (by simpa [LinEq.Holds, LinEq.eval_smul] using hha)
-      · exact ⟨a, Finset.mem_insert_of_mem hC, hha⟩
-    · exact ih D hD'
+    {σ : V → Bool} (hσ : ∀ C ∈ Γ, C.Holds σ) : ∀ C ∈ ls, C.Holds σ :=
+  h.lineProof.holds (Sem := fun C => C.Holds σ) hσ fun _ hr => hr.2 σ
 
 theorem RefutableInSize.not_satisfiable {V R : Type*} [DecidableEq V] [CommRing R] [DecidableEq R]
     [Nontrivial R] {φ : CNF V} {s : ℕ} (h : RefutableInSize (R := R) (cnfToLinClauses φ) s) :

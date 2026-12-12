@@ -82,7 +82,7 @@ polynomial time by arithmetic modulo `p` and `f`
 * `Cslib.Complexity.NPWithOracle_language_multilinear_eq_PWithOracle`: for `A` complete for
   `PSPACE` and `Ã` its multilinear extension, `NP^Ã = P^A`.
 * `Cslib.Complexity.exists_NPWithOracle_extension_subset_PWithOracle`: Theorem 5.1.
-* `Cslib.Complexity.exists_NPWithWordOracle_valueOracle_subset_PWithOracle`: the same when each
+* `Cslib.Complexity.exists_NPWithFunctionOracle_valueOracle_subset_PWithOracle`: the same when each
   request receives the whole value at a point.
 * `Cslib.Complexity.PSPACEWithOracle_language_multilinear_eq_PWithOracle`: for `A` complete for
   `PSPACE` and `Ã` its multilinear extension, `PSPACE^Ã = P^A`.
@@ -559,11 +559,11 @@ theorem exists_NPWithOracle_extension_subset_PWithOracle :
 extension oracle `Ã` of it, of degree at most one in each variable, such that under every naming
 of the finite fields every problem in `NP`, when each request receives the value of `Ã` at a
 point, is in `P` relative to `A`. -/
-theorem exists_NPWithWordOracle_valueOracle_subset_PWithOracle :
+theorem exists_NPWithFunctionOracle_valueOracle_subset_PWithOracle :
     ∃ (A : Set (List Bool)) (E : ExtensionOracle A 1), ∀ ν : FieldNaming,
-      NPWithWordOracle (E.valueOracle ν) encBits ⊆ PWithOracle A encBits := by
+      NPWithFunctionOracle (E.valueOracle ν) encBits ⊆ PWithOracle A encBits := by
   obtain ⟨A, E, h⟩ := exists_NPWithOracle_extension_subset_PWithOracle
-  exact ⟨A, E, fun ν => (E.NPWithWordOracle_valueOracle_subset ν encBits).trans (h ν)⟩
+  exact ⟨A, E, fun ν => (E.NPWithFunctionOracle_valueOracle_subset ν encBits).trans (h ν)⟩
 
 /-! ### Theorem 5.2 -/
 

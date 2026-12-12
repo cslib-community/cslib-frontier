@@ -7,10 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedBound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Reverse
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TakeDropUnary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Tactic.Degree
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
@@ -41,6 +42,10 @@ input cells `x' = x.map fun a => some (a + 1)`:
 ## Main results
 
 * `Turing.MultiTapeTM.Universal.Windowed.initProb_inO`: the first problem.
+* `Turing.MultiTapeTM.Universal.Windowed.codeBits_inO`: linear-time recoding of binary words to
+  `eSym`-encoded input cells `some (eBit b + 1)`.
+* `Turing.MultiTapeTM.Universal.Windowed.repNone_inO`: linear-time blank cell replication
+  `n ↦ List.replicate n none` in `encList eSym`.
 -/
 
 public section
@@ -53,9 +58,9 @@ open ComputableInO
 
 /-- The windows of radius `t` of the initial configuration. -/
 private lemma extract_initWin (d : Desc) (x : List ℕ) (t : ℕ) :
-    extract t (initWin d x) = (some d.q₀,
+    extract t (initWin d x) = ⟨some d.q₀,
       ⟨0, [some 0].take t, (x.map fun a => some (a + 1)).take (t + 1)⟩ ::
-        List.replicate d.tapes ⟨0, [], []⟩) := by
+        List.replicate d.tapes ⟨0, [], []⟩⟩ := by
   simp [extract, initWin, cut, List.map_replicate]
 
 /-- Taking the first `n` elements of a list, with `n` in unary, in linear time. All uses go through
@@ -230,8 +235,8 @@ private lemma mid_inO : ComputableInO
 /-- The first problem from the intermediate value, in time linear in its encoding plus cubic in the
 length of the description. -/
 private lemma fin_inO : ComputableInO (fun m : MidState =>
-      (⟨m.desc, m.steps, (some m.desc.q₀, ⟨0, [some 0].take m.steps, m.cells.take (m.steps + 1)⟩ ::
-        List.replicate m.desc.tapes ⟨0, [], []⟩)⟩ : Prob))
+      (⟨m.desc, m.steps, ⟨some m.desc.q₀, ⟨0, [some 0].take m.steps, m.cells.take (m.steps + 1)⟩ ::
+        List.replicate m.desc.tapes ⟨0, [], []⟩⟩⟩ : Prob))
     eMid eProb (fun m => (eMid m).length + (descLen m.desc + 1) ^ 3)
     fun m => (eMid m).length + (descLen m.desc + 1) ^ 3 := by
   have pd := eMid_desc_inO
@@ -264,8 +269,8 @@ private lemma fin_inO : ComputableInO (fun m : MidState =>
       (⟨0, if decide (m.steps = 0) then [] else [some 0], m.cells.take (m.steps + 1)⟩ : Tape) ::
         List.replicate m.desc.tapes ⟨0, [], []⟩)
     fun m => rfl
-  refine (((eProb_mk_inO pd pt (hq.prod hw)).mono 512 (fun m => ?_) fun m => ?_).of_enc_eq
-    fun ⟨_, t, _⟩ => by cases t <;> simp [eProb_apply, eProbFields])
+  refine (((eProb_mk_inO pd pt (eWin_mk_inO hq hw)).mono 512 (fun m => ?_) fun m => ?_).of_enc_eq
+    fun ⟨_, t, _⟩ => by cases t <;> simp [eProb_apply, eProbFields, eWin_apply, eWinFields])
   all_goals
     have htapes : m.desc.tapes ≤ descLen m.desc := by
       enc_len [descLen, eDesc_apply]
@@ -298,5 +303,33 @@ theorem initProb_inO :
     have h₂ := length_le_length_encList encUnary i.2.1
     have h₃ : i.2.2 ≤ (i.2.2 + 1) * ((encNat i.2.2).length + 1) := by nlinarith
     enc_len [eMid_apply] at *
+
+/-! ### Binary-word input cell recoding and blank padding -/
+
+/-- Map each bit `b` to `some (eBit b + 1)` in linear time via `computableInDegree_map_eBit` and
+`recode_inO`. -/
+theorem codeBits_inO :
+    ComputableInO (fun x : List Bool => x.map fun b => some (eBit b + 1)) encBits (encList eSym)
+      (fun x => x.length) (fun x => x.length) :=
+  (recode_inO.comp_linear computableInDegree_map_eBit.inO_one).of_enc_eq fun x => by
+    simp [Function.comp_apply, List.map_map]
+
+/-- `n ↦ List.replicate n none` in linear time (since `delimit (eSym none) = [false]`). -/
+theorem repNone_inO :
+    ComputableInO (fun n : ℕ => List.replicate n (none : Option ℕ)) encUnary (encList eSym)
+      (fun n => n) (fun n => n) := by
+  let t : Transducer Bool Unit :=
+    { q₀ := (), step := fun _ b => ((), if b then [false] else []), final := fun _ => [],
+      length_step_le := fun _ b => by cases b <;> simp, length_final_le := fun _ => by simp }
+  have ht_run (n : ℕ) : t.run () (encUnary n) = encList eSym (List.replicate n none) := by
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      have hfn : delimit (eSym none) = [false] := by decide
+      simp only [encUnary_apply, List.replicate_succ, Transducer.run_cons, t, ↓reduceIte,
+        List.cons_append, List.nil_append, encList_cons, hfn]
+      exact congrArg (false :: ·) ih
+  exact ((ComputableInDegree.of_transducer t fun n => (ht_run n).symm).inO_one).mono 1
+    (fun n => by simp [encUnary_apply]) (fun n => by simp [encUnary_apply])
 
 end Turing.MultiTapeTM.Universal.Windowed

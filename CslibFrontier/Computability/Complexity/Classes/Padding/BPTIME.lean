@@ -9,12 +9,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Time
 
 import CslibFrontier.Computability.Complexity.Classes.Padding.Translation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 
 /-!
@@ -32,6 +27,7 @@ probabilistic preimage composition and bounded-error transfer.
 
 ## Main results
 
+* `Cslib.Complexity.preimage_mem_BPTIME`: `BPTIME` is closed under timed deterministic reductions.
 * `Cslib.Complexity.BPTIME_comp_subset_of_subset`: a bounded-error probabilistic time
   inclusion transfers along any polynomial-time binary-computable padding function `G` with
   `n < G n`.
@@ -43,22 +39,26 @@ namespace Cslib.Complexity
 
 open Cslib Cslib.Complexity Cslib.Probability Turing Turing.MultiTapeTM
 
-private theorem preimage_mem_BPTIME {f : List Bool → List Bool} {T S t₁ t₂ : ℕ → ℕ}
-    {A : Set (List Bool)} (hA : A ∈ BPTIME encBits t₁)
-    (hf : ComputableInO f encBits encBits (fun x => T x.length) (fun x => S x.length))
-    {C : ℕ} (hbound : ∀ x : List Bool, T x.length + t₁ (f x).length ≤ C * t₂ x.length + C) :
-    f ⁻¹' A ∈ BPTIME encBits t₂ := by
-  obtain ⟨c₁, c₂, k₂, State₂, hfin₂, m₂, hm₂⟩ := hA
+/-- **`BPTIME` under timed reductions.** If `B` is decidable with bounded error within time
+`O(t₁ m)` on instances whose encoding has length `m`, and `f` is computable within time `O(T a)`,
+then `f ⁻¹' B` is decidable with bounded error within time `O(t₂ n)` on instances whose encoding
+has length `n`, as soon as `T a + t₁ |encB (f a)|` is within `O(t₂ |enc a|)`: compute `f a`, then
+decide whether it is in `B`. -/
+theorem preimage_mem_BPTIME {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
+    {B : Set β} {t₁ t₂ : ℕ → ℕ} {f : α → β} {T S : α → ℕ} {C : ℕ}
+    (hB : B ∈ BPTIME encB t₁) (hf : ComputableInO f enc encB T S)
+    (hbound : ∀ a : α, T a + t₁ (encB (f a)).length ≤ C * t₂ (enc a).length + C) :
+    f ⁻¹' B ∈ BPTIME enc t₂ := by
+  obtain ⟨c₁, c₂, k₂, State₂, hfin₂, m₂, hm₂⟩ := hB
   obtain ⟨c_f, k₁, State₁, hfin₁, tm₁, htm₁⟩ := hf.computableInBigO
   let m₁ : MultiTapePTM k₁ Bool State₁ := MultiTapePTM.ofDeterministic tm₁
   let m := m₂.comp m₁ true
-  have h1 (x : List Bool) :
-      let t_f := c_f * (T x.length + 1)
-      (∀ final ∈ (ProbComp.eval (m₁.runClosedConfigFrom t_f (m₁.initialConfig x))).support,
+  have h1 (a : α) :
+      let t_f := c_f * (T a + 1)
+      (∀ final ∈ (ProbComp.eval (m₁.runClosedConfigFrom t_f (m₁.initialConfig (enc a)))).support,
         final.tapes.state = none) ∧
-      ProbComp.eval (m₁.runClosed t_f x) = PMF.pure (f x) := by
-    obtain ⟨hhalt, hout⟩ := (htm₁ x).runFrom_of_le le_rfl
-    simp only [encBits_apply] at hhalt hout
+      ProbComp.eval (m₁.runClosed t_f (enc a)) = PMF.pure (encB (f a)) := by
+    obtain ⟨hhalt, hout⟩ := (htm₁ a).runFrom_of_le le_rfl
     constructor
     · intro final hfinal
       rw [MultiTapePTM.eval_runClosedConfigFrom_ofDeterministic, PMF.support_pure,
@@ -67,43 +67,43 @@ private theorem preimage_mem_BPTIME {f : List Bool → List Bool} {T S t₁ t₂
       exact hhalt
     · rw [MultiTapePTM.eval_runClosed_ofDeterministic, hout]
   refine ⟨(2 * c_f + c₁) * C + 1, (2 * c_f + c₁) * C + 2 * c_f + c₂ + 4, _, _, inferInstance, m,
-    fun x => ?_⟩
-  set t_f := c_f * (T x.length + 1)
-  set t_s := c₁ * t₁ (f x).length + c₂
+    fun a => ?_⟩
+  set t_f := c_f * (T a + 1)
+  set t_s := c₁ * t₁ (encB (f a)).length + c₂
   have h1_halt :
-      ∀ final ∈ (ProbComp.eval (m₁.runClosedConfigFrom t_f (m₁.initialConfig x))).support,
-        final.tapes.state = none := (h1 x).1
-  have h1_out : ProbComp.eval (m₁.runClosed t_f x) = PMF.pure (f x) := (h1 x).2
-  have h2_halt : ∀ word ∈ (ProbComp.eval (m₁.runClosed t_f x)).support,
+      ∀ final ∈ (ProbComp.eval (m₁.runClosedConfigFrom t_f (m₁.initialConfig (enc a)))).support,
+        final.tapes.state = none := (h1 a).1
+  have h1_out : ProbComp.eval (m₁.runClosed t_f (enc a)) = PMF.pure (encB (f a)) := (h1 a).2
+  have h2_halt : ∀ word ∈ (ProbComp.eval (m₁.runClosed t_f (enc a))).support,
       ∀ final ∈ (ProbComp.eval (m₂.runClosedConfigFrom t_s (m₂.initialConfig word))).support,
         final.tapes.state = none := by
     intro word hword
     rw [h1_out, PMF.support_pure, Set.mem_singleton_iff] at hword
     subst hword
-    exact (hm₂ (f x)).1
-  have hcomb_halt := MultiTapePTM.comp_halted m₁ m₂ true x t_f t_s h1_halt h2_halt
-  have hcomb_eval := MultiTapePTM.eval_comp m₁ m₂ true x t_f t_s h1_halt h2_halt
+    exact (hm₂ (f a)).1
+  have hcomb_halt := MultiTapePTM.comp_halted m₁ m₂ true (enc a) t_f t_s h1_halt h2_halt
+  have hcomb_eval := MultiTapePTM.eval_comp m₁ m₂ true (enc a) t_f t_s h1_halt h2_halt
   rw [h1_out, Probability.PMF.monad_bind_eq_bind, PMF.pure_bind] at hcomb_eval
   have htime_le : t_f + (t_f + 4 + t_s) ≤
-      ((2 * c_f + c₁) * C + 1) * t₂ x.length + ((2 * c_f + c₁) * C + 2 * c_f + c₂ + 4) := by
-    have hb := hbound x
-    have hmul : (2 * c_f + c₁) * (T x.length + t₁ (f x).length) ≤
-        (2 * c_f + c₁) * (C * t₂ x.length + C) := Nat.mul_le_mul_left _ hb
-    have hexp : t_f + (t_f + 4 + t_s) = 2 * c_f * T x.length + c₁ * t₁ (f x).length +
+      ((2 * c_f + c₁) * C + 1) * t₂ (enc a).length +
+        ((2 * c_f + c₁) * C + 2 * c_f + c₂ + 4) := by
+    have hb := hbound a
+    have hmul : (2 * c_f + c₁) * (T a + t₁ (encB (f a)).length) ≤
+        (2 * c_f + c₁) * (C * t₂ (enc a).length + C) := Nat.mul_le_mul_left _ hb
+    have hexp : t_f + (t_f + 4 + t_s) = 2 * c_f * T a + c₁ * t₁ (encB (f a)).length +
         2 * c_f + c₂ + 4 := by
       dsimp only [t_f, t_s]; ring
-    have hexp2 : (2 * c_f + c₁) * (C * t₂ x.length + C) =
-        (2 * c_f + c₁) * C * t₂ x.length + (2 * c_f + c₁) * C := by ring
-    have hsub : 2 * c_f * T x.length + c₁ * t₁ (f x).length ≤
-        (2 * c_f + c₁) * (T x.length + t₁ (f x).length) := by nlinarith
+    have hexp2 : (2 * c_f + c₁) * (C * t₂ (enc a).length + C) =
+        (2 * c_f + c₁) * C * t₂ (enc a).length + (2 * c_f + c₁) * C := by ring
+    have hsub : 2 * c_f * T a + c₁ * t₁ (encB (f a)).length ≤
+        (2 * c_f + c₁) * (T a + t₁ (encB (f a)).length) := by nlinarith
     nlinarith
-  simp only [encBits_apply]
   rw [m.eval_runClosedConfigFrom_eq_of_halted _ htime_le hcomb_halt,
     m.eval_runClosed_eq_of_halted _ htime_le hcomb_halt, hcomb_eval]
   refine ⟨hcomb_halt, ?_⟩
-  have hind : MultiTapeTM.indicator (f ⁻¹' A) x = MultiTapeTM.indicator A (f x) := rfl
+  have hind : MultiTapeTM.indicator (f ⁻¹' B) a = MultiTapeTM.indicator B (f a) := rfl
   rw [hind]
-  exact (hm₂ (f x)).2
+  exact (hm₂ (f a)).2
 
 /-- **Translational padding for `BPTIME`**: if `BPTIME encBits f₁ ⊆ BPTIME encBits f₂`, then the
 collapse transfers along every polynomial-time binary-computable padding function `G` with
@@ -127,10 +127,9 @@ theorem BPTIME_comp_subset_of_subset {G f₁ f₂ : ℕ → ℕ} (hf₁ : Monoto
       split_ifs <;> omega
   let B : Set (List Bool) := prep ⁻¹' A
   have hB_mem : B ∈ BPTIME encBits f₁ := by
-    refine preimage_mem_BPTIME (f := prep) (T := fun n => n)
-      (S := fun n => n) (t₁ := f₁ ∘ G) (t₂ := f₁)
+    refine preimage_mem_BPTIME (f := prep) (t₁ := f₁ ∘ G) (t₂ := f₁)
       (C := 2 + f₁ (G 0)) hA hprep fun y => ?_
-    simp only [Function.comp_apply, prep]
+    simp only [Function.comp_apply, encBits_apply, prep]
     have hy := hf₁n y.length
     split_ifs with hg
     · have hmono := hf₁ (of_decide_eq_true hg)
@@ -144,10 +143,10 @@ theorem BPTIME_comp_subset_of_subset {G f₁ f₂ : ℕ → ℕ} (hf₁ : Monoto
       Translation.length_pad (hlt x.length), le_refl, decide_true, ↓reduceIte]
   rw [hpre]
   exact preimage_mem_BPTIME (f := fun x => Translation.pad (G x.length) x)
-    (T := fun n => G n) (S := fun n => G n) (t₁ := f₂) (t₂ := f₂ ∘ G) (C := 2) hB_f₂
+    (t₁ := f₂) (t₂ := f₂ ∘ G) (C := 2) hB_f₂
     (Translation.computableInO_pad hG hlt) fun x => by
       have h1 := hf₂n (G x.length)
-      simp only [Function.comp_apply, Translation.length_pad (hlt x.length)]
+      simp only [Function.comp_apply, encBits_apply, Translation.length_pad (hlt x.length)]
       omega
 
 end Cslib.Complexity

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Extension
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.TwoSite
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Semiring
 import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Asymptotic
 

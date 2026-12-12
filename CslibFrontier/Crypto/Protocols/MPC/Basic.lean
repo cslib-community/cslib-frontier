@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Sharing
+import CslibFrontier.Languages.Probabilistic.Oracle.Vector
+import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 
 /-!
 # Multi-party oracle-aided protocols and semi-honest privacy
@@ -18,11 +20,12 @@ protocols over pairwise private authenticated point-to-point channels with `k`-a
 calls (`MultiOracleSpec`), together with Goldreich's joint view-and-output definition of perfect
 semi-honest privacy against static coalitions (`PerfectSemiHonestPrivate`).
 
-`PerfectSemiHonestPrivate` departs from Goldreich's Definitions 7.2.1 and 7.5.1 in two ways.
-Privacy is exact equality of distributions, not computational indistinguishability. The coalition
-simulators are arbitrary `ProbComp` values with no efficiency requirement, whereas Goldreich asks
-for a probabilistic polynomial-time simulator. Efficient simulators for the $\text{OT}_1^4$
-completeness theorem are certified separately, in `CslibFrontier.Crypto.Protocols.MPC.PolyTime`.
+`PerfectSemiHonestPrivate` departs from [Goldreich2004], Definitions 7.2.1 and 7.5.1 (locator not
+verified) in two ways. Privacy is exact equality of distributions, not computational
+indistinguishability. The coalition simulators are arbitrary `ProbComp` values with no efficiency
+requirement, whereas Goldreich asks for a probabilistic polynomial-time simulator. Efficient
+simulators for the $\text{OT}_1^4$ completeness theorem are certified separately, in
+`CslibFrontier.Crypto.Protocols.MPC.PolyTime`.
 
 Each party's view (`PartyView`) is derived from the protocol execution: it records only that
 party's own input `x i`, its own private coins `r i` drawn from `proto.sampleCoins i`, the messages
@@ -43,13 +46,16 @@ deterministically from its own `PartyView`.
   `Cslib.Crypto.Protocols.MPC.noOracleWorld`: `k`-ary ideal oracle specifications and memoryless
   worlds.
 * `Cslib.Crypto.Protocols.MPC.Round`, `Cslib.Crypto.Protocols.MPC.Schedule`,
+  `Cslib.Crypto.Protocols.MPC.Schedule.oracleCost`,
   `Cslib.Crypto.Protocols.MPC.Round.Received`, `Cslib.Crypto.Protocols.MPC.Schedule.Received`,
-  `Cslib.Crypto.Protocols.MPC.PartyView`: synchronous communication schedules and derived
-  per-party views.
+  `Cslib.Crypto.Protocols.MPC.PartyView`: synchronous communication schedules, additive oracle
+  costs, and derived per-party views.
 * `Cslib.Crypto.Protocols.MPC.Steps`, `Cslib.Crypto.Protocols.MPC.Protocol`,
   `Cslib.Crypto.Protocols.MPC.Protocol.outputOfView`,
   `Cslib.Crypto.Protocols.MPC.Steps.mapState`, `Cslib.Crypto.Protocols.MPC.Steps.append`,
   `Cslib.Crypto.Protocols.MPC.Steps.run`, `Cslib.Crypto.Protocols.MPC.Protocol.run`,
+  `Cslib.Crypto.Protocols.MPC.Steps.isCostBounded_run`,
+  `Cslib.Crypto.Protocols.MPC.Protocol.isCostBounded_run`,
   `Cslib.Crypto.Protocols.MPC.Protocol.evalWith`, `Cslib.Crypto.Protocols.MPC.Protocol.realJoint`,
   `Cslib.Crypto.Protocols.MPC.Protocol.mapInput`,
   `Cslib.Crypto.Protocols.MPC.mapInputSim`:
@@ -85,15 +91,15 @@ deterministically from its own `PartyView`.
   and preservation under local party input encodings.
 * `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_of_deterministic`,
   `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivateLe_of_deterministic`: for deterministic
-  functionalities, matching the marginal coalition view distribution (Eq. 7.39, cf. Eqs. 7.7–7.8)
-  together with output correctness on the support yields full joint view-and-output privacy
-  (Eq. 7.40, cf. Eqs. 7.9–7.10).
+  functionalities, matching the marginal coalition view distribution (Eq. 7.39, cf. Eqs. 7.7–7.8,
+  locator not verified) together with output correctness on the support yields full joint
+  view-and-output privacy (Eq. 7.40, cf. Eqs. 7.9–7.10, locator not verified).
 
 ## References
 
 * [O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*][Goldreich2004],
   Section 7.2.2.1 (Definition 7.2.1, pp. 620–622), Section 7.5.1.2 (Definition 7.5.1, pp. 696–697),
-  and Section 7.5.2.1 (Definitions 7.5.5–7.5.6, pp. 701–702).
+  and Section 7.5.2.1 (Definitions 7.5.5–7.5.6, pp. 701–702) (locator not verified).
 -/
 
 @[expose] public section
@@ -104,7 +110,8 @@ open Probability
 
 /-! ### Multi-party oracle specifications and worlds -/
 
-/-- Specification of `k`-ary oracle operations (Goldreich Def. 7.5.5, pp. 701–702). -/
+/-- Specification of `k`-ary oracle operations ([Goldreich2004], Def. 7.5.5, pp. 701–702, locator
+not verified). -/
 structure MultiOracleSpec where
   /-- The type of oracle operations. -/
   Op : Type
@@ -156,6 +163,43 @@ inductive Round (m : ℕ) (spec : MultiOracleSpec) : Type 1 where
 
 /-- A fixed-schedule `m`-party protocol shape over `spec`. -/
 abbrev Schedule (m : ℕ) (spec : MultiOracleSpec) : Type 1 := List (Round m spec)
+
+/-- Additive oracle cost of `sc`, charging `cost op` per `.oracle op` round and `0` per
+`.message` round. -/
+def Schedule.oracleCost {m : ℕ} {spec : MultiOracleSpec} (cost : spec.Op → ℕ) :
+    Schedule m spec → ℕ
+  | [] => 0
+  | .message _ _ _ :: rest => Schedule.oracleCost cost rest
+  | .oracle op _ :: rest => Schedule.oracleCost cost rest + cost op
+
+@[simp] theorem Schedule.oracleCost_nil {m : ℕ} {spec : MultiOracleSpec}
+    (cost : spec.Op → ℕ) : Schedule.oracleCost cost ([] : Schedule m spec) = 0 := rfl
+
+@[simp] theorem Schedule.oracleCost_message {m : ℕ} {spec : MultiOracleSpec}
+    (cost : spec.Op → ℕ) (sender receiver : Fin m) (Msg : Type) (rest : Schedule m spec) :
+    Schedule.oracleCost cost (.message sender receiver Msg :: rest) =
+      Schedule.oracleCost cost rest := rfl
+
+@[simp] theorem Schedule.oracleCost_oracle {m : ℕ} {spec : MultiOracleSpec}
+    (cost : spec.Op → ℕ) (op : spec.Op) (parties : Fin (spec.arity op) ↪ Fin m)
+    (rest : Schedule m spec) :
+    Schedule.oracleCost cost (.oracle op parties :: rest) =
+      Schedule.oracleCost cost rest + cost op := rfl
+
+/-- `Schedule.oracleCost` distributes over schedule concatenation. -/
+theorem Schedule.oracleCost_append {m : ℕ} {spec : MultiOracleSpec} (cost : spec.Op → ℕ)
+    (sc₁ sc₂ : Schedule m spec) :
+    Schedule.oracleCost cost (sc₁ ++ sc₂) =
+      Schedule.oracleCost cost sc₁ + Schedule.oracleCost cost sc₂ := by
+  induction sc₁ with
+  | nil => simp
+  | cons r _ ih => cases r <;> simp [ih, Nat.add_right_comm]
+
+@[simp] theorem Schedule.oracleCost_zero {m : ℕ} {spec : MultiOracleSpec} (sc : Schedule m spec) :
+    Schedule.oracleCost (fun _ => 0) sc = 0 := by
+  induction sc with
+  | nil => rfl
+  | cons r _ ih => cases r <;> simp [ih]
 
 /-- What party `i` receives in round `r`, using proof-domain functions so transport under
 party embeddings is definitional function composition without `if`-casts. -/
@@ -273,7 +317,8 @@ def Schedule.Received.split {m : ℕ} {spec : MultiOracleSpec}
   | nil => rfl
   | cons _ sc₁ ih => simp [Schedule.Received.append, Schedule.Received.split, ih]
 
-/-- Party `i`'s complete view of an execution along schedule `sc` (Goldreich Def. 7.2.1, p. 620). -/
+/-- Party `i`'s complete view of an execution along schedule `sc` ([Goldreich2004], Def. 7.2.1,
+p. 620, locator not verified). -/
 @[ext] structure PartyView {m : ℕ} {spec : MultiOracleSpec}
     (In Coins : Fin m → Type) (sc : Schedule m spec) (i : Fin m) where
   /-- Party `i`'s input. -/
@@ -500,6 +545,47 @@ theorem Protocol.evalWith_eq {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m
   simp [Protocol.evalWith, Protocol.run, Steps.evalWith, MultiOracleWorld.handler,
     ProbOracleComp.sample_eq_liftLeft, ProbComp.eval_eq_evalWith, bind_pure_comp]
 
+/-- Generalized cost budget for `Steps.run`: charging `coinCost` for private draws and `cost op`
+per `.oracle op` round bounds `(steps.run st)` by `sc.oracleCost cost`. -/
+theorem Steps.isCostBounded_run {m : ℕ} {spec : MultiOracleSpec}
+    {State Out : Fin m → Type} {sc : Schedule m spec}
+    (steps : Steps State Out sc) (st : (i : Fin m) → State i)
+    (cost : spec.Op → ℕ) (coinCost : ℕ → ℕ) :
+    OracleComp.IsCostBounded (Sum.elim coinCost fun r => cost r.1)
+      (steps.run st) (sc.oracleCost cost) := by
+  induction steps with
+  | done _ =>
+    exact .pure _ 0
+  | @message _ _ s r Msg rest _ next ih =>
+    dsimp only [Steps.run]
+    refine ((ih _).bind fun _ => .pure _ 0).mono ?_
+    simp only [Schedule.oracleCost_message, Nat.add_zero, le_refl]
+  | @oracle _ _ op parties rest _ next ih =>
+    dsimp only [Steps.run]
+    refine ((OracleComp.IsCostBounded.query (Sum.inr _)).bind fun ans =>
+      (ih _).bind fun _ => .pure _ 0).mono ?_
+    dsimp only [Sum.elim_inr, Schedule.oracleCost_oracle]
+    omega
+
+/-- Generalized cost budget for `Protocol.run`: if each party's `sampleCoins i` has `coinCost`
+budget at most `cCoin`, then `proto.run x` has cost at most `m * cCoin + sc.oracleCost cost`. -/
+theorem Protocol.isCostBounded_run {m : ℕ} {spec : MultiOracleSpec}
+    {sc : Schedule m spec} {In Coins Out : Fin m → Type}
+    (proto : Protocol m spec sc In Coins Out) (coinCost : ℕ → ℕ) {cCoin : ℕ}
+    (hc : ∀ i, OracleComp.IsCostBounded coinCost (proto.sampleCoins i) cCoin)
+    (x : (i : Fin m) → In i) (cost : spec.Op → ℕ) :
+    OracleComp.IsCostBounded (Sum.elim coinCost fun r => cost r.1)
+      (proto.run x) (m * cCoin + sc.oracleCost cost) := by
+  unfold Protocol.run
+  have hpi : OracleComp.IsCostBounded (Sum.elim coinCost fun r => cost r.1)
+      (ProbOracleComp.sample (spec := spec.toOracleSpec) (OracleComp.pi proto.sampleCoins))
+      (m * cCoin) := by
+    rw [ProbOracleComp.sample_eq_liftLeft]
+    exact OracleComp.IsCostBounded.liftLeft (OracleComp.isCostBounded_pi hc) fun _ => le_rfl
+  refine (hpi.bind fun _ => (proto.steps.isCostBounded_run _ cost coinCost).bind
+    fun _ => .pure _ 0).mono ?_
+  omega
+
 /-- Every supported outcome of `proto.evalWith W x` has outputs equal to `proto.outputOfView` of its
 views. -/
 theorem Protocol.snd_eq_outputOfView_of_mem_support_evalWith {m : ℕ} {spec : MultiOracleSpec}
@@ -514,7 +600,8 @@ theorem Protocol.snd_eq_outputOfView_of_mem_support_evalWith {m : ℕ} {spec : M
   rfl
 
 /-- Real joint distribution of the coalition `I`'s views and all `m` parties' outputs when running
-`proto` in world `W` on inputs `x` (Goldreich Def. 7.5.1, Eq. 7.40, p. 696). -/
+`proto` in world `W` on inputs `x` ([Goldreich2004], Def. 7.5.1, Eq. 7.40, p. 696, locator not
+verified). -/
 noncomputable def Protocol.realJoint {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
     {In Coins Out : Fin m → Type} (proto : Protocol m spec sc In Coins Out)
     (W : MultiOracleWorld spec) (I : Finset (Fin m)) (x : (i : Fin m) → In i) :
@@ -550,11 +637,11 @@ abbrev SetupSimulator {m : ℕ} {spec : MultiOracleSpec} (sc : Schedule m spec)
     (X In Coins Out : Fin m → Type) (I : Finset (Fin m)) :=
   ((i : I) → X i) → ((i : I) → Out i) → ProbComp ((i : I) → PartyView In Coins sc i)
 
-/-- Ideal joint view-and-output sampler (Goldreich Def. 7.2.1 Eqs. 7.9–7.10, p. 620; Def. 7.5.1
-Eq. 7.40, p. 696): samples the full functionality output `y ← f x`, feeds the coalition's inputs
-and outputs to the simulator `S`, and returns `(v, y)`. The simulated views may belong to a
-protocol whose party inputs come from a trusted setup (`SetupSimulator`); without a setup `S` is a
-`CoalitionSimulator`. -/
+/-- Ideal joint view-and-output sampler ([Goldreich2004], Def. 7.2.1 Eqs. 7.9–7.10, p. 620;
+Def. 7.5.1 Eq. 7.40, p. 696; locator not verified): samples the full functionality output
+`y ← f x`, feeds the coalition's inputs and outputs to the simulator `S`, and returns `(v, y)`.
+The simulated views may belong to a protocol whose party inputs come from a trusted setup
+(`SetupSimulator`); without a setup `S` is a `CoalitionSimulator`. -/
 def idealJoint {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
     {X In Coins Out : Fin m → Type} (f : Functionality m X Out) (I : Finset (Fin m))
     (S : SetupSimulator sc X In Coins Out I) (x : (i : Fin m) → X i) :
@@ -572,9 +659,9 @@ theorem eval_idealJoint {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec
         (ProbComp.eval (S (I.restrict x) (I.restrict y))).map (·, y) := by
   simp only [idealJoint, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map]
 
-/-- Perfect semi-honest privacy for all static coalitions `I : Finset (Fin m)`
-(Goldreich Def. 7.5.1, Eq. 7.40, p. 696; cf. Def. 7.2.1, Eqs. 7.9–7.10, p. 620), with exact
-equality in place of computational indistinguishability. The simulators `S` are unrestricted:
+/-- Perfect semi-honest privacy for all static coalitions `I : Finset (Fin m)` ([Goldreich2004],
+Def. 7.5.1, Eq. 7.40, p. 696; cf. Def. 7.2.1, Eqs. 7.9–7.10, p. 620; locator not verified), with
+exact equality in place of computational indistinguishability. The simulators `S` are unrestricted:
 Goldreich requires a probabilistic polynomial-time simulator, and this definition does not. -/
 def PerfectSemiHonestPrivate {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
     {In Coins Out : Fin m → Type} (proto : Protocol m spec sc In Coins Out)
@@ -594,8 +681,8 @@ def PerfectSemiHonestPrivateProper {m : ℕ} {spec : MultiOracleSpec} {sc : Sche
 
 /-- Threshold (`t`-private) perfect semi-honest privacy against all static coalitions `I` of size
 at most `t` (`I.card ≤ t`, following [BenOrGoldwasserWigderson1988] and [AsharovLindell2017],
-Section 2.1, Definition 2.1; cf. [Goldreich2004], Definition 7.5.1), with the same exact equality
-and unrestricted simulators as `PerfectSemiHonestPrivate`. -/
+Section 2.1, Definition 2.1; cf. [Goldreich2004], Definition 7.5.1, locator not verified), with the
+same exact equality and unrestricted simulators as `PerfectSemiHonestPrivate`. -/
 def PerfectSemiHonestPrivateLe {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
     {In Coins Out : Fin m → Type} (t : ℕ) (proto : Protocol m spec sc In Coins Out)
     (W : MultiOracleWorld spec) (f : Functionality m In Out)
@@ -637,11 +724,11 @@ theorem PerfectSemiHonestPrivateLe.proper_of_succ_eq
     simpa [Fintype.card_fin] using Finset.card_lt_card (Ne.lt_top hI)
   exact h I (by omega) x
 
-/-- Bridge lemma (Goldreich Def. 7.5.1, Eqs. 7.39–7.40, p. 696; cf. Def. 7.2.1, Eqs. 7.7–7.10,
-p. 620, and equivalence remark on p. 621): for a deterministic functionality `f`, matching the
-marginal coalition view distribution (Eq. 7.39, cf. Eqs. 7.7–7.8) together with perfect output
-correctness on the support yields full joint view-and-output privacy (Eq. 7.40, cf. Eqs. 7.9–7.10).
--/
+/-- Bridge lemma ([Goldreich2004], Def. 7.5.1, Eqs. 7.39–7.40, p. 696; cf. Def. 7.2.1,
+Eqs. 7.7–7.10, p. 620, and equivalence remark on p. 621; locator not verified): for a deterministic
+functionality `f`, matching the marginal coalition view distribution (Eq. 7.39, cf. Eqs. 7.7–7.8)
+together with perfect output correctness on the support yields full joint view-and-output privacy
+(Eq. 7.40, cf. Eqs. 7.9–7.10). -/
 theorem perfectSemiHonestPrivate_of_deterministic
     {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec} {In Coins Out : Fin m → Type}
     (proto : Protocol m spec sc In Coins Out) (W : MultiOracleWorld spec)

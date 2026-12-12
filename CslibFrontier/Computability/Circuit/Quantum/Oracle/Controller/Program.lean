@@ -14,10 +14,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 /-!
 # Native word programs for elementary device operations
 
-Device commands are ordinary `WordOracleComp` programs with the existing native certificates.
+Device commands are ordinary `FunctionOracleComp` programs with the existing native certificates.
 A command discards its reply without reading any bits; a bit request reads at most one bit,
-defaulting to false for an empty reply. The certificates hold against every stateful word oracle,
-including one returning arbitrarily long replies. Gate payloads use `encPhaseGateCode`.
+defaulting to false for an empty reply. The certificates hold against every stateful function
+oracle, including one returning arbitrarily long replies. Gate payloads use `encPhaseGateCode`.
 
 These are original interface helpers. They do not assert that a supplied request is valid or
 charge the external oracle's implementation cost; the device handler checks canonical encodings
@@ -50,16 +50,16 @@ variable {Operation : Type}
 /-- Issue a device or service command without reading its reply. The explicit zero-length prefix
 admits a native certificate even when an arbitrary oracle returns an unbounded word. -/
 @[expose] def command (operation : DeviceOperation ⊕ Operation) (word : List Bool) :
-    WordOracleComp (DeviceOperation ⊕ Operation) Unit :=
+    FunctionOracleComp (DeviceOperation ⊕ Operation) Unit :=
   (fun _ => ()) <$> (List.take 0 <$> ProbOracleComp.query (operation, word))
 
 /-- Send an existing elementary gate code to the device. -/
-@[expose] def gate (code : PhaseGateCode) : WordOracleComp (DeviceOperation ⊕ Operation) Unit :=
+@[expose] def gate (code : PhaseGateCode) : FunctionOracleComp (DeviceOperation ⊕ Operation) Unit :=
   command (.inl .gate) (encPhaseGateCode code)
 
 /-- Read at most one bit from a word reply, using false when the reply is empty. -/
 @[expose] def requestBit (operation : DeviceOperation ⊕ Operation) (word : List Bool) :
-    WordOracleComp (DeviceOperation ⊕ Operation) Bool :=
+    FunctionOracleComp (DeviceOperation ⊕ Operation) Bool :=
   (fun reply => reply.headD false) <$> (List.take 1 <$> ProbOracleComp.query (operation, word))
 
 section Native

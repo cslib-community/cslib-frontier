@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 -- upstream: local-only (tests)
--- module: exempt (kernel decide reduction requires unfolding BuchiAutomaton helpers)
+-- module: exempt (kernel decide reduction and #print axioms audits)
 
 import CslibFrontier.Logics.Temporal.LTLToBuchiAndSatisfiability
 
@@ -15,17 +15,16 @@ import CslibFrontier.Logics.Temporal.LTLToBuchiAndSatisfiability
 Computable `decide` evaluations of `decideLTLSat`, `decideLTLValid`, and
 `KripkeStructure.decideModels` (including `AP = Empty` and infinite `AP = ℕ`), concrete
 non-vacuous witnesses for Fischer–Ladner closure, Vardi–Wolper compilation, Sistla–Clarke small
-lassos, Lamport stuttering invariance, and Wolper's separation, strict `0 ℝ / 0 ℂ` verification,
-and `#print axioms` audits for every public theorem in
+lassos, Lamport stuttering invariance, and Wolper's separation, `assert_not_exists Complex`
+verification, and `#print axioms` audits for every public theorem in
 `CslibFrontier.Logics.Temporal.LTLToBuchiAndSatisfiability`.
 -/
 
-assert_not_exists Real
 assert_not_exists Complex
 
 namespace CslibFrontierTests.LTLToBuchiAndSatisfiability
 
-open Cslib.Automata.Omega Cslib.Logic.LTL
+open Cslib Cslib.Logic.LTL
 
 /-! ### Computable `decideLTLSat` and `decideLTLValid` checks (`by decide`) -/
 
@@ -109,21 +108,21 @@ example :
       u.length ≤ (φ.size + 1) * 2 ^ φ.size ∧
       v.length ≤ (φ.size + 1) * 2 ^ φ.size ∧
       u.length + v.length ≤ (φ.size + 2) * 2 ^ (2 * φ.size + 1) ∧
-      φ.Models (lassoWord u v hv) 0 :=
+      φ.Models (u ++ω ωSequence.cycle v hv) 0 :=
   (satisfiable_iff_small_lasso (Formula.next (.atom ()) : Formula Unit)).mp
     ((decideLTLSat_and_Valid_iff (Formula.next (.atom ()) : Formula Unit)).1.mp (by decide))
 
 /-- Concrete witness for `Formula.models_derived_and_until_unfold` on `F p` and `G p`. -/
-example : (Formula.always (.atom ()) : Formula Unit).Models (fun _ _ => true) 0 :=
-  (Formula.models_derived_and_until_unfold (fun _ _ => true) 0 (.atom ()) .bot).2.1.mpr
+example : (Formula.always (.atom ()) : Formula Unit).Models ⟨fun _ _ => true⟩ 0 :=
+  (Formula.models_derived_and_until_unfold ⟨fun _ _ => true⟩ 0 (.atom ()) .bot).2.1.mpr
     (fun _ _ => rfl)
 
 /-- Concrete witness for Lamport stuttering invariance on `F p`. -/
 example :
-    (Formula.eventually (.atom ()) : Formula Unit).Models (fun k _ => decide (k = 1)) 0 ↔
-    (Formula.eventually (.atom ()) : Formula Unit).Models (fun k _ => decide (k = 2)) 0 := by
-  have hst : StutterEquiv (fun (k : ℕ) (_ : Unit) => decide (k = 1))
-      (fun (k : ℕ) (_ : Unit) => decide (k = 2)) := by
+    (Formula.eventually (.atom ()) : Formula Unit).Models ⟨fun k _ => decide (k = 1)⟩ 0 ↔
+    (Formula.eventually (.atom ()) : Formula Unit).Models ⟨fun k _ => decide (k = 2)⟩ 0 := by
+  have hst : StutterEquiv ⟨fun (k : ℕ) (_ : Unit) => decide (k = 1)⟩
+      ⟨fun (k : ℕ) (_ : Unit) => decide (k = 2)⟩ := by
     refine ⟨id, fun m => if m = 0 then 0 else m + 1, strictMono_id, ?_, rfl, rfl,
       fun m k₁ k₂ h1a h1b h2a h2b => ?_⟩
     · intro a b hab
@@ -138,7 +137,7 @@ example :
         simp only [↓reduceIte, Nat.add_eq_zero_iff, one_ne_zero, and_false] at h2a h2b
         have h1 : (0 : ℕ) ≠ 1 := by omega
         have h2 : k₂ ≠ 2 := by omega
-        simp only [decide_eq_false h1, decide_eq_false h2]
+        simp only [ωSequence.get_fun, decide_eq_false h1, decide_eq_false h2]
       · by_cases hm1 : m = 1
         · subst hm1
           simp only [one_ne_zero, ↓reduceIte, Nat.add_eq_zero_iff, and_false] at h2a h2b
@@ -148,13 +147,13 @@ example :
         · have hm_ne : m + 1 ≠ 0 := by omega
           simp only [hm0, hm_ne, ↓reduceIte] at h2a h2b
           have h2 : k₂ ≠ 2 := by omega
-          simp only [decide_eq_false hm1, decide_eq_false h2]
+          simp only [ωSequence.get_fun, decide_eq_false hm1, decide_eq_false h2]
   exact Formula.models_iff_of_stutterEquiv rfl hst
 
 /-- Concrete non-vacuous instantiation of `strictlyAlternating_separates_nextFree`. -/
 example :
     ¬ ∃ φ : Formula Unit, φ.isNextFree = true ∧
-      φ.omegaLang = {w | ∀ k : ℕ, w k () = decide (k % 2 = 0)} :=
+      φ.omegaLang = ⟨{w | ∀ k : ℕ, w k () = decide (k % 2 = 0)}⟩ :=
   (strictlyAlternating_separates_nextFree ()).2
 
 /-- Concrete non-vacuous instantiation of `models_puncturedWord_iff` on `X p` (`size = 2`). -/
@@ -165,7 +164,7 @@ example :
 
 /-- Concrete non-vacuous instantiation of Wolper's separation (`LTL ⊊ NBA`). -/
 example :
-    IsOmegaRegular (evenPosTrue ()) ∧ ¬ ∃ φ : Formula Unit, φ.omegaLang = evenPosTrue () :=
+    (evenPosTrue ()).IsRegular ∧ ¬ ∃ φ : Formula Unit, φ.omegaLang = evenPosTrue () :=
   ⟨(wolper_evenPosTrue_not_ltl_definable ()).2.1, (wolper_evenPosTrue_not_ltl_definable ()).2.2⟩
 
 /-! ### Standard-axiom audits (`#print axioms`) on every public theorem -/

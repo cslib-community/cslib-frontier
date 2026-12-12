@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.NetworkProg
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.WramOmega
-import Mathlib.Tactic.Linarith
 
 /-!
 # Compression leaf, base-3 odometer, and outer `octProg` Word-RAM programs
@@ -230,7 +229,13 @@ private theorem properInnerStep_realizes :
     dsimp -failIfUnchanged only [octWorkspace, wListBase, digitBase,
       ProperInnerArgs.n, ProperInnerArgs.m, ProperInnerArgs.u,
       ProperInnerArgs.du, ProperInnerArgs.j] at *
-    first | omega | (apply hw.of_le; first | omega | nlinarith)
+    first
+      | omega
+      | (apply hw.of_le
+         first
+           | omega
+           | (have := Nat.mul_le_mul_right d.1.1.1.1 (by omega : d.1.1.2 ≤ d.1.1.1.1)
+              omega))
 
 theorem clientResult_properInnerStep_fst (d : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ))
     (s : Memory.State) :
@@ -373,7 +378,14 @@ private theorem termInnerStep_realizes :
     obtain ⟨hw, hj⟩ := h
     dsimp -failIfUnchanged only [octWorkspace, wListBase, digitBase, flipBase, keepBase,
       TermInnerArgs.n, TermInnerArgs.m, TermInnerArgs.v, TermInnerArgs.cv] at *
-    first | omega | (apply hw.of_le; first | omega | nlinarith)
+    first
+      | omega
+      | (apply hw.of_le
+         first
+           | omega
+           | (have := Nat.mul_le_mul_right d.1.1.1
+                (by omega : s.mem (3 + d.1.1.1 * d.1.1.1 + 3 * d.1.1.1 + d.2) ≤ d.1.1.1)
+              omega))
 
 theorem clientResult_termInnerStep (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (termInnerStep d) = d.2 + 1 := by
@@ -544,11 +556,43 @@ theorem preservesAt_countDelProg (a : ℕ) (d : ℕ × ℕ) :
       if cv = 1 then Memory.write (colBase n + v) 0 else Memory.write (colBase n + v) 1
   pure (v + 1)
 
+private def commitStepFlat (d : ℕ × ℕ) : Memory.Prog ℕ := do
+  let n := d.1
+  let v := d.2
+  let wv ← Memory.read (wBase n + v)
+  let gv ← Memory.read (guessBase n + v)
+  let xv ← Memory.read (sepOutBase n + v)
+  let cv ← Memory.read (colBase n + v)
+  let dout ← Memory.read (distBase n + (v + n + 2))
+  Memory.write (sepBase n + v) (if (wv = 1 ∧ gv = 0) ∨ xv = 1 then 1 else 0)
+  Memory.write (colBase n + v)
+    (if wv = 1 then (if gv = 2 then 1 else 0)
+     else if dout < splitCount n then (if cv = 1 then 1 else 0)
+     else (if cv = 1 then 0 else 1))
+  pure (v + 1)
+
+private theorem commitStep_eq_flat : commitStep = commitStepFlat := by
+  funext ⟨n, v⟩
+  unfold commitStep commitStepFlat
+  dsimp only
+  congr 1
+  funext wv
+  congr 1
+  funext gv
+  congr 1
+  funext xv
+  congr 1
+  funext cv
+  congr 1
+  funext dout
+  split_ifs <;> rfl
+
 private theorem commitStep_realizes :
     Realizes .exact commitStep (WordEncoding.encode (α := ℕ × ℕ))
       (WordEncoding.encode (α := ℕ))
       (fun w d _ => Fits w (octWorkspace d.1) ∧ d.2 < d.1) (fun _ _ => 0) := by
-  unfold commitStep
+  rw [commitStep_eq_flat]
+  unfold commitStepFlat
   realize
   all_goals
     obtain ⟨hw, hv⟩ := h
@@ -557,11 +601,8 @@ private theorem commitStep_realizes :
 
 theorem clientResult_commitStep (d : ℕ × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (commitStep d) = d.2 + 1 := by
-  unfold commitStep
-  rw [clientResult_bind_read, clientResult_bind_read, clientResult_bind_read,
-    clientResult_bind_read, clientResult_bind_read]
-  dsimp only
-  split_ifs <;> simp only [clientResult_bind_write, clientResult_pure]
+  rw [commitStep_eq_flat, commitStepFlat]
+  simp only [clientResult_bind_read, clientResult_bind_write, clientResult_pure]
 
 /-- Commit the accepted transversal `D ∪ X` and flipped colouring into `sepBase`/`colBase`. -/
 @[expose] def commitLeafProg (n : ℕ) : Memory.Prog Unit := do
@@ -586,13 +627,11 @@ theorem preservesAt_commitLeafProg {a n : ℕ}
       ⟨fun s => ?_, clientResult_commitStep (n, v)⟩) fun _ => preservesAt_pure _ _
   have hsep : a ≠ sepBase n + v := by wram_omega
   have hcol : a ≠ colBase n + v := by wram_omega
-  unfold commitStep
+  rw [commitStep_eq_flat, commitStepFlat]
   rw [clientState_bind_read, clientState_bind_read, clientState_bind_read,
-    clientState_bind_read, clientState_bind_read]
-  dsimp only
-  split_ifs <;>
-    (rw [clientState_bind_write, clientState_bind_write, clientState_pure]
-     exact (Function.update_of_ne hcol _ _).trans (Function.update_of_ne hsep _ _))
+    clientState_bind_read, clientState_bind_read, clientState_bind_write,
+    clientState_bind_write, clientState_pure]
+  exact (Function.update_of_ne hcol _ _).trans (Function.update_of_ne hsep _ _)
 
 /-- Number of vertices in compression leaf configuration `(((n, k), m), L)`. -/
 @[local wram_arith] abbrev CompressCfg.n (d : ((ℕ × ℕ) × ℕ) × ℕ) : ℕ := d.1.1.1

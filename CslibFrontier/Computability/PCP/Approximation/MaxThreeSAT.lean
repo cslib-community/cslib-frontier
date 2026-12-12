@@ -173,11 +173,13 @@ private theorem length_toThreeSAT_toCNF_le (g : Graph (α → α → Bool)) :
   rw [length_toThreeSAT_toCNF, ← Nat.mul_assoc]
   exact Nat.mul_le_mul_right _ (length_toCNF_le e pairs g)
 
-/-- **MAX-2CSP reduces to MAX-3SAT, preserving the gap**: if every labelling of the constraint graph
-violates the proportion `ε` of its edges, every assignment falsifies the proportion
-`ε / (pairs.length * max 1 (2 k - 2))` of the clauses of its formula, split to width three. Labels
-are written in `k` bits, along `e`, and `pairs` lists every pair of labels. -/
-theorem div_le_unsatVal_toThreeSAT_toCNF (hpairs : ∀ p, p ∈ pairs) (g : Graph (α → α → Bool)) :
+/-- **MAX-2CSP reduces to MAX-3SAT, preserving the gap**: when the reduced formula is nonempty,
+if every labelling of the constraint graph violates the proportion `ε` of its edges, every
+assignment falsifies the proportion `ε / (pairs.length * max 1 (2 k - 2))` of the clauses of its
+formula, split to width three. Labels are written in `k` bits, along `e`, and `pairs` lists every
+pair of labels. -/
+theorem div_le_unsatVal_toThreeSAT_toCNF (hpairs : ∀ p, p ∈ pairs) (g : Graph (α → α → Bool))
+    (hφne : toThreeSAT (toCNF e pairs g) ≠ []) :
     (g.toGraph id).unsatVal / (pairs.length * max 1 (2 * k - 2) : ℕ) ≤
       (toThreeSAT (toCNF e pairs g)).unsatVal := by
   rw [CNF.le_unsatVal_iff]
@@ -191,23 +193,17 @@ theorem div_le_unsatVal_toThreeSAT_toCNF (hpairs : ∀ p, p ∈ pairs) (g : Grap
       exact CNF.countUnsat_comp_inl_le_countUnsat_to3CNF φ (τ ∘ splitVarToNat)
   have hval : (g.toGraph id).unsatVal ≤ #((g.toGraph id).unsatEdges σ) / g.edges.length := by
     simpa [ConstraintGraph.unsatFrac] using (g.toGraph id).unsatVal_le σ
-  have hlen := length_toThreeSAT_toCNF e pairs g
-  rcases Nat.eq_zero_or_pos (toThreeSAT φ).length with hL | hL
-  · have hU : #((g.toGraph id).unsatEdges σ) = 0 :=
-      Nat.le_zero.1 (hcount.trans (hL ▸ CNF.countUnsat_le_length _ _))
-    rw [hL, Nat.cast_zero, div_zero]
-    exact div_nonpos_of_nonpos_of_nonneg (by simpa [hU] using hval) (Nat.cast_nonneg _)
-  · have hφ : 0 < φ.length := Nat.pos_of_mul_pos_right (hlen ▸ hL)
-    have hLle : ((toThreeSAT φ).length : ℝ) ≤ g.edges.length * (pairs.length * m : ℕ) := by
-      exact_mod_cast length_toThreeSAT_toCNF_le e pairs g
-    calc (g.toGraph id).unsatVal / (pairs.length * m : ℕ)
-        ≤ #((g.toGraph id).unsatEdges σ) / g.edges.length / (pairs.length * m : ℕ) := by gcongr
-      _ = #((g.toGraph id).unsatEdges σ) / (g.edges.length * (pairs.length * m : ℕ)) := by
-          rw [div_div]
-      _ ≤ (toThreeSAT φ).countUnsat τ / (g.edges.length * (pairs.length * m : ℕ)) :=
-          div_le_div_of_nonneg_right (by exact_mod_cast hcount) (by positivity)
-      _ ≤ (toThreeSAT φ).countUnsat τ / (toThreeSAT φ).length :=
-          div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by exact_mod_cast hL) hLle
+  have hL : 0 < (toThreeSAT φ).length := List.length_pos_iff.mpr hφne
+  have hLle : ((toThreeSAT φ).length : ℝ) ≤ g.edges.length * (pairs.length * m : ℕ) := by
+    exact_mod_cast length_toThreeSAT_toCNF_le e pairs g
+  calc (g.toGraph id).unsatVal / (pairs.length * m : ℕ)
+      ≤ #((g.toGraph id).unsatEdges σ) / g.edges.length / (pairs.length * m : ℕ) := by gcongr
+    _ = #((g.toGraph id).unsatEdges σ) / (g.edges.length * (pairs.length * m : ℕ)) := by
+        rw [div_div]
+    _ ≤ (toThreeSAT φ).countUnsat τ / (g.edges.length * (pairs.length * m : ℕ)) :=
+        div_le_div_of_nonneg_right (by exact_mod_cast hcount) (by positivity)
+    _ ≤ (toThreeSAT φ).countUnsat τ / (toThreeSAT φ).length :=
+        div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by exact_mod_cast hL) hLle
 
 /-! ### Polynomial time -/
 
@@ -296,8 +292,18 @@ theorem exists_linear_clause_reduction_GapTwoCSP_GapThreeSAT {α : Type} [Fintyp
     · obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hc
       simpa using CNF.length_le_three_of_mem_to3CNF hd
     · rw [sub_sub_cancel, ← hlen]
-      exact (div_le_div_of_nonneg_right ((mem_no_GapTwoCSP hs).1 hg) (by rw [hlen]; positivity))
-        |>.trans (Graph.div_le_unsatVal_toThreeSAT_toCNF e pairs hpairs g)
+      have hno := (mem_no_GapTwoCSP hs).1 hg
+      have hφne : toThreeSAT (Graph.toCNF e pairs g) ≠ [] := fun h0 => by
+        have hsat : (g.toGraph id).Satisfiable :=
+          (Graph.satisfiable_toCNF_iff e pairs hpairs).1 <|
+            (mem_ThreeSAT_toThreeSAT_iff _).1 (by
+              rw [h0]
+              exact ⟨fun _ hc => absurd hc (by simp), ⟨fun _ => false, rfl⟩⟩)
+        have hzero : (g.toGraph id).unsatVal = 0 :=
+          (ConstraintGraph.unsatVal_eq_zero_iff _).2 hsat
+        linarith
+      exact (div_le_div_of_nonneg_right hno (by rw [hlen]; positivity))
+        |>.trans (Graph.div_le_unsatVal_toThreeSAT_toCNF e pairs hpairs g hφne)
   · rw [← hlen]
     exact Graph.length_toThreeSAT_toCNF_le e pairs g
 

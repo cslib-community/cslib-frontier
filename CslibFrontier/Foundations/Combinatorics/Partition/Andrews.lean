@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.Partition.Basis
 import CslibFrontier.Foundations.Combinatorics.Partition.AndrewsFinite
 import CslibFrontier.Foundations.Combinatorics.Partition.AndrewsLower
 import CslibFrontier.Foundations.Combinatorics.Partition.AndrewsUpper
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 
@@ -82,22 +83,12 @@ conjecture is proved as `Nat.Partition.andrewsConjecture`. -/
 /-- `e^(γ y) ≥ 9400 (1 + γ (y - 100))` for `γ = 103/50 - 242107/123000 = 11273/123000`. -/
 private theorem le_exp_gap (y : ℝ) (hy : 100 ≤ y) :
     9400 * (1 + 11273 / 123000 * (y - 100)) ≤ exp (11273 / 123000 * y) := by
-  have h9 : exp 9 = exp 1 ^ 9 := by rw [← exp_natCast_mul]; norm_num
-  have hsplit : exp (11273 / 123000 * y) =
-      exp 9 * exp (203 / 1230) * exp (11273 / 123000 * (y - 100)) := by
-    rw [← exp_add, ← exp_add]
-    congr 1
-    ring
-  have ha : (2.7182818283 : ℝ) ^ 9 ≤ exp 1 ^ 9 :=
-    pow_le_pow_left₀ (by norm_num) Real.exp_one_gt_d9.le 9
-  have h1 : 9400 ≤ exp 9 * exp (203 / 1230) := by
-    rw [h9]
-    calc (9400 : ℝ) ≤ 2.7182818283 ^ 9 * (203 / 1230 + 1) := by norm_num
-      _ ≤ _ := mul_le_mul ha (Real.add_one_le_exp _) (by norm_num) (by positivity)
-  have h2 : 0 ≤ 11273 / 123000 * (y - 100) + 1 := by nlinarith
-  rw [hsplit]
-  nlinarith [mul_le_mul h1 (Real.add_one_le_exp (11273 / 123000 * (y - 100))) h2
-    (by positivity)]
+  have h1 : (1433 / 1230 : ℝ) ≤ exp (203 / 1230) := by
+    linarith [Real.add_one_le_exp (203 / 1230 : ℝ)]
+  have h2 : 1 + 11273 / 123000 * (y - 100) ≤ exp (11273 / 123000 * (y - 100)) := by
+    linarith [Real.add_one_le_exp (11273 / 123000 * (y - 100))]
+  have hmul : (9400 : ℝ) ≤ 2.7182818283 ^ 9 * (1433 / 1230) := by norm_num
+  real_log [Real.exp_one_gt_d9, h1, h2, hmul]
 
 /-- The conjecture's strict inequality for `n ≥ 10⁴`, from `exp_le_card_restricted` and
 `card_basisPartitions_le` at `t = (123/125) / √n`. -/
@@ -106,26 +97,17 @@ private theorem card_basisPartitions_lt_of_ten_thousand_le {n : ℕ} (hn : 10000
   have hn' : (100 : ℝ) ^ 2 ≤ n := by exact_mod_cast (show 100 ^ 2 ≤ n by omega)
   set y := √(n : ℝ)
   have hyy : y ^ 2 = n := Real.sq_sqrt (Nat.cast_nonneg n)
-  have hy : 100 ≤ y := by
-    calc (100 : ℝ) = √(100 ^ 2) := (Real.sqrt_sq (by norm_num)).symm
-      _ ≤ y := Real.sqrt_le_sqrt hn'
+  have hy : 100 ≤ y := Real.le_sqrt_of_sq_le hn'
   have hy0 : 0 < y := by linarith
   have ht0 : 0 < 123 / 125 / y := by positivity
   have hB := card_basisPartitions_le ht0 ((div_le_one hy0).mpr (by linarith)) n
   rw [show (n : ℝ) * (123 / 125 / y) + 4843 / 5000 / (123 / 125 / y) = 242107 / 123000 * y by
     rw [← hyy]; field_simp; ring] at hB
   have hs : √(6 * π / (5 * (123 / 125 / y))) ≤ 1958 / 1000 * (5 + y / 20) := by
-    have hπ : 50 / 41 * π ≤ (1958 / 1000) ^ 2 := by
-      have := Real.pi_lt_d4
-      norm_num at this ⊢
-      linarith
-    have h1 : 6 * π / (5 * (123 / 125 / y)) ≤ (1958 / 1000) ^ 2 * y := by
-      rw [show 6 * π / (5 * (123 / 125 / y)) = 50 / 41 * π * y by field_simp; ring]
-      exact mul_le_mul_of_nonneg_right hπ hy0.le
+    have hπ : 50 / 41 * π ≤ (1958 / 1000) ^ 2 := by linarith [Real.pi_lt_d4]
     have h2 : √y ≤ 5 + y / 20 := by nlinarith [Real.sq_sqrt hy0.le, sq_nonneg (√y - 10)]
-    calc _ ≤ √((1958 / 1000) ^ 2 * y) := Real.sqrt_le_sqrt h1
-      _ = 1958 / 1000 * √y := by rw [Real.sqrt_mul (by norm_num), Real.sqrt_sq (by norm_num)]
-      _ ≤ _ := by linarith
+    have hpi0 := Real.pi_pos
+    real_log [hπ, h2]
   have hE0 : 0 < exp (242107 / 123000 * y) := exp_pos _
   have hP : exp (103 / 50 * y) ≤ 403 * #(restricted n (¬ 3 ∣ ·)) := exp_le_card_restricted n
   rw [show 103 / 50 * y = 242107 / 123000 * y + 11273 / 123000 * y by ring, exp_add] at hP

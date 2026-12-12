@@ -21,6 +21,7 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Convex.Jensen
@@ -437,14 +438,7 @@ theorem exp_neg_half_sum_mul_log_div_le_bhattacharyya [Fintype α] {p q : PMF α
   by_cases hpa : p a = 0
   · simp [hpa]
   · obtain ⟨hp, hq⟩ := support_toReal_pos h hpa
-    rw [Real.exp_half, Real.exp_neg, Real.exp_log (div_pos hp hq), inv_div]
-    calc
-      (p a).toReal * Real.sqrt ((q a).toReal / (p a).toReal)
-          = Real.sqrt ((p a).toReal ^ 2) * Real.sqrt ((q a).toReal / (p a).toReal) := by
-            rw [Real.sqrt_sq hp.le]
-      _ = Real.sqrt ((p a).toReal * (q a).toReal) := by
-            rw [← Real.sqrt_mul (sq_nonneg _)]
-            exact congrArg Real.sqrt (by field_simp)
+    real_log
 
 private lemma ofReal_two_mul_hellingerSq_le_efDiv {g : ℝ → ℝ}
     (hg : ∀ t, 0 ≤ t → 2 * hellingerSqGen t ≤ g t) (p q : PMF α) :

@@ -26,7 +26,6 @@ import Mathlib.Order.Filter.AtTopBot.Field
 import Mathlib.Topology.Algebra.Order.Field
 import Mathlib.Topology.Order.Basic
 import Mathlib.Topology.Order.Lattice
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -353,7 +352,7 @@ theorem minFanInProd_le_two_pow {N g : ℕ} (P : Program (signature N) N g)
     (hbin : AllOps Op.IsBinaryMin P) :
     minFanInProd P ≤ 2 ^ minGates P := by
   induction P with
-  | empty => simp [minFanInProd, minGates]
+  | empty => exact le_rfl
   | gate p l ih =>
     rcases hbin with ⟨hp, hl⟩
     have ihp := ih hp
@@ -371,7 +370,7 @@ theorem maxFanInProd_le_two_pow {N g : ℕ} (P : Program (signature N) N g)
     (hbin : AllOps Op.IsBinaryMax P) :
     maxFanInProd P ≤ 2 ^ maxGates P := by
   induction P with
-  | empty => simp [maxFanInProd, maxGates]
+  | empty => exact le_rfl
   | gate p l ih =>
     rcases hbin with ⟨hp, hl⟩
     have ihp := ih hp
@@ -384,47 +383,47 @@ theorem maxFanInProd_le_two_pow {N g : ℕ} (P : Program (signature N) N g)
       simp only [maxFanInProd, maxGates, h, Op.maxFanInFactor, Op.maxCount, mul_one, add_zero]
       exact ihp
 
-theorem sum_addCount_eq_addGates {N g : ℕ} (P : Program (signature N) N g) :
-    (Finset.univ.filter fun j : Fin g => (P.lines j).op.addCount = 1).card = addGates P := by
+private theorem sum_opCount_eq {N : ℕ} (f : Op N → ℕ)
+    (F : ∀ {g : ℕ}, Program (signature N) N g → ℕ)
+    (hF_empty : F .empty = 0)
+    (hF_gate : ∀ {g : ℕ} (p : Program (signature N) N g) (l : Line (signature N) N g),
+      F (p.gate l) = F p + f l.op)
+    (hf01 : ∀ op, f op = 0 ∨ f op = 1) {g : ℕ} (P : Program (signature N) N g) :
+    (Finset.univ.filter fun j : Fin g => f (P.lines j).op = 1).card = F P := by
   induction P with
-  | empty => simp [addGates]
+  | empty =>
+    rw [hF_empty, Finset.card_eq_zero]
+    exact Finset.eq_empty_of_forall_notMem fun j _ => j.elim0
   | gate p l ih =>
-    rw [addGates, ← ih, Finset.card_filter, Fin.sum_univ_castSucc]
-    have hsum : ∑ j : Fin _, (if ((p.gate l).lines j.castSucc).op.addCount = 1 then 1 else 0) =
-        ∑ j : Fin _, (if (p.lines j).op.addCount = 1 then 1 else 0) :=
-      Finset.sum_congr rfl fun j _ => by simp [Program.lines]
+    rw [hF_gate, ← ih, Finset.card_filter, Fin.sum_univ_castSucc]
+    have hsum : ∑ j : Fin _, (if f ((p.gate l).lines j.castSucc).op = 1 then 1 else 0) =
+        ∑ j : Fin _, (if f (p.lines j).op = 1 then 1 else 0) :=
+      Finset.sum_congr rfl fun j _ => by
+        simp only [Program.lines, Fin.lastCases_castSucc]
+        rfl
     rw [hsum, ← Finset.card_filter]
-    have hlast : ((p.gate l).lines (Fin.last _)).op = l.op := by simp [Program.lines]
+    have hlast : ((p.gate l).lines (Fin.last _)).op = l.op := by
+      rw [Program.lines_gate_last]
+      rfl
     rw [hlast]
-    cases l.op <;> simp [Op.addCount]
+    rcases hf01 l.op with h | h
+    · simp only [h, zero_ne_one, ↓reduceIte]
+    · simp only [h, ↓reduceIte]
+
+theorem sum_addCount_eq_addGates {N g : ℕ} (P : Program (signature N) N g) :
+    (Finset.univ.filter fun j : Fin g => (P.lines j).op.addCount = 1).card = addGates P :=
+  sum_opCount_eq Op.addCount addGates rfl (fun _ _ => rfl)
+    (fun op => by cases op <;> simp only [Op.addCount, or_true, true_or]) P
 
 theorem sum_maxCount_eq_maxGates {N g : ℕ} (P : Program (signature N) N g) :
-    (Finset.univ.filter fun j : Fin g => (P.lines j).op.maxCount = 1).card = maxGates P := by
-  induction P with
-  | empty => simp [maxGates]
-  | gate p l ih =>
-    rw [maxGates, ← ih, Finset.card_filter, Fin.sum_univ_castSucc]
-    have hsum : ∑ j : Fin _, (if ((p.gate l).lines j.castSucc).op.maxCount = 1 then 1 else 0) =
-        ∑ j : Fin _, (if (p.lines j).op.maxCount = 1 then 1 else 0) :=
-      Finset.sum_congr rfl fun j _ => by simp [Program.lines]
-    rw [hsum, ← Finset.card_filter]
-    have hlast : ((p.gate l).lines (Fin.last _)).op = l.op := by simp [Program.lines]
-    rw [hlast]
-    cases l.op <;> simp [Op.maxCount]
+    (Finset.univ.filter fun j : Fin g => (P.lines j).op.maxCount = 1).card = maxGates P :=
+  sum_opCount_eq Op.maxCount maxGates rfl (fun _ _ => rfl)
+    (fun op => by cases op <;> simp only [Op.maxCount, or_true, true_or]) P
 
 theorem sum_minCount_eq_minGates {N g : ℕ} (P : Program (signature N) N g) :
-    (Finset.univ.filter fun j : Fin g => (P.lines j).op.minCount = 1).card = minGates P := by
-  induction P with
-  | empty => simp [minGates]
-  | gate p l ih =>
-    rw [minGates, ← ih, Finset.card_filter, Fin.sum_univ_castSucc]
-    have hsum : ∑ j : Fin _, (if ((p.gate l).lines j.castSucc).op.minCount = 1 then 1 else 0) =
-        ∑ j : Fin _, (if (p.lines j).op.minCount = 1 then 1 else 0) :=
-      Finset.sum_congr rfl fun j _ => by simp [Program.lines]
-    rw [hsum, ← Finset.card_filter]
-    have hlast : ((p.gate l).lines (Fin.last _)).op = l.op := by simp [Program.lines]
-    rw [hlast]
-    cases l.op <;> simp [Op.minCount]
+    (Finset.univ.filter fun j : Fin g => (P.lines j).op.minCount = 1).card = minGates P :=
+  sum_opCount_eq Op.minCount minGates rfl (fun _ _ => rfl)
+    (fun op => by cases op <;> simp only [Op.minCount, or_true, true_or]) P
 
 /-! ### Lemma W1.1(1): Zero-elimination and recession homogenization -/
 
@@ -461,10 +460,10 @@ theorem homogenizeProgram_isBiasFree {N g : ℕ} (P : Program (signature N) N g)
     refine ⟨ih, ?_⟩
     rcases l with ⟨op, w⟩
     cases op with
-    | affine a b => simp [homogenizeLine, Op.IsBiasFree]
+    | affine a b => rfl
     | scale c hc =>
-      by_cases h0 : c = 0 <;> simp [homogenizeLine, h0, Op.IsBiasFree]
-    | add | max _ | min _ => simp [homogenizeLine, Op.IsBiasFree]
+      by_cases h0 : c = 0 <;> simp only [homogenizeLine, h0, ↓reduceIte, Op.IsBiasFree]
+    | add | max _ | min _ => trivial
 
 theorem homogenizeProgram_isNoZeroScale {N g : ℕ} (P : Program (signature N) N g) :
     IsNoZeroScale (homogenizeProgram P) := by
@@ -477,10 +476,10 @@ theorem homogenizeProgram_isNoZeroScale {N g : ℕ} (P : Program (signature N) N
     cases op with
     | scale c hc =>
       by_cases h0 : c = 0
-      · simp [homogenizeLine, h0, Op.IsNoZeroScale]
+      · simp only [homogenizeLine, h0, ↓reduceIte, Op.IsNoZeroScale]
       · simp only [homogenizeLine, h0, ↓reduceIte, Op.IsNoZeroScale]
         exact lt_of_le_of_ne hc (Ne.symm h0)
-    | affine _ _ | add | max _ | min _ => simp [homogenizeLine, Op.IsNoZeroScale]
+    | affine _ _ | add | max _ | min _ => trivial
 
 theorem homogenizeProgram_isMonotoneSingleVar {N g : ℕ} (P : Program (signature N) N g)
     (hm : IsMonotoneSingleVar P) :
@@ -493,101 +492,72 @@ theorem homogenizeProgram_isMonotoneSingleVar {N g : ℕ} (P : Program (signatur
     refine ⟨ih hmp, ?_⟩
     rcases l with ⟨op, w⟩
     cases op with
-    | affine a b => simpa [homogenizeLine, Op.IsMonotoneSingleVar] using hml
+    | affine a b => exact hml
     | scale c hc =>
-      by_cases h0 : c = 0 <;> simp [homogenizeLine, h0, Op.IsMonotoneSingleVar]
-    | add | max _ | min _ => simp [homogenizeLine, Op.IsMonotoneSingleVar]
+      by_cases h0 : c = 0
+      · simp only [homogenizeLine, h0, ↓reduceIte, Op.IsMonotoneSingleVar, true_or]
+      · simp only [homogenizeLine, h0, ↓reduceIte, Op.IsMonotoneSingleVar]
+    | add | max _ | min _ => trivial
+
+private theorem homogenizeLine_stats {N g : ℕ} (l : Line (signature N) N g) :
+    (homogenizeLine l).op.addCount = l.op.addCount ∧
+    (homogenizeLine l).op.maxCount = l.op.maxCount ∧
+    (homogenizeLine l).op.maxWireCount = l.op.maxWireCount ∧
+    (homogenizeLine l).op.minCount = l.op.minCount ∧
+    (homogenizeLine l).op.minWireCount = l.op.minWireCount ∧
+    (homogenizeLine l).op.minFanInFactor = l.op.minFanInFactor ∧
+    (homogenizeLine l).op.maxFanInFactor = l.op.maxFanInFactor := by
+  classical
+  rcases l with ⟨op, w⟩
+  cases op with
+  | scale c hc =>
+    by_cases h0 : c = 0
+    · simp only [homogenizeLine, h0, ↓reduceIte, Op.addCount, Op.maxCount, Op.maxWireCount,
+        Op.minCount, Op.minWireCount, Op.minFanInFactor, Op.maxFanInFactor, and_self]
+    · simp only [homogenizeLine, h0, ↓reduceIte, and_self]
+  | affine _ _ | add | max _ | min _ => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem homogenizeProgram_addGates {N g : ℕ} (P : Program (signature N) N g) :
     addGates (homogenizeProgram P) = addGates P := by
-  classical
   induction P with
   | empty => rfl
-  | gate p l ih =>
-    rcases l with ⟨op, w⟩
-    cases op with
-    | scale c hc => by_cases h0 : c = 0 <;> simp [homogenizeProgram, homogenizeLine, addGates, h0,
-        Op.addCount, ih]
-    | affine _ _ | add | max _ | min _ =>
-      simp [homogenizeProgram, homogenizeLine, addGates, Op.addCount, ih]
+  | gate p l ih => exact congrArg₂ (· + ·) ih (homogenizeLine_stats l).1
 
 theorem homogenizeProgram_maxGates {N g : ℕ} (P : Program (signature N) N g) :
     maxGates (homogenizeProgram P) = maxGates P := by
-  classical
   induction P with
   | empty => rfl
-  | gate p l ih =>
-    rcases l with ⟨op, w⟩
-    cases op with
-    | scale c hc => by_cases h0 : c = 0 <;> simp [homogenizeProgram, homogenizeLine, maxGates, h0,
-        Op.maxCount, ih]
-    | affine _ _ | add | max _ | min _ =>
-      simp [homogenizeProgram, homogenizeLine, maxGates, Op.maxCount, ih]
+  | gate p l ih => exact congrArg₂ (· + ·) ih (homogenizeLine_stats l).2.1
 
 theorem homogenizeProgram_maxWires {N g : ℕ} (P : Program (signature N) N g) :
     maxWires (homogenizeProgram P) = maxWires P := by
-  classical
   induction P with
   | empty => rfl
-  | gate p l ih =>
-    rcases l with ⟨op, w⟩
-    cases op with
-    | scale c hc => by_cases h0 : c = 0 <;> simp [homogenizeProgram, homogenizeLine, maxWires, h0,
-        Op.maxWireCount, ih]
-    | affine _ _ | add | max _ | min _ =>
-      simp [homogenizeProgram, homogenizeLine, maxWires, Op.maxWireCount, ih]
+  | gate p l ih => exact congrArg₂ (· + ·) ih (homogenizeLine_stats l).2.2.1
 
 theorem homogenizeProgram_minGates {N g : ℕ} (P : Program (signature N) N g) :
     minGates (homogenizeProgram P) = minGates P := by
-  classical
   induction P with
   | empty => rfl
-  | gate p l ih =>
-    rcases l with ⟨op, w⟩
-    cases op with
-    | scale c hc => by_cases h0 : c = 0 <;> simp [homogenizeProgram, homogenizeLine, minGates, h0,
-        Op.minCount, ih]
-    | affine _ _ | add | max _ | min _ =>
-      simp [homogenizeProgram, homogenizeLine, minGates, Op.minCount, ih]
+  | gate p l ih => exact congrArg₂ (· + ·) ih (homogenizeLine_stats l).2.2.2.1
 
 theorem homogenizeProgram_minWires {N g : ℕ} (P : Program (signature N) N g) :
     minWires (homogenizeProgram P) = minWires P := by
-  classical
   induction P with
   | empty => rfl
-  | gate p l ih =>
-    rcases l with ⟨op, w⟩
-    cases op with
-    | scale c hc => by_cases h0 : c = 0 <;> simp [homogenizeProgram, homogenizeLine, minWires, h0,
-        Op.minWireCount, ih]
-    | affine _ _ | add | max _ | min _ =>
-      simp [homogenizeProgram, homogenizeLine, minWires, Op.minWireCount, ih]
+  | gate p l ih => exact congrArg₂ (· + ·) ih (homogenizeLine_stats l).2.2.2.2.1
 
 theorem homogenizeProgram_minFanInProd {N g : ℕ} (P : Program (signature N) N g) :
     minFanInProd (homogenizeProgram P) = minFanInProd P := by
-  classical
   induction P with
   | empty => rfl
-  | gate p l ih =>
-    rcases l with ⟨op, w⟩
-    cases op with
-    | scale c hc => by_cases h0 : c = 0 <;> simp [homogenizeProgram, homogenizeLine, minFanInProd,
-        h0, Op.minFanInFactor, ih]
-    | affine _ _ | add | max _ | min _ =>
-      simp [homogenizeProgram, homogenizeLine, minFanInProd, Op.minFanInFactor, ih]
+  | gate p l ih => exact congrArg₂ (· * ·) ih (homogenizeLine_stats l).2.2.2.2.2.1
 
 theorem homogenizeProgram_maxFanInProd {N g : ℕ} (P : Program (signature N) N g) :
     maxFanInProd (homogenizeProgram P) = maxFanInProd P := by
-  classical
   induction P with
   | empty => rfl
-  | gate p l ih =>
-    rcases l with ⟨op, w⟩
-    cases op with
-    | scale c hc => by_cases h0 : c = 0 <;> simp [homogenizeProgram, homogenizeLine, maxFanInProd,
-        h0, Op.maxFanInFactor, ih]
-    | affine _ _ | add | max _ | min _ =>
-      simp [homogenizeProgram, homogenizeLine, maxFanInProd, Op.maxFanInFactor, ih]
+  | gate p l ih => exact congrArg₂ (· * ·) ih (homogenizeLine_stats l).2.2.2.2.2.2
 
 theorem homogenizeCircuit_statsLe {N : ℕ} (C : Circuit (signature N) N 1) :
     StatsLe (homogenizeCircuit C) C := by
@@ -750,7 +720,9 @@ theorem faceRestrictProgram_isBiasFree {N g : ℕ} (u : Fin N → ℝ)
   | gate p l ih =>
     refine ⟨ih, ?_⟩
     rcases l with ⟨op, ws⟩
-    cases op <;> simp [faceRestrictLine, Op.IsBiasFree]
+    cases op with
+    | affine _ _ => rfl
+    | scale _ _ | add | max _ | min _ => trivial
 
 theorem faceRestrictProgram_isNoZeroScale {N g : ℕ} (u : Fin N → ℝ)
     (P : Program (signature N) N g) (h : IsNoZeroScale P) :
@@ -807,9 +779,11 @@ theorem faceRestrictDir_statsLe {N : ℕ} (C : Circuit (signature N) N 1) (u : F
         Op.minCount, Op.minWireCount, Op.minFanInFactor, Op.maxFanInFactor, add_zero, mul_one] using
         ⟨h1, h2, h3, h4, h5, h6, h7⟩
     | add =>
-      exact ⟨Nat.add_le_add_right h1 1, h2, h3, h4, h5, by simpa [faceRestrictProgram,
-        faceRestrictLine, minFanInProd, Op.minFanInFactor] using h6,
-        by simpa [faceRestrictProgram, faceRestrictLine, maxFanInProd, Op.maxFanInFactor] using h7⟩
+      exact ⟨Nat.add_le_add_right h1 1, h2, h3, h4, h5,
+        by simpa only [faceRestrictProgram, faceRestrictLine, minFanInProd, Op.minFanInFactor,
+          mul_one] using h6,
+        by simpa only [faceRestrictProgram, faceRestrictLine, maxFanInProd, Op.maxFanInFactor,
+          mul_one] using h7⟩
     | max r =>
       have hne : (Finset.univ.filter fun i : Fin (r + 1) =>
           evalWire p u (ws i) = Finset.univ.sup' Finset.univ_nonempty
@@ -819,7 +793,8 @@ theorem faceRestrictDir_statsLe {N : ℕ} (C : Circuit (signature N) N 1) (u : F
         exact ⟨i₀, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hi₀.symm⟩⟩
       have hle := filter_card_sub_one_add_one_le _ hne
       refine ⟨h1, Nat.add_le_add_right h2 1, Nat.add_le_add h3 hle, h4, h5,
-        by simpa [faceRestrictProgram, faceRestrictLine, minFanInProd, Op.minFanInFactor] using h6,
+        by simpa only [faceRestrictProgram, faceRestrictLine, minFanInProd, Op.minFanInFactor,
+          mul_one] using h6,
         Nat.mul_le_mul h7 hle⟩
     | min r =>
       have hne : (Finset.univ.filter fun i : Fin (r + 1) =>
@@ -831,7 +806,8 @@ theorem faceRestrictDir_statsLe {N : ℕ} (C : Circuit (signature N) N 1) (u : F
       have hle := filter_card_sub_one_add_one_le _ hne
       refine ⟨h1, h2, h3, Nat.add_le_add_right h4 1, Nat.add_le_add h5 hle,
         Nat.mul_le_mul h6 hle,
-        by simpa [faceRestrictProgram, faceRestrictLine, maxFanInProd, Op.maxFanInFactor] using h7⟩
+        by simpa only [faceRestrictProgram, faceRestrictLine, maxFanInProd, Op.maxFanInFactor,
+          mul_one] using h7⟩
 
 private theorem tendsto_of_rightDeriv {f : ℝ → ℝ} {a d : ℝ}
     (hf : Tendsto (fun t : ℝ => (f t - a) / t) (nhdsWithin 0 (Set.Ioi 0)) (nhds d)) :
@@ -1247,7 +1223,7 @@ theorem mapProgramOpt_isMonotoneSingleVar {N M g : ℕ} (f : Fin N → Option (F
     | affine a b =>
       simp only [remapLineOpt, Op.IsMonotoneSingleVar]
       rcases hl with rfl | ⟨k₀, rfl⟩
-      · left; funext i; simp
+      · left; funext i; exact Finset.sum_const_zero
       · cases hfk : f k₀ with
         | none =>
           left
@@ -1257,7 +1233,7 @@ theorem mapProgramOpt_isMonotoneSingleVar {N M g : ℕ} (f : Fin N → Option (F
             subst heq
             have hfk' : f k = some i := (Finset.mem_filter.mp hk).2
             rw [hfk] at hfk'; exact Option.some_ne_none i hfk'.symm
-          simp [hne]
+          exact ite_eq_right hne
         | some i₀ =>
           right
           refine ⟨i₀, ?_⟩
@@ -1267,7 +1243,7 @@ theorem mapProgramOpt_isMonotoneSingleVar {N M g : ℕ} (f : Fin N → Option (F
             have hfset : Finset.univ.filter (fun k : Fin N => f k = some i) = {k₀} := by
               ext k; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
               exact ⟨fun hk => hinj k k₀ i hk hfk, fun hk => hk ▸ hfk⟩
-            simp [hfset]
+            simp only [hfset, Finset.sum_singleton, ↓reduceIte]
           · simp only [hi, ↓reduceIte]
             refine Finset.sum_eq_zero fun k hk => ?_
             have hne : k ≠ k₀ := fun heq => by
@@ -1275,8 +1251,8 @@ theorem mapProgramOpt_isMonotoneSingleVar {N M g : ℕ} (f : Fin N → Option (F
               have hfk' : f k = some i := (Finset.mem_filter.mp hk).2
               rw [hfk] at hfk'
               exact hi (Option.some.inj hfk'.symm)
-            simp [hne]
-    | scale _ _ | add | max _ | min _ => simp [remapLineOpt, Op.IsMonotoneSingleVar]
+            exact ite_eq_right hne
+    | scale _ _ | add | max _ | min _ => trivial
 
 theorem mapInputsOpt_statsEq {N M : ℕ} (f : Fin N → Option (Fin M))
     (C : Circuit (signature N) N 1) :
@@ -1297,17 +1273,12 @@ theorem mapInputsOpt_statsEq {N M : ℕ} (f : Fin N → Option (Fin M))
       maxFanInProd (mapProgramOpt f P) = maxFanInProd P from h C.program
   intro g P
   induction P with
-  | empty =>
-    simp [mapProgramOpt, addGates, maxGates, maxWires, minGates, minWires,
-      minFanInProd, maxFanInProd, Op.addCount, Op.maxCount, Op.maxWireCount,
-      Op.minCount, Op.minWireCount, Op.minFanInFactor, Op.maxFanInFactor]
+  | empty => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | gate p l ih =>
     rcases ih with ⟨h1, h2, h3, h4, h5, h6, h7⟩
     rcases l with ⟨op, ws⟩
-    cases op <;> simp [mapProgramOpt, remapLineOpt, addGates, maxGates, maxWires, minGates,
-      minWires, minFanInProd, maxFanInProd, Op.addCount, Op.maxCount, Op.maxWireCount,
-      Op.minCount, Op.minWireCount, Op.minFanInFactor, Op.maxFanInFactor,
-      h1, h2, h3, h4, h5, h6, h7]
+    cases op <;> exact ⟨congrArg (· + _) h1, congrArg (· + _) h2, congrArg (· + _) h3,
+      congrArg (· + _) h4, congrArg (· + _) h5, congrArg (· * _) h6, congrArg (· * _) h7⟩
 
 theorem mapInputsOpt_isBiasFree {N M : ℕ} (f : Fin N → Option (Fin M))
     (C : Circuit (signature N) N 1) (h : IsBiasFree C.program) :
@@ -1497,10 +1468,10 @@ private theorem negInputPrefix_stats (N : ℕ) : ∀ k : ℕ,
   | 0 => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | k + 1 => by
     rcases negInputPrefix_stats N k with ⟨h1, h2, h3, h4, h5, h6, h7⟩
-    simp [negInputPrefix, addGates, maxGates, maxWires, minGates, minWires,
+    simp only [negInputPrefix, addGates, maxGates, maxWires, minGates, minWires,
       minFanInProd, maxFanInProd, Op.addCount, Op.maxCount, Op.maxWireCount,
       Op.minCount, Op.minWireCount, Op.minFanInFactor, Op.maxFanInFactor,
-      h1, h2, h3, h4, h5, h6, h7]
+      h1, h2, h3, h4, h5, h6, h7, add_zero, mul_one, and_self]
 
 theorem negateCircuit_stats {N : ℕ} (C : Circuit (signature N) N 1) :
     circuitAddGates (negateCircuit C) = circuitAddGates C ∧
@@ -1524,10 +1495,8 @@ theorem negateCircuit_stats {N : ℕ} (C : Circuit (signature N) N 1) :
   | gate p l ih =>
     rcases ih with ⟨h1, h2, h3, h4, h5, h6, h7⟩
     rcases l with ⟨op, ws⟩
-    cases op <;> simp [negateProgram, negFlipLine, addGates, maxGates, maxWires, minGates,
-      minWires, minFanInProd, maxFanInProd, Op.addCount, Op.maxCount, Op.maxWireCount,
-      Op.minCount, Op.minWireCount, Op.minFanInFactor, Op.maxFanInFactor,
-      h1, h2, h3, h4, h5, h6, h7]
+    cases op <;> exact ⟨congrArg (· + _) h1, congrArg (· + _) h2, congrArg (· + _) h3,
+      congrArg (· + _) h4, congrArg (· + _) h5, congrArg (· * _) h6, congrArg (· * _) h7⟩
 
 /-- Simultaneous output and input negation `x ↦ -f_C(-x)`: keeps linear coefficients and input
 wires unchanged, flips biases `b ↦ -b`, and swaps `max ↔ min`. -/
@@ -1620,9 +1589,8 @@ theorem negateCircuitNegInput_stats {N : ℕ} (C : Circuit (signature N) N 1) :
   | gate p l ih =>
     rcases ih with ⟨h1, h2, h3, h4, h5, h6, h7⟩
     rcases l with ⟨op, ws⟩
-    cases op <;> simp [negateProgramNegInput, addGates, maxGates, maxWires, minGates, minWires,
-      minFanInProd, maxFanInProd, Op.addCount, Op.maxCount, Op.maxWireCount, Op.minCount,
-      Op.minWireCount, Op.minFanInFactor, Op.maxFanInFactor, h1, h2, h3, h4, h5, h6, h7]
+    cases op <;> exact ⟨congrArg (· + _) h1, congrArg (· + _) h2, congrArg (· + _) h3,
+      congrArg (· + _) h4, congrArg (· + _) h5, congrArg (· * _) h6, congrArg (· * _) h7⟩
 
 private def liftWireOne {N g : ℕ} : Wire N g → Wire N (g + 1)
   | .input i => .input i
@@ -1660,10 +1628,11 @@ theorem addAffineLeaf_stats {N : ℕ} (C : Circuit (signature N) N 1)
     circuitMinWires (addAffineLeaf C a b) = circuitMinWires C ∧
     circuitMinFanInProd (addAffineLeaf C a b) = circuitMinFanInProd C ∧
     circuitMaxFanInProd (addAffineLeaf C a b) = circuitMaxFanInProd C := by
-  simp [addAffineLeaf, circuitAddGates, circuitMaxGates, circuitMaxWires, circuitMinGates,
+  simp only [addAffineLeaf, circuitAddGates, circuitMaxGates, circuitMaxWires, circuitMinGates,
     circuitMinWires, circuitMinFanInProd, circuitMaxFanInProd, addGates, maxGates, maxWires,
     minGates, minWires, minFanInProd, maxFanInProd, Op.addCount, Op.maxCount, Op.maxWireCount,
-    Op.minCount, Op.minWireCount, Op.minFanInFactor, Op.maxFanInFactor]
+    Op.minCount, Op.minWireCount, Op.minFanInFactor, Op.maxFanInFactor, add_zero, mul_one,
+    and_self]
 
 /-! ### Exact Amos–Xu–Kolter ReLU-ICNN and Maxout-ICNN models & embeddings -/
 
@@ -1957,7 +1926,8 @@ private theorem ReLUICNN.buildPrefix_stats {N s : ℕ} (net : ReLUICNN N s) :
     | zero => simp only [zero_add, add_zero, mul_zero, Nat.zero_sub] at h1 ⊢; omega
     | succ k' =>
       simp only [Nat.add_sub_cancel] at h1 ⊢
-      linarith
+      rw [Nat.mul_add, h1]
+      ring
 
 /-- Exact pure-`max` circuit complexity of `ReLUICNN.toCircuit` (zero dimension `N` factor!). -/
 theorem ReLUICNN.toCircuit_complexity_le {N s : ℕ} (net : ReLUICNN N s) :
@@ -1981,7 +1951,8 @@ theorem ReLUICNN.toCircuit_complexity_le {N s : ℕ} (net : ReLUICNN N s) :
   | zero => simp only [zero_add, add_zero, mul_zero, Nat.zero_sub] at h1 ⊢; omega
   | succ s' =>
     simp only [Nat.add_sub_cancel] at h1 ⊢
-    nlinarith
+    rw [Nat.mul_add, Nat.mul_add, Nat.mul_add, h1]
+    exact le_of_eq (by ring)
 
 /-- A general signed-input **input-convex maxout network** on `ℝ^N` with `s` hidden maxout
 neurons, where neuron `i` takes the maximum of `rankPred i + 1 ≥ 1` affine pre-activations with

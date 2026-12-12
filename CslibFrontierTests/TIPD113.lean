@@ -189,7 +189,9 @@ def opaCert : NetlistCert where
     (2138200710034016965625513915979259964281785432305413818359375 /
     2138200689083537586469893844031081869133197276718922561748992 : ℚ)]⟩⟩
 /-- **The certificate is accepted against the macromodel text.** -/
-theorem opaText_check : checkText opaText opaCert = true := by decide +kernel
+theorem opaText_check : checkText opaText opaCert = true := by
+  rw [checkText, opaText_parse]
+  decide +kernel
 
 /-- The computed output rows of the realization of `opaText`: `C = [0, 0, 1]`, `D = 0`. -/
 theorem opa_rows :
@@ -720,7 +722,9 @@ def acqCert : NetlistCert where
     5507346122841085305028836578817010534527089006087486945821787471842474) +
     546384098505668854053357560393480829305831032467524777043485117120512) : ℚ)]⟩⟩
 /-- **The certificate is accepted against the acquisition-phase text.** -/
-theorem acqText_check : checkText acqText acqCert = true := by decide +kernel
+theorem acqText_check : checkText acqText acqCert = true := by
+  rw [checkText, acqText_parse]
+  decide +kernel
 
 /-- **Certified exponential stability and realization of the driver during acquisition**, as
 described by `acqText`: both buffers, `RFLT`, `CFLT`, the pin capacitances and the two sampling
@@ -998,7 +1002,9 @@ def convCert : NetlistCert where
     240052959846166891710648842641457690068339475643061976228964865942664 +
     4021694705713207755159714943013688751157249999499658424117363057098752) : ℚ)]⟩⟩
 /-- **The certificate is accepted against the conversion-phase text.** -/
-theorem convText_check : checkText convText convCert = true := by decide +kernel
+theorem convText_check : checkText convText convCert = true := by
+  rw [checkText, convText_parse]
+  decide +kernel
 
 /-- **Certified exponential stability and realization of the driver during conversion**, as
 described by `convText`. -/
@@ -2493,10 +2499,31 @@ theorem acqF_nominal : acqF.evalRows 10 ![22, 22, 250000000000 / 1101] = acqCert
 /-- The KCL state matrix of the acquisition phase is `acqF` at `(RFA, RFB, 1 / (2 CF + CIN))`. -/
 theorem driverAcq_eq_toMatrix (RFA RFB CF : ℝ) :
     driverAcq RFA RFB CF = acqF.toMatrix 10 ![RFA, RFB, (2 * CF + 4 / 10 ^ 12)⁻¹] := by
+  have hself : capSelf CF = 125000000000 + (2 * CF + 4 / 10 ^ 12)⁻¹ / 2 := by
+    unfold capSelf
+    ring
+  have hmut : capMutual CF = 125000000000 - (2 * CF + 4 / 10 ^ 12)⁻¹ / 2 := by
+    unfold capMutual
+    ring
+  rw [acqF, MultiaffineRows.toMatrix]
+  simp only [List.map_cons, List.map_nil, List.prod_nil, List.prod_cons, List.sum_cons,
+    List.sum_nil, one_smul, mul_one, add_zero, Matrix.cons_val_zero, Matrix.cons_val_one,
+    Matrix.cons_val]
   ext i j
-  fin_cases i <;> fin_cases j <;>
-    simp [driverAcq, acqF, capSelf, capMutual, MultiaffineRows.toMatrix, ofLists_apply,
-      ofList_apply] <;> ring
+  simp only [Matrix.add_apply, Matrix.smul_apply, Matrix.map_apply, ofLists_apply, ofList_apply,
+    smul_eq_mul, driverAcq, hself, hmut]
+  fin_cases i
+  all_goals
+    dsimp only [Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero, Matrix.cons_val_one,
+      Matrix.cons_val_fin_one, Matrix.cons_val, List.getD, List.getElem?_cons_zero,
+      List.getElem?_cons_succ, Option.getD_some]
+    fin_cases j
+    all_goals
+      dsimp only [Matrix.cons_val', Matrix.cons_val_zero, Matrix.cons_val_one,
+        Matrix.cons_val_fin_one, Matrix.cons_val, List.getD, List.getElem?_cons_zero,
+        List.getElem?_cons_succ, Option.getD_some]
+      push_cast
+      ring
 
 /-- **Stability of the driver during acquisition over the box.** For fixed `RFLT` values of the
 two legs in `[9.9 Ω, 22.22 Ω]` and `CFLT` in `[1.045 nF, 2.31 nF]`, the state equation
@@ -3277,10 +3304,31 @@ theorem convF_nominal : convF.evalRows 8 ![22, 22, 250000000000 / 1101] = convCe
 /-- The KCL state matrix of the conversion phase is `convF` at `(RFA, RFB, 1 / (2 CF + CIN))`. -/
 theorem driverConv_eq_toMatrix (RFA RFB CF : ℝ) :
     driverConv RFA RFB CF = convF.toMatrix 8 ![RFA, RFB, (2 * CF + 4 / 10 ^ 12)⁻¹] := by
+  have hself : capSelf CF = 125000000000 + (2 * CF + 4 / 10 ^ 12)⁻¹ / 2 := by
+    unfold capSelf
+    ring
+  have hmut : capMutual CF = 125000000000 - (2 * CF + 4 / 10 ^ 12)⁻¹ / 2 := by
+    unfold capMutual
+    ring
+  rw [convF, MultiaffineRows.toMatrix]
+  simp only [List.map_cons, List.map_nil, List.prod_nil, List.prod_cons, List.sum_cons,
+    List.sum_nil, one_smul, mul_one, add_zero, Matrix.cons_val_zero, Matrix.cons_val_one,
+    Matrix.cons_val]
   ext i j
-  fin_cases i <;> fin_cases j <;>
-    simp [driverConv, convF, capSelf, capMutual, MultiaffineRows.toMatrix, ofLists_apply,
-      ofList_apply] <;> ring
+  simp only [Matrix.add_apply, Matrix.smul_apply, Matrix.map_apply, ofLists_apply, ofList_apply,
+    smul_eq_mul, driverConv, hself, hmut]
+  fin_cases i
+  all_goals
+    dsimp only [Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero, Matrix.cons_val_one,
+      Matrix.cons_val_fin_one, Matrix.cons_val, List.getD, List.getElem?_cons_zero,
+      List.getElem?_cons_succ, Option.getD_some]
+    fin_cases j
+    all_goals
+      dsimp only [Matrix.cons_val', Matrix.cons_val_zero, Matrix.cons_val_one,
+        Matrix.cons_val_fin_one, Matrix.cons_val, List.getD, List.getElem?_cons_zero,
+        List.getElem?_cons_succ, Option.getD_some]
+      push_cast
+      ring
 
 /-- **Stability of the driver during conversion over the box.** -/
 theorem conv_isExponentiallyStable {RFA RFB CF : ℝ} (h : InBox RFA RFB CF) :

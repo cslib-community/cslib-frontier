@@ -91,7 +91,8 @@ private theorem PropositionQ'.exists_choice (hQ : PropositionQ' O) (hO : O ∈ P
           C₂ ((undelimit yw.1, dropDelimited yw.1), yw.2.tail)
     else yw.2.isEmpty
   have hS : (fun y w => Sb (y, w) = true) ∈ TFNPWithOracle O encBits := by
-    refine ⟨⟨⟨1 + L₁ + L₂, fun y w hw => ?_⟩, Sb, ?_, fun y w => Iff.rfl⟩, fun y => ?_⟩
+    refine ⟨mem_FNPWithOracle.2
+        ⟨⟨1 + L₁ + L₂, fun y w hw => ?_⟩, Sb, ?_, fun y w => Iff.rfl⟩, fun y => ?_⟩
     · have hx := Encoding.length_undelimit_le y
       have h1 := L₁.eval_mono hx
       have h2 := L₂.eval_mono hx
@@ -205,7 +206,8 @@ theorem PropositionQ'.NP_inter_coAM_eq_RP (hQ : PropositionQ' O) (hO : O ∈ P e
   classical
   refine Set.Subset.antisymm ?_ fun L hL =>
     ⟨RP_subset_NP hL, BPP_subset_AM (compl_mem_BPP (RP_subset_BPP hL))⟩
-  rintro L ⟨⟨pw, VW, hVW, hLW⟩, hL'⟩
+  rintro L ⟨hLNP, hL'⟩
+  obtain ⟨pw, VW, hVW, hLW⟩ := mem_NP.1 hLNP
   obtain ⟨p₂, q₂, V₂, hV₂, h₂⟩ := AM_subset_AMOne hL'
   let W₂ := arthurMerlinRepeat encBits 1 p₂ q₂ V₂
   have hW₂ : ComputableInPolyTime W₂ (encProd encBits encBits) encBool :=

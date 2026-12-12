@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Games.ParitySmallProgressUB.Core
+import CslibFrontier.Computability.Automata.Omega.ParityGameDeterminacy
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.Pigeonhole
 import Mathlib.Tactic.Linarith
@@ -57,860 +58,172 @@ variable {n d : ℕ}
 private theorem nat_add_one_mod (x m : ℕ) : (x % m + 1) % m = (x + 1) % m := by
   rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]
 
-/-! #### Internal Zielonka Subgame Positional Determinacy -/
+/-! #### Bridge to `Cslib.Automata.Omega.ParityGame` -/
 
-private def IsSubgame (G : ParityGame n d) (S : Finset (Fin n)) : Prop :=
-  ∀ v ∈ S, ∃ w ∈ S, G.edge v w = true
+private def toOmegaGame (G : ParityGame n d) : Automata.Omega.ParityGame (Fin n) where
+  adj u v := G.edge u v = true
+  sinkFree := G.total
+  owner v := match G.owner v with
+    | .even => true
+    | .odd => false
+  prio v := (G.prio v).val
 
-private def IsValidSubStrategy (G : ParityGame n d) (S : Finset (Fin n)) (pl : Player)
-    (σ : Fin n → Fin n) : Prop :=
-  ∀ v ∈ S, G.owner v = pl → σ v ∈ S ∧ G.edge v (σ v) = true
+private def toOmegaIdx (d : ℕ) (j : Fin (d / 2)) : Fin ((d + 1) / 2) :=
+  ⟨d / 2 - 1 - j.val, by omega⟩
 
-private def IsValidSubPlay (G : ParityGame n d) (S : Finset (Fin n)) (π : ℕ → Fin n) : Prop :=
-  (∀ t : ℕ, π t ∈ S) ∧ IsValidPlay G π
+private def ofOmegaTuple (G : ParityGame n d) (f : Fin ((d + 1) / 2) → ℕ)
+    (hf : ∀ i : Fin ((d + 1) / 2),
+      f i ≤ (univ.filter fun w : Fin n => (toOmegaGame G).prio w = 2 * i.val + 1).card) :
+    OddTuple G where
+  coord j := ⟨f (toOmegaIdx d j), Nat.lt_succ_of_le <|
+    (hf (toOmegaIdx d j)).trans (Finset.card_le_card fun w hw =>
+      mem_filter.mpr ⟨mem_univ w, Fin.ext (mem_filter.mp hw).2⟩)⟩
 
-private def IsWinningSubStrategy (G : ParityGame n d) (S : Finset (Fin n)) (pl : Player)
-    (σ : Fin n → Fin n) (W : Finset (Fin n)) : Prop :=
-  IsValidSubStrategy G S pl σ ∧
-    ∀ v₀ ∈ W, ∀ π : ℕ → Fin n, IsValidSubPlay G S π → π 0 = v₀ → ConformsTo G pl σ π →
-      WinsPlay G pl π
+private theorem ofOmegaTuple_trunc_eq {G : ParityGame n d} {p : Fin d}
+    {x y : Fin ((d + 1) / 2) → ℕ}
+    {hx : ∀ i, x i ≤ (univ.filter fun w : Fin n => (toOmegaGame G).prio w = 2 * i.val + 1).card}
+    {hy : ∀ i, y i ≤ (univ.filter fun w : Fin n => (toOmegaGame G).prio w = 2 * i.val + 1).card}
+    (heq : Automata.Omega.tupleEqAbove p.val y x) :
+    (ofOmegaTuple G y hy).trunc G p = (ofOmegaTuple G x hx).trunc G p := by
+  refine OddTuple.ext fun j => ?_
+  by_cases hj : j.val < truncLen d p
+  · rw [OddTuple.trunc_coord_lt hj, OddTuple.trunc_coord_lt hj]
+    exact Fin.ext (heq (toOmegaIdx d j) ((oddPrio_ge_iff d p j).mpr hj))
+  · rw [OddTuple.trunc_coord_ge (le_of_not_gt hj), OddTuple.trunc_coord_ge (le_of_not_gt hj)]
 
-private def attrStep (G : ParityGame n d) (S : Finset (Fin n)) (pl : Player)
-    (X : Finset (Fin n)) : Finset (Fin n) :=
-  X ∪ S.filter fun v =>
-    (G.owner v = pl ∧ ∃ w ∈ X, G.edge v w = true) ∨
-      (G.owner v ≠ pl ∧ ∀ w ∈ S, G.edge v w = true → w ∈ X)
-
-private def attrLayer (G : ParityGame n d) (S : Finset (Fin n)) (pl : Player)
-    (U : Finset (Fin n)) : ℕ → Finset (Fin n)
-  | 0 => U ∩ S
-  | k + 1 => attrStep G S pl (attrLayer G S pl U k)
-
-private theorem attrLayer_subset_S {G : ParityGame n d} {S U : Finset (Fin n)} {pl : Player}
-    (k : ℕ) : attrLayer G S pl U k ⊆ S := by
-  induction k with
-  | zero => exact Finset.inter_subset_right
-  | succ k ih =>
-    intro v hv
-    rcases Finset.mem_union.mp hv with h1 | h2
-    · exact ih h1
-    · exact (Finset.mem_filter.mp h2).1
-
-private theorem attrLayer_mono_le {G : ParityGame n d} {S U : Finset (Fin n)} {pl : Player}
-    {k₁ k₂ : ℕ} (h : k₁ ≤ k₂) : attrLayer G S pl U k₁ ⊆ attrLayer G S pl U k₂ := by
-  induction h with
-  | refl => exact Subset.rfl
-  | step _ ih => exact Subset.trans ih Finset.subset_union_left
-
-private theorem attrLayer_fixed (G : ParityGame n d) (S : Finset (Fin n)) (pl : Player)
-    (U : Finset (Fin n)) :
-    attrStep G S pl (attrLayer G S pl U S.card) = attrLayer G S pl U S.card := by
-  have hex : ∃ k ≤ S.card, attrLayer G S pl U k = attrLayer G S pl U (k + 1) := by
-    by_contra hnone; push Not at hnone
-    have hcard : ∀ k ≤ S.card + 1, k ≤ (attrLayer G S pl U k).card := by
-      intro k hk
-      induction k with
-      | zero => exact Nat.zero_le _
-      | succ k ih =>
-        have hsub : attrLayer G S pl U k ⊆ attrLayer G S pl U (k + 1) :=
-          attrLayer_mono_le (Nat.le_succ k)
-        have hlt := Finset.card_lt_card
-          (Finset.ssubset_iff_subset_ne.mpr ⟨hsub, hnone k (by omega)⟩)
-        have hih := ih (by omega); omega
-    have h1 := hcard (S.card + 1) le_rfl
-    have h2 := Finset.card_le_card
-      (attrLayer_subset_S (G := G) (S := S) (U := U) (pl := pl) (S.card + 1))
+private theorem ofOmegaTuple_trunc_lt {G : ParityGame n d} {p : Fin d}
+    {x y : Fin ((d + 1) / 2) → ℕ}
+    {hx : ∀ i, x i ≤ (univ.filter fun w : Fin n => (toOmegaGame G).prio w = 2 * i.val + 1).card}
+    {hy : ∀ i, y i ≤ (univ.filter fun w : Fin n => (toOmegaGame G).prio w = 2 * i.val + 1).card}
+    (hlt : Automata.Omega.tupleLtAbove p.val y x) :
+    (ofOmegaTuple G y hy).trunc G p < (ofOmegaTuple G x hx).trunc G p := by
+  obtain ⟨i, hip, hxy, hhi⟩ := hlt
+  have hi_lt : i.val < d / 2 := by
+    by_contra hge
+    have hemp : (univ.filter fun w : Fin n => (toOmegaGame G).prio w = 2 * i.val + 1) = ∅ :=
+      filter_eq_empty_iff.mpr fun w _ hw => by
+        have hlt_d : (G.prio w).val < d := (G.prio w).isLt
+        dsimp only [toOmegaGame] at hw
+        omega
+    have hxi := hx i
+    rw [hemp, card_empty] at hxi
     omega
-  obtain ⟨k, hk, heq⟩ := hex
-  have hstay : ∀ m : ℕ, attrLayer G S pl U (k + m) = attrLayer G S pl U k := by
-    intro m
-    induction m with
+  let j : Fin (d / 2) := ⟨d / 2 - 1 - i.val, by omega⟩
+  have hji : toOmegaIdx d j = i := Fin.ext (by
+    dsimp only [toOmegaIdx, j]
+    omega)
+  have hj_cut : j.val < truncLen d p := by
+    simp only [j, truncLen]
+    omega
+  refine ⟨j, fun r hr => ?_, ?_⟩
+  · have hr_cut : r.val < truncLen d p := Nat.lt_trans hr hj_cut
+    rw [OddTuple.trunc_coord_lt hr_cut, OddTuple.trunc_coord_lt hr_cut]
+    refine Fin.ext (hhi (toOmegaIdx d r) ?_)
+    have hrv : r.val < d / 2 - 1 - i.val := hr
+    change i.val < d / 2 - 1 - r.val
+    omega
+  · rw [OddTuple.trunc_coord_lt hj_cut, OddTuple.trunc_coord_lt hj_cut]
+    change y (toOmegaIdx d j) < x (toOmegaIdx d j)
+    rwa [hji]
+
+private def ofSmallMeasure (G : ParityGame n d)
+    (μ : Automata.Omega.SmallMeasure (Fin n) ((d + 1) / 2))
+    (hcap : ∀ u f i, μ u = some f →
+      (f i).val ≤ (univ.filter fun w : Fin n => (toOmegaGame G).prio w = 2 * i.val + 1).card)
+    (u : Fin n) : ProgVal G :=
+  match h : μ u with
+  | none => ⊤
+  | some f => (ofOmegaTuple G (fun i => (f i).val) (fun i => hcap u f i h) : OddTuple G)
+
+private theorem ofSmallMeasure_edgeProgress {G : ParityGame n d}
+    {μ : Automata.Omega.SmallMeasure (Fin n) ((d + 1) / 2)}
+    (hcap : ∀ u f i, μ u = some f →
+      (f i).val ≤ (univ.filter fun w : Fin n => (toOmegaGame G).prio w = 2 * i.val + 1).card)
+    {v w : Fin n}
+    (hstep : Automata.Omega.ProgStep (G.prio v).val (μ.valAt v) (μ.valAt w)) :
+    EdgeProgress G (G.prio v) (ofSmallMeasure G μ hcap w) (ofSmallMeasure G μ hcap v) := by
+  dsimp only [ofSmallMeasure]
+  split
+  · next hw =>
+    split
+    · exact edgeProgress_top G (G.prio v) _
+    · next fv hv =>
+      simp only [Automata.Omega.SmallMeasure.valAt, hv, hw, Option.map_some, Option.map_none,
+        Automata.Omega.ProgStep] at hstep
+  · next fw hw =>
+    split
+    · exact edgeProgress_top G (G.prio v) _
+    · next fv hv =>
+      simp only [Automata.Omega.SmallMeasure.valAt, hv, hw, Option.map_some,
+        Automata.Omega.ProgStep] at hstep
+      by_cases hev : Even (G.prio v).val
+      · simp only [Nat.even_iff.mp hev, ↓reduceIte] at hstep
+        simp only [EdgeProgress, hev, ↓reduceIte, TruncLe, ProgVal.trunc, WithTop.coe_le_coe]
+        rcases hstep with heq | hlt
+        · exact Or.inr (ofOmegaTuple_trunc_eq heq)
+        · exact Or.inl (ofOmegaTuple_trunc_lt hlt)
+      · have hmod : (G.prio v).val % 2 ≠ 0 := mt Nat.even_iff.mpr hev
+        simp only [hmod, ↓reduceIte] at hstep
+        simp only [EdgeProgress, hev, ↓reduceIte, TruncLtTop, ProgVal.trunc, WithTop.coe_lt_coe]
+        exact Or.inr (ofOmegaTuple_trunc_lt hstep)
+
+private theorem ofSmallMeasure_isProgressMeasure {G : ParityGame n d}
+    {μ : Automata.Omega.SmallMeasure (Fin n) ((d + 1) / 2)}
+    (hμ : (toOmegaGame G).IsSmallProgressMeasure ((d + 1) / 2) μ) :
+    IsParityProgressMeasure G (ofSmallMeasure G μ hμ.1) := by
+  intro v
+  have hv := hμ.2 v
+  cases hown : G.owner v with
+  | even =>
+    simp only [toOmegaGame, hown, ↓reduceIte] at hv
+    obtain ⟨w, hvw, hstep⟩ := hv
+    exact ⟨w, hvw, ofSmallMeasure_edgeProgress hμ.1 hstep⟩
+  | odd =>
+    simp only [toOmegaGame, hown, Bool.false_eq_true, ↓reduceIte] at hv
+    exact fun w hvw => ofSmallMeasure_edgeProgress hμ.1 (hv w hvw)
+
+private theorem oddWinsPlay_of_posWinsOddFrom {G : ParityGame n d}
+    {τ : Automata.Omega.PosStrategy (Fin n)} {v₀ : Fin n}
+    (hτ : (toOmegaGame G).PosWinsOddFrom τ v₀)
+    {π : ℕ → Fin n} (hvalid : IsValidPlay G π) (hπ0 : π 0 = v₀)
+    (hconf : ConformsTo G .odd τ π) :
+    OddWinsPlay G π := by
+  choose fAny hfAny using G.total
+  let σ : Automata.Omega.HistStrategy (Fin n) := fun h =>
+    if G.edge (h.val.getLast h.property) (π h.val.length) = true then π h.val.length
+    else fAny (h.val.getLast h.property)
+  have hσ_leg : (toOmegaGame G).IsLegalHist true σ := fun h _ => by
+    dsimp only [toOmegaGame, σ]
+    split_ifs with he
+    · exact he
+    · exact hfAny _
+  have hlen : ∀ k, ((toOmegaGame G).playPrefix σ τ.toHist v₀ k).val.length = k + 1 := fun k => by
+    induction k with
     | zero => rfl
-    | succ m ih =>
-      rw [← Nat.add_assoc]
-      change attrStep G S pl (attrLayer G S pl U (k + m)) = attrLayer G S pl U k
-      rw [ih]; exact heq.symm
-  have hS := hstay (S.card - k)
-  rw [Nat.add_sub_of_le hk] at hS
-  rw [hS]; exact heq.symm
-
-private theorem attrLayer_eq_of_ge {G : ParityGame n d} {S U : Finset (Fin n)} {pl : Player}
-    {k : ℕ} (hk : S.card ≤ k) : attrLayer G S pl U k = attrLayer G S pl U S.card := by
-  induction hk with
-  | refl => rfl
-  | step _ ih =>
-    change attrStep G S pl (attrLayer G S pl U _) = _
-    rw [ih, attrLayer_fixed]
-
-private theorem card_sdiff_lt_of_nonempty {α : Type*} [DecidableEq α] {S T : Finset α}
-    (hTS : T ⊆ S) (hTne : T.Nonempty) : (S \ T).card < S.card := by
-  rw [Finset.card_sdiff, Finset.inter_eq_left.mpr hTS]
-  have hpos : 0 < T.card := Finset.card_pos.mpr hTne
-  have hle : T.card ≤ S.card := Finset.card_le_card hTS
-  omega
-
-private def subAttr (G : ParityGame n d) (S : Finset (Fin n)) (pl : Player)
-    (U : Finset (Fin n)) : Finset (Fin n) :=
-  attrLayer G S pl U S.card
-
-private theorem subAttr_reach_in_card {G : ParityGame n d} {S U : Finset (Fin n)} {pl : Player}
-    {σA : Fin n → Fin n}
-    (hσA_dec : ∀ v k, v ∈ attrLayer G S pl U (k + 1) → v ∉ attrLayer G S pl U k →
-      G.owner v = pl → σA v ∈ attrLayer G S pl U k)
-    {π : ℕ → Fin n} (hplay : IsValidSubPlay G S π)
-    (hconf : ∀ t : ℕ, π t ∈ subAttr G S pl U \ U → G.owner (π t) = pl → π (t + 1) = σA (π t))
-    (k t : ℕ) (ht : π t ∈ attrLayer G S pl U k) :
-    ∃ m ≤ k, π (t + m) ∈ U ∧ ∀ j < m, π (t + j) ∈ subAttr G S pl U := by
-  induction k generalizing t with
-  | zero => exact ⟨0, le_rfl, (Finset.mem_inter.mp ht).1, fun j hj => by omega⟩
-  | succ k ih =>
-    by_cases htU : π t ∈ U
-    · exact ⟨0, Nat.zero_le _, htU, fun j hj => by omega⟩
-    · by_cases htk : π t ∈ attrLayer G S pl U k
-      · obtain ⟨m, hm, hmU, hmj⟩ := ih t htk; exact ⟨m, by omega, hmU, hmj⟩
-      · have hmemA : π t ∈ subAttr G S pl U := by
-          rcases le_or_gt (k + 1) S.card with hle | hgt
-          · exact attrLayer_mono_le hle ht
-          · rwa [subAttr, ← attrLayer_eq_of_ge (le_of_lt hgt)]
-        have hnext : π (t + 1) ∈ attrLayer G S pl U k := by
-          by_cases hown : G.owner (π t) = pl
-          · rw [hconf t (Finset.mem_sdiff.mpr ⟨hmemA, htU⟩) hown]
-            exact hσA_dec (π t) k ht htk hown
-          · rcases Finset.mem_union.mp ht with hprev | hfilt
-            · exact absurd hprev htk
-            · rcases (Finset.mem_filter.mp hfilt).2 with ⟨h1, _⟩ | ⟨_, hall⟩
-              · exact absurd h1 hown
-              · exact hall (π (t + 1)) (hplay.1 (t + 1)) (hplay.2 t)
-        obtain ⟨m, hm, hmU, hmj⟩ := ih (t + 1) hnext
-        refine ⟨m + 1, by omega, ?_, fun j hj => ?_⟩
-        · have : t + (m + 1) = t + 1 + m := by omega
-          rw [this]; exact hmU
-        · cases j with
-          | zero => simpa only [add_zero] using hmemA
-          | succ j' =>
-            have : t + (j' + 1) = t + 1 + j' := by omega
-            rw [this]; exact hmj j' (by omega)
-
-private theorem subAttr_properties {G : ParityGame n d} {S U : Finset (Fin n)} {pl : Player}
-    (hS : IsSubgame G S) (hUS : U ⊆ S) :
-    let A := subAttr G S pl U
-    U ⊆ A ∧ A ⊆ S ∧ IsSubgame G (S \ A) ∧
-      (∀ v ∈ S \ A, G.owner v = pl → ∀ w ∈ S, G.edge v w = true → w ∈ S \ A) ∧
-      ∃ σA : Fin n → Fin n,
-        IsValidSubStrategy G S pl σA ∧
-        (∀ π : ℕ → Fin n, IsValidSubPlay G S π → π 0 ∈ A →
-          (∀ t : ℕ, π t ∈ A \ U → G.owner (π t) = pl → π (t + 1) = σA (π t)) →
-          ∃ k ≤ S.card, π k ∈ U ∧ ∀ j < k, π j ∈ A) := by
-  classical
-  let A := subAttr G S pl U
-  have hfix : attrStep G S pl A = A := attrLayer_fixed G S pl U
-  have hUA : U ⊆ A := Subset.trans (fun v hv => Finset.mem_inter.mpr ⟨hv, hUS hv⟩)
-    (attrLayer_mono_le (Nat.zero_le S.card))
-  have hAS : A ⊆ S := attrLayer_subset_S S.card
-  have hpl_closed : ∀ v ∈ S \ A, G.owner v = pl → ∀ w ∈ S, G.edge v w = true → w ∈ S \ A := by
-    intro v hv hown w hw hvw
-    refine Finset.mem_sdiff.mpr ⟨hw, fun hwA => (Finset.mem_sdiff.mp hv).2 ?_⟩
-    rw [← hfix]
-    exact Finset.mem_union_right _
-      (Finset.mem_filter.mpr ⟨(Finset.mem_sdiff.mp hv).1, Or.inl ⟨hown, w, hwA, hvw⟩⟩)
-  have hsub : IsSubgame G (S \ A) := by
-    intro v hv
-    have hvS := (Finset.mem_sdiff.mp hv).1
-    by_cases hown : G.owner v = pl
-    · obtain ⟨w, hwS, hvw⟩ := hS v hvS
-      exact ⟨w, hpl_closed v hv hown w hwS hvw, hvw⟩
-    · by_contra hnone; push Not at hnone
-      have hvA : v ∈ A := by
-        rw [← hfix]
-        refine Finset.mem_union_right _
-          (Finset.mem_filter.mpr ⟨hvS, Or.inr ⟨hown, fun w hwS hvw => ?_⟩⟩)
-        by_contra hwNA
-        exact absurd hvw (hnone w (Finset.mem_sdiff.mpr ⟨hwS, hwNA⟩))
-      exact (Finset.mem_sdiff.mp hv).2 hvA
-  have hlayer_choice : ∀ v : Fin n, ∃ w : Fin n,
-      (v ∈ S → w ∈ S ∧ G.edge v w = true) ∧
-      (∀ k : ℕ, v ∈ attrLayer G S pl U (k + 1) → v ∉ attrLayer G S pl U k → G.owner v = pl →
-        w ∈ attrLayer G S pl U k) := by
-    intro v
-    by_cases hvS : v ∈ S
-    · by_cases hexk : ∃ k : ℕ, v ∈ attrLayer G S pl U (k + 1) ∧ v ∉ attrLayer G S pl U k ∧
-          G.owner v = pl
-      · let k := Nat.find hexk
-        have hk := Nat.find_spec hexk
-        rcases Finset.mem_union.mp hk.1 with hprev | hfilt
-        · exact absurd hprev hk.2.1
-        · rcases (Finset.mem_filter.mp hfilt).2 with ⟨_, w, hw, hvw⟩ | ⟨hne, _⟩
-          · refine ⟨w, fun _ => ⟨attrLayer_subset_S k hw, hvw⟩, fun k' hk'1 hk'0 _ => ?_⟩
-            exact attrLayer_mono_le (Nat.find_min' hexk ⟨hk'1, hk'0, hk.2.2⟩) hw
-          · exact absurd hk.2.2 hne
-      · obtain ⟨w, hwS, hvw⟩ := hS v hvS
-        exact ⟨w, fun _ => ⟨hwS, hvw⟩, fun k hk1 hk0 hown => absurd ⟨k, hk1, hk0, hown⟩ hexk⟩
-    · exact ⟨v, fun h => absurd h hvS, fun k hk1 _ _ => absurd (attrLayer_subset_S (k + 1) hk1) hvS⟩
-  choose σA hσA_valid hσA_dec using hlayer_choice
-  refine ⟨hUA, hAS, hsub, hpl_closed, σA, fun v hv _ => hσA_valid v hv, fun π hplay hπ0 hconf => ?_⟩
-  simpa only [zero_add] using subAttr_reach_in_card hσA_dec hplay hconf S.card 0 hπ0
-
-private theorem winningSubStrategy_closed {G : ParityGame n d} {S W : Finset (Fin n)}
-    {pl : Player} {σpl σopp : Fin n → Fin n} (hWS : W ⊆ S)
-    (hpl : IsWinningSubStrategy G S pl σpl W)
-    (hopp : IsWinningSubStrategy G S pl.other σopp (S \ W)) :
-    ∀ v ∈ W, ∀ w ∈ S, G.edge v w = true → (G.owner v = pl → w = σpl v) → w ∈ W := by
-  intro v hv w hwS hvw hconf
-  by_contra hwNW
-  have hwOpp : w ∈ S \ W := Finset.mem_sdiff.mpr ⟨hwS, hwNW⟩
-  let σE := match pl with | .even => σpl | .odd => σopp
-  let σO := match pl with | .even => σopp | .odd => σpl
-  have hvalidE : IsValidSubStrategy G S .even σE := by cases pl <;> [exact hpl.1; exact hopp.1]
-  have hvalidO : IsValidSubStrategy G S .odd σO := by cases pl <;> [exact hopp.1; exact hpl.1]
-  let tail : ℕ → Fin n := inducedPlay G σE σO w
-  have htail_in : ∀ t : ℕ, tail t ∈ S := by
-    intro t
-    induction t with
-    | zero => exact hwS
-    | succ t ih =>
-      simp only [tail, inducedPlay]
-      cases hown : G.owner (inducedPlay G σE σO w t)
-      · exact (hvalidE _ ih hown).1
-      · exact (hvalidO _ ih hown).1
-  have htail_play : IsValidSubPlay G S tail := ⟨htail_in, fun t => by
-    simp only [tail, inducedPlay]
-    cases hown : G.owner (inducedPlay G σE σO w t)
-    · exact (hvalidE _ (htail_in t) hown).2
-    · exact (hvalidO _ (htail_in t) hown).2⟩
-  have htail_conf_opp : ConformsTo G pl.other σopp tail := by
-    cases pl
-    · exact inducedPlay_conforms_odd G σpl σopp w
-    · exact inducedPlay_conforms_even G σopp σpl w
-  have htail_conf_pl : ConformsTo G pl σpl tail := by
-    cases pl
-    · exact inducedPlay_conforms_even G σpl σopp w
-    · exact inducedPlay_conforms_odd G σopp σpl w
-  let π : ℕ → Fin n := fun t => match t with | 0 => v | k + 1 => tail k
-  have hπ_play : IsValidSubPlay G S π :=
-    ⟨fun t => by cases t with | zero => exact hWS hv | succ k => exact htail_in k,
-     fun t => by cases t with | zero => exact hvw | succ k => exact htail_play.2 k⟩
-  have hπ_conf : ConformsTo G pl σpl π := fun t hown => by
-    cases t with | zero => exact hconf hown | succ k => exact htail_conf_pl k hown
-  have hwin_pl : WinsPlay G pl π := hpl.2 v hv π hπ_play rfl hπ_conf
-  have hwin_opp : WinsPlay G pl.other tail := hopp.2 w hwOpp tail htail_play rfl htail_conf_opp
-  have hwin_pl_tail : WinsPlay G pl tail := by
-    have hshift := (winsPlay_shift_iff (G := G) (pl := pl) (π := π) 1).mpr hwin_pl
-    simpa only [π, Nat.add_comm 1] using hshift
-  exact (winsPlay_other_iff_not G pl tail).mp hwin_opp hwin_pl_tail
-
-private theorem exists_max_prio_slice (G : ParityGame n d) {S : Finset (Fin n)} (hS : S.Nonempty) :
-    ∃ vmax ∈ S, (∀ v ∈ S, G.prio v ≤ G.prio vmax) ∧
-      (S.filter fun v => G.prio v = G.prio vmax).Nonempty := by
-  obtain ⟨vmax, hvmaxS, hmax⟩ := Finset.exists_max_image S G.prio hS
-  exact ⟨vmax, hvmaxS, hmax, ⟨vmax, Finset.mem_filter.mpr ⟨hvmaxS, rfl⟩⟩⟩
-
-private theorem zielonka_pl_wins_all {G : ParityGame n d} {S U A : Finset (Fin n)}
-    {pmax : Fin d} {pl : Player} {σA σpl₁ : Fin n → Fin n}
-    (hmax : ∀ v ∈ S, G.prio v ≤ pmax)
-    (hU : U = S.filter fun v => G.prio v = pmax)
-    (hpl_win_pmax : ∀ π : ℕ → Fin n, IsDominantPrio G π pmax → WinsPlay G pl π)
-    (hσA_valid : IsValidSubStrategy G S pl σA)
-    (hσA_reach : ∀ π : ℕ → Fin n, IsValidSubPlay G S π → π 0 ∈ A →
-      (∀ t : ℕ, π t ∈ A \ U → G.owner (π t) = pl → π (t + 1) = σA (π t)) →
-      ∃ k ≤ S.card, π k ∈ U ∧ ∀ j < k, π j ∈ A)
-    (hWpl1_win : IsWinningSubStrategy G (S \ A) pl σpl₁ (S \ A)) :
-    IsWinningSubStrategy G S pl (fun v => if v ∈ S \ A then σpl₁ v else σA v) S := by
-  let S₁ := S \ A
-  refine ⟨fun v hvS hown => ?_, fun _ _ π hplay _ hconf => ?_⟩
-  · dsimp only; split_ifs with hv1
-    · obtain ⟨hw1, hvw⟩ := hWpl1_win.1 v hv1 hown
-      exact ⟨(Finset.mem_sdiff.mp hw1).1, hvw⟩
-    · exact hσA_valid v hvS hown
-  · by_cases hinfU : ∀ T : ℕ, ∃ t ≥ T, π t ∈ U
-    · refine hpl_win_pmax π ⟨fun T => ?_, 0, fun t _ => hmax (π t) (hplay.1 t)⟩
-      obtain ⟨t, ht, htU⟩ := hinfU T
-      rw [hU] at htU
-      exact ⟨t, ht, (Finset.mem_filter.mp htU).2⟩
-    · push Not at hinfU
-      obtain ⟨T, hT⟩ := hinfU
-      have hstay1 : ∀ t ≥ T, π t ∈ S₁ := fun t ht =>
-        Finset.mem_sdiff.mpr ⟨hplay.1 t, fun htA => by
-          let π' : ℕ → Fin n := fun k => π (t + k)
-          have hplay' : IsValidSubPlay G S π' :=
-            ⟨fun k => hplay.1 (t + k), fun k => hplay.2 (t + k)⟩
-          have hconfA : ∀ k : ℕ, π' k ∈ A \ U → G.owner (π' k) = pl →
-              π' (k + 1) = σA (π' k) := fun k hk hown => by
-            have hkN1 : π' k ∉ S \ A := fun h1 =>
-              (Finset.mem_sdiff.mp h1).2 (Finset.mem_sdiff.mp hk).1
-            have hadd : t + (k + 1) = t + k + 1 := by omega
-            simpa only [π', hadd, hkN1, ↓reduceIte] using hconf (t + k) hown
-          obtain ⟨k, _, hkU, _⟩ := hσA_reach π' hplay' htA hconfA
-          exact hT (t + k) (by omega) hkU⟩
-      let πT : ℕ → Fin n := fun k => π (T + k)
-      have hplayT : IsValidSubPlay G S₁ πT :=
-        ⟨fun k => hstay1 (T + k) (by omega), fun k => hplay.2 (T + k)⟩
-      have hconfT : ConformsTo G pl σpl₁ πT := fun k hown => by
-        have hk1 : πT k ∈ S \ A := hstay1 (T + k) (by omega)
-        have hadd : T + (k + 1) = T + k + 1 := by omega
-        simpa only [πT, hadd, hk1, ↓reduceIte] using hconf (T + k) hown
-      exact (winsPlay_shift_iff (G := G) (pl := pl) (π := π) T).mp
-        (hWpl1_win.2 (πT 0) (hstay1 T le_rfl) πT hplayT rfl hconfT)
-
-private theorem zielonka_opp_attr_trap {G : ParityGame n d} {S A Wpl₁ B : Finset (Fin n)}
-    {pl : Player} {σpl₁ σopp₁ σB : Fin n → Fin n}
-    (hpl_closed1 : ∀ v ∈ S \ A, G.owner v = pl → ∀ w ∈ S, G.edge v w = true → w ∈ S \ A)
-    (hWpl1_sub : Wpl₁ ⊆ S \ A)
-    (hWpl1_win : IsWinningSubStrategy G (S \ A) pl σpl₁ Wpl₁)
-    (hWopp1_win : IsWinningSubStrategy G (S \ A) pl.other σopp₁ ((S \ A) \ Wpl₁))
-    (hWB : (S \ A) \ Wpl₁ ⊆ B)
-    (hσB_valid : IsValidSubStrategy G S pl.other σB)
-    (hσB_reach : ∀ π : ℕ → Fin n, IsValidSubPlay G S π → π 0 ∈ B →
-      (∀ t : ℕ, π t ∈ B \ ((S \ A) \ Wpl₁) → G.owner (π t) = pl.other → π (t + 1) = σB (π t)) →
-      ∃ k ≤ S.card, π k ∈ (S \ A) \ Wpl₁ ∧ ∀ j < k, π j ∈ B) :
-    let σoppB : Fin n → Fin n := fun v => if v ∈ (S \ A) \ Wpl₁ then σopp₁ v else σB v
-    IsValidSubStrategy G S pl.other σoppB ∧
-      ∀ π : ℕ → Fin n, IsValidSubPlay G S π → π 0 ∈ B →
-        (∀ t : ℕ, π t ∈ B → G.owner (π t) = pl.other → π (t + 1) = σoppB (π t)) →
-        WinsPlay G pl.other π := by
-  let S₁ := S \ A
-  let Wopp₁ := S₁ \ Wpl₁
-  let σoppB : Fin n → Fin n := fun v => if v ∈ Wopp₁ then σopp₁ v else σB v
-  have hvalid : IsValidSubStrategy G S pl.other σoppB := fun v hvS hown => by
-    simp only [σoppB]; split_ifs with hvW
-    · obtain ⟨hw1, hvw⟩ := hWopp1_win.1 v (Finset.mem_sdiff.mp hvW).1 hown
-      exact ⟨(Finset.mem_sdiff.mp hw1).1, hvw⟩
-    · exact hσB_valid v hvS hown
-  have hWopp1_trap : ∀ v ∈ Wopp₁, ∀ w ∈ S, G.edge v w = true →
-      (G.owner v = pl.other → w = σopp₁ v) → w ∈ Wopp₁ := by
-    intro v hv w hwS hvw hconf
-    have hv1 : v ∈ S₁ := (Finset.mem_sdiff.mp hv).1
-    have hw1 : w ∈ S₁ := by
-      by_cases hown : G.owner v = pl
-      · exact hpl_closed1 v hv1 hown w hwS hvw
-      · have hown' : G.owner v = pl.other := by
-          cases h1 : G.owner v <;> cases h2 : pl <;> simp_all [Player.other]
-        rw [hconf hown']; exact (hWopp1_win.1 v hv1 hown').1
-    have hpl1' : IsWinningSubStrategy G S₁ pl.other.other σpl₁ (S₁ \ Wopp₁) := by
-      rw [Player.other_other pl, Finset.sdiff_sdiff_eq_self hWpl1_sub]
-      exact hWpl1_win
-    exact winningSubStrategy_closed Finset.sdiff_subset hWopp1_win hpl1' v hv w hw1 hvw hconf
-  refine ⟨hvalid, fun π hplay hπ0 hconf => ?_⟩
-  obtain ⟨k, _, hkW, _⟩ := hσB_reach π hplay hπ0 fun t ht hown => by
-    simpa only [σoppB, (Finset.mem_sdiff.mp ht).2, ↓reduceIte] using
-      hconf t (Finset.mem_sdiff.mp ht).1 hown
-  have hgeW : ∀ r : ℕ, π (k + r) ∈ Wopp₁ := by
-    intro r
-    induction r with
-    | zero => simpa only [add_zero] using hkW
-    | succ r ih =>
-      refine hWopp1_trap (π (k + r)) ih (π (k + r + 1)) (hplay.1 _) (hplay.2 _) fun hown => ?_
-      have ih' : π (k + r) ∈ (S \ A) \ Wpl₁ := ih
-      simpa only [σoppB, ih', ↓reduceIte] using hconf (k + r) (hWB ih) hown
-  let πk : ℕ → Fin n := fun r => π (k + r)
-  have hplayk : IsValidSubPlay G S₁ πk :=
-    ⟨fun r => (Finset.mem_sdiff.mp (hgeW r)).1, fun r => hplay.2 (k + r)⟩
-  have hconfk : ConformsTo G pl.other σopp₁ πk := fun r hown => by
-    have hadd : k + (r + 1) = k + r + 1 := by omega
-    have hr' : π (k + r) ∈ (S \ A) \ Wpl₁ := hgeW r
-    simpa only [πk, hadd, σoppB, hr', ↓reduceIte] using hconf (k + r) (hWB (hgeW r)) hown
-  exact (winsPlay_shift_iff (G := G) (pl := pl.other) (π := π) k).mp
-    (hWopp1_win.2 (πk 0) (hgeW 0) πk hplayk rfl hconfk)
-
-private theorem zielonka_combine_s2 {G : ParityGame n d} {S B Wpl₂ : Finset (Fin n)}
-    {pl : Player} {σ_fallback σoppB σpl₂ σopp₂ : Fin n → Fin n}
-    (hσ_fallback : ∀ v, v ∈ S → σ_fallback v ∈ S ∧ G.edge v (σ_fallback v) = true)
-    (hopp_closed2 : ∀ v ∈ S \ B, G.owner v = pl.other → ∀ w ∈ S, G.edge v w = true → w ∈ S \ B)
-    (hσoppB_valid : IsValidSubStrategy G S pl.other σoppB)
-    (hB_trap : ∀ π : ℕ → Fin n, IsValidSubPlay G S π → π 0 ∈ B →
-      (∀ t : ℕ, π t ∈ B → G.owner (π t) = pl.other → π (t + 1) = σoppB (π t)) →
-      WinsPlay G pl.other π)
-    (hWpl2_sub : Wpl₂ ⊆ S \ B)
-    (hWpl2_win : IsWinningSubStrategy G (S \ B) pl σpl₂ Wpl₂)
-    (hWopp2_win : IsWinningSubStrategy G (S \ B) pl.other σopp₂ ((S \ B) \ Wpl₂)) :
-    IsWinningSubStrategy G S pl (fun v => if v ∈ S \ B then σpl₂ v else σ_fallback v) Wpl₂ ∧
-      IsWinningSubStrategy G S pl.other
-        (fun v => if v ∈ B then σoppB v else σopp₂ v) (S \ Wpl₂) := by
-  let S₂ := S \ B
-  have hWpl2_trap : ∀ v ∈ Wpl₂, ∀ w ∈ S, G.edge v w = true →
-      (G.owner v = pl → w = σpl₂ v) → w ∈ Wpl₂ := by
-    intro v hv w hwS hvw hconf
-    have hv2 : v ∈ S₂ := hWpl2_sub hv
-    have hw2 : w ∈ S₂ := by
-      by_cases hown : G.owner v = pl.other
-      · exact hopp_closed2 v hv2 hown w hwS hvw
-      · have hown' : G.owner v = pl := by
-          cases h1 : G.owner v <;> cases h2 : pl <;> simp_all [Player.other]
-        rw [hconf hown']; exact (hWpl2_win.1 v hv2 hown').1
-    exact winningSubStrategy_closed hWpl2_sub hWpl2_win hWopp2_win v hv w hw2 hvw hconf
-  refine ⟨⟨fun v hvS hown => ?_, fun v₀ hv₀ π hplay hπ0 hconf => ?_⟩,
-    ⟨fun v hvS hown => ?_, fun v₀ hv₀ π hplay hπ0 hconf => ?_⟩⟩
-  · dsimp only; split_ifs with hv2
-    · obtain ⟨hw2, hvw⟩ := hWpl2_win.1 v hv2 hown
-      exact ⟨(Finset.mem_sdiff.mp hw2).1, hvw⟩
-    · exact hσ_fallback v hvS
-  · have hstay : ∀ t : ℕ, π t ∈ Wpl₂ := fun t => by
-      induction t with
-      | zero => simpa only [hπ0] using hv₀
-      | succ t ih =>
-        refine hWpl2_trap (π t) ih (π (t + 1)) (hplay.1 _) (hplay.2 t) fun hown => ?_
-        simpa only [hWpl2_sub ih, ↓reduceIte] using hconf t hown
-    refine hWpl2_win.2 v₀ hv₀ π ⟨fun t => hWpl2_sub (hstay t), hplay.2⟩ hπ0 fun t hown => ?_
-    simpa only [hWpl2_sub (hstay t), ↓reduceIte] using hconf t hown
-  · dsimp only; split_ifs with hvB
-    · exact hσoppB_valid v hvS hown
-    · obtain ⟨hw2, hvw⟩ := hWopp2_win.1 v (Finset.mem_sdiff.mpr ⟨hvS, hvB⟩) hown
-      exact ⟨(Finset.mem_sdiff.mp hw2).1, hvw⟩
-  · by_cases henter : ∃ T : ℕ, π T ∈ B
-    · obtain ⟨T, hTB⟩ := henter
-      let πT : ℕ → Fin n := fun k => π (T + k)
-      have hwinT := hB_trap πT ⟨fun k => hplay.1 (T + k), fun k => hplay.2 (T + k)⟩ hTB
-        fun k hkB hown => by
-          have hadd : T + (k + 1) = T + k + 1 := by omega
-          simpa only [πT, hadd, hkB, ↓reduceIte] using hconf (T + k) hown
-      exact (winsPlay_shift_iff (G := G) (pl := pl.other) (π := π) T).mp hwinT
-    · push Not at henter
-      have hv0_Wopp2 : v₀ ∈ S₂ \ Wpl₂ := Finset.mem_sdiff.mpr
-        ⟨Finset.mem_sdiff.mpr ⟨(Finset.mem_sdiff.mp hv₀).1, hπ0 ▸ henter 0⟩,
-          (Finset.mem_sdiff.mp hv₀).2⟩
-      exact hWopp2_win.2 v₀ hv0_Wopp2 π
-        ⟨fun t => Finset.mem_sdiff.mpr ⟨hplay.1 t, henter t⟩, hplay.2⟩ hπ0
-        (fun t hown => by simpa only [henter t, ↓reduceIte] using hconf t hown)
-
-private theorem subgame_positional_determinacy (G : ParityGame n d) :
-    ∀ (m : ℕ) (S : Finset (Fin n)), S.card ≤ m → IsSubgame G S →
-      ∃ (W : Finset (Fin n)) (σE σO : Fin n → Fin n),
-        W ⊆ S ∧
-        IsWinningSubStrategy G S .even σE W ∧
-        IsWinningSubStrategy G S .odd σO (S \ W) := by
-  classical
-  have emptyCase : ∃ (W : Finset (Fin n)) (σE σO : Fin n → Fin n),
-      W ⊆ ∅ ∧ IsWinningSubStrategy G ∅ .even σE W ∧ IsWinningSubStrategy G ∅ .odd σO (∅ \ W) :=
-    ⟨∅, id, id, Subset.rfl,
-      ⟨fun _ hv => absurd hv (notMem_empty _), fun _ hv => absurd hv (notMem_empty _)⟩,
-      ⟨fun _ hv => absurd hv (notMem_empty _), fun _ hv => absurd hv (notMem_empty _)⟩⟩
-  intro m
-  induction m with
-  | zero =>
-    intro S hcard _
-    exact (Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero hcard)) ▸ emptyCase
-  | succ m ih =>
-    intro S hcard hS
-    by_cases hemp : S = ∅
-    · exact hemp ▸ emptyCase
-    · obtain ⟨vmax, _, hmax, hUne⟩ :=
-        exists_max_prio_slice G (Finset.ne_empty_iff_nonempty.mp hemp)
-      let pmax := G.prio vmax
-      let U : Finset (Fin n) := S.filter fun v => G.prio v = pmax
-      let pl : Player := if Even pmax.val then .even else .odd
-      have hpl_win_pmax : ∀ π : ℕ → Fin n, IsDominantPrio G π pmax → WinsPlay G pl π := by
-        intro π hdom
-        by_cases hev : Even pmax.val
-        · simp only [pl, hev, ↓reduceIte, WinsPlay, EvenWinsPlay]; exact ⟨pmax, hev, hdom⟩
-        · simp only [pl, hev, ↓reduceIte, WinsPlay, OddWinsPlay]
-          exact ⟨pmax, Nat.not_even_iff_odd.mp hev, hdom⟩
-      have ih_pl : ∀ T : Finset (Fin n), T.card ≤ m → IsSubgame G T →
-          ∃ (Wpl : Finset (Fin n)) (σpl σopp : Fin n → Fin n),
-            Wpl ⊆ T ∧ IsWinningSubStrategy G T pl σpl Wpl ∧
-            IsWinningSubStrategy G T pl.other σopp (T \ Wpl) := fun T hTc hTs => by
-        obtain ⟨WE, σE, σO, hWET, hE, hO⟩ := ih T hTc hTs
-        cases hpl : pl
-        · exact ⟨WE, σE, σO, hWET, hE, by simpa only [hpl, Player.other] using hO⟩
-        · exact ⟨T \ WE, σO, σE, Finset.sdiff_subset, hO, by
-            simpa only [hpl, Player.other, Finset.sdiff_sdiff_eq_self hWET] using hE⟩
-      have repack : ∀ (Wpl : Finset (Fin n)) (σpl σopp : Fin n → Fin n), Wpl ⊆ S →
-          IsWinningSubStrategy G S pl σpl Wpl → IsWinningSubStrategy G S pl.other σopp (S \ Wpl) →
-          ∃ (W : Finset (Fin n)) (σE σO : Fin n → Fin n),
-            W ⊆ S ∧ IsWinningSubStrategy G S .even σE W ∧
-            IsWinningSubStrategy G S .odd σO (S \ W) := fun Wpl σpl σopp hW h1 h2 => by
-        cases hpl : pl
-        · exact ⟨Wpl, σpl, σopp, hW, hpl ▸ h1, by simpa only [hpl, Player.other] using h2⟩
-        · exact ⟨S \ Wpl, σopp, σpl, Finset.sdiff_subset,
-            by simpa only [hpl, Player.other] using h2,
-            by simpa only [hpl, Finset.sdiff_sdiff_eq_self hW] using h1⟩
-      have hex_fallback : ∀ v : Fin n, ∃ w : Fin n, v ∈ S → w ∈ S ∧ G.edge v w = true := fun v =>
-        if hvS : v ∈ S then let ⟨w, hwS, hvw⟩ := hS v hvS; ⟨w, fun _ => ⟨hwS, hvw⟩⟩
-        else ⟨v, fun h => absurd h hvS⟩
-      choose σ_fallback hσ_fallback using hex_fallback
-      obtain ⟨hUA, hAS, hsub1, hpl_closed1, σA, hσA_valid, hσA_reach⟩ :=
-        subAttr_properties (pl := pl) hS (Finset.filter_subset (fun v => G.prio v = pmax) S)
-      let A := subAttr G S pl U
-      let S₁ := S \ A
-      have hS1_card : S₁.card ≤ m := Nat.le_of_lt_succ
-        (lt_of_lt_of_le (card_sdiff_lt_of_nonempty hAS (hUne.mono hUA)) hcard)
-      obtain ⟨Wpl₁, σpl₁, σopp₁, hWpl1_sub, hWpl1_win, hWopp1_win⟩ := ih_pl S₁ hS1_card hsub1
-      by_cases hWopp1_empty : S₁ \ Wpl₁ = ∅
-      · have hWpl1_eq : Wpl₁ = S₁ := Finset.ext fun v =>
-          ⟨fun hv => hWpl1_sub hv, fun hv => by_contra fun hvN =>
-            Finset.notMem_empty v (hWopp1_empty ▸ Finset.mem_sdiff.mpr ⟨hv, hvN⟩)⟩
-        exact repack S _ σ_fallback Subset.rfl
-          (zielonka_pl_wins_all hmax rfl hpl_win_pmax hσA_valid hσA_reach (hWpl1_eq ▸ hWpl1_win))
-          (by rw [Finset.sdiff_self]
-              exact ⟨fun v hvS _ => hσ_fallback v hvS, fun _ hv => absurd hv (notMem_empty _)⟩)
-      · have hWopp1_ne : (S₁ \ Wpl₁).Nonempty := Finset.ne_empty_iff_nonempty.mp hWopp1_empty
-        obtain ⟨hWB, hBS, hsub2, hopp_closed2, σB, hσB_valid, hσB_reach⟩ :=
-          subAttr_properties (pl := pl.other) hS
-            (Subset.trans Finset.sdiff_subset Finset.sdiff_subset)
-        let B := subAttr G S pl.other (S₁ \ Wpl₁)
-        have hS2_card : (S \ B).card ≤ m := Nat.le_of_lt_succ
-          (lt_of_lt_of_le (card_sdiff_lt_of_nonempty hBS (hWopp1_ne.mono hWB)) hcard)
-        obtain ⟨hσoppB_valid, hB_trap⟩ :=
-          zielonka_opp_attr_trap hpl_closed1 hWpl1_sub hWpl1_win hWopp1_win hWB hσB_valid hσB_reach
-        obtain ⟨Wpl₂, σpl₂, σopp₂, hWpl2_sub, hWpl2_win, hWopp2_win⟩ := ih_pl (S \ B) hS2_card hsub2
-        obtain ⟨hpl_win, hopp_win⟩ := zielonka_combine_s2 hσ_fallback hopp_closed2 hσoppB_valid
-          hB_trap hWpl2_sub hWpl2_win hWopp2_win
-        exact repack Wpl₂ _ _ (Subset.trans hWpl2_sub Finset.sdiff_subset) hpl_win hopp_win
-
-/-! #### Internal 1-Player Graph Progress Measure Construction (Jurdziński's Lemma) -/
-
-private inductive ReachIn (S : Finset (Fin n)) (E : Fin n → Fin n → Bool) :
-    Fin n → Fin n → Prop
-  | refl {u : Fin n} (hu : u ∈ S) : ReachIn S E u u
-  | step {u v w : Fin n} (hu : u ∈ S) (hv : v ∈ S) (huv : E u v = true)
-      (hvw : ReachIn S E v w) : ReachIn S E u w
-
-private theorem reachIn_to_walk {S : Finset (Fin n)} {E : Fin n → Fin n → Bool}
-    {u v : Fin n} (h : ReachIn S E u v) :
-    ∃ (L : ℕ) (f : ℕ → Fin n), f 0 = u ∧ f L = v ∧ (∀ k ≤ L, f k ∈ S) ∧
-      (∀ k < L, E (f k) (f (k + 1)) = true) := by
-  induction h with
-  | refl hu =>
-    exact ⟨0, fun _ => _, rfl, rfl, fun k hk => by simpa only [Nat.le_zero.mp hk] using hu,
-      fun k hk => by omega⟩
-  | @step u v w hu _ huv _ ih =>
-    obtain ⟨L, f, hf0, hfL, hfS, hfE⟩ := ih
-    refine ⟨L + 1, fun k => match k with | 0 => u | r + 1 => f r, rfl, hfL,
-      fun k hk => by cases k with | zero => exact hu | succ r => exact hfS r (by omega),
-      fun k hk => by
-        cases k with
-        | zero => simpa only [hf0] using huv
-        | succ r => exact hfE r (by omega)⟩
-
-private theorem no_self_cycle_in_S {G : ParityGame n d} {S : Finset (Fin n)}
-    {E : Fin n → Fin n → Bool} {pmax : Fin d}
-    (hmax : ∀ v ∈ S, G.prio v ≤ pmax) (hodd : Odd pmax.val)
-    (heven_paths : ∀ π : ℕ → Fin n, (∀ t, π t ∈ S) → (∀ t, E (π t) (π (t + 1)) = true) →
-      EvenWinsPlay G π)
-    {v w : Fin n} (hv : v ∈ S) (hpv : G.prio v = pmax) (hvw : E v w = true) :
-    ¬ ReachIn S E w v := by
-  intro hreach
-  obtain ⟨L, f, hf0, hfL, hfS, hfE⟩ := reachIn_to_walk hreach
-  let m := L + 1
-  have hm : 0 < m := Nat.succ_pos L
-  let cyc : ℕ → Fin n := fun k => if k = 0 then v else f (k - 1)
-  let π : ℕ → Fin n := fun t => cyc (t % m)
-  have hπS : ∀ t : ℕ, π t ∈ S := fun t => by
-    have hlt := Nat.mod_lt t hm
-    simp only [π, cyc]; split_ifs with h0
-    · exact hv
-    · exact hfS (t % m - 1) (by omega)
-  have hπE : ∀ t : ℕ, E (π t) (π (t + 1)) = true := fun t => by
-    have hlt := Nat.mod_lt t hm
-    simp only [π]
-    by_cases hlast : t % m = L
-    · have hnext : (t + 1) % m = 0 := by rw [← nat_add_one_mod, hlast, Nat.mod_self]
-      rw [hlast, hnext]; simp only [cyc, ↓reduceIte]
-      cases L with
-      | zero =>
-        simp only [↓reduceIte]; have hveq : v = w := hfL.symm.trans hf0
-        simpa only [← hveq] using hvw
-      | succ L' =>
-        simp only [Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte, Nat.add_sub_cancel]
-        simpa only [hfL] using hfE L' (Nat.lt_succ_self L')
-    · have hnext : (t + 1) % m = t % m + 1 := by
-        rw [← nat_add_one_mod, Nat.mod_eq_of_lt (by omega)]
-      rw [hnext]
-      by_cases h0 : t % m = 0
-      · rw [h0]
-        simp only [cyc, ↓reduceIte, Nat.zero_add, one_ne_zero, Nat.sub_self, hf0]
-        exact hvw
-      · simp only [cyc, h0, ↓reduceIte, Nat.add_eq_zero_iff, one_ne_zero, and_false,
-          Nat.add_sub_cancel]
-        have heq : t % m - 1 + 1 = t % m := by omega
-        rw [← heq]; exact hfE (t % m - 1) (by omega)
-  have hdom : IsDominantPrio G π pmax :=
-    ⟨fun T => ⟨(T + 1) * m, by nlinarith,
-        by simp only [π, Nat.mul_mod_left, cyc, ↓reduceIte, hpv]⟩,
-     0, fun t _ => hmax (π t) (hπS t)⟩
-  exact (evenWinsPlay_iff_not_oddWinsPlay G π).mp (heven_paths π hπS hπE) ⟨pmax, hodd, hdom⟩
-
-private theorem graph_pm_even_step {G : ParityGame n d} {E : Fin n → Fin n → Bool}
-    {S : Finset (Fin n)} {pmax : Fin d} (hmax : ∀ v ∈ S, G.prio v ≤ pmax) (hev_max : Even pmax.val)
-    {μ' : Fin n → OddTuple G}
-    (hμ'_edge : ∀ v ∈ S \ S.filter (fun v => G.prio v = pmax),
-      ∀ w ∈ S \ S.filter (fun v => G.prio v = pmax), E v w = true →
-      EdgeProgress G (G.prio v) (μ' w : ProgVal G) (μ' v : ProgVal G))
-    (hμ'_bot : ∀ v ∈ S \ S.filter (fun v => G.prio v = pmax),
-      EdgeProgress G (G.prio v) (⊥ : ProgVal G) (μ' v : ProgVal G))
-    (hμ'_supp : ∀ v ∈ S \ S.filter (fun v => G.prio v = pmax), ∀ j : Fin (d / 2),
-      (∀ u ∈ S \ S.filter (fun v => G.prio v = pmax), G.prio u < oddPrio d j) →
-      (μ' v).coord j = ⟨0, Nat.succ_pos _⟩) :
-    ∃ μ : Fin n → OddTuple G,
-      (∀ v ∈ S, ∀ w ∈ S, E v w = true →
-        EdgeProgress G (G.prio v) (μ w : ProgVal G) (μ v : ProgVal G)) ∧
-      (∀ v ∈ S, EdgeProgress G (G.prio v) (⊥ : ProgVal G) (μ v : ProgVal G)) ∧
-      (∀ v ∈ S, ∀ j : Fin (d / 2), (∀ u ∈ S, G.prio u < oddPrio d j) →
-        (μ v).coord j = ⟨0, Nat.succ_pos _⟩) := by
-  let U : Finset (Fin n) := S.filter fun v => G.prio v = pmax
-  let S' := S \ U
-  let μ : Fin n → OddTuple G := fun v => if v ∈ U then ⊥ else μ' v
-  have hμ_supp : ∀ v ∈ S, ∀ j : Fin (d / 2), (∀ u ∈ S, G.prio u < oddPrio d j) →
-      (μ v).coord j = ⟨0, Nat.succ_pos _⟩ := fun v hvS j hj => by
-    simp only [μ]; split_ifs with hvU
-    · rfl
-    · exact hμ'_supp v (Finset.mem_sdiff.mpr ⟨hvS, hvU⟩) j
-        (fun u hu => hj u (Finset.mem_sdiff.mp hu).1)
-  refine ⟨μ, fun v hvS w hwS hvw => ?_, fun v hvS => ?_, hμ_supp⟩
-  · by_cases hvU : v ∈ U
-    · have hpv : G.prio v = pmax := (Finset.mem_filter.mp hvU).2
-      simp only [EdgeProgress, hpv, hev_max, ↓reduceIte, TruncLe, ProgVal.trunc, WithTop.coe_le_coe]
-      have htrunc_zero : (μ w).trunc G pmax = ⊥ := OddTuple.ext fun j => by
-        by_cases hj : j.val < truncLen d pmax
-        · rw [OddTuple.trunc_coord_lt hj]
-          have hgt : pmax < oddPrio d j := lt_of_le_of_ne ((oddPrio_ge_iff d pmax j).mpr hj)
-            fun heq => Nat.not_even_iff_odd.mpr (heq ▸ oddPrio_odd d j) hev_max
-          exact hμ_supp w hwS j (fun u hu => lt_of_le_of_lt (hmax u hu) hgt)
-        · exact OddTuple.trunc_coord_ge (le_of_not_gt hj)
-      rw [htrunc_zero]; exact bot_le
-    · have hv' : v ∈ S' := Finset.mem_sdiff.mpr ⟨hvS, hvU⟩
-      by_cases hwU : w ∈ U
-      · simpa only [μ, hwU, hvU, ↓reduceIte, WithTop.coe_bot] using hμ'_bot v hv'
-      · simpa only [μ, hvU, hwU, ↓reduceIte] using
-          hμ'_edge v hv' w (Finset.mem_sdiff.mpr ⟨hwS, hwU⟩) hvw
-  · by_cases hvU : v ∈ U
-    · simp only [EdgeProgress, (Finset.mem_filter.mp hvU).2, hev_max, ↓reduceIte, TruncLe,
-        ProgVal.trunc, μ, hvU, le_refl]
-    · simpa only [μ, hvU, ↓reduceIte] using hμ'_bot v (Finset.mem_sdiff.mpr ⟨hvS, hvU⟩)
-
-private theorem graph_pm_lift_trunc {G : ParityGame n d} {jmax : Fin (d / 2)} {p : Fin d}
-    {a b a' b' : OddTuple G}
-    (hlt0 : ∀ j : Fin (d / 2), j < jmax → a.coord j = ⟨0, Nat.succ_pos _⟩ ∧
-      b.coord j = ⟨0, Nat.succ_pos _⟩ ∧ a'.coord j = ⟨0, Nat.succ_pos _⟩ ∧
-      b'.coord j = ⟨0, Nat.succ_pos _⟩)
-    (hjeq : a.coord jmax = b.coord jmax)
-    (ha'0 : a'.coord jmax = ⟨0, Nat.succ_pos _⟩) (hb'0 : b'.coord jmax = ⟨0, Nat.succ_pos _⟩)
-    (hgt : ∀ j : Fin (d / 2), jmax < j → a.coord j = a'.coord j ∧ b.coord j = b'.coord j)
-    (hprog : EdgeProgress G p (a' : ProgVal G) (b' : ProgVal G)) :
-    EdgeProgress G p (a : ProgVal G) (b : ProgVal G) := by
-  have hlt_tr : a'.trunc G p < b'.trunc G p → a.trunc G p < b.trunc G p := by
-    rintro ⟨j, hpre, hj⟩
-    have hj_cut : j.val < truncLen d p := by
-      by_contra hnot
-      rw [OddTuple.trunc_coord_ge (le_of_not_gt hnot),
-        OddTuple.trunc_coord_ge (le_of_not_gt hnot)] at hj
-      exact _root_.lt_irrefl _ hj
-    have hj_gt : jmax < j := by
-      rcases lt_trichotomy j jmax with h1 | rfl | h3
-      · rw [OddTuple.trunc_coord_lt hj_cut, OddTuple.trunc_coord_lt hj_cut,
-          (hlt0 j h1).2.2.1, (hlt0 j h1).2.2.2] at hj
-        exact absurd hj (_root_.lt_irrefl _)
-      · rw [OddTuple.trunc_coord_lt hj_cut, OddTuple.trunc_coord_lt hj_cut, ha'0, hb'0] at hj
-        exact absurd hj (_root_.lt_irrefl _)
-      · exact h3
-    refine ⟨j, fun r hr => ?_, ?_⟩
-    · have hr_cut : r.val < truncLen d p := Nat.lt_trans hr hj_cut
-      rw [OddTuple.trunc_coord_lt hr_cut, OddTuple.trunc_coord_lt hr_cut]
-      rcases lt_trichotomy r jmax with h1 | rfl | h3
-      · rw [(hlt0 r h1).1, (hlt0 r h1).2.1]
-      · exact hjeq
-      · have hpr := hpre r hr
-        rw [OddTuple.trunc_coord_lt hr_cut, OddTuple.trunc_coord_lt hr_cut] at hpr
-        rw [(hgt r h3).1, (hgt r h3).2, hpr]
-    · rw [OddTuple.trunc_coord_lt hj_cut, OddTuple.trunc_coord_lt hj_cut] at hj ⊢
-      rw [(hgt j hj_gt).1, (hgt j hj_gt).2]; exact hj
-  have heq_tr : a'.trunc G p = b'.trunc G p → a.trunc G p = b.trunc G p := fun heq =>
-    OddTuple.ext fun j => by
-      by_cases hj : j.val < truncLen d p
-      · rw [OddTuple.trunc_coord_lt hj, OddTuple.trunc_coord_lt hj]
-        rcases lt_trichotomy j jmax with h1 | rfl | h3
-        · rw [(hlt0 j h1).1, (hlt0 j h1).2.1]
-        · exact hjeq
-        · have hje := congrArg (fun t => t.coord j) heq
-          rw [OddTuple.trunc_coord_lt hj, OddTuple.trunc_coord_lt hj] at hje
-          rw [(hgt j h3).1, (hgt j h3).2, hje]
-      · rw [OddTuple.trunc_coord_ge (le_of_not_gt hj), OddTuple.trunc_coord_ge (le_of_not_gt hj)]
-  unfold EdgeProgress TruncLe TruncLtTop at hprog ⊢
-  split_ifs at hprog ⊢
-  · simp only [ProgVal.trunc, WithTop.coe_le_coe] at hprog ⊢
-    rcases hprog with hlt | heq
-    · exact Or.inl (hlt_tr hlt)
-    · exact Or.inr (heq_tr heq)
-  · rcases hprog with htop | hlt
-    · exact absurd htop WithTop.coe_ne_top
-    · exact Or.inr (WithTop.coe_lt_coe.mpr (hlt_tr (WithTop.coe_lt_coe.mp hlt)))
-
-private theorem graph_pm_edge_of_jmax_lt {G : ParityGame n d} {jmax : Fin (d / 2)}
-    {pmax p : Fin d} (hjmax_prio : oddPrio d jmax = pmax) (hp : p ≤ pmax) {a b : OddTuple G}
-    (hlt0 : ∀ j : Fin (d / 2), j < jmax →
-      a.coord j = ⟨0, Nat.succ_pos _⟩ ∧ b.coord j = ⟨0, Nat.succ_pos _⟩)
-    (hltj : a.coord jmax < b.coord jmax) :
-    EdgeProgress G p (a : ProgVal G) (b : ProgVal G) := by
-  have hj_cut : jmax.val < truncLen d p := by rw [← oddPrio_ge_iff, hjmax_prio]; exact hp
-  have hlt_t : a.trunc G p < b.trunc G p := ⟨jmax, fun r hr => by
-    rw [OddTuple.trunc_coord_lt (Nat.lt_trans hr hj_cut),
-      OddTuple.trunc_coord_lt (Nat.lt_trans hr hj_cut), (hlt0 r hr).1, (hlt0 r hr).2],
-    by rw [OddTuple.trunc_coord_lt hj_cut, OddTuple.trunc_coord_lt hj_cut]; exact hltj⟩
-  unfold EdgeProgress TruncLe TruncLtTop; split_ifs
-  · exact WithTop.coe_le_coe.mpr (le_of_lt hlt_t)
-  · exact Or.inr (WithTop.coe_lt_coe.mpr hlt_t)
-
-open scoped Classical in
-private theorem graph_pm_odd_step {G : ParityGame n d} {E : Fin n → Fin n → Bool}
-    {S : Finset (Fin n)} {vmax : Fin n} (hvmaxS : vmax ∈ S)
-    (hmax : ∀ v ∈ S, G.prio v ≤ G.prio vmax) (hodd_max : Odd (G.prio vmax).val)
-    (heven : ∀ π : ℕ → Fin n, (∀ t, π t ∈ S) → (∀ t, E (π t) (π (t + 1)) = true) →
-      EvenWinsPlay G π)
-    {cnt : Fin n → ℕ}
-    (hcnt_eq : cnt = fun v =>
-      ((S.filter fun x => G.prio x = G.prio vmax).filter fun u => ReachIn S E v u).card)
-    {μc : ℕ → Fin n → OddTuple G}
-    (hμc_edge : ∀ c, ∀ v ∈ (S \ S.filter fun x => G.prio x = G.prio vmax).filter (cnt · = c),
-      ∀ w ∈ (S \ S.filter fun x => G.prio x = G.prio vmax).filter (cnt · = c),
-      E v w = true → EdgeProgress G (G.prio v) (μc c w : ProgVal G) (μc c v : ProgVal G))
-    (hμc_bot : ∀ c, ∀ v ∈ (S \ S.filter fun x => G.prio x = G.prio vmax).filter (cnt · = c),
-      EdgeProgress G (G.prio v) (⊥ : ProgVal G) (μc c v : ProgVal G))
-    (hμc_supp : ∀ c, ∀ v ∈ (S \ S.filter fun x => G.prio x = G.prio vmax).filter (cnt · = c),
-      ∀ j : Fin (d / 2),
-      (∀ u ∈ (S \ S.filter fun x => G.prio x = G.prio vmax).filter (cnt · = c),
-        G.prio u < oddPrio d j) →
-      (μc c v).coord j = ⟨0, Nat.succ_pos _⟩) :
-    ∃ μ : Fin n → OddTuple G,
-      (∀ v ∈ S, ∀ w ∈ S, E v w = true →
-        EdgeProgress G (G.prio v) (μ w : ProgVal G) (μ v : ProgVal G)) ∧
-      (∀ v ∈ S, EdgeProgress G (G.prio v) (⊥ : ProgVal G) (μ v : ProgVal G)) ∧
-      (∀ v ∈ S, ∀ j : Fin (d / 2), (∀ u ∈ S, G.prio u < oddPrio d j) →
-        (μ v).coord j = ⟨0, Nat.succ_pos _⟩) := by
-  let pmax := G.prio vmax
-  let U : Finset (Fin n) := S.filter fun v => G.prio v = pmax
-  let S' := S \ U
-  let jmax : Fin (d / 2) := oddIdx d pmax hodd_max
-  have hjmax_prio : oddPrio d jmax = pmax := oddPrio_oddIdx d pmax hodd_max
-  have hcnt_le : ∀ v : Fin n, cnt v ≤ G.oddCount jmax := fun v => by
-    rw [hcnt_eq]
-    exact le_trans (Finset.card_filter_le U _) (Finset.card_le_card fun u hu =>
-      Finset.mem_filter.mpr ⟨Finset.mem_univ u, (Finset.mem_filter.mp hu).2.trans hjmax_prio.symm⟩)
-  have hcnt_pos : ∀ v ∈ U, 1 ≤ cnt v := fun v hvU => by
-    rw [hcnt_eq]
-    exact Finset.card_pos.mpr ⟨v, Finset.mem_filter.mpr
-      ⟨hvU, ReachIn.refl (Finset.filter_subset _ S hvU)⟩⟩
-  have hcnt_edge : ∀ v ∈ S, ∀ w ∈ S, E v w = true → cnt w ≤ cnt v ∧ (v ∈ U → cnt w < cnt v) := by
-    intro v hvS w hwS hvw
-    rw [hcnt_eq]
-    have hsub : U.filter (fun u => ReachIn S E w u) ⊆ U.filter (fun u => ReachIn S E v u) :=
-      fun u hu => Finset.mem_filter.mpr
-        ⟨(Finset.mem_filter.mp hu).1, ReachIn.step hvS hwS hvw (Finset.mem_filter.mp hu).2⟩
-    refine ⟨Finset.card_le_card hsub, fun hvU => Finset.card_lt_card
-      ((Finset.ssubset_iff_of_subset hsub).mpr
-        ⟨v, Finset.mem_filter.mpr ⟨hvU, ReachIn.refl hvS⟩, fun hmem =>
-          no_self_cycle_in_S hmax hodd_max heven hvS (Finset.mem_filter.mp hvU).2 hvw
-            (Finset.mem_filter.mp hmem).2⟩)⟩
-  let μ : Fin n → OddTuple G := fun v =>
-    { coord := fun j =>
-        if j < jmax then ⟨0, Nat.succ_pos _⟩
-        else if hjeq : j = jmax then hjeq ▸ ⟨cnt v, Nat.lt_succ_of_le (hcnt_le v)⟩
-        else if v ∈ U then ⟨0, Nat.succ_pos _⟩
-        else (μc (cnt v) v).coord j }
-  have hμ_lt : ∀ v j, j < jmax → (μ v).coord j = ⟨0, Nat.succ_pos _⟩ :=
-    fun v j hj => by simp only [μ, hj, ↓reduceIte]
-  have hμ_at : ∀ v, ((μ v).coord jmax).val = cnt v :=
-    fun v => by simp only [μ, _root_.lt_irrefl jmax, ↓reduceIte, ↓reduceDIte]
-  have hμ_gt_U : ∀ v ∈ U, ∀ j, jmax < j → (μ v).coord j = ⟨0, Nat.succ_pos _⟩ :=
-    fun v hvU j hj => by simp only [μ, not_lt_of_gt hj, ne_of_gt hj, hvU, ↓reduceIte, ↓reduceDIte]
-  have hμ_gt_nU : ∀ v, v ∉ U → ∀ j, jmax < j → (μ v).coord j = (μc (cnt v) v).coord j :=
-    fun v hvNU j hj => by simp only [μ, not_lt_of_gt hj, ne_of_gt hj, hvNU, ↓reduceIte, ↓reduceDIte]
-  have hμc_zero : ∀ v ∈ S', ∀ j : Fin (d / 2), j ≤ jmax →
-      (μc (cnt v) v).coord j = ⟨0, Nat.succ_pos _⟩ := by
-    intro v hv' j hj
-    refine hμc_supp (cnt v) v (Finset.mem_filter.mpr ⟨hv', rfl⟩) j fun u hu => ?_
-    have hu' := (Finset.mem_filter.mp hu).1; have huS := (Finset.mem_sdiff.mp hu').1
-    have hu_lt : G.prio u < pmax := lt_of_le_of_ne (hmax u huS)
-      fun heq => (Finset.mem_sdiff.mp hu').2 (Finset.mem_filter.mpr ⟨huS, heq⟩)
-    have hp_le : pmax ≤ oddPrio d j := hjmax_prio ▸ (lt_or_eq_of_le hj).elim
-      (fun hlt => le_of_lt ((oddPrio_strictAnti d).mp hlt)) (fun h => h ▸ le_rfl)
-    exact lt_of_lt_of_le hu_lt hp_le
-  refine ⟨μ, fun v hvS w hwS hvw => ?_, fun v hvS => ?_, fun v _ j hj =>
-    hμ_lt v j ((oddPrio_strictAnti d).mpr (hjmax_prio.symm ▸ hj vmax hvmaxS))⟩
-  · obtain ⟨hcnt_le_vw, hcnt_lt_U⟩ := hcnt_edge v hvS w hwS hvw
-    by_cases hlt_cnt : cnt w < cnt v
-    · exact graph_pm_edge_of_jmax_lt hjmax_prio (hmax v hvS)
-        (fun j hj => ⟨hμ_lt w j hj, hμ_lt v j hj⟩)
-        (by simp only [Fin.lt_def, hμ_at]; exact hlt_cnt)
-    · have hcnt_eq' : cnt w = cnt v := by omega
-      have hvNU : v ∉ U := fun hvU => hlt_cnt (hcnt_lt_U hvU)
-      have hv' : v ∈ S' := Finset.mem_sdiff.mpr ⟨hvS, hvNU⟩
-      have hjeq : (μ w).coord jmax = (μ v).coord jmax := Fin.ext (by simp only [hμ_at, hcnt_eq'])
-      by_cases hwU : w ∈ U
-      · exact graph_pm_lift_trunc (a' := ⊥) (b' := μc (cnt v) v)
-          (fun j hj => ⟨hμ_lt w j hj, hμ_lt v j hj, rfl, hμc_zero v hv' j (le_of_lt hj)⟩)
-          hjeq rfl (hμc_zero v hv' jmax le_rfl)
-          (fun j hj => ⟨hμ_gt_U w hwU j hj, hμ_gt_nU v hvNU j hj⟩)
-          (hμc_bot (cnt v) v (Finset.mem_filter.mpr ⟨hv', rfl⟩))
-      · have hw' : w ∈ S' := Finset.mem_sdiff.mpr ⟨hwS, hwU⟩
-        exact graph_pm_lift_trunc (a' := μc (cnt v) w) (b' := μc (cnt v) v)
-          (fun j hj => ⟨hμ_lt w j hj, hμ_lt v j hj,
-            hcnt_eq' ▸ hμc_zero w hw' j (le_of_lt hj), hμc_zero v hv' j (le_of_lt hj)⟩)
-          hjeq (hcnt_eq' ▸ hμc_zero w hw' jmax le_rfl) (hμc_zero v hv' jmax le_rfl)
-          (fun j hj => ⟨by rw [hμ_gt_nU w hwU j hj, hcnt_eq'], hμ_gt_nU v hvNU j hj⟩)
-          (hμc_edge (cnt v) v (Finset.mem_filter.mpr ⟨hv', rfl⟩) w
-            (Finset.mem_filter.mpr ⟨hw', hcnt_eq'⟩) hvw)
-  · by_cases hcnt0 : 0 < cnt v
-    · exact graph_pm_edge_of_jmax_lt hjmax_prio (hmax v hvS) (fun j hj => ⟨rfl, hμ_lt v j hj⟩)
-        (by simp only [Fin.lt_def, hμ_at]; exact hcnt0)
-    · have hv0 : cnt v = 0 := by omega
-      have hvNU : v ∉ U := fun hvU => by have := hcnt_pos v hvU; omega
-      have hv' : v ∈ S' := Finset.mem_sdiff.mpr ⟨hvS, hvNU⟩
-      exact graph_pm_lift_trunc (a' := ⊥) (b' := μc (cnt v) v)
-        (fun j hj => ⟨rfl, hμ_lt v j hj, rfl, hμc_zero v hv' j (le_of_lt hj)⟩)
-        (Fin.ext (by simp only [hμ_at, hv0]; rfl)) rfl (hμc_zero v hv' jmax le_rfl)
-        (fun j hj => ⟨rfl, hμ_gt_nU v hvNU j hj⟩)
-        (hμc_bot (cnt v) v (Finset.mem_filter.mpr ⟨hv', rfl⟩))
-
-private theorem graph_progress_measure_exists (G : ParityGame n d) (E : Fin n → Fin n → Bool) :
-    ∀ (m : ℕ) (S : Finset (Fin n)), S.card ≤ m →
-      (∀ π : ℕ → Fin n, (∀ t, π t ∈ S) → (∀ t, E (π t) (π (t + 1)) = true) → EvenWinsPlay G π) →
-      ∃ μ : Fin n → OddTuple G,
-        (∀ v ∈ S, ∀ w ∈ S, E v w = true →
-          EdgeProgress G (G.prio v) (μ w : ProgVal G) (μ v : ProgVal G)) ∧
-        (∀ v ∈ S, EdgeProgress G (G.prio v) (⊥ : ProgVal G) (μ v : ProgVal G)) ∧
-        (∀ v ∈ S, ∀ j : Fin (d / 2), (∀ u ∈ S, G.prio u < oddPrio d j) →
-          (μ v).coord j = ⟨0, Nat.succ_pos _⟩) := by
-  classical
-  have emptyGraph : ∃ μ : Fin n → OddTuple G,
-      (∀ v ∈ (∅ : Finset (Fin n)), ∀ w ∈ (∅ : Finset (Fin n)), E v w = true →
-        EdgeProgress G (G.prio v) (μ w : ProgVal G) (μ v : ProgVal G)) ∧
-      (∀ v ∈ (∅ : Finset (Fin n)), EdgeProgress G (G.prio v) (⊥ : ProgVal G) (μ v : ProgVal G)) ∧
-      (∀ v ∈ (∅ : Finset (Fin n)), ∀ j : Fin (d / 2),
-        (∀ u ∈ (∅ : Finset (Fin n)), G.prio u < oddPrio d j) →
-        (μ v).coord j = ⟨0, Nat.succ_pos _⟩) :=
-    ⟨fun _ => ⊥, fun _ hv => absurd hv (notMem_empty _),
-      fun _ hv => absurd hv (notMem_empty _), fun _ hv => absurd hv (notMem_empty _)⟩
-  intro m
-  induction m with
-  | zero =>
-    intro S hcard _
-    exact (Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero hcard)) ▸ emptyGraph
-  | succ m ih =>
-    intro S hcard heven
-    rcases S.eq_empty_or_nonempty with rfl | hSne
-    · exact emptyGraph
-    · obtain ⟨vmax, hvmaxS, hmax, hUne⟩ := exists_max_prio_slice G hSne
-      let U : Finset (Fin n) := S.filter fun v => G.prio v = G.prio vmax
-      let S' := S \ U
-      have hS'_card : S'.card ≤ m := Nat.le_of_lt_succ
-        (lt_of_lt_of_le (card_sdiff_lt_of_nonempty (Finset.filter_subset _ S) hUne) hcard)
-      by_cases hev_max : Even (G.prio vmax).val
-      · obtain ⟨μ', hμ'_edge, hμ'_bot, hμ'_supp⟩ := ih S' hS'_card
-          (fun π hπS hπE => heven π (fun t => (Finset.mem_sdiff.mp (hπS t)).1) hπE)
-        exact graph_pm_even_step hmax hev_max hμ'_edge hμ'_bot hμ'_supp
-      · let cnt : Fin n → ℕ := fun v => (U.filter fun u => ReachIn S E v u).card
-        have hrec : ∀ c : ℕ, ∃ μc : Fin n → OddTuple G,
-            (∀ v ∈ S'.filter (fun x => cnt x = c), ∀ w ∈ S'.filter (fun x => cnt x = c),
-              E v w = true → EdgeProgress G (G.prio v) (μc w : ProgVal G) (μc v : ProgVal G)) ∧
-            (∀ v ∈ S'.filter (fun x => cnt x = c),
-              EdgeProgress G (G.prio v) (⊥ : ProgVal G) (μc v : ProgVal G)) ∧
-            (∀ v ∈ S'.filter (fun x => cnt x = c), ∀ j : Fin (d / 2),
-              (∀ u ∈ S'.filter (fun x => cnt x = c), G.prio u < oddPrio d j) →
-              (μc v).coord j = ⟨0, Nat.succ_pos _⟩) := fun c =>
-          ih (S'.filter fun x => cnt x = c) (le_trans (Finset.card_filter_le S' _) hS'_card)
-            (fun π hπS hπE => heven π
-              (fun t => (Finset.mem_sdiff.mp (Finset.mem_filter.mp (hπS t)).1).1) hπE)
-        choose μc hμc_edge hμc_bot hμc_supp using hrec
-        exact graph_pm_odd_step hvmaxS hmax (Nat.not_even_iff_odd.mp hev_max) heven rfl
-          hμc_edge hμc_bot hμc_supp
+    | succ k ih =>
+      simp only [Automata.Omega.ParityGame.playPrefix, List.length_append, List.length_singleton,
+        ih]
+  have hplay : (toOmegaGame G).playOf σ τ.toHist v₀ = π := funext fun k => by
+    induction k with
+    | zero => exact hπ0.symm
+    | succ k ih =>
+      rw [Automata.Omega.ParityGame.playOf_succ, ih]
+      have hlast : ((toOmegaGame G).playPrefix σ τ.toHist v₀ k).val.getLast _ = π k := ih
+      cases hown : G.owner (π k) with
+      | even =>
+        rw [ite_eq_left (by simp only [toOmegaGame, hown])]
+        change (if G.edge (((toOmegaGame G).playPrefix σ τ.toHist v₀ k).val.getLast _)
+            (π ((toOmegaGame G).playPrefix σ τ.toHist v₀ k).val.length) = true then _ else _) = _
+        rw [hlast, hlen k, ite_eq_left (hvalid k)]
+      | odd =>
+        rw [ite_eq_right (by simp only [toOmegaGame, hown, Bool.false_eq_true, not_false_eq_true]),
+          Automata.Omega.PosStrategy.toHist, hlast]
+        exact (hconf k hown).symm
+  obtain ⟨p, hodd, hinf, hbd⟩ := hplay ▸ hτ.2 σ hσ_leg
+  obtain ⟨k₀, _, hk₀⟩ := hinf 0
+  refine ⟨⟨p, hk₀ ▸ (G.prio (π k₀)).isLt⟩, hodd, fun T => ?_, hbd⟩
+  obtain ⟨k, hk, hpk⟩ := hinf T
+  exact ⟨k, hk, Fin.ext hpk⟩
 
 /-! #### Completeness, Exact Winning Regions, and Positional Determinacy -/
 
@@ -919,59 +232,25 @@ Odd has a positional winning strategy. -/
 theorem completeness_oddStrategy (G : ParityGame n d) :
     ∃ σO : Fin n → Fin n,
       IsWinningStrategyOddOn G σO {v : Fin n | leastProgressMeasure G v = ⊤} := by
-  classical
-  have hsub_univ : IsSubgame G Finset.univ := fun v _ => by
-    obtain ⟨w, hw⟩ := G.total v; exact ⟨w, Finset.mem_univ w, hw⟩
-  obtain ⟨WE, σE, σO, _, hE_win, hO_win⟩ := subgame_positional_determinacy G n Finset.univ
-    (by simp only [Finset.card_univ, Fintype.card_fin, le_refl]) hsub_univ
-  let Eσ : Fin n → Fin n → Bool := fun v w =>
-    match G.owner v with | .even => decide (w = σE v) | .odd => G.edge v w
-  have hWE_closed : ∀ v ∈ WE, ∀ w : Fin n, Eσ v w = true → w ∈ WE ∧ G.edge v w = true := by
-    intro v hv w hvw
-    have hedge : G.edge v w = true := by
-      simp only [Eσ] at hvw
-      cases hown : G.owner v
-      · rw [hown] at hvw
-        rw [decide_eq_true_eq.mp hvw]
-        exact (hE_win.1 v (Finset.mem_univ v) hown).2
-      · rwa [hown] at hvw
-    have hconf : G.owner v = .even → w = σE v := fun hown => by
-      simp only [Eσ, hown] at hvw; exact decide_eq_true_eq.mp hvw
-    exact ⟨winningSubStrategy_closed (Finset.subset_univ WE) hE_win hO_win v hv w
-      (Finset.mem_univ w) hedge hconf, hedge⟩
-  have hWE_even : ∀ π : ℕ → Fin n, (∀ t, π t ∈ WE) → (∀ t, Eσ (π t) (π (t + 1)) = true) →
-      EvenWinsPlay G π := fun π hπW hπE =>
-    hE_win.2 (π 0) (hπW 0) π
-      ⟨fun _ => Finset.mem_univ _, fun t => (hWE_closed (π t) (hπW t) (π (t + 1)) (hπE t)).2⟩
-      rfl (fun t hown => by
-        have he := hπE t; simp only [Eσ, hown] at he; exact decide_eq_true_eq.mp he)
-  obtain ⟨μ, hμ_edge, _, _⟩ := graph_progress_measure_exists G Eσ WE.card WE le_rfl hWE_even
-  let ρ : Fin n → ProgVal G := fun v => if v ∈ WE then (μ v : ProgVal G) else ⊤
-  have hρ_pm : IsParityProgressMeasure G ρ := by
-    intro v
-    by_cases hvW : v ∈ WE
-    · cases hown : G.owner v
-      · have hEedge : Eσ v (σE v) = true := by simp only [Eσ, hown, decide_true]
-        obtain ⟨hwW, hvw⟩ := hWE_closed v hvW (σE v) hEedge
-        refine ⟨σE v, hvw, ?_⟩
-        simpa only [ρ, hvW, hwW, ↓reduceIte] using hμ_edge v hvW (σE v) hwW hEedge
-      · intro w hvw
-        have hEedge : Eσ v w = true := by simp only [Eσ, hown, hvw]
-        have hwW := (hWE_closed v hvW w hEedge).1
-        simpa only [ρ, hvW, hwW, ↓reduceIte] using hμ_edge v hvW w hwW hEedge
-    · cases G.owner v
-      · obtain ⟨w, hvw⟩ := G.total v
-        exact ⟨w, hvw, by simp only [ρ, hvW, ↓reduceIte]; exact edgeProgress_top G (G.prio v) _⟩
-      · intro w _; simp only [ρ, hvW, ↓reduceIte]; exact edgeProgress_top G (G.prio v) _
-  have hle : leastProgressMeasure G ≤ ρ := leastProgressMeasure_le hρ_pm
-  refine ⟨σO, fun v hown => (hO_win.1 v (Finset.mem_univ v) hown).2,
-    fun v₀ hv₀ π hvalid hπ0 hconf => ?_⟩
-  have hv0_not_WE : v₀ ∉ WE := fun hvW => by
-    have h1 := hle v₀; rw [hv₀] at h1
-    simp only [ρ, hvW, ↓reduceIte, top_le_iff] at h1
-    exact WithTop.coe_ne_top h1
-  exact hO_win.2 v₀ (Finset.mem_sdiff.mpr ⟨Finset.mem_univ v₀, hv0_not_WE⟩)
-    π ⟨fun _ => Finset.mem_univ _, hvalid⟩ hπ0 hconf
+  obtain ⟨_, hunion, _, τ, hτ⟩ := (toOmegaGame G).positional_determinacy
+  have hPrio : ∀ u : Fin n, (toOmegaGame G).prio u < 2 * ((d + 1) / 2) := fun u =>
+    lt_of_lt_of_le (G.prio u).isLt (by omega)
+  have htop_odd : ∀ v₀, leastProgressMeasure G v₀ = ⊤ → v₀ ∈ (toOmegaGame G).winOdd :=
+    fun v₀ hv₀ => Or.resolve_left (hunion.symm ▸ Set.mem_univ v₀) fun hvE => by
+      obtain ⟨μ, hμ, hsome⟩ :=
+        ((toOmegaGame G).mem_winEven_iff_smallProgressMeasure hPrio v₀).mp hvE
+      have hle := leastProgressMeasure_le (ofSmallMeasure_isProgressMeasure hμ) v₀
+      rw [hv₀, top_le_iff] at hle
+      dsimp only [ofSmallMeasure] at hle
+      split at hle
+      · next hnone => simp only [hnone, Option.isSome_none, Bool.false_eq_true] at hsome
+      · exact WithTop.coe_ne_top hle
+  rcases (toOmegaGame G).winOdd.eq_empty_or_nonempty with hemp | ⟨u₀, hu₀⟩
+  · choose σO hσO using G.total
+    exact ⟨σO, fun v _ => hσO v, fun v₀ hv₀ => (hemp ▸ htop_odd v₀ hv₀ : v₀ ∈ (∅ : Set _)).elim⟩
+  · exact ⟨τ, fun v hown => (hτ u₀ hu₀).1 v (by simp only [toOmegaGame, hown]),
+      fun v₀ hv₀ π hvalid hπ0 hconf =>
+        oddWinsPlay_of_posWinsOddFrom (hτ v₀ (htop_odd v₀ hv₀)) hvalid hπ0 hconf⟩
 
 /-- Exact characterization of Even's winning region: Even wins from `v` iff
 `leastProgressMeasure G v ≠ ⊤`. -/

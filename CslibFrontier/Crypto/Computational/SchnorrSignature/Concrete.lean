@@ -271,7 +271,7 @@ private theorem run_interpret_handler_concreteForge (F : PrimeOrderGroupFamily) 
 
 private theorem eval_schnorrConcreteForkPass (F : PrimeOrderGroupFamily) {m k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control Bool) (pkLen clock q n : ℕ) (d : F.Desc)
-    (hm : 2 ^ m ≤ F.order d) (y : F.Carrier d) (tape : List Bool) (htape : tape.length = clock)
+    (y : F.Carrier d) (tape : List Bool) (htape : tape.length = clock)
     (hpk : (F.encode d y).length ≤ pkLen)
     (trs : List (List Bool × BitString m × List Bool)) (htrs : q ≤ trs.length)
     (answers : Fin (q + 1) → BitString m) (default : BitString m) :
@@ -279,7 +279,7 @@ private theorem eval_schnorrConcreteForkPass (F : PrimeOrderGroupFamily) {m k : 
         ⟨n, clock, q, pkLen, F.encode d y, tape,
           ⟨trs.map transcriptWords, (List.ofFn answers).map List.ofFn⟩⟩) =
       PMF.pure (forkRunWords (OracleComp.forkingAlgorithm default (q + 1)
-        (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d hm)
+        (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d m)
           (F.schnorrDecodedForger d (concreteCoinForger machine (encBitString m)
             pkLen clock q n))) (y, tape, trs) answers)) := by
   let banks : SchnorrForkBanks := ⟨trs.map transcriptWords, (List.ofFn answers).map List.ofFn⟩
@@ -298,7 +298,7 @@ private theorem eval_schnorrConcreteForkPass (F : PrimeOrderGroupFamily) {m k : 
       run_interpret_schnorrConcreteForkStep_eq_capRawWord, Nat.sub_zero,
       rawProg, rawCoins, OracleComp.interpret_map, StateT.run_map]
   rw [schnorrConcreteForkPass, ProbComp.eval_map, hrun, ← ProbComp.eval_map]
-  exact eval_schnorrForkPass_of_raw F d hm y
+  exact eval_schnorrForkPass_of_raw F d y
     (F.schnorrDecodedForger d (concreteCoinForger machine (encBitString m) pkLen clock q n))
     tape trs htrs answers default rawProg
     ((OracleComp.isCostBounded_map_iff _ _ _).mpr (isQueryBounded_capRawWord _ _))
@@ -450,12 +450,12 @@ private theorem coe_schnorrConcreteError (q n m : ℕ) (ε_DL : ℝ≥0) :
 
 private theorem map_eval_schnorrConcreteForkingAdversary (F : PrimeOrderGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool) (width : ℕ → ℕ)
-    (n clock q pkLen : ℕ) (d : F.Desc) (hm : 2 ^ width n ≤ F.order d)
+    (n clock q pkLen : ℕ) (d : F.Desc)
     (u : F.Carrier d) (hpk : (F.encode d u).length ≤ pkLen) :
     (ProbComp.eval (F.schnorrConcreteForkingAdversary machine width clock q pkLen n
         (d, F.encode d u))).map (fun guess => (ofBits guess : ZMod (F.order d))) =
-      FiatShamir.reduction (encProd encBits encBits) (F.schnorrWordSigma d hm)
-        (schnorrSampledSimulate n d) (F.schnorrWordExtract d hm) 0
+      FiatShamir.reduction (encProd encBits encBits) (F.schnorrWordSigma d (width n))
+        (schnorrSampledSimulate n d) (F.schnorrWordExtract d) 0
         (F.schnorrDecodedForger d (concreteCoinForger machine (encBitString (width n))
           pkLen clock q n))
         q q u := by
@@ -468,17 +468,17 @@ private theorem map_eval_schnorrConcreteForkingAdversary (F : PrimeOrderGroupFam
   have hlen : tape.length = clock := BitString.length_of_mem_support_uniformList htape
   refine congrArg _ (funext fun transcripts =>
     congrArg _ (funext fun answers => congrArg _ (funext fun answers' => ?_)))
-  rw [eval_schnorrTwoPassFork_of_pass d hm
+  rw [eval_schnorrTwoPassFork_of_pass d
     (F.schnorrDecodedForger d (concreteCoinForger machine (encBitString (width n))
       pkLen clock q n)) u tape transcripts answers answers'
     (fun bank : List (List Bool) => F.schnorrConcreteForkPass machine d
       ⟨n, clock, q, pkLen, F.encode d u, tape,
         ⟨(List.ofFn transcripts).map transcriptWords, bank⟩⟩)
-    (fun ans => F.eval_schnorrConcreteForkPass machine pkLen clock q n d hm u tape hlen hpk
+    (fun ans => F.eval_schnorrConcreteForkPass machine pkLen clock q n d u tape hlen hpk
       (List.ofFn transcripts) (by simp) ans (Classical.arbitrary _))]
   cases Probability.Forking.onTapes
       (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n))) (q + 1)
-        (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d hm)
+        (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d (width n))
           (F.schnorrDecodedForger d (concreteCoinForger machine (encBitString (width n))
             pkLen clock q n))))
       (u, tape, List.ofFn transcripts) answers answers' <;>
@@ -486,20 +486,20 @@ private theorem map_eval_schnorrConcreteForkingAdversary (F : PrimeOrderGroupFam
 
 private theorem discreteLogGame_schnorrConcreteForkingAdversary (F : PrimeOrderGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool) (width : ℕ → ℕ)
-    (n clock q pkLen : ℕ) (d : F.Desc) (hm : 2 ^ width n ≤ F.order d)
+    (n clock q pkLen : ℕ) (d : F.Desc)
     (hpk : ∀ u : F.Carrier d, (F.encode d u).length ≤ pkLen) :
     F.discreteLogGame (fun _ => PMF.pure d)
         (F.schnorrConcreteForkingAdversary machine width clock q pkLen) n =
       oneWayGame (schnorrKeyGen (F.generator d)) (fun α u => α • F.generator d = u)
-        (FiatShamir.reduction (encProd encBits encBits) (F.schnorrWordSigma d hm)
-          (schnorrSampledSimulate n d) (F.schnorrWordExtract d hm) 0
+        (FiatShamir.reduction (encProd encBits encBits) (F.schnorrWordSigma d (width n))
+          (schnorrSampledSimulate n d) (F.schnorrWordExtract d) 0
           (F.schnorrDecodedForger d (concreteCoinForger machine (encBitString (width n))
             pkLen clock q n))
           q q) := by
   rw [oneWayGame_schnorrKeyGen_eq]
   simp only [discreteLogGame, pmf_norm]
   refine congrArg _ (funext fun α => ?_)
-  rw [← F.map_eval_schnorrConcreteForkingAdversary machine width n clock q pkLen d hm
+  rw [← F.map_eval_schnorrConcreteForkingAdversary machine width n clock q pkLen d
       (α • F.generator d) (hpk _),
     PMF.map_comp, ← PMF.bind_pure_comp]
   rfl
@@ -523,7 +523,7 @@ theorem succProbability_wordEufCmaGame_schnorrNativeROMScheme_le (F : PrimeOrder
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
     (width : ℕ → ℕ) (n clock q pkLen : ℕ) (d : F.Desc) (hm : 2 ^ width n ≤ F.order d)
     (hpk : ∀ u : F.Carrier d, (F.encode d u).length ≤ pkLen)
-    (adv : List Bool → WordOracleComp Bool (List Bool × List Bool))
+    (adv : List Bool → FunctionOracleComp Bool (List Bool × List Bool))
     (hq : ∀ pk : List Bool, pk.length ≤ pkLen → (adv pk).IsQueryBounded q)
     (hadv : ∀ pk : List Bool, pk.length ≤ pkLen → ∀ (State : Type)
       (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s : State),
@@ -542,10 +542,10 @@ theorem succProbability_wordEufCmaGame_schnorrNativeROMScheme_le (F : PrimeOrder
   have hcall := callBounded_concreteCoinForger machine (encBitString (width n)) pkLen clock q n
   have hworld := Game.coe_succProbability_le_add_of_advantage_le (NNReal.coe_le_coe.mpr
     (Game.closeTo_iff_advantage_le.mp
-      (F.closeTo_eufCmaGame_schnorrNativeROMScheme d n (width n) hm A hcall)))
+      (F.closeTo_eufCmaGame_schnorrNativeROMScheme d n (width n) A hcall)))
   have hsampled := F.succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le n d hm
     (F.schnorrDecodedForger d A) (F.callBounded_schnorrDecodedForger d hcall)
-  rw [← F.discreteLogGame_schnorrConcreteForkingAdversary machine width n clock q pkLen d hm hpk]
+  rw [← F.discreteLogGame_schnorrConcreteForkingAdversary machine width n clock q pkLen d hpk]
     at hsampled
   have hord : ((q * (q + q) : ℕ) : ℝ) / (F.order d : ℝ) ≤
       ((2 * q ^ 2 : ℕ) : ℝ) / (2 ^ width n : ℝ) := by
@@ -578,7 +578,7 @@ theorem exists_schnorrConcreteForkingReduction_of_computesOracleInTime
     (hwidth : ComputableInPolyTime width encUnary encUnary)
     (hwq : ∀ n, 2 ^ width n ≤ F.order (description n))
     (hpk : ∀ n (u : F.Carrier (description n)), (F.encode (description n) u).length ≤ pkLen n)
-    {t : ℕ → ℕ → ℕ} {adv : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
+    {t : ℕ → ℕ → ℕ} {adv : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
     (hcomp : ComputesOracleInTime (encProd encBits encBits) t adv)
     (hq : ∀ n (pk : List Bool), pk.length ≤ pkLen n → (adv n pk).IsQueryBounded (q n)) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)

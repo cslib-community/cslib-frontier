@@ -202,11 +202,13 @@ elaboration on unchanged restored sources, so it belongs to validation rather th
 | A change is ready to integrate | Final revision's validation and independent agent review, no open hold |
 | A development step took a given time | Defined endpoints, timestamps and measurement convention |
 
-The issue owns scope and remaining work. The PR records the change, validation and review.
-At landing, close the finished issue with a link to the merged PR and link the tracker for any
-remaining objective. Follow the [dispositions in the workflow policy](../../policy/workflow.md#completion-and-scope)
-for duplicates and dropped work. The coordinator monitors a queued PR through landing or a concrete
-disposition. Keep polling and internal coordination out of public records.
+Use issues to coordinate larger work and track remaining scope. When a fix is as easy as filing an
+issue, open only the repair PR and record the fix, evidence and review there. At landing, close the
+finished issue with a link to the merged PR and link the tracker for any remaining objective,
+following the [dispositions in the workflow policy](../../policy/workflow.md#completion-and-scope)
+for duplicates and dropped work. Keep speculative findings, polling and internal coordination out of
+public records (in the coordinator's private worklist). A coordinator with authority monitors a
+queued PR until it lands or receives a concrete disposition: queued work is not integrated work.
 
 ## Find ready, stalled and finished work
 

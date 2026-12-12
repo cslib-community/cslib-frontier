@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Probability.Distributions.Gaussian.Real
 import CslibFrontier.Foundations.MeasureTheory.Integral.CauchySchwarz
+import CslibFrontier.Tactic.RealLog
 import Mathlib.MeasureTheory.Integral.Pi
 
 /-!
@@ -147,17 +148,9 @@ private theorem sqrt_gaussianPDFReal_mul_sqrt (m₀ m₁ : ℝ) {v : ℝ≥0} (h
     √(gaussianPDFReal m₀ v x) * √(gaussianPDFReal m₁ v x) =
       Real.exp (-(m₀ - m₁) ^ 2 / (8 * v)) * gaussianPDFReal ((m₀ + m₁) / 2) v x := by
   have hv' : (0 : ℝ) < v := by positivity
+  have hpi : 0 < Real.pi := Real.pi_pos
   simp only [gaussianPDFReal]
-  set c := (√(2 * Real.pi * v))⁻¹
-  have hc : 0 ≤ c := by positivity
-  rw [← Real.sqrt_mul (by positivity), show c * Real.exp (-(x - m₀) ^ 2 / (2 * v)) *
-      (c * Real.exp (-(x - m₁) ^ 2 / (2 * v))) =
-      c ^ 2 * Real.exp (-(x - m₀) ^ 2 / (2 * v) + -(x - m₁) ^ 2 / (2 * v)) by
-    rw [Real.exp_add]; ring, Real.sqrt_mul (sq_nonneg c), Real.sqrt_sq hc, ← Real.exp_half,
-    mul_left_comm, ← Real.exp_add]
-  congr 2
-  field_simp
-  ring
+  real_log
 
 /-- **Hellinger affinity of two Gaussians** of equal variance `v ≠ 0`:
 `∫ √φ_{m₀} √φ_{m₁} = exp (-(m₀ - m₁)² / (8 v))`. -/

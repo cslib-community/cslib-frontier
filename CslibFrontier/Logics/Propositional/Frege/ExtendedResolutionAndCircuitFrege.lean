@@ -587,14 +587,6 @@ private theorem compileDag_wireFormula {W : Type*} {n : ℕ} (D : PropDag V n)
     obtain ⟨hA, hB⟩ := hbin D env A B (ihA D env) ihB
     exact (dagWireFormula_snoc_imp ..).trans (congrArg₂ Proposition.imp hA hB)
 
-private theorem subst_atom (φ : Frege.Formula V) : φ.subst Proposition.atom = φ := by
-  induction φ with
-  | atom v => rfl
-  | falsum => rfl
-  | and A B ihA ihB => exact congrArg₂ Proposition.and ihA ihB
-  | or A B ihA ihB => exact congrArg₂ Proposition.or ihA ihB
-  | imp A B ihA ihB => exact congrArg₂ Proposition.imp ihA ihB
-
 private def circuitOfFormula (φ : Frege.Formula V) : PropCircuit V :=
   let r := compileDag (emptyDag : PropDag V 0) (fun _ => none) some φ
   dagToCircuit r.dag r.out
@@ -603,7 +595,7 @@ private theorem circuitOfFormula_toFormula (φ : Frege.Formula V) :
     (circuitOfFormula φ).toFormula = φ := by
   unfold circuitOfFormula
   rw [dagToCircuit_toFormula, compileDag_wireFormula]
-  exact subst_atom φ
+  exact Frege.subst_var φ
 
 private theorem circuitOfFormula_gateCount_le (φ : Frege.Formula V) :
     (circuitOfFormula φ).gateCount ≤ φ.size := by
@@ -658,45 +650,6 @@ end CF
 
 /-! #### 3a. Quadratic simulation `EF → CF` -/
 
-private theorem subst_congr {W : Type*} {ρ₁ ρ₂ : W → Frege.Formula V} {φ : Frege.Formula W}
-    (h : ∀ w ∈ φ.atoms, ρ₁ w = ρ₂ w) : φ.subst ρ₁ = φ.subst ρ₂ := by
-  induction φ with
-  | atom w => exact h w List.mem_cons_self
-  | falsum => rfl
-  | and A B ihA ihB =>
-    exact congrArg₂ Proposition.and
-      (ihA fun w hw => h w (List.mem_append_left _ hw))
-      (ihB fun w hw => h w (List.mem_append_right _ hw))
-  | or A B ihA ihB =>
-    exact congrArg₂ Proposition.or
-      (ihA fun w hw => h w (List.mem_append_left _ hw))
-      (ihB fun w hw => h w (List.mem_append_right _ hw))
-  | imp A B ihA ihB =>
-    exact congrArg₂ Proposition.imp
-      (ihA fun w hw => h w (List.mem_append_left _ hw))
-      (ihB fun w hw => h w (List.mem_append_right _ hw))
-
-private theorem isAxiom_subst {W : Type*} (ρ : W → Frege.Formula V) {φ : Frege.Formula W}
-    (h : Frege.IsAxiom φ) : Frege.IsAxiom (φ.subst ρ) := by
-  cases h with
-  | k A B => exact .k (A.subst ρ) (B.subst ρ)
-  | s A B C => exact .s (A.subst ρ) (B.subst ρ) (C.subst ρ)
-  | dne A => exact .dne (A.subst ρ)
-  | andElimL A B => exact .andElimL (A.subst ρ) (B.subst ρ)
-  | andElimR A B => exact .andElimR (A.subst ρ) (B.subst ρ)
-  | andIntro A B => exact .andIntro (A.subst ρ) (B.subst ρ)
-  | orIntroL A B => exact .orIntroL (A.subst ρ) (B.subst ρ)
-  | orIntroR A B => exact .orIntroR (A.subst ρ) (B.subst ρ)
-  | orElim A B C => exact .orElim (A.subst ρ) (B.subst ρ) (C.subst ρ)
-
-private theorem subst_imps {W : Type*} (ρ : W → Frege.Formula V) (Δ : List (Frege.Formula W))
-    (φ : Frege.Formula W) :
-    (Frege.Formula.imps Δ φ).subst ρ =
-      Frege.Formula.imps (Δ.map (Proposition.subst ρ)) (φ.subst ρ) := by
-  induction Δ with
-  | nil => rfl
-  | cons a Δ ih => exact congrArg (Proposition.imp (a.subst ρ)) ih
-
 private theorem subst_relabel_toFormula [DecidableEq V] (c : Clause V) :
     ((c.relabel (Sum.inl : V → V ⊕ ℕ)).toFormula).subst
       (Sum.elim Proposition.atom (fun _ => ⊥)) = c.toFormula := by
@@ -704,7 +657,7 @@ private theorem subst_relabel_toFormula [DecidableEq V] (c : Clause V) :
     fun ⟨v₁, b₁⟩ ⟨v₂, b₂⟩ h => by
       simp only [Prod.map, id, Prod.mk.injEq, Sum.inl.injEq] at h
       exact Prod.ext h.1 h.2
-  simp only [Clause.toFormula, Clause.relabel, List.dedup_map_of_injective hinj, subst_imps,
+  simp only [Clause.toFormula, Clause.relabel, List.dedup_map_of_injective hinj, Frege.subst_imps,
     List.map_map]
   change Frege.Formula.imps _ ⊥ = Frege.Formula.imps _ ⊥
   congr 1
@@ -777,15 +730,12 @@ private theorem cf_derive_iff_self {Γ : List (Frege.Formula V)} {cs : List (CF.
     c1, c2, c3, c4, c5, c6, c7, c8, CF.dagToCircuit_gateCount, w11, Fin.val_last]
   omega
 
-private theorem prop_size_pos {W : Type*} (φ : Frege.Formula W) : 0 < φ.size := by
-  cases φ <;> simp only [Proposition.size] <;> omega
-
 private theorem length_le_proofSize {W : Type*} (L : List (Frege.Formula W)) :
     L.length ≤ Frege.proofSize L := by
   induction L with
   | nil => exact le_rfl
   | cons φ L ih =>
-    have hφ := prop_size_pos φ
+    have hφ := Frege.Formula.one_le_size φ
     simp only [List.length_cons, Frege.proofSize_cons]
     omega
 
@@ -823,7 +773,7 @@ theorem EF.RefutableInSize.toCF [DecidableEq V] {φ : CNF V} {s : ℕ}
           fun h => let ⟨C', hC'm, hC'f⟩ := hmem χ h; ⟨C', List.mem_cons_of_mem _ hC'm, hC'f⟩, ?_⟩
       simp only [CF.dagSize, List.map_cons, List.sum_cons, Frege.proofSize_cons,
         List.length_cons] at hsz ⊢
-      nlinarith [prop_size_pos ψ]
+      nlinarith [Frege.Formula.one_le_size ψ]
     induction hL' with
     | nil =>
       refine ⟨0, CF.emptyDag, fun _ => none, [], le_rfl, fun γ hγ => ?_, .nil,
@@ -839,7 +789,7 @@ theorem EF.RefutableInSize.toCF [DecidableEq V] {φ : CNF V} {s : ℕ}
       exact hstep hn hΓ hmem hsz fun C hC => hcs.hyp (hC ▸ hΓ ψ hψ)
     | @ax L' ψ _ hax ih =>
       obtain ⟨n, D, env, cs, hn, hΓ, hcs, hmem, hsz⟩ := ih
-      exact hstep hn hΓ hmem hsz fun C hC => hcs.ax (hC ▸ isAxiom_subst _ hax)
+      exact hstep hn hΓ hmem hsz fun C hC => hcs.ax (hC ▸ hax.subst _)
     | @mp L' ψ χ _ h₁ h₂ ih =>
       obtain ⟨n, D, env, cs, hn, hΓ, hcs, hmem, hsz⟩ := ih
       obtain ⟨C₁, hC₁m, hC₁f⟩ := hmem ψ h₁
@@ -860,7 +810,7 @@ theorem EF.RefutableInSize.toCF [DecidableEq V] {φ : CNF V} {s : ℕ}
         simp only [CF.envSubst, env', Function.update_self]
         exact CF.compileDag_wireFormula D env base ψ
       have hsub_ψ : ψ.subst (CF.envSubst r.dag env' base) = ψ.subst (CF.envSubst D env base) :=
-        subst_congr fun w hw => hsub_ne w (fun h => hvψ (h ▸ hw))
+        Frege.subst_congr fun w hw => hsub_ne w (fun h => hvψ (h ▸ hw))
       obtain ⟨cs', hcs', ⟨Ciff, hCiffm, hCifff⟩, hcs'sz⟩ := cf_derive_iff_self hcs r.dag r.out
       have hCifff' : Ciff.toFormula =
           (Frege.Formula.iff (.atom v) ψ).subst (CF.envSubst r.dag env' base) := by
@@ -870,13 +820,13 @@ theorem EF.RefutableInSize.toCF [DecidableEq V] {φ : CNF V} {s : ℕ}
       have hn' : r.size ≤ Frege.proofSize (Frege.Formula.iff (.atom v) ψ :: L') := by
         simp only [Frege.proofSize_cons, Frege.Formula.size_iff, Proposition.size]; omega
       refine ⟨r.size, r.dag, env', cs' ++ cs, hn',
-        fun γ hγ => (subst_congr fun w hw => hsub_ne w (fun h => hvΓ γ hγ (h ▸ hw))).symm ▸
+        fun γ hγ => (Frege.subst_congr fun w hw => hsub_ne w (fun h => hvΓ γ hγ (h ▸ hw))).symm ▸
           hΓ γ hγ, hcs', fun χ hχ => ?_, ?_⟩
       · rcases List.mem_cons.1 hχ with rfl | hχ
         · exact ⟨Ciff, List.mem_append_left _ hCiffm, hCifff'⟩
         · obtain ⟨C', hC'm, hC'f⟩ := hmem χ hχ
           exact ⟨C', List.mem_append_right _ hC'm,
-            hC'f.trans (subst_congr fun w hw => hsub_ne w (fun h => hvL χ hχ (h ▸ hw))).symm⟩
+            hC'f.trans (Frege.subst_congr fun w hw => hsub_ne w (fun h => hvL χ hχ (h ▸ hw))).symm⟩
       · have hda : CF.dagSize (cs' ++ cs) = CF.dagSize cs' + CF.dagSize cs := by
           simp only [CF.dagSize, List.map_append, List.sum_append]
         rw [hda]
@@ -911,72 +861,28 @@ private theorem nil_mem_of_hasSubclause_nil {W : Type*} {ls : List (Clause W)}
     List.not_mem_nil (hsub l hl)
   exact hnil ▸ hc
 
-private def ResGrows {W : Type*} [DecidableEq W] (ψ : CNF W)
+private abbrev ResGrows {W : Type*} [DecidableEq W] (ψ : CNF W)
     (ls ls' : List (Clause W)) (n : ℕ) : Prop :=
-  ∃ m, ls' = m ++ ls ∧ ψ.IsProof ls' ∧ m.length ≤ n
+  LineProof.Grows (CNF.resolutionRules W) {c | c ∈ ψ} ls ls' n
 
 private theorem ResGrows.refl {W : Type*} [DecidableEq W] {ψ : CNF W} {ls : List (Clause W)}
     (h : ψ.IsProof ls) : ResGrows ψ ls ls 0 :=
-  ⟨[], rfl, h, le_rfl⟩
+  LineProof.Grows.refl (CNF.isProof_iff_lineProof.1 h)
 
 private theorem ResGrows.proof {W : Type*} [DecidableEq W] {ψ : CNF W}
     {ls ls' : List (Clause W)} {n : ℕ} (h : ResGrows ψ ls ls' n) : ψ.IsProof ls' :=
-  let ⟨_, _, hp, _⟩ := h
-  hp
-
-private theorem ResGrows.mono {W : Type*} [DecidableEq W] {ψ : CNF W}
-    {ls ls' : List (Clause W)} {m n : ℕ} (h : ResGrows ψ ls ls' m) (hmn : m ≤ n) :
-    ResGrows ψ ls ls' n :=
-  let ⟨k, e, hp, hk⟩ := h
-  ⟨k, e, hp, hk.trans hmn⟩
+  CNF.isProof_iff_lineProof.2 h.lineProof
 
 private theorem ResGrows.trans {W : Type*} [DecidableEq W] {ψ : CNF W}
     {ls₁ ls₂ ls₃ : List (Clause W)} {m n : ℕ}
-    (h₁ : ResGrows ψ ls₁ ls₂ m) (h₂ : ResGrows ψ ls₂ ls₃ n) :
-    ResGrows ψ ls₁ ls₃ (m + n) := by
-  obtain ⟨k₁, rfl, -, hk₁⟩ := h₁
-  obtain ⟨k₂, rfl, hp, hk₂⟩ := h₂
-  refine ⟨k₂ ++ k₁, by rw [List.append_assoc], hp, ?_⟩
-  rw [List.length_append]
-  omega
-
-private theorem ResGrows.subset {W : Type*} [DecidableEq W] {ψ : CNF W}
-    {ls ls' : List (Clause W)} {n : ℕ} (h : ResGrows ψ ls ls' n) : ls ⊆ ls' :=
-  let ⟨_, e, _, _⟩ := h
-  e ▸ List.subset_append_right _ _
+    (h₁ : ResGrows ψ ls₁ ls₂ m) (h₂ : ResGrows ψ ls₂ ls₃ n) : ResGrows ψ ls₁ ls₃ (m + n) :=
+  LineProof.GrowsWith.trans h₁ h₂
 
 private theorem ResGrows.hasSubclause {W : Type*} [DecidableEq W] {ψ : CNF W}
     {ls ls' : List (Clause W)} {n : ℕ} (h : ResGrows ψ ls ls' n) {S : List (Literal W)}
     (hs : HasSubclause ls S) : HasSubclause ls' S :=
   let ⟨c, hc, hsub⟩ := hs
   ⟨c, h.subset hc, hsub⟩
-
-private theorem ResGrows.length_le {W : Type*} [DecidableEq W] {ψ : CNF W}
-    {ls ls' : List (Clause W)} {n : ℕ} (h : ResGrows ψ ls ls' n) :
-    ls'.length ≤ ls.length + n := by
-  obtain ⟨m, rfl, -, hm⟩ := h
-  rw [List.length_append]
-  omega
-
-private theorem resGrows_mem {W : Type*} [DecidableEq W] {ψ : CNF W} {ls : List (Clause W)}
-    (h : ψ.IsProof ls) {c : Clause W} (hc : c ∈ ψ) :
-    ResGrows ψ ls (c :: ls) 1 :=
-  ⟨[c], rfl, h.mem hc, le_rfl⟩
-
-private theorem resGrows_load {W : Type*} [DecidableEq W] {ψ : CNF W} (cs : List (Clause W))
-    (hcs : ∀ c ∈ cs, c ∈ ψ) {ls : List (Clause W)} (h : ψ.IsProof ls) :
-    ∃ ls', ResGrows ψ ls ls' cs.length ∧ ∀ c ∈ cs, c ∈ ls' := by
-  induction cs with
-  | nil =>
-    exact ⟨ls, ResGrows.refl h, by simp only [List.not_mem_nil, false_implies, implies_true]⟩
-  | cons c cs ih =>
-    obtain ⟨ls₁, g₁, h₁⟩ := ih (fun x hx => hcs x (List.mem_cons_of_mem _ hx))
-    have g₂ := resGrows_mem g₁.proof (hcs c List.mem_cons_self)
-    refine ⟨c :: ls₁, (g₁.trans g₂).mono (by simp only [List.length_cons]; omega), ?_⟩
-    intro x hx
-    rcases List.mem_cons.1 hx with rfl | hx
-    · exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (h₁ x hx)
 
 private theorem resGrows_cut {W : Type*} [DecidableEq W] {ψ : CNF W} {ls : List (Clause W)}
     (h : ψ.IsProof ls) {a : Literal W} {S : List (Literal W)}
@@ -989,15 +895,17 @@ private theorem resGrows_cut {W : Type*} [DecidableEq W] {ψ : CNF W} {ls : List
     · rcases a with ⟨v, b⟩
       cases b with
       | true =>
-        refine ⟨c₁.resolvent c₂ v :: ls, ⟨[c₁.resolvent c₂ v], rfl,
-          h.resolvent v hc₁ hc₂ ha₁ ha₂, le_rfl⟩, ⟨c₁.resolvent c₂ v, List.mem_cons_self, ?_⟩⟩
+        refine ⟨c₁.resolvent c₂ v :: ls, LineProof.Grows.step (CNF.isProof_iff_lineProof.1 h)
+          ⟨c₁, c₂, v, ha₁, ha₂, rfl⟩ (by simp [hc₁, hc₂]),
+          ⟨c₁.resolvent c₂ v, List.mem_cons_self, ?_⟩⟩
         intro l hl
         rcases Clause.mem_resolvent.1 hl with ⟨hl₁, hne⟩ | ⟨hl₂, hne⟩
         · exact (List.mem_cons.1 (hsub₁ l hl₁)).resolve_left hne
         · exact (List.mem_cons.1 (hsub₂ l hl₂)).resolve_left hne
       | false =>
-        refine ⟨c₂.resolvent c₁ v :: ls, ⟨[c₂.resolvent c₁ v], rfl,
-          h.resolvent v hc₂ hc₁ ha₂ ha₁, le_rfl⟩, ⟨c₂.resolvent c₁ v, List.mem_cons_self, ?_⟩⟩
+        refine ⟨c₂.resolvent c₁ v :: ls, LineProof.Grows.step (CNF.isProof_iff_lineProof.1 h)
+          ⟨c₂, c₁, v, ha₂, ha₁, rfl⟩ (by simp [hc₁, hc₂]),
+          ⟨c₂.resolvent c₁ v, List.mem_cons_self, ?_⟩⟩
         intro l hl
         rcases Clause.mem_resolvent.1 hl with ⟨hl₂, hne⟩ | ⟨hl₁, hne⟩
         · exact (List.mem_cons.1 (hsub₂ l hl₂)).resolve_left hne
@@ -2151,7 +2059,8 @@ private theorem resGrows_replay_cf [DecidableEq V] {φ : CNF V} {cs : List (CF.P
     obtain ⟨c, hc, hcf⟩ := List.mem_map.1 hC
     have hcf' : cs[j0].toFormula = Frege.Formula.imps (c.dedup.map Literal.negFormula) ⊥ :=
       hj0 ▸ hcf.symm
-    have g2 := resGrows_mem g1.proof (hφ c hc)
+    have g2 : ResGrows ψ ls1 (c.relabel Sum.inl :: ls1) 1 :=
+      LineProof.Grows.hyp g1.lineProof (hφ c hc)
     have hS : HasSubclause (c.relabel Sum.inl :: ls1) (c.dedup.map (Prod.map Sum.inl id) ++ []) :=
       ⟨c.relabel Sum.inl, List.mem_cons_self, fun _ hl => by
         obtain ⟨l0, hl0, rfl⟩ := List.mem_map.1 hl
@@ -2227,8 +2136,9 @@ theorem CF.RefutableInSize.toER [DecidableEq V] {φ : CNF V} {s : ℕ}
   let ds := csExtDefs cs
   let ψ : CNF (V ⊕ ℕ) := φ.relabel Sum.inl ++ ds.flatMap ER.ExtDef.clauses
   -- Phase 0: load all extension defining clauses and derive `[(.inr 1, false)]`
-  obtain ⟨ls0, g0, hmem0⟩ := resGrows_load (ψ := ψ) (ds.flatMap ER.ExtDef.clauses)
-    (fun c hc => List.mem_append_right _ hc) .nil
+  obtain ⟨ls0, (g0 : ResGrows ψ [] ls0 _), hmem0⟩ := LineProof.Grows.collect
+    (R := CNF.resolutionRules (V ⊕ ℕ)) (Γ := {c | c ∈ ψ}) .nil (xs := ds.flatMap ER.ExtDef.clauses)
+    fun c hc => Or.inl (List.mem_append_right _ hc)
   have hbot_mem : botExtDef V ∈ ds := botExtDef_mem_csExtDefs cs
   have hbot1 : [(.inr 1, false), (.inr 0, true)] ∈ ls0 :=
     hmem0 _ (List.mem_flatMap.2 ⟨botExtDef V, hbot_mem, by simp only [ER.ExtDef.clauses,
@@ -2268,8 +2178,7 @@ theorem CF.RefutableInSize.toER [DecidableEq V] {φ : CNF V} {s : ℕ}
         List.length_nil]
       omega
   have hds_le : ds.length ≤ s + 1 := (length_csExtDefs_le cs).trans (Nat.add_le_add_right hsz 1)
-  have hls4_le := hgall.length_le
-  simp only [List.length_nil, zero_add] at hls4_le
+  have hls4_le := hgall.length_of_nil
   refine ⟨ds, ls4, validExtSeq_csExtDefs cs, hgall.proof,
     nil_mem_of_hasSubclause_nil hnilSub, ?_⟩
   nlinarith
@@ -2850,34 +2759,6 @@ private theorem mem_atoms_extDefFormula {d : ER.ExtDef V} {u : V ⊕ ℕ}
     List.mem_singleton, atoms_litPosFormula] at hu
   tauto
 
-private theorem mem_atoms_relabel_toFormula [DecidableEq V] {c : Clause V} {u : V ⊕ ℕ}
-    (hu : u ∈ (c.relabel (Sum.inl : V → V ⊕ ℕ)).toFormula.atoms) : ∃ v : V, u = .inl v := by
-  have himps : ∀ (Δ : List (Frege.Formula (V ⊕ ℕ))) (w : V ⊕ ℕ),
-      w ∈ (Frege.Formula.imps Δ ⊥).atoms → ∃ δ ∈ Δ, w ∈ δ.atoms := by
-    intro Δ w hw
-    induction Δ with
-    | nil =>
-      exact absurd hw List.not_mem_nil
-    | cons a Δ ih =>
-      rw [Frege.Formula.imps_cons, Proposition.atoms] at hw
-      rcases List.mem_append.1 hw with ha | hΔ
-      · exact ⟨a, List.mem_cons_self, ha⟩
-      · obtain ⟨δ, hδ, hwδ⟩ := ih hΔ
-        exact ⟨δ, List.mem_cons_of_mem _ hδ, hwδ⟩
-  obtain ⟨δ, hδ, huδ⟩ := himps _ u hu
-  obtain ⟨l, hl, rfl⟩ := List.mem_map.1 hδ
-  have hl' : l ∈ c.relabel Sum.inl := List.mem_dedup.1 hl
-  obtain ⟨⟨v, b⟩, -, rfl⟩ := List.mem_map.1 hl'
-  cases b with
-  | false =>
-    change u ∈ (Proposition.atom (Sum.inl v)).atoms at huδ
-    rw [Proposition.atoms, List.mem_singleton] at huδ
-    exact ⟨v, huδ⟩
-  | true =>
-    change u ∈ (Proposition.neg (Proposition.atom (Sum.inl v))).atoms at huδ
-    simp only [Proposition.atoms, List.append_nil, List.mem_singleton] at huδ
-    exact ⟨v, huδ⟩
-
 private theorem isProof_extLines [DecidableEq V] (φ : CNF V) {ds : List (ER.ExtDef V)}
     (hds : ER.ValidExtSeq ds) :
     EF.IsProof ((φ.relabel Sum.inl).map Clause.toFormula) ⊥ (ds.map extDefFormula) := by
@@ -2894,8 +2775,9 @@ private theorem isProof_extLines [DecidableEq V] (φ : CNF V) {ds : List (ER.Ext
     · intro γ hγ hmem
       obtain ⟨c', hc', rfl⟩ := List.mem_map.1 hγ
       obtain ⟨c, -, rfl⟩ := List.mem_map.1 hc'
-      obtain ⟨v, hv⟩ := mem_atoms_relabel_toFormula hmem
-      cases hv
+      obtain ⟨b, hb⟩ := Clause.mem_atoms_toFormula.1 hmem
+      obtain ⟨⟨v, _⟩, -, heq⟩ := List.mem_map.1 hb
+      cases heq
     · exact List.not_mem_nil
     · intro χ hχ hmem
       obtain ⟨e, he, rfl⟩ := List.mem_map.1 hχ

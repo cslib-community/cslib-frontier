@@ -104,9 +104,7 @@ theorem receiverViewProgram_isPPT (stateEncoding : State ↪ List Bool)
   let accEncoding := encProd encUnary (encProd stateEncoding (encList encReceiverReceipt))
   have hstep : IsPPTOn (encProd accEncoding (encFinite Unit)) accEncoding
       (Function.uncurry (receiverLoopStep choose receive)) := by
-    unfold receiverLoopStep Function.uncurry
-    dsimp only [accEncoding, encReceiverReceipt]
-    ppt
+    realize_ppt [receiverLoopStep, Function.uncurry, accEncoding, encReceiverReceipt]
   have hgrowth : ∀ acc item, ∀ next ∈
       (ProbComp.eval (receiverLoopStep choose receive acc item)).support,
       (accEncoding next).length ≤ (accEncoding acc).length +
@@ -121,14 +119,12 @@ theorem receiverViewProgram_isPPT (stateEncoding : State ↪ List Bool)
   have hloop : IsPPTOn (encProd encUnary stateEncoding) accEncoding
       (fun p : ℕ × State => (List.replicate p.1 ()).foldlM
         (receiverLoopStep choose receive) (p.1, p.2, [])) :=
-    IsPPTOn.foldlM_of_bounded_growth () (by fun_prop) (by fun_prop) hstep hgrowth
-  have hresult := hloop.map
-    (show ComputableInPolyTime
-      (fun p : ℕ × State × List (Fin 4 × Bool) => (p.2.2.reverse, p.2.1))
-      accEncoding (encReceiverView stateEncoding) by
-        dsimp only [accEncoding, encReceiverView, encReceiverReceipt]
-        fun_prop)
-  simpa [receiverLoop_eq, Function.comp_def] using hresult
+    IsPPTOn.foldlM_of_bounded_growth () (by realize_ppt) (by realize_ppt [accEncoding])
+      hstep hgrowth
+  simpa [receiverLoop_eq, Function.comp_def] using
+    hloop.map (by realize_ppt [accEncoding, encReceiverView, encReceiverReceipt] :
+      ComputableInPolyTime (fun p : ℕ × State × List (Fin 4 × Bool) => (p.2.2.reverse, p.2.1))
+        accEncoding (encReceiverView stateEncoding))
 
 /-- Uniform strict PPT of the complete closed receiver simulator. All private states, every
 receipt and both observations are written to the honestly encoded output. The plan and final

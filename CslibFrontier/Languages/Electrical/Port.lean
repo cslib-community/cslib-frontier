@@ -128,6 +128,17 @@ structure Port where
 /-- Whether a port names existing nodes of the netlist. -/
 @[expose] def Port.check (c : Netlist) (p : Port) : Bool := p.pos ≤ c.nodes && p.neg ≤ c.nodes
 
+/-- If `sumIsZero m (rowsMulVec m N A x) [] = true`, then
+`realOfRows m N A *ᵥ realOfList N x = 0`. -/
+theorem realOfRows_mulVec_eq_zero_of_sumIsZero {m N : ℕ} {A : List (List ℚ)} {x : List ℚ}
+    (h : sumIsZero m (rowsMulVec m N A x) [] = true) :
+    realOfRows m N A *ᵥ realOfList N x = 0 := by
+  rw [realOfRows_mulVec]
+  funext k
+  have hk := sumIsZero_iff.1 h k k.is_lt
+  simp only [List.getD_nil, add_zero] at hk
+  simp only [realOfList, ofList_apply, hk, Rat.cast_zero, Pi.zero_apply]
+
 namespace Netlist
 
 variable (c : Netlist) {n : ℕ}
@@ -187,6 +198,45 @@ theorem withPorts_check (hc : c.check = true) {ports : Fin n → Port}
     have := k.is_lt
     simp only [Element.check, portNode, Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨⟨by omega, by omega⟩, decide_eq_true (by omega), by omega⟩
+
+/-- `c.withPorts ports` has the branches of `c` and one branch per port. -/
+theorem length_withPorts (ports : Fin n → Port) :
+    (c.withPorts ports).branches.length = c.branches.length + n := by
+  simp [withPorts]
+
+/-- The position of branch `b` of `c` among the branches of `c.withPorts ports`. -/
+theorem lt_length_withPorts (ports : Fin n → Port) (b : Fin c.branches.length) :
+    (b : ℕ) < (c.withPorts ports).branches.length := by
+  rw [length_withPorts]; omega
+
+/-- The position of the branch of port `k` among the branches of `c.withPorts ports`. -/
+theorem add_lt_length_withPorts (ports : Fin n → Port) (k : Fin n) :
+    c.branches.length + k < (c.withPorts ports).branches.length := by
+  rw [length_withPorts]; omega
+
+/-- The branches of `c` come first in `c.withPorts ports`. -/
+theorem get_withPorts_left (ports : Fin n → Port) {b : ℕ} (hb : b < c.branches.length)
+    (h : b < (c.withPorts ports).branches.length) :
+    (c.withPorts ports).branches.get ⟨b, h⟩ = c.branches.get ⟨b, hb⟩ := by
+  simp [withPorts, List.getElem_append_left hb]
+
+/-- The branch of port `j` in `c.withPorts ports`: from `neg` to `pos`, carrying the potential of
+the port node. -/
+theorem get_withPorts_right (ports : Fin n → Port) (j : Fin n)
+    (h : c.branches.length + j < (c.withPorts ports).branches.length) :
+    (c.withPorts ports).branches.get ⟨c.branches.length + j, h⟩ =
+      ⟨(ports j).neg, (ports j).pos, .vccs 1 (c.portNode j) 0⟩ := by
+  simp [withPorts, List.getElem_append_right]
+
+/-- A sum over the branches of `c.withPorts ports` splits into the branches of `c` and the port
+branches. -/
+theorem sum_withPorts {M : Type*} [AddCommMonoid M] (ports : Fin n → Port)
+    (f : Fin (c.withPorts ports).branches.length → M) :
+    ∑ b, f b = ∑ b : Fin c.branches.length, f ⟨b, lt_length_withPorts ports b⟩ +
+      ∑ k : Fin n, f ⟨c.branches.length + k, add_lt_length_withPorts ports k⟩ := by
+  rw [Fintype.sum_equiv (finCongr (length_withPorts ports)) f
+    (fun b => f (Fin.cast (length_withPorts ports).symm b)) fun b => rfl, Fin.sum_univ_add]
+  rfl
 
 /-! ### Affinity and the Thévenin and Norton theorems -/
 
@@ -437,12 +487,8 @@ theorem dcPortBehavior_iff_of_checkPortCert (hc : c.check = true) {ports : Fin n
       realOfList _ (c.withPorts ports).bList = 0 :=
     isEquilibrium_of_isEquilibriumRows (m := 0) (E := []) (G := []) h0
   have h1' : realOfRows n (c.withPorts ports).size (c.portRows ports s) *ᵥ
-      realOfList _ cert.y₀ = 0 := by
-    rw [realOfRows_mulVec]
-    funext k
-    have := sumIsZero_iff.1 h1 k k.is_lt
-    simp only [List.getD_nil, add_zero] at this
-    simp only [realOfList, ofList_apply, this, Rat.cast_zero, Pi.zero_apply]
+      realOfList _ cert.y₀ = 0 :=
+    realOfRows_mulVec_eq_zero_of_sumIsZero h1
   have h2' := realOfRows_eq_zero h2
   rw [← realOfRows_mul] at h2'
   have h3' := realOfRows_eq_one h3

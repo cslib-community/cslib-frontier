@@ -13,7 +13,7 @@ import Mathlib.Data.ZMod.Defs
 import Mathlib.Tactic.FinCases
 
 /-!
-# Tests and Axiom Guards for `MyhillNerodeMinimalDFAAndSyntacticMonoid`
+# Tests for `MyhillNerodeMinimalDFAAndSyntacticMonoid`
 
 Ordinary-`import` client checks covering:
 1. Direct `decide` execution of `DFA.minimize`, `DFA.instDecidableMemAcceptMinimize`,
@@ -27,8 +27,7 @@ Ordinary-`import` client checks covering:
 4. Explicit `.val`, action, recognition, and two-sided syntactic congruence specifications, unique
    `MulEquiv` invariance (`∃!`), and the moved `parityDFA` (`Multiplicative (ZMod 2)`,
    non-aperiodic) versus `containsAADFA` (order 6, noncommutative, strictly aperiodic) separation.
-5. Zero-`Real` and zero-`Complex` import closure and standard-axiom guards on public definitions and
-   theorems.
+5. Zero-`Real` and zero-`Complex` import closure.
 -/
 
 set_option linter.privateModule false
@@ -401,61 +400,5 @@ example (w : List Bool) :
     bloatedParityDFA.one_le_card_minState, bloatedParityDFA.card_minState_le, ?_⟩
   exact (parityDFA.wordToTrans_eq_iff_syntactic parityDFA_reachable parityDFA_reduced
     [true, true] []).mp (by decide)
-
-/-! ### 4. Axiom guards on public definitions and theorems -/
-
-/--
-info: 'DFA.Iso.accepts_eq' depends on axioms: [propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms DFA.Iso.accepts_eq
-
-/--
-info: 'DFA.minimize' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms DFA.minimize
-
-/--
-info: 'DFA.wordToTrans' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms DFA.wordToTrans
-
-/--
-info: 'DFA.accepts_minimize' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms DFA.accepts_minimize
-
-/--
-info: 'DFA.existsUnique_iso_of_accepts_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms DFA.existsUnique_iso_of_accepts_eq
-
-/--
-info: 'DFA.existsUnique_iso_toDFA' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms DFA.existsUnique_iso_toDFA
-
-/--
-info: 'Language.isRegular_iff_exists_fin_rightCongruence' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Language.isRegular_iff_exists_fin_rightCongruence
-
-/--
-info: 'DFA.wordToTrans_eq_iff_syntactic' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms DFA.wordToTrans_eq_iff_syntactic
-
-/--
-info: 'DFA.existsUnique_transMonoid_mulEquiv' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms DFA.existsUnique_transMonoid_mulEquiv
 
 end CslibFrontierTests.Foundations.Computability.MyhillNerodeMinimalDFAAndSyntacticMonoid

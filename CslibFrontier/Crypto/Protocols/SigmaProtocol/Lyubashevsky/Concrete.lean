@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Concrete
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Efficient
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Simulation
+public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -21,7 +21,7 @@ import CslibFrontier.Tactic.RealizePPT
 Concrete adversary-agnostic lower bounds and query-bounded ROM simulation theorems for
 Lyubashevsky's lattice identification protocol and Fiat–Shamir-with-aborts signatures
 (`CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky/Efficient.lean` and
-`CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky/Signature/Simulation.lean`):
+`CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky/Signature.lean`):
 
 1. **Sharp `1 / 2 ^ p.k` guessing soundness lower bounds (`ProofOfKnowledge`, `DirectAttack`):**
    - `lyubashevskyGuessingProver` is a zero-witness uniform strict PPT prover
@@ -44,7 +44,7 @@ Lyubashevsky's lattice identification protocol and Fiat–Shamir-with-aborts sig
      `closeTo_lyubashevskySignAttempts_simulate_le_one` into `Game.IndistinguishableWithin` between
      `lyubashevskySignAttemptsProgGame` and `lyubashevskySignAttemptsSimGame` (leaving `K ≥ 2` and
      honest memoizing signing `Sign → Prog` to
-     `CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky/Signature/Simulation.lean`).
+     `CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky/Signature.lean`).
      No halting-time `Within` predicate is defined here, as computational step bounds without
      encoded machine size collapse under `Game.SuccWithin` (`#5285`).
 
@@ -133,7 +133,7 @@ private theorem accepts_zero_false (n m k q γ β : ℕ) (hβ : β ≤ γ)
   have hsub : (0 : ℤ) ≤ ((γ - β : ℕ) : ℤ) := by
     rw [Int.ofNat_sub hβ]
     exact sub_nonneg.mpr (Nat.cast_le.mpr hβ)
-  refine ⟨mem_intBox.mpr fun _ => by simpa only [Pi.zero_apply, abs_zero] using hsub, ?_⟩
+  refine ⟨hβ, mem_intBox.mpr fun _ => by simpa only [Pi.zero_apply, abs_zero] using hsub, ?_⟩
   have hchal :
       (Int.cast ∘ lyubashevskyChallenge (fun _ : Fin k => false) : Fin k → ZMod q) = 0 := by
     funext i
@@ -269,7 +269,7 @@ section ROMSimulation
 
 /-- Query-budget admissibility predicate for Boolean continuations in `K`-attempt visible signing
 simulation
-(`CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky/Signature/Simulation.lean`). -/
+(`CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky/Signature.lean`). -/
 @[expose] def WithinLyubashevskyContQueries {Ω M : Type} (n m k q : ℕ)
     (H : Matrix (Fin n) (Fin m) (ZMod q) → PMF Ω)
     (_ R : ℕ)

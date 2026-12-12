@@ -13,7 +13,6 @@ public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
-import Mathlib.Data.Finset.Card
 
 /-!
 # Edmonds–Karp Shortest-Augmenting-Path Algorithm
@@ -1076,7 +1075,8 @@ vertex), requiring no external adjacency structure. -/
 @[expose] def edmondsKarpDense {n : ℕ} (N : Network (Fin n)) : Output N :=
   edmondsKarp N (defaultAdj n)
 
-private theorem isShortestAugmentingSeq_snoc {V : Type*} [Fintype V] [DecidableEq V] {N : Network V}
+/-- Extend a shortest-augmenting sequence of length `k` by one shortest augmenting path `p`. -/
+theorem isShortestAugmentingSeq_snoc {V : Type*} [Fintype V] [DecidableEq V] {N : Network V}
     {k : ℕ} {flows : ℕ → N.Flow} {paths : ℕ → List V}
     (hseq : N.IsShortestAugmentingSeq k flows paths)
     {p : List V} (hp : (flows k).IsShortestAugmentingPath p) :

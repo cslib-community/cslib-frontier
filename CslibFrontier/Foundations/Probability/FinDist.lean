@@ -14,9 +14,9 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Rat.Defs
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Logic.Equiv.Prod
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Scalar-Parameterized Finite Discrete Probability Distributions
@@ -867,14 +867,13 @@ theorem abs_expect_sub_le (D₁ D₂ : FinDist R α) (g : α → R) {a b : R}
     |D₁.expect g - D₂.expect g| ≤ (b - a) * tvDist D₁ D₂ := by
   set m := (a + b) / 2
   have hshift : D₁.expect g - D₂.expect g = ∑ x, (D₁.pmf x - D₂.pmf x) * (g x - m) := by
-    have h1 : D₁.expect (fun x => g x - m) = D₁.expect g - m := by
-      rw [expect_sub, expect_const]
-    have h2 : D₂.expect (fun x => g x - m) = D₂.expect g - m := by
-      rw [expect_sub, expect_const]
-    have h3 : D₁.expect g - D₂.expect g =
-        D₁.expect (fun x => g x - m) - D₂.expect (fun x => g x - m) := by linarith
-    rw [h3, expect, expect, ← Finset.sum_sub_distrib]
-    exact Finset.sum_congr rfl fun x _ => by ring
+    have hm (D : FinDist R α) : ∑ x, D.pmf x * m = m := by
+      rw [← Finset.sum_mul, D.sum_eq_one, one_mul]
+    have hsplit : ∑ x, (D₁.pmf x - D₂.pmf x) * (g x - m) =
+        D₁.expect g - D₂.expect g - ∑ x, D₁.pmf x * m + ∑ x, D₂.pmf x * m := by
+      sum_ring [expect, sub_mul, mul_sub]
+    rw [hsplit, hm, hm]
+    ring
   rw [hshift]
   calc |∑ x, (D₁.pmf x - D₂.pmf x) * (g x - m)|
       ≤ ∑ x, |(D₁.pmf x - D₂.pmf x) * (g x - m)| := Finset.abs_sum_le_sum_abs _ _
@@ -885,9 +884,7 @@ theorem abs_expect_sub_le (D₁ D₂ : FinDist R α) (g : α → R) {a b : R}
         rw [abs_le]
         dsimp only [m]
         constructor <;> linarith [(hg x).1, (hg x).2]
-    _ = (b - a) * tvDist D₁ D₂ := by
-        rw [← Finset.sum_mul, tvDist]
-        ring
+    _ = (b - a) * tvDist D₁ D₂ := by sum_ring [tvDist]
 
 /-- Any event's probabilities under `D₁` and `D₂` differ by at most `tvDist D₁ D₂`. -/
 theorem abs_prob_sub_le (D₁ D₂ : FinDist R α) (P : α → Prop) :

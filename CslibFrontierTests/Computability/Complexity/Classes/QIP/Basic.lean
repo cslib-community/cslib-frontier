@@ -7,27 +7,22 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
+import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification
+import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
+import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization
+import CslibFrontier.Computability.Complexity.Classes.QIP.Purification
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# Non-degenerate multi-dimensional tests for `QIP.Basic`
+# QIP Basic, Amplification, Parallelization, and Purification Concrete Tests
 
-Exercises `QIPVerifier`, `UnitaryProver`, `ChannelProver`, and `qipUnitaryValue` on two
-non-degenerate 2-qubit (`VReg = Bool`, `MReg = Bool`) verifier families:
-
-* `hadamardCoinVerifier m`: applies the single-qubit Hadamard gate `H ⊗ I` to the verifier's
-  private qubit on the final turn, giving exact acceptance probability `1 / 2 ∈ (0, 1)` for every
-  unitary prover of every workspace dimension, hence `qipUnitaryValue = 1 / 2`.
-* `swapVerifier m`: applies `SWAP` between `VReg` and `MReg` on the final turn, separating the
-  trivial prover (`acceptProb = 0`) from the interactive Pauli-`X` prover (`acceptProb = 1`),
-  hence `qipUnitaryValue = 1`.
+Consolidated concrete 2-qubit Hadamard-coin and swap verifier tests across QIP basic,
+amplification, parallelization, and purification.
 -/
 
-public section
-
+set_option linter.privateModule false
 namespace CslibFrontierTests.Computability.Complexity.Classes.QIP.Basic
 
 open Cslib Cslib.Quantum Matrix Finset
@@ -41,7 +36,7 @@ private theorem inv_sqrt_two_mul_self :
   simpa only [Complex.ofReal_mul, Complex.ofReal_inv, Complex.ofReal_ofNat] using hc
 
 /-- Single-qubit Hadamard unitary on `Bool`. -/
-@[expose] noncomputable def hadamardBoolU : unitaryGroup Bool ℂ :=
+noncomputable def hadamardBoolU : unitaryGroup Bool ℂ :=
   ⟨Matrix.of fun a b => ((Real.sqrt 2 : ℝ)⁻¹ : ℂ) * (if a && b then -1 else 1), by
     rw [Matrix.mem_unitaryGroup_iff', Matrix.star_eq_conjTranspose]
     ext a b
@@ -57,7 +52,7 @@ private theorem inv_sqrt_two_mul_self :
     · rw [neg_mul, neg_neg, hs]; norm_num⟩
 
 /-- Two-qubit `SWAP` unitary on `Bool × Bool`. -/
-@[expose] noncomputable def swapBoolU : unitaryGroup (Bool × Bool) ℂ :=
+noncomputable def swapBoolU : unitaryGroup (Bool × Bool) ℂ :=
   ⟨Matrix.of fun x y => if x = y.swap then 1 else 0, by
     rw [Matrix.mem_unitaryGroup_iff', Matrix.star_eq_conjTranspose]
     ext ⟨a, b⟩ ⟨c, d⟩
@@ -70,7 +65,7 @@ private theorem inv_sqrt_two_mul_self :
     · simp⟩
 
 /-- Single-qubit Pauli-`X` unitary on `Bool`. -/
-@[expose] noncomputable def pauliXU : unitaryGroup Bool ℂ :=
+noncomputable def pauliXU : unitaryGroup Bool ℂ :=
   ⟨Matrix.of fun a b => if a = !b then 1 else 0, by
     rw [Matrix.mem_unitaryGroup_iff', Matrix.star_eq_conjTranspose]
     ext a b
@@ -78,7 +73,7 @@ private theorem inv_sqrt_two_mul_self :
 
 /-- A non-degenerate `m`-message verifier on 2 qubits (`VReg = Bool`, `MReg = Bool`) that applies
 `H ⊗ I` to its private qubit on the final turn and accepts iff `VReg = true`. -/
-@[expose] noncomputable def hadamardCoinVerifier (m : ℕ) : QIPVerifier m Bool Bool where
+noncomputable def hadamardCoinVerifier (m : ℕ) : QIPVerifier m Bool Bool where
   v0 := false
   m0 := false
   acc := {true}
@@ -86,7 +81,7 @@ private theorem inv_sqrt_two_mul_self :
 
 /-- A non-degenerate interactive `m`-message verifier on 2 qubits (`VReg = Bool`, `MReg = Bool`)
 that applies `SWAP` on the final turn and accepts iff `VReg = true`. -/
-@[expose] noncomputable def swapVerifier (m : ℕ) : QIPVerifier m Bool Bool where
+noncomputable def swapVerifier (m : ℕ) : QIPVerifier m Bool Bool where
   v0 := false
   m0 := false
   acc := {true}
@@ -223,7 +218,7 @@ theorem qipUnitaryValue_hadamardCoinVerifier (m : ℕ) :
 
 /-- Honest interactive prover for `swapVerifier m` (`m ≥ 2`): applies Pauli `X` to `MReg` on the
 last prover turn so `SWAP` places `|true⟩` into `VReg`. -/
-@[expose] noncomputable def honestSwapProver (m : ℕ) :
+noncomputable def honestSwapProver (m : ℕ) :
     UnitaryProver (swapVerifier m) (Fin 1) where
   p0 := 0
   initState := ket (false, (0 : Fin 1))
@@ -366,3 +361,303 @@ example :
     qipUnitaryValue_swapVerifier (by decide)⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.QIP.Basic
+
+namespace CslibFrontierTests.Computability.Complexity.Classes.QIP.Amplification
+
+open Cslib Cslib.Quantum
+open CslibFrontierTests.Computability.Complexity.Classes.QIP.Basic
+
+/-- Exact parallel-repetition value on the non-degenerate 2-qubit `hadamardCoinVerifier 3`:
+3-fold parallel repetition drops the optimal value from `1 / 2` to `(1 / 2) ^ 3 = 1 / 8`. -/
+example :
+    (parallelRepeatProver (trivialUnitaryProver (hadamardCoinVerifier 3)) 3).acceptProb = 1 / 8 ∧
+    qipUnitaryValue (parallelRepeatVerifier (hadamardCoinVerifier 3) 3) = 1 / 8 := by
+  have htriv : (trivialUnitaryProver (hadamardCoinVerifier 3)).acceptProb = 1 / 2 :=
+    acceptProb_hadamardCoinVerifier _
+  have hrep : (parallelRepeatProver (trivialUnitaryProver (hadamardCoinVerifier 3)) 3).acceptProb =
+      1 / 8 := by
+    rw [acceptProb_parallelRepeatProver, htriv]
+    norm_num
+  have hle : qipUnitaryValue (parallelRepeatVerifier (hadamardCoinVerifier 3) 3) ≤ 1 / 8 := by
+    have h := qip3_parallel_soundness (hadamardCoinVerifier 3) (s := 1 / 2) (by norm_num)
+      (qipUnitaryValue_hadamardCoinVerifier 3).le 3
+    exact h.trans (by norm_num)
+  have hge : (1 / 8 : ℝ) ≤ qipUnitaryValue (parallelRepeatVerifier (hadamardCoinVerifier 3) 3) := by
+    have h := qip3_parallel_completeness (P := trivialUnitaryProver (hadamardCoinVerifier 3))
+      (c := 1 / 2) (by norm_num) htriv.ge 3
+    exact (by norm_num : (1 / 8 : ℝ) ≤ (1 / 2) ^ 3).trans h
+  exact ⟨hrep, le_antisymm hle hge⟩
+
+/-- On the interactive 2-qubit `swapVerifier 3` (value `1`) and `hadamardCoinVerifier 3`
+(value `1 / 2`), parallel repetition preserves perfect completeness and amplifies soundness from
+`1 / 2` to `≤ 1 / 100`. -/
+example :
+    qipUnitaryValue (parallelRepeatVerifier (swapVerifier 3) 3) = 1 ∧
+    ∃ k : ℕ,
+      qipUnitaryValue (parallelRepeatVerifier (swapVerifier 3) k) = 1 ∧
+      qipUnitaryValue (parallelRepeatVerifier (hadamardCoinVerifier 3) k) ≤ 1 / 100 := by
+  have hperf : ∀ k : ℕ, qipUnitaryValue (parallelRepeatVerifier (swapVerifier 3) k) = 1 := fun k =>
+    (qip3_parallel_perfect_completeness (P := honestSwapProver 3)
+      (acceptProb_honestSwapProver (by decide)) k).2
+  obtain ⟨k, hk⟩ := qip3_parallel_amplification_arbitrary (s := 1 / 2) (ε := 1 / 100)
+    (by norm_num) (by norm_num) (by norm_num)
+  exact ⟨hperf 3, k,
+    (hk (swapVerifier 3)).1 ⟨0, honestSwapProver 3, acceptProb_honestSwapProver (by decide)⟩,
+    (hk (hadamardCoinVerifier 3)).2 (qipUnitaryValue_hadamardCoinVerifier 3).le⟩
+
+end CslibFrontierTests.Computability.Complexity.Classes.QIP.Amplification
+
+namespace CslibFrontierTests.Computability.Complexity.Classes.QIP.Parallelization
+
+open Cslib Cslib.Quantum
+open CslibFrontierTests.Computability.Complexity.Classes.QIP.Basic
+
+/-- Concrete round-count arithmetic for `halveMessages`. -/
+example : halveMessages 4 = 3 ∧ halveMessages 5 = 3 ∧ halveMessages 8 = 5 := by
+  decide
+
+/-- On the 4-message interactive 2-qubit `swapVerifier 4` (`qipUnitaryValue = 1`), both
+one-step halving and full 3-message compression preserve perfect completeness `1`. -/
+example :
+    qipUnitaryValue (halveVerifier (swapVerifier 4) (by decide)) = 1 ∧
+    qipUnitaryValue (compressToThreeVerifier (swapVerifier 4) (by decide)) = 1 := by
+  have hu : qipUnitaryValue (swapVerifier 4) = 1 := qipUnitaryValue_swapVerifier (by decide)
+  have hhalf : qipUnitaryValue (halveVerifier (swapVerifier 4) (by decide)) = 1 := by
+    refine le_antisymm (qipUnitaryValue_le_one _) ?_
+    obtain ⟨Q, hQ⟩ := halveVerifier_completeness (swapVerifier 4) (by decide)
+      (honestSwapProver 4) (c := 1) (acceptProb_honestSwapProver (by decide)).ge
+    have h1 : 1 ≤ Q.acceptProb := by linarith
+    exact h1.trans (acceptProb_le_qipUnitaryValue _ Q)
+  exact ⟨hhalf, (kitaevWatrous_m_to_three (swapVerifier 4) (by decide)).2.1 hu⟩
+
+/-- On the 4-message 2-qubit `hadamardCoinVerifier 4` (intermediate value `1 / 2`), one-step
+halving bounds soundness strictly below `1` via `(1 + √(1 / 2)) / 2`, and `compressToThreeVerifier`
+achieves the explicit Kitaev–Watrous bound `31 / 32`. -/
+example :
+    qipUnitaryValue (halveVerifier (hadamardCoinVerifier 4) (by decide)) ≤
+      (1 + Real.sqrt (1 / 2)) / 2 ∧
+    qipUnitaryValue (halveVerifier (hadamardCoinVerifier 4) (by decide)) < 1 ∧
+    qipUnitaryValue (compressToThreeVerifier (hadamardCoinVerifier 4) (by decide)) ≤
+      31 / 32 := by
+  have hle : qipUnitaryValue (hadamardCoinVerifier 4) ≤ 1 / 2 :=
+    (qipUnitaryValue_hadamardCoinVerifier 4).le
+  have hhalf : qipUnitaryValue (halveVerifier (hadamardCoinVerifier 4) (by decide)) ≤
+      (1 + Real.sqrt (1 / 2)) / 2 :=
+    halveVerifier_soundness (hadamardCoinVerifier 4) (by decide) hle
+  have hsqrt : Real.sqrt (1 / 2 : ℝ) < 1 := by
+    rw [Real.sqrt_lt' one_pos]
+    norm_num
+  have hcomp : qipUnitaryValue (compressToThreeVerifier (hadamardCoinVerifier 4) (by decide)) ≤
+      1 - (1 - 1 / 2) / (4 : ℝ) ^ 2 :=
+    (kitaevWatrous_m_to_three (hadamardCoinVerifier 4) (by decide)).2.2 hle
+  refine ⟨hhalf, hhalf.trans_lt (by linarith), hcomp.trans (by norm_num)⟩
+
+/-- External-`module` register-type and `Fintype`/`DecidableEq` reduction checks under ordinary
+imports (no `import all`), including the recursive `m = 4` and `m = 8` branches. -/
+example :
+    CompressedVReg Bool Bool 0 = Bool ∧
+    CompressedMReg Bool Bool 0 = Bool ∧
+    CompressedVReg Bool Bool 1 = Bool ∧
+    CompressedMReg Bool Bool 1 = Bool ∧
+    CompressedVReg Bool Bool 2 = (Bool × Bool) ∧
+    CompressedVReg Bool Bool 3 = Bool ∧
+    CompressedMReg Bool Bool 3 = Bool ∧
+    CompressedVReg Bool Bool 4 = HalveVReg Bool ∧
+    CompressedMReg Bool Bool 4 = HalveMReg Bool Bool ∧
+    CompressedVReg Bool Bool 8 = HalveVReg (HalveVReg Bool) ∧
+    CompressedMReg Bool Bool 8 = HalveMReg (HalveVReg Bool) (HalveMReg Bool Bool) ∧
+    @Fintype.card (HalveVReg Bool) instFintypeHalveVReg = 16 ∧
+    @Fintype.card (HalveMReg Bool Bool) instFintypeHalveMReg = 8 ∧
+    @Fintype.card (CompressedVReg Bool Bool 2) instFintypeCompressedVReg = 4 ∧
+    @Fintype.card (CompressedVReg Bool Bool 3) instFintypeCompressedVReg = 2 ∧
+    @Fintype.card (CompressedMReg Bool Bool 3) instFintypeCompressedMReg = 2 ∧
+    @Fintype.card (CompressedVReg Bool Bool 4) instFintypeCompressedVReg = 16 ∧
+    @Fintype.card (CompressedMReg Bool Bool 4) instFintypeCompressedMReg = 8 :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+example :
+    @decide (((false, true, false, true) : HalveVReg Bool) = (false, false, false, true))
+      (instDecidableEqHalveVReg _ _) = false ∧
+    @decide (((false, true, false) : HalveMReg Bool Bool) = (false, true, false))
+      (instDecidableEqHalveMReg _ _) = true ∧
+    @decide ((true : CompressedVReg Bool Bool 3) = true)
+      (instDecidableEqCompressedVReg (VReg := Bool) (MReg := Bool) (m := 3) _ _) = true ∧
+    @decide ((false : CompressedMReg Bool Bool 3) = false)
+      (instDecidableEqCompressedMReg (VReg := Bool) (MReg := Bool) (m := 3) _ _) = true ∧
+    @decide (((false, true, false, true) : CompressedVReg Bool Bool 4) =
+        (false, false, false, true))
+      (instDecidableEqCompressedVReg (VReg := Bool) (MReg := Bool) (m := 4) _ _) = false ∧
+    @decide (((false, true, false) : CompressedMReg Bool Bool 4) = (false, true, false))
+      (instDecidableEqCompressedMReg (VReg := Bool) (MReg := Bool) (m := 4) _ _) = true ∧
+    @decide (((false, true, false, (false, true, false, true)) : CompressedVReg Bool Bool 8) =
+        (false, true, false, (false, false, false, true)))
+      (instDecidableEqCompressedVReg (VReg := Bool) (MReg := Bool) (m := 8) _ _) = false ∧
+    @decide (((false, (false, true, false, true), (false, true, false)) :
+          CompressedMReg Bool Bool 8) =
+        (false, (false, true, false, true), (false, true, false)))
+      (instDecidableEqCompressedMReg (VReg := Bool) (MReg := Bool) (m := 8) _ _) = true :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Public verifier-interface checks for `compressToThreeVerifier` on `m ∈ {1, 2, 3}` and
+recursive halving on `m = 4` and `m = 8`, expressed strictly in terms of the input verifiers and
+`halveVerifier`. -/
+example (V₁ : QIPVerifier 1 Bool Bool) (V₂ : QIPVerifier 2 Bool Bool)
+    (V₃ : QIPVerifier 3 Bool Bool) (V₄ : QIPVerifier 4 Bool Bool)
+    (V₈ : QIPVerifier 8 Bool Bool) :
+    (compressToThreeVerifier V₁ (by decide)).v0 = V₁.v0 ∧
+    (compressToThreeVerifier V₁ (by decide)).step ⟨0, by decide⟩ = V₁.step ⟨0, by decide⟩ ∧
+    (compressToThreeVerifier V₁ (by decide)).step ⟨1, by decide⟩ = 1 ∧
+    (compressToThreeVerifier V₂ (by decide)).v0 = (V₂.v0, V₂.m0) ∧
+    ((true, false) ∈ (compressToThreeVerifier V₂ (by decide)).acc ↔ true ∈ V₂.acc) ∧
+    ((compressToThreeVerifier V₂ (by decide)).step ⟨0, by decide⟩ :
+        Matrix (CompressedVReg Bool Bool 2 × CompressedMReg Bool Bool 2)
+          (CompressedVReg Bool Bool 2 × CompressedMReg Bool Bool 2) ℂ)
+        ((false, true), false) ((false, false), true) =
+      (V₂.step ⟨0, by decide⟩ : Matrix _ _ ℂ) (false, false) (false, false) ∧
+    compressToThreeVerifier V₃ (by decide) = V₃ ∧
+    compressToThreeVerifier V₄ (by decide) = halveVerifier V₄ (by decide) ∧
+    compressToThreeVerifier V₈ (by decide) =
+      halveVerifier (halveVerifier V₈ (by decide)) (by decide) := by
+  refine ⟨compressToThreeVerifier_one_v0 V₁ (by decide),
+    compressToThreeVerifier_one_step V₁ (by decide) ⟨0, by decide⟩,
+    compressToThreeVerifier_one_step V₁ (by decide) ⟨1, by decide⟩,
+    compressToThreeVerifier_two_v0 V₂ (by decide),
+    mem_compressToThreeVerifier_two_acc V₂ (by decide) true false,
+    (compressToThreeVerifier_two_step_zero_apply V₂ (by decide)
+      false true false false false true).trans (by simp),
+    compressToThreeVerifier_three V₃ (by decide),
+    (eq_of_heq (compressToThreeVerifier_heq_of_four_le V₄ (by decide))).trans
+      (compressToThreeVerifier_three _ _), ?_⟩
+  have h1 := eq_of_heq (compressToThreeVerifier_heq_of_four_le V₈ (by decide))
+  have h2 := eq_of_heq
+    (compressToThreeVerifier_heq_of_four_le (halveVerifier V₈ (by decide)) (by decide))
+  exact h1.trans (h2.trans (compressToThreeVerifier_three _ _))
+
+/-- Concrete `m = 4` compression-path fixture on `hadamardCoinVerifier 4`: checks initial
+registers, accepting set, and both step-`0` and step-`1` unitary entries of
+`compressToThreeVerifier` against one `halveVerifier` step (catching any replacement of the
+recursive branch with an unrelated verifier). -/
+example :
+    let C := compressToThreeVerifier (hadamardCoinVerifier 4) (by decide)
+    C.v0 = (false, false, false, false) ∧
+    C.m0 = (false, false, false) ∧
+    ((false, true, false, false) : CompressedVReg Bool Bool 4) ∈ C.acc ∧
+    ((false, false, false, true) : CompressedVReg Bool Bool 4) ∉ C.acc ∧
+    (C.step ⟨0, by decide⟩ :
+        Matrix (CompressedVReg Bool Bool 4 × CompressedMReg Bool Bool 4)
+          (CompressedVReg Bool Bool 4 × CompressedMReg Bool Bool 4) ℂ)
+        ((true, false, false, false), (true, false, false))
+        ((false, false, false, false), (false, false, false)) =
+      ((Real.sqrt 2 : ℝ)⁻¹ : ℂ) ∧
+    (C.step ⟨1, by decide⟩ :
+        Matrix (CompressedVReg Bool Bool 4 × CompressedMReg Bool Bool 4)
+          (CompressedVReg Bool Bool 4 × CompressedMReg Bool Bool 4) ℂ)
+        ((true, true, false, true), (false, false, false))
+        ((true, false, false, false), (false, false, false)) =
+      ((Real.sqrt 2 : ℝ)⁻¹ : ℂ) ∧
+    (C.step ⟨1, by decide⟩ :
+        Matrix (CompressedVReg Bool Bool 4 × CompressedMReg Bool Bool 4)
+          (CompressedVReg Bool Bool 4 × CompressedMReg Bool Bool 4) ℂ)
+        ((false, true, false, false), (false, false, false))
+        ((false, false, false, false), (false, false, false)) = 1 := by
+  intro C
+  have hC : C = halveVerifier (hadamardCoinVerifier 4) (by decide) :=
+    (eq_of_heq (compressToThreeVerifier_heq_of_four_le (hadamardCoinVerifier 4) (by decide))).trans
+      (compressToThreeVerifier_three _ _)
+  rw [hC]
+  refine ⟨halveVerifier_v0 (hadamardCoinVerifier 4) (by decide),
+    halveVerifier_m0 (hadamardCoinVerifier 4) (by decide),
+    (mem_halveVerifier_acc (hadamardCoinVerifier 4) (by decide) false true false false).mpr rfl,
+    fun h => Bool.false_ne_true
+      ((mem_halveVerifier_acc (hadamardCoinVerifier 4) (by decide) false false false true).mp h),
+    ?_, ?_, ?_⟩
+  · exact (halveVerifier_step_zero_apply (hadamardCoinVerifier 4) (by decide)
+      true false false false true false false
+      false false false false false false false).trans
+      (by simp [Gate.hadamardMatrix, hadamardCoinVerifier])
+  · exact (halveVerifier_step_succ_apply (hadamardCoinVerifier 4) (by decide)
+      ⟨1, by decide⟩ (by decide)
+      true true false true false false false
+      true false false false false false false).trans
+      (by simp [halveMessages, hadamardCoinVerifier, kronUnitary_coe, hadamardBoolU])
+  · exact (halveVerifier_step_succ_apply (hadamardCoinVerifier 4) (by decide)
+      ⟨1, by decide⟩ (by decide)
+      false true false false false false false
+      false false false false false false false).trans
+      (by simp [hadamardCoinVerifier])
+
+end CslibFrontierTests.Computability.Complexity.Classes.QIP.Parallelization
+
+namespace CslibFrontierTests.Computability.Complexity.Classes.QIP.Purification
+
+open Cslib Cslib.Quantum Matrix
+open CslibFrontierTests.Computability.Complexity.Classes.QIP.Basic
+open scoped Kronecker
+
+/-- Non-unitary Stinespring dilation test on the 2-Kraus completely dephasing channel
+(`K₀ = |0⟩⟨0|`, `K₁ = |1⟩⟨1|`): its dilated unitary maps `|+⟩⟨+|` (off-diagonal coherence
+`1 / 2 ≠ 0`) to the maximally mixed state `(1 / 2) • I` (off-diagonal coherence `0`, diagonal
+`1 / 2`). -/
+example :
+    let Φ : CPTPChannel Bool Bool :=
+      { krausCount := 2
+        kraus := fun k => Matrix.diagonal fun b => if b = (k.val == 1) then 1 else 0
+        isTracePreserving := by
+          ext a b
+          simp only [Matrix.sum_apply, Fin.sum_univ_two, Matrix.mul_apply,
+            Matrix.conjTranspose_apply, Matrix.diagonal_apply, Matrix.one_apply]
+          cases a <;> cases b <;> simp }
+    let plusState : EuclideanSpace ℂ Bool :=
+      WithLp.equiv 2 (Bool → ℂ) |>.symm fun _ => ((Real.sqrt 2 : ℝ)⁻¹ : ℂ)
+    Φ.krausCount = 2 ∧
+    (pureState plusState) false true = (2 : ℂ)⁻¹ ∧
+    ∃ U : unitaryGroup (Bool × Fin Φ.krausCount) ℂ,
+      let ρ_out := partialTraceRight
+        ((U : Matrix _ _ ℂ) *
+          (pureState plusState ⊗ₖ pureState (ket (⟨0, Φ.krausCount_pos⟩ :
+            Fin Φ.krausCount))) *
+          (U : Matrix _ _ ℂ)ᴴ)
+      ρ_out = Φ.apply (pureState plusState) ∧
+      ρ_out false true = 0 ∧
+      ρ_out false false = (2 : ℂ)⁻¹ ∧
+      ρ_out true true = (2 : ℂ)⁻¹ := by
+  intro Φ plusState
+  have hs : ((Real.sqrt 2 : ℝ)⁻¹ : ℂ) * ((Real.sqrt 2 : ℝ)⁻¹ : ℂ) = (2 : ℂ)⁻¹ := by
+    have hr : ((Real.sqrt 2 : ℝ)⁻¹ : ℝ) * ((Real.sqrt 2 : ℝ)⁻¹ : ℝ) = (2 : ℝ)⁻¹ := by
+      rw [← mul_inv, Real.mul_self_sqrt (by norm_num)]
+    have hc := congrArg (fun x : ℝ => (x : ℂ)) hr
+    simpa only [Complex.ofReal_mul, Complex.ofReal_inv, Complex.ofReal_ofNat] using hc
+  have hplus : ∀ a b : Bool, (pureState plusState) a b = (2 : ℂ)⁻¹ := by
+    intro a b
+    simp only [pureState_apply, plusState, WithLp.equiv_symm_apply, Complex.star_def, map_inv₀,
+      Complex.conj_ofReal, hs]
+  obtain ⟨U, hU⟩ := stinespring_dilation Φ
+  refine ⟨rfl, hplus false true, U, hU (pureState plusState), ?_, ?_, ?_⟩
+  · rw [hU (pureState plusState)]
+    simp [CPTPChannel.apply, Φ, Matrix.sum_apply, Fin.sum_univ_two, Matrix.mul_apply]
+  · rw [hU (pureState plusState)]
+    simp only [CPTPChannel.apply, Φ, Matrix.sum_apply, Fin.sum_univ_two, Matrix.mul_apply,
+      Matrix.conjTranspose_apply, Matrix.diagonal_apply, Fintype.sum_bool]
+    simpa using hplus false false
+  · rw [hU (pureState plusState)]
+    simp only [CPTPChannel.apply, Φ, Matrix.sum_apply, Fin.sum_univ_two, Matrix.mul_apply,
+      Matrix.conjTranspose_apply, Matrix.diagonal_apply, Fintype.sum_bool]
+    simpa using hplus true true
+
+/-- On the non-degenerate 2-qubit `hadamardCoinVerifier 3` (intermediate optimal value `1 / 2`)
+and interactive `swapVerifier 3` (optimal value `1`), general CPTP-channel value and
+bounded-workspace unitary value agree with the unbounded unitary value. -/
+example :
+    qipChannelValue (hadamardCoinVerifier 3) = 1 / 2 ∧
+    qipUnitaryValueBounded (hadamardCoinVerifier 3)
+      (boundedProverDim (hadamardCoinVerifier 3)) = 1 / 2 ∧
+    qipChannelValue (swapVerifier 3) = 1 ∧
+    qipUnitaryValueBounded (swapVerifier 3) (boundedProverDim (swapVerifier 3)) = 1 := by
+  have hH := qipUnitaryValue_hadamardCoinVerifier 3
+  have hS := qipUnitaryValue_swapVerifier (m := 3) (by decide)
+  refine ⟨by rw [qipValue_channel_eq_unitary, hH], ?_,
+    by rw [qipValue_channel_eq_unitary, hS], ?_⟩
+  · rw [← qipValue_channel_eq_unitary_bounded, qipValue_channel_eq_unitary, hH]
+  · rw [← qipValue_channel_eq_unitary_bounded, qipValue_channel_eq_unitary, hS]
+
+end CslibFrontierTests.Computability.Complexity.Classes.QIP.Purification

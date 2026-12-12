@@ -19,7 +19,8 @@ import Mathlib.Tactic.DeriveFintype
 
 Given a simple graph `G` on `Fin n` and three vertex sets `Z`, `A` and `B` (Boolean vectors),
 `Cslib.Algorithms.Lean.MaxFlow.minSeparator` computes a set `X` of vertices outside `Z` of minimum
-size such that `Z ∪ X` separates `A` from `B` (`SimpleGraph.IsSeparator`). The vertices of `Z` are
+size such that `Z ∪ X` separates `A` from `B` (`Cslib.ForMathlib.SimpleGraph.IsSeparator`). The
+vertices of `Z` are
 forbidden in `X`, but walks may not pass through them either: `X` is a minimum separator of
 `A \ Z` from `B \ Z` in `G - Z`. For the checked Word-RAM running-time bound (`O(n ^ 5)`
 instructions), see `CslibFrontier.Algorithms.WordRAM.EdmondsKarp`.
@@ -76,7 +77,7 @@ public section
 
 namespace Cslib.Algorithms.Lean.MaxFlow
 
-open SimpleGraph
+open SimpleGraph Cslib.ForMathlib.SimpleGraph
 
 /-- The nodes of the split network on `Fin n`. -/
 inductive SplitNode (n : ℕ) where
@@ -239,7 +240,7 @@ private def sepCutPred (G : SimpleGraph (Fin n)) (A : Vector Bool n) (R : Set (F
 and of the neighbours of `R`, and the out-copies of `R`, for `R` the vertices reached from `A`
 avoiding `Z ∪ Y`. -/
 private theorem exists_isCut_cutCapacity_le {Y : Finset (Fin n)}
-    (hY : G.IsSeparator {v | vget A v = true} {v | vget B v = true}
+    (hY : IsSeparator G {v | vget A v = true} {v | vget B v = true}
       ({v | vget Z v = true} ∪ ↑Y)) :
     ∃ T, (vertexSplitNetwork G Z A B).IsCut T ∧
       (vertexSplitNetwork G Z A B).cutCapacity T ≤ Y.card := by
@@ -286,7 +287,7 @@ private theorem exists_isCut_cutCapacity_le {Y : Finset (Fin n)}
 
 private theorem cutCapacity_le_of_isMinCut {S : Finset (SplitNode n)}
     (hS : (vertexSplitNetwork G Z A B).IsMinCut S) {Y : Finset (Fin n)}
-    (hY : G.IsSeparator {v | vget A v = true} {v | vget B v = true}
+    (hY : IsSeparator G {v | vget A v = true} {v | vget B v = true}
       ({v | vget Z v = true} ∪ ↑Y)) :
     (vertexSplitNetwork G Z A B).cutCapacity S ≤ Y.card := by
   obtain ⟨T, hT, hcap⟩ := exists_isCut_cutCapacity_le hY
@@ -357,7 +358,7 @@ theorem separatorOfCut_side_eq_false {S : Finset (SplitNode n)}
 `B`. -/
 theorem separatorOfCut_isSeparator {S : Finset (SplitNode n)}
     (hS : (vertexSplitNetwork G Z A B).IsMinCut S) :
-    G.IsSeparator {v | vget A v = true} {v | vget B v = true}
+    IsSeparator G {v | vget A v = true} {v | vget B v = true}
       ({v | vget Z v = true} ∪ {v | v ∈ (separatorOfCut Z S).sep}) := by
   refine isSeparator_of_forall_adj (fun v => vget (separatorOfCut Z S).side v)
     (fun u v huv hu hv => ?_) (fun a ha ha' => ?_)
@@ -371,7 +372,7 @@ theorem separatorOfCut_isSeparator {S : Finset (SplitNode n)}
 separator has at most `|Y|` vertices. -/
 theorem separatorOfCut_length_sep_le {S : Finset (SplitNode n)}
     (hS : (vertexSplitNetwork G Z A B).IsMinCut S) {Y : Finset (Fin n)}
-    (hY : G.IsSeparator {v | vget A v = true} {v | vget B v = true}
+    (hY : IsSeparator G {v | vget A v = true} {v | vget B v = true}
       ({v | vget Z v = true} ∪ ↑Y)) :
     (separatorOfCut Z S).sep.length ≤ Y.card := by
   classical
@@ -440,13 +441,13 @@ theorem minSeparator_side_eq_false {v : Fin n} (hB : vget B v = true) :
 
 /-- **Separation.** `Z ∪ sep` separates `A` from `B`. -/
 theorem minSeparator_isSeparator :
-    G.IsSeparator {v | vget A v = true} {v | vget B v = true}
+    IsSeparator G {v | vget A v = true} {v | vget B v = true}
       ({v | vget Z v = true} ∪ {v | v ∈ (minSeparator G Z A B).sep}) :=
   separatorOfCut_isSeparator isMinCut_minCut
 
 /-- **Minimality.** If `Z ∪ Y` separates `A` from `B`, the separator has at most `|Y|` vertices. -/
 theorem minSeparator_length_sep_le {Y : Finset (Fin n)}
-    (hY : G.IsSeparator {v | vget A v = true} {v | vget B v = true}
+    (hY : IsSeparator G {v | vget A v = true} {v | vget B v = true}
       ({v | vget Z v = true} ∪ ↑Y)) :
     (minSeparator G Z A B).sep.length ≤ Y.card :=
   separatorOfCut_length_sep_le isMinCut_minCut hY

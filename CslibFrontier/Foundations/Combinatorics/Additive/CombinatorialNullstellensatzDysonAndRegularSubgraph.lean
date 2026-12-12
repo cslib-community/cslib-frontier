@@ -13,7 +13,9 @@ public import Mathlib.Data.Nat.Choose.Multinomial
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 
+import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
 import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Combinatorics.Nullstellensatz
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
@@ -160,20 +162,6 @@ universe u
 private theorem finsupp_sum_eq_univ {n : ℕ} (d : Fin n →₀ ℕ) :
     (∑ i ∈ d.support, d i) = ∑ i : Fin n, d i :=
   Finsupp.sum_fintype d (fun _ k => k) (fun _ => rfl)
-
-private theorem prod_X_eq_monomial {R : Type u} [CommRing R] {ι : Type*} {n : ℕ}
-    (s : Finset ι) (g : ι → Fin n) :
-    (∏ j ∈ s, (MvPolynomial.X (g j) : MvPolynomial (Fin n) R)) =
-      MvPolynomial.monomial (∑ j ∈ s, Finsupp.single (g j) 1) 1 := by
-  classical
-  induction s using Finset.induction_on with
-  | empty =>
-    simp only [Finset.prod_empty, Finset.sum_empty, MvPolynomial.monomial_zero', map_one]
-  | @insert a t ha ih =>
-    rw [Finset.prod_insert ha, Finset.sum_insert ha, ih]
-    have hX : (MvPolynomial.X (g a) : MvPolynomial (Fin n) R) =
-        MvPolynomial.monomial (Finsupp.single (g a) 1) 1 := rfl
-    rw [hX, MvPolynomial.monomial_mul_monomial, one_mul]
 
 private theorem eval_gridAxisPoly_eq_zero {R : Type u} [CommRing R] {n : ℕ}
     (S : Fin n → Finset R) (i : Fin n) {x : Fin n → R} (hx : x i ∈ S i) :
@@ -640,7 +628,7 @@ private theorem coeff_prod_linear_eq_ite_bijective {R : Type u} [CommRing R] {n 
       (∏ j : Fin n, (MvPolynomial.C (A j (τ j)) * MvPolynomial.X (τ j))) =
         MvPolynomial.C (∏ j : Fin n, A j (τ j)) *
           MvPolynomial.monomial (∑ j : Fin n, Finsupp.single (τ j) 1) (1 : R) := by
-    rw [Finset.prod_mul_distrib, map_prod, prod_X_eq_monomial]
+    rw [Finset.prod_mul_distrib, map_prod, MvPolynomial.prod_X_eq_monomial]
   rw [hprod, MvPolynomial.coeff_C_mul, MvPolynomial.coeff_monomial]
   have hiff : (∑ j : Fin n, Finsupp.single (τ j) 1) = d ↔ Function.Bijective τ := by
     constructor
@@ -1135,7 +1123,7 @@ theorem good_dyson_recurrence {n : ℕ} (a : Fin n → ℕ) (hpos : 1 ≤ ∑ i 
     (fun h => absurd (Finset.mem_powerset_self Z) h)]
   rw [Finset.sdiff_self, Finset.prod_empty, mul_one, mul_assoc]
   obtain ⟨hunion, hdisj⟩ := erase_eq_pos_erase_union_zero a hk1
-  rw [← Finset.prod_union hdisj, ← hunion, prod_X_eq_monomial,
+  rw [← Finset.prod_union hdisj, ← hunion, MvPolynomial.prod_X_eq_monomial,
     dysonTargetExp_eq_update_add a hk1, MvPolynomial.coeff_mul_monomial, mul_one]
 
 private theorem multinomial_pascal_univ {n : ℕ} (a : Fin n → ℕ) (hpos : 1 ≤ ∑ i : Fin n, a i) :
@@ -1729,13 +1717,9 @@ private theorem afkPoly_sum_totalDegree_le {m N p k : ℕ} (hp : p.Prime)
     _ = ∑ pair : Fin N × Fin k, (p - 1) * p ^ pair.snd.val :=
           Fintype.sum_equiv finProdFinEquiv.symm _ _ fun _ => rfl
     _ = ∑ _iv : Fin N, ∑ r : Fin k, (p - 1) * p ^ r.val := Fintype.sum_prod_type _
-    _ = N * ∑ r ∈ Finset.range k, (p - 1) * p ^ r := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
-            Fin.sum_univ_eq_sum_range (fun r => (p - 1) * p ^ r) k]
     _ = N * ((∑ r ∈ Finset.range k, p ^ r) * (p - 1)) := by
-          rw [Finset.sum_mul]
-          congr 1
-          exact Finset.sum_congr rfl fun r _ => mul_comm (p - 1) (p ^ r)
+          rw [Fin.sum_univ_eq_sum_range (fun r => (p - 1) * p ^ r) k]
+          sum_ring [Fintype.card_fin]
     _ = (p ^ k - 1) * N := by
           rw [geom_sum_mul_of_one_le hp.one_lt.le k, mul_comm]
 
@@ -1918,15 +1902,10 @@ private theorem sum_filter_eq_card_of_unique {α β : Type*} [Fintype α]
     (E : Finset β) (P : α → β → Prop) [∀ a b, Decidable (P a b)]
     (huniq : ∀ b ∈ E, (Finset.univ.filter fun a : α => P a b).card = 1) :
     (∑ a : α, (E.filter fun b => P a b).card) = E.card := by
-  calc
-    ∑ a : α, (E.filter fun b => P a b).card
-        = ∑ a : α, ∑ b ∈ E, if P a b then 1 else 0 :=
-          Finset.sum_congr rfl fun _ _ => Finset.card_filter _ _
-    _ = ∑ b ∈ E, ∑ a : α, if P a b then 1 else 0 := Finset.sum_comm
-    _ = ∑ b ∈ E, (Finset.univ.filter fun a : α => P a b).card :=
-          Finset.sum_congr rfl fun _ _ => (Finset.card_filter _ _).symm
-    _ = ∑ _b ∈ E, 1 := Finset.sum_congr rfl huniq
-    _ = E.card := by rw [Finset.sum_const, smul_eq_mul, mul_one]
+  have hswap : (∑ a : α, (E.filter fun b => P a b).card) =
+      ∑ b ∈ E, (Finset.univ.filter fun a : α => P a b).card := by
+    sum_ring [Finset.card_filter]
+  rw [hswap, Finset.sum_congr rfl huniq, Finset.sum_const, smul_eq_mul, mul_one]
 
 private theorem sum_deg_eq_active_mul {α : Type*} [Fintype α]
     (d : α → ℕ) (q : ℕ) (hd : ∀ a : α, d a = 0 ∨ d a = q) :

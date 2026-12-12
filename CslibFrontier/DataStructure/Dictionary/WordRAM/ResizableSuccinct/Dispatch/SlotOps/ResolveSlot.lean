@@ -9,31 +9,23 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.InEpoch
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Internal
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
 
 /-!
-# Compacted Last-Slot and Indexed-Slot Resolvers (`RealizesBounded .exact`)
+# Compacted Indexed-Slot Resolver (`RealizesBounded .exact`)
 
-Implements `compLastSlotOfGenProg` and `compResolveIndexedSlotGenProg` in `Memory.Prog`
-(`¬ReadsWidth`), with exact `clientResult` specs and `RealizesBounded .exact` / `ValidProg w 0`
-certificates.
+Implements `compResolveIndexedSlotGenProg` in `Memory.Prog` (`¬ReadsWidth`), with exact
+`clientResult` specs and `RealizesBounded .exact` / `ValidProg w 0` certificates.
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.compLastSlotOfGenProg`,
-  `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.CompLastSlotOfPre`:
-  resolver for the last physical slot `slotOf N gm b (bCount N gm b - 1)` in bucket `b`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.compResolveIndexedSlotGenProg`,
   `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.CompResolveIndexedSlotPre`:
   resolver for indexed bucket slot `j < effBucketCap N`.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.realizesBounded_compLastSlotOfGen`,
-  `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.validProg_compLastSlotOfGen`:
-  `RealizesBounded .exact` and `ValidProg w 0` certificates for `compLastSlotOfGenProg`.
 * `realizesBounded_compResolveIndexedSlotGen`, `validProg_compResolveIndexedSlotGen`:
   `RealizesBounded .exact` and `ValidProg w 0` certificates for `compResolveIndexedSlotGenProg`.
 -/
@@ -60,130 +52,6 @@ attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClie
 attribute [local simp] prog_memoryCost_write
 attribute [local irreducible] ValidProg
 attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
-
-/-- Resolve physical slot `slotOf N gm b (bCount N gm b - 1)` of the last item in bucket `b`. -/
-def compLastSlotOfGenProg : (CompParams × ℕ) × ℕ → Memory.Prog ℕ
-  | ((cp, metaBase), b) => do
-    let z0 ← pure 0
-    if cpBucketBits cp = z0 then do
-      let c ← readCompGMGenProg ((cp, metaBase), z0)
-      pure (c - 1)
-    else do
-      let b3 := b + b + b
-      let r_idx ← pure (4 + b3 + 1)
-      let r_b ← readCompGMGenProg ((cp, metaBase), r_idx)
-      let t_idx ← pure (cpGmTailPtrBase cp + (b * cpTailCap cp + (r_b - 1)))
-      let t_last ← readCompGMGenProg ((cp, metaBase), t_idx)
-      pure (cpNSubOne cp - t_last)
-
-theorem clientState_compLastSlotOfGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientState s (compLastSlotOfGenProg d) = s := by
-  rcases d with ⟨⟨cp, metaBase⟩, b⟩
-  unfold StateTransitionSpec.clientState; dsimp only [compLastSlotOfGenProg]
-  simp only [pure_bind]; split_ifs <;> simp
-
-@[simp] theorem runClient_state_compLastSlotOfGenProg
-    (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (compLastSlotOfGenProg d)) = s :=
-  clientState_compLastSlotOfGenProg d s
-
-theorem memoryCost_compLastSlotOfGenProg_le (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    memoryCost (compLastSlotOfGenProg d) s ≤ 4 := by
-  rcases d with ⟨⟨cp, metaBase⟩, b⟩
-  prog_cost [compLastSlotOfGenProg, memoryCost_readCompGMGenProg]
-
-/-- `GlobalMeta` index facts for reading `r_b` and then the last tail pointer of bucket `b`. -/
-private theorem lastTailPtr_read_bounds {N b : ℕ} {gm : ℕ → ℕ} (hslot : SlotStoreInv N gm)
-    (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N) :
-    4 + (b + b + b) + 1 = gmRIdx b ∧ gmRIdx b < globalMetaLen N ∧
-      gmTailPtrBase N + (b * tailCapPerBucket N + (gm (gmRIdx b) - 1)) < globalMetaLen N :=
-  ⟨by unfold gmRIdx; omega, gmRIdx_lt hb_pos hb,
-    gmTailPtrIdx_lt hb_pos hb (Nat.sub_lt_of_lt (hslot.multi_r_bounds hb_pos b hb).1)⟩
-
-theorem clientResult_compLastSlotOfGenProg {U V w N metaBase b : ℕ} {s : Memory.State}
-    (hslot : SlotStoreInv N (compGmAt metaBase U w N s.mem))
-    (hb : b < numBuckets N)
-    (hbc : 1 ≤ bCount N (compGmAt metaBase U w N s.mem) b) :
-    (Memory.spec 0).clientResult s
-        (compLastSlotOfGenProg ((mkCompParams U V w N, metaBase), b)) =
-      slotOf N (compGmAt metaBase U w N s.mem) b
-        (bCount N (compGmAt metaBase U w N s.mem) b - 1) := by
-  set gm := compGmAt metaBase U w N s.mem
-  simp only [compLastSlotOfGenProg, succinct_param_simps, pure_bind]
-  by_cases hb0 : bucketBits N = 0
-  · have hb_eq : b = 0 := by simp only [numBuckets, hb0, pow_zero] at hb; omega
-    have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
-    simp [hb0, hb_eq, gm, slotOf, bCount, clientResult_readCompGMGenProg h0_lt]
-  · have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
-    have hr_pos : 1 ≤ gm (gmRIdx b) := pos_gmRIdx_of_pos_bCount hb_pos hslot hb hbc
-    obtain ⟨hr_eq, hr_idx_lt, hptr_lt⟩ := lastTailPtr_read_bounds hslot hb_pos hb
-    simp only [client_simps, StateTransitionSpec.clientState, ite_eq_right hb0, hr_eq,
-      clientResult_readCompGMGenProg hr_idx_lt, runClient_state_readCompGMGenProg]
-    rw [clientResult_readCompGMGenProg hptr_lt]
-    simp only [slotOf, bCount, hb0, ↓reduceIte, hb, Nat.add_sub_assoc hr_pos,
-      Nat.add_sub_cancel_left, Nat.not_lt.mpr (Nat.le_add_right _ _)]
-    rfl
-
-/-- Precondition for retrieving the last physical slot of bucket `b`. -/
-@[expose] def CompLastSlotOfPre (w : ℕ) : (CompParams × ℕ) × ℕ → Memory.State → Prop
-  | ((cp, metaBase), b), s =>
-    ∃ U V N,
-      0 < w ∧ 0 < N ∧ N ≤ U ∧ U < 2 ^ w ∧ V ≤ 2 ^ w ∧
-      cp = mkCompParams U V w N ∧
-      metaBase + offCompItems U w N ≤ s.frontier ∧
-      SlotStoreInv N (compGmAt metaBase U w N s.mem) ∧
-      b < numBuckets N ∧
-      1 ≤ bCount N (compGmAt metaBase U w N s.mem) b
-
-theorem realizesBounded_compLastSlotOfGen :
-    RealizesBounded .exact compLastSlotOfGenProg
-      (WordEncoding.encode (α := (CompParams × ℕ) × ℕ)) (WordEncoding.encode (α := ℕ))
-      CompLastSlotOfPre (fun _ _ => 0) := by
-  realize [realizesBounded_readCompGMGen]
-  all_goals (
-    rcases d with ⟨⟨cp, metaBase⟩, b⟩
-    obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hslot, hb, hbc⟩ := h
-    have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
-    simp only [succinct_param_simps, StateTransitionSpec.clientState,
-      clientResult_readCompGMGenProg h0_lt, runClient_state_readCompGMGenProg] at *)
-  all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, h0_lt⟩
-  · have hb_eq : b = 0 := by simp only [numBuckets, hc, pow_zero] at hb; omega
-    unfold bCount at hbc; simp only [hc, ↓reduceIte, hb_eq] at hbc; exact hbc
-  all_goals (
-    have hb_pos : 0 < bucketBits N := by omega
-    have hr_pos : 1 ≤ compGmAt metaBase U w N s.mem (gmRIdx b) :=
-      pos_gmRIdx_of_pos_bCount hb_pos hslot hb hbc
-    obtain ⟨hr_eq, hr_idx_lt, hptr_lt⟩ := lastTailPtr_read_bounds hslot hb_pos hb
-    have ht_lt : compGmAt metaBase U w N s.mem
-        (gmTailPtrBase N + (b * tailCapPerBucket N +
-          (compGmAt metaBase U w N s.mem (gmRIdx b) - 1))) <
-        compGmAt metaBase U w N s.mem 1 :=
-      (hslot.multi_tail hb_pos).ptr_lt b hb _ (by omega)
-    have hSN := hslot.multi_total_le hb_pos
-    simp only [hr_eq, clientResult_readCompGMGenProg hr_idx_lt,
-      clientResult_readCompGMGenProg hptr_lt] at *)
-  all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by simp only [cpN_mk]; omega⟩
-  all_goals try omega
-  all_goals (
-    refine fits_of_le_globalMetaLen_comp hb_pos hw hnU hU ?_
-    unfold gmTailPtrBase gmRIdx at *
-    omega)
-
-theorem validProg_compLastSlotOfGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
-    (h : CompLastSlotOfPre w d s) : ValidProg w 0 s (compLastSlotOfGenProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, b⟩
-  obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hslot, hb, _hbc⟩ := h
-  have henv : CompMetaEnv w (mkCompParams U V w N) metaBase s :=
-    ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩
-  simp only [compLastSlotOfGenProg, pure_bind, succinct_param_simps]
-  refine validProg_ite (fun _ => ?_) (fun hb0 => ?_)
-  · valid_prog
-    exact validProg_readCompGMGen ⟨henv, by simp only [globalMetaLen, cpN_mk]; omega⟩
-  · obtain ⟨hr_eq, hr_lt, hptr_lt⟩ := lastTailPtr_read_bounds hslot (Nat.pos_of_ne_zero hb0) hb
-    rw [hr_eq]
-    valid_prog with [clientState_readCompGMGenProg, clientResult_readCompGMGenProg hr_lt]
-    · exact validProg_readCompGMGen ⟨henv, hr_lt⟩
-    · exact validProg_readCompGMGen ⟨henv, hptr_lt⟩
 
 private def compResolveMultiSlotGenProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
   | (((cp, metaBase), b), j) => do

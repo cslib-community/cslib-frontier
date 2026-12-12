@@ -16,7 +16,6 @@ public import Mathlib.Computability.Partrec
 public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Space
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Time
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Ite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BoundedSearch
@@ -49,8 +48,7 @@ the machine classes `DTIME encBits t` and `DSPACE encBits s` absorb arbitrary af
 [AroraBarak09], [Sipser2013]). To bridge this gap directly on `MultiTapeTM`:
 
 1. **Internal `MultiTapeTM` `IsComputable` loop and search combinators:** combining
-   `Internal.TotalComputability.normalizedMachine` with
-   `CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Ite` and
+   `ComputableInO.ite` and `Internal.TotalComputability.normalizedMachine` with
    `CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile` provides
    arbitrary-output conditionals, trajectory-terminating unbounded iteration, unbounded
    minimalization (`Nat.find`), and Mathlib `Computable` export via `Primrec.list_foldr_nat_bit`.
@@ -126,21 +124,24 @@ private theorem IsComputable.const {α β : Type*} {encIn : α ↪ List Bool}
     {encOut : β ↪ List Bool} (b : β) : IsComputable (fun _ : α => b) encIn encOut :=
   (ComputableInPolyTime.const b).isComputable
 
+private theorem IsComputable.exists_computableInO {α β : Type*} {encIn : α ↪ List Bool}
+    {encOut : β ↪ List Bool} {f : α → β} (hf : IsComputable f encIn encOut) :
+    ∃ T S, ComputableInO f encIn encOut T S :=
+  let ⟨t, s, h⟩ := hf
+  ⟨t, fun a => s a + (encOut (f a)).length,
+    ComputableInO.of_bounds h 1 (fun _ => by omega) (fun _ => by omega) fun _ => by omega⟩
+
 /-- Conditional selection between arbitrary `IsComputable` functions with any output encoding. -/
 private theorem IsComputable.ite' {α β : Type*} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
     {c : α → Bool} {f g : α → β}
     (hc : IsComputable c encIn encBool)
     (hf : IsComputable f encIn encOut)
     (hg : IsComputable g encIn encOut) :
-    IsComputable (fun a => if c a then f a else g a) encIn encOut := by
-  obtain ⟨tc, sc, kc, Sc, hfc, tmc, htmc⟩ := Internal.TotalComputability.normalizedMachine hc
-  obtain ⟨tf, sf, kf, Sf, hff, tmf, htmf⟩ := Internal.TotalComputability.normalizedMachine hf
-  obtain ⟨tg, sg, kg, Sg, hfg, tmg, htmg⟩ := Internal.TotalComputability.normalizedMachine hg
-  have hct : ComputableTidilyInTimeAndSpace c encIn encBool tc sc := ⟨kc, Sc, hfc, tmc, htmc⟩
-  have hft : ComputableTidilyInTimeAndSpace f encIn encOut tf sf := ⟨kf, Sf, hff, tmf, htmf⟩
-  have hgt : ComputableTidilyInTimeAndSpace g encIn encOut tg sg := ⟨kg, Sg, hfg, tmg, htmg⟩
-  obtain ⟨_, hite⟩ := ComputableTidilyInTimeAndSpace.ite hct (hft.restrict _) (hgt.restrict _)
-  exact hite.computableInTimeAndSpace.isComputable
+    IsComputable (fun a => if c a then f a else g a) encIn encOut :=
+  let ⟨_, _, hco⟩ := hc.exists_computableInO
+  let ⟨_, _, hfo⟩ := hf.exists_computableInO
+  let ⟨_, _, hgo⟩ := hg.exists_computableInO
+  (hco.ite hfo hgo).isComputable
 
 /-- Total unbounded iteration of an `IsComputable` step function from `init a` until its encoding
 becomes empty: if `r a` is the least round with `encS (step^[r a + 1] (init a)) = []`, then

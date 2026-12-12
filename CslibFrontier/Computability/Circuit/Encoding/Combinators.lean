@@ -427,7 +427,9 @@ private theorem code_wiring_cast {σ : Signature.{v}} {a b : ℕ} (h : a = b) :
     (wiring σ (Fin.cast h)).code = ([], List.range a) := by
   simpa using code_wiring_eq_map (σ := σ) (f := Fin.cast h) (g := _root_.id) fun _ => rfl
 
-private theorem compCode_range_left {Op : Type*} (n L : ℕ) (X : List (Op × List ℕ) × List ℕ)
+/-- Left identity for `compCode`: composing with the empty-gate identity code
+`([], List.range L)` leaves `X` unchanged when `X.2.length = L`. -/
+theorem compCode_range_left {Op : Type*} (n L : ℕ) (X : List (Op × List ℕ) × List ℕ)
     (h : X.2.length = L) : compCode n ([], List.range L) X = X := by
   subst h
   obtain ⟨gs, outs⟩ := X

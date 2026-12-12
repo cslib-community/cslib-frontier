@@ -7,20 +7,84 @@ Authors: Johannes Bausch
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.Basic
-public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.VMWSimulation
+import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.Basic
+import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.VMWSimulation
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# Tests for `BQTISP_RAM`, `PrTISP_RAM`, and van Melkebeek–Watson simulation
+# Quantum Time-Space RAM and VMW Simulation Concrete Witnesses
 
-Non-vacuous class witnesses (including a mid-circuit measurement/reset quantum word-RAM program
-deciding a non-trivial language) and concrete agreement checks for the van Melkebeek–Watson
-pair-of-paths simulator.
+Consolidated concrete channel-op well-formedness, quantum RAM execution, and VMW density-matrix
+simulation tests.
 -/
 
-public section
+set_option linter.privateModule false
+namespace CslibFrontierTests.TimeSpace.Quantum.Basic
+
+open Cslib.Quantum Cslib.WordRAM Cslib.Complexity Turing.MultiTapeTM
+
+example : ChannelOp.WellFormed 1 (.not 0) := by decide
+example : ChannelOp.WellFormed 2 (.cnot 0 1) := by decide
+example : ¬ ChannelOp.WellFormed 2 (.cnot 1 1) := by decide
+example : ¬ ChannelOp.WellFormed 1 (.hadamard 1) := by decide
+
+example : ChannelOp.acceptProb 1 [] = 0 := ChannelOp.acceptProb_one_nil
+example : ChannelOp.acceptProb 1 [.not 0] = 1 := ChannelOp.acceptProb_one_not
+
+example : 0 ≤ ChannelOp.acceptProb 2 [.hadamard 0, .cnot 0 1, .measure 1, .reset 1] :=
+  ChannelOp.acceptProb_nonneg (fun op hop => by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hop
+    rcases hop with rfl | rfl | rfl | rfl <;> decide)
+
+example : ChannelOp.acceptProb 2 [.hadamard 0, .cnot 0 1] ≤ 1 :=
+  ChannelOp.acceptProb_le_one (fun op hop => by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hop
+    rcases hop with rfl | rfl <;> decide)
+
+example :
+    let prog : QuantumProgram .additive 1 :=
+      [.op (.const ⟨0, by decide⟩ 0), .qop (.not ⟨0, by decide⟩), .halt]
+    QuantumExecInSpace 4 1 prog ∅ (.init []) [.not 0] 3 := by
+  intro prog
+  let s₀ : State 1 := .init []
+  let d₁ : Data 1 := s₀.data.set ⟨0, by decide⟩ 0
+  let s₁ : State 1 := ⟨1, d₁⟩
+  let s₂ : State 1 := ⟨2, d₁⟩
+  have h1 : QuantumStep 4 1 prog ∅ s₀ s₁ none :=
+    QuantumStep.op rfl (by simp [Op.eval, Data.put_of_fits (fits_zero 4), d₁])
+      (by simp [Op.probes, Probe.writes])
+  have h2 : QuantumStep 4 1 prog ∅ s₁ s₂ (some (.not 0)) := by
+    have hres : (QuantumRegOp.not ⟨0, by decide⟩).resolve d₁ = .not 0 := by
+      simp [QuantumRegOp.resolve, d₁, Data.set]
+    rw [← hres]
+    exact QuantumStep.qop (w := 4) (q := 1) (p := prog) (W := ∅)
+      (s := s₁) (qo := .not ⟨0, by decide⟩) rfl (by rw [hres]; decide)
+  exact ⟨s₂, 2, (QuantumRunsInSpace.refl s₀).tail h1 |>.tail h2, rfl, rfl⟩
+
+example : RandRunsInWriteSet 4 ([.halt ⟨0, by decide⟩] : Program .additive 1) ∅ 1
+    (.running (.init [])) := by
+  refine ⟨?_, fun cfg hmem => ?_⟩
+  · simp [probes, State.init, Probe.writes]
+  · trivial
+
+example : palindromeLang ∈ PrTISP_RAM .additive encBits id (fun _ => 1) :=
+  RAMTISP_subset_PrTISP_RAM palindrome_mem_RAMTISP_additive_linear_const
+
+example : palindromeLang ∈ BQTISP_RAM .additive encBits id (fun _ => 1) :=
+  RAMTISP_subset_BQTISP_RAM palindrome_mem_RAMTISP_additive_linear_const
+
+example : palindromeLang ∈ PrTISP_RAM .additive encBits (fun n => n + 1) (fun n => n + 1) :=
+  PrTISP_RAM_mono (t₁ := id) (s₁ := fun _ => 1) (fun _ => Nat.le_succ _)
+    (fun n => Nat.le_add_left 1 n)
+    (RAMTISP_subset_PrTISP_RAM palindrome_mem_RAMTISP_additive_linear_const)
+
+example : palindromeLang ∈ BQTISP_RAM .additive encBits (fun n => n + 1) (fun n => n + 1) :=
+  BQTISP_RAM_mono (t₁ := id) (s₁ := fun _ => 1) (fun _ => Nat.le_succ _)
+    (fun n => Nat.le_add_left 1 n)
+    (RAMTISP_subset_BQTISP_RAM palindrome_mem_RAMTISP_additive_linear_const)
+
+end CslibFrontierTests.TimeSpace.Quantum.Basic
 
 namespace Cslib.Complexity.Tests.VMWSimulation
 
@@ -121,20 +185,20 @@ private theorem acceptProb_opsResetYes : ChannelOp.acceptProb 1 opsResetYes = 1 
   exact ChannelOp.acceptProb_one_not
 
 private theorem gateMat_H1 (y x : Fin 1 → Bool) :
-    (Circuit.matrix (Circuit.ofCodes 1 [(true, 0, [])])).val y x =
+    (Circuit.matrix (Circuit.ofCodes 1 [⟨true, 0, []⟩])).val y x =
       (if x 0 && y 0 then (-1 : ℂ) else 1) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) := by
-  have hpg : GateCode.toPlacedGate? 1 (true, 0, []) =
+  have hpg : GateCode.toPlacedGate? 1 ⟨true, 0, []⟩ =
       some ⟨1, Gate.hadamard, ⟨![⟨0, Nat.zero_lt_one⟩], fun i j _ => Subsingleton.elim i j⟩⟩ := by
     simp [GateCode.toPlacedGate?]
-  have hrun : Circuit.run (Circuit.ofCodes 1 [(true, 0, [])]) x =
+  have hrun : Circuit.run (Circuit.ofCodes 1 [⟨true, 0, []⟩]) x =
       ∑ c : Bool, ((if x ⟨0, Nat.zero_lt_one⟩ && c then (-1 : ℂ) else 1) *
         (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) • ket (Function.update x ⟨0, Nat.zero_lt_one⟩ c) := by
     simpa only [Circuit.run, Circuit.ofCodes, List.filterMap_cons, List.filterMap_nil, hpg,
       Circuit.eval_cons, Circuit.eval_nil] using
       GateCode.eval_toPlacedGate_hadamard_ket hpg Nat.zero_lt_one x
   have heq := congrArg (fun v : Qubits 1 => v.ofLp y) hrun
-  have hlhs : (Circuit.run (Circuit.ofCodes 1 [(true, 0, [])]) x).ofLp y =
-      (Circuit.matrix (Circuit.ofCodes 1 [(true, 0, [])])).val y x := by
+  have hlhs : (Circuit.run (Circuit.ofCodes 1 [⟨true, 0, []⟩]) x).ofLp y =
+      (Circuit.matrix (Circuit.ofCodes 1 [⟨true, 0, []⟩])).val y x := by
     simp only [Circuit.run, Circuit.eval, unitaryEquiv_apply, Matrix.mulVec, dotProduct, ket_apply,
       mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
   rw [hlhs] at heq

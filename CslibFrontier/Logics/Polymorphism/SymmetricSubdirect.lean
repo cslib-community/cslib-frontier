@@ -523,7 +523,6 @@ private theorem cong_prod_simple_left_dichotomy {α : Type u} {β : Type v} [Fin
       have hcenter : {b' : β | ∀ p : α × α, (b', p) ∈ L} = U := Set.ext fun _ => by simp [L, U]
       have habs : IsAbsorbing B 3 U := hcenter ▸ left_center_ternary_absorbing_of_no_binabs
         (hA.prod hA).isBinAbsFree hLsub (fun b' => ⟨(a₀, a₀), θ.refl (a₀, b')⟩)
-        (hcenter.symm ▸ hUne) (hcenter.symm ▸ hU)
       exact hB 3 (Or.inr rfl) U hUne hU habs
 
 private theorem isSubalg_quotGraph {α : Type u} {β : Type v} {A : SymAlg α} {B : SymAlg β}
@@ -663,7 +662,6 @@ private theorem cong_pi_simple_ignore_of_fiber {n : ℕ} {β : Fin (n + 1) → T
     have hcenter : {q | ∀ p : β i₀ × β i₀, (q, p) ∈ L} = U := Set.ext fun _ => by simp [L, U]
     have habs : IsAbsorbing Q 3 U := hcenter ▸ left_center_ternary_absorbing_of_no_binabs
       ((hF i₀).prod (hF i₀)).isBinAbsFree hLsub (fun _ => ⟨(u₀ i₀, u₀ i₀), θ.refl _⟩)
-      (hcenter.symm ▸ hUne) (hcenter.symm ▸ hUneU)
     exact IsAbsFree23.pi (fun j => hF (i₀.succAbove j)) 3 (Or.inr rfl) U hUne hUneU habs
   exact fun a₁ a₂ q => (show q ∈ U by rw [hUuniv]; trivial) a₁ a₂
 

@@ -12,8 +12,8 @@ public import Mathlib.Analysis.Complex.Exponential
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpOneSubInvPow
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.Linarith
 
 /-!
 # Marked coin events
@@ -99,12 +99,8 @@ theorem one_div_le_toOuterMeasure_iid_marked (μ : PMF Bool) {a : ℝ}
     1 / (2.72 * a) ≤
       ((iid μ k).toOuterMeasure {v | v ν = true ∧ ∀ i ∈ R, v i = false}).toReal := by
   have ha_pos : 0 < a := by linarith [Nat.cast_nonneg (α := ℝ) R.card]
-  have hexp : 1 / 2.72 ≤ Real.exp (-1) := by
-    rw [Real.exp_neg, one_div, inv_le_inv₀ (by norm_num) (Real.exp_pos 1)]
-    exact Real.exp_one_lt_d9.le.trans (by norm_num)
-  calc 1 / (2.72 * a) = (1 / 2.72) / a := by ring
-    _ ≤ Real.exp (-1) / a := div_le_div_of_nonneg_right hexp ha_pos.le
-    _ ≤ ((iid μ k).toOuterMeasure {v | v ν = true ∧ ∀ i ∈ R, v i = false}).toReal :=
-      exp_neg_one_div_le_toOuterMeasure_iid_marked μ hμ R hR hν
+  have hexp : Real.exp 1 ≤ 2.72 := Real.exp_one_lt_d9.le.trans (by norm_num)
+  exact (by real_log [hexp] : 1 / (2.72 * a) ≤ Real.exp (-1) / a).trans
+    (exp_neg_one_div_le_toOuterMeasure_iid_marked μ hμ R hR hν)
 
 end Cslib.Probability.PMF

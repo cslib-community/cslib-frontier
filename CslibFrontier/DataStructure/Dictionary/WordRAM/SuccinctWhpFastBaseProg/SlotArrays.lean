@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpHashProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
-import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -135,28 +134,12 @@ theorem writeQuotGenProg_fastStep {c U V w n_max base p q_val : ℕ}
   unfold writeQuotGenProg
   simp only [wp_large_offQuot hth, wp_large_quotBits hth, wp_large_w hth]
   rw [clientState_writePackedGen]
-  have hqv0 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hloc0 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hbptr0 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hpool0 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  refine ⟨rfl, validProg_writePacked hw hqb hp hle,
-    fastStep_pureArray hw hp le_rfl (by omega) (Or.inl (by omega)) hseed hrep
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      (fun i hi => ⟨?_,
-        (readPacked_writePacked_disjoint hw hi hp (Or.inr (by omega))).trans (hqv0 i hi).2⟩)
-      (fun b hb loc hl =>
-        (readPacked_writePacked_disjoint hw (mul_add_lt_mul_bound hb hl) hp
-          (Or.inr (by omega))).trans (hloc0 b hb loc hl))
-      (fun b hb k hk =>
-        (readPacked_writePacked_disjoint hw (mul_add_lt_mul_bound hb hk) hp
-          (Or.inr (by omega))).trans (hbptr0 b hb k hk))
-      (fun j hj => ⟨(readPacked_writePacked_disjoint hw hj hp (Or.inr (by omega))).trans
-          (hpool0 j hj).1,
-        (readPacked_writePacked_disjoint hw hj hp (Or.inr (by omega))).trans (hpool0 j hj).2⟩)⟩
-  simp only [Function.update_apply]; split_ifs with hip
-  · subst hip; exact readPacked_writePacked_self _ _ _ s.mem i hq_lt
-  · exact (readPacked_writePacked_of_ne hw s.mem hip q_val).trans (hqv0 i hi).1
+  exact ⟨rfl, validProg_writePacked hw hqb hp hle,
+    fastStep_pureArray hw hp le_rfl (by omega) (Or.inl (by omega)) hseed hrep rfl
+      (Or.inr ⟨rfl, rfl, hq_lt, rfl⟩)
+      (Or.inl ⟨Or.inr (by omega), rfl⟩) (Or.inl ⟨Or.inr (by omega), rfl⟩)
+      (Or.inl ⟨Or.inr (by omega), rfl⟩) (Or.inl ⟨Or.inr (by omega), rfl⟩)
+      (Or.inl ⟨Or.inr (by omega), rfl⟩)⟩
 
 private theorem val_pre_safe {w base p : ℕ} {cp : WhpCoreParams}
     (h : WhpLargeEnvGen w cp base ∧ p < wpNMax cp) :
@@ -235,28 +218,12 @@ theorem writeValGenProg_fastStep {c U V w n_max base p v_val : ℕ}
   unfold writeValGenProg
   simp only [wp_large_offVal hth, wp_large_valBits hth, wp_large_w hth]
   rw [clientState_writePackedGen]
-  have hqv0 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hloc0 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hbptr0 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hpool0 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  refine ⟨rfl, validProg_writePacked hw hvb hp hle,
-    fastStep_pureArray hw hp (by omega) (by omega) (Or.inl (by omega)) hseed hrep
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      (fun i hi => ⟨(readPacked_writePacked_disjoint hw hi hp (Or.inl (by omega))).trans
-          (hqv0 i hi).1, ?_⟩)
-      (fun b hb loc hl =>
-        (readPacked_writePacked_disjoint hw (mul_add_lt_mul_bound hb hl) hp
-          (Or.inr (by omega))).trans (hloc0 b hb loc hl))
-      (fun b hb k hk =>
-        (readPacked_writePacked_disjoint hw (mul_add_lt_mul_bound hb hk) hp
-          (Or.inr (by omega))).trans (hbptr0 b hb k hk))
-      (fun j hj => ⟨(readPacked_writePacked_disjoint hw hj hp (Or.inr (by omega))).trans
-          (hpool0 j hj).1,
-        (readPacked_writePacked_disjoint hw hj hp (Or.inr (by omega))).trans (hpool0 j hj).2⟩)⟩
-  simp only [Function.update_apply]; split_ifs with hip
-  · subst hip; exact readPacked_writePacked_self _ _ _ s.mem i hv_lt
-  · exact (readPacked_writePacked_of_ne hw s.mem hip v_val).trans (hqv0 i hi).2
+  exact ⟨rfl, validProg_writePacked hw hvb hp hle,
+    fastStep_pureArray hw hp (by omega) (by omega) (Or.inl (by omega)) hseed hrep rfl
+      (Or.inl ⟨Or.inl (by omega), rfl⟩)
+      (Or.inr ⟨rfl, rfl, hv_lt, rfl⟩)
+      (Or.inl ⟨Or.inr (by omega), rfl⟩) (Or.inl ⟨Or.inr (by omega), rfl⟩)
+      (Or.inl ⟨Or.inr (by omega), rfl⟩) (Or.inl ⟨Or.inr (by omega), rfl⟩)⟩
 
 /-! ## Section 2: `backPtr` Accessors -/
 
@@ -361,34 +328,12 @@ theorem writeBackPtrGenProg_fastStep {c U V w n_max base b k pSlot : ℕ}
   simp only [wp_large_capBack hth, wp_large_offBackPtr hth, wp_large_globalPtrBits hth,
     wp_large_w hth, pure_bind]
   rw [clientState_writePackedGen]
-  have hqv0 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hloc0 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hbptr0 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hpool0 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  refine ⟨rfl, validProg_writePacked hw hgk hidxW (backPtr_seg_le c U V w n_max base),
-    fastStep_pureArray hw hidxW (by omega) (by omega) (Or.inr (by omega)) hseed hrep
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      (fun i hi => ⟨(readPacked_writePacked_disjoint hw hi hidxW (Or.inl (by omega))).trans
-          (hqv0 i hi).1,
-        (readPacked_writePacked_disjoint hw hi hidxW (Or.inl (by omega))).trans (hqv0 i hi).2⟩)
-      (fun b' hb' loc hl =>
-        (readPacked_writePacked_disjoint hw (mul_add_lt_mul_bound hb' hl) hidxW
-          (Or.inl (by omega))).trans (hloc0 b' hb' loc hl))
-      (fun b' hb' k' hk' => ?_)
-      (fun j hj => ⟨(readPacked_writePacked_disjoint hw hj hidxW (Or.inr (by omega))).trans
-          (hpool0 j hj).1,
-        (readPacked_writePacked_disjoint hw hj hidxW (Or.inr (by omega))).trans
-          (hpool0 j hj).2⟩)⟩
-  simp only [Function.update_apply, ite_apply]
-  split_ifs with hbb hkk
-  · subst hbb hkk
-    exact readPacked_writePacked_self _ _ _ s.mem idxW hp_g
-  · subst hbb
-    exact (readPacked_writePacked_of_ne hw s.mem
-      (fun heq => hkk (Nat.mul_add_inj_right hk' hk heq).2) pSlot).trans (hbptr0 _ hb' k' hk')
-  · exact (readPacked_writePacked_of_ne hw s.mem
-      (fun heq => hbb (Nat.mul_add_inj_right hk' hk heq).1) pSlot).trans (hbptr0 b' hb' k' hk')
+  exact ⟨rfl, validProg_writePacked hw hgk hidxW (backPtr_seg_le c U V w n_max base),
+    fastStep_pureArray hw hidxW (by omega) (by omega) (Or.inr (by omega)) hseed hrep rfl
+      (Or.inl ⟨Or.inl (by omega), rfl⟩) (Or.inl ⟨Or.inl (by omega), rfl⟩)
+      (Or.inl ⟨Or.inl (by omega), rfl⟩)
+      (Or.inr ⟨b, k, hk, rfl, rfl, rfl, hp_g, rfl⟩)
+      (Or.inl ⟨Or.inr (by omega), rfl⟩) (Or.inl ⟨Or.inr (by omega), rfl⟩)⟩
 
 /-! ## Section 3: Composite Coordinate Helpers (`physSlot`, `rKeyAt`, `fpAt`) -/
 

@@ -9,23 +9,17 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.DirectProductDiscrepancy
-public import CslibFrontier.Computability.Communication.Forster
 public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.Computability.Communication.Grothendieck
 public import CslibFrontier.Computability.Communication.PaturiSimon
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.IsotropicPosition
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Matrix.PosDef
-import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Data.Nat.Log
-import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.Module.FiniteDimension
 
 /-!
 # One-Sided Sparse Forster Bound and Exponential Separation of Sign-Rank and Margin Complexity
@@ -227,7 +221,7 @@ private theorem norm_sub_le_of_gridColor_eq {r m₀ : ℕ} (hm₀ : 0 < m₀) {�
           rw [mul_pow, Real.sq_sqrt (Nat.cast_nonneg r), mul_pow] at hsq'
           rw [div_pow, mul_div_assoc', div_le_iff₀ (sq_pos_of_pos hm₀_pos)]
           linarith
-  nlinarith [norm_nonneg (u - v)]
+  exact (sq_le_sq₀ (norm_nonneg (u - v)) hε.le).1 hsq
 
 /-! ### Section 2: Approximate Isotropic Unit Vectors -/
 
@@ -300,17 +294,15 @@ theorem exists_isotropic_unit_vectors {X Y : Type*} [Fintype X] [Finite Y]
     simpa only [Q, lam, hQ_star, RCLike.ofReal_real_eq_id, Function.id_comp] using hspec
   let S : Matrix (Fin d) (Fin d) ℝ := diagonal (fun i => √(lam i)) * Qᵀ
   let T : Matrix (Fin d) (Fin d) ℝ := diagonal (fun i => (√(lam i))⁻¹) * Qᵀ
+  have hStr : Sᵀ = Q * diagonal (fun i => √(lam i)) := by
+    simp only [S, transpose_mul, transpose_transpose, diagonal_transpose]
   have hST : Sᵀ * T = 1 := by
-    have hStr : Sᵀ = Q * diagonal (fun i => √(lam i)) := by
-      simp only [S, transpose_mul, transpose_transpose, diagonal_transpose]
     rw [hStr, Matrix.mul_assoc, ← Matrix.mul_assoc (diagonal _), diagonal_mul_diagonal]
     have hdiag : (fun i => √(lam i) * (√(lam i))⁻¹) = fun _ => (1 : ℝ) := by
       ext i
       exact mul_inv_cancel₀ (Real.sqrt_pos.2 (hlam_pos i)).ne'
     rw [hdiag, diagonal_one, Matrix.one_mul, hQQT]
   have hSS : Sᵀ * S = A := by
-    have hStr : Sᵀ = Q * diagonal (fun i => √(lam i)) := by
-      simp only [S, transpose_mul, transpose_transpose, diagonal_transpose]
     rw [hStr, Matrix.mul_assoc, ← Matrix.mul_assoc (diagonal _), diagonal_mul_diagonal]
     have hdiag : (fun i => √(lam i) * √(lam i)) = lam := by
       ext i
@@ -371,7 +363,7 @@ theorem exists_isotropic_unit_vectors {X Y : Type*} [Fintype X] [Finite Y]
       change (√(g x))⁻¹ * ((√(g x))⁻¹ * g x) = 1
       have hgx : √(g x) * √(g x) = g x := Real.mul_self_sqrt (hg0 x).le
       rw [← mul_assoc, ← mul_inv, hgx, inv_mul_cancel₀ (hg0 x).ne']
-    nlinarith [norm_nonneg (a x)]
+    exact (sq_eq_sq₀ (norm_nonneg (a x)) zero_le_one).1 (by simpa only [one_pow] using hsq)
   have hb : ∀ y, ‖b y‖ = 1 := by
     intro y
     have hsq : ‖b y‖ ^ 2 = 1 := by
@@ -381,7 +373,7 @@ theorem exists_isotropic_unit_vectors {X Y : Type*} [Fintype X] [Finite Y]
       change (√(h y))⁻¹ * ((√(h y))⁻¹ * h y) = 1
       have hhy : √(h y) * √(h y) = h y := Real.mul_self_sqrt (hh0 y).le
       rw [← mul_assoc, ← mul_inv, hhy, inv_mul_cancel₀ (hh0 y).ne']
-    nlinarith [norm_nonneg (b y)]
+    exact (sq_eq_sq₀ (norm_nonneg (b y)) zero_le_one).1 (by simpa only [one_pow] using hsq)
   have hsign : ∀ x y, 0 < signMatrix ℝ f x y * ⟪a x, b y⟫ := by
     intro x y
     rw [hab, mul_div_assoc']
@@ -392,17 +384,18 @@ theorem exists_isotropic_unit_vectors {X Y : Type*} [Fintype X] [Finite Y]
       intro x
       rw [hab, div_pow, mul_pow, Real.sq_sqrt (hg0 x).le, Real.sq_sqrt (hh0 y).le,
         div_le_div_iff₀ (mul_pos hR0 (hh0 y)) (mul_pos (hg0 x) (hh0 y))]
-      have hlev' : p x * g x ≤ R := hlev x
-      nlinarith [mul_le_mul_of_nonneg_left hlev'
-        (mul_nonneg (sq_nonneg (U' x ⬝ᵥ v y)) (hh0 y).le)]
+      calc p x * (U' x ⬝ᵥ v y) ^ 2 * (g x * h y)
+          = (p x * g x) * ((U' x ⬝ᵥ v y) ^ 2 * h y) := by ring
+        _ ≤ R * ((U' x ⬝ᵥ v y) ^ 2 * h y) :=
+            mul_le_mul_of_nonneg_right (hlev x) (mul_nonneg (sq_nonneg _) (hh0 y).le)
+        _ = (U' x ⬝ᵥ v y) ^ 2 * (R * h y) := by ring
     have hsum : ∑ x, p x * (U' x ⬝ᵥ v y) ^ 2 = h y := by
       change _ = v y ⬝ᵥ (A *ᵥ v y)
       rw [hbil]
       exact sum_congr rfl fun x _ => by ring
     have hhy := (hh0 y).ne'
     calc 1 / R = ∑ x, p x * (U' x ⬝ᵥ v y) ^ 2 / (R * h y) := by
-          rw [← sum_div, hsum]
-          field_simp
+          rw [← sum_div, hsum, mul_comm R, ← div_div, div_self hhy]
       _ ≤ ∑ x, ⟪a x, b y⟫ ^ 2 := sum_le_sum fun x _ => hterm x
   exact ⟨d, le_rfl, a, b, ha, hb, hsign, hspread⟩
 
@@ -418,10 +411,11 @@ private theorem mul_card_mul_card_le_of_forall_pos {X Y : Type*} [Fintype X] [Fi
   have hlim : (Fintype.card Y : ℝ) * μ ≤ (d : ℝ) / Fintype.card X * K := by
     refine le_of_forall_pos_le_add fun ε hε => ?_
     have h0 := key (ε / (K + 1)) (by positivity)
+    rw [add_mul] at h0
     have h1 : ε / (K + 1) * K ≤ ε := by
       rw [div_mul_eq_mul_div, div_le_iff₀ (by linarith)]
-      nlinarith
-    nlinarith [h0, h1]
+      exact mul_le_mul_of_nonneg_left (by linarith) hε.le
+    linarith
   rw [div_mul_eq_mul_div, le_div_iff₀ hm] at hlim
   linarith
 
@@ -563,7 +557,7 @@ theorem oneSided_sparse_forster_bound {X Y : Type*} [Fintype X] [Fintype Y]
     simp only [one_pow, sum_const, card_univ, nsmul_eq_mul, mul_one] at h
     have hprod : 0 < √(Fintype.card X : ℝ) * √(Fintype.card Y : ℝ) :=
       mul_pos (Real.sqrt_pos.2 hm) (Real.sqrt_pos.2 hn)
-    nlinarith
+    exact nonneg_of_mul_nonneg_left (by rwa [mul_assoc] at h) hprod
   set K : ℝ := lam * √((Fintype.card X : ℝ) * Fintype.card Y) + ε * Spos +
     lam * √((m₀ : ℝ) ^ d * (Ecard : ℝ)) + μ * (Ecard : ℝ)
   have hK0 : 0 ≤ K := by positivity
@@ -576,8 +570,9 @@ theorem oneSided_sparse_forster_bound {X Y : Type*} [Fintype X] [Fintype Y]
       have : (0 : ℝ) ≤ (d : ℝ) / Fintype.card X := by positivity
       linarith
     have hm₀_ge : 2 * √(r : ℝ) ≤ ε * (m₀ : ℝ) := by
-      have h1 : 2 * √(r : ℝ) / ε ≤ 2 * √(d : ℝ) / ε := by
-        gcongr
+      have h1 : 2 * √(r : ℝ) / ε ≤ 2 * √(d : ℝ) / ε :=
+        div_le_div_of_nonneg_right
+          (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (Nat.cast_le.2 hr_le)) zero_le_two) hε.le
       have h2 : 2 * √(d : ℝ) / ε ≤ (m₀ : ℝ) := by
         have hceil := Nat.le_ceil (2 * √(d : ℝ) / ε)
         have hcast : ((Nat.ceil (2 * √(d : ℝ) / ε) : ℕ) : ℝ) ≤ (m₀ : ℝ) := by
@@ -639,7 +634,8 @@ theorem oneSided_sparse_forster_bound {X Y : Type*} [Fintype X] [Fintype Y]
         · simp only [hbad, ↓reduceIte, Bool.false_eq_true, sub_zero]
           have hw0 : 0 < ⟪a x, b y⟫ := hw_pos x y hf
           have hw1 : ⟪a x, b y⟫ ≤ 1 := (abs_le.1 (hw_abs x y)).2
-          have hsq_le : ⟪a x, b y⟫ ^ 2 ≤ ⟪a x, b y⟫ := by nlinarith
+          have hsq_le : ⟪a x, b y⟫ ^ 2 ≤ ⟪a x, b y⟫ := by
+            simpa only [sq] using mul_le_of_le_one_right hw0.le hw1
           have h1 : μ * ⟪a x, b y⟫ ^ 2 ≤ μ * ⟪a x, b y⟫ :=
             mul_le_mul_of_nonneg_left hsq_le hμ
           have h2 : μ * ⟪a x, b y⟫ ≤ M x y * ⟪a x, b y⟫ :=
@@ -650,9 +646,10 @@ theorem oneSided_sparse_forster_bound {X Y : Type*} [Fintype X] [Fintype Y]
           have hw_ge : -ε ≤ ⟪a x, b y⟫ := hw_good_true x y hf hbad
           by_cases hM : 0 ≤ M x y
           · rw [max_eq_right hM]
-            nlinarith
+            calc -(ε * M x y) = M x y * (-ε) := by ring
+              _ ≤ M x y * ⟪a x, b y⟫ := mul_le_mul_of_nonneg_left hw_ge hM
           · rw [max_eq_left (le_of_not_ge hM), mul_zero, neg_zero]
-            nlinarith
+            exact mul_nonneg_of_nonpos_of_nonpos (le_of_not_ge hM) hw_neg'.le
     have hEcard_eq : (∑ x : X, ∑ y : Y, if f x y = true then (1 : ℝ) else 0) = (Ecard : ℝ) := by
       rw [← Fintype.sum_prod_type']
       rw [sum_boole]
@@ -673,10 +670,7 @@ theorem oneSided_sparse_forster_bound {X Y : Type*} [Fintype X] [Fintype Y]
             ≤ ∑ x : X, ∑ y : Y, if f x y = true then μ * 1 else 0 := by
               refine sum_le_sum fun x _ => sum_le_sum fun y _ => ?_
               split_ifs
-              · have hwsq : ⟪a x, b y⟫ ^ 2 ≤ 1 := by
-                  have h1 := abs_le.1 (hw_abs x y)
-                  nlinarith
-                exact mul_le_mul_of_nonneg_left hwsq hμ
+              · exact mul_le_mul_of_nonneg_left ((sq_le_one_iff_abs_le_one _).2 (hw_abs x y)) hμ
               · exact le_rfl
           _ = μ * ∑ x : X, ∑ y : Y, if f x y = true then (1 : ℝ) else 0 := by
               rw [mul_sum]
@@ -1123,9 +1117,9 @@ theorem oneSided_directSum_orCompose {X Y : Type*} [Fintype X] [Fintype Y]
             orCompose (k' + 1) f p.1 p.2 = true} : ℝ)
         ≤ ((k' + 1 : ℕ) : ℝ) * (#{p : X × Y | f p.1 p.2 = true} : ℝ) * N ^ k' := hcast
       _ = ((k' + 1 : ℕ) : ℝ) * p₀ * N ^ (k' + 1) := by
-          simp only [p₀]
-          rw [hpow]
-          field_simp [hNpos.ne']
+          simp only [p₀, hpow]
+          rw [mul_assoc ((k' + 1 : ℕ) : ℝ) (_ / N), mul_comm (N ^ k') N, ← mul_assoc (_ / N),
+            div_mul_cancel₀ _ hNpos.ne', ← mul_assoc]
   have hSpos_ub : (lam / L) ^ k *
         (∑ x : Fin k → X, ∑ y : Fin k → Y,
           if orCompose k f x y = true then max 0 (tensorPow W k x y) else 0) ≤
@@ -1145,8 +1139,7 @@ theorem oneSided_directSum_orCompose {X Y : Type*} [Fintype X] [Fintype Y]
             if orCompose k f x y = true then max 0 (tensorPow W k x y) else 0)
         ≤ (lam / L) ^ k * (L ^ k * (√N) ^ k) := mul_le_mul_of_nonneg_left (h1.trans h2) hε_pos.le
       _ = lam ^ k * (√N) ^ k := by
-          rw [div_pow]
-          field_simp [(pow_pos hL k).ne']
+          rw [div_pow, ← mul_assoc, div_mul_cancel₀ _ (pow_pos hL k).ne']
   have hBad_ub : lam ^ k *
         √(((Nat.ceil (2 * √(d : ℝ) / (lam / L) ^ k) + 1 : ℕ) : ℝ) ^ d *
           (#{p : (Fin k → X) × (Fin k → Y) | orCompose k f p.1 p.2 = true} : ℝ)) ≤
@@ -1164,14 +1157,13 @@ theorem oneSided_directSum_orCompose {X Y : Type*} [Fintype X] [Fintype Y]
         ≤ lam ^ k * √(N ^ k) :=
           mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hinside) (pow_nonneg hlam.le k)
       _ = lam ^ k * (√N) ^ k := by rw [hsqrt_pow]
+  have hNk : N ^ k = (√N) ^ k * (√N) ^ k := by
+    rw [← mul_pow, Real.mul_self_sqrt hNpos.le]
+  have hμ_eq : μ ^ k * (√N) ^ k = α ^ k * lam ^ k := by
+    simp only [α, div_pow, mul_pow, div_mul_cancel₀ _ (pow_pos hlam k).ne']
   have hMass_ub : μ ^ k *
         (#{p : (Fin k → X) × (Fin k → Y) | orCompose k f p.1 p.2 = true} : ℝ) ≤
       lam ^ k * (√N) ^ k := by
-    have hNk : N ^ k = (√N) ^ k * (√N) ^ k := by
-      rw [← mul_pow, Real.mul_self_sqrt hNpos.le]
-    have hμ_eq : μ ^ k * (√N) ^ k = α ^ k * lam ^ k := by
-      simp only [α, div_pow, mul_pow]
-      field_simp [(pow_pos hlam k).ne']
     calc μ ^ k * (#{p : (Fin k → X) × (Fin k → Y) | orCompose k f p.1 p.2 = true} : ℝ)
         ≤ μ ^ k * ((k : ℝ) * p₀ * N ^ k) := mul_le_mul_of_nonneg_left hE_ub (pow_nonneg hμ k)
       _ = (μ ^ k * (√N) ^ k) * ((k : ℝ) * p₀) * (√N) ^ k := by rw [hNk]; ring
@@ -1182,13 +1174,7 @@ theorem oneSided_directSum_orCompose {X Y : Type*} [Fintype X] [Fintype Y]
     mul_pos (pow_pos hlam k) (pow_pos (Real.sqrt_pos.2 hNpos) k)
   have hlhs_eq : μ ^ k * (Fintype.card (Fin k → X) : ℝ) * Fintype.card (Fin k → Y) =
       α ^ k * (lam ^ k * (√N) ^ k) := by
-    rw [mul_assoc, hcard_prod]
-    have hNk : N ^ k = (√N) ^ k * (√N) ^ k := by
-      rw [← mul_pow, Real.mul_self_sqrt hNpos.le]
-    have hμ_eq : μ ^ k * (√N) ^ k = α ^ k * lam ^ k := by
-      simp only [α, div_pow, mul_pow]
-      field_simp [(pow_pos hlam k).ne']
-    rw [hNk, ← mul_assoc, hμ_eq]
+    rw [mul_assoc, hcard_prod, hNk, ← mul_assoc, hμ_eq]
     ring
   rw [hlhs_eq, hsqrt_card] at hforster
   have hfinal : α ^ k * (lam ^ k * (√N) ^ k) ≤ (4 * (d : ℝ)) * (lam ^ k * (√N) ^ k) := by
@@ -1243,7 +1229,10 @@ private theorem oneSidedReflection_sum_mulVec_sq {m : ℕ} (hm : 1 ≤ m) (q : F
   rw [sum_add_distrib, sum_sub_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
     ← mul_sum]
   have hcancel : (m : ℝ) * ((2 / (m : ℝ)) ^ 2 * S ^ 2) - (4 / (m : ℝ)) * S * S = 0 := by
-    field_simp [hm_pos.ne']
+    have hm4 : (m : ℝ) * (2 / (m : ℝ)) ^ 2 = 4 / (m : ℝ) := by
+      rw [div_pow, sq (m : ℝ), ← div_div, mul_div_cancel₀ _ hm_pos.ne']
+      norm_num
+    rw [← mul_assoc, hm4]
     ring
   linarith
 
@@ -1268,7 +1257,7 @@ private theorem oneSidedReflection_sum_abs_le {m : ℕ} (hm : 2 ≤ m) :
       sum_congr rfl fun y _ => by split_ifs <;> ring
     rw [hsplit, sum_add_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
     simp only [sum_ite_eq, mem_univ, ↓reduceIte]
-    have h1 : (m : ℝ) * (2 / (m : ℝ)) = 2 := by field_simp [hm_pos.ne']
+    have h1 : (m : ℝ) * (2 / (m : ℝ)) = 2 := mul_div_cancel₀ 2 hm_pos.ne'
     have h2 : 0 ≤ 4 / (m : ℝ) := by positivity
     linarith
   calc ∑ x : Fin m, ∑ y : Fin m, |oneSidedReflection m x y|
@@ -1301,13 +1290,11 @@ theorem two_pow_le_four_mul_signRank_orEq {k m : ℕ} (hk : 1 ≤ k) (hm : orEqA
     simp only [Fintype.card_fin]
     exact Real.sqrt_mul_self hm_pos.le
   have hα : (2 / (m : ℝ)) * √((Fintype.card (Fin m) : ℝ) * Fintype.card (Fin m)) / 1 = 2 := by
-    rw [hsqrtN, div_one]
-    field_simp [hm_pos.ne']
+    rw [hsqrtN, div_one, div_mul_cancel₀ 2 hm_pos.ne']
   have hp₀ : (#{p : Fin m × Fin m | equality p.1 p.2 = true} : ℝ) /
       ((Fintype.card (Fin m) : ℝ) * Fintype.card (Fin m)) = 1 / (m : ℝ) := by
     rw [hcard_eq]
-    simp only [Fintype.card_fin]
-    field_simp [hm_pos.ne']
+    simp only [Fintype.card_fin, ← div_div, div_self hm_pos.ne']
   have hbase := oneSided_directSum_orCompose (equality (X := Fin m)) (oneSidedReflection m)
     (μ := 2 / (m : ℝ)) (lam := 1) (L := 3)
     (by positivity) zero_lt_one (by norm_num)
@@ -1323,17 +1310,18 @@ theorem two_pow_le_four_mul_signRank_orEq {k m : ℕ} (hk : 1 ≤ k) (hm : orEqA
       have hd_le : (d : ℝ) ≤ (2 : ℝ) ^ k := by linarith
       have hd_nat : d ≤ 2 ^ k := by exact_mod_cast hd_le
       have hsqrt_d : √(d : ℝ) ≤ (2 : ℝ) ^ k := by
+        have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ k := one_le_pow₀ (by norm_num)
         calc √(d : ℝ) ≤ √((2 : ℝ) ^ k) := Real.sqrt_le_sqrt hd_le
-          _ ≤ (2 : ℝ) ^ k := by
-              have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ k := one_le_pow₀ (by norm_num)
-              have hsq : √((2 : ℝ) ^ k) ^ 2 ≤ ((2 : ℝ) ^ k) ^ 2 := by
-                rw [Real.sq_sqrt (by positivity)]
-                nlinarith
-              nlinarith [Real.sqrt_nonneg ((2 : ℝ) ^ k)]
+          _ ≤ √(((2 : ℝ) ^ k) ^ 2) :=
+              Real.sqrt_le_sqrt
+                (by simpa only [sq] using le_mul_of_one_le_left (by positivity) h1)
+          _ = (2 : ℝ) ^ k := Real.sqrt_sq (by positivity)
       have hceil_arg : 2 * √(d : ℝ) / ((1 : ℝ) / 3) ^ k ≤ 2 * (6 : ℝ) ^ k := by
         rw [one_div, inv_pow, div_inv_eq_mul]
         calc 2 * √(d : ℝ) * (3 : ℝ) ^ k
-            ≤ 2 * (2 : ℝ) ^ k * (3 : ℝ) ^ k := by gcongr
+            ≤ 2 * (2 : ℝ) ^ k * (3 : ℝ) ^ k :=
+              mul_le_mul_of_nonneg_right
+                (mul_le_mul_of_nonneg_left hsqrt_d zero_le_two) (by positivity)
           _ = 2 * (6 : ℝ) ^ k := by
               rw [show (6 : ℝ) = 2 * 3 by norm_num, mul_pow]
               ring
@@ -1381,8 +1369,9 @@ theorem two_pow_le_four_mul_signRank_orEq {k m : ℕ} (hk : 1 ≤ k) (hm : orEqA
           calc 2 ^ k * k ≤ 2 ^ k * 2 ^ k := Nat.mul_le_mul_left _ hk2
             _ = 2 ^ (2 * k) := by rw [← pow_add, two_mul]
         have hexp : 2 * k ≤ (k + 2) * 2 ^ k := by
-          have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-          nlinarith
+          have h2 : 2 ≤ 2 ^ k := Nat.pow_le_pow_right two_pos hk
+          calc 2 * k = k * 2 := Nat.mul_comm 2 k
+            _ ≤ (k + 2) * 2 ^ k := Nat.mul_le_mul (by omega) h2
         calc 2 ^ k * k ≤ 2 ^ (2 * k) := h2k
           _ ≤ 6 ^ (2 * k) := Nat.pow_le_pow_left (by norm_num) _
           _ ≤ 6 ^ ((k + 2) * 2 ^ k) := Nat.pow_le_pow_right (by norm_num) hexp
@@ -1416,21 +1405,15 @@ private theorem hasFactorNorm_one_identity (m : ℕ) :
     HasFactorNorm 1 (1 : Matrix (Fin m) (Fin m) ℝ) := by
   let u : Fin m → EuclideanSpace ℝ (Fin m) := fun x =>
     WithLp.toLp 2 (fun i : Fin m => if i = x then (1 : ℝ) else 0)
-  refine ⟨zero_le_one, m, u, u, ?_, ?_, ?_⟩
-  · intro x
+  have hunorm : ∀ x : Fin m, ‖u x‖ ≤ 1 := by
+    intro x
     have hsq : ‖u x‖ ^ 2 = 1 := by
       rw [EuclideanSpace.norm_sq_eq]
       change ∑ i : Fin m, ‖if i = x then (1 : ℝ) else 0‖ ^ 2 = 1
       simp only [apply_ite norm, norm_one, norm_zero, apply_ite (· ^ 2), one_pow,
         zero_pow (by norm_num : 2 ≠ 0), sum_ite_eq', mem_univ, ↓reduceIte]
-    nlinarith [norm_nonneg (u x)]
-  · intro y
-    have hsq : ‖u y‖ ^ 2 = 1 := by
-      rw [EuclideanSpace.norm_sq_eq]
-      change ∑ i : Fin m, ‖if i = y then (1 : ℝ) else 0‖ ^ 2 = 1
-      simp only [apply_ite norm, norm_one, norm_zero, apply_ite (· ^ 2), one_pow,
-        zero_pow (by norm_num : 2 ≠ 0), sum_ite_eq', mem_univ, ↓reduceIte]
-    nlinarith [norm_nonneg (u y)]
+    exact ((sq_eq_sq₀ (norm_nonneg (u x)) zero_le_one).1 (by simpa only [one_pow] using hsq)).le
+  refine ⟨zero_le_one, m, u, u, hunorm, hunorm, ?_⟩
   · intro x y
     change (1 : Matrix (Fin m) (Fin m) ℝ) x y = ⟪u x, u y⟫
     rw [PiLp.inner_apply, Matrix.one_apply]
@@ -1625,10 +1608,10 @@ theorem marginComplexity_sparseDisjointness_le (n k : ℕ) :
         · rw [norm_zero, zero_pow (by norm_num : 2 ≠ 0)]
       simp_rw [hterm]
       rw [Finset.sum_ite, sum_const_zero, add_zero, sum_const, x.property, nsmul_eq_mul,
-        Real.norm_eq_abs, sq_abs, div_pow, neg_one_sq]
-      field_simp [hs_pos.ne']
+        Real.norm_eq_abs, sq_abs, div_pow, neg_one_sq, mul_div_assoc', ← add_div,
+        div_eq_one_iff_eq (pow_ne_zero 2 hs_pos.ne')]
       linarith
-    nlinarith [norm_nonneg (u x)]
+    exact ((sq_eq_sq₀ (norm_nonneg (u x)) zero_le_one).1 (by simpa only [one_pow] using hsq)).le
   have hv_norm : ∀ y : X, ‖v y‖ ≤ 2 * (k : ℝ) + 1 := by
     intro y
     have hsq : ‖v y‖ ^ 2 = (2 * (k : ℝ) + 1) ^ 2 := by
@@ -1645,7 +1628,7 @@ theorem marginComplexity_sparseDisjointness_le (n k : ℕ) :
       rw [Finset.sum_ite, sum_const_zero, add_zero, sum_const, y.property, nsmul_eq_mul,
         Real.norm_eq_abs, sq_abs, hss]
       ring
-    nlinarith [norm_nonneg (v y)]
+    exact ((sq_eq_sq₀ (norm_nonneg (v y)) (by positivity)).1 hsq).le
   have hF : HasFactorNorm (2 * (k : ℝ) + 1) F :=
     HasFactorNorm.of_innerProductSpace (by positivity) u v hu_norm hv_norm fun _ _ => rfl
   refine marginComplexity_le hF fun x y => ?_
@@ -1658,7 +1641,7 @@ theorem marginComplexity_sparseDisjointness_le (n k : ℕ) :
           (if y.val i = true then √2 * s else 0) = _
     have h1 : inner ℝ (-1 / s) s = -1 := by
       simp only [RCLike.inner_apply, conj_trivial]
-      field_simp [hs_pos.ne']
+      exact mul_div_cancel₀ (-1) hs_pos.ne'
     have h2 : ∀ i : Fin n,
         inner ℝ (if x.val i = true then √2 / s else 0) (if y.val i = true then √2 * s else 0) =
           if (x.val i && y.val i) = true then 2 else 0 := by
@@ -1668,9 +1651,8 @@ theorem marginComplexity_sparseDisjointness_le (n k : ℕ) :
       · simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_and, inner_zero_left]
       · simp only [Bool.false_eq_true, ↓reduceIte, Bool.and_false, inner_zero_right]
       · simp only [↓reduceIte, Bool.and_self, RCLike.inner_apply, conj_trivial]
-        have hsqrt2 : √2 * √2 = 2 := Real.mul_self_sqrt zero_le_two
-        field_simp [hs_pos.ne']
-        linarith
+        calc √2 * s * (√2 / s) = (√2 * √2) * (s / s) := by ring
+          _ = 2 := by rw [Real.mul_self_sqrt zero_le_two, div_self hs_pos.ne', mul_one]
     simp_rw [h2]
     rw [h1, mul_sum]
     have hmul : (∑ i : Fin n, if (x.val i && y.val i) = true then (2 : ℝ) else 0) =

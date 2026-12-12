@@ -13,9 +13,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Set.Card
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -876,11 +876,7 @@ theorem exists_depth_savitchHPV_le {t s : ℝ} (ht : 1 < t) (hs : 0 < s)
     (one_lt_div (mul_pos hs hsqrt_pos)).mpr ((lt_div_iff₀ hsqrt_pos).mp hslt)
   have hlogR_pos : 0 < Real.logb 2 R := Real.logb_pos (by norm_num) hR_gt_one
   let d : ℕ := ⌊Real.logb 2 R⌋₊ + 1
-  have hR_lt : R < (2 : ℝ) ^ d := by
-    rw [← Real.rpow_logb (x := R) (by norm_num : (0 : ℝ) < 2) (by norm_num) (by linarith),
-      ← Real.rpow_natCast]
-    exact Real.rpow_lt_rpow_of_exponent_lt (by norm_num)
-      (by dsimp only [d]; push_cast; exact Nat.lt_floor_add_one _)
+  have hR_lt : R < (2 : ℝ) ^ d := by real_log [d, Real.logb, Nat.lt_floor_add_one (Real.logb 2 R)]
   have h2d_pos : (0 : ℝ) < (2 : ℝ) ^ d := by positivity
   have hleaf_le : t / ((2 : ℝ) ^ d * Real.sqrt (Real.logb 2 t)) ≤ s := by
     rw [show t / ((2 : ℝ) ^ d * Real.sqrt (Real.logb 2 t)) = s * (R / (2 : ℝ) ^ d) by
@@ -892,13 +888,7 @@ theorem exists_depth_savitchHPV_le {t s : ℝ} (ht : 1 < t) (hs : 0 < s)
     cast_linarith [Nat.floor_le hlogR_pos.le]
   have h4R : 4 * R ≤ (2 + R) ^ 2 := by
     linarith [sq_nonneg (R - 2), sub_sq R 2, add_sq (2 : ℝ) R]
-  have hlog : 2 + Real.logb 2 R ≤ 2 * Real.logb 2 (2 + R) := by
-    have hle := Real.logb_le_logb_of_le (b := 2) (by norm_num) (by linarith) h4R
-    rw [Real.logb_mul (by norm_num) (by linarith),
-      show (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.logb_pow, Real.logb_pow,
-      Real.logb_self_eq_one (by norm_num)] at hle
-    norm_num at hle
-    linarith
+  have hlog : 2 + Real.logb 2 R ≤ 2 * Real.logb 2 (2 + R) := by real_log [Real.logb, h4R]
   have hds := mul_le_mul_of_nonneg_right hd_le hs.le
   have hslog := mul_le_mul_of_nonneg_left hlog hs.le
   rw [add_mul, one_mul] at hds
@@ -909,8 +899,7 @@ private theorem sqrt_four_eq_two : Real.sqrt 4 = 2 := by
   rw [show (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.sqrt_sq (by norm_num)]
 
 private theorem logb_two_sixteen : Real.logb 2 (16 : ℝ) = 4 := by
-  rw [show (16 : ℝ) = (2 : ℝ) ^ (4 : ℕ) by norm_num, Real.logb_pow,
-    Real.logb_self_eq_one (by norm_num)]; norm_num
+  real_log [Real.logb, Real.log_pos one_lt_two]
 
 /-- **Non-asymptotic compression bound at `s = t / log₂ t` (`t ≥ 16`).** -/
 theorem hybridSavitchHPVEnvelope_div_logb_le {t : ℝ} (ht : 16 ≤ t) :
@@ -962,12 +951,10 @@ theorem hybridSavitchHPVEnvelope_div_logb_lt_hpv_and_savitch {t : ℝ} (ht : 16 
       linarith
     have hexp := Real.add_one_le_exp (δ * Real.log 2)
     rw [show (2 : ℝ) ^ u = 4 * Real.exp (δ * Real.log 2) by
-      rw [hu_eq, Real.rpow_add (by norm_num), show (2 : ℝ) ^ (2 : ℝ) = 4 by norm_num,
-        Real.rpow_def_of_pos (by norm_num), mul_comm (Real.log 2) δ, mul_comm]]
+      rw [hu_eq]
+      real_log]
     linarith
-  have hlog_lt : Real.logb 2 (2 + u) < u := by
-    have hlt := Real.logb_lt_logb (b := 2) (by norm_num) (by linarith) h2pow
-    rwa [Real.logb_rpow (by norm_num) (by norm_num)] at hlt
+  have hlog_lt : Real.logb 2 (2 + u) < u := by real_log [Real.logb, h2pow]
   refine ⟨?_, by
     rw [show s * L = t from div_mul_cancel₀ t hL_pos.ne']; exact div_lt_self ht_pos (by linarith)⟩
   calc hybridSavitchHPVEnvelope t s

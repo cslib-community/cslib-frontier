@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Hubs
 import Mathlib.Algebra.Order.Ring.Star
 import Mathlib.Algebra.Order.Star.Real
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -174,19 +175,32 @@ private theorem prop_crossing_term {J : Type} [Fintype J] (Ψ : J → α → β 
   obtain ⟨j, hj⟩ := prop_crossing_some F Ψ hΨ x y v u
   have hJ0 : (0 : ℝ) < Fintype.card J := Nat.cast_pos.2 (@Fintype.card_pos _ _ ⟨j⟩)
   refine ⟨j, ?_⟩
-  have hexp (s s' : ℝ) (n : ℕ) (e : ℝ) :
-      (Fintype.card α : ℝ) ^ s * (Fintype.card β : ℝ) ^ s' * (n : ℝ) ^ e ≤
+  have hpos_of {n : ℕ} (h0 : n = 0 → ∀ a b c d, Ψ j a b c d = 0) : 0 < n :=
+    Nat.pos_of_ne_zero fun hn => by
+      have hle : F (push ![x, y, v, u] (four (Ψ j))) ≤ 0 := by
+        simpa only [Finset.univ_eq_empty, Finset.sum_empty] using F.le_sum _ _ <|
+          (CoveredBy.withEntry (four (Ψ j)) (fun i : Fin 0 => i.elim0) fun z => by
+            simpa [four] using h0 hn (z 0) (z 1) (z 2) (z 3)).push ![x, y, v, u]
+      have hpos : 0 < (Fintype.card α : ℝ) ^ F.wireExponent x v *
+          (Fintype.card β : ℝ) ^ F.wireExponent y u := by positivity
+      nlinarith [mul_nonpos_of_nonneg_of_nonpos hJ0.le hle]
+  have hRj : 0 < R j := hpos_of fun h0 a b c d => by
+    obtain ⟨_, _, hgw⟩ := hR j
+    simpa [h0] using hgw a b c d
+  have hLj : 0 < L j := hpos_of fun h0 a b c d => by
+    obtain ⟨_, _, hgw⟩ := hL j
+    simpa [h0] using hgw a b c d
+  have hexp (s s' : ℝ) {n : ℕ} (hn : 0 < n) (e : ℝ) :
+      (Fintype.card α : ℝ) ^ s * (Fintype.card β : ℝ) ^ s' * (n : ℝ) ^ e =
         Real.exp (Real.log (Fintype.card α) * s + Real.log (Fintype.card β) * s' +
           Real.log n * e) := by
-    rw [Real.rpow_def_of_pos hα, Real.rpow_def_of_pos hβ, Real.exp_add, Real.exp_add]
-    exact mul_le_mul_of_nonneg_left (rpow_le_exp n e) (by positivity)
-  have hm := le_min ((prop_crossing_hubs_c F (hR j) x y v u o o').trans (hexp _ _ _ _))
-    ((prop_crossing_hubs_b F (hL j) x y v u w w').trans (hexp _ _ _ _))
+    rw [Real.rpow_def_of_pos hα, Real.rpow_def_of_pos hβ, Real.rpow_def_of_pos (Nat.cast_pos.2 hn),
+      Real.exp_add, Real.exp_add]
+  have hm := le_min ((prop_crossing_hubs_c F (hR j) x y v u o o').trans_eq (hexp _ _ hRj _))
+    ((prop_crossing_hubs_b F (hL j) x y v u w w').trans_eq (hexp _ _ hLj _))
   rw [← Real.exp_monotone.map_min] at hm
   have h2 := hj.trans (mul_le_mul_of_nonneg_left hm hJ0.le)
-  rw [Real.rpow_def_of_pos hα, Real.rpow_def_of_pos hβ, ← Real.exp_add] at h2
-  nth_rewrite 1 [← Real.exp_log hJ0] at h2
-  rwa [← Real.exp_add, Real.exp_le_exp] at h2
+  real_log [h2]
 
 end Hubs
 
@@ -257,12 +271,10 @@ private theorem prop_crossing_products {κ : ℝ} (hκ : 0 < κ)
   filter_upwards [eventually_log_le_mul_sqrt hA (η := δ * κ) (by positivity),
     eventually_ge_atTop 1] with n hlog hn M hM
   have hsn : 0 < √(n : ℝ) := Real.sqrt_pos.2 (Nat.cast_pos.2 hn)
-  have h2 : Real.log ((M : ℝ) + 1) ≤ δ * κ * √(n : ℝ) :=
-    (Real.log_le_log (by positivity) (by linarith)).trans hlog
-  have hsc : (stateCount M : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (lowStates_card_pos M).ne'
-  rw [Nat.cast_mul, Nat.cast_add, Nat.cast_one, Real.log_mul (by positivity) hsc, add_mul,
-    mul_left_comm (√(M : ℝ) / √(n : ℝ)) κ, div_mul_cancel₀ _ hsn.ne']
-  linarith [hup M]
+  have hsc : (0 : ℝ) < stateCount M := Nat.cast_pos.2 (lowStates_card_pos M)
+  have hM1 : (M : ℝ) + 1 ≤ A * n + 1 := by linarith
+  have hupM := hup M
+  real_log [hM1]
 
 /-- Proof of Proposition B.3, the tensors: for every `δ > 0` there are `s > 0` and finite sets
 `α, β` (the paper's `κ √n₀` and the classes of states) with `ln |α| = (p ± δ) s` and

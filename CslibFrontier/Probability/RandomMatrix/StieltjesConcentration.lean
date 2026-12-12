@@ -660,14 +660,16 @@ theorem hasSubgaussianMGF_eigCount_Icc_sub_mean {𝕜 : Type*} [RCLike 𝕜] {m 
   exact hc_eq ▸ hsub
 
 /-- Two-sided exponential concentration `P(|N_H([a, b]) - 𝔼 N_H([a, b])| ≥ u) ≤ 2 exp(-u² / (2 m))`
-for closed-interval eigenvalue counts of any independent-row Hermitian random matrix. -/
-theorem measure_abs_eigCount_Icc_sub_mean_ge_le {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
+for closed-interval eigenvalue counts of any independent-row Hermitian random matrix of order
+`m > 0`. -/
+theorem measure_abs_eigCount_Icc_sub_mean_ge_le {𝕜 : Type*} [RCLike 𝕜] {m : ℕ} (hm : 0 < m)
     {μ : ∀ r : Fin m, Measure (HermitianRow 𝕜 r)} [∀ r, IsProbabilityMeasure (μ r)]
     (s a b : ℝ) {u : ℝ} (hu : 0 ≤ u) :
     let N := fun v => (eigCount (isHermitian_smul_hermitianOfRows s v).eigenvalues (Icc a b) : ℝ)
     (Measure.pi μ).real {v | u ≤ |N v - ∫ w, N w ∂Measure.pi μ|} ≤
-      2 * exp (-u ^ 2 / (2 * (m : ℝ))) :=
-  measureReal_abs_ge_le_of_hasSubgaussianMGF
+      2 * exp (-u ^ 2 / (2 * (m : ℝ))) := by
+  have _ := hm
+  exact measureReal_abs_ge_le_of_hasSubgaussianMGF
     (hasSubgaussianMGF_eigCount_Icc_sub_mean (μ := μ) s a b) hu
 
 private theorem continuous_empiricalStieltjes_smul {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}

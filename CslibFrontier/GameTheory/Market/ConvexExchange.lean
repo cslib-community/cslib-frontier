@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Market.GrossSubstitutes
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Analysis.ReverseHolder
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -432,13 +433,8 @@ private theorem rpow_sub_one_div_lt {ρ z : ℝ} (hρ1 : ρ < 1) (hρ0 : ρ ≠ 
   rcases lt_or_gt_of_ne hρ0 with hneg | hpos
   · have h1ρ : 0 < 1 - ρ := by linarith
     have hz' : 0 < z := hz_pos hneg
-    have hpow : (z ^ ρ) ^ (1 / (1 - ρ)) * z ^ (-ρ / (1 - ρ)) = 1 := by
-      rw [← Real.rpow_mul hz, ← Real.rpow_add hz',
-        show ρ * (1 / (1 - ρ)) + -ρ / (1 - ρ) = 0 by field_simp [h1ρ.ne']; ring, Real.rpow_zero]
-    have hne' : z ^ ρ ≠ z := fun heq => hne <| by
-      rw [heq, ← Real.rpow_add hz', show 1 / (1 - ρ) + -ρ / (1 - ρ) = 1 by
-        field_simp [h1ρ.ne']; ring, Real.rpow_one] at hpow
-      exact hpow
+    have hpow : (z ^ ρ) ^ (1 / (1 - ρ)) * z ^ (-ρ / (1 - ρ)) = 1 := by real_log
+    have hne' : z ^ ρ ≠ z := fun heq => hne (by real_log [heq])
     have hlt := (Real.geom_mean_lt_arith_mean2_weighted_iff_of_pos
       (div_pos one_pos h1ρ) (div_pos (neg_pos.2 hneg) h1ρ)
       (Real.rpow_nonneg hz ρ) hz (by field_simp [h1ρ.ne']; ring)).2 hne'
@@ -499,20 +495,12 @@ theorem demandSet_cesUtility_eq [Nonempty G] {α p : G → ℝ} {ρ m : ℝ}
       exact (div_le_one hm_pos).2 hb.1.2
     -- First-order optimality identity: `α g * (xStar g) ^ ρ = w g * SStar`.
     have hterm_eq (g : G) : α g * (xStar g) ^ ρ = w g * (m * (m / D) ^ (ρ - 1)) := by
-      have hpow : (xStar g) ^ (ρ - 1) = (p g / α g) * (m / D) ^ (ρ - 1) := by
-        dsimp only [xStar]
-        rw [cesDemand_apply,
-          Real.mul_rpow (div_nonneg (Real.rpow_nonneg (hα g).le _) (Real.rpow_nonneg (hp g).le _))
-            (div_nonneg hm_pos.le hD_pos.le),
-          Real.div_rpow (Real.rpow_nonneg (hα g).le _) (Real.rpow_nonneg (hp g).le _),
-          ← Real.rpow_mul (hα g).le, ← Real.rpow_mul (hp g).le,
-          show 1 / (1 - ρ) * (ρ - 1) = -1 by field_simp [h1ρ_pos.ne']; ring,
-          Real.rpow_neg_one, Real.rpow_neg_one, inv_div_inv]
-      have hsplit : (xStar g) ^ ρ = xStar g * (xStar g) ^ (ρ - 1) := by
-        rw [Real.rpow_sub_one (hx_pos g).ne', mul_div_cancel₀ _ (hx_pos g).ne']
-      rw [hsplit, hpow]
-      dsimp only [w]
-      field_simp [(hα g).ne', hm_pos.ne']
+      have := hα g
+      have := hp g
+      have hD_def : (∑ k : G, (α k) ^ (1 / (1 - ρ)) * (p k) ^ (-ρ / (1 - ρ))) = D := rfl
+      dsimp only [w, xStar]
+      rw [cesDemand_apply, hD_def]
+      real_log
     have hSStar_eq : SStar = m * (m / D) ^ (ρ - 1) := by
       simp only [SStar, hterm_eq, ← sum_mul, hw_sum, one_mul]
     have hsum_b : ∑ g : G, α g * (b g) ^ ρ = SStar * ∑ g : G, w g * (z g) ^ ρ := by
@@ -686,26 +674,16 @@ theorem convexOn_cesTransformedDemand [Nonempty G] {α w : G → ℝ} {ρ_i : �
     have hv_eq : v σ = D ^ (1 / q) := by
       dsimp only [v]; rw [cesUtility_of_pos_exp hq_pos, ← hD_eq_sum]
     have hv_pos : 0 < v σ := by rw [hv_eq]; exact Real.rpow_pos_of_pos hD_pos _
-    refine ⟨hf_pos, hv_pos, (sq_eq_sq₀ (Real.rpow_nonneg hinc_pos.le _)
-      (mul_nonneg (mul_nonneg (Real.rpow_nonneg hf_pos.le _)
-        (Real.rpow_nonneg (hσ g).le _)) (Real.rpow_nonneg hv_pos.le _))).1 ?_⟩
-    have hσg_sq : σ g * (σ g) ^ (a₂ * 2) = ((σ g) ^ 2) ^ (1 / (1 - ρ_i)) := by
-      rw [← Real.rpow_natCast (σ g) 2, ← Real.rpow_mul (hσ g).le,
-        ← Real.rpow_one_add' (hσ g).le (by positivity)]
-      congr 1; dsimp only [a₂]; push_cast; field_simp [h1ρi_pos.ne']; ring
-    rw [show (M σ) ^ 2 = ∑ k : G, w k * (σ k) ^ (2 : ℝ) by
-        dsimp only [M]; rw [← Real.rpow_two, ← Real.rpow_mul hinc_pos.le]; norm_num,
-      ← hinc_eq, mul_pow, mul_pow, ← Real.rpow_two, ← Real.rpow_mul hf_pos.le,
-      ← Real.rpow_two, ← Real.rpow_mul (hσ g).le, ← Real.rpow_two, ← Real.rpow_mul hv_pos.le,
-      hv_eq, ← Real.rpow_mul hD_pos.le,
-      show 1 / q * (a₃ * 2) = 1 by dsimp only [q, a₃]; field_simp [h1ρi_pos.ne', hρ_hi.ne],
-      show a₁ * 2 = 1 by dsimp only [a₁]; norm_num, Real.rpow_one, Real.rpow_one]
-    dsimp only [f]; rw [cesTransformedDemand_apply, cesDemand_apply]
-    change expenditure (fun k => (σ k) ^ 2) w =
-      σ g * ((β g / ((σ g) ^ 2) ^ (1 / (1 - ρ_i))) * (expenditure (fun k => (σ k) ^ 2) w / D)) /
-        β g * (σ g) ^ (a₂ * 2) * D
-    rw [← hσg_sq]
-    field_simp [(hβ_pos g).ne', hD_pos.ne', (hσ g).ne', (Real.rpow_pos_of_pos (hσ g) _).ne']
+    refine ⟨hf_pos, hv_pos, ?_⟩
+    have := hα g
+    have := hσ g
+    have : ρ_i ≠ 0 := hρ_hi.ne
+    have hD_def :
+        (∑ k : G, (α k) ^ (1 / (1 - ρ_i)) * ((σ k) ^ 2) ^ (-ρ_i / (1 - ρ_i))) = D := rfl
+    dsimp only [M, f]
+    rw [hv_eq, cesTransformedDemand_apply, cesDemand_apply, hinc_eq, hD_def]
+    dsimp only [a₁, a₂, a₃, q, β]
+    real_log
   set σ := c₁ • σ₁ + c₂ • σ₂
   have hσ_pos : ∀ k, 0 < σ k := hconv_dom hσ₁ hσ₂ hc₁ hc₂ hcsum
   obtain ⟨hf₁_pos, hv₁_pos, hM₁⟩ := hkey σ₁ hσ₁
@@ -805,9 +783,7 @@ theorem isHomogeneousDegZero_excessDemandFn : IsHomogeneousDegZero E.excessDeman
         ∑ k : G, (E.weight i k) ^ (1 / (1 - E.rho i)) * (p k) ^ (-E.rho i / (1 - E.rho i)) := by
     rw [mul_sum]
     exact sum_congr rfl fun k _ => by rw [Real.mul_rpow hc.le (hp k).le]; ring
-  have hc_pow : c ^ (1 / (1 - E.rho i)) * c ^ (-E.rho i / (1 - E.rho i)) = c := by
-    rw [← Real.rpow_add hc, show 1 / (1 - E.rho i) + -E.rho i / (1 - E.rho i) = 1 by
-      field_simp [h1ρ]; ring, Real.rpow_one]
+  have hc_pow : c ^ (1 / (1 - E.rho i)) * c ^ (-E.rho i / (1 - E.rho i)) = c := by real_log
   rw [Real.mul_rpow hc.le (hp g).le, hden]
   calc (E.weight i g) ^ (1 / (1 - E.rho i)) /
           (c ^ (1 / (1 - E.rho i)) * (p g) ^ (1 / (1 - E.rho i))) *
@@ -989,9 +965,8 @@ private theorem gjerstadMarket_excessDemand_zero {ρ a p : ℝ}
       rw [mul_add, show t ^ γ = (1 - p) ^ γ / p ^ γ from Real.div_rpow hq0.le hp0.le γ]
       field_simp [(Real.rpow_pos_of_pos hp0 γ).ne']
     have hnum : c / p ^ (1 / (1 - ρ)) * m = c * (m / p) * p ^ γ := by
-      calc c / p ^ (1 / (1 - ρ)) * m = c * (m / p) * (p / p ^ (1 / (1 - ρ))) := by
-              field_simp [hp0.ne', (Real.rpow_pos_of_pos hp0 _).ne']
-        _ = c * (m / p) * p ^ γ := by rw [hp_pow]
+      rw [← hp_pow]
+      field_simp [hp0.ne', (Real.rpow_pos_of_pos hp0 _).ne']
     change (c / p ^ (1 / (1 - ρ))) * (m / (c * p ^ γ + (1 - p) ^ γ)) = _
     rw [← mul_div_assoc, hnum, hD]
     field_simp [(Real.rpow_pos_of_pos hp0 γ).ne', (add_pos hc_pos htγ_pos).ne']
@@ -1010,8 +985,7 @@ private theorem gjerstadMarket_excessDemand_zero {ρ a p : ℝ}
     congr 1; congr 1
     field_simp [hb_pos.ne', hden1.ne', (add_pos (inv_pos.2 hb_pos) htγ_pos).ne']
   rw [hZ]
-  have ht_mul1 : t ^ γ * t ^ (1 - γ) = t := by
-    rw [← Real.rpow_add ht_pos, add_sub_cancel, Real.rpow_one]
+  have ht_mul1 : t ^ γ * t ^ (1 - γ) = t := by real_log
   field_simp [hden1.ne', hden2.ne']
   linear_combination -b * ht_mul1
 
@@ -1114,24 +1088,13 @@ private theorem existsUnique_sinh_div_sinh_eq {α b : ℝ} (hb0 : 0 < b) (hba : 
   have huL_lt_uR : uL < uR := lt_of_lt_of_le (by linarith) (le_max_left _ _)
   have huR_ge1 : 1 ≤ uR := (le_max_left _ _).trans (le_max_right _ _)
   have huR_lt : Real.sinh (α * uR) / Real.sinh uR < b := by
-    have h2e : 2 * Real.exp (-uR) ≤ Real.exp uR :=
-      calc 2 * Real.exp (-uR) ≤ Real.exp (2 * uR) * Real.exp (-uR) :=
-            mul_le_mul_of_nonneg_right (by linarith [Real.add_one_le_exp (2 * uR)])
-              (Real.exp_pos (-uR)).le
-        _ = Real.exp uR := by rw [← Real.exp_add]; congr 1; ring
+    have h2e : 2 * Real.exp (-uR) ≤ Real.exp uR := by
+      real_log [show (2 : ℝ) ≤ Real.exp (2 * uR) by linarith [Real.add_one_le_exp (2 * uR)]]
     have hlog_le : (Real.log (2 / b) + 1) / (1 - α) ≤ uR :=
       (le_max_right _ _).trans (le_max_right _ _)
-    have hexp_lt : 2 / b < Real.exp ((1 - α) * uR) := by
-      rw [← Real.exp_log (div_pos two_pos hb0)]
-      exact Real.exp_lt_exp.2 (by
-        have h1 := (div_le_iff₀ (by linarith : 0 < 1 - α)).1 hlog_le
-        linarith [mul_comm uR (1 - α)])
     have h2_lt : 2 * Real.exp (α * uR) < b * Real.exp uR := by
-      have h := mul_lt_mul_of_pos_left hexp_lt (Real.exp_pos (α * uR))
-      rw [← Real.exp_add, show α * uR + (1 - α) * uR = uR by ring] at h
-      have h' := mul_lt_mul_of_pos_left h hb0
-      rwa [show b * (Real.exp (α * uR) * (2 / b)) = 2 * Real.exp (α * uR) by
-        field_simp [hb0.ne']] at h'
+      have h1 := (div_le_iff₀ (by linarith : 0 < 1 - α)).1 hlog_le
+      real_log [h1]
     have hsh_lo : Real.exp uR / 4 ≤ Real.sinh uR := by rw [Real.sinh_eq]; linarith
     have hsh_hi : Real.sinh (α * uR) ≤ Real.exp (α * uR) / 2 := by
       rw [Real.sinh_eq]; linarith [Real.exp_pos (-(α * uR))]
@@ -1206,8 +1169,7 @@ theorem gjerstadMarket_exists_disconnected_equilibria {ρ a : ℝ}
       funext g; fin_cases g <;> simp
     rw [← hvec, gjerstadMarket_isWalrasianEquilibrium_iff hρ1 hρ0 ha (by linarith) (by linarith),
       show (1 - (1 - pStar)) / (1 - pStar) = tStar⁻¹ by rw [sub_sub_cancel, ← inv_div, htStar_eq]]
-    have ht_mul : tStar ^ γ * tStar ^ (1 - γ) = tStar := by
-      rw [← Real.rpow_add ht0, add_sub_cancel, Real.rpow_one]
+    have ht_mul : tStar ^ γ * tStar ^ (1 - γ) = tStar := by real_log
     change b * (tStar⁻¹ - 1) = (tStar⁻¹) ^ γ - (tStar⁻¹) ^ (1 - γ)
     rw [Real.inv_rpow ht0.le, Real.inv_rpow ht0.le]
     calc b * (tStar⁻¹ - 1) = -(b * (tStar - 1)) / tStar := by field_simp [ht0.ne']; ring
@@ -1222,8 +1184,7 @@ theorem gjerstadMarket_exists_disconnected_equilibria {ρ a : ℝ}
   have htq_gt1 : 1 < tq := (one_lt_div hq0).2 (by linarith)
   set uq : ℝ := Real.log tq / 2
   have huq_pos : 0 < uq := div_pos (Real.log_pos htq_gt1) two_pos
-  have hexp_uq : Real.exp (2 * uq) = tq := by
-    rw [mul_div_cancel₀ _ two_ne_zero, Real.exp_log (by linarith)]
+  have hexp_uq : Real.exp (2 * uq) = tq := by real_log
   have huq_eq : uq = uStar := huStar_uniq uq ⟨huq_pos, by
     rw [← hH_eq uq huq_pos, hexp_uq, ← heq_q, mul_div_cancel_right₀ _ (sub_pos.2 htq_gt1).ne']⟩
   have htq_eq : (1 - q) / q = (1 - pStar) / pStar := by

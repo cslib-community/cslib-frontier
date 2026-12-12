@@ -90,8 +90,6 @@ theorem wordLength_inSpace : ComputableInSpace List.length encBits encNat
 private theorem wordTake_inSpace : ComputableInSpace
     (fun p : List Bool × ℕ => p.1.take p.2) (encProd encBits encNat) encBits
     (fun p => (encProd encBits encNat p).length) := by
-  have : ComputableInSpace List.reverse encBits encBits (fun w => (encBits w).length) := bitsReverse
-  have := budget_comp_linear wordLength_inSpace (fst encBits encNat)
   refine (budget_comp_linear bitsReverse (budget_comp_linear bitsDrop
     (f := fun p : List Bool × ℕ => (p.1.reverse, p.1.length - p.2)) (by space))).of_enc_eq
     fun p => by rw [← List.reverse_take, List.reverse_reverse]
@@ -234,7 +232,7 @@ theorem state_inSpace (e : Q ≃ Fin s) : ComputableInSpace (state e) encNat
   classical
   let tags := List.ofFn fun i : Fin (s + 1) => (stateIndex e).symm i
   have h := dispatch tags none (fun tag _ => tag)
-    (fun tag => budget_const (encB := encFinite (Option Q)) tag)
+    (fun tag _ => budget_const (encB := encFinite (Option Q)) tag)
     (of_inO (ComputableInDegree.id' (enc := encNat)).inO_one)
   refine h.of_enc_eq ?_
   intro n
@@ -260,13 +258,8 @@ private theorem payload_inSpace (e : Q ≃ Fin s) : ComputableInSpace
   classical
   have := state_inSpace e
   have := trackOffset_inSpace (k := k) (s := s)
-  have := cells_inSpace
   have := budget_comp_linear (encIn := encArgs) readNat_inSpace
     (f := fun p : ℕ × List Bool => (p.2, 1, (s + 1).size)) (by space)
-  have := budget_comp_linear (encIn := encArgs) (bitsGetD false)
-    (f := fun p : ℕ × List Bool => (p.2, trackOffset k s p.1)) (by space)
-  have := budget_comp_linear (encIn := encArgs) (bitsGetD false)
-    (f := fun p : ℕ × List Bool => (p.2, trackOffset k s p.1 + 1)) (by space)
   have hheads : ComputableInSpace (fun p : ℕ × List Bool => (payload (k := k) e p.1 p.2).2.1)
       encArgs (encPi (Index := Option (Fin k)) encNat) (fun p => (encArgs p).length) :=
     pi_linear fun i => by
@@ -289,7 +282,6 @@ private theorem payload_inSpace (e : Q ≃ Fin s) : ComputableInSpace
 /-- Uniform native parser. Zero width, malformed length and FAIL all return `none`. -/
 theorem parse_inSpace (e : Q ≃ Fin s) : ComputableInSpace (parse (k := k) e) encArgs
     (encSilentOption encRawResult) (fun p => (encArgs p).length) := by
-  have := budget_comp_linear (encIn := encArgs) wordLength_inSpace (snd encNat encBits)
   have := budget_comp_linear (encIn := encArgs)
     (of_inO (.of_linear (ListEncoding.headD (enc₁ := encBool) (enc := encBits) false)))
     (snd encNat encBits)
@@ -406,24 +398,23 @@ theorem toView_payload (e : Q ≃ Fin s) (b : ℕ) [NeZero b]
     simp only [trackOffset, Fin.val_succ, Fin.val_castAdd, Fin.val_natAdd]
     omega
   apply Prod.ext
-  · apply Prod.ext
+  · apply BlockControl.ext
     · change state e (readNat (List.ofFn bits) 1 (s + 1).size) = _
       rw [hstate]
       rfl
-    · apply Prod.ext
-      · funext head
-        change (readNat (List.ofFn bits)
-          (1 + (s + 1).size + ((finSuccEquiv k).symm head).val * b.size) b.size % b :
-          ZMod b) = _
-        rw [ZMod.natCast_mod, hheads]
-        rfl
-      · change (if (List.ofFn bits).getD (trackOffset k s b + 1) false then _ else
-          if (List.ofFn bits).getD (trackOffset k s b) false then _ else _) = _
-        have hzero := htrack (0 : Fin 2)
-        have hone := htrack (1 : Fin 2)
-        simp only [Fin.val_zero, Fin.val_one, Nat.add_zero] at hzero hone
-        rw [hzero, hone]
-        rfl
+    · funext head
+      change (readNat (List.ofFn bits)
+        (1 + (s + 1).size + ((finSuccEquiv k).symm head).val * b.size) b.size % b :
+        ZMod b) = _
+      rw [ZMod.natCast_mod, hheads]
+      rfl
+    · change (if (List.ofFn bits).getD (trackOffset k s b + 1) false then _ else
+        if (List.ofFn bits).getD (trackOffset k s b) false then _ else _) = _
+      have hzero := htrack (0 : Fin 2)
+      have hone := htrack (1 : Fin 2)
+      simp only [Fin.val_zero, Fin.val_one, Nat.add_zero] at hzero hone
+      rw [hzero, hone]
+      rfl
   · funext tape port residue
     let offset := trackOffset k s b + 2 + tape.val * (6 * b)
     let index := port.val * b + residue.val
