@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.GhostLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Sum the consecutive width words of an external bundle
