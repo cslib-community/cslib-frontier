@@ -18,6 +18,7 @@ public import Mathlib.RingTheory.Localization.FractionRing
 import CslibFrontier.Foundations.Data.MvPolynomial.SplitRank
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
+import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.ComputeDegree
 
 /-!
@@ -197,16 +198,6 @@ theorem card_simplexFinset (K D : ℕ) : (simplexFinset K D).card = Nat.choose (
       obtain ⟨_, _, heq⟩ := Finset.mem_image.1 h2
       exact hne (by simpa only [Fin.snoc_last] using (congrFun heq (Fin.last K)).symm)
 
-/-- Elementary box upper bound `Nat.choose (D + K) K ≤ (D + 1) ^ K`. -/
-private theorem choose_add_le_pow (K D : ℕ) : Nat.choose (D + K) K ≤ (D + 1) ^ K := by
-  rw [← card_simplexFinset K D]
-  calc
-    (simplexFinset K D).card ≤ (Fintype.piFinset fun _ : Fin K => Finset.range (D + 1)).card :=
-          Finset.card_filter_le _ _
-    _ = (D + 1) ^ K := by
-          rw [Fintype.card_piFinset, Finset.prod_const, Finset.card_range,
-            Finset.card_univ, Fintype.card_fin]
-
 open scoped Classical in
 /-- Explicit finite Shpilka–Volkovich simplex hitting set
 `{svGenEval α K a (b ∘ e) : a ∈ A^K, ∑ e ≤ D} ⊆ E^n`. -/
@@ -247,7 +238,7 @@ theorem card_svHittingSet_poly_bound {E : Type*} [CommRing E] {n K D d : ℕ}
     (svHittingSet α K D A b).card
         ≤ A.card ^ K * Nat.choose (D + K) K := card_svHittingSet_le α K D A b
     _ ≤ (n ^ 2 * d) ^ K * (D + 1) ^ K :=
-          Nat.mul_le_mul (Nat.pow_le_pow_left h1 K) (choose_add_le_pow K D)
+          Nat.mul_le_mul (Nat.pow_le_pow_left h1 K) (Nat.choose_add_le_add_one_pow D K)
     _ ≤ (n ^ 2 * d) ^ K * (2 * n * d) ^ K := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h2 K)
     _ = 2 ^ K * n ^ (3 * K) * d ^ (2 * K) := by ring
 

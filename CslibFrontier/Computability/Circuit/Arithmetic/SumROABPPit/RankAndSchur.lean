@@ -361,15 +361,11 @@ private theorem exists_rank_factorization {K : Type*} [Field K] {w r : ℕ}
   exact ⟨U, V, hA.symm, le_antisymm (Matrix.rank_le_width U) hrl,
     le_antisymm (Matrix.rank_le_height V) hrr⟩
 
-private theorem exists_right_inv_of_rank_eq {K : Type*} [Field K] {w r : ℕ}
-    (V : Matrix (Fin r) (Fin w) K) (hr : V.rank = r) :
-    ∃ U : Matrix (Fin w) (Fin r) K, V * U = 1 :=
-  Matrix.exists_mul_eq_one_of_rank_eq_card (hr.trans (Fintype.card_fin r).symm)
-
 private theorem exists_left_inv_of_rank_eq {K : Type*} [Field K] {w r : ℕ}
     (U : Matrix (Fin w) (Fin r) K) (hr : U.rank = r) :
     ∃ V : Matrix (Fin r) (Fin w) K, V * U = 1 := by
-  obtain ⟨W, hW⟩ := exists_right_inv_of_rank_eq Uᵀ (by rwa [Matrix.rank_transpose])
+  obtain ⟨W, hW⟩ := Matrix.exists_mul_eq_one_of_rank_eq_card
+    (A := Uᵀ) (by rw [Matrix.rank_transpose, hr, Fintype.card_fin])
   exact ⟨Wᵀ, by simpa only [Matrix.transpose_mul, Matrix.transpose_transpose,
     Matrix.transpose_one] using congrArg Matrix.transpose hW⟩
 
@@ -557,7 +553,8 @@ theorem exists_sequential_block_normalization {K : Type*} [Field K] {w r s : ℕ
       rwa [List.getElem_ofFn, List.getElem_ofFn] at h
     obtain ⟨U, V, hUV, hUr, hVr, hcouple⟩ := exists_coupled_rank_factorization k B hsingle hadj
     obtain ⟨V₀, hV₀⟩ := exists_left_inv_of_rank_eq (U 0) (hUr 0)
-    obtain ⟨U_end, hU_end⟩ := exists_right_inv_of_rank_eq (V (Fin.last k)) (hVr (Fin.last k))
+    obtain ⟨U_end, hU_end⟩ := Matrix.exists_mul_eq_one_of_rank_eq_card
+      ((hVr (Fin.last k)).trans (Fintype.card_fin r).symm)
     let Icol : Matrix (Fin w) (Fin r) K := colBlock (1 : Matrix (Fin r) (Fin r) K) 0
     let Irow : Matrix (Fin r) (Fin w) K := rowBlock (1 : Matrix (Fin r) (Fin r) K) 0
     have hexP : ∀ t : Fin (k + 2), ∃ Pt : (Matrix (Fin w) (Fin w) K)ˣ,
@@ -702,7 +699,7 @@ theorem schur_poly_identity {K : Type*} [Field K] {n w r : ℕ} (hrw : r ≤ w)
   have h00 : A11.det * D22 0 0 = (C21 * A11.adjugate * B12) 0 0 := by
     have hsub : D22 0 0 = (C21 * ⅟A11 * B12) 0 0 := sub_eq_zero.mp hschur0
     calc
-      A11.det * D22 0 0 = (A11.det • (C21 * ⅟A11 * B12)) 0 0 := by rw [hsub]; rfl
+      A11.det * D22 0 0 = (A11.det • (C21 * ⅟A11 * B12)) 0 0 := congrArg (A11.det * ·) hsub
       _ = (C21 * (A11.det • ⅟A11) * B12) 0 0 := by rw [← Matrix.smul_mul, Matrix.mul_smul]
       _ = (C21 * A11.adjugate * B12) 0 0 := by rw [hinv_eq]
   simp only [Matrix.smul_apply, smul_eq_mul, map_mul]
@@ -825,7 +822,9 @@ theorem exists_greedy_rank_decomp {σ F : Type*} [Field F] {w r : ℕ} (hrw : r 
       intro a' hd ha'b hrka'
       obtain ⟨q, ha'q, hq_lt, hq_gt, hq1_le⟩ := Nat.exists_not_and_succ
         (P := fun k => genericRank (prod a' k) ≤ r) ha'b
-        (fun h => by rw [hone_rk a'] at h; omega)
+        (fun h => by
+          rw [hone_rk a'] at h
+          omega)
         hrka'.le
       have hblk_rk : genericRank (prod a' (q + 1)) = r :=
         le_antisymm hq1_le (hrka' ▸ hmono_r (by omega) (by omega))

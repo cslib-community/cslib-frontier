@@ -15,6 +15,8 @@ public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Algebra.Polynomial.AlgebraMap
 public import Mathlib.RingTheory.AlgebraicIndependent.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.IndividualDegreeEval
+import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.Polynomial.FieldDivision
 
 /-!
@@ -150,13 +152,9 @@ private theorem homogeneous_relation_eq_zero {E : Type*} [Field E] {p₁ p₂ : 
       rw [Finset.fold_max_lt]
       refine ⟨by positivity, fun a ha => ?_⟩
       have hak : a ≤ k := Nat.lt_succ_iff.1 (Finset.mem_range.1 ha)
-      have h2 := Polynomial.natDegree_mul_le (p := Polynomial.C (c a)) (q := f ^ a)
-      have h3 := Polynomial.natDegree_pow_le (p := q) (n := k + 1 - a)
-      rw [Polynomial.natDegree_C, zero_add, Polynomial.natDegree_pow] at h2
-      rw [hq_deg, mul_zero] at h3
-      refine (Polynomial.natDegree_mul_le.trans (Nat.add_le_add h2 h3)).trans_lt ?_
-      rw [add_zero]
-      exact Nat.mul_lt_mul_of_pos_right (by omega) (by omega)
+      have hterm : (Polynomial.C (c a) * f ^ a * q ^ (k + 1 - a)).natDegree ≤ a * f.natDegree := by
+        nat_degree
+      exact hterm.trans_lt (Nat.mul_lt_mul_of_pos_right (by omega) (by omega))
     have hdeg_eq : (Polynomial.C (c (k + 1)) * f ^ (k + 1)).natDegree =
         (∑ a ∈ Finset.range (k + 1), Polynomial.C (c a) * f ^ a * q ^ (k + 1 - a)).natDegree := by
       rw [eq_neg_of_add_eq_zero_right htrunc, Polynomial.natDegree_neg]
@@ -554,19 +552,11 @@ theorem exists_simplex_eval_ne_zero {E : Type*} [Field E] {K D_y D_z : ℕ}
     rw [aeval_monomial, algebraMap_eq, Finsupp.prod_fintype _ _ (fun _ => pow_zero _),
       Fintype.prod_sum_type]
     simp only [Sum.elim_inl, Sum.elim_inr, ← map_pow, ← map_prod, ← mul_assoc, ← map_mul]
-    refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-    rw [MvPolynomial.totalDegree_C, zero_add]
-    have htd : ∀ s : Finset (Fin K),
-        (∏ j ∈ s, (X j : MvPolynomial (Fin K) E) ^ m (Sum.inr j)).totalDegree ≤
-          ∑ j ∈ s, m (Sum.inr j) := fun s => by
-      induction s using Finset.induction_on with
-      | empty => simp
-      | insert a s ha ih =>
-        rw [Finset.prod_insert ha, Finset.sum_insert ha]
-        exact (MvPolynomial.totalDegree_mul _ _).trans (Nat.add_le_add
-          ((MvPolynomial.totalDegree_pow _ _).trans (by rw [MvPolynomial.totalDegree_X, mul_one]))
-          ih)
-    exact (htd Finset.univ).trans ((Finset.le_sup
+    have htd : (C (P.coeff m * ∏ i : Fin K, a i ^ m (Sum.inl i)) *
+        ∏ j : Fin K, (X j : MvPolynomial (Fin K) E) ^ m (Sum.inr j)).totalDegree ≤
+          ∑ j : Fin K, m (Sum.inr j) := by
+      total_degree
+    exact htd.trans ((Finset.le_sup
       (f := fun s : Fin K ⊕ Fin K →₀ ℕ => ∑ j : Fin K, s (Sum.inr j)) hm).trans hDz)
   obtain ⟨e, he, hQeval⟩ := exists_simplex_z_eval_ne_zero hQa hQ_deg hb
   refine ⟨a, e, ha_mem, he, ?_⟩

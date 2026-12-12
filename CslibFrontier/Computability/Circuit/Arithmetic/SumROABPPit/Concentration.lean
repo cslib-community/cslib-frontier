@@ -837,25 +837,13 @@ theorem aeval_congr_of_coeff_zero {K : Type*} [Field K] {n : ℕ}
   exact Finset.prod_congr rfl fun v hv => by
     rw [h v ⟨m, mem_support_iff.1 hm, Finsupp.mem_support_iff.1 hv⟩]
 
-/-- Evaluating a polynomial supported on `S` under a substitution that is constant on `S` yields
-the corresponding constant polynomial. -/
-theorem aeval_eq_C_eval_of_mem_supported {R σ : Type*} [CommSemiring R]
-    {S : Set σ} (pt : σ → R) {g : σ → MvPolynomial σ R}
-    {f : MvPolynomial σ R} (hsupp : f ∈ MvPolynomial.supported R S)
-    (hg : ∀ v ∈ S, g v = C (pt v)) :
-    MvPolynomial.aeval g f = C (MvPolynomial.eval pt f) := by
-  rw [MvPolynomial.aeval_congr_of_mem_supported hsupp hg, MvPolynomial.eval,
-    MvPolynomial.map_eval₂Hom, RingHom.comp_id, MvPolynomial.aeval_def,
-    MvPolynomial.algebraMap_eq]
-  rfl
-
 /-- Disjoint-support multiplication coefficient factorization: if `p` is supported on `P` and `q`
 is supported outside `P`, then `(p * q).coeff m = p.coeff (m.filter P) * q.coeff (m.filter ¬P)`. -/
-theorem coeff_mul_of_disjoint_pred {R : Type*} [CommSemiring R] {n : ℕ}
-    (P : Fin n → Prop) [DecidablePred P] {p q : MvPolynomial (Fin n) R}
+theorem coeff_mul_of_disjoint_pred {R σ : Type*} [CommSemiring R]
+    (P : σ → Prop) [DecidablePred P] {p q : MvPolynomial σ R}
     (hp : ∀ d, p.coeff d ≠ 0 → ∀ v, d v ≠ 0 → P v)
     (hq : ∀ d, q.coeff d ≠ 0 → ∀ v, d v ≠ 0 → ¬ P v)
-    (m : Fin n →₀ ℕ) :
+    (m : σ →₀ ℕ) :
     (p * q).coeff m = p.coeff (m.filter P) * q.coeff (m.filter fun v => ¬ P v) := by
   classical
   rw [coeff_mul, Finset.sum_eq_single (m.filter P, m.filter fun v => ¬ P v)]
@@ -869,7 +857,7 @@ theorem coeff_mul_of_disjoint_pred {R : Type*} [CommSemiring R] {n : ℕ}
         have hsum := Finset.mem_antidiagonal.mp he
         have he1 : e₁ = m.filter P := by
           ext v
-          have hsv := congrArg (fun f : Fin n →₀ ℕ => f v) hsum
+          have hsv := congrArg (fun f : σ →₀ ℕ => f v) hsum
           simp only [Finsupp.add_apply, Finsupp.filter_apply] at hsv ⊢
           split_ifs with hv
           · have : e₂ v = 0 := by_contra fun h => hq e₂ h2 v h hv
@@ -877,7 +865,7 @@ theorem coeff_mul_of_disjoint_pred {R : Type*} [CommSemiring R] {n : ℕ}
           · exact by_contra fun h => hv (hp e₁ h1 v h)
         have he2 : e₂ = m.filter fun v => ¬ P v := by
           ext v
-          have hsv := congrArg (fun f : Fin n →₀ ℕ => f v) hsum
+          have hsv := congrArg (fun f : σ →₀ ℕ => f v) hsum
           simp only [Finsupp.add_apply, Finsupp.filter_apply] at hsv ⊢
           by_cases hv : P v
           · rw [ite_eq_right (not_not.mpr hv)]

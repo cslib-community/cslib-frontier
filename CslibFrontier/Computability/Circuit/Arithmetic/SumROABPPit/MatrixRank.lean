@@ -31,7 +31,7 @@ shared across `ConcentrationW2`, `RankPreservationW2`, and `RankAndSchur`, reusi
 * `rank_one_iff_two_by_two`, `genericRank_one_iff_two_by_two`, `smul_eq_outer_of_det_zero`:
   exact rank-1 characterizations and division-free outer-product factorization for `2 × 2` matrices.
 * `rank_eval_eq_genericRank_baseChange`: exact rank-preservation descent along field extensions.
-* `genericRank_intervalProd_le_singleton`, `genericRank_paddedIntervalProd_le_sub`,
+* `genericRank_intervalProd_le_sub`, `genericRank_paddedIntervalProd_le_sub`,
   `paddedIntervalProd_eq_zero_of_sub`: interval and padded-interval rank monotonicity.
 -/
 
@@ -151,7 +151,7 @@ theorem rank_one_iff_two_by_two {K : Type*} [Field K] (A : Matrix (Fin 2) (Fin 2
   have h2 := rank_eq_full_iff_det_ne_zero A
   constructor
   · intro h
-    refine ⟨fun hz => by rw [h0.mpr hz] at h; omega, ?_⟩
+    refine ⟨fun hz => Nat.one_ne_zero (h.symm.trans (h0.mpr hz)), ?_⟩
     by_contra hd
     rw [h2.mpr hd] at h
     omega
@@ -169,7 +169,7 @@ theorem genericRank_one_iff_two_by_two {σ F : Type*} [Field F]
   have h2 := genericRank_eq_full_iff_det_ne_zero A
   constructor
   · intro h
-    refine ⟨fun hz => by rw [h0.mpr hz] at h; omega, ?_⟩
+    refine ⟨fun hz => Nat.one_ne_zero (h.symm.trans (h0.mpr hz)), ?_⟩
     by_contra hd
     rw [h2.mpr hd] at h
     omega
@@ -218,10 +218,10 @@ theorem smul_eq_outer_of_det_zero {R : Type*} [CommRing R] (A : Matrix (Fin 2) (
 
 /-! ### §3. Base-Change Rank Descent -/
 
-/-- Evaluating a scalar-extended polynomial matrix at the image of `a : Fin n → K` in an extension
+/-- Evaluating a scalar-extended polynomial matrix at the image of `a : σ → K` in an extension
 field `L` preserves both evaluated rank and `genericRank`. -/
-theorem rank_eval_eq_genericRank_baseChange {K L : Type*} [Field K] [Field L] [Algebra K L]
-    {n m k : ℕ} (M : Matrix (Fin m) (Fin k) (MvPolynomial (Fin n) K)) (a : Fin n → K) :
+theorem rank_eval_eq_genericRank_baseChange {σ K L : Type*} [Field K] [Field L] [Algebra K L]
+    {m k : ℕ} (M : Matrix (Fin m) (Fin k) (MvPolynomial σ K)) (a : σ → K) :
     ((M.map (MvPolynomial.map (algebraMap K L))).map
         (MvPolynomial.eval (fun i => algebraMap K L (a i)))).rank =
       genericRank (M.map (MvPolynomial.map (algebraMap K L))) ↔
@@ -237,15 +237,15 @@ theorem rank_eval_eq_genericRank_baseChange {K L : Type*} [Field K] [Field L] [A
 
 /-! ### §4. Interval and Padded-Interval Generic-Rank Monotonicity -/
 
-/-- The generic rank of an unpadded interval product is bounded above by every layer inside it. -/
-theorem genericRank_intervalProd_le_singleton {F : Type*} [Field F] {n d w : ℕ}
-    (P : UnknownOrderROABP F n d w) {p₀ q₀ : ℕ} {t : Fin n}
-    (ht1 : p₀ ≤ t.val) (ht2 : t.val < q₀) :
-    genericRank (P.intervalProd p₀ q₀) ≤ genericRank (P.intervalProd t.val (t.val + 1)) := by
-  have hfac : P.intervalProd p₀ q₀ =
-      P.intervalProd p₀ t.val * P.intervalProd t.val (t.val + 1) *
-        P.intervalProd (t.val + 1) q₀ := by
-    rw [P.intervalProd_mul ht1 (Nat.le_succ _), P.intervalProd_mul (by omega) ht2]
+/-- The generic rank of an unpadded interval product `[p, q)` is at most that of any sub-interval
+`[a, b) ⊆ [p, q)`. -/
+theorem genericRank_intervalProd_le_sub {F : Type*} [Field F] {n d w : ℕ}
+    (P : UnknownOrderROABP F n d w) {p a b q : ℕ}
+    (hpa : p ≤ a) (hab : a ≤ b) (hbq : b ≤ q) :
+    genericRank (P.intervalProd p q) ≤ genericRank (P.intervalProd a b) := by
+  have hfac : P.intervalProd p q =
+      P.intervalProd p a * P.intervalProd a b * P.intervalProd b q := by
+    rw [P.intervalProd_mul hpa hab, P.intervalProd_mul (hpa.trans hab) hbq]
   rw [hfac]
   exact (genericRank_le_of_mul_left _ _).trans (genericRank_le_of_mul_right _ _)
 

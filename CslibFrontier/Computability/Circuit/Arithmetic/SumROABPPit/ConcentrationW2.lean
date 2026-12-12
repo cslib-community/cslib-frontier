@@ -68,14 +68,17 @@ private theorem exists_support_subset_of_aeval_ne_zero {K : Type*} [Field K] {n 
   exact mul_eq_zero_of_right _ (Finset.prod_eq_zero hid
     (by rw [hzero i hiS, zero_pow (Finsupp.mem_support_iff.mp hid)]))
 
-private theorem eval_zero_aeval_eq {K : Type*} [Field K] {n : ℕ}
-    {σ : Fin n → MvPolynomial (Fin n) K} (hσ : ∀ i, MvPolynomial.eval 0 (σ i) = 0)
-    (f : MvPolynomial (Fin n) K) :
-    MvPolynomial.eval 0 (MvPolynomial.aeval σ f) = MvPolynomial.eval 0 f := by
-  induction f using MvPolynomial.induction_on with
-  | C r => simp
-  | add f₁ f₂ h1 h2 => simp only [map_add, h1, h2]
-  | mul_X f₁ k h1 => simp only [map_mul, aeval_X, eval_X, h1, hσ k, Pi.zero_apply]
+/-- Evaluating a polynomial supported on `S` under a substitution that is constant on `S` yields
+the corresponding constant polynomial. -/
+private theorem aeval_eq_C_eval_of_mem_supported {R σ : Type*} [CommSemiring R]
+    {S : Set σ} (pt : σ → R) {g : σ → MvPolynomial σ R}
+    {f : MvPolynomial σ R} (hsupp : f ∈ MvPolynomial.supported R S)
+    (hg : ∀ v ∈ S, g v = C (pt v)) :
+    MvPolynomial.aeval g f = C (MvPolynomial.eval pt f) := by
+  rw [MvPolynomial.aeval_congr_of_mem_supported hsupp hg, MvPolynomial.eval,
+    MvPolynomial.map_eval₂Hom, RingHom.comp_id, MvPolynomial.aeval_def,
+    MvPolynomial.algebraMap_eq]
+  rfl
 
 private theorem eval_interval_singleton_eq {K : Type*} [Field K] {n d w : ℕ}
     (P : UnknownOrderROABP K n d w) (a : Fin n → K) (t : Fin n) :
@@ -203,8 +206,9 @@ private theorem isStronglyConcentratedMat_of_pivot_factorization {K : Type*} [Fi
     exact mul_ne_zero hh_ne hΛ_ne hdual
   set μz := MvPolynomial.aeval zKeep μ
   have hμz_ne : μz ≠ 0 := fun hz => hμ0 (by
-    rw [← eval_zero_aeval_eq hz0 μ]
-    exact (congrArg (MvPolynomial.eval 0) hz).trans (map_zero _))
+    have hev := MvPolynomial.comp_aeval_apply zKeep (MvPolynomial.aeval (0 : Fin n → K)) μ
+    rw [show (fun i => MvPolynomial.aeval (0 : Fin n → K) (zKeep i)) = 0 from funext hz0] at hev
+    exact hev.symm.trans ((congrArg (MvPolynomial.eval 0) hz).trans (map_zero _)))
   have hdual_z : h * MvPolynomial.aeval zKeep (applyDualMat Λ M) = μz * applyDualMat Λ Out := by
     have hz := congrArg (MvPolynomial.aeval zKeep) hdual
     rwa [map_mul, map_mul, hzh, aeval_applyDualMat Λ zKeep Out, hzO] at hz
@@ -218,13 +222,12 @@ private theorem isStronglyConcentratedMat_of_pivot_factorization {K : Type*} [Fi
     aeval_eq_C_eval_of_mem_supported pt hzμ fun v hv => by simp [Finset.mem_coe.mp hv]
   have hu_out_ne : applyDualMat Λ (Out.map u) ≠ 0 := fun hz =>
     right_ne_zero_of_mul hpt (by
-      have hev : MvPolynomial.eval pt (u (applyDualMat Λ Out)) =
-          MvPolynomial.eval pt (applyDualMat Λ Out) := by
-        dsimp only [u]
-        rw [MvPolynomial.aeval_def, MvPolynomial.hom_eval₂, MvPolynomial.eval]
-        exact MvPolynomial.eval₂Hom_congr' (RingHom.ext fun r => by simp [algebraMap_eq])
-          (fun v _ _ => by split_ifs <;> simp) rfl
-      rw [← hev, aeval_applyDualMat, hz, map_zero])
+      have hev := MvPolynomial.comp_aeval_apply
+        (fun v => if v ∈ S₀ then C (pt v) else X v) (MvPolynomial.aeval pt) (applyDualMat Λ Out)
+      rw [show (fun v => MvPolynomial.aeval pt (if v ∈ S₀ then C (pt v) else X v)) = pt from
+        funext fun v => by split_ifs <;> simp] at hev
+      exact hev.symm.trans ((congrArg (MvPolynomial.aeval pt)
+        ((aeval_applyDualMat Λ _ Out).trans hz)).trans (map_zero _)))
   obtain ⟨τ₀, hτ₀_card, hτ₀_ne⟩ := exists_coeff_applyDualMat_ne_zero (hconc pt) hu_out_ne
   let kill := MvPolynomial.aeval (R := K) fun i : Fin n =>
     if i ∈ τ₀.support then (X i : MvPolynomial (Fin n) K) else 0
@@ -401,7 +404,7 @@ private theorem strong_four_concentration_interval_w2_infinite {K : Type*} [Fiel
   by_cases hr2 : r = 2
   · have hinv : ∀ t : Fin n, p₀ ≤ t.val → t.val < q₀ →
         IsUnit ((P.layer t).map (Polynomial.eval (a (P.order t)))) := fun t ht1 ht2 => by
-      have hge := genericRank_intervalProd_le_singleton P ht1 ht2
+      have hge := genericRank_intervalProd_le_sub P ht1 (Nat.le_add_right _ 1) ht2
       have hle : genericRank (P.intervalProd t.val (t.val + 1)) ≤ 2 := Matrix.rank_le_height _
       exact isUnit_layer_eval_of_rank_two P a t
         ((hpres t.val (t.val + 1) ht1 (Nat.le_succ _) ht2).trans (by omega))
@@ -418,7 +421,7 @@ private theorem strong_four_concentration_interval_w2_infinite {K : Type*} [Fiel
   have hinv_not_R1 : ∀ t : Fin n, p₀ ≤ t.val → t.val < q₀ → t ∉ R1 →
       IsUnit ((P.layer t).map (Polynomial.eval (a (P.order t)))) := fun t ht1 ht2 hnot => by
     simp only [R1, Finset.mem_filter, Finset.mem_univ, true_and, not_and] at hnot
-    have hge := genericRank_intervalProd_le_singleton P ht1 ht2
+    have hge := genericRank_intervalProd_le_sub P ht1 (Nat.le_add_right _ 1) ht2
     have hle : genericRank (P.intervalProd t.val (t.val + 1)) ≤ 2 := Matrix.rank_le_height _
     exact isUnit_layer_eval_of_rank_two P a t
       ((hpres t.val (t.val + 1) ht1 (Nat.le_succ _) ht2).trans (by have := hnot ht1 ht2; omega))
