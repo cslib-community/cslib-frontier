@@ -17,14 +17,9 @@ public import Cslib.Computability.Circuit.Simulation
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Logic.Equiv.Fin.Basic
-import CslibFrontier.Computability.Circuit.Program
-import CslibFrontier.Computability.Circuit.Simulation
+import CslibFrontier.Computability.Circuit.CriticalPath
 import CslibFrontier.Tactic.LinarithCast
-import Cslib.Computability.Circuit.Homomorphism
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -858,26 +853,12 @@ theorem ConstReaches.trans {N g : ℕ} {P : Program signature N g}
 
 /-! ### Generic birth-gate localization and positive multi-scale linear-form extraction -/
 
-private def wireRank {N g : ℕ} : Wire N g → ℕ
-  | .input _ => 0
-  | .gate j => j.val + 1
-
-private theorem wireRank_child_lt {N g : ℕ} (P : Program signature N g) (j : Fin g)
-    (a : Fin (signature.Arity (P.lines j).op)) :
-    wireRank ((P.lines j).wires a) < wireRank (Wire.gate (inputCount := N) j) := by
-  cases hw : (P.lines j).wires a with
-  | input _ => simp only [wireRank]; omega
-  | gate j' =>
-    simp only [wireRank]
-    have hlt : j'.val < j.val := P.lt_of_lines_wires_eq_gate j a j' hw
-    omega
-
 private theorem exists_birthAddGate_aux {N g : ℕ} (P : Program signature N g)
     (F : ℝ → LinearForm N) (hw : ∀ c, 2 ≤ (F c).weight)
     (hshift : ∀ c d, (⟨(F c).coeff, (F c).const - d⟩ : LinearForm N) = F (c - d))
     (dst : Wire N g) :
     ∀ (r : ℕ) (w : Wire N g) (c : ℝ),
-      wireRank w ≤ r →
+      w.rank ≤ r →
       ConstReaches P w dst →
       F c ∈ wireForms P w →
       ∃ (j : Fin g) (hop : (P.lines j).op = .add),
@@ -892,7 +873,7 @@ private theorem exists_birthAddGate_aux {N g : ℕ} (P : Program signature N g)
     rw [LinearForm.weight_single] at h
     have := hw c
     omega
-  | 0, .gate j, _, hle, _, _ => by simp [wireRank] at hle
+  | 0, .gate j, _, hle, _, _ => by simp [Wire.rank_gate] at hle
   | r + 1, .gate j, c, hle, hreach, hmem => by
     cases hop : (P.lines j).op with
     | const c₀ =>
@@ -904,10 +885,10 @@ private theorem exists_birthAddGate_aux {N g : ℕ} (P : Program signature N g)
     | min =>
       rw [mem_wireForms_gate_min P j hop] at hmem
       rcases hmem with h0 | h1
-      · have hlt := wireRank_child_lt P j (hop ▸ (0 : Fin 2))
+      · have hlt := P.rank_lt_of_lines_eq j rfl (hop ▸ (0 : Fin 2))
         exact exists_birthAddGate_aux P F hw hshift dst r _ c (by omega)
           (ConstReaches.min_left j hop hreach) h0
-      · have hlt := wireRank_child_lt P j (hop ▸ (1 : Fin 2))
+      · have hlt := P.rank_lt_of_lines_eq j rfl (hop ▸ (1 : Fin 2))
         exact exists_birthAddGate_aux P F hw hshift dst r _ c (by omega)
           (ConstReaches.min_right j hop hreach) h1
     | add =>
@@ -915,13 +896,13 @@ private theorem exists_birthAddGate_aux {N g : ℕ} (P : Program signature N g)
       obtain ⟨f₀, hf₀, f₁, hf₁, heq⟩ := hmem
       by_cases hw0 : f₀.weight = 0
       · obtain ⟨hc₀, hf₁'⟩ := LinearForm.eq_constForm_left_of_weight_zero heq hw0
-        have hlt := wireRank_child_lt P j (hop ▸ (1 : Fin 2))
+        have hlt := P.rank_lt_of_lines_eq j rfl (hop ▸ (1 : Fin 2))
         exact exists_birthAddGate_aux P F hw hshift dst r _ (c - f₀.const) (by omega)
           (ConstReaches.add_right j hop f₀.const (hc₀ ▸ hf₀) hreach)
           ((hshift c f₀.const ▸ hf₁') ▸ hf₁)
       · by_cases hw1 : f₁.weight = 0
         · obtain ⟨hc₁, hf₀'⟩ := LinearForm.eq_constForm_right_of_weight_zero heq hw1
-          have hlt := wireRank_child_lt P j (hop ▸ (0 : Fin 2))
+          have hlt := P.rank_lt_of_lines_eq j rfl (hop ▸ (0 : Fin 2))
           exact exists_birthAddGate_aux P F hw hshift dst r _ (c - f₁.const) (by omega)
             (ConstReaches.add_left j hop f₁.const (hc₁ ▸ hf₁) hreach)
             ((hshift c f₁.const ▸ hf₀') ▸ hf₀)
@@ -946,7 +927,7 @@ theorem exists_pairBirthAddGate {N g : ℕ} {P : Program signature N g}
   obtain ⟨j, hop, hreach, c', f₀, f₁, hf₀, hf₁, heq, hw0, hw1⟩ :=
     exists_birthAddGate_aux P (LinearForm.pairForm v₁ v₂)
       (fun _ => by rw [LinearForm.weight_pairForm]) (fun _ _ => rfl)
-      w (wireRank w) w c le_rfl (ConstReaches.refl w) hmem
+      w w.rank w c le_rfl (ConstReaches.refl w) hmem
   rcases LinearForm.pairForm_eq_add_cases heq with
     ⟨hc₀, _⟩ | ⟨hc₁, _⟩ | ⟨hA, hB⟩ | ⟨hB, hA⟩
   · exact absurd (by rw [hc₀, LinearForm.weight_constForm]) hw0

@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Foundations.LinearAlgebra.FinrankMap
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Tactic.LinearCombination
 
 /-!
@@ -377,7 +376,8 @@ private theorem nrank_mul_one_add_add_nrank_mul_le [Finite ι] [Finite κ]
       funext x
       simp only [Pi.mul_apply, Pi.add_apply, Pi.one_apply, Pi.zero_apply]
       linear_combination (nDivisionIndicator ι κ x * b x * f x) * zmod_two_one_add_mul_self (q x)
-  have := LinearMap.finrank_map_add_finrank_inf_ker (LinearMap.mulLeft (ZMod 2) (1 + q)) U
+  have := Cslib.ForMathlib.LinearMap.finrank_map_add_finrank_inf_ker
+    (LinearMap.mulLeft (ZMod 2) (1 + q)) U
   have := Submodule.finrank_mono hZ
   omega
 

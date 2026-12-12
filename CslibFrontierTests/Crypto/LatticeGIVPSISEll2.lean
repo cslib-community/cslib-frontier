@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.SIS.Ell2
-import CslibFrontier.Crypto.Computational.Lattice.GIVP
 import CslibFrontier.Crypto.Computational.Lattice.ShortestVector
 import CslibFrontier.Crypto.Computational.SIS.Ajtai
 import CslibFrontier.Tactic.PPT
@@ -595,6 +594,16 @@ example :
     hL_gram 101 seq (fun k => roundVec (stepTarget (seq k)).2) hS₀_li hS₀_mem hB
     (fun _ _ => rfl) (fun k _ hval => hround_sol (seq k) hval)
   exact ⟨S₀, stepTarget, oracle, seq, by simpa using hres1, by simpa using hres2⟩
+
+/-- External `module` clients can unfold all four `GapSVP` definitions (`IsYes`, `IsNo`,
+`IsCorrect`, `decideOfSVP`) directly under plain `import`. -/
+example {E : Type*} [NormedAddCommGroup E] (γ d : ℝ) (L : Submodule ℤ E) (b : Bool) (v : E) :
+    (GapSVP.IsYes L d ↔ ZLattice.minimum L ≤ d) ∧
+      (GapSVP.IsNo γ L d ↔ γ * d < ZLattice.minimum L) ∧
+      (GapSVP.IsCorrect γ L d b ↔
+        (GapSVP.IsYes L d → b = true) ∧ (GapSVP.IsNo γ L d → b = false)) ∧
+      (GapSVP.decideOfSVP γ d v = @decide (‖v‖ ≤ γ * d) (Classical.propDecidable _)) :=
+  ⟨Iff.rfl, Iff.rfl, Iff.rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.LatticeMR07Shorten
 

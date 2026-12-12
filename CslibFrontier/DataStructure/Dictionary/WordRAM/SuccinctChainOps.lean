@@ -534,7 +534,7 @@ theorem realizes_readTotalSlotsGen :
     have h1_lt : 1 < globalMetaLen n_max := by wram_omega
     rw [clientState_readGMProg, clientResult_readGMProg s h0_lt,
       clientResult_readGMProg s h1_lt]
-    exact fits_of_le_max_n_one h.1 hw hnU hU
+    exact fits_of_le_max_n_one h.1
       (le_trans (h.2.multi_total_le (Nat.pos_of_ne_zero hc)) (le_max_left _ _))
 
 /-- Parameter-free `Memory.Prog` helper copying `(quotAt, valAt)` from the last logical slot

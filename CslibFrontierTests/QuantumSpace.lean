@@ -19,10 +19,10 @@ namespace CslibFrontierTests.QuantumSpace
 open Cslib.Quantum Cslib.Complexity Turing.MultiTapeTM
 
 private def inputGates (b : Bool) : List GateCode :=
-  if b then [(false, 0, [])] else []
+  if b then [⟨false, 0, []⟩] else []
 
 private def inputDescription (b : Bool) : UnitarySpaceCircuitDescription :=
-  ⟨1, (inputGates b).map fun g => (false, g)⟩
+  ⟨1, (inputGates b).map fun g => ⟨false, g⟩⟩
 
 /-- The generator reads the input bit and emits a different circuit for each value. Both
 circuits start on the same one-qubit all-zero state. -/
@@ -42,7 +42,7 @@ private def inputFamily : UnitarySpaceCircuitFamily encBool (fun n => Nat.log2 n
 
 private theorem inputFamily_acceptProb (b : Bool) :
     inputFamily.acceptProb b = if b then 1 else 0 := by
-  change PhaseGateCode.acceptProb 1 ((inputGates b).map fun g => (false, g)) [] = _
+  change PhaseGateCode.acceptProb 1 ((inputGates b).map fun g => ⟨false, g⟩) [] = _
   rw [PhaseGateCode.acceptProb_ofCodes]
   cases b
   · change acceptProb 1 [] [] = 0
@@ -50,9 +50,9 @@ private theorem inputFamily_acceptProb (b : Bool) :
       show List.ofFn (inputState 1 []) = [false] by decide,
       show acceptGap [] [false] = 0 by decide]
     norm_num
-  · change acceptProb 1 [(false, 0, [])] [] = 1
+  · change acceptProb 1 [⟨false, 0, []⟩] [] = 1
     rw [acceptProb_eq_acceptGap _ (by decide), show List.ofFn (inputState 1 []) = [false] by decide,
-      show acceptGap [(false, 0, [])] [false] = 1 by decide]
+      show acceptGap [⟨false, 0, []⟩] [false] = 1 by decide]
     norm_num [hadamardCount]
 
 example : {b : Bool | b = true} ∈ BQL encBool := by

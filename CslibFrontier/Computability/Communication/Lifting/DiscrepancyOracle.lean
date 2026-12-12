@@ -7,10 +7,11 @@ Authors: Sam
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.Lifting.DensityOracle
-public import CslibFrontier.Computability.Communication.Lifting.RareDanger
-public import CslibFrontier.Computability.Communication.Discrepancy.Symmetry
-public import CslibFrontier.Computability.Communication.Lifting.ParameterSpecialization
+public import CslibFrontier.Computability.Communication.Discrepancy
+public import CslibFrontier.Computability.Communication.Lifting.DensitySimulation
+import CslibFrontier.Computability.Communication.Discrepancy.Symmetry
+import CslibFrontier.Computability.Communication.Lifting.GeneralParameters
+import CslibFrontier.Computability.Communication.Lifting.RareDanger
 
 /-!
 # Local simulation guarantees from discrepancy

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Classes.MIP.ConstraintCheck
 meta import CslibFrontier.Computability.Complexity.Classes.MIP.ConstraintCheck
 import CslibFrontier.Computability.Complexity.Classes.MIP.Correction
 import CslibFrontier.Computability.Complexity.Classes.MIPStar.Defs
+import CslibFrontier.Computability.Complexity.Classes.MIPStar.RE
 import CslibFrontier.Computability.Complexity.Problems.NEXPBoundedAcceptance
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
@@ -287,6 +288,9 @@ example (b : Bool) (bs : List Bool) :
 
 example : (matchNonemptyHead.game encBits []).quantumValue = 0 :=
   matchNonemptyHead.quantumValue_game_eq_zero_of_forall encBits fun _ _ _ => rfl
+
+example (A : Set (List Bool)) (hA : A ∈ NP encBits) : IsRE A encBits :=
+  MIPStar_subset_isRE encBits (NP_subset_MIPStar hA)
 
 end CslibFrontierTests.MIPStar
 end

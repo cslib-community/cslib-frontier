@@ -43,7 +43,7 @@ namespace Ancestry
 Valid search ancestries have exactly one timestamp per step. -/
 @[expose] def nodes (p : Ancestry F) : List (Node F) :=
   .inl p.walk.start :: (p.walk.steps.zip p.times).flatMap fun ((input, output), t) =>
-    [.inr (input.1, t), .inl output.var]
+    [.inr ⟨input.1, t⟩, .inl output.var]
 
 end Ancestry
 
@@ -99,7 +99,7 @@ the preparatory path ends at the left child and includes the LCA step. -/
         some ⟨ancestor, m.left.walk.take (k + 1),
           (((left.snoc m.current.input m.output).append right.reverse).snoc rightPort leftPort),
           m.left.times.drop (k + 1) ++ [m.older.length] ++
-            (m.right.times.drop (k + 1)).reverse ++ [c.2],
+            (m.right.times.drop (k + 1)).reverse ++ [c.time],
           left.steps.length + 1, some leftPort, some rightPort⟩
       | _, _ => none
 

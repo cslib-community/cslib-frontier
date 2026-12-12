@@ -87,7 +87,7 @@ private theorem isUniversalHash_hashOn {K₀ T : Type} (μ : PMF K₀) (valid : 
   · simpa [hashOn, hv₁, hv₂] using hh m₁ m₂ hne hv₁ hv₂
 
 /-- Run a collision guesser and submit its two messages in order, including repeated guesses. -/
-def collisionPairToBatch (guess : ProbComp (CollisionGuess M)) : ProbComp (List M) :=
+@[expose] def collisionPairToBatch (guess : ProbComp (CollisionGuess M)) : ProbComp (List M) :=
   (fun pair => [pair.first, pair.second]) <$> guess
 
 /-- Every supported output of the wrapper contains exactly two messages. -/

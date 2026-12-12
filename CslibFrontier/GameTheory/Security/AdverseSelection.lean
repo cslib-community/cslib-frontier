@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Strategic.Dominance
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Max
+import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -53,8 +55,9 @@ analyze two foundational forms of informational asymmetry in information securit
      buyer valuation strictly below its reservation price, every tier above `k₀` is driven out of
      every adverse-selection equilibrium.
    * **Continuous uniform collapse**: on `[0, qMax]` with seller reservation `θ` and buyer
-     valuation `α * θ`, `α < 2` precludes trade at every positive price `p > 0` even when
-     `1 < α < 2`, whereas `2 ≤ α` sustains full trade.
+     valuation `α * θ`, the normalized interval-integral expected buyer valuation over participating
+     sellers `[0, min p qMax]` equals `α * (min p qMax / 2)`, so `α < 2` precludes trade at every
+     positive price `p > 0` even when `1 < α < 2`, whereas `2 ≤ α` sustains full trade.
 
 ## Main definitions
 
@@ -86,9 +89,10 @@ analyze two foundational forms of informational asymmetry in information securit
   threshold (§25.3.2, p. 638; [Akerlof1970]).
 * `Cslib.GameTheory.LemonsMarket.multiTier_unraveling_of_prefix_avg_lt`: general `n`-tier
   cascading adverse-selection unraveling.
-* `Cslib.GameTheory.continuous_uniform_market_collapse`,
-  `Cslib.GameTheory.continuous_uniform_full_trade`: continuous uniform-quality complete shutdown
-  for `α < 2` and full trade for `2 ≤ α`.
+* `Cslib.GameTheory.continuous_uniform_expectedBuyerVal_eq`,
+  `Cslib.GameTheory.continuous_uniform_market_collapse`,
+  `Cslib.GameTheory.continuous_uniform_full_trade`: interval-integral expected buyer valuation
+  identity, continuous uniform-quality shutdown for `α < 2`, and full trade for `2 ≤ α`.
 
 ## References
 
@@ -622,15 +626,26 @@ theorem twoType_pooling_eq_iff {w_L w_H v_L v_H c_L c_H : ℝ}
       · exact fun hlt => (hlt.not_ge (hc.trans hle)).elim
       · exact fun hlt => (hlt.not_ge hle).elim
 
+/-- On `[0, qMax]` with uniform seller quality `θ`, seller reservation `θ`, and buyer valuation
+`α * θ`, the average buyer valuation over participating sellers `θ ∈ [0, min p qMax]` (via
+interval integration on `[0, min p qMax]`) equals `α * (min p qMax / 2)`. -/
+theorem continuous_uniform_expectedBuyerVal_eq (qMax α p : ℝ) :
+    (∫ θ in (0 : ℝ)..min p qMax, α * θ) / min p qMax = α * (min p qMax / 2) := by
+  rw [intervalIntegral.integral_const_mul, integral_id]
+  by_cases h0 : min p qMax = 0
+  · simp [h0]
+  · simp only [ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, sub_zero]
+    field_simp [h0]
+
 /-- **Continuous uniform Akerlof complete market collapse** (standard continuous formulation after
 [Akerlof1970]): when seller quality `θ` is uniform on `[0, qMax]` (`0 ≤ qMax`), seller reservation
-equals `θ`, and buyer valuation equals `α * θ`, the conditional expected buyer valuation at any
-positive price `p > 0` is `α * (min p qMax / 2)`. Whenever `α < 2`, no positive price `p > 0`
-satisfies buyer rationality `p ≤ α * (min p qMax / 2)` (complete market shutdown despite strictly
-positive gains from trade `(α - 1) * θ > 0` whenever `1 < α < 2`). -/
+equals `θ`, and buyer valuation equals `α * θ`, no positive price `p > 0` satisfies buyer
+rationality `p ≤ (∫ θ in 0..min p qMax, α * θ) / min p qMax` whenever `α < 2` (complete market
+shutdown despite strictly positive gains from trade `(α - 1) * θ > 0` when `1 < α < 2`). -/
 theorem continuous_uniform_market_collapse {qMax α : ℝ} (hq : 0 ≤ qMax) (hα : α < 2)
     {p : ℝ} (hp : 0 < p) :
-    α * (min p qMax / 2) < p := by
+    (∫ θ in (0 : ℝ)..min p qMax, α * θ) / min p qMax < p := by
+  rw [continuous_uniform_expectedBuyerVal_eq]
   have hmin0 : 0 ≤ min p qMax := le_min hp.le hq
   have hmin_le : min p qMax ≤ p := min_le_left p qMax
   rcases le_or_gt α 0 with hα0 | hα0
@@ -641,11 +656,12 @@ theorem continuous_uniform_market_collapse {qMax α : ℝ} (hq : 0 ≤ qMax) (h�
 
 /-- **Continuous uniform full-trade threshold**: when `2 ≤ α` and `0 < qMax`, the price
 `p = α * qMax / 2` satisfies both `qMax ≤ p` (every seller participates) and buyer rationality
-`p ≤ α * (min p qMax / 2)`. -/
+`p = (∫ θ in 0..min p qMax, α * θ) / min p qMax`. -/
 theorem continuous_uniform_full_trade {qMax α : ℝ} (hq : 0 < qMax) (hα : 2 ≤ α) :
     let p := α * qMax / 2
-    qMax ≤ p ∧ p = α * (min p qMax / 2) := by
+    qMax ≤ p ∧ p = (∫ θ in (0 : ℝ)..min p qMax, α * θ) / min p qMax := by
   intro p
+  rw [continuous_uniform_expectedBuyerVal_eq]
   have hge : qMax ≤ p := by dsimp only [p]; nlinarith
   refine ⟨hge, ?_⟩
   rw [min_eq_right hge]
