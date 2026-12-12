@@ -45,9 +45,9 @@ families:
 * `CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivity.Families`: strict total
   positivity of Vandermonde, generalized `ℕ`-exponent alternant, rectangular additive Cauchy, and
   rectangular symmetric Pascal matrices (`isTotallyPositive_vandermonde`,
-  `det_alternantMatrix_pos`, `isTotallyPositive_alternantMatrix`, `det_ordCauchyMatrix`,
-  `isTotallyPositive_ordCauchyMatrix`, `orderedMinor_pascalMatrix_initial`, `det_pascalMatrix`,
-  `isTotallyPositive_pascalMatrix`).
+  `det_alternantMatrix_pos`, `isTotallyPositive_alternantMatrix`, `det_ordCauchyMatrix_div`,
+  `det_ordCauchyMatrix`, `isTotallyPositive_ordCauchyMatrix`, `orderedMinor_pascalMatrix_initial`,
+  `det_pascalMatrix`, `isTotallyPositive_pascalMatrix`).
 
 ## Relationship to Mathlib and sibling modules
 
@@ -59,13 +59,13 @@ families:
 * In `CslibFrontier/Foundations/Data/Matrix/TotallyRegular.lean`, `Matrix.cauchy` uses the
   subtraction convention `(x i - y j)⁻¹` for superregularity (`Matrix.det_cauchy_ne_zero`), while
   `ordCauchyMatrix` packages the additive `(x i + y j)⁻¹` convention on `Fin m × Fin n` with its
-  explicit double-alternant formula `det_ordCauchyMatrix`.
+  explicit double-alternant formulas `det_ordCauchyMatrix_div` and `det_ordCauchyMatrix`.
 * Internally, the submodules reuse `Matrix.det_mul_eq_sum_powersetCard` from `CauchyBinet.lean`,
   `Matrix.border` / `Matrix.det_mul_det_fromBlocks_fin2` from `Bareiss.lean`, and
-  `Matrix.exists_submatrix_det_ne_zero` from `KroneckerRank.lean` via private imports. Symmetric
-  `pascalMatrix` (`C(i + j, i)`, strictly TP with unit initial minors) complements the binomial
-  determinant nonnegativity in `LindstromGesselViennotAndJacobiTrudi.lean` (under
-  `CslibFrontier/Foundations/Combinatorics/`).
+  `Matrix.exists_submatrix_det_ne_zero` / `Matrix.rank_eq_zero_iff` from `Rank.lean` via private
+  imports. Symmetric `pascalMatrix` (`C(i + j, i)`, strictly TP with unit initial minors)
+  complements the binomial determinant nonnegativity in
+  `LindstromGesselViennotAndJacobiTrudi.lean` (under `CslibFrontier/Foundations/Combinatorics/`).
 
 ## Implementation notes
 

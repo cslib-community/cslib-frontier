@@ -38,9 +38,11 @@ matrices `(x i + y j)⁻¹`, and rectangular symmetric Pascal matrices `C(i + j,
   `Cslib.LinearAlgebra.TotalPositivity.isTotallyPositive_alternantMatrix`,
   `Cslib.LinearAlgebra.TotalPositivity.isTotallyPositive_vandermonde`: positivity of square
   alternant determinants and strict total positivity of alternant and Vandermonde matrices.
-* `Cslib.LinearAlgebra.TotalPositivity.det_ordCauchyMatrix`,
+* `Cslib.LinearAlgebra.TotalPositivity.det_ordCauchyMatrix_div`,
+  `Cslib.LinearAlgebra.TotalPositivity.det_ordCauchyMatrix`,
   `Cslib.LinearAlgebra.TotalPositivity.isTotallyPositive_ordCauchyMatrix`: Cauchy's
-  double-alternant determinant identity and strict total positivity of Cauchy matrices.
+  double-alternant determinant identity (in fractional and cleared-denominator forms) and strict
+  total positivity of Cauchy matrices.
 * `Cslib.LinearAlgebra.TotalPositivity.orderedMinor_pascalMatrix_initial`,
   `Cslib.LinearAlgebra.TotalPositivity.det_pascalMatrix`,
   `Cslib.LinearAlgebra.TotalPositivity.isTotallyPositive_pascalMatrix`: unit initial-contiguous
@@ -512,7 +514,10 @@ private theorem prod_lt_pairs_succ {R : Type*} [CommRing R] {d : ℕ} (f : Fin (
       (ne_of_gt (lt_of_le_of_lt (Fin.zero_le r.succ) hlt))
     exact ⟨k, Finset.mem_filter.mpr ⟨Finset.mem_univ k, Fin.succ_lt_succ_iff.mp hlt⟩, rfl⟩
 
-private theorem det_ordCauchyMatrix_div {K : Type*} [Field K] {d : ℕ} (x y : Fin d → K)
+/-- **Cauchy's double-alternant determinant formula** in fractional form over any field `K`:
+the determinant of `(ordCauchyMatrix x y) r s = (x r + y s)⁻¹` equals the product of strictly
+ordered row and column differences divided by `∏ r, ∏ s, (x r + y s)`. -/
+theorem det_ordCauchyMatrix_div {K : Type*} [Field K] {d : ℕ} (x y : Fin d → K)
     (hxy : ∀ r s, x r + y s ≠ 0) :
     (ordCauchyMatrix x y).det =
       (∏ r : Fin d, ∏ r' ∈ Finset.univ.filter (r < ·), (x r' - x r)) *

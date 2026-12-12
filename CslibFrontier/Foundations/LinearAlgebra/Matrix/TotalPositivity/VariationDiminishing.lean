@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivity.Basic
 
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivity.LoewnerWhitney
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.FieldSimp
@@ -919,22 +919,6 @@ private theorem exists_orderedMinor_ne_zero_of_le_rank {K : Type*} [Field K] {m 
     simp only [Matrix.submatrix_apply, id_eq, hσ, hτ]
   rw [hsub, Matrix.det_permute', Matrix.det_permute, hzero, mul_zero, mul_zero]
 
-private theorem eq_zero_of_rank_eq_zero {K : Type*} [Field K] {m n : ℕ}
-    {A : Matrix (Fin m) (Fin n) K} (hr0 : A.rank = 0) : A = 0 := by
-  by_contra hne
-  have hex : ∃ i j, A i j ≠ 0 := by
-    by_contra h
-    push Not at h
-    exact hne (Matrix.ext fun i j => h i j)
-  rcases hex with ⟨i, j, hij⟩
-  have h1 : (A.submatrix (fun _ : Fin 1 => i) (fun _ : Fin 1 => j)).det ≠ 0 := by
-    rw [Matrix.det_fin_one]
-    exact hij
-  have hrank1 := Matrix.rank_of_det_ne_zero h1
-  have hle := Matrix.rank_submatrix_le A (fun _ : Fin 1 => i) (fun _ : Fin 1 => j)
-  simp only [Fintype.card_fin] at hrank1
-  omega
-
 section OrderedFieldPerturbation
 
 variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
@@ -1243,7 +1227,7 @@ theorem IsTotallyNonnegative.strictSignChanges_mulVec_le {m n : ℕ} {A : Matrix
     strictSignChanges (A *ᵥ x) ≤ strictSignChanges x := by
   set r := A.rank
   by_cases hr0 : r = 0
-  · rw [eq_zero_of_rank_eq_zero hr0, Matrix.zero_mulVec, strictSignChanges_zero]
+  · rw [Matrix.rank_eq_zero_iff.mp hr0, Matrix.zero_mulVec, strictSignChanges_zero]
     exact Nat.zero_le _
   · by_contra hgt
     push Not at hgt
