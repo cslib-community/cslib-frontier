@@ -1757,6 +1757,7 @@ public import CslibFrontier.Foundations.Combinatorics.Digraph.MatrixTree
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceCounts
 public import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Map
 public import CslibFrontier.Foundations.Probability.CDF
+public import CslibFrontier.Probability.KLocality.CubicProduct
 public import CslibFrontier.GameTheory.PredictionMarket.QSR
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.SliceSum
 public import CslibFrontier.Computability.PolyTime.CSP.OneHotOrder
@@ -7293,6 +7294,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateColors
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingInsertions
 public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Protocol
+public import CslibFrontier.Foundations.Combinatorics.CubeRectangles
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IterateWhile
 public import CslibFrontier.Probability.ShiftMixtureHellinger
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegreePhase
