@@ -213,8 +213,8 @@ theorem regProb_eq_sum_slice (ψ : State N (W × G)) (i : Fin N) :
 
 @[simp] theorem controlled_id :
     controlled (fun _ : G => (LinearIsometry.id : State N W →ₗᵢ[ℂ] State N W)) =
-      LinearIsometry.id := by
-  ext; rfl
+      LinearIsometry.id :=
+  LinearIsometry.ext fun _ => by rfl
 
 end Control
 
