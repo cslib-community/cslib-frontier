@@ -444,6 +444,28 @@ example : Fintype.card (Fin 2) ≤ Fintype.card Bool :=
 
 /-! ### Star-free and `FO[<]` counter families for `k = 0, 1, 2` -/
 
+example : sfMismatch 0 =
+    StarFreeExpression.plus
+      (StarFreeExpression.comp (.char .bit0) (StarFreeExpression.comp sfTop (.char .bit1)))
+      (StarFreeExpression.comp (.char .bit1) (StarFreeExpression.comp sfTop (.char .bit0))) :=
+  rfl
+example : (sfMismatch 0).size ≤ 250 := sfMismatch_size_le 0
+example : (sfMismatch 1).size ≤ 1000 := sfMismatch_size_le 1
+example : sfCounterExpr 0 =
+    .comp (.char .hash) (.comp (.compl (sfMismatch 0)) (.char .hash)) := rfl
+example :
+    let p₀ : Fin 3 := (Fin.last 0).castSucc.castSucc
+    let p₁ : Fin 3 := (Fin.last 1).castSucc
+    let p₂ : Fin 3 := Fin.last 2
+    foCounterSentence 0 = .ex (.ex (.ex
+      (Formula.and (Formula.first p₀) (Formula.and (Formula.last p₂) (Formula.and (.lt p₀ p₁)
+        (Formula.and (.lt p₁ p₂) (Formula.and (.letter .hash p₀)
+          (Formula.and (.letter .hash p₁) (Formula.and (.letter .hash p₂)
+            (Formula.and (Formula.all (.imp (.letter .hash (Fin.last 3))
+              (Formula.or (Formula.eq (Fin.last 3) p₀.castSucc)
+                (Formula.or (Formula.eq (Fin.last 3) p₁.castSucc)
+                  (Formula.eq (Fin.last 3) p₂.castSucc)))))
+              (eqFO 0 p₀ p₁ p₁ p₂))))))))))) := rfl
 example : (sfCounterExpr 0).size ≤ 255 := sfCounterExpr_size_le 0
 example : (sfCounterExpr 1).size ≤ 1020 := sfCounterExpr_size_le 1
 example : (sfCounterExpr 2).size ≤ 2295 := sfCounterExpr_size_le 2
