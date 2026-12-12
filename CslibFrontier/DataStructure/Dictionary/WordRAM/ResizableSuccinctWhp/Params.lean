@@ -245,7 +245,7 @@ theorem largeEpoch_param_bounds {c w N : ℕ} (hth : whpThreshold c ≤ N)
 
 /-- Per-epoch metadata word-budget expression `M(N)` for capacity `N` (`0` in the small regime
 `N < whpThreshold c`). In the large regime (`whpThreshold c ≤ N`), sums the planned Milestone 6c
-segment budgets (`#5356`, where layout adequacy is proved): a `32`-word epoch header, bucket and
+segment budgets (`#5356`, where layout adequacy is proved): a `36`-word epoch header, bucket and
 fingerprint double-tabulation tables, `16 * M` per-bucket scalar fields (`16` scalars/bucket),
 `M * maxSlabsPerBktWhp N` per-bucket slab-directory pointers, `8 * M * slabSize N` per-bucket tail
 ring entries (`8` fields/slot), `4 * (N / slabSize N + 4)` global slab-owner entries (`4`
@@ -254,7 +254,7 @@ fields/slab plus `4` boundary slots, paralleling `SuccinctBucket.maxFullSlabs` w
 3-role SWAR B+-tree arrays, dual (`2 *`) `BufTrie` arrays, `4 * (N / pgB + 4)` paged-arena page
 directory entries (`4` fields/page plus `4` slack pages), and `16 * pgB` page-tail entries (`16`
 fields/entry). Only the upper bound `epochMetaWordsWhp_le_bits` is proved here, where the `+ 120`
-overhead covers the `32`-word header, `13` hash-table rounding words, `48` packed-block rounding
+overhead covers the `36`-word header, `13` hash-table rounding words, `48` packed-block rounding
 words, and ceiling-addition slack. -/
 @[expose] def epochMetaWordsWhp (c w N : ℕ) : ℕ :=
   if N < whpThreshold c then
@@ -263,7 +263,7 @@ words, and ceiling-addition slack. -/
     let M := numBucketsWhp N
     let ptrB := globalPtrBits N
     let pgB := pageSizeWhp N
-    32 +
+    36 +
     BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp N) (bWhp N) +
     BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp N) (fpBitsWhp N) +
     packedWords (16 * M) ptrB w +
