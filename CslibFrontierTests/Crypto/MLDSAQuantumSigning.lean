@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.MLDSA.AdaptiveSigningSimulation
 import CslibFrontier.Crypto.Computational.MLDSA.RandomXofCoverage
 import CslibFrontier.Crypto.Computational.MLDSA.SharedKeyGame
 import CslibFrontier.Crypto.Computational.MLDSA.RandomXofMask
@@ -152,3 +153,65 @@ example : switchMessage.MessagesFit 3 ∧ ¬ switchMessage.MessagesFit 2 := by
     Set.mem_univ, Set.mem_singleton_iff, exists_prop, true_and] at hf
   obtain ⟨_, rfl⟩ := hf
   exact (by decide : 1 ≤ 3)
+
+-- Above-threshold signing-call budgets (`n = 2 ^ 512 + 1` and `n = 2 ^ 256 + 1`) apply directly
+-- without any `n ≤ 2 ^ _` guard on `PrivateMaskExpansion` or `AdaptiveSigningSimulation`.
+private def pureQuantumForger : QuantumSigningForger where
+  addressBits := 0
+  responseBytes := 1
+  workQubits := 0
+  program _ := .pure ⟨[], [], []⟩
+
+example (base : Xofs) :
+    let n : ℕ := 2 ^ 512 + 1
+    (Game.succProbability (pureQuantumForger.privateMaskSeedGame .mlDSA44 base 528 640) : ℝ) ≤
+      (√(Game.succProbability (pureQuantumForger.freshExpansionGame .mlDSA44 base 528 640) : ℝ) +
+        2 * (0 : ℕ) * √((n : ℝ) / 2 ^ 512)) ^ 2 + 2 * (n : ℝ) / 2 ^ 512 +
+        ((n * (n - 1) : ℕ) : ℝ) / 2 ^ 513 :=
+  pureQuantumForger.privateMaskSeedGame_le_freshExpansionGame .mlDSA44 base le_rfl (by decide)
+    (fun _ => OracleComp.IsCostBounded.pure _ _) (fun _ => OracleComp.IsCostBounded.pure _ _)
+
+example (base : Xofs) :
+    let n : ℕ := 2 ^ 256 + 1
+    let R := base.uniformPrefixes 6656 894
+    let trial := R.bind (pureQuantumForger.matrixTrial .mlDSA44)
+    let expansion : ℝ :=
+      (√(Game.succProbability (pureQuantumForger.freshExpansionGame .mlDSA44 base 6656 894) : ℝ) +
+        2 * (0 : ℕ) * √((n : ℝ) / 2 ^ 512)) ^ 2 + 2 * (n : ℝ) / 2 ^ 512 +
+        ((n * (n - 1) : ℕ) : ℝ) / 2 ^ 513
+    let seedLoss : ℝ :=
+      2 * (0 : ℕ) * √(2 * (n : ℝ) / 2 ^ 256) * (√(2 / 2 ^ 256) + (0 : ℕ) * (2 / 2 ^ 128))
+    (Game.succProbability (pureQuantumForger.randomPrefixGame .mlDSA44 base 6656 894) : ℝ) ≤
+      (√(expansion + (n : ℝ) / 2 ^ 256) + seedLoss) ^ 2 + ((n * (n - 1) : ℕ) : ℝ) / 2 ^ 257 +
+      Game.succProbability (trial.map (·.any SignedMatrixTrial.hashCollision)) +
+      Game.succProbability ((PMF.uniformOfFintype (PublicMatrix .mlDSA44)).bind fun A =>
+        (R.bind fun H => pureQuantumForger.matrixSolver .mlDSA44 H A).map fun v =>
+          decide (ModuleSIS.IsSolution (ModuleSIS.hermiteMatrix A)
+            (max (2 * (Level.mlDSA44.params.γ₁ - Level.mlDSA44.params.β))
+              (4 * Level.mlDSA44.params.γ₂ + 2)) v)) :=
+  pureQuantumForger.randomPrefixGame_forgery_le_freshExpansionGame .mlDSA44 base (by decide) le_rfl
+    (fun _ => OracleComp.IsCostBounded.pure _ _) (fun _ => OracleComp.IsCostBounded.pure _ _)
+
+example (base : Xofs) :
+    let n : ℕ := 2 ^ 256 + 1
+    let R := base.uniformPrefixes 6656 894
+    let trial := R.bind (pureQuantumForger.matrixTrial .mlDSA44)
+    let publicGame := R.bind fun H => H.fullPairExperiment .mlDSA44 fun rho pair =>
+      (pureQuantumForger.publicPairSigning .mlDSA44 H rho pair).map (·.trial.newDigestWin)
+    let fresh := (Game.succProbability publicGame : ℝ) +
+      QuantumSigningForger.adaptiveSigningLoss .mlDSA44 base 6656 894 n 0
+    let expansion := (√fresh + 2 * (0 : ℕ) * √((n : ℝ) / 2 ^ 512)) ^ 2 + 2 * (n : ℝ) / 2 ^ 512 +
+      ((n * (n - 1) : ℕ) : ℝ) / 2 ^ 513
+    let seedLoss : ℝ :=
+      2 * (0 : ℕ) * √(2 * (n : ℝ) / 2 ^ 256) * (√(2 / 2 ^ 256) + (0 : ℕ) * (2 / 2 ^ 128))
+    (Game.succProbability (pureQuantumForger.randomPrefixGame .mlDSA44 base 6656 894) : ℝ) ≤
+      (√(expansion + (n : ℝ) / 2 ^ 256) + seedLoss) ^ 2 + ((n * (n - 1) : ℕ) : ℝ) / 2 ^ 257 +
+      Game.succProbability (trial.map (·.any SignedMatrixTrial.hashCollision)) +
+      Game.succProbability ((PMF.uniformOfFintype (PublicMatrix .mlDSA44)).bind fun A =>
+        (R.bind fun H => pureQuantumForger.matrixSolver .mlDSA44 H A).map fun v =>
+          decide (ModuleSIS.IsSolution (ModuleSIS.hermiteMatrix A)
+            (max (2 * (Level.mlDSA44.params.γ₁ - Level.mlDSA44.params.β))
+              (4 * Level.mlDSA44.params.γ₂ + 2)) v)) :=
+  pureQuantumForger.randomPrefixGame_forgery_le_publicPairSigning .mlDSA44 base
+    (n := 2 ^ 256 + 1) (qH := 0) (by decide) le_rfl
+    (fun _ => OracleComp.IsCostBounded.pure _ _) (fun _ => OracleComp.IsCostBounded.pure _ _)
