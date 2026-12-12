@@ -24,8 +24,8 @@ This is the routing step in degree restoration
 
 * `Cslib.Circuits.Frontier.PortRefresh.Slot`, `Cslib.Circuits.Frontier.PortRefresh.route`: the
   three slot types and their combined permutation.
-* `Cslib.Circuits.Frontier.PortRefresh.oldLaneRoute` and
-  `Cslib.Circuits.Frontier.PortRefresh.laneRoute`: the old and restored lane permutations.
+* `Cslib.Circuits.Frontier.PortRefresh.laneRoute`: the restored permutation lifted to the
+  remaining lane.
 
 ## Main results
 
@@ -81,15 +81,7 @@ theorem route_ne (base : Equiv.Perm (X × J)) (G : RotationMap J D) (next : Equi
   · exact fun h => hG j d (congrArg Prod.snd h)
   · exact fun h => hnext t j (congrArg Prod.snd h)
 
-section
-
-variable [AddGroup L]
-
-/-- The old route acts on the port and remaining lane separately within each old base dart. -/
-@[expose] def oldLaneRoute (base : Equiv.Perm (X × J)) (port : X × J → Equiv.Perm J)
-    (shift : X × J → L) : Equiv.Perm ((X × J) × (J × L)) :=
-  Equiv.prodShear base (fun a => (port a).prodCongr (Equiv.addRight (shift a)))
-
+variable [AddGroup L] in
 /-- Lift the refreshed slot permutation to the remaining lane. Only external arcs carry
 an old base displacement. -/
 @[expose] def laneRoute (base : Equiv.Perm (X × J)) (G : RotationMap J D)
@@ -97,15 +89,6 @@ an old base displacement. -/
     Equiv.Perm (((X × J) × Slot D pad) × L) :=
   Equiv.prodShear (route base G next pad) fun (a, s) =>
     Equiv.addRight (s.elim (fun _ => shift a) (fun _ => 0))
-
-/-- The external slot follows the old base dart and shifts the remaining lane. -/
-theorem laneRoute_external (base : Equiv.Perm (X × J)) (G : RotationMap J D)
-    (next : Equiv.Perm J) (pad : ℕ) (shift : X × J → L) (a : X × J) (g : L) :
-    laneRoute base G next pad shift ((a, .inl ()), g) =
-      ((base a, .inl ()), g + shift a) :=
-  rfl
-
-end
 
 variable [AddCommGroup L]
 

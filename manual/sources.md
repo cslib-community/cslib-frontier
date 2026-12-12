@@ -8755,7 +8755,7 @@ OpenAI.
 AI-authored, unrefereed preprint dated 24 November 2026.
 Bibliography key `OpenAI2026EuclideanSpectrum`.
 [PortRefreshRouting.lean](../CslibFrontier/Computability/Circuit/Frontier/TensorNetwork/PortRefreshRouting.lean) defines the permutation on external, expander, and padding slots after splitting off the port coordinate.
-It proves the restored degree, the loop-free criterion, the external slot’s destination and lane displacement, and compatibility with translations of the remaining lane.
+It proves the restored degree, the loop-free criterion, and compatibility with translations of the remaining lane.
 [Splitting the lane and bundling the external arcs](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/build/compressor.tex#L451-L464).
 [Padding and translation compatibility](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/build/compressor.tex#L500-L506).
 
