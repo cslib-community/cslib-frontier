@@ -8,8 +8,8 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.BranchingProgram.ExtractorLearningLowerBound
+import CslibFrontier.Probability.BitString.Rademacher.Tail
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -323,122 +323,31 @@ theorem witness_readOnceProgram_parityLearning_all_regimes :
     exact not_unit_memory_or_one_sample (by norm_num : 1 ≤ 100)
       (readOnceProgram_parityLearning_lower_bound P100 g100 hlt)
 
-/-- Sub-Gaussian MGF bound for the complete evaluation matrix `M (a : X → Bool) (x : X) := a x`:
-for any weight vector `f : X → ℝ`, the average of `exp (∑ x, f x * signVal (a x))` over uniform
-`a : X → Bool` is at most `exp (∑ x, f x ^ 2 / 2)`. -/
-private theorem eval_exp_avg_le {X : Type*} [Fintype X] [DecidableEq X] (f : X → ℝ) :
-    (∑ a : X → Bool, Real.exp (∑ x : X, f x * signVal (a x))) / Fintype.card (X → Bool) ≤
-      Real.exp (∑ x : X, f x ^ 2 / 2) := by
-  have hsum : ∑ a : X → Bool, Real.exp (∑ x : X, f x * signVal (a x)) =
-      ∏ x : X, (Real.exp (-f x) + Real.exp (f x)) := by
-    simp_rw [Real.exp_sum]
-    rw [← Fintype.prod_sum (fun x b => Real.exp (f x * signVal b))]
-    refine Finset.prod_congr rfl fun x _ => ?_
-    rw [Fintype.sum_bool]
-    simp [signVal_true, signVal_false]
-  have hcard : (Fintype.card (X → Bool) : ℝ) = ∏ _x : X, (2 : ℝ) := by
-    rw [Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat, Finset.prod_const,
-      Finset.card_univ]
-  rw [hsum, hcard, ← Finset.prod_div_distrib, Real.exp_sum]
-  refine Finset.prod_le_prod₀ (fun x _ => by positivity) fun x _ => ?_
-  have hcosh : (Real.exp (-f x) + Real.exp (f x)) / 2 = Real.cosh (f x) := by
-    rw [Real.cosh_eq]
-    ring
-  rw [hcosh]
-  exact Real.cosh_le_exp_half_sq (f x)
-
-/-- Two-sided sub-Gaussian MGF bound on `|∑ x, q x * signVal (a x)|` over uniform `a : X → Bool`. -/
-private theorem eval_abs_exp_avg_le {X : Type*} [Fintype X] [DecidableEq X]
-    {q : X → ℝ} {t σ2 : ℝ} (hq2 : ∑ x : X, q x ^ 2 ≤ σ2) :
-    (∑ a : X → Bool, Real.exp (t * |∑ x : X, q x * signVal (a x)|)) / Fintype.card (X → Bool) ≤
-      2 * Real.exp (t ^ 2 * σ2 / 2) := by
-  have hApos : (0 : ℝ) < Fintype.card (X → Bool) := Nat.cast_pos.mpr Fintype.card_pos
-  have htwo : ∑ a : X → Bool, Real.exp (t * |∑ x : X, q x * signVal (a x)|) ≤
-      (∑ a : X → Bool, Real.exp (∑ x : X, (t * q x) * signVal (a x))) +
-        ∑ a : X → Bool, Real.exp (∑ x : X, (-(t * q x)) * signVal (a x)) := by
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_le_sum fun a _ => ?_
-    have hpos_eq : t * ∑ x : X, q x * signVal (a x) = ∑ x : X, (t * q x) * signVal (a x) := by
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun x _ => by ring
-    have hneg_eq : -(t * ∑ x : X, q x * signVal (a x)) =
-        ∑ x : X, (-(t * q x)) * signVal (a x) := by
-      rw [hpos_eq, ← Finset.sum_neg_distrib]
-      exact Finset.sum_congr rfl fun x _ => by ring
-    rcases le_total 0 (∑ x : X, q x * signVal (a x)) with h | h
-    · rw [abs_of_nonneg h, hpos_eq]
-      linarith [Real.exp_pos (∑ x : X, (-(t * q x)) * signVal (a x))]
-    · rw [abs_of_nonpos h, mul_neg, hneg_eq]
-      linarith [Real.exp_pos (∑ x : X, (t * q x) * signVal (a x))]
-  have hsq_le : ∑ x : X, (t * q x) ^ 2 / 2 ≤ t ^ 2 * σ2 / 2 := by
-    have hrew : ∑ x : X, (t * q x) ^ 2 / 2 = (t ^ 2 / 2) * ∑ x : X, q x ^ 2 := by
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun x _ => by ring
-    rw [hrew]
-    nlinarith
-  calc _ ≤ ((∑ a : X → Bool, Real.exp (∑ x : X, (t * q x) * signVal (a x))) +
-            ∑ a : X → Bool, Real.exp (∑ x : X, (-(t * q x)) * signVal (a x))) /
-            Fintype.card (X → Bool) := div_le_div_of_nonneg_right htwo hApos.le
-    _ = (∑ a : X → Bool, Real.exp (∑ x : X, (t * q x) * signVal (a x))) /
-          Fintype.card (X → Bool) +
-        (∑ a : X → Bool, Real.exp (∑ x : X, (-(t * q x)) * signVal (a x))) /
-          Fintype.card (X → Bool) := add_div _ _ _
-    _ ≤ Real.exp (∑ x : X, (t * q x) ^ 2 / 2) + Real.exp (∑ x : X, (-(t * q x)) ^ 2 / 2) :=
-          add_le_add (eval_exp_avg_le _) (eval_exp_avg_le _)
-    _ ≤ Real.exp (t ^ 2 * σ2 / 2) + Real.exp (t ^ 2 * σ2 / 2) := by
-          refine add_le_add (Real.exp_le_exp.mpr hsq_le) (Real.exp_le_exp.mpr ?_)
-          simpa only [neg_sq] using hsq_le
-    _ = 2 * Real.exp (t ^ 2 * σ2 / 2) := by ring
-
 /-- Complete evaluation matrix `M (a : X → Bool) (x : X) := a x` is a three-parameter
-`L₂`-extractor with `k' = |X| / (2 * 2 ^ (2 * ℓ' + 2 * r')) - 1` by Hoeffding's inequality
-(`eval_abs_exp_avg_le`). -/
+`L₂`-extractor with `k' = |X| / (2 * 2 ^ (2 * ℓ' + 2 * r')) - 1` via the two-sided Rademacher
+sub-Gaussian tail bound `Cslib.BitString.dens_abs_sum_mul_signVal_ge_le`. -/
 private theorem isL2Extractor_eval {X : Type*} [Fintype X] [DecidableEq X] [Nonempty X]
     (ℓ' r' : ℝ) :
     IsL2Extractor (fun (a : X → Bool) (x : X) => a x)
       ((Fintype.card X : ℝ) / (2 * (2 : ℝ) ^ (2 * ℓ' + 2 * r')) - 1) ℓ' r' := by
   classical
   intro q _ _ hq2
-  set ε : ℝ := (2 : ℝ) ^ (-r')
-  set σ2 : ℝ := (2 : ℝ) ^ (2 * ℓ') / Fintype.card X
-  set t : ℝ := ε / σ2
   have hXpos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.mpr Fintype.card_pos
-  have hApos : (0 : ℝ) < Fintype.card (X → Bool) := Nat.cast_pos.mpr Fintype.card_pos
-  have hσ2 : 0 < σ2 := by positivity
-  have ht : 0 < t := div_pos (by positivity) hσ2
-  set B := Finset.univ.filter fun a : X → Bool => ε ≤ |∑ x : X, q x * signVal (a x)|
-  have hmarkov : Real.exp (t * ε) * (B.card : ℝ) ≤
-      ∑ a : X → Bool, Real.exp (t * |∑ x : X, q x * signVal (a x)|) := by
-    calc Real.exp (t * ε) * (B.card : ℝ) = ∑ _a ∈ B, Real.exp (t * ε) := by
-          rw [Finset.sum_const, nsmul_eq_mul, mul_comm]
-      _ ≤ ∑ a ∈ B, Real.exp (t * |∑ x : X, q x * signVal (a x)|) :=
-          Finset.sum_le_sum fun a ha =>
-            Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left (Finset.mem_filter.mp ha).2 ht.le)
-      _ ≤ ∑ a : X → Bool, Real.exp (t * |∑ x : X, q x * signVal (a x)|) :=
-          Finset.sum_le_univ_sum_of_nonneg fun _ => by positivity
-  have hdiv : (B.card : ℝ) / Fintype.card (X → Bool) ≤ 2 * Real.exp (t ^ 2 * σ2 / 2 - t * ε) := by
-    have hmul : Real.exp (t * ε) * ((B.card : ℝ) / Fintype.card (X → Bool)) ≤
-        2 * Real.exp (t ^ 2 * σ2 / 2) := by
-      rw [← mul_div_assoc]
-      exact (div_le_div_of_nonneg_right hmarkov hApos.le).trans (eval_abs_exp_avg_le hq2)
-    rw [Real.exp_sub, mul_div_assoc', le_div_iff₀' (Real.exp_pos _)]
-    exact hmul
-  have hexp_eq : t ^ 2 * σ2 / 2 - t * ε =
+  have htail := Cslib.BitString.dens_abs_sum_mul_signVal_ge_le q
+    (V := (2 : ℝ) ^ (2 * ℓ') / Fintype.card X) (t := (2 : ℝ) ^ (-r'))
+    (by positivity) hq2 (by positivity)
+  have hdens : (Finset.dens
+      ({a : X → Bool | (2 : ℝ) ^ (-r') ≤ |∑ x : X, q x * signVal (a x)|} : Finset _) : ℝ) =
+      (#{a : X → Bool | (2 : ℝ) ^ (-r') ≤ |∑ x : X, q x * signVal (a x)|} : ℝ) /
+        Fintype.card (X → Bool) := by
+    simp only [Finset.dens, NNRat.cast_div, NNRat.cast_natCast]
+  rw [hdens] at htail
+  have hexp_eq : -((2 : ℝ) ^ (-r')) ^ 2 / (2 * ((2 : ℝ) ^ (2 * ℓ') / Fintype.card X)) =
       -((Fintype.card X : ℝ) / (2 * (2 : ℝ) ^ (2 * ℓ' + 2 * r'))) := by
-    have hε2 : ε ^ 2 = (2 : ℝ) ^ (-(2 * r')) := by
-      dsimp only [ε]
-      rw [← Real.rpow_natCast _ 2, ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2)]
-      congr 1
-      ring
-    have hpow : (2 : ℝ) ^ (2 * ℓ' + 2 * r') = (2 : ℝ) ^ (2 * ℓ') * (2 : ℝ) ^ (2 * r') :=
-      Real.rpow_add (by norm_num) _ _
-    have hneg : (2 : ℝ) ^ (-(2 * r')) = ((2 : ℝ) ^ (2 * r'))⁻¹ := Real.rpow_neg (by norm_num) _
-    dsimp only [t]
-    have hcalc : (ε / σ2) ^ 2 * σ2 / 2 - ε / σ2 * ε = -(ε ^ 2 / (2 * σ2)) := by
-      field_simp [hσ2.ne']
-      ring
-    rw [hcalc, hε2, hneg, hpow]
-    dsimp only [σ2]
+    have hε2 : ((2 : ℝ) ^ (-r')) ^ 2 = ((2 : ℝ) ^ (2 * r'))⁻¹ := by
+      rw [← Real.rpow_natCast _ 2, ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2),
+        show -r' * (2 : ℕ) = -(2 * r') by ring, Real.rpow_neg (by norm_num)]
+    rw [hε2, Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
     field_simp [hXpos.ne']
   set E : ℝ := (Fintype.card X : ℝ) / (2 * (2 : ℝ) ^ (2 * ℓ' + 2 * r'))
   have hE0 : 0 ≤ E := by positivity
@@ -447,8 +356,8 @@ private theorem isL2Extractor_eval {X : Type*} [Fintype X] [DecidableEq X] [None
     exact Real.exp_le_exp.mpr (by nlinarith [Real.log_two_lt_d9])
   have hcomb : 2 * (2 : ℝ) ^ (-E) = (2 : ℝ) ^ (-(E - 1)) := by
     rw [show -(E - 1) = 1 + -E by ring, Real.rpow_add (by norm_num : (0 : ℝ) < 2), Real.rpow_one]
-  rw [hexp_eq] at hdiv
-  exact hdiv.trans ((mul_le_mul_of_nonneg_left hexp_to_two zero_le_two).trans hcomb.le)
+  rw [hexp_eq] at htail
+  exact htail.trans ((mul_le_mul_of_nonneg_left hexp_to_two zero_le_two).trans hcomb.le)
 
 private theorem card_bitString_real (n : ℕ) :
     (Fintype.card (BitString n) : ℝ) = (2 : ℝ) ^ n := by
@@ -463,7 +372,7 @@ samples achieves `learningSuccProb P guess M ≤ 1 / 4`, whereas no `IsSecondMom
 parameters `(ℓ_def, r_exp)` on `BitString 96` (`36 ≤ ℓ_def`, `16 ≤ r_exp`, as required by
 `learningSuccProb_le_of_isSecondMomentExtractor`) can reach width exponent `192`
 (let alone `131068`). -/
-theorem witness_l2Extractor_asymmetric_regime :
+private theorem witness_l2Extractor_asymmetric_regime :
     let M : (BitString 96 → Bool) → BitString 96 → Bool := fun a x => a x
     (∀ (P : ReadOnceProgram 16 (BitString 131068) ((BitString 96 → Bool) × Bool))
         (guess : BitString 131068 → BitString 96),
@@ -491,37 +400,13 @@ theorem witness_l2Extractor_asymmetric_regime :
       (by norm_num) (by norm_num) (by norm_num) P guess hm hS
     exact hbd.trans (by norm_num)
   · intro ℓ_def r_exp hSM hℓ hr
+    have hlt := (hSM.toL2Extractor 0).two_pow_two_mul_lt_card (by linarith) le_rfl
+    rw [show 2 * (ℓ_def / 2) = ℓ_def by ring, hcard96, ← Real.rpow_natCast (2 : ℝ) 96] at hlt
     have hℓ_lt : ℓ_def < 96 := by
       by_contra hge
-      push Not at hge
-      let x₀ : BitString 96 := fun _ => false
-      let q : BitString 96 → ℝ := fun x => if x = x₀ then 1 else 0
-      have hq0 : ∀ x, 0 ≤ q x := fun x => by
-        dsimp only [q]
-        split_ifs <;> norm_num
-      have hq1 : ∑ x : BitString 96, q x = 1 := by simp [q]
-      have hq2 : ∑ x : BitString 96, q x ^ 2 ≤
-          (2 : ℝ) ^ ℓ_def / Fintype.card (BitString 96) := by
-        have hsum : ∑ x : BitString 96, q x ^ 2 = 1 := by
-          have hsq : ∀ x : BitString 96, q x ^ 2 = if x = x₀ then 1 else 0 := fun x => by
-            dsimp only [q]
-            split_ifs <;> norm_num
-          simp [hsq]
-        rw [hsum, hcard96, one_le_div (by positivity), ← Real.rpow_natCast (2 : ℝ) 96]
-        exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by exact_mod_cast hge)
-      have hbd := hSM q hq0 hq1 hq2
-      have hApos : (0 : ℝ) < Fintype.card (BitString 96 → Bool) :=
-        Nat.cast_pos.mpr Fintype.card_pos
-      have hbias : ∀ a : BitString 96 → Bool,
-          (∑ x : BitString 96, q x * signVal (M a x)) ^ 2 = 1 := fun a => by
-        have h1 : ∑ x : BitString 96, q x * signVal (M a x) = signVal (a x₀) := by simp [q, M]
-        rw [h1, ← sq_abs, abs_signVal, one_pow]
-      simp only [hbias, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one,
-        div_self hApos.ne'] at hbd
-      have hlt1 : (2 : ℝ) ^ (-(2 * r_exp)) < 1 := by
-        simpa only [Real.rpow_zero] using
-          Real.rpow_lt_rpow_of_exponent_lt (by norm_num : (1 : ℝ) < 2)
-            (by linarith : -(2 * r_exp) < 0)
+      have hge' : (96 : ℝ) ≤ ℓ_def := not_lt.mp hge
+      have hpow : (2 : ℝ) ^ ((96 : ℕ) : ℝ) ≤ (2 : ℝ) ^ ℓ_def :=
+        Real.rpow_le_rpow_of_exponent_le (by norm_num) (by exact_mod_cast hge')
       linarith
     have hmin_le : min (ℓ_def / 4) (r_exp / 2) ≤ ℓ_def / 4 := min_le_left _ _
     nlinarith
@@ -529,7 +414,7 @@ theorem witness_l2Extractor_asymmetric_regime :
 /-- Concrete `BitString 100` inner-product witness exercising `learningSuccProb_le_of_isL2Extractor`
 in both the non-trivial (`r = 4`, width `2 ^ 40`, `m = 16`, bound `≤ 1 / 4`) and boundary (`r = 2`,
 bound `≤ 1`) regimes via `IsSecondMomentExtractor.toL2Extractor`. -/
-theorem witness_l2Extractor_dotProduct_regimes :
+private theorem witness_l2Extractor_dotProduct_regimes :
     let P16 : ReadOnceProgram 16 (BitString 40) (BitString 100 × Bool) :=
       { start := fun _ => false
         step := fun _ s _ => s
