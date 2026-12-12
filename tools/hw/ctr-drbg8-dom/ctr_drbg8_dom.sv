@@ -17,8 +17,10 @@
 //  * Shares: every ring (s, kr, mk, v, t) and MixColumns exist once per share, in
 //    `ctr_drbg8_dom_share`, instantiated twice; synthesis keeps the two instances apart. The round
 //    constant enters share A only; the constant 0x63 of the S-box is inside `aes_sbox_dom`.
-//  * Key refresh: in every load frame each Key byte is re-shared with a fresh byte r (both shares
-//    XOR r), and the key window receives the refreshed byte.
+//  * Key refresh: in every load frame the key window receives each Key byte re-shared with a fresh
+//    byte r (both shares XOR r); in every output frame each Key byte itself is re-shared with
+//    another fresh byte, so the key window and Key never hold the same sharing. Committing a new
+//    Key clears the register t it comes from.
 //  * V + 1: the carry flags of the unmasked core are nonlinear in V. Here a bit-serial ripple
 //    carry runs at the start of the load frame: one `prim_dom_and_2share` (pipelined), two cycles
 //    per bit, 256 cycles; each sum bit is also re-shared with a fresh bit.
@@ -26,14 +28,15 @@
 //    gate each share with out_valid, then one XOR (`ctr_drbg8_dom_unmask`), so update blocks (new
 //    Key and V) never reach the recombination.
 //  * Randomness: `ctr_drbg8_dom_core` takes 8 fresh bits per cycle on rnd_i (ideal randomness).
-//    In the load frame they go to the Key refresh (the byte) and the increment (rnd_i[0] for the
-//    DOM AND, rnd_i[1] for the V refresh); in every other cycle all 8 go into a 28-bit fill
-//    register. The S-box's 28-bit PRD input is a register `prd_q`, loaded from the fill only while
-//    the S-box is idle or in the last cycle of an evaluation, so it is held for the whole
-//    evaluation (as OpenTitan's `prd_sub_bytes_q`, loaded with `state_we`). Between two loads used
-//    by evaluations the fill takes at least 5 x 8 = 40 new bits, so every evaluation's 28 bits are
-//    fresh, and no bit of rnd_i reaches two consumers. `ctr_drbg8_dom` drives rnd_i from the
-//    stream cipher Kreyvium
+//    In the load frame they go to the key window refresh (the byte) and the increment (rnd_i[0]
+//    for the DOM AND, rnd_i[1] for the V refresh), in the output frame to the Key refresh (the
+//    byte); in every other cycle all 8 go into a 28-bit fill register. The S-box's 28-bit PRD
+//    input is a register `prd_q`, loaded from the fill only while the S-box is idle or in the
+//    last cycle of an evaluation, so it is held for the whole evaluation (as OpenTitan's
+//    `prd_sub_bytes_q`, loaded with `state_we`). Between two loads used by evaluations the fill
+//    takes at least 5 x 8 = 40 new bits (across the output and load frames, the 16 cycles of
+//    frame 14 after its last evaluation), so every evaluation's 28 bits are fresh, and no bit of
+//    rnd_i reaches two consumers. `ctr_drbg8_dom` drives rnd_i from the stream cipher Kreyvium
 //    (`ctr_drbg8_dom_kreyvium`, 8 key-stream bits per cycle), rekeyed from a 2-share key and IV
 //    at every instantiate and reseed; its security as a mask generator is an assumption.
 // Throughput: an AES call is 1,872 cycles (load 32, increment 256, 14 round frames 448, S-box
@@ -51,7 +54,7 @@ module ctr_drbg8_dom_share #(
   input  logic       inc_rot_i,   // rotate V right by one bit, MSB := LSB ^ carry ^ refresh
   input  logic       c_i,         // this share of the carry
   input  logic       rv_i,        // V refresh bit
-  input  logic [7:0] rk_r_i,      // Key refresh byte
+  input  logic [7:0] rk_r_i,      // refresh byte: key window (load frame), Key (output frame)
   input  logic       load_i, rnd_i, outf_i, odd_i, phase_a_i, kupd_i, kword0_i,
   input  logic [3:0] u_i,
   input  logic [3:0] frame_i,
@@ -115,9 +118,10 @@ module ctr_drbg8_dom_share #(
       kr[31] <= load_i ? (mk[0] ^ rk_r_i) : (kr[0] ^ ((kupd_i && !odd_i) ? kt : 8'd0));
       kr[15] <= kr[16] ^ ((kupd_i && odd_i) ? kt : 8'd0);
       for (i = 0; i < 31; i = i + 1) mk[i] <= mk[i + 1];
-      mk[31] <= clear_i ? 8'd0 : (commit_i ? t[0] : (mk[0] ^ (load_i ? rk_r_i : 8'd0)));
+      mk[31] <= clear_i ? 8'd0 : (commit_i ? t[0] : (mk[0] ^ (outf_i ? rk_r_i : 8'd0)));
       for (i = 0; i < 31; i = i + 1) t[i] <= t[i + 1];
-      t[31] <= (outf_i && phase_a_i && call_i == 2'd1) ? upd_byte : t[0];
+      // committing moves each byte of t into Key and clears it, so t never holds a Key share
+      t[31] <= commit_i ? 8'd0 : (outf_i && phase_a_i && call_i == 2'd1) ? upd_byte : t[0];
       t[15] <= (outf_i && phase_a_i && call_i == 2'd2) ? upd_byte : t[16];
     end
   end
@@ -168,13 +172,13 @@ module ctr_drbg8_dom_core (
   wire inc_rot = inc_act && inc_ph;
 
   // the S-box's PRD: 28 bits held during each evaluation, refilled from rnd_i outside the load
-  // frame (whose randomness goes to the Key refresh and the increment)
+  // frame (key window refresh, increment) and the output frame (Key refresh)
   logic [27:0] prd_fill, prd_q;
   always_ff @(posedge clk_i) begin
     if (rst_i) begin
       prd_fill <= 28'd0; prd_q <= 28'd0;
     end else begin
-      if (!load) prd_fill <= {prd_fill[19:0], rnd_i};
+      if (!load && !outf) prd_fill <= {prd_fill[19:0], rnd_i};
       if (!sbox_use || sbox_req) prd_q <= prd_fill;
     end
   end
