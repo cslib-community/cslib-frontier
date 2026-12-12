@@ -139,4 +139,16 @@ example (a : ℕ) :
   all_goals uc_norm
   all_goals exact h
 
+-- 3. Unused `have` inside a `uc_norm` redex and non-reducible `PMF` alias pass-through.
+private def myDist (α : Type) : Type := PMF α
+private noncomputable instance : Monad myDist := inferInstanceAs (Monad PMF)
+
+example (a : ℕ) (p : myDist ℕ) (f : ℕ → ℕ) (q : PMF ℕ) (r : PMF (ℕ × M.State))
+    (hhave : Machine.closeEval (M.runFrom (have _ : True := trivial; pure a) s) = r)
+    (hdist : (f <$> p) = q) :
+    PMF.pure (a, s) = r ∧ PMF.map f p = q := by
+  uc_norm at hhave
+  uc_norm at hdist
+  exact ⟨hhave, hdist⟩
+
 end CslibFrontierTests.UCNorm
