@@ -15,34 +15,37 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# BCS Verifier Readout Interface and Readout-Level CMS19 QROM Soundness
+# BCS Verifier Readout Interface and Intermediate Readout-Level QROM Soundness
 
 This module defines the `BcsVerifierReadout` interface linking a two-channel quantum algorithm's
-output basis register to `Cslib.Crypto.Protocols.BCS.iopVerify`, and proves readout-level adaptive
-QROM soundness and straight-line online QROM knowledge soundness via
-`CslibFrontier.Crypto.Quantum.QROM.BcsTrace` ([CMS2019]; [Zhandry2019]; [CFHL2021]). These are
-intermediate readout-level theorems (abstracting over `BcsVerifierReadout`, without a
-`register_result` entry pending the end-to-end `bcsVerify` theorem and source verification).
+output basis register to `Cslib.Crypto.Protocols.BCS.iopVerify`, and proves intermediate
+readout-level adaptive QROM soundness and straight-line online QROM knowledge soundness via
+`CslibFrontier.Crypto.Quantum.QROM.BcsTrace` ([CMS2019]; [Zhandry2019]; [CFHL2021]).
+
+**Scope note:** Both theorems are intermediate steps toward end-to-end `bcsVerify` QROM soundness
+and knowledge soundness (tracked under `#4987` and `#643`): they abstract over a
+`BcsVerifierReadout` whose readout registers match the oracles on accepting branches (`hsupp`), and
+`bcs_readout_qrom_knowledge_soundness` assumes the deterministic-extraction predicate
+`IOPDeterministicRoundByRoundKnowledgeSoundness` (compare
+`CslibFrontier.Crypto.Protocols.BCS.ROM.KnowledgeSoundness`; general probabilistic /
+state-restoration knowledge soundness remains open in `#6042` and `#5293`).
+No `register_result` entry is added pending the end-to-end `bcsVerify` theorem and source
+verification.
 
 ## Main definitions
 
 * `Cslib.Crypto.QROM.BcsVerifierReadout`: readout interface linking a two-channel quantum
   algorithm's output register to verifier queries and `Cslib.Crypto.Protocols.BCS.iopVerify`.
-* `Cslib.Crypto.QROM.pushState`: basis-embedding pushforward of a finite-dimensional quantum state.
 
 ## Main results
 
 * `Cslib.Crypto.QROM.bcs_goodSteps_of_not_bcsBadDB`: round-by-round persistence along recorded
   Fiat–Shamir challenges outside `bcsBadDB`.
-* `Cslib.Crypto.QROM.bcs_readout_qrom_soundness`: readout-level adaptive QROM soundness of the BCS
-  transform.
-* `Cslib.Crypto.QROM.bcs_readout_qrom_knowledge_soundness`: readout-level adaptive straight-line
-  online QROM knowledge soundness of the BCS transform (zero rewinding, exact marginal output
-  equivalence).
-* `Cslib.Crypto.QROM.piLpCongrLeft_pushState`, `Cslib.Crypto.QROM.norm_pushState`,
-  `Cslib.Crypto.QROM.measureProb_pushState`: equivariance, norm, and Born-probability preservation
-  of `pushState`.
-* `Cslib.Crypto.QROM.bcsChallenge_chainedFS_eq`: one-round Fiat–Shamir recurrence for `chainedFS`.
+* `Cslib.Crypto.QROM.bcs_readout_qrom_soundness`: intermediate readout-level adaptive QROM
+  soundness step for the BCS transform.
+* `Cslib.Crypto.QROM.bcs_readout_qrom_knowledge_soundness`: intermediate readout-level adaptive
+  straight-line online QROM knowledge-soundness step under deterministic round-by-round extraction
+  (zero rewinding, exact marginal output equivalence).
 
 ## References
 
@@ -150,7 +153,7 @@ private theorem bcs_goodStep_at_of_doomed
       (List.ofFn (R.prf a).roots).take j.val := by
     rw [hrt_eq, List.dropLast_concat]
   have hlast : (rootPrefix (R.prf a).roots j).getLastD [] = (R.prf a).roots j := by
-    rw [hrt_eq, getLastD_append_singleton]
+    rw [hrt_eq, List.getLastD_concat]
   refine ⟨by rw [length_rootPrefix]; omega, by rw [length_rootPrefix]; exact j.isLt,
     by rw [List.length_ofFn, length_rootPrefix], ?_, ?_⟩
   · rw [hdrop, hprev_eq, bcsExtractTranscript_take_ofFn]
@@ -214,28 +217,25 @@ private theorem norm_sq_le_sum_cover {κ : Type*} [Fintype κ]
       ‖projOutcomes P0 v‖ ^ 2 +
         ∑ j : Fin r, ‖projOutcomes (P1 j) v‖ ^ 2 +
         ∑ m : Fin q_V, ‖projOutcomes (P2 m) v‖ ^ 2 := by
-  simp_rw [norm_projOutcomes_sq, measureProb, sum_filter]
-  rw [EuclideanSpace.norm_sq_eq, sum_comm (s := (univ : Finset (Fin r))),
-    sum_comm (s := (univ : Finset (Fin q_V))), ← sum_add_distrib, ← sum_add_distrib]
-  have hsingle {n : ℕ} (Q : Fin n → κ → Prop) [∀ i, DecidablePred (Q i)]
-      (p : κ) (i₀ : Fin n) (hi : Q i₀ p) :
-      ‖v.ofLp p‖ ^ 2 ≤ ∑ i : Fin n, if Q i p then ‖v.ofLp p‖ ^ 2 else 0 :=
-    (show ‖v.ofLp p‖ ^ 2 ≤ if Q i₀ p then ‖v.ofLp p‖ ^ 2 else 0 by
-      simp only [hi, ↓reduceIte, le_rfl]).trans
-      (single_le_sum (f := fun i => if Q i p then ‖v.ofLp p‖ ^ 2 else 0)
-        (fun _ _ => by split_ifs <;> positivity) (mem_univ i₀))
+  simp_rw [norm_projOutcomes_sq, EuclideanSpace.norm_sq_eq, measureProb, sum_filter]
+  rw [sum_comm (s := (univ : Finset (Fin r))), sum_comm (s := (univ : Finset (Fin q_V))),
+    ← sum_add_distrib, ← sum_add_distrib]
   refine sum_le_sum fun p _ => ?_
-  have h0nn : 0 ≤ if P0 p then ‖v.ofLp p‖ ^ 2 else 0 := by split_ifs <;> positivity
-  have h1nn : 0 ≤ ∑ j : Fin r, if P1 j p then ‖v.ofLp p‖ ^ 2 else 0 :=
-    sum_nonneg fun _ _ => by split_ifs <;> positivity
-  have h2nn : 0 ≤ ∑ m : Fin q_V, if P2 m p then ‖v.ofLp p‖ ^ 2 else 0 :=
-    sum_nonneg fun _ _ => by split_ifs <;> positivity
-  by_cases hv : v.ofLp p = 0
-  · rw [hv, norm_zero, zero_pow two_ne_zero]; positivity
-  · rcases hcover p hv with h0 | ⟨j₀, h1⟩ | ⟨m₀, h2⟩
-    · simp only [h0, ↓reduceIte]; linarith
-    · linarith [hsingle P1 p j₀ h1]
-    · linarith [hsingle P2 p m₀ h2]
+  have hnn : ∀ (P : Prop) [Decidable P], (0 : ℝ) ≤ if P then ‖v.ofLp p‖ ^ 2 else 0 := fun _ _ => by
+    split_ifs <;> positivity
+  have h0' := hnn (P0 p)
+  have h1 : (0 : ℝ) ≤ ∑ j : Fin r, if P1 j p then ‖v.ofLp p‖ ^ 2 else 0 :=
+    sum_nonneg fun j _ => hnn _
+  have h2 : (0 : ℝ) ≤ ∑ m : Fin q_V, if P2 m p then ‖v.ofLp p‖ ^ 2 else 0 :=
+    sum_nonneg fun m _ => hnn _
+  by_cases h0 : v.ofLp p = 0
+  · simp [h0]
+  · rcases hcover p h0 with hp | ⟨j, hp⟩ | ⟨m, hp⟩
+    · simp only [hp, ↓reduceIte]; linarith
+    · have hj := single_le_sum (fun j' _ => hnn (P1 j' p)) (mem_univ j)
+      simp only [hp, ↓reduceIte] at hj; linarith
+    · have hm := single_le_sum (fun m' _ => hnn (P2 m' p)) (mem_univ m)
+      simp only [hp, ↓reduceIte] at hm; linarith
 
 private theorem projOutcomes_norm_sq_mono_vec {κ : Type*} [Fintype κ]
     (P : κ → Prop) [DecidablePred P] (v w : EuclideanSpace ℂ κ)
@@ -243,6 +243,17 @@ private theorem projOutcomes_norm_sq_mono_vec {κ : Type*} [Fintype κ]
     ‖projOutcomes P v‖ ^ 2 ≤ ‖projOutcomes P w‖ ^ 2 := by
   rw [norm_projOutcomes_sq, norm_projOutcomes_sq, measureProb, measureProb]
   refine sum_le_sum fun p _ => pow_le_pow_left₀ (norm_nonneg _) (hle p) 2
+
+private theorem sum_projOutcomes_norm_sq_le {κ : Type*} [Fintype κ] {n : ℕ}
+    (v w : EuclideanSpace ℂ κ) (hv_le : ∀ p, ‖v.ofLp p‖ ≤ ‖w.ofLp p‖)
+    (P : Fin n → κ → Prop) [∀ i, DecidablePred (P i)] {c : ℝ} (hc : 0 ≤ c)
+    (hstep : ∀ i : Fin n, ‖projOutcomes (P i) w‖ ≤ Real.sqrt c) :
+    ∑ i : Fin n, ‖projOutcomes (P i) v‖ ^ 2 ≤ (n : ℝ) * c := by
+  calc ∑ i : Fin n, ‖projOutcomes (P i) v‖ ^ 2
+      ≤ ∑ _i : Fin n, c := sum_le_sum fun i _ =>
+        (projOutcomes_norm_sq_mono_vec (P i) v w hv_le).trans
+          ((pow_le_pow_left₀ (norm_nonneg _) (hstep i) 2).trans_eq (Real.sq_sqrt hc))
+    _ = (n : ℝ) * c := by simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
 
 omit [DecidableEq Chal] in
 private theorem stdTwoRun_support_of_runAt_support
@@ -268,109 +279,6 @@ private theorem stdTwoRun_support_of_runAt_support
     exact ⟨fun j => by rw [← hfs j, Option.some_get],
       fun m hm => by rw [← hmt m hm, Option.some_get]⟩
   · exact absurd rfl hnz
-
-open Classical in
-private theorem bcs_readout_fs_sum_le
-    {iop : PublicCoinIOP r d Stmt Wit Sym Chal}
-    {decSym : List Bool → Sym} {defaultSym : Sym}
-    {toBits : ι_MT → List Bool} {fsDecode : ι_FS → BCSFSQuery Stmt Chal}
-    (R : BcsVerifierReadout r d σ q_V Stmt Wit Sym Chal ι_MT ι_FS W
-      iop decSym defaultSym toBits fsDecode)
-    (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W) (k : ℕ)
-    (v : TwoJointState ι_MT (BitString σ) ι_FS Chal W)
-    (hnorm_φ : ‖projOutcomes (fun p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W × _ =>
-      R.accept p.1) (stdTwoRun A k)‖ ≤ 1)
-    (hsupp_std : ∀ a D_MT D_FS, (stdTwoRun A k).ofLp (a, (D_MT, D_FS)) ≠ 0 → R.accept a →
-      ∀ j : Fin r, D_FS (R.fsSlot a j) = some (R.chals a j))
-    (hv_le : ∀ p, ‖v.ofLp p‖ ≤
-      ‖(decompBoth (projOutcomes (fun q : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W × _ =>
-        R.accept q.1) (stdTwoRun A k))).ofLp p‖) :
-    ∑ j : Fin r,
-      ‖projOutcomes (fun p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W ×
-        (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal) =>
-        p.snd.snd (R.fsSlot p.1 j) ≠ some (R.chals p.1 j)) v‖ ^ 2 ≤
-      2 * (r : ℝ) / (Fintype.card Chal : ℝ) := by
-  let φ_acc := projOutcomes (fun p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W × _ =>
-    R.accept p.1) (stdTwoRun A k)
-  calc ∑ j : Fin r,
-      ‖projOutcomes (fun p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W ×
-        (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal) =>
-        p.snd.snd (R.fsSlot p.1 j) ≠ some (R.chals p.1 j)) v‖ ^ 2
-      ≤ ∑ _j : Fin r, (2 / (Fintype.card Chal : ℝ)) := by
-        refine sum_le_sum fun j _ => ?_
-        have h1 := projOutcomes_norm_sq_mono_vec
-          (fun p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W ×
-            (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal) =>
-            p.snd.snd (R.fsSlot p.1 j) ≠ some (R.chals p.1 j)) v (decompBoth φ_acc) hv_le
-        have h2 := norm_mismatch_chan2_decompBoth_le (fun _ => True) (fun a => R.fsSlot a j)
-          (fun a => R.chals a j) φ_acc fun a D_MT D_FS _ hne => by
-            simp only [φ_acc, projOutcomes_apply]
-            by_cases ha : R.accept a
-            · simp only [ha, ↓reduceIte]
-              by_contra hnz; exact hne (hsupp_std a D_MT D_FS hnz ha j)
-            · simp only [ha, ↓reduceIte]
-        have h2' : ‖projOutcomes (fun p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W ×
-              (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal) =>
-              p.snd.snd (R.fsSlot p.1 j) ≠ some (R.chals p.1 j)) (decompBoth φ_acc)‖ ≤
-            Real.sqrt (2 / (Fintype.card Chal : ℝ)) * ‖φ_acc‖ := by
-          convert h2 using 2
-          ext ⟨a, D₁, D₂⟩
-          simp only [projOutcomes_apply, true_and]
-        have h3 := h2'.trans (mul_le_of_le_one_right (Real.sqrt_nonneg _) hnorm_φ)
-        exact h1.trans ((pow_le_pow_left₀ (norm_nonneg _) h3 2).trans_eq
-          (Real.sq_sqrt (by positivity)))
-    _ = 2 * (r : ℝ) / (Fintype.card Chal : ℝ) := by
-        simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
-
-open Classical in
-private theorem bcs_readout_mt_sum_le
-    {iop : PublicCoinIOP r d Stmt Wit Sym Chal}
-    {decSym : List Bool → Sym} {defaultSym : Sym}
-    {toBits : ι_MT → List Bool} {fsDecode : ι_FS → BCSFSQuery Stmt Chal}
-    (R : BcsVerifierReadout r d σ q_V Stmt Wit Sym Chal ι_MT ι_FS W
-      iop decSym defaultSym toBits fsDecode)
-    (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W) (k : ℕ)
-    (v : TwoJointState ι_MT (BitString σ) ι_FS Chal W)
-    (hnorm_φ : ‖projOutcomes (fun p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W × _ =>
-      R.accept p.1) (stdTwoRun A k)‖ ≤ 1)
-    (hsupp_std : ∀ a D_MT D_FS, (stdTwoRun A k).ofLp (a, (D_MT, D_FS)) ≠ 0 → R.accept a →
-      ∀ m : Fin q_V, R.mtActive a m → D_MT (R.mtSlot a m) = some (R.mtVal a m))
-    (hv_le : ∀ p, ‖v.ofLp p‖ ≤
-      ‖(decompBoth (projOutcomes (fun q : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W × _ =>
-        R.accept q.1) (stdTwoRun A k))).ofLp p‖) :
-    ∑ m : Fin q_V,
-      ‖projOutcomes (fun p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W ×
-        (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal) =>
-        R.mtActive p.1 m ∧ p.snd.fst (R.mtSlot p.1 m) ≠ some (R.mtVal p.1 m)) v‖ ^ 2 ≤
-      2 * (q_V : ℝ) / (2 : ℝ) ^ σ := by
-  let φ_acc := projOutcomes (fun p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W × _ =>
-    R.accept p.1) (stdTwoRun A k)
-  have hcard1 : (Fintype.card (BitString σ) : ℝ) = (2 : ℝ) ^ σ := by
-    rw [Cslib.BitString.card, Nat.cast_pow, Nat.cast_ofNat]
-  calc ∑ m : Fin q_V,
-      ‖projOutcomes (fun p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W ×
-        (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal) =>
-        R.mtActive p.1 m ∧ p.snd.fst (R.mtSlot p.1 m) ≠ some (R.mtVal p.1 m)) v‖ ^ 2
-      ≤ ∑ _m : Fin q_V, (2 / (2 : ℝ) ^ σ) := by
-        refine sum_le_sum fun m _ => ?_
-        have h1 := projOutcomes_norm_sq_mono_vec
-          (fun p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W ×
-            (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal) =>
-            R.mtActive p.1 m ∧ p.snd.fst (R.mtSlot p.1 m) ≠ some (R.mtVal p.1 m))
-          v (decompBoth φ_acc) hv_le
-        have h2 := norm_mismatch_chan1_decompBoth_le (fun a => R.mtActive a m)
-          (fun a => R.mtSlot a m) (fun a => R.mtVal a m) φ_acc fun a D_MT D_FS hm hne => by
-            simp only [φ_acc, projOutcomes_apply]
-            by_cases ha : R.accept a
-            · simp only [ha, ↓reduceIte]
-              by_contra hnz; exact hne (hsupp_std a D_MT D_FS hnz ha m hm)
-            · simp only [ha, ↓reduceIte]
-        rw [hcard1] at h2
-        have h3 := h2.trans (mul_le_of_le_one_right (Real.sqrt_nonneg _) hnorm_φ)
-        exact h1.trans ((pow_le_pow_left₀ (norm_nonneg _) h3 2).trans_eq
-          (Real.sq_sqrt (by positivity)))
-    _ = 2 * (q_V : ℝ) / (2 : ℝ) ^ σ := by
-        simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
 
 omit [DecidableEq Chal] in
 open Classical in
@@ -449,26 +357,36 @@ private theorem bcs_readout_measureProb_le
   let Bad := bcsBadDB (σ := σ) r d decSym defaultSym toBits fsDecode doomed goodStep
   let E_fs (j : Fin r) (p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W ×
       (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal)) : Prop :=
-    p.snd.snd (R.fsSlot p.1 j) ≠ some (R.chals p.1 j)
+    True ∧ p.snd.snd (R.fsSlot p.1 j) ≠ some (R.chals p.1 j)
   let E_mt (m : Fin q_V) (p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W ×
       (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal)) : Prop :=
     R.mtActive p.1 m ∧ p.snd.fst (R.mtSlot p.1 m) ≠ some (R.mtVal p.1 m)
   let v := projOutcomes Target (compTwoRun A k)
+  let φ_acc := projOutcomes (fun p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W × _ =>
+    R.accept p.1) (stdTwoRun A k)
   have hnorm_φ := bcs_readout_norm_phi_le R.accept A hinit k
   have hv_le_acc := bcs_readout_target_le_decomp_acc R.accept Target htarget_acc A k
   have hsupp_std := stdTwoRun_support_of_runAt_support R A k hsupp
   have hcover : ∀ p, v.ofLp p ≠ 0 → Bad p.2 ∨ (∃ j, E_fs j p) ∨ (∃ m, E_mt m p) := by
     rintro ⟨a, ⟨D_MT, D_FS⟩⟩ hv0
-    have hT : Target (a, (D_MT, D_FS)) := by
-      by_contra hn; exact hv0 (by simp only [v, projOutcomes_apply, hn, ↓reduceIte])
+    have hT : Target (a, (D_MT, D_FS)) :=
+      Classical.byContradiction fun hn => hv0 (by simp only [v, projOutcomes_apply, hn, ↓reduceIte])
     by_contra hnone
     push Not at hnone
     obtain ⟨hnoBad, hfs, hmt⟩ := hnone
     exact htarget_bad a D_MT D_FS hT hnoBad
-      (fun j => by simpa only [E_fs, not_not] using hfs j)
+      (fun j => by simpa only [E_fs, true_and, not_not] using hfs j)
       (fun m hm => by simpa only [E_mt, hm, true_and, not_not] using hmt m)
   have hv_le_comp : ∀ p, ‖v.ofLp p‖ ≤ ‖(compTwoRun A k).ofLp p‖ := fun p => by
-    simp only [v, projOutcomes_apply]; split_ifs <;> [exact le_rfl; simp]
+    rw [projOutcomes_apply]
+    split_ifs <;> simp
+  have hφ_zero : ∀ {a D₁ D₂} {P : Prop},
+      ((stdTwoRun A k).ofLp (a, (D₁, D₂)) ≠ 0 → R.accept a → P) → ¬ P →
+      φ_acc.ofLp (a, (D₁, D₂)) = 0 := fun h hnp => by
+    simp only [φ_acc, projOutcomes_apply]
+    split_ifs with ha
+    · exact Classical.byContradiction fun hnz => hnp (h hnz ha)
+    · rfl
   have hbad_sq : ‖projOutcomes (fun p => Bad p.2) v‖ ^ 2 ≤
       ((schedCountChan1 A.sched k : ℝ) *
           Real.sqrt (6 * (3 * (schedCountChan1 A.sched k : ℝ) +
@@ -478,21 +396,33 @@ private theorem bcs_readout_measureProb_le
       (pow_le_pow_left₀ (norm_nonneg _)
         ((norm_projTwoDB_bcsBadDB_le (r := r) R_FS decSym defaultSym toBits fsDecode doomed
           goodStep hε0 hε A k).trans (mul_le_of_le_one_right (by positivity) hinit)) 2)
-  have hfs_sq := bcs_readout_fs_sum_le R A k v hnorm_φ
-    (fun a D_MT D_FS hnz ha => (hsupp_std a D_MT D_FS hnz ha).1) hv_le_acc
-  have hmt_sq := bcs_readout_mt_sum_le R A k v hnorm_φ
-    (fun a D_MT D_FS hnz ha => (hsupp_std a D_MT D_FS hnz ha).2) hv_le_acc
+  have hfs_sq : ∑ j : Fin r, ‖projOutcomes (E_fs j) v‖ ^ 2 ≤
+      2 * (r : ℝ) / (Fintype.card Chal : ℝ) :=
+    (sum_projOutcomes_norm_sq_le v (decompBoth φ_acc) hv_le_acc E_fs (by positivity) fun j =>
+      (norm_mismatch_chan2_decompBoth_le (fun _ => True) (fun a => R.fsSlot a j)
+        (fun a => R.chals a j) φ_acc fun a D₁ D₂ _ =>
+          hφ_zero fun hnz ha => (hsupp_std a D₁ D₂ hnz ha).1 j).trans
+        (mul_le_of_le_one_right (Real.sqrt_nonneg _) hnorm_φ)).trans_eq (by ring)
+  have hmt_sq : ∑ m : Fin q_V, ‖projOutcomes (E_mt m) v‖ ^ 2 ≤ 2 * (q_V : ℝ) / (2 : ℝ) ^ σ := by
+    have hcard1 : (Fintype.card (BitString σ) : ℝ) = (2 : ℝ) ^ σ := by
+      rw [Cslib.BitString.card, Nat.cast_pow, Nat.cast_ofNat]
+    exact (sum_projOutcomes_norm_sq_le v (decompBoth φ_acc) hv_le_acc E_mt (by positivity) fun m =>
+      ((hcard1 ▸ norm_mismatch_chan1_decompBoth_le (fun a => R.mtActive a m)
+        (fun a => R.mtSlot a m) (fun a => R.mtVal a m) φ_acc fun a D₁ D₂ hm =>
+          hφ_zero fun hnz ha => (hsupp_std a D₁ D₂ hnz ha).2 m hm).trans
+        (mul_le_of_le_one_right (Real.sqrt_nonneg _) hnorm_φ))).trans_eq (by ring)
   rw [← norm_projOutcomes_sq]
   linarith [norm_sq_le_sum_cover v (fun p => Bad p.2) E_fs E_mt hcover]
 
 omit [DecidableEq Chal] in
 open Classical in
-/-- **Readout-Level Adaptive QROM Soundness of the BCS Transform (CMS19)**:
-for any two-channel quantum algorithm `A` (`Q_MT = schedCountChan1`, `Q_FS = schedCountChan2`),
-any `IOPRoundByRoundSoundness` with per-round escape probability `≤ ε`, and any
-`BcsVerifierReadout R` whose readout registers match the oracles on accepting branches (`hsupp`),
-the expected probability that `A` outputs an accepted proof for a false statement `R.stmt a ∉ lang`
-is bounded by
+/-- Intermediate readout-level adaptive QROM soundness step toward [CMS2019] (abstracting over
+`BcsVerifierReadout` and `hsupp`; end-to-end `bcsVerify` QROM soundness tracked under `#4987` and
+`#643`): for any two-channel quantum algorithm `A` (`Q_MT = schedCountChan1`,
+`Q_FS = schedCountChan2`), any `IOPRoundByRoundSoundness` with per-round escape probability `≤ ε`
+on false statements `x ∉ lang`, and any `BcsVerifierReadout R` whose readout registers match the
+oracles on accepting branches (`hsupp`), the expected probability that `A` outputs an accepted
+proof for `R.stmt a ∉ lang` is bounded by
 `(Q_MT * √(6 * (3 * Q_MT + r * Q_FS) / 2^σ) + Q_FS * √(6 * ε))² + 2 * r / |Chal| + 2 * q_V / 2^σ`.
 -/
 theorem bcs_readout_qrom_soundness
@@ -502,7 +432,7 @@ theorem bcs_readout_qrom_soundness
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
     (hrbr : IOPRoundByRoundSoundness iop lang doomed goodStep)
     {ε : ℝ} (hε0 : 0 ≤ ε)
-    (hε : ∀ (x : Stmt) (pref : List (OracleTable d Sym × Chal)) (π : OracleTable d Sym),
+    (hε : ∀ x ∉ lang, ∀ (pref : List (OracleTable d Sym × Chal)) (π : OracleTable d Sym),
       doomed x pref →
       ((univ.filter fun c : Chal => ¬ goodStep x pref π c).card : ℝ) ≤
         ε * (Fintype.card Chal : ℝ))
@@ -524,7 +454,9 @@ theorem bcs_readout_qrom_soundness
         2 * (r : ℝ) / (Fintype.card Chal : ℝ) +
         2 * (q_V : ℝ) / (2 : ℝ) ^ σ := by
   have hmarg := measureProb_compTwoRun_adv_eq_expect A k (fun a => R.stmt a ∉ lang ∧ R.accept a)
-  have hbound := bcs_readout_measureProb_le R_FS hε0 hε R A hinit k hsupp
+  have hbound := bcs_readout_measureProb_le R_FS
+    (doomed := fun x pref => x ∉ lang ∧ doomed x pref) (goodStep := goodStep)
+    hε0 (fun x pref π h => hε x h.1 pref π h.2) R A hinit k hsupp
     (fun p => R.stmt p.1 ∉ lang ∧ R.accept p.1) (fun _ _ h => h.2) ?_
   · calc (𝔼 H : (ι_MT → BitString σ) × (ι_FS → Chal),
             measureProb (A.runAt H.1 H.2 k)
@@ -537,17 +469,23 @@ theorem bcs_readout_qrom_soundness
   intro a D_MT D_FS ⟨hnotlang, hacc⟩ hnoBad hfs hmt
   have hfree := traceCollisionFree_dbToTrace_of_not_bcsBadColl toBits (fun hc => hnoBad (Or.inl hc))
   have hiop_t := R.haccept_iop a D_MT hacc hfree hmt
-  have hsteps := bcs_goodSteps_of_not_bcsBadDB R (hrbr.init_doomed (R.stmt a) hnotlang)
-    (hrbr.step_doomed (R.stmt a)) hnoBad hfs
+  have hsteps := bcs_goodSteps_of_not_bcsBadDB R
+    (doomed := fun x pref => x ∉ lang ∧ doomed x pref)
+    ⟨hnotlang, hrbr.init_doomed (R.stmt a) hnotlang⟩
+    (fun pref π c hd hg => ⟨hd.1, hrbr.step_doomed (R.stmt a) pref π c hd.2 hg⟩) hnoBad hfs
   have hiop_f := hrbr.iopVerify_eq_false hnotlang _ (R.chals a) hsteps
   rw [hiop_f] at hiop_t
   cases hiop_t
 
 open Classical in
-/-- **Readout-Level Adaptive Straight-Line Online QROM Knowledge Soundness of the BCS Transform
-(CMS19)**: running the straight-line compressed-oracle extractor `compTwoRun A k` (zero rewinding)
-preserves the exact marginal distribution of the adversary's output register `a` AND satisfies the
-extraction-failure bound
+/-- Intermediate readout-level adaptive straight-line online QROM knowledge-soundness step toward
+[CMS2019] (abstracting over `BcsVerifierReadout` and `hsupp`; end-to-end `bcsVerify` QROM
+knowledge soundness tracked under `#4987` and `#643`). Assumes the deterministic-extraction
+round-by-round predicate `IOPDeterministicRoundByRoundKnowledgeSoundness` (a strictly stronger
+special case than general probabilistic / state-restoration knowledge soundness, which remains open
+in `#6042` and `#5293`; compare `CslibFrontier.Crypto.Protocols.BCS.ROM.KnowledgeSoundness`):
+running `compTwoRun A k` (zero rewinding) preserves the exact marginal distribution of the
+adversary's output register `a` and satisfies
 `Pr[accept ∧ ¬ rel (stmt a) (iopExtract (stmt a) (bcsExtractOracles ... D_MT))] ≤
   (Q_MT * √(6 * (3 * Q_MT + r * Q_FS) / 2^σ) + Q_FS * √(6 * ε))² + 2 * r / |Chal| + 2 * q_V / 2^σ`.
 -/
@@ -571,7 +509,7 @@ theorem bcs_readout_qrom_knowledge_soundness
     (hsupp : ∀ H₁ H₂ a, (A.runAt H₁ H₂ k).ofLp a ≠ 0 → R.accept a →
       (∀ j : Fin r, H₂ (R.fsSlot a j) = R.chals a j) ∧
       (∀ m : Fin q_V, R.mtActive a m → H₁ (R.mtSlot a m) = R.mtVal a m)) :
-    (∀ P : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Prop,
+    (∀ (P : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Prop) [DecidablePred P],
       measureProb (compTwoRun A k) (univ.filter fun p => P p.1) =
         𝔼 H : (ι_MT → BitString σ) × (ι_FS → Chal),
           measureProb (A.runAt H.1 H.2 k) (univ.filter P)) ∧
@@ -588,7 +526,7 @@ theorem bcs_readout_qrom_knowledge_soundness
         (schedCountChan2 A.sched k : ℝ) * Real.sqrt (6 * ε)) ^ 2 +
         2 * (r : ℝ) / (Fintype.card Chal : ℝ) +
         2 * (q_V : ℝ) / (2 : ℝ) ^ σ := by
-  refine ⟨fun P => by convert measureProb_compTwoRun_adv_eq_expect A k P using 2, ?_⟩
+  refine ⟨fun P _ => measureProb_compTwoRun_adv_eq_expect A k P, ?_⟩
   have hbound := bcs_readout_measureProb_le R_FS hε0 hε R A hinit k hsupp
     (fun p => R.accept p.1 ∧
       ¬ rel (R.stmt p.1)
@@ -607,108 +545,6 @@ theorem bcs_readout_qrom_knowledge_soundness
   exact hnotrel (hks.rel_iopExtract_of_goodSteps (R.stmt a) _ (R.chals a) hsteps hiop_t)
 
 end BcsReadout
-
-/-! ### Basis pushforward helpers and `chainedFS` recurrence -/
-
-section PushState
-
-/-- Push forward a state `ψ` along a map `f : α → β`, placing `0` outside `range f`. -/
-@[expose] noncomputable def pushState {α β : Type*}
-    (f : α → β) (ψ : EuclideanSpace ℂ α) : EuclideanSpace ℂ β :=
-  WithLp.toLp 2 (Function.extend f ψ.ofLp 0)
-
-/-- Evaluating `pushState f ψ` on `f a` recovers `ψ.ofLp a` when `f` is injective. -/
-theorem pushState_apply_eq {α β : Type*}
-    {f : α → β} (hf : Function.Injective f) (ψ : EuclideanSpace ℂ α) (a : α) :
-    (pushState f ψ).ofLp (f a) = ψ.ofLp a :=
-  hf.extend_apply ψ.ofLp 0 a
-
-/-- Evaluating `pushState f ψ` outside the range of `f` yields `0`. -/
-theorem pushState_apply_of_not_mem {α β : Type*}
-    {f : α → β} (ψ : EuclideanSpace ℂ α) {b : β} (hb : ∀ a, f a ≠ b) :
-    (pushState f ψ).ofLp b = 0 :=
-  Function.extend_apply' ψ.ofLp (0 : β → ℂ) b (fun ⟨a, ha⟩ => hb a ha)
-
-/-- Applying `LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ φ` to `pushState f ψ` composes the embedding
-with `φ`. -/
-theorem piLpCongrLeft_pushState {α β γ : Type*} [Fintype β] [Fintype γ]
-    (φ : β ≃ γ) {f : α → β} (hf : Function.Injective f) (ψ : EuclideanSpace ℂ α) :
-    LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ φ (pushState f ψ) = pushState (φ ∘ f) ψ := by
-  ext c
-  simp only [LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply]
-  by_cases hc : ∃ a, φ (f a) = c
-  · obtain ⟨a, rfl⟩ := hc
-    rw [Equiv.symm_apply_apply, pushState_apply_eq hf]
-    exact (pushState_apply_eq (φ.injective.comp hf) ψ a).symm
-  · rw [pushState_apply_of_not_mem _ (fun a h => hc ⟨a, by rw [h, Equiv.apply_symm_apply]⟩),
-      pushState_apply_of_not_mem (f := φ ∘ f) _ (fun a h => hc ⟨a, h⟩)]
-
-open Classical in
-/-- `measureProb` of a predicate on `pushState f ψ` pulls back along `f`. -/
-theorem measureProb_pushState {α β : Type*} [Fintype α] [Fintype β]
-    {f : α → β} (hf : Function.Injective f) (ψ : EuclideanSpace ℂ α) (P : β → Prop) :
-    measureProb (pushState f ψ) (univ.filter P) =
-      measureProb ψ (univ.filter fun a => P (f a)) := by
-  rw [measureProb, measureProb, sum_filter, sum_filter,
-    ← sum_filter_add_sum_filter_not univ (fun b => ∃ a, f a = b)]
-  have hzero :
-      ∑ b ∈ univ.filter (fun b => ¬ ∃ a, f a = b),
-        (if P b then ‖(pushState f ψ).ofLp b‖ ^ 2 else 0) = 0 := by
-    refine sum_eq_zero fun b hb => ?_
-    have hnot : ∀ a, f a ≠ b := fun a ha => (mem_filter.mp hb).2 ⟨a, ha⟩
-    rw [pushState_apply_of_not_mem ψ hnot, norm_zero, zero_pow two_ne_zero, ite_self]
-  have himg : univ.filter (fun b => ∃ a, f a = b) = univ.image f := by
-    ext b; simp only [mem_filter, mem_univ, true_and, mem_image]
-  rw [hzero, add_zero, himg, sum_image (fun _ _ _ _ h => hf h)]
-  refine sum_congr rfl fun a _ => ?_
-  rw [pushState_apply_eq hf]
-
-/-- `pushState` preserves the Euclidean norm when `f` is injective. -/
-theorem norm_pushState {α β : Type*} [Fintype α] [Fintype β]
-    {f : α → β} (hf : Function.Injective f) (ψ : EuclideanSpace ℂ α) :
-    ‖pushState f ψ‖ = ‖ψ‖ := by
-  classical
-  refine (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
-  simpa only [filter_true, measureProb_univ] using measureProb_pushState hf ψ (fun _ => True)
-
-/-- `chainedFS` evaluated on `rootPrefix roots j` agrees with feeding `prefixChallenges` into `f`.
--/
-theorem chainedFS_eq_at_prefixChallenges {r : ℕ} {Stmt Chal : Type}
-    (f : BCSFSQuery Stmt Chal → Chal) (x : Stmt) (roots : Fin r → List Bool) :
-    ∀ (m : ℕ) (hm : m ≤ r),
-      List.ofFn (fun i : Fin m => bcsChallenge (chainedFS f) x roots
-        ⟨i.val, Nat.lt_of_lt_of_le i.isLt hm⟩) =
-      chainedFSChallenges f x ((List.ofFn roots).take m) := by
-  intro m hm
-  induction m with
-  | zero =>
-    simp only [List.ofFn_zero, List.take_zero, chainedFSChallenges_nil]
-  | succ m ih =>
-    have hmr : m < r := hm
-    have hlt : m < (List.ofFn roots).length := by simpa only [List.length_ofFn] using hmr
-    rw [List.ofFn_succ_last, List.take_succ_eq_append_getElem hlt, chainedFSChallenges_concat,
-      ← ih (Nat.le_of_lt hmr)]
-    congr 1
-    simp only [List.getElem_ofFn, bcsChallenge, rootPrefix_eq_take_ofFn, Fin.val_last]
-    rw [List.take_succ_eq_append_getElem hlt]
-    simp only [List.getElem_ofFn]
-
-/-- One-round Fiat–Shamir recurrence for `bcsChallenge (chainedFS f)`. -/
-theorem bcsChallenge_chainedFS_eq {r : ℕ} {Stmt Chal : Type}
-    (f : BCSFSQuery Stmt Chal → Chal) (x : Stmt) (roots : Fin r → List Bool) (j : Fin r) :
-    f (x, rootPrefix roots j,
-        List.ofFn (prefixChallenges (bcsChallenge (chainedFS f) x roots) j)) =
-      bcsChallenge (chainedFS f) x roots j := by
-  have hlt : j.val < (List.ofFn roots).length := by simpa only [List.length_ofFn] using j.isLt
-  have hdrop : (rootPrefix roots j).dropLast = (List.ofFn roots).take j.val := by
-    rw [rootPrefix_eq_take_ofFn, List.take_succ_eq_append_getElem hlt, List.dropLast_concat]
-  have hprev : List.ofFn (prefixChallenges (bcsChallenge (chainedFS f) x roots) j) =
-      chainedFSChallenges f x (rootPrefix roots j).dropLast := by
-    rw [hdrop, ← chainedFS_eq_at_prefixChallenges f x roots j.val (Nat.le_of_lt j.isLt)]
-    rfl
-  rw [hprev, bcsChallenge, chainedFS]
-
-end PushState
 
 open Classical in
 -- Concrete non-vacuous 1-round witness for `bcs_readout_qrom_soundness` (`r = 1`, `d = 0`,
@@ -757,7 +593,7 @@ private example :
       (fun h => absurd (mem_univ _) h)]
     simp [ZMod.card]
   have hbound := bcs_readout_qrom_soundness (zModQromRange 16) hrbr (ε := 1 / 16) (by norm_num)
-    (fun _ _ _ _ => calc
+    (fun _ _ _ _ _ => calc
       _ ≤ (1 : ℝ) := by
         exact_mod_cast Finset.card_le_one.mpr fun a ha b hb => by
           simp only [mem_filter, not_not] at ha hb; exact ha.2.trans hb.2.symm

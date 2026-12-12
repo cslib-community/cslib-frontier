@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Quantum.QROM.TwoChannelStability
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.State
-public import CslibFrontier.Crypto.Protocols.BCS.ROM.Protocol
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -22,9 +21,8 @@ round-by-round soundness / knowledge soundness ([CMS2019]; [Zhandry2019]; [CFHL2
 
 ## Main definitions
 
-* `Cslib.Crypto.QROM.listToBitString`, `Cslib.Crypto.QROM.dbToTrace`,
-  `Cslib.Crypto.QROM.dbToFsTrace`:
-  canonical association-list trace projections from compressed Merkle and Fiat–Shamir databases.
+* `Cslib.Crypto.QROM.dbToTrace`: canonical association-list trace projection from a compressed
+  Merkle database.
 * `Cslib.Crypto.QROM.bcsBadColl`, `Cslib.Crypto.QROM.bcsBadFSAt`, `Cslib.Crypto.QROM.bcsBadFS`,
   `Cslib.Crypto.QROM.bcsBadDB`: pure unordered compressed-database bad events capturing Merkle
   collisions and round-by-round escapes.
@@ -60,12 +58,10 @@ open scoped BigOperators
 
 section TraceBridge
 
-/-- Convert a `List Bool` of length `σ` to `some : BitString σ`, or `none` otherwise. -/
-@[expose] def listToBitString (σ : ℕ) (l : List Bool) : Option (BitString σ) :=
+private def listToBitString (σ : ℕ) (l : List Bool) : Option (BitString σ) :=
   if h : l.length = σ then some (fun i : Fin σ => l[i.val]'(h ▸ i.isLt)) else none
 
-/-- `listToBitString σ` is a left inverse to `List.ofFn` on `BitString σ`. -/
-theorem listToBitString_ofFn {σ : ℕ} (y : BitString σ) :
+private theorem listToBitString_ofFn {σ : ℕ} (y : BitString σ) :
     listToBitString σ (List.ofFn y) = some y := by
   have hlen : (List.ofFn y).length = σ := List.length_ofFn
   simp only [listToBitString, hlen, ↓reduceDIte, Option.some.injEq]
@@ -79,8 +75,7 @@ theorem listToBitString_ofFn {σ : ℕ} (y : BitString σ) :
   (univ : Finset ι_MT).toList.filterMap fun q =>
     (D_MT q).map fun y => (toBits q, List.ofFn y)
 
-/-- Canonical association-list Fiat–Shamir trace of `D_FS : OracleDB ι_FS Chal`. -/
-@[expose] noncomputable def dbToFsTrace {ι_FS : Type*} {Stmt Chal : Type} [Fintype ι_FS]
+private noncomputable def dbToFsTrace {ι_FS : Type*} {Stmt Chal : Type} [Fintype ι_FS]
     (fsDecode : ι_FS → BCSFSQuery Stmt Chal) (D_FS : OracleDB ι_FS Chal) :
     List (BCSFSQuery Stmt Chal × Chal) :=
   (univ : Finset ι_FS).toList.filterMap fun z =>
@@ -95,8 +90,7 @@ theorem mem_dbToTrace_iff {ι_MT : Type*} [Fintype ι_MT] {σ : ℕ}
   simp only [dbToTrace, List.mem_filterMap, Finset.mem_toList, mem_univ, true_and,
     Option.map_eq_some_iff]
 
-/-- Membership characterization for `dbToFsTrace`. -/
-theorem mem_dbToFsTrace_iff {ι_FS : Type*} {Stmt Chal : Type} [Fintype ι_FS]
+private theorem mem_dbToFsTrace_iff {ι_FS : Type*} {Stmt Chal : Type} [Fintype ι_FS]
     (fsDecode : ι_FS → BCSFSQuery Stmt Chal) (D_FS : OracleDB ι_FS Chal)
     (p : BCSFSQuery Stmt Chal × Chal) :
     p ∈ dbToFsTrace fsDecode D_FS ↔
@@ -137,15 +131,12 @@ theorem length_dbToTrace {ι_MT : Type*} [Fintype ι_MT] {σ : ℕ}
     (dbToTrace toBits D_MT).length = (dbSupport D_MT).card :=
   length_filterMap_db_eq_card_support D_MT fun q y => (toBits q, List.ofFn y)
 
-/-- Length of `dbToFsTrace` equals `(dbSupport D_FS).card`. -/
-theorem length_dbToFsTrace {ι_FS : Type*} {Stmt Chal : Type} [Fintype ι_FS]
+private theorem length_dbToFsTrace {ι_FS : Type*} {Stmt Chal : Type} [Fintype ι_FS]
     (fsDecode : ι_FS → BCSFSQuery Stmt Chal) (D_FS : OracleDB ι_FS Chal) :
     (dbToFsTrace fsDecode D_FS).length = (dbSupport D_FS).card :=
   length_filterMap_db_eq_card_support D_FS fun z c => (fsDecode z, c)
 
-/-- Arbitrary-position `findQueryInTrace` invariance when a single slot `q₀` changes between `none`
-and `some (bits₀, ans)` for `ans ≠ digest`. -/
-theorem findQueryInTrace_filterMap_update_eq {ι_MT : Type*} [DecidableEq ι_MT]
+private theorem findQueryInTrace_filterMap_update_eq {ι_MT : Type*} [DecidableEq ι_MT]
     (l : List ι_MT) (q₀ : ι_MT) (bits₀ ans : List Bool)
     (f : ι_MT → Option (List Bool × List Bool))
     (hf0 : f q₀ = none) {digest : List Bool} (hne : ans ≠ digest) :
@@ -184,8 +175,8 @@ private theorem dbToTrace_update_some {ι_MT : Type*} [Fintype ι_MT] [Decidable
     simp only [Function.update_self, Option.map_some]
   · simp only [Function.update_of_ne hq]
 
-/-- Arbitrary-position `extractNodeFromTrace` invariance under single-slot Merkle DB update. -/
-theorem extractNodeFromTrace_update_eq_of_avoid {ι_MT : Type*} [Fintype ι_MT] [DecidableEq ι_MT]
+private theorem extractNodeFromTrace_update_eq_of_avoid {ι_MT : Type*}
+    [Fintype ι_MT] [DecidableEq ι_MT]
     {σ : ℕ} (toBits : ι_MT → List Bool) (D_MT : OracleDB ι_MT (BitString σ)) (q₀ : ι_MT)
     (y₀ : BitString σ) (d : ℕ) (rt : List Bool) (i : ℕ)
     (hrt : List.ofFn y₀ ≠ rt)
@@ -270,30 +261,6 @@ theorem bcsExtractTranscript_update_eq_of_avoid {ι_MT : Type*} [Fintype ι_MT] 
     congrArg (·, _) (bcsExtractTable_update_eq_of_avoid decSym defaultSym toBits D_MT q₀ y₀ rt
       (hrts rt (List.of_mem_zip hmem).1) hchildren)
 
-/-- The last element of `l ++ [a]` (with any fallback `d`) is `a`. -/
-theorem getLastD_append_singleton {α : Type*} (l : List α) (a d : α) :
-    (l ++ [a]).getLastD d = a := by
-  induction l generalizing d with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.cons_append, List.getLastD_cons]
-    exact ih x
-
-private theorem getLastD_mem_of_pos_length {α : Type*} :
-    ∀ (l : List α) (d : α), 1 ≤ l.length → l.getLastD d ∈ l
-  | [], _, h => by simp only [List.length_nil] at h; omega
-  | [x], _, _ => by simp only [List.getLastD_cons, List.getLastD_nil, List.mem_singleton]
-  | x :: y :: ys, _, _ => by
-    simp only [List.getLastD_cons]
-    have hmem := getLastD_mem_of_pos_length (y :: ys) x (by simp only [List.length_cons]; omega)
-    simp only [List.getLastD_cons] at hmem
-    exact List.mem_cons_of_mem x hmem
-
-private theorem mem_of_mem_dropLast {α : Type*} {l : List α} {x : α} (h : x ∈ l.dropLast) :
-    x ∈ l := by
-  have hp : l.dropLast <+: l := List.dropLast_prefix l
-  exact hp.subset h
-
 /-- `bcsExtractTranscript` on length-`m` prefixes of `List.ofFn roots` and `List.ofFn chals`
 matches `(List.ofFn fun i => (bcsExtractOracles ... i, chals i)).take m`. -/
 theorem bcsExtractTranscript_take_ofFn {r d : ℕ} {Sym Chal : Type}
@@ -335,10 +302,7 @@ theorem traceCollisionFree_dbToTrace_of_not_bcsBadColl (toBits : ι_MT → List 
   obtain ⟨q₁, y₁, hD₁, rfl⟩ := (mem_dbToTrace_iff toBits D_MT p₁).mp hp₁
   obtain ⟨q₂, y₂, hD₂, rfl⟩ := (mem_dbToTrace_iff toBits D_MT p₂).mp hp₂
   dsimp only at heq ⊢
-  have hy : y₁ = y₂ := by
-    have h := congrArg (listToBitString σ) heq
-    rw [listToBitString_ofFn, listToBitString_ofFn] at h
-    exact Option.some.inj h
+  have hy : y₁ = y₂ := List.ofFn_injective heq
   subst hy
   by_contra hne
   exact hno ⟨q₁, q₂, y₁, hD₁, hD₂, hne⟩
@@ -443,11 +407,17 @@ private theorem bcsBadFS_update_iff_of_avoid (decSym : List Bool → Sym) (defau
         dsimp only
         rw [List.take_of_length_le hlen2, heq]
         exact hrt
+      have hlast_mem : rts.getLastD [] ∈ rts := by
+        cases h : rts.getLast? with
+        | none => exact absurd (List.getLast?_eq_none_iff.mp h) (List.ne_nil_of_length_pos hlen1)
+        | some a =>
+          rw [List.getLastD_eq_getLast?, h, Option.getD_some]
+          exact List.mem_of_getLast? h
       have hpref := bcsExtractTranscript_update_eq_of_avoid (d := d) decSym defaultSym toBits
-        D_MT q₀ y₀ rts.dropLast prevChals (fun rt hrt => hrts rt (mem_of_mem_dropLast hrt))
+        D_MT q₀ y₀ rts.dropLast prevChals (fun rt hrt => hrts rt (List.dropLast_subset rts hrt))
         hchildren
       have htab := bcsExtractTable_update_eq_of_avoid (d := d) decSym defaultSym toBits D_MT q₀ y₀
-        (rts.getLastD []) (hrts _ (getLastD_mem_of_pos_length rts [] hlen1)) hchildren
+        (rts.getLastD []) (hrts _ hlast_mem) hchildren
       rw [hpref, htab]
     · constructor
       · rintro ⟨h1, h2, h3, _⟩; exact absurd ⟨h1, h2, h3⟩ hlen
