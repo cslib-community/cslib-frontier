@@ -7,10 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.RMQ.WordRAM.FarachColtonBender.PM1Preproc
+public import CslibFrontier.DataStructure.RMQ.WordRAM.PM1MicroTable
 
 import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.DataStructure.RMQ.WordRAM.PM1Preproc
+import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -46,15 +48,14 @@ instructions over `Cslib.WordRAM.Basis.standard`.
   the named helper functions `pm1QueryEnds` and `pm1QueryMid` rather than inline `let` bindings
   in theorem statements.
 * Preservation of persistent registers `0..17` across working-register updates uses
-  `simp (discharger := decide) only [regs_set_of_lt18 hr18]` instead of repeating per-register
-  `Data.set_regs_of_ne` rewrites.
+  `PM1Regs.of_eq_lt12` and `simp (discharger := decide) only [regs_set_of_lt18 hr18]`.
 -/
 
 public section
 
 namespace Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender
 
-open Cslib.WordRAM Reg
+open Cslib.WordRAM Cslib.DataStructure.RMQ Reg
 
 /-! ### `O(1)` Word-RAM `±1` RMQ Query Subprograms -/
 
@@ -168,6 +169,22 @@ private def pm1QueryMid (D : ℕ → ℕ) (m L br best0 : ℕ) : ℕ :=
   let best1 := if P q1 < P best0 then q1 else best0
   if P q2 < P best1 then q2 else best1
 
+private theorem pm1QueryEnds_lt_paddedLen {D : ℕ → ℕ} {m bl il br ir : ℕ}
+    (hbl : bl < numBlocks m) (hbr : br < numBlocks m)
+    (hil : il < blockSize m) (hir : ir < blockSize m) :
+    pm1QueryEnds D m bl il br ir < paddedLen m := by
+  have hbl_m := block_end_le_paddedLen hbl
+  have hbr_m := block_end_le_paddedLen hbr
+  have h1 := microEntry_lt (b := blockSize m)
+    (mask := blockMask (padDepth D m) (blockSize m) (bl * blockSize m))
+    (by omega : il ≤ blockSize m - 1) (by omega)
+  have h2 := microEntry_lt (b := blockSize m)
+    (mask := blockMask (padDepth D m) (blockSize m) (br * blockSize m))
+    (Nat.zero_le ir) hir
+  unfold pm1QueryEnds
+  dsimp only
+  split_ifs <;> omega
+
 private theorem pm1QuerySameCode_spec {w m base bl il ir : ℕ} {D : ℕ → ℕ}
     (hm : 1 ≤ m) (hbl : bl < numBlocks m) (hil : il ≤ ir) (hir : ir < blockSize m)
     (hfit : Fits w (base + 10 * m + 2)) {x : Data 28}
@@ -192,10 +209,7 @@ private theorem pm1QuerySameCode_spec {w m base bl il ir : ℕ} {D : ℕ → ℕ
   have hmp_lt : paddedLen m < 2 * m := paddedLen_lt_two_mul hm
   have hmic_le : nm * (b * b) ≤ m := microTableSize_le hm
   have hmk_lt : mk < nm := blockMask_lt P b (bl * b)
-  have hbl_mul : bl * b + b ≤ paddedLen m := by
-    have : (bl + 1) * b ≤ nb * b := Nat.mul_le_mul_right b (by omega)
-    unfold paddedLen
-    linarith
+  have hbl_mul : bl * b + b ≤ paddedLen m := block_end_le_paddedLen hbl
   have hrow_lt : mk * b + il < nm * b := by
     have h1 : mk * b + b = (mk + 1) * b := by ring
     have h2 : (mk + 1) * b ≤ nm * b := Nat.mul_le_mul_right b (by omega)
@@ -251,14 +265,8 @@ private theorem pm1QueryEndsCode_spec {w m base bl il br ir : ℕ} {D : ℕ → 
   have hmic_le : nm * (b * b) ≤ m := microTableSize_le hm
   have hm1_lt : m1 < nm := blockMask_lt P b (bl * b)
   have hm2_lt : m2 < nm := blockMask_lt P b (br * b)
-  have hbl_mul : bl * b + b ≤ paddedLen m := by
-    have : (bl + 1) * b ≤ nb * b := Nat.mul_le_mul_right b (by omega)
-    unfold paddedLen
-    linarith
-  have hbr_mul : br * b + b ≤ paddedLen m := by
-    have : (br + 1) * b ≤ nb * b := Nat.mul_le_mul_right b (by omega)
-    unfold paddedLen
-    linarith
+  have hbl_mul : bl * b + b ≤ paddedLen m := block_end_le_paddedLen hbl
+  have hbr_mul : br * b + b ≤ paddedLen m := block_end_le_paddedLen hbr
   have hnm_b_le : nm * b ≤ m :=
     le_trans (Nat.mul_le_mul_left nm (Nat.le_mul_self b)) hmic_le
   have hrow1_lt : m1 * b + il < nm * b := by
@@ -336,7 +344,7 @@ private theorem pm1QueryMidCode_spec {w m base L br best0 : ℕ} {D : ℕ → �
   set P := padDepth D m
   set b := blockSize m
   set nb := numBlocks m
-  set sb := base + paddedLen m + (nb + 1) + b + numMasks m * (b * b) + nb
+  set sb := pm1StBase base m
   set len := br - L
   set k := Nat.log 2 len
   have hb_pos : 1 ≤ b := blockSize_pos m
@@ -344,10 +352,7 @@ private theorem pm1QueryMidCode_spec {w m base L br best0 : ℕ} {D : ℕ → �
   have hmp_lt : paddedLen m < 2 * m := paddedLen_lt_two_mul hm
   have hst_le : (maxLog m + 1) * nb ≤ 4 * m := sparseTableSize_le hm
   have hsp_le : pm1IndexSpace m ≤ 10 * m + 1 := pm1IndexSpace_le hm
-  have hsb_end : sb + (maxLog m + 1) * nb = base + pm1IndexSpace m := by
-    unfold pm1IndexSpace
-    dsimp only [sb, b, nb]
-    omega
+  have hsb_end : sb + (maxLog m + 1) * nb = base + pm1IndexSpace m := pm1StBase_add_table_eq base m
   have hlen_add : L + len = br := Nat.add_sub_of_le (Nat.le_of_lt hL)
   have hlen_pos : 1 ≤ len := by omega
   have hlen_le_nb : len ≤ nb := by omega
@@ -410,7 +415,6 @@ theorem pm1QueryCode_spec {w m base l r : ℕ} {D : ℕ → ℕ}
       y.mem = x.mem ∧
       y.regs w2 = pm1Query D m l r ∧
       (∀ reg : Fin 28, reg.val < 18 → y.regs reg = x.regs reg) := by
-  set P := padDepth D m
   set b := blockSize m
   set nb := numBlocks m
   set bl := l / b
@@ -427,15 +431,22 @@ theorem pm1QueryCode_spec {w m base l r : ℕ} {D : ℕ → ℕ}
     have : r < nb * b := lt_of_lt_of_le hr hmp_ge
     exact Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
   have hbl_lt : bl < nb := lt_of_le_of_lt hbl_le_br hbr_lt
-  have hf_bl : Fits w bl := hfit.of_le (by have := Nat.div_le_self l b; omega)
-  have hf_il : Fits w il := hfit.of_le (by have := blockSize_le hm; omega)
-  have hf_br : Fits w br := hfit.of_le (by have := Nat.div_le_self r b; omega)
-  have hf_ir : Fits w ir := hfit.of_le (by have := blockSize_le hm; omega)
-  have hf_bl1 : Fits w (bl + 1) := hfit.of_le (by have := numBlocks_le hm; omega)
+  have hdiv_l : bl ≤ l := Nat.div_le_self l b
+  have hdiv_r : br ≤ r := Nat.div_le_self r b
+  have hb_le : b ≤ m := blockSize_le hm
+  have hnb_le : nb ≤ m := numBlocks_le hm
+  have hf_bl : Fits w bl := hfit.of_le (by omega)
+  have hf_il : Fits w il := hfit.of_le (by omega)
+  have hf_br : Fits w br := hfit.of_le (by omega)
+  have hf_ir : Fits w ir := hfit.of_le (by omega)
+  have hf_bl1 : Fits w (bl + 1) := hfit.of_le (by omega)
   have hrb : x.regs blkSize = b := hreg.hb
+  have hreg' : PM1Regs m base ((((x.set w3 bl).set w4 il).set w5 br).set w6 ir).regs :=
+    hreg.of_eq_lt12 fun reg hr12 => by
+      have hr18 : reg.val < 18 := by omega
+      simp (discharger := decide) only [regs_set_of_lt18 hr18]
   wram_exec [pm1QueryCode, hrb, hl, hr_reg, hf_bl, hf_il, hf_br, hf_ir]
-  · -- Branch 1: same micro-block (`bl = br`).
-    have hsame : bl = br := hc
+  · have hsame : bl = br := hc
     have hil_le_ir : il ≤ ir := by
       have h1 : bl * b + il = l := by
         rw [Nat.mul_comm]
@@ -445,14 +456,8 @@ theorem pm1QueryCode_spec {w m base l r : ℕ} {D : ℕ → ℕ}
         exact Nat.div_add_mod r b
       rw [hsame] at h1
       omega
-    have hreg' : PM1Regs m base
-        ((((x.set w3 bl).set w4 il).set w5 br).set w6 ir).regs :=
-      ⟨by wram_simp [hreg.h0], by wram_simp [hreg.h1], by wram_simp [hreg.h2],
-       by wram_simp [hreg.hm], by wram_simp [hreg.hb], by wram_simp [hreg.hbSq],
-       by wram_simp [hreg.hnb], by wram_simp [hreg.hpad], by wram_simp [hreg.hlog],
-       by wram_simp [hreg.hmicro], by wram_simp [hreg.htype], by wram_simp [hreg.hst]⟩
     refine WP.of_spec (pm1QuerySameCode_spec hm hbl_lt hil_le_ir hir hfit hmem hreg'
-      (by wram_simp; rfl) (by wram_simp; rfl) (by wram_simp; rfl)) ?_
+      (by wram_simp [bl]) (by wram_simp [il]) (by wram_simp [ir])) ?_
     rintro y ⟨hym, hyw2, hyf⟩
     refine ⟨by omega, hym, ?_, fun reg hr18 => (hyf reg hr18).trans (by
       simp (discharger := decide) only [regs_set_of_lt18 hr18])⟩
@@ -463,54 +468,25 @@ theorem pm1QueryCode_spec {w m base l r : ℕ} {D : ℕ → ℕ}
     simp only [hsame, ↓reduceIte]
     dsimp only [bl, il, ir, b]
     rw [hsame]
-  · -- Branch 2: distinct blocks (`bl < br`).
-    have hdiff : bl ≠ br := hc
-    have hreg' : PM1Regs m base
-        ((((x.set w3 bl).set w4 il).set w5 br).set w6 ir).regs :=
-      ⟨by wram_simp [hreg.h0], by wram_simp [hreg.h1], by wram_simp [hreg.h2],
-       by wram_simp [hreg.hm], by wram_simp [hreg.hb], by wram_simp [hreg.hbSq],
-       by wram_simp [hreg.hnb], by wram_simp [hreg.hpad], by wram_simp [hreg.hlog],
-       by wram_simp [hreg.hmicro], by wram_simp [hreg.htype], by wram_simp [hreg.hst]⟩
+  · have hdiff : bl ≠ br := hc
     refine WP.of_spec (pm1QueryEndsCode_spec hm hbl_lt hbr_lt hil hir hfit hmem hreg'
-      (by wram_simp; rfl) (by wram_simp; rfl) (by wram_simp; rfl) (by wram_simp; rfl)) ?_
+      (by wram_simp [bl]) (by wram_simp [il]) (by wram_simp [br]) (by wram_simp [ir])) ?_
     rintro z ⟨hzm, hzw3, hzw5, hzw2, hzf⟩
     have hz1 : z.regs one = 1 := (hzf one (by decide)).trans (by wram_simp [hreg.h1])
     wram_exec [hz1, hzw3, hzw5, hf_bl1]
-    · -- Branch 2a: intermediate full blocks (`bl + 1 < br`), invoke macro sparse table.
-      have hb0_lt : pm1QueryEnds D m bl il br ir < paddedLen m := by
-        have hbl_m : bl * b + b ≤ paddedLen m := by
-          have : (bl + 1) * b ≤ nb * b := Nat.mul_le_mul_right b (by omega)
-          unfold paddedLen
-          linarith
-        have hbr_m : br * b + b ≤ paddedLen m := by
-          have : (br + 1) * b ≤ nb * b := Nat.mul_le_mul_right b (by omega)
-          unfold paddedLen
-          linarith
-        have h1 : microEntry b (blockMask P b (bl * b)) il (b - 1) < b :=
-          microEntry_lt (by omega : il ≤ b - 1) (by omega)
-        have h2 : microEntry b (blockMask P b (br * b)) 0 ir < b :=
-          microEntry_lt (Nat.zero_le ir) hir
-        unfold pm1QueryEnds
-        dsimp only
-        dsimp only [b, P] at hbl_m hbr_m h1 h2
-        split_ifs <;> omega
+    · have hb0_lt : pm1QueryEnds D m bl il br ir < paddedLen m :=
+        pm1QueryEnds_lt_paddedLen hbl_lt hbr_lt hil hir
       have hzreg : PM1Regs m base (z.set w3 (bl + 1)).regs :=
-        ⟨by wram_simp [hzf zero (by decide), hreg.h0],
-         by wram_simp [hzf one (by decide), hreg.h1],
-         by wram_simp [hzf two (by decide), hreg.h2],
-         by wram_simp [hzf mLen (by decide), hreg.hm],
-         by wram_simp [hzf blkSize (by decide), hreg.hb],
-         by wram_simp [hzf blkSq (by decide), hreg.hbSq],
-         by wram_simp [hzf numBlk (by decide), hreg.hnb],
-         by wram_simp [hzf padBase (by decide), hreg.hpad],
-         by wram_simp [hzf logBase (by decide), hreg.hlog],
-         by wram_simp [hzf microBase (by decide), hreg.hmicro],
-         by wram_simp [hzf typeBase (by decide), hreg.htype],
-         by wram_simp [hzf stBase (by decide), hreg.hst]⟩
+        hreg.of_eq_lt12 fun reg hr12 => by
+          have hr18 : reg.val < 18 := by omega
+          rw [regs_set_of_lt18 hr18 (by decide), hzf reg hr18]
+          simp (discharger := decide) only [regs_set_of_lt18 hr18]
       have hmid : bl + 1 < br := by assumption
       refine WP.of_spec (pm1QueryMidCode_spec hm hpm1 hmid hbr_lt hb0_lt hfit
-        (by rw [Data.set_mem, hzm]; exact hmem) hzreg (by wram_simp [hzw2]) (by wram_simp)
-        (by wram_simp [hzw5])) ?_
+        (by
+          rw [Data.set_mem, hzm]
+          exact hmem)
+        hzreg (by wram_simp [hzw2]) (by wram_simp) (by wram_simp [hzw5])) ?_
       rintro y ⟨hym, hyw2, hyf⟩
       refine ⟨by omega, hym.trans hzm, ?_, fun reg hr18 =>
         (hyf reg hr18).trans (by
@@ -522,8 +498,7 @@ theorem pm1QueryCode_spec {w m base l r : ℕ} {D : ℕ → ℕ}
       dsimp only [bl, br, b] at hdiff hmid
       simp only [hdiff, hmid, ↓reduceIte]
       rfl
-    · -- Branch 2b: adjacent blocks (`br = bl + 1`).
-      have hnmid : ¬(bl + 1 < br) := by assumption
+    · have hnmid : ¬(bl + 1 < br) := by assumption
       refine ⟨hzm, ?_, fun reg hr18 => by
           rw [regs_set_of_lt18 hr18 (by decide), regs_set_of_lt18 hr18 (by decide), hzf reg hr18]
           simp (discharger := decide) only [regs_set_of_lt18 hr18]⟩
@@ -598,20 +573,6 @@ private theorem init_pm1_mem (inp : PM1RMQInput) :
       (Data.init (encodePM1Input inp) : Data 28).mem (3 + inp.len + 2 * j) = inp.queries[j].1 ∧
       (Data.init (encodePM1Input inp) : Data 28).mem (3 + inp.len + 2 * j + 1) =
         inp.queries[j].2) := by
-  have hget_pair : ∀ (qs : List (ℕ × ℕ)) (j : ℕ) (hj : j < qs.length),
-      (qs.flatMap fun p => [p.1, p.2]).getD (2 * j) 0 = qs[j].1 ∧
-      (qs.flatMap fun p => [p.1, p.2]).getD (2 * j + 1) 0 = qs[j].2 := by
-    intro qs
-    induction qs with
-    | nil =>
-      intro _ hj
-      simp at hj
-    | cons p qs ih =>
-      intro j hj
-      cases j with
-      | zero => simp
-      | succ j =>
-        simpa [Nat.mul_add, Nat.add_assoc] using ih j (by simpa using hj)
   have hget2 : ∀ (a b : ℕ) (xs : List ℕ) (t : ℕ),
       (a :: b :: xs).getD (2 + t) 0 = xs.getD t 0 := fun _ _ _ _ => by
     rw [Nat.add_comm 2, List.getD_cons_succ, List.getD_cons_succ]
@@ -625,11 +586,17 @@ private theorem init_pm1_mem (inp : PM1RMQInput) :
     · rw [init_mem_of_pos _ (by omega)]
       have hsub : 3 + inp.len + 2 * j - 1 = 2 + (inp.len + 2 * j) := by omega
       rw [hsub, encodePM1Input, hget2, List.getD_append_right _ _ _ _ (by simp)]
-      simpa using (hget_pair inp.queries j hj).1
+      simp only [List.length_ofFn, Nat.add_sub_cancel_left]
+      rw [List.getD_eq_getElem?_getD, show 2 * j = j * 2 + 0 by omega,
+        List.getElem?_flatMap_mul_add _ _ 2 (fun _ _ => rfl) hj (by omega)]
+      simp
     · rw [init_mem_of_pos _ (by omega)]
       have hsub : 3 + inp.len + 2 * j + 1 - 1 = 2 + (inp.len + (2 * j + 1)) := by omega
       rw [hsub, encodePM1Input, hget2, List.getD_append_right _ _ _ _ (by simp)]
-      simpa using (hget_pair inp.queries j hj).2
+      simp only [List.length_ofFn, Nat.add_sub_cancel_left]
+      rw [List.getD_eq_getElem?_getD, show 2 * j + 1 = j * 2 + 1 by omega,
+        List.getElem?_flatMap_mul_add _ _ 2 (fun _ _ => rfl) hj (by omega)]
+      simp
 
 /-- **Structured batch `±1` RMQ execution certificate:** runs in `247 * m + 75 * q + 80`
 Word-RAM instructions (`O(m + q)`), writing `pm1BatchAnswers inp` at `y.regs out`. -/
@@ -651,18 +618,16 @@ theorem pm1RmqCode_exec {w : ℕ} (inp : PM1RMQInput)
   have hf_qb : Fits w (3 + m) := hw.of_le (by omega)
   have hf_2q : Fits w (2 * q) := hw.of_le (by omega)
   have hf_wb : Fits w workBase := hw.of_le (by omega)
-  -- Phase 1: parse input header and build the `±1` RMQ index at `workBase`.
   wram_exec [pm1RmqCode, hm1, hq2, hf3, hf_qb, hf_2q, hf_wb]
   wram_call (pm1PreprocCode_spec (D := inp.depthFn) (depthBase := 3) (base := workBase)
     hm inp.isPM1_depthFn (by omega) hfit_pre hDfit hmemD
-    (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp; rfl) (by wram_simp)
-    (by wram_simp; rfl)) with y1 ⟨hpm1_mem, hpm1_reg, hy1_w2, hy1_hi, hy1_out⟩
+    (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp [m]) (by wram_simp)
+    (by wram_simp [workBase, m, q])) with y1 ⟨hpm1_mem, hpm1_reg, hy1_w2, hy1_hi, hy1_out⟩
   have hy1_qb : y1.regs qBase = 3 + m :=
-    (hy1_hi qBase (by decide) (by decide)).trans (by wram_simp; rfl)
+    (hy1_hi qBase (by decide) (by decide)).trans (by wram_simp [m])
   have hy1_qc : y1.regs qCount = q :=
-    (hy1_hi qCount (by decide) (by decide)).trans (by wram_simp; rfl)
+    (hy1_hi qCount (by decide) (by decide)).trans (by wram_simp [q])
   set outBase := workBase + pm1IndexSpace m
-  -- Phase 2: answer all `q` queries in `O(1)` time each into `[outBase + 1, outBase + q]`.
   wram_exec * [hpm1_reg.h0, hy1_w2, hy1_qc]
   wram_loop_count
     (fun j z => j ≤ q ∧ z.mem outBase = q ∧
@@ -675,33 +640,62 @@ theorem pm1RmqCode_exec {w : ℕ} (inp : PM1RMQInput)
   · intro j hj_lt vr mem hj ⟨hj_le, hzlen, hzans, hzlow⟩
     have hqv := inp.queries_valid inp.queries[j] (List.getElem_mem hj_lt)
     have hql : mem (3 + m + 2 * j) = inp.queries[j].1 := by
-      rw [hzlow _ (by unfold outBase pm1IndexSpace; omega), hy1_out _ (by unfold workBase; omega)]
+      have ha1 : 3 + m + 2 * j < outBase := by
+        unfold outBase pm1IndexSpace
+        omega
+      have ha2 : ¬(workBase ≤ 3 + m + 2 * j ∧ 3 + m + 2 * j < workBase + pm1IndexSpace m) := by
+        unfold workBase
+        omega
+      rw [hzlow _ ha1, hy1_out _ ha2]
       exact (hmemQ j hj_lt).1
     have hqr : mem (3 + m + 2 * j + 1) = inp.queries[j].2 := by
-      rw [hzlow _ (by unfold outBase pm1IndexSpace; omega), hy1_out _ (by unfold workBase; omega)]
+      have ha1 : 3 + m + 2 * j + 1 < outBase := by
+        unfold outBase pm1IndexSpace
+        omega
+      have ha2 : ¬(workBase ≤ 3 + m + 2 * j + 1 ∧
+          3 + m + 2 * j + 1 < workBase + pm1IndexSpace m) := by
+        unfold workBase
+        omega
+      rw [hzlow _ ha1, hy1_out _ ha2]
       exact (hmemQ j hj_lt).2
     wram_exec * [hpm1_reg.h1, hpm1_reg.h2, hy1_qb, hj, hql, hqr]
     refine WP.of_spec (pm1QueryCode_spec hm inp.isPM1_depthFn hqv.1 hqv.2 hfit_pre
       (by simpa only [Data.set_mem, Data.havoc_mem] using hpm1_mem.of_eq_lt hzlow)
-      ⟨by wram_simp [hpm1_reg.h0], by wram_simp [hpm1_reg.h1], by wram_simp [hpm1_reg.h2],
-       by wram_simp [hpm1_reg.hm], by wram_simp [hpm1_reg.hb], by wram_simp [hpm1_reg.hbSq],
-       by wram_simp [hpm1_reg.hnb], by wram_simp [hpm1_reg.hpad], by wram_simp [hpm1_reg.hlog],
-       by wram_simp [hpm1_reg.hmicro], by wram_simp [hpm1_reg.htype], by wram_simp [hpm1_reg.hst]⟩
+      (hpm1_reg.of_eq_lt12 fun reg hr12 => by
+        have hr18 : reg.val < 18 := by omega
+        simp (discharger := decide) only [regs_set_of_lt18 hr18]
+        rw [Data.havoc_regs_of_preserves (by
+          revert reg hr12
+          decide +kernel)]
+        have hne_nv : reg ≠ nVerts := fun h => by
+          subst h
+          dsimp [nVerts] at hr12
+          omega
+        have hne_out : reg ≠ out := fun h => by
+          subst h
+          dsimp [out] at hr12
+          omega
+        wram_simp [hne_nv, hne_out])
       (by wram_simp) (by wram_simp)) ?_
     rintro z' ⟨hz'm, hz'w2, hz'f⟩
     have hz'1 : z'.regs one = 1 := (hz'f one (by decide)).trans (by wram_simp [hpm1_reg.h1])
     have hz'out : z'.regs out = outBase := (hz'f out (by decide)).trans (by wram_simp)
     have hz'nv : z'.regs nVerts = j := (hz'f nVerts (by decide)).trans (by wram_simp [hj])
     wram_exec * [hz'1, hz'out, hz'nv, hz'w2]
-    refine ⟨by wram_simp, by omega, by update_simp [hz'm]; exact hzlen, fun i hi hi' => ?_,
-      fun a ha => by update_simp [hz'm]; exact hzlow a ha⟩
-    by_cases hie : i = j
-    · subst hie
-      update_simp
+    refine ⟨by wram_simp, by omega, ?_, fun i hi hi' => ?_, fun a ha => ?_⟩
     · update_simp [hz'm]
-      exact hzans i hi (by omega)
+      exact hzlen
+    · by_cases hie : i = j
+      · subst hie
+        update_simp
+      · update_simp [hz'm]
+        exact hzans i hi (by omega)
+    · update_simp [hz'm]
+      exact hzlow a ha
   · intro vr mem _ ⟨_, hylen, hyans, _⟩
-    refine ⟨by omega, ?_, by wram_simp [length_pm1BatchAnswers]; fits⟩
+    refine ⟨by omega, ?_, by
+        wram_simp [length_pm1BatchAnswers]
+        fits⟩
     rw [outputList_eq_iff]
     refine ⟨by rw [hylen, length_pm1BatchAnswers], fun i => ?_⟩
     have hi : i.val < q := by simpa [length_pm1BatchAnswers] using i.isLt

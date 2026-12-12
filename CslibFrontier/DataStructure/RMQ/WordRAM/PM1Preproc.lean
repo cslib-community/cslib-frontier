@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.RMQ.WordRAM.FarachColtonBender.PM1MicroTable
+public import CslibFrontier.DataStructure.RMQ.WordRAM.PM1MicroTable
 
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
@@ -41,15 +41,15 @@ RMQ index: computing each micro-block's `(b - 1)`-bit type mask and level-`0` bl
 * `pm1PreprocCode` chains `pm1MicroPreprocCode` (phases 5.1–5.4, `83 * m + 43` instructions)
   with `pm1BlockTypeCode` (`48 * m + 8`) and `pm1SparseTableCode` (`116 * m + 14`), preserving
   the exact `247 * m + 65` instruction bound.
-* Sparse-table level indexing writes `k = k' + 1` via `Nat.exists_eq_succ_of_ne_zero` to avoid
-  truncated-subtraction rewrites on `2 ^ (k - 1)` and `macroTable`.
+* Sparse-table base arithmetic reuses `pm1StBase` and `pm1StBase_add_table_eq` from
+  `PM1MicroTable`.
 -/
 
 public section
 
 namespace Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender
 
-open Cslib.WordRAM Reg
+open Cslib.WordRAM Cslib.DataStructure.RMQ Reg
 
 /-! ### Block-Type and Macro Sparse-Table Subprograms -/
 
@@ -164,8 +164,7 @@ private theorem pm1MaskBitLoop_spec {w m base start : ℕ} {D : ℕ → ℕ}
     (hpad : ∀ i < paddedLen m, z.mem (base + i) = padDepth D m i) :
     ∃ s, ExecWithin w pm1MaskBitLoop z s (14 * (blockSize m - 1) + 4) ∧
       s.mem = z.mem ∧
-      (∀ r : Fin 28, r ≠ w2 → r ≠ w3 → r ≠ w4 → r ≠ w5 → r ≠ w6 → r ≠ w7 → r ≠ w8 →
-        s.regs r = z.regs r) ∧
+      (∀ r : Fin 28, r.val < 20 ∨ r = w9 → s.regs r = z.regs r) ∧
       s.regs w2 = blockMask (padDepth D m) (blockSize m) start := by
   set b := blockSize m
   set nm := numMasks m
@@ -197,10 +196,13 @@ private theorem pm1MaskBitLoop_spec {w m base start : ℕ} {D : ℕ → ℕ}
         by wram_simp [blockMaskAux, hc, hshl_t]⟩
     · exact ⟨by wram_simp [ht], by omega, by wram_simp [hsm], by wram_simp [blockMaskAux, hc]⟩
   · intro vr mem _ ⟨_, hsm, hsw2⟩
-    refine ⟨by omega, hsm, fun r h2 h3 h4 h5 h6 h7 h8 => ?_, hsw2⟩
-    rw [Data.havoc_regs_of_preserves
-      (by simp [Code.Preserves, Op.dest, Op.bin,
-        h2.symm, h3.symm, h4.symm, h5.symm, h6.symm, h7.symm, h8.symm])]
+    refine ⟨by omega, hsm, fun r hr => ?_, hsw2⟩
+    obtain ⟨h2, h3⟩ : r ≠ w2 ∧ r ≠ w3 := by
+      revert r hr
+      decide +kernel
+    rw [Data.havoc_regs_of_preserves (by
+      revert r hr
+      decide +kernel)]
     wram_simp [h2, h3]
 
 private theorem pm1BlockTypeCode_spec {w m base : ℕ} {D : ℕ → ℕ}
@@ -221,30 +223,27 @@ private theorem pm1BlockTypeCode_spec {w m base : ℕ} {D : ℕ → ℕ}
           numMasks m * (blockSize m * blockSize m) + blk) =
           blockMask (padDepth D m) (blockSize m) (blk * blockSize m)) ∧
       (∀ blk < numBlocks m,
-        y.mem (base + paddedLen m + (numBlocks m + 1) + blockSize m +
-          numMasks m * (blockSize m * blockSize m) + numBlocks m + blk) =
-          macroTable (padDepth D m) m 0 blk) ∧
+        y.mem (pm1StBase base m + blk) = macroTable (padDepth D m) m 0 blk) ∧
       (∀ a, ¬(base + paddedLen m + (numBlocks m + 1) + blockSize m +
           numMasks m * (blockSize m * blockSize m) ≤ a ∧
         a < base + paddedLen m + (numBlocks m + 1) + blockSize m +
           numMasks m * (blockSize m * blockSize m) + 2 * numBlocks m) →
         y.mem a = x.mem a) ∧
       (∀ r : Fin 28, r ≠ stBase → r.val < 18 → y.regs r = x.regs r) ∧
-      y.regs stBase = base + paddedLen m + (numBlocks m + 1) + blockSize m +
-        numMasks m * (blockSize m * blockSize m) + numBlocks m := by
+      y.regs stBase = pm1StBase base m := by
   set b := blockSize m
   set nb := numBlocks m
   set nm := numMasks m
   set mb := base + paddedLen m + (nb + 1) + b
   set tb := mb + nm * (b * b)
-  set sb := tb + nb
+  set sb := pm1StBase base m
+  have hsb_def : sb = tb + nb := rfl
   have hb_pos : 1 ≤ b := blockSize_pos m
   have hb_le : b ≤ m := blockSize_le hm
   have hnb_le : nb ≤ m := numBlocks_le hm
   have hmp_lt : paddedLen m < 2 * m := paddedLen_lt_two_mul hm
   have hmicro_le : nm * (b * b) ≤ m := microTableSize_le hm
   wram_exec * [pm1BlockTypeCode, h0, h1, hb, hbSq, hnb, hpad, hmicro, htype]
-  -- Loop over every block `bk < nb`, computing its type mask and level-`0` sparse-table entry.
   wram_loop_count
     (fun bk z => bk ≤ nb ∧ z.regs w1 = bk * b ∧
       (∀ i < bk, z.mem (tb + i) = blockMask (padDepth D m) b (i * b)) ∧
@@ -253,45 +252,26 @@ private theorem pm1BlockTypeCode_spec {w m base : ℕ} {D : ℕ → ℕ}
     limit nb cost (14 * (b - 1) + 18) [hnb, Nat.zero_le]
   · intro bk hbk_lt vr mem hbk ⟨hbk_le, hzw1, hzt, hzs, hzout⟩
     have hbk1_mul : bk * b + b = (bk + 1) * b := by ring
-    have hbk1_le : (bk + 1) * b ≤ paddedLen m := by
-      unfold paddedLen
-      exact Nat.mul_le_mul_right b (by omega)
+    have hbk1_le : bk * b + b ≤ paddedLen m := block_end_le_paddedLen hbk_lt
     have hz_pad : ∀ i < paddedLen m, mem (base + i) = padDepth D m i := fun i hi => by
       rw [hzout _ (by omega) (by omega)]
       exact hmem_pad i hi
-    wram_call (pm1MaskBitLoop_spec (D := D) (start := bk * b) hm (by omega) hfit
+    wram_call (pm1MaskBitLoop_spec (D := D) (start := bk * b) hm hbk1_le hfit
         (by wram_simp [h0]) (by wram_simp [h1]) (by wram_simp [hpad])
         (by wram_simp [hzw1]) (by wram_simp [b])
         (by simpa only [Data.havoc_mem] using hz_pad)) with s1 ⟨hs1m, hs1f, hs1w2⟩
     set msk := blockMask (padDepth D m) b (bk * b)
     have hmsk_lt : msk < nm := blockMask_lt (padDepth D m) b (bk * b)
-    have hs1_1 : s1.regs one = 1 :=
-      (hs1f one (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-        (by decide)).trans (by wram_simp [h1])
-    have hs1_b : s1.regs blkSize = b :=
-      (hs1f blkSize (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-        (by decide)).trans (by wram_simp [hb])
-    have hs1_bSq : s1.regs blkSq = b * b :=
-      (hs1f blkSq (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-        (by decide)).trans (by wram_simp [hbSq])
+    have hs1_1 : s1.regs one = 1 := (hs1f one (by decide)).trans (by wram_simp [h1])
+    have hs1_b : s1.regs blkSize = b := (hs1f blkSize (by decide)).trans (by wram_simp [hb])
+    have hs1_bSq : s1.regs blkSq = b * b := (hs1f blkSq (by decide)).trans (by wram_simp [hbSq])
     have hs1_mb : s1.regs microBase = mb :=
-      (hs1f microBase (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-        (by decide)).trans (by wram_simp [hmicro])
-    have hs1_tb : s1.regs typeBase = tb :=
-      (hs1f typeBase (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-        (by decide)).trans (by wram_simp [htype])
-    have hs1_sb : s1.regs stBase = sb :=
-      (hs1f stBase (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-        (by decide)).trans (by wram_simp [sb])
-    have hs1_w0 : s1.regs w0 = bk :=
-      (hs1f w0 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-        (by decide)).trans (by wram_simp [hbk])
-    have hs1_w1 : s1.regs w1 = bk * b :=
-      (hs1f w1 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-        (by decide)).trans (by wram_simp [hzw1])
-    have hs1_w9 : s1.regs w9 = b - 1 :=
-      (hs1f w9 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-        (by decide)).trans (by wram_simp)
+      (hs1f microBase (by decide)).trans (by wram_simp [hmicro])
+    have hs1_tb : s1.regs typeBase = tb := (hs1f typeBase (by decide)).trans (by wram_simp [htype])
+    have hs1_sb : s1.regs stBase = sb := (hs1f stBase (by decide)).trans (by wram_simp [hsb_def])
+    have hs1_w0 : s1.regs w0 = bk := (hs1f w0 (by decide)).trans (by wram_simp [hbk])
+    have hs1_w1 : s1.regs w1 = bk * b := (hs1f w1 (by decide)).trans (by wram_simp [hzw1])
+    have hs1_w9 : s1.regs w9 = b - 1 := (hs1f w9 (Or.inr rfl)).trans (by wram_simp)
     have hmsq_lt : msk * (b * b) + (b - 1) < nm * (b * b) := by
       have h1 := microIdx_lt hmsk_lt (by omega : 0 < b) (by omega : b - 1 < b)
       have h2 : (msk * b + 0) * b + (b - 1) = msk * (b * b) + (b - 1) := by ring
@@ -303,8 +283,7 @@ private theorem pm1BlockTypeCode_spec {w m base : ℕ} {D : ℕ → ℕ}
       have hidx : mb + (msk * (b * b) + (b - 1)) = mb + (msk * b + 0) * b + (b - 1) := by ring
       rw [hidx]
       exact hmem_micro msk hmsk_lt 0 (by omega) (b - 1) (by omega) (Nat.zero_le _)
-    have hoff_lt : microEntry b msk 0 (b - 1) < b :=
-      microEntry_lt (Nat.zero_le _) (by omega)
+    have hoff_lt : microEntry b msk 0 (b - 1) < b := microEntry_lt (Nat.zero_le _) (by omega)
     wram_exec * [hs1_1, hs1_b, hs1_bSq, hs1_mb, hs1_tb, hs1_sb, hs1_w0, hs1_w1, hs1_w9,
       hs1w2, hmicro_read_mem]
     refine ⟨by wram_simp, by omega, by wram_simp [hbk1_mul],
@@ -323,17 +302,16 @@ private theorem pm1BlockTypeCode_spec {w m base : ℕ} {D : ℕ → ℕ}
       simpa only [hs1m, Data.havoc_mem] using hzout a (by omega) (by omega)
   · intro vr mem _ ⟨_, _, hyt, hys, hyout⟩
     have htime : 4 + (nb * (14 * (b - 1) + 18 + 2) + 2) ≤ 48 * m + 8 := by
-      have hnb_b : nb * b < 2 * m := hmp_lt
-      have heq : 14 * (b - 1) + 18 + 2 = 14 * (b - 1) + 20 := by omega
-      rw [heq]
-      have h1 : nb * (14 * (b - 1) + 20) ≤ 20 * (nb * b) := by
-        have : 14 * (b - 1) + 20 ≤ 20 * b := by omega
-        calc nb * (14 * (b - 1) + 20) ≤ nb * (20 * b) := Nat.mul_le_mul_left nb this
+      have h1 : nb * (14 * (b - 1) + 18 + 2) ≤ 20 * paddedLen m := by
+        have : 14 * (b - 1) + 18 + 2 ≤ 20 * b := by omega
+        calc nb * (14 * (b - 1) + 18 + 2) ≤ nb * (20 * b) := Nat.mul_le_mul_left nb this
           _ = 20 * (nb * b) := by ring
       omega
     refine ⟨by omega, hyt, hys, fun a ha => hyout a (by omega) (by omega), fun r hrs hr18 => ?_,
-      rfl⟩
-    rw [Data.havoc_regs_of_preserves (by revert r hrs hr18; decide +kernel)]
+      hsb_def.symm⟩
+    rw [Data.havoc_regs_of_preserves (by
+      revert r hrs hr18
+      decide +kernel)]
     obtain ⟨hw0, hw1, hw9⟩ : r ≠ w0 ∧ r ≠ w1 ∧ r ≠ w9 := by
       revert r hr18
       decide +kernel
@@ -344,43 +322,31 @@ private theorem pm1StColLoop_spec {w m base k : ℕ} {D : ℕ → ℕ}
     (hfit : Fits w (base + 10 * m + 2)) {z : Data 28}
     (hz0 : z.regs zero = 0) (hz1 : z.regs one = 1) (hzpad : z.regs padBase = base)
     (hzw4 : z.regs w4 = 2 ^ (k - 1))
-    (hzw5 : z.regs w5 = base + paddedLen m + (numBlocks m + 1) + blockSize m +
-      numMasks m * (blockSize m * blockSize m) + numBlocks m + (k - 1) * numBlocks m)
-    (hzw6 : z.regs w6 = base + paddedLen m + (numBlocks m + 1) + blockSize m +
-      numMasks m * (blockSize m * blockSize m) + numBlocks m + k * numBlocks m)
+    (hzw5 : z.regs w5 = pm1StBase base m + (k - 1) * numBlocks m)
+    (hzw6 : z.regs w6 = pm1StBase base m + k * numBlocks m)
     (hzw7 : z.regs w7 = numBlocks m - 2 ^ k + 1)
     (hmem_pad : ∀ i < paddedLen m, z.mem (base + i) = padDepth D m i)
     (hmem_prev : ∀ i, i + 2 ^ (k - 1) ≤ numBlocks m →
-      z.mem (base + paddedLen m + (numBlocks m + 1) + blockSize m +
-        numMasks m * (blockSize m * blockSize m) + numBlocks m + (k - 1) * numBlocks m + i) =
+      z.mem (pm1StBase base m + (k - 1) * numBlocks m + i) =
         macroTable (padDepth D m) m (k - 1) i) :
     ∃ s, ExecWithin w pm1StColLoop z s (20 * numBlocks m + 3) ∧
-      (∀ r : Fin 28, r ≠ w0 → r ≠ w2 → r ≠ w8 → r ≠ w9 → s.regs r = z.regs r) ∧
+      (∀ r : Fin 28, r.val < 18 ∨ r = w3 ∨ r = w4 ∨ r = w6 → s.regs r = z.regs r) ∧
       (∀ i < numBlocks m - 2 ^ k + 1,
-        s.mem (base + paddedLen m + (numBlocks m + 1) + blockSize m +
-          numMasks m * (blockSize m * blockSize m) + numBlocks m + k * numBlocks m + i) =
-          macroTable (padDepth D m) m k i) ∧
-      (∀ a, ¬(base + paddedLen m + (numBlocks m + 1) + blockSize m +
-          numMasks m * (blockSize m * blockSize m) + numBlocks m + k * numBlocks m ≤ a ∧
-        a < base + paddedLen m + (numBlocks m + 1) + blockSize m +
-          numMasks m * (blockSize m * blockSize m) + numBlocks m + k * numBlocks m +
-            (numBlocks m - 2 ^ k + 1)) → s.mem a = z.mem a) := by
+        s.mem (pm1StBase base m + k * numBlocks m + i) = macroTable (padDepth D m) m k i) ∧
+      (∀ a, ¬(pm1StBase base m + k * numBlocks m ≤ a ∧
+        a < pm1StBase base m + k * numBlocks m + (numBlocks m - 2 ^ k + 1)) →
+        s.mem a = z.mem a) := by
   rcases k with _ | k'
   · omega
   simp only [Nat.add_sub_cancel] at hzw4 hzw5 hmem_prev
   set nb := numBlocks m
   set ml := maxLog m
-  set sb := base + paddedLen m + (nb + 1) + blockSize m +
-    numMasks m * (blockSize m * blockSize m) + nb
+  set sb := pm1StBase base m
   have hnb_pos : 1 ≤ nb := numBlocks_pos hm
   have hnb_le : nb ≤ m := numBlocks_le hm
   have hmp_lt : paddedLen m < 2 * m := paddedLen_lt_two_mul hm
-  have hst_le : (ml + 1) * nb ≤ 4 * m := sparseTableSize_le hm
   have hsp_le : pm1IndexSpace m ≤ 10 * m + 1 := pm1IndexSpace_le hm
-  have hsb_end : sb + (ml + 1) * nb = base + pm1IndexSpace m := by
-    unfold pm1IndexSpace
-    dsimp only [sb, nb, ml]
-    omega
+  have hsb_end : sb + (ml + 1) * nb = base + pm1IndexSpace m := pm1StBase_add_table_eq base m
   have h2k_eq : 2 ^ k' + 2 ^ k' = 2 ^ (k' + 1) := by
     rw [pow_succ]
     ring
@@ -411,13 +377,16 @@ private theorem pm1StColLoop_spec {w m base k : ℕ} {D : ℕ → ℕ}
         macroTable (padDepth D m) m k' (ii + 2 ^ k') := by
       rw [hsout _ (by omega), Nat.add_assoc (sb + k' * nb) ii (2 ^ k')]
       exact hmem_prev (ii + 2 ^ k') (by omega)
+    have hsb_ge_pad : base + paddedLen m ≤ sb := by
+      unfold sb pm1StBase
+      omega
     have hread_v1 : mem (base + macroTable (padDepth D m) m k' ii) =
         padDepth D m (macroTable (padDepth D m) m k' ii) := by
-      rw [hsout _ (by unfold sb; omega)]
+      rw [hsout _ (by omega)]
       exact hmem_pad _ hp1_lt
     have hread_v2 : mem (base + macroTable (padDepth D m) m k' (ii + 2 ^ k')) =
         padDepth D m (macroTable (padDepth D m) m k' (ii + 2 ^ k')) := by
-      rw [hsout _ (by unfold sb; omega)]
+      rw [hsout _ (by omega)]
       exact hmem_pad _ hp2_lt
     wram_exec * [hz1, hzpad, hzw4, hzw5, hzw6, hii, hread_p1, hread_p2, hread_v1, hread_v2]
     · have hbest : macroTable (padDepth D m) m k' (ii + 2 ^ k') =
@@ -444,54 +413,47 @@ private theorem pm1StColLoop_spec {w m base k : ℕ} {D : ℕ → ℕ}
         by simpa only [Data.set_mem, Data.write_mem, Data.havoc_mem] using hm',
         by simpa only [Data.set_mem, Data.write_mem, Data.havoc_mem] using hout'⟩
   · intro vr mem _ ⟨_, hscol, hsout⟩
-    refine ⟨by omega, fun r h0' h2' h8' h9' => ?_, hscol, hsout⟩
-    rw [Data.havoc_regs_of_preserves (by revert r h0' h2' h8' h9'; decide +kernel)]
-    wram_simp [h8']
+    refine ⟨by omega, fun r hr => ?_, hscol, hsout⟩
+    have h8 : r ≠ w8 := by
+      revert r hr
+      decide +kernel
+    rw [Data.havoc_regs_of_preserves (by
+      revert r hr
+      decide +kernel)]
+    wram_simp [h8]
 
 private theorem pm1SparseTableCode_spec {w m base : ℕ} {D : ℕ → ℕ}
     (hm : 1 ≤ m) (hpm1 : IsPM1 D m) (hfit : Fits w (base + 10 * m + 2)) {x : Data 28}
     (h0 : x.regs zero = 0) (h1 : x.regs one = 1)
     (hnb : x.regs numBlk = numBlocks m)
     (hpad : x.regs padBase = base) (hlog : x.regs logBase = base + paddedLen m)
-    (hst : x.regs stBase = base + paddedLen m + (numBlocks m + 1) + blockSize m +
-      numMasks m * (blockSize m * blockSize m) + numBlocks m)
+    (hst : x.regs stBase = pm1StBase base m)
     (hmem_pad : ∀ i < paddedLen m, x.mem (base + i) = padDepth D m i)
     (hmem_log : ∀ i ≤ numBlocks m, x.mem (base + paddedLen m + i) = Nat.log 2 i)
-    (hmem_st0 : ∀ i < numBlocks m,
-      x.mem (base + paddedLen m + (numBlocks m + 1) + blockSize m +
-        numMasks m * (blockSize m * blockSize m) + numBlocks m + i) =
-        macroTable (padDepth D m) m 0 i) :
+    (hmem_st0 : ∀ i < numBlocks m, x.mem (pm1StBase base m + i) = macroTable (padDepth D m) m 0 i) :
     ∃ y, ExecWithin w pm1SparseTableCode x y (116 * m + 14) ∧
       (∀ k ≤ maxLog m, ∀ i, i + 2 ^ k ≤ numBlocks m →
-        y.mem (base + paddedLen m + (numBlocks m + 1) + blockSize m +
-          numMasks m * (blockSize m * blockSize m) + numBlocks m + k * numBlocks m + i) =
-          macroTable (padDepth D m) m k i) ∧
-      (∀ a, ¬(base + paddedLen m + (numBlocks m + 1) + blockSize m +
-          numMasks m * (blockSize m * blockSize m) + 2 * numBlocks m ≤ a ∧
-        a < base + pm1IndexSpace m) → y.mem a = x.mem a) ∧
+        y.mem (pm1StBase base m + k * numBlocks m + i) = macroTable (padDepth D m) m k i) ∧
+      (∀ a, ¬(pm1StBase base m + numBlocks m ≤ a ∧ a < base + pm1IndexSpace m) →
+        y.mem a = x.mem a) ∧
       (∀ r : Fin 28, r.val < 18 → y.regs r = x.regs r) ∧
       y.regs w2 = base + pm1IndexSpace m := by
   set nb := numBlocks m
   set ml := maxLog m
   set lb := base + paddedLen m
-  set sb := base + paddedLen m + (nb + 1) + blockSize m +
-    numMasks m * (blockSize m * blockSize m) + nb
+  set sb := pm1StBase base m
   have hnb_pos : 1 ≤ nb := numBlocks_pos hm
   have hnb_le : nb ≤ m := numBlocks_le hm
   have hmp_lt : paddedLen m < 2 * m := paddedLen_lt_two_mul hm
   have hst_le : (ml + 1) * nb ≤ 4 * m := sparseTableSize_le hm
   have hsp_le : pm1IndexSpace m ≤ 10 * m + 1 := pm1IndexSpace_le hm
-  have hsb_end : sb + (ml + 1) * nb = base + pm1IndexSpace m := by
-    unfold pm1IndexSpace
-    dsimp only [sb, nb, ml]
-    omega
+  have hsb_end : sb + (ml + 1) * nb = base + pm1IndexSpace m := pm1StBase_add_table_eq base m
   have hml_le : ml ≤ nb := le_of_lt (Nat.log_lt_self 2 (by omega))
   have hlog_nb : x.mem (lb + nb) = ml := hmem_log nb le_rfl
   have hnb_le_st : nb ≤ (ml + 1) * nb := by
     have : 1 * nb ≤ (ml + 1) * nb := Nat.mul_le_mul_right nb (by omega)
     omega
   wram_exec * [pm1SparseTableCode, h0, h1, hnb, hpad, hlog, hst, hlog_nb]
-  -- Outer loop over sparse-table levels `k = 1 .. maxLog m`.
   wram_loop_count
     (fun k z => 1 ≤ k ∧ k ≤ ml + 1 ∧ z.regs w4 = 2 ^ (k - 1) ∧
       z.regs w5 = sb + (k - 1) * nb ∧ z.regs w6 = sb + k * nb ∧
@@ -518,8 +480,11 @@ private theorem pm1SparseTableCode_spec {w m base : ℕ} {D : ℕ → ℕ}
       have := Nat.two_pow_pos k
       omega
     wram_exec * [h0, h1, hnb, hpad, hzw4, hzw5, hzw6]
+    have hsb_ge_pad : base + paddedLen m ≤ sb := by
+      unfold sb pm1StBase
+      omega
     have hz_pad : ∀ i < paddedLen m, mem (base + i) = padDepth D m i := fun i hi => by
-      rw [hzout _ (by unfold sb; omega)]
+      rw [hzout _ (by omega)]
       exact hmem_pad i hi
     refine WP.of_spec (pm1StColLoop_spec hm hpm1 hk1 (by omega) hfit
         (by wram_simp [h0]) (by wram_simp [h1]) (by wram_simp [hpad])
@@ -528,16 +493,12 @@ private theorem pm1SparseTableCode_spec {w m base : ℕ} {D : ℕ → ℕ}
         (fun i hi => by
           simpa only [Data.set_mem, Data.havoc_mem] using hzst (k - 1) (by omega) i hi)) ?_
     rintro s1 ⟨hs1f, hs1col, hs1out⟩
-    have hs1_1 : s1.regs one = 1 :=
-      (hs1f one (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [h1])
-    have hs1_nb : s1.regs numBlk = nb :=
-      (hs1f numBlk (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [hnb])
-    have hs1_w3 : s1.regs w3 = k :=
-      (hs1f w3 (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [hk])
-    have hs1_w4 : s1.regs w4 = 2 ^ (k - 1) :=
-      (hs1f w4 (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [hzw4])
-    have hs1_w6 : s1.regs w6 = sb + k * nb :=
-      (hs1f w6 (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [hzw6])
+    change ∀ a, ¬(sb + k * nb ≤ a ∧ a < sb + k * nb + (nb - 2 ^ k + 1)) → _ at hs1out
+    have hs1_1 : s1.regs one = 1 := (hs1f one (by decide)).trans (by wram_simp [h1])
+    have hs1_nb : s1.regs numBlk = nb := (hs1f numBlk (by decide)).trans (by wram_simp [hnb])
+    have hs1_w3 : s1.regs w3 = k := (hs1f w3 (by decide)).trans (by wram_simp [hk])
+    have hs1_w4 : s1.regs w4 = 2 ^ (k - 1) := (hs1f w4 (by decide)).trans (by wram_simp [hzw4])
+    have hs1_w6 : s1.regs w6 = sb + k * nb := (hs1f w6 (by decide)).trans (by wram_simp [hzw6])
     have hknb_next : sb + k * nb + nb = sb + (k + 1) * nb := by ring
     have hknb_le : (k + 1) * nb ≤ (ml + 1) * nb := Nat.mul_le_mul_right nb (by omega)
     wram_exec * [hs1_1, hs1_nb, hs1_w3, hs1_w4, hs1_w6]
@@ -554,31 +515,23 @@ private theorem pm1SparseTableCode_spec {w m base : ℕ} {D : ℕ → ℕ}
         have hi_lt : i < nb := by
           have := Nat.two_pow_pos k'
           omega
-        rw [hs1out _ (by dsimp only [sb, nb] at h1 ⊢; omega)]
+        rw [hs1out _ (by omega)]
         simpa only [Data.set_mem, Data.havoc_mem] using hzst k' hk'lt i hi
     · wram_simp
-      rw [hs1out a (by
-        have ha' : ¬(sb + nb ≤ a ∧ a < sb + k * nb + nb) := by
-          rw [hknb_next]
-          exact ha
-        have h1 : nb ≤ k * nb := Nat.le_mul_of_pos_left nb hk1
-        have h2 : numBlocks m - 2 ^ k + 1 ≤ nb := hlim_le
-        dsimp only [sb, nb] at ha' h1 h2 ⊢
-        omega)]
-      simpa only [Data.set_mem, Data.havoc_mem] using hzout a (by rw [← hknb_next] at ha; omega)
+      have ha' : ¬(sb + nb ≤ a ∧ a < sb + k * nb + nb) := hknb_next ▸ ha
+      have h1 : nb ≤ k * nb := Nat.le_mul_of_pos_left nb hk1
+      rw [hs1out a (by omega)]
+      simpa only [Data.set_mem, Data.havoc_mem] using hzout a (by omega)
   · intro vr mem _ ⟨_, _, _, hyw6, hyst, hyout⟩
     wram_exec * [hyw6]
-    have htime : 7 + (ml * (20 * nb + 10 + 2) + 2) + 1 ≤ 116 * m + 14 := by
-      have h1 : ml * (20 * nb + 12) ≤ 28 * ((ml + 1) * nb) := by
-        have : 12 * ml ≤ 8 * ((ml + 1) * nb) := by nlinarith
-        nlinarith
-      nlinarith
+    have htime : 7 + (ml * (20 * nb + 10 + 2) + 2) + 1 ≤ 116 * m + 14 := by nlinarith
     refine ⟨by omega,
       fun k hk i hi => by simpa only [Data.set_mem, Data.havoc_mem] using hyst k (by omega) i hi,
       fun a ha => by simpa only [Data.set_mem, Data.havoc_mem] using hyout a (by omega),
       fun r hr18 => ?_, by wram_simp [hsb_end]⟩
-    simp (discharger := decide) only [regs_set_of_lt18 hr18]
-    rw [Data.havoc_regs_of_preserves (by revert r hr18; decide +kernel)]
+    rw [regs_set_of_lt18 hr18 (by decide), Data.havoc_regs_of_preserves (by
+      revert r hr18
+      decide +kernel)]
     simp (discharger := decide) only [regs_set_of_lt18 hr18]
 
 /-- **Linear-time `±1` RMQ preprocessing theorem:** from `D[0..m-1]` at `depthBase` (`m ≥ 1`),
@@ -599,7 +552,6 @@ theorem pm1PreprocCode_spec {w m depthBase base : ℕ} {D : ℕ → ℕ}
       y.regs w2 = base + pm1IndexSpace m ∧
       (∀ r : Fin 28, 12 ≤ r.val → r.val < 18 → y.regs r = x.regs r) ∧
       (∀ a, ¬(base ≤ a ∧ a < base + pm1IndexSpace m) → y.mem a = x.mem a) := by
-  -- Phase 1: block parameters, padded depth copy, `log₂` table, and micro-block table.
   obtain ⟨y4, he4, hpad4, hlog4, hmic4, hout4,
       hr4_0, hr4_1, hr4_2, hr4_m, hr4_b, hr4_bSq, hr4_nb, hr4_pad, hr4_log, hr4_mb, hr4_tb,
       hr4_hi⟩ :=
@@ -609,7 +561,6 @@ theorem pm1PreprocCode_spec {w m depthBase base : ℕ} {D : ℕ → ℕ}
   have hnb_le : numBlocks m ≤ m := numBlocks_le hm
   have hb_le : blockSize m ≤ m := blockSize_le hm
   have hmic_le : numMasks m * (blockSize m * blockSize m) ≤ m := microTableSize_le hm
-  -- Phase 2: block type masks and level-`0` sparse table.
   obtain ⟨y5, he5, htype5, hst05, hout5, hr5, hsb5⟩ :=
     pm1BlockTypeCode_spec hm hfit hr4_0 hr4_1 hr4_b hr4_bSq hr4_nb hr4_pad hr4_mb hr4_tb hpad4 hmic4
   have hpad5 : ∀ i < paddedLen m, y5.mem (base + i) = padDepth D m i := fun i hi => by
@@ -625,7 +576,6 @@ theorem pm1PreprocCode_spec {w m depthBase base : ℕ} {D : ℕ → ℕ}
     have hlt_msz := microIdx_lt hmk hi hj
     rw [hout5 _ (by omega)]
     exact hmic4 mask hmk i hi j hj hij
-  -- Phase 3: sparse-table levels `1 .. maxLog m`.
   obtain ⟨y6, he6, hst6, hout6, hr6, hw26⟩ :=
     pm1SparseTableCode_spec hm hpm1 hfit
       ((hr5 zero (by decide) (by decide)).trans hr4_0)
@@ -634,23 +584,17 @@ theorem pm1PreprocCode_spec {w m depthBase base : ℕ} {D : ℕ → ℕ}
       ((hr5 padBase (by decide) (by decide)).trans hr4_pad)
       ((hr5 logBase (by decide) (by decide)).trans hr4_log)
       hsb5 hpad5 hlog5 hst05
-  have hsp_ge : base + paddedLen m + (numBlocks m + 1) + blockSize m +
-      numMasks m * (blockSize m * blockSize m) + 2 * numBlocks m ≤ base + pm1IndexSpace m := by
-    unfold pm1IndexSpace
-    have : 1 * numBlocks m ≤ (maxLog m + 1) * numBlocks m :=
+  have hsb_def : pm1StBase base m = base + paddedLen m + (numBlocks m + 1) + blockSize m +
+      numMasks m * (blockSize m * blockSize m) + numBlocks m := rfl
+  have hsp_ge : pm1StBase base m + numBlocks m ≤ base + pm1IndexSpace m := by
+    have h1 : 1 * numBlocks m ≤ (maxLog m + 1) * numBlocks m :=
       Nat.mul_le_mul_right _ (by omega)
+    have h2 := pm1StBase_add_table_eq base m
     omega
   have hkeep56 : ∀ r : Fin 28, r ≠ stBase → r.val < 18 → y6.regs r = y4.regs r :=
     fun r hrs hr18 => (hr6 r hr18).trans (hr5 r hrs hr18)
   refine ⟨y6, (he4.seq (he5.seq he6)).mono (by omega),
-    ⟨fun i hi => by rw [hout6 _ (by omega)]; exact hpad5 i hi,
-     fun i hi => by rw [hout6 _ (by omega)]; exact hlog5 i hi,
-     fun mask hmk i hi j hj hij => by
-       have hlt_msz := microIdx_lt hmk hi hj
-       rw [hout6 _ (by omega)]
-       exact hmic5 mask hmk i hi j hj hij,
-     fun blk hblk => by rw [hout6 _ (by omega)]; exact htype5 blk hblk,
-     hst6⟩,
+    ⟨fun i hi => ?_, fun i hi => ?_, fun mask hmk i hi j hj hij => ?_, fun blk hblk => ?_, hst6⟩,
     ⟨(hkeep56 zero (by decide) (by decide)).trans hr4_0,
      (hkeep56 one (by decide) (by decide)).trans hr4_1,
      (hkeep56 two (by decide) (by decide)).trans hr4_2,
@@ -663,11 +607,21 @@ theorem pm1PreprocCode_spec {w m depthBase base : ℕ} {D : ℕ → ℕ}
      (hkeep56 microBase (by decide) (by decide)).trans hr4_mb,
      (hkeep56 typeBase (by decide) (by decide)).trans hr4_tb,
      (hr6 stBase (by decide)).trans hsb5⟩,
-    hw26,
-    fun r hr12 hr18 =>
-      (hkeep56 r (fun h => by subst h; dsimp [stBase] at hr12; omega) hr18).trans
-        (hr4_hi r hr12 hr18),
-    fun a ha => by
-      rw [hout6 a (by omega), hout5 a (by omega), hout4 a (by omega)]⟩
+    hw26, fun r hr12 hr18 => ?_, fun a ha => ?_⟩
+  · rw [hout6 _ (by omega)]
+    exact hpad5 i hi
+  · rw [hout6 _ (by omega)]
+    exact hlog5 i hi
+  · have hlt_msz := microIdx_lt hmk hi hj
+    rw [hout6 _ (by omega)]
+    exact hmic5 mask hmk i hi j hj hij
+  · rw [hout6 _ (by omega)]
+    exact htype5 blk hblk
+  · have hrs : r ≠ stBase := fun h => by
+      subst h
+      dsimp [stBase] at hr12
+      omega
+    exact (hkeep56 r hrs hr18).trans (hr4_hi r hr12 hr18)
+  · rw [hout6 a (by omega), hout5 a (by omega), hout4 a (by omega)]
 
 end Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender

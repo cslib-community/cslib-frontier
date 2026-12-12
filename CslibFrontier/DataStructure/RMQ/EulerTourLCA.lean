@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.RMQ.WordRAM.FarachColtonBender.PM1Pure
+public import CslibFrontier.DataStructure.RMQ.Spec
 
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.List
@@ -24,24 +24,22 @@ Compressed Sparse Row (CSR) / iterative-DFS tour helpers used by the Word-RAM re
 
 ## Main definitions
 
-* `Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender.RootedTree`: ordered rooted tree on `Fin n`.
-* `Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender.RootedTree.IsAncestor`, `IsLCA`, `lca`:
-  ancestor relation, LCA witness, and computable LCA function.
-* `Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender.RootedTree.eulerTour`, `eulerDepth`,
-  `firstOcc`: Euler tour, depth sequence, and first-occurrence index map.
-* `Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender.RootedTree.eulerRem`, `childOffset`,
-  `flatChildren`: iterative DFS tour suffix and CSR adjacency layout.
+* `Cslib.DataStructure.RMQ.RootedTree`: ordered rooted tree on `Fin n`.
+* `Cslib.DataStructure.RMQ.RootedTree.IsAncestor`, `IsLCA`, `lca`: ancestor relation, LCA witness,
+  and computable LCA function.
+* `Cslib.DataStructure.RMQ.RootedTree.eulerTour`, `eulerDepth`, `firstOcc`: Euler tour, depth
+  sequence, and first-occurrence index map.
+* `Cslib.DataStructure.RMQ.RootedTree.eulerRem`, `childOffset`, `flatChildren`: iterative DFS tour
+  suffix and CSR adjacency layout.
 
 ## Main results
 
-* `Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender.RootedTree.isLCA_lca`: `T.lca u v` is the
-  unique LCA of `u` and `v`.
-* `Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender.RootedTree.length_eulerTour`:
-  `T.eulerTour.length = 2 * n - 1`.
-* `Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender.RootedTree.eulerDepth_pm1`: adjacent
-  entries of `T.eulerDepth` differ by `±1`.
-* `Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender.RootedTree.eulerTour_eq_lca_of_isRMQ`:
-  any RMQ index of `T.eulerDepth` between `firstOcc u` and `firstOcc v` visits `T.lca u v`.
+* `Cslib.DataStructure.RMQ.RootedTree.isLCA_lca`: `T.lca u v` is the unique LCA of `u` and `v`.
+* `Cslib.DataStructure.RMQ.RootedTree.length_eulerTour`: `T.eulerTour.length = 2 * n - 1`.
+* `Cslib.DataStructure.RMQ.RootedTree.eulerDepth_pm1`: adjacent entries of `T.eulerDepth` differ
+  by `±1`.
+* `Cslib.DataStructure.RMQ.RootedTree.eulerTour_eq_lca_of_isRMQ`: any RMQ index of `T.eulerDepth`
+  between `firstOcc u` and `firstOcc v` visits `T.lca u v`.
 
 ## Implementation notes
 
@@ -55,7 +53,7 @@ Compressed Sparse Row (CSR) / iterative-DFS tour helpers used by the Word-RAM re
 
 public section
 
-namespace Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender
+namespace Cslib.DataStructure.RMQ
 
 /-- An ordered rooted tree on vertex set `Fin n` (hence `0 < n`), equipped with its ordered child
 lists, parent function, and depths. -/
@@ -174,9 +172,12 @@ theorem isAncestor_refl (u : Fin n) : T.IsAncestor u u :=
 
 /-- The root is an ancestor of every vertex. -/
 theorem isAncestor_root (u : Fin n) : T.IsAncestor T.root u :=
-  ⟨by rw [T.depth_root]; exact Nat.zero_le _, by
-    rw [T.depth_root, Nat.sub_zero]
-    exact T.ancestorUp_depth u⟩
+  ⟨by
+      rw [T.depth_root]
+      exact Nat.zero_le _,
+   by
+      rw [T.depth_root, Nat.sub_zero]
+      exact T.ancestorUp_depth u⟩
 
 /-- An ancestor at the same depth equals the vertex itself. -/
 theorem isAncestor_eq_of_depth_eq {a b : Fin n} (hab : T.IsAncestor a b)
@@ -241,6 +242,25 @@ theorem isAncestor_of_mem_children {u c : Fin n} (hc : c ∈ T.children u) :
     T.IsAncestor u c := by
   obtain ⟨hc_ne, hc_par⟩ := (T.mem_children_iff u c).mp hc
   exact (T.isAncestor_iff_eq_or_parent u c).mpr (Or.inr ⟨hc_ne, hc_par ▸ T.isAncestor_refl u⟩)
+
+/-- Every strict descendant `x` of `u` lies in the subtree of some child `c ∈ T.children u`. -/
+private theorem exists_child_isAncestor_of_ne {u x : Fin n}
+    (hanc : T.IsAncestor u x) (hne : u ≠ x) :
+    ∃ c ∈ T.children u, T.IsAncestor c x := by
+  have hgt := T.depth_lt_of_isAncestor_of_ne hanc hne
+  set c := T.ancestorUp (T.depth x - (T.depth u + 1)) x with hc_def
+  have hdc : T.depth c = T.depth u + 1 := by
+    rw [hc_def, T.depth_ancestorUp x (T.depth x - (T.depth u + 1)) (by omega)]
+    omega
+  have hc_ne : c ≠ T.root := fun hr => by
+    rw [hr, T.depth_root] at hdc
+    omega
+  have hc_par : T.parent c = u := by
+    have h1 : T.depth x - T.depth u = (T.depth x - (T.depth u + 1)) + 1 := by omega
+    have h2 := hanc.ancestorUp_eq
+    rw [h1, ancestorUp, Function.iterate_succ_apply'] at h2
+    exact h2
+  exact ⟨c, (T.mem_children_iff u c).mpr ⟨hc_ne, hc_par⟩, ⟨by omega, by rw [hdc]⟩⟩
 
 /-- Two ancestors of the same vertex `u` are comparable by `IsAncestor`. -/
 theorem isAncestor_total {a b u : Fin n} (ha : T.IsAncestor a u) (hb : T.IsAncestor b u) :
@@ -513,8 +533,7 @@ theorem mem_eulerSubtree_iff (u x : Fin n) :
     rw [T.eulerSubtree_eq u]
     simp only [List.mem_cons, List.mem_flatMap, List.mem_append, List.not_mem_nil, or_false]
     constructor
-    · -- Forward direction: any vertex visited in `eulerSubtree u` is a descendant of `u`.
-      rintro (hux | ⟨c, hc, hxc | hux⟩)
+    · rintro (hux | ⟨c, hc, hxc | hux⟩)
       · subst hux
         exact T.isAncestor_refl x
       · have hdc := T.depth_of_mem_children hc
@@ -522,26 +541,12 @@ theorem mem_eulerSubtree_iff (u x : Fin n) :
         exact T.isAncestor_trans (T.isAncestor_of_mem_children hc) hcx
       · subst hux
         exact T.isAncestor_refl x
-    · -- Reverse direction: walk up from strict descendant `x` to the child `c` of `u`.
-      intro hanc
+    · intro hanc
       by_cases hux : x = u
       · exact Or.inl hux
       · right
-        have hgt := T.depth_lt_of_isAncestor_of_ne hanc (Ne.symm hux)
-        set c := T.ancestorUp (T.depth x - (T.depth u + 1)) x with hc_def
-        have hdc : T.depth c = T.depth u + 1 := by
-          rw [hc_def, T.depth_ancestorUp x (T.depth x - (T.depth u + 1)) (by omega)]
-          omega
-        have hc_ne : c ≠ T.root := fun hr => by
-          rw [hr, T.depth_root] at hdc
-          omega
-        have hc_par : T.parent c = u := by
-          have h1 : T.depth x - T.depth u = (T.depth x - (T.depth u + 1)) + 1 := by omega
-          have h2 := hanc.ancestorUp_eq
-          rw [h1, ancestorUp, Function.iterate_succ_apply'] at h2
-          exact h2
-        have hc_mem : c ∈ T.children u := (T.mem_children_iff u c).mpr ⟨hc_ne, hc_par⟩
-        have hcx : T.IsAncestor c x := ⟨by omega, by rw [hdc]⟩
+        obtain ⟨c, hc_mem, hcx⟩ := T.exists_child_isAncestor_of_ne hanc (Ne.symm hux)
+        have hdc := T.depth_of_mem_children hc_mem
         exact ⟨c, hc_mem, Or.inl ((ih c x (by omega)).mpr hcx)⟩
 
 /-- Every vertex appears in `T.eulerTour`. -/
@@ -576,7 +581,6 @@ private theorem length_eulerSubtree (u : Fin n) :
   | succ d ih =>
     intro u hd
     rw [T.eulerSubtree_eq u, List.length_cons, List.length_flatMap]
-    -- Each child block `eulerSubtree c ++ [u]` has length `2 * subtreeSize c`.
     have hchild_len : ∀ c ∈ T.children u,
         (T.eulerSubtree c ++ [u]).length = 2 * T.subtreeSize c := by
       intro c hc
@@ -596,7 +600,6 @@ private theorem length_eulerSubtree (u : Fin n) :
         simp [ihc]
         ring
     rw [hmap]
-    -- Partition the descendants of `u` into `{u}` and the pairwise disjoint child subtrees.
     have hpart : T.subtreeSize u = 1 + ((T.children u).map fun c => T.subtreeSize c).sum := by
       unfold subtreeSize
       have hdisj_union : (Finset.univ.filter fun x => T.IsAncestor u x) =
@@ -661,6 +664,7 @@ private theorem listPM1_append {l₁ l₂ : List (Fin n)} (h1 : T.ListPM1 l₁) 
       T.depth (l₁.getLast hne1) = T.depth (l₂.head hne2) + 1) :
     T.ListPM1 (l₁ ++ l₂) := by
   intro i hi
+  have hi_app := hi
   rw [List.length_append] at hi
   by_cases hlt : i + 1 < l₁.length
   · simp only [List.getElem_append_left hlt, List.getElem_append_left (Nat.lt_of_succ_lt hlt)]
@@ -676,10 +680,10 @@ private theorem listPM1_append {l₁ l₂ : List (Fin n)} (h1 : T.ListPM1 l₁) 
         rw [h] at hi
         simp at hi
         omega
-      have ha : (l₁ ++ l₂)[i]'(by rw [List.length_append]; omega) = l₁.getLast hne1 := by
+      have ha : (l₁ ++ l₂)[i]'(Nat.lt_of_succ_lt hi_app) = l₁.getLast hne1 := by
         rw [List.getElem_append_left hi1, List.getLast_eq_getElem]
         congr 1
-      have hb : (l₁ ++ l₂)[i + 1]'(by rw [List.length_append]; omega) = l₂.head hne2 := by
+      have hb : (l₁ ++ l₂)[i + 1]'hi_app = l₂.head hne2 := by
         rw [List.getElem_append_right (by omega), List.head_eq_getElem_zero]
         congr 1
         omega
@@ -771,127 +775,82 @@ private theorem eulerSubtree_between_contains {w : Fin n} :
   · exact ⟨i, min_le_left i j, le_max_left i j, hi, hiu.trans huw⟩
   · by_cases hvw : v = w
     · exact ⟨j, min_le_right i j, le_max_right i j, hj, hjv.trans hvw⟩
-    · -- Neither `u` nor `v` equals `w`, so both occur strictly after index `0` in distinct
-      -- child subtrees of `w`.
-      have hsub_eq := T.eulerSubtree_eq w
-      have hi_pos : 0 < i := by
-        by_contra h0
-        have hi0 : i = 0 := by omega
-        subst hi0
-        have hhead : (T.eulerSubtree w)[0] = w := by simp [hsub_eq]
-        exact huw (hiu.symm.trans hhead)
-      have hj_pos : 0 < j := by
-        by_contra h0
-        have hj0 : j = 0 := by omega
-        subst hj0
-        have hhead : (T.eulerSubtree w)[0] = w := by simp [hsub_eq]
-        exact hvw (hjv.symm.trans hhead)
-      -- Scan child blocks `eulerSubtree c ++ [w]` until separating `u` and `v`.
-      have hflat : ∀ (cs : List (Fin n)),
-          cs.Nodup →
-          (∀ c ∈ cs, c ∈ T.children w) →
-          ∀ {p q : ℕ}
-            (hp : p < (cs.flatMap fun c => T.eulerSubtree c ++ [w]).length)
-            (hq : q < (cs.flatMap fun c => T.eulerSubtree c ++ [w]).length),
-            (cs.flatMap fun c => T.eulerSubtree c ++ [w])[p] = u →
-            (cs.flatMap fun c => T.eulerSubtree c ++ [w])[q] = v →
+    · have hsub_eq := T.eulerSubtree_eq w
+      set f := fun c => T.eulerSubtree c ++ [w]
+      have hshift : ∀ {t : ℕ} {x : Fin n} (ht : t < (T.eulerSubtree w).length),
+          (T.eulerSubtree w)[t] = x → x ≠ w →
+          0 < t ∧ ∃ ht' : t - 1 < ((T.children w).flatMap f).length,
+            ((T.children w).flatMap f)[t - 1]'ht' = x := by
+        intro t x ht htx hxw
+        have ht_pos : 0 < t := by
+          by_contra h0
+          have ht0 : t = 0 := by omega
+          subst ht0
+          exact hxw (htx.symm.trans (by simp [hsub_eq]))
+        have ht' : t - 1 < ((T.children w).flatMap f).length := by
+          rw [hsub_eq, List.length_cons] at ht
+          omega
+        refine ⟨ht_pos, ht', ?_⟩
+        have h1 : (T.eulerSubtree w)[t]? = some x := by rw [List.getElem?_eq_getElem ht, htx]
+        rw [hsub_eq, show t = (t - 1) + 1 by omega, List.getElem?_cons_succ,
+          List.getElem?_eq_getElem ht'] at h1
+        exact Option.some.inj h1
+      have hflat : ∀ (cs : List (Fin n)), (∀ c ∈ cs, c ∈ T.children w) →
+          ∀ {p q : ℕ} (hp : p < (cs.flatMap f).length) (hq : q < (cs.flatMap f).length),
+            (cs.flatMap f)[p] = u → (cs.flatMap f)[q] = v →
             ∃ k, min p q ≤ k ∧ k ≤ max p q ∧
-              ∃ hk : k < (cs.flatMap fun c => T.eulerSubtree c ++ [w]).length,
-                (cs.flatMap fun c => T.eulerSubtree c ++ [w])[k] = w := by
+              ∃ hk : k < (cs.flatMap f).length, (cs.flatMap f)[k] = w := by
         intro cs
         induction cs with
         | nil =>
-          intro _ _ p _ hp
+          intro _ p _ hp
           simp at hp
         | cons c cs ih =>
-          intro hnod hmem p q hp hq hpu hqv
+          intro hmem p q hp hq hpu hqv
           simp only [List.flatMap_cons] at hp hq hpu hqv ⊢
-          set blk := T.eulerSubtree c ++ [w]
-          set rest := cs.flatMap fun x => T.eulerSubtree x ++ [w]
-          have hblk_pos : 0 < blk.length := by simp [blk]
-          have hblk_last : blk[blk.length - 1]'(by omega) = w := by simp [blk]
-          change p < (blk ++ rest).length at hp
-          change q < (blk ++ rest).length at hq
-          change (blk ++ rest)[p]'hp = u at hpu
-          change (blk ++ rest)[q]'hq = v at hqv
+          set blk := f c
+          set rest := cs.flatMap f
+          have hlen_app : (blk ++ rest).length = blk.length + rest.length := List.length_append
+          have hblk_pos : 0 < blk.length := by simp [blk, f]
+          have hcross : (p < blk.length ∧ blk.length ≤ q) ∨ (q < blk.length ∧ blk.length ≤ p) →
+              ∃ k, min p q ≤ k ∧ k ≤ max p q ∧
+                ∃ hk : k < (blk ++ rest).length, (blk ++ rest)[k] = w := by
+            intro hsep
+            refine ⟨blk.length - 1, by omega, by omega, by omega, ?_⟩
+            rw [List.getElem_append_left (by omega : blk.length - 1 < blk.length)]
+            simp [blk, f]
           by_cases hp_in : p < blk.length
           · by_cases hq_in : q < blk.length
-            · -- Impossible: `u` and `v` cannot both lie in the same child subtree `c`.
-              have hpu' : blk[p]'hp_in = u := by rwa [List.getElem_append_left hp_in] at hpu
-              have hqv' : blk[q]'hq_in = v := by rwa [List.getElem_append_left hq_in] at hqv
-              have hu_mem : u ∈ T.eulerSubtree c := by
-                have hm : u ∈ blk := hpu' ▸ List.getElem_mem hp_in
-                simp only [blk, List.mem_append, List.mem_singleton] at hm
-                exact hm.resolve_right huw
-              have hv_mem : v ∈ T.eulerSubtree c := by
-                have hm : v ∈ blk := hqv' ▸ List.getElem_mem hq_in
-                simp only [blk, List.mem_append, List.mem_singleton] at hm
-                exact hm.resolve_right hvw
-              have hcu := (T.mem_eulerSubtree_iff c u).mp hu_mem
-              have hcv := (T.mem_eulerSubtree_iff c v).mp hv_mem
-              have hcw := hlca.isAncestor_of_isAncestor c hcu hcv
+            · have hanc_of : ∀ {t : ℕ} {x : Fin n} (ht : t < blk.length),
+                  (blk ++ rest)[t]'(by omega) = x → x ≠ w → T.IsAncestor c x := by
+                intro t x ht htx hxw
+                rw [List.getElem_append_left ht] at htx
+                have hm : x ∈ blk := htx ▸ List.getElem_mem ht
+                simp only [blk, f, List.mem_append, List.mem_singleton] at hm
+                exact (T.mem_eulerSubtree_iff c x).mp (hm.resolve_right hxw)
+              have hcw := hlca.isAncestor_of_isAncestor c
+                (hanc_of hp_in hpu huw) (hanc_of hq_in hqv hvw)
               have hdc := T.depth_of_mem_children (hmem c (List.mem_cons_self ..))
-              have hle := hcw.depth_le
+              have := hcw.depth_le
               omega
-            · have hk_lt : blk.length - 1 < (blk ++ rest).length := by
-                have := List.length_append (as := blk) (bs := rest)
-                omega
-              have hmin_eq : min p q = p := min_eq_left (by omega)
-              have hmax_eq : max p q = q := max_eq_right (by omega)
-              refine ⟨blk.length - 1, by omega, by omega, hk_lt, ?_⟩
-              change (blk ++ rest)[blk.length - 1]'hk_lt = w
-              rw [List.getElem_append_left (by omega : blk.length - 1 < blk.length)]
-              exact hblk_last
+            · exact hcross (Or.inl ⟨hp_in, by omega⟩)
           · by_cases hq_in : q < blk.length
-            · have hk_lt : blk.length - 1 < (blk ++ rest).length := by
-                have := List.length_append (as := blk) (bs := rest)
-                omega
-              have hmin_eq : min p q = q := min_eq_right (by omega)
-              have hmax_eq : max p q = p := max_eq_left (by omega)
-              refine ⟨blk.length - 1, by omega, by omega, hk_lt, ?_⟩
-              change (blk ++ rest)[blk.length - 1]'hk_lt = w
-              rw [List.getElem_append_left (by omega : blk.length - 1 < blk.length)]
-              exact hblk_last
-            · rw [List.getElem_append_right (by omega)] at hpu hqv
+            · exact hcross (Or.inr ⟨hq_in, by omega⟩)
+            · have hfc_len : (f c).length = blk.length := rfl
+              have hcs_len : (cs.flatMap f).length = rest.length := rfl
+              have happ_len : (f c ++ cs.flatMap f).length = (f c).length + (cs.flatMap f).length :=
+                List.length_append
+              rw [List.getElem_append_right (by omega)] at hpu
+              rw [List.getElem_append_right (by omega)] at hqv
               obtain ⟨k, hk1, hk2, hkl, hkw⟩ :=
-                ih (List.nodup_cons.mp hnod).2
-                  (fun x hx => hmem x (List.mem_cons_of_mem c hx))
-                  (by have := List.length_append (as := blk) (bs := rest); omega)
-                  (by have := List.length_append (as := blk) (bs := rest); omega) hpu hqv
-              have hk_lt : blk.length + k < (blk ++ rest).length := by
-                have := List.length_append (as := blk) (bs := rest)
-                omega
-              have hmin_sub : min p q = blk.length + min (p - blk.length) (q - blk.length) := by
-                rcases le_total p q with h | h <;>
-                  simp only [min_eq_left, min_eq_right, h, Nat.sub_le_sub_right] <;> omega
-              have hmax_sub : max p q = blk.length + max (p - blk.length) (q - blk.length) := by
-                rcases le_total p q with h | h <;>
-                  simp only [max_eq_left, max_eq_right, h, Nat.sub_le_sub_right] <;> omega
-              refine ⟨blk.length + k, by omega, by omega, hk_lt, ?_⟩
-              change (blk ++ rest)[blk.length + k]'hk_lt = w
+                ih (fun x hx => hmem x (List.mem_cons_of_mem c hx))
+                  (by omega) (by omega) hpu hqv
+              refine ⟨blk.length + k, by omega, by omega, by omega, ?_⟩
               rw [List.getElem_append_right (by omega : blk.length ≤ blk.length + k)]
               simpa [Nat.add_sub_cancel_left] using hkw
-      -- Shift indices by `1` to pass from `w :: flatMap ...` into `flatMap ...` and back.
-      have hp_lt : i - 1 < ((T.children w).flatMap fun c => T.eulerSubtree c ++ [w]).length := by
-        rw [hsub_eq, List.length_cons] at hi
-        omega
-      have hq_lt : j - 1 < ((T.children w).flatMap fun c => T.eulerSubtree c ++ [w]).length := by
-        rw [hsub_eq, List.length_cons] at hj
-        omega
-      have hpu : ((T.children w).flatMap fun c => T.eulerSubtree c ++ [w])[i - 1] = u := by
-        have hi_eq : i = (i - 1) + 1 := by omega
-        have h1 : (T.eulerSubtree w)[i]? = some u := by
-          rw [List.getElem?_eq_getElem hi, hiu]
-        rw [hsub_eq, hi_eq, List.getElem?_cons_succ, List.getElem?_eq_getElem hp_lt] at h1
-        exact Option.some.inj h1
-      have hqv : ((T.children w).flatMap fun c => T.eulerSubtree c ++ [w])[j - 1] = v := by
-        have hj_eq : j = (j - 1) + 1 := by omega
-        have h1 : (T.eulerSubtree w)[j]? = some v := by
-          rw [List.getElem?_eq_getElem hj, hjv]
-        rw [hsub_eq, hj_eq, List.getElem?_cons_succ, List.getElem?_eq_getElem hq_lt] at h1
-        exact Option.some.inj h1
-      obtain ⟨k, hk1, hk2, hkl, hkw⟩ :=
-        hflat (T.children w) (T.children_nodup w) (fun _ h => h) hp_lt hq_lt hpu hqv
+      obtain ⟨hi_pos, hp_lt, hpu⟩ := hshift hi hiu huw
+      obtain ⟨hj_pos, hq_lt, hqv⟩ := hshift hj hjv hvw
+      obtain ⟨k, hk1, hk2, hkl, hkw⟩ := hflat (T.children w) (fun _ h => h) hp_lt hq_lt hpu hqv
       have hk1_lt : k + 1 < (T.eulerSubtree w).length := by
         rw [hsub_eq, List.length_cons]
         omega
@@ -913,12 +872,15 @@ private theorem eulerTour_subtree_slice (w : Fin n) :
         T.eulerSubtree r = pre ++ T.eulerSubtree w ++ suf ∧
         (∀ x ∈ pre, ¬T.IsAncestor w x) ∧
         (∀ x ∈ suf, ¬T.IsAncestor w x) from
-    this (T.depth w) T.root w (by rw [T.depth_root]; omega) (T.isAncestor_root w)
+    this (T.depth w) T.root w (by
+      rw [T.depth_root]
+      omega) (T.isAncestor_root w)
   intro d
   induction d with
   | zero =>
     intro r w hd hrw
-    have heq : r = w := T.isAncestor_eq_of_depth_eq hrw (by have := hrw.depth_le; omega)
+    have hle := hrw.depth_le
+    have heq : r = w := T.isAncestor_eq_of_depth_eq hrw (by omega)
     subst heq
     exact ⟨[], [], by simp, by simp, by simp⟩
   | succ d ih =>
@@ -926,22 +888,8 @@ private theorem eulerTour_subtree_slice (w : Fin n) :
     by_cases heq : r = w
     · subst heq
       exact ⟨[], [], by simp, by simp, by simp⟩
-    · -- Locate the unique child `c` of `r` on the path to `w` and split `T.children r` at `c`.
-      have hgt := T.depth_lt_of_isAncestor_of_ne hrw heq
-      set c := T.ancestorUp (T.depth w - (T.depth r + 1)) w with hc_def
-      have hdc : T.depth c = T.depth r + 1 := by
-        rw [hc_def, T.depth_ancestorUp w (T.depth w - (T.depth r + 1)) (by omega)]
-        omega
-      have hc_ne : c ≠ T.root := fun hr => by
-        rw [hr, T.depth_root] at hdc
-        omega
-      have hc_par : T.parent c = r := by
-        have h1 : T.depth w - T.depth r = (T.depth w - (T.depth r + 1)) + 1 := by omega
-        have h2 := hrw.ancestorUp_eq
-        rw [h1, ancestorUp, Function.iterate_succ_apply'] at h2
-        exact h2
-      have hc_mem : c ∈ T.children r := (T.mem_children_iff r c).mpr ⟨hc_ne, hc_par⟩
-      have hcw : T.IsAncestor c w := ⟨by omega, by rw [hdc]⟩
+    · obtain ⟨c, hc_mem, hcw⟩ := T.exists_child_isAncestor_of_ne hrw heq
+      have hdc := T.depth_of_mem_children hc_mem
       obtain ⟨pre_c, suf_c, hsub_c, hpre_c, hsuf_c⟩ := ih c w (by omega) hcw
       obtain ⟨cs₁, cs₂, hcs_eq⟩ := List.append_of_mem hc_mem
       have hnod := T.children_nodup r
@@ -953,7 +901,6 @@ private theorem eulerTour_subtree_slice (w : Fin n) :
       have hc_not2 : ∀ x ∈ cs₂, x ≠ c := fun x hx he => by
         rw [he] at hx
         exact (List.nodup_cons.mp hnod_cons).1 hx
-      -- Sibling subtrees `c' ≠ c` contain no descendants of `w`.
       have hdisj_other : ∀ c' ∈ T.children r, c' ≠ c →
           ∀ x ∈ T.eulerSubtree c' ++ [r], ¬T.IsAncestor w x := by
         intro c' hc' hne x hx hwx
@@ -963,6 +910,7 @@ private theorem eulerTour_subtree_slice (w : Fin n) :
           have hcx := T.isAncestor_trans hcw hwx
           exact T.disjoint_descendants_of_ne_children hc' hc_mem hne hc'x hcx
         · have hle := hwx.depth_le
+          have hcw_le := hcw.depth_le
           omega
       refine ⟨r :: (cs₁.flatMap (fun c' => T.eulerSubtree c' ++ [r]) ++ pre_c),
         suf_c ++ [r] ++ cs₂.flatMap (fun c' => T.eulerSubtree c' ++ [r]), ?_, ?_, ?_⟩
@@ -973,6 +921,7 @@ private theorem eulerTour_subtree_slice (w : Fin n) :
         rcases List.mem_cons.mp hx with rfl | hx1
         · intro hwr
           have := hwr.depth_le
+          have := hcw.depth_le
           omega
         · rcases List.mem_append.mp hx1 with hx2 | hx2
           · obtain ⟨c', hc', hx'⟩ := List.mem_flatMap.mp hx2
@@ -985,6 +934,7 @@ private theorem eulerTour_subtree_slice (w : Fin n) :
           · rw [List.mem_singleton.mp hxr]
             intro hwr
             have := hwr.depth_le
+            have := hcw.depth_le
             omega
         · obtain ⟨c', hc', hx'⟩ := List.mem_flatMap.mp hx2
           exact hdisj_other c' (hcs_eq ▸ List.mem_append_right _ (List.mem_cons_of_mem c hc'))
@@ -1009,7 +959,8 @@ theorem eulerTour_eq_lca_of_isRMQ (u v : Fin n) {k : ℕ}
     have := hk.le_right
     omega
   obtain ⟨pre, suf, hslice, hpre, hsuf⟩ := T.eulerTour_subtree_slice w
-  -- Any descendant of `w` has its first occurrence inside the contiguous slice `eulerSubtree w`.
+  have hlen_slice : T.eulerTour.length = pre.length + (T.eulerSubtree w).length + suf.length := by
+    rw [hslice, List.length_append, List.length_append]
   have hfirst_in : ∀ x : Fin n, T.IsAncestor w x →
       pre.length ≤ T.firstOcc x ∧ T.firstOcc x < pre.length + (T.eulerSubtree w).length := by
     intro x hwx
@@ -1026,8 +977,6 @@ theorem eulerTour_eq_lca_of_isRMQ (u v : Fin n) {k : ℕ}
       exact hpre x hm hwx
     have h2 : T.firstOcc x < pre.length + (T.eulerSubtree w).length := by
       by_contra hge
-      have hlen : T.eulerTour.length = pre.length + (T.eulerSubtree w).length + suf.length := by
-        rw [hslice, List.length_append, List.length_append]
       have hle_pw : (pre ++ T.eulerSubtree w).length ≤ T.firstOcc x := by
         rw [List.length_append]
         omega
@@ -1045,8 +994,7 @@ theorem eulerTour_eq_lca_of_isRMQ (u v : Fin n) {k : ℕ}
   have hj_sub : T.firstOcc v - pre.length < (T.eulerSubtree w).length := by omega
   have hget_sub : ∀ (p : ℕ) (hp1 : pre.length ≤ p)
       (hp2 : p < pre.length + (T.eulerSubtree w).length),
-      T.eulerTour[p]'(by rw [hslice, List.length_append, List.length_append]; omega) =
-        (T.eulerSubtree w)[p - pre.length]'(by omega) := by
+      T.eulerTour[p]'(by omega) = (T.eulerSubtree w)[p - pre.length]'(by omega) := by
     intro p hp1 hp2
     have hlt_pw : p < (pre ++ T.eulerSubtree w).length := by
       rw [List.length_append]
@@ -1056,7 +1004,6 @@ theorem eulerTour_eq_lca_of_isRMQ (u v : Fin n) {k : ℕ}
     rw [← hget_sub (T.firstOcc u) hu_in.1 hu_in.2, hu_get]
   have hjv_sub : (T.eulerSubtree w)[T.firstOcc v - pre.length]'hj_sub = v := by
     rw [← hget_sub (T.firstOcc v) hv_in.1 hv_in.2, hv_get]
-  -- `w` itself is visited between `firstOcc u` and `firstOcc v`, pinning the minimum depth to `w`.
   obtain ⟨kw, hkw1, hkw2, hkw_lt, hkw_eq⟩ :=
     T.eulerSubtree_between_contains hlca hi_sub hj_sub hiu_sub hjv_sub
   have hk_in : pre.length ≤ k ∧ k < pre.length + (T.eulerSubtree w).length := by
@@ -1074,10 +1021,7 @@ theorem eulerTour_eq_lca_of_isRMQ (u v : Fin n) {k : ℕ}
       rw [List.getElem?_eq_getElem hkl]
     have h2 : T.eulerDepth (pre.length + kw) = T.depth w := by
       unfold eulerDepth
-      have hlt' : pre.length + kw < T.eulerTour.length := by
-        rw [hslice, List.length_append, List.length_append]
-        omega
-      rw [List.getElem?_eq_getElem hlt', hget_sub (pre.length + kw) (by omega) (by omega)]
+      rw [List.getElem?_eq_getElem (by omega), hget_sub (pre.length + kw) (by omega) (by omega)]
       simp only [Nat.add_sub_cancel_left, hkw_eq]
     omega
   have hdeq : T.depth w = T.depth T.eulerTour[k] := le_antisymm hxk_anc.depth_le hdk_le
@@ -1098,6 +1042,26 @@ theorem eulerRem_init : T.root :: T.eulerRem [(T.root, T.children T.root)] = T.e
   unfold eulerTour
   rw [T.eulerSubtree_eq T.root]
   rfl
+
+/-- The Euler tour begins at `T.root`. -/
+theorem eulerTour_getElem_zero :
+    T.eulerTour[0]'(by
+      rw [T.length_eulerTour]
+      have := T.root.isLt
+      omega) = T.root := by
+  have hlt : 0 < T.eulerTour.length := by
+    rw [T.length_eulerTour]
+    have := T.root.isLt
+    omega
+  have h1 := congrArg (fun l => l[0]?) T.eulerRem_init
+  rw [List.getElem?_cons_zero, List.getElem?_eq_getElem hlt] at h1
+  exact (Option.some.inj h1).symm
+
+/-- The first occurrence of `T.root` in `T.eulerTour` is at index `0`. -/
+theorem firstOcc_root : T.firstOcc T.root = 0 := by
+  unfold firstOcc
+  rw [← T.eulerRem_init]
+  simp
 
 /-- Descent transition of `eulerRem`: pushing child `c` onto the stack peels `c` off `eulerRem`. -/
 theorem eulerRem_push (u c : Fin n) (cs : List (Fin n)) (rest : List (Fin n × List (Fin n))) :
@@ -1175,4 +1139,4 @@ theorem flatChildren_getElem (u : Fin n) {i : ℕ} (hi : i < (T.children u).leng
 
 end RootedTree
 
-end Cslib.DataStructure.RMQ.WordRAM.FarachColtonBender
+end Cslib.DataStructure.RMQ
