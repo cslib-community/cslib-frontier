@@ -451,12 +451,11 @@ private lemma length_encNat_le_log (t : ℕ) : (encNat t).length ≤ Nat.log 2 (
 
 /-- **Windowed simulation from an arbitrary `WInv`-valid problem initializer.**
 If `init : γ → Prob` is computable within `(Tinit, Sinit)` and always produces a `WInv`-valid
-radius-`n` problem with cell bound `B g ≥ descLen d`, then `g ↦ sim d n w` is computable in time
-and space `O(Tinit g + Sinit g + |eγ g| + (D + B g + 2)^6 * (n + 1) * (log₂ (n + 1) + 1))`. -/
+radius-`n` problem with cell bound `B g`, then `g ↦ sim d n w` is computable in time and space
+`O(Tinit g + Sinit g + |eγ g| + (D + B g + 2)^6 * (n + 1) * (log₂ (n + 1) + 1))`. -/
 public theorem computableInO_sim_of_init {γ : Type} {eγ : γ ↪ List Bool}
     {init : γ → Prob} {Tinit Sinit B : γ → ℕ}
     (hinit : ComputableInO init eγ eProb Tinit Sinit)
-    (hDB : ∀ g, descLen (init g).desc ≤ B g)
     (hW : ∀ g, WInv (descLen (init g).desc) (B g) 0 (2 * (init g).steps + 1) (init g).win) :
     ComputableInO (fun g => sim (init g).desc (init g).steps (init g).win) eγ eSol
       (fun g =>
@@ -470,35 +469,38 @@ public theorem computableInO_sim_of_init {γ : Type} {eγ : γ ↪ List Bool}
   have hev : ∀ g : γ, ∃ c, simDC.Eval baseCost nodeCost (init g)
       (sim (init g).desc (init g).steps (init g).win) c ∧
       c ≤ 2 ^ (Nat.log 2 (init g).steps + 1 + 1) * (Nat.log 2 (init g).steps + 1 + 1) *
-        costA (descLen (init g).desc) (B g) := fun g =>
-    eval_le (init g).desc (hDB g) (Nat.log 2 (init g).steps + 1) (init g).steps (init g).win
-      (Nat.lt_pow_succ_log_self (by norm_num) _).le (hW g)
+        costA (descLen (init g).desc) (max (descLen (init g).desc) (B g)) := fun g =>
+    eval_le (init g).desc (le_max_left _ _) (Nat.log 2 (init g).steps + 1) (init g).steps
+      (init g).win (Nat.lt_pow_succ_log_self (by norm_num) _).le
+      ((hW g).mono_val (le_max_right _ _))
   choose C hC using hev
   have hdc := ComputableInO.divConq simDC hinit isBase_inO
     base_inO left_inO mid_inO join_inO
     (cb := baseCost) (cn := nodeCost) (fun _ _ => le_rfl) (fun _ _ _ _ => le_rfl)
     (fun g => (hC g).1)
-  refine hdc.mono 6000000000 (fun g => ?_) (fun g => ?_)
-  all_goals
-    set d := (init g).desc
-    set t := (init g).steps
-    have hlog : Nat.log 2 t ≤ Nat.log 2 (t + 1) := Nat.log_mono_right (by omega)
-    have hC1 : 2 ^ (Nat.log 2 t + 1 + 1) * (Nat.log 2 t + 1 + 1) ≤
-        8 * ((t + 1) * (Nat.log 2 (t + 1) + 1)) :=
-      calc 2 ^ (Nat.log 2 t + 1 + 1) * (Nat.log 2 t + 1 + 1)
-          ≤ (4 * (t + 1)) * (2 * (Nat.log 2 (t + 1) + 1)) := by
-            refine Nat.mul_le_mul ?_ (by omega)
-            have := Nat.pow_log_le_add_one 2 t
-            rw [pow_succ, pow_succ]; omega
-        _ = _ := by ring
-    have hC2 : costA (descLen d) (B g) = 10000000 * (descLen d + B g + 2) ^ 6 := rfl
-    have hC4 : C g ≤ 80000000 * ((descLen d + B g + 2) ^ 6 *
-        ((t + 1) * (Nat.log 2 (t + 1) + 1))) :=
-      calc C g ≤ 8 * ((t + 1) * (Nat.log 2 (t + 1) + 1)) *
-            (10000000 * (descLen d + B g + 2) ^ 6) :=
-            (hC g).2.trans (Nat.mul_le_mul hC1 (le_of_eq hC2))
-        _ = _ := by ring
-    omega
+  refine (fun hb => hdc.mono 6000000000 hb hb) fun g => ?_
+  set d := (init g).desc
+  set t := (init g).steps
+  have hlog : Nat.log 2 t ≤ Nat.log 2 (t + 1) := Nat.log_mono_right (by omega)
+  have hC1 : 2 ^ (Nat.log 2 t + 1 + 1) * (Nat.log 2 t + 1 + 1) ≤
+      8 * ((t + 1) * (Nat.log 2 (t + 1) + 1)) :=
+    calc 2 ^ (Nat.log 2 t + 1 + 1) * (Nat.log 2 t + 1 + 1)
+        ≤ (4 * (t + 1)) * (2 * (Nat.log 2 (t + 1) + 1)) := by
+          refine Nat.mul_le_mul ?_ (by omega)
+          have := Nat.pow_log_le_add_one 2 t
+          rw [pow_succ, pow_succ]; omega
+      _ = _ := by ring
+  have hC2 : costA (descLen d) (max (descLen d) (B g)) ≤
+      640000000 * (descLen d + B g + 2) ^ 6 :=
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
+      (show _ ≤ 2 * (descLen d + B g + 2) by omega) 6)).trans_eq (by ring)
+  have hC4 : C g ≤ 5120000000 * ((descLen d + B g + 2) ^ 6 *
+      ((t + 1) * (Nat.log 2 (t + 1) + 1))) :=
+    calc C g ≤ 8 * ((t + 1) * (Nat.log 2 (t + 1) + 1)) *
+          (640000000 * (descLen d + B g + 2) ^ 6) :=
+          (hC g).2.trans (Nat.mul_le_mul hC1 hC2)
+      _ = _ := by ring
+  omega
 
 /-- **The universal function in time `O(t log t)`.** For a description `d` of encoded length `D`,
 an input `x` with largest symbol `M` and `t` steps given in binary, the universal function is
@@ -513,32 +515,29 @@ public theorem computableInO_universal_nlogn :
           ((i.2.2 + 1) * (Nat.log 2 (i.2.2 + 1) + 1))) := by
   have hdc := computableInO_sim_of_init initProb_inO
     (B := fun i : Desc × List ℕ × ℕ => descLen i.1 + listMax id i.2.1 + 1)
-    (fun _ => by dsimp only; omega)
     (fun i => ((winv_initWin i.1 i.2.1).extract i.2.2).mono le_rfl (min_le_right _ _))
-  refine (((post_inO.comp_linear hdc).of_enc_eq (g := universal) fun ⟨d, x, t⟩ => by
-    rw [universal_eq_sim]; rfl).mono 128 (fun i => ?_) (fun i => ?_))
-  all_goals
-    obtain ⟨d, x, t⟩ := i
-    have hY6 : 1 ≤ (descLen d + listMax id x + 2) ^ 6 := Nat.one_le_pow _ _ (by omega)
-    have hD3 : (descLen d + 1) ^ 3 ≤ (descLen d + listMax id x + 2) ^ 6 :=
-      (Nat.pow_le_pow_left (by omega) 3).trans (Nat.pow_le_pow_right (by omega) (by omega))
-    have hQ1 : 1 ≤ (t + 1) * (Nat.log 2 (t + 1) + 1) := Nat.one_le_iff_ne_zero.mpr (by positivity)
-    have hQ : (t + 1) * ((encNat t).length + 1) ≤ 2 * ((t + 1) * (Nat.log 2 (t + 1) + 1)) := by
-      have := length_encNat_le_log t
-      calc (t + 1) * ((encNat t).length + 1) ≤ (t + 1) * (2 * (Nat.log 2 (t + 1) + 1)) :=
-            Nat.mul_le_mul_left _ (by omega)
-        _ = _ := by ring
-    have hY2 : (descLen d + (descLen d + listMax id x + 1) + 2) ^ 6 ≤
-        64 * (descLen d + listMax id x + 2) ^ 6 :=
-      (Nat.pow_le_pow_left (show _ ≤ 2 * (descLen d + listMax id x + 2) by omega) 6).trans
-        (le_of_eq (by ring))
-    have hP1 := Nat.le_mul_of_pos_right ((descLen d + listMax id x + 2) ^ 6) hQ1
-    have hP2 := Nat.le_mul_of_pos_left ((t + 1) * (Nat.log 2 (t + 1) + 1)) hY6
-    have hmul : (descLen d + (descLen d + listMax id x + 1) + 2) ^ 6 *
-        ((t + 1) * (Nat.log 2 (t + 1) + 1)) ≤
-        64 * ((descLen d + listMax id x + 2) ^ 6 * ((t + 1) * (Nat.log 2 (t + 1) + 1))) := by
-      nlinarith
-    dsimp only at *
-    omega
+  refine (fun hb => ((post_inO.comp_linear hdc).of_enc_eq (g := universal) fun ⟨d, x, t⟩ => by
+    rw [universal_eq_sim]; rfl).mono 128 hb hb) fun ⟨d, x, t⟩ => ?_
+  have hY6 : 1 ≤ (descLen d + listMax id x + 2) ^ 6 := Nat.one_le_pow _ _ (by omega)
+  have hD3 : (descLen d + 1) ^ 3 ≤ (descLen d + listMax id x + 2) ^ 6 :=
+    (Nat.pow_le_pow_left (by omega) 3).trans (Nat.pow_le_pow_right (by omega) (by omega))
+  have hQ1 : 1 ≤ (t + 1) * (Nat.log 2 (t + 1) + 1) := Nat.one_le_iff_ne_zero.mpr (by positivity)
+  have hQ : (t + 1) * ((encNat t).length + 1) ≤ 2 * ((t + 1) * (Nat.log 2 (t + 1) + 1)) := by
+    have := length_encNat_le_log t
+    calc (t + 1) * ((encNat t).length + 1) ≤ (t + 1) * (2 * (Nat.log 2 (t + 1) + 1)) :=
+          Nat.mul_le_mul_left _ (by omega)
+      _ = _ := by ring
+  have hY2 : (descLen d + (descLen d + listMax id x + 1) + 2) ^ 6 ≤
+      64 * (descLen d + listMax id x + 2) ^ 6 :=
+    (Nat.pow_le_pow_left (show _ ≤ 2 * (descLen d + listMax id x + 2) by omega) 6).trans
+      (le_of_eq (by ring))
+  have hP1 := Nat.le_mul_of_pos_right ((descLen d + listMax id x + 2) ^ 6) hQ1
+  have hP2 := Nat.le_mul_of_pos_left ((t + 1) * (Nat.log 2 (t + 1) + 1)) hY6
+  have hmul : (descLen d + (descLen d + listMax id x + 1) + 2) ^ 6 *
+      ((t + 1) * (Nat.log 2 (t + 1) + 1)) ≤
+      64 * ((descLen d + listMax id x + 2) ^ 6 * ((t + 1) * (Nat.log 2 (t + 1) + 1))) := by
+    nlinarith
+  dsimp only at *
+  omega
 
 end Turing.MultiTapeTM.Universal
