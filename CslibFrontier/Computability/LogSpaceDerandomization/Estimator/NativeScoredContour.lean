@@ -38,6 +38,8 @@ probes and exposure reads as the graph's `keep` and `exposed` do.
   over the arithmetic stack of the forward stack, under the value contracts of its call semantics.
 * `ActiveTrail.nativeScored_contour_graph_calls_of_field`: the same with the cursor kept in the
   field as the shared invariant, whose closure under the contour's moves is proved.
+* `ActiveTrail.nativeOperands_contour_graph_calls`: the same over the native arithmetic stack
+  `systemWithNativeOperands`.
 -/
 
 public section
@@ -139,10 +141,15 @@ roots with a positive clock and the contour's field and roof (`Admitted`):
 * the workspace bound `W` covers `c` times the meaning's width plus the word;
 * the shared invariant `Inv` is closed under the cursor moves of the contour's terminal graph, of
   the source graph and its guarded steps, and of the paired children;
-* at the selector and child-guard scans, `X` answers each retention probe with the bit of `keep`
-  at the scanned scope, cursor and group, and keeps the registers;
+* at the selector and child-guard scans, `X` answers each legal retention probe with the bit of
+  `keep` at the scanned scope, cursor and group, and keeps the registers;
 * at an exposure check, the row, its source, the exposure's input digits and a reply table
-  exist as in `scoredTerminalShared_contour_graph_calls`, with `X`'s retention answers and reads.
+  exist as in `scoredTerminalShared_contour_graph_calls`, with `X`'s answers to the legal
+  retention probes and reads.
+
+The value premises may use that the probe or read is legal for `X` and that the arithmetic stack's
+history replays the scanned owner (the root at an exposure check); both are proved here before
+the premises are used.
 
 This is a step towards the unconditional contour run of the native stack, not that run: the
 cursor-closure and value contracts are assumed. -/
@@ -198,9 +205,12 @@ theorem nativeScored_contour_graph_calls (hθ : 0 ≤ θ) :
         let history := (.inl (.inl (.ordinalGroup addr)), none) ::
           nativeWaiting (nativeReplay (selector :: contour :: waiting))
         addr.lag ≤ row.producingGroup → group.validCandidate m p.walk K N = true → Inv s →
+        ((native).par ((.inl (.inl (.row .enter)),
+          nativeWaiting (nativeReplay (selector :: contour :: waiting))), a)).context = owner →
         ∀ i : Option ℕ, (i.elim True fun i =>
             i < descriptorCandidateCount m p.walk K N (groups group.budget)
               group.producingGroup) →
+          X.Legal ((native).par ((keepProbe i, history), a)) →
           X.value ((native).par ((keepProbe i, history), a)) s = (.inl (.inr (.inr
             (i.elim false (keep (k.selectionContext owner) s.1 group.producingGroup)))), s)) →
       (∀ (waiting : List (nativeTrace).Frame) (contour selector : (nativeTrace).Frame) (q : Query K)
@@ -218,9 +228,13 @@ theorem nativeScored_contour_graph_calls (hθ : 0 ≤ θ) :
         source.1 = .inl (.inr (.inl q)) → caller.1 = .inl (.inr (.inr .guard)) →
         Inv (x, mem) → selected = some row →
         addr.lag ≤ row.producingGroup → group.validCandidate m p.walk K N = true →
+        ((native).par ((.inl (.inl (.row .enter)),
+          nativeWaiting (nativeReplay (caller :: source :: history))), a)).context =
+            site.elim (fun _ => root) Prod.snd →
         ∀ i : Option ℕ, (i.elim True fun i =>
             i < descriptorCandidateCount m p.walk K N (groups group.budget)
               group.producingGroup) →
+          X.Legal ((native).par ((keepProbe i, probeHistory), a)) →
           X.value ((native).par ((keepProbe i, probeHistory), a)) (x, mem) =
             (.inl (.inr (.inr (i.elim false (scopedKeep group.producingGroup)))), (x, mem))) →
       (∀ (waiting : List (nativeTrace).Frame) (contour selector : (nativeTrace).Frame) (q : Query K)
@@ -255,10 +269,13 @@ theorem nativeScored_contour_graph_calls (hθ : 0 ≤ θ) :
           let group := addr.replay row
           let probeHistory := (.inl (.inl (.ordinalGroup addr)), none) ::
             nativeWaiting (nativeReplay (caller :: source :: history))
+          ((native).par ((.inl (.inl (.row .enter)),
+            nativeWaiting (nativeReplay (caller :: source :: history))), a)).context = root →
           addr.lag ≤ row.producingGroup → group.validCandidate m p.walk K N = true →
           ∀ i : Option ℕ, (i.elim True fun i =>
               i < descriptorCandidateCount m p.walk K N (groups group.budget)
                 group.producingGroup) →
+            X.Legal ((native).par ((keepProbe i, probeHistory), a)) →
             X.value ((native).par ((keepProbe i, probeHistory), a)) state =
               (.inl (.inr (.inr (i.elim false (keep root x group.producingGroup)))), state)) ∧
         (∀ (caller : (nativeTrace).Frame) (r : ContributionStack.Route K),
@@ -268,6 +285,8 @@ theorem nativeScored_contour_graph_calls (hθ : 0 ≤ θ) :
             (∃ j ≤ precision, r = finalRankRoute false j) →
           let probeHistory := nativeWaiting (nativeReplay (caller :: source :: history))
           let answer := X.value ((native).par ((r, probeHistory), a)) state
+          ((native).par ((.inl (.inl (.row .enter)), probeHistory), a)).context = root →
+          X.Legal ((native).par ((r, probeHistory), a)) →
           answer.2 = state ∧ replies (.inr (.inr r)) s = (.inr (.inr answer.1), s))) →
       ∀ (n : ℕ) (cmd : ContourCommand K) (waiting : List (nativeTrace).Frame)
         (cursor : ℕ) (memory : VertexMemory) (out : Option (ℕ ⊕ TerminalState K) × ℕ)
@@ -476,7 +495,8 @@ theorem nativeScored_contour_graph_calls (hθ : 0 ≤ θ) :
         refine ⟨charge, fun i hi => ?_⟩
         obtain ⟨legal, need⟩ := admit i hi
         exact ⟨legal, need, guardValues waiting fc fs q caller source y mem' addr row admitted
-          route sourceTag callerTag (ofX _ inv') hsel hlag hvalid i hi⟩
+          route sourceTag callerTag (ofX _ inv') hsel hlag hvalid
+          (by change _ = site.elim (fun _ => root) Prod.snd; rw [hs]; exact ownerEq) i hi legal⟩
       · intro source w y mem' route sourceTag ⟨same, inv'⟩
         change w = word at same
         subst w
@@ -512,10 +532,12 @@ theorem nativeScored_contour_graph_calls (hθ : 0 ≤ θ) :
             (hrow caller callerTag) (by rw [rq]) (by rw [rq]) hlag hvalid
           refine ⟨charge, fun i hi => ?_⟩
           obtain ⟨legal, need⟩ := admit i hi
-          exact ⟨legal, need, probeValues caller addr callerTag hlag hvalid i hi⟩
+          exact ⟨legal, need, probeValues caller addr callerTag (ownerEq caller callerTag) hlag
+            hvalid i hi legal⟩
         · intro caller route' callerTag shape probeHistory par answer
           obtain ⟨legal, need⟩ := leaf _ r route' (hrow caller callerTag) shape
           obtain ⟨kept, replied⟩ := arithValues caller route' callerTag shape
+            (ownerEq caller callerTag) legal
           exact ⟨legal, rq ▸ need, kept, replied⟩
     · intro contour selector req k owner row addr s contourTag selectorTag selected replayed query
         group history hlag hvalid good
@@ -542,7 +564,8 @@ theorem nativeScored_contour_graph_calls (hθ : 0 ≤ θ) :
       refine ⟨charge, fun i hi => ?_⟩
       obtain ⟨legal, need⟩ := admit i hi
       exact ⟨legal, need, (selectorValues cmd waiting contour selector req k owner row addr s
-        admitted contourTag selectorTag selected replayed query hlag hvalid (ofX _ good) i hi)⟩
+        admitted contourTag selectorTag selected replayed query hlag hvalid (ofX _ good) ownerEq
+        i hi legal)⟩
   · intro _ _ _ _ _ _ x mem _ _ _ _ _ _ good
     exact good
 
@@ -605,9 +628,12 @@ theorem nativeScored_contour_graph_calls_of_field (hθ : 0 ≤ θ) :
         let history := (.inl (.inl (.ordinalGroup addr)), none) ::
           nativeWaiting (nativeReplay (selector :: contour :: waiting))
         addr.lag ≤ row.producingGroup → group.validCandidate m p.walk K N = true → Inv s →
+        ((native).par ((.inl (.inl (.row .enter)),
+          nativeWaiting (nativeReplay (selector :: contour :: waiting))), a)).context = owner →
         ∀ i : Option ℕ, (i.elim True fun i =>
             i < descriptorCandidateCount m p.walk K N (groups group.budget)
               group.producingGroup) →
+          X.Legal ((native).par ((keepProbe i, history), a)) →
           X.value ((native).par ((keepProbe i, history), a)) s = (.inl (.inr (.inr
             (i.elim false (keep (k.selectionContext owner) s.1 group.producingGroup)))), s)) →
       (∀ (waiting : List (nativeTrace).Frame) (contour selector : (nativeTrace).Frame) (q : Query K)
@@ -625,9 +651,13 @@ theorem nativeScored_contour_graph_calls_of_field (hθ : 0 ≤ θ) :
         source.1 = .inl (.inr (.inl q)) → caller.1 = .inl (.inr (.inr .guard)) →
         Inv (x, mem) → selected = some row →
         addr.lag ≤ row.producingGroup → group.validCandidate m p.walk K N = true →
+        ((native).par ((.inl (.inl (.row .enter)),
+          nativeWaiting (nativeReplay (caller :: source :: history))), a)).context =
+            site.elim (fun _ => root) Prod.snd →
         ∀ i : Option ℕ, (i.elim True fun i =>
             i < descriptorCandidateCount m p.walk K N (groups group.budget)
               group.producingGroup) →
+          X.Legal ((native).par ((keepProbe i, probeHistory), a)) →
           X.value ((native).par ((keepProbe i, probeHistory), a)) (x, mem) =
             (.inl (.inr (.inr (i.elim false (scopedKeep group.producingGroup)))), (x, mem))) →
       (∀ (waiting : List (nativeTrace).Frame) (contour selector : (nativeTrace).Frame) (q : Query K)
@@ -662,10 +692,13 @@ theorem nativeScored_contour_graph_calls_of_field (hθ : 0 ≤ θ) :
           let group := addr.replay row
           let probeHistory := (.inl (.inl (.ordinalGroup addr)), none) ::
             nativeWaiting (nativeReplay (caller :: source :: history))
+          ((native).par ((.inl (.inl (.row .enter)),
+            nativeWaiting (nativeReplay (caller :: source :: history))), a)).context = root →
           addr.lag ≤ row.producingGroup → group.validCandidate m p.walk K N = true →
           ∀ i : Option ℕ, (i.elim True fun i =>
               i < descriptorCandidateCount m p.walk K N (groups group.budget)
                 group.producingGroup) →
+            X.Legal ((native).par ((keepProbe i, probeHistory), a)) →
             X.value ((native).par ((keepProbe i, probeHistory), a)) state =
               (.inl (.inr (.inr (i.elim false (keep root x group.producingGroup)))), state)) ∧
         (∀ (caller : (nativeTrace).Frame) (r : ContributionStack.Route K),
@@ -675,6 +708,8 @@ theorem nativeScored_contour_graph_calls_of_field (hθ : 0 ≤ θ) :
             (∃ j ≤ precision, r = finalRankRoute false j) →
           let probeHistory := nativeWaiting (nativeReplay (caller :: source :: history))
           let answer := X.value ((native).par ((r, probeHistory), a)) state
+          ((native).par ((.inl (.inl (.row .enter)), probeHistory), a)).context = root →
+          X.Legal ((native).par ((r, probeHistory), a)) →
           answer.2 = state ∧ replies (.inr (.inr r)) s = (.inr (.inr answer.1), s))) →
       ∀ (n : ℕ) (cmd : ContourCommand K) (waiting : List (nativeTrace).Frame)
         (cursor : ℕ) (memory : VertexMemory) (out : Option (ℕ ⊕ TerminalState K) × ℕ)
@@ -719,6 +754,220 @@ theorem nativeScored_contour_graph_calls_of_field (hθ : 0 ≤ θ) :
         root F a bounded' dim' (accept root) q hx').trans_eq field, typed⟩
   · rintro root - request tag x mem ⟨hx, typed⟩
     exact ⟨SourceTour.pairedReply_cursor_lt p rounds N bounded _ tag hx, typed⟩
+
+variable (walk ζBits margin scale : ℕ) (limit : α → ℕ)
+  (hlimit : ComputableInSpace limit ea encNat fun a => Nat.log2 (ea a).length)
+  (hlimitSize : limit ≼ fun a => Nat.log2 (ea a).length)
+  (readValue : (Parameters m K × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory)
+  (hvalue : ComputableInSpace readValue (encPair (encOperandRegisters m K) ea)
+    (encPair encDig ContributionStack.encState)
+    fun x => (encOperandRegisters m K x.1).length + Nat.log2 (ea x.2).length)
+
+local notation "nativeOps" =>
+  systemWithNativeOperands (base) F p.walk N rate walk ζBits margin scale b ηBits limit hlimit
+    hlimitSize readValue hvalue
+
+local notation "opsShared" =>
+  OrdinalStack.sharedSystem m p.walk K N start startSpace nativeOps Parameters.context
+    (Parameters.context_inSpace m K)
+
+local notation "opsScored" =>
+  withScoredOrdinalEvaluator encVertexMemory e F tally opsShared
+    (Parameters.context ∘ Prod.snd)
+    (sharedOrdinalContext_space Parameters.context (Parameters.context_inSpace m K))
+    numericCap numericCapSpace place placeSpace forward p rounds N depth hN hdepth classify θ
+    bound precision
+
+local notation "opsTrace" => ProcSystem.withRequestTrace opsScored
+
+local notation "opsScore" =>
+  ScoreStack.system tally (RowOutputStack.system (e := e) opsShared numericCap numericCapSpace)
+    p.walk N classify θ bound precision ((Parameters.context ∘ Prod.snd) ∘ Prod.snd) place
+    nativeRowSpace placeSpace
+
+local notation "opsRoot" =>
+  scoredTerminalRoot encVertexMemory e F opsScore
+    (((Parameters.context ∘ Prod.snd) ∘ Prod.snd) ∘ Prod.fst ∘ Prod.snd)
+    (scoredRowRoot_space (encTallyParams := encTallyParams) (K := K)
+      ((Parameters.context ∘ Prod.snd) ∘ Prod.snd) nativeRowSpace)
+    forward p rounds N depth hN hdepth classify θ bound precision
+
+local notation "opsReplay" =>
+  scoredTerminalOrdinalWaiting encVertexMemory e F tally opsShared
+    (Parameters.context ∘ Prod.snd)
+    (sharedOrdinalContext_space Parameters.context (Parameters.context_inSpace m K))
+    numericCap numericCapSpace place placeSpace forward p rounds N depth hN hdepth classify θ
+    bound precision
+
+local notation "opsWaiting" =>
+  OrdinalStack.sharedWaiting m p.walk K N start startSpace nativeOps Parameters.context
+    (Parameters.context_inSpace m K)
+
+/-- **Positive-clock contours run on the scored stack over the native arithmetic stack**
+`systemWithNativeOperands (ForwardTerminal.system …)`, with the cursor in the field. This is
+`nativeScored_contour_graph_calls_of_field` transported along `systemWithNativeOperands_eq_system`:
+the native stack's operand reader keeps `Inv` once its supplied digit reader `readValue` does,
+and the meaning `X` of the native stack, which exists for every admissible capacity, has the
+invariant `Inv` and the width `max (capacity + 1) live`. The premises left are the invariant's
+contracts for the forward and digit readers, the field and workspace bounds, and the value
+contracts of `nativeScored_contour_graph_calls` for `X`. -/
+theorem nativeOperands_contour_graph_calls (hθ : 0 ≤ θ) :
+    ∃ c coeff : ℕ, ∀ {ι : Type} (a : α) (Typed : VertexMemory → Prop) (modulus capacity live : ℕ),
+      let Inv (s : ℕ × VertexMemory) := s.1 < modulus ∧ Typed s.2
+      (∀ s, Inv s → (ContributionStack.encState s).length ≤ live) →
+      (∀ (i : Invocation m K) s, i.base.ValidGroup → (base).kind i.request = none →
+        Inv s → Inv ((base).leaf (((i.request, i.waiting.map fun q => (q, none)), s), a)).2) →
+      (∀ (i : Parameters m K) s, i.forward.base.ValidGroup → Inv s →
+        Inv (readValue ((i, s), a)).2) →
+      c * ((init a).rowBudget + 1) ≤ capacity →
+      ∃ X : (nativeOps).Meaning a, X.Inv = Inv ∧ X.W = max (capacity + 1) live ∧
+      ∀ (keep : Context m → ℕ → ℕ → ℕ → Bool) (exposed : Context m → ℕ × Node K → Bool)
+        (roof word W : ℕ),
+      let resolve (scope : Context m) (x : ℕ) := scope.query.bind fun row =>
+        TerminalFrame.resolveKept m p.walk K N row.budget (keep scope x)
+          row.producingGroup row.ordinal
+      let keptRead := scopedKeptOrdinal p.walk K N keep
+      let accept (root : Context m) := exposedSourceGuard p rounds N root keptRead (exposed root)
+      let initialRow (row : RowCallData m) : Context m :=
+        ⟨modulus, roof, some (Row.ofCall row)⟩
+      let moves := terminalRecursivePairedRowMotion p rounds N depth F a resolve accept
+        hN hdepth initialRow
+      let raw := terminalContourProc p rounds N m K F.dIn depth hN hdepth
+      let input (cmd : ContourCommand K) (waiting : List (opsTrace).Frame) :=
+        ((opsTrace).par (((.inr (.inr cmd) : TerminalCall (ScoreStack.StackRequest e K K) K),
+          waiting), a)).1.contour
+      let rootOf (waiting : List (opsTrace).Frame) := opsRoot waiting a
+      let Admitted (root : Context m) := 0 < (root.query.getD ⟨0, 0, 0⟩).budget ∧
+        root.modulus = modulus ∧ root.roof = roof
+      2 ≤ modulus → F.dim a ≤ modulus →
+      c * (X.W + 1) + 2 * (encNat word).length + 1 ≤ W →
+      (∀ (cmd : ContourCommand K) (waiting : List (opsTrace).Frame)
+        (contour selector : (opsTrace).Frame) (req : TerminalRequest K)
+        k owner row (addr : TerminalFrame.OrdinalRequest) (s : ℕ × VertexMemory),
+        let root := rootOf waiting
+        Admitted root →
+        contour.1 = .inr (.inr cmd) → selector.1 = .inr (.inl req) →
+        selectionState req = some k →
+        TerminalFrame.replay p rounds N root (k.records.map SourceRecord.terminal) = some owner →
+        (k.selectionContext owner).query = some row →
+        let group := addr.replay row
+        let history := (.inl (.inl (.ordinalGroup addr)), none) ::
+          opsWaiting (opsReplay (selector :: contour :: waiting))
+        addr.lag ≤ row.producingGroup → group.validCandidate m p.walk K N = true → Inv s →
+        ((nativeOps).par ((.inl (.inl (.row .enter)),
+          opsWaiting (opsReplay (selector :: contour :: waiting))), a)).context = owner →
+        ∀ i : Option ℕ, (i.elim True fun i =>
+            i < descriptorCandidateCount m p.walk K N (groups group.budget)
+              group.producingGroup) →
+          X.Legal ((nativeOps).par ((keepProbe i, history), a)) →
+          X.value ((nativeOps).par ((keepProbe i, history), a)) s = (.inl (.inr (.inr
+            (i.elim false (keep (k.selectionContext owner) s.1 group.producingGroup)))), s)) →
+      (∀ (waiting : List (opsTrace).Frame) (contour selector : (opsTrace).Frame) (q : Query K)
+        (caller source : (opsTrace).Frame) (x : ℕ) (mem : VertexMemory) addr row,
+        let root := rootOf waiting
+        let history := selector :: contour :: waiting
+        let site := childOrdinalSite p rounds N depth (some (root, q))
+        let scopedKeep := keep (site.elim (fun _ => root) Prod.snd) x
+        let selected : Option KeptVisitInput :=
+          site.elim (fun _ => none) fun (_, owner) => owner.query
+        let group := addr.replay row
+        let probeHistory := (.inl (.inl (.ordinalGroup addr)), none) ::
+          opsWaiting (opsReplay (caller :: source :: history))
+        Admitted root → routeCallback q .guard = .guard →
+        source.1 = .inl (.inr (.inl q)) → caller.1 = .inl (.inr (.inr .guard)) →
+        Inv (x, mem) → selected = some row →
+        addr.lag ≤ row.producingGroup → group.validCandidate m p.walk K N = true →
+        ((nativeOps).par ((.inl (.inl (.row .enter)),
+          opsWaiting (opsReplay (caller :: source :: history))), a)).context =
+            site.elim (fun _ => root) Prod.snd →
+        ∀ i : Option ℕ, (i.elim True fun i =>
+            i < descriptorCandidateCount m p.walk K N (groups group.budget)
+              group.producingGroup) →
+          X.Legal ((nativeOps).par ((keepProbe i, probeHistory), a)) →
+          X.value ((nativeOps).par ((keepProbe i, probeHistory), a)) (x, mem) =
+            (.inl (.inr (.inr (i.elim false (scopedKeep group.producingGroup)))), (x, mem))) →
+      (∀ (waiting : List (opsTrace).Frame) (contour selector : (opsTrace).Frame) (q : Query K)
+        (source : (opsTrace).Frame) (w x : ℕ) (mem : VertexMemory),
+        let root := rootOf waiting
+        let history := selector :: contour :: waiting
+        Admitted root → routeCallback q .guard = .exposure →
+        source.1 = .inl (.inr (.inl q)) → Inv (x, mem) →
+        ∃ (row : KeptVisitInput) (node : Node K) (digits : RetentionInputDigits ι)
+          (pos : ℕ → Option ι)
+          (replies : OrdinalStack.Request K → (ℕ × ℕ × VertexMemory) →
+            OrdinalStack.Reply K × ℕ × ℕ × VertexMemory),
+        let state := (x, mem)
+        let s := (w, state)
+        root.query = some row ∧ guardedSource q = some node ∧
+        exposed root (x, node) =
+          retainedExposure m p.walk K N row node classify θ bound precision
+            (keep root x) digits pos ∧
+        (∀ r, replies (.inr (.inl r)) s =
+          (TerminalFrame.ordinalRetentionReply m p.walk K N row
+            (fun req i live =>
+              (i.elim false (keep root x (row.producingGroup - req.lag)), live))
+            r s).map (fun answer => .inr (.inl answer)) id) ∧
+        replies (.inr (.inr (.inl (.inr none)))) s = (.inr (.inr (.inr zeroDig)), s) ∧
+        (∀ i < compatibleCapacity K 1 0, ∀ j ≤ precision,
+          replies (.inr (.inr (clampedReadRoute (some i) ⟨0, j⟩ true))) s =
+            (.inr (.inr (.inr (digits.firstRankOperand pos i j))), s)) ∧
+        (∀ j ≤ precision, replies (.inr (.inr (finalRankRoute false j))) s =
+          let digit := digits.finalRankDigits pos K (compatibleCapacity K 1 0) j
+          (.inr (.inr (.inr digit)), s)) ∧
+        (∀ (caller : (opsTrace).Frame) addr, caller.1 = .inl (.inr (.inr .exposure)) →
+          let group := addr.replay row
+          let probeHistory := (.inl (.inl (.ordinalGroup addr)), none) ::
+            opsWaiting (opsReplay (caller :: source :: history))
+          ((nativeOps).par ((.inl (.inl (.row .enter)),
+            opsWaiting (opsReplay (caller :: source :: history))), a)).context = root →
+          addr.lag ≤ row.producingGroup → group.validCandidate m p.walk K N = true →
+          ∀ i : Option ℕ, (i.elim True fun i =>
+              i < descriptorCandidateCount m p.walk K N (groups group.budget)
+                group.producingGroup) →
+            X.Legal ((nativeOps).par ((keepProbe i, probeHistory), a)) →
+            X.value ((nativeOps).par ((keepProbe i, probeHistory), a)) state =
+              (.inl (.inr (.inr (i.elim false (keep root x group.producingGroup)))), state)) ∧
+        (∀ (caller : (opsTrace).Frame) (r : ContributionStack.Route K),
+          caller.1 = .inl (.inr (.inr .exposure)) →
+          (r = .inl (.inr none) ∨ ∃ i < compatibleCapacity K 1 0,
+            ∃ j ≤ precision, r = clampedReadRoute (some i) ⟨0, j⟩ true) ∨
+            (∃ j ≤ precision, r = finalRankRoute false j) →
+          let probeHistory := opsWaiting (opsReplay (caller :: source :: history))
+          let answer := X.value ((nativeOps).par ((r, probeHistory), a)) state
+          ((nativeOps).par ((.inl (.inl (.row .enter)), probeHistory), a)).context = root →
+          X.Legal ((nativeOps).par ((r, probeHistory), a)) →
+          answer.2 = state ∧ replies (.inr (.inr r)) s = (.inr (.inr answer.1), s))) →
+      ∀ (n : ℕ) (cmd : ContourCommand K) (waiting : List (opsTrace).Frame)
+        (cursor : ℕ) (memory : VertexMemory) (out : Option (ℕ ⊕ TerminalState K) × ℕ)
+        (budget : ℕ),
+      let root := rootOf waiting
+      let entry : TerminalCall (ScoreStack.StackRequest e K K) K := .inr (.inr cmd)
+      Inv (cursor, memory) →
+      raw.RunsTo (input cmd waiting)
+        (terminalGraphReply p rounds N F a resolve (accept root) moves root)
+        (raw.start (input cmd waiting), none) cursor out →
+      ((opsTrace).encFrame (entry, none)).length ≤ W → budget ≤ W →
+      0 < n → (root.query.getD ⟨0, 0, 0⟩).budget = n → root.modulus = modulus →
+      root.roof = roof →
+      2 * (encTerminalCall (ScoreStack.encRequest e K K) K entry).length + coeff * n ≤ budget →
+      Calls (opsTrace).body (opsTrace).encFrame (encMotionState encVertexMemory) a W
+        waiting (((entry, none), none), word, cursor, memory) budget
+        (.inr out.1, word, out.2, memory) (fun _ => True) := by
+  obtain ⟨reader, hreader, nativeEq, readerInv⟩ := systemWithNativeOperands_eq_system (base) F
+    p.walk N rate walk ζBits margin scale b ηBits limit hlimit hlimitSize readValue hvalue
+  obtain ⟨c, coeff, run⟩ := nativeScored_contour_graph_calls_of_field e F m K N b ηBits rounds p
+    widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hreader)
+    rate tally start startSpace numericCap numericCapSpace place placeSpace forward classify θ
+    bound precision hθ
+  refine ⟨c, coeff, ?_⟩
+  intro ι a Typed modulus capacity live Inv hlive hforward hvalueInv hcapacity
+  have hoperandInv := readerInv a Inv hvalueInv
+  let meaning := ContributionStack.systemMeaning F m p.walk K N b ηBits rounds p widths hw hwidth
+    init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hreader) rate
+  obtain ⟨-, -, invEq, widthEq, -⟩ :=
+    (meaning.2 a Inv capacity live hlive hforward hoperandInv).property
+  rw [nativeEq]
+  exact ⟨_, invEq, widthEq, run a Typed modulus capacity live hlive hforward hoperandInv hcapacity⟩
 
 end ActiveTrail
 
