@@ -2262,8 +2262,10 @@ private theorem dispatch_space (p : EstimatorParams) (rounds l N rate : ℕ) (co
       (budget_optionIsSome copy)) (budget_const (some (some (.inl (.inl ()))) : Decision))
       (budget_const none))
 
-private def valueCall (args : Par × Decision) : Call Q :=
-  (args.2.getD none).elim (.inr (.inl (.inl false)))
+/-- The outgoing request for an authorized operand decision. A rejected
+decision returns zero before using this route. -/
+def Decision.route (choice : Decision) : Call Q :=
+  (choice.getD none).elim (.inr (.inl (.inl false)))
     (Sum.elim (Sum.elim (fun _ => .inr (.inl (.inl true))) copyNumericRoot)
       (fun q => .inr (.inr (ScopedPort.ofOperand q))))
 
@@ -2281,9 +2283,9 @@ private def valueProc (zero : B) :
       (budget_id (enc := encDecision) (.refl _)))) plan)
   let ready := budget_comp_linear (optionElim (encA := v) true
     (budget_optionIsSome (budget_id (.refl _)))) plan
-  let route := ask.of_enc_eq (g := valueCall) fun ⟨_, choice⟩ => by
+  let route := ask.of_enc_eq (g := fun args => args.2.route) fun ⟨_, choice⟩ => by
     rcases choice with _ | _ | ((_ | _) | _) <;> rfl
-  (Proc.ask valueCall Prod.snd route (snd (encParameters ep) eb)).guard
+  (Proc.ask (fun args => args.2.route) Prod.snd route (snd (encParameters ep) eb)).guard
     zero ready
 
 section System
@@ -2998,7 +3000,8 @@ noncomputable def dispatchSystem (P : ProcSystem ea ep eq eb es) (layout : Layou
 local notation "sys" => dispatchSystem P layout p rounds l N rate arithmetic hArithmetic
 
 /-- The tag of the value operand dispatcher. -/
-def operandKind : (sys).κ := by
+def operandKind (copyEnabled : Bool := false) (motion : Option (CopyMotion es eb) := none) :
+    (dispatchSystem P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion).κ := by
   change P.κ ⊕ Unit
   exact Sum.inr ()
 
@@ -3898,6 +3901,25 @@ theorem withCopySchedule_leaf_runsTo (primary : Bool) (cap : α → ℕ)
   cases target <;> simpa only [withCopySchedule, copyLowerRoute, howner, hread,
     Option.bind_some, Option.getD_some, Sum.elim_inl, Sum.elim_inr] using ran
 
+/-- The two forwarding paths into the copy stack. The native path excludes
+replaced leaves. The dispatcher path reaches the controllers replacing them. -/
+structure CopyForwarding {Par' Req' : Type} {ep' : Par' ↪ List Bool} {eq' : Req' ↪ List Bool}
+    (T : ProcSystem ea ep' eq' eb es) where
+  /-- The motion operations installed in the dispatcher. -/
+  motion : CopyMotion es eb
+  /-- Embed the original procedure system where its steps are preserved. -/
+  native : P.Forwarding T
+  /-- The dispatcher replaces only intercepted native leaves. -/
+  nativeAdmits : ∀ q, native.admits q ↔ P.kind q ≠ none ∨ layout.intercept q = false
+  /-- Embed the operand dispatcher after installing the copy schedules. -/
+  outer : (dispatchSystem P layout p rounds l N rate arithmetic hArithmetic true
+    (some motion)).Forwarding T
+  /-- The copy schedules preserve every ordinary dispatcher step. -/
+  outerAdmits : ∀ q : Q, outer.admits (.inl q)
+  /-- Both embeddings translate an original frame to the same target frame. -/
+  nativeFrame : ∀ f, native.frame f = outer.frame
+    (hostFrame P layout p rounds l N rate arithmetic hArithmetic true (some motion) f)
+
 /-- Install the primary and weighted schedules and the restoring copy-parent
 controller. The forwarding certificate covers every native procedure and the
 ordinary leaves the value dispatcher leaves in place. -/
@@ -3990,18 +4012,18 @@ noncomputable def withCopySchedules (cap : α → ℕ)
     parentRoute decodeParent parentSpace encode encodeSpace
   let dispatch := dispatchForwarding P layout p rounds l N rate arithmetic hArithmetic
     true (some copyMotion)
-  let scheduled := secondForward.comp (firstForward.comp dispatch)
-  let forward := parentForward.comp scheduled
-  have admits (q : Q) : forward.admits q ↔ P.kind q ≠ none ∨ layout.intercept q = false := by
-    change (((P.kind q ≠ none ∨ layout.intercept q = false) ∧ false = false) ∧
-      false = false) ∧ parentForward.admits (.inl (.inl (.inl q))) ↔ _
+  let outer := parentForward.comp (secondForward.comp firstForward)
+  let forward := outer.comp dispatch
+  have outerAdmits (q : Q) : outer.admits (.inl q) := by
+    change (false = false ∧ false = false) ∧ parentForward.admits (.inl (.inl (.inl q)))
     rw [CopyParentRead.withHostStack_forwarding_admits]
-    change (((P.kind q ≠ none ∨ layout.intercept q = false) ∧ false = false) ∧
-      false = false) ∧ false = false ↔ _
-    simp
-  exact (⟨full, ⟨forward, admits⟩⟩ :
+    exact ⟨⟨rfl, rfl⟩, rfl⟩
+  have admits (q : Q) : forward.admits q ↔ P.kind q ≠ none ∨ layout.intercept q = false := by
+    change (P.kind q ≠ none ∨ layout.intercept q = false) ∧ outer.admits (.inl q) ↔ _
+    simp [outerAdmits]
+  exact (⟨full, ⟨copyMotion, forward, admits, outer, outerAdmits, fun _ => rfl⟩⟩ :
     Σ S : ProcSystem ea (CopySchedule.encArgs firstArgs m false rounds) eu eb es,
-      { F : P.Forwarding S // ∀ q, F.admits q ↔ P.kind q ≠ none ∨ layout.intercept q = false })
+      CopyForwarding P layout p rounds l N rate arithmetic hArithmetic S)
 
 /-- A recognized value request that was a leaf starts the operand dispatcher. -/
 theorem system_operand_kind (ordinary : Q) (value : layout.intercept ordinary = true)
@@ -4009,6 +4031,23 @@ theorem system_operand_kind (ordinary : Q) (value : layout.intercept ordinary = 
     (sys).kind (.inl ordinary) = some operandTag := by
   change kind P layout (.inl ordinary) = some (Sum.inr ())
   simp only [kind, value, nativeLeaf, Option.isNone_none, Bool.and_self, ↓reduceIte]
+
+private theorem valueProc_runsTo (zero : B) (args : Par × Decision)
+    (oracle : Call Q → S → B × S) (s : S) :
+    let proc := valueProc (ep := ep) (eq := eq) (eb := eb) zero
+    proc.raw.RunsTo args oracle (proc.start args, none) s
+      (if args.2 = some none then (zero, s) else oracle (args.2.route) s) := by
+  intro proc
+  have run := proc.runsTo_raw args oracle s
+  suffices value : (proc.script args).run oracle s =
+      (if args.2 = some none then (zero, s) else oracle (args.2.route) s) by
+    rwa [value] at run
+  dsimp only [proc, valueProc]
+  rw [Proc.run_guard]
+  cases choice : args.2 with
+  | none => simp [choice, Proc.run_ask]
+  | some selected =>
+    cases selected <;> simp [choice, Proc.run_ask]
 
 /-- The dispatcher either returns zero or forwards the reply of its one outgoing call. -/
 theorem system_operand_runsTo (a : α) (waiting : List (sys).Frame) (route : Call Q)
@@ -4023,23 +4062,14 @@ theorem system_operand_runsTo (a : α) (waiting : List (sys).Frame) (route : Cal
        | some (some (.inl (.inr primary))) => oracle (copyNumericRoot primary) s
        | some (some (.inr child)) => oracle (.inr (.inr (ScopedPort.ofOperand child))) s) := by
   intro args k
-  let proc := valueProc (ep := ep) (eq := eq) (eb := eb) layout.zero
-  change proc.raw.RunsTo args oracle (proc.start args, none) s _
-  have run := proc.runsTo_raw args oracle s
-  suffices value : (proc.script args).run oracle s =
-      (match args.2 with
-       | none => oracle (.inr (.inl (.inl false))) s
-       | some none => (layout.zero, s)
-       | some (some (.inl (.inl ()))) => oracle (.inr (.inl (.inl true))) s
-       | some (some (.inl (.inr primary))) => oracle (copyNumericRoot primary) s
-       | some (some (.inr child)) => oracle (.inr (.inr (ScopedPort.ofOperand child))) s) by
-    rwa [value] at run
-  dsimp only [proc, valueProc]
-  rw [Proc.run_guard]
+  have run := valueProc_runsTo (ep := ep) (eq := eq) (eb := eb) layout.zero args oracle s
+  change (valueProc (ep := ep) (eq := eq) (eb := eb) layout.zero).raw.RunsTo args oracle
+    ((valueProc (ep := ep) (eq := eq) (eb := eb) layout.zero).start args, none) s _
   cases decision : args.2 with
-  | none => simp [decision, Proc.run_ask, valueCall]
+  | none => simpa [decision, Decision.route] using run
   | some selected =>
-    rcases selected with _ | ((u | primary) | child) <;> simp [decision, Proc.run_ask, valueCall]
+    rcases selected with _ | ((u | primary) | child) <;>
+      simpa [decision, Decision.route] using run
 
 /-- The copy read action is a one-call procedure on the operand dispatcher. -/
 theorem system_copyRead_kind :
@@ -4083,16 +4113,16 @@ theorem system_operand_saves (a : α) (waiting : List (sys).Frame) (ordinary : Q
           ∃ child, args.2 = some (some (.inr child)) ∧
             req = .inr (.inr (ScopedPort.ofOperand child))) := by
   intro args k saved
-  have shape : (if args.2.elim true Option.isSome then req = valueCall args else False) := saved
+  have shape : (if args.2.elim true Option.isSome then req = args.2.route else False) := saved
   refine ⟨rfl, ?_⟩
   cases decision : args.2 with
-  | none => exact Or.inl ⟨rfl, by simpa [decision, valueCall] using shape⟩
+  | none => exact Or.inl ⟨rfl, by simpa [decision, Decision.route] using shape⟩
   | some opt =>
     rcases opt with _ | ((u | primary) | child)
     · simp [decision] at shape
-    · exact Or.inr (Or.inl ⟨rfl, by simpa [decision, valueCall] using shape⟩)
-    · exact Or.inr (Or.inr (Or.inl ⟨_, rfl, by simpa [decision, valueCall] using shape⟩))
-    · exact Or.inr (Or.inr (Or.inr ⟨_, rfl, by simpa [decision, valueCall] using shape⟩))
+    · exact Or.inr (Or.inl ⟨rfl, by simpa [decision, Decision.route] using shape⟩)
+    · exact Or.inr (Or.inr (Or.inl ⟨_, rfl, by simpa [decision, Decision.route] using shape⟩))
+    · exact Or.inr (Or.inr (Or.inr ⟨_, rfl, by simpa [decision, Decision.route] using shape⟩))
 
 /-- A fallback removes the dispatch frame before invoking the older leaf.
 The original operand request and waiting contribution enter the leaf together. -/
@@ -4332,6 +4362,110 @@ theorem system_selectedOperand_calls (a : α) (ordinary contribution : Q)
       (by rw [replay.trans hplace]; rfl)]
     cases port
     rfl
+
+section ForwardedOperand
+
+variable (copyEnabled : Bool) (motion : Option (CopyMotion es eb))
+
+local notation "dispatcher" =>
+  dispatchSystem P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
+
+variable {Par' Req' : Type} {ep' : Par' ↪ List Bool} {eq' : Req' ↪ List Bool}
+  {T : ProcSystem ea ep' eq' eb es}
+
+/-- Realize an intercepted operand on the combined stack. The dispatcher
+forwards the selected child's digit and leaves the shared state unchanged.
+Its caller pays the translated suspended frame before running that child. -/
+theorem forwarded_operand_calls
+    (outer : (dispatcher).Forwarding T) (a : α) (waiting : List T.Frame) (ordinary : Q)
+    (value : layout.intercept ordinary = true) (nativeLeaf : P.kind ordinary = none)
+    (ordinaryStep : outer.admits (.inl ordinary))
+    (previous : Option (Σ k, (P.proc k).Z)) (returned : Option B)
+    (W budget : ℕ) (s : S) (reply : S → B) (Inv : S → Prop) (AnswerOk : B → Prop) :
+    let route : Call Q := .inl ordinary
+    let base := dispatcher
+    let tag := operandKind P layout p rounds l N rate arithmetic hArithmetic copyEnabled motion
+    let proc := base.proc tag
+    let args := base.par ((route, outer.waiting waiting), a)
+    let active := outer.frame (hostFrame P layout p rounds l N rate arithmetic hArithmetic
+      copyEnabled motion (ordinary, previous))
+    let digit := if args.2 = some none then layout.zero else reply s
+    (T.encFrame active).length ≤ W →
+    (∀ state, Inv state → (es state).length ≤ W) → Inv s → AnswerOk digit →
+    (∀ z state, args.2 ≠ some none → (proc.enc z).length = 0 → Inv state →
+      let saved := outer.frame (route, some ⟨tag, z⟩)
+      (T.encFrame saved).length ≤ W ∧
+        ∃ remaining, (T.encFrame saved).length + 1 + remaining ≤ budget ∧
+          Calls T.body T.encFrame es a W (saved :: waiting)
+            ((outer.frame (args.2.route, none), none), state) remaining
+            (reply state, state) AnswerOk) →
+    Calls T.body T.encFrame es a W waiting ((active, returned), s)
+      budget (digit, s) AnswerOk := by
+  intro route base tag proc args active digit entry stateRoom live good lower
+  let oracle : Call Q → S → B × S := fun _ state => (reply state, state)
+  have run : proc.RunsTo args oracle (proc.start args, none) s (digit, s) := by
+    have raw := valueProc_runsTo (ep := ep) (eq := eq) (eb := eb) layout.zero args oracle s
+    dsimp only [proc, tag, operandKind, base, dispatchSystem, controller, id]
+    change (valueProc (ep := ep) (eq := eq) (eb := eb) layout.zero).raw.RunsTo args oracle
+      ((valueProc (ep := ep) (eq := eq) (eb := eb) layout.zero).start args, none) s _
+    by_cases rejected : args.2 = some none <;>
+      simpa only [rejected, ite_true, ite_false, digit, oracle] using raw
+  have selected : base.kind route = some tag := by
+    simp only [base, route, tag, operandKind, dispatchSystem, kind, value, nativeLeaf,
+      Option.isNone_none, Bool.and_self, ↓reduceIte, id_eq]
+  let saved (z : proc.Z) : T.Frame := outer.frame (route, some ⟨tag, z⟩)
+  let child (q : Call Q) : T.Frame := outer.frame (q, none)
+  have body (localState : Option (Σ k, (base.proc k).Z)) (answer : Option B)
+      (state : S) :
+      T.body ((((outer.frame (route, localState), answer), waiting), state), a) =
+        ((proc.again args (localState.bind (untag tag)) answer).map
+          (fun q => (saved q.1, child q.2)) id, state) := by
+    have step := outer.step a waiting ((route, localState), answer) state ordinaryStep
+    change T.body ((((outer.frame (route, localState), answer), waiting), state), a) = _ at step
+    rw [step, base.body_proc_of_kind selected]
+    change (Prod.map (Sum.map (Prod.map outer.frame outer.frame) id) id
+      (((proc.again args (localState.bind (untag tag)) answer).map
+        (fun (z, q) => ((route, some ⟨tag, z⟩), (q, none))) id), state)) = _
+    cases proc.again args (localState.bind (untag tag)) answer <;> rfl
+  have old : (hostFrame P layout p rounds l N rate arithmetic hArithmetic
+      copyEnabled motion (ordinary, previous)).2.bind (untag tag) = none := by
+    cases previous with
+    | none => rfl
+    | some former =>
+      obtain ⟨k, z⟩ := former
+      change untag (Z := fun k => (base.proc k).Z) tag ⟨Sum.inl k, z⟩ = none
+      apply untag_of_ne
+      exact Sum.inl_ne_inr
+  have outgoing {z req} (saves : proc.Saves args z req) :
+      args.2 ≠ some none ∧ (proc.enc z).length = 0 ∧ req = args.2.route := by
+    have shape : (if args.2.elim true Option.isSome then req = args.2.route else False) := saves
+    cases decision : args.2 with
+    | none => exact ⟨by simp, rfl, by simpa [decision] using shape⟩
+    | some selected =>
+      cases selected with
+      | none => simp [decision] at shape
+      | some target => exact ⟨by simp, rfl, by simpa [decision] using shape⟩
+  apply run.calls (body := T.body) (encF := T.encFrame) (encS := es)
+    (frame := saved) (child := child) (Inv := Inv)
+    (c₀ := (active, returned)) ?_ ?_ entry ?_ stateRoom AnswerOk ?_ live good
+  · intro state _
+    change T.body ((((outer.frame (hostFrame P layout p rounds l N rate arithmetic hArithmetic
+      copyEnabled motion (ordinary, previous)), returned), waiting), state), a) = _
+    change T.body ((((outer.frame (route, (hostFrame P layout p rounds l N rate arithmetic
+      hArithmetic copyEnabled motion (ordinary, previous)).2), returned), waiting), state), a) = _
+    rw [body, old, RawProc.again_eq, Option.elim_none]
+  · intro control state _
+    obtain ⟨z, response⟩ := control
+    change T.body ((((outer.frame (route, some ⟨tag, z⟩), response), waiting), state), a) = _
+    rw [body, RawProc.again_eq, Option.bind_some, untag_mk, Option.elim_some]
+  · intro z req saves
+    obtain ⟨ready, empty, _⟩ := outgoing saves
+    exact (lower z s ready empty live).1
+  · intro z req state saves fits
+    obtain ⟨ready, empty, rfl⟩ := outgoing saves
+    exact ⟨fits, (lower z state ready empty fits).2⟩
+
+end ForwardedOperand
 
 end System
 

@@ -854,7 +854,7 @@ theorem system_copied_calls (p : EstimatorParams) (l N rate : ℕ)
       p l N rate arithmetic hArithmetic
     let T := installed.1
     let certified := installed.2
-    let lift := certified.val
+    let lift := certified.native
     ∀ {W W' n H : ℕ}, lift.factor * (W + 1) ≤ W' →
       ∀ {AnswerOk : RoutedReply kindReply k → Prop},
       (∀ {source : List S.Frame} {waiting : List T.Frame}
@@ -876,7 +876,7 @@ theorem system_copied_calls (p : EstimatorParams) (l N rate : ℕ)
   have admitted {frames control s saved child s'}
       (step : S.body (((control, frames), s), a) = (.inl (saved, child), s')) :
       lift.admits control.1.1 := by
-    apply (certified.property _).2
+    apply (certified.nativeAdmits _).2
     left
     intro rejected
     obtain ⟨⟨q, state⟩, reply⟩ := control

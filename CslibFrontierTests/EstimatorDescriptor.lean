@@ -3998,7 +3998,8 @@ example :
     let state := (512, 7, ())
     let started := sys.body (((((digit, none), none), stack), state), ())
     let copyPort := (RowOutputStack.ValueOperand.ScopedPort.copy 4 0 7 11).withDetector 2
-    let lift := installed.2.val
+    let certified := installed.2
+    let lift := certified.native
     let rankFrame : sys.Frame := (.inl idle, none)
     lift.waiting [(.inr none, none), lift.frame rankFrame] = [rankFrame] ∧
       (copies.kind (.inl (.inl (.inr (.inr copyPort))))).isSome = true ∧
@@ -4010,5 +4011,5 @@ example :
         | .inr (.inr ⟨.check, none⟩) => true
         | _ => false) (fun _ => false) = true := by
   intro e row owner eq eb host idle sys invocation arithmetic installed copies seed stack
-    check digit earlier advanced state started copyPort lift rankFrame
+    check digit earlier advanced state started copyPort native lift rankFrame
   exact ⟨rfl, rfl, by decide +kernel, rfl, rfl, rfl⟩
