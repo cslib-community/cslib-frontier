@@ -6640,6 +6640,7 @@ public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.Residu
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeleteFinish
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Model
 public import CslibFrontier.Logics.Propositional.CSP.Table
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DetectorPrefixStack
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Complexity.Polyhedra.QuasiPolynomial
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.ProjectiveSelfImprovement

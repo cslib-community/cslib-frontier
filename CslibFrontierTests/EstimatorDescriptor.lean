@@ -10,6 +10,7 @@ import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ColumnMulti
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CandidateScan
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CopyParentRead
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CopyPortDigit
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DetectorPrefixStack
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorDigits
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorIncrementProc
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorTerminalProc
@@ -3907,3 +3908,42 @@ example :
       nested.2 = (sys.par ((request, [(.inl true, none), (.inl false, none)]), ())).2 ∧
       orphan.1.elim (fun _ => false) (fun _ => true) = true := by
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+open ForwardTerminal Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+  SourceTour.GuardedMotion Stack.ActiveTrail ContributionStack ScoreStack.BucketRank in
+-- A prefix seed replays with the detector clock. A digit entry checks the occupied
+-- word before it can call the scoped rank, preserving the cursor on rejection.
+example :
+    let e : NumExpr RowOutputInput := .leaf .first
+    let row : RowCallData 3 := ⟨storedBin, 9, env, 2⟩
+    let owner : Context 3 := ⟨11, 27, some (Row.ofCall row)⟩
+    let eq := encRoutedRequest (encTerminalCall (ScoreStack.encRequest e 1 1) 1)
+    let eb := encRoutedReply (encTerminalReply (ScoreStack.encReply 1 1) 1) 2
+    let host : ProcSystem encUnit (encContext (m := 3)) eq eb (SourceTour.GuardedMotion.Stack.encMotionState encUnit) :=
+      { κ := Empty
+        finite := inferInstance
+        kind _ := none
+        proc k := k.elim
+        par _ := owner
+        leaf x := (.inl (toDig 1), x.1.2)
+        kind_space := budget_const none
+        par_space := budget_const owner
+        leaf_space := budget_prod (budget_const (encB := eb) (.inl (toDig 1)))
+          (budget_registers (show CoversContext _ encUnit _ from .refl _)).snd' }
+    let idle : RoutedRequest (TerminalCall (ScoreStack.StackRequest e 1 1) 1) :=
+      .inl (.inr (.inr .tally))
+    let sys := DetectorPrefix.system (walk := 1) (scale := 2) (rounds := 3)
+      encUnit e host idle id (budget_id (.refl _)) (fun _ => 40) (budget_const 40)
+    let seed : DetectorPrefix.Entry := ⟨⟨true, 2⟩, 35⟩
+    let stack : List sys.Frame := [(.inr (.inl seed), none)]
+    let check := .inr (.inr (⟨.check, none⟩ : VectorPrefixRequest))
+    let digit := .inr (.inr (⟨.digit, none⟩ : VectorPrefixRequest))
+    let state := (512, 7, ())
+    let started := sys.body (((((digit, none), none), stack), state), ())
+    (sys.par ((.inr (.inl seed), []), ())).2.2.2.2.clock = 8 ∧
+      sys.body (((((check, none), none), stack), state), ()) = (.inr (.inl zeroDig), state) ∧
+      started.1.elim (fun frames => match frames.2.1 with
+        | .inr (.inr ⟨.check, none⟩) => true
+        | _ => false) (fun _ => false) = true := by
+  intro e row owner eq eb host idle sys seed stack check digit state started
+  exact ⟨rfl, rfl, rfl⟩
