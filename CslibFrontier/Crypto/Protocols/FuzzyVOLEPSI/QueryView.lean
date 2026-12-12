@@ -269,7 +269,7 @@ rows separate the active keys, and no sender point is within `L_∞` distance `�
 sender's decoded table of query `k` (`senderQueryView`) is within
 `d * ((2 * δ + 1).choose 2 + nX.choose 2 + nX * (2 * δ + 1)) / |F|` of uniform. The sender's full
 view also contains the stores `Q_{k, j}`; simulating it is open. -/
-theorem dist_senderQueryView_uniform_le [NeZero d] (hm : 2 * δ + 1 + nX ≤ mQ)
+theorem dist_senderQueryView_uniform_le (hm : 2 * δ + 1 + nX ≤ mQ)
     (hsep : IsSeparated δ X) (hOP : ActiveRowsInjective O_P δ X Y G) {k : Fin nY}
     (hno : ∀ a, δ < distLinf (X a) (Y k)) :
     dist ((execDist O_P H (vandermondeOKVS F mQ) δ X Y G targets).map fun e ↦
@@ -277,6 +277,17 @@ theorem dist_senderQueryView_uniform_le [NeZero d] (hm : 2 * δ + 1 + nX ≤ mQ)
         (PMF.uniformOfFintype (Fin d → Fin nX → F)) ≤
       d * ((((2 * δ + 1).choose 2 + nX.choose 2 + nX * (2 * δ + 1) : ℕ) : ℝ) /
         Fintype.card F) := by
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · have hconst : (execDist O_P H (vandermondeOKVS F mQ) δ X Y G targets).map (fun e ↦
+        senderQueryView O_P (vandermondeOKVS F mQ) δ e X k) =
+        PMF.uniformOfFintype (Fin 0 → Fin nX → F) := by
+      ext f
+      rw [show (fun e ↦ senderQueryView O_P (vandermondeOKVS F mQ) δ e X k) =
+            Function.const _ f from funext fun _ ↦ Subsingleton.elim _ _,
+        PMF.map_const, PMF.pure_apply_self, PMF.uniformOfFintype_apply,
+        Fintype.card_unique, Nat.cast_one, inv_one]
+    simp [hconst]
+  have : NeZero d := ⟨hd.ne'⟩
   let good : Set ((Fin d → Fin mP → F) × (Fin d → VOLECorrelation F mP)) :=
     {pc | ∀ j, GoodCoord O_P H δ X (Y k) (G k) j pc}
   have hbad : ((round1Dist O_P H δ X).toOuterMeasure goodᶜ).toReal ≤
