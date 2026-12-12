@@ -127,7 +127,7 @@ theorem prefixHistory_succ {ι : Type*} (env : ℕ → ι → ℝ) {T s : ℕ} (
         [⟨traj ⟨s, hs⟩, env s (traj ⟨s, hs⟩)⟩] :=
   List.ofFn_succ_last
 
-theorem prefixHistory_snoc_of_le {ι : Type*} (env : ℕ → ι → ℝ) {T s : ℕ} (traj : Fin T → ι)
+private theorem prefixHistory_snoc_of_le {ι : Type*} (env : ℕ → ι → ℝ) {T s : ℕ} (traj : Fin T → ι)
     (a : ι) {hs : s ≤ T} (hs' : s ≤ T + 1) :
     prefixHistory env (Fin.snoc (α := fun _ => ι) traj a) s hs' = prefixHistory env traj s hs := by
   unfold prefixHistory
@@ -137,7 +137,7 @@ theorem prefixHistory_snoc_of_le {ι : Type*} (env : ℕ → ι → ℝ) {T s : 
       (⟨r.val, r.isLt.trans_le hs⟩ : Fin T).castSucc := rfl
   rw [hcast, Fin.snoc_castSucc]
 
-theorem prefixHistory_snoc_last {ι : Type*} (env : ℕ → ι → ℝ) {T : ℕ} (traj : Fin T → ι)
+private theorem prefixHistory_snoc_last {ι : Type*} (env : ℕ → ι → ℝ) {T : ℕ} (traj : Fin T → ι)
     (a : ι) (hT : T ≤ T + 1) :
     prefixHistory env (Fin.snoc (α := fun _ => ι) traj a) T hT = historyOfArms env traj := by
   rw [prefixHistory, historyOfArms_def]

@@ -479,25 +479,25 @@ private theorem measurableSet_ucb1_badRound [Nonempty ι] (T ℓ t : ℕ) (i : �
     MeasurableSet
       {X : ι × Fin T → ℝ |
         ucb1Policy.choose (runStochastic ucb1Policy X t) = i ∧
-          ℓ ≤ pullCount (runStochastic ucb1Policy X t) i} := by
-  have hch_meas : MeasurableSet
-      {X : ι × Fin T → ℝ | ucb1Policy.choose (runStochastic ucb1Policy X t) = i} := by
-    convert (measurable_runStochastic_arms_and_vals ucb1Policy ucb1Policy_isMeasurable
-      (t + 1)).1 (Fin.last t) i using 2
-    simp [runStochastic_succ]
-  exact hch_meas.inter
+          ℓ ≤ pullCount (runStochastic ucb1Policy X t) i} :=
+  (measurableSet_choose_runStochastic ucb1Policy ucb1Policy_isMeasurable t i).inter
     ((measurable_pullCount ucb1Policy ucb1Policy_isMeasurable t i) measurableSet_Ici)
 
 private theorem measureReal_ucb1_badRound_le [Nonempty ι] (B : StochasticBandit ι) {iStar i : ι}
     (hiStar_mean : B.mean iStar = B.bestMean) (hgap : 0 < B.gap i) {T ℓ t : ℕ}
-    (hK2 : 2 ≤ Fintype.card ι) (hℓ1 : 1 ≤ ℓ) (hℓ_ge : 8 * log T / B.gap i ^ 2 ≤ ℓ)
-    (ht : t ∈ Ico (Fintype.card ι) T) :
+    (hℓ_ge : 8 * log T / B.gap i ^ 2 ≤ ℓ) (ht : t ∈ Ico (Fintype.card ι) T) :
     (B.sampleMeasure T).real
       {X | ucb1Policy.choose (runStochastic ucb1Policy X t) = i ∧
         ℓ ≤ pullCount (runStochastic ucb1Policy X t) i} ≤
       2 / (t : ℝ) ^ 3 := by
+  have hK2 : 2 ≤ Fintype.card ι := Fintype.one_lt_card_iff.mpr ⟨i, iStar, fun h =>
+    ne_of_lt hgap (by simp [h, B.gap_def, hiStar_mean])⟩
   obtain ⟨hKt, htT⟩ := mem_Ico.mp ht
   have ht2 : 2 ≤ t := hK2.trans hKt
+  have hℓ1 : 1 ≤ ℓ := by
+    have hlogT : 0 < log (T : ℝ) := log_pos (by exact_mod_cast (by omega : 1 < T))
+    exact Nat.cast_pos.mp (lt_of_lt_of_le (div_pos (mul_pos (by norm_num) hlogT)
+      (sq_pos_of_pos hgap)) hℓ_ge)
   let E (p : Bool × Fin t) : Set (ι × Fin T → ℝ) :=
     if p.1 then {X | stackMean X iStar (p.2.val + 1) (Nat.succ_le_of_lt (p.2.isLt.trans htT)) ≤
       B.mean iStar - √(2 * log t / ((p.2.val + 1 : ℕ) : ℝ))}
@@ -590,8 +590,8 @@ theorem ucb1_expectedPulls_le_add_two [Nonempty ι] (B : StochasticBandit ι) {T
       ∫ X, (badRound t).indicator (fun _ => (1 : ℝ)) X ∂(B.sampleMeasure T)) ≤ 1 :=
     (sum_le_sum fun t ht => by
       rw [integral_indicator_const _ (measurableSet_ucb1_badRound T ℓ t i), smul_eq_mul, mul_one]
-      exact measureReal_ucb1_badRound_le B hiStar_mean hgap hK2
-        (Nat.ceil_pos.mpr hx_pos) (Nat.le_ceil x) ht).trans (sum_Ico_two_div_cube_le_one hK2)
+      exact measureReal_ucb1_badRound_le B hiStar_mean hgap
+        (Nat.le_ceil x) ht).trans (sum_Ico_two_div_cube_le_one hK2)
   linarith [(Nat.ceil_lt_add_one hx_pos.le).le]
 
 /-- **Sharpened logarithmic expected regret of `UCB1`** (sharpening the `1 + π² / 3` constant of

@@ -277,7 +277,8 @@ private theorem measurableSet_pullCount_eq_of_arms [Finite ι] {t : ℕ}
 
 /-- Measurability of the round-`t` decision fiber `{X | pol.choose (runStochastic pol X t) = i}`
 given measurability of the first `t` arms and values. -/
-theorem measurableSet_choose_runStochastic [Finite ι] (hpol : pol.IsMeasurable) {t : ℕ}
+private theorem measurableSet_choose_runStochastic_of_arms [Finite ι] (hpol : pol.IsMeasurable)
+    {t : ℕ}
     (hA : ∀ r : Fin t, ∀ i : ι,
       MeasurableSet {X : ι × Fin T → ℝ | ((runStochastic pol X t)[r.val]'(by simp)).arm = i})
     (hV : ∀ r : Fin t,
@@ -361,12 +362,11 @@ theorem measurable_runStochastic_arms_and_vals [Finite ι]
       MeasurableSet {X : ι × Fin T → ℝ | ((runStochastic pol X t)[r.val]'(by simp)).arm = i}) ∧
     (∀ r : Fin t,
       Measurable fun X : ι × Fin T → ℝ => ((runStochastic pol X t)[r.val]'(by simp)).value) := by
-  let _ := Fintype.ofFinite ι
   induction t with
   | zero => exact ⟨fun r => r.elim0, fun r => r.elim0⟩
   | succ t ih =>
     obtain ⟨hA, hV⟩ := ih
-    have hchoose := measurableSet_choose_runStochastic pol hpol hA hV
+    have hchoose := measurableSet_choose_runStochastic_of_arms pol hpol hA hV
     have hlast_val := measurable_runStochastic_last_value pol hchoose
       (measurableSet_pullCount_eq_of_arms pol hA)
     refine ⟨fun r i => Fin.lastCases ?_ (fun r₀ => ?_) r,
@@ -380,6 +380,13 @@ theorem measurable_runStochastic_arms_and_vals [Finite ι]
     · convert hV r₀ using 1
       funext X
       simp [runStochastic_succ]
+
+/-- Measurability of the round-`t` decision fiber `{X | pol.choose (runStochastic pol X t) = i}`
+when `pol.IsMeasurable`. -/
+theorem measurableSet_choose_runStochastic [Finite ι] (hpol : pol.IsMeasurable) (t : ℕ) (i : ι) :
+    MeasurableSet {X : ι × Fin T → ℝ | pol.choose (runStochastic pol X t) = i} :=
+  have h := measurable_runStochastic_arms_and_vals pol hpol t
+  measurableSet_choose_runStochastic_of_arms pol hpol h.1 h.2 i
 
 theorem measurableSet_pullCount_eq [Finite ι] (hpol : pol.IsMeasurable) (t : ℕ) (i : ι)
     (s : ℕ) :

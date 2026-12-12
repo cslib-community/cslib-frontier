@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.Oblivious
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Importance-weighted single-arm bandit estimator
@@ -24,9 +23,7 @@ against primary PDF):
   `ṽ_t(i) = (v_t(I_t) / p_t(I_t)) * 1_{i = I_t}`.
 
 This module provides the pathwise and tower-property expectation identities shared by both
-loss-based `EXP3` (`EXP3`) and reward-based `Exp3` (`EXP3Gamma`), together with the AM-GM
-balancing identity `mul_add_div_eq_two_mul_sqrt` used to tune optimal learning and exploration
-rates.
+loss-based `EXP3` (`EXP3`) and reward-based `Exp3` (`EXP3Gamma`).
 
 ## Main definitions
 
@@ -45,8 +42,6 @@ rates.
   `Cslib.MachineLearning.OnlineLearning.Bandits.expected_sum_sq_div_probFn_eq`:
   tower-property trajectory expectation identities for cumulative importance-weighted estimates and
   variance proxies.
-* `Cslib.MachineLearning.OnlineLearning.Bandits.mul_add_div_eq_two_mul_sqrt`:
-  optimal rate balancing identity `√(b / a) * a + b / √(b / a) = 2 * √(a * b)`.
 
 ## References
 
@@ -131,8 +126,7 @@ arm `i` equals `∑ t ∈ range T, env t i`. -/
 theorem expected_sum_importanceWeightedEst_eq [Fintype ι] (pol : RandomizedPolicy ι)
     (probFn : List (BanditStep ι) → ι → ℝ)
     (hplay : ∀ hist a, (pol.play hist a).toReal = probFn hist a)
-    (hne : ∀ hist a, probFn hist a ≠ 0)
-    (env : ℕ → ι → ℝ) (T : ℕ) (i : ι) :
+    (env : ℕ → ι → ℝ) (T : ℕ) (i : ι) (hne : ∀ hist, probFn hist i ≠ 0) :
     (∑ traj : Fin T → ι, (trajectoryPMF pol env T traj).toReal *
       ∑ t : Fin T, importanceWeightedEst (probFn (prefixHistory env traj t.val t.isLt.le))
         ⟨traj t, env t (traj t)⟩ i) =
@@ -142,7 +136,7 @@ theorem expected_sum_importanceWeightedEst_eq [Fintype ι] (pol : RandomizedPoli
     (fun t => env t i)
     (fun t hist => by
       simp_rw [hplay]
-      exact sum_importanceWeightedEst (env t) (hne hist i))
+      exact sum_importanceWeightedEst (env t) (hne hist))
     T
 
 omit [DecidableEq ι] in
@@ -165,25 +159,5 @@ theorem expected_sum_sq_div_probFn_eq [Fintype ι] (pol : RandomizedPolicy ι)
     T
 
 end Estimator
-
-/-- Optimal learning-rate balancing identity `√(b / a) * a + b / √(b / a) = 2 * √(a * b)` for
-positive coefficients `a` and `b`. -/
-theorem mul_add_div_eq_two_mul_sqrt {a b : ℝ} (ha : 0 < a) (hb : 0 < b) :
-    √(b / a) * a + b / √(b / a) = 2 * √(a * b) := by
-  set r := √(b / a) with hrdef
-  have hr_pos : 0 < r := sqrt_pos.mpr (div_pos hb ha)
-  have hsq : r * r = b / a := mul_self_sqrt (div_nonneg hb.le ha.le)
-  have hprod : r * √(a * b) = b := by
-    rw [hrdef, ← sqrt_mul (div_nonneg hb.le ha.le)]
-    have h1 : b / a * (a * b) = b ^ 2 := by field_simp
-    rw [h1, sqrt_sq hb.le]
-  apply mul_left_cancel₀ hr_pos.ne'
-  calc r * (r * a + b / r)
-      = (r * r) * a + b := by field_simp
-    _ = b / a * a + b := by rw [hsq]
-    _ = 2 * b := by
-      rw [div_mul_cancel₀ _ ha.ne']
-      ring
-    _ = r * (2 * √(a * b)) := by linarith [hprod]
 
 end Cslib.MachineLearning.OnlineLearning.Bandits

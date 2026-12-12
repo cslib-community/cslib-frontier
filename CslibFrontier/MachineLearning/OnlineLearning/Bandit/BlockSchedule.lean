@@ -12,13 +12,14 @@ public import CslibFrontier.MachineLearning.OnlineLearning.LowerBounds
 public import Mathlib.Data.Fintype.CardEmbedding
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Tactic.Linarith
 
 /-!
 # Block averages, exploration schedules, and causal bandit decoupling
 
-This module extracts the generic block-average full-information reduction (`blockAvgLoss`,
-`blockFullInfo`) and collision-free randomized exploration infrastructure (`ExplorationSchedule`,
+Generic block-average full-information reduction (`blockAvgLoss`, `blockFullInfo`) and
+collision-free randomized exploration infrastructure (`ExplorationSchedule`,
 `uniformInjExplorationSchedule`, `exploredLoss`) used by the partial-information
 block-exploration reduction in `Bandit` ([BlumMansour2007AGT, §4.6, pp. 94–95]).
 
@@ -138,34 +139,15 @@ theorem blockFullInfo_apply (H : (ℕ → ι → ℝ) → ℕ → ι → ℝ) (m
   rw [blockFullInfo]
 
 omit [Fintype ι] in
-/-- An in-block index `σ * m + r` lies strictly below `B * m` whenever `σ < B`. -/
-theorem blockIdx_lt {σ B m : ℕ} (hσ : σ < B) (r : Fin m) : σ * m + r.val < B * m :=
-  calc σ * m + r.val < (σ + 1) * m := by
-        rw [Nat.add_mul, one_mul]
-        exact Nat.add_lt_add_left r.isLt _
-    _ ≤ B * m := Nat.mul_le_mul_right m hσ
-
-omit [Fintype ι] in
-/-- An in-block index `σ * m + r` lies strictly below `t` whenever `σ < t / m`. -/
-theorem blockIdx_lt_of_lt_div {σ t m : ℕ} (hσ : σ < t / m) (r : Fin m) :
-    σ * m + r.val < t :=
-  (blockIdx_lt hσ r).trans_le (Nat.div_mul_le_self t m)
-
-omit [Fintype ι] in
-/-- Block quotient identity `(τ * m + r) / m = τ` for `r : Fin m` when `0 < m`. -/
-theorem blockIdx_div {m : ℕ} (hm : 0 < m) (τ : ℕ) (r : Fin m) :
-    (τ * m + r.val) / m = τ := by
-  rw [Nat.add_div_of_dvd_right (Nat.dvd_mul_left m τ),
-    Nat.mul_div_cancel _ hm, Nat.div_eq_of_lt r.isLt, add_zero]
-
-omit [Fintype ι] in
 private theorem blockAvgLoss_history_mem_Icc {m t : ℕ} {ℓ : ℕ → ι → ℝ}
     (hℓ : ∀ s < t / m * m, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) :
     ∀ σ < t / m, ∀ i, blockAvgLoss m ℓ σ i ∈ Set.Icc (0 : ℝ) 1 := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
   · intro σ hσ
     simp at hσ
-  · exact fun σ hσ i => blockAvgLoss_mem_Icc hm fun r => hℓ _ (blockIdx_lt hσ r) i
+  · exact fun σ hσ i =>
+      blockAvgLoss_mem_Icc hm fun r =>
+        hℓ _ (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hσ r.isLt) i
 
 /-- If `H` is an online algorithm then `blockFullInfo H m` is an online algorithm. -/
 theorem isOnlineAlgorithm_blockFullInfo {H : (ℕ → ι → ℝ) → ℕ → ι → ℝ} (hH : IsOnlineAlgorithm H)
@@ -176,7 +158,9 @@ theorem isOnlineAlgorithm_blockFullInfo {H : (ℕ → ι → ℝ) → ℕ → ι
     (blockAvgLoss_history_mem_Icc fun s hs => hℓ s (hs.trans_le (Nat.div_mul_le_self _ m)))
   congr hℓ h := hH.congr
     (blockAvgLoss_history_mem_Icc fun s hs => hℓ s (hs.trans_le (Nat.div_mul_le_self _ m)))
-    fun _ hσ => blockAvgLoss_congr fun r => h _ (blockIdx_lt_of_lt_div hσ r)
+    fun _ hσ => blockAvgLoss_congr fun r =>
+      h _ ((Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hσ r.isLt).trans_le
+        (Nat.div_mul_le_self _ m))
 
 /-- Exact total loss of `blockFullInfo H m` over `K` blocks of length `m`
 [BlumMansour2007AGT, §4.6, p. 94]: `L_FIB^{K m} = m * ∑ τ < K, ⟨p^τ, c^τ⟩`. -/
@@ -190,7 +174,7 @@ theorem blockFullInfo_loss_eq (H : (ℕ → ι → ℝ) → ℕ → ι → ℝ) 
   calc ∑ r : Fin m, ∑ i, blockFullInfo H m ℓ (τ * m + r.val) i * ℓ (τ * m + r.val) i
       = ∑ i, H (blockAvgLoss m ℓ) τ i * ∑ r : Fin m, ℓ (τ * m + r.val) i := by
         rw [sum_comm]
-        exact sum_congr rfl fun i _ => by simp [blockFullInfo, blockIdx_div hm, mul_sum]
+        exact sum_congr rfl fun i _ => by simp [blockFullInfo, Nat.mul_add_div_fin, mul_sum]
     _ = (m : ℝ) * ∑ i, H (blockAvgLoss m ℓ) τ i * blockAvgLoss m ℓ τ i := by
         rw [mul_sum]
         refine sum_congr rfl fun i _ => ?_
@@ -309,7 +293,7 @@ theorem exploredLoss_mem_Icc {m K : ℕ} {Ω : Type*} [Fintype Ω]
     (hℓ : ∀ t < K * m, ∀ i, ℓ t i ∈ Set.Icc (0 : ℝ) 1) {τ : ℕ} (hτ : τ < K) (i : ι) :
     exploredLoss sched ω ℓ τ i ∈ Set.Icc (0 : ℝ) 1 := by
   rw [exploredLoss_of_lt sched ω ℓ hτ i]
-  exact hℓ _ (blockIdx_lt hτ _) i
+  exact hℓ _ (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hτ (sched.time (ω _) i).isLt) i
 
 omit [Fintype ι] in
 /-- Unbiasedness of `exploredLoss` [BlumMansour2007AGT, §4.6, p. 95]:

@@ -10,6 +10,7 @@ module
 import CslibFrontier.MachineLearning.Boosting.Margin
 import CslibFrontier.MachineLearning.OnlineLearning.Bandit
 import CslibFrontier.MachineLearning.OnlineLearning.Bandits.EXP3
+import CslibFrontier.MachineLearning.OnlineLearning.Bandits.EXP3Gamma
 import CslibFrontier.MachineLearning.OnlineLearning.Bandits.UCB1
 import CslibFrontier.MachineLearning.OnlineLearning.Blackwell
 import CslibFrontier.MachineLearning.OnlineLearning.Calibration

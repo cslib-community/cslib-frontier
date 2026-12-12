@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.ImportanceWeighted
-public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.EXP3Gamma
 public import CslibFrontier.MachineLearning.OnlineLearning.Hedge
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -28,8 +27,7 @@ Along every realized arm trajectory, its weights and probabilities coincide with
 `η = √(2 ln K / (T K))` (`exp3Rate`) gives `E.pseudoRegret ≤ √(2 T K ln K)` for every horizon
 `T : ℕ` (`exp3_pseudoRegret_le_sqrt`).
 
-Reward-based `γ`-mixed `Exp3` ([AuerCesaBianchiFreundSchapire2002, §3]) lives in
-`Bandits.EXP3Gamma` (and is publicly re-exported here for callers).
+Reward-based `γ`-mixed `Exp3` lives in `Bandits.EXP3Gamma`.
 
 ## Main definitions
 
@@ -156,22 +154,6 @@ theorem exp3Prob_eq_experts_prob (η : ℝ) (ℓ : ℕ → ι → ℝ) (I : ℕ 
   funext i
   simp only [exp3Prob, Experts.prob, Experts.potential, exp3Weight_eq_experts_weight]
 
-private theorem expected_sum_estLoss_eq [Nonempty ι] (η : ℝ) (ℓ : ℕ → ι → ℝ) (T : ℕ) (i : ι) :
-    (∑ traj : Fin T → ι, (trajectoryPMF (exp3Policy η) ℓ T traj).toReal *
-      ∑ t : Fin T, importanceWeightedEst (exp3Prob η (prefixHistory ℓ traj t.val t.isLt.le))
-        ⟨traj t, ℓ t (traj t)⟩ i) =
-      ∑ t ∈ range T, ℓ t i :=
-  expected_sum_importanceWeightedEst_eq (exp3Policy η) (exp3Prob η)
-    (toReal_exp3Policy_play η) (fun hist a => (exp3Prob_pos η hist a).ne') ℓ T i
-
-private theorem expected_sum_sq_div_prob_eq [Nonempty ι] (η : ℝ) (ℓ : ℕ → ι → ℝ) (T : ℕ) :
-    (∑ traj : Fin T → ι, (trajectoryPMF (exp3Policy η) ℓ T traj).toReal *
-      ∑ t : Fin T,
-        ℓ t (traj t) ^ 2 / exp3Prob η (prefixHistory ℓ traj t.val t.isLt.le) (traj t)) =
-      ∑ t ∈ range T, ∑ a : ι, ℓ t a ^ 2 :=
-  expected_sum_sq_div_probFn_eq (exp3Policy η) (exp3Prob η)
-    (toReal_exp3Policy_play η) (fun hist a => (exp3Prob_pos η hist a).ne') ℓ T
-
 private theorem exp3_pathwise_regret_le_sq [Nonempty ι] {η : ℝ} (hη : 0 < η) {ℓ : ℕ → ι → ℝ}
     {T : ℕ} (hℓ : ∀ s < T, ∀ a, 0 ≤ ℓ s a) (i : ι) (traj : Fin T → ι) :
     (∑ t : Fin T, ℓ t (traj t)) ≤
@@ -231,8 +213,10 @@ theorem exp3_regret_le_sq [Nonempty ι] {η : ℝ} (hη : 0 < η) {ℓ : ℕ →
         simp only [mul_add, sum_add_distrib, ← sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
         congr 1
         congr 1
-        · exact expected_sum_estLoss_eq η ℓ T i
-        · rw [← expected_sum_sq_div_prob_eq η ℓ T, mul_sum]
+        · exact expected_sum_importanceWeightedEst_eq (exp3Policy η) (exp3Prob η)
+            (toReal_exp3Policy_play η) ℓ T i (fun hist => (exp3Prob_pos η hist i).ne')
+        · rw [← expected_sum_sq_div_probFn_eq (exp3Policy η) (exp3Prob η)
+            (toReal_exp3Policy_play η) (fun hist a => (exp3Prob_pos η hist a).ne') ℓ T, mul_sum]
           exact sum_congr rfl fun traj _ => by ring
 
 /-- **Untuned pseudo-regret of `EXP3`** ([BubeckCesaBianchi2012, proof of Theorem 3.1], locator not
@@ -285,7 +269,8 @@ theorem exp3_pseudoRegret_le_sqrt [Nonempty ι] (E : ObliviousBandit ι) (T : �
     have hη : 0 < η := sqrt_pos.mpr (div_pos (by positivity) hTK)
     refine (exp3_pseudoRegret_le E hη T).trans_eq ?_
     rw [← hKdef]
-    have hbal := mul_add_div_eq_two_mul_sqrt (show (0 : ℝ) < T * K / 2 by positivity) hL
+    have hbal := Experts.sqrt_div_mul_add_div_sqrt_div hL
+      (show (0 : ℝ) < T * K / 2 by positivity)
     have hdiv_eq : (log (K : ℝ)) / (T * K / 2) = 2 * log K / (T * K) := by ring
     have hsqrt_eq : 2 * √((T * K / 2 : ℝ) * log K) = √(2 * T * K * log K) := by
       calc 2 * √((T * K / 2 : ℝ) * log K)
