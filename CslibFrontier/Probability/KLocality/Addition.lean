@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.KLocality.ColumnCounts
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Algebra.Group.Fin.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Probability.KLocality.Energy
 
 /-!
 # One hidden bit per modular addition
