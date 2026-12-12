@@ -11558,7 +11558,7 @@ theorem mem_scored_marks (ordinal : Context m → TerminalFrame → ℕ → Opti
 open Classical Cslib.StreamArithmetic in
 include inverse in
 /-- Count a bucket of retained sources from a relational description of their guarded histories.
-A source in the bucket needs exactly one eligible history with the prescribed stream. -/
+A source in the bucket needs exactly one eligible history with the prescribed rounded word. -/
 theorem scored_marks_length {I : Type}
     (ordinal : Context m → TerminalFrame → ℕ → Option ℕ)
     (read : Node K → ℕ → ℕ → Dig) (place : ℕ) (forward : Bool) (word y : ℕ)
@@ -11573,7 +11573,8 @@ theorem scored_marks_length {I : Type}
         eligible (cursor i) node
     (∀ x node, LegalSource node → g.mark node = true → g.Reach (x, node) finish →
       eligible x node → ∃ i ∈ sources, x = cursor i) →
-    (∀ i ∈ sources, ∀ node, starts i node → read node (cursor i) = digits i) →
+    (∀ i ∈ sources, ∀ node, starts i node →
+      scoreWord (read node (cursor i)) place = scoreWord (digits i) place) →
     (∀ i ∈ sources, scoreWord (digits i) place = word → ∃! node, starts i node) →
     ((ScoreTerminalTour.tour g place read).marks forward (height + (2 * (place + 5) + 2))
       ((word, y), .motion (.motion (.complete [])))).length =
@@ -13804,7 +13805,8 @@ theorem scored_marks_length_of_ports {I : Type}
         ResolvesOrigin F a p rounds N left select (root.withOrdinal i) x o u v token ∧
           TerminalFrame.completionEndpoint p rounds N (root.withOrdinal i) o.stack v = some y)) →
     (∀ j ∈ sources, ∀ k i, index (cursor j) k = some i → exposed (cursor j) i →
-      lookup (cursor j) i = some y → read k (cursor j) = digits j) →
+      lookup (cursor j) i = some y →
+      scoreWord (read k (cursor j)) place = scoreWord (digits j) place) →
     (∀ j ∈ sources, scoreWord (digits j) place = word →
       ∃! i, exposed (cursor j) i ∧ lookup (cursor j) i = some y) →
     ((ScoreTerminalTour.tour motion place read).marks forward (height + (2 * (place + 5) + 2))

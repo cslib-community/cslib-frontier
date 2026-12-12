@@ -284,9 +284,10 @@ theorem marks_taskClamped_scoreBucket {HP : FourthRootHierarchyParams 16 1 16 32
     (∀ s a, LegalMotion a ∧ LegalCursor s ∧ motion.mark a = true ∧
       motion.Reach (s, a) (cursor y, target) ∧ eligible s a ↔
         ∃ x ∈ sources, s = cursor x ∧ ∃ i, port x i = some y ∧ start x i a) →
-    (∀ s a, ¬eligible s a → streamVal (fun j => (readPort a s j).val) = 0) →
+    (∀ s a, ¬eligible s a → scoreWord (readPort a s) t = 0) →
     (∀ x i, x ∈ sources → port x i = some y → ∃! a, start x i a) →
-    (∀ x a, x ∈ sources → eligible (cursor x) a → readPort a (cursor x) = read x) →
+    (∀ x a, x ∈ sources → eligible (cursor x) a →
+      scoreWord (readPort a (cursor x)) t = scoreWord (read x) t) →
     ((ScoreTerminalTour.tour motion t readPort).marks true
       (h + (2 * (t + 5) + 2)) ((q, cursor y), .motion target)).length =
       #{x ∈ sources | scoreWord (read x) t = q} := by
@@ -296,7 +297,7 @@ theorem marks_taskClamped_scoreBucket {HP : FourthRootHierarchyParams 16 1 16 32
     hreach ?_ ?_ ?_ true
   · intro s a hw
     by_contra hn
-    exact hq.ne' (hw.symm.trans (scoreWord_eq_zero (hzero s a hn) t))
+    exact hq.ne' (hw.symm.trans (hzero s a hn))
   · intro x a hx ha
     exact hreadPort x a hx ((hreach (cursor x) a).mpr ⟨x, hx, rfl, ha⟩).2.2.2.2
   · intro x hx hw

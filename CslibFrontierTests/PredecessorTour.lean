@@ -677,10 +677,11 @@ private theorem twoPortTour_reach (x : Bool) (p : ℕ) :
 open Cslib.StreamArithmetic in
 -- Two different source cursors have equal positive rounded scores at the same target.
 -- The same ordinal routes the two cursors to different starts. A zero stream removes an
--- ineligible cursor from the positive bucket before counting.
+-- ineligible cursor from the positive bucket before counting. The remaining cursor
+-- agrees with its source digits through place four and differs at every later place.
 example :
     let read (_ : Node) (_ : Bool) (_ : ℕ) := toDig 1
-    let filtered (_ : Node) (x : Bool) (_ : ℕ) := toDig (if x then 0 else 1)
+    let filtered (_ : Node) (x : Bool) (j : ℕ) := toDig (if !x && j ≤ 4 then 1 else 0)
     let scored := ScoreTerminalTour.tour twoPortTour 0 read
     let scoredFiltered := ScoreTerminalTour.tour twoPortTour 0 filtered
     ((scored.marks true 16 ((1, true), .motion (.rdy []))).length = 2) ∧
@@ -751,7 +752,7 @@ example :
     (fun x _ => x = false) hreachFiltered heligible
     (fun x i hx _ => by
       obtain rfl := Finset.mem_singleton.mp hx
-      exact ⟨.start 0, rfl, rfl⟩)
+      exact ⟨.start 0, rfl, scoreWord_congr fun j hj => by simp [filtered, digits, read, hj]⟩)
     (fun x _ _ => hunique x) true
   simpa [sources, hw] using hf
 

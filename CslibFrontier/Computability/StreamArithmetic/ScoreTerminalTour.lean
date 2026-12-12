@@ -3186,7 +3186,7 @@ theorem marks_motion_length_guardMarks {P : κ → Prop} {Q : S → Prop} (ht : 
 
 open Classical Finset in
 /-- Count a rounded bucket by projecting eligible terminal starts to their sources. Each
-source in the bucket has one accepted start using its prescribed signed-digit stream.
+source in the bucket has one accepted start whose rounded word agrees at place `t`.
 Both eligibility and the accepted start may depend on the source cursor. -/
 theorem marks_sourceBucket_length_of_starts {S κ ι φ β X : Type}
     (m : Tour S κ ι φ β) (t : ℕ) (read : κ → S → ℕ → Dig)
@@ -3198,7 +3198,8 @@ theorem marks_sourceBucket_length_of_starts {S κ ι φ β X : Type}
       P a ∧ Q s ∧ m.mark a = true ∧ m.Reach (s, a) (y, k) ∧ eligible s a ↔
         ∃ x ∈ sources, s = cursor x ∧ accepts x a)
     (heligible : ∀ s a, scoreWord (read a s) t = q → eligible s a)
-    (hread : ∀ x a, x ∈ sources → accepts x a → read a (cursor x) = digits x)
+    (hread : ∀ x a, x ∈ sources → accepts x a →
+      scoreWord (read a (cursor x)) t = scoreWord (digits x) t)
     (hunique : ∀ x ∈ sources, scoreWord (digits x) t = q → ∃! a, accepts x a)
     (forward : Bool) :
     ((tour m t read).marks forward (h + (2 * (t + 5) + 2)) ((q, y), .motion k)).length =
@@ -3220,7 +3221,7 @@ theorem marks_sourceBucket_length_of_starts {S κ ι φ β X : Type}
       obtain ⟨hx, hword⟩ := mem_filter.mp x.property
       obtain ⟨hpa, hqx, hma, hreach, _⟩ :=
         (hreach _ _).mpr ⟨x.val, hx, rfl, hstart x⟩
-      have hw := (congrArg (scoreWord · t) (hread _ _ hx (hstart x))).trans hword
+      have hw := (hread _ _ hx (hstart x)).trans hword
       exact ⟨hpa, hqx, hma, hw, hreach⟩
     · rintro ⟨hpa, hqs, hma, hword, hr⟩
       obtain ⟨x, hx, rfl, ha⟩ := (hreach s a).mp ⟨hpa, hqs, hma, hr, heligible s a hword⟩
@@ -3243,7 +3244,7 @@ theorem marks_sourceBucket_length {S κ ι φ β X I : Type}
         ∃ x ∈ sources, ∃ i, s = cursor x ∧ address x i = some a ∧ accepts x i)
     (heligible : ∀ s a, scoreWord (read a s) t = q → eligible s a)
     (hread : ∀ x i, x ∈ sources → accepts x i →
-      ∃ a, address x i = some a ∧ read a (cursor x) = digits x)
+      ∃ a, address x i = some a ∧ scoreWord (read a (cursor x)) t = scoreWord (digits x) t)
     (hunique : ∀ x ∈ sources, scoreWord (digits x) t = q → ∃! i, accepts x i)
     (forward : Bool) :
     ((tour m t read).marks forward (h + (2 * (t + 5) + 2)) ((q, y), .motion k)).length =

@@ -259,7 +259,7 @@ theorem retainedLookup_eq_of_complete_mark
 open Classical in
 /-- The guarded column tour counts distinct sources in a positive score bucket.
 The exposure uses the clamped row and padded rank. Retained-list agreement covers both
-present and absent ordinals, and accepted marks read the prescribed digit stream.
+present and absent ordinals. Accepted marks agree with the source digits through `t + 4`.
 The outer exposure test must preserve every eligible start.
 With `bound = M`, the coverage premise concerns only earlier budgets. -/
 theorem marks_retained_scoreBucket
@@ -303,8 +303,9 @@ theorem marks_retained_scoreBucket
         concreteParams.θ / 10000) →
     (∀ x ∈ sources, streamVal (fun j => (read x j).val) ≠ 0 →
       classify.Admits concreteParams.θ (entry x y) (rank x)) →
-    (∀ s k, ¬eligible s k → streamVal (fun j => (readPort k s j).val) = 0) →
-    (∀ x ∈ sources, ∀ k, eligible x.val k → readPort k x.val = read x) →
+    (∀ s k, ¬eligible s k → scoreWord (readPort k s) t = 0) →
+    (∀ x ∈ sources, ∀ k, eligible x.val k →
+      ∀ j ≤ t + 4, readPort k x.val j = read x j) →
     (∀ s k, eligible s k → exposed (s, k) = true) →
     ((ScoreTerminalTour.tour (g.guardMarks exposed) t readPort).marks true
       (height + (2 * (t + 5) + 2)) ((word, y.val), .motion (.motion (.complete [])))).length =
@@ -328,7 +329,7 @@ theorem marks_retained_scoreBucket
       exposed (s, k) = true := by
     apply hexposed
     by_contra absent
-    exact hword.ne' (hw.symm.trans (scoreWord_eq_zero (hzero s k absent) t))
+    exact hword.ne' (hw.symm.trans (hzero s k absent))
   rw [ScoreTerminalTour.marks_motion_length_guardMarks g t readPort hsound htarget trivial
     hbelow exposed true
     (SourceTour.retainedGraph_mark_complete p concreteParams.k N root left back F a ordinal [])
@@ -337,7 +338,8 @@ theorem marks_retained_scoreBucket
   refine marks_taskClamped_scoreBucket Q p τ (fun {m} hm => hcover m (hm.trans_le hM)) σ y
     (fun x => keep root x.val) b (fun x hx => htests x (mem_filter.mpr ⟨mem_univ _, hx⟩))
     g hsound cursor start sink htarget trivial hbelow read readPort eligible t hword
-    classify entry rank he hr hread ?_ hzero ?_ (fun x k hx => hdigit x hx k)
+    classify entry rank he hr hread ?_ hzero ?_ (fun x k hx hk =>
+      scoreWord_congr (hdigit x hx k hk))
   · intro s k
     constructor
     · rintro ⟨hlegal, _, hmark, hreach, x, hx, rfl, hadmit, i, f, hf, hk⟩

@@ -237,10 +237,13 @@ theorem detectorTourRankDigit_value (B : HierarchyBase HP) (p : EstimatorParams)
       count t bucket = min HP.J #{x ∈ sources | scoreWord (read x) t = bucket} := by
     apply congrArg (min HP.J)
     apply ScoreTerminalTour.marks_sourceBucket_length motion t readPort hs htarget hy hb
-      sources port cursor address read eligible hreach ?_ hreadPort ?_ true
+      sources port cursor address read eligible hreach ?_ ?_ ?_ true
     · intro s a hw
       by_contra hn
       exact hpos.ne' (hw.symm.trans (scoreWord_eq_zero (hzero s a hn) t))
+    · intro x i' hx hi
+      obtain ⟨a, ha, hd⟩ := hreadPort x i' hx hi
+      exact ⟨a, ha, congrArg (scoreWord · t) hd⟩
     · intro x _ hw
       have hn : score x ≠ 0 := by
         intro hz

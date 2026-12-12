@@ -44,6 +44,18 @@ private theorem le_scoreWord_iff {x : ℕ → Dig} {t q : ℕ} (hq : 0 < q) :
   rw [scoreWord, le_min_iff]
   omega
 
+/-- A rounded score word only reads digits through place `t + 4`, inclusive. -/
+theorem scoreWord_congr {read reference : ℕ → Dig} {t : ℕ}
+    (h : ∀ j ≤ t + 4, read j = reference j) :
+    scoreWord read t = scoreWord reference t := by
+  have prefixEq : intPrefix (fun j => (read j).val) (t + 4) =
+      intPrefix (fun j => (reference j).val) (t + 4) := by
+    unfold intPrefix
+    refine sum_congr rfl fun j hj => ?_
+    have he := h j (Nat.le_of_lt_succ (mem_range.mp hj))
+    simp only [he]
+  simp only [scoreWord, prefixEq]
+
 /-- A zero score rounds to zero even when its signed digits are nonzero. -/
 theorem scoreWord_eq_zero {x : ℕ → Dig} (hx : streamVal (fun j => (x j).val) = 0) (t : ℕ) :
     scoreWord x t = 0 := by

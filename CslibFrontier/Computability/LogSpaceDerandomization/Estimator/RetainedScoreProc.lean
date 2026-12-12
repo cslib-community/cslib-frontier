@@ -766,32 +766,66 @@ coordinate and the padded row rank. An absent or out-of-range ordinal rejects. -
     (U * streamPrefix (fun j => (x.finalRankDigits pos capacity cap j).val) precision)))
 
 open Classical in
-/-- An exposed source has a present endpoint at its recovered ordinal. The strict
-first-coordinate test excludes holes even when the padded rank is nonzero. -/
+/-- The native exposure decision accepts precisely an in-range retained ordinal with a
+present endpoint that passes the entry and padded rank tests. -/
+theorem retainedExposure_eq_true_iff {ι : Type} {K : ℕ} (m walk capacity N : ℕ)
+    (q : KeptVisitInput) (k : Node K) (c : RowAccessClass) {θ : ℝ} (hθ : 0 ≤ θ)
+    (b precision : ℕ) (keep : ℕ → ℕ → Bool) (x : RetentionInputDigits ι)
+    (pos : ℕ → Option ι) :
+    let cap := compatibleCapacity capacity 1 0
+    let U : ℝ := 2 ^ (b + 3)
+    let entry (y : ι) := U * streamPrefix (fun j => (x.entry y 0 j).val) precision
+    let rank := U * streamPrefix (fun j => (x.finalRankDigits pos capacity cap j).val) precision
+    retainedExposure m walk capacity N q k c θ b precision keep x pos = true ↔
+    ∃ (i : Fin cap) (y : ι), retainedOrdinal m walk capacity N q k keep = some i.val ∧
+      pos i.val = some y ∧ c.Admits θ (entry y) rank := by
+  intro cap U entry rank
+  unfold retainedExposure
+  cases ho : retainedOrdinal m walk capacity N q k keep with
+  | none => simp [cap]
+  | some i =>
+    by_cases hi : i < cap
+    · have hcap : i < compatibleCapacity capacity 1 0 := hi
+      simp only [Option.getD_some, hcap, ite_true, Option.any_some, decide_eq_true_eq]
+      cases hp : pos i with
+      | none =>
+        have hz : (2 : ℝ) ^ (b + 3) * streamPrefix
+            (fun j => (x.firstRankOperand pos i j).val) precision = 0 := by
+          simp [RetentionInputDigits.firstRankOperand, hp, zeroDig, streamPrefix]
+        have ht : 0 ≤ c.entryThreshold θ := by
+          cases c <;> unfold RowAccessClass.entryThreshold <;> positivity
+        refine iff_of_false (fun h => (not_lt_of_ge ht) (hz ▸ h.1)) ?_
+        rintro ⟨j, y, hj, hpos, _⟩
+        have hji := Option.some.inj hj
+        rw [← hji, hp] at hpos
+        cases hpos
+      | some y =>
+        simp only [RetentionInputDigits.firstRankOperand, hp, Option.elim_some]
+        change c.Admits θ (entry y) rank ↔ _
+        constructor
+        · intro hadmit
+          exact ⟨⟨i, hi⟩, y, rfl, hp, hadmit⟩
+        · rintro ⟨j, z, hj, hpos, hadmit⟩
+          have hji := Option.some.inj hj
+          rw [← hji, hp] at hpos
+          obtain rfl := Option.some.inj hpos
+          exact hadmit
+    · have hcap : ¬ i < compatibleCapacity capacity 1 0 := hi
+      simp only [Option.getD_some, hcap, ite_false, Option.any_none, Bool.false_eq_true, false_iff]
+      rintro ⟨j, _, hj, _⟩
+      exact hi ((Option.some.inj hj).symm ▸ j.isLt)
+
+open Classical in
+/-- An exposed source has a present endpoint at its recovered ordinal. -/
 theorem retainedExposure_endpoint {ι : Type} {K : ℕ} (m walk capacity N : ℕ)
     (q : KeptVisitInput) (k : Node K) (c : RowAccessClass) {θ : ℝ} (hθ : 0 ≤ θ)
     (b precision : ℕ) (keep : ℕ → ℕ → Bool) (x : RetentionInputDigits ι)
     (pos : ℕ → Option ι)
     (h : retainedExposure m walk capacity N q k c θ b precision keep x pos = true) :
     ∃ i y, retainedOrdinal m walk capacity N q k keep = some i ∧ pos i = some y := by
-  unfold retainedExposure at h
-  generalize he : retainedOrdinal m walk capacity N q k keep = resolved at h
-  cases resolved with
-  | none => simp at h
-  | some i =>
-    have hi : i < compatibleCapacity capacity 1 0 := by
-      by_contra hn
-      simp [hn] at h
-    simp only [Option.getD_some, hi, ite_true, Option.any_some, decide_eq_true_eq] at h
-    cases hp : pos i with
-    | some y => exact ⟨i, y, rfl, hp⟩
-    | none =>
-      have hz : (2 : ℝ) ^ (b + 3) * streamPrefix
-          (fun j => (x.firstRankOperand pos i j).val) precision = 0 := by
-        simp [RetentionInputDigits.firstRankOperand, hp, zeroDig, streamPrefix]
-      have ht : 0 ≤ c.entryThreshold θ := by
-        cases c <;> unfold RowAccessClass.entryThreshold <;> positivity
-      exact (not_lt_of_ge ht (hz ▸ h.1)).elim
+  obtain ⟨i, y, hi, hy, _⟩ :=
+    (retainedExposure_eq_true_iff m walk capacity N q k c hθ b precision keep x pos).mp h
+  exact ⟨i.val, y, hi, hy⟩
 
 open Classical in
 /-- A restored exposure decision from the shared row evaluator uses the selected
