@@ -295,11 +295,11 @@ def wireRows (rows : List SlotRow) (links : List (Coupling ℕ)) : List SlotRow 
 /-- Numbering the result of a typed XOR sequence gives the same rows as the flat fold. -/
 theorem wireRows_renumber {V : Type} [DecidableEq V] (num : Numbering V) (g : SlotGraph V)
     (count : ℕ) (link : Fin count → Coupling V) :
+    let port := Prod.map (fun v => (num.encode v).val) (id : Bool → Bool)
     wireRows (slotRows (num.renumber g))
-        ((List.finRange count).map (fun i =>
-          (((num.encode (link i).1.1).val, (link i).1.2),
-            ((num.encode (link i).2.1).val, (link i).2.2)))) =
+        ((List.finRange count).map fun i => Prod.map port port (link i)) =
       slotRows ((num.expandedNumbering count).renumber (wireAll g count link)) := by
+  dsimp only [Prod.map, id_eq]
   match count with
   | 0 => rfl
   | count + 1 =>
@@ -573,12 +573,11 @@ theorem computableInPolyTime_installCrossRows :
 theorem installCrossRows_renumber {V : Type} [DecidableEq V] (num : Numbering V)
     (g : SlotGraph V) (vertical across : Coupling V) :
     let op := Patch.crossing vertical across
+    let port := Prod.map (fun v => (num.encode v).val) (id : Bool → Bool)
     installCrossRows (slotRows (num.renumber g))
-        (((num.encode vertical.1.1).val, vertical.1.2),
-          ((num.encode vertical.2.1).val, vertical.2.2))
-        (((num.encode across.1.1).val, across.1.2),
-          ((num.encode across.2.1).val, across.2.2)) =
+        (Prod.map port port vertical) (Prod.map port port across) =
       slotRows ((Numbering.installNumbering g num op).renumber (install g op).graph) := by
+  dsimp only [Prod.map, id_eq]
   unfold installCrossRows
   rw [installXorRows_renumber, insertRungRows_renumber]
   have hs : (slotRows (num.renumber g)).length = num.size := by simp [slotRows]
