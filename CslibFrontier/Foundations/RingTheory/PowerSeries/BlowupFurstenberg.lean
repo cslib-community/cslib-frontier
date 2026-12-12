@@ -12,9 +12,7 @@ public import Mathlib.RingTheory.MvPowerSeries.Rename
 
 import CslibFrontier.Foundations.RingTheory.PowerSeries.FurstenbergDiagonal
 import CslibFrontier.Foundations.RingTheory.PowerSeries.MultivariateImplicitRoot
-import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Rat.Init -- shake: keep
-import Mathlib.RingTheory.MvPowerSeries.Order
 import Mathlib.Tactic.Ring
 
 /-!
