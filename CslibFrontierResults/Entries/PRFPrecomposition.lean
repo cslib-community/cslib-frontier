@@ -49,6 +49,24 @@ register_result "block-wise-to-bit-wise-prf" where
     The explicit strict oracle-PPT reduction preserves the real and ideal game laws, including \
     repeat queries and the empty reply for malformed queries."
 
+-- Proposed inventory entry pending the independent source review requested in #5801.
+register_result "deterministic-prefix-free-prf-precomposition" where
+  title := "Deterministic prefix-free precomposition preserves word PRF security"
+  topic := "cryptography"
+  sources := [
+    { paper := BonehShoup2023, theorem := "Theorem 6.8",
+      locator := "v0.6, Section 6.6, printed p. 235" }
+  ]
+  theorems := [Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFreeEncoding]
+  scope := "Uniform strict oracle-PPT word tests with empty auxiliary input, uniform n-bit keys, \
+    and fixed-width bit replies at each security level. The source domain has a polynomial-time \
+    recognizer. The deterministic polynomial-time encoder maps valid messages injectively to \
+    nonempty, prefix-free words in the target domain. The reduction forwards full replies and \
+    preserves both game laws, including repeated queries and empty replies to malformed \
+    requests. In the bounded-block specialization with polynomial-time unary width and cap \
+    schedules, words concatenate positive-width blocks, and security can be taken against tests \
+    whose queries are nonempty and in-domain. General typed domains remain open under #4894."
+
 register_result "randomized-prefix-free-prf-composition" where
   title := "Randomized prefix-free precomposition preserves PRF security"
   topic := "cryptography"
