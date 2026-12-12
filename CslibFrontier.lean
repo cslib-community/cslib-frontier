@@ -7409,6 +7409,7 @@ public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapsho
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.TseitinExpander
 public import CslibFrontier.Crypto.Computational.RLWE.TFHE
 public import CslibFrontier.Computability.WordRAM.Invariance
+public import CslibFrontier.Probability.KLocality.Exposure
 public import CslibFrontier.MachineLearning.LossMinimization.StochasticGradientDescent
 public import CslibFrontier.Foundations.BooleanAnalysis.HastadTest
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Representation
@@ -7979,6 +7980,7 @@ public import CslibFrontier.Crypto.Protocols.Cipher.FeistelNetworks.Concrete
 public import CslibFrontier.Computability.MCSP.Partial
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.RandomGraph
 public import CslibFrontier.Foundations.Combinatorics.LineCode.HighRate
+public import CslibFrontier.Probability.KLocality.Support
 public import CslibFrontier.Algorithms.Lean.MaxCut.Derandomized
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.Defs
 public import CslibFrontier.Computability.RelationProgram
@@ -9985,6 +9987,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Shared
 public import CslibFrontier.Computability.MCSP.SuccinctNP
 public import CslibFrontier.Foundations.NumberTheory.SylvesterSchurLucasKummerAndCyclotomicPrimes.SylvesterSchur
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+public import CslibFrontier.Probability.KLocality.Energy
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalVisit
 public import CslibFrontier.Logics.Propositional.CSP.DictatorVsNoNotables
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GreedyColoring
