@@ -592,7 +592,14 @@ class LiveRepositoryTests(unittest.TestCase):
             self.assertTrue((REPO / rel).exists(), f"missing blueprint path: {rel}")
 
         bp = blueprints.extract_blueprints(REPO)
-        self.assertGreaterEqual(bp["stats"]["landmarks"], 7)
+        # Completed theorems leave the priority list. Count numbered items independently
+        # of the extractor's Markdown link syntax so a dropped item still fails the test.
+        roadmap = (REPO / "ROADMAP.md").read_text(encoding="utf-8")
+        priority = roadmap.partition("### Landmark theorems")[2].partition("\n##")[0]
+        ranks = [int(n) for n in re.findall(r"^[ \t]*(\d+)\.[ \t]+", priority, re.M)]
+        self.assertTrue(ranks, "missing or empty priority landmark list in ROADMAP.md")
+        self.assertEqual(bp["stats"]["landmarks"], len(ranks))
+        self.assertEqual([item["rank"] for item in bp["landmarks"]], ranks)
         self.assertGreaterEqual(bp["stats"]["optional"], 4)
         self.assertGreaterEqual(bp["stats"]["programs"], 10)
         self.assertGreaterEqual(bp["stats"]["directions"], 200)
