@@ -343,7 +343,8 @@ theorem twoGood_gndPriceMap_tests :
   dsimp only
   let z : (Fin 2 → ℝ) → Fin 2 → ℝ := fun p => ![p 1 - p 0, p 0 - p 1]
   have hpEq_mem : (![1 / 2, 1 / 2] : Fin 2 → ℝ) ∈ priceSimplex (Fin 2) :=
-    ⟨fun g => by fin_cases g <;> norm_num, by norm_num [Fin.sum_univ_two]⟩
+    ⟨fun g => by fin_cases g <;> norm_num,
+      by norm_num [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one]⟩
   have hnonpos : ∀ g : Fin 2, z ![1 / 2, 1 / 2] g ≤ 0 := fun g => by
     fin_cases g <;> simp [z]
   have hfix : Function.IsFixedPt (gndPriceMap z) ![1 / 2, 1 / 2] :=
@@ -352,7 +353,8 @@ theorem twoGood_gndPriceMap_tests :
     (isWalrasianEquilibrium_iff_isFixedPt_gndPriceMap
       (fun g => by fin_cases g <;> norm_num) (twoGood_walras _)).2 hfix
   have hpOff_mem : (![1 / 3, 2 / 3] : Fin 2 → ℝ) ∈ priceSimplex (Fin 2) :=
-    ⟨fun g => by fin_cases g <;> norm_num, by norm_num [Fin.sum_univ_two]⟩
+    ⟨fun g => by fin_cases g <;> norm_num,
+      by norm_num [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one]⟩
   have hnot : ¬ Function.IsFixedPt (gndPriceMap z) ![1 / 3, 2 / 3] := fun h => by
     have hle := (isFixedPt_gndPriceMap_iff (twoGood_walras _)).1 h 0
     simp only [z, Matrix.cons_val_zero, Matrix.cons_val_one] at hle
@@ -369,8 +371,16 @@ theorem twoGood_gndPriceMap_tests :
     rw [gndPriceMap_apply, hsum_max]
     simp only [z, Matrix.cons_val_zero, Matrix.cons_val_one]
     norm_num
-  have hlt_ratio := lt_gndPriceMap_div (z := z) (p := ![1 / 3, 2 / 3]) (i := 1) (j := 0)
-    (by norm_num) (by norm_num [z]) (by norm_num [z])
+  have hpOff1 : (0 : ℝ) < (![1 / 3, 2 / 3] : Fin 2 → ℝ) 1 := by
+    simp only [Matrix.cons_val_one]
+    norm_num
+  have hz1 : z ![1 / 3, 2 / 3] 1 ≤ 0 := by
+    simp only [z, Matrix.cons_val_zero, Matrix.cons_val_one]
+    norm_num
+  have hz0 : 0 < z ![1 / 3, 2 / 3] 0 := by
+    simp only [z, Matrix.cons_val_zero, Matrix.cons_val_one]
+    norm_num
+  have hlt_ratio := lt_gndPriceMap_div (z := z) (p := ![1 / 3, 2 / 3]) hpOff1 hz1 hz0
   obtain ⟨pStar, hpStar, hfixStar⟩ := exists_isFixedPt_gndPriceMap twoGood_continuousOn
   have hleStar := (isFixedPt_gndPriceMap_iff (twoGood_walras pStar)).1 hfixStar
   have h0 : z pStar 0 ≤ 0 := hleStar 0

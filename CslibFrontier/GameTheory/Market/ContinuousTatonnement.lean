@@ -120,14 +120,14 @@ theorem isOpen_posOrthant [Finite G] : IsOpen (posOrthant G) := by
 
 /-- Unit-speed continuous tâtonnement `IsContinuousTatonnementOn Z (fun _ z => z) s p` is
 equivalent to `HasDerivAt p (Z (p t)) t` for all `t ∈ s`. -/
-theorem isContinuousTatonnementOn_unit_iff [Fintype G] {Z : (G → ℝ) → G → ℝ} {s : Set ℝ}
+theorem isContinuousTatonnementOn_unit_iff {Z : (G → ℝ) → G → ℝ} {s : Set ℝ}
     {p : ℝ → G → ℝ} :
     IsContinuousTatonnementOn Z (fun _ z => z) s p ↔ ∀ t ∈ s, HasDerivAt p (Z (p t)) t :=
   forall₂_congr fun _ _ => hasDerivAt_pi.symm
 
 /-- Weighted continuous tâtonnement `IsContinuousTatonnementOn Z (fun g z => α g * z) s p` is
 equivalent to `HasDerivAt p (fun g => α g * Z (p t) g) t` for all `t ∈ s`. -/
-theorem isContinuousTatonnementOn_iff_hasDerivAt_smul [Fintype G] {Z : (G → ℝ) → G → ℝ}
+theorem isContinuousTatonnementOn_iff_hasDerivAt_smul {Z : (G → ℝ) → G → ℝ}
     {α : G → ℝ} {s : Set ℝ} {p : ℝ → G → ℝ} :
     IsContinuousTatonnementOn Z (fun g z => α g * z) s p ↔
       ∀ t ∈ s, HasDerivAt p (fun g => α g * Z (p t) g) t :=

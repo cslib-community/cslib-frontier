@@ -551,8 +551,10 @@ theorem existsUnique_scarf_tatonnement {p₀ : Fin 3 → ℝ} (hp₀ : p₀ ∈ 
     have hγd' : IsIntegralCurveOn γ (fun _ q j => (1 : ℝ) * scarfExcessDemand q j)
         (Set.Icc a b) := fun τ hτ => by
       simpa only [one_mul] using hγd τ hτ
+    have hγa_sum : ∑ j : Fin 3, γ a j ^ 2 / (1 : ℝ) = S₀ := by
+      simpa only [Set.mem_preimage, Set.mem_singleton_iff, div_one] using hγa.2.1
     have hsum' := tatonnementLyapunov_zero_const_on_Icc satisfiesWalrasLaw_scarfExcessDemand
-      (fun _ : Fin 3 => one_pos) hγd' hγU (by simpa only [div_one] using hγa.2.1) t ht
+      (fun _ : Fin 3 => one_pos) hγd' hγU hγa_sum t ht
     have hsum : ∑ j : Fin 3, γ t j ^ 2 = S₀ := by simpa only [div_one] using hsum'
     have hprod := scarf_prod_const_on_Icc hγd hγU hγa.2.2 t ht
     exact ⟨scarf_mem_invariant_box hS₀ (hγU t ht) hsum hprod, hsum, hprod⟩
