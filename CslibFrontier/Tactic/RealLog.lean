@@ -386,10 +386,9 @@ private def mkPowPosPf (rc : RealCache) (a n ha : Expr) : MetaM Expr :=
     (← canonPartialOrder rc) a (← canonRealClass rc ``PosMulStrictMono)
     (← canonRealClass rc ``ZeroLEOneClass) ha n
 
-private def mkPowNonnegPf (rc : RealCache) (a n ha : Expr) : MetaM Expr :=
-  return mkApp8 (mkConst ``pow_nonneg zeroLs) realExpr (← canonRealClass rc ``MonoidWithZero)
-    (← canonPartialOrder rc) a (← canonRealClass rc ``ZeroLEOneClass)
-    (← canonRealClass rc ``PosMulMono) ha n
+private def mkPowNonnegPf (rc : RealCache) (a n ha : Expr) : MetaM Expr := do
+  let (mwzI, prI, z1I, pmI) ← canonMwzOrder rc
+  return mkApp8 (mkConst ``pow_nonneg zeroLs) realExpr mwzI prI a z1I pmI ha n
 
 private def mkZPowOrderPf (rc : RealCache) (nm : Name) (a z ha : Expr) : MetaM Expr := do
   let (gwzI, poI, pmrI) ← canonGwzOrder rc
@@ -456,7 +455,8 @@ private structure SideState where
   natPosMap : Std.HashMap Expr Expr := {}
   natGeOneMap : Std.HashMap Expr Expr := {}
   natGtOneMap : Std.HashMap Expr Expr := {}
-  hasLogSign : Std.HashSet Expr := {}
+  hasLogPos : Std.HashSet Expr := {}
+  hasLogNonneg : Std.HashSet Expr := {}
   posMemo : Std.HashMap Expr (Option Expr) := {}
   nonnegMemo : Std.HashMap Expr (Option Expr) := {}
   gtOneMemo : Std.HashMap Expr (Option Expr) := {}
@@ -477,6 +477,8 @@ private def buildSideCache (rc : RealCache) : MetaM SideCache := do
   let oE ← mkRealOne rc
   let leI ← canonLE rc
   let ltI ← canonLT rc
+  let insertNew (m : Std.HashMap Expr Expr) (k v : Expr) :=
+    if m.contains k then m else m.insert k v
   for d in lctx do
     if d.isImplementationDetail then continue
     let ty ← instantiateMVars d.type
@@ -489,23 +491,23 @@ private def buildSideCache (rc : RealCache) : MetaM SideCache := do
         if ← isSameInst inst ltI then
           match ← canonRealNatLit? rc l with
           | some 0 =>
-            st := { st with posMap := st.posMap.insert r pf }
+            st := { st with posMap := insertNew st.posMap r pf }
             let rc' := r.cleanupAnnotations
             if rc'.isAppOfArity ``Real.log 1 then
-              st := { st with hasLogSign := st.hasLogSign.insert (rc'.getArg! 0) }
-          | some 1 => st := { st with gtOneMap := st.gtOneMap.insert r pf }
+              st := { st with hasLogPos := st.hasLogPos.insert (rc'.getArg! 0) }
+          | some 1 => st := { st with gtOneMap := insertNew st.gtOneMap r pf }
           | some k =>
-            if k ≥ 2 then
+            if k ≥ 2 && !st.gtOneMap.contains r then
               let h1r ← mkPreorder3 rc ``lt_trans oE l r (← mkOneLtOfNatPf rc k) pf
               st := { st with gtOneMap := st.gtOneMap.insert r h1r }
           | none => ltEdges := ltEdges.push (l, r, pf)
       else if α == natExpr then
         if ← isSameInst inst natLTInst then
           match ← canonNatVal? l with
-          | some 0 => st := { st with natPosMap := st.natPosMap.insert r pf }
-          | some 1 => st := { st with natGtOneMap := st.natGtOneMap.insert r pf }
+          | some 0 => st := { st with natPosMap := insertNew st.natPosMap r pf }
+          | some 1 => st := { st with natGtOneMap := insertNew st.natGtOneMap r pf }
           | some k =>
-            if k ≥ 2 then
+            if k ≥ 2 && !st.natGtOneMap.contains r then
               let h2r := mkApp5 (mkConst ``Nat.lt_of_le_of_lt) (mkNatLit 2) l r
                 (mkNatLeLitPf 2 k) pf
               let h1r := mkApp5 (mkConst ``Nat.lt_trans) (mkNatLit 1) (mkNatLit 2) r
@@ -518,29 +520,29 @@ private def buildSideCache (rc : RealCache) : MetaM SideCache := do
         if ← isSameInst inst leI then
           match ← canonRealNatLit? rc l with
           | some 0 =>
-            st := { st with nonnegMap := st.nonnegMap.insert r pf }
+            st := { st with nonnegMap := insertNew st.nonnegMap r pf }
             let rc' := r.cleanupAnnotations
             if rc'.isAppOfArity ``Real.log 1 then
-              st := { st with hasLogSign := st.hasLogSign.insert (rc'.getArg! 0) }
-          | some 1 => st := { st with geOneMap := st.geOneMap.insert r pf }
+              st := { st with hasLogNonneg := st.hasLogNonneg.insert (rc'.getArg! 0) }
+          | some 1 => st := { st with geOneMap := insertNew st.geOneMap r pf }
           | some k =>
-            if k ≥ 2 then
+            if k ≥ 2 && !st.gtOneMap.contains r then
               let h1r ← mkPreorder3 rc ``lt_of_lt_of_le oE l r (← mkOneLtOfNatPf rc k) pf
               st := { st with gtOneMap := st.gtOneMap.insert r h1r }
           | none => leEdges := leEdges.push (l, r, pf)
       else if α == natExpr then
         if ← isSameInst inst natLEInst then
           match ← canonNatVal? l with
-          | some 1 => st := { st with natGeOneMap := st.natGeOneMap.insert r pf }
+          | some 1 => st := { st with natGeOneMap := insertNew st.natGeOneMap r pf }
           | some k =>
-            if k ≥ 2 then
+            if k ≥ 2 && !st.natGtOneMap.contains r then
               let h1r := mkApp5 (mkConst ``Nat.le_trans) (mkNatLit 2) l r (mkNatLeLitPf 2 k) pf
               st := { st with natGtOneMap := st.natGtOneMap.insert r h1r }
           | none => natLeEdges := natLeEdges.push (l, r, pf)
     else if t.isAppOfArity ``Ne 3 then
       if t.getArg! 0 == realExpr then
         if (← canonRealNatLit? rc (t.getArg! 2)) == some 0 then
-          st := { st with neZeroMap := st.neZeroMap.insert (t.getArg! 1) pf }
+          st := { st with neZeroMap := insertNew st.neZeroMap (t.getArg! 1) pf }
   -- Bounded 3-round transitive closure over LCtx ℝ and ℕ inequalities (`0 < a ≤ b`, `1 < a ≤ b`).
   for _ in [:3] do
     let mut changed := false
@@ -631,9 +633,12 @@ where
       match ← canonNatVal? (t.getArg! 2), ← canonNatVal? (t.getArg! 4) with
       | some m, some e =>
         if e > 12 then return none
-        else if (t.getArg! 3).cleanupAnnotations.isConstOf ``Bool.true then
+        let signArg := (t.getArg! 3).cleanupAnnotations
+        if signArg.isConstOf ``Bool.true then
           return some (mkRat (Int.ofNat m) (10 ^ e))
-        else return some (Int.ofNat (m * 10 ^ e), 1)
+        else if signArg.isConstOf ``Bool.false then
+          return some (Int.ofNat (m * 10 ^ e), 1)
+        else return none
       | _, _ => return none
     if t.isAppOfArity ``Nat.cast 3 then
       if !(← isCanonRealUnary rc t ``NatCast) then return none
@@ -952,23 +957,35 @@ where
 
 /-- Check whether a type is a numeric (`ℝ`/`ℕ`/`ℤ`/`ℚ`) order/equality proposition relevant to
 `linarith`/`nlinarith`. -/
-private def isNumType (α : Expr) : Bool :=
+private def isNumTypeCore (α : Expr) : Bool :=
   α == realExpr || α == natExpr || α == intExpr || α == ratExpr
 
-private partial def isOrderPropCore (e : Expr) : Bool :=
-  let t := e.cleanupAnnotations
-  if t.isAppOfArity ``LE.le 4 || t.isAppOfArity ``LT.lt 4 then isNumType (t.getArg! 0)
-  else if let some (α, _, _) := t.eq? then isNumType α
-  else if t.isAppOfArity ``Ne 3 then isNumType (t.getArg! 0)
-  else if t.isAppOfArity ``Not 1 then isOrderPropCore (t.getArg! 0)
-  else if t.isAppOfArity ``And 2 then isOrderPropCore (t.getArg! 0) || isOrderPropCore (t.getArg! 1)
-  else false
-
-private def isOrderProp (e : Expr) : MetaM Bool := do
-  if isOrderPropCore e then return true
-  if let .const nm _ := e.cleanupAnnotations.getAppFn then
+private def isNumType (α : Expr) : MetaM Bool := do
+  let t := α.cleanupAnnotations
+  if isNumTypeCore t then return true
+  if let .const nm _ := t.getAppFn then
     if ← isReducible nm then
-      return isOrderPropCore (← whnfR e)
+      return isNumTypeCore (← whnfR t).cleanupAnnotations
+  return false
+
+private partial def isOrderProp (e : Expr) : MetaM Bool := do
+  let t := e.cleanupAnnotations
+  if t.isAppOfArity ``LE.le 4 || t.isAppOfArity ``LT.lt 4 ||
+      t.isAppOfArity ``GE.ge 4 || t.isAppOfArity ``GT.gt 4 then
+    return ← isNumType (t.getArg! 0)
+  if let some (α, _, _) := t.eq? then
+    return ← isNumType α
+  if t.isAppOfArity ``Ne 3 then
+    return ← isNumType (t.getArg! 0)
+  if t.isAppOfArity ``Not 1 then
+    return ← isOrderProp (t.getArg! 0)
+  if t.isAppOfArity ``And 2 then
+    if ← isOrderProp (t.getArg! 0) then return true
+    return ← isOrderProp (t.getArg! 1)
+  if let .const nm _ := t.getAppFn then
+    if ← isReducible nm then
+      let w := (← whnfR t).cleanupAnnotations
+      if w != t then return ← isOrderProp w
   return false
 
 /-- Collect non-Prop free variables occurring in `e`. -/
@@ -1006,11 +1023,19 @@ private def collectHypTiers (g : MVarId) (mustInclude : Array FVarId)
     let mut subSet : Std.HashSet FVarId := {}
     let mut rest : Array (FVarId × Expr × Std.HashSet FVarId) := #[]
     let mut totalNonMust := 0
+    let mut skippedNonOrder := false
     for d in lctx do
       if d.isImplementationDetail || mustSet.contains d.fvarId then continue
       let ty ← instantiateMVars d.type
-      if ty.hasExprMVar then continue
-      if !(← isOrderProp ty) then continue
+      if ty.hasExprMVar then
+        if ← isProp ty then skippedNonOrder := true
+        continue
+      if !(← isOrderProp ty) then
+        if ty.cleanupAnnotations.isAppOf ``Subtype then
+          skippedNonOrder := true
+        else if ← isProp ty then
+          skippedNonOrder := true
+        continue
       totalNonMust := totalNonMust + 1
       let fvs := collectValFVars lctx ty
       if fvs.all (seeds.contains ·) then
@@ -1031,7 +1056,7 @@ private def collectHypTiers (g : MVarId) (mustInclude : Array FVarId)
       oneHop := oneHopExprs.toList
       hasSubsetNew := subSet.size > 0
       hasOneHopNew := oneHopAdded > 0
-      droppedAfterOneHop := subSet.size + oneHopAdded < totalNonMust
+      droppedAfterOneHop := skippedNonOrder || subSet.size + oneHopAdded < totalNonMust
     }
 
 /-- Run `Mathlib.Tactic.Linarith.linarith` directly in `MetaM` without syntax elaboration. -/
@@ -1095,7 +1120,7 @@ private def tryPositivityDirect (ty : Expr) : MetaM (Option Expr) := do
 /-- Prove a positivity, nonzero, or order side condition using structural zero-TCI rules first,
 then direct `positivity` / pruned `linarith` / `norm_num`, with per-goal memoization. -/
 private def tryProveSide (rc : RealCache) (sc : SideCache) (ty : Expr)
-    (tactics? : Option (Array (TSyntax `tactic)) := none) (usePrunedLin : Bool := true) :
+    (tactics? : Option (Array (TSyntax `tactic)) := none) :
     MetaM (Option Expr) := do
   let ty ← instantiateMVars ty
   if tactics?.isNone then
@@ -1164,10 +1189,7 @@ private def tryProveSide (rc : RealCache) (sc : SideCache) (ty : Expr)
       if !t.hasFVar then
         if ← closesMeta g (← `(tactic| norm_num)) then return ← checkProofType m ty
       if let some pf ← tryPositivityDirect ty then return some pf
-      if usePrunedLin then
-        if ← closesLinarithFast g #[] false (some ty) then return ← checkProofType m ty
-      else
-        if ← runLinarithDirect g false [] false then return ← checkProofType m ty
+      if ← closesLinarithFast g #[] false (some ty) then return ← checkProofType m ty
       return none
   if tactics?.isNone then
     sc.modify fun s => { s with sideMemo := s.sideMemo.insert ty res }
@@ -1271,26 +1293,32 @@ private def mkLogSimpCtx : MetaM Simp.Context := do
   Simp.mkContext { failIfUnchanged := false, zetaDelta := false } #[thms]
 
 private def expandLogsExpr (rc : RealCache) (sc : SideCache) (ctx : Simp.Context)
-    (factorLogs : Bool) (e : Expr) : MetaM Simp.Result := do
+    (factorLogs : Bool) (factoredRef? : Option (IO.Ref Bool)) (e : Expr) : MetaM Simp.Result := do
   let base := Simp.mkDefaultMethodsCore #[]
   let preMethod := if factorLogs then fun expr => do
-      match ← factorLogStep rc expr with | .continue none => base.pre expr | step => return step
+      match ← factorLogStep rc expr with
+      | .continue none => base.pre expr
+      | step =>
+        if let some r := factoredRef? then r.set true
+        return step
     else base.pre
   return (← Simp.main e ctx
     (methods := { base with pre := preMethod, discharge? := fun ty => tryProveSide rc sc ty })).1
 
 private def expandLogsAtTarget (rc : RealCache) (sc : SideCache) (ctx : Simp.Context)
-    (factorLogs : Bool) (g : MVarId) : MetaM MVarId :=
+    (factorLogs : Bool) (factoredRef? : Option (IO.Ref Bool)) (g : MVarId) : MetaM MVarId :=
   g.withContext do
     let ty ← instantiateMVars (← g.getType)
-    applySimpResultToTarget g ty (← expandLogsExpr rc sc ctx factorLogs ty)
+    applySimpResultToTarget g ty (← expandLogsExpr rc sc ctx factorLogs factoredRef? ty)
 
-private def expandLogsAtFVar (rc : RealCache) (sc : SideCache) (ctx : Simp.Context)
-    (factorLogs : Bool) (g : MVarId) (fvar : FVarId) : MetaM (MVarId × FVarId) :=
+private def expandLogsAtFVar (rc : RealCache) (ctx : Simp.Context)
+    (factorLogs : Bool) (factoredRef? : Option (IO.Ref Bool)) (g : MVarId) (fvar : FVarId) :
+    MetaM (MVarId × FVarId) :=
   g.withContext do
+    let scLocal ← buildSideCache rc
     let ty ← instantiateMVars (← fvar.getType)
-    let some (fv', g') ←
-        applySimpResultToLocalDecl g fvar (← expandLogsExpr rc sc ctx factorLogs ty) false
+    let res ← expandLogsExpr rc scLocal ctx factorLogs factoredRef? ty
+    let some (fv', g') ← applySimpResultToLocalDecl g fvar res false
       | return (g, fvar)
     return (g', fv')
 
@@ -1329,12 +1357,15 @@ private def lctxHasAmbientCompositeLog (g : MVarId) : MetaM Bool :=
     for d in ← getLCtx do
       if d.isImplementationDetail then continue
       if hasCompositeLogLit (← instantiateMVars d.type) then return true
+      if let some v := d.value? then
+        if hasCompositeLogLit (← instantiateMVars v) then return true
     return false
 
 /-- Add `0 < Real.log b` or `0 ≤ Real.log b` facts for log bases `b` appearing in the goal or
-added hints, returning the updated goal and the array of newly added `FVarId`s. -/
-private def addLogSignFacts (rc : RealCache) (sc : SideCache) (rk : RelKind) (g : MVarId)
-    (extraFVars : Array FVarId) : MetaM (MVarId × Array FVarId) :=
+added hints, returning the updated goal, refreshed `SideCache`, and newly added `FVarId`s. -/
+private def addLogSignFacts (rc : RealCache) (sc : SideCache) (g : MVarId)
+    (extraFVars : Array FVarId) (allowFull : Bool := false) :
+    MetaM (MVarId × SideCache × Array FVarId) :=
   g.withContext do
     let mut bases ← collectLogBases (← instantiateMVars (← g.getType))
     for fv in extraFVars do
@@ -1342,51 +1373,56 @@ private def addLogSignFacts (rc : RealCache) (sc : SideCache) (rk : RelKind) (g 
         bases ← collectLogBases (← instantiateMVars d.type) bases
     let oneExpr ← mkRealOne rc
     let mut gCur := g
+    let mut scCur := sc
     let mut added : Array FVarId := #[]
     for b in bases do
-      if (← sc.get).hasLogSign.contains b then continue
+      if (← scCur.get).hasLogPos.contains b then continue
+      let hasNn := (← scCur.get).hasLogNonneg.contains b
       let res? ← gCur.withContext do
         if !(← isRealExpr (← inferType b)) then return none
         let gtTy ← mkRealLT rc oneExpr b
         let geTy ← mkRealLE rc oneExpr b
         -- 1. Zero-TCI structural `1 < b`
-        if let some hGt ← proveGtOneStruct? rc sc b then
+        if let some hGt ← proveGtOneStruct? rc scCur b then
           if let some hGt' ← checkProofType hGt gtTy then
             return some (mkApp2 (mkConst ``Real.log_pos) b hGt')
-        -- 2. Closed rational prefilter: skip bases known `≤ 1` immediately!
+        -- 2. Closed rational prefilter: skip `< 1`; handle `= 1` (`1 ≤ b`) and `> 1` (`1 < b`).
         if let some (num, den) ← evalClosedRat? rc b then
-          if num <= Int.ofNat den then return none
-          if let some hGt ← tryProveSide rc sc gtTy (some #[← `(tactic| norm_num)]) then
-            return some (mkApp2 (mkConst ``Real.log_pos) b hGt)
-          return none
-        -- 3. Structural `1 ≤ b` (for `≤` goals, `0 ≤ log b` suffices; for `<`, still try `1 < b`)
-        let hGeStruct? ← match ← proveGeOneStruct? rc sc b with
-          | some h => checkProofType h geTy
-          | none => pure none
-        if rk != .lt then
-          if let some hGe := hGeStruct? then
+          let denI : Int := Int.ofNat den
+          if num < denI then return none
+          if num > denI then
+            if let some hGt ← tryProveSide rc scCur gtTy (some #[← `(tactic| norm_num)]) then
+              return some (mkApp2 (mkConst ``Real.log_pos) b hGt)
+            return none
+          if hasNn then return none
+          if let some hGe ← tryProveSide rc scCur geTy (some #[← `(tactic| norm_num)]) then
             return some (mkApp2 (mkConst ``Real.log_nonneg) b hGe)
-        -- 4. Subset-pruned `linarith` fallback for `1 < b`, then `1 ≤ b`
+          return none
+        -- 3. Try `1 < b` first (so `0 < Real.log b` is available for `<` goals and `field_simp`),
+        --    falling back to `1 ≤ b` only when `1 < b` fails and `0 ≤ Real.log b` is not in `lctx`.
         let tryBound (ty : Expr) (logThm : Name) : MetaM (Option Expr) := do
           let m ← mkFreshExprSyntheticOpaqueMVar ty
           if !b.hasFVar then
             if ← closesMeta m.mvarId! (← `(tactic| norm_num)) then
               if let some pf ← checkProofType m ty then
                 return some (mkApp2 (mkConst logThm) b pf)
-          if ← closesLinarithFast m.mvarId! extraFVars false (some b) (allowFull := false) then
+          if ← closesLinarithFast m.mvarId! extraFVars false (some b) (allowFull := allowFull) then
             if let some pf ← checkProofType m ty then
               return some (mkApp2 (mkConst logThm) b pf)
           return none
         if let some pf ← tryBound gtTy ``Real.log_pos then return some pf
-        if let some hGe := hGeStruct? then
-          return some (mkApp2 (mkConst ``Real.log_nonneg) b hGe)
+        if hasNn then return none
+        if let some hGe ← proveGeOneStruct? rc scCur b then
+          if let some hGe' ← checkProofType hGe geTy then
+            return some (mkApp2 (mkConst ``Real.log_nonneg) b hGe')
         tryBound geTy ``Real.log_nonneg
       if let some pf := res? then
         let (fv, gNext) ← (← gCur.assert (← mkFreshUserName `hlog_sign)
           (← gCur.withContext (inferType pf)) pf).intro1P
         gCur := gNext
+        scCur ← gCur.withContext (buildSideCache rc)
         added := added.push fv
-    return (gCur, added)
+    return (gCur, scCur, added)
 
 private def dsimpDefsAt (defIds : Array Ident) (g : MVarId) (hyp? : Option Name := none) :
     MetaM MVarId := do
@@ -1427,14 +1463,14 @@ private def elaborateHints (hints : Array (TSyntax `term)) (g : MVarId) :
     return (defIds, termHints)
 
 private def processHints (rc : RealCache) (ctx : Simp.Context) (factorLogs liftLogHints : Bool)
-    (defIds : Array Ident) (termHints : Array (TSyntax `term × Expr × Expr)) (g : MVarId) :
+    (factoredRef? : Option (IO.Ref Bool)) (defIds : Array Ident)
+    (termHints : Array (TSyntax `term × Expr × Expr)) (g : MVarId) :
     TacticM (MVarId × Array FVarId × Array FVarId × SideCache) := do
   let mut gCur ← dsimpDefsAt defIds g
   let mut directAdded : Array FVarId := #[]
   let mut liftAdded : Array FVarId := #[]
-  let mut sc ← gCur.withContext (buildSideCache rc)
   for (hStx, pf, ty) in termHints do
-    let (gNext, dFVs, lFVs, scNext) ← gCur.withContext do
+    let (gNext, dFVs, lFVs) ← gCur.withContext do
       let hintName ← mkFreshUserName `hlog_hint
       let (fv, g1) ← (← gCur.assert hintName ty pf).intro1P
       let g1 ← dsimpDefsAt defIds g1 (some hintName)
@@ -1457,7 +1493,7 @@ private def processHints (rc : RealCache) (ctx : Simp.Context) (factorLogs liftL
       let hasLog := hasLogConst ty1
       let mut fvMain := fv
       if hasLog then
-        let (g2, fv') ← expandLogsAtFVar rc sc ctx factorLogs gTmp fv
+        let (g2, fv') ← expandLogsAtFVar rc ctx factorLogs factoredRef? gTmp fv
         gTmp := g2; fvMain := fv'
       outDirect := outDirect.push fvMain
       let some (rk, l, r) ← gTmp.withContext do
@@ -1468,14 +1504,15 @@ private def processHints (rc : RealCache) (ctx : Simp.Context) (factorLogs liftL
       let mut didLift := false
       if !hasTopLog ty1 || liftLogHints || (rk == .eq && !isRawLog) then
         let logPf? ← gTmp.withContext do
+          let scStep ← buildSideCache rc
           let ltZ := mkApp3 (mkConst ``LT.lt zeroLs) realExpr (← canonLT rc) (← mkRealZero rc)
           match rk with
           | .eq =>
-            let rPos? ← if let some hl ← provePos rc sc l then
+            let rPos? ← if let some hl ← provePos rc scStep l then
               pure (some (← mkEqMP (← mkCongrArg ltZ (mkFVar fvMain)) hl)) else pure none
             return some (← mkAppM ``congrArg #[mkConst ``Real.log, mkFVar fvMain], rPos?)
           | .le | .lt =>
-            let some hl ← provePos rc sc l | return none
+            let some hl ← provePos rc scStep l | return none
             let logNm := if rk == .le then ``Real.log_le_log else ``Real.log_lt_log
             let posNm := if rk == .le then ``lt_of_lt_of_le else ``lt_trans
             let rPos ← mkPreorder3 rc posNm (← mkRealZero rc) l r hl (mkFVar fvMain)
@@ -1483,30 +1520,28 @@ private def processHints (rc : RealCache) (ctx : Simp.Context) (factorLogs liftL
         if let some (logPf, rPos?) := logPf? then
           didLift := true
           if let some rPos := rPos? then
-            let (fvPos, gPos) ← (← gTmp.assert (← mkFreshUserName `hlog_rpos)
+            let (_, gPos) ← (← gTmp.assert (← mkFreshUserName `hlog_rpos)
               (← gTmp.withContext (inferType rPos)) rPos).intro1P
             gTmp := gPos
-            sc.modify fun s =>
-              if s.posMap.contains r then s
-              else { s with
-                posMap := s.posMap.insert r (mkFVar fvPos)
-                posMemo := s.posMemo.insert r (some (mkFVar fvPos))
-                nonnegMemo := {}
-                neZeroMemo := {}
-                sideMemo := {} }
           let (fvLog, g2) ← (← gTmp.assert (← mkFreshUserName `hlog_img)
             (← gTmp.withContext (inferType logPf)) logPf).intro1P
-          let (g3, fvLog') ← expandLogsAtFVar rc sc ctx factorLogs g2 fvLog
+          let (g3, fvLog') ← expandLogsAtFVar rc ctx factorLogs factoredRef? g2 fvLog
           gTmp := g3; outDirect := outDirect.push fvLog'; outLift := outLift.push fvLog'
       if !didLift || hasLog then outLift := outLift.push fvMain
-      return (gTmp, outDirect, outLift, sc)
-    gCur := gNext; directAdded := directAdded ++ dFVs; liftAdded := liftAdded ++ lFVs; sc := scNext
+      return (gTmp, outDirect, outLift)
+    gCur := gNext; directAdded := directAdded ++ dFVs; liftAdded := liftAdded ++ lFVs
+  let sc ← gCur.withContext (buildSideCache rc)
   return (gCur, directAdded, liftAdded, sc)
 
 private def getFVarNames (g : MVarId) (fvs : Array FVarId) : MetaM (Array Name) :=
   g.withContext do
     let lctx ← getLCtx
     return fvs.filterMap fun fv => (lctx.find? fv).map (·.userName)
+
+private def resolveFVarNames (g : MVarId) (names : Array Name) : MetaM (Array FVarId) :=
+  g.withContext do
+    let lctx ← getLCtx
+    return names.filterMap fun n => (lctx.findFromUserName? n).map (·.fvarId)
 
 private def tryTacticAtNames (pred : Expr → Bool) (mkGoalTac? : Option (MetaM (TSyntax `tactic)))
     (mkHypTac : Ident → MetaM (TSyntax `tactic)) (g : MVarId) (names : Array Name) :
@@ -1718,8 +1753,11 @@ private def tryCloseNlin (rc : RealCache) (sc : SideCache) (rk : RelKind)
   -- 4. `ring_nf` + tiered `nlinarith` (only when `ring_nf` changed the goal or a hint).
   let sR ← saveState
   let (gR, ringChanged) ← tryRingNfAt g names
+  let mut tR? : Option HypTiers := none
   if ringChanged then
-    let tR ← collectHypTiers gR added
+    let addedR ← resolveFVarNames gR (← getFVarNames g added)
+    let tR ← collectHypTiers gR addedR
+    tR? := some tR
     if ← trySmallTiers gR tR true then return true
     if tR.hasOneHopNew then
       if ← runLinarithDirect gR true tR.oneHop true then return true
@@ -1729,13 +1767,12 @@ private def tryCloseNlin (rc : RealCache) (sc : SideCache) (rk : RelKind)
     sR.restore
     if ← runLinarithDirect g true tiers.oneHop true then return true
     sH.restore
-  if tiers.droppedAfterOneHop then
-    if ringChanged then
+  if let some tR := tR? then
+    if tR.droppedAfterOneHop then
       if ← runLinarithDirect gR false [] true then return true
-    sR.restore
+  sR.restore
+  if tiers.droppedAfterOneHop then
     if ← runLinarithDirect g false [] true then return true
-  else
-    sR.restore
   -- 6. Numeric-denominator `field_simp` fallback (symbolic denominators were handled in step 3).
   if !hasSymDiv then
     if ← anyInGoalAndNames hasDivInv g names then
@@ -1744,12 +1781,17 @@ private def tryCloseNlin (rc : RealCache) (sc : SideCache) (rk : RelKind)
   return false
 
 private def finishPrepared (rc : RealCache) (sc : SideCache) (ctx : Simp.Context)
-    (factorLogs : Bool) (added : Array FVarId) (g : MVarId) :
-    TacticM (MVarId × Array Name × Bool) := do
-  let g1 ← expandLogsAtTarget rc sc ctx factorLogs g
+    (factorLogs : Bool) (factoredRef? : Option (IO.Ref Bool)) (added : Array FVarId) (g : MVarId) :
+    TacticM (MVarId × SideCache × Array FVarId × Array Name × Bool) := do
+  let g1 ← expandLogsAtTarget rc sc ctx factorLogs factoredRef? g
   let names ← getFVarNames g1 added
   let comp ← anyInGoalAndNames hasCompositeLogLit g1 names
-  return (← tryPushCastAt g1 names, names, comp)
+  let g2 ← tryPushCastAt g1 names
+  if g2 != g1 then
+    let sc2 ← g2.withContext (buildSideCache rc)
+    let added2 ← resolveFVarNames g2 names
+    return (g2, sc2, added2, names, comp)
+  return (g2, sc, added, names, comp)
 
 private def pushCastGoal (g : MVarId) : MetaM MVarId := do
   if ← g.withContext do return hasCast (← instantiateMVars (← g.getType)) then
@@ -1757,8 +1799,8 @@ private def pushCastGoal (g : MVarId) : MetaM MVarId := do
   return g
 
 private def prepareLift? (rc : RealCache) (sc : SideCache) (ctx : Simp.Context)
-    (factorLogs : Bool) (added : Array FVarId) (g0 : MVarId) :
-    TacticM (Option (RelKind × MVarId × Array Name × Bool)) := do
+    (factorLogs : Bool) (factoredRef? : Option (IO.Ref Bool)) (added : Array FVarId) (g0 : MVarId) :
+    TacticM (Option (RelKind × MVarId × SideCache × Array FVarId × Array Name × Bool)) := do
   let g0 ← pushCastGoal g0
   let some (rk', l, r) ← g0.withContext do parseRealRel? rc (← instantiateMVars (← g0.getType))
     | return none
@@ -1782,43 +1824,54 @@ private def prepareLift? (rc : RealCache) (sc : SideCache) (ctx : Simp.Context)
     if !(← assignChecked g0 (mkApp bridgePf mLog) (allowMVar := true)) then return none
     return some mLog.mvarId!
     | return none
-  let (g2, names, comp) ← finishPrepared rc sc ctx factorLogs added gLog
-  return some (rk', g2, names, comp)
+  let (g2, sc2, added2, names, comp) ←
+    finishPrepared rc sc ctx factorLogs factoredRef? added gLog
+  return some (rk', g2, sc2, added2, names, comp)
 
 private def trySolveWith (rc : RealCache) (ctx : Simp.Context) (factorLogs allowNlin : Bool)
-    (defIds : Array Ident) (termHints : Array (TSyntax `term × Expr × Expr)) (g : MVarId) :
+    (factoredRef? : Option (IO.Ref Bool)) (defIds : Array Ident)
+    (termHints : Array (TSyntax `term × Expr × Expr)) (g : MVarId) :
     TacticM (Bool × Bool) := do
   let gTy0 ← g.withContext do instantiateMVars (← g.getType)
   let liftLogHints := hasNestedLog gTy0 || (hasLogConst gTy0 && !hasTopLog gTy0)
   let (g0, directAdded, liftAdded, sc) ←
-    processHints rc ctx factorLogs liftLogHints defIds termHints g
+    processHints rc ctx factorLogs liftLogHints factoredRef? defIds termHints g
   let g0Ty ← g0.withContext do instantiateMVars (← g0.getType)
   let some (rk, l0, r0) ← g0.withContext (parseRealRel? rc g0Ty) | return (false, false)
   let isLogSide (e : Expr) := e.cleanupAnnotations.isAppOfArity ``Real.log 1
   let tryDirect := hasTopLog g0Ty && (isLogSide l0 || isLogSide r0 || !hasOuterMulOp g0Ty)
-  let runPrepared (rkP : RelKind) (g2 : MVarId) (added : Array FVarId) (names : Array Name)
-      (comp : Bool) : TacticM Bool := do
+  let runPrepared (rkP : RelKind) (g2 : MVarId) (sc2 : SideCache) (added : Array FVarId)
+      (names : Array Name) (comp : Bool) : TacticM Bool := do
     if rkP == .eq then
       if ← tryCloseFast rkP added names g2 then return true
     else
       if ← closesLinarithFast g2 added false none false then return true
-    let (g3, signFVs) ← if rkP != .eq then addLogSignFacts rc sc rkP g2 added else pure (g2, #[])
+    let (g3, sc3, signFVs) ← if rkP != .eq then addLogSignFacts rc sc2 g2 added false
+      else pure (g2, sc2, #[])
     let added3 := added ++ signFVs
     if rkP != .eq then
       if ← tryCloseFast rkP added3 names g3 (skipSmall := signFVs.isEmpty) then return true
     if allowNlin || (!factorLogs && !comp) then
-      return ← tryCloseNlin rc sc rkP added3 names g3
+      if ← tryCloseNlin rc sc3 rkP added3 names g3 then return true
+    if rkP != .eq then
+      let (g4, sc4, extraSigns) ← addLogSignFacts rc sc3 g3 added3 true
+      if !extraSigns.isEmpty then
+        let added4 := added3 ++ extraSigns
+        if ← tryCloseFast rkP added4 names g4 then return true
+        if allowNlin || (!factorLogs && !comp) then
+          return ← tryCloseNlin rc sc4 rkP added4 names g4
     return false
   let s ← saveState
   if tryDirect then
-    let (g2, names, comp) ← finishPrepared rc sc ctx factorLogs directAdded (← pushCastGoal g0)
-    if ← runPrepared rk g2 directAdded names comp then return (true, comp)
+    let (g2, sc2, added2, names, comp) ←
+      finishPrepared rc sc ctx factorLogs factoredRef? directAdded (← pushCastGoal g0)
+    if ← runPrepared rk g2 sc2 added2 names comp then return (true, comp)
     s.restore; return (false, comp)
   else
-    match ← prepareLift? rc sc ctx factorLogs liftAdded g0 with
+    match ← prepareLift? rc sc ctx factorLogs factoredRef? liftAdded g0 with
     | none => s.restore; return (false, false)
-    | some (rk', g2, names, comp) =>
-      if ← runPrepared rk' g2 liftAdded names comp then return (true, comp)
+    | some (rk', g2, sc2, added2, names, comp) =>
+      if ← runPrepared rk' g2 sc2 added2 names comp then return (true, comp)
       s.restore; return (false, comp)
 
 private def clearMVarPropHyps (g : MVarId) : MetaM MVarId := do
@@ -1858,14 +1911,20 @@ elab_rules : tactic
       let logCtx ← gIso.withContext mkLogSimpCtx
       let ambientComp ← lctxHasAmbientCompositeLog gIso
       let s0 ← saveState
-      let ok ← if !ambientComp then
-        pure (← trySolveWith rc logCtx true true defIds termHints gIso).1
+      let ok ← if !ambientComp then do
+        let factoredRef ← IO.mkRef false
+        let (ok1, _) ← trySolveWith rc logCtx true true (some factoredRef) defIds termHints gIso
+        if ok1 then pure true
+        else if ← factoredRef.get then
+          s0.restore
+          pure (← trySolveWith rc logCtx false true none defIds termHints gIso).1
+        else pure false
       else do
-        let (ok1, sawComp) ← trySolveWith rc logCtx false false defIds termHints gIso
+        let (ok1, sawComp) ← trySolveWith rc logCtx false false none defIds termHints gIso
         if ok1 then pure true
         else if sawComp then
           s0.restore
-          pure (← trySolveWith rc logCtx true true defIds termHints gIso).1
+          pure (← trySolveWith rc logCtx true true none defIds termHints gIso).1
         else pure false
       if !ok then return none
       checkProofType m0 gTy

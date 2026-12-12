@@ -19,6 +19,18 @@ namespace CslibFrontierTests.RealLogTactic
 /-- Auxiliary definition used to test `def` unfolding inside `real_log [...]`. -/
 private noncomputable def testScale (x : ℝ) : ℝ := x ^ (2 : ℝ)
 
+/-- Non-reducible positive constant used for `SideCache` hint-coherence regressions. -/
+private noncomputable def testVal : ℝ := Real.exp 1
+
+private theorem testVal_pos : 0 < testVal := Real.exp_pos 1
+
+private theorem testVal_hint_log :
+    0 < testVal + Real.log (testVal * 2) - Real.log (testVal * 2) := by
+  simpa using testVal_pos
+
+/-- Reducible `ℝ` alias used to test `isOrderProp` / `collectHypTiers` fallback. -/
+private abbrev TestReal := ℝ
+
 -- Multiplicative / rpow / exp / sqrt / zpow equalities lifted to log-space
 example (r_exp r' : ℝ) :
     (2 : ℝ) ^ (-(2 * r_exp)) / ((2 : ℝ) ^ (-r')) ^ 2 = (2 : ℝ) ^ (-(2 * (r_exp - r'))) := by
@@ -76,6 +88,35 @@ example (x : ℝ) (hx : 0 < x) : testScale x * x = x ^ (3 : ℝ) := by real_log 
 example : Real.log (16 : ℝ) = 4 * Real.log 2 := by
   let _inst : HMul ℝ ℝ ℝ := ⟨fun x y => -(x * y)⟩
   real_log
+
+-- Structural `pow_nonneg`, `SideCache` coherence, tiered `linarith`, log signs, and `let` logs
+example (a b : ℝ) (_ha : 0 ≤ a) (hb : 0 < b) :
+    Real.log ((b + a ^ (2 : ℕ)) * 2) = Real.log (b + a ^ (2 : ℕ)) + Real.log 2 := by real_log
+example (a b : ℝ) (ha : 0 ≤ a) (hb : 0 < b) :
+    (b + a ^ (3 : ℕ)) ^ (2 : ℝ) = (b + a ^ (3 : ℕ)) * (b + a ^ (3 : ℕ)) := by real_log
+example : Real.log (testVal * 2) = Real.log testVal + Real.log 2 := by
+  real_log [testVal_hint_log]
+example (b : ℝ) (_hb : 0 < b) (_h1 : Real.log (testVal * 2) = Real.log b) :
+    Real.log (testVal * 2) = Real.log testVal + Real.log 2 := by
+  real_log [_h1, testVal_pos]
+example (b : ℝ) (_hb : 0 < b) (_h1 : Real.log (testVal ^ (2 : ℝ)) = Real.log b) :
+    testVal ^ (2 : ℝ) = testVal * testVal := by
+  real_log [_h1, testVal_pos]
+example (a b : ℝ) (h : Real.log a ≥ Real.log b ∧ True) : Real.log b ≤ Real.log a := by real_log
+example (a b : ℝ) (h : ¬ (Real.log a > Real.log b)) : Real.log a ≤ Real.log b := by real_log
+example (a b : ℝ) (h : Real.log a ≥ 1 ∧ Real.log b ≥ 1) : 2 ≤ Real.log a + Real.log b := by real_log
+example (a b : ℝ) (h : @LE.le TestReal inferInstance (Real.log a) (Real.log b)) :
+    Real.log a + 1 ≤ Real.log b + 1 := by real_log
+example (b c x y : ℝ) (hb : 1 < b) (_hc : 1 < c) (_h0 : 0 ≤ Real.log b) (hxy : x < y) :
+    x * Real.log b + Real.log c < y * Real.log b + Real.log c := by real_log
+example (a x y : ℝ) (_h1 : 1 ≤ a) (h2 : 1 + 1 ≤ a) (hxy : x ≤ y * Real.log a) :
+    x / Real.log a ≤ y := by real_log
+example (b x y z : ℝ) (hb : 0 < b) (hx : 1 < x) (hxb : x - b ≤ 0) (hyz : y ≤ z) :
+    b ^ y ≤ b ^ z := by real_log
+example (x y : ℝ) (hxy : x ≤ y) :
+    x * Real.log (3 - 2 : ℝ) ≤ y * Real.log (3 - 2 : ℝ) := by real_log
+example (x : ℝ) : let L := Real.log 4; L ≤ x → Real.log 4 ≤ x := by
+  intro L h; real_log
 
 -- Outer metavariable isolation:
 -- (1) `clearMVarPropHyps` clears contradictory mvar hyps so `linarith` cannot depend on `?c`
