@@ -15,7 +15,6 @@ public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.Nat.Digits.Defs
 
 import CslibFrontier.Foundations.RingTheory.ChristolFurstenberg.FractionBridge
-import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.RingTheory.Polynomial.RationalRoot
 
 /-!
