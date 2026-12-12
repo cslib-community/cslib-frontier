@@ -108,8 +108,8 @@ private theorem encodedBlock_eq_rowDiffs (I : FinAlphabetInstance) {p q : ℕ}
       decodeSym I.sigma I.sigma_pos (srcBlockCode I p) r = I.src[p * t + r.val]'(by omega) := by
     intro r
     apply Fin.ext
-    dsimp only [decodeSym, srcBlockCode, blockWordCode]
-    rw [decodeRadix_packRadix _ (fun i _ => by
+    dsimp only [decodeSym, decodeRadix, srcBlockCode, blockWordCode]
+    rw [packRadix_field _ (fun i _ => by
       split_ifs with h
       · exact (I.src[p * t + i]'h).isLt
       · exact I.sigma_pos) r.isLt, dite_eq_left (by
@@ -119,8 +119,8 @@ private theorem encodedBlock_eq_rowDiffs (I : FinAlphabetInstance) {p q : ℕ}
       decodeSym I.sigma I.sigma_pos (tgtBlockCode I q) c = yPad[q * t + c.val]'(by omega) := by
     intro c
     apply Fin.ext
-    dsimp only [decodeSym, tgtBlockCode, blockWordCode]
-    rw [decodeRadix_packRadix _ (fun i _ => by
+    dsimp only [decodeSym, decodeRadix, tgtBlockCode, blockWordCode]
+    rw [packRadix_field _ (fun i _ => by
       split_ifs with h
       · exact (I.tgt[q * t + i]'h).isLt
       · exact I.sigma_pos) c.isLt,
@@ -228,7 +228,8 @@ private theorem exec_tileInnerBody {w p q : ℕ} (I : FinAlphabetInstance) (hw :
     · subst hqq
       update_simp
     · update_simp
-      rw [hqH q' hq', ite_lt_succ_of_ne hqq]
+      rw [hqH q' hq']
+      exact if_congr (by omega) rfl rfl
 
 private theorem exec_tileInnerLoop {w p : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w)
     (hp : p < I.src.length / blockSize I.sigma I.src.length I.tgt.length)
@@ -378,7 +379,8 @@ theorem exec_unpackHCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w
         horizDiff I.src I.tgt
           (I.src.length / blockSize I.sigma I.src.length I.tgt.length *
             blockSize I.sigma I.src.length I.tgt.length) j) := by
-  have hws' := hw.unfold
+  have hws := hw
+  dsimp only [FinAlphabetInstance.FitsWidth, workspaceBound] at hws
   let t := blockSize I.sigma I.src.length I.tgt.length
   let P := I.src.length / t
   let Q := colBlocks t I.tgt.length
@@ -419,7 +421,7 @@ theorem exec_unpackHCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w
           have : tileHCode I P q / 3 ^ k / 3 ≤ tileHCode I P q :=
             (Nat.div_le_self _ _).trans (Nat.div_le_self _ _)
           wram_exec * [unpackHInnerBody, h1, h3, hbase, hrow, hsrem, hk_eq]
-          refine ⟨by wram_simp, by wram_simp [div_pow_div], ?_⟩
+          refine ⟨by wram_simp, by wram_simp [Nat.div_div_eq_div_mul, ← pow_succ], ?_⟩
           wram_simp [decodeRadix, Nat.add_assoc]))
       framed with v₂ m₂ ⟨hdig₂, hout₂⟩
     have : q + 1 ≤ Q * t :=
@@ -465,7 +467,8 @@ private theorem exec_remOuterBody {w i : ℕ} (I : FinAlphabetInstance) (hw : I.
       (∀ a < baseHRowAddr I.sigma I.src.length I.tgt.length, y.mem a = x.mem a) ∧
       (∀ j < I.tgt.length, y.mem (baseHRowAddr I.sigma I.src.length I.tgt.length + j) =
         horizDiff I.src I.tgt (i + 1) j) := by
-  have hws' := hw.unfold
+  have hws := hw
+  dsimp only [FinAlphabetInstance.FitsWidth, workspaceBound] at hws
   have hn_le_Qt : I.tgt.length ≤ colBlocks (blockSize I.sigma I.src.length I.tgt.length)
       I.tgt.length * blockSize I.sigma I.src.length I.tgt.length :=
     le_colBlocks_mul (blockSize_pos I.sigma I.src.length I.tgt.length)
@@ -514,7 +517,8 @@ private theorem exec_remOuterBody {w i : ℕ} (I : FinAlphabetInstance) (hw : I.
         update_simp
         exact (horizDiff_succ_eq hi hj).symm
       · update_simp
-        rw [hqrow j' hj', ite_lt_succ_of_ne hjj]
+        rw [hqrow j' hj']
+        exact if_congr (by omega) rfl rfl
   · intro _ _ _ ⟨_, hs2_low, hs2_row⟩
     wram_simp at hs2_low hs2_row
     wram_exec * [hslay.one, hi_eq]
@@ -536,7 +540,8 @@ theorem exec_remainderAndSumCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.Fit
         (21 * blockSize I.sigma I.src.length I.tgt.length * I.tgt.length +
           9 * I.src.length + 15 * I.tgt.length + 28) ∧
       y.regs regAns = editDist Costs.unit I.src I.tgt := by
-  have hws' := hw.unfold
+  have hws := hw
+  dsimp only [FinAlphabetInstance.FitsWidth, workspaceBound] at hws
   let t := blockSize I.sigma I.src.length I.tgt.length
   let P := I.src.length / t
   have hPt_le : P * t ≤ I.src.length := Nat.div_mul_le_self I.src.length t

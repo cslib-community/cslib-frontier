@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
 public import CslibFrontier.Init
 import CslibFrontier.Algorithms.Lean.EditDistance.HirschbergSplit
 import CslibFrontier.Algorithms.Lean.EditDistance.Unit
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -74,7 +75,7 @@ open Cslib.BitString
 
 /-- Prefix-indexed unit-cost Levenshtein DP table
 `D(i, j) = editDist Costs.unit (x.take i) (y.take j)`. -/
-@[expose] def editDistTable {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) : ℕ :=
+private def editDistTable {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) : ℕ :=
   editDist Costs.unit (x.take i) (y.take j)
 
 private theorem editDistTable_comm {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
@@ -164,11 +165,11 @@ private theorem editDistTable_vert_lipschitz {α : Type*} [DecidableEq α] (x y 
   exact editDistTable_horiz_lipschitz y x j i
 
 /-- Shifted horizontal DP step difference `D(i, j + 1) - D(i, j) + 1 ∈ {0, 1, 2}`. -/
-@[expose] def horizDiff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) : ℕ :=
+def horizDiff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) : ℕ :=
   editDistTable x y i (j + 1) + 1 - editDistTable x y i j
 
 /-- Shifted vertical DP step difference `D(i + 1, j) - D(i, j) + 1 ∈ {0, 1, 2}`. -/
-@[expose] def vertDiff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) : ℕ :=
+def vertDiff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) : ℕ :=
   editDistTable x y (i + 1) j + 1 - editDistTable x y i j
 
 /-- Every shifted horizontal step difference lies in `{0, 1, 2}`. -/
@@ -330,13 +331,6 @@ theorem editDist_eq_sum_horizDiff {α : Type*} [DecidableEq α] (x y : List α) 
   rw [editDistTable_full, editDistTable_zero_right le_rfl] at hsum
   omega
 
-/-- Comparing `a` with `b + 1` agrees with comparing `a` with `b` whenever `a ≠ b`. -/
-theorem ite_lt_succ_of_ne {α : Type*} {a b : ℕ} (hne : a ≠ b) (x y : α) :
-    (if a < b + 1 then x else y) = if a < b then x else y := by
-  by_cases hlt : a < b
-  · rw [ite_eq_left hlt, ite_eq_left (by omega)]
-  · rw [ite_eq_right hlt, ite_eq_right (by omega)]
-
 /-! ## Section 2: Exact `t × t` Block Transition Function and Tiling Equivalence -/
 
 namespace FourRussiansTiling
@@ -460,8 +454,9 @@ private theorem rowStepPrefix_eq_diffs {α : Type*} [DecidableEq α] {x y : List
       · subst hck
         rw [Function.update_self, hOld, ihV, hvEq, ite_eq_left (Nat.lt_succ_self k)]
         exact (horizDiff_succ_eq hi (by omega)).symm
-      · rw [Function.update_of_ne hck, ihH c,
-          ite_lt_succ_of_ne (fun h => hck (Fin.ext h))]
+      · have hne : c.val ≠ k := fun h => hck (Fin.ext h)
+        rw [Function.update_of_ne hck, ihH c]
+        exact if_congr (by omega) rfl rfl
     · dsimp only [rowStepPrefix]
       rw [hOld, ihV, hvEq, ← Nat.add_assoc]
       exact (vertDiff_succ_eq hi (by omega)).symm
@@ -545,13 +540,8 @@ theorem colBlocks_mul_le {t n : ℕ} : colBlocks t n * t ≤ n + t := by
   stride_omega
 
 /-- Number of column blocks is bounded by `n` whenever `t ≥ 1`. -/
-theorem colBlocks_le {t n : ℕ} (ht : 1 ≤ t) : colBlocks t n ≤ n := by
-  unfold colBlocks
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp [Nat.div_eq_of_lt (show t - 1 < t by omega)]
-  · rw [Nat.div_le_iff_le_mul_add_pred ht]
-    have hmul : n ≤ t * n := Nat.le_mul_of_pos_left n ht
-    omega
+theorem colBlocks_le {t n : ℕ} (ht : 1 ≤ t) : colBlocks t n ≤ n :=
+  Nat.add_sub_one_div_le n ht
 
 /-- Exact length of the block-padded target string `padTarget`. -/
 theorem length_padTarget {σ t : ℕ} (hσ : 1 ≤ σ) (ht : 1 ≤ t) (y : List (Fin σ)) :
@@ -666,8 +656,9 @@ private theorem tileBlockRow_eq_diffs {α : Type*} [DecidableEq α] {x yPad : Li
       · subst hqq
         rw [Function.update_self, ite_eq_left (Nat.lt_succ_self k)]
         simpa only [Nat.add_mul, one_mul] using hblkH c
-      · rw [Function.update_of_ne hqq, ihH q c,
-          ite_lt_succ_of_ne (fun h => hqq (Fin.ext h))]
+      · have hne : q.val ≠ k := fun h => hqq (Fin.ext h)
+        rw [Function.update_of_ne hqq, ihH q c]
+        exact if_congr (by omega) rfl rfl
     · dsimp only [tileBlockRow]
       simpa only [Nat.add_mul, one_mul] using hblkV r
 
@@ -748,16 +739,11 @@ theorem packRadix_allTwos (t : ℕ) : packRadix 3 t (fun _ => 2) = 3 ^ t - 1 := 
     have hpos : 1 ≤ 3 ^ t := Nat.one_le_pow t 3 (by decide)
     omega
 
-/-- `decodeRadix` is a left inverse to `packRadix` on in-range bounded digit functions. -/
-theorem decodeRadix_packRadix {base t i : ℕ} (f : ℕ → ℕ)
-    (hf : ∀ j < t, f j < base) (hi : i < t) :
-    decodeRadix base i (packRadix base t f) = f i :=
-  packRadix_field f hf hi
-
 /-- Decoding coordinate `k < t` from a base-`3` packed vector with entries `≤ 2` recovers `f k`. -/
 theorem decodeDiff_packRadix_if {t k : ℕ} (f : ℕ → ℕ) (hf : ∀ j < t, f j ≤ 2) (hk : k < t) :
     decodeRadix 3 k (packRadix 3 t fun j => if j < t then f j else 0) = f k := by
-  rw [decodeRadix_packRadix _ (fun j hj => by
+  dsimp only [decodeRadix]
+  rw [packRadix_field _ (fun j hj => by
     rw [ite_eq_left hj]
     have := hf j hj
     omega) hk, ite_eq_left hk]
@@ -846,16 +832,5 @@ theorem flatBlockIdx_prefix_le (σ t uC vC hInC vInC : ℕ) :
       ((uC * σ ^ t + vC) * 3 ^ t + hInC) * 3 ^ t + vInC := Nat.le_add_right _ _
   exact ⟨h1.trans (h2.trans (h3.trans (h4.trans h5))),
     h2.trans (h3.trans (h4.trans h5)), h3.trans (h4.trans h5), h4.trans h5, h5⟩
-
-/-- Division by `base ^ k` followed by `base` equals division by `base ^ (k + 1)`. -/
-theorem div_pow_div (code base k : ℕ) :
-    code / base ^ k / base = code / base ^ (k + 1) := by
-  rw [Nat.div_div_eq_div_mul, ← pow_succ]
-
-/-- One radix-packing accumulation step
-`packRadix base k f + f k * base ^ k = packRadix base (k + 1) f`. -/
-theorem packRadix_step (base k : ℕ) (f : ℕ → ℕ) :
-    packRadix base k f + f k * base ^ k = packRadix base (k + 1) f := by
-  rw [packRadix, packRadix, Finset.sum_range_succ]
 
 end Cslib.Algorithms.WordRAM.EditDistance

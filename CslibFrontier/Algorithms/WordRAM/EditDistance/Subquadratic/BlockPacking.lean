@@ -132,7 +132,8 @@ theorem exec_packUCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w)
       (∀ a < baseUAddr I.sigma I.src.length I.tgt.length, y.mem a = x.mem a) ∧
       (∀ p < I.src.length / blockSize I.sigma I.src.length I.tgt.length,
         y.mem (baseUAddr I.sigma I.src.length I.tgt.length + p) = srcBlockCode I p) := by
-  have hws' := hw.unfold
+  have hws := hw
+  dsimp only [FinAlphabetInstance.FitsWidth, workspaceBound] at hws
   let t := blockSize I.sigma I.src.length I.tgt.length
   let P := I.src.length / t
   have hfitPS : Fits w (I.sigma ^ t) := fits_pow_sigma hw
@@ -162,7 +163,7 @@ theorem exec_packUCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w)
           hqrow, hqpow, hqout, hk_eq, hread]
         exact ⟨by struct_frame hqlay,
           by wram_simp [hqmem], by wram_simp [hqidx], by wram_simp [hqrow, t],
-          by wram_simp [pow_succ], by wram_simp [packRadix_step], by wram_simp⟩
+          by wram_simp [pow_succ], by wram_simp [packRadix, Finset.sum_range_succ], by wram_simp⟩
   have hstep : 1 + (P * (t * (7 + 2) + 9 + 2) + 2) ≤ 20 * I.src.length + 3 := by
     have hP : P ≤ I.src.length := Nat.div_le_self I.src.length t
     nlinarith
@@ -177,7 +178,8 @@ theorem exec_packVCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w)
       (∀ a < baseVAddr I.sigma I.src.length I.tgt.length, y.mem a = x.mem a) ∧
       (∀ q < colBlocks (blockSize I.sigma I.src.length I.tgt.length) I.tgt.length,
         y.mem (baseVAddr I.sigma I.src.length I.tgt.length + q) = tgtBlockCode I q) := by
-  have hws' := hw.unfold
+  have hws := hw
+  dsimp only [FinAlphabetInstance.FitsWidth, workspaceBound] at hws
   let t := blockSize I.sigma I.src.length I.tgt.length
   let Q := colBlocks t I.tgt.length
   have hfitPS : Fits w (I.sigma ^ t) := fits_pow_sigma hw
@@ -211,7 +213,7 @@ theorem exec_packVCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w)
             hqlay.baseY, hqrow, hqpow, hqout, hk_eq, hlt_n, hread]
           exact ⟨by struct_frame hqlay,
             by wram_simp [hqmem], by wram_simp [hqidx], by wram_simp [hqrow, t],
-            by wram_simp [pow_succ], by wram_simp [packRadix_step], by wram_simp⟩
+            by wram_simp [pow_succ], by wram_simp [packRadix, Finset.sum_range_succ], by wram_simp⟩
         · have hfk0 : blockFn q k = 0 := dite_eq_right hlt_n
           rw [hfk0] at hfAdd
           wram_exec * [packVInnerBody, radixAccumStep, hqlay.one, hqlay.rn, hqlay.rsig,
@@ -219,8 +221,7 @@ theorem exec_packVCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w)
           refine ⟨by struct_frame hqlay,
             by wram_simp [hqmem], by wram_simp [hqidx], by wram_simp [hqrow, t],
             by wram_simp [pow_succ], ?_, by wram_simp⟩
-          wram_simp
-          rw [← packRadix_step, hfk0, zero_mul, add_zero]
+          wram_simp [packRadix, Finset.sum_range_succ, hfk0]
   have hstep : 1 + (Q * (t * (8 + 2) + 9 + 2) + 2) ≤
       10 * I.src.length + 31 * I.tgt.length + 23 := by
     have h := colBlocks_loop_steps_le (σ := I.sigma) (m := I.src.length) (n := I.tgt.length)

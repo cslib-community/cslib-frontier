@@ -106,11 +106,6 @@ intermediates fit in `w`-bit words. -/
 abbrev FitsWidth (I : FinAlphabetInstance) (w : ℕ) : Prop :=
   Fits w (workspaceBound I.sigma I.src.length I.tgt.length)
 
-/-- Expanded `workspaceBound` form of `I.FitsWidth w` for `fits` and `omega`. -/
-theorem FitsWidth.unfold {I : FinAlphabetInstance} {w : ℕ} (hw : I.FitsWidth w) :
-    Fits w (8 * (I.src.length + I.tgt.length) + 18 * I.sigma ^ 2 + 20) :=
-  hw
-
 /-- `FitsWidth` implies `InputFits` for `I.encode`. -/
 theorem FitsWidth.inputFits {I : FinAlphabetInstance} {w : ℕ} (hw : I.FitsWidth w) :
     InputFits w I.encode := by
@@ -512,7 +507,7 @@ theorem fits_packRadix_step {w b t k : ℕ} (hfit : Fits w (b ^ t))
   refine ⟨hfit.of_le (((Nat.mul_le_mul_right (b ^ k) hfk.le).trans
       (by rw [mul_comm, ← pow_succ])).trans hpow), ?_,
     hfit.of_le (by rwa [← pow_succ])⟩
-  rw [packRadix_step]
+  rw [packRadix, ← Finset.sum_range_succ (fun i => f i * b ^ i) k, ← packRadix]
   exact hfit.of_le (hlt.le.trans hpow)
 
 /-- Linear upper bound for a `colBlocks t n`-iteration loop costing `a * t + b` per block. -/

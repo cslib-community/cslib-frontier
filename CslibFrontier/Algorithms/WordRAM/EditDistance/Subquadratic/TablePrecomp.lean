@@ -80,7 +80,8 @@ private theorem exec_unpackBufHCode {σ m n w hInCode : ℕ}
           (hfr rBaseBufH (by decide)).trans (by wram_simp [hlay.baseBufH])
         have : hInCode / 3 ^ k / 3 ≤ hInCode := (Nat.div_le_self _ _).trans (Nat.div_le_self _ _)
         wram_exec * [unpackBufHBody, h1, h3, hbuf, hsrem, hk_eq]
-        exact ⟨by wram_simp, by wram_simp [div_pow_div], by wram_simp [decodeRadix]⟩))
+        exact ⟨by wram_simp, by wram_simp [Nat.div_div_eq_div_mul, ← pow_succ],
+          by wram_simp [decodeRadix]⟩))
     framed with v₁ m₁ ⟨hbuf₁, hout₁⟩
   exact ⟨by omega, hbuf₁, hout₁⟩
 
@@ -138,7 +139,7 @@ private theorem exec_precompInnerLoopCode {σ m n w vCode : ℕ} (hσ : 1 ≤ σ
         (by fits)) framed with v₁ m₁ ⟨hm₁, hv₁⟩
     wram_simp [ha, hsv, hread] at hm₁ hv₁
     wram_exec * [hlay.one, hk_eq]
-    refine ⟨by wram_simp, hk, by wram_simp [div_pow_div], ?_,
+    refine ⟨by wram_simp, hk, by wram_simp [Nat.div_div_eq_div_mul, ← pow_succ], ?_,
       fun c => ?_, fun a ha' => by update_simp [hm₁] using hsout a ha'⟩
     · wram_simp [hv₁, hdec]
       rfl
@@ -189,7 +190,8 @@ private theorem packRadix_vOut_step {σ t w r : ℕ} {uF vF : Fin t → Fin σ} 
   refine ⟨hgNext_r ▸ hfMul', ?_, hf3r1, ?_⟩
   · rw [hpack_eq, ← hgNext_r]
     exact hfAdd'
-  · rw [hpack_eq, ← hgNext_r, packRadix_step]
+  · rw [hpack_eq, ← hgNext_r]
+    exact (Finset.sum_range_succ _ _).symm
 
 private theorem exec_precompOuterLoopCode {σ m n w uCode vCode hInCode vInCode : ℕ}
     (hσ : 1 ≤ σ) (hw : Fits w (workspaceBound σ m n)) {x : Data 38}
@@ -248,7 +250,8 @@ private theorem exec_precompOuterLoopCode {σ m n w uCode vCode hInCode vInCode 
     obtain ⟨hfMul, hfAdd, hf3r1, hpack_step⟩ :=
       packRadix_vOut_step (uF := uF) (vF := vF) (hF := hF) (vInF := vInF) hfitP3 hr
     wram_exec * [radixAccumStep, hlay.one, hlay.three, hspow, hv₂, hsoutC, hr_eq]
-    refine ⟨by wram_simp, hr, by wram_simp [div_pow_div], by wram_simp [div_pow_div],
+    refine ⟨by wram_simp, hr, by wram_simp [Nat.div_div_eq_div_mul, ← pow_succ],
+      by wram_simp [Nat.div_div_eq_div_mul, ← pow_succ],
       by wram_simp [pow_succ], ?_, fun c => ?_, fun a ha' => ?_⟩
     · wram_simp
       exact hpack_step
@@ -299,7 +302,7 @@ private theorem exec_packBufHCode {σ m n w : ℕ}
     wram_exec * [packBufHBody, radixAccumStep, hlay.one, hlay.three, hlay.baseBufH,
       hspow, hsoutC, hk_eq, hread]
     exact ⟨by wram_simp, by wram_simp [hsmem], by wram_simp [pow_succ],
-      by wram_simp [packRadix_step]⟩
+      by wram_simp [packRadix, Finset.sum_range_succ]⟩
   · intro _ _ _ ⟨hymem, _, hyoutC⟩
     refine ⟨?_, hymem, hyoutC⟩
     wram_simp
