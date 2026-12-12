@@ -22,7 +22,7 @@ import Mathlib.Combinatorics.SimpleGraph.Star
 
 namespace CslibFrontierTests.GeneralMatching
 
-open SimpleGraph SimpleGraph.Subgraph
+open SimpleGraph SimpleGraph.Subgraph Cslib.ForMathlib.SimpleGraph.Subgraph
 
 /-- In a graph with no edges every vertex is its own component, so a finite such graph has at
 least as many odd components as vertices. -/
@@ -57,7 +57,7 @@ def pathWalk : (pathGraph 4).Walk 0 3 :=
   .cons (path_adj 0 1 rfl) (.cons (path_adj 1 2 rfl) (.cons (path_adj 2 3 rfl) .nil))
 
 /-- The path `0 - 1 - 2 - 3` is `{12}`-augmenting. -/
-theorem pathWalk_isAugmentingPath : pathMatching.IsAugmentingPath pathWalk where
+theorem pathWalk_isAugmentingPath : IsAugmentingPath pathMatching pathWalk where
   isPath := by rw [Walk.isPath_def]; decide
   ne := by decide
   start_notMem := by simp [pathMatching]
@@ -70,7 +70,7 @@ theorem pathWalk_isAugmentingPath : pathMatching.IsAugmentingPath pathWalk where
     decide
 
 /-- By Berge's lemma, `{12}` is not a maximum matching of the path. -/
-example : ¬pathMatching.IsMaximumMatching := fun h =>
+example : ¬IsMaximumMatching pathMatching := fun h =>
   ((IsMatching.subgraphOfAdj _).isMaximumMatching_iff_forall_not_isAugmentingPath.mp h)
     0 3 pathWalk pathWalk_isAugmentingPath
 
@@ -92,7 +92,9 @@ theorem pathPerfect_isPerfectMatching : pathPerfect.IsPerfectMatching := by
   decide
 
 /-- `{01, 23}` is a maximum matching of the path: the notion is not vacuous. -/
-example : pathPerfect.IsMaximumMatching := pathPerfect_isPerfectMatching.isMaximumMatching
+example : IsMaximumMatching pathPerfect :=
+  Cslib.ForMathlib.SimpleGraph.Subgraph.IsPerfectMatching.isMaximumMatching
+    pathPerfect_isPerfectMatching
 
 /-! ### The `5`-cycle -/
 
@@ -118,7 +120,7 @@ theorem cycleMatching_isMatching : cycleMatching.IsMatching := by
 
 /-- `U = ∅` certifies that `{01, 23}` is a maximum matching of the `5`-cycle: the cycle has an odd
 component, so `|V(M)| + o(C₅) = 4 + 1 = 5 + |∅|`. -/
-example : cycleMatching.IsMaximumMatching := by
+example : IsMaximumMatching cycleMatching := by
   refine (IsMatching.isMaximumMatching_iff_exists_ncard_verts_add_ncard_oddComponents_eq
     cycleMatching_isMatching).mpr ⟨∅, ?_⟩
   have hverts : cycleMatching.verts.ncard = 4 := by
@@ -140,7 +142,7 @@ def starMatching : (starGraph (0 : Fin 4)).Subgraph :=
 
 /-- `U = {0}` certifies that `{01}` is a maximum matching of the star: deleting the centre leaves
 three isolated vertices, so `|V(M)| + o(G - U) = 2 + 3 = 4 + |U|`. -/
-example : starMatching.IsMaximumMatching := by
+example : IsMaximumMatching starMatching := by
   have hM : starMatching.IsMatching := IsMatching.subgraphOfAdj _
   refine hM.isMaximumMatching_iff_exists_ncard_verts_add_ncard_oddComponents_eq.mpr ⟨{0}, ?_⟩
   have hverts : starMatching.verts.ncard = 2 := by

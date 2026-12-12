@@ -80,7 +80,7 @@ end Weighted
 
 section Directed
 
-open Digraph
+open Digraph Cslib.ForMathlib.Digraph
 
 /-- The weighted arborescence polynomial on `Fin 3` at root `0`: the in-arborescences are
 `{1 → 0, 2 → 0}`, `{1 → 0, 2 → 1}` and `{1 → 2, 2 → 0}`. -/
@@ -141,7 +141,7 @@ example : Nat.card {T : Digraph (Fin 3) // T ≤ outStar ∧ T.IsInArborescence 
 
 -- Transposing the weights reverses the arcs: the transposed out-star has one in-arborescence
 -- rooted at `0`, the out-star itself read backwards, so the out-star has one out-arborescence.
-example : (((outStar.adjMatrix ℤ)ᵀ).laplacian.submatrix
+example : (((adjMatrix ℤ outStar)ᵀ).laplacian.submatrix
     (Subtype.val : {v : Fin 3 // v ≠ 0} → Fin 3) Subtype.val).det = 1 := by
   rw [det_laplacian_submatrix_zero]
   have h01 : outStar.Adj 0 1 := by decide
@@ -238,7 +238,7 @@ example :
     fin_cases v <;> decide
   refine ⟨_root_.Digraph.natCard_isInArborescence_eq_of_balanced bal4 hbal 0 1, ?_⟩
   have h := det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence ℤ bal4 0
-  have hdet : ((bal4.adjMatrix ℤ).laplacian.submatrix
+  have hdet : ((adjMatrix ℤ bal4).laplacian.submatrix
       (Subtype.val : {v : Fin 4 // v ≠ 0} → Fin 4) Subtype.val).det = 2 := by
     decide
   rw [hdet] at h
@@ -267,12 +267,12 @@ example :
     Nat.card {T : _root_.Digraph (Fin 3) // T ≤ path3 ∧ T.IsInArborescence 0} = 1 ∧
       Nat.card {T : _root_.Digraph (Fin 3) // T ≤ path3 ∧ T.IsInArborescence 1} = 0 := by
   have h0 := det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence ℤ path3 0
-  have hdet0 : ((path3.adjMatrix ℤ).laplacian.submatrix
+  have hdet0 : ((adjMatrix ℤ path3).laplacian.submatrix
       (Subtype.val : {v : Fin 3 // v ≠ 0} → Fin 3) Subtype.val).det = 1 := by
     decide
   rw [hdet0] at h0
   have h1 := det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence ℤ path3 1
-  have hdet1 : ((path3.adjMatrix ℤ).laplacian.submatrix
+  have hdet1 : ((adjMatrix ℤ path3).laplacian.submatrix
       (Subtype.val : {v : Fin 3 // v ≠ 1} → Fin 3) Subtype.val).det = 0 := by
     decide
   rw [hdet1] at h1

@@ -155,7 +155,7 @@ theorem constraint_scopeJoinOccurrenceEquiv (F H : CSP Rel V) (r : Rel)
   have hta := congrArg CSP.OccurrenceRecord.constraint (record_scopeJoinTargetEquiv F H r x y a)
   have htb := congrArg CSP.OccurrenceRecord.constraint (record_scopeJoinTargetEquiv F H r x y b)
   simp only [scopeJoinOccurrenceEquiv, Equiv.trans_apply, Equiv.symm_apply_apply, Fin.ext_iff]
-  rw [Function.update_id_apply_eq_iff]
+  rw [Cslib.ForMathlib.Function.update_id_apply_eq_iff]
   rcases a with (a | i) | (a | i) <;> rcases b with (b | j) | (b | j) <;>
     simp only [CSP.Occurrence.record] at hsa hsb hta htb <;>
     try { have := a.1.isLt; have := b.1.isLt; omega } <;>
