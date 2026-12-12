@@ -479,12 +479,11 @@ theorem window_colConcat_seam (p q : Picture α) (h : p.rows = q.rows) (r : Fin 
   · exact bordered_colConcat_left p q h ⟨r.val + 1, by omega⟩ (c := ⟨p.cols, by omega⟩) le_rfl
   · exact bordered_colConcat_right p q h ⟨r.val + 1, by omega⟩ (c := ⟨1, by omega⟩) Nat.zero_lt_one
 
-/-- On a nonempty picture, every window with `c < p.cols` has an interior entry in its right
-column. -/
-private theorem window_right_isSome {p : Picture α} (hp : p.IsNonempty)
+/-- Every window with `c < p.cols` has an interior entry in its right column. -/
+private theorem window_right_isSome (p : Picture α)
     (r : Fin (p.rows + 1)) {c : Fin (p.cols + 1)} (hc : c.val < p.cols) :
     (p.window r c).topRight.isSome ∨ (p.window r c).bottomRight.isSome := by
-  rcases hp with ⟨hrows, hcols⟩
+  have hrows : 0 < p.rows := Nat.pos_of_ne_zero (mt p.empty_iff.1 (by omega))
   have hrlt := r.isLt
   by_cases hr0 : r.val = 0
   · right
@@ -496,13 +495,13 @@ private theorem window_right_isSome {p : Picture α} (hp : p.IsNonempty)
       (by dsimp; omega) (by dsimp; omega) (by dsimp; omega) (by dsimp; omega)
     simp [window, h]
 
-/-- On a nonempty picture, every window with `0 < c` has an interior entry in its left column. -/
-private theorem window_left_isSome {p : Picture α} (hp : p.IsNonempty)
+/-- Every window with `0 < c` has an interior entry in its left column. -/
+private theorem window_left_isSome (p : Picture α)
     (r : Fin (p.rows + 1)) {c : Fin (p.cols + 1)} (hc : 0 < c.val) :
     (p.window r c).topLeft.isSome ∨ (p.window r c).bottomLeft.isSome := by
-  rcases hp with ⟨hrows, hcols⟩
-  have hrlt := r.isLt
   have hclt := c.isLt
+  have hrows : 0 < p.rows := Nat.pos_of_ne_zero (mt p.empty_iff.1 (by omega))
+  have hrlt := r.isLt
   by_cases hr0 : r.val = 0
   · right
     have h := bordered_of_mem p (r := ⟨r.val + 1, by omega⟩) (c := ⟨c.val, by omega⟩)
@@ -966,34 +965,36 @@ theorem IsRecognizable.iUnion {ι : Type*} [Finite ι] {L : ι → Set (Picture 
 
 /-! ### Shared horizontal slicing and seam-tile helpers -/
 
-/-- Horizontal column slice `[a, b)` of a picture `q` with `0 < q.rows` and `a < b ≤ q.cols`. -/
-@[expose] def sliceCols {Γ : Type*} (q : Picture Γ) (hqr : 0 < q.rows)
+/-- Horizontal column slice `[a, b)` of a picture `q` with `a < b ≤ q.cols`. -/
+@[expose] def sliceCols {Γ : Type*} (q : Picture Γ)
     (a b : ℕ) (hab : a < b) (hb : b ≤ q.cols) : Picture Γ where
   rows := q.rows
   cols := b - a
-  empty_iff := by omega
+  empty_iff := by
+    have := q.empty_iff
+    omega
   entry r c := q.entry r ⟨a + c.val, by omega⟩
 
-@[simp] theorem sliceCols_rows {Γ : Type*} (q : Picture Γ) (hqr : 0 < q.rows)
+@[simp] theorem sliceCols_rows {Γ : Type*} (q : Picture Γ)
     (a b : ℕ) (hab : a < b) (hb : b ≤ q.cols) :
-    (sliceCols q hqr a b hab hb).rows = q.rows := rfl
+    (sliceCols q a b hab hb).rows = q.rows := rfl
 
-@[simp] theorem sliceCols_cols {Γ : Type*} (q : Picture Γ) (hqr : 0 < q.rows)
+@[simp] theorem sliceCols_cols {Γ : Type*} (q : Picture Γ)
     (a b : ℕ) (hab : a < b) (hb : b ≤ q.cols) :
-    (sliceCols q hqr a b hab hb).cols = b - a := rfl
+    (sliceCols q a b hab hb).cols = b - a := rfl
 
 /-- Slicing a nonempty picture across all columns `[0, q.cols)` recovers `q`. -/
 theorem sliceCols_zero_cols {Γ : Type*} (q : Picture Γ) (hq : q.IsNonempty) :
-    sliceCols q hq.1 0 q.cols hq.2 le_rfl = q :=
+    sliceCols q 0 q.cols hq.2 le_rfl = q :=
   Picture.ext rfl (Nat.sub_zero _) fun r c => by
     change q.entry r ⟨0 + c.val, _⟩ = q.entry r ⟨c.val, _⟩
     simp
 
 /-- Concatenating adjacent column slices `[a, k)` and `[k, b)` produces the slice `[a, b)`. -/
-theorem colConcat_sliceCols {Γ : Type*} (q : Picture Γ) (hqr : 0 < q.rows)
+theorem colConcat_sliceCols {Γ : Type*} (q : Picture Γ)
     {a k b : ℕ} (hak : a < k) (hkb : k < b) (hb : b ≤ q.cols) :
-    (sliceCols q hqr a k hak (by omega)).colConcat (sliceCols q hqr k b hkb hb) rfl =
-      sliceCols q hqr a b (by omega) hb := by
+    (sliceCols q a k hak (by omega)).colConcat (sliceCols q k b hkb hb) rfl =
+      sliceCols q a b (by omega) hb := by
   refine ext_nat rfl (by dsimp only [colConcat, sliceCols]; omega) fun r c hr hc => ?_
   by_cases hlt : c < k - a
   · simp [colConcat, sliceCols, hlt]
@@ -1001,24 +1002,25 @@ theorem colConcat_sliceCols {Γ : Type*} (q : Picture Γ) (hqr : 0 < q.rows)
     congr 1
     exact Fin.ext (by dsimp only; omega)
 
-/-- Splitting a nonempty picture at column `0 < k < q.cols` into `[0, k)` and `[k, q.cols)`
-recovers `q` by column concatenation. -/
-theorem colConcat_sliceCols_split {Γ : Type*} (q : Picture Γ) (hq : q.IsNonempty)
+/-- Splitting a picture at column `0 < k < q.cols` into `[0, k)` and `[k, q.cols)` recovers `q`
+by column concatenation. -/
+theorem colConcat_sliceCols_split {Γ : Type*} (q : Picture Γ)
     {k : ℕ} (hk1 : 0 < k) (hk2 : k < q.cols) :
-    (sliceCols q hq.1 0 k hk1 (by omega)).colConcat
-      (sliceCols q hq.1 k q.cols hk2 le_rfl) rfl = q :=
-  (colConcat_sliceCols q hq.1 hk1 hk2 le_rfl).trans (sliceCols_zero_cols q hq)
+    (sliceCols q 0 k hk1 (by omega)).colConcat
+      (sliceCols q k q.cols hk2 le_rfl) rfl = q :=
+  (colConcat_sliceCols q hk1 hk2 le_rfl).trans
+    (sliceCols_zero_cols q ⟨Nat.pos_of_ne_zero (mt q.empty_iff.1 (by omega)), by omega⟩)
 
-private theorem sliceCols_bordered_interior {Γ : Type*} (q : Picture Γ) (hqr : 0 < q.rows)
+private theorem sliceCols_bordered_interior {Γ : Type*} (q : Picture Γ)
     {a b : ℕ} (hab : a < b) (hb : b ≤ q.cols)
     (r : Fin (q.rows + 2)) {c : Fin (b - a + 2)} (hc1 : 0 < c.val) (hc2 : c.val ≤ b - a) :
-    (sliceCols q hqr a b hab hb).bordered r c = q.bordered r ⟨a + c.val, by omega⟩ := by
+    (sliceCols q a b hab hb).bordered r c = q.bordered r ⟨a + c.val, by omega⟩ := by
   by_cases hr : 0 < r.val ∧ r.val ≤ q.rows
-  · rw [bordered_of_mem (sliceCols q hqr a b hab hb) hr.1 hr.2 hc1 hc2,
+  · rw [bordered_of_mem (sliceCols q a b hab hb) hr.1 hr.2 hc1 hc2,
       bordered_of_mem q hr.1 hr.2 (by dsimp; omega) (by dsimp; omega)]
     simp only [sliceCols, Option.some.injEq]
     congr 1; ext; dsimp only; omega
-  · exact (bordered_eq_none_iff (p := sliceCols q hqr a b hab hb) |>.2
+  · exact (bordered_eq_none_iff (p := sliceCols q a b hab hb) |>.2
         (fun h => hr ⟨h.1, h.2.1⟩)).trans
       (bordered_eq_none_iff (p := q) |>.2 (fun h => hr ⟨h.1, h.2.1⟩)).symm
 
@@ -1093,7 +1095,7 @@ private theorem colSeam_extract_right {γ₁ γ₂ Γ : Type*} {f₁ : γ₁ →
 
 private theorem colSeam_of_window {γ₁ γ₂ Γ : Type*} (f₁ : γ₁ → Γ) (f₂ : γ₂ → Γ)
     {Θ₁ : Set (Tile γ₁)} {Θ₂ : Set (Tile γ₂)}
-    {q₁ : Picture γ₁} {q₂ : Picture γ₂} (hq₁ne : q₁.IsNonempty) (hq₂ne : q₂.IsNonempty)
+    {q₁ : Picture γ₁} {q₂ : Picture γ₂} (hq₁ne : q₁.IsNonempty)
     (hrows : q₁.rows = q₂.rows) (r : Fin (q₁.rows + 1))
     (h1 : q₁.window r ⟨q₁.cols, by omega⟩ ∈ Θ₁)
     (h2 : q₂.window (r.cast (by omega)) ⟨0, by omega⟩ ∈ Θ₂) :
@@ -1102,15 +1104,18 @@ private theorem colSeam_of_window {γ₁ γ₂ Γ : Type*} (f₁ : γ₁ → Γ)
        (q₂.window (r.cast (by omega)) ⟨0, by omega⟩).topRight.map f₂,
        (q₁.window r ⟨q₁.cols, by omega⟩).bottomLeft.map f₁,
        (q₂.window (r.cast (by omega)) ⟨0, by omega⟩).bottomRight.map f₂⟩ := by
+  have hq₂c : 0 < q₂.cols := Nat.pos_of_ne_zero (mt q₂.empty_iff.2 (Nat.ne_of_gt (hrows ▸ hq₁ne.1)))
   refine ⟨(q₁.window r ⟨q₁.cols, by omega⟩).topLeft,
     (q₁.window r ⟨q₁.cols, by omega⟩).bottomLeft,
     (q₂.window (r.cast (by omega)) ⟨0, by omega⟩).topRight,
     (q₂.window (r.cast (by omega)) ⟨0, by omega⟩).bottomRight, rfl,
-    window_left_isSome hq₁ne r hq₁ne.2, ?_, ?_, ?_, ?_⟩
+    window_left_isSome q₁ r hq₁ne.2, ?_, ?_, ?_, ?_⟩
   · simp only [Option.isNone_iff_eq_none, window, bordered_eq_none_iff, Fin.val_cast]
-    have := hq₁ne.2; have := hq₂ne.2; omega
+    have := hq₁ne.2
+    omega
   · simp only [Option.isNone_iff_eq_none, window, bordered_eq_none_iff, Fin.val_cast]
-    have := hq₁ne.2; have := hq₂ne.2; omega
+    have := hq₁ne.2
+    omega
   · have hEq : (⟨(q₁.window r ⟨q₁.cols, by omega⟩).topLeft, none,
         (q₁.window r ⟨q₁.cols, by omega⟩).bottomLeft, none⟩ : Tile γ₁) =
         q₁.window r ⟨q₁.cols, by omega⟩ :=
@@ -1124,10 +1129,6 @@ private theorem colSeam_of_window {γ₁ γ₂ Γ : Type*} (f₁ : γ₁ → Γ)
         (q₂.bordered_left ⟨(r.cast (by omega)).val + 1, by omega⟩).symm rfl
     rwa [hEq]
 
-private theorem isNonempty_of_rows_pos {Γ : Type*} {p : Picture Γ} (h : 0 < p.rows) :
-    p.IsNonempty :=
-  ⟨h, Nat.pos_of_ne_zero (mt p.empty_iff.2 (Nat.ne_of_gt h))⟩
-
 private theorem window_colConcat_right_sub {Γ : Type*} (p q : Picture Γ) (h : p.rows = q.rows)
     (r : Fin (p.rows + 1)) {c : Fin (p.cols + q.cols + 1)} (hc : p.cols < c.val) :
     (p.colConcat q h).window r c =
@@ -1139,12 +1140,12 @@ private theorem window_colConcat_right_sub {Γ : Type*} (p q : Picture Γ) (h : 
     (window_colConcat_right p q h r (c := ⟨c.val - p.cols, by omega⟩) (by dsimp only; omega))
 
 private theorem exists_map_eq_sliceCols {γ Γ : Type*} (inj : γ → Γ)
-    {q : Picture Γ} (hqr : 0 < q.rows) {a b : ℕ} (hab : a < b) (hb : b ≤ q.cols)
+    (q : Picture Γ) {a b : ℕ} (hab : a < b) (hb : b ≤ q.cols)
     (hex : ∀ (r : Fin q.rows) (c : Fin (b - a)),
       ∃ x : γ, q.entry r ⟨a + c.val, by omega⟩ = inj x) :
     ∃ q' : Picture γ, q'.rows = q.rows ∧ q'.cols = b - a ∧
-      q'.map inj = sliceCols q hqr a b hab hb :=
-  exists_map_eq_of_entries inj (sliceCols q hqr a b hab hb) hex
+      q'.map inj = sliceCols q a b hab hb :=
+  exists_map_eq_of_entries inj (sliceCols q a b hab hb) hex
 
 private theorem window_colConcat_map_seam {γ₁ γ₂ Γ : Type*} (f₁ : γ₁ → Γ) (f₂ : γ₂ → Γ)
     (q₁ : Picture γ₁) (q₂ : Picture γ₂) (h : q₁.rows = q₂.rows) (r : Fin (q₁.rows + 1)) :
@@ -1164,10 +1165,10 @@ private theorem window_colConcat_map_seam {γ₁ γ₂ Γ : Type*} (f₁ : γ₁
 /-- A constant-tag column slice `[a, b)` of `q` whose left and right boundaries each sit either on
 an outer border of `q` or on a valid `ColSeam` forms a valid local picture for its component tile
 set `Θ`. Shared by both `IsRecognizable.colConcat` and `IsRecognizable.colPlus`. -/
-private theorem sliceCols_isLocal_of_seam {γ Γ : Type} {q : Picture Γ} (hqne : q.IsNonempty)
+private theorem sliceCols_isLocal_of_seam {γ Γ : Type} {q : Picture Γ}
     {a b : ℕ} (hab : a < b) (hb : b ≤ q.cols)
     {q_sub : Picture γ} (f : γ → Γ) (Θ : Set (Tile γ))
-    (hsub_eq : q_sub.map f = sliceCols q hqne.1 a b hab hb)
+    (hsub_eq : q_sub.map f = sliceCols q a b hab hb)
     (hmap : ∀ (r : Fin (q.rows + 1)) (c : Fin (q.cols + 1)) (t : Tile γ),
       q.window r c = t.map f → t ∈ Θ)
     (hleft : a = 0 ∨ ∀ r : Fin (q.rows + 1),
@@ -1185,7 +1186,7 @@ private theorem sliceCols_isLocal_of_seam {γ Γ : Type} {q : Picture Γ} (hqne 
       (hj1 : 0 < j.val) (hj2 : j.val ≤ q_sub.cols) :
       q.bordered ⟨i.val, by omega⟩ ⟨a + j.val, by omega⟩ = (q_sub.bordered i j).map f := by
     rw [← bordered_map, bordered_eq_of_eq hsub_eq i j]
-    exact (sliceCols_bordered_interior q hqne.1 hab hb ⟨i.val, by omega⟩
+    exact (sliceCols_bordered_interior q hab hb ⟨i.val, by omega⟩
       (c := ⟨j.val, by omega⟩) hj1 (by dsimp only; omega)).symm
   intro r c
   let rq : Fin (q.rows + 1) := ⟨r.val, by omega⟩
@@ -1333,7 +1334,7 @@ theorem IsRecognizable.colConcat {L₁ L₂ : Set (Picture α)}
       have hidx : (⟨k, hk_lt⟩ : Fin q.cols) = ⟨0, hqc⟩ := Fin.ext (Nat.eq_zero_of_not_pos h0)
       rw [hidx, hcol0] at hk_false
       cases hk_false
-    obtain ⟨q₁, hq₁r, hq₁c, hq₁_slice⟩ := exists_map_eq_sliceCols Sum.inl hqr hk_pos (by omega)
+    obtain ⟨q₁, hq₁r, hq₁c, hq₁_slice⟩ := exists_map_eq_sliceCols Sum.inl q hk_pos (by omega)
       fun r c => by
         simp only [Nat.zero_add]
         have h : (q.entry r ⟨c.val, by omega⟩).isLeft = true := by
@@ -1343,7 +1344,7 @@ theorem IsRecognizable.colConcat {L₁ L₂ : Set (Picture α)}
         cases hc : q.entry r ⟨c.val, by omega⟩ with
         | inl a => exact ⟨a, rfl⟩
         | inr _ => simp [hc] at h
-    obtain ⟨q₂, hq₂r, hq₂c, hq₂_slice⟩ := exists_map_eq_sliceCols Sum.inr hqr hk_lt le_rfl
+    obtain ⟨q₂, hq₂r, hq₂c, hq₂_slice⟩ := exists_map_eq_sliceCols Sum.inr q hk_lt le_rfl
       fun r c => by
         have h : (q.entry r ⟨k + c.val, by omega⟩).isLeft = false := by
           rw [hcol_const]
@@ -1354,7 +1355,7 @@ theorem IsRecognizable.colConcat {L₁ L₂ : Set (Picture α)}
     have hq₁₂r : q₁.rows = q₂.rows := hq₁r.trans hq₂r.symm
     have hq_eq : (q₁.map Sum.inl).colConcat (q₂.map Sum.inr) hq₁₂r = q :=
       (colConcat_congr hq₁_slice hq₂_slice).trans
-        (colConcat_sliceCols_split q ⟨hqr, hqc⟩ hk_pos hk_lt)
+        (colConcat_sliceCols_split q hk_pos hk_lt)
     have hseam (r : Fin (q.rows + 1)) : SeamTile (q.window r ⟨k, by omega⟩) := by
       have hw := hqw r ⟨k, by omega⟩
       have hwin : q.window r ⟨k, by omega⟩ =
@@ -1372,7 +1373,7 @@ theorem IsRecognizable.colConcat {L₁ L₂ : Set (Picture α)}
           (congrArg Tile.topRight ht).symm).2
         have hbr := (option_map_disjoint (fun _ _ => Sum.inl_ne_inr)
           (congrArg Tile.bottomRight ht).symm).2
-        have hR := window_right_isSome (p := q₂) ⟨by omega, by omega⟩ (r.cast (by omega))
+        have hR := window_right_isSome q₂ (r.cast (by omega))
           (c := ⟨0, by omega⟩) (by dsimp only; omega)
         simp only [show (⟨0, by omega⟩ : Fin (q₂.cols + 1)) = 0 from rfl] at htr hbr
         simp [htr, hbr] at hR
@@ -1381,11 +1382,11 @@ theorem IsRecognizable.colConcat {L₁ L₂ : Set (Picture α)}
           (congrArg Tile.topLeft ht)).1
         have hbl := (option_map_disjoint (fun _ _ => Sum.inl_ne_inr)
           (congrArg Tile.bottomLeft ht)).1
-        have hL := window_left_isSome (p := q₁) ⟨by omega, by omega⟩ (r.cast (by omega))
+        have hL := window_left_isSome q₁ (r.cast (by omega))
           (c := ⟨q₁.cols, by omega⟩) (by dsimp only; omega)
         simp [htl, hbl] at hL
     have hq₁_loc : q₁.IsLocal T₁.tiles :=
-      sliceCols_isLocal_of_seam ⟨hqr, hqc⟩ hk_pos (by omega) Sum.inl T₁.tiles hq₁_slice
+      sliceCols_isLocal_of_seam hk_pos (by omega) Sum.inl T₁.tiles hq₁_slice
         (fun r c t hweq => by
           have hw := hqw r c
           rw [hweq] at hw
@@ -1399,7 +1400,7 @@ theorem IsRecognizable.colConcat {L₁ L₂ : Set (Picture α)}
         (Or.inr fun r => ⟨Γ₂, Sum.inl, Sum.inr, T₂.tiles, hseam r,
           fun _ _ h => Option.map_injective Sum.inl_injective h⟩)
     have hq₂_loc : q₂.IsLocal T₂.tiles :=
-      sliceCols_isLocal_of_seam ⟨hqr, hqc⟩ hk_lt le_rfl Sum.inr T₂.tiles hq₂_slice
+      sliceCols_isLocal_of_seam hk_lt le_rfl Sum.inr T₂.tiles hq₂_slice
         (fun r c t hweq => by
           have hw := hqw r c
           rw [hweq] at hw
@@ -1419,7 +1420,6 @@ theorem IsRecognizable.colConcat {L₁ L₂ : Set (Picture α)}
     simp only [map_rows] at hrows
     have hq₁ne : q₁.IsNonempty :=
       (isNonempty_map_iff T₁.proj q₁).1 ((isNonempty_colConcat_iff hrows).1 hp)
-    have hq₂ne : q₂.IsNonempty := isNonempty_of_rows_pos (hrows ▸ hq₁ne.1)
     let q : Picture Γ := (q₁.map Sum.inl).colConcat (q₂.map Sum.inr) hrows
     have hq_rows : q.rows = q₁.rows := rfl
     have hq_cols : q.cols = q₁.cols + q₂.cols := rfl
@@ -1431,14 +1431,14 @@ theorem IsRecognizable.colConcat {L₁ L₂ : Set (Picture α)}
         (window_colConcat_left (q₁.map Sum.inl) (q₂.map Sum.inr) hrows r
           (c := ⟨c.val, Nat.lt_succ_of_lt hclt⟩) hclt).trans
           (window_map Sum.inl q₁ r ⟨c.val, Nat.lt_succ_of_lt hclt⟩),
-        window_right_isSome hq₁ne r (c := ⟨c.val, Nat.lt_succ_of_lt hclt⟩) hclt⟩
+        window_right_isSome q₁ r (c := ⟨c.val, Nat.lt_succ_of_lt hclt⟩) hclt⟩
     · by_cases hceq : c.val = q₁.cols
       · refine Or.inr (Or.inl ?_)
         rw [(congrArg (q.window r)
           (Fin.ext hceq : c = ⟨q₁.cols, Nat.lt_succ_of_le (Nat.le_add_right _ _)⟩)).trans
           (window_colConcat_map_seam (Sum.inl : Γ₁ → Γ) (Sum.inr : Γ₂ → Γ) q₁ q₂ hrows r)]
         exact colSeam_of_window (Sum.inl : Γ₁ → Γ) (Sum.inr : Γ₂ → Γ)
-          hq₁ne hq₂ne hrows r (hq₁w _ _) (hq₂w _ _)
+          hq₁ne hrows r (hq₁w _ _) (hq₂w _ _)
       · refine Or.inr (Or.inr ?_)
         have hclt' := c.isLt
         have hcle : c.val - q₁.cols < q₂.cols + 1 := by omega
@@ -1446,7 +1446,7 @@ theorem IsRecognizable.colConcat {L₁ L₂ : Set (Picture α)}
           (window_colConcat_right_sub (q₁.map Sum.inl) (q₂.map Sum.inr) hrows r
             (c := c) (Nat.lt_of_le_of_ne (Nat.le_of_not_lt hclt) (Ne.symm hceq))).trans
             (window_map Sum.inr q₂ (r.cast (by omega)) ⟨c.val - q₁.cols, hcle⟩),
-          window_left_isSome hq₂ne (r.cast (by omega))
+          window_left_isSome q₂ (r.cast (by omega))
             (c := ⟨c.val - q₁.cols, hcle⟩) (Nat.sub_pos_of_lt (by omega))⟩
 
 /-- Recognizable picture languages are closed under vertical (row) concatenation
@@ -1519,8 +1519,8 @@ theorem IsRecognizable.singleton (p : Picture α) : IsRecognizable ({p} : Set (P
         fun hx => ⟨p₁, rfl, p₂, rfl, h, hx⟩⟩
     exact hEq ▸ h₁.colConcat h₂
   have hcol_ind (P : Picture α → Prop)
-      (hslice : ∀ q (hqr : 0 < q.rows) a b (hab : a < b) (hb : b ≤ q.cols),
-        P q → P (sliceCols q hqr a b hab hb))
+      (hslice : ∀ q a b (hab : a < b) (hb : b ≤ q.cols),
+        P q → P (sliceCols q a b hab hb))
       (hbase : ∀ q, q.IsNonempty → q.cols = 1 → P q → IsRecognizable ({q} : Set (Picture α))) :
       ∀ (k : ℕ) (q : Picture α), q.IsNonempty → q.cols = k + 1 → P q →
         IsRecognizable ({q} : Set (Picture α)) := by
@@ -1529,24 +1529,24 @@ theorem IsRecognizable.singleton (p : Picture α) : IsRecognizable ({p} : Set (P
     | zero => exact fun q hq hc hP => hbase q hq hc hP
     | succ k ih =>
       intro q hq hc hP
-      let l := sliceCols q hq.1 0 1 Nat.zero_lt_one (by omega)
-      let r := sliceCols q hq.1 1 q.cols (by omega) le_rfl
+      let l := sliceCols q 0 1 Nat.zero_lt_one (by omega)
+      let r := sliceCols q 1 q.cols (by omega) le_rfl
       have hsplit : l.colConcat r rfl = q :=
-        colConcat_sliceCols_split q hq Nat.zero_lt_one (by omega)
+        colConcat_sliceCols_split q Nat.zero_lt_one (by omega)
       exact hsplit ▸ hcol_sing
-        (hbase l ⟨hq.1, Nat.zero_lt_one⟩ rfl (hslice q hq.1 0 1 _ _ hP))
-        (ih r ⟨hq.1, by dsimp [r]; omega⟩ (by dsimp [r]; omega) (hslice q hq.1 1 q.cols _ _ hP))
+        (hbase l ⟨hq.1, Nat.zero_lt_one⟩ rfl (hslice q 0 1 _ _ hP))
+        (ih r ⟨hq.1, by dsimp [r]; omega⟩ (by dsimp [r]; omega) (hslice q 1 q.cols _ _ hP))
         (rfl : l.rows = r.rows)
   have hrow1 (q : Picture α) (hq : q.IsNonempty) (hqr : q.rows = 1) :
       IsRecognizable ({q} : Set (Picture α)) :=
-    hcol_ind (fun x => x.rows = 1) (fun _ _ _ _ _ _ h => h)
+    hcol_ind (fun x => x.rows = 1) (fun _ _ _ _ _ h => h)
       (fun x _ hxc hxr =>
         (Picture.ext hxr hxc fun r c =>
           congrArg₂ x.entry (Fin.ext (by omega)) (Fin.ext (by omega)) :
             x = single (x.entry ⟨0, by omega⟩ ⟨0, by omega⟩)) ▸ hsingle _)
       (q.cols - 1) q hq (by have := hq.2; omega) hqr
   by_cases hp : p.IsNonempty
-  · refine hcol_ind (fun _ => True) (fun _ _ _ _ _ _ _ => trivial) (fun q hq hqc _ => ?_)
+  · refine hcol_ind (fun _ => True) (fun _ _ _ _ _ _ => trivial) (fun q hq hqc _ => ?_)
       (p.cols - 1) p hp (by have := hp.2; omega) trivial
     have htr : Picture.transpose '' ({q.transpose} : Set (Picture α)) = {q} := by
       simp
@@ -1639,15 +1639,15 @@ theorem IsRecognizable.colPlus {L : Set (Picture α)} (hL : IsRecognizable L) :
         (∀ c : Fin (b - a), colTag ⟨a + c.val, by omega⟩ = colTag ⟨a, by omega⟩) →
         (a = 0 ∨ ∃ ha_pos : 0 < a, colTag ⟨a - 1, by omega⟩ = !colTag ⟨a, by omega⟩) →
         (b = q.cols ∨ ∃ hb_lt : b < q.cols, colTag ⟨b - 1, by omega⟩ = !colTag ⟨b, hb_lt⟩) →
-        (sliceCols q hqr a b hab hb).map (fun x => T.proj x.2) ∈ T.language := by
+        (sliceCols q a b hab hb).map (fun x => T.proj x.2) ∈ T.language := by
       intro a b hab hb hsame hleft hright
       let b₀ := colTag ⟨a, by omega⟩
-      let q_sub : Picture Γ₀ := (sliceCols q hqr a b hab hb).map Prod.snd
-      have hsub_eq : q_sub.map (b₀, ·) = sliceCols q hqr a b hab hb :=
+      let q_sub : Picture Γ₀ := (sliceCols q a b hab hb).map Prod.snd
+      have hsub_eq : q_sub.map (b₀, ·) = sliceCols q a b hab hb :=
         ext_nat rfl rfl fun r c hr hc => by
           dsimp only [Picture.map, q_sub, sliceCols] at hr hc ⊢
           exact Prod.ext ((hcol_const ⟨r, hr⟩ ⟨a + c, by omega⟩).trans (hsame ⟨c, hc⟩)).symm rfl
-      refine ⟨q_sub, sliceCols_isLocal_of_seam ⟨hqr, hqc⟩ hab hb (b₀, ·) T.tiles hsub_eq
+      refine ⟨q_sub, sliceCols_isLocal_of_seam hab hb (b₀, ·) T.tiles hsub_eq
         (fun r c t hweq => by
           have hw := hqw r c
           rw [hweq] at hw
@@ -1662,7 +1662,7 @@ theorem IsRecognizable.colPlus {L : Set (Picture α)} (hL : IsRecognizable L) :
           exact ⟨Γ₀, (b', ·), (!b', ·), T.tiles, hsm, option_map_snd_cancel⟩), rfl⟩
     have hrun : ∀ m a (ha : a < q.cols), q.cols - a ≤ m →
         (a = 0 ∨ ∃ ha_pos : 0 < a, colTag ⟨a - 1, by omega⟩ = !colTag ⟨a, ha⟩) →
-        ColPlus T.language ((sliceCols q hqr a q.cols ha le_rfl).map (fun x => T.proj x.2)) := by
+        ColPlus T.language ((sliceCols q a q.cols ha le_rfl).map (fun x => T.proj x.2)) := by
       intro m
       induction m with
       | zero => exact fun a ha hm => by omega
@@ -1689,10 +1689,10 @@ theorem IsRecognizable.colPlus {L : Set (Picture α)} (hL : IsRecognizable L) :
               simpa [Nat.add_sub_assoc hd_pos] using hsame ⟨d - 1, by omega⟩
             exact hprev.trans (Bool.eq_not_iff.2 hd_ne.symm)
           have hcat := (map_colConcat (fun x : Γ => T.proj x.2)
-            (sliceCols q hqr a (a + d) (by omega) (by omega))
-            (sliceCols q hqr (a + d) q.cols hd_lt le_rfl) rfl).symm.trans
+            (sliceCols q a (a + d) (by omega) (by omega))
+            (sliceCols q (a + d) q.cols hd_lt le_rfl) rfl).symm.trans
             (congrArg (Picture.map (fun x : Γ => T.proj x.2))
-              (colConcat_sliceCols q hqr (by omega) hd_lt le_rfl))
+              (colConcat_sliceCols q (by omega) hd_lt le_rfl))
           rw [← hcat]
           exact ColPlus.cons
             (hblock a (a + d) (by omega) (by omega) hsame hleft (Or.inr ⟨hd_lt, hflip⟩))
@@ -1716,7 +1716,8 @@ theorem IsRecognizable.colPlus {L : Set (Picture α)} (hL : IsRecognizable L) :
       | @cons p₁ p₂ hp₁ _ hrows ih =>
         intro hxne b₀
         have hp₁ne : p₁.IsNonempty := (isNonempty_colConcat_iff hrows).1 hxne
-        have hp₂ne : p₂.IsNonempty := isNonempty_of_rows_pos (hrows ▸ hp₁ne.1)
+        have hp₂ne : p₂.IsNonempty :=
+          ⟨hrows ▸ hp₁ne.1, Nat.pos_of_ne_zero (mt p₂.empty_iff.2 (Nat.ne_of_gt (hrows ▸ hp₁ne.1)))⟩
         rcases hp₁ with ⟨q₁, hq₁w, rfl⟩
         have hq₁ne : q₁.IsNonempty := (isNonempty_map_iff T.proj q₁).1 hp₁ne
         obtain ⟨q₂, hq₂ne, hq₂w, hq₂p, hq₂col0, hq₂left⟩ := ih hp₂ne (!b₀)
@@ -1767,7 +1768,7 @@ theorem IsRecognizable.colPlus {L : Set (Picture α)} (hL : IsRecognizable L) :
                     (bordered_map (b₀, ·) q₁ ⟨r.val + 1, by omega⟩ ⟨q₁.cols, by omega⟩)
                     (hq₂_col1 ⟨r₂.val + 1, by omega⟩)))
             rw [hwin]
-            exact ⟨b₀, colSeam_of_window (b₀, ·) (!b₀, ·) hq₁ne hq₂ne hrows' r
+            exact ⟨b₀, colSeam_of_window (b₀, ·) (!b₀, ·) hq₁ne hrows' r
               (hq₁w _ _) (hq₂left r₂)⟩
           · exact (window_colConcat_right_sub (q₁.map (b₀, ·)) q₂ hrows' r (c := c)
               (Nat.lt_of_le_of_ne (Nat.le_of_not_lt hclt) (Ne.symm hceq))).symm ▸ hq₂w _ _

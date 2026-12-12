@@ -605,11 +605,11 @@ private theorem colConcatLang_width {A B : Set (Picture α)} (f : ℕ → ℕ) (
     refine ⟨(isNonempty_colConcat_iff hr).2 hp₁,
       by simp only [colConcat_rows, colConcat_cols]; omega, ?_⟩
     simpa [colConcat_rows, colConcat_cols, hc₁, hr] using hQ
-  · rintro ⟨⟨hpr, hpc⟩, hlt, hQ⟩
+  · rintro ⟨⟨hpr, _⟩, hlt, hQ⟩
     have hfr := hf p.rows hpr
-    exact ⟨sliceCols p hpr 0 (f p.rows) hfr (by omega), ⟨⟨hpr, by simp [hfr]⟩, by simp⟩,
-      sliceCols p hpr (f p.rows) p.cols hlt le_rfl, ⟨⟨hpr, by simp; omega⟩, by simpa using hQ⟩,
-      rfl, (colConcat_sliceCols_split p ⟨hpr, hpc⟩ hfr hlt).symm⟩
+    exact ⟨sliceCols p 0 (f p.rows) hfr (by omega), ⟨⟨hpr, by simp [hfr]⟩, by simp⟩,
+      sliceCols p (f p.rows) p.cols hlt le_rfl, ⟨⟨hpr, by simp; omega⟩, by simpa using hQ⟩,
+      rfl, (colConcat_sliceCols_split p hfr hlt).symm⟩
 
 private def padH (L : Set (Picture α)) : Set (Picture α) :=
   let L' := L ∪ colConcatLang (nonemptyUniv α) L
@@ -622,61 +622,61 @@ private theorem isRecognizable_padH [Finite α] {L : Set (Picture α)} (hL : IsR
   exact hL'.union (hL'.colConcat hU)
 
 private theorem mem_padH_iff {L : Set (Picture α)} (hL : L ⊆ nonemptyUniv α) {p : Picture α} :
-    p ∈ padH L ↔ ∃ (hp : p.IsNonempty) (a b : ℕ) (hab : a < b) (hb : b ≤ p.cols),
-      sliceCols p hp.1 a b hab hb ∈ L := by
+    p ∈ padH L ↔ ∃ (a b : ℕ) (hab : a < b) (hb : b ≤ p.cols),
+      sliceCols p a b hab hb ∈ L := by
   let L' := L ∪ colConcatLang (nonemptyUniv α) L
   have hL'_iff (q : Picture α) :
-      q ∈ L' ↔ ∃ (hq : q.IsNonempty) (a : ℕ) (ha : a < q.cols),
-        sliceCols q hq.1 a q.cols ha le_rfl ∈ L := by
+      q ∈ L' ↔ ∃ (a : ℕ) (ha : a < q.cols),
+        sliceCols q a q.cols ha le_rfl ∈ L := by
     constructor
-    · rintro (hq | ⟨q₁, hq₁, q₂, hq₂, hr, rfl⟩)
+    · rintro (hq | ⟨q₁, _, q₂, hq₂, hr, rfl⟩)
       · have hqne := hL hq
-        exact ⟨hqne, 0, hqne.2, by simpa [sliceCols_zero_cols q hqne] using hq⟩
+        exact ⟨0, hqne.2, by simpa [sliceCols_zero_cols q hqne] using hq⟩
       · obtain ⟨_, hq₂c⟩ := hL hq₂
-        have hcat := (isNonempty_colConcat_iff hr).2 hq₁
-        refine ⟨hcat, q₁.cols, by simp only [colConcat_cols]; omega, ?_⟩
+        refine ⟨q₁.cols, by simp only [colConcat_cols]; omega, ?_⟩
         convert hq₂ using 1
         refine ext_nat hr (by simp only [sliceCols_cols, colConcat_cols]; omega) fun r c _ _ => ?_
         simp only [sliceCols, colConcat, Nat.not_lt.2 (Nat.le_add_right _ _), ↓reduceDIte,
           Nat.add_sub_cancel_left]
         exact congrArg (fun i => q₂.entry i _) (Fin.ext rfl)
-    · rintro ⟨hq, a, ha, hmem⟩
+    · rintro ⟨a, ha, hmem⟩
+      have hqr : 0 < q.rows := Nat.pos_of_ne_zero (mt q.empty_iff.1 (by omega))
       by_cases ha0 : a = 0
       · subst ha0
-        exact Or.inl (by simpa [sliceCols_zero_cols q hq] using hmem)
-      · exact Or.inr ⟨sliceCols q hq.1 0 a (by omega) (by omega), ⟨hq.1, by simp; omega⟩,
-          sliceCols q hq.1 a q.cols ha le_rfl, hmem, rfl,
-          (colConcat_sliceCols_split q hq (by omega) ha).symm⟩
+        exact Or.inl (by simpa [sliceCols_zero_cols q ⟨hqr, ha⟩] using hmem)
+      · exact Or.inr ⟨sliceCols q 0 a (by omega) (by omega), ⟨hqr, by simp; omega⟩,
+          sliceCols q a q.cols ha le_rfl, hmem, rfl,
+          (colConcat_sliceCols_split q (by omega) ha).symm⟩
   constructor
-  · rintro (hp | ⟨p₁, hp₁, p₂, hp₂, hr, rfl⟩)
-    · obtain ⟨hp, a, ha, hmem⟩ := (hL'_iff p).1 hp
-      exact ⟨hp, a, p.cols, ha, le_rfl, hmem⟩
-    · obtain ⟨hp₁ne, a, ha, hmem⟩ := (hL'_iff p₁).1 hp₁
-      have hcat := (isNonempty_colConcat_iff hr).2 hp₁ne
-      refine ⟨hcat, a, p₁.cols, ha, by simp only [colConcat_cols]; omega, ?_⟩
+  · rintro (hp | ⟨p₁, hp₁, _, _, _, rfl⟩)
+    · obtain ⟨a, ha, hmem⟩ := (hL'_iff p).1 hp
+      exact ⟨a, p.cols, ha, le_rfl, hmem⟩
+    · obtain ⟨a, ha, hmem⟩ := (hL'_iff p₁).1 hp₁
+      refine ⟨a, p₁.cols, ha, by simp only [colConcat_cols]; omega, ?_⟩
       convert hmem using 1
       refine ext_nat rfl rfl fun r c _ hc => ?_
       have hlt : a + c < p₁.cols := by simp only [sliceCols_cols] at hc; omega
       simp [sliceCols, colConcat, hlt]
-  · rintro ⟨hp, a, b, hab, hb, hmem⟩
+  · rintro ⟨a, b, hab, hb, hmem⟩
+    have hpr : 0 < p.rows := Nat.pos_of_ne_zero (mt p.empty_iff.1 (by omega))
     by_cases hbeq : b = p.cols
     · subst hbeq
-      exact Or.inl ((hL'_iff p).2 ⟨hp, a, hab, hmem⟩)
-    · refine Or.inr ⟨sliceCols p hp.1 0 b (by omega) hb, ?_,
-        sliceCols p hp.1 b p.cols (by omega) le_rfl, ⟨hp.1, by simp; omega⟩, rfl,
-        (colConcat_sliceCols_split p hp (by omega) (by omega)).symm⟩
-      refine (hL'_iff _).2 ⟨⟨hp.1, by simp; omega⟩, a, by simp; omega, ?_⟩
+      exact Or.inl ((hL'_iff p).2 ⟨a, hab, hmem⟩)
+    · refine Or.inr ⟨sliceCols p 0 b (by omega) hb, ?_,
+        sliceCols p b p.cols (by omega) le_rfl, ⟨hpr, by simp; omega⟩, rfl,
+        (colConcat_sliceCols_split p (by omega) (by omega)).symm⟩
+      refine (hL'_iff _).2 ⟨a, by simp; omega, ?_⟩
       convert hmem using 1
       refine ext_nat rfl (by simp only [sliceCols_cols]; omega) fun r c _ _ => ?_
       simp [sliceCols]
 
 private theorem mem_padV_iff {L : Set (Picture α)} (hL : L ⊆ nonemptyUniv α) {p : Picture α} :
     p ∈ Picture.transpose '' padH (Picture.transpose '' L) ↔
-      ∃ (hp : p.IsNonempty) (a b : ℕ) (hab : a < b) (hb : b ≤ p.rows),
-        (sliceCols p.transpose hp.2 a b hab hb).transpose ∈ L := by
+      ∃ (a b : ℕ) (hab : a < b) (hb : b ≤ p.rows),
+        (sliceCols p.transpose a b hab hb).transpose ∈ L := by
   rw [mem_transpose_image, mem_padH_iff fun x hx =>
     (isNonempty_transpose x).1 (hL (mem_transpose_image.1 hx))]
-  simp only [isNonempty_transpose, transpose_cols, mem_transpose_image]
+  simp only [transpose_cols, mem_transpose_image]
 
 private def rowEnds (P Q : α → Prop) : Set (Picture α) :=
   {p | ∃ hp : p.IsNonempty, p.rows = 1 ∧
@@ -786,15 +786,15 @@ theorem isRecognizable_complInNonempty_doubleSquare (α : Type u) [Finite α] :
     have hsub : rowEnds (· = ab.val.1) (· = ab.val.2) ⊆ nonemptyUniv α := fun _ h => h.1
     rw [mem_padH_iff fun q hq => (hLsq1_eq ▸ hq.1).1]
     constructor
-    · rintro ⟨hp, c₁, c₂, hc₁₂, hc₂, hsq1, hrow⟩
-      obtain ⟨_, r₁, r₂, hr₁₂, hr₂, _, _, ha, hb⟩ := (mem_padV_iff hsub).1 hrow
+    · rintro ⟨c₁, c₂, hc₁₂, hc₂, hsq1, hrow⟩
+      obtain ⟨r₁, r₂, hr₁₂, hr₂, _, _, ha, hb⟩ := (mem_padV_iff hsub).1 hrow
       have hc2_eq : c₂ - c₁ = p.rows + 1 := (hLsq1_eq ▸ hsq1).2
-      exact ⟨hp, ⟨r₁, by simp only [sliceCols_rows] at hr₂; omega⟩, c₁, by omega,
-        by simpa [sliceCols] using ha, by simpa [sliceCols, hc2_eq] using hb⟩
-    · rintro ⟨⟨hpr, hpc⟩, r, c, hc, ha, hb⟩
-      exact ⟨⟨hpr, hpc⟩, c, c + (p.rows + 1), by omega, by omega,
+      exact ⟨⟨(hLsq1_eq ▸ hsq1).1.1, by omega⟩, ⟨r₁, by simp only [sliceCols_rows] at hr₂; omega⟩,
+        c₁, by omega, by simpa [sliceCols] using ha, by simpa [sliceCols, hc2_eq] using hb⟩
+    · rintro ⟨⟨hpr, _⟩, r, c, hc, ha, hb⟩
+      exact ⟨c, c + (p.rows + 1), by omega, by omega,
         Eq.mpr (congrArg (_ ∈ ·) hLsq1_eq) ⟨⟨hpr, by simp⟩, by simp⟩,
-        (mem_padV_iff hsub).2 ⟨⟨hpr, by simp⟩, r.val, r.val + 1, Nat.lt_succ_self _,
+        (mem_padV_iff hsub).2 ⟨r.val, r.val + 1, Nat.lt_succ_self _,
           by simp only [sliceCols_rows]; omega, ⟨by simp [sliceCols], by simp [sliceCols]⟩,
           by simp [sliceCols], by simpa [sliceCols] using ha,
           by simpa [sliceCols, Nat.add_sub_cancel_left] using hb⟩⟩
@@ -810,15 +810,15 @@ theorem isRecognizable_complInNonempty_doubleSquare (α : Type u) [Finite α] :
       · refine Or.inr ⟨⟨⟨hpr, hpc⟩, heq⟩, ?_⟩
         by_contra hall
         push Not at hall
-        have hqeq : sliceCols p hpr 0 p.rows hpr (by omega) =
-            sliceCols p hpr p.rows p.cols (by omega) le_rfl :=
+        have hqeq : sliceCols p 0 p.rows hpr (by omega) =
+            sliceCols p p.rows p.cols (by omega) le_rfl :=
           ext_nat rfl (by simp only [sliceCols_cols]; omega) fun r c hr hc => by
             simp only [sliceCols, Nat.zero_add] at hr hc ⊢
             by_contra hne
             exact hall ⟨(_, _), hne⟩ ⟨hpr, hpc⟩ ⟨r, hr⟩ c (by omega) rfl
               (congrArg (p.entry ⟨r, hr⟩) (Fin.ext (by dsimp only; omega)))
-        exact hnot ⟨sliceCols p hpr 0 p.rows hpr (by omega), ⟨hpr, by simp [hpr]⟩, by simp,
-          (colConcat_sliceCols_split p ⟨hpr, hpc⟩ hpr (by omega)).symm.trans
+        exact hnot ⟨sliceCols p 0 p.rows hpr (by omega), ⟨hpr, by simp [hpr]⟩, by simp,
+          (colConcat_sliceCols_split p hpr (by omega)).symm.trans
             (colConcat_congr rfl hqeq.symm)⟩
       · exact Or.inl ⟨⟨hpr, hpc⟩, heq⟩
     · rintro (⟨hpne, hne⟩ | ⟨⟨hpne, _⟩, ⟨⟨⟨a, b⟩, hab⟩, _, r, c, hc, ha, hb⟩⟩)
