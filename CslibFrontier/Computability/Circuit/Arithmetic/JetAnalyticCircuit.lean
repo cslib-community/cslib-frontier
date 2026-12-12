@@ -113,13 +113,6 @@ variable {σ τ K L : Type*}
   rw [constantCoeff_eq, coeff_truncateTotalDegree]
   simp only [map_zero, Nat.zero_le, ↓reduceIte, constantCoeff_eq]
 
-private theorem map_truncateTotalDegree [CommSemiring K] [CommSemiring L] (φ : K →+* L)
-    (D : ℕ) (p : MvPolynomial σ K) :
-    map φ (truncateTotalDegree D p) = truncateTotalDegree D (map φ p) := by
-  ext m
-  rw [coeff_map, coeff_truncateTotalDegree, coeff_truncateTotalDegree, coeff_map]
-  split_ifs <;> simp only [map_zero]
-
 /-- Nested total-degree truncations collapse to the smaller degree bound. -/
 theorem truncateTotalDegree_truncateTotalDegree_of_le [CommSemiring K] {D₁ D₂ : ℕ}
     (h : D₁ ≤ D₂) (p : MvPolynomial σ K) :
@@ -130,11 +123,6 @@ theorem truncateTotalDegree_truncateTotalDegree_of_le [CommSemiring K] {D₁ D�
   · rfl
   · omega
   · rfl
-
-/-- Total-degree truncation commutes with scalar multiplication. -/
-theorem truncateTotalDegree_smul [CommSemiring K] (D : ℕ) (c : K) (p : MvPolynomial σ K) :
-    truncateTotalDegree D (c • p) = c • truncateTotalDegree D p := by
-  simpa only [truncateTotalDegreeₗ_apply] using map_smul (truncateTotalDegreeₗ D) c p
 
 /-- For `1 ≤ D`, total-degree truncation fixes every variable `X x`. -/
 theorem truncateTotalDegree_X_of_pos [CommSemiring K] {D : ℕ} (hD : 1 ≤ D) (x : σ) :
