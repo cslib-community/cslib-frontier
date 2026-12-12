@@ -118,23 +118,34 @@ register_result "murray-williams-nqp-not-in-acc0-thr" where
   title := "Murray–Williams: NQP does not have quasi-polynomial-size ACC⁰ ∘ THR circuits"
   topic := "circuit complexity"
   sources := [
-    { paper := MurrayWilliams2018, theorem := "Theorem 1.3", locator := unverified }
+    { paper := MurrayWilliams2018, theorem := "Theorem 1.3",
+      locator := "MIT CSAIL full version, Section 1.1, p. 3 (statement) and Section 5, p. 17 \
+        (derivation from Theorem 5.1)" }
   ]
   theorems := [Cslib.Circuits.Boolean.SymAnd.not_forall_NQuasiP_quasiPoly_ACC0Thr]
-  corollaries := [
-    Cslib.Circuits.Boolean.SymAnd.not_forall_NQuasiP_mem_ACC0Thr,
-    Cslib.Circuits.Boolean.SymAnd.not_forall_NQuasiP_mem_AC0ModThr
-  ]
-  review := .recorded
+  corollaries := [Cslib.Circuits.Boolean.SymAnd.not_forall_NQuasiP_mem_ACC0Thr]
+  review := .agentReviewed
+  reviewNote := "Non-author agent primary-source check (automated agent check, not human review) \
+    by reviewer-a29a-15860-r1 at \
+    https://github.com/cslib-community/cslib-frontier/pull/15860#issuecomment-7647212771 against \
+    Murray and Williams's MIT CSAIL full version (easy-witness-nqp.pdf: Abstract p. 1, \
+    Section 1.1 pp. 2-3, Section 2 p. 6, Section 5 p. 17); ECCC TR17-188 PDF and STOC 2018 \
+    typeset pagination were not separately checked."
   scope := "For every exponent kappa, some language of bit strings in nondeterministic \
-    quasi-polynomial time (NQuasiP encBits) has, for no modulus m (unrestricted natural number; \
-    m >= 2 is the modular-gate case while m = 0 and m = 1 cover AC⁰ ∘ THR), top depth d, and \
-    constant c, RealAccThrCircuit families (arbitrary real-weight linear threshold gates at the \
-    bottom feeding a depth-at-most-d Unbounded.extSignature circuit with modGate m above) of \
-    total gate count at most 2 ^ (c * (log₂ n + 1) ^ kappa). Taking kappa = k + 1 excludes size \
+    quasi-polynomial time (NQuasiP encBits) has, for no modulus m, top depth d, and constant c, \
+    RealAccThrCircuit families (arbitrary real-weight linear threshold gates at the bottom \
+    feeding a depth-at-most-d Unbounded.extSignature circuit with modGate m above) of total gate \
+    count at most 2 ^ (c * (log₂ n + 1) ^ kappa). Taking kappa = k + 1 excludes size \
     n ^ (log₂ n) ^ k; the proof uses the decision (SAT) form of Williams's ACC⁰[m] ∘ THR \
     algorithm (after Williams2014Thr, Theory of Computing 14(17):1-25, 2018, Theorem 1.2, p. 3 \
     and Section 2.1, pp. 10-11, where Theorem 1.2 proves #SAT counting while decision SAT \
-    suffices for MurrayWilliams2018 Theorem 1.3). The corollaries give the polynomial-size \
-    separations NQuasiP ⊄ ACC0Thr and NQuasiP ⊄ AC0ModThr m for every m. Primary-source locator \
-    verification against MurrayWilliams2018 Theorem 1.3 is pending non-author review."
+    suffices for MurrayWilliams2018 Theorem 1.3). The corollary gives the polynomial-size \
+    separation NQuasiP ⊄ ACC0Thr. Accepted formal-setting deviations: (a) stronger quantifier \
+    order (a single L in NQuasiP encBits fails simultaneously for all m, d, c) and unrestricted \
+    m : Nat (covering m >= 2 plus AC⁰ ∘ THR via m = 0, 1); (b) gate count C.size rather than \
+    wire count (strictly stronger as a lower bound); (c) C.topDepth counts top-circuit depth \
+    excluding the bottom THR layer and modGate m accepts when m does not divide the input sum \
+    (equivalent across all d up to constant depth and size); (d) arbitrary real weights RealLTF \
+    with >= tie acceptance (equivalent on {0,1}^n to strict > and (n+1)!-bounded integer \
+    weights); (e) failure for all n vs. sufficiently large n (equivalent because finite slices \
+    have finite RealAccThrCircuits, so failure holds infinitely often)."

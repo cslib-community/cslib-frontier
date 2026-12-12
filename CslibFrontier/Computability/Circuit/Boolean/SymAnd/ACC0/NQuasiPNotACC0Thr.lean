@@ -20,15 +20,14 @@ import Mathlib.Tactic.Ring
 /-!
 # Murray–Williams Theorem 1.3: `NQP ⊄ quasiPoly(ACC⁰ ∘ THR)`
 
-This module proves [MurrayWilliams2018], Theorem 1.3: for every `κ`, some language in
-nondeterministic quasi-polynomial time (`NQuasiP`, written `NQP` in the paper) has no
-constant-depth `ACC⁰[m]` circuits with a bottom layer of arbitrary real-weight linear threshold
-gates (`RealAccThrCircuit`) of quasi-polynomial size `2 ^ (c * (log₂ n + 1) ^ κ)` (taking
-`κ = k + 1` rules out size `n ^ (log₂ n) ^ k`). A single language in `NQuasiP` fails for every
-modulus `m : ℕ`, top depth `d`, and constant `c` simultaneously; taking `κ = 1` gives the
-polynomial-size separations `NQuasiP ⊄ ACC⁰ ∘ THR` (`not_forall_NQuasiP_mem_ACC0Thr`, against
-canonical `Cslib.Circuits.Boolean.ACC0Thr`) and `NQuasiP ⊄ AC⁰[m] ∘ THR` for every `m : ℕ`
-(`not_forall_NQuasiP_mem_AC0ModThr`, covering `m = 0, 1` as well as `m ≥ 2`).
+This module proves [MurrayWilliams2018], Theorem 1.3 (MIT CSAIL full version, Section 1.1, p. 3
+and Section 5, p. 17): for every `κ`, some language in nondeterministic quasi-polynomial time
+(`NQuasiP`, written `NQP` in the paper) has no constant-depth `ACC⁰[m]` circuits with a bottom layer
+of arbitrary real-weight linear threshold gates (`RealAccThrCircuit`) of quasi-polynomial size
+`2 ^ (c * (log₂ n + 1) ^ κ)` (taking `κ = k + 1` rules out size `n ^ (log₂ n) ^ k`). A single
+language in `NQuasiP` fails for every modulus `m : ℕ`, top depth `d`, and constant `c`
+simultaneously; taking `κ = 1` gives the polynomial-size separation `NQuasiP ⊄ ACC⁰ ∘ THR`
+(`not_forall_NQuasiP_mem_ACC0Thr`, against canonical `Cslib.Circuits.Boolean.ACC0Thr`).
 
 The proof composes three components:
 
@@ -55,42 +54,49 @@ The proof composes three components:
 
 ## Source mapping ([MurrayWilliams2018], Theorem 1.3)
 
+Verified against Murray and Williams's MIT CSAIL full version (Section 1.1, p. 3, and Section 5,
+p. 17):
+
 * **Complexity class and encoding (`NQuasiP encBits`)**: `Cslib.Complexity.NQuasiP encBits` is
   `⋃ k, NTIME encBits (fun n => 2 ^ (Nat.log 2 n + 1) ^ k)` on native multi-tape Turing machines
   over bit strings (`encBits`). The paper writes `NQP` (in this library `Cslib.Complexity.NQP` is
   the quantum class).
-* **Quantifiers**: for every fixed quasi-polynomial exponent `κ : ℕ`,
+* **Quantifiers and unrestricted modulus**: for every fixed quasi-polynomial exponent `κ : ℕ`,
   `not_forall_NQuasiP_quasiPoly_ACC0Thr κ` proves
-  `¬ ∀ L ∈ NQuasiP encBits, ∃ m d c, ∀ n, ∃ C, ...` — i.e., a single language `L ∈ NQuasiP encBits`
+  `¬ ∀ L ∈ NQuasiP encBits, ∃ m d c, ∀ n, ∃ C, ...` — a single language `L ∈ NQuasiP encBits`
   (depending only on `κ`) lacks circuits for every modulus `m : ℕ`, top-depth bound `d`, and size
-  constant `c` simultaneously.
-* **Circuit model, weights, depth, and modulus**: `RealAccThrCircuit n 1` has a bottom layer of
-  `C.bottomCount` arbitrary real-weight linear threshold gates (`RealLTF n`, ties accept) feeding a
-  top `Unbounded.extSignature` circuit (`NOT`, unbounded fan-in `AND`/`OR`, and `MOD_m` gates where
+  constant `c` simultaneously (strictly stronger than fixing `m` and `d` before `L`). Modulus
+  `m : ℕ` is unrestricted: `m ≥ 2` is the modular-gate case, while `m = 0` (`MOD_0 = OR`) and
+  `m = 1` (`MOD_1 = false`) cover `AC⁰ ∘ THR`.
+* **Circuit model, weights, depth, and size**: `RealAccThrCircuit n 1` has a bottom layer of
+  `C.bottomCount` arbitrary real-weight linear threshold gates (`RealLTF n`, `≥` tie acceptance,
+  equivalent on `{0, 1} ^ n` to strict `>` and `(n + 1)!`-bounded integer weights) feeding a top
+  `Unbounded.extSignature` circuit (`NOT`, unbounded fan-in `AND`/`OR`, and `MOD_m` gates where
   `modGate m` accepts when `m` does not divide the input sum). `C.topDepth = C.top.depth` counts the
-  depth of the top `ACC⁰[m]` circuit excluding the single bottom `THR` layer (equivalent across all
-  constant `d`), and `C.size = C.bottomCount + C.top.size` counts total gates (polynomially related
-  to wire count via fan-in normalization). Modulus `m : ℕ` is unrestricted: `m ≥ 2` is the
-  modular-gate case, while `m = 0` (`MOD_0 = OR`) and `m = 1` (`MOD_1 = false`) cover `AC⁰ ∘ THR`.
-* **Quasi-polynomial size bound**: `C.size ≤ 2 ^ (c * (Nat.log 2 n + 1) ^ κ)` (taking `κ = k + 1`
-  rules out size `n ^ (log₂ n) ^ k`, and `κ = 1` yields the polynomial-size corollaries against
-  `Cslib.Circuits.Boolean.ACC0Thr` and `Cslib.Circuits.Boolean.AC0ModThr m`).
+  depth of the top `ACC⁰[m]` circuit excluding the single bottom `THR` layer (equivalent across
+  `∀ d` up to constant depth/size), and `C.size = C.bottomCount + C.top.size` counts total gates
+  rather than wires (strictly stronger as a lower bound).
+* **Quasi-polynomial size bound and slice quantifier**: `C.size ≤ 2 ^ (c * (Nat.log 2 n + 1) ^ κ)`
+  (taking `κ = k + 1` rules out size `n ^ (log₂ n) ^ k`, and `κ = 1` yields the polynomial-size
+  corollary against `Cslib.Circuits.Boolean.ACC0Thr`). Quantifying `∀ n` vs. sufficiently large `n`
+  is equivalent because finite slices admit finite `RealAccThrCircuit`s, so failure holds infinitely
+  often.
 
 ## Main results
 
 * `Cslib.Circuits.Boolean.SymAnd.not_forall_NQuasiP_quasiPoly_ACC0Thr`: [MurrayWilliams2018],
-  Theorem 1.3 — for every `κ`, some language in `NQuasiP encBits` has no constant-depth
-  `ACC⁰[m] ∘ THR` circuits (`RealAccThrCircuit`, arbitrary real weights) of size
-  `2 ^ (c * (log₂ n + 1) ^ κ)` for any `m`, `d`, `c`.
+  Theorem 1.3 (MIT CSAIL full version, Section 1.1, p. 3 and Section 5, p. 17) — for every `κ`,
+  some language in `NQuasiP encBits` has no constant-depth `ACC⁰[m] ∘ THR` circuits
+  (`RealAccThrCircuit`, arbitrary real weights) of size `2 ^ (c * (log₂ n + 1) ^ κ)` for any `m`,
+  `d`, `c`.
 * `Cslib.Circuits.Boolean.SymAnd.not_forall_NQuasiP_mem_ACC0Thr`: **`NQuasiP ⊄ ACC⁰ ∘ THR`**,
   the polynomial-size case (`κ = 1`) against `Cslib.Circuits.Boolean.ACC0Thr`.
-* `Cslib.Circuits.Boolean.SymAnd.not_forall_NQuasiP_mem_AC0ModThr`: **`NQuasiP ⊄ AC⁰[m] ∘ THR`**
-  for every `m : ℕ` (including `m = 0, 1`) against `Cslib.Circuits.Boolean.AC0ModThr`.
 
 ## References
 
 * [C. D. Murray, R. R. Williams, *Circuit lower bounds for nondeterministic quasi-polytime: an
-  easy witness lemma for NP and NQP*, Theorem 1.3][MurrayWilliams2018]
+  easy witness lemma for NP and NQP*, MIT CSAIL full version, Theorem 1.3 (Section 1.1, p. 3;
+  Section 5, p. 17)][MurrayWilliams2018]
 * [R. R. Williams, *New Algorithms and Lower Bounds for Circuits With Linear Threshold Gates*,
   Theory of Computing 14(17):1–25, 2018, Theorem 1.2 (p. 3) and Section 2.1 (pp. 10–11)]
   [Williams2014Thr]
@@ -102,7 +108,7 @@ public section
 
 namespace Cslib.Circuits.Boolean.SymAnd
 
-open _root_.Turing _root_.Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
+open _root_.Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
 
 /-! ### Quasi-polynomial De Morgan simulation envelope -/
 
@@ -157,13 +163,13 @@ private theorem thrSimulation_size_le {n m_out c κ m : ℕ} (C : RealAccThrCirc
 
 /-! ### Main lower bounds ([MurrayWilliams2018], Theorem 1.3) -/
 
-/-- **[MurrayWilliams2018], Theorem 1.3**: for every exponent `κ : ℕ`, some language in
-nondeterministic quasi-polynomial time (`NQuasiP encBits`, written `NQP` in the paper) has, for no
-modulus `m : ℕ`, top-depth bound `d : ℕ`, and size constant `c : ℕ`, nonuniform `ACC⁰[m] ∘ THR`
-circuits (`RealAccThrCircuit n 1`, with arbitrary real-weight linear threshold gates `RealLTF` at
-the bottom and unbounded fan-in `NOT`/`AND`/`OR`/`MOD_m` gates above) of top depth `C.topDepth ≤ d`
-and total gate count `C.size ≤ 2 ^ (c * (Nat.log 2 n + 1) ^ κ)`. Taking `κ = k + 1` rules out size
-`n ^ (log₂ n) ^ k`.
+/-- **[MurrayWilliams2018], Theorem 1.3** (MIT CSAIL full version, Section 1.1, p. 3 and Section 5,
+p. 17): for every exponent `κ : ℕ`, some language in nondeterministic quasi-polynomial time
+(`NQuasiP encBits`, written `NQP` in the paper) has, for no modulus `m : ℕ`, top-depth bound
+`d : ℕ`, and size constant `c : ℕ`, nonuniform `ACC⁰[m] ∘ THR` circuits (`RealAccThrCircuit n 1`,
+with arbitrary real-weight linear threshold gates `RealLTF` at the bottom and unbounded fan-in
+`NOT`/`AND`/`OR`/`MOD_m` gates above) of top depth `C.topDepth ≤ d` and total gate count
+`C.size ≤ 2 ^ (c * (Nat.log 2 n + 1) ^ κ)`. Taking `κ = k + 1` rules out size `n ^ (log₂ n) ^ k`.
 
 Modulus `m` is unrestricted: `m ≥ 2` is the modular-gate case of [MurrayWilliams2018], Theorem 1.3,
 while `m = 0` (`MOD_0 = OR`) and `m = 1` (`MOD_1 = false`) give the same lower bound for
@@ -191,13 +197,15 @@ theorem not_forall_NQuasiP_quasiPoly_ACC0Thr (κ : ℕ) :
   obtain ⟨C, hCs, hCsat⟩ := hc x hxH
   exact Bool.noConfusion (hCsat.symm.trans (hno C hCs))
 
-/-- Convert polynomial-size `AC0ModThr m` membership into the `κ = 1` quasi-polynomial bound. -/
-private theorem quasiPoly_one_of_mem_AC0ModThr {m : ℕ} {L : Language Bool}
-    (hL : L ∈ AC0ModThr m) :
-    ∃ m' d c : ℕ, ∀ n, ∃ C : RealAccThrCircuit n 1,
-      (∀ x, C.eval m' x = single (L.slice n) x) ∧
-      C.topDepth ≤ d ∧ C.size ≤ 2 ^ (c * (Nat.log 2 n + 1) ^ 1) := by
-  obtain ⟨d, s, hs, h⟩ := hL
+/-- **`NQuasiP ⊄ ACC⁰ ∘ THR`**: the polynomial-size case (`κ = 1`) of
+`not_forall_NQuasiP_quasiPoly_ACC0Thr` ([MurrayWilliams2018], Theorem 1.3, MIT CSAIL full version,
+Section 1.1, p. 3 and Section 5, p. 17), stated against `Cslib.Circuits.Boolean.ACC0Thr`. -/
+theorem not_forall_NQuasiP_mem_ACC0Thr :
+    ¬ ∀ L : Language Bool, (L : Set (List Bool)) ∈ NQuasiP encBits → L ∈ ACC0Thr := by
+  intro hall
+  refine not_forall_NQuasiP_quasiPoly_ACC0Thr 1 fun L hL => ?_
+  obtain ⟨m, -, hLm⟩ := mem_ACC0Thr_iff.1 (hall L hL)
+  obtain ⟨d, s, hs, h⟩ := hLm
   obtain ⟨c, hc⟩ := hs.exists_le_two_pow_log
   refine ⟨m, d, 2 * c, fun n => ?_⟩
   obtain ⟨C, hC, hd, hsize⟩ := h n
@@ -206,22 +214,6 @@ private theorem quasiPoly_one_of_mem_AC0ModThr {m : ℕ} {L : Language Bool}
   have hlog := Nat.mul_le_mul_left c (log_add_two_le n)
   rw [pow_one]
   nlinarith
-
-/-- **`NQuasiP ⊄ ACC⁰ ∘ THR`**: the polynomial-size case (`κ = 1`) of
-`not_forall_NQuasiP_quasiPoly_ACC0Thr` ([MurrayWilliams2018], Theorem 1.3), stated against the
-canonical class `Cslib.Circuits.Boolean.ACC0Thr`. -/
-theorem not_forall_NQuasiP_mem_ACC0Thr :
-    ¬ ∀ L : Language Bool, (L : Set (List Bool)) ∈ NQuasiP encBits → L ∈ ACC0Thr :=
-  fun hall => not_forall_NQuasiP_quasiPoly_ACC0Thr 1 fun L hL =>
-    let ⟨_, _, hLm⟩ := mem_ACC0Thr_iff.1 (hall L hL)
-    quasiPoly_one_of_mem_AC0ModThr hLm
-
-/-- **`NQuasiP ⊄ AC⁰[m] ∘ THR`** for every fixed modulus `m : ℕ` (including `m = 0, 1`), stated
-against `Cslib.Circuits.Boolean.AC0ModThr`. -/
-theorem not_forall_NQuasiP_mem_AC0ModThr (m : ℕ) :
-    ¬ ∀ L : Language Bool, (L : Set (List Bool)) ∈ NQuasiP encBits → L ∈ AC0ModThr m :=
-  fun hall => not_forall_NQuasiP_quasiPoly_ACC0Thr 1 fun L hL =>
-    quasiPoly_one_of_mem_AC0ModThr (hall L hL)
 
 /-! ### Non-vacuity and real-weight threshold witnesses -/
 
