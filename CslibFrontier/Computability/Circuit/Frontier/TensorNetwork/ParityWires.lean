@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Open
 public import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Algebra.BigOperators.Pi
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -89,9 +88,7 @@ theorem contraction_mul_swap (hS : N.edgeCut S = ∅) (x y : I → Bool) :
       N.contraction u * N.contraction w =
         ∑ p : (E → Bool) × (E → Bool), g u p.1 * g w p.2 := by
     simp only [TensorNetwork.contraction, Finset.sum_apply, Finset.prod_apply,
-      sum_mul, mul_sum,
-      Fintype.sum_prod_type, g]
-    rw [sum_comm]
+      Fintype.sum_mul_sum, Fintype.sum_prod_type, g]
   rw [h, h, ← Equiv.sum_comp (ht.toPerm τ)
     (fun a => g (mix x y) a.1 * g (mix y x) a.2)]
   refine sum_congr rfl fun p _ => ?_
@@ -104,18 +101,6 @@ theorem contraction_mul_swap (hS : N.edgeCut S = ∅) (x y : I → Bool) :
   split <;> simp [mul_comm]
 
 end Swap
-
-private theorem count_ports {A : Type*} [Finite A] [Finite V] (site : A → V)
-    (W : Set V) [Fintype W] :
-    ∑ v ∈ W.toFinset, {a | site a = v}.ncard = {a | site a ∈ W}.ncard := by
-  classical
-  rw [Set.ncard_eq_sum_ncard_fiberwise (f := site) (s := {a | site a ∈ W})
-    (t := W.toFinset) (Set.toFinite _) (fun _ ha => Set.mem_toFinset.mpr ha)]
-  refine sum_congr rfl fun v hv => ?_
-  congr 1
-  ext a
-  simp only [Set.mem_ofPred_eq]
-  exact ⟨fun ha => ⟨ha.symm ▸ Set.mem_toFinset.mp hv, ha⟩, And.right⟩
 
 private theorem component_ports [Finite I] [Finite V] [Finite E]
     (N : OpenBitNetwork R I V E) {k : ℕ}
@@ -132,13 +117,12 @@ private theorem component_ports [Finite I] [Finite V] [Finite E]
   have hw : N.touching W = {e | N.src e ∈ W} :=
     Set.ext fun e => or_iff_left_of_imp (hclosed e).mpr
   have hs := sum_le_sum (s := W.toFinset) fun z _ => hk z
-  rw [sum_add_distrib, sum_add_distrib, count_ports, count_ports, count_ports, ht,
+  simp only [sum_add_distrib, Set.sum_ncard_fiber_mem, Set.toFinite, Set.mem_toFinset, ht,
     sum_const, smul_eq_mul, ← Set.ncard_eq_toFinset_card'] at hs
   have h := N.ncard_component_le_ncard_touching_add_one v
   rw [hw] at h
-  have hh := hs.trans (Nat.mul_le_mul_right (k + 2) h)
   change {i | N.site i ∈ W}.ncard ≤ k * {e | N.src e ∈ W}.ncard + (k + 2)
-  nlinarith
+  linarith [Nat.mul_le_mul_right k h]
 
 variable [CommSemiring R] [NoZeroDivisors R] [Fintype V] [Fintype E] [DecidableEq E]
   [Fintype I] [Finite J] (N : OpenBitNetwork R (J × I) V E)
@@ -195,11 +179,6 @@ private theorem component_charge {k d n t m : ℕ} (hn : k * d + (k + 2) < n)
   simp only [Nat.succ_eq_add_one] at hn' hm
   linarith
 
-private theorem total_fibers {A B : Type*} [Finite A] [Fintype B] (f : A → B) :
-    ∑ b, {a | f a = b}.ncard = Nat.card A := by
-  simpa using (Set.ncard_eq_sum_ncard_fiberwise (s := Set.univ) (f := f)
-    (t := univ) Set.finite_univ (fun _ _ => mem_univ _)).symm
-
 /-- **Direct product with per-block rounding.** At arity `k + 2`, if a block
 has more than `k * d + (k + 2)` bits, realizing the support of independent even
 parity checks costs at least `d + 1` internal wires per block. This applies over
@@ -217,7 +196,7 @@ theorem parity_product_wires {k d : ℕ}
   let := Fintype.ofFinite C
   let block (j : J) : C := N.toSimpleGraph.connectedComponentMk (N.site (j, a))
   let edge (e : E) : C := N.toSimpleGraph.connectedComponentMk (N.src e)
-  rw [← total_fibers block, ← total_fibers edge, sum_mul]
+  rw [← Set.sum_ncard_fiber block, ← Set.sum_ncard_fiber edge, sum_mul]
   refine sum_le_sum fun c _ => ?_
   refine SimpleGraph.ConnectedComponent.ind ?_ c
   intro v

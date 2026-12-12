@@ -23,6 +23,8 @@ import Mathlib.Combinatorics.Enumerative.DoubleCounting
 * `Set.sum_ncard_inter_mul`: double counting weighted incidences within a finite set.
 * `Set.ncard_eq_sum_ncard_fiberwise`: a finite set mapped into a finset is the disjoint union of
   its fibers (`Finset.card_eq_sum_card_fiberwise`).
+* `Set.sum_ncard_fiber_mem`, `Set.sum_ncard_fiber`: summing the fiber cardinalities of `f` over a
+  finset `t` counts `{a | f a ∈ t}`, and summing over all values counts `Nat.card α`.
 * `Set.ncard_le_mul_ncard_image`: a finite set whose fibers under `f` have at most `n` elements
   has at most `n` times as many elements as its image (`Finset.card_le_mul_card_image`).
 * `Set.ncard_image_le_ncard_image_of_factorsThrough`: if `f` factors through `g` on `s`, then
@@ -105,6 +107,20 @@ theorem ncard_eq_sum_ncard_fiberwise {s : Set α} (hs : s.Finite) {f : α → β
   refine Finset.sum_congr rfl fun b _ => ?_
   rw [← ncard_coe_finset, Finset.coe_filter]
   rfl
+
+/-- Summing the fiber cardinalities of `f` over a finset `t` counts `{a | f a ∈ t}`. -/
+theorem sum_ncard_fiber_mem (f : α → β) (t : Finset β) (h : {a | f a ∈ t}.Finite) :
+    ∑ b ∈ t, {a | f a = b}.ncard = {a | f a ∈ t}.ncard := by
+  rw [ncard_eq_sum_ncard_fiberwise h fun _ ha => ha]
+  refine Finset.sum_congr rfl fun b hb => congrArg ncard <| Set.ext fun a => ?_
+  simp only [mem_ofPred_eq]
+  exact ⟨fun ha => ⟨ha.symm ▸ hb, ha⟩, And.right⟩
+
+/-- The fiber cardinalities of `f : α → β` sum to `Nat.card α`. -/
+theorem sum_ncard_fiber [Finite α] [Fintype β] (f : α → β) :
+    ∑ b, {a | f a = b}.ncard = Nat.card α := by
+  simpa only [Finset.mem_univ, ofPred_true, ncard_univ] using
+    sum_ncard_fiber_mem f Finset.univ (toFinite _)
 
 /-- A finite set whose fibers under `f` have at most `n` elements has at most `n` times as many
 elements as its image. -/
