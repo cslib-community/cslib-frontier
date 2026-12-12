@@ -6903,6 +6903,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Computability.PCP.LocalTest.DecisionTree
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.MetaSync
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.TraceInv
+public import CslibFrontier.Computability.Circuit.Arithmetic.Factorization.PosCharFactor
 public import CslibFrontier.Foundations.Data.List.Last
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSqrt
 public import CslibFrontier.Crypto.Protocols.SecretSharing.CompartmentConcrete

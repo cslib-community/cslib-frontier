@@ -15,6 +15,7 @@ public import Mathlib.Data.Finsupp.Weight
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 import CslibFrontier.Tactic.TotalDegree
+import Mathlib.Algebra.MvPolynomial.Funext
 import Mathlib.Algebra.MvPolynomial.Rename
 import Mathlib.Combinatorics.Nullstellensatz
 import Mathlib.Tactic.Ring
@@ -47,6 +48,8 @@ entries of total degree at most `d` has total degree at most the matrix size tim
   arbitrary finite grid `S ^ n` and over a finite domain.
 * `Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card`: a nonzero polynomial
   of total degree below `|S|` has a nonzero value at a point of `S ^ σ`.
+* `Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero`: a nonzero polynomial over an infinite
+  integral domain does not vanish identically.
 * `Cslib.ForMathlib.MvPolynomial.totalDegree_det_le`,
   `MvPolynomial.coeff_det_eq_of_totalDegree_sub_lt`: total-degree bound and top-degree coefficient
   stability for determinants of polynomial matrices.
@@ -126,6 +129,13 @@ theorem exists_eval_ne_zero_of_totalDegree_lt_card {R σ : Type*} [CommRing R] [
   by_contra! h
   exact hp (eq_zero_of_eval_zero_at_prod_finset p (fun _ => S)
     (fun i => (degreeOf_le_totalDegree p i).trans_lt hS) h)
+
+/-- A nonzero multivariate polynomial over an infinite integral domain does not vanish
+identically. -/
+theorem exists_eval_ne_zero {R σ : Type*} [CommRing R] [IsDomain R] [Infinite R]
+    {p : MvPolynomial σ R} (hp : p ≠ 0) : ∃ x : σ → R, eval x p ≠ 0 := by
+  by_contra! h
+  exact hp (funext fun x => (h x).trans (map_zero _).symm)
 
 /-- A determinant of polynomials of total degree at most `d` has total degree at most
 `|ι| * d`. -/
