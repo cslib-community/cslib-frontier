@@ -7,10 +7,9 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Core
+public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Key
 import Batteries.Data.Array.QSort
 import CslibFrontier.Logics.Propositional.PseudoBoolean.CuttingPlanes
-import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
 import Mathlib.Tactic.Ring
 
 /-!
@@ -122,10 +121,16 @@ private theorem lc_insertCoeff (u : ℕ) (a : ℤ) (L : List (ℕ × ℤ)) (v : 
     obtain ⟨w, b⟩ := e
     by_cases hw : w = u
     · subst hw
-      by_cases h : w = v <;> simp [insertCoeff, lc, h]; ring
+      by_cases h : w = v
+      · simp [insertCoeff, lc, h]
+        ring
+      · simp [insertCoeff, lc, h]
     · simp only [insertCoeff, hw, ↓reduceIte]
       unfold lc at ih ⊢
-      by_cases h : w = v <;> simp [h, ih]; ring
+      by_cases h : w = v
+      · simp [h, ih]
+        ring
+      · simp [h, ih]
 
 private theorem lc_toLinear (ts : List (ℕ × Literal ℕ)) (v : ℕ) : lc (toLinear ts) v = sc ts v := by
   induction ts with
@@ -141,16 +146,23 @@ private theorem sc_filterMap_entryTerm (L : List (ℕ × ℤ)) (v : ℕ) :
   | cons e L ih =>
     obtain ⟨w, b⟩ := e
     have hl : lc ((w, b) :: L) v = (if w = v then b else 0) + lc L v := by
-      unfold lc; by_cases h : w = v <;> simp [h]
+      unfold lc
+      by_cases h : w = v <;> simp [h]
     rw [hl, ← ih, List.filterMap_cons]
     rcases lt_trichotomy b 0 with hb | rfl | hb
     · rw [show entryTerm (w, b) = some ((-b).toNat, w, false) by simp [entryTerm, hb.not_gt, hb],
         sc_cons]
-      by_cases h : w = v <;> simp [h, termCoeff]; omega
+      by_cases h : w = v
+      · simp [h, termCoeff]
+        omega
+      · simp [h]
     · rw [show entryTerm (w, 0) = none by simp [entryTerm]]
       by_cases h : w = v <;> simp [h]
     · rw [show entryTerm (w, b) = some (b.toNat, w, true) by simp [entryTerm, hb], sc_cons]
-      by_cases h : w = v <;> simp [h, termCoeff]; omega
+      by_cases h : w = v
+      · simp [h, termCoeff]
+        omega
+      · simp [h]
 
 private theorem negSum_filterMap_entryTerm (L : List (ℕ × ℤ)) :
     negSum (L.filterMap entryTerm) = negMass L := by
@@ -163,9 +175,11 @@ private theorem negSum_filterMap_entryTerm (L : List (ℕ × ℤ)) :
     rcases lt_trichotomy b 0 with hb | rfl | hb
     · rw [show entryTerm (w, b) = some ((-b).toNat, w, false) by simp [entryTerm, hb.not_gt, hb]]
       simp [negSum]
-    · rw [show entryTerm (w, 0) = none by simp [entryTerm]]; simp
+    · rw [show entryTerm (w, 0) = none by simp [entryTerm]]
+      simp
     · rw [show entryTerm (w, b) = some (b.toNat, w, true) by simp [entryTerm, hb]]
-      simp [negSum]; omega
+      simp [negSum]
+      omega
 
 /-- Normalization keeps the signed coefficients. -/
 private theorem sc_normalize (c : PBConstr) (v : ℕ) : sc c.normalize.terms v = sc c.terms v := by
@@ -185,10 +199,7 @@ private theorem negSum_normalize_of_nodup {c : PBConstr} (hc : (c.terms.map term
     negSum c.normalize.terms = negSum c.terms := by
   rw [normalize, fromLinear]
   dsimp only
-  rw [negSum_filterMap_entryTerm, toLinear_of_nodup hc]
-  simp only [negMass, negSum, List.map_reverse, List.sum_reverse, List.map_map]
-  exact congrArg List.sum
-    (List.map_congr_left fun ⟨a, v, b⟩ _ => by cases b <;> simp [termCoeff])
+  rw [negSum_filterMap_entryTerm, toLinear_of_nodup hc, negMass_map_reverse]
 
 private theorem degree_normalize_of_nodup {c : PBConstr} (hc : (c.terms.map termVar).Nodup) :
     c.normalize.degree = c.degree := by
@@ -226,9 +237,11 @@ private theorem sc_of_mem {ts : List (ℕ × Literal ℕ)} (h : (ts.map termVar)
     rw [List.map_cons, List.nodup_cons] at h
     rw [sc_cons]
     rcases List.mem_cons.1 ht with rfl | ht
-    · rw [sc_eq_zero h.1]; simp
+    · rw [sc_eq_zero h.1]
+      simp
     · have hne : termVar s ≠ termVar t := fun he => h.1 (he ▸ List.mem_map_of_mem ht)
-      rw [ih h.2 ht]; simp [hne]
+      rw [ih h.2 ht]
+      simp [hne]
 
 private theorem eq_of_termCoeff_eq {t u : ℕ × Literal ℕ} (ht : 0 < t.1) (hu : 0 < u.1)
     (hv : termVar t = termVar u) (hc : termCoeff t = termCoeff u) : t = u := by
@@ -266,13 +279,12 @@ private def tk (t : KTerm) : ℕ × Literal ℕ := (t.coeff, t.var, t.pos)
 private def kt (t : ℕ × Literal ℕ) : KTerm := ⟨termVar t, termPos t, t.1⟩
 
 @[simp] private theorem tk_kt (t : ℕ × Literal ℕ) : tk (kt t) = t := by
-  obtain ⟨a, v, b⟩ := t; rfl
+  obtain ⟨a, v, b⟩ := t
+  rfl
 
 @[simp] private theorem kt_tk (t : KTerm) : kt (tk t) = t := rfl
 
 @[simp] private theorem termVar_tk (t : KTerm) : termVar (tk t) = t.var := rfl
-
-@[simp] private theorem termPos_tk (t : KTerm) : termPos (tk t) = t.pos := rfl
 
 @[simp] private theorem fst_tk (t : KTerm) : (tk t).1 = t.coeff := rfl
 
@@ -342,7 +354,9 @@ private theorem toList_drop_of_lt {x : Array KTerm} {i : ℕ} (h : i < x.size) :
 
 private theorem toList_drop_of_le {x : Array KTerm} {i : ℕ} (h : ¬ i < x.size) :
     x.toList.drop i = [] :=
-  List.drop_eq_nil_of_le (by simp; omega)
+  List.drop_eq_nil_of_le (by
+    simp
+    omega)
 
 /-- The invariant of `Cslib.Logic.PL.VeriPB.Elab.mergeTerms`: the terms merged so far and the two
 remaining lists are sorted strictly by variable, with positive coefficients, and the merged terms
@@ -361,7 +375,8 @@ private theorem MergeInv.push {out X Y X' Y' : List KTerm} (h : MergeInv out X Y
   obtain ⟨h1, -, -, h4, h5⟩ := h
   refine ⟨List.pairwise_append.2 ⟨h1, List.pairwise_singleton _ _, fun a ha b hb => ?_⟩,
     hX', hY', fun u hu => ?_, fun a ha b hb => ?_⟩
-  · rw [List.mem_singleton.1 hb]; exact hlo a ha
+  · rw [List.mem_singleton.1 hb]
+    exact hlo a ha
   · simp only [List.mem_append, List.mem_singleton] at hu
     rcases hu with ((hu | rfl) | hu) | hu
     · exact h4 u (by simp [hu])
@@ -397,8 +412,12 @@ private abbrev MergeOut (r : Array KTerm × ℕ) (out X Y : List KTerm) (dec : �
 private theorem MergeInv.symm {out X Y : List KTerm} (h : MergeInv out X Y) :
     MergeInv out Y X :=
   ⟨h.1, h.2.2.1, h.2.1,
-    fun t ht => h.2.2.2.1 t (by simp only [List.mem_append] at ht ⊢; tauto),
-    fun a ha b hb => h.2.2.2.2 a ha b (by simp only [List.mem_append] at hb ⊢; exact hb.symm)⟩
+    fun t ht => h.2.2.2.1 t (by
+      simp only [List.mem_append] at ht ⊢
+      tauto),
+    fun a ha b hb => h.2.2.2.2 a ha b (by
+      simp only [List.mem_append] at hb ⊢
+      exact hb.symm)⟩
 
 private theorem MergeInv.pushBoth {out X Y : List KTerm} {p q w : KTerm}
     (h : MergeInv out (p :: X) (q :: Y)) (hv : p.var = q.var) (hwv : w.var = p.var)
@@ -432,8 +451,10 @@ private theorem MergeOut.pushLeft {r : Array KTerm × ℕ} {out X Y : List KTerm
     (fun a ha => h.2.2.2.2 a ha p (List.mem_append_left _ List.mem_cons_self))
     fun b hb => (List.mem_append.1 hb).elim (hX.1 b) (hY b))
   refine ⟨r1, r2, fun v => ?_, ?_⟩
-  · rw [r3 v, sc_tk_append, sc_tk_cons' p X]; ac_rfl
-  · rw [r4, negSum_tk_append, negSum_tk_cons' p X]; ac_rfl
+  · rw [r3 v, sc_tk_append, sc_tk_cons' p X]
+    ac_rfl
+  · rw [r4, negSum_tk_append, negSum_tk_cons' p X]
+    ac_rfl
 
 private theorem MergeOut.pushRight {r : Array KTerm × ℕ} {out X Y : List KTerm} {q : KTerm}
     {dec : ℕ} (h : MergeInv out X (q :: Y)) (hX : ∀ b ∈ X, q.var < b.var)
@@ -457,14 +478,19 @@ private theorem MergeOut.mergeSame {r : Array KTerm × ℕ} {out X Y : List KTer
         sc ([p].map tk) v + sc ([q].map tk) v := by
       simp only [sc_tk_cons, List.map_nil, sc_nil, hv, hs, add_zero]
       by_cases hq : q.var = v
-      · (cases q.pos <;> simp [hq, Nat.cast_add]); ring
+      · cases q.pos
+        · simp [hq, Nat.cast_add]
+          ring
+        · simp [hq, Nat.cast_add]
       · simp [hq]
-    rw [r3 v, sc_tk_append, hsc, sc_tk_cons' p X, sc_tk_cons' q Y]; ac_rfl
+    rw [r3 v, sc_tk_append, hsc, sc_tk_cons' p X, sc_tk_cons' q Y]
+    ac_rfl
   · have hneg : negSum ([⟨p.var, p.pos, p.coeff + q.coeff⟩].map tk) =
         negSum ([p].map tk) + negSum ([q].map tk) := by
       simp only [negSum_tk_cons, List.map_nil, negSum_nil, hs, add_zero]
       cases q.pos <;> simp
-    rw [r4, negSum_tk_append, hneg, negSum_tk_cons' p X, negSum_tk_cons' q Y]; ac_rfl
+    rw [r4, negSum_tk_append, hneg, negSum_tk_cons' p X, negSum_tk_cons' q Y]
+    ac_rfl
 
 /-- The step of `Cslib.Logic.PL.VeriPB.Elab.mergeTerms` on heads `p` and `q` of one variable with
 opposite signs and different coefficients: the term `w` of the larger coefficient survives with
@@ -478,13 +504,14 @@ private theorem MergeOut.cancel {r : Array KTerm × ℕ} {out X Y : List KTerm} 
       MergeOut r (out ++ [⟨w.var, w.pos, w.coeff - u.coeff⟩]) X Y (dec + u.coeff)) :
     MergeOut r out (p :: X) (q :: Y) dec := by
   have hv : p.var = q.var := Nat.le_antisymm (Nat.le_of_not_gt hqp) (Nat.le_of_not_gt hpq)
-  have hs : p.pos = !q.pos := by revert hpos; cases p.pos <;> cases q.pos <;> simp
+  have hs : p.pos = !q.pos := by
+    cases hp : p.pos <;> cases hq : q.pos <;> simp_all
   have hwv : w.var = p.var := by rcases hw with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> simp [hv]
   have hwuv : w.var = u.var := by rcases hw with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [hv]
   have hwus : w.pos = !u.pos := by
     rcases hw with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
     · exact hs
-    · revert hs; cases w.pos <;> cases u.pos <;> simp
+    · rw [hs, Bool.not_not]
   obtain ⟨r1, r2, r3, r4⟩ := ih (h.pushBoth hv hwv (Nat.sub_pos_of_lt hlt))
   refine ⟨r1, r2, fun v => ?_, ?_⟩
   · have hsc : sc ([⟨w.var, w.pos, w.coeff - u.coeff⟩].map tk) v =
@@ -498,7 +525,10 @@ private theorem MergeOut.cancel {r : Array KTerm × ℕ} {out X Y : List KTerm} 
   · have hneg : negSum ([⟨w.var, w.pos, w.coeff - u.coeff⟩].map tk) + u.coeff =
         negSum ([w].map tk) + negSum ([u].map tk) := by
       simp only [negSum_tk_cons, List.map_nil, negSum_nil, hwus, add_zero]
-      (cases u.pos <;> simp); omega
+      cases u.pos
+      · simp
+      · simp
+        omega
     rw [r4, negSum_tk_append, negSum_tk_cons' p X, negSum_tk_cons' q Y]
     rcases hw with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> omega
 
@@ -508,7 +538,8 @@ private theorem MergeOut.dropCancel {r : Array KTerm × ℕ} {out X Y : List KTe
     (ih : MergeInv out X Y → MergeOut r out X Y (dec + p.coeff)) :
     MergeOut r out (p :: X) (q :: Y) dec := by
   have hv : p.var = q.var := Nat.le_antisymm (Nat.le_of_not_gt hqp) (Nat.le_of_not_gt hpq)
-  have hs : p.pos = !q.pos := by revert hpos; cases p.pos <;> cases q.pos <;> simp
+  have hs : p.pos = !q.pos := by
+    cases hp : p.pos <;> cases hq : q.pos <;> simp_all
   have he : p.coeff = q.coeff := Nat.le_antisymm (Nat.le_of_not_gt hc) (Nat.le_of_not_gt hc')
   obtain ⟨r1, r2, r3, r4⟩ := ih ⟨h.1, (List.pairwise_cons.1 h.2.1).2,
     (List.pairwise_cons.1 h.2.2.1).2,
@@ -527,11 +558,13 @@ private theorem MergeOut.dropCancel {r : Array KTerm × ℕ} {out X Y : List KTe
       by_cases hq : q.var = v
       · cases q.pos <;> simp [hq]
       · simp [hq]
-    rw [r3 v, sc_tk_cons' p X, sc_tk_cons' q Y]; omega
+    rw [r3 v, sc_tk_cons' p X, sc_tk_cons' q Y]
+    omega
   · have h0 : p.coeff = negSum ([p].map tk) + negSum ([q].map tk) := by
       simp only [negSum_tk_cons, List.map_nil, negSum_nil, hs, he, add_zero]
       cases q.pos <;> simp
-    rw [r4, negSum_tk_cons' p X, negSum_tk_cons' q Y, h0]; ac_rfl
+    rw [r4, negSum_tk_cons' p X, negSum_tk_cons' q Y, h0]
+    ac_rfl
 
 /-- What `Cslib.Logic.PL.VeriPB.Elab.mergeTerms` computes from sorted terms with positive
 coefficients. -/
@@ -609,9 +642,11 @@ private theorem sc_eq_zero_of_coeff {ts : List (ℕ × Literal ℕ)} (h : ∀ t 
     simp only at ht
     subst ht
     refine ⟨?_, ?_⟩
-    · rw [sc_cons, ih1]; cases b <;> simp [termCoeff]
+    · rw [sc_cons, ih1]
+      cases b <;> simp [termCoeff]
     · simp only [negSum, List.map_cons, List.sum_cons] at ih2 ⊢
-      rw [ih2]; cases b <;> rfl
+      rw [ih2]
+      cases b <;> rfl
 
 /-- The canonical form `⟨#[], 0⟩` of `0 ≥ 0` is the normal form of a constraint of degree `0`
 whose coefficients are all `0`. -/
@@ -625,7 +660,9 @@ private theorem sum_coeff_foldl (l : List KTerm) (a : ℕ) :
     l.foldl (· + ·.coeff) a = a + coeffSum (l.map tk) := by
   induction l generalizing a with
   | nil => simp
-  | cons t l ih => rw [List.foldl_cons, ih, List.map_cons, coeffSum_cons, fst_tk]; omega
+  | cons t l ih =>
+    rw [List.foldl_cons, ih, List.map_cons, coeffSum_cons, fst_tk]
+    omega
 
 private theorem fadd_spec {k k' : Key} {c d : PBConstr} (hk : k.WF) (hk' : k'.WF)
     (h : k.Rep c.normalize) (h' : k'.Rep d.normalize)
@@ -679,7 +716,9 @@ private theorem fmul_spec {k : Key} {c : PBConstr} (hk : k.WF) (h : k.Rep c.norm
     subst hm
     refine ⟨⟨List.Pairwise.nil, by simp⟩, ?_⟩
     simpa using rep_zero (E := c.terms.map fun t => (0 * t.1, t.2)) (by
-      intro t ht; obtain ⟨u, -, rfl⟩ := List.mem_map.1 ht; simp)
+      intro t ht
+      obtain ⟨u, -, rfl⟩ := List.mem_map.1 ht
+      simp)
   · rename_i hm
     have hw : Key.WF ⟨k.terms.map fun t => { t with coeff := m * t.coeff }, m * k.degree⟩ :=
       ⟨by simpa [List.pairwise_map] using hk.1, fun t ht => by
@@ -709,7 +748,9 @@ private theorem fdiv_spec {k : Key} {c : PBConstr} (hk : k.WF) (hn : k.Rep c.nor
       simp only [fdiv, Array.toList_map, List.mem_map] at ht
       obtain ⟨u, hu, rfl⟩ := ht
       exact ceilDiv_pos (hk.2 u hu) hm⟩
-  refine ⟨hw, rep_normalize_of_perm hw ?_ (by rw [← hn.2]; rfl)⟩
+  refine ⟨hw, rep_normalize_of_perm hw ?_ (by
+    rw [← hn.2]
+    rfl)⟩
   simpa [fdiv, ofKey_terms, List.map_map, Function.comp_def, tk] using
     hn.1.map (fun t => (ceilDiv t.1 m, t.2))
 
@@ -721,7 +762,10 @@ private theorem fsat_spec {k : Key} {c : PBConstr} (hk : k.WF) (hn : k.Rep c.nor
   · rename_i h0
     refine ⟨⟨List.Pairwise.nil, by simp⟩, ?_⟩
     rw [← hn.2, ofKey_degree, h0]
-    exact rep_zero (by intro t ht; obtain ⟨u, -, rfl⟩ := List.mem_map.1 ht; simp)
+    exact rep_zero (by
+      intro t ht
+      obtain ⟨u, -, rfl⟩ := List.mem_map.1 ht
+      simp)
   · rename_i h0
     split
     · rename_i hall
@@ -831,10 +875,9 @@ private theorem forIn_array_id {α β : Type} (l : Array α) (init : β)
 /-- The first loop of `keyOf`: the linear form with the positions of its variables
 (`Cslib.Logic.PL.PBConstr.linStep`), and the degree less the constants of the negative
 literals. -/
-private def keyStep (t : ℕ × Literal ℕ) (s : Std.HashMap ℕ ℕ × Array (ℕ × ℤ) × ℤ) :
-    Std.HashMap ℕ ℕ × Array (ℕ × ℤ) × ℤ :=
-  let a := PBConstr.linStep t ⟨s.1, s.2.1⟩
-  (a.pos, a.entries, if termPos t then s.2.2 else s.2.2 - t.1)
+private def keyStep (t : ℕ × Literal ℕ) (s : PBConstr.LinAcc × ℤ) :
+    PBConstr.LinAcc × ℤ :=
+  (PBConstr.linStep t s.1, if termPos t then s.2 else s.2 - t.1)
 
 /-- The second loop of `keyOf`: the terms of the linear form, and the degree. -/
 private def keyStep2 (e : ℕ × ℤ) (s : ℤ × Array KTerm) : ℤ × Array KTerm :=
@@ -843,15 +886,15 @@ private def keyStep2 (e : ℕ × ℤ) (s : ℤ × Array KTerm) : ℤ × Array KT
   | none => s
 
 private theorem keyOf_eq_foldl (c : PBConstr) : keyOf c =
-    let s := c.terms.foldl (fun s t => keyStep t s) (∅, #[], c.degree)
-    let r := s.2.1.foldl (fun r e => keyStep2 e r) (s.2.2, #[])
+    let s := c.terms.foldl (fun s t => keyStep t s) (⟨∅, #[]⟩, c.degree)
+    let r := s.1.entries.foldl (fun r e => keyStep2 e r) (s.2, #[])
     ⟨r.2.qsort fun a b => a.var < b.var, r.1.toNat⟩ := by
   unfold keyOf
   simp only [Id.run]
   rw [forIn_list_id _ _ _ keyStep (fun t s => by
-    unfold keyStep PBConstr.linStep termCoeff
-    cases ht : termPos t <;> cases s.1[termVar t]? <;> simp)]
-  generalize List.foldl (fun b a => keyStep a b) (∅, #[], ↑c.degree) c.terms = s
+    unfold keyStep
+    cases termPos t <;> rfl)]
+  generalize List.foldl (fun b a => keyStep a b) (⟨∅, #[]⟩, ↑c.degree) c.terms = s
   rw [pure_bind]
   rw [forIn_array_id _ _ _ keyStep2 (fun e s => by
     unfold keyStep2 entryTerm
@@ -864,12 +907,11 @@ private theorem keyOf_eq_foldl (c : PBConstr) : keyOf c =
 
 /-- The first loop of `keyOf` builds the linear form of `Cslib.Logic.PL.PBConstr.insertCoeff`, in
 the order of the terms. -/
-private theorem keyStep_foldl (ts : List (ℕ × Literal ℕ)) (s : Std.HashMap ℕ ℕ × Array (ℕ × ℤ) × ℤ)
-    (L : List (ℕ × ℤ)) (h : PBConstr.LinAcc.Rep ⟨s.1, s.2.1⟩ L) :
-    PBConstr.LinAcc.Rep ⟨(ts.foldl (fun s t => keyStep t s) s).1,
-        (ts.foldl (fun s t => keyStep t s) s).2.1⟩
+private theorem keyStep_foldl (ts : List (ℕ × Literal ℕ)) (s : PBConstr.LinAcc × ℤ)
+    (L : List (ℕ × ℤ)) (h : PBConstr.LinAcc.Rep s.1 L) :
+    PBConstr.LinAcc.Rep (ts.foldl (fun s t => keyStep t s) s).1
       (ts.foldl (fun L t => insertCoeff (termVar t) (termCoeff t) L) L) ∧
-      (ts.foldl (fun s t => keyStep t s) s).2.2 = s.2.2 - negSum ts := by
+      (ts.foldl (fun s t => keyStep t s) s).2 = s.2 - negSum ts := by
   induction ts generalizing s L with
   | nil => exact ⟨h, by simp [negSum]⟩
   | cons t ts ih =>
@@ -906,37 +948,37 @@ private theorem keyStep2_foldl (L : List (ℕ × ℤ)) (r : ℤ × Array KTerm) 
     rw [hm, List.filterMap_cons]
     unfold keyStep2 entryTerm
     by_cases h1 : 0 < e.2
-    · simp [h1]; omega
+    · simp [h1]
+      omega
     · by_cases h2 : e.2 < 0
-      · simp [h1, h2]; omega
-      · simp [h1, h2]; omega
+      · simp [h1, h2]
+        omega
+      · simp [h1, h2]
+        omega
 
 /-- `Cslib.Logic.PL.VeriPB.Elab.keyOf` computes a well-formed canonical form of the normal form. -/
 theorem keyOf_spec (c : PBConstr) : (keyOf c).WF ∧ (keyOf c).Rep c.normalize := by
-  have h0 : PBConstr.LinAcc.Rep ⟨(∅ : Std.HashMap ℕ ℕ), #[]⟩ [] := ⟨rfl, fun v => by simp⟩
-  obtain ⟨⟨hL, -⟩, hd⟩ := keyStep_foldl c.terms (∅, #[], c.degree) [] h0
+  obtain ⟨hrep, hd⟩ := keyStep_foldl c.terms (⟨∅, #[]⟩, c.degree) [] PBConstr.LinAcc.Rep.empty
+  have hL := hrep.entries_toList
   obtain ⟨hnd, hlc⟩ := insertCoeff_foldl c.terms [] (by simp)
   set L := c.terms.foldl (fun L t => insertCoeff (termVar t) (termCoeff t) L) [] with hLdef
-  set s := c.terms.foldl (fun s t => keyStep t s) (∅, #[], (c.degree : ℤ)) with hs
-  obtain ⟨h1, h2⟩ := keyStep2_foldl s.2.1.toList (s.2.2, #[])
-  have hE : Normal (fromLinear L ((c.degree : ℤ) - negSum c.terms)).terms := by
-    refine ⟨nodup_termVar_fromLinear hnd _, fun t ht => ?_⟩
-    obtain ⟨e, -, he⟩ := List.mem_filterMap.1 ht
-    unfold entryTerm at he
-    split_ifs at he <;> cases he <;> omega
+  set s := c.terms.foldl (fun s t => keyStep t s) (⟨∅, #[]⟩, (c.degree : ℤ)) with hs
+  obtain ⟨h1, h2⟩ := keyStep2_foldl s.1.entries.toList (s.2, #[])
+  have hE : Normal (fromLinear L ((c.degree : ℤ) - negSum c.terms)).terms :=
+    ⟨nodup_termVar_fromLinear hnd _, fun _ ht => pos_of_mem_fromLinear ht⟩
   have hkey : keyOf c = ⟨(fromLinear L ((c.degree : ℤ) - negSum c.terms)).terms.toArray.map kt
       |>.qsort (fun a b => a.var < b.var),
       (fromLinear L ((c.degree : ℤ) - negSum c.terms)).degree⟩ := by
     rw [keyOf_eq_foldl]
     dsimp only
     rw [← hs, ← Array.foldl_toList]
-    have hL' : s.2.1.toList = L := hL
-    have harr : (s.2.1.toList.foldl (fun r e => keyStep2 e r) (s.2.2, #[])).2 =
+    have hL' : s.1.entries.toList = L := hL
+    have harr : (s.1.entries.toList.foldl (fun r e => keyStep2 e r) (s.2, #[])).2 =
         (fromLinear L ((c.degree : ℤ) - negSum c.terms)).terms.toArray.map kt := by
       apply Array.ext'
       rw [h1, hL']
       simp [fromLinear]
-    have hdeg : (s.2.1.toList.foldl (fun r e => keyStep2 e r) (s.2.2, #[])).1 =
+    have hdeg : (s.1.entries.toList.foldl (fun r e => keyStep2 e r) (s.2, #[])).1 =
         (c.degree : ℤ) - negSum c.terms + negMass L := by
       rw [h2, hd, hL']
     rw [harr, hdeg]

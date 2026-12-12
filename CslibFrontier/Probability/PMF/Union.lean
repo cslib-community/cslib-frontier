@@ -1,13 +1,14 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Renfei Zhou
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.PMF
+import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -45,6 +46,8 @@ generalizes the disjoint case to events that overlap at most `Q` times.
   key in an association list.
 * `Cslib.Probability.PMF.sum_exists_eq_true_bind_le`: finite union bound for Boolean predicates
   implied pointwise by a family of finite existential witnesses.
+* `Cslib.Probability.PMF.iSup_disjoint_fiber_eq`: tightness of pairwise-disjoint fibers under a
+  monotone family of discrete distributions.
 -/
 
 public section
@@ -205,5 +208,48 @@ theorem sum_exists_eq_true_bind_le {β : Type*} [Fintype β]
     (MeasureTheory.measure_mono hcov).trans
       (MeasureTheory.measure_biUnion_finset_le Finset.univ fun b => {a | P a b = true})
   simpa only [← bind_pure_decide_apply_true, Bool.decide_eq_true] using hle
+
+/-- Tightness of pairwise-disjoint fibers under a monotone probability family: if each fiber
+`fib a ⊆ all` has monotone outer measure bounded below in the limit by `μ a`, then the union
+event `all` has limit probability `1` and every fiber achieves equality with `μ a`. -/
+theorem iSup_disjoint_fiber_eq {β : Type*} (μ : PMF α) (ν : ℕ → PMF β)
+    (fib : α → Set β) (all : Set β)
+    (hmono : ∀ a, Monotone fun t => (ν t).toOuterMeasure (fib a))
+    (hsub : ∀ a, fib a ⊆ all) (hdisj : Pairwise fun a₁ a₂ => Disjoint (fib a₁) (fib a₂))
+    (hle : ∀ a, μ a ≤ ⨆ t, (ν t).toOuterMeasure (fib a)) :
+    (⨆ t, (ν t).toOuterMeasure all) = 1 ∧
+      ∀ a, (⨆ t, (ν t).toOuterMeasure (fib a)) = μ a := by
+  have hsum_t (t : ℕ) :
+      (∑' a, (ν t).toOuterMeasure (fib a)) ≤ (ν t).toOuterMeasure all := by
+    have hunion : (⋃ a, fib a) ⊆ all := Set.iUnion_subset hsub
+    refine le_trans ?_ ((ν t).toOuterMeasure.mono hunion)
+    have hmem_ind : ∀ s : Set β, (ν t).toOuterMeasure s = ∑' b, s.indicator (ν t) b := fun s =>
+      PMF.toOuterMeasure_apply (ν t) s
+    change (∑' a, (ν t).toOuterMeasure (fib a)) ≤ (ν t).toOuterMeasure (⋃ a, fib a)
+    simp_rw [hmem_ind]
+    rw [tsum_comm]
+    refine tsum_le_tsum fun b => ?_
+    by_cases hb : b ∈ ⋃ a, fib a
+    · obtain ⟨a₀, ha₀⟩ := Set.mem_iUnion.mp hb
+      rw [Set.indicator_of_mem hb, tsum_eq_single a₀]
+      · rw [Set.indicator_of_mem ha₀]
+      · intro a hne
+        exact Set.indicator_of_notMem (Set.disjoint_left.mp (hdisj hne.symm) ha₀) _
+    · rw [Set.indicator_of_notMem hb]
+      exact le_of_eq (tsum_eq_zero_iff.mpr fun a =>
+        Set.indicator_of_notMem (fun ha => hb (Set.mem_iUnion.mpr ⟨a, ha⟩)) _)
+  have hsum_le : (∑' a, ⨆ t, (ν t).toOuterMeasure (fib a)) ≤ ⨆ t, (ν t).toOuterMeasure all := by
+    rw [ENNReal.tsum_iSup_of_monotone hmono]
+    exact iSup_le fun t => (hsum_t t).trans (le_iSup (fun k => (ν k).toOuterMeasure all) t)
+  have hall_eq : (⨆ t, (ν t).toOuterMeasure all) = 1 :=
+    le_antisymm (iSup_le fun t => toOuterMeasure_le_one (ν t) all)
+      ((μ.tsum_coe ▸ tsum_le_tsum hle).trans hsum_le)
+  have hzero : (∑' a, ((⨆ t, (ν t).toOuterMeasure (fib a)) - μ a)) = 0 := by
+    refine nonpos_iff_eq_zero.mp ((ENNReal.add_le_add_iff_left ENNReal.one_ne_top).mp ?_)
+    rw [← μ.tsum_coe, ← tsum_add, μ.tsum_coe, add_zero,
+      tsum_congr fun a => add_tsub_cancel_of_le (hle a)]
+    exact hsum_le.trans_eq hall_eq
+  exact ⟨hall_eq, fun a => le_antisymm (tsub_eq_zero_iff_le.mp (tsum_eq_zero_iff.mp hzero a))
+      (hle a)⟩
 
 end Cslib.Probability.PMF
