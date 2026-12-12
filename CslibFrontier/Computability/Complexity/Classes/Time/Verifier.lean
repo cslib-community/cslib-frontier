@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Time
 import CslibFrontier.Computability.Complexity.Classes.NP.Nondeterministic
 import CslibFrontier.Computability.Complexity.Classes.Time.SampleVerify
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayVerdict
+import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Probability.BitString
 
 /-!
@@ -46,6 +47,8 @@ certificate, and a certificate can be guessed and then checked.
 ## Main results
 
 * `Cslib.Complexity.setOf_exists_mem_NTIME`: guess and verify within explicit time.
+* `Cslib.Complexity.setOf_exists_mem_NTIME_of_eventually`: finite-exception wrapper around
+  `setOf_exists_mem_NTIME` on bitstrings.
 * `Cslib.Complexity.exists_verifier_of_mem_NTIME`: a linear-time verifier for a problem in
   `NTIME`, with certificates of every sufficient length.
 
@@ -88,6 +91,38 @@ theorem setOf_exists_mem_NTIME {V : α × List Bool → Bool} {ℓ : α → ℕ}
     hiff, (hmachine a).2, PMF.mem_support_map_iff]
   exact ⟨fun ⟨w, hw, hVw⟩ => ⟨w, BitString.mem_support_uniformList_iff.mpr hw, by rw [hVw]⟩,
     fun ⟨w, hw, hVw⟩ => ⟨w, BitString.mem_support_uniformList_iff.mp hw, by simpa using hVw⟩⟩
+
+/-- Finite-exception wrapper around `setOf_exists_mem_NTIME` on bitstrings: when the witness
+length `ℓ_len x.length` depends only on `x.length` and the verifier time bound holds for all
+`x` with `M₀ ≤ x.length`, the finitely many shorter `(x, w)` pairs are absorbed into the
+additive constant. -/
+theorem setOf_exists_mem_NTIME_of_eventually {V : List Bool × List Bool → Bool}
+    {ℓ_len t : ℕ → ℕ} {Tℓ Sℓ : List Bool → ℕ} {T S : List Bool × List Bool → ℕ}
+    {M₀ C₀ : ℕ}
+    (hℓ : ComputableInO (fun x : List Bool => ℓ_len x.length) encBits encUnary Tℓ Sℓ)
+    (hV : ComputableInO V (encProd encBits encBits) encBool T S)
+    (ht : ∀ x w : List Bool, M₀ ≤ x.length → w.length = ℓ_len x.length →
+      x.length + Tℓ x + T (x, w) ≤ C₀ * t x.length + C₀) :
+    {x : List Bool | ∃ w : List Bool, w.length = ℓ_len x.length ∧ V (x, w) = true} ∈
+      NTIME encBits t := by
+  let S_fin : Finset (List Bool × List Bool) :=
+    (Finset.range M₀).biUnion fun n =>
+      (BitString.enumList n).toFinset ×ˢ (BitString.enumList (ℓ_len n)).toFinset
+  let B_fin : ℕ := S_fin.sup fun p => p.1.length + Tℓ p.1 + T p
+  refine setOf_exists_mem_NTIME hℓ hV (C := C₀ + B_fin) fun x w hw => ?_
+  rw [encBits_apply]
+  by_cases hbig : M₀ ≤ x.length
+  · have h1 := ht x w hbig hw
+    have h2 : C₀ * t x.length ≤ (C₀ + B_fin) * t x.length :=
+      Nat.mul_le_mul_right _ (Nat.le_add_right C₀ B_fin)
+    omega
+  · have hmem : (x, w) ∈ S_fin := Finset.mem_biUnion.mpr
+      ⟨x.length, Finset.mem_range.mpr (Nat.lt_of_not_ge hbig),
+        Finset.mem_product.mpr ⟨List.mem_toFinset.mpr (BitString.mem_enumList.mpr rfl),
+          List.mem_toFinset.mpr (BitString.mem_enumList.mpr hw)⟩⟩
+    have hB : x.length + Tℓ x + T (x, w) ≤ B_fin :=
+      Finset.le_sup (f := fun p => p.1.length + Tℓ p.1 + T p) hmem
+    omega
 
 /-- **A linear-time verifier for nondeterministic time.** A problem in `NTIME enc t` has a
 verifier computable in linear time on encoded pairs. For a constant `c`, every certificate length

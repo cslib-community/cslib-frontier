@@ -788,6 +788,7 @@ public import CslibFrontier.Logics.Propositional.CNF.NotAllEqual.ThreeOccurrence
 public import CslibFrontier.Computability.MCSP.AntiChecker.Oracle
 public import CslibFrontier.Computability.Circuit.Formula.SpectralAdversaryFormula
 public import CslibFrontier.Computability.Complexity.ProofSystem.KrajicekPudlak
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.AndreevLanguage
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Instances
 public import CslibFrontier.Crypto.Computational.Falcon.BerExpLazy
 public import CslibFrontier.MachineLearning.PACLearning.NatarajanPacking
@@ -5266,7 +5267,6 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.Lorentzian.Bivariate
 public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.CyclotomicQuotient
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SchemeSampler
 public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Sl2Basic
-public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.SubexpBounds
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedComplexity
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Partition
@@ -11456,7 +11456,6 @@ public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Preprocessing
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChaikenMatrixTreeAndPrufer.Scoins
 public import CslibFrontier.Logics.Propositional.Resolution.Pigeonhole
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript
-public import CslibFrontier.Computability.Circuit.Boolean.Formula.AndreevLanguageAndWilliams
 public import CslibFrontier.Probability.KWiseIndependent.Trinomial
 public import CslibFrontier.Computability.BranchingProgram.Space
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Machine
@@ -14314,6 +14313,7 @@ public import CslibFrontier.Probability.MoserTardos.Witness
 public import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.RealRank
 public import CslibFrontier.Probability.Hellinger
+public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.WilliamsFormulaPoly
 public import CslibFrontier.Computability.Complexity.FineGrained.WideClauseCounting
 public import CslibFrontier.Computability.Circuit.Arithmetic.SumFlatten
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.Ends
