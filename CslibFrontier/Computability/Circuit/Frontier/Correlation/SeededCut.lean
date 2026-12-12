@@ -25,8 +25,8 @@ conditioning on them. Both the data partition and the crossing wires stay fixed.
 * `abs_correlation_le_of_seededCut` charges the fraction of seeds with insufficient rank
   at that one cut.
 * `abs_correlation_le_of_seededLayout` chooses the cut from a graph layout. If every
-  data cut of size `r` has rank at least `ρ` except on at most `b` seeds, a width-`w`
-  layout and at least `r` data reads give absolute correlation at most
+  data cut of size r has rank at least `ρ` except on at most b seeds, a width-w
+  layout and at least r data reads give absolute correlation at most
   `ε + b / 2^k` whenever `ε ≥ 0` and `2^(w+1) ≤ ε² 2^ρ`. The bad seeds may vary
   with the cut. This finite criterion requires a separate rank estimate for the target.
 -/
