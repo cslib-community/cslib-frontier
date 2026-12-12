@@ -1047,4 +1047,23 @@ example :
     ValComState.stepBackdoor, ValComState.backdoorView]
   rfl
 
+-- Regression test for unconstrained `s ≥ sc.rand + qOrd` in `jucIdealSlotNet`:
+-- for `qOrd = 11`, `sc.rand = 2`, `b = true`, and `s = 17`, modular subtraction gives `7`
+-- (`(2 + 11 - 17 % 11) % 11 = 7`), rather than truncating to `0`.
+example :
+    let scMsg : CRSCommitMsg := { c₁ := [], c₂ := [] }
+    let sl : JucCRSSimSlot :=
+      { simCommit := some { msg := scMsg, rand := 2 }, recState := .committed none,
+        extracted := none }
+    let cs : CommitmentState := .active true { opened := true }
+    JointStateCRSInternal.jucIdealSlotNet schnorrGroups d23 ∅
+        (PMF.pure (0 : ZMod (schnorrGroups.order d23))) 3 17 .readOpen sl cs =
+      PMF.pure (.openMsg (some { bit := true, rand := 7 }), none, some cs) ∧
+    JointStateCRSInternal.jucIdealSlotNet schnorrGroups d23 ∅
+        (PMF.pure (0 : ZMod (schnorrGroups.order d23))) 3 17
+        (.deliverOpen { bit := true, rand := 7 }) sl cs =
+      PMF.pure (.ack, some { sl with recState := .opened },
+        some (cs.stepBackdoor .deliverOpen).2) := by
+  simp [JointStateCRSInternal.jucIdealSlotNet, order_d23]
+
 end CslibFrontierTests.Crypto.UCJointStateCRS
