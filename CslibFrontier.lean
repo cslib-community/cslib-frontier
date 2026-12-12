@@ -10651,6 +10651,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Horn
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Translate
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.SourceBounds
 public import CslibFrontier.Computability.PropertyTesting.Distribution.UniformityLowerBound
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.NativeContour
 public import CslibFrontier.Probability.ProductConditioning
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningMaskSeeds
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.EuclideanSheppard
