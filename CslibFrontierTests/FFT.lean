@@ -9,12 +9,11 @@ module
 
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Correctness
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
-import Mathlib.Data.ZMod.Basic
 import Mathlib.RingTheory.RootsOfUnity.Complex
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.BoolConvolution
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Toeplitz
+import CslibFrontier.Algorithms.Lean.Query.Arith.PowerSeriesDiv
 import CslibFrontier.Algorithms.PolynomialArithmetic.FastHalfGCD
-import Mathlib.Tactic.Ring
 
 /-!
 # Polynomial arithmetic, FFT, and fast half-GCD tests
@@ -253,3 +252,48 @@ private theorem zmod3_inv_example :
 
 end CslibFrontierTests.FastHalfGCD
 end Section_FastHalfGCD
+
+/-! ## Ordinary-module unfolding and instantiation witnesses for `PowerSeriesDiv` -/
+namespace Section_PowerSeriesDiv
+namespace CslibFrontierTests.PowerSeriesDiv
+
+open Cslib Cslib.Query
+
+/-- External `module` clients can unfold `IsTruncMulProg`, `fftTruncMul`, and
+`karatsubaTruncMul`, and discharge `IsTruncMulProg` to instantiate `eval_newtonInvProg_eq` and
+`eval_divSeriesProg_eq`. -/
+example {α : Type} [CommRing α] (ω nInv : ℕ → α) (k : ℕ) (a b : Fin (2 ^ k) → α)
+    {ψSeries φSeries : _root_.PowerSeries α} (hφ₀ : _root_.PowerSeries.constantCoeff φSeries = 1)
+    (i : Fin (2 ^ k)) :
+    let pureTruncMul : (m : ℕ) → (Fin (2 ^ m) → α) → (Fin (2 ^ m) → α) →
+        Cslib.FreeM (Cslib.Query.ArithQuery α) (Fin (2 ^ m) → α) :=
+      fun _ x y => pure fun j =>
+        ∑ l : Fin (j.val + 1),
+          x ⟨l.val, by have := l.isLt; have := j.isLt; omega⟩ *
+            y ⟨j.val - l.val, by have := j.isLt; omega⟩
+    (IsTruncMulProg pureTruncMul) ∧
+      ((divSeriesProg pureTruncMul k
+          (fun j => _root_.PowerSeries.coeff j.val ψSeries)
+          (fun j => _root_.PowerSeries.coeff j.val φSeries)).eval
+            Cslib.Query.ArithQuery.honest) i =
+        _root_.PowerSeries.coeff i.val (ψSeries * _root_.PowerSeries.invOfUnit φSeries 1) ∧
+      fftTruncMul ω nInv k a b =
+        (do
+          let aPad : Fin (2 ^ (k + 1)) → α :=
+            fun j => if h : j.val < 2 ^ k then a ⟨j.val, h⟩ else 0
+          let bPad : Fin (2 ^ (k + 1)) → α :=
+            fun j => if h : j.val < 2 ^ k then b ⟨j.val, h⟩ else 0
+          let prod ← Cslib.Query.fftMul k (ω k) (nInv k) aPad bPad
+          return fun j : Fin (2 ^ k) =>
+            prod ⟨j.val,
+              lt_trans j.isLt (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self k))⟩) ∧
+      karatsubaTruncMul k a b =
+        (do
+          let prod ← Cslib.Query.Karatsuba.mulFit (2 ^ k) (List.ofFn a) (List.ofFn b)
+          return fun j : Fin (2 ^ k) => prod.getD j.val 0) := by
+  intro pureTruncMul
+  have hmul : IsTruncMulProg pureTruncMul := fun _ _ _ _ => rfl
+  exact ⟨hmul, eval_divSeriesProg_eq hmul hφ₀ k _ _ (fun _ => rfl) (fun _ => rfl) i, rfl, rfl⟩
+
+end CslibFrontierTests.PowerSeriesDiv
+end Section_PowerSeriesDiv

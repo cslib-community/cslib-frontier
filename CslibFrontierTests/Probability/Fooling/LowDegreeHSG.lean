@@ -67,22 +67,20 @@ example : 11 ^ largeFieldSeedExp 11 300 2 1 < (2 + 1) ^ 300 := by
 /-! ### 2. Nontrivial-Regime Witnesses (Seed Strictly Shorter Than `n`) -/
 
 /-- **Nontrivial-regime `𝔽₂`-HSG witness at `(n, d, t) = (512, 2, 1)`**: seed length `253 < 512`,
-retaining the full universal density guarantee `(1 - 1/2) * (1/2)^2 = 1/8` over all nonzero
-degree-`≤ 2` polynomials on `BitString 512`, and witnessing on `x₀ x₁`. -/
+retaining the full universal density guarantee `(1 - 1/2) * (1/2)^2 = 1/8` for `f2LowDegreeHSG`
+over all nonzero degree-`≤ 2` polynomials on `BitString 512`, and witnessing on `x₀ x₁`. -/
 example :
     f2HSGSeedLen 512 2 1 = 253 ∧
     f2HSGSeedLen 512 2 1 < 512 ∧
-    ∃ G : BitString (f2HSGSeedLen 512 2 1) → BitString 512,
-      (∀ P : BitString 512 → ZMod 2, P ∈ lowDegree (ZMod 2) (Fin 512) 2 → P ≠ 0 →
-        (1 - (1 / 2 : ℝ) ^ 1) * (1 / 2 : ℝ) ^ 2 ≤
-          (#{s : BitString (f2HSGSeedLen 512 2 1) | P (G s) = 1} : ℝ) /
-            2 ^ f2HSGSeedLen 512 2 1) ∧
-      (1 / 8 : ℝ) ≤
-        (#{s : BitString (f2HSGSeedLen 512 2 1) |
-            monomial (ZMod 2) ({0, 1} : Finset (Fin 512)) (G s) = 1} : ℝ) /
-          2 ^ f2HSGSeedLen 512 2 1 ∧
-      ∃ s, monomial (ZMod 2) ({0, 1} : Finset (Fin 512)) (G s) = 1 := by
-  obtain ⟨G, hG⟩ := exists_f2_lowDegree_hsg 512 2 1
+    (∀ P : BitString 512 → ZMod 2, P ∈ lowDegree (ZMod 2) (Fin 512) 2 → P ≠ 0 →
+      (1 - (1 / 2 : ℝ) ^ 1) * (1 / 2 : ℝ) ^ 2 ≤
+        (#{s : BitString (f2HSGSeedLen 512 2 1) | P (f2LowDegreeHSG 512 2 1 s) = 1} : ℝ) /
+          2 ^ f2HSGSeedLen 512 2 1) ∧
+    (1 / 8 : ℝ) ≤
+      (#{s : BitString (f2HSGSeedLen 512 2 1) |
+          monomial (ZMod 2) ({0, 1} : Finset (Fin 512)) (f2LowDegreeHSG 512 2 1 s) = 1} : ℝ) /
+        2 ^ f2HSGSeedLen 512 2 1 ∧
+    ∃ s, monomial (ZMod 2) ({0, 1} : Finset (Fin 512)) (f2LowDegreeHSG 512 2 1 s) = 1 := by
   let P : BitString 512 → ZMod 2 := monomial (ZMod 2) ({0, 1} : Finset (Fin 512))
   have hP_mem : P ∈ lowDegree (ZMod 2) (Fin 512) 2 :=
     monomial_mem_lowDegree (R := ZMod 2) (Finset.card_le_two)
@@ -90,10 +88,10 @@ example :
     intro h0
     have h1 := congrFun h0 (fun _ : Fin 512 => true)
     simp [P, monomial_apply] at h1
-  have hdens := hG P hP_mem hP_ne
+  have hdens := f2LowDegreeHSG_density_ge 512 2 1 hP_mem hP_ne
   have hnorm : (1 - (1 / 2 : ℝ) ^ 1) * (1 / 2 : ℝ) ^ 2 = (1 / 8 : ℝ) := by norm_num
-  exact ⟨by decide, by decide, G, hG, hnorm ▸ hdens,
-    exists_f2_lowDegree_hitting_point (by decide) hdens⟩
+  exact ⟨by decide, by decide, fun _ hP hP0 => f2LowDegreeHSG_density_ge 512 2 1 hP hP0,
+    hnorm ▸ hdens, exists_f2_lowDegree_hitting_point (by decide) hdens⟩
 
 /-- **Nontrivial-regime large-field `IsHittingSet` witness at `(ZMod 11, n = 300, d = 2)`**:
 retains the full `IsHittingSet` guarantee with cardinality `H.card ≤ 11 ^ 105 < 3 ^ 300` (strictly
@@ -142,15 +140,13 @@ example :
 /-! ### 3. Small-`n` Concrete Polynomial Smoke Checks (Seed Length Exceeds `n`) -/
 
 /-- Small-`n` polynomial smoke check (`n = 4`, where `f2HSGSeedLen 4 2 1 = 99 > 4`): checks
-density bound `≥ (1 - 1/2) * (1/2)^2 = 1/8` and hitting on `x₀ x₁`. -/
+density bound `≥ (1 - 1/2) * (1/2)^2 = 1/8` and hitting on `x₀ x₁` for `f2LowDegreeHSG`. -/
 example :
-    ∃ G : BitString (f2HSGSeedLen 4 2 1) → BitString 4,
-      (1 / 8 : ℝ) ≤
-        (#{s : BitString (f2HSGSeedLen 4 2 1) |
-            monomial (ZMod 2) ({0, 1} : Finset (Fin 4)) (G s) = 1} : ℝ) /
-          2 ^ f2HSGSeedLen 4 2 1 ∧
-      ∃ s, monomial (ZMod 2) ({0, 1} : Finset (Fin 4)) (G s) = 1 := by
-  obtain ⟨G, hG⟩ := exists_f2_lowDegree_hsg 4 2 1
+    (1 / 8 : ℝ) ≤
+      (#{s : BitString (f2HSGSeedLen 4 2 1) |
+          monomial (ZMod 2) ({0, 1} : Finset (Fin 4)) (f2LowDegreeHSG 4 2 1 s) = 1} : ℝ) /
+        2 ^ f2HSGSeedLen 4 2 1 ∧
+    ∃ s, monomial (ZMod 2) ({0, 1} : Finset (Fin 4)) (f2LowDegreeHSG 4 2 1 s) = 1 := by
   let P : BitString 4 → ZMod 2 := monomial (ZMod 2) ({0, 1} : Finset (Fin 4))
   have hP_mem : P ∈ lowDegree (ZMod 2) (Fin 4) 2 :=
     monomial_mem_lowDegree (R := ZMod 2) (by decide : ({0, 1} : Finset (Fin 4)).card ≤ 2)
@@ -158,23 +154,22 @@ example :
     intro h0
     have h1 := congrFun h0 (fun _ : Fin 4 => true)
     simp [P, monomial_apply] at h1
-  have hdens := hG P hP_mem hP_ne
-  refine ⟨G, ?_, exists_f2_lowDegree_hitting_point (by decide) hdens⟩
+  have hdens := f2LowDegreeHSG_density_ge 4 2 1 hP_mem hP_ne
+  refine ⟨?_, exists_f2_lowDegree_hitting_point (by decide) hdens⟩
   have hnorm : (1 - (1 / 2 : ℝ) ^ 1) * (1 / 2 : ℝ) ^ 2 = (1 / 8 : ℝ) := by norm_num
   exact hnorm ▸ hdens
 
 /-- Small-`n` polynomial smoke check (`n = 4`, where `f2HSGSeedLen 4 2 2 = 126 > 4`): checks
-density bound `≥ (1 - 1/4) * (1/2)^2 = 3/16` and hitting on quadratic `x₀ x₁ + x₂ x₃`. -/
+density bound `≥ (1 - 1/4) * (1/2)^2 = 3/16` and hitting on quadratic `x₀ x₁ + x₂ x₃` for
+`f2LowDegreeHSG`. -/
 example :
-    ∃ G : BitString (f2HSGSeedLen 4 2 2) → BitString 4,
-      (3 / 16 : ℝ) ≤
-        (#{s : BitString (f2HSGSeedLen 4 2 2) |
-            (monomial (ZMod 2) ({0, 1} : Finset (Fin 4)) +
-              monomial (ZMod 2) ({2, 3} : Finset (Fin 4))) (G s) = 1} : ℝ) /
-          2 ^ f2HSGSeedLen 4 2 2 ∧
-      ∃ s, (monomial (ZMod 2) ({0, 1} : Finset (Fin 4)) +
-          monomial (ZMod 2) ({2, 3} : Finset (Fin 4))) (G s) = 1 := by
-  obtain ⟨G, hG⟩ := exists_f2_lowDegree_hsg 4 2 2
+    (3 / 16 : ℝ) ≤
+      (#{s : BitString (f2HSGSeedLen 4 2 2) |
+          (monomial (ZMod 2) ({0, 1} : Finset (Fin 4)) +
+            monomial (ZMod 2) ({2, 3} : Finset (Fin 4))) (f2LowDegreeHSG 4 2 2 s) = 1} : ℝ) /
+        2 ^ f2HSGSeedLen 4 2 2 ∧
+    ∃ s, (monomial (ZMod 2) ({0, 1} : Finset (Fin 4)) +
+        monomial (ZMod 2) ({2, 3} : Finset (Fin 4))) (f2LowDegreeHSG 4 2 2 s) = 1 := by
   let P : BitString 4 → ZMod 2 :=
     monomial (ZMod 2) ({0, 1} : Finset (Fin 4)) + monomial (ZMod 2) ({2, 3} : Finset (Fin 4))
   have hP_mem : P ∈ lowDegree (ZMod 2) (Fin 4) 2 :=
@@ -185,22 +180,21 @@ example :
     intro h0
     have h1 := congrFun h0 (fun i : Fin 4 => decide (i.val < 2))
     simp [P, monomial_apply] at h1
-  have hdens := hG P hP_mem hP_ne
-  refine ⟨G, ?_, exists_f2_lowDegree_hitting_point (by decide) hdens⟩
+  have hdens := f2LowDegreeHSG_density_ge 4 2 2 hP_mem hP_ne
+  refine ⟨?_, exists_f2_lowDegree_hitting_point (by decide) hdens⟩
   have hnorm : (1 - (1 / 2 : ℝ) ^ 2) * (1 / 2 : ℝ) ^ 2 = (3 / 16 : ℝ) := by norm_num
   rw [← hnorm]
   exact hdens
 
 /-- Small-`n` polynomial smoke check (`n = 4`, where `f2HSGSeedLen 4 3 1 = 135 > 4`): checks
-density bound `≥ (1 - 1/2) * (1/2)^3 = 1/16` and hitting on degree-3 monomial `x₀ x₁ x₂`. -/
+density bound `≥ (1 - 1/2) * (1/2)^3 = 1/16` and hitting on degree-3 monomial `x₀ x₁ x₂` for
+`f2LowDegreeHSG`. -/
 example :
-    ∃ G : BitString (f2HSGSeedLen 4 3 1) → BitString 4,
-      (1 / 16 : ℝ) ≤
-        (#{s : BitString (f2HSGSeedLen 4 3 1) |
-            monomial (ZMod 2) ({0, 1, 2} : Finset (Fin 4)) (G s) = 1} : ℝ) /
-          2 ^ f2HSGSeedLen 4 3 1 ∧
-      ∃ s, monomial (ZMod 2) ({0, 1, 2} : Finset (Fin 4)) (G s) = 1 := by
-  obtain ⟨G, hG⟩ := exists_f2_lowDegree_hsg 4 3 1
+    (1 / 16 : ℝ) ≤
+      (#{s : BitString (f2HSGSeedLen 4 3 1) |
+          monomial (ZMod 2) ({0, 1, 2} : Finset (Fin 4)) (f2LowDegreeHSG 4 3 1 s) = 1} : ℝ) /
+        2 ^ f2HSGSeedLen 4 3 1 ∧
+    ∃ s, monomial (ZMod 2) ({0, 1, 2} : Finset (Fin 4)) (f2LowDegreeHSG 4 3 1 s) = 1 := by
   let P : BitString 4 → ZMod 2 := monomial (ZMod 2) ({0, 1, 2} : Finset (Fin 4))
   have hP_mem : P ∈ lowDegree (ZMod 2) (Fin 4) 3 :=
     monomial_mem_lowDegree (R := ZMod 2) (by decide : ({0, 1, 2} : Finset (Fin 4)).card ≤ 3)
@@ -208,8 +202,8 @@ example :
     intro h0
     have h1 := congrFun h0 (fun _ : Fin 4 => true)
     simp [P, monomial_apply] at h1
-  have hdens := hG P hP_mem hP_ne
-  refine ⟨G, ?_, exists_f2_lowDegree_hitting_point (by decide) hdens⟩
+  have hdens := f2LowDegreeHSG_density_ge 4 3 1 hP_mem hP_ne
+  refine ⟨?_, exists_f2_lowDegree_hitting_point (by decide) hdens⟩
   have hnorm : (1 - (1 / 2 : ℝ) ^ 1) * (1 / 2 : ℝ) ^ 3 = (1 / 16 : ℝ) := by norm_num
   exact hnorm ▸ hdens
 
@@ -284,11 +278,11 @@ info: 'Cslib.BitString.linearCombGen_density_ge' depends on axioms: [propext, Cl
 #print axioms Cslib.BitString.linearCombGen_density_ge
 
 /--
-info: 'Cslib.BitString.exists_f2_lowDegree_hsg' depends on axioms: [propext, Classical.choice,
+info: 'Cslib.BitString.f2LowDegreeHSG_density_ge' depends on axioms: [propext, Classical.choice,
  Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.exists_f2_lowDegree_hsg
+#print axioms Cslib.BitString.f2LowDegreeHSG_density_ge
 
 /--
 info: 'Cslib.BitString.exists_f2_lowDegree_hitting_point' depends on axioms: [propext,
@@ -337,10 +331,10 @@ end CslibFrontierTests.Probability.Fooling.LowDegreeHSG
 /-!
 # Tests for `CslibFrontier.Probability.Fooling.LowDegreeHSG.F2HSG`
 
-Concrete checks on `f2HSGNumDirs`, `f2HSGSmallBiasExp`, `f2HSGSeedLen`, `iterState`,
-`linearCombGen`, `card_filter_lowDegree_ne_zero_ge`, `exists_lowDegree_density_le`,
-`prob_pos_iterState_le`, `linearCombGen_density_ge`, `exists_f2_lowDegree_hsg`, and
-`exists_f2_lowDegree_hitting_point`.
+Concrete checks on `f2HSGNumDirs`, `f2HSGSmallBiasExp`, `f2HSGSeedLen`, `f2LowDegreeHSG`,
+`iterState`, `linearCombGen`, `card_filter_lowDegree_ne_zero_ge`,
+`exists_lowDegree_density_le`, `prob_pos_iterState_le`, `linearCombGen_density_ge`,
+`f2LowDegreeHSG_density_ge`, and `exists_f2_lowDegree_hitting_point`.
 -/
 
 namespace CslibFrontierTests.Probability.Fooling.LowDegreeHSG.F2HSG
@@ -352,6 +346,23 @@ example : f2HSGNumDirs 2 1 = 11 := rfl
 example : f2HSGSmallBiasExp 4 = 4 := by decide
 
 example : f2HSGSeedLen 4 2 1 = 99 := by decide
+
+/-- Concrete executable evaluation of `f2LowDegreeHSG` at `n = 1, d = 0, t = 1`
+(`f2HSGSeedLen 1 0 1 = 15`): the all-zero seed outputs `false`, while activating block 0 with
+`x_0 = [true, false]`, `y_0 = [true, false]`, and selector `c_0 = true` outputs `true`. -/
+example :
+    f2LowDegreeHSG 1 0 1 (fun _ => false) 0 = false ∧
+      f2LowDegreeHSG 1 0 1 (fun i => i.val = 0 || i.val = 2 || i.val = 4) 0 = true := by
+  decide
+
+/-- Concrete executable evaluation at coordinate `i = 1 : Fin 2` for `n = 2, d = 0, t = 1`
+(`f2HSGSmallBiasExp 2 = 3`, `f2HSGSeedLen 2 0 1 = 21`), exercising `fieldMul (fieldTable 3)` in
+kernel reduction: activating block 0 with `y_0 = [false, true, false]` and `c_0 = true`
+distinguishes `x_0 = [false, true, false]` (`true`) from `x_0 = [true, false, false]` (`false`). -/
+example :
+    f2LowDegreeHSG 2 0 1 (fun i => i.val = 1 || i.val = 4 || i.val = 6) 1 = true ∧
+      f2LowDegreeHSG 2 0 1 (fun i => i.val = 0 || i.val = 4 || i.val = 6) 1 = false := by
+  decide
 
 example : iterState (fun (n : ℕ) (b : Bool) => if b then n - 1 else n) 2 ![true, false, true] =
     0 := rfl
@@ -435,27 +446,27 @@ example :
     (bitVal_mem_lowDegree 0) hne
 
 /-- Concrete compressing HSG witness at `n = 256, d = 1, t = 1`: `f2HSGSeedLen 256 1 1 = 147 < 256`,
-and `exists_f2_lowDegree_hsg` yields a generator `BitString 147 → BitString 256` achieving density
-`≥ 1 / 4` (and hence hitting a concrete point) on the explicit polynomial `x ↦ x 0`. -/
+and `f2LowDegreeHSG 256 1 1 : BitString 147 → BitString 256` achieves density `≥ 1 / 4` (and hence
+hits a concrete point) on the explicit polynomial `x ↦ x 0`. -/
 example :
     f2HSGSeedLen 256 1 1 = 147 ∧ f2HSGSeedLen 256 1 1 < 256 ∧
-      ∃ G : BitString (f2HSGSeedLen 256 1 1) → BitString 256,
-        (1 / 4 : ℝ) ≤
-          (#{s : BitString (f2HSGSeedLen 256 1 1) | bitVal (ZMod 2) (G s 0) = 1} : ℝ) /
-            2 ^ f2HSGSeedLen 256 1 1 ∧
-        ∃ s : BitString (f2HSGSeedLen 256 1 1), bitVal (ZMod 2) (G s 0) = 1 := by
+      (1 / 4 : ℝ) ≤
+        (#{s : BitString (f2HSGSeedLen 256 1 1) |
+            bitVal (ZMod 2) (f2LowDegreeHSG 256 1 1 s 0) = 1} : ℝ) /
+          2 ^ f2HSGSeedLen 256 1 1 ∧
+      ∃ s : BitString (f2HSGSeedLen 256 1 1),
+        bitVal (ZMod 2) (f2LowDegreeHSG 256 1 1 s 0) = 1 := by
   have hseed : f2HSGSeedLen 256 1 1 = 147 := by decide
   refine ⟨hseed, by omega, ?_⟩
-  obtain ⟨G, hG⟩ := exists_f2_lowDegree_hsg 256 1 1
   have hne : (fun x : BitString 256 => bitVal (ZMod 2) (x 0)) ≠ 0 := by
     intro h0
     have h := congrFun h0 (fun _ => true)
     simp only [Pi.zero_apply, bitVal] at h
     exact one_ne_zero h
-  have hdens := hG (fun x => bitVal (ZMod 2) (x 0)) (bitVal_mem_lowDegree 0) hne
+  have hdens := f2LowDegreeHSG_density_ge 256 1 1 (bitVal_mem_lowDegree 0) hne
   have hhit := exists_f2_lowDegree_hitting_point (n := 256) (d := 1) (t := 1)
     (P := fun x => bitVal (ZMod 2) (x 0)) le_rfl hdens
-  exact ⟨G, (show (1 / 4 : ℝ) = (1 - (1 / 2 : ℝ) ^ 1) * (1 / 2 : ℝ) ^ 1 by norm_num).trans_le hdens,
+  exact ⟨(show (1 / 4 : ℝ) = (1 - (1 / 2 : ℝ) ^ 1) * (1 / 2 : ℝ) ^ 1 by norm_num).trans_le hdens,
     hhit⟩
 
 end CslibFrontierTests.Probability.Fooling.LowDegreeHSG.F2HSG

@@ -67,13 +67,14 @@ register_result "cartan-closed-subgroup-unitary" where
     Cslib.Matrix.ClosedSubgroup.exists_nhds_unitary_eq_exp_mul_exp,
     Cslib.Matrix.ClosedSubgroup.identityComponent_isClosed
   ]
-  review := .recorded
-  reviewNote := "Authoring pass verified Hall2000 against open-access arXiv:math-ph/0005032v1 \
-    (https://arxiv.org/pdf/math-ph/0005032.pdf, 128 pp., SHA-256 2be9f80ed20b18b3): Ch. 3 §6 \
-    Prop. 3.14 (printed p. 40 / PDF p. 46), §7 Thm. 3.23 (printed pp. 44–45 / PDF pp. 50–51, \
-    matched by exists_openPartialHomeomorph_exp), and §7 Cor. 3.26 (printed pp. 45–46 / PDF \
-    pp. 51–52, generalized by identityComponent_eq_connectedComponent). Awaits independent \
-    non-author PR review of the new theorems before raising to .agentReviewed."
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit eced5af688 by reviewer-t1-1c-wave2a (agent review, \
+    not human review) against Hall2000 primary PDF arXiv:math-ph/0005032v1 (SHA-256 2be9f80e, \
+    Ch. 3 §6 Prop. 3.14 printed p. 40 / PDF p. 46, §7 Thm. 3.23 printed pp. 44–45 / PDF \
+    pp. 50–51, Cor. 3.26 printed pp. 45–46 / PDF pp. 51–52) and Lean declarations \
+    exists_openPartialHomeomorph_exp, identityComponent_eq_connectedComponent, \
+    identityComponent_isOpen, and finite_quotient_identityComponent; paywalled Hall (2015) and \
+    von Neumann (1929) were not inspected."
   scope := "For any closed subgroup G of U(n) = Matrix.unitaryGroup ι ℂ (finite index type ι), \
     exists_openPartialHomeomorph_exp proves Hall2000 Theorem 3.23 (an OpenPartialHomeomorph from \
     an open neighborhood of 0 in lieAlgebra G hG onto an open neighborhood of 1 in G given by \

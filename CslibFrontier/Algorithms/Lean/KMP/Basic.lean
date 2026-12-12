@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.List.Period
 import CslibFrontier.Foundations.Data.List.Factors
 
 /-!
@@ -19,32 +20,34 @@ prefix (failure) function over lists with decidable equality (`[KnuthMorrisPratt
 
 A length `k < w.length` is a *proper border length* of a word `w` (`IsProperBorderLen w k`) when
 the prefix `w.take k` is also a suffix of `w`. Equivalently, `d = w.length - k` is a positive
-*period* of `w` (`IsPeriod w d`), meaning `w[i] = w[i + d]` whenever `i + d < w.length`.
+*period* of `w` (`List.HasPeriod w d`), meaning `w[i] = w[i + d]` whenever `i + d < w.length`.
 
 To treat failure-table construction and text scanning uniformly, we define
 `maxPrefixSuffixUpTo p t B` as the largest length `k ≤ B` with `k ≤ p.length` such that `p.take k`
 is a suffix of `t`. Specializing `t = w` and `B = w.length - 1` yields the maximum proper border
-length `maxBorderLen w` and the KMP prefix function `borderLen p q = maxBorderLen (p.take q)`
-(corresponding to $\pi[q]$ in `[CLRS2009]`, Section 32.4 for $1 \le q \le |p|$).
+length `maxBorderLen w` (dual to `List.minPeriod w` via `minPeriod_add_maxBorderLen`) and the KMP
+prefix function `borderLen p q = maxBorderLen (p.take q)` (corresponding to $\pi[q]$ in
+`[CLRS2009]`, Section 32.4 for $1 \le q \le |p|$).
 
 ## Main definitions
 
 * `Cslib.Algorithms.Lean.KMP.IsProperBorderLen`: `k < w.length` and `w.take k <:+ w`.
-* `Cslib.Algorithms.Lean.KMP.IsPeriod`: period `d` of `w` (`w[i] = w[i + d]` for `i + d < |w|`).
 * `Cslib.Algorithms.Lean.KMP.maxPrefixSuffixUpTo`: largest `k ≤ B` with `k ≤ |p|` and
   `p.take k <:+ t`.
 * `Cslib.Algorithms.Lean.KMP.maxBorderLen`: maximum proper border length of `w` (`0` on `[]`).
-* `Cslib.Algorithms.Lean.KMP.minPeriod`: minimum positive period `w.length - maxBorderLen w`.
 * `Cslib.Algorithms.Lean.KMP.borderLen`: KMP prefix value `maxBorderLen (p.take q)`.
 * `Cslib.Algorithms.Lean.KMP.borderChain`: strictly decreasing list of all proper border lengths
   of `p.take q` obtained by iterating `k ↦ borderLen p k`.
 * `Cslib.Algorithms.Lean.KMP.nextLen`: pure KMP automaton transition updating a matched prefix
   length `k < p.length` upon reading character `c`.
+* `Cslib.Algorithms.Lean.KMP.dfaStep`: exact transition function of the string-matching DFA for
+  `p` on states `0, …, p.length`.
 
 ## Main results
 
-* `Cslib.Algorithms.Lean.KMP.isProperBorderLen_iff_isPeriod`: `IsProperBorderLen w k` holds iff
-  `k < w.length` and `IsPeriod w (w.length - k)`.
+* `Cslib.Algorithms.Lean.KMP.isProperBorderLen_iff_hasPeriod`: `IsProperBorderLen w k` holds iff
+  `k < w.length` and `w.HasPeriod (w.length - k)`.
+* `Cslib.Algorithms.Lean.KMP.minPeriod_add_maxBorderLen`: `w.minPeriod + maxBorderLen w = w.length`.
 * `Cslib.Algorithms.Lean.KMP.IsProperBorderLen.trans` and `IsProperBorderLen.to_take`: proper
   borders of `w` strictly shorter than a proper border `k` are exactly the proper borders of
   `w.take k`.
@@ -55,6 +58,9 @@ length `maxBorderLen w` and the KMP prefix function `borderLen p q = maxBorderLe
   `c` updates `maxPrefixSuffixUpTo p t B` (`B < p.length`) via `nextLen p · c`, specializing both
   to `borderLen_succ` (`[CLRS2009]`, Lemma 32.6 and Corollary 32.7) and to the KMP text-scanning
   step.
+* `Cslib.Algorithms.Lean.KMP.dfaStep_eq_maxPrefixSuffixUpTo`, `dfaStep_maxPrefixSuffixUpTo`, and
+  `dfaStep_eq_borderLen`: exact prefix-suffix semantics and border-link recurrence
+  (`[CrochemoreHancart1997]`, §6.2, Lemma 6.1, p. 424) for `dfaStep`.
 
 ## References
 
@@ -62,6 +68,7 @@ length `maxBorderLen w` and the KMP prefix function `borderLen p q = maxBorderLe
   Strings*][KnuthMorrisPratt1977]
 * [T. H. Cormen, C. E. Leiserson, R. L. Rivest, and C. Stein, *Introduction to Algorithms*,
   3rd ed., Section 32.4][CLRS2009]
+* [M. Crochemore and C. Hancart, *Automata for Matching Patterns*][CrochemoreHancart1997], §6.2
 -/
 
 public section
@@ -85,10 +92,6 @@ is also a suffix of `w`. -/
 @[expose] def IsProperBorderLen {α : Type*} (w : List α) (k : ℕ) : Prop :=
   k < w.length ∧ w.take k <:+ w
 
-/-- `d` is a period of `w` if characters at distance `d` agree throughout `w`. -/
-@[expose] def IsPeriod {α : Type*} (w : List α) (d : ℕ) : Prop :=
-  ∀ (i : ℕ) (h : i + d < w.length), w[i]'(by omega) = w[i + d]'h
-
 theorem isProperBorderLen_zero {α : Type*} {w : List α} (hw : 0 < w.length) :
     IsProperBorderLen w 0 :=
   ⟨hw, List.nil_suffix⟩
@@ -110,10 +113,11 @@ theorem isProperBorderLen_iff_exists_border {α : Type*} {w : List α} {k : ℕ}
 
 /-- Border-period duality: `k < w.length` is a proper border length of `w` iff `w.length - k` is
 a period of `w`. -/
-theorem isProperBorderLen_iff_isPeriod {α : Type*} {w : List α} {k : ℕ} :
-    IsProperBorderLen w k ↔ k < w.length ∧ IsPeriod w (w.length - k) := by
+theorem isProperBorderLen_iff_hasPeriod {α : Type*} {w : List α} {k : ℕ} :
+    IsProperBorderLen w k ↔ k < w.length ∧ w.HasPeriod (w.length - k) := by
   rw [isProperBorderLen_iff_take_eq_drop]
   refine and_congr_right fun hk => ?_
+  rw [List.hasPeriod_iff_getElem]
   simp only [List.ext_getElem_iff, List.length_take, List.length_drop, List.getElem_take,
     List.getElem_drop, Nat.min_eq_left hk.le, Nat.sub_sub_self hk.le, true_and]
   exact ⟨fun heq i hi => by
@@ -162,6 +166,13 @@ theorem take_maxPrefixSuffixUpTo_isSuffix {α : Type*} [DecidableEq α] (p t : L
     p.take (maxPrefixSuffixUpTo p t B) <:+ t := by
   fun_induction maxPrefixSuffixUpTo p t B <;> simp_all
 
+@[simp]
+theorem maxPrefixSuffixUpTo_nil {α : Type*} [DecidableEq α] (p : List α) (B : ℕ) :
+    maxPrefixSuffixUpTo p [] B = 0 := by
+  have := (take_maxPrefixSuffixUpTo_isSuffix p [] B).length_le
+  rw [List.length_take_of_le (maxPrefixSuffixUpTo_le_length p [] B), List.length_nil] at this
+  omega
+
 theorem le_maxPrefixSuffixUpTo {α : Type*} [DecidableEq α] {p t : List α} {B k : ℕ}
     (hkB : k ≤ B) (hkp : k ≤ p.length) (hsuf : p.take k <:+ t) :
     k ≤ maxPrefixSuffixUpTo p t B := by
@@ -171,6 +182,13 @@ theorem le_maxPrefixSuffixUpTo {α : Type*} [DecidableEq α] {p t : List α} {B 
     rcases Nat.eq_or_lt_of_le hkB with rfl | hlt
     · exact absurd ⟨hkp, hsuf⟩ h
     · exact ih (by omega)
+
+theorem maxPrefixSuffixUpTo_eq_length_iff {α : Type*} [DecidableEq α] (p w : List α) :
+    maxPrefixSuffixUpTo p w p.length = p.length ↔ p <:+ w :=
+  ⟨fun h => by
+    simpa only [h, List.take_length] using take_maxPrefixSuffixUpTo_isSuffix p w p.length,
+    fun hsuf => le_antisymm (maxPrefixSuffixUpTo_le_length p w p.length)
+      (le_maxPrefixSuffixUpTo le_rfl le_rfl (by simpa only [List.take_length] using hsuf))⟩
 
 theorem eq_maxPrefixSuffixUpTo_iff {α : Type*} [DecidableEq α] {p t : List α} {B m : ℕ} :
     m = maxPrefixSuffixUpTo p t B ↔
@@ -183,13 +201,19 @@ theorem eq_maxPrefixSuffixUpTo_iff {α : Type*} [DecidableEq α] {p t : List α}
       (not_lt.mp fun hlt => hmax _ hlt (maxPrefixSuffixUpTo_le_bound p t B)
         (maxPrefixSuffixUpTo_le_length p t B) (take_maxPrefixSuffixUpTo_isSuffix p t B))⟩
 
+/-- For `q ≤ B` and `q ≤ p.length`, the longest prefix of `p` of length at most `B` that is a
+suffix of `p.take q` has length `q`. -/
+theorem maxPrefixSuffixUpTo_take_self {α : Type*} [DecidableEq α] (p : List α) {q B : ℕ}
+    (hqB : q ≤ B) (hqp : q ≤ p.length) :
+    maxPrefixSuffixUpTo p (p.take q) B = q :=
+  (eq_maxPrefixSuffixUpTo_iff.mpr ⟨hqB, hqp, List.suffix_rfl, fun k hlt _ hkp hsuf => by
+    have := hsuf.length_le
+    rw [List.length_take_of_le hkp, List.length_take_of_le hqp] at this
+    omega⟩).symm
+
 /-- Maximum proper border length of `w` (`0` when `w = []`). -/
 @[expose] def maxBorderLen {α : Type*} [DecidableEq α] (w : List α) : ℕ :=
   maxPrefixSuffixUpTo w w (w.length - 1)
-
-/-- Minimum positive period of a nonempty word `w` (`0` when `w = []`). -/
-@[expose] def minPeriod {α : Type*} [DecidableEq α] (w : List α) : ℕ :=
-  w.length - maxBorderLen w
 
 /-- The KMP prefix function $\pi[q]$: maximum proper border length of the prefix `p.take q`. -/
 @[expose] def borderLen {α : Type*} [DecidableEq α] (p : List α) (q : ℕ) : ℕ :=
@@ -217,27 +241,24 @@ theorem le_maxBorderLen_of_isProperBorderLen {α : Type*} [DecidableEq α] {w : 
     (h : IsProperBorderLen w k) : k ≤ maxBorderLen w :=
   le_maxPrefixSuffixUpTo (Nat.le_sub_one_of_lt h.1) h.1.le h.2
 
+/-- Border-period duality for minimal periods: `w.minPeriod + maxBorderLen w = w.length`. -/
 theorem minPeriod_add_maxBorderLen {α : Type*} [DecidableEq α] (w : List α) :
-    minPeriod w + maxBorderLen w = w.length :=
-  Nat.sub_add_cancel ((maxBorderLen_le_pred w).trans (Nat.sub_le _ _))
-
-theorem minPeriod_pos {α : Type*} [DecidableEq α] {w : List α} (hw : 0 < w.length) :
-    0 < minPeriod w :=
-  Nat.sub_pos_of_lt (maxBorderLen_lt_length hw)
-
-theorem isPeriod_minPeriod {α : Type*} [DecidableEq α] {w : List α} (hw : 0 < w.length) :
-    IsPeriod w (minPeriod w) :=
-  (isProperBorderLen_iff_isPeriod.mp (isProperBorderLen_maxBorderLen hw)).2
-
-theorem minPeriod_le_of_isPeriod {α : Type*} [DecidableEq α] {w : List α} {d : ℕ}
-    (hd0 : 0 < d) (hper : IsPeriod w d) :
-    minPeriod w ≤ d := by
-  rw [minPeriod]
-  by_cases hdlen : d ≤ w.length
-  · have := le_maxBorderLen_of_isProperBorderLen
-      (isProperBorderLen_iff_isPeriod.mpr ⟨by omega, (Nat.sub_sub_self hdlen).symm ▸ hper⟩)
+    w.minPeriod + maxBorderLen w = w.length := by
+  rcases eq_or_ne w [] with rfl | hw
+  · simp
+  · have hpos : 0 < w.length := List.length_pos_iff.mpr hw
+    have hblt : maxBorderLen w < w.length := maxBorderLen_lt_length hpos
+    have hmin : w.minPeriod = w.length - maxBorderLen w := by
+      rw [List.minPeriod_eq_iff hw]
+      refine ⟨by omega,
+        (isProperBorderLen_iff_hasPeriod.mp (isProperBorderLen_maxBorderLen hpos)).2,
+        fun q hq hper => ?_⟩
+      by_cases hqlen : q ≤ w.length
+      · have := le_maxBorderLen_of_isProperBorderLen
+          (isProperBorderLen_iff_hasPeriod.mpr ⟨by omega, (Nat.sub_sub_self hqlen).symm ▸ hper⟩)
+        omega
+      · omega
     omega
-  · omega
 
 @[simp]
 theorem borderLen_zero {α : Type*} [DecidableEq α] (p : List α) : borderLen p 0 = 0 := rfl
@@ -441,8 +462,7 @@ theorem maxPrefixSuffixUpTo_pred_of_eq_length {α : Type*} [DecidableEq α]
     {p t : List α} (_hp : 0 < p.length)
     (hfull : maxPrefixSuffixUpTo p t p.length = p.length) :
     maxPrefixSuffixUpTo p t (p.length - 1) = borderLen p p.length := by
-  have hpsuf : p <:+ t := by
-    simpa only [hfull, List.take_length] using take_maxPrefixSuffixUpTo_isSuffix p t p.length
+  have hpsuf : p <:+ t := (maxPrefixSuffixUpTo_eq_length_iff p t).mp hfull
   rw [borderLen, maxBorderLen, List.take_length]
   exact maxPrefixSuffixUpTo_congr fun j _ => and_congr_right fun _ =>
     ⟨fun hsuf => List.suffix_of_suffix_length_le hsuf hpsuf (List.length_take_le' _ _),
@@ -456,5 +476,127 @@ theorem maxPrefixSuffixUpTo_pred_of_lt_length {α : Type*} [DecidableEq α]
   maxPrefixSuffixUpTo_congr fun _ hj => ⟨fun ⟨_, hsuf⟩ => ⟨hj, hsuf⟩,
     fun ⟨_, hsuf⟩ => ⟨Nat.le_sub_one_of_lt ((le_maxPrefixSuffixUpTo hj hj hsuf).trans_lt hlt),
       hsuf⟩⟩
+
+/-! ## String-matching DFA transition function -/
+
+/-- Exact transition function of the string-matching DFA for pattern `p`: for `q < p.length` it is
+`nextLen p q a`, and at the accepting state `q = p.length` (for `p ≠ []`) it falls back to
+`borderLen p p.length` before taking `nextLen`. -/
+@[expose] def dfaStep {α : Type*} [DecidableEq α] (p : List α) (q : ℕ) (a : α) : ℕ :=
+  if q < p.length then
+    nextLen p q a
+  else if 0 < p.length then
+    nextLen p (borderLen p p.length) a
+  else
+    0
+
+theorem dfaStep_le_length {α : Type*} [DecidableEq α] (p : List α) (q : ℕ) (a : α) :
+    dfaStep p q a ≤ p.length := by
+  unfold dfaStep
+  split_ifs
+  · exact nextLen_le_length p q a
+  · exact nextLen_le_length p (borderLen p p.length) a
+  · exact Nat.zero_le _
+
+/-- `dfaStep p q a` computes the length of the longest prefix of `p` that is a suffix of
+`p.take q ++ [a]`. -/
+theorem dfaStep_eq_maxPrefixSuffixUpTo {α : Type*} [DecidableEq α]
+    (p : List α) (q : ℕ) (a : α) :
+    dfaStep p q a = maxPrefixSuffixUpTo p (p.take q ++ [a]) p.length := by
+  unfold dfaStep
+  split_ifs with hlt hpos
+  · have hq : q ≤ p.length := Nat.le_of_lt hlt
+    have hstep := maxPrefixSuffixUpTo_append_singleton p (p.take q) a hlt
+    rw [maxPrefixSuffixUpTo_take_self p le_rfl hq] at hstep
+    rw [← hstep]
+    refine eq_maxPrefixSuffixUpTo_iff.mpr ⟨maxPrefixSuffixUpTo_le_length _ _ _,
+      maxPrefixSuffixUpTo_le_length _ _ _, take_maxPrefixSuffixUpTo_isSuffix _ _ _,
+      fun k hgt _ hkp hsuf => ?_⟩
+    have hlen : k ≤ q + 1 := by
+      have := hsuf.length_le
+      rw [List.length_take_of_le hkp, List.length_append, List.length_take_of_le hq,
+        List.length_singleton] at this
+      exact this
+    exact not_le.mpr hgt (le_maxPrefixSuffixUpTo hlen hkp hsuf)
+  · have htake : p.take q = p := List.take_of_length_le (Nat.le_of_not_lt hlt)
+    have hB : p.length - 1 < p.length := Nat.sub_lt hpos Nat.one_pos
+    have hstep := maxPrefixSuffixUpTo_append_singleton p (p.take p.length) a hB
+    rw [Nat.sub_add_cancel hpos, ← borderLen_eq_maxPrefixSuffixUpTo le_rfl,
+      List.take_length] at hstep
+    rw [htake, hstep]
+  · obtain rfl : p = [] := List.eq_nil_of_length_eq_zero (by omega)
+    rfl
+
+/-- Stepping from `maxPrefixSuffixUpTo p w p.length` on `a` reaches
+`maxPrefixSuffixUpTo p (w ++ [a]) p.length`. -/
+theorem dfaStep_maxPrefixSuffixUpTo {α : Type*} [DecidableEq α]
+    (p w : List α) (a : α) :
+    dfaStep p (maxPrefixSuffixUpTo p w p.length) a = maxPrefixSuffixUpTo p (w ++ [a]) p.length := by
+  rcases Nat.eq_zero_or_pos p.length with hp0 | hpos
+  · obtain rfl : p = [] := List.eq_nil_of_length_eq_zero hp0
+    rfl
+  · have hB : p.length - 1 < p.length := Nat.sub_lt hpos Nat.one_pos
+    have hstep := maxPrefixSuffixUpTo_append_singleton p w a hB
+    rw [Nat.sub_add_cancel hpos] at hstep
+    rw [hstep]
+    have hle := maxPrefixSuffixUpTo_le_length p w p.length
+    rcases Nat.lt_or_eq_of_le hle with hlt | heq
+    · rw [dfaStep, ite_eq_left hlt, maxPrefixSuffixUpTo_pred_of_lt_length hlt]
+    · rw [dfaStep, heq, ite_eq_right (Nat.lt_irrefl _), ite_eq_left hpos,
+        maxPrefixSuffixUpTo_pred_of_eq_length hpos heq]
+
+/-- Spine transition: at `q < p.length`, reading `p[q]` advances to `q + 1`. -/
+theorem dfaStep_spine {α : Type*} [DecidableEq α] {p : List α} {q : ℕ} (hq : q < p.length) :
+    dfaStep p q (p[q]'hq) = q + 1 := by
+  rw [dfaStep, ite_eq_left hq, nextLen, dite_eq_left hq, ite_eq_left rfl]
+
+/-- At state `0`, every character other than `p[0]` transitions to `0`. -/
+theorem dfaStep_zero_of_ne {α : Type*} [DecidableEq α] {p : List α} {a : α}
+    (hne : p[0]? ≠ some a) :
+    dfaStep p 0 a = 0 := by
+  unfold dfaStep
+  split_ifs with hlt
+  · rw [nextLen, dite_eq_left hlt,
+      ite_eq_right (fun h => hne (by rw [List.getElem?_eq_getElem hlt, h])), ite_eq_left rfl]
+  · rfl
+
+/-- Border-link recurrence for non-spine characters (`[CrochemoreHancart1997]`, §6.2, Lemma 6.1,
+p. 424): on any character `a` not equal to `p[q]?`, `dfaStep p q a` equals
+`dfaStep p (borderLen p q) a`. -/
+theorem dfaStep_eq_borderLen {α : Type*} [DecidableEq α] {p : List α} {q : ℕ} {a : α}
+    (hne : p[q]? ≠ some a) :
+    dfaStep p q a = dfaStep p (borderLen p q) a := by
+  rcases Nat.eq_zero_or_pos q with rfl | hqpos
+  · rfl
+  · rcases Nat.eq_zero_or_pos p.length with hp0 | hpos
+    · obtain rfl : p = [] := List.eq_nil_of_length_eq_zero hp0
+      rfl
+    · have hblt_p : borderLen p q < p.length :=
+        (maxBorderLen_lt_length (by rw [List.length_take]; omega)).trans_le
+          (List.length_take_le' q p)
+      unfold dfaStep
+      rw [ite_eq_left hblt_p]
+      split_ifs with hlt
+      · rw [nextLen, dite_eq_left hlt,
+          ite_eq_right (fun h => hne (by rw [List.getElem?_eq_getElem hlt, h])),
+          ite_eq_right (by omega)]
+      · simp only [borderLen, List.take_of_length_le (Nat.le_of_not_lt hlt), List.take_length]
+
+/-- Every non-spine transition from `q` lands in a state at most `q`. -/
+theorem dfaStep_le_of_nonSpine {α : Type*} [DecidableEq α] {p : List α} {q : ℕ} {a : α}
+    (hne : p[q]? ≠ some a) :
+    dfaStep p q a ≤ q := by
+  rcases le_or_gt q p.length with hqp | hgt
+  · rcases Nat.eq_zero_or_pos q with rfl | hqpos
+    · rw [dfaStep_zero_of_ne hne]
+    · rw [dfaStep_eq_borderLen hne]
+      have hblt : borderLen p q < q := borderLen_lt hqpos (List.ne_nil_of_length_pos (by omega))
+      rw [dfaStep, ite_eq_left (hblt.trans_le hqp)]
+      exact (nextLen_le_succ p (borderLen p q) a).trans hblt
+  · unfold dfaStep
+    split_ifs
+    · exact (nextLen_le_length p q a).trans (Nat.le_of_lt hgt)
+    · exact (nextLen_le_length p (borderLen p p.length) a).trans (Nat.le_of_lt hgt)
+    · exact Nat.zero_le q
 
 end Cslib.Algorithms.Lean.KMP

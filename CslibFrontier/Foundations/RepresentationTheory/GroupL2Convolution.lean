@@ -14,11 +14,9 @@ public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.Analysis.InnerProductSpace.Adjoint
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Analysis.RCLike.Basic
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.RepresentationTheory.FiniteGroupPeterWeyl
 import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.Matrix.PosDef
-import Mathlib.Analysis.Matrix.Spectrum
-import Mathlib.Data.Fintype.Prod
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -60,8 +58,7 @@ convolution flattening and centered trilinear mixing, building directly on the z
    (`UnitaryFourierSystem.plancherel_triple_conv`). Using Weyl unitarization
    (`Cslib.unitarizeMatrixRep`) and
    `Cslib.RepresentationTheory.CharactersAndMackey.exists_completeIrrepSystem`, proves
-   unconditional finite-group complex Plancherel (`Cslib.exists_unitaryFourierSystem_complex`) as
-   well as algebraic `CompleteIrrepSystem` Plancherel (`Cslib.plancherel_of_completeIrrepSystem`).
+   unconditional finite-group complex Plancherel (`Cslib.exists_unitaryFourierSystem_complex`).
 5. **Gowers convolution flattening and centered trilinear mixing:**
    Proves `Cslib.plancherel_conv_l2_sq_le`, `Cslib.plancherel_conv_l2_sq_le_of_orthSystem`, and
    `Cslib.plancherel_gowers_mixing_centered_sq_of_orthSystem`.
@@ -78,7 +75,7 @@ convolution flattening and centered trilinear mixing, building directly on the z
 * `Cslib.frobInner`: Hilbert–Schmidt / Frobenius matrix inner product `(Aᴴ * B).trace`.
 * `Cslib.UnitaryFourierSystem`: finite unitary matrix representation family resolving the regular
   character.
-* `Cslib.unitarizeMatrixRep`, `Cslib.repToMatrixHom`: Weyl unitarization and basis matrix hom.
+* `Cslib.unitarizeMatrixRep`: Weyl unitarization of a matrix representation.
 
 ## Main results
 
@@ -96,8 +93,7 @@ convolution flattening and centered trilinear mixing, building directly on the z
 * `Cslib.UnitaryFourierSystem.peterWeyl_inversion`,
   `Cslib.UnitaryFourierSystem.plancherel_convInner`,
   `Cslib.UnitaryFourierSystem.parseval`,
-  `Cslib.exists_unitaryFourierSystem_complex`,
-  `Cslib.plancherel_of_completeIrrepSystem`: general finite-group Peter–Weyl and Plancherel.
+  `Cslib.exists_unitaryFourierSystem_complex`: general finite-group Peter–Weyl and Plancherel.
 * `Cslib.plancherel_conv_l2_sq_le`, `Cslib.plancherel_conv_l2_sq_le_of_orthSystem`,
   `Cslib.plancherel_gowers_mixing_centered_sq_of_orthSystem`: Plancherel-based Gowers convolution
   flattening and sharp centered-variance mixing for quasirandom groups over `ℝ`/`ℂ`.
@@ -849,56 +845,6 @@ theorem trace_unitarizeMatrixRep {G 𝕜 : Type*} [Group G] [Fintype G] [RCLike 
 
 end WeylUnitarization
 
-/-- Matrix representation of a `Representation K G (Fin d → K)` in the standard basis. -/
-@[expose] noncomputable def repToMatrixHom {K G : Type*} [CommRing K] [Monoid G] {d : ℕ}
-    (ρ : Representation K G (Fin d → K)) : G →* Matrix (Fin d) (Fin d) K where
-  toFun g := LinearMap.toMatrix (Pi.basisFun K (Fin d)) (Pi.basisFun K (Fin d)) (ρ g)
-  map_one' := by
-    rw [map_one]
-    exact LinearMap.toMatrix_one (Pi.basisFun K (Fin d))
-  map_mul' g h := by
-    rw [map_mul]
-    exact LinearMap.toMatrix_mul (Pi.basisFun K (Fin d)) (ρ g) (ρ h)
-
-/-- Trace of `repToMatrixHom ρ g` equals `ρ.character g`. -/
-theorem trace_repToMatrixHom {K G : Type*} [Field K] [Monoid G] {d : ℕ}
-    (ρ : Representation K G (Fin d → K)) (g : G) :
-    (repToMatrixHom ρ g).trace = ρ.character g := by
-  change (LinearMap.toMatrix (Pi.basisFun K (Fin d)) (Pi.basisFun K (Fin d)) (ρ g)).trace =
-    LinearMap.trace K (Fin d → K) (ρ g)
-  exact (LinearMap.trace_eq_matrix_trace K (Pi.basisFun K (Fin d)) (ρ g)).symm
-
-private theorem regularChar_of_completeIrrepSystem {K G : Type*} [Field K] [IsAlgClosed K]
-    [Group G] [Fintype G] [DecidableEq G] (hcard : (Fintype.card G : K) ≠ 0)
-    {r : ℕ} {d : Fin r → ℕ}
-    (S : Cslib.RepresentationTheory.CharactersAndMackey.CompleteIrrepSystem K G r d)
-    (g : G) :
-    (∑ i : Fin r, (d i : K) * (S.rep i).character g) =
-      if g = 1 then (Fintype.card G : K) else 0 := by
-  obtain ⟨_, _, _, h2, _, _⟩ :=
-    Cslib.RepresentationTheory.CharactersAndMackey.schur_second_orthogonality_and_class_functions
-      hcard S
-  obtain ⟨h2_conj, h2_nconj⟩ := h2 g (1 : G)
-  have hchar_one : ∀ i : Fin r, (S.rep i).character (1 : G)⁻¹ = (d i : K) := fun i => by
-    rw [inv_one]
-    change LinearMap.trace K (Fin (d i) → K) ((S.rep i) 1) = (d i : K)
-    rw [map_one, Module.End.one_eq_id, LinearMap.trace_id, Module.finrank_pi, Fintype.card_fin]
-  have hsum_eq : (∑ i : Fin r, (d i : K) * (S.rep i).character g) =
-      ∑ i : Fin r, (S.rep i).character g * (S.rep i).character (1 : G)⁻¹ := by
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [hchar_one i, mul_comm]
-  rw [hsum_eq]
-  by_cases hg : g = 1
-  · subst hg
-    rw [ite_eq_left rfl]
-    have hfilt : (Finset.univ.filter fun x : G => x * (1 : G) = 1 * x) = Finset.univ := by
-      ext x
-      simp only [Finset.mem_filter, Finset.mem_univ, mul_one, one_mul, true_and]
-    have hres := h2_conj (IsConj.refl (1 : G))
-    rwa [hfilt, Finset.card_univ] at hres
-  · rw [ite_eq_right hg]
-    exact h2_nconj fun hc => hg (isConj_one_right.mp hc.symm)
-
 /-- **Unconditional complex `UnitaryFourierSystem` for every finite group `G`:**
 every finite group admits a complete family of unitary matrix irreps with `∑ d_i² = |G|`
 satisfying Peter–Weyl inversion, Plancherel inner product, and Parseval. -/
@@ -912,73 +858,36 @@ theorem exists_unitaryFourierSystem_complex (G : Type*) [Group G] [Fintype G] :
   obtain ⟨r, d, ⟨C⟩⟩ :=
     Cslib.RepresentationTheory.CharactersAndMackey.exists_completeIrrepSystem (K := ℂ) (G := G)
       hcard
+  have hsplit : ∀ i : Fin r, Module.finrank ℂ ((C.rep i).IntertwiningMap (C.rep i)) = 1 :=
+    fun i => by
+      have := C.irred i
+      exact Representation.IsIrreducible.finrank_intertwiningMap_self (C.rep i)
+  have hreg : ∀ g : G, ∑ i : Fin r, (d i : ℂ) * (C.rep i).character g =
+      if g = 1 then (Fintype.card G : ℂ) else 0 := fun g => by
+    simpa only [Cslib.RepresentationTheory.PeterWeyl.irrepWeight_eq_dim_of_split (hsplit _)] using
+      Cslib.RepresentationTheory.PeterWeyl.regularChar_eq_sum_irrepWeight hcard C g
   obtain ⟨hd_pos, hsq, _, _, _, _⟩ :=
     Cslib.RepresentationTheory.CharactersAndMackey.schur_second_orthogonality_and_class_functions
       hcard C
   refine ⟨r, d,
-    { rep := fun i => unitarizeMatrixRep (repToMatrixHom (C.rep i))
+    { rep := fun i => unitarizeMatrixRep (MatrixFourier.matrixRepStd (C.rep i))
       weight := fun i => (d i : ℂ)
-      unitary := fun i g => unitarizeMatrixRep_unitary (repToMatrixHom (C.rep i)) g
+      unitary := fun i g => unitarizeMatrixRep_unitary (MatrixFourier.matrixRepStd (C.rep i)) g
       regularChar_one := by
         have htr : ∀ i : Fin r,
-            (unitarizeMatrixRep (repToMatrixHom (C.rep i)) 1).trace = (C.rep i).character 1 :=
-          fun i => by rw [trace_unitarizeMatrixRep, trace_repToMatrixHom]
+            (unitarizeMatrixRep (MatrixFourier.matrixRepStd (C.rep i)) 1).trace =
+              (C.rep i).character 1 :=
+          fun i => by rw [trace_unitarizeMatrixRep, MatrixFourier.trace_matrixRepOfBasis]
         simp_rw [htr]
-        have hreg := regularChar_of_completeIrrepSystem hcard C 1
-        simpa only [↓reduceIte] using hreg
+        simpa only [↓reduceIte] using hreg 1
       regularChar_ne_one := fun g hg => by
         have htr : ∀ i : Fin r,
-            (unitarizeMatrixRep (repToMatrixHom (C.rep i)) g).trace = (C.rep i).character g :=
-          fun i => by rw [trace_unitarizeMatrixRep, trace_repToMatrixHom]
+            (unitarizeMatrixRep (MatrixFourier.matrixRepStd (C.rep i)) g).trace =
+              (C.rep i).character g :=
+          fun i => by rw [trace_unitarizeMatrixRep, MatrixFourier.trace_matrixRepOfBasis]
         simp_rw [htr]
-        have hreg := regularChar_of_completeIrrepSystem hcard C g
-        simpa only [hg, ↓reduceIte] using hreg },
+        simpa only [hg, ↓reduceIte] using hreg g },
     fun _ => rfl, fun i => (hd_pos i).1, hsq⟩
-
-/-- **Algebraic Plancherel identity** over any algebraically closed field `K` with `(|G| : K) ≠ 0`
-(requiring no unitarity or `ℝ`/`ℂ` structure, pairing `f` with `x ↦ h x⁻¹`). -/
-theorem plancherel_of_completeIrrepSystem {K G : Type*} [Field K] [IsAlgClosed K]
-    [Group G] [Fintype G] (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
-    (S : Cslib.RepresentationTheory.CharactersAndMackey.CompleteIrrepSystem K G r d)
-    (f h : G → K) :
-    (Fintype.card G : K) * ∑ g : G, f g * h g =
-      ∑ i : Fin r, (d i : K) *
-        (fourierMat (repToMatrixHom (S.rep i)) f *
-          fourierMat (repToMatrixHom (S.rep i)) (fun g => h g⁻¹)).trace := by
-  classical
-  have hterm : ∀ i : Fin r, (d i : K) *
-      (fourierMat (repToMatrixHom (S.rep i)) f *
-        fourierMat (repToMatrixHom (S.rep i)) (fun g => h g⁻¹)).trace =
-      ∑ x : G, ∑ y : G, (d i : K) * (f x * h y * (S.rep i).character (x * y⁻¹)) := by
-    intro i
-    simp only [fourierMat]
-    rw [Matrix.sum_mul, Matrix.trace_sum, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    rw [Matrix.mul_sum, Matrix.trace_sum, Finset.mul_sum]
-    refine Fintype.sum_equiv (Equiv.inv G) _ _ fun y => ?_
-    simp only [Equiv.inv_apply, inv_inv, Matrix.smul_mul, Matrix.mul_smul, Matrix.trace_smul,
-      smul_eq_mul, ← map_mul, trace_repToMatrixHom]
-    ring
-  simp_rw [hterm]
-  rw [Finset.sum_comm]
-  have hxy : ∀ x : G, (∑ i : Fin r, ∑ y : G,
-      (d i : K) * (f x * h y * (S.rep i).character (x * y⁻¹))) =
-      (Fintype.card G : K) * (f x * h x) := fun x => by
-    rw [Finset.sum_comm]
-    have hy : ∀ y : G, (∑ i : Fin r, (d i : K) * (f x * h y * (S.rep i).character (x * y⁻¹))) =
-        if y = x then (Fintype.card G : K) * (f x * h x) else 0 := fun y => by
-      have hfac : (∑ i : Fin r, (d i : K) * (f x * h y * (S.rep i).character (x * y⁻¹))) =
-          f x * h y * ∑ i : Fin r, (d i : K) * (S.rep i).character (x * y⁻¹) := by
-        sum_ring
-      rw [hfac, regularChar_of_completeIrrepSystem hcard S (x * y⁻¹)]
-      by_cases hyx : y = x
-      · subst hyx
-        simp only [mul_inv_cancel, ↓reduceIte, mul_comm]
-      · have hne : x * y⁻¹ ≠ 1 := fun he => hyx (mul_inv_eq_one.mp he).symm
-        simp only [hne, hyx, ↓reduceIte, mul_zero]
-    simp_rw [hy]
-    simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-  simp_rw [hxy, Finset.mul_sum]
 
 /-! ### Section 5: Gowers convolution flattening and centered mixing -/
 

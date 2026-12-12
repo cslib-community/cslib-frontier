@@ -749,12 +749,11 @@ theorem inCGRound_cliqueIneq_iff {n r : ℕ} :
         (by simpa using Nat.succ_le_of_lt hn) (by simpa using hle)
 
 /-- Exact Chvátal–Gomory rank `Nat.clog 2 (n - 1)` of `cliqueIneq n` over `edgeCliqueSys n`. -/
-theorem inCGRound_cliqueIneq_clog {n : ℕ} (hn : 1 ≤ n) :
+theorem inCGRound_cliqueIneq_clog {n : ℕ} :
     InCGRound (edgeCliqueSys n) (Nat.clog 2 (n - 1)) (cliqueIneq n) ∧
       ∀ r < Nat.clog 2 (n - 1), ¬ InCGRound (edgeCliqueSys n) r (cliqueIneq n) := by
-  have hiff : ∀ r : ℕ, n ≤ 2 ^ r + 1 ↔ Nat.clog 2 (n - 1) ≤ r := fun r => by
-    rw [Nat.clog_le_iff_le_pow (by decide : 1 < 2)]
-    omega
+  have hiff : ∀ r : ℕ, n ≤ 2 ^ r + 1 ↔ Nat.clog 2 (n - 1) ≤ r := fun r =>
+    ((Nat.clog_le_iff_le_pow (by decide : 1 < 2)).trans Nat.sub_le_iff_le_add).symm
   refine ⟨inCGRound_cliqueIneq_iff.2 ((hiff _).2 le_rfl), fun r hr hder => ?_⟩
   have hle := (hiff r).1 (inCGRound_cliqueIneq_iff.1 hder)
   omega
@@ -767,7 +766,7 @@ theorem inCGRound_pigeonhole_pincer {m n : ℕ} (hnm : n < m) :
   set r : ℕ := Nat.clog 2 (m - 1)
   constructor
   · have hclique : InCGRound (edgeCliqueSys m) r (cliqueIneq m) :=
-      (inCGRound_cliqueIneq_clog (by omega : 1 ≤ m)).1
+      inCGRound_cliqueIneq_clog.1
     have hhole : ∀ j : Fin n,
         InCGRound (CNF.pigeonhole m n).toIneqs r ((cliqueIneq m).relabel fun i => (i, j)) := by
       intro j
@@ -1139,7 +1138,6 @@ theorem refutableInSize_and_cgRank_countTwo (k : ℕ) :
     exact ⟨(DerivableInSize.hyp hmem).mono (by decide),
       (InCGRound.hyp hmem).mono_round (Nat.zero_le _), fun h => by omega⟩
   · have hk1 : 1 ≤ k := hk
-    have h2k : 1 ≤ 2 * k := by omega
     refine ⟨?_, ?_, fun _ => ?_⟩
     · have hdeg : ∀ u : Fin (2 * k + 1),
           DerivableInSize (CNF.countTwo (2 * k + 1)).toIneqs (degIneq u)
@@ -1175,7 +1173,7 @@ theorem refutableInSize_and_cgRank_countTwo (k : ℕ) :
       have hdeg : ∀ J ∈ degreeOneMatchingSys (2 * k + 1),
           InCGRound (CNF.countTwo (2 * k + 1)).toIneqs r J := by
         rintro _ ⟨u, rfl⟩
-        have hcl := (inCGRound_cliqueIneq_clog h2k).1
+        have hcl := (inCGRound_cliqueIneq_clog (n := 2 * k)).1
         exact (relabel_cliqueIneq_starEdge u ▸ hcl.relabel (starEdge u)).mono_set
           (relabel_edgeCliqueSys_subset_countTwo u)
       have hblossom : InCGRound (CNF.countTwo (2 * k + 1)).toIneqs (r + 1) (blossomIneq k) :=

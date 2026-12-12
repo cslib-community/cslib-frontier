@@ -53,8 +53,9 @@ the copies (factorial truncation, detectors) are not part of this file.
   `0 ≤ p (z 0) - W l (z l) ≤ n / 2 ^ (c l)` (`Matrix.sub_rewardTransport_mulVec_le_pow`).
 
 Strictly upper triangular matrices (`Matrix.IsStrictUpperTriangular`) and the bounds for
-nonnegative matrices acting on vectors (`Matrix.mulVec_nonneg`, `Matrix.mulVec_le_one`) are general
-and live in `CslibFrontier.Foundations.LinearAlgebra.Matrix.StrictUpperTriangular` and
+nonnegative matrices acting on vectors (`Cslib.ForMathlib.Matrix.mulVec_nonneg`,
+`Matrix.mulVec_le_one`) are general and live in
+`CslibFrontier.Foundations.LinearAlgebra.Matrix.StrictUpperTriangular` and
 `CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegMulVec`.
 
 ## Main definitions
@@ -138,7 +139,7 @@ theorem correction_mulVec_one_le [Ring R] [PartialOrder R] [IsOrderedRing R]
     {C E : Matrix V V R} (hE : ∀ i j, 0 ≤ E i j) (hC : C *ᵥ 1 ≤ 1) :
     (C - E + E * C) *ᵥ 1 ≤ C *ᵥ 1 := by
   rw [correction_mulVec_one]
-  exact sub_le_self _ (mulVec_nonneg hE (sub_nonneg.mpr hC))
+  exact sub_le_self _ (Cslib.ForMathlib.Matrix.mulVec_nonneg hE (sub_nonneg.mpr hC))
 
 end Correction
 
@@ -337,7 +338,7 @@ theorem rewardTransport_nonneg (hP : ∀ l i j, 0 ≤ P l i j) (hE : ∀ l i j, 
 are [OpenAI2026LogSpace, Proposition 4.7]. -/
 theorem rewardTransport_mulVec_nonneg (hP : ∀ l i j, 0 ≤ P l i j) (hE : ∀ l i j, 0 ≤ E l i j)
     {e : V 0 → R} (he : 0 ≤ e) (l : ℕ) : 0 ≤ rewardTransport P E l *ᵥ e :=
-  mulVec_nonneg (rewardTransport_nonneg hP hE l) he
+  Cslib.ForMathlib.Matrix.mulVec_nonneg (rewardTransport_nonneg hP hE l) he
 
 variable (hP : ∀ l i j, 0 ≤ P l i j) (hP1 : ∀ l, P l *ᵥ 1 ≤ 1) {l : ℕ}
   (hC : ∀ i j, 0 ≤ C l i j)
@@ -352,7 +353,8 @@ theorem rewardTransport_mulVec_le :
     rewardTransport P E l *ᵥ e ≤ copyProjection P l *ᵥ p ∧
       copyProjection P l *ᵥ p ≤ 1 :=
   ⟨by rw [rewardTransport_mulVec l hstep hp]
-      exact sub_le_self _ (mulVec_nonneg hC (mulVec_nonneg (copyProjection_nonneg hP l) hp0)),
+      exact sub_le_self _ (Cslib.ForMathlib.Matrix.mulVec_nonneg hC
+        (Cslib.ForMathlib.Matrix.mulVec_nonneg (copyProjection_nonneg hP l) hp0)),
     mulVec_le_one (copyProjection_nonneg hP l) (copyProjection_mulVec_one_le hP hP1 l) hp1⟩
 
 /-- **The stage error.** Along primary copies `z l`, the stage-`l` reward underestimates the
@@ -363,7 +365,8 @@ theorem sub_rewardTransport_mulVec_mem_Icc {z : ∀ l, V l}
     p (z 0) - (rewardTransport P E l *ᵥ e) (z l) ∈ Set.Icc 0 (∑ y, C l (z l) y) := by
   rw [rewardTransport_mulVec l hstep hp, Pi.sub_apply, copyProjection_mulVec_primary hz,
     sub_sub_cancel]
-  exact ⟨mulVec_nonneg hC (mulVec_nonneg (copyProjection_nonneg hP l) hp0) _,
+  exact ⟨Cslib.ForMathlib.Matrix.mulVec_nonneg hC
+      (Cslib.ForMathlib.Matrix.mulVec_nonneg (copyProjection_nonneg hP l) hp0) _,
     Finset.sum_le_sum fun y _ => mul_le_of_le_one_right (hC _ y)
       ((rewardTransport_mulVec_le hP hP1 hC hstep hp hp0 hp1).2 y)⟩
 

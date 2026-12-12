@@ -122,6 +122,11 @@ theorem WInv.mono {D B h L h' L' : ℕ} {w : Win} (hw : WInv D B h L w) (hh : h 
   ⟨hw.state, hw.tapes, fun t ht => (hw.head t ht).trans hh, fun t ht => (hw.cells t ht).trans hL,
     hw.val⟩
 
+/-- Weakening the cell-value bound. -/
+theorem WInv.mono_val {D B B' h L : ℕ} {w : Win} (hw : WInv D B h L w) (hB : B ≤ B') :
+    WInv D B' h L w :=
+  ⟨hw.state, hw.tapes, hw.head, hw.cells, fun t ht o ho => (hw.val t ht o ho).trans hB⟩
+
 /-- Cutting windows of radius `r`: the heads are at `0` and every window holds at most `2 * r + 1`
 cells, and at most as many as before. -/
 theorem WInv.extract {D B h L : ℕ} {w : Win} (hw : WInv D B h L w) (r : ℕ) :
@@ -437,5 +442,31 @@ theorem length_encList_sim_out_le (d : Desc) (n : ℕ) (w : Win) :
   (length_encList_le encUnary _ (b := descLen d) fun o ho => by
     simpa [encUnary_apply] using le_of_mem_sim_out ho).trans
     (Nat.mul_le_mul_right _ (length_sim_out d n w))
+
+/-- **The size of a windowed simulation solution** after `n` steps from a radius-`n` `WInv`-bounded
+configuration. -/
+theorem length_eSol_sim_le {d : Desc} {B n : ℕ} {w : Win}
+    (hw : WInv (descLen d) B 0 (2 * n + 1) w) :
+    (eSol (sim d n w)).length ≤
+      200 * ((descLen d + 1) * (max (descLen d) B + 1) * (n + 1)) := by
+  have hwin := length_eWin_le ((hw.mono_val (le_max_right _ _)).sim (le_max_left _ _) n)
+  have hout := length_encList_sim_out_le d n w
+  set M := max (descLen d) B
+  have h1 : 4 * (0 + 1) + 4 * (2 * n + 1 + 2 * n) * (2 * M + 3) + 9 ≤ 64 * ((M + 1) * (n + 1)) := by
+    nlinarith
+  have h2 : (descLen d + 1) * (4 * (0 + 1) + 4 * (2 * n + 1 + 2 * n) * (2 * M + 3) + 9) ≤
+      64 * ((descLen d + 1) * (M + 1) * (n + 1)) := by
+    nlinarith [Nat.mul_le_mul_left (descLen d + 1) h1]
+  have h3 : (descLen d + 1) * (n + 1) ≤ (descLen d + 1) * (M + 1) * (n + 1) :=
+    Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (Nat.succ_pos M))
+  have h4 : descLen d + 1 ≤ (descLen d + 1) * (M + 1) * (n + 1) :=
+    (Nat.le_mul_of_pos_right _ (Nat.succ_pos n)).trans h3
+  have hwb : 2 * winBound (descLen d) M (0 + 1) (2 * n + 1 + 2 * n) + 1 +
+      n * (2 * descLen d + 1) ≤ 200 * ((descLen d + 1) * (M + 1) * (n + 1)) := by
+    unfold winBound
+    nlinarith
+  rw [eSol_apply, eSolFields, length_encProd (enc₁ := eWin)]
+  dsimp only
+  omega
 
 end Turing.MultiTapeTM.Universal.Windowed
