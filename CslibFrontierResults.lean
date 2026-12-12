@@ -223,6 +223,7 @@ import CslibFrontierResults.Entries.MarcusTardos
 import CslibFrontierResults.Entries.DFSWordRAM
 import CslibFrontierResults.Entries.CarterWegman
 import CslibFrontierResults.Entries.CircuitImbalance
+import CslibFrontierResults.Entries.ReverseReachability
 import CslibFrontierResults.Entries.ODonnellMargulisRusso
 import CslibFrontierResults.Entries.LocalityBarrierMajority
 import CslibFrontierResults.Entries.SmolenskyExtensions
