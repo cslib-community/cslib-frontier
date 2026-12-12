@@ -1180,6 +1180,35 @@ theorem rowBody_map (a : α)
     erw [step]
     cases (row.proc k).again p (stored.bind (untag k)) answer <;> rfl
 
+/-- Score selection leaves ordinary tour steps intact, including probe
+start and resume transitions. The digit entry has its own controller. -/
+theorem optionalUnitScore_tourBody (node : Option e.ScheduledNode) (a : α)
+    (q : TourCall K) (hne : q ≠ digitCall)
+    (stored : Option (Σ k, ((sys).proc k).Z)) (answer : Option
+      ((ScoreTerminalTour.Answer (SourceTour.Node K) ⊕ (Bool ⊕ Dig)) ⊕
+        OrdinalStack.Reply capacity))
+    (waiting : List (sys).Frame) (state : ℕ × S) :
+    let reader := isDigitKind tally row walk N classify θ b precision rowContext place
+      hcontext hplace tourScope
+    let selected := withOptionalUnitScore (sys) reader rowContext hcontext node
+    selected.body (((((.inl q, stored), answer), waiting), state), a) =
+      (sys).body (((((.inl q, stored), answer), waiting), state), a) := by
+  cases node with
+  | none => exact rfl
+  | some node =>
+    intro reader selected
+    apply withUnitScore_body_of_otherKind (sys) reader node rowContext hcontext a
+    intro k hk
+    have mapped := system_tour_kind tally row walk N classify θ b precision rowContext place
+      hcontext hplace tourScope q hne
+    rw [hk] at mapped
+    cases h : tally.kind q with
+    | none => rw [h] at mapped; cases mapped
+    | some tour =>
+      rw [h, Option.map_some] at mapped
+      obtain rfl := Option.some.inj mapped
+      rfl
+
 /-- Ordinary row steps on the selected evaluator use the same frame and row
 history as on the original scored evaluator. -/
 theorem unitScore_rowBody_map (node : Option e.ScheduledNode) (a : α)
