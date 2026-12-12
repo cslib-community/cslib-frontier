@@ -4833,6 +4833,7 @@ public import CslibFrontier.Foundations.RingTheory.PowerSeries.Meixner
 public import CslibFrontier.Crypto.Computational.Lattice.ShortestVector
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Contract
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Sound
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.TraceObstruction
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.CircuitPRG
 public import CslibFrontier.Algorithms.Lean.StableMatching.DeferredAcceptance
 public import CslibFrontier.GameTheory.PredictionMarket.IndivisibleMatching
