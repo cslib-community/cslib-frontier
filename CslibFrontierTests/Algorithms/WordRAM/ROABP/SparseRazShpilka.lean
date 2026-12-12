@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.MvPolynomial.Basic
-import Mathlib.Data.Matrix.Mul
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # Tests for `CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka`
@@ -621,8 +618,7 @@ example :
     have hall := (toRatMvPolynomial_eq_zero_iff_forall_prime_le evenNonzeroInt
       evenNonzeroInt_wf).mp h0
     have hle3 : 3 ≤ crtPrimeBound evenNonzeroInt := by
-      unfold crtPrimeBound crtNumPrimes
-      dsimp only
+      unfold crtPrimeBound Nat.chebyshevPrimeBound crtNumPrimes
       have : 1 ≤ evenNonzeroInt.layers.length *
           (evenNonzeroInt.width.size + intCoeffBitBudget evenNonzeroInt) + 1 := by omega
       nlinarith
