@@ -13,7 +13,6 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.AlonPerturbedIdentityAndXorSplitting
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import Mathlib.Data.Nat.Choose.Sum
 
 /-!
 # Rank after applying a polynomial to each entry
@@ -21,6 +20,11 @@ import Mathlib.Data.Nat.Choose.Sum
 The space of monomials in `r` variables of degree **at most** `d` has size
 `(r + d).choose d`. For a rank-`r` matrix, sum the homogeneous Hadamard-power bounds
 to get the same bound on the rank after entrywise polynomial evaluation.
+
+## Main results
+
+* `Matrix.rank_map_eval_le_choose`: entrywise polynomial evaluation of degree at most `d`
+  produces a matrix of rank at most `(M.rank + d).choose d`.
 -/
 
 namespace Matrix

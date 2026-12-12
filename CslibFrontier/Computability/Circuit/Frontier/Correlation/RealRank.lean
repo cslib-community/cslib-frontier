@@ -10,12 +10,10 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Basis.PairAtlas
 public import CslibFrontier.Computability.Circuit.Frontier.Basis.U2
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation
-public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Rectangle
 public import CslibFrontier.Computability.Communication.Rank
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.RealRankLindsey
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.RealRankLindsey
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -97,7 +95,8 @@ noncomputable def cutFun (T : Set (ι → Bool)) (X : Set ι) (p : X → Bool) (
 
 open Classical in
 /-- The value at a pair of partial inputs tests membership of the glued input. -/
-theorem cutFun_eq_true_iff (T : Set (ι → Bool)) (X : Set ι) (p : X → Bool) (q : ↥Xᶜ → Bool) :
+@[simp] theorem cutFun_eq_true_iff (T : Set (ι → Bool)) (X : Set ι) (p : X → Bool)
+    (q : ↥Xᶜ → Bool) :
     cutFun T X p q = true ↔
       (Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool).symm (p, q) ∈ T := by
   simp only [cutFun, decide_eq_true_eq]
