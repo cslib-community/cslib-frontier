@@ -114,13 +114,6 @@ theorem consecutivePairs_append_cons (A : List α) (x : α) (B : List α) :
     · simp
     · simpa only [List.cons_append, List.consecutivePairs_cons_cons] using congrArg ((a, b) :: ·) ih
 
-/-- Mapping a function over a walk maps both endpoints of every consecutive edge. -/
-theorem consecutivePairs_map {β : Type*} (f : α → β) (l : List α) :
-    (l.map f).consecutivePairs = l.consecutivePairs.map fun e => (f e.1, f e.2) := by
-  unfold List.consecutivePairs
-  rw [← List.map_tail, List.zip_map_left, List.zip_map_right, List.map_map]
-  rfl
-
 /-- A walk whose steps are related by `EqvGen r` relates its first vertex to all of its
 vertices. -/
 theorem eqvGen_of_mem_cons {r : α → α → Prop} :

@@ -10,14 +10,14 @@ module
 public import CslibFrontier.GameTheory.Congestion.Nonatomic
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Basic
-public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
+import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
 import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import Mathlib.Analysis.Calculus.Deriv.Add
+import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Convex.Deriv
-import CslibFrontier.Foundations.Data.Finset.SumAveraging
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.Topology.Order.Compact
 import Mathlib.Topology.Order.IntermediateValue
 
@@ -528,15 +528,6 @@ theorem nonneg_of_hasDerivAt_of_forall_pos {g : ℝ → ℝ} {g' δ : ℝ} (hδ 
   rw [slope_def_field, sub_zero]
   exact div_nonneg (sub_nonneg.mpr (hle t ht2 ht1)) ht2.le
 
-/-- Antiderivative of `fun t => f (max 0 t)` for a function `f` continuous on `[0, ∞)`. -/
-theorem hasDerivAt_integral_comp_max_zero {f : ℝ → ℝ} (hf : ContinuousOn f (Set.Ici 0))
-    (w : ℝ) :
-    HasDerivAt (fun u => ∫ t in (0 : ℝ)..u, f (max 0 t)) (f (max 0 w)) w := by
-  have hcont : Continuous (fun t : ℝ => f (max 0 t)) :=
-    hf.comp_continuous (continuous_const.max continuous_id) fun t => le_max_left 0 t
-  exact intervalIntegral.integral_hasDerivAt_right (hcont.intervalIntegrable 0 w)
-    (hcont.aestronglyMeasurable.stronglyMeasurableAtFilter) hcont.continuousAt
-
 /-- First-order necessary conditions for minimizing a differentiable objective `F : (Link → ℝ) → ℝ`
 with directional derivative `∑ k, g k * v k` over elastic feasible priced flows
 `IsFeasiblePricedFlow d`. -/
@@ -598,7 +589,7 @@ theorem exists_isPricedWardrop {d R : ℝ} {latency : Link → ℝ → ℝ}
   let potTerm : Link → ℝ → ℝ := fun i u =>
     (∫ t in (0 : ℝ)..u, latency i (max 0 t)) + (p i - R) * u
   have hpotDeriv : ∀ i u, HasDerivAt (potTerm i) (latency i (max 0 u) + (p i - R)) u :=
-    fun i u => (hasDerivAt_integral_comp_max_zero (hl i) u).add
+    fun i u => (MeasureTheory.hasDerivAt_integral_comp_max_zero (hl i) u).add
       (by simpa only [mul_one] using (hasDerivAt_id' u).const_mul (p i - R))
   have hpotCont : Continuous (fun x : Link → ℝ => ∑ i, potTerm i (x i)) :=
     continuous_finsetSum Finset.univ fun i _ =>
@@ -900,7 +891,7 @@ theorem exists_pos_step_eq_of_monotoneOn {g : ℝ → ℝ} {r μ : ℝ}
 /-- Rightward inverse-step lemma on `[0, ∞)`: if `f` is monotone and continuous on `[0, ∞)`, then
 for `x ≥ 0` and `0 < μ ≤ f (x + 1) - f x` there exists `t ∈ (0, 1]` with `f (x + t) - f x = μ`;
 moreover `t < ε` whenever `μ < f (x + ε) - f x`. -/
-theorem exists_pos_step_add_eq {f : ℝ → ℝ} (hmono : MonotoneOn f (Set.Ici 0))
+private theorem exists_pos_step_add_eq {f : ℝ → ℝ} (hmono : MonotoneOn f (Set.Ici 0))
     (hcont : ContinuousOn f (Set.Ici 0)) {x μ : ℝ} (hx : 0 ≤ x) (hμ0 : 0 < μ)
     (hμ1 : μ ≤ f (x + 1) - f x) :
     ∃ t, 0 < t ∧ t ≤ 1 ∧ f (x + t) - f x = μ ∧
@@ -968,6 +959,45 @@ theorem mul_deriv_le_of_forall_pos_sub {g : ℝ → ℝ} {x g' B : ℝ} (_hx : 0
   mul_deriv_le_of_frequently hd <| (nhdsGT_basis 0).frequently_iff.2 fun η hη =>
     let ⟨δ, hδ0, hδη, _, hle⟩ := hstep η hη
     ⟨δ, ⟨hδ0, hδη⟩, hle⟩
+
+/-- For a smooth convex latency with `latency i 0 = 0` and `0 < x`, `latency i x = 0` if and only
+if `latencyDeriv i x = 0`. -/
+theorem SmoothConvexLatencies.latency_eq_zero_iff_deriv_eq_zero {Link : Type*}
+    {latency latencyDeriv : Link → ℝ → ℝ} (h : SmoothConvexLatencies latency latencyDeriv)
+    (i : Link) {x : ℝ} (hx : 0 < x) :
+    latency i x = 0 ↔ latencyDeriv i x = 0 := by
+  constructor
+  · intro hz
+    have hmul : x * latencyDeriv i x ≤ 0 := by
+      refine mul_deriv_le_of_forall_pos_sub hx (h.hasDerivAt i x hx.le) fun η hη => ?_
+      let δ : ℝ := min η x / 2
+      have hδ0 : 0 < δ := half_pos (lt_min hη hx)
+      have hδlt : δ < min η x := half_lt_self (lt_min hη hx)
+      have hδx : δ < x := hδlt.trans_le (min_le_right _ _)
+      have h0 : latency i (x - δ) = 0 := le_antisymm
+        ((h.monotoneOn i (Set.mem_Ici.mpr (by linarith)) hx.le (by linarith)).trans hz.le)
+        (h.latency_nonneg i (by linarith))
+      exact ⟨δ, hδ0, hδlt.trans_le (min_le_left _ _), hδx, by simp [hz, h0]⟩
+    exact le_antisymm (nonpos_of_mul_nonpos_right hmul hx) (h.latencyDeriv_nonneg i hx.le)
+  · intro hd0
+    have hle := h.latency_le_mul_deriv i hx.le
+    rw [hd0, mul_zero] at hle
+    exact le_antisymm hle (h.latency_nonneg i hx.le)
+
+/-- Strict decrease on `(0, x)` when `latency i x > 0`: by convexity and `latency i 0 = 0`,
+`latency i (x - r) < latency i x` for every `0 < r < x`. -/
+theorem SmoothConvexLatencies.latency_sub_lt_of_pos {Link : Type*}
+    {latency latencyDeriv : Link → ℝ → ℝ} (h : SmoothConvexLatencies latency latencyDeriv)
+    (i : Link) {x r : ℝ} (hr0 : 0 < r) (hrx : r < x) (hpos : 0 < latency i x) :
+    latency i (x - r) < latency i x := by
+  have hx : 0 < x := hr0.trans hrx
+  have hsum : r / x + (x - r) / x = 1 := by rw [← add_div, add_sub_cancel, div_self hx.ne']
+  have hconv := (h.convexOn i).2 (Set.mem_Ici.mpr le_rfl) (Set.mem_Ici.mpr hx.le)
+    (div_nonneg hr0.le hx.le) (show 0 ≤ (x - r) / x from div_nonneg (by linarith) hx.le) hsum
+  have hcomb : (r / x) • (0 : ℝ) + ((x - r) / x) • x = x - r := by
+    simp only [smul_eq_mul, mul_zero, zero_add, div_mul_cancel₀ _ hx.ne']
+  rw [hcomb, h.zero_at_zero i, smul_eq_mul, mul_zero, zero_add, smul_eq_mul] at hconv
+  linarith [mul_lt_mul_of_pos_right ((div_lt_one hx).mpr (show x - r < x by linarith)) hpos]
 
 /-- Right-difference quotient inequality: if `g` has derivative `g'` at `x ≥ 0` and for every
 `ε > 0` and `η > 0` there is `0 < δ < η` satisfying
@@ -1043,17 +1073,15 @@ private theorem exists_pos_margin {ι : Type*} [Finite ι] {P : ι → Prop} {a 
     ∃ ε > 0, c + ε < R ∧ ∀ q, P q → c + ε < a q := by
   classical
   have := Fintype.ofFinite ι
-  let s : Finset ℝ := insert R ((Finset.univ.filter P).image a)
-  have hs : s.Nonempty := Finset.insert_nonempty _ _
-  have hc : c < s.min' hs := (Finset.lt_min'_iff s hs).2 fun y hy => by
-    rcases Finset.mem_insert.1 hy with rfl | hy
-    · exact hR
-    · obtain ⟨q, hq, rfl⟩ := Finset.mem_image.1 hy
-      exact ha q (Finset.mem_filter.1 hq).2
-  refine ⟨(s.min' hs - c) / 2, by linarith, ?_, fun q hq => ?_⟩
-  · linarith [s.min'_le R (Finset.mem_insert_self _ _)]
-  · linarith [s.min'_le (a q) (Finset.mem_insert_of_mem
-      (Finset.mem_image_of_mem a (Finset.mem_filter.2 ⟨Finset.mem_univ q, hq⟩)))]
+  obtain ⟨ε, hε, hlt⟩ := exists_pos_lt_finset (insert R ((Finset.univ.filter P).image a))
+    (f := (· - c)) fun y hy => by
+      rcases Finset.mem_insert.1 hy with rfl | hy
+      · linarith
+      · obtain ⟨q, hq, rfl⟩ := Finset.mem_image.1 hy
+        linarith [ha q (Finset.mem_filter.1 hq).2]
+  exact ⟨ε, hε, by linarith [hlt R (Finset.mem_insert_self _ _)], fun q hq => by
+    linarith [hlt (a q) (Finset.mem_insert_of_mem
+      (Finset.mem_image_of_mem a (Finset.mem_filter.2 ⟨Finset.mem_univ q, hq⟩)))]⟩
 
 /-- **One perturbation of an owned link.** Let owned link `i` be active at the priced Wardrop flow
 `x`, with effective cost `cStar`. Suppose `x'` lowers link `i` to `x i - Δ`, keeps the other owned

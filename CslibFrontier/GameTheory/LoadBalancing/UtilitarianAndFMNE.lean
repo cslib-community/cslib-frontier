@@ -573,16 +573,8 @@ private theorem expectedMakespan_sum_le_add_scaled {ι₁ ι₂ M : Type*}
           (∑ A₂ : ι₂ → M, productWeight p₂ A₂) +
         c * ((∑ A₁ : ι₁ → M, productWeight p₁ A₁) *
           (∑ A₂ : ι₂ → M, productWeight p₂ A₂ * G₂.makespan A₂)) := by
-        simp_rw [mul_add, sum_add_distrib]
-        congr 1
-        · rw [sum_mul]
-          refine sum_congr rfl fun A₁ _ => ?_
-          rw [mul_sum]
-          exact sum_congr rfl fun _ _ => by ring
-        · rw [sum_mul, mul_sum]
-          refine sum_congr rfl fun A₁ _ => ?_
-          rw [mul_sum, mul_sum]
-          exact sum_congr rfl fun _ _ => by ring
+        simp_rw [mul_add, sum_add_distrib, sum_mul, mul_sum]
+        congr 1 <;> exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
     _ = G₁.expectedMakespan p₁ + c * G₂.expectedMakespan p₂ := by
         rw [hp1₁, hp1₂, mul_one, one_mul, expectedMakespan, expectedMakespan]
 
@@ -593,11 +585,12 @@ private theorem expectedMakespan_le_sum_embed {ι₁ ι₂ M₁ M : Type*}
     [Fintype M₁] [DecidableEq M₁] [Nonempty M₁] [Fintype M] [DecidableEq M] [Nonempty M]
     (G : LoadBalancingGame (ι₁ ⊕ ι₂) M) (G₁ : LoadBalancingGame ι₁ M₁)
     (p : ι₁ ⊕ ι₂ → M → ℝ) (p₁ : ι₁ → M₁ → ℝ) (emb : M₁ → M) (hemb : Function.Injective emb)
-    (hp : ∀ i, IsMixedStrategy (p i)) (hp₁_nn : ∀ i m, 0 ≤ p₁ i m)
+    (hp : ∀ i, IsMixedStrategy (p i))
     (hp_eq : ∀ i m, p (Sum.inl i) (emb m) = p₁ i m)
     (hload : ∀ A₁ A₂ m,
       G₁.load A₁ m ≤ G.load ((Equiv.sumArrowEquivProdArrow ι₁ ι₂ M).symm (emb ∘ A₁, A₂)) (emb m)) :
     G₁.expectedMakespan p₁ ≤ G.expectedMakespan p := by
+  have hp₁_nn : ∀ i m, 0 ≤ p₁ i m := fun i m => hp_eq i m ▸ (hp (Sum.inl i)).nonneg (emb m)
   let e := Equiv.sumArrowEquivProdArrow ι₁ ι₂ M
   let embed : (ι₁ → M₁) → (ι₁ → M) := fun f => emb ∘ f
   have hembed_inj : Function.Injective embed := fun _ _ h =>
@@ -716,14 +709,11 @@ theorem expectedMakespan_fischerVockingFullyMixed_le {k : ℕ} (hk : 1 ≤ k) :
       have hlog2 : Real.log 2 ≤ 1 := by linarith [Real.log_two_lt_d9]
       nlinarith
     have hlogx₂_ge : x₂ / 3 ≤ Real.log (1 + x₂) := by
-      have hinv := Real.log_le_sub_one_of_pos (by positivity : 0 < (1 + x₂)⁻¹)
-      rw [Real.log_inv] at hinv
-      have h1 : x₂ / (1 + x₂) ≤ Real.log (1 + x₂) := by
-        have heq : 1 - (1 + x₂)⁻¹ = x₂ / (1 + x₂) := by
-          field_simp [(by linarith : 1 + x₂ ≠ 0)]
-          ring
-        linarith
-      exact (div_le_div_of_nonneg_left hx₂_pos.le (by linarith) (by linarith)).trans h1
+      have h1 := Real.one_sub_inv_le_log_of_pos (by positivity : 0 < 1 + x₂)
+      have h2 : (1 + x₂) * (1 - (1 + x₂)⁻¹) = x₂ := by
+        rw [mul_sub, mul_one, mul_inv_cancel₀ (by linarith), add_sub_cancel_left]
+      have hnn : 0 ≤ 1 - (1 + x₂)⁻¹ := by nlinarith
+      nlinarith
     have hL₂_le : Real.log (m : ℝ) / Real.log (1 + x₂) ≤ 6 * (k : ℝ) := by
       have h1 := div_le_div_of_nonneg_left (by linarith : 0 ≤ Real.log (m : ℝ)) (by positivity)
         hlogx₂_ge
@@ -733,14 +723,10 @@ theorem expectedMakespan_fischerVockingFullyMixed_le {k : ℕ} (hk : 1 ≤ k) :
       have h3 : (n₂ : ℝ) / (m : ℝ) ≤ 2 * (k : ℝ) := (div_le_iff₀ hm_pos).mpr (by linarith)
       linarith
     have hocc_le : expectedMaxOccupancy n₂ m ≤ 72 * (k : ℝ) := by linarith
-    have h2k_pos : (0 : ℝ) < ((2 * k : ℕ) : ℝ) := by exact_mod_cast (by omega : 0 < 2 * k)
-    calc (1 / ((2 * k : ℕ) : ℝ)) * expectedMaxOccupancy n₂ m
-        ≤ (1 / ((2 * k : ℕ) : ℝ)) * (72 * (k : ℝ)) :=
-          mul_le_mul_of_nonneg_left hocc_le (by positivity)
-      _ = 36 := by
-          push_cast
-          field_simp [hk_pos.ne']
-          ring
+    refine (mul_le_mul_of_nonneg_left hocc_le (by positivity)).trans_eq ?_
+    push_cast
+    field_simp [hk_pos.ne']
+    ring
   linarith
 
 /-- Lower bound `1 ≤ expectedMakespan` on `fischerVockingGame k` (every assignment places large job
@@ -775,9 +761,6 @@ theorem expectedMakespan_fischerVockingSegregated_ge {k : ℕ} (hk : 2 ≤ k) :
     refine expectedMakespan_le_sum_embed (fischerVockingGame k) (unitIdenticalGame r)
       (fischerVockingSegregated k) (uniformMixedProfile r) emb hemb_inj
       (isMixedNash_fischerVockingSegregated (by omega : 1 ≤ k)).1
-      (fun _ _ => by
-        simp only [uniformMixedProfile_apply]
-        positivity)
       (fun _ j => by
         change (if j.val < 2 ^ k then 1 / ((2 ^ k : ℕ) : ℝ) else 0) = uniformMixedProfile r _ j
         rw [ite_eq_left j.isLt, uniformMixedProfile_apply])

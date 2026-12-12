@@ -34,9 +34,11 @@ This module formalizes the classical balls-into-bins lower bound on the expected
 `m` balls thrown independently and uniformly into `m` bins ([Vocking2007], §20.4.1,
 Proposition 20.11, p. 530) and applies it to obtain the `Ω(log m / log log m)` lower bound on the
 mixed Nash price of anarchy for `m` identical machines ([KoutsoupiasPapadimitriou1999];
-[CzumajVocking2002]; [Vocking2007], §20.4.1, Theorem 20.12, p. 530). The full two-sided general
-`(n, m)` version of Proposition 20.11 lives in
-`CslibFrontier.GameTheory.LoadBalancing.GeneralBallsIntoBins`.
+[CzumajVocking2002]; [Vocking2007], §20.4.1, Theorem 20.12, p. 530). It also hosts the shared
+`(n, m)` balls-into-bins model (`unitBallsGame`, `uniformBallsProfile`, and
+`exactBinLoadProb_eq_descFactorial_mul`) re-exported by
+`CslibFrontier.GameTheory.LoadBalancing.GeneralBallsIntoBins`, where the full two-sided general
+`(n, m)` version of Proposition 20.11 lives.
 
 ## Proof overview
 
@@ -194,10 +196,6 @@ theorem isMixedNash_uniformMixedProfile (m : ℕ) [NeZero m] :
     (unitIdenticalGame m).toCostGame.IsMixedNash (uniformMixedProfile m) :=
   (isTotallyMixedNash_uniformMixedProfile m).1
 
-private theorem productWeight_uniformMixedProfile (m : ℕ) (A : Fin m → Fin m) :
-    productWeight (uniformMixedProfile m) A = (1 / (m : ℝ)) ^ m :=
-  productWeight_uniformBallsProfile m m A
-
 theorem load_unitIdenticalGame_eq_card (m : ℕ) (A : Fin m → Fin m) (j : Fin m) :
     (unitIdenticalGame m).load A j = (#(univ.filter fun i : Fin m => A i = j) : ℝ) :=
   load_unitBallsGame_eq_card m m A j
@@ -260,12 +258,6 @@ private theorem card_filter_fiber_eq {α β : Type*} [Fintype α] [DecidableEq �
       Fintype.card_subtype_compl, Fintype.card_subtype_eq,
       Fintype.card_subtype_compl, Fintype.card_coe, (mem_powersetCard.mp hS).2]
   rw [sum_congr rfl hfib, sum_const, card_powersetCard, card_univ, smul_eq_mul]
-
-/-- Exact count of assignments `Fin n → Fin B` sending exactly `d` balls to bin `j`. -/
-private theorem card_filter_binLoad_eq (n B d : ℕ) (j : Fin B) :
-    #(univ.filter fun A : Fin n → Fin B => #(univ.filter fun i : Fin n => A i = j) = d) =
-      n.choose d * (B - 1) ^ (n - d) := by
-  simpa only [Fintype.card_fin] using card_filter_fiber_eq (α := Fin n) (β := Fin B) d j
 
 /-- Exact count of assignments `Fin n → Fin B` sending `d` balls to `j₁` and `d` balls to `j₂`
 (`j₁ ≠ j₂`). -/
@@ -438,20 +430,23 @@ theorem half_pow_le_descFactorial_div_pow {n d : ℕ} (hn : 1 ≤ n) (h2d : 2 * 
 
 /-- Rewrite the exact single-bin occupancy probability `C(n, d) * (B - 1)^(n - d) / B^n`
 in terms of `(n)_d / n^d`, mean load `n / B`, and `((B - 1) / B)^(n - d)`. -/
-theorem exactBinLoadProb_eq_descFactorial_mul {n B d : ℕ} (hn : 1 ≤ n) (hB : 1 ≤ B) (hd : d ≤ n) :
+theorem exactBinLoadProb_eq_descFactorial_mul {n B d : ℕ} (hB : 1 ≤ B) (hd : d ≤ n) :
     ((n.choose d : ℝ) * ((B - 1 : ℕ) : ℝ) ^ (n - d)) / (B : ℝ) ^ n =
       ((n.descFactorial d : ℝ) / (n : ℝ) ^ d) *
         (((n : ℝ) / (B : ℝ)) ^ d / (d.factorial : ℝ)) *
         (((B - 1 : ℕ) : ℝ) / (B : ℝ)) ^ (n - d) := by
-  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
-  have hB_pos : (0 : ℝ) < (B : ℝ) := Nat.cast_pos.mpr hB
-  have hchoose_eq : (n.choose d : ℝ) = (n.descFactorial d : ℝ) / (d.factorial : ℝ) := by
-    rw [eq_div_iff (Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero d)), mul_comm]
-    exact_mod_cast (Nat.descFactorial_eq_factorial_mul_choose n d).symm
-  have hB_split : (B : ℝ) ^ n = (B : ℝ) ^ d * (B : ℝ) ^ (n - d) := by
-    rw [← pow_add, Nat.add_sub_of_le hd]
-  rw [hchoose_eq, hB_split, div_pow, div_pow]
-  field_simp [hB_pos.ne', hn_pos.ne', Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero d)]
+  rcases eq_or_ne n 0 with rfl | hn
+  · obtain rfl : d = 0 := Nat.le_zero.mp hd
+    simp
+  · have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hn)
+    have hB_pos : (0 : ℝ) < (B : ℝ) := Nat.cast_pos.mpr hB
+    have hchoose_eq : (n.choose d : ℝ) = (n.descFactorial d : ℝ) / (d.factorial : ℝ) := by
+      rw [eq_div_iff (Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero d)), mul_comm]
+      exact_mod_cast (Nat.descFactorial_eq_factorial_mul_choose n d).symm
+    have hB_split : (B : ℝ) ^ n = (B : ℝ) ^ d * (B : ℝ) ^ (n - d) := by
+      rw [← pow_add, Nat.add_sub_of_le hd]
+    rw [hchoose_eq, hB_split, div_pow, div_pow]
+    field_simp [hB_pos.ne', hn_pos.ne', Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero d)]
 
 /-- Lower bound on `B * p_d` for `n = a * B` balls thrown uniformly into `B ≥ 2` bins: whenever
 `1 ≤ a`, `2 * a ≤ d`, `2 * d ≤ n`, and `3 ^ a * 2 ^ d * d! ≤ B * a ^ d`, the expected number of
@@ -503,7 +498,7 @@ private theorem one_le_expected_count_exact {n a B d : ℕ} (hn : n = a * B)
   have hn_div : (n : ℝ) / (B : ℝ) = (a : ℝ) := by
     have hn_cast : (n : ℝ) = (a : ℝ) * (B : ℝ) := by exact_mod_cast hn
     rw [hn_cast, mul_div_cancel_right₀ _ hB_pos.ne']
-  rw [exactBinLoadProb_eq_descFactorial_mul hn_pos_nat (by omega) (by omega), hn_div]
+  rw [exactBinLoadProb_eq_descFactorial_mul (by omega) (by omega), hn_div]
   have hcond_r : (3 : ℝ) ^ a * (2 : ℝ) ^ d * (d.factorial : ℝ) ≤ (B : ℝ) * (a : ℝ) ^ d := by
     exact_mod_cast hcond
   have hprod_ge :
@@ -549,7 +544,7 @@ theorem ballsIntoBins_tail_ge_half_of_one_le {n B d : ℕ} [NeZero B]
     ((n.choose d : ℝ) * ((n - d).choose d : ℝ) * ((B - 2 : ℕ) : ℝ) ^ (n - 2 * d)) / (B : ℝ) ^ n
   have hbin : ∀ j : Fin B, ∑ A : Fin n → Fin B, w * ind A j = p := fun j => by
     simp only [ind, mul_ite, mul_one, mul_zero, ← sum_filter, sum_const, nsmul_eq_mul,
-      card_filter_binLoad_eq]
+      card_filter_fiber_eq, Fintype.card_fin]
     simp only [w, p, one_div_pow, Nat.cast_mul, Nat.cast_pow]
     ring
   have hEY : ∑ A : Fin n → Fin B, w * Y A = (B : ℝ) * p := by
@@ -674,7 +669,7 @@ theorem ballsIntoBins_tail_ge_half {m k : ℕ} [NeZero m] (hk : 2 ≤ k)
   have hmul := ballsIntoBins_mul_tail_ge_half (n := m) (a := 1) (B := m) (d := k)
     (one_mul m).symm le_rfl hm2 (by omega) h2k (by simpa using hm)
   refine hmul.trans (sum_le_sum fun A _ => ?_)
-  rw [productWeight_uniformMixedProfile]
+  rw [uniformMixedProfile, productWeight_uniformBallsProfile]
   split_ifs with h1 h2
   · exact le_rfl
   · exfalso
@@ -692,12 +687,10 @@ theorem ballsIntoBins_expectedMakespan_ge_half_of_factorial {m k : ℕ} [NeZero 
     (hm : 3 * 2 ^ k * k.factorial ≤ m) :
     (k : ℝ) / 2 ≤ (unitIdenticalGame m).expectedMakespan (uniformMixedProfile m) := by
   have h := mul_le_sum_mul_of_tail_le (Nat.cast_nonneg k)
-    (fun A => by
-      rw [productWeight_uniformMixedProfile]
-      positivity)
+    (productWeight_nonneg fun i => (isMixedStrategy_uniformBallsProfile m m i).nonneg)
     (fun A => (unitIdenticalGame m).makespan_nonneg A)
     (fun _ hA => hA) (ballsIntoBins_tail_ge_half (m := m) hk hm)
-  rw [LoadBalancingGame.expectedMakespan]
+  rw [LoadBalancingGame.expectedMakespan, uniformMixedProfile]
   linarith
 
 /-- On `m ≥ 1` identical machines with `m` unit jobs, the uniform profile has expected makespan at

@@ -103,8 +103,7 @@ theorem exp_one_lt_log_of_sixteen_le {x : ℝ} (hx : 16 ≤ x) :
     exp 1 < log x ∧ 1 < log (log x) := by
   have hlog16 : exp 1 < log (16 : ℝ) := by
     have h16 : (16 : ℝ) = 2 ^ 4 := by norm_num
-    rw [h16, log_pow]
-    push_cast
+    rw [h16, log_pow, Nat.cast_ofNat]
     linarith [log_two_gt_d9, exp_one_lt_d9]
   have hlogx : exp 1 < log x := hlog16.trans_le (log_le_log (by norm_num) hx)
   exact ⟨hlogx, (lt_log_iff_exp_lt ((exp_pos 1).trans hlogx)).mpr hlogx⟩

@@ -36,9 +36,9 @@ placed independently and uniformly at random into `m ≥ 2` bins, the expected m
 
 ## Proof overview
 
-We model `n` unit balls in `m` bins directly as `unitBallsGame n m` (the identical-machine
-load-balancing game with `n` unit-weight jobs and `m` machines) under `uniformBallsProfile n m`
-(`p i j = 1 / m`), so `expectedMaxOccupancy n m` coincides definitionally with
+We model `n` unit balls in `m` bins directly via `unitBallsGame n m` and `uniformBallsProfile n m`
+(defined in and re-exported from `CslibFrontier.GameTheory.LoadBalancing.BallsIntoBins`), so
+`expectedMaxOccupancy n m` coincides definitionally with
 `(unitBallsGame n m).expectedMakespan (uniformBallsProfile n m)` and agrees with
 `(unitIdenticalGame m).expectedMakespan (uniformMixedProfile m)` at `n = m`.
 
@@ -329,7 +329,7 @@ private theorem one_le_expected_count_general {n m d : ℕ} (hn : 1 ≤ n) (hm :
   have hlower :
       (m : ℝ) * ((μ / (2 * (d : ℝ))) ^ d * (((m - 1 : ℕ) : ℝ) / (m : ℝ)) ^ (n - d)) ≤
         (m : ℝ) * (((n.choose d : ℝ) * ((m - 1 : ℕ) : ℝ) ^ (n - d)) / (m : ℝ) ^ n) := by
-    rw [exactBinLoadProb_eq_descFactorial_mul hn (by omega) (by omega)]
+    rw [exactBinLoadProb_eq_descFactorial_mul (by omega) (by omega)]
     refine mul_le_mul_of_nonneg_left ?_ hm_pos.le
     have hmid : (μ / (2 * (d : ℝ))) ^ d ≤
         ((n.descFactorial d : ℝ) / (n : ℝ) ^ d) * (μ ^ d / (d.factorial : ℝ)) := by

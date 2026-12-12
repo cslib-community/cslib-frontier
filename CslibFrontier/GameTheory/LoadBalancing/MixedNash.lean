@@ -99,12 +99,12 @@ theorem sum_speed_mul_expectedLoad (G : LoadBalancingGame ι M) {p : ι → M �
   simp_rw [mul_left_comm (G.speed _) (p i _), mul_div_cancel₀ _ (G.speed_pos _).ne',
     ← sum_mul, hp i, one_mul]
 
-omit [DecidableEq ι] [DecidableEq M] in
-/-- Expected loads are nonnegative under any profile of mixed strategies. -/
+omit [DecidableEq ι] [Fintype M] [DecidableEq M] in
+/-- Expected loads are nonnegative whenever strategy weights on machine `j` are nonnegative. -/
 theorem expectedLoad_nonneg (G : LoadBalancingGame ι M) {p : ι → M → ℝ}
-    (hp : ∀ i, IsMixedStrategy (p i)) (j : M) : 0 ≤ G.expectedLoad p j :=
+    (j : M) (hp : ∀ i, 0 ≤ p i j) : 0 ≤ G.expectedLoad p j :=
   sum_nonneg fun i _ =>
-    mul_nonneg ((hp i).nonneg j) (div_nonneg (G.weight_nonneg i) (G.speed_pos j).le)
+    mul_nonneg (hp i) (div_nonneg (G.weight_nonneg i) (G.speed_pos j).le)
 
 /-- Point-mass mixed profiles recover the deterministic makespan. -/
 theorem expectedMakespan_single [Nonempty M] (G : LoadBalancingGame ι M) (A : ι → M) :

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Congestion.Pricing.PricedWardrop
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
 import CslibFrontier.GameTheory.Congestion.Pricing.SurplusEnvelope
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
@@ -339,9 +340,7 @@ private theorem exists_deriv_le_latency_of_socialOptimum {Link : Type*} [Fintype
     have hb_pos : 0 < b := by positivity
     have htan := hl.add_deriv_mul_le i ht₁.le hb_pos.le
     have hmul : latencyDeriv i t₁ * (b - t₁) = uDeriv 0 := by
-      simp only [b]
-      field_simp
-      ring
+      simp only [b, add_sub_cancel_left, mul_div_cancel₀ _ hd₁.ne']
     exact ⟨b, hb_pos, by linarith [hu.deriv_le le_rfl hb_pos.le]⟩
   · push Not at hlat_pos
     have hlat_z : ∀ t, 0 ≤ t → latency i t = 0 := fun t ht =>
@@ -354,11 +353,8 @@ private theorem exists_deriv_le_latency_of_socialOptimum {Link : Type*} [Fintype
       let b : ℝ := c + uDeriv 0 / (-uSecondDeriv c)
       have hb_pos : 0 < b := by positivity
       have htan := hu.deriv_le_add_secondDeriv_mul hc_pos.le hb_pos.le
-      have hmul : uSecondDeriv c * (b - c) = -uDeriv 0 := by
-        have hne : uSecondDeriv c ≠ 0 := by linarith
-        simp only [b]
-        field_simp
-        ring
+      have hmul : (-uSecondDeriv c) * (b - c) = uDeriv 0 := by
+        simp only [b, add_sub_cancel_left, mul_div_cancel₀ _ hd2.ne']
       exact ⟨b, hb_pos, by rw [hlat_z b hb_pos.le]; linarith⟩
     · exfalso
       push Not at hdec
@@ -398,11 +394,11 @@ theorem exists_isElasticPricedWardrop_of_socialOptimum {Link : Type*} [Fintype L
     let termPot : Link → ℝ → ℝ := fun k w =>
       (∫ t in (0 : ℝ)..w, latency k (max 0 t)) + p' k * w
     have hterm_deriv : ∀ k w, HasDerivAt (termPot k) (latency k (max 0 w) + p' k) w := fun k w =>
-      (hasDerivAt_integral_comp_max_zero (hl.continuousOn k) w).add
+      (MeasureTheory.hasDerivAt_integral_comp_max_zero (hl.continuousOn k) w).add
         (by simpa only [mul_one] using (hasDerivAt_id' w).const_mul (p' k))
     let uPot : ℝ → ℝ := fun w => ∫ t in (0 : ℝ)..w, uDeriv (max 0 t)
     have huPot_deriv : ∀ w, HasDerivAt uPot (uDeriv (max 0 w)) w :=
-      hasDerivAt_integral_comp_max_zero hu.continuousOn_deriv
+      MeasureTheory.hasDerivAt_integral_comp_max_zero hu.continuousOn_deriv
     let pot : (Link → ℝ) → ℝ := fun y => (∑ k, termPot k (y k)) - uPot (∑ k, y k)
     have hpot_cont : Continuous pot :=
       (continuous_finsetSum Finset.univ fun k _ =>
@@ -759,7 +755,7 @@ theorem IsElasticOligopolyEquilibrium.price_eq_mul_deriv_of_comp_deriv_zero {Lin
             exact hoe.2.1.2.1 k (hxpos k)
         exact ⟨heq.ge, fun _ => heq⟩)
     simp only [Function.update_self, ← hi_eff] at hbest
-    exact ⟨δ, hδ0, hδη, le_div_mul_add_of_mul_le hδ0 hε.le (by nlinarith)⟩
+    exact ⟨δ, hδ0, hδη, (zero_add ε).symm ▸ le_div_mul_add_of_mul_le hδ0 hε.le (by nlinarith)⟩
   linarith
 
 /-- **Elastic positive-derivative competitor markup bound**: when every competitor `q ≠ i` has
@@ -815,7 +811,7 @@ theorem IsElasticOligopolyEquilibrium.price_sub_mul_deriv_le_elastic {Link : Typ
           simp only [Function.update_of_ne hki]
           exact ⟨hoe.2.1.2.2 k, fun _ => hoe.2.1.2.1 k (hxpos k)⟩)
       simp only [Function.update_self, ← hi_eff] at hbest
-      exact ⟨δ, hδ0, hδη, le_div_mul_add_of_mul_le hδ0 hε.le (by nlinarith)⟩
+      exact ⟨δ, hδ0, hδη, (zero_add ε).symm ▸ le_div_mul_add_of_mul_le hδ0 hε.le (by nlinarith)⟩
     linarith [div_nonneg (mul_nonneg hU2_nn hxi.le) hdenom_pos.le]
   -- Subcase 2: `uDeriv` strictly decreases above `X`.
   push Not at hflat_u

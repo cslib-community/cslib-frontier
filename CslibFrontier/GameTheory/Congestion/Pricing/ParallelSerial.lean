@@ -10,7 +10,6 @@ module
 public import CslibFrontier.GameTheory.Congestion.Pricing.PricedWardrop
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Mul
 
 /-!
 # Price competition in parallel-serial networks
@@ -186,7 +185,7 @@ theorem serialPathPrice_updateSerialPrice_self_eq_sub [DecidableEq Path]
 
 /-- Strict quadratic best-response inequality for linear-demand pricing: if `c > 0`, `p > 0`,
 `0 ≤ p'`, `p' ≠ p`, `0 ≤ x`, and `0 < x → x ≤ c * (2 * p - p')`, then `p' * x < p * (c * p)`. -/
-theorem mul_lt_mul_of_linear_demand_bound {c p p' x : ℝ} (hc : 0 < c) (hp : 0 < p)
+private theorem mul_lt_mul_of_linear_demand_bound {c p p' x : ℝ} (hc : 0 < c) (hp : 0 < p)
     (hp' : 0 ≤ p') (hne : p' ≠ p) (hx : 0 ≤ x) (hbound : 0 < x → x ≤ c * (2 * p - p')) :
     p' * x < p * (c * p) := by
   rcases hx.eq_or_lt with hzero | hpos
@@ -410,7 +409,7 @@ theorem serial_strict_oligopoly_efficiency_ge_half [DecidableEq Path]
 
 /-- Shared strict full-demand equilibrium verifier for two-path parallel-serial networks where
 path `0` has zero path latency, path `1` has affine path latency `b + u / c` (`c > 0`), uniform
-effective cost `cStar < 1`, and every link satisfies `c * p i j = x i`. -/
+effective cost `cStar ≤ 1`, and every link satisfies `c * p i j = x i`. -/
 theorem isStrongSerialOligopolyEquilibrium_twoPath_affine
     {SerialLink : Fin 2 → Type*} [∀ i, Fintype (SerialLink i)] [∀ i, DecidableEq (SerialLink i)]
     {latency : (i : Fin 2) → SerialLink i → ℝ → ℝ}
@@ -419,7 +418,7 @@ theorem isStrongSerialOligopolyEquilibrium_twoPath_affine
     (hlat1 : ∀ u, serialPathLatency latency 1 u = b + u / c)
     (hp : ∀ i j, 0 < p i j) (hx0 : 0 ≤ x 0) (hx1 : 0 ≤ x 1) (hsum : x 0 + x 1 = 1)
     (heff0 : serialPathPrice p 0 = cStar) (heff1 : b + x 1 / c + serialPathPrice p 1 = cStar)
-    (hcStar : cStar < 1) (hpf : ∀ i j, c * p i j = x i) :
+    (hcStar : cStar ≤ 1) (hpf : ∀ i j, c * p i j = x i) :
     IsStrongSerialOligopolyEquilibrium 1 1 latency p x := by
   have hsum_fin : ∑ i : Fin 2, x i = 1 := by simpa [Fin.sum_univ_two] using hsum
   have hw : IsPricedWardrop 1 1 (serialPathLatency latency) (serialPathPrice p) x :=
@@ -429,7 +428,7 @@ theorem isStrongSerialOligopolyEquilibrium_twoPath_affine
         rcases Fin.exists_fin_two.mp ⟨k, rfl⟩ with rfl | rfl
         · rw [hlat0, heff0, zero_add]
         · rw [hlat1, heff1])
-      hcStar.le (fun _ => hsum_fin)
+      hcStar (fun _ => hsum_fin)
   refine ⟨⟨fun i j => (hp i j).le, hw, fun i j p' x' hp' hne hw' => ?_⟩, hsum_fin⟩
   rw [← hpf i j]
   refine mul_lt_mul_of_linear_demand_bound hc (hp i j) hp' hne (hw'.1.1 i) fun hxi_pos => ?_
@@ -554,7 +553,7 @@ theorem serialTightness_isStrongSerialOligopolyEquilibrium (n : ℕ) :
       simp only [serialTightnessFlow, one_ne_zero, ↓reduceIte]
       field_simp
       ring)
-    ((div_lt_one hn4).mpr (by linarith)) fun i _ => by
+    ((div_le_one hn4).mpr (by linarith)) fun i _ => by
       rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
         simp only [serialTightnessPrice, serialTightnessFlow, ↓reduceIte, one_ne_zero] <;>
         field_simp

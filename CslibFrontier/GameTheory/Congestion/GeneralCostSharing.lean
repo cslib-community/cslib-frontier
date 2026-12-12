@@ -151,8 +151,8 @@ private theorem priority_equilibrium_player_cost_le {ι : Type*} [Finite V] [Dec
           rw [Finset.sum_ite_mem]
     _ ≤ ∑ e ∈ p_short.val.edges.toFinset, edgeCost e :=
           Finset.sum_le_sum_of_subset_of_nonneg Finset.inter_subset_right fun e _ _ => hc e
-    _ = walkCost edgeCost p_short.val := by
-          rw [walkCost, List.sum_toFinset _ p_short.property.edges_nodup]
+    _ = (p_short.val.edges.map edgeCost).sum := by
+          rw [List.sum_toFinset _ p_short.property.edges_nodup]
     _ = graphDist G edgeCost (source (order j)) (parent j) :=
           (graphDist_of_reachable G edgeCost hr_sp).symm
 

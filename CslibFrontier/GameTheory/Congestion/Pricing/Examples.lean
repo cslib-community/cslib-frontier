@@ -343,47 +343,32 @@ theorem ex22_1_duopoly_isOligopolyEquilibrium :
       twoLinkQuadDuopolyPrice twoLinkQuadDuopolyFlow := by
   have h6sq : Real.sqrt 6 ^ 2 = 6 := Real.sq_sqrt (by norm_num)
   obtain ⟨hlo, hhi⟩ := sqrt_six_bounds
-  set a : ℝ := (2 * Real.sqrt 6 - 2) / 5
-  set b : ℝ := (7 - 2 * Real.sqrt 6) / 5
-  set p0 : ℝ := (4 * Real.sqrt 6 + 36) / 75
-  set p1 : ℝ := (16 * Real.sqrt 6 - 6) / 75
-  have hab : a + b = 1 := by
-    simp only [a, b]
-    ring
-  have ha_quad : 5 * a ^ 2 + 4 * a - 4 = 0 := by
-    simp only [a]
-    nlinarith [h6sq]
-  have hp0_eq : p0 = 2 / 3 * a * (a + 1) := by
-    simp only [p0, a]
-    nlinarith [h6sq]
-  have hp1_eq : p1 = 2 / 3 * b * (a + 1) := by
-    simp only [p1, a, b]
-    nlinarith [h6sq]
-  have ha_pos : 0 < a := by
-    simp only [a]
-    linarith
-  have hb_pos : 0 < b := by
-    simp only [b]
-    linarith
-  have hp0_pos : 0 < p0 := by
-    simp only [p0]
-    linarith
-  have hp1_pos : 0 < p1 := by
-    simp only [p1]
-    linarith
+  set a : ℝ := (2 * Real.sqrt 6 - 2) / 5 with ha_def
+  set b : ℝ := (7 - 2 * Real.sqrt 6) / 5 with hb_def
+  set p0 : ℝ := (4 * Real.sqrt 6 + 36) / 75 with hp0_def
+  set p1 : ℝ := (16 * Real.sqrt 6 - 6) / 75 with hp1_def
+  have hab : a + b = 1 := by linarith
+  have ha_quad : 5 * a ^ 2 + 4 * a - 4 = 0 := by nlinarith [h6sq]
+  have hp0_eq : p0 = 2 / 3 * a * (a + 1) := by nlinarith [h6sq]
+  have hp1_eq : p1 = 2 / 3 * b * (a + 1) := by nlinarith [h6sq]
+  have ha_pos : 0 < a := by linarith
+  have hb_pos : 0 < b := by linarith
+  have hp0_pos : 0 < p0 := by linarith
+  have hp1_pos : 0 < p1 := by linarith
   have heff_eq : a ^ 2 / 3 + p0 = 2 * b / 3 + p1 := by nlinarith [hab, ha_quad, hp0_eq, hp1_eq]
-  have heff_lt : 2 * b / 3 + p1 < 1 := by
-    simp only [b, p1]
-    linarith
+  have heff_lt : 2 * b / 3 + p1 < 1 := by linarith
   have hsum : ∑ i : Fin 2, twoLinkQuadDuopolyFlow i = 1 := by
     simpa only [Fin.sum_univ_two, twoLinkQuadDuopolyFlow, Matrix.cons_val_zero,
       Matrix.cons_val_one] using hab
+  have hp_nn : ∀ i : Fin 2, 0 ≤ twoLinkQuadDuopolyPrice i := fun i => by
+    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
+    · exact hp0_pos.le
+    · exact hp1_pos.le
   have hw : IsPricedWardrop 1 1 twoLinkQuadLatency
       twoLinkQuadDuopolyPrice twoLinkQuadDuopolyFlow :=
     isPricedWardrop_of_effectiveCost_eq (K := 2 * b / 3 + p1)
       ⟨fun i => by
-        rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
-          simp only [twoLinkQuadDuopolyFlow, Matrix.cons_val_zero, Matrix.cons_val_one]
+        rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
         · exact ha_pos.le
         · exact hb_pos.le,
         hsum.le⟩
@@ -394,64 +379,51 @@ theorem ex22_1_duopoly_isOligopolyEquilibrium :
         · exact heff_eq
         · rfl)
       heff_lt.le (fun _ => hsum)
-  refine ⟨fun i => ?_, hw, fun s p' x' hp'0 hp'other hw' => ?_⟩
-  · rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
-      simp only [twoLinkQuadDuopolyPrice, Matrix.cons_val_zero, Matrix.cons_val_one]
-    · exact hp0_pos.le
-    · exact hp1_pos.le
-  · have hsum' : x' 0 + x' 1 ≤ 1 := by simpa only [Fin.sum_univ_two] using hw'.1.2
-    rcases Fin.exists_fin_two.mp ⟨s, rfl⟩ with rfl | rfl
-    · have hflt : (Finset.univ.filter fun k : Fin 2 => id k = (0 : Fin 2)) = {0} := by decide
-      simp only [providerProfit, hflt, Finset.sum_singleton, twoLinkQuadDuopolyPrice,
-        twoLinkQuadDuopolyFlow, Matrix.cons_val_zero]
-      change p' 0 * x' 0 ≤ p0 * a
-      rcases (hw'.1.1 0).eq_or_lt with h0 | hpos0
-      · rw [← h0, mul_zero]
-        exact mul_nonneg hp0_pos.le ha_pos.le
-      · have hp'1 : p' 1 = p1 := hp'other 1 (by decide)
-        have hward := hw'.2.1 0 1 hpos0
-        simp only [twoLinkQuadLatency, ↓reduceIte, one_ne_zero, hp'1] at hward
-        have hle_p : p' 0 ≤ 2 * (1 - x' 0) / 3 + p1 - x' 0 ^ 2 / 3 := by linarith
-        have hprof_le : p' 0 * x' 0 ≤ (2 * (1 - x' 0) / 3 + p1 - x' 0 ^ 2 / 3) * x' 0 :=
-          mul_le_mul_of_nonneg_right hle_p hpos0.le
-        have hcubic : p0 * a - (2 * (1 - x' 0) / 3 + p1 - x' 0 ^ 2 / 3) * x' 0 =
-            (x' 0 - a) ^ 2 * (x' 0 + 2 * a + 2) / 3 := by
-          have hp0_val : p0 = 2 * (1 - a) / 3 + p1 - a ^ 2 / 3 := by linarith [hab, heff_eq]
-          have hlin : p1 = a ^ 2 + 4 * a / 3 - 2 / 3 := by nlinarith [hab, ha_quad, hp1_eq]
-          rw [hp0_val, hlin]
-          ring
-        have hnn : 0 ≤ (x' 0 - a) ^ 2 * (x' 0 + 2 * a + 2) / 3 := by
-          have hx0 := hw'.1.1 0
-          positivity
-        linarith
-    · have hflt : (Finset.univ.filter fun k : Fin 2 => id k = (1 : Fin 2)) = {1} := by decide
-      simp only [providerProfit, hflt, Finset.sum_singleton, twoLinkQuadDuopolyPrice,
-        twoLinkQuadDuopolyFlow, Matrix.cons_val_one]
-      change p' 1 * x' 1 ≤ p1 * b
-      rcases (hw'.1.1 1).eq_or_lt with h1 | hpos1
-      · rw [← h1, mul_zero]
-        exact mul_nonneg hp1_pos.le hb_pos.le
-      · have hp'0 : p' 0 = p0 := hp'other 0 (by decide)
-        have hward := hw'.2.1 1 0 hpos1
-        simp only [twoLinkQuadLatency, ↓reduceIte, one_ne_zero, hp'0] at hward
-        have hx'0_le : x' 0 ^ 2 ≤ (1 - x' 1) ^ 2 :=
-          pow_le_pow_left₀ (hw'.1.1 0) (by linarith) 2
-        have hle_p : p' 1 ≤ (1 - x' 1) ^ 2 / 3 + p0 - 2 * x' 1 / 3 := by linarith
-        have hprof_le : p' 1 * x' 1 ≤ ((1 - x' 1) ^ 2 / 3 + p0 - 2 * x' 1 / 3) * x' 1 :=
-          mul_le_mul_of_nonneg_right hle_p hpos1.le
-        have hcubic : p1 * b - ((1 - x' 1) ^ 2 / 3 + p0 - 2 * x' 1 / 3) * x' 1 =
-            (x' 1 - b) ^ 2 * (4 - 2 * b - x' 1) / 3 := by
-          have hp1_val : p1 = (1 - b) ^ 2 / 3 + p0 - 2 * b / 3 := by
-            have h1b : 1 - b = a := by linarith [hab]
-            rw [h1b]
-            linarith [heff_eq]
-          have hlin : p0 = 8 * b / 3 - b ^ 2 - 1 / 3 := by nlinarith [hab, ha_quad, hp0_eq]
-          rw [hp1_val, hlin]
-          ring
-        have hx'1_le1 : x' 1 ≤ 1 := by linarith [hw'.1.1 0]
-        have hfac_pos : 0 ≤ 4 - 2 * b - x' 1 := by linarith
-        have hnn : 0 ≤ (x' 1 - b) ^ 2 * (4 - 2 * b - x' 1) / 3 := by positivity
-        linarith
+  refine ⟨hp_nn, hw, fun s p' x' _ hp'other hw' => ?_⟩
+  have hsum' : x' 0 + x' 1 ≤ 1 := by simpa only [Fin.sum_univ_two] using hw'.1.2
+  simp only [providerProfit, id_eq, Finset.filter_eq', Finset.mem_univ, ↓reduceIte,
+    Finset.sum_singleton]
+  rcases (hw'.1.1 s).eq_or_lt with hs0 | hspos
+  · rw [← hs0, mul_zero]
+    exact mul_nonneg (hp_nn s) (hw.1.1 s)
+  · rcases Fin.exists_fin_two.mp ⟨s, rfl⟩ with rfl | rfl
+    · change p' 0 * x' 0 ≤ p0 * a
+      have hp'1 : p' 1 = p1 := hp'other 1 (by decide)
+      have hward := hw'.2.1 0 1 hspos
+      simp only [twoLinkQuadLatency, ↓reduceIte, one_ne_zero, hp'1] at hward
+      have hle_p : p' 0 ≤ 2 * (1 - x' 0) / 3 + p1 - x' 0 ^ 2 / 3 := by linarith
+      have hprof_le : p' 0 * x' 0 ≤ (2 * (1 - x' 0) / 3 + p1 - x' 0 ^ 2 / 3) * x' 0 :=
+        mul_le_mul_of_nonneg_right hle_p hspos.le
+      have hcubic : p0 * a - (2 * (1 - x' 0) / 3 + p1 - x' 0 ^ 2 / 3) * x' 0 =
+          (x' 0 - a) ^ 2 * (x' 0 + 2 * a + 2) / 3 := by
+        have hp0_val : p0 = 2 * (1 - a) / 3 + p1 - a ^ 2 / 3 := by linarith [hab, heff_eq]
+        have hlin : p1 = a ^ 2 + 4 * a / 3 - 2 / 3 := by nlinarith [hab, ha_quad, hp1_eq]
+        rw [hp0_val, hlin]
+        ring
+      have hnn : 0 ≤ (x' 0 - a) ^ 2 * (x' 0 + 2 * a + 2) / 3 := by
+        have hx0 := hw'.1.1 0
+        positivity
+      linarith
+    · change p' 1 * x' 1 ≤ p1 * b
+      have hp'0 : p' 0 = p0 := hp'other 0 (by decide)
+      have hward := hw'.2.1 1 0 hspos
+      simp only [twoLinkQuadLatency, ↓reduceIte, one_ne_zero, hp'0] at hward
+      have hx'0_le : x' 0 ^ 2 ≤ (1 - x' 1) ^ 2 :=
+        pow_le_pow_left₀ (hw'.1.1 0) (by linarith) 2
+      have hle_p : p' 1 ≤ (1 - x' 1) ^ 2 / 3 + p0 - 2 * x' 1 / 3 := by linarith
+      have hprof_le : p' 1 * x' 1 ≤ ((1 - x' 1) ^ 2 / 3 + p0 - 2 * x' 1 / 3) * x' 1 :=
+        mul_le_mul_of_nonneg_right hle_p hspos.le
+      have hcubic : p1 * b - ((1 - x' 1) ^ 2 / 3 + p0 - 2 * x' 1 / 3) * x' 1 =
+          (x' 1 - b) ^ 2 * (4 - 2 * b - x' 1) / 3 := by
+        have hp1_val : p1 = (1 - b) ^ 2 / 3 + p0 - 2 * b / 3 := by
+          rw [show (1 : ℝ) - b = a by linarith [hab]]
+          linarith [heff_eq]
+        have hlin : p0 = 8 * b / 3 - b ^ 2 - 1 / 3 := by nlinarith [hab, ha_quad, hp0_eq]
+        rw [hp1_val, hlin]
+        ring
+      have hfac_pos : 0 ≤ 4 - 2 * b - x' 1 := by linarith [hw'.1.1 0]
+      have hnn : 0 ≤ (x' 1 - b) ^ 2 * (4 - 2 * b - x' 1) / 3 := by positivity
+      linarith
 
 /-- Duopoly Eq. (22.27) markup identity in Example 22.1 ([OzdaglarSrikant2007], §22.2.1 & §22.2.4,
 pp. 580, 583). -/
@@ -690,8 +662,8 @@ theorem elasticNonConcaveDeriv_efficiency_lt {ε : ℝ} (hε : 0 < ε) :
       unfold nonConcaveDerivUtilityDeriv
       norm_num
     have hmul : 2 * δ * (2 / δ) = 4 := by
-      field_simp [hδ_pos.ne']
-      ring
+      rw [mul_assoc, mul_div_cancel₀ _ hδ_pos.ne']
+      norm_num
     dsimp only [g]
     linarith
   obtain ⟨yS, hyS_mem, hyS_eq⟩ := isPreconnected_Icc.intermediate_value₂ (g := fun _ => (0 : ℝ))
@@ -824,7 +796,7 @@ theorem serialPosBase_isStrongSerialOligopolyEquilibrium (m : ℕ) :
       simp only [serialPosBaseFlow, one_ne_zero, ↓reduceIte]
       field_simp [hk_pos.ne', hk2_pos.ne']
       ring)
-    ((div_lt_one hk2_pos).mpr (by nlinarith)) fun i _ => by
+    ((div_le_one hk2_pos).mpr (by nlinarith)) fun i _ => by
       rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
         simp only [serialPosBasePrice, serialPosBaseFlow, ↓reduceIte, one_ne_zero]
       · change k * ((k - 1) / (k * (k ^ 2 + 2))) = (k - 1) / (k ^ 2 + 2)

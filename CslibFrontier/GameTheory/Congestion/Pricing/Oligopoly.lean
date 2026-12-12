@@ -10,8 +10,8 @@ module
 public import CslibFrontier.GameTheory.Congestion.Pricing.ElasticOligopoly
 public import CslibFrontier.GameTheory.Congestion.Pricing.ElasticTightness
 public import CslibFrontier.GameTheory.Congestion.Pricing.PricedWardrop
-public import CslibFrontier.GameTheory.Congestion.Pricing.SurplusEnvelope
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.GameTheory.Congestion.Pricing.SurplusEnvelope
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Shift
 
@@ -406,7 +406,7 @@ theorem IsOligopolyEquilibrium.isSocialOptimum_of_sum_lt {d R : ℝ}
             exact hoe.2.1.effectiveCost_eq_R_of_sum_lt hlt
               (hoe.price_pos_and_flow_pos h hzs hpos k).2)
           fun hlt' => (lt_irrefl _ hlt').elim
-        exact ⟨δ, hδ0, hδη, le_div_mul_add_of_mul_le hδ0 hε.le hmul⟩
+        exact ⟨δ, hδ0, hδη, (zero_add ε).symm ▸ le_div_mul_add_of_mul_le hδ0 hε.le hmul⟩
       linarith
     exact h.isSocialOptimum_iff_kkt.mpr
       ⟨hoe.2.1.1, 0, le_rfl, zero_mul _, fun i => (hmarg_zero i).le, fun i _ => hmarg_zero i⟩
@@ -499,7 +499,7 @@ theorem IsOligopolyEquilibrium.price_eq_mul_deriv_of_comp_deriv_zero {d R : ℝ}
         · simp only [x', Function.update_of_ne hki, Function.update_of_ne hkq]
           exact hoe.2.1.effectiveCost_eq_of_pos (hoe.price_pos_and_flow_pos h hzs hpos k).2 hxi)
       fun hK => hx'sum.trans (hoe.2.1.2.2.2 ⟨i, hK⟩)
-    exact ⟨δ, hδ0, hδη, le_div_mul_add_of_mul_le hδ0 hε.le hmul⟩
+    exact ⟨δ, hδ0, hδη, (zero_add ε).symm ▸ le_div_mul_add_of_mul_le hδ0 hε.le hmul⟩
   linarith
 
 /-- Shared portfolio-profit inequality under a signed flow redistribution `sStep` across
@@ -1055,8 +1055,6 @@ theorem oligopolyTightness_isOligopolyEquilibrium (n : ℕ) :
     rcases (hw'.1.1 0).eq_or_lt with hx0_z | hx0_pos
     · rw [← hx0_z, mul_zero]
       positivity
-    have hp'0_le_one : p' 0 ≤ 1 := by
-      simpa only [oligopolyTightnessLatency, ↓reduceIte, zero_add] using hw'.2.2.1 0 hx0_pos
     rcases le_or_gt (p' 0) (1 / 2) with hp_le | hp_gt
     · have hx0_le : x' 0 ≤ 1 :=
         (Finset.single_le_sum (fun k _ => hw'.1.1 k) (Finset.mem_univ 0)).trans hw'.1.2

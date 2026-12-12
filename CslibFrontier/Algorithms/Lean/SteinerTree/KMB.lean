@@ -13,7 +13,6 @@ import CslibFrontier.Algorithms.Lean.Euler.Circuit
 import CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph
 import Mathlib.Data.List.TakeWhile
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Kou–Markowsky–Berman leaf bound and non-terminal leaf pruning for Steiner tree
@@ -907,7 +906,7 @@ theorem leafCount_mul_edgeCost_steinerMST_le {δ : α → α → ℕ} (hsymm : �
     exact Fin.ext ((List.Nodup.getElem_inj_iff hR).mp hji) ▸ hj
   have hpath_eq :
       (q.consecutivePairs.map fun e => terminalCost δ R e.1 e.2).sum = pathCost δ p := by
-    rw [← hqp, pathCost, Euler.consecutivePairs_map, List.map_map]
+    rw [← hqp, pathCost, List.consecutivePairs_map, List.map_map]
     rfl
   have hmst : totalWeight (kruskalEdges (completeEdges (terminalCost δ R))) ≤ pathCost δ w :=
     calc totalWeight (kruskalEdges (completeEdges (terminalCost δ R)))

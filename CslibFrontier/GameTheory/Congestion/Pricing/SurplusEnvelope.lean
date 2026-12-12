@@ -25,9 +25,8 @@ envelope `linkSurplusEnvelope` shared between inelastic parallel-link oligopoly 
 
 ## Main results
 
-* `Cslib.GameTheory.SmoothConvexLatencies.latency_eq_zero_iff_deriv_eq_zero`,
-  `Cslib.GameTheory.SmoothConvexLatencies.latency_sub_lt_of_pos`: vanishing and strict leftward
-  decrease of smooth convex latencies on `(0, ∞)`.
+* `Cslib.GameTheory.SmoothConvexLatencies.exists_sub_steps_of_deriv_pos`: synchronized leftward
+  flow perturbations matching a target latency drop across active competitor links.
 * `Cslib.GameTheory.linkSurplusEnvelope_ge`, `Cslib.GameTheory.sum_linkSurplusEnvelope_bound`:
   per-link weak-duality bound and unified `c ≤ 5` aggregate envelope inequality specializing to
   `c = 5` (Theorem 22.3) and `c = 2` (Theorem 22.4).
@@ -39,11 +38,14 @@ namespace Cslib.GameTheory
 
 section PerturbationHelpers
 
+/-- Monotonicity of a smooth convex latency on `[0, ∞)` in direct inequality form. -/
 theorem SmoothConvexLatencies.latency_le {Link : Type*}
     {latency latencyDeriv : Link → ℝ → ℝ} (h : SmoothConvexLatencies latency latencyDeriv)
     (i : Link) {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) : latency i a ≤ latency i b :=
   h.monotoneOn i ha (ha.trans hab) hab
 
+/-- Continuity margin: if `latency i xi < K` at `xi ≥ 0`, then `latency i (xi + δ) < K` for all
+sufficiently small `δ > 0`. -/
 theorem SmoothConvexLatencies.exists_radius_add_lt {Link : Type*}
     {latency latencyDeriv : Link → ℝ → ℝ} (h : SmoothConvexLatencies latency latencyDeriv)
     (i : Link) {xi K : ℝ} (hxi : 0 ≤ xi) (hlt : latency i xi < K) :
@@ -53,6 +55,7 @@ theorem SmoothConvexLatencies.exists_radius_add_lt {Link : Type*}
   exact ⟨η₁, hη₁, fun δ hδ0 hδη₁ =>
     hball (by rwa [Real.dist_eq, add_sub_cancel_left, abs_of_pos hδ0])⟩
 
+/-- Small positive step `δ < min η c` preserving `latency i (xi + δ) < K`. -/
 theorem SmoothConvexLatencies.exists_step_lt {Link : Type*}
     {latency latencyDeriv : Link → ℝ → ℝ} (h : SmoothConvexLatencies latency latencyDeriv)
     (i : Link) {xi c K η : ℝ} (hxi : 0 ≤ xi) (hc : 0 < c) (hlt_K : latency i xi < K)
@@ -66,6 +69,8 @@ theorem SmoothConvexLatencies.exists_step_lt {Link : Type*}
     hδlt.trans_le (min_le_right _ _),
     hlt δ hδ0 (hδlt.trans_le ((min_le_left _ _).trans (min_le_right _ _)))⟩
 
+/-- Small swap step `δ < min η xq` shifting flow from a zero-latency link `q` to link `i` while
+keeping `latency i (xi + δ) < K` and `latency q (xq - δ) = 0`. -/
 theorem SmoothConvexLatencies.exists_zero_swap_step {Link : Type*}
     {latency latencyDeriv : Link → ℝ → ℝ} (h : SmoothConvexLatencies latency latencyDeriv)
     (i : Link) {q : Link} {xi xq K η : ℝ} (hxi : 0 ≤ xi) (hxq : 0 < xq)
@@ -76,57 +81,17 @@ theorem SmoothConvexLatencies.exists_zero_swap_step {Link : Type*}
     ((h.latency_le q (by linarith) (by linarith)).trans hlat_q0.le)
     (h.latency_nonneg q (by linarith))⟩
 
+/-- Dividing `a * δ ≤ b * c` by `δ > 0` and relaxing by a nonnegative slack `ε`. -/
 theorem le_div_mul_add_of_mul_le {a b c δ ε : ℝ} (hδ : 0 < δ) (hε : 0 ≤ ε)
-    (h : a * δ ≤ b * c) : a ≤ b / δ * c + (0 + ε) := by
-  rw [div_mul_eq_mul_div, zero_add]
+    (h : a * δ ≤ b * c) : a ≤ b / δ * c + ε := by
+  rw [div_mul_eq_mul_div]
   linarith [(le_div_iff₀ hδ).mpr h]
 
+/-- Dividing `b * c ≤ a * δ` by `δ > 0` yields `b / δ * c ≤ a`. -/
 theorem div_mul_le_of_mul_le {a b c δ : ℝ} (hδ : 0 < δ) (h : b * c ≤ a * δ) :
     b / δ * c ≤ a := by
   rw [div_mul_eq_mul_div, div_le_iff₀ hδ]
   exact h
-
-/-- For a smooth convex latency with `latency i 0 = 0` and `0 < x`, `latency i x = 0` if and only
-if `latencyDeriv i x = 0`. -/
-theorem SmoothConvexLatencies.latency_eq_zero_iff_deriv_eq_zero {Link : Type*}
-    {latency latencyDeriv : Link → ℝ → ℝ} (h : SmoothConvexLatencies latency latencyDeriv)
-    (i : Link) {x : ℝ} (hx : 0 < x) :
-    latency i x = 0 ↔ latencyDeriv i x = 0 := by
-  constructor
-  · intro hz
-    have hmul : x * latencyDeriv i x ≤ 0 := by
-      refine mul_deriv_le_of_forall_pos_sub hx (h.hasDerivAt i x hx.le) fun η hη => ?_
-      let δ : ℝ := min η x / 2
-      have hδ0 : 0 < δ := half_pos (lt_min hη hx)
-      have hδlt : δ < min η x := half_lt_self (lt_min hη hx)
-      have hδx : δ < x := hδlt.trans_le (min_le_right _ _)
-      have h0 : latency i (x - δ) = 0 := le_antisymm
-        ((h.latency_le i (by linarith) (by linarith)).trans hz.le)
-        (h.latency_nonneg i (by linarith))
-      exact ⟨δ, hδ0, hδlt.trans_le (min_le_left _ _), hδx, by simp [hz, h0]⟩
-    exact le_antisymm (nonpos_of_mul_nonpos_right hmul hx) (h.latencyDeriv_nonneg i hx.le)
-  · intro hd0
-    have hle := h.latency_le_mul_deriv i hx.le
-    rw [hd0, mul_zero] at hle
-    exact le_antisymm hle (h.latency_nonneg i hx.le)
-
-/-- Strict decrease on `(0, x)` when `latency i x > 0`: by convexity and `latency i 0 = 0`,
-`latency i (x - r) < latency i x` for every `0 < r < x`. -/
-theorem SmoothConvexLatencies.latency_sub_lt_of_pos {Link : Type*}
-    {latency latencyDeriv : Link → ℝ → ℝ} (h : SmoothConvexLatencies latency latencyDeriv)
-    (i : Link) {x r : ℝ} (hr0 : 0 < r) (hrx : r < x) (hpos : 0 < latency i x) :
-    latency i (x - r) < latency i x := by
-  have hx : 0 < x := hr0.trans hrx
-  have hsum : r / x + (x - r) / x = 1 := by
-    field_simp
-    ring
-  have hconv := (h.convexOn i).2 (Set.mem_Ici.mpr le_rfl) (Set.mem_Ici.mpr hx.le)
-    (div_nonneg hr0.le hx.le) (show 0 ≤ (x - r) / x from div_nonneg (by linarith) hx.le) hsum
-  have hcomb : (r / x) • (0 : ℝ) + ((x - r) / x) • x = x - r := by
-    simp only [smul_eq_mul, mul_zero, zero_add]
-    field_simp
-  rw [hcomb, h.zero_at_zero i, smul_eq_mul, mul_zero, zero_add, smul_eq_mul] at hconv
-  linarith [mul_lt_mul_of_pos_right ((div_lt_one hx).mpr (show x - r < x by linarith)) hpos]
 
 /-- For a finite set `S` of active links with positive latency derivatives and any total-step
 budget `B > 0`, there is a margin `b > 0` such that every latency drop `μ ∈ (0, b)` is realized
@@ -188,6 +153,8 @@ section QuadraticEnvelope
 noncomputable def linkSurplusEnvelope (m l t di : ℝ) : ℝ :=
   if di = 0 then 0 else m * ((t - l) / di) + max 0 (m - (t - l)) ^ 2 / (4 * di)
 
+/-- Per-link weak-duality bound: `m * y - y * latency i y` is dominated by `linkSurplusEnvelope`
+linearized at `x ≥ 0` whenever `0 ≤ m ≤ latency i x + x * latencyDeriv i x`. -/
 theorem linkSurplusEnvelope_ge {Link : Type*} {latency latencyDeriv : Link → ℝ → ℝ}
     (h : SmoothConvexLatencies latency latencyDeriv) (i : Link) {x y m : ℝ}
     (hx : 0 ≤ x) (hy : 0 ≤ y) (hm0 : 0 ≤ m)
