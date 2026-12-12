@@ -6492,6 +6492,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CliqueRecovery
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Complement
 public import CslibFrontier.Foundations.Data.Matrix.Binary
 public import CslibFrontier.Crypto.Computational.MLDSA.RepresentativeOverlap
+public import CslibFrontier.Computability.Languages.VarietyExamples
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MatrixTree
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.CopyLabels
 public import CslibFrontier.Probability.StatisticalDistance.Product
@@ -12185,6 +12186,7 @@ public import CslibFrontier.Computability.PropertyTesting.Distribution.Closeness
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.RowBandwidth
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered.Decider
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.Interpretation
+public import CslibFrontier.Computability.Languages.MonoidVariety
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.GraphIsomorphism
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.InputSpec
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.RotationCorrectness
@@ -12479,6 +12481,7 @@ public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Softplus
 public import CslibFrontier.GameTheory.Strategic.Universality.StableUniversality
 public import CslibFrontier.Computability.Circuit.Arithmetic.Waring.Basic
 public import CslibFrontier.Probability.EventCount
+public import CslibFrontier.Computability.Languages.SyntacticMonoid
 public import CslibFrontier.Foundations.Data.BitString.List.Vote
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
 public import CslibFrontier.GameTheory.Strategic.PotentialCharacterization
