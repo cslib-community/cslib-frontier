@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.VertexExtremePoints
 public import CslibFrontier.GameTheory.Extensive.Basic
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Analysis.Convex.Combination
@@ -310,15 +311,14 @@ private theorem seqVar_rec [DecidableEq ι] [∀ j h, Nonempty (Act j h)]
     (hstep : ∀ (h : H i) (hh : T.OccursInfoSet i h) (a : Act i h),
       P (SeqVar.infoSeq hpr hh) → P (SeqVar.infoSeqExt hpr hh a))
     (σ : SeqVar T i) : P σ := by
-  suffices ∀ n (τ : SeqVar T i), τ.val.length = n → P τ from this σ.val.length σ rfl
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro τ hτ
-    by_cases h0 : τ.val = []
-    · exact (Subtype.ext h0 : τ = SeqVar.nil T i) ▸ hnil
-    · obtain ⟨⟨h, hh⟩, a, rfl⟩ := exists_infoSeqExt_of_seqVar_ne_nil hpr τ h0
-      exact hstep h hh a (ih _ (hτ ▸ by simp [SeqVar.infoSeq, SeqVar.infoSeqExt]) _ rfl)
+  by_cases h0 : σ.val = []
+  · exact (Subtype.ext h0 : σ = SeqVar.nil T i) ▸ hnil
+  · obtain ⟨⟨h, hh⟩, a, rfl⟩ := exists_infoSeqExt_of_seqVar_ne_nil hpr σ h0
+    exact hstep h hh a (seqVar_rec hpr hnil hstep (SeqVar.infoSeq hpr hh))
+termination_by σ.val.length
+decreasing_by
+  subst σ
+  simp [SeqVar.infoSeq, SeqVar.infoSeqExt]
 
 /-- Under perfect recall for player `i`, `SeqVar T i` is in bijection with
 `Unit ⊕ (Σ h : {h : H i // T.OccursInfoSet i h}, Act i h.1)` ([vonStengel2007], Section 3.10). -/
@@ -1127,30 +1127,26 @@ theorem seqPayoffMat_bilinear [∀ i h, Fintype (Act i h)]
     (fun σ => r₀ σ.val) ⬝ᵥ (T.seqPayoffMat p *ᵥ fun τ => r₁ τ.val) =
       ∑ z : Terminal T, (z.chanceWeight * r₀ (z.seq false) * r₁ (z.seq true)) * z.payoff p := by
   classical
-  simp only [dotProduct, Matrix.mulVec, ExtensiveTree.seqPayoffMat, mul_sum, sum_mul]
-  calc
-    ∑ σ₀ : SeqVar T false, ∑ σ₁ : SeqVar T true, ∑ z : Terminal T,
+  have hswap : (fun σ => r₀ σ.val) ⬝ᵥ (T.seqPayoffMat p *ᵥ fun τ => r₁ τ.val) =
+      ∑ z : Terminal T, ∑ σ₀ : SeqVar T false, ∑ σ₁ : SeqVar T true,
         r₀ σ₀.val * ((if z.seq false = σ₀.val ∧ z.seq true = σ₁.val then
-          z.chanceWeight * z.payoff p else 0) * r₁ σ₁.val)
-      = ∑ z : Terminal T, ∑ σ₀ : SeqVar T false, ∑ σ₁ : SeqVar T true,
-          r₀ σ₀.val * ((if z.seq false = σ₀.val ∧ z.seq true = σ₁.val then
-            z.chanceWeight * z.payoff p else 0) * r₁ σ₁.val) := by
-        rw [sum_congr rfl fun _ _ => sum_comm, sum_comm]
-    _ = ∑ z : Terminal T, (z.chanceWeight * r₀ (z.seq false) * r₁ (z.seq true)) * z.payoff p :=
-        sum_congr rfl fun z _ => by
-          let σz₀ : SeqVar T false := ⟨z.seq false, z, List.prefix_rfl⟩
-          let σz₁ : SeqVar T true := ⟨z.seq true, z, List.prefix_rfl⟩
-          rw [sum_eq_single σz₀
-            (fun σ₀ _ hne => sum_eq_zero fun _ _ => by
-              have hne' : z.seq false ≠ σ₀.val := fun h => hne (Subtype.ext h.symm)
-              simp [hne'])
-            (fun h => absurd (mem_univ _) h),
-            sum_eq_single σz₁
-              (fun σ₁ _ hne => by
-                have hne' : z.seq true ≠ σ₁.val := fun h => hne (Subtype.ext h.symm)
-                simp [hne'])
-              (fun h => absurd (mem_univ _) h)]
-          simp [σz₀, σz₁]; ring
+          z.chanceWeight * z.payoff p else 0) * r₁ σ₁.val) := by
+    sum_ring [dotProduct, Matrix.mulVec, ExtensiveTree.seqPayoffMat]
+  rw [hswap]
+  refine sum_congr rfl fun z _ => ?_
+  let σz₀ : SeqVar T false := ⟨z.seq false, z, List.prefix_rfl⟩
+  let σz₁ : SeqVar T true := ⟨z.seq true, z, List.prefix_rfl⟩
+  rw [sum_eq_single σz₀
+    (fun σ₀ _ hne => sum_eq_zero fun _ _ => by
+      have hne' : z.seq false ≠ σ₀.val := fun h => hne (Subtype.ext h.symm)
+      simp [hne'])
+    (fun h => absurd (mem_univ _) h),
+    sum_eq_single σz₁
+      (fun σ₁ _ hne => by
+        have hne' : z.seq true ≠ σ₁.val := fun h => hne (Subtype.ext h.symm)
+        simp [hne'])
+      (fun h => absurd (mem_univ _) h)]
+  simp [σz₀, σz₁]; ring
 
 /-- Expected payoff in a two-player extensive game under behavior strategies expressed in bilinear
 sequence form `xᵀ A_p y` ([vonStengel2007], Section 3.10). -/
@@ -1165,9 +1161,7 @@ theorem evalBehavior_eq_seqPayoffMat [∀ i h, Fintype (Act i h)]
   change _ = (fun σ => realizationProbBehavior (β false) σ.val) ⬝ᵥ
     (T.seqPayoffMat p *ᵥ fun τ => realizationProbBehavior (β true) τ.val)
   rw [hb]
-  refine sum_congr rfl fun z _ => ?_
-  rw [terminalProbBehavior_eq, Fintype.prod_bool]
-  ring
+  sum_ring [terminalProbBehavior_eq, Fintype.prod_bool]
 
 /-- Expected payoff in a two-player extensive game under mixed strategies expressed in bilinear
 sequence form `xᵀ A_p y` ([vonStengel2007], Section 3.10). -/
@@ -1185,9 +1179,7 @@ theorem evalMixed_eq_seqPayoffMat [∀ i, Fintype (H i)] [∀ i, DecidableEq (H 
   have h1 : T.mixedToRealizationPlan true (μ true) =
       fun τ => realizationProbMixed (μ true) τ.val := rfl
   rw [h0, h1, hb]
-  refine sum_congr rfl fun z _ => ?_
-  rw [terminalProbMixed_eq, Fintype.prod_bool]
-  ring
+  sum_ring [terminalProbMixed_eq, Fintype.prod_bool]
 
 end TwoPlayerBilinear
 

@@ -122,7 +122,7 @@ example :
           Nat.card {T : Digraph {v // v ∈ p.1.vertices} //
             T ≤ p.1.toDigraph ∧ T.IsInArborescence ⟨p.2, hr⟩}
         else 0)
-      (encPair encGraph encNat) encNat :=
+      (encProd encGraph encNat) encNat :=
   Graph.computableInPolyTime_natCard_digraphIsInArborescence
 
 example :
@@ -132,7 +132,7 @@ example :
           Nat.card {f : {v : {v // v ∈ p.1.vertices} // v ≠ ⟨p.2, hr⟩} → Fin p.1.validArcs.length //
             Cslib.Multidigraph.IsInArborescence p.1.arcSrc p.1.arcTgt ⟨p.2, hr⟩ f}
         else 0)
-      (encPair encGraph encNat) encNat :=
+      (encProd encGraph encNat) encNat :=
   Graph.computableInPolyTime_natCard_multiIsInArborescence
 
 end Arborescences
@@ -172,7 +172,7 @@ example :
           Nat.card {l : List (Fin p.1.validArcs.length) //
             Cslib.Multidigraph.IsEulerianCircuit p.1.arcSrc p.1.arcTgt ⟨p.2, he⟩ l}
         else 0)
-      (encPair encGraph encNat) encNat :=
+      (encProd encGraph encNat) encNat :=
   Graph.computableInPolyTime_natCard_isEulerianCircuit
 
 end EulerianCircuits

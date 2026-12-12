@@ -3,11 +3,12 @@
 # Authors: Samuel Schlesinger
 """Shared colours and Matplotlib styling for the codebase visualizations.
 
-Colours are the validated reference palette of the data-viz guidelines this portfolio follows:
-categorical slots are assigned to areas in the fixed order of `history.AREAS` (identity, never
-rank), with "Other" in neutral grey. The eight slots pass the adjacent-pair colour-vision checks,
-which covers stacked areas and bars. Forms where every pair of colours can meet (graphs,
-scatters) do not pass with eight areas, so those plots also label each area directly.
+Categorical slots are assigned to areas in the fixed order of `history.AREAS` (identity, never
+rank), with "Other" in neutral grey as a fallback for root files and any future uncategorized
+directories. Slots 1–8 preserve the original reference palette; slots 9–12 add distinct,
+high-contrast tones for `GameTheory`'s companions (`MachineLearning`, `Languages`, `Tactic`,
+`Privacy`), tuned separately for light and dark surfaces. Plots where arbitrary pairs of colours
+can meet also label each area directly.
 """
 
 from __future__ import annotations
@@ -43,10 +44,12 @@ _SEQ = ("#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d36
 
 LIGHT = Theme("light", "#fcfcfb", "#0b0b0b", "#52514e", "#898781", "#e1e0d9", "#c3c2b7",
               ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6",
-               "#e34948"), "#a8a7a0", _SEQ, "#c3c2b7")
+               "#e34948", "#0891b2", "#9c36b5", "#8c5a2b", "#5f8d08"),
+              "#a8a7a0", _SEQ, "#c3c2b7")
 DARK = Theme("dark", "#1a1a19", "#f0efec", "#c3c2b7", "#898781", "#2c2c2a", "#383835",
              ("#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#0ca30c", "#9085e9",
-              "#e66767"), "#6b6a64", tuple(reversed(_SEQ)), "#55544f")
+              "#e66767", "#22d3ee", "#c77dff", "#c89666", "#94d82d"),
+             "#6b6a64", tuple(reversed(_SEQ)), "#55544f")
 
 ALL_AREAS = AREAS + [OTHER]
 
@@ -138,15 +141,39 @@ def titles(fig, ax, title: str, subtitle: str, theme: Theme | None = None) -> No
     fig.text(0.012, 0.935, subtitle, ha="left", va="top", fontsize=10.5, color=theme.ink2)
 
 
+CHART_PNG_DPI = 150
+MAX_SVG_BYTES = 250_000
+
+
+def save_png(img, path) -> None:
+    """Write an opaque PIL image as an indexed 256-colour optimized PNG."""
+    from PIL import Image
+    pal = img.convert("RGB").quantize(colors=256, method=Image.Quantize.FASTOCTREE)
+    pal.save(path, format="PNG", optimize=True)
+
+
+def optimize_png(path) -> None:
+    """Compact an opaque chart PNG in place using an indexed 256-colour palette."""
+    from PIL import Image
+    with Image.open(path) as im:
+        loaded = im.convert("RGB")
+    save_png(loaded, path)
+
+
 def save(fig, out, name: str) -> list:
-    """Save the light PNG and SVG, or in the dark theme a `-dark` PNG alone."""
+    """Save the light PNG (and compact SVG), or in the dark theme a `-dark` PNG alone."""
     out.mkdir(parents=True, exist_ok=True)
     paths = []
     exts = ("png",) if _current is DARK else ("png", "svg")
     suffix = "-dark" if _current is DARK else ""
     for ext in exts:
         p = out / f"{name}{suffix}.{ext}"
-        fig.savefig(p, dpi=200 if ext == "png" else None)
+        fig.savefig(p, dpi=CHART_PNG_DPI if ext == "png" else None)
+        if ext == "png":
+            optimize_png(p)
+        elif p.stat().st_size > MAX_SVG_BYTES:
+            p.unlink()
+            continue
         paths.append(p)
     plt.close(fig)
     return paths

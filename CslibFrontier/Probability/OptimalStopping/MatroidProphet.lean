@@ -7,12 +7,14 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.IID
+public import CslibFrontier.Probability.IID.Fintype
 public import CslibFrontier.Probability.OptimalStopping.Prophet
 public import Mathlib.Combinatorics.Matroid.Basic
 public import Mathlib.Combinatorics.Matroid.Minor.Contract
 import CslibFrontier.Probability.OptimalStopping.ProphetSample
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Matroid.Circuit
 import Mathlib.Combinatorics.Matroid.IndepAxioms
 
@@ -59,8 +61,8 @@ half-expectation threshold rule (`expectedOpt_uniformMatroid_one`,
 
 ## Main definitions
 
-* `Cslib.Probability.OptimalStopping.MatroidProphet.piFintype`: product distribution of
-  independent draws indexed by a `Fintype`.
+* `Cslib.Probability.PMF.piFintype`: product distribution of independent draws indexed by a
+  `Fintype` (imported from `CslibFrontier.Probability.IID.Fintype`).
 * `Cslib.Probability.OptimalStopping.MatroidProphet.optWeight`,
   `Cslib.Probability.OptimalStopping.MatroidProphet.residualOpt`: offline maximum-weight
   independent set value in `M` and in the contracted matroid `M.contract A`.
@@ -109,97 +111,6 @@ private theorem tsum_finset_sum_ennreal {ι α : Type*} (s : Finset ι) (f : ι 
   | empty => simp
   | insert i s hi ih =>
     simp only [Finset.sum_insert hi, tsum_add, ih]
-
-/-! ### Independent product distribution over a `Fintype` -/
-
-section ProductDistribution
-
-variable {E α : Type*} [Fintype E]
-
-/-- Independent draws from a `Fintype`-indexed family of distributions `μ : E → PMF α`, without
-requiring `α` to be finite. -/
-noncomputable def piFintype (μ : E → PMF α) : PMF (E → α) :=
-  let e : Fin (Fintype.card E) ≃ E := (Fintype.equivFin E).symm
-  (piFin (fun i => μ (e i))).map fun v x => v (e.symm x)
-
-/-- Pushing `piFin (μ ∘ σ)` along `σ.symm` has product masses `∏ x, μ x (w x)`. -/
-private theorem map_piFin_apply (μ : E → PMF α) {n : ℕ} (σ : Fin n ≃ E) (w : E → α) :
-    ((piFin (fun i => μ (σ i))).map fun v x => v (σ.symm x)) w = ∏ x, μ x (w x) := by
-  rw [PMF.map_apply, tsum_eq_single (fun i => w (σ i))]
-  · simp only [Equiv.apply_symm_apply, ↓reduceIte, piFin_apply]
-    exact Fintype.prod_equiv σ (fun i => μ (σ i) (w (σ i))) (fun x => μ x (w x)) fun _ => rfl
-  · intro v hv
-    refine ite_eq_right fun h => absurd ?_ hv
-    funext i
-    have hi := congrFun h (σ i)
-    simpa using hi.symm
-
-/-- Each weight vector has mass equal to the product of its coordinate masses. -/
-@[simp] theorem piFintype_apply (μ : E → PMF α) (w : E → α) :
-    piFintype μ w = ∏ x, μ x (w x) :=
-  map_piFin_apply μ (Fintype.equivFin E).symm w
-
-/-- `piFintype μ` agrees with pushing `piFin (μ ∘ σ)` along any arrival bijection `σ`. -/
-theorem piFintype_eq_map_piFin (μ : E → PMF α) {n : ℕ} (σ : Fin n ≃ E) :
-    piFintype μ = (piFin (fun i => μ (σ i))).map fun v x => v (σ.symm x) := by
-  ext w
-  rw [piFintype_apply, map_piFin_apply]
-
-/-- Swapping coordinate `e` between two independent draws from `piFintype μ` preserves the product
-weight, decoupling any functional of `w` that ignores `w e` from `w e`. -/
-private theorem tsum_piFintype_decouple [DecidableEq E] (μ : E → PMF α) (e : E)
-    (g : (E → α) → α → ℝ≥0∞) (hinv : ∀ w y z, g (Function.update w e z) y = g w y) :
-    ∑' w, piFintype μ w * g w (w e) =
-      ∑' w, piFintype μ w * ∑' w', piFintype μ w' * g w (w' e) := by
-  let sw : (E → α) × (E → α) ≃ (E → α) × (E → α) :=
-    { toFun := fun p => (Function.update p.1 e (p.2 e), Function.update p.2 e (p.1 e))
-      invFun := fun p => (Function.update p.1 e (p.2 e), Function.update p.2 e (p.1 e))
-      left_inv := fun ⟨w, w'⟩ => by
-        ext x <;> by_cases hx : x = e <;> simp [hx]
-      right_inv := fun ⟨w, w'⟩ => by
-        ext x <;> by_cases hx : x = e <;> simp [hx] }
-  have hprod (w w' : E → α) :
-      piFintype μ (Function.update w e (w' e)) * piFintype μ (Function.update w' e (w e)) =
-        piFintype μ w * piFintype μ w' := by
-    simp only [piFintype_apply]
-    rw [← Finset.mul_prod_erase _ _ (Finset.mem_univ e),
-      ← Finset.mul_prod_erase _ _ (Finset.mem_univ e),
-      ← Finset.mul_prod_erase _ (fun x => μ x (w x)) (Finset.mem_univ e),
-      ← Finset.mul_prod_erase _ (fun x => μ x (w' x)) (Finset.mem_univ e)]
-    have h1 : ∏ x ∈ Finset.univ.erase e, μ x (Function.update w e (w' e) x) =
-        ∏ x ∈ Finset.univ.erase e, μ x (w x) :=
-      Finset.prod_congr rfl fun x hx => by simp [(Finset.mem_erase.mp hx).1]
-    have h2 : ∏ x ∈ Finset.univ.erase e, μ x (Function.update w' e (w e) x) =
-        ∏ x ∈ Finset.univ.erase e, μ x (w' x) :=
-      Finset.prod_congr rfl fun x hx => by simp [(Finset.mem_erase.mp hx).1]
-    simp only [Function.update_self, h1, h2]
-    ring
-  calc ∑' w, piFintype μ w * g w (w e)
-      = ∑' w, ∑' w', (piFintype μ w * piFintype μ w') * g w (w e) := by
-          refine tsum_congr fun w => ?_
-          have : ∑' w', (piFintype μ w * piFintype μ w') * g w (w e) =
-              (piFintype μ w * g w (w e)) * ∑' w', piFintype μ w' := by
-            rw [← ENNReal.tsum_mul_left]
-            exact tsum_congr fun w' => by ring
-          rw [this, PMF.tsum_coe, mul_one]
-    _ = ∑' p : (E → α) × (E → α), (piFintype μ p.1 * piFintype μ p.2) * g p.1 (p.1 e) := by
-          rw [tsum_prod']
-    _ = ∑' p : (E → α) × (E → α),
-          (piFintype μ (sw p).1 * piFintype μ (sw p).2) * g (sw p).1 ((sw p).1 e) :=
-          (sw.tsum_eq _).symm
-    _ = ∑' p : (E → α) × (E → α), (piFintype μ p.1 * piFintype μ p.2) * g p.1 (p.2 e) := by
-          refine tsum_congr fun ⟨w, w'⟩ => ?_
-          change (piFintype μ (Function.update w e (w' e)) *
-            piFintype μ (Function.update w' e (w e))) *
-              g (Function.update w e (w' e)) (Function.update w e (w' e) e) = _
-          rw [hprod w w', Function.update_self, hinv w (w' e) (w' e)]
-    _ = ∑' w, ∑' w', (piFintype μ w * piFintype μ w') * g w (w' e) := by rw [tsum_prod']
-    _ = ∑' w, piFintype μ w * ∑' w', piFintype μ w' * g w (w' e) := by
-          refine tsum_congr fun w => ?_
-          rw [← ENNReal.tsum_mul_left]
-          exact tsum_congr fun w' => by ring
-
-end ProductDistribution
 
 /-! ### Matroid contraction optimum and submodularity -/
 
@@ -435,10 +346,8 @@ private theorem marginalLoss_le_insert [DecidableEq E] {M : Matroid E} {A : Fins
   have hle₂ : residualOpt M (insert e (insert f A)) w ≤ residualOpt M (insert f A) w :=
     residualOpt_anti hind (Finset.subset_insert e (insert f A)) w
   rw [← NNReal.coe_le_coe, NNReal.coe_sub hle₁, NNReal.coe_sub hle₂]
-  have hsub' : (residualOpt M A w : ℝ) + (residualOpt M (insert e (insert f A)) w : ℝ) ≤
-      (residualOpt M (insert e A) w : ℝ) + (residualOpt M (insert f A) w : ℝ) := by
-    exact_mod_cast hsub
-  linarith
+  dsimp only [residualOpt]
+  cast_linarith only [hsub]
 
 /-- Marginal loss is monotone in the contracted independent set `A ⊆ B`. -/
 private theorem marginalLoss_mono [DecidableEq E] {M : Matroid E} {A B : Finset E} {e : E}
@@ -677,7 +586,7 @@ private theorem excessUtil_eq_sum_fin {E : Type*} [DecidableEq E]
 variable {E : Type*} [Fintype E]
 
 /-- Expected offline optimal weight in `M` under independent weights `μ`. -/
-noncomputable def expectedOpt (M : Matroid E) (μ : E → PMF ℝ≥0) : ℝ≥0∞ :=
+@[expose] noncomputable def expectedOpt (M : Matroid E) (μ : E → PMF ℝ≥0) : ℝ≥0∞ :=
   ∑' w, piFintype μ w * (optWeight M w : ℝ≥0∞)
 
 /-- Expected residual offline optimal weight in `M.contract A` under independent weights `μ`. -/
@@ -963,12 +872,11 @@ theorem expectedOpt_le_two_mul_expectedOnlineWeight (M : Matroid E) (μ : E → 
         = ∑' w, piFintype μ w * (2 * thresholdRev M τ w ∅ L +
             expectedResidualOpt M μ (onlineThresholdRun M τ w L)) :=
             tsum_congr fun w => by ring
-      _ = ∑' w, piFintype μ w * expectedResidualOpt M μ ∅ :=
-            tsum_congr fun w => by
-              rw [onlineThresholdRun,
-                two_mul_thresholdRev_add_expectedResidualOpt hOpt w L ∅ (by simp)]
       _ = expectedOpt M μ := by
-            rw [tsum_pmf_mul_const, expectedResidualOpt_empty]
+            rw [← expectedResidualOpt_empty]
+            refine tsum_mul_eq_const_of_support (piFintype μ) fun w _ => ?_
+            rw [onlineThresholdRun, two_mul_thresholdRev_add_expectedResidualOpt hOpt w L ∅
+              (by simp)]
   have hexcess :
       ∑' w, piFintype μ w * expectedResidualOpt M μ (onlineThresholdRun M τ w L) ≤
         2 * ∑' w, piFintype μ w * excessUtil M τ w w ∅ L := by
@@ -992,10 +900,7 @@ theorem expectedOpt_le_two_mul_expectedOnlineWeight (M : Matroid E) (μ : E → 
                 exact two_mul_residualOpt_le_excessUtil_add hOpt σ w w'
         _ = 2 * (∑' w', piFintype μ w' * excessUtil M τ w w' ∅ L) +
               expectedResidualOpt M μ (onlineThresholdRun M τ w L) := by
-              simp_rw [mul_add, tsum_add, tsum_pmf_mul_const]
-              congr 1
-              rw [← ENNReal.tsum_mul_left]
-              exact tsum_congr fun w' => by ring
+              exact tsum_mul_affine (piFintype μ) (fun w' => excessUtil M τ w w' ∅ L) 2 _
     have hcancel : expectedResidualOpt M μ (onlineThresholdRun M τ w L) ≤
         2 * ∑' w', piFintype μ w' * excessUtil M τ w w' ∅ L := by
       refine ENNReal.le_of_add_le_add_right hfinA ?_

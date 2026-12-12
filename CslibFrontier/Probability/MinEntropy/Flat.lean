@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
@@ -42,7 +43,7 @@ remains, the point is the indicator of a set of `K` outcomes.
 * [S. Vadhan, *Pseudorandomness*][Vadhan2012], Chapter 6
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Probability.PMF
 
@@ -130,13 +131,12 @@ private theorem transfer_spec [Fintype α] [DecidableEq α] {f : α → ℝ}
 
 /-- Every point of `[0, 1]^α` with coordinate sum `K` is a convex combination of indicators of
 `K`-element sets, by induction on the number of fractional coordinates. -/
-private theorem exists_weights [Fintype α] [DecidableEq α] (K n : ℕ) (f : α → ℝ)
-    (hn : (fractional f).card = n)
+private theorem exists_weights [Fintype α] [DecidableEq α] (K : ℕ) (f : α → ℝ)
     (hf : ∀ a, 0 ≤ f a ∧ f a ≤ 1) (hsum : ∑ a, f a = K) :
     ∃ w : {S : Finset α // S.card = K} → ℝ, (∀ S, 0 ≤ w S) ∧ ∑ S, w S = 1 ∧
       ∀ a, ∑ S ∈ univ.filter (fun S => a ∈ S.val), w S = f a := by
-  induction n using Nat.strong_induction_on generalizing f with
-  | _ n ih =>
+  induction f using (measure fun f : α → ℝ => (fractional f).card).wf.induction with
+  | h f ih =>
   by_cases hempty : fractional f = ∅
   · -- Every weight is `0` or `1`, so `f` is the indicator of the set of its ones.
     have hint (a : α) : f a = 0 ∨ f a = 1 :=
@@ -163,9 +163,9 @@ private theorem exists_weights [Fintype α] [DecidableEq α] (K n : ℕ) (f : α
     obtain ⟨hf₁, hsum₁, hsub₁⟩ := transfer_spec hf hyx.symm hx hy
     obtain ⟨hf₂, hsum₂, hsub₂⟩ := transfer_spec hf hyx hy hx
     obtain ⟨w₁, hw₁, hone₁, hmass₁⟩ :=
-      ih _ (hn ▸ card_lt_card hsub₁) _ rfl hf₁ (hsum₁.trans hsum)
+      ih _ (card_lt_card hsub₁) hf₁ (hsum₁.trans hsum)
     obtain ⟨w₂, hw₂, hone₂, hmass₂⟩ :=
-      ih _ (hn ▸ card_lt_card hsub₂) _ rfl hf₂ (hsum₂.trans hsum)
+      ih _ (card_lt_card hsub₂) hf₂ (hsum₂.trans hsum)
     have hx' := mem_fractional.mp hx
     have hy' := mem_fractional.mp hy
     set d₁ := min (1 - f x) (f y)
@@ -192,7 +192,7 @@ theorem exists_eq_bind_uniformOfFinset [Finite α] (p : PMF α) {K : ℕ} (hK : 
   classical
   let := Fintype.ofFinite α
   have hKpos : (0 : ℝ) < K := by exact_mod_cast Nat.pos_of_ne_zero hK
-  obtain ⟨w, hw, hone, hmass⟩ := exists_weights K _ (fun a => K * (p a).toReal) rfl
+  obtain ⟨w, hw, hone, hmass⟩ := exists_weights K (fun a => K * (p a).toReal)
     (fun a => ⟨by positivity, (mul_le_mul_of_nonneg_left (hp a) hKpos.le).trans_eq
       (mul_inv_cancel₀ hKpos.ne')⟩)
     (by rw [← mul_sum, sum_toReal, mul_one])
@@ -201,12 +201,9 @@ theorem exists_eq_bind_uniformOfFinset [Finite α] (p : PMF α) {K : ℕ} (hK : 
   refine ⟨mix, PMF.ext fun a => ?_⟩
   rw [← ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
     bind_apply_toReal]
-  have hterm (S : {S : Finset α // S.card = K}) :
-      (mix S).toReal * (uniformOfFinset S.val (card_ne_zero.mp (S.property.trans_ne hK)) a).toReal =
-        if a ∈ S.val then w S * (K : ℝ)⁻¹ else 0 := by
-    rw [PMF.ofFintype_apply, ENNReal.toReal_ofReal (hw S), uniformOfFinset_apply]
-    split_ifs <;> simp [S.property]
-  simp only [hterm]
+  rw [Finset.sum_congr rfl (g := fun S => if a ∈ S.val then w S * (K : ℝ)⁻¹ else 0) fun S _ => by
+    simp only [mix, PMF.ofFintype_apply, ENNReal.toReal_ofReal (hw S), uniformOfFinset_apply_toReal,
+      S.property, mul_ite, mul_zero]]
   rw [← sum_filter, ← sum_mul, hmass a, mul_comm, ← mul_assoc, inv_mul_cancel₀ hKpos.ne',
     one_mul]
 

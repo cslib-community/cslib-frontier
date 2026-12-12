@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
+import CslibFrontier.Algorithms.Lean.Huffman.Entropy
 import CslibFrontier.Algorithms.Lean.Huffman.TwoQueue
 import CslibFrontier.Algorithms.WordRAM.Huffman
 import Mathlib.Tactic.Linarith
@@ -158,6 +159,36 @@ private meta def kraftDemoLen : Fin 4 → ℕ
 #guard
   treeOfCodebook [(0, [false, false]), (1, [false, true])] ==
     some (.branch (.leaf 0) (.leaf 1))
+
+-- External-`module` transparency and kernel reduction checks (ordinary public imports, no
+-- `import all`): `bitsOfNat`, `natOfBits`, `kraftAssign`, and `treeOfCodebook` reduce
+-- definitionally in the kernel, distinguishing left/right branch orientation.
+example :
+    bitsOfNat 3 5 = [true, false, true] ∧
+    natOfBits [true, false, true] = 5 ∧
+    (kraftAssign 3 (fun i : Fin 4 => match i with | 0 => 1 | 1 => 2 | 2 => 3 | 3 => 3) 0
+      [0, 1, 2, 3]).map Prod.snd =
+      [[false], [true, false], [true, true, false], [true, true, true]] ∧
+    treeOfCodebook ([] : List (ℕ × List Bool)) = none ∧
+    treeOfCodebook [(0, [false, false]), (1, [false, true])] =
+      some (.branch (.leaf 0) (.leaf 1)) ∧
+    treeOfCodebook [(0, [false]), (1, [true])] = some (.branch (.leaf 0) (.leaf 1)) ∧
+    treeOfCodebook [(0, [true]), (1, [false])] = some (.branch (.leaf 1) (.leaf 0)) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+-- External-`module` elimination/refutation and public `kraftAssign_spec` instantiation:
+-- `kraftAssign_spec` certifies pairwise prefix-incomparability on `[0, 1]` with `ℓ = fun _ => 1`
+-- (ruling out an all-`false` stub), and `treeOfCodebook_nil` / `treeOfCodebook_eq_none_iff`
+-- separate empty and nonempty codebooks.
+example :
+    ((kraftAssign 1 (fun _ : Fin 2 => 1) 0 [0, 1]).map Prod.snd).Pairwise
+      (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁) ∧
+    (kraftAssign 1 (fun _ : Fin 2 => 1) 0 [0, 1]).map Prod.snd ≠ [[false], [false]] ∧
+    treeOfCodebook ([] : List (ℕ × List Bool)) ≠ some (.leaf 0) ∧
+    treeOfCodebook [(0, [false]), (1, [true])] ≠ none :=
+  ⟨(kraftAssign_spec (L := 1) (ℓ := fun _ : Fin 2 => 1) [0, 1] 0
+      (by decide) (by decide) (by decide) (by decide)).2,
+    by decide, by simp, mt treeOfCodebook_eq_none_iff.mp (by decide)⟩
 
 -- Kraft theorem negative direction: lengths `(1, 1, 2)` on `Fin 3` have Kraft sum `5/4 > 1`, so no
 -- injective prefix-free binary code exists.
@@ -328,5 +359,115 @@ example :
     ⟨T1, hT1_eq, ?_⟩⟩
   rw [hT1_eq, CodeTree.isUniquelyDecodable_codewordSet_iff]
   decide
+
+/-! ## 7. Shannon entropy bounds and exact binary Kraft identity -/
+
+-- Exact binary Kraft identity on a one-leaf tree (depth `0`, empty codeword `[]`) and a depth-1
+-- two-leaf tree, plus the 1-symbol full-support boundary of `huffman_expected_length_bounds`.
+example :
+    ((CodeTree.leaf (0 : Fin 1)).leafDepths.map fun p => (2 : ℝ) ^ (-(p.2 : ℝ))).sum = 1 ∧
+    ((CodeTree.branch (.leaf false) (.leaf true)).leafDepths.map
+      fun p => (2 : ℝ) ^ (-(p.2 : ℝ))).sum = 1 ∧
+    (let p : PMF (Fin 1) := PMF.pure 0
+      ∃ (T : CodeTree (Fin 1)) (code : Fin 1 → List Bool),
+        huffman (fun a => (p a).toReal) (Finset.univ : Finset (Fin 1)).toList = some T ∧
+        T = CodeTree.leaf 0 ∧
+        T.encodeSym 0 = some (code 0) ∧
+        code 0 = [] ∧
+        Cslib.Probability.PMF.entropy p = 0 ∧
+        T.weightedPathLength (fun a => (p a).toReal) = 0) := by
+  refine ⟨codeTree_leafDepths_kraft_eq_one _, codeTree_leafDepths_kraft_eq_one _, ?_⟩
+  intro p
+  have hsupp : ∀ a : Fin 1, a ∈ p.support := fun a => by
+    fin_cases a
+    simp [p]
+  obtain ⟨T, code, hT, hcode, -, -, -, -⟩ := huffman_expected_length_bounds p hsupp
+  have huniv : (Finset.univ : Finset (Fin 1)).toList = [0] := by
+    have hperm : (Finset.univ : Finset (Fin 1)).toList.Perm [0] := by
+      refine (List.perm_ext_iff_of_nodup (Finset.nodup_toList _) (by decide)).mpr fun a => ?_
+      fin_cases a
+      simp
+    exact hperm.eq_singleton
+  have hT_leaf : T = CodeTree.leaf 0 := by
+    obtain ⟨T', hT', -, hperm'⟩ := huffman_spec (w := fun a => (p a).toReal)
+      (syms := (Finset.univ : Finset (Fin 1)).toList)
+      (by rw [huniv]; decide) (fun _ _ => ENNReal.toReal_nonneg)
+    have hEq : T = T' := Option.some.inj (hT.symm.trans hT')
+    rw [hEq]
+    exact CodeTree.eq_leaf_of_leaves_perm_singleton (huniv ▸ hperm')
+  have hc0 : code 0 = [] := by
+    have h0 := hcode 0
+    rw [hT_leaf] at h0
+    simpa [CodeTree.encodeSym] using h0.symm
+  refine ⟨T, code, hT, hT_leaf, hcode 0, hc0, Cslib.Probability.PMF.entropy_pure 0, ?_⟩
+  rw [hT_leaf, CodeTree.weightedPathLength_leaf]
+
+-- Checked ordinary-import instantiation of `huffman_expected_length_bounds` on the uniform
+-- full-support distribution over two symbols (`Bool`, masses `1/2` each): `huffman` produces an
+-- actual depth-1 prefix-free code (`|code false| = |code true| = 1`, `code false ≠ code true`)
+-- attaining `PMF.entropy p = T.weightedPathLength = 1 < PMF.entropy p + 1`.
+example :
+    let p : PMF Bool := Cslib.Probability.PMF.uniformOfFintype Bool
+    (p false).toReal = 1 / 2 ∧
+    (p true).toReal = 1 / 2 ∧
+    ∃ (T : CodeTree Bool) (code : Bool → List Bool),
+      huffman (fun a => (p a).toReal) (Finset.univ : Finset Bool).toList = some T ∧
+      (∀ a, T.encodeSym a = some (code a)) ∧
+      (code false).length = 1 ∧
+      (code true).length = 1 ∧
+      code false ≠ code true ∧
+      Cslib.Probability.PMF.entropy p = 1 ∧
+      T.weightedPathLength (fun a => (p a).toReal) = 1 ∧
+      Cslib.Probability.PMF.entropy p ≤ T.weightedPathLength (fun a => (p a).toReal) ∧
+      T.weightedPathLength (fun a => (p a).toReal) < Cslib.Probability.PMF.entropy p + 1 := by
+  intro p
+  have hmass (b : Bool) : (p b).toReal = 1 / 2 := by
+    simp [p, Cslib.Probability.PMF.uniformOfFintype_apply]
+  have hsupp : ∀ b : Bool, b ∈ p.support := fun b => by
+    simp [p, PMF.mem_support_iff, Cslib.Probability.PMF.uniformOfFintype_apply]
+  obtain ⟨T, code, hT, hcode, hkraft, hwpl, hlo, hhi⟩ := huffman_expected_length_bounds p hsupp
+  have hkraft_bool :
+      (2 : ℝ) ^ (-((code false).length : ℝ)) + (2 : ℝ) ^ (-((code true).length : ℝ)) = 1 := by
+    simpa [Fintype.sum_bool, add_comm] using hkraft
+  have hpos_len : ∀ b : Bool, 1 ≤ (code b).length := by
+    intro b
+    by_contra h0
+    have hlen0 : (code b).length = 0 := by omega
+    cases b
+    · rw [hlen0, Nat.cast_zero, neg_zero, Real.rpow_zero] at hkraft_bool
+      have hpos : (0 : ℝ) < (2 : ℝ) ^ (-((code true).length : ℝ)) :=
+        Real.rpow_pos_of_pos (by norm_num) _
+      linarith
+    · rw [hlen0, Nat.cast_zero, neg_zero, Real.rpow_zero] at hkraft_bool
+      have hpos : (0 : ℝ) < (2 : ℝ) ^ (-((code false).length : ℝ)) :=
+        Real.rpow_pos_of_pos (by norm_num) _
+      linarith
+  have hterm_le (b : Bool) : (2 : ℝ) ^ (-((code b).length : ℝ)) ≤ 1 / 2 := by
+    have h1 : -((code b).length : ℝ) ≤ -(1 : ℝ) := by
+      have : (1 : ℝ) ≤ ((code b).length : ℝ) := by exact_mod_cast hpos_len b
+      linarith
+    calc (2 : ℝ) ^ (-((code b).length : ℝ))
+        ≤ (2 : ℝ) ^ (-(1 : ℝ)) := Real.rpow_le_rpow_of_exponent_le (by norm_num) h1
+      _ = 1 / 2 := by rw [Real.rpow_neg_one]; norm_num
+  have hlen_eq_one (b : Bool) : (code b).length = 1 := by
+    have hhalf : (2 : ℝ) ^ (-((code b).length : ℝ)) = 1 / 2 := by
+      cases b <;> linarith [hterm_le false, hterm_le true]
+    have hhalf' : (2 : ℝ) ^ (-((code b).length : ℝ)) = (2 : ℝ) ^ (-(1 : ℝ)) := by
+      rw [hhalf, Real.rpow_neg_one]; norm_num
+    have hexp : -((code b).length : ℝ) = -(1 : ℝ) :=
+      (Real.rpow_right_inj (by norm_num : (0 : ℝ) < 2) (by norm_num : (2 : ℝ) ≠ 1)).mp hhalf'
+    exact_mod_cast neg_inj.mp hexp
+  have hne_code : code false ≠ code true := fun hEq => by
+    have hpair := List.inj_on_of_nodup_map T.nodup_map_snd_codewords
+      (CodeTree.mem_codewords_of_encodeSym (hcode false))
+      (CodeTree.mem_codewords_of_encodeSym (hcode true)) hEq
+    exact Bool.false_ne_true (congrArg Prod.fst hpair)
+  have hent : Cslib.Probability.PMF.entropy p = 1 := by
+    simp [p, Fintype.card_bool]
+  have hwpl_one : T.weightedPathLength (fun a => (p a).toReal) = 1 := by
+    rw [hwpl, Fintype.sum_bool, hmass false, hmass true, hlen_eq_one false, hlen_eq_one true]
+    norm_num
+  exact ⟨hmass false, hmass true, T, code, hT, hcode, hlen_eq_one false, hlen_eq_one true,
+    hne_code, hent, hwpl_one, hlo, hhi⟩
 
 end CslibFrontierTests.Huffman

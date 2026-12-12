@@ -83,7 +83,7 @@ abbrev primeFields : PrimeOrderGroupFamily where
       (computableInPolyTime_val.comp hp.fst')).encoding_comp
   computableInPolyTime_smul := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair encPrime (encPair encNat encBits))
+      (encIn := encProd encPrime (encProd encNat encBits))
     exact (ComputableInPolyTime.binary_mod'
       (ComputableInPolyTime.binary_mul' hp.snd'.fst'
         (Decoder.nat.computableInPolyTime.comp hp.snd'.snd'))

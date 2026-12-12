@@ -37,6 +37,8 @@ distance.
 * `Cslib.Probability.PMF.tsum_tsub_comm`: the two positive-part sums of a pair of PMFs agree.
 * `Cslib.Probability.PMF.toOuterMeasure_eq_add_tsum_tsub`: the positive-part sum is the excess
   probability of an event separating where `μ` and `ν` dominate.
+* `Cslib.Probability.CloseTo.of_le_off_event` bounds distance by the mass of an event when
+  the first distribution has no excess mass outside it.
 * `Cslib.Probability.CloseTo.refl`: every distribution is `0`-close to itself.
 * `Cslib.Probability.CloseTo.mono`: enlarging the error preserves closeness.
 * `Cslib.Probability.CloseTo.symm`: statistical closeness is symmetric on any type.
@@ -107,6 +109,16 @@ theorem closeTo_iff_tsum_tsub_le {α : Type*} {μ ν : PMF α} {ε : ℝ≥0∞}
           · simp only [Set.indicator_of_notMem ha, zero_add, zero_le]
       _ ≤ ∑' a, event.indicator ν a + ε := by rw [tsum_add]; gcongr
 
+/-- If the mass of `μ` is at most that of `ν` outside `bad`, their statistical distance is
+bounded by the `μ`-probability of `bad`. -/
+theorem CloseTo.of_le_off_event {α : Type*} {μ ν : PMF α} (bad : Set α)
+    (h : ∀ a ∉ bad, μ a ≤ ν a) : CloseTo μ ν (μ.toOuterMeasure bad) := by
+  rw [closeTo_iff_tsum_tsub_le, PMF.toOuterMeasure_apply]
+  refine tsum_le_tsum fun a => ?_
+  by_cases ha : a ∈ bad
+  · simpa only [Set.indicator_of_mem ha] using (tsub_le_self : μ a - ν a ≤ μ a)
+  · simp [ha, tsub_eq_zero_of_le (h a ha)]
+
 /-- The two positive-part sums of a pair of PMFs agree. -/
 theorem PMF.tsum_tsub_comm {α : Type*} (μ ν : PMF α) : ∑' a, (μ a - ν a) = ∑' a, (ν a - μ a) := by
   have h (ρ σ : PMF α) : ∑' a, (ρ a - σ a) + 1 = ∑' a, max (ρ a) (σ a) := by
@@ -158,12 +170,8 @@ theorem CloseTo.bind_right {α : Type*} {β : Type*} (μ : PMF α) {f g : α →
     (h : ∀ a ∈ μ.support, CloseTo (f a) (g a) ε) :
     CloseTo (μ.bind f) (μ.bind g) ε := fun event => by
   rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply]
-  calc
-    ∑' a, μ a * (f a).toOuterMeasure event
-      ≤ ∑' a, μ a * ((g a).toOuterMeasure event + ε) :=
-        PMF.tsum_mul_mono_support μ fun a ha => h a ha event
-    _ = ∑' a, μ a * (g a).toOuterMeasure event + ε := by
-        simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+  exact (PMF.tsum_mul_mono_support μ fun a ha => h a ha event).trans_eq (by
+    simpa only [one_mul] using PMF.tsum_mul_affine μ (fun a => (g a).toOuterMeasure event) 1 ε)
 
 /-- Combining `CloseTo.bind_left` and `CloseTo.bind_right` adds the first-stage and continuation
 errors. -/

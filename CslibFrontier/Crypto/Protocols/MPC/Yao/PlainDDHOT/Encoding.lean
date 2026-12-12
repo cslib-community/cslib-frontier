@@ -101,9 +101,9 @@ order of the rounds, with a group element written as its `F.encode d` word:
 
 * the garbler's message by `encMessage`;
 * for each of the `(c n).evaluatorLen` transfers, the three messages of the DDH transfer (a group
-  element; a pair of group elements by `encPair`; the two ciphertexts, each a pair of group
-  elements, by `encPair` of the two pair encodings) and the two masked words by
-  `encPair encBits encBits`;
+  element; a pair of group elements by `encProd`; the two ciphertexts, each a pair of group
+  elements, by `encProd` of the two pair encodings) and the two masked words by
+  `encProd encBits encBits`;
 * the output that the evaluator returns, verbatim. -/
 @[expose] noncomputable def kdfDDHProbMessageEncodings (Gs : Scheme Fn)
     (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bool) (c : ℕ → Params Gs) (n : ℕ)
@@ -115,7 +115,7 @@ order of the rounds, with a group element written as its `F.encode d` word:
         (seqBatchOTMessageEncodings
           (sc := Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
             (maskedOTSchedule (F.Carrier d) (List Bool)))
-          (g, encPair g g, encPair (encPair g g) (encPair g g), encPair encBits encBits, ())
+          (g, encProd g g, encProd (encProd g g) (encProd g g), encProd encBits encBits, ())
           (c n).evaluatorLen))
       (encBits, ()))
 
@@ -126,7 +126,7 @@ order of the rounds, with a group element written as its `F.encode d` word:
   one word of the party's coins for the batched transfer;
 * the batched transfer: the empty word, then one word for each of the `(c n).evaluatorLen`
   transfers;
-* a masked transfer: the sender's two pads as a pair of `F.encode d` words (`encPair`), the empty
+* a masked transfer: the sender's two pads as a pair of `F.encode d` words (`encProd`), the empty
   word for the receiver, then the one word of the party's coins for the DDH transfer, which is
   `encDDHOTSenderBitCoins` of the sender's five bit strings and the receiver's bit string
   verbatim. -/
@@ -138,7 +138,7 @@ order of the rounds, with a group element written as its `F.encode d` word:
     (Fin.cases (motive := fun i => Coins i ↪ List Bool) encBits (fun _ => encUnit) i)
     fun _ _ => Schedule.encComposedCoins (Coins₁ := fun _ => Unit) encUnit
       fun _ (s : Fin 2) => Schedule.encComposedCoins (Coins₁ := MaskedOTCoins (F.Carrier d))
-        (Fin.cases (motive := fun s => MaskedOTCoins (F.Carrier d) s ↪ List Bool) (encPair g g)
+        (Fin.cases (motive := fun s => MaskedOTCoins (F.Carrier d) s ↪ List Bool) (encProd g g)
           (fun _ => encUnit) s)
         fun _ (s : Fin 2) => Fin.cases
           (motive := fun s => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool) s ↪ List Bool)

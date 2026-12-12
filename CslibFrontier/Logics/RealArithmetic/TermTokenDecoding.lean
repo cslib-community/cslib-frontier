@@ -45,10 +45,10 @@ theorem termTokensDecoder_decode_encTerm {n : ℕ} (t : Term n) :
     termTokensDecoder.decode (encTerm n t) = some ((encTerm_tokens n t).map TermToken.ofFin) := by
   apply (termTokensDecoder.decode_eq_some_iff _ _).2
   rw [encTerm_apply]
-  change ((encTerm_tokens n t).map TermToken.ofFin).flatMap (frame ∘ encTermToken) =
-    (encTerm_tokens n t).flatMap (frame ∘ encTermTokenEncoding n)
+  change ((encTerm_tokens n t).map TermToken.ofFin).flatMap (delimit ∘ encTermToken) =
+    (encTerm_tokens n t).flatMap (delimit ∘ encTermTokenEncoding n)
   rw [List.flatMap_map]
-  exact List.flatMap_congr fun token _ => congrArg frame (encTermToken_ofFin token)
+  exact List.flatMap_congr fun token _ => congrArg delimit (encTermToken_ofFin token)
 
 /-- Every decoded variable rank is strictly smaller than the length of the input word. -/
 theorem termTokenRank_lt_of_decode {word : List Bool} {tokens : List TermToken} {i : ℕ}

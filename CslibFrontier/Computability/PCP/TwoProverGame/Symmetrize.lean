@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.Commuting
 public import CslibFrontier.Foundations.Quantum.POVM.Restriction
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
+import CslibFrontier.Foundations.Quantum.POVM.DirectSum
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Symmetrizing a tensor strategy
@@ -25,6 +26,10 @@ can be restricted to the original players, as in [JNVWY2020LowIndividualDegree, 
 
 public section
 
+private theorem ite_add_div_two (p : Prop) [Decidable p] (x y : ℝ) :
+    (if p then (x + y) / 2 else 0) = (if p then x else 0) / 2 + (if p then y else 0) / 2 := by
+  split_ifs <;> ring
+
 namespace Cslib.PCP.QuantumStrategy
 
 open Cslib.Quantum Matrix Finset
@@ -32,27 +37,6 @@ open scoped BigOperators ComplexOrder Kronecker MatrixOrder
 
 variable {Q A B ι κ : Type*} [Fintype A] [Fintype B]
   [Fintype ι] [Fintype κ] [DecidableEq ι] [DecidableEq κ]
-
-private def roleMeasurement (M : POVM A ι) (N : POVM A κ) : POVM A (ι ⊕ κ) where
-  effect a := fromBlocks (M.effect a) 0 0 (N.effect a)
-  posSemidef a := fromBlocks_posSemidef_diagonal _ _ (M.posSemidef a) (N.posSemidef a)
-  sum_effect := by
-    rw [← fromBlocks_one]
-    ext (i | i) (j | j)
-    · simpa only [Matrix.sum_apply, fromBlocks_apply₁₁] using congr_fun (congr_fun M.sum_effect i) j
-    · simp
-    · simp
-    · simpa only [Matrix.sum_apply, fromBlocks_apply₂₂] using congr_fun (congr_fun N.sum_effect i) j
-
-private theorem roleMeasurement_projective (M : POVM A ι) (N : POVM A κ)
-    (hM : M.toMeasurement.IsProjective) (hN : N.toMeasurement.IsProjective) :
-    (roleMeasurement M N).toMeasurement.IsProjective := by
-  intro a
-  change fromBlocks (M.effect a) 0 0 (N.effect a) * fromBlocks (M.effect a) 0 0 (N.effect a) =
-    fromBlocks (M.effect a) 0 0 (N.effect a)
-  simp only [fromBlocks_multiply, Matrix.mul_zero, Matrix.zero_mul, add_zero, zero_add,
-    show M.effect a * M.effect a = M.effect a from hM a,
-    show N.effect a * N.effect a = N.effect a from hN a]
 
 private def roleVec (v : ι × κ → ℂ) : (ι ⊕ κ) × (ι ⊕ κ) → ℂ
   | (.inl i, .inr j) => v (i, j)
@@ -83,8 +67,8 @@ noncomputable def symmetrize (S : QuantumStrategy Q Q A A ι κ) :
     QuantumStrategy Q Q A A (ι ⊕ κ) (ι ⊕ κ) where
   state := roleState S.state
   norm_state := norm_roleState S.state S.norm_state
-  alice q := roleMeasurement (S.alice q) (S.bob q)
-  bob q := roleMeasurement (S.alice q) (S.bob q)
+  alice q := (S.alice q).directSum (S.bob q)
+  bob q := (S.alice q).directSum (S.bob q)
 
 theorem symmetrize_bob_eq_alice (S : QuantumStrategy Q Q A A ι κ) :
     S.symmetrize.bob = S.symmetrize.alice := by
@@ -99,7 +83,7 @@ theorem symmetrize_isProjective (S : QuantumStrategy Q Q A A ι κ)
     (hA : ∀ q, (S.alice q).toMeasurement.IsProjective)
     (hB : ∀ q, (S.bob q).toMeasurement.IsProjective) (q : Q) :
     (S.symmetrize.alice q).toMeasurement.IsProjective :=
-  roleMeasurement_projective _ _ (hA q) (hB q)
+  fun a => (S.alice q).directSum_effect_mul_self (S.bob q) a (hA q a) (hB q a)
 
 omit [DecidableEq ι] [DecidableEq κ] in
 private theorem roleVec_mulVec_inl_inr (v : ι × κ → ℂ)
@@ -146,6 +130,10 @@ theorem symmetrize_expectation (S : QuantumStrategy Q Q A A ι κ) (q : Q) (a : 
     rw [star_inv₀, Complex.star_def, Complex.conj_ofReal, ← mul_inv, ← pow_two,
       ← Complex.ofReal_pow, Real.sq_sqrt (by norm_num)]
     norm_num
+  have heff : (S.symmetrize.alice q).effect a =
+      fromBlocks ((S.alice q).effect a) 0 0 ((S.bob q).effect a) :=
+    POVM.directSum_effect (S.alice q) (S.bob q) a
+  rw [heff]
   change star (t • roleVec S.state.ofLp) ⬝ᵥ
       ((fromBlocks (S.alice q |>.effect a) 0 0 (S.bob q |>.effect a) ⊗ₖ R) *ᵥ
         (t • roleVec S.state.ofLp)) = _
@@ -158,7 +146,7 @@ correlation and the correlation obtained by exchanging both players' roles. -/
 theorem symmetrize_prob (S : QuantumStrategy Q Q A A ι κ) (x y : Q) (a b : A) :
     S.symmetrize.prob x y a b = (S.prob x y a b + S.prob y x b a) / 2 := by
   have h := congrArg Complex.re (symmetrize_expectation S x a ((S.symmetrize.bob y).effect b))
-  simpa only [symmetrize, roleMeasurement, toBlocks_fromBlocks₁₁, toBlocks_fromBlocks₂₂,
+  simpa only [symmetrize, POVM.directSum_effect, toBlocks_fromBlocks₁₁, toBlocks_fromBlocks₂₂,
     toCommuting, AlgState.vector_apply, prob_eq, Complex.div_ofNat_re, Complex.add_re] using h
 
 /-- The agreement between decoded outcomes of the symmetric strategy's question
@@ -190,14 +178,7 @@ theorem symmetrize_agreement {V : Type*} [Fintype V] [DecidableEq V]
       Complex.div_ofNat_re, Complex.add_re]
     rfl
   classical
-  simp only [Measurement.agreement_map_map]
-  rw [Finset.sum_comm (γ := B) (α := A), ← sum_add_distrib, sum_div]
-  refine sum_congr rfl fun a _ => ?_
-  rw [← sum_add_distrib, sum_div]
-  refine sum_congr rfl fun b _ => ?_
-  by_cases he : f a = g b
-  · simp [he, h]
-  · simp [he, Ne.symm he]
+  sum_ring [Measurement.agreement_map_map, h, ite_add_div_two, eq_comm (a := g _)]
 
 end Cslib.PCP.QuantumStrategy
 
@@ -227,15 +208,12 @@ theorem quantumWinProb_symmetrize (G : TwoProverGame Q Q A A)
     refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
     rw [hquestions, Finset.sum_comm]
     exact congrArg _ (sum_congr rfl fun a _ => sum_congr rfl fun b _ => by rw [haccepts])
-  have hmean (x y a b) : (if G.accepts x y a b then S.symmetrize.prob x y a b else 0) =
-      (if G.accepts x y a b then S.prob x y a b else 0) / 2 +
-        (if G.accepts x y a b then rev x y a b else 0) / 2 := by
-    rw [QuantumStrategy.symmetrize_prob]
-    split_ifs <;> (try dsimp only [rev]) <;> ring
-  rw [quantumWinProb_eq_sum, quantumWinProb_eq_sum]
-  simp only [← QuantumStrategy.prob_eq, hmean, sum_add_distrib, mul_add, ← sum_div, ← mul_div_assoc]
-  change score S.prob / 2 + score rev / 2 = score S.prob
-  rw [hrev]
+  have hsum : G.quantumWinProb S.symmetrize = score S.prob / 2 + score rev / 2 := by
+    rw [quantumWinProb_eq_sum]
+    sum_ring [← QuantumStrategy.prob_eq, QuantumStrategy.symmetrize_prob, ite_add_div_two,
+      score, rev]
+  rw [hsum, hrev, quantumWinProb_eq_sum]
+  simp only [← QuantumStrategy.prob_eq, score]
   ring
 
 end Cslib.PCP.TwoProverGame

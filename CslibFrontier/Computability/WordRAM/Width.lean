@@ -21,6 +21,7 @@ and programs that compose them.
 ## Main results
 
 * `Code.readsWidth_rename`: register renaming does not change width observation.
+* `Code.isRandFree_rename`: register renaming preserves randomness-freeness.
 * `Runs.prefix_at_smaller_width`: wider prefixes agree with an admitted smaller-width execution.
 * `Runs.prefix_bounds`: uniform prefix word bounds and the original outside-memory frame.
 * `Runs.prefix_bounds_init`: initialized prefixes also have zero memory above the envelope.
@@ -35,12 +36,22 @@ namespace Cslib.WordRAM
 /-- Register renaming never changes whether a structured program observes physical width. -/
 theorem Code.readsWidth_rename {B : Basis} {r r' : ℕ} (f : Fin r → Fin r')
     (c : Code B r) : (c.rename f).ReadsWidth ↔ c.ReadsWidth := by
-  induction c with
+  induction c using Code.induct with
   | op o => cases o <;> rfl
-  | seq c d hc hd => simp only [Code.rename, Code.ReadsWidth, hc, hd]
-  | branch b c d hc hd => simp only [Code.rename, Code.ReadsWidth, hc, hd]
-  | loop b c hc => exact hc
-  | rand => rfl
+  | seq c d hc hd | branch _ c d hc hd => exact or_congr hc hd
+  | loop _ _ hc | loopUntil _ _ hc => exact hc
+  | skip | rand => rfl
+
+/-- Register renaming preserves randomness-freeness of structured Word-RAM programs. -/
+theorem Code.isRandFree_rename {B : Basis} {r r' : ℕ} (f : Fin r → Fin r')
+    {c : Code B r} (h : c.IsRandFree) : (c.rename f).IsRandFree := by
+  induction c using Code.induct with
+  | skip => trivial
+  | op _ => trivial
+  | rand _ _ => exact h
+  | seq _ _ ih1 ih2 => exact ⟨ih1 h.1, ih2 h.2⟩
+  | branch _ _ _ ih1 ih2 => exact ⟨ih1 h.1, ih2 h.2⟩
+  | loop _ _ ih | loopUntil _ _ ih => exact ih h
 
 /-- Every wider prefix is the same smaller-width prefix if that smaller execution halts. -/
 theorem Runs.prefix_at_smaller_width {B : Basis} {w w' r : ℕ} {p : Program B r}

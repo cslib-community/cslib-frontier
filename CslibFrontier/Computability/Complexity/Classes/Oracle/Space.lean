@@ -84,10 +84,11 @@ polynomial space and certificates of polynomial length is in `PSPACE`, by closur
 polynomially bounded existential quantification (`Cslib.Complexity.setOf_exists_mem_PSPACE`). -/
 theorem mem_PSPACE_of_isVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool} {L : Set α}
     {T S : α × List Bool → ℕ}
-      (hV : Turing.MultiTapeTM.ComputableInO V (encPair enc encBits) encBool T S)
-    (hS : PolyBounded (fun x => (encPair enc encBits x).length) S) (hL : IsVerifier enc p V L) :
+      (hV : Turing.MultiTapeTM.ComputableInO V (encProd enc encBits) encBool T S)
+    (hS : PolyBounded (fun x => (encProd enc encBits x).length) S) (hL : ∀ a, a ∈ L ↔
+      ∃ w : List Bool, w.length = p.eval (enc a).length ∧ V (a, w) = true) :
     L ∈ PSPACE enc := by
-  have hB : {x | V x = true} ∈ PSPACE (encPair enc encBits) :=
+  have hB : {x | V x = true} ∈ PSPACE (encProd enc encBits) :=
     mem_PSPACE_of_computableInO hV hS fun _ => Iff.rfl
   have hℓ : Turing.MultiTapeTM.ComputableInPolyTime (fun a : α => p.eval (enc a).length) enc
       encUnary :=
@@ -130,7 +131,8 @@ theorem PWithOracle_subset_PSPACE {A : Set (List Bool)} (hA : A ∈ PSPACE encBi
 3.7][AroraBarak09]: the verifier runs within polynomial space, and its certificates are searched
 within polynomial space. -/
 theorem NPWithOracle_subset_PSPACE {A : Set (List Bool)} (hA : A ∈ PSPACE encBits) :
-    NPWithOracle A enc ⊆ PSPACE enc := fun _ ⟨_, _, hV, hL⟩ =>
+    NPWithOracle A enc ⊆ PSPACE enc := fun _ hL =>
+  let ⟨_, _, hV, hL⟩ := mem_NPWithOracle.1 hL
   let ⟨_, _, hS, h⟩ := hV.exists_computableInO hA
   mem_PSPACE_of_isVerifier h hS hL
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.AWPP
 public import CslibFrontier.Foundations.Order.BooleanSubalgebra
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Rat.Cast.Order
 
 /-!
@@ -128,17 +129,15 @@ theorem exists_AWPP_gap_eighth (hA : A ∈ AWPP enc) :
   · have := (le_div_iff₀ hden).mp (hratio ▸ hb''.1)
     exact_mod_cast (by linarith : (0 : ℚ) ≤ g3 a)
   · exact_mod_cast (div_le_one hden).mp (hratio ▸ hb''.2)
-  · have hyQ : 2 * (D a : ℚ) ≤ 3 * (g a : ℚ) := by exact_mod_cast hy ha
-    have ht : 1 - (g a : ℚ) / D a ≤ 1 / 3 := by
-      have : (2 : ℚ) / 3 ≤ (g a : ℚ) / D a := (le_div_iff₀ hposQ).mpr (by linarith)
-      linarith
+  · have ht : 1 - (g a : ℚ) / D a ≤ 1 / 3 := by
+      rw [sub_le_comm, le_div_iff₀ hposQ]
+      cast_linarith [show 2 * D a ≤ 3 * g a from hy ha]
     have hh := majorityRatio_three_le (sub_nonneg.mpr ht1) ht
     rw [majorityRatio_compl, majorityRatio_compl, majorityRatio_compl, ← hratio] at hh
     have := (le_div_iff₀ hden).mp (by linarith : (7 : ℚ) / 8 ≤ (g3 a : ℚ) / (D a : ℚ) ^ 27)
     exact_mod_cast (by linarith : 7 * (D a : ℚ) ^ 27 ≤ 8 * (g3 a : ℚ))
-  · have hnQ : 3 * (g a : ℚ) ≤ D a := by exact_mod_cast hn ha
-    have hh := majorityRatio_three_le ht0
-      ((div_le_iff₀ hposQ).mpr (by linarith : (g a : ℚ) ≤ 1 / 3 * D a))
+  · have hh := majorityRatio_three_le ht0
+      ((div_le_iff₀ hposQ).mpr (by cast_linarith [show 3 * g a ≤ D a from hn ha]))
     have := (div_le_iff₀ hden).mp (hratio ▸ hh)
     exact_mod_cast (by linarith : 8 * (g3 a : ℚ) ≤ (D a : ℚ) ^ 27)
 

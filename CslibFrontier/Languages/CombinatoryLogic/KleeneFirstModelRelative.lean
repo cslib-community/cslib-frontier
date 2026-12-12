@@ -7,10 +7,11 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Computability.RecursiveInSmn
-public import CslibFrontier.Foundations.Computability.RecursiveInUniversal
-public import CslibFrontier.Languages.CombinatoryLogic.KleeneFirstModel
+public import CslibFrontier.Foundations.Computability.RecursiveInCode
+public import CslibFrontier.Languages.CombinatoryLogic.PartialCombinatoryAlgebra
+import CslibFrontier.Foundations.Computability.RecursiveInSmn
+import CslibFrontier.Foundations.Computability.RecursiveInUniversal
+import CslibFrontier.Languages.CombinatoryLogic.KleeneFirstModel
 
 /-!
 # Kleene's first model relative to an oracle
@@ -37,8 +38,9 @@ them in `K₁ᶠ` is the same number for every `f`.
 
 ## Implementation notes
 
-The oracle is total because the universal code `Nat.RecursiveIn.Code.exists_universal` is proved
-only for total oracles; a universal code for partial oracles is part of #6829. Mathlib's
+The oracle is total because the construction uses the universal code for total oracles,
+`Nat.RecursiveIn.Code.exists_universal`. The universal code for partial oracles,
+`Nat.RecursiveIn.Code.exists_universal_partial`, would allow partial oracles. Mathlib's
 numbering of `Nat.Partrec.Code` and the numbering of `Nat.RecursiveIn.Code` differ (the latter has
 the extra atomic code `oracle`), so `K₁ = kleeneOne` is not literally `K₁ᶠ` for a computable `f`.
 

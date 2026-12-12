@@ -276,6 +276,8 @@ theorem cutoff_apply (t : ℝ) : P.cutoff f t = f * P.Q (t / f) := by rfl
 /-- The copy cutoff `t ↦ χ (t / f)` at rate `f`. -/
 noncomputable def copyCutoff (t : ℝ) : ℝ := P.χ (t / f)
 
+theorem copyCutoff_apply (t : ℝ) : P.copyCutoff f t = P.χ (t / f) := by rfl
+
 /-- The final running maximum of the detector numbers after the `k*` pilot steps at rate `f`. -/
 noncomputable def pilot : V → ℝ :=
   pilotMax (P.cutoff f) P.γ (columnDetector X Y P.ϕ P.ρ P.J P.K f) C P.k

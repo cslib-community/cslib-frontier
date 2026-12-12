@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.Driver
@@ -34,10 +35,8 @@ register_result "gallager-humblet-spira-blue-rule-mst-uniqueness" where
     Set.InjOn w G.edgeSet, SimpleGraph.IsMOE.mem_edgeSet_of_isMST_of_injOn, \
     SimpleGraph.IsMST.eq_of_injOn, and SimpleGraph.existsUnique_isMST_of_injOn prove that every \
     cut-MOE belongs to every MST and that the MST is unique (Property 2), bridged to sequential \
-    Kruskal in Algorithms.Lean.Kruskal.SimpleGraph.kruskalGraph_isMST. The companion event-driven \
-    fragment-phase GHS protocol and 5 N log₂ N + 2 E message bound in \
-    Computability.Distributed.MinimumSpanningTree.GHS remain unregistered as a milestone step \
-    toward #7508."
+    Kruskal in Algorithms.Lean.Kruskal.SimpleGraph.kruskalGraph_isMST. The asynchronous \
+    message-passing GHS protocol and its 5 N log₂ N + 2 E message bound remain open in #7508."
 
 register_result "pettie-ramachandran-optimal-mst-wordram" where
   title := "Optimal deterministic minimum spanning tree on the word RAM"
@@ -65,6 +64,8 @@ register_result "pettie-ramachandran-optimal-mst-wordram" where
     driver theorem optimalMSF_wordRAM_spec outputs a minimum spanning forest in \
     C * (optDepthMN m n + m + n + 1) instructions (covering m > n.choose 2 saturation and \
     isolated vertices). Unlike the paper's distinct real weights, Lean uses word-representable \
-    natural weights with ties and an additive + 1 small-input term; Section 6's pointer-machine \
-    realization and the downstream linear-time DLMST objective remain separate and open under \
-    #8624."
+    natural weights with ties and an additive + 1 small-input term; the downstream word-sized \
+    natural-weight Word-RAM linear-time composition in \
+    Algorithms.WordRAM.MinimumSpanningForest.LinearTime remains unregistered toward #8624, while \
+    the comparison-only opaque-key Theorem 1.1 / Corollary 4.2 objective and Section 6's \
+    pointer-machine realization remain open in #8624."

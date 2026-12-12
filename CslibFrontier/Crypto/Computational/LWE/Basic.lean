@@ -15,6 +15,7 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.Matrix.Notation
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Decision LWE
@@ -308,13 +309,13 @@ variable (n m w)
 row-major binary word of `[b | A]` (`encInput_apply`). Its matrix part is the word `realEnsemble`
 and `uniformEnsemble` sample. -/
 def encInput : Input n m w ↪ List Bool :=
-  (⟨Input.words, Input.words_injective⟩ : Input n m w ↪ _).trans (encPair encUnary encBits)
+  (⟨Input.words, Input.words_injective⟩ : Input n m w ↪ _).trans (encProd encUnary encBits)
 
 /-- The decision-LWE input layout. -/
 theorem encInput_apply (x : Input n m w) :
     encInput n m w x =
-      frame (encUnary x.secParam) ++ Matrix.toBinary (augmentedMatrix x.matrix x.target) := by
-  simp [encInput, Input.words, encPair, encBits]
+      delimit (encUnary x.secParam) ++ Matrix.toBinary (augmentedMatrix x.matrix x.target) := by
+  simp [encInput, Input.words, encProd, encBits]
 
 variable {n m w} in
 /-- The security parameter of a decision-LWE input is computable in polynomial time from its
@@ -363,19 +364,15 @@ theorem distinguishingGame_realEnsemble (noise : (κ : ℕ) → PMF (ZMod (2 ^ w
       realGame (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
         (PMF.pi fun _ : Fin (m κ) => noise κ) (Distinguisher.ofWords W κ) := by
   simp only [distinguishingGame_eq_bind, realEnsemble, publicMatrixLaw, realGame,
-    eval_realExperiment, Distinguisher.ofWords, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.bind_map, PMF.pure_bind, PMF.bind_bind, Function.comp_def]
-  congr 1 with s
-  rw [PMF.bind_comm]
-  rfl
+    eval_realExperiment, Distinguisher.ofWords, pmf_norm]
+  pmf_swap
 
 /-- A word-level distinguisher on the encoded uniform matrix runs the random game. -/
 theorem distinguishingGame_uniformEnsemble (W : Crypto.Distinguisher) (κ : ℕ) :
     distinguishingGame (uniformEnsemble n m w κ) (W κ) =
       randomGame (Distinguisher.ofWords (n := n) (m := m) (w := w) W κ) := by
   rw [distinguishingGame_eq_bind, uniformEnsemble, ← uniformOfFintype_augmentedMatrix]
-  simp only [randomGame, eval_randomExperiment, Distinguisher.ofWords, PMF.monad_bind_eq_bind,
-    PMF.bind_map, PMF.bind_bind, Function.comp_def]
+  simp only [randomGame, eval_randomExperiment, Distinguisher.ofWords, pmf_norm]
 
 end LWE
 
@@ -493,7 +490,7 @@ theorem decisionLWE_iff_encoded (n m w : ℕ → ℕ) (noise : (κ : ℕ) → PM
     simpa only [LWE.distinguishingGame_realEnsemble, LWE.distinguishingGame_uniformEnsemble]
       using h _ hD
   · intro h D hD
-    obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor (words := encPair encUnary encBits)
+    obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor (words := encProd encUnary encBits)
       (toWords := LWE.Input.words) fun _ => rfl
     let W' : Distinguisher := fun κ word => W (κ, word)
     obtain rfl : D = LWE.Distinguisher.ofWords W' := funext₃ fun κ A b => hWD ⟨κ, A, b⟩

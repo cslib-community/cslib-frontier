@@ -11,8 +11,9 @@ public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Program
 public import CslibFrontier.Computability.Probabilistic.Fold
 public import CslibFrontier.Computability.Probabilistic.PPT.Capture
 public import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Uniform runtime of the receiver simulator
@@ -50,7 +51,7 @@ encReceiverReceipt`, each receipt framed inside the list) is framed before the u
 state under `stateEncoding`, with no tag bits. -/
 abbrev encReceiverView (stateEncoding : State ↪ List Bool) :
     List (Fin 4 × Bool) × State ↪ List Bool :=
-  encPair (encList encReceiverReceipt) stateEncoding
+  encProd (encList encReceiverReceipt) stateEncoding
 
 private noncomputable def receiverLoopStep
     (choose : ℕ → State → ProbComp (Fin 4 × State))
@@ -88,9 +89,9 @@ both states that can grow during a round. The initial state and unary count are 
 theorem receiverViewProgram_isPPT (stateEncoding : State ↪ List Bool)
     (choose : ℕ → State → ProbComp (Fin 4 × State))
     (receive : State → Bool → ProbComp State)
-    (hchoose : IsPPTOn (encPair encUnary stateEncoding)
-      (encPair (encFinEnum (Fin 4)) stateEncoding) (fun p => choose p.1 p.2))
-    (hreceive : IsPPTOn (encPair stateEncoding encBool) stateEncoding
+    (hchoose : IsPPTOn (encProd encUnary stateEncoding)
+      (encProd (encFinEnum (Fin 4)) stateEncoding) (fun p => choose p.1 p.2))
+    (hreceive : IsPPTOn (encProd stateEncoding encBool) stateEncoding
       (fun p => receive p.1 p.2))
     (chooseGrowth receiveGrowth : ℕ)
     (hchooseGrowth : ∀ k st j next, (j, next) ∈ (ProbComp.eval (choose k st)).support →
@@ -98,38 +99,32 @@ theorem receiverViewProgram_isPPT (stateEncoding : State ↪ List Bool)
     (hreceiveGrowth : ∀ st answer next,
       next ∈ (ProbComp.eval (receive st answer)).support →
       (stateEncoding next).length ≤ (stateEncoding st).length + receiveGrowth) :
-    IsPPTOn (encPair encUnary stateEncoding) (encReceiverView stateEncoding)
+    IsPPTOn (encProd encUnary stateEncoding) (encReceiverView stateEncoding)
       (fun p => receiverViewProgram choose receive p.1 p.2) := by
-  let accEncoding := encPair encUnary (encPair stateEncoding (encList encReceiverReceipt))
-  have hstep : IsPPTOn (encPair accEncoding (encFinite Unit)) accEncoding
+  let accEncoding := encProd encUnary (encProd stateEncoding (encList encReceiverReceipt))
+  have hstep : IsPPTOn (encProd accEncoding (encFinite Unit)) accEncoding
       (Function.uncurry (receiverLoopStep choose receive)) := by
-    unfold receiverLoopStep Function.uncurry
-    dsimp only [accEncoding, encReceiverReceipt]
-    ppt
+    realize_ppt [receiverLoopStep, Function.uncurry, accEncoding, encReceiverReceipt]
   have hgrowth : ∀ acc item, ∀ next ∈
       (ProbComp.eval (receiverLoopStep choose receive acc item)).support,
       (accEncoding next).length ≤ (accEncoding acc).length +
         (2 * chooseGrowth + 2 * receiveGrowth + 17) := by
     rintro ⟨count, st, receipts⟩ _ next hnext
-    simp only [receiverLoopStep, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hnext
-    obtain ⟨⟨j, middle⟩, hj, answer, _, final, hfinal, rfl⟩ := hnext
+    supp_cases hnext [receiverLoopStep] with ⟨⟨j, middle⟩, hj, answer, final, hfinal, rfl⟩
     have hmiddle := hchooseGrowth (count - 1) st j middle hj
     have hfinal := hreceiveGrowth middle answer final hfinal
     have hindex := length_encFinEnum_lt j
     simp only [Nat.card_fin] at hindex
     enc_len [accEncoding, encReceiverReceipt, encList_cons, List.length_singleton]
-  have hloop : IsPPTOn (encPair encUnary stateEncoding) accEncoding
+  have hloop : IsPPTOn (encProd encUnary stateEncoding) accEncoding
       (fun p : ℕ × State => (List.replicate p.1 ()).foldlM
         (receiverLoopStep choose receive) (p.1, p.2, [])) :=
-    IsPPTOn.foldlM_of_bounded_growth () (by fun_prop) (by fun_prop) hstep hgrowth
-  have hresult := hloop.map
-    (show ComputableInPolyTime
-      (fun p : ℕ × State × List (Fin 4 × Bool) => (p.2.2.reverse, p.2.1))
-      accEncoding (encReceiverView stateEncoding) by
-        dsimp only [accEncoding, encReceiverView, encReceiverReceipt]
-        fun_prop)
-  simpa [receiverLoop_eq, Function.comp_def] using hresult
+    IsPPTOn.foldlM_of_bounded_growth () (by realize_ppt) (by realize_ppt [accEncoding])
+      hstep hgrowth
+  simpa [receiverLoop_eq, Function.comp_def] using
+    hloop.map (by realize_ppt [accEncoding, encReceiverView, encReceiverReceipt] :
+      ComputableInPolyTime (fun p : ℕ × State × List (Fin 4 × Bool) => (p.2.2.reverse, p.2.1))
+        accEncoding (encReceiverView stateEncoding))
 
 /-- Uniform strict PPT of the complete closed receiver simulator. All private states, every
 receipt and both observations are written to the honestly encoded output. The plan and final
@@ -143,16 +138,16 @@ theorem receiverClosedProgram_isPPT {Later Output : Type}
     (plan : List (Fin 4 × Bool) → State → ProbComp (Bool × Later))
     (finish : List (Fin 4 × Bool) → State → Later → Phased.Observation →
       Option (List (Bool × Bool)) → ProbComp Output)
-    (hchoose : IsPPTOn (encPair encUnary stateEncoding)
-      (encPair (encFinEnum (Fin 4)) stateEncoding) (fun p => choose p.1 p.2))
-    (hreceive : IsPPTOn (encPair stateEncoding encBool) stateEncoding
+    (hchoose : IsPPTOn (encProd encUnary stateEncoding)
+      (encProd (encFinEnum (Fin 4)) stateEncoding) (fun p => choose p.1 p.2))
+    (hreceive : IsPPTOn (encProd stateEncoding encBool) stateEncoding
       (fun p => receive p.1 p.2))
     (hplan : IsPPTOn (encReceiverView stateEncoding)
-      (encPair encBool laterEncoding) (fun p => plan p.1 p.2))
+      (encProd encBool laterEncoding) (fun p => plan p.1 p.2))
     (hfinish : IsPPTOn
-      (encPair (encList encReceiverReceipt)
-        (encPair stateEncoding (encPair laterEncoding
-          (encPair (encFinite Phased.Observation) (encOption encOpeningPairs)))))
+      (encProd (encList encReceiverReceipt)
+        (encProd stateEncoding (encProd laterEncoding
+          (encProd (encFinite Phased.Observation) (encSilentOption encOpeningPairs)))))
       outputEncoding (fun p => finish p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2))
     (chooseGrowth receiveGrowth : ℕ)
     (hchooseGrowth : ∀ k st j next, (j, next) ∈ (ProbComp.eval (choose k st)).support →
@@ -160,18 +155,15 @@ theorem receiverClosedProgram_isPPT {Later Output : Type}
     (hreceiveGrowth : ∀ st answer next,
       next ∈ (ProbComp.eval (receive st answer)).support →
       (stateEncoding next).length ≤ (stateEncoding st).length + receiveGrowth) :
-    IsPPTOn (encPair encBool (encPair encUnary stateEncoding))
-      (encPair (encFinite Phased.Observation) (encPair (encFinite Phased.Observation)
-        (encPair (encList encReceiverReceipt)
-          (encPair stateEncoding (encPair laterEncoding outputEncoding)))))
+    IsPPTOn (encProd encBool (encProd encUnary stateEncoding))
+      (encProd (encFinite Phased.Observation) (encProd (encFinite Phased.Observation)
+        (encProd (encList encReceiverReceipt)
+          (encProd stateEncoding (encProd laterEncoding outputEncoding)))))
       (fun p => receiverClosedProgram choose receive p.1 p.2.1 p.2.2 plan finish) := by
   have hview := receiverViewProgram_isPPT stateEncoding choose receive hchoose hreceive
     chooseGrowth receiveGrowth hchooseGrowth hreceiveGrowth
   have hopen := equivocatePairs_polyTime
-  have hobs : ComputableInPolyTime
-      (fun p : Bool × Bool => if p.1 then Phased.Observation.opened p.2 else .aborted)
-      (encPair encBool encBool) (encFinite Phased.Observation) := .of_finite _
   simp only [receiverClosedProgram_eq]
-  ppt
+  realize_ppt
 
 end Cslib.Crypto.Protocols.MPC.OTCommitment

@@ -49,13 +49,7 @@ for weighted sums of signs, which the proof uses for the tail of `ℓ`, is
 `BitString.card_filter_le_abs_sum_mul_signVal_le` in
 `CslibFrontier.Foundations.Combinatorics.Hoeffding`: at most
 `2 * 2 ^ Fintype.card ι * exp (-(t ^ 2 / (2 * ∑ i, a i ^ 2)))` strings `x` have
-`t ≤ |∑ i, a i * signVal (x i)|`. Checked clients bound the degree-one weight of the two-bit AND
-by `log 4` and of minus half of it by `log 8 / 4`, and apply Hoeffding's bound to four unweighted
-signs, in
-[`CslibFrontierTests/BooleanAnalysisLevelOneInequality.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisLevelOneInequality.lean);
-the seven-bit `{0, 1}`-valued witness (`α = 1 / 128`), where the sharp bound is below the trivial
-`α (1 - α)`, is in
-[`CslibFrontierTests/BooleanAnalysisLevelK.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisLevelK.lean).
+`t ≤ |∑ i, a i * signVal (x i)|`.
 
 ## Main results
 
@@ -88,7 +82,7 @@ private theorem expect_abs_sum_mul_signVal_mul_ite_le {c : ι → ℝ} (hc : ∑
   refine (expect_mul_le_sqrt_mul_sqrt _ _ _).trans ?_
   simp only [sq_abs, expect_sq_sum_mul_signVal, hc, sqrt_one, one_mul, Fintype.expect_boole_sq]
   refine sqrt_le_sqrt ?_
-  have hcard := card_filter_le_abs_sum_mul_signVal_le c hs
+  have hcard := card_filter_le_abs_sum_mul_signVal_le c (by rw [hc]; norm_num) hs
   rw [hc, mul_one] at hcard
   rw [nnratCast_dens, Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat,
     div_le_iff₀ (by positivity)]

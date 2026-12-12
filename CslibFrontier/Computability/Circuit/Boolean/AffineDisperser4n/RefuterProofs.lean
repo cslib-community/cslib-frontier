@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Step
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n
-public import CslibFrontier.Computability.Complexity.Problems.XORSAT.Dense
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Refuter
-public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterAffineRep
-public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSearch
-import all CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Refuter
+import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterAffineRep
+import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSearch
 
 /-!
 # Correctness of the `4n - 9d` refuter
@@ -35,6 +33,12 @@ succeeds (`RefuterSearch.lean`).
 * `Cslib.Circuits.Boolean.AffineDisperser4n.refuterLoop_valid`: the refuter loop.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.mem_gates_of_chooseStep?_moveAffine`: a chosen
   `moveAffine` step moves a gate of the state.
+* `Cslib.Circuits.Boolean.AffineDisperser4n.refuteSearch_spec`: every point the search returns is
+  a disagreement, for any circuit and function.
+* `Cslib.Circuits.Boolean.AffineDisperser4n.refuteSearch_isSome_of_cost_lt`,
+  `Cslib.Circuits.Boolean.AffineDisperser4n.refuteSearch_isSome`: the search returns a point for
+  any circuit with `C.program.cost binaryB2Cost + 9 * d < 4 * n` (or `C.size + 9 * d < 4 * n`) and
+  any `d`-affine disperser.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.refute_correct_of_cost_lt`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.refute_correct`: `refute` finds a disagreeing input
   for any circuit with `C.program.cost binaryB2Cost + 9 * d < 4 * n` (or `C.size + 9 * d < 4 * n`)
@@ -135,19 +139,16 @@ theorem length_getChildren (S : State n) (p : ℕ) : (getChildren S p).length = 
 /-- A parameter of degree at least `1` has a listed child. -/
 theorem exists_getChildren_cons {S : State n} {p : ℕ} (h : 1 ≤ S.deg p) :
     ∃ N l, getChildren S p = N :: l := by
-  have hlen := length_getChildren S p
-  rcases hl : getChildren S p with _ | ⟨N, l⟩
-  · simp only [hl, List.length_nil] at hlen; omega
-  · exact ⟨N, l, rfl⟩
+  rw [← length_getChildren] at h
+  match h' : getChildren S p, h with
+  | N :: l, _ => exact ⟨N, l, rfl⟩
 
 /-- A parameter of degree at least `2` has two listed children. -/
 theorem exists_getChildren_cons_cons {S : State n} {p : ℕ} (h : 2 ≤ S.deg p) :
     ∃ N₁ N₂ l, getChildren S p = N₁ :: N₂ :: l := by
-  have hlen := length_getChildren S p
-  rcases hl : getChildren S p with _ | ⟨N₁, _ | ⟨N₂, l⟩⟩
-  · simp only [hl, List.length_nil] at hlen; omega
-  · simp only [hl, List.length_singleton] at hlen; omega
-  · exact ⟨N₁, N₂, l, rfl⟩
+  rw [← length_getChildren] at h
+  match h' : getChildren S p, h with
+  | N₁ :: N₂ :: l, _ => exact ⟨N₁, N₂, l, rfl⟩
 
 
 /-! ### The step chosen -/
@@ -190,12 +191,10 @@ theorem chooseStep?_spec {S : State n} {c : StepChoice} (h : chooseStep? S = som
   unfold chooseStep? at h
   rcases hout : S.out.arg with b | u
   · simp [hout] at h
-  simp only [hout] at h
-  refine ⟨u, rfl, ?_⟩
   by_cases hu : u ∈ S.params
-  · simp [hu] at h
-  refine ⟨hu, ?_⟩
-  simp only [hu, ite_false] at h
+  · simp [hout, hu] at h
+  simp only [hout, hu, ite_false] at h
+  refine ⟨u, rfl, hu, ?_⟩
   rcases h1 : findD1 S with _ | J
   · rcases h2 : findD2 S with _ | J
     · rcases h3 : findD3 S with _ | e
@@ -351,14 +350,11 @@ theorem RefuterStep.spec {S S' : State n} (h : RefuterStep f S S') :
   have h1 := minAuxIn_le S
   have h2 := minAuxIn_le S'
   rcases h with ⟨hs, hg⟩ | ⟨hp, hg | ⟨hg, hne, haux⟩⟩
-  · have hcard := Finset.card_le_card hg
-    have hpot := hs.potential
-    rw [config_ca] at hpot
-    refine ⟨?_, hs.valid, hpot, hs.a_le⟩
-    unfold refuterMeasure
+  · have := Finset.card_le_card hg
     have := hs.lt
     have := hs.a_le
-    omega
+    refine ⟨?_, hs.valid, by simpa only [config_ca] using hs.potential, hs.a_le⟩
+    dsimp only [refuterMeasure]; omega
   all_goals
     have ha := hp.a_eq
     refine ⟨?_, hp.valid, by have := hp.W_le; omega, ha.le⟩
@@ -797,12 +793,18 @@ theorem mem_gates_of_chooseStep?_moveAffine {n} {S : State n} {J : ℕ}
   obtain ⟨_, -, -, hspec⟩ := chooseStep?_spec h
   exact (findMovable_eq_some hspec.2.2.2.2).1
 
-/-- The refuter finds an input on which any circuit satisfying
-`C.program.cost binaryB2Cost + 9 * d < 4 * n` disagrees with a `d`-affine disperser. -/
-theorem refute_correct_of_cost_lt {n d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1)
+/-- Every point returned by `refuteSearch` is an input on which `C` and `f` disagree. No
+hypothesis on `C`, `f` or `d` is needed. -/
+theorem refuteSearch_spec {n d : ℕ} {C : Circuit (fullSignature 2 Bool) n 1}
+    {f : BitString n → Bool} {x : BitString n} (h : refuteSearch C f d = some x) :
+    C.eval fullInterpretation x 0 ≠ f x :=
+  findCounterexample_spec C f _ h
+
+/-- The search of the refuter returns a point for any circuit satisfying
+`C.program.cost binaryB2Cost + 9 * d < 4 * n` and any `d`-affine disperser. -/
+theorem refuteSearch_isSome_of_cost_lt {n d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1)
     (f : BitString n → Bool) (hf : IsAffineDisperser f d)
-    (hC : C.program.cost binaryB2Cost + 9 * d < 4 * n) :
-    C.eval fullInterpretation (@refute n d C f) 0 ≠ f (@refute n d C f) := by
+    (hC : C.program.cost binaryB2Cost + 9 * d < 4 * n) : (refuteSearch C f d).isSome := by
   have hinit : (initialState C).Valid (fun x => C.eval fullInterpretation x 0) :=
     initialState_valid fun x => funext fun i => congrArg (C.eval fullInterpretation x)
       (Fin.eq_zero i)
@@ -812,10 +814,25 @@ theorem refute_correct_of_cost_lt {n d : ℕ} (C : Circuit (fullSignature 2 Bool
     have := initialState_a C
     have := initialState_W_le C
     omega
-  obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (findCounterexample_isSome C f hf hval hterm ha
-    fun u hu => findAffineRep_spec hval.wf hu)
-  simp only [refute, hx]
-  exact findCounterexample_spec C f _ hx
+  exact findCounterexample_isSome C f hf hval hterm ha fun u hu => findAffineRep_spec hval.wf hu
+
+/-- The search of the refuter returns a point for any circuit of size `< 4n - 9d` and any
+`d`-affine disperser. -/
+theorem refuteSearch_isSome {n d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1)
+    (f : BitString n → Bool) (hf : IsAffineDisperser f d) (hC : C.size + 9 * d < 4 * n) :
+    (refuteSearch C f d).isSome :=
+  refuteSearch_isSome_of_cost_lt C f hf
+    ((Nat.add_le_add_right (cost_binaryB2Cost_le_size C) _).trans_lt hC)
+
+/-- The refuter finds an input on which any circuit satisfying
+`C.program.cost binaryB2Cost + 9 * d < 4 * n` disagrees with a `d`-affine disperser. -/
+theorem refute_correct_of_cost_lt {n d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1)
+    (f : BitString n → Bool) (hf : IsAffineDisperser f d)
+    (hC : C.program.cost binaryB2Cost + 9 * d < 4 * n) :
+    C.eval fullInterpretation (@refute n d C f) 0 ≠ f (@refute n d C f) := by
+  obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (refuteSearch_isSome_of_cost_lt C f hf hC)
+  rw [refute, hx]
+  exact refuteSearch_spec hx
 
 /-- The refuter finds an input on which a circuit of size `< 4n - 9d` disagrees with a
 `d`-affine disperser. -/

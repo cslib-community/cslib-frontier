@@ -15,6 +15,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 A caller forwards the active callee's selectors on the original input. At first halt, one
 false selector returns the reply. The parser preserves the unused suffix for subsequent calls.
 The call decomposition relates this parser to first-halting replays of the caller.
+A common clock of the caller adds the clock of the callee, one return selector and a clock of the
+states entered by the return.
 -/
 
 public section
@@ -144,9 +146,9 @@ theorem readReply_commonPrefix {β γ : Type} (callee : NondeterministicQueryMac
 
 /-- If a selector stream runs past a common clock, it contains a first-halting callback
 prefix within that clock and at least one subsequent selector. -/
-theorem exists_firstHalting_prefix_with_next {β : Type} (callee : NondeterministicQueryMachine β)
-    (input bits : List Bool) (s : β) (clock : ℕ)
-    (hclock : (callee.withInit s).HaltsWithin input clock)
+theorem exists_firstHalting_prefix_with_next {β : Type}
+    (callee : NondeterministicQueryMachine β) (input bits : List Bool) (s : β) (clock : ℕ)
+    (hclock : callee.HaltsFrom input s clock)
     (hlen : clock < bits.length) :
     ∃ callBits selector rest, bits = callBits ++ selector :: rest ∧ callBits.length ≤ clock ∧
       callee.FirstHalting input callBits s := by
@@ -165,7 +167,7 @@ theorem successful_call_iff {α β γ : Type}
     (outer : NondeterministicQueryMachine α) (callee : NondeterministicQueryMachine β)
     (input : List Bool) (wrap : β → α) (ret : β → Option γ) (resume : γ → α)
     (reject final : α) (hreject : outer.halted reject = true) (hne : reject ≠ final)
-    (hfinal : outer.halted final = true) (hwrap : ∀ s, outer.halted (wrap s) = false)
+    (hwrap : ∀ s, outer.halted (wrap s) = false)
     (hlive : ∀ s bit, callee.halted s = false →
       outer.step input (wrap s) bit = wrap (callee.step input s bit))
     (hreturn : ∀ s bit, callee.halted s = true →
@@ -187,9 +189,8 @@ theorem successful_call_iff {α β γ : Type}
       outer.replay_cons]
   constructor
   · rintro ⟨hfirst, hend⟩
-    have hh : outer.halted (outer.replay input bits (wrap s)) = true := hend ▸ hfinal
     obtain ⟨callBits, bit, rest, rfl, hc, _⟩ :=
-      split_call outer callee input wrap hwrap hlive bits s hh
+      split_call outer callee input wrap hwrap hlive bits s hfirst.1
     have hs := (finish callBits rest bit hc).mp ⟨hfirst, hend⟩
     rw [hreturn _ _ hc.1] at hs
     cases bit
@@ -207,5 +208,24 @@ theorem successful_call_iff {α β γ : Type}
     obtain ⟨callBits, rfl, hc, hret⟩ := (readReply_iff _ _ _ _ _ _ _).mp hread
     apply (finish callBits rest false hc).mpr
     simpa only [hreturn _ _ hc.1, Bool.false_eq_true, ite_false, hret, Option.elim_some] using hs
+
+/-- **The clock of a call**: a caller suspended at a same-input callback halts on every branch
+within the clock of the callback, one return selector, and a common clock of the states entered
+by the return. -/
+theorem haltsFrom_call {α β : Type} (outer : NondeterministicQueryMachine α)
+    (callee : NondeterministicQueryMachine β) (input : List Bool) (wrap : β → α)
+    (hlive : ∀ s bit, callee.halted s = false →
+      outer.step input (wrap s) bit = wrap (callee.step input s bit))
+    (s : β) {clock rest : ℕ} (hclock : callee.HaltsFrom input s clock)
+    (hreturn : ∀ bits bit, callee.FirstHalting input bits s →
+      outer.HaltsFrom input (outer.step input (wrap (callee.replay input bits s)) bit) rest) :
+    outer.HaltsFrom input (wrap s) (clock + 1 + rest) := by
+  intro bits hlen
+  obtain ⟨callBits, bit, suffix, rfl, hcl, hfirst⟩ :=
+    exists_firstHalting_prefix_with_next callee input bits s clock hclock (by omega)
+  rw [List.length_append, List.length_cons] at hlen
+  rw [outer.replay_append, outer.replay_map_of_live input callee wrap hlive callBits s hfirst.2,
+    outer.replay_cons]
+  exact (hreturn callBits bit hfirst).mono (show rest ≤ suffix.length by omega) suffix rfl
 
 end Turing.NondeterministicQueryMachine

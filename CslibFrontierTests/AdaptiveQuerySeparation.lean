@@ -7,7 +7,10 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Probability.Fooling.DecisionTree
 import CslibFrontier.Probability.Fooling.DecisionTree.Separation
+import CslibFrontier.Probability.KWiseIndependent.Polynomial
+import Mathlib.Algebra.Field.ZMod
 
 /-! The four-bit three-query exception and the first cyclic matching case both give
 distinguishing gap one half while their fixed-query errors are strictly smaller. -/
@@ -46,3 +49,33 @@ example :
   norm_num
 
 end CslibFrontierTests.AdaptiveQuerySeparation
+
+namespace CslibFrontierTests.AdaptiveIndependence
+
+open Cslib Cslib.Probability Finset
+open scoped Cslib.Probability.PMF
+
+/-- One bit as a one-bit block. -/
+noncomputable def bitBlock : ZMod 2 ≃ (Fin 1 → Bool) :=
+  Fintype.equivOfCardEq (by simp)
+
+/-- The line hash over `ZMod 2`, with each value written as a one-bit block. -/
+noncomputable abbrev lineGen (c : Fin 2 → ZMod 2) (x : ZMod 2) : Fin 1 → Bool :=
+  bitBlock (polynomialHash c x)
+
+theorem isKWiseIndependentHash_lineGen : IsKWiseIndependentHash 2 lineGen :=
+  IsKWiseIndependentHash.map_equiv (isKWiseIndependentHash_polynomialHash (F := ZMod 2) 2)
+    bitBlock
+
+/-- Read the bit of block `0`; if it is `1`, also read the bit of block `1`. -/
+def twoBlockTest : DecisionTree (ZMod 2 × Fin 1) Bool :=
+  .node (0, 0) (.leaf false) (.node (1, 0) (.leaf false) (.leaf true))
+
+example :
+    (PMF.uniformOfFintype (Fin 2 → ZMod 2)).map
+        (fun s => twoBlockTest.eval (Function.uncurry (lineGen s))) =
+      (PMF.uniformOfFintype (ZMod 2 × Fin 1 → Bool)).map twoBlockTest.eval :=
+  isKWiseIndependentHash_lineGen.map_eval_eq twoBlockTest fun z =>
+    card_image_le.trans ((twoBlockTest.card_queries_le_depth z).trans (by decide))
+
+end CslibFrontierTests.AdaptiveIndependence

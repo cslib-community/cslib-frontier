@@ -7,6 +7,9 @@ queue starts from the newest validated build instead of the caches that complete
 builds publish, which lag it. Lake then recompiles whatever the newer commits changed.
 `restore --pr-base` looks up only the main parent of GitHub's checked-out PR merge commit.
 
+After a remote miss, `restore --pr-publication` can seed a hosted PR's Lake cache from
+a successful main push's per-module publication. It never replaces the root build.
+
 This optional cache never replaces validation. Only the latest current attempt of the
 authoritative Lean workflow may supply an artifact; misses leave the normal build to run.
 Reusable root build outputs are validated and swapped as a unit, preserving Lake's
@@ -34,27 +37,30 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from urllib.parse import urlencode
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "cache"))
 from bounded import UnsafeShutdown, interruptible, run as bounded_run  # noqa: E402
+import ranged_artifact  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_FILE = "lean_action_ci.yml"
 WORKFLOW_PATH = f".github/workflows/{WORKFLOW_FILE}"
 INPUTS = ("lean-toolchain", "lake-manifest.json", "lakefile.toml")
-# Payload bounds. On 2026-11-08 a full build was 101,848 files and 4.64 GB, packing to 1.67 GB;
-# on 2026-11-21 a full build was 172,812 files and 7.53 GB, packing to 2.64 GB. These bounds
-# keep ~2.9x file / ~2.9x raw / ~3.2x compressed headroom; a miss is reported as a workflow
-# warning so that outgrowing them again is visible.
-MAX_FILES = 500_000
-MAX_BYTES = 20 * 1024 ** 3
-MAX_ARCHIVE_BYTES = 8 * 1024 ** 3
+# Keep at least twice the observed payload (test_limits_hold_a_measured_full_build).
+MAX_FILES = 750_000
+MAX_BYTES = 48 * 1024 ** 3
+MAX_ARCHIVE_BYTES = 16 * 1024 ** 3
 MAX_METADATA_BYTES = 64 * 1024
 # Download budget for an archive of up to MAX_ARCHIVE_BYTES, inside the step's 10 minutes.
 DOWNLOAD_SECONDS = 480
+# The part of that budget that parallel range requests may use before `gh run download` gets the
+# rest. They took 7 to 11 seconds for a 4.6 GB archive on Namespace runners and 66 seconds on
+# `ubuntu-24.04` on 2026-12-02 (#10473).
+RANGED_SECONDS = 120
 # First-parent ancestors that `restore --ancestor` considers, nearest first. Every commit that
 # lands through the queue has a handoff for two days, so the nearest one is normally one or two
 # commits back: the tip of `main` when the group was formed, behind any queue entries ahead of it
@@ -439,6 +445,11 @@ def _scan_build_outputs(build: Path) -> tuple[list[tuple[str, str, os.stat_resul
 
 def pack(root: Path, output: Path, env: dict) -> str:
     context = source_context(root, env, "merge_group")
+    outcome = env.get("PACKAGES_CACHE_OUTCOME", "")
+    hit = env.get("PACKAGES_CACHE_HIT", "")
+    require(outcome == "success" and hit == "true",
+            "Dependencies were not restored from the Actions packages cache "
+            f"(outcome={outcome or 'unset'!r}, cache-hit={hit or 'unset'!r})")
     run_id, attempt = (int(env.get(key, "0")) for key in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT"))
     require(positive(run_id) and positive(attempt), "Invalid producer run identity")
     require(not output.resolve().is_relative_to(root.resolve()),
@@ -510,13 +521,17 @@ def pack(root: Path, output: Path, env: dict) -> str:
     return name
 
 
-def check_run(run: dict, context: dict, workflow_id: int) -> None:
+def check_run(run: dict, context: dict, workflow_id: int, *, publication=False) -> None:
     require(isinstance(run, dict), "Malformed workflow run")
-    require(run.get("head_sha") == context["source_sha"] and run.get("event") == "merge_group",
-            "Run is not the exact-source merge group")
     branch = run.get("head_branch", "")
-    require(isinstance(branch, str) and branch.startswith("gh-readonly-queue/main/")
-            and len(branch) > len("gh-readonly-queue/main/"), "Run is not from the main merge queue")
+    if publication:
+        require(run.get("head_sha") == context["source_sha"] and run.get("event") == "push"
+                and branch == "main", "Run is not the exact main push")
+    else:
+        require(run.get("head_sha") == context["source_sha"] and run.get("event") == "merge_group",
+                "Run is not the exact-source merge group")
+        require(isinstance(branch, str) and branch.startswith("gh-readonly-queue/main/")
+                and len(branch) > len("gh-readonly-queue/main/"), "Run is not from the main merge queue")
     require(run.get("workflow_id") == workflow_id and run.get("path") == WORKFLOW_PATH,
             "Wrong Lean workflow identity")
     repo, head = run.get("repository"), run.get("head_repository")
@@ -529,9 +544,11 @@ def check_run(run: dict, context: dict, workflow_id: int) -> None:
             "Malformed run identity")
 
 
-def latest_success(api, context: dict, workflow_id: int) -> dict:
+def latest_success(api, context: dict, workflow_id: int, *, publication=False) -> dict:
     repository = context["repository"]
-    query = urlencode({"head_sha": context["source_sha"], "event": "merge_group", "per_page": 100})
+    label = "main push" if publication else "merge-group"
+    source = {"event": "push", "branch": "main"} if publication else {"event": "merge_group"}
+    query = urlencode({"head_sha": context["source_sha"], **source, "per_page": 100})
     pages = api(f"repos/{repository}/actions/workflows/{workflow_id}/runs?{query}", paginate=True)
     require(isinstance(pages, list) and bool(pages), "Malformed run listing")
     runs = []
@@ -540,23 +557,27 @@ def latest_success(api, context: dict, workflow_id: int) -> dict:
                 "Malformed run page")
         runs.extend(page["workflow_runs"])
     require(bool(runs) and all(page.get("total_count") == len(runs) for page in pages),
-            "No complete exact-source merge-group listing")
+            f"No complete exact-source {label} listing")
     for run in runs:
-        check_run(run, context, workflow_id)
+        check_run(run, context, workflow_id, publication=publication)
     require(len({run["id"] for run in runs}) == len(runs)
             and len({run["run_number"] for run in runs}) == len(runs), "Ambiguous latest run")
     selected = max(runs, key=lambda run: run["run_number"])
     current = api(f"repos/{repository}/actions/runs/{selected['id']}")
-    check_run(current, context, workflow_id)
+    check_run(current, context, workflow_id, publication=publication)
     require(current["id"] == selected["id"] and current["run_number"] == selected["run_number"]
             and current["run_attempt"] >= selected["run_attempt"], "Run identity changed")
     require(current.get("status") == "completed" and current.get("conclusion") == "success",
-            "Latest current merge-group attempt has not succeeded")
+            f"Latest current {label} attempt has not succeeded")
     return current
 
 
 def find_artifact(api, context: dict, run: dict) -> dict:
     name = artifact_name(context, run["id"], run["run_attempt"])
+    return named_artifact(api, context, run, name)
+
+
+def named_artifact(api, context: dict, run: dict, name: str) -> dict:
     pages = api(f"repos/{context['repository']}/actions/runs/{run['id']}/artifacts?per_page=100",
                 paginate=True)
     require(isinstance(pages, list) and bool(pages), "Malformed artifact listing")
@@ -625,6 +646,10 @@ def unpack(download: Path, stage: Path, context: dict, run: dict) -> Path:
             and inventory.get("compressed_bytes") == archive.stat().st_size
             and inventory.get("sha256") == digest(archive), "Invalid archive inventory or digest")
     expected_files, expected_bytes = inventory["files"], inventory["bytes"]
+    # The archive and old build still occupy this volume. Allow for block rounding and directories.
+    required = expected_bytes + 8192 * expected_files
+    free = shutil.disk_usage(download).free
+    require(free >= required, f"Insufficient handoff space: need {required} bytes, have {free}")
     seen, size = set(), 0
     current_umask = os.umask(0o022)
     os.umask(current_umask)
@@ -1021,8 +1046,47 @@ def install_build(root: Path, staged: Path, backup: Path, *, retain_ltars: bool 
     return retained
 
 
-def download_handoff(repository: str, run_id: int, name: str, destination: Path) -> None:
-    gh_download_artifact(repository, run_id, name, destination, timeout=DOWNLOAD_SECONDS)
+def ranged_download(repository: str, run_id: int, name: str, destination: Path, env: dict, *,
+                    api=gh_get, fetch=ranged_artifact.fetch) -> str | None:
+    """Download the artifact's two files with parallel range requests (scripts/cache/README.md).
+
+    Returns None on success, else why `gh run download` has to do it; `destination` is then
+    empty. The files are validated by `unpack` exactly as after `gh run download`.
+    """
+    if env.get("HANDOFF_DOWNLOAD", "").strip().lower() == "gh":
+        return "HANDOFF_DOWNLOAD is `gh`"
+    token = env.get("GH_TOKEN") or env.get("GITHUB_TOKEN")
+    if not token:
+        return "no GH_TOKEN or GITHUB_TOKEN"
+    try:
+        listing = api(f"repos/{repository}/actions/runs/{run_id}/artifacts?"
+                      + urlencode({"name": name, "per_page": 100}))
+        matches = [item for item in listing["artifacts"]
+                   if isinstance(item, dict) and item.get("name") == name]
+        require(len(matches) == 1 and positive(matches[0].get("id")),
+                "the run does not list exactly one artifact of that name")
+        size = fetch(repository, matches[0]["id"], destination,
+                     {"build.tar.gz": MAX_ARCHIVE_BYTES, "metadata.json": MAX_METADATA_BYTES},
+                     token=token, seconds=RANGED_SECONDS)
+    except (ranged_artifact.Unavailable, Rejected, subprocess.SubprocessError, OSError,
+            ValueError, KeyError, TypeError) as error:
+        for leftover in destination.iterdir():
+            leftover.unlink()
+        return str(error) or type(error).__name__
+    print(f"Build handoff download: {size} bytes over parallel range requests")
+    return None
+
+
+def download_handoff(repository: str, run_id: int, name: str, destination: Path,
+                     env: dict | None = None) -> None:
+    deadline = time.monotonic() + DOWNLOAD_SECONDS
+    reason = ranged_download(repository, run_id, name, destination,
+                             os.environ if env is None else env)
+    if reason is None:
+        return
+    print(f"Build handoff download: using `gh run download` ({reason})")
+    gh_download_artifact(repository, run_id, name, destination,
+                         timeout=max(1, int(deadline - time.monotonic())))
 
 
 def authoritative_workflow(api, repository: str) -> int:
@@ -1043,9 +1107,13 @@ def install_handoff(root: Path, context: dict, workflow_id: int, run: dict, arti
     try:
         download = stage / "download"
         download.mkdir()
+        started = time.monotonic()
         downloader(context["repository"], run["id"], artifact["name"], download)
+        downloaded = time.monotonic()
         staged = unpack(download, stage / "unpacked", context, run)
-        # Reclaim the ~2.6 GB compressed archive before swapping `.lake/build`.
+        print(f"Build handoff timing: download {downloaded - started:.1f} s, "
+              f"unpack {time.monotonic() - downloaded:.1f} s", flush=True)
+        # Reclaim the compressed archive before swapping `.lake/build`.
         (download / "build.tar.gz").unlink(missing_ok=True)
         current = latest_success(api, context, workflow_id)
         require((current["id"], current["run_attempt"]) == (run["id"], run["run_attempt"]),
@@ -1139,6 +1207,80 @@ def restore_ancestor(root: Path, env: dict, *, api=gh_get, downloader=download_h
                    f"merge-group build (nearest: {nearest})")
 
 
+def unstage_publication(root: Path, directory: Path, revision: str, env: dict) -> None:
+    """Invert publish.stage in a private directory, then let Lake import its own cache format."""
+    import publish
+    import restore as remote
+
+    require(env.get("GITHUB_ENV"), "Missing job environment file")
+    data, mapping = publish.validate(directory)
+    require(data["revision"] == revision and data["toolchain"] == remote.read_toolchain_scope(root),
+            "Publication source or toolchain changed")
+    _, entries = remote.read_output_mapping(mapping)
+    archives = {json.loads(row)[1] for row in entries.values()}
+    source = directory / "a0" / publish.SCOPE
+    require(archives == {path.stem + ".ltar" for path in source.glob("*.art")},
+            "Publication mapping and archives disagree")
+    staging = directory / "staging"
+    staging.mkdir()
+    mapping.rename(staging / "outputs.jsonl")
+    for name in archives:
+        (source / Path(name).with_suffix(".art")).rename(staging / name)
+
+    # A timeout must not leave partial artifacts visible to the build. Only advertise this
+    # job-local cache after Lake has accepted the entire publication. Never pass GH_TOKEN to Lake.
+    cache = Path(tempfile.mkdtemp(prefix="pr-cache-", dir=root / ".lake"))
+    child = {**env, "LAKE_CACHE_DIR": str(cache)}
+    child.pop("GH_TOKEN", None)
+    child.pop("GITHUB_ENV", None)
+    try:
+        with interruptible():
+            result = bounded_run(["lake", "cache", "unstage", str(staging)], cwd=root,
+                                 env=child, timeout=120)
+        require(result.returncode == 0, "Lake could not import the publication")
+        with Path(env["GITHUB_ENV"]).open("a", encoding="utf-8") as output:
+            print(f"LAKE_CACHE_DIR={cache}", file=output)
+    except (OSError, Rejected, KeyboardInterrupt):
+        shutil.rmtree(cache, ignore_errors=True)
+        raise
+
+
+def restore_publication(root: Path, env: dict, *, api=gh_get, downloader=gh_download_artifact):
+    """Try one main publication after the remote reader has deepened the PR checkout."""
+    import restore as remote
+
+    base = pr_base_context(root, env)
+    # The publication format predates recovery generations. Never import it after a rotation.
+    require(base["cache_recovery_generation"] == "0", "Unversioned publication after recovery")
+    require(env.get("RUNNER_ENVIRONMENT") == "github-hosted", "Expected a GitHub-hosted runner")
+    if (root / ".lake/build/lib/lean/CslibFrontier").exists():
+        return
+    repository = base["repository"]
+    workflow = authoritative_workflow(api, repository)
+    runs = api(f"repos/{repository}/actions/workflows/{workflow}/runs"
+               "?branch=main&event=push&status=success&per_page=100")["workflow_runs"]
+    published = {run["head_sha"] for run in runs}
+    parents = remote.base_revisions(root)
+    require(parents and parents[0] == base["source_sha"], "PR base is missing")
+    sha = next((rev for rev in parents if rev in published), None)
+    require(sha and all(subprocess.check_output(["git", "cat-file", "blob", f"{sha}:{name}"],
+                                                cwd=root) == (root / name).read_bytes()
+                        for name in INPUTS), "No main publication on matching pins")
+    context = {**base, "source_sha": sha}
+    run = latest_success(api, context, workflow, publication=True)
+    name = f"lake-publication-{sha}-{run['run_attempt']}"
+    artifact = named_artifact(api, context, run, name)
+    require(artifact["size_in_bytes"] <= 4 * 1024 ** 3, "Publication is too large")
+    with tempfile.TemporaryDirectory(prefix="pr-publication-") as temp:
+        downloader(repository, run["id"], name, Path(temp), timeout=180)
+        current = latest_success(api, context, workflow, publication=True)
+        require((current["id"], current["run_attempt"]) == (run["id"], run["run_attempt"])
+                and named_artifact(api, context, current, name)["id"] == artifact["id"]
+                and pr_base_context(root, env) == base, "Publication source changed during download")
+        unstage_publication(root, Path(temp), sha, env)
+    print(f"Restored Lake cache from main publication {sha}, run {run['id']}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -1148,21 +1290,22 @@ def main() -> int:
                       help="in a merge group, restore the nearest compatible first-parent build")
     mode.add_argument("--pr-base", action="store_true",
                       help="in a main-targeting PR, restore the exact base parent's merge-group build")
+    mode.add_argument("--pr-publication", action="store_true",
+                      help="after a cold PR cache miss, try a main push's publication")
     args = parser.parse_args()
     try:
         if args.command == "pack":
             pack(ROOT, args.output, os.environ)
         elif args.ancestor:
             restore_ancestor(ROOT, os.environ)
+        elif args.pr_publication:
+            restore_publication(ROOT, os.environ)
         elif args.pr_base:
             restore(ROOT, os.environ, pr_base=True)
         else:
             restore(ROOT, os.environ)
     except UnsafeShutdown as error:
-        # As in scripts/cache/restore.py: a fetch whose processes could not be stopped is an
-        # error, not a miss. Nothing has been downloaded or installed. Exit status 125 is the
-        # only one the workflow treats as fatal: its next step fails the job on it, before any
-        # other Git, cache or build step runs.
+        # Never start the build beside an unconfirmed Git or Lake writer.
         print(f"error: {error}", file=sys.stderr)
         return 125
     except (Rejected, OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError,

@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionAtom
 import CslibFrontier.Computability.LogSpaceDerandomization.TrueSampleMeans
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Shared correction sampling laws and child-function recipes
@@ -243,32 +242,24 @@ variable (I : ℝ → ℝ → ℝ) (τ ρ Q γ : ℝ → ℝ) (K Kc : ℕ) (f : 
 
 /-- Arbitrary preparatory/vector children cannot enlarge the row support of the first gate. -/
 theorem card_filter_normalized_row_ne_zero_lt (x : V) (hK : 0 < K) {e g : ℝ}
-    (he : 0 ≤ e) (hQ : ∀ d, d ≤ e → Q d = 0) (hg : g ≤ e)
+    (hQ : ∀ d, d ≤ e → Q d = 0) (hg : g ≤ e)
     (hρ : ∀ r, g ≤ r → ρ r = 0) :
     #{y ∈ ({w | Z σ.2 w} : Finset V) |
-      normalized I τ ρ Q γ K Kc f Xs Z Zt input prep maximum σ x y ≠ 0} < K := by
-  refine lt_of_le_of_lt (card_le_card fun y hy => ?_)
-    (card_filter_mul_rowGate_ne_zero_lt (G := input) (a := f)
-      {w | Z σ.2 w} x hK he hQ hg hρ)
-  rw [mem_filter] at hy ⊢
-  refine ⟨hy.1, fun h0 => hy.2 ?_⟩
-  unfold normalized
-  split_ifs <;> simp [← mul_assoc, h0]
+      normalized I τ ρ Q γ K Kc f Xs Z Zt input prep maximum σ x y ≠ 0} < K :=
+  card_filter_row_ne_zero_lt_of_rowGate (f := f) (G := input) hK hQ hg hρ x fun y _ h0 => by
+    unfold normalized; split_ifs <;> simp [← mul_assoc, h0]
 
 /-- The incoming rank on the completed raw table bounds column support after any substitutions. -/
 theorem card_filter_normalized_col_ne_zero_lt (y : V) (hKc : 0 < Kc)
     (hIQ : ∀ v r, Q v ≠ 0 → ρ r ≠ 0 → I v r = 1)
     {g : ℝ} (hg : g ≤ 1) (hτ : ∀ r, g ≤ r → τ r = 0) :
     #{x ∈ ({w | Xs σ.1 w} : Finset V) |
-      normalized I τ ρ Q γ K Kc f Xs Z Zt input prep maximum σ x y ≠ 0} < Kc := by
-  by_contra! hle
-  have hgate : incomingGate I τ K Kc f input {w | Xs σ.1 w} {w | Z σ.2 w} y = 0 := by
-    refine incomingGate_eq_zero hKc hg hτ (hle.trans (card_le_card fun x hx => ?_))
-    rw [mem_filter] at hx ⊢
-    exact ⟨hx.1, le_of_eq (hIQ _ _ (fun hQ => hx.2 (by simp [normalized, hQ]))
-      (fun hρ => hx.2 (by simp [normalized, rowGate, hρ]))).symm⟩
-  obtain ⟨x, hx⟩ := card_pos.mp (hKc.trans_le hle)
-  exact (mem_filter.mp hx).2 (by simp [normalized, hgate])
+      normalized I τ ρ Q γ K Kc f Xs Z Zt input prep maximum σ x y ≠ 0} < Kc :=
+  card_filter_col_ne_zero_lt_of_incomingGate (I := I) (τ := τ) (K := K) (f := f) (G := input)
+    (T := {w | Z σ.2 w}) hKc hIQ hg hτ y
+    (fun x _ hQ => by simp [normalized, hQ])
+    (fun x _ hρ => by simp [normalized, hρ])
+    (fun x _ hτ => by simp [normalized, hτ])
 
 end Support
 

@@ -451,6 +451,29 @@ topology and the output, placed in the evaluator's view. -/
     let V ← simulate C.topology F tw (yI ⟨1, Finset.mem_singleton_self 1⟩)
     return singletonView (evaluatorView C (xI ⟨1, Finset.mem_singleton_self 1⟩) V)
 
+private theorem semiHonestAdvantage_evaluator_eq_garbling [Fintype K] [Nonempty K]
+    {C : Circuit σ (n₀ + n₁) m} {sc : Schedule 2 (batchOTSpec n₁ (K × Bool))} {Out : Fin 2 → Type}
+    {P : Protocol 2 (batchOTSpec n₁ (K × Bool)) sc (YaoIn n₀ n₁) (YaoCoins C K) Out}
+    {f : ((i : Fin 2) → YaoIn n₀ n₁ i) → (i : Fin 2) → Out i}
+    {sim : CoalitionSimulator sc (YaoIn n₀ n₁) (YaoCoins C K) Out {1}}
+    {I : Interpretation σ Bool} {F : K → T → K × Bool} {tw : Slot C.topology → T}
+    {x : (i : Fin 2) → YaoIn n₀ n₁ i}
+    {mkView : View C.topology K → PartyView (YaoIn n₀ n₁) (YaoCoins C K) sc 1} {D}
+    (hsim : sim (({1} : Finset (Fin 2)).restrict x) (({1} : Finset (Fin 2)).restrict (f x)) = do
+      let V ← simulate C.topology F tw (C.eval I (yaoInput x))
+      return singletonView (mkView V))
+    (hreal : P.realJoint (batchOTWorld n₁ (K × Bool)) {1} x =
+      (ProbComp.eval (garble C I F tw)).map fun G =>
+        (singletonView (mkView (G.view (yaoInput x))), f x)) :
+    semiHonestAdvantage P (batchOTWorld n₁ (K × Bool)) (.ofDeterministic f) {1} sim x D =
+      Game.advantage (realGame C I F tw (yaoInput x) fun V => D (singletonView (mkView V), f x))
+        (simGame C I F tw (yaoInput x) fun V => D (singletonView (mkView V), f x)) := by
+  rw [semiHonestAdvantage, Game.advantage_comm]
+  congr 1
+  · rw [hreal, PMF.bind_map, realGame, ProbComp.eval_bind]
+    rfl
+  · simp only [pmf_norm, idealJoint, Functionality.ofDeterministic, hsim, simGame]
+
 section
 
 variable [Fintype K] [Nonempty K] [Fintype T] [DecidableEq T]
@@ -467,20 +490,9 @@ theorem semiHonestAdvantage_yao_evaluator_le (C : Circuit σ (n₀ + n₁) m)
     semiHonestAdvantage (yaoProtocol C I F tw) (batchOTWorld n₁ (K × Bool)) (yaoFunctionality C I)
         {1} (yaoEvaluatorSim C F tw) x D ≤
       ∑ j ∈ Finset.range (n₀ + n₁ + C.size), PRF.advantage F (reduction C I F tw (yaoInput x)
-        (yaoEvaluatorDistinguisher C (x 1) (C.eval I (yaoInput x)) D) j) := by
-  have hideal : ProbComp.eval (idealJoint (yaoFunctionality C I) {1} (yaoEvaluatorSim C F tw) x >>=
-      D) = simGame C I F tw (yaoInput x)
-        (yaoEvaluatorDistinguisher C (x 1) (C.eval I (yaoInput x)) D) := by
-    simp only [pmf_norm, idealJoint, yaoFunctionality, Functionality.ofDeterministic,
-      yaoEvaluatorSim, simGame]
-    rfl
-  have hreal : ((yaoProtocol C I F tw).realJoint (batchOTWorld n₁ (K × Bool)) {1} x).bind
-      (fun r => ProbComp.eval (D r)) = realGame C I F tw (yaoInput x)
-        (yaoEvaluatorDistinguisher C (x 1) (C.eval I (yaoInput x)) D) := by
-    rw [realJoint_yao_evaluator, PMF.bind_map, realGame, ProbComp.eval_bind]
-    rfl
-  rw [semiHonestAdvantage, hideal, hreal, Game.advantage_comm]
-  exact advantage_realGame_simGame_le C I F tw htw _ _
+        (yaoEvaluatorDistinguisher C (x 1) (C.eval I (yaoInput x)) D) j) :=
+  (semiHonestAdvantage_evaluator_eq_garbling rfl (realJoint_yao_evaluator C I F tw x)).trans_le
+    (advantage_realGame_simGame_le C I F tw htw _ _)
 
 end
 
@@ -621,12 +633,6 @@ private theorem evalWith_yaoBothSteps [Fintype K] [Nonempty K]
     evalWith_yaoReturnSteps]
   exact PMF.pure_map _ _
 
-private theorem eval_pi_yaoBothSampleCoins [Fintype K] [Nonempty K] (C : Circuit σ (n₀ + n₁) m)
-    (I : Interpretation σ Bool) (F : K → T → K × Bool) (tw : Slot C.topology → T) :
-    ProbComp.eval (OracleComp.pi (yaoBothProtocol C I F tw).sampleCoins) =
-      (ProbComp.eval (sampleGarblerCoins C K)).map (yaoCoins C) :=
-  eval_pi_yaoSampleCoins C I F tw
-
 /-- The views and outputs of a run of `yaoBothProtocol`, from the garbler's coins. -/
 private theorem evalWith_yaoBoth [Fintype K] [Nonempty K]
     (C : Circuit σ (n₀ + n₁) m) (I : Interpretation σ Bool) (F : K → T → K × Bool)
@@ -636,7 +642,9 @@ private theorem evalWith_yaoBoth [Fintype K] [Nonempty K]
         (fun i => ⟨x i, yaoCoins C c i,
             yaoBothReceived C I F tw (fun i => (x i, yaoCoins C c i)) (C.eval I (yaoInput x)) i⟩,
           fun _ => C.eval I (yaoInput x)) := by
-  rw [Protocol.evalWith_eq, eval_pi_yaoBothSampleCoins, PMF.bind_map, ← PMF.bind_pure_comp]
+  rw [Protocol.evalWith_eq, show (yaoBothProtocol C I F tw).sampleCoins =
+    (yaoProtocol C I F tw).sampleCoins from rfl, eval_pi_yaoSampleCoins, PMF.bind_map,
+    ← PMF.bind_pure_comp]
   refine congrArg (PMF.bind _) (funext fun c => ?_)
   simp only [Function.comp_apply, evalWith_yaoBothSteps, PMF.pure_map]
   refine congrArg PMF.pure (Prod.ext rfl (funext fun i => ?_))
@@ -744,19 +752,8 @@ theorem semiHonestAdvantage_yaoBoth_evaluator_eq [Fintype K] [Nonempty K]
         (realGame C I F tw (yaoInput x)
           (yaoBothEvaluatorDistinguisher C (x 1) (C.eval I (yaoInput x)) D))
         (simGame C I F tw (yaoInput x)
-          (yaoBothEvaluatorDistinguisher C (x 1) (C.eval I (yaoInput x)) D)) := by
-  have hideal : ProbComp.eval (idealJoint (yaoBothFunctionality C I) {1}
-      (yaoBothEvaluatorSim C F tw) x >>= D) = simGame C I F tw (yaoInput x)
-        (yaoBothEvaluatorDistinguisher C (x 1) (C.eval I (yaoInput x)) D) := by
-    simp only [pmf_norm, idealJoint, yaoBothFunctionality, Functionality.ofDeterministic,
-      yaoBothEvaluatorSim, simGame]
-    rfl
-  have hreal : ((yaoBothProtocol C I F tw).realJoint (batchOTWorld n₁ (K × Bool)) {1} x).bind
-      (fun r => ProbComp.eval (D r)) = realGame C I F tw (yaoInput x)
-        (yaoBothEvaluatorDistinguisher C (x 1) (C.eval I (yaoInput x)) D) := by
-    rw [realJoint_yaoBoth_evaluator, PMF.bind_map, realGame, ProbComp.eval_bind]
-    rfl
-  rw [semiHonestAdvantage, hideal, hreal, Game.advantage_comm]
+          (yaoBothEvaluatorDistinguisher C (x 1) (C.eval I (yaoInput x)) D)) :=
+  semiHonestAdvantage_evaluator_eq_garbling rfl (realJoint_yaoBoth_evaluator C I F tw x)
 
 variable [Fintype K] [Nonempty K] [Fintype T] [DecidableEq T]
 

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Basic
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Transport
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletion
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntervalOrder
 
 /-!
 # Transport of polygonal realizations along indexed edge equivalences
@@ -35,43 +36,6 @@ theorem transport_symm {G H : Graph} (r : RotationSystem G) (e : Dart G ≃ Dart
     unfold transport
     congr 1
     exact e.permCongr.symm_apply_apply σ
-
-/-- Dart conjugacy retains every literal forward iterate of a rotation. -/
-theorem pow_transport {G H : Graph} (r : RotationSystem G) (e : Dart G ≃ Dart H)
-    (hv : ∀ a b, (e a).vertex = (e b).vertex ↔ a.vertex = b.vertex)
-    (n : ℕ) (a : Dart G) :
-    ((r.transport e hv).rotate ^ n) (e a) = e ((r.rotate ^ n) a) := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    rw [pow_succ', Equiv.Perm.mul_apply, ih, pow_succ', Equiv.Perm.mul_apply]
-    simp [transport]
-
-/-- A dart equivalence preserves first-hit distances, including different vertex fibers. -/
-theorem rotationDistance_transport {G H : Graph} (r : RotationSystem G)
-    (e : Dart G ≃ Dart H)
-    (hv : ∀ a b, (e a).vertex = (e b).vertex ↔ a.vertex = b.vertex) (a b : Dart G) :
-    (r.transport e hv).rotationDistance (e a) (e b) = r.rotationDistance a b := by
-  classical
-  by_cases hab : a.vertex = b.vertex
-  · refine (r.transport e hv).rotationDistance_eq _ _ ((hv a b).mpr hab) _ ?_ fun k hk heq => ?_
-    · rw [r.pow_transport, r.pow_rotationDistance a b hab]
-    · rw [r.pow_transport] at heq
-      exact r.pow_ne_of_lt_rotationDistance a b hab hk (e.injective heq)
-  · have h₁ : ¬r.rotate.SameCycle a b := fun h => hab ((r.sameCycle_iff _ _).mp h)
-    have h₂ : ¬(r.transport e hv).rotate.SameCycle (e a) (e b) :=
-      fun h => hab ((hv a b).mp (((r.transport e hv).sameCycle_iff _ _).mp h))
-    simp only [rotationDistance, h₁, h₂, ↓reduceDIte]
-
-/-- Literal directed rotation intervals commute with dart conjugacy. -/
-theorem mem_rotationInterval_transport {G H : Graph} (r : RotationSystem G)
-    (e : Dart G ≃ Dart H)
-    (hv : ∀ a b, (e a).vertex = (e b).vertex ↔ a.vertex = b.vertex) (a b c : Dart G) :
-    e b ∈ (r.transport e hv).rotationInterval (e a) (e c) ↔
-      b ∈ r.rotationInterval a c := by
-  classical
-  simp only [rotationInterval, r.rotationDistance_transport, Finset.mem_image,
-    r.pow_transport, e.injective.eq_iff]
 
 end RotationSystem
 
@@ -135,6 +99,9 @@ theorem Realizes.edgeTransport {G H : Graph} {D : PolygonalDrawing G}
   have hvertex (a : Dart G) : (E a).vertex = a.vertex := hv a.1 a.2
   have hvE : ∀ a b, (E a).vertex = (E b).vertex ↔ a.vertex = b.vertex := fun a b => by
     rw [hvertex, hvertex]
+  have hstep : Function.Semiconj E (r.rotate) (r.transport E hvE).rotate := by
+    intro a
+    simp [RotationSystem.transport]
   refine ⟨E.surjective.forall.2 fun a => ?_, E.surjective.forall₂.2 fun a b hab heq => ?_,
     E.surjective.forall₃.2 fun a b c hab hbc hneab hnebc hneac => ?_⟩
   · change (D.edgeTransport e hv).germ (e a.1, a.2) ≠ 0
@@ -147,7 +114,7 @@ theorem Realizes.edgeTransport {G H : Graph} {D : PolygonalDrawing G}
     rw [hdir, hdir, hdir]
     exact (hR.clockwise a b c hab hbc (fun h => hneab (congrArg E h))
       (fun h => hnebc (congrArg E h)) (fun h => hneac (congrArg E h))).trans
-      (r.mem_rotationInterval_transport E hvE a b c).symm
+      (r.mem_rotationInterval_iff_of_semiconj _ E.toEmbedding hstep a b c).symm
 
 end PolygonalDrawing
 end Cslib.Complexity.Graph

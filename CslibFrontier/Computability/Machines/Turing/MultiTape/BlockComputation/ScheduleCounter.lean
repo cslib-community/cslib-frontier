@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # A native bound guard for sequential schedule search
@@ -26,18 +27,18 @@ open MultiTapeTM MultiTapeTM.ComputableInSpace
 
 /-- The unread suffix after consuming exactly the supplied number of schedule rows. -/
 @[expose] def remaining (k : ℕ) (a : ℕ × ℕ) : ℕ :=
-  ((ScheduleRead.step k 0 0)^[a.2] (a.1, 0)).1
+  ((ScheduleRead.step k 0 0)^[a.2] ⟨a.1, 0⟩).suffix
 
 /-- A schedule number is in range exactly when no unread row remains. -/
 @[expose] def valid (k : ℕ) (a : ℕ × ℕ) : Bool := decide (remaining k a = 0)
 
 /-- Both the schedule counter and horizon are explicitly stored binary naturals. -/
-abbrev encArgs : (ℕ × ℕ) ↪ List Bool := encPair encNat encNat
+abbrev encArgs : (ℕ × ℕ) ↪ List Bool := encProd encNat encNat
 
 /-- The streamed suffix has the exact division semantics, without computing this power. -/
 theorem remaining_eq_div (k σ q : ℕ) :
     remaining k (σ, q) = σ / 3 ^ ((k + 1) * q) :=
-  ScheduleRead.iterate_fst k 0 0 σ q
+  ScheduleRead.iterate_suffix k 0 0 σ q
 
 /-- The native guard accepts precisely the complete finite numbering of existing schedules. -/
 theorem valid_eq_true_iff (k σ q : ℕ) :
@@ -72,20 +73,17 @@ theorem exists_valid_schedule {k q : ℕ} (schedule : Schedule k q) :
 /-- Discarding runtime-many fixed-radix rows uses space linear in the actual input storage. -/
 theorem remaining_inSpace (k : ℕ) :
     ComputableInSpace (remaining k) encArgs encNat (fun a => (encArgs a).length) := by
-  have hinit := budget_prod (fst encNat encNat)
+  have hinit := ScheduleRead.encState_mk_budget (fst encNat encNat)
     (budget_const (encB := encNat) 0)
   have hstates (a : ℕ × ℕ) (j : ℕ) (hj : j ≤ a.2) :
-      (ScheduleRead.encState ((ScheduleRead.step k 0 0)^[j] (a.1, 0))).length ≤
-        (ScheduleRead.encState a).length := by
-    have hs := length_encNat_mono
-      (ScheduleRead.iterate_fst_le k 0 0 a.1 j)
-    have hn := length_encNat_mono
-      ((ScheduleRead.iterate_snd_le k 0 0 a.1 j).trans hj)
-    simp only [ScheduleRead.encState, length_encPair]
-    omega
+      (ScheduleRead.encState ((ScheduleRead.step k 0 0)^[j] ⟨a.1, 0⟩)).length ≤
+        (encArgs a).length := by
+    have hs := length_encNat_mono (ScheduleRead.iterate_suffix_le k 0 0 a.1 j)
+    have hn := length_encNat_mono ((ScheduleRead.iterate_count_le k 0 0 a.1 j).trans hj)
+    enc_len [ScheduleRead.encState_apply, ScheduleRead.encStateFields, encArgs]
   have hrun := budget_iterate (snd encNat encNat) hinit
     (ScheduleRead.step_inSpace k 0 0) hstates (.refl _)
-  exact (fst' hrun).of_enc_eq fun _ => rfl
+  exact ScheduleRead.encState_suffix_budget hrun
 
 /-- The complete range guard is native and stores neither the exponential bound nor a list. -/
 theorem valid_inSpace (k : ℕ) :

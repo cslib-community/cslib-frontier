@@ -374,42 +374,11 @@ theorem deleteGate_children_of_ne {S : State cfg n} (hS : S.Valid f) {J : ℕ} {
 
 /-- Deleting a gate preserves validity on admissible assignments. -/
 theorem Valid.deleteGate {S : State cfg n} (hS : S.Valid f) {J : ℕ} {ℓ : Lit}
-    (h : S.DeleteGateLocusOK J ℓ) : (S.deleteGate J ℓ).Valid f := by
-  refine hS.of_liftsTo rfl rfl rfl (hS.wf.deleteGate_of_reads h.mem h.reads)
-    fun val hval hlocus => ?_
-  have hℓJ : ℓ.arg ≠ .node J := fun he => hS.wf.not_reads_self h.mem (h.reads J he)
-  set w := Function.update val J ((S.gate J).eval val)
-  have hw : ∀ i, i ≠ J → w i = val i := fun i hi => Function.update_of_ne hi _ _
-  have hwJval : w J = (S.gate J).eval val := Function.update_self _ _ _
-  have hℓw : ℓ.eval w = ℓ.eval val := Lit.eval_congr fun i hi => hw i fun he => hℓJ (he ▸ hi)
-  have heqns : S.EqnsHold val := fun e he =>
-    (congrArg (Equation.Holds · val)
-      (Equation.subst_of_notMem (hS.wf.notMem_terms_of_mem_gates h.mem he))).mp (hval.1 e he)
-  have hJw : (∀ val', S.EqnsHold val' → S.Locus val' →
-      (S.gate J).eval val' = ℓ.eval val') → w J = ℓ.eval w := fun hv => by
-    rw [hwJval, hv val heqns hlocus, hℓw]
-  refine ⟨w, ⟨fun e he => ?_, fun K hK => ?_⟩, fun j hj =>
-    hw j fun he => hS.wf.notMem_gates_of_mem_params hj (he ▸ h.mem), ?_⟩
-  · exact (Equation.holds_congr fun i hi => hw i fun he' =>
-      hS.wf.notMem_terms_of_mem_gates h.mem he (he' ▸ hi)).2 (heqns e he)
-  · by_cases hKJ : K = J
-    · subst hKJ
-      exact hwJval.trans (Gate.eval_congr fun i hi =>
-        (hw i fun he => hS.wf.not_reads_self h.mem (he ▸ hi)).symm)
-    · rw [hw K hKJ, hval.2 K (Finset.mem_erase.2 ⟨hKJ, hK⟩)]
-      change ((S.gate K).subst J ℓ).eval val = _
-      rcases h.value with hv | ⟨hun, -⟩
-      · rw [← Gate.eval_subst (hJw hv)]
-        exact Gate.eval_congr fun i hi =>
-          (hw i fun he => Gate.not_reads_subst hℓJ (he ▸ hi)).symm
-      · rw [Gate.eval_subst_of_not_reads (hun K hK)]
-        exact Gate.eval_congr fun i hi => (hw i fun he => hun K hK (he ▸ hi)).symm
-  · change (S.out.subst J ℓ).eval val = _
-    rcases h.value with hv | ⟨-, hun⟩
-    · rw [← Lit.eval_subst (hJw hv)]
-      exact Lit.eval_congr fun i hi => (hw i fun he => Lit.not_reads_subst hℓJ (he ▸ hi)).symm
-    · rw [Lit.subst_of_not_reads hun]
-      exact Lit.eval_congr fun i hi => (hw i fun he => hun (he ▸ hi)).symm
+    (h : S.DeleteGateLocusOK J ℓ) : (S.deleteGate J ℓ).Valid f :=
+  hS.of_liftsTo rfl rfl rfl (hS.wf.deleteGate_of_reads h.mem h.reads) fun val hval hlocus =>
+    SemiCircuit.exists_lift_deleteGate hS.wf h.mem
+      (fun he => hS.wf.not_reads_self h.mem (h.reads J he)) hval
+      (h.value.imp_left fun hv heq => hv val heq hlocus)
 
 /-- Deleting a gate from an unconditional `SemiCircuit.DeleteGateOK` preserves validity. -/
 theorem Valid.deleteGate_of_ok {S : State cfg n} (hS : S.Valid f) {J : ℕ} {ℓ : Lit}

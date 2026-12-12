@@ -25,7 +25,7 @@ private abbrev H : Submodule ℤ ℝ := ((6 : ℕ) : ℝ) • L
 
 private instance : DiscreteTopology H :=
   DiscreteTopology.of_subset (s := (L : Set ℝ)) (inferInstanceAs (DiscreteTopology ↥L))
-    (natCast_smul_le L 6)
+    (Cslib.ForMathlib.ZLattice.natCast_smul_le L 6)
 
 private theorem basis_value : ((b () : L) : ℝ) = 2 := by
   change ((twoBasis.restrictScalars ℤ) () : ℝ) = 2
@@ -87,7 +87,7 @@ example : (discreteGaussian L 3 (by norm_num) (1 / 2)).filter
     {v | coefficientMod L b 6 v = (fun _ ↦ 1)}
       ⟨coefficientLift L b 6 (fun _ ↦ 1), coefficientMod_coefficientLift L b 6 _, by simp⟩ =
     (discreteGaussian H 3 (by norm_num) (-3 / 2)).map
-      (fun w ↦ Submodule.inclusion (natCast_smul_le L 6) w + b ()) := by
+      (fun w ↦ Submodule.inclusion (Cslib.ForMathlib.ZLattice.natCast_smul_le L 6) w + b ()) := by
   have hu : coefficientLift L b 6 (fun _ ↦ 1) = b () := by
     apply Subtype.ext
     rw [lift_one, basis_value]
@@ -99,7 +99,8 @@ example : (discreteGaussian L 3 (by norm_num) (1 / 2)).map
     (fun v ↦ (coefficientMod L b 6 v, v)) =
     ((discreteGaussian L 3 (by norm_num) (1 / 2)).map (coefficientMod L b 6)).bind
       (fun a ↦ (discreteGaussian H 3 (by norm_num) (1 / 2 - coefficientLift L b 6 a)).map
-        (fun w ↦ (a, Submodule.inclusion (natCast_smul_le L 6) w + coefficientLift L b 6 a))) :=
+        (fun w ↦ (a, Submodule.inclusion (Cslib.ForMathlib.ZLattice.natCast_smul_le L 6) w +
+          coefficientLift L b 6 a))) :=
   map_coefficientMod_pair_discreteGaussian L b 6 3 (by norm_num) (1 / 2)
 
 private def zeroBasis : Basis Empty ℤ (⊥ : Submodule ℤ ℝ) := Basis.empty _

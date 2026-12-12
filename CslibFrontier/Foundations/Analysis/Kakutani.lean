@@ -15,12 +15,12 @@ public import Mathlib.Topology.Algebra.Module.FiniteDimension
 public import Mathlib.Topology.Semicontinuity.Hemicontinuity
 import CslibFrontier.Foundations.Analysis.Berge
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.Analysis.Normed.Lp.PiLp
 import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.Data.Finset.Max
 import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Topology.Algebra.Order.Field
 import Mathlib.Topology.Instances.Real.Lemmas
@@ -160,6 +160,35 @@ theorem exists_isFixedPt_of_isCompact_convex
     (fun _ _ => e.symm_apply_apply _)
     hf hc
 
+/-- A continuous map on a finite-dimensional real normed space which agrees with
+the identity outside a bounded set is surjective. -/
+theorem surjective_of_eq_id_off_bounded
+    {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]
+    {K : Set E} (hK : Bornology.IsBounded K) {f : E → E} (hf : Continuous f)
+    (hfix : ∀ z ∉ K, f z = z) : Function.Surjective f := by
+  have hcompact := hK.isCompact_closure.image (continuous_id.sub hf)
+  obtain ⟨r, hr⟩ := hcompact.isBounded.subset_closedBall 0
+  intro y
+  let B := Metric.closedBall y (max 0 r)
+  let g (z : E) := z - f z + y
+  have hg : MapsTo g B B := by
+    intro z _
+    change dist (z - f z + y) y ≤ max 0 r
+    rw [dist_eq_norm, add_sub_cancel_right]
+    by_cases hz : z ∈ K
+    · exact (mem_closedBall_zero_iff.mp
+        (hr ⟨z, subset_closure hz, rfl⟩)).trans (le_max_right _ _)
+    · rw [hfix z hz, sub_self, norm_zero]
+      exact le_max_left _ _
+  obtain ⟨z, _, hz⟩ := exists_isFixedPt_of_isCompact_convex
+    ⟨y, Metric.mem_closedBall_self (le_max_left _ _)⟩ (isCompact_closedBall _ _)
+    (convex_closedBall _ _) hg (continuous_id.sub hf |>.add continuous_const).continuousOn
+  change z - f z + y = z at hz
+  refine ⟨z, ?_⟩
+  calc
+    f z = z + y - (z - f z + y) := by abel
+    _ = y := by rw [hz]; abel
+
 end BrouwerConvex
 
 end Cslib.Brouwer
@@ -296,9 +325,8 @@ theorem exists_mem_of_upperHemicontinuousOn
     obtain ⟨N₂, hN₂⟩ := exists_nat_gt (4 / ε)
     refine ⟨max N₁ N₂, fun k hk => ?_⟩
     have hz_dist : dist (z (φ k)) x₀ < ε / 2 := hN₁ k (le_trans (le_max_left _ _) hk)
-    have hk_ge : (N₂ : ℝ) ≤ (φ k : ℝ) := by
-      exact_mod_cast (le_trans (le_max_right N₁ N₂) hk).trans (hφ.id_le k)
-    have h4 : 4 / ε < (φ k : ℝ) + 1 := by linarith
+    have h4 : 4 / ε < (φ k : ℝ) + 1 := by
+      cast_linarith [(le_trans (le_max_right N₁ N₂) hk).trans (hφ.id_le k)]
     have h2 : 2 / ((φ k : ℝ) + 1) < ε / 2 := by
       rw [div_lt_iff₀ (by positivity)]
       have hprod : 4 < ((φ k : ℝ) + 1) * ε := (div_lt_iff₀ hε).mp h4

@@ -43,8 +43,8 @@ example : scaleByLevel 0 7 = 7 ∧ scaleByLevel 2 5 = 180 ∧ scaleByLevel 3 0 =
 
 example :
     ComputableInSpace (fun p : ℕ × ℕ => scaleByLevel p.1 p.2)
-      (encPair encNat encNat) encNat
-      (fun p => (encPair encNat encNat p).length + p.1) :=
+      (encProd encNat encNat) encNat
+      (fun p => (encProd encNat encNat p).length + p.1) :=
   scaleByLevel_inSpace
 
 private def constBit (ctx : Bool) (_ : ℕ) : Bool := ctx
@@ -81,14 +81,9 @@ example :
 
 example :
     ComputableInSpace (fun p : ℕ × ℕ => generatedGateWeightBound p.1 p.2)
-      (encPair encNat encNat) encNat
-      (fun p => (encPair encNat encNat p).length + p.2) :=
+      (encProd encNat encNat) encNat
+      (fun p => (encProd encNat encNat p).length + p.2) :=
   generatedGateWeightBound_inSpace
-
-example :
-    ComputableInSpace evalInput encInput encNat
-      (fun x => (encInput x).length + x.header.andLevel + 1) :=
-  evalInput_inSpace
 
 -- Constant logspace request producer composes via `gateWeightRank_inLogSpace`.
 example :

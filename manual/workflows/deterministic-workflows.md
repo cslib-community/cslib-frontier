@@ -15,9 +15,9 @@ The input obligation in this excerpt is a polynomial-time certificate for `routi
 <!-- excerpt: deterministic-compose -->
 ```lean
 example (routine : ℕ × ℕ → ℕ)
-    (hroutine : ComputableInPolyTime routine (encPair encNat encNat) encNat) :
+    (hroutine : ComputableInPolyTime routine (encProd encNat encNat) encNat) :
     ComputableInPolyTime (fun p : ℕ × ℕ => routine (p.2, p.1))
-      (encPair encNat encNat) encNat := by polytime
+      (encProd encNat encNat) encNat := by polytime
 ```
 
 Prove certificates for opaque subroutines, then let `fun_prop` compose registered rules or use `polytime` for the richer certificate search. For an explicit `ComputableInDegree … 1 1` contract, import `CslibFrontier.Tactic.Degree` and use `degree`; the [degree workflow](../design-and-assurance/automation.md#preserve-explicit-polynomial-degrees) gives the complete checked client and its limits.
@@ -179,7 +179,7 @@ For a fold with a captured parameter and a known bound on reachable states, use
 `ComputableInPolyTime.foldlWith` from
 [`PolyTime/Fold.lean`](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Fold.lean).
 Certify the step jointly on `(parameter, accumulator, element)` with encoding
-`encPair (encPair encP encB) encA`; separate certificates for each fixed parameter do not
+`encProd (encProd encP encB) encA`; separate certificates for each fixed parameter do not
 supply this uniform callback. Then bound the encoded accumulator after every consumed prefix.
 The size bound may depend on the original input and need only be polynomially bounded, not
 computable. In
@@ -322,7 +322,7 @@ Start with a logspace certificate for the callback; the client composes it with 
 /-- A supplied logspace certificate composes with the registered rules. -/
 example (f : List Bool → Bool) (hf : ComputableInLogSpace f encBits encBool) :
     ComputableInLogSpace (fun p : List Bool × List Bool => [f (p.1 ++ p.2), f p.2])
-      (encPair encBits encBits) (encList encBool) := by
+      (encProd encBits encBits) (encList encBool) := by
   fun_prop
 ```
 
@@ -366,14 +366,14 @@ example : {w : List Bool | w.headD false = true} ∈ NP encBits :=
   P_subset_NP startsTrue_mem_P
 ```
 
-For NP, additionally supply a verifier and a polynomial certificate-length condition. In this API `IsVerifier` requires the witness length to **equal** the polynomial evaluated at encoded input length; use [IsVerifier.of_padding](../../CslibFrontier/Computability/Complexity/Classes/NP.lean) when adapting a bounded-witness presentation. The client reuses the library's Clique theorem:
+For NP, additionally supply a verifier and a polynomial certificate-length condition. `NP` is defined as the projection of a polynomially balanced witness set in P ([mem_NP_iff_polyBalanced](../../CslibFrontier/Computability/Complexity/Classes/NP.lean)); `mem_NP` gives the verifier form, which requires the certificate length to **equal** the polynomial evaluated at encoded input length; use [mem_iff_exists_certificate_of_padding](../../CslibFrontier/Computability/Complexity/Classes/NP.lean) when adapting a bounded-witness presentation. The client reuses the library's Clique theorem:
 
 <!-- excerpt: deterministic-np -->
 ```lean
 /-- For NP, the verifier also needs a proved certificate bound: here exactly the encoded
 instance length, represented by the polynomial `X`. -/
 theorem clique_mem_NP : Clique ∈ NP encCliqueInstance :=
-  ⟨Polynomial.X, Clique.verifier, by fun_prop, Clique.isVerifier⟩
+  mem_NP.2 ⟨Polynomial.X, Clique.verifier, by fun_prop, Clique.isVerifier⟩
 ```
 
 **Result:** the first example supplies P membership and then NP membership by inclusion; the second supplies Clique's NP membership using the existing verifier and its exact witness-length theorem. These are applications of the library's class interfaces.

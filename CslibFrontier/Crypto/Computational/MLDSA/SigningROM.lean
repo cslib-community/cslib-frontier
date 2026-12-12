@@ -15,6 +15,8 @@ public import CslibFrontier.Languages.Probabilistic.Transcript
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Languages.Probabilistic.QueryCount.Demand
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Adaptive programming at ML-DSA signing commitments
@@ -198,8 +200,7 @@ private theorem trial_hash (aborts : Bool) (hγ : 0 < P.γ₁)
     programmedTrial P aborts hγ dist sk result (.inr q) st = memoize (fun _ => dist) q st := by
   cases e : st.lookup q <;>
     simp [programmedTrial, trialCoins, RandomOracle.programmedTrialStep, memoize, e,
-      Function.comp_def, PMF.map, PMF.bind_const,
-      PMF.monad_pure_eq_pure, PMF.monad_bind_eq_bind]
+      PMF.map, PMF.bind_const, pmf_norm]
 
 private theorem run_overwrite (K : ℕ) (hγ : 0 < P.γ₁) (dist : PMF Digest)
     (sk : SecretKey P) (result : (Fin P.ℓ → Fin P.n → ZMod P.q) → Digest → Option Reply)
@@ -210,12 +211,11 @@ private theorem run_overwrite (K : ℕ) (hγ : 0 < P.γ₁) (dist : PMF Digest)
   simp only [runTrials, ↓reduceIte]
   apply run_interpret_map_state _ _ Prod.fst
   rintro (m | k) ⟨cache, log⟩
-  · simp only [RandomOracle.overwriteProgramHandler, ↓reduceDIte, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map, programmedTrial, trialCoins,
-      PMF.map_comp, Function.comp_def, RandomOracle.programmedTrialStep, Bool.true_or, ↓reduceIte]
+  · simp only [RandomOracle.overwriteProgramHandler, ↓reduceDIte, programmedTrial, trialCoins,
+      pmf_norm, RandomOracle.programmedTrialStep, Bool.true_or, ↓reduceIte]
     exact PMF.bind_comm ..
   · rw [trial_hash]
-    simp only [RandomOracle.overwriteProgramHandler, PMF.map_comp, Function.comp_def, Prod.mk.eta]
+    simp only [RandomOracle.overwriteProgramHandler, pmf_norm, Prod.mk.eta]
     exact PMF.map_id _
 
 private theorem run_accepted (K : ℕ) (hγ : 0 < P.γ₁) (dist : PMF Digest)
@@ -229,13 +229,9 @@ private theorem run_accepted (K : ℕ) (hγ : 0 < P.γ₁) (dist : PMF Digest)
   congr 2
   funext q cache
   rcases q with m | k
-  · simp only [terminalTrialHandler, sumHandler, programmedTrial, trialCoins,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map, PMF.map_bind, PMF.map_comp,
-      RandomOracle.programmedTrialStep, Bool.false_or, trialPoint, Function.comp_def]
-    congr 1 with c : 1
-    rw [PMF.map]
-    congr 1 with y : 1
-    simp only [Function.comp_apply]
+  · simp only [terminalTrialHandler, sumHandler, programmedTrial, trialCoins, pmf_norm,
+      RandomOracle.programmedTrialStep, Bool.false_or, trialPoint]
+    peel_binds c y
     cases result y c <;> rfl
   · exact (trial_hash P false hγ dist sk result k cache).symm
 
@@ -394,8 +390,7 @@ theorem isSolution_of_forgery_at_simulated_digest (hP : P.Valid) (hq : 2 * P.γ�
     (hexpand : expand raw = some σ.c) (hz : ResponseShort P σ.z) (hw : σ.recover d pk = w) :
     ∃ other, sent = some (raw, other) ∧ ModuleSIS.IsSolution (ModuleSIS.hermiteMatrix pk.A)
       (max (2 * (P.γ₁ - P.β)) (4 * P.γ₂ + 2)) (responseDifference d pk σ other) := by
-  simp only [simulatePartialTrial, hexpand, PMF.mem_support_map_iff, terminalTranscript] at ht
-  rcases ht with ⟨_ | t, hout, ⟨⟩⟩
+  supp_cases ht [simulatePartialTrial, hexpand, terminalTranscript] with ⟨_ | t, hout, ⟨⟩⟩
   obtain ⟨hc, hshort, _, hrec⟩ :=
     simulateFreshSigningAttempt_support P hP hq hγq d ω hβ pk σ.c hout
   exact ⟨t.signature, rfl, isSolution_responseDifference hP hγq d pk
@@ -505,13 +500,11 @@ theorem simulatePartialSigningTranscript_forget (d ω K : ℕ) (hβ : P.β < P.�
   rw [simulatePartialSigningROM, runTerminalTrials, expand_partialSigningProgram]
   apply run_interpret_map_state _ _ erase
   rintro (m | point) st
-  · simp only [observedTrial, terminalTrialHandler, sumHandler, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, PMF.map_bind]
-    congr 1 with raw : 1
-    congr 1 with (_ | ⟨w, reply⟩) : 1 <;> simp [erase, SigningWrite.digest]
+  · simp only [observedTrial, terminalTrialHandler, sumHandler, pmf_norm]
+    peel_binds raw out
+    cases out <;> simp [erase, SigningWrite.digest]
   · simp only [observedTrial, terminalTrialHandler, sumHandler, erase, List.lookup_map_snd]
-    cases st.lookup point <;>
-      simp [SigningWrite.digest, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind]
+    cases st.lookup point <;> simp [SigningWrite.digest, pmf_norm]
 
 private theorem retry_support (dist : PMF Digest)
     (attempt : Digest → PMF (Option ((Fin P.k → Fin P.n → ℤ) × Reply))) (msg : List Bool)
@@ -522,21 +515,18 @@ private theorem retry_support (dist : PMF Digest)
       next = ((w, msg), .signing raw sent) :: cache ∧ some (w, sent) ∈ (attempt raw).support := by
   induction xs with
   | nil =>
-    simpa only [List.findSomeM?_nil, interpret_pure, StateT.run_pure, PMF.monad_pure_eq_pure,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] using Or.inl h
+    supp_cases h [List.findSomeM?_nil, interpret_pure, StateT.run_pure]
+    exact Or.inl ⟨rfl, rfl⟩
   | cons _ xs ih =>
-    simp only [List.findSomeM?_cons, interpret_bind, interpret_query, StateT.run_bind,
-      PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff] at h
-    obtain ⟨⟨one, st⟩, hone, htail⟩ := h
-    simp only [observedTrial, terminalTrialHandler, sumHandler, StateT.run, PMF.monad_bind_eq_bind,
-      PMF.mem_support_bind_iff] at hone
-    obtain ⟨raw, _, _ | ⟨w, sent⟩, ht, hs⟩ := hone <;>
-      simp only [PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hs <;>
-      obtain ⟨rfl, rfl⟩ := hs
-    · exact ih htail
-    · simp only [interpret_pure, StateT.run_pure, PMF.monad_pure_eq_pure,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at htail
-      exact Or.inr ⟨raw, w, sent, htail.1, htail.2, ht⟩
+    supp_cases h [List.findSomeM?_cons, interpret_bind, interpret_query, StateT.run_bind]
+      with ⟨⟨one, st⟩, hone, htail⟩
+    supp_cases hone [observedTrial, terminalTrialHandler, sumHandler, StateT.run]
+      with ⟨raw, _, _ | ⟨w, sent⟩, ht, hs⟩
+    · supp_cases hs
+      exact ih htail
+    · supp_cases hs
+      supp_cases htail [interpret_pure, StateT.run_pure]
+      exact Or.inr ⟨raw, w, sent, rfl, rfl, ht⟩
 
 private def writeRecorded
     (attempt : Digest → PMF (Option ((Fin P.k → Fin P.n → ℤ) × SignReply P Digest)))
@@ -571,9 +561,8 @@ private theorem recorded_of_mem_simulatePartialSigningTranscript (d ω K : ℕ) 
   rcases q with msg | point
   · change (answer, next) ∈
       ((interpret primitive (outerSigningQuery P K (.inl msg))).run st).support at hquery
-    simp only [outerSigningQuery, sumHandler, interpret_map, StateT.run_map,
-      PMF.monad_map_eq_map, PMF.mem_support_map_iff] at hquery
-    obtain ⟨⟨_, _⟩, hsearch, ⟨⟩⟩ := hquery
+    supp_cases hquery [outerSigningQuery, sumHandler, interpret_map, StateT.run_map]
+      with ⟨⟨_, _⟩, hsearch, rfl, rfl⟩
     rcases retry_support P dist attempt msg (List.range K) st hsearch with
       ⟨rfl, rfl⟩ | ⟨raw, w, sent, rfl, rfl, ht⟩
     · exact old
@@ -582,12 +571,10 @@ private theorem recorded_of_mem_simulatePartialSigningTranscript (d ω K : ℕ) 
       terminalTrialHandler] at hquery
     cases eq : st.lookup point with
     | some entry =>
-      simp only [eq, PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hquery
-      exact hquery.2 ▸ old
+      supp_cases hquery [eq]
+      exact old
     | none =>
-      simp only [eq, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at hquery
-      obtain ⟨raw, _, rfl, rfl⟩ := hquery
+      supp_cases hquery [eq]
       exact List.forall_mem_cons.mpr ⟨List.mem_cons_self, old⟩
 
 /-- A candidate forgery in the compressed signing ROM: a message representative, a transmitted
@@ -619,21 +606,18 @@ private theorem lookup_of_queryForgeryDigest (d ω K : ℕ) (hβ : P.β < P.γ�
         (queryForgeryDigest P d pk forger)).support) :
     (cache.lookup (forged.signature.recover d pk, forged.message)).map SigningWrite.digest =
       some reply := by
-  simp only [simulatePartialSigningTranscript, queryForgeryDigest, interpret_bind, interpret_query,
-    interpret_pure, StateT.run_bind, StateT.run_pure, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
-  obtain ⟨⟨forged, st, _⟩, _, ⟨_, _⟩, hquery, ⟨⟩⟩ := h
+  supp_cases h [simulatePartialSigningTranscript, queryForgeryDigest, interpret_bind,
+    interpret_query, interpret_pure, StateT.run_bind, StateT.run_pure]
+    with ⟨⟨forged, st, _⟩, _, ⟨_, _⟩, hquery, ⟨rfl, rfl⟩, rfl⟩
   obtain ⟨⟨_, _⟩, hreply, ⟨⟩⟩ := (PMF.mem_support_map_iff ..).1 hquery
   simp only [outerSigningQuery, sumHandler, interpret_query, observedTrial, terminalTrialHandler]
     at hreply
   cases eq : st.lookup (forged.signature.recover d pk, forged.message) with
   | some entry =>
-    simp only [eq, PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hreply
-    simp [hreply.1, hreply.2, eq]
+    supp_cases hreply [eq]
+    simp [eq]
   | none =>
-    simp only [eq, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at hreply
-    obtain ⟨c, _, rfl, rfl⟩ := hreply
+    supp_cases hreply [eq]
     simp [SigningWrite.digest]
 
 /-- At a fresh verifying lookup in the adaptive simulator, the newest entry is either a direct

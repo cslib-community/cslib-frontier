@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.AlternatingQueryMachine
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Routines
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+import CslibFrontier.Tactic.Space
 
 /-!
 # The guessing machine of an alternating query machine
@@ -64,7 +64,7 @@ def guess : NondeterministicQueryMachine (σ × Option Bool) where
 /-- The encoding of the states of the guessing machine: the framed state of `M`, then the phase as a
 framed option bit. -/
 abbrev encGuessState {σ : Type} (encS : σ ↪ List Bool) : σ × Option Bool ↪ List Bool :=
-  encPair encS (encOption encBool)
+  encProd encS (encSilentOption encBool)
 
 @[simp]
 theorem guess_halted (s : σ) (o : Option Bool) :
@@ -160,44 +160,35 @@ theorem guess_query_inSpace
     (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length) :
     ComputableInSpace M.guess.query (encGuessState encS) encNat
       fun p => (encGuessState encS p).length := by
-  have h := budget_comp_linear hquery (fst encS (encOption encBool))
-  exact h
+  space [guess]
 
 /-- Whether a state of the guessing machine has halted, within linear space in the state. -/
 theorem guess_halted_inSpace
     (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length) :
     ComputableInSpace M.guess.halted (encGuessState encS) encBool
-      fun p => (encGuessState encS p).length :=
-  budget_finite (encC := encBool) (fun q : Option Bool × Bool => q.1 == some false || q.2)
-    (budget_prod (snd encS (encOption encBool))
-      (budget_comp_linear hhalted (fst encS (encOption encBool))))
+      fun p => (encGuessState encS p).length := by
+  space [guess]
 
 /-- Whether a state of the guessing machine accepts, within linear space in the state. -/
 theorem guess_accept_inSpace
     (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length) :
     ComputableInSpace M.guess.accept (encGuessState encS) encBool
-      fun p => (encGuessState encS p).length :=
-  budget_finite (encC := encBool) (fun q : Option Bool × Bool => q.1 != some false && q.2)
-    (budget_prod (snd encS (encOption encBool))
-      (budget_comp_linear haccept (fst encS (encOption encBool))))
+      fun p => (encGuessState encS p).length := by
+  space [guess]
 
 /-- The step of the guessing machine, from a state, a read and a choice, within linear space in
 the encoded state, read and choice: a guess checked by `M.universal`, or a move of `M`. -/
 theorem guess_next_inSpace
-    (hnext : ComputableInSpace M.next (encPair encS encReadChoice) encS
-      fun p => (encPair encS encReadChoice p).length)
+    (hnext : ComputableInSpace M.next (encProd encS encReadChoice) encS
+      fun p => (encProd encS encReadChoice p).length)
     (huniversal : ComputableInSpace M.universal encS encBool fun s => (encS s).length) :
-    ComputableInSpace M.guess.next (encPair (encGuessState encS) encReadChoice)
-      (encGuessState encS) fun p => (encPair (encGuessState encS) encReadChoice p).length := by
-  have hp := fst (encGuessState encS) encReadChoice
-  have hrc := snd (encGuessState encS) encReadChoice
-  have hs := fst' hp
-  exact (budget_ite (budget_optionIsSome (snd' hp))
-    (budget_prod (budget_comp_linear hnext (budget_prod hs hrc))
-      (budget_const (encB := encOption encBool) none))
-    (budget_prod hs (budget_optionSome
-      (budget_finite (encC := encBool) (fun q : Bool × Bool => q.1 == q.2)
-        (budget_prod (snd' hrc) (budget_comp_linear huniversal hs)))))).of_enc_eq
+    ComputableInSpace M.guess.next (encProd (encGuessState encS) encReadChoice)
+      (encGuessState encS) fun p => (encProd (encGuessState encS) encReadChoice p).length := by
+  refine (by space : ComputableInSpace (fun p : (σ × Option Bool) × Option Bool × Bool =>
+      if p.1.2.isSome then (M.next (p.1.1, p.2), none)
+      else (p.1.1, some (p.2.2 == M.universal p.1.1)))
+      (encProd (encGuessState encS) encReadChoice) (encGuessState encS)
+      fun p => (encProd (encGuessState encS) encReadChoice p).length).of_enc_eq
     fun ⟨⟨_, o⟩, _, _⟩ => by cases o <;> rfl
 
 end Turing.AlternatingQueryMachine

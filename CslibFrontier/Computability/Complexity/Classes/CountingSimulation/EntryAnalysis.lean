@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastLeaves
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.EntryContractionMachine
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.ShapeBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -165,7 +164,7 @@ theorem entry_length_le_of_reach {x : ℕ × List ℕ × ℕ × DescribedNetwork
     (hg : EntryContraction.guard x = true) {y : Call T} (hy : Reach nativeMk (rootCall x) y) :
     (encCall encT y).length ≤ 2 ^ 55 * ((encInput encT x).length + 1) ^ 24 ∧
       (∀ a, (reachInv entry nativeMk (rootCall x)).frame y a →
-        (encPair (encCall encT) encFrame (y, a)).length ≤
+        (encProd (encCall encT) encFrame (y, a)).length ≤
           2 ^ 55 * ((encInput encT x).length + 1) ^ 24) ∧
       (encValue (y.depth, value entry nativeMk y)).length ≤
         2 ^ 55 * ((encInput encT x).length + 1) ^ 24 := by
@@ -249,7 +248,7 @@ space at most `K (n + 1) ^ K`. The root entries take time at most
 (`FastContraction.Reach.exists_root_of_inl`), within the budget from some size on
 (`exists_mul_ceilNineTenths_le`). -/
 theorem exists_entryLeaves_le
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) (C D : ℕ) :
     ∃ K : ℕ, ∀ (s P r : ℕ) (G : DescribedNetwork T), 2 ≤ s → 1 ≤ P → P ≤ D * s * (Nat.log 2 s + 1) →
       EntryAdmissible ce C s (r, G) →
@@ -350,7 +349,7 @@ time at most `TL` and space at most `SL`, with `H` open calls, such that
 `H + F + SL ≤ K (n + 1) ^ K` and `TL ≤ K (n + 1) ^ K 2 ^ (K s / √⌊log₂ s⌋)` for the input length
 `n`; and from `s₀` on its `N` nodes fit in the clock, `2 N - 1 ≤ clock`. -/
 theorem exists_entryAnalysis
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) (C D : ℕ) :
     ∃ K s₀ : ℕ, ∀ (s P r : ℕ) (G : DescribedNetwork T), 2 ≤ s → 1 ≤ P →
       P ≤ D * s * (Nat.log 2 s + 1) →
@@ -367,7 +366,7 @@ theorem exists_entryAnalysis
               (leafCertificate ce nativeMk).time y ≤ TL ∧
                 (leafCertificate ce nativeMk).space y ≤ SL)) ∧
         (∀ y a, (reachInv entry nativeMk (rootCall (P, modulus G.numEdges, r, G))).frame y a →
-          (encPair (encCall encT) encFrame (y, a)).length ≤ F) ∧
+          (encProd (encCall encT) encFrame (y, a)).length ≤ F) ∧
         (∀ v, (reachInv entry nativeMk (rootCall (P, modulus G.numEdges, r, G))).value v →
           (encValue v).length ≤ F) ∧
         H + F + SL ≤ K * ((encInput encT (P, modulus G.numEdges, r, G)).length + 1) ^ K ∧
@@ -400,7 +399,7 @@ theorem exists_entryAnalysis
         activeBounds_onSchedule_rootCall hg hm2 hq₀ rfl (hsA m (by omega))
       obtain ⟨N, H, he, hN, hH⟩ := FastContraction.exists_eval_onSchedule entry hB hroot rfl
         (by omega)
-      exact ⟨N, H, he, fun _ => two_mul_sub_one_le_fuel hm2 hq₀ hN,
+      exact ⟨N, H, he, fun _ => two_mul_sub_one_le_fuel hm2 hq₀ (by decide) hN,
         hH.trans ((Nat.log_lt_self 2 (by omega)).le.trans (Nat.le_succ _))⟩
     · obtain ⟨N, H, he, hH⟩ := FastContraction.exists_eval_reachInv (ev := entry) (mk := nativeMk)
         (x₀ := x₀) rfl
@@ -438,7 +437,7 @@ the machine
 most `K (n + 1) ^ K`. Admissible inputs pass the guard; from some size on the clocked run returns
 the root's value, and below it direct summation costs a constant factor. -/
 theorem exists_fastCore_le
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) (C D : ℕ) :
     ∃ K : ℕ, ∀ (s P r : ℕ) (G : DescribedNetwork T), 2 ≤ s → 1 ≤ P → P ≤ D * s * (Nat.log 2 s + 1) →
       EntryAdmissible ce C s (r, G) →
@@ -493,7 +492,7 @@ theorem exists_fastCore_le
     hHFS hTL
   rw [Nat.mul_assoc 2, Nat.mul_assoc 2]
   exact outputStep_le (fun _ => Scheme.value_of_run_eq_some he)
-    (fun v hv => le_of_le_encPair (h₂ (x, v)) hB (hvalue v hv) (by omega)) hbig hdir hdirS
+    (fun v hv => le_of_le_encProd (h₂ (x, v)) hB (hvalue v hv) (by omega)) hbig hdir hdirS
 
 /-! ### The contraction algorithm -/
 
@@ -503,7 +502,7 @@ every native certificate `ce` of an entry procedure, the guarded native recursio
 summation as the fallback (`EntryContraction.fastCore ce`) is a contraction algorithm for the
 networks admissible for `ce`, in time `poly(n) 2 ^ O(s / √⌊log₂ s⌋)` and polynomial space. -/
 noncomputable def entryContractionAlgorithm
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) :
     EntryContractionAlgorithm encT entry (EntryAdmissible ce) where
   core := coreValue entry

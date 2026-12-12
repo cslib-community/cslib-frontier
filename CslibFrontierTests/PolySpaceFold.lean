@@ -31,7 +31,7 @@ theorem count_spec :
 def copyFlag (p : ℕ × Bool) : Bool := p.1.fold (fun _ _ _ => p.2) false
 
 theorem copyFlag_computable :
-    ComputableInPolySpace copyFlag (encPair encNat encBool) encBool := by
+    ComputableInPolySpace copyFlag (encProd encNat encBool) encBool := by
   apply ComputableInPolySpace.natFold
     (step := fun p _ _ => p.2) (ComputableInPolyTime.fst encNat encBool)
     (ComputableInPolySpace.of_polyTime (ComputableInPolyTime.const false))

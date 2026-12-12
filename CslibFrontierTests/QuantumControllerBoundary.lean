@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Boun
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.RandomOracle
 public import CslibFrontierTests.QuantumControllerFixture
 public import CslibFrontierTests.QuantumOracleInteraction
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontierTests.QuantumCircuitFixture
 
 /-!
@@ -39,27 +40,27 @@ noncomputable def service (H : Hash) : Unit × List Bool → StateT Unit PMF (Fi
     (fun reply => (reply, state))
 
 /-- Read only the second bit of the two-bit accepted reply; empty and one-bit replies select
-false. The native certificate still quantifies over every possible external word oracle. -/
-@[expose] def requestKey : WordOracleComp Operation Bool :=
+false. The native certificate still quantifies over every possible external function oracle. -/
+@[expose] def requestKey : FunctionOracleComp Operation Bool :=
   (fun reply => reply.tail.headD false) <$>
     (List.take 2 <$> ProbOracleComp.query (.inr (), [false, false]))
 
-@[expose] def prepare : WordOracleComp Operation Unit := do
-  gate (false, false, 3, [])
-  gate (false, true, 7, [])
+@[expose] def prepare : FunctionOracleComp Operation Unit := do
+  gate ⟨false, ⟨false, 3, []⟩⟩
+  gate ⟨false, ⟨true, 7, []⟩⟩
 
-@[expose] def initializeKey (key : Bool) : WordOracleComp Operation Unit :=
-  if key then gate (false, false, 4, []) else pure ()
+@[expose] def initializeKey (key : Bool) : FunctionOracleComp Operation Unit :=
+  if key then gate ⟨false, ⟨false, 4, []⟩⟩ else pure ()
 
-@[expose] def finish (key : Bool) : WordOracleComp Operation Unit := do
+@[expose] def finish (key : Bool) : FunctionOracleComp Operation Unit := do
   initializeKey key
-  gate (false, true, 7, [])
+  gate ⟨false, ⟨true, 7, []⟩⟩
   command (.inl .query) []
-  gate (false, false, 1, [4])
+  gate ⟨false, ⟨false, 1, [4]⟩⟩
 
 /-- The request is known to be zero for this fixed native input, so the two outcomes are
 discarded after reading the physical request wires. The continuation depends on the service key. -/
-@[expose] def program (_n : ℕ) (_input : List Bool) : WordOracleComp Operation Unit := do
+@[expose] def program (_n : ℕ) (_input : List Bool) : FunctionOracleComp Operation Unit := do
   prepare
   let _ ← requestBit (.inl .measure) (encUnary 5)
   let _ ← requestBit (.inl .measure) (encUnary 6)
@@ -89,7 +90,7 @@ theorem isOraclePPT_program : IsOraclePPT encUnit program := by
     (isOraclePPTOn_gate input _).bind (isOraclePPTOn_gate encUnit _)
   apply IsOraclePPTOn.isOraclePPT
   unfold program
-  apply (hprepare (encPair encUnary encBits)).bind
+  apply (hprepare (encProd encUnary encBits)).bind
   apply (isOraclePPTOn_requestBit encUnit (.inl .measure) (.const (encUnary 5))).bind
   apply (isOraclePPTOn_requestBit encBool (.inl .measure) (.const (encUnary 6))).bind
   exact (isOraclePPTOn_requestKey encBool).bind isOraclePPTOn_finish
@@ -195,7 +196,7 @@ theorem run_initializeKey (H Hservice : Hash) (key : Bool) :
   · simp [ProbOracleComp.runWith_pure]
   · simp only [ite_true, runWith_gate]
     rw [DeviceState.instruction_apply,
-      show (OracleGateCode.gate (false, false, 4, [])).toPlacedGate? 8 H = some x₄ by rfl]
+      show (OracleGateCode.gate ⟨false, ⟨false, 4, []⟩⟩).toPlacedGate? 8 H = some x₄ by rfl]
     simp only [x₄_memory]
 
 theorem run_finish (H Hservice : Hash) (key : Bool) :

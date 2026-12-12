@@ -7,16 +7,15 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational
-import CslibFrontier.Computability.Interactive.Security.Oracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 
@@ -79,8 +78,8 @@ theorem decZModVal_eq_some_iff (q : ℕ) [NeZero q] (w : List Bool) (a : ZMod q)
 theorem computableInPolyTime_isSome_decZModVal {q : ℕ → ℕ} [∀ n, NeZero (q n)]
     (hq : ComputableInPolyTime q encUnary encNat) :
     ComputableInPolyTime (fun p : ℕ × List Bool => (decZModVal (q p.1) p.2).isSome)
-      (encPair encUnary encBits) encBool := by
-  let E := encPair encUnary encBits
+      (encProd encUnary encBits) encBool := by
+  let E := encProd encUnary encBits
   have hn : ComputableInPolyTime (fun p : ℕ × List Bool => p.1) E encUnary := by fun_prop
   have hw : ComputableInPolyTime (fun p : ℕ × List Bool => p.2) E encBits := by fun_prop
   have hval : ComputableInPolyTime (fun p : ℕ × List Bool => ofBits p.2) E encNat :=
@@ -299,6 +298,15 @@ theorem secretGuessHard_zmodPow_castHom :
   rw [hmul, one_div]
   exact inv_anti₀ (by positivity) hpow
 
+private theorem length_encZModVal_three_pow_le (n : ℕ) (x : ZMod (3 ^ (n + 1))) :
+    (encZModVal (3 ^ (n + 1)) x).length ≤ 2 * (n + 1) := by
+  simp only [encZModVal, Function.Embedding.coeFn_mk, encNat_apply]
+  have hsize : x.val.bits.length = x.val.size := by simp [Nat.size_eq_bits_len]
+  rw [hsize, Nat.size_le]
+  calc x.val < 3 ^ (n + 1) := ZMod.val_lt _
+    _ ≤ 4 ^ (n + 1) := Nat.pow_le_pow_left (by decide) _
+    _ = 2 ^ (2 * (n + 1)) := by rw [show (4 : ℕ) = 2 ^ 2 by norm_num, ← pow_mul]
+
 /-- **End-to-end application of `SecretGuessHard.negligible_roAdvantage`** over non-bit-string
 secret, side-information, and digest families (`ZMod (3 ^ (2 * (n + 1)))`, `ZMod (3 ^ (n + 1))`, and
 `ZMod 3`). -/
@@ -319,18 +327,9 @@ theorem negligible_roAdvantage_zmodPow_zmod3
     rw [heq]
     exact .const []
   have hinfo : ∃ c d, ∀ n, ∀ s ∈ (uniformOfFintype (ZMod (3 ^ (2 * (n + 1))))).support,
-      (encZModVal (3 ^ (n + 1)) (zmodLeakInfo n s)).length ≤ c * (n + 1) ^ d := by
-    refine ⟨2, 1, fun n s _ => ?_⟩
-    simp only [encZModVal, Function.Embedding.coeFn_mk, encNat_apply, pow_one]
-    have hsize : (zmodLeakInfo n s).val.bits.length = (zmodLeakInfo n s).val.size := by
-      simp [Nat.size_eq_bits_len]
-    rw [hsize, Nat.size_le]
-    have hlt : (zmodLeakInfo n s).val < 3 ^ (n + 1) := ZMod.val_lt _
-    have hpow : 3 ^ (n + 1) ≤ 2 ^ (2 * (n + 1)) := by
-      calc 3 ^ (n + 1) ≤ 4 ^ (n + 1) := Nat.pow_le_pow_left (by decide) _
-        _ = (2 ^ 2) ^ (n + 1) := by norm_num
-        _ = 2 ^ (2 * (n + 1)) := (pow_mul 2 2 (n + 1)).symm
-    exact hlt.trans_le hpow
+      (encZModVal (3 ^ (n + 1)) (zmodLeakInfo n s)).length ≤ c * (n + 1) ^ d :=
+    ⟨2, 1, fun n s _ => by
+      simpa [pow_one] using length_encZModVal_three_pow_le n (zmodLeakInfo n s)⟩
   exact secretGuessHard_zmodPow_castHom.negligible_roAdvantage
     (fun n => decZModVal_eq_some_iff (3 ^ (2 * (n + 1))))
     (computableInPolyTime_isSome_decZModVal hq)
@@ -353,7 +352,7 @@ theorem isPPT_leakedResidueProbeDistinguisher :
   have hraw : ComputableInPolyTime
       (fun y : WordROInput (fun n => ZMod (3 ^ (n + 1))) =>
         (y.secParam, encX y.secParam y.sideInfo, y.key))
-      E (encPair encUnary (encPair encBits encBits)) :=
+      E (encProd encUnary (encProd encBits encBits)) :=
     ComputableInPolyTime.of_enc_eq (ComputableInPolyTime.id' (encIn := E)) fun y => by
       simp [E, encWordROInput_apply]
   have hx : ComputableInPolyTime
@@ -370,12 +369,12 @@ theorem isPPT_leakedResidueProbeDistinguisher :
   have hcmp : ComputableInPolyTime
       (fun p : WordROInput (fun n => ZMod (3 ^ (n + 1))) × List Bool =>
         p.2 == p.1.key.take 2)
-      (encPair E encBits) encBool := by
+      (encProd E encBits) encBool := by
     have hp₁ := ComputableInPolyTime.fst E encBits
     have hp₂ := ComputableInPolyTime.snd E encBits
     have htake : ComputableInPolyTime
         (fun p : WordROInput (fun n => ZMod (3 ^ (n + 1))) × List Bool => p.1.key.take 2)
-        (encPair E encBits) encBits := by
+        (encProd E encBits) encBits := by
       have hz' := hz.comp hp₁
       fun_prop
     exact ComputableInPolyTime.beq hp₂ htake
@@ -390,5 +389,39 @@ theorem negligible_roAdvantage_leakedResidueProbeDistinguisher :
         (toRODistinguisher (fun n => decZModVal (3 ^ (2 * (n + 1))))
           (fun _ => encZModVal 3) leakedResidueProbeDistinguisher n) :=
   negligible_roAdvantage_zmodPow_zmod3 isPPT_leakedResidueProbeDistinguisher
+
+private theorem not_isQueryBounded_zero_leakedResidueProbeDistinguisher
+    (n : ℕ) (x : ZMod (3 ^ (n + 1))) (z : List Bool) :
+    ¬ (leakedResidueProbeDistinguisher n x z).IsQueryBounded 0 := by
+  intro h0
+  simp only [leakedResidueProbeDistinguisher, ProbOracleComp.IsQueryBounded, ProbOracleComp.query,
+    bind_pure_comp, OracleComp.isCostBounded_map_iff] at h0
+  change OracleComp.IsCostBounded _
+    (PFunctor.FreeM.liftBind (Sum.inr ((), encZModVal (3 ^ (n + 1)) x)) pure) 0 at h0
+  rw [OracleComp.IsCostBounded.liftBind_iff] at h0
+  simp at h0
+
+open Classical in
+private theorem exists_queryBound_leakedResidueProbe_of_propCap (P : ℕ → Prop) :
+    ∃ Q : ℕ → ℕ, ComputableInPolyTime Q encUnary encUnary ∧
+      ∀ n (x : ZMod (3 ^ (n + 1))) (z : List Bool), z.length ≤ (if P n then n else 0) →
+        ¬ (leakedResidueProbeDistinguisher n x z).IsQueryBounded 0 ∧
+        (leakedResidueProbeDistinguisher n x z).IsQueryBounded (Q n) ∧
+        (leakedResidueProbeDistinguisher n x z).QueriesSatisfy
+          fun request => request.2.length ≤ Q n := by
+  let cap : ℕ → ℕ := fun n => 2 * n + 2 * (2 * (n + 1)) + (if P n then n else 0) + 2
+  have hcap : PolynomiallyBounded cap :=
+    PolynomiallyBounded.mono_of_le
+      (g := fun n => 2 * n + 2 * (2 * (n + 1)) + n + 2) (by fun_prop) fun n => by
+        dsimp only [cap]
+        split_ifs <;> omega
+  obtain ⟨Q, hQcomp, _, hQbound⟩ :=
+    isPPT_leakedResidueProbeDistinguisher.exists_computable_queryBound (fun y => y.secParam) hcap
+  refine ⟨Q, hQcomp, fun n x z hz => ⟨not_isQueryBounded_zero_leakedResidueProbeDistinguisher n x z,
+    hQbound ⟨n, x, z⟩ ?_⟩⟩
+  have hx := length_encZModVal_three_pow_le n x
+  simp only [encWordROInput_apply, length_encProd, encUnary_apply, encBits_apply,
+    List.length_replicate, cap]
+  omega
 
 end CslibFrontierTests.Crypto.RandomOracleKDFEncoded

@@ -204,7 +204,7 @@ theorem Verifier.RbrKnowledgeSound.efficientKnowledgeSound
     {f : I × List Bool × List Bool × List Bool → List Bool}
     (hrbr : ∀ i, (V i).RbrKnowledgeSound (relIn i) (relOut i) (E i) (ε i))
     (hf : ComputableInPolyTime f
-      (encPair enc.index (encPair encBits (encPair encBits encBits))) encBits)
+      (encProd enc.index (encProd encBits (encProd encBits encBits))) encBits)
     (hreal : ExtractorRealizedBy enc encOut encIn E f) :
     Verifier.EfficientKnowledgeSound V relIn relOut enc encOut encIn E
       (fun i => PerChallenge.sum (s i) (ε i)) :=

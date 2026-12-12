@@ -11,11 +11,9 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog
 public import Mathlib.Algebra.Module.ZMod
 public import Mathlib.Data.ZMod.Units
 public import Mathlib.GroupTheory.OrderOfElement
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Schnorr groups
@@ -185,49 +183,40 @@ theorem encode_generator (d : Desc) : encode d (generator d) = d.generatorResidu
 /-- Encode the public group parameters as the binary triple `(p, q, g)`. The validity proofs in
 `Desc` do not contribute bits. -/
 def encDesc : Desc ↪ List Bool :=
-  (Function.Embedding.subtype _).trans (encPair encNat (encPair encNat encNat))
+  (Function.Embedding.subtype _).trans (encProd encNat (encProd encNat encNat))
 
 /-- Forgetting validity does not change the encoding. -/
+@[local fun_prop]
 private theorem computableInPolyTime_val :
     ComputableInPolyTime (Subtype.val : Desc → ℕ × ℕ × ℕ) encDesc
-      (encPair encNat (encPair encNat encNat)) :=
+      (encProd encNat (encProd encNat encNat)) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
 /-- The group order is computable in polynomial time from the description. -/
 theorem computableInPolyTime_order :
     ComputableInPolyTime Desc.order encDesc encNat := by
-  have := computableInPolyTime_val
-  unfold Desc.order rawOrder
-  fun_prop
+  realize_ppt [Desc.order, rawOrder]
 
 /-- The encoded generator is computable in polynomial time from the description. -/
 theorem computableInPolyTime_generator :
     ComputableInPolyTime (fun d => encode d (generator d)) encDesc encBits := by
-  have := computableInPolyTime_val
-  simp only [encode_generator, Desc.generatorResidue, rawGeneratorResidue]
-  fun_prop
+  simp only [encode_generator]
+  realize_ppt [Desc.generatorResidue, rawGeneratorResidue]
 
 /-- Multiplication modulo `p` is computable in polynomial time. -/
 theorem computableInPolyTime_add :
-    ComputableInPolyTime add (encPair encDesc (encPair encBits encBits)) encBits := by
-  change ComputableInPolyTime (fun p => add p) _ _
-  have := computableInPolyTime_val
-  simpa only [add, Desc.modulus, rawModulus, encNat_apply, Function.comp_def] using
-    (ComputableInPolyTime.binary_mod' (input := encPair encDesc (encPair encBits encBits))
-      (left := fun p => ofBits p.2.1 * ofBits p.2.2) (right := fun p => p.1.val.1)
-      (by fun_prop) (by fun_prop)).encoding_comp
+    ComputableInPolyTime add (encProd encDesc (encProd encBits encBits)) encBits := by
+  realize_ppt [add, Desc.modulus, rawModulus]
 
 /-- Exponentiation modulo `p` is computable in polynomial time, by square-and-multiply. -/
 theorem computableInPolyTime_smul :
-    ComputableInPolyTime smul (encPair encDesc (encPair encNat encBits)) encBits := by
-  have hval := computableInPolyTime_val
-  have hpow : ComputableInPolyTime
+    ComputableInPolyTime smul (encProd encDesc (encProd encNat encBits)) encBits := by
+  have _ : ComputableInPolyTime
       (fun input : Desc × ℕ × List Bool => ofBits input.2.2 ^ input.2.1 % input.1.val.1)
-      (encPair encDesc (encPair encNat encBits)) encNat :=
-    ComputableInPolyTime.binary_powMod (by fun_prop) (by fun_prop) (by fun_prop)
+      (encProd encDesc (encProd encNat encBits)) encNat :=
+    ComputableInPolyTime.binary_powMod (by realize_ppt) (by realize_ppt) (by realize_ppt)
       fun input => input.1.property.prime_modulus.pos
-  unfold smul Desc.modulus rawModulus
-  fun_prop
+  realize_ppt [smul, Desc.modulus, rawModulus]
 
 end SchnorrGroup
 

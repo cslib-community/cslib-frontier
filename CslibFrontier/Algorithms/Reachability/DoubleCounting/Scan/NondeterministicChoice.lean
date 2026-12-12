@@ -10,13 +10,14 @@ module
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.VertexReader
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.BranchReplay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.Space
 
 /-!
 # Nondeterministic stop or destination choice
 
-One choice at a destination boundary consumes the leading bit of
-`Cslib.DoubleCounting.Scan.Binary.destinations`. False stops. True reads one fixed-width
-vertex ID from the next nondeterministic bits, using the existing vertex reader's registers.
+One choice at a destination boundary consumes a leading continuation bit.
+False stops. True reads one fixed-width vertex ID from the next nondeterministic bits,
+using the existing vertex reader's registers.
 The query answer from the original input is ignored during this phase.
 
 ## Main results
@@ -35,7 +36,7 @@ public section
 
 namespace Turing.DoubleCounting.NondeterministicChoice
 
-open Cslib.DoubleCounting.Scan.Binary MultiTapeTM ComputableInSpace
+open Cslib.BitString MultiTapeTM ComputableInSpace
 
 /-- Registers for one destination boundary. The two flags distinguish waiting for the marker,
 stopping, and reading a vertex. -/
@@ -172,10 +173,10 @@ theorem firstHalting_stop_iff (N : ℕ) (input choices : List Bool) :
 theorem result_run_continue (N : ℕ) (input bits : List Bool)
     (hlen : bits.length = N.size) :
     VertexReader.result ((machine N).run input (true :: bits)).reader =
-      (decodeVertex (N := N) bits).map Fin.val := by
+      (decodeFinWord (N := N) bits).map Fin.val := by
   rw [run_continue]
   change VertexReader.result ((VertexReader.machine N).run bits bits.length) = _
-  rw [hlen, VertexReader.result_eq_decodeVertex, List.take_of_length_le hlen.le]
+  rw [hlen, VertexReader.result_eq_decodeFinWord, List.take_of_length_le hlen.le]
 
 /-- A first halt yields a valid rank while reading precisely for the canonical continue marker
 and vertex ID. This gives both directions of the trace correspondence for each vertex. -/
@@ -183,7 +184,7 @@ theorem firstHalting_vertex_iff (N : ℕ) (input choices : List Bool) (v : Fin N
     (machine N).FirstHalting input choices (machine N).init ∧
       ((machine N).run input choices).reading = true ∧
       VertexReader.result ((machine N).run input choices).reader = some v.val ↔
-      choices = true :: vertex v := by
+      choices = true :: finWord v := by
   cases choices with
   | nil => simp [machine]
   | cons bit bits =>
@@ -196,17 +197,17 @@ theorem firstHalting_vertex_iff (N : ℕ) (input choices : List Bool) (v : Fin N
       · rintro ⟨hlen, hresult⟩
         rw [result_run_continue N input bits hlen] at hresult
         obtain ⟨u, hu, huv⟩ := Option.map_eq_some_iff.mp hresult
-        exact (decodeVertex_eq_some_iff bits v).mp (Fin.ext huv ▸ hu)
+        exact (decodeFinWord_eq_some_iff bits v).mp (Fin.ext huv ▸ hu)
       · rintro rfl
-        refine ⟨length_vertex v, ?_⟩
-        simp [result_run_continue N input _ (length_vertex v),
-          (decodeVertex_eq_some_iff _ v).mpr rfl]
+        refine ⟨length_finWord v, ?_⟩
+        simp [result_run_continue N input _ (length_finWord v),
+          (decodeFinWord_eq_some_iff _ v).mpr rfl]
 
 /-- The accepted first-halting traces are precisely the canonical destination-boundary choices. -/
 theorem firstHalting_accept_iff (N : ℕ) (input choices : List Bool) :
     (machine N).FirstHalting input choices (machine N).init ∧
       (machine N).accept ((machine N).run input choices) = true ↔
-      choices = [false] ∨ ∃ v : Fin N, choices = true :: vertex v := by
+      choices = [false] ∨ ∃ v : Fin N, choices = true :: finWord v := by
   constructor
   · rintro ⟨hfirst, haccept⟩
     by_cases hstop : ((machine N).run input choices).stopped = true
@@ -223,7 +224,7 @@ theorem firstHalting_accept_iff (N : ℕ) (input choices : List Bool) :
         · have hlen := (firstHalting_continue_iff N input bits).mp hfirst
           rw [result_run_continue N input bits hlen, Option.isSome_map] at hread
           obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hread.2
-          exact Or.inr ⟨v, congrArg (true :: ·) ((decodeVertex_eq_some_iff bits v).mp hv)⟩
+          exact Or.inr ⟨v, congrArg (true :: ·) ((decodeFinWord_eq_some_iff bits v).mp hv)⟩
   · rintro (hstop | ⟨v, hv⟩)
     · obtain ⟨hfirst, hflag⟩ := (firstHalting_stop_iff N input choices).mpr hstop
       exact ⟨hfirst, by simp [accept_eq, hflag]⟩
@@ -249,7 +250,7 @@ theorem length_run_le (N : ℕ) (input choices : List Bool) :
       (encState ⟨a, b, (VertexReader.machine N).run bits t⟩).length ≤
         4 * (Nat.log2 N.size + 1) + 4 * N.size + 11 := by
     have h := VertexReader.length_run_le N bits t
-    simp only [encState_apply, encStateFields, length_encPair, encBool_apply, List.length_singleton]
+    simp only [encState_apply, encStateFields, length_encProd, encBool_apply, List.length_singleton]
     omega
   rcases choices with _ | ⟨_ | _, bits⟩
   · exact bound false false [] 0
@@ -260,7 +261,7 @@ theorem length_run_le (N : ℕ) (input choices : List Bool) :
 
 /-- State with a read answer and a selector; the state and read answer are framed. -/
 abbrev encStep : (State × Option Bool × Bool) ↪ List Bool :=
-  encPair encState (encPair (encOption encBool) encBool)
+  encProd encState (encProd (encSilentOption encBool) encBool)
 
 /-- Enter the choice phase with a dimension computed within the input budget. -/
 theorem init_budget {α : Type} {encIn : α ↪ List Bool} {budget : α → ℕ}
@@ -277,33 +278,21 @@ theorem query_inSpace (N : ℕ) :
 /-- Update the choice state directly from a selector in linear space. -/
 theorem advance_inSpace :
     ComputableInSpace (fun p : State × Bool => advance p.1 p.2)
-      (encPair encState encBool) encState (fun p => (encPair encState encBool p).length) := by
-  have hs := fst encState encBool
-  have hb := snd encState encBool
-  have hr := encState_reader_budget hs
-  have hread := encState_reading_budget hs
-  have hstep := budget_comp_linear VertexReader.advance_inSpace
-    (budget_prod hr (budget_optionSome hb))
-  exact budget_ite hread (encState_mk_budget hread (encState_stopped_budget hs) hstep)
-    (encState_mk_budget hb (budget_finite Bool.not hb) hr)
+      (encProd encState encBool) encState (fun p => (encProd encState encBool p).length) := by
+  have := VertexReader.advance_inSpace
+  space [advance]
 
 /-- Native halting uses the stop flag and the retained reader width. -/
 theorem isHalted_inSpace :
     ComputableInSpace isHalted encState encBool (fun s => (encState s).length) := by
-  have hs := of_inO (ComputableInO.of_eq (encIn := encState) (encMid := encState) fun _ => rfl)
-  exact budget_finite (fun ((stopped, reading, done) : Bool × Bool × Bool) =>
-    stopped || (reading && done))
-    (budget_prod (encState_stopped_budget hs) (budget_prod (encState_reading_budget hs)
-      (budget_comp_linear VertexReader.isHalted_inSpace (encState_reader_budget hs))))
+  have := VertexReader.isHalted_inSpace
+  space [isHalted]
 
 /-- The choice machine applies the state update directly to its selector. -/
 theorem next_inSpace (N : ℕ) :
     ComputableInSpace (machine N).next encStep encState (fun p => (encStep p).length) := by
-  change ComputableInSpace (fun p => advance p.1 p.2.2) encStep encState (fun p =>
-    (encStep p).length)
-  exact budget_comp_linear advance_inSpace
-    (budget_prod (fst encState (encPair (encOption encBool) encBool))
-      (snd' (snd encState (encPair (encOption encBool) encBool))))
+  have := advance_inSpace
+  space [machine]
 
 /-- Detect halt using the choice state at any entry dimension. -/
 theorem halted_inSpace (N : ℕ) :
@@ -313,11 +302,8 @@ theorem halted_inSpace (N : ℕ) :
 /-- Native acceptance checks the stop flag or the reader's range-checked result. -/
 theorem accept_inSpace (N : ℕ) :
     ComputableInSpace (machine N).accept encState encBool (fun s => (encState s).length) := by
-  have hs := of_inO (ComputableInO.of_eq (encIn := encState) (encMid := encState) fun _ => rfl)
-  exact budget_finite (fun (p : Bool × Bool × Bool) => p.1 || (p.2.1 && p.2.2))
-    (budget_prod (encState_stopped_budget hs) (budget_prod (encState_reading_budget hs)
-      (budget_optionIsSome
-        (budget_comp_linear VertexReader.result_inSpace (encState_reader_budget hs)))))
+  have := VertexReader.result_inSpace
+  space [machine]
 
 open NondeterministicQueryMachine in
 /-- Compile one destination-boundary phase on the unchanged input. The start routine supplies the
@@ -344,7 +330,7 @@ theorem native_firstHalting_accept_iff {α : Type} {enc : α ↪ List Bool}
     (∃! indices, ∃ final,
       Native.replayChoices R.I R.P R.F R.C (R.machine.initCfg (enc a)) indices =
         some (choices, final) ∧ final.Halted ∧ final.output = [true]) ↔
-    choices = [false] ∨ ∃ v : Fin (dimension a), choices = true :: vertex v := by
+    choices = [false] ∨ ∃ v : Fin (dimension a), choices = true :: finWord v := by
   exact (R.existsUnique_accepting_replay_iff a choices).trans
     (firstHalting_accept_iff (dimension a) (enc a) choices)
 

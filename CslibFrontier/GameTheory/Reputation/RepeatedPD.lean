@@ -208,7 +208,7 @@ structure PDRound where
   deriving DecidableEq, Repr
 
 /-- Swap the two players' coordinates of a stage outcome. -/
-def PDRound.swap (r : PDRound) : PDRound :=
+@[expose] def PDRound.swap (r : PDRound) : PDRound :=
   ⟨r.act₂, r.act₁⟩
 
 @[simp]
@@ -308,7 +308,7 @@ def IsSPNE (δ : ℝ) (σ₁ σ₂ : PDStrategy) : Prop :=
 
 /-- Absence of profitable one-shot deviations for both players at every finite public history `h`
 [FriedmanResnickSami2007, §27.2, p. 681]. -/
-def NoOneShotDev (δ : ℝ) (σ₁ σ₂ : PDStrategy) : Prop :=
+@[expose] def NoOneShotDev (δ : ℝ) (σ₁ σ₂ : PDStrategy) : Prop :=
   (∀ h : PDHistory, ∀ a : PDAction,
     (1 - δ) * pdPayoff a (σ₂ h) + δ * contPayoff₁ δ σ₁ σ₂ (h ++ [⟨a, σ₂ h⟩]) ≤
       contPayoff₁ δ σ₁ σ₂ h) ∧
@@ -586,11 +586,6 @@ private theorem contPayoff₁_titForTat_nil {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ�
     contPayoff₁_titForTat_some hδ₀ hδ₁ (List.getLast?_concat ..)]
   simp only [titForTat₁, titForTat₂, List.getLast?_nil, pdPayoff]
   field_simp; ring
-
-private theorem contPayoff₂_titForTat_nil {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) :
-    contPayoff₂ δ titForTat₁ titForTat₂ [] = 1 := by
-  rw [contPayoff₂_eq_contPayoff₁_swap, swapStrategy_titForTat₂, swapStrategy_titForTat₁]
-  exact contPayoff₁_titForTat_nil hδ₀ hδ₁
 
 /-- **Tit-for-Tat SPNE characterization** ([FriedmanResnickSami2007, Exercise 27.2, p. 696]):
 under NRTV's stage payoffs `(1, 2, 0, -1)`, `(titForTat₁, titForTat₂)` is an SPNE if and only if

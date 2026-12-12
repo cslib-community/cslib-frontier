@@ -13,7 +13,6 @@ public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.BitString.Flip
 import Mathlib.Data.Pi.Interval
 import Mathlib.Order.Interval.Finset.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -55,7 +54,10 @@ has at least an `ε / n` fraction of violated edges
 (`BitString.div_card_le_violatedEdgeFraction`). The tester itself is in
 `CslibFrontier.Computability.PropertyTesting.Monotonicity.EdgeTester`.
 
-The results are stated for any finite index type `ι`, in particular for `Fin n`.
+The unnormalized combinatorial results are stated for any finite index type `ι` (in particular
+`Fin n`); the normalized violated-edge fraction bounds
+`BitString.relDistMonotone_le_card_mul_violatedEdgeFraction` and
+`BitString.div_card_le_violatedEdgeFraction` require `[Nonempty ι]`.
 
 ## Main definitions
 
@@ -71,7 +73,8 @@ The results are stated for any finite index type `ι`, in particular for `Fin n`
   `Cslib.BitString.monotone_iff_forall_violatedEdges_eq_empty`: monotonicity along edges.
 * `Cslib.BitString.card_endpoints_violatedEdges`: the violated edges in direction `i` have
   `2 |A_i|` endpoints.
-* `Cslib.BitString.hammingDist_sortAlong`, `Cslib.BitString.violatedEdges_sortAlong_self`,
+* `Cslib.BitString.hammingDist_sortAlong`, `Cslib.BitString.hammingDist_sortAlong_le`,
+  `Cslib.BitString.violatedEdges_sortAlong_self`,
   `Cslib.BitString.card_violatedEdges_sortAlong_le`,
   `Cslib.BitString.violatedEdges_sortAlong_eq_empty`: sorting along a direction, with the Key
   Claim.
@@ -168,6 +171,13 @@ def sortAlong (i : ι) (f : (ι → Bool) → Bool) (x : ι → Bool) : Bool :=
   if x i then f (update x i false) || f (update x i true)
   else f (update x i false) && f (update x i true)
 
+/-- Pointwise formula for `sortAlong i f`. -/
+theorem sortAlong_apply (i : ι) (f : (ι → Bool) → Bool) (x : ι → Bool) :
+    sortAlong i f x =
+      if x i then f (update x i false) || f (update x i true)
+      else f (update x i false) && f (update x i true) := by
+  rfl
+
 /-- At the lower endpoint of an edge, sorting takes the smaller value. -/
 @[simp]
 theorem sortAlong_update_false (i : ι) (f : (ι → Bool) → Bool) (x : ι → Bool) :
@@ -235,6 +245,25 @@ theorem hammingDist_sortAlong (f : (ι → Bool) → Bool) (i : ι) :
     hammingDist f (sortAlong i f) = 2 * #(violatedEdges f i) := by
   rw [← card_viol, hammingDist]
   exact congrArg card (filter_congr fun _ _ => ne_sortAlong_iff _ _ _)
+
+/-- **Hamming contractivity of `sortAlong`**: sorting along coordinate `i` never increases the
+Hamming distance between two Boolean functions. -/
+theorem hammingDist_sortAlong_le (i : ι) (g₁ g₂ : (ι → Bool) → Bool) :
+    hammingDist (sortAlong i g₁) (sortAlong i g₂) ≤ hammingDist g₁ g₂ := by
+  have hsum (h₁ h₂ : (ι → Bool) → Bool) :
+      2 * hammingDist h₁ h₂ =
+        ∑ x : ι → Bool,
+          ((if h₁ (update x i false) ≠ h₂ (update x i false) then 1 else 0) +
+           (if h₁ (update x i true) ≠ h₂ (update x i true) then 1 else 0)) := by
+    rw [hammingDist, card_filter, two_mul,
+      ← sum_update_false_add_update_true i (fun x => if h₁ x ≠ h₂ x then (1 : ℕ) else 0)]
+  have hle : 2 * hammingDist (sortAlong i g₁) (sortAlong i g₂) ≤ 2 * hammingDist g₁ g₂ := by
+    rw [hsum, hsum]
+    refine sum_le_sum fun x _ => ?_
+    simp only [sortAlong_update_false, sortAlong_update_true]
+    cases g₁ (update x i false) <;> cases g₁ (update x i true) <;>
+      cases g₂ (update x i false) <;> cases g₂ (update x i true) <;> decide
+  omega
 
 /-- After sorting along `i`, no edge in direction `i` is violated. -/
 theorem violatedEdges_sortAlong_self (f : (ι → Bool) → Bool) (i : ι) :
@@ -328,32 +357,45 @@ theorem distMonotone_le_two_mul_sum (f : (ι → Bool) → Bool) :
   obtain ⟨g, hg, hd⟩ := exists_monotone_hammingDist_le f
   exact (distMonotone_le hg).trans hd
 
-/-- The violated edges in one direction are at most as many as the distance to monotone: they are
-disjoint, and each has an endpoint at which `f` differs from a nearest monotone function. -/
-theorem card_violatedEdges_le_distMonotone (f : (ι → Bool) → Bool) (i : ι) :
-    #(violatedEdges f i) ≤ distMonotone f := by
-  obtain ⟨g, hg, hfg⟩ := exists_monotone_hammingDist_eq_distMonotone f
-  rw [← hfg, hammingDist]
-  refine card_le_card_of_injOn (fun x => if f x ≠ g x then x else update x i true) ?_ ?_
+/-- Every violated `i`-edge of `f` contributes a distinct disagreement with any function `g`
+that is nondecreasing along direction `i`. -/
+theorem card_violatedEdges_le_hammingDist_of_forall_update_le {f g : (ι → Bool) → Bool} {i : ι}
+    (hg : ∀ x, g (update x i false) ≤ g (update x i true)) :
+    #(violatedEdges f i) ≤ hammingDist f g := by
+  rw [hammingDist]
+  refine Finset.card_le_card_of_injOn
+    (fun x => if f x ≠ g x then x else update x i true) ?_ ?_
   · intro x hx
     obtain ⟨hxi, h1, h2⟩ := mem_violatedEdges.1 (mem_coe.1 hx)
     simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq]
     split_ifs with h
     · exact h
     · intro heq
-      simpa [(update_eq_self_iff (f := x) (a := i)).2 hxi.symm, ← not_ne_iff.1 h, h1, ← heq, h2,
-        Bool.le_iff_imp] using
-        hg (update_le_update_iff'.2 (Bool.false_le true) : update x i false ≤ update x i true)
+      have hgx : g x = true := by rw [← not_ne_iff.1 h, h1]
+      have hgx' : g (update x i true) = false := by rw [← heq, h2]
+      have hle := hg x
+      rw [update_eq_self_iff.2 hxi.symm, hgx, hgx'] at hle
+      exact Bool.noConfusion (Bool.le_iff_imp.1 hle rfl)
   · intro x hx y hy hxy
-    rw [mem_coe, mem_violatedEdges] at hx hy
+    obtain ⟨hxi, _, _⟩ := mem_violatedEdges.1 (mem_coe.1 hx)
+    obtain ⟨hyi, _, _⟩ := mem_violatedEdges.1 (mem_coe.1 hy)
     dsimp only at hxy
-    split_ifs at hxy with h1 h2 h2
+    split_ifs at hxy
     · exact hxy
-    · exact absurd (congrFun hxy i) (by simp [hx.1])
-    · exact absurd (congrFun hxy i) (by simp [hy.1])
-    · have := congrArg (fun z => update z i false) hxy
-      simp only [update_idem] at this
-      rwa [update_eq_self_iff.2 hx.1.symm, update_eq_self_iff.2 hy.1.symm] at this
+    · exact absurd (congrFun hxy i) (by simp [hxi])
+    · exact absurd (congrFun hxy i) (by simp [hyi])
+    · have h' := congrArg (fun z => update z i false) hxy
+      simp only [update_idem] at h'
+      rwa [update_eq_self_iff.2 hxi.symm, update_eq_self_iff.2 hyi.symm] at h'
+
+/-- Every violated edge has an endpoint on which `f` differs from a nearest monotone function, and
+the violated edges in one direction are disjoint, so `|A_i| ≤ distMonotone f`. -/
+theorem card_violatedEdges_le_distMonotone (f : (ι → Bool) → Bool) (i : ι) :
+    #(violatedEdges f i) ≤ distMonotone f := by
+  obtain ⟨g, hg, hfg⟩ := exists_monotone_hammingDist_eq_distMonotone f
+  rw [← hfg]
+  exact card_violatedEdges_le_hammingDist_of_forall_update_le
+    fun x => (monotone_iff_forall_update_le.1 hg) x i
 
 /-- The **relative distance to monotone** of `f`: the distance to monotone divided by the
 `2 ^ n` points of the cube. A function is `ε`-far from monotone when `ε ≤ relDistMonotone f`. -/
@@ -396,28 +438,22 @@ theorem violatedEdgeFraction_nonneg (f : (ι → Bool) → Bool) : 0 ≤ violate
   exact div_nonneg (mul_nonneg zero_le_two (sum_nonneg fun _ _ => Nat.cast_nonneg _))
     (mul_nonneg (Nat.cast_nonneg _) (pow_nonneg zero_le_two _))
 
-/-- **The relative distance to monotone is at most `n` times the fraction of violated edges**
-[Roughgarden, proof of Theorem 8.2][Roughgarden2015CC]. -/
-theorem relDistMonotone_le_card_mul_violatedEdgeFraction (f : (ι → Bool) → Bool) :
+/-- **The relative distance to monotone is at most `n` times the fraction of violated edges** on a
+nonempty coordinate type `ι` [Roughgarden, proof of Theorem 8.2][Roughgarden2015CC]. -/
+theorem relDistMonotone_le_card_mul_violatedEdgeFraction [Nonempty ι] (f : (ι → Bool) → Bool) :
     relDistMonotone f ≤ Fintype.card ι * violatedEdgeFraction f := by
-  rcases isEmpty_or_nonempty ι with hι | hι
-  · rw [relDistMonotone_of_monotone (Subsingleton.monotone f), Fintype.card_eq_zero,
-      Nat.cast_zero, zero_mul]
-  · have hn : (0 : ℝ) < Fintype.card ι := by exact_mod_cast Fintype.card_pos
-    have hd : (distMonotone f : ℝ) ≤ 2 * ∑ i, (#(violatedEdges f i) : ℝ) := by
-      exact_mod_cast distMonotone_le_two_mul_sum f
-    rw [relDistMonotone, violatedEdgeFraction, mul_div_assoc', mul_div_mul_left _ _ hn.ne']
-    gcongr
+  have hn : (0 : ℝ) < Fintype.card ι := by exact_mod_cast Fintype.card_pos
+  have hd : (distMonotone f : ℝ) ≤ 2 * ∑ i, (#(violatedEdges f i) : ℝ) := by
+    exact_mod_cast distMonotone_le_two_mul_sum f
+  rw [relDistMonotone, violatedEdgeFraction, mul_div_assoc', mul_div_mul_left _ _ hn.ne']
+  gcongr
 
-/-- **An `ε`-far function has at least an `ε / n` fraction of violated edges**
-[Roughgarden, proof of Theorem 8.2][Roughgarden2015CC]. For `n = 0` both sides are `0`. -/
-theorem div_card_le_violatedEdgeFraction {f : (ι → Bool) → Bool} {ε : ℝ}
+/-- **An `ε`-far function on a nonempty coordinate type `ι` has at least an `ε / n` fraction of
+violated edges** [Roughgarden, proof of Theorem 8.2][Roughgarden2015CC]. -/
+theorem div_card_le_violatedEdgeFraction [Nonempty ι] {f : (ι → Bool) → Bool} {ε : ℝ}
     (hε : ε ≤ relDistMonotone f) : ε / Fintype.card ι ≤ violatedEdgeFraction f := by
-  rcases isEmpty_or_nonempty ι with hι | hι
-  · rw [Fintype.card_eq_zero, Nat.cast_zero, div_zero]
-    exact violatedEdgeFraction_nonneg f
-  · have hn : (0 : ℝ) < Fintype.card ι := by exact_mod_cast Fintype.card_pos
-    rw [div_le_iff₀ hn, mul_comm]
-    exact hε.trans (relDistMonotone_le_card_mul_violatedEdgeFraction f)
+  have hn : (0 : ℝ) < Fintype.card ι := by exact_mod_cast Fintype.card_pos
+  rw [div_le_iff₀ hn, mul_comm]
+  exact hε.trans (relDistMonotone_le_card_mul_violatedEdgeFraction f)
 
 end Cslib.BitString

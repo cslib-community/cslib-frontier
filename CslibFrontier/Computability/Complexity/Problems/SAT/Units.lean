@@ -90,18 +90,18 @@ theorem length_encNat_le_of_mem_vars {φ : CNF ℕ} {v : ℕ} (hv : v ∈ φ.var
     (encNat v).length ≤ (encCNF φ).length := by
   obtain ⟨l, hl, rfl⟩ := List.mem_map.1 hv
   obtain ⟨c, hc, hl⟩ := List.mem_flatten.1 hl
-  calc (encNat l.1).length ≤ (encPair encNat encBool l).length := length_le_encPair_left _ _ _
-    _ ≤ (encList (encPair encNat encBool) c).length := SizedListEncoding.length_elem_le c _ hl
+  calc (encNat l.1).length ≤ (encProd encNat encBool l).length := length_le_encProd_left _ _ _
+    _ ≤ (encList (encProd encNat encBool) c).length := SizedListEncoding.length_elem_le c _ hl
     _ ≤ (encCNF φ).length :=
-      SizedListEncoding.length_elem_le (encL := encList (encList (encPair encNat encBool))) φ c hc
+      SizedListEncoding.length_elem_le (encL := encList (encList (encProd encNat encBool))) φ c hc
 
 /-- Literals fixing variables of `φ` have short encodings: each takes at most `4 L + 5` bits,
 where `L` is the length of `φ`. -/
 theorem length_encList_le_of_mem_vars {φ : CNF ℕ} {answers : List (Literal ℕ)}
     (hanswers : ∀ l ∈ answers, l.1 ∈ φ.vars) :
-    (encList (encPair encNat encBool) answers).length ≤
+    (encList (encProd encNat encBool) answers).length ≤
       answers.length * (4 * (encCNF φ).length + 5) := by
-  have h := length_encList_le (encPair encNat encBool) answers (b := 2 * (encCNF φ).length + 2)
+  have h := length_encList_le (encProd encNat encBool) answers (b := 2 * (encCNF φ).length + 2)
     fun l hl => by
       have := length_encNat_le_of_mem_vars (hanswers l hl)
       enc_len

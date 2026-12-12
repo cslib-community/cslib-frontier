@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
-import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField.Native
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 
 /-!
@@ -24,8 +24,11 @@ The source stores a field element as the coefficients of its polynomial-basis re
 Thus bit zero is the constant coefficient and the most significant bit of a nibble or byte is the
 coefficient of `X ^ 3` or `X ^ 7`.  The equivalences below are the existing power-basis
 `Cslib.BinaryField.equivBits` followed by the little-endian numbering
-`Cslib.BitString.equivFin`.  For `F16`, two elements are packed into one byte with the first
-element in the least-significant nibble [UOV2026, Section 3.3, p. 19].
+`Cslib.BitString.equivFin`.  In particular, `f256EquivByte` is definitionally identical to the
+shared executable byte layer's `Cslib.GF256.equivBinaryField`, and `f256_modulus` and
+`val_f256EquivByte_root_pow_eight` reuse `Cslib.GF256.modulusBits` and `Cslib.GF256.pow` directly.
+For `F16`, two elements are packed into one byte with the first element in the least-significant
+nibble [UOV2026, Section 3.3, p. 19].
 
 This module identifies only the concrete fields and individual-element/pair encodings.  It does
 not define UOV keys, matrices, vector serialization, signing, retry behavior, assumptions, or
@@ -45,7 +48,6 @@ security games.
 * `Cslib.Crypto.UOV.val_f16EquivNibble_mk_polyOfCode`,
   `Cslib.Crypto.UOV.val_f256EquivByte_mk_polyOfCode`: bounded polynomial codes round-trip through
   the source encodings.
-* `Cslib.Crypto.UOV.val_f16PairEquivByte`: the first element occupies the low nibble.
 * `Cslib.Crypto.UOV.val_f16EquivNibble_root_pow_four`,
   `Cslib.Crypto.UOV.val_f256EquivByte_root_pow_eight`: convention-sensitive evaluations of the
   two quotient relations.
@@ -80,19 +82,6 @@ private theorem polyOfCode_nineteen : polyOfCode 19 = X ^ 4 + X + 1 := by
     polyOfCode_step (k := 2) rfl, polyOfCode_two]
   ring
 
-private theorem polyOfCode_two_hundred_eighty_three :
-    polyOfCode 283 = X ^ 8 + X ^ 4 + X ^ 3 + X + 1 := by
-  rw [polyOfCode_step_odd (k := 141) rfl, polyOfCode_step_odd (k := 70) rfl,
-    polyOfCode_step (k := 35) rfl, polyOfCode_step_odd (k := 17) rfl,
-    polyOfCode_step_odd (k := 8) rfl, polyOfCode_step (k := 4) rfl,
-    polyOfCode_step (k := 2) rfl, polyOfCode_two]
-  ring
-
-private theorem polyOfCode_twenty_seven : polyOfCode 0x1b = X ^ 4 + X ^ 3 + X + 1 := by
-  rw [polyOfCode_step_odd (k := 13) rfl, polyOfCode_step_odd (k := 6) rfl,
-    polyOfCode_step (k := 3) rfl, polyOfCode_three]
-  ring
-
 /-- The least-code degree-four irreducible binary polynomial has code `19 = 0b10011`. -/
 theorem f16_modulus_code : leastIrreducible 4 = polyOfCode 19 := by
   rw [← polyOfCode_leastIrreducibleCode (B := 32) (by norm_num) (by norm_num),
@@ -102,84 +91,22 @@ theorem f16_modulus_code : leastIrreducible 4 = polyOfCode 19 := by
 theorem f16_modulus : leastIrreducible 4 = X ^ 4 + X + 1 := by
   rw [f16_modulus_code, polyOfCode_nineteen]
 
-private def codeRange (start count : ℕ) : List ℕ :=
-  (List.range count).map (start + ·)
-
-private theorem codeRange_add (start first second : ℕ) :
-    codeRange start (first + second) =
-      codeRange start first ++ codeRange (start + first) second := by
-  simp only [codeRange, List.range_add, List.map_append, List.map_map, Function.comp_def,
-    Nat.add_assoc]
-
-private theorem find?_codeRange_split_none {p : ℕ → Bool} {res : Option ℕ}
-    (start first second : ℕ)
-    (hfirst : (codeRange start first).find? p = none)
-    (hrest : (codeRange (start + first) second).find? p = res) :
-    (codeRange start (first + second)).find? p = res := by
-  rw [codeRange_add, List.find?_append, hfirst, Option.none_or, hrest]
-
-private theorem leastIrreducibleCode_eight : leastIrreducibleCode 512 8 = 283 := by
-  let pred : ℕ → Bool := fun m => Nat.log 2 m == 8 && isIrreducibleCode m
-  have hlow : (List.range 256).find? pred = none := by
-    rw [List.find?_eq_none]
-    intro m hm hpred
-    have hm_lt : m < 256 := List.mem_range.mp hm
-    have hlog : Nat.log 2 m = 8 := beq_iff_eq.mp (Bool.and_eq_true_iff.mp hpred).1
-    rcases eq_or_ne m 0 with rfl | hm0
-    · norm_num at hlog
-    · exact (Nat.log_lt_of_lt_pow hm0 (by simpa using hm_lt)).ne hlog
-  have h283_log : Nat.log 2 283 = 8 := by
-    decide
-  have h283_irreducible : isIrreducibleCode 283 = true := by
-    unfold isIrreducibleCode
-    rw [Bool.and_eq_true]
-    refine ⟨by decide, ?_⟩
-    rw [List.all_eq_true]
-    intro d _
-    by_cases hd32 : d < 32
-    · interval_cases d <;> decide
-    · have hlog : 5 ≤ Nat.log 2 d := Nat.le_log_of_pow_le one_lt_two (by omega)
-      simp only [divisorPasses, Bool.or_eq_true, decide_eq_true_eq, h283_log]
-      omega
-  have h283 : (codeRange 283 1).find? pred = some 283 := by
-    simp [pred, codeRange, h283_irreducible, h283_log]
-  have hwindow : (codeRange 256 28).find? pred = some 283 :=
-    find?_codeRange_split_none 256 4 24 (by decide) <|
-    find?_codeRange_split_none 260 4 20 (by decide) <|
-    find?_codeRange_split_none 264 4 16 (by decide) <|
-    find?_codeRange_split_none 268 4 12 (by decide) <|
-    find?_codeRange_split_none 272 4 8 (by decide) <|
-    find?_codeRange_split_none 276 4 4 (by decide) <|
-    find?_codeRange_split_none 280 1 3 (by decide) <|
-    find?_codeRange_split_none 281 1 2 (by decide) <|
-    find?_codeRange_split_none 282 1 1 (by decide) h283
-  have hhigh : (codeRange 256 256).find? pred = some 283 := by
-    rw [codeRange_add 256 28 228, List.find?_append, hwindow, Option.some_or]
-  unfold leastIrreducibleCode
-  rw [show List.range 512 =
-      List.range 256 ++ codeRange 256 256 by
-        unfold codeRange
-        simpa using (List.range_add (n := 256) (m := 256)),
-    List.find?_append, hlow, Option.none_or, hhigh, Option.getD_some]
-
-/-- The least-code degree-eight irreducible binary polynomial has code
-`283 = 0b100011011`. -/
-theorem f256_modulus_code : leastIrreducible 8 = polyOfCode 283 := by
-  rw [← polyOfCode_leastIrreducibleCode (B := 512) (by norm_num) (by norm_num),
-    leastIrreducibleCode_eight]
-
-/-- `BinaryField 8` uses UOV's modulus `X ^ 8 + X ^ 4 + X ^ 3 + X + 1`. -/
+/-- `BinaryField 8` uses UOV's modulus `X ^ 8 + X ^ 4 + X ^ 3 + X + 1`, matching
+`Cslib.GF256.modulusBits`. -/
 theorem f256_modulus : leastIrreducible 8 = X ^ 8 + X ^ 4 + X ^ 3 + X + 1 := by
-  rw [f256_modulus_code, polyOfCode_two_hundred_eighty_three]
+  rw [← GF256.polyOfBits_modulusBits, GF256.modulusBits]
+  simp only [polyOfBits, bitEquiv_symm_true, bitEquiv_symm_false, map_one, map_zero,
+    zero_add, mul_zero, add_zero]
+  ring
 
 /-- UOV's polynomial-basis encoding of an `F16` element as one nibble.  Coordinate zero is the
 constant coefficient. -/
 noncomputable def f16EquivNibble : F16 ≃ Fin 16 :=
   BinaryField.equivFin (w := 4) (by norm_num)
 
-/-- UOV's polynomial-basis encoding of an `F256` element as one byte.  Coordinate zero is the
-constant coefficient. -/
-noncomputable def f256EquivByte : F256 ≃ Fin 256 :=
+/-- UOV's polynomial-basis encoding of an `F256` element as one byte, matching
+`Cslib.GF256.equivBinaryField`.  Coordinate zero is the constant coefficient. -/
+@[expose] noncomputable def f256EquivByte : F256 ≃ Fin 256 :=
   BinaryField.equivFin (w := 8) (by norm_num)
 
 /-- A bounded polynomial code is unchanged by UOV's `F16` nibble encoding. -/
@@ -248,11 +175,18 @@ theorem val_f256EquivByte_root :
   simpa only [polyOfCode_two, AdjoinRoot.mk_X] using h
 
 /-- In UOV's `F256`, the quotient relation is
-`X ^ 8 = X ^ 4 + X ^ 3 + X + 1`, encoded as `0x1b`. -/
+`X ^ 8 = X ^ 4 + X ^ 3 + X + 1`, encoded as `0x1b` and verified via `Cslib.GF256.pow`. -/
 theorem val_f256EquivByte_root_pow_eight :
     (f256EquivByte (AdjoinRoot.root (leastIrreducible 8) ^ 8)).val = 0x1b := by
-  rw [adjoinRoot_pow_eq_mk (p := polyOfCode 0x1b)
-      (by rw [f256_modulus, polyOfCode_twenty_seven]; ring),
-    val_f256EquivByte_mk_polyOfCode (by norm_num)]
+  have hroot : GF256.field ⟨2, by norm_num⟩ = AdjoinRoot.root (leastIrreducible 8) := by
+    change f256EquivByte.symm ⟨2, by norm_num⟩ = _
+    rw [f256EquivByte_symm_apply, polyOfCode_two, AdjoinRoot.mk_X]
+  have hpow : GF256.pow (⟨2, by norm_num⟩, 8) = ⟨0x1b, by norm_num⟩ := by decide
+  have hfield := GF256.field_pow (⟨2, by norm_num⟩, 8)
+  rw [hpow, hroot] at hfield
+  have heq : f256EquivByte (AdjoinRoot.root (leastIrreducible 8) ^ 8) = ⟨0x1b, by norm_num⟩ := by
+    rw [← hfield]
+    exact f256EquivByte.apply_symm_apply _
+  exact congrArg Fin.val heq
 
 end Cslib.Crypto.UOV

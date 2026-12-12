@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanEvent
-public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.MomentSchedule
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.MomentSchedule
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 
 /-!
 # Summable actual mean tails at arbitrary capacities
@@ -33,6 +34,19 @@ open Classical in
 @[expose] noncomputable def retainedMask (t : Fin J) (Lt : ℕ) (D : ZMod P) (suffix : List (ZMod P))
     (σ : Environment P J) (y : ZMod P) : Prop :=
   frameRetains P 4 Lt (σ t) (CopyPadding.identifier D suffix y)
+
+/-- A mask of a larger exponent is narrower. -/
+theorem retainedMask_mono {t : Fin J} {a b : ℕ} (h : a ≤ b) {D : ZMod P} {st : List (ZMod P)}
+    {σ : Environment P J} {y : ZMod P} (hy : retainedMask t (side P b) D st σ y) :
+    retainedMask t (side P a) D st σ y :=
+  mem_retentionBox.2 fun i => (mem_retentionBox.1 hy i).trans_le (side_anti h)
+
+/-- A full mask retains every vertex. -/
+theorem retainedMask_zero (t : Fin J) (D : ZMod P) (st : List (ZMod P)) (σ : Environment P J)
+    (y : ZMod P) : retainedMask t (side P 0) D st σ y := by
+  have h : side P 0 = P := by simp [side]
+  rw [retainedMask, h]
+  exact full_retains _ _
 
 open Classical in
 /-- Weighted sum of the raw-prefix row maxima over the prefixes `j ≤ i < m`, with weight

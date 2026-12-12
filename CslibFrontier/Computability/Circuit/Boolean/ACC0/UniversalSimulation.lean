@@ -9,18 +9,18 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Gadgets
+public import CslibFrontier.Computability.Circuit.Boolean.Decoding
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
+public import CslibFrontier.Computability.Circuit.FanIn
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Bits
-import Mathlib.Data.Nat.Log
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -44,12 +44,14 @@ has polynomial-size `AC⁰[m]` circuits of a single uniform depth `d` and modulu
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.hardwirePrefix`: fix the first input wires of a circuit to the bits of
-  a prefix, with eval, size and depth lemmas (`eval_hardwirePrefix`, `size_hardwirePrefix`,
-  `depth_hardwirePrefix_le`).
+  a prefix, with eval, size, depth and wire-count lemmas (`eval_hardwirePrefix`,
+  `size_hardwirePrefix`, `depth_hardwirePrefix_le`, `totalFanIn_hardwirePrefix`).
 * `Cslib.Circuits.Boolean.evalPrefix`: the framed prefix encoding a single-output De Morgan
   circuit's gate list and output wire for `circuitEvalLanguage`.
 * `Cslib.Circuits.Boolean.circuitEvalLanguage`: the polynomial-time De Morgan circuit evaluation
   language on framed circuit prefixes followed by raw input words.
+* `Cslib.Circuits.Boolean.evalCircuitWord`: its polynomial-time evaluator
+  (`computableInPolyTime_evalCircuitWord`, `eval_evalPrefix_iff`).
 
 ## Main results
 
@@ -60,6 +62,9 @@ has polynomial-size `AC⁰[m]` circuits of a single uniform depth `d` and modulu
 * `Cslib.Circuits.Boolean.exists_circuit_of_P_circuits`: [Williams2014], Lemma 5.1 — circuits for
   `P` over any basis containing `AC⁰` simulate arbitrary De Morgan circuits with input length
   `n + O((C.size + 1) * log₂(n + C.size + 2))`, additive depth `+ 1`, and additive size `+ 2`.
+* `Cslib.Circuits.Boolean.exists_circuits_of_circuitEval_circuits`: the same remark for any size
+  bound: `AC⁰[m]` circuits for `circuitEvalLanguage` give `AC⁰[m]` circuits, one layer deeper, for
+  every language with De Morgan circuits.
 * `Cslib.Circuits.Boolean.exists_uniform_depth_ACC0_of_P_subset_ACC0`: [Williams2014], remark
   after Lemma 5.1, p. 19 — if `P ⊆ ACC⁰`, then there exist fixed `d` and `m ≥ 2` such that every
   language in `P/poly` has polynomial-size depth-`d` `AC⁰[m]` circuits.
@@ -76,75 +81,57 @@ namespace Cslib.Circuits.Boolean
 
 open Turing.MultiTapeTM Cslib.Complexity
 
-/-! ### Total polynomial-time decoder for De Morgan circuit codes -/
-
-/-- Total left inverse of `Boolean.Op.toNat`, saturating values `≥ 4` to `.or`. -/
-private def opOfNat : ℕ → Op
-  | 0 => .const false
-  | 1 => .const true
-  | 2 => .not
-  | 3 => .and
-  | _ => .or
-
-private theorem opOfNat_toNat (op : Op) : opOfNat op.toNat = op := by
-  cases op with
-  | const b => cases b <;> rfl
-  | _ => rfl
-
-private theorem toNat_opOfNat (n : ℕ) : (opOfNat n).toNat = min n 4 := by
-  rcases n with _ | _ | _ | _ | n <;> simp only [opOfNat, Op.toNat] <;> omega
-
-/-- Total polynomial-time decoder for `Boolean.encOp`. -/
-private def decOp : Decoder encOp where
-  decode w := opOfNat w.length
-  decode_enc op := by
-    simp only [encOp, Function.Embedding.coeFn_mk, encUnary_apply, List.length_replicate,
-      opOfNat_toNat]
-  computable := by
-    have hmin : ComputableInPolyTime (fun w : List Bool => min w.length 4) encBits encUnary := by
-      have hlen : ComputableInPolyTime (fun w : List Bool => w.length) encBits encUnary :=
-        ComputableInPolyTime.of_enc_eq (f := fun w : List Bool => w.length)
-          Decoder.unary.computableInPolyTime (fun _ => rfl)
-      fun_prop
-    exact (hmin.of_enc_eq (encD := encOp) (g := fun w : List Bool => opOfNat w.length) fun w => by
-      simp only [encOp, Function.Embedding.coeFn_mk, toNat_opOfNat]).exists_degree
-
-/-- Total polynomial-time decoder for `(gates, outputWire)` pairs. -/
-private def decGatesOutput : Decoder (encPair (encList encGate) encNat) :=
-  Decoder.pair (Decoder.list (Decoder.pair decOp (Decoder.list Decoder.nat))) Decoder.nat
-
 /-! ### The `CircuitEval` language in `P` -/
 
 /-- The framed prefix encoding a single-output De Morgan circuit's gate list and output wire
 number. Appending `List.ofFn x` yields a word of length `(evalPrefix C).length + n` whose
 membership in `circuitEvalLanguage` equals `C.eval interpretation x 0`. -/
 @[expose] def evalPrefix {n : ℕ} (C : Circuit signature n 1) : List Bool :=
-  frame (encPair (encList encGate) encNat (C.code.1, (C.outputs 0).toNat))
+  delimit (gatesOutputWord C)
 
-/-- Total polynomial-time evaluator of a word `frame (enc (gates, o)) ++ x`. -/
-private def evalCircuitWord (w : List Bool) : Bool :=
-  let go := decGatesOutput.decode (unframe w)
-  evalOutput (dropFrame w) go.1 go.2
+/-- Total polynomial-time evaluator of a word `delimit (enc (gates, o)) ++ x`. -/
+def evalCircuitWord (w : List Bool) : Bool :=
+  let go := decGatesOutput.decode (undelimit w)
+  evalOutput (dropDelimited w) go.1 go.2
 
-/-- The De Morgan circuit-evaluation language on words `frame (enc (gates, o)) ++ x`. -/
+/-- The De Morgan circuit-evaluation language on words `delimit (enc (gates, o)) ++ x`. -/
 def circuitEvalLanguage : Language Bool :=
   {w | evalCircuitWord w = true}
 
-/-- **`CircuitEval ∈ P`**: evaluating a framed De Morgan gate list and output wire on the trailing
-input bits is computable in polynomial time. -/
-theorem circuitEvalLanguage_mem_P : (circuitEvalLanguage : Set (List Bool)) ∈ P encBits := by
-  refine ⟨evalCircuitWord, ?_, fun _ => Iff.rfl⟩
+/-- The evaluator `evalCircuitWord` is computable in polynomial time. -/
+theorem computableInPolyTime_evalCircuitWord :
+    ComputableInPolyTime evalCircuitWord encBits encBool := by
   have hdec := decGatesOutput.computableInPolyTime
   unfold evalCircuitWord
   fun_prop
+
+/-- The evaluator `evalCircuitWord` decides the circuit evaluation language. -/
+private theorem mem_circuitEvalLanguage_iff (w : List Bool) :
+    w ∈ circuitEvalLanguage ↔ evalCircuitWord w = true :=
+  Iff.rfl
+
+/-- **`CircuitEval ∈ P`**: evaluating a framed De Morgan gate list and output wire on the trailing
+input bits is computable in polynomial time. -/
+theorem circuitEvalLanguage_mem_P : (circuitEvalLanguage : Set (List Bool)) ∈ P encBits :=
+  ⟨evalCircuitWord, computableInPolyTime_evalCircuitWord, fun _ => Iff.rfl⟩
 
 /-- On `evalPrefix C ++ List.ofFn x`, `circuitEvalLanguage` agrees with `C.eval`. -/
 theorem mem_circuitEvalLanguage_evalPrefix {n : ℕ} (C : Circuit signature n 1)
     (x : BitString n) :
     evalPrefix C ++ List.ofFn x ∈ circuitEvalLanguage ↔ C.eval interpretation x 0 = true := by
   change evalCircuitWord (evalPrefix C ++ List.ofFn x) = true ↔ _
-  rw [evalCircuitWord, evalPrefix, unframe_frame_append, dropFrame_frame_append,
-    decGatesOutput.decode_enc, ← C.eval_eq_evalOutput x 0]
+  rw [evalCircuitWord, evalPrefix, undelimit_delimit_append, dropDelimited_delimit_append,
+    decode_gatesOutputWord, ← C.eval_eq_evalOutput x 0]
+
+/-- A circuit code followed by an input word of the circuit's width is accepted by the evaluator
+exactly when the circuit accepts that word. -/
+theorem eval_evalPrefix_iff {L : Language Bool} {m : ℕ} (C : Circuit signature m 1)
+    (hC : C.Computes interpretation (single (L.slice m))) {y : List Bool}
+    (hy : y.length = m) : evalCircuitWord (evalPrefix C ++ y) = true ↔ y ∈ L := by
+  rw [← mem_circuitEvalLanguage_iff]
+  have h := mem_circuitEvalLanguage_evalPrefix C (Cslib.BitString.ofList m y)
+  rw [Cslib.BitString.ofFn_ofList hy] at h
+  rw [h, hC, single_apply, Language.slice_eq_true_iff, Cslib.BitString.ofFn_ofList hy]
 
 /-! ### Tight `O((T + 1) log(n + T + 2))` prefix length bound -/
 
@@ -154,26 +141,10 @@ theorem length_evalPrefix_le {n : ℕ} (C : Circuit signature n 1) :
     (evalPrefix C).length ≤ 124 * (C.size + 1) * (Nat.log 2 (n + C.size + 1) + 1) := by
   set L := Nat.log 2 (n + C.size + 1) + 1 with hLdef
   have hL1 : 1 ≤ L := Nat.le_add_left 1 _
-  have hwire (w : Wire n C.size) : (encNat w.toNat).length ≤ L := by
-    rw [encNat_apply, Nat.size_eq_bits_len]
-    have hsz : w.toNat.size ≤ (n + C.size).size := Nat.size_le_size (Wire.toNat_lt w).le
-    have hlog : (n + C.size).size ≤ L := by
-      rw [hLdef]
-      exact (Nat.size_le_size (Nat.le_succ _)).trans (by
-        have hlt := Nat.lt_pow_succ_log_self (by decide : 1 < 2) (n + C.size + 1)
-        exact Nat.size_le.2 hlt)
-    exact hsz.trans hlog
-  have hgates : (encList encGate C.code.1).length ≤ C.size * (23 + 8 * L) :=
-    length_encList_encGate_le C hwire
-  have hout : (encNat (C.outputs 0).toNat).length ≤ L := hwire (C.outputs 0)
-  have hpair : (encPair (encList encGate) encNat (C.code.1, (C.outputs 0).toNat)).length ≤
-      2 * (C.size * (23 + 8 * L)) + 1 + L := by
-    rw [length_encPair]
-    dsimp only
-    omega
+  have hpair : (gatesOutputWord C).length ≤ 2 * (C.size * (23 + 8 * L)) + 1 + L :=
+    length_gatesOutputWord_le C
   have hframe : (evalPrefix C).length ≤ 4 * (C.size * (23 + 8 * L)) + 3 + 2 * L := by
-    rw [evalPrefix, length_frame]
-    omega
+    enc_len [evalPrefix]
   have h23 : 23 + 8 * L ≤ 31 * L := by omega
   have hC1 : C.size * (23 + 8 * L) ≤ C.size * (31 * L) := Nat.mul_le_mul_left _ h23
   have h4 : 4 * (C.size * (23 + 8 * L)) ≤ 124 * C.size * L := by
@@ -229,12 +200,23 @@ theorem size_hardwirePrefix {σ : Signature} (φ : Unbounded.signature.Hom σ) {
 theorem depth_hardwirePrefix_le {σ : Signature} (φ : Unbounded.signature.Hom σ) {n : ℕ}
     (p : List Bool) (U : Circuit σ (p.length + n) 1) :
     (hardwirePrefix φ p U).depth ≤ U.depth + 1 := by
-  have h := Circuit.depth_comp_le U
-    (Unbounded.substituteCircuit φ (prependInputs (n := n) fun i : Fin p.length => p[i]))
-  have h' := Unbounded.depth_substituteCircuit_le (φ := φ)
+  have := Unbounded.depth_substituteCircuit_le (φ := φ)
     (prependInputs (n := n) fun i : Fin p.length => p[i])
-  rw [hardwirePrefix]
-  omega
+  circuit_bound [hardwirePrefix]
+
+/-- Hardwiring a prefix uses only nullary constant gates and adds zero incoming wires. -/
+theorem totalFanIn_hardwirePrefix {σ : Signature} (φ : Unbounded.signature.Hom σ) {n : ℕ}
+    (p : List Bool) (U : Circuit σ (p.length + n) 1) :
+    (hardwirePrefix φ p U).totalFanIn = U.totalFanIn := by
+  have hconst (b : Bool) : (Unbounded.constCircuit (n := n) φ b).totalFanIn = 0 := by
+    cases b <;>
+      rw [Unbounded.constCircuit, Circuit.totalFanIn_mapOp, Circuit.totalFanIn,
+        Circuit.cost_program_oneGate]
+  rw [hardwirePrefix, Circuit.totalFanIn, Circuit.cost_program_comp,
+    Unbounded.substituteCircuit, cost_program_projectionCircuit, Circuit.cost_program_append]
+  change (Unbounded.constCircuit (n := n) φ false).totalFanIn +
+    (Unbounded.constCircuit (n := n) φ true).totalFanIn + U.totalFanIn = U.totalFanIn
+  rw [hconst false, hconst true, zero_add, zero_add]
 
 /-- Hardwiring the prefix `evalPrefix C` into a circuit for `circuitEvalLanguage` gives a circuit
 computing `C`. -/
@@ -278,6 +260,36 @@ theorem exists_circuit_of_P_circuits {σ : Signature} (φ : Unbounded.signature.
   have := length_evalPrefix_le C
   omega
 
+/-- **Universal simulation from `AC⁰[m]` circuits for circuit evaluation** ([Williams2014], remark
+after Lemma 5.1, for an arbitrary size bound). Suppose that `circuitEvalLanguage` has `AC⁰[m]`
+circuits of depth at most `d` and size at most `S N` at input length `N`, with `S` monotone. Then
+every language with De Morgan circuits of size at most `p n` has `AC⁰[m]` circuits of depth at most
+`d + 1` and size at most `S (n + 124 (p n + 1) (n + p n + 2)) + 2`. -/
+theorem exists_circuits_of_circuitEval_circuits {d m : ℕ} {S p : ℕ → ℕ} (hS : Monotone S)
+    (hU : ∀ N, ∃ U : Circuit Unbounded.extSignature N 1,
+      U.Computes (Unbounded.extInterpretation (modGate m)) (single (circuitEvalLanguage.slice N)) ∧
+      U.depth ≤ d ∧ U.size ≤ S N)
+    {L : Language Bool}
+    (hL : ∀ n, ∃ C : Circuit signature n 1,
+      C.size ≤ p n ∧ C.Computes interpretation (single (L.slice n)))
+    (n : ℕ) :
+    ∃ C : Circuit Unbounded.extSignature n 1,
+      C.Computes (Unbounded.extInterpretation (modGate m)) (single (L.slice n)) ∧
+      C.depth ≤ d + 1 ∧ C.size ≤ S (n + 124 * (p n + 1) * (n + p n + 2)) + 2 := by
+  obtain ⟨D, hDs, hDc⟩ := hL n
+  obtain ⟨U, hUc, hUd, hUs⟩ := hU ((evalPrefix D).length + n)
+  refine ⟨hardwirePrefix Unbounded.toExt (evalPrefix D) U,
+    fun x => (hardwirePrefix_computes_eval D U hUc x).trans (hDc x),
+    (depth_hardwirePrefix_le _ _ U).trans (Nat.add_le_add_right hUd 1), ?_⟩
+  have hNle : (evalPrefix D).length + n ≤ n + 124 * (p n + 1) * (n + p n + 2) := by
+    have := length_evalPrefix_le D
+    have hlog : Nat.log 2 (n + D.size + 1) + 1 ≤ n + p n + 2 :=
+      Nat.add_le_add_right ((Nat.log_le_self 2 _).trans (by omega)) 1
+    have := Nat.mul_le_mul (Nat.mul_le_mul_left 124 (Nat.add_le_add_right hDs 1)) hlog
+    omega
+  rw [size_hardwirePrefix]
+  exact Nat.add_le_add_right (hUs.trans (hS hNle)) 2
+
 /-- **Uniform-depth `ACC⁰` collapse of `P/poly` when `P ⊆ ACC⁰`** ([Williams2014], remark after
 Lemma 5.1, Section 5, p. 19 of the July 31, 2012 version): if `P ⊆ ACC⁰`, then there exist a single
 fixed depth `d` and modulus `m ≥ 2` (from the `ACC⁰` circuits for `circuitEvalLanguage`) such that
@@ -294,22 +306,11 @@ theorem exists_uniform_depth_ACC0_of_P_subset_ACC0
   obtain ⟨cE, kE, hsE_le⟩ := polynomiallyBounded_iff_le.1 hsE
   refine ⟨d + 1, m, hm, fun L hL => ?_⟩
   obtain ⟨Cfam, p, hp, hCfam⟩ := mem_PPoly_iff_exists_circuits.1 hL
-  let Nbound : ℕ → ℕ := fun n => n + 124 * (p n + 1) * (n + p n + 2)
-  refine ⟨fun n => cE * (Nbound n + 1) ^ kE + 2, by dsimp [Nbound]; fun_prop, fun n => ?_⟩
-  obtain ⟨hCs, hCc⟩ := hCfam n
-  obtain ⟨U, hUc, hUd, hUs⟩ := hU ((evalPrefix (Cfam n)).length + n)
-  refine ⟨hardwirePrefix Unbounded.toExt (evalPrefix (Cfam n)) U,
-    fun x => (hardwirePrefix_computes_eval (Cfam n) U hUc x).trans (hCc x),
-    (depth_hardwirePrefix_le _ _ U).trans (Nat.add_le_add_right hUd 1), ?_⟩
-  have hNle : (evalPrefix (Cfam n)).length + n ≤ Nbound n := by
-    have := length_evalPrefix_le (Cfam n)
-    have hlog : Nat.log 2 (n + (Cfam n).size + 1) + 1 ≤ n + p n + 2 :=
-      Nat.add_le_add_right ((Nat.log_le_self 2 _).trans (by omega)) 1
-    have := Nat.mul_le_mul (Nat.mul_le_mul_left 124 (Nat.add_le_add_right hCs 1)) hlog
-    dsimp only [Nbound]
-    omega
-  rw [size_hardwirePrefix]
-  exact Nat.add_le_add_right ((hUs.trans (hsE_le _)).trans
-    (Nat.mul_le_mul_left cE (Nat.pow_le_pow_left (Nat.add_le_add_right hNle 1) kE))) 2
+  refine ⟨fun n => cE * (n + 124 * (p n + 1) * (n + p n + 2) + 1) ^ kE + 2, by fun_prop,
+    exists_circuits_of_circuitEval_circuits (S := fun N => cE * (N + 1) ^ kE)
+      (fun a b h => Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right h 1) _))
+      (fun N => ?_) (fun n => ⟨Cfam n, hCfam n⟩)⟩
+  obtain ⟨U, hUc, hUd, hUs⟩ := hU N
+  exact ⟨U, hUc, hUd, hUs.trans (hsE_le N)⟩
 
 end Cslib.Circuits.Boolean

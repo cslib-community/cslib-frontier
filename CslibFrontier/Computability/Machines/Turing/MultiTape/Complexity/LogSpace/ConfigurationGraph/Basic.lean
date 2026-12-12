@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Tape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Radix
 public import Mathlib.Data.Nat.Bits
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.StateCode
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -55,18 +56,20 @@ inductive Register (k : ℕ)
 
 variable {k : ℕ} {State : Type} [Fintype State]
 
-/-- A fixed finite control tag, including a distinct halting tag. -/
-noncomputable def stateCode (q : Option State) : ℕ :=
-  (Fintype.equivFin (Option State) q).val
-
 /-- Empty output is zero; the singleton true is one; everything else is rejecting. -/
 def outputCode (w : List Bool) : ℕ :=
-  if w = [] then 0 else if w = [true] then 1 else 2
+  (OutputSummary.equivFin (OutputSummary.ofList w)).val
 
 /-- Update the acceptance summary on an optional emission. -/
 def outputStep (o : ℕ) : Option Bool → ℕ
   | none => o
   | some b => if o = 0 then (if b then 1 else 2) else 2
+
+/-- The numeric output update agrees with appending an emission to a valid summary. -/
+theorem outputStep_equivFin (o : OutputSummary) (b : Option Bool) :
+    outputStep (OutputSummary.equivFin o).val b =
+      (OutputSummary.equivFin (o.append b)).val := by
+  cases o <;> rcases b with _ | (_ | _) <;> rfl
 
 /-- The fixed tuple of input-free registers of a view. -/
 noncomputable def registers (v : FiniteCfg k Bool State) : Register k → ℕ
@@ -121,6 +124,14 @@ def inputMove (n p : ℕ) : SignType → ℕ
   | .zero => p
   | .pos => min (p + 1) (n + 1)
 
+omit [Fintype State] in
+/-- The arithmetic input move agrees with clamping a valid input-head position. -/
+theorem inputMove_eq {n : ℕ} (pos : Fin (n + 2)) (d : SignType) :
+    inputMove n pos.val d = (moveInputPos pos d).val := by
+  have h := val_moveInputPos_eq pos d
+  have hb := pos.isLt
+  cases d <;> simp only [inputMove, SignType.cast] at * <;> omega
+
 /-- Update the fixed register tuple by a fixed native action. -/
 noncomputable def nextRegisters (n : ℕ) (r : Register k → ℕ) (a : Action k Bool State) :
     Register k → ℕ
@@ -146,32 +157,47 @@ def actionEquiv : Action k Bool State ≃
   right_inv _ := rfl
 
 /-- Native actions form a finite type over finite control and a fixed tape count. -/
-noncomputable local instance instFintypeActionBool : Fintype (Action k Bool State) :=
+local instance instFintypeActionBool : Fintype (Action k Bool State) :=
   Fintype.ofEquiv _ actionEquiv.symm
 
 /-- One entry in the machine's fixed finite transition table. -/
-abbrev Instruction (k : ℕ) (State : Type) :=
-  State × Option Bool × (Fin k → Option Bool) × Action k Bool State
+@[ext]
+structure Instruction (k : ℕ) (State : Type) where
+  /-- The source control state of a transition-table entry. -/
+  state : State
+  /-- The observed input-tape symbol of a transition-table entry. -/
+  input : Option Bool
+  /-- The observed work-tape symbols of a transition-table entry. -/
+  workTapes : Fin k → Option Bool
+  /-- The transition action of a transition-table entry. -/
+  action : Action k Bool State
 
-/-- The source control state of a transition-table entry. -/
-abbrev Instruction.state {k : ℕ} {State : Type} (t : Instruction k State) : State := t.1
+/-- Transition-table entries form a finite type over finite control and a fixed tape count. -/
+instance instFintypeInstruction : Fintype (Instruction k State) :=
+  Fintype.ofEquiv (State × Option Bool × (Fin k → Option Bool) × Action k Bool State)
+    { toFun := fun ⟨state, input, workTapes, action⟩ => ⟨state, input, workTapes, action⟩
+      invFun := fun t => (t.state, t.input, t.workTapes, t.action)
+      left_inv := fun ⟨_, _, _, _⟩ => rfl
+      right_inv := fun _ => rfl }
 
-/-- The observed input-tape symbol of a transition-table entry. -/
-abbrev Instruction.input {k : ℕ} {State : Type} (t : Instruction k State) : Option Bool := t.2.1
-
-/-- The observed work-tape symbols of a transition-table entry. -/
-abbrev Instruction.workTapes {k : ℕ} {State : Type} (t : Instruction k State) :
-    Fin k → Option Bool := t.2.2.1
-
-/-- The transition action of a transition-table entry. -/
-abbrev Instruction.action {k : ℕ} {State : Type} (t : Instruction k State) :
-    Action k Bool State := t.2.2.2
+omit [Fintype State] in
+/-- Equality of transition-table entries is decidable whenever control-state equality is. -/
+instance instDecidableEqInstruction [DecidableEq State] : DecidableEq (Instruction k State) :=
+  letI : DecidableEq (Action k Bool State) :=
+    letI : DecidableEq (Fin k → Option (Option Bool) × SignType) := inferInstance
+    Equiv.decidableEq actionEquiv
+  letI : DecidableEq (Fin k → Option Bool) := inferInstance
+  fun a b =>
+    decidable_of_iff
+      (a.state = b.state ∧ a.input = b.input ∧ a.workTapes = b.workTapes ∧ a.action = b.action)
+      ⟨fun ⟨h₁, h₂, h₃, h₄⟩ => Instruction.ext h₁ h₂ h₃ h₄,
+       fun h => h ▸ ⟨rfl, rfl, rfl, rfl⟩⟩
 
 /-- The finite table is selected once from the source transition relation. Its selection need
 not be uniform in the machine; no runtime input influences this table. -/
-noncomputable def instructions (ntm : MultiTapeNTM k Bool State) : List (Instruction k State) := by
-  classical
-  exact (Finset.univ.filter fun t => ntm.Tr t.state t.input t.workTapes t.action).toList
+noncomputable def instructions (ntm : MultiTapeNTM k Bool State) : List (Instruction k State) :=
+  open scoped Classical in
+  (Finset.univ.filter fun t => ntm.Tr t.state t.input t.workTapes t.action).toList
 
 theorem mem_instructions (ntm : MultiTapeNTM k Bool State) (t : Instruction k State) :
     t ∈ instructions ntm ↔ ntm.Tr t.state t.input t.workTapes t.action := by

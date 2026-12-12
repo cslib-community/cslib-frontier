@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Pebbling.ReversiblePath
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Reachable configurations of reversible pebbling on the path
@@ -132,9 +133,7 @@ theorem PathAvailable.exists_mTr_place {n x : ℕ} {C : Finset ℕ} (hx : x ∈ 
     (havail : PathAvailable C (n - C.card) x) :
     ∃ ms, (reversiblePebbleGame pathDigraph n).MTr (C.erase x) ms C := by
   set f := n - C.card
-  have hce := Finset.card_erase_of_mem hx
-  have hpos := Finset.card_pos.2 ⟨x, hx⟩
-  have hn : n = (C.erase x).card + f + 1 := by omega
+  have hn : n = (C.erase x).card + f + 1 := by finset_card
   rw [hn]
   have hx' : x ∉ C.erase x := Finset.notMem_erase x C
   -- Any witness lies in `C.erase x`.
@@ -408,9 +407,9 @@ theorem PathStronglySolvable.pathWeaklySolvable {n : ℕ} {C : Finset ℕ}
   | succ k ih =>
     rcases h C .refl with he | ⟨E, x, hx, havail, rfl⟩
     · simp [he] at hk
-    · refine (ih ((Finset.card_erase_le).trans hcard)
+    · refine (ih (by finset_card)
         (fun D hD => h D (.head ⟨x, hx, havail, rfl⟩ hD))
-        (by rw [Finset.card_erase_of_mem hx]; omega)).of_erase hx hcard havail
+        (by finset_card)).of_erase hx hcard havail
 
 theorem pathWeaklySolvable_iff_pathStronglySolvable {n : ℕ} {C : Finset ℕ} :
     PathWeaklySolvable n C ↔ PathStronglySolvable n C :=
@@ -513,8 +512,7 @@ theorem pathGreedySolvable_iff {n : ℕ} :
     split_ifs with hC
     · have hxm := Finset.mem_filter.1 (Finset.min'_mem _ hC)
       generalize (C.filter fun x => PathAvailable C (n - C.card) x).min' hC = x at hxm ⊢
-      have hce := Finset.card_erase_of_mem hxm.1
-      rw [pathGreedySolvable_iff k (C.erase x) (by omega) (by omega)]
+      rw [pathGreedySolvable_iff k (C.erase x) (by finset_card) (by finset_card)]
       exact ⟨fun h => h.of_erase hxm.1 hn hxm.2, fun h => h.erase hxm.1 hxm.2⟩
     · rw [decide_eq_true_iff]
       refine ⟨fun h => h ▸ pathWeaklySolvable_empty n, fun h => ?_⟩

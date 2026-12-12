@@ -82,13 +82,13 @@ private theorem mul_two_pow_length (c : ℕ) :
     (fun l i hi => by
       have h₁ := hstate l i hi.le
       have h₂ := hstate l (i + 1) hi
-      simp only [length_encPair, encBool_apply, List.length_singleton, h₁, h₂, pow_succ]
+      simp only [length_encProd, encBool_apply, List.length_singleton, h₁, h₂, pow_succ]
       nlinarith)
     (fun l i hi => by
       have h₁ := hstate l i hi.le
       have hpow : c * 2 ^ i ≤ c * 2 ^ l.length :=
         Nat.mul_le_mul_left c (Nat.pow_le_pow_right (by norm_num) hi.le)
-      simp only [length_encPair, encBool_apply, List.length_singleton, h₁]
+      simp only [length_encProd, encBool_apply, List.length_singleton, h₁]
       nlinarith)
     (fun l i hi => by
       rw [hstate l i hi]
@@ -168,7 +168,7 @@ and `T n` are computed in binary within `O(n + T n)`, `F` costs `O(n + T n)` on 
 (`Turing.MultiTapeTM.ComputableInPolyTime.natPair_inO`), and the conversion of the result to unary
 (`Turing.MultiTapeTM.ComputableInO.natToUnary`) costs `O(F (n, T n))`. -/
 theorem TimeConstructible.computableInO_unary_of_polyTime {T : ℕ → ℕ} (hT : TimeConstructible T)
-    {F : ℕ × ℕ → ℕ} (hF : ComputableInPolyTime F (encPair encNat encNat) encNat) :
+    {F : ℕ × ℕ → ℕ} (hF : ComputableInPolyTime F (encProd encNat encNat) encNat) :
     ComputableInO (fun x : List Bool => F (x.length, T x.length)) encBits encUnary
       (fun x => x.length + T x.length + F (x.length, T x.length))
       fun x => x.length + T x.length + F (x.length, T x.length) :=

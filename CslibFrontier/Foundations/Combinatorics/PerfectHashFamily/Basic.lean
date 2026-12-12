@@ -7,7 +7,8 @@ Authors: Aviv Bar Natan
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Defs
+public import CslibFrontier.Init
+public import Mathlib.Data.Finset.Card
 import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.LinearHash
 import Mathlib.Data.Finset.Sort
 import Mathlib.NumberTheory.Bertrand
@@ -38,10 +39,12 @@ induction, using `2 * s ^ 2 ≤ 9 * ((s / 2) * (s - s / 2))`.
 
 ## Main definitions
 
+* `Cslib.IsPerfectHashFamily`: the perfect hash family predicate.
 * `Cslib.perfectHashFamily`: the family of maps `Fin n → Fin r`.
 
 ## Main results
 
+* `Cslib.IsPerfectHashFamily.mono`: a family containing a perfect hash family is one.
 * `Cslib.isPerfectHashFamily_perfectHashFamily`: it is a perfect hash family for `r`-element
   sets when `0 < r`.
 * `Cslib.card_perfectHashFamily_le`: it has at most `n * 2 ^ (25 * r)` members.
@@ -52,6 +55,17 @@ public section
 namespace Cslib
 
 open Finset
+
+/-- `P` is a perfect hash family for `s`-element sets: every `s`-element subset of the domain is
+mapped injectively by some member of `P`. -/
+@[expose] def IsPerfectHashFamily {α β : Type*} (P : Finset (α → β)) (s : ℕ) : Prop :=
+  ∀ S : Finset α, S.card = s → ∃ h ∈ P, Set.InjOn h S
+
+/-- A family containing a perfect hash family is a perfect hash family. -/
+theorem IsPerfectHashFamily.mono {α β : Type*} {P Q : Finset (α → β)} {s : ℕ}
+    (hP : IsPerfectHashFamily P s) (hPQ : P ⊆ Q) : IsPerfectHashFamily Q s := fun S hS =>
+  let ⟨h, hh, hinj⟩ := hP S hS
+  ⟨h, hPQ hh, hinj⟩
 
 /-- A prime `p` with `s ^ 2 + 1 < p ≤ 2 * (s ^ 2 + 1)`, by Bertrand's postulate. -/
 private noncomputable def hashPrime (s : ℕ) : ℕ :=
@@ -95,12 +109,14 @@ private lemma exists_card_filter_lt (T : Finset ℕ) {k : ℕ} (hk : k < #T) :
 private theorem exists_injOn_splitHash (s : ℕ) : ∀ (q : ℕ) (S : Finset ℕ), S ⊆ range q →
     #S = s → ∃ h ∈ splitHash q s, Set.InjOn h S ∧ ∀ x ∈ S, h x < s := by
   classical
-  induction s using Nat.strong_induction_on with | _ s ih
-  intro q S hS hcard
-  rw [splitHash]
-  split_ifs with hs
-  · exact ⟨0, mem_singleton_self _, fun x hx y hy _ => card_le_one.1 (by omega) x hx y hy,
+  intro q
+  fun_induction splitHash q s with
+  | case1 q s hs =>
+    intro S hS hcard
+    exact ⟨0, mem_singleton_self _, fun x hx y hy _ => card_le_one.1 (by omega) x hx y hy,
       fun x hx => hcard ▸ card_pos.2 ⟨x, hx⟩⟩
+  | case2 q s hs ih₁ ih₂ =>
+  intro S hS hcard
   obtain ⟨u, hu, hinj⟩ := exists_injOn_linearHash (p := hashPrime s) hS <| by
     have := (hashPrime_spec s).2.1
     rw [offDiag_card, hcard]
@@ -113,10 +129,10 @@ private theorem exists_injOn_splitHash (s : ℕ) : ∀ (q : ℕ) (S : Finset ℕ
     omega
   have hcount' := card_filter_add_card_filter_not (s := S.image u) (· < θ)
   rw [card_image_of_injOn hinj] at hcount'
-  obtain ⟨h₁, hh₁, hinj₁, hlt₁⟩ := ih (s / 2) (by omega) (hashPrime s) {t ∈ S.image u | t < θ}
+  obtain ⟨h₁, hh₁, hinj₁, hlt₁⟩ := ih₁ {t ∈ S.image u | t < θ}
     (fun t ht => hlt t (mem_filter.1 ht).1) hcount
-  obtain ⟨h₂, hh₂, hinj₂, hlt₂⟩ := ih (s - s / 2) (by omega) (hashPrime s)
-    {t ∈ S.image u | ¬t < θ} (fun t ht => hlt t (mem_filter.1 ht).1) (by omega)
+  obtain ⟨h₂, hh₂, hinj₂, hlt₂⟩ := ih₂ {t ∈ S.image u | ¬t < θ}
+    (fun t ht => hlt t (mem_filter.1 ht).1) (by omega)
   have hmem₁ {x} (hx : x ∈ S) (h : u x < θ) : u x ∈ {t ∈ S.image u | t < θ} :=
     mem_filter.2 ⟨mem_image_of_mem u hx, h⟩
   have hmem₂ {x} (hx : x ∈ S) (h : ¬u x < θ) : u x ∈ {t ∈ S.image u | ¬t < θ} :=
@@ -140,21 +156,23 @@ private theorem exists_injOn_splitHash (s : ℕ) : ∀ (q : ℕ) (S : Finset ℕ
 private theorem card_splitHash_mul_le {K : ℕ} (hK : 9 ^ 10 ≤ 2 ^ 8 * K) (s : ℕ) :
     ∀ q, q ≠ 0 → #(splitHash q s) * s ^ 8 ≤ q * K ^ (s - 1) := by
   classical
-  induction s using Nat.strong_induction_on with | _ s ih
-  intro q hq
-  rw [splitHash]
-  split_ifs with hs
-  · interval_cases s
+  intro q
+  fun_induction splitHash q s with
+  | case1 q s hs =>
+    intro hq
+    interval_cases s
     · simp
     · simpa using Nat.one_le_iff_ne_zero.2 hq
+  | case2 q s hs ih₁ ih₂ =>
+  intro hq
   refine (Nat.mul_le_mul_right _ card_image_le).trans ?_
   rw [card_product, card_product, card_product, card_range]
   have hL := card_linearHash_le (p := hashPrime s) hq
   generalize #(linearHash (hashPrime s) q) = L at hL ⊢
   obtain ⟨hp, -, hle⟩ := hashPrime_spec s
+  have h₁ := ih₁ hp.ne_zero
+  have h₂ := ih₂ hp.ne_zero
   generalize hashPrime s = p at *
-  have h₁ := ih (s / 2) (by omega) p hp.ne_zero
-  have h₂ := ih (s - s / 2) (by omega) p hp.ne_zero
   generalize #(splitHash p (s / 2)) = N₁ at h₁
   generalize #(splitHash p (s - s / 2)) = N₂ at h₂
   have hs' : 1 + (s / 2 - 1) + (s - s / 2 - 1) = s - 1 := by omega

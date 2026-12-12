@@ -38,8 +38,9 @@ computed by dense `XORSAT` elimination, `evaluateAux`).
   `Cslib.Circuits.Boolean.AffineDisperser4n.applyStep`: choosing and performing a step.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.findReader`: the reader search of `applyStep`, the
   least other gate reading a gate.
-* `Cslib.Circuits.Boolean.AffineDisperser4n.pairCandidates`: the ordered candidate pairs tried by
-  `findPair`.
+* `Cslib.Circuits.Boolean.AffineDisperser4n.pairCandidate`,
+  `Cslib.Circuits.Boolean.AffineDisperser4n.pairCandidates`: a candidate pair by its local index,
+  and the ordered candidate pairs tried by `findPair`.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.refuterRun`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.refuterLoop`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.candidateFamily`,
@@ -47,6 +48,8 @@ computed by dense `XORSAT` elimination, `evaluateAux`).
   `Cslib.Circuits.Boolean.AffineDisperser4n.candidates`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.findCounterexample`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.refute`: the refuter.
+* `Cslib.Circuits.Boolean.AffineDisperser4n.refuteSearch`: the search of the refuter as an option;
+  `refute` returns the point it finds.
 -/
 
 @[expose] public section
@@ -207,14 +210,15 @@ def findAffineRep {n} (S : State n) (a : ℕ) : Bool × Finset ℕ :=
   let T := S.params.filter fun y => evaluateAux S a (fun j => j == y) != c
   (c, T)
 
+/-- Candidate `t` of the pairs of `p` with the partner `r`, by the low bits of `t`: bit `2` puts
+`r` first, bits `1` and `0` are the biases of the first and the second name. -/
+def pairCandidate (p r t : ℕ) : ZeroPair :=
+  if t / 4 % 2 = 0 then ⟨p, decide (t / 2 % 2 = 1), r, decide (t % 2 = 1)⟩
+  else ⟨r, decide (t / 2 % 2 = 1), p, decide (t % 2 = 1)⟩
+
 /-- The candidate pairs of `p` with the partner `r`, in the order in which `findPair` tries them:
-`p` first with the four choices of biases, then `r` first. -/
-def pairCandidates (p r : ℕ) : List ZeroPair := [
-  ⟨p, false, r, false⟩, ⟨p, false, r, true⟩,
-  ⟨p, true, r, false⟩, ⟨p, true, r, true⟩,
-  ⟨r, false, p, false⟩, ⟨r, false, p, true⟩,
-  ⟨r, true, p, false⟩, ⟨r, true, p, true⟩
-]
+`p` first with the four choices of biases, then `r` first (candidates `0` to `7`). -/
+def pairCandidates (p r : ℕ) : List ZeroPair := (List.range 8).map (pairCandidate p r)
 
 /-- The pair of `S` containing `p`, found by searching the possible partners in `S.params`. -/
 def findPair {n} (S : State n) (p : ℕ) : Option ZeroPair :=
@@ -445,14 +449,16 @@ def refuterRun {n} (S : State n) (fuel steps : ℕ) : State n × ℕ :=
 def refuterLoop {n} (S : State n) (fuel : ℕ) : State n :=
   (refuterRun S fuel 0).1
 
-/-- The refuter: run gate elimination from the initial state of `C`, then search the terminal state
-for an input on which `C` and `f` disagree. -/
+/-- The search of the refuter: run gate elimination from the initial state of `C`, then search the
+terminal state for an input on which `C` and `f` disagree; `none` when no candidate is a
+disagreement. -/
+def refuteSearch {n : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) (f : BitString n → Bool)
+    (d : ℕ) : Option (BitString n) :=
+  findCounterexample C f d (refuterLoop (initialState C) (refuterMeasure (initialState C)))
+
+/-- The refuter: the input found by `refuteSearch`, or the all-`false` input when there is none. -/
 def refute {n d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1)
     (f : BitString n → Bool) : BitString n :=
-  let S_init := initialState C
-  let S_final := refuterLoop S_init (refuterMeasure S_init)
-  match findCounterexample C f d S_final with
-  | some x => x
-  | none => fun _ => false
+  (refuteSearch C f d).getD fun _ => false
 
 end Cslib.Circuits.Boolean.AffineDisperser4n

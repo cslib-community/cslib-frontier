@@ -12,11 +12,12 @@ public import CslibFrontier.Crypto.Computational.GoldreichLevin.Parameters
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Crypto.Computational.GoldreichLevin.Nonuniform
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.EventBind
-import Mathlib.MeasureTheory.OuterMeasure.Basic
+import CslibFrontier.Probability.PMF.EventCalculus
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -309,15 +310,8 @@ theorem decode_simultaneous_success_ge_half (predictor : BitString n → Bool) (
     {list | ∀ x : BitString n, 1 / 2 + ε ≤ agreement predictor x → x ∈ list}
   have hfail : (decode predictor k).toOuterMeasure Sᶜ ≤ (1 / 2 : ℝ≥0∞) :=
     decode_simultaneous_failure_le_half predictor ε hε hk hparam
-  have hle :
-      (1 / 2 : ℝ≥0∞) + (1 / 2 : ℝ≥0∞) ≤
-        (decode predictor k).toOuterMeasure S + (1 / 2 : ℝ≥0∞) := by
-    calc
-      (1 / 2 : ℝ≥0∞) + (1 / 2 : ℝ≥0∞) = 1 := ENNReal.add_halves 1
-      _ = (decode predictor k).toOuterMeasure S + (decode predictor k).toOuterMeasure Sᶜ :=
-        (Probability.PMF.toOuterMeasure_add_compl_ennreal (decode predictor k) S).symm
-      _ ≤ (decode predictor k).toOuterMeasure S + (1 / 2 : ℝ≥0∞) := by gcongr
-  exact (ENNReal.add_le_add_iff_right (by simp)).mp hle
+  have hle := Probability.PMF.one_sub_le_toOuterMeasure_of_compl_le (decode predictor k) S hfail
+  rwa [ENNReal.sub_eq_of_eq_add (by simp) (ENNReal.add_halves 1).symm] at hle
 
 /-- **Simultaneous list-decoding success bound (`ℝ`)**: when
 `(n : ℝ) ≤ 8 * ε ^ 4 * (2 ^ k - 1)`, the real success probability of simultaneous list decoding is
@@ -491,17 +485,17 @@ theorem abs_score_le_one (predictor : BitString n → Bool) (x r : BitString n) 
   unfold score
   split_ifs <;> norm_num
 
-/-- **Empirical agreement concentration**: for `m` uniform i.i.d. query points
+/-- **Empirical agreement concentration**: for `m > 0` uniform i.i.d. query points
 `samples : Fin m → BitString n` and any `x : BitString n`, the empirical hit fraction deviates from
 `agreement predictor x` by `γ ≥ 0` with probability at most `2 * exp (-(m * γ ^ 2) / 2)`. -/
-theorem empiricalHits_div_sub_agreement_ge_le (predictor : BitString n → Bool)
+theorem empiricalHits_div_sub_agreement_ge_le (hm : 0 < m) (predictor : BitString n → Bool)
     (x : BitString n) {γ : ℝ} (hγ : 0 ≤ γ) :
     (PMF.uniformOfFintype (Fin m → BitString n)).toOuterMeasure
         {samples : Fin m → BitString n |
           γ ≤ |(empiricalHits predictor samples x : ℝ) / m - agreement predictor x|} ≤
       ENNReal.ofReal (2 * Real.exp (-(m * γ ^ 2) / 2)) := by
   simpa only [← empiricalHits_eq_sum_score, expect_score_eq_agreement] using
-    Probability.PMF.uniform_abs_sum_div_sub_expect_ge_le (m := m) (score predictor x)
+    Probability.PMF.uniform_abs_sum_div_sub_expect_ge_le (m := m) hm (score predictor x)
       (abs_score_le_one predictor x) hγ
 
 /-- Number of independent uniform estimation queries `m` used to prune the candidate list at
@@ -521,14 +515,6 @@ theorem pruneSampleCount_le (n precision : ℕ) :
   unfold pruneSampleCount
   have hk := listMaskCount_le n precision
   nlinarith
-
-private theorem exp_neg_nat_le_inv_two_pow (K : ℕ) :
-    Real.exp (-(K : ℝ)) ≤ 1 / (2 : ℝ) ^ K := by
-  have h2 : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-  have hpow : (2 : ℝ) ^ K ≤ Real.exp (K : ℝ) := by
-    simpa [← Real.exp_natCast_mul] using pow_le_pow_left₀ (by positivity) h2 K
-  rw [Real.exp_neg, one_div]
-  exact inv_anti₀ (by positivity) hpow
 
 /-- Conditional on any fixed `masks : Fin (listMaskCount n precision) → BitString n`, the
 probability over `samples ← uniformOfFintype` that empirical agreement deviates from true agreement
@@ -565,7 +551,8 @@ theorem prune_bad_samples_le_quarter (predictor : BitString n → Bool) {precisi
     field_simp
     ring
   have hE_le : E ≤ 1 / (4 * (2 : ℝ) ^ k) := by
-    have hexp := exp_neg_nat_le_inv_two_pow (k + 3)
+    have hexp : Real.exp (-((k + 3 : ℕ) : ℝ)) ≤ 1 / (2 : ℝ) ^ (k + 3) :=
+      (Real.exp_le_half_pow (k + 3) le_rfl).trans_eq (by rw [one_div_pow])
     rw [show (2 : ℝ) ^ (k + 3) = 8 * 2 ^ k by ring] at hexp
     dsimp [E]
     rw [hexp_eq]
@@ -583,7 +570,8 @@ theorem prune_bad_samples_le_quarter (predictor : BitString n → Bool) {precisi
               γ ≤ |(empiricalHits predictor samples x : ℝ) / m - agreement predictor x|} :=
         (MeasureTheory.measure_mono hsub).trans (MeasureTheory.measure_biUnion_finset_le C _)
     _ ≤ ∑ _x ∈ C, ENNReal.ofReal E :=
-        Finset.sum_le_sum fun x _ => empiricalHits_div_sub_agreement_ge_le predictor x hγ
+        Finset.sum_le_sum fun x _ =>
+          empiricalHits_div_sub_agreement_ge_le (pruneSampleCount_pos n hprec) predictor x hγ
     _ = ENNReal.ofReal ((C.card : ℝ) * E) := by
         rw [Finset.sum_const, nsmul_eq_mul, ENNReal.ofReal_mul (Nat.cast_nonneg C.card),
           ENNReal.ofReal_natCast]
@@ -748,13 +736,8 @@ theorem decodePruned_simultaneous_success_ge_half (predictor : BitString n → B
       list.card ≤ precision ^ 2}
   have hfail : p.toOuterMeasure Sᶜ ≤ (1 / 2 : ℝ≥0∞) :=
     decodePruned_simultaneous_failure_le_half predictor hprec
-  have hle : (1 / 2 : ℝ≥0∞) + (1 / 2 : ℝ≥0∞) ≤ p.toOuterMeasure S + (1 / 2 : ℝ≥0∞) := by
-    calc
-      (1 / 2 : ℝ≥0∞) + (1 / 2 : ℝ≥0∞) = 1 := ENNReal.add_halves 1
-      _ = p.toOuterMeasure S + p.toOuterMeasure Sᶜ :=
-        (Probability.PMF.toOuterMeasure_add_compl_ennreal p S).symm
-      _ ≤ p.toOuterMeasure S + (1 / 2 : ℝ≥0∞) := by gcongr
-  exact (ENNReal.add_le_add_iff_right (by simp)).mp hle
+  have hle := Probability.PMF.one_sub_le_toOuterMeasure_of_compl_le p S hfail
+  rwa [ENNReal.sub_eq_of_eq_add (by simp) (ENNReal.add_halves 1).symm] at hle
 
 /-- **Pruned simultaneous list-decoding success bound (`ℝ`)**: for `0 < precision`, the real
 success probability of `decodePruned` is at least `1 / 2`. -/

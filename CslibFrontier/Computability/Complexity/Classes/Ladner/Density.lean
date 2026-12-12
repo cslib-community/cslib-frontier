@@ -134,14 +134,14 @@ private theorem checkShorter_eq_true_iff {C : Type} {test : C × List Bool → B
     · rfl
 
 private theorem isComputable_checkShorter {C : Type} {encC : C ↪ List Bool}
-    {test : C × List Bool → Bool} (htest : IsComputable test (encPair encC encBits) encBool) :
-    IsComputable (checkShorter test) (encPair encC encUnary) encBool := by
+    {test : C × List Bool → Bool} (htest : IsComputable test (encProd encC encBits) encBool) :
+    IsComputable (checkShorter test) (encProd encC encUnary) encBool := by
   have hguard : ComputableInPolyTime (fun q : (C × ℕ) × List Bool => decide ((unpad q.2).2 < q.1.2))
-      (encPair (encPair encC encUnary) encBits) encBool := by fun_prop
+      (encProd (encProd encC encUnary) encBits) encBool := by fun_prop
   have harg : ComputableInPolyTime (fun q : (C × ℕ) × List Bool => (q.1.1, (unpad q.2).1))
-      (encPair (encPair encC encUnary) encBits) (encPair encC encBits) := by fun_prop
+      (encProd (encProd encC encUnary) encBits) (encProd encC encBits) := by fun_prop
   have hdup : ComputableInPolyTime (fun p : C × ℕ => (p, p.2))
-      (encPair encC encUnary) (encPair (encPair encC encUnary) encUnary) := by fun_prop
+      (encProd encC encUnary) (encProd (encProd encC encUnary) encUnary) := by fun_prop
   exact (hguard.isComputable.ite (htest.comp harg.isComputable)
     (ComputableInPolyTime.const true).isComputable).forall_bits.comp hdup.isComputable
 
@@ -176,38 +176,38 @@ private theorem recursivelyPresentable_coneOf {W : Set (List Bool) → Set (List
     (hWsymm : ∀ ⦃L L' : Set (List Bool)⦄, (L ∆ L').Finite → (W L ∆ W L').Finite)
     {wval : (List Bool → Bool) → List Bool → Bool}
     (hwval : ∀ g : List Bool → Bool, {u | wval g u = true} = W {u | g u = true})
-    (hwcomp : ∀ {G : ℕ × List Bool → Bool}, IsComputable G (encPair encUnary encBits) encBool →
+    (hwcomp : ∀ {G : ℕ × List Bool → Bool}, IsComputable G (encProd encUnary encBits) encBool →
       IsComputable (fun p : ℕ × List Bool => wval (fun u => G (p.1, u)) p.2)
-        (encPair encUnary encBits) encBool) :
+        (encProd encUnary encBits) encBool) :
     RecursivelyPresentable encBits (coneOf W B) := by
   have hclosed := closedUnderFiniteVariation_coneOf hB hWsymm
   have hBmem : B ∈ coneOf W B := ⟨.refl encBits B, hWB⟩
   obtain ⟨b, hb, hB'⟩ := hdec.exists_isComputable
   let g : ℕ × List Bool → Bool := fun p => b (transducerIndexed p)
-  have hg : IsComputable g (encPair encUnary encBits) encBool :=
+  have hg : IsComputable g (encProd encUnary encBits) encBool :=
     hb.comp isComputable_transducerIndexed
   let wg := fun p : ℕ × List Bool => wval (fun u => g (p.1, u)) p.2
-  have hwg : IsComputable wg (encPair encUnary encBits) encBool := hwcomp hg
+  have hwg : IsComputable wg (encProd encUnary encBits) encBool := hwcomp hg
   let eqTest : (ℕ × ℕ) × List Bool → Bool := fun q =>
     decide (b q.2 = wg (q.1.1, transducerIndexed (q.1.2, q.2)))
-  have heqTest : IsComputable eqTest (encPair (encPair encUnary encUnary) encBits) encBool := by
+  have heqTest : IsComputable eqTest (encProd (encProd encUnary encUnary) encBits) encBool := by
     have hj : ComputableInPolyTime (fun q : (ℕ × ℕ) × List Bool => (q.1.2, q.2))
-        (encPair (encPair encUnary encUnary) encBits) (encPair encUnary encBits) := by fun_prop
+        (encProd (encProd encUnary encUnary) encBits) (encProd encUnary encBits) := by fun_prop
     have hi : ComputableInPolyTime (fun q : (ℕ × ℕ) × List Bool => q.1.1)
-        (encPair (encPair encUnary encUnary) encBits) encUnary := by fun_prop
-    have hbeq := IsComputable.of_finite (encIn := encPair encBool encBool) (encMid := encBool)
+        (encProd (encProd encUnary encUnary) encBits) encUnary := by fun_prop
+    have hbeq := IsComputable.of_finite (encIn := encProd encBool encBool) (encMid := encBool)
       fun p : Bool × Bool => decide (p.1 = p.2)
-    have hwgArg := hi.isComputable.prod (enc := encPair encUnary encBits)
+    have hwgArg := hi.isComputable.prod (enc := encProd encUnary encBits)
       (isComputable_transducerIndexed.comp hj.isComputable)
     exact hbeq.comp ((hb.comp (ComputableInPolyTime.snd _ _).isComputable).prod
-      (enc := encPair encBool encBool) (hwg.comp hwgArg))
+      (enc := encProd encBool encBool) (hwg.comp hwgArg))
   let present : ℕ × List Bool → Bool := fun p =>
     if Ladner.checkShorter eqTest (p.1.unpair, p.2.length) then g (p.1.unpair.1, p.2) else b p.2
-  have hpresent : IsComputable present (encPair encUnary encBits) encBool := by
+  have hpresent : IsComputable present (encProd encUnary encBits) encBool := by
     have hchkArg : ComputableInPolyTime (fun p : ℕ × List Bool => (p.1.unpair, p.2.length))
-        (encPair encUnary encBits) (encPair (encPair encUnary encUnary) encUnary) := by fun_prop
+        (encProd encUnary encBits) (encProd (encProd encUnary encUnary) encUnary) := by fun_prop
     have hgArg : ComputableInPolyTime (fun p : ℕ × List Bool => (p.1.unpair.1, p.2))
-        (encPair encUnary encBits) (encPair encUnary encBits) := by fun_prop
+        (encProd encUnary encBits) (encProd encUnary encBits) := by fun_prop
     exact ((Ladner.isComputable_checkShorter heqTest).comp hchkArg.isComputable).ite
       (hg.comp hgArg.isComputable) (hb.comp (ComputableInPolyTime.snd _ _).isComputable)
   refine ⟨present, hpresent, Set.ext fun L => ⟨?_, ?_⟩⟩
@@ -350,17 +350,17 @@ private theorem exists_mem_P_markedUnion_ite_between {A B : Set (List Bool)}
     | [] => ⟨Bool.noConfusion, by rintro ⟨_, ⟨h, -⟩ | ⟨h, -⟩⟩ <;> cases h⟩
     | b :: u => by cases b <;> simp [cons_mem_markedUnion, wval, hA' u]
   have hwcomp {G : ℕ × List Bool → Bool}
-      (hG : IsComputable G (encPair encUnary encBits) encBool) :
+      (hG : IsComputable G (encProd encUnary encBits) encBool) :
       IsComputable (fun p : ℕ × List Bool => wval (fun u => G (p.1, u)) p.2)
-        (encPair encUnary encBits) encBool := by
+        (encProd encUnary encBits) encBool := by
     have hempty : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.isEmpty)
-        (encPair encUnary encBits) encBool := by fun_prop
+        (encProd encUnary encBits) encBool := by fun_prop
     have hhead : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.headD false)
-        (encPair encUnary encBits) encBool := by fun_prop
+        (encProd encUnary encBits) encBool := by fun_prop
     have hgArg : ComputableInPolyTime (fun p : ℕ × List Bool => (p.1, p.2.tail))
-        (encPair encUnary encBits) (encPair encUnary encBits) := by fun_prop
+        (encProd encUnary encBits) (encProd encUnary encBits) := by fun_prop
     have haArg : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.tail)
-        (encPair encUnary encBits) encBits := by fun_prop
+        (encProd encUnary encBits) encBits := by fun_prop
     exact hempty.isComputable.ite (ComputableInPolyTime.const false).isComputable
       (hhead.isComputable.ite (hG.comp hgArg.isComputable) (hfa.comp haArg.isComputable))
   obtain ⟨G, hG, hnotC₁, hnotC₂⟩ := exists_mem_P_ite_notMem

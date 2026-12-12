@@ -9,15 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.RSATrapdoor
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Traverse
+import CslibFrontier.Foundations.Control.Monad.MapM
+import CslibFrontier.Languages.Probabilistic.Traverse
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -62,11 +58,15 @@ recovers `x` exactly whenever the predictor is always correct on the modulus (`e
 and a challenge residue; `RSAPredictor.IsPPT` reads `encRSAInput`, like `RSAInverter.IsPPT`, and
 writes a bit.
 
-[KatzLindell2020], Theorem 12.31, states that the least significant bit is hard-core
-for RSA whenever RSA is hard: under `RSAOneWay gen`, every PPT predictor has negligible
-`Game.guessingAdvantage` in `rsaLSBGame gen`. Its proof must handle predictors that are only
-noticeably better than a fair guess; that reconstruction is not formalized here, and the theorem is
-not stated as an assumption either, since a premise would stand in for its proof (#5578).
+[GoldwasserBellare2008], Section 2.4.1 Definition 2.50 (p. 34) and Section 2.4.3 Theorem 2.56 and
+Corollary 2.57 (p. 36, citing Alexi, Chor, Goldreich, and Schnorr), state that the least
+significant bit is a hard-core predicate for RSA whenever RSA is one-way (stated there on
+`(ZMod N)ˣ` under the Section 2.3.2 strong one-wayness RSA assumption, p. 27, with
+expected-polynomial-time inversion in Theorem 2.56): under `RSAOneWay gen`, every PPT predictor
+has negligible `Game.guessingAdvantage` in `rsaLSBGame gen`. Its proof must handle predictors that
+are only noticeably better than a fair guess; that reconstruction is not formalized here, and the
+theorem is not stated as an assumption either, since a premise would stand in for its proof
+(#5578).
 `RSAOneWay.not_frequently_alwaysCorrect_lsbPredictor` establishes only the noiseless consequence
 (`isPPT_lsbInverter` plus `succProbability_rsaInversionGame_lsbInverter`) for predictors that are
 always correct on every residue modulo `N`.
@@ -76,8 +76,20 @@ strings, so it cannot express a predicate of a uniform residue under generated R
 
 ## References
 
-* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020],
-  Section 12.5.3, pp. 443–445 (Theorem 12.31 and the noiseless doubling inversion).
+* [S. Goldwasser, M. Bellare, *Lecture Notes on Cryptography*][GoldwasserBellare2008],
+  Section 2.3.2, p. 27 (RSA one-wayness assumption), Section 2.4.1, Definition 2.50, p. 34
+  (hard-core predicates for one-way function collections), and Section 2.4.3, Theorem 2.56 and
+  Corollary 2.57, p. 36 (least significant bit of RSA is hard-core under RSA one-wayness, citing
+  Alexi, Chor, Goldreich, and Schnorr).
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
+  Section 12.11, Exercise 12.21, pp. 519–520 (exact doubling-query binary search for RSA via the
+  half predicate on `ℤ_n`, bridged through `lsbRecover` and `lsbInverter` in
+  `CslibFrontier.Crypto.Computational.RSAHalfPredicate`).
+* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], context only:
+  Section 12.5.3 ("CPA-Secure Encryption without Random Oracles", pp. 443–446; section title and
+  page range confirmed from the authors' 3rd-edition TOC; internal theorem and subsection page
+  locators in the closed-access body text are not asserted here; open RSA LSB formalization
+  tracked in #5578).
 -/
 
 public section
@@ -202,12 +214,11 @@ theorem lsbRecover_lsbQueries {N e x m : ℕ} (hN : Odd N) (hx : x < N) (hm : N 
 
 private theorem eval_mapM_of_pure {α β : Type} (f : α → ProbComp β) (g : α → β) :
     ∀ list : List α, (∀ a ∈ list, ProbComp.eval (f a) = PMF.pure (g a)) →
-      ProbComp.eval (list.mapM f) = PMF.pure (list.map g)
-  | [], _ => by simp
-  | a :: list, h => by
-    rw [List.mapM_cons]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, h a List.mem_cons_self, PMF.pure_bind,
-      eval_mapM_of_pure f g list fun b hb => h b (List.mem_cons_of_mem a hb), List.map_cons]
+      ProbComp.eval (list.mapM f) = PMF.pure (list.map g) := by
+  intro list h
+  rw [ProbComp.eval_mapM, List.mapM_congr_left (f := ProbComp.eval ∘ f)
+    (g := fun a => (pure (g a) : PMF β)) h]
+  exact List.mapM_pure
 
 /-- If `P` predicts the least significant bit correctly with certainty on every RSA image modulo
 an odd `N`, then `lsbInverter P` returns the preimage of every `y = x ^ e % N` with certainty. -/
@@ -257,23 +268,14 @@ theorem computableInPolyTime_lsbQueries {α : Type} {enc : α ↪ List Bool} {N 
     (hy : ComputableInPolyTime y enc encNat) (hm : ComputableInPolyTime m enc encUnary)
     (hpos : ∀ a, 0 < N a) :
     ComputableInPolyTime (fun a => lsbQueries (N a) (e a) (y a) (m a)) enc (encList encNat) := by
-  have hrange : ComputableInPolyTime (fun a => List.range (m a)) enc (encList encUnary) :=
-    ComputableInPolyTime.range.comp hm
-  have hpow : ComputableInPolyTime
-      (fun p : α × ℕ => 2 ^ ((p.2 + 1) * e p.1) % N p.1)
-      (encPair enc encUnary) encNat := by
-    have hk : ComputableInPolyTime (fun p : α × ℕ => p.2) (encPair enc encUnary) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd enc encUnary)
-    exact ComputableInPolyTime.binary_powMod (ComputableInPolyTime.const 2)
-      (.binary_mul' (.binary_add' hk (.const 1)) (he.comp (.fst enc encUnary)))
-      (hN.comp (ComputableInPolyTime.fst enc encUnary)) (fun p => hpos p.1)
-  have hstep : ComputableInPolyTime
-      (fun p : α × ℕ => 2 ^ ((p.2 + 1) * e p.1) * y p.1 % N p.1)
-      (encPair enc encUnary) encNat := by
-    simpa only [Nat.mod_mul_mod, Function.comp_def] using ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_mul' hpow (hy.comp (ComputableInPolyTime.fst enc encUnary)))
-      (hN.comp (ComputableInPolyTime.fst enc encUnary))
-  exact ComputableInPolyTime.mapWithInput hrange hstep
+  have _ : ComputableInPolyTime (fun p : α × ℕ => 2 ^ ((p.2 + 1) * e p.1) % N p.1)
+      (encProd enc encUnary) encNat :=
+    ComputableInPolyTime.binary_powMod (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      fun p => hpos p.1
+  refine (by realize_ppt : ComputableInPolyTime
+    (fun a => (List.range (m a)).map fun i => (2 ^ ((i + 1) * e a) % N a) * y a % N a)
+    enc (encList encNat)).of_enc_eq fun a => ?_
+  simp only [lsbQueries, Nat.mod_mul_mod]
 
 /-- Computing `lsbRecover N m bits = (BitString.binaryValue bits * N + 2 ^ m - 1) / 2 ^ m` is
 computable in polynomial time when `N` is binary and `m` is unary. -/
@@ -282,50 +284,36 @@ theorem computableInPolyTime_lsbRecover {α : Type} {enc : α ↪ List Bool}
     (hN : ComputableInPolyTime N enc encNat) (hm : ComputableInPolyTime m enc encUnary)
     (hbits : ComputableInPolyTime bits enc (encList encBool)) :
     ComputableInPolyTime (fun a => lsbRecover (N a) (m a) (bits a)) enc encNat := by
-  have hval : ComputableInPolyTime (fun a => BitString.binaryValue (bits a)) enc encNat :=
-    ComputableInPolyTime.bitsBinaryValue.comp (ComputableInPolyTime.listToBits.comp hbits)
-  have hpow : ComputableInPolyTime (fun a => 2 ^ m a) enc encNat :=
-    ComputableInPolyTime.binary_two_pow.comp hm
-  exact .binary_div' (.binary_sub' (.binary_add' (.binary_mul' hval hN) hpow) (.const 1)) hpow
+  have _ : ComputableInPolyTime bits enc encBits := ComputableInPolyTime.listToBits.comp hbits
+  have _ := ComputableInPolyTime.binary_two_pow
+  realize_ppt [lsbRecover]
 
 /-- `lsbInverter P` runs in uniform strict polynomial time whenever the predictor `P` is PPT. -/
 theorem isPPT_lsbInverter {P : RSAPredictor} (hP : P.IsPPT) : (lsbInverter P).IsPPT := by
   have hqueries : ComputableInPolyTime
       (fun x : RSAInput => lsbQueries x.publicKey.N x.publicKey.e x.challenge x.publicKey.N.size)
       encRSAInput (encList encNat) :=
-    computableInPolyTime_lsbQueries (by fun_prop) (by fun_prop)
-      (RSAInput.computableInPolyTime_challenge_val (by fun_prop))
-      (ComputableInPolyTime.binary_size.comp (by fun_prop))
-      (fun x => x.challenge.pos)
+    computableInPolyTime_lsbQueries (by realize_ppt) (by realize_ppt)
+      (RSAInput.computableInPolyTime_challenge_val (by realize_ppt))
+      (by realize_ppt) (fun x => x.challenge.pos)
   have hprepare : ComputableInPolyTime
       (fun p : RSAInput × ℕ =>
         ({ secParam := p.1.secParam, publicKey := p.1.publicKey,
            challenge := ⟨p.2 % p.1.publicKey.N, Nat.mod_lt _ p.1.challenge.pos⟩ } : RSAInput))
-      (encPair encRSAInput encNat) encRSAInput :=
-    (ComputableInPolyTime.prod (by fun_prop)
-      (ComputableInPolyTime.prod (by fun_prop)
-        (ComputableInPolyTime.binary_mod' (by fun_prop)
-          (by fun_prop)))).of_enc_eq fun _ => rfl
-  have hmapM : IsPPTOn encRSAInput (encList encBool)
+      (encProd encRSAInput encNat) encRSAInput :=
+    (by realize_ppt : ComputableInPolyTime
+      (fun p : RSAInput × ℕ => (p.1.secParam, p.1.publicKey, p.2 % p.1.publicKey.N))
+      (encProd encRSAInput encNat) (encProd encUnary (encProd encRSAPublicKey encNat))).of_enc_eq
+      fun _ => rfl
+  have _ : IsPPTOn encRSAInput (encList encBool)
       (fun x : RSAInput =>
         (lsbQueries x.publicKey.N x.publicKey.e x.challenge x.publicKey.N.size).mapM
           fun query => P x.secParam x.publicKey
             ⟨query % x.publicKey.N, Nat.mod_lt _ x.challenge.pos⟩) :=
     IsPPTOn.mapMWith (hP.preprocess hprepare) hqueries
-  have hpost : ComputableInPolyTime
-      (fun p : RSAInput × List Bool =>
-        lsbRecover p.1.publicKey.N p.1.publicKey.N.size p.2 % p.1.publicKey.N)
-      (encPair encRSAInput (encList encBool)) encNat :=
-    ComputableInPolyTime.binary_mod'
-      (computableInPolyTime_lsbRecover (by fun_prop)
-        (ComputableInPolyTime.binary_size.comp (by fun_prop)) (by fun_prop))
-      (by fun_prop)
-  refine (hmapM.map_with (f := fun x bits =>
-      lsbRecover x.publicKey.N x.publicKey.N.size bits % x.publicKey.N)
-    hpost).congr fun x => ?_
-  simp only [lsbInverter, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.map_bind, PMF.pure_map]
-  rfl
+  have _ := @computableInPolyTime_lsbRecover
+  simp only [RSAInverter.IsPPT, lsbInverter, map_bind, map_pure]
+  realize_ppt
 
 /-- Under `RSAOneWay gen` and eventually odd moduli, no uniform strict-PPT predictor can predict
 `x.testBit 0` with certainty on every residue modulo `N` for infinitely many security parameters

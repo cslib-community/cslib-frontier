@@ -293,7 +293,7 @@ theorem _root_.Cslib.Logic.PL.Occurrence.computableInPolyTime_vertex :
 @[fun_prop]
 theorem _root_.Cslib.Logic.PL.Occurrence.computableInPolyTime_conflict :
     ComputableInPolyTime (fun p : Occurrence ℕ × Occurrence ℕ => decide (p.1.Conflict p.2))
-      (encPair encOccurrence encOccurrence) encBool := by
+      (encProd encOccurrence encOccurrence) encBool := by
   unfold Occurrence.Conflict
   fun_prop
 
@@ -315,7 +315,9 @@ def verifier : IndependentSetInstance × List Bool → Bool :=
 /-- `IndependentSet.verifier` verifies `IndependentSet` with certificates as long as the encoded
 instance. -/
 theorem isVerifier :
-    IsVerifier encIndependentSetInstance Polynomial.X verifier IndependentSet := fun x => by
+    ∀ a, a ∈ IndependentSet ↔
+      ∃ w : List Bool, w.length = Polynomial.X.eval (encIndependentSetInstance a).length ∧
+      verifier (a, w) = true := fun x => by
   simpa only [IndependentSet, Set.mem_ofPred_eq, SimpleGraph.isNIndepSet_iff,
     SimpleGraph.IsIndepSet, Graph.induced_adj, verifier, encIndependentSetInstance_apply] using
     Graph.isVerifier_verifySubset (P := fun G u v => ¬G.toSimpleGraph.Adj u v)
@@ -325,12 +327,12 @@ theorem isVerifier :
 @[fun_prop]
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier
-      (encPair encIndependentSetInstance encBits) encBool := by
+      (encProd encIndependentSetInstance encBits) encBool := by
   fun_prop [verifier]
 
 /-- `IndependentSet` belongs to `NP`. -/
 theorem mem_NP : IndependentSet ∈ NP encIndependentSetInstance :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end IndependentSet
 

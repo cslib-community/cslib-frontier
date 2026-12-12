@@ -503,6 +503,46 @@ private lemma mem_allHyperplanes_of_hPoly {ℱ : Set (Set E)} (hℱ : ℱ.Finite
   refine Finset.mem_biUnion.2 ⟨P, hℱ.mem_toFinset.2 hP, ?_⟩
   simpa only [dite_eq_left hHP] using hHP.2.choose_spec.1.mem_toFinset.2 hℓ
 
+private theorem ofFinitePolytopes_inter_face {ℱ : Set (Set E)} (hℱ : ℱ.Finite)
+    (hpoly : ∀ P ∈ ℱ, IsPolytope P) :
+    letI := Classical.propDecidable
+    let pieces : Set E → PolytopalComplex E := fun P =>
+      if h : P ∈ ℱ then
+        (PolytopalComplex.ofPolytope (hpoly P h)).splitList (allHyperplanes hℱ).toList
+      else PolytopalComplex.empty
+    ∀ {Q₁ Q₂}, Q₁ ∈ (⋃ P ∈ ℱ, (pieces P).cells) → Q₂ ∈ (⋃ P ∈ ℱ, (pieces P).cells) →
+      IsPolytopeFace Q₁ (Q₁ ∩ Q₂) := by
+  intro pieces Q₁ Q₂ hQ₁ hQ₂
+  let allL : Finset (E →ᵃ[ℝ] ℝ) := allHyperplanes hℱ
+  let ls : List (E →ᵃ[ℝ] ℝ) := allL.toList
+  rcases Set.mem_iUnion₂.1 hQ₁ with ⟨P₁, hP₁, hQ₁P⟩
+  rcases Set.mem_iUnion₂.1 hQ₂ with ⟨P₂, hP₂, hQ₂P⟩
+  let M : Set (E →ᵃ[ℝ] ℝ) := (allL : Set _) ∪ Neg.neg '' (allL : Set _)
+  have hQ₁p : Q₁ ∈ ((PolytopalComplex.ofPolytope (hpoly P₁ hP₁)).splitList ls).cells := by
+    simpa only [pieces, dite_eq_left hP₁] using hQ₁P
+  have hQ₂p : Q₂ ∈ ((PolytopalComplex.ofPolytope (hpoly P₂ hP₂)).splitList ls).cells := by
+    simpa only [pieces, dite_eq_left hP₂] using hQ₂P
+  have hrep : ∀ R ∈ (PolytopalComplex.ofPolytope (hpoly P₂ hP₂)).cells, IsHRepIn M R := by
+    intro R hR
+    have hHP : IsHPolytope P₂ := isPolytope_iff_isHPolytope.1 (hpoly P₂ hP₂)
+    have hsub : hHP.2.choose ⊆ (allL : Set _) := fun _ h =>
+      Finset.mem_coe.2 (mem_allHyperplanes_of_hPoly hℱ hP₂ hHP h)
+    exact isHRepIn_mono (union_subset (hsub.trans Set.subset_union_left)
+        ((image_mono hsub).trans Set.subset_union_right))
+      (isHRepIn_ofPolytope hHP.2.choose_spec.1 hHP.2.choose_spec.2 (hpoly P₂ hP₂) hR.1 hR.2)
+  refine inter_face_of_split_hRep ((pieces P₁).isPolytope_of_mem hQ₁P)
+    (isHRepIn_mono (by
+      rintro m (hm | ⟨ℓ, hℓ, rfl | rfl⟩)
+      · exact hm
+      · exact .inl (Finset.mem_coe.2 (Finset.mem_toList.1 hℓ))
+      · exact .inr ⟨ℓ, Finset.mem_coe.2 (Finset.mem_toList.1 hℓ), rfl⟩)
+      (isHRepIn_splitList hrep ls Q₂ hQ₂p)) ?_
+  rintro m (hm | ⟨ℓ, hℓ, rfl⟩)
+  · exact PolytopalComplex.splitList_signs _ ls (Finset.mem_toList.2 (Finset.mem_coe.1 hm)) hQ₁p
+  · exact (PolytopalComplex.splitList_signs _ ls (Finset.mem_toList.2 (Finset.mem_coe.1 hℓ))
+      hQ₁p).symm.imp (fun h x hx => by simpa [FunLike.coe_neg] using h x hx)
+        fun h x hx => by simpa [FunLike.coe_neg] using h x hx
+
 /-- Given a finite family `ℱ` of compact convex polytopes, construct a single polytopal complex
 whose space is `⋃ P ∈ ℱ, P`, refining each member of `ℱ` cleanly along its bounding
 half-spaces. -/
@@ -516,50 +556,16 @@ noncomputable def PolytopalComplex.ofFinitePolytopes {ℱ : Set (Set E)} (hℱ :
       PolytopalComplex.empty
   { cells := ⋃ P ∈ ℱ, (pieces P).cells
     finite_cells := hℱ.biUnion fun P _ => (pieces P).finite_cells
-    isPolytope_of_mem := by
-      rintro Q hQ
-      rw [Set.mem_iUnion₂] at hQ
-      rcases hQ with ⟨P, _, hQP⟩
-      exact (pieces P).isPolytope_of_mem hQP
-    nonempty_of_mem := by
-      rintro Q hQ
-      rw [Set.mem_iUnion₂] at hQ
-      rcases hQ with ⟨P, _, hQP⟩
-      exact (pieces P).nonempty_of_mem hQP
-    face_mem := by
-      rintro Q F hQ hQF hFne
-      rw [Set.mem_iUnion₂] at hQ ⊢
-      rcases hQ with ⟨P, hP, hQP⟩
-      exact ⟨P, hP, (pieces P).face_mem hQP hQF hFne⟩
-    inter_face := by
-      rintro Q₁ Q₂ hQ₁ hQ₂
-      rcases Set.mem_iUnion₂.1 hQ₁ with ⟨P₁, hP₁, hQ₁P⟩
-      rcases Set.mem_iUnion₂.1 hQ₂ with ⟨P₂, hP₂, hQ₂P⟩
-      let M : Set (E →ᵃ[ℝ] ℝ) := (allL : Set _) ∪ Neg.neg '' (allL : Set _)
-      have hQ₁p : Q₁ ∈ ((PolytopalComplex.ofPolytope (hpoly P₁ hP₁)).splitList ls).cells := by
-        simpa only [pieces, dite_eq_left hP₁] using hQ₁P
-      have hQ₂p : Q₂ ∈ ((PolytopalComplex.ofPolytope (hpoly P₂ hP₂)).splitList ls).cells := by
-        simpa only [pieces, dite_eq_left hP₂] using hQ₂P
-      have hrep : ∀ R ∈ (PolytopalComplex.ofPolytope (hpoly P₂ hP₂)).cells, IsHRepIn M R := by
-        intro R hR
-        have hHP : IsHPolytope P₂ := isPolytope_iff_isHPolytope.1 (hpoly P₂ hP₂)
-        have hsub : hHP.2.choose ⊆ (allL : Set _) := fun _ h =>
-          Finset.mem_coe.2 (mem_allHyperplanes_of_hPoly hℱ hP₂ hHP h)
-        exact isHRepIn_mono (union_subset (hsub.trans Set.subset_union_left)
-            ((image_mono hsub).trans Set.subset_union_right))
-          (isHRepIn_ofPolytope hHP.2.choose_spec.1 hHP.2.choose_spec.2 (hpoly P₂ hP₂) hR.1 hR.2)
-      refine inter_face_of_split_hRep ((pieces P₁).isPolytope_of_mem hQ₁P)
-        (isHRepIn_mono (by
-          rintro m (hm | ⟨ℓ, hℓ, rfl | rfl⟩)
-          · exact hm
-          · exact .inl (Finset.mem_coe.2 (Finset.mem_toList.1 hℓ))
-          · exact .inr ⟨ℓ, Finset.mem_coe.2 (Finset.mem_toList.1 hℓ), rfl⟩)
-          (isHRepIn_splitList hrep ls Q₂ hQ₂p)) ?_
-      rintro m (hm | ⟨ℓ, hℓ, rfl⟩)
-      · exact PolytopalComplex.splitList_signs _ ls (Finset.mem_toList.2 (Finset.mem_coe.1 hm)) hQ₁p
-      · exact (PolytopalComplex.splitList_signs _ ls (Finset.mem_toList.2 (Finset.mem_coe.1 hℓ))
-          hQ₁p).symm.imp (fun h x hx => by simpa [FunLike.coe_neg] using h x hx)
-            fun h x hx => by simpa [FunLike.coe_neg] using h x hx }
+    isPolytope_of_mem := fun hQ =>
+      let ⟨P, _, hQP⟩ := Set.mem_iUnion₂.1 hQ
+      (pieces P).isPolytope_of_mem hQP
+    nonempty_of_mem := fun hQ =>
+      let ⟨P, _, hQP⟩ := Set.mem_iUnion₂.1 hQ
+      (pieces P).nonempty_of_mem hQP
+    face_mem := fun hQ hQF hFne =>
+      let ⟨P, hP, hQP⟩ := Set.mem_iUnion₂.1 hQ
+      Set.mem_iUnion₂.2 ⟨P, hP, (pieces P).face_mem hQP hQF hFne⟩
+    inter_face := ofFinitePolytopes_inter_face hℱ hpoly }
 
 private lemma mem_ofFinitePolytopes_cells_iff {ℱ : Set (Set E)} (hℱ : ℱ.Finite)
     (hpoly : ∀ P ∈ ℱ, IsPolytope P) {Q : Set E} :
@@ -697,13 +703,11 @@ private lemma isCellChain_convexHull_subset_top {C : PolytopalComplex E} {𝒞 :
   exact ⟨Q, h𝒞.1 hQ𝒞, hQ𝒞, isCellChain_convexHull_subset h𝒞 (h𝒞.1 hQ𝒞) hmax⟩
 
 open Classical in
-private lemma affineIndependent_vertexCentroid_of_isCellChain (C : PolytopalComplex E) :
-    ∀ n : ℕ, ∀ 𝒞 : Finset (Set E), 𝒞.card = n → IsCellChain C 𝒞 →
-      AffineIndependent ℝ ((↑) : 𝒞.image vertexCentroid → E) := by
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro 𝒞 hn h𝒞
+private lemma affineIndependent_vertexCentroid_of_isCellChain (C : PolytopalComplex E)
+    (𝒞 : Finset (Set E)) (h𝒞 : IsCellChain C 𝒞) :
+    AffineIndependent ℝ ((↑) : 𝒞.image vertexCentroid → E) := by
+  induction 𝒞 using (measure Finset.card).wf.induction with
+  | h 𝒞 ih =>
     obtain ⟨P, hP𝒞, hmax⟩ := isCellChain_exists_top h𝒞
     set 𝒞' := 𝒞.erase P
     rcases 𝒞'.eq_empty_or_nonempty with hmt | h𝒞'ne
@@ -711,7 +715,7 @@ private lemma affineIndependent_vertexCentroid_of_isCellChain (C : PolytopalComp
         simp [eq_singleton_of_erase_empty hP𝒞 hmt]]
       exact affineIndependent_of_subsingleton ℝ _
     · have h𝒞' := isCellChain_erase h𝒞 h𝒞'ne
-      have hindep' := ih 𝒞'.card (hn ▸ Finset.card_erase_lt_of_mem hP𝒞) 𝒞' rfl h𝒞'
+      have hindep' := ih 𝒞' (Finset.card_erase_lt_of_mem hP𝒞) h𝒞'
       obtain ⟨Q₀, hQ₀C, hQ₀𝒞', hsubQ₀⟩ := isCellChain_convexHull_subset_top h𝒞'
       have hsub := hmax Q₀ (Finset.erase_subset P 𝒞 hQ₀𝒞')
       have hss : Q₀ ⊂ P := hsub.ssubset_of_ne (Finset.ne_of_mem_erase hQ₀𝒞')
@@ -903,50 +907,63 @@ private lemma convexHull_chain_support_decomp {C : PolytopalComplex E} {𝒞 : F
     h𝒞.2.2.mono (Finset.coe_subset.2 hAsub)⟩,
     fun P => u (vertexCentroid P), fun _ hP => (Finset.mem_filter.1 hP).2, hsumA, hcombA⟩
 
+omit [FiniteDimensional ℝ E] in
+open Classical in
+private theorem barycentricSubdivision_isRelLowerSet (C : PolytopalComplex E) :
+    IsRelLowerSet {s : Finset E | ∃ 𝒞 : Finset (Set E), IsCellChain C 𝒞 ∧
+      s = 𝒞.image vertexCentroid} Finset.Nonempty := by
+  rintro s ⟨𝒞, h𝒞, rfl⟩
+  refine ⟨h𝒞.2.1.image vertexCentroid, fun t hts ht => ?_⟩
+  let 𝒞' := 𝒞.filter (fun P => vertexCentroid P ∈ t)
+  have h𝒞'ne : 𝒞'.Nonempty := by
+    obtain ⟨v, hvt⟩ := ht
+    rcases Finset.mem_image.1 (hts hvt) with ⟨P, hP𝒞, rfl⟩
+    exact ⟨P, Finset.mem_filter.2 ⟨hP𝒞, hvt⟩⟩
+  have himg : 𝒞'.image vertexCentroid = t := by
+    ext v
+    simp only [Finset.mem_image, Finset.mem_filter, 𝒞']
+    constructor
+    · rintro ⟨P, ⟨_, hvt⟩, rfl⟩
+      exact hvt
+    · intro hvt
+      rcases Finset.mem_image.1 (hts hvt) with ⟨P, hP𝒞, rfl⟩
+      exact ⟨P, ⟨hP𝒞, hvt⟩, rfl⟩
+  exact ⟨𝒞', ⟨(Finset.coe_subset.2 (Finset.filter_subset _ _)).trans h𝒞.1, h𝒞'ne,
+    h𝒞.2.2.mono (Finset.coe_subset.2 (Finset.filter_subset _ _))⟩, himg.symm⟩
+
+open Classical in
+private theorem barycentricSubdivision_inter_subset (C : PolytopalComplex E)
+    {s₁ s₂ : Finset E}
+    (hs₁ : ∃ 𝒞 : Finset (Set E), IsCellChain C 𝒞 ∧ s₁ = 𝒞.image vertexCentroid)
+    (hs₂ : ∃ 𝒞 : Finset (Set E), IsCellChain C 𝒞 ∧ s₂ = 𝒞.image vertexCentroid) :
+    convexHull ℝ (s₁ : Set E) ∩ convexHull ℝ (s₂ : Set E) ⊆
+      convexHull ℝ ((s₁ : Set E) ∩ (s₂ : Set E)) := by
+  rcases hs₁ with ⟨𝒞₁, h𝒞₁, rfl⟩
+  rcases hs₂ with ⟨𝒞₂, h𝒞₂, rfl⟩
+  rintro x ⟨hx₁, hx₂⟩
+  obtain ⟨A₁, hA₁𝒞, hA₁, w₁, hw₁, hsum₁, hx₁'⟩ :=
+    convexHull_chain_support_decomp h𝒞₁ hx₁
+  obtain ⟨A₂, hA₂𝒞, hA₂, w₂, hw₂, hsum₂, hx₂'⟩ :=
+    convexHull_chain_support_decomp h𝒞₂ hx₂
+  have hmem := mem_convexHull_inter_of_chains C (A₁.card + A₂.card) rfl hA₁ hA₂
+    hw₁ hsum₁ hw₂ hsum₂ (hx₁'.symm.trans hx₂')
+  rw [← hx₁'] at hmem
+  rw [← Finset.coe_inter]
+  refine convexHull_mono (Finset.coe_subset.2 ?_) hmem
+  intro v hv
+  rcases Finset.mem_image.1 hv with ⟨P, hP, rfl⟩
+  rw [Finset.mem_inter] at hP ⊢
+  exact ⟨Finset.mem_image_of_mem _ (hA₁𝒞 hP.1), Finset.mem_image_of_mem _ (hA₂𝒞 hP.2)⟩
+
 open Classical in
 /-- The **barycentric subdivision** of a polytopal complex `C`, realized as a mathlib
 `Geometry.SimplicialComplex ℝ E`. -/
 def PolytopalComplex.barycentricSubdivision (C : PolytopalComplex E) :
     Geometry.SimplicialComplex ℝ E where
   faces := {s | ∃ 𝒞 : Finset (Set E), IsCellChain C 𝒞 ∧ s = 𝒞.image vertexCentroid}
-  indep := by
-    rintro s ⟨𝒞, h𝒞, rfl⟩
-    exact affineIndependent_vertexCentroid_of_isCellChain C 𝒞.card 𝒞 rfl h𝒞
-  isRelLowerSet_faces := by
-    rintro s ⟨𝒞, h𝒞, rfl⟩
-    refine ⟨(h𝒞.2.1.image vertexCentroid), fun t hts ht => ?_⟩
-    classical
-    let 𝒞' := 𝒞.filter (fun P => vertexCentroid P ∈ t)
-    have h𝒞'ne : 𝒞'.Nonempty := by
-      obtain ⟨v, hvt⟩ := ht
-      rcases Finset.mem_image.1 (hts hvt) with ⟨P, hP𝒞, rfl⟩
-      exact ⟨P, Finset.mem_filter.2 ⟨hP𝒞, hvt⟩⟩
-    have himg : 𝒞'.image vertexCentroid = t := by
-      ext v
-      simp only [Finset.mem_image, Finset.mem_filter, 𝒞']
-      constructor
-      · rintro ⟨P, ⟨_, hvt⟩, rfl⟩
-        exact hvt
-      · intro hvt
-        rcases Finset.mem_image.1 (hts hvt) with ⟨P, hP𝒞, rfl⟩
-        exact ⟨P, ⟨hP𝒞, hvt⟩, rfl⟩
-    exact ⟨𝒞', ⟨(Finset.coe_subset.2 (Finset.filter_subset _ _)).trans h𝒞.1, h𝒞'ne,
-      h𝒞.2.2.mono (Finset.coe_subset.2 (Finset.filter_subset _ _))⟩, himg.symm⟩
-  inter_subset_convexHull := by
-    rintro s₁ s₂ ⟨𝒞₁, h𝒞₁, rfl⟩ ⟨𝒞₂, h𝒞₂, rfl⟩ x ⟨hx₁, hx₂⟩
-    obtain ⟨A₁, hA₁𝒞, hA₁, w₁, hw₁, hsum₁, hx₁'⟩ :=
-      convexHull_chain_support_decomp h𝒞₁ hx₁
-    obtain ⟨A₂, hA₂𝒞, hA₂, w₂, hw₂, hsum₂, hx₂'⟩ :=
-      convexHull_chain_support_decomp h𝒞₂ hx₂
-    have hmem := mem_convexHull_inter_of_chains C (A₁.card + A₂.card) rfl hA₁ hA₂
-      hw₁ hsum₁ hw₂ hsum₂ (hx₁'.symm.trans hx₂')
-    rw [← hx₁'] at hmem
-    rw [← Finset.coe_inter]
-    refine convexHull_mono (Finset.coe_subset.2 ?_) hmem
-    intro v hv
-    rcases Finset.mem_image.1 hv with ⟨P, hP, rfl⟩
-    rw [Finset.mem_inter] at hP ⊢
-    exact ⟨Finset.mem_image_of_mem _ (hA₁𝒞 hP.1), Finset.mem_image_of_mem _ (hA₂𝒞 hP.2)⟩
+  indep := fun {_} ⟨𝒞, h𝒞, hEq⟩ => hEq ▸ affineIndependent_vertexCentroid_of_isCellChain C 𝒞 h𝒞
+  isRelLowerSet_faces := barycentricSubdivision_isRelLowerSet C
+  inter_subset_convexHull := fun hs₁ hs₂ => barycentricSubdivision_inter_subset C hs₁ hs₂
 
 theorem PolytopalComplex.barycentricSubdivision_faces_finite (C : PolytopalComplex E) :
     C.barycentricSubdivision.faces.Finite := by
@@ -966,28 +983,27 @@ theorem PolytopalComplex.barycentricSubdivision_simplex_subset (C : PolytopalCom
   exact ⟨P, hPC, hsub⟩
 
 open Classical in
-private lemma mem_barycentricSubdivision_of_cell (C : PolytopalComplex E) :
-    ∀ n : ℕ, ∀ P ∈ C.cells,
-      (C.finite_cells.toFinset.filter (fun Q => Q ⊆ P)).card = n →
-      ∀ x ∈ P, ∃ 𝒞 : Finset (Set E), IsCellChain C 𝒞 ∧ (∀ Q ∈ 𝒞, Q ⊆ P) ∧
-        x ∈ convexHull ℝ ((𝒞.image vertexCentroid : Finset E) : Set E) := by
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro P hP hcard x hxP
+private lemma mem_barycentricSubdivision_of_cell (C : PolytopalComplex E)
+    (P : Set E) (hP : P ∈ C.cells) (x : E) (hxP : x ∈ P) :
+    ∃ 𝒞 : Finset (Set E), IsCellChain C 𝒞 ∧ (∀ Q ∈ 𝒞, Q ⊆ P) ∧
+      x ∈ convexHull ℝ ((𝒞.image vertexCentroid : Finset E) : Set E) := by
+  induction P using
+    (measure fun P : Set E => (C.finite_cells.toFinset.filter (fun Q => Q ⊆ P)).card).wf.induction
+      generalizing x with
+  | h P ih =>
     by_cases hxb : x = vertexCentroid P
     · exact ⟨{P}, ⟨by simpa using hP, Finset.singleton_nonempty P, by simp⟩,
         fun _ hQ => by simp_all, subset_convexHull ℝ _ (by simp [hxb])⟩
     · obtain ⟨F, hPF, hFne, hFss, y, hyF, hseg⟩ :=
         exists_isPolytopeFace_ssubset_of_ne_vertexCentroid (C.isPolytope_of_mem hP) hxP hxb
       have hFC : F ∈ C.cells := C.face_mem hP hPF hFne
-      have hlt : (C.finite_cells.toFinset.filter (fun Q => Q ⊆ F)).card < n := by
-        rw [← hcard]
+      have hlt : (C.finite_cells.toFinset.filter (fun Q => Q ⊆ F)).card <
+          (C.finite_cells.toFinset.filter (fun Q => Q ⊆ P)).card := by
         refine Finset.card_lt_card ⟨fun _ hQ => Finset.mem_filter.2
             ⟨(Finset.mem_filter.1 hQ).1, (Finset.mem_filter.1 hQ).2.trans hPF.subset⟩,
           fun hsub => hFss.not_subset (Finset.mem_filter.1 (hsub (Finset.mem_filter.2
             ⟨C.finite_cells.mem_toFinset.2 hP, Subset.rfl⟩))).2⟩
-      obtain ⟨𝒞F, h𝒞F, hsubF, hy_hull⟩ := ih _ hlt F hFC rfl y hyF
+      obtain ⟨𝒞F, h𝒞F, hsubF, hy_hull⟩ := ih F hlt hFC y hyF
       have hsub : ∀ Q ∈ insert P 𝒞F, Q ⊆ P := fun _ hQ =>
         (Finset.mem_insert.1 hQ).elim (fun h => h ▸ Subset.rfl) fun h =>
           (hsubF _ h).trans hPF.subset
@@ -1014,7 +1030,7 @@ theorem PolytopalComplex.barycentricSubdivision_space (C : PolytopalComplex E) :
     exact ⟨P, hP, hsub hx⟩
   · rintro ⟨P, hP, hx⟩
     obtain ⟨𝒞, h𝒞, _, hx𝒞⟩ :=
-      mem_barycentricSubdivision_of_cell C _ P hP rfl x hx
+      mem_barycentricSubdivision_of_cell C P hP x hx
     exact ⟨𝒞.image vertexCentroid, ⟨𝒞, h𝒞, rfl⟩, hx𝒞⟩
 
 end Barycentric

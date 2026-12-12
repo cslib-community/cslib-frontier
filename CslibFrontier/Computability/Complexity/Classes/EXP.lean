@@ -200,7 +200,7 @@ unary number, then the words `y` with `Ψ (y, 2 ^ |y|)` form a problem in `E`: w
 `2 ^ |y|` and running `Ψ` takes time `C 2 ^ (D |y|) (|y| + 1) ^ D`
 (`Turing.MultiTapeTM.ComputableInPolyTime.exists_computableInO_pad`), which is `2 ^ O(|y|)`. -/
 theorem setOf_mem_E_of_computableInPolyTime_pad {Ψ : List Bool × ℕ → Bool}
-    (hΨ : ComputableInPolyTime Ψ (encPair encBits encUnary) encBool) :
+    (hΨ : ComputableInPolyTime Ψ (encProd encBits encUnary) encBool) :
     {y : List Bool | Ψ (y, 2 ^ y.length) = true} ∈ E encBits := by
   -- write the padding `2 ^ |y|`, then run `Ψ`
   obtain ⟨C, D, h⟩ := hΨ.exists_computableInO_pad ComputableInPolyTime.length_bits

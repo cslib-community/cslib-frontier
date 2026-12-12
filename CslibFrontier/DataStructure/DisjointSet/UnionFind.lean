@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.StateTransition.Resource
 public import CslibFrontier.DataStructure.StateTransition.StepFunction
 public import Batteries.Data.UnionFind
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.FinsetCard
 -- `import all` only to unfold `Batteries.UnionFind.find`, `Batteries.UnionFind.checkEquiv` and
 -- `Batteries.UnionFind.findAux`, whose bodies Batteries does not expose.
 import all Batteries.Data.UnionFind.Basic
@@ -60,12 +61,13 @@ a `Batteries.UnionFind` value is shared non-linearly.
 
 ## Main results
 
-* `find_rank`, `union_size`, `checkEquiv_size`, `checkEquiv_snd_eq_true`: structural lemmas for
-  `Batteries.UnionFind`.
+* `find_rank`, `find_parent_of_rank_lt`, `find_parent_eq`, `union_size`, `checkEquiv_size`,
+  `checkEquiv_snd_eq_true`: structural and parent-update lemmas for `Batteries.UnionFind`.
 * `ValidRank.empty`, `ValidRank.push`, `ValidRank.ofSize`, `ValidRank.find`, `ValidRank.link`,
   `ValidRank.checkEquiv`, `ValidRank.union`: preservation of the root rank-size invariant.
-* `ValidRank.two_pow_rank_le_size`, `ValidRank.rank_le_log`: exponential class-size lower bound and
-  logarithmic rank bound `uf.rank i ≤ Nat.log 2 uf.size`.
+* `ValidRank.two_pow_rank_le_size`, `ValidRank.rank_le_log`, `ValidRank.rank_succ_lt_of_ne_roots`:
+  exponential class-size lower bound, logarithmic rank bound `uf.rank i ≤ Nat.log 2 uf.size`, and
+  strict rank-increment bound `uf.rank ry + 1 < uf.size` for distinct equal-rank roots.
 * `findSteps_eq`, `findSteps_le_rank_sub_add_one`, `ValidRank.findSteps_le_log_add_one`: recursive
   characterization and `Nat.log 2 uf.size + 1` bound on `find` traversal length.
 * `Rep.validRank`, `Rep.rel_iff_equiv`, `Rep.numComp_eq`, `rep_init`: representation invariant
@@ -117,6 +119,37 @@ theorem find_parent_eq_parentD_findAux (uf : Batteries.UnionFind) (x : Fin uf.si
     (uf.find x).1.parent i = Batteries.UnionFind.parentD (uf.findAux x).s i := by
   unfold Batteries.UnionFind.find Batteries.UnionFind.parent
   rfl
+
+/-- `Batteries.UnionFind.find` leaves the parent of every node whose rank is strictly below the
+starting node's rank unchanged. -/
+theorem find_parent_of_rank_lt (uf : Batteries.UnionFind) (z : Fin uf.size) {j : ℕ}
+    (hlt : uf.rank j < uf.rank z.val) :
+    (uf.find z).1.parent j = uf.parent j := by
+  rw [find_parent_eq_parentD_findAux]
+  by_cases h : uf.arr[z.val].parent = z.val
+  · rw [Batteries.UnionFind.findAux_s, ite_eq_left h]
+  · rw [Batteries.UnionFind.parentD_findAux,
+      ite_eq_right (fun heq => by subst heq; exact Nat.lt_irrefl _ hlt)]
+    have hlt' : uf.rank j < uf.rank uf.arr[z.val].parent := hlt.trans (uf.rank'_lt z.val z.isLt h)
+    have _ := Nat.sub_lt_sub_left (uf.lt_rankMax z.val) (uf.rank'_lt z.val z.isLt h)
+    simpa only [find_parent_eq_parentD_findAux] using
+      find_parent_of_rank_lt uf ⟨uf.arr[z.val].parent, uf.parent'_lt z.val z.isLt⟩ hlt'
+termination_by uf.rankMax - uf.rank z.val
+
+/-- One-step recursive equation for `(uf.find z).1.parent i`. -/
+theorem find_parent_eq (uf : Batteries.UnionFind) (z : Fin uf.size) (i : ℕ) :
+    (uf.find z).1.parent i =
+      if i = z.val then uf.rootD z.val
+      else if uf.arr[z.val].parent = z.val then uf.parent i
+      else (uf.find ⟨uf.arr[z.val].parent, uf.parent'_lt z.val z.isLt⟩).1.parent i := by
+  rw [find_parent_eq_parentD_findAux, Batteries.UnionFind.parentD_findAux]
+  by_cases hi : i = z.val
+  · simp only [hi, ↓reduceIte]
+  · simp only [hi, ↓reduceIte]
+    by_cases h : uf.arr[z.val].parent = z.val
+    · rw [ite_eq_left h, Batteries.UnionFind.findAux_s]
+      simp only [h, ↓reduceIte]
+    · rw [ite_eq_right h, find_parent_eq_parentD_findAux]
 
 /-- `Batteries.UnionFind.union` preserves universe size. -/
 @[simp]
@@ -314,14 +347,10 @@ private theorem link_aux {uf uf' : Batteries.UnionFind} (h : ValidRank uf)
   rw [hrank r]
   split_ifs with hcond
   · obtain ⟨heq_rk, rfl⟩ := hcond
-    have hcard : (equivClass uf child.val).card + (equivClass uf winner.val).card ≤
-        (equivClass uf' winner.val).card := by
-      rw [← Finset.card_union_of_disjoint (disjoint_equivClass_of_ne uf hne.symm)]
-      exact Finset.card_le_card (Finset.union_subset (hsub (.inr ⟨rfl, rfl⟩)) (hsub (.inl rfl)))
     have hchild_card := heq_rk ▸ h child.isLt hchild
     have hwinner_card := h winner.isLt hwinner
     rw [pow_succ]
-    omega
+    finset_card [disjoint_equivClass_of_ne uf hne.symm, hsub (.inr ⟨rfl, rfl⟩), hsub (.inl rfl)]
   · exact (h hr hp).trans (Finset.card_le_card (hsub (.inl rfl)))
 
 theorem link {uf : Batteries.UnionFind} (h : ValidRank uf) {x y : Fin uf.size}
@@ -386,6 +415,22 @@ theorem rank_le_log {uf : Batteries.UnionFind} (h : ValidRank uf) (i : ℕ) :
       simp [Batteries.UnionFind.rank, Batteries.UnionFind.rankD, hi]
     rw [hrank0]
     exact Nat.zero_le _
+
+/-- Under `ValidRank`, two distinct equal-rank roots in `uf` satisfy `uf.rank ry + 1 < uf.size`. -/
+theorem rank_succ_lt_of_ne_roots {uf : Batteries.UnionFind} (h : ValidRank uf)
+    {rx ry : ℕ} (hrx_lt : rx < uf.size) (hry_lt : ry < uf.size)
+    (hrx_root : uf.parent rx = rx) (hry_root : uf.parent ry = ry)
+    (hne : rx ≠ ry) (hrk : uf.rank rx = uf.rank ry) :
+    uf.rank ry + 1 < uf.size := by
+  have hcard : (equivClass uf rx).card + (equivClass uf ry).card ≤ uf.size := by
+    rw [← Finset.card_range uf.size]
+    finset_card [equivClass, disjoint_equivClass_of_ne uf hne]
+  have hx := hrk ▸ h hrx_lt hrx_root
+  have hy := h hry_lt hry_root
+  have hpow : 2 ^ (uf.rank ry + 1) ≤ uf.size := by
+    rw [Nat.pow_succ]
+    omega
+  exact Nat.lt_of_lt_of_le Nat.lt_two_pow_self hpow
 
 end ValidRank
 
@@ -544,6 +589,12 @@ in `Fin uf.size`, and `findSteps uf x`. Propositionally equal to `Batteries.Unio
         exact Batteries.UnionFind.lt_rankD_findAux hi }
   (uf', res.1.root, res.2)
 
+/-- Root element returned by `compressWithSteps` (`c.2.1`). -/
+abbrev compressRoot {m : ℕ} (c : Batteries.UnionFind × Fin m × ℕ) : Fin m := c.2.1
+
+/-- Traversal step count returned by `compressWithSteps` (`c.2.2`). -/
+abbrev compressSteps {m : ℕ} (c : Batteries.UnionFind × Fin m × ℕ) : ℕ := c.2.2
+
 /-- The resulting forest from `compressWithSteps` agrees with `Batteries.UnionFind.find`. -/
 @[simp]
 theorem compressWithSteps_fst (uf : Batteries.UnionFind) (x : Fin uf.size) :
@@ -664,9 +715,9 @@ count. -/
     let y' : Fin c₁.1.size := ⟨y.val, by rw [hsz₁]; exact y.isLt⟩
     let c₂ := compressWithSteps c₁.1 y'
     have hsz₂ : c₂.1.size = n := by exact (compressWithSteps_size c₁.1 y').trans hsz₁
-    let r₁ := c₁.2.1.val
-    let r₂ := c₂.2.1.val
-    ⟨⟨c₂.1, hsz₂, s.numComp⟩, r₁ == r₂, c₁.2.2 + c₂.2.2⟩
+    let r₁ := (compressRoot c₁).val
+    let r₂ := (compressRoot c₂).val
+    ⟨⟨c₂.1, hsz₂, s.numComp⟩, r₁ == r₂, compressSteps c₁ + compressSteps c₂⟩
   | .union x y =>
     let x' : Fin s.uf.size := ⟨x.val, by rw [s.size_eq]; exact x.isLt⟩
     let c₁ := compressWithSteps s.uf x'
@@ -674,14 +725,14 @@ count. -/
     let y' : Fin c₁.1.size := ⟨y.val, by rw [hsz₁]; exact y.isLt⟩
     let c₂ := compressWithSteps c₁.1 y'
     have hsz₂ : c₂.1.size = n := by exact (compressWithSteps_size c₁.1 y').trans hsz₁
-    let r₁ := c₁.2.1.val
-    let r₂ := c₂.2.1.val
+    let r₁ := (compressRoot c₁).val
+    let r₂ := (compressRoot c₂).val
     let rx : Fin c₂.1.size := ⟨r₁, by
       rw [compressWithSteps_size c₁.1 y', compressWithSteps_size s.uf x']
-      exact c₁.2.1.isLt⟩
+      exact (compressRoot c₁).isLt⟩
     let ry : Fin c₂.1.size := ⟨r₂, by
       rw [compressWithSteps_size c₁.1 y']
-      exact c₂.2.1.isLt⟩
+      exact (compressRoot c₂).isLt⟩
     have hyroot : c₂.1.parent ry.val = ry.val := by
       have hr : r₂ = c₁.1.rootD y.val := compressWithSteps_root c₁.1 y'
       have hf : c₂.1.rootD r₂ = c₁.1.rootD r₂ := by
@@ -696,7 +747,7 @@ count. -/
       exact hl.trans hsz₂
     let merged := r₁ != r₂
     let numComp' := if merged then s.numComp - 1 else s.numComp
-    ⟨⟨uf', hsz', numComp'⟩, merged, c₁.2.2 + c₂.2.2 + 1⟩
+    ⟨⟨uf', hsz', numComp'⟩, merged, compressSteps c₁ + compressSteps c₂ + 1⟩
   | .numComponents =>
     ⟨s, s.numComp, 1⟩
 

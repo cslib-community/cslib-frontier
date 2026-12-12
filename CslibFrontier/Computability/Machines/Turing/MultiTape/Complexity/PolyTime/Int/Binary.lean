@@ -127,10 +127,10 @@ magnitude is dropped, so the code stays unique. -/
 @[fun_prop]
 theorem intBin_signMagnitude :
     ComputableInPolyTime (fun p : Bool × ℕ => if p.1 then -(p.2 : ℤ) else p.2)
-      (encPair encBool encNat) encIntBin := by
+      (encProd encBool encNat) encIntBin := by
   have hbits := natBits.comp (snd encBool encNat)
   have h : ComputableInPolyTime (fun p : Bool × ℕ => (p.1 && !p.2.bits.isEmpty) :: p.2.bits)
-      (encPair encBool encNat) encBits :=
+      (encProd encBool encNat) encBits :=
     bitsCons (bool_and' (fst encBool encNat) (bool_not.comp (bitsIsEmpty.comp hbits))) hbits
   refine h.of_enc_eq fun ⟨s, n⟩ => ?_
   have hbits : n.bits.isEmpty = decide (n = 0) := by
@@ -169,7 +169,7 @@ theorem intBin_neg : ComputableInPolyTime (fun z : ℤ => -z) encIntBin encIntBi
 /-- Addition of binary integers, by cases on the signs of the summands. -/
 @[fun_prop]
 theorem intBin_add : ComputableInPolyTime (fun p : ℤ × ℤ => p.1 + p.2)
-    (encPair encIntBin encIntBin) encIntBin := by
+    (encProd encIntBin encIntBin) encIntBin := by
   have hsa := intBin_isNeg.comp (fst encIntBin encIntBin)
   have hsb := intBin_isNeg.comp (snd encIntBin encIntBin)
   have hma := intBin_natAbs.comp (fst encIntBin encIntBin)
@@ -190,7 +190,7 @@ theorem intBin_add : ComputableInPolyTime (fun p : ℤ × ℤ => p.1 + p.2)
 exactly one factor is. -/
 @[fun_prop]
 theorem intBin_mul : ComputableInPolyTime (fun p : ℤ × ℤ => p.1 * p.2)
-    (encPair encIntBin encIntBin) encIntBin := by
+    (encProd encIntBin encIntBin) encIntBin := by
   have hsa := intBin_isNeg.comp (fst encIntBin encIntBin)
   have hsb := intBin_isNeg.comp (snd encIntBin encIntBin)
   have hma := intBin_natAbs.comp (fst encIntBin encIntBin)
@@ -209,7 +209,7 @@ theorem intBin_mul : ComputableInPolyTime (fun p : ℤ × ℤ => p.1 * p.2)
 /-- Subtraction of binary integers, as addition of the negation. -/
 @[fun_prop]
 theorem intBin_sub : ComputableInPolyTime (fun p : ℤ × ℤ => p.1 - p.2)
-    (encPair encIntBin encIntBin) encIntBin := by
+    (encProd encIntBin encIntBin) encIntBin := by
   simpa only [Function.comp_def, ← sub_eq_add_neg] using
     intBin_add.comp ((fst encIntBin encIntBin).prod (intBin_neg.comp (snd encIntBin encIntBin)))
 
@@ -252,13 +252,13 @@ theorem intBin_toNat : ComputableInPolyTime Int.toNat encIntBin encNat := by
 /-- Strict comparison of binary integers, through the sign of their difference. -/
 @[fun_prop]
 theorem intBin_lt : ComputableInPolyTime (fun p : ℤ × ℤ => decide (p.1 < p.2))
-    (encPair encIntBin encIntBin) encBool :=
+    (encProd encIntBin encIntBin) encBool :=
   (intBin_isNeg.comp intBin_sub).of_enc_eq fun p => congrArg encBool (by simp [sub_neg])
 
 /-- Comparison of binary integers. -/
 @[fun_prop]
 theorem intBin_le : ComputableInPolyTime (fun p : ℤ × ℤ => decide (p.1 ≤ p.2))
-    (encPair encIntBin encIntBin) encBool :=
+    (encProd encIntBin encIntBin) encBool :=
   (bool_not.comp (intBin_lt.comp ((snd encIntBin encIntBin).prod (fst encIntBin encIntBin))))
     |>.of_enc_eq fun p => congrArg encBool (by
       simp only [Function.comp_apply, ← decide_not, not_lt])
@@ -266,57 +266,55 @@ theorem intBin_le : ComputableInPolyTime (fun p : ℤ × ℤ => decide (p.1 ≤ 
 /-- A power of a binary integer to a unary exponent, by repeated multiplication. -/
 @[fun_prop]
 theorem intBin_pow : ComputableInPolyTime (fun p : ℤ × ℕ => p.1 ^ p.2)
-    (encPair encIntBin encUnary) encIntBin := by
+    (encProd encIntBin encUnary) encIntBin := by
   have hfold (z : ℤ) (k : ℕ) : (List.replicate k true).foldl (fun w _ => w * z) 1 = z ^ k := by
     induction k with
     | zero => simp
     | succ k ih =>
       rw [List.replicate_succ', List.foldl_append, ih, List.foldl_cons, List.foldl_nil, pow_succ]
   have hlist : ComputableInPolyTime (fun p : ℤ × ℕ => List.replicate p.2 true)
-      (encPair encIntBin encUnary) encBits :=
+      (encProd encIntBin encUnary) encBits :=
     (of_eq (encIn := encUnary) (encOut := encBits) fun n => (encUnary_apply n).symm).comp
       (snd encIntBin encUnary)
-  have hq := fst (encPair encIntBin encIntBin) encBool
+  have hq := fst (encProd encIntBin encIntBin) encBool
   have h := foldlWith_of_bounded_growth (encA := encBool) (encL := encBits) (encB := encIntBin)
     (par := fun p : ℤ × ℕ => p.1) (step := fun z w _ => w * z) (init := fun _ => 1)
     (fst encIntBin encUnary) hlist (const 1) (intBin_mul.comp (hq.snd'.prod hq.fst'))
-    (growth := fun p => (encPair encIntBin encUnary p).length) .self
+    (growth := fun p => (encProd encIntBin encUnary p).length) .self
     (fun p w _ _ => by
       have := Int.size_natAbs_mul_le w p.1
-      have := length_le_encPair_left encIntBin encUnary p
+      have := length_le_encProd_left encIntBin encUnary p
       simp only [length_encIntBin] at this ⊢
       lia)
   simpa only [hfold] using h
 
-/-- The sum of a list of binary integers, by a left fold of binary additions. -/
-@[fun_prop]
-theorem intBin_sum : ComputableInPolyTime List.sum (encList encIntBin) encIntBin := by
-  have hq := fst (encPair (encList encIntBin) encIntBin) encIntBin
-  have h := foldlWith_of_bounded_growth (encA := encIntBin) (encL := encList encIntBin)
+private theorem intBin_foldl {op : ℤ → ℤ → ℤ} (z : ℤ)
+    (hop : ComputableInPolyTime (fun p : ℤ × ℤ => op p.1 p.2)
+      (encProd encIntBin encIntBin) encIntBin)
+    (hsize : ∀ s a : ℤ, (op s a).natAbs.size ≤ s.natAbs.size + a.natAbs.size + 1) :
+    ComputableInPolyTime (fun l : List ℤ => l.foldl op z) (encList encIntBin) encIntBin := by
+  have hq := fst (encProd (encList encIntBin) encIntBin) encIntBin
+  exact foldlWith_of_bounded_growth (encA := encIntBin) (encL := encList encIntBin)
     (encB := encIntBin) (par := fun l : List ℤ => l) (list := fun l => l)
-    (step := fun _ s a => s + a) id' id' (const 0) (intBin_add.comp (hq.snd'.prod (snd _ _)))
+    (step := fun _ s a => op s a) id' id' (const z) (hop.comp (hq.snd'.prod (snd _ _)))
     (growth := fun l => (encList encIntBin l).length) .self
     (fun l s a ha => by
       have hmem := length_le_encList_of_mem encIntBin ha
-      have := Int.size_natAbs_add_le s a
+      have := hsize s a
       simp only [length_encIntBin] at hmem ⊢
       lia)
-  simpa only [← List.sum_eq_foldl] using h
+
+/-- The sum of a list of binary integers, by a left fold of binary additions. -/
+@[fun_prop]
+theorem intBin_sum : ComputableInPolyTime List.sum (encList encIntBin) encIntBin := by
+  simpa only [← List.sum_eq_foldl] using intBin_foldl 0 intBin_add fun s a =>
+    (Int.size_natAbs_add_le s a).trans (by omega)
 
 /-- The product of a list of binary integers, by a left fold of binary multiplications. -/
 @[fun_prop]
 theorem intBin_prod : ComputableInPolyTime List.prod (encList encIntBin) encIntBin := by
-  have hq := fst (encPair (encList encIntBin) encIntBin) encIntBin
-  have h := foldlWith_of_bounded_growth (encA := encIntBin) (encL := encList encIntBin)
-    (encB := encIntBin) (par := fun l : List ℤ => l) (list := fun l => l)
-    (step := fun _ s a => s * a) id' id' (const 1) (intBin_mul.comp (hq.snd'.prod (snd _ _)))
-    (growth := fun l => (encList encIntBin l).length) .self
-    (fun l s a ha => by
-      have hmem := length_le_encList_of_mem encIntBin ha
-      have := Int.size_natAbs_mul_le s a
-      simp only [length_encIntBin] at hmem ⊢
-      lia)
-  simpa only [← List.prod_eq_foldl] using h
+  simpa only [← List.prod_eq_foldl] using intBin_foldl 1 intBin_mul fun s a =>
+    (Int.size_natAbs_mul_le s a).trans (by omega)
 
 /-- Add computed binary integers, fixing their intermediate encodings for proof search. -/
 @[fun_prop]
@@ -384,7 +382,7 @@ theorem intBin_finset_prod {α : Type} {ι : Type*} {enc : α ↪ List Bool} (s 
 @[fun_prop]
 theorem intBin_prod_range {α : Type} {enc : α ↪ List Bool}
     {f : α × ℕ → ℤ} {r : α → ℕ}
-    (hf : ComputableInPolyTime f (encPair enc encUnary) encIntBin)
+    (hf : ComputableInPolyTime f (encProd enc encUnary) encIntBin)
     (hr : ComputableInPolyTime r enc encUnary) :
     ComputableInPolyTime (fun a => ∏ i ∈ Finset.range (r a), f (a, i)) enc encIntBin := by
   convert intBin_prod.comp (mapWithInput (f := fun a i => f (a, i)) (range.comp hr) hf) using 1

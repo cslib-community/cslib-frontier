@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Data.BiTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
-import Mathlib.Tactic.Linarith
 
 /-!
 # Ternary registers for binary work tapes
@@ -103,11 +102,13 @@ def tapeCode (t : BiTape Bool) : ℕ × ℕ × ℕ :=
 
 /-- Execute an optional write and a signed move on the three tape registers. -/
 def tapeStep (a : Option (Option Bool) × SignType) (t : ℕ × ℕ × ℕ) : ℕ × ℕ × ℕ :=
-  let h := a.1.elim t.1 symbolCode
-  match a.2 with
-  | .neg => (t.2.1 % 3, t.2.1 / 3, h + 3 * t.2.2)
-  | .zero => (h, t.2.1, t.2.2)
-  | .pos => (t.2.2 % 3, h + 3 * t.2.1, t.2.2 / 3)
+  let (w, d) := a
+  let (head, left, right) := t
+  let h := w.elim head symbolCode
+  match d with
+  | .neg => (left % 3, left / 3, h + 3 * right)
+  | .zero => (h, left, right)
+  | .pos => (right % 3, h + 3 * left, right / 3)
 
 /-- Arithmetic tape instructions agree with the native finite tape action. -/
 theorem tapeCode_step (t : BiTape Bool) (a : Option (Option Bool) × SignType) :

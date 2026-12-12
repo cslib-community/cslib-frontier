@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.BQP.Amplification
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # `BQP` from any constant gap
@@ -70,6 +71,12 @@ theorem acceptProb_threshold_eq_sum_choose (F : UniformCircuitFamily) {k t : ℕ
   refine sum_congr rfl fun b _ => ?_
   rw [BitString.bernoulliWeight, BitString.weight, mul_ite, mul_one, mul_zero]
 
+private theorem exp_sq_div_eq (K : ℕ) (δ : ℝ) :
+    Real.exp (-2 * (K * δ) ^ 2 / K) = Real.exp (-2 * K * δ ^ 2) := by
+  by_cases hK : (K : ℝ) = 0
+  · simp [hK]
+  · exact congrArg Real.exp (by field_simp)
+
 /-- **Hoeffding bound for rejection**: if the threshold `t` is at least `k (p + δ) - 1`, with
 `0 ≤ δ`, then the threshold vote accepts with probability at most `exp (-2 k δ²)`. -/
 theorem acceptProb_threshold_le_exp (F : UniformCircuitFamily) {k t : ℕ → ℕ}
@@ -81,17 +88,16 @@ theorem acceptProb_threshold_le_exp (F : UniformCircuitFamily) {k t : ℕ → �
   set p := F.acceptProb x
   have hp := F.acceptProb_nonneg x
   have h1p := sub_nonneg.mpr (F.acceptProb_le_one x)
+  rcases Nat.eq_zero_or_pos K with hK | hK
+  · simp only [hK, Nat.cast_zero, mul_zero, zero_mul, Real.exp_zero]
+    exact (F.threshold k t hk ht).acceptProb_le_one x
   rw [acceptProb_threshold_eq_sum_choose]
   refine (sum_le_sum_of_subset_of_nonneg (fun j hj => ?_) fun _ _ _ => by positivity).trans
-    ((sum_filter_le_sub_choose_mul_pow_le K hp (F.acceptProb_le_one x)
-      (mul_nonneg (Nat.cast_nonneg K) hδ)).trans_eq ?_)
-  · rw [mem_filter] at hj ⊢
-    refine ⟨hj.1, ?_⟩
-    have : ((t x.length : ℕ) : ℝ) + 1 ≤ j := by exact_mod_cast hj.2
-    nlinarith
-  · by_cases hK : (K : ℝ) = 0
-    · simp [hK]
-    · exact congrArg Real.exp (by field_simp)
+    ((sum_filter_le_sub_choose_mul_pow_le K hK hp (F.acceptProb_le_one x)
+      (mul_nonneg (Nat.cast_nonneg K) hδ)).trans_eq (exp_sq_div_eq K δ))
+  rw [mem_filter] at hj ⊢
+  refine ⟨hj.1, ?_⟩
+  cast_nlinarith [hj.2]
 
 /-- **Hoeffding bound for acceptance**: if the threshold `t` is at most `k (p - δ)`, with `0 ≤ δ`,
 then the threshold vote accepts with probability at least `1 - exp (-2 k δ²)`. -/
@@ -106,16 +112,16 @@ theorem one_sub_exp_le_acceptProb_threshold (F : UniformCircuitFamily) {k t : �
   have h1p := sub_nonneg.mpr (F.acceptProb_le_one x)
   have hmono : (∑ j ∈ range (K + 1) with ¬ t x.length < j,
       (K.choose j : ℝ) * p ^ j * (1 - p) ^ (K - j)) ≤ Real.exp (-2 * K * δ ^ 2) := by
-    refine (sum_le_sum_of_subset_of_nonneg (fun j hj => ?_) fun _ _ _ => by positivity).trans
-      ((sum_filter_le_mul_sub_choose_mul_pow_le K hp (F.acceptProb_le_one x)
-        (mul_nonneg (Nat.cast_nonneg K) hδ)).trans_eq ?_)
-    · rw [mem_filter] at hj ⊢
+    rcases Nat.eq_zero_or_pos K with hK | hK
+    · simp only [hK, Nat.cast_zero, mul_zero, zero_mul, Real.exp_zero]
+      exact (sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity).trans_eq
+        (sum_choose_mul_pow_eq_one 0 p)
+    · refine (sum_le_sum_of_subset_of_nonneg (fun j hj => ?_) fun _ _ _ => by positivity).trans
+        ((sum_filter_le_mul_sub_choose_mul_pow_le K hK hp (F.acceptProb_le_one x)
+          (mul_nonneg (Nat.cast_nonneg K) hδ)).trans_eq (exp_sq_div_eq K δ))
+      rw [mem_filter] at hj ⊢
       refine ⟨hj.1, ?_⟩
-      have : (j : ℝ) ≤ t x.length := by exact_mod_cast not_lt.mp hj.2
-      nlinarith
-    · by_cases hK : (K : ℝ) = 0
-      · simp [hK]
-      · exact congrArg Real.exp (by field_simp)
+      cast_nlinarith [not_lt.mp hj.2]
   have htotal := sum_filter_add_sum_filter_not (range (K + 1)) (fun j => t x.length < j)
     fun j => (K.choose j : ℝ) * p ^ j * (1 - p) ^ (K - j)
   rw [sum_choose_mul_pow_eq_one] at htotal

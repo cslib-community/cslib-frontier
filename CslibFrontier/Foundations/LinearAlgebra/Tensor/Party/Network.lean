@@ -53,7 +53,7 @@ namespace Cslib.PartyTensor
 
 open Finset
 
-variable {K : Type} [CommSemiring K] {I J : Type} [Fintype I] [DecidableEq I] [Fintype J]
+variable {K : Type*} [CommSemiring K] {I J : Type} [Fintype I] [DecidableEq I] [Fintype J]
   [DecidableEq J]
 variable {V : Type} [Fintype V]
 
@@ -111,9 +111,6 @@ variable {κ : Type} [Fintype κ] {M : κ → Type}
   Index l := (t l.1).Index l.2
   entry y := ∏ k, (t k).entry fun m => y ⟨k, m⟩
 
-theorem outer_entry (t : ∀ k, PartyTensor K (M k)) (y : ∀ l, (outer t).Index l) :
-    (outer t).entry y = ∏ k, (t k).entry fun m => y ⟨k, m⟩ := rfl
-
 /-- Giving the legs of a product with separate legs to parties. -/
 theorem antisymmRel_push_outer [DecidableEq κ] [∀ k, Fintype (M k)] [∀ k, DecidableEq (M k)]
     (π : (Σ k, M k) → I) (t : ∀ k, PartyTensor K (M k)) :
@@ -158,7 +155,7 @@ theorem antisymmRel_push_outerPair (π : L ⊕ L' → I) (s : PartyTensor K L)
 end Two
 
 /-- A sum over pairs of labels that must be equal. -/
-theorem sum_mul_prod_unit {E : Type} [Fintype E] [DecidableEq E] (n : E → ℕ)
+theorem sum_mul_prod_unit {E : Type*} [Fintype E] [DecidableEq E] (n : E → ℕ)
     (g : (∀ e, Fin 2 → Fin (n e)) → K) :
     ∑ z : ∀ e, Fin 2 → Fin (n e), g z * ∏ e, (unit K (Fin 2) (n e)).entry (z e) =
       ∑ l : ∀ e, Fin (n e), g fun e _ => l e := by

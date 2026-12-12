@@ -57,14 +57,11 @@ structure FinalProdArgs where
   /-- Field `scalar` of `FinalProdArgs`. -/
   scalar : ℕ
 
-/-- Product equivalence encoding `FinalProdArgs` as words. -/
-@[expose] def FinalProdArgs.equiv : FinalProdArgs ≃ (ℕ × ℕ) × ℕ where
-  toFun a := ((a.livePtr, a.liveLen), a.scalar)
-  invFun := fun ((livePtr, liveLen), scalar) => ⟨livePtr, liveLen, scalar⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful three-word encoding of `FinalProdArgs`. -/
+word_enc_structure encFinalProdArgs : FinalProdArgs where
+  livePtr : wordWords, liveLen : wordWords, scalar : wordWords
 
-instance : WordEncoding FinalProdArgs := .ofEquiv FinalProdArgs.equiv
+instance : WordEncoding FinalProdArgs := ⟨3, encFinalProdArgs⟩
 
 private def finalProdStep : Unit × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ) :=
   fun ⟨_, (curDesc, acc)⟩ =>
@@ -178,10 +175,9 @@ theorem finalResultProd_realizes :
   have hd := hf.1
   dsimp only at hbr_res ⊢
   rw [hst, hres]
-  refine ⟨⟨hmem.frontier_fits.of_le (by omega), hmem.frontier_fits.of_le (by omega), ?_, ?_⟩,
-    rfl, rest, rfl, hrest, hcap'⟩
+  refine ⟨⟨by fits, by fits, ?_, ?_⟩, rfl, rest, rfl, hrest, hcap'⟩
   · split_ifs
   · rw [hbr_res]
-    exact ⟨hmem.frontier_fits.of_le (by omega), hB.of_le hprod_le⟩
+    exact ⟨by fits, hB.of_le hprod_le⟩
 
 end Cslib.Algorithms.WordRAM.VariableElimination

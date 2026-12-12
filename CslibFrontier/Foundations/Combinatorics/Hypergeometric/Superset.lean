@@ -13,11 +13,11 @@ public import Mathlib.Data.Fintype.Fin
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 import CslibFrontier.Foundations.Data.Nat.Choose
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -86,10 +86,9 @@ theorem sum_powersetCard_ite_half_pow_le {n u r : ℕ} (hu : 0 < u) (hun : u ≤
       n.choose u * (2 * u / (n + u) : ℝ) ^ r := by
   have hn : (0 : ℝ) < n := by exact_mod_cast (show 0 < n by omega)
   have hu' : (0 : ℝ) < u := by exact_mod_cast hu
-  have hun' : (u : ℝ) ≤ n := by exact_mod_cast hun
   set y : ℝ := (n + u) / (2 * u) with hy
   have hy0 : 0 < y := by positivity
-  have hy1 : 1 ≤ y := by rw [hy, le_div_iff₀ (by positivity)]; linarith
+  have hy1 : 1 ≤ y := by rw [hy, le_div_iff₀ (by positivity)]; cast_linarith
   have hyinv : (2 * u / (n + u) : ℝ) = y⁻¹ := by rw [hy, inv_div]
   have h2y : (2 * y - 1) * ((u : ℝ) / n) = 1 := by
     rw [hy]; field_simp; ring

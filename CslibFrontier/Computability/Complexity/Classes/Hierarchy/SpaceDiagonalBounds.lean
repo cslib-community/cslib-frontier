@@ -40,12 +40,12 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Universal
 exponential length beyond `N`, its framed encoding is tiny and decodes back to it. -/
 theorem exists_decodeDesc_tinyCut_eq (d : Desc) (N : ℕ) :
     ∃ x : List Bool, N ≤ x.length ∧ tinyDesc x = true ∧ decodeDesc (tinyCut x) = d := by
-  have htiny : tinyDesc (frame (eDesc d) ++ List.replicate (N + 2 ^ 2 ^ (eDesc d).length) false) =
-      true := tinyDesc_frame_append (by rw [List.length_replicate]; exact Nat.le_add_left _ _)
+  have htiny : tinyDesc (delimit (eDesc d) ++ List.replicate (N + 2 ^ 2 ^ (eDesc d).length) false) =
+      true := tinyDesc_delimit_append (by rw [List.length_replicate]; exact Nat.le_add_left _ _)
   refine ⟨_, ?_, htiny, ?_⟩
   · rw [List.length_append, List.length_replicate]
     exact (Nat.le_add_right N _).trans (Nat.le_add_left _ _)
-  · rw [tinyCut_of_tinyDesc htiny, decodeDesc_unframe_frame_append]
+  · rw [tinyCut_of_tinyDesc htiny, decodeDesc_undelimit_delimit_append]
 
 /-- **The configurations of a simulation within space `O(f)` eventually fit within `G n` bits**
 when every `c * f n + c` is eventually below `G n` and `4 * log₂ n ≤ G n`: for a description of

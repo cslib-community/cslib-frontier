@@ -60,8 +60,8 @@ def PolyTimeTruthTableReducible {β : Type} (encA : α ↪ List Bool) (encB : β
     (L : Set α) (B : Set β) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → β) (d : α × List Bool → Bool),
     (ComputableInPolyTime r encA encUnary ∧
-      ComputableInPolyTime q (encPair encA encUnary) encB ∧
-      ComputableInPolyTime d (encPair encA encBits) encBool) ∧
+      ComputableInPolyTime q (encProd encA encUnary) encB ∧
+      ComputableInPolyTime d (encProd encA encBits) encBool) ∧
     ∀ a, a ∈ L ↔ d (a, truthTableAnswers (q ⁻¹' B) r a) = true
 
 variable {β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {L : Set α} {B : Set β}
@@ -99,9 +99,9 @@ theorem PolyTimeTruthTableReducible.compl
 /-- A jointly polynomial-time decidable family supports any polynomial-time Boolean combination of
 a computed unary batch of queries. -/
 theorem truthTable_mem_P {A : Set (α × ℕ)} {r : α → ℕ} {d : α × List Bool → Bool}
-    (hA : A ∈ P (encPair encA encUnary))
+    (hA : A ∈ P (encProd encA encUnary))
     (hr : ComputableInPolyTime r encA encUnary)
-    (hd : ComputableInPolyTime d (encPair encA encBits) encBool) :
+    (hd : ComputableInPolyTime d (encProd encA encBits) encBool) :
     {a | d (a, truthTableAnswers A r a) = true} ∈ P encA := by
   classical
   obtain ⟨f, hf, hAf⟩ := mem_P.mp hA

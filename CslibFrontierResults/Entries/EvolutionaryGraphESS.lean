@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.EdgeConcentration
@@ -96,6 +97,7 @@ register_result "suri-graph-ess-adversarial-survivor" where
     every ε' > 0 an adversary constructs an ε'-linear mutant family containing a mutant with at \
     least one incumbent neighbor and strictly higher fitness than all of its incumbent neighbors. \
     Also proves the unconstrained-size version (singleton mutant, cf. Vickery 1987, p. 734) w.h.p. \
-    for all p n = Ω(1 / n ^ c) including p = 1, and proves via \
-    IsESS.eventually_forall_graphFitness_lt_complete that bounding p away from 1 is necessary for \
-    linear-size mutant sets."
+    for all p n = Ω(1 / n ^ c) including p = 1, and records the complete-graph (p ≡ 1, K_n) \
+    obstruction via IsESS.eventually_forall_graphFitness_lt_complete (ruling out the linear-size \
+    strengthening at p ≡ 1, without establishing necessity of a uniform gap from 1 for arbitrary \
+    sequences p n → 1)."

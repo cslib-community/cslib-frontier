@@ -11,6 +11,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Termination
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.Space
+import CslibFrontier.Foundations.Semantics.LTS.RelSeries
+import Cslib.Foundations.Semantics.FLTS.FLTSToLTS
 
 /-!
 # Nondeterministic query machines
@@ -243,20 +246,14 @@ theorem accepts_iff_exists_firstHalting :
 theorem exists_runPath_iff {s s' : σ} {n : ℕ} :
     (∃ p : M.RunPath input, p.head = s ∧ p.length = n ∧ p.last = s') ↔
       ∃ choices : List Bool, choices.length = n ∧ M.replay input choices s = s' := by
+  let flts : Cslib.FLTS σ Bool := ⟨M.step input⟩
   constructor
   · rintro ⟨p, rfl, rfl, rfl⟩
-    induction p using RelSeries.inductionOn' with
-    | singleton s => exact ⟨[], rfl, rfl⟩
-    | snoc p s hs ih =>
-      obtain ⟨choices, hlen, hchoices⟩ := ih
-      obtain ⟨choice, rfl⟩ := (show M.Step input p.last s from hs)
-      exact ⟨choices ++ [choice], by simp [hlen], by simp [replay_append, replay_cons, hchoices]⟩
-  · rintro ⟨choices, rfl, rfl⟩
-    induction choices generalizing s with
-    | nil => exact ⟨RelSeries.singleton _ s, rfl, rfl, rfl⟩
-    | cons choice choices ih =>
-      obtain ⟨p, hhead, hlen, hlast⟩ := ih (s := M.step input s choice)
-      exact ⟨p.cons s ⟨choice, hhead.symm⟩, rfl, by simp [hlen], by simp [hlast, replay_cons]⟩
+    obtain ⟨choices, h, hlen⟩ := Cslib.LTS.exists_mTr_of_relSeries (lts := flts.toLTS) p
+    exact ⟨choices, hlen, Cslib.FLTS.toLTS_mtr.mp h⟩
+  · rintro ⟨choices, rfl, h⟩
+    obtain ⟨p, hhead, hlast, hlen⟩ := ((Cslib.FLTS.toLTS_mtr (flts := flts)).mpr h).exists_relSeries
+    exact ⟨p, hhead, hlen, hlast⟩
 
 theorem reachable_init : M.Reachable input M.init := ⟨[], rfl⟩
 
@@ -265,14 +262,33 @@ theorem Reachable.step {s : σ} (h : M.Reachable input s) (choice : Bool) :
   obtain ⟨choices, rfl⟩ := h
   exact ⟨choices ++ [choice], by simp [run_append, replay]⟩
 
+/-- Every branch of `t` steps from the supplied abstract state has halted. -/
+def HaltsFrom (s : σ) (t : ℕ) : Prop :=
+  ∀ choices : List Bool, choices.length = t → M.halted (M.replay input choices s) = true
+
+variable {M input} in
+/-- A common clock from a state also bounds every longer branch from it. -/
+theorem HaltsFrom.mono {s : σ} {t t' : ℕ} (h : M.HaltsFrom input s t) (ht : t ≤ t') :
+    M.HaltsFrom input s t' := by
+  intro choices hlen
+  have hp := h (choices.take t) (by simp [List.length_take, hlen, Nat.min_eq_left ht])
+  rw [← List.take_append_drop t choices, M.replay_append, M.replay_of_halted input hp]
+  exact hp
+
+/-- A halted state has halted on every branch. -/
+theorem haltsFrom_of_halted {s : σ} (hs : M.halted s = true) (t : ℕ) : M.HaltsFrom input s t :=
+  fun choices _ => by rwa [M.replay_of_halted input hs]
+
+/-- A common clock of both successors, and one step more, is a clock of the state. -/
+theorem haltsFrom_succ {s : σ} {t : ℕ} (h : ∀ choice, M.HaltsFrom input (M.step input s choice) t) :
+    M.HaltsFrom input s (t + 1)
+  | [], hlen => by cases hlen
+  | choice :: choices, hlen => h choice choices (Nat.succ.inj hlen)
+
 /-- A common all-branches clock also bounds every longer branch. -/
 theorem HaltsWithin.mono {t t' : ℕ} (h : M.HaltsWithin input t) (ht : t ≤ t') :
-    M.HaltsWithin input t' := by
-  intro choices hlen
-  have hp : M.halted (M.run input (choices.take t)) = true :=
-    h _ (by simp [List.length_take, hlen, Nat.min_eq_left ht])
-  rw [← List.take_append_drop t choices, M.run_append_of_halted input hp]
-  exact hp
+    M.HaltsWithin input t' :=
+  HaltsFrom.mono h ht
 
 /-- Acceptance can be tested at the common clock: short branches are padded by halted self-loops,
 and longer branches already halted at the clock. The padding is proof-level data only. -/
@@ -314,10 +330,6 @@ theorem exists_bound_on_reachable {t : ℕ} (h : M.HaltsWithin input t) (cost : 
   have hlen : (coins.take t).length < t + 1 := by simp [List.length_take]
   simpa only [value, List.ofFn_get, M.run_take_of_haltsWithin input h coins] using
     Finset.le_sup (f := value) (Finset.mem_univ ⟨⟨(coins.take t).length, hlen⟩, (coins.take t).get⟩)
-
-/-- Every branch of `t` steps from the supplied abstract state has halted. -/
-def HaltsFrom (s : σ) (t : ℕ) : Prop :=
-  ∀ choices : List Bool, choices.length = t → M.halted (M.replay input choices s) = true
 
 /-- A clock for the initial state is also a clock from every reachable state. The extra history
 only makes the complete branch longer than the original clock. -/
@@ -386,18 +398,18 @@ theorem step_withChoice (choice : Bool) (s : σ) :
 
 /-- The deterministic input scan fetches exactly the abstract query answer. -/
 theorem streamState_passNext (choice : Bool) (s : σ) :
-    MultiTapeTM.streamState ((s, 0, none) : QueryMachine.Simulation.PassState σ)
+    MultiTapeTM.streamState (⟨s, 0, none⟩ : QueryMachine.Simulation.PassState σ)
       (QueryMachine.Simulation.passNext (M.withChoice choice)) input input.length =
-      (s, input.length, M.read input s) :=
+      ⟨s, input.length, M.read input s⟩ :=
   QueryMachine.Simulation.streamState_passNext_length _ _ _
 
 /-- The end of a deterministic pass performs the selected nondeterministic abstract step and
 resets the position counter and fetched answer. -/
 theorem passEnd_streamState (choice : Bool) (s : σ) :
     QueryMachine.Simulation.passEnd (M.withChoice choice)
-      (MultiTapeTM.streamState ((s, 0, none) : QueryMachine.Simulation.PassState σ)
+      (MultiTapeTM.streamState (⟨s, 0, none⟩ : QueryMachine.Simulation.PassState σ)
         (QueryMachine.Simulation.passNext (M.withChoice choice)) input input.length) =
-      (M.step input s choice, 0, none) := by
+      ⟨M.step input s choice, 0, none⟩ := by
   rw [M.streamState_passNext input choice s]
   rfl
 
@@ -409,16 +421,14 @@ open MultiTapeTM
 theorem next_withChoice_inSpace {σ : Type} {encS : σ ↪ List Bool}
     {M : NondeterministicQueryMachine σ}
     (hnext : ComputableInSpace M.next
-      (encPair encS (encPair (encOption encBool) encBool)) encS
-      fun p => (encPair encS (encPair (encOption encBool) encBool) p).length)
+      (encProd encS (encProd (encSilentOption encBool) encBool)) encS
+      fun p => (encProd encS (encProd (encSilentOption encBool) encBool) p).length)
     (choice : Bool) :
     ComputableInSpace (M.withChoice choice).next
-      (encPair encS (encOption encBool)) encS
-      fun p => (encPair encS (encOption encBool) p).length := by
+      (encProd encS (encSilentOption encBool)) encS
+      fun p => (encProd encS (encSilentOption encBool) p).length := by
   apply ComputableInSpace.budget_comp_linear hnext
-  exact ComputableInSpace.budget_prod (.fst _ _)
-    (ComputableInSpace.budget_prod (.snd _ _)
-      (ComputableInSpace.budget_const choice))
+  space
 
 /-- The input-scan callback is the deterministic one and does not depend on the choice. -/
 theorem passNext_inSpace {σ : Type} {encS : σ ↪ List Bool}
@@ -426,17 +436,17 @@ theorem passNext_inSpace {σ : Type} {encS : σ ↪ List Bool}
     (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
     (choice : Bool) :
     ComputableInSpace (QueryMachine.Simulation.passNext (M.withChoice choice))
-      (encPair (QueryMachine.Simulation.encPass encS) encBool)
+      (encProd (QueryMachine.Simulation.encPass encS) encBool)
       (QueryMachine.Simulation.encPass encS)
-      fun p => (encPair (QueryMachine.Simulation.encPass encS) encBool p).length :=
+      fun p => (encProd (QueryMachine.Simulation.encPass encS) encBool p).length :=
   QueryMachine.Simulation.passNext_inSpace hquery
 
 /-- Either end-of-pass routine is computable in space linear in the encoded pass state. -/
 theorem passEnd_inSpace {σ : Type} {encS : σ ↪ List Bool}
     {M : NondeterministicQueryMachine σ}
     (hnext : ComputableInSpace M.next
-      (encPair encS (encPair (encOption encBool) encBool)) encS
-      fun p => (encPair encS (encPair (encOption encBool) encBool) p).length)
+      (encProd encS (encProd (encSilentOption encBool) encBool)) encS
+      fun p => (encProd encS (encProd (encSilentOption encBool) encBool) p).length)
     (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
     (choice : Bool) :
     ComputableInSpace (QueryMachine.Simulation.passEnd (M.withChoice choice))
@@ -469,7 +479,7 @@ This estimate is independent of the number of passes and of all earlier choices.
 theorem length_passState_le {σ : Type} {encS : σ ↪ List Bool}
     {s : σ} {j S c : ℕ} (hstate : (encS s).length ≤ c * S)
     (hlog : Nat.log2 input.length + 1 ≤ S) (hj : j ≤ input.length) (answer : Option Bool) :
-    (QueryMachine.Simulation.encPass encS (s, j, answer)).length ≤ (2 * c + 6) * S := by
+    (QueryMachine.Simulation.encPass encS ⟨s, j, answer⟩).length ≤ (2 * c + 6) * S := by
   have hcounter := (length_encNat_le_log2 hj).trans hlog
   have hpositive : 1 ≤ S := (Nat.le_add_left _ _).trans hlog
   refine (QueryMachine.Simulation.length_encPass_le encS _).trans ?_
@@ -482,7 +492,7 @@ theorem length_scanState_le {σ : Type} {encS : σ ↪ List Bool}
     (hstate : ∀ s, M.Reachable input s → (encS s).length ≤ c * S)
     (hlog : Nat.log2 input.length + 1 ≤ S) (choices : List Bool) {j : ℕ}
     (hj : j ≤ input.length) (answer : Option Bool) :
-    (QueryMachine.Simulation.encPass encS (M.run input choices, j, answer)).length ≤
+    (QueryMachine.Simulation.encPass encS ⟨M.run input choices, j, answer⟩).length ≤
       (2 * c + 6) * S :=
   length_passState_le input (hstate _ ⟨choices, rfl⟩) hlog hj answer
 

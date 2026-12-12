@@ -24,12 +24,14 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from proof_lengths import masks  # noqa: E402
 
 ROOTS = ("CslibFrontier", "CslibFrontierTests")
-# The test target also imports this root-package library. It is an inventory prerequisite,
+# The test targets also import this root-package library. It is an inventory prerequisite,
 # not an additional declaration-analysis root. Keep library-only probes independent of it.
 ROOT_OUTPUT_DEPENDENCIES = {"CslibFrontierTests": ("CslibFrontier", "CslibFrontierResults")}
 # Libraries that Lake builds from a glob (`lakefile.toml`) have no root aggregator file: their
 # modules are exactly the source files under their directory.
 GLOB_ROOTS = ("CslibFrontierTests",)
+# The test library.
+TEST_ROOTS = ("CslibFrontierTests",)
 DEFAULT_BUILD_DIR = ROOT / ".lake/build/lib/lean"
 # The build outputs read here.
 OUTPUT_SUFFIXES = (".ilean", ".olean", ".olean.server", ".olean.private")
@@ -63,8 +65,8 @@ def root_modules(glob=glob_modules, roots: tuple[str, ...] | None = None) -> lis
 
 
 def module_role(module: str) -> str:
-    """`lib` or `test` for a module of one of the two libraries."""
-    if module.startswith("CslibFrontierTests."):
+    """`lib` or `test` for a module of the library or of a test library."""
+    if module.startswith(tuple(root + "." for root in TEST_ROOTS)):
         return "test"
     return "lib"
 

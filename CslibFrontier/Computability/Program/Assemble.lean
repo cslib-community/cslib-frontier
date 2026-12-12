@@ -95,6 +95,14 @@ variable {I : InstructionSet.{u, v, w}} (F : FlatMachine.{u, v, w, i} I)
     omega
   | _ => simp_all [Code.assemble]
 
+/-- If jumps and tests satisfy `P`, all assembled instructions satisfy it exactly when the
+emissions of the source program's primitive operations do. -/
+theorem Code.forall_mem_assemble_iff (c : Code I.Op I.Test) (pc : ℕ) (P : F.Instr → Prop)
+    (goto : ∀ l, P (F.goto l)) (jumpIf : ∀ t l, P (F.jumpIf t l)) :
+    (∀ i ∈ c.assemble F pc, P i) ↔ ∀ o ∈ c.ops, P (F.op o) := by
+  induction c generalizing pc <;>
+    simp_all [Code.assemble, List.mem_append, or_imp, forall_and, and_comm]
+
 variable {F}
 
 /-- `p` contains `q` from label `base`. -/

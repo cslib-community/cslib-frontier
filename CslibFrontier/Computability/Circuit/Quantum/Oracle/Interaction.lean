@@ -50,15 +50,13 @@ variable {a b L : ℕ → ℕ}
 
 -- Equality transport is confined to this adapter: the two native descriptions have fixed
 -- dimensions even though their classical words depend on the observed request and reply.
-private noncomputable def runAtWidths (F : UniformOracleCircuitFamily) (n ℓ q : ℕ)
-    (x : List Bool) (hx : x.length = ℓ)
-    (hq : (F.description n ℓ).quantumInputWidth = q)
-    (H : (Fin (F.description n ℓ).queryWidth → Bool) →
-      Fin (F.description n ℓ).responseWidth → Bool) :
-    Qubits q →ₗᵢ[ℂ] Qubits (F.description n ℓ).width := by
-  subst ℓ
-  subst q
-  exact F.run n x H
+private noncomputable def runAtWidths (F : UniformOracleCircuitFamily) (n : ℕ) :
+    ∀ (ℓ q : ℕ) (x : List Bool), x.length = ℓ →
+      (F.description n ℓ).quantumInputWidth = q →
+      ((Fin (F.description n ℓ).queryWidth → Bool) →
+        Fin (F.description n ℓ).responseWidth → Bool) →
+      Qubits q →ₗᵢ[ℂ] Qubits (F.description n ℓ).width
+  | _, _, x, rfl, rfl, H => F.run n x H
 
 private theorem runAtWidths_heq (G : UniformOracleCircuitFamily)
     (hG : G.HasOracleSignature a b L) (n ℓ q : ℕ) (x : List Bool)
@@ -79,7 +77,7 @@ private theorem runAtWidths_apply (F : UniformOracleCircuitFamily) (n ℓ q : �
         (F.description n ℓ).instructions)
         (embedState (blockEmb (2 * n + 1 + ℓ)
           (by rw [← hq]; exact (F.wellFormed n ℓ).input_le))
-          (inputState (F.description n ℓ).width (encPair encUnary encBits (n, x))) ψ) := by
+          (inputState (F.description n ℓ).width (encProd encUnary encBits (n, x))) ψ) := by
   subst ℓ q
   rw [runAtWidths, run_apply, initialState_apply]
 
@@ -120,7 +118,7 @@ theorem resumeRun_apply (G : UniformOracleCircuitFamily)
         (embedState (blockEmb (2 * n + 1 + t)
           (by rw [← hmem]; exact (G.wellFormed n _).input_le))
           (inputState (G.description n t).width
-            (encPair encUnary encBits (n, List.ofFn input))) ψ) :=
+            (encProd encUnary encBits (n, List.ofFn input))) ψ) :=
   runAtWidths_apply G n _ _ _ _ hmem _ ψ
 
 section ReplyAverage

@@ -411,7 +411,7 @@ example :
     0 < (encRatArithCircuitInput 1 (c, [1 / 2, -3 / 4])).length := by
   intro c
   dsimp only [encRatArithCircuitInput]
-  rw [encPair_apply, List.length_append]
+  rw [encProd_apply, List.length_append]
   dsimp only
   have hpos : 0 < (encList encRat [1 / 2, -3 / 4]).length := by
     have hge :=

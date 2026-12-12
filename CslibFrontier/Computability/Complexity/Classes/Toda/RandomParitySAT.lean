@@ -80,10 +80,10 @@ to a CNF formula such that membership of `A (a, r)` in `⊕SAT` decides `a ∈ L
 over the random strings `r` of length `ρ (enc a).length`. -/
 theorem exists_boundedError_ParitySAT_of_mem_PH {L : Set α} (hL : L ∈ PH enc) :
     ∃ (ρ : Polynomial ℕ) (A : α × List Bool → CNF ℕ),
-      ComputableInPolyTime A (encPair enc encBits) encCNF ∧
+      ComputableInPolyTime A (encProd enc encBits) encCNF ∧
         DecidesWithBoundedError enc ρ (fun x => decide (A x ∈ ParitySAT)) L := by
   obtain ⟨ρ, L', hL', hdec⟩ := PH_subset_BPOp_ParityP hL
-  obtain ⟨A, hA, hiff⟩ := ParitySAT_parityPComplete.2 (encPair enc encBits) L' hL'
+  obtain ⟨A, hA, hiff⟩ := ParitySAT_parityPComplete.2 (encProd enc encBits) L' hL'
   have hV : (fun x => decide (A x ∈ ParitySAT)) = fun x => decide (x ∈ L') :=
     funext fun x => decide_eq_decide.2 (hiff x).symm
   exact ⟨ρ, A, hA, hV ▸ hdec⟩
@@ -100,7 +100,7 @@ lies in `⊕SAT` for at least two thirds of the random strings `r` of length
 false. -/
 theorem exists_boundedError_ParitySAT_alternation (c : ℕ) (q : Bool) :
     ∃ (ρ : Polynomial ℕ) (A : PrenexQBF × List Bool → CNF ℕ),
-      ComputableInPolyTime A (encPair encPrenexQBF encBits) encCNF ∧
+      ComputableInPolyTime A (encProd encPrenexQBF encBits) encCNF ∧
         ∀ a : PrenexQBF, a.WellFormed c →
           BoundedErrorAt encPrenexQBF ρ (fun x => decide (A x ∈ ParitySAT)) a
             (decide ((a.formula q).eval (fun _ => false) = true)) := by

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Classes.BQP.ReturnTest
 import CslibFrontier.Computability.Complexity.Classes.QMA.MA
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Combinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Nondeterministic quantum computation and nonzero counting gaps
@@ -72,7 +73,7 @@ theorem NQP_eq_iUnion_NQTIME : NQP enc = ⋃ k : ℕ, NQTIME enc fun n => n ^ k 
 
 /-- The nonzero acceptance probability of an elementary circuit detects a nonzero GapP
 numerator in the exact path sum. -/
-theorem NQP_subset_coCeqP : NQP enc ⊆ coCeqP enc := by
+private theorem NQP_subset_coCeqP : NQP enc ⊆ coCeqP enc := by
   rintro A ⟨F, hF⟩
   refine mem_coCeqP_iff_exists_GapP.mpr ⟨_, acceptGap_mem_GapP F, fun a => ?_⟩
   rw [hF a]
@@ -92,7 +93,7 @@ private theorem exists_uniformCircuitFamily_bias_of_mem_GapP {g : α → ℤ} (h
   let W₁ := padVerifier (fun a => p.eval (enc a).length) V₁
   let W₂ := padVerifier (fun a => q.eval (enc a).length) V₂
   let V := selectVerifier (fun x => !W₁ x) W₂
-  have hV : ComputableInPolyTime V (encPair enc encBits) encBool := by
+  have hV : ComputableInPolyTime V (encProd enc encBits) encBool := by
     dsimp only [V, W₁, W₂]
     fun_prop
   obtain ⟨F, hF⟩ := exists_uniformCircuitFamily hV
@@ -110,11 +111,8 @@ private theorem exists_uniformCircuitFamily_bias_of_mem_GapP {g : α → ℤ} (h
   rw [h₁'] at htotal
   rw [hr, acceptCount_selectVerifier, h₂', hg a, pow_succ]
   change 1 - 2 * _ = _ / (2 : ℝ) ^ r
-  push_cast
-  have hsum : (f₁ a : ℝ) + (acceptCount (fun x => !W₁ x) a r : ℝ) = (2 : ℝ) ^ r := by
-    exact_mod_cast htotal
   field_simp
-  linarith
+  cast_linarith
 
 private def phaseFamily (F : UniformCircuitFamily) : UniformCircuitFamily :=
   { F with
@@ -148,7 +146,7 @@ theorem exists_uniformCircuitFamily_acceptProb_sq_of_mem_GapP {g : α → ℤ} (
 
 /-- A language with a GapP function nonzero exactly on its members is in nondeterministic
 quantum polynomial time. -/
-theorem coCeqP_subset_NQP : coCeqP enc ⊆ NQP enc := by
+private theorem coCeqP_subset_NQP : coCeqP enc ⊆ NQP enc := by
   intro A hA
   obtain ⟨g, hg, hA⟩ := mem_coCeqP_iff_exists_GapP.mp hA
   obtain ⟨F, p, hF⟩ := exists_uniformCircuitFamily_acceptProb_sq_of_mem_GapP hg

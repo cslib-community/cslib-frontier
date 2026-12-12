@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Layer
+import CslibFrontier.Tactic.NatLog
 import Mathlib.RingTheory.WittVector.IsPoly
 import Mathlib.Tactic.NoncommRing
 
@@ -214,21 +215,22 @@ theorem WL.el_pow (h3 : 3 ≤ h)
     rcases Nat.eq_or_lt_of_le hm with rfl | h1
     · simpa using hy i j hij
     · obtain ⟨k, hk1, hk2⟩ := Fin.exists_ne_and_ne_of_two_lt i j (by omega)
-      have hab : m / 2 + (m - m / 2) = m := by omega
-      have p3 := (ih (m / 2) (by omega) (by omega) i k hk1.symm).comm hij
-        (ih (m - m / 2) (by omega) (by omega) k j hk2)
+      let a := m / 2
+      let b := m - a
+      have hab : a + b = m := by dsimp [a, b]; omega
+      have ha1 : 1 ≤ a := by dsimp [a]; omega
+      have hb1 : 1 ≤ b := by dsimp [a, b]; omega
+      have hhalf : b = a ∨ b = a + 1 := by dsimp [a, b]; omega
+      have p3 := (ih a (by omega) ha1 i k hk1.symm).comm hij (ih b (by omega) hb1 k j hk2)
       rw [← pow_add, hab] at p3
       refine p3.mono ?_
-      generalize ha : m / 2 = a at *
-      generalize hb : m - a = b at *
-      have ha1 : 1 ≤ a := by omega
       have hcube : 2 * (a ^ 3 + b ^ 3) ≤ (a + b) ^ 3 := by
-        rcases (by omega : b = a ∨ b = a + 1) with rfl | rfl
+        rcases hhalf with hb | hb <;> rw [hb]
         · ring_nf; omega
         · linarith [Nat.pow_le_pow_left ha1 2, Nat.pow_le_pow_left ha1 3]
-      rw [← hab]
       calc 2 * (B * a ^ 3 + B * b ^ 3) = B * (2 * (a ^ 3 + b ^ 3)) := by ring
         _ ≤ B * (a + b) ^ 3 := Nat.mul_le_mul_left _ hcube
+        _ = B * m ^ 3 := by rw [hab]
 
 theorem one_add_pow_two_pow (m : ℕ) (y : R m) (e : ℕ) : (1 + y) ^ 2 ^ e = 1 + y ^ 2 ^ e := by
   induction e with
@@ -242,17 +244,7 @@ theorem WL.el_one (h3 : 3 ≤ h) (i j : Fin h) (hij : i ≠ j) :
     WL h2 (SpecialLinearGroup.transvection hij 1 : G h n) (4 ^ (h + 3) * (2 * (n + 1)) ^ 3) := by
   let e := Nat.clog 2 (n + 1)
   have he1 : n + 1 ≤ 2 ^ e := Nat.le_pow_clog (by omega) _
-  have he2 : 2 ^ e ≤ 2 * (n + 1) := by
-    rcases Nat.eq_zero_or_pos n with rfl | hn
-    · simp [e]
-    · have := Nat.pow_pred_clog_lt_self 2 (show 1 < n + 1 by omega)
-      obtain ⟨c, hc'⟩ := Nat.exists_eq_add_of_lt
-        (Nat.clog_pos (b := 2) (by omega) (show 1 < n + 1 by omega))
-      dsimp only [e]
-      rw [hc'] at this ⊢
-      simp only [zero_add, Nat.pred_succ] at this ⊢
-      rw [pow_succ]
-      omega
+  have he2 : 2 ^ e ≤ 2 * (n + 1) := by nat_log
   have h4 := WL.el_pow (n := n) (h2 := h2) h3 (fun i j hij => WL.el_t h3 i j hij) (2 ^ e)
     (Nat.one_le_pow _ _ (by omega)) i j hij
   rw [t, one_add_pow_two_pow, s_pow_ge he1, add_zero] at h4

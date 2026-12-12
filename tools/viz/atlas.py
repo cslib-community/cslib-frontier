@@ -18,6 +18,7 @@ import colorsys
 import hashlib
 import json
 import math
+import shutil
 import subprocess
 from collections import Counter
 from pathlib import Path
@@ -31,7 +32,7 @@ import history as h
 import style as s
 
 GRID = 2  # territory raster step in pixels at 1080p
-ATLAS_LAYOUT_VERSION = 1
+ATLAS_LAYOUT_VERSION = 2
 
 
 def nested_layout(H: h.History, seed: int = 7) -> dict[str, tuple[float, float]]:
@@ -43,9 +44,10 @@ def nested_layout(H: h.History, seed: int = 7) -> dict[str, tuple[float, float]]
     contiguous."""
     if not H.commits:
         return {}
+    use_sfdp = ev.has_sfdp()
     cache = None
     if hasattr(H.blobs, "fingerprint"):
-        key = f"{ATLAS_LAYOUT_VERSION}:{seed}:{H.blobs.fingerprint}:{H.commits[-1].sha}"
+        key = f"{ATLAS_LAYOUT_VERSION}:{int(use_sfdp)}:{seed}:{H.blobs.fingerprint}:{H.commits[-1].sha}"
         fp = hashlib.sha256(key.encode()).hexdigest()[:16]
         cache = h.HERE / ".cache" / f"atlas-layout-{fp}.json"
         if cache.exists():
@@ -125,6 +127,14 @@ def nested_layout(H: h.History, seed: int = 7) -> dict[str, tuple[float, float]]
         if len(ms) <= 3:
             local = {m: (math.cos(2 * math.pi * k / len(ms)) * 0.4,
                          math.sin(2 * math.pi * k / len(ms)) * 0.4) for k, m in enumerate(ms)}
+        elif not use_sfdp:
+            # Folder-sorted golden-angle phyllotaxis fallback when Graphviz lacks the `sfdp` plugin.
+            golden = math.pi * (3.0 - math.sqrt(5.0))
+            local = {}
+            for k, m in enumerate(ms):
+                rad = 0.90 * math.sqrt((k + 0.5) / len(ms))
+                ang = k * golden
+                local[m] = (math.cos(ang) * rad, math.sin(ang) * rad)
         else:
             inner = {m: {d for d in graph[m] if d in sub and sub[d] == sb} for m in ms}
             edges = ev._layout_edges(inner)
@@ -153,10 +163,7 @@ def nested_layout(H: h.History, seed: int = 7) -> dict[str, tuple[float, float]]
         for m, (x, y) in local.items():
             out[m] = (float(c[0] + x * r), float(c[1] + y * r))
     if cache is not None:
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        for old in cache.parent.glob("atlas-layout-*.json"):
-            old.unlink()
-        cache.write_text(json.dumps(out))
+        ev._write_json_atomic(cache, out, stale_glob="atlas-layout-*.json")
     return out
 
 
@@ -206,6 +213,7 @@ class Atlas(ev.Renderer):
     def draw(self, t, state, smooth=0.08, recent=None, caption=True, comets=None):
         P = self.positions(t)
         vis = np.array([self.mid[m] for m in state.graph if m in self.mid], dtype=int)
+        vis = vis[np.isfinite(P[vis]).all(axis=1)] if len(vis) else vis
         cx, cy, span = self.camera(P[vis], smooth)
         ox, oy = self.W * 0.56, self.Hh * 0.53
 
@@ -244,28 +252,34 @@ class Atlas(ev.Renderer):
         d = ImageDraw.Draw(img, "RGBA")
         # Imports: faint within a province; between provinces, one route per pair of provinces,
         # wider for more imports.
-        if state.edges:
-            ea = np.array([self.mid[a] for a, _ in state.edges])
-            eb = np.array([self.mid[b] for _, b in state.edges])
-            same = self.sub[ea] == self.sub[eb]
-            sa, sb_ = screen(ea[same]), screen(eb[same])
-            for (x0, y0), (x1, y1) in zip(sa, sb_):
-                d.line((x0, y0, x1, y1), fill=(235, 235, 230, 16), width=1)
-            pair = Counter(zip(np.minimum(self.sub[ea[~same]], self.sub[eb[~same]]),
-                               np.maximum(self.sub[ea[~same]], self.sub[eb[~same]])))
-            centre = {}
-            for si in set(self.sub[vis]):
-                centre[si] = sp[self.sub[vis] == si].mean(axis=0)
-            top = pair.most_common(90)
-            if top:
-                hi = math.log1p(top[0][1])
-                for (a, b), n in top:
-                    if a not in centre or b not in centre:
-                        continue
-                    curve = self._curve(centre[a], centre[b])
-                    f = math.log1p(n) / hi
-                    d.line([tuple(q) for q in curve], fill=(240, 238, 230, int(8 + 26 * f)),
-                           width=max(1, int((0.6 + 2.4 * f) * u)), joint="curve")
+        edge_pairs = [(self.mid[a], self.mid[b]) for a, b in state.edges if a in self.mid and b in self.mid]
+        if edge_pairs:
+            ea = np.array([a for a, _ in edge_pairs], dtype=int)
+            eb = np.array([b for _, b in edge_pairs], dtype=int)
+            ok = np.isfinite(P[ea]).all(axis=1) & np.isfinite(P[eb]).all(axis=1)
+            ea, eb = ea[ok], eb[ok]
+            if len(ea):
+                same = self.sub[ea] == self.sub[eb]
+                if np.any(same):
+                    sa, sb_ = screen(ea[same]), screen(eb[same])
+                    for (x0, y0), (x1, y1) in zip(sa, sb_):
+                        d.line((x0, y0, x1, y1), fill=(235, 235, 230, 16), width=1)
+                if np.any(~same):
+                    pair = Counter(zip(np.minimum(self.sub[ea[~same]], self.sub[eb[~same]]),
+                                       np.maximum(self.sub[ea[~same]], self.sub[eb[~same]])))
+                    centre = {}
+                    for si in set(self.sub[vis]):
+                        centre[si] = sp[self.sub[vis] == si].mean(axis=0)
+                    top = pair.most_common(90)
+                    if top:
+                        hi = math.log1p(top[0][1])
+                        for (a, b), n in top:
+                            if a not in centre or b not in centre:
+                                continue
+                            curve = self._curve(centre[a], centre[b])
+                            f = math.log1p(n) / hi
+                            d.line([tuple(q) for q in curve], fill=(240, 238, 230, int(8 + 26 * f)),
+                                   width=max(1, int((0.6 + 2.4 * f) * u)), joint="curve")
         self._centre = {si: sp[self.sub[vis] == si].mean(axis=0) for si in set(self.sub[vis])}
         self.countries(img, sp, vis)
         d = ImageDraw.Draw(img, "RGBA")
@@ -348,7 +362,7 @@ class Atlas(ev.Renderer):
                        reverse=True)
         for n, ai, a in sized:
             sel = sp[self.area[vis] == ai]
-            if n < 40 or a == h.OTHER:
+            if n < 12 or a == h.OTHER:
                 continue
             text = " ".join(a.upper())
             x = float(np.median(sel[:, 0]))
@@ -391,76 +405,103 @@ class Atlas(ev.Renderer):
                    stroke_width=max(2, int(2.5 * u)), stroke_fill=ev.BG)
 
 
-def video(H: h.History, out: Path, seconds: float = 60, fps: int = 30, width: int = 1920,
-          height: int = 1080, hold: float = 5, name: str = "atlas"):
+def video(H: h.History, out: Path, seconds: float = 50, fps: int = 20, width: int = 1280,
+          height: int = 720, hold: float = 4, name: str = "atlas"):
     """The atlas growing over the library's lifetime."""
+    if not shutil.which("ffmpeg"):
+        raise SystemExit("atlas video needs ffmpeg on PATH")
+    if not H.commits:
+        raise ValueError("cannot render atlas video for empty history")
     out.mkdir(parents=True, exist_ok=True)
     R = Atlas(H, width, height)
     st = ev.State(H)
     t0, t1 = H.commits[0].time, H.commits[-1].time
-    n = int(seconds * fps)
+    n = max(1, int(seconds * fps))
     per_frame = (t1 - t0) / max(1, n - 1)
     glow_span = per_frame * fps * 0.5
     path = out / f"{name}.mp4"
     ff = subprocess.Popen(
         ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
          "-s", f"{width}x{height}", "-r", str(fps), "-i", "-", "-c:v", "libx264",
-         "-preset", "slow", "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+         "-preset", "slow", "-crf", "31", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
          str(path)], stdin=subprocess.PIPE)
+    assert ff.stdin is not None
     ci = 0
     touched: dict[str, float] = {}
     img = None
     prev_edges: set = set()
     flying: list[list] = []  # [importer sub, imported sub, start frame, strength]
-    travel = int(fps * 1.3)
-    for f in range(n):
-        t = t0 + f * per_frame
-        sweep = False
-        while ci < len(H.commits) and H.commits[ci].time <= t:
-            c = H.commits[ci]
-            st.apply(c)
-            lib = [p for p, _ in c.changes if h.is_library(p)]
-            if len(lib) <= ev.SWEEP:
-                for p in lib:
-                    touched[h.module_of(p)] = c.time
-            else:
-                sweep = True
+    travel = max(1, int(fps * 1.3))
+    try:
+        for f in range(n):
+            t = t0 + f * per_frame
+            sweep = False
+            while ci < len(H.commits) and H.commits[ci].time <= t:
+                c = H.commits[ci]
+                st.apply(c)
+                lib = [p for p, _ in c.changes if h.is_library(p)]
+                if len(lib) <= ev.SWEEP:
+                    for p in lib:
+                        touched[h.module_of(p)] = c.time
+                else:
+                    sweep = True
+                ci += 1
+            st.refresh()
+            edges = set(st.edges)
+            if prev_edges and not sweep:
+                fresh = Counter()
+                for a, b in edges - prev_edges:
+                    if a in R.mid and b in R.mid:
+                        sa, sb = int(R.sub[R.mid[a]]), int(R.sub[R.mid[b]])
+                        if sa != sb:
+                            fresh[(sa, sb)] += 1
+                for (sa, sb), k in fresh.most_common(24):
+                    strength = min(1.0, math.log1p(k) / math.log(20))
+                    for j in range(min(3, 1 + k // 4)):  # a few staggered comets for big batches
+                        flying.append([sa, sb, f + 3 * j, strength])
+            prev_edges = edges
+            live = [c for c in flying if 0 <= f - c[2] <= travel]
+            flying = [c for c in flying if f - c[2] <= travel]
+            comets = [(a, b, (f - start) / travel, sg) for a, b, start, sg in live]
+            recent = (
+                {m: (t - tt) / glow_span for m, tt in touched.items() if 0 <= t - tt < glow_span}
+                if glow_span > 0
+                else {}
+            )
+            img = R.draw(t, st, smooth=1 if f == 0 else 0.06, recent=recent, comets=comets)
+            ff.stdin.write(img.tobytes())
+        while ci < len(H.commits):
+            st.apply(H.commits[ci])
             ci += 1
         st.refresh()
-        edges = set(st.edges)
-        if prev_edges and not sweep:
-            fresh = Counter()
-            for a, b in edges - prev_edges:
-                if a in R.mid and b in R.mid:
-                    sa, sb = int(R.sub[R.mid[a]]), int(R.sub[R.mid[b]])
-                    if sa != sb:
-                        fresh[(sa, sb)] += 1
-            for (sa, sb), k in fresh.most_common(24):
-                strength = min(1.0, math.log1p(k) / math.log(20))
-                for j in range(min(3, 1 + k // 4)):  # a few staggered comets for big batches
-                    flying.append([sa, sb, f + 3 * j, strength])
-        prev_edges = edges
-        live = [c for c in flying if 0 <= f - c[2] <= travel]
-        flying = [c for c in flying if f - c[2] <= travel]
-        comets = [(a, b, (f - start) / travel, sg) for a, b, start, sg in live]
-        recent = {m: (t - tt) / glow_span for m, tt in touched.items() if t - tt < glow_span}
-        img = R.draw(t, st, smooth=1 if f == 0 else 0.06, recent=recent, comets=comets)
-        ff.stdin.write(img.tobytes())
-    while ci < len(H.commits):
-        st.apply(H.commits[ci])
-        ci += 1
-    st.refresh()
-    for f in range(int(hold * fps)):
-        img = R.draw(t1, st, smooth=0.06, recent={})
-        ff.stdin.write(img.tobytes())
-    ff.stdin.close()
-    if ff.wait():
-        raise SystemExit("ffmpeg failed")
-    img.save(out / f"{name}.png")
-    return [path, out / f"{name}.png"]
+        for f in range(int(hold * fps)):
+            img = R.draw(t1, st, smooth=0.06, recent={})
+            ff.stdin.write(img.tobytes())
+        ff.stdin.close()
+        if ff.wait():
+            raise SystemExit("ffmpeg failed")
+    finally:
+        try:
+            ff.stdin.close()
+        except OSError:
+            pass
+        if ff.poll() is None:
+            ff.terminate()
+            try:
+                ff.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                ff.kill()
+                ff.wait()
+    assert img is not None
+    poster_path = out / f"{name}.png"
+    s.save_png(img, poster_path)
+    return [path, poster_path]
 
 
 def poster(H: h.History, out: Path, width: int = 3840, height: int = 2160):
+    if not H.commits:
+        raise ValueError("cannot render atlas poster for empty history")
+    out.mkdir(parents=True, exist_ok=True)
     R = Atlas(H, width, height)
     st = ev.State(H)
     for c in H.commits:
@@ -468,5 +509,106 @@ def poster(H: h.History, out: Path, width: int = 3840, height: int = 2160):
     st.refresh()
     img = R.draw(H.commits[-1].time, st, smooth=1, recent={})
     p = out / "atlas-poster.png"
-    img.save(p, optimize=True)
+    s.save_png(img, p)
     return [p]
+
+
+def interactive_data(H: h.History, modules_payload: dict, max_arcs: int = 220,
+                     max_mod_deps: int = 6) -> dict:
+    """Compact layout + dependency payload for the interactive HTML5 `<canvas>` `atlas.html`.
+
+    Reuses `nested_layout(H)` coordinates so every module sits inside its sub-area province and
+    top-level area territory. Module names strip their `<Area>.<Sub>.` prefix (recoverable from
+    `sub_idx`), keeping the full 11K+ module payload well under 1 MB."""
+    pos = nested_layout(H)
+    fields = {f: i for i, f in enumerate(modules_payload["fields"])}
+    rows = modules_payload["rows"]
+    raw_imports = modules_payload["imports"]
+    area_index = {a: i for i, a in enumerate(s.ALL_AREAS)}
+
+    sub_names = sorted({r[fields["subarea"]] for r in rows})
+    sub_idx = {sb: i for i, sb in enumerate(sub_names)}
+    sub_pts: list[list[tuple[float, float]]] = [[] for _ in sub_names]
+    sub_code = [0] * len(sub_names)
+    sub_thms = [0] * len(sub_names)
+    sub_res = [0] * len(sub_names)
+
+    mods: list[list] = []
+    init_idx: int | None = None
+    for idx, r in enumerate(rows):
+        short_mod = r[fields["name"]]
+        if short_mod == "Init":
+            init_idx = idx
+        full_mod = f"CslibFrontier.{short_mod}"
+        x, y = pos.get(full_mod, (0.0, 0.0))
+        sb = r[fields["subarea"]]
+        si = sub_idx[sb]
+        sub_pts[si].append((x, y))
+        code = int(r[fields["code"]])
+        thms = int(r[fields["theorems"]])
+        commits = int(r[fields["commits"]])
+        depth = int(r[fields["depth"]])
+        rch = int(r[fields["reach"]])
+        n_imp = int(r[fields["imports"]])
+        n_imr = int(r[fields["importers"]])
+        res_decl = len(r[fields["results_declared"]])
+        res_rest = int(r[fields["results_resting"]])
+        sub_code[si] += code
+        sub_thms[si] += thms
+        sub_res[si] += res_decl
+        prefix = "" if sb == "(root)" else sb.replace("/", ".") + "."
+        compact_name = short_mod[len(prefix):] if (prefix and short_mod.startswith(prefix)) else "=" + short_mod
+        mods.append([
+            compact_name, si, round(x, 2), round(y, 2),
+            code, thms, commits, depth, rch, res_decl, res_rest, n_imp, n_imr,
+        ])
+
+    subs: list[list] = []
+    for si, sb in enumerate(sub_names):
+        pts = sub_pts[si]
+        if pts:
+            arr = np.array(pts, dtype=float)
+            cx, cy = float(arr[:, 0].mean()), float(arr[:, 1].mean())
+            dists = np.hypot(arr[:, 0] - cx, arr[:, 1] - cy)
+            rad = float(np.percentile(dists, 95)) + 0.65 if len(pts) > 1 else 0.75
+        else:
+            cx, cy, rad = 0.0, 0.0, 0.5
+        a_name = h.OTHER if sb == "(root)" else h.area_of(f"CslibFrontier/{sb}/x.lean")
+        subs.append([
+            sb, area_index.get(a_name, len(s.ALL_AREAS) - 1),
+            round(cx, 2), round(cy, 2), round(rad, 2),
+            len(pts), sub_code[si], sub_thms[si], sub_res[si],
+        ])
+
+    # Directed cross-subarea import summary + top per-module direct imports (for hover/click arcs).
+    arc_counts: Counter[tuple[int, int]] = Counter()
+    reach_col = fields["reach"]
+    mod_deps: list[list[int]] = []
+    for i, deps in enumerate(raw_imports):
+        if i == init_idx:
+            mod_deps.append([])
+            continue
+        si = mods[i][1]
+        non_init = [d for d in deps if d != init_idx]
+        for d in non_init:
+            sd_i = mods[d][1]
+            if si != sd_i:
+                arc_counts[(si, sd_i)] += 1
+        top_d = sorted(non_init, key=lambda d: -int(rows[d][reach_col]))[:max_mod_deps]
+        mod_deps.append(top_d)
+
+    arcs = [[a, b, n] for (a, b), n in arc_counts.most_common(max_arcs)]
+
+    return {
+        "schema_version": 1,
+        "mod_fields": [
+            "name", "sub", "x", "y", "code", "theorems", "commits",
+            "depth", "reach", "results_declared", "results_resting", "imports", "importers",
+        ],
+        "sub_fields": ["name", "area", "cx", "cy", "r", "modules", "code", "theorems", "results"],
+        "subs": subs,
+        "arcs": arcs,
+        "mods": mods,
+        "deps": mod_deps,
+        "lean": bool(modules_payload.get("lean")),
+    }

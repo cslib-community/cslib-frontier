@@ -13,10 +13,10 @@ public import Mathlib.Data.Finset.Prod
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Logic.Equiv.Fin.Rotate
+import CslibFrontier.Foundations.Data.Finset.Involution
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.GroupTheory.Perm.Fin
 import Mathlib.Algebra.BigOperators.Ring.Nat
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # Sperner's lemma on the Kuhn-triangulated hypergrid
@@ -392,10 +392,7 @@ theorem across_across {N : Fin (n + 1) → ℕ} {s : KuhnSimplex (n + 1)} {k : F
           finRotate_eq_zero]
         split_ifs <;> omega
       · simp only [rank_across_zero, rank_across_last, Equiv.trans_apply, Equiv.symm_apply_apply]
-    · rw [mate_of_ne hk0 hkl]
-      ext i
-      · simp only [base_across_of_ne _ hk0 hkl]
-      · simp only [rank_across_of_ne _ hk0 hkl, Equiv.trans_apply, Equiv.swap_apply_self]
+    · ext i <;> simp [mate_of_ne hk0 hkl, base_across_of_ne _ hk0 hkl, rank_across_of_ne _ hk0 hkl]
 
 /-- Crossing an interior facet stays in the hypergrid. -/
 theorem across_mem {N : Fin (n + 1) → ℕ} {s : KuhnSimplex (n + 1)} {k : Fin (n + 2)}
@@ -424,15 +421,13 @@ theorem isInteriorFacet_across {N : Fin (n + 1) → ℕ} {s : KuhnSimplex (n + 1
     refine ⟨fun h' => absurd h' hl, fun _ i hi => ?_⟩
     rw [rank_across_zero, Equiv.trans_apply, finRotate_symm_eq_last] at hi
     rw [base_across_zero, ite_eq_left hi]
-    have := h.1 rfl i hi
-    have := mem_kuhnSimplices.mp hs i
-    omega
+    exact Nat.sub_add_cancel (h.1 rfl i hi) ▸ mem_kuhnSimplices.mp hs i
   · rcases eq_or_ne k (Fin.last (n + 1)) with rfl | hkl
     · rw [mate_last]
       refine ⟨fun _ i hi => ?_, fun h' => absurd h'.symm hl⟩
       rw [rank_across_last, Equiv.trans_apply, finRotate_eq_zero] at hi
       rw [base_across_last, ite_eq_left hi]
-      omega
+      exact Nat.succ_pos _
     · rw [mate_of_ne hk0 hkl]
       exact ⟨fun h' => absurd h' hk0, fun h' => absurd h' hkl⟩
 
@@ -601,14 +596,6 @@ theorem IsHypergridSperner.pos {n : ℕ} {N : Fin n → ℕ} {c : (Fin n → ℕ
   obtain ⟨a, ha⟩ := Fin.exists_succ_eq.mpr (Fin.ne_of_gt (lt_of_le_of_lt (Fin.zero_le _) hN))
   exact (hc N (fun _ => le_rfl) a).2 rfl ha.symm
 
-/-- A finite set with a fixed-point-free involution has even cardinality. -/
-theorem even_card_of_involution {α : Type*} {T : Finset α} (g : α → α)
-    (hmem : ∀ x ∈ T, g x ∈ T) (hinv : ∀ x ∈ T, g (g x) = x) (hne : ∀ x ∈ T, g x ≠ x) :
-    Even #T := by
-  rw [← ZMod.natCast_eq_zero_iff_even, card_eq_sum_ones, Nat.cast_sum, Nat.cast_one]
-  exact sum_involution (fun x _ => g x) (fun _ _ => by decide) (fun x hx _ => hne x hx)
-    (fun x hx => hmem x hx) (fun x hx => hinv x hx)
-
 /-- **Sperner's lemma on the Kuhn-triangulated hypergrid**, parity form: a colouring of the
 hypergrid `∏ i, [0, N i]` with `n + 1` colours that satisfies the Sperner boundary condition has an
 odd number of panchromatic Kuhn simplices. -/
@@ -617,8 +604,7 @@ theorem IsHypergridSperner.odd_card_isPanchromatic {n : ℕ} {N : Fin n → ℕ}
     Odd #{s ∈ kuhnSimplices n N | IsPanchromatic c s} := by
   induction n with
   | zero =>
-    have hall : ∀ s : KuhnSimplex 0, IsPanchromatic c s := fun s a => ⟨0, by omega⟩
-    rw [filter_true_of_mem fun s _ => hall s]
+    rw [filter_true_of_mem fun s _ a => ⟨0, by omega⟩]
     simp [kuhnSimplices]
   | succ n ih =>
     set S := kuhnSimplices (n + 1) N
@@ -630,7 +616,7 @@ theorem IsHypergridSperner.odd_card_isPanchromatic {n : ℕ} {N : Fin n → ℕ}
     rw [hD, ← card_filter_add_card_filter_not fun p => IsInteriorFacet N p.1 p.2]
     refine Even.add_odd ?_ ?_
     · -- interior doors are matched by crossing
-      refine even_card_of_involution (fun p => (across p.1 p.2, mate p.2)) ?_ ?_ ?_
+      refine Finset.even_card_of_involution (fun p => (across p.1 p.2, mate p.2)) ?_ ?_ ?_
       · rintro ⟨s, k⟩ hp
         simp only [D, mem_filter, mem_product, mem_univ, and_true] at hp ⊢
         exact ⟨⟨across_mem hp.1.1 hp.2, isDoor_across hp.1.2 hp.2⟩,
@@ -641,16 +627,15 @@ theorem IsHypergridSperner.odd_card_isPanchromatic {n : ℕ} {N : Fin n → ℕ}
       · exact fun p _ => across_ne p.1 p.2
     · -- boundary doors are the panchromatic simplices of the face `x 0 = 0`
       have hN := hc.pos 0
-      have hface := isHypergridSperner_faceColoring hc
-      convert ih hface using 1
+      convert ih (isHypergridSperner_faceColoring hc) using 1
       refine card_nbij' (fun p => face p.1) (fun t => (ofFace t, 0)) ?_ ?_ ?_ ?_
       · rintro ⟨s, k⟩ hp
         simp only [D, coe_filter, mem_filter, mem_product, mem_univ, and_true,
           Set.mem_ofPred_eq] at hp ⊢
         obtain ⟨rfl, hr, hb⟩ := eq_zero_of_isDoor_of_not_isInteriorFacet hc hp.1.1 hp.1.2 hp.2
         rw [← ofFace_face hr hb] at hp
-        rw [← ofFace_mem hN]
-        exact ⟨hp.1.1, (isDoor_ofFace_iff hc ((ofFace_mem hN).mp hp.1.1)).mp hp.1.2⟩
+        exact ⟨(ofFace_mem hN).mp hp.1.1,
+          (isDoor_ofFace_iff hc ((ofFace_mem hN).mp hp.1.1)).mp hp.1.2⟩
       · intro t ht
         simp only [D, coe_filter, mem_filter, mem_product, mem_univ, and_true,
           Set.mem_ofPred_eq] at ht ⊢

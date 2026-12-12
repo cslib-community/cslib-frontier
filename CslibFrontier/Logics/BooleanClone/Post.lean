@@ -264,17 +264,27 @@ theorem and_mem_of_xor_of_not_affine (hnot : notOp ∈ C.operations 1)
     ← Bool.xor_assoc]
   exact fun h => hbad h.symm
 
+/-- Fixing the last argument of a ternary operation to `0` keeps it in the clone. -/
+private theorem fix_last_false_mem (hfalse : (fun _ : Fin 1 → Bool => false) ∈ C.operations 1)
+    {g : (Fin 3 → Bool) → Bool} (hg : g ∈ C.operations 3) :
+    (fun a : Fin 2 → Bool => g ![a 0, a 1, false]) ∈ C.operations 2 := by
+  convert C.comp (by decide) (by decide) (g := ![(fun a : Fin 2 → Bool => a 0), (fun a => a 1),
+      (fun _ => false)]) hg (Fin.forall_fin_succ.mpr ⟨C.projection 0,
+        Fin.forall_fin_two.mpr ⟨C.projection 1, C.const_mem (by decide) hfalse⟩⟩) using 3
+  ext i; fin_cases i <;> rfl
+
+/-- Fixing the last argument of ternary minority `Cslib.parity 3` to `0` gives binary XOR. -/
+theorem xor_mem_of_minority (hfalse : (fun _ : Fin 1 → Bool => false) ∈ C.operations 1)
+    (hmin : Cslib.parity 3 ∈ C.operations 3) : Cslib.parity 2 ∈ C.operations 2 := by
+  convert C.fix_last_false_mem hfalse hmin using 1
+  decide
+
 /-- The shared Schaefer classification supplies AND, using a non-affine witness to handle
 its minority branch. -/
 theorem and_mem_of_not_affine (hnot : notOp ∈ C.operations 1)
     (hconst : ∀ b, (fun _ : Fin 1 → Bool => b) ∈ C.operations 1)
     {n : ℕ} {f : (Fin n → Bool) → Bool} (hf : f ∈ C.operations n)
     (haff : ¬ BitString.IsAffine f) : andOp ∈ C.operations 2 := by
-  have hpin {g : (Fin 3 → Bool) → Bool} (hg : g ∈ C.operations 3) :=
-    C.comp (by decide) (by decide) (g := ![(fun a : Fin 2 → Bool => a 0), (fun a => a 1),
-        (fun _ => false)]) hg
-      (Fin.forall_fin_succ.mpr ⟨C.projection 0,
-        Fin.forall_fin_two.mpr ⟨C.projection 1, C.const_mem (by decide) (hconst false)⟩⟩)
   rcases C.classification with hunary | hand | hor | hmaj | hmin
   · obtain ⟨i, u, hu⟩ := hunary n (C.arity_pos hf) f hf
     apply False.elim (haff ?_)
@@ -287,12 +297,10 @@ theorem and_mem_of_not_affine (hnot : notOp ∈ C.operations 1)
       (C.comp_not hnot (C.projection (1 : Fin 2))))
     convert h using 1
     decide
-  · convert hpin hmaj using 1
+  · convert C.fix_last_false_mem (hconst false) hmaj using 1
     decide
-  · have hx : Cslib.parity 2 ∈ C.operations 2 := by
-      convert hpin hmin using 1
-      decide
-    exact C.and_mem_of_xor_of_not_affine hnot hconst hx hf haff
+  · exact C.and_mem_of_xor_of_not_affine hnot hconst (C.xor_mem_of_minority (hconst false) hmin)
+      hf haff
 
 /-- NOT, AND and the unary constants generate every positive-arity Boolean operation.
 The construction is disjunctive normal form, with one conjunction per accepted assignment. -/

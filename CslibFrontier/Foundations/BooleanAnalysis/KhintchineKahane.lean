@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.Concentration
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Variance
+import CslibFrontier.Probability.BitString.Rademacher
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.LinearCombination
 
@@ -48,6 +49,7 @@ Khintchine's inequality for real coefficients with the constants of hypercontrac
 * `Cslib.BitString.two_mul_expect_sub_expect_sq_le_totalInfluence_of_even`: `2 Var[g] ≤ I[g]` for
   even `g`.
 * `Cslib.BitString.expect_norm_sum_sq_le_two_mul_sq`: the Khintchine–Kahane inequality.
+* `Cslib.BitString.sum_sq_le_two_mul_expect_abs_sum_mul_signVal_sq`: scalar real form.
 * `Cslib.BitString.two_le_of_forall_expect_norm_sum_sq_le`: its constant `2` is optimal.
 * `Cslib.BitString.expect_signVal_none_mul_add_sum_eq`: affine forms have the moments of linear
   forms.
@@ -76,10 +78,8 @@ is `one_half_le_sum_fourierCoeff_sq_of_nonneg_mul` in
 `k = 1` of the Gotsman–Linial bound `e⁻²` (`IsPTF.exp_neg_two_mul_le_sum_fourierCoeff_sq`), and
 both go through the Cauchy–Schwarz step `sq_expect_abs_le_sum_fourierCoeff_sq_mul`. The checked
 clients in
-[CslibFrontierTests/BooleanAnalysisKhintchineKahane.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisKhintchineKahane.lean)
-show that `2` is the least constant for two real weights, apply the inequality in the sup norm of
-`ℝ²` and to the affine form `1 + x₀ + x₁`, check that `|x₀ + x₁|` has no weight on `{0}`, and
-prove Theorem 5.2 for a dictator and for the AND of two bits.
+[CslibFrontierTests/BooleanAnalysis.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysis.lean)
+show that `2` is the least constant for two real weights.
 
 ## References
 
@@ -177,6 +177,17 @@ theorem expect_norm_sum_sq_le_two_mul_sq {V : Type*} [SeminormedAddCommGroup V] 
   have hvar := two_mul_expect_sub_expect_sq_le_totalInfluence_of_even (g := g) (norm_sum_not w)
   rw [Fintype.expect_sub_expect_sq] at hvar
   linarith
+
+/-- Scalar **Khintchine–Kahane inequality**: for real coefficients `w : ι → ℝ`,
+`∑ᵢ wᵢ² ≤ 2 (𝔼 |∑ᵢ wᵢ signVal (xᵢ)|)²`. -/
+theorem sum_sq_le_two_mul_expect_abs_sum_mul_signVal_sq (w : ι → ℝ) :
+    ∑ i, w i ^ 2 ≤ 2 * (𝔼 x : ι → Bool, |∑ i, w i * signVal (x i)|) ^ 2 := by
+  have hkk := expect_norm_sum_sq_le_two_mul_sq (V := ℝ) w
+  have hm2 : 𝔼 x : ι → Bool, (∑ i, w i * signVal (x i)) ^ 2 = ∑ i, w i ^ 2 :=
+    expect_sq_sum_mul_signVal w
+  have hnorm (x : ι → Bool) : ‖∑ i, signVal (x i) • w i‖ = |∑ i, w i * signVal (x i)| := by
+    simp only [Real.norm_eq_abs, smul_eq_mul, mul_comm]
+  simpa only [hnorm, sq_abs, hm2] using hkk
 
 /-- **The constant `2` in the Khintchine–Kahane inequality is optimal, even for `V = ℝ`**
 [O'Donnell, Exercise 2.55(c)][ODonnell2014]: it is attained by `x₀ + x₁`. -/

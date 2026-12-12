@@ -9,12 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.MIP.Arithmetization
 public import CslibFrontier.Computability.Complexity.Classes.PCP.Oracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Checking the final arithmetized constraint with three local corrections
@@ -57,34 +53,28 @@ def checkConstraintClaim (p Q : ℕ) (gates : List (Op × List ℕ))
     (evalConstraintMod p Q gates r z signs [(v 0).getD 0, (v 1).getD 0, (v 2).getD 0] % p =
       claim % p)
 
+@[local fun_prop]
 private theorem computableInPolyTime_checkConstraintClaim {α : Type} {enc : α ↪ List Bool}
     {p Q claim : α → ℕ} {gates : α → List (Op × List ℕ)} {r z signs : α → List ℕ}
-    {v : α → Fin 3 → Option ℕ} (hp : ComputableInPolyTime p enc encNat)
+    {x y z' : α → Option ℕ} (hp : ComputableInPolyTime p enc encNat)
     (hQ : ComputableInPolyTime Q enc encNat)
     (hgates : ComputableInPolyTime gates enc (encList encGate))
     (hr : ComputableInPolyTime r enc (encList encNat))
     (hz : ComputableInPolyTime z enc (encList encNat))
     (hsigns : ComputableInPolyTime signs enc (encList encNat))
     (hclaim : ComputableInPolyTime claim enc encNat)
-    (hv : ∀ j, ComputableInPolyTime (fun a => v a j) enc (encOption encUnary)) :
+    (hx : ComputableInPolyTime x enc (encSilentOption encUnary))
+    (hy : ComputableInPolyTime y enc (encSilentOption encUnary))
+    (hz' : ComputableInPolyTime z' enc (encSilentOption encUnary)) :
     ComputableInPolyTime
-      (fun a => checkConstraintClaim (p a) (Q a) (gates a) (r a) (z a) (signs a) (claim a) (v a))
-      enc encBool := by
-  have val (j : Fin 3) := ComputableInPolyTime.unary_to_binary.comp
-    (ComputableInPolyTime.optionGetDWithInput (hv j) (.const 0))
+      (fun a => checkConstraintClaim (p a) (Q a) (gates a) (r a) (z a) (signs a) (claim a)
+        ![x a, y a, z' a]) enc encBool := by
   have hvals : ComputableInPolyTime
-      (fun a => [(v a 0).getD 0, (v a 1).getD 0, (v a 2).getD 0]) enc (encList encNat) :=
-    (ComputableInPolyTime.cons encNat).comp ((val 0).prod ((ComputableInPolyTime.cons encNat).comp
-      ((val 1).prod ((ComputableInPolyTime.cons encNat).comp ((val 2).prod (.const []))))))
-  have t := ComputableInPolyTime.decide_eq'
-    (ComputableInPolyTime.binary_mod'
-      (computableInPolyTime_evalConstraintMod hp hQ hgates hr hz hsigns hvals) hp)
-    (ComputableInPolyTime.binary_mod' hclaim hp)
-  have state (j : Fin 3) := ComputableInPolyTime.optionIsSome (hv j)
-  unfold checkConstraintClaim
-  exact ComputableInPolyTime.bool_and.comp
-    ((ComputableInPolyTime.bool_and.comp
-      ((ComputableInPolyTime.bool_and.comp ((state 0).prod (state 1))).prod (state 2))).prod t)
+      (fun a => [(x a).getD 0, (y a).getD 0, (z' a).getD 0]) enc (encList encNat) := by
+    realize_ppt
+  have _ := computableInPolyTime_evalConstraintMod hp hQ hgates hr hz hsigns hvals
+  simp only [checkConstraintClaim, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two]
+  polytime
 
 /-- When the three successfully corrected field values are right, this check compares the
 claimed residue to the arithmetized constraint at the verifier's sumcheck point. -/
@@ -123,7 +113,7 @@ private theorem probability_three_errors {α β γ : Type} (a : PMF α) (b : PMF
 
 /-- Run the three local corrections, then compare the claimed value with the constraint. -/
 def verifyConstraint (p Q : ℕ) (gates : List (Op × List ℕ)) (r z signs : List ℕ) (claim : ℕ)
-    (read : Fin 3 → WordOracleComp Unit (Option ℕ)) : WordOracleComp Unit Bool := do
+    (read : Fin 3 → FunctionOracleComp Unit (Option ℕ)) : FunctionOracleComp Unit Bool := do
   let x ← read 0
   let y ← read 1
   (fun z' => checkConstraintClaim p Q gates r z signs claim ![x, y, z']) <$> read 2
@@ -132,41 +122,24 @@ def verifyConstraint (p Q : ℕ) (gates : List (Op × List ℕ)) (r z signs : Li
 local correction calls have strict polynomial-time implementations. -/
 theorem isOraclePPTOn_verifyConstraint {α : Type} {enc : α ↪ List Bool}
     {p Q claim : α → ℕ} {gates : α → List (Op × List ℕ)} {r z signs : α → List ℕ}
-    {read : α → Fin 3 → WordOracleComp Unit (Option ℕ)} (hp : ComputableInPolyTime p enc encNat)
+    {read : α → Fin 3 → FunctionOracleComp Unit (Option ℕ)} (hp : ComputableInPolyTime p enc encNat)
     (hQ : ComputableInPolyTime Q enc encNat)
     (hgates : ComputableInPolyTime gates enc (encList encGate))
     (hr : ComputableInPolyTime r enc (encList encNat))
     (hz : ComputableInPolyTime z enc (encList encNat))
     (hsigns : ComputableInPolyTime signs enc (encList encNat))
     (hclaim : ComputableInPolyTime claim enc encNat)
-    (hread : ∀ j, IsOraclePPTOn enc (encOption encUnary) (fun a => read a j)) :
+    (hread : ∀ j, IsOraclePPTOn enc (encSilentOption encUnary) (fun a => read a j)) :
     IsOraclePPTOn enc encBool (fun a =>
       verifyConstraint (p a) (Q a) (gates a) (r a) (z a) (signs a) (claim a) (read a)) := by
-  let encO := encOption encUnary
-  let encX := encPair enc encO
-  let encY := encPair encX encO
-  have hx := ComputableInPolyTime.fst enc encO
-  have hy := ComputableInPolyTime.fst encX encO
-  have hf := ComputableInPolyTime.fst encY encO
-  have base := (hx.comp hy).comp hf
-  have h0 := ((ComputableInPolyTime.snd enc encO).comp hy).comp hf
-  have h1 := (ComputableInPolyTime.snd encX encO).comp hf
-  have h2 := ComputableInPolyTime.snd encY encO
-  unfold verifyConstraint
-  apply (hread 0).bind_with
-  apply ((hread 1).preprocess hx).bind_with
-  apply ((hread 2).preprocess (hx.comp hy)).map_with
-  apply computableInPolyTime_checkConstraintClaim (hp.comp base) (hQ.comp base)
-    (hgates.comp base) (hr.comp base) (hz.comp base) (hsigns.comp base) (hclaim.comp base)
-  intro j
-  fin_cases j
-  · exact h0
-  · exact h1
-  · exact h2
+  have _ := hread 0
+  have _ := hread 1
+  have _ := hread 2
+  realize_ppt [verifyConstraint]
 
 private theorem run_verifyConstraint (π : List Bool → Bool)
     (p Q : ℕ) (gates : List (Op × List ℕ)) (r z signs : List ℕ) (claim : ℕ)
-    (read : Fin 3 → WordOracleComp Unit (Option ℕ)) :
+    (read : Fin 3 → FunctionOracleComp Unit (Option ℕ)) :
     let law (j : Fin 3) := ((Prover.ofProof π).run (read j) ()).map Prod.fst
     ((Prover.ofProof π).run (verifyConstraint p Q gates r z signs claim read) ()).map Prod.fst =
       (law 0).bind fun x => (law 1).bind fun y =>
@@ -185,7 +158,7 @@ theorem acceptProb_verifyConstraint_of_wrong_claim (π : List Bool → Bool)
     {p Q L : ℕ} [NeZero p] (c : Circuit signature Q (3 * (L + 1)))
     (A : MvPolynomial (Fin L) (ZMod p)) (r z : Fin (Q + c.size) → ZMod p) (claim : ℕ)
     (hclaim : MvPolynomial.eval z (tableauConstraintPoly c A r) ≠ (claim : ZMod p))
-    (read : Fin 3 → WordOracleComp Unit (Option ℕ)) (error : ENNReal)
+    (read : Fin 3 → FunctionOracleComp Unit (Option ℕ)) (error : ENNReal)
     (hread : ∀ j : Fin 3, (((Prover.ofProof π).run (read j) ()).map Prod.fst).toOuterMeasure
       {o | ∃ y, o = some y ∧ y ≠ (MvPolynomial.eval (literalPoint c z j) A).val}
         ≤ error) :
@@ -232,7 +205,7 @@ final comparison, including when the encoded claim is not the canonical represen
 theorem run_verifyConstraint_of_correct (π : List Bool → Bool) {p Q L : ℕ} [NeZero p]
     (c : Circuit signature Q (3 * (L + 1))) (A : MvPolynomial (Fin L) (ZMod p))
     (r z : Fin (Q + c.size) → ZMod p) (claim : ℕ)
-    (read : Fin 3 → WordOracleComp Unit (Option ℕ))
+    (read : Fin 3 → FunctionOracleComp Unit (Option ℕ))
     (hread : ∀ j : Fin 3, (Prover.ofProof π).run (read j) () = PMF.pure
       (some (MvPolynomial.eval (literalPoint c z j) A).val, ())) :
     (Prover.ofProof π).run (verifyConstraint p Q c.code.1 (List.ofFn fun i => (r i).val)

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.MixedModulus
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # The BMR16 garbling scheme for mixed-modulus circuits
@@ -729,14 +730,11 @@ theorem bind_reduceWith_uniformOfFintype [Fintype T] [DecidableEq T] {β : Type}
           exact (ih (k + 1) _ _ hnext fun N => κ (((G s).1, N.1), N.2)).trans
             (by simp only [Φ, hG2 s])
       _ = (PMF.uniformOfFintype ({c : ZMod (μ i) // c ≠ 0} → Label μ ℓ j)).bind Φ := by
-          rw [← hmap, PMF.bind_map]
-          rfl
+          simp only [← hmap, pmf_norm]
       _ = (PMF.uniformOfFintype (({c : ZMod (μ i) // c ≠ 0} → Label μ ℓ j) × Tables ℓ next)).bind
             fun RR => κ (RR, evaluate H tw (k + 1) next RR.2
               (Env.cons (row RR.1 W.2 - H t i W j) A)) := by
-          rw [← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
-          simp only [Φ, PMF.bind_map]
-          rfl
+          simp only [← Cslib.Probability.PMF.uniformOfFintype_prod, Φ, pmf_norm]
       _ = _ := rfl
 
 /-! ### Privacy -/
@@ -764,9 +762,8 @@ theorem simGame_eq_ccrIdealGame [Fintype T] [DecidableEq T] (H : MixedModulusHas
     simGame H tw C x D = ccrIdealGame (reduction H tw C x D) := by
   simp only [simGame, ccrIdealGame, simulate, reduction, OracleComp.interpret_bind,
     ProbOracleComp.interpret_sample, ProbComp.interpret_unifFin, interpret_reduceM, pure_bind,
-    bind_assoc, ProbComp.eval_bind, ProbComp.eval_uniform]
-  conv_rhs => rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun A => ?_)
+    bind_assoc, ProbComp.eval_uniform, pmf_norm]
+  pmf_swap with A
   rw [bind_reduceWith_uniformOfFintype H tw 0 C A x (htw.mono fun n hn => by
     simp only [Set.mem_Ico, Set.mem_Iio] at hn ⊢; omega)
     fun N => ProbComp.eval (D ⟨N.1, A, decode (C.eval x) N.2⟩)]

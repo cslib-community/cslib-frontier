@@ -74,7 +74,7 @@ private lemma isPPT_constWordAdv : LoRAdversaryOf.IsPPT encBits constWordAdv whe
   msg_length_le := ⟨4, 0, fun _ _ _ r hr => by
     simp only [constWordAdv, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
     subst hr
-    simp [ChoiceOut.msgs, encPair_apply, encBits_apply]⟩
+    simp [ChoiceOut.msgs, encProd_apply, encBits_apply]⟩
 
 /-- Hybrid endpoint identities match left (`bit = false`) at `0` and right (`bit = true`) at
 `split ≥ Q n`. -/
@@ -220,7 +220,7 @@ theorem leak_not_wordLoRINDCPA :
       msg_length_le := ⟨4, 0, fun _ _ _ r hr => by
         simp only [adv, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
         subst hr
-        simp [ChoiceOut.msgs, encPair_apply, encBits_apply]⟩ }
+        simp [ChoiceOut.msgs, encProd_apply, encBits_apply]⟩ }
   intro hsec
   have hneg := hsec adv hadv
   have hadv1 : ∀ n, Game.advantage
@@ -283,7 +283,7 @@ theorem doublingWordAdv_stages_and_not_isPPT :
         (ProbComp.eval (doublingWordAdv.query 0 [] [c])).support := by
       simp [doublingWordAdv]
     have hle := hmsg 0 [] [c] ((c ++ c, c ++ c), []) hmem
-    simp only [ChoiceOut.msgs, encPair_apply, encBits_apply, List.length_append, length_frame,
+    simp only [ChoiceOut.msgs, encProd_apply, encBits_apply, List.length_append, length_delimit,
       List.length_nil, List.length_replicate, zero_add, c] at hle
     omega
 
@@ -322,7 +322,7 @@ theorem regev_bitwise_wordLoRINDCPA_of_decisionLWE {n m w η Q : ℕ → ℕ}
     WordLoRINDCPA
       (fun k => LWE.keyGenSerialized (n k) (m k) (w k) (η k))
       (bitwiseEncrypt (fun k => Regev.encryptSerialized (n k) (m k) (w k))) Q := by
-  have hkeyGen : IsPPTOn encUnary (encPair encBits encBits)
+  have hkeyGen : IsPPTOn encUnary (encProd encBits encBits)
       (fun k => LWE.keyGenSerialized (n k) (m k) (w k) (η k)) :=
     LWE.isPPTOn_keyGenSerialized hn hm hw hη
   have hencBit : IsPPTOn (encKeyedInput encBool) encBits

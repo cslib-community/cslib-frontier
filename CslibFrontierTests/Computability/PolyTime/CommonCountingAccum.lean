@@ -131,17 +131,17 @@ example : IsComputable
 
 example : ComputableInPolySpace (fun p : ((ℕ × ℕ) × ℕ) × JetRows =>
       streamGroupJetSum (fun q : JetRows × (ℕ × List Bool) => q.1) p.1.1.1 p.1.1.2 p.1.2 p.2)
-    (encPair (encPair (encPair encUnary encUnary) encUnary) (encList (encList encIntBin)))
+    (encProd (encProd (encProd encUnary encUnary) encUnary) (encList (encList encIntBin)))
     (encList (encList encIntBin)) ∧
     ComputableInPolySpace (fun p : ((ℕ × ℕ) × ℕ) × (ℤ × List JetRows) =>
       streamOuterJetAccum (fun q : (ℤ × List JetRows) × ℕ => q.1) p.1.1.1 p.1.1.2 p.1.2 p.2)
-    (encPair (encPair (encPair encUnary encUnary) encNat)
-      (encPair encIntBin (encList (encList (encList encIntBin))))) (encList (encList encIntBin)) ∧
+    (encProd (encProd (encProd encUnary encUnary) encNat)
+      (encProd encIntBin (encList (encList (encList encIntBin))))) (encList (encList encIntBin)) ∧
     ComputableInPolyTime (fun q : ((List ℤ × (ℕ × ℕ)) × ℤ) × List JetRows =>
       recoverOuterJetSumModPowTwo q.1.1.1 q.1.1.2.1 q.1.1.2.2 q.1.2
         [prodJet q.1.1.2.1 q.1.1.2.2 q.2, weightedProdJet q.1.1.2.1 q.1.1.2.2 q.1.2
           (extractAllCoordNodeJets q.1.1.2.2 q.1.1.2.1 q.2)])
-    (encPair (encPair (encPair (encList encIntBin) (encPair encUnary encUnary)) encIntBin)
+    (encProd (encProd (encProd (encList encIntBin) (encProd encUnary encUnary)) encIntBin)
       (encList (encList (encList encIntBin)))) encIntBin := ⟨by fun_prop, by fun_prop, by fun_prop⟩
 
 example (factors : ℕ → List JetRows)

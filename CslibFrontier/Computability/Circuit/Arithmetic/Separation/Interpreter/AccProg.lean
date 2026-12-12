@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ParseLoop
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Util
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.WordCode
+public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.LetterSubst
+import CslibFrontier.Foundations.Data.BitString.Binary
 
 /-!
 # The program of an accelerator
@@ -36,6 +37,8 @@ From *VP ≠ VNP over every field* [AnthropicVPVNP2026], module `Nc.Acc.Prog`.
 public section
 
 namespace Cslib.Circuits.Arithmetic.Separation.Interpreter
+
+open Cslib.BitString (length_lowBits lowBits lsbValue lsbValue_lowBits)
 
 open Cslib.Circuits.Arithmetic.Separation.Interpreter.Tree
 
@@ -152,7 +155,7 @@ theorem wordT_eq (z : Tree) : wordT lt0 lt1 z ++ [lt2] = ((tbits z).map some ++ 
 private theorem look_pairTree {m : ℕ} {z : Tree} (hz : z.size < 2 ^ m)
     {p : List Bool} (hp : p.length = m) :
     look p (pairTree m z) =
-        ((((tbits z).map some ++ [none])[KT.val p.reverse]?).map ltr).getD .nil := by
+        ((((tbits z).map some ++ [none])[lsbValue p.reverse]?).map ltr).getD .nil := by
   rw [pairTree, look_pairs m _ (by rw [List.length_append, length_wordT]; exact hz) p hp, wordT_eq,
     List.getD_eq_getElem?_getD, List.getElem?_map]
 
@@ -198,9 +201,9 @@ private theorem lamK_ge {N : ℕ} (lam : Fin N × Option Bool → R) {i : ℕ} (
 def accK (M m N : ℕ) (γ : R) (k : ℕ → ℕ → ℕ → R)
     (lam : ℕ → Fin N × Option Bool → R) : KT R :=
   .node (.node
-      (KT.full (M + M + M) fun w => k (KT.val (w.take M)) (KT.val ((w.drop M).take M))
-          (KT.val (w.drop (M + M))))
-    (KT.full (M + m + 2) fun w => lamK (lam (KT.val (w.take M))) (KT.val ((w.drop M).take m))
+      (KT.full (M + M + M) fun w => k (lsbValue (w.take M)) (lsbValue ((w.drop M).take M))
+          (lsbValue (w.drop (M + M))))
+    (KT.full (M + m + 2) fun w => lamK (lam (lsbValue (w.take M))) (lsbValue ((w.drop M).take m))
         (decL (w.drop (M + m)))))
     (.leaf γ)
 
@@ -219,8 +222,8 @@ private theorem take_drop_three {α : Type*} {a b c : List α} {la lb : ℕ} (ha
 
 private theorem accK_k {g l r : List Bool} (hg : g.length = M) (hl : l.length = M)
     (hr : r.length = M) :
-    (accK M m N γ k lam).lk ([false, false] ++ g ++ l ++ r ++ [false]) = k (KT.val g) (KT.val l)
-        (KT.val r) ∧
+    (accK M m N γ k lam).lk ([false, false] ++ g ++ l ++ r ++ [false]) = k (lsbValue g) (lsbValue l)
+        (lsbValue r) ∧
     (accK M m N γ k lam).InB 1 ([false, false] ++ g ++ l ++ r ++ [false]) := by
   have e : [false, false] ++ g ++ l ++ r ++ [false] =
       false :: false :: ((g ++ l ++ r) ++ [false]) := by simp
@@ -228,14 +231,14 @@ private theorem accK_k {g l r : List Bool} (hg : g.length = M) (hl : l.length = 
     simp only [List.length_append, hg, hl, hr]
   rw [e]
   obtain ⟨e1, e2, e3⟩ := take_drop_three (c := r) hg hl
-  refine ⟨(KT.lk_full (fun w => k (KT.val (w.take M)) (KT.val ((w.drop M).take M))
-    (KT.val (w.drop (M + M)))) h).trans ?_, KT.inB_full _ h⟩
+  refine ⟨(KT.lk_full (fun w => k (lsbValue (w.take M)) (lsbValue ((w.drop M).take M))
+    (lsbValue (w.drop (M + M)))) h).trans ?_, KT.inB_full _ h⟩
   simp only [e1, e2, e3]
 
 private theorem accK_l {g p c : List Bool} (hg : g.length = M) (hp : p.length = m)
     (hc : c.length = 2) :
     (accK M m N γ k lam).lk ([false, true] ++ g ++ p ++ c ++ [false]) =
-      lamK (lam (KT.val g)) (KT.val p) (decL c) ∧
+      lamK (lam (lsbValue g)) (lsbValue p) (decL c) ∧
     (accK M m N γ k lam).InB 1 ([false, true] ++ g ++ p ++ c ++ [false]) := by
   have e : [false, true] ++ g ++ p ++ c ++ [false] = false :: true :: ((g ++ p ++ c) ++ [false]) :=
       by simp
@@ -243,7 +246,7 @@ private theorem accK_l {g p c : List Bool} (hg : g.length = M) (hp : p.length = 
     simp only [List.length_append, hg, hp, hc]
   rw [e]
   obtain ⟨e1, e2, e3⟩ := take_drop_three (c := c) hg hp
-  refine ⟨(KT.lk_full (fun w => lamK (lam (KT.val (w.take M))) (KT.val ((w.drop M).take m))
+  refine ⟨(KT.lk_full (fun w => lamK (lam (lsbValue (w.take M))) (lsbValue ((w.drop M).take m))
     (decL (w.drop (M + m)))) h).trans ?_, KT.inB_full _ h⟩
   simp only [e1, e2, e3]
 
@@ -252,10 +255,10 @@ private theorem accK_c : (accK M m N γ k lam).lk [true, false] = γ ∧
   ⟨rfl, ⟨0, zero_lt_one, rfl⟩⟩
 
 theorem nds_accK : (accK M m N γ k lam).nds ≤ 2 ^ (3 * M + 1) + 2 ^ (M + m + 3) + 3 := by
-  have h1 := KT.nds_full (M + M + M) fun w => k (KT.val (w.take M)) (KT.val ((w.drop M).take M))
-      (KT.val (w.drop (M + M)))
+  have h1 := KT.nds_full (M + M + M) fun w => k (lsbValue (w.take M)) (lsbValue ((w.drop M).take M))
+      (lsbValue (w.drop (M + M)))
   have h2 := KT.nds_full (M + m + 2) fun w =>
-    lamK (lam (KT.val (w.take M))) (KT.val ((w.drop M).take m)) (decL (w.drop (M + m)))
+    lamK (lam (lsbValue (w.take M))) (lsbValue ((w.drop M).take m)) (decL (w.drop (M + m)))
   have e : M + M + M + 1 = 3 * M + 1 := by ring
   have e2 : M + m + 2 + 1 = M + m + 3 := by ring
   rw [e] at h1
@@ -280,9 +283,9 @@ theorem accF_kv {M m N d s : ℕ} {p : MvPolynomial (Fin N × Option Bool) R}
           (∑ i ∈ Finset.range (d + 1), (line (codeB R N (tbits z)) p).coeff i)
           (d * (800 * (M + m) + 4000) + (z.size + 2) * (40 * m + 60) + 10 * m + 100) := by
   obtain ⟨k, lam, P, o, ho, rfl, hE⟩ := exists_series hp hs
-  obtain ⟨out, hout, hval⟩ := exists_word ho
+  let out := lowBits M o
   set K := accK M m N (MvPolynomial.constantCoeff (P o)) k lam with hK
-  refine ⟨K, out, hout, nds_accK, ht_accK, fun A _ _ θ z hz => ?_⟩
+  refine ⟨K, out, length_lowBits _ _, nds_accK, ht_accK, fun A _ _ θ z hz => ?_⟩
   have hzm : z.size < 2 ^ m := hz.trans_le hNm
   have hT : ∀ p : List Bool, p.length = m → look p (pairTree m z) = .nil ∨
       ∃ c : List Bool, c.length = 2 ∧ look p (pairTree m z) = ofBits c := by
@@ -292,20 +295,21 @@ theorem accF_kv {M m N d s : ℕ} {p : MvPolynomial (Fin N × Option Bool) R}
   have ha : ∀ g : List Bool, g.length = M →
       ((allBits m).map fun p =>
           K.lk ([false, true] ++ g ++ p.reverse ++ lc (look p (pairTree m z)) ++ [false])).sum =
-        ∑ i, lam (KT.val g) i * codeB R N (tbits z) i := by
+        ∑ i, lam (lsbValue g) i * codeB R N (tbits z) i := by
     intro g hg
     have h1 : ∀ p ∈ allBits m,
         K.lk ([false, true] ++ g ++ p.reverse ++ lc (look p (pairTree m z)) ++ [false]) =
-        (fun w => lamK (lam (KT.val g)) (KT.val w) (((tbits z).map some ++ [none])[KT.val w]?))
+        (fun w => lamK (lam (lsbValue g)) (lsbValue w)
+          (((tbits z).map some ++ [none])[lsbValue w]?))
             p.reverse := by
       intro p hp
       have hpm := length_of_mem_allBits hp
       rw [look_pairTree hzm hpm, hK, (accK_l hg (by simpa using hpm) (length_lc _)).1, decL_lc]
     rw [List.map_congr_left h1]
-    refine (sum_allBits_reverse m fun w => lamK (lam (KT.val g)) (KT.val w)
-      (((tbits z).map some ++ [none])[KT.val w]?)).trans ?_
+    refine (sum_allBits_reverse m fun w => lamK (lam (lsbValue g)) (lsbValue w)
+      (((tbits z).map some ++ [none])[lsbValue w]?)).trans ?_
     refine (sum_allBits m fun i =>
-        lamK (lam (KT.val g)) i (((tbits z).map some ++ [none])[i]?)).trans ?_
+        lamK (lam (lsbValue g)) i (((tbits z).map some ++ [none])[i]?)).trans ?_
     rw [← Finset.sum_subset (Finset.range_mono hNm), Finset.sum_range, Fintype.sum_prod_type]
     · refine Finset.sum_congr rfl fun i _ => ?_
       rcases Option.eq_none_or_eq_some (((tbits z).map some ++ [none])[(i : ℕ)]?) with hc | ⟨γ, hc⟩
@@ -326,7 +330,7 @@ theorem accF_kv {M m N d s : ℕ} {p : MvPolynomial (Fin N × Option Bool) R}
     (fun g l r hg hl hr => accK_k hg hl hr) ha
     (fun g p c hg hp hc =>
         (accK_l (γ := MvPolynomial.constantCoeff (P o)) (k := k) (lam := lam) hg hp hc).2) hT
-    (2 * (d - 1) + 1) (d - 1) [out] (by simp) (by simpa using hout)
+    (2 * (d - 1) + 1) (d - 1) [out] (by simp) (by simp [out])
   have h1 := KV.mul (κ := K.lk) (S := {q | K.InB 1 q})
       (Gives.quote (θ := θ) (ofBits [true, false]) z) (by
     rw [path_ofBits]
@@ -345,6 +349,6 @@ theorem accF_kv {M m N d s : ℕ} {p : MvPolynomial (Fin N × Option Bool) R}
     have h5 : m * (40 * (z.size + 2) + 10) = 40 * ((z.size + 2) * m) + 10 * m := by ring
     have h6 : (z.size + 2) * (40 * m + 60) = 40 * ((z.size + 2) * m) + 60 * (z.size + 2) := by ring
     omega
-  · rw [sum_coeff_line _ _ _ _ hd, List.map_singleton, hval]
+  · rw [sum_coeff_line _ _ _ _ hd, List.map_singleton, lsbValue_lowBits ho]
 
 end Cslib.Circuits.Arithmetic.Separation.Interpreter

@@ -43,7 +43,7 @@ indices. -/
 @[fun_prop]
 theorem computableInPolyTime_consistentLits :
     ComputableInPolyTime (fun p : List (ℕ × Bool) × List (ℕ × Bool) => consistentLits p.1 p.2)
-      (encPair (encList (encPair encNat encBool)) (encList (encPair encNat encBool))) encBool := by
+      (encProd (encList (encProd encNat encBool)) (encList (encProd encNat encBool))) encBool := by
   unfold consistentLits
   fun_prop
 

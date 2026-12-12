@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Euler
+import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 
 /-!
 # Polygon Euler transport with nullary constraints
@@ -108,12 +109,13 @@ theorem polygon_component_face_card_with_nullaries
     (polygonFacePositiveEquiv_white r hOrder)]
   exact congrArg (· + _) (Nat.card_congr e)
 
-/-- Forward numerical Euler transport on the original instance, including every nullary
-constraint as an isolated incidence point. No deletion or supplied transport is assumed. -/
-theorem numericalGenusZero_polygon_with_nullaries
-    (r : Graph.RotationSystem (incidenceGraph F)) (hOrder : RespectsArgumentOrder r)
-    (hgenus : r.NumericalGenusZero) : (polygonRotation r).NumericalGenusZero :=
-  numericalGenusZero_polygon_of_face_card r (polygon_component_face_card_with_nullaries r hOrder)
-    hgenus
+/-- Replacing ordered incidence stars by their indexed polygons preserves numerical genus
+zero in both directions, including nullary constraints as isolated incidence points. -/
+theorem numericalGenusZero_polygon_iff
+    (r : Graph.RotationSystem (incidenceGraph F)) (hOrder : RespectsArgumentOrder r) :
+    (polygonRotation r).NumericalGenusZero ↔ r.NumericalGenusZero := by
+  have hfaces := polygon_component_face_card_with_nullaries r hOrder
+  exact ⟨numericalGenusZero_of_polygon_of_face_card r hfaces,
+    numericalGenusZero_polygon_of_face_card r hfaces⟩
 
 end Cslib.Complexity.CSP

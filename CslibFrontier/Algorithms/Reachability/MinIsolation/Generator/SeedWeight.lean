@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.Scale
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FramePrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.JustesenBit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.Space
 
 /-!
 # A native weight pass on a read-only Justesen seed
@@ -63,25 +63,18 @@ def machine (ctx : Context) : QueryMachine (SeedDigits.State Context) :=
   { SeedDigits.machine codeBit ctx with finish := fun s => encNat (finishWeight s) }
 
 private theorem codeBit_inSpace :
-    ComputableInSpace (fun p : Context × ℕ => codeBit p.1 p.2) (encPair encContext encNat)
-      encBool (fun p => (encPair encContext encNat p).length) := by
-  have hctx := fst encContext encNat
-  exact budget_comp_linear fieldContext_indexedBit_inSpace
-    (budget_prod (budget_prod (encContext_field_budget hctx)
-      (encContext_column_budget hctx)) (snd encContext encNat))
+    ComputableInSpace (fun p : Context × ℕ => codeBit p.1 p.2) (encProd encContext encNat)
+      encBool (fun p => (encProd encContext encNat p).length) :=
+  budget_comp_linear fieldContext_indexedBit_inSpace
+    (f := fun p : Context × ℕ => ((p.1.field, p.1.column), p.2)) (by space)
 
+open scoped SeedDigits in
 private theorem finishWeight_inSpace :
     let e := SeedDigits.encState Context encContext
     ComputableInSpace finishWeight e encNat (fun s => (e s).length) := by
-  let e := SeedDigits.encState Context encContext
-  have hid := budget_id (enc := e) (.refl _)
-  have hctx := SeedDigits.encState_context_budget Context encContext hid
-  have hlayer := encContext_layer_budget hctx
-  have hacc := SeedDigits.encState_accumulator_budget Context encContext hid
-  have hzero := budget_const (encIn := e) (Bs := fun s => (e s).length) (encB := encNat) 0
-  have hscaled := budget_comp_linear scaleAccumulatedWeight_inSpace (budget_prod hlayer hacc)
-  exact (budget_ite (budget_natEq hlayer hzero) hzero hscaled).of_enc_eq fun s => by
-    by_cases h : s.context.layer = 0 <;> simp [finishWeight, h]
+  intro e
+  have := scaleAccumulatedWeight_inSpace
+  space [finishWeight]
 
 /-- The actual Justesen query pass has native components linear in their encoded arguments. -/
 theorem parts_inSpace (ctx : Context) :
@@ -141,12 +134,12 @@ theorem generatedWeight_run_length_le_encodedDimensions :
       let raw := List.ofFn seed
       let M := machine ctx
       let e := SeedDigits.encState Context encContext
-      let budget := (encPair encNat encNat (w, n)).length + 1
+      let budget := (encProd encNat encNat (w, n)).length + 1
       (∀ t, (e (M.run raw t)).length ≤ C * budget) ∧
         (encNat (generatedWeight seed z)).length ≤ C * budget := by
   obtain ⟨A, hA⟩ := length_fieldContext_le_encodedDimensions
   obtain ⟨S, hS⟩ : (fun p : ℕ × ℕ => codeLength p.1 p.2) ≼
-      fun p => (encPair encNat encNat p).length := ⟨_, codeLength_le_encodedDimensions⟩
+      fun p => (encProd encNat encNat p).length := ⟨_, codeLength_le_encodedDimensions⟩
   obtain ⟨D, hD⟩ := finishWeight_inSpace.length_le
   let K := 4 * A + 8 * S + 12
   refine ⟨max K (D * (K + 1)), fun {w n} seed z => ?_⟩
@@ -160,9 +153,9 @@ theorem generatedWeight_run_length_le_encodedDimensions :
     dsimp only at hf
     change (encFieldContext (fieldContext w n)).length ≤ A * budget at hf
     dsimp only [ctx]
-    simp only [encContext_apply, encContextFields, length_encPair]
+    simp only [encContext_apply, encContextFields, length_encProd]
     have hbudget : budget = 2 * (encNat w).length + 1 + (encNat n).length + 1 := by
-      simp only [budget, length_encPair]
+      simp only [budget, length_encProd]
     omega
   have hraw : raw.length ≤ S * budget := by
     simpa only [raw, List.length_ofFn] using hS (w, n)
@@ -215,13 +208,13 @@ enc_structure encInput : Input where
 
 private theorem length_encInput (x : Input) :
     (encInput x).length = 2 * (encContext x.context).length + 1 + x.seed.length := by
-  simp only [encInput_apply, encInputFields, length_encPair, encBits_apply]
+  simp only [encInput_apply, encInputFields, length_encProd, encBits_apply]
 
 private def enter (loc : Located Context) : Located ScanState :=
   ⟨loc.offset, ⟨loc.inner, 0, 0, false⟩⟩
 
 private def locate (x : Input) : Located Context :=
-  ⟨(frame (encContext x.context)).length, x.context⟩
+  ⟨(delimit (encContext x.context)).length, x.context⟩
 
 /-- Start the weight pass at the first seed cell, with the context in its initial registers. -/
 def load (x : Input) : Located (SeedDigits.State Context) :=
@@ -235,18 +228,12 @@ private theorem locate_inSpace :
     (fun x => by simp [encInput_apply, encInputFields])
   exact encLocated_mk_budget Context encContext hctx.frameLength hctx
 
+open scoped SeedDigits QueryMachine in
 private theorem enter_budget {α : Type} {enc : α ↪ List Bool}
     {loc : α → Located Context} {budget : α → ℕ}
     (h : ComputableInSpace loc enc (encLocated Context encContext) budget) :
     ComputableInSpace (fun x => enter (loc x)) enc encRuntimeState budget := by
-  have hzero : ComputableInSpace (fun _ : α => 0) enc encNat budget :=
-    budget_const 0
-  have hflag : ComputableInSpace (fun _ : α => false) enc encBool budget :=
-    budget_const false
-  exact encLocated_mk_budget ScanState encScanState
-    (QueryMachine.encLocated_offset_budget Context encContext h)
-    (SeedDigits.encState_mk_budget Context encContext
-      (QueryMachine.encLocated_inner_budget Context encContext h) hzero hzero hflag)
+  space [enter]
 
 /-- Native initialization charges the prepared header's length, independently of seed length. -/
 theorem load_inSpace :
@@ -254,11 +241,11 @@ theorem load_inSpace :
   enter_budget locate_inSpace
 
 private theorem drop_locate (x : Input) : (encInput x).drop (locate x).offset = x.seed := by
-  simp [locate, encInput_apply, encInputFields, encPair_apply, encBits_apply]
+  simp [locate, encInput_apply, encInputFields, encProd_apply, encBits_apply]
 
 /-- Dropping the initialized offset leaves exactly the original seed bits. -/
 theorem drop_seed (x : Input) : (encInput x).drop (load x).offset = x.seed := by
-  simp [load, enter, locate, encInput_apply, encInputFields, encPair_apply, encBits_apply]
+  simp [load, enter, locate, encInput_apply, encInputFields, encProd_apply, encBits_apply]
 
 private def dummy : Context := ⟨⟨0, 0, []⟩, 0, 0⟩
 
@@ -348,11 +335,6 @@ theorem weight_inSpace_of_locate {α : Type} {enc : α ↪ List Bool}
       executor.halted (state x (time x)) = true ∧
         executor.finish (state x (time x)) = encNat (SeedWeight.weight (loc x).inner (seed x)) :=
     executor_finish_enter (enc x) (loc x) (hseed x)
-  have hlive (x : α) (t : ℕ) (ht : t < time x) :
-      executor.halted (state x t) = false := by
-    dsimp only [state]
-    rw [executor_runFrom_enter (enc x) (loc x) (hseed x)]
-    exact (SeedDigits.run_withFinish codeBit (loc x).inner (seed x) finishWeight).1 t ht
   have hout (x : α) :
       encNat (SeedWeight.weight (loc x).inner (seed x)) =
         executor.outputFrom (enc x) (enter (loc x)) (time x) :=
@@ -362,7 +344,7 @@ theorem weight_inSpace_of_locate {α : Type} {enc : α ↪ List Bool}
   obtain ⟨hq, hn, he, hh, hf⟩ := executor_parts_inSpace
   obtain ⟨runtime, A, hrun⟩ := executor.computableInSpaceFrom
     (enc := enc) (encS := encRuntimeState) (encOut := encNat)
-    hq hn he hh hf time budget hentry (fun x => (hend x).1) hlive hout hlog
+    hq hn he hh hf time budget hentry (fun x => (hend x).1) hout hlog
     ⟨K, fun x t _ => hstate x t⟩
   obtain ⟨D, hD⟩ := hf.length_le
   refine ⟨runtime, max A (D * (K + 1)), hrun.mono (fun _ => le_rfl) ?_, ?_⟩
@@ -401,13 +383,13 @@ theorem weight_inSpace :
 private theorem length_canonicalInput_le_encodedDimensions :
     ∃ C : ℕ, ∀ {w n : ℕ} (seed : Fin (codeLength w n) → Bool) (z : Fin (n + 1) × Fin w),
       (encInput (canonicalInput seed z)).length + 2 ≤
-        C * ((encPair encNat encNat (w, n)).length + 1) := by
+        C * ((encProd encNat encNat (w, n)).length + 1) := by
   obtain ⟨A, hA⟩ := generatedWeight_run_length_le_encodedDimensions
   obtain ⟨S, hS⟩ : (fun p : ℕ × ℕ => codeLength p.1 p.2) ≼
-      fun p => (encPair encNat encNat p).length := ⟨_, codeLength_le_encodedDimensions⟩
+      fun p => (encProd encNat encNat p).length := ⟨_, codeLength_le_encodedDimensions⟩
   refine ⟨2 * A + S + 3, fun {w n} seed z => ?_⟩
   let x := canonicalInput seed z
-  let dim := (encPair encNat encNat (w, n)).length + 1
+  let dim := (encProd encNat encNat (w, n)).length + 1
   let start : SeedDigits.State Context := ⟨x.context, 0, 0, false⟩
   have hstate : (encScanState start).length ≤ A * dim := (hA seed z).1 0
   have hctx : (encContext x.context).length ≤ A * dim :=
@@ -428,7 +410,7 @@ theorem generatedWeight_computesInTimeAndSpace :
         (tm : MultiTapeTM k Bool State),
       ∀ {w n : ℕ} (seed : Fin (codeLength w n) → Bool) (z : Fin (n + 1) × Fin w),
         let x := canonicalInput seed z
-        let budget := C * ((encPair encNat encNat (w, n)).length + 1)
+        let budget := C * ((encProd encNat encNat (w, n)).length + 1)
         tm.ComputesInTimeAndSpace (encInput x) (encNat (generatedWeight seed z)) (time x) budget ∧
           (encNat (generatedWeight seed z)).length ≤ budget := by
   obtain ⟨time, A, hrun, hlength⟩ := weight_inSpace

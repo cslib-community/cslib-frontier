@@ -41,14 +41,11 @@ variable {n : ℕ}
 theorem map_evalPoints_uniformOfFintype {ι : Type*} [Fintype ι] [DecidableEq ι]
     {pts : ι → BitString n} (hpts : Function.Injective pts) :
     (PMF.uniformOfFintype (BitString n → BitString n)).map (fun g i => g (pts i)) =
-      PMF.uniformOfFintype (ι → BitString n) := by
-  classical
-  refine PMF.uniformOfFintype_map_addHom
+      PMF.uniformOfFintype (ι → BitString n) :=
+  PMF.uniformOfFintype_map_addHom
     ({ toFun := fun g i => g (pts i), map_zero' := rfl, map_add' := fun _ _ => rfl } :
-      (BitString n → BitString n) →+ (ι → BitString n)) fun y => ?_
-  refine ⟨fun x => if h : ∃ i, pts i = x then y h.choose else 0, funext fun i => ?_⟩
-  have hex : ∃ j, pts j = pts i := ⟨i, rfl⟩
-  simp [hex, hpts hex.choose_spec]
+      (BitString n → BitString n) →+ (ι → BitString n))
+    (hpts.surjective_comp_right' 0)
 /-- **Distinct-point masked uniformity**: when the evaluation points `pts : ι → BitString n` are
   pairwise distinct, XORing `g (pts i)` with any fixed vector `m : ι → BitString n` under a uniform
   random function `g` produces the uniform distribution on `ι → BitString n`, independent of `m`. -/

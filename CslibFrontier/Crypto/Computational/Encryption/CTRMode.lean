@@ -13,28 +13,37 @@ public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
-import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
-# CPA Security of Counter (CTR) Mode
+# Counter (CTR) mode with a random IV: typed random-function and keyed bounds
 
 Counter mode ([KatzLindell2020], Section 3.6.3, Figure 3.9) encrypts a message of `k` blocks under
 a block function `f`, a counter schedule `counter : BitString n → ℕ → BitString n`, and a uniform
 initialization vector `iv` by XORing the keystream `f (counter iv 0), f (counter iv 1), …` with
-the plaintext blocks. [KatzLindell2020] (Section 3.6.3, Theorem 3.33, p. 93) proves that CTR mode
-is CPA-secure whenever `f` is a pseudorandom function.
+the plaintext blocks. [KatzLindell2020] (Section 3.6.3, Theorem 3.33, p. 93) and [BonehShoup2023]
+(Section 5.4.2, Theorem 5.3, p. 191) state that CTR mode is CPA-secure whenever `f` is a
+pseudorandom function.
+
+This file proves the concrete finite-instance typed steps toward Theorem 3.33, not the asymptotic
+theorem: the real-PRF correspondence and oracle-call bound for `ctrReduction`, the random-function
+idealization bound `K ^ 2 / 2 ^ n` (`advantage_idealExperiment_ctrReduction_le`), and the concrete
+keyed PRF bounds (`advantage_ctrCpaGame_le` and `advantage_ctrCpaGame_ctrModCounter_le`). The
+reductions here are typed `ProbOracleComp` programs that bound oracle queries without a
+running-time certificate (tracked in #5293 section 2). The word-level cipher, the certified
+oracle-PPT distinguisher `ctrToPrfDistinguisher`, and the asymptotic theorem
+`Cslib.Crypto.PseudorandomFunction.indcpa_ctrWordEncrypt` are in
+`CslibFrontier/Crypto/Computational/Encryption/CTRMode/Uniform.lean`, which reuses
+`advantage_idealExperiment_ctrReduction_le`.
 
 The security notion is the left-or-right multiple-encryption experiment of [KatzLindell2020],
 Definition 3.22, using the shared block-mode query/cost/ideal-experiment interface
 (`BlockModeQuery`, `BlockModeAdversary`, `blockModeSelect`, `blockModeBlocks`, `blockModeCost`,
-`blockModeIdealExperiment`) from `RandomFunctionHybrid.lean`.
+`blockModeIdealExperiment`) from `RandomFunctionHybrid.lean`, with the concrete finite-type PRF
+experiments of `Cslib.Crypto.PRF` ([BonehShoup2023], Chapter 4).
 
 The proof works for any counter schedule `counter : BitString n → ℕ → BitString n` satisfying
 within-query distinctness (`∀ iv i j, i < ℓ → j < ℓ → i ≠ j → counter iv i ≠ counter iv j`) and
@@ -47,15 +56,8 @@ instantiated on the canonical modular counter schedule `ctrModCounter` when `ℓ
    uniform ciphertexts only when some `counter iv i` hits an earlier queried input. Within-query
    distinctness rules out intra-query collisions, and per-offset injectivity bounds inter-query
    collisions by `K ^ 2 / 2 ^ n` (`advantage_idealExperiment_ctrReduction_le`).
-3. Combining the ideal hybrids with the two PRF advantages yields the concrete bound
+3. Combining the ideal hybrids with the two PRF advantages yields the concrete keyed bounds
    (`advantage_ctrCpaGame_le`, and `advantage_ctrCpaGame_ctrModCounter_le` for `ctrModCounter`).
-
-The PRF experiments are the concrete ones of `Cslib.Crypto.PRF` ([BonehShoup2023], Chapter 4). The
-reductions here are typed `ProbOracleComp` programs without an efficiency certificate. The uniform
-statement, with a certified word-level reduction and the asymptotic theorem
-`PseudorandomFunction.indcpa_ctrWordEncrypt`, is in
-`CslibFrontier/Crypto/Computational/Encryption/CTRMode/Uniform.lean`, which reuses
-`advantage_idealExperiment_ctrReduction_le`.
 
 ## Main definitions
 
@@ -71,19 +73,26 @@ statement, with a certified word-level reduction and the asymptotic theorem
   real-PRF equivalence and oracle-call bound.
 * `Cslib.Crypto.advantage_idealExperiment_ctrReduction_le`: random-function idealization bound
   `K ^ 2 / 2 ^ n` against `blockModeIdealExperiment`.
-* `Cslib.Crypto.advantage_ctrCpaGame_randomFunction_le`, `Cslib.Crypto.advantage_ctrCpaGame_le`:
-  concrete CTR left-or-right CPA security bounds.
+* `Cslib.Crypto.advantage_ctrCpaGame_randomFunction_le`: CTR mode with a uniform random function
+  has left-or-right advantage at most `2 * K ^ 2 / 2 ^ n`.
 * `Cslib.Crypto.ctrModCounter_injective_left`, `Cslib.Crypto.ctrModCounter_injOn`,
-  `Cslib.Crypto.advantage_ctrCpaGame_ctrModCounter_randomFunction_le`,
-  `Cslib.Crypto.advantage_ctrCpaGame_ctrModCounter_le`: specializations to `ctrModCounter` for
-  `ℓ ≤ 2 ^ n`.
+  `Cslib.Crypto.advantage_ctrCpaGame_ctrModCounter_randomFunction_le`: modular counter injectivity
+  and uniform random-function specialization for `ℓ ≤ 2 ^ n`.
+
+## Steps toward Theorem 3.33
+
+* `Cslib.Crypto.advantage_ctrCpaGame_le`: concrete finite-instance keyed PRF bound for a general
+  counter schedule.
+* `Cslib.Crypto.advantage_ctrCpaGame_ctrModCounter_le`: specialization of the concrete keyed PRF
+  bound to `ctrModCounter` for `ℓ ≤ 2 ^ n`.
 
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
   Section 3.6.3 (Figure 3.9, p. 92), Definition 3.22 (p. 74), Theorem 3.23 (p. 75), and
   Theorem 3.33 (p. 93).
-* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Chapter 4.
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
+  Chapter 4 and Section 5.4.2 (Theorem 5.3, p. 191).
 -/
 
 public section
@@ -399,48 +408,7 @@ private theorem toOuterMeasure_bad_freshQuery_le
     _ = ((blockModeBlocks ℓ q * s.1.length : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹ := by
         simp
 
-private theorem toOuterMeasure_bad_fresh_le
-    (counter : BitString n → ℕ → BitString n) (ℓ : ℕ) (b : Bool)
-    {adversary : BlockModeAdversary n} {K : ℕ}
-    (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K)
-    (hintra : ∀ iv i j, i < ℓ → j < ℓ → i ≠ j → counter iv i ≠ counter iv j)
-    (hiv : ∀ i < ℓ, Function.Injective (fun iv => counter iv i)) :
-    PMF.toOuterMeasure
-        (ProbOracleComp.runWith freshStep (ctrReduction counter ℓ b adversary) ([], false))
-        {x | x.2.2 = true} ≤
-      ((K * K : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹ := by
-  rw [ctrReduction, blockModeReduction, ProbOracleComp.runWith_simulate,
-    ProbOracleComp.runWith_eq_run_interpret]
-  refine (OracleComp.toOuterMeasure_bad_le_two_budgets
-    (handler := sumHandler (fun i => StateT.lift (ProbComp.unifOracle i))
-      fun q => ProbOracleComp.runWith freshStep (ctrQueryProgram counter ℓ b q))
-    (bad := fun s : FlagState n => s.2 = true) (blockModeCost ℓ) (fun _ => 0)
-    (fun s => (s.1.length : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹) (fun _ => 0)
-    ((2 : ℝ≥0∞) ^ n)⁻¹ 0 0 0 ?_ ?_ ?_ h
-    (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl) adversary)
-    (s := ([], false)) (by simp)).trans (le_of_eq ?_)
-  · intro q s hs
-    cases q with
-    | inl i =>
-      exact (PMF.toOuterMeasure_lift_eq_zero (bad := fun s : FlagState n => s.2 = true)
-        (ProbComp.unifOracle i) s hs).trans_le zero_le
-    | inr q =>
-      refine (toOuterMeasure_bad_freshQuery_le counter ℓ b q s hs hintra hiv).trans_eq ?_
-      simp only [blockModeCost, Sum.elim_inr, Nat.cast_zero, zero_mul, add_zero, Nat.cast_mul,
-        mul_assoc]
-  · intro q s _ x hx _
-    cases q with
-    | inl i =>
-      rw [PMF.snd_eq_of_mem_support_lift hx]
-      exact le_add_right (le_add_right le_rfl)
-    | inr q =>
-      simp only [length_of_mem_support_freshQuery counter ℓ b q s hintra hx, blockModeCost,
-        Sum.elim_inr, Nat.cast_add]
-      exact le_of_eq (by ring)
-  · exact fun _ _ _ _ _ _ => zero_le
-  · simp only [List.length_nil, Nat.cast_mul, Nat.cast_zero, zero_mul, zero_add, add_zero]; ring
-
-/-! ### Section 4: Security of CTR Mode and Modular Counter Instantiation -/
+/-! ### Section 4: Concrete CTR Mode Bounds and Modular Counter Instantiation -/
 
 /-- **The CTR reduction against a uniform random function.** If the queries of `adversary` ask at
 most `K` blocks in total, and `counter` has no intra-query collisions below `ℓ` and is injective in
@@ -455,15 +423,20 @@ theorem advantage_idealExperiment_ctrReduction_le
     (Game.advantage (ProbComp.eval (PRF.idealExperiment (ctrReduction counter ℓ b adversary)))
         (ProbComp.eval (blockModeIdealExperiment ℓ adversary)) : ℝ) ≤
       (K : ℝ) ^ 2 / 2 ^ n := by
-  have hfresh := freshGame_eq_blockModeIdealExperiment
-    (fun iv k => ctrMaskQueriesFrom counter iv 0 k) ℓ b adversary fun q iv s => by
+  have hle := advantage_idealExperiment_blockModeReduction_le
+    (fun iv k => ctrMaskQueriesFrom counter iv 0 k) ℓ b
+    (fun q iv s => by
       rw [runWith_freshStep_ctrMaskQueriesFrom_blocks counter ℓ q iv s hintra, PMF.map_comp]
-      exact PMF.map_id _
-  rw [ctrReduction, ← hfresh]
-  refine (advantage_idealExperiment_freshStep_le _).trans ?_
-  have hbad := toOuterMeasure_bad_fresh_le counter ℓ b h hintra hiv
-  ennreal_to_real at hbad
-  exact hbad.trans_eq (by push_cast; ring)
+      exact PMF.map_id _)
+    (fun q s hs => (toOuterMeasure_bad_freshQuery_le counter ℓ b q s hs hintra hiv).trans <|
+      mul_le_mul_of_nonneg_right (Nat.cast_le.2 (Nat.le_add_right _ _)) zero_le)
+    (fun q s a t f hx =>
+      (length_of_mem_support_freshQuery counter ℓ b q s hintra (x := (a, t, f)) hx).le) h
+  refine hle.trans (div_le_div_of_nonneg_right ?_ (by positivity))
+  have hch : K.choose 2 ≤ K * K := by
+    rw [Nat.choose_two_right]
+    exact (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left K (Nat.sub_le K 1))
+  exact_mod_cast hch.trans_eq (sq K).symm
 
 /-- **CTR mode with a uniform random function** ([KatzLindell2020], Section 3.6.3): when
 `adversary` asks at most `K` blocks in total and at most `ℓ` blocks per query, its left-or-right
@@ -484,12 +457,15 @@ theorem advantage_ctrCpaGame_randomFunction_le
   linarith [advantage_idealExperiment_ctrReduction_le counter ℓ false h hintra hiv,
     advantage_idealExperiment_ctrReduction_le counter ℓ true h hintra hiv]
 
-/-- **CTR mode is CPA-secure for a pseudorandom function** ([KatzLindell2020], Section 3.6.3,
-Theorem 3.33, p. 93): if `adversary` asks at most `K` blocks in total and at most `ℓ` blocks per
-query, its left-or-right advantage against CTR mode with keyed function `F` is at most the PRF
-advantages of the two reductions `ctrReduction counter ℓ false adversary` and
-`ctrReduction counter ℓ true adversary` (each making at most `K` queries by
-`isQueryBounded_ctrReduction`) plus `2 * K ^ 2 / 2 ^ n`. -/
+/-- **Concrete finite-instance keyed PRF step toward [KatzLindell2020], Theorem 3.33 (p. 93), not
+the asymptotic theorem** (typed reduction bounding oracle queries without a running-time
+certificate, tracked in #5293 section 2; see
+`Cslib.Crypto.PseudorandomFunction.indcpa_ctrWordEncrypt` in
+`CslibFrontier/Crypto/Computational/Encryption/CTRMode/Uniform.lean` for the certified uniform
+theorem). If `adversary` asks at most `K` blocks in total and at most `ℓ` blocks per query, its
+left-or-right advantage against CTR mode with keyed function `F` is at most the PRF advantages of
+`ctrReduction counter ℓ false adversary` and `ctrReduction counter ℓ true adversary` (each making
+at most `K` queries by `isQueryBounded_ctrReduction`) plus `2 * K ^ 2 / 2 ^ n`. -/
 theorem advantage_ctrCpaGame_le {Key : Type} (counter : BitString n → ℕ → BitString n)
     [Fintype Key] [Nonempty Key] (F : Key → BitString n → BitString n) (ℓ : ℕ)
     {adversary : BlockModeAdversary n} {K : ℕ}
@@ -546,8 +522,13 @@ theorem advantage_ctrCpaGame_ctrModCounter_randomFunction_le {ℓ : ℕ} (hℓ :
     (fun iv _ _ hi hj hij => ctrModCounter_injOn hℓ iv hi hj hij)
     (fun i _ => ctrModCounter_injective_left i)
 
-/-- Modular CTR mode is CPA-secure for any pseudorandom function `F` whenever `ℓ ≤ 2 ^ n`
-([KatzLindell2020], Section 3.6.3, Theorem 3.33). -/
+/-- **Concrete finite-instance keyed PRF step for `ctrModCounter` toward [KatzLindell2020],
+Theorem 3.33 (p. 93), not the asymptotic theorem** (typed reduction bounding oracle queries
+without a running-time certificate, tracked in #5293 section 2; see
+`Cslib.Crypto.PseudorandomFunction.indcpa_ctrWordEncrypt` in
+`CslibFrontier/Crypto/Computational/Encryption/CTRMode/Uniform.lean` for the certified uniform
+theorem). Specializes `advantage_ctrCpaGame_le` to the modular counter schedule `ctrModCounter`
+whenever `ℓ ≤ 2 ^ n`. -/
 theorem advantage_ctrCpaGame_ctrModCounter_le {Key : Type} [Fintype Key] [Nonempty Key]
     (F : Key → BitString n → BitString n) {ℓ : ℕ} (hℓ : ℓ ≤ 2 ^ n)
     {adversary : BlockModeAdversary n} {K : ℕ}

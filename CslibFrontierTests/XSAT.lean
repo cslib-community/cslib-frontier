@@ -20,11 +20,11 @@ namespace CslibFrontierTests.XSAT
 open Cslib.Complexity Cslib.Logic.PL PromiseProblem Turing.MultiTapeTM
 
 -- Both memberships of Exercise 2.36(1).
-example : xSAT ∈ PromiseNP (encPair encCNF encCNF) :=
+example : xSAT ∈ PromiseNP (encProd encCNF encCNF) :=
   xSAT_mem_PromiseNP_inter_promiseClass_coNP.1
 
 -- Promise-coNP as complements in promise-NP: the complement of xSAT is in promise-NP.
-example : xSATᶜ ∈ PromiseNP (encPair encCNF encCNF) := by
+example : xSATᶜ ∈ PromiseNP (encProd encCNF encCNF) := by
   obtain ⟨A, hA, hyes, hno⟩ := xSAT_mem_PromiseNP_inter_promiseClass_coNP.2
   exact ⟨Aᶜ, hA, fun _ h => Set.disjoint_right.1 hno h,
     Set.disjoint_compl_left_iff_subset.2 hyes⟩

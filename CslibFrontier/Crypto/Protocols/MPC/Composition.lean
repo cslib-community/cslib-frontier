@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Parity
 public import CslibFrontier.Computability.Circuit.Pi
 public import CslibFrontier.Crypto.Protocols.MPC.CircuitEval
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -79,8 +80,6 @@ Applications*:
 * `Cslib.Crypto.Protocols.MPC.Composition.kernelRun`: the execution of an outer step computation
   in which every oracle round draws the corrupted slots' subprotocol views and all answers from a
   kernel.
-* `Cslib.Crypto.Protocols.MPC.Protocol.mapInput`, `Cslib.Crypto.Protocols.MPC.mapInputSim`:
-  precomposing a protocol and coalition simulator with local party input encodings.
 * `Cslib.Crypto.Protocols.MPC.randomizedFunctionality`,
   `Cslib.Crypto.Protocols.MPC.detOfRandomized`,
   `Cslib.Crypto.Protocols.MPC.Protocol.randomizedWrapper`,
@@ -106,8 +105,6 @@ Applications*:
   assumption on the subprotocols, the real execution of a composed protocol and the hybrid
   execution expanded by subprotocol simulators are the same kernel program, on the real and on the
   ideal joint distributions of the subprotocols.
-* `Cslib.Crypto.Protocols.MPC.PerfectSemiHonestPrivate.mapInput`: preservation of perfect
-  semi-honest privacy under local party input encodings.
 * `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_randomizedWrapper`: Proposition 7.3.4
   (print pp. 639–640) combined with the composition theorem (Section 7.3.1 Application, print
   pp. 638–639, Eq. 7.19) and Section 7.5.2.4 Eq. 7.48 (print p. 707), proper-coalition privacy of
@@ -144,6 +141,14 @@ open Cslib.Probability Cslib.ProbComp Cslib.Circuits
     (parties : Fin k ↪ Fin m) : Round k spec → Round m spec
   | .message s r Msg => .message (parties s) (parties r) Msg
   | .oracle op subParties => .oracle op (subParties.trans parties)
+
+/-- Lifting a schedule via `Round.embed parties` preserves `Schedule.oracleCost`. -/
+@[simp] theorem Schedule.oracleCost_map_embed {k m : ℕ} {spec : MultiOracleSpec}
+    (cost : spec.Op → ℕ) (parties : Fin k ↪ Fin m) (sc : Schedule k spec) :
+    Schedule.oracleCost cost (sc.map (Round.embed parties)) = Schedule.oracleCost cost sc := by
+  induction sc with
+  | nil => rfl
+  | cons r _ ih => cases r <;> simp [Round.embed, ih]
 
 /-- Replace each `.oracle op parties` round in `sc₁` with the lifted schedule
 `(sc₂ op).map (Round.embed parties)`, taking `sc₂` first and matching `sc₁` after the colon
@@ -235,6 +240,11 @@ remain computable. -/
     s ∈ subCoalition parties I ↔ parties s ∈ I := by
   simp [subCoalition]
 
+/-- The identity party embedding leaves a coalition unchanged. -/
+theorem subCoalition_refl {m : ℕ} (I : Finset (Fin m)) :
+    subCoalition (Function.Embedding.refl (Fin m)) I = I :=
+  Finset.ext fun _ => mem_subCoalition
+
 /-- Push a `k`-party tuple `c_k : (s : Fin k) → F s` forward along `parties : Fin k ↪ Fin m` to the
 proof-domain indexed `m`-party family `fun i s _ => c_k s`. -/
 @[expose] def pushTuple {k m : ℕ} (parties : Fin k ↪ Fin m) {F : Fin k → Type}
@@ -248,12 +258,6 @@ along `parties : Fin k ↪ Fin m` to `(i : I) → (s : Fin k) → (parties s = i
     {F : Fin k → Type} (c_J : (s : subCoalition parties I) → F s.val) (i : I) :
     (s : Fin k) → (parties s = i.val) → F s :=
   fun s hs => c_J ⟨s, mem_subCoalition.2 (hs.symm ▸ i.property)⟩
-
-private theorem restrict_pushTuple {k m : ℕ} (parties : Fin k ↪ Fin m) (I : Finset (Fin m))
-    {F : Fin k → Type} (c_k : (s : Fin k) → F s) :
-    I.restrict (pushTuple parties c_k) =
-      pushTupleRestrict parties I ((subCoalition parties I).restrict c_k) :=
-  rfl
 
 /-- Sample party `i`'s proof-domain indexed subcoins `(s : Fin k) → (parties s = i) → Coins_k s`
 from `sample_k : (s : Fin k) → ProbComp (Coins_k s)`. -/
@@ -278,6 +282,31 @@ theorem eval_pi_sampleSlotCoins {k m : ℕ} (parties : Fin k ↪ Fin m)
     (eval_pi_single (parties s) (sample_k s)).trans (ProbComp.eval_map _ _).symm
   rw [hpi, ProbComp.eval_pi_map, PMF.map_comp]
   rfl
+
+/-- Sampling embedded slot coins along `parties : Fin k ↪ Fin m` preserves uniform per-slot coin
+budgets `cCoin` (in particular `0` when `sampleCoins` is pure), since `parties` is injective so at
+most one slot satisfies `parties s = i`. -/
+theorem isCostBounded_sampleSlotCoins {k m : ℕ} (parties : Fin k ↪ Fin m)
+    {Coins : Fin k → Type} (sampleCoins : (s : Fin k) → ProbComp (Coins s))
+    (coinCost : ℕ → ℕ) {cCoin : ℕ}
+    (hc : ∀ s, OracleComp.IsCostBounded coinCost (sampleCoins s) cCoin) (i : Fin m) :
+    OracleComp.IsCostBounded coinCost (sampleSlotCoins parties sampleCoins i) cCoin := by
+  dsimp only [sampleSlotCoins]
+  refine (OracleComp.isCostBounded_pi_sum (c := fun s => if parties s = i then cCoin else 0)
+    fun s => ?_).mono ?_
+  · split_ifs
+    · rw [OracleComp.isCostBounded_map_iff]
+      exact hc s
+    · exact OracleComp.IsCostBounded.pure _ 0
+  · by_cases h : ∃ s₀ : Fin k, parties s₀ = i
+    · obtain ⟨s₀, hs₀⟩ := h
+      have hsum : (∑ s : Fin k, if parties s = i then cCoin else 0) =
+          ∑ s : Fin k, if s = s₀ then cCoin else 0 :=
+        Finset.sum_congr rfl fun s _ => by simp [← hs₀, parties.injective.eq_iff]
+      rw [hsum, Finset.sum_ite_eq' Finset.univ s₀ (fun _ => cCoin)]
+      simp [Finset.mem_univ]
+    · have h' : ∀ s : Fin k, parties s ≠ i := fun s hs => h ⟨s, hs⟩
+      simp [h']
 
 /-- Sample party `i`'s sequence of subprotocol coins along an outer schedule `sc₁`. -/
 @[expose] noncomputable def sampleSubCoins {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
@@ -402,6 +431,33 @@ private theorem restrict_pushScheduleReceived {k m : ℕ} {spec : MultiOracleSpe
     rfl
   | cons r sc ih =>
     simp [pullScheduleReceived, pushScheduleReceived, ih (fun s' => (recv_k s').2)]
+
+/-- Pulling back a coalition-restricted pushed transcript `pushScheduleReceivedRestrict` at
+`parties s ∈ I` recovers `recv ⟨s, ...⟩`. -/
+@[simp] theorem pullScheduleReceived_pushScheduleReceivedRestrict {k m : ℕ}
+    {spec : MultiOracleSpec} (parties : Fin k ↪ Fin m) (I : Finset (Fin m))
+    (sc : Schedule k spec)
+    (recv : (i : subCoalition parties I) → sc.Received i.val)
+    {s : Fin k} (hsI : parties s ∈ I) :
+    pullScheduleReceived parties sc rfl
+        (pushScheduleReceivedRestrict parties I sc recv ⟨parties s, hsI⟩) =
+      recv ⟨s, mem_subCoalition.mpr hsI⟩ := by
+  induction sc with
+  | nil => rfl
+  | cons r rest ih =>
+    cases r with
+    | message a b Msg =>
+      dsimp only [pullScheduleReceived, pushScheduleReceivedRestrict]
+      refine Prod.ext (funext fun h => ?_) (ih (fun i => (recv i).2))
+      dsimp only [pullRoundReceived, pushRoundReceivedRestrict]
+      cases h
+      rfl
+    | oracle op p =>
+      dsimp only [pullScheduleReceived, pushScheduleReceivedRestrict]
+      refine Prod.ext (funext fun idx => funext fun h => ?_) (ih (fun i => (recv i).2))
+      dsimp only [pullRoundReceived, pushRoundReceivedRestrict]
+      cases h
+      rfl
 
 /-- Embed a `k`-party step computation `steps : Steps State_k Out_k sc` along `parties : Fin k ↪
 Fin m`, threading an arbitrary `m`-party outer state `Outer : Fin m → Type` unchanged through the
@@ -864,6 +920,28 @@ theorem PerfectSemiHonestPrivate.compose {m : ℕ} {spec₁ spec₂ : MultiOracl
   rw [Protocol.realJoint_compose hSub I x, ← hP I x]
   simp [idealJoint, composeSim, PMF.bind_bind, PMF.bind_map, Function.comp_def]
 
+/-- Proper-coalition composition: composing a proper-coalition perfectly private outer protocol `P`
+with all-coalition perfectly private subprotocols `Sub op` yields a proper-coalition perfectly
+private composed protocol `P.compose Sub` in `W₂`. -/
+theorem PerfectSemiHonestPrivateProper.compose {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
+    {sc₁ : Schedule m spec₁} {sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂}
+    {In Coins₁ Out : Fin m → Type}
+    {Coins₂ : (op : spec₁.Op) → Fin (spec₁.arity op) → Type}
+    {P : Protocol m spec₁ sc₁ In Coins₁ Out}
+    {W₁ : MultiOracleWorld spec₁} {W₂ : MultiOracleWorld spec₂}
+    {f : Functionality m In Out}
+    {S₁ : (I : Finset (Fin m)) → CoalitionSimulator sc₁ In Coins₁ Out I}
+    {Sub : (op : spec₁.Op) →
+      Protocol (spec₁.arity op) spec₂ (sc₂ op) (spec₁.Query op) (Coins₂ op) (spec₁.Answer op)}
+    {S₂ : (op : spec₁.Op) → (J : Finset (Fin (spec₁.arity op))) →
+      CoalitionSimulator (sc₂ op) (spec₁.Query op) (Coins₂ op) (spec₁.Answer op) J}
+    (hP : PerfectSemiHonestPrivateProper P W₁ f S₁)
+    (hSub : ∀ op, PerfectSemiHonestPrivate (Sub op) W₂ (W₁ op) (S₂ op)) :
+    PerfectSemiHonestPrivateProper (P.compose Sub) W₂ f (fun I => composeSim P (S₁ I) S₂) := by
+  intro I hI x
+  rw [Protocol.realJoint_compose hSub I x, ← hP I hI x]
+  simp [idealJoint, composeSim, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+
 /-! ### Part 2: Randomized-to-Deterministic Wrapper (Proposition 7.3.4 & Eq. 7.48) -/
 
 /-- Randomized `m`-party functionality defined by sampling a uniform shared coin string
@@ -883,51 +961,6 @@ Proposition 7.3.4 on p. 639): takes party inputs `(x_i, r_i)` and evaluates
     (g : BitString coins → ((i : Fin m) → In i) → (i : Fin m) → Out i)
     (xr : (i : Fin m) → In i × BitString coins) : (i : Fin m) → Out i :=
   g (∑ i : Fin m, (xr i).2) (fun i => (xr i).1)
-
-/-- Precompose an `m`-party protocol `P` with local party input encodings
-`enc : (i : Fin m) → In i → In' i`. -/
-@[expose] def Protocol.mapInput {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
-    {In In' Coins Out : Fin m → Type}
-    (enc : (i : Fin m) → In i → In' i)
-    (P : Protocol m spec sc In' Coins Out) :
-    Protocol m spec sc In Coins Out where
-  sampleCoins := P.sampleCoins
-  steps := P.steps.mapState fun i ⟨x_i, c_i⟩ => (enc i x_i, c_i)
-
-/-- Coalition simulator for `P.mapInput enc`. -/
-@[expose] def mapInputSim {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
-    {In In' Coins Out : Fin m → Type}
-    (enc : (i : Fin m) → In i → In' i)
-    (S : (I : Finset (Fin m)) → CoalitionSimulator sc In' Coins Out I)
-    (I : Finset (Fin m)) :
-    CoalitionSimulator sc In Coins Out I :=
-  fun xI yI => do
-    let v ← S I (fun i => enc i.val (xI i)) yI
-    return fun i => ⟨xI i, (v i).coins, (v i).received⟩
-
-/-- Perfect semi-honest privacy is preserved under local input encodings `Protocol.mapInput`. -/
-theorem PerfectSemiHonestPrivate.mapInput {m : ℕ} {spec : MultiOracleSpec}
-    {sc : Schedule m spec} {In In' Coins Out : Fin m → Type}
-    {enc : (i : Fin m) → In i → In' i}
-    {P : Protocol m spec sc In' Coins Out}
-    {W : MultiOracleWorld spec}
-    {f : Functionality m In' Out}
-    {S : (I : Finset (Fin m)) → CoalitionSimulator sc In' Coins Out I}
-    (hP : PerfectSemiHonestPrivate P W f S) :
-    PerfectSemiHonestPrivate (P.mapInput enc) W
-      (fun x => f (fun i => enc i (x i))) (mapInputSim enc S) := by
-  intro I x
-  have h := hP I (fun i => enc i (x i))
-  have hmap := congrArg (PMF.map fun res :
-        ((i : I) → PartyView In' Coins sc i.val) × ((i : Fin m) → Out i) =>
-      (fun i : I =>
-        (⟨x i.val, (res.1 i).coins, (res.1 i).received⟩ : PartyView In Coins sc i.val),
-        res.2)) h
-  simp only [pmf_norm, idealJoint, mapInputSim, Protocol.realJoint, Protocol.evalWith_eq,
-    Protocol.outputOfView, Protocol.mapInput, Steps.evalWith_mapState, Steps.outputAt_mapState,
-    bind_pure_comp, Prod.map_apply, Finset.restrict_def, id_eq]
-    at hmap ⊢
-  exact hmap
 
 /-- Wrap a deterministic-input protocol `P` expecting `(x_i, r_i)` into a protocol for input `x_i`
 in which each party `i` independently samples a uniform `r_i : BitString coins` as part of its
@@ -1296,6 +1329,15 @@ Eq. 7.48 and Theorem 7.5.12, p. 707; cf. Section 7.3.4, Theorem 7.3.11, p. 648):
     (mapInputSim (fun _ (xr : BitString n × BitString coins) => Fin.append xr.1 xr.2)
       (gmwOT14Sim m (n + coins) k (C.comp (xorPreludeCircuit m n coins))))
 
+/-- Randomized `m`-party Boolean circuit functionality computed by `C` on uniform `coins`-bit
+randomness. -/
+noncomputable abbrev randomizedCircuitFunctionality (m coins n k : ℕ)
+    (C : Cslib.Circuits.Circuit Boolean.signature (m * n + coins) (m * k)) :
+    Functionality m (fun _ => BitString n) (fun _ => BitString k) :=
+  randomizedFunctionality coins fun r x i =>
+    Cslib.BitString.block (C.eval Boolean.interpretation
+      (Fin.append ((Cslib.BitString.blocksEquiv (α := Bool) (m := m) (k := n)).symm x) r)) i
+
 /-- Theorem 7.5.12 (Goldreich Section 7.5.2.4, p. 707; generalizing Theorem 7.3.11, Section 7.3.4,
 p. 648): for any randomized `m`-party Boolean circuit `C : Circuit Boolean.signature (m * n + coins)
 (m * k)`, `gmwOT14RandomizedProtocol m coins n k C` perfectly and privately computes the randomized
@@ -1312,11 +1354,7 @@ efficiency is certified in M5). -/
 theorem perfectSemiHonestPrivateProper_gmwOT14Randomized (m coins n k : ℕ) [NeZero m]
     (C : Cslib.Circuits.Circuit Boolean.signature (m * n + coins) (m * k)) :
     PerfectSemiHonestPrivateProper (gmwOT14RandomizedProtocol m coins n k C) ot14World
-      (randomizedFunctionality coins (fun r x i =>
-        Cslib.BitString.block
-          (C.eval Boolean.interpretation
-            (Fin.append
-              ((Cslib.BitString.blocksEquiv (α := Bool) (m := m) (k := n)).symm x) r)) i))
+      (randomizedCircuitFunctionality m coins n k C)
       (gmwOT14RandomizedSim m coins n k C) := by
   apply perfectSemiHonestPrivate_randomizedWrapper
   convert (perfectSemiHonestPrivate_gmwOT14 m (n + coins) k

@@ -69,12 +69,7 @@ lemma `fourierCoeff_lowDegreePart`, and pass `lowDegreePart_mem_lowDegree k f` t
 functions of degree at most `k`. `lpNorm_lowDegreePart_le hq k f` bounds `‖f^{≤k}‖_q` for
 `hq : 2 ≤ q`, and `lpNorm_lowDegreePart_le_of_le_two hq hq2 k f` for `1 < q ≤ 2`; at `q = 4` the
 factor `√(4 - 1) ^ k` normalizes to `√3 ^ k` by `norm_num`.
-`lpNorm_lowDegreePart_le_noiseOp hq hρ hρ1 k f` compares with `T_ρ f` instead. The checked clients
-in
-[CslibFrontierTests/BooleanAnalysisLowDegreePart.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisLowDegreePart.lean)
-compute the low-degree parts of a character and of the two-bit function `χ_{0} + χ_{0, 1}`,
-compare `L¹` and `L²` norms, and instantiate Proposition 10.37 at `q = 4` and `q = 3 / 2` and
-Lemma 10.38 at `q = 4`.
+`lpNorm_lowDegreePart_le_noiseOp hq hρ hρ1 k f` compares with `T_ρ f` instead.
 
 ## References
 

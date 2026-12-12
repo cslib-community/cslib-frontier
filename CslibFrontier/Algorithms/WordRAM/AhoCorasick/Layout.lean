@@ -104,28 +104,35 @@ theorem layout_order (inp : Input) :
   by exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem fits_of_le_outBase {inp : Input} {w v : ℕ} (hw : Fits w inp.wordBound)
-    (hv : v ≤ inp.outBase) : Fits w v :=
-  hw.of_le (by have := wordBound_eq_outBase inp; omega)
+    (hv : v ≤ inp.outBase) : Fits w v := by
+  fits [wordBound_eq_outBase inp]
 
-private theorem fits_matrix_cell {inp : Input} {w base u c : ℕ} (hw : Fits w inp.wordBound)
+/-- For an in-bounds cell `(u, c)` of a flat `maxS × alphabetSize` matrix at `base` fitting below
+`inp.outBase`, the row offset `u * inp.alphabetSize`, cell offset `u * inp.alphabetSize + c`, and
+encoded address `base + (u * inp.alphabetSize + c)` all fit in `w`-bit words. -/
+theorem fits_matrix_cell {inp : Input} {w base u c : ℕ} (hw : Fits w inp.wordBound)
     (hu : u < inp.maxS) (hc : c < inp.alphabetSize)
     (hbase : base + inp.maxS * inp.alphabetSize ≤ inp.outBase) :
     Fits w (u * inp.alphabetSize) ∧ Fits w (u * inp.alphabetSize + c) ∧
       Fits w (base + (u * inp.alphabetSize + c)) := by
   have hoff_lt : u * inp.alphabetSize + c < inp.maxS * inp.alphabetSize :=
     Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hc
-  have hcell := fits_of_le_outBase hw ((Nat.add_lt_add_left hoff_lt base).le.trans hbase)
-  have hoff : Fits w (u * inp.alphabetSize + c) := hcell.of_le (Nat.le_add_left _ _)
-  exact ⟨hoff.of_le (Nat.le_add_right _ _), hoff, hcell⟩
+  have := wordBound_eq_outBase inp
+  exact ⟨by fits, by fits, by fits⟩
 
-private theorem read_update_array_cell {mem f : ℕ → ℕ} {base i j val : ℕ}
+/-- Updating the encoded array address `base + j` in `mem` to `val` and reading cell `base + i`
+matches updating the logical array `f` at index `j` to `val`, assuming `mem (base + i) = f i`. -/
+theorem read_update_array_cell {mem f : ℕ → ℕ} {base i j val : ℕ}
     (hread : mem (base + i) = f i) :
     Function.update mem (base + j) val (base + i) = Function.update f j val i := by
   rw [Function.update_apply_of_injective mem (f := fun k => base + k)
     (fun _ _ h => Nat.add_left_cancel h)]
   simp only [Function.update_apply, hread]
 
-private theorem read_update_matrix_cell {mem : ℕ → ℕ} {base cols u v c a val old : ℕ}
+/-- Updating the row-major encoded matrix address `base + (v * cols + a)` in `mem` to `val` and
+reading cell `(u, c)` at `base + u * cols + c` yields `val` when `(u, c) = (v, a)` and preserves
+its prior value `old` otherwise, for in-bounds columns `c, a < cols`. -/
+theorem read_update_matrix_cell {mem : ℕ → ℕ} {base cols u v c a val old : ℕ}
     (hc : c < cols) (ha : a < cols) (hread : mem (base + u * cols + c) = old) :
     Function.update mem (base + (v * cols + a)) val (base + u * cols + c) =
       if u = v ∧ c = a then val else old := by
@@ -215,24 +222,9 @@ structure LayoutInv (inp : Input) (x : Data 26) : Prop where
 
 theorem LayoutInv.of_preserves {inp : Input} {x y : Data 26} {w t : ℕ}
     {c : Code .standard 26} (hL : LayoutInv inp x) (he : ExecWithin w c x y t)
-    (hk : 18 ≤ c.writeStart := by decide) : LayoutInv inp y where
-  h_sigma := (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans hL.h_sigma
-  h_numPat := (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans hL.h_numPat
-  h_totPat := (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans hL.h_totPat
-  h_textLen := (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans hL.h_textLen
-  h_maxS := (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans hL.h_maxS
-  h_patBase := (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans hL.h_patBase
-  h_textBase := (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans hL.h_textBase
-  h_trieBase := (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans hL.h_trieBase
-  h_deltaBase := (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans hL.h_deltaBase
-  h_failBase := (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans hL.h_failBase
-  h_depthBase := (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans hL.h_depthBase
-  h_termBase := (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans hL.h_termBase
-  h_outHeadBase := (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans hL.h_outHeadBase
-  h_outNextBase := (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans hL.h_outNextBase
-  h_out := (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans hL.h_out
-  h_queueBase := (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans hL.h_queueBase
-  h_zero := (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans hL.h_zero
-  h_one := (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans hL.h_one
+    (hk : 18 ≤ c.writeStart := by decide) : LayoutInv inp y := by
+  cases hL
+  constructor <;>
+    exact (he.regs_eq (c.preserves_of_writeStart hk (by decide))).trans ‹_›
 
 end Cslib.Algorithms.WordRAM.AhoCorasick

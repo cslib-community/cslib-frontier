@@ -53,7 +53,7 @@ namespace Cslib.PartyTensor
 
 open Finset
 
-variable {K : Type} [CommSemiring K] {I J : Type} [Fintype I] [DecidableEq I] [Fintype J]
+variable {K : Type*} [CommSemiring K] {I J : Type} [Fintype I] [DecidableEq I] [Fintype J]
   [DecidableEq J]
 
 /-! ### Unit tensors -/
@@ -273,7 +273,7 @@ namespace UpperFunctional
 variable (P : UpperFunctional K I)
 
 /-- An upper functional at a pushed unit tensor of size at least `1` is at least `1`. -/
-theorem one_le_unit {K : Type} [Field K] (P : UpperFunctional K I) [Nonempty I] (π : J → I) {n : ℕ}
+theorem one_le_unit {K : Type*} [Field K] (P : UpperFunctional K I) [Nonempty I] (π : J → I) {n : ℕ}
     (hn : 1 ≤ n) : 1 ≤ P (push π (unit K J n)) :=
   P.one_le (y := fun _ _ => ⟨0, hn⟩) <| by
     change (unit K J n).entry (fun _ => ⟨0, hn⟩) ≠ 0

@@ -15,7 +15,8 @@ import CslibFrontier.Foundations.Data.Nat.Radix.Unique
 import CslibFrontier.Foundations.NumberTheory.Harmonic
 import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.FinCases
+import CslibFrontier.Foundations.Data.Finset.Update
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -401,10 +402,7 @@ theorem shapleyValue_orGame {B : Type*} [Fintype B] [DecidableEq B]
     shapleyValue (orGame U w) i = if i ∈ U then w / (U.card : ℝ) else 0 := by
   have hdum_out : ∀ j ∉ U, shapleyValue (orGame U w) j = 0 := fun j hjU =>
     shapleyValue_satisfiesDummy (orGame U w) j fun S _ => by
-      have hiff : (∃ x ∈ insert j S, x ∈ U) ↔ ∃ x ∈ S, x ∈ U :=
-        ⟨fun ⟨x, hx, hxU⟩ => ⟨x, (Finset.mem_insert.mp hx).resolve_left fun h => hjU (h ▸ hxU),
-          hxU⟩, fun ⟨x, hx, hxU⟩ => ⟨x, Finset.mem_insert_of_mem hx, hxU⟩⟩
-      simp only [orGame_cost, hiff]
+      simp only [orGame_cost, Finset.exists_mem_insert, hjU, false_or]
       split_ifs <;> rfl
   have hsym_in : ∀ j ∈ U, ∀ k ∈ U,
       shapleyValue (orGame U w) j = shapleyValue (orGame U w) k := fun j hjU k hkU =>
@@ -1134,8 +1132,8 @@ theorem maxNetWelfareWithout_le_maxNetWelfare (b : A → ℝ) (i : A) :
 theorem maxNetWelfareWithout_update (b : A → ℝ) (i : A) (x : ℝ) :
     M.maxNetWelfareWithout (Function.update b i x) i = M.maxNetWelfareWithout b i := by
   unfold maxNetWelfareWithout
-  refine Finset.sup'_congr _ rfl fun R hR => congrArg (· - _) <| Finset.sum_congr rfl fun j hj =>
-    Function.update_of_ne (fun h : j = i => (Finset.mem_filter.mp hR).2 (h ▸ hj)) x b
+  exact Finset.sup'_congr _ rfl fun R hR =>
+    congrArg (· - _) <| Finset.sum_update_of_notMem (Finset.mem_filter.mp hR).2 b x
 
 /-- The **Marginal Cost (`MC` / Clarke VCG) multicast mechanism**
 ([FeigenbaumPapadimitriouShenker2001]; [FeigenbaumSchapiraShenker2007]):
@@ -1170,13 +1168,11 @@ theorem mcMechanism_utility_eq (u b : A → ℝ) (i : A) :
   simp only [mcMechanism, netWelfare]
   by_cases hi : i ∈ M.mcReceivers b
   · have hsum : ∑ j ∈ M.mcReceivers b, Function.update b i (u i) j =
-        (∑ j ∈ M.mcReceivers b, b j) - b i + u i := by
-      rw [← Finset.sum_erase_add _ _ hi, ← Finset.sum_erase_add _ b hi, Function.update_self,
-        Finset.sum_congr rfl fun j hj => Function.update_of_ne (Finset.ne_of_mem_erase hj) _ b]
-      ring
+        (∑ j ∈ M.mcReceivers b, b j) + (u i - b i) :=
+      Finset.sum_apply_update_eq_add_sub_of_mem hi (fun _ x => x) b (u i)
     simp only [hi, ↓reduceIte, hsum]; ring
   · have hsum : ∑ j ∈ M.mcReceivers b, Function.update b i (u i) j = ∑ j ∈ M.mcReceivers b, b j :=
-      Finset.sum_congr rfl fun j hj => Function.update_of_ne (fun h : j = i => hi (h ▸ hj)) _ b
+      Finset.sum_update_of_notMem hi b (u i)
     have heq_w : M.maxNetWelfareWithout b i =
         (∑ j ∈ M.mcReceivers b, b j) - M.toCostSharingGame.cost (M.mcReceivers b) := by
       rw [← M.netWelfare_apply, M.netWelfare_mcReceivers]
@@ -1270,12 +1266,9 @@ theorem mcMechanism_payment_sum_le_cost (b : A → ℝ) :
   have hmain := hgap R
   rw [hempty, M.netWelfare_empty, sub_zero] at hmain
   have hpay_sum : ∑ i ∈ R, M.mcMechanism.payment b i =
-      (∑ i ∈ R, b i) - ∑ i ∈ R, (M.netWelfare b R - M.netWelfare b (T i)) :=
-    calc ∑ i ∈ R, M.mcMechanism.payment b i
-        = ∑ i ∈ R, (b i - (M.netWelfare b R - M.netWelfare b (T i))) :=
-          Finset.sum_congr rfl fun i hi => by rw [M.mcMechanism_payment_of_mem hi, ← hTeq i]; ring
-      _ = (∑ i ∈ R, b i) - ∑ i ∈ R, (M.netWelfare b R - M.netWelfare b (T i)) :=
-          Finset.sum_sub_distrib _ _
+      (∑ i ∈ R, b i) - ∑ i ∈ R, (M.netWelfare b R - M.netWelfare b (T i)) := by
+    rw [Finset.sum_congr rfl fun i hi => M.mcMechanism_payment_of_mem hi]
+    sum_ring [hTeq]
   change ∑ i ∈ R, M.mcMechanism.payment b i ≤ M.toCostSharingGame.cost R
   have hnwR : M.netWelfare b R = (∑ i ∈ R, b i) - M.toCostSharingGame.cost R := rfl
   linarith
@@ -1355,10 +1348,7 @@ theorem twoPassPayment_eq_mcMechanism_payment {b : A → ℝ} (hb : ∀ j, 0 ≤
     have hb' : ∀ j, 0 ≤ b' j := fun j => by
       by_cases h : j = i <;> simp [b', h, hb j]
     have hnw_eq : ∀ R, i ∉ R → M.netWelfare b' R = M.netWelfare b R := fun R hiR => by
-      simp only [netWelfare]
-      congr 1
-      exact Finset.sum_congr rfl fun j hj =>
-        Function.update_of_ne (fun h : j = i => hiR (h ▸ hj)) 0 b
+      simp only [netWelfare, b', Finset.sum_update_of_notMem hiR]
     have hwithout : M.maxNetWelfareWithout b i = M.maxNetWelfare b' := by
       classical
       refine le_antisymm (Finset.sup'_le _ _ fun R hR =>
@@ -1367,10 +1357,7 @@ theorem twoPassPayment_eq_mcMechanism_payment {b : A → ℝ} (hb : ∀ j, 0 ≤
       by_cases hiR : i ∈ R
       · refine le_trans ?_ (M.netWelfare_le_maxNetWelfareWithout (Finset.notMem_erase i R))
         have hsum : ∑ j ∈ R, b' j = ∑ j ∈ R.erase i, b j := by
-          rw [← Finset.sum_erase_add _ _ hiR]
-          simp only [b', Function.update_self, add_zero]
-          exact Finset.sum_congr rfl fun j hj =>
-            Function.update_of_ne (Finset.ne_of_mem_erase hj) 0 b
+          simp only [b', Finset.sum_update_of_mem hiR, zero_add, Finset.sdiff_singleton_eq_erase]
         have := M.toCostSharingGame_mono (Finset.erase_subset i R)
         simp only [netWelfare]; linarith
       · exact (hnw_eq R hiR) ▸ M.netWelfare_le_maxNetWelfareWithout hiR
@@ -1379,10 +1366,7 @@ theorem twoPassPayment_eq_mcMechanism_payment {b : A → ℝ} (hb : ∀ j, 0 ≤
           ¬ M.tree.IsAncestor v (M.loc i) → M.upMsg b' v = M.upMsg b v from fun v => hrec _ v le_rfl
       intro rem
       induction rem with
-      | zero =>
-        intro v hrem
-        have := M.tree.depth_le_maxDepth v
-        omega
+      | zero => exact fun v hrem => absurd (M.tree.depth_le_maxDepth v) (by omega)
       | succ rem ih =>
         intro v hrem hnot_anc
         have hres : (∑ j : A with M.loc j = v, max (b' j) 0) =
@@ -1400,10 +1384,8 @@ theorem twoPassPayment_eq_mcMechanism_payment {b : A → ℝ} (hb : ∀ j, 0 ≤
             exact ih c (by omega) fun hci => hnot_anc (huc.trans hci)
         rw [upMsg, upMsg, subtreeSurplus, subtreeSurplus,
           M.nodeWelfare_eq b' v, M.nodeWelfare_eq b v, hres, hch]
-    have hclamp : ∀ s δ : ℝ, 0 ≤ s → max 0 (s - δ) = s - min δ s := fun s δ hs => by
-      rcases le_total δ s with h | h
-      · rw [min_eq_left h, max_eq_right (by linarith)]
-      · rw [min_eq_right h, max_eq_left (by linarith), sub_self]
+    have hclamp : ∀ s δ : ℝ, max 0 (s - δ) = s - min δ s := fun s δ => by
+      rw [min_comm, ← max_sub_sub_left, sub_self]
     let upDrop : ℕ → ℝ := fun k =>
       Nat.rec (b i) (fun r acc => min acc (M.subtreeSurplus b (M.tree.parent^[r] (M.loc i)))) k
     have hup_nw : ∀ k : ℕ, k ≤ M.tree.depth (M.loc i) →
@@ -1423,13 +1405,10 @@ theorem twoPassPayment_eq_mcMechanism_payment {b : A → ℝ} (hb : ∀ j, 0 ≤
         let Floc := Finset.univ.filter fun j : A => M.loc j = M.loc i
         have hi_mem : i ∈ Floc := by simp [Floc]
         have hsum_b' : ∑ j ∈ Floc, max (b' j) 0 = (∑ j ∈ Floc, max (b j) 0) - b i := by
-          rw [← Finset.sum_erase_add _ _ hi_mem,
-            ← Finset.sum_erase_add _ (fun j => max (b j) 0) hi_mem, max_eq_left (hb i)]
-          have hcongr : ∑ j ∈ Floc.erase i, max (b' j) 0 = ∑ j ∈ Floc.erase i, max (b j) 0 :=
-            Finset.sum_congr rfl fun j hj => by
-              simp [b', Function.update_of_ne (Finset.ne_of_mem_erase hj)]
-          rw [hcongr]
-          simp [b']
+          rw [Finset.sum_congr rfl fun j _ => max_eq_left (hb' j),
+            Finset.sum_congr rfl fun j _ => max_eq_left (hb j)]
+          simp only [b', Finset.sum_update_of_mem hi_mem, zero_add,
+            Finset.sdiff_singleton_eq_erase, Finset.sum_erase_eq_sub hi_mem]
         change (∑ j ∈ Floc, max (b' j) 0) + _ = ((∑ j ∈ Floc, max (b j) 0) + _) - b i
         rw [hch, hsum_b']; ring
       | succ k ih =>
@@ -1445,7 +1424,7 @@ theorem twoPassPayment_eq_mcMechanism_payment {b : A → ℝ} (hb : ∀ j, 0 ≤
         have hup_w : M.upMsg b' w = M.upMsg b w - min (upDrop k) (M.subtreeSurplus b w) := by
           have hsurp' : M.subtreeSurplus b' w = M.subtreeSurplus b w - upDrop k := by
             simp only [subtreeSurplus, ih (by omega)]; ring
-          rw [upMsg, hsurp', hclamp _ _ hsw_nn, upMsg, max_eq_right hsw_nn]
+          rw [upMsg, hsurp', hclamp, upMsg, max_eq_right hsw_nn]
         rw [Function.iterate_succ_apply', M.nodeWelfare_eq b' (M.tree.parent w),
           M.nodeWelfare_eq b (M.tree.parent w)]
         have hres : (∑ j : A with M.loc j = M.tree.parent w, max (b' j) 0) =
@@ -1474,9 +1453,7 @@ theorem twoPassPayment_eq_mcMechanism_payment {b : A → ℝ} (hb : ∀ j, 0 ≤
         Nat.rec x (fun r acc => min acc (M.subtreeSurplus b (M.tree.parent^[r] u))) (m + 1) := by
       intro m
       induction m with
-      | zero =>
-        intro _ _
-        rfl
+      | zero => exact fun _ _ => rfl
       | succ m ihm =>
         intro u x
         change min (min _ _) _ = min _ (M.subtreeSurplus b (M.tree.parent^[m + 1] u))
@@ -1512,7 +1489,7 @@ theorem twoPassPayment_eq_mcMechanism_payment {b : A → ℝ} (hb : ∀ j, 0 ≤
     | none => ring
     | some m =>
       dsimp only
-      rw [hclamp (b i) m (hb i), min_comm]
+      rw [hclamp (b i) m, min_comm]
       ring
   · have hi_not : i ∉ M.mcReceivers b := by simpa [← hserv] using hact
     simp [twoPassPayment, hact, M.mcMechanism_payment_of_notMem hi_not]
@@ -1576,6 +1553,22 @@ private theorem sum_le_of_eq_zero_outside {α : Type*} {S T : Finset α}
     _ ≤ ∑ x ∈ T, f x :=
         Finset.sum_le_sum_of_subset_of_nonneg Finset.inter_subset_right fun x hx _ => hnn x hx
 
+private theorem singleLinkMulticast_netWelfare {A : Type*} (C : ℝ) (hC : 0 ≤ C) (b : A → ℝ)
+    (R : Finset A) :
+    (singleLinkMulticast A C hC).netWelfare b R =
+      (∑ i ∈ R, b i) - if R.Nonempty then C else 0 := by
+  rw [MulticastInstance.netWelfare_apply, singleLinkMulticast_cost]
+
+private theorem singleLinkMulticast_netWelfare_le {A : Type*} {C : ℝ} (hC : 0 ≤ C)
+    {b : A → ℝ} {S T : Finset A} {M : ℝ} (h0 : ∀ x ∈ S, x ∉ T → b x = 0)
+    (hnn : ∀ x ∈ T, 0 ≤ b x) (hM0 : 0 ≤ M) (hMT : (∑ x ∈ T, b x) - C ≤ M) :
+    (singleLinkMulticast A C hC).netWelfare b S ≤ M := by
+  rw [singleLinkMulticast_netWelfare]
+  rcases S.eq_empty_or_nonempty with rfl | hSne
+  · simp only [Finset.sum_empty, Finset.not_nonempty_empty, ↓reduceIte, sub_self, hM0]
+  · rw [ite_eq_left hSne]
+    linarith [sum_le_of_eq_zero_outside h0 hnn]
+
 /-- **`mcMechanism` is NOT group-strategyproof** ([FeigenbaumPapadimitriouShenker2001];
 [FeigenbaumSchapiraShenker2007]): on a single link of positive cost
 `C > 0` with at least two receivers, two receivers with true valuations `C / 3` each get utility `0`
@@ -1588,106 +1581,61 @@ theorem not_mcMechanism_isGroupStrategyproof_singleLink {A : Type*} [Fintype A] 
   push Not
   obtain ⟨i₀, i₁, hne⟩ := Fintype.exists_pair_of_one_lt_card (by omega : 1 < Fintype.card A)
   let I := singleLinkMulticast A C hC.le
-  let u : A → ℝ := fun k => if k = i₀ ∨ k = i₁ then C / 3 else 0
-  let z : A → ℝ := fun _ => 2 * C
   let pair : Finset A := {i₀, i₁}
-  have hpair_ne : pair.Nonempty := ⟨i₀, by simp [pair]⟩
-  have hserv_u : I.mcReceivers u = ∅ := by
-    rcases (I.mcReceivers u).eq_empty_or_nonempty with hemp | hRne
-    · exact hemp
-    · have hle : ∑ k ∈ I.mcReceivers u, u k ≤ 2 * C / 3 :=
-        calc ∑ k ∈ I.mcReceivers u, u k
-            ≤ ∑ k ∈ pair, u k :=
-              sum_le_of_eq_zero_outside
-                (fun k _ hk => by
-                  simp only [pair, Finset.mem_insert, Finset.mem_singleton] at hk
-                  simp [u, hk])
-                (fun k _ => by
-                  dsimp [u]
-                  split_ifs <;> linarith)
-          _ = 2 * C / 3 := by
-              rw [Finset.sum_pair hne]
-              simp only [u, true_or, or_true, ↓reduceIte]
-              ring
-      have hge := I.maxNetWelfare_nonneg u
-      rw [← I.netWelfare_mcReceivers u, MulticastInstance.netWelfare_apply,
-        singleLinkMulticast_cost] at hge
-      simp only [hRne, ↓reduceIte] at hge; linarith
-  let b' := pair.piecewise z u
-  have hb'_in : ∀ k ∈ pair, b' k = 2 * C := fun k hk => by
-    simp [b', Finset.piecewise_eq_of_mem _ _ _ hk, z]
-  have hb'_out : ∀ k ∉ pair, b' k = 0 := fun k hk => by
-    have hk_ne : ¬ (k = i₀ ∨ k = i₁) := by simpa [pair] using hk
-    simp [b', Finset.piecewise_eq_of_notMem _ _ _ hk, u, hk_ne]
-  have hb'_nn : ∀ k, 0 ≤ b' k := fun k => by
-    by_cases hp : k ∈ pair
-    · rw [hb'_in k hp]; linarith
-    · rw [hb'_out k hp]
+  have hp0 : i₀ ∈ pair := Finset.mem_insert_self i₀ _
+  have hp1 : i₁ ∈ pair := Finset.mem_insert_of_mem (Finset.mem_singleton_self i₁)
+  let u : A → ℝ := fun k => if k ∈ pair then C / 3 else 0
+  let b' := pair.piecewise (fun _ => 2 * C) u
+  have hb' (k : A) : b' k = if k ∈ pair then 2 * C else 0 := by
+    by_cases hk : k ∈ pair <;> simp only [b', u, Finset.piecewise, hk, ↓reduceIte]
+  have hb'_nn (k : A) : 0 ≤ b' k := (hb' k).symm ▸ by split_ifs <;> linarith
+  have hserv_u : I.mcReceivers u = ∅ := Finset.not_nonempty_iff_eq_empty.mp fun hRne => by
+    have hle := sum_le_of_eq_zero_outside (S := I.mcReceivers u) (T := pair) (f := u)
+      (fun k _ hk => ite_eq_right hk) (fun k hk => by simp only [u, hk, ↓reduceIte]; linarith)
+    rw [Finset.sum_pair hne] at hle
+    simp only [u, hp0, hp1, ↓reduceIte] at hle
+    have hge := I.maxNetWelfare_nonneg u
+    rw [← I.netWelfare_mcReceivers u, singleLinkMulticast_netWelfare, ite_eq_left hRne] at hge
+    linarith
+  have hsum_pair : ∑ k ∈ pair, b' k = 2 * C + 2 * C := by
+    rw [Finset.sum_pair hne, hb', hb', ite_eq_left hp0, ite_eq_left hp1]
   have hnw_pair : I.netWelfare b' pair = 3 * C := by
-    rw [MulticastInstance.netWelfare_apply, singleLinkMulticast_cost,
-      Finset.sum_pair hne, hb'_in i₀ (by simp [pair]), hb'_in i₁ (by simp [pair])]
-    simp only [hpair_ne, ↓reduceIte]; ring
-  have hpair_max : I.IsWelfareMaximizingSet b' pair := fun S => by
-    rw [hnw_pair, MulticastInstance.netWelfare_apply, singleLinkMulticast_cost]
-    rcases S.eq_empty_or_nonempty with rfl | hSne
-    · simp; linarith
-    · simp only [hSne, ↓reduceIte]
-      have hle : ∑ k ∈ S, b' k ≤ 4 * C :=
-        calc ∑ k ∈ S, b' k
-            ≤ ∑ k ∈ pair, b' k :=
-              sum_le_of_eq_zero_outside (fun k _ hk => hb'_out k hk) fun k _ => hb'_nn k
-          _ = 4 * C := by
-              rw [Finset.sum_pair hne, hb'_in i₀ (by simp [pair]), hb'_in i₁ (by simp [pair])]
-              ring
-      linarith
+    rw [singleLinkMulticast_netWelfare, hsum_pair, ite_eq_left ⟨i₀, hp0⟩]
+    ring
+  have hpair_max : I.IsWelfareMaximizingSet b' pair := fun S => hnw_pair.symm ▸
+    singleLinkMulticast_netWelfare_le hC.le (T := pair)
+      (fun k _ hk => (hb' k).trans (ite_eq_right hk)) (fun k _ => hb'_nn k) (by linarith)
+      (by linarith)
   have hpair_sub : pair ⊆ I.mcReceivers b' :=
     (I.isGreatest_isWelfareMaximizingSet_mcReceivers b').2 hpair_max
   have hpay_zero : ∀ k ∈ pair, I.mcMechanism.payment b' k = 0 := fun k hk => by
     rw [I.mcMechanism_payment_of_mem (hpair_sub hk)]
-    obtain ⟨other, hother_pair, hother_ne⟩ : ∃ m ∈ pair, m ≠ k := by
-      rcases Finset.mem_insert.mp hk with rfl | hk1
-      · exact ⟨i₁, by simp [pair], hne.symm⟩
-      · exact ⟨i₀, by simp [pair], (Finset.mem_singleton.mp hk1) ▸ hne⟩
-    have hnw_b' : I.netWelfare b' (I.mcReceivers b') = 3 * C := by
-      rw [I.netWelfare_mcReceivers, ← I.isWelfareMaximizingSet_iff_eq_maxNetWelfare.mp hpair_max,
-        hnw_pair]
+    have hnw_b' : I.netWelfare b' (I.mcReceivers b') = 3 * C := (I.netWelfare_mcReceivers b').trans
+      ((I.isWelfareMaximizingSet_iff_eq_maxNetWelfare.mp hpair_max).symm.trans hnw_pair)
+    have hbk : b' k = 2 * C := (hb' k).trans (ite_eq_left hk)
+    have her_ne : (pair.erase k).Nonempty :=
+      Finset.card_pos.mp (by rw [Finset.card_erase_of_mem hk, Finset.card_pair hne]; decide)
+    have her_sum : ∑ x ∈ pair.erase k, b' x = 2 * C := by
+      linarith [Finset.add_sum_erase pair b' hk, hsum_pair, hbk]
     have hge_without : C ≤ I.maxNetWelfareWithout b' k := by
-      refine le_trans ?_ (I.netWelfare_le_maxNetWelfareWithout
-        (R := {other}) (Finset.notMem_singleton.mpr hother_ne.symm))
-      rw [MulticastInstance.netWelfare_apply, singleLinkMulticast_cost,
-        Finset.sum_singleton, hb'_in other hother_pair]
-      simp only [Finset.singleton_nonempty, ↓reduceIte]; linarith
-    have hle_without : I.maxNetWelfareWithout b' k ≤ C := Finset.sup'_le _ _ fun R hR => by
-      have hkR : k ∉ R := (Finset.mem_filter.mp hR).2
-      rw [MulticastInstance.netWelfare_apply, singleLinkMulticast_cost]
-      rcases R.eq_empty_or_nonempty with rfl | hRne
-      · simp [hC.le]
-      · simp only [hRne, ↓reduceIte]
-        have hsum_le : ∑ x ∈ R, b' x ≤ 2 * C :=
-          calc ∑ x ∈ R, b' x
-              ≤ ∑ x ∈ ({other} : Finset A), b' x :=
-                sum_le_of_eq_zero_outside (fun x hxR hxo => hb'_out x fun hxp => by
-                  simp only [pair, Finset.mem_insert, Finset.mem_singleton] at hxp hother_pair hk
-                  simp only [Finset.mem_singleton] at hxo
-                  rcases hxp with rfl | rfl <;> rcases hother_pair with rfl | rfl <;>
-                    rcases hk with rfl | rfl <;>
-                      first | exact hxo rfl | exact hkR hxR | exact hother_ne rfl)
-                  fun x _ => hb'_nn x
-            _ = 2 * C := by rw [Finset.sum_singleton, hb'_in other hother_pair]
-        linarith
-    rw [le_antisymm hle_without hge_without, hnw_b', hb'_in k hk]; ring
-  have hutil_u : ∀ k ∈ pair, I.mcMechanism.utility u u k = 0 := fun k _ => by
-    have hk_not : k ∉ I.mcReceivers u := by simp [hserv_u]
-    rw [CostSharingMechanism.utility_eq]
-    simp [hserv_u, I.mcMechanism_payment_of_notMem hk_not]
-  have hutil_b' : ∀ k ∈ pair, I.mcMechanism.utility u b' k = C / 3 := fun k hk => by
-    have huk : u k = C / 3 := by
-      simp only [pair, Finset.mem_insert, Finset.mem_singleton] at hk
-      simp [u, hk]
-    rw [CostSharingMechanism.utility_eq]
-    simp [hpair_sub hk, hpay_zero k hk, huk]
-  refine ⟨u, z, pair, fun k hk => by rw [hutil_u k hk, hutil_b' k hk]; linarith,
-    i₀, by simp [pair], by rw [hutil_u i₀ (by simp [pair]), hutil_b' i₀ (by simp [pair])]; linarith⟩
+      refine le_trans ?_ (I.netWelfare_le_maxNetWelfareWithout (Finset.notMem_erase k pair))
+      rw [singleLinkMulticast_netWelfare, her_sum, ite_eq_left her_ne]
+      linarith
+    have hle_without : I.maxNetWelfareWithout b' k ≤ C := Finset.sup'_le _ _ fun R hR =>
+      singleLinkMulticast_netWelfare_le hC.le (T := pair.erase k) (fun x hxR hxo => by
+        have hkR : k ∉ R := (Finset.mem_filter.mp hR).2
+        rw [hb', ite_eq_right fun hxp => hxo (Finset.mem_erase.mpr ⟨fun h => hkR (h ▸ hxR), hxp⟩)])
+        (fun x _ => hb'_nn x) hC.le (by linarith)
+    linarith [le_antisymm hle_without hge_without, hnw_b', hbk]
+  have hutil (k : A) (hk : k ∈ pair) :
+      I.mcMechanism.utility u u k = 0 ∧ I.mcMechanism.utility u b' k = C / 3 := by
+    have hk_not : k ∉ I.mcReceivers u := hserv_u ▸ Finset.notMem_empty k
+    exact ⟨by simp only [CostSharingMechanism.utility_eq, MulticastInstance.mcMechanism_serviced,
+        hk_not, ↓reduceIte, I.mcMechanism_payment_of_notMem hk_not, sub_self],
+      by simp only [CostSharingMechanism.utility_eq, MulticastInstance.mcMechanism_serviced,
+        hpair_sub hk, ↓reduceIte, hpay_zero k hk, u, hk, sub_zero]⟩
+  exact ⟨u, fun _ => 2 * C, pair, fun k hk => by linarith [(hutil k hk).1, (hutil k hk).2],
+    i₀, hp0, by linarith [(hutil i₀ hp0).1, (hutil i₀ hp0).2]⟩
 
 /-- **Impossibility of DSIC + exact budget balance + welfare maximization** ([MoulinShenker2001];
 Green–Laffont): on `singleLinkMulticast` with `|A| ≥ 2` receivers and link cost `C > 0`, no
@@ -1705,83 +1653,63 @@ theorem not_exists_dsic_budgetBalanced_welfareMaximizing_singleLink
   rintro ⟨M, hdsic, hvp, hnpt, hbb, heff⟩
   obtain ⟨i₀, i₁, hne⟩ := Fintype.exists_pair_of_one_lt_card (by omega : 1 < Fintype.card A)
   let I := singleLinkMulticast A C hC.le
-  let bHigh : A → ℝ := fun k => if k = i₀ ∨ k = i₁ then 3 * C / 4 else 0
-  have hbHigh_nn : 0 ≤ bHigh := fun k => by dsimp [bHigh]; split_ifs <;> linarith
-  have hserv_ne : (M.serviced bHigh).Nonempty := by
-    by_contra hemp
-    rw [Finset.not_nonempty_iff_eq_empty] at hemp
-    have h := heff bHigh hbHigh_nn {i₀, i₁}
-    rw [hemp, I.netWelfare_empty, MulticastInstance.netWelfare_apply, singleLinkMulticast_cost,
-      Finset.sum_pair hne] at h
-    simp only [show ({i₀, i₁} : Finset A).Nonempty from ⟨i₀, by simp⟩,
-      bHigh, true_or, or_true, ↓reduceIte] at h
+  let pair : Finset A := {i₀, i₁}
+  have hp0 : i₀ ∈ pair := Finset.mem_insert_self i₀ _
+  have hp1 : i₁ ∈ pair := Finset.mem_insert_of_mem (Finset.mem_singleton_self i₁)
+  let bHigh : A → ℝ := fun k => if k ∈ pair then 3 * C / 4 else 0
+  have hbHigh_nn (k : A) : 0 ≤ bHigh k := by
+    by_cases hk : k ∈ pair <;> simp only [bHigh, hk, ↓reduceIte] <;> linarith
+  have hsum_high : ∑ k ∈ pair, bHigh k = 3 * C / 4 + 3 * C / 4 := by
+    rw [Finset.sum_pair hne]
+    simp only [bHigh, hp0, hp1, ↓reduceIte]
+  have hserv_ne : (M.serviced bHigh).Nonempty := by_contra fun hemp => by
+    have h := heff bHigh hbHigh_nn pair
+    rw [Finset.not_nonempty_iff_eq_empty.mp hemp, I.netWelfare_empty,
+      singleLinkMulticast_netWelfare, hsum_high, ite_eq_left ⟨i₀, hp0⟩] at h
     linarith
-  have hpay_zero_out : ∀ k, k ≠ i₀ → k ≠ i₁ → M.payment bHigh k = 0 := fun k hk0 hk1 => by
-    by_cases hk : k ∈ M.serviced bHigh
-    · exact le_antisymm ((hvp.2 bHigh k hk).trans_eq (by simp [bHigh, hk0, hk1])) (hnpt bHigh k)
-    · exact hvp.1 bHigh k hk
-  have hpay_le_third : ∀ m o : A, m ≠ o → (m = i₀ ∧ o = i₁ ∨ m = i₁ ∧ o = i₀) →
-      M.payment bHigh m ≤ C / 3 := fun m o hmo hpair => by
+  have hpay_zero_out (k : A) (hk : k ∉ pair) : M.payment bHigh k = 0 :=
+    if hks : k ∈ M.serviced bHigh then
+      le_antisymm ((hvp.2 bHigh k hks).trans_eq (ite_eq_right hk)) (hnpt bHigh k)
+    else hvp.1 bHigh k hks
+  have hpay_le_third : ∀ m ∈ pair, M.payment bHigh m ≤ C / 3 := fun m hm => by
     let bLow : A → ℝ := Function.update bHigh m (C / 3)
-    have hbLow_nn : 0 ≤ bLow := fun k => by
+    have hbLow_nn (k : A) : 0 ≤ bLow k := by
       rcases eq_or_ne k m with rfl | hkm
-      · simp [bLow]; linarith
-      · simpa [bLow, Function.update_of_ne hkm] using hbHigh_nn k
-    have hm_bLow : bLow m = C / 3 := Function.update_self m (C / 3) bHigh
-    have ho_bLow : bLow o = 3 * C / 4 := by
-      dsimp only [bLow]
-      rw [Function.update_of_ne hmo.symm]
-      rcases hpair with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [bHigh]
-    have hm_in_low : m ∈ M.serviced bLow := by
-      by_contra hm_not
-      have hmax_low := heff bLow hbLow_nn {m, o}
-      rw [MulticastInstance.netWelfare_apply, singleLinkMulticast_cost, Finset.sum_pair hmo,
-        hm_bLow, ho_bLow, MulticastInstance.netWelfare_apply, singleLinkMulticast_cost] at hmax_low
-      simp only [show ({m, o} : Finset A).Nonempty from ⟨m, by simp⟩, ↓reduceIte] at hmax_low
-      rcases (M.serviced bLow).eq_empty_or_nonempty with hemp | hSne
-      · simp [hemp] at hmax_low; linarith
-      · simp only [hSne, ↓reduceIte] at hmax_low
-        have hsum_le : ∑ k ∈ M.serviced bLow, bLow k ≤ 3 * C / 4 :=
-          calc ∑ k ∈ M.serviced bLow, bLow k
-              ≤ ∑ k ∈ ({o} : Finset A), bLow k :=
-                sum_le_of_eq_zero_outside (fun k hkS hko => by
-                  have hkm : k ≠ m := fun h => hm_not (h ▸ hkS)
-                  dsimp only [bLow]
-                  rw [Function.update_of_ne hkm]
-                  have hko' : k ≠ o := Finset.notMem_singleton.mp hko
-                  rcases hpair with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [bHigh, hkm, hko'])
-                  fun k _ => hbLow_nn k
-            _ = 3 * C / 4 := by rw [Finset.sum_singleton, ho_bLow]
-        linarith
-    have hpay_low : M.payment bLow m ≤ C / 3 := (hvp.2 bLow m hm_in_low).trans_eq hm_bLow
-    have hupd_high : Function.update bLow m (3 * C / 4) = bHigh := by
-      ext k
-      rcases eq_or_ne k m with rfl | hkm
-      · rcases hpair with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [bLow, bHigh]
-      · simp [bLow, Function.update_of_ne hkm]
+      · simp only [bLow, Function.update_self]; linarith
+      · simpa only [bLow, Function.update_of_ne hkm] using hbHigh_nn k
+    have her_sum : ∑ k ∈ pair.erase m, bLow k = 3 * C / 4 := by
+      rw [Finset.sum_congr rfl fun k hk => Function.update_of_ne (Finset.mem_erase.mp hk).1 _ _]
+      linarith [Finset.add_sum_erase pair bHigh hm, hsum_high,
+        show bHigh m = 3 * C / 4 from ite_eq_left hm]
+    have hm_in_low : m ∈ M.serviced bLow := by_contra fun hm_not => by
+      have hmax_low := heff bLow hbLow_nn pair
+      rw [singleLinkMulticast_netWelfare, ite_eq_left ⟨m, hm⟩, ← Finset.add_sum_erase _ _ hm,
+        her_sum] at hmax_low
+      have hle : I.netWelfare bLow (M.serviced bLow) ≤ 0 :=
+        singleLinkMulticast_netWelfare_le hC.le (T := pair.erase m) (fun k hkS hke => by
+          have hkm : k ≠ m := fun h => hm_not (h ▸ hkS)
+          have hkp : k ∉ pair := fun h => hke (Finset.mem_erase.mpr ⟨hkm, h⟩)
+          simp only [bLow, Function.update_of_ne hkm, bHigh, hkp, ↓reduceIte])
+          (fun k _ => hbLow_nn k) le_rfl (by linarith)
+      linarith [show bLow m = C / 3 from Function.update_self m (C / 3) bHigh]
+    have hpay_low : M.payment bLow m ≤ C / 3 :=
+      (hvp.2 bLow m hm_in_low).trans_eq (Function.update_self m (C / 3) bHigh)
     by_cases hm_in_high : m ∈ M.serviced bHigh
-    · have hdsic_step := hdsic m bLow (3 * C / 4) hbLow_nn (by positivity)
-      rw [hupd_high] at hdsic_step
-      simp [SingleParameter.Mechanism.utility, hm_in_low, hm_in_high] at hdsic_step
+    · have hdsic_step := hdsic m bLow (3 * C / 4) hbLow_nn (by linarith)
+      have hupd : Function.update bLow m (3 * C / 4) = bHigh := by
+        simp only [bLow, Function.update_idem, Function.update_eq_self_iff, bHigh, hm, ↓reduceIte]
+      simp only [hupd, SingleParameter.Mechanism.utility, M.toSingleParameterMechanism_allocation,
+        M.toSingleParameterMechanism_payment, hm_in_low, hm_in_high, ↓reduceIte, mul_one]
+        at hdsic_step
       linarith
-    · rw [hvp.1 bHigh m hm_in_high]; positivity
-  have hp0 := hpay_le_third i₀ i₁ hne (Or.inl ⟨rfl, rfl⟩)
-  have hp1 := hpay_le_third i₁ i₀ hne.symm (Or.inr ⟨rfl, rfl⟩)
-  have hbb_eq : ∑ k ∈ M.serviced bHigh, M.payment bHigh k = C := by
-    obtain ⟨h1, h2⟩ := hbb bHigh
-    rw [singleLinkMulticast_cost] at h1 h2
-    simp only [hserv_ne, ↓reduceIte, one_mul] at h1 h2; linarith
+    · exact (hvp.1 bHigh m hm_in_high).trans_le (by linarith)
+  have hbb_ge : C ≤ ∑ k ∈ M.serviced bHigh, M.payment bHigh k := by
+    simpa only [singleLinkMulticast_cost, hserv_ne, ↓reduceIte, one_mul] using (hbb bHigh).1
   have hsum_le : ∑ k ∈ M.serviced bHigh, M.payment bHigh k ≤
       M.payment bHigh i₀ + M.payment bHigh i₁ :=
-    calc ∑ k ∈ M.serviced bHigh, M.payment bHigh k
-        ≤ ∑ k ∈ ({i₀, i₁} : Finset A), M.payment bHigh k :=
-          sum_le_of_eq_zero_outside
-            (fun k _ hk => by
-              simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hk
-              exact hpay_zero_out k hk.1 hk.2)
-            fun k _ => hnpt bHigh k
-      _ = M.payment bHigh i₀ + M.payment bHigh i₁ := Finset.sum_pair hne
-  linarith
+    (sum_le_of_eq_zero_outside (fun k _ hk => hpay_zero_out k hk)
+      fun k _ => hnpt bHigh k).trans_eq (Finset.sum_pair hne)
+  linarith [hpay_le_third i₀ hp0, hpay_le_third i₁ hp1]
 
 private theorem sum_le_harmonic_sub_mul {A : Type*}
     {b : A → ℝ} {C : ℝ} (s : ℕ) :
@@ -1925,11 +1853,9 @@ theorem exists_welfareLoss_gt_harmonic_sub_one
       have hsum_W₀ : ∑ x ∈ W₀, ξ.share W₀ x = C := by
         simpa [singleLinkMulticast_cost, hW₀_ne] using hbb_eq W₀
       obtain ⟨a, haW₀, ha_ge⟩ : ∃ a ∈ W₀, C / (W₀.card : ℝ) ≤ ξ.share W₀ a := by
-        by_contra hall
-        push Not at hall
-        have hlt := Finset.sum_lt_sum_of_nonempty hW₀_ne hall
-        have hcpos : (0 : ℝ) < W₀.card := Nat.cast_pos.mpr (Finset.card_pos.mpr hW₀_ne)
-        rw [Finset.sum_const, nsmul_eq_mul, mul_div_cancel₀ _ hcpos.ne'] at hlt; linarith
+        refine Finset.exists_le_of_sum_le hW₀_ne (le_of_eq ?_)
+        rw [hsum_W₀, Finset.sum_const, nsmul_eq_mul,
+          mul_div_cancel₀ _ (Nat.cast_pos.mpr hW₀_ne.card_pos).ne']
       let W₁ := W₀.erase a
       let seq₁ : Fin (r + 1) → A := Fin.snoc seq₀ a
       refine ⟨W₁, seq₁, by rw [Finset.card_erase_of_mem haW₀, hW₀_card]; omega, ?_, ?_, ?_⟩
@@ -1971,9 +1897,8 @@ theorem exists_welfareLoss_gt_harmonic_sub_one
           exact hshare₀ t'
         · simp only [seq₁, Fin.snoc_last, Fin.val_last]
           have hflt : (Finset.univ.filter fun s : Fin (r + 1) => Fin.last r ≤ s) =
-              {Fin.last r} :=
-            Finset.eq_singleton_iff_unique_mem.mpr
-              ⟨by simp, fun s hs => le_antisymm (Fin.le_last s) (Finset.mem_filter.mp hs).2⟩
+              {Fin.last r} := by
+            ext s; simp [Fin.last_le_iff]
           have hset_W₀ : W₁ ∪ ({Fin.last r} : Finset (Fin (r + 1))).image seq₁ = W₀ := by
             simp [Finset.image_singleton, seq₁, W₁, Finset.insert_erase haW₀]
           rw [hflt, hset_W₀, ← hW₀_card]
@@ -1999,28 +1924,25 @@ theorem exists_welfareLoss_gt_harmonic_sub_one
       (by linarith : ((n - (eqv.symm x).val : ℕ) : ℝ) ≤ 2 * n)
     dsimp only [b]; linarith
   have hserv_emp : ξ.moulinServiced b = ∅ := by
-    rcases (ξ.moulinServiced b).eq_empty_or_nonempty with hemp | hSne
-    · exact hemp
-    · exfalso
-      set S := ξ.moulinServiced b
-      let idxSet := S.image eqv.symm
-      let t₀ := idxSet.min' (hSne.image _)
-      have ha_in_S : seq t₀ ∈ S := by
-        obtain ⟨x, hxS, hxt⟩ := Finset.mem_image.mp (Finset.min'_mem idxSet (hSne.image _))
-        exact (show seq t₀ = x from (eqv.symm_apply_eq.mp hxt).symm).symm ▸ hxS
-      have hS_sub : S ⊆ W ∪ (Finset.univ.filter fun s : Fin n => t₀ ≤ s).image seq :=
-        fun x hxS => by
-        rw [hW_emp, Finset.empty_union, Finset.mem_image]
-        exact ⟨eqv.symm x, Finset.mem_filter.mpr
-          ⟨Finset.mem_univ _, Finset.min'_le idxSet _ (Finset.mem_image_of_mem _ hxS)⟩,
-          eqv.apply_symm_apply x⟩
-      have hcm_le := hcm hS_sub ha_in_S
-      have hpeel_ge := hshare t₀
-      have hwill_t₀ := (ξ.isGreatest_isWilling_moulinServiced hcm b).1 (seq t₀) ha_in_S
-      have hb_t₀ : b (seq t₀) = C / ((n - t₀.val : ℕ) : ℝ) - δ := by
-        have hsymm : eqv.symm (seq t₀) = t₀ := eqv.symm_apply_apply t₀
-        simp [b, hsymm]
-      linarith
+    refine Finset.not_nonempty_iff_eq_empty.mp fun hSne => ?_
+    set S := ξ.moulinServiced b
+    let idxSet := S.image eqv.symm
+    let t₀ := idxSet.min' (hSne.image _)
+    have ha_in_S : seq t₀ ∈ S := by
+      obtain ⟨x, hxS, hxt⟩ := Finset.mem_image.mp (Finset.min'_mem idxSet (hSne.image _))
+      exact (show seq t₀ = x from (eqv.symm_apply_eq.mp hxt).symm).symm ▸ hxS
+    have hS_sub : S ⊆ W ∪ (Finset.univ.filter fun s : Fin n => t₀ ≤ s).image seq :=
+      fun x hxS => by
+      rw [hW_emp, Finset.empty_union, Finset.mem_image]
+      exact ⟨eqv.symm x, Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, Finset.min'_le idxSet _ (Finset.mem_image_of_mem _ hxS)⟩,
+        eqv.apply_symm_apply x⟩
+    have hcm_le := hcm hS_sub ha_in_S
+    have hpeel_ge := hshare t₀
+    have hwill_t₀ := (ξ.isGreatest_isWilling_moulinServiced hcm b).1 (seq t₀) ha_in_S
+    have hb_t₀ : b (seq t₀) = C / ((n - t₀.val : ℕ) : ℝ) - δ := by
+      simp [b, eqv]
+    linarith
   have hsum_b : ∑ x : A, b x = (harmonic n : ℝ) * C - (n : ℝ) * δ := by
     rw [← Equiv.sum_comp eqv]
     simp only [b, Equiv.symm_apply_apply, Finset.sum_sub_distrib, Finset.sum_const,
@@ -2212,18 +2134,12 @@ theorem pathBottomShare_injective (k : ℕ) : Function.Injective (pathBottomShar
   have hcnt_eq : ∀ t : Fin k, cnt x t = cnt x' t := fun t => by
     have hd := hdig_eq t.val (Finset.mem_range.mpr t.isLt)
     simp only [dig, t.isLt, ↓reduceDIte] at hd
-    have h1 := Nat.div_mul_cancel (hcnt_dvd x t)
-    rw [hd] at h1
-    have hdiv_pos : 0 < L / cnt x' t :=
-      Nat.div_pos ((hcnt_bounds x' t).2.trans (Nat.self_le_factorial (k + 1))) (hcnt_bounds x' t).1
-    exact Nat.eq_of_mul_eq_mul_left hdiv_pos (h1.trans (Nat.div_mul_cancel (hcnt_dvd x' t)).symm)
+    rw [← Nat.div_div_self (hcnt_dvd x t) (Nat.factorial_ne_zero _), hd,
+      Nat.div_div_self (hcnt_dvd x' t) (Nat.factorial_ne_zero _)]
   suffices htail : ∀ m (t : Fin k), k - t.val ≤ m → x t = x' t from funext fun t => htail _ t le_rfl
   intro m
   induction m with
-  | zero =>
-    intro t hm
-    have := t.isLt
-    omega
+  | zero => exact fun t hm => absurd t.isLt (by omega)
   | succ m ih =>
     intro t hm
     have hstrict : (Finset.univ.filter fun r : Fin k => t < r ∧ x r = true) =
@@ -2286,7 +2202,6 @@ theorem mem_pathMulticast_shMechanism_serviced_iff (k : ℕ) (x y : Cslib.BitStr
     have hvt_cost_pos : 0 < I.edgeCost vt := by
       simp only [I, pathMulticast, vt,
         show ¬ (t.val + 1 = 0 ∨ t.val + 1 = k + 1) by omega, ↓reduceIte]
-      have := Nat.factorial_pos (k + 1)
       positivity
     have hcard_pos : (0 : ℝ) < ((S.filter fun j => I.tree.IsAncestor vt (I.loc j)).card : ℝ) := by
       exact_mod_cast Finset.card_pos.mpr

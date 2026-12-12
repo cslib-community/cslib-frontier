@@ -8,46 +8,32 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Games
-public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Games.Repetition
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Tactic.EncLen
 
 /-!
 # Public-coin games with polynomially many rounds
 
 Arthur–Merlin games (`Cslib.Complexity.AMPolyGameClass`, `Cslib.Complexity.AMPolyRounds`) whose
-move patterns and game shapes vary with the input length `n = (enc a).length`, computed in
-polynomial time from `n` in unary. Every fixed-pattern game `AMGameClass enc π` embeds into
-`AMPolyGameClass enc (fun _ => π)`, and every `AM[k]` embeds into `AMPolyRounds enc (fun _ => k)`.
+move patterns and game shapes (`Cslib.Complexity.GameShape`) vary with the input length
+`n = (enc a).length`, computed in polynomial time from `n` in unary.
 
-The file also supplies the dynamic polynomial-time extraction of `AMGame.copyTranscript` over
-runtime shapes (`Cslib.Complexity.AMGame.computableInPolyTime_copyTranscript_dyn`) via
-`foldlWith_spec`, plus value-preserving adjacent-Merlin merging and trailing zero-bit Arthur
-padding (`Cslib.Complexity.AMGame.value_mergeMerlin`,
-`Cslib.Complexity.AMGame.value_append_arthur_zero`).
+For any constant pattern `π`, padding each move of a dynamic polynomial-time shape to a uniform
+polynomial bound via `Cslib.Complexity.GameShape.stripPad` shows that the constant-pattern
+specialization of `AMPolyGameClass` coincides exactly with `AMGameClass`
+(`Cslib.Complexity.AMGameClass_eq_AMPolyGameClass`, `Cslib.Complexity.AMk_eq_AMPolyRounds`).
 
 ## Main definitions
 
-* `Cslib.Complexity.encAMMove`, `Cslib.Complexity.encAMShape`: encodings of `AMMove` and of
-  public-coin game shapes.
 * `Cslib.Complexity.IsAMPolyGameVerifier`, `Cslib.Complexity.AMPolyGameClass`,
   `Cslib.Complexity.AMPolyRounds`: public-coin game verifiers with input-length-dependent shapes.
 
 ## Main results
 
-* `Cslib.Complexity.AMGameClass_subset_AMPolyGameClass`,
-  `Cslib.Complexity.AMk_subset_AMPolyRounds`: constant-round classes embed into dynamic ones.
-* `Cslib.Complexity.AMGame.computableInPolyTime_copyTranscript_dyn`: `copyTranscript` is
-  polynomial-time for dynamic game shapes.
-* `Cslib.Complexity.AMGame.value_mergeMerlin`,
-  `Cslib.Complexity.AMGame.value_append_arthur_zero`: shape normalizations preserving game value.
+* `Cslib.Complexity.isAMPolyGameVerifier_iff_value`: normalized rational value characterization.
+* `Cslib.Complexity.AMGameClass_eq_AMPolyGameClass`, `Cslib.Complexity.AMk_eq_AMPolyRounds`:
+  constant-pattern dynamic public-coin games coincide with fixed-polynomial-shape games.
 
 ## References
 
@@ -63,181 +49,29 @@ public section
 
 namespace Cslib.Complexity
 
-open Finset Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
+open Finset Turing.MultiTapeTM GameShape
 
 variable {α : Type}
 
-/-- Boolean tag of a public-coin move: `false` for Arthur, `true` for Merlin. -/
-@[expose] def AMMove.toBool : AMMove → Bool
-  | .arthur => false
-  | .merlin => true
-
-/-- `AMMove.toBool` is injective. -/
-theorem AMMove.toBool_injective : Function.Injective AMMove.toBool := by
-  intro x y h
-  cases x <;> cases y <;> simp_all [AMMove.toBool]
-
-/-- Binary encoding of a public-coin move (`[false]` for Arthur, `[true]` for Merlin). -/
-@[expose] def encAMMove : AMMove ↪ List Bool :=
-  ⟨fun m => encBool m.toBool, fun _ _ h => AMMove.toBool_injective (encBool.injective h)⟩
-
-/-- Binary encoding of a public-coin game shape as a framed list of `(move, unary length)` pairs. -/
-abbrev encAMShape : List (AMMove × ℕ) ↪ List Bool :=
-  encList (encPair encAMMove encUnary)
-
-namespace AMGame
-
-/-- The total transcript length is at most the encoded length of a public-coin game shape. -/
-theorem transcriptLength_le_length_encAMShape (g : List (AMMove × ℕ)) :
-    transcriptLength g ≤ (encAMShape g).length := by
-  induction g with
-  | nil => simp [transcriptLength]
-  | cons x g ih =>
-    obtain ⟨m, n⟩ := x
-    enc_len [transcriptLength, List.map_cons, List.sum_cons, encAMShape] at ih ⊢
-
-/-- Evaluating a fixed polynomial shape `G` at unary `n` is polynomial-time. -/
-theorem computableInPolyTime_evalShape (G : List (AMMove × Polynomial ℕ)) :
-    ComputableInPolyTime (evalShape G) encUnary encAMShape := by
-  induction G with
-  | nil => exact ComputableInPolyTime.const []
-  | cons x G ih =>
-    exact (((ComputableInPolyTime.const (encOut := encAMMove) x.1).prod
-      (ComputableInPolyTime.unary_eval x.2)).cons' ih).of_enc_eq fun n => by simp [evalShape]
-
-/-- Iterative state for extracting copy `i` of a parallel repetition over a runtime shape. -/
-private abbrev CopyStepParam := ℕ × ℕ
-
-/-- One step of `copyTranscript`: extract row `i` of the `n`-bit block and drop `m * n` bits. -/
-private def copyStep (p : CopyStepParam) (st : List Bool × List Bool) (x : AMMove × ℕ) :
-    List Bool × List Bool :=
-  (st.1.drop (p.1 * x.2), st.2 ++ BitString.listRow x.2 p.2 st.1)
-
-private theorem foldl_copyStep (m i : ℕ) (g : List (AMMove × ℕ)) (w acc : List Bool) :
-    (g.foldl (copyStep (m, i)) (w, acc)).2 = acc ++ copyTranscript m i g w := by
-  induction g generalizing w acc with
-  | nil => simp [copyTranscript]
-  | cons x g ih =>
-    obtain ⟨_, n⟩ := x
-    simp only [List.foldl_cons, copyStep, ih, copyTranscript, List.append_assoc]
-
-/-- **Dynamic `copyTranscript` is polynomial-time** when `m`, `i`, the game shape `g`, and the
-repeated transcript `w` are computed in polynomial time from the input. -/
-theorem computableInPolyTime_copyTranscript_dyn {γ : Type} {encIn : γ ↪ List Bool}
-    {m i : γ → ℕ} {g : γ → List (AMMove × ℕ)} {w : γ → List Bool}
-    (hm : ComputableInPolyTime m encIn encUnary) (hi : ComputableInPolyTime i encIn encUnary)
-    (hg : ComputableInPolyTime g encIn encAMShape) (hw : ComputableInPolyTime w encIn encBits) :
-    ComputableInPolyTime (fun x => copyTranscript (m x) (i x) (g x) (w x)) encIn encBits := by
-  let eP := encPair (encPair encUnary encUnary) (encPair encBits encBits)
-  let eX := encPair encAMMove encUnary
-  have hstep : ComputableInPolyTime
-      (fun p : (CopyStepParam × (List Bool × List Bool)) × (AMMove × ℕ) =>
-        copyStep p.1.1 p.1.2 p.2)
-      (encPair eP eX) (encPair encBits encBits) := by
-    have hp := (fst eP eX).fst'
-    have hs := (fst eP eX).snd'
-    have hn := (snd eP eX).snd'
-    have hrow : ComputableInPolyTime
-        (fun p : (CopyStepParam × (List Bool × List Bool)) × (AMMove × ℕ) =>
-          BitString.listRow p.2.2 p.1.1.2 p.1.2.1) (encPair eP eX) encBits := by fun_prop
-    exact (bitsDropWithInput hs.fst' (unary_mul' hp.fst' hn)).prod
-      (bitsAppend hs.snd' hrow)
-  obtain ⟨c₁, d₁, hwlen⟩ := (show PolyBounded (fun x => (encIn x).length) (fun x => (w x).length)
-    from by simpa only [encBits_apply] using hw.polyBounded_length).exists_le
-  obtain ⟨c₂, d₂, hglen⟩ := hg.polyBounded_length.exists_le
-  have hspec := ComputableInPolyTime.foldlWith_spec
-    (encP := encPair encUnary encUnary) (encB := encPair encBits encBits)
-    (encA := encPair encAMMove encUnary) (encL := encAMShape)
-    (par := fun x => (m x, i x)) (list := g) (init := fun x => (w x, []))
-    (step := copyStep) (hm.prod hi) hg (hw.prod (ComputableInPolyTime.const [])) hstep
-    (fun x pre st => st.1.length ≤ (w x).length ∧ st.2.length = transcriptLength pre)
-    (fun x => ⟨le_rfl, rfl⟩)
-    (fun x pre st val _ hst => by
-      refine ⟨?_, ?_⟩
-      · simp only [copyStep, List.length_drop]
-        omega
-      · simp only [copyStep, List.length_append, BitString.length_listRow, hst.2,
-          transcriptLength, List.map_append, List.map_cons, List.map_nil, List.sum_append,
-          List.sum_cons, List.sum_nil, add_zero])
-    (size := fun x =>
-      (2 * c₁ + 1 + 2 * c₂) * ((encIn x).length + 1) ^ max d₁ d₂)
-    (PolyBounded.of_forall_le _ _ fun x => le_rfl)
-    (fun x pre st hpre hst => by
-      obtain ⟨sfx, hsfx⟩ := hpre
-      set P := ((encIn x).length + 1) ^ max d₁ d₂
-      have hP : 1 ≤ P := Nat.one_le_pow _ _ (Nat.succ_pos _)
-      have h1 : (w x).length ≤ c₁ * P :=
-        (hwlen x).trans
-          (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left _ _)))
-      have h2 : transcriptLength pre ≤ c₂ * P := by
-        have hlen : transcriptLength pre ≤ transcriptLength (g x) := by
-          rw [← hsfx]; simp only [transcriptLength, List.map_append, List.sum_append]
-          exact Nat.le_add_right _ _
-        exact ((hlen.trans (transcriptLength_le_length_encAMShape (g x))).trans (hglen x)).trans
-          (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right _ _)))
-      simp only [length_encPair, encBits_apply]
-      calc 2 * st.1.length + 1 + st.2.length
-          ≤ 2 * (c₁ * P) + P + 2 * (c₂ * P) := by have := hst.1; have := hst.2; omega
-        _ = (2 * c₁ + 1 + 2 * c₂) * P := by ring)
-  exact hspec.1.snd'.of_enc_eq fun x => by
-    simp only [foldl_copyStep, List.nil_append]
-
-/-- Merging consecutive Merlin moves preserves `AMGame.value true` and `AMGame.arthurBits`. -/
-@[expose] def mergeMerlin : List (AMMove × ℕ) → List (AMMove × ℕ)
-  | [] => []
-  | (.arthur, n) :: g => (.arthur, n) :: mergeMerlin g
-  | (.merlin, n) :: g =>
-    match mergeMerlin g with
-    | (.merlin, n') :: g' => (.merlin, n + n') :: g'
-    | g' => (.merlin, n) :: g'
-
-/-- `mergeMerlin` preserves `arthurBits`. -/
-theorem arthurBits_mergeMerlin (g : List (AMMove × ℕ)) :
-    arthurBits (mergeMerlin g) = arthurBits g := by
-  fun_induction mergeMerlin g <;> simp_all [arthurBits]
-
-/-- `mergeMerlin` preserves `AMGame.value true`. -/
-theorem value_mergeMerlin (g : List (AMMove × ℕ)) (f : List Bool → ℚ) :
-    value true (mergeMerlin g) f = value true g f := by
-  fun_induction mergeMerlin g generalizing f with
-  | case3 n g n' g' hmerged ih => -- (.merlin, n) :: g, merged tail starts with Merlin
-    refine (value_merge_merlin [] g' n n' f).symm.trans ?_
-    simp only [List.nil_append, ← hmerged, value_merlin_true, ih]
-  | _ => simp only [value_arthur, value_merlin_true, *] -- [], Arthur move, unmerged Merlin
-
-/-- Appending a zero-bit Arthur move preserves `arthurBits`. -/
-theorem arthurBits_append_arthur_zero (g : List (AMMove × ℕ)) :
-    arthurBits (g ++ [(.arthur, 0)]) = arthurBits g := by
-  fun_induction arthurBits g <;> simp [arthurBits, *]
-
-/-- Appending a zero-bit Arthur move preserves `AMGame.value true`. -/
-theorem value_append_arthur_zero (g : List (AMMove × ℕ)) (f : List Bool → ℚ) :
-    value true (g ++ [(.arthur, 0)]) f = value true g f := by
-  simpa using value_insert_zero true g [] .arthur f
-
-end AMGame
-
-open AMGame
-
 /-- `V` is a public-coin poly-round game verifier for `A` with dynamic shape `g` evaluated at
 the encoded input length `(enc a).length`. -/
-@[expose] def IsAMPolyGameVerifier (enc : α ↪ List Bool) (g : ℕ → List (AMMove × ℕ))
+@[expose] def IsAMPolyGameVerifier (enc : α ↪ List Bool) (g : ℕ → GameShape)
     (V : α × List Bool → Bool) (A : Set α) : Prop :=
-  ∀ a, (a ∈ A → 2 * 2 ^ arthurBits (g (enc a).length) ≤ 3 * count (g (enc a).length) fun t =>
-      V (a, t)) ∧
-    (a ∉ A → 3 * count (g (enc a).length) (fun t => V (a, t)) ≤
-      2 ^ arthurBits (g (enc a).length))
+  ∀ a, (a ∈ A → 2 * 2 ^ verifierBits (g (enc a).length) ≤ 3 * evalNat (g (enc a).length) fun t =>
+      (V (a, t)).toNat) ∧
+    (a ∉ A → 3 * evalNat (g (enc a).length) (fun t => (V (a, t)).toNat) ≤
+      2 ^ verifierBits (g (enc a).length))
 
 /-- Game-value characterization of `IsAMPolyGameVerifier`. -/
-theorem isAMPolyGameVerifier_iff_value {enc : α ↪ List Bool} {g : ℕ → List (AMMove × ℕ)}
+theorem isAMPolyGameVerifier_iff_value {enc : α ↪ List Bool} {g : ℕ → GameShape}
     {V : α × List Bool → Bool} {A : Set α} :
     IsAMPolyGameVerifier enc g V A ↔ ∀ a,
-      (a ∈ A → 2 ≤ 3 * value true (g (enc a).length) (fun t => ((V (a, t)).toNat : ℚ))) ∧
-      (a ∉ A → 3 * value true (g (enc a).length) (fun t => ((V (a, t)).toNat : ℚ)) ≤ 1) := by
+      (a ∈ A → 2 ≤ 3 * evalRat true (g (enc a).length) (fun t => ((V (a, t)).toNat : ℚ))) ∧
+      (a ∉ A → 3 * evalRat true (g (enc a).length) (fun t => ((V (a, t)).toNat : ℚ)) ≤ 1) := by
   refine forall_congr' fun a => and_congr (imp_congr_right fun _ => ?_)
     (imp_congr_right fun _ => ?_) <;>
-    (rw [← Nat.cast_le (α := ℚ)]; push_cast; rw [count_eq]
-     have hp : (0 : ℚ) < 2 ^ arthurBits (g (enc a).length) := by positivity)
+    (rw [← Nat.cast_le (α := ℚ)]; push_cast; rw [evalNat_eq_two_pow_mul_evalRat]
+     have hp : (0 : ℚ) < 2 ^ verifierBits (g (enc a).length) := by positivity)
   · rw [mul_comm (2 : ℚ), mul_left_comm (3 : ℚ)]
     exact mul_le_mul_iff_right₀ hp
   · rw [mul_left_comm (3 : ℚ)]
@@ -245,27 +79,40 @@ theorem isAMPolyGameVerifier_iff_value {enc : α ↪ List Bool} {g : ℕ → Lis
 
 /-- Problems decided by polynomial-time public-coin game verifiers whose move pattern at input
 length `n` is `π n`. -/
-@[expose] def AMPolyGameClass (enc : α ↪ List Bool) (π : ℕ → List AMMove) : Set (Set α) :=
-  {A | ∃ (g : ℕ → List (AMMove × ℕ)) (V : α × List Bool → Bool),
+@[expose] def AMPolyGameClass (enc : α ↪ List Bool) (π : ℕ → List GamePlayer) : Set (Set α) :=
+  {A | ∃ (g : ℕ → GameShape) (V : α × List Bool → Bool),
     (∀ n, (g n).map Prod.fst = π n) ∧
-      ComputableInPolyTime g encUnary encAMShape ∧
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime g encUnary encGameShape ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsAMPolyGameVerifier enc g V A}
 
 /-- `AM[k(n)]` for input-length-dependent alternating move count `k : ℕ → ℕ`, Arthur first. -/
 @[expose] def AMPolyRounds (enc : α ↪ List Bool) (k : ℕ → ℕ) : Set (Set α) :=
-  AMPolyGameClass enc (fun n => alternatingMoves .arthur (k n))
+  AMPolyGameClass enc (fun n => GamePlayer.alternating .verifier (k n))
 
-/-- Every fixed-pattern public-coin game class embeds into `AMPolyGameClass`. -/
-theorem AMGameClass_subset_AMPolyGameClass {enc : α ↪ List Bool} (π : List AMMove) :
-    AMGameClass enc π ⊆ AMPolyGameClass enc (fun _ => π) := by
-  rintro A ⟨G, V, hG, hV, hA⟩
-  refine ⟨evalShape G, V, fun n => ?_, computableInPolyTime_evalShape G, hV, hA⟩
-  simp [evalShape, ← hG]
+/-- **Constant-pattern dynamic public-coin games coincide with `AMGameClass`**: polynomial-time
+fixed-pattern shapes embed into uniform polynomial-length shapes by right-padding each move. -/
+theorem AMGameClass_eq_AMPolyGameClass {enc : α ↪ List Bool} (π : List GamePlayer) :
+    AMGameClass enc π = AMPolyGameClass enc (fun _ => π) := by
+  refine le_antisymm ?_ ?_
+  · rintro A ⟨G, V, hG, hV, hA⟩
+    refine ⟨evalShape G, V, fun n => ?_, computableInPolyTime_evalShape G, hV, hA⟩
+    simp [evalShape, ← hG]
+  · rintro A ⟨g, V, hg, hgp, hV, hA⟩
+    obtain ⟨P, hP_ge, hev⟩ := exists_poly_uniform_bound hg hgp
+    refine ⟨π.map (·, P),
+      fun x => V (x.1, stripPad (P.eval (enc x.1).length) (g (enc x.1).length) x.2),
+      by simp [Function.comp_def], by fun_prop, ?_⟩
+    rw [isAMPolyGameVerifier_iff_value] at hA
+    rw [isAMGameVerifier_iff_value]
+    intro a
+    rw [hev (enc a).length, evalRat_stripPad true (P.eval (enc a).length) (g (enc a).length)
+      (hP_ge (enc a).length) fun t => ((V (a, t)).toNat : ℚ)]
+    exact hA a
 
-/-- Every constant-round `AM[k]` embeds into `AMPolyRounds`. -/
-theorem AMk_subset_AMPolyRounds {enc : α ↪ List Bool} (k : ℕ) :
-    AMk enc k ⊆ AMPolyRounds enc (fun _ => k) :=
-  AMGameClass_subset_AMPolyGameClass _
+/-- Every constant-round `AM[k]` coincides with `AMPolyRounds enc (fun _ => k)`. -/
+theorem AMk_eq_AMPolyRounds {enc : α ↪ List Bool} (k : ℕ) :
+    AMk enc k = AMPolyRounds enc (fun _ => k) :=
+  AMGameClass_eq_AMPolyGameClass _
 
 end Cslib.Complexity

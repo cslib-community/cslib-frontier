@@ -11,19 +11,20 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Inclusions
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Substitution
-public import CslibFrontier.Computability.Complexity.Classes.PP.Closure
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Complexity.Reduction.OneOne
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
+import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
+import CslibFrontier.Computability.Complexity.Classes.PP.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-time Turing reductions and the Turing bridge
@@ -189,14 +190,10 @@ theorem isOraclePPTOn_queryWords :
       (fun words => OracleComp.interpret ProbOracleComp.query (queryWords words)) := by
   simp only [queryWords, OracleComp.interpret_map, OracleComp.interpret_iterate]
   refine Probability.IsOraclePPTOn.map (Probability.IsOraclePPTOn.iterate_of_bounded_growth
-    (stateEncoding := encPair (encList encBits) encBits) (by fun_prop) (by fun_prop) ?_
+    (stateEncoding := encProd (encList encBits) encBits) (by fun_prop) (by fun_prop) ?_
     (growth := 0) ?_) (by fun_prop)
   · simp only [interpret_queryWordsStep]
-    refine Probability.IsOraclePPTOn.cond (by fun_prop)
-      (ComputableInPolyTime.id'.isOraclePPTOn) ?_
-    exact Probability.IsOraclePPTOn.map_with
-      (Probability.IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop))
-      (by fun_prop)
+    realize_ppt
   · intro state next hnext
     rw [interpret_queryWordsStep] at hnext
     obtain ⟨words, acc⟩ := state
@@ -253,7 +250,7 @@ theorem computableInPolyTimeWithOracle_map_mem (O : Set (List Bool)) :
 of queries `(r, q)` is polynomial time relative to the encoded oracle language `encB '' B`. -/
 theorem computableInPolyTimeWithOracle_truthTableAnswers {r : α → ℕ} {q : α × ℕ → β}
     (hr : ComputableInPolyTime r encA encUnary)
-    (hq : ComputableInPolyTime q (encPair encA encUnary) encB) :
+    (hq : ComputableInPolyTime q (encProd encA encUnary) encB) :
     ComputableInPolyTimeWithOracle (encB '' B) (truthTableAnswers (q ⁻¹' B) r) encA encBits := by
   classical
   have hbatch : ComputableInPolyTime

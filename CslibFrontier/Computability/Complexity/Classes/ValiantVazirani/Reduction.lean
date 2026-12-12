@@ -25,6 +25,7 @@ import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Probability.PairwiseIndependentHash.Shift
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Fin.Tuple.Take
 import Mathlib.Data.List.GetD
 
@@ -80,7 +81,7 @@ abbrev Var := ℕ ⊕ (ℕ × ℕ)
 
 /-- The encoding of the variables of the reduced formula: original variables in binary, auxiliary
 indices in unary. -/
-def encVar : Var ↪ List Bool := encSum encNat (encPair encUnary encUnary)
+def encVar : Var ↪ List Bool := encSum encNat (encProd encUnary encUnary)
 
 /-- Clauses forcing `next = prev ^^ (bit && x)`. -/
 def stepClauses (bit : Bool) (next prev x : Var) : CNF Var :=
@@ -123,7 +124,7 @@ def reduce (x : CNF ℕ × List Bool) : CNF ℕ :=
 theorem computableInPolyTime_stepClauses :
     ComputableInPolyTime (fun p : Bool × Var × Var × Var =>
       stepClauses p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair encBool (encPair encVar (encPair encVar encVar))) (encCNFOver encVar) := by
+      (encProd encBool (encProd encVar (encProd encVar encVar))) (encCNFOver encVar) := by
   unfold stepClauses encVar
   fun_prop
 
@@ -132,7 +133,7 @@ theorem computableInPolyTime_stepClauses :
 theorem computableInPolyTime_rowClauses :
     ComputableInPolyTime (fun p : List ℕ × ℕ × List Bool × Bool =>
       rowClauses p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair (encList encNat) (encPair encUnary (encPair encBits encBool)))
+      (encProd (encList encNat) (encProd encUnary (encProd encBits encBool)))
       (encCNFOver encVar) := by
   unfold rowClauses encVar
   fun_prop
@@ -141,7 +142,7 @@ theorem computableInPolyTime_rowClauses :
 @[fun_prop]
 theorem computableInPolyTime_hashCNF :
     ComputableInPolyTime (fun p : List ℕ × ℕ × List Bool => hashCNF p.1 p.2.1 p.2.2)
-      (encPair (encList encNat) (encPair encUnary encBits)) (encCNFOver encVar) := by
+      (encProd (encList encNat) (encProd encUnary encBits)) (encCNFOver encVar) := by
   unfold hashCNF
   fun_prop
 
@@ -171,23 +172,23 @@ private theorem binaryValue_take_hashBits (φ : CNF ℕ) (r : List Bool) :
 followed by the raw random bits. -/
 @[fun_prop]
 theorem computableInPolyTime_reduce :
-    ComputableInPolyTime reduce (encPair encCNF encBits) encCNF := by
+    ComputableInPolyTime reduce (encProd encCNF encBits) encCNF := by
   have h : reduce = fun x : CNF ℕ × List Bool =>
       reduceWith x.1 (BitString.boundedBinaryValue (2 * x.1.vars.length + 5)
         (x.2.take (Nat.log 2 (x.1.vars.length + 2) + 1)))
         (x.2.drop (Nat.log 2 (x.1.vars.length + 2) + 1)) :=
     funext fun x => by rw [reduce, binaryValue_take_hashBits]; rfl
   have hvars : ComputableInPolyTime (fun x : CNF ℕ × List Bool => x.1.vars)
-      (encPair (encList (encList (encPair encNat encBool))) encBits) (encList encNat) :=
+      (encProd (encList (encList (encProd encNat encBool))) encBits) (encList encNat) :=
     (CNF.computableInPolyTime_vars encNat).comp (by fun_prop)
   have hinl : ComputableInPolyTime
       (fun x : CNF ℕ × List Bool => CNF.relabel (Sum.inl : ℕ → ℕ ⊕ ℕ × ℕ) x.1)
-      (encPair (encList (encList (encPair encNat encBool))) encBits)
-      (encList (encList (encPair (encSum encNat (encPair encUnary encUnary)) encBool))) :=
+      (encProd (encList (encList (encProd encNat encBool))) encBits)
+      (encList (encList (encProd (encSum encNat (encProd encUnary encUnary)) encBool))) :=
     (CNF.computableInPolyTime_relabel (by fun_prop)).comp (by fun_prop)
   have hsplit : ComputableInPolyTime (CNF.relabel splitVarToNat)
-      (encList (encList (encPair (encSum encNat (encPair encUnary encUnary)) encBool)))
-      (encList (encList (encPair encNat encBool))) :=
+      (encList (encList (encProd (encSum encNat (encProd encUnary encUnary)) encBool)))
+      (encList (encList (encProd encNat encBool))) :=
     CNF.computableInPolyTime_relabel computableInPolyTime_splitVarToNat
   rw [h]
   unfold reduceWith encCNF
@@ -629,26 +630,24 @@ theorem two_pow_le_two_mul_card_exists_row {M W : ℕ} (hM : 0 < M) (good : List
   set s := Finset.univ.filter fun b : Fin W → Bool => good (List.ofFn b) with hs
   have hMq : (0 : ℚ) < M := Nat.cast_pos.2 hM
   have hq : (3 / (32 * M) : ℚ) ≤ (s.dens : ℚ) := by
-    rw [Finset.dens, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-    push_cast
-    rw [div_le_div_iff₀ (by positivity) (by positivity)]
-    linarith [show (3 * 2 ^ W : ℚ) ≤ 32 * M * s.card by exact_mod_cast hgood]
+    rw [Finset.dens, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, NNRat.cast_div,
+      NNRat.cast_natCast, NNRat.cast_natCast, div_le_div_iff₀ (by positivity) (by positivity)]
+    cast_linarith
   have h11 : (1 : ℚ) ≤ (Fintype.card (Fin (11 * M)) : ℚ) * (3 / (32 * M)) := by
     rw [Fintype.card_fin]
     push_cast
     field_simp
     norm_num
   have h := Fintype.half_le_dens_filter_exists_apply_mem (ι := Fin (11 * M)) (s := s) (𝕜 := ℚ)
-    (by positivity) hq h11
+    hq h11
   have hcard : (Finset.univ.filter fun r : Fin (11 * M * W) → Bool =>
       ∃ b ∈ BitString.listRows (11 * M) W (List.ofFn r), good b).card =
       (Finset.univ.filter fun ω : Fin (11 * M) → BitString W => ∃ j, ω j ∈ s).card :=
     Finset.card_equiv BitString.blocksEquiv fun r => by simp [BitString.listRows_eq_ofFn, hs]
   rw [Finset.dens, Fintype.card_fun, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-    Fintype.card_fin, ← hcard] at h
-  push_cast at h
-  rw [le_div_iff₀ (by positivity), ← pow_mul, mul_comm W] at h
-  exact_mod_cast (by push_cast; linarith : ((2 ^ (11 * M * W) : ℕ) : ℚ) ≤
+    Fintype.card_fin, ← hcard, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast,
+    le_div_iff₀ (by positivity), ← pow_mul, mul_comm W] at h
+  exact_mod_cast (by cast_linarith : ((2 ^ (11 * M * W) : ℕ) : ℚ) ≤
     ((2 * (Finset.univ.filter fun r : Fin (11 * M * W) → Bool =>
       ∃ b ∈ BitString.listRows (11 * M) W (List.ofFn r), good b).card : ℕ) : ℚ))
 

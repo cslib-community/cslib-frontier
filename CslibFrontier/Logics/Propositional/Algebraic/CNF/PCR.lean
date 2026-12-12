@@ -12,6 +12,8 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CNF
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 import CslibFrontier.Foundations.Data.MvPolynomial.CoefficientDegree
+import CslibFrontier.Foundations.Data.MvPolynomial.Support
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # The squarefree CNF encoding for polynomial calculus resolution
@@ -101,17 +103,12 @@ semiring, including the trivial one. -/
 theorem Clause.card_support_toPCRPoly_le (c : Clause V) : (c.toPCRPoly R).support.card ≤ 1 := by
   classical
   erw [Clause.toPCRPoly, ← monomial_sum_one]
-  exact (Finset.card_le_card support_monomial_subset).trans_eq (Finset.card_singleton _)
+  exact card_support_monomial_le_one _ _
 
 /-- The degree of the squarefree polynomial is at most the number of distinct literals. -/
 theorem Clause.totalDegree_toPCRPoly_le (c : Clause V) : (c.toPCRPoly R).totalDegree ≤ c.width := by
   classical
-  unfold Clause.toPCRPoly Clause.width
-  calc
-    _ ≤ ∑ l ∈ c.toFinset, (X l.negate : MvPolynomial (Literal V) R).totalDegree :=
-      totalDegree_finsetProd _ _
-    _ ≤ ∑ _ ∈ c.toFinset, 1 := Finset.sum_le_sum fun l _ => totalDegree_X_le l.negate
-    _ = _ := by simp
+  total_degree [Clause.toPCRPoly, Clause.width]
 
 /-- A squarefree clause polynomial is zero at a satisfying Boolean assignment and one at a
 falsifying assignment. -/
@@ -163,10 +160,8 @@ theorem card_support_complementAxiom_le (v : V) :
 
 /-- A complementarity equation has degree at most one. -/
 theorem totalDegree_complementAxiom_le (v : V) :
-    (complementAxiom v : MvPolynomial (Literal V) R).totalDegree ≤ 1 :=
-  (totalDegree_sub _ _).trans
-    (max_le ((totalDegree_add _ _).trans
-      (max_le (totalDegree_X_le _) (totalDegree_X_le _))) (by simp))
+    (complementAxiom v : MvPolynomial (Literal V) R).totalDegree ≤ 1 := by
+  total_degree [complementAxiom]
 
 variable (V R) in
 /-- The PCR axioms: a complementarity equation for each original variable, followed by the

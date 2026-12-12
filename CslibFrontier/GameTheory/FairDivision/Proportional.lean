@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.FairDivision.Basic
 public import Cslib.Algorithms.Lean.Query.Bounds
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Algorithms.Lean.Query.FreeM.MOfFn
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Tactic.FinCases
@@ -469,39 +470,32 @@ noncomputable def evenPazQ (n : ℕ) :
 private theorem clog_half_le_pred {m : ℕ} (hm : 2 ≤ m) :
     Nat.clog 2 (m / 2) ≤ Nat.clog 2 m - 1 ∧
       Nat.clog 2 (m - m / 2) ≤ Nat.clog 2 m - 1 := by
-  have hr_pos : 1 ≤ Nat.clog 2 m := Nat.clog_pos Nat.one_lt_two (by omega)
-  have hpow : m ≤ 2 ^ Nat.clog 2 m := Nat.le_pow_clog Nat.one_lt_two m
-  have hexp : 2 ^ Nat.clog 2 m = 2 * 2 ^ (Nat.clog 2 m - 1) := by
-    rw [← pow_succ', Nat.sub_add_cancel hr_pos]
-  exact ⟨(Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (by omega),
-    (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (by omega)⟩
+  have h1 : 1 ≤ Nat.clog 2 m := by nat_log
+  have h2 : m ≤ 2 * 2 ^ (Nat.clog 2 m - 1) := by nat_log
+  exact ⟨by nat_log, by nat_log⟩
 
 private theorem countQueries_evenPazAux_le (n : ℕ)
     (oracle : {ι : Type} → RWQuery (Fin n) ι → ι) :
     ∀ (m : ℕ) (a b : ℝ) (agents : Fin m → Fin n),
       (evenPazAux n m a b agents).countQueries oracle ≤ 2 * m * Nat.clog 2 m := by
-  intro m
-  induction m using Nat.strongRecOn with
-  | ind m ih =>
-    intro a b agents
-    unfold evenPazAux
-    split_ifs with hm0 hm1
-    · simp only [hm0, FreeM.countQueries_pure, Nat.mul_zero, Nat.zero_mul, le_refl]
-    · simp only [hm1, FreeM.countQueries_pure, Nat.clog_one_right, Nat.mul_zero, le_refl]
-    · simp only [FreeM.countQueries_bind, FreeM.countQueries_pure, add_zero,
-        Cslib.FreeM.eval_mOfFn]
-      rw [countQueries_mOfFn_const oracle _ (fun _ => countQueries_evenPazMarkQuery _ _ _ _ _ _)]
-      obtain ⟨hlogL, hlogR⟩ := clog_half_le_pred (m := m) (by omega)
-      have hr_pos : 1 ≤ Nat.clog 2 m := Nat.clog_pos (by omega) (by omega)
-      calc _ ≤ m * 2 + (2 * (m / 2) * Nat.clog 2 (m / 2) +
-            2 * (m - m / 2) * Nat.clog 2 (m - m / 2)) :=
-            Nat.add_le_add_left (Nat.add_le_add (ih (m / 2) (by omega) _ _ _)
-              (ih (m - m / 2) (by omega) _ _ _)) _
-        _ ≤ m * 2 + (2 * (m / 2) * (Nat.clog 2 m - 1) +
-            2 * (m - m / 2) * (Nat.clog 2 m - 1)) := by gcongr
-        _ = 2 * m * Nat.clog 2 m := by
-            zify [Nat.div_le_self m 2, hr_pos]
-            ring
+  intro m a b agents
+  fun_induction evenPazAux n m a b agents with
+  | case1 a b agents => simp
+  | case2 a b agents hm0 => simp
+  | case3 m a b agents hm0 hm1 k ihL ihR =>
+    simp only [FreeM.countQueries_bind, FreeM.countQueries_pure, add_zero,
+      Cslib.FreeM.eval_mOfFn]
+    rw [countQueries_mOfFn_const oracle _ (fun _ => countQueries_evenPazMarkQuery _ _ _ _ _ _)]
+    obtain ⟨hlogL, hlogR⟩ := clog_half_le_pred (m := m) (by omega)
+    have hr_pos : 1 ≤ Nat.clog 2 m := Nat.clog_pos (by omega) (by omega)
+    calc _ ≤ m * 2 + (2 * (m / 2) * Nat.clog 2 (m / 2) +
+          2 * (m - m / 2) * Nat.clog 2 (m - m / 2)) :=
+          Nat.add_le_add_left (Nat.add_le_add (ihL _) (ihR _)) _
+      _ ≤ m * 2 + (2 * (m / 2) * (Nat.clog 2 m - 1) +
+          2 * (m - m / 2) * (Nat.clog 2 m - 1)) := by gcongr
+      _ = 2 * m * Nat.clog 2 m := by
+          zify [Nat.div_le_self m 2, hr_pos]
+          ring
 
 /-- **Even–Paz `O(n log n)` Robertson–Webb query bound:** `evenPazQ n` makes at most
 `2 * n * Nat.clog 2 n` queries against every oracle. -/

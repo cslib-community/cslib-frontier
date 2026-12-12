@@ -114,7 +114,7 @@ theorem computableInPolyTime_detRows_map {γ : Type} {encIn : γ ↪ List Bool}
     {verts : γ → List ℕ} {entry : γ → ℕ → ℕ → ℤ}
     (hverts : ComputableInPolyTime verts encIn (encList encNat))
     (hentry : ComputableInPolyTime (fun p : (γ × ℕ) × ℕ => entry p.1.1 p.1.2 p.2)
-      (encPair (encPair encIn encNat) encNat) encIntBin) :
+      (encProd (encProd encIn encNat) encNat) encIntBin) :
     ComputableInPolyTime
       (fun x => Cslib.Circuits.Rational.detRows
         ((verts x).map fun u => (verts x).map fun v => entry x u v))

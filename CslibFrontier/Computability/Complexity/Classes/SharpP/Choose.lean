@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Closure
 public import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.BitString.WordCount
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Binomial coefficients of #P counts
@@ -62,7 +60,7 @@ def subsetTest (acc : List Bool → Bool) (K Z k : ℕ) (zs : List Bool) : Bool 
 theorem computableInPolyTime_subsetTest {γ : Type} {input : γ ↪ List Bool}
     {acc : γ → List Bool → Bool}
     (hacc : ComputableInPolyTime (fun p : γ × List Bool => acc p.1 p.2)
-      (encPair input encBits) encBool)
+      (encProd input encBits) encBool)
     {K Z k : γ → ℕ} {zs : γ → List Bool}
     (hK : ComputableInPolyTime K input encUnary)
     (hZ : ComputableInPolyTime Z input encUnary)
@@ -170,12 +168,10 @@ theorem choose_mem {f g : α → ℕ} (hf : f ∈ SharpP enc)
     (fun a => (f a).choose (g a)) ∈ SharpP enc := by
   obtain ⟨q, V, hV, hf⟩ := mem_SharpP.mp hf
   let Z : α → ℕ := fun a => q.eval (enc a).length
-  have hZ : ComputableInPolyTime Z enc encUnary := by fun_prop
   convert mem_SharpP_of_polyTime_length
     (V := fun x : α × List Bool => subsetTest (fun w => V (x.1, w)) (g x.1) (Z x.1) (g x.1) x.2)
-    (by fun_prop) (ComputableInPolyTime.unary_mul.comp (hg.prod hZ)) using 1
+    (r := fun a => g a * Z a) (by polytime [Z]) (by polytime [Z]) using 1
   ext a
-  change _ = acceptCount _ a (g a * Z a)
   rw [hf a]
   exact (card_filter_subsetTest (fun w => V (a, w)) (Z a) le_rfl).symm
 

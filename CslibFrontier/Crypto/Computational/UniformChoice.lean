@@ -12,9 +12,8 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # One negligible bound for a bounded family of tests
@@ -78,15 +77,12 @@ theorem isPPTOn_test {α : Type} {input : α ↪ List Bool}
     (hbound : ComputableInPolyTime bound input encUnary)
     (hreal : IsPPTOn input encBits real)
     (hideal : IsPPTOn input encBits ideal)
-    (hadversary : IsPPTOn (encPair (encPair input encUnary) encBits) encBool
+    (hadversary : IsPPTOn (encProd (encProd input encUnary) encBits) encBool
       (fun a => adversary a.1.1 a.1.2 a.2))
     (hchallenge : ComputableInPolyTime challenge input encBits) :
     IsPPTOn input encBool
       (fun a => test (bound a) (real a) (ideal a) (adversary a) (challenge a)) := by
-  unfold test
-  apply IsPPTOn.bind_with (left := encUnary)
-  · fun_prop
-  · apply isPPTOn_calibratedTest <;> ppt
+  realize_ppt [test, calibratedTest]
 
 /-- The challenge commutes with the independent index and calibration trial. -/
 theorem eval_bind_test (bound : ℕ) (real ideal source : ProbComp (List Bool))
@@ -145,15 +141,13 @@ theorem ComputationallyIndistinguishable.uniform_bound
     (hideal : IsPPTOn encUnary encBits ideal)
     (hbound : ComputableInPolyTime bound encUnary encUnary)
     (adversary : ℕ → ℕ → List Bool → ProbComp Bool)
-    (hadversary : IsPPTOn (encPair (encPair encUnary encUnary) encBits)
+    (hadversary : IsPPTOn (encProd (encProd encUnary encUnary) encBits)
       encBool (fun a => adversary a.1.1 a.1.2 a.2)) :
     ∃ ε : ℕ → ℝ≥0, Negligible ε ∧ ∀ n index, index ≤ bound n →
       Game.advantage (ProbComp.eval (real n >>= adversary n index))
         (ProbComp.eval (ideal n >>= adversary n index)) ≤ ε n := by
   let reduction := fun n => UniformChoice.test (bound n) (real n) (ideal n) (adversary n)
-  have hreduce : IsPPT encBool reduction := by
-    unfold reduction
-    ppt
+  have hreduce : IsPPT encBool reduction := by realize_ppt [reduction]
   have hnegligible : Negligible (fun n =>
       Game.advantage (ProbComp.eval (real n >>= reduction n))
         (ProbComp.eval (ideal n >>= reduction n))) := by

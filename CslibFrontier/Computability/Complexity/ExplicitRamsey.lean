@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Nagy
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
@@ -197,8 +197,8 @@ private theorem nagyIsLabel_eq :
 /-- Adjacency on names is polynomial time in the binary lengths of the two names, uniformly in
 `t`. -/
 theorem computableInPolyTime_nagyAdj :
-    ComputableInPolyTime nagyAdj (encPair (encPair encNat (encPair encNat encNat))
-      (encPair encNat (encPair encNat encNat))) encBool := by
+    ComputableInPolyTime nagyAdj (encProd (encProd encNat (encProd encNat encNat))
+      (encProd encNat (encProd encNat encNat))) encBool := by
   rw [nagyAdj_eq]
   simp only [exactlyOne, memTriple_eq]
   fun_prop
@@ -206,7 +206,7 @@ theorem computableInPolyTime_nagyAdj :
 /-- Names are recognized in polynomial time in the binary lengths of `t` and the name. -/
 theorem computableInPolyTime_nagyIsLabel :
     ComputableInPolyTime nagyIsLabel
-      (encPair encNat (encPair encNat (encPair encNat encNat))) encBool := by
+      (encProd encNat (encProd encNat (encProd encNat encNat))) encBool := by
   rw [nagyIsLabel_eq]
   fun_prop
 

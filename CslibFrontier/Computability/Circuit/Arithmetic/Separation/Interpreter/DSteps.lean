@@ -45,6 +45,8 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.Separation.Interpreter
 
+open Cslib.BitString (lsbValue)
+
 open Cslib.Circuits.Arithmetic.Separation.Interpreter.Tree
 
 variable {A : Type} [CommRing A] {θ : List Bool → A}
@@ -139,10 +141,10 @@ private theorem get_reg {S : Fm} {y W : Tree} {p : List Bool} {k : ℕ}
   exact this
 
 theorem dstepF_does (n : List Bool) (st : DStep) (W : Tree) : ∃ Q,
-    Does θ (dstepF n) (.cons st.tree W) Q (st.cost (KT.val n) n.length (gets W)) ∧
-    (∀ q ∈ Q, gets q.2 ∈ st.exec (KT.val n) (gets W)) ∧
+    Does θ (dstepF n) (.cons st.tree W) Q (st.cost (lsbValue n) n.length (gets W)) ∧
+    (∀ q ∈ Q, gets q.2 ∈ st.exec (lsbValue n) (gets W)) ∧
     ∀ Φ : (List Bool → Tree) → A,
-        wsum Q (fun o => Φ (gets o)) = ((st.exec (KT.val n) (gets W)).map Φ).sum := by
+        wsum Q (fun o => Φ (gets o)) = ((st.exec (lsbValue n) (gets W)).map Φ).sum := by
   cases st with
   | check p =>
     have hg : Gives θ (getF (.tl (.hd .id)) (.tl .id)) (.cons (DStep.check p).tree W) (tget p W)
@@ -321,38 +323,30 @@ theorem execAll_append (m : ℕ) (sts sts' : List DStep) (σ : List Bool → Tre
 theorem dstepsF_does (n : List Bool) (sts : List DStep)
     {wf : Fm} {x W : Tree} {cw : ℕ} (hw : Gives θ wf x W cw)
     {I : List DStep → (List Bool → Tree) → Prop} {c : DStep → ℕ}
-    (hI : ∀ st sts' σ, I (st :: sts') σ → st.cost (KT.val n) n.length σ ≤ c st ∧
-      ∀ σ' ∈ st.exec (KT.val n) σ, I sts' σ') (hW : I sts (gets W)) : ∃ Q,
+    (hI : ∀ st sts' σ, I (st :: sts') σ → st.cost (lsbValue n) n.length σ ≤ c st ∧
+      ∀ σ' ∈ st.exec (lsbValue n) σ, I sts' σ') (hW : I sts (gets W)) : ∃ Q,
     Does θ (dstepsF n sts wf) x Q (cw + (sts.map fun st => c st + 30).sum + 30) ∧
-    (∀ q ∈ Q, gets q.2 ∈ execAll (KT.val n) sts (gets W)) ∧
+    (∀ q ∈ Q, gets q.2 ∈ execAll (lsbValue n) sts (gets W)) ∧
     ∀ Φ : (List Bool → Tree) → A,
-        wsum Q (fun o => Φ (gets o)) = ((execAll (KT.val n) sts (gets W)).map Φ).sum := by
+        wsum Q (fun o => Φ (gets o)) = ((execAll (lsbValue n) sts (gets W)).map Φ).sum := by
   choose f hf1 hf2 hf3 using fun st W => dstepF_does (θ := θ) n st W
   -- a function of trees
-  classical
-  let F : Tree → Tree → List (A × Tree) := fun t W => if h : ∃ st : DStep,
-      st.tree = t then f h.choose W else []
-  have hF : ∀ st : DStep, ∃ st' : DStep, st'.tree = st.tree ∧ ∀ W, F st.tree W = f st' W := by
-    intro st
-    have h : ∃ st' : DStep, st'.tree = st.tree := ⟨st, rfl⟩
-    exact ⟨h.choose, h.choose_spec, fun W => dite_eq_left h⟩
-  have hinj : ∀ st st' : DStep, st.tree = st'.tree → st = st' := by
+  have hinj : Function.Injective DStep.tree := by
     have hob : ∀ a b : List Bool, ofBits a = ofBits b → a = b := fun a b h => by
       rw [← path_ofBits a, h, path_ofBits]
     intro st st' h
     cases st <;> cases st' <;> simp only [DStep.tree, Tree.cons.injEq, num] at h <;>
-      simp only [reduceCtorEq, false_and, and_false, true_and, ] at h
+      simp only [reduceCtorEq, false_and, and_false, true_and] at h
     · rw [hob _ _ h.1, h.2]
     · rw [hob _ _ h.1, hob _ _ h.2.1, hob _ _ h.2.2.1, h.2.2.2]
     · rw [hob _ _ h.1, hob _ _ h.2]
     · rw [hob _ _ h]
-  have hF' : ∀ (st : DStep) W, F st.tree W = f st W := by
-    intro st W
-    obtain ⟨st', h1, h2⟩ := hF st
-    rw [h2, hinj _ _ h1]
+  let F : Tree → Tree → List (A × Tree) := Function.extend DStep.tree f (fun _ _ => [])
+  have hF' : ∀ (st : DStep) W, F st.tree W = f st W := fun st W =>
+    congrFun (hinj.extend_apply f _ st) W
   have hsum : ∀ (sts : List DStep) (W : Tree) (Φ : (List Bool → Tree) → A),
       wsum (foldW F (sts.map DStep.tree) W) (fun o => Φ (gets o)) =
-          ((execAll (KT.val n) sts (gets W)).map Φ).sum := by
+          ((execAll (lsbValue n) sts (gets W)).map Φ).sum := by
     intro sts
     induction sts with
     | nil =>
@@ -363,7 +357,7 @@ theorem dstepsF_does (n : List Bool) (sts : List DStep)
       rw [List.map_cons, foldW, wsum_bindW, sum_execAll_cons, ← hf3 st W, hF']
       exact wsum_congr fun q _ => ih q.2 Φ
   have hmem : ∀ (sts : List DStep) (W : Tree), ∀ q ∈ foldW F (sts.map DStep.tree) W,
-      gets q.2 ∈ execAll (KT.val n) sts (gets W) := by
+      gets q.2 ∈ execAll (lsbValue n) sts (gets W) := by
     intro sts
     induction sts with
     | nil =>
@@ -378,12 +372,8 @@ theorem dstepsF_does (n : List Bool) (sts : List DStep)
       rw [hF'] at hq1
       rw [e, execAll, List.mem_flatMap]
       exact ⟨_, hf2 st W q1 hq1, ih q1.2 r hr⟩
-  let d : Tree → ℕ := fun t => if h : ∃ st : DStep, st.tree = t then c h.choose else 0
-  have hd : ∀ st : DStep, d st.tree = c st := by
-    intro st
-    have h : ∃ st' : DStep, st'.tree = st.tree := ⟨st, rfl⟩
-    have h1 : d st.tree = c h.choose := dite_eq_left h
-    rw [h1, hinj _ _ h.choose_spec]
+  let d : Tree → ℕ := Function.extend DStep.tree c (fun _ => 0)
+  have hd : ∀ st : DStep, d st.tree = c st := hinj.extend_apply c _
   have hfold := foldF_does (f := F) (xs := sts.map DStep.tree) (d := d)
     (Inv := fun ys W => ∃ sts' : List DStep, ys = sts'.map DStep.tree ∧ I sts' (gets W)) hw
     (Gives.quote (θ := θ) (listT (sts.map DStep.tree)) x) (step := dstepF n) (by

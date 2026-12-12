@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Distributed.ABD.Basic
 import CslibFrontier.Computability.Distributed.ABD.Protocol
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # The `2t + 1` resilience threshold for asynchronous linearizable atomic registers
@@ -79,14 +78,6 @@ namespace Protocol
 variable {P S M V : Type*} [Fintype P] [DecidableEq P] [DecidableEq M]
   (π : Protocol P S M V)
 
-omit [Fintype P] [DecidableEq P] [DecidableEq M] in
-private lemma extract_isDrainAction (F : Finset P) (xs : ωSequence (Action P M V)) {k₀ k₁ : ℕ}
-    (hdrain : ∀ j, k₀ ≤ j → IsDrainAction F (xs j)) :
-    ∀ a ∈ xs.extract k₀ k₁, IsDrainAction F a := fun a ha => by
-  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ha
-  rw [xs.get_extract (by simpa [ωSequence.length_extract] using hi)]
-  exact hdrain (k₀ + i) (Nat.le_add_right k₀ i)
-
 omit [Fintype P] in
 /-- Along any finite sequence of `IsDrainAction F` transitions:
 1. `history.length` does not change;
@@ -111,7 +102,9 @@ private lemma mTr_drain_preserves {F : Finset P} {s₀ s₁ : State P S M V}
     have hrest : ∀ b ∈ xl', IsDrainAction F b := fun b hb => hdrain b (List.mem_cons_of_mem a hb)
     cases a with
     | invoke _ _ => exact False.elim ha
-    | stutter => obtain rfl := htr; exact ih hrest hresp₀
+    | stutter =>
+      obtain rfl := htr
+      exact ih hrest hresp₀
     | deliver m =>
       obtain ⟨_, rfl⟩ := htr
       have hmdest : m.dest ∉ F := ha
@@ -185,7 +178,9 @@ private lemma simAfterRead_mTr {A B : Finset P} (hcover : ∀ p : P, p ∈ A ∨
     have hrest : ∀ x ∈ xl', IsDrainAction A x := fun x hx => hdrain x (List.mem_cons_of_mem a hx)
     cases a with
     | invoke _ _ => exact False.elim ha
-    | stutter => obtain rfl := htr; exact ih hrest hsim
+    | stutter =>
+      obtain rfl := htr
+      exact ih hrest hsim
     | deliver e =>
       obtain ⟨he_mem, rfl⟩ := htr
       have hedB : e.dest ∈ B := (hcover e.dest).resolve_left ha
@@ -232,12 +227,11 @@ the initial value `v₀`. -/
 private lemma read_eq_init_of_singleton_linearizable {v₀ r : V} {b₀ : P} {stp : ℕ}
     (hlin : Linearizable v₀ ([⟨b₀, .read, 0, .doneRead stp r⟩] : List (OpRecord P V))) :
     r = v₀ := by
-  obtain ⟨seq, hnd, hcomp, _, hvalid⟩ := hlin
-  obtain ⟨hin_bounds, _⟩ := (seqValid_iff_registerValAfter v₀ _ seq).mp hvalid
-  have hperm : seq.Perm [0] :=
-    (List.perm_ext_iff_of_nodup hnd (by decide)).mpr fun x =>
-      ⟨fun hx => by have := (hin_bounds x hx).1; simp at this ⊢; omega,
-       fun hx => (List.mem_singleton.mp hx) ▸ hcomp 0 (by simp) rfl⟩
+  obtain ⟨seq, hlin⟩ := hlin
+  have hperm : seq.Perm [0] := hlin.perm_range_of_all_completed fun i hi => by
+    obtain rfl : i = 0 := Nat.lt_one_iff.mp hi
+    rfl
+  have hvalid := hlin.valid
   rw [List.perm_singleton.mp hperm] at hvalid
   simpa [seqValid] using hvalid
 
@@ -250,22 +244,22 @@ private lemma not_linearizable_write_then_stale_read {v₀ v₁ : V} (hne : v₁
     ¬ Linearizable v₀
       ([⟨a₀, .write v₁, 0, .doneWrite stp₁⟩, ⟨b₀, .read, inv₂, .doneRead stp₂ v₀⟩] :
         List (OpRecord P V)) := by
-  rintro ⟨seq, hnd, hcomp, hprec_ord, hvalid⟩
-  let hist : List (OpRecord P V) :=
-    [⟨a₀, .write v₁, 0, .doneWrite stp₁⟩, ⟨b₀, .read, inv₂, .doneRead stp₂ v₀⟩]
-  obtain ⟨hin_bounds, _⟩ := (seqValid_iff_registerValAfter v₀ hist seq).mp hvalid
-  have h0 : 0 ∈ seq := hcomp 0 (by simp) rfl
-  have h1 : 1 ∈ seq := hcomp 1 (by simp) rfl
+  rintro ⟨seq, hlin⟩
+  have h0 : 0 ∈ seq := hlin.complete 0 (by simp) rfl
+  have h1 : 1 ∈ seq := hlin.complete 1 (by simp) rfl
   have hidx01 : seq.idxOf 0 < seq.idxOf 1 :=
-    hprec_ord 0 h0 1 h1 ⟨by simp, by simp, stp₁, rfl, hlt⟩
-  have hperm : seq.Perm [0, 1] :=
-    (List.perm_ext_iff_of_nodup hnd (by decide)).mpr fun x =>
-      ⟨fun hx => by have := (hin_bounds x hx).1; simp [hist] at this ⊢; omega,
-       by simp only [List.mem_cons, List.not_mem_nil, or_false]; rintro (rfl | rfl) <;> assumption⟩
+    hlin.respects_prec 0 h0 1 h1 ⟨by simp, by simp, stp₁, rfl, hlt⟩
+  have hperm : seq.Perm [0, 1] := hlin.perm_range_of_all_completed fun i hi => by
+    rcases i with _ | _ | i
+    · rfl
+    · rfl
+    · simp at hi
   obtain ⟨a, b, rfl⟩ := List.length_eq_two.mp hperm.length_eq
-  have hab : (a = 0 ∧ b = 1) ∨ (a = 1 ∧ b = 0) := by simp at h0 h1; omega
+  have hab : (a = 0 ∧ b = 1) ∨ (a = 1 ∧ b = 0) := by
+    simp at h0 h1
+    omega
   rcases hab with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-  · have hv : v₀ = v₁ := by simpa [seqValid] using hvalid
+  · have hv : v₀ = v₁ := by simpa [seqValid] using hlin.valid
     exact hne hv.symm
   · simp at hidx01
 
@@ -285,7 +279,7 @@ private lemma exists_completed_drain_of_invoke {t : ℕ} {v₀ : V}
   obtain ⟨k, hk_lt, hk_ge, hk_comp⟩ := hImpl.terminates F hF ss xs ha k₀ 0 hi0 hc0
   exact ⟨ss k, xs.extract k₀ k, hk_lt, π.admissibleRun_reachable ha k,
     by simpa [hss0, s_init] using ha.2.1.extract_mTr hk_ge,
-    extract_isDrainAction F xs hdrain, hk_comp⟩
+    forall_mem_extract hdrain, hk_comp⟩
 
 /-- **Partition impossibility for asynchronous linearizable registers** (formalizing the
 two-group message-suspension obstruction noted in [AttiyaBarNoyDolev1995], §1, p. 127): if `P`
@@ -328,7 +322,8 @@ theorem not_implementsAtomicRegister_of_partition {t : ℕ}
     | doneRead _ _ => simp [OpRecord.isEligible, hk0, hst0] at helig0
     | doneWrite stp₁ =>
       refine ⟨stp₁, hresp₁ 0 hk₁_lt stp₁ (by simp [hst0, OpStatus.respStep?]), ?_⟩
-      rw [hs₁_eq]; congr 1
+      rw [hs₁_eq]
+      congr 1
       simp only [hs₁_eq, List.getElem_cons_zero] at hc0 hk0 hinv0 hst0
       ext <;> assumption
   obtain ⟨stp₁, hstp₁_lt, hs₁_hist⟩ := hs₁_rec
@@ -342,7 +337,7 @@ theorem not_implementsAtomicRegister_of_partition {t : ℕ}
     π.exists_completed_drain_of_invoke hImpl A hA hb₀_notA .read
   -- Run 3: from `s₁`, invoke `read` at `b₀` and replay Run 2's `B`-only prefix.
   have htr₃_0 : π.lts.Tr s₁ (.invoke b₀ .read) (π.doInvoke b₀ .read s₁) :=
-    ⟨by rw [hs₁_procB b₀ hb₀]; rfl, rfl⟩
+    ⟨congrArg ProcState.pending (hs₁_procB b₀ hb₀), rfl⟩
   have hsim₀ := π.simAfterRead_init hb₀ hs₁_procB hs₁_msgB
   obtain ⟨yl, u₂, hyl, hsim₂⟩ := π.simAfterRead_mTr hcover hm₂ hdrain₂ hsim₀
   rcases hsim₂.2.2.2 with ⟨_, _, hs₂_pend, _⟩ | ⟨r, stp_s, stp_u, _, _, hs₂_done, hu₂_done⟩
@@ -353,7 +348,7 @@ theorem not_implementsAtomicRegister_of_partition {t : ℕ}
       hreach_s₁.trans ⟨.invoke b₀ .read :: yl, LTS.MTr.stepL htr₃_0 hyl⟩
     have hu₂_hist : u₂.history =
         [⟨a₀, .write v₁, 0, .doneWrite stp₁⟩, ⟨b₀, .read, s₁.step, .doneRead stp_u v₀⟩] := by
-      rw [hu₂_done, hs₁_hist]; rfl
+      simp [hu₂_done, hs₁_hist]
     exact not_linearizable_write_then_stale_read hne hstp₁_lt
       (hu₂_hist ▸ hImpl.linearizable u₂ hreach_u₂)
 
@@ -432,11 +427,19 @@ private lemma unmap_tr.{w} {P S M V : Type*} [DecidableEq P] [DecidableEq M]
   | invoke caller kind =>
     obtain ⟨hpend, rfl⟩ := htr
     refine ⟨hpend, ?_⟩
-    ext1 <;> [rfl; (funext p; exact unmap_proc_update u.proc caller _ _ p); rfl; rfl]
+    ext1
+    · rfl
+    · exact funext (unmap_proc_update u.proc caller _ _)
+    · rfl
+    · rfl
   | deliver e =>
     obtain ⟨hmem, rfl⟩ := htr
     refine ⟨hmem, ?_⟩
-    ext1 <;> [rfl; (funext p; exact unmap_proc_update u.proc e.dest _ _ p); rfl; rfl]
+    ext1
+    · rfl
+    · exact funext (unmap_proc_update u.proc e.dest _ _)
+    · rfl
+    · rfl
 
 private lemma unmap_mTr.{w} {P S M V : Type*} [DecidableEq P] [DecidableEq M]
     {π : Protocol P S M V} {u u' : State P (ULift.{w} S) M V} {xl : List (Action P M V)}

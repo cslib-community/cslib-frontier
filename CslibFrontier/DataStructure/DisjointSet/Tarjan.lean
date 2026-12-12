@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.DisjointSet.UnionFind
 public import CslibFrontier.DataStructure.StateTransition.Amortized
 public import CslibFrontier.Foundations.Data.Nat.InverseAckermann
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Order.Iterate
 
@@ -332,15 +333,12 @@ private noncomputable def ackIter (r p : ℕ) : ℕ :=
 
 private theorem two_le_find_iterate {r p : ℕ} (hr : 1 ≤ r) (hrp : r < p) :
     2 ≤ Nat.find (exists_lt_iterate_ackermann hr hrp) := by
-  by_contra h
-  have hle : Nat.find (exists_lt_iterate_ackermann hr hrp) ≤ 1 := by omega
   have hspec := Nat.find_spec (exists_lt_iterate_ackermann hr hrp)
-  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hle with h0 | h1
-  · rw [h0, Function.iterate_zero_apply] at hspec
-    omega
-  · rw [h1, Function.iterate_one] at hspec
-    have hack := ackermann_ackLevel_le hr hrp
-    omega
+  rcases h : Nat.find (exists_lt_iterate_ackermann hr hrp) with _ | _ | _
+  · exact absurd (by simpa only [h, Function.iterate_zero_apply] using hspec) hrp.not_gt
+  · exact absurd (by simpa only [h, Nat.zero_add, Function.iterate_one] using hspec)
+      (ackermann_ackLevel_le hr hrp).not_gt
+  · omega
 
 private theorem one_le_ackIter {r p : ℕ} (hr : 1 ≤ r) (hrp : r < p) : 1 ≤ ackIter r p := by
   unfold ackIter
@@ -548,8 +546,6 @@ private theorem findSteps_add_potentialCore_le {uf : Batteries.UnionFind}
   have hkeep_card : S_keep.card ≤ q + 1 := by
     let S_keep_roots := S_keep.filter (fun u => uf.parent u = u)
     let S_keep_nonroots := S_keep.filter (fun u => uf.parent u ≠ u)
-    have hsplit := Finset.card_filter_add_card_filter_not (s := S_keep)
-      (p := fun u => uf.parent u = u)
     have hroots : S_keep_roots.card ≤ 1 := Finset.card_le_one.mpr fun a ha b hb => by
       rw [Finset.mem_filter, Finset.mem_sdiff] at ha hb
       exact ((Batteries.UnionFind.rootD_eq_self.mpr ha.2).symm.trans
@@ -575,12 +571,9 @@ private theorem findSteps_add_potentialCore_le {uf : Batteries.UnionFind}
         · exact hu₂.1.2 (Finset.mem_filter.mpr
             ⟨hu₂.1.1, hu₂.2, u₁, hu₁.1.1, hlt, hu₁.2, heq.symm⟩)
       simpa only [Finset.card_range] using Finset.card_le_card_of_injOn lvl hmap hinj
-    change S_keep_roots.card + S_keep_nonroots.card = S_keep.card at hsplit
-    omega
-  have hS_split : S_keep.card + S_drop.card = S.card :=
-    Finset.card_sdiff_add_card_eq_card (Finset.filter_subset _ _)
+    finset_card
   rw [← hS_card]
-  omega
+  finset_card
 
 private theorem link_pot_aux {uf uf' : Batteries.UnionFind}
     (hvalid' : ValidRank uf')
@@ -697,8 +690,7 @@ private theorem link_pot_core {uf : Batteries.UnionFind}
       by_cases hlt : uf.rank y.val < uf.rank x.val
       · simp only [hlt, ↓reduceIte]
         have hcr : (uf.link x y hy).rank y.val < (uf.link x y hy).rank x.val := by
-          rw [rank_link, rank_link]
-          simp [Nat.ne_of_gt hlt, hlt]
+          simp [rank_link, Nat.ne_of_gt hlt, hlt]
         exact link_pot_aux hvalid' hd hbound hx hxy hsize
           (fun i => by rw [Batteries.UnionFind.parent_link hy]; simp [hxy, hlt])
           (fun i => by rw [rank_link]; simp [Nat.ne_of_lt hlt, Nat.ne_of_gt hlt])
@@ -706,26 +698,21 @@ private theorem link_pot_core {uf : Batteries.UnionFind}
       · simp only [hlt, ↓reduceIte]
         have hcr : (uf.link x y hy).rank x.val < (uf.link x y hy).rank y.val := by
           rw [rank_link, rank_link]
-          have hle : uf.rank x.val ≤ uf.rank y.val := Nat.not_lt.mp hlt
-          rcases Nat.eq_or_lt_of_le hle with heq | hlt_xy
-          · simp [hxy, Ne.symm hxy, heq]
-          · simp [hxy, Nat.ne_of_lt hlt_xy, hlt_xy]
+          split_ifs <;> omega
         exact link_pot_aux hvalid' hd hbound hy (Ne.symm hxy) hsize
           (fun i => by rw [Batteries.UnionFind.parent_link hy]; simp [hxy, hlt])
           (fun i => by rw [rank_link]; simp [hxy])
           hcr zs
     cases zs
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      simp only [nodePotential, hx, hy, ↓reduceIte, Bool.false_and, Bool.false_eq_true] at haux_res
+    · simp only [nodePotential, hx, hy, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+        at haux_res ⊢
       split_ifs at haux_res <;> omega
     · simp only [↓reduceIte]
-      have hnode_le : ∀ u : Fin uf.size, uf.parent u.val = u.val →
+      have hnode_le (u : Fin uf.size) (hu : uf.parent u.val = u.val) :
           q * (uf.rank u.val + d) ≤ nodePotential true q d uf u.val + q * d := by
-        intro u hu
         simp only [nodePotential, hu, ↓reduceIte, Bool.true_and]
         split_ifs with hr0
-        · rw [of_decide_eq_true hr0, Nat.zero_add]
-          exact Nat.le_add_left _ _
+        · simp [of_decide_eq_true hr0]
         · exact Nat.le_add_right _ _
       have hx_le := hnode_le x hx
       have hy_le := hnode_le y hy
@@ -843,6 +830,13 @@ theorem tarjanCharge_le (n : ℕ) (p : Partition n) (o : Op n) :
     tarjanPotential n p (init n) = 0 :=
   potentialCore_true_ofSize _ 1 n
 
+/-- `tarjanPotential` depends only on the concrete `UnionFind.State n`, not on the abstract
+`Partition n` argument. -/
+theorem tarjanPotential_indep (n : ℕ) (p₁ p₂ : Partition n) (s : State n) :
+    tarjanPotential n p₁ s = tarjanPotential n p₂ s := by
+  unfold tarjanPotential
+  rfl
+
 /-- Single-parameter `O(α(n))` amortized abstract step certificate over `impl n`. -/
 theorem tarjanAmortized (n : ℕ) :
     Amortized (impl n) id (tarjanPotential n) (tarjanCharge n) :=
@@ -904,6 +898,13 @@ theorem tarjanChargeAt_le (d n : ℕ) (p : Partition n) (o : Op n) :
 @[simp] theorem tarjanPotentialAt_init (d n : ℕ) (p : Partition n) :
     tarjanPotentialAt d n p (init n) = n * (Nat.inverseAckermannAt d n * max 1 d) :=
   potentialCore_false_ofSize _ _ n
+
+/-- `tarjanPotentialAt` depends only on the concrete `UnionFind.State n`, not on the abstract
+`Partition n` argument. -/
+theorem tarjanPotentialAt_indep (d n : ℕ) (p₁ p₂ : Partition n) (s : State n) :
+    tarjanPotentialAt d n p₁ s = tarjanPotentialAt d n p₂ s := by
+  unfold tarjanPotentialAt
+  rfl
 
 /-- Rank-shifted amortized abstract step certificate over `impl n`. -/
 theorem tarjanAmortizedAt (d n : ℕ) :
