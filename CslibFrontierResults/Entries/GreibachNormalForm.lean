@@ -27,7 +27,13 @@ register_result "quadratic-greibach-normal-form" where
     ContextFreeGrammar.exists_quadraticGreibach_of_nil_notMem,
     ContextFreeGrammar.exists_quadraticGreibach_withNil
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent primary-source check by sc-rev-7 on 2026-12-12 \
+    at cd0ba4912a33 (automated agent check, not human review; \
+    https://github.com/cslib-community/cslib-frontier/pull/15093#issuecomment-7650933071). \
+    Verified Theorem 3.2 and opened definitions against author chapter copy 1997CFLPDA.pdf \
+    (SHA-256 937f794b), §1.1 p. 4 and §3.2 pp. 16–20; printed Springer Vol. 1 pagination \
+    (pp. 111–174) not inspected directly."
   scope := "Over any terminal type T : Type*, proves Theorem 3.2 of Autebert, Berstel and Boasson \
     (1997, §3.2): every proper context-free grammar (no ε-rules and no unit rules, §1.1) admits an \
     equivalent QuadraticGreibachGrammar whose productions all have the form A → a, A → a B, or \
