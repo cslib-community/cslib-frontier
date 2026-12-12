@@ -303,8 +303,7 @@ private theorem not_accepts_birkhoffMSP_charP_of_not_polya {F Party : Type*} [Fi
         simp only [pt', lvl', Fin.cons_succ] at hab ⊢
         exact hmono _ (hmem a') _ (hmem b') hab
   have hpolya' : PolyaSatisfied (r + 1) lvl' Finset.univ :=
-    polyaSatisfied_cons_zero (fun j => (Finset.mem_filter.mp (e j).property).2)
-      (polyaSatisfied_comp_equiv e hSr_polya)
+    polyaSatisfied_cons_zero (polyaSatisfied_comp_equiv e hSr_polya)
   have hdet : (birkhoffMatrix (r + 1) (fun a => (pt' a : F)) lvl').det ≠ 0 :=
     det_birkhoffMatrix_ne_zero_charP hpt'_inj hpt'_B hpt'_mono hpolya'
       ((birkhoffPrimeBound_mono_left hr B).trans_lt hp)
