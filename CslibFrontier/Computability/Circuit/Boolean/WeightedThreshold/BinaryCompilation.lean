@@ -16,7 +16,7 @@ public import Mathlib.Data.Int.ModEq
 public import Mathlib.Data.Nat.BitIndices
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.BitListSynthesis
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SmallWeights
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga
 import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import Mathlib.Tactic.Linarith
@@ -27,7 +27,7 @@ import Mathlib.Tactic.Ring
 
 Original formalization of binary full-basis (`fullInterpretation (k := 2)`) circuit-size
 (`complexity`) bounds for arbitrary real-weight linear threshold gates, symmetric gates,
-bounded-integer-weight linear and exact threshold gates, and unbounded-weight modular
+integer-weight linear and exact threshold gates, and unbounded-weight modular
 threshold/range gates, together with unbounded-depth total-fan-in (`Circuit.totalFanIn`)
 simulation bounds:
 
@@ -40,7 +40,7 @@ simulation bounds:
    integer-weight threshold gates (`≤ 6 * ∑ i, (w i).natAbs.bitIndices.length +
    Nat.log 2 (∑ i, (w i).natAbs) + 1` binary gates for arbitrary `f` and `w`, specializing to
    `< 8 * f * (Nat.log 2 W + 1)` binary gates for `1 ≤ f` and weight bound `W`).
-   Combining with `Cslib.SmallWeights.exists_small_real_threshold` (which supplies the factorial
+   Combining with `WeightedThreshold.exists_intLtfEval_eq_ltfEval` (which supplies the factorial
    integer weight bound `(f + 1)!`, after [Muroga1971], Section 9.3.2) bounds every `f`-ary
    arbitrary real-weight linear threshold function `ltfEval w θ` (`1 ≤ f`) by strictly fewer than
    `8 * f * (ltfBitWidth f + 1)` binary gates (`O(f^2 log (f + 2))` gates with zero dependence on
@@ -61,11 +61,18 @@ simulation bounds:
    unbounded-weight modular gates with multiplicative total-fan-in overhead
    `14 * max (Nat.log 2 W + 1) (Nat.clog 2 Q)`.
 
-The curried computable evaluators `evalLTF` (non-strict `θ ≤ ∑`) and `evalSym` (indexed by a
-finite Hamming-weight table `Fin (k + 1) → Bool`) are defined here rather than reusing
+The curried computable evaluators `evalLTF` (non-strict `θ ≤ ∑`), `evalETHR` (exact `∑ = θ`),
+and `evalSym` (indexed by a finite Hamming-weight table `Fin (k + 1) → Bool`) use the conditional
+sum `∑ i, if y i then w i else 0` matching `evalMod`/`evalModRange` here rather than reusing
 `Cslib.Circuits.Boolean.IntLTF.eval` (`CslibFrontier.Computability.Circuit.Boolean.ACC0.Threshold`,
 which bundles parameters into a structure and carries heavier Turing-machine encoding public
-imports), `Cslib.Circuits.Boolean.IntThreshold.interpretation`
+imports), `WeightedThreshold.intLtfEval`
+(`CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga`, which uses the
+extensionally equal `.toNat`-product form `∑ i, w i * (x i).toNat` mirroring `ltfEval` and carries
+heavier `Matrix`/`Span` public imports that stay private to this module), `exactIntLtfEval`
+(`CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.ApproxSum.Discriminators`,
+`.toNat`-product form for algebraic discriminator expansions),
+`Cslib.Circuits.Boolean.IntThreshold.interpretation`
 (`CslibFrontier.Computability.Circuit.Boolean.IntThreshold`, which uses strict inequality
 `bias < ∑`), or `CslibFrontier.Computability.Circuit.Boolean.SymmetricNC1` (which indexes symmetric
 functions by `ℕ → Bool`).
@@ -149,12 +156,19 @@ def ltfBitWidth (f : ℕ) : ℕ :=
 def evalSym {k : ℕ} (h : Fin (k + 1) → Bool) (y : BitString k) : Bool :=
   h ⟨BitString.weight y, Nat.lt_succ_of_le (BitString.weight_le_length y)⟩
 
-/-- Integer-weight linear threshold gate `y ↦ decide (θ ≤ ∑ i, if y i then w i else 0)`. -/
+/-- Integer-weight linear threshold gate `y ↦ decide (θ ≤ ∑ i, if y i then w i else 0)`.
+Extensionally equal to `WeightedThreshold.intLtfEval`
+(`CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga`, which uses
+`w i * (x i).toNat`); kept in `if`-sum form to match `evalMod`/`evalModRange` and keep `Muroga`
+as a private import. -/
 @[expose]
 def evalLTF {f : ℕ} (w : Fin f → ℤ) (θ : ℤ) (y : BitString f) : Bool :=
   decide (θ ≤ ∑ i : Fin f, if y i then w i else 0)
 
-/-- Integer-weight exact threshold gate `y ↦ decide ((∑ i, if y i then w i else 0) = θ)`. -/
+/-- Integer-weight exact threshold gate `y ↦ decide ((∑ i, if y i then w i else 0) = θ)`.
+Extensionally equal to `exactIntLtfEval`
+(`CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.ApproxSum.Discriminators`,
+which uses `c j * (v j).toNat`); kept in `if`-sum form to match `evalLTF`/`evalMod`. -/
 @[expose]
 def evalETHR {f : ℕ} (w : Fin f → ℤ) (θ : ℤ) (y : BitString f) : Bool :=
   decide ((∑ i : Fin f, if y i then w i else 0) = θ)
@@ -645,7 +659,7 @@ theorem complexity_evalSym_lt {k : ℕ} (hk : 1 ≤ k) (h : Fin (k + 1) → Bool
       rw [show rest.length = L - 1 by omega]
       omega
 
-/-! ### Bounded-weight integer `LTF` and `ETHR` compilation -/
+/-! ### Integer-weight `LTF` and `ETHR` compilation -/
 
 private theorem colsVal_buildCols {f : ℕ} (u : Fin f → ℕ) (z : Fin f → BFun f) :
     ∀ (B : ℕ) (x : BitString f), (∀ i, u i < 2 ^ B) →
@@ -945,21 +959,6 @@ theorem complexity_evalETHR_lt {f W : ℕ} (hf : 1 ≤ f) (w : Fin f → ℤ)
 
 /-! ### Part 1: Real-weight `LTF` compilation and unbounded-depth total-fan-in simulation -/
 
-private theorem factorial_succ_le_two_pow_ltfBitWidth (f : ℕ) :
-    (f + 1).factorial ≤ 2 ^ ltfBitWidth f := by
-  have hfac : ∀ m, m ≤ f → (m + 1).factorial ≤ (f + 1) ^ m := by
-    intro m hm
-    induction m with
-    | zero => simp only [zero_add, Nat.factorial_one, pow_zero, le_rfl]
-    | succ m ih =>
-      rw [Nat.factorial_succ, pow_succ']
-      exact Nat.mul_le_mul (by omega) (ih (by omega))
-  have hbase : f + 1 ≤ 2 ^ (Nat.log 2 (f + 1) + 1) :=
-    (Nat.lt_pow_succ_log_self one_lt_two (f + 1)).le
-  calc (f + 1).factorial ≤ (f + 1) ^ f := hfac f le_rfl
-    _ ≤ (2 ^ (Nat.log 2 (f + 1) + 1)) ^ f := Nat.pow_le_pow_left hbase f
-    _ = 2 ^ ltfBitWidth f := by rw [← pow_mul, mul_comm, ltfBitWidth]
-
 /-- **Full-basis `B₂` compilation of an arbitrary real-weight `LTF` gate (`1 ≤ f`).**
 Every `f`-input (`1 ≤ f`) linear threshold function `ltfEval w θ` with arbitrary real weights
 `w : Fin f → ℝ` and threshold `θ : ℝ` has binary full-basis complexity strictly less than
@@ -967,21 +966,14 @@ Every `f`-input (`1 ≤ f`) linear threshold function `ltfEval w θ` with arbitr
 theorem complexity_ltfEval_lt {f : ℕ} (hf : 1 ≤ f) (w : Fin f → ℝ) (θ : ℝ) :
     complexity (fullInterpretation (k := 2)) (single (ltfEval w θ)) <
       8 * f * (ltfBitWidth f + 1) := by
-  obtain ⟨w_int, θ_int, hw, _, heq⟩ := Cslib.SmallWeights.exists_small_real_threshold w θ
-  have hfn : ltfEval w θ = evalLTF w_int θ_int := by
-    funext x
-    have hsumR : (∑ i : Fin f, w i * (x i).toNat) = ∑ i : Fin f, if x i then w i else 0 :=
-      Finset.sum_congr rfl fun i _ => by
-        cases x i <;>
-          simp only [↓reduceIte, Bool.false_eq_true, Bool.toNat_true, Bool.toNat_false,
-            Nat.cast_one, Nat.cast_zero, mul_one, mul_zero]
-    simp only [ltfEval, evalLTF, hsumR, decide_eq_decide]
-    exact heq x
-  have hw_pow : ∀ i : Fin f, (w_int i).natAbs ≤ 2 ^ ltfBitWidth f := by
-    intro i
-    have h1 : ((w_int i).natAbs : ℤ) ≤ ((f + 1).factorial : ℤ) := by
-      simpa only [Int.abs_eq_natAbs, Cslib.SmallWeights.weightBound] using hw i
-    exact (Int.ofNat_le.mp h1).trans (factorial_succ_le_two_pow_ltfBitWidth f)
+  obtain ⟨w_int, θ_int, heq, _, _, hw, _, _⟩ := exists_intLtfEval_eq_ltfEval w θ
+  have hfn : ltfEval w θ = evalLTF w_int θ_int := funext fun x => by
+    rw [← heq x, intLtfEval, evalLTF, decide_eq_decide]
+    have hsumZ : (∑ i : Fin f, w_int i * (x i).toNat) = ∑ i : Fin f, if x i then w_int i else 0 :=
+      Finset.sum_congr rfl fun i _ => by cases x i <;> simp
+    rw [hsumZ]
+  have hw_pow : ∀ i : Fin f, (w_int i).natAbs ≤ 2 ^ ltfBitWidth f :=
+    fun i => (hw i).trans (factorial_succ_le_two_pow f)
   rw [hfn]
   have hlt := complexity_evalLTF_lt hf w_int hw_pow θ_int
   rwa [Nat.log_pow one_lt_two (ltfBitWidth f)] at hlt

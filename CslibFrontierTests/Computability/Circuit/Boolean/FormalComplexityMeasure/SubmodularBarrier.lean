@@ -54,6 +54,22 @@ example :
      ((evalZeroMeasure 2).isSubmodular_toReal_iff.2 (evalZeroMeasure_isSubmodular 2))
      (fun _ => true)⟩
 
+/-- Concrete `le_leafSize` witnesses for `evalZeroMeasure 2` and `(evalZeroMeasure 2).toReal` on a
+constant-free formula computing `fun _ => true`. -/
+example :
+    let F : Circuits.Formula signature 2 :=
+      (Circuits.Formula.input 0).or (Circuits.Formula.input 0).not
+    F.leafSize = 2 ∧
+    (evalZeroMeasure 2).measure (fun _ => true) ≤ F.leafSize ∧
+    (evalZeroMeasure 2).toReal.measure (fun _ => true) ≤ (F.leafSize : ℝ) := by
+  intro F
+  have hF : F.IsConstantFree := ⟨trivial, trivial⟩
+  have hf : F.Computes interpretation (fun _ => true) := fun x => by
+    simp [F, Circuits.Formula.or, Circuits.Formula.not, interpretation]
+  exact ⟨by decide,
+    FormalComplexityMeasure.le_leafSize (evalZeroMeasure 2) hF hf,
+    RealFormalComplexityMeasure.le_leafSize (evalZeroMeasure 2).toReal hF hf⟩
+
 /-- Boundary witness at `n = 0`: the literal axioms are vacuous, so a submodular
 `RealFormalComplexityMeasure 0` can assign `μ(false) = 10 > 4 * 0`, exercising
 `measure_le_four_mul_add_consts`. -/
