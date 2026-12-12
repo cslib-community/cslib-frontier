@@ -18,18 +18,12 @@ public import CslibFrontier.Logics.Propositional.Pigeonhole
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Pigeonhole
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.TseitinExpander
 import CslibFrontier.Logics.Propositional.Resolution.Pigeonhole
-import CslibFrontier.Logics.Propositional.Resolution.TreeLike
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Data.Finset.SymmDiff
-import Mathlib.Basic.Real.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -692,308 +686,6 @@ end LS
 
 /-! ## Section 4: Dynamic Positivstellensatz Calculus and Static `SOS.Psatz` Comparison -/
 
-namespace SOS.Psatz
-
-open MvPolynomial Finset
-
-section ConeMul
-
-variable {σ R : Type*} [CommRing R] [LinearOrder R] [IsOrderedRing R]
-
-/-- Explicit Positivstellensatz representation witness `(eqTerms, summands)` realizing `p` at formal
-degree at most `d`. Used internally in place of `SOS.Psatz.cone` (`SumOfSquares.Duality`), whose
-definition is opaque across module boundaries without `@[expose]`. -/
-private structure ConeWitness (I E : Set (MvPolynomial σ R)) (d : ℕ) (p : MvPolynomial σ R) where
-  eqTerms : List (MvPolynomial σ R × MvPolynomial σ R)
-  summands : List (Summand σ R)
-  eq : (eqTerms.map fun q => q.1 * q.2).sum + (summands.map Summand.toPoly).sum = p
-  eqTerm_mem : ∀ q ∈ eqTerms, q.2 ∈ E
-  totalDegree_eqTerm_le : ∀ q ∈ eqTerms, (q.1 * q.2).totalDegree ≤ d
-  factors_subset : ∀ t ∈ summands, ↑t.factors ⊆ I
-  weight_nonneg : ∀ t ∈ summands, 0 ≤ t.weight
-  degree_le : ∀ t ∈ summands, t.degree ≤ d
-
-omit [IsOrderedRing R] in
-private noncomputable def ConeWitness.hyp {I E : Set (MvPolynomial σ R)} {d : ℕ}
-    {f : MvPolynomial σ R} (hf : f ∈ I) (hd : f.totalDegree ≤ d) : ConeWitness I E d f :=
-  ⟨[], [⟨{f}, 1, 1⟩], by simp [Summand.toPoly_def], by simp, by simp,
-    by simpa using hf, by simp, by simpa [Summand.degree_def] using hd⟩
-
-omit [IsOrderedRing R] in
-private def ConeWitness.eqMul {I E : Set (MvPolynomial σ R)} {d : ℕ} {g : MvPolynomial σ R}
-    (hg : g ∈ E) (h : MvPolynomial σ R) (hd : (h * g).totalDegree ≤ d) :
-    ConeWitness I E d (h * g) :=
-  ⟨[(h, g)], [], by simp, by simpa using hg, by simpa using hd, by simp, by simp, by simp⟩
-
-omit [IsOrderedRing R] in
-private noncomputable def ConeWitness.const {I E : Set (MvPolynomial σ R)} {d : ℕ} {c : R}
-    (hc : 0 ≤ c) : ConeWitness I E d (C c) :=
-  ⟨[], [⟨∅, c, 1⟩], by simp [Summand.toPoly_def], by simp, by simp, by simp,
-    by simpa using hc, by simp [Summand.degree_def]⟩
-
-omit [IsOrderedRing R] in
-private noncomputable def ConeWitness.sq {I E : Set (MvPolynomial σ R)} {d : ℕ}
-    (s : MvPolynomial σ R) (hd : 2 * s.totalDegree ≤ d) : ConeWitness I E d (s ^ 2) :=
-  ⟨[], [⟨∅, 1, s⟩], by simp [Summand.toPoly_def], by simp, by simp, by simp, by simp,
-    by simpa [Summand.degree_def] using hd⟩
-
-omit [IsOrderedRing R] in
-private def ConeWitness.monoDeg {I E : Set (MvPolynomial σ R)} {d₁ d₂ : ℕ}
-    {p : MvPolynomial σ R} (hd : d₁ ≤ d₂) (w : ConeWitness I E d₁ p) :
-    ConeWitness I E d₂ p where
-  eqTerms := w.eqTerms
-  summands := w.summands
-  eq := w.eq
-  eqTerm_mem := w.eqTerm_mem
-  totalDegree_eqTerm_le q hq := (w.totalDegree_eqTerm_le q hq).trans hd
-  factors_subset := w.factors_subset
-  weight_nonneg := w.weight_nonneg
-  degree_le t ht := (w.degree_le t ht).trans hd
-
-omit [IsOrderedRing R] in
-private def ConeWitness.add {I E : Set (MvPolynomial σ R)} {d : ℕ}
-    {p q : MvPolynomial σ R} (wp : ConeWitness I E d p) (wq : ConeWitness I E d q) :
-    ConeWitness I E d (p + q) where
-  eqTerms := wp.eqTerms ++ wq.eqTerms
-  summands := wp.summands ++ wq.summands
-  eq := by
-    simp only [List.map_append, List.sum_append]
-    have h₁ := wp.eq
-    have h₂ := wq.eq
-    linear_combination h₁ + h₂
-  eqTerm_mem r hr := by
-    rcases List.mem_append.1 hr with h | h
-    · exact wp.eqTerm_mem r h
-    · exact wq.eqTerm_mem r h
-  totalDegree_eqTerm_le r hr := by
-    rcases List.mem_append.1 hr with h | h
-    · exact wp.totalDegree_eqTerm_le r h
-    · exact wq.totalDegree_eqTerm_le r h
-  factors_subset t ht := by
-    rcases List.mem_append.1 ht with h | h
-    · exact wp.factors_subset t h
-    · exact wq.factors_subset t h
-  weight_nonneg t ht := by
-    rcases List.mem_append.1 ht with h | h
-    · exact wp.weight_nonneg t h
-    · exact wq.weight_nonneg t h
-  degree_le t ht := by
-    rcases List.mem_append.1 ht with h | h
-    · exact wp.degree_le t h
-    · exact wq.degree_le t h
-
-private noncomputable def ConeWitness.smul {I E : Set (MvPolynomial σ R)} {d : ℕ}
-    {c : R} (hc : 0 ≤ c) {p : MvPolynomial σ R} (wp : ConeWitness I E d p) :
-    ConeWitness I E d (C c * p) where
-  eqTerms := wp.eqTerms.map fun q => (C c * q.1, q.2)
-  summands := wp.summands.map fun t => ⟨t.factors, c * t.weight, t.base⟩
-  eq := by
-    simp only [List.map_map, Function.comp_def, ← wp.eq, mul_add]
-    congr 1
-    · rw [List.map_congr_left fun q _ => mul_assoc (C c) q.1 q.2, List.sum_map_mul_left]
-    · rw [List.map_congr_left fun t _ => by
-        change (⟨t.factors, c * t.weight, t.base⟩ : Summand σ R).toPoly = C c * t.toPoly
-        simp only [Summand.toPoly_def, map_mul]; ring,
-        List.sum_map_mul_left]
-  eqTerm_mem := by
-    simp only [List.mem_map, forall_exists_index, and_imp]
-    rintro _ q hq rfl
-    exact wp.eqTerm_mem q hq
-  totalDegree_eqTerm_le := by
-    simp only [List.mem_map, forall_exists_index, and_imp]
-    rintro _ q hq rfl
-    rw [mul_assoc]
-    exact (totalDegree_C_mul_le c _).trans (wp.totalDegree_eqTerm_le q hq)
-  factors_subset := by
-    simp only [List.mem_map, forall_exists_index, and_imp]
-    rintro _ t ht rfl
-    exact wp.factors_subset t ht
-  weight_nonneg := by
-    simp only [List.mem_map, forall_exists_index, and_imp]
-    rintro _ t ht rfl
-    exact mul_nonneg hc (wp.weight_nonneg t ht)
-  degree_le := by
-    simp only [List.mem_map, forall_exists_index, and_imp]
-    rintro _ t ht rfl
-    simpa [Summand.degree_def] using wp.degree_le t ht
-
-omit [LinearOrder R] [IsOrderedRing R] in
-private theorem prod_inter_sq_mul_symmDiff [DecidableEq (MvPolynomial σ R)]
-    (S₁ S₂ : Finset (MvPolynomial σ R)) :
-    (∏ f ∈ S₁, f) * (∏ f ∈ S₂, f) =
-      (∏ f ∈ S₁ ∩ S₂, f) ^ 2 * ∏ f ∈ symmDiff S₁ S₂, f := by
-  have h1 : ∏ f ∈ S₁, f = (∏ f ∈ S₁ ∩ S₂, f) * ∏ f ∈ S₁ \ S₂, f :=
-    (Finset.prod_inter_mul_prod_sdiff S₁ S₂ id).symm
-  have h2 : ∏ f ∈ S₂, f = (∏ f ∈ S₂ ∩ S₁, f) * ∏ f ∈ S₂ \ S₁, f :=
-    (Finset.prod_inter_mul_prod_sdiff S₂ S₁ id).symm
-  have hsd : ∏ f ∈ symmDiff S₁ S₂, f = (∏ f ∈ S₁ \ S₂, f) * ∏ f ∈ S₂ \ S₁, f := by
-    rw [Finset.symmDiff_def, Finset.prod_union disjoint_sdiff_sdiff]
-  rw [h1, h2, hsd, Finset.inter_comm S₂ S₁]
-  ring
-
-omit [LinearOrder R] [IsOrderedRing R] in
-private theorem deg_inter_symmDiff [DecidableEq (MvPolynomial σ R)]
-    (S₁ S₂ : Finset (MvPolynomial σ R)) :
-    2 * ∑ f ∈ S₁ ∩ S₂, f.totalDegree + ∑ f ∈ symmDiff S₁ S₂, f.totalDegree =
-      ∑ f ∈ S₁, f.totalDegree + ∑ f ∈ S₂, f.totalDegree := by
-  have h1 : ∑ f ∈ S₁, f.totalDegree =
-      ∑ f ∈ S₁ ∩ S₂, f.totalDegree + ∑ f ∈ S₁ \ S₂, f.totalDegree :=
-    (Finset.sum_inter_add_sum_sdiff S₁ S₂ MvPolynomial.totalDegree).symm
-  have h2 : ∑ f ∈ S₂, f.totalDegree =
-      ∑ f ∈ S₂ ∩ S₁, f.totalDegree + ∑ f ∈ S₂ \ S₁, f.totalDegree :=
-    (Finset.sum_inter_add_sum_sdiff S₂ S₁ MvPolynomial.totalDegree).symm
-  have hsd : ∑ f ∈ symmDiff S₁ S₂, f.totalDegree =
-      ∑ f ∈ S₁ \ S₂, f.totalDegree + ∑ f ∈ S₂ \ S₁, f.totalDegree := by
-    rw [Finset.symmDiff_def, Finset.sum_union disjoint_sdiff_sdiff]
-  rw [h1, h2, hsd, Finset.inter_comm S₂ S₁]
-  omega
-
-omit [IsOrderedRing R] in
-private noncomputable def mul_witness_of_eqTerm {I E : Set (MvPolynomial σ R)} {d₁ d₂ : ℕ}
-    {h g p : MvPolynomial σ R} (hg : g ∈ E) (hd : (h * g).totalDegree ≤ d₂)
-    (wp : ConeWitness I E d₁ p) : ConeWitness I E (d₂ + d₁) ((h * g) * p) where
-  eqTerms := (wp.eqTerms.map fun q => (h * g * q.1, q.2)) ++
-    (wp.summands.map fun t => (h * t.toPoly, g))
-  summands := []
-  eq := by
-    simp only [List.map_append, List.sum_append, List.map_map, List.map_nil, List.sum_nil,
-      add_zero, Function.comp_def, ← wp.eq, mul_add]
-    congr 1
-    · rw [List.map_congr_left fun q _ => mul_assoc (h * g) q.1 q.2, List.sum_map_mul_left]
-    · rw [show (wp.summands.map fun t => h * t.toPoly * g) =
-          wp.summands.map fun t => (h * g) * t.toPoly from
-          List.map_congr_left fun t _ => by ring, List.sum_map_mul_left]
-  eqTerm_mem r hr := by
-    rcases List.mem_append.1 hr with hr | hr <;> simp only [List.mem_map] at hr
-    · obtain ⟨q, hq, rfl⟩ := hr; exact wp.eqTerm_mem q hq
-    · obtain ⟨t, -, rfl⟩ := hr; exact hg
-  totalDegree_eqTerm_le r hr := by
-    rcases List.mem_append.1 hr with hr | hr <;> simp only [List.mem_map] at hr
-    · obtain ⟨q, hq, rfl⟩ := hr
-      rw [mul_assoc]
-      exact totalDegree_mul_le hd (wp.totalDegree_eqTerm_le q hq)
-    · obtain ⟨t, ht, rfl⟩ := hr
-      rw [show h * t.toPoly * g = (h * g) * t.toPoly by ring]
-      exact totalDegree_mul_le hd ((Summand.totalDegree_toPoly_le t).trans (wp.degree_le t ht))
-  factors_subset := by simp
-  weight_nonneg := by simp
-  degree_le := by simp
-
-omit [LinearOrder R] [IsOrderedRing R] in
-private noncomputable def Summand.mulComb [DecidableEq (MvPolynomial σ R)]
-    (t₁ t₂ : Summand σ R) : Summand σ R :=
-  ⟨symmDiff t₁.factors t₂.factors, t₁.weight * t₂.weight,
-    t₁.base * t₂.base * ∏ f ∈ t₁.factors ∩ t₂.factors, f⟩
-
-omit [LinearOrder R] [IsOrderedRing R] in
-private theorem Summand.toPoly_mulComb [DecidableEq (MvPolynomial σ R)]
-    (t₁ t₂ : Summand σ R) : (t₁.mulComb t₂).toPoly = t₁.toPoly * t₂.toPoly := by
-  have hpr := prod_inter_sq_mul_symmDiff t₁.factors t₂.factors
-  simp only [mulComb, Summand.toPoly_def, map_mul]
-  rw [mul_pow, mul_pow]
-  calc
-    C t₁.weight * C t₂.weight *
-        (t₁.base ^ 2 * t₂.base ^ 2 * (∏ f ∈ t₁.factors ∩ t₂.factors, f) ^ 2) *
-        ∏ f ∈ symmDiff t₁.factors t₂.factors, f =
-      C t₁.weight * C t₂.weight * (t₁.base ^ 2 * t₂.base ^ 2) *
-        ((∏ f ∈ t₁.factors ∩ t₂.factors, f) ^ 2 *
-          ∏ f ∈ symmDiff t₁.factors t₂.factors, f) := by ring
-    _ = C t₁.weight * C t₂.weight * (t₁.base ^ 2 * t₂.base ^ 2) *
-        ((∏ f ∈ t₁.factors, f) * ∏ f ∈ t₂.factors, f) := by rw [← hpr]
-    _ = (C t₁.weight * t₁.base ^ 2 * ∏ f ∈ t₁.factors, f) *
-        (C t₂.weight * t₂.base ^ 2 * ∏ f ∈ t₂.factors, f) := by ring
-
-omit [LinearOrder R] [IsOrderedRing R] in
-private theorem Summand.degree_mulComb_le [DecidableEq (MvPolynomial σ R)]
-    (t₁ t₂ : Summand σ R) : (t₁.mulComb t₂).degree ≤ t₁.degree + t₂.degree := by
-  simp only [mulComb, Summand.degree_def]
-  have hmul : (t₁.base * t₂.base * ∏ f ∈ t₁.factors ∩ t₂.factors, f).totalDegree ≤
-      t₁.base.totalDegree + t₂.base.totalDegree +
-        ∑ f ∈ t₁.factors ∩ t₂.factors, f.totalDegree := by total_degree
-  have hsum := deg_inter_symmDiff t₁.factors t₂.factors
-  omega
-
-private noncomputable def mul_witness_of_summand [DecidableEq (MvPolynomial σ R)]
-    {I E : Set (MvPolynomial σ R)} {d₁ d₂ : ℕ}
-    {t₁ : Summand σ R} (hf₁ : ↑t₁.factors ⊆ I) (hw₁ : 0 ≤ t₁.weight) (hd₁ : t₁.degree ≤ d₂)
-    {p : MvPolynomial σ R} (wp : ConeWitness I E d₁ p) :
-    ConeWitness I E (d₂ + d₁) (t₁.toPoly * p) where
-  eqTerms := wp.eqTerms.map fun q => (t₁.toPoly * q.1, q.2)
-  summands := wp.summands.map t₁.mulComb
-  eq := by
-    simp only [List.map_map, Function.comp_def, ← wp.eq, mul_add]
-    congr 1
-    · rw [List.map_congr_left fun q _ => mul_assoc t₁.toPoly q.1 q.2, List.sum_map_mul_left]
-    · rw [List.map_congr_left fun t₂ _ => t₁.toPoly_mulComb t₂, List.sum_map_mul_left]
-  eqTerm_mem := by
-    simp only [List.mem_map]
-    rintro _ ⟨q, hq, rfl⟩
-    exact wp.eqTerm_mem q hq
-  totalDegree_eqTerm_le := by
-    simp only [List.mem_map]
-    rintro _ ⟨q, hq, rfl⟩
-    rw [mul_assoc]
-    exact totalDegree_mul_le ((Summand.totalDegree_toPoly_le t₁).trans hd₁)
-      (wp.totalDegree_eqTerm_le q hq)
-  factors_subset := by
-    simp only [List.mem_map]
-    rintro _ ⟨t₂, ht₂, rfl⟩ f hf
-    rcases Finset.mem_symmDiff.1 hf with ⟨h, _⟩ | ⟨h, _⟩
-    · exact hf₁ h
-    · exact wp.factors_subset t₂ ht₂ h
-  weight_nonneg := by
-    simp only [List.mem_map]
-    rintro _ ⟨t₂, ht₂, rfl⟩
-    exact mul_nonneg hw₁ (wp.weight_nonneg t₂ ht₂)
-  degree_le := by
-    simp only [List.mem_map]
-    rintro _ ⟨t₂, ht₂, rfl⟩
-    exact (t₁.degree_mulComb_le t₂).trans (Nat.add_le_add hd₁ (wp.degree_le t₂ ht₂))
-
-private theorem ConeWitness.mul {I E : Set (MvPolynomial σ R)} {d₁ d₂ : ℕ}
-    {p q : MvPolynomial σ R} (hp : Nonempty (ConeWitness I E d₁ p))
-    (hq : Nonempty (ConeWitness I E d₂ q)) :
-    Nonempty (ConeWitness I E (d₁ + d₂) (p * q)) := by
-  classical
-  obtain ⟨wp⟩ := hp
-  obtain ⟨wq⟩ := hq
-  have hzero : ConeWitness I E (d₁ + d₂) 0 :=
-    ⟨[], [], by simp, by simp, by simp, by simp, by simp, by simp⟩
-  have h1 : ∀ eqs : List (MvPolynomial σ R × MvPolynomial σ R),
-      (∀ r ∈ eqs, r.2 ∈ E) → (∀ r ∈ eqs, (r.1 * r.2).totalDegree ≤ d₁) →
-      Nonempty (ConeWitness I E (d₁ + d₂) ((eqs.map fun r => r.1 * r.2).sum * q)) := by
-    intro eqs heM heD
-    induction eqs with
-    | nil => simpa using ⟨hzero⟩
-    | cons r eqs ih =>
-      simp only [List.map_cons, List.sum_cons, add_mul]
-      obtain ⟨wih⟩ := ih (fun r' hr' => heM r' (List.mem_cons_of_mem _ hr'))
-        (fun r' hr' => heD r' (List.mem_cons_of_mem _ hr'))
-      exact ⟨(mul_witness_of_eqTerm (d₁ := d₂) (d₂ := d₁)
-        (heM r List.mem_cons_self) (heD r List.mem_cons_self) wq).add wih⟩
-  have h2 : ∀ sums : List (Summand σ R),
-      (∀ t ∈ sums, ↑t.factors ⊆ I) → (∀ t ∈ sums, 0 ≤ t.weight) → (∀ t ∈ sums, t.degree ≤ d₁) →
-      Nonempty (ConeWitness I E (d₁ + d₂) ((sums.map Summand.toPoly).sum * q)) := by
-    intro sums hsF hsW hsD
-    induction sums with
-    | nil => simpa using ⟨hzero⟩
-    | cons t sums ih =>
-      simp only [List.map_cons, List.sum_cons, add_mul]
-      obtain ⟨wih⟩ := ih (fun t' ht' => hsF t' (List.mem_cons_of_mem _ ht'))
-        (fun t' ht' => hsW t' (List.mem_cons_of_mem _ ht'))
-        (fun t' ht' => hsD t' (List.mem_cons_of_mem _ ht'))
-      exact ⟨(mul_witness_of_summand (d₁ := d₂) (d₂ := d₁)
-        (hsF t List.mem_cons_self) (hsW t List.mem_cons_self)
-        (hsD t List.mem_cons_self) wq).add wih⟩
-  obtain ⟨w1⟩ := h1 wp.eqTerms wp.eqTerm_mem wp.totalDegree_eqTerm_le
-  obtain ⟨w2⟩ := h2 wp.summands wp.factors_subset wp.weight_nonneg wp.degree_le
-  rw [← wp.eq, add_mul]
-  exact ⟨w1.add w2⟩
-
-end ConeMul
-
-end SOS.Psatz
-
 namespace DynamicPsatz
 
 variable {σ R : Type*} [CommRing R] [LinearOrder R]
@@ -1328,25 +1020,30 @@ private theorem FormalIsProof.toIsProof {I E : Set (MvPolynomial σ R)} {d : ℕ
 private theorem formalIsProof_mem_cone [IsOrderedRing R]
     {I E : Set (MvPolynomial σ R)} {d : ℕ}
     {ls : List (MvPolynomial σ R × ℕ)} (h : FormalIsProof I E d ls) :
-    ∀ qk ∈ ls, qk.2 ≤ d ∧ Nonempty (SOS.Psatz.ConeWitness I E qk.2 qk.1) := by
-  refine LineProof.holds h (fun _ ⟨hf, heq, hd⟩ => ⟨hd, ⟨SOS.Psatz.ConeWitness.hyp hf heq.symm.le⟩⟩)
+    ∀ qk ∈ ls, qk.2 ≤ d ∧ qk.1 ∈ SOS.Psatz.cone I E qk.2 := by
+  refine LineProof.holds h
+    (fun _ ⟨hf, heq, hd⟩ => ⟨hd, SOS.Psatz.mem_cone_of_mem_I hf heq.symm.le⟩)
     fun r hr hp => ?_
   cases hr with
-  | eqMul hg q hd => exact ⟨hd, ⟨SOS.Psatz.ConeWitness.eqMul hg q le_rfl⟩⟩
-  | const hc => exact ⟨Nat.zero_le d, ⟨SOS.Psatz.ConeWitness.const hc⟩⟩
-  | sq s hd => exact ⟨hd, ⟨SOS.Psatz.ConeWitness.sq s le_rfl⟩⟩
+  | eqMul hg q hd => exact ⟨hd, SOS.Psatz.mul_mem_cone_of_mem_E hg le_rfl⟩
+  | const hc => exact ⟨Nat.zero_le d, SOS.Psatz.C_nonneg_mem_cone hc⟩
+  | sq s hd => exact ⟨hd, SOS.Psatz.sq_mem_cone le_rfl⟩
   | add a b k₁ k₂ =>
-    obtain ⟨hk₁, ⟨wa⟩⟩ := hp (a, k₁) (by simp)
-    obtain ⟨hk₂, ⟨wb⟩⟩ := hp (b, k₂) (by simp)
+    obtain ⟨hk₁, ha⟩ := hp (a, k₁) (by simp)
+    obtain ⟨hk₂, hb⟩ := hp (b, k₂) (by simp)
     exact ⟨max_le hk₁ hk₂,
-      ⟨(wa.monoDeg (le_max_left k₁ k₂)).add (wb.monoDeg (le_max_right k₁ k₂))⟩⟩
+      SOS.Psatz.add_mem_cone
+        (SOS.Psatz.cone_mono le_rfl le_rfl (le_max_left k₁ k₂) ha)
+        (SOS.Psatz.cone_mono le_rfl le_rfl (le_max_right k₁ k₂) hb)⟩
   | smul hc a k =>
-    obtain ⟨hk, ⟨wa⟩⟩ := hp (a, k) (by simp)
-    exact ⟨hk, ⟨wa.smul hc⟩⟩
+    obtain ⟨hk, ha⟩ := hp (a, k) (by simp)
+    refine ⟨hk, ?_⟩
+    rw [← smul_eq_C_mul]
+    exact SOS.Psatz.smul_mem_cone hc ha
   | mul a b k₁ k₂ hk =>
     obtain ⟨_, ha⟩ := hp (a, k₁) (by simp)
     obtain ⟨_, hb⟩ := hp (b, k₂) (by simp)
-    exact ⟨hk, SOS.Psatz.ConeWitness.mul ha hb⟩
+    exact ⟨hk, SOS.Psatz.mul_mem_cone ha hb⟩
 
 private theorem FormalIsProof.add_list [IsOrderedRing R] {I E : Set (MvPolynomial σ R)} {d : ℕ}
     (xs : List (MvPolynomial σ R × ℕ))
@@ -1414,10 +1111,8 @@ theorem formalRefutable_iff_static [IsOrderedRing R] (I E : Set (MvPolynomial σ
   classical
   constructor
   · rintro ⟨ls, k, hk, hls, hm⟩
-    obtain ⟨w⟩ := (formalIsProof_mem_cone hls (-1, k) hm).2
-    have w' := w.monoDeg hk
-    exact SOS.Psatz.refutableInDegree_iff.2 ⟨⟨w'.eqTerms, w'.summands, w'.eq, w'.eqTerm_mem,
-      w'.totalDegree_eqTerm_le, w'.factors_subset, w'.weight_nonneg, w'.degree_le⟩⟩
+    exact SOS.Psatz.neg_one_mem_cone_iff.1
+      (SOS.Psatz.cone_mono le_rfl le_rfl hk (formalIsProof_mem_cone hls (-1, k) hm).2)
   · intro h
     obtain ⟨r⟩ := SOS.Psatz.refutableInDegree_iff.1 h
     obtain ⟨ls₁, k₁, hk₁, h₁, hm₁⟩ := FormalIsProof.add_list (I := I) (E := E) (d := d)
@@ -1448,24 +1143,29 @@ theorem _root_.Cslib.Logic.PL.SOS.Psatz.RefutableInDegree.toDynamicPsatz [IsOrde
 
 private theorem isProof_mem_cone [IsOrderedRing R] {I E : Set (MvPolynomial σ R)} {d : ℕ}
     {ls : List (MvPolynomial σ R)} (h : IsProof I E d ls) :
-    ∀ p ∈ ls, ∃ dp, Nonempty (SOS.Psatz.ConeWitness I E dp p) := by
+    ∀ p ∈ ls, ∃ dp, p ∈ SOS.Psatz.cone I E dp := by
   refine LineProof.holds h
-    (fun f hf => ⟨f.totalDegree, ⟨SOS.Psatz.ConeWitness.hyp hf.1 le_rfl⟩⟩) fun r hr hp => ?_
+    (fun f hf => ⟨f.totalDegree, SOS.Psatz.mem_cone_of_mem_I hf.1 le_rfl⟩) fun r hr hp => ?_
   cases hr with
-  | eqMul hg q _ => exact ⟨(q * _).totalDegree, ⟨SOS.Psatz.ConeWitness.eqMul hg q le_rfl⟩⟩
-  | const hc => exact ⟨0, ⟨SOS.Psatz.ConeWitness.const hc⟩⟩
-  | sq s _ => exact ⟨2 * s.totalDegree, ⟨SOS.Psatz.ConeWitness.sq s le_rfl⟩⟩
+  | eqMul hg q _ => exact ⟨(q * _).totalDegree, SOS.Psatz.mul_mem_cone_of_mem_E hg le_rfl⟩
+  | const hc => exact ⟨0, SOS.Psatz.C_nonneg_mem_cone hc⟩
+  | sq s _ => exact ⟨2 * s.totalDegree, SOS.Psatz.sq_mem_cone le_rfl⟩
   | add a b =>
-    obtain ⟨da, ⟨wa⟩⟩ := hp a (by simp)
-    obtain ⟨db, ⟨wb⟩⟩ := hp b (by simp)
-    exact ⟨max da db, ⟨(wa.monoDeg (le_max_left da db)).add (wb.monoDeg (le_max_right da db))⟩⟩
+    obtain ⟨da, ha⟩ := hp a (by simp)
+    obtain ⟨db, hb⟩ := hp b (by simp)
+    exact ⟨max da db,
+      SOS.Psatz.add_mem_cone
+        (SOS.Psatz.cone_mono le_rfl le_rfl (le_max_left da db) ha)
+        (SOS.Psatz.cone_mono le_rfl le_rfl (le_max_right da db) hb)⟩
   | smul hc a =>
-    obtain ⟨da, ⟨wa⟩⟩ := hp a (by simp)
-    exact ⟨da, ⟨wa.smul hc⟩⟩
+    obtain ⟨da, ha⟩ := hp a (by simp)
+    refine ⟨da, ?_⟩
+    rw [← smul_eq_C_mul]
+    exact SOS.Psatz.smul_mem_cone hc ha
   | @mul a b _ =>
     obtain ⟨da, ha⟩ := hp a (by simp)
     obtain ⟨db, hb⟩ := hp b (by simp)
-    exact ⟨da + db, SOS.Psatz.ConeWitness.mul ha hb⟩
+    exact ⟨da + db, SOS.Psatz.mul_mem_cone ha hb⟩
 
 /-- **Eventual equivalence between dynamic and static Positivstellensatz**
 [GrigorievHirschPasechnik2002]: `(I, E)` admits a dynamic Positivstellensatz refutation of some
@@ -1475,9 +1175,8 @@ theorem exists_refutableInDegree_iff_static [IsOrderedRing R]
     (∃ d, RefutableInDegree I E d) ↔ (∃ d, SOS.Psatz.RefutableInDegree I E d) := by
   refine ⟨?_, fun ⟨d, h⟩ => ⟨d, h.toDynamicPsatz⟩⟩
   rintro ⟨d, ls, hls, hneg⟩
-  obtain ⟨dp, ⟨w⟩⟩ := isProof_mem_cone hls (-1) hneg
-  exact ⟨dp, SOS.Psatz.refutableInDegree_iff.2 ⟨⟨w.eqTerms, w.summands, w.eq, w.eqTerm_mem,
-    w.totalDegree_eqTerm_le, w.factors_subset, w.weight_nonneg, w.degree_le⟩⟩⟩
+  obtain ⟨dp, hdp⟩ := isProof_mem_cone hls (-1) hneg
+  exact ⟨dp, SOS.Psatz.neg_one_mem_cone_iff.1 hdp⟩
 
 /-- Soundness of dynamic Positivstellensatz refutations for CNF formulas. -/
 theorem not_satisfiable_of_refutableInDegree [DecidableEq σ] [IsStrictOrderedRing R]
