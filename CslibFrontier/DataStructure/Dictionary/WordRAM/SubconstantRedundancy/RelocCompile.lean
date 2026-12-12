@@ -161,10 +161,8 @@ private theorem findLeafDstPure_spec (n' : ℕ) (arr : ℕ → ℕ) :
 @[expose] def relocPhase1StepPure (n' : ℕ) (st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)) :
     (ℕ → ℕ) × ℕ × (ℕ → ℕ) :=
   let (arr, numOps, code) := st
-  let res := ((findLeafDstStepPure n' arr)^[n'] (0, 0, 0, 0)).2
-  if res.1 = 1 then
-    let dst := res.2.1
-    let src := res.2.2
+  let (_, found, dst, src) := (findLeafDstStepPure n' arr)^[n'] (0, 0, 0, 0)
+  if found = 1 then
     (Function.update arr dst 0, numOps + 1,
       Function.update code numOps (encodeRelocOp n' 0 src dst))
   else
@@ -225,12 +223,12 @@ private theorem findFirstNzPure_spec (n' : ℕ) (arr : ℕ → ℕ) :
 @[expose] def relocPhase2StepPure (n' : ℕ) (st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)) :
     (ℕ → ℕ) × ℕ × (ℕ → ℕ) :=
   let (arr, numOps, code) := st
-  let res := ((findFirstNzStepPure arr)^[n'] (0, 0, 0)).2
-  if res.1 = 1 then
-    let start := res.2
+  let (_, found, start) := (findFirstNzStepPure arr)^[n'] (0, 0, 0)
+  if found = 1 then
     let code₁ := Function.update code numOps (encodeRelocOp n' 1 start 0)
-    let out := (traceCycleStepPure n' start)^[n'] (((0, start), arr), numOps + 1, code₁)
-    (out.1.2, out.2)
+    let ((_, arrOut), opsCodeOut) :=
+      (traceCycleStepPure n' start)^[n'] (((0, start), arr), numOps + 1, code₁)
+    (arrOut, opsCodeOut)
   else
     st
 
@@ -374,7 +372,8 @@ private theorem relocPhase1StepPure_card (n' cap : ℕ) (st : (ℕ → ℕ) × �
   · rw [hf0, ite_eq_right (by omega : ¬(0 = 1))]
     exact ⟨hpot, Or.inr ⟨rfl, hall_ref⟩⟩
   · rw [hf1, ite_eq_left rfl]
-    have hnz_dst : arr ((findLeafDstStepPure n' arr)^[n'] (0, 0, 0, 0)).2.2.1 ≠ 0 := by omega
+    set dst := ((findLeafDstStepPure n' arr)^[n'] (0, 0, 0, 0)).2.2.1
+    have hnz_dst : arr dst ≠ 0 := by omega
     obtain ⟨_, _, hcard⟩ := activeRelocSet_erase hdst_lt hnz_dst
     dsimp only
     exact ⟨by omega, Or.inl (by omega)⟩
@@ -1491,10 +1490,10 @@ private theorem realizes_findLeafDstProg :
 @[expose] def relocPhase1StepProg : RelocEmitEnv × ℕ → Memory.Prog ℕ
   | (e, numOps) => do
     let _ ← readBitsAtGenProg ⟨e.streamBase, e.bufOff, 1, e.w⟩
-    let res ← findLeafDstProg e
-    if res.1 = 1 then do
-      let dst ← pure res.2.1
-      let src ← pure res.2.2
+    let (found, dst, src) ← findLeafDstProg e
+    if found = 1 then do
+      let dst ← pure dst
+      let src ← pure src
       writeBitsAtGenProg (⟨e.streamBase, e.bufOff + dst * e.slotBits, e.slotBits, e.w⟩, 0)
       writeBitsAtGenProg
         (⟨e.streamBase, e.outOff + numOps * (2 + 2 * e.slotBits),
