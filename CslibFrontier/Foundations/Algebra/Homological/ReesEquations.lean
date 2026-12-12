@@ -21,9 +21,9 @@ import Mathlib.Algebra.Polynomial.Coeff
 For a finite row `v` over a commutative ring `A`, substitute `v i * T` for each variable.
 Any generating family of the kernel yields, with the same index set, a generating
 family of all the linear relations among the entries of `v`. The generators can mix
-degrees. Recover the coefficient of a single variable by evaluating on its coordinate
-axis and taking the coefficient of `T`. In a product with an equation, only the
-constant term of the multiplier contributes to this coefficient.
+degrees. Reading off the degree-one coefficient `p.coeff (Finsupp.single j 1)` of each
+variable directly avoids any decidability assumption on the index type. In a product with
+an equation, only the constant term of the multiplier contributes to this coefficient.
 
 ## Main definitions
 
@@ -54,65 +54,49 @@ private theorem coeff_zero (v : σ → A) (p : MvPolynomial σ A) :
   | add p q hp hq => rw [map_add, coeff_add, hp, hq, map_add]
   | mul_X p i _ => simp [param]
 
-section
-
-variable [DecidableEq σ]
-
-private def linearPart (p : MvPolynomial σ A) (i : σ) : A :=
-  (param (Pi.single i 1) p).coeff 1
+private def linearPart : MvPolynomial σ A →+ (σ → A) where
+  toFun p j := p.coeff (Finsupp.single j 1)
+  map_zero' := funext fun _ => by simp
+  map_add' _ _ := funext fun _ => by simp
 
 private theorem linearPart_mul (v : σ → A) {p : MvPolynomial σ A} (hp : p ∈ RingHom.ker (param v))
     (q : MvPolynomial σ A) : linearPart (q * p) = MvPolynomial.constantCoeff q • linearPart p := by
-  have h0 := coeff_zero v p
-  rw [RingHom.mem_ker.mp hp, Polynomial.coeff_zero] at h0
+  classical
+  have h0 : p.coeff 0 = 0 := by
+    have h := coeff_zero v p
+    rw [RingHom.mem_ker.mp hp, Polynomial.coeff_zero] at h
+    exact MvPolynomial.constantCoeff_eq p ▸ h.symm
   funext i
-  simp only [linearPart, map_mul, mul_coeff_one, coeff_zero, ← h0, mul_zero, add_zero,
-    Pi.smul_apply, smul_eq_mul]
+  simp [linearPart, MvPolynomial.coeff_mul, Finsupp.antidiagonal_single,
+    Finset.Nat.antidiagonal_succ, h0, MvPolynomial.constantCoeff_eq]
 
 private theorem eval_linearPart [Fintype σ] (v : σ → A) (p : MvPolynomial σ A) :
     Fintype.linearCombination A v (linearPart p) = (param v p).coeff 1 := by
+  classical
   rw [Fintype.linearCombination_apply]
   induction p using MvPolynomial.induction_on with
-  | C r => simp [linearPart, param]
+  | C r => simp [linearPart, param, MvPolynomial.coeff_C, eq_comm (a := (0 : σ →₀ ℕ))]
   | add p q hp hq =>
-    simp only [linearPart, map_add, coeff_add, add_smul, Finset.sum_add_distrib] at *
+    simp only [map_add, Pi.add_apply, add_smul, Finset.sum_add_distrib, coeff_add] at *
     rw [hp, hq]
   | mul_X p i _ =>
-    have step (w : σ → A) : (param w (p * MvPolynomial.X i)).coeff 1 =
-        MvPolynomial.constantCoeff p * w i := by
-      rw [map_mul, show param w (MvPolynomial.X i) = C (w i) * X by simp [param],
-        ← mul_assoc, coeff_mul_X, coeff_mul_C, coeff_zero]
-    simp only [linearPart, step]
-    simp [Pi.single_apply]
+    rw [map_mul (param v), show param v (MvPolynomial.X i) = C (v i) * X by simp [param],
+      ← mul_assoc, coeff_mul_X, coeff_mul_C, coeff_zero]
+    simp [linearPart, MvPolynomial.coeff_mul_X', MvPolynomial.constantCoeff_eq]
 
 private theorem linearPart_mem {ι : Type*} {v : σ → A} {g : ι → MvPolynomial σ A}
     (hg : Ideal.span (Set.range g) = RingHom.ker (param v)) {p : MvPolynomial σ A}
     (hp : p ∈ Submodule.span (MvPolynomial σ A) (Set.range g)) :
     linearPart p ∈ Submodule.span A (Set.range (linearPart ∘ g)) := by
   induction hp using Submodule.span_induction with
-  | mem p hp =>
+  | mem _ hp =>
     obtain ⟨i, rfl⟩ := hp
     exact Submodule.subset_span ⟨i, rfl⟩
-  | zero =>
-    have hz : linearPart (0 : MvPolynomial σ A) = 0 := by
-      ext i
-      simp [linearPart]
-    rw [hz]
-    exact Submodule.zero_mem _
-  | add p q _ _ ip iq =>
-    have ha : linearPart (p + q) = linearPart p + linearPart q := by
-      ext i
-      simp [linearPart]
-    rw [ha]
-    exact Submodule.add_mem _ ip iq
+  | zero => simpa only [map_zero] using Submodule.zero_mem _
+  | add _ _ _ _ ip iq => simpa only [map_add] using Submodule.add_mem _ ip iq
   | smul q p hp ih =>
-    have h : p ∈ RingHom.ker (param v) := by
-      rw [← hg]
-      exact hp
-    rw [smul_eq_mul, linearPart_mul v h]
+    rw [smul_eq_mul, linearPart_mul v (hg ▸ hp)]
     exact Submodule.smul_mem _ _ ih
-
-end
 
 variable [Fintype σ]
 
@@ -123,10 +107,10 @@ private theorem eval_form (w v : σ → A) :
 
 /-- The linear parts of *any* generating family of the equations generate the syzygies
 of the row. The index type of the family is unrestricted. -/
-public theorem span_linearParts_eq_ker [DecidableEq σ] (v : σ → A)
+public theorem span_linearParts_eq_ker (v : σ → A)
     {ι : Type*} (g : ι → MvPolynomial σ A)
     (hg : Ideal.span (Set.range g) = RingHom.ker (param v)) :
-    Submodule.span A (Set.range (fun i j => (param (Pi.single j 1) (g i)).coeff 1)) =
+    Submodule.span A (Set.range (fun i j => (g i).coeff (Finsupp.single j 1))) =
       LinearMap.ker (Fintype.linearCombination A v) := by
   change Submodule.span A (Set.range (linearPart ∘ g)) = _
   refine le_antisymm (Submodule.span_le.mpr ?_) ?_
@@ -140,9 +124,10 @@ public theorem span_linearParts_eq_ker [DecidableEq σ] (v : σ → A)
       rw [hg, RingHom.mem_ker]
       simp only [p, eval_form, LinearMap.mem_ker.mp hw, map_zero, zero_mul]
     have he : linearPart p = w := by
-      funext i
-      rw [linearPart, show param (Pi.single i 1) p = _ from eval_form w (Pi.single i 1)]
-      simp [Fintype.linearCombination_apply, Pi.single_apply]
+      classical
+      funext j
+      simp [p, linearPart, MvPolynomial.coeff_C_mul, MvPolynomial.coeff_X,
+        Finsupp.single_eq_single_iff]
     rw [← he]
     exact linearPart_mem hg hp
 
