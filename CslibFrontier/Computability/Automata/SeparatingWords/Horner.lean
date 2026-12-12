@@ -27,7 +27,6 @@ import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.NumberTheory.Bertrand
-import Mathlib.Order.Lattice.Nat
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -746,10 +745,10 @@ private theorem sepDist_set_bddAbove (β : Type*) (n : ℕ) :
       x.length = n ∧ y.length = n ∧ x ≠ y ∧ forallSepDist x y = (m : ℕ∞)} := by
   refine ⟨2 * n, ?_⟩
   rintro m ⟨x, y, hx, hy, hne, hm⟩
-  have hle : forallSepDist x y ≤ (2 * n : ℕ) :=
+  have hle : forallSepDist x y ≤ (2 * x.length : ℕ) :=
     (forallSepDist_le_hornerSepDist (hx.trans hy.symm) hne).trans
-      (ENat.natCast_le_natCast.mpr (by rw [hx]; exact hornerSepDist_le_two_mul n))
-  rw [hm] at hle
+      (ENat.natCast_le_natCast.mpr (hornerSepDist_le_two_mul x.length))
+  rw [hm, hx] at hle
   exact ENat.natCast_le_natCast.mp hle
 
 theorem forallSepDist_le_maxForallSepDist {α : Type*} {x y : List α}
