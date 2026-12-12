@@ -257,7 +257,7 @@ open Cslib.Probability.PMF
 theorem exists_isStationary {S : Type*} [Finite S] [Nonempty S] (P : MarkovChain S) :
     ∃ π : PMF S, P.IsStationary π := by
   classical
-  letI := Fintype.ofFinite S
+  let _ := Fintype.ofFinite S
   let M : Matrix S S ℝ := Matrix.of fun x y => (P x y).toReal
   have hM : M ∈ Matrix.rowStochastic ℝ S :=
     Matrix.mem_rowStochastic_iff_sum.2
@@ -278,7 +278,7 @@ theorem exists_unique_isStationary_of_pow_pos {S : Type*} [Finite S] [Nonempty S
     (P : MarkovChain S) {K : ℕ} (hpos : ∀ x y : S, 0 < (P ^ K) x y) :
     ∃! π : PMF S, P.IsStationary π := by
   classical
-  letI := Fintype.ofFinite S
+  let _ := Fintype.ofFinite S
   obtain ⟨π, hπ⟩ := exists_isStationary P
   let Q : MarkovChain S := P ^ K
   have hdist_lt (x₁ x₂ : S) : dist (Q x₁) (Q x₂) < 1 := by
@@ -360,10 +360,8 @@ private theorem pathProbReal_ge_of_bounds {P : MarkovChain S} {cost : S → S �
   | nil => simpa [pathProbReal] using pow_le_one₀ hε0 hε1
   | cons y ys ih =>
     simp only [pathResistance_cons] at hd
-    have hxy_ne : cost x y ≠ ⊤ := fun htop =>
-      not_lt_of_ge (by simpa [htop] using hd : (⊤ : ℕ∞) ≤ d) (ENat.natCast_lt_top d)
-    have hys_ne : pathResistance cost y ys ≠ ⊤ := fun htop =>
-      not_lt_of_ge (by simpa [htop] using hd : (⊤ : ℕ∞) ≤ d) (ENat.natCast_lt_top d)
+    have hxy_ne : cost x y ≠ ⊤ := fun htop => by simp [htop] at hd
+    have hys_ne : pathResistance cost y ys ≠ ⊤ := fun htop => by simp [htop] at hd
     let k := (cost x y).toNat
     let d' := (pathResistance cost y ys).toNat
     have hk : cost x y = k := (ENat.natCast_toNat hxy_ne).symm
@@ -461,7 +459,7 @@ private theorem hit_le_one_sub_mul_max_add (H : S → ℝ) (P : MarkovChain S) (
     · have h1 : 0 ≤ 1 - pathProbReal P x (y :: ys) := sub_nonneg.2 (pathProbReal_le_one P x _)
       rw [hw]
       positivity
-    · have hIH := ih y hyQ hysQ (by simpa using hlast)
+    · have hIH := ih y hyQ hysQ (by simpa only [List.getLastD_cons] using hlast)
       have hxy0 : 0 ≤ (P x y).toReal := ENNReal.toReal_nonneg
       have hxy1 : (P x y).toReal ≤ 1 := toReal_apply_le_one (P x) y
       calc H x ≤ (P x y).toReal * H y + (1 - (P x y).toReal) * M + A := hstep x hxQ hxw y hyQ
@@ -472,9 +470,10 @@ private theorem hit_le_one_sub_mul_max_add (H : S → ℝ) (P : MarkovChain S) (
             simp only [pathProbReal]
             ring
         _ ≤ (1 - pathProbReal P x (y :: ys)) * M + ((y :: ys).length : ℝ) * A := by
-            refine add_le_add_left (mul_le_mul_of_nonneg_right ?_ hA) _
-            simp only [List.length_cons, Nat.cast_add, Nat.cast_one]
-            nlinarith
+            have hlen_le : (P x y).toReal * ys.length + 1 ≤ ((y :: ys).length : ℝ) := by
+              simp only [List.length_cons, Nat.cast_add, Nat.cast_one]
+              nlinarith
+            exact add_le_add_left (mul_le_mul_of_nonneg_right hlen_le hA) _
 
 private theorem max_hittingTime_toReal_le_of_paths [Fintype S] [DecidableEq S] (P : MarkovChain S)
     {w : S} (hfin : ∀ v : S, hittingTime P w v ≠ ⊤) (Q : Set S) [DecidablePred (· ∈ Q)]
@@ -501,11 +500,10 @@ private theorem max_hittingTime_toReal_le_of_paths [Fintype S] [DecidableEq S] (
           H z ≤ (P z v).toReal * H v + (1 - (P z v).toReal) * M + A :=
         fun z hz hzw v hv => hittingTime_toReal_step_le P hzw hfin Q hbound (houtside z hz hzw) hv
       have hhit := hit_le_one_sub_mul_max_add H P Q hHw hM0 hA hstep u huQ xs hxsQ hlast
-      have hpM : M ≤ (1 - p_min) * M + (K : ℝ) * A := by
-        rw [hMu]
-        refine hhit.trans (add_le_add ?_ ?_)
-        · exact mul_le_mul_of_nonneg_right (sub_le_sub_left hp 1) hM0
-        · exact mul_le_mul_of_nonneg_right (by exact_mod_cast hlen) hA
+      rw [← hMu] at hhit
+      have hpM : M ≤ (1 - p_min) * M + (K : ℝ) * A :=
+        hhit.trans (add_le_add (mul_le_mul_of_nonneg_right (sub_le_sub_left hp 1) hM0)
+          (mul_le_mul_of_nonneg_right (by exact_mod_cast hlen) hA))
       exact (le_div_iff₀ hp_pos).2 (by linarith)
     · have hM0' : M = 0 := by simpa [huQ] using hu_eq
       rw [hM0']
@@ -520,7 +518,7 @@ private theorem exists_regular_bounds [Finite S] [Nonempty S] {P : ℝ → Marko
         (∀ k : ℕ, cost x y = k →
           a₀ * ε ^ k ≤ (P ε x y).toReal ∧ (P ε x y).toReal ≤ b₀ * ε ^ k) := by
   classical
-  letI := Fintype.ofFinite S
+  let _ := Fintype.ofFinite S
   have hpair : ∀ p : S × S, ∃ a b : ℝ, 0 < a ∧ 1 ≤ b ∧
       ∀ᶠ ε in 𝓝[>] 0,
         (cost p.1 p.2 = ⊤ → P ε p.1 p.2 = 0) ∧
@@ -582,7 +580,7 @@ private theorem exists_global_hittingTime_bound [Fintype S] [DecidableEq S]
         (mul_pos ha₀_pos (pow_pos hε.1 _)).trans_le
           (hlow ε hε x y (cost x y).toNat (ENat.natCast_toNat hxy).symm)
       have hne0 : P ε x y ≠ 0 := fun h0 => by simp [h0] at hpos
-      exact Relation.ReflTransGen.head hne0 (ih y (by simpa using hlast)
+      exact Relation.ReflTransGen.head hne0 (ih y (by simpa only [List.getLastD_cons] using hlast)
         (WithTop.add_ne_top.1 hres).2)
   refine ⟨C_hit, by positivity, fun ε hε => ?_⟩
   have hfin (x : S) : hittingTime (P ε) w x ≠ ⊤ :=
@@ -604,7 +602,7 @@ private theorem exists_global_hittingTime_bound [Fintype S] [DecidableEq S]
     hpaths (fun _ _ _ => by simp)
   refine ⟨hfin, fun x => (hbound x trivial).trans_eq ?_⟩
   simp only [C_hit, mul_one]
-  rw [div_mul_eq_div_div, div_mul_eq_mul_div, mul_div_assoc]
+  rw [div_mul_eq_div_div]
 
 private theorem zero_path_mem_radius_level {cost : S → S → ℕ∞} {B : Set S} {k : ℕ} {u₀ : S}
     (hu₀ : (k : ℕ∞) ≤ radius cost B u₀) {xs : List S} (hres : pathResistance cost u₀ xs = 0)
@@ -667,7 +665,8 @@ private theorem basin_outside_term_le [Fintype S] [DecidableEq S]
             mul_le_mul ((hup x z).2 d hd) (hC_fn (k - d) hsub_lt z hzB hzR) ENNReal.toReal_nonneg
               (mul_nonneg hb₀_nonneg (pow_nonneg hε_pos.le d))
         _ = (b₀ * C_d (k - d)) / ε ^ (r - k) := by
-            rw [mul_assoc, pow_mul_div_pow hε_pos (by omega), mul_div_assoc']
+            rw [mul_assoc, pow_mul_div_pow hε_pos (show d + (r - k) = r - (k - d) by omega),
+              mul_div_assoc']
         _ ≤ C_exit / ε ^ (r - k) :=
             div_le_div_of_nonneg_right (hC_exit_d (k - d) hsub_lt) (pow_nonneg hε_pos.le _)
 
@@ -857,7 +856,7 @@ theorem tendsto_stationary_one_of_coradius_lt_radius {S : Type*} [Finite S]
     (hlt : coradius cost w < radius cost B w) :
     Tendsto (fun ε => (π ε w).toReal) (𝓝[>] 0) (𝓝 1) := by
   classical
-  letI := Fintype.ofFinite S
+  let _ := Fintype.ofFinite S
   have : Nonempty S := ⟨w⟩
   obtain ⟨a₀, b₀, δ₀, ha₀_pos, ha₀_le, hb₀_ge, hδ₀_pos, hδ₀_le, hbounds⟩ :=
     exists_regular_bounds hreg
@@ -870,7 +869,8 @@ theorem tendsto_stationary_one_of_coradius_lt_radius {S : Type*} [Finite S]
     (fun ε hε x y k hk => ((hbounds ε hε x y).2 k hk).1) hr.le
   choose C_fn hC_fn using exists_basin_hittingTime_bound B w (mem_of_coradius_lt_radius hlt)
     ha₀_pos ha₀_le hb₀_nonneg hδ₀_le hC_hit_pos
-    (fun ε hε x y k hk => ((hbounds ε hε x y).2 k hk).1) hbounds hbasin
+    (fun ε hε x y k hk => ((hbounds ε hε x y).2 k hk).1)
+    (fun ε hε x y => ⟨(hbounds ε hε x y).1, fun k hk => ((hbounds ε hε x y).2 k hk).2⟩) hbasin
     ((ENat.natCast_le_natCast.2 (Nat.le_succ r)).trans hR_le)
     (fun ε hε => (hglob ε hε).1) (fun ε hε => (hglob ε hε).2)
   let C_term : ℝ := b₀ * (C_hit + ∑ d ∈ range (r + 1), if h : d ≤ r then C_fn d h else 0)
@@ -897,7 +897,8 @@ theorem tendsto_stationary_one_of_coradius_lt_radius {S : Type*} [Finite S]
     have hterm (y : S) : (P ε w y).toReal * (hittingTime (P ε) w y).toReal ≤ C_term * ε :=
       returnTime_term_le (fun y hyw h0 => (hreg.cost_zero_iff w y).1 h0 (habs y hyw))
         hR_le hb₀_nonneg hε.1 (hε.2.le.trans hδ₀_le) hC_hit_pos
-        (hbounds ε hε) (hglob ε hε).2 C_fn (fun d hd => ⟨(hC_fn d hd).1, (hC_fn d hd).2 ε hε⟩)
+        (fun x y => ⟨(hbounds ε hε x y).1, fun d hd => ((hbounds ε hε x y).2 d hd).2⟩)
+        (hglob ε hε).2 C_fn (fun d hd => ⟨(hC_fn d hd).1, (hC_fn d hd).2 ε hε⟩)
         hC_hit hC_d y
     have hret_toReal : (returnTime (P ε) w).toReal ≤ 1 + C_ret * ε := by
       rw [returnTime_eq, ENNReal.toReal_add ENNReal.one_ne_top hsum_ne, ENNReal.toReal_one,
@@ -922,7 +923,7 @@ theorem tendsto_stationary_zero_of_ne {S : Type*} [Finite S] {π : ℝ → PMF S
     (hw : Tendsto (fun ε => (π ε w).toReal) (𝓝[>] 0) (𝓝 1)) {x : S} (hxw : x ≠ w) :
     Tendsto (fun ε => (π ε x).toReal) (𝓝[>] 0) (𝓝 0) := by
   classical
-  letI := Fintype.ofFinite S
+  let _ := Fintype.ofFinite S
   have hupper : Tendsto (fun ε => 1 - (π ε w).toReal) (𝓝[>] 0) (𝓝 0) := by
     simpa only [sub_self] using (tendsto_const_nhds (x := (1 : ℝ))).sub hw
   have hle (ε : ℝ) : (π ε x).toReal ≤ 1 - (π ε w).toReal := by
