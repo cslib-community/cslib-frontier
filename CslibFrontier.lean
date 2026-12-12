@@ -8941,6 +8941,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.LiftingPolyTi
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Succinct
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrLowerBounds
 public import CslibFrontier.Algorithms.Lean.SuffixAutomaton.SizeBounds
+public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Duality
 public import CslibFrontier.Foundations.Computability.SpectorExactPair
 public import CslibFrontier.Computability.Communication.Nondeterministic.LocalCover
 public import CslibFrontier.Algorithms.Reachability.ShortestWalk
