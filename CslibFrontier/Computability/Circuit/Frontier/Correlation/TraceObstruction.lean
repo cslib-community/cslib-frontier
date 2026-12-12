@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Network
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CutRank
-public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Data.Set.Card.Arithmetic
@@ -28,11 +27,19 @@ costs at least 1 - δ even with different layouts for each output and many layer
 This obstructs a bound on the original circuit traces. Simplifying the circuit or
 changing its representation may remove the obstruction.
 
+## Main definitions
+
+* `Cslib.Circuits.Frontier.Compiler.HasIntersectingTraceDifferences` requires a common
+  changed edge for any two pairs of distinct inputs.
+
 ## Main results
 
-* `injective_trace_on_one_side` shows one side suffices for all crossing traces.
-* `one_le_frontierSeparator_bound` proves the obstruction for single-output circuits.
-* `exists_xor_probes` gives a finite sufficient condition using a code and extra XOR gates.
+* `Cslib.Circuits.Frontier.Compiler.injective_trace_on_one_side`
+  One side suffices for all crossing traces, for arbitrary alphabets and output counts.
+* `Cslib.Circuits.Frontier.Compiler.one_le_frontierSeparator_bound`
+  The separator cost obstructs a nontrivial estimate for single-output Boolean circuits.
+* `Cslib.Circuits.Frontier.Compiler.exists_xor_probes`
+  A binary code and a family of pairwise XOR wires suffice for intersecting differences.
 -/
 
 public section
@@ -41,26 +48,17 @@ namespace Cslib.Circuits.Frontier.Compiler
 
 open Set Matrix
 
-variable {n : ℕ} {σ : Signature} (c : Circuit σ n 1) (I : Interpretation σ Bool)
+variable {n : ℕ} {σ : Signature}
+
+section General
+
+variable {m : ℕ} {U : Type*} (c : Circuit σ n m) (I : Interpretation σ U)
 
 /-- Any two nonempty changes of input change some common reachable edge value. -/
-def HasIntersectingTraceDifferences : Prop :=
+@[expose] def HasIntersectingTraceDifferences : Prop :=
   ∀ x y u v, x ≠ y → u ≠ v → ∃ e : Edge c,
     c.program.trace I x e.signal.val ≠ c.program.trace I y e.signal.val ∧
     c.program.trace I u e.signal.val ≠ c.program.trace I v e.signal.val
-
-private theorem ncard_mul_pow_le {A : Set (Fin n → Bool)} (X : Set (Fin n))
-    (h : InjOn X.domRestrict A) {r : ℕ} (hr : r ≤ Xᶜ.ncard) :
-    A.ncard * 2 ^ r ≤ 2 ^ n := by
-  have hA : A.ncard ≤ 2 ^ X.ncard := by
-    have ht := ncard_le_ncard_of_injOn X.domRestrict (fun _ _ => mem_univ _) h
-    rw [ncard_univ, Nat.card_fun, Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool] at ht
-    exact ht
-  refine (Nat.mul_le_mul_right _ hA).trans ?_
-  rw [← pow_add]
-  apply Nat.pow_le_pow_right (by decide)
-  exact (Nat.add_le_add_left hr X.ncard).trans_eq
-    ((ncard_add_ncard_compl X).trans (Nat.card_fin n))
 
 /-- At a cut of the circuit, knowing the crossing trace and the input bits on one
 side determines the entire input. The same side works for every crossing trace. -/
@@ -73,7 +71,7 @@ theorem injective_trace_on_one_side (h : HasIntersectingTraceDifferences c I)
       Function.Injective (fun x => (T x, Xᶜ.domRestrict x)) := by
   intro X T
   let N := network c I fun _ => univ
-  let tr (x : Fin n → Bool) (e : Edge c) := c.program.trace I x e.signal.val
+  let tr (x : Fin n → U) (e : Edge c) := c.program.trace I x e.signal.val
   have hs (x) : N.Satisfies x (tr x) := satisfies_trace (fun _ => mem_univ _)
   by_cases ha : Function.Injective (fun x => (T x, X.domRestrict x))
   · exact Or.inl ha
@@ -96,8 +94,25 @@ theorem injective_trace_on_one_side (h : HasIntersectingTraceDifferences c I)
   obtain ⟨e, he, he'⟩ := h x y u v hne hne'
   exact he' (hr (fun hm => he (hl hm).symm))
 
+end General
+
+variable {K : Type*} [Field K] (c : Circuit σ n 1) (I : Interpretation σ Bool)
+
+private theorem ncard_mul_pow_le {A : Set (Fin n → Bool)} (X : Set (Fin n))
+    (h : InjOn X.domRestrict A) {r : ℕ} (hr : r ≤ Xᶜ.ncard) :
+    A.ncard * 2 ^ r ≤ 2 ^ n := by
+  have hA : A.ncard ≤ 2 ^ X.ncard := by
+    have ht := ncard_le_ncard_of_injOn X.domRestrict (fun _ _ => mem_univ _) h
+    rw [ncard_univ, Nat.card_fun, Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool] at ht
+    exact ht
+  refine (Nat.mul_le_mul_right _ hA).trans ?_
+  rw [← pow_add]
+  apply Nat.pow_le_pow_right (by decide)
+  exact (Nat.add_le_add_left hr X.ncard).trans_eq
+    ((ncard_add_ncard_compl X).trans (Nat.card_fin n))
+
 private theorem state_mass (h : HasIntersectingTraceDifferences c I)
-    (π : Layout (Vertex c)) (M : Matrix (Fin n) (Fin n) (ZMod 2))
+    (π : Layout (Vertex c)) (M : Matrix (Fin n) (Fin n) K)
     (t : ℕ) (s : Edge c → Option Bool) :
     let N := network c I fun _ => univ
     ({x | N.frontierValues π t (fun e => c.program.trace I x e.signal.val) = s}.ncard : ℝ) ≤
@@ -129,17 +144,18 @@ private theorem state_mass (h : HasIntersectingTraceDifferences c I)
     rw [h0, pow_zero, mul_one]
     simpa using A.ncard_le_card
 
-/-- The quadratic separator estimate is at least one for every choice of states covering
-the inputs outside the exception set. Layouts and layers may depend on the output. -/
+/-- The separator estimate is at least one for every cover outside the exception set.
+Layouts and layers may depend on the output. For a quadratic target take its polar
+matrix as `M`. -/
 theorem one_le_frontierSeparator_bound (h : HasIntersectingTraceDifferences c I)
-    (Q : Matrix (Fin n) (Fin n) (ZMod 2)) (π : Bool → Layout (Vertex c))
+    (M : Matrix (Fin n) (Fin n) K) (π : Bool → Layout (Vertex c))
     (V : Bool → Finset (ℕ × (Edge c → Option Bool))) (D : Set (Fin n → Bool))
     (hV : ∀ x ∉ D, ∃ v ∈ V (c.eval I x 0),
       (network c I fun _ => univ).frontierValues (π (c.eval I x 0)) v.1
         (fun e => c.program.trace I x e.signal.val) = v.2) :
     let δ := (D.ncard : ℝ) / 2 ^ n
     1 ≤ δ + Real.sqrt ((1 - δ) * ∑ b, ∑ v ∈ V b,
-      ((2 : ℝ) ^ (Q + Qᵀ).cutRank
+      ((2 : ℝ) ^ M.cutRank
         ((network c I fun _ => univ).revealedBy (π b) v.1))⁻¹) := by
   classical
   intro δ
@@ -171,7 +187,7 @@ theorem one_le_frontierSeparator_bound (h : HasIntersectingTraceDifferences c I)
   rw [Finset.sum_mul]
   refine Finset.sum_le_sum fun b _ => ?_
   rw [Finset.sum_mul]
-  exact Finset.sum_le_sum fun v _ => state_mass c I h (π b) (Q + Qᵀ) v.1 v.2
+  exact Finset.sum_le_sum fun v _ => state_mass c I h (π b) M v.1 v.2
 
 private theorem probe_budget {m d q : ℕ} (hm : 0 < m) (hq : m * m ≤ q * (d * d)) :
     (2 ^ m * 2 ^ m) * (m * m - d * d) ^ (q * (m + m)) < (m * m) ^ (q * (m + m)) := by
@@ -239,17 +255,17 @@ private theorem exists_pairs {m d k : ℕ}
 /-- Pick pairs of coordinates before choosing a circuit. If the trace contains a binary
 code of distance at least `d` and the indicated pairwise XORs, its differences intersect.
 For a code of length `m > 0`, take any integer `q` at least the inverse squared relative
-distance. This uses just `2 q m` extra XOR gates. -/
+distance. The hypothesis asks for `2 q m` pairwise XOR wires in the trace. -/
 theorem exists_xor_probes {m d q : ℕ} (C : (Fin n → Bool) → Fin m → Bool)
     (hd : ∀ x y, x ≠ y → d ≤ {j | C x j ≠ C y j}.ncard)
     (hm : 0 < m) (hq : m * m ≤ q * (d * d)) :
-    ∃ p : Fin (q * (m + m)) → Fin m × Fin m, ∀ {σ : Signature} (c : Circuit σ n 1)
-      (I : Interpretation σ Bool),
+    ∃ p : Fin (q * (m + m)) → Fin m × Fin m, ∀ {σ : Signature} {k : ℕ}
+      (c : Circuit σ n k) (I : Interpretation σ Bool),
       (∀ j, ∃ e : Edge c, ∀ x, c.program.trace I x e.signal.val = C x j) →
       (∀ i, ∃ e : Edge c, ∀ x, c.program.trace I x e.signal.val =
         (C x (p i).1 ^^ C x (p i).2)) → HasIntersectingTraceDifferences c I := by
   obtain ⟨p, hp⟩ := exists_pairs (probe_budget hm hq)
-  refine ⟨p, fun {_} c I hc hx x y u v hxy huv => ?_⟩
+  refine ⟨p, fun {_ _} c I hc hx x y u v hxy huv => ?_⟩
   obtain ⟨i, ha, hb⟩ := hp _ _ (hd x y hxy) (hd u v huv)
   let a := (p i).1
   let b := (p i).2
