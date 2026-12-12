@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Lifting.DagLifting.CuttingPlanes
 public import CslibFrontier.Computability.Communication.Lifting.DagLifting.MonotoneCircuits
-public import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
+public import CslibFrontier.Logics.Propositional.Tseitin
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -188,7 +189,6 @@ private structure ExpanderTseitinData (n : ℕ) where
   χ : Fin n → Bool
   w₀ : ℕ
   hm2 : 2 ≤ m
-  hdeg : ∀ v : Fin n, (Multigraph.incidence ends v).card ≤ 120
   hlen : (CNF.tseitinFormula ends χ).length ≤ 2 ^ 120 * n
   hclen : ∀ c ∈ CNF.tseitinFormula ends χ, c.length ≤ 120
   hcw : ∀ c ∈ CNF.tseitinFormula ends χ, c.width ≤ 120
@@ -200,7 +200,7 @@ private structure ExpanderTseitinData (n : ℕ) where
 
 private theorem exists_expander_tseitin_data (n : ℕ) (hn : 25000000 ≤ n) :
     Nonempty (ExpanderTseitinData n) := by
-  obtain ⟨m, hm_le, ends, χ, hdeg, hconn, hcut, hlen, hclen, hcw, hunsat⟩ :=
+  obtain ⟨m, hm_le, ends, χ, _, hconn, hcut, hlen, hclen, hcw, hunsat⟩ :=
     Tseitin.exists_expander_tseitinFormula n (by omega)
   let φ := CNF.tseitinFormula ends χ
   have hV : 2 ≤ Fintype.card (Fin n) := by simpa using (by omega : 2 ≤ n)
@@ -232,7 +232,6 @@ private theorem exists_expander_tseitin_data (n : ℕ) (hn : 25000000 ≤ n) :
     χ := χ
     w₀ := w₀
     hm2 := by omega
-    hdeg := hdeg
     hlen := hlen
     hclen := hclen
     hcw := hcw

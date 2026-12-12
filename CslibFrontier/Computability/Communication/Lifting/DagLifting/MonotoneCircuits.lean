@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Monotone.Basic
-public import CslibFrontier.Computability.Communication.Lifting.DagLifting.Lifting
+public import CslibFrontier.Computability.Communication.Lifting.DagLifting.Defs
+public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
+import CslibFrontier.Computability.Communication.Lifting.DagLifting.Lifting
 import CslibFrontier.Logics.Propositional.CNF.Eval
-import Mathlib.Tactic.Positivity
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Monotone Boolean Circuit Lower Bounds via DAG-like Lifting

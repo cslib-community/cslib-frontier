@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Communication.Lifting.DagLifting.Lifting
+public import CslibFrontier.Computability.Communication.Lifting.DagLifting.Defs
 public import CslibFrontier.Logics.Propositional.CuttingPlanes
+public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
 public import CslibFrontier.Logics.Propositional.SemanticDerivation
+import CslibFrontier.Computability.Communication.Lifting.DagLifting.Lifting
 import CslibFrontier.Foundations.Data.BitString.Binary
 import Mathlib.Tactic.Positivity
 

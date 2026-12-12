@@ -795,10 +795,12 @@ private theorem card_dagExpandV_le {t : ℕ}
       ≤ 2 ^ (t + 1) + k * (2 ^ t * 2 ^ (t + 1)) := Nat.add_le_add (hcard_p j₀) hsum
     _ = (k * 2 ^ t + 1) * 2 ^ (t + 1) := by ring
 
+end ExpandDagProtocol
+
 /-- Expand a `DagProtocol` with `k` inner nodes and depth at most `t` solving `R` on
 `Set.univ × Set.univ` into a binary `TriangleDag` of size at most
 `(k * 2 ^ t + 1) * 2 ^ (t + 1)`. -/
-theorem DagProtocol.Solves.exists_triangleDag [Nonempty O] {t : ℕ}
+theorem DagProtocol.Solves.exists_triangleDag {X Y O : Type*} [Nonempty O] {k t : ℕ}
     {P : DagProtocol X Y O k} {R : X → Y → O → Prop}
     (hP : P.Solves R Set.univ Set.univ) (ht : P.depth ≤ t) :
     ∃ (s : ℕ) (_ : TriangleDag R s), s ≤ (k * 2 ^ t + 1) * 2 ^ (t + 1) := by
@@ -833,7 +835,5 @@ theorem DagProtocol.Solves.exists_triangleDag [Nonempty O] {t : ℕ}
         (fun x y => (dagExpand_lt_iff P j₀ (.rootNode (.here (P.step j₀))) x y).2
           ⟨trivial, trivial⟩) hstep,
       card_dagExpandV_le P j₀ ht⟩
-
-end ExpandDagProtocol
 
 end Cslib.Communication.Lifting
