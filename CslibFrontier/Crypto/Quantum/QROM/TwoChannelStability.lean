@@ -16,9 +16,9 @@ import Mathlib.Tactic.Positivity
 # Two-Channel Compressed-Oracle Marginals, Stability, and Recording Lemmas
 
 This module proves the exact two-channel QROM marginal equivalence, `QromRange`-free database
-support-size invariants, iterative compressed-oracle stability bounds, and per-channel Recording
-Lemmas on top of `CslibFrontier.Crypto.Quantum.QROM.TwoChannel` ([Zhandry2019]; [CMS2019];
-[CFHL2021]).
+support-size invariants, iterative compressed-oracle stability bounds, and symmetric per-channel
+Recording Lemmas on top of `CslibFrontier.Crypto.Quantum.QROM.TwoChannel` ([Zhandry2019];
+[CMS2019]; [CFHL2021]).
 
 ## Main definitions
 
@@ -36,7 +36,8 @@ Lemmas on top of `CslibFrontier.Crypto.Quantum.QROM.TwoChannel` ([Zhandry2019]; 
 * `Cslib.Crypto.QROM.norm_projTwoDB_compTwoRun_le`: iterative two-channel compressed-oracle
   stability bound.
 * `Cslib.Crypto.QROM.norm_mismatch_chan1_decompBoth_le`,
-  `Cslib.Crypto.QROM.norm_mismatch_chan2_decompBoth_le`: two-channel Recording Lemmas.
+  `Cslib.Crypto.QROM.norm_mismatch_chan2_decompBoth_le`: symmetric two-channel Recording Lemmas
+  with an active adversary-register guard (requiring only `[Nonempty]` oracle ranges).
 
 ## References
 
@@ -56,128 +57,13 @@ namespace Cslib.Crypto.QROM
 open Finset Cslib Cslib.Quantum
 open scoped BigOperators
 
-section TwoChannelStability
+section TwoChannelStandard
 
 variable {ι₁ Y₁ ι₂ Y₂ W : Type*}
-variable [Fintype ι₁] [DecidableEq ι₁] [Fintype Y₁] [DecidableEq Y₁] [AddCommGroup Y₁]
-variable [Fintype ι₂] [DecidableEq ι₂] [Fintype Y₂] [DecidableEq Y₂] [AddCommGroup Y₂]
+variable [Fintype ι₁] [DecidableEq ι₁] [Fintype Y₁] [AddCommGroup Y₁]
+variable [Fintype ι₂] [DecidableEq ι₂] [Fintype Y₂] [AddCommGroup Y₂]
 variable [Fintype W]
 
-omit [DecidableEq Y₁] [DecidableEq Y₂] [AddCommGroup Y₂] in
-private theorem stdChan1_step_ofLp (c : ℂ)
-    (U : TwoAdvState ι₁ Y₁ ι₂ Y₂ W →ₗᵢ[ℂ] TwoAdvState ι₁ Y₁ ι₂ Y₂ W)
-    (φ : TwoJointState ι₁ Y₁ ι₂ Y₂ W)
-    (f : (ι₁ → Y₁) → (ι₂ → Y₂) → TwoAdvState ι₁ Y₁ ι₂ Y₂ W)
-    (D₁ : OracleDB ι₁ Y₁) (D₂ : OracleDB ι₂ Y₂)
-    (ih : ∀ a', φ.ofLp (a', (D₁, D₂)) =
-      if h : (∀ x : ι₁, (D₁ x).isSome) ∧ (∀ z : ι₂, (D₂ z).isSome) then
-        c * (f (fun x => (D₁ x).get (h.1 x)) (fun z => (D₂ z).get (h.2 z))).ofLp a'
-      else 0)
-    (a : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W) :
-    (liftTwoAdv U (stdChan1 φ)).ofLp (a, (D₁, D₂)) =
-      if h : (∀ x : ι₁, (D₁ x).isSome) ∧ (∀ z : ι₂, (D₂ z).isSome) then
-        c * (U (advOracleChan1 (fun x => (D₁ x).get (h.1 x))
-          (f (fun x => (D₁ x).get (h.1 x)) (fun z => (D₂ z).get (h.2 z))))).ofLp a
-      else 0 := by
-  rw [liftTwoAdv_apply]
-  by_cases h : (∀ x : ι₁, (D₁ x).isSome) ∧ (∀ z : ι₂, (D₂ z).isSome)
-  · let H₁ : ι₁ → Y₁ := fun x => (D₁ x).get (h.1 x)
-    let H₂ : ι₂ → Y₂ := fun z => (D₂ z).get (h.2 z)
-    have hvec : (WithLp.toLp 2 fun a' => (stdChan1 φ).ofLp (a', (D₁, D₂))) =
-        c • advOracleChan1 H₁ (f H₁ H₂) := by
-      ext ⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩
-      have hD₁ : D₁ x₁ = some (H₁ x₁) := (Option.some_get (h.1 x₁)).symm
-      change (stdJointOracle (reindexIso chan1Equiv φ)).ofLp
-          ((x₁, y₁, ((x₂, y₂, w), D₂)), D₁) = _
-      rw [stdJointOracle_apply_some _ x₁ y₁ _ D₁ hD₁, reindexIso_apply]
-      change φ.ofLp (((x₁, y₁ - H₁ x₁), (x₂, y₂), w), (D₁, D₂)) = _
-      rw [ih]
-      simp only [h, implies_true, and_self, ↓reduceDIte, WithLp.ofLp_smul, Pi.smul_apply,
-        smul_eq_mul, advOracleChan1_apply, H₁, H₂]
-    rw [hvec, map_smul]
-    simp only [h, implies_true, and_self, ↓reduceDIte, WithLp.ofLp_smul, Pi.smul_apply,
-      smul_eq_mul, H₁, H₂]
-  · have hvec : (WithLp.toLp 2 fun a' => (stdChan1 φ).ofLp (a', (D₁, D₂))) = 0 := by
-      ext ⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩
-      change (stdJointOracle (reindexIso chan1Equiv φ)).ofLp
-          ((x₁, y₁, ((x₂, y₂, w), D₂)), D₁) = 0
-      cases hD₁ : D₁ x₁ with
-      | none =>
-        rw [stdJointOracle_apply_none _ x₁ y₁ _ D₁ hD₁, reindexIso_apply]
-        change φ.ofLp (((x₁, y₁), (x₂, y₂), w), (D₁, D₂)) = 0
-        rw [ih]
-        simp only [h, ↓reduceDIte]
-      | some v =>
-        rw [stdJointOracle_apply_some _ x₁ y₁ _ D₁ hD₁, reindexIso_apply]
-        change φ.ofLp (((x₁, y₁ - v), (x₂, y₂), w), (D₁, D₂)) = 0
-        rw [ih]
-        simp only [h, ↓reduceDIte]
-    rw [hvec, map_zero]
-    simp only [h, ↓reduceDIte, WithLp.ofLp_zero, Pi.zero_apply]
-
-omit [DecidableEq Y₁] [AddCommGroup Y₁] [DecidableEq Y₂] in
-private theorem stdChan2_step_ofLp (c : ℂ)
-    (U : TwoAdvState ι₁ Y₁ ι₂ Y₂ W →ₗᵢ[ℂ] TwoAdvState ι₁ Y₁ ι₂ Y₂ W)
-    (φ : TwoJointState ι₁ Y₁ ι₂ Y₂ W)
-    (f : (ι₁ → Y₁) → (ι₂ → Y₂) → TwoAdvState ι₁ Y₁ ι₂ Y₂ W)
-    (D₁ : OracleDB ι₁ Y₁) (D₂ : OracleDB ι₂ Y₂)
-    (ih : ∀ a', φ.ofLp (a', (D₁, D₂)) =
-      if h : (∀ x : ι₁, (D₁ x).isSome) ∧ (∀ z : ι₂, (D₂ z).isSome) then
-        c * (f (fun x => (D₁ x).get (h.1 x)) (fun z => (D₂ z).get (h.2 z))).ofLp a'
-      else 0)
-    (a : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W) :
-    (liftTwoAdv U (stdChan2 φ)).ofLp (a, (D₁, D₂)) =
-      if h : (∀ x : ι₁, (D₁ x).isSome) ∧ (∀ z : ι₂, (D₂ z).isSome) then
-        c * (U (advOracleChan2 (fun z => (D₂ z).get (h.2 z))
-          (f (fun x => (D₁ x).get (h.1 x)) (fun z => (D₂ z).get (h.2 z))))).ofLp a
-      else 0 := by
-  let U' : TwoAdvState ι₂ Y₂ ι₁ Y₁ W →ₗᵢ[ℂ] TwoAdvState ι₂ Y₂ ι₁ Y₁ W :=
-    (reindexIso swapAdvChans).toLinearIsometry.comp
-      (U.comp (reindexIso swapAdvChans).symm.toLinearIsometry)
-  have h1 := stdChan1_step_ofLp c U' (reindexIso swapChans φ)
-    (fun H₂ H₁ => reindexIso swapAdvChans (f H₁ H₂)) D₂ D₁
-    (fun ⟨⟨x₂, y₂⟩, ⟨x₁, y₁⟩, w⟩ => by
-      rw [reindexIso_apply]
-      change φ.ofLp (((x₁, y₁), (x₂, y₂), w), (D₁, D₂)) = _
-      rw [ih]
-      by_cases h : (∀ z : ι₂, (D₂ z).isSome) ∧ (∀ x : ι₁, (D₁ x).isSome)
-      · have h' : (∀ x : ι₁, (D₁ x).isSome) ∧ (∀ z : ι₂, (D₂ z).isSome) := ⟨h.2, h.1⟩
-        simp only [dite_eq_left_of_eq_true (eq_true h'),
-          dite_eq_left_of_eq_true (eq_true h), reindexIso_apply]
-        rfl
-      · have h' : ¬ ((∀ x : ι₁, (D₁ x).isSome) ∧ (∀ z : ι₂, (D₂ z).isSome)) :=
-          fun ⟨h1', h2'⟩ => h ⟨h2', h1'⟩
-        simp only [dite_eq_right_of_eq_false (eq_false h'),
-          dite_eq_right_of_eq_false (eq_false h)])
-    (swapAdvChans a)
-  have hlhs : (liftTwoAdv U' (stdChan1 (reindexIso swapChans φ))).ofLp (swapAdvChans a, (D₂, D₁)) =
-      (liftTwoAdv U (stdChan2 φ)).ofLp (a, (D₁, D₂)) := by
-    rw [liftTwoAdv_apply, liftTwoAdv_apply]
-    change (reindexIso swapAdvChans (U ((reindexIso swapAdvChans).symm _))).ofLp (swapAdvChans a) =
-      _
-    rw [reindexIso_apply, Equiv.symm_apply_apply]
-    refine congrArg (fun v => (U v).ofLp a) ?_
-    ext ⟨⟨x₁', y₁'⟩, ⟨x₂', y₂'⟩, w'⟩
-    rw [stdChan2_eq_swap]
-    rfl
-  rw [← hlhs, h1]
-  by_cases h : (∀ x : ι₁, (D₁ x).isSome) ∧ (∀ z : ι₂, (D₂ z).isSome)
-  · have hs : (∀ z : ι₂, (D₂ z).isSome) ∧ (∀ x : ι₁, (D₁ x).isSome) := ⟨h.2, h.1⟩
-    rw [dite_eq_left_of_eq_true (eq_true hs), dite_eq_left_of_eq_true (eq_true h)]
-    change c * (reindexIso swapAdvChans (U ((reindexIso swapAdvChans).symm _))).ofLp
-        (swapAdvChans a) = _
-    rw [reindexIso_apply, Equiv.symm_apply_apply]
-    refine congrArg (fun v => c * (U v).ofLp a) ?_
-    ext ⟨⟨x₁', y₁'⟩, ⟨x₂', y₂'⟩, w'⟩
-    change (advOracleChan1 (fun z => (D₂ z).get (h.2 z))
-        (reindexIso swapAdvChans _)).ofLp ((x₂', y₂'), (x₁', y₁'), w') = _
-    rw [advOracleChan1_apply, reindexIso_apply, advOracleChan2_apply]
-    rfl
-  · have hs : ¬ ((∀ z : ι₂, (D₂ z).isSome) ∧ (∀ x : ι₁, (D₁ x).isSome)) :=
-      fun ⟨h2', h1'⟩ => h ⟨h1', h2'⟩
-    rw [dite_eq_right_of_eq_false (eq_false hs), dite_eq_right_of_eq_false (eq_false h)]
-
-omit [DecidableEq Y₁] [DecidableEq Y₂] in
 /-- Amplitude formula for `stdTwoRun A k` at basis state `(a, (D₁, D₂))`. -/
 theorem stdTwoRun_ofLp_eq (A : TwoChannelQromAlg ι₁ Y₁ ι₂ Y₂ W) (k : ℕ)
     (a : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W) (D₁ : OracleDB ι₁ Y₁) (D₂ : OracleDB ι₂ Y₂) :
@@ -187,13 +73,8 @@ theorem stdTwoRun_ofLp_eq (A : TwoChannelQromAlg ι₁ Y₁ ι₂ Y₂ W) (k : �
           (((Real.sqrt ((Fintype.card Y₂ : ℝ) ^ Fintype.card ι₂))⁻¹ : ℝ) : ℂ) *
           (A.runAt (fun x => (D₁ x).get (h.1 x)) (fun z => (D₂ z).get (h.2 z)) k).ofLp a
       else 0 := by
-  let c : ℂ :=
-    (((Real.sqrt ((Fintype.card Y₁ : ℝ) ^ Fintype.card ι₁))⁻¹ : ℝ) : ℂ) *
-      (((Real.sqrt ((Fintype.card Y₂ : ℝ) ^ Fintype.card ι₂))⁻¹ : ℝ) : ℂ)
-  change (stdTwoRun A k).ofLp (a, (D₁, D₂)) =
-    if h : (∀ x : ι₁, (D₁ x).isSome) ∧ (∀ z : ι₂, (D₂ z).isSome) then
-      c * (A.runAt (fun x => (D₁ x).get (h.1 x)) (fun z => (D₂ z).get (h.2 z)) k).ofLp a
-    else 0
+  let c : ℂ := (((Real.sqrt ((Fintype.card Y₁ : ℝ) ^ Fintype.card ι₁))⁻¹ : ℝ) : ℂ) *
+    (((Real.sqrt ((Fintype.card Y₂ : ℝ) ^ Fintype.card ι₂))⁻¹ : ℝ) : ℂ)
   induction k generalizing a with
   | zero =>
     rw [stdTwoRun, liftTwoAdv_apply]
@@ -205,26 +86,51 @@ theorem stdTwoRun_ofLp_eq (A : TwoChannelQromAlg ι₁ Y₁ ι₂ Y₂ W) (k : �
           Pi.smul_apply, smul_eq_mul, c]
       rw [hvec, map_smul]
       simp only [h, implies_true, and_self, ↓reduceDIte, WithLp.ofLp_smul, Pi.smul_apply,
-        smul_eq_mul, TwoChannelQromAlg.runAt]
+        smul_eq_mul, TwoChannelQromAlg.runAt, c]
     · have hvec : (WithLp.toLp 2 fun a' => (uniformTwoKet A.init).ofLp (a', (D₁, D₂))) = 0 := by
         ext a'
         simp only [uniformTwoKet, h, ↓reduceIte, WithLp.ofLp_zero, Pi.zero_apply]
       rw [hvec, map_zero]
       simp only [h, ↓reduceDIte, WithLp.ofLp_zero, Pi.zero_apply]
   | succ k ih =>
-    rw [stdTwoRun]
     cases hs : A.sched[k]? with
     | none =>
-      simp only [TwoChannelQromAlg.runAt, hs]
+      simp only [stdTwoRun, TwoChannelQromAlg.runAt, hs]
       exact ih a
     | some b =>
-      cases b
-      · simp only [TwoChannelQromAlg.runAt, hs]
-        exact stdChan1_step_ofLp c (A.unitary (k + 1)) (stdTwoRun A k)
-          (fun H₁ H₂ => A.runAt H₁ H₂ k) D₁ D₂ ih a
-      · simp only [TwoChannelQromAlg.runAt, hs]
-        exact stdChan2_step_ofLp c (A.unitary (k + 1)) (stdTwoRun A k)
-          (fun H₁ H₂ => A.runAt H₁ H₂ k) D₁ D₂ ih a
+      let st := if b then stdChan2 (stdTwoRun A k) else stdChan1 (stdTwoRun A k)
+      have hst : (stdTwoRun A (k + 1)).ofLp (a, (D₁, D₂)) =
+          (A.unitary (k + 1) (WithLp.toLp 2 fun a' => st.ofLp (a', (D₁, D₂)))).ofLp a := by
+        cases b <;> simp only [st, stdTwoRun, hs, Bool.false_eq_true, ↓reduceIte, liftTwoAdv_apply]
+      rw [hst]
+      by_cases h : (∀ x : ι₁, (D₁ x).isSome) ∧ (∀ z : ι₂, (D₂ z).isSome)
+      · let H₁ : ι₁ → Y₁ := fun x => (D₁ x).get (h.1 x)
+        let H₂ : ι₂ → Y₂ := fun z => (D₂ z).get (h.2 z)
+        let r : TwoAdvState ι₁ Y₁ ι₂ Y₂ W :=
+          if b then advOracleChan2 H₂ (A.runAt H₁ H₂ k) else advOracleChan1 H₁ (A.runAt H₁ H₂ k)
+        have hvec : (WithLp.toLp 2 fun a' => st.ofLp (a', (D₁, D₂))) = c • r := by
+          ext ⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩
+          cases b
+          · simp only [st, r, Bool.false_eq_true, ↓reduceIte]
+            rw [stdChan1_apply, (Option.some_get (h.1 x₁)).symm]
+            simp only [ih, h, implies_true, and_self, ↓reduceDIte, WithLp.ofLp_smul, Pi.smul_apply,
+              smul_eq_mul, advOracleChan1_apply, H₁, H₂, c]
+          · simp only [st, r, ↓reduceIte]
+            rw [stdChan2_apply, (Option.some_get (h.2 x₂)).symm]
+            simp only [ih, h, implies_true, and_self, ↓reduceDIte, WithLp.ofLp_smul, Pi.smul_apply,
+              smul_eq_mul, advOracleChan2_apply, H₁, H₂, c]
+        rw [hvec, map_smul]
+        cases b <;> simp only [h, implies_true, and_self, ↓reduceDIte, r, Bool.false_eq_true,
+          ↓reduceIte, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, TwoChannelQromAlg.runAt, hs,
+          H₁, H₂, c]
+      · have hvec : (WithLp.toLp 2 fun a' => st.ofLp (a', (D₁, D₂))) = 0 := by
+          ext ⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩
+          cases b <;> simp only [st, Bool.false_eq_true, ↓reduceIte, stdChan1_apply, stdChan2_apply,
+            WithLp.ofLp_zero, Pi.zero_apply]
+          · cases D₁ x₁ <;> simp only [ih, h, ↓reduceDIte]
+          · cases D₂ x₂ <;> simp only [ih, h, ↓reduceDIte]
+        rw [hvec, map_zero]
+        simp only [h, ↓reduceDIte, WithLp.ofLp_zero, Pi.zero_apply]
 
 open Classical in
 /-- **Exact Two-Channel Standard-QROM Marginal Identity**: Born probability in `stdTwoRun A k`
@@ -236,86 +142,73 @@ theorem measureProb_stdTwoRun_eq_expect (A : TwoChannelQromAlg ι₁ Y₁ ι₂ 
         ∃ H₁ H₂, p.2 = (Option.some ∘ H₁, Option.some ∘ H₂) ∧ E p.1 H₁ H₂) =
       𝔼 H : (ι₁ → Y₁) × (ι₂ → Y₂),
         measureProb (A.runAt H.1 H.2 k) (univ.filter fun a => E a H.1 H.2) := by
-  have hcard :
-      (Fintype.card ((ι₁ → Y₁) × (ι₂ → Y₂)) : ℝ) =
-        (Fintype.card Y₁ : ℝ) ^ Fintype.card ι₁ * (Fintype.card Y₂ : ℝ) ^ Fintype.card ι₂ := by
-    rw [Fintype.card_prod, Fintype.card_fun, Fintype.card_fun, Nat.cast_mul, Nat.cast_pow,
-      Nat.cast_pow]
-  let emb : ((ι₁ → Y₁) × (ι₂ → Y₂)) → (OracleDB ι₁ Y₁ × OracleDB ι₂ Y₂) :=
-    fun H => (Option.some ∘ H.1, Option.some ∘ H.2)
-  have hinj : Function.Injective emb := by
-    rintro ⟨H₁, H₂⟩ ⟨H₁', H₂'⟩ h
-    exact Prod.ext (funext fun x => Option.some.inj (congrFun (congrArg Prod.fst h) x))
-      (funext fun z => Option.some.inj (congrFun (congrArg Prod.snd h) z))
-  rw [measureProb, sum_filter,
-    Fintype.sum_prod_type_right (f := fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × _ => _),
-    ← sum_filter_add_sum_filter_not univ (fun Ds => ∃ H, Ds = emb H)]
-  have hzero :
-      ∑ Ds ∈ univ.filter (fun Ds => ¬ ∃ H, Ds = emb H),
-        ∑ a : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W,
-          (if ∃ H₁ H₂, Ds = (Option.some ∘ H₁, Option.some ∘ H₂) ∧ E a H₁ H₂ then
-            ‖(stdTwoRun A k).ofLp (a, Ds)‖ ^ 2 else 0) = 0 :=
-    sum_eq_zero fun Ds hDs => sum_eq_zero fun a _ =>
-      ite_eq_right_iff.mpr fun ⟨H₁, H₂, hEq, _⟩ => absurd ⟨(H₁, H₂), hEq⟩ (mem_filter.mp hDs).2
-  have himg : univ.filter (fun Ds => ∃ H, Ds = emb H) = univ.image emb := by
-    ext Ds
-    simp only [mem_filter, mem_univ, true_and, mem_image, eq_comm]
-  rw [hzero, add_zero, himg, sum_image (fun _ _ _ _ h => hinj h), Finset.expect_univ,
-    NNRat.smul_def, NNRat.cast_inv, NNRat.cast_natCast, mul_sum]
-  refine sum_congr rfl fun ⟨H₁, H₂⟩ _ => ?_
-  rw [measureProb, sum_filter, mul_sum]
-  refine sum_congr rfl fun a _ => ?_
-  have hiff :
-      (∃ H₁' H₂', emb (H₁, H₂) = (Option.some ∘ H₁', Option.some ∘ H₂') ∧ E a H₁' H₂') ↔
-        E a H₁ H₂ :=
-    ⟨fun ⟨H₁', H₂', hEq, hE⟩ => by
-      rcases Prod.mk.inj (hinj hEq) with ⟨rfl, rfl⟩
-      exact hE,
-     fun hE => ⟨H₁, H₂, rfl, hE⟩⟩
-  by_cases hE : E a H₁ H₂
-  · simp only [hiff, hE, ↓reduceIte, emb, stdTwoRun_ofLp_eq]
-    have hpos1 : (0 : ℝ) ≤ (Fintype.card Y₁ : ℝ) ^ Fintype.card ι₁ := by positivity
-    have hpos2 : (0 : ℝ) ≤ (Fintype.card Y₂ : ℝ) ^ Fintype.card ι₂ := by positivity
-    simp only [Function.comp_apply, Option.isSome_some, implies_true, and_self, ↓reduceDIte,
-      Option.get_some, norm_mul, mul_pow, Complex.norm_real, Real.norm_eq_abs, sq_abs, inv_pow,
-      Real.sq_sqrt hpos1, Real.sq_sqrt hpos2, hcard, mul_inv]
-  · simp only [hiff, hE, ↓reduceIte, mul_zero]
+  have hEq :
+      (univ.filter fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × (OracleDB ι₁ Y₁ × OracleDB ι₂ Y₂) =>
+        ∃ H₁ H₂, p.2 = (Option.some ∘ H₁, Option.some ∘ H₂) ∧ E p.1 H₁ H₂) =
+      (univ.filter fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × (OracleDB ι₁ Y₁ × OracleDB ι₂ Y₂) =>
+        ∃ H : (ι₁ → Y₁) × (ι₂ → Y₂), p.2 = (Option.some ∘ H.1, Option.some ∘ H.2) ∧
+          E p.1 H.1 H.2) := by
+    ext p
+    simp only [mem_filter, mem_univ, true_and, Prod.exists]
+  rw [hEq]
+  exact measureProb_eq_expect_of_embedding (stdTwoRun A k)
+    (fun H : (ι₁ → Y₁) × (ι₂ → Y₂) => (Option.some ∘ H.1, Option.some ∘ H.2))
+    (fun ⟨_, _⟩ ⟨_, _⟩ h => Prod.ext
+      (funext fun x => Option.some.inj (congrFun (congrArg Prod.fst h) x))
+      (funext fun z => Option.some.inj (congrFun (congrArg Prod.snd h) z)))
+    (fun H => A.runAt H.1 H.2 k) (fun a H => E a H.1 H.2) fun ⟨H₁, H₂⟩ a => by
+      have hcard :
+          (Fintype.card ((ι₁ → Y₁) × (ι₂ → Y₂)) : ℝ) =
+            (Fintype.card Y₁ : ℝ) ^ Fintype.card ι₁ * (Fintype.card Y₂ : ℝ) ^ Fintype.card ι₂ := by
+        rw [Fintype.card_prod, Fintype.card_fun, Fintype.card_fun, Nat.cast_mul, Nat.cast_pow,
+          Nat.cast_pow]
+      have hpos1 : (0 : ℝ) ≤ (Fintype.card Y₁ : ℝ) ^ Fintype.card ι₁ := by positivity
+      have hpos2 : (0 : ℝ) ≤ (Fintype.card Y₂ : ℝ) ^ Fintype.card ι₂ := by positivity
+      simp only [stdTwoRun_ofLp_eq A k a (Option.some ∘ H₁) (Option.some ∘ H₂),
+        Function.comp_apply, Option.isSome_some, implies_true, and_self, ↓reduceDIte,
+        Option.get_some, norm_mul, mul_pow, Complex.norm_real, Real.norm_eq_abs, sq_abs, inv_pow,
+        Real.sq_sqrt hpos1, Real.sq_sqrt hpos2, hcard, mul_inv, mul_assoc]
 
-open Classical in
-/-- Marginal probability of any adversary-only event `P` in `compTwoRun A k` equals the exact
-expected probability in the standard two-channel QROM. -/
+end TwoChannelStandard
+
+section TwoChannelStability
+
+variable {ι₁ Y₁ ι₂ Y₂ W : Type*}
+variable [Fintype ι₁] [DecidableEq ι₁] [Fintype Y₁] [DecidableEq Y₁] [AddCommGroup Y₁]
+variable [Fintype ι₂] [DecidableEq ι₂] [Fintype Y₂] [DecidableEq Y₂] [AddCommGroup Y₂]
+variable [Fintype W]
+
+/-- **Exact Two-Channel Adversary-Register Marginal Identity**: Born probability of any
+adversary-register predicate `P` in `compTwoRun A k` equals the uniform expectation over
+independent oracles `(H₁, H₂)`. -/
 theorem measureProb_compTwoRun_adv_eq_expect (A : TwoChannelQromAlg ι₁ Y₁ ι₂ Y₂ W) (k : ℕ)
-    (P : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W → Prop) :
+    (P : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W → Prop) [DecidablePred P] :
     measureProb (compTwoRun A k) (univ.filter fun p => P p.1) =
-      𝔼 H : (ι₁ → Y₁) × (ι₂ → Y₂), measureProb (A.runAt H.1 H.2 k) (univ.filter P) := by
-  have hstd_eq :
-      measureProb (stdTwoRun A k) (univ.filter fun p => P p.1) =
-        measureProb (stdTwoRun A k)
-          (univ.filter fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × (OracleDB ι₁ Y₁ × OracleDB ι₂ Y₂) =>
-            ∃ H₁ H₂, p.2 = (Option.some ∘ H₁, Option.some ∘ H₂) ∧ P p.1) := by
-    rw [measureProb, measureProb, sum_filter, sum_filter]
+      𝔼 H : (ι₁ → Y₁) × (ι₂ → Y₂),
+        measureProb (A.runAt H.1 H.2 k) (univ.filter fun a => P a) := by
+  refine (Eq.trans ?_ (measureProb_stdTwoRun_eq_expect A k (fun a _ _ => P a))).trans ?_
+  · have hcomp_std :
+        measureProb (compTwoRun A k) (univ.filter fun p => P p.1) =
+          measureProb (stdTwoRun A k) (univ.filter fun p => P p.1) := by
+      rw [← norm_projOutcomes_sq, ← norm_projOutcomes_sq, stdTwoRun_eq_decompBoth_compTwoRun,
+        decompBoth_comm_projAdv P (compTwoRun A k), LinearIsometryEquiv.norm_map]
+    rw [hcomp_std, measureProb, measureProb, sum_filter, sum_filter]
     refine sum_congr rfl fun ⟨a, ⟨D₁, D₂⟩⟩ _ => ?_
     by_cases hfull : (∀ x : ι₁, (D₁ x).isSome) ∧ (∀ z : ι₂, (D₂ z).isSome)
     · have hex : ∃ H₁ H₂, (D₁, D₂) = (Option.some ∘ H₁, Option.some ∘ H₂) :=
         ⟨fun x => (D₁ x).get (hfull.1 x), fun z => (D₂ z).get (hfull.2 z),
           Prod.ext (funext fun x => (Option.some_get (hfull.1 x)).symm)
             (funext fun z => (Option.some_get (hfull.2 z)).symm)⟩
-      exact ite_congr (propext ⟨fun hP => let ⟨H₁, H₂, hE⟩ := hex; ⟨H₁, H₂, hE, hP⟩,
-        fun ⟨_, _, _, hP⟩ => hP⟩) (fun _ => rfl) (fun _ => rfl)
-    · have h0 : (stdTwoRun A k).ofLp (a, (D₁, D₂)) = 0 := by
+      by_cases hP : P a
+      · simp only [hP, and_true, hex, ↓reduceIte]
+      · simp only [hP, and_false, exists_false, ↓reduceIte]
+    · have hzero : (stdTwoRun A k).ofLp (a, (D₁, D₂)) = 0 := by
         rw [stdTwoRun_ofLp_eq]
         simp only [hfull, ↓reduceDIte]
-      simp only [h0, norm_zero, zero_pow two_ne_zero, ite_self]
-  rw [← measureProb_stdTwoRun_eq_expect A k (fun a _ _ => P a), ← hstd_eq,
-    ← norm_projOutcomes_sq, ← norm_projOutcomes_sq, stdTwoRun_eq_decompBoth_compTwoRun,
-    decompBoth_comm_projAdv P (compTwoRun A k), LinearIsometryEquiv.norm_map]
-
-private theorem card_dbSupport_update_gt {ι Y : Type*} [Fintype ι] [DecidableEq ι]
-    {D : OracleDB ι Y} {t : ℕ} (x : ι) (d : Option Y) (h : (dbSupport D).card > t + 1) :
-    (dbSupport (Function.update D x d)).card > t := by
-  have hle := card_dbSupport_update_le (Function.update D x d) x (D x)
-  rw [Function.update_idem, Function.update_eq_self] at hle
-  omega
+      simp only [hzero, norm_zero, zero_pow two_ne_zero, ite_self]
+  · refine congrArg _ (funext fun _ => congrArg (measureProb _) ?_)
+    ext a
+    simp only [mem_filter, mem_univ, true_and]
 
 /-- Two-channel support-size invariant: after `k` steps, channel-1 DB has size `≤ schedCountChan1`
 and channel-2 DB has size `≤ schedCountChan2` (no `QromRange` witness required). -/
@@ -328,10 +221,11 @@ theorem compTwoRun_support_card_le (A : TwoChannelQromAlg ι₁ Y₁ ι₂ Y₂ 
   | zero =>
     intro a D₁ D₂ hbig
     rw [compTwoRun, liftTwoAdv_apply]
-    have hnot : ¬ (D₁ = (fun _ => none) ∧ D₂ = (fun _ => none)) := fun ⟨h1, h2⟩ => by
-      simp only [h1, h2, dbSupport_empty, card_empty, schedCountChan1_zero,
-        schedCountChan2_zero] at hbig
-      omega
+    have hnot : (D₁, D₂) ≠ (fun _ => none, fun _ => none) := by
+      intro hEq
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hEq
+      simp only [dbSupport_empty, card_empty, schedCountChan1_zero, schedCountChan2_zero,
+        gt_iff_lt, Nat.not_lt_zero, or_self] at hbig
     have hvec : (WithLp.toLp 2 fun a' => (emptyTwoKet A.init).ofLp (a', (D₁, D₂))) = 0 := by
       ext a'
       simp only [emptyTwoKet, hnot, ↓reduceIte, WithLp.ofLp_zero, Pi.zero_apply]
@@ -356,7 +250,8 @@ theorem compTwoRun_support_card_le (A : TwoChannelQromAlg ι₁ Y₁ ι₂ Y₂ 
             (compChan1 (compTwoRun A k)).ofLp (a', (D₁, D₂))) = 0 := by
           ext ⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩
           exact compJointOracle_ofLp_eq_zero_of_update
-            (reindexIso chan1Equiv (compTwoRun A k)) x₁ y₁ ((x₂, y₂, w), D₂) D₁ fun d y' =>
+            (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv (compTwoRun A k))
+            x₁ y₁ ((x₂, y₂, w), D₂) D₁ fun d y' =>
               ih ((x₁, y'), (x₂, y₂), w) (Function.update D₁ x₁ d) D₂
                 (hbig.imp (card_dbSupport_update_gt x₁ d) id)
         rw [hvec, map_zero]
@@ -367,7 +262,8 @@ theorem compTwoRun_support_card_le (A : TwoChannelQromAlg ι₁ Y₁ ι₂ Y₂ 
             (compChan2 (compTwoRun A k)).ofLp (a', (D₁, D₂))) = 0 := by
           ext ⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩
           exact compJointOracle_ofLp_eq_zero_of_update
-            (reindexIso chan2Equiv (compTwoRun A k)) x₂ y₂ ((x₁, y₁, w), D₁) D₂ fun d y' =>
+            (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan2Equiv (compTwoRun A k))
+            x₂ y₂ ((x₁, y₁, w), D₁) D₂ fun d y' =>
               ih ((x₁, y₁), (x₂, y'), w) D₁ (Function.update D₂ x₂ d)
                 (hbig.imp id (card_dbSupport_update_gt x₂ d))
         rw [hvec, map_zero]
@@ -395,17 +291,6 @@ private theorem compJointOracle_drop_extra_work {ιa Ya ιb Yb W' : Type*}
     rw [stdJointOracle_apply_some _ xa ya _ Da' hD, stdJointOracle_apply_some _ xa ya _ Da' hD,
       decompList_drop_extra_work]
 
-omit [DecidableEq Y₁] [AddCommGroup Y₁] [DecidableEq Y₂] [AddCommGroup Y₂] in
-private theorem norm_projTwoDB_sq_eq
-    (Bad : OracleDB ι₁ Y₁ × OracleDB ι₂ Y₂ → Prop) [DecidablePred Bad]
-    (φ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
-    ‖projTwoDB Bad φ‖ ^ 2 =
-      ∑ Ds : OracleDB ι₁ Y₁ × OracleDB ι₂ Y₂,
-        if Bad Ds then ∑ a : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W, ‖φ.ofLp (a, Ds)‖ ^ 2 else 0 := by
-  rw [projTwoDB, norm_projOutcomes_sq, measureProb, sum_filter, Fintype.sum_prod_type_right]
-  refine sum_congr rfl fun Ds _ => ?_
-  split_ifs <;> simp only [sum_const_zero]
-
 omit [DecidableEq Y₂] [AddCommGroup Y₂] in
 private theorem compChan1_transition_norm_le (R₁ : QromRange Y₁)
     (Bad : OracleDB ι₁ Y₁ × OracleDB ι₂ Y₂ → Prop) [DecidablePred Bad]
@@ -428,7 +313,8 @@ private theorem compChan1_transition_norm_le (R₁ : QromRange Y₁)
       (by simp only [dbSupport_empty, card_empty, Nat.zero_le])
     have hB₁ : 0 ≤ B₁ := le_trans (Nat.cast_nonneg _) hF₀
     refine (sq_le_sq₀ (norm_nonneg _) (by positivity)).mp ?_
-    rw [mul_pow, Real.sq_sqrt (by positivity), norm_projTwoDB_sq_eq,
+    rw [mul_pow, Real.sq_sqrt (by positivity), projTwoDB, norm_projOutcomes_sq, measureProb,
+      sum_filter, Fintype.sum_prod_type_right,
       Fintype.sum_prod_type_right (f := fun Ds : OracleDB ι₁ Y₁ × OracleDB ι₂ Y₂ => _)]
     conv_rhs =>
       rw [EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type_right,
@@ -439,16 +325,14 @@ private theorem compChan1_transition_norm_le (R₁ : QromRange Y₁)
     have hcomp_slice x₁ y₁ x₂ y₂ w D₁ :
         (compChan1 ψ).ofLp (((x₁, y₁), (x₂, y₂), w), (D₁, D₂)) =
           (compJointOracle sliceD₂).ofLp ((x₁, y₁, (x₂, y₂, w)), D₁) :=
-      compJointOracle_drop_extra_work (reindexIso chan1Equiv ψ) x₁ y₁ x₂ y₂ w D₁ D₂
+      compJointOracle_drop_extra_work (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv ψ)
+        x₁ y₁ x₂ y₂ w D₁ D₂
     by_cases hD₂ : (dbSupport D₂).card > k₂
     · have hzero : sliceD₂ = 0 := by
         ext ⟨⟨x₁, y₁, ⟨x₂, y₂, w⟩⟩, D₁⟩
         exact hcard ((x₁, y₁), (x₂, y₂), w) D₁ D₂ (Or.inr hD₂)
-      rw [sum_eq_zero fun D₁ _ => by
-        split_ifs
-        · exact sum_eq_zero fun ⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩ _ => by
-            simp [hcomp_slice, hzero]
-        · rfl]
+      rw [sum_eq_zero fun D₁ _ => sum_eq_zero fun ⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩ _ => by
+        simp [hcomp_slice, hzero]]
       positivity
     · push Not at hD₂
       have hsq := pow_le_pow_left₀ (norm_nonneg _) (compJointOracle_transition_norm_le R₁
@@ -459,14 +343,10 @@ private theorem compChan1_transition_norm_le (R₁ : QromRange Y₁)
         sum_filter, EuclideanSpace.norm_sq_eq,
         Fintype.sum_prod_type_right (f := fun p : (ι₁ × Y₁ × (ι₂ × Y₂ × W)) × _ => _),
         Fintype.sum_prod_type_right (f := fun p : (ι₁ × Y₁ × (ι₂ × Y₂ × W)) × _ => _)] at hsq
-      have hlhs : ∑ D₁, (if Bad (D₁, D₂) then ∑ a, ‖(compChan1 ψ).ofLp (a, (D₁, D₂))‖ ^ 2 else 0) =
+      have hlhs : ∑ D₁, ∑ a, (if Bad (D₁, D₂) then ‖(compChan1 ψ).ofLp (a, (D₁, D₂))‖ ^ 2 else 0) =
           ∑ D₁, ∑ a, if Bad (D₁, D₂) then ‖(compJointOracle sliceD₂).ofLp (a, D₁)‖ ^ 2 else 0 :=
-        sum_congr rfl fun D₁ _ => by
-          split_ifs
-          · exact Fintype.sum_equiv advChan1Equiv _ _ fun ⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩ => by
-              rw [hcomp_slice]
-              rfl
-          · simp only [sum_const_zero]
+        sum_congr rfl fun D₁ _ => Fintype.sum_equiv advChan1Equiv _ _ fun ⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩ =>
+          by rw [hcomp_slice]; rfl
       have hrhs : ∑ D₁, ∑ a, ‖ψ.ofLp (a, (D₁, D₂))‖ ^ 2 =
           ∑ D₁, ∑ a, ‖sliceD₂.ofLp (a, D₁)‖ ^ 2 :=
         sum_congr rfl fun D₁ _ => Fintype.sum_equiv advChan1Equiv _ _ fun _ => rfl
@@ -492,73 +372,18 @@ private theorem compChan2_transition_norm_le (R₂ : QromRange Y₂)
     (hcard : ∀ a D₁ D₂, (dbSupport D₁).card > k₁ ∨ (dbSupport D₂).card > k₂ →
       ψ.ofLp (a, (D₁, D₂)) = 0) :
     ‖projTwoDB Bad (compChan2 ψ)‖ ≤ Real.sqrt (6 * B₂ / (Fintype.card Y₂ : ℝ)) * ‖ψ‖ := by
-  let Bad' : OracleDB ι₂ Y₂ × OracleDB ι₁ Y₁ → Prop := fun p => Bad (p.2, p.1)
-  have hnorm_lhs :
-      ‖projTwoDB Bad (compChan2 ψ)‖ = ‖projTwoDB Bad' (compChan1 (reindexIso swapChans ψ))‖ := by
-    rw [compChan2_eq_swap, ← (reindexIso swapChans).norm_map]
-    refine congrArg norm ?_
+  let sw : TwoJointState ι₁ Y₁ ι₂ Y₂ W ≃ₗᵢ[ℂ] _ := LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans
+  rw [compChan2_eq_swap, ← sw.norm_map, ← sw.norm_map ψ, show
+      sw (projTwoDB Bad (sw.symm (compChan1 (sw ψ)))) =
+        projTwoDB (fun p => Bad (p.2, p.1)) (compChan1 (sw ψ)) from by
     ext ⟨⟨⟨x₂, y₂⟩, ⟨x₁, y₁⟩, w⟩, ⟨D₂, D₁⟩⟩
-    simp only [reindexIso_apply, projTwoDB, projOutcomes_apply, swapChans, Bad']
-    rfl
-  rw [hnorm_lhs, ← (reindexIso swapChans).norm_map ψ]
-  exact compChan1_transition_norm_le R₂ Bad' k₂ k₁ B₂
-    (fun z D₂ D₁ h2 h1 => hstable₂ z D₁ D₂ h1 h2) (reindexIso swapChans ψ)
+    simp only [sw, LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply, projTwoDB,
+      projOutcomes_apply, swapChans]
+    rfl]
+  exact compChan1_transition_norm_le R₂ (fun p => Bad (p.2, p.1)) k₂ k₁ B₂
+    (fun z D₂ D₁ h2 h1 => hstable₂ z D₁ D₂ h1 h2) (sw ψ)
     (fun ⟨⟨x₂, y₂⟩, ⟨x₁, y₁⟩, w⟩ D₂ D₁ hB => hnotBad ((x₁, y₁), (x₂, y₂), w) D₁ D₂ hB)
     (fun ⟨⟨x₂, y₂⟩, ⟨x₁, y₁⟩, w⟩ D₂ D₁ hc => hcard ((x₁, y₁), (x₂, y₂), w) D₁ D₂ hc.symm)
-
-omit [DecidableEq Y₁] [AddCommGroup Y₁] [DecidableEq Y₂] [AddCommGroup Y₂] in
-private theorem projTwoDB_liftTwoAdv
-    (Bad : OracleDB ι₁ Y₁ × OracleDB ι₂ Y₂ → Prop) [DecidablePred Bad]
-    (U : TwoAdvState ι₁ Y₁ ι₂ Y₂ W →ₗᵢ[ℂ] TwoAdvState ι₁ Y₁ ι₂ Y₂ W)
-    (φ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
-    projTwoDB Bad (liftTwoAdv U φ) = liftTwoAdv U (projTwoDB Bad φ) := by
-  ext ⟨a, Ds⟩
-  rw [projTwoDB, projOutcomes_apply, liftTwoAdv_apply, liftTwoAdv_apply]
-  by_cases hBad : Bad Ds
-  · simp only [hBad, ↓reduceIte]
-    refine congrArg (fun v => (U v).ofLp a) ?_
-    ext a'
-    simp only [projOutcomes_apply, hBad, ↓reduceIte]
-  · simp only [hBad, ↓reduceIte]
-    have hvec : (WithLp.toLp 2 fun a' =>
-        (projOutcomes (fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × _ => Bad p.2) φ).ofLp (a', Ds)) = 0 := by
-      ext a'
-      simp only [projOutcomes_apply, hBad, ↓reduceIte, WithLp.ofLp_zero, Pi.zero_apply]
-    rw [hvec, map_zero]
-    rfl
-
-omit [DecidableEq Y₁] [AddCommGroup Y₁] [DecidableEq Y₂] [AddCommGroup Y₂] in
-private theorem norm_projTwoDB_iso_step_le
-    (Bad : OracleDB ι₁ Y₁ × OracleDB ι₂ Y₂ → Prop) [DecidablePred Bad]
-    (O : TwoJointState ι₁ Y₁ ι₂ Y₂ W ≃ₗᵢ[ℂ] TwoJointState ι₁ Y₁ ι₂ Y₂ W)
-    (φ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) {c : ℝ} (hc : 0 ≤ c)
-    (htr : ‖projTwoDB Bad (O (projOutcomes (fun p => ¬ Bad p.2) φ))‖ ≤
-      c * ‖projOutcomes (fun p => ¬ Bad p.2) φ‖) :
-    ‖projTwoDB Bad (O φ)‖ ≤ ‖projTwoDB Bad φ‖ + c * ‖φ‖ := by
-  have hadd : O φ = O (projTwoDB Bad φ) + O (projOutcomes (fun p => ¬ Bad p.2) φ) := by
-    conv_lhs => rw [← projOutcomes_add_projOutcomes_not
-      (fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × (OracleDB ι₁ Y₁ × OracleDB ι₂ Y₂) => Bad p.2) φ]
-    exact map_add ..
-  rw [hadd, map_add]
-  have ht1 : ‖projTwoDB Bad (O (projTwoDB Bad φ))‖ ≤ ‖projTwoDB Bad φ‖ :=
-    (norm_projOutcomes_le _ _).trans_eq (O.norm_map _)
-  have ht2 : ‖projTwoDB Bad (O (projOutcomes (fun p => ¬ Bad p.2) φ))‖ ≤ c * ‖φ‖ :=
-    htr.trans (mul_le_mul_of_nonneg_left (norm_projOutcomes_le _ _) hc)
-  exact (norm_add_le _ _).trans (add_le_add ht1 ht2)
-
-omit [DecidableEq ι₁] [Fintype Y₁] [AddCommGroup Y₁] [DecidableEq ι₂] [Fintype Y₂]
-  [AddCommGroup Y₂] [Fintype W] in
-private theorem projTwoDB_emptyTwoKet_eq_zero
-    (Bad : OracleDB ι₁ Y₁ × OracleDB ι₂ Y₂ → Prop) [DecidablePred Bad]
-    (hinit_notBad : ¬ Bad (fun _ => none, fun _ => none))
-    (init : TwoAdvState ι₁ Y₁ ι₂ Y₂ W) :
-    projTwoDB Bad (emptyTwoKet init) = 0 := by
-  ext ⟨a, ⟨D₁, D₂⟩⟩
-  rw [projTwoDB, projOutcomes_apply]
-  by_cases hD : D₁ = (fun _ => none) ∧ D₂ = (fun _ => none)
-  · rcases hD with ⟨rfl, rfl⟩
-    simp only [hinit_notBad, ↓reduceIte, WithLp.ofLp_zero, Pi.zero_apply]
-  · simp only [emptyTwoKet, hD, ↓reduceIte, ite_self, WithLp.ofLp_zero, Pi.zero_apply]
 
 /-- **Iterative Two-Channel Compressed-Oracle Stability Bound**: if `Bad` is false on the empty
 databases and has uniform per-query stability budgets `B₁, B₂` on all reachable database sizes
@@ -591,54 +416,68 @@ theorem norm_projTwoDB_compTwoRun_le (R₁ : QromRange Y₁) (R₂ : QromRange Y
   intro m hm
   induction m with
   | zero =>
-    rw [compTwoRun, projTwoDB_liftTwoAdv, LinearIsometry.norm_map, schedCountChan1_zero,
-      schedCountChan2_zero, projTwoDB_emptyTwoKet_eq_zero Bad hinit_notBad, norm_zero]
-    norm_num
+    rw [compTwoRun, projTwoDB, liftTwoAdv, projOutcomes_snd_liftLeftIso_comm,
+      LinearIsometry.norm_map, schedCountChan1_zero, schedCountChan2_zero,
+      show projOutcomes (fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × _ => Bad p.2)
+          (emptyTwoKet A.init) = 0 from by
+        ext ⟨a, Ds⟩
+        simp only [projOutcomes_apply, emptyTwoKet, WithLp.ofLp_zero, Pi.zero_apply]
+        by_cases hD : Ds = (fun _ => none, fun _ => none)
+        · simp only [hD, hinit_notBad, ↓reduceIte]
+        · simp only [hD, ↓reduceIte, ite_self]]
+    simp only [norm_zero, Nat.cast_zero, zero_mul, add_zero, le_refl]
   | succ m ih =>
     have hm_le : m ≤ k := Nat.le_of_succ_le hm
-    have hmono1 : schedCountChan1 A.sched m ≤ schedCountChan1 A.sched k :=
-      (List.take_prefix_take_left hm_le).sublist.count_le false
-    have hmono2 : schedCountChan2 A.sched m ≤ schedCountChan2 A.sched k :=
-      (List.take_prefix_take_left hm_le).sublist.count_le true
     have hcnt := schedCount_succ_of_getElem? A.sched m
-    rw [compTwoRun]
     cases hs : A.sched[m]? with
     | none =>
       rw [hs] at hcnt
-      rw [hcnt.1, hcnt.2]
-      exact ih hm_le
+      simpa only [compTwoRun, hs, hcnt.1, hcnt.2] using ih hm_le
     | some b =>
       rw [hs] at hcnt
       let φ := compTwoRun A m
+      have hmono1 := (List.take_prefix_take_left (l := A.sched) hm_le).sublist.count_le false
+      have hmono2 := (List.take_prefix_take_left (l := A.sched) hm_le).sublist.count_le true
+      have hnb : ∀ a D₁ D₂, Bad (D₁, D₂) →
+          (projOutcomes (fun p => ¬ Bad p.2) φ).ofLp (a, (D₁, D₂)) = 0 := fun _ _ _ hB => by
+        simp only [projOutcomes_apply, hB, not_true_eq_false, ↓reduceIte]
       have hcard_good : ∀ a D₁ D₂, (dbSupport D₁).card > schedCountChan1 A.sched m ∨
           (dbSupport D₂).card > schedCountChan2 A.sched m →
           (projOutcomes (fun p => ¬ Bad p.2) φ).ofLp (a, (D₁, D₂)) = 0 := fun a D₁ D₂ hc => by
         simp only [projOutcomes_apply]
-        split_ifs
-        · rfl
-        · exact compTwoRun_support_card_le A m a D₁ D₂ hc
-      have hnb : ∀ a D₁ D₂, Bad (D₁, D₂) →
-          (projOutcomes (fun p => ¬ Bad p.2) φ).ofLp (a, (D₁, D₂)) = 0 := fun a D₁ D₂ hB => by
-        simp only [projOutcomes_apply, hB, not_true_eq_false, ↓reduceIte]
-      cases b
-      · rw [projTwoDB_liftTwoAdv, LinearIsometry.norm_map, hcnt.1, hcnt.2]
-        have hstep := norm_projTwoDB_iso_step_le Bad compChan1 φ (Real.sqrt_nonneg _)
-          (compChan1_transition_norm_le R₁ Bad _ _ B₁
-            (fun x D₁ D₂ h1 h2 => hstable₁ x D₁ D₂ (h1.trans hmono1) (h2.trans hmono2)) _ hnb
-            hcard_good)
-        rw [norm_compTwoRun] at hstep
-        have := ih hm_le
-        rw [Nat.cast_add, Nat.cast_one]
-        linarith
-      · rw [projTwoDB_liftTwoAdv, LinearIsometry.norm_map, hcnt.1, hcnt.2]
-        have hstep := norm_projTwoDB_iso_step_le Bad compChan2 φ (Real.sqrt_nonneg _)
-          (compChan2_transition_norm_le R₂ Bad _ _ B₂
-            (fun z D₁ D₂ h1 h2 => hstable₂ z D₁ D₂ (h1.trans hmono1) (h2.trans hmono2)) _ hnb
-            hcard_good)
-        rw [norm_compTwoRun] at hstep
-        have := ih hm_le
-        rw [Nat.cast_add, Nat.cast_one]
-        linarith
+        split_ifs <;> first | rfl | exact compTwoRun_support_card_le A m a D₁ D₂ hc
+      let O : TwoJointState ι₁ Y₁ ι₂ Y₂ W ≃ₗᵢ[ℂ] _ := if b then compChan2 else compChan1
+      let δ := if b then Real.sqrt (6 * B₂ / (Fintype.card Y₂ : ℝ))
+        else Real.sqrt (6 * B₁ / (Fintype.card Y₁ : ℝ))
+      have hstep := norm_projOutcomes_iso_step_le
+        (fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × _ => Bad p.2) O.toLinearIsometry φ
+        (δ := δ) (by cases b <;> exact Real.sqrt_nonneg _) (by
+          cases b
+          · simpa only [O, δ, Bool.false_eq_true, ↓reduceIte, projTwoDB,
+              LinearIsometryEquiv.coe_toLinearIsometry] using
+              compChan1_transition_norm_le R₁ Bad _ _ B₁
+                (fun x D₁ D₂ h1 h2 => hstable₁ x D₁ D₂ (h1.trans hmono1) (h2.trans hmono2)) _ hnb
+                hcard_good
+          · simpa only [O, δ, ↓reduceIte, projTwoDB, LinearIsometryEquiv.coe_toLinearIsometry] using
+              compChan2_transition_norm_le R₂ Bad _ _ B₂
+                (fun z D₁ D₂ h1 h2 => hstable₂ z D₁ D₂ (h1.trans hmono1) (h2.trans hmono2)) _ hnb
+                hcard_good)
+      rw [show compTwoRun A (m + 1) = liftTwoAdv (A.unitary (m + 1)) (O φ) from by
+        cases b <;> simp only [compTwoRun, hs, O, φ, Bool.false_eq_true, ↓reduceIte],
+        projTwoDB, liftTwoAdv, projOutcomes_snd_liftLeftIso_comm, LinearIsometry.norm_map,
+        ← projTwoDB]
+      rw [norm_compTwoRun, LinearIsometryEquiv.coe_toLinearIsometry, ← projTwoDB] at hstep
+      cases b <;> simp only [δ, Bool.false_eq_true, ↓reduceIte] at hstep <;>
+        rw [hcnt.1, hcnt.2, Nat.cast_add, Nat.cast_one] <;> linarith [ih hm_le]
+
+end TwoChannelStability
+
+section TwoChannelRecording
+
+variable {ι₁ Y₁ ι₂ Y₂ W : Type*}
+variable [Fintype ι₁] [DecidableEq ι₁] [Fintype Y₁] [DecidableEq Y₁] [Nonempty Y₁]
+variable [Fintype ι₂] [DecidableEq ι₂] [Fintype Y₂] [DecidableEq Y₂] [Nonempty Y₂]
+variable [Fintype W]
 
 /-- Two-channel Recording Lemma on channel 1 (with optional active guard `active`). -/
 theorem norm_mismatch_chan1_decompBoth_le
@@ -654,8 +493,7 @@ theorem norm_mismatch_chan1_decompBoth_le
   let φ' := projOutcomes (fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × _ => active p.1) φ
   have hproj_eq :
       projOutcomes (fun ⟨a, D₁, _⟩ => active a ∧ D₁ (slotOf a) ≠ some (valOf a)) (decompBoth φ) =
-        projOutcomes (fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × (OracleDB ι₁ Y₁ × OracleDB ι₂ Y₂) =>
-          p.snd.fst (slotOf p.1) ≠ some (valOf p.1)) (decompBoth φ') := by
+        projOutcomes (fun ⟨a, D₁, _⟩ => D₁ (slotOf a) ≠ some (valOf a)) (decompBoth φ') := by
     rw [← decompBoth_comm_projAdv active φ]
     ext ⟨a, ⟨D₁, D₂⟩⟩
     simp only [projOutcomes_apply]
@@ -664,7 +502,8 @@ theorem norm_mismatch_chan1_decompBoth_le
   let ψ := decompChan2 φ'
   have hmatch_ψ : ∀ a D₁ D₂, D₁ (slotOf a) ≠ some (valOf a) → ψ.ofLp (a, (D₁, D₂)) = 0 := by
     intro ⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩ D₁ D₂ hne
-    change (decompAll (reindexIso chan2Equiv φ')).ofLp ((x₂, y₂, ((x₁, y₁, w), D₁)), D₂) = 0
+    change (decompAll (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan2Equiv φ')).ofLp
+        ((x₂, y₂, ((x₁, y₁, w), D₁)), D₂) = 0
     have h0 : (decompAll (0 : JointState ι₂ Y₂ ((ι₁ × Y₁ × W) × OracleDB ι₁ Y₁))).ofLp
         ((x₂, y₂, ((x₁, y₁, w), D₁)), D₂) = 0 := by
       rw [map_zero]
@@ -681,62 +520,58 @@ theorem norm_mismatch_chan1_decompBoth_le
     fun (x₁, y₁, ((x₂, y₂, w), _)) => slotOf ((x₁, y₁), (x₂, y₂), w)
   let val1 : (ι₁ × Y₁ × ((ι₂ × Y₂ × W) × OracleDB ι₂ Y₂)) → Y₁ :=
     fun (x₁, y₁, ((x₂, y₂, w), _)) => valOf ((x₁, y₁), (x₂, y₂), w)
-  have hrec := norm_mismatch_decompAll_le slot1 val1 (reindexIso chan1Equiv ψ)
+  let c1 := LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ (chan1Equiv (ι₁ := ι₁) (Y₁ := Y₁) (ι₂ := ι₂)
+    (Y₂ := Y₂) (W := W))
+  have hrec := norm_mismatch_decompAll_le slot1 val1 (c1 ψ)
     (fun ⟨x₁, y₁, ⟨⟨x₂, y₂, w⟩, D₂⟩⟩ D₁ hne => hmatch_ψ ((x₁, y₁), (x₂, y₂), w) D₁ D₂ hne)
   have hnorm_lhs :
-      ‖projOutcomes (fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × (OracleDB ι₁ Y₁ × OracleDB ι₂ Y₂) =>
-          p.snd.fst (slotOf p.1) ≠ some (valOf p.1)) (decompChan1 ψ)‖ =
+      ‖projOutcomes (fun ⟨a, D₁, _⟩ => D₁ (slotOf a) ≠ some (valOf a)) (decompChan1 ψ)‖ =
         ‖projOutcomes (fun p : (ι₁ × Y₁ × ((ι₂ × Y₂ × W) × OracleDB ι₂ Y₂)) × OracleDB ι₁ Y₁ =>
-          p.2 (slot1 p.1) ≠ some (val1 p.1)) (decompAll (reindexIso chan1Equiv ψ))‖ := by
-    rw [← (reindexIso chan1Equiv).norm_map]
+          p.2 (slot1 p.1) ≠ some (val1 p.1)) (decompAll (c1 ψ))‖ := by
+    rw [← c1.norm_map]
     refine congrArg norm ?_
     ext ⟨⟨x₁, y₁, ⟨⟨x₂, y₂, w⟩, D₂⟩⟩, D₁⟩
-    simp only [reindexIso_apply, projOutcomes_apply, decompChan1, LinearIsometryEquiv.trans_apply]
+    simp only [c1, LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply,
+      projOutcomes_apply, decompChan1, LinearIsometryEquiv.trans_apply]
     rfl
   rw [hnorm_lhs]
   refine hrec.trans ?_
   rw [LinearIsometryEquiv.norm_map, LinearIsometryEquiv.norm_map]
   exact mul_le_mul_of_nonneg_left (norm_projOutcomes_le _ _) (Real.sqrt_nonneg _)
 
-/-- Two-channel Recording Lemma on channel 2. -/
+/-- Two-channel Recording Lemma on channel 2 (with optional active guard `active`). -/
 theorem norm_mismatch_chan2_decompBoth_le
+    (active : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W → Prop) [DecidablePred active]
     (slotOf : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W → ι₂) (valOf : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W → Y₂)
     (φ : TwoJointState ι₁ Y₁ ι₂ Y₂ W)
-    (hmatch : ∀ a D₁ D₂, D₂ (slotOf a) ≠ some (valOf a) → φ.ofLp (a, (D₁, D₂)) = 0) :
+    (hmatch : ∀ a D₁ D₂, active a → D₂ (slotOf a) ≠ some (valOf a) → φ.ofLp (a, (D₁, D₂)) = 0) :
     ‖projOutcomes
-        (fun ⟨a, _, D₂⟩ => D₂ (slotOf a) ≠ some (valOf a))
+        (fun ⟨a, _, D₂⟩ => active a ∧ D₂ (slotOf a) ≠ some (valOf a))
         (decompBoth φ)‖ ≤
       Real.sqrt (2 / (Fintype.card Y₂ : ℝ)) * ‖φ‖ := by
   classical
-  have hswap_decomp :
-      reindexIso swapChans (decompBoth φ) = decompBoth (reindexIso swapChans φ) := by
-    have hinv (ξ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
-        reindexIso swapChans (reindexIso swapChans ξ) = ξ := by
-      ext ⟨⟨⟨_, _⟩, ⟨_, _⟩, _⟩, ⟨_, _⟩⟩
-      rfl
-    rw [decompBoth, decompBoth, LinearIsometryEquiv.trans_apply, LinearIsometryEquiv.trans_apply,
-      decompChan2_eq_swap, LinearIsometryEquiv.apply_symm_apply]
-    have hmid : reindexIso swapChans (decompChan1 φ) = decompChan2 (reindexIso swapChans φ) := by
-      rw [decompChan2_eq_swap, hinv]
-      ext ⟨⟨⟨_, _⟩, ⟨_, _⟩, _⟩, ⟨_, _⟩⟩
-      rfl
-    rw [hmid, decompChan1_decompChan2_comm]
+  let sw := LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ (swapChans (ι₁ := ι₁) (Y₁ := Y₁) (ι₂ := ι₂)
+    (Y₂ := Y₂) (W := W))
   have hnorm_lhs :
-      ‖projOutcomes (fun ⟨a, _, D₂⟩ => D₂ (slotOf a) ≠ some (valOf a)) (decompBoth φ)‖ =
+      ‖projOutcomes (fun ⟨a, _, D₂⟩ => active a ∧ D₂ (slotOf a) ≠ some (valOf a))
+          (decompBoth φ)‖ =
         ‖projOutcomes
-            (fun ⟨a, D₂, _⟩ => True ∧ D₂ (slotOf (swapAdvChans.symm a)) ≠
-              some (valOf (swapAdvChans.symm a)))
-            (decompBoth (reindexIso swapChans φ))‖ := by
-    rw [← (reindexIso swapChans).norm_map]
+            (fun ⟨a, D₂, _⟩ => active (swapAdvChans.symm a) ∧
+              D₂ (slotOf (swapAdvChans.symm a)) ≠ some (valOf (swapAdvChans.symm a)))
+            (decompBoth (sw φ))‖ := by
+    rw [← sw.norm_map]
     refine congrArg norm ?_
-    rw [← hswap_decomp]
+    rw [← swapChans_decompBoth_eq]
     ext ⟨⟨⟨x₂, y₂⟩, ⟨x₁, y₁⟩, w⟩, ⟨D₂, D₁⟩⟩
-    simp only [reindexIso_apply, projOutcomes_apply, swapChans, swapAdvChans, true_and]
+    simp only [sw, LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply,
+      projOutcomes_apply, swapChans, swapAdvChans]
     rfl
-  rw [hnorm_lhs, ← (reindexIso swapChans).norm_map φ]
-  exact norm_mismatch_chan1_decompBoth_le (fun _ => True) (fun a => slotOf (swapAdvChans.symm a))
-    (fun a => valOf (swapAdvChans.symm a)) (reindexIso swapChans φ)
-    (fun ⟨⟨x₂, y₂⟩, ⟨x₁, y₁⟩, w⟩ D₂ D₁ _ hne => hmatch ((x₁, y₁), (x₂, y₂), w) D₁ D₂ hne)
+  rw [hnorm_lhs, ← sw.norm_map φ]
+  exact norm_mismatch_chan1_decompBoth_le (fun a => active (swapAdvChans.symm a))
+    (fun a => slotOf (swapAdvChans.symm a)) (fun a => valOf (swapAdvChans.symm a)) (sw φ)
+    (fun ⟨⟨x₂, y₂⟩, ⟨x₁, y₁⟩, w⟩ D₂ D₁ ha hne => hmatch ((x₁, y₁), (x₂, y₂), w) D₁ D₂ ha hne)
+
+end TwoChannelRecording
 
 -- Concrete non-vacuous interleaved 2-query witness over `Y₁ = Y₂ = ZMod 8` (`|Y| = 8`):
 -- `A` queries channel 1 (`false`) then channel 2 (`true`) from `|(((), 0), ((), 0), ())⟩`.
@@ -753,110 +588,64 @@ private example :
       ‖projTwoDB Bad (compTwoRun A 2)‖ ≤ Real.sqrt (6 / 8) ∧
       Real.sqrt (6 / 8) < 1 := by
   intro Y a0 A Bad
+  have hcardY : (Fintype.card Y : ℝ) = 8 := by simp [Y, ZMod.card]
   have hrun (H₁ H₂ : Unit → Y) : A.runAt H₁ H₂ 2 = ket (((), H₁ ()), ((), H₂ ()), ()) := by
     ext ⟨⟨⟨⟩, y₁⟩, ⟨⟨⟩, y₂⟩, ⟨⟩⟩
-    change (advOracleChan2 H₂ (advOracleChan1 H₁ (ket a0))).ofLp
-      (((), y₁), ((), y₂), ()) = _
-    simp only [advOracleChan2_apply, advOracleChan1_apply, ket_apply, a0, Prod.mk.injEq,
-      true_and, and_true, sub_eq_zero]
+    change (advOracleChan2 H₂ (advOracleChan1 H₁ (ket a0))).ofLp (((), y₁), ((), y₂), ()) = _
+    simp only [advOracleChan2_apply, advOracleChan1_apply, ket_apply, a0, Prod.mk.injEq, true_and,
+      and_true, sub_eq_zero]
   have hmarg : measureProb (compTwoRun A 2) (univ.filter fun p => p.1 = a0) = 1 / 64 := by
-    have hm := measureProb_compTwoRun_adv_eq_expect A 2 (fun a => a = a0)
-    have hfilt : (univ.filter fun p : TwoAdvReg Unit Y Unit Y Unit ×
-        (OracleDB Unit Y × OracleDB Unit Y) => p.1 = a0) =
-        @Finset.filter _ (fun p => p.1 = a0) (Classical.decPred _) univ := by
-      ext p
-      simp only [mem_filter, mem_univ, true_and]
-    rw [hfilt, hm]
+    rw [measureProb_compTwoRun_adv_eq_expect A 2 (fun a => a = a0), Fintype.expect_eq_sum_div_card]
     have hpt (H : (Unit → Y) × (Unit → Y)) :
-        measureProb (A.runAt H.1 H.2 2)
-            (@Finset.filter _ (fun a => a = a0) (Classical.decPred _) univ) =
-          if H.1 () = 0 ∧ H.2 () = 0 then (1 : ℝ) else 0 := by
-      rw [hrun, measureProb, sum_filter, sum_eq_single a0
-        (fun a _ ha => by simp only [ha, ↓reduceIte]) (fun h => absurd (mem_univ _) h)]
-      simp only [↓reduceIte, ket_apply, a0, Prod.mk.injEq, true_and, and_true,
-        eq_comm (a := (0 : Y))]
-      split_ifs <;> norm_num
-    simp_rw [hpt, Fintype.expect_eq_sum_div_card]
-    have hsum : (∑ H : (Unit → Y) × (Unit → Y), if H.1 () = 0 ∧ H.2 () = 0 then (1 : ℝ) else 0) =
-        1 := by
-      rw [sum_eq_single (fun (_ : Unit) => (0 : Y), fun (_ : Unit) => (0 : Y))
-        (fun ⟨H₁, H₂⟩ _ hne => ite_eq_right_iff.mpr fun ⟨h1, h2⟩ =>
-          absurd (Prod.ext (funext fun () => h1) (funext fun () => h2)) hne)
-        (fun h => absurd (mem_univ _) h)]
-      simp only [and_self, ↓reduceIte]
-    have hcard : (Fintype.card ((Unit → Y) × (Unit → Y)) : ℝ) = 64 := by
-      simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_unique, pow_one, Y, ZMod.card]
-      norm_num
-    rw [hsum, hcard]
-  have hlower : (1 / 16 : ℝ) ≤ ‖projTwoDB Bad (compTwoRun A 2)‖ := by
-    let φ := projOutcomes (fun p : TwoAdvReg Unit Y Unit Y Unit × _ => p.1 = a0) (stdTwoRun A 2)
-    have hφ_norm : ‖φ‖ = 1 / 8 := by
-      refine (sq_eq_sq₀ (norm_nonneg _) (by norm_num)).mp ?_
-      rw [norm_projOutcomes_sq, stdTwoRun_eq_decompBoth_compTwoRun, ← norm_projOutcomes_sq,
-        decompBoth_comm_projAdv (fun a => a = a0), LinearIsometryEquiv.norm_map,
-        norm_projOutcomes_sq, hmarg]
-      norm_num
-    have hmatch : ∀ a D₁ D₂, True → D₁ () ≠ some (0 : Y) → φ.ofLp (a, (D₁, D₂)) = 0 := by
-      intro a D₁ D₂ _ hne
-      simp only [φ, projOutcomes_apply]
-      split_ifs with ha
+        measureProb (A.runAt H.1 H.2 2) (univ.filter fun a => a = a0) =
+          if H = (fun _ => 0, fun _ => 0) then (1 : ℝ) else 0 := by
+      rw [hrun, measureProb_ket]
+      have hiff : (((), H.1 ()), ((), H.2 ()), ()) = a0 ↔ H = (fun _ => 0, fun _ => 0) :=
+        ⟨fun h => Prod.ext (funext fun () => congrArg (fun ((_, y₁), _, _) => y₁) h)
+          (funext fun () => congrArg (fun (_, (_, y₂), _) => y₂) h), fun h => by simp [a0, h]⟩
+      simp only [mem_filter, mem_univ, true_and, hiff]
+    simp only [hpt, sum_ite_eq', mem_univ, ↓reduceIte, Fintype.card_prod, Fintype.card_fun,
+      Fintype.card_unique, pow_one, Nat.cast_mul, hcardY]
+    norm_num
+  let pB : TwoAdvReg Unit Y Unit Y Unit × _ → Prop := fun p => Bad p.2
+  let φ := projOutcomes (fun p : TwoAdvReg Unit Y Unit Y Unit × _ => p.1 = a0) (stdTwoRun A 2)
+  have hdecomp_φ : decompBoth φ =
+      projOutcomes (fun p : TwoAdvReg Unit Y Unit Y Unit × _ => p.1 = a0) (compTwoRun A 2) := by
+    simp only [φ, stdTwoRun_eq_decompBoth_compTwoRun, decompBoth_comm_projAdv (fun a => a = a0),
+      decompBoth_involutive]
+  have hφ_norm : ‖φ‖ = 1 / 8 := (sq_eq_sq₀ (norm_nonneg _) (by norm_num)).mp <| by
+    rw [← decompBoth.norm_map, hdecomp_φ, norm_projOutcomes_sq, hmarg]
+    norm_num
+  have hrec := norm_mismatch_chan1_decompBoth_le (fun _ => True) (fun _ => ()) (fun _ => (0 : Y))
+    φ fun a D₁ D₂ _ hne => by
+      simp only [φ, projOutcomes_apply, stdTwoRun_ofLp_eq]
+      split_ifs with ha hfull
       · subst ha
-        rw [stdTwoRun_ofLp_eq]
-        split_ifs with hfull
-        · rw [hrun, ket_apply]
-          have h0 : ¬ (a0 = (((), (D₁ ()).get (hfull.1 ())), ((), (D₂ ()).get (hfull.2 ())), ())) :=
-            fun heq => hne (by
-              have hy : (0 : Y) = (D₁ ()).get (hfull.1 ()) := congrArg (fun p => p.1.2) heq
-              rw [hy, Option.some_get])
-          simp only [h0, ↓reduceIte, mul_zero]
-        · rfl
+        rw [hrun, ket_apply, ite_eq_right fun heq => (hne ((congrArg
+          (fun ((_, y₁), _, _) => some y₁) heq).trans (Option.some_get (hfull.1 ()))).symm).elim,
+          mul_zero]
       · rfl
-    have hrec := norm_mismatch_chan1_decompBoth_le (fun _ => True) (fun _ => ()) (fun _ => (0 : Y))
-      φ hmatch
-    have hdecomp_φ : decompBoth φ =
-        projOutcomes (fun p : TwoAdvReg Unit Y Unit Y Unit × _ => p.1 = a0) (compTwoRun A 2) := by
-      dsimp only [φ]
-      rw [stdTwoRun_eq_decompBoth_compTwoRun, decompBoth_comm_projAdv (fun a => a = a0),
-        decompBoth_involutive]
-    have htri : ‖decompBoth φ‖ ≤ ‖projTwoDB Bad (decompBoth φ)‖ +
-        ‖projOutcomes (fun p : TwoAdvReg Unit Y Unit Y Unit × _ => ¬ Bad p.2) (decompBoth φ)‖ := by
-      conv_lhs => rw [← projOutcomes_add_projOutcomes_not
-        (fun p : TwoAdvReg Unit Y Unit Y Unit × (OracleDB Unit Y × OracleDB Unit Y) => Bad p.2)
-        (decompBoth φ)]
-      exact norm_add_le _ _
-    have hrec_eq :
-        projOutcomes (fun p : TwoAdvReg Unit Y Unit Y Unit × _ => ¬ Bad p.2) (decompBoth φ) =
-          projOutcomes (fun ⟨_, D₁, _⟩ => True ∧ D₁ () ≠ some (0 : Y)) (decompBoth φ) := by
-      ext ⟨a, ⟨D₁, D₂⟩⟩
-      simp only [projOutcomes_apply, Bad, true_and]
-    have hsub : ‖projTwoDB Bad (decompBoth φ)‖ ≤ ‖projTwoDB Bad (compTwoRun A 2)‖ := by
-      rw [hdecomp_φ]
-      refine (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
-      rw [projTwoDB, norm_projOutcomes_sq, norm_projOutcomes_sq, measureProb, measureProb]
-      refine sum_le_sum fun p _ => ?_
-      simp only [projOutcomes_apply]
-      split_ifs <;> simp only [norm_zero, zero_pow two_ne_zero, le_refl, sq_nonneg]
-    rw [LinearIsometryEquiv.norm_map, hφ_norm, hrec_eq] at htri
-    have hcardY : (Fintype.card Y : ℝ) = 8 := by simp [Y, ZMod.card]
-    rw [hcardY, hφ_norm, show (2 : ℝ) / 8 = (1 / 2) ^ 2 by norm_num,
-      Real.sqrt_sq (by norm_num)] at hrec
-    linarith
-  have hupper : ‖projTwoDB Bad (compTwoRun A 2)‖ ≤ Real.sqrt (6 / 8) := by
-    have hst := norm_projTwoDB_compTwoRun_le (zModQromRange 8) (zModQromRange 8)
-      Bad (by simp [Bad]) A 2 1 0
-      (fun _ _ _ _ _ => ⟨{0}, by simp, Or.inl fun d hd => by
-        simp only [Bad, Function.update_self]
-        exact hd 0 (mem_singleton_self 0)⟩)
-      (fun _ D₁ _ _ _ => ⟨∅, by simp, if hB : D₁ () = some 0 then
-        Or.inr fun _ _ => hB else Or.inl fun _ _ => hB⟩)
-    have hcardY : (Fintype.card Y : ℝ) = 8 := by simp [Y, ZMod.card]
-    have hc1 : schedCountChan1 A.sched 2 = 1 := rfl
-    have hc2 : schedCountChan2 A.sched 2 = 1 := rfl
-    rw [hc1, hc2, hcardY, norm_ket] at hst
-    simpa only [Nat.cast_one, one_mul, mul_one, mul_zero, zero_div, Real.sqrt_zero,
-      add_zero] using hst
-  exact ⟨hmarg, hlower, hupper, by rw [Real.sqrt_lt' one_pos]; norm_num⟩
-
-end TwoChannelStability
+      · rfl
+  have hsum := norm_add_le (projOutcomes pB (decompBoth φ))
+    (projOutcomes (fun p => ¬ pB p) (decompBoth φ))
+  rw [projOutcomes_add_projOutcomes_not, LinearIsometryEquiv.norm_map, hφ_norm] at hsum
+  have hsub : ‖projOutcomes pB (decompBoth φ)‖ ≤ ‖projTwoDB Bad (compTwoRun A 2)‖ := by
+    suffices heq : projOutcomes pB (decompBoth φ) = projOutcomes
+        (fun p : TwoAdvReg Unit Y Unit Y Unit × _ => p.1 = a0) (projTwoDB Bad (compTwoRun A 2)) from
+      heq ▸ norm_projOutcomes_le _ _
+    rw [hdecomp_φ, projTwoDB, projOutcomes_projOutcomes, projOutcomes_projOutcomes]
+    ext ⟨_, _⟩
+    simp only [projOutcomes_apply, pB, and_comm]
+  simp only [pB, Bad, true_and, hcardY, hφ_norm] at hsum hsub hrec
+  rw [show (2 : ℝ) / 8 = (1 / 2) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)] at hrec
+  have hst := norm_projTwoDB_compTwoRun_le (zModQromRange 8) (zModQromRange 8) Bad (by simp [Bad])
+    A 2 1 0 (fun _ _ _ _ _ => ⟨{0}, by simp, Or.inl fun d hd => by
+      simpa only [Bad, Function.update_self] using hd 0 (mem_singleton_self 0)⟩)
+    (fun _ D₁ _ _ _ => ⟨∅, by simp, if hB : D₁ () = some 0 then Or.inr fun _ _ => hB else
+      Or.inl fun _ _ => hB⟩)
+  simp only [show schedCountChan1 A.sched 2 = 1 from rfl,
+    show schedCountChan2 A.sched 2 = 1 from rfl, A, ZMod.card, Nat.cast_ofNat, norm_ket,
+    Nat.cast_one, one_mul, mul_one, mul_zero, zero_div, Real.sqrt_zero, add_zero] at hst
+  exact ⟨hmarg, by linarith, hst, (Real.sqrt_lt' one_pos).mpr (by norm_num)⟩
 
 end Cslib.Crypto.QROM

@@ -21,8 +21,6 @@ QROM and the two-channel compressed oracle ([Zhandry2019]; [CMS2019]).
 
 ## Main definitions
 
-* `Cslib.Crypto.QROM.reindexIso`: coordinate-reindexing linear isometry equivalence on
-  `EuclideanSpace ℂ`.
 * `Cslib.Crypto.QROM.TwoAdvReg`, `Cslib.Crypto.QROM.TwoAdvState`,
   `Cslib.Crypto.QROM.TwoJointState`, `Cslib.Crypto.QROM.TwoChannelQromAlg`: two-channel quantum
   random-oracle adversary model.
@@ -37,9 +35,14 @@ QROM and the two-channel compressed oracle ([Zhandry2019]; [CMS2019]).
 
 ## Main results
 
+* `Cslib.Crypto.QROM.TwoChannelQromAlg.norm_runAt`, `Cslib.Crypto.QROM.TwoChannelQromAlg.norm_run`:
+  norm preservation for adversary-side two-channel executions.
+* `Cslib.Crypto.QROM.decompChan2_eq_swap`, `Cslib.Crypto.QROM.swapChans_decompChan1_eq`,
+  `Cslib.Crypto.QROM.swapChans_decompBoth_eq`, `Cslib.Crypto.QROM.stdChan2_eq_swap`,
+  `Cslib.Crypto.QROM.compChan2_eq_swap`: channel-swapping conjugation laws.
 * `Cslib.Crypto.QROM.decompChan1_decompChan2_comm`, `Cslib.Crypto.QROM.decompBoth_involutive`,
   `Cslib.Crypto.QROM.decompBoth_comm_projAdv`: commutation, involutivity, and adversary-projection
-  laws.
+  laws (requiring only `[Nonempty]` oracle ranges).
 * `Cslib.Crypto.QROM.norm_compTwoRun`, `Cslib.Crypto.QROM.stdTwoRun_eq_decompBoth_compTwoRun`:
   norm preservation and exact unitary equivalence between `stdTwoRun` and
   `decompBoth ∘ compTwoRun`.
@@ -58,58 +61,6 @@ namespace Cslib.Crypto.QROM
 
 open Finset Cslib Cslib.Quantum
 open scoped BigOperators
-
-/-! ### Coordinate-reindexing and fiber-lifting helpers -/
-
-section Reindex
-
-variable {α β : Type*} [Fintype α] [Fintype β]
-
-/-- Coordinate-reindexing linear isometry equivalence on `EuclideanSpace ℂ`. -/
-@[expose] noncomputable def reindexIso (e : α ≃ β) :
-    EuclideanSpace ℂ α ≃ₗᵢ[ℂ] EuclideanSpace ℂ β :=
-  LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ e
-
-/-- Coordinate evaluation of `reindexIso e`. -/
-theorem reindexIso_apply (e : α ≃ β) (ψ : EuclideanSpace ℂ α) (b : β) :
-    (reindexIso e ψ).ofLp b = ψ.ofLp (e.symm b) := by
-  simp only [reindexIso, LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply]
-
-private theorem reindexIso_symm_apply (e : α ≃ β) (φ : EuclideanSpace ℂ β) (a : α) :
-    ((reindexIso e).symm φ).ofLp a = φ.ofLp (e a) := by
-  simp only [reindexIso, LinearIsometryEquiv.piLpCongrLeft_symm,
-    LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply, Equiv.symm_symm]
-
-/-- Lift an isometry `U` on `ℂ^α` to act on the left factor of `ℂ^(α × β)`. -/
-private noncomputable def liftLeftIso (U : EuclideanSpace ℂ α →ₗᵢ[ℂ] EuclideanSpace ℂ α) :
-    EuclideanSpace ℂ (α × β) →ₗᵢ[ℂ] EuclideanSpace ℂ (α × β) where
-  toFun ψ := WithLp.toLp 2 fun (a, b) => (U (WithLp.toLp 2 fun a' => ψ.ofLp (a', b))).ofLp a
-  map_add' ψ₁ ψ₂ := by
-    ext ⟨a, b⟩
-    have hadd : (WithLp.toLp 2 fun a' => (ψ₁ + ψ₂).ofLp (a', b)) =
-        (WithLp.toLp 2 fun a' => ψ₁.ofLp (a', b)) + (WithLp.toLp 2 fun a' => ψ₂.ofLp (a', b)) :=
-      rfl
-    change (U _).ofLp a = _
-    rw [hadd, map_add]
-    rfl
-  map_smul' c ψ := by
-    ext ⟨a, b⟩
-    have hsmul : (WithLp.toLp 2 fun a' => (c • ψ).ofLp (a', b)) =
-        c • (WithLp.toLp 2 fun a' => ψ.ofLp (a', b)) := rfl
-    change (U _).ofLp a = _
-    rw [hsmul, map_smul]
-    rfl
-  norm_map' ψ := by
-    refine (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
-    rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq,
-      Fintype.sum_prod_type_right (f := fun p : α × β => _),
-      Fintype.sum_prod_type_right (f := fun p : α × β => _)]
-    refine sum_congr rfl fun b _ => ?_
-    have h := congrArg (· ^ 2) (U.norm_map (WithLp.toLp 2 fun a' => ψ.ofLp (a', b)))
-    rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq] at h
-    exact h
-
-end Reindex
 
 /-! ### Two-channel registers, schedules, and coordinate equivalences -/
 
@@ -132,8 +83,8 @@ abbrev TwoJointState (ι₁ Y₁ ι₂ Y₂ W : Type*) :=
 (`false` = channel 1, `true` = channel 2) according to a fixed deterministic schedule `sched`.
 Query inputs within each channel are arbitrary quantum superpositions and final outputs are fully
 adaptive; an adversary making `Q` queries whose target channel is chosen adaptively or in
-superposition can be simulated with `Q_MT = Q_FS = Q` by padding each step to query both channels
-and placing the inactive channel's response register in the uniform Fourier-zero no-op state. -/
+superposition can be simulated with `Q₁ = Q₂ = Q` by padding each step to query both channels and
+placing the inactive channel's response register in the uniform Fourier-zero no-op state. -/
 structure TwoChannelQromAlg (ι₁ Y₁ ι₂ Y₂ W : Type*)
     [Fintype ι₁] [Fintype Y₁] [Fintype ι₂] [Fintype Y₂] [Fintype W] where
   /-- Ordered schedule of channel queries (`false` = channel 1, `true` = channel 2). -/
@@ -152,11 +103,11 @@ structure TwoChannelQromAlg (ι₁ Y₁ ι₂ Y₂ W : Type*)
   (sched.take k).count true
 
 /-- Zero steps incur zero channel-1 queries. -/
-theorem schedCountChan1_zero (sched : List Bool) : schedCountChan1 sched 0 = 0 := by
+@[simp] theorem schedCountChan1_zero (sched : List Bool) : schedCountChan1 sched 0 = 0 :=
   rfl
 
 /-- Zero steps incur zero channel-2 queries. -/
-theorem schedCountChan2_zero (sched : List Bool) : schedCountChan2 sched 0 = 0 := by
+@[simp] theorem schedCountChan2_zero (sched : List Bool) : schedCountChan2 sched 0 = 0 :=
   rfl
 
 /-- Step recurrence for channel-1 and channel-2 query counts. -/
@@ -228,8 +179,7 @@ theorem schedCount_succ_of_getElem? (sched : List Bool) (k : ℕ) :
   left_inv | ((_, _), (_, _), _) => rfl
   right_inv | (_, _, (_, _, _)) => rfl
 
-/-- Adversary-only coordinate equivalence isolating channel 2. -/
-@[expose] def advChan2Equiv :
+private def advChan2Equiv :
     TwoAdvReg ι₁ Y₁ ι₂ Y₂ W ≃ (ι₂ × Y₂ × (ι₁ × Y₁ × W)) :=
   swapAdvChans.trans advChan1Equiv
 
@@ -261,22 +211,24 @@ variable [Fintype ι₁] [Fintype Y₁] [Fintype ι₂] [Fintype Y₂] [Fintype 
 /-- Standard additive oracle unitary on channel 1 acting on `TwoAdvState`. -/
 noncomputable def advOracleChan1 [AddCommGroup Y₁] (H₁ : ι₁ → Y₁) :
     TwoAdvState ι₁ Y₁ ι₂ Y₂ W ≃ₗᵢ[ℂ] TwoAdvState ι₁ Y₁ ι₂ Y₂ W :=
-  (reindexIso advChan1Equiv).trans
-    ((valueOracle addStep H₁).trans (reindexIso advChan1Equiv).symm)
+  (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ advChan1Equiv).trans
+    ((valueOracle addStep H₁).trans (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ advChan1Equiv).symm)
 
 /-- Standard additive oracle unitary on channel 2 acting on `TwoAdvState`. -/
 noncomputable def advOracleChan2 [AddCommGroup Y₂] (H₂ : ι₂ → Y₂) :
     TwoAdvState ι₁ Y₁ ι₂ Y₂ W ≃ₗᵢ[ℂ] TwoAdvState ι₁ Y₁ ι₂ Y₂ W :=
-  (reindexIso advChan2Equiv).trans
-    ((valueOracle addStep H₂).trans (reindexIso advChan2Equiv).symm)
+  (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ advChan2Equiv).trans
+    ((valueOracle addStep H₂).trans (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ advChan2Equiv).symm)
 
 /-- Coordinate evaluation of `advOracleChan1 H₁`. -/
 theorem advOracleChan1_apply [AddCommGroup Y₁] (H₁ : ι₁ → Y₁) (ψ : TwoAdvState ι₁ Y₁ ι₂ Y₂ W)
     (x₁ : ι₁) (y₁ : Y₁) (x₂ : ι₂) (y₂ : Y₂) (w : W) :
     (advOracleChan1 H₁ ψ).ofLp ((x₁, y₁), (x₂, y₂), w) =
       ψ.ofLp ((x₁, y₁ - H₁ x₁), (x₂, y₂), w) := by
-  simp only [advOracleChan1, LinearIsometryEquiv.trans_apply, reindexIso_symm_apply,
-    advChan1Equiv, Equiv.coe_fn_mk, valueOracle_apply, addStep_apply, reindexIso_apply]
+  simp only [advOracleChan1, LinearIsometryEquiv.trans_apply,
+    LinearIsometryEquiv.piLpCongrLeft_symm, LinearIsometryEquiv.piLpCongrLeft_apply,
+    Equiv.piCongrLeft'_apply, Equiv.symm_symm, advChan1Equiv, Equiv.coe_fn_mk,
+    valueOracle_apply, addStep_apply]
   rfl
 
 /-- Coordinate evaluation of `advOracleChan2 H₂`. -/
@@ -284,9 +236,10 @@ theorem advOracleChan2_apply [AddCommGroup Y₂] (H₂ : ι₂ → Y₂) (ψ : T
     (x₁ : ι₁) (y₁ : Y₁) (x₂ : ι₂) (y₂ : Y₂) (w : W) :
     (advOracleChan2 H₂ ψ).ofLp ((x₁, y₁), (x₂, y₂), w) =
       ψ.ofLp ((x₁, y₁), (x₂, y₂ - H₂ x₂), w) := by
-  simp only [advOracleChan2, LinearIsometryEquiv.trans_apply, reindexIso_symm_apply,
-    advChan2Equiv, Equiv.trans_apply, swapAdvChans, advChan1Equiv, Equiv.coe_fn_mk,
-    valueOracle_apply, addStep_apply, reindexIso_apply]
+  simp only [advOracleChan2, LinearIsometryEquiv.trans_apply,
+    LinearIsometryEquiv.piLpCongrLeft_symm, LinearIsometryEquiv.piLpCongrLeft_apply,
+    Equiv.piCongrLeft'_apply, Equiv.symm_symm, advChan2Equiv, Equiv.trans_apply, swapAdvChans,
+    advChan1Equiv, Equiv.coe_fn_mk, valueOracle_apply, addStep_apply]
   rfl
 
 /-- Execute a `TwoChannelQromAlg` for `k` scheduled queries against fixed oracles `(H₁, H₂)`. -/
@@ -301,7 +254,7 @@ theorem advOracleChan2_apply [AddCommGroup Y₂] (H₂ : ι₂ → Y₂) (ψ : T
     | some true => A.unitary (k + 1) (advOracleChan2 H₂ (A.runAt H₁ H₂ k))
 
 /-- Final state of `A` after all `A.sched.length` scheduled queries. -/
-noncomputable def TwoChannelQromAlg.run [AddCommGroup Y₁] [AddCommGroup Y₂]
+@[expose] noncomputable def TwoChannelQromAlg.run [AddCommGroup Y₁] [AddCommGroup Y₂]
     (A : TwoChannelQromAlg ι₁ Y₁ ι₂ Y₂ W) (H₁ : ι₁ → Y₁) (H₂ : ι₂ → Y₂) :
     TwoAdvState ι₁ Y₁ ι₂ Y₂ W :=
   A.runAt H₁ H₂ A.sched.length
@@ -318,6 +271,12 @@ theorem TwoChannelQromAlg.norm_runAt [AddCommGroup Y₁] [AddCommGroup Y₂]
     | none => exact ih
     | some b => cases b <;> rw [LinearIsometry.norm_map, LinearIsometryEquiv.norm_map, ih]
 
+/-- Final two-channel state norm equals initial state norm. -/
+theorem TwoChannelQromAlg.norm_run [AddCommGroup Y₁] [AddCommGroup Y₂]
+    (A : TwoChannelQromAlg ι₁ Y₁ ι₂ Y₂ W) (H₁ : ι₁ → Y₁) (H₂ : ι₂ → Y₂) :
+    ‖A.run H₁ H₂‖ = ‖A.init‖ :=
+  A.norm_runAt H₁ H₂ A.sched.length
+
 end TwoChannelAlg
 
 /-! ### Joint states, channel decompression, and two-channel compressed-oracle equivalence -/
@@ -329,23 +288,23 @@ variable [Fintype ι₁] [DecidableEq ι₁] [Fintype Y₁] [Fintype ι₂] [Dec
 variable [Fintype W]
 
 /-- Lift an adversary isometry `U` on `TwoAdvState` to `TwoJointState`. -/
-noncomputable def liftTwoAdv
+@[expose] noncomputable def liftTwoAdv
     (U : TwoAdvState ι₁ Y₁ ι₂ Y₂ W →ₗᵢ[ℂ] TwoAdvState ι₁ Y₁ ι₂ Y₂ W) :
     TwoJointState ι₁ Y₁ ι₂ Y₂ W →ₗᵢ[ℂ] TwoJointState ι₁ Y₁ ι₂ Y₂ W :=
   liftLeftIso U
 
 /-- Coordinate evaluation of `liftTwoAdv U`. -/
-theorem liftTwoAdv_apply (U : TwoAdvState ι₁ Y₁ ι₂ Y₂ W →ₗᵢ[ℂ] TwoAdvState ι₁ Y₁ ι₂ Y₂ W)
+@[simp] theorem liftTwoAdv_apply (U : TwoAdvState ι₁ Y₁ ι₂ Y₂ W →ₗᵢ[ℂ] TwoAdvState ι₁ Y₁ ι₂ Y₂ W)
     (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) (a : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W)
     (Ds : OracleDB ι₁ Y₁ × OracleDB ι₂ Y₂) :
-    (liftTwoAdv U ψ).ofLp (a, Ds) = (U (WithLp.toLp 2 fun a' => ψ.ofLp (a', Ds))).ofLp a := by
-  rfl
+    (liftTwoAdv U ψ).ofLp (a, Ds) = (U (WithLp.toLp 2 fun a' => ψ.ofLp (a', Ds))).ofLp a :=
+  liftLeftIso_apply U ψ a Ds
 
 /-- Initial empty-database state for two channels: `|init⟩ ⊗ |∅₁⟩ ⊗ |∅₂⟩`. -/
 @[expose] noncomputable def emptyTwoKet [DecidableEq Y₁] [DecidableEq Y₂]
     (init : TwoAdvState ι₁ Y₁ ι₂ Y₂ W) : TwoJointState ι₁ Y₁ ι₂ Y₂ W :=
-  WithLp.toLp 2 fun (a, (D₁, D₂)) =>
-    if D₁ = (fun _ => none) ∧ D₂ = (fun _ => none) then init.ofLp a else 0
+  WithLp.toLp 2 fun (a, Ds) =>
+    if Ds = (fun _ => none, fun _ => none) then init.ofLp a else 0
 
 /-- Initial uniform-oracle superposition for two channels. -/
 @[expose] noncomputable def uniformTwoKet (init : TwoAdvState ι₁ Y₁ ι₂ Y₂ W) :
@@ -359,18 +318,8 @@ theorem liftTwoAdv_apply (U : TwoAdvState ι₁ Y₁ ι₂ Y₂ W →ₗᵢ[ℂ]
 
 private theorem norm_emptyTwoKet [DecidableEq Y₁] [DecidableEq Y₂]
     (init : TwoAdvState ι₁ Y₁ ι₂ Y₂ W) :
-    ‖emptyTwoKet init‖ = ‖init‖ := by
-  refine (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
-  rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq,
-    Fintype.sum_prod_type (f := fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × _ => _)]
-  refine sum_congr rfl fun a _ => ?_
-  rw [sum_eq_single ((fun _ : ι₁ => (none : Option Y₁)), (fun _ : ι₂ => (none : Option Y₂)))
-    (fun ⟨D₁, D₂⟩ _ hDs => by
-      have hnot : ¬ (D₁ = (fun _ => none) ∧ D₂ = (fun _ => none)) := fun ⟨h1, h2⟩ =>
-        hDs (Prod.ext h1 h2)
-      simp only [emptyTwoKet, hnot, ↓reduceIte, norm_zero, zero_pow two_ne_zero])
-    (fun h' => absurd (mem_univ _) h')]
-  simp only [emptyTwoKet, and_self, ↓reduceIte]
+    ‖emptyTwoKet init‖ = ‖init‖ :=
+  norm_fixedSndKet init (fun _ => none, fun _ => none)
 
 /-- Projection of `TwoJointState` onto database pairs satisfying `Bad`. -/
 @[expose] noncomputable def projTwoDB
@@ -382,15 +331,18 @@ private theorem conj_chan2_eq_swap
     (U : JointState ι₂ Y₂ ((ι₁ × Y₁ × W) × OracleDB ι₁ Y₁) ≃ₗᵢ[ℂ]
       JointState ι₂ Y₂ ((ι₁ × Y₁ × W) × OracleDB ι₁ Y₁))
     (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
-    ((reindexIso chan2Equiv).trans (U.trans (reindexIso chan2Equiv).symm)) ψ =
-      (reindexIso swapChans).symm
-        (((reindexIso chan1Equiv).trans (U.trans (reindexIso chan1Equiv).symm))
-          (reindexIso swapChans ψ)) := by
+    ((LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan2Equiv).trans
+        (U.trans (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan2Equiv).symm)) ψ =
+      (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans).symm
+        (((LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv).trans
+            (U.trans (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv).symm))
+          (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans ψ)) := by
   ext ⟨⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩, ⟨D₁, D₂⟩⟩
-  simp only [LinearIsometryEquiv.trans_apply, reindexIso_symm_apply]
+  simp only [LinearIsometryEquiv.trans_apply, LinearIsometryEquiv.piLpCongrLeft_symm,
+    LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply, Equiv.symm_symm]
   refine congrArg (fun φ => (U φ).ofLp ((x₂, y₂, ((x₁, y₁, w), D₁)), D₂)) ?_
   ext ⟨⟨x₂', y₂', ⟨⟨x₁', y₁', w'⟩, D₁'⟩⟩, D₂'⟩
-  simp only [reindexIso_apply]
+  simp only [LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply]
   rfl
 
 end TwoChannelJoint
@@ -398,45 +350,63 @@ end TwoChannelJoint
 section TwoChannelDecomp
 
 variable {ι₁ Y₁ ι₂ Y₂ W : Type*}
-variable [Fintype ι₁] [DecidableEq ι₁] [Fintype Y₁] [DecidableEq Y₁] [AddCommGroup Y₁]
-variable [Fintype ι₂] [DecidableEq ι₂] [Fintype Y₂] [DecidableEq Y₂] [AddCommGroup Y₂]
+variable [Fintype ι₁] [DecidableEq ι₁] [Fintype Y₁] [DecidableEq Y₁] [Nonempty Y₁]
+variable [Fintype ι₂] [DecidableEq ι₂] [Fintype Y₂] [DecidableEq Y₂] [Nonempty Y₂]
 variable [Fintype W]
 
 /-- Database decompression unitary on channel 1. -/
 @[expose] noncomputable def decompChan1 :
     TwoJointState ι₁ Y₁ ι₂ Y₂ W ≃ₗᵢ[ℂ] TwoJointState ι₁ Y₁ ι₂ Y₂ W :=
-  (reindexIso chan1Equiv).trans (decompAll.trans (reindexIso chan1Equiv).symm)
+  (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv).trans
+    (decompAll.trans (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv).symm)
 
 /-- Database decompression unitary on channel 2. -/
 @[expose] noncomputable def decompChan2 :
     TwoJointState ι₁ Y₁ ι₂ Y₂ W ≃ₗᵢ[ℂ] TwoJointState ι₁ Y₁ ι₂ Y₂ W :=
-  (reindexIso chan2Equiv).trans (decompAll.trans (reindexIso chan2Equiv).symm)
+  (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan2Equiv).trans
+    (decompAll.trans (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan2Equiv).symm)
 
 /-- Joint decompression unitary `decompChan2 ∘ decompChan1` on both oracle channels. -/
 @[expose] noncomputable def decompBoth :
     TwoJointState ι₁ Y₁ ι₂ Y₂ W ≃ₗᵢ[ℂ] TwoJointState ι₁ Y₁ ι₂ Y₂ W :=
   decompChan1.trans decompChan2
 
-omit [DecidableEq Y₁] [AddCommGroup Y₁] in
+omit [DecidableEq Y₁] [Nonempty Y₁] in
 /-- Channel-2 decompression is channel-1 decompression conjugated by `swapChans`. -/
 theorem decompChan2_eq_swap (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
-    decompChan2 ψ = (reindexIso swapChans).symm (decompChan1 (reindexIso swapChans ψ)) :=
+    decompChan2 ψ =
+      (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans).symm
+        (decompChan1 (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans ψ)) :=
   conj_chan2_eq_swap decompAll ψ
 
-omit [DecidableEq Y₁] [AddCommGroup Y₁] in
+omit [DecidableEq Y₂] [Nonempty Y₂] in
+/-- Swapping channels intertwines `decompChan1` with `decompChan2`. -/
+theorem swapChans_decompChan1_eq (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
+    LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans (decompChan1 ψ) =
+      decompChan2 (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans ψ) := by
+  have hinv : LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans
+      (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans ψ) = ψ := by
+    ext ⟨⟨⟨_, _⟩, ⟨_, _⟩, _⟩, ⟨_, _⟩⟩
+    rfl
+  rw [decompChan2_eq_swap, hinv]
+  ext ⟨⟨⟨_, _⟩, ⟨_, _⟩, _⟩, ⟨_, _⟩⟩
+  rfl
+
+omit [DecidableEq Y₁] [Nonempty Y₁] in
 private theorem comm_decompChan2_of_chan1Only
     (F : TwoJointState ι₁ Y₁ ι₂ Y₂ W →ₗᵢ[ℂ] TwoJointState ι₁ Y₁ ι₂ Y₂ W)
     (G : ValueState ι₂ Y₂ ((ι₁ × Y₁ × W) × OracleDB ι₁ Y₁) →ₗᵢ[ℂ]
       ValueState ι₂ Y₂ ((ι₁ × Y₁ × W) × OracleDB ι₁ Y₁))
-    (hFG : ∀ ψ, reindexIso chan2Equiv (F ψ) = liftAdv G (reindexIso chan2Equiv ψ))
+    (hFG : ∀ ψ, LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan2Equiv (F ψ) =
+      liftAdv G (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan2Equiv ψ))
     (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
     F (decompChan2 ψ) = decompChan2 (F ψ) := by
-  apply (reindexIso chan2Equiv).injective
+  apply (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan2Equiv).injective
   simp only [hFG, decompChan2, LinearIsometryEquiv.trans_apply,
     LinearIsometryEquiv.apply_symm_apply]
   exact liftAdv_decompAll_comm G _
 
-omit [DecidableEq Y₁] [AddCommGroup Y₁] in
+omit [DecidableEq Y₁] [Nonempty Y₁] in
 private theorem chan1Iso_comm_decompChan2
     (U₁ : JointState ι₁ Y₁ (ι₂ × Y₂ × W) ≃ₗᵢ[ℂ] JointState ι₁ Y₁ (ι₂ × Y₂ × W))
     (U₁_ext : JointState ι₁ Y₁ ((ι₂ × Y₂ × W) × OracleDB ι₂ Y₂) ≃ₗᵢ[ℂ]
@@ -446,27 +416,31 @@ private theorem chan1Iso_comm_decompChan2
         (U₁ (WithLp.toLp 2 fun ((x₁', y₁', (x₂', y₂', w')), D₁') =>
           φ.ofLp ((x₁', y₁', ((x₂', y₂', w'), D₂)), D₁'))).ofLp ((x₁, y₁, (x₂, y₂, w)), D₁))
     (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
-    ((reindexIso chan1Equiv).trans (U₁_ext.trans (reindexIso chan1Equiv).symm)) (decompChan2 ψ) =
+    ((LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv).trans
+        (U₁_ext.trans (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv).symm))
+        (decompChan2 ψ) =
       decompChan2
-        (((reindexIso chan1Equiv).trans (U₁_ext.trans (reindexIso chan1Equiv).symm)) ψ) :=
+        (((LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv).trans
+          (U₁_ext.trans (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv).symm)) ψ) :=
   let G : ValueState ι₂ Y₂ ((ι₁ × Y₁ × W) × OracleDB ι₁ Y₁) →ₗᵢ[ℂ]
       ValueState ι₂ Y₂ ((ι₁ × Y₁ × W) × OracleDB ι₁ Y₁) :=
-    ((reindexIso chan1ToAdv2Equiv).trans
-      (U₁.trans (reindexIso chan1ToAdv2Equiv).symm)).toLinearIsometry
+    ((LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1ToAdv2Equiv).trans
+      (U₁.trans (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1ToAdv2Equiv).symm)).toLinearIsometry
   comm_decompChan2_of_chan1Only
-    ((reindexIso chan1Equiv).trans (U₁_ext.trans (reindexIso chan1Equiv).symm)).toLinearIsometry G
+    ((LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv).trans
+      (U₁_ext.trans (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv).symm)).toLinearIsometry G
     (fun φ => by
       ext ⟨⟨x₂, y₂, ⟨⟨x₁, y₁, w⟩, D₁⟩⟩, D₂⟩
-      rw [reindexIso_apply, liftAdv_apply]
-      change (U₁_ext (reindexIso chan1Equiv φ)).ofLp ((x₁, y₁, ((x₂, y₂, w), D₂)), D₁) = _
+      rw [LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply, liftAdv_apply]
+      change (U₁_ext (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv φ)).ofLp
+          ((x₁, y₁, ((x₂, y₂, w), D₂)), D₁) = _
       rw [hagree]
       refine congrArg (fun v => (U₁ v).ofLp ((x₁, y₁, (x₂, y₂, w)), D₁)) ?_
       ext ⟨⟨x₁', y₁', ⟨x₂', y₂', w'⟩⟩, D₁'⟩
-      simp only [reindexIso_apply]
       rfl)
     ψ
 
-omit [DecidableEq Y₂] [AddCommGroup Y₂] in
+omit [DecidableEq Y₂] [Nonempty Y₂] in
 /-- `decompList` commutes with dropping an unused workspace register. -/
 theorem decompList_drop_extra_work
     (l : List ι₁) (φ : JointState ι₁ Y₁ ((ι₂ × Y₂ × W) × OracleDB ι₂ Y₂))
@@ -491,48 +465,57 @@ theorem decompChan1_decompChan2_comm (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂ W
       exact decompList_drop_extra_work _ φ x₁ y₁ x₂ y₂ w D₁ D₂)
     ψ
 
-omit [DecidableEq Y₂] [AddCommGroup Y₂] in
+/-- Swapping channels commutes with `decompBoth`. -/
+theorem swapChans_decompBoth_eq (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
+    LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans (decompBoth ψ) =
+      decompBoth (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans ψ) := by
+  rw [decompBoth, decompBoth, LinearIsometryEquiv.trans_apply, LinearIsometryEquiv.trans_apply,
+    decompChan2_eq_swap, LinearIsometryEquiv.apply_symm_apply, swapChans_decompChan1_eq,
+    decompChan1_decompChan2_comm]
+
+omit [DecidableEq Y₂] [Nonempty Y₂] in
 private theorem liftTwoAdv_decompChan1_comm
     (U : TwoAdvState ι₁ Y₁ ι₂ Y₂ W →ₗᵢ[ℂ] TwoAdvState ι₁ Y₁ ι₂ Y₂ W)
     (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
     liftTwoAdv U (decompChan1 ψ) = decompChan1 (liftTwoAdv U ψ) := by
   let G : ValueState ι₁ Y₁ ((ι₂ × Y₂ × W) × OracleDB ι₂ Y₂) →ₗᵢ[ℂ]
       ValueState ι₁ Y₁ ((ι₂ × Y₂ × W) × OracleDB ι₂ Y₂) :=
-    (reindexIso adv1DB2Equiv).symm.toLinearIsometry.comp
-      ((liftLeftIso U).comp (reindexIso adv1DB2Equiv).toLinearIsometry)
+    (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ adv1DB2Equiv).symm.toLinearIsometry.comp
+      ((liftLeftIso U).comp (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ adv1DB2Equiv).toLinearIsometry)
   have hFG (φ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
-      reindexIso chan1Equiv (liftTwoAdv U φ) = liftAdv G (reindexIso chan1Equiv φ) := by
+      LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv (liftTwoAdv U φ) =
+        liftAdv G (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv φ) := by
     ext ⟨⟨x₁, y₁, ⟨⟨x₂, y₂, w⟩, D₂⟩⟩, D₁⟩
-    rw [reindexIso_apply, liftAdv_apply]
-    simp only [G]
-    refine congrArg (fun v => (U v).ofLp ((x₁, y₁), (x₂, y₂), w)) ?_
-    ext ⟨⟨x₁', y₁'⟩, ⟨x₂', y₂'⟩, w'⟩
-    simp only [reindexIso_apply]
-    rfl
-  apply (reindexIso chan1Equiv).injective
+    simp only [G, LinearIsometryEquiv.piLpCongrLeft_apply, LinearIsometryEquiv.piLpCongrLeft_symm,
+      Equiv.piCongrLeft'_apply, liftAdv_apply, LinearIsometry.coe_comp, Function.comp_apply,
+      LinearIsometryEquiv.coe_toLinearIsometry, chan1Equiv, adv1DB2Equiv, Equiv.coe_fn_mk,
+      Equiv.coe_fn_symm_mk, Equiv.symm_symm, liftTwoAdv_apply, liftLeftIso_apply]
+  apply (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv).injective
   simp only [hFG, decompChan1, LinearIsometryEquiv.trans_apply,
     LinearIsometryEquiv.apply_symm_apply]
   exact liftAdv_decompAll_comm G _
 
-omit [DecidableEq Y₁] [AddCommGroup Y₁] in
+omit [DecidableEq Y₁] [Nonempty Y₁] in
 private theorem liftTwoAdv_decompChan2_comm
     (U : TwoAdvState ι₁ Y₁ ι₂ Y₂ W →ₗᵢ[ℂ] TwoAdvState ι₁ Y₁ ι₂ Y₂ W)
     (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
     liftTwoAdv U (decompChan2 ψ) = decompChan2 (liftTwoAdv U ψ) := by
   let U' : TwoAdvState ι₂ Y₂ ι₁ Y₁ W →ₗᵢ[ℂ] TwoAdvState ι₂ Y₂ ι₁ Y₁ W :=
-    (reindexIso swapAdvChans).toLinearIsometry.comp
-      (U.comp (reindexIso swapAdvChans).symm.toLinearIsometry)
+    (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapAdvChans).toLinearIsometry.comp
+      (U.comp (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapAdvChans).symm.toLinearIsometry)
   have hswap (φ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
-      reindexIso swapChans (liftTwoAdv U φ) = liftTwoAdv U' (reindexIso swapChans φ) := by
+      LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans (liftTwoAdv U φ) =
+        liftTwoAdv U' (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans φ) := by
     ext ⟨⟨⟨x₂, y₂⟩, ⟨x₁, y₁⟩, w⟩, ⟨D₂, D₁⟩⟩
-    simp only [reindexIso_apply, liftTwoAdv_apply, U']
+    simp only [U', LinearIsometryEquiv.piLpCongrLeft_apply, LinearIsometryEquiv.piLpCongrLeft_symm,
+      Equiv.piCongrLeft'_apply, liftTwoAdv_apply, swapChans, swapAdvChans, Equiv.coe_fn_symm_mk]
     refine congrArg (fun v => (U v).ofLp ((x₁, y₁), (x₂, y₂), w)) ?_
     ext ⟨⟨x₁', y₁'⟩, ⟨x₂', y₂'⟩, w'⟩
     rfl
-  apply (reindexIso swapChans).injective
+  apply (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans).injective
   rw [hswap, decompChan2_eq_swap, decompChan2_eq_swap, LinearIsometryEquiv.apply_symm_apply,
     LinearIsometryEquiv.apply_symm_apply, hswap]
-  exact liftTwoAdv_decompChan1_comm U' (reindexIso swapChans ψ)
+  exact liftTwoAdv_decompChan1_comm U' (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans ψ)
 
 private theorem liftTwoAdv_decompBoth_comm
     (U : TwoAdvState ι₁ Y₁ ι₂ Y₂ W →ₗᵢ[ℂ] TwoAdvState ι₁ Y₁ ι₂ Y₂ W)
@@ -541,7 +524,7 @@ private theorem liftTwoAdv_decompBoth_comm
   simp only [decompBoth, LinearIsometryEquiv.trans_apply]
   rw [liftTwoAdv_decompChan2_comm, liftTwoAdv_decompChan1_comm]
 
-omit [DecidableEq Y₂] [AddCommGroup Y₂] in
+omit [DecidableEq Y₂] [Nonempty Y₂] in
 private theorem decompChan1_involutive (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
     decompChan1 (decompChan1 ψ) = ψ := by
   simp only [decompChan1, LinearIsometryEquiv.trans_apply, LinearIsometryEquiv.apply_symm_apply,
@@ -556,18 +539,20 @@ private theorem decompChan1_involutive (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂
   simp only [decompBoth, LinearIsometryEquiv.trans_apply]
   rw [decompChan1_decompChan2_comm, h2, decompChan1_involutive]
 
-omit [DecidableEq Y₂] [AddCommGroup Y₂] in
+omit [DecidableEq Y₂] [Nonempty Y₂] in
 private theorem decompChan1_comm_projAdv (P : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W → Prop) [DecidablePred P]
     (φ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
     projOutcomes (fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × _ => P p.1) (decompChan1 φ) =
       decompChan1 (projOutcomes (fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × _ => P p.1) φ) := by
   ext ⟨⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩, ⟨D₁, D₂⟩⟩
   simp only [projOutcomes_apply, decompChan1, LinearIsometryEquiv.trans_apply,
-    reindexIso_symm_apply]
+    LinearIsometryEquiv.piLpCongrLeft_symm, LinearIsometryEquiv.piLpCongrLeft_apply,
+    Equiv.piCongrLeft'_apply, Equiv.symm_symm]
   by_cases hP : P ((x₁, y₁), (x₂, y₂), w)
   · rw [ite_eq_left_iff.mpr fun hn => absurd hP hn]
     refine decompAll_eq_of_eq_on_adv (fun D₁' => ?_) D₁
-    simp only [reindexIso_apply, projOutcomes_apply]
+    simp only [LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply,
+      projOutcomes_apply]
     exact (ite_eq_left_iff.mpr fun hn => absurd hP hn).symm
   · rw [ite_eq_right_iff.mpr fun hc => absurd hc hP]
     have h0 : (decompAll (0 : JointState ι₁ Y₁ ((ι₂ × Y₂ × W) × OracleDB ι₂ Y₂))).ofLp
@@ -576,7 +561,8 @@ private theorem decompChan1_comm_projAdv (P : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W 
       rfl
     rw [← h0]
     refine decompAll_eq_of_eq_on_adv (fun D₁' => ?_) D₁
-    simp only [reindexIso_apply, projOutcomes_apply, WithLp.ofLp_zero, Pi.zero_apply]
+    simp only [LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply,
+      projOutcomes_apply, WithLp.ofLp_zero, Pi.zero_apply]
     exact (ite_eq_right_iff.mpr fun hc => absurd hc hP).symm
 
 /-- `decompBoth` commutes with projecting purely on the adversary register `a`. -/
@@ -589,18 +575,60 @@ theorem decompBoth_comm_projAdv (P : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W → Prop)
         decompChan2 (projOutcomes (fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × _ => P p.1) φ) := by
     let P' (a : TwoAdvReg ι₂ Y₂ ι₁ Y₁ W) : Prop := P (swapAdvChans.symm a)
     have hsw (ξ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
-        reindexIso swapChans
+        LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans
             (projOutcomes (fun p : TwoAdvReg ι₁ Y₁ ι₂ Y₂ W × _ => P p.1) ξ) =
           projOutcomes (fun p : TwoAdvReg ι₂ Y₂ ι₁ Y₁ W × _ => P' p.1)
-            (reindexIso swapChans ξ) := by
+            (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans ξ) := by
       ext ⟨⟨⟨x₂, y₂⟩, ⟨x₁, y₁⟩, w⟩, ⟨D₂, D₁⟩⟩
-      simp only [reindexIso_apply, projOutcomes_apply, P', swapAdvChans, swapChans]
+      simp only [LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply,
+        projOutcomes_apply, P', swapAdvChans, swapChans]
       rfl
-    apply (reindexIso swapChans).injective
+    apply (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans).injective
     rw [hsw, decompChan2_eq_swap, decompChan2_eq_swap, LinearIsometryEquiv.apply_symm_apply,
       LinearIsometryEquiv.apply_symm_apply, decompChan1_comm_projAdv P', ← hsw]
   simp only [decompBoth, LinearIsometryEquiv.trans_apply]
   rw [h2, decompChan1_comm_projAdv]
+
+private theorem decompBoth_emptyTwoKet (init : TwoAdvState ι₁ Y₁ ι₂ Y₂ W) :
+    decompBoth (emptyTwoKet init) = uniformTwoKet init := by
+  let init1 : ValueState ι₁ Y₁ ((ι₂ × Y₂ × W) × OracleDB ι₂ Y₂) :=
+    WithLp.toLp 2 fun (x₁, y₁, ((x₂, y₂, w), D₂)) =>
+      if D₂ = fun _ => none then init.ofLp ((x₁, y₁), (x₂, y₂), w) else 0
+  have h1 : decompChan1 (emptyTwoKet init) =
+      (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv).symm (uniformOracleKet init1) := by
+    have hpre : LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv (emptyTwoKet init) =
+        emptyOracleKet init1 := by
+      ext ⟨⟨x₁, y₁, ⟨⟨x₂, y₂, w⟩, D₂⟩⟩, D₁⟩
+      simp only [LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply,
+        emptyOracleKet_apply, emptyTwoKet, init1, chan1Equiv, Equiv.coe_fn_symm_mk, Prod.mk.injEq]
+      split_ifs <;> tauto
+    rw [decompChan1, LinearIsometryEquiv.trans_apply, LinearIsometryEquiv.trans_apply, hpre,
+      decompAll_emptyOracleKet]
+  let init2 : ValueState ι₂ Y₂ ((ι₁ × Y₁ × W) × OracleDB ι₁ Y₁) :=
+    WithLp.toLp 2 fun (x₂, y₂, ((x₁, y₁, w), D₁)) =>
+      if ∀ x : ι₁, (D₁ x).isSome then
+        (((Real.sqrt ((Fintype.card Y₁ : ℝ) ^ Fintype.card ι₁))⁻¹ : ℝ) : ℂ) *
+          init.ofLp ((x₁, y₁), (x₂, y₂), w)
+      else 0
+  have h2 : LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan2Equiv
+        ((LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv).symm (uniformOracleKet init1)) =
+      emptyOracleKet init2 := by
+    ext ⟨⟨x₂, y₂, ⟨⟨x₁, y₁, w⟩, D₁⟩⟩, D₂⟩
+    simp only [LinearIsometryEquiv.piLpCongrLeft_apply, LinearIsometryEquiv.piLpCongrLeft_symm,
+      Equiv.piCongrLeft'_apply, Equiv.symm_symm, emptyOracleKet_apply, chan2Equiv,
+      Equiv.symm_trans_apply, swapChans, chan1Equiv, Equiv.coe_fn_mk, Equiv.coe_fn_symm_mk,
+      uniformOracleKet_apply, init1, init2]
+    split_ifs <;> simp only [mul_zero]
+  rw [decompBoth, LinearIsometryEquiv.trans_apply, h1, decompChan2,
+    LinearIsometryEquiv.trans_apply, LinearIsometryEquiv.trans_apply, h2,
+    decompAll_emptyOracleKet]
+  ext ⟨⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩, ⟨D₁, D₂⟩⟩
+  simp only [LinearIsometryEquiv.piLpCongrLeft_symm, LinearIsometryEquiv.piLpCongrLeft_apply,
+    Equiv.piCongrLeft'_apply, Equiv.symm_symm, chan2Equiv, Equiv.trans_apply, swapChans, chan1Equiv,
+    Equiv.coe_fn_mk, uniformOracleKet_apply, uniformTwoKet, init2]
+  by_cases h1' : ∀ x : ι₁, (D₁ x).isSome <;> by_cases h2' : ∀ z : ι₂, (D₂ z).isSome <;>
+    simp only [h1', h2', implies_true, and_self, and_false, false_and, ↓reduceIte, mul_zero]
+  ring
 
 end TwoChannelDecomp
 
@@ -614,33 +642,67 @@ variable [Fintype W]
 /-- Purified standard oracle unitary on channel 1. -/
 @[expose] noncomputable def stdChan1 :
     TwoJointState ι₁ Y₁ ι₂ Y₂ W ≃ₗᵢ[ℂ] TwoJointState ι₁ Y₁ ι₂ Y₂ W :=
-  (reindexIso chan1Equiv).trans (stdJointOracle.trans (reindexIso chan1Equiv).symm)
+  (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv).trans
+    (stdJointOracle.trans (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv).symm)
 
 /-- Purified standard oracle unitary on channel 2. -/
 @[expose] noncomputable def stdChan2 :
     TwoJointState ι₁ Y₁ ι₂ Y₂ W ≃ₗᵢ[ℂ] TwoJointState ι₁ Y₁ ι₂ Y₂ W :=
-  (reindexIso chan2Equiv).trans (stdJointOracle.trans (reindexIso chan2Equiv).symm)
+  (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan2Equiv).trans
+    (stdJointOracle.trans (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan2Equiv).symm)
+
+omit [DecidableEq Y₁] [DecidableEq Y₂] [AddCommGroup Y₂] in
+/-- Coordinate evaluation of `stdChan1 ψ`. -/
+theorem stdChan1_apply (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂ W)
+    (x₁ : ι₁) (y₁ : Y₁) (x₂ : ι₂) (y₂ : Y₂) (w : W)
+    (D₁ : OracleDB ι₁ Y₁) (D₂ : OracleDB ι₂ Y₂) :
+    (stdChan1 ψ).ofLp (((x₁, y₁), (x₂, y₂), w), (D₁, D₂)) =
+      match D₁ x₁ with
+      | none => ψ.ofLp (((x₁, y₁), (x₂, y₂), w), (D₁, D₂))
+      | some v => ψ.ofLp (((x₁, y₁ - v), (x₂, y₂), w), (D₁, D₂)) := by
+  cases hD : D₁ x₁ with
+  | none => exact stdJointOracle_apply_none _ x₁ y₁ _ D₁ hD
+  | some v => exact stdJointOracle_apply_some _ x₁ y₁ _ D₁ hD
+
+omit [DecidableEq Y₁] [AddCommGroup Y₁] [DecidableEq Y₂] in
+/-- Coordinate evaluation of `stdChan2 ψ`. -/
+theorem stdChan2_apply (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂ W)
+    (x₁ : ι₁) (y₁ : Y₁) (x₂ : ι₂) (y₂ : Y₂) (w : W)
+    (D₁ : OracleDB ι₁ Y₁) (D₂ : OracleDB ι₂ Y₂) :
+    (stdChan2 ψ).ofLp (((x₁, y₁), (x₂, y₂), w), (D₁, D₂)) =
+      match D₂ x₂ with
+      | none => ψ.ofLp (((x₁, y₁), (x₂, y₂), w), (D₁, D₂))
+      | some v => ψ.ofLp (((x₁, y₁), (x₂, y₂ - v), w), (D₁, D₂)) := by
+  cases hD : D₂ x₂ with
+  | none => exact stdJointOracle_apply_none _ x₂ y₂ _ D₂ hD
+  | some v => exact stdJointOracle_apply_some _ x₂ y₂ _ D₂ hD
 
 /-- Compressed standard oracle unitary on channel 1. -/
 @[expose] noncomputable def compChan1 :
     TwoJointState ι₁ Y₁ ι₂ Y₂ W ≃ₗᵢ[ℂ] TwoJointState ι₁ Y₁ ι₂ Y₂ W :=
-  (reindexIso chan1Equiv).trans (compJointOracle.trans (reindexIso chan1Equiv).symm)
+  (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv).trans
+    (compJointOracle.trans (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan1Equiv).symm)
 
 /-- Compressed standard oracle unitary on channel 2. -/
 @[expose] noncomputable def compChan2 :
     TwoJointState ι₁ Y₁ ι₂ Y₂ W ≃ₗᵢ[ℂ] TwoJointState ι₁ Y₁ ι₂ Y₂ W :=
-  (reindexIso chan2Equiv).trans (compJointOracle.trans (reindexIso chan2Equiv).symm)
+  (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan2Equiv).trans
+    (compJointOracle.trans (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ chan2Equiv).symm)
 
 omit [DecidableEq Y₁] [AddCommGroup Y₁] [DecidableEq Y₂] in
 /-- Channel-2 standard oracle equals channel-1 standard oracle conjugated by `swapChans`. -/
 theorem stdChan2_eq_swap (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
-    stdChan2 ψ = (reindexIso swapChans).symm (stdChan1 (reindexIso swapChans ψ)) :=
+    stdChan2 ψ =
+      (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans).symm
+        (stdChan1 (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans ψ)) :=
   conj_chan2_eq_swap stdJointOracle ψ
 
 omit [DecidableEq Y₁] [AddCommGroup Y₁] in
 /-- Channel-2 compressed oracle equals channel-1 compressed oracle conjugated by `swapChans`. -/
 theorem compChan2_eq_swap (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
-    compChan2 ψ = (reindexIso swapChans).symm (compChan1 (reindexIso swapChans ψ)) :=
+    compChan2 ψ =
+      (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans).symm
+        (compChan1 (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans ψ)) :=
   conj_chan2_eq_swap compJointOracle ψ
 
 omit [DecidableEq Y₁] in
@@ -658,23 +720,10 @@ private theorem stdChan1_decompChan2_comm (ψ : TwoJointState ι₁ Y₁ ι₂ Y
 omit [DecidableEq Y₂] in
 private theorem stdChan2_decompChan1_comm (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
     stdChan2 (decompChan1 ψ) = decompChan1 (stdChan2 ψ) := by
-  have h1 (φ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
-      reindexIso swapChans (decompChan1 φ) = decompChan2 (reindexIso swapChans φ) := by
-    rw [decompChan2_eq_swap]
-    have hinv : reindexIso swapChans (reindexIso swapChans φ) = φ := by
-      ext ⟨⟨⟨_, _⟩, ⟨_, _⟩, _⟩, ⟨_, _⟩⟩
-      simp only [reindexIso_apply]
-      rfl
-    have hsymm : (reindexIso swapChans).symm (decompChan1 φ) =
-        reindexIso swapChans (decompChan1 φ) := by
-      ext ⟨⟨⟨_, _⟩, ⟨_, _⟩, _⟩, ⟨_, _⟩⟩
-      simp only [reindexIso_symm_apply, reindexIso_apply]
-      rfl
-    rw [hinv, hsymm]
-  apply (reindexIso swapChans).injective
-  rw [stdChan2_eq_swap, LinearIsometryEquiv.apply_symm_apply, h1, h1, stdChan2_eq_swap,
-    LinearIsometryEquiv.apply_symm_apply]
-  exact stdChan1_decompChan2_comm (reindexIso swapChans ψ)
+  apply (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans).injective
+  rw [stdChan2_eq_swap, LinearIsometryEquiv.apply_symm_apply, swapChans_decompChan1_eq,
+    swapChans_decompChan1_eq, stdChan2_eq_swap, LinearIsometryEquiv.apply_symm_apply]
+  exact stdChan1_decompChan2_comm (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapChans ψ)
 
 private theorem decompBoth_compChan1 (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂ W) :
     decompBoth (compChan1 ψ) = stdChan1 (decompBoth ψ) := by
@@ -690,42 +739,6 @@ private theorem decompBoth_compChan2 (ψ : TwoJointState ι₁ Y₁ ι₂ Y₂ W
       LinearIsometryEquiv.apply_symm_apply, compJointOracle_eq, decompAll_involutive]
   simp only [decompBoth, LinearIsometryEquiv.trans_apply]
   rw [← decompChan1_decompChan2_comm, h, ← stdChan2_decompChan1_comm, decompChan1_decompChan2_comm]
-
-private theorem decompBoth_emptyTwoKet (init : TwoAdvState ι₁ Y₁ ι₂ Y₂ W) :
-    decompBoth (emptyTwoKet init) = uniformTwoKet init := by
-  let init1 : ValueState ι₁ Y₁ ((ι₂ × Y₂ × W) × OracleDB ι₂ Y₂) :=
-    WithLp.toLp 2 fun (x₁, y₁, ((x₂, y₂, w), D₂)) =>
-      if D₂ = fun _ => none then init.ofLp ((x₁, y₁), (x₂, y₂), w) else 0
-  have h1 : decompChan1 (emptyTwoKet init) =
-      (reindexIso chan1Equiv).symm (uniformOracleKet init1) := by
-    have hpre : reindexIso chan1Equiv (emptyTwoKet init) = emptyOracleKet init1 := by
-      ext ⟨⟨x₁, y₁, ⟨⟨x₂, y₂, w⟩, D₂⟩⟩, D₁⟩
-      simp only [reindexIso_apply, emptyOracleKet_apply, emptyTwoKet, init1, chan1Equiv]
-      split_ifs <;> tauto
-    rw [decompChan1, LinearIsometryEquiv.trans_apply, LinearIsometryEquiv.trans_apply, hpre,
-      decompAll_emptyOracleKet]
-  let init2 : ValueState ι₂ Y₂ ((ι₁ × Y₁ × W) × OracleDB ι₁ Y₁) :=
-    WithLp.toLp 2 fun (x₂, y₂, ((x₁, y₁, w), D₁)) =>
-      if ∀ x : ι₁, (D₁ x).isSome then
-        (((Real.sqrt ((Fintype.card Y₁ : ℝ) ^ Fintype.card ι₁))⁻¹ : ℝ) : ℂ) *
-          init.ofLp ((x₁, y₁), (x₂, y₂), w)
-      else 0
-  have h2 : reindexIso chan2Equiv ((reindexIso chan1Equiv).symm (uniformOracleKet init1)) =
-      emptyOracleKet init2 := by
-    ext ⟨⟨x₂, y₂, ⟨⟨x₁, y₁, w⟩, D₁⟩⟩, D₂⟩
-    simp only [reindexIso_apply, reindexIso_symm_apply, emptyOracleKet_apply, chan2Equiv,
-      Equiv.symm_trans_apply, swapChans, chan1Equiv, Equiv.coe_fn_mk,
-      Equiv.coe_fn_symm_mk, uniformOracleKet_apply, init1, init2]
-    split_ifs <;> simp only [mul_zero]
-  rw [decompBoth, LinearIsometryEquiv.trans_apply, h1, decompChan2,
-    LinearIsometryEquiv.trans_apply, LinearIsometryEquiv.trans_apply, h2,
-    decompAll_emptyOracleKet]
-  ext ⟨⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩, ⟨D₁, D₂⟩⟩
-  simp only [reindexIso_symm_apply, chan2Equiv, Equiv.trans_apply, swapChans, chan1Equiv,
-    Equiv.coe_fn_mk, uniformOracleKet_apply, uniformTwoKet, init2]
-  by_cases h1' : ∀ x : ι₁, (D₁ x).isSome <;> by_cases h2' : ∀ z : ι₂, (D₂ z).isSome <;>
-    simp only [h1', h2', implies_true, and_self, and_false, false_and, ↓reduceIte, mul_zero]
-  ring
 
 /-- Purified standard two-channel QROM execution of `A` for `k` queries. -/
 @[expose] noncomputable def stdTwoRun (A : TwoChannelQromAlg ι₁ Y₁ ι₂ Y₂ W) :
