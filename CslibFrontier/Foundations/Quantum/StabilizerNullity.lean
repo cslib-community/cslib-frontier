@@ -514,11 +514,11 @@ theorem pauliListProd_comm {α : Type*} [Monoid α] {ι : Type*} {M : ι → α}
     rw [← mul_assoc, hi, mul_assoc,
       ih fun j hj => hcomm j (List.mem_cons_of_mem i hj), ← mul_assoc]
 
-/-- Product law for commuting involutory generators:
+/-- Product law for generators that pairwise commute and square to `1` on `l`:
 `pauliListProd M a l * pauliListProd M b l = pauliListProd M (fun i => xor (a i) (b i)) l`. -/
 theorem pauliListProd_mul {α : Type*} [Monoid α] {ι : Type*} {M : ι → α}
-    (hC : ∀ i j, M i * M j = M j * M i) (hsq : ∀ i, M i * M i = 1)
-    (a b : ι → Bool) (l : List ι) :
+    (a b : ι → Bool) (l : List ι)
+    (hC : ∀ i ∈ l, ∀ j ∈ l, M i * M j = M j * M i) (hsq : ∀ i ∈ l, M i * M i = 1) :
     pauliListProd M a l * pauliListProd M b l =
       pauliListProd M (fun i => xor (a i) (b i)) l := by
   induction l with
@@ -527,16 +527,18 @@ theorem pauliListProd_mul {α : Type*} [Monoid α] {ι : Type*} {M : ι → α}
     simp only [pauliListProd]
     have hsw : pauliListProd M a is * (if b i then M i else 1) =
         (if b i then M i else 1) * pauliListProd M a is :=
-      (pauliListProd_comm a is fun j _ => by
+      (pauliListProd_comm a is fun j hj => by
         cases b i
         · simp only [Bool.false_eq_true, ↓reduceIte, one_mul, mul_one]
-        · simp only [↓reduceIte]; exact hC i j).symm
+        · simp only [↓reduceIte]; exact hC i List.mem_cons_self j (List.mem_cons_of_mem i hj)).symm
     have hstep : (if a i then M i else 1) * (if b i then M i else 1) =
         if xor (a i) (b i) then M i else 1 := by
       cases a i <;> cases b i <;>
         simp only [Bool.false_eq_true, Bool.xor_false, Bool.xor_true, Bool.not_true,
-          Bool.not_false, ↓reduceIte, one_mul, mul_one, hsq i]
-    rw [mul_assoc, ← mul_assoc (pauliListProd M a is), hsw, mul_assoc, ← mul_assoc, hstep, ih]
+          Bool.not_false, ↓reduceIte, one_mul, mul_one, hsq i List.mem_cons_self]
+    rw [mul_assoc, ← mul_assoc (pauliListProd M a is), hsw, mul_assoc, ← mul_assoc, hstep,
+      ih (fun j hj k hk => hC j (List.mem_cons_of_mem i hj) k (List.mem_cons_of_mem i hk))
+        (fun j hj => hsq j (List.mem_cons_of_mem i hj))]
 
 private lemma hermPauliOp_eq_smul_iff {N : ℕ} {p q : PauliVec N} {c : ℂ}
     (h : hermPauliOp p = c • hermPauliOp q) : p = q := by

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.ClassicalShadows
 public import CslibFrontier.Foundations.Quantum.StabilizerCode
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.FieldSimp
@@ -148,36 +149,6 @@ theorem lagrangianCount_succ (m : ℕ) :
     lagrangianCount (m + 1) = lagrangianCount m * (2 ^ (m + 1) + 1) :=
   Finset.prod_range_succ _ m
 
-private lemma zmod2_cases (c : ZMod 2) : c = 0 ∨ c = 1 := by
-  revert c; decide
-
-private lemma natCard_eq_two_pow_finrank (V : Type*) [AddCommGroup V] [Module (ZMod 2) V]
-    [Module.Finite (ZMod 2) V] :
-    Nat.card V = 2 ^ Module.finrank (ZMod 2) V := by
-  let b := Module.finBasis (ZMod 2) V
-  have heq : Nat.card V = Nat.card (Fin (Module.finrank (ZMod 2) V) → ZMod 2) :=
-    Nat.card_congr b.equivFun.toEquiv
-  rw [heq, Nat.card_eq_fintype_card, Fintype.card_fun, ZMod.card, Fintype.card_fin]
-
-private lemma finrank_sup_span_singleton {n : ℕ} (I : Submodule (ZMod 2) (PauliVec n))
-    {v : PauliVec n} (hv : v ∉ I) :
-    Module.finrank (ZMod 2) ↥(I ⊔ Submodule.span (ZMod 2) ({v} : Set (PauliVec n))) =
-      Module.finrank (ZMod 2) I + 1 := by
-  have hv0 : v ≠ 0 := fun h => hv (h ▸ I.zero_mem)
-  have hspan : Module.finrank (ZMod 2) (Submodule.span (ZMod 2) ({v} : Set (PauliVec n))) = 1 :=
-    finrank_span_singleton hv0
-  have hinf : I ⊓ Submodule.span (ZMod 2) ({v} : Set (PauliVec n)) = ⊥ := by
-    rw [Submodule.eq_bot_iff]
-    intro x ⟨hxI, hxS⟩
-    rcases Submodule.mem_span_singleton.mp hxS with ⟨c, rfl⟩
-    rcases zmod2_cases c with rfl | rfl
-    · exact (Submodule.mem_bot (ZMod 2)).mpr (zero_smul _ _)
-    · rw [one_smul] at hxI; exact absurd hxI hv
-  have hmod :=
-    Submodule.finrank_sup_add_finrank_inf_eq I (Submodule.span (ZMod 2) ({v} : Set (PauliVec n)))
-  rw [hspan, hinf, finrank_bot, add_zero] at hmod
-  exact hmod
-
 private lemma sup_span_singleton_eq_of_mem {n : ℕ} {I J : Submodule (ZMod 2) (PauliVec n)}
     (hIJ : I ≤ J) (hdim : Module.finrank (ZMod 2) J = Module.finrank (ZMod 2) I + 1)
     {v : PauliVec n} (hvJ : v ∈ J) (hvI : v ∉ I) :
@@ -186,7 +157,7 @@ private lemma sup_span_singleton_eq_of_mem {n : ℕ} {I J : Submodule (ZMod 2) (
     sup_le hIJ (Submodule.span_le.mpr (Set.singleton_subset_iff.mpr hvJ))
   have hfr : Module.finrank (ZMod 2) ↥(I ⊔ Submodule.span (ZMod 2) ({v} : Set (PauliVec n))) =
       Module.finrank (ZMod 2) J := by
-    rw [finrank_sup_span_singleton I hvI, hdim]
+    rw [Submodule.finrank_sup_span_singleton hvI, hdim]
   exact Submodule.eq_of_le_of_finrank_eq hle hfr
 
 open scoped Classical in
@@ -197,9 +168,7 @@ private lemma card_sdiff_submodules {n : ℕ} {I W : Submodule (ZMod 2) (PauliVe
   have hcard : ∀ U : Submodule (ZMod 2) (PauliVec n),
       (Finset.univ.filter fun v : PauliVec n => v ∈ U).card =
         2 ^ Module.finrank (ZMod 2) U := fun U => by
-    have h1 := natCard_eq_two_pow_finrank U
-    rw [Nat.card_eq_fintype_card, Fintype.card_subtype] at h1
-    exact h1
+    rw [← Fintype.card_subtype, Module.card_eq_pow_finrank (K := ZMod 2), ZMod.card]
   have hsub : (Finset.univ.filter fun v : PauliVec n => v ∈ I) ⊆
       (Finset.univ.filter fun v : PauliVec n => v ∈ W) := fun v hv => by
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hv ⊢
@@ -248,7 +217,7 @@ private lemma card_submodules_step {n : ℕ} {I W : Submodule (ZMod 2) (PauliVec
     obtain ⟨hvW, hvI⟩ := (Finset.mem_filter.mp hv).2
     exact Finset.mem_map.mpr
       ⟨⟨_, le_sup_left, sup_le hIW (Submodule.span_le.mpr (Set.singleton_subset_iff.mpr hvW)),
-        finrank_sup_span_singleton I hvI⟩, Finset.mem_univ _, rfl⟩
+        Submodule.finrank_sup_span_singleton hvI⟩, Finset.mem_univ _, rfl⟩
   have hsum : V.card = T.card * 2 ^ Module.finrank (ZMod 2) I := by
     rw [Finset.card_eq_sum_card_fiberwise hmaps]
     have hterm : ∀ J ∈ T,
@@ -428,11 +397,11 @@ private lemma finrank_span_pair_cases {n : ℕ} (a b : PauliVec n) :
     have hnotmem : b ∉ Submodule.span (ZMod 2) ({a} : Set (PauliVec n)) := by
       intro hmem
       rcases Submodule.mem_span_singleton.mp hmem with ⟨c, hc⟩
-      rcases zmod2_cases c with rfl | rfl
+      rcases ZMod.eq_zero_or_one c with rfl | rfl
       · exact hb (by simpa only [zero_smul] using hc.symm)
       · exact hab (by simpa only [one_smul] using hc)
-    rw [Set.pair_comm, Submodule.span_insert, sup_comm, finrank_sup_span_singleton _ hnotmem,
-      finrank_span_singleton ha]
+    rw [Set.pair_comm, Submodule.span_insert, sup_comm,
+      Submodule.finrank_sup_span_singleton hnotmem, finrank_span_singleton ha]
 
 /-! ### Section 2: Compatible sign maps and character orthogonality -/
 
@@ -511,7 +480,7 @@ private lemma orderedVecSum_finRange {n k : ℕ} (g : Fin k → PauliVec n) (v :
     | cons i is ih =>
       simp only [orderedVecSum, List.map_cons, List.sum_cons, ih]
       congr 1
-      rcases zmod2_cases (v i) with h | h
+      rcases ZMod.eq_zero_or_one (v i) with h | h
       · simp only [h, zero_ne_one, decide_false, Bool.false_eq_true, ↓reduceIte, zero_smul]
       · simp only [h, decide_true, ↓reduceIte, one_smul]
   rw [haux, Fin.sum_univ_def]
@@ -540,12 +509,12 @@ theorem exists_compatibleSign {n : ℕ} {S : Submodule (ZMod 2) (PauliVec n)}
       Classical.choose_spec (pauliListProd_eq_sign_smul hcomm (mask p) (List.finRange k))
     rwa [hsum p] at h
   refine ⟨⟨s, fun p q => ?_⟩⟩
-  have hprod := pauliListProd_mul hgcomm (fun i => hermPauliOp_mul_self (g i))
-    (mask p) (mask q) (List.finRange k)
+  have hprod := pauliListProd_mul (mask p) (mask q) (List.finRange k)
+    (fun i _ j _ => hgcomm i j) (fun i _ => hermPauliOp_mul_self (g i))
   have hmask : (fun i => xor (mask p i) (mask q i)) = mask (p + q) := funext fun i => by
     simp only [mask, map_add, Finsupp.add_apply]
-    rcases zmod2_cases (b.repr p i) with hp | hp <;>
-      rcases zmod2_cases (b.repr q i) with hq | hq <;> rw [hp, hq] <;> decide
+    rcases ZMod.eq_zero_or_one (b.repr p i) with hp | hp <;>
+      rcases ZMod.eq_zero_or_one (b.repr q i) with hq | hq <;> rw [hp, hq] <;> decide
   rw [hmask, hs p, hs q, hs (p + q), Matrix.smul_mul, Matrix.mul_smul, hermPauliOp_mul,
     smul_smul, smul_smul] at hprod
   have hsc := smul_hermPauliOp_inj hprod
@@ -559,7 +528,8 @@ private def CompatibleSign.twist {n : ℕ} {S : Submodule (ZMod 2) (PauliVec n)}
   mul_compat p q := by
     have hadd : decide (φ (p + q) ≠ 0) = xor (decide (φ p ≠ 0)) (decide (φ q ≠ 0)) := by
       rw [map_add]
-      rcases zmod2_cases (φ p) with ha | ha <;> rcases zmod2_cases (φ q) with hb | hb <;>
+      rcases ZMod.eq_zero_or_one (φ p) with ha | ha <;>
+        rcases ZMod.eq_zero_or_one (φ q) with hb | hb <;>
         rw [ha, hb] <;> decide
     have hmul := χ.mul_compat p q
     push_cast [signVal_xor, hadd]
@@ -599,14 +569,14 @@ private noncomputable def dual_equiv_compatibleSign {n : ℕ} {S : Submodule (ZM
     { toFun := fun p => if xor (χ.bit p) (χ₀.bit p) then 1 else 0
       map_add' := compatibleSign_ratio_add χ χ₀
       map_smul' := fun c p => by
-        rcases zmod2_cases c with rfl | rfl
+        rcases ZMod.eq_zero_or_one c with rfl | rfl
         · simp only [zero_smul, CompatibleSign.bit_zero, Bool.xor_self, Bool.false_eq_true,
             ↓reduceIte, RingHom.id_apply, smul_eq_mul, zero_mul]
         · simp only [one_smul, RingHom.id_apply, smul_eq_mul, one_mul] }
   left_inv φ := by
     apply LinearMap.ext; intro p
     change (if xor (xor (decide (φ p ≠ 0)) (χ₀.bit p)) (χ₀.bit p) then (1 : ZMod 2) else 0) = φ p
-    rcases zmod2_cases (φ p) with ha | ha <;> rw [ha] <;> cases χ₀.bit p <;> decide
+    rcases ZMod.eq_zero_or_one (φ p) with ha | ha <;> rw [ha] <;> cases χ₀.bit p <;> decide
   right_inv χ := by
     apply CompatibleSign.ext; funext p
     change xor (decide ((if xor (χ.bit p) (χ₀.bit p) then (1 : ZMod 2) else 0) ≠ 0))
@@ -619,8 +589,8 @@ theorem card_compatibleSign {n : ℕ} {S : Submodule (ZMod 2) (PauliVec n)} (hS 
   obtain ⟨χ₀⟩ := exists_compatibleSign hS
   have : Finite (Module.Dual (ZMod 2) S) := Finite.of_injective DFunLike.coe DFunLike.coe_injective
   let _ : Fintype (Module.Dual (ZMod 2) S) := Fintype.ofFinite _
-  rw [← Fintype.card_congr (dual_equiv_compatibleSign χ₀), ← Nat.card_eq_fintype_card,
-    natCard_eq_two_pow_finrank, Subspace.dual_finrank_eq]
+  rw [← Fintype.card_congr (dual_equiv_compatibleSign χ₀),
+    Module.card_eq_pow_finrank (K := ZMod 2), ZMod.card, Subspace.dual_finrank_eq]
 
 /-- **Character Orthogonality on Compatible Signs:** averaging `(-1)^{χ(p)}` over all compatible
 sign maps on an isotropic subspace `S` gives `2^(dim S)` for `p = 0` and `0` for `p ≠ 0`. -/
@@ -636,13 +606,9 @@ theorem sum_compatibleSign_single {n : ℕ} {S : Submodule (ZMod 2) (PauliVec n)
       Nat.cast_ofNat]
   · rw [ite_eq_right hp]
     let b : Module.Basis (Fin (Module.finrank (ZMod 2) S)) (ZMod 2) S := Module.finBasis (ZMod 2) S
-    obtain ⟨i₀, hi₀⟩ : ∃ i₀, b.repr p i₀ = 1 := by
-      by_contra hall; push Not at hall
-      have h0 : b.repr p = 0 := Finsupp.ext fun i => by
-        rcases zmod2_cases (b.repr p i) with hc | hc
-        · exact hc
-        · exact absurd hc (hall i)
-      exact hp (b.repr.injective (h0.trans (map_zero b.repr).symm))
+    obtain ⟨i₀, hi₀⟩ : ∃ i₀, b.repr p i₀ ≠ 0 :=
+      Finsupp.ne_iff.mp fun h => hp (b.repr.injective (h.trans (map_zero b.repr).symm))
+    have hi₀ : b.repr p i₀ = 1 := ZMod.eq_one_of_ne_zero hi₀
     let φ₁ : Module.Dual (ZMod 2) S := b.coord i₀
     let e : CompatibleSign S ≃ CompatibleSign S :=
       (dual_equiv_compatibleSign χ₀).symm.trans
@@ -659,7 +625,7 @@ theorem sum_compatibleSign_single {n : ℕ} {S : Submodule (ZMod 2) (PauliVec n)
       rw [LinearMap.add_apply]
       have hφ₁ : φ₁ p = 1 := hi₀
       rw [hφ₁]
-      rcases zmod2_cases (φ p) with ha | ha <;> rw [ha]
+      rcases ZMod.eq_zero_or_one (φ p) with ha | ha <;> rw [ha]
       · cases χ₀.bit p <;> norm_num
       · rw [show (1 : ZMod 2) + 1 = 0 by decide]; cases χ₀.bit p <;> norm_num
     have hneg : (∑ χ : CompatibleSign S, (signVal (χ.bit p) : ℂ)) =
@@ -891,9 +857,9 @@ theorem stabilizerProjector_mul_self {n : ℕ} (L : UnitStabilizerLabel n) :
     stabilizerProjector L * stabilizerProjector L = stabilizerProjector L := by
   have hcardS : ((Finset.univ.filter fun p : PauliVec n => p ∈ L.lagrangian.carrier).card : ℂ) =
       (2 ^ n : ℂ) := by
-    have h1 := natCard_eq_two_pow_finrank L.lagrangian.carrier
-    rw [L.lagrangian.isLagrangian.2, Nat.card_eq_fintype_card, Fintype.card_subtype] at h1
-    exact_mod_cast h1
+    rw [← Fintype.card_subtype, Module.card_eq_pow_finrank (K := ZMod 2), ZMod.card,
+      L.lagrangian.isLagrangian.2]
+    push_cast; rfl
   nth_rw 1 [stabilizerProjector]
   rw [Matrix.smul_mul, Matrix.sum_mul]
   have hterm (p : PauliVec n) :
@@ -1090,11 +1056,6 @@ private lemma matrixTensorPow_three_eq_tensor3 {ι : Type*} (A : Matrix ι ι �
   ext i j
   simp only [matrixTensorPow_apply, tensor3, Matrix.of_apply, Fin.prod_univ_three]
 
-private lemma forall_fin3 {P : Fin 3 → Prop} :
-    (∀ r : Fin 3, P r) ↔ P 0 ∧ P 1 ∧ P 2 :=
-  ⟨fun h => ⟨h 0, h 1, h 2⟩, fun ⟨h0, h1, h2⟩ r =>
-    match r with | ⟨0, _⟩ => h0 | ⟨1, _⟩ => h1 | ⟨2, _⟩ => h2⟩
-
 private lemma hermPauliOp_mul_entry_eq {n : ℕ} (p : PauliVec n) (x y u v : Fin n → Bool) :
     hermPauliOp p x y * hermPauliOp p u v =
       if y = x + (toZModSpace (Fin n)).symm p.fst ∧ v = u + (toZModSpace (Fin n)).symm p.fst then
@@ -1145,19 +1106,6 @@ private lemma sum_hermPauliOp_mul_entry {n : ℕ} (x y u v : Fin n → Bool) :
     Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
   simp only [← ite_and, hcond]
 
-private lemma sum_perm_fin3' {M : Type*} [AddCommMonoid M] (f : Equiv.Perm (Fin 3) → M) :
-    ∑ π : Equiv.Perm (Fin 3), f π =
-      f 1 + f (Equiv.swap 0 1) + f (Equiv.swap 0 2) + f (Equiv.swap 1 2) +
-        f (Equiv.swap 0 1 * Equiv.swap 1 2) + f (Equiv.swap 0 2 * Equiv.swap 1 2) := by
-  let l : List (Equiv.Perm (Fin 3)) :=
-    [1, Equiv.swap 0 1, Equiv.swap 0 2, Equiv.swap 1 2,
-      Equiv.swap 0 1 * Equiv.swap 1 2, Equiv.swap 0 2 * Equiv.swap 1 2]
-  have huniv : (Finset.univ : Finset (Equiv.Perm (Fin 3))) = l.toFinset := by decide
-  have hnd : l.Nodup := by decide
-  rw [huniv, List.sum_toFinset f hnd]
-  simp only [l, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
-  abel
-
 private lemma permOperator_mul {ι : Type*} [Fintype ι] [DecidableEq ι] (t : ℕ)
     (π σ : Equiv.Perm (Fin t)) :
     permOperator (ι := ι) t π * permOperator (ι := ι) t σ =
@@ -1196,7 +1144,8 @@ private lemma permOperator_one_eq_tensor3 (n : ℕ) :
       tensor3 (hermPauliOp 0) (hermPauliOp 0) (hermPauliOp 0) := by
   ext i j
   simp only [permOperator_apply, Equiv.Perm.coe_one, id_eq, tensor3, Matrix.of_apply,
-    hermPauliOp_zero, Matrix.one_apply, forall_fin3]
+    hermPauliOp_zero, Matrix.one_apply, Fin.forall_fin_succ, Fin.succ_zero_eq_one,
+    Fin.succ_one_eq_two, IsEmpty.forall_iff, and_true]
   by_cases h0 : i 0 = j 0 <;> by_cases h1 : i 1 = j 1 <;> by_cases h2 : i 2 = j 2 <;>
     simp only [h0, h1, h2, and_self, and_false, false_and, ↓reduceIte, mul_one, mul_zero]
 
@@ -1297,7 +1246,7 @@ private lemma sum_permOperator_three_eq_pauli (n : ℕ) :
            2 * ((2 ^ (2 * n) : ℂ)⁻¹)) * pauliMulPhase a b
         else 0) • tensor3 (hermPauliOp a) (hermPauliOp b) (hermPauliOp (a + b)) := by
   have hswaps := permOperator_swaps_eq_pauli n
-  rw [sum_perm_fin3', add_assoc _ (permOperator 3 (Equiv.swap 0 1 * Equiv.swap 1 2)),
+  rw [sum_perm_fin3, add_assoc _ (permOperator 3 (Equiv.swap 0 1 * Equiv.swap 1 2)),
     permOperator_one_eq_tensor3, hswaps.1, hswaps.2.1, hswaps.2.2,
     permOperator_one_and_swaps_doubleSum, permOperator_cycles_sum_eq_pauli]
   simp_rw [← Finset.sum_add_distrib, ← add_smul]
