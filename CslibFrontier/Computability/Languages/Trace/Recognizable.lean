@@ -33,11 +33,10 @@ languages on top of `Trace I`, `Trace.FoataNormalForm`, and `Trace.IsLexNormalFo
   [CoriPerrin1985; DiekertMetivier1997]. An explicit infinite-alphabet counterexample
   (`Trace.exists_not_isRecognizable_mul_infinite`) shows that `[Finite α]` is necessary.
 * **Normal-form languages:** over a finite alphabet, both the lexicographic normal-form language
-  (`Trace.isStarFree_lexNFLanguage`, `Trace.isRegular_lexNFLanguage`) and the Cartier–Foata step
-  language (`Trace.isStarFree_foataNFLanguage`, `Trace.isRegular_foataNFLanguage`) are star-free
-  (hence regular), and every recognizable trace language has regular lexicographic and
-  Cartier–Foata normal-form languages (`Trace.IsRecognizable.isRegular_lexLanguage`,
-  `Trace.IsRecognizable.isRegular_foataLanguage`).
+  (`Trace.isStarFree_lexNFLanguage`) and the Cartier–Foata step language
+  (`Trace.isStarFree_foataNFLanguage`) are star-free (hence regular), and every recognizable trace
+  language has regular lexicographic and Cartier–Foata normal-form languages
+  (`Trace.IsRecognizable.isRegular_lexLanguage`, `Trace.IsRecognizable.isRegular_foataLanguage`).
 * **Cyclic star dichotomy:** over an arbitrary (possibly infinite) alphabet, the cyclic trace
   language `Set.range (t ^ ·)` is recognizable if and only if `t = 1` or the dependence graph `Iᶜ`
   induced on `t.alphabet` is connected (`Trace.isRecognizable_powers_iff`) [Metivier1988;
@@ -66,9 +65,8 @@ languages on top of `Trace I`, `Trace.FoataNormalForm`, and `Trace.IsLexNormalFo
 * `Cslib.Language.Trace.exists_not_isRecognizable_mul_infinite`: concatenation of recognizable
   trace languages can fail to be recognizable over infinite alphabets.
 * `Cslib.Language.Trace.isStarFree_lexNFLanguage`, `Trace.isStarFree_foataNFLanguage`,
-  `Trace.isRegular_foataNFLanguage`, `Trace.IsRecognizable.isRegular_lexLanguage`,
-  `Trace.IsRecognizable.isRegular_foataLanguage`: star-freeness and regularity of normal-form
-  languages [DiekertMetivier1997].
+  `Trace.IsRecognizable.isRegular_lexLanguage`, `Trace.IsRecognizable.isRegular_foataLanguage`:
+  star-freeness and regularity of normal-form languages [DiekertMetivier1997].
 * `Cslib.Language.Trace.IsConnectedTrace.isRecognizable_powers`,
   `Trace.isRecognizable_powers_iff`, `Trace.not_isRecognizable_powers_of_adj`: Métivier's
   connectedness characterization of recognizable cyclic trace languages [Metivier1988;
@@ -488,35 +486,11 @@ theorem isStarFree_lexNFLanguage [Finite α] [LinearOrder α] (I : SimpleGraph �
   apply Cslib.Language.IsStarFree.compl
   apply Cslib.Language.IsStarFree.iSup
   intro ⟨⟨a, b⟩, _, _⟩
-  have hind : Cslib.Language.IsStarFree (indLang a) := by
-    let hitLang (c : {c : α // ¬ I.Adj a c}) : _root_.Language α :=
-      (⊤ : _root_.Language α) * ({[c.val]} : _root_.Language α) * (⊤ : _root_.Language α)
-    have hset : indLang a = (⨆ c, hitLang c)ᶜ := by
-      ext y
-      change (∀ c ∈ y, I.Adj a c) ↔ ¬ y ∈ ⨆ c, hitLang c
-      rw [_root_.Language.mem_iSup]
-      constructor
-      · rintro hy ⟨⟨c, hc⟩, hmem⟩
-        obtain ⟨p, lc, q, hlc, rfl⟩ := mem_top_mul_mul_top.mp hmem
-        have hlc' : lc = [c] := hlc
-        subst hlc'
-        exact hc (hy c (by simp only [List.mem_append, List.mem_cons, or_true, true_or]))
-      · intro hnot c hc
-        by_contra hdep
-        obtain ⟨p, q, rfl⟩ := List.append_of_mem hc
-        exact hnot ⟨⟨c, hdep⟩, mem_top_mul_mul_top.mpr ⟨p, [c], q, rfl, by simp⟩⟩
-    rw [hset]
-    exact Cslib.Language.IsStarFree.compl <| Cslib.Language.IsStarFree.iSup fun c =>
-      ((Cslib.Language.IsStarFree.top).mul (Cslib.Language.IsStarFree.char c.val)).mul
-        Cslib.Language.IsStarFree.top
   exact ((Cslib.Language.IsStarFree.top).mul
-    (((Cslib.Language.IsStarFree.char b).mul hind).mul (Cslib.Language.IsStarFree.char a))).mul
-      Cslib.Language.IsStarFree.top
-
-/-- Over a finite linearly ordered alphabet, `lexNFLanguage I` is regular. -/
-theorem isRegular_lexNFLanguage [Finite α] [LinearOrder α] (I : SimpleGraph α) :
-    (lexNFLanguage I).IsRegular :=
-  (isStarFree_lexNFLanguage I).isRegular
+    (((Cslib.Language.IsStarFree.char b).mul
+      (Cslib.Language.IsStarFree.setOf_forall_mem (I.Adj a))).mul
+        (Cslib.Language.IsStarFree.char a))).mul
+    Cslib.Language.IsStarFree.top
 
 /-- If a trace language `T` over a finite linearly ordered alphabet is recognizable, its language
 of lexicographic normal forms is regular [DiekertMetivier1997]. -/
@@ -526,7 +500,7 @@ theorem IsRecognizable.isRegular_lexLanguage [Finite α] [LinearOrder α] {I : S
     ext w
     rfl
   rw [heq]
-  exact (isRegular_lexNFLanguage I).inf
+  exact (isStarFree_lexNFLanguage I).isRegular.inf
     ((isRecognizable_iff_isRegular_wordLanguage I T).mp h)
 
 /-- Over a finite alphabet, the language of Cartier–Foata normal forms over the finite step
@@ -574,32 +548,29 @@ theorem isStarFree_foataNFLanguage [Finite α] (I : SimpleGraph α) :
       ((Cslib.Language.IsStarFree.char p.val.1).mul (Cslib.Language.IsStarFree.char p.val.2))).mul
         Cslib.Language.IsStarFree.top
 
-/-- Over a finite alphabet, the language of Cartier–Foata normal forms over the finite step
-alphabet `Trace.Step I` is regular [DiekertMetivier1997]. -/
-theorem isRegular_foataNFLanguage [Finite α] (I : SimpleGraph α) :
-    (foataNFLanguage I).IsRegular :=
-  (isStarFree_foataNFLanguage I).isRegular
-
 /-- If a trace language `T` over a finite alphabet is recognizable, its language of Cartier–Foata
 normal forms is regular [DiekertMetivier1997]. -/
 theorem IsRecognizable.isRegular_foataLanguage [Finite α] {I : SimpleGraph α}
     {T : Set (Trace I)} (h : IsRecognizable I T) : (foataLanguage I T).IsRegular := by
-  classical
-  let preLang : _root_.Language (Step I) := {steps | (steps.map Step.toTrace).prod ∈ T}
-  have hreg_pre : preLang.IsRegular := by
-    obtain ⟨M, _, _, f, P, rfl⟩ := h
-    let d : DFA (Step I) M := ⟨fun m s => m * f s.toTrace, 1, P⟩
-    have heval : ∀ (m : M) (steps : List (Step I)),
-        d.evalFrom m steps = m * f (steps.map Step.toTrace).prod := fun m steps => by
-      induction steps generalizing m with
-      | nil => simp only [DFA.evalFrom_nil, List.map_nil, List.prod_nil, map_one, mul_one]
-      | cons s steps ih =>
-        rw [DFA.evalFrom_cons, ih, List.map_cons, List.prod_cons, map_mul, mul_assoc]
-    refine ⟨M, Fintype.ofFinite M, d, ?_⟩
+  let stepHom : _root_.Language.Hom (Step I) α :=
+    _root_.Language.Hom.lift fun s => Classical.choose (ofList_surjective I s.toTrace)
+  have hstepHom : ∀ steps : List (Step I),
+      Trace.ofList I (stepHom steps) = (steps.map Step.toTrace).prod := fun steps => by
+    induction steps with
+    | nil => simp [stepHom]
+    | cons s steps ih =>
+      rw [_root_.Language.Hom.map_cons, ofList_append, ih, List.map_cons, List.prod_cons]
+      congr 1
+      simpa [stepHom, _root_.Language.Hom.lift_eq_flatMap] using
+        Classical.choose_spec (ofList_surjective I s.toTrace)
+  have hpre : ({steps : List (Step I) | (steps.map Step.toTrace).prod ∈ T} :
+      _root_.Language (Step I)) = (wordLanguage I T).preimage stepHom := by
     ext steps
-    simp only [DFA.mem_accepts, DFA.eval, heval, one_mul, d]
-    rfl
-  exact (isRegular_foataNFLanguage I).inf hreg_pre
+    change (steps.map Step.toTrace).prod ∈ T ↔ Trace.ofList I (stepHom steps) ∈ T
+    rw [hstepHom]
+  exact (isStarFree_foataNFLanguage I).isRegular.inf
+    (hpre ▸ Cslib.Language.IsRegular.preimage stepHom
+      ((isRecognizable_iff_isRegular_wordLanguage I T).mp h))
 
 /-! ### Métivier's connectedness characterization of cyclic trace languages -/
 
@@ -673,15 +644,6 @@ theorem exists_mul_comm_of_not_connected {I : SimpleGraph α} {t : Trace I}
   · simp only [x, y, mem_ofList, List.mem_filter, decide_eq_true_eq] at ha hb
     exact hsplit a ((mem_ofList (I := I)).mpr ha.1) b ((mem_ofList (I := I)).mpr hb.1) ha.2 hb.2
 
-private theorem mem_kstar_singleton_iff (u v : List α) :
-    v ∈ ({u} : _root_.Language α)∗ ↔ ∃ n : ℕ, v = (List.replicate n u).flatten := by
-  rw [_root_.Language.mem_kstar]
-  constructor
-  · rintro ⟨L, rfl, hL⟩
-    exact ⟨L.length, congrArg List.flatten (List.eq_replicate_iff.mpr ⟨rfl, fun x hx => hL x hx⟩)⟩
-  · rintro ⟨n, rfl⟩
-    exact ⟨List.replicate n u, rfl, fun _ hx => List.eq_of_mem_replicate hx⟩
-
 private theorem toList_filterPair_pow [DecidableEq α] {I : SimpleGraph α} {a b : α}
     (hdep : ¬ I.Adj a b) (t : Trace I) (n : ℕ) :
     (Trace.filterPair I hdep (t ^ n)).toList =
@@ -691,13 +653,6 @@ private theorem toList_filterPair_pow [DecidableEq α] {I : SimpleGraph α} {a b
       List.flatten_nil]
   | succ n ih =>
     rw [pow_succ', map_mul, FreeMonoid.toList_mul, ih, List.replicate_succ, List.flatten_cons]
-
-private theorem count_flatten_replicate [DecidableEq α] (a : α) (k : ℕ) (l : List α) :
-    (List.replicate k l).flatten.count a = k * l.count a := by
-  induction k with
-  | zero => simp only [List.replicate_zero, List.flatten_nil, List.count_nil, Nat.zero_mul]
-  | succ k ih =>
-    rw [List.replicate_succ, List.flatten_cons, List.count_append, ih, Nat.succ_mul, Nat.add_comm]
 
 private theorem filter_pair_eq_replicate_of_notMem [DecidableEq α] {u : List α} {a b : α}
     (hb : b ∉ u) :
@@ -749,7 +704,7 @@ theorem IsConnectedTrace.isRecognizable_powers {I : SimpleGraph α} {t : Trace I
     · rintro ⟨n, hn⟩
       refine ⟨fun x hx => mem_iff_count_pos.mpr (Nat.pos_of_mul_pos_left (a := n)
         (count_pow x t n ▸ hn ▸ count_ofList x w ▸ List.count_pos_iff.mpr hx)),
-        fun p => (mem_kstar_singleton_iff _ _).mpr
+        fun p => mem_kstar_singleton_iff.mpr
           ⟨n, by rw [← toList_filterPair_ofList, ← hn, toList_filterPair_pow]⟩⟩
     · rintro ⟨hall, hproj⟩
       obtain ⟨wt, hwt⟩ := ofList_surjective I t
@@ -759,11 +714,12 @@ theorem IsConnectedTrace.isRecognizable_powers {I : SimpleGraph α} {t : Trace I
             w.filter (fun x => decide (x = p.val.1 ∨ x = p.val.2)) =
               (List.replicate k (Trace.filterPair I p.property.2.2 t).toList).flatten := by
         intro p
-        obtain ⟨k, hk⟩ := (mem_kstar_singleton_iff _ _).mp (hproj p)
+        obtain ⟨k, hk⟩ := mem_kstar_singleton_iff.mp (hproj p)
         have hcnt : ∀ c, (c = p.val.1 ∨ c = p.val.2) → w.count c = k * t.count c := fun c hc => by
           have h1 := congrArg (List.count c) hk
           rw [List.count_filter (p := fun x => decide (x = p.val.1 ∨ x = p.val.2))
-            (decide_eq_true hc), count_flatten_replicate] at h1
+            (decide_eq_true hc), List.count_flatten, List.map_replicate, List.sum_replicate,
+            smul_eq_mul] at h1
           simpa only [← hwt, toList_filterPair_ofList,
             List.count_filter (p := fun x => decide (x = p.val.1 ∨ x = p.val.2))
               (decide_eq_true hc), count_ofList] using h1

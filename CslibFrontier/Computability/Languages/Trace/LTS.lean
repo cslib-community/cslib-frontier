@@ -80,7 +80,7 @@ public section
 
 namespace Cslib.Language.Trace
 
-universe u v
+universe u v w
 
 /-! ### Local diamond commutation on `Cslib.LTS` -/
 
@@ -142,10 +142,16 @@ theorem LTSCommutesOn.traceMTr_ofList_iff {lts : Cslib.LTS State Label} {I : Sim
     exact ⟨w, rfl, hmtr⟩
 
 /-- The empty trace `1` relates a state only to itself. -/
-theorem LTSCommutesOn.traceMTr_one_iff {lts : Cslib.LTS State Label} {I : SimpleGraph Label}
-    (hcomm : LTSCommutesOn lts I) (s t : State) :
-    traceMTr lts I s 1 t ↔ s = t := by
-  rw [← ofList_nil, hcomm.traceMTr_ofList_iff, Cslib.LTS.MTr.nil_iff]
+theorem traceMTr_one_iff {lts : Cslib.LTS State Label} {I : SimpleGraph Label}
+    (s t : State) : traceMTr lts I s 1 t ↔ s = t := by
+  constructor
+  · rintro ⟨w, hw, hmtr⟩
+    have hnil : w = [] := List.eq_nil_of_length_eq_zero <| by
+      rw [← length_ofList (I := I), hw, length_one]
+    subst hnil
+    rwa [Cslib.LTS.MTr.nil_iff] at hmtr
+  · rintro rfl
+    exact ⟨[], ofList_nil, Cslib.LTS.MTr.refl⟩
 
 /-- Trace-indexed multistep transitions compose along trace multiplication. -/
 theorem LTSCommutesOn.traceMTr_mul_iff {lts : Cslib.LTS State Label} {I : SimpleGraph Label}
@@ -165,7 +171,8 @@ theorem LTSCommutesOn.traceMTr_mul_iff {lts : Cslib.LTS State Label} {I : Simple
 /-- On `I`-commuting LTSs, CSLib's sequential trace equivalence `LTS.TraceEq` coincides with
 equality of Mazurkiewicz trace sets. -/
 theorem LTSCommutesOn.traceEq_iff_mazurkiewiczTraces_eq
-    {State₁ State₂ : Type u} {lts₁ : Cslib.LTS State₁ Label} {lts₂ : Cslib.LTS State₂ Label}
+    {State₁ : Type u} {State₂ : Type w}
+    {lts₁ : Cslib.LTS State₁ Label} {lts₂ : Cslib.LTS State₂ Label}
     {I : SimpleGraph Label} (h₁ : LTSCommutesOn lts₁ I) (h₂ : LTSCommutesOn lts₂ I)
     (s₁ : State₁) (s₂ : State₂) :
     Cslib.LTS.TraceEq lts₁ lts₂ s₁ s₂ ↔
@@ -187,6 +194,32 @@ theorem LTSCommutesOn.traceEq_iff_mazurkiewiczTraces_eq
     change Trace.ofList I w ∈ mazurkiewiczTraces lts₁ I s₁ ↔
       Trace.ofList I w ∈ mazurkiewiczTraces lts₂ I s₂
     rw [heq]
+
+private example :
+    let I : SimpleGraph Bool := ⊤
+    let commLTS : Cslib.LTS (Bool × Bool) Bool :=
+      ⟨fun s a s' => (a = false ∧ s' = (!s.1, s.2)) ∨ (a = true ∧ s' = (s.1, !s.2))⟩
+    let nonCommLTS : Cslib.LTS (Fin 3) Bool :=
+      ⟨fun s a s' => (s = 0 ∧ a = false ∧ s' = 1) ∨ (s = 1 ∧ a = true ∧ s' = 2)⟩
+    LTSCommutesOn commLTS I ∧ ¬ LTSCommutesOn nonCommLTS I := by
+  intro I commLTS nonCommLTS
+  refine ⟨?_, ?_⟩
+  · rintro ⟨x, y⟩ s₁ s₂ a b hab h₁ h₂
+    cases a <;> cases b
+    · exact absurd rfl hab
+    · simp only [commLTS, Bool.false_eq_true, Bool.true_eq_false, false_and, or_false, true_and,
+        false_or] at h₁ h₂
+      subst h₁ h₂
+      exact ⟨(x, !y), Or.inr ⟨rfl, rfl⟩, Or.inl ⟨rfl, rfl⟩⟩
+    · simp only [commLTS, Bool.false_eq_true, Bool.true_eq_false, false_and, or_false, true_and,
+        false_or] at h₁ h₂
+      subst h₁ h₂
+      exact ⟨(!x, y), Or.inl ⟨rfl, rfl⟩, Or.inr ⟨rfl, rfl⟩⟩
+    · exact absurd rfl hab
+  · intro h
+    obtain ⟨s', hs', _⟩ := h (s := 0) (s₁ := 1) (s₂ := 2) (a := false) (b := true)
+      (by decide) (Or.inl ⟨rfl, rfl, rfl⟩) (Or.inr ⟨rfl, rfl, rfl⟩)
+    simp [nonCommLTS] at hs'
 
 end LTSBridge
 

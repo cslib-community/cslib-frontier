@@ -76,7 +76,6 @@ register_result "recognizable-trace-languages-product-and-cyclic-star" where
     Cslib.Language.Trace.IsRecognizable.mul,
     Cslib.Language.Trace.isStarFree_lexNFLanguage,
     Cslib.Language.Trace.isStarFree_foataNFLanguage,
-    Cslib.Language.Trace.isRegular_foataNFLanguage,
     Cslib.Language.Trace.isRecognizable_powers_iff
   ]
   corollaries := [

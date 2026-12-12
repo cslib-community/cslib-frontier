@@ -64,12 +64,6 @@ no factor `b :: y ++ [a]` with `a < b`, `I.Adj a b`, and every letter of `y` ind
 @[expose] def IsLexNormalForm (I : SimpleGraph α) [LinearOrder α] (w : List α) : Prop :=
   ∀ p y q a b, w = p ++ b :: y ++ a :: q → a < b → I.Adj a b → (∀ c ∈ y, I.Adj a c) → False
 
-private theorem list_lex_append_lt [LinearOrder α] {p u v : List α} (h : u < v) :
-    p ++ u < p ++ v := by
-  induction p with
-  | nil => exact h
-  | cons _ _ ih => exact List.Lex.cons ih
-
 private theorem exists_first_diff_of_lt [LinearOrder α] {u v : List α} (hlen : u.length = v.length)
     (hlt : u < v) : ∃ p a b u' v', u = p ++ a :: u' ∧ v = p ++ b :: v' ∧ a < b := by
   induction u generalizing v with
@@ -130,8 +124,9 @@ theorem isLexNormalForm_iff_isLeast_lex (I : SimpleGraph α) [LinearOrder α] (w
         _ = Trace.of I b * (Trace.ofList I y * (Trace.of I a * Trace.ofList I q)) := by
               simp only [ofList_cons, mul_assoc]
     have hlt : u < p ++ b :: y ++ a :: q := by
+      change List.Lex (· < ·) _ _
       simpa only [u, List.append_assoc, List.cons_append] using
-        list_lex_append_lt (p := p) (List.Lex.rel hab)
+        List.Lex.append_left _ (List.Lex.rel hab) p
     exact not_lt_of_ge (hmin u hu_eq) hlt
 
 /-- Every Mazurkiewicz trace over a linearly ordered alphabet admits a unique lexicographic normal
