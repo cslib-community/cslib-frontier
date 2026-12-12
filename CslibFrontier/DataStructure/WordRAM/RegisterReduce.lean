@@ -1219,6 +1219,17 @@ theorem InitParamsCompat.of_nodup {B : Basis} {r_ds k_init : ℕ}
   exact ⟨fun _ _ h => congrArg params (List.nodup_ofFn.mp hnd.2.2 h),
     fun j h => absurd h (hnd.1.2 j), fun j h => absurd h (hnd.2.1 j)⟩
 
+/-- `SubroutineCode.bindLastInitParam` preserves `InitParamsCompat` on the remaining `k_init`
+parameters across arbitrary bases `B`. -/
+theorem InitParamsCompat.bindLastInitParam {B : Basis} {r_ds k_init base space v : ℕ}
+    {P : SubroutineCode B r_ds (k_init + 1)} {params : Fin k_init → ℕ}
+    (initRule : Code B 2) (h : InitParamsCompat P base space (Fin.snoc params v)) :
+    InitParamsCompat (P.bindLastInitParam initRule) base space params :=
+  ⟨fun j₁ j₂ heq => by
+      simpa [SubroutineCode.bindLastInitParam] using h.1 j₁.castSucc j₂.castSucc heq,
+   fun j heq => by simpa [SubroutineCode.bindLastInitParam] using h.2.1 j.castSucc heq,
+   fun j heq => by simpa [SubroutineCode.bindLastInitParam] using h.2.2 j.castSucc heq⟩
+
 /-- Physical-to-virtual register pairs parked before invoking `P.initSetup`. -/
 @[expose] def initPairs {B : Basis} {r_ds k_init r_phys : ℕ} (P : SubroutineCode B r_ds k_init)
     (L : SubroutineLayout r_ds k_init r_phys) : List (Fin r_phys × Fin r_ds) :=
@@ -1712,7 +1723,7 @@ private theorem detSub_step_exec {B : Basis} {r_ds k_init r_phys w L_addr base :
 
 /-- Reduce a fixed-memory deterministic `StateTransitionImpl` onto layout `L` (`1` persistent
 register `L.pBase`, capacity `C.space + (r_ds + 1)`, time scaled by `dilation = 14`). -/
-@[expose] def reduceStateTransition {B : Basis} {r_ds k_init r_phys w L_addr base : ℕ}
+@[expose] def reduceStateTransition {B : Basis} {r_ds k_init r_phys w L_addr base spanTimePhys : ℕ}
     {P : SubroutineCode B r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
@@ -1728,7 +1739,7 @@ register `L.pBase`, capacity `C.space + (r_ds + 1)`, time scaled by `dilation = 
     (hfit_end : Fits w (base + (C.space + (r_ds + 1))))
     (hspan : ∀ {x : Data r_phys}, x.Bounded w → x.regs L.pFrontier = base →
       (∀ j, x.regs (L.initPhys j) = params j) →
-      ∃ x₁, ExecWithin w allocSpanPhys x x₁ C.spanTime ∧ x₁.mem = x.mem ∧
+      ∃ x₁, ExecWithin w allocSpanPhys x x₁ spanTimePhys ∧ x₁.mem = x.mem ∧
         x₁.regs L.pBase = base ∧ x₁.regs L.pFrontier = base + C.space ∧
         (∀ j, x₁.regs (L.initPhys j) = params j))
     (hsetup_acc : ∀ {x₁ y n}, x₁.Bounded w → x₁.regs P.baseReg = base →
@@ -1739,7 +1750,7 @@ register `L.pBase`, capacity `C.space + (r_ds + 1)`, time scaled by `dilation = 
       Exec w P.code x y n → ExecBoundedExact w L_addr P.code x y n) :
     StateTransitionImpl (reduceSubroutineCode φ P L allocSpanPhys) D w base params s₀ where
   space := C.space + (r_ds + 1)
-  spanTime := C.spanTime + 2
+  spanTime := spanTimePhys + 2
   setupTime := dilation * C.setupTime + initSetupOverhead k_init
   initPotential := dilation * C.initPotential
   charge s o := dilation * C.charge s o + callOverhead L.inPairs.length L.outPairs.length
@@ -1765,7 +1776,7 @@ register `L.pBase`, capacity `C.space + (r_ds + 1)`, time scaled by `dilation = 
 
 /-- Block-bounded corollary of `reduceStateTransition` setting `L_addr = base + C.space`, so the
 only extra word-width condition is `Fits w (base + (C.space + (r_ds + 1)))`. -/
-abbrev reduceStateTransitionBlock {B : Basis} {r_ds k_init r_phys w base : ℕ}
+abbrev reduceStateTransitionBlock {B : Basis} {r_ds k_init r_phys w base spanTimePhys : ℕ}
     {P : SubroutineCode B r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
@@ -1780,7 +1791,7 @@ abbrev reduceStateTransitionBlock {B : Basis} {r_ds k_init r_phys w base : ℕ}
     (hfit_end : Fits w (base + (C.space + (r_ds + 1))))
     (hspan : ∀ {x : Data r_phys}, x.Bounded w → x.regs L.pFrontier = base →
       (∀ j, x.regs (L.initPhys j) = params j) →
-      ∃ x₁, ExecWithin w allocSpanPhys x x₁ C.spanTime ∧ x₁.mem = x.mem ∧
+      ∃ x₁, ExecWithin w allocSpanPhys x x₁ spanTimePhys ∧ x₁.mem = x.mem ∧
         x₁.regs L.pBase = base ∧ x₁.regs L.pFrontier = base + C.space ∧
         (∀ j, x₁.regs (L.initPhys j) = params j))
     (hsetup_acc : ∀ {x₁ y n}, x₁.Bounded w → x₁.regs P.baseReg = base →

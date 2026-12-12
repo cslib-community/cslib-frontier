@@ -29,38 +29,40 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
 `packedWords S w₁ w₂ = (S * w₁ + w₂ - 1) / w₂` contiguous `w₂`-bit words:
 
 1. **Shared single-word lane bridge (`lane`, `packSelectedRegs`, `unpackSelectedRegs`,
-   `packedEndFiveReg`, `packedEndReg`, `packedEndWithWidthRule`, `setFrontierFromLimb`,
-   `uniformInitPrefix`, `uniformSpanPrefix`, `uniformAllocSpan`):** Reuses the upper `r` registers
-   `Fin.natAdd (multiRegs r d) i` of `multiRegs r d + r` as caller-facing single-word I/O and
-   initialization-parameter lanes, leaving the multi-limb logical registers, base register, and
-   logical-width register (`subWidthReg`) in the persistent prefix `[0, r * d + 2)`. Inputs and
-   outputs transported across those lanes fit in `min w₁ w₂` bits; `unpackSelectedRegs` writes
-   `min (src.regs i) (2 ^ w₂ - 1)` (matching `src.regs i` whenever `Fits w₂ (src.regs i)`).
-   Shared initialization helpers also back the randomized fixed-memory and register-reduced
-   wrappers.
+   `packedEndReg`, `packedEndWithWidthRule`, `setFrontierFromLimb`, `uniformSpanPrefix`,
+   `uniformAllocSpan`):** Reuses the upper `r` registers `Fin.natAdd (multiRegs r d) i` of
+   `multiRegs r d + r` as caller-facing single-word I/O and initialization-parameter lanes, leaving
+   the multi-limb logical registers, base register, and logical-width register (`subWidthReg`) in
+   the persistent prefix `[0, r * d + 2)`. Inputs and outputs transported across those lanes fit in
+   `min w₁ w₂` bits; `unpackSelectedRegs` writes `min (src.regs i) (2 ^ w₂ - 1)` (matching
+   `src.regs i` whenever `Fits w₂ (src.regs i)`). Shared initialization helpers also back the
+   randomized fixed-memory and register-reduced wrappers.
 2. **Standalone `DynamicProgram` and `DynamicCertificate` (`adjustDynamicProgram`,
    `dynamicProgramToStandard`, `initBidirData`, `adjustDynamicCertificate`,
    `adjustDynamicCertificate_amortized`, `adjustDynamicCertificate_bound`):** Keeps register count
    `bidirRegs r C`, packs source memory prefix `[0, S)` into `[base, base + packedWords S w₁ w₂)`
-   given a caller-supplied `ExecBoundedExact w₁ S` access-bound premise `haccess` and `Fits w₂`
-   bounds on lane inputs and outputs (`Fits w₂ w₁` is explicit in `initBidirData_multiRel` and
-   `initBidirData_rep`, and implicit via `MultiRel` in `bidirDynamicRep`),
-   and lifts native amortized and worst-case instruction bounds with step factor
+   given a caller-supplied `ExecBoundedExact w₁ S` access-bound premise `haccess` and
+   shrinking-regime (`w₂ < w₁ →`) `Fits w₂` bounds on lane inputs and outputs (`Fits w₂ w₁` is
+   explicit in `initBidirData_multiRel` and `initBidirData_rep`, and implicit via `MultiRel` in
+   `bidirDynamicRep`), and lifts native amortized and worst-case instruction bounds with step factor
    `detStepFactor C w₁ w₂ (maxConstBits P.code)` (constant for fixed `C` and `maxConstBits P.code`)
    plus per-call dispatch and lane-conversion overhead `detBodyOverhead r C w₁ w₂ +
    ioOverhead (3 * C) inRegs.length outRegs.length`.
 3. **Uniform deterministic `SubroutineCode` and `StateTransitionImpl` (`wrapBidirBodyWith`,
    `uniformInitSetupWith`, `adjustSubroutineCodeWith`, `adjustSubroutineCode`,
-   `adjustStateTransition`, `bindLastInitParam`, `bindLastInitParamStateTransition`):** Compiles a
-   single uniform `SubroutineCode .exact (bidirRegs r_ds C) (k_init + 1)` completely independent of
+   `adjustStateTransition`):** Compiles a single uniform
+   `SubroutineCode .exact (bidirRegs r_ds C) (k_init + 1)` completely independent of
    `(w₁, w₂, base, space)` that reads `w₁` from its trailing initialization parameter register
    `subWidthReg`, lifts `P.allocSpan` and `P.initSetup` directly at runtime from `srcBase = 0`, and
    computes `base + packedWords cert.space w₁ w₂` overflow-free in constant code size (zero
-   trailing slack words beyond ceiling division). Composing with `bindLastInitParam` /
-   `bindLastInitParamStateTransition` eliminates the extra `w₁` initialization parameter back to
-   `k_init` via any register-only 2-register width rule `initW : Code .exact 2` (such as
-   `w₁ = 2 * w₂` or `w₁ = w₂ / 2`). Width-fit premises are guarded by their nontrivial regime
-   (`w₁ < w₂ →` / `w₂ < w₁ →`).
+   trailing slack words beyond ceiling division), given caller-supplied `ExecBoundedExact` access
+   bounds (`SpanAccessHyp`, `hsetup_acc`, `hstep_acc`). As in `adjustDynamicCertificate`,
+   `Fits w₂ w₁` (`w₁ < 2 ^ w₂`) is implicit for non-vacuity of the resulting certificate because
+   `subWidthReg` carries `w₁` in a `w₂`-bounded state and `fixedRep` embeds `MultiRel`. Composing
+   with `StateTransitionImpl.bindLastInitParam` eliminates the extra `w₁` initialization parameter
+   back to `k_init` via any write-free 2-register width rule `initW` (such as `doubleWidthInit`).
+   Width-fit premises are guarded by their nontrivial regime (`hparams_w₁` by `w₁ < w₂ →`;
+   `hin_fit_w₂` and `hout_fit_w₂` by `w₂ < w₁ →`).
 4. **Combined word-size and register-count reduction:** Lives in the companion module
    `CslibFrontier.DataStructure.WordRAM.WordSizeRegisterReduce` so deterministic callers of this
    module do not import `RegisterReduce`.
@@ -70,25 +72,26 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
 * `Cslib.DataStructure.WordRAM.WordSize.lane`, `packSelectedRegs`, `unpackSelectedRegs`,
   `fixedDecode`, `fixedRep`, `initBidirData`, `laneInput`, `laneEncode`, `laneArgMatch`,
   `laneDecode`: shared bidirectional multi-limb/lane representation and register-only I/O bridge.
-* `Cslib.DataStructure.WordRAM.WordSize.subWidthReg`, `uniformInitParams`, `packedEndFiveReg`,
-  `packedEndReg`, `packedEndWithWidthRule`, `setFrontierFromLimb`, `uniformInitPrefix`,
-  `uniformSpanPrefix`, `uniformAllocSpan`, `uniformInitSetupWith`, `bindLastInitParam`: shared
-  uniform runtime initialization and width-rule gadgets.
-* `Cslib.DataStructure.WordRAM.WordSize.wrapBidirBodyWith`, `adjustSubroutineCodeWith`: shared
-  deterministic/randomized code and subroutine builders parameterized by capacity cap `cap` and
-  body compiler `compile`.
+* `Cslib.DataStructure.WordRAM.WordSize.subWidthReg`, `uniformInitParams`, `SpanAccessHyp`,
+  `packedEndReg`, `packedEndWithWidthRule`, `setFrontierFromLimb`, `uniformSpanPrefix`,
+  `uniformAllocSpan`, `uniformInitSetupWith`: shared uniform runtime initialization and width-rule
+  gadgets.
+* `Cslib.DataStructure.WordRAM.WordSize.wrapBidirBodyWith`: shared deterministic/randomized body
+  builder parameterized by limb count `d` and body compiler `compile`.
+* `Cslib.DataStructure.WordRAM.WordSize.adjustSubroutineCodeWith`: shared deterministic/randomized
+  uniform subroutine builder parameterized by capacity cap `cap` and body compiler `compile`.
 * `Cslib.DataStructure.WordRAM.WordSize.adjustDynamicProgram`, `dynamicProgramToStandard`,
   `bidirDynamicRep`, `adjustDynamicCertificate`: fixed-memory `DynamicProgram` and
   `DynamicCertificate` wrappers.
-* `Cslib.DataStructure.WordRAM.WordSize.adjustSubroutineCode`, `adjustStateTransition`,
-  `bindLastInitParamStateTransition`: uniform deterministic `SubroutineCode` and
-  `StateTransitionImpl` wrappers and width-rule combinator.
+* `Cslib.DataStructure.WordRAM.WordSize.adjustSubroutineCode`, `adjustStateTransition`: uniform
+  deterministic `SubroutineCode` and `StateTransitionImpl` wrappers.
 
 ## Main results
 
 * `Cslib.DataStructure.WordRAM.WordSize.packSelectedRegs_exec`,
   `Cslib.DataStructure.WordRAM.WordSize.unpackSelectedRegs_exec`,
-  `Cslib.DataStructure.WordRAM.WordSize.packedEndFiveReg_exec`,
+  `Cslib.DataStructure.WordRAM.WordSize.packedEndReg_exec`,
+  `Cslib.DataStructure.WordRAM.WordSize.packedEndWithWidthRule_exec`,
   `Cslib.DataStructure.WordRAM.WordSize.uniformSpanPrefix_execBounded`,
   `Cslib.DataStructure.WordRAM.WordSize.uniformAllocSpan_exec`,
   `Cslib.DataStructure.WordRAM.WordSize.wrapBidirBody_execBounded`: bounded execution rules for
@@ -309,23 +312,23 @@ private def unpackOneToReg (r d : ℕ) (i : Fin r) (dst : Fin (multiRegs r d + r
   .seq ((assembleLimbsCode d).rename (Fin.castAdd r ∘ scratchEmbed r d (d + 9) (by omega))) <|
   .op (.copy dst (Fin.castAdd r (multiScratch r d ⟨5, by wram_omega⟩)))
 
-private def unpackOneLane (r d : ℕ) (i : Fin r) : Code .exact (multiRegs r d + r) :=
-  unpackOneToReg r d i (lane r d i)
+private theorem unpackOneToReg_isRegOnlyCode (r d : ℕ) (i : Fin r)
+    (dst : Fin (multiRegs r d + r)) : IsRegOnlyCode (unpackOneToReg r d i dst) :=
+  ⟨isRegOnlyCode_rename _ _ (copyToScratch_isRegOnlyCode r d i 9 (by omega)),
+    isRegOnlyCode_rename _ _ (assembleLimbsCode_isRegOnlyCode d), trivial⟩
 
 /-- Unpack the listed `d`-limb logical registers into their caller-facing single-word lanes
 `lane r d i`, saturating values `≥ 2 ^ w₂` to `2 ^ w₂ - 1`. -/
 def unpackSelectedRegs (r d : ℕ) : List (Fin r) → Code .exact (multiRegs r d + r)
   | [] => .skip
-  | i :: rest => .seq (unpackSelectedRegs r d rest) (unpackOneLane r d i)
+  | i :: rest => .seq (unpackSelectedRegs r d rest) (unpackOneToReg r d i (lane r d i))
 
 /-- `unpackSelectedRegs` executes only register instructions (no memory accesses or `rand`). -/
 theorem unpackSelectedRegs_isRegOnlyCode (r d : ℕ) (regs : List (Fin r)) :
     IsRegOnlyCode (unpackSelectedRegs r d regs) := by
   induction regs with
   | nil => trivial
-  | cons i rest ih =>
-    exact ⟨ih, isRegOnlyCode_rename _ _ (copyToScratch_isRegOnlyCode r d i 9 (by omega)),
-      isRegOnlyCode_rename _ _ (assembleLimbsCode_isRegOnlyCode d), trivial⟩
+  | cons i rest ih => exact ⟨ih, unpackOneToReg_isRegOnlyCode r d i (lane r d i)⟩
 
 private theorem unpackOneToReg_exec {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (i : Fin r)
     (dst : Fin (multiRegs r d + r))
@@ -383,18 +386,6 @@ private theorem unpackOneToReg_exec {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ 
       by fin_index [fA, Function.comp, lane, multiRegs, multiScratchCount],
     Data.extend_regs_of_forall_ne _ _ _ fun _ => by fin_index [lane]]
 
-private theorem unpackOneLane_exec {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (i : Fin r)
-    {src : Data r} {u : Data (multiRegs r d + r)} (hub : u.Bounded w₂)
-    (hru : MultiRel r d base S w₁ w₂ src (u.comap (Fin.castAdd r))) :
-    ∃ y, ExecWithin w₂ (unpackOneLane r d i) u y (10 * d + 17) ∧
-      y.Bounded w₂ ∧ y.mem = u.mem ∧
-      MultiRel r d base S w₁ w₂ src (y.comap (Fin.castAdd r)) ∧
-      y.regs (lane r d i) = min (src.regs i) (2 ^ w₂ - 1) ∧
-      ∀ j ≠ i, y.regs (lane r d j) = u.regs (lane r d j) := by
-  obtain ⟨y, hy, hyb, hym, hry, hyd, hyl⟩ :=
-    unpackOneToReg_exec hw₂ i (lane r d i) (fun j _ => by fin_index [lane]) hub hru
-  exact ⟨y, hy, hyb, hym, hry, hyd, fun j hne => hyl j (by fin_index [lane])⟩
-
 /-- Unpacking `regs` preserves `MultiRel`, memory, and lanes outside `regs`, and sets `lane r d i`
 to `min (src.regs i) (2 ^ w₂ - 1)` for every `i ∈ regs`. -/
 theorem unpackSelectedRegs_exec {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (regs : List (Fin r))
@@ -411,21 +402,21 @@ theorem unpackSelectedRegs_exec {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂
       fun _ _ => rfl⟩
   | cons i rest ih =>
     obtain ⟨u, hu, hub, hum, hru, huin, huout⟩ := ih
-    obtain ⟨y, hy, hyb, hym, hry, hyi, hyl⟩ := unpackOneLane_exec hw₂ i hub hru
+    obtain ⟨y, hy, hyb, hym, hry, hyi, hyl⟩ :=
+      unpackOneToReg_exec hw₂ i (lane r d i) (fun j _ => by fin_index [lane]) hub hru
     have hstep : ExecWithin w₂ (unpackSelectedRegs r d (i :: rest)) x y
         (unpackSteps d (i :: rest).length) :=
       (hu.seq hy).mono (by
         simp only [unpackSteps, List.length_cons, Nat.succ_mul]
         omega)
-    refine ⟨y, hstep, hyb,
-      hym.trans hum, hry, fun j hj => ?_, fun j hj => ?_⟩
+    refine ⟨y, hstep, hyb, hym.trans hum, hry, fun j hj => ?_, fun j hj => ?_⟩
     · rcases List.mem_cons.mp hj with rfl | hrest
       · exact hyi
       · by_cases hji : j = i
         · exact hji ▸ hyi
-        · exact (hyl j hji).trans (huin j hrest)
+        · exact (hyl j (by fin_index [lane])).trans (huin j hrest)
     · simp only [List.mem_cons, not_or] at hj
-      exact (hyl j hj.1).trans (huout j hj.2)
+      exact (hyl j (by fin_index [lane])).trans (huout j hj.2)
 
 /-! ### Shared lane calling-convention adapters -/
 
@@ -646,9 +637,9 @@ theorem subIncCur_eval {r d w₂ : ℕ} {x : Data (multiRegs r d + r)}
     (x := x) (by rwa [h1])
 
 /-- Instruction bound for `setFrontierFromLimb`. -/
-abbrev setFrontierLimbSteps (d : ℕ) : ℕ := 10 * d + 40
+abbrev setFrontierLimbSteps (d : ℕ) : ℕ := 10 * d + 37
 
-/-- Instruction bound for `uniformInitPrefix`. -/
+/-- Instruction bound for the internal uniform initialization prefix. -/
 abbrev uniformInitPrefixSteps (r d k_init : ℕ) : ℕ := r * d + packSteps d k_init
 
 /-- Additive overhead of `uniformAllocSpan` outside `detStepFactor * cert.spanTime`. -/
@@ -656,19 +647,17 @@ abbrev uniformSpanOverhead (r cap k_init w₁ w₂ : ℕ) : ℕ :=
   1 + uniformInitPrefixSteps r (3 * cap) k_init + detBodyOverhead r cap w₁ w₂ +
     unpackSteps (3 * cap) k_init + setFrontierLimbSteps (3 * cap)
 
-/-- Total deterministic setup overhead outside `compileCode` on `P.allocSpan` and `P.initSetup`. -/
+/-- Additive deterministic setup overhead outside the scaled `detStepFactor * spanTime` and
+`detStepFactor * setupTime` terms. -/
 abbrev detSetupOverhead (r C k_init w₁ w₂ : ℕ) : ℕ :=
   uniformInitPrefixSteps r (3 * C) k_init + detBodyOverhead r C w₁ w₂ +
     detBodyOverhead r C w₁ w₂ + setFrontierLimbSteps (3 * C)
 
-private def packedEndStep1 {n : ℕ} (pFrontier pCur p0 p1 : Fin n) : Code .exact n :=
-  .seq (.op (.exactWidth p0)) <|
-  .seq (.op (.exactBin .div p1 p1 p0)) <|
-  .seq (.op (.exactBin .mul p1 pFrontier p1)) <|
-  .op (.exactBin .add pCur pCur p1)
-
-private def packedEndStep2 {n : ℕ} (pFrontier pCur p0 p1 : Fin n) : Code .exact n :=
+private def packedEndBody {n : ℕ} (pBase pFrontier pCur p0 p1 : Fin n) : Code .exact n :=
   .seq (.op (.exactWidth p1)) <|
+  .seq (.op (.exactBin .div pCur p0 p1)) <|
+  .seq (.op (.exactBin .mul pCur pFrontier pCur)) <|
+  .seq (.op (.exactBin .add pCur pBase pCur)) <|
   .seq (.op (.exactBin .mod p0 p0 p1)) <|
   .seq (.op (.exactBin .div p1 pFrontier p1)) <|
   .seq (.op (.exactBin .mul p1 p1 p0)) <|
@@ -685,23 +674,15 @@ private def packedEndStep2 {n : ℕ} (pFrontier pCur p0 p1 : Fin n) : Code .exac
     .skip) <|
   .op (.copy pFrontier pCur)
 
-/-- Five-register overflow-free gadget computing `pFrontier ← pBase + packedWords N w₁ w₂` from
-`pBase = base`, `pFrontier = N`, scratch registers `[pCur, p0, p1]`, and two width-loading
-fragments `loadW0` (writing `w₁` to `p1` using `p0`) and `loadW1` (writing `w₁` to `p0` using
-`p1`). -/
-def packedEndFiveReg {n : ℕ} (pBase pFrontier pCur p0 p1 : Fin n)
-    (loadW0 loadW1 : Code .exact n) : Code .exact n :=
-  .seq (.op (.copy pCur pBase)) <|
-  .seq loadW0 <|
-  .seq (packedEndStep1 pFrontier pCur p0 p1) <|
-  .seq loadW1 (packedEndStep2 pFrontier pCur p0 p1)
+private def packedEndFiveReg {n : ℕ} (pBase pFrontier pCur p0 p1 : Fin n)
+    (loadW : Code .exact n) : Code .exact n :=
+  .seq loadW (packedEndBody pBase pFrontier pCur p0 p1)
 
-/-- `packedEndFiveReg` is register-only whenever `loadW0` and `loadW1` are register-only. -/
-theorem packedEndFiveReg_isRegOnlyCode {n : ℕ} {pBase pFrontier pCur p0 p1 : Fin n}
-    {loadW0 loadW1 : Code .exact n} (h0 : IsRegOnlyCode loadW0) (h1 : IsRegOnlyCode loadW1) :
-    IsRegOnlyCode (packedEndFiveReg pBase pFrontier pCur p0 p1 loadW0 loadW1) := by
-  refine ⟨trivial, h0, ⟨trivial, trivial, trivial, trivial⟩, h1, ?_⟩
-  simp [packedEndStep2, IsRegOnlyCode, IsRegOnlyOp, Op.exactWidth, Op.exactBin]
+private theorem packedEndFiveReg_isRegOnlyCode {n : ℕ} {pBase pFrontier pCur p0 p1 : Fin n}
+    {loadW : Code .exact n} (h0 : IsRegOnlyCode loadW) :
+    IsRegOnlyCode (packedEndFiveReg pBase pFrontier pCur p0 p1 loadW) := by
+  refine ⟨h0, ?_⟩
+  simp [packedEndBody, IsRegOnlyCode, IsRegOnlyOp, Op.exactWidth, Op.exactBin]
 
 private theorem packedWords_decomp {N w₁ w₂ : ℕ} (hw₂ : 0 < w₂) :
     packedWords N w₁ w₂ =
@@ -710,46 +691,26 @@ private theorem packedWords_decomp {N w₁ w₂ : ℕ} (hw₂ : 0 < w₂) :
   rw [packedWords_eq_div_add_ite hw₂, mul_div_decomp hw₂]
   omega
 
-private theorem packedEndStep1_exec {n w₂ base N w₁ : ℕ} {pFrontier pCur p0 p1 : Fin n}
-    (hnd : [pCur, p0, p1, pFrontier].Nodup) (hw₂ : 0 < w₂) (hw₁ : Fits w₂ w₁)
-    (hfit : Fits w₂ (base + packedWords N w₁ w₂)) {x : Data n}
-    (hcur : x.regs pCur = base) (hfr : x.regs pFrontier = N) (h1 : x.regs p1 = w₁) :
-    ∃ y, ExecWithin w₂ (packedEndStep1 pFrontier pCur p0 p1) x y 4 ∧ y.mem = x.mem ∧
-      y.regs pCur = base + N * (w₁ / w₂) ∧ y.regs pFrontier = N ∧
-      ∀ q, q ∉ [pCur, p0, p1] → y.regs q = x.regs q := by
-  simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnd
-  obtain ⟨⟨hc0, hc1, hcf⟩, ⟨h01, h0f⟩, h1f, -⟩ := hnd
-  have hfit' : Fits w₂ (base + (N * (w₁ / w₂) + (N / w₂) * (w₁ % w₂) +
-      ((N % w₂) * (w₁ % w₂)) / w₂ + if (N * w₁) % w₂ = 0 then 0 else 1)) :=
-    packedWords_decomp hw₂ ▸ hfit
-  have hw₂f : Fits w₂ w₂ := fits_self w₂
-  have hq : Fits w₂ (w₁ / w₂) := hw₁.of_le (Nat.div_le_self _ _)
-  have hmul : Fits w₂ (N * (w₁ / w₂)) := by fits
-  have hadd : Fits w₂ (base + N * (w₁ / w₂)) := by fits
-  refine WP.exists_execWithin ?_
-  wram_exec [packedEndStep1, hcur, hfr, h1, hw₂f, hq, hmul, hadd]
-  refine ⟨rfl, by wram_simp, by wram_simp [hfr], fun q hq' => ?_⟩
-  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hq'
-  wram_simp [hq'.1, hq'.2.1, hq'.2.2]
-
-private theorem packedEndStep2_exec {n w₂ base N w₁ : ℕ} {pFrontier pCur p0 p1 : Fin n}
-    (hnd : [pCur, p0, p1, pFrontier].Nodup) (hw₂ : 0 < w₂) (hN : Fits w₂ N)
-    (hfit : Fits w₂ (base + packedWords N w₁ w₂)) {x : Data n}
-    (hcur : x.regs pCur = base + N * (w₁ / w₂)) (hfr : x.regs pFrontier = N)
-    (h0 : x.regs p0 = w₁) :
-    ∃ y, ExecWithin w₂ (packedEndStep2 pFrontier pCur p0 p1) x y 16 ∧ y.mem = x.mem ∧
-      y.regs pFrontier = base + packedWords N w₁ w₂ ∧
+private theorem packedEndBody_exec {n w₂ base N w₁ : ℕ} {pBase pFrontier pCur p0 p1 : Fin n}
+    (hnd : [pCur, p0, p1, pBase, pFrontier].Nodup) (hw₂ : 0 < w₂)
+    (hfit : Fits w₂ (base + packedWords N w₁ w₂)) {x : Data n} (hx : x.Bounded w₂)
+    (hbase : x.regs pBase = base) (hfr : x.regs pFrontier = N) (h0 : x.regs p0 = w₁) :
+    ∃ y, ExecWithin w₂ (packedEndBody pBase pFrontier pCur p0 p1) x y 19 ∧ y.mem = x.mem ∧
+      y.regs pBase = base ∧ y.regs pFrontier = base + packedWords N w₁ w₂ ∧
       ∀ q, q ∉ [pCur, p0, p1, pFrontier] → y.regs q = x.regs q := by
   simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnd
-  obtain ⟨⟨hc0, hc1, hcf⟩, ⟨h01, h0f⟩, h1f, -⟩ := hnd
+  obtain ⟨⟨hc0, hc1, hcb, hcf⟩, ⟨h01, h0b, h0f⟩, ⟨h1b, h1f⟩, hbf, -⟩ := hnd
   have htot := packedWords_decomp (N := N) (w₁ := w₁) hw₂
   have hfit' : Fits w₂ (base + (N * (w₁ / w₂) + (N / w₂) * (w₁ % w₂) +
       ((N % w₂) * (w₁ % w₂)) / w₂ + if (N * w₁) % w₂ = 0 then 0 else 1)) := htot ▸ hfit
   have hrem_eq : ((N % w₂) * (w₁ % w₂)) % w₂ = (N * w₁) % w₂ := by rw [← Nat.mul_mod]
   have hw₂f : Fits w₂ w₂ := fits_self w₂
   have h1f' : Fits w₂ 1 := Nat.one_lt_two_pow (by omega)
+  have hq : Fits w₂ (w₁ / w₂) := (h0 ▸ hx.1 p0).of_le (Nat.div_le_self _ _)
+  have hmul1 : Fits w₂ (N * (w₁ / w₂)) := by fits
+  have hadd1 : Fits w₂ (base + N * (w₁ / w₂)) := by fits
   have hw1m : Fits w₂ (w₁ % w₂) := hw₂f.of_le (Nat.mod_lt w₁ hw₂).le
-  have hNd : Fits w₂ (N / w₂) := hN.of_le (Nat.div_le_self _ _)
+  have hNd : Fits w₂ (N / w₂) := (hfr ▸ hx.1 pFrontier).of_le (Nat.div_le_self _ _)
   have hNm : Fits w₂ (N % w₂) := hw₂f.of_le (Nat.mod_lt N hw₂).le
   have hrmod : Fits w₂ ((N % w₂) * (w₁ % w₂)) :=
     Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.mod_mul_lt_two_pow hw₂
@@ -761,126 +722,68 @@ private theorem packedEndStep2_exec {n w₂ base N w₁ : ℕ} {pFrontier pCur p
   have hmid3 : Fits w₂ (base + N * (w₁ / w₂) + (N / w₂) * (w₁ % w₂) +
       ((N % w₂) * (w₁ % w₂)) / w₂) := by fits
   refine WP.exists_execWithin ?_
-  wram_exec [packedEndStep2, hcur, hfr, h0, hw₂f, h1f', hw1m, hNd, hNm, hrmod, hrmd, hrmm,
-    hmid1, hmid2, hmid3]
+  wram_exec [packedEndBody, hbase, hfr, h0, hw₂f, h1f', hq, hmul1, hadd1, hw1m, hNd, hNm, hrmod,
+    hrmd, hrmm, hmid1, hmid2, hmid3]
   all_goals
     wram_simp [hrem_eq]
-    refine ⟨?_, fun q hq => ?_⟩
+    refine ⟨by wram_simp [hbase], ?_, fun q hq' => ?_⟩
     · rw [htot]
       split_ifs <;> omega
-    · simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hq
-      wram_simp [hq.1, hq.2.1, hq.2.2.1, hq.2.2.2]
+    · simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hq'
+      wram_simp [hq'.1, hq'.2.1, hq'.2.2.1, hq'.2.2.2]
 
-/-- Execute `packedEndFiveReg` in `T_w0 + T_w1 + 21` steps without touching memory or any register
-outside `[pCur, p0, p1, pFrontier]`. -/
-theorem packedEndFiveReg_exec {n w₂ base N w₁ T_w0 T_w1 : ℕ} {pBase pFrontier pCur p0 p1 : Fin n}
-    {loadW0 loadW1 : Code .exact n}
-    (hnd : [pCur, p0, p1, pBase, pFrontier].Nodup) (hw₂ : 0 < w₂)
+private theorem packedEndFiveReg_exec {n w₂ base N w₁ T_w : ℕ} {pBase pFrontier pCur p0 p1 : Fin n}
+    {loadW : Code .exact n} (hnd : [pCur, p0, p1, pBase, pFrontier].Nodup) (hw₂ : 0 < w₂)
     (hfit : Fits w₂ (base + packedWords N w₁ w₂)) {x : Data n} (hx : x.Bounded w₂)
     (hbase : x.regs pBase = base) (hfr : x.regs pFrontier = N)
-    (hload0 : ∀ u : Data n, u.Bounded w₂ → u.regs pBase = base → u.regs pFrontier = N →
-      (∀ q, q ∉ [pCur, p0, p1] → u.regs q = x.regs q) →
-      ∃ v, ExecWithin w₂ loadW0 u v T_w0 ∧ v.mem = u.mem ∧ v.regs p1 = w₁ ∧
-        ∀ q, q ∉ [p0, p1] → v.regs q = u.regs q)
-    (hload1 : ∀ u : Data n, u.Bounded w₂ → u.regs pBase = base → u.regs pFrontier = N →
-      (∀ q, q ∉ [pCur, p0, p1] → u.regs q = x.regs q) →
-      ∃ v, ExecWithin w₂ loadW1 u v T_w1 ∧ v.mem = u.mem ∧ v.regs p0 = w₁ ∧
-        ∀ q, q ∉ [p0, p1] → v.regs q = u.regs q) :
-    ∃ y, ExecWithin w₂ (packedEndFiveReg pBase pFrontier pCur p0 p1 loadW0 loadW1) x y
-        (T_w0 + T_w1 + 21) ∧
+    (hload : ∃ v, ExecWithin w₂ loadW x v T_w ∧ v.mem = x.mem ∧ v.regs p0 = w₁ ∧
+      ∀ q, q ∉ [p0, p1] → v.regs q = x.regs q) :
+    ∃ y, ExecWithin w₂ (packedEndFiveReg pBase pFrontier pCur p0 p1 loadW) x y (T_w + 19) ∧
       y.mem = x.mem ∧ y.regs pBase = base ∧ y.regs pFrontier = base + packedWords N w₁ w₂ ∧
       ∀ q, q ∉ [pCur, p0, p1, pFrontier] → y.regs q = x.regs q := by
-  simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnd
-  obtain ⟨⟨hc0, hc1, hcb, hcf⟩, ⟨h01, h0b, h0f⟩, ⟨h1b, h1f⟩, hbf, -⟩ := hnd
-  have hnd4 : [pCur, p0, p1, pFrontier].Nodup := by simp [hc0, hc1, hcf, h01, h0f, h1f]
-  have hb_out : pBase ∉ [pCur, p0, p1] := by simp [Ne.symm hcb, Ne.symm h0b, Ne.symm h1b]
-  have hf_out : pFrontier ∉ [pCur, p0, p1] := by simp [Ne.symm hcf, Ne.symm h0f, Ne.symm h1f]
-  let x₁ := x.set pCur base
-  have he1 : ExecWithin (B := .exact) w₂ (.op (.copy pCur pBase)) x x₁ 1 := by
-    simpa [x₁, hbase] using
-      (ExecWithin.copy (B := .exact) (w := w₂) (x := x) (d := pCur) (s := pBase))
-  have hx₁_out : ∀ q, q ∉ [pCur, p0, p1] → x₁.regs q = x.regs q := fun q hq =>
-    Function.update_of_ne (by simp only [List.mem_cons, not_or] at hq; exact hq.1) _ _
-  obtain ⟨x₂, he2, hm2, hx2_1, hx2_out⟩ := hload0 x₁ (he1.bounded hx)
-    ((hx₁_out pBase hb_out).trans hbase) ((hx₁_out pFrontier hf_out).trans hfr) hx₁_out
-  obtain ⟨x₃, he3, hm3, hx3_cur, hx3_fr, hx3_out⟩ := packedEndStep1_exec hnd4 hw₂
-    (hx2_1 ▸ (he2.bounded (he1.bounded hx)).1 p1) hfit
-    ((hx2_out pCur (by simp [hc0, hc1])).trans (by simp [x₁]))
-    ((hx2_out pFrontier (by simp [Ne.symm h0f, Ne.symm h1f])).trans
-      ((hx₁_out pFrontier hf_out).trans hfr)) hx2_1
-  have hx3_x : ∀ q, q ∉ [pCur, p0, p1] → x₃.regs q = x.regs q := fun q hq =>
-    (hx3_out q hq).trans ((hx2_out q (by simp_all)).trans (hx₁_out q hq))
-  obtain ⟨x₄, he4, hm4, hx4_0, hx4_out⟩ := hload1 x₃ (he3.bounded (he2.bounded (he1.bounded hx)))
-    ((hx3_x pBase hb_out).trans hbase) hx3_fr hx3_x
-  obtain ⟨y, he5, hm5, hy_fr, hy_out⟩ := packedEndStep2_exec hnd4 hw₂ (hfr ▸ hx.1 pFrontier) hfit
-    ((hx4_out pCur (by simp [hc0, hc1])).trans hx3_cur)
-    ((hx4_out pFrontier (by simp [Ne.symm h0f, Ne.symm h1f])).trans hx3_fr) hx4_0
-  have hy_x : ∀ q, q ∉ [pCur, p0, p1, pFrontier] → y.regs q = x.regs q := fun q hq =>
-    (hy_out q hq).trans ((hx4_out q (by simp_all)).trans (hx3_x q (by simp_all)))
-  exact ⟨y, (he1.seq (he2.seq (he3.seq (he4.seq he5)))).mono (by omega),
-    hm5.trans (hm4.trans (hm3.trans hm2)),
-    (hy_x pBase (by simp [Ne.symm hcb, Ne.symm h0b, Ne.symm h1b, hbf])).trans hbase, hy_fr, hy_x⟩
+  have hnd' := hnd
+  simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnd'
+  obtain ⟨_, ⟨_, h0b, h0f⟩, ⟨h1b, h1f⟩, _, -⟩ := hnd'
+  obtain ⟨v, hv, hvm, hv0, hv_out⟩ := hload
+  obtain ⟨y, hy, hym, hyb, hyf, hy_out⟩ := packedEndBody_exec hnd hw₂ hfit (hv.bounded hx)
+    ((hv_out pBase (by simp [Ne.symm h0b, Ne.symm h1b])).trans hbase)
+    ((hv_out pFrontier (by simp [Ne.symm h0f, Ne.symm h1f])).trans hfr) hv0
+  exact ⟨y, hv.seq hy, hym.trans hvm, hyb, hyf, fun q hq =>
+    (hy_out q hq).trans (hv_out q (by simp_all))⟩
 
-/-- Overflow-free packed-end gadget reading `w₁` from register `pWidth` (`23` instructions). -/
+/-- Overflow-free packed-end gadget reading `w₁` from register `pWidth` (`20` instructions). -/
 def packedEndReg {n : ℕ} (pBase pFrontier pCur p0 p1 pWidth : Fin n) : Code .exact n :=
-  packedEndFiveReg pBase pFrontier pCur p0 p1 (.op (.copy p1 pWidth)) (.op (.copy p0 pWidth))
+  packedEndFiveReg pBase pFrontier pCur p0 p1 (.op (.copy p0 pWidth))
 
 /-- `packedEndReg` performs only register instructions. -/
 theorem packedEndReg_isRegOnlyCode {n : ℕ} (pBase pFrontier pCur p0 p1 pWidth : Fin n) :
     IsRegOnlyCode (packedEndReg pBase pFrontier pCur p0 p1 pWidth) :=
-  packedEndFiveReg_isRegOnlyCode trivial trivial
+  packedEndFiveReg_isRegOnlyCode trivial
 
-/-- Execute `packedEndReg` in `23` instructions without touching memory or any register outside
+/-- Execute `packedEndReg` in `20` instructions without touching memory or any register outside
 `[pCur, p0, p1, pFrontier]`. -/
 theorem packedEndReg_exec {n w₂ base N w₁ : ℕ} {pBase pFrontier pCur p0 p1 pWidth : Fin n}
-    (hnd : [pCur, p0, p1, pBase, pFrontier].Nodup) (hpw : pWidth ∉ [pCur, p0, p1]) (hw₂ : 0 < w₂)
+    (hnd : [pCur, p0, p1, pBase, pFrontier].Nodup) (hw₂ : 0 < w₂)
     (hfit : Fits w₂ (base + packedWords N w₁ w₂)) {x : Data n} (hx : x.Bounded w₂)
     (hbase : x.regs pBase = base) (hfr : x.regs pFrontier = N) (hw : x.regs pWidth = w₁) :
-    ∃ y, ExecWithin w₂ (packedEndReg pBase pFrontier pCur p0 p1 pWidth) x y 23 ∧
+    ∃ y, ExecWithin w₂ (packedEndReg pBase pFrontier pCur p0 p1 pWidth) x y 20 ∧
       y.mem = x.mem ∧ y.regs pBase = base ∧ y.regs pFrontier = base + packedWords N w₁ w₂ ∧
-      ∀ q, q ∉ [pCur, p0, p1, pFrontier] → y.regs q = x.regs q := by
-  refine packedEndFiveReg_exec (T_w0 := 1) (T_w1 := 1) hnd hw₂ hfit hx hbase hfr
-    (fun u _ _ _ hout => ?_) (fun u _ _ _ hout => ?_)
-  · refine ⟨u.set p1 w₁, by
-        simpa [hout pWidth hpw, hw] using
-          (ExecWithin.copy (B := .exact) (w := w₂) (x := u) (d := p1) (s := pWidth)),
-      rfl, by simp, fun q hq => ?_⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hq
-    exact Function.update_of_ne hq.2 _ _
-  · refine ⟨u.set p0 w₁, by
-        simpa [hout pWidth hpw, hw] using
-          (ExecWithin.copy (B := .exact) (w := w₂) (x := u) (d := p0) (s := pWidth)),
-      rfl, by simp, fun q hq => ?_⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hq
-    exact Function.update_of_ne hq.1 _ _
+      ∀ q, q ∉ [pCur, p0, p1, pFrontier] → y.regs q = x.regs q :=
+  packedEndFiveReg_exec (T_w := 1) hnd hw₂ hfit hx hbase hfr
+    ⟨x.set p0 w₁, by
+      simpa [hw] using (ExecWithin.copy (B := .exact) (w := w₂) (x := x) (d := p0) (s := pWidth)),
+      rfl, by simp, fun q hq => by
+        simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hq
+        exact Function.update_of_ne hq.1 _ _⟩
 
-/-- Five-register overflow-free packed-end gadget computing `w₁` from a register-only width rule
-`initW : Code .exact 2` (`2 * T_w + 21` steps, using only `[pCur, p0, p1, pBase, pFrontier]`). -/
+/-- Five-register overflow-free packed-end gadget computing `w₁` once from a register-only width
+rule `initW : Code .exact 2` (`T_w + 19` steps, using only `[pCur, p0, p1, pBase, pFrontier]`). -/
 def packedEndWithWidthRule {n : ℕ} (pBase pFrontier pCur p0 p1 : Fin n) (initW : Code .exact 2) :
     Code .exact n :=
-  packedEndFiveReg pBase pFrontier pCur p0 p1 (initW.rename ![p1, p0]) (initW.rename ![p0, p1])
+  packedEndFiveReg pBase pFrontier pCur p0 p1
+    (initW.rename (fun | 0 => p0 | 1 => p1 : Fin 2 → Fin n))
 
-private theorem runWidthRule_exec {n w₂ w₁ T_w : ℕ} {d s : Fin n} (hne : d ≠ s)
-    {initW : Code .exact 2} (hreg : IsRegOnlyCode initW)
-    (hinit : ∀ x : Data 2, x.Bounded w₂ → ∃ y, ExecWithin w₂ initW x y T_w ∧ y.regs 0 = w₁)
-    {u : Data n} (hu : u.Bounded w₂) :
-    ∃ v, ExecWithin w₂ (initW.rename ![d, s]) u v T_w ∧ v.mem = u.mem ∧ v.regs d = w₁ ∧
-      ∀ q, q ≠ d → q ≠ s → v.regs q = u.regs q := by
-  have hinj : Function.Injective (![d, s] : Fin 2 → Fin n) := by
-    intro a b hab
-    fin_cases a <;> fin_cases b <;> simp [hne, hne.symm] at hab ⊢
-  obtain ⟨z, hz, hz0⟩ := hinit (u.comap ![d, s]) (hu.comap _)
-  have hzm : z.mem = u.mem :=
-    let ⟨_, _, hex⟩ := ExecBounded.of_execWithin_regOnly (L := 0) hreg hz
-    funext fun a => hex.mem_eq_of_ge (Nat.zero_le a)
-  refine ⟨z.extend ![d, s] u, hz.rename hinj, hzm,
-    (hinj.extend_apply z.regs u.regs 0).trans hz0, fun q hqd hqs =>
-      Data.extend_regs_of_forall_ne z u q fun k hk => by
-        fin_cases k
-        · exact hqd hk.symm
-        · exact hqs hk.symm⟩
-
-/-- Execute `packedEndWithWidthRule` in `2 * T_w + 21` instructions using only the five registers
+/-- Execute `packedEndWithWidthRule` in `T_w + 19` instructions using only the five registers
 `[pCur, p0, p1, pBase, pFrontier]`. -/
 theorem packedEndWithWidthRule_exec {n w₂ base N w₁ T_w : ℕ} {pBase pFrontier pCur p0 p1 : Fin n}
     {initW : Code .exact 2} (hnd : [pCur, p0, p1, pBase, pFrontier].Nodup)
@@ -888,29 +791,21 @@ theorem packedEndWithWidthRule_exec {n w₂ base N w₁ T_w : ℕ} {pBase pFront
     (hinit : ∀ x : Data 2, x.Bounded w₂ → ∃ y, ExecWithin w₂ initW x y T_w ∧ y.regs 0 = w₁)
     (hfit : Fits w₂ (base + packedWords N w₁ w₂)) {x : Data n} (hx : x.Bounded w₂)
     (hbase : x.regs pBase = base) (hfr : x.regs pFrontier = N) :
-    ∃ y, ExecWithin w₂ (packedEndWithWidthRule pBase pFrontier pCur p0 p1 initW) x y
-        (2 * T_w + 21) ∧
+    ∃ y, ExecWithin w₂ (packedEndWithWidthRule pBase pFrontier pCur p0 p1 initW) x y (T_w + 19) ∧
       y.mem = x.mem ∧ y.regs pBase = base ∧ y.regs pFrontier = base + packedWords N w₁ w₂ ∧
       ∀ q, q ∉ [pCur, p0, p1, pFrontier] → y.regs q = x.regs q := by
   have h01 : p0 ≠ p1 := by
     simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnd
     exact hnd.2.1.1
-  obtain ⟨y, hy, hrest⟩ := packedEndFiveReg_exec hnd hw₂ hfit hx hbase hfr
-    (fun u hu _ _ _ =>
-      let ⟨v, hv, hm, hv1, hout⟩ := runWidthRule_exec h01.symm hreg hinit hu
-      ⟨v, hv, hm, hv1, fun q hq => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hq
-        exact hout q hq.2 hq.1⟩)
-    (fun u hu _ _ _ =>
-      let ⟨v, hv, hm, hv0, hout⟩ := runWidthRule_exec h01 hreg hinit hu
-      ⟨v, hv, hm, hv0, fun q hq => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hq
-        exact hout q hq.1 hq.2⟩)
-  exact ⟨y, hy.mono (by omega), hrest⟩
+  obtain ⟨v, hv, _, hm, hv0, hout⟩ := runWidthRule_execBounded (L := 0) h01 hreg hinit hx
+  exact packedEndFiveReg_exec hnd hw₂ hfit hx hbase hfr
+    ⟨v, hv.toExecWithin, hm, hv0, fun q hq => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hq
+      exact hout q hq.1 hq.2⟩
 
 /-- Unpack logical register `frontierReg` into `subFrontierReg` and compute
 `subFrontierReg ← subBaseReg + packedWords (src.regs frontierReg) w₁ w₂` uniformly at runtime
-(`10 * d + 40` register-only instructions), preserving `MultiRel`, memory, and all caller lanes. -/
+(`10 * d + 37` register-only instructions), preserving `MultiRel`, memory, and all caller lanes. -/
 def setFrontierFromLimb (r d : ℕ) (frontierReg : Fin r) : Code .exact (multiRegs r d + r) :=
   .seq (unpackOneToReg r d frontierReg (subFrontierReg r d))
     (packedEndReg (subBaseReg r d) (subFrontierReg r d) (subCurReg r d) (subZeroReg r d)
@@ -919,15 +814,13 @@ def setFrontierFromLimb (r d : ℕ) (frontierReg : Fin r) : Code .exact (multiRe
 /-- `setFrontierFromLimb` executes only register instructions. -/
 theorem setFrontierFromLimb_isRegOnlyCode (r d : ℕ) (frontierReg : Fin r) :
     IsRegOnlyCode (setFrontierFromLimb r d frontierReg) :=
-  ⟨⟨isRegOnlyCode_rename _ _ (copyToScratch_isRegOnlyCode r d frontierReg 9 (by omega)),
-      isRegOnlyCode_rename _ _ (assembleLimbsCode_isRegOnlyCode d), trivial⟩,
-    packedEndReg_isRegOnlyCode ..⟩
+  ⟨unpackOneToReg_isRegOnlyCode r d frontierReg (subFrontierReg r d), packedEndReg_isRegOnlyCode ..⟩
 
 /-- Execute `setFrontierFromLimb`, setting `subFrontierReg = base + packedWords N w₁ w₂` where
 `N = src.regs frontierReg` while preserving `MultiRel`, `Bounded w₂`, memory, and every caller
 lane. -/
 theorem setFrontierFromLimb_exec {r d base S N w₁ w₂ : ℕ} (frontierReg : Fin r) (hw₂ : 2 ≤ w₂)
-    (hN_fit : Fits w₂ N) (hfit : Fits w₂ (base + packedWords N w₁ w₂))
+    (hfit : Fits w₂ (base + packedWords N w₁ w₂))
     {src : Data r} {x : Data (multiRegs r d + r)} (hxb : x.Bounded w₂)
     (hrel : MultiRel r d base S w₁ w₂ src (x.comap (Fin.castAdd r)))
     (hsrc_fr : src.regs frontierReg = N) :
@@ -935,15 +828,14 @@ theorem setFrontierFromLimb_exec {r d base S N w₁ w₂ : ℕ} (frontierReg : F
       y.Bounded w₂ ∧ y.mem = x.mem ∧ y.regs (subFrontierReg r d) = base + packedWords N w₁ w₂ ∧
       MultiRel r d base S w₁ w₂ src (y.comap (Fin.castAdd r)) ∧
       ∀ j, y.regs (lane r d j) = x.regs (lane r d j) := by
+  have hN_fit : Fits w₂ N :=
+    (le_or_gt w₁ w₂).elim (fun h => (hsrc_fr ▸ hrel.src_regs_lt frontierReg).mono h) fun h =>
+      hfit.of_le ((le_packedWords_of_le (by omega) h.le).trans (Nat.le_add_left _ _))
   obtain ⟨u, hu, hub, hum, hru, hufr, hul⟩ := unpackOneToReg_exec hw₂ frontierReg
     (subFrontierReg r d) (fun j hj => by fin_index [subFrontierReg, multiScratch]) hxb hrel
   have hufr' : u.regs (subFrontierReg r d) = N :=
     hufr.trans (by rw [hsrc_fr, Nat.min_eq_left (Nat.le_sub_one_of_lt hN_fit)])
-  have hpw : subWidthReg r d ∉ [subCurReg r d, subZeroReg r d, subOneReg r d] := by
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
-    refine ⟨?_, ?_, ?_⟩ <;>
-      fin_index [subWidthReg, multiWidthReg, subCurReg, subZeroReg, subOneReg, multiScratch]
-  obtain ⟨y, hy, hym, _, hyfr, hy_out⟩ := packedEndReg_exec (subClear_nodup r d) hpw (by omega) hfit
+  obtain ⟨y, hy, hym, _, hyfr, hy_out⟩ := packedEndReg_exec (subClear_nodup r d) (by omega) hfit
     hub hru.base_eq hufr' hru.width_eq
   refine ⟨y, (hu.seq hy).mono (by simp [setFrontierLimbSteps]), hy.bounded hub,
     hym.trans hum, hyfr, multiRel_frame_ge hru ((hy.bounded hub).comap _) (fun j hj => hy_out _ (by
@@ -958,75 +850,73 @@ theorem setFrontierFromLimb_exec {r d base S N w₁ w₂ : ℕ} (frontierReg : F
       (hul j (by fin_index [lane, subFrontierReg, multiScratch, multiRegs, multiScratchCount]))⟩
 
 /-- Uniform register-only initialization prefix clearing all `r * d` logical limbs and packing
-`initParams` from caller-facing lanes (`r * d + packSteps d k_init` steps; reads `subBaseReg` and
-`subWidthReg` at runtime). -/
-def uniformInitPrefix (r d k_init : ℕ) (initParams : Fin k_init → Fin r) :
+`initParams` from caller-facing lanes (`r * d + packSteps d k_init` steps), leaving `subBaseReg`
+and `subWidthReg` untouched. -/
+private def uniformInitPrefix (r d k_init : ℕ) (initParams : Fin k_init → Fin r) :
     Code .exact (multiRegs r d + r) :=
   .seq (clearCode (List.ofFn (Fin.castLE (show r * d ≤ multiRegs r d + r by wram_omega))))
     (packSelectedRegs r d (List.ofFn initParams))
 
-/-- `uniformInitPrefix` performs only register instructions. -/
-theorem uniformInitPrefix_isRegOnlyCode (r d k_init : ℕ) (initParams : Fin k_init → Fin r) :
+private theorem uniformInitPrefix_isRegOnlyCode (r d k_init : ℕ) (initParams : Fin k_init → Fin r) :
     IsRegOnlyCode (uniformInitPrefix r d k_init initParams) :=
   ⟨isRegOnly_clearCode _, packSelectedRegs_isRegOnlyCode r d _⟩
 
-/-- Execute `uniformInitPrefix` on memory zeroed across `[base, base + packedWords S w₁ w₂)`
-(vacuously satisfied at `S = 0` for arbitrary memory), yielding a `MultiRel`-related logical state
-`xVirt` with `xVirt.mem = fun _ => 0`, `xVirt.regs frontierReg = 0`, and
-`xVirt.regs (initParams j) = params j`. -/
-theorem uniformInitPrefix_exec {r d k_init base S w₁ w₂ : ℕ} (frontierReg : Fin r)
+private theorem uniformInitPrefix_exec {r d k_init base w₁ w₂ : ℕ} (frontierReg : Fin r)
     (initParams : Fin k_init → Fin r) {params : Fin k_init → ℕ} (hw₂ : 2 ≤ w₂)
     (hcap : 2 ^ w₁ ≤ radix w₂ ^ d) (hparams_w₁ : ∀ j, Fits w₁ (params j))
     (hpar_frontier : ∀ j, initParams j = frontierReg → params j = 0)
     {x : Data (multiRegs r d + r)} (hx : x.Bounded w₂) (hb : x.regs (subBaseReg r d) = base)
     (hw : x.regs (subWidthReg r d) = w₁)
-    (hpar : ∀ j, x.regs (lane r d (initParams j)) = params j)
-    (hz : ∀ a ∈ (Block.mk base (packedWords S w₁ w₂)).footprint, x.mem a = 0) :
+    (hpar : ∀ j, x.regs (lane r d (initParams j)) = params j) :
     ∃ u xVirt,
       ExecWithin w₂ (uniformInitPrefix r d k_init initParams) x u
         (uniformInitPrefixSteps r d k_init) ∧
       u.Bounded w₂ ∧ u.mem = x.mem ∧
-      MultiRel r d base S w₁ w₂ xVirt (u.comap (Fin.castAdd r)) ∧
+      MultiRel r d base 0 w₁ w₂ xVirt (u.comap (Fin.castAdd r)) ∧
       xVirt.Bounded w₁ ∧ xVirt.regs frontierReg = 0 ∧ (∀ j, xVirt.regs (initParams j) = params j) ∧
       xVirt.mem = fun _ => 0 := by
-  let clearDs : List (Fin (multiRegs r d + r)) :=
-    List.ofFn (Fin.castLE (show r * d ≤ multiRegs r d + r by wram_omega))
+  let clearDs := List.ofFn (Fin.castLE (show r * d ≤ multiRegs r d + r by wram_omega))
   obtain ⟨u₁, h1, hz₁, hm₁, hp₁⟩ := exec_clearCode (w := w₂) clearDs x
-  have hp₁_ge : ∀ i : Fin (multiRegs r d + r), r * d ≤ i.val → u₁.regs i = x.regs i := fun i hi =>
-    hp₁ i fun hm =>
-      let ⟨k, hk⟩ := List.mem_ofFn.mp hm
+  have hp₁_ge (i : Fin (multiRegs r d + r)) (hi : r * d ≤ i.val) : u₁.regs i = x.regs i :=
+    hp₁ i fun hm => let ⟨k, hk⟩ := List.mem_ofFn.mp hm
       absurd k.isLt (by have := congrArg Fin.val hk; dsimp at this; omega)
-  have hlimb_z : ∀ i : Fin r, ∀ j ∈ multiLimbList r d i, u₁.regs (Fin.castAdd r j) = 0 := by
-    intro i j hj
-    obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hj
-    exact hz₁ _ (List.mem_ofFn.mpr ⟨⟨_, multiLimb_lt r d i k⟩, Fin.ext rfl⟩)
-  have h0_rel : MultiRel r d base S w₁ w₂ ⟨fun _ => 0, fun _ => 0⟩ (u₁.comap (Fin.castAdd r)) :=
+  have hlimb_z (i : Fin r) (j : _) (hj : j ∈ multiLimbList r d i) :
+      u₁.regs (Fin.castAdd r j) = 0 :=
+    let ⟨k, hk⟩ := List.mem_ofFn.mp hj
+    hk ▸ hz₁ _ (List.mem_ofFn.mpr ⟨⟨_, multiLimb_lt r d i k⟩, Fin.ext rfl⟩)
+  have h0_rel : MultiRel r d base 0 w₁ w₂ ⟨fun _ => 0, fun _ => 0⟩ (u₁.comap (Fin.castAdd r)) :=
     ⟨(h1.bounded hx).comap _, fun _ => fits_zero w₁,
-      (hp₁_ge _ (by simp [multiBaseReg])).trans hb,
-      (hp₁_ge _ (by simp [multiWidthReg])).trans hw,
+      (hp₁_ge _ (by simp [multiBaseReg])).trans hb, (hp₁_ge _ (by simp [multiWidthReg])).trans hw,
       fun i j hj => by simpa [hlimb_z i j hj] using Nat.zero_lt_of_lt (one_lt_radix hw₂),
       fun i => value_eq_zero_of_forall fun j hj => hlimb_z i j hj,
-      packedMem_zero (by omega) fun a hlo hhi =>
-        (congrFun hm₁ a).trans (hz a (by simp only [Block.mem_footprint, Block.Owns]; omega))⟩
-  have hl₁_par : ∀ j, u₁.regs (lane r d (initParams j)) = params j := fun j =>
+      packedMem_zero (by omega) fun _ hlo hhi => by rw [packedWords_zero] at hhi; omega⟩
+  have hl₁_par (j : Fin k_init) : u₁.regs (lane r d (initParams j)) = params j :=
     (hp₁_ge _ (by dsimp [lane]; wram_omega)).trans (hpar j)
+  have hmem_fit : ∀ i ∈ List.ofFn initParams, Fits w₁ (u₁.regs (lane r d i)) := fun _ hi =>
+    let ⟨j, hj⟩ := List.mem_ofFn.mp hi
+    hj ▸ hl₁_par j ▸ hparams_w₁ j
   obtain ⟨u, h2, hbu, hmu, _, hru⟩ := packSelectedRegs_exec hw₂ hcap (List.ofFn initParams)
-    (h1.bounded hx) h0_rel fun _ hi => by
-      obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hi
-      exact hl₁_par j ▸ hparams_w₁ j
+    (h1.bounded hx) h0_rel hmem_fit
   refine ⟨u, _, (h1.seq h2).mono (by simp [clearDs, uniformInitPrefixSteps]), hbu, hmu.trans hm₁,
-    hru, ⟨fun i => ?_, fun _ => fits_zero w₁⟩, ?_, fun j => ?_, rfl⟩
-  · dsimp only [updateFromLanes]
-    split_ifs with hi
-    · obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hi
-      exact hl₁_par j ▸ hparams_w₁ j
-    · exact fits_zero w₁
-  · dsimp only [updateFromLanes]
-    split_ifs with hi
-    · obtain ⟨j, hj⟩ := List.mem_ofFn.mp hi
-      exact (hj ▸ hl₁_par j).trans (hpar_frontier j hj)
-    · rfl
-  · simp [updateFromLanes, hl₁_par j]
+    hru, ⟨fun i => dite (i ∈ List.ofFn initParams)
+      (fun hi => by simpa only [updateFromLanes, hi, ↓reduceIte] using hmem_fit i hi)
+      (fun hi => by simpa only [updateFromLanes, hi, ↓reduceIte] using fits_zero w₁),
+      fun _ => fits_zero w₁⟩,
+    dite (frontierReg ∈ List.ofFn initParams)
+      (fun hi => by
+        obtain ⟨j, hj⟩ := List.mem_ofFn.mp hi
+        simpa only [updateFromLanes, hi, ↓reduceIte] using
+          (hj ▸ hl₁_par j).trans (hpar_frontier j hj))
+      (fun hi => by simp only [updateFromLanes, hi, ↓reduceIte]),
+    fun j => by simp [updateFromLanes, hl₁_par j], rfl⟩
+
+/-- Zero-memory-access bound on `P.allocSpan` from `srcBase = 0` (`frontierReg = 0`), required to
+lift `P.allocSpan` uniformly at runtime without touching memory outside `[base, base + packed)`. -/
+abbrev SpanAccessHyp {B : Basis} {r k_init : ℕ} (P : SubroutineCode B r k_init)
+    (w₁ : ℕ) (params : Fin k_init → ℕ) : Prop :=
+  ∀ {x y : Data r} {n : ℕ}, x.Bounded w₁ → x.regs P.frontierReg = 0 →
+    (∀ j, x.regs (P.initParams j) = params j) →
+    Exec w₁ P.allocSpan x y n → ExecBoundedExact w₁ 0 P.allocSpan x y n
 
 /-- Shared uniform span prelude clearing logical limbs, packing `initParams`, and running
 `compileCode isExact cap allocSpan` directly at runtime. -/
@@ -1039,20 +929,19 @@ def uniformSpanPrefix (isExact : Bool) (cap r k_init : ℕ) (initParams : Fin k_
 theorem uniformSpanPrefix_execBounded {isExact : Bool}
     {cap r k_init base S space spanTime w₁ w₂ : ℕ}
     (P : SubroutineCode (wordBasis isExact) r k_init) {params : Fin k_init → ℕ}
-    (hw₂ : 2 ≤ w₂) (hcap_le : w₁ ≤ cap * w₂) (hparams_w₁ : ∀ j, Fits w₁ (params j))
+    (hw₂ : 2 ≤ w₂) (hcap_le : w₁ ≤ cap * w₂)
+    (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     (hpar_frontier : ∀ j, P.initParams j = P.frontierReg → params j = 0)
     (hspan_exec : ∀ {x : Data r}, x.Bounded w₁ → x.regs P.frontierReg = 0 →
       (∀ j, x.regs (P.initParams j) = params j) →
       ∃ x₁, ExecWithin w₁ P.allocSpan x x₁ spanTime ∧ x₁.mem = x.mem ∧
         x₁.regs P.baseReg = 0 ∧ x₁.regs P.frontierReg = space ∧
         ∀ j, x₁.regs (P.initParams j) = params j)
-    (hspan_acc : ∀ {x y n}, x.Bounded w₁ → x.regs P.frontierReg = 0 →
-      (∀ j, x.regs (P.initParams j) = params j) →
-      Exec w₁ P.allocSpan x y n → ExecBoundedExact w₁ 0 P.allocSpan x y n)
+    (hspan_acc : SpanAccessHyp P w₁ params)
     {x : Data (bidirRegs r cap)} (hx : x.Bounded w₂)
     (hb : x.regs (subBaseReg r (3 * cap)) = base)
-    (hw : x.regs (subWidthReg r (3 * cap)) = w₁)
-    (hpar : ∀ j, x.regs (lane r (3 * cap) (P.initParams j)) = params j)
+    (hpar : ∀ j, x.regs (uniformInitParams (3 * cap) P.initParams j) =
+      Fin.snoc (α := fun _ => ℕ) params w₁ j)
     (hz : ∀ a ∈ (Block.mk base (packedWords S w₁ w₂)).footprint, x.mem a = 0) :
     ∃ v x₁,
       ExecBounded w₂ (base + packedWords S w₁ w₂)
@@ -1063,36 +952,32 @@ theorem uniformSpanPrefix_execBounded {isExact : Bool}
       MultiRel r (3 * cap) base S w₁ w₂ x₁ (v.comap (Fin.castAdd r)) ∧
       x₁.Bounded w₁ ∧ x₁.regs P.baseReg = 0 ∧ x₁.regs P.frontierReg = space ∧
       (∀ j, x₁.regs (P.initParams j) = params j) ∧ x₁.mem = fun _ => 0 := by
-  have hcap := two_pow_le_radix_pow (width_le_three_mul_half hw₂ hcap_le)
-  have hbase_le : base + packedWords 0 w₁ w₂ ≤ 2 ^ w₂ := by
-    rw [packedWords_zero, Nat.add_zero]
-    exact (hb ▸ hx.1 (subBaseReg r (3 * cap))).le
+  have hpar_j j : x.regs (lane r (3 * cap) (P.initParams j)) = params j := by
+    simpa [uniformInitParams] using hpar (Fin.castSucc j)
+  have hpar_w₁ j : Fits w₁ (params j) :=
+    (lt_or_ge w₁ w₂).elim (fun h => hparams_w₁ h j) fun h => (hpar_j j ▸ hx.1 _).mono h
   obtain ⟨u, xV, hpre, hub, hum, hru, hxVb, hxVf, hxVp, hxVm⟩ :=
-    uniformInitPrefix_exec (S := 0) P.frontierReg P.initParams hw₂ hcap hparams_w₁ hpar_frontier
-      hx hb hw hpar fun _ ha => by
-        simp [packedWords_zero, Block.mem_footprint, Block.Owns] at ha
-        omega
+    uniformInitPrefix_exec P.frontierReg P.initParams hw₂
+      (two_pow_le_radix_pow (width_le_three_mul_half hw₂ hcap_le)) hpar_w₁ hpar_frontier hx hb
+      (by simpa [uniformInitParams] using hpar (Fin.last k_init)) hpar_j
   obtain ⟨x₁, ⟨n, hn, hse⟩, hx₁m, hx₁b, hx₁f, hx₁p⟩ := hspan_exec hxVb hxVf hxVp
-  obtain ⟨v, hv, hvb, hrv, hmv⟩ := compileCode_execBounded hw₂ hcap_le hbase_le hub hru
+  obtain ⟨v, ⟨m, hm, hex⟩, hvb, hrv, hmv⟩ := compileCode_execBounded hw₂ hcap_le
+    (by simpa [packedWords_zero] using (hb ▸ hx.1 (subBaseReg r (3 * cap))).le) hub hru
     (hspan_acc hxVb hxVf hxVp hse)
-  obtain ⟨m, hm, hex⟩ := hv
-  have hvm_eq : v.mem = x.mem := funext fun a => by
-    rcases lt_or_ge a base with hlt | hge
-    · exact (hmv a hlt).trans (congrFun hum a)
-    · exact (hex.mem_eq_of_ge (by simpa [packedWords_zero] using hge)).trans (congrFun hum a)
-  have h1 := ExecBounded.of_execWithin_regOnly (L := base + packedWords S w₁ w₂)
-    (uniformInitPrefix_isRegOnlyCode ..) hpre
+  have hvm_eq : v.mem = x.mem := funext fun a => (lt_or_ge a base).elim
+    (fun hlt => (hmv a hlt).trans (congrFun hum a))
+    fun hge => (hex.mem_eq_of_ge (by simpa [packedWords_zero] using hge)).trans (congrFun hum a)
   have h2 : ExecBounded w₂ (base + packedWords S w₁ w₂) (compileCode isExact cap P.allocSpan) u v
       (detStepFactor cap w₁ w₂ (maxConstBits P.allocSpan) * spanTime +
         detBodyOverhead r cap w₁ w₂) :=
     ⟨m, by simp only [detStepFactor, detBodyOverhead]; split_ifs at hm ⊢ <;> nlinarith,
       hex.mono_bound (by rw [packedWords_zero, Nat.add_zero]; exact Nat.le_add_right _ _)⟩
-  have hrelS : MultiRel r (3 * cap) base S w₁ w₂ x₁ (v.comap (Fin.castAdd r)) :=
+  exact ⟨v, x₁, ((ExecBounded.of_execWithin_regOnly (L := base + packedWords S w₁ w₂)
+      (uniformInitPrefix_isRegOnlyCode ..) hpre).seq h2).mono (by omega), hvb, hvm_eq,
     ⟨hrv.tgt_bounded, hrv.src_regs_lt, hrv.base_eq, hrv.width_eq, hrv.limbs_bounded, hrv.reg_eq,
       by rw [hx₁m, hxVm]; exact packedMem_zero (by omega) fun a hlo hhi =>
-        (congrFun hvm_eq a).trans (hz a (by simp only [Block.mem_footprint, Block.Owns]; omega))⟩
-  exact ⟨v, x₁, (h1.seq h2).mono (by omega), hvb, hvm_eq, hrelS, hse.bounded hxVb, hx₁b, hx₁f,
-    hx₁p, hx₁m.trans hxVm⟩
+        (congrFun hvm_eq a).trans (hz a (by simp only [Block.mem_footprint, Block.Owns]; omega))⟩,
+    hse.bounded hxVb, hx₁b, hx₁f, hx₁p, hx₁m.trans hxVm⟩
 
 /-- Uniform write-free `allocSpan` lifting `P.allocSpan` directly at runtime from `srcBase = 0`
 and computing `subFrontierReg ← base + packedWords space w₁ w₂` via `setFrontierFromLimb`
@@ -1105,12 +990,13 @@ def uniformAllocSpan (isExact : Bool) (cap r k_init : ℕ) (frontierReg : Fin r)
   .seq (unpackSelectedRegs r (3 * cap) (List.ofFn initParams))
     (setFrontierFromLimb r (3 * cap) frontierReg)
 
-/-- Execute `uniformAllocSpan` without modifying memory, setting `subBaseReg = base`,
+/-- Execute `uniformAllocSpan` under tight address bound `base` (so `0` memory accesses at
+`base = 0`) without modifying memory, setting `subBaseReg = base`,
 `subFrontierReg = base + packedWords space w₁ w₂`, and preserving `subWidthReg = w₁` and all
 caller-facing parameter lanes. -/
 theorem uniformAllocSpan_exec {isExact : Bool} {cap r k_init base space spanTime w₁ w₂ : ℕ}
     (P : SubroutineCode (wordBasis isExact) r k_init) {params : Fin k_init → ℕ}
-    (hw₂ : 2 ≤ w₂) (hcap_le : w₁ ≤ cap * w₂) (hS_fit_w₁ : w₁ < w₂ → Fits w₁ space)
+    (hw₂ : 2 ≤ w₂) (hcap_le : w₁ ≤ cap * w₂)
     (hfit_end : Fits w₂ (base + packedWords space w₁ w₂))
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     (hpar_frontier : ∀ j, P.initParams j = P.frontierReg → params j = 0)
@@ -1119,14 +1005,12 @@ theorem uniformAllocSpan_exec {isExact : Bool} {cap r k_init base space spanTime
       ∃ x₁, ExecWithin w₁ P.allocSpan x x₁ spanTime ∧ x₁.mem = x.mem ∧
         x₁.regs P.baseReg = 0 ∧ x₁.regs P.frontierReg = space ∧
         ∀ j, x₁.regs (P.initParams j) = params j)
-    (hspan_acc : ∀ {x y n}, x.Bounded w₁ → x.regs P.frontierReg = 0 →
-      (∀ j, x.regs (P.initParams j) = params j) →
-      Exec w₁ P.allocSpan x y n → ExecBoundedExact w₁ 0 P.allocSpan x y n)
+    (hspan_acc : SpanAccessHyp P w₁ params)
     {x : Data (bidirRegs r cap)} (hx : x.Bounded w₂)
     (hfr : x.regs (subFrontierReg r (3 * cap)) = base)
     (hpar : ∀ j, x.regs (uniformInitParams (3 * cap) P.initParams j) =
       Fin.snoc (α := fun _ => ℕ) params w₁ j) :
-    ∃ x₁, ExecWithin w₂
+    ∃ x₁, ExecBounded w₂ base
         (uniformAllocSpan isExact cap r k_init P.frontierReg P.initParams P.allocSpan)
         x x₁ (detStepFactor cap w₁ w₂ (maxConstBits P.allocSpan) * spanTime +
           uniformSpanOverhead r cap k_init w₁ w₂) ∧
@@ -1134,43 +1018,49 @@ theorem uniformAllocSpan_exec {isExact : Bool} {cap r k_init base space spanTime
       x₁.regs (subFrontierReg r (3 * cap)) = base + packedWords space w₁ w₂ ∧
       ∀ j, x₁.regs (uniformInitParams (3 * cap) P.initParams j) =
         Fin.snoc (α := fun _ => ℕ) params w₁ j := by
-  have hpar_j (j : Fin k_init) : x.regs (lane r (3 * cap) (P.initParams j)) = params j := by
-    simpa [uniformInitParams] using hpar (Fin.castSucc j)
-  have hw_eq : x.regs (subWidthReg r (3 * cap)) = w₁ := by
-    simpa [uniformInitParams] using hpar (Fin.last k_init)
-  have hpar_w₁ : ∀ j, Fits w₁ (params j) := fun j =>
-    (lt_or_ge w₁ w₂).elim (fun h => hparams_w₁ h j) fun h =>
-      (hpar_j j ▸ hx.1 _).mono h
-  have hS_w₂ : Fits w₂ space :=
-    (lt_or_ge w₁ w₂).elim (fun h => (hS_fit_w₁ h).mono h.le) fun h =>
-      hfit_end.of_le ((le_packedWords_of_le (by omega) h).trans (Nat.le_add_left _ _))
   let x₀ := x.set (subBaseReg r (3 * cap)) base
   have he0 : ExecWithin (B := .exact) w₂
       (.op (.copy (subBaseReg r (3 * cap)) (subFrontierReg r (3 * cap)))) x x₀ 1 := by
     simpa only [x₀, hfr] using (ExecWithin.copy (B := .exact) (w := w₂) (x := x)
       (d := subBaseReg r (3 * cap)) (s := subFrontierReg r (3 * cap)))
+  have hpar₀ : ∀ j, x₀.regs (uniformInitParams (3 * cap) P.initParams j) =
+      Fin.snoc (α := fun _ => ℕ) params w₁ j := Fin.lastCases
+    (by
+      simpa only [x₀, Data.set_regs, uniformInitParams, Fin.snoc_last] using
+        (Function.update_of_ne (by fin_index [subBaseReg, subWidthReg, multiBaseReg, multiWidthReg])
+          base x.regs).trans (by simpa [uniformInitParams] using hpar (Fin.last k_init)))
+    (fun j => by
+      simpa only [x₀, Data.set_regs, uniformInitParams, Fin.snoc_castSucc] using
+        (Function.update_of_ne (by fin_index [lane, subBaseReg, multiBaseReg, multiRegs,
+          multiScratchCount]) base x.regs).trans
+          (by simpa [uniformInitParams] using hpar (Fin.castSucc j)))
   obtain ⟨v, xV, hv, hvb, hvm, hrv, _, _, hxVf, hxVp, _⟩ :=
-    uniformSpanPrefix_execBounded (base := base) (S := 0) P hw₂ hcap_le hpar_w₁ hpar_frontier
-      hspan_exec hspan_acc (he0.bounded hx) (by simp [x₀])
-      ((Function.update_of_ne (by fin_index [subBaseReg, subWidthReg, multiBaseReg, multiWidthReg])
-        _ _).trans hw_eq)
-      (fun j => (Function.update_of_ne (by fin_index [lane, subBaseReg, multiBaseReg, multiRegs,
-        multiScratchCount]) _ _).trans (hpar_j j))
+    uniformSpanPrefix_execBounded (base := base) (S := 0) P hw₂ hcap_le hparams_w₁ hpar_frontier
+      hspan_exec hspan_acc (he0.bounded hx) (by simp [x₀]) hpar₀
       (fun _ ha => by
         simp [packedWords_zero, Block.mem_footprint, Block.Owns] at ha
         omega)
   obtain ⟨u, hu, hub, hum, hru, hu_in, _⟩ :=
     unpackSelectedRegs_exec hw₂ (List.ofFn P.initParams) hvb hrv
   obtain ⟨y, hy, _, hym, hyfr, hry, hyl⟩ :=
-    setFrontierFromLimb_exec P.frontierReg hw₂ hS_w₂ hfit_end hub hru hxVf
-  refine ⟨y, (he0.seq (hv.toExecWithin.seq (hu.seq hy))).mono (by
+    setFrontierFromLimb_exec P.frontierReg hw₂ hfit_end hub hru hxVf
+  have hb0 : ExecBounded (B := .exact) w₂ base
+      (.op (.copy (subBaseReg r (3 * cap)) (subFrontierReg r (3 * cap)))) x x₀ 1 :=
+    ExecBounded.of_execWithin_regOnly trivial he0
+  rw [packedWords_zero, Nat.add_zero] at hv
+  have hbu := ExecBounded.of_execWithin_regOnly (L := base) (unpackSelectedRegs_isRegOnlyCode ..) hu
+  have hby := ExecBounded.of_execWithin_regOnly (L := base)
+    (setFrontierFromLimb_isRegOnlyCode ..) hy
+  refine ⟨y, (hb0.seq (hv.seq (hbu.seq hby))).mono (by
       simp only [uniformSpanOverhead, List.length_ofFn]
       omega),
     hym.trans (hum.trans hvm), hry.base_eq, hyfr, Fin.lastCases ?_ fun j => ?_⟩
   · simpa [uniformInitParams] using hry.width_eq
   · simp only [uniformInitParams, Fin.snoc_castSucc]
+    have hpar_j : x.regs (lane r (3 * cap) (P.initParams j)) = params j := by
+      simpa [uniformInitParams] using hpar (Fin.castSucc j)
     rw [hyl (P.initParams j), hu_in _ (List.mem_ofFn.mpr ⟨j, rfl⟩), hxVp j,
-      Nat.min_eq_left (Nat.le_sub_one_of_lt (hpar_j j ▸ hx.1 _))]
+      Nat.min_eq_left (Nat.le_sub_one_of_lt (hpar_j ▸ hx.1 _))]
 
 /-- Recover `laneArgMatch` once every lane listed in `inRegs` carries `laneEncode`. -/
 theorem laneArgMatch_of_inRegs {O : Type*} {r_ds d w₁ : ℕ} {input : Fin r_ds → Bool}
@@ -1227,43 +1117,69 @@ size across all `(w₁, w₂, base, space)`). -/
   input := laneInput r_ds (3 * cap) P.input
   output := lane r_ds (3 * cap) P.output
 
-/-- Eliminate the trailing initialization parameter `Fin.last k_init` of a `SubroutineCode` by
-prepending a register-only 2-register rule `initW` (writing `w₁` to `P.initParams (Fin.last k_init)`
-using `P.curReg` as scratch) to `allocSpan` and `initSetup`, keeping `code` untouched. -/
-@[expose] def bindLastInitParam {r k_init : ℕ}
-    (P : SubroutineCode .exact r (k_init + 1)) (initW : Code .exact 2) :
-    SubroutineCode .exact r k_init where
-  allocSpan := .seq (initW.rename ![P.initParams (Fin.last k_init), P.curReg]) P.allocSpan
-  initSetup := .seq (initW.rename ![P.initParams (Fin.last k_init), P.curReg]) P.initSetup
-  code := P.code
-  frontierReg := P.frontierReg
-  baseReg := P.baseReg
-  initParams j := P.initParams (Fin.castSucc j)
-  curReg := P.curReg
-  zeroReg := P.zeroReg
-  oneReg := P.oneReg
-  incCur := P.incCur
-  input := P.input
-  output := P.output
+/-- `subWidthReg r d` is disjoint from `subBaseReg r d`, `subFrontierReg r d`, and every caller lane
+`lane r d i`. -/
+theorem subWidthReg_disjoint (r d : ℕ) :
+    subWidthReg r d ≠ subBaseReg r d ∧ subWidthReg r d ≠ subFrontierReg r d ∧
+      ∀ i : Fin r, subWidthReg r d ≠ lane r d i :=
+  ⟨by fin_index [subWidthReg, multiWidthReg, subBaseReg, multiBaseReg],
+   by fin_index [subWidthReg, multiWidthReg, subFrontierReg, multiScratch],
+   fun _ => by fin_index [subWidthReg, multiWidthReg, lane, multiRegs, multiScratchCount]⟩
 
-/-- Execute the prepended 2-register rule `initW` on `(P.initParams (Fin.last k_init), P.curReg)`,
-preserving memory and all registers outside `{P.initParams (Fin.last k_init), P.curReg}`. -/
-theorem bindLastInitParam_prefix_exec {r k_init w v T_w L : ℕ}
-    (P : SubroutineCode .exact r (k_init + 1)) {initW : Code .exact 2}
-    (hreg : IsRegOnlyCode initW) (hcur : P.initParams (Fin.last k_init) ≠ P.curReg)
-    (hinitW : ∀ x : Data 2, x.Bounded w → ∃ y, ExecWithin w initW x y T_w ∧ y.regs 0 = v)
-    {x : Data r} (hx : x.Bounded w) :
-    ∃ x', ExecBounded w L (initW.rename ![P.initParams (Fin.last k_init), P.curReg]) x x' T_w ∧
-      x'.Bounded w ∧ x'.mem = x.mem ∧ x'.regs (P.initParams (Fin.last k_init)) = v ∧
-      ∀ q, q ≠ P.initParams (Fin.last k_init) → q ≠ P.curReg → x'.regs q = x.regs q := by
-  obtain ⟨x', hx', hm, hlast, hout⟩ := runWidthRule_exec hcur hreg hinitW hx
-  exact ⟨x', ExecBounded.of_execWithin_regOnly (isRegOnlyCode_rename _ _ hreg) hx', hx'.bounded hx,
-    hm, hlast, hout⟩
+/-- Frontier-bounded `initSetup` prefix transport across `SubroutineCode.bindLastInitParam` for
+`adjustSubroutineCodeWith` and any register-only 2-register width rule `initW : Code .exact 2`,
+shared by deterministic and randomized width-rule register-reduction wrappers. -/
+theorem adjustSubroutineCodeWith_bindLastInitParam_setup_args_bounded {isExact : Bool}
+    {cap r_ds k_init base space w₁ w₂ T_w : ℕ}
+    {compile : Code (wordBasis isExact) r_ds → Code .exact (bidirRegs r_ds cap)}
+    {P : SubroutineCode (wordBasis isExact) r_ds k_init} {inRegs outRegs : List (Fin r_ds)}
+    {params : Fin k_init → ℕ} {initW : Code .exact 2}
+    (hreg : IsRegOnlyCode initW)
+    (hinitW : ∀ x : Data 2, x.Bounded w₂ → ∃ y, ExecWithin w₂ initW x y T_w ∧ y.regs 0 = w₁)
+    {x₂ : Data (bidirRegs r_ds cap)} (hx₂ : x₂.Bounded w₂)
+    (hb₂ : x₂.regs (subBaseReg r_ds (3 * cap)) = base)
+    (hfr₂ : x₂.regs (subFrontierReg r_ds (3 * cap)) = base + space)
+    (hpar₂ : ∀ j, x₂.regs (((adjustSubroutineCodeWith isExact cap compile P inRegs
+      outRegs).bindLastInitParam initW).initParams j) = params j)
+    (hz₂ : ∀ a ∈ (Block.mk base space).footprint, x₂.mem a = 0) :
+    let P' := adjustSubroutineCodeWith isExact cap compile P inRegs outRegs
+    ∃ x', ExecBounded w₂ (base + space)
+        (initW.rename
+          (fun | 0 => P'.initParams (Fin.last k_init) | 1 => P'.curReg : Fin 2 → Fin _))
+        x₂ x' T_w ∧
+      x'.Bounded w₂ ∧ x'.mem = x₂.mem ∧ x'.regs (subBaseReg r_ds (3 * cap)) = base ∧
+      x'.regs (subFrontierReg r_ds (3 * cap)) = base + space ∧
+      (∀ j, x'.regs (uniformInitParams (3 * cap) P.initParams j) =
+        Fin.snoc (α := fun _ => ℕ) params w₁ j) ∧
+      ∀ a ∈ (Block.mk base space).footprint, x'.mem a = 0 := by
+  let P' := adjustSubroutineCodeWith isExact cap compile P inRegs outRegs
+  have hcl := subClear_nodup r_ds (3 * cap)
+  have hpc := subParams_not_clear (d := 3 * cap) P.initParams
+  have hdisj := subWidthReg_disjoint r_ds (3 * cap)
+  simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hcl hpc
+  have hlast : P'.initParams (Fin.last k_init) = subWidthReg r_ds (3 * cap) := by
+    simp [P', adjustSubroutineCodeWith, uniformInitParams]
+  obtain ⟨x', hx', hx'b, hm', hv', hout⟩ := runWidthRule_execBounded (L := base + space)
+    (d := P'.initParams (Fin.last k_init)) (s := P'.curReg) (hpc (Fin.last k_init)).1 hreg
+    hinitW hx₂
+  refine ⟨x', hx', hx'b, hm',
+    (hout _ (hlast ▸ hdisj.1).symm (Ne.symm hcl.1.2.2.1)).trans hb₂,
+    (hout _ (hlast ▸ hdisj.2.1).symm (Ne.symm hcl.1.2.2.2)).trans hfr₂,
+    Fin.lastCases (by simpa [P', adjustSubroutineCodeWith] using hv') fun j => by
+      have hne : lane r_ds (3 * cap) (P.initParams j) ≠ P'.initParams (Fin.last k_init) :=
+        hlast ▸ (hdisj.2.2 (P.initParams j)).symm
+      have hparj : x₂.regs (lane r_ds (3 * cap) (P.initParams j)) = params j := by
+        simpa [SubroutineCode.bindLastInitParam, adjustSubroutineCodeWith, uniformInitParams] using
+          hpar₂ j
+      simpa only [uniformInitParams, Fin.snoc_castSucc] using (hout _ hne (by
+        simpa only [P', adjustSubroutineCodeWith, uniformInitParams, Fin.snoc_castSucc] using
+          (hpc (Fin.castSucc j)).1)).trans hparj,
+    fun a ha => (congrFun hm' a).trans (hz₂ a ha)⟩
 
 /-! ## §2. Deterministic body wrapper, `DynamicProgram`, and `DynamicCertificate` -/
 
 /-- Pack `inRegs` from caller-facing lanes, run `compileCode isExact C c`, and unpack `outRegs`
-back into caller-facing lanes (uniform in `(w₁, w₂, srcBase, base, space)`). -/
+back into caller-facing lanes (uniform in `(w₁, w₂, base, space)`). -/
 @[expose] def wrapBidirBody (isExact : Bool) (C : ℕ) {r : ℕ} (inRegs outRegs : List (Fin r))
     (c : Code (wordBasis isExact) r) : Code .exact (bidirRegs r C) :=
   wrapBidirBodyWith (3 * C) (compileCode isExact C) inRegs outRegs c
@@ -1430,9 +1346,9 @@ variable {D : StateTransitionSpec.{u, 0, 0}} {r C base S w₁ w₂ : ℕ} {P : D
   (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
   (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
   (hin_only : ∀ i ∈ inRegs, P.input i = true)
-  (hin_fit_w₂ : ∀ {s} (o), D.valid s o → ∀ i, P.input i = true → Fits w₂ (P.encode o i))
+  (hin_fit_w₂ : w₂ < w₁ → ∀ {s} (o), D.valid s o → ∀ i, P.input i = true → Fits w₂ (P.encode o i))
   (hout_cov : ∀ o t, t < (P.resultType o).words → P.resultBank t ∈ outRegs)
-  (hout_fit_w₂ : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
+  (hout_fit_w₂ : w₂ < w₁ → ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
     Exec w₁ P.code (P.prepare o x) y n → ∀ i ∈ outRegs, Fits w₂ (y.regs i))
   (haccess : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
     Exec w₁ P.code (P.prepare o x) y n → ExecBoundedExact w₁ S P.code (P.prepare o x) y n)
@@ -1453,7 +1369,10 @@ theorem adjustDynamicCertificate_step_execBounded
       P'.decode o z'.regs = some a ∧ z'.Bounded w₂ ∧
       MultiRel r (3 * C) base S w₁ w₂ y (z'.comap (Fin.castAdd r)) := by
   let P' := dynamicProgramToStandard (adjustDynamicProgram false C P inRegs outRegs)
-  obtain ⟨hpb, hprel, hprep_eq⟩ := prepare_lane_spec hin_cov hin_only o hzb hrel (hin_fit_w₂ o hv)
+  have hin_fit : ∀ i, P.input i = true → Fits w₂ (P.encode o i) := fun i hi =>
+    (le_or_gt w₁ w₂).elim (fun h => (cert.arguments_fit o hv i hi).mono h)
+      fun h => hin_fit_w₂ h o hv i hi
+  obtain ⟨hpb, hprel, hprep_eq⟩ := prepare_lane_spec hin_cov hin_only o hzb hrel hin_fit
   obtain ⟨z', ⟨n', hn', hrun⟩, hz'b, hz'rel, hz'out, _⟩ :=
     wrapBidirBody_execBounded (isExact := false)
     hw₂ hC hfit inRegs outRegs hpb hprel
@@ -1462,7 +1381,11 @@ theorem adjustDynamicCertificate_step_execBounded
       simpa [DynamicProgram.prepare, Data.prepare, P', dynamicProgramToStandard,
         adjustDynamicProgram, hp] using cert.arguments_fit o hv i hp)
     (by rw [hprep_eq]; exact haccess o hx hv hex)
-  have hfit_y := hout_fit_w₂ o hx hv hex
+  have hfit_y : ∀ i ∈ outRegs, Fits w₂ (y.regs i) := fun i hi =>
+    (le_or_gt w₁ w₂).elim
+      (fun h => ((hex.bounded (P.prepare_bounded (cert.bounded hx) (cert.arguments_fit o hv))).1
+        i).mono h)
+      fun h => hout_fit_w₂ h o hx hv hex i hi
   refine ⟨z', n', hn', hrun.mapSimulates .exactStandard, ?_, hz'b, hz'rel⟩
   have hcongr : (P.resultType o).decode (z'.regs ∘ P'.resultBank) 0 =
       (P.resultType o).decode (y.regs ∘ P.resultBank) 0 := ResultType.decode_congr fun t _ ht => by
@@ -1475,13 +1398,16 @@ theorem adjustDynamicCertificate_step_execBounded
 `w₁ ≤ C * w₂`; `Fits w₂ w₁` is required to construct an initial `bidirDynamicRep` via
 `initBidirData_rep`) over `bidirRegs r C` registers, packing `[0, S)` into
 `[base, base + packedWords S w₁ w₂)` given the caller-supplied `ExecBoundedExact w₁ S` access
-bound `haccess` and `Fits w₂` bounds on single-word lane inputs and outputs. -/
+bound `haccess` and shrinking-regime (`w₂ < w₁ →`) `Fits w₂` bounds on single-word lane inputs
+and outputs. -/
 @[expose] def adjustDynamicCertificate :
     DynamicCertificate
       (dynamicProgramToStandard (adjustDynamicProgram false C P inRegs outRegs)) w₂ where
   rep := bidirDynamicRep C base S w₁ w₂ cert.rep
   bounded hr := hr.1
-  arguments_fit o hv _ hq := laneEncode_fit (hin_fit_w₂ o hv) hq
+  arguments_fit o hv _ hq := laneEncode_fit (fun i hi =>
+    (le_or_gt w₁ w₂).elim (fun h => (cert.arguments_fit o hv i hi).mono h)
+      fun h => hin_fit_w₂ h o hv i hi) hq
   execute o hr hv := by
     obtain ⟨hzb, x, hx, hrel⟩ := hr
     obtain ⟨y, s', a, n, hex, hstep, hdec, hrep'⟩ := cert.execute o hx hv
@@ -1575,13 +1501,10 @@ theorem adjustStateTransition_setup_execBounded {isExact : Bool}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : StateTransitionImpl P D w₁ 0 params s₀)
     (inRegs outRegs : List (Fin r_ds)) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hS_fit_w₁ : w₁ < w₂ → Fits w₁ cert.space)
     (hfit_end : Fits w₂ (base + packedWords cert.space w₁ w₂))
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     (hpar_frontier : ∀ j, P.initParams j = P.frontierReg → params j = 0)
-    (hspan_acc : ∀ {x y n}, x.Bounded w₁ → x.regs P.frontierReg = 0 →
-      (∀ j, x.regs (P.initParams j) = params j) →
-      Exec w₁ P.allocSpan x y n → ExecBoundedExact w₁ 0 P.allocSpan x y n)
+    (hspan_acc : SpanAccessHyp P w₁ params)
     (hsetup_acc : ∀ {x₁ y n}, x₁.Bounded w₁ → x₁.regs P.baseReg = 0 →
       x₁.regs P.frontierReg = cert.space → (∀ j, x₁.regs (P.initParams j) = params j) →
       (∀ a ∈ (Block.mk 0 cert.space).footprint, x₁.mem a = 0) →
@@ -1604,24 +1527,15 @@ theorem adjustStateTransition_setup_execBounded {isExact : Bool}
       Modifies (Block.mk base (packedWords S w₁ w₂)).footprint x₂.mem zOut.mem := by
   let S := cert.space
   let L := base + packedWords S w₁ w₂
-  have hpar_j (j : Fin k_init) : x₂.regs (lane r_ds (3 * C) (P.initParams j)) = params j := by
-    simpa [uniformInitParams] using hpar₂ (Fin.castSucc j)
-  have hw_eq : x₂.regs (subWidthReg r_ds (3 * C)) = w₁ := by
-    simpa [uniformInitParams] using hpar₂ (Fin.last k_init)
-  have hpar_w₁ : ∀ j, Fits w₁ (params j) := fun j =>
-    (lt_or_ge w₁ w₂).elim (fun h => hparams_w₁ h j) fun h => (hpar_j j ▸ hx₂.1 _).mono h
-  have hS_w₂ : Fits w₂ S :=
-    (lt_or_ge w₁ w₂).elim (fun h => (hS_fit_w₁ h).mono h.le) fun h =>
-      hfit_end.of_le ((le_packedWords_of_le (by omega) h).trans (Nat.le_add_left _ _))
   obtain ⟨u, xV, hpre, hub, hum, hru, hxVb, hxVb_r, hxVf_r, hxVp_r, hxVm⟩ :=
-    uniformSpanPrefix_execBounded (S := S) P hw₂ hC hpar_w₁ hpar_frontier
-      (fun hx hfr hp => by simpa using cert.span_exec hx hfr hp) hspan_acc hx₂ hb₂ hw_eq hpar_j hz₂
+    uniformSpanPrefix_execBounded (S := S) P hw₂ hC hparams_w₁ hpar_frontier
+      (fun hx hfr hp => by simpa using cert.span_exec hx hfr hp) hspan_acc hx₂ hb₂ hpar₂ hz₂
   have hxVz : ∀ a ∈ (Block.mk 0 S).footprint, xV.mem a = 0 := fun _ _ => congrFun hxVm _
   obtain ⟨y, ⟨ns, hns, hse⟩, hy_fr, hy_rep, hy_pot, hmod_s⟩ :=
     cert.setup_exec hxVb hxVb_r (by simpa using hxVf_r) hxVp_r hxVz
   obtain ⟨v, hv, hvb, hrv, hmv⟩ := compileCode_execBounded hw₂ hC hfit_end.le hub hru
     (hsetup_acc hxVb hxVb_r hxVf_r hxVp_r hxVz hse)
-  obtain ⟨zOut, hsuf, hzb, hzm, hzfr, hrz, _⟩ := setFrontierFromLimb_exec P.frontierReg hw₂ hS_w₂
+  obtain ⟨zOut, hsuf, hzb, hzm, hzfr, hrz, _⟩ := setFrontierFromLimb_exec P.frontierReg hw₂
     hfit_end hvb hrv (by simpa using hy_fr)
   have h3 := ExecBounded.of_execWithin_regOnly (L := L)
     (setFrontierFromLimb_isRegOnlyCode _ _ _) hsuf
@@ -1696,19 +1610,22 @@ theorem adjustStateTransition_step_execBounded {isExact : Bool}
 
 /-- Uniform deterministic wrapper lifting a `StateTransitionImpl` (at `srcBase = 0`)
 bidirectionally from `w₁` to `w₂` (`2 ≤ w₂`, `w₁ ≤ C * w₂`) over `Basis.exact`, with tight packed
-capacity `packedWords cert.space w₁ w₂` (zero trailing slack words). The compiled
-`SubroutineCode` (`adjustSubroutineCode isExact C P inRegs outRegs`) is completely independent of
+capacity `packedWords cert.space w₁ w₂` (zero trailing slack words), given caller-supplied
+`ExecBoundedExact` access bounds `hspan_acc` (`SpanAccessHyp`, zero memory accesses for
+`P.allocSpan` from `srcBase = 0`), `hsetup_acc`, and `hstep_acc`. The compiled `SubroutineCode`
+(`adjustSubroutineCode isExact C P inRegs outRegs`) is completely independent of
 `(w₁, w₂, base, cert.space)` and reads `w₁` from its trailing initialization parameter register
-`subWidthReg` (`Fin.snoc params w₁`). Width-fit premises are guarded by their nontrivial regime
-(`hS_fit_w₁` and `hparams_w₁` by `w₁ < w₂ →`; `hin_fit_w₂` and `hout_fit_w₂` by `w₂ < w₁ →`).
-Compose with `bindLastInitParamStateTransition` to eliminate the extra `w₁` parameter via a width
-rule, and use `.toStandard` to lift to `Basis.standard`. -/
+`subWidthReg` (`Fin.snoc params w₁`). `Fits w₂ w₁` (`w₁ < 2 ^ w₂`) is implicit for non-vacuity of
+the produced certificate (since `subWidthReg` holds `w₁` in a `w₂`-bounded state and `fixedRep`
+embeds `MultiRel`). Width-fit premises are guarded by their nontrivial regime (`hparams_w₁` by
+`w₁ < w₂ →`; `hin_fit_w₂` and `hout_fit_w₂` by `w₂ < w₁ →`). Compose with
+`StateTransitionImpl.bindLastInitParam` to eliminate the extra `w₁` parameter via a write-free
+2-register width rule, and use `.toStandard` to lift to `Basis.standard`. -/
 @[expose] def adjustStateTransition {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : StateTransitionImpl P D w₁ 0 params s₀)
     (inRegs outRegs : List (Fin r_ds)) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hS_fit_w₁ : w₁ < w₂ → Fits w₁ cert.space)
     (hfit_end : Fits w₂ (base + packedWords cert.space w₁ w₂))
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     (hpar_frontier : ∀ j, P.initParams j = P.frontierReg → params j = 0)
@@ -1720,9 +1637,7 @@ rule, and use `.toStandard` to lift to `Basis.standard`. -/
       cert.decode o r₁ = cert.decode o r₂)
     (hout_fit_w₂ : w₂ < w₁ → ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
       cert.argMatch o x.regs → Exec w₁ P.code x y n → ∀ i ∈ outRegs, Fits w₂ (y.regs i))
-    (hspan_acc : ∀ {x y n}, x.Bounded w₁ → x.regs P.frontierReg = 0 →
-      (∀ j, x.regs (P.initParams j) = params j) →
-      Exec w₁ P.allocSpan x y n → ExecBoundedExact w₁ 0 P.allocSpan x y n)
+    (hspan_acc : SpanAccessHyp P w₁ params)
     (hsetup_acc : ∀ {x₁ y n}, x₁.Bounded w₁ → x₁.regs P.baseReg = 0 →
       x₁.regs P.frontierReg = cert.space → (∀ j, x₁.regs (P.initParams j) = params j) →
       (∀ a ∈ (Block.mk 0 cert.space).footprint, x₁.mem a = 0) →
@@ -1758,86 +1673,19 @@ rule, and use `.toStandard` to lift to `Basis.standard`. -/
   clear_nodup := subClear_nodup r_ds (3 * C)
   params_not_clear := subParams_not_clear P.initParams
   incCur_eval := subIncCur_eval
-  span_exec hx hfr hpar := uniformAllocSpan_exec P hw₂ hC hS_fit_w₁ hfit_end hparams_w₁
-    hpar_frontier (fun hx' hfr' hp' => by simpa using cert.span_exec hx' hfr' hp') hspan_acc hx hfr
-    hpar
+  span_exec hx hfr hpar :=
+    let ⟨x₁, he, hrest⟩ := uniformAllocSpan_exec P hw₂ hC hfit_end hparams_w₁ hpar_frontier
+      (fun hx' hfr' hp' => by simpa using cert.span_exec hx' hfr' hp') hspan_acc hx hfr hpar
+    ⟨x₁, he.toExecWithin, hrest⟩
   setup_exec hx₂ hb₂ _ hpar₂ hz₂ := by
     obtain ⟨zOut, he, hfr, hrep, hpot, hmod⟩ := adjustStateTransition_setup_execBounded cert inRegs
-      outRegs hw₂ hC hS_fit_w₁ hfit_end hparams_w₁ hpar_frontier hspan_acc hsetup_acc hx₂ hb₂ hpar₂
-      hz₂
+      outRegs hw₂ hC hfit_end hparams_w₁ hpar_frontier hspan_acc hsetup_acc hx₂ hb₂ hpar₂ hz₂
     exact ⟨zOut, he.toExecWithin, hfr, hrep, hpot, hmod⟩
   step_exec o hr hv harg := by
     obtain ⟨z', s', a, n', he, hstep, hdec, hrep, hmod, hpot⟩ :=
       adjustStateTransition_step_execBounded cert inRegs outRegs hw₂ hC hfit_end.le hin_cov hin_only
         hout_cov hout_fit_w₂ hstep_acc o hr hv harg
     exact ⟨z', s', a, n', he.toExec, hstep, hdec, hrep, hmod, hpot⟩
-
-/-- `subWidthReg r d` is disjoint from `subBaseReg r d`, `subFrontierReg r d`, and every caller lane
-`lane r d i`. -/
-theorem subWidthReg_disjoint (r d : ℕ) :
-    subWidthReg r d ≠ subBaseReg r d ∧ subWidthReg r d ≠ subFrontierReg r d ∧
-      ∀ i : Fin r, subWidthReg r d ≠ lane r d i :=
-  ⟨by fin_index [subWidthReg, multiWidthReg, subBaseReg, multiBaseReg],
-   by fin_index [subWidthReg, multiWidthReg, subFrontierReg, multiScratch],
-   fun _ => by fin_index [subWidthReg, multiWidthReg, lane, multiRegs, multiScratchCount]⟩
-
-/-- Compositional width-rule combinator eliminating the trailing initialization parameter
-`Fin.last k_init` of any exact-basis `StateTransitionImpl` via a register-only 2-register rule
-`initW` (e.g. `w₁ = 2 * w₂` or `w₁ = w₂ / 2`), preserving `space`, `charge`, `rep`, and `code`. -/
-@[expose] def bindLastInitParamStateTransition {r k_init w base v T_w : ℕ}
-    {P : SubroutineCode .exact r (k_init + 1)} {D : StateTransitionSpec.{u, v, z}}
-    {params : Fin k_init → ℕ} {s₀ : D.State}
-    (cert : StateTransitionImpl P D w base (Fin.snoc params v) s₀)
-    (initW : Code .exact 2) (hreg : IsRegOnlyCode initW)
-    (hinitW : ∀ x : Data 2, x.Bounded w → ∃ y, ExecWithin w initW x y T_w ∧ y.regs 0 = v)
-    (hlast_base : P.initParams (Fin.last k_init) ≠ P.baseReg)
-    (hlast_fr : P.initParams (Fin.last k_init) ≠ P.frontierReg)
-    (hlast_par : ∀ j : Fin k_init, P.initParams (Fin.last k_init) ≠ P.initParams (Fin.castSucc j)) :
-    StateTransitionImpl (bindLastInitParam P initW) D w base params s₀ where
-  space := cert.space
-  spanTime := T_w + cert.spanTime
-  setupTime := T_w + cert.setupTime
-  initPotential := cert.initPotential
-  charge := cert.charge
-  rep := cert.rep
-  potential := cert.potential
-  encode := cert.encode
-  argMatch := cert.argMatch
-  decode := cert.decode
-  bounded := cert.bounded
-  arguments_fit := cert.arguments_fit
-  encode_matches := cert.encode_matches
-  rep_supported := cert.rep_supported
-  potential_supported := cert.potential_supported
-  clear_nodup := cert.clear_nodup
-  params_not_clear j := cert.params_not_clear (Fin.castSucc j)
-  incCur_eval := cert.incCur_eval
-  span_exec {x} hx hfr hpar := by
-    have hcl := cert.clear_nodup
-    have hpc := cert.params_not_clear
-    simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hcl hpc
-    obtain ⟨x', hx', hx'b, hm', hv', hout⟩ := bindLastInitParam_prefix_exec (L := 0) P hreg
-      (hpc (Fin.last k_init)).1 hinitW hx
-    obtain ⟨x₁, hx₁, hm₁, hb₁, hfr₁, hpar₁⟩ := cert.span_exec hx'b
-      ((hout P.frontierReg hlast_fr.symm (Ne.symm hcl.1.2.2.2)).trans hfr)
-      (Fin.lastCases (by simpa using hv') fun j => by
-        simpa using (hout _ (hlast_par j).symm (hpc (Fin.castSucc j)).1).trans (hpar j))
-    exact ⟨x₁, hx'.toExecWithin.seq hx₁, hm₁.trans hm', hb₁, hfr₁,
-      fun j => by simpa [bindLastInitParam] using hpar₁ (Fin.castSucc j)⟩
-  setup_exec {x₁} hx₁ hb₁ hfr₁ hpar₁ hz₁ := by
-    have hcl := cert.clear_nodup
-    have hpc := cert.params_not_clear
-    simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hcl hpc
-    obtain ⟨x', hx', hx'b, hm', hv', hout⟩ := bindLastInitParam_prefix_exec (L := 0) P hreg
-      (hpc (Fin.last k_init)).1 hinitW hx₁
-    obtain ⟨y, hy, hfry, hrep, hpot, hmod⟩ := cert.setup_exec hx'b
-      ((hout P.baseReg hlast_base.symm (Ne.symm hcl.1.2.2.1)).trans hb₁)
-      ((hout P.frontierReg hlast_fr.symm (Ne.symm hcl.1.2.2.2)).trans hfr₁)
-      (Fin.lastCases (by simpa using hv') fun j => by
-        simpa using (hout _ (hlast_par j).symm (hpc (Fin.castSucc j)).1).trans (hpar₁ j))
-      (fun a ha => (congrFun hm' a).trans (hz₁ a ha))
-    exact ⟨y, hx'.toExecWithin.seq hy, hfry, hrep, hpot, hm' ▸ hmod⟩
-  step_exec := cert.step_exec
 
 end Cslib.DataStructure.WordRAM.WordSize
 

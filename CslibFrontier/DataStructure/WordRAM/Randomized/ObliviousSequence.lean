@@ -139,6 +139,24 @@ theorem ExecStepsBy.mono_step {B : Basis} {r_ds k_init : ℕ}
   | cons hs _ ih =>
     exact .cons (fun t ht => let ⟨a, b, c, d, e⟩ := hs t ht; ⟨a, b, c, himp d, e⟩) ih
 
+/-- Transport an `ExecStepsBy` derivation across `SubroutineCode.bindLastInitParam` (which leaves
+`P.code` and `P.input` unchanged). -/
+theorem ExecStepsBy.bindLastInitParam {B : Basis} {r_ds k_init : ℕ}
+    {step : Code B r_ds → Data r_ds → PMF (Data r_ds) → ℝ≥0∞ → Prop}
+    {P : SubroutineCode B r_ds (k_init + 1)} (initRule : Code B 2)
+    {S : DataStructure.ObliviousSequenceSpec.{u, v}}
+    {Latent : Type z} {w base space : ℕ}
+    {encode : S.Op → Fin r_ds → ℕ}
+    {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
+    {ops : List S.Op}
+    {ν ν_final : PMF (SeqOutcome Latent S.Result (Data r_ds))} {T_ops : ℝ≥0∞}
+    (h : ExecStepsBy step P S Latent w base space encode decode ops ν ν_final T_ops) :
+    ExecStepsBy step (P.bindLastInitParam initRule) S Latent w base space encode decode
+      ops ν ν_final T_ops := by
+  induction h with
+  | nil ν => exact .nil ν
+  | cons hs _ ih => exact .cons hs ih
+
 /-- Multi-operation distributional execution relation across an oblivious sequence
 `ops : List S.Op`, instantiating `ExecStepsBy` with `ExecCodeDist w`. -/
 abbrev ExecSteps {B : Basis} {r_ds k_init : ℕ}
@@ -513,6 +531,46 @@ theorem seq_expected_clear (C : ObliviousSequenceImpl.{u, v, z} P S w base param
         C.initClearTime + (C.initPotential : ℝ≥0∞) + (C.totalCharge ops : ℝ≥0∞) :=
   let ⟨ν₀, he, hinv, _⟩ := C.initClear_exec hx hfr hpar
   C.seq_expected_of_init ops hv ⟨ν₀, he, hinv⟩
+
+/-- Eliminate the trailing initialization parameter `Fin.last k_init` of any
+`Randomized.ObliviousSequenceImpl` via a write-free 2-register initializer rule `initRule`,
+preserving `Latent`, `space`, `charge`, `initInv`, and `code` across arbitrary bases `B`. -/
+@[expose] noncomputable def bindLastInitParam {v T_init : ℕ}
+    {P : SubroutineCode B r_ds (k_init + 1)}
+    (C : ObliviousSequenceImpl.{u, v, z} P S w base (Fin.snoc params v))
+    (initRule : Code B 2)
+    (hinit : ∀ x : Data 2, x.Bounded w →
+      ∃ y, ExecWithin w initRule x y T_init ∧ y.mem = x.mem ∧ y.regs 0 = v)
+    (hlast_base : P.initParams (Fin.last k_init) ≠ P.baseReg)
+    (hlast_fr : P.initParams (Fin.last k_init) ≠ P.frontierReg)
+    (hlast_par : ∀ j : Fin k_init,
+      P.initParams (Fin.last k_init) ≠ P.initParams (Fin.castSucc j)) :
+    ObliviousSequenceImpl.{u, v, z} (P.bindLastInitParam initRule) S w base params where
+  Latent := C.Latent
+  space := C.space
+  spanTime := T_init + C.spanTime
+  setupTime := (T_init : ℝ≥0∞) + C.setupTime
+  initPotential := C.initPotential
+  charge := C.charge
+  initInv := C.initInv
+  encode := C.encode
+  decode := C.decode
+  bounded := C.bounded
+  clear_nodup := C.clear_nodup
+  params_not_clear j := C.params_not_clear (Fin.castSucc j)
+  incCur_eval := C.incCur_eval
+  span_exec hx hfr hpar := P.bindLastInitParam_span_exec C.clear_nodup C.params_not_clear hinit
+    hlast_fr hlast_par C.span_exec hx hfr hpar
+  setup_exec hx₁ hb₁ hfr₁ hpar₁ hz₁ := by
+    obtain ⟨x', hx', hx'b, hm', hb', hfr', hpar', hz'⟩ :=
+      P.bindLastInitParam_setup_args C.clear_nodup C.params_not_clear hinit hlast_base hlast_fr
+        hlast_par hx₁ hb₁ hfr₁ hpar₁ hz₁
+    obtain ⟨ν₀, hy, hinv, hsupp⟩ := C.setup_exec hx'b hb' hfr' hpar' hz'
+    exact ⟨ν₀, (ExecCodeDist.of_execWithin hx').seq_pure hy, hinv, fun t ht =>
+      let ⟨htb, hfrt, hmod⟩ := hsupp t ht; ⟨htb, hfrt, hm' ▸ hmod⟩⟩
+  steps_exec ops ν₀ hv hinv :=
+    let ⟨νf, T, hex, hc, hcost⟩ := C.steps_exec ops ν₀ hv hinv
+    ⟨νf, T, hex.bindLastInitParam initRule, hc, hcost⟩
 
 end ObliviousSequenceImpl
 

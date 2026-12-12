@@ -27,11 +27,13 @@ import CslibFrontier.Tactic.SuppCases
 
 This file lifts the zero-bias bidirectional randomized Word-RAM compiler `compileCodeRand` in
 `CslibFrontier.Computability.WordRAM.WordSize.Randomized` (`wordBasis isExact` → `Basis.exact`,
-valid for `2 ≤ w₂`, `w₁ ≤ C * w₂`, and arbitrary oversampling exponent `a : ℕ`, with arbitrary
-non-dyadic `Code.rand` ranges) to fixed-memory randomized Word-RAM data-structure certificates via
-`Cslib.WordRAM.WordSize.compileCodeRand_execCodeDistBounded`, with **fully uniform runtime
-initialization** (`allocSpan`, `initSetup`, and `code` all completely independent of
-`(w₁, w₂, base, space)`), and composes the result with `Cslib.DataStructure.WordRAM.RegisterReduce`:
+valid for `2 ≤ w₂`, `w₁ ≤ C * w₂`, `Fits w₂ w₁` — implicit for non-vacuity in the subroutine
+wrappers since `subWidthReg` carries `w₁` in a `w₂`-bounded state and `fixedRep` / `initInv` embed
+`MultiRel` — and arbitrary oversampling exponent `a : ℕ`, with arbitrary non-dyadic `Code.rand`
+ranges) to fixed-memory randomized Word-RAM data-structure certificates via
+`Cslib.WordRAM.WordSize.compileCodeRand_execCodeDistBounded`, with **uniform runtime
+initialization** (`allocSpan`, `initSetup`, and `code` independent of `(w₁, w₂, base, space)`),
+and composes the result with `Cslib.DataStructure.WordRAM.RegisterReduce`:
 
 1. **Tight access-bounded randomized body bridge (`wrapRandBidirBody`,
    `wrapRandBidirBody_execCodeDistBounded`):** Instantiates the shared `wrapBidirBodyWith` builder
@@ -41,34 +43,44 @@ initialization** (`allocSpan`, `initSetup`, and `code` all completely independen
    needed to chain register-count reduction.
 2. **Uniform `Randomized.StateTransitionImpl` (`adjustRandSubroutineCode`,
    `adjustRandStateTransition`):** Lifts `P.allocSpan` and `P.initSetup` directly at runtime from
-   `srcBase = 0`, reading `w₁` from the trailing initialization parameter register `subWidthReg`
-   (`Fin.snoc params w₁`), preserving `Seed`, `seedLaw`, `seedSlack`, and `singleState` verbatim at
-   tight packed capacity `packedWords cert.space w₁ w₂` (zero trailing slack words). Consumes
+   `srcBase = 0` given `hspan_acc : SpanAccessHyp P w₁ params`, reading `w₁` from the trailing
+   initialization parameter register `subWidthReg` (`Fin.snoc params w₁`), preserving `Seed`,
+   `seedLaw`, `seedSlack`, and `singleState` verbatim at tight packed capacity
+   `packedWords cert.space w₁ w₂` (zero trailing slack words). Consumes caller-supplied
    finite-depth `HasExecRandBounded w₁ cert.space` witnesses (`hsetup_rb`, `hstep_rb`;
-   `cert.setup_exec` and `cert.step_exec` are not consumed).
+   `cert.setup_exec` and `cert.step_exec` are not consumed, so unbounded-depth
+   `ExecCodeDist.loop_geometric` runs are excluded in both regimes). Compose with
+   `Randomized.StateTransitionImpl.bindLastInitParam` to eliminate the extra `w₁` parameter via a
+   write-free 2-register width rule (before or after `.toStandard`).
 3. **Uniform `Randomized.ObliviousSequenceImpl` (`ExecStepsRandBounded`, `saturatingDecode`,
    `adjustObliviousSequence`):** Instantiates `Randomized.ExecStepsBy` and
-   `ObliviousSequenceImpl.HasStepsBy` at finite-depth `ExecRandBounded` witnesses and lifts
-   multi-operation derivations while preserving `S.Contract` verbatim at capacity
-   `packedWords cert.space w₁ w₂`.
-4. **Compositional width-rule combinators (`bindLastInitParamRandStateTransition`,
-   `bindLastInitParamObliviousSequence`):** Eliminate the trailing `w₁` parameter back to `k_init`
-   using any register-only 2-register width rule `initW : Code .exact 2` (before or after register
-   reduction).
-5. **Combined word-size and register-count reduction (`adjustAndReduceRandStateTransition`,
-   `adjustAndReduceObliviousSequence`):** Chains `RegisterReduce.reduceRandStateTransition` and
-   `RegisterReduce.reduceObliviousSequence` onto any source-indexed `SubroutineLayout` plus a
-   physical width parameter register `pWidth` and uniform write-free `srcSpacePhys`, collapsing
-   persistent register state to `L.pBase` at capacity
-   `packedWords cert.space w₁ w₂ + (randBidirRegs r_ds C a + 1)`.
+   `ObliviousSequenceImpl.HasStepsBy` at finite-depth `ExecRandBounded` witnesses (`hsetup_rb`,
+   `hsteps_rb` with per-step `saturatingDecode`; `cert.setup_exec` and `cert.steps_exec` are not
+   consumed) together with `hspan_acc : SpanAccessHyp P w₁ params`, lifting multi-operation
+   derivations while preserving `S.Contract` verbatim at capacity `packedWords cert.space w₁ w₂`.
+   Compose with `Randomized.ObliviousSequenceImpl.bindLastInitParam` to eliminate `w₁` via a
+   write-free 2-register width rule.
+4. **Combined word-size and register-count reduction (`adjustAndReduceRandStateTransition`,
+   `adjustAndReduceRandStateTransitionWithWidthRule`, `adjustAndReduceObliviousSequence`,
+   `adjustAndReduceObliviousSequenceWithWidthRule`):** Chains
+   `RegisterReduce.reduceRandStateTransition` and `RegisterReduce.reduceObliviousSequence` onto any
+   source-indexed `SubroutineLayout` plus a caller-supplied write-free physical span routine
+   `srcSpacePhys` (`PhysSrcSpanHyp`), either reading `w₁` from a physical parameter register
+   `pWidth` (`k_init + 1` parameters, `r_phys ≥ 6` whenever `w₁ ≠ base`, tight
+   `spanTime = srcSpanTime + 22`) or computing `w₁` from a register-only 2-register width rule
+   `initW` (`k_init` parameters, compatible with the minimum `r_phys = 5`, tight
+   `spanTime = srcSpanTime + (T_w + 19) + 2`), collapsing persistent register state to `L.pBase`
+   at capacity `packedWords cert.space w₁ w₂ + (randBidirRegs r_ds C a + 1)`.
 
 Scope note (tracked under `#13297`):
 * **Shrinking-regime `IsLoopUntilFree` and finite-depth witnesses:** In the growing regime
   `w₁ ≤ w₂`, full `Code` (including `Code.loopUntil`) is lifted directly with no `IsLoopUntilFree`
-  premise. In the shrinking regime `w₂ < w₁`, `compileCodeRand_execCodeDistBounded` requires
-  `IsLoopUntilFree` because `ExecCodeDistBounded` has no `loopUntil` iteration constructor, and
-  all wrappers consume caller-supplied finite-depth `HasExecRandBounded` / `ExecStepsRandBounded`
-  witnesses (`hsetup_rb`, `hstep_rb`, `hsteps_rb`).
+  premise, while in the shrinking regime `w₂ < w₁`, `compileCodeRand_execCodeDistBounded` requires
+  `IsLoopUntilFree` because `ExecCodeDistBounded` has no `loopUntil` iteration constructor. In
+  **both** regimes, all wrappers consume caller-supplied finite-depth `HasExecRandBounded` /
+  `ExecStepsRandBounded` witnesses (`hsetup_rb`, `hstep_rb`, `hsteps_rb`, with per-step
+  `saturatingDecode` for oblivious sequences) rather than `cert.setup_exec`, `cert.step_exec`, or
+  `cert.steps_exec`, excluding unbounded-depth `ExecCodeDist.loop_geometric` runs.
 
 ## Main definitions
 
@@ -81,12 +93,11 @@ Scope note (tracked under `#13297`):
 * `Cslib.DataStructure.WordRAM.WordSize.wrapRandBidirBody`, `adjustRandSubroutineCode`,
   `adjustRandStateTransition`, `adjustObliviousSequence`: uniform bidirectional word-size wrappers
   for randomized fixed-memory `StateTransitionImpl` and `ObliviousSequenceImpl`.
-* `Cslib.DataStructure.WordRAM.WordSize.bindLastInitParamRandStateTransition`,
-  `Cslib.DataStructure.WordRAM.WordSize.bindLastInitParamObliviousSequence`: compositional
-  width-rule combinators stripping the trailing initialization parameter.
 * `Cslib.DataStructure.WordRAM.WordSize.adjustAndReduceRandStateTransition`,
-  `Cslib.DataStructure.WordRAM.WordSize.adjustAndReduceObliviousSequence`: combined uniform
-  word-size and register-count reduction corollaries.
+  `Cslib.DataStructure.WordRAM.WordSize.adjustAndReduceRandStateTransitionWithWidthRule`,
+  `Cslib.DataStructure.WordRAM.WordSize.adjustAndReduceObliviousSequence`,
+  `Cslib.DataStructure.WordRAM.WordSize.adjustAndReduceObliviousSequenceWithWidthRule`: combined
+  runtime-`w₁` and 5-register width-rule word-size + register-count reduction corollaries.
 
 ## Main results
 
@@ -121,8 +132,9 @@ abbrev randStepFactor (C a w₁ w₂ maxBits : ℕ) : ℕ :=
 abbrev randBodyOverhead (r C a w₁ w₂ : ℕ) : ℕ :=
   if w₁ ≤ w₂ then randBidirOverhead r C a else 2
 
-/-- Additive setup overhead of `adjustRandSubroutineCode` outside the compiled `P.allocSpan` and
-`P.initSetup` step counts (constant in `base`, `space`, and `w₁`). -/
+/-- Additive setup overhead of `adjustRandSubroutineCode` outside the scaled `P.allocSpan` and
+`P.initSetup` step counts (independent of `base` and `space`, and piecewise-constant across
+`w₁ ≤ w₂` vs. `w₂ < w₁`). -/
 abbrev randSetupOverhead (r C a k_init w₁ w₂ : ℕ) : ℕ :=
   uniformInitPrefixSteps r (3 * oversampleCap C a) k_init +
     detBodyOverhead r (oversampleCap C a) w₁ w₂ +
@@ -286,7 +298,6 @@ private theorem randSub_setup_exec_gen {isExact : Bool}
     {C a r_ds k_init base space spanTime w₁ w₂ : ℕ} {α : Type z} {params : Fin k_init → ℕ}
     {setupTime : ℝ≥0∞} (P : SubroutineCode (wordBasis isExact) r_ds k_init)
     (inRegs outRegs : List (Fin r_ds)) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hS_fit_w₁ : w₁ < w₂ → Fits w₁ space)
     (hfit_end : Fits w₂ (base + packedWords space w₁ w₂))
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     (hpar_frontier : ∀ j, P.initParams j = P.frontierReg → params j = 0)
@@ -296,9 +307,7 @@ private theorem randSub_setup_exec_gen {isExact : Bool}
       ∃ x₁, ExecWithin w₁ P.allocSpan x x₁ spanTime ∧ x₁.mem = x.mem ∧
         x₁.regs P.baseReg = 0 ∧ x₁.regs P.frontierReg = space ∧
         ∀ j, x₁.regs (P.initParams j) = params j)
-    (hspan_acc : ∀ {x y n}, x.Bounded w₁ → x.regs P.frontierReg = 0 →
-      (∀ j, x.regs (P.initParams j) = params j) →
-      Exec w₁ P.allocSpan x y n → ExecBoundedExact w₁ 0 P.allocSpan x y n)
+    (hspan_acc : SpanAccessHyp P w₁ params)
     (getData : α → Data r_ds) (Propν : PMF α → Prop)
     (hsetup_rb : ∀ {x₁ : Data r_ds},
       x₁.Bounded w₁ → x₁.regs P.baseReg = 0 → x₁.regs P.frontierReg = space →
@@ -325,25 +334,16 @@ private theorem randSub_setup_exec_gen {isExact : Bool}
         fixedDecode r_ds D base space w₁ w₂ p.2 = getData p.1 ∧
         Modifies (Block.mk base (packedWords space w₁ w₂)).footprint x₂.mem p.2.mem := by
   set D := 3 * oversampleCap C a
-  have hpar_j (j : Fin k_init) : x₂.regs (lane r_ds D (P.initParams j)) = params j := by
-    simpa [uniformInitParams] using hpar₂ (Fin.castSucc j)
-  have hw_eq : x₂.regs (subWidthReg r_ds D) = w₁ := by
-    simpa [uniformInitParams] using hpar₂ (Fin.last k_init)
-  have hpar_w₁ : ∀ j, Fits w₁ (params j) := fun j =>
-    (lt_or_ge w₁ w₂).elim (fun h => hparams_w₁ h j) fun h => (hpar_j j ▸ hx₂.1 _).mono h
-  have hS_w₂ : Fits w₂ space :=
-    (lt_or_ge w₁ w₂).elim (fun h => (hS_fit_w₁ h).mono h.le) fun h =>
-      hfit_end.of_le ((le_packedWords_of_le (by omega) h).trans (Nat.le_add_left _ _))
   obtain ⟨u, xV, hpre, hub, hum, hru, hxVb, hxVb_r, hxVf_r, hxVp_r, hxVm⟩ :=
     uniformSpanPrefix_execBounded (cap := oversampleCap C a) (S := space) P hw₂
-      (cap_mul_le (a := a) hC) hpar_w₁ hpar_frontier hspan_exec hspan_acc hx₂ hb₂ hw_eq hpar_j hz₂
+      (cap_mul_le (a := a) hC) hparams_w₁ hpar_frontier hspan_exec hspan_acc hx₂ hb₂ hpar₂ hz₂
   obtain ⟨ν₀, hrb, hfr_all, hprop⟩ :=
     hsetup_rb hxVb hxVb_r hxVf_r hxVp_r fun _ _ => congrFun hxVm _
   obtain ⟨μ, hcd, hsupp, hmap_eq⟩ := execCodeDistBounded_seq_bounded hw₂ hC hfit_end.le hlf_init
     (setFrontierFromLimb_isRegOnlyCode r_ds D P.frontierReg) hpre hub hum
     (fun k _ => congrFun hxVm k) hru hrb fun v hvb hvr hvmem => by
       obtain ⟨q, hq, hqd⟩ := (PMF.mem_support_map_iff ..).mp hvmem
-      obtain ⟨y, hy, hyb, hym, hfr, hry, _⟩ := setFrontierFromLimb_exec P.frontierReg hw₂ hS_w₂
+      obtain ⟨y, hy, hyb, hym, hfr, hry, _⟩ := setFrontierFromLimb_exec P.frontierReg hw₂
         hfit_end hvb hvr (hqd ▸ hfr_all q hq)
       exact ⟨y, hy, hyb, hym, hry, hfr⟩
   let π := pmfPullback ν₀ μ getData (fixedDecode r_ds D base space w₁ w₂)
@@ -407,14 +407,11 @@ private theorem randSub_setup_execBounded {isExact : Bool}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : Randomized.StateTransitionImpl P D w₁ 0 params s₀)
     (inRegs outRegs : List (Fin r_ds)) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hS_fit_w₁ : w₁ < w₂ → Fits w₁ cert.space)
     (hfit_end : Fits w₂ (base + packedWords cert.space w₁ w₂))
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     (hpar_frontier : ∀ j, P.initParams j = P.frontierReg → params j = 0)
     (hlf_init : w₂ < w₁ → IsLoopUntilFree P.initSetup)
-    (hspan_acc : ∀ {x y n}, x.Bounded w₁ → x.regs P.frontierReg = 0 →
-      (∀ j, x.regs (P.initParams j) = params j) →
-      Exec w₁ P.allocSpan x y n → ExecBoundedExact w₁ 0 P.allocSpan x y n)
+    (hspan_acc : SpanAccessHyp P w₁ params)
     (hsetup_rb : RandStateSetupHyp cert)
     {x₂ : Data (randBidirRegs r_ds C a)} (hx₂ : x₂.Bounded w₂)
     (hb₂ : x₂.regs (subBaseReg r_ds (3 * oversampleCap C a)) = base)
@@ -436,7 +433,7 @@ private theorem randSub_setup_execBounded {isExact : Bool}
         F * cert.potential p.1 (fixedDecode r_ds d base S w₁ w₂ p.2) ≤ F * cert.initPotential ∧
         Modifies (Block.mk base (packedWords S w₁ w₂)).footprint x₂.mem p.2.mem := by
   obtain ⟨π, hex, ⟨hseed, hrep_all⟩, hsupp⟩ := randSub_setup_exec_gen P inRegs outRegs hw₂ hC
-    hS_fit_w₁ hfit_end hparams_w₁ hpar_frontier hlf_init
+    hfit_end hparams_w₁ hpar_frontier hlf_init
     (fun hx hfr hp => by simpa using cert.span_exec hx hfr hp) hspan_acc Prod.snd
     (fun ν => (∀ θ, (ν.map Prod.fst) θ ≤ cert.seedSlack * cert.seedLaw θ) ∧
       ∀ p ∈ ν.support, cert.rep p.1 s₀ p.2 ∧ cert.potential p.1 p.2 ≤ cert.initPotential)
@@ -625,17 +622,19 @@ from `w₁` to `w₂` (`2 ≤ w₂`, `w₁ ≤ C * w₂`, arbitrary oversampling
 `seedLaw`, `seedSlack`, and `singleState` verbatim. The compiled `SubroutineCode`
 (`adjustRandSubroutineCode isExact C a P inRegs outRegs`) is completely independent of
 `(w₁, w₂, base, cert.space)` and reads `w₁` from its trailing initialization parameter register
-`subWidthReg` (`Fin.snoc params w₁`). Supports full `Code` (including `Code.loopUntil`) when
-`w₁ ≤ w₂`; `IsLoopUntilFree` is required only in the shrinking regime `w₂ < w₁`. Compose with
-`bindLastInitParamRandStateTransition` to eliminate the extra `w₁` parameter via a width rule, and
-use `.toStandard` to lift to `Basis.standard`. -/
+`subWidthReg` (`Fin.snoc params w₁`). `Fits w₂ w₁` is implicit for non-vacuity. Requires
+`hspan_acc : SpanAccessHyp P w₁ params` and caller-supplied finite-depth `HasExecRandBounded`
+witnesses `hsetup_rb`/`hstep_rb` in place of `cert.setup_exec`/`cert.step_exec` (excluding
+unbounded-depth `ExecCodeDist.loop_geometric` runs in both regimes; `IsLoopUntilFree` is required
+only when `w₂ < w₁`, tracked under `#13297`). Compose with
+`Randomized.StateTransitionImpl.bindLastInitParam` to eliminate `w₁` via a write-free 2-register
+width rule, and use `.toStandard` to lift to `Basis.standard`. -/
 @[expose] noncomputable def adjustRandStateTransition {isExact : Bool}
     {C a r_ds k_init base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : Randomized.StateTransitionImpl P D w₁ 0 params s₀)
     (inRegs outRegs : List (Fin r_ds)) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hS_fit_w₁ : w₁ < w₂ → Fits w₁ cert.space)
     (hfit_end : Fits w₂ (base + packedWords cert.space w₁ w₂))
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     (hpar_frontier : ∀ j, P.initParams j = P.frontierReg → params j = 0)
@@ -647,9 +646,7 @@ use `.toStandard` to lift to `Basis.standard`. -/
       cert.decode o r₁ = cert.decode o r₂)
     (hlf_init : w₂ < w₁ → IsLoopUntilFree P.initSetup)
     (hlf_code : w₂ < w₁ → IsLoopUntilFree P.code)
-    (hspan_acc : ∀ {x y n}, x.Bounded w₁ → x.regs P.frontierReg = 0 →
-      (∀ j, x.regs (P.initParams j) = params j) →
-      Exec w₁ P.allocSpan x y n → ExecBoundedExact w₁ 0 P.allocSpan x y n)
+    (hspan_acc : SpanAccessHyp P w₁ params)
     (hsetup_rb : RandStateSetupHyp cert) (hstep_rb : RandStateStepHyp cert w₂ outRegs) :
     Randomized.StateTransitionImpl
       (adjustRandSubroutineCode isExact C a P inRegs outRegs)
@@ -687,12 +684,14 @@ use `.toStandard` to lift to `Basis.standard`. -/
   clear_nodup := subClear_nodup r_ds (3 * oversampleCap C a)
   params_not_clear := subParams_not_clear P.initParams
   incCur_eval := subIncCur_eval
-  span_exec hx hfr hpar := uniformAllocSpan_exec (cap := oversampleCap C a) P hw₂
-    (cap_mul_le (a := a) hC) hS_fit_w₁ hfit_end hparams_w₁ hpar_frontier
-    (fun hx' hfr' hp' => by simpa using cert.span_exec hx' hfr' hp') hspan_acc hx hfr hpar
+  span_exec hx hfr hpar :=
+    let ⟨x₁, he, hrest⟩ := uniformAllocSpan_exec (cap := oversampleCap C a) P hw₂
+      (cap_mul_le (a := a) hC) hfit_end hparams_w₁ hpar_frontier
+      (fun hx' hfr' hp' => by simpa using cert.span_exec hx' hfr' hp') hspan_acc hx hfr hpar
+    ⟨x₁, he.toExecWithin, hrest⟩
   setup_exec hx₂ hb₂ _ hpar₂ hz₂ := by
     obtain ⟨ν₀', hex, hseed, hsupp⟩ := randSub_setup_execBounded cert inRegs outRegs hw₂ hC
-      hS_fit_w₁ hfit_end hparams_w₁ hpar_frontier hlf_init hspan_acc hsetup_rb hx₂ hb₂ hpar₂ hz₂
+      hfit_end hparams_w₁ hpar_frontier hlf_init hspan_acc hsetup_rb hx₂ hb₂ hpar₂ hz₂
     exact ⟨ν₀', hex.toExecCodeDist, hseed, hsupp⟩
   step_exec o ν' hsingle hseed hsupp := by
     obtain ⟨μ', T', hstep, hseed', hsingle', hamort⟩ := randSub_step_execBounded cert inRegs outRegs
@@ -700,79 +699,18 @@ use `.toStandard` to lift to `Basis.standard`. -/
     exact ⟨μ', T', fun t ht => ⟨(hstep t ht).1.toExecCodeDist, (hstep t ht).2⟩, hseed', hsingle',
       hamort⟩
 
-/-- Compositional width-rule combinator eliminating the trailing initialization parameter
-`Fin.last k_init` of any exact-basis `Randomized.StateTransitionImpl` via a register-only
-2-register rule `initW`, preserving `Seed`, `seedLaw`, `seedSlack`, `singleState`, `space`,
-`charge`, `rep`, and `code`. -/
-@[expose] noncomputable def bindLastInitParamRandStateTransition {r k_init w base v T_w : ℕ}
-    {P : SubroutineCode .exact r (k_init + 1)} {D : StateTransitionSpec.{u, v, z}}
-    {params : Fin k_init → ℕ} {s₀ : D.State}
-    (cert : Randomized.StateTransitionImpl P D w base (Fin.snoc params v) s₀)
-    (initW : Code .exact 2) (hreg : IsRegOnlyCode initW)
-    (hinitW : ∀ x : Data 2, x.Bounded w → ∃ y, ExecWithin w initW x y T_w ∧ y.regs 0 = v)
-    (hlast_base : P.initParams (Fin.last k_init) ≠ P.baseReg)
-    (hlast_fr : P.initParams (Fin.last k_init) ≠ P.frontierReg)
-    (hlast_par : ∀ j : Fin k_init, P.initParams (Fin.last k_init) ≠ P.initParams (Fin.castSucc j)) :
-    Randomized.StateTransitionImpl (bindLastInitParam P initW) D w base params s₀ where
-  Seed := cert.Seed
-  seedLaw := cert.seedLaw
-  seedSlack := cert.seedSlack
-  seedSlack_ne_top := cert.seedSlack_ne_top
-  space := cert.space
-  spanTime := T_w + cert.spanTime
-  setupTime := (T_w : ℝ≥0∞) + cert.setupTime
-  initPotential := cert.initPotential
-  charge := cert.charge
-  rep := cert.rep
-  potential := cert.potential
-  encode := cert.encode
-  argMatch := cert.argMatch
-  decode := cert.decode
-  singleState := cert.singleState
-  bounded := cert.bounded
-  arguments_fit := cert.arguments_fit
-  encode_matches := cert.encode_matches
-  rep_supported := cert.rep_supported
-  potential_supported := cert.potential_supported
-  clear_nodup := cert.clear_nodup
-  params_not_clear j := cert.params_not_clear (Fin.castSucc j)
-  incCur_eval := cert.incCur_eval
-  span_exec {x} hx hfr hpar := by
-    have hcl := cert.clear_nodup
-    have hpc := cert.params_not_clear
-    simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hcl hpc
-    obtain ⟨x', hx', hx'b, hm', hv', hout⟩ := bindLastInitParam_prefix_exec (L := 0) P hreg
-      (hpc (Fin.last k_init)).1 hinitW hx
-    obtain ⟨x₁, hx₁, hm₁, hb₁, hfr₁, hpar₁⟩ := cert.span_exec hx'b
-      ((hout P.frontierReg hlast_fr.symm (Ne.symm hcl.1.2.2.2)).trans hfr)
-      (Fin.lastCases (by simpa using hv') fun j => by
-        simpa using (hout _ (hlast_par j).symm (hpc (Fin.castSucc j)).1).trans (hpar j))
-    exact ⟨x₁, hx'.toExecWithin.seq hx₁, hm₁.trans hm', hb₁, hfr₁,
-      fun j => by simpa [bindLastInitParam] using hpar₁ (Fin.castSucc j)⟩
-  setup_exec {x₁} hx₁ hb₁ hfr₁ hpar₁ hz₁ := by
-    have hcl := cert.clear_nodup
-    have hpc := cert.params_not_clear
-    simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hcl hpc
-    obtain ⟨x', hx', hx'b, hm', hv', hout⟩ := bindLastInitParam_prefix_exec (L := 0) P hreg
-      (hpc (Fin.last k_init)).1 hinitW hx₁
-    obtain ⟨ν₀, hy, hseed, hsupp⟩ := cert.setup_exec hx'b
-      ((hout P.baseReg hlast_base.symm (Ne.symm hcl.1.2.2.1)).trans hb₁)
-      ((hout P.frontierReg hlast_fr.symm (Ne.symm hcl.1.2.2.2)).trans hfr₁)
-      (Fin.lastCases (by simpa using hv') fun j => by
-        simpa using (hout _ (hlast_par j).symm (hpc (Fin.castSucc j)).1).trans (hpar₁ j))
-      (fun a ha => (congrFun hm' a).trans (hz₁ a ha))
-    refine ⟨ν₀, (ExecCodeDist.of_execWithin hx'.toExecWithin).seq_pure hy, hseed, fun p hp => ?_⟩
-    obtain ⟨hfrp, hrep, hpot, hmod⟩ := hsupp p hp
-    exact ⟨hfrp, hrep, hpot, hm' ▸ hmod⟩
-  step_exec := cert.step_exec
-
-/-- Uniform runtime-`w₁` wrapper composing `adjustRandStateTransition` with
+/-- Runtime-`w₁` wrapper composing `adjustRandStateTransition` with
 `RegisterReduce.reduceRandStateTransition` on a source-indexed `SubroutineLayout` plus a physical
-width parameter register `pWidth` and uniform write-free `srcSpacePhys`, collapsing persistent
-register state to `L.pBase` at capacity
-`packedWords cert.space w₁ w₂ + (randBidirRegs r_ds C a + 1)`. Its compiled `SubroutineCode` is
-completely independent of `(w₁, w₂, base, cert.space)`. `IsLoopUntilFree` is required only in the
-shrinking regime `w₂ < w₁`. -/
+width parameter register `pWidth` and caller-supplied write-free `r_phys`-register span routine
+`srcSpacePhys` (`PhysSrcSpanHyp`; the reduced outer `allocSpan` wraps `srcSpacePhys` with
+`packedEndReg` rather than compiling `P.allocSpan`), collapsing persistent register state to
+`L.pBase` at capacity `packedWords cert.space w₁ w₂ + (randBidirRegs r_ds C a + 1)` and tight
+`spanTime = srcSpanTime + 22`. Relative to parameter-independent `srcSpacePhys`, the compiled
+`SubroutineCode` is independent of `(w₁, w₂, base, cert.space)`. `Fits w₂ w₁` is implicit for
+non-vacuity. Requires `hspan_acc : SpanAccessHyp P w₁ params` and finite-depth
+`HasExecRandBounded` witnesses `hsetup_rb`/`hstep_rb` in place of `cert.setup_exec`/`cert.step_exec`
+(excluding unbounded-depth `ExecCodeDist.loop_geometric` runs in both regimes; `IsLoopUntilFree` is
+required only when `w₂ < w₁`, tracked under `#13297`). -/
 noncomputable abbrev adjustAndReduceRandStateTransition {isExact : Bool}
     {C a r_ds k_init r_phys base w₁ w₂ srcSpanTime : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
@@ -782,18 +720,12 @@ noncomputable abbrev adjustAndReduceRandStateTransition {isExact : Bool}
     (hpw_clear : pWidth ∉ [L.pCur, L.p0, L.p1]) (hpw_fr : pWidth ≠ L.pFrontier)
     (srcSpacePhys : Code .exact r_phys)
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hS_fit_w₁ : w₁ < w₂ → Fits w₁ cert.space)
     (hfit_total : Fits w₂ (base + (packedWords cert.space w₁ w₂ + (randBidirRegs r_ds C a + 1))))
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
-    (hcompat : InitParamsCompat P 0 cert.space params)
+    (hpar_inj : ∀ j₁ j₂, P.initParams j₁ = P.initParams j₂ → params j₁ = params j₂)
     (hpar_fr0 : ∀ j, P.initParams j = P.frontierReg → params j = 0)
-    (hsrcSpan : ∀ {x : Data r_phys}, x.Bounded w₂ → x.regs L.pFrontier = base →
-      (∀ j, x.regs (Fin.snoc (α := fun _ => Fin r_phys) L.initPhys pWidth j) =
-        Fin.snoc (α := fun _ => ℕ) params w₁ j) →
-      ∃ x₁, ExecWithin w₂ srcSpacePhys x x₁ srcSpanTime ∧ x₁.mem = x.mem ∧
-        x₁.regs L.pBase = base ∧ x₁.regs L.pFrontier = cert.space ∧
-        ∀ j, x₁.regs (Fin.snoc (α := fun _ => Fin r_phys) L.initPhys pWidth j) =
-          Fin.snoc (α := fun _ => ℕ) params w₁ j)
+    (hsrcSpan : PhysSrcSpanHyp L.pBase L.pFrontier (Fin.snoc L.initPhys pWidth) srcSpacePhys w₂
+      base cert.space srcSpanTime (Fin.snoc params w₁))
     (hin_cov : ∀ i, P.input i = true → ∃ p ∈ L.inPairs, p.2 = i)
     (hin_only : ∀ p ∈ L.inPairs, P.input p.2 = true)
     (hin_fit_w₂ : w₂ < w₁ → ∀ {s} (o), D.valid s o → ∀ i, P.input i = true →
@@ -802,9 +734,7 @@ noncomputable abbrev adjustAndReduceRandStateTransition {isExact : Bool}
       cert.decode o r₁ = cert.decode o r₂)
     (hlf_init : w₂ < w₁ → IsLoopUntilFree P.initSetup)
     (hlf_code : w₂ < w₁ → IsLoopUntilFree P.code)
-    (hspan_acc : ∀ {x y n}, x.Bounded w₁ → x.regs P.frontierReg = 0 →
-      (∀ j, x.regs (P.initParams j) = params j) →
-      Exec w₁ P.allocSpan x y n → ExecBoundedExact w₁ 0 P.allocSpan x y n)
+    (hspan_acc : SpanAccessHyp P w₁ params)
     (hsetup_rb : RandStateSetupHyp cert)
     (hstep_rb : RandStateStepHyp cert w₂ (L.outPairs.map Prod.fst)) :=
   let d := 3 * oversampleCap C a
@@ -817,30 +747,145 @@ noncomputable abbrev adjustAndReduceRandStateTransition {isExact : Bool}
   let hout_cov' : ∀ o (r₁ r₂ : Fin r_ds → ℕ), (∀ i ∈ outRegs, r₁ i = r₂ i) →
       cert.decode o r₁ = cert.decode o r₂ := fun o _ _ h =>
     hout_cov o _ _ fun p hp => h p.1 (List.mem_map_of_mem hp)
-  let C_adj := adjustRandStateTransition cert inRegs outRegs hw₂ hC hS_fit_w₁ hfit_end hparams_w₁
+  let C_adj := adjustRandStateTransition cert inRegs outRegs hw₂ hC hfit_end hparams_w₁
     hpar_fr0 hin_cov' hin_only' hin_fit_w₂ hout_cov' hlf_init hlf_code hspan_acc hsetup_rb hstep_rb
   let L' := liftSubroutineLayoutUniform d L pWidth hpw_clear hpw_fr
   reduceRandStateTransition (L_addr := base + packed) exactAdditiveSimExact arity_le_two_exact
-    { C_adj with
-      spanTime := max C_adj.spanTime (srcSpanTime + 23)
-      span_exec := fun hx hfr hpar =>
-        let ⟨x₁, he, hrest⟩ := C_adj.span_exec hx hfr hpar
-        ⟨x₁, he.mono (Nat.le_max_left ..), hrest⟩ }
-    L' (uniformAllocSpanPhys L' srcSpacePhys)
+    C_adj L' (uniformAllocSpanPhys L' srcSpacePhys)
     (laneArgMatch_of_inPairs cert.encode_matches hin_cov)
     (laneInput_lift_only hin_only)
     (fun o _ _ h => laneDecode_congr_outPairs cert.decode o h)
-    (subInitParamsCompat hcompat.1 rfl rfl rfl)
+    (subInitParamsCompat hpar_inj rfl rfl rfl)
     (FitsLayout.of_bound (base := base) (by omega) (by fits)
       (by rw [fits_iff] at hfit_total; omega))
-    hfit_total
-    (fun hx hfr hpar => by
-      obtain ⟨y, hy, hrest⟩ := uniformAllocSpanPhys_exec L' srcSpacePhys (by omega) hfit_end
-        hsrcSpan hx hfr hpar
-      exact ⟨y, hy.mono (Nat.le_max_right ..), hrest⟩)
+    hfit_total (spanTimePhys := srcSpanTime + 20)
+    (fun hx hfr hpar => uniformAllocSpanPhys_exec L' srcSpacePhys (by omega) hfit_end hsrcSpan hx
+      hfr hpar)
     (fun hx₂ hb₂ _ hpar₂ hz₂ => by
-      exact randSub_setup_execBounded cert inRegs outRegs hw₂ hC hS_fit_w₁ hfit_end hparams_w₁
+      exact randSub_setup_execBounded cert inRegs outRegs hw₂ hC hfit_end hparams_w₁
         hpar_fr0 hlf_init hspan_acc hsetup_rb hx₂ hb₂ hpar₂ hz₂)
+    (fun o ν' hs hse hsu => by
+      exact randSub_step_execBounded cert inRegs outRegs hw₂ hC hfit_end.le hin_cov' hin_only'
+        hout_cov' hlf_code hstep_rb o ν' hs hse hsu)
+
+private theorem randSub_setup_execBounded_withWidthRule {isExact : Bool}
+    {C a r_ds k_init base w₁ w₂ T_w : ℕ}
+    {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
+    {params : Fin k_init → ℕ} {s₀ : D.State}
+    (cert : Randomized.StateTransitionImpl P D w₁ 0 params s₀)
+    (inRegs outRegs : List (Fin r_ds)) (initW : Code .exact 2)
+    (hreg : IsRegOnlyCode initW) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hinitW : ∀ x : Data 2, x.Bounded w₂ → ∃ y, ExecWithin w₂ initW x y T_w ∧ y.regs 0 = w₁)
+    (hfit_end : Fits w₂ (base + packedWords cert.space w₁ w₂))
+    (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
+    (hpar_fr0 : ∀ j, P.initParams j = P.frontierReg → params j = 0)
+    (hlf_init : w₂ < w₁ → IsLoopUntilFree P.initSetup)
+    (hspan_acc : SpanAccessHyp P w₁ params)
+    (hsetup_rb : RandStateSetupHyp cert)
+    {x₂ : Data (randBidirRegs r_ds C a)} (hx₂ : x₂.Bounded w₂)
+    (hb₂ : x₂.regs (subBaseReg r_ds (3 * oversampleCap C a)) = base)
+    (hfr₂ : x₂.regs (subFrontierReg r_ds (3 * oversampleCap C a)) =
+      base + packedWords cert.space w₁ w₂)
+    (hpar₂ : ∀ j, x₂.regs (((adjustRandSubroutineCode isExact C a P inRegs
+      outRegs).bindLastInitParam initW).initParams j) = params j)
+    (hz₂ : ∀ k ∈ (Block.mk base (packedWords cert.space w₁ w₂)).footprint, x₂.mem k = 0) :
+    let d := 3 * oversampleCap C a
+    let S := cert.space
+    let F := randStepFactor C a w₁ w₂ (maxConstBits P.code)
+    let P' := (adjustRandSubroutineCode isExact C a P inRegs outRegs).bindLastInitParam initW
+    ∃ ν₀' : PMF (cert.Seed × Data (randBidirRegs r_ds C a)),
+      ExecCodeDistBounded w₂ (base + packedWords S w₁ w₂) P'.initSetup x₂ (ν₀'.map Prod.snd)
+        ((T_w : ℝ≥0∞) +
+          ((randStepFactor C a w₁ w₂ (maxConstBits P.initSetup) : ℝ≥0∞) * cert.setupTime +
+            ((detStepFactor (oversampleCap C a) w₁ w₂ (maxConstBits P.allocSpan) * cert.spanTime +
+              randSetupOverhead r_ds C a k_init w₁ w₂ : ℕ) : ℝ≥0∞))) ∧
+      (∀ θ, (ν₀'.map Prod.fst) θ ≤ cert.seedSlack * cert.seedLaw θ) ∧
+      ∀ p ∈ ν₀'.support, p.2.regs (subFrontierReg r_ds d) = base + packedWords S w₁ w₂ ∧
+        fixedRep r_ds d base S w₁ w₂ (cert.rep p.1) s₀ p.2 ∧
+        F * cert.potential p.1 (fixedDecode r_ds d base S w₁ w₂ p.2) ≤ F * cert.initPotential ∧
+        Modifies (Block.mk base (packedWords S w₁ w₂)).footprint x₂.mem p.2.mem := by
+  obtain ⟨x', hx', hx'b, hm', hb', _, hpar', hz'⟩ :=
+    adjustSubroutineCodeWith_bindLastInitParam_setup_args_bounded hreg hinitW hx₂ hb₂ hfr₂ hpar₂ hz₂
+  obtain ⟨ν₀', hex, hseed, hsupp⟩ := randSub_setup_execBounded cert inRegs outRegs hw₂ hC
+    hfit_end hparams_w₁ hpar_fr0 hlf_init hspan_acc hsetup_rb hx'b hb' hpar' hz'
+  exact ⟨ν₀', (ExecCodeDistBounded.of_execBounded hx').seq_pure hex, hseed, fun p hp =>
+    let ⟨hfrp, hrep, hpot, hmod⟩ := hsupp p hp; ⟨hfrp, hrep, hpot, hm' ▸ hmod⟩⟩
+
+/-- Width-rule wrapper composing `Randomized.StateTransitionImpl.bindLastInitParam` +
+`adjustRandStateTransition` with `RegisterReduce.reduceRandStateTransition` on a `k_init`-parameter
+`SubroutineLayout` (compatible with the minimum `r_phys = 5`, without needing a 6th physical width
+register). Takes a caller-supplied register-only 2-register width rule `initW` (`hinitW`) and
+write-free `r_phys`-register span routine `srcSpacePhys` (`PhysSrcSpanHyp`; the reduced outer
+`allocSpan` wraps `srcSpacePhys` with `packedEndWithWidthRule` rather than compiling `P.allocSpan`),
+giving tight `spanTime = srcSpanTime + (T_w + 19) + 2`. Relative to parameter-independent `initW`
+and `srcSpacePhys`, the compiled `SubroutineCode` is independent of `(w₁, w₂, base, cert.space)`.
+`Fits w₂ w₁` is implicit for non-vacuity. Requires `hspan_acc : SpanAccessHyp P w₁ params` and
+finite-depth `HasExecRandBounded` witnesses `hsetup_rb`/`hstep_rb` in place of
+`cert.setup_exec`/`cert.step_exec` (excluding unbounded-depth `ExecCodeDist.loop_geometric` runs in
+both regimes; `IsLoopUntilFree` is required only when `w₂ < w₁`, tracked under `#13297`). -/
+noncomputable abbrev adjustAndReduceRandStateTransitionWithWidthRule {isExact : Bool}
+    {C a r_ds k_init r_phys base w₁ w₂ srcSpanTime T_w : ℕ}
+    {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
+    {params : Fin k_init → ℕ} {s₀ : D.State}
+    (cert : Randomized.StateTransitionImpl P D w₁ 0 params s₀)
+    (L : SubroutineLayout r_ds k_init r_phys) (initW : Code .exact 2)
+    (srcSpacePhys : Code .exact r_phys)
+    (hreg : IsRegOnlyCode initW) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hinitW : ∀ x : Data 2, x.Bounded w₂ → ∃ y, ExecWithin w₂ initW x y T_w ∧ y.regs 0 = w₁)
+    (hfit_total : Fits w₂ (base + (packedWords cert.space w₁ w₂ + (randBidirRegs r_ds C a + 1))))
+    (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
+    (hpar_inj : ∀ j₁ j₂, P.initParams j₁ = P.initParams j₂ → params j₁ = params j₂)
+    (hpar_fr0 : ∀ j, P.initParams j = P.frontierReg → params j = 0)
+    (hsrcSpan : PhysSrcSpanHyp L.pBase L.pFrontier L.initPhys srcSpacePhys w₂ base cert.space
+      srcSpanTime params)
+    (hin_cov : ∀ i, P.input i = true → ∃ p ∈ L.inPairs, p.2 = i)
+    (hin_only : ∀ p ∈ L.inPairs, P.input p.2 = true)
+    (hin_fit_w₂ : w₂ < w₁ → ∀ {s} (o), D.valid s o → ∀ i, P.input i = true →
+      Fits w₂ (cert.encode o i))
+    (hout_cov : ∀ o (r₁ r₂ : Fin r_ds → ℕ), (∀ p ∈ L.outPairs, r₁ p.1 = r₂ p.1) →
+      cert.decode o r₁ = cert.decode o r₂)
+    (hlf_init : w₂ < w₁ → IsLoopUntilFree P.initSetup)
+    (hlf_code : w₂ < w₁ → IsLoopUntilFree P.code)
+    (hspan_acc : SpanAccessHyp P w₁ params)
+    (hsetup_rb : RandStateSetupHyp cert)
+    (hstep_rb : RandStateStepHyp cert w₂ (L.outPairs.map Prod.fst)) :=
+  let d := 3 * oversampleCap C a
+  let inRegs := L.inPairs.map Prod.snd
+  let outRegs := L.outPairs.map Prod.fst
+  let packed := packedWords cert.space w₁ w₂
+  let hfit_end : Fits w₂ (base + packed) := by fits
+  let hin_cov' := laneInput_cov_map hin_cov
+  let hin_only' := laneInput_only_map hin_only
+  let hout_cov' : ∀ o (r₁ r₂ : Fin r_ds → ℕ), (∀ i ∈ outRegs, r₁ i = r₂ i) →
+      cert.decode o r₁ = cert.decode o r₂ := fun o _ _ h =>
+    hout_cov o _ _ fun p hp => h p.1 (List.mem_map_of_mem hp)
+  let hdisj := subWidthReg_disjoint r_ds d
+  let C_bind := (adjustRandStateTransition cert inRegs outRegs hw₂ hC hfit_end hparams_w₁
+      hpar_fr0 hin_cov' hin_only' hin_fit_w₂ hout_cov' hlf_init hlf_code hspan_acc hsetup_rb
+      hstep_rb).bindLastInitParam
+    initW (fun x hx => let ⟨y, hy, hy0⟩ := hinitW x hx
+      ⟨y, hy, execWithin_mem_eq_of_isRegOnlyCode hreg hy, hy0⟩)
+    (by simpa only [adjustRandSubroutineCode, adjustSubroutineCodeWith, uniformInitParams,
+      Fin.snoc_last] using hdisj.1)
+    (by simpa only [adjustRandSubroutineCode, adjustSubroutineCodeWith, uniformInitParams,
+      Fin.snoc_last] using hdisj.2.1)
+    (fun j => by simpa only [adjustRandSubroutineCode, adjustSubroutineCodeWith, uniformInitParams,
+      Fin.snoc_last, Fin.snoc_castSucc] using hdisj.2.2 (P.initParams j))
+  let L' := liftSubroutineLayout d L
+  reduceRandStateTransition (L_addr := base + packed) exactAdditiveSimExact arity_le_two_exact
+    C_bind L' (uniformAllocSpanPhysWithWidthRule L' initW srcSpacePhys)
+    (laneArgMatch_of_inPairs cert.encode_matches hin_cov)
+    (laneInput_lift_only hin_only)
+    (fun o _ _ h => laneDecode_congr_outPairs cert.decode o h)
+    ((subInitParamsCompat (w₁ := w₁) hpar_inj rfl rfl rfl).bindLastInitParam initW)
+    (FitsLayout.of_bound (base := base) (by omega) (by fits)
+      (by rw [fits_iff] at hfit_total; omega))
+    hfit_total (spanTimePhys := srcSpanTime + (T_w + 19))
+    (fun hx hfr hpar => uniformAllocSpanPhysWithWidthRule_exec L' initW srcSpacePhys hreg
+      (by omega) hinitW hfit_end hsrcSpan hx hfr hpar)
+    (fun hx₂ hb₂ hfr₂ hpar₂ hz₂ => by
+      exact randSub_setup_execBounded_withWidthRule cert inRegs outRegs initW hreg hw₂ hC hinitW
+        hfit_end hparams_w₁ hpar_fr0 hlf_init hspan_acc hsetup_rb hx₂ hb₂ hfr₂ hpar₂ hz₂)
     (fun o ν' hs hse hsu => by
       exact randSub_step_execBounded cert inRegs outRegs hw₂ hC hfit_end.le hin_cov' hin_only'
         hout_cov' hlf_code hstep_rb o ν' hs hse hsu)
@@ -1011,14 +1056,11 @@ private theorem oblivSub_setup_execBounded {isExact : Bool}
     {S_spec : DataStructure.ObliviousSequenceSpec.{u, v}} {params : Fin k_init → ℕ}
     (cert : Randomized.ObliviousSequenceImpl.{u, v, z} P S_spec w₁ 0 params)
     (inRegs outRegs : List (Fin r_ds)) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hS_fit_w₁ : w₁ < w₂ → Fits w₁ cert.space)
     (hfit_end : Fits w₂ (base + packedWords cert.space w₁ w₂))
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     (hpar_frontier : ∀ j, P.initParams j = P.frontierReg → params j = 0)
     (hlf_init : w₂ < w₁ → IsLoopUntilFree P.initSetup)
-    (hspan_acc : ∀ {x y n}, x.Bounded w₁ → x.regs P.frontierReg = 0 →
-      (∀ j, x.regs (P.initParams j) = params j) →
-      Exec w₁ P.allocSpan x y n → ExecBoundedExact w₁ 0 P.allocSpan x y n)
+    (hspan_acc : SpanAccessHyp P w₁ params)
     (hsetup_rb : OblivSetupHyp cert)
     {x₂ : Data (randBidirRegs r_ds C a)} (hx₂ : x₂.Bounded w₂)
     (hb₂ : x₂.regs (subBaseReg r_ds (3 * oversampleCap C a)) = base)
@@ -1041,7 +1083,7 @@ private theorem oblivSub_setup_execBounded {isExact : Bool}
       ∀ t' ∈ ν₀'.support, t'.data.Bounded w₂ ∧
         t'.data.regs (subFrontierReg r_ds d) = base + packedWords S w₁ w₂ ∧
         Modifies (Block.mk base (packedWords S w₁ w₂)).footprint x₂.mem t'.data.mem := by
-  obtain ⟨π, hex, hinv, hsupp⟩ := randSub_setup_exec_gen P inRegs outRegs hw₂ hC hS_fit_w₁ hfit_end
+  obtain ⟨π, hex, hinv, hsupp⟩ := randSub_setup_exec_gen P inRegs outRegs hw₂ hC hfit_end
     hparams_w₁ hpar_frontier hlf_init (fun hx hfr hp => by simpa using cert.span_exec hx hfr hp)
     hspan_acc LatentState.data cert.initInv hsetup_rb hx₂ hb₂ hpar₂ hz₂
   refine ⟨π.map fun p => ⟨p.1.latent, p.2⟩,
@@ -1110,17 +1152,20 @@ from `w₁` to `w₂` (`2 ≤ w₂`, `w₁ ≤ C * w₂`, arbitrary oversampling
 `packedWords cert.space w₁ w₂`. The compiled `SubroutineCode`
 (`adjustRandSubroutineCode isExact C a P inRegs outRegs`) is completely independent of
 `(w₁, w₂, base, cert.space)` and reads `w₁` from its trailing initialization parameter register
-`subWidthReg` (`Fin.snoc params w₁`). Supports full `Code` (including `Code.loopUntil`) when
-`w₁ ≤ w₂`; `IsLoopUntilFree` is required only in the shrinking regime `w₂ < w₁`. Compose with
-`bindLastInitParamObliviousSequence` to eliminate the extra `w₁` parameter via a width rule, and
-use `.toStandard` for `Basis.standard`. -/
+`subWidthReg` (`Fin.snoc params w₁`). `Fits w₂ w₁` is implicit for non-vacuity. Requires
+`hspan_acc : SpanAccessHyp P w₁ params` and caller-supplied finite-depth `HasExecRandBounded` /
+`ExecStepsRandBounded` witnesses `hsetup_rb`/`hsteps_rb` (with per-step `saturatingDecode`) in
+place of `cert.setup_exec`/`cert.steps_exec` (excluding unbounded-depth
+`ExecCodeDist.loop_geometric` runs in both regimes; `IsLoopUntilFree` is required only when
+`w₂ < w₁`, tracked under `#13297`). Compose with
+`Randomized.ObliviousSequenceImpl.bindLastInitParam` to eliminate `w₁` via a write-free 2-register
+width rule, and use `.toStandard` for `Basis.standard`. -/
 @[expose] noncomputable def adjustObliviousSequence {isExact : Bool}
     {C a r_ds k_init base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init}
     {S_spec : DataStructure.ObliviousSequenceSpec.{u, v}} {params : Fin k_init → ℕ}
     (cert : Randomized.ObliviousSequenceImpl.{u, v, z} P S_spec w₁ 0 params)
     (inRegs outRegs : List (Fin r_ds)) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hS_fit_w₁ : w₁ < w₂ → Fits w₁ cert.space)
     (hfit_end : Fits w₂ (base + packedWords cert.space w₁ w₂))
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     (hpar_frontier : ∀ j, P.initParams j = P.frontierReg → params j = 0)
@@ -1130,9 +1175,7 @@ use `.toStandard` for `Basis.standard`. -/
       Fits w₂ (cert.encode o i))
     (hlf_init : w₂ < w₁ → IsLoopUntilFree P.initSetup)
     (hlf_code : w₂ < w₁ → IsLoopUntilFree P.code)
-    (hspan_acc : ∀ {x y n}, x.Bounded w₁ → x.regs P.frontierReg = 0 →
-      (∀ j, x.regs (P.initParams j) = params j) →
-      Exec w₁ P.allocSpan x y n → ExecBoundedExact w₁ 0 P.allocSpan x y n)
+    (hspan_acc : SpanAccessHyp P w₁ params)
     (hsetup_rb : OblivSetupHyp cert) (hsteps_rb : OblivStepsHyp cert w₂ outRegs) :
     Randomized.ObliviousSequenceImpl.{u, v, z}
       (adjustRandSubroutineCode isExact C a P inRegs outRegs)
@@ -1161,96 +1204,34 @@ use `.toStandard` for `Basis.standard`. -/
   clear_nodup := subClear_nodup r_ds (3 * oversampleCap C a)
   params_not_clear := subParams_not_clear P.initParams
   incCur_eval := subIncCur_eval
-  span_exec hx hfr hpar := uniformAllocSpan_exec (cap := oversampleCap C a) P hw₂
-    (cap_mul_le (a := a) hC) hS_fit_w₁ hfit_end hparams_w₁ hpar_frontier
-    (fun hx' hfr' hp' => by simpa using cert.span_exec hx' hfr' hp') hspan_acc hx hfr hpar
+  span_exec hx hfr hpar :=
+    let ⟨x₁, he, hrest⟩ := uniformAllocSpan_exec (cap := oversampleCap C a) P hw₂
+      (cap_mul_le (a := a) hC) hfit_end hparams_w₁ hpar_frontier
+      (fun hx' hfr' hp' => by simpa using cert.span_exec hx' hfr' hp') hspan_acc hx hfr hpar
+    ⟨x₁, he.toExecWithin, hrest⟩
   setup_exec hx₂ hb₂ _ hpar₂ hz₂ := by
     obtain ⟨ν₀', hex, hinv, hsupp⟩ := oblivSub_setup_execBounded cert inRegs outRegs hw₂ hC
-      hS_fit_w₁ hfit_end hparams_w₁ hpar_frontier hlf_init hspan_acc hsetup_rb hx₂ hb₂ hpar₂ hz₂
+      hfit_end hparams_w₁ hpar_frontier hlf_init hspan_acc hsetup_rb hx₂ hb₂ hpar₂ hz₂
     exact ⟨ν₀', hex.toExecCodeDist, hinv, hsupp⟩
   steps_exec ops ν₀' hv hinv' := by
     obtain ⟨νf, T, hex, hc, ht⟩ := oblivSub_steps_execBounded cert inRegs outRegs hw₂ hC hfit_end.le
       hin_cov hin_only hin_fit_w₂ hlf_code hsteps_rb ops ν₀' hv hinv'
     exact ⟨νf, T, hex.mono_step (fun h => h.toExecCodeDist), hc, ht⟩
 
-private theorem execStepsBy_bindLastInitParam {r k_init w base space : ℕ}
-    {step : Code .exact r → Data r → PMF (Data r) → ℝ≥0∞ → Prop}
-    {P : SubroutineCode .exact r (k_init + 1)} (initW : Code .exact 2)
-    {S_spec : DataStructure.ObliviousSequenceSpec.{u, v}} {Latent : Type z}
-    {encode : S_spec.Op → Fin r → ℕ}
-    {decode : (o : S_spec.Op) → (Fin r → ℕ) → Option (S_spec.Result o)}
-    {ops : List S_spec.Op} {ν ν_final : PMF (SeqOutcome Latent S_spec.Result (Data r))}
-    {T : ℝ≥0∞} (h : ExecStepsBy step P S_spec Latent w base space encode decode ops ν ν_final T) :
-    ExecStepsBy step (bindLastInitParam P initW) S_spec Latent w base space encode decode
-      ops ν ν_final T := by
-  induction h with
-  | nil ν => exact .nil ν
-  | cons hs _ ih => exact .cons hs ih
-
-/-- Compositional width-rule combinator eliminating the trailing initialization parameter
-`Fin.last k_init` of any exact-basis `Randomized.ObliviousSequenceImpl` via a register-only
-2-register rule `initW`, preserving `Latent`, `space`, `charge`, `initInv`, and `code`. -/
-@[expose] noncomputable def bindLastInitParamObliviousSequence {r k_init w base v T_w : ℕ}
-    {P : SubroutineCode .exact r (k_init + 1)}
-    {S_spec : DataStructure.ObliviousSequenceSpec.{u, v}} {params : Fin k_init → ℕ}
-    (cert : Randomized.ObliviousSequenceImpl.{u, v, z} P S_spec w base (Fin.snoc params v))
-    (initW : Code .exact 2) (hreg : IsRegOnlyCode initW)
-    (hinitW : ∀ x : Data 2, x.Bounded w → ∃ y, ExecWithin w initW x y T_w ∧ y.regs 0 = v)
-    (hlast_base : P.initParams (Fin.last k_init) ≠ P.baseReg)
-    (hlast_fr : P.initParams (Fin.last k_init) ≠ P.frontierReg)
-    (hlast_par : ∀ j : Fin k_init, P.initParams (Fin.last k_init) ≠ P.initParams (Fin.castSucc j)) :
-    Randomized.ObliviousSequenceImpl.{u, v, z} (bindLastInitParam P initW) S_spec w base params
-    where
-  Latent := cert.Latent
-  space := cert.space
-  spanTime := T_w + cert.spanTime
-  setupTime := (T_w : ℝ≥0∞) + cert.setupTime
-  initPotential := cert.initPotential
-  charge := cert.charge
-  initInv := cert.initInv
-  encode := cert.encode
-  decode := cert.decode
-  bounded := cert.bounded
-  clear_nodup := cert.clear_nodup
-  params_not_clear j := cert.params_not_clear (Fin.castSucc j)
-  incCur_eval := cert.incCur_eval
-  span_exec {x} hx hfr hpar := by
-    have hcl := cert.clear_nodup
-    have hpc := cert.params_not_clear
-    simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hcl hpc
-    obtain ⟨x', hx', hx'b, hm', hv', hout⟩ := bindLastInitParam_prefix_exec (L := 0) P hreg
-      (hpc (Fin.last k_init)).1 hinitW hx
-    obtain ⟨x₁, hx₁, hm₁, hb₁, hfr₁, hpar₁⟩ := cert.span_exec hx'b
-      ((hout P.frontierReg hlast_fr.symm (Ne.symm hcl.1.2.2.2)).trans hfr)
-      (Fin.lastCases (by simpa using hv') fun j => by
-        simpa using (hout _ (hlast_par j).symm (hpc (Fin.castSucc j)).1).trans (hpar j))
-    exact ⟨x₁, hx'.toExecWithin.seq hx₁, hm₁.trans hm', hb₁, hfr₁,
-      fun j => by simpa [bindLastInitParam] using hpar₁ (Fin.castSucc j)⟩
-  setup_exec {x₁} hx₁ hb₁ hfr₁ hpar₁ hz₁ := by
-    have hcl := cert.clear_nodup
-    have hpc := cert.params_not_clear
-    simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hcl hpc
-    obtain ⟨x', hx', hx'b, hm', hv', hout⟩ := bindLastInitParam_prefix_exec (L := 0) P hreg
-      (hpc (Fin.last k_init)).1 hinitW hx₁
-    obtain ⟨ν₀, hy, hinv, hsupp⟩ := cert.setup_exec hx'b
-      ((hout P.baseReg hlast_base.symm (Ne.symm hcl.1.2.2.1)).trans hb₁)
-      ((hout P.frontierReg hlast_fr.symm (Ne.symm hcl.1.2.2.2)).trans hfr₁)
-      (Fin.lastCases (by simpa using hv') fun j => by
-        simpa using (hout _ (hlast_par j).symm (hpc (Fin.castSucc j)).1).trans (hpar₁ j))
-      (fun a ha => (congrFun hm' a).trans (hz₁ a ha))
-    refine ⟨ν₀, (ExecCodeDist.of_execWithin hx'.toExecWithin).seq_pure hy, hinv, fun t ht => ?_⟩
-    obtain ⟨htb, hfrt, hmod⟩ := hsupp t ht
-    exact ⟨htb, hfrt, hm' ▸ hmod⟩
-  steps_exec ops ν₀ hv hinv := by
-    obtain ⟨νf, T, hex, hc, hcost⟩ := cert.steps_exec ops ν₀ hv hinv
-    exact ⟨νf, T, execStepsBy_bindLastInitParam initW hex, hc, hcost⟩
-
-/-- Uniform runtime-`w₁` wrapper composing `adjustObliviousSequence` with
+/-- Runtime-`w₁` wrapper composing `adjustObliviousSequence` with
 `RegisterReduce.reduceObliviousSequence` on a source-indexed `SubroutineLayout` plus a physical
-width parameter register `pWidth` and uniform write-free `srcSpacePhys`, preserving
-`S_spec.Contract` verbatim with a single persistent register `L.pBase`. Its compiled
-`SubroutineCode` is completely independent of `(w₁, w₂, base, cert.space)`. `IsLoopUntilFree` is
-required only in the shrinking regime `w₂ < w₁`. -/
+width parameter register `pWidth` and caller-supplied write-free `r_phys`-register span routine
+`srcSpacePhys` (`PhysSrcSpanHyp`; the reduced outer `allocSpan` wraps `srcSpacePhys` with
+`packedEndReg` rather than compiling `P.allocSpan`), preserving `S_spec.Contract` verbatim with a
+single persistent register `L.pBase` at capacity
+`packedWords cert.space w₁ w₂ + (randBidirRegs r_ds C a + 1)` and tight
+`spanTime = srcSpanTime + 22`. Relative to parameter-independent `srcSpacePhys`, the compiled
+`SubroutineCode` is independent of `(w₁, w₂, base, cert.space)`. `Fits w₂ w₁` is implicit for
+non-vacuity. Requires `hspan_acc : SpanAccessHyp P w₁ params` and finite-depth
+`HasExecRandBounded` / `ExecStepsRandBounded` witnesses `hsetup_rb`/`hsteps_rb` (with per-step
+`saturatingDecode`) in place of `cert.setup_exec`/`cert.steps_exec` (excluding unbounded-depth
+`ExecCodeDist.loop_geometric` runs in both regimes; `IsLoopUntilFree` is required only when
+`w₂ < w₁`, tracked under `#13297`). -/
 noncomputable abbrev adjustAndReduceObliviousSequence {isExact : Bool}
     {C a r_ds k_init r_phys base w₁ w₂ srcSpanTime : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init}
@@ -1260,27 +1241,19 @@ noncomputable abbrev adjustAndReduceObliviousSequence {isExact : Bool}
     (hpw_clear : pWidth ∉ [L.pCur, L.p0, L.p1]) (hpw_fr : pWidth ≠ L.pFrontier)
     (srcSpacePhys : Code .exact r_phys)
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hS_fit_w₁ : w₁ < w₂ → Fits w₁ cert.space)
     (hfit_total : Fits w₂ (base + (packedWords cert.space w₁ w₂ + (randBidirRegs r_ds C a + 1))))
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
-    (hcompat : InitParamsCompat P 0 cert.space params)
+    (hpar_inj : ∀ j₁ j₂, P.initParams j₁ = P.initParams j₂ → params j₁ = params j₂)
     (hpar_fr0 : ∀ j, P.initParams j = P.frontierReg → params j = 0)
-    (hsrcSpan : ∀ {x : Data r_phys}, x.Bounded w₂ → x.regs L.pFrontier = base →
-      (∀ j, x.regs (Fin.snoc (α := fun _ => Fin r_phys) L.initPhys pWidth j) =
-        Fin.snoc (α := fun _ => ℕ) params w₁ j) →
-      ∃ x₁, ExecWithin w₂ srcSpacePhys x x₁ srcSpanTime ∧ x₁.mem = x.mem ∧
-        x₁.regs L.pBase = base ∧ x₁.regs L.pFrontier = cert.space ∧
-        ∀ j, x₁.regs (Fin.snoc (α := fun _ => Fin r_phys) L.initPhys pWidth j) =
-          Fin.snoc (α := fun _ => ℕ) params w₁ j)
+    (hsrcSpan : PhysSrcSpanHyp L.pBase L.pFrontier (Fin.snoc L.initPhys pWidth) srcSpacePhys w₂
+      base cert.space srcSpanTime (Fin.snoc params w₁))
     (hin_cov : ∀ i, P.input i = true → ∃ p ∈ L.inPairs, p.2 = i)
     (hin_only : ∀ p ∈ L.inPairs, P.input p.2 = true)
     (hin_fit_w₂ : w₂ < w₁ → ∀ {ops}, S_spec.ValidOpSeq ops → ∀ o ∈ ops, ∀ i, P.input i = true →
       Fits w₂ (cert.encode o i))
     (hlf_init : w₂ < w₁ → IsLoopUntilFree P.initSetup)
     (hlf_code : w₂ < w₁ → IsLoopUntilFree P.code)
-    (hspan_acc : ∀ {x y n}, x.Bounded w₁ → x.regs P.frontierReg = 0 →
-      (∀ j, x.regs (P.initParams j) = params j) →
-      Exec w₁ P.allocSpan x y n → ExecBoundedExact w₁ 0 P.allocSpan x y n)
+    (hspan_acc : SpanAccessHyp P w₁ params)
     (hsetup_rb : OblivSetupHyp cert)
     (hsteps_rb : OblivStepsHyp cert w₂ (L.outPairs.map Prod.fst)) :=
   let d := 3 * oversampleCap C a
@@ -1290,16 +1263,11 @@ noncomputable abbrev adjustAndReduceObliviousSequence {isExact : Bool}
   let hfit_end : Fits w₂ (base + packed) := by fits
   let hin_cov' := laneInput_cov_map hin_cov
   let hin_only' := laneInput_only_map hin_only
-  let C_adj := adjustObliviousSequence cert inRegs outRegs hw₂ hC hS_fit_w₁ hfit_end hparams_w₁
+  let C_adj := adjustObliviousSequence cert inRegs outRegs hw₂ hC hfit_end hparams_w₁
     hpar_fr0 hin_cov' hin_only' hin_fit_w₂ hlf_init hlf_code hspan_acc hsetup_rb hsteps_rb
   let L' := liftSubroutineLayoutUniform d L pWidth hpw_clear hpw_fr
   reduceObliviousSequence (L_addr := base + packed) exactAdditiveSimExact arity_le_two_exact
-    { C_adj with
-      spanTime := max C_adj.spanTime (srcSpanTime + 23)
-      span_exec := fun hx hfr hpar =>
-        let ⟨x₁, he, hrest⟩ := C_adj.span_exec hx hfr hpar
-        ⟨x₁, he.mono (Nat.le_max_left ..), hrest⟩ }
-    L' (uniformAllocSpanPhys L' srcSpacePhys)
+    C_adj L' (uniformAllocSpanPhys L' srcSpacePhys)
     (fun q hq => by
       dsimp only [adjustRandSubroutineCode, adjustSubroutineCodeWith, laneInput] at hq
       split_ifs at hq with h
@@ -1308,20 +1276,147 @@ noncomputable abbrev adjustAndReduceObliviousSequence {isExact : Bool}
           Fin.ext (by dsimp [lane, d]; rw [hpe]; dsimp; omega)⟩)
     (laneInput_lift_only hin_only)
     (fun o _ _ h => laneDecode_congr_outPairs cert.decode o h)
-    (subInitParamsCompat hcompat.1 rfl rfl rfl)
+    (subInitParamsCompat hpar_inj rfl rfl rfl)
     (FitsLayout.of_bound (base := base) (by omega) (by fits)
       (by rw [fits_iff] at hfit_total; omega))
-    hfit_total
-    (fun hx hfr hpar => by
-      obtain ⟨y, hy, hrest⟩ := uniformAllocSpanPhys_exec L' srcSpacePhys (by omega) hfit_end
-        hsrcSpan hx hfr hpar
-      exact ⟨y, hy.mono (Nat.le_max_right ..), hrest⟩)
+    hfit_total (spanTimePhys := srcSpanTime + 20)
+    (fun hx hfr hpar => uniformAllocSpanPhys_exec L' srcSpacePhys (by omega) hfit_end hsrcSpan hx
+      hfr hpar)
     (fun hx₂ hb₂ _ hpar₂ hz₂ => by
-      exact oblivSub_setup_execBounded cert inRegs outRegs hw₂ hC hS_fit_w₁ hfit_end hparams_w₁
+      exact oblivSub_setup_execBounded cert inRegs outRegs hw₂ hC hfit_end hparams_w₁
         hpar_fr0 hlf_init hspan_acc hsetup_rb hx₂ hb₂ hpar₂ hz₂)
     (fun ops ν₀' hv hinv' => by
       exact oblivSub_steps_execBounded cert inRegs outRegs hw₂ hC hfit_end.le hin_cov' hin_only'
         hin_fit_w₂ hlf_code hsteps_rb ops ν₀' hv hinv')
+
+private theorem oblivSub_setup_execBounded_withWidthRule {isExact : Bool}
+    {C a r_ds k_init base w₁ w₂ T_w : ℕ}
+    {P : SubroutineCode (wordBasis isExact) r_ds k_init}
+    {S_spec : DataStructure.ObliviousSequenceSpec.{u, v}} {params : Fin k_init → ℕ}
+    (cert : Randomized.ObliviousSequenceImpl.{u, v, z} P S_spec w₁ 0 params)
+    (inRegs outRegs : List (Fin r_ds)) (initW : Code .exact 2)
+    (hreg : IsRegOnlyCode initW) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hinitW : ∀ x : Data 2, x.Bounded w₂ → ∃ y, ExecWithin w₂ initW x y T_w ∧ y.regs 0 = w₁)
+    (hfit_end : Fits w₂ (base + packedWords cert.space w₁ w₂))
+    (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
+    (hpar_fr0 : ∀ j, P.initParams j = P.frontierReg → params j = 0)
+    (hlf_init : w₂ < w₁ → IsLoopUntilFree P.initSetup)
+    (hspan_acc : SpanAccessHyp P w₁ params)
+    (hsetup_rb : OblivSetupHyp cert)
+    {x₂ : Data (randBidirRegs r_ds C a)} (hx₂ : x₂.Bounded w₂)
+    (hb₂ : x₂.regs (subBaseReg r_ds (3 * oversampleCap C a)) = base)
+    (hfr₂ : x₂.regs (subFrontierReg r_ds (3 * oversampleCap C a)) =
+      base + packedWords cert.space w₁ w₂)
+    (hpar₂ : ∀ j, x₂.regs (((adjustRandSubroutineCode isExact C a P inRegs
+      outRegs).bindLastInitParam initW).initParams j) = params j)
+    (hz₂ : ∀ k ∈ (Block.mk base (packedWords cert.space w₁ w₂)).footprint, x₂.mem k = 0) :
+    let d := 3 * oversampleCap C a
+    let S := cert.space
+    let P' := (adjustRandSubroutineCode isExact C a P inRegs outRegs).bindLastInitParam initW
+    ∃ ν₀' : PMF (LatentState cert.Latent (Data (randBidirRegs r_ds C a))),
+      ExecCodeDistBounded w₂ (base + packedWords S w₁ w₂) P'.initSetup x₂
+        (ν₀'.map LatentState.data)
+        ((T_w : ℝ≥0∞) +
+          ((randStepFactor C a w₁ w₂ (maxConstBits P.initSetup) : ℝ≥0∞) * cert.setupTime +
+            ((detStepFactor (oversampleCap C a) w₁ w₂ (maxConstBits P.allocSpan) * cert.spanTime +
+              randSetupOverhead r_ds C a k_init w₁ w₂ : ℕ) : ℝ≥0∞))) ∧
+      ((∀ t' ∈ ν₀'.support, t'.data.Bounded w₂ ∧
+          MultiRel r_ds d base S w₁ w₂ (fixedDecode r_ds d base S w₁ w₂ t'.data)
+            (t'.data.comap (Fin.castAdd r_ds))) ∧
+        cert.initInv (ν₀'.map fun t' => ⟨t'.latent, fixedDecode r_ds d base S w₁ w₂ t'.data⟩)) ∧
+      ∀ t' ∈ ν₀'.support, t'.data.Bounded w₂ ∧
+        t'.data.regs (subFrontierReg r_ds d) = base + packedWords S w₁ w₂ ∧
+        Modifies (Block.mk base (packedWords S w₁ w₂)).footprint x₂.mem t'.data.mem := by
+  obtain ⟨x', hx', hx'b, hm', hb', _, hpar', hz'⟩ :=
+    adjustSubroutineCodeWith_bindLastInitParam_setup_args_bounded hreg hinitW hx₂ hb₂ hfr₂ hpar₂ hz₂
+  obtain ⟨ν₀', hex, hinv, hsupp⟩ := oblivSub_setup_execBounded cert inRegs outRegs hw₂ hC
+    hfit_end hparams_w₁ hpar_fr0 hlf_init hspan_acc hsetup_rb hx'b hb' hpar' hz'
+  exact ⟨ν₀', (ExecCodeDistBounded.of_execBounded hx').seq_pure hex, hinv, fun t ht =>
+    let ⟨htb, hfrt, hmod⟩ := hsupp t ht; ⟨htb, hfrt, hm' ▸ hmod⟩⟩
+
+/-- Width-rule wrapper composing `Randomized.ObliviousSequenceImpl.bindLastInitParam` +
+`adjustObliviousSequence` with `RegisterReduce.reduceObliviousSequence` on a `k_init`-parameter
+`SubroutineLayout` (compatible with the minimum `r_phys = 5`, without needing a 6th physical width
+register). Takes a caller-supplied register-only 2-register width rule `initW` (`hinitW`) and
+write-free `r_phys`-register span routine `srcSpacePhys` (`PhysSrcSpanHyp`; the reduced outer
+`allocSpan` wraps `srcSpacePhys` with `packedEndWithWidthRule` rather than compiling `P.allocSpan`),
+preserving `S_spec.Contract` verbatim with a single persistent register `L.pBase` at capacity
+`packedWords cert.space w₁ w₂ + (randBidirRegs r_ds C a + 1)` and tight
+`spanTime = srcSpanTime + (T_w + 19) + 2`. Relative to parameter-independent `initW` and
+`srcSpacePhys`, the compiled `SubroutineCode` is independent of `(w₁, w₂, base, cert.space)`.
+`Fits w₂ w₁` is implicit for non-vacuity. Requires `hspan_acc : SpanAccessHyp P w₁ params` and
+finite-depth `HasExecRandBounded` / `ExecStepsRandBounded` witnesses `hsetup_rb`/`hsteps_rb` (with
+per-step `saturatingDecode`) in place of `cert.setup_exec`/`cert.steps_exec` (excluding
+unbounded-depth `ExecCodeDist.loop_geometric` runs in both regimes; `IsLoopUntilFree` is required
+only when `w₂ < w₁`, tracked under `#13297`). -/
+noncomputable abbrev adjustAndReduceObliviousSequenceWithWidthRule {isExact : Bool}
+    {C a r_ds k_init r_phys base w₁ w₂ srcSpanTime T_w : ℕ}
+    {P : SubroutineCode (wordBasis isExact) r_ds k_init}
+    {S_spec : DataStructure.ObliviousSequenceSpec.{u, v}} {params : Fin k_init → ℕ}
+    (cert : Randomized.ObliviousSequenceImpl.{u, v, z} P S_spec w₁ 0 params)
+    (L : SubroutineLayout r_ds k_init r_phys) (initW : Code .exact 2)
+    (srcSpacePhys : Code .exact r_phys)
+    (hreg : IsRegOnlyCode initW) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hinitW : ∀ x : Data 2, x.Bounded w₂ → ∃ y, ExecWithin w₂ initW x y T_w ∧ y.regs 0 = w₁)
+    (hfit_total : Fits w₂ (base + (packedWords cert.space w₁ w₂ + (randBidirRegs r_ds C a + 1))))
+    (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
+    (hpar_inj : ∀ j₁ j₂, P.initParams j₁ = P.initParams j₂ → params j₁ = params j₂)
+    (hpar_fr0 : ∀ j, P.initParams j = P.frontierReg → params j = 0)
+    (hsrcSpan : PhysSrcSpanHyp L.pBase L.pFrontier L.initPhys srcSpacePhys w₂ base cert.space
+      srcSpanTime params)
+    (hin_cov : ∀ i, P.input i = true → ∃ p ∈ L.inPairs, p.2 = i)
+    (hin_only : ∀ p ∈ L.inPairs, P.input p.2 = true)
+    (hin_fit_w₂ : w₂ < w₁ → ∀ {ops}, S_spec.ValidOpSeq ops → ∀ o ∈ ops, ∀ i, P.input i = true →
+      Fits w₂ (cert.encode o i))
+    (hlf_init : w₂ < w₁ → IsLoopUntilFree P.initSetup)
+    (hlf_code : w₂ < w₁ → IsLoopUntilFree P.code)
+    (hspan_acc : SpanAccessHyp P w₁ params)
+    (hsetup_rb : OblivSetupHyp cert)
+    (hsteps_rb : OblivStepsHyp cert w₂ (L.outPairs.map Prod.fst)) :=
+  let d := 3 * oversampleCap C a
+  let inRegs := L.inPairs.map Prod.snd
+  let outRegs := L.outPairs.map Prod.fst
+  let packed := packedWords cert.space w₁ w₂
+  let hfit_end : Fits w₂ (base + packed) := by fits
+  let hin_cov' := laneInput_cov_map hin_cov
+  let hin_only' := laneInput_only_map hin_only
+  let hdisj := subWidthReg_disjoint r_ds d
+  let C_bind := (adjustObliviousSequence cert inRegs outRegs hw₂ hC hfit_end hparams_w₁
+      hpar_fr0 hin_cov' hin_only' hin_fit_w₂ hlf_init hlf_code hspan_acc hsetup_rb
+      hsteps_rb).bindLastInitParam
+    initW (fun x hx => let ⟨y, hy, hy0⟩ := hinitW x hx
+      ⟨y, hy, execWithin_mem_eq_of_isRegOnlyCode hreg hy, hy0⟩)
+    (by simpa only [adjustRandSubroutineCode, adjustSubroutineCodeWith, uniformInitParams,
+      Fin.snoc_last] using hdisj.1)
+    (by simpa only [adjustRandSubroutineCode, adjustSubroutineCodeWith, uniformInitParams,
+      Fin.snoc_last] using hdisj.2.1)
+    (fun j => by simpa only [adjustRandSubroutineCode, adjustSubroutineCodeWith, uniformInitParams,
+      Fin.snoc_last, Fin.snoc_castSucc] using hdisj.2.2 (P.initParams j))
+  let L' := liftSubroutineLayout d L
+  reduceObliviousSequence (L_addr := base + packed) exactAdditiveSimExact arity_le_two_exact
+    C_bind L' (uniformAllocSpanPhysWithWidthRule L' initW srcSpacePhys)
+    (fun q hq => by
+      dsimp only [SubroutineCode.bindLastInitParam, adjustRandSubroutineCode,
+        adjustSubroutineCodeWith, laneInput] at hq
+      split_ifs at hq with h
+      · obtain ⟨p, hp, hpe⟩ := hin_cov _ hq
+        exact ⟨(p.1, lane r_ds d p.2), List.mem_map_of_mem hp,
+          Fin.ext (by dsimp [lane, d]; rw [hpe]; dsimp; omega)⟩)
+    (laneInput_lift_only hin_only)
+    (fun o _ _ h => laneDecode_congr_outPairs cert.decode o h)
+    ((subInitParamsCompat (w₁ := w₁) hpar_inj rfl rfl rfl).bindLastInitParam initW)
+    (FitsLayout.of_bound (base := base) (by omega) (by fits)
+      (by rw [fits_iff] at hfit_total; omega))
+    hfit_total (spanTimePhys := srcSpanTime + (T_w + 19))
+    (fun hx hfr hpar => uniformAllocSpanPhysWithWidthRule_exec L' initW srcSpacePhys hreg
+      (by omega) hinitW hfit_end hsrcSpan hx hfr hpar)
+    (fun hx₂ hb₂ hfr₂ hpar₂ hz₂ => by
+      exact oblivSub_setup_execBounded_withWidthRule cert inRegs outRegs initW hreg hw₂ hC hinitW
+        hfit_end hparams_w₁ hpar_fr0 hlf_init hspan_acc hsetup_rb hx₂ hb₂ hfr₂ hpar₂ hz₂)
+    (fun ops ν₀' hv hinv' => by
+      obtain ⟨νf, T, hex, hc, ht⟩ := oblivSub_steps_execBounded cert inRegs outRegs hw₂ hC
+        hfit_end.le hin_cov' hin_only' hin_fit_w₂ hlf_code hsteps_rb ops ν₀' hv hinv'
+      exact ⟨νf, T, hex.bindLastInitParam initW, hc, ht⟩)
 
 end Cslib.DataStructure.WordRAM.WordSize
 
