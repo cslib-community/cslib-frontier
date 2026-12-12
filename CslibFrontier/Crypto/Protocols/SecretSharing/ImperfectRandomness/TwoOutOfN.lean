@@ -226,7 +226,7 @@ theorem unauthorized_privacy {n : ℕ} (hn : 2 ≤ n) {V : Type*} [Field V] [Fin
   classical
   apply AccessStructure.viewDistOf_eq_of_card_le_one
     (source hn T) (fun k s j => share α j s k) J (by omega)
-  exact fun j => singleton_privacy hn α hα j T m m'
+  exact fun j _ => singleton_privacy hn α hα j T m m'
 
 /-- Every ordinary share value has exactly the probability asserted in Lemma 4.3. -/
 theorem share_apply_inl {n : ℕ} (hn : 2 ≤ n) {V : Type*} [Field V] [Fintype V]

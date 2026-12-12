@@ -73,7 +73,7 @@ private noncomputable def paddedScheme {V : Type*} [Field V] [Fintype V] [Decida
       simp only [card_univ, Fintype.card_bool] at hlt
       omega
     apply AccessStructure.viewDistOf_eq_of_card_le_one _ _ J hcard
-    intro j
+    intro j _
     cases j
     · exact (hprivacy T m m').1
     · exact (hprivacy T m m').2

@@ -196,13 +196,21 @@ def pad (k : Key V) : PaddedKey V := ⟨some k.branch, k.index⟩
 /-- Padding the branch leaves the field index unchanged. -/
 theorem pad_index (k : Key V) : (pad k).index = k.index := by rw [pad]
 
-private theorem pad_injective : Function.Injective (pad : Key V → PaddedKey V) := by
+/-- Padding retains the original branch as a used branch of the larger alphabet. -/
+theorem pad_branch (k : Key V) : (pad k).branch = some k.branch := by rw [pad]
+
+/-- Distinct original keys remain distinct after padding. -/
+theorem pad_injective : Function.Injective (pad : Key V → PaddedKey V) := by
   rintro ⟨b, i⟩ ⟨b', i'⟩ h
   simpa [pad] using h
 
 /-- Allowed keys in the ambient four-branch alphabet; the fourth branch has zero mass. -/
 def paddedKeys [Fintype V] [DecidableEq V] (T : Finset V) : Finset (PaddedKey V) :=
   (keys T).image pad
+
+/-- The allowed padded keys are precisely the images of their unpadded source keys. -/
+theorem paddedKeys_eq_image [Fintype V] [DecidableEq V] (T : Finset V) :
+    paddedKeys T = (keys T).image pad := by rw [paddedKeys]
 
 /-- A flat source on the four-branch key alphabet. -/
 noncomputable def paddedSource [Fintype V] [DecidableEq V] [Nonempty V]

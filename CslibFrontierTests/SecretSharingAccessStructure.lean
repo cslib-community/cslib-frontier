@@ -626,7 +626,21 @@ example :
         ∅ false =
       AccessStructure.viewDistOf (PMF.pure ()) (fun (_ : Unit) (m : Bool) (_ : Fin 0) => m)
         ∅ true :=
-  AccessStructure.viewDistOf_eq_of_card_le_one _ _ _ (by decide) _ _ fun j => Fin.elim0 j
+  AccessStructure.viewDistOf_eq_of_card_le_one _ _ _ (by decide) _ _ fun j _ => Fin.elim0 j
+
+-- Party true sees the secret, but the singleton coalition at false has a different share type.
+private def dependentShare (_ : Unit) (m : Bool) : (j : Bool) → (if j then Bool else Unit) :=
+  fun j => match j with
+  | false => ()
+  | true => m
+
+example :
+    AccessStructure.viewDistOf (PMF.pure ()) dependentShare {false} false =
+      AccessStructure.viewDistOf (PMF.pure ()) dependentShare {false} true := by
+  apply AccessStructure.viewDistOf_eq_of_card_le_one _ _ _ (by decide)
+  intro j hj
+  obtain rfl : j = false := Finset.mem_singleton.mp hj
+  rfl
 
 end CslibFrontierTests.ImperfectRandomness
 

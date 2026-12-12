@@ -29,12 +29,12 @@ register_result "aggarwal-imperfect-randomness-two-out-of-two-statistical" where
     one-bit attainment on PaddedKey, before transport to the literal-bit alphabet. The constant \
     field-operation bound remains open in \
     https://github.com/cslib-community/cslib-frontier/issues/2524."
-  review := .agentReviewed
-  reviewNote := "Codex agent codex-886-post-stack-whole checked the November 3 release PDF of \
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent rev-subcoord-14847-r1 checked the November 3 release PDF of \
     STOC 2027 submission 886 (automated agent review, not human review), including \
     the statistical existence claim and the \
     padded-key attainment at \
-    https://github.com/cslib-community/cslib-frontier/pull/14847#pullrequestreview-6304478190. \
+    https://github.com/cslib-community/cslib-frontier/pull/14847#issuecomment-7641779412. \
     The paper tags the unsupported central copy in Section 3.2. Lean uses ordinary central shares \
     on that branch."
 
@@ -51,12 +51,12 @@ register_result "aggarwal-imperfect-randomness-two-out-of-n" where
     min-entropy and sharp extraction bounds of Theorem 4.1. The accompanying correctness and \
     joint privacy theorems concern the concrete field-share maps of equation (5) and the uniform \
     sources of equation (6)."
-  review := .agentReviewed
-  reviewNote := "Codex agent codex-886-post-stack-whole checked the November 3 release PDF of \
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent rev-subcoord-14847-r1 checked the November 3 release PDF of \
     STOC 2027 submission 886 (automated agent review, not human review), including \
     the existential guarantees and the \
     corresponding concrete correctness and privacy statements at \
-    https://github.com/cslib-community/cslib-frontier/pull/14847#pullrequestreview-6304478190."
+    https://github.com/cslib-community/cslib-frontier/pull/14847#issuecomment-7641779412."
 
 register_result "aggarwal-imperfect-randomness-all-out-of-r" where
   title := "All-out-of-r sharing despite non-extractable randomness"
@@ -71,12 +71,12 @@ register_result "aggarwal-imperfect-randomness-all-out-of-r" where
     min-entropy and sharp extraction bounds of Theorem 5.1. The accompanying reconstruction and \
     proper-coalition privacy theorems concern the concrete field-share maps of equation (7) and \
     the uniform sources of equation (8)."
-  review := .agentReviewed
-  reviewNote := "Codex agent codex-886-post-stack-whole checked the November 3 release PDF of \
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent rev-subcoord-14847-r1 checked the November 3 release PDF of \
     STOC 2027 submission 886 (automated agent review, not human review), including \
     the existential guarantees and the \
     corresponding concrete correctness and privacy statements at \
-    https://github.com/cslib-community/cslib-frontier/pull/14847#pullrequestreview-6304478190."
+    https://github.com/cslib-community/cslib-frontier/pull/14847#issuecomment-7641779412."
 
 register_result "aggarwal-imperfect-randomness-threshold-entropy" where
   title := "Key-relative min-entropy in threshold sharing"
@@ -89,8 +89,8 @@ register_result "aggarwal-imperfect-randomness-threshold-entropy" where
   scope := "The min-entropy clause for the two threshold families on their actual unpadded keys. \
     The correctness, privacy and extraction clauses are given by the separate Theorem 4.1 and \
     Theorem 5.1 endpoints."
-  review := .agentReviewed
-  reviewNote := "Codex agent codex-886-post-stack-whole checked the November 3 release PDF of \
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent rev-subcoord-14847-r1 checked the November 3 release PDF of \
     STOC 2027 submission 886 (automated agent review, not human review), including \
     the key-relative entropy clause at \
-    https://github.com/cslib-community/cslib-frontier/pull/14847#pullrequestreview-6304478190."
+    https://github.com/cslib-community/cslib-frontier/pull/14847#issuecomment-7641779412."
