@@ -1440,8 +1440,11 @@ theorem elimFriendly_space_stateTransition (F : MixedOpFamily) {r_ds k_init : �
 /-- Full-word `L = w` deterministic specialization under `FullWordFriendly`, keeping unchanged
 parameters `params : Fin k_init → ℕ` via `Op.width`, assuming standard `allocSpan`, `initParams`
 disjoint from `frontierReg`, and table-avoiding writes (`DetInitWritesOutside`,
-`DetStepWritesOutside`). Non-vacuously, `wMin ≤ w` and `Fits w (base + C.space + extra w)` hold
-jointly when `δ < 1` or `Cw` is large enough that `extra w` is small relative to `2 ^ w`. -/
+`DetStepWritesOutside`). The `w ≤ logWidth Cw M` bound conjunct separately upper-bounds `extra w`
+and `build w` by `O((max M 1) ^ δ)` (non-vacuous for `1 ≤ Cw`), while joint satisfiability of
+`wMin ≤ w` with the per-implementation address-headroom guard `Fits w (base + C.space + extra w)`
+additionally requires `base + C.space` to leave room for `extra w` below `2 ^ w` and parameters
+such as `δ < 1` or `2 ≤ Cw` so `extra w` is `o(2 ^ w)` rather than order `2 ^ w`. -/
 theorem elimFriendly_fullWord_stateTransition (F : MixedOpFamily)
     (hfull : ∀ j, FullWordFriendly (F.friendly j)) {r_ds k_init : ℕ}
     (P : Cslib.WordRAM.SubroutineCode (F.toBasis .standard none none) r_ds k_init)
@@ -1611,8 +1614,11 @@ theorem elimFriendly_space_randStateTransition (F : MixedOpFamily) {r_ds k_init 
 /-- Full-word `L = w` randomized specialization under `FullWordFriendly`, keeping unchanged
 parameters `params : Fin k_init → ℕ` via `Op.width`, assuming standard `allocSpan`, `initParams`
 disjoint from `frontierReg`, and table-avoiding writes (`RandInitWritesOutside`,
-`RandStepWritesOutside`). Non-vacuously, `wMin ≤ w` and `Fits w (base + C.space + extra w)` hold
-jointly when `δ < 1` or `Cw` is large enough that `extra w` is small relative to `2 ^ w`. -/
+`RandStepWritesOutside`). The `w ≤ logWidth Cw M` bound conjunct separately upper-bounds `extra w`
+and `build w` by `O((max M 1) ^ δ)` (non-vacuous for `1 ≤ Cw`), while joint satisfiability of
+`wMin ≤ w` with the per-implementation address-headroom guard `Fits w (base + C.space + extra w)`
+additionally requires `base + C.space` to leave room for `extra w` below `2 ^ w` and parameters
+such as `δ < 1` or `2 ≤ Cw` so `extra w` is `o(2 ^ w)` rather than order `2 ^ w`. -/
 theorem elimFriendly_fullWord_randStateTransition (F : MixedOpFamily)
     (hfull : ∀ j, FullWordFriendly (F.friendly j)) {r_ds k_init : ℕ}
     (P : Cslib.WordRAM.SubroutineCode (F.toBasis .standard none none) r_ds k_init)

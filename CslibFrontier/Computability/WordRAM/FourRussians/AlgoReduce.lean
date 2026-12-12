@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.FourRussians.Lowering
 public import CslibFrontier.Computability.WordRAM.Function
 import CslibFrontier.Computability.WordRAM.FourRussians.BankLowering
-import CslibFrontier.Computability.WordRAM.FourRussians.TableBuild
 import CslibFrontier.Probability.PMF.Map
 
 /-!

@@ -27,8 +27,7 @@ data-structure elimination (`StateTransitionFixed`).
 
 ## Main results
 
-* `Cslib.WordRAM.FourRussians.sum_pow_sum_le`,
-  `Cslib.WordRAM.FourRussians.sum_pow_bound_extra_build`: translate `MixedLowering.size_bound` into
+* `Cslib.WordRAM.FourRussians.sum_pow_bound_extra_build`: translates `MixedLowering.size_bound` into
   linear bounds on `BankSpec.extraWords` and `BankSpec.buildTime + extraBuild`.
 * `Cslib.WordRAM.FourRussians.mixedWMin_bounds`,
   `Cslib.WordRAM.FourRussians.elimMixed_prefix_bounds'`: extract `w₀ ≤ w`, `cMax + 1 ≤ w`,
@@ -59,8 +58,7 @@ open Cslib.WordRAM
   hnw := fun t => (L.subOps_compatible t).2.choose_spec.choose_spec.1
   hrun := fun t k x => (L.subOps_compatible t).2.choose_spec.choose_spec.2 k x
 
-/-- Relate `BankSpec.extraWords` and the table-cell sum `Ssum` to `MixedLowering.size_bound`. -/
-theorem sum_pow_sum_le {F : MixedOpFamily} {ε : ℝ}
+private theorem sum_pow_sum_le {F : MixedOpFamily} {ε : ℝ}
     (L : MixedLowering F StorageBackend.wordAligned ε) {C : ℕ}
     (hsum : ∀ Lc Lf, ((∑ t : Fin L.qTab,
         2 ^ (L.subCap Lc Lf t + 1) * 2 ^ (L.cMax * (L.subCap Lc Lf t + 1)) : ℕ) : ℝ) ≤
