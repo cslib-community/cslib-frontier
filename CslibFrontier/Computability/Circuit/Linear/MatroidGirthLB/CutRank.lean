@@ -16,8 +16,6 @@ import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dimension.LinearMap
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Matrix.ToLin
-import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Ring
 
 /-!
 # Systematic Matroid Cut-Rank Identities
@@ -139,8 +137,12 @@ theorem matroidColRank_eq {m n : ℕ} {F : Type*} [Field F]
             ext i
             have hi : i.val ∉ Y₁ := Finset.mem_compl.mp i.property
             exact v.property i.val hi⟩
-        left_inv := fun v => by ext i; rfl
-        right_inv := fun v => by ext i; rfl }
+        left_inv := fun v => by
+          ext i
+          rfl
+        right_inv := fun v => by
+          ext i
+          rfl }
     rw [e.finrank_eq, supportedOn_finrank]
   have hrange_eq : (π.domRestrict S).range = Submodule.span F (Set.range subM.col) := by
     have h1 : (π.domRestrict S).range = Submodule.map π S := by
@@ -310,6 +312,31 @@ private lemma finrank_primalCode_inf_supportedOn {m n : ℕ} {F : Type*} [Field 
   dsimp only [subM] at hrn ⊢
   omega
 
+private def dualPrimalSwapEquiv {m n : ℕ} {F : Type*} [Field F] :
+    (Fin m ⊕ Fin n → F) ≃ₗ[F] (Fin n ⊕ Fin m → F) where
+  toFun v := Sum.elim (fun j => v (Sum.inr j)) (fun i => -v (Sum.inl i))
+  invFun w := Sum.elim (fun i => -w (Sum.inr i)) (fun j => w (Sum.inl j))
+  map_add' _ _ := by
+    ext s
+    cases s with
+    | inl j => rfl
+    | inr i => simp only [Sum.elim_inr, Pi.add_apply, neg_add]
+  map_smul' _ _ := by
+    ext s
+    cases s with
+    | inl j => rfl
+    | inr i => simp only [Sum.elim_inr, Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_neg]
+  left_inv v := by
+    ext s
+    cases s with
+    | inl i => simp only [Sum.elim_inl, Sum.elim_inr, neg_neg]
+    | inr j => rfl
+  right_inv w := by
+    ext s
+    cases s with
+    | inl j => rfl
+    | inr i => simp only [Sum.elim_inr, Sum.elim_inl, neg_neg]
+
 private lemma finrank_dualCode_inf_supportedOn {m n : ℕ} {F : Type*} [Field F]
     (M : Matrix (Fin m) (Fin n) F) (A : Finset (Fin m ⊕ Fin n)) :
     let Y₁ : Finset (Fin m) := Finset.univ.filter (fun i => Sum.inl i ∈ A)
@@ -318,109 +345,59 @@ private lemma finrank_dualCode_inf_supportedOn {m n : ℕ} {F : Type*} [Field F]
       (M.submatrix (fun i : {i // i ∈ Y₁} => i.val) (fun j : {j // j ∈ X₁ᶜ} => j.val)).rank =
       Y₁.card := by
   intro Y₁ X₁
-  let subM : Matrix {i // i ∈ Y₁} {j // j ∈ X₁ᶜ} F :=
-    M.submatrix (fun i => i.val) (fun j => j.val)
-  let e : ↥(dualCode M ⊓ supportedOn A) ≃ₗ[F] ↥subM.transpose.mulVecLin.ker :=
+  let swap : Fin m ⊕ Fin n ≃ Fin n ⊕ Fin m := Equiv.sumComm (Fin m) (Fin n)
+  let A' : Finset (Fin n ⊕ Fin m) := A.map swap.toEmbedding
+  have hmem : ∀ s, s ∈ A' ↔ swap.symm s ∈ A := fun _ => Finset.mem_map_equiv
+  let e : ↥(dualCode M ⊓ supportedOn A) ≃ₗ[F] ↥(primalCode M.transpose ⊓ supportedOn A') :=
     { toFun := fun v =>
-        ⟨fun i => -v.val (Sum.inl i.val), by
-          rw [LinearMap.mem_ker]
-          rcases v.property.1 with ⟨c, hc⟩
-          ext j
-          have hci : ∀ i : Fin m, c i = -v.val (Sum.inl i) := fun i => by
-            have h1 := congr_fun hc (Sum.inl i)
-            dsimp only [LinearMap.coe_mk, AddHom.coe_mk, Sum.elim_inl, Pi.neg_apply] at h1
-            linear_combination -h1
-          have hsupp_c : ∀ i : Fin m, i ∉ Y₁ → c i = 0 := by
-            intro i hi
-            rw [hci i]
-            have h0 : v.val (Sum.inl i) = 0 := by
-              apply v.property.2 (Sum.inl i)
-              intro hiA
-              exact hi (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hiA⟩)
-            simp only [h0, neg_zero]
-          have hMc : (M.transpose.mulVec c) j.val = 0 := by
-            have h1 := congr_fun hc (Sum.inr j.val)
-            dsimp only [LinearMap.coe_mk, AddHom.coe_mk, Sum.elim_inr] at h1
-            rw [h1]
-            apply v.property.2 (Sum.inr j.val)
-            intro hjA
-            exact (Finset.mem_compl.mp j.property)
-              (Finset.mem_filter.mpr ⟨Finset.mem_univ j.val, hjA⟩)
-          simp only [Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct, Matrix.transpose_apply,
-            subM, Matrix.submatrix_apply, Pi.zero_apply]
-          rw [← hMc]
-          simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply]
-          rw [← Finset.sum_subset (Finset.subset_univ Y₁)]
-          · rw [Finset.sum_coe_sort Y₁ (fun i => M i j.val * (-v.val (Sum.inl i)))]
-            refine Finset.sum_congr rfl fun i _ => by rw [hci i]
-          · intro i _ hiY
-            simp only [hsupp_c i hiY, mul_zero]⟩
-      map_add' := fun _ _ => by ext i; simp only [Submodule.coe_add, Pi.add_apply, neg_add]
-      map_smul' := fun _ _ => by
-        ext i; simp only [Submodule.coe_smul_of_tower, Pi.smul_apply, smul_eq_mul,
-          RingHom.id_apply, mul_neg]
-      invFun := fun y =>
-        let c : Fin m → F := fun i => if h : i ∈ Y₁ then y.val ⟨i, h⟩ else 0
-        ⟨Sum.elim (-c) (M.transpose.mulVec c), by
-          refine ⟨⟨c, rfl⟩, ?_⟩
-          intro s hs
-          cases s with
-          | inl i =>
-            have hiY : i ∉ Y₁ := fun h => hs (Finset.mem_filter.mp h).2
-            simp only [Sum.elim_inl, Pi.neg_apply, c, hiY, ↓reduceDIte, neg_zero]
-          | inr j =>
-            have hjX : j ∈ X₁ᶜ := by
-              rw [Finset.mem_compl, Finset.mem_filter]
-              exact fun h => hs h.2
-            have hy0 := congr_fun (LinearMap.mem_ker.mp y.property) ⟨j, hjX⟩
-            simp only [Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct, Matrix.transpose_apply,
-              subM, Matrix.submatrix_apply, Pi.zero_apply] at hy0
-            simp only [Sum.elim_inr, Matrix.mulVec, dotProduct, Matrix.transpose_apply]
-            rw [← hy0, ← Finset.sum_subset (Finset.subset_univ Y₁)]
-            · rw [← Finset.sum_attach Y₁ (fun i => M i j * c i)]
-              change ∑ i ∈ Y₁.attach, M i.val j * c i.val =
-                ∑ i : {i // i ∈ Y₁}, M i.val j * y.val i
-              rw [← Finset.univ_eq_attach]
-              refine Finset.sum_congr rfl fun i _ => by simp only [c, i.property, ↓reduceDIte]
-            · intro i _ hiY
-              simp only [c, hiY, ↓reduceDIte, mul_zero]⟩
-      left_inv := fun v => by
-        rcases v with ⟨v, ⟨c, hc⟩, hvsupp⟩
-        ext s
-        have hci : ∀ i : Fin m, c i = -v (Sum.inl i) := fun i => by
-          have h1 := congr_fun hc (Sum.inl i)
-          dsimp only [LinearMap.coe_mk, AddHom.coe_mk, Sum.elim_inl, Pi.neg_apply] at h1
-          linear_combination -h1
-        have hceq : (fun i => if h : i ∈ Y₁ then -v (Sum.inl i) else 0) = c := by
-          ext i
-          by_cases hi : i ∈ Y₁
-          · simp only [hi, ↓reduceDIte, hci i]
-          · simp only [hi, ↓reduceDIte]
-            rw [hci i]
-            have h0 : v (Sum.inl i) = 0 := by
-              apply hvsupp (Sum.inl i)
-              exact fun hA => hi (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hA⟩)
-            simp only [h0, neg_zero]
-        cases s with
-        | inl i =>
-          simp only [Sum.elim_inl, Pi.neg_apply]
-          by_cases hi : i ∈ Y₁
-          · simp only [hi, ↓reduceDIte, neg_neg]
-          · simp only [hi, ↓reduceDIte, neg_zero]
-            symm
-            apply hvsupp (Sum.inl i)
-            exact fun hA => hi (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hA⟩)
-        | inr j =>
-          simp only [Sum.elim_inr]
-          rw [hceq]
-          simpa only [LinearMap.coe_mk, AddHom.coe_mk, Sum.elim_inr] using congr_fun hc (Sum.inr j)
-      right_inv := fun y => by
-        ext i
-        simp only [Sum.elim_inl, Pi.neg_apply, i.property, ↓reduceDIte, neg_neg] }
-  rw [e.finrank_eq, ← Matrix.rank_transpose subM]
-  have hrn := LinearMap.finrank_range_add_finrank_ker subM.transpose.mulVecLin
-  rw [Module.finrank_pi, Fintype.card_coe, Matrix.finrank_range_mulVecLin] at hrn
-  omega
+        ⟨dualPrimalSwapEquiv v.val, by
+          refine ⟨?_, ?_⟩
+          · rcases v.property.1 with ⟨c, hc⟩
+            refine ⟨c, ?_⟩
+            rw [← hc]
+            ext s
+            cases s with
+            | inl j => rfl
+            | inr i => exact (neg_neg (c i)).symm
+          · intro s hs
+            rw [hmem] at hs
+            cases s with
+            | inl j => exact v.property.2 (Sum.inr j) hs
+            | inr i =>
+              simp only [dualPrimalSwapEquiv, LinearEquiv.coe_mk, LinearMap.coe_mk, AddHom.coe_mk,
+                Sum.elim_inr, v.property.2 (Sum.inl i) hs, neg_zero]⟩
+      invFun := fun w =>
+        ⟨dualPrimalSwapEquiv.symm w.val, by
+          refine ⟨?_, ?_⟩
+          · rcases w.property.1 with ⟨c, hc⟩
+            refine ⟨c, ?_⟩
+            rw [← hc]
+            ext s
+            cases s <;> rfl
+          · intro s hs
+            have hs' : swap s ∉ A' := fun h => hs (by rwa [hmem, Equiv.symm_apply_apply] at h)
+            cases s with
+            | inl i =>
+              simp only [dualPrimalSwapEquiv, LinearEquiv.coe_symm_mk, Sum.elim_inl,
+                w.property.2 (Sum.inr i) hs', neg_zero]
+            | inr j => exact w.property.2 (Sum.inl j) hs'⟩
+      map_add' := fun u v => Subtype.ext (dualPrimalSwapEquiv.map_add u.val v.val)
+      map_smul' := fun c v => Subtype.ext (dualPrimalSwapEquiv.map_smul c v.val)
+      left_inv := fun v => Subtype.ext (dualPrimalSwapEquiv.symm_apply_apply v.val)
+      right_inv := fun w => Subtype.ext (dualPrimalSwapEquiv.apply_symm_apply w.val) }
+  have hY' : Finset.univ.filter (fun j : Fin n => Sum.inl j ∈ A') = X₁ := by
+    ext j
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, hmem, swap, Equiv.sumComm_symm,
+      Equiv.sumComm_apply, Sum.swap_inl, X₁]
+  have hX' : Finset.univ.filter (fun i : Fin m => Sum.inr i ∈ A') = Y₁ := by
+    ext i
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, hmem, swap, Equiv.sumComm_symm,
+      Equiv.sumComm_apply, Sum.swap_inr, Y₁]
+  have hp := finrank_primalCode_inf_supportedOn M.transpose A'
+  dsimp only at hp
+  rw [e.finrank_eq, ← Matrix.rank_transpose, Matrix.transpose_submatrix,
+    ← matrix_submatrix_rank_eq_of_eq M.transpose (congrArg compl hY') hX', ← hX']
+  exact hp
 
 private lemma card_sum_filter {m n : ℕ} (A : Finset (Fin m ⊕ Fin n)) :
     (Finset.univ.filter (fun i : Fin m => Sum.inl i ∈ A)).card +

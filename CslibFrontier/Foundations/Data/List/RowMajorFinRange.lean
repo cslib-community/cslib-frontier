@@ -16,6 +16,8 @@ import Mathlib.Data.List.GetD
 
 ## Main results
 
+* `List.length_flatMap_finRange`: length `m * n` of an `m × n` table flattened via
+  `(List.finRange m).flatMap fun a => (List.finRange n).map (f a)`.
 * `List.getElem_flatMap_finRange`: read cell `(u, v)` from an `n × n` table flattened via
   `(List.finRange n).flatMap fun a => (List.finRange n).map (f a)`.
 -/
@@ -23,6 +25,11 @@ import Mathlib.Data.List.GetD
 public section
 
 namespace List
+
+/-- Length of an `m × n` row-major table flattened via `List.finRange`. -/
+theorem length_flatMap_finRange {α : Type*} {m n : ℕ} (f : Fin m → Fin n → α) :
+    ((finRange m).flatMap fun a => (finRange n).map (f a)).length = m * n := by
+  simpa only [ofFn_eq_map, length_map, length_finRange] using congrArg length (flatMap_ofFn_prod f)
 
 /-- Exact indexing into a row-major flattened `n × n` table via `List.finRange`. -/
 theorem getElem_flatMap_finRange {α : Type*} {n : ℕ} (f : Fin n → Fin n → α) (u v : Fin n)

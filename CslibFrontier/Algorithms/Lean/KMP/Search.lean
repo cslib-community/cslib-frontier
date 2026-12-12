@@ -296,9 +296,8 @@ private theorem kmpSearchLoop_spec {α : Type*} [DecidableEq α]
     have hfull_max : maxPrefixSuffixUpTo p.toList (t.toList.take (i + 1)) p.toList.length =
         p.toList.length := by
       simpa only [Array.length_toList, hadv_eq.symm] using hfull
-    have hpsuf : p.toList <:+ t.toList.take (i + 1) := by
-      simpa only [hfull_max, List.take_length] using
-        take_maxPrefixSuffixUpTo_isSuffix p.toList (t.toList.take (i + 1)) p.toList.length
+    have hpsuf : p.toList <:+ t.toList.take (i + 1) :=
+      (maxPrefixSuffixUpTo_eq_length_iff p.toList (t.toList.take (i + 1))).mp hfull_max
     obtain ⟨hple_i1, hmatch_here⟩ := (toList_isSuffix_take_iff_isMatchAt hilt).mp hpsuf
     have hpi_idx : p.size - 1 < pi.size := by omega
     have hp_pred : p.size - 1 + 1 = p.toList.length := by rw [Array.length_toList]; omega
@@ -328,8 +327,7 @@ private theorem kmpSearchLoop_spec {α : Type*} [DecidableEq α]
     by_contra hlt
     obtain rfl : s = i + 1 - p.size := by omega
     have hsuf := (toList_isSuffix_take_iff_isMatchAt hilt).mpr ⟨by omega, hm⟩
-    have := le_maxPrefixSuffixUpTo (B := p.toList.length) le_rfl le_rfl
-      (by simpa only [List.take_length] using hsuf)
+    have := (maxPrefixSuffixUpTo_eq_length_iff p.toList (t.toList.take (i + 1))).mpr hsuf
     omega
 
 theorem kmpSearchWithPrefix_spec {α : Type*} [DecidableEq α]
@@ -342,10 +340,8 @@ theorem kmpSearchWithPrefix_spec {α : Type*} [DecidableEq α]
   · obtain rfl : p = #[] := Array.eq_empty_of_size_eq_zero hp0
     refine ⟨fun s => ?_, List.pairwise_lt_range⟩
     simp [IsMatchAt, Nat.lt_succ_iff, Array.extract_empty_of_stop_le_start]
-  · have hk0 : 0 = maxPrefixSuffixUpTo p.toList (t.toList.take 0) (p.size - 1) := by
-      have := (take_maxPrefixSuffixUpTo_isSuffix p.toList [] (p.size - 1)).length_le
-      simp only [List.take_zero, List.length_take, Array.length_toList, List.length_nil] at *; omega
-    obtain ⟨hmem, hpw⟩ := kmpSearchLoop_spec (by omega) hsize htab (Nat.zero_le _) hk0
+  · obtain ⟨hmem, hpw⟩ := kmpSearchLoop_spec (by omega) hsize htab (Nat.zero_le _)
+      (k := 0) (by simp only [List.take_zero, maxPrefixSuffixUpTo_nil])
     exact ⟨fun s => (hmem s).trans ⟨And.right, fun hm => ⟨by omega, hm⟩⟩, hpw⟩
 
 /-- Unconditional soundness and completeness of `kmpMatches` (`[KnuthMorrisPratt1977]`,

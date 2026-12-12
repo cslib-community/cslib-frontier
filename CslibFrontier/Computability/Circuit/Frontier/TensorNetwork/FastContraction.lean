@@ -60,7 +60,9 @@ call computes the contraction of its network in `A_p`.
 
 ## Main definitions
 
+* `Cslib.Circuits.Frontier.FastContraction.Params`: the parameters of a call.
 * `Cslib.Circuits.Frontier.FastContraction.Call`: a call.
+* `Cslib.Circuits.Frontier.FastContraction.Frame`: the accumulator frame of a call.
 * `Cslib.Circuits.Frontier.FastContraction.active`: whether a call is active.
 * `Cslib.Circuits.Frontier.FastContraction.scheme`: the stack recursion.
 * `Cslib.Circuits.Frontier.FastContraction.value`: the value of a call.
@@ -93,11 +95,28 @@ open GaloisRingArith ChildCursor NativeRecovery ContractionSchedule NativeChild
 
 /-- The parameters of a call: the scale `s`, the depth `d`, the edge bound, the precision `p`, the
 coefficients `fl` of the modulus and the number `r` of rows. -/
-abbrev Params : Type := ℕ × ℕ × ℕ × ℕ × List ℕ × ℕ
+structure Params where
+  /-- The scale `s` of the schedule. -/
+  scale : ℕ
+  /-- The depth `d`. -/
+  depth : ℕ
+  /-- The edge bound: the call is a leaf unless it has fewer edges. -/
+  bound : ℕ
+  /-- The precision `p`. -/
+  prec : ℕ
+  /-- The coefficients of the modulus `f = monicOf fl`. -/
+  fl : List ℕ
+  /-- The number `r` of rows. -/
+  rows : ℕ
+  deriving @[expose] DecidableEq, Inhabited
 
 /-- **A call** of the recursion: its parameters and its network over root descriptors `T`, whose
 first `r` vertices are its rows. -/
-abbrev Call (T : Type) : Type := Params × DescribedNetwork (VertexDesc T)
+structure Call (T : Type) where
+  /-- The parameters of the call. -/
+  params : Params
+  /-- The described network over root descriptors `T`. -/
+  net : DescribedNetwork (VertexDesc T)
 
 variable {T : Type}
 
@@ -106,21 +125,19 @@ namespace Call
 variable (x : Call T)
 
 /-- The scale `s` of the schedule. -/
-abbrev scale : ℕ := x.1.1
+abbrev scale : ℕ := x.params.scale
 /-- The depth. -/
-abbrev depth : ℕ := x.1.2.1
+abbrev depth : ℕ := x.params.depth
 /-- The edge bound: the call is a leaf unless it has fewer edges. -/
-abbrev bound : ℕ := x.1.2.2.1
+abbrev bound : ℕ := x.params.bound
 /-- The precision `p`. -/
-abbrev prec : ℕ := x.1.2.2.2.1
+abbrev prec : ℕ := x.params.prec
 /-- The coefficients of the modulus `f = monicOf fl`. -/
-abbrev fl : List ℕ := x.1.2.2.2.2.1
+abbrev fl : List ℕ := x.params.fl
 /-- The number of rows. -/
-abbrev rows : ℕ := x.1.2.2.2.2.2
-/-- The network. -/
-abbrev net : DescribedNetwork (VertexDesc T) := x.2
+abbrev rows : ℕ := x.params.rows
 /-- The number `M` of edges. -/
-abbrev edges : ℕ := x.2.numEdges
+abbrev edges : ℕ := x.net.numEdges
 
 end Call
 
@@ -243,24 +260,29 @@ variable (mk : Call T → State → ℕ × DescribedNetwork (VertexDesc T))
 child builder `mk`, at depth `d + 1`, with the parent's number of edges as its bound and the
 node's precision `p_i`. -/
 @[expose] def child (c : State) : Call T :=
-  ((x.scale, x.depth + 1, x.edges, nodePrec x c.node, x.fl, (mk x c).1), (mk x c).2)
+  ⟨⟨x.scale, x.depth + 1, x.edges, nodePrec x c.node, x.fl, (mk x c).1⟩, (mk x c).2⟩
 
-/-- The accumulator of a call: the cursor state of the next child, if any, and the accumulator of
-the cursor. -/
-abbrev Frame : Type := Option State × Acc (List ℕ)
+/-- The accumulator frame of a call: the cursor state of the next child, if any, and the
+accumulator of the cursor. -/
+structure Frame where
+  /-- The cursor state of the next child, or `none` once all children have been absorbed. -/
+  cursor : Option State
+  /-- The accumulator of the cursor. -/
+  acc : Acc (List ℕ)
+  deriving @[expose] DecidableEq, Inhabited
 
 /-- **The recursion as a stack recursion**, with values tagged by the depth. -/
 @[expose] def scheme : Scheme (Call T) Frame (ℕ × List ℕ) where
   isLeaf x := !active x
   leaf x := (x.depth, leafValue ev x)
-  start x := (some (cursorStart (weights x)), ⟨one x.fl, zero x.fl, []⟩)
-  next x a := a.1.map (child x mk)
-  absorb x a y := match a.1 with
+  start x := ⟨some (cursorStart (weights x)), ⟨one x.fl, zero x.fl, []⟩⟩
+  next x a := a.cursor.map (child x mk)
+  absorb x a y := match a.cursor with
     | none => a
-    | some c => (cursorNext (weights x) (nodePrec x) (nodes x).length (numPoints x) 64 c,
+    | some c => ⟨cursorNext (weights x) (nodePrec x) (nodes x).length (numPoints x) 64 c,
         absorbAt (weights x) (nodePrec x) 64 (mul (wide x) x.fl) (add (wide x) x.fl) (one x.fl)
-          (zero x.fl) c a.2 y.2)
-  finish x a := (x.depth, finishValue x a.2)
+          (zero x.fl) c a.acc y.2⟩
+  finish x a := (x.depth, finishValue x a.acc)
 
 /-- **The value of a call**, by well-founded recursion on the edge bound: the leaf value, or the
 recovery from the values of the children. -/
@@ -350,8 +372,8 @@ end Walk
 /-- The frames of an active call along its children: the cursor at the `c`-th child, with the
 values `vals` of the earlier children absorbed. -/
 @[expose] def frameAt (vals : State → List ℕ) (c : ℕ) : Frame :=
-  ((children x)[c]?, runAcc (weights x) (nodePrec x) 64 (mul (wide x) x.fl) (add (wide x) x.fl)
-    (one x.fl) (zero x.fl) vals ((children x).take c) ⟨one x.fl, zero x.fl, []⟩)
+  ⟨(children x)[c]?, runAcc (weights x) (nodePrec x) 64 (mul (wide x) x.fl) (add (wide x) x.fl)
+    (one x.fl) (zero x.fl) vals ((children x).take c) ⟨one x.fl, zero x.fl, []⟩⟩
 
 /-- **The loop of an active call walks its children**: from `start`, the `c`-th frame asks for the
 child at the `c`-th cursor state, absorbing it gives the next frame, and the last frame stops. -/
@@ -362,7 +384,7 @@ theorem walk {x : Call T} (h : active x = true) (vals : State → List ℕ) :
       (scheme ev mk).next x (frameAt x vals (children x).length) = none ∧
       (∀ c < (children x).length, (scheme ev mk).absorb x (frameAt x vals c)
         (x.depth + 1, vals ((children x).getD c ⟨0, 0, [], 0⟩)) = frameAt x vals (c + 1)) ∧
-      runLoop x vals = (frameAt x vals (children x).length).2 := by
+      runLoop x vals = (frameAt x vals (children x).length).acc := by
   have hM := one_le_edges_of_active h
   have hT : 0 < (nodes x).length := List.length_pos_iff.mpr (nodes_ne_nil_of_active h)
   obtain ⟨hpos, h0, hstep, hlast⟩ := cursorList_walk (ws := weights x) (ps := nodePrec x)
@@ -374,7 +396,7 @@ theorem walk {x : Call T} (h : active x = true) (vals : State → List ℕ) :
   · simp only [scheme, List.getElem?_eq_getElem hc, Option.map_some, List.getD_eq_getElem _ _ hc]
   · simp only [scheme, List.getElem?_eq_none le_rfl, Option.map_none]
   · simp only [scheme, List.getElem?_eq_getElem hc, List.getD_eq_getElem _ _ hc]
-    refine Prod.ext ?_ ?_
+    refine congrArg₂ Frame.mk ?_ ?_
     · by_cases hc' : c + 1 < (cursorList (weights x) (nodePrec x) (nodes x).length
           (numPoints x) 64).length
       · simp only [List.getElem?_eq_getElem hc']
