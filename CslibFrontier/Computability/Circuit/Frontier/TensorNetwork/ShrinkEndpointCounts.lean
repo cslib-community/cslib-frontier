@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.Fintype.BigOperators
+public import Mathlib.Data.Fintype.Pi
+public import Mathlib.Data.Fintype.Sigma
 public import Mathlib.Data.Fintype.Sum
 public import Mathlib.Data.Fintype.Prod
+import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Ring
 
 /-!
@@ -101,10 +103,13 @@ theorem card_endpoint (a b : C) (hab : a ≠ b) (shift : C → Bool) (x y : Bool
 
 /-- Slot labels are independent of the two mask coordinates, so each of the four
 endpoint types supplies precisely one quarter of the consumed lanes. -/
-theorem card_endpoint_slots {d : ℕ} (hd : 0 < d) (a b : Fin (2 * d + 1)) (hab : a ≠ b)
+theorem card_endpoint_slots {d : ℕ} (a b : Fin (2 * d + 1)) (hab : a ≠ b)
     (shift : Fin (2 * d + 1) → Bool) (x y : Bool) :
     Fintype.card ({m : Fin (2 * d + 1) → Bool // endpointBits a b shift m = (x, y)} × Fin d) =
       (2 ^ (2 * d + 1) * d) / 4 := by
+  have hd : 0 < d := by
+    by_contra! h
+    exact hab (Fin.ext (by omega))
   rw [Fintype.card_prod, card_endpoint a b hab shift x y, Fintype.card_fin, Fintype.card_fin]
   let k := 2 * d + 1 - 2
   have hk : 2 * d + 1 = k + 2 := by dsimp [k]; omega
@@ -123,10 +128,12 @@ abbrev Assigned (d : ℕ) (a : Fin (2 * d + 1)) (prev : Fin d → Fin (2 * d + 1
 
 /-- Every specified bundle receives precisely three quarters of the consumed lane count
 as its `CD` demands. The colors and translations may differ on each incoming incidence. -/
-theorem card_assigned {d : ℕ} (hd : 0 < d) (a : Fin (2 * d + 1))
+theorem card_assigned {d : ℕ} (a : Fin (2 * d + 1))
     (prev : Fin d → Fin (2 * d + 1))
     (hp : ∀ i, a ≠ prev i) (shift : Fin d → Fin (2 * d + 1) → Bool) :
     Fintype.card (Assigned d a prev shift) = 3 * ((2 ^ (2 * d + 1) * d) / 4) := by
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · simp [Assigned]
   simp only [Assigned, Fintype.card_sum, Fintype.card_prod, Fintype.card_fin, card_one_endpoint,
     Fintype.card_sigma, card_endpoint _ _ (hp _) _ _ _, Finset.sum_const, Finset.card_univ,
     Nat.nsmul_eq_mul]
