@@ -125,6 +125,8 @@ multipede baseline).
 
 ## Main results
 
+* `nonempty_iso_iff_twinAffineCore`: exceptional-set branching for attachments constant
+  on color classes of the remaining graph.
 * `card_multipedeVertex_of_isThreeUniform`: exact vertex count `3 * s + 5 * m + 2`.
 * `subsingleton_aut_multipedeGraph_of_injective`: strict rigidity (`|Aut| = 1`) for injective `A`.
 * `nonempty_iso_multipedeGraph_iff_sub_mem_range`: exact `im(A)` classification of multipede
@@ -5157,6 +5159,66 @@ theorem twinAffineGIDecide_multipedeInstance_eq_true_iff {m s N : ℕ}
   let φ₁ := encodeSimpleGraphInducedIso e₁ (multipedeGraph A b₁)
   let φ₂ := encodeSimpleGraphInducedIso e₂ (multipedeGraph A b₂)
   exact ⟨fun ⟨ψ⟩ => ⟨φ₁.symm.trans (ψ.trans φ₂)⟩, fun ⟨ψ⟩ => ⟨φ₁.trans (ψ.trans φ₂.symm)⟩⟩
+
+/-- Original reduction for invariant exceptional sets. Suppose deleting them leaves a
+twin-affine resolved first core and each exceptional vertex on the second side sees whole
+round-`r` color classes of its core. Then one call to the solver on the cores suffices.
+The remaining search is over bijections of the exceptional sets (`k!` choices for two sets
+of size `k`), checking internal edges and incidences to matching colors. -/
+theorem nonempty_iso_iff_twinAffineCore {V W : Type*} [DecidableEq V]
+    {G : SimpleGraph V} {H : SimpleGraph W} [DecidableRel G.Adj] [DecidableRel H.Adj]
+    (S : Set V) (T : Set W) [Fintype (Sᶜ : Set V)] [Fintype (Tᶜ : Set W)]
+    {m n : ℕ} (e : Fin m ≃ (Sᶜ : Set V)) (f : Fin n ≃ (Tᶜ : Set W)) (r : ℕ)
+    (hsets : ∀ ψ : G ≃g H, Set.BijOn ψ S T)
+    (hres : IsTwinAffineResolved (G.induce Sᶜ))
+    (hflat : ∀ (j : T) (v w : (Tᶜ : Set W)),
+      (H.induce Tᶜ).refinementColoring (fun _ => ()) r v =
+        (H.induce Tᶜ).refinementColoring (fun _ => ()) r w →
+      (H.Adj j v ↔ H.Adj j w)) :
+    Nonempty (G ≃g H) ↔
+      twinAffineGIDecide ⟨encodeSimpleGraph e (G.induce Sᶜ),
+        encodeSimpleGraph f (H.induce Tᶜ)⟩ = true ∧
+      ∃ τ : S ≃ T, (∀ i j : S, H.Adj (τ i) (τ j) ↔ G.Adj i j) ∧
+        ∀ (i : S) (v : (Sᶜ : Set V)) (w : (Tᶜ : Set W)),
+          (H.induce Tᶜ).refinementColoring (fun _ => ()) r w =
+            (G.induce Sᶜ).refinementColoring (fun _ => ()) r v →
+          (H.Adj (τ i) w ↔ G.Adj i v) := by
+  classical
+  let a := encodeSimpleGraphInducedIso e (G.induce Sᶜ)
+  let b := encodeSimpleGraphInducedIso f (H.induce Tᶜ)
+  have hx : TwinAffineResolvedGI ⟨encodeSimpleGraph e (G.induce Sᶜ),
+      encodeSimpleGraph f (H.induce Tᶜ)⟩ := isTwinAffineResolved_of_iso a.symm hres
+  rw [twinAffineGIDecide_eq_true_iff_of_twinAffineResolved hx]
+  constructor
+  · rintro ⟨ψ⟩
+    let core := ψ.induce ((hsets ψ).compl ψ.toEquiv.bijective)
+    let τ := (ψ.induce (hsets ψ)).toEquiv
+    refine ⟨⟨a.trans (core.trans b.symm)⟩, τ, fun i j => ψ.map_adj_iff, ?_⟩
+    intro i v w hw
+    have hc : (H.induce Tᶜ).refinementColoring (fun _ => ()) r (core v) =
+        (G.induce Sᶜ).refinementColoring (fun _ => ()) r v :=
+      core.refinementColoring_apply (fun _ => rfl) r v
+    exact (hflat (τ i) w (core v) (hw.trans hc.symm)).trans ψ.map_adj_iff
+  · rintro ⟨⟨φ⟩, τ, hedges, hcross⟩
+    let core := a.symm.trans (φ.trans b)
+    have hmix (i : S) (v : (Sᶜ : Set V)) : H.Adj (τ i) (core v) ↔ G.Adj i v :=
+      hcross i v (core v) (core.refinementColoring_apply (fun _ => rfl) r v)
+    let σ := (Equiv.Set.sumCompl S).symm.trans
+      ((Equiv.sumCongr τ core.toEquiv).trans (Equiv.Set.sumCompl T))
+    refine ⟨⟨σ, fun {u v} => ?_⟩⟩
+    obtain ⟨i, rfl⟩ := (Equiv.Set.sumCompl S).surjective u
+    obtain ⟨j, rfl⟩ := (Equiv.Set.sumCompl S).surjective v
+    simp only [σ, Equiv.trans_apply, Equiv.symm_apply_apply]
+    cases i with
+    | inl i =>
+      cases j with
+      | inl j => exact hedges i j
+      | inr j => exact hmix i j
+    | inr i =>
+      cases j with
+      | inl j => exact ⟨fun h => ((hmix j i).mp h.symm).symm,
+          fun h => ((hmix j i).mpr h.symm).symm⟩
+      | inr j => exact core.map_adj_iff
 
 end TwinAffineCompleteness
 
