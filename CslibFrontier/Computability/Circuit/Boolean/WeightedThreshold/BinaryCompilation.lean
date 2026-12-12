@@ -17,6 +17,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.BitListSynthesis
 import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SmallWeights
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -110,6 +111,9 @@ functions by `ℕ → Bool`).
   `Cslib.Circuits.Boolean.WeightedThreshold.complexity_le_thresholdMod_totalFanIn`:
   unbounded-depth `B₂ ∪ SYM ∪ LTF_W ∪ ETHR_W ∪ ⋃_{2 ≤ q ≤ Q} MOD_{q, ∞}` simulation and
   total-fan-in compilation bound.
+
+* `Cslib.Circuits.Boolean.WeightedThreshold.complexity_evalLTF_lt_popcount` charges six
+  gates per set coefficient bit plus the final comparison width.
 
 ## References
 
@@ -680,13 +684,34 @@ private theorem colsVal_buildCols {f : ℕ} (u : Fin f → ℕ) (z : Fin f → B
   refine Finset.sum_congr rfl fun i _ => ?_
   simp only [zero_add, ← Fin.sum_univ_eq_sum_range, Nat.sum_two_pow_mul_testBit (hu i)]
 
-private theorem synthesis_literals {f : ℕ} (w : Fin f → ℤ) :
-    Synthesis B2 (inputs f) (Set.range fun i y => if w i < 0 then !(y i) else y i) f := by
-  have h := Synthesis.family (I := B2) (s := inputs f)
-    (fun i y => if w i < 0 then !(y i) else y i) (fun _ => 1) fun i =>
-      full_unary (show (fun y : BitString f => y i) ∈ inputs f from ⟨i, rfl⟩)
-        (fun b => if w i < 0 then !b else b)
-  simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one] using h
+/-- Total number of set bits among the low `B` bits of the coefficient magnitudes.
+When each coefficient has magnitude below `2 ^ B`, this counts all occupied column slots. -/
+@[expose]
+def coefficientPopcount {f : ℕ} (w : Fin f → ℤ) (B : ℕ) : ℕ :=
+  ∑ i, ((Finset.range B).filter fun b => (w i).natAbs.testBit b).card
+
+private theorem bit_count_pos {m B : ℕ} (hm : 0 < m) (hB : m < 2 ^ B) :
+    0 < ((Finset.range B).filter fun b => m.testBit b).card := by
+  let b := Nat.log 2 m
+  refine Finset.card_pos.mpr ⟨b, mem_filter.mpr ⟨mem_range.mpr (Nat.log_lt_of_lt_pow hm.ne' hB),
+    ?_⟩⟩
+  rw [Nat.testBit_eq_decide_div_mod_eq,
+    Nat.div_eq_of_lt_le ((one_mul (2 ^ b)).symm ▸ Nat.pow_log_le_self 2 hm.ne')
+      ((pow_succ' 2 b).symm ▸ Nat.lt_pow_succ_log_self one_lt_two m)]
+  rfl
+
+private theorem synthesis_literals {f B : ℕ} (w : Fin f → ℤ) (hw : ∀ i, (w i).natAbs < 2 ^ B) :
+    Synthesis B2 (inputs f) (Set.range fun i y => if w i < 0 then !(y i) else y i)
+      (coefficientPopcount w B) := by
+  unfold coefficientPopcount
+  refine Synthesis.family _ _ fun i => ?_
+  have hi : (fun y : BitString f => y i) ∈ inputs f := ⟨i, rfl⟩
+  by_cases h : w i < 0
+  · simp only [h, ↓reduceIte]
+    exact (full_unary hi not).mono Set.Subset.rfl Set.Subset.rfl
+      (bit_count_pos (Int.natAbs_pos.mpr h.ne) (hw i))
+  · simp only [h, ↓reduceIte]
+    exact (Synthesis.of_mem hi).mono Set.Subset.rfl Set.Subset.rfl (Nat.zero_le _)
 
 private theorem shifted_sum_eq {f : ℕ} (w : Fin f → ℤ) (y : BitString f) :
     (∑ i : Fin f, if y i then w i else 0) +
@@ -741,7 +766,7 @@ private theorem synthesis_weightedSumBits {f W : ℕ} (w : Fin f → ℤ)
     ∃ (bits : List (BFun f)) (cost : ℕ),
       bits.length = M ∧
       (∀ y, bitsListVal bits y = S y) ∧
-      cost + 1 ≤ 5 * f * B + f ∧
+      cost + 1 ≤ 6 * coefficientPopcount w B ∧
       Synthesis B2 (inputs f) (({fun _ => false} ∪ {fun _ => true}) ∪ listSet bits) cost := by
   intro B M S
   have hu_lt (i : Fin f) : (w i).natAbs < 2 ^ B :=
@@ -749,27 +774,22 @@ private theorem synthesis_weightedSumBits {f W : ℕ} (w : Fin f → ℤ)
   let z : Fin f → BFun f := fun i y => if w i < 0 then !(y i) else y i
   let cols : List (List (BFun f)) := (List.range B).map fun b =>
     ((List.finRange f).filter fun i => ((w i).natAbs).testBit b).map fun i => z i
-  have htb_le : totalBits cols ≤ f * B := by
-    simpa only [totalBits, cols, List.length_map, List.length_range, smul_eq_mul, mul_comm] using
-      List.sum_le_length_nsmul (cols.map List.length) f fun a ha => by
-        obtain ⟨col, hcol, rfl⟩ := List.mem_map.mp ha
-        obtain ⟨b, _, rfl⟩ := List.mem_map.mp hcol
-        exact (List.length_map _).trans_le
-          ((List.length_filter_le _ _).trans (List.length_finRange).le)
+  have htb : totalBits cols = coefficientPopcount w B := by
+    dsimp only [totalBits, cols]
+    rw [List.map_map,
+      ← List.sum_toFinset _ List.nodup_range, List.toFinset_range]
+    refine Eq.trans ?_ (sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
+      (s := Finset.range B) (t := Finset.univ) (fun b (i : Fin f) =>
+        (w i).natAbs.testBit b = true))
+    refine Finset.sum_congr rfl fun b _ => ?_
+    simp only [Function.comp_apply, List.length_map, bipartiteAbove]
+    rw [← List.toFinset_card_of_nodup ((List.nodup_finRange f).filter _),
+      List.toFinset_filter, List.toFinset_finRange]
   have htb_pos : 0 < totalBits cols := by
-    obtain ⟨i₀, hi₀⟩ := hnonzero
-    have hm_pos : 0 < (w i₀).natAbs := Int.natAbs_pos.mpr hi₀
-    set b := Nat.log 2 (w i₀).natAbs
-    have htb_b : (w i₀).natAbs.testBit b = true := by
-      rw [Nat.testBit_eq_decide_div_mod_eq,
-        Nat.div_eq_of_lt_le ((one_mul (2 ^ b)).symm ▸ Nat.pow_log_le_self 2 hm_pos.ne')
-          ((pow_succ' 2 b).symm ▸ Nat.lt_pow_succ_log_self one_lt_two (w i₀).natAbs)]
-      rfl
-    exact lt_of_lt_of_le
-      (List.length_pos_of_mem (List.mem_map.mpr
-        ⟨i₀, List.mem_filter.mpr ⟨List.mem_finRange i₀, htb_b⟩, rfl⟩))
-      (List.le_sum_of_mem (List.mem_map.mpr ⟨_, List.mem_map.mpr
-        ⟨b, List.mem_range.mpr (Nat.log_lt_of_lt_pow hm_pos.ne' (hu_lt i₀)), rfl⟩, rfl⟩))
+    obtain ⟨i, hi⟩ := hnonzero
+    rw [htb, coefficientPopcount]
+    exact Finset.sum_pos' (fun _ _ => Nat.zero_le _)
+      ⟨i, mem_univ _, bit_count_pos (Int.natAbs_pos.mpr hi) (hu_lt i)⟩
   obtain ⟨rawBits, cost₁, hval₁, hcost₁, hsyn₁⟩ :=
     synthesis_compressAll_aux (2 * totalBits cols + cols.length) cols
       (s := inputs f ∪ (({fun _ => false} ∪ {fun _ => true}) ∪ Set.range z)) le_rfl
@@ -778,9 +798,10 @@ private theorem synthesis_weightedSumBits {f W : ℕ} (w : Fin f → ℤ)
         obtain ⟨b, _, rfl⟩ := List.mem_map.mp hcol
         obtain ⟨i, _, rfl⟩ := List.mem_map.mp hg
         exact Set.mem_union_right _ (Set.mem_union_right _ ⟨i, rfl⟩))
-  refine ⟨padTake M rawBits, 2 + f + cost₁, padTake_length M rawBits, fun y => ?_, ?_,
+  refine ⟨padTake M rawBits, 2 + coefficientPopcount w B + cost₁, padTake_length M rawBits,
+    fun y => ?_, ?_,
     ((((Synthesis.full_const false).union (Synthesis.full_const true)).union
-      (synthesis_literals w)).comp hsyn₁).mono Set.Subset.rfl
+      (synthesis_literals w hu_lt)).comp hsyn₁).mono Set.Subset.rfl
       (Set.union_subset (Set.subset_union_left.trans Set.subset_union_left)
         (padTake_subset M rawBits
           (Set.mem_union_left _ (Set.mem_union_left _ (Set.mem_union_left _ rfl)))
@@ -788,8 +809,8 @@ private theorem synthesis_weightedSumBits {f W : ℕ} (w : Fin f → ℤ)
   · have hraw : bitsListVal rawBits y = S y :=
       (hval₁ y).trans (colsVal_buildCols (fun i => (w i).natAbs) z B y hu_lt)
     rw [bitsListVal_padTake M rawBits y (hraw ▸ weightedSum_lt_two_pow w hw y), hraw]
-  · rw [ite_eq_right htb_pos.ne'] at hcost₁
-    nlinarith
+  · rw [ite_eq_right htb_pos.ne', htb] at hcost₁
+    omega
 
 private theorem complexity_weightedCmp_lt {f W : ℕ} (hf : 1 ≤ f) (w : Fin f → ℤ)
     (hw : ∀ i, (w i).natAbs ≤ W) (pred : ℕ → Bool)
@@ -800,24 +821,23 @@ private theorem complexity_weightedCmp_lt {f W : ℕ} (hf : 1 ≤ f) (w : Fin f 
     complexity B2
       (single fun y : BitString f =>
         pred (∑ i : Fin f, (w i).natAbs * b2n (if w i < 0 then !(y i) else y i))) <
-      8 * f * (Nat.log 2 W + 1) := by
-  have hB : 1 ≤ Nat.log 2 W + 1 := Nat.succ_pos _
+      6 * coefficientPopcount w (Nat.log 2 W + 1) +
+        (Nat.log 2 W + 1 + Nat.clog 2 (f + 1)) := by
+  have hclog : 0 < Nat.clog 2 (f + 1) := Nat.clog_pos one_lt_two (by omega)
   by_cases hall : ∀ i, w i = 0
   · have hconst :
         (fun y : BitString f =>
           pred (∑ i : Fin f, (w i).natAbs * b2n (if w i < 0 then !(y i) else y i))) =
         fun _ => pred 0 := funext fun y =>
       congrArg pred (Finset.sum_eq_zero fun i _ => by simp only [hall i, Int.natAbs_zero, zero_mul])
-    exact hconst ▸ complexity_const_lt (pred 0) (by nlinarith)
+    exact hconst ▸ complexity_const_lt (pred 0) (by omega)
   · push Not at hall
     obtain ⟨bits, cost₁, hlen, hval, hcost₁, hsyn₁⟩ := synthesis_weightedSumBits w hw hall
-    have hclog : Nat.clog 2 (f + 1) ≤ f :=
-      (Nat.clog_le_iff_le_pow one_lt_two).2 Nat.lt_two_pow_self
     refine ((hsyn₁.trans (hpred bits
       (s := inputs f ∪ (({fun _ => false} ∪ {fun _ => true}) ∪ listSet bits)) hlen
       (Set.mem_union_right _ (Set.mem_union_left _ (Set.mem_union_right _ rfl)))
       (fun g hg => Set.mem_union_right _ (Set.mem_union_right _ hg)))).mono
-      Set.Subset.rfl ?_ le_rfl).complexity_le.trans_lt (by nlinarith)
+      Set.Subset.rfl ?_ le_rfl).complexity_le.trans_lt (by omega)
     rintro _ rfl
     exact (funext fun y => congrArg pred (hval y).symm : _ = _) ▸ Set.mem_singleton _
 
@@ -856,15 +876,18 @@ private theorem shifted_threshold_trichotomy {f W : ℕ} (w : Fin f → ℤ)
       have hsh := shifted_sum_eq w y
       linarith
 
-/-- **Sharp `B₂` compilation of a bounded-weight integer `LTF` gate (`1 ≤ f`).**
-Every `f`-input (`1 ≤ f`) integer-weight linear threshold function `evalLTF w θ` with
-`∀ i, (w i).natAbs ≤ W` has binary full-basis complexity strictly less than
-`8 * f * (Nat.log 2 W + 1)`. -/
-theorem complexity_evalLTF_lt {f W : ℕ} (hf : 1 ≤ f) (w : Fin f → ℤ)
+/-- Original sparse compilation bound. Complementing a negative literal costs one gate
+covered by a set bit of its magnitude. Column compression costs at most five per set bit,
+and comparison costs the final result width. -/
+theorem complexity_evalLTF_lt_popcount {f W : ℕ} (hf : 1 ≤ f) (w : Fin f → ℤ)
     (hw : ∀ i, (w i).natAbs ≤ W) (θ : ℤ) :
     complexity (fullInterpretation (k := 2)) (single (evalLTF w θ)) <
-      8 * f * (Nat.log 2 W + 1) := by
-  have hB : 2 ≤ 8 * f * (Nat.log 2 W + 1) := by nlinarith [Nat.succ_pos (Nat.log 2 W)]
+      6 * coefficientPopcount w (Nat.log 2 W + 1) +
+        (Nat.log 2 W + 1 + Nat.clog 2 (f + 1)) := by
+  have hB : 2 ≤ 6 * coefficientPopcount w (Nat.log 2 W + 1) +
+        (Nat.log 2 W + 1 + Nat.clog 2 (f + 1)) := by
+    have hclog : 0 < Nat.clog 2 (f + 1) := Nat.clog_pos one_lt_two (by omega)
+    omega
   rcases shifted_threshold_trichotomy w hw θ with hgt | hlt | ⟨t, ht, hdiff⟩
   · exact (funext fun y => decide_eq_true (hgt y).le : evalLTF w θ = fun _ => true) ▸
       complexity_const_lt true hB
@@ -878,6 +901,27 @@ theorem complexity_evalLTF_lt {f W : ℕ} (hf : 1 ≤ f) (w : Fin f → ℤ)
     rw [heq]
     exact complexity_weightedCmp_lt hf w hw (fun m => decide (t ≤ m))
       (fun bits {_} hlen hT hbits => synthesis_cmpGe bits t hT hbits (hlen ▸ ht))
+
+private theorem popcount_cost_le {f B : ℕ} (hf : 1 ≤ f) (hB : 1 ≤ B) (w : Fin f → ℤ) :
+    6 * coefficientPopcount w B + (B + Nat.clog 2 (f + 1)) ≤ 8 * f * B := by
+  have hp : coefficientPopcount w B ≤ f * B := by
+    unfold coefficientPopcount
+    calc _ ≤ ∑ _i : Fin f, B := Finset.sum_le_sum fun _ _ =>
+            (card_filter_le _ _).trans_eq (card_range _)
+      _ = _ := by simp
+  have hclog : Nat.clog 2 (f + 1) ≤ f :=
+    (Nat.clog_le_iff_le_pow one_lt_two).2 Nat.lt_two_pow_self
+  nlinarith
+
+/-- **Sharp `B₂` compilation of a bounded-weight integer `LTF` gate (`1 ≤ f`).**
+Every `f`-input (`1 ≤ f`) integer-weight linear threshold function `evalLTF w θ` with
+`∀ i, (w i).natAbs ≤ W` has binary full-basis complexity strictly less than
+`8 * f * (Nat.log 2 W + 1)`. -/
+theorem complexity_evalLTF_lt {f W : ℕ} (hf : 1 ≤ f) (w : Fin f → ℤ)
+    (hw : ∀ i, (w i).natAbs ≤ W) (θ : ℤ) :
+    complexity (fullInterpretation (k := 2)) (single (evalLTF w θ)) <
+      8 * f * (Nat.log 2 W + 1) :=
+  (complexity_evalLTF_lt_popcount hf w hw θ).trans_le (popcount_cost_le hf (Nat.succ_pos _) w)
 
 /-- **Sharp `B₂` compilation of a bounded-weight integer exact threshold gate (`1 ≤ f`).**
 Every `f`-input (`1 ≤ f`) integer-weight exact threshold function `evalETHR w θ` with
@@ -898,8 +942,10 @@ theorem complexity_evalETHR_lt {f W : ℕ} (hf : 1 ≤ f) (w : Fin f → ℤ)
         have hd := hdiff y
         simp only [evalETHR, decide_eq_decide]
         omega
-    exact heq ▸ complexity_weightedCmp_lt hf w hw (fun m => decide (m = t))
-      (fun bits {_} hlen hT hbits => synthesis_cmpEq bits t hT hbits (hlen ▸ ht))
+    rw [heq]
+    refine (complexity_weightedCmp_lt hf w hw (fun m => decide (m = t))
+      (fun bits {_} hlen hT hbits => synthesis_cmpEq bits t hT hbits (hlen ▸ ht))).trans_le ?_
+    exact popcount_cost_le hf (Nat.succ_pos _) w
 
 /-! ### Part 1: Real-weight `LTF` compilation and unbounded-depth total-fan-in simulation -/
 
