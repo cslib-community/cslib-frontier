@@ -104,44 +104,6 @@ open Turing.MultiTapeTM ComputableInPolyTime
 
 /-! ### Ceiling `d`-th root in unary -/
 
-/-- The smallest natural number `r ≤ L` with `L ≤ r ^ d` (defaulting to `L`). -/
-@[expose] def ceilRoot (d L : ℕ) : ℕ :=
-  ((List.range (L + 1)).find? fun r => decide (L ≤ r ^ d)).getD L
-
-/-- Computing `ceilRoot d` in unary is polynomial-time for any fixed degree `d`. -/
-@[local fun_prop]
-private theorem computableInPolyTime_ceilRoot (d : ℕ) :
-    ComputableInPolyTime (ceilRoot d) encUnary encUnary := by
-  have _ := unary_pow d
-  polytime [ceilRoot]
-
-private theorem ceilRoot_le (d L : ℕ) : ceilRoot d L ≤ L := by
-  unfold ceilRoot
-  cases h : (List.range (L + 1)).find? fun r => decide (L ≤ r ^ d) with
-  | none => exact le_rfl
-  | some r =>
-    have hmem := List.mem_of_find?_eq_some h
-    rw [List.mem_range] at hmem
-    simp only [Option.getD_some]
-    omega
-
-private theorem le_ceilRoot_pow {d L : ℕ} (hd : 1 ≤ d) : L ≤ (ceilRoot d L) ^ d := by
-  unfold ceilRoot
-  cases h : (List.range (L + 1)).find? fun r => decide (L ≤ r ^ d) with
-  | none =>
-    simp only [Option.getD_none]
-    exact Nat.le_self_pow (by omega) L
-  | some r =>
-    have hsat := List.find?_some h
-    simpa only [Option.getD_some, decide_eq_true_eq] using hsat
-
-private theorem ceilRoot_pos {d L : ℕ} (hd : 1 ≤ d) (hL : 1 ≤ L) : 1 ≤ ceilRoot d L := by
-  by_contra h0
-  have heq : ceilRoot d L = 0 := by omega
-  have hle := le_ceilRoot_pow (d := d) (L := L) hd
-  rw [heq, zero_pow (by omega)] at hle
-  omega
-
 /-- Splitting `List.range n` around an element `u < n`. -/
 private theorem range_split {n u : ℕ} (hu : u < n) :
     List.range n = List.range u ++ u :: (List.range (n - (u + 1))).map (· + (u + 1)) := by
@@ -159,7 +121,50 @@ private theorem range_split {n u : ℕ} (hu : u < n) :
       have : n - (u + 1) + (u + 1) = n := by omega
       rw [this]
 
-private theorem ceilRoot_pow_eq {d s : ℕ} (hd : 1 ≤ d) : ceilRoot d (s ^ d) = s := by
+namespace QuadraticPack
+
+/-- The smallest natural number `r ≤ L` with `L ≤ r ^ d` (defaulting to `L`). -/
+@[expose] def ceilRoot (d L : ℕ) : ℕ :=
+  ((List.range (L + 1)).find? fun r => decide (L ≤ r ^ d)).getD L
+
+/-- Computing `ceilRoot d` in unary is polynomial-time for any fixed degree `d`. -/
+@[local fun_prop]
+private theorem computableInPolyTime_ceilRoot (d : ℕ) :
+    ComputableInPolyTime (ceilRoot d) encUnary encUnary := by
+  have _ := unary_pow d
+  polytime [ceilRoot]
+
+/-- Upper bound `ceilRoot d L ≤ L`. -/
+theorem ceilRoot_le (d L : ℕ) : ceilRoot d L ≤ L := by
+  unfold ceilRoot
+  cases h : (List.range (L + 1)).find? fun r => decide (L ≤ r ^ d) with
+  | none => exact le_rfl
+  | some r =>
+    have hmem := List.mem_of_find?_eq_some h
+    rw [List.mem_range] at hmem
+    simp only [Option.getD_some]
+    omega
+
+/-- Lower power bound `L ≤ (ceilRoot d L) ^ d` for `1 ≤ d`. -/
+theorem le_ceilRoot_pow {d L : ℕ} (hd : 1 ≤ d) : L ≤ (ceilRoot d L) ^ d := by
+  unfold ceilRoot
+  cases h : (List.range (L + 1)).find? fun r => decide (L ≤ r ^ d) with
+  | none =>
+    simp only [Option.getD_none]
+    exact Nat.le_self_pow (by omega) L
+  | some r =>
+    have hsat := List.find?_some h
+    simpa only [Option.getD_some, decide_eq_true_eq] using hsat
+
+private theorem ceilRoot_pos {d L : ℕ} (hd : 1 ≤ d) (hL : 1 ≤ L) : 1 ≤ ceilRoot d L := by
+  by_contra h0
+  have heq : ceilRoot d L = 0 := by omega
+  have hle := le_ceilRoot_pow (d := d) (L := L) hd
+  rw [heq, zero_pow (by omega)] at hle
+  omega
+
+/-- Exact ceiling `d`-th root on perfect `d`-th powers for `1 ≤ d`. -/
+theorem ceilRoot_pow_eq {d s : ℕ} (hd : 1 ≤ d) : ceilRoot d (s ^ d) = s := by
   unfold ceilRoot
   have hs_le : s ≤ s ^ d := Nat.le_self_pow (by omega) s
   have hfind : ((List.range (s ^ d + 1)).find? fun r => decide (s ^ d ≤ r ^ d)) = some s := by
@@ -171,6 +176,8 @@ private theorem ceilRoot_pow_eq {d s : ℕ} (hd : 1 ≤ d) : ceilRoot d (s ^ d) 
     simp [hlt]
   rw [hfind]
   rfl
+
+end QuadraticPack
 
 /-! ### Polynomial equivalence relation and indexed characterization of `IndependentSet` -/
 
@@ -761,14 +768,14 @@ end QuadraticPack
 On a nonempty list of equivalent instances with common `(m, q)`:
 - if `q = 0`, outputs the trivial yes-instance `(⟨[], []⟩, 0)`;
 - if `q > m`, outputs the trivial no-instance `(⟨[], []⟩, 1)`;
-- if `1 ≤ q ≤ m`, outputs `(packedGraph l q (ceilRoot 2 l.length) m, 2 * q)`. -/
+- if `1 ≤ q ≤ m`, outputs `(packedGraph l q (QuadraticPack.ceilRoot 2 l.length) m, 2 * q)`. -/
 @[expose] def packIndependentSet (l : List IndependentSetInstance) : IndependentSetInstance :=
   let x₀ := l.headD default
   let m := x₀.graph.distinctVertices.length
   let q := indepSetCap x₀
   if q = 0 then ⟨⟨[], []⟩, 0⟩
   else if m < q then ⟨⟨[], []⟩, 1⟩
-  else ⟨QuadraticPack.packedGraph l q (ceilRoot 2 l.length) m, 2 * q⟩
+  else ⟨QuadraticPack.packedGraph l q (QuadraticPack.ceilRoot 2 l.length) m, 2 * q⟩
 
 /-- **Quadratic OR-packing of `IndependentSet` into `VertexCover`.** -/
 @[expose] def packVertexCover (l : List IndependentSetInstance) : VertexCoverInstance :=
@@ -831,8 +838,10 @@ theorem packIndependentSet_mem_iff {l : List IndependentSetInstance} (hl : l ≠
   · have hq1 : 1 ≤ indepSetCap (l.headD default) := by omega
     have hqm : indepSetCap (l.headD default) ≤ (l.headD default).graph.distinctVertices.length := by
       omega
-    have hr1 : 1 ≤ ceilRoot 2 l.length := ceilRoot_pos (by omega) (List.length_pos_iff.2 hl)
-    have hLr : l.length ≤ (ceilRoot 2 l.length) ^ 2 := le_ceilRoot_pow (by omega)
+    have hr1 : 1 ≤ QuadraticPack.ceilRoot 2 l.length :=
+      QuadraticPack.ceilRoot_pos (by omega) (List.length_pos_iff.2 hl)
+    have hLr : l.length ≤ (QuadraticPack.ceilRoot 2 l.length) ^ 2 :=
+      QuadraticPack.le_ceilRoot_pow (by omega)
     exact QuadraticPack.packedGraph_mem_IndependentSet_iff hl hq1 hqm hr1 hLr fun x hx =>
       ⟨(hall x hx).1, m_eq_indepSetCap_of_eq (hall x hx).1 (hall x hx).2 hqm⟩
 
@@ -843,9 +852,10 @@ theorem packVertexCover_mem_iff {l : List IndependentSetInstance} (hl : l ≠ []
   (IndependentSet.toVertexCover_mem_iff _).trans (packIndependentSet_mem_iff hl hrel)
 
 /-- Vertex-count bound for `packIndependentSet`. -/
-private theorem packIndependentSet_vertices_le (l : List IndependentSetInstance) :
+theorem packIndependentSet_vertices_le (l : List IndependentSetInstance) :
     (packIndependentSet l).graph.distinctVertices.length ≤
-      2 * ceilRoot 2 l.length * ((l.headD default).graph.distinctVertices.length + 1) ^ 2 := by
+      2 * QuadraticPack.ceilRoot 2 l.length *
+        ((l.headD default).graph.distinctVertices.length + 1) ^ 2 := by
   unfold packIndependentSet
   dsimp only
   split_ifs with hq0 hmq
@@ -858,7 +868,7 @@ private theorem packIndependentSet_vertices_le (l : List IndependentSetInstance)
       omega
     set m := (l.headD default).graph.vertices.toFinset.card
     set q := indepSetCap (l.headD default)
-    set r := ceilRoot 2 l.length
+    set r := QuadraticPack.ceilRoot 2 l.length
     have hqm' : q ≤ m := hqm
     have h1 : q * m ≤ (m + 1) ^ 2 := by nlinarith
     change 2 * (q * r * m) ≤ 2 * r * (m + 1) ^ 2
@@ -867,9 +877,10 @@ private theorem packIndependentSet_vertices_le (l : List IndependentSetInstance)
 
 /-- Parameter bound for `packVertexCover`: the cover target is at most the vertex count + 1,
 and in particular at most `2 * r * (m + 1) ^ 2` when `1 ≤ r` or `1 ≤ m`. -/
-private theorem packVertexCover_k_le (l : List IndependentSetInstance) :
+theorem packVertexCover_k_le (l : List IndependentSetInstance) :
     (packVertexCover l).k ≤
-      2 * ceilRoot 2 l.length * ((l.headD default).graph.distinctVertices.length + 1) ^ 2 + 1 := by
+      2 * QuadraticPack.ceilRoot 2 l.length *
+        ((l.headD default).graph.distinctVertices.length + 1) ^ 2 + 1 := by
   unfold packVertexCover IndependentSet.toVertexCover
   dsimp only
   have hV := packIndependentSet_vertices_le l
@@ -880,8 +891,9 @@ private theorem packVertexCover_k_le (l : List IndependentSetInstance) :
 
 section PolyTime
 
-attribute [local fun_prop] computableInPolyTime_indepSetCap computableInPolyTime_ceilRoot
-  Graph.computableInPolyTime_distinctVertices Graph.computableInPolyTime_adjBool_comp
+attribute [local fun_prop] computableInPolyTime_indepSetCap
+  QuadraticPack.computableInPolyTime_ceilRoot Graph.computableInPolyTime_distinctVertices
+  Graph.computableInPolyTime_adjBool_comp
 attribute [local program_certificate] encGraph_mk_polyTime encIndependentSetInstance_mk_polyTime
 
 @[local fun_prop]
@@ -924,12 +936,12 @@ theorem computableInPolyTime_packIndependentSet :
       encIndependentSetInstance := by
   have _ : ComputableInPolyTime
       (fun l : List IndependentSetInstance =>
-        List.range (2 * (indepSetCap (l.headD default) * ceilRoot 2 l.length *
+        List.range (2 * (indepSetCap (l.headD default) * QuadraticPack.ceilRoot 2 l.length *
           (l.headD default).graph.distinctVertices.length)))
       (encList encIndependentSetInstance) (encList encNat) :=
     (range.comp (by polytime : ComputableInPolyTime
       (fun l : List IndependentSetInstance =>
-        2 * (indepSetCap (l.headD default) * ceilRoot 2 l.length *
+        2 * (indepSetCap (l.headD default) * QuadraticPack.ceilRoot 2 l.length *
           (l.headD default).graph.distinctVertices.length))
       (encList encIndependentSetInstance) encUnary)).reencodeList unary_to_binary
   polytime [packIndependentSet, QuadraticPack.packedGraph]
@@ -960,32 +972,44 @@ private theorem head_distinctVertices_le_of_mem_len {l : List IndependentSetInst
     exact length_le_encProd_left encGraph encNat ((l.headD default).graph, (l.headD default).m)
   exact (h1.trans h2).trans (hlen _ hx₀)
 
-private theorem packIndependentSet_vertices_le_of_pow {n s : ℕ} {l : List IndependentSetInstance}
-    (hs : 1 ≤ s) (hlen : l.length = s ^ 2)
+/-- Quadratic vertex-count bound for `packIndependentSet` on `s ^ 2` instances of size at
+most `n`. -/
+theorem packIndependentSet_vertices_le_of_pow {n s : ℕ} {l : List IndependentSetInstance}
+    (hlen : l.length = s ^ 2)
     (hl : ∀ a ∈ l, (encIndependentSetInstance a).length ≤ n) :
     (packIndependentSet l).graph.distinctVertices.length ≤ 2 * s * (n + 1) ^ 2 := by
-  have hlne : l ≠ [] := List.ne_nil_of_length_pos (hlen ▸ Nat.pow_pos (by omega))
-  have hm := head_distinctVertices_le_of_mem_len hlne hl
-  have hV := packIndependentSet_vertices_le l
-  rw [hlen, ceilRoot_pow_eq (by omega)] at hV
-  exact hV.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hm 1) 2))
+  rcases Nat.eq_zero_or_pos s with rfl | hs
+  · obtain rfl : l = [] := List.eq_nil_of_length_eq_zero (by simpa using hlen)
+    have h0 : (packIndependentSet []).graph.distinctVertices.length = 0 := by decide
+    simp [h0]
+  · have hlne : l ≠ [] := List.ne_nil_of_length_pos (hlen ▸ Nat.pow_pos hs)
+    have hm := head_distinctVertices_le_of_mem_len hlne hl
+    have hV := packIndependentSet_vertices_le l
+    rw [hlen, QuadraticPack.ceilRoot_pow_eq (by omega)] at hV
+    exact hV.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hm 1) 2))
 
-private theorem packVertexCover_k_le_of_pow {n s : ℕ} {l : List IndependentSetInstance}
-    (hs : 1 ≤ s) (hlen : l.length = s ^ 2)
+/-- Quadratic cover-target bound for `packVertexCover` on `s ^ 2` instances of size at most `n`. -/
+theorem packVertexCover_k_le_of_pow {n s : ℕ} {l : List IndependentSetInstance}
+    (hlen : l.length = s ^ 2)
     (hl : ∀ a ∈ l, (encIndependentSetInstance a).length ≤ n) :
     (packVertexCover l).k ≤ 3 * s * (n + 1) ^ 2 := by
-  have hV := packIndependentSet_vertices_le_of_pow hs hlen hl
-  have hlne : l ≠ [] := List.ne_nil_of_length_pos (hlen ▸ Nat.pow_pos (by omega))
-  have hm := head_distinctVertices_le_of_mem_len hlne hl
-  have hk := packVertexCover_k_le l
-  rw [hlen, ceilRoot_pow_eq (by omega)] at hk
-  have h1 : 1 ≤ s * (n + 1) ^ 2 := Nat.mul_pos hs (Nat.one_le_pow 2 _ (Nat.succ_pos n))
-  have h2 : 2 * s * ((l.headD default).graph.distinctVertices.length + 1) ^ 2 ≤
-      2 * s * (n + 1) ^ 2 :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hm 1) 2)
-  exact hk.trans (by nlinarith [hV])
+  rcases Nat.eq_zero_or_pos s with rfl | hs
+  · obtain rfl : l = [] := List.eq_nil_of_length_eq_zero (by simpa using hlen)
+    have h0 : (packVertexCover []).k = 0 := by decide
+    simp [h0]
+  · have hV := packIndependentSet_vertices_le_of_pow hlen hl
+    have hlne : l ≠ [] := List.ne_nil_of_length_pos (hlen ▸ Nat.pow_pos hs)
+    have hm := head_distinctVertices_le_of_mem_len hlne hl
+    have hk := packVertexCover_k_le l
+    rw [hlen, QuadraticPack.ceilRoot_pow_eq (by omega)] at hk
+    have h1 : 1 ≤ s * (n + 1) ^ 2 := Nat.mul_pos hs (Nat.one_le_pow 2 _ (Nat.succ_pos n))
+    have h2 : 2 * s * ((l.headD default).graph.distinctVertices.length + 1) ^ 2 ≤
+        2 * s * (n + 1) ^ 2 :=
+      Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hm 1) 2)
+    exact hk.trans (by nlinarith [hV])
 
-private theorem polyBounded_packIndependentSet_vertices :
+/-- The vertex count of `packIndependentSet` grows polynomially in the encoded list length. -/
+theorem polyBounded_packIndependentSet_vertices :
     PolyBounded
       (fun l : List IndependentSetInstance => (encList encIndependentSetInstance l).length)
       (fun l => (packIndependentSet l).graph.distinctVertices.length) := by
@@ -994,8 +1018,8 @@ private theorem polyBounded_packIndependentSet_vertices :
       (fun l => 2 * (encList encIndependentSetInstance l).length *
         ((encList encIndependentSetInstance l).length + 1) ^ 2) := by growth_poly
   refine h1.mono fun l => (packIndependentSet_vertices_le l).trans ?_
-  have hr : ceilRoot 2 l.length ≤ (encList encIndependentSetInstance l).length :=
-    (ceilRoot_le 2 l.length).trans (length_le_length_encList _ l)
+  have hr : QuadraticPack.ceilRoot 2 l.length ≤ (encList encIndependentSetInstance l).length :=
+    (QuadraticPack.ceilRoot_le 2 l.length).trans (length_le_length_encList _ l)
   have hm : (l.headD default).graph.distinctVertices.length ≤
       (encList encIndependentSetInstance l).length := by
     cases l with
@@ -1020,7 +1044,7 @@ theorem coNP_subset_NPPoly_of_expOracleProtocol_VertexCover_vertices {e : ℝ} (
   coNP_subset_NPPoly_of_expOracleProtocol_packing (d := 2) (by omega) (by exact_mod_cast he)
     IndependentSet_npHard isPolyEquivalence_indepSetEquiv computableInPolyTime_packVertexCover
     (fun _ hl hrel => packVertexCover_mem_iff hl hrel) (K := 2) (E := 2)
-    (fun _ _ _ hs hlen hl _ => packIndependentSet_vertices_le_of_pow hs hlen hl) h encC
+    (fun _ _ _ _ hlen hl _ => packIndependentSet_vertices_le_of_pow hlen hl) h encC
 
 /-- **Quadratic compression lower bound for `VertexCover` parameterized by `|V|`**
 ([DellVanMelkebeek2014]): for every real `e < 2`, any compression of `VertexCover` into bit-size
@@ -1032,8 +1056,8 @@ theorem coNP_subset_NPPoly_of_expCompression_VertexCover_vertices {e : ℝ} (he 
   coNP_subset_NPPoly_of_expCompression_packing (d := 2) (by omega) (by exact_mod_cast he)
     IndependentSet_npHard isPolyEquivalence_indepSetEquiv computableInPolyTime_packVertexCover
     polyBounded_packIndependentSet_vertices (fun _ hl hrel => packVertexCover_mem_iff hl hrel)
-    (K := 2) (E := 2) (fun _ _ _ hs hlen hl _ => packIndependentSet_vertices_le_of_pow hs hlen hl)
-    h encC
+    (K := 2) (E := 2)
+    (fun _ _ _ _ hlen hl _ => packIndependentSet_vertices_le_of_pow hlen hl) h encC
 
 /-- **Quadratic kernelization lower bound for `VertexCover` parameterized by `|V|`**
 ([DellVanMelkebeek2014]). -/
@@ -1052,7 +1076,7 @@ theorem coNP_subset_NPPoly_of_expOracleProtocol_VertexCover_param {e : ℝ} (he 
   coNP_subset_NPPoly_of_expOracleProtocol_packing (d := 2) (by omega) (by exact_mod_cast he)
     IndependentSet_npHard isPolyEquivalence_indepSetEquiv computableInPolyTime_packVertexCover
     (fun _ hl hrel => packVertexCover_mem_iff hl hrel) (K := 3) (E := 2)
-    (fun _ _ _ hs hlen hl _ => packVertexCover_k_le_of_pow hs hlen hl) h encC
+    (fun _ _ _ _ hlen hl _ => packVertexCover_k_le_of_pow hlen hl) h encC
 
 /-- **Quadratic kernelization lower bound for `VertexCover` parameterized by target `k`**
 ([DellVanMelkebeek2014]). -/
