@@ -32,11 +32,6 @@ public section
 
 namespace Cslib
 
-/-- Relabelling outputs preserves the number of structural leaves. -/
-@[simp] theorem DecisionTree.leafCount_map {ι β γ : Type*} (f : β → γ) (t : DecisionTree ι β) :
-    (t.map f).leafCount = t.leafCount := by
-  induction t <;> simp_all [DecisionTree.map, DecisionTree.leafCount]
-
 namespace BitString.SubcubePartition
 
 open Finset

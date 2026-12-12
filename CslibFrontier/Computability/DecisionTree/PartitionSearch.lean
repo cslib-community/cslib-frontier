@@ -57,11 +57,6 @@ private theorem mem_patterns_iff {A : Set ι} {τ : PartialAssignment A} :
   mem_image
 
 omit [DecidableEq ι] in
-open Classical in
-private theorem projected_size (Q : Finset (PartialAssignment ι)) (A : Set ι) :
-    (patterns Q A).card ≤ Q.card := card_image_le
-
-omit [DecidableEq ι] in
 private theorem projected_partition (hc : CoversOn Q W) (hT : T ⊆ W)
     (hs : SeparatesOn Q T) : IsPartition (patterns Q (T : Set ι)) := by
   classical
@@ -113,7 +108,7 @@ private theorem search_projection (hc : CoversOn Q W)
     obtain ⟨j, hj, _, _, hdiff⟩ := hs _ hgQ _ hr hne
     exact hdiff (congrFun hgf ⟨j, hj⟩)
   · rw [leafCount_map, leafCount_mapQueries]
-    exact hb.trans (Nat.mul_le_mul_left _ (projected_size Q _))
+    exact hb.trans (Nat.mul_le_mul_left _ (@card_image_le _ _ _ _ (Classical.decEq _)))
 
 private theorem split_cost {i : ι} (hi : i ∈ W) (h : i ∉ U ∨ ∀ ρ ∈ Q, ρ i ≠ none) :
     2 ^ (W.erase i \ U).card * ((queryBranch Q i false).card + (queryBranch Q i true).card) ≤

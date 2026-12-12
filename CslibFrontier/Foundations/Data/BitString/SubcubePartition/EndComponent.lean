@@ -116,7 +116,8 @@ public theorem columnSupport_subset_side_of_reachable {i j : U} {x : ι} {b : Bo
       _ (hk (mem_filter.mpr ⟨hρ, hρk⟩))).trans ha
 
 open Classical in
-private noncomputable def componentRows (c : ((crossingGraph P).induce U).ConnectedComponent) :=
+private noncomputable def componentRows (c : ((crossingGraph P).induce U).ConnectedComponent) :
+    Finset (PartialAssignment ι) :=
   P.filter fun ρ => ∃ i ∈ c.supp, ρ i.val ≠ none
 
 variable {c : ((crossingGraph P).induce U).ConnectedComponent}
