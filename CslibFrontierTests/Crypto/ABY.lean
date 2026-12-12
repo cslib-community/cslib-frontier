@@ -195,6 +195,45 @@ theorem witness_y2aViaB2AProtocol_k4 :
     Equiv.apply_symm_apply]
   decide
 
+/-- End-to-end external-`module` support execution witness for garbled-circuit `A2Y`, `A2B`, and
+`Y2A` over `MPC.Yao` on `k = 0` and `k = 4` (`x = 11`). -/
+theorem witness_garbledConversions_k0_k4 :
+    let F0 : Bool → Slot (rippleAddCircuit 0).topology → Bool × Bool := fun k _ => (k, false)
+    let F4 : Bool → Slot (rippleAddCircuit 4).topology → Bool × Bool := fun k _ => (k, false)
+    let FY4 : ZMod 16 → Slot (y2aAdderCircuit 4).topology → ZMod 16 × Bool :=
+      fun k _ => (k, false)
+    let x4 : Fin 2 → ZMod 16 := Fin.cases witnessAShare.share0 (fun _ => witnessAShare.share1)
+    let y4 := a2y witnessAShare witnessGarbler
+    let yIn4 : (i : Fin 2) → YaoPartyType 4 (ZMod 16) i := Fin.cases y4.garbler (fun _ => y4.active)
+    (∃ res ∈ ((a2yProtocol 0 F0 id).evalWith (batchOTWorld 0 (Bool × Bool)) (fun _ => 0)).support,
+        (⟨res.2 0, res.2 1⟩ : YShare 0 Bool).Valid Fin.elim0) ∧
+    (∃ res ∈ ((a2yProtocol 4 F4 id).evalWith (batchOTWorld 4 (Bool × Bool)) x4).support,
+        (⟨res.2 0, res.2 1⟩ : YShare 4 Bool).Valid x11Bits) ∧
+    (∃ res ∈ ((a2bProtocol 4 F4 id).evalWith (batchOTWorld 4 (Bool × Bool)) x4).support,
+        res.2 0 + res.2 1 = x11Bits) ∧
+    (∃ res ∈ ((y2aGarbledProtocol 4 FY4 id).evalWith
+        (batchOTWorld 4 (ZMod 16 × Bool)) yIn4).support,
+        res.2 0 + res.2 1 = (11 : ZMod 16)) := by
+  intro F0 F4 FY4 x4 y4 yIn4
+  have hx : (BitString.equivZModPow2 4).symm witnessAShare.secret = x11Bits := by
+    ext j
+    fin_cases j <;> decide
+  obtain ⟨r0, hr0⟩ := PMF.support_nonempty
+    ((a2yProtocol 0 F0 id).evalWith (batchOTWorld 0 (Bool × Bool)) (fun _ => 0))
+  obtain ⟨r1, hr1⟩ := PMF.support_nonempty
+    ((a2yProtocol 4 F4 id).evalWith (batchOTWorld 4 (Bool × Bool)) x4)
+  obtain ⟨r2, hr2⟩ := PMF.support_nonempty
+    ((a2bProtocol 4 F4 id).evalWith (batchOTWorld 4 (Bool × Bool)) x4)
+  obtain ⟨r3, hr3⟩ := PMF.support_nonempty
+    ((y2aGarbledProtocol 4 FY4 id).evalWith (batchOTWorld 4 (ZMod 16 × Bool)) yIn4)
+  refine ⟨⟨r0, hr0, fun j => j.elim0⟩,
+    ⟨r1, hr1, hx ▸ a2yProtocol_correct 4 F4 id witnessAShare hr1⟩,
+    ⟨r2, hr2, hx ▸ a2bProtocol_correct 4 F4 id witnessAShare hr2⟩,
+    ⟨r3, hr3, ?_⟩⟩
+  rw [y2aGarbledProtocol_correct 4 FY4 id y4 _ (a2y_correct witnessAShare witnessGarbler) hr3,
+    Equiv.apply_symm_apply]
+  decide
+
 end NegativeAndBoundary
 
 end CslibFrontierTests.Crypto.ABY

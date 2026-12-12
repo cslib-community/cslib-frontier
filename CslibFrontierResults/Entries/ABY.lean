@@ -10,7 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Protocols.MPC.ABY
 
 /-!
-# Collected results: ABY two-party OT-hybrid share conversions (`Y2B`, `B2Y`, `B2A`, `Y2A`)
+# Collected results: ABY two-party share conversions (`A ↔ B ↔ Y`)
 -/
 
 register_result "aby-2pc-ot-conversions" where
@@ -57,4 +57,53 @@ register_result "aby-2pc-ot-conversions" where
     rather than free-XOR correlated keys; (3) in §IV-E (p. 7), b2aBitOffer implements s_{i,c} = \
     (b_0[i] ⊕ c)·2^i - r_i matching the receiver formula, correcting the swapped prose definitions \
     of s_{i,0} and s_{i,1}. Garbled-circuit A2Y, A2B, and circuit-based Y2A (§§IV-C, IV-D, IV-F) \
-    over CslibFrontier.Crypto.Protocols.MPC.Yao are not registered here and are tracked in #13261."
+    over CslibFrontier.Crypto.Protocols.MPC.Yao are registered separately in \
+    aby-2pc-garbled-conversions."
+
+register_result "aby-2pc-garbled-conversions" where
+  title := "ABY two-party garbled-circuit A2Y, A2B, and Y2A share conversions over MPC.Yao with \
+    correctness, perfect garbler privacy, and concrete PRF-bounded evaluator privacy"
+  topic := "cryptography"
+  sources := [
+    { paper := DemmlerSchneiderZohner2015,
+      theorem := "Garbled-circuit share conversions A2Y, A2B = Y2B ∘ A2Y, and circuit-based Y2A",
+      locator := "NDSS 2015 PDF (DSZ15.pdf), Sections IV-C, IV-D, and IV-F (pp. 7–8)" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.MPC.ABY.a2yProtocol_correct,
+    Cslib.Crypto.Protocols.MPC.ABY.semiHonestAdvantage_a2y_garbler,
+    Cslib.Crypto.Protocols.MPC.ABY.semiHonestAdvantage_a2y_evaluator_le,
+    Cslib.Crypto.Protocols.MPC.ABY.a2bProtocol_correct,
+    Cslib.Crypto.Protocols.MPC.ABY.semiHonestAdvantage_a2b_garbler,
+    Cslib.Crypto.Protocols.MPC.ABY.semiHonestAdvantage_a2b_evaluator_le,
+    Cslib.Crypto.Protocols.MPC.ABY.y2aGarbledProtocol_correct,
+    Cslib.Crypto.Protocols.MPC.ABY.semiHonestAdvantage_y2aGarbled_garbler,
+    Cslib.Crypto.Protocols.MPC.ABY.semiHonestAdvantage_y2aGarbled_evaluator_le
+  ]
+  corollaries := [
+    Cslib.Crypto.Protocols.MPC.ABY.eval_rippleAddCircuit,
+    Cslib.Crypto.Protocols.MPC.ABY.equivZModPow2_eval_rippleAddCircuit,
+    Cslib.Crypto.Protocols.MPC.ABY.andGateCount_rippleAddCircuit,
+    Cslib.Crypto.Protocols.MPC.ABY.eval_y2aAdderCircuit,
+    Cslib.Crypto.Protocols.MPC.ABY.andGateCount_y2aAdderCircuit,
+    Cslib.Crypto.Protocols.MPC.ABY.isQueryBounded_y2aGarbledReduction,
+    Cslib.Crypto.Protocols.MPC.ABY.idealJoint_a2y_garbler,
+    Cslib.Crypto.Protocols.MPC.ABY.idealJoint_a2b_garbler,
+    Cslib.Crypto.Protocols.MPC.ABY.idealJoint_y2aGarbled_garbler
+  ]
+  scope := "Formalizes explicit k-bit Kolesnikov–Schneider ripple-carry adder circuits \
+    (rippleAddCircuit k with 5*k + 1 gates and k AND gates; y2aAdderCircuit k with 6*k + 1 gates \
+    and k AND gates) and instantiates ABY's garbled-circuit A2Y (§IV-C), A2B = Y2B ∘ A2Y (§IV-D), \
+    and Y2A (§IV-F) protocols in ideal batchOTWorld k (K × Bool) over MPC.Yao.ShareOutput and \
+    MPC.Yao, proving output correctness, exact zero-advantage garbler privacy against {0}, and \
+    concrete fixed-k PRF-bounded semi-honest evaluator privacy against {1} (including explicit \
+    per-slot query bounds). Simplifications relative to Demmler–Schneider–Zohner (NDSS 2015, \
+    DSZ15.pdf, SHA-256 59962676cbd6f50a4fb5b5b9cd6325e25a21abf3900e585c2cb433bbefb71455): \
+    (1) single-instance fixed-k protocols in ideal batchOTWorld without asymptotic security \
+    parameter, OT extension, or PPT simulator certification; (2) independent per-wire keys with \
+    point-and-permute colour bits (matching Cslib.Crypto.Garbling and §III-C1) rather than \
+    Free-XOR correlated offsets; (3) k uniform 5-gate adder stages from an initial false carry \
+    (k AND gates for all k : Nat, rather than k - 1 via an LSB half-adder); (4) y2aGarbledProtocol \
+    computes sign-flipped (-r, x + r) over y2aAdderCircuit k and transfers P₁'s k colour bits via \
+    batchOTWorld inside MPC.Yao rather than reusing existing YShare wire keys with 0 OTs on a \
+    subtraction circuit (r, x - r)."
