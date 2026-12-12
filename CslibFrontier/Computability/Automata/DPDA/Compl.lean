@@ -70,8 +70,8 @@ bound.
 
 * [J.-M. Autebert, J. Berstel, and L. Boasson, *Context-Free Languages and Pushdown Automata*,
   §5.2, Theorem 5.2][AutebertBerstelBoasson1997]
-* [S. Ginsburg and S. A. Greibach, *Deterministic Context Free Languages*,
-  Theorem 2.1][GinsburgGreibach1966]
+* [S. Ginsburg and S. A. Greibach,
+  *Deterministic Context Free Languages*][GinsburgGreibach1966]
 * [J. E. Hopcroft, R. Motwani, and J. D. Ullman, *Introduction to Automata Theory, Languages,
   and Computation*, §6.4][Hopcroft2006]
 -/

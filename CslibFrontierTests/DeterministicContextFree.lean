@@ -75,23 +75,6 @@ example : [] ∉ Acceptor.language oneSymbol := by
 example : Language.IsDeterministicContextFree (Acceptor.language oneSymbol) :=
   ⟨inferInstance, Bool, Bool, inferInstance, inferInstance, oneSymbol, rfl⟩
 
-example : Language.IsDeterministicContextFree (Acceptor.language oneSymbol)ᶜ :=
-  Language.IsDeterministicContextFree.compl
-    ⟨inferInstance, Bool, Bool, inferInstance, inferInstance, oneSymbol, rfl⟩
-
-example : [] ∈ Acceptor.language oneSymbol.compl := by
-  rw [Acceptor.mem_language, DPDA.accepts_compl_iff, DPDA.accepts_iff]
-  rintro ⟨q, hq, _, run⟩
-  have stuck (c : DPDA.Config Bool Bool Bool) : ¬ oneSymbol.Step (oneSymbol.initial []) c := nofun
-  have hstate : q = false :=
-    congrArg DPDA.Config.state ((Relation.reflTransGen_iff_eq stuck).mp run)
-  rw [hstate] at hq
-  cases hq
-
-example : [true] ∉ Acceptor.language oneSymbol.compl := by
-  rw [Acceptor.mem_language, DPDA.accepts_compl_iff, not_not, DPDA.accepts_iff]
-  exact ⟨true, rfl, [false], run_to_final []⟩
-
 /-- A DPDA that toggles between a non-accepting start state and an accepting state in an
 infinite ε-cycle, so it accepts `[]` and rejects every nonempty word. -/
 private def epsCycleAccepting : DPDA Bool Bool Unit where

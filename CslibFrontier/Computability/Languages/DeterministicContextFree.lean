@@ -29,8 +29,7 @@ control and stack alphabet accepts it by final state. See the class studied by
   [Hopcroft et al., Section 6.4][Hopcroft2006]).
 * `Cslib.Language.IsDeterministicContextFree.compl`: deterministic context-free languages are
   closed under complementation ([Autebert, Berstel and Boasson, §5.2,
-  Theorem 5.2][AutebertBerstelBoasson1997]; [Ginsburg and Greibach,
-  Theorem 2.1][GinsburgGreibach1966]).
+  Theorem 5.2][AutebertBerstelBoasson1997]; [Ginsburg and Greibach][GinsburgGreibach1966]).
 -/
 
 public section
@@ -55,7 +54,7 @@ theorem IsDeterministicContextFree.isContextFree {Symbol : Type*} {L : Language 
 
 /-- The family of deterministic context-free languages is closed under complementation
 ([Autebert, Berstel and Boasson, §5.2, Theorem 5.2][AutebertBerstelBoasson1997];
-[Ginsburg and Greibach, Theorem 2.1][GinsburgGreibach1966]). -/
+[Ginsburg and Greibach][GinsburgGreibach1966]). -/
 theorem IsDeterministicContextFree.compl {Symbol : Type*} {L : Language Symbol}
     (h : IsDeterministicContextFree L) : IsDeterministicContextFree Lᶜ := by
   rcases h with ⟨hSym, State, Γ, _, _, M, rfl⟩

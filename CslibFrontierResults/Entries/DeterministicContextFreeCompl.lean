@@ -20,8 +20,8 @@ register_result "dcfl-closure-under-complementation" where
       theorem := "Theorem 5.2",
       locator := "§5.2, pp. 111–174 (preprint 1997CFLPDA.pdf, p. 36)" },
     { paper := GinsburgGreibach1966,
-      theorem := "Theorem 2.1",
-      locator := "p. 630" }
+      theorem := unverified,
+      locator := unverified }
   ]
   theorems := [Cslib.Language.IsDeterministicContextFree.compl]
   corollaries := [
@@ -36,6 +36,6 @@ register_result "dcfl-closure-under-complementation" where
     complement Lᶜ in DCFL. The underlying DPDA construction DPDA.compl handles blocked input \
     moves, stack emptying, trailing ε-bursts (including empty-word acceptance), finite-stack \
     ε-cycles, and unbounded-stack ε-loops without finiteness hypotheses on the machine, and \
-    preserves finiteness of the control state set (2 * |State| + 3 states) and stack alphabet \
+    preserves finiteness of the control state set (4 * |State| + 3 states) and stack alphabet \
     (|Γ| + 1 symbols). The transition table is noncomputable (classical on M.accept and ε-loop \
     predicates) and asserts language closure rather than an executable decision procedure."
