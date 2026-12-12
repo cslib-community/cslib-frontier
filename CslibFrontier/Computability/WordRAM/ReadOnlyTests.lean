@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.Call
 
-import Mathlib.Data.List.FinRange
 public import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
