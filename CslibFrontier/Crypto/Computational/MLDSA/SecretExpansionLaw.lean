@@ -275,6 +275,7 @@ prefix table covering at least 528-bit inputs and 481 output bytes. -/
       (Fin.castLE_injective hb (congrArg Prod.snd h))
 
 /-- Reindex a flat secret-row byte table into separate `s₁` and `s₂` 481-byte row arrays. -/
+@[expose]
 def secretRowPair (s : Level) : ((SecretNonce s × Fin 481) → Byte) ≃ SecretRows s :=
   (Equiv.curry _ _ _).trans (Equiv.sumArrowEquivProdArrow _ _ _)
 

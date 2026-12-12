@@ -12,17 +12,13 @@ public import CslibFrontier.Crypto.Primitives.Hash.Sponge
 public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.Nat.Choose.Basic
 
 /-!
 # Ideal-permutation collision resistance of the sponge construction
@@ -77,6 +73,20 @@ uniformly random permutation `π : Equiv.Perm (R × C)`.
   Section 7.3.3).
 * `Cslib.Crypto.Sponge.negligible_spongeHashCollisionExp_prefixBits`: asymptotic `Negligible`
   collision probability for polynomially query-bounded randomized adaptive adversaries.
+
+## Implementation notes
+
+* **Direction-tagged lazy history**: `histAnswer` refines `RandomPermutation.answer` by prepending
+  direction-tagged entries `HistEntry` (`isFwd : Bool`) so forward and inverse queries check their
+  respective bad events (`stepBad`, `isGoodHist`) while keeping `Hist.toCache` identical to the
+  underlying permutation cache.
+* **Post-evaluation and coin fixing**: `withAbsorbEval` appends forward absorption queries for both
+  output messages without changing the permutation-world output distribution, ensuring every
+  evaluated `IsInput` lies in the recorded history. `ProbOracleComp.coinLaw` and
+  `ProbOracleComp.fixCoins` reduce randomized adversaries to deterministic oracle programs per coin
+  tape.
+* **Named predicates**: multi-field invariants (`HistStepInv`, `FwdStepSafe`, `InvStepSafe`, and
+  `FwdTrace`) are modeled as private `Prop`-valued structures rather than nested conjunctions.
 
 ## References
 
@@ -192,12 +202,17 @@ private lemma run_interpret_histAnswer_complete {β : Type}
   rw [← hcomp, ← hsim, PMF.bind_map]
   rfl
 
+/-- Single-step invariant preserved by `histAnswer`: the cache remains a partial bijection, grows by
+at most one entry, and retains all previously recorded pairs. -/
+private structure HistStepInv {R C : Type} (h h' : Hist R C) : Prop where
+  isPartialBijection : IsPartialBijection (Hist.toCache h')
+  length_le : h'.length ≤ h.length + 1
+  subset : ∀ e ∈ Hist.toCache h, e ∈ Hist.toCache h'
+
 private lemma mem_support_histAnswer_inv (q : PermQuery (R × C)) (h : Hist R C)
     (hb : IsPartialBijection (Hist.toCache h))
     {a : R × C} {h' : Hist R C} (hmem : (a, h') ∈ (histAnswer q h).support) :
-    IsPartialBijection (Hist.toCache h') ∧
-      h'.length ≤ h.length + 1 ∧
-      (∀ e ∈ Hist.toCache h, e ∈ Hist.toCache h') := by
+    HistStepInv h h' := by
   cases q with
   | forward x =>
     simp only [histAnswer] at hmem
@@ -239,8 +254,8 @@ private lemma run_interpret_histAnswer_inv {β : Type}
   refine OracleComp.run_interpret_invariant histAnswer
     (fun s => IsPartialBijection (Hist.toCache s) ∧ ∀ e ∈ Hist.toCache h₀, e ∈ Hist.toCache s)
     (fun q s hs a s' hstep => ?_) program h ⟨hb, hsub₀⟩ res h' hmem
-  obtain ⟨hb', _, hsub'⟩ := mem_support_histAnswer_inv q s hs.1 hstep
-  exact ⟨hb', fun e he => hsub' e (hs.2 e he)⟩
+  have hinv := mem_support_histAnswer_inv q s hs.1 hstep
+  exact ⟨hinv.isPartialBijection, fun e he => hinv.subset e (hs.2 e he)⟩
 
 private lemma histAnswer_forward_mem_cache (x : R × C) (h : Hist R C)
     (hb : IsPartialBijection (Hist.toCache h))
@@ -346,9 +361,7 @@ private lemma interpret_evalPerm_withAbsorbEval (π : Equiv.Perm (R × C))
   rw [OracleComp.interpret_bind, Probability.PMF.monad_bind_eq_bind]
   conv_rhs => rw [← PMF.bind_pure (OracleComp.interpret _ A)]
   refine congrArg _ (funext fun ⟨ms₁, ms₂⟩ => ?_)
-  simp only [OracleComp.interpret_bind, OracleComp.interpret_pure,
-    interpret_evalPerm_absorbQueryFrom, Probability.PMF.monad_bind_eq_bind,
-    Probability.PMF.monad_pure_eq_pure, PMF.pure_bind]
+  simp [interpret_evalPerm_absorbQueryFrom]
 
 variable [Fintype R] [Fintype C] [DecidableEq R] [DecidableEq C]
 
@@ -376,8 +389,8 @@ private lemma run_interpret_fixCoins_bind_suffix [Nonempty R] [Nonempty C]
           (OracleComp.interpret histAnswer
             (ProbOracleComp.fixCoins (cont p.1 >>= next) (ω p.1))).run p.2).support at hmem
       supp_cases hmem with ⟨⟨a, h₁⟩, hstep, hcont⟩
-      obtain ⟨hb₁, _, _⟩ := mem_support_histAnswer_inv q' h hb hstep
-      exact ih a (ω a) h₁ hb₁ hcont
+      have hinv := mem_support_histAnswer_inv q' h hb hstep
+      exact ih a (ω a) h₁ hinv.isPartialBijection hcont
 
 omit [Zero C] in
 private lemma absorbQueryFrom_fixCoins_mem_cache [Nonempty R] [Nonempty C] (y : R × C)
@@ -410,12 +423,12 @@ private lemma absorbQueryFrom_fixCoins_mem_cache [Nonempty R] [Nonempty C] (y : 
           (ProbOracleComp.fixCoins (absorbQueryFrom p.1 ms >>= k) (ω p.1))).run p.2).support
       at hmem
     supp_cases hmem with ⟨⟨y₁, hmid⟩, hstep, hcont⟩
-    obtain ⟨hbmid, _, hsub_mid⟩ :=
-      mem_support_histAnswer_inv (.forward (y.1 + m₀, y.2)) h hb hstep
+    have hinv_mid := mem_support_histAnswer_inv (.forward (y.1 + m₀, y.2)) h hb hstep
     obtain ⟨yEnd, h₁, ω₁, hb₁, hsub₁, hcont₁, hcov⟩ :=
-      ih y₁ (ω y₁) hmid hbmid hcont
+      ih y₁ (ω y₁) hmid hinv_mid.isPartialBijection hcont
+    -- Lift the first forward step into the final history `h₁` and combine with the tail coverage.
     have hmem₁ := hsub₁ _ (histAnswer_forward_mem_cache (y.1 + m₀, y.2) h hb hstep)
-    refine ⟨yEnd, h₁, ω₁, hb₁, fun e he => hsub₁ e (hsub_mid e he), hcont₁, fun π hπ => ?_⟩
+    refine ⟨yEnd, h₁, ω₁, hb₁, fun e he => hsub₁ e (hinv_mid.subset e he), hcont₁, fun π hπ => ?_⟩
     have hy₁ : y₁ = π (y.1 + m₀, y.2) := (hπ _ hmem₁).symm
     obtain ⟨hyEnd, hcov'⟩ := hcov π hπ
     refine ⟨by simpa [List.foldl_cons, absorbStep, hy₁] using hyEnd, fun a m b heq => ?_⟩
@@ -493,15 +506,26 @@ private lemma exists_split_of_mem_of_ne {α : Type*} {l : List α} {a b : α}
 private lemma mem_hist_of_mem_toCache {h : Hist R C} {π : Equiv.Perm (R × C)}
     (hπ : AgreesWith (Hist.toCache h) π) {x y : R × C} (hmem : (x, y) ∈ Hist.toCache h) :
     ∃ isFwd : Bool, HistEntry.mk isFwd x (π x) ∈ h := by
-  rcases List.mem_map.mp hmem with ⟨e, he, heq⟩
-  have hxe : e.input = x := congrArg Prod.fst heq
-  have hye : e.output = π x := by
-    have := hπ (e.input, e.output) (List.mem_map.mpr ⟨e, he, rfl⟩)
-    rw [hxe] at this
-    exact this.symm
-  exact ⟨e.isFwd, by cases e; simp_all⟩
+  rcases List.mem_map.mp hmem with ⟨⟨isFwd, inp, outp⟩, he, heq⟩
+  rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
+  have hye : π inp = outp := hπ (inp, outp) (List.mem_map.mpr ⟨⟨isFwd, inp, outp⟩, he, rfl⟩)
+  exact ⟨isFwd, hye.symm ▸ he⟩
 
 variable [Zero C] [DecidableEq C] [DecidableEq O]
+
+/-- Safety conditions satisfied by a fresh forward permutation query with output `y` relative to
+prior history `h`: `y` has nonzero capacity and collides with no prior capacity or output. -/
+private structure FwdStepSafe (out : R × C → O) (h : Hist R C) (y : R × C) : Prop where
+  cap_ne_zero : y.2 ≠ 0
+  cap_ne_prev_out : ∀ prev ∈ h, y.2 ≠ prev.output.2
+  cap_ne_prev_in : ∀ prev ∈ h, y.2 ≠ prev.input.2
+  out_ne_prev_out : ∀ prev ∈ h, out y ≠ out prev.output
+
+/-- Safety conditions satisfied by a fresh inverse permutation query with preimage `x` relative to
+prior history `h`: `x` has nonzero capacity and collides with no prior output capacity. -/
+private structure InvStepSafe (h : Hist R C) (x : R × C) : Prop where
+  cap_ne_zero : x.2 ≠ 0
+  cap_ne_prev_out : ∀ prev ∈ h, x.2 ≠ prev.output.2
 
 private lemma stepBad_eq_false_of_isGoodHist_split (out : R × C → O) {h h₁ h₂ : Hist R C}
     {e : HistEntry R C} (hgood : isGoodHist out h = true) (hsplit : h = h₁ ++ e :: h₂) :
@@ -515,19 +539,19 @@ private lemma stepBad_eq_false_of_isGoodHist_split (out : R × C → O) {h h₁ 
     simp only [List.cons_append, isGoodHist_cons, Bool.and_eq_true] at hgood
     exact ih hgood.2
 
-private lemma stepBad_fwd_false_facts {out : R × C → O} {h₂ : Hist R C} {x y : R × C}
+private lemma fwdStepSafe_of_stepBad_eq_false {out : R × C → O} {h₂ : Hist R C} {x y : R × C}
     (hb : stepBad out h₂ ⟨true, x, y⟩ = false) :
-    y.2 ≠ 0 ∧ ∀ prev ∈ h₂, y.2 ≠ prev.output.2 ∧ y.2 ≠ prev.input.2 ∧ out y ≠ out prev.output := by
+    FwdStepSafe out h₂ y := by
   simp only [stepBad, ↓reduceIte, Bool.or_eq_false_iff, decide_eq_false_iff_not,
     List.any_eq_false] at hb
-  refine ⟨hb.1, fun prev hprev => ?_⟩
-  have hp := hb.2 prev hprev
-  simp only [Bool.or_eq_true, not_or, decide_eq_true_eq] at hp
-  exact ⟨hp.1.1, hp.1.2, hp.2⟩
+  rcases hb with ⟨hzero, hall⟩
+  simp only [Bool.or_eq_true, not_or, decide_eq_true_eq] at hall
+  exact ⟨hzero, fun prev hp => (hall prev hp).left.left,
+    fun prev hp => (hall prev hp).left.right, fun prev hp => (hall prev hp).right⟩
 
-private lemma stepBad_inv_false_facts {out : R × C → O} {h₂ : Hist R C} {x y : R × C}
+private lemma invStepSafe_of_stepBad_eq_false {out : R × C → O} {h₂ : Hist R C} {x y : R × C}
     (hb : stepBad out h₂ ⟨false, x, y⟩ = false) :
-    x.2 ≠ 0 ∧ ∀ prev ∈ h₂, x.2 ≠ prev.output.2 := by
+    InvStepSafe h₂ x := by
   simp only [stepBad, Bool.false_eq_true, ↓reduceIte, Bool.or_eq_false_iff,
     decide_eq_false_iff_not, List.any_eq_false] at hb
   refine ⟨hb.1, fun prev hprev => ?_⟩
@@ -535,87 +559,93 @@ private lemma stepBad_inv_false_facts {out : R × C → O} {h₂ : Hist R C} {x 
 
 variable [AddGroup R]
 
+/-- The permutation input evaluated when absorbing block `m` immediately after prefix `a`. -/
+private def absorbInput (π : R × C → R × C) (a : List R) (m : R) : R × C :=
+  ((absorb π a).1 + m, (absorb π a).2)
+
+/-- In a cons-ordered history `h`, entry `newer` was recorded strictly after entry `older`. -/
+private def LoggedAfter (h : Hist R C) (newer older : HistEntry R C) : Prop :=
+  ∃ h₁ h₂, h = h₁ ++ newer :: h₂ ∧ older ∈ h₂
+
+/-- Forward-query witness for the final absorption step of `a ++ [m]`: the step appears as a
+forward entry in `h`, and whenever `a` is nonempty it was logged strictly after the preceding
+step. -/
+private structure FwdTrace (h : Hist R C) (π : Equiv.Perm (R × C)) (a : List R) (m : R) :
+    Prop where
+  mem : HistEntry.mk true (absorbInput π a m) (π (absorbInput π a m)) ∈ h
+  after_prev : ∀ a₀ m₀, a = a₀ ++ [m₀] →
+    LoggedAfter h
+      (HistEntry.mk true (absorbInput π a m) (π (absorbInput π a m)))
+      (HistEntry.mk true (absorbInput π a₀ m₀) (π (absorbInput π a₀ m₀)))
+
 private lemma step_input_ne_prev_of_isGoodHist (out : R × C → O) {h : Hist R C}
     {π : Equiv.Perm (R × C)} (hgood : isGoodHist out h = true) {a₀ : List R} {m₀ m : R}
-    (he₀Mem : HistEntry.mk true ((absorb π a₀).1 + m₀, (absorb π a₀).2)
-      (π ((absorb π a₀).1 + m₀, (absorb π a₀).2)) ∈ h)
-    (he₀Prev : ∀ a₀₀ m₀₀, a₀ = a₀₀ ++ [m₀₀] →
-      let x₀ := ((absorb π a₀).1 + m₀, (absorb π a₀).2)
-      let x₀₀ := ((absorb π a₀₀).1 + m₀₀, (absorb π a₀₀).2)
-      ∃ h₁ h₂, h = h₁ ++ HistEntry.mk true x₀ (π x₀) :: h₂ ∧
-        HistEntry.mk true x₀₀ (π x₀₀) ∈ h₂) :
-    ((absorb π (a₀ ++ [m₀])).1 + m, (absorb π (a₀ ++ [m₀])).2) ≠
-      ((absorb π a₀).1 + m₀, (absorb π a₀).2) := by
+    (htrace : FwdTrace h π a₀ m₀) :
+    absorbInput π (a₀ ++ [m₀]) m ≠ absorbInput π a₀ m₀ := by
   intro hxEq
-  set x₀ : R × C := ((absorb π a₀).1 + m₀, (absorb π a₀).2)
-  have hx_cap : ((absorb π (a₀ ++ [m₀])).1 + m, (absorb π (a₀ ++ [m₀])).2).2 = (π x₀).2 := by
-    simp [x₀, absorb_concat]
-  rcases List.append_of_mem he₀Mem with ⟨h₁, h₂, hsp⟩
-  have hfacts := stepBad_fwd_false_facts (stepBad_eq_false_of_isGoodHist_split out hgood hsp)
+  have hx_cap : (absorbInput π (a₀ ++ [m₀]) m).2 = (π (absorbInput π a₀ m₀)).2 := by
+    simp [absorbInput, absorb_concat]
+  rcases List.append_of_mem htrace.mem with ⟨_, _, hsp⟩
+  have hsafe := fwdStepSafe_of_stepBad_eq_false (stepBad_eq_false_of_isGoodHist_split out hgood hsp)
   obtain rfl | ⟨a₀₀, m₀₀, rfl⟩ := List.eq_nil_or_concat a₀
-  · exact hfacts.1 (by rw [← hx_cap, hxEq]; rfl)
+  · exact hsafe.cap_ne_zero (hx_cap.symm.trans (congrArg Prod.snd hxEq))
   · rw [List.concat_eq_append] at *
-    obtain ⟨h₁', h₂', hsp', hmem₀₀⟩ := he₀Prev a₀₀ m₀₀ rfl
-    have hfacts' := stepBad_fwd_false_facts (stepBad_eq_false_of_isGoodHist_split out hgood hsp')
-    have hcap₀ : x₀.2 = (π ((absorb π a₀₀).1 + m₀₀, (absorb π a₀₀).2)).2 := by
-      simp [x₀, absorb_concat]
-    exact (hfacts'.2 _ hmem₀₀).1 (by rw [← hx_cap, hxEq, hcap₀])
+    obtain ⟨_, _, hsp', hmem₀₀⟩ := htrace.after_prev a₀₀ m₀₀ rfl
+    have hsafe' :=
+      fwdStepSafe_of_stepBad_eq_false (stepBad_eq_false_of_isGoodHist_split out hgood hsp')
+    have hcap₀ : (absorbInput π (a₀₀ ++ [m₀₀]) m₀).2 = (π (absorbInput π a₀₀ m₀₀)).2 := by
+      simp [absorbInput, absorb_concat]
+    exact hsafe'.cap_ne_prev_out _ hmem₀₀ ((hx_cap.symm.trans (congrArg Prod.snd hxEq)).trans hcap₀)
 
 private lemma isInput_mem_fwd_of_isGoodHist (out : R × C → O) {h : Hist R C}
     {π : Equiv.Perm (R × C)} (hπ : AgreesWith (Hist.toCache h) π)
     (hgood : isGoodHist out h = true) :
     ∀ ms : List R, (∀ x, IsInput π ms x → ∃ y, (x, y) ∈ Hist.toCache h) →
-      ∀ a m, ms = a ++ [m] →
-        let x := ((absorb π a).1 + m, (absorb π a).2)
-        HistEntry.mk true x (π x) ∈ h ∧
-        ∀ a₀ m₀, a = a₀ ++ [m₀] →
-          let x₀ := ((absorb π a₀).1 + m₀, (absorb π a₀).2)
-          ∃ h₁ h₂, h = h₁ ++ HistEntry.mk true x (π x) :: h₂ ∧
-            HistEntry.mk true x₀ (π x₀) ∈ h₂ := by
+      ∀ a m, ms = a ++ [m] → FwdTrace h π a m := by
   intro ms
   induction ms using List.reverseRecOn with
-  | nil => intro _ a m heq; exact absurd heq (by simp)
+  | nil => exact fun _ _ _ heq => absurd heq (by simp)
   | append_singleton a m ih =>
     intro hcov a' m' heq
     rcases List.append_inj_left' heq rfl with rfl
     have hmeq : m = m' := by simpa using List.append_inj_right' heq rfl
     subst hmeq
-    dsimp only
-    set x : R × C := ((absorb π a).1 + m, (absorb π a).2)
-    obtain ⟨y, hy⟩ := hcov x (isInput_concat π a m)
+    -- Recover the history entry for the final absorption input `absorbInput π a m`.
+    obtain ⟨y, hy⟩ := hcov (absorbInput π a m) (isInput_concat π a m)
     obtain ⟨isFwd, heMem⟩ := mem_hist_of_mem_toCache hπ hy
     obtain rfl | ⟨a₀, m₀, rfl⟩ := List.eq_nil_or_concat a
-    · rcases List.append_of_mem heMem with ⟨h₁, h₂, hsp⟩
+    · -- First block: input capacity is `0`, ruling out an inverse query.
+      rcases List.append_of_mem heMem with ⟨_, _, hsp⟩
       have hbad := stepBad_eq_false_of_isGoodHist_split out hgood hsp
       cases isFwd with
-      | true => exact ⟨heMem, fun a₀ m₀ hnil => absurd hnil (by simp)⟩
+      | true => exact ⟨heMem, fun _ _ hnil => absurd hnil (by simp)⟩
       | false =>
-        have hx0 : x.2 = 0 := rfl
-        exact absurd hx0 (stepBad_inv_false_facts hbad).1
-    · rw [List.concat_eq_append] at *
-      have hcov_a : ∀ z, IsInput π (a₀ ++ [m₀]) z → ∃ y', (z, y') ∈ Hist.toCache h :=
-        fun z hz => hcov z (hz.append_right [m])
-      obtain ⟨he₀Mem, he₀Prev⟩ := ih hcov_a a₀ m₀ rfl
-      set x₀ : R × C := ((absorb π a₀).1 + m₀, (absorb π a₀).2)
-      have hx_cap : x.2 = (π x₀).2 := by simp [x, x₀, absorb_concat]
-      have hxne : x ≠ x₀ := by
-        simpa only [x, x₀, List.concat_eq_append] using
-          step_input_ne_prev_of_isGoodHist out hgood he₀Mem he₀Prev (m := m)
+        exact absurd (rfl : (absorbInput π [] m).2 = 0)
+          (invStepSafe_of_stepBad_eq_false hbad).cap_ne_zero
+    · -- Subsequent block: compare the ordering of `x` against the preceding forward entry `x₀`.
+      rw [List.concat_eq_append] at *
+      let x := absorbInput π (a₀ ++ [m₀]) m
+      let x₀ := absorbInput π a₀ m₀
+      have htrace₀ := ih (fun z hz => hcov z (hz.append_right [m])) a₀ m₀ rfl
+      have hx_cap : x.2 = (π x₀).2 := by simp [x, x₀, absorbInput, absorb_concat]
+      have hxne : x ≠ x₀ := step_input_ne_prev_of_isGoodHist out hgood htrace₀
       have hneEntry : HistEntry.mk isFwd x (π x) ≠ HistEntry.mk true x₀ (π x₀) :=
         fun hEq => hxne (congrArg HistEntry.input hEq)
-      rcases exists_split_of_mem_of_ne heMem he₀Mem hneEntry with
-        ⟨h₁, h₂, hsp, hmem₂⟩ | ⟨h₁, h₂, hsp, hmem₂⟩
+      rcases exists_split_of_mem_of_ne heMem htrace₀.mem hneEntry with
+        ⟨h₁, h₂, hsp, hmem₂⟩ | ⟨_, _, hsp, hmem₂⟩
       · have hbad := stepBad_eq_false_of_isGoodHist_split out hgood hsp
         cases isFwd with
-        | false => exact absurd hx_cap ((stepBad_inv_false_facts hbad).2 _ hmem₂)
+        | false =>
+          exact absurd hx_cap ((invStepSafe_of_stepBad_eq_false hbad).cap_ne_prev_out _ hmem₂)
         | true =>
           refine ⟨heMem, fun a₀' m₀' hEq => ?_⟩
           rcases List.append_inj_left' hEq rfl with rfl
           have hm' : m₀ = m₀' := by simpa using List.append_inj_right' hEq rfl
           subst hm'
           exact ⟨h₁, h₂, hsp, hmem₂⟩
-      · have hfacts := stepBad_fwd_false_facts (stepBad_eq_false_of_isGoodHist_split out hgood hsp)
-        exact absurd hx_cap.symm (hfacts.2 _ hmem₂).2.1
+      · have hsafe :=
+          fwdStepSafe_of_stepBad_eq_false (stepBad_eq_false_of_isGoodHist_split out hgood hsp)
+        exact absurd hx_cap.symm (hsafe.cap_ne_prev_in _ hmem₂)
 
 private lemma isInput_mem_fwd_all (out : R × C → O) {h : Hist R C}
     {π : Equiv.Perm (R × C)} (hπ : AgreesWith (Hist.toCache h) π)
@@ -624,12 +654,9 @@ private lemma isInput_mem_fwd_all (out : R × C → O) {h : Hist R C}
     {x : R × C} (hx : IsInput π ms x) :
     HistEntry.mk true x (π x) ∈ h := by
   rcases hx with ⟨a, m, b, rfl, rfl⟩
-  have hcov' : ∀ z, IsInput π (a ++ [m]) z → ∃ y, (z, y) ∈ Hist.toCache h := by
-    intro z hz
-    have hmem : IsInput π (a ++ m :: b) z := by
-      simpa [List.append_assoc] using hz.append_right b
-    exact hcov z hmem
-  exact (isInput_mem_fwd_of_isGoodHist out hπ hgood (a ++ [m]) hcov' a m rfl).1
+  have hcov' : ∀ z, IsInput π (a ++ [m]) z → ∃ y, (z, y) ∈ Hist.toCache h :=
+    fun z hz => hcov z (by simpa [List.append_assoc] using hz.append_right b)
+  exact (isInput_mem_fwd_of_isGoodHist out hπ hgood (a ++ [m]) hcov' a m rfl).mem
 
 private lemma not_isGoodHist_of_out_eq (out : R × C → O) {h : Hist R C}
     {π : Equiv.Perm (R × C)} (hπ : AgreesWith (Hist.toCache h) π)
@@ -643,21 +670,22 @@ private lemma not_isGoodHist_of_out_eq (out : R × C → O) {h : Hist R C}
   have hfwd : ∀ x, (IsInput π ms₁ x ∨ IsInput π ms₂ x) → HistEntry.mk true x (π x) ∈ h :=
     fun x hx => hx.elim (isInput_mem_fwd_all out hπ hg hcov₁)
       (isInput_mem_fwd_all out hπ hg hcov₂)
+  have hsafe : ∀ {h₁ h₂ x}, h = h₁ ++ HistEntry.mk true x (π x) :: h₂ → FwdStepSafe out h₂ (π x) :=
+    fun hsp => fwdStepSafe_of_stepBad_eq_false (stepBad_eq_false_of_isGoodHist_split out hg hsp)
+  -- Any two distinct forward entries in a good history disagree on both capacity and output.
   have hpair : ∀ x x' : R × C, HistEntry.mk true x (π x) ∈ h → HistEntry.mk true x' (π x') ∈ h →
       x ≠ x' → (π x).2 ≠ (π x').2 ∧ out (π x) ≠ out (π x') := by
     intro x x' hx hx' hxx'
-    have hneE : HistEntry.mk true x (π x) ≠ HistEntry.mk true x' (π x') :=
-      fun hE => hxx' (congrArg HistEntry.input hE)
-    rcases exists_split_of_mem_of_ne hx hx' hneE with ⟨_, _, hsp, hm⟩ | ⟨_, _, hsp, hm⟩
-    · have hf := (stepBad_fwd_false_facts (stepBad_eq_false_of_isGoodHist_split out hg hsp)).2 _ hm
-      exact ⟨hf.1, hf.2.2⟩
-    · have hf := (stepBad_fwd_false_facts (stepBad_eq_false_of_isGoodHist_split out hg hsp)).2 _ hm
-      exact ⟨hf.1.symm, hf.2.2.symm⟩
+    rcases exists_split_of_mem_of_ne hx hx' (fun hE => hxx' (congrArg HistEntry.input hE)) with
+      ⟨_, _, hsp, hm⟩ | ⟨_, _, hsp, hm⟩
+    · exact ⟨(hsafe hsp).cap_ne_prev_out _ hm, (hsafe hsp).out_ne_prev_out _ hm⟩
+    · exact ⟨((hsafe hsp).cap_ne_prev_out _ hm).symm, ((hsafe hsp).out_ne_prev_out _ hm).symm⟩
+  -- Claim 7.8 yields E1 (output collision), E2 (zero capacity), or E3 (capacity collision).
   rcases badEvent_of_out_eq π out hms₁ hms₂ hne hout with
     ⟨x, x', hx, hx', hxx', heq⟩ | ⟨x, hx, h0⟩ | ⟨x, x', hx, hx', hxx', heq⟩
   · exact (hpair x x' (hfwd x hx) (hfwd x' hx') hxx').2 heq
   · rcases List.append_of_mem (hfwd x hx) with ⟨_, _, hsp⟩
-    exact (stepBad_fwd_false_facts (stepBad_eq_false_of_isGoodHist_split out hg hsp)).1 h0
+    exact (hsafe hsp).cap_ne_zero h0
   · exact (hpair x x' (hfwd x hx) (hfwd x' hx') hxx').1 heq
 
 end Claim78
@@ -778,11 +806,11 @@ private lemma toOuterMeasure_uniformMiss_bad_le {R C O : Type} [Zero C] [Fintype
   rw [PMF.toOuterMeasure_map_apply]
   have hset : (fun z => (z, mkEntry z :: h)) ⁻¹' {p | isGoodHist out p.2 = false} =
       {z | stepBad out h (mkEntry z) = true} := by
-    ext z; simp [hgood]
+    ext z
+    simp [hgood]
   rw [hset]
-  have hcard : Fintype.card R * Fintype.card C - Q ≤ s.card := by
-    rw [Fintype.card_prod, Hist.length_toCache] at hge
-    omega
+  have hcard : Fintype.card R * Fintype.card C - Q ≤ s.card :=
+    (Nat.sub_le_sub_left (Hist.length_toCache h ▸ hlen) _).trans (Fintype.card_prod R C ▸ hge)
   exact toOuterMeasure_uniformOfFinset_filter_le s hs _ hM hcard
 
 variable {R C O : Type} [Zero C] [Fintype R] [Fintype C] [DecidableEq R]
@@ -842,14 +870,13 @@ private lemma toOuterMeasure_not_isGoodHist_aux [Nonempty C] {β : Type} (out : 
         ((Fintype.card R * Fintype.card C - Q : ℕ) : ℝ≥0∞)⁻¹ := by
   induction hn generalizing h with
   | pure b n =>
-    simp only [run_interpret_pure, Probability.PMF.monad_pure_eq_pure,
-      PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq, hgood, Bool.true_eq_false, ↓reduceIte]
-    exact zero_le
+    simp [hgood]
   | liftBind q cont a _ ih =>
     simp only [run_interpret_bind, run_interpret_query, Probability.PMF.monad_bind_eq_bind]
     set A := 2 * Fintype.card R + fiberBound
     set D : ℝ≥0∞ := ((Fintype.card R * Fintype.card C - Q : ℕ) : ℝ≥0∞)⁻¹
     set K : ℝ≥0∞ := (((a * (h.length + 1) + a.choose 2) * A + a * Fintype.card R : ℕ) : ℝ≥0∞) * D
+    -- Bound the first query failure and apply the inductive hypothesis on the good continuation.
     have hstep := toOuterMeasure_histAnswer_bad_le (Q := Q) out hfiber q h hb hgood (by omega)
     have hbind : ((histAnswer q h).bind fun y =>
         (OracleComp.interpret histAnswer (cont y.1)).run y.2).toOuterMeasure
@@ -857,8 +884,9 @@ private lemma toOuterMeasure_not_isGoodHist_aux [Nonempty C] {β : Type} (out : 
         (histAnswer q h).toOuterMeasure {y | isGoodHist out y.2 = false} + K := by
       refine Probability.PMF.toOuterMeasure_bind_le_add _ _ _ _ K fun y hmem hy => ?_
       have hygood : isGoodHist out y.2 = true := by simpa using hy
-      obtain ⟨hb', hlen', _⟩ := mem_support_histAnswer_inv q h hb hmem
-      refine (ih y.1 y.2 hb' hygood (by omega)).trans ?_
+      have hinv := mem_support_histAnswer_inv q h hb hmem
+      have hlen' := hinv.length_le
+      refine (ih y.1 y.2 hinv.isPartialBijection hygood (by omega)).trans ?_
       dsimp only [K, A, D]
       gcongr
     have hchoose : (a + 1).choose 2 = a.choose 2 + a := by
@@ -866,7 +894,8 @@ private lemma toOuterMeasure_not_isGoodHist_aux [Nonempty C] {β : Type} (out : 
     have hnat : (h.length * A + Fintype.card R) +
         ((a * (h.length + 1) + a.choose 2) * A + a * Fintype.card R) =
         ((a + 1) * h.length + (a + 1).choose 2) * A + (a + 1) * Fintype.card R := by
-      rw [hchoose]; ring
+      rw [hchoose]
+      ring
     calc _ ≤ _ := hbind
       _ ≤ ((h.length * A + Fintype.card R : ℕ) : ℝ≥0∞) * D + K := add_le_add hstep le_rfl
       _ = (((a + 1) * h.length + (a + 1).choose 2) * A + (a + 1) * Fintype.card R : ℕ) * D := by
@@ -889,11 +918,8 @@ private lemma toOuterMeasure_not_isGoodHist_le {β : Type} (out : R × C → O)
     cases Q with
     | zero => simp
     | succ k =>
-      have heven : 2 ∣ (k + 1) * k := by
-        rcases Nat.even_or_odd k with ⟨m, rfl⟩ | ⟨m, rfl⟩
-        · exact ⟨(m + m + 1) * m, by ring⟩
-        · exact ⟨(m + 1) * (2 * m + 1), by ring⟩
-      have hdiv : 2 * ((k + 1) * k / 2) = (k + 1) * k := Nat.mul_div_cancel' heven
+      have hdiv : 2 * ((k + 1) * k / 2) = (k + 1) * k :=
+        Nat.mul_div_cancel' (even_iff_two_dvd.mp (Nat.even_mul_pred_self (k + 1)))
       rw [Nat.add_sub_cancel, hdiv]
       ring
   have hnat : Q.choose 2 * (2 * Fintype.card R + fiberBound) + Q * Fintype.card R =
@@ -957,6 +983,7 @@ private lemma spongeBlockCollisionExp_fixCoins_true_le_not_isGoodHist
   let p := ProbOracleComp.fixCoins (withAbsorbEval A) ω
   let win : (List R × List R) × Equiv.Perm (R × C) → Bool := fun ((ms₁, ms₂), π) =>
     decide (ms₁ ≠ [] ∧ ms₂ ≠ [] ∧ ms₁ ≠ ms₂ ∧ out (absorb π ms₁) = out (absorb π ms₂))
+  -- Rewrite the eager ideal-permutation experiment via lazy history sampling and completion.
   have heq_lhs :
       ((PMF.uniformOfFintype (Equiv.Perm (R × C))).bind fun π =>
         (OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) p).map fun (ms₁, ms₂) =>
@@ -969,12 +996,14 @@ private lemma spongeBlockCollisionExp_fixCoins_true_le_not_isGoodHist
       simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
       rfl)
   rw [heq_lhs, PMF.map_bind, PMF.bind_apply, PMF.toOuterMeasure_apply]
+  -- Compare termwise over reachable `(output, history)` pairs.
   refine tsum_le_tsum fun ⟨⟨ms₁, ms₂⟩, h'⟩ => ?_
   by_cases hmem : ((ms₁, ms₂), h') ∈ ((OracleComp.interpret histAnswer p).run []).support
   · by_cases hg : isGoodHist out h' = false
-    · rw [Set.indicator_of_mem (show ((ms₁, ms₂), h') ∈ {x | isGoodHist out x.2 = false} from hg)]
+    · rw [Set.indicator_of_mem (hg : ((ms₁, ms₂), h') ∈ {x | isGoodHist out x.2 = false})]
       exact mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _)
-    · have hzero : (((complete (Hist.toCache h')).map ((ms₁, ms₂), ·)).map win) true = 0 := by
+    · -- Good histories admit no consistent completion that yields a block collision.
+      have hzero : (((complete (Hist.toCache h')).map ((ms₁, ms₂), ·)).map win) true = 0 := by
         rw [PMF.apply_eq_zero_iff]
         intro htrue
         simp only [PMF.mem_support_map_iff] at htrue
@@ -984,12 +1013,11 @@ private lemma spongeBlockCollisionExp_fixCoins_true_le_not_isGoodHist
         obtain ⟨hb', _⟩ :=
           run_interpret_histAnswer_inv p [] [] isPartialBijection_nil (fun _ h => h) hmem
         have hne : (extPerms (Hist.toCache h')).Nonempty := extPerms_nonempty_iff.mpr hb'
-        have hπext : π' ∈ extPerms (Hist.toCache h') := by
-          simpa [complete, hne, PMF.mem_support_uniformOfFinset_iff] using hπmem
-        have hπag : AgreesWith (Hist.toCache h') π' := mem_extPerms_iff.mp hπext
+        have hπag : AgreesWith (Hist.toCache h') π' := mem_extPerms_iff.mp
+          (by simpa [complete, hne, PMF.mem_support_uniformOfFinset_iff] using hπmem)
         obtain ⟨hc₁, hc₂⟩ := withAbsorbEval_fixCoins_mem_cache A ω hmem hπag
-        simp only [win, decide_eq_true_eq] at hwin
-        exact hg (not_isGoodHist_of_out_eq out hπag hwin.1 hwin.2.1 hwin.2.2.1 hc₁ hc₂ hwin.2.2.2)
+        rcases of_decide_eq_true hwin with ⟨hms₁, hms₂, hne, hout⟩
+        exact hg (not_isGoodHist_of_out_eq out hπag hms₁ hms₂ hne hc₁ hc₂ hout)
       rw [hzero, mul_zero]
       exact zero_le
   · rw [(PMF.apply_eq_zero_iff _ _).mpr hmem, zero_mul]
@@ -1012,6 +1040,7 @@ theorem succProbability_spongeBlockCollisionExp_le_exact (out : R × C → O)
   have : Nonempty R := ⟨0⟩
   have : Nonempty C := ⟨0⟩
   rw [Game.succProbability, spongeBlockCollisionExp_eq_coinLaw_bind]
+  -- Pick a worst-case coin tape `ω` attaining at least the expected winning probability.
   obtain ⟨ω, -, hω⟩ := Probability.PMF.exists_bind_apply_le
     (ProbOracleComp.coinLaw (withAbsorbEval A))
     (fun ω => (PMF.uniformOfFintype (Equiv.Perm (R × C))).bind fun π =>
@@ -1050,9 +1079,10 @@ theorem succProbability_spongeBlockCollisionExp_le (out : R × C → O)
   have hCpos : (0 : ℝ≥0) < Fintype.card C := Nat.cast_pos.mpr Fintype.card_pos
   have hNpos : (0 : ℝ≥0) < (Fintype.card R : ℝ≥0) * (Fintype.card C : ℝ≥0) := mul_pos hRpos hCpos
   by_cases h2Q : 2 * Q ≤ Fintype.card R * Fintype.card C
-  · have hQ : Q < Fintype.card R * Fintype.card C := by
-      have : 0 < Fintype.card R * Fintype.card C := Nat.mul_pos Fintype.card_pos Fintype.card_pos
-      omega
+  · -- Regime `2 * Q ≤ |R| * |C|`: the exact denominator is at least `(|R| * |C|) / 2`.
+    have hNnat : 0 < Fintype.card R * Fintype.card C :=
+      Nat.mul_pos Fintype.card_pos Fintype.card_pos
+    have hQ : Q < Fintype.card R * Fintype.card C := by omega
     have hexact := succProbability_spongeBlockCollisionExp_le_exact out hfiber hQ hbound
     refine hexact.trans ?_
     have hD_ge : ((Fintype.card R : ℝ≥0) * (Fintype.card C : ℝ≥0)) / 2 ≤
@@ -1075,17 +1105,13 @@ theorem succProbability_spongeBlockCollisionExp_le (out : R × C → O)
           ((Fintype.card C : ℝ≥0) * (Fintype.card R : ℝ≥0)) := by ring
       rw [hrew, mul_div_mul_right _ _ hRpos.ne']
     · ring
-  · have hQpos : 1 ≤ Q := by
-      have : 0 < Fintype.card R * Fintype.card C := Nat.mul_pos Fintype.card_pos Fintype.card_pos
-      omega
-    have hCle : Fintype.card C ≤ 2 * Q ^ 2 := by
-      have h1 : Fintype.card C ≤ Fintype.card R * Fintype.card C :=
-        Nat.le_mul_of_pos_left _ Fintype.card_pos
-      have h2 : Q ≤ Q ^ 2 := by nlinarith
-      omega
-    have hone : (1 : ℝ≥0) ≤ (2 * (Q ^ 2 : ℝ≥0)) / (Fintype.card C : ℝ≥0) := by
-      rw [le_div_iff₀ hCpos, one_mul]
-      exact_mod_cast hCle
+  · -- Regime `|R| * |C| < 2 * Q`: the first term already exceeds `1 ≥ succProbability`.
+    have hCle : Fintype.card C ≤ 2 * Q ^ 2 :=
+      (Nat.le_mul_of_pos_left _ Fintype.card_pos).trans
+        (le_trans (by omega : Fintype.card R * Fintype.card C ≤ 2 * Q)
+          (Nat.mul_le_mul_left 2 (Nat.le_pow two_pos)))
+    have hone : (1 : ℝ≥0) ≤ (2 * (Q ^ 2 : ℝ≥0)) / (Fintype.card C : ℝ≥0) :=
+      (le_div_iff₀ hCpos).mpr (by simpa [one_mul] using (Nat.cast_le (α := ℝ≥0)).mpr hCle)
     exact (Game.succProbability_le_one _).trans (hone.trans le_self_add)
 
 end BlockCollisionExp
@@ -1114,15 +1140,15 @@ private def splitStateEquiv {r c v : ℕ} (hv : v ≤ r + c) :
   left_inv y := by
     ext i
     · dsimp only [prefixBits]
-      split_ifs <;> first | rfl | omega | exact congrArg y.1 (Fin.ext (by dsimp; omega))
+      split_ifs <;> first | rfl | omega | exact congrArg y.1 (Fin.ext (by grind))
     · dsimp only [prefixBits]
-      split_ifs <;> first | omega | exact congrArg y.2 (Fin.ext (by dsimp; omega))
+      split_ifs <;> first | omega | exact congrArg y.2 (Fin.ext (by grind))
   right_inv p := by
     ext i
     · dsimp only [prefixBits]
-      split_ifs <;> first | rfl | omega | exact congrArg p.1 (Fin.ext (by dsimp; omega))
+      split_ifs <;> first | rfl | omega | exact congrArg p.1 (Fin.ext (by grind))
     · dsimp only [prefixBits]
-      split_ifs <;> first | omega | exact congrArg p.2 (Fin.ext (by dsimp; omega))
+      split_ifs <;> first | omega | exact congrArg p.2 (Fin.ext (by grind))
 
 /-- Every `v`-bit output `o : BitString v` has exactly `2 ^ (r + c - v)` preimages under
 `prefixBits v hv`. -/
@@ -1141,7 +1167,7 @@ theorem card_filter_prefixBits {r c v : ℕ} (hv : v ≤ r + c) (o : BitString v
       rw [heq, e.symm_apply_apply]
     · rintro ⟨z, rfl⟩
       exact congrArg Prod.fst (e.apply_symm_apply (o, z))
-  rw [hbij, Finset.card_image_of_injective _ (fun z₁ z₂ h => (Prod.mk.inj (e.symm.injective h)).2),
+  rw [hbij, Finset.card_image_of_injective _ (fun _ _ h => (Prod.mk.inj (e.symm.injective h)).2),
     Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
 
 /-- Adaptive randomized bidirectional ideal-permutation collision experiment for Construction 7.6
@@ -1198,9 +1224,8 @@ private lemma succProbability_spongeHashCollisionExp_le_block {r c : ℕ} (hr : 
   unfold spongeHashCollisionExp spongeBlockCollisionExp
   simp only [PMF.bind_apply]
   refine tsum_le_tsum fun π => mul_le_mul_of_nonneg_left ?_ zero_le
-  simp only [OracleComp.interpret_bind, OracleComp.interpret_pure,
-    Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure, PMF.map_bind]
-  simp only [PMF.map, PMF.pure_bind, Function.comp_apply, PMF.bind_apply, PMF.pure_apply]
+  rw [OracleComp.interpret_bind, Probability.PMF.monad_bind_eq_bind, PMF.map_bind,
+    PMF.map, PMF.bind_apply, PMF.bind_apply]
   refine tsum_le_tsum fun ⟨m₁, m₂⟩ => mul_le_mul_of_nonneg_left ?_ zero_le
   by_cases hwin : m₁ ≠ m₂ ∧ hash π out (k + 1) m₁ = hash π out (k + 1) m₂
   · have hblk : toBlocks r (pad10star r m₁) ≠ [] ∧ toBlocks r (pad10star r m₂) ≠ [] ∧
@@ -1210,8 +1235,8 @@ private lemma succProbability_spongeHashCollisionExp_le_block {r c : ℕ} (hr : 
       refine ⟨toBlocks_pad10star_ne_nil hr m₁, toBlocks_pad10star_ne_nil hr m₂,
         (toBlocks_pad10star_injective hr).ne hwin.1, ?_⟩
       simpa [hash, hashBlocks_succ] using congrArg List.head? hwin.2
-    simp [hwin, hblk]
-  · simp [hwin]
+    simp [PMF.map, hwin, hblk]
+  · simp [PMF.map, hwin]
 
 /-- General ideal-permutation collision bound for padded bit-string sponge hashing (step after
 [KatzLindell2020], Section 7.3.3; leaves source-locator audit open under `#5293`): for any output

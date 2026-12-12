@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PH
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.PSPACEinMA
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Complexity.Classes.PH.Meyer
+import CslibFrontier.Computability.Complexity.Problems.BoundedHalting
 
 /-!
 # `EXP = MA` if `EXP ⊆ P/poly`
@@ -50,14 +51,20 @@ open Cslib.Circuits.Boolean Turing.MultiTapeTM
 
 /-- **`EXP = MA` if `EXP ⊆ P/poly`** [Babai, Fortnow and Lund][BabaiFortnowLund1991],
 [Babai, Fortnow, Nisan and Wigderson][BabaiFortnowNisanWigderson1993],
-[Arora and Barak, Lemma 16.24, web draft 2007-01-08][AroraBarak07]. Both classes are taken for
-languages of bit strings (`encBits`). -/
+[Arora and Barak, Lemma 16.24, web draft 2007-01-08][AroraBarak07]. Holds for every instance
+encoding `enc` via `BoundedHalting.polyTimeHard_EXP`. -/
 theorem EXP_eq_MA_of_EXP_subset_PPoly
-    (h : ∀ L : Language Bool, (L : Set (List Bool)) ∈ EXP encBits → L ∈ PPoly) :
-    EXP encBits = MA encBits := by
-  refine Set.Subset.antisymm ?_ (MA_subset_SigmaP_two.trans (SigmaP_subset_EXP 2))
-  rw [EXP_eq_SigmaP_two_of_EXP_subset_PPoly h]
-  exact (SigmaP_subset_PSPACE 2).trans
-    (EasyWitness.PSPACE_subset_MA_of_PSPACE_subset_PPoly fun L hL => h L (PSPACE_subset_EXP hL))
+    (h : ∀ L : Language Bool, (L : Set (List Bool)) ∈ EXP encBits → L ∈ PPoly)
+    {α : Type} (enc : α ↪ List Bool) : EXP enc = MA enc := by
+  have hBits : EXP encBits = MA encBits := by
+    refine Set.Subset.antisymm ?_ (MA_subset_SigmaP_two.trans (SigmaP_subset_EXP 2))
+    rw [EXP_eq_SigmaP_two_of_EXP_subset_PPoly h]
+    exact (SigmaP_subset_PSPACE 2).trans
+      (EasyWitness.PSPACE_subset_MA_of_PSPACE_subset_PPoly fun L hL =>
+        h L (PSPACE_subset_EXP hL))
+  have hBH : BoundedHalting ∈ MA encBits := hBits ▸ BoundedHalting.mem_EXP
+  exact Set.Subset.antisymm
+    (fun _ hA => (BoundedHalting.polyTimeHard_EXP enc _ hA).mem_MA hBH)
+    (MA_subset_SigmaP_two.trans (SigmaP_subset_EXP 2))
 
 end Cslib.Complexity

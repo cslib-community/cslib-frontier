@@ -71,7 +71,8 @@ theorem totalDegree_jacobian_le (d : ℕ) (r : Fin n → MvPolynomial (Fin n) S)
     (jacobian (d + 1) r).totalDegree ≤ n * d := by
   classical
   have hentry (i j : Fin n) : (pderiv j (X i ^ (d + 1) - r i)).totalDegree ≤ d :=
-    (totalDegree_pderiv_le _ j).trans (Nat.sub_le_of_le_add (by total_degree))
+    (Cslib.ForMathlib.MvPolynomial.totalDegree_pderiv_le _ j).trans
+      (Nat.sub_le_of_le_add (by total_degree))
   total_degree [jacobian, Matrix.det_apply, Matrix.of_apply]
 
 section Trace

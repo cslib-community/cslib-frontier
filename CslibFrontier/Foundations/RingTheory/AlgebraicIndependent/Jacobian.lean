@@ -75,7 +75,8 @@ theorem totalDegree_pderiv_lt {σ R : Type*} [CommSemiring R]
   have hpos : 0 < g.totalDegree := Nat.pos_of_ne_zero fun h0 => by
     rw [totalDegree_eq_zero_iff_eq_C] at h0
     exact hp (by rw [h0, pderiv_C])
-  exact Nat.lt_of_le_of_lt (totalDegree_pderiv_le g i) (Nat.sub_lt hpos Nat.one_pos)
+  exact Nat.lt_of_le_of_lt (Cslib.ForMathlib.MvPolynomial.totalDegree_pderiv_le g i)
+    (Nat.sub_lt hpos Nat.one_pos)
 
 /-- A polynomial in `Option τ` whose support has exponent `0` in `none` lies in the image of
 `rename some`. -/

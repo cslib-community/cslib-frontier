@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.Reachability.Reingold
 public import CslibFrontier.Algorithms.Reachability.ReingoldEval
-public import CslibFrontier.Computability.Complexity.Problems.USTCON
 public import CslibFrontier.Computability.Machines.ReadMachine.Basic
-public import CslibFrontier.Foundations.Combinatorics.Expander.AffineFamily
+import CslibFrontier.Foundations.Combinatorics.Expander.AffineFamily
 
 /-!
 # A read machine for undirected connectivity
@@ -43,6 +42,7 @@ of the walk length, and two lists of `O(log n)` labels and program counters, so 
   on the slots as pairs of numbers, given the entry of the adjacency matrix.
 * `Cslib.USTCON.Reader.Ctl`, `Cslib.USTCON.Reader.State`: the control and the memory.
 * `Cslib.USTCON.Reader.step`, `Cslib.USTCON.Reader.addr`: the step and the address read.
+* `Cslib.USTCON.Reader.headerState`: the state right after parsing the unary header.
 * `Cslib.USTCON.Reader.machine`: the read machine.
 
 ## References
@@ -51,14 +51,35 @@ of the walk length, and two lists of `O(log n)` labels and program counters, so 
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.USTCON.Reader
 
 open Cslib.RotationMap Cslib.Reachability.Reingold
 
+/-- The constant term of `Cslib.Reachability.Reingold.depth`, `524`. -/
+abbrev depthBase : ℕ := 524
+
+/-- The per-bit increment of `Cslib.Reachability.Reingold.depth`, `16`. -/
+abbrev depthStep : ℕ := 16
+
+/-- The constant term of `Cslib.Reachability.Reingold.walkLength`, `136240`. -/
+abbrev walkLengthBase : ℕ := 136240
+
+/-- The per-bit increment of `Cslib.Reachability.Reingold.walkLength`, `4168`. -/
+abbrev walkLengthStep : ℕ := 4168
+
+/-- The linear form of `depth`: `depthBase + depthStep * a = depth a`. -/
+theorem depthBase_add_depthStep_mul (a : ℕ) : depthBase + depthStep * a = depth a := by
+  simp only [depth]; ring
+
+/-- The linear form of `walkLength`: `walkLengthBase + walkLengthStep * a = walkLength a`. -/
+theorem walkLengthBase_add_walkLengthStep_mul (a : ℕ) :
+    walkLengthBase + walkLengthStep * a = walkLength a := by
+  simp only [walkLength, depth]; ring
+
 /-- The number of labels, `257 ^ 8`. -/
-def numLabels : ℕ := 257 ^ 8
+@[expose] def numLabels : ℕ := 257 ^ 8
 
 /-- There are labels. -/
 theorem numLabels_pos : 0 < numLabels := by
@@ -73,14 +94,14 @@ def labelEquiv : Fin numLabels ≃ Label :=
   (affinePlaneTowerBaseNumbering (ZMod.finEquiv 257).toEquiv.symm).symm
 
 /-- The label of the digit `x % numLabels`. -/
-def labelOfNat (x : ℕ) : Label :=
+@[expose] def labelOfNat (x : ℕ) : Label :=
   labelEquiv ⟨x % numLabels, Nat.mod_lt _ numLabels_pos⟩
 
 /-- **The rotation map of the regular rotation map of the input graph**, on slots written as pairs
 of numbers below `n`, given the entry `bit` of the adjacency matrix at the slot: the edge of the
 graph exchanges the ends of an edge if `bit` is set, the edges of the cycle of the slots move to the
 next or the previous slot, and every other label is a self-loop. -/
-def slotRotN (n : ℕ) (v : ℕ × ℕ) (b : Label) (bit : Bool) : (ℕ × ℕ) × Label :=
+@[expose] def slotRotN (n : ℕ) (v : ℕ × ℕ) (b : Label) (bit : Bool) : (ℕ × ℕ) × Label :=
   if b = slotLabel (.inl ()) then (if bit then (v.2, v.1) else v, b)
   else if b = slotLabel (.inr ((), (), false)) then
     ((v.1, if v.2 + 1 = n then 0 else v.2 + 1), slotLabel (.inr ((), (), true)))
@@ -112,6 +133,14 @@ inductive Ctl where
   | done
   deriving DecidableEq
 
+instance : Fintype Ctl where
+  elems := {.hdrN, .hdrS, .hdrT, .size, .start, .fill, .next, .eval, .check, .done}
+  complete x := by cases x <;> simp
+
+instance : FinEnum Ctl :=
+  FinEnum.ofList [.hdrN, .hdrS, .hdrT, .size, .start, .fill, .next, .eval, .check, .done]
+    fun x => by cases x <;> decide
+
 /-- The memory of the machine. -/
 structure State where
   /-- The control state. -/
@@ -138,11 +167,11 @@ structure State where
   ev : ReingoldEvalState (ℕ × ℕ) Label
 
 /-- The step of the evaluation with the entry `bit` of the adjacency matrix. -/
-def slotRot (n : ℕ) (bit : Bool) (p : (ℕ × ℕ) × Label) : (ℕ × ℕ) × Label :=
+@[expose] def slotRot (n : ℕ) (bit : Bool) (p : (ℕ × ℕ) × Label) : (ℕ × ℕ) × Label :=
   slotRotN n p.1 p.2 bit
 
 /-- **A step**, given the bit read. -/
-def step (q : State) (b : Bool) : State × List Bool :=
+@[expose] def step (q : State) (b : Bool) : State × List Bool :=
   match q.ctl with
   | .hdrN =>
     if b then ({ q with cnt := q.cnt + 1 }, [])
@@ -152,10 +181,14 @@ def step (q : State) (b : Bool) : State × List Bool :=
     else ({ q with s := q.cnt, cnt := 0, ctl := .hdrT }, [])
   | .hdrT =>
     if b then ({ q with cnt := q.cnt + 1 }, [])
-    else ({ q with t := q.cnt, cnt := q.n, depth := 524, len := 136240, ctl := .size }, [])
+    else
+      ({ q with
+          t := q.cnt, cnt := q.n, depth := depthBase, len := walkLengthBase, ctl := .size }, [])
   | .size =>
     if q.cnt = 0 then ({ q with c := 0, ctl := .start }, [])
-    else ({ q with cnt := q.cnt / 2, depth := q.depth + 16, len := q.len + 4168 }, [])
+    else
+      ({ q with
+          cnt := q.cnt / 2, depth := q.depth + depthStep, len := q.len + walkLengthStep }, [])
   | .start => ({ q with ev := ⟨(q.s, q.s), [], []⟩, w := q.c, j := q.len, ctl := .fill }, [])
   | .fill =>
     if q.ev.lower.length = q.depth then ({ q with ctl := .next }, [])
@@ -180,7 +213,7 @@ def step (q : State) (b : Bool) : State × List Bool :=
 
 /-- **The address read by a step**: the next bit of the header while counting it, and the entry of
 the adjacency matrix at the slot at a step of the slot graph. -/
-def addr (q : State) : Option ℕ :=
+@[expose] def addr (q : State) : Option ℕ :=
   match q.ctl with
   | .hdrN => some q.cnt
   | .hdrS => some (q.n + 1 + q.cnt)
@@ -191,14 +224,37 @@ def addr (q : State) : Option ℕ :=
   | _ => none
 
 /-- The initial state: counting the header. -/
-def init : State :=
+@[expose] def init : State :=
   ⟨.hdrN, 0, 0, 0, 0, 0, 0, 0, 0, 0, ⟨(0, 0), [], []⟩⟩
 
+/-- The state after the header: the number of vertices, the source and the target are counted,
+and the halvings start from the depth `depthBase` (`524`) and the walk length `walkLengthBase`
+(`136240`). -/
+@[expose] def headerState (n s t : ℕ) : State :=
+  { init with
+    ctl := .size
+    n := n
+    s := s
+    t := t
+    cnt := n
+    depth := depthBase
+    len := walkLengthBase }
+
 /-- **The read machine for undirected connectivity.** -/
-def machine : Turing.ReadMachine State where
+@[expose] def machine : Turing.ReadMachine State where
   init := init
   halt q := decide (q.ctl = .done)
   addr := addr
   step := step
+
+/-- The bit read at an address. -/
+theorem readBit_of_addr {x : List Bool} {q : State} {A : ℕ} (h : addr q = some A) :
+    machine.readBit x q = x.getD A false := by
+  simp [Turing.ReadMachine.readBit, machine, h]
+
+/-- No bit is read without an address. -/
+theorem readBit_of_addr_none {x : List Bool} {q : State} (h : addr q = none) :
+    machine.readBit x q = false := by
+  simp [Turing.ReadMachine.readBit, machine, h]
 
 end Cslib.USTCON.Reader
