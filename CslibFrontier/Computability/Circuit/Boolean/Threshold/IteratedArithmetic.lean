@@ -136,11 +136,13 @@ private theorem sum_range_two_pow (n : ℕ) : ∑ r ∈ range n, 2 ^ r = 2 ^ n -
     have := Nat.one_le_two_pow (n := n)
     omega
 
-private def constGate (n : ℕ) : Bool → Circuit signature n 1
+/-- A constant Boolean gate over `Threshold.signature` (one nullary threshold gate, zero wires). -/
+def constGate (n : ℕ) : Bool → Circuit signature n 1
   | true => Circuit.oneGate (σ := signature) (.threshold 0 0) Fin.elim0
   | false => Circuit.oneGate (σ := signature) (.threshold 0 1) Fin.elim0
 
-private theorem eval_constGate (n : ℕ) (b : Bool) (x : BitString n) (o : Fin 1) :
+/-- `constGate n b` always evaluates to `b`. -/
+theorem eval_constGate (n : ℕ) (b : Bool) (x : BitString n) (o : Fin 1) :
     (constGate n b).eval interpretation x o = b := by
   cases b
   · change Cslib.threshold 0 1 (x ∘ Fin.elim0) = false
@@ -148,14 +150,17 @@ private theorem eval_constGate (n : ℕ) (b : Bool) (x : BitString n) (o : Fin 1
   · change Cslib.threshold 0 0 (x ∘ Fin.elim0) = true
     exact threshold_zero_right _
 
-private theorem size_constGate (n : ℕ) (b : Bool) : (constGate n b).size = 1 := by
+/-- `constGate n b` has size `1`. -/
+theorem size_constGate (n : ℕ) (b : Bool) : (constGate n b).size = 1 := by
   cases b <;> rfl
 
+/-- `constGate n b` has depth `1`. -/
 @[local circuit_bound]
-private theorem depth_constGate (n : ℕ) (b : Bool) : (constGate n b).depth = 1 := by
+theorem depth_constGate (n : ℕ) (b : Bool) : (constGate n b).depth = 1 := by
   cases b <;> exact Circuit.depth_oneGate _ _
 
-private theorem totalFanIn_constGate (n : ℕ) (b : Bool) : (constGate n b).totalFanIn = 0 := by
+/-- `constGate n b` has zero incoming wires. -/
+theorem totalFanIn_constGate (n : ℕ) (b : Bool) : (constGate n b).totalFanIn = 0 := by
   cases b <;> exact totalFanIn_oneGate _ _
 
 private def bitWire {n : ℕ} (i : Fin n) : Circuit signature n 1 :=
