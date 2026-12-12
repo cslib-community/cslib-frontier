@@ -113,6 +113,7 @@ private theorem transfer_gate (h : SameMarginals 2 p q) (hy : y ∈ q.support)
         (fun x hx => by
           rw [hp x hx]
           simp [interpretation])
+    change y o = (y (u 0) || y (u 1))
     exact Bool.eq_iff_iff.mpr (by simpa only [Bool.eq_false_iff, not_iff_not] using hs)
 
 end Gate
@@ -174,14 +175,17 @@ noncomputable def witnessLaw (A : Finset (BitString (n + w))) (hA : A.Nonempty) 
 private def witnessFiberEquiv (A : Finset (BitString (n + w))) (x : BitString n) :
     {a : A // a.val ∘ Fin.castAdd w = x} ≃ {r : BitString w // Fin.append x r ∈ A} where
   toFun a := ⟨a.val.val ∘ Fin.natAdd n, by
-    rw [← a.property]
-    simpa only [Function.comp_def, Fin.append_castAdd_natAdd] using a.val.property⟩
+    rcases a with ⟨z, hz⟩
+    change Fin.append x (z.val ∘ Fin.natAdd n) ∈ A
+    rw [← hz]
+    simpa only [Function.comp_def, Fin.append_castAdd_natAdd] using z.property⟩
   invFun r := ⟨⟨Fin.append x r.val, r.property⟩, funext (Fin.append_left _ _)⟩
   left_inv a := by
+    rcases a with ⟨z, hz⟩
     apply Subtype.ext
     apply Subtype.ext
-    change Fin.append x (a.val.val ∘ Fin.natAdd n) = a.val.val
-    rw [← a.property]
+    change Fin.append x (z.val ∘ Fin.natAdd n) = z.val
+    rw [← hz]
     exact Fin.append_castAdd_natAdd
   right_inv r := Subtype.ext (funext (Fin.append_right _ _))
 
@@ -189,7 +193,7 @@ private def witnessFiberEquiv (A : Finset (BitString (n + w))) (x : BitString n)
 theorem witnessLaw_apply (A : Finset (BitString (n + w))) (hA : A.Nonempty)
     (x : BitString n) :
     witnessLaw (n := n) (w := w) A hA x = (Nat.card {r : BitString w // Fin.append x r ∈ A} : ℝ≥0∞) / A.card := by
-  letI : Nonempty A := Finset.nonempty_coe_sort.mpr hA
+  let : Nonempty A := Finset.nonempty_coe_sort.mpr hA
   rw [witnessLaw, ← uniformOfFintype_finset_map_val A, PMF.map_comp,
     uniformOfFintype_map_apply, Fintype.card_coe]
   exact congrArg (fun t : ℕ => (t : ℝ≥0∞) / A.card) (Nat.card_congr (witnessFiberEquiv A x))
