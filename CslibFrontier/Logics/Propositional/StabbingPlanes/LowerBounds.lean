@@ -41,8 +41,13 @@ full multi-clause-leaf Stabbing Planes (`StabbingPlanes.Tree`), combining:
      clauses rather than a Carathéodory `(n + 1)`-support subset, this bound is weaker than the
      `O(T.depth + log n)` depth / `O(T.size * n)` leaf bound of [BeameEtAl2018StabbingPlanes]
      ITCS 2018 Lemma 17 (exponentially worse when `|φ| = 2^{Θ(n)}`).
-   - `exists_realProtocol_of_tree_support` searches only the positive clause multipliers at
-     each leaf. The depth overhead is logarithmic in the largest such support.
+   - `exists_realProtocol_of_tree_support`: library-original contextual real-communication
+     extraction searching only the strictly positive clause multipliers at each leaf
+     (`T.maxClauseSupport`), yielding depth `≤ T.depth + Nat.clog 2 T.maxClauseSupport` and leaf
+     count `≤ T.size * max 1 T.maxClauseSupport` whenever the path inequalities `ctx` hold
+     (specializing to `exists_realProtocol_of_tree` at `ctx = []` via
+     `Tree.maxClauseSupport_le_length`; compressing arbitrary dense leaf certificates to
+     Carathéodory `(n + 1)`-support subsets remains open).
    - `exists_realProtocol_exceedsAt_of_stabbingPlanes`: mixed-assignment monotone-interpolation
      `RealProtocol` extraction solving `ExceedsAt` on split CNFs `ΓA(x, y) ∪ ΓB(x, z)` under both
      the clause-count binary-search overhead (`Nat.clog 2 ΓA.length` depth / `max 1 ΓA.length`
@@ -99,12 +104,16 @@ interpolation (ITCS 2018 Corollary 23) also remain open here. All lower bounds p
 * `Cslib.Logic.PL.StabbingPlanes.SearchCNF`: the CNF falsified-clause search relation over `X ⊕ Y`.
 * `Cslib.Logic.PL.StabbingPlanes.RealProtocol`, `RealProtocol.run`, `RealProtocol.depth`,
   `RealProtocol.leafCount`, `RealProtocol.Solves`: strictly local real communication protocols.
+* `Cslib.Logic.PL.StabbingPlanes.Tree.maxClauseSupport`: maximum number of strictly positive
+  clause multipliers across all leaves of a Stabbing Planes tree.
 * `Cslib.Logic.PL.StabbingPlanes.liftClause`, `Cslib.Logic.PL.StabbingPlanes.liftCNF`:
   inner-product gadget lifting of clauses and CNFs.
 
 ## Main results
 
-* `Cslib.Logic.PL.StabbingPlanes.exists_realProtocol_of_tree`,
+* `Cslib.Logic.PL.StabbingPlanes.Tree.maxClauseSupport_le_length`,
+  `Cslib.Logic.PL.StabbingPlanes.exists_realProtocol_of_tree_support`,
+  `Cslib.Logic.PL.StabbingPlanes.exists_realProtocol_of_tree`,
   `Cslib.Logic.PL.StabbingPlanes.exists_realProtocol_exceedsAt_of_stabbingPlanes`
 * `Cslib.Logic.PL.StabbingPlanes.exists_protocol_of_tree`,
   `Cslib.Logic.PL.StabbingPlanes.ecomplexity_searchCNF_le`
@@ -296,6 +305,20 @@ private theorem holds_neg_of_lt {V : Type*} (a : V →₀ ℤ) (b : ℤ)
   rw [Ineq.Holds, hneg]
   change 1 - b ≤ (-1 : ℤ) * (Ineq.mk a b).lhs σ
   omega
+
+private theorem holds_neg_of_aliceSumOn_lt {V X Y : Type*} (e : V → X ⊕ Y)
+    (a : V →₀ ℤ) (b : ℤ) (x : X → Bool) (y : Y → Bool)
+    (hlt : (aliceSumOn e a x : ℝ) < (b : ℝ) - (bobSumOn e a y : ℝ)) :
+    (Ineq.mk (-a) (1 - b)).Holds (Sum.elim x y ∘ e) :=
+  holds_neg_of_lt a b _ (by rw [lhs_comp_eq_aliceSumOn_add_bobSumOn]; cast_linarith)
+
+private theorem holds_of_not_aliceSumOn_lt {V X Y : Type*} (e : V → X ⊕ Y)
+    (a : V →₀ ℤ) (b : ℤ) (x : X → Bool) (y : Y → Bool)
+    (hge : ¬ (aliceSumOn e a x : ℝ) < (b : ℝ) - (bobSumOn e a y : ℝ)) :
+    (Ineq.mk a b).Holds (Sum.elim x y ∘ e) := by
+  rw [Ineq.Holds, lhs_comp_eq_aliceSumOn_add_bobSumOn]
+  change b ≤ _
+  cast_linarith
 
 private def clauseSlice (n lo len : ℕ) : Finset (Fin n) :=
   Finset.univ.filter fun i => lo ≤ i.val ∧ i.val < lo + len
@@ -671,27 +694,11 @@ private theorem exists_realProtocol_of_tree_prefix {V X Y Z : Type*} [DecidableE
         (fun y => (b : ℝ) - (bobSumOn e a y : ℝ)) Pl Pr,
       fun x y hctx hsuf => ?_, ?_, ?_, ?_⟩
     · simp only [RealProtocol.run]
-      by_cases hlt : (aliceSumOn e a x : ℝ) < (b : ℝ) - (bobSumOn e a y : ℝ)
-      · simp only [hlt, ↓reduceIte]
-        refine hPl x y (fun I hI => ?_) hsuf
-        rcases List.mem_cons.1 hI with rfl | hmem
-        · have hltZ : aliceSumOn e a x + bobSumOn e a y < b := by
-            have : ((aliceSumOn e a x + bobSumOn e a y : ℤ) : ℝ) < (b : ℝ) := by
-              cast_linarith
-            exact Int.cast_lt.1 this
-          exact holds_neg_of_lt a b (Sum.elim x y ∘ e)
-            (by rw [lhs_comp_eq_aliceSumOn_add_bobSumOn]; exact hltZ)
-        · exact hctx I hmem
-      · simp only [hlt, ↓reduceIte]
-        refine hPr x y (fun I hI => ?_) hsuf
-        rcases List.mem_cons.1 hI with rfl | hmem
-        · have hgeZ : b ≤ aliceSumOn e a x + bobSumOn e a y := by
-            have : (b : ℝ) ≤ ((aliceSumOn e a x + bobSumOn e a y : ℤ) : ℝ) := by
-              cast_linarith
-            exact Int.cast_le.1 this
-          rw [Ineq.Holds, lhs_comp_eq_aliceSumOn_add_bobSumOn]
-          exact hgeZ
-        · exact hctx I hmem
+      split_ifs with hlt
+      · exact hPl x y
+          (List.forall_mem_cons.mpr ⟨holds_neg_of_aliceSumOn_lt e a b x y hlt, hctx⟩) hsuf
+      · exact hPr x y
+          (List.forall_mem_cons.mpr ⟨holds_of_not_aliceSumOn_lt e a b x y hlt, hctx⟩) hsuf
     · simp only [RealProtocol.depth, Tree.depth]; omega
     · simp only [RealProtocol.leafCount, Tree.size]
       calc Pl.leafCount + Pr.leafCount
@@ -724,6 +731,96 @@ private theorem exists_realProtocol_of_tree_prefix {V X Y Z : Type*} [DecidableE
             exact Nat.add_le_add_left hmax _
         _ = (1 + max l.depth r.depth) * (k + 1) + leafBits := by ring
 
+/-- Maximum number of strictly positive clause multipliers across all leaves of a Stabbing
+Planes tree `T`. -/
+@[expose] def Tree.maxClauseSupport {V : Type*} [DecidableEq V] {φ : CNF V}
+    {ctx : List (Ineq V)} : Tree φ ctx → ℕ
+  | .leaf c => (univ.filter fun i => 0 < c.clauseMul i).card
+  | .branch _ _ l r => max l.maxClauseSupport r.maxClauseSupport
+
+/-- Every leaf uses at most `φ.length` active clauses, so `T.maxClauseSupport ≤ φ.length`. -/
+theorem Tree.maxClauseSupport_le_length {V : Type*} [DecidableEq V] {φ : CNF V}
+    {ctx : List (Ineq V)} (T : Tree φ ctx) : T.maxClauseSupport ≤ φ.length := by
+  induction T with
+  | leaf c => exact (Finset.card_le_univ _).trans_eq (Fintype.card_fin φ.length)
+  | branch _ _ _ _ ihl ihr => exact max_le ihl ihr
+
+/-- Restrict a leaf Farkas certificate to its strictly positive clause multipliers, preserving
+all context and box terms. -/
+private theorem exists_active_subformula {V : Type*} [DecidableEq V] {φ : CNF V}
+    {ctx : List (Ineq V)} (c : FarkasCert V φ ctx) :
+    ∃ (ψ : CNF V) (_ : FarkasCert V ψ ctx),
+      ψ.length = (univ.filter fun i => 0 < c.clauseMul i).card ∧
+      ∀ d ∈ ψ, d ∈ φ := by
+  let S := univ.filter fun i => 0 < c.clauseMul i
+  let e : Fin S.card ≃ ↥S := S.equivFin.symm
+  let ψ : CNF V := List.ofFn fun i => φ[(e i).val]
+  have hlen : ψ.length = S.card := List.length_ofFn
+  let j : Fin ψ.length ≃ ↥S := (finCongr hlen).trans e
+  have hj (i : Fin ψ.length) : ψ[i] = φ[(j i).val] := by
+    simp only [ψ, j, Fin.getElem_fin, List.getElem_ofFn, Equiv.trans_apply, finCongr_apply]
+    rfl
+  let t (i : Fin φ.length) := c.clauseMul i • φ[i].toIneq
+  have hs : (∑ i : Fin ψ.length, c.clauseMul (j i).val • ψ[i].toIneq) =
+      ∑ i : Fin φ.length, c.clauseMul i • φ[i].toIneq := by
+    calc
+      _ = ∑ i : ↥S, t i.val := Fintype.sum_equiv j _ _ fun i => by simp only [hj, t]
+      _ = ∑ i ∈ S, t i := by rw [univ_eq_attach, sum_attach S t]
+      _ = ∑ i, t i := sum_subset (subset_univ S) fun i hi h => by
+        simp only [t, Nat.eq_zero_of_not_pos fun hp => h (mem_filter.mpr ⟨hi, hp⟩), zero_nsmul]
+  exact ⟨ψ, ⟨fun i => c.clauseMul (j i).val, c.ctxMul, c.nonnegMul, c.leOneMul,
+    hs.symm ▸ c.cert_sound⟩, hlen, fun _ hd =>
+      let ⟨_, h⟩ := List.mem_ofFn.1 hd
+      h ▸ List.getElem_mem _⟩
+
+/-- **Library-original support-sensitive real communication protocol extraction** (related to,
+but strictly weaker than, [BeameEtAl2018StabbingPlanes] ITCS 2018 §5.1 Lemma 17 p. 10:13, which
+additionally compresses dense leaf certificates to Carathéodory `(n + 1)`-support subsets): every
+Stabbing Planes derivation `T : Tree φ ctx` over bipartition `X ⊕ Y` yields a strictly local
+`RealProtocol` outputting a falsified clause of `φ` on every input satisfying `ctx`, with depth
+at most `T.depth + Nat.clog 2 T.maxClauseSupport` and leaf count at most
+`T.size * max 1 T.maxClauseSupport`. Leaves with empty clause support (unreachable under `ctx`)
+contribute `0` comparison rounds and `1` leaf. -/
+theorem exists_realProtocol_of_tree_support {X Y : Type*} [DecidableEq X] [DecidableEq Y]
+    {φ : CNF (X ⊕ Y)} {ctx : List (Ineq (X ⊕ Y))} (T : Tree φ ctx) :
+    ∃ P : RealProtocol (X → Bool) (Y → Bool) (Clause (X ⊕ Y)),
+      (∀ x y, (∀ I ∈ ctx, I.Holds (Sum.elim x y)) → SearchCNF φ x y (P.run x y)) ∧
+      P.depth ≤ T.depth + Nat.clog 2 T.maxClauseSupport ∧
+      P.leafCount ≤ T.size * max 1 T.maxClauseSupport := by
+  let e := Equiv.refl (X ⊕ Y)
+  induction T with
+  | leaf c =>
+    obtain ⟨ψ, cert, hlen, hsub⟩ := exists_active_subformula c
+    obtain ⟨P, hP, hd, hl, -⟩ := exists_realProtocol_of_cert_prefix e le_rfl
+      ([] : Clause (X ⊕ Y)) (fun i => ψ[i.val]) cert
+    refine ⟨P, fun x y hctx => ?_,
+      by simpa only [Tree.depth, zero_add, Tree.maxClauseSupport, hlen] using hd,
+      by simpa only [Tree.size, one_mul, Tree.maxClauseSupport, hlen] using hl⟩
+    obtain ⟨i, hi, hf⟩ := hP x y hctx (fun i h => (not_le_of_gt i.isLt h).elim)
+    exact ⟨hi ▸ hsub _ (List.getElem_mem i.isLt), hi ▸ hf⟩
+  | branch a b l r ihl ihr =>
+    obtain ⟨L, hL, hdL, hlL⟩ := ihl
+    obtain ⟨R, hR, hdR, hlR⟩ := ihr
+    refine ⟨.query (fun x => (aliceSumOn e a x : ℝ))
+      (fun y => (b : ℝ) - bobSumOn e a y) L R, fun x y hctx => ?_, ?_, ?_⟩
+    · simp only [RealProtocol.run]
+      split_ifs with hlt
+      · exact hL x y (List.forall_mem_cons.mpr ⟨holds_neg_of_aliceSumOn_lt e a b x y hlt, hctx⟩)
+      · exact hR x y (List.forall_mem_cons.mpr ⟨holds_of_not_aliceSumOn_lt e a b x y hlt, hctx⟩)
+    · have hcl := Nat.clog_mono_right 2 (le_max_left l.maxClauseSupport r.maxClauseSupport)
+      have hcr := Nat.clog_mono_right 2 (le_max_right l.maxClauseSupport r.maxClauseSupport)
+      simp only [RealProtocol.depth, Tree.depth, Tree.maxClauseSupport]
+      omega
+    · simp only [RealProtocol.leafCount, Tree.size, Tree.maxClauseSupport]
+      have hl := hlL.trans (Nat.mul_le_mul_left l.size
+        (max_le_max le_rfl (le_max_left l.maxClauseSupport r.maxClauseSupport)))
+      have hr := hlR.trans (Nat.mul_le_mul_left r.size
+        (max_le_max le_rfl (le_max_right l.maxClauseSupport r.maxClauseSupport)))
+      have hstep := Nat.mul_le_mul_right (max 1 (max l.maxClauseSupport r.maxClauseSupport))
+        (show l.size + r.size ≤ 1 + l.size + r.size by omega)
+      rw [Nat.add_mul] at hstep
+      omega
+
 /-- **Library-original clause-search real communication protocol extraction** (related to, but
 strictly weaker than, [BeameEtAl2018StabbingPlanes] ITCS 2018 §5.1 Lemma 17 p. 10:13 and §5.2
 Corollary 23 p. 10:17; arXiv:1710.03219 §6): every Stabbing Planes refutation `T : Tree φ []` (with
@@ -741,105 +838,11 @@ theorem exists_realProtocol_of_tree {X Y : Type*} [DecidableEq X] [DecidableEq Y
       P.leafCount ≤ T.size * φ.length := by
   obtain ⟨c, hc, -⟩ := T.exists_falsified_clause (σ := fun _ => false) (by simp)
   have hpos : 1 ≤ φ.length := List.length_pos_of_mem hc
-  obtain ⟨P, hP, hd, hl, -⟩ := exists_realProtocol_of_tree_prefix (Equiv.refl (X ⊕ Y)) le_rfl
-    ([] : Clause (X ⊕ Y)) (fun idx => φ[idx.val]) T
-  rw [max_eq_right hpos] at hl
-  refine ⟨P, fun x _ y _ => ?_, hd, hl⟩
-  obtain ⟨idx, hrun, hfalse⟩ := hP x y (fun _ h => nomatch h)
-    (fun idx hge => absurd idx.isLt (not_lt_of_ge hge))
-  exact ⟨hrun ▸ List.getElem_mem idx.isLt, hrun ▸ hfalse⟩
-
-/-- Largest number of strictly positive clause multipliers at a leaf of the tree. -/
-@[expose] def Tree.maxClauseSupport {V : Type*} [DecidableEq V] {φ : CNF V}
-    {ctx : List (Ineq V)} : Tree φ ctx → ℕ
-  | .leaf c => (univ.filter fun i => 0 < c.clauseMul i).card
-  | .branch _ _ l r => max l.maxClauseSupport r.maxClauseSupport
-
-/-- Restrict a certificate to its active clauses, retaining the full context and box terms. -/
-private theorem exists_active_subformula {V : Type*} [DecidableEq V] {φ : CNF V}
-    {ctx : List (Ineq V)} (c : FarkasCert V φ ctx) :
-    ∃ ψ : CNF V, Nonempty (FarkasCert V ψ ctx) ∧
-      ψ.length = (univ.filter fun i => 0 < c.clauseMul i).card ∧
-      ∀ d ∈ ψ, d ∈ φ := by
-  let S := univ.filter fun i => 0 < c.clauseMul i
-  let e : Fin S.card ≃ ↥S := (Fintype.equivFinOfCardEq (Fintype.card_coe S)).symm
-  let ψ : CNF V := List.ofFn fun i => φ[(e i).val]
-  have hlen : ψ.length = S.card := List.length_ofFn
-  let j : Fin ψ.length ≃ ↥S := (finCongr hlen).trans e
-  have hj (i : Fin ψ.length) : ψ[i] = φ[(j i).val] := by
-    simp [ψ, j, finCongr]
-  let t (i : Fin φ.length) := c.clauseMul i • φ[i].toIneq
-  have hs : (∑ i : Fin ψ.length, c.clauseMul (j i).val • ψ[i].toIneq) =
-      ∑ i : Fin φ.length, c.clauseMul i • φ[i].toIneq := by
-    calc
-      _ = ∑ i : ↥S, t i.val := Fintype.sum_equiv j _ _ fun i => by
-        simp only [hj, t]
-      _ = ∑ i ∈ S, t i := by rw [univ_eq_attach, sum_attach S t]
-      _ = ∑ i, t i := by
-        refine sum_subset (subset_univ S) fun i hi h => ?_
-        have hz : c.clauseMul i = 0 := Nat.eq_zero_of_not_pos fun hp =>
-          h (mem_filter.mpr ⟨hi, hp⟩)
-        simp [t, hz]
-  refine ⟨ψ, ⟨⟨fun i => c.clauseMul (j i).val, c.ctxMul, c.nonnegMul, c.leOneMul,
-    ?_⟩⟩, hlen, ?_⟩
-  · rw [hs]
-    exact c.cert_sound
-  · intro d hd
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hd
-    rw [show ψ[i] = φ[(j ⟨i, hi⟩).val] from hj ⟨i, hi⟩]
-    exact List.getElem_mem _
-
-/-- Original support-sensitive extraction. Only inputs satisfying the current path are
-promised a false clause. Empty supports are allowed on unreachable paths. -/
-theorem exists_realProtocol_of_tree_support {X Y : Type*} [DecidableEq X] [DecidableEq Y]
-    {φ : CNF (X ⊕ Y)} {ctx : List (Ineq (X ⊕ Y))} (T : Tree φ ctx) :
-    ∃ P : RealProtocol (X → Bool) (Y → Bool) (Clause (X ⊕ Y)),
-      (∀ x y, (∀ I ∈ ctx, I.Holds (Sum.elim x y)) → SearchCNF φ x y (P.run x y)) ∧
-      P.depth ≤ T.depth + Nat.clog 2 T.maxClauseSupport ∧
-      P.leafCount ≤ T.size * max 1 T.maxClauseSupport := by
-  let e := Equiv.refl (X ⊕ Y)
-  induction T with
-  | leaf c =>
-    obtain ⟨ψ, ⟨cert⟩, hlen, hsub⟩ := exists_active_subformula c
-    obtain ⟨P, hP, hd, hl, -⟩ := exists_realProtocol_of_cert_prefix e le_rfl
-      ([] : Clause (X ⊕ Y)) (fun i => ψ[i.val]) cert
-    refine ⟨P, fun x y hctx => ?_, by simpa [Tree.depth, Tree.maxClauseSupport, hlen] using hd,
-      by simpa [Tree.size, Tree.maxClauseSupport, hlen] using hl⟩
-    obtain ⟨i, hi, hf⟩ := hP x y hctx (fun i h => (not_le_of_gt i.isLt h).elim)
-    rw [hi]
-    exact ⟨hsub _ (List.getElem_mem i.isLt), hf⟩
-  | branch a b l r ihl ihr =>
-    obtain ⟨L, hL, hdL, hlL⟩ := ihl
-    obtain ⟨R, hR, hdR, hlR⟩ := ihr
-    let s := max l.maxClauseSupport r.maxClauseSupport
-    refine ⟨.query (fun x => (aliceSumOn e a x : ℝ))
-      (fun y => (b : ℝ) - bobSumOn e a y) L R, fun x y hctx => ?_, ?_, ?_⟩
-    · have he : (Ineq.mk a b).lhs (Sum.elim x y) = aliceSumOn e a x + bobSumOn e a y :=
-        lhs_comp_eq_aliceSumOn_add_bobSumOn e a b x y
-      rw [RealProtocol.run]
-      split
-      · apply hL x y
-        exact List.forall_mem_cons.mpr ⟨holds_neg_of_lt a b _ (by
-          rw [he]
-          cast_linarith),
-          hctx⟩
-      · apply hR x y
-        refine List.forall_mem_cons.mpr ⟨?_, hctx⟩
-        rw [Ineq.Holds, he]
-        change b ≤ _
-        cast_linarith
-    · have hcl := Nat.clog_mono_right 2 (le_max_left l.maxClauseSupport r.maxClauseSupport)
-      have hcr := Nat.clog_mono_right 2 (le_max_right l.maxClauseSupport r.maxClauseSupport)
-      simp only [RealProtocol.depth, Tree.depth, Tree.maxClauseSupport]
-      omega
-    · simp only [RealProtocol.leafCount, Tree.size, Tree.maxClauseSupport]
-      have hl := hlL.trans (Nat.mul_le_mul_left l.size
-        (show max 1 l.maxClauseSupport ≤ max 1 s from max_le_max le_rfl (le_max_left _ _)))
-      have hr := hlR.trans (Nat.mul_le_mul_left r.size
-        (show max 1 r.maxClauseSupport ≤ max 1 s from max_le_max le_rfl (le_max_right _ _)))
-      exact (Nat.add_le_add hl hr).trans (by
-        rw [← Nat.add_mul]
-        exact Nat.mul_le_mul_right _ (by omega))
+  have hsup : T.maxClauseSupport ≤ φ.length := T.maxClauseSupport_le_length
+  obtain ⟨P, hP, hd, hl⟩ := exists_realProtocol_of_tree_support T
+  exact ⟨P, fun x _ y _ => hP x y (fun _ h => nomatch h),
+    hd.trans (Nat.add_le_add_left (Nat.clog_mono_right 2 hsup) _),
+    hl.trans (Nat.mul_le_mul_left _ (max_le hpos hsup))⟩
 
 /-- **Library-original bounded-weight deterministic communication protocol extraction** (not the
 unrestricted real-communication result of [BeameEtAl2018StabbingPlanes] ITCS 2018 Lemma 17): every
