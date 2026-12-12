@@ -8,13 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Asymmetric.CellProbe
-public import CslibFrontier.Computability.Communication.Asymmetric.Protocol
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Powerset
 import Mathlib.Tactic.Ring
 
 /-!

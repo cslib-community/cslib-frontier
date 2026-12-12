@@ -7,14 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.Nondeterministic.PartitionCover
 public import CslibFrontier.Computability.Communication.Nondeterministic.UniqueDisjointness
-public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Computability.Communication.Nondeterministic.PartitionCover
 import CslibFrontier.Computability.Communication.Nondeterministic.UniqueDisjointnessUpper.CoverBridge
-import CslibFrontier.Foundations.Combinatorics.CentralBinomial
-import CslibFrontier.Foundations.Data.Code.HammingCode
+import CslibFrontier.Foundations.Data.Finset.DisjointCard
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -55,6 +53,28 @@ namespace Nondeterministic
 open Finset
 
 section Theorem2
+
+private theorem union_inter_eq_left_of_disjoint {α : Type*} [DecidableEq α] {s t u : Finset α}
+    (hs : s ⊆ u) (ht : Disjoint t u) : (s ∪ t) ∩ u = s := by
+  rw [union_inter_distrib_right, inter_eq_left.2 hs, disjoint_iff_inter_eq_empty.1 ht, union_empty]
+
+private theorem sdiff_sdiff_union_of_disjoint {α : Type*} [DecidableEq α] {u s t : Finset α}
+    (hs : s ⊆ u) (ht : Disjoint u t) : u \ ((u \ s) ∪ t) = s := by
+  rw [sdiff_union_distrib, sdiff_sdiff_right_self, inter_eq_right.2 hs,
+    sdiff_eq_self_of_disjoint ht, inter_eq_left.2 hs]
+
+private theorem coverNumber_weightSlice_symm {α : Type*} [DecidableEq α] (p q : ℕ) :
+    coverNumber true (uniqueDisjointnessRel α) (weightSlice α p) (weightSlice α q) =
+      coverNumber true (uniqueDisjointnessRel α) (weightSlice α q) (weightSlice α p) := by
+  have hle (u v : ℕ) :
+      coverNumber true (uniqueDisjointnessRel α) (weightSlice α u) (weightSlice α v) ≤
+        coverNumber true (uniqueDisjointnessRel α) (weightSlice α v) (weightSlice α u) :=
+    le_coverNumber_iff.2 fun _ C hC =>
+      coverNumber_le_iff.2 ⟨fun i => ((C i).2, (C i).1),
+        uniqueDisjointnessRel_mono_swap hC.1,
+        fun a ha b hb hnd => (hC.2 b hb a ha ((uniqueDisjointnessRel_comm ..).not.1 hnd)).imp
+          fun _ h => h.symm⟩
+  exact le_antisymm (hle p q) (hle q p)
 
 /-! #### Case III of [Sergeev2026UniqueDisjointness]: `2 * (p + q) ≤ n` -/
 
@@ -147,7 +167,17 @@ private theorem exists_coverNumber_weightSlice_case2 {α : Type*} [Fintype α] [
   set m₁ : ℕ := p - x₀
   set m₂ : ℕ := q - x₀
   set k : ℕ := Nat.clog 2 (2 * x₀ + 1)
-  let T := disjointWeightTriples α (2 * x₀) (2 * m₁) (2 * m₂)
+  let T : Finset (Finset α × Finset α × Finset α) :=
+    ((univ : Finset α).powersetCard (2 * x₀) ×ˢ
+      ((univ : Finset α).powersetCard (2 * m₁) ×ˢ (univ : Finset α).powersetCard (2 * m₂))).filter
+      fun ⟨X₀, X₁, X₂⟩ => Disjoint X₀ X₁ ∧ Disjoint X₀ X₂ ∧ Disjoint X₁ X₂
+  have hTne : T.Nonempty := by
+    obtain ⟨X₀, -, hX₀⟩ := exists_subset_card_eq (s := (univ : Finset α)) (n := 2 * x₀)
+      ((card_univ (α := α)).symm ▸ by omega)
+    obtain ⟨X₁, hX₁, X₂, hX₂, hd12, hX₁c, hX₂c⟩ := exists_disjoint_card_eq
+      (s := univ \ X₀) (i := 2 * m₁) (j := 2 * m₂) ((card_univ_sdiff X₀).symm ▸ by omega)
+    exact ⟨(X₀, X₁, X₂), by
+      simp [T, hX₀, hX₁c, hX₂c, (subset_sdiff.1 hX₁).2.symm, (subset_sdiff.1 hX₂).2.symm, hd12]⟩
   -- Rectangle `((X₀, X₁, X₂), y)`: rows inside `X₀ ∪ X₁` whose trace on `X₀` is in the syndrome
   -- class `y`, columns inside `X₀ ∪ X₂` whose complement in `X₀` is in that class.
   let codeFib (X₀ : Finset α) (y : BitString k) : Finset (Finset α) :=
@@ -158,76 +188,69 @@ private theorem exists_coverNumber_weightSlice_case2 {α : Type*} [Fintype α] [
     univ.filter fun b => b ⊆ s.1.val.1 ∪ s.1.val.2.2 ∧ s.1.val.1 \ b ∈ codeFib s.1.val.1 s.2
   have hmono : ∀ s, ∀ a ∈ row s, ∀ b ∈ col s, (a ∩ b).card ≠ 1 := by
     rintro ⟨⟨⟨X₀, X₁, X₂⟩, ht⟩, y⟩ a ha b hb
-    obtain ⟨hX₀c, -, -, -, -, hd12⟩ := mem_disjointWeightTriples.1 ht
-    simp only [row, col, codeFib, mem_filter, mem_univ, true_and, mem_powersetCard] at ha hb
+    simp only [T, row, col, codeFib, mem_filter, mem_univ, true_and, mem_product,
+      mem_powersetCard, subset_univ] at ht ha hb
     have hab : a ∩ b = (a ∩ X₀) ∩ (X₀ \ (X₀ \ b)) := by
-      ext x
-      have h3 : x ∈ X₁ → x ∉ X₂ := fun h => Finset.disjoint_left.1 hd12 h
-      have := @ha.1 x
-      have := @hb.1 x
-      simp only [mem_inter, mem_sdiff, mem_union] at *
-      tauto
+      rw [sdiff_sdiff_right_self, ← inter_assoc, inter_assoc a, inter_self, inter_right_comm]
+      exact (inter_eq_left.2 <| (inter_subset_inter ha.1 hb.1).trans_eq <| by
+        rw [← union_inter_distrib_left, disjoint_iff_inter_eq_empty.1 ht.2.2.2, union_empty]).symm
     rw [hab]
-    exact card_inter_sdiff_ne_one_of_synPad_eq (by rw [hX₀c]) ha.2.1.1 hb.2.1.1
+    exact card_inter_sdiff_ne_one_of_synPad_eq (by rw [ht.1.1]) ha.2.1.1 hb.2.1.1
       (ha.2.1.2.trans hb.2.1.2.symm) (ha.2.2.trans hb.2.2.symm)
   let good (t : Finset α × Finset α × Finset α) (a b : Finset α) : Prop :=
     a ⊆ t.1 ∪ t.2.1 ∧ b ⊆ t.1 ∪ t.2.2 ∧ (a ∩ t.1).card = x₀ ∧ t.1 \ b = a ∩ t.1
   have hhit : ∀ (t : T) (y : BitString k) (a b : Finset α), (a, b) ∈ disjointWeightPairs α p q →
       (a ∈ row (t, y) ∧ b ∈ col (t, y) ↔ good t a b ∧ y = synPad k t.val.1 (a ∩ t.val.1)) := by
-    rintro ⟨⟨X₀, X₁, X₂⟩, ht⟩ y a b hab
-    have hdab := (mem_disjointWeightPairs.1 hab).2.2
+    rintro ⟨⟨X₀, X₁, X₂⟩, -⟩ y a b hab
     simp only [row, col, codeFib, good, mem_filter, mem_univ, true_and, mem_powersetCard,
       inter_subset_right, sdiff_subset]
-    constructor
-    · rintro ⟨⟨ha, hc, rfl⟩, hb, hc', hy⟩
-      exact ⟨⟨ha, hb, hc, (eq_of_subset_of_card_le
-        (subset_sdiff.2 ⟨inter_subset_right, hdab.mono_left inter_subset_left⟩)
-        (hc'.trans hc.symm).le).symm⟩, rfl⟩
-    · rintro ⟨⟨ha, hb, hc, h⟩, rfl⟩
-      exact ⟨⟨ha, hc, rfl⟩, hb, h ▸ hc, h ▸ rfl⟩
+    exact ⟨fun ⟨⟨ha, hc, hy⟩, hb, hc', _⟩ => ⟨⟨ha, hb, hc, (eq_of_subset_of_card_le
+        (subset_sdiff.2 ⟨inter_subset_right,
+          (mem_disjointWeightPairs.1 hab).2.2.mono_left inter_subset_left⟩)
+        (hc'.trans hc.symm).le).symm⟩, hy.symm⟩,
+      fun ⟨⟨ha, hb, hc, h⟩, hy⟩ => ⟨⟨ha, hc, hy.symm⟩, hb, h ▸ hc, h ▸ hy.symm⟩⟩
   let C : ℕ := (2 * x₀).choose x₀ * (2 * m₁).choose m₁ * (2 * m₂).choose m₂
   have hper : ∀ t ∈ T, C ≤ ((disjointWeightPairs α p q).filter fun w => good t w.1 w.2).card := by
     rintro ⟨X₀, X₁, X₂⟩ ht
-    obtain ⟨hX₀c, hX₁c, hX₂c, hd01, hd02, hd12⟩ := mem_disjointWeightTriples.1 ht
-    have hsrc : (X₀.powersetCard x₀ ×ˢ X₁.powersetCard m₁ ×ˢ X₂.powersetCard m₂).card = C := by
-      rw [card_product, card_product, card_powersetCard, card_powersetCard, card_powersetCard,
-        hX₀c, hX₁c, hX₂c, ← mul_assoc]
-    rw [← hsrc]
+    simp only [T, mem_filter, mem_product, mem_powersetCard, subset_univ, true_and] at ht
+    obtain ⟨⟨hX₀c, hX₁c, hX₂c⟩, hd01, hd02, hd12⟩ := ht
+    rw [← show (X₀.powersetCard x₀ ×ˢ X₁.powersetCard m₁ ×ˢ X₂.powersetCard m₂).card = C by
+      simp [C, card_product, hX₀c, hX₁c, hX₂c, mul_assoc]]
     -- `(a₀, a₁, b₂) ↦ (a₀ ∪ a₁, (X₀ \ a₀) ∪ b₂)`, inverted by intersecting with the blocks
     refine card_le_card_of_injOn (fun u => (u.1 ∪ u.2.1, (X₀ \ u.1) ∪ u.2.2))
       (fun ⟨a₀, a₁, b₂⟩ hu => ?_) (Set.LeftInvOn.injOn
         (f₁' := fun w => (w.1 ∩ X₀, w.1 ∩ X₁, w.2 ∩ X₂)) fun ⟨a₀, a₁, b₂⟩ hu => ?_) <;>
       simp only [coe_product, Set.mem_prod, mem_coe, mem_powersetCard] at hu <;>
       obtain ⟨⟨ha₀, ha₀c⟩, ⟨ha₁, ha₁c⟩, hb₂, hb₂c⟩ := hu
-    · have ha := union_inter_eq_left_of_disjoint ha₀ (hd01.mono_right ha₁).symm
-      have hb := sdiff_sdiff_union_of_disjoint ha₀ (hd02.mono_right hb₂)
-      simp only [mem_coe, mem_filter, mem_disjointWeightPairs, good, ha, hb, ha₀c]
-      refine ⟨⟨?_, ?_, ?_⟩, union_subset_union ha₀ ha₁, union_subset_union sdiff_subset hb₂,
-        trivial, trivial⟩
-      · rw [card_union_of_disjoint (hd01.mono ha₀ ha₁), ha₀c, ha₁c]
-        omega
-      · rw [card_union_of_disjoint (hd02.mono sdiff_subset hb₂), card_sdiff_of_subset ha₀, hX₀c,
-          ha₀c, hb₂c]
-        omega
-      · exact disjoint_union_left.2
-          ⟨disjoint_union_right.2 ⟨disjoint_sdiff_self_right, hd02.mono ha₀ hb₂⟩,
-           disjoint_union_right.2 ⟨(hd01.mono sdiff_subset ha₁).symm, hd12.mono ha₁ hb₂⟩⟩
+    · simp only [mem_coe, mem_filter, mem_disjointWeightPairs, good,
+        union_inter_eq_left_of_disjoint ha₀ (hd01.mono_right ha₁).symm,
+        sdiff_sdiff_union_of_disjoint ha₀ (hd02.mono_right hb₂),
+        card_union_of_disjoint (hd01.mono ha₀ ha₁),
+        card_union_of_disjoint (hd02.mono sdiff_subset hb₂),
+        card_sdiff_of_subset ha₀, hX₀c, ha₀c, ha₁c, hb₂c,
+        union_subset_union ha₀ ha₁, union_subset_union sdiff_subset hb₂, and_true]
+      exact ⟨by omega, by omega, disjoint_union_left.2
+        ⟨disjoint_union_right.2 ⟨disjoint_sdiff_self_right, hd02.mono ha₀ hb₂⟩,
+         disjoint_union_right.2 ⟨(hd01.mono sdiff_subset ha₁).symm, hd12.mono ha₁ hb₂⟩⟩⟩
     · dsimp only
       rw [union_inter_eq_left_of_disjoint ha₀ (hd01.mono_right ha₁).symm, union_comm,
         union_inter_eq_left_of_disjoint ha₁ (hd01.mono_left ha₀), union_comm,
         union_inter_eq_left_of_disjoint hb₂ (hd02.mono_left sdiff_subset)]
   have hC : 0 < C := Nat.mul_pos (Nat.mul_pos (Nat.choose_pos (by omega))
     (Nat.choose_pos (by omega))) (Nat.choose_pos (by omega))
-  obtain ⟨r, hcov, hr_le⟩ := exists_coverNumber_weightSlice_le_of_disjointTriples (by omega)
-    (by omega) good
-    (fun _ _ _ _ _ _ => by
+  obtain ⟨r, hcov, hr_le⟩ := exists_coverNumber_weightSlice_le_of_perm_invariant (by omega) T hTne
+    (fun σ ⟨X₀, X₁, X₂⟩ => (X₀.map σ.toEmbedding, X₁.map σ.toEmbedding, X₂.map σ.toEmbedding))
+    (fun _ _ ht => by simpa only [T, mem_filter, mem_product, mem_powersetCard, subset_univ,
+      true_and, card_map, disjoint_map] using ht)
+    (fun _ _ => by simp [map_map]) good
+    (fun _ _ _ _ => by
       simp only [good, ← map_inter, ← map_union, ← map_sdiff, card_map, map_subset_map, map_inj])
     row col hmono (fun t a _ => synPad k t.1 (a ∩ t.1)) hhit hC hper
   refine ⟨r, hcov, hr_le.trans ?_⟩
   -- `2 ^ n ≤ 2 * 4 ^ (x₀ + m₁ + m₂)`, and each `4 ^ m ≤ (n + 1) C(2 m, m)`.
-  have h4 : ∀ m, 2 * m ≤ n → 4 ^ m ≤ (n + 1) * (2 * m).choose m := fun m hm => by
-    simpa only [Nat.centralBinom_eq_two_mul_choose] using
-      (Nat.four_pow_le_two_mul_add_one_mul_centralBinom m).trans (Nat.mul_le_mul_right _ (by omega))
+  have h4 (m : ℕ) (hm : 2 * m ≤ n) : 4 ^ m ≤ (n + 1) * (2 * m).choose m :=
+    (Nat.four_pow_le_two_mul_add_one_mul_centralBinom m).trans
+      (Nat.centralBinom_eq_two_mul_choose m ▸ Nat.mul_le_mul_right _ (by omega))
   have htwo_pow : 2 ^ n ≤ 2 * (n + 1) ^ 3 * C :=
     calc 2 ^ n ≤ 2 ^ (1 + 2 * (x₀ + m₁ + m₂)) := Nat.pow_le_pow_right (by norm_num) (by omega)
       _ = 2 * (4 ^ x₀ * 4 ^ m₁ * 4 ^ m₂) := by
@@ -236,16 +259,13 @@ private theorem exists_coverNumber_weightSlice_case2 {α : Type*} [Fintype α] [
       _ ≤ 2 * (((n + 1) * (2 * x₀).choose x₀) * ((n + 1) * (2 * m₁).choose m₁) *
             ((n + 1) * (2 * m₂).choose m₂)) := by gcongr <;> exact h4 _ (by omega)
       _ = 2 * (n + 1) ^ 3 * C := by ring
-  have hk_le : 2 ^ k ≤ 2 * (n + 1) :=
-    (Code.two_pow_clog_succ_le_two_mul (by omega : 1 ≤ 2 * x₀)).trans (by omega)
-  have hW3 := card_disjointWeightPairs_le_three_pow (α := α) p q
-  have hnat : 2 * (n + 1) * (disjointWeightPairs α p q).card * 2 ^ k * 2 ^ n ≤
-      8 * (n + 1) ^ 5 * 3 ^ n * C :=
-    calc _ ≤ 2 * (n + 1) * 3 ^ n * (2 * (n + 1)) * (2 * (n + 1) ^ 3 * C) := by gcongr
-      _ = 8 * (n + 1) ^ 5 * 3 ^ n * C := by ring
   rw [BitString.card, div_le_iff₀ (by exact_mod_cast hC), div_pow, mul_div_assoc',
     div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
-  exact_mod_cast hnat
+  exact_mod_cast (Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul_left _
+      (card_disjointWeightPairs_le_three_pow p q))
+      ((Code.two_pow_clog_succ_le_two_mul (by omega : 1 ≤ 2 * x₀)).trans
+        (by omega : 2 * (2 * x₀) ≤ 2 * (n + 1))))
+    htwo_pow).trans_eq (by ring)
 
 /-! #### Case IV of [Sergeev2026UniqueDisjointness]: `n < 2 * p` and `p < n` -/
 
@@ -371,21 +391,24 @@ private theorem exists_coverNumber_weightSlice_le {α : Type*} [Fintype α] [Dec
           (r : ℝ) ≤ 8 * (n + 1 : ℝ) ^ 5 * (3 / 2 : ℝ) ^ n := by
     intro u v hvu
     rcases lt_or_ge n (u + v) with hgt | huv
-    · refine ⟨0, ?_, ?_⟩
-      · have h0 := partitionCoverNumber_weightSlice_eq_zero_of_lt (α := α) hgt
-        exact coverNumber_le_partitionCoverNumber.trans h0.le
+    · refine ⟨0, coverNumber_le_iff (r := 0).2 ⟨Fin.elim0, fun i => i.elim0,
+        fun a ha b hb hnd => ?_⟩, ?_⟩
+      · simp only [Bool.not_true, uniqueDisjointnessRel, Bool.false_eq_true, ↓reduceIte,
+          not_not] at hnd
+        have hunion : (a ∪ b).card ≤ n := card_le_univ (a ∪ b)
+        rw [card_union_of_disjoint hnd, ha, hb] at hunion
+        omega
       · rw [Nat.cast_zero]
         positivity
     · rcases Nat.eq_zero_or_pos v with rfl | hv_pos
-      · refine ⟨1, ?_, ?_⟩
-        · have h1 := partitionCoverNumber_weightSlice_le_choose_right (α := α) u 0
-          rw [Nat.choose_zero_right] at h1
-          exact coverNumber_le_partitionCoverNumber.trans h1
-        · have hpow : (1 : ℝ) ≤ (3 / 2 : ℝ) ^ n := one_le_pow₀ (by norm_num)
-          have hn1 : (1 : ℝ) ≤ (n + 1 : ℝ) ^ 5 :=
-            one_le_pow₀ (by linarith [Nat.cast_nonneg (α := ℝ) n])
-          rw [Nat.cast_one]
-          nlinarith
+      · refine ⟨1, coverNumber_le_iff (r := 1).2 ⟨fun _ => (Set.univ, {∅}),
+          fun _ a _ _ b _ hb => by simp [Set.mem_singleton_iff.1 hb, uniqueDisjointnessRel],
+          fun a _ b hb _ => ⟨0, trivial, card_eq_zero.1 hb⟩⟩, ?_⟩
+        have hpow : (1 : ℝ) ≤ (3 / 2 : ℝ) ^ n := one_le_pow₀ (by norm_num)
+        have hn1 : (1 : ℝ) ≤ (n + 1 : ℝ) ^ 5 :=
+          one_le_pow₀ (by linarith [Nat.cast_nonneg (α := ℝ) n])
+        rw [Nat.cast_one]
+        nlinarith
       · rcases le_or_gt (2 * u) n with h2u | h2u
         · rcases le_or_gt (2 * (u + v)) n with h2uv | h2uv
           · exact exists_coverNumber_weightSlice_case3 (by omega) h2uv
@@ -410,12 +433,14 @@ theorem exists_coverNumber_uniqueDisjointnessRel_le {α : Type*} [Fintype α] [D
     exists_coverNumber_weightSlice_le (α := α) p.val q.val
   have hsum_cov : coverNumber true (uniqueDisjointnessRel α) Set.univ Set.univ ≤
       ((∑ p : Fin (n + 1), ∑ q : Fin (n + 1), r_pq p q : ℕ) : ℕ∞) := by
-    refine (le_sum_weightSlice _ (coverNumber_le_sum_fibers (cardFin α) (cardFin α))
+    refine (le_sum_weightSlice _ (fun f => coverNumber_le_sum_fibers f f)
       (fun p q => (r_pq p q : ℕ∞)) fun p q => (hr_pq p q).1).trans_eq ?_
     push_cast
     rfl
-  obtain ⟨r, hr, hr_nat⟩ := exists_eq_natCast_of_le hsum_cov
-  refine ⟨r, hr, ?_⟩
+  obtain ⟨r, hr⟩ := ENat.ne_top_iff_exists.1 (ne_top_of_le_ne_top (ENat.natCast_ne_top _) hsum_cov)
+  have hr_nat : r ≤ ∑ p : Fin (n + 1), ∑ q : Fin (n + 1), r_pq p q := by
+    exact_mod_cast hr ▸ hsum_cov
+  refine ⟨r, hr.symm, ?_⟩
   calc (r : ℝ)
       ≤ ∑ p : Fin (n + 1), ∑ q : Fin (n + 1), (r_pq p q : ℝ) := by
           exact_mod_cast hr_nat

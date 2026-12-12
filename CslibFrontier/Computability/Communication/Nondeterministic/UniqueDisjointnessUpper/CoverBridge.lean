@@ -7,7 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.Nondeterministic.UniqueDisjointnessUpper.Partition
+public import CslibFrontier.Computability.Communication.Nondeterministic.UniqueDisjointness
+public import CslibFrontier.Foundations.Data.Code.HammingCode
+public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Combinatorics.LovaszSteinCover
 import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
@@ -17,18 +19,24 @@ import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# Lovász–Stein and permutation-symmetry bridge for unique disjointness covers
+# Shared weight-slice, syndrome, and Lovász–Stein bridge for unique disjointness
 
-This internal support module establishes the hypergeometric mode inequality, disjoint weight-pair
-and weight-triple counting identities, and the permutation-invariant Lovász–Stein greedy covering
-bridges (`exists_coverNumber_weightSlice_le_of_perm_invariant` and
-`exists_coverNumber_weightSlice_le_of_powersetCard`) used across the weight regimes of Sergeev's
-Theorem 2 [Sergeev2026UniqueDisjointness, §3].
+This internal support module (imported privately by `UniqueDisjointnessUpper.Partition` and
+`UniqueDisjointnessUpper.Cover`) provides:
+
+* Fixed-weight slice infrastructure (`weightSlice`, `le_sum_weightSlice`) and zero-extended
+  Hamming-syndrome separation (`synPad`, `card_inter_sdiff_ne_one_of_synPad_eq`) shared by both
+  Sergeev's Theorem 1 (partition rank) and Theorem 2 (covering rank)
+  [Sergeev2026UniqueDisjointness, §§2–3].
+* The hypergeometric mode inequality (`hypergeom_choose_le`), disjoint weight-pair counting
+  identities (`disjointWeightPairs`), and the permutation-invariant Lovász–Stein greedy covering
+  bridges (`exists_coverNumber_weightSlice_le_of_perm_invariant`,
+  `exists_coverNumber_weightSlice_le_of_powersetCard`) used across the weight regimes of Theorem 2.
 
 ## References
 
 * [I. S. Sergeev, *Upper Bounds for the Monotone Rank of the Unique Disjointness Matrix*]
-  [Sergeev2026UniqueDisjointness], §3 (Theorem 2)
+  [Sergeev2026UniqueDisjointness], §§2–3 (Theorems 1–2)
 -/
 
 public section
@@ -38,6 +46,87 @@ namespace Cslib.Communication
 namespace Nondeterministic
 
 open Finset
+
+section SharedHelpers
+
+/-- Zero-extended Hamming syndrome of `a ⊆ S`, typed cleanly in `BitString k` without dependent
+casts on `S.card`. When `Nat.clog 2 (S.card + 1) ≤ k`, `BitString.zeroExtend_injective` recovers
+equality of `Code.finsetHammingSyndrome S`. -/
+@[expose] noncomputable def synPad {α : Type*} [DecidableEq α] (k : ℕ) (S a : Finset α) :
+    BitString k :=
+  BitString.zeroExtend (Code.finsetHammingSyndrome S a)
+
+/-- Core geometric observation of [Sergeev2026UniqueDisjointness, §2, p. 4]: if `a, a' ⊆ S` have
+the same cardinality and satisfy `a ≠ a' → 3 ≤ #(symmDiff a a')`, then `#(a ∩ (S \ a')) ≠ 1`
+(it is `0` when `a = a'` and at least `2` when `a ≠ a'`). -/
+private theorem card_inter_sdiff_ne_one_of_three_le_symmDiff {α : Type*} [DecidableEq α]
+    {S a a' : Finset α} (haS : a ⊆ S) (hcard : a.card = a'.card)
+    (hd : a ≠ a' → 3 ≤ (symmDiff a a').card) :
+    (a ∩ (S \ a')).card ≠ 1 := by
+  rw [← inter_sdiff_assoc, inter_eq_left.2 haS]
+  by_cases heq : a = a'
+  · simp [heq]
+  · have h3 := hd heq
+    rw [Finset.symmDiff_def, card_union_of_disjoint disjoint_sdiff_sdiff] at h3
+    have h1 := card_sdiff_add_card_inter a a'
+    have h2 := card_sdiff_add_card_inter a' a
+    rw [inter_comm] at h2
+    omega
+
+/-- Two equal-cardinality subsets of `S` with the same zero-extended Hamming syndrome satisfy
+`#(a ∩ (S \ a')) ≠ 1`. -/
+theorem card_inter_sdiff_ne_one_of_synPad_eq {α : Type*} [DecidableEq α]
+    {k : ℕ} {S a a' : Finset α} (hk : Nat.clog 2 (S.card + 1) ≤ k)
+    (haS : a ⊆ S) (ha'S : a' ⊆ S) (hcard : a.card = a'.card)
+    (hsyn : synPad k S a = synPad k S a') :
+    (a ∩ (S \ a')).card ≠ 1 :=
+  card_inter_sdiff_ne_one_of_three_le_symmDiff haS hcard fun hne =>
+    Code.three_le_card_symmDiff_of_finsetHammingSyndrome_eq haS ha'S hne
+      (BitString.zeroExtend_injective hk hsyn)
+
+/-- Subsets of `α` of fixed cardinality `k`. -/
+@[expose] def weightSlice (α : Type*) (k : ℕ) : Set (Finset α) :=
+  {s | s.card = k}
+
+/-- Swapping inputs preserves `uniqueDisjointnessRel α`. -/
+theorem uniqueDisjointnessRel_comm {α : Type*} [DecidableEq α] (a b : Finset α) (z : Bool) :
+    uniqueDisjointnessRel α a b z ↔ uniqueDisjointnessRel α b a z := by
+  rw [uniqueDisjointnessRel, uniqueDisjointnessRel, inter_comm, disjoint_comm]
+
+/-- Transposing the rectangles of a monochromatic family preserves monotonicity for
+`uniqueDisjointnessRel α`. -/
+theorem uniqueDisjointnessRel_mono_swap {α ι : Type*} [DecidableEq α]
+    {A B : Set (Finset α)} {C : ι → Set (Finset α) × Set (Finset α)}
+    (hmono : ∀ i, ∀ a ∈ A, a ∈ (C i).1 → ∀ b ∈ B, b ∈ (C i).2 →
+      uniqueDisjointnessRel α a b true) :
+    ∀ i, ∀ a ∈ B, a ∈ (C i).2 → ∀ b ∈ A, b ∈ (C i).1 →
+      uniqueDisjointnessRel α a b true :=
+  fun i a ha haC b hb hbC => (uniqueDisjointnessRel_comm ..).1 (hmono i b hb hbC a ha haC)
+
+/-- Bounds a fiber-subadditive cover quantity on `Set.univ × Set.univ` by summing per-weight-slice
+bounds over all cardinality pairs `(p, q)`. -/
+theorem le_sum_weightSlice {α : Type*} [Fintype α]
+    (μ : Set (Finset α) → Set (Finset α) → ℕ∞)
+    (hfiber : ∀ f : Finset α → Fin (Fintype.card α + 1),
+      μ Set.univ Set.univ ≤
+        ∑ p : Fin (Fintype.card α + 1), ∑ q : Fin (Fintype.card α + 1),
+          μ (Set.univ ∩ f ⁻¹' {p}) (Set.univ ∩ f ⁻¹' {q}))
+    (g : Fin (Fintype.card α + 1) → Fin (Fintype.card α + 1) → ℕ∞)
+    (hbound : ∀ p q, μ (weightSlice α p.val) (weightSlice α q.val) ≤ g p q) :
+    μ Set.univ Set.univ ≤
+      ∑ p : Fin (Fintype.card α + 1), ∑ q : Fin (Fintype.card α + 1), g p q := by
+  let cardFin : Finset α → Fin (Fintype.card α + 1) :=
+    fun s => ⟨s.card, Nat.lt_succ_of_le s.card_le_univ⟩
+  have hpre (p : Fin (Fintype.card α + 1)) :
+      (Set.univ : Set (Finset α)) ∩ cardFin ⁻¹' {p} = weightSlice α p.val := by
+    ext s
+    simp only [Set.mem_inter_iff, Set.mem_univ, true_and, Set.mem_preimage, Set.mem_singleton_iff,
+      cardFin, Fin.ext_iff, weightSlice, Set.mem_ofPred_eq]
+  exact (hfiber cardFin).trans <| sum_le_sum fun p _ => sum_le_sum fun q _ => by
+    rw [hpre, hpre]
+    exact hbound p q
+
+end SharedHelpers
 
 section CoverBridge
 
@@ -130,42 +219,6 @@ theorem mem_disjointWeightPairs {α : Type*} [Fintype α] [DecidableEq α]
     (a, b) ∈ disjointWeightPairs α p q ↔ a.card = p ∧ b.card = q ∧ Disjoint a b := by
   simp only [disjointWeightPairs, mem_filter, mem_product, mem_powersetCard, subset_univ,
     true_and, and_assoc]
-
-/-- Pairwise disjoint subset triples `(X₀, X₁, X₂)` of cardinalities `(k₀, k₁, k₂)`. -/
-def disjointWeightTriples (α : Type*) [Fintype α] [DecidableEq α] (k₀ k₁ k₂ : ℕ) :
-    Finset (Finset α × Finset α × Finset α) :=
-  ((univ : Finset α).powersetCard k₀ ×ˢ
-    ((univ : Finset α).powersetCard k₁ ×ˢ (univ : Finset α).powersetCard k₂)).filter
-    fun ⟨X₀, X₁, X₂⟩ => Disjoint X₀ X₁ ∧ Disjoint X₀ X₂ ∧ Disjoint X₁ X₂
-
-/-- Membership characterization for `disjointWeightTriples`. -/
-theorem mem_disjointWeightTriples {α : Type*} [Fintype α] [DecidableEq α]
-    {k₀ k₁ k₂ : ℕ} {X₀ X₁ X₂ : Finset α} :
-    (X₀, X₁, X₂) ∈ disjointWeightTriples α k₀ k₁ k₂ ↔
-      X₀.card = k₀ ∧ X₁.card = k₁ ∧ X₂.card = k₂ ∧
-        Disjoint X₀ X₁ ∧ Disjoint X₀ X₂ ∧ Disjoint X₁ X₂ := by
-  simp only [disjointWeightTriples, mem_filter, mem_product, mem_powersetCard, subset_univ,
-    true_and, and_assoc]
-
-/-- `disjointWeightTriples α k₀ k₁ k₂` is nonempty whenever `k₀ + k₁ + k₂ ≤ |α|`. -/
-theorem disjointWeightTriples_nonempty {α : Type*} [Fintype α] [DecidableEq α]
-    {k₀ k₁ k₂ : ℕ} (hsum : k₀ + k₁ + k₂ ≤ Fintype.card α) :
-    (disjointWeightTriples α k₀ k₁ k₂).Nonempty := by
-  have h0 : k₀ ≤ (univ : Finset α).card := by
-    rw [card_univ]
-    omega
-  obtain ⟨X₀, -, hX₀⟩ := exists_subset_card_eq h0
-  have h1 : k₁ ≤ (univ \ X₀).card := by
-    rw [card_univ_sdiff, hX₀]
-    omega
-  obtain ⟨X₁, hX₁, hX₁c⟩ := exists_subset_card_eq h1
-  have hd01 : Disjoint X₀ X₁ := (subset_sdiff.1 hX₁).2.symm
-  have h2 : k₂ ≤ (univ \ (X₀ ∪ X₁)).card := by
-    rw [card_univ_sdiff, card_union_of_disjoint hd01, hX₀, hX₁c]
-    omega
-  obtain ⟨X₂, hX₂, hX₂c⟩ := exists_subset_card_eq h2
-  rw [subset_sdiff, disjoint_union_right] at hX₂
-  exact ⟨_, mem_disjointWeightTriples.2 ⟨hX₀, hX₁c, hX₂c, hd01, hX₂.2.1.symm, hX₂.2.2.symm⟩⟩
 
 /-- Permutation symmetry of [Sergeev2026UniqueDisjointness, §3]: if a family `D` of
 configurations and a predicate `good` are invariant under relabelling by permutations, then the
@@ -333,17 +386,6 @@ private theorem exists_coverNumber_weightSlice_le_of_const_hit {α S : Type*} [F
       (Nat.cast_nonneg _))
     (Nat.cast_nonneg M)
 
-/-- A union `s ∪ t` with `s ⊆ u` and `t` disjoint from `u` meets `u` exactly in `s`. -/
-theorem union_inter_eq_left_of_disjoint {α : Type*} [DecidableEq α] {s t u : Finset α}
-    (hs : s ⊆ u) (ht : Disjoint t u) : (s ∪ t) ∩ u = s := by
-  rw [union_inter_distrib_right, inter_eq_left.2 hs, disjoint_iff_inter_eq_empty.1 ht, union_empty]
-
-/-- If `s ⊆ u` and `t` is disjoint from `u`, then `u \ ((u \ s) ∪ t) = s`. -/
-theorem sdiff_sdiff_union_of_disjoint {α : Type*} [DecidableEq α] {u s t : Finset α}
-    (hs : s ⊆ u) (ht : Disjoint u t) : u \ ((u \ s) ∪ t) = s := by
-  rw [sdiff_union_distrib, sdiff_sdiff_right_self, inter_eq_right.2 hs,
-    sdiff_eq_self_of_disjoint ht, inter_eq_left.2 hs]
-
 /-- The rectangle families of [Sergeev2026UniqueDisjointness, §3] are indexed by `(t, y) ∈ D × Y`:
 a configuration `t` of disjoint blocks and a label `y` (a code syndrome, or nothing). If a disjoint
 weight pair `(a, b)` hits `(t, y)` exactly when `good t a b` holds and `y = synOf t a b`, the
@@ -412,38 +454,6 @@ theorem exists_coverNumber_weightSlice_le_of_powersetCard {α Y : Type*} [Fintyp
     (fun _ _ hX => by simpa only [mem_powersetCard, subset_univ, true_and, card_map] using hX)
     (fun _ _ => by simp [map_map])
     good hgood row col hmono synOf hhit hC hper
-
-/-- Specialization of `exists_coverNumber_weightSlice_le_of_perm_invariant` to pairwise disjoint
-subset triples `disjointWeightTriples α k₀ k₁ k₂` acted upon componentwise by `Finset.map`. -/
-theorem exists_coverNumber_weightSlice_le_of_disjointTriples {α Y : Type*} [Fintype α]
-    [DecidableEq α] [Fintype Y] [Nonempty Y] {p q k₀ k₁ k₂ : ℕ}
-    (hpq : p + q ≤ Fintype.card α) (hsum : k₀ + k₁ + k₂ ≤ Fintype.card α)
-    (good : Finset α × Finset α × Finset α → Finset α → Finset α → Prop)
-    [∀ t a b, Decidable (good t a b)]
-    (hgood : ∀ (σ : Equiv.Perm α) (X₀ X₁ X₂ a b : Finset α),
-      good (X₀.map σ.toEmbedding, X₁.map σ.toEmbedding, X₂.map σ.toEmbedding)
-        (a.map σ.toEmbedding) (b.map σ.toEmbedding) ↔ good (X₀, X₁, X₂) a b)
-    (row col : (disjointWeightTriples α k₀ k₁ k₂) × Y → Finset (Finset α))
-    (hmono : ∀ s, ∀ a ∈ row s, ∀ b ∈ col s, (a ∩ b).card ≠ 1)
-    (synOf : Finset α × Finset α × Finset α → Finset α → Finset α → Y)
-    (hhit : ∀ (t : disjointWeightTriples α k₀ k₁ k₂) (y : Y) (a b : Finset α),
-      (a, b) ∈ disjointWeightPairs α p q →
-        (a ∈ row (t, y) ∧ b ∈ col (t, y) ↔ good t a b ∧ y = synOf t a b))
-    {C : ℕ} (hC : 0 < C)
-    (hper : ∀ t ∈ disjointWeightTriples α k₀ k₁ k₂,
-      C ≤ ((disjointWeightPairs α p q).filter fun w => good t w.1 w.2).card) :
-    ∃ r : ℕ,
-      coverNumber true (uniqueDisjointnessRel α) (weightSlice α p) (weightSlice α q) ≤ r ∧
-        (r : ℝ) ≤
-          2 * (Fintype.card α + 1 : ℝ) * (disjointWeightPairs α p q).card * Fintype.card Y / C :=
-  exists_coverNumber_weightSlice_le_of_perm_invariant hpq (disjointWeightTriples α k₀ k₁ k₂)
-    (disjointWeightTriples_nonempty hsum)
-    (fun σ ⟨X₀, X₁, X₂⟩ => (X₀.map σ.toEmbedding, X₁.map σ.toEmbedding, X₂.map σ.toEmbedding))
-    (fun _ ⟨_, _, _⟩ ht => by
-      simpa only [disjointWeightTriples, mem_filter, mem_product, mem_powersetCard, subset_univ,
-        true_and, card_map, disjoint_map] using ht)
-    (fun _ ⟨_, _, _⟩ => by simp [map_map])
-    good (fun σ ⟨X₀, X₁, X₂⟩ a b => hgood σ X₀ X₁ X₂ a b) row col hmono synOf hhit hC hper
 
 end CoverBridge
 

@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Computability.Communication.NIH.Protocol
 public import CslibFrontier.Probability.Hellinger
 public import CslibFrontier.Probability.Product
+public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -32,11 +30,12 @@ This module establishes the multiparty number-in-hand (NIH) Hellinger-distance m
    Cut-and-Paste for disjoint player subsets `A, B` (`bhattacharyya_leafDist_cutAndPaste`,
    `hellingerSq_leafDist_cutAndPaste`,
    [BarYossefJayramKumarSivakumar2004, Section 6, Lemma 6.3], [Jayram2009]).
-2. **Jayram's *Hellinger Strikes Back* inequality (`hellingerSq_leafDist_le_four_mul_sum`,
+2. **Jayram's *Hellinger Strikes Back* inequality (`prod_mul_hellingerSq_leafDist_le`,
    `hellingerSq_leafDist_le_two_mul_sum`):** Iterating the `L²` variance inequality over the
    `2 ^ m - 1` XOR-induced perfect matchings of `BitString m` and padding arbitrary `t` with empty
-   subsets yields the optimal linear star-vs-diagonal squared Hellinger inequality
-   `h²(leafDist p μ₀, leafDist p μ₁) ≤ 4 * ∑ j, h²(leafDist p μ₀, leafDist p (update μ₀ j _))`
+   subsets yields the sharp product-factor star-vs-diagonal squared Hellinger inequality
+   `(∏ k < ⌈log₂ t⌉, (1 - 2 ^ -(k + 1))) * h²(leafDist p μ₀, leafDist p μ₁) ≤
+     ∑ j, h²(leafDist p μ₀, leafDist p (update μ₀ j _))`
    for every `t : ℕ` [Jayram2009], together with the sharp `t = 2` constant `2`
    [BarYossefJayramKumarSivakumar2004, Section 6, Lemma 6.4].
 
@@ -52,10 +51,10 @@ This module establishes the multiparty number-in-hand (NIH) Hellinger-distance m
 * `Cslib.Communication.NIH.bhattacharyya_leafDist_cutAndPaste`,
   `Cslib.Communication.NIH.hellingerSq_leafDist_cutAndPaste`: multiparty Hellinger Cut-and-Paste
   for disjoint player subsets.
-* `Cslib.Communication.NIH.hellingerSq_leafDist_le_four_mul_sum`,
-  `Cslib.Communication.NIH.hellingerSq_leafDist_le_two_mul_sum`: Jayram's multiparty
-  star-vs-diagonal squared Hellinger inequality [Jayram2009] and its sharp `t = 2` specialization
-  [BarYossefJayramKumarSivakumar2004, Section 6, Lemma 6.4].
+* `Cslib.Communication.NIH.prod_mul_hellingerSq_leafDist_le`,
+  `Cslib.Communication.NIH.hellingerSq_leafDist_le_two_mul_sum`: Jayram's product-factor
+  multiparty star-vs-diagonal squared Hellinger inequality [Jayram2009] and its sharp `t = 2`
+  specialization [BarYossefJayramKumarSivakumar2004, Section 6, Lemma 6.4].
 
 ## References
 
@@ -306,41 +305,6 @@ private lemma exists_halved_family {t m : ℕ} {X : Fin t → Type*} [∀ i, Fin
     rw [hDcard, hsplit] at hd_le
     linarith
 
-private lemma prod_one_sub_inv_two_pow_ge (m : ℕ) :
-    (1 : ℝ) / 4 ≤ ∏ k ∈ Finset.range m, (1 - ((2 : ℝ)⁻¹) ^ (k + 1)) := by
-  cases m with
-  | zero => norm_num
-  | succ m =>
-    have htail : ∀ r : ℕ, (1 : ℝ) / 2 + ((2 : ℝ)⁻¹) ^ (r + 1) ≤
-        ∏ k ∈ Finset.range r, (1 - ((2 : ℝ)⁻¹) ^ (k + 2)) := by
-      intro r
-      induction r with
-      | zero => norm_num
-      | succ r ih =>
-        rw [Finset.prod_range_succ]
-        have hpos : 0 ≤ 1 - ((2 : ℝ)⁻¹) ^ (r + 2) := by
-          have : ((2 : ℝ)⁻¹) ^ (r + 2) ≤ 1 := pow_le_one₀ (by positivity) (by norm_num)
-          linarith
-        have h1 : ((1 : ℝ) / 2 + ((2 : ℝ)⁻¹) ^ (r + 1)) * (1 - ((2 : ℝ)⁻¹) ^ (r + 2)) ≤
-            (∏ k ∈ Finset.range r, (1 - ((2 : ℝ)⁻¹) ^ (k + 2))) *
-              (1 - ((2 : ℝ)⁻¹) ^ (r + 2)) :=
-          mul_le_mul_of_nonneg_right ih hpos
-        have hpow : ((2 : ℝ)⁻¹) ^ (r + 1) = 2 * ((2 : ℝ)⁻¹) ^ (r + 2) := by
-          rw [pow_succ]
-          ring
-        have hsq : ((2 : ℝ)⁻¹) ^ (r + 2) ≤ 1 / 4 := by
-          have : ((2 : ℝ)⁻¹) ^ (r + 2) ≤ ((2 : ℝ)⁻¹) ^ 2 :=
-            pow_le_pow_of_le_one (by positivity) (by norm_num) (by omega)
-          linarith [show ((2 : ℝ)⁻¹) ^ 2 = (1 : ℝ) / 4 by norm_num]
-        have hnn : 0 ≤ ((2 : ℝ)⁻¹) ^ (r + 2) := by positivity
-        nlinarith
-    rw [Finset.prod_range_succ']
-    have h0 : 1 - ((2 : ℝ)⁻¹) ^ (0 + 1) = 1 / 2 := by norm_num
-    rw [h0]
-    have ht := htail m
-    have hnn : 0 ≤ ((2 : ℝ)⁻¹) ^ (m + 1) := by positivity
-    nlinarith
-
 private lemma prod_mul_hellingerSq_biUnion_le {t : ℕ} {X : Fin t → Type*} [∀ i, Finite (X i)]
     (p : ViewProtocol X Z) (μ₀ μ₁ : ∀ i, PMF (X i)) :
     ∀ m (A : BitString m → Finset (Fin t)),
@@ -383,7 +347,12 @@ private lemma prod_mul_hellingerSq_biUnion_le {t : ℕ} {X : Fin t → Type*} [�
           rw [hfac, div_mul_eq_mul_div, div_le_iff₀ hpos]
           linarith
 
-private lemma prod_mul_hellingerSq_leafDist_le
+/-- **Product-factor form of Jayram's multiparty Hellinger inequality (*Hellinger Strikes Back*):**
+for every `t : ℕ`, every deterministic `t`-party NIH protocol `p`, and all product input
+distributions `μ₀, μ₁`,
+`(∏ k < ⌈log₂ t⌉, (1 - (1 / 2) ^ (k + 1))) * h²(leafDist p μ₀, leafDist p μ₁) ≤
+  ∑ j, h²(leafDist p μ₀, leafDist p (update μ₀ j (μ₁ j)))` [Jayram2009]. -/
+theorem prod_mul_hellingerSq_leafDist_le
     {t : ℕ} {X : Fin t → Type*} [∀ i, Finite (X i)]
     (p : ViewProtocol X Z) (μ₀ μ₁ : ∀ i, PMF (X i)) :
     (∏ k ∈ Finset.range (Nat.clog 2 t), (1 - ((2 : ℝ)⁻¹) ^ (k + 1))) *
@@ -432,18 +401,6 @@ private lemma prod_mul_hellingerSq_leafDist_le
       simp [hnot]
     · simp [j.isLt]
   rwa [hsum_eq] at hmain
-
-/-- Quarter-factor form of Jayram's multiparty Hellinger inequality:
-`(1 / 4) * h²(leafDist p μ₀, leafDist p μ₁) ≤
-  ∑ j, h²(leafDist p μ₀, leafDist p (update μ₀ j (μ₁ j)))` [Jayram2009]. -/
-theorem quarter_mul_hellingerSq_leafDist_le_sum
-    {t : ℕ} {X : Fin t → Type*} [∀ i, Finite (X i)]
-    (p : ViewProtocol X Z) (μ₀ μ₁ : ∀ i, PMF (X i)) :
-    (1 / 4 : ℝ) * hellingerSq (leafDist p μ₀) (leafDist p μ₁) ≤
-      ∑ j : Fin t, hellingerSq (leafDist p μ₀) (leafDist p (Function.update μ₀ j (μ₁ j))) :=
-  (mul_le_mul_of_nonneg_right (prod_one_sub_inv_two_pow_ge (Nat.clog 2 t))
-    (hellingerSq_nonneg (leafDist p μ₀) (leafDist p μ₁))).trans
-    (prod_mul_hellingerSq_leafDist_le p μ₀ μ₁)
 
 /-- **Two-party diagonal-to-axis Hellinger bound:** for every deterministic `2`-party NIH protocol
 `p` and all product input distributions `μ₀, μ₁`,

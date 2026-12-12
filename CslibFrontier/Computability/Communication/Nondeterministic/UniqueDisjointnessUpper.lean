@@ -32,8 +32,9 @@ Root umbrella module re-exporting Igor S. Sergeev's upper bounds on the SUM-rank
 
 ## Implementation notes
 
-The internal Lovász–Stein and permutation-symmetry bridge
-(`UniqueDisjointnessUpper.CoverBridge`) is imported privately by `UniqueDisjointnessUpper.Cover`.
+The shared internal weight-slice, Hamming-syndrome, and Lovász–Stein bridge
+(`UniqueDisjointnessUpper.CoverBridge`) is imported privately by both
+`UniqueDisjointnessUpper.Partition` and `UniqueDisjointnessUpper.Cover`.
 
 ## References
 

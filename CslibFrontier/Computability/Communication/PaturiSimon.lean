@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Communication.SignRank
 public import CslibFrontier.Computability.Communication.UnboundedError
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Computability.Communication.Protocol.Depth
@@ -130,24 +129,13 @@ private theorem rank_sum_mul_comp_run_le {S T : Type*} [Fintype S] [Fintype T] [
     simp only [h, ← sum_mul_sum]
     exact (Matrix.rank_vecMulVec_le (fun x => ∑ s, u x s) fun y => ∑ t, v y t).trans
       Nat.one_le_two_pow
-  have rank_split {p₀ p₁ : Protocol X' Y' Z} (F : X → Y → S → T → ℝ)
-      (u₀ u₁ : X → S → ℝ) (v₀ v₁ : Y → T → ℝ) (hd : max p₀.depth p₁.depth ≠ 0)
-      (hpt : ∀ x y s t, F x y s t =
-        u₀ x s * (v₀ y t * g (p₀.run (α x s) (β y t))) +
-          u₁ x s * (v₁ y t * g (p₁.run (α x s) (β y t))))
-      (h₀ : (Matrix.of fun x y => ∑ s, ∑ t, u₀ x s * (v₀ y t * g (p₀.run (α x s) (β y t)))).rank ≤
-        2 ^ (p₀.depth - 1))
-      (h₁ : (Matrix.of fun x y => ∑ s, ∑ t, u₁ x s * (v₁ y t * g (p₁.run (α x s) (β y t)))).rank ≤
-        2 ^ (p₁.depth - 1)) :
-      (Matrix.of fun x y => ∑ s, ∑ t, F x y s t).rank ≤ 2 ^ (max p₀.depth p₁.depth + 1 - 1) := by
-    have hadd : (Matrix.of fun x y => ∑ s, ∑ t, F x y s t) =
-        (Matrix.of fun x y => ∑ s, ∑ t, u₀ x s * (v₀ y t * g (p₀.run (α x s) (β y t)))) +
-          Matrix.of fun x y => ∑ s, ∑ t, u₁ x s * (v₁ y t * g (p₁.run (α x s) (β y t))) := by
-      ext x y
-      simp only [Matrix.of_apply, Matrix.add_apply, ← sum_add_distrib, hpt]
-    rw [hadd]
-    exact (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans
-      ((Nat.add_le_two_pow_max_succ h₀ h₁).trans_eq (by congr 1; omega))
+  have rank_split {d₀ d₁ : ℕ} (M A B : Matrix X Y ℝ) (hd : max d₀ d₁ ≠ 0)
+      (hadd : M = A + B) (h₀ : A.rank ≤ 2 ^ (d₀ - 1)) (h₁ : B.rank ≤ 2 ^ (d₁ - 1)) :
+      M.rank ≤ 2 ^ (max d₀ d₁ + 1 - 1) :=
+    hadd ▸ (Cslib.ForMathlib.Matrix.rank_add_le A B).trans
+      ((Nat.add_le_two_pow_max_succ h₀ h₁).trans_eq (by
+        congr 1
+        omega))
   induction p generalizing wA wB with
   | output z => exact rank_le _ wA (fun y t => wB y t * g z) fun _ _ _ _ => rfl
   | alice send p₀ p₁ ih₀ ih₁ =>
@@ -158,23 +146,24 @@ private theorem rank_sum_mul_comp_run_le {S T : Type*} [Fintype S] [Fintype T] [
         simp only [run_alice, run_output]
         ring
     · rw [depth_alice]
-      exact rank_split _
-        (fun x s => if send (α x s) then 0 else wA x s)
-        (fun x s => if send (α x s) then wA x s else 0)
-        wB wB hd (fun x y s t => by cases h : send (α x s) <;> simp [h])
-        (ih₀ _ wB) (ih₁ _ wB)
+      refine rank_split _ _ _ hd ?_ (ih₀ (fun x s => if send (α x s) then 0 else wA x s) wB)
+        (ih₁ (fun x s => if send (α x s) then wA x s else 0) wB)
+      ext x y
+      simp only [Matrix.of_apply, Matrix.add_apply, ← sum_add_distrib]
+      exact sum_congr rfl fun s _ => sum_congr rfl fun t _ => by
+        cases h : send (α x s) <;> simp [h]
   | bob send p₀ p₁ ih₀ ih₁ =>
     by_cases hd : max p₀.depth p₁.depth = 0
     · obtain ⟨z₀, rfl⟩ := depth_eq_zero_iff_exists_output.mp (by omega : p₀.depth = 0)
       obtain ⟨z₁, rfl⟩ := depth_eq_zero_iff_exists_output.mp (by omega : p₁.depth = 0)
       exact rank_le _ wA (fun y t => wB y t * g (cond (send (β y t)) z₁ z₀)) fun _ _ _ _ => rfl
     · rw [depth_bob]
-      exact rank_split _
-        wA wA
-        (fun y t => if send (β y t) then 0 else wB y t)
-        (fun y t => if send (β y t) then wB y t else 0)
-        hd (fun x y s t => by cases h : send (β y t) <;> simp [h])
-        (ih₀ wA _) (ih₁ wA _)
+      refine rank_split _ _ _ hd ?_ (ih₀ wA (fun y t => if send (β y t) then 0 else wB y t))
+        (ih₁ wA (fun y t => if send (β y t) then wB y t else 0))
+      ext x y
+      simp only [Matrix.of_apply, Matrix.add_apply, ← sum_add_distrib]
+      exact sum_congr rfl fun s _ => sum_congr rfl fun t _ => by
+        cases h : send (β y t) <;> simp [h]
 
 /-- For a leaf-output protocol `p`, finite sets `S` and `T` of random choices, maps `α` and `β`
 into Alice's and Bob's inputs and a relabelling `g` of the outputs, the matrix with entry

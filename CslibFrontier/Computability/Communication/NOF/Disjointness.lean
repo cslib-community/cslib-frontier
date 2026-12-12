@@ -10,11 +10,7 @@ module
 public import CslibFrontier.Computability.Communication.NOF.DisjPattern
 import CslibFrontier.Computability.Communication.PatternMatrix
 import CslibFrontier.Computability.QueryComplexity.NisanSzegedy
-import CslibFrontier.Foundations.BooleanAnalysis.Degree
-import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

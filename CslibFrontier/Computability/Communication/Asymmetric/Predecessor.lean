@@ -8,15 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Asymmetric.CellProbe
-public import CslibFrontier.Computability.Communication.Asymmetric.Protocol
 public import CslibFrontier.Computability.Communication.Asymmetric.RoundElim
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

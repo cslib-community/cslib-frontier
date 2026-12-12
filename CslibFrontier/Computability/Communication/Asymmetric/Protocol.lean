@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Communication.RoundProtocol
 public import Cslib.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 

@@ -8,20 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Asymmetric.Protocol
-import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Probability.Conditioning
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.SmallBias.AlmostIndependent
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -421,7 +413,7 @@ private theorem entropy_map_bitString_le {α : Type*} [Finite α] {a : ℕ}
         Real.log (1 / (P0.toOuterMeasure {x' | send x' = m}).toReal) ≤
       (a : ℝ) * Real.log 2 := by
   classical
-  let _ := Fintype.ofFinite α
+  let := Fintype.ofFinite α
   let Q : PMF (BitString a) := P0.map send
   have hQm (m : BitString a) : (Q m).toReal = (P0.toOuterMeasure {x' | send x' = m}).toReal := by
     rw [PMF.map_apply_toReal, PMF.toOuterMeasure_apply_toReal]

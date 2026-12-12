@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Communication.NOF.Discrepancy
 public import Mathlib.Data.Finset.Piecewise
 import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # The cube bound on multiparty discrepancy

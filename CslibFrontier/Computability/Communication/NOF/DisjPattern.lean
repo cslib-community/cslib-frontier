@@ -12,11 +12,8 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Computability.Communication.NOF.Cube
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

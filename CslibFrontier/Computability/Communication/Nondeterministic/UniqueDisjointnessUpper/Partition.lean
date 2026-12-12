@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Computability.Communication.Nondeterministic.PartitionCover
 public import CslibFrontier.Computability.Communication.Nondeterministic.UniqueDisjointness
-public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.Log
-import CslibFrontier.Foundations.Data.Code.HammingCode
+import CslibFrontier.Computability.Communication.Nondeterministic.UniqueDisjointnessUpper.CoverBridge
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import Mathlib.Tactic.NormNum
@@ -22,11 +21,10 @@ import Mathlib.Tactic.Ring
 /-!
 # Partition-rank (SUM-rank) upper bound for unique disjointness
 
-This module formalizes the shared weight-slice and Hamming-syndrome infrastructure together with
-Theorem 1 of Igor S. Sergeev [Sergeev2026UniqueDisjointness, §2, pp. 3–4]: partitioning inputs
-`(a, b)` of `uniqueDisjointnessRel α` (`|α| = n`) by their weights `p = |a|` and `q = |b|`
-(`p + q ≤ n`) and choosing the smaller of row singletons (`C(n, p)`), column singletons
-(`C(n, q)`), and the Hamming `3`-code partition over `(p + q)`-subsets `S`
+This module formalizes Theorem 1 of Igor S. Sergeev [Sergeev2026UniqueDisjointness, §2, pp. 3–4]:
+partitioning inputs `(a, b)` of `uniqueDisjointnessRel α` (`|α| = n`) by their weights `p = |a|`
+and `q = |b|` (`p + q ≤ n`) and choosing the smaller of row singletons (`C(n, p)`), column
+singletons (`C(n, q)`), and the Hamming `3`-code partition over `(p + q)`-subsets `S`
 (`≤ 2 ^ ⌈log₂ (n + 1)⌉ * C(n, p + q)`) bounds `partitionCoverNumber` by
 `(n + 1) ^ 3 * C(n, ⌊n / 3⌋)`. An original refinement sums by the least of three shifted weights
 and reduces the polynomial prefactor on `C(n, ⌊n/3⌋)` to `O(n^(1/3))`, keeping the same partition
@@ -62,73 +60,8 @@ open Finset
 
 section Helpers
 
-/-- Zero-extended Hamming syndrome of `a ⊆ S`, typed cleanly in `BitString k` without dependent
-casts on `S.card`. When `Nat.clog 2 (S.card + 1) ≤ k`, `BitString.zeroExtend_injective` recovers
-equality of `Code.finsetHammingSyndrome S`. -/
-noncomputable def synPad {α : Type*} [DecidableEq α] (k : ℕ) (S a : Finset α) :
-    BitString k :=
-  BitString.zeroExtend (Code.finsetHammingSyndrome S a)
-
-/-- Core geometric observation of [Sergeev2026UniqueDisjointness, §2, p. 4]: if `a, a' ⊆ S` have
-the same cardinality and satisfy `a ≠ a' → 3 ≤ #(symmDiff a a')`, then `#(a ∩ (S \ a')) ≠ 1`
-(it is `0` when `a = a'` and at least `2` when `a ≠ a'`). -/
-private theorem card_inter_sdiff_ne_one_of_three_le_symmDiff {α : Type*} [DecidableEq α]
-    {S a a' : Finset α} (haS : a ⊆ S) (hcard : a.card = a'.card)
-    (hd : a ≠ a' → 3 ≤ (symmDiff a a').card) :
-    (a ∩ (S \ a')).card ≠ 1 := by
-  rw [← inter_sdiff_assoc, inter_eq_left.2 haS]
-  by_cases heq : a = a'
-  · simp [heq]
-  · have h3 := hd heq
-    rw [Finset.symmDiff_def, card_union_of_disjoint disjoint_sdiff_sdiff] at h3
-    have h1 := card_sdiff_add_card_inter a a'
-    have h2 := card_sdiff_add_card_inter a' a
-    rw [inter_comm] at h2
-    omega
-
-/-- Two equal-cardinality subsets of `S` with the same zero-extended Hamming syndrome satisfy
-`#(a ∩ (S \ a')) ≠ 1`. -/
-theorem card_inter_sdiff_ne_one_of_synPad_eq {α : Type*} [DecidableEq α]
-    {k : ℕ} {S a a' : Finset α} (hk : Nat.clog 2 (S.card + 1) ≤ k)
-    (haS : a ⊆ S) (ha'S : a' ⊆ S) (hcard : a.card = a'.card)
-    (hsyn : synPad k S a = synPad k S a') :
-    (a ∩ (S \ a')).card ≠ 1 :=
-  card_inter_sdiff_ne_one_of_three_le_symmDiff haS hcard fun hne =>
-    Code.three_le_card_symmDiff_of_finsetHammingSyndrome_eq haS ha'S hne
-      (BitString.zeroExtend_injective hk hsyn)
-
-/-- Subsets of `α` of fixed cardinality `k`. -/
-@[expose] def weightSlice (α : Type*) (k : ℕ) : Set (Finset α) :=
-  {s | s.card = k}
-
-/-- Cardinality of a subset of `α` viewed as an index in `Fin (Fintype.card α + 1)`. -/
-def cardFin (α : Type*) [Fintype α] (s : Finset α) : Fin (Fintype.card α + 1) :=
-  ⟨s.card, Nat.lt_succ_of_le s.card_le_univ⟩
-
-private theorem weightSlice_eq_univ_inter_preimage {α : Type*} [Fintype α]
-    (p : Fin (Fintype.card α + 1)) :
-    (Set.univ : Set (Finset α)) ∩ cardFin α ⁻¹' {p} = weightSlice α p.val := by
-  ext s
-  simp only [Set.mem_inter_iff, Set.mem_univ, true_and, Set.mem_preimage, Set.mem_singleton_iff,
-    cardFin, Fin.ext_iff, weightSlice, Set.mem_ofPred_eq]
-
-/-- Bounds a subadditive cover quantity on `Set.univ × Set.univ` by summing per-weight-slice
-bounds over all cardinality pairs `(p, q)`. -/
-theorem le_sum_weightSlice {α : Type*} [Fintype α]
-    (μ : Set (Finset α) → Set (Finset α) → ℕ∞)
-    (hfiber : μ Set.univ Set.univ ≤
-      ∑ p : Fin (Fintype.card α + 1), ∑ q : Fin (Fintype.card α + 1),
-        μ (Set.univ ∩ cardFin α ⁻¹' {p}) (Set.univ ∩ cardFin α ⁻¹' {q}))
-    (g : Fin (Fintype.card α + 1) → Fin (Fintype.card α + 1) → ℕ∞)
-    (hbound : ∀ p q, μ (weightSlice α p.val) (weightSlice α q.val) ≤ g p q) :
-    μ Set.univ Set.univ ≤
-      ∑ p : Fin (Fintype.card α + 1), ∑ q : Fin (Fintype.card α + 1), g p q :=
-  hfiber.trans <| sum_le_sum fun p _ => sum_le_sum fun q _ => by
-    rw [weightSlice_eq_univ_inter_preimage, weightSlice_eq_univ_inter_preimage]
-    exact hbound p q
-
 /-- When `p + q > |α|`, no disjoint `(p, q)`-pair exists, so the partition cover number vanishes. -/
-theorem partitionCoverNumber_weightSlice_eq_zero_of_lt {α : Type*} [Fintype α]
+private theorem partitionCoverNumber_weightSlice_eq_zero_of_lt {α : Type*} [Fintype α]
     [DecidableEq α] {p q : ℕ} (hlt : Fintype.card α < p + q) :
     partitionCoverNumber true (uniqueDisjointnessRel α)
       (weightSlice α p) (weightSlice α q) = 0 := by
@@ -139,49 +72,20 @@ theorem partitionCoverNumber_weightSlice_eq_zero_of_lt {α : Type*} [Fintype α]
   rw [card_union_of_disjoint hnd, ha, hb] at hunion
   omega
 
-private theorem uniqueDisjointnessRel_comm {α : Type*} [DecidableEq α] (a b : Finset α)
-    (z : Bool) : uniqueDisjointnessRel α a b z ↔ uniqueDisjointnessRel α b a z := by
-  rw [uniqueDisjointnessRel, uniqueDisjointnessRel, inter_comm, disjoint_comm]
-
-private theorem uniqueDisjointnessRel_mono_swap {α ι : Type*} [DecidableEq α]
-    {A B : Set (Finset α)} {C : ι → Set (Finset α) × Set (Finset α)}
-    (hmono : ∀ i, ∀ a ∈ A, a ∈ (C i).1 → ∀ b ∈ B, b ∈ (C i).2 →
-      uniqueDisjointnessRel α a b true) :
-    ∀ i, ∀ a ∈ B, a ∈ (C i).2 → ∀ b ∈ A, b ∈ (C i).1 →
-      uniqueDisjointnessRel α a b true :=
-  fun i a ha haC b hb hbC => (uniqueDisjointnessRel_comm ..).1 (hmono i b hb hbC a ha haC)
-
-private theorem weightSlice_symm_of_le {α : Type*}
-    (μ : Set (Finset α) → Set (Finset α) → ℕ∞)
-    (hle : ∀ u v, μ (weightSlice α u) (weightSlice α v) ≤
-      μ (weightSlice α v) (weightSlice α u))
-    (p q : ℕ) :
-    μ (weightSlice α p) (weightSlice α q) = μ (weightSlice α q) (weightSlice α p) :=
-  le_antisymm (hle p q) (hle q p)
-
 private theorem partitionCoverNumber_weightSlice_symm {α : Type*} [DecidableEq α] (p q : ℕ) :
     partitionCoverNumber true (uniqueDisjointnessRel α) (weightSlice α p) (weightSlice α q) =
-      partitionCoverNumber true (uniqueDisjointnessRel α) (weightSlice α q) (weightSlice α p) :=
-  weightSlice_symm_of_le (partitionCoverNumber true (uniqueDisjointnessRel α)) (fun _ _ =>
+      partitionCoverNumber true (uniqueDisjointnessRel α) (weightSlice α q) (weightSlice α p) := by
+  have hle (u v : ℕ) :
+      partitionCoverNumber true (uniqueDisjointnessRel α) (weightSlice α u) (weightSlice α v) ≤
+        partitionCoverNumber true (uniqueDisjointnessRel α) (weightSlice α v) (weightSlice α u) :=
     le_partitionCoverNumber_iff.2 fun _ C hC =>
       partitionCoverNumber_le_iff.2 ⟨fun i => ((C i).2, (C i).1),
         uniqueDisjointnessRel_mono_swap hC.1,
         fun a ha b hb hnd => (existsUnique_congr fun _ => and_comm).1
-          (hC.2 b hb a ha ((uniqueDisjointnessRel_comm ..).not.1 hnd))⟩) p q
+          (hC.2 b hb a ha ((uniqueDisjointnessRel_comm ..).not.1 hnd))⟩
+  exact le_antisymm (hle p q) (hle q p)
 
-/-- Symmetry of the covering number of `uniqueDisjointnessRel α` on weight slices `(p, q)`. -/
-theorem coverNumber_weightSlice_symm {α : Type*} [DecidableEq α] (p q : ℕ) :
-    coverNumber true (uniqueDisjointnessRel α) (weightSlice α p) (weightSlice α q) =
-      coverNumber true (uniqueDisjointnessRel α) (weightSlice α q) (weightSlice α p) :=
-  weightSlice_symm_of_le (coverNumber true (uniqueDisjointnessRel α)) (fun _ _ =>
-    le_coverNumber_iff.2 fun _ C hC =>
-      coverNumber_le_iff.2 ⟨fun i => ((C i).2, (C i).1),
-        uniqueDisjointnessRel_mono_swap hC.1,
-        fun a ha b hb hnd => (hC.2 b hb a ha ((uniqueDisjointnessRel_comm ..).not.1 hnd)).imp
-          fun _ h => h.symm⟩) p q
-
-/-- Extracts a finite natural-number witness from an `ℕ∞` upper bound by a natural number. -/
-theorem exists_eq_natCast_of_le {x : ℕ∞} {m : ℕ} (h : x ≤ m) :
+private theorem exists_eq_natCast_of_le {x : ℕ∞} {m : ℕ} (h : x ≤ m) :
     ∃ r : ℕ, x = r ∧ r ≤ m := by
   obtain ⟨r, rfl⟩ := ENat.ne_top_iff_exists.1 (ne_top_of_le_ne_top (ENat.natCast_ne_top m) h)
   exact ⟨r, rfl, by exact_mod_cast h⟩
@@ -218,7 +122,7 @@ private theorem partitionCoverNumber_weightSlice_le_choose_left {α : Type*} [Fi
   simp only [κ, Fintype.card_coe, card_powersetCard, card_univ]
 
 /-- Column-singleton partition upper bound `C(|α|, q)` on the `(p, q)` weight slice. -/
-theorem partitionCoverNumber_weightSlice_le_choose_right {α : Type*} [Fintype α]
+private theorem partitionCoverNumber_weightSlice_le_choose_right {α : Type*} [Fintype α]
     [DecidableEq α] (p q : ℕ) :
     partitionCoverNumber true (uniqueDisjointnessRel α) (weightSlice α p) (weightSlice α q) ≤
       ((Fintype.card α).choose q : ℕ) := by
@@ -280,7 +184,7 @@ private theorem partitionCoverNumber_uniqueDisjointnessRel_le_sum {α : Type*} [
       ((∑ x : Fin (n + 1) × Fin (n + 1) with x.1.val + x.2.val ≤ n,
         sliceCost n x.1.val x.2.val : ℕ) : ℕ∞) := by
   intro n
-  refine (le_sum_weightSlice _ (partitionCoverNumber_le_sum_fibers (cardFin α) (cardFin α))
+  refine (le_sum_weightSlice _ (fun f => partitionCoverNumber_le_sum_fibers f f)
     (fun p q => ((if p.val + q.val ≤ n then sliceCost n p.val q.val else 0 : ℕ) : ℕ∞))
     fun p q => ?_).trans_eq ?_
   · split_ifs with h

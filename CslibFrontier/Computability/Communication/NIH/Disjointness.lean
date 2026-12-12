@@ -10,13 +10,11 @@ module
 public import CslibFrontier.Computability.Communication.NIH.Hellinger
 public import CslibFrontier.Probability.MutualInformation
 public import Mathlib.Basic.Real.ENatENNReal
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.JensenShannon
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.MutualInformation.DirectSum
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
@@ -127,6 +125,41 @@ namespace Cslib.Communication.NIH
 open Cslib.Probability Cslib.Probability.PMF Finset
 open scoped BigOperators ENNReal
 
+private lemma prod_one_sub_inv_two_pow_ge (m : ℕ) :
+    (1 : ℝ) / 4 ≤ ∏ k ∈ Finset.range m, (1 - ((2 : ℝ)⁻¹) ^ (k + 1)) := by
+  cases m with
+  | zero => norm_num
+  | succ m =>
+    have htail : ∀ r : ℕ, (1 : ℝ) / 2 + ((2 : ℝ)⁻¹) ^ (r + 1) ≤
+        ∏ k ∈ Finset.range r, (1 - ((2 : ℝ)⁻¹) ^ (k + 2)) := by
+      intro r
+      induction r with
+      | zero => norm_num
+      | succ r ih =>
+        rw [Finset.prod_range_succ]
+        have hpos : 0 ≤ 1 - ((2 : ℝ)⁻¹) ^ (r + 2) := by
+          have : ((2 : ℝ)⁻¹) ^ (r + 2) ≤ 1 := pow_le_one₀ (by positivity) (by norm_num)
+          linarith
+        have h1 : ((1 : ℝ) / 2 + ((2 : ℝ)⁻¹) ^ (r + 1)) * (1 - ((2 : ℝ)⁻¹) ^ (r + 2)) ≤
+            (∏ k ∈ Finset.range r, (1 - ((2 : ℝ)⁻¹) ^ (k + 2))) *
+              (1 - ((2 : ℝ)⁻¹) ^ (r + 2)) :=
+          mul_le_mul_of_nonneg_right ih hpos
+        have hpow : ((2 : ℝ)⁻¹) ^ (r + 1) = 2 * ((2 : ℝ)⁻¹) ^ (r + 2) := by
+          rw [pow_succ]
+          ring
+        have hsq : ((2 : ℝ)⁻¹) ^ (r + 2) ≤ 1 / 4 := by
+          have : ((2 : ℝ)⁻¹) ^ (r + 2) ≤ ((2 : ℝ)⁻¹) ^ 2 :=
+            pow_le_pow_of_le_one (by positivity) (by norm_num) (by omega)
+          linarith [show ((2 : ℝ)⁻¹) ^ 2 = (1 : ℝ) / 4 by norm_num]
+        have hnn : 0 ≤ ((2 : ℝ)⁻¹) ^ (r + 2) := by positivity
+        nlinarith
+    rw [Finset.prod_range_succ']
+    have h0 : 1 - ((2 : ℝ)⁻¹) ^ (0 + 1) = 1 / 2 := by norm_num
+    rw [h0]
+    have ht := htail m
+    have hnn : 0 ≤ ((2 : ℝ)⁻¹) ^ (m + 1) := by positivity
+    nlinarith
+
 /-- **Jayram's multiparty Hellinger inequality (*Hellinger Strikes Back*):** for every `t : ℕ`,
 every deterministic `t`-party NIH protocol `p`, and all product input distributions `μ₀, μ₁`,
 `h²(leafDist p μ₀, leafDist p μ₁) ≤ 4 * ∑ j, h²(leafDist p μ₀, leafDist p (update μ₀ j (μ₁ j)))`
@@ -136,7 +169,10 @@ theorem hellingerSq_leafDist_le_four_mul_sum {Z : Type*}
     (p : ViewProtocol X Z) (μ₀ μ₁ : ∀ i, PMF (X i)) :
     hellingerSq (leafDist p μ₀) (leafDist p μ₁) ≤
       4 * ∑ j : Fin t, hellingerSq (leafDist p μ₀) (leafDist p (Function.update μ₀ j (μ₁ j))) := by
-  linarith [quarter_mul_hellingerSq_leafDist_le_sum p μ₀ μ₁]
+  have h1 := prod_mul_hellingerSq_leafDist_le p μ₀ μ₁
+  have h2 := mul_le_mul_of_nonneg_right (prod_one_sub_inv_two_pow_ge (Nat.clog 2 t))
+    (hellingerSq_nonneg (leafDist p μ₀) (leafDist p μ₁))
+  linarith
 
 universe u v w
 
@@ -302,12 +338,6 @@ theorem collapsingSlice_eq_pi (t n : ℕ) (d : Fin n → Fin t) :
   simp_rw [collapsingBitDist_eq_pi, pi_apply]
   exact Finset.prod_comm
 
-private lemma mutualInfo_map_fst_injective {α α' β : Type*} [Finite α] [Finite α'] [Finite β]
-    (ν : PMF (α × β)) {f : α → α'} (hf : Function.Injective f) :
-    mutualInfo (ν.map fun ab => (f ab.1, ab.2)) = mutualInfo ν := by
-  rw [← mutualInfo_map_swap, PMF.map_comp]
-  exact (mutualInfo_map_congr ν Prod.snd hf fun _ _ => rfl).trans (mutualInfo_map_swap ν)
-
 private lemma mutualInfo_bitVec_le {t : ℕ} {β : Type*} [Finite β]
     (ν : PMF ((Fin t → Bool) × β)) : mutualInfo ν ≤ t := by
   refine (mutualInfo_le_entropy_map_fst ν).trans ((entropy_le_log_card _).trans ?_)
@@ -453,7 +483,7 @@ private lemma coord_jensenShannon_eq {t n : ℕ} (j : Fin n) (dRest : Fin n → 
   have hlaw_eq :
       ((collapsingSlice t n (Function.update dRest j a)).map
         fun x => ((fun k => x k j), p.leaf view x)) =
-      law.map fun bt => ((fun k => if k = a then bt.1 else false), bt.2) := by
+      law.map (Prod.map (fun b k => if k = a then b else false) id) := by
     rw [hslice]
     simp only [law, leafDist_eq, PMF.map_bind, PMF.map_comp, Function.comp_def]
     refine PMF.bind_congr_on_support _ _ _ fun b _ => ?_
@@ -480,7 +510,8 @@ private lemma coord_jensenShannon_eq {t n : ℕ} (j : Fin n) (dRest : Fin n → 
     PMF.bind_congr_on_support _ _ _ fun b _ => by cases b <;> rfl
   have hinj : Function.Injective (fun b : Bool => fun k : Fin t => if k = a then b else false) :=
     fun b₁ b₂ h => by simpa using congrFun h a
-  rw [jensenShannon_eq_mutualInfo, hlaw_if, hlaw_eq, mutualInfo_map_fst_injective law hinj]
+  rw [jensenShannon_eq_mutualInfo, hlaw_if, hlaw_eq,
+    mutualInfo_map_prodMap law hinj Function.injective_id]
 
 private lemma summable_coord_info_avg {t n : ℕ} (ht : 0 < t)
     (π : ViewProtocol.PublicCoin (fun _ : Fin t => BitString n) Bool)
@@ -669,10 +700,10 @@ theorem uniqueDisjoint_condExternalInfoCost_ge_of_hellingerSq_le
     have htot : mutualInfo ν =
         mutualInfo ((collapsingSlice t n d).map fun x => (x, p.leaf view x)) := by
       have hmap : ((collapsingSlice t n d).map fun x => (x, p.leaf view x)) =
-          ν.map fun ab => (e ab.1, ab.2) := by
+          ν.map (Prod.map e id) := by
         simp only [collapsingSlice, ν, PMF.map_comp]
         rfl
-      rw [hmap, mutualInfo_map_fst_injective ν e.injective]
+      rw [hmap, mutualInfo_map_prodMap ν e.injective Function.injective_id]
     simp_rw [hcoord] at hle
     exact hle.trans_eq htot
   rw [condExternalInfoCost_eq_tsum]
