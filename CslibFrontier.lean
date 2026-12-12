@@ -13970,6 +13970,7 @@ public import CslibFrontier.Algorithms.Lean.Submodular.MatroidGreedy
 public import CslibFrontier.Foundations.FieldTheory.Finite.TrinomialWord
 public import CslibFrontier.Languages.Electrical.NetlistLines
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.SeedBounds
+public import CslibFrontier.Probability.KLocality.ArityReduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 public import CslibFrontier.Computability.Distributed.OrientedCycle.Graph
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.ExactSecurity
