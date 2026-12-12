@@ -7069,6 +7069,7 @@ public import CslibFrontier.Computability.Distributed.BenOr.Liveness
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandit
 public import CslibFrontier.Crypto.Computational.OneWay.LiuPassConverse
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL.Basic
+public import CslibFrontier.Computability.Circuit.Boolean.UniformAC0Converse
 public import CslibFrontier.Computability.Communication.MerlinArthur.AlgebraicProtocol
 public import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 public import CslibFrontier.Computability.Circuit.Formula
