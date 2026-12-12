@@ -17,12 +17,14 @@ import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -110,6 +112,8 @@ and equation (6.28), printed p. 244, and §7.3, printed pp. 263–266).
   samples independent uniform inner and outer tables.
 * `Cslib.Crypto.PRF.advantage_prfIdealGame_pmac0OuterReduction_le`: the adaptive collision
   bound when switching to a uniform function on valid messages.
+* `Cslib.Crypto.PRF.advantage_withSetup_prfIdealGame_pmac0OuterReductionOn_le`:
+  the expected digest collision bound over sampled public parameters.
 * `Cslib.Crypto.PRF.pmac0Mask_multiQueryGame_le`: the mask collision bound with one sampling
   error.
 * `Cslib.Crypto.PRF.advantage_pmac0MaskInner_le`: the comparison with the ideal table on the
@@ -1076,6 +1080,33 @@ theorem advantage_prfIdealGame_pmac0OuterReduction_le (p ℓ width digestWidth o
     (fun _ _ _ hs => length_le_of_mem_support_hashThenPRFWordIdealQueries hQ hs)
   simpa only [ε, ENNReal.coe_mul, ENNReal.coe_natCast, ENNReal.coe_inv εne, div_eq_mul_inv]
     using ENNReal.coe_le_coe.mpr h
+
+
+/-- The collision term for the sampled-setup ideal-outer game is the expectation of
+the descriptor's unordered-pair term divided by its digest range size. Both games
+pass the same sampled descriptor to the test. The query bound may depend on that
+descriptor and is required on the support of the setup law. -/
+theorem advantage_withSetup_prfIdealGame_pmac0OuterReductionOn_le {α : Type}
+    (setup : PMF α) (n : ℕ) (p ℓ width digestWidth outWidth Q : α → ℕ)
+    (A : α → FunctionOracleComp Unit Bool)
+    (hQ : ∀ input ∈ setup.support, (A input).IsQueryBounded (Q input)) :
+    (Game.advantage
+      (Game.withSetup setup (fun input =>
+        prfIdealGame (fun _ => digestWidth input) (fun _ => outWidth input)
+          (fun _ _ => pmac0OuterReductionOn p ℓ width digestWidth outWidth A input) n))
+      (Game.withSetup setup (fun input =>
+        Prod.fst <$> hashThenPRFWordIdealRun (fun _ => outWidth input)
+          (fun _ => pmac0MessageWordValid (p input) (ℓ input) (width input))
+          (fun _ _ => A input) (n, []))) : ℝ≥0∞) ≤
+      ∑' input, setup input *
+        (((Q input).choose 2 : ℕ) / (Fintype.card (BitString (digestWidth input)) : ℝ≥0∞)) := by
+  unfold Game.withSetup
+  refine (Game.coe_advantage_bind_le_tsum setup _ _).trans ?_
+  refine Probability.PMF.tsum_mul_mono_support setup fun input hinput => ?_
+  simpa only [ProbComp.eval_map, prfIdealGame, pmac0OuterReduction, pmac0OuterReductionOn] using
+    advantage_prfIdealGame_pmac0OuterReduction_le (fun _ => p input) (fun _ => ℓ input)
+      (fun _ => width input) (fun _ => digestWidth input) (fun _ => outWidth input)
+      (fun _ _ => A input) n (Q input) (hQ input hinput)
 
 end
 
