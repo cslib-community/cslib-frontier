@@ -8423,6 +8423,7 @@ public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.InputTrie
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.BridgeMath
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedAlgebraBridge
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ToeplitzScheduleLP
+public import CslibFrontier.Computability.BSS.HopcroftIncidenceLowerBound.SignCover
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.ContractionGenus
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.CRTDecoupling
 public import CslibFrontier.Crypto.Computational.RLWE.KeySwitch
@@ -9922,6 +9923,7 @@ public import CslibFrontier.Computability.Complexity.Classes.BQP.TensorContracti
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceRestriction
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SynodProtocolDelivery
 public import CslibFrontier.Logics.Propositional.QBF.QResolution
+public import CslibFrontier.Computability.BSS.HopcroftIncidenceLowerBound.IncidenceGeometry
 public import CslibFrontier.Computability.Complexity.Problems.ThreeDimensionalMatching
 public import CslibFrontier.Foundations.Data.Code.VanishingReedSolomon
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.CopyPartition
@@ -10359,6 +10361,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.FreeEnd
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 public import CslibFrontier.Crypto.Computational.MLDSA.RejNTTProgramming
+public import CslibFrontier.Computability.BSS.HopcroftIncidenceLowerBound.CircuitLowerBounds
 public import CslibFrontier.Crypto.Computational.TreeSignature.Handlers
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.PolytopePRG.SmoothMax
 public import CslibFrontier.DataStructure.SplayTree.WilberSecond.FunnelBound
@@ -13443,6 +13446,7 @@ public import CslibFrontier.Computability.BlumComplexity.Union
 public import CslibFrontier.Crypto.Primitives.SLHDSA.HashCalls
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SuccinctDecoder
 public import CslibFrontier.Computability.Automata.Weighted.Rounding
+public import CslibFrontier.Computability.BSS.HopcroftIncidenceLowerBound.FixedLinesUpperBound
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.QueryCompiler
 public import CslibFrontier.MachineLearning.InductiveInference.PatternsEffective
 public import CslibFrontier.Foundations.Data.Nat.Choose.Ratio
