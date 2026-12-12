@@ -9454,6 +9454,7 @@ public import CslibFrontier.Computability.Complexity.Problems.TSP.HeldKarp
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.EnsureRoot
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalTensor
+public import CslibFrontier.Crypto.Protocols.Ligero.BerlekampWelchDecode
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.Communication
 public import CslibFrontier.Algorithms.WordRAM.EditDistance.Subquadratic.TablePrecomp
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Context
@@ -9689,6 +9690,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Probability.KWiseIndependent.BucketConcentration
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness
 public import CslibFrontier.Crypto.Protocols.MPC.Composition
+public import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Compute
 public import CslibFrontier.Foundations.Combinatorics.Expander.MarcusSpielmanSrivastava
 public import CslibFrontier.Foundations.Quantum.Algebra.MeasurementMixture
 public import CslibFrontier.Probability.Fooling.ModCompositePolyPRG.Generator
