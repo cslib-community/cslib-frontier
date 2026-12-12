@@ -371,4 +371,7 @@ private def sharedMem : List ℕ := [2, 4, 1, 5, 5, 1, 2, 10, 11]
   | some (y, t) => t == 34 && y.mem 20 == 21 && y.mem 21 == 0 && y.mem 22 == 0
   | none => false
 
+example : ¬(mapCode succStep 0).ReadsWidth ∧ (mapCode succStep 0).size = succStep.code.size + 70 :=
+  ⟨not_readsWidth_mapCode (by decide) 0, mapCode_size succStep 0⟩
+
 end CslibFrontierTests.RopeWordRAM
