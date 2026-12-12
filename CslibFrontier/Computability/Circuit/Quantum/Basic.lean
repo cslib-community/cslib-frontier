@@ -54,6 +54,7 @@ qubits `A` is a monoid homomorphism (`Cslib.Quantum.place`).
 * `Cslib.Quantum.Circuit.run`, `Cslib.Quantum.Circuit.measure`: the final state of a circuit started
   in a basis state, and the distribution of its measurement.
 * `Cslib.Quantum.Circuit.IsOver`: a circuit whose gates lie in a gate set.
+* `Cslib.Quantum.IsDisjointLayer`: a list of placed gates acting on pairwise disjoint wires.
 * `Cslib.Quantum.Gate.hadamard`, `Cslib.Quantum.Gate.ofPerm`: the Hadamard gate and the classical
   reversible gates, among them `Cslib.Quantum.Gate.not`, `Cslib.Quantum.Gate.cnot` and
   `Cslib.Quantum.Gate.toffoli`.
@@ -403,11 +404,5 @@ end PlacedGate
 the list act on pairwise disjoint sets of wires. -/
 def IsDisjointLayer {m : ℕ} (L : List (PlacedGate m)) : Prop :=
   L.Pairwise fun g₁ g₂ => ∀ (i : Fin g₁.arity) (j : Fin g₂.arity), g₁.wires i ≠ g₂.wires j
-
-/-- Multiplicativity of the `±1` complex phase character under Boolean XOR. -/
-theorem sign_xor (a b : Bool) :
-    (if a ^^ b then (-1 : ℂ) else 1) =
-      (if a then (-1 : ℂ) else 1) * (if b then (-1 : ℂ) else 1) := by
-  cases a <;> cases b <;> simp
 
 end Cslib.Quantum

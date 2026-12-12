@@ -29,12 +29,18 @@ classical input, writing a basis string agrees with initializing the concatenate
 ## Main definitions
 
 * `Cslib.Quantum.embedState`: a state on selected qubits with a fixed basis string elsewhere.
+* `Cslib.Quantum.tensorInputState`: tensor-product state `|x⟩ ⊗ |ψ⟩` on `n + m` qubits (input
+  register `0 .. n - 1` fixed to `x` and data register `n .. n + m - 1` in state `ψ`).
 
 ## Main results
 
 * `Cslib.Quantum.ofFn_inputState`: the input basis state is the input word padded with zeros.
 * `Cslib.Quantum.embedState_ket`: embedding a basis state writes its bits on the selected qubits.
 * `Cslib.Quantum.embedState_eq_sum`: the expansion in embedded basis states.
+* `Cslib.Quantum.tensorInputState_eq_embedState`, `Cslib.Quantum.norm_tensorInputState`,
+  `Cslib.Quantum.tensorInputState_smul`, `Cslib.Quantum.tensorInputState_add`,
+  `Cslib.Quantum.tensorInputState_sum`: `tensorInputState` as an `embedState`, its isometry
+  property, and linearity in the data register.
 * `Cslib.Quantum.Circuit.eval_mapWires_embedState`: running a circuit on the selected qubits
   commutes with embedding its input state.
 * `Cslib.Quantum.eval_place_embedState`: placing a gate on selected qubits commutes with
@@ -276,5 +282,11 @@ theorem tensorInputState_add {n m : ℕ} (x : Fin n → Bool) (ψ₁ ψ₂ : Qub
     tensorInputState x (ψ₁ + ψ₂) = tensorInputState x ψ₁ + tensorInputState x ψ₂ := by
   rw [tensorInputState_eq_embedState, map_add, ← tensorInputState_eq_embedState,
     ← tensorInputState_eq_embedState]
+
+/-- `tensorInputState x` preserves finite sums in the data state. -/
+theorem tensorInputState_sum {n m : ℕ} {κ : Type*} (s : Finset κ) (x : Fin n → Bool)
+    (f : κ → Qubits m) :
+    tensorInputState x (∑ k ∈ s, f k) = ∑ k ∈ s, tensorInputState x (f k) := by
+  simp_rw [tensorInputState_eq_embedState, map_sum]
 
 end Cslib.Quantum

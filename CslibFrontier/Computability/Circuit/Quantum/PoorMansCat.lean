@@ -47,9 +47,9 @@ and applying an input-independent coherent phase + QFT readout in Round 2).
   `Cslib.Quantum.prefixSum`, `Cslib.Quantum.catBasis`, `Cslib.Quantum.postMeasureDataState`,
   `Cslib.Quantum.postDataState`: Round-1 depth-3 1D poor man's `p`-cat preparation circuit on
   `(2 * n - 1) * Nat.clog 2 p` qubits.
-* `Cslib.Quantum.catPhaseQftLayeredCircuit`, `Cslib.Quantum.catPhaseQftCircuit`,
-  `Cslib.Quantum.tensorInputState`: Round-2 depth-2 input-independent coherent controlled-phase
-  and QFT readout circuit on `n + n * Nat.clog 2 p` qubits.
+* `Cslib.Quantum.catPhaseQftLayeredCircuit`, `Cslib.Quantum.catPhaseQftCircuit`:
+  Round-2 depth-2 input-independent coherent controlled-phase and QFT readout circuit on
+  `n + n * Nat.clog 2 p` qubits.
 
 ## Main results
 
@@ -1922,15 +1922,6 @@ private theorem concatInData_eta {n m : ℕ} (u : Fin (n + m) → Bool) :
     rw [blockEmb_apply_val]
     dsimp only
     omega
-
-theorem tensorInputState_sum {n m : ℕ} {κ : Type*} (s : Finset κ) (x : BitString n)
-    (f : κ → Qubits m) :
-    tensorInputState x (∑ k ∈ s, f k) = ∑ k ∈ s, tensorInputState x (f k) := by
-  ext u
-  simp only [tensorInputState, WithLp.ofLp_sum, Finset.sum_apply]
-  split_ifs
-  · rfl
-  · simp only [sum_const_zero]
 
 private theorem tensorInputState_ket {n m : ℕ} (x : BitString n) (d : Fin m → Bool) :
     tensorInputState x (ket d) = ket (concatInData x d) := by
