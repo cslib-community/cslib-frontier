@@ -181,7 +181,7 @@ private theorem kushilevitz6_mem_lowDegree :
 /-- The `t`-fold iterated composition of `kushilevitz6` on `6 ^ t` variables
 ([NisanWigderson1995]; [KushilevitzNisan1997];
 [BuhrmanDeWolf2002], Section 4.3, Example 3 (p. 11)). -/
-@[expose] def kushilevitzIter : (t : ℕ) → BitString (6 ^ t) → Bool
+def kushilevitzIter : (t : ℕ) → BitString (6 ^ t) → Bool
   | 0, x => x ⟨0, Nat.one_pos⟩
   | t + 1, x =>
     kushilevitz6 fun j : Fin 6 =>
@@ -193,7 +193,7 @@ private theorem kushilevitz6_mem_lowDegree :
   rfl
 
 /-- Recursive unfolding of `kushilevitzIter (t + 1)`. -/
-theorem kushilevitzIter_succ (t : ℕ) (x : BitString (6 ^ (t + 1))) :
+@[simp] theorem kushilevitzIter_succ (t : ℕ) (x : BitString (6 ^ (t + 1))) :
     kushilevitzIter (t + 1) x =
       kushilevitz6 fun j : Fin 6 =>
         kushilevitzIter t fun i : Fin (6 ^ t) => x (finProdFinEquiv (i, j)) := by

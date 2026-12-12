@@ -255,7 +255,8 @@ private theorem sum_abs_filter_signBit_eq_half {n : ℕ} {ψ : BitString n → �
     ∑ z ∈ univ.filter (fun z : BitString n => signBit (ψ z) = b), |ψ z| = 1 / 2 := by
   have hnot : univ.filter (fun z : BitString n => ¬ signBit (ψ z) = false) =
       univ.filter (fun z : BitString n => signBit (ψ z) = true) := by
-    ext z; simp
+    ext z
+    simp
   have h1 := sum_filter_add_sum_filter_not (univ : Finset (BitString n))
     (fun z => signBit (ψ z) = false) (fun z => |ψ z|)
   have h2 := sum_filter_add_sum_filter_not (univ : Finset (BitString n))

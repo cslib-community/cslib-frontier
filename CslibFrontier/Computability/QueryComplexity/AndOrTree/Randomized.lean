@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.DecisionTree.Composition
 public import CslibFrontier.Computability.QueryComplexity.AndOrTree
 public import CslibFrontier.Computability.QueryComplexity.Randomized.ZeroError
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 
 /-!
 # Evaluating the AND–OR tree with zero error in `n ^ (log₄ 3)` expected queries
@@ -400,17 +401,11 @@ theorem zeroErrorComplexity_andOrTree_le (k : ℕ) : zeroErrorComplexity (andOrT
   let ⟨_, hμ, hc⟩ := exists_computes_zero_expectedCost_andOrTree_le k
   zeroErrorComplexity_le hμ hc
 
-/-- Real base-change identity `(a ^ k) ^ (log_a b) = b ^ k` for `0 < a`, `a ≠ 1`, `0 < b`. -/
-theorem pow_rpow_logb_eq {a b : ℝ} (ha : 0 < a) (ha1 : a ≠ 1) (hb : 0 < b) (k : ℕ) :
-    (a ^ k) ^ Real.logb a b = b ^ k := by
-  rw [← Real.rpow_natCast, ← Real.rpow_mul ha.le, mul_comm, Real.rpow_mul ha.le,
-    Real.rpow_logb ha ha1 hb, Real.rpow_natCast]
-
 /-- `R₀(T_{2,k}) ≤ n ^ (log₄ 3) ≈ n ^ 0.793` for the AND–OR tree `T_{2,k}` on `n = 4 ^ k`
 leaves. -/
 theorem zeroErrorComplexity_andOrTree_le_rpow (k : ℕ) :
     zeroErrorComplexity (andOrTree k) ≤ ((4 : ℝ) ^ k) ^ Real.logb 4 3 := by
-  rw [pow_rpow_logb_eq (by norm_num) (by norm_num) (by norm_num)]
+  rw [Real.pow_rpow_logb (by norm_num) (by norm_num) (by norm_num)]
   exact zeroErrorComplexity_andOrTree_le k
 
 /-- **Randomness helps for the AND–OR tree**: `R₀(T_{2,k}) < D(T_{2,k})` for `k ≥ 1`. -/
@@ -445,7 +440,7 @@ theorem zeroErrorComplexity_andOrTree_le_rpow_rate (k : ℕ) :
       (directionalRate - 1 / 2) * ((4 : ℝ) ^ k) ^ Real.logb 2 directionalRate := by
   have hα : 0 < directionalRate := by linarith [three_halves_lt_directionalRate]
   have h4 : (4 : ℝ) ^ k = (2 : ℝ) ^ (2 * k) := by rw [pow_mul]; norm_num
-  rw [h4, pow_rpow_logb_eq (by norm_num) (by norm_num) hα]
+  rw [h4, Real.pow_rpow_logb (by norm_num) (by norm_num) hα]
   exact zeroErrorComplexity_andOrTree_le_rate k
 
 end Cslib.QueryComplexity
