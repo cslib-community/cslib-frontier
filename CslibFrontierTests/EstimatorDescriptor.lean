@@ -1665,8 +1665,7 @@ example :
         ctx.detectorRankAddress 1 2 (site.vector row.portCall) parent.modulus = some address ∧
         ∃ plan, ctx.operandPlan 1 = some plan ∧
           let saved := DetectorScope.ofWalk parent.rowBudget site plan.digit.walk
-          detectorRankEntry expr 1 1 1 2 3 3 parent site ctx =
-            some ⟨address.place, some (detectorScopeCall expr 1 1 saved)⟩ ∧
+          detectorRankEntry expr 1 1 params.A 1 2 3 3 parent site ctx = none ∧
           (invoke (.row .enter, [(.detectorScope saved, none)])).context =
             {parent with row := some (Row.ofCall address.score)} ∧
           (Row.ofCall address.score).task.kind = .score 2 ∧
@@ -1689,16 +1688,32 @@ example :
     (parent := parent) (r := row) rfl (by norm_num) hi ⟨σ, rfl⟩ waiting slack found
   obtain ⟨plan, hp, scope, _, _, _, _⟩ :=
     RankTallyParams.replayDetector_scope params 1 2 3 2 1 3 rank
-  have entry : detectorRankEntry expr 1 1 1 2 3 3 parent site ctx =
-      some ⟨address.place, some (detectorScopeCall expr 1 1
-        (DetectorScope.ofWalk parent.rowBudget site plan.digit.walk))⟩ := by
-    simp only [detectorRankEntry, rank, hp]
-    rfl
+  let opens (addr : DetectorRankCall 3) :=
+    RankTallyParams.detectorOpen 3 params.A
+      ⟨3, addr.place, {parent with row := some (Row.ofCall addr.score)}⟩
+  have closed : ((ctx.detectorRankAddress 1 2 (site.vector row.portCall) parent.modulus).any
+      opens) = false := by
+    cases terminal <;> decide +kernel
+  rw [found, Option.any_some] at closed
+  change RankTallyParams.detectorOpen 3 params.A
+    ⟨3, address.place, {parent with row := some (Row.ofCall address.score)}⟩ = false at closed
+  have entry : detectorRankEntry expr 1 1 params.A 1 2 3 3 parent site ctx = none := by
+    simp [detectorRankEntry, rank, closed]
   obtain ⟨score, scoreAt, scoreKind⟩ :=
     RankTallyParams.replayDetector_score_row 1 2 3 3 rank
   change some (Row.ofCall address.score) = some score at scoreAt
   obtain rfl := Option.some.inj scoreAt
   exact ⟨address, found, plan, hp, entry, scope, scoreKind, rfl⟩
+
+open ForwardTerminal SourceTour.GuardedMotion Stack.ActiveTrail in
+-- A closed score at the exact precision boundary opens with one more clock tick.
+example :
+    let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .score 2, false⟩
+    let selected (clock : ℕ) : RankTallyParams 3 :=
+      ⟨3, 1, ⟨11, 27, some (Row.ofCall ⟨task, clock, env, 0⟩)⟩⟩
+    RankTallyParams.detectorOpen 3 1 (selected 448) = false ∧
+      RankTallyParams.detectorOpen 3 1 (selected 449) = true := by
+  decide +kernel
 
 open ForwardTerminal SourceTour.GuardedMotion Stack.ActiveTrail in
 -- A rank can only be replayed from the digit phase and its own vector clock.
@@ -4055,12 +4070,13 @@ example :
           (budget_registers (show CoversContext _ encUnit _ from .refl _)).snd' }
     let idle : RoutedRequest (TerminalCall (ScoreStack.StackRequest e 1 1) 1) :=
       .inl (.inr (.inr .tally))
-    let sys := DetectorPrefix.system (walk := 1) (scale := 2) (rounds := 3)
-      encUnit e host idle id (budget_id (.refl _)) (fun _ => 40) (budget_const 40)
+    let sys := DetectorPrefix.system (A := copyActionParams.A) (walk := 1) (scale := 2)
+      (rounds := 3) encUnit e host idle id (budget_id (.refl _)) (fun _ => 40) (budget_const 40)
     let invocation : Invocation 3 1 := ⟨owner, .row .enter, none, .test, [], 9⟩
     let arithmetic : Parameters 3 1 := ⟨invocation, operandRoute 9 true 7, none, none⟩
-    let installed := DetectorPrefix.withCopiedDetectors (walk := 1) (scale := 2) (rounds := 3)
-      encUnit e host idle id (budget_id (.refl _)) (fun _ => 40) (budget_const 40)
+    let installed := DetectorPrefix.withCopiedDetectors (A := copyActionParams.A) (walk := 1)
+      (scale := 2) (rounds := 3) encUnit e host idle id (budget_id (.refl _))
+      (fun _ => 40) (budget_const 40)
       copyActionParams 0 2 32 (fun _ => arithmetic) (budget_const arithmetic)
     let copies := installed.1
     let seed : DetectorPrefix.Entry := ⟨⟨true, 2⟩, 35⟩

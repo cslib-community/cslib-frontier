@@ -42,6 +42,17 @@ private theorem rowEst_score_mem (p : EstimatorParams) (B : HierarchyBase HP)
     exact ⟨le_rfl, zero_le_one⟩
 
 open Classical in
+/-- A detector line is zero when its score row closes at the trial's budget. -/
+theorem detectorLine_eq_zero_of_closed (B : HierarchyBase HP) (p : EstimatorParams)
+    (R : ℕ → Estimates P HP) (M i : ℕ) (v : VecTask P) (σ : Environment P 3) (y : ZMod P)
+    (q : Bool × Fin (HP.m + 1)) (hkind : v.kind = .detector i)
+    (closed : ¬Open p.A M (v.score (HP := HP) i).rank v.scoreFrame.a v.scoreFrame.u) :
+    v.line (rowEst p B R M) (R M).vec (v.weights (R M).vec) q σ y = 0 := by
+  rw [VecTask.line, hkind]
+  refine le_antisymm (kthLargest_le le_rfl fun x _ => ?_) kthLargest_nonneg
+  exact le_of_eq (ite_eq_right closed)
+
+open Classical in
 /-- An open detector score reads the final clamped first coordinate and its
 default-padded rank. Its row has no column multiplier. -/
 theorem rowEst_score_eq_clamped (p : EstimatorParams) (B : HierarchyBase HP)

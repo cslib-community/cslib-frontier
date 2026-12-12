@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.GuardedSourceMotion
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowEstimateDigits
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTallyStack
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorPrefixSchedule
 import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoreStack
@@ -19379,6 +19380,44 @@ theorem replayDetector_owner_ofTask {P : ℕ} [Fact P.Prime]
     rw [VecTaskData.frame_ofTask, RowFrameData.move_ofFrame]
   rw [target, VecCallData.scoreCall_ofTask (HP := HP)]
 
+/-- Test the precision budget of the score row selected by detector replay. -/
+def detectorOpen (rounds A : ℕ) (params : RankTallyParams m) : Bool :=
+  params.owner.row.any fun row => row.task.isOpen rounds A row.query.budget
+
+/-- The selected row's binary clock and task suffice to evaluate its precision guard. -/
+theorem detectorOpen_inSpace (rounds A : ℕ) :
+    ComputableInSpace (detectorOpen (m := m) rounds A) encRankTallyParams encBool
+      fun x => (encRankTallyParams x).length := by
+  let args := budget_id (enc := encRankTallyParams (m := m)) (.refl _)
+  let row := budget_id (enc := encRow (m := m)) (.refl _)
+  let clock := budget_unaryToNat (encKeptVisitInput_budget_budget (encRow_query_budget row))
+  let opened := RowTaskData.budget_isOpen rounds A (encRow_task_budget row) clock
+  refine (budget_comp_linear (optionElim (encE := encBool) false opened)
+    (encContext_row_budget (encRankTallyParams_owner_budget args))).of_enc_eq ?_
+  intro x
+  cases h : x.owner.row <;> simp [detectorOpen, h]
+
+open Cslib.Probability in
+/-- The guard on the replayed score checks the mathematical score task and the
+clock of the selected walk, including when that clock closes the row. -/
+theorem detectorOpen_of_walk {P : ℕ} [Fact P.Prime]
+    {HP : Matrix.FourthRootHierarchyParams 16 1 16 32 8}
+    (walk scale roof A : ℕ) {parent : Context HP.m} {row : Row HP.m}
+    {site : DetectorSite} {waiting : VectorPrefixContext} {params : RankTallyParams HP.m}
+    (v : VecTask P) (M : ℕ) (σ : Environment P 3)
+    (hr : parent.row = some row) (hmod : parent.modulus = P)
+    (vector : site.vector row.portCall = ⟨.ofTask v, M, ofEnv σ⟩)
+    (replayed : replayDetector walk scale HP.k roof parent site waiting = some params) :
+    ∃ plan, waiting.operandPlan walk = some plan ∧
+      detectorOpen HP.k A params =
+        decide (Open A plan.digit.walk.clock (v.score (HP := HP) site.index).rank
+          v.scoreFrame.a v.scoreFrame.u) := by
+  obtain ⟨plan, planned, owner⟩ := replayDetector_owner_ofTask walk scale HP.k roof v M σ
+    hr hmod vector replayed
+  refine ⟨plan, planned, ?_⟩
+  rw [detectorOpen, owner]
+  exact RowTaskData.isOpen_ofTask _ _ _
+
 /-- Recover the rank scope in the live register budget. The walked task and its
 unary clock are recomputed from the enclosing row and the waiting prefix. -/
 theorem replayDetector_inSpace (walk scale rounds : ℕ) :
@@ -19675,21 +19714,23 @@ private theorem budget_detectorScopeCall {X : Type} {eq : X ↪ List Bool} {B : 
 open ScoreStack.BucketRank in
 /-- Convert the admitted vector digit into a scoped rank entry. Its precision is
 the line place after the common delay, and the walk itself supplies the ordinary
-scope frame. Before the line's delay or on a rejected scope there is no rank call. -/
-def detectorRankEntry (e : NumExpr RowOutputInput) (K capacity walk scale rounds roof : ℕ)
+scope frame. The rank call requires an open score row at the walked clock. -/
+def detectorRankEntry (e : NumExpr RowOutputInput) (K capacity A walk scale rounds roof : ℕ)
     (parent : Context m) (site : DetectorSite) (waiting : VectorPrefixContext) :
     Option (RankEntry (TerminalCall (ScoreStack.StackRequest e K capacity) K)) := do
-  let params ← RankTallyParams.replayDetector walk scale rounds roof parent site waiting
+  let params ← (RankTallyParams.replayDetector walk scale rounds roof parent site waiting).filter
+    (RankTallyParams.detectorOpen rounds A)
   let plan ← waiting.operandPlan walk
   let scope := DetectorScope.ofWalk parent.rowBudget site plan.digit.walk
   return ⟨params.requested, some (detectorScopeCall e K capacity scope)⟩
 
 open ScoreStack.BucketRank in
 /-- Reconstruct the outgoing rank request within the waiting vector's register budget. -/
-theorem detectorRankEntry_inSpace (e : NumExpr RowOutputInput) (K capacity walk scale rounds : ℕ) :
+theorem detectorRankEntry_inSpace (e : NumExpr RowOutputInput)
+    (K capacity A walk scale rounds : ℕ) :
     ComputableInSpace
       (fun (roof, parent, site, waiting) =>
-        detectorRankEntry e K capacity walk scale rounds roof parent site waiting)
+        detectorRankEntry e K capacity A walk scale rounds roof parent site waiting)
       (RankTallyParams.encDetectorReplay m)
       (encOption (encRankEntry (encTerminalCall (ScoreStack.encRequest e K capacity) K)))
       fun x => (RankTallyParams.encDetectorReplay m x).length := by
@@ -19704,7 +19745,14 @@ theorem detectorRankEntry_inSpace (e : NumExpr RowOutputInput) (K capacity walk 
   let clock := budget_unaryToNat
     (budget_comp_linear (rowBudget_inSpace m) registers.fst')
   let tail := registers.snd'
-  let params := RankTallyParams.replayDetector_inSpace (m := m) walk scale rounds
+  let replay := RankTallyParams.replayDetector_inSpace (m := m) walk scale rounds
+  have filter : ComputableInSpace (Option.filter (RankTallyParams.detectorOpen rounds A))
+      (encOption encParam) (encOption encParam) fun x => (encOption encParam x).length :=
+    (optionElim (encE := encOption encParam) none
+      (budget_ite (RankTallyParams.detectorOpen_inSpace (m := m) rounds A)
+        (budget_optionSome (budget_id (enc := encParam) (.refl _))) (budget_const none))).of_enc_eq
+        (by rintro (_ | x) <;> rfl)
+  let params := budget_comp_linear filter replay
   let plan := VectorPrefixContext.budget_operandPlan walk tail.snd'
   let args := fst values encPlan
   let digit := encVecGroupDigitPlan_digit_budget (snd values encPlan)
@@ -19722,25 +19770,26 @@ theorem detectorRankEntry_inSpace (e : NumExpr RowOutputInput) (K capacity walk 
   refine (budget_comp_linear (optionElimSnd (budget_const none) withPlan)
     (budget_prod (budget_prod (budget_prod clock tail.fst') plan) params)).of_enc_eq ?_
   rintro ⟨roof, parent, site, waiting⟩
-  cases h : RankTallyParams.replayDetector walk scale rounds roof parent site waiting <;>
-    cases hp : waiting.operandPlan walk <;>
-      simp [detectorRankEntry, h, hp, encTerminal, DetectorScope.ofWalk]
+  cases h : (RankTallyParams.replayDetector walk scale rounds roof parent site waiting).filter
+    (RankTallyParams.detectorOpen rounds A) <;>
+      cases hp : waiting.operandPlan walk <;>
+        simp [detectorRankEntry, h, hp, encTerminal, DetectorScope.ofWalk]
 
 open ScoreStack.BucketRank in
 /-- A ready detector digit calls the rank controller once. The suspended vector
 leaf keeps no additional local state. A rejected digit returns zero locally. -/
 noncomputable def detectorRankEntryProc (e : NumExpr RowOutputInput)
-    (K capacity walk scale rounds k : ℕ) :
+    (K capacity A walk scale rounds k : ℕ) :
     Proc (RankTallyParams.encDetectorReplay m)
       (encRoutedRequest (encTerminalCall (ScoreStack.encRequest e K capacity) K))
       (encRoutedReply (encTerminalReply (ScoreStack.encReply K capacity) K) k)
       (encRoutedReply (encTerminalReply (ScoreStack.encReply K capacity) K) k) :=
   let base := RankTallyParams.encDetectorReplay m
-  let h := detectorRankEntry_inSpace (m := m) e K capacity walk scale rounds
+  let h := detectorRankEntry_inSpace (m := m) e K capacity A walk scale rounds
   let ask := budget_sumInr (budget_sumInl (budget_optionGetD ⟨0, none⟩ h))
   (Proc.ask
     (fun (roof, parent, site, waiting) =>
-      let entry := detectorRankEntry e K capacity walk scale rounds roof parent site waiting
+      let entry := detectorRankEntry e K capacity A walk scale rounds roof parent site waiting
       .inr (.inl (entry.getD ⟨0, none⟩))) Prod.snd ask (snd base _)).guard
         (.inl zeroDig) (budget_optionIsSome h)
 
@@ -19748,19 +19797,19 @@ open ScoreStack.BucketRank in
 /-- The rank entry script returns zero on rejection and forwards
 the selected rank call on acceptance. -/
 theorem detectorRankEntryProc_run {S : Type} (e : NumExpr RowOutputInput)
-    (K capacity walk scale rounds k roof : ℕ) (parent : Context m)
+    (K capacity A walk scale rounds k roof : ℕ) (parent : Context m)
     (site : DetectorSite) (waiting : VectorPrefixContext)
     (oracle : RoutedRequest (TerminalCall (ScoreStack.StackRequest e K capacity) K) →
       S → RoutedReply (ScoredTerminalReply K capacity) k × S) (s : S) :
-    let proc := detectorRankEntryProc (m := m) e K capacity walk scale rounds k
+    let proc := detectorRankEntryProc (m := m) e K capacity A walk scale rounds k
     let x := (roof, parent, site, waiting)
     (proc.script x).run oracle s =
-      (detectorRankEntry e K capacity walk scale rounds roof parent site waiting).elim
+      (detectorRankEntry e K capacity A walk scale rounds roof parent site waiting).elim
         (.inl zeroDig, s) (fun entry => oracle (.inr (.inl entry)) s) := by
   intro proc x
   dsimp only [proc, detectorRankEntryProc]
   rw [Proc.run_guard]
-  let entry := detectorRankEntry e K capacity walk scale rounds roof parent site waiting
+  let entry := detectorRankEntry e K capacity A walk scale rounds roof parent site waiting
   change (if entry.isSome then _ else _) =
     entry.elim (.inl zeroDig, s) (fun r => oracle (.inr (.inl r)) s)
   cases h : entry with
@@ -19775,31 +19824,31 @@ open ScoreStack.BucketRank in
 /-- The selected rank call supplies the digit and state. A rejected digit never
 calls the rank evaluator and returns signed zero with the original state. -/
 theorem detectorRankEntryProc_runsTo {S : Type} (e : NumExpr RowOutputInput)
-    (K capacity walk scale rounds k roof : ℕ) (parent : Context m)
+    (K capacity A walk scale rounds k roof : ℕ) (parent : Context m)
     (site : DetectorSite) (waiting : VectorPrefixContext)
     (oracle : RoutedRequest (TerminalCall (ScoreStack.StackRequest e K capacity) K) →
       S → RoutedReply (ScoredTerminalReply K capacity) k × S) (s : S) :
-    let proc := detectorRankEntryProc (m := m) e K capacity walk scale rounds k
+    let proc := detectorRankEntryProc (m := m) e K capacity A walk scale rounds k
     let x := (roof, parent, site, waiting)
     proc.raw.RunsTo x oracle (proc.start x, none) s
-      ((detectorRankEntry e K capacity walk scale rounds roof parent site waiting).elim
+      ((detectorRankEntry e K capacity A walk scale rounds roof parent site waiting).elim
         (.inl zeroDig, s) (fun entry => oracle (.inr (.inl entry)) s)) := by
   intro proc x
-  exact (detectorRankEntryProc_run e K capacity walk scale rounds k roof parent site
+  exact (detectorRankEntryProc_run e K capacity A walk scale rounds k roof parent site
     waiting oracle s) ▸ proc.runsTo_raw x oracle s
 
 open ScoreStack.BucketRank in
 /-- A suspended detector has an empty local frame and issues its admitted rank entry. -/
 theorem detectorRankEntryProc_saves (e : NumExpr RowOutputInput)
-    (K capacity walk scale rounds k roof : ℕ) (parent : Context m)
+    (K capacity A walk scale rounds k roof : ℕ) (parent : Context m)
     (site : DetectorSite) (waiting : VectorPrefixContext) :
-    let proc := detectorRankEntryProc (m := m) e K capacity walk scale rounds k
+    let proc := detectorRankEntryProc (m := m) e K capacity A walk scale rounds k
     ∀ z q, proc.Saves (roof, parent, site, waiting) z q →
       (proc.enc z).length = 0 ∧
-        ∃ entry, detectorRankEntry e K capacity walk scale rounds roof parent site waiting =
+        ∃ entry, detectorRankEntry e K capacity A walk scale rounds roof parent site waiting =
           some entry ∧ q = .inr (.inl entry) := by
   intro proc z q hframe
-  let entry := detectorRankEntry e K capacity walk scale rounds roof parent site waiting
+  let entry := detectorRankEntry e K capacity A walk scale rounds roof parent site waiting
   change (if entry.isSome then q = .inr (.inl (entry.getD ⟨0, none⟩)) else False) at hframe
   cases h : entry with
   | none => simp [h] at hframe
@@ -19811,7 +19860,7 @@ theorem detectorRankEntry_scope (e : NumExpr RowOutputInput) (p : EstimatorParam
     (K capacity walk scale rounds N roof : ℕ) {parent : Context m}
     {site : DetectorSite} {waiting : VectorPrefixContext}
     {entry : RankEntry (TerminalCall (ScoreStack.StackRequest e K capacity) K)}
-    (found : detectorRankEntry e K capacity walk scale rounds roof parent site waiting =
+    (found : detectorRankEntry e K capacity p.A walk scale rounds roof parent site waiting =
       some entry) :
     ∃ params plan,
       RankTallyParams.replayDetector walk scale rounds roof parent site waiting = some params ∧
@@ -19827,7 +19876,8 @@ theorem detectorRankEntry_scope (e : NumExpr RowOutputInput) (p : EstimatorParam
         params.owner.rowBudget = plan.digit.walk.clock ∧
         params.owner.rowBudget + waiting.slack ≤ parent.rowBudget := by
   unfold detectorRankEntry at found
-  obtain ⟨params, rank, forwarded⟩ := Option.bind_eq_some_iff.mp found
+  obtain ⟨params, admitted, forwarded⟩ := Option.bind_eq_some_iff.mp found
+  have rank := Option.filter_eq_some_iff.mp admitted |>.1
   obtain ⟨plan, planned, sameEntry⟩ := Option.bind_eq_some_iff.mp forwarded
   obtain rfl := Option.some.inj sameEntry
   obtain ⟨expected, hplan, scope, charge, place, clock, drop⟩ :=
@@ -19845,7 +19895,7 @@ theorem detectorRankEntry_length_le (e : NumExpr RowOutputInput) (p : EstimatorP
     ∃ C : ℕ, ∀ {roof : ℕ} {parent : Context m} {site : DetectorSite}
       {waiting : VectorPrefixContext}
       {entry : RankEntry (TerminalCall (ScoreStack.StackRequest e K capacity) K)},
-      detectorRankEntry e K capacity walk scale rounds roof parent site waiting = some entry →
+      detectorRankEntry e K capacity p.A walk scale rounds roof parent site waiting = some entry →
       ∃ plan, waiting.operandPlan walk = some plan ∧
         (encRankEntry eq entry).length ≤ 2 * ((encNat waiting.place).length +
           (encOption encIndexedDigitOffset waiting.pending).length + 1) +
@@ -20813,7 +20863,7 @@ theorem nativeScoredRankPassParams_detector (unitScore : Option e.ScheduledNode 
     (parentEq : replayRow (row.par ((.inl (.inr (.inl none)), (nativeRowsWith unitScore) waiting),
       a)) = parent)
     {rank : RankEntry (TerminalCall (ScoreStack.StackRequest e K capacity) K)}
-    (found : detectorRankEntry e K capacity p.walk scale rounds roof parent site current =
+    (found : detectorRankEntry e K capacity p.A p.walk scale rounds roof parent site current =
       some rank) :
     ∃ detector, RankTallyParams.replayDetector p.walk scale rounds roof parent site current =
       some detector ∧ detector.owner.rowBudget + current.slack ≤ parent.rowBudget ∧
@@ -20942,7 +20992,8 @@ theorem nativeScoredRank_calls_of_detector_tallies (replyBudget : α → ℕ)
         (fun r => (.inl (.inr (.inr (.inl (.inl r)))), none)) →
       replayRow (row.par ((.inl (.inr (.inl none)), (nativeRowsWith unitScore) waiting), a)) =
         parent →
-      detectorRankEntry e K capacity p.walk scale rounds roof parent site current = some rank →
+      detectorRankEntry e K capacity p.A p.walk scale rounds roof parent site current =
+        some rank →
       RankTallyParams.replayDetector p.walk scale rounds roof parent site current = some lower →
       factor * (W + 1) ≤ W' →
       passCharge ≤ W' →
@@ -21066,7 +21117,8 @@ theorem nativeScoredRank_calls_of_detector_retained {ι : Type} (hθ : 0 ≤ θ)
         exposed s.1
       replayRow (row.par ((.inl (.inr (.inl none)), (nativeRowsWith unitScore) waiting), a)) =
         parent →
-      detectorRankEntry e K capacity p.walk scale rounds roof parent site current = some rank →
+      detectorRankEntry e K capacity p.A p.walk scale rounds roof parent site current =
+        some rank →
       RankTallyParams.replayDetector p.walk scale rounds roof parent site current = some lower →
       NativeDetectorRankInputs ec e F row replayRow hcontext forward
         p rounds N depth hN hdepth classify θ b precision k cap hcap unitScore

@@ -48,6 +48,10 @@ namespace RowTaskData
 private def rank {m : ℕ} (τ : RowTaskData m) (rounds : ℕ) : ℕ :=
   1 + stageLag rounds * τ.stage + τ.kind.depth rounds + if τ.prep then 0 else 1
 
+/-- Test whether the stored task fits the estimator's budget at its rank and frame. -/
+def isOpen {m : ℕ} (τ : RowTaskData m) (rounds A M : ℕ) : Bool :=
+  decide (Open A M (τ.rank rounds) τ.frame.a τ.frame.u)
+
 private def scoreKind {m : ℕ} : RowKind (Fin (m + 1)) → Bool
   | .score _ => true
   | _ => false
@@ -60,7 +64,7 @@ private def narrowKind {m : ℕ} : RowKind (Fin (m + 1)) → Bool
 alone (false) and the narrow product (true). The empty request returns a zero digit. -/
 def estimateRequest {m : ℕ} (τ : RowTaskData m) (P rounds A M : ℕ) (σ : EnvData 3)
     (y place : ℕ) : Option (Bool × ℕ) :=
-  if decide (Open A M (τ.rank rounds) τ.frame.a τ.frame.u) &&
+  if τ.isOpen rounds A M &&
       (τ.prep || scoreKind τ.kind || τ.frame.terminalFits P m τ.frame.t [] σ y) then
     some (narrowKind τ.kind, place)
   else none
@@ -90,6 +94,22 @@ private theorem budget_rank {m : ℕ} {α : Type} {enc : α ↪ List Bool} {S : 
   intro x
   cases h : (τ x).kind <;> simp [rank, RowKind.depth, h, indexed]
 
+/-- Evaluate the stored precision guard within the caller's register budget. -/
+theorem budget_isOpen {m : ℕ} {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
+    {τ : α → RowTaskData m} {M : α → ℕ} (rounds A : ℕ)
+    (ht : ComputableInSpace τ enc encRowTaskData S) (hM : ComputableInSpace M enc encNat S) :
+    ComputableInSpace (fun x => (τ x).isOpen rounds A (M x)) enc encBool S :=
+  let frame := encRowTaskData_frame_budget ht
+  budget_taskOpen A hM (budget_rank rounds ht)
+    (encRowFrameData_a_budget frame) (encRowFrameData_u_budget frame)
+
+/-- The encoded guard tests the mathematical task at the same clock. -/
+theorem isOpen_ofTask {HP : FourthRootHierarchyParams 16 1 16 32 8}
+    {P : ℕ} [Fact P.Prime] (τ : RowTask P HP) (A M : ℕ) :
+    (ofTask τ).isOpen HP.k A M = decide (Open A M τ.rank τ.frame.a τ.frame.u) := by
+  unfold isOpen
+  rfl
+
 /-- The budget and mask checks, and the guarded request, fit within the register budget. -/
 theorem budget_estimateRequest {m : ℕ} {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {τ : α → RowTaskData m} {π M y place : α → ℕ} {σ : α → EnvData 3} (rounds A : ℕ)
@@ -115,7 +135,7 @@ theorem budget_estimateRequest {m : ℕ} {α : Type} {enc : α ↪ List Bool} {S
     (budget_boolOr (budget_boolOr (encRowTaskData_prep_budget ht) hs) hfit))
     (budget_optionSome (budget_prod hn hp)) (budget_const none)).of_enc_eq ?_
   intro x
-  cases h : (τ x).kind <;> simp [estimateRequest, scoreKind, narrowKind, h]
+  cases h : (τ x).kind <;> simp [estimateRequest, isOpen, scoreKind, narrowKind, h]
 
 open Classical in
 /-- The stored budget and usage checks select the semantic row branch, including the gate of a
