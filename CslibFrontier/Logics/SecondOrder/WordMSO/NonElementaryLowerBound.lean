@@ -509,33 +509,44 @@ section StarFree
 open Cslib.Language
 open StarFreeExpression (zero char plus compl comp)
 
-private def sfSigma : StarFreeExpression CounterSym :=
+/-- Union of all five letters of `CounterSym`. -/
+@[expose] def sfSigma : StarFreeExpression CounterSym :=
   plus (char .bit0) (plus (char .bit1) (plus (char .bar) (plus (char .mark) (char .hash))))
 
-private def sfTop : StarFreeExpression CounterSym := compl zero
+/-- Star-free expression matching every finite word over `CounterSym`. -/
+@[expose] def sfTop : StarFreeExpression CounterSym := compl zero
 
-private def sfOne : StarFreeExpression CounterSym := compl (comp sfTop sfSigma)
+/-- Star-free expression matching only the empty word `[]`. -/
+@[expose] def sfOne : StarFreeExpression CounterSym := compl (comp sfTop sfSigma)
 
-private def sfInter (e f : StarFreeExpression CounterSym) : StarFreeExpression CounterSym :=
+/-- Intersection of two star-free expressions via De Morgan duality. -/
+@[expose] def sfInter (e f : StarFreeExpression CounterSym) : StarFreeExpression CounterSym :=
   compl (plus (compl e) (compl f))
 
-private def sfRepMark (r : ℕ) : StarFreeExpression CounterSym :=
+/-- Star-free expression matching `r` consecutive `.mark` symbols. -/
+@[expose] def sfRepMark (r : ℕ) : StarFreeExpression CounterSym :=
   Nat.rec sfOne (fun _ e => comp (char .mark) e) r
 
-private def sfHeader (r : ℕ) (b : Bool) : StarFreeExpression CounterSym :=
+/-- Star-free expression matching a level-`r` header `[.bar] ++ replicate r .mark ++ [bitSym b]`.
+-/
+@[expose] def sfHeader (r : ℕ) (b : Bool) : StarFreeExpression CounterSym :=
   comp (char .bar) (comp (sfRepMark r) (char (bitSym b)))
 
-private def sfNoDelim (h : ℕ) : StarFreeExpression CounterSym :=
+/-- Star-free expression matching words containing no `.hash` and no level-`≥ (h + 1)`
+`.bar`-marker delimiter. -/
+@[expose] def sfNoDelim (h : ℕ) : StarFreeExpression CounterSym :=
   compl (comp sfTop (comp (plus (char .hash) (comp (char .bar) (sfRepMark (h + 1)))) sfTop))
 
-private def sfBitsDiff (h : ℕ) : StarFreeExpression CounterSym :=
+/-- Star-free expression asserting that two `encWord (h + 1)`-level chunks disagree on the bit of
+some level-`h` subblock. -/
+@[expose] def sfBitsDiff (h : ℕ) : StarFreeExpression CounterSym :=
   plus
     (sfInter (comp (char .bit0) sfTop) (comp sfTop (comp (sfHeader (h + 1) true) (sfNoDelim h))))
     (sfInter (comp (char .bit1) sfTop) (comp sfTop (comp (sfHeader (h + 1) false) (sfNoDelim h))))
 
 /-- Star-free subexpression detecting a mismatch between two `encWord h` blocks separated by a
 level-`≥ (h + 1)` delimiter. -/
-def sfMismatch : ℕ → StarFreeExpression CounterSym
+@[expose] def sfMismatch : ℕ → StarFreeExpression CounterSym
   | 0 =>
     plus (comp (char .bit0) (comp sfTop (char .bit1))) (comp (char .bit1) (comp sfTop (char .bit0)))
   | h + 1 =>
@@ -544,6 +555,21 @@ def sfMismatch : ℕ → StarFreeExpression CounterSym
       (sfNoDelim (h + 1))
     let sameTail := comp (plus (char .bit0) (char .bit1)) (compl (sfMismatch h))
     comp A (comp (sfInter (sfBitsDiff h) sameTail) C)
+
+/-- Base case of `sfMismatch` at level `0`. -/
+theorem sfMismatch_zero :
+    sfMismatch 0 =
+      plus (comp (char .bit0) (comp sfTop (char .bit1)))
+        (comp (char .bit1) (comp sfTop (char .bit0))) := rfl
+
+/-- Recursive step of `sfMismatch` at level `h + 1`. -/
+theorem sfMismatch_succ (h : ℕ) :
+    sfMismatch (h + 1) =
+      let A := comp (sfNoDelim (h + 1)) (comp (char .bar) (sfRepMark (h + 1)))
+      let C := sfInter (plus sfOne (comp (comp (char .bar) (sfRepMark (h + 1))) sfTop))
+        (sfNoDelim (h + 1))
+      let sameTail := comp (plus (char .bit0) (char .bit1)) (compl (sfMismatch h))
+      comp A (comp (sfInter (sfBitsDiff h) sameTail) C) := rfl
 
 private theorem sfRepMark_zero : sfRepMark 0 = sfOne := rfl
 
@@ -708,7 +734,8 @@ private theorem sfBitsDiff_size (h : ℕ) : (sfBitsDiff h).size = 115 + 8 * h :=
   simp only [sfBitsDiff, sfInter, sfTop, StarFreeExpression.size, sfHeader_size, sfNoDelim_size]
   omega
 
-private theorem sfMismatch_size_le (k : ℕ) : (sfMismatch k).size ≤ 250 * (k + 1) ^ 2 := by
+/-- The star-free mismatch expression `sfMismatch k` has quadratic AST size `O(k²)`. -/
+theorem sfMismatch_size_le (k : ℕ) : (sfMismatch k).size ≤ 250 * (k + 1) ^ 2 := by
   induction k with
   | zero => rw [sfMismatch]; decide
   | succ h ih =>
@@ -1197,7 +1224,9 @@ end StarFree
 
 section FirstOrder
 
-private def endsWithBarMarks (r : ℕ) {m : ℕ} (x : Fin m) : Formula CounterSym m 0 :=
+/-- `FO[<]` formula asserting that position `x` ends `r` `.mark` symbols immediately preceded by
+`.bar`. -/
+@[expose] def endsWithBarMarks (r : ℕ) {m : ℕ} (x : Fin m) : Formula CounterSym m 0 :=
   @Nat.rec (fun _ => ∀ {m : ℕ}, Fin m → Formula CounterSym m 0)
     (fun x => .letter .bar x)
     (fun _ rec m x => Formula.and (.letter .mark x)
@@ -1211,11 +1240,13 @@ private theorem endsWithBarMarks_succ (r : ℕ) {m : ℕ} (x : Fin m) :
       (.ex (Formula.and (Formula.succ (Fin.last m) x.castSucc)
         (endsWithBarMarks r (Fin.last m)))) := rfl
 
-private def isHeaderBit (r : ℕ) {m : ℕ} (x : Fin m) : Formula CounterSym m 0 :=
+/-- `FO[<]` formula asserting that position `x` is the header bit of a level-`r` chunk. -/
+@[expose] def isHeaderBit (r : ℕ) {m : ℕ} (x : Fin m) : Formula CounterSym m 0 :=
   Formula.and (Formula.or (.letter .bit0 x) (.letter .bit1 x))
     (.ex (Formula.and (Formula.succ (Fin.last m) x.castSucc) (endsWithBarMarks r (Fin.last m))))
 
-private def startsBarMarksBit (r : ℕ) {m : ℕ} (x : Fin m) : Formula CounterSym m 0 :=
+/-- `FO[<]` formula asserting that position `x` starts `r` `.mark` symbols followed by a bit. -/
+@[expose] def startsBarMarksBit (r : ℕ) {m : ℕ} (x : Fin m) : Formula CounterSym m 0 :=
   @Nat.rec (fun _ => ∀ {m : ℕ}, Fin m → Formula CounterSym m 0)
     (fun x => Formula.or (.letter .bit0 x) (.letter .bit1 x))
     (fun _ rec m x => Formula.and (.letter .mark x)
@@ -1229,22 +1260,27 @@ private theorem startsBarMarksBit_succ (r : ℕ) {m : ℕ} (x : Fin m) :
       (.ex (Formula.and (Formula.succ x.castSucc (Fin.last m))
         (startsBarMarksBit r (Fin.last m)))) := rfl
 
-private def isHeaderBar (r : ℕ) {m : ℕ} (x : Fin m) : Formula CounterSym m 0 :=
+/-- `FO[<]` formula asserting that position `x` is the leading `.bar` of a level-`r` header. -/
+@[expose] def isHeaderBar (r : ℕ) {m : ℕ} (x : Fin m) : Formula CounterSym m 0 :=
   Formula.and (.letter .bar x)
     (.ex (Formula.and (Formula.succ x.castSucc (Fin.last m)) (startsBarMarksBit r (Fin.last m))))
 
-private def isChildSpan (r : ℕ) {m : ℕ} (lo hi p q : Fin m) : Formula CounterSym m 0 :=
+/-- `FO[<]` formula asserting that `(p, q]` is a level-`r` child chunk span inside `(lo, hi]`. -/
+@[expose] def isChildSpan (r : ℕ) {m : ℕ} (lo hi p q : Fin m) : Formula CounterSym m 0 :=
   Formula.and (.lt lo p) (Formula.and (.lt p q) (Formula.and (Formula.not (.lt hi q))
     (Formula.and (isHeaderBit r p)
       (Formula.and (Formula.or (Formula.eq q hi) (Formula.and (.lt q hi) (isHeaderBar r q)))
         (Formula.all (.imp (Formula.and (.lt p.castSucc (Fin.last m)) (.lt (Fin.last m) q.castSucc))
           (Formula.not (isHeaderBar r (Fin.last m)))))))))
 
-private def hasBitOne {m : ℕ} (lo hi : Fin m) : Formula CounterSym m 0 :=
+/-- `FO[<]` formula asserting that the open span `(lo, hi)` contains a `.bit1` position. -/
+@[expose] def hasBitOne {m : ℕ} (lo hi : Fin m) : Formula CounterSym m 0 :=
   .ex (Formula.and (.lt lo.castSucc (Fin.last m))
     (Formula.and (.lt (Fin.last m) hi.castSucc) (.letter .bit1 (Fin.last m))))
 
-private def eqFO (k : ℕ) {m : ℕ} (lo₁ hi₁ lo₂ hi₂ : Fin m) : Formula CounterSym m 0 :=
+/-- `FO[<]` formula checking equality of level-`k` counter words occupying `(lo₁, hi₁)` and
+`(lo₂, hi₂)`. -/
+@[expose] def eqFO (k : ℕ) {m : ℕ} (lo₁ hi₁ lo₂ hi₂ : Fin m) : Formula CounterSym m 0 :=
   @Nat.rec (fun _ => ∀ {m : ℕ}, Fin m → Fin m → Fin m → Fin m → Formula CounterSym m 0)
     (fun lo₁ hi₁ lo₂ hi₂ =>
       Formula.and (.imp (hasBitOne lo₁ hi₁) (hasBitOne lo₂ hi₂))
@@ -1265,12 +1301,14 @@ private def eqFO (k : ℕ) {m : ℕ} (lo₁ hi₁ lo₂ hi₂ : Fin m) : Formula
                     (Formula.and (.letter .bit0 p₁) (.letter .bit1 p₂)))
               (rec p₁ q₁ p₂ q₂))))))))) k m lo₁ hi₁ lo₂ hi₂
 
-private theorem eqFO_zero {m : ℕ} (lo₁ hi₁ lo₂ hi₂ : Fin m) :
+/-- Base case of `eqFO` at level `0`. -/
+theorem eqFO_zero {m : ℕ} (lo₁ hi₁ lo₂ hi₂ : Fin m) :
     eqFO 0 lo₁ hi₁ lo₂ hi₂ =
       Formula.and (.imp (hasBitOne lo₁ hi₁) (hasBitOne lo₂ hi₂))
         (.imp (hasBitOne lo₂ hi₂) (hasBitOne lo₁ hi₁)) := rfl
 
-private theorem eqFO_succ (h : ℕ) {m : ℕ} (lo₁ hi₁ lo₂ hi₂ : Fin m) :
+/-- Recursive step of `eqFO` at level `h + 1`. -/
+theorem eqFO_succ (h : ℕ) {m : ℕ} (lo₁ hi₁ lo₂ hi₂ : Fin m) :
     eqFO (h + 1) lo₁ hi₁ lo₂ hi₂ =
       let lo₁' : Fin (m + 4) := lo₁.castSucc.castSucc.castSucc.castSucc
       let hi₁' : Fin (m + 4) := hi₁.castSucc.castSucc.castSucc.castSucc
@@ -1290,7 +1328,7 @@ private theorem eqFO_succ (h : ℕ) {m : ℕ} (lo₁ hi₁ lo₂ hi₂ : Fin m) 
 /-- **Explicit `O(k²)` `FO[<]` sentence** accepting
 `[#] ++ encWord k u ++ [#] ++ encWord k v ++ [#]`
 if and only if `u = v`. -/
-def foCounterSentence (k : ℕ) : Sentence CounterSym :=
+@[expose] def foCounterSentence (k : ℕ) : Sentence CounterSym :=
   let p₀ : Fin 3 := (Fin.last 0).castSucc.castSucc
   let p₁ : Fin 3 := (Fin.last 1).castSucc
   let p₂ : Fin 3 := Fin.last 2

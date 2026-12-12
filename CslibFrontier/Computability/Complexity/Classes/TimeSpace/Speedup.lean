@@ -118,6 +118,23 @@ lemma length_encList_output_stepOut_le {y : List Bool} {b : Bool} {T s : ℕ}
   have := Nat.mul_le_mul_right (2 * descLen (desc eS eBit M) + 1) hlen
   omega
 
+/-- Combined encoded configuration-output, tape-count, input-position, and output-length bounds
+along any honest run of a `MultiTapeTM` deciding a Boolean predicate in space `s`. -/
+theorem honest_cfg_bounds {y : List Bool} {b : Bool} {T s : ℕ}
+    (hM : M.ComputesInTimeAndSpace y [b] T s) (j : ℕ) :
+    let d := desc eS eBit M
+    let c := (stepOut d (y.map eBit))^[j] (init d, [])
+    (encProd eCfg (encList encUnary) c).length ≤
+        (26 * descLen d + 84) * (s + (encNat y.length).length + 2) ∧
+      c.1.workTapes.length ≤ descLen d ∧
+      c.1.inputPos ≤ y.length + 1 ∧
+      c.2.length ≤ 1 := by
+  obtain ⟨hcfg, hout_len, hpos⟩ := honest_bounds eS M hM j
+  have hlist := length_encList_output_stepOut_le eS M hM j
+  refine ⟨?_, (inv_iterate (desc eS eBit M) (y.map eBit) j).1.tapes, hpos, hout_len⟩
+  simp only [length_encProd]
+  nlinarith
+
 /-- The constant of the cost of honest steps, for a description of length `D`. -/
 private def honestK (D : ℕ) : ℕ :=
   (2 * D + 1) * (D + 1) * (4 * D + 12 + 4 * (12 * D + 40)) + 4 * (12 * D + 40) + 2 * D + 12

@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.GLAmpDe
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Complexity
+import CslibFrontier.Computability.Circuit.Complexity.Composition
 import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Circuit
 import CslibFrontier.MachineLearning.UniformLearning.CIKK.Complexity
 
@@ -111,13 +112,6 @@ theorem hasCircuit_nwLearner {ℓ n a m : ℕ} (D : Design ℓ n a m) (test : Bo
     (2 * ((2 ^ K - 1) * (q * (4 * k + 1) + S + 1) +
       (4 + 2 * (2 ^ K - 1) * (2 ^ K + 1))) + 10) + 1
 
-/-- Precomposing a multi-output function with an input rewiring costs no extra gates. -/
-private theorem complexity_comp_wiring_le {n m p : ℕ} (w : Fin m → Fin n)
-    (f : BitString m → BitString p) :
-    complexity interpretation (fun x => f (x ∘ w)) ≤ complexity interpretation f :=
-  (complexity_comp_le (I := interpretation) (fun x : BitString n => x ∘ w) f).trans_eq <| by
-    rw [complexity_wiring, zero_add]
-
 /-- Circuit complexity of computing the inner product `v ⬝ᵥ mask` of a `k`-bit subvector of an
 `N`-bit input against a fixed `mask : BitString k`. -/
 private theorem complexity_dotProduct_const_le {N k : ℕ} (idx : Fin k → Fin N)
@@ -164,7 +158,7 @@ theorem hasCircuit_ampLearner {n k q S s m K : ℕ} {Ω : Type*}
     have happ := complexity_append_le (I := interpretation)
       (fun wy : BitString (q * k + (k * n + k)) => ansMap (wy ∘ Fin.castAdd (k * n + k)))
       (fun wy : BitString (q * k + (k * n + k)) => wy ∘ Fin.natAdd (q * k))
-    have hwire := complexity_comp_wiring_le (Fin.castAdd (k * n + k)) ansMap
+    have hwire := complexity_comp_wiring_le (I := interpretation) (Fin.castAdd (k * n + k)) ansMap
     rw [complexity_wiring, add_zero] at happ
     exact hcomp.trans (Nat.add_le_add (happ.trans (hwire.trans hansMap_comp)) hFA_comp)
   let C' (w : BitString (q * k)) (y : Fin k → BitString n) : BitString k :=
@@ -293,7 +287,8 @@ theorem hasCircuit_bestOf {n q S k t : ℕ} [NeZero k] {Ω : Type*} {A : QueryLe
     grw [complexity_not_le, complexity_xor_le, complexity_single_proj, complexity_substitute_le,
       hFA_comp]
   obtain ⟨Fbest, hFbest_comp, hFbest_eval⟩ := exists_bestOfSelector evalRun eqBit
-    (fun j => (complexity_comp_wiring_le _ (single (FA j))).trans (hFA_comp j)) heqBit_comp
+    (fun j => (complexity_comp_wiring_le (I := interpretation) _ (single (FA j))).trans
+      (hFA_comp j)) heqBit_comp
   refine ⟨pts, Fbest, hFbest_comp, fun f x => ?_⟩
   rw [QueryLearner.eval_bestOf]
   set zx : BitString ((k * q + t) + n) := Fin.append (fun p => f (pts p)) x

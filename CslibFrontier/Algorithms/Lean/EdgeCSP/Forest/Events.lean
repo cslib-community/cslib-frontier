@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Terminal
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.BlossomData
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Subpath
-public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Visits
-public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Preparation
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Blossom
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Preparation
+import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Visits
 
 /-!
 # Correctness of chronological forest events
@@ -203,7 +203,7 @@ theorem ancestry_shared_copy_prefix (hg : Grown sem f rs es) {u v : V}
     ((es.ancestry s.1.var).nodes ++ [(Sum.inr (inArc es.stamp s).copy : Node F)]).IsPrefix
       (es.ancestry v).nodes := by
   have he := Log.incoming_time_unique (hg.ancestry_arcs u hs).1 (hg.ancestry_arcs v ht).1
-    rfl rfl (congrArg Prod.snd hc)
+    rfl rfl (congrArg Copy.time hc)
   have hinput : s.1 = t.1 := congrArg Arc.occurrence he
   refine ⟨hg.ancestry_step_nodes_prefix hs, ?_⟩
   simpa only [hinput, hc] using hg.ancestry_step_nodes_prefix ht
@@ -216,7 +216,7 @@ theorem ancestry_root_eq_of_copy (hg : Grown sem f rs es) {u v : V}
     (hc : (inArc es.stamp s).copy = (inArc es.stamp t).copy) :
     (es.ancestry u).walk.start = (es.ancestry v).walk.start := by
   have he := Log.incoming_time_unique (hg.ancestry_arcs u hs).1 (hg.ancestry_arcs v ht).1
-    rfl rfl (congrArg Prod.snd hc)
+    rfl rfl (congrArg Copy.time hc)
   have hvar : s.1.var = t.1.var := congrArg (fun a : Arc F => a.occurrence.var) he
   exact (hg.ancestry_step_prefix hs).1.symm.trans (hvar ▸ (hg.ancestry_step_prefix ht).1)
 
@@ -310,8 +310,8 @@ omit [DecidableEq V] in
 theorem nodes_getElem?_odd (p : Ancestry F) (hl : p.times.length = p.walk.steps.length)
     (k : ℕ) (hk : k < p.walk.steps.length) :
     p.nodes[2 * k + 1]? =
-      some (.inr (Function.uncurry (fun (input _ : Occurrence F) => input.1) p.walk.steps[k],
-        p.times[k]'(by omega))) := by
+      some (.inr ⟨Function.uncurry (fun (input _ : Occurrence F) => input.1) p.walk.steps[k],
+        p.times[k]'(by omega)⟩) := by
   rcases p with ⟨⟨v, ss⟩, ts⟩
   induction k generalizing v ss ts with
   | zero =>
@@ -417,7 +417,7 @@ theorem common_times_take (m : Meeting F) (k : ℕ) (hk : 2 * k + 1 ≤ m.common
     have hnodes := m.commonNodes_getElem? (i := 2 * i + 1) (by omega)
     rw [m.left.nodes_getElem?_odd (m.older.ancestry_length _) i hil,
       m.right.nodes_getElem?_odd (m.older.ancestry_length _) i hir] at hnodes
-    have htimes := congrArg Prod.snd (Sum.inr.inj (Option.some.inj hnodes))
+    have htimes := congrArg Copy.time (Sum.inr.inj (Option.some.inj hnodes))
     simpa only [List.getElem_take] using htimes
 
 /-- A shared root prefix predates every step on the remaining right arm. -/
@@ -554,7 +554,7 @@ theorem blossomData_eq_some_iff (m : Meeting F) (b : BlossomData F) :
           (((m.left.walk.drop (k + 1)).snoc m.current.input m.output).append
             (m.right.walk.drop (k + 1)).reverse).snoc t.2 s.2,
           m.left.times.drop (k + 1) ++ [m.older.length] ++
-            (m.right.times.drop (k + 1)).reverse ++ [c.2],
+            (m.right.times.drop (k + 1)).reverse ++ [c.time],
           (m.left.walk.drop (k + 1)).steps.length + 1, some s.2, some t.2⟩) := by
   constructor
   · intro hb
@@ -632,7 +632,7 @@ theorem Trace.copy_fresh (h : Trace sem f m) {v : V}
   intro hm
   obtain ⟨s, hs, he⟩ := (h.expansion.grown.ancestry_directed hv).mem_copies.mp hm
   have ht := (m.older.mem_arcs (h.expansion.grown.ancestry_arcs v hs).1).2
-  exact ht.ne (congrArg Prod.snd he)
+  exact ht.ne (congrArg Copy.time he)
 
 /-- Both ancestral paths and the terminal pair give valid flips at every prefix of the
 actual returned augmentation walk. Reversed prefixes are justified by directed suffixes. -/
@@ -648,7 +648,7 @@ theorem Trace.augment_valid_take (h : Trace sem f m) (hF : EdgeInstance F)
   · simp [h.pruned_arcs]
   · simp [h.pruned_arcs]
   · rfl
-  · exact Prod.ext hpair.1 rfl
+  · exact Copy.ext hpair.1 rfl
   · exact fun he => hpair.2.1 (congrArg (fun a : Arc F => a.occurrence.var) he)
   · exact h.expansion.grown.ancestry_disjoint_copies h.expansion.visited h.old_visited hne
   · exact h.copy_fresh h.expansion.visited
