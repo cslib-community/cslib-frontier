@@ -2935,6 +2935,7 @@ public import CslibFrontier.Computability.Program.Blocks
 public import CslibFrontier.Computability.Complexity.Problems.SharpSAT
 public import CslibFrontier.DataStructure.BPlusTree.Height
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Stage2
+public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.AmplifiedMACircuit
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeMetaProg
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.AndOr
@@ -6158,6 +6159,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Computational.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.PIT.SparseAllCharInterpolation
 public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
+public import CslibFrontier.Computability.Circuit.Boolean.Braverman.DetCAPP
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthReduction.VSBR
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Label
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate

@@ -18,7 +18,7 @@ import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -42,20 +42,18 @@ state-carrying folds:
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.compileExtCodeToDM`: closed-form code-level compiler from
-  `Unbounded.extSignature` codes to De Morgan (`Boolean.signature`) codes.
 * `Cslib.Circuits.Boolean.compileMajorityToDeMorganCircuit`,
   `Cslib.Circuits.Boolean.compileMajorityToDeMorgan`: total arity-preserving circuit-level
-  compilers wrapping `compileExtCodeToDM` on single-output `Unbounded.extSignature` circuits.
+  compilers translating single-output `Unbounded.extSignature` circuits to fan-in-2 De Morgan
+  circuits (`Boolean.signature`).
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.computableInPolyTime_compileExtCodeToDM`: `compileExtCodeToDM` is
-  computable in polynomial time (`encProd encUnary (Circuit.encCode Unbounded.encExtOp) → encCode`).
-* `Cslib.Circuits.Boolean.compileMajorityToDeMorganCircuit_spec`,
-  `Cslib.Circuits.Boolean.compileMajorityToDeMorgan_spec`: circuit-level preservation of arity,
-  code, size bound (`≤ c.size * (K ^ 2 + K + 2)` under `c.FanInAtMost K`), pointwise evaluation,
-  and `satCount`.
+* `Cslib.Circuits.Boolean.compileMajorityToDeMorgan_eq`: `compileMajorityToDeMorgan` packages
+  `compileMajorityToDeMorganCircuit` at the same arity.
+* `Cslib.Circuits.Boolean.compileMajorityToDeMorganCircuit_spec`: circuit-level preservation of
+  size bound (`≤ c.size * (K ^ 2 + K + 2)` under `c.FanInAtMost K`), pointwise evaluation, and
+  `satCount`.
 * `Cslib.Circuits.Boolean.computableInPolyTime_compileMajorityToDeMorgan`:
   `compileMajorityToDeMorgan` is computable in polynomial time
   (`Unbounded.encExtCircuit 1 → Boolean.encCircuit 1`).
@@ -160,7 +158,7 @@ private def extWireMap (m : ℕ) (gs : List (Unbounded.ExtOp × List ℕ)) : Lis
 
 /-- Closed-form polynomial-time compiler translating an `Unbounded.extSignature` (`majority`)
 circuit code on `m` inputs into an equivalent De Morgan (`Boolean.signature`) circuit code. -/
-def compileExtCodeToDM (m : ℕ) (code : List (Unbounded.ExtOp × List ℕ) × List ℕ) :
+private def compileExtCodeToDM (m : ℕ) (code : List (Unbounded.ExtOp × List ℕ) × List ℕ) :
     List (Boolean.Op × List ℕ) × List ℕ :=
   let gs := code.1
   let sizes := gs.map extGateDMSize
@@ -645,6 +643,20 @@ private theorem isCodeFrom_compileOneExtGate {m k : ℕ} {wmap : List ℕ}
       Program.isCodeFrom_nil _⟩
   · exact isCodeFrom_dmMajGrid ws hws_lt
 
+private theorem map_vals_eq_ofFn {vals extVals : List Bool} {wmap : List ℕ} {gws : List ℕ} {k : ℕ}
+    (hk : gws.length = k)
+    (hws_val : ∀ i < gws.length,
+      vals.getD ((gws.map fun w => wmap.getD w 0).getD i 0) false =
+        extVals.getD (gws.getD i 0) false) :
+    (gws.map fun w => wmap.getD w 0).map (fun u => vals.getD u false) =
+      List.ofFn fun a : Fin k => gws[a.val]?.elim false fun w => extVals.getD w false := by
+  refine List.ext_getElem (by simp [hk]) fun i hi₁ _ => ?_
+  have hi : i < gws.length := by simpa using hi₁
+  simp only [List.getElem_map, List.getElem_ofFn, List.getElem?_eq_getElem hi, Option.elim_some]
+  rw [← List.getD_eq_getElem gws 0 hi, ← hws_val i hi,
+    List.getD_eq_getElem (gws.map fun w => wmap.getD w 0) 0 (by simp [hi]), List.getElem_map,
+    List.getD_eq_getElem gws 0 hi]
+
 private theorem evalCode_compileOneExtGate_gate {vals extVals : List Bool} {wmap : List ℕ}
     {gws : List ℕ} {k : ℕ}
     (hg_ar : gws.length = Unbounded.extSignature.Arity (.gate k))
@@ -675,14 +687,14 @@ private theorem evalCode_compileOneExtGate_gate {vals extVals : List Bool} {wmap
     change (vals ++ [true]).getD vals.length false = _
     rw [List.getD_eq_getElem _ _ (by simp), List.getElem_append_right le_rfl]
     simp [Unbounded.extInterpretation_gate, majority, threshold_apply]
-  · have hlen_ne : gws.length ≠ 0 := by omega
-    have hws_ne : ws.length ≠ 0 := by omega
-    have hsz1 : extGateDMSize (.gate k, gws) = 2 + 2 * gws.length * ((gws.length + 1) / 2) := by
+  · have hsz1 : extGateDMSize (.gate k, gws) = 2 + 2 * gws.length * ((gws.length + 1) / 2) := by
       unfold extGateDMSize
-      rw [ite_eq_right htag0, ite_eq_right hmod1, ite_eq_right hmod2, ite_eq_right hlen_ne]
+      rw [ite_eq_right htag0, ite_eq_right hmod1, ite_eq_right hmod2,
+        ite_eq_right (show gws.length ≠ 0 by omega)]
     have hblk1 : compileOneExtGate vals.length wmap (.gate k, gws) = dmMajGrid vals.length ws := by
       unfold compileOneExtGate
-      rw [ite_eq_right htag0, ite_eq_right hmod1, ite_eq_right hmod2, ite_eq_right hws_ne]
+      rw [ite_eq_right htag0, ite_eq_right hmod1, ite_eq_right hmod2,
+        ite_eq_right (show ws.length ≠ 0 by omega)]
     rw [hsz1, hblk1,
       show vals.length + (2 + 2 * gws.length * ((gws.length + 1) / 2)) - 1 =
         vals.length + 1 + 2 * ws.length * ((ws.length + 1) / 2) by rw [hws_len]; omega,
@@ -691,19 +703,13 @@ private theorem evalCode_compileOneExtGate_gate {vals extVals : List Bool} {wmap
     have hcnt_eq : (ws.countP fun u => vals.getD u false) =
         BitString.weight (fun a : Fin k => gws[a.val]?.elim false fun w =>
           extVals.getD w false) := by
-      have hl : ws = (List.finRange k).map fun a : Fin k =>
-          ws[a.val]'(by rw [hws_len, hk_eq]; exact a.isLt) :=
-        List.ext_getElem (by simp [hws_len, hk_eq]) fun _ _ _ => by simp
-      conv_lhs => rw [hl]
-      rw [List.countP_map, List.countP_eq_length_filter,
+      have hmap := map_vals_eq_ofFn hk_eq hws_val
+      have h1 : (ws.countP fun u => vals.getD u false) =
+          (ws.map fun u => vals.getD u false).countP id :=
+        (List.countP_map (p := id) (f := fun u => vals.getD u false) (l := ws)).symm
+      rw [h1, hmap, List.ofFn_eq_map, List.countP_map, List.countP_eq_length_filter,
         ← List.toFinset_card_of_nodup ((List.nodup_finRange k).filter _), BitString.weight]
-      apply congrArg Finset.card
-      ext a
-      simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and,
-        Function.comp_apply, mem_filter, mem_univ]
-      have ha : a.val < gws.length := by rw [hk_eq]; exact a.isLt
-      rw [List.getElem?_eq_getElem ha, Option.elim_some, ← List.getD_eq_getElem gws 0 ha,
-        ← hws_val a.val ha, List.getD_eq_getElem ws 0 (by rw [hws_len]; exact ha)]
+      exact congrArg Finset.card (by ext a; simp)
     rw [hcnt_eq]
 
 private theorem evalCode_compileOneExtGate {vals extVals : List Bool} {wmap : List ℕ}
@@ -738,73 +744,38 @@ private theorem evalCode_compileOneExtGate {vals extVals : List Bool} {wmap : Li
   · have htag0 : (Unbounded.ExtOp.ac (.and k)).toNat ≠ 0 := by simp [Unbounded.ExtOp.toNat]
     have hmod1 : (Unbounded.ExtOp.ac (.and k)).toNat % 3 = 1 := by simp [Unbounded.ExtOp.toNat]
     have hsz1 : extGateDMSize (.ac (.and k), gws) = gws.length + 1 := by
-      unfold extGateDMSize
-      rw [ite_eq_right htag0, ite_eq_left hmod1]
+      unfold extGateDMSize; rw [ite_eq_right htag0, ite_eq_left hmod1]
     have hblk1 : compileOneExtGate vals.length wmap (.ac (.and k), gws) =
         dmBinChain true vals.length ws := by
-      unfold compileOneExtGate
-      rw [ite_eq_right htag0, ite_eq_left hmod1]
+      unfold compileOneExtGate; rw [ite_eq_right htag0, ite_eq_left hmod1]
     rw [hsz1, hblk1, show vals.length + (gws.length + 1) - 1 = vals.length + ws.length by omega,
       evalCode_dmBinChain true ws hws_lt]
-    simp only [↓reduceIte, Unbounded.extInterpretation_ac, Unbounded.interpretation_and]
-    rw [Bool.eq_iff_iff]
-    simp only [List.all_eq_true, decide_eq_true_eq]
-    constructor
-    · intro h a
-      have ha : a.val < gws.length := by
-        rw [hg_ar]
-        exact a.isLt
-      have hwa : a.val < ws.length := by
-        rw [hws_len]
-        exact ha
-      rw [List.getElem?_eq_getElem ha, Option.elim_some, ← List.getD_eq_getElem gws 0 ha,
-        ← hws_val a.val ha, List.getD_eq_getElem ws 0 hwa]
-      exact h ws[a.val] (List.getElem_mem _)
-    · intro h u hu
-      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hu
-      have hi' : i < gws.length := by rwa [← hws_len]
-      rw [← List.getD_eq_getElem ws 0 hi, hws_val i hi', List.getD_eq_getElem gws 0 hi']
-      have hik : i < k := by
-        rw [hg_ar] at hi'
-        exact hi'
-      have ha := h ⟨i, hik⟩
-      simpa only [List.getElem?_eq_getElem hi', Option.elim_some] using ha
+    have hall : (ws.all fun u => vals.getD u false) =
+        (ws.map fun u => vals.getD u false).all id :=
+      (List.all_map (p := id) (f := fun u => vals.getD u false) (l := ws)).symm
+    have hmap := map_vals_eq_ofFn hg_ar hws_val
+    simp only [↓reduceIte, Unbounded.extInterpretation_ac, Unbounded.interpretation_and, hall]
+    rw [show ws.map (fun u => vals.getD u false) = _ from hmap, Bool.eq_iff_iff]
+    simp only [List.all_eq_true, id_eq, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff,
+      decide_eq_true_eq]
   · have htag0 : (Unbounded.ExtOp.ac (.or k)).toNat ≠ 0 := by simp [Unbounded.ExtOp.toNat]
     have hmod1 : (Unbounded.ExtOp.ac (.or k)).toNat % 3 ≠ 1 := by simp [Unbounded.ExtOp.toNat]
     have hmod2 : (Unbounded.ExtOp.ac (.or k)).toNat % 3 = 2 := by simp [Unbounded.ExtOp.toNat]
     have hsz1 : extGateDMSize (.ac (.or k), gws) = gws.length + 1 := by
-      unfold extGateDMSize
-      rw [ite_eq_right htag0, ite_eq_right hmod1, ite_eq_left hmod2]
+      unfold extGateDMSize; rw [ite_eq_right htag0, ite_eq_right hmod1, ite_eq_left hmod2]
     have hblk1 : compileOneExtGate vals.length wmap (.ac (.or k), gws) =
         dmBinChain false vals.length ws := by
-      unfold compileOneExtGate
-      rw [ite_eq_right htag0, ite_eq_right hmod1, ite_eq_left hmod2]
+      unfold compileOneExtGate; rw [ite_eq_right htag0, ite_eq_right hmod1, ite_eq_left hmod2]
     rw [hsz1, hblk1, show vals.length + (gws.length + 1) - 1 = vals.length + ws.length by omega,
       evalCode_dmBinChain false ws hws_lt]
+    have hany : (ws.any fun u => vals.getD u false) =
+        (ws.map fun u => vals.getD u false).any id :=
+      (List.any_map (p := id) (f := fun u => vals.getD u false) (l := ws)).symm
+    have hmap := map_vals_eq_ofFn hg_ar hws_val
     simp only [Bool.false_eq_true, ↓reduceIte, Unbounded.extInterpretation_ac,
-      Unbounded.interpretation_or]
-    rw [Bool.eq_iff_iff]
-    simp only [List.any_eq_true, decide_eq_true_eq]
-    constructor
-    · rintro ⟨u, hu, htrue⟩
-      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hu
-      have hi' : i < gws.length := by rwa [← hws_len]
-      rw [← List.getD_eq_getElem ws 0 hi, hws_val i hi', List.getD_eq_getElem gws 0 hi'] at htrue
-      have hik : i < k := by
-        rw [hg_ar] at hi'
-        exact hi'
-      exact ⟨⟨i, hik⟩, by simpa only [List.getElem?_eq_getElem hi', Option.elim_some] using htrue⟩
-    · rintro ⟨a, ha⟩
-      have ha' : a.val < gws.length := by
-        rw [hg_ar]
-        exact a.isLt
-      have hwa : a.val < ws.length := by
-        rw [hws_len]
-        exact ha'
-      simp only [List.getElem?_eq_getElem ha', Option.elim_some] at ha
-      refine ⟨ws[a.val]'hwa, List.getElem_mem _, ?_⟩
-      rw [← List.getD_eq_getElem ws 0 hwa, hws_val a.val ha', List.getD_eq_getElem gws 0 ha']
-      exact ha
+      Unbounded.interpretation_or, hany]
+    rw [show ws.map (fun u => vals.getD u false) = _ from hmap, Bool.eq_iff_iff]
+    simp only [List.any_eq_true, id_eq, List.mem_ofFn, exists_exists_eq_and, decide_eq_true_eq]
   · exact evalCode_compileOneExtGate_gate hg_ar hws_lt hws_val
 
 private theorem compileExtCodeToDM_prefix_spec {m : ℕ} {gs : List (Unbounded.ExtOp × List ℕ)}
@@ -954,29 +925,12 @@ private theorem computableInPolyTime_extGateDMSize :
   have _ := ComputableInPolyTime.unary_div_const 2
   polytime [extGateDMSize]
 
-private theorem computableInPolyTime_listSumUnary :
-    ComputableInPolyTime (fun l : List ℕ => l.sum) (encList encUnary) encUnary := by
-  have _ := ComputableInPolyTime.encoding_length (encList encUnary)
-  have htoNat : ComputableInPolyTime (fun l : List ℕ => l) (encList encUnary) (encList encNat) :=
-    ComputableInPolyTime.unary_to_binary.map.of_enc_eq fun l =>
-      congrArg (encList encNat) (by simp only [List.map_id'])
-  refine ComputableInPolyTime.binary_to_unary_bounded (ComputableInPolyTime.binary_sum.comp htoNat)
-    (by polytime : ComputableInPolyTime (fun l : List ℕ => (encList encUnary l).length)
-      (encList encUnary) encUnary) fun l => by
-    rw [length_encList]
-    induction l with
-    | nil => simp
-    | cons a tl ih =>
-      simp only [List.sum_cons, List.map_cons] at ih ⊢
-      enc_len at ih ⊢
-
 private theorem computableInPolyTime_extWireMap :
     ComputableInPolyTime (fun p : ℕ × List (Unbounded.ExtOp × List ℕ) => extWireMap p.1 p.2)
       (encProd encUnary (encList (Circuit.encGate Unbounded.encExtOp))) (encList encNat) := by
   let P := ℕ × List (Unbounded.ExtOp × List ℕ)
   let encP := encProd encUnary (encList (Circuit.encGate Unbounded.encExtOp))
   have _ := computableInPolyTime_extGateDMSize
-  have _ := computableInPolyTime_listSumUnary
   have _ : ComputableInPolyTime (fun p : P => p.2.map extGateDMSize) encP (encList encUnary) := by
     polytime
   have hpref : ComputableInPolyTime
@@ -1091,14 +1045,13 @@ private theorem computableInPolyTime_compileOneExtGate :
   polytime [compileOneExtGate]
 
 /-- `compileExtCodeToDM` is computable in deterministic polynomial time. -/
-theorem computableInPolyTime_compileExtCodeToDM :
+private theorem computableInPolyTime_compileExtCodeToDM :
     ComputableInPolyTime
       (fun p : ℕ × (List (Unbounded.ExtOp × List ℕ) × List ℕ) => compileExtCodeToDM p.1 p.2)
       (encProd encUnary (Circuit.encCode Unbounded.encExtOp)) Boolean.encCode := by
   let P := ℕ × (List (Unbounded.ExtOp × List ℕ) × List ℕ)
   let encP := encProd encUnary (Circuit.encCode Unbounded.encExtOp)
   have _ := computableInPolyTime_extGateDMSize
-  have _ := computableInPolyTime_listSumUnary
   have _ := computableInPolyTime_extWireMap
   have _ := computableInPolyTime_compileOneExtGate
   have htake : ComputableInPolyTime
@@ -1123,14 +1076,14 @@ theorem computableInPolyTime_compileExtCodeToDM :
   polytime [compileExtCodeToDM]
 
 /-- Total arity-preserving compiler sending an `m`-input `Unbounded.extSignature` circuit to an
-equivalent `m`-input fan-in-2 De Morgan circuit (matching `compileExtCodeToDM`). -/
+equivalent `m`-input fan-in-2 De Morgan circuit. -/
 noncomputable def compileMajorityToDeMorganCircuit {m : ℕ}
     (c : Circuit Unbounded.extSignature m 1) : Circuit Boolean.signature m 1 :=
   (Circuit.ofCode (σ := Boolean.signature) m 1 (compileExtCodeToDM m c.code)).getD
     (Circuit.oneGate (σ := Boolean.signature) (.const false) Fin.elim0)
 
 /-- Total polynomial-time compiler sending every single-output `Unbounded.extSignature` circuit to
-an equivalent fan-in-2 De Morgan circuit (matching `compileExtCodeToDM`). -/
+an equivalent fan-in-2 De Morgan circuit. -/
 noncomputable def compileMajorityToDeMorgan
     (c : Σ n, Circuit Unbounded.extSignature n 1) : Σ n, Circuit Boolean.signature n 1 :=
   ⟨c.1, compileMajorityToDeMorganCircuit c.2⟩
@@ -1139,13 +1092,21 @@ noncomputable def compileMajorityToDeMorgan
 theorem compileMajorityToDeMorgan_eq {m : ℕ} (c : Circuit Unbounded.extSignature m 1) :
     compileMajorityToDeMorgan ⟨m, c⟩ = ⟨m, compileMajorityToDeMorganCircuit c⟩ := by rfl
 
-/-- Specification of `compileMajorityToDeMorganCircuit`: matches `compileExtCodeToDM`, bounds gate
-size by `c.size * (K ^ 2 + K + 2)` under `c.FanInAtMost K`, and preserves pointwise evaluation and
+private theorem code_compileMajorityToDeMorganCircuit {m : ℕ}
+    (c : Circuit Unbounded.extSignature m 1) :
+    (compileMajorityToDeMorganCircuit c).code = compileExtCodeToDM m c.code := by
+  obtain ⟨c0, hc0_code, _, _⟩ := compileExtCodeToDM_spec c c.fanInAtMost_totalFanIn
+  have hof :
+      Circuit.ofCode (σ := Boolean.signature) m 1 (compileExtCodeToDM m c.code) = some c0 := by
+    rw [← hc0_code, Circuit.ofCode_code]
+  simp only [compileMajorityToDeMorganCircuit, hof, Option.getD_some, hc0_code]
+
+/-- Specification of `compileMajorityToDeMorganCircuit`: bounds gate size by
+`c.size * (K ^ 2 + K + 2)` under `c.FanInAtMost K`, and preserves pointwise evaluation and
 `satCount`. -/
 theorem compileMajorityToDeMorganCircuit_spec {m K : ℕ} (c : Circuit Unbounded.extSignature m 1)
     (hfan : c.FanInAtMost K) :
     let c' := compileMajorityToDeMorganCircuit c
-    c'.code = compileExtCodeToDM m c.code ∧
     c'.size ≤ c.size * (K ^ 2 + K + 2) ∧
     (∀ x : BitString m, c'.eval Boolean.interpretation x 0 =
       c.eval (Unbounded.extInterpretation majority) x 0) ∧
@@ -1162,23 +1123,7 @@ theorem compileMajorityToDeMorganCircuit_spec {m K : ℕ} (c : Circuit Unbounded
     refine congrArg Finset.card ?_
     ext x
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, hc0_eval]
-  refine ⟨by rw [heq]; exact hc0_code, by rw [heq]; exact hc0_sz,
-    by rw [heq]; exact hc0_eval, ?_⟩
-  rw [heq]
-  exact hsat
-
-/-- Specification of `compileMajorityToDeMorgan`: preserves input arity, matches
-`compileExtCodeToDM`, bounds gate size by `c.size * (K ^ 2 + K + 2)` under `c.FanInAtMost K`, and
-preserves `satCount`. -/
-theorem compileMajorityToDeMorgan_spec {m K : ℕ} (c : Circuit Unbounded.extSignature m 1)
-    (hfan : c.FanInAtMost K) :
-    let c' := compileMajorityToDeMorgan ⟨m, c⟩
-    c'.1 = m ∧
-    c'.2.code = compileExtCodeToDM m c.code ∧
-    c'.2.size ≤ c.size * (K ^ 2 + K + 2) ∧
-    c'.2.satCount Boolean.interpretation = c.satCount (Unbounded.extInterpretation majority) := by
-  obtain ⟨hcode, hsz, _, hsat⟩ := compileMajorityToDeMorganCircuit_spec c hfan
-  exact ⟨rfl, hcode, hsz, hsat⟩
+  exact ⟨heq ▸ hc0_sz, heq ▸ hc0_eval, heq ▸ hsat⟩
 
 /-- `compileMajorityToDeMorgan` is computable in deterministic polynomial time
 (`Unbounded.encExtCircuit 1 → Boolean.encCircuit 1`). -/
@@ -1197,8 +1142,7 @@ theorem computableInPolyTime_compileMajorityToDeMorgan :
   exact (by polytime : ComputableInPolyTime
       (fun c : Σ n, Circuit Unbounded.extSignature n 1 => (c.1, compileExtCodeToDM c.1 c.2.code))
       (Unbounded.encExtCircuit 1) (encProd encUnary Boolean.encCode)).of_enc_eq fun c => by
-    obtain ⟨hc_code, _, _, _⟩ :=
-      compileMajorityToDeMorganCircuit_spec c.2 c.2.fanInAtMost_totalFanIn
-    rw [compileMajorityToDeMorgan_eq c.2, Boolean.encCircuit_apply, hc_code]
+    rw [compileMajorityToDeMorgan_eq c.2, Boolean.encCircuit_apply,
+      code_compileMajorityToDeMorganCircuit c.2]
 
 end Cslib.Circuits.Boolean

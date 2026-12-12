@@ -57,14 +57,16 @@ degree `4 b`) is evaluated at it.
 * `Cslib.Crypto.PRG.NisanWigderson.tableDesign`: the first `m` blocks of the bit-indexed
   polynomial design.
 * `Cslib.Crypto.PRG.NisanWigderson.tableGenerator`: the generator of a table.
-* `Cslib.Crypto.PRG.NisanWigderson.TableGeneratorFools`: the generator of the tables of a hardness
-  exponent fools small tests.
+* `Cslib.Crypto.PRG.NisanWigderson.TableGeneratorFoolsWith`,
+  `Cslib.Crypto.PRG.NisanWigderson.TableGeneratorFools`: the generator of the tables of a hardness
+  exponent fools small tests within error `ε` (and at `ε = 1 / 6`).
 
 ## Main results
 
 * `Cslib.Crypto.PRG.NisanWigderson.tableSeedLength_le`: the seed length is quadratic in
   `n + log (n + S + m + 1)`.
-* `Cslib.Crypto.PRG.NisanWigderson.exists_tableGenerator_fools`: **the generator of a hard table
+* `Cslib.Crypto.PRG.NisanWigderson.exists_tableGenerator_foolsWith`,
+  `Cslib.Crypto.PRG.NisanWigderson.exists_tableGenerator_fools`: **the generator of a hard table
   fools small tests**.
 
 ## References
@@ -156,23 +158,30 @@ theorem tableSeedLength_le : ∃ c : ℕ, ∀ n S m : ℕ,
         Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hN 2)
     _ = 2 * (9 * c1) ^ 2 * (n + Nat.log 2 (n + S + m + 1) + 1) ^ 2 := by ring
 
-/-- **The generator of tables of hardness exponent `c` fools small tests**: if `f` on `n` bits
-needs more than `c (n + S + m + 1) ^ c` gates, then every test of at most `S` gates on `m` bits
-accepts the output of `tableGenerator n S m f` on a fraction of the `2 ^ tableSeedLength n S m`
-seeds that differs by less than `1 / 6` from the fraction of strings it accepts. -/
-def TableGeneratorFools (c : ℕ) : Prop :=
+/-- **The generator of tables of hardness exponent `c` fools small tests within error `ε`**: if `f`
+on `n` bits needs more than `c (n + S + m + 1) ^ c` gates, then every test of at most `S` gates on
+`m` bits accepts the output of `tableGenerator n S m f` on a fraction of the
+`2 ^ tableSeedLength n S m` seeds that differs by less than `ε` from the fraction of strings it
+accepts. -/
+def TableGeneratorFoolsWith (ε : ℝ) (c : ℕ) : Prop :=
   ∀ (n S m : ℕ) (f : BooleanFunction n),
     c * (n + S + m + 1) ^ c < complexity interpretation (single f) →
     ∀ test : BooleanFunction m, complexity interpretation (single test) ≤ S →
       |(#{z | test (tableGenerator n S m f z) = true} : ℝ) / 2 ^ tableSeedLength n S m -
-        #{r | test r = true} / 2 ^ m| < 1 / 6
+        #{r | test r = true} / 2 ^ m| < ε
 
-/-- **The generator of a hard table fools small tests** (`TableGeneratorFools`): for some `c`,
-if `f` on `n` bits needs more than `c (n + S + m + 1) ^ c` gates, then every test of at most `S`
-gates on `m` bits accepts the output of `tableGenerator n S m f` on a fraction of the
-`2 ^ tableSeedLength n S m` seeds that differs by less than `1 / 6` from the fraction of strings it
-accepts. For `m = 0` the test is constant and the two fractions are equal. -/
-theorem exists_tableGenerator_fools : ∃ c : ℕ, TableGeneratorFools c := by
+/-- **The generator of tables of hardness exponent `c` fools small tests** within error `1 / 6`. -/
+def TableGeneratorFools (c : ℕ) : Prop :=
+  TableGeneratorFoolsWith (1 / 6) c
+
+/-- **The generator of a hard table fools small tests** (`TableGeneratorFoolsWith`): for any
+error tolerance `ε ≥ 1 / 20`, there exists `c` such that if `f` on `n` bits needs more than
+`c (n + S + m + 1) ^ c` gates, then every test of at most `S` gates on `m` bits accepts the output
+of `tableGenerator n S m f` on a fraction of the `2 ^ tableSeedLength n S m` seeds that differs by
+less than `ε` from the fraction of strings it accepts. For `m = 0` the test is constant and the two
+fractions are equal. -/
+theorem exists_tableGenerator_foolsWith {ε : ℝ} (hε : (1 : ℝ) / 20 ≤ ε) :
+    ∃ c : ℕ, TableGeneratorFoolsWith ε c := by
   obtain ⟨c0, hc0⟩ := exists_isAverageCaseHard_polyEncode
   refine ⟨c0 * 23 ^ c0 + 3 * c0, fun n S m f hhard test htest => ?_⟩
   rcases Nat.eq_zero_or_pos m with rfl | hm
@@ -181,8 +190,8 @@ theorem exists_tableGenerator_fools : ∃ c : ℕ, TableGeneratorFools c := by
     simp only [h2]
     generalize tableSeedLength n S 0 = s
     cases test e
-    · simp
-    · simp [Finset.card_univ]
+    · simp; linarith
+    · simp [Finset.card_univ]; linarith
   have hs2 : 2 ≤ tableHardness S m := by unfold tableHardness; omega
   have hX1 : 1 ≤ n + S + m + 1 := by omega
   have hH : c0 * (n + tableHardness S m + 1) ^ c0 < complexity interpretation (single f) := by
@@ -210,13 +219,20 @@ theorem exists_tableGenerator_fools : ∃ c : ℕ, TableGeneratorFools c := by
     have h2 : m * (m * (2 * m + 3) + 1) ≤ 20 * (m + 1) ^ 3 := by nlinarith [Nat.zero_le (m ^ 3)]
     unfold tableHardness
     omega
-  have hmε : (m : ℝ) < 1 / 6 * (tableHardness S m : ℕ) := by
+  have hmε : (m : ℝ) < ε * (tableHardness S m : ℕ) := by
     have h1 : m + 1 ≤ (m + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
-    have h2 : 6 * m < tableHardness S m := by
+    have h2 : 20 * m < tableHardness S m := by
       unfold tableHardness
       omega
-    have h3 : (6 * m : ℝ) < (tableHardness S m : ℕ) := by exact_mod_cast h2
+    have h3 : (20 * m : ℝ) < (tableHardness S m : ℕ) := by exact_mod_cast h2
+    have h4 : (1 / 20 : ℝ) * (tableHardness S m : ℕ) ≤ ε * (tableHardness S m : ℕ) :=
+      mul_le_mul_of_nonneg_right hε (Nat.cast_nonneg _)
     linarith
   exact abs_card_div_sub_card_div_lt (tableDesign n S m) hf hsum hmε test htest
+
+/-- **The generator of a hard table fools small tests** (`TableGeneratorFools`) within error
+`1 / 6`. -/
+theorem exists_tableGenerator_fools : ∃ c : ℕ, TableGeneratorFools c :=
+  exists_tableGenerator_foolsWith (by norm_num)
 
 end Cslib.Crypto.PRG.NisanWigderson
