@@ -16,6 +16,7 @@ public import CslibFrontier.Computability.Complexity.HardnessEncoding.Program
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson
 public import CslibFrontier.Foundations.Data.BitString.List.Dot
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
+import Cslib.Crypto.Primitives.PRG.Basic
 import CslibFrontier.Computability.Circuit.Boolean.ConstDepth.Closure
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Foundations.Data.BitString.ListParity
@@ -627,45 +628,61 @@ hard-core lemma, after [Yao1982] and [Impagliazzo1995]): instantiates
 `exists_hardCoreMeasure_of_strictMajority_closed` and
 `IsHardCoreMeasureFor.card_eq_xorPower_div_le` for `ThrComputable`. If a `ThrComputable (k * n) d W`
 function `g` agrees with `xorPower f k` on strictly more than a
-`1 / 2 + ε + (1 / 2 - ε) * (1 - δ) ^ k` fraction of inputs (with `1 ≤ 3 * ε ^ 2 * δ ^ 2 * T`),
-then there exists a `ThrComputable n (d + 3) (T * (W + 1) + T)` function `h'` agreeing with `f`
-on strictly more than a `1 - δ` fraction of inputs. -/
+`1 / 2 + ε + (1 / 2 - ε) * (1 - δ) ^ k` fraction of inputs (for any `δ > 0`, `ε > 0` with
+`1 ≤ 3 * ε ^ 2 * δ ^ 2 * T`), then there exists a `ThrComputable n (d + 3) (T * (W + 1) + T)`
+function `h'` agreeing with `f` on strictly more than a `1 - δ` fraction of inputs. -/
 theorem exists_thrComputable_of_approx_xorPower {n k d W T : ℕ} {f : BooleanFunction n}
     {g : BooleanFunction (k * n)} {δ ε : ℝ}
-    (hδ : 0 < δ) (hε : 0 < ε) (hε' : ε ≤ 1 / 2) (hT : 1 ≤ 3 * ε ^ 2 * δ ^ 2 * T)
+    (hδ : 0 < δ) (hε : 0 < ε) (hT : 1 ≤ 3 * ε ^ 2 * δ ^ 2 * T)
     (hg : ThrComputable (k * n) d W g)
     (hagree : 1 / 2 + ε + (1 / 2 - ε) * (1 - δ) ^ k <
       (#{x | g x = xorPower f k x} : ℝ) / 2 ^ (k * n)) :
     ∃ h' : BooleanFunction n, ThrComputable n (d + 3) (T * (W + 1) + T) h' ∧
       1 - δ < (#{x | h' x = f x} : ℝ) / 2 ^ n := by
-  by_contra! hall
-  obtain ⟨M, hM⟩ := exists_hardCoreMeasure_of_strictMajority_closed (f := f)
-    (Small := ThrComputable n (d + 2) (W + 1)) (Large := ThrComputable n (d + 3) (T * (W + 1) + T))
-    hδ hε hT
-    (fun _ _ hjT _ hgs =>
-      (thrComputable_strictMajority hgs).mono le_rfl
-        (Nat.add_le_add (Nat.mul_le_mul_right _ hjT.le) hjT.le))
-    hall
-  have hbound := hM.card_eq_xorPower_div_le hε' k (g := g) fun i t b => by
-    let ρ : Fin (k * n) → Fin n ⊕ Bool := fun p =>
-      let q := finProdFinEquiv.symm p
-      if q.1 = i then .inl q.2 else .inr (t q.1 q.2)
-    have hsub_eq : (fun y : BitString n => g (BitString.blocksEquiv.symm (Function.update t i y)) ^^
-        b) = fun y => g (substitute ρ y) ^^ b := by
-      funext y
-      congr 2
-      funext p
-      rw [BitString.blocksEquiv_symm_apply]
-      dsimp only [substitute, ρ]
-      set q := finProdFinEquiv.symm p
-      by_cases hq : q.1 = i
-      · subst hq
-        simp only [↓reduceIte, Function.update_self, Sum.elim_inl]
-      · rw [Function.update_of_ne hq]
-        simp only [hq, ↓reduceIte, Sum.elim_inr, id_eq]
-    rw [hsub_eq]
-    exact thrComputable_xor_const (thrComputable_substitute hg ρ) b
-  exact not_lt_of_ge hbound hagree
+  rcases lt_or_ge 1 δ with hδ1 | hδ1
+  · refine ⟨fun _ => false, ⟨Unbounded.constCircuit Threshold.ofUnbounded false,
+      fun x => funext fun o => by
+        rw [Subsingleton.elim o 0, Unbounded.eval_constCircuit, single_apply],
+      (Unbounded.depth_constCircuit_le (φ := Threshold.ofUnbounded) false).trans (by omega),
+      by simp [Unbounded.constCircuit, Unbounded.signature]⟩, ?_⟩
+    linarith [show (0 : ℝ) ≤ (#{x | false = f x} : ℝ) / 2 ^ n by positivity]
+  rcases le_or_gt ε (1 / 2) with hε' | hε'
+  · by_contra! hall
+    obtain ⟨M, hM⟩ := exists_hardCoreMeasure_of_strictMajority_closed (f := f)
+      (Small := ThrComputable n (d + 2) (W + 1))
+      (Large := ThrComputable n (d + 3) (T * (W + 1) + T))
+      hδ hε hT
+      (fun _ _ hjT _ hgs =>
+        (thrComputable_strictMajority hgs).mono le_rfl
+          (Nat.add_le_add (Nat.mul_le_mul_right _ hjT.le) hjT.le))
+      hall
+    have hbound := hM.card_eq_xorPower_div_le hε' k (g := g) fun i t b => by
+      let ρ : Fin (k * n) → Fin n ⊕ Bool := fun p =>
+        let q := finProdFinEquiv.symm p
+        if q.1 = i then .inl q.2 else .inr (t q.1 q.2)
+      have hsub_eq : (fun y : BitString n =>
+            g (BitString.blocksEquiv.symm (Function.update t i y)) ^^ b) =
+          fun y => g (substitute ρ y) ^^ b := by
+        funext y
+        congr 2
+        funext p
+        rw [BitString.blocksEquiv_symm_apply]
+        dsimp only [substitute, ρ]
+        set q := finProdFinEquiv.symm p
+        by_cases hq : q.1 = i
+        · subst hq
+          simp only [↓reduceIte, Function.update_self, Sum.elim_inl]
+        · rw [Function.update_of_ne hq]
+          simp only [hq, ↓reduceIte, Sum.elim_inr, id_eq]
+      rw [hsub_eq]
+      exact thrComputable_xor_const (thrComputable_substitute hg ρ) b
+    exact not_lt_of_ge hbound hagree
+  · have hpow : (1 - δ) ^ k ≤ 1 := pow_le_one₀ (by linarith) (by linarith)
+    have hcard : #{x | g x = xorPower f k x} ≤ 2 ^ (k * n) :=
+      (card_le_card (subset_univ _)).trans_eq (by rw [card_univ, BitString.card])
+    have hfrac : (#{x | g x = xorPower f k x} : ℝ) / 2 ^ (k * n) ≤ 1 :=
+      div_le_one_of_le₀ (by exact_mod_cast hcard) (by positivity)
+    nlinarith
 
 /-! ### Piece 5: Stage 4 — Threshold-circuit Nisan–Wigderson reconstruction -/
 
@@ -907,9 +924,10 @@ explicit wire/depth constants, built after [BabaiFortnowNisanWigderson1993], [Ya
 [NisanWigderson1994], [Impagliazzo1995], [ShaltielViola2010], and [ChenTell2019]).
 
 If a threshold circuit `T` of depth `≤ d₀` and wire count `≤ W` distinguishes
-`NisanWigderson.generator D (multilinearXorFun f M)` from uniform with advantage at least `1 / 6`,
-then `f` is computed exactly by a threshold circuit of depth at most `d₀ + 18` and wire count at
-most `2 ^ 36 * (ℓ₀ + 2) ^ 6 * (M + 2) ^ 2 * (W + M * (a + 1) * 2 ^ a + 2)`.
+`NisanWigderson.generator D (multilinearXorFun f M)` from uniform with advantage at least `1 / 6`
+(which automatically implies `1 ≤ M`), then `f` is computed exactly by a threshold circuit of depth
+at most `d₀ + 18` and wire count at most
+`2 ^ 36 * (ℓ₀ + 2) ^ 6 * (M + 2) ^ 2 * (W + M * (a + 1) * 2 ^ a + 2)`.
 
 **Regime note:** relative to the brute-force `O(ℓ₀ * 2 ^ ℓ₀)` DNF circuit bound on `ℓ₀`-bit
 functions, the wire bound is nontrivial in the standard NW parameter regime where
@@ -917,7 +935,7 @@ functions, the wire bound is nontrivial in the standard NW parameter regime wher
 `a = O(log M)` and polynomial `M, W` vs. superpolynomial `2 ^ ℓ₀`, or `2 ^ ℓ₀ = n ^ (1 + Ω(1))`
 with small-overlap designs). -/
 theorem exists_thrCircuit_of_nw_distinguisher_multilinearXor
-    {ℓ₀ M ℓ_seed a d₀ W : ℕ} (hM : 1 ≤ M)
+    {ℓ₀ M ℓ_seed a d₀ W : ℕ}
     (f : BooleanFunction ℓ₀)
     (D : NisanWigderson.Design ℓ_seed (multilinearXorInputLen ℓ₀ M) a M)
     (T : Circuit Threshold.signature M 1) (hd₀ : T.depth ≤ d₀) (hW : T.totalFanIn ≤ W)
@@ -928,6 +946,12 @@ theorem exists_thrCircuit_of_nw_distinguisher_multilinearXor
       C.depth ≤ d₀ + 18 ∧
       C.totalFanIn ≤ 2 ^ 36 * (ℓ₀ + 2) ^ 6 * (M + 2) ^ 2 * (W + M * (a + 1) * 2 ^ a + 2) := by
   classical
+  have hM : 1 ≤ M := Nat.pos_of_ne_zero fun hM0 => by
+    subst hM0
+    rw [show (fun y => PMF.pure (T.eval Threshold.interpretation y 0)) =
+        fun _ => PMF.pure (T.eval Threshold.interpretation Fin.elim0 0) from
+      funext fun y => by rw [Subsingleton.elim y Fin.elim0], Generator.advantage_const] at hadv
+    norm_num at hadv
   let p := multilinearXorParams ℓ₀ M
   obtain ⟨hw2, hq, _, hw_le⟩ := multilinearXorParams_w_bounds ℓ₀ M
   have hw0 : p.w ≠ 0 := Nat.ne_of_gt (lt_of_lt_of_le (by decide) hw2)
@@ -938,20 +962,17 @@ theorem exists_thrCircuit_of_nw_distinguisher_multilinearXor
   let δ : ℝ := 1 / (N : ℝ)
   let ε : ℝ := 1 / (12 * (M : ℝ))
   let Thc : ℕ := 48 * 1024 ^ 2 * M ^ 2 * (ℓ₀ + 1) ^ 2
-  have hε' : ε ≤ 1 / 2 := by
-    rw [show ε = 1 / (12 * (M : ℝ)) from rfl, div_le_div_iff₀ (by positivity) (by norm_num)]
-    cast_linarith
   have hThc : 1 ≤ 3 * ε ^ 2 * δ ^ 2 * (Thc : ℝ) := by
     suffices 3 * ε ^ 2 * δ ^ 2 * (Thc : ℝ) = 1 from this.ge
     dsimp only [ε, δ, N, Thc]
     push_cast
     field_simp
     ring
+  have hN1 : (1 : ℝ) ≤ (N : ℝ) := by exact_mod_cast (show 1 ≤ N by omega)
+  have h1sub : 0 ≤ 1 - δ := sub_nonneg.2 (div_le_one_of_le₀ hN1 (by positivity))
   have hpow_le : (1 - δ) ^ p.k ≤ ε := by
     rw [show p.k = N * t from rfl, pow_mul]
-    have hN1 : (1 : ℝ) ≤ (N : ℝ) := by exact_mod_cast (show 1 ≤ N by omega)
-    refine (pow_le_pow_left₀
-      (pow_nonneg (sub_nonneg.2 (div_le_one_of_le₀ hN1 (by positivity))) N)
+    refine (pow_le_pow_left₀ (pow_nonneg h1sub N)
       ((Real.one_sub_div_pow_le_exp_neg hN1).trans Real.exp_neg_one_lt_half.le) t).trans ?_
     rw [one_div_pow, one_div_le_one_div (by positivity) (by positivity)]
     exact_mod_cast (Nat.lt_pow_succ_log_self one_lt_two (12 * M)).le
@@ -959,16 +980,14 @@ theorem exists_thrCircuit_of_nw_distinguisher_multilinearXor
     (BinaryField.embed hw0 (Nat.pos_of_ne_zero hw0)) (asUnitBlocks f)
   have hstrict_agree : 1 / 2 + ε + (1 / 2 - ε) * (1 - δ) ^ p.k <
       (#{x | g' x = xorPower innerH p.k x} : ℝ) / 2 ^ (p.k * (ℓ₀ * p.w + p.w)) := by
-    have h1 : (1 / 2 - ε) * (1 - δ) ^ p.k ≤ (1 / 2) * ε :=
-      (mul_le_mul_of_nonneg_left hpow_le (by linarith)).trans
-        (by nlinarith [show (0 : ℝ) < ε from one_div_pos.2 (by positivity)])
-    have : (0 : ℝ) < 1 / (M : ℝ) := by positivity
-    exact lt_of_lt_of_le (by
-      linarith [show ε = (1 / 12) * (1 / (M : ℝ)) by ring,
-        show (1 / 6 : ℝ) / (M : ℝ) = (1 / 6) * (1 / (M : ℝ)) by ring]) hg'_agree
+    have hε_pos : (0 : ℝ) < ε := one_div_pos.2 (by positivity)
+    have h2ε : (1 / 6 : ℝ) / (M : ℝ) = 2 * ε := by
+      dsimp only [ε]
+      ring
+    exact lt_of_lt_of_le (by nlinarith [pow_nonneg h1sub p.k]) hg'_agree
   obtain ⟨H_circ, hH_thr, hH_agree⟩ := exists_thrComputable_of_approx_xorPower
     (one_div_pos.2 (by positivity)) (one_div_pos.2 (by positivity))
-    hε' hThc hg'_thr hstrict_agree
+    hThc hg'_thr hstrict_agree
   obtain ⟨G, hG_thr, hG_err⟩ :=
     exists_thrComputable_approx_truthTableExtension_of_approx_hardnessEncode
       hw0 (Nat.pos_of_ne_zero hw0) (asUnitBlocks f) H_circ hH_thr (by
