@@ -35,8 +35,8 @@ example :
   have hfa : ForallSeparates (hornerDFA 0 2 (by decide)) [false, true] [true, false] :=
     (hornerDFA_forallSeparates_iff_existsSeparates 0 2 (by decide)
       (s := [false, true]) (t := [true, false]) rfl).mpr hex
-  have hle : hornerDist [false, true] [true, false] ≤ 2 :=
-    hornerDist_le_of_existsSeparates (by decide) (by decide) hex
+  have hle : hornerDist [false, true] [true, false] ≤ 2 := by
+    exact_mod_cast hornerDist_le_of_existsSeparates (by decide) (by decide) hex
   have hge : 2 ≤ hornerDist [false, true] [true, false] :=
     two_le_hornerDist (by decide)
   exact ⟨hfa, le_antisymm hle hge⟩
@@ -67,10 +67,36 @@ example :
       refine List.ext_getElem (hx.trans hy.symm) fun i _ _ ↦ Subsingleton.elim _ _)
   have hbool_le : maxForallSepDist Bool 1 ≤ 2 :=
     (maxForallSepDist_le_hornerSepDist Bool 1).trans (hornerSepDist_le_two_mul 1)
-  have hbool_ge : 2 ≤ maxForallSepDist Bool 1 :=
-    (two_le_forallSepDist (x := [false]) (y := [true]) (by decide)).trans
-      (forallSepDist_le_maxForallSepDist rfl)
+  have hbool_ge : 2 ≤ maxForallSepDist Bool 1 := by
+    have h1 := (two_le_forallSepDist (x := [false]) (y := [true]) (by decide)).trans
+      (forallSepDist_le_maxForallSepDist rfl (by decide))
+    exact_mod_cast h1
   exact ⟨hunit, le_antisymm hbool_le hbool_ge⟩
+
+-- Equal-word separation distances evaluate to `⊤` (no separating DFA exists), whereas distinct
+-- equal-length pairs remain finite and obey the `2 * n` and worst-case bounds.
+example :
+    forallSepDist ([] : List Bool) [] = ⊤ ∧
+      forallSepDist [()] [()] = ⊤ ∧
+      hornerDist [] [] = ⊤ ∧
+      hornerDist [false] [true] ≤ 2 ∧
+      forallSepDist [false] [true] ≤ maxForallSepDist Bool 1 := by
+  refine ⟨forallSepDist_self [], forallSepDist_self [()], hornerDist_self [], ?_, ?_⟩
+  · exact_mod_cast hornerDist_le_two_mul (s := [false]) (t := [true]) rfl (by decide)
+  · exact forallSepDist_le_maxForallSepDist (x := [false]) (y := [true]) rfl (by decide)
+
+-- `forallSepDist_eq_top_iff`, `hornerDist_eq_top_iff`, `forallSepDist_lt_top`, `hornerDist_lt_top`,
+-- and unconditional `forallSepDist_le_hornerDist` on both equal and distinct words.
+example :
+    forallSepDist [false] [false] = ⊤ ∧
+      hornerDist [true] [true] = ⊤ ∧
+      forallSepDist [false] [true] < ⊤ ∧
+      hornerDist [false] [true] < ⊤ ∧
+      forallSepDist ([] : List Bool) [] ≤ hornerDist [] [] ∧
+      forallSepDist [false, true] [true, false] ≤ hornerDist [false, true] [true, false] :=
+  ⟨forallSepDist_eq_top_iff.mpr rfl, hornerDist_eq_top_iff.mpr rfl,
+    forallSepDist_lt_top (by decide), hornerDist_lt_top (by decide),
+    forallSepDist_le_hornerDist rfl, forallSepDist_le_hornerDist rfl⟩
 
 end CslibFrontierTests.Computability.Automata.SeparatingWords.Horner
 

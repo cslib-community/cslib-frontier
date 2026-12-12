@@ -60,10 +60,12 @@ register_result "horner-separation-linear-bound" where
     Read Tran (2023), arXiv:2309.02766, §3.1, Lemma 2, p. 248 and Definitions 2–3, opening \
     ExistsSeparates, ForallSeparates, hornerDFA, hornerDist, and hornerSepDist. This records \
     source review, not revision approval."
-  scope := "Two equal-length binary words of length n over the exact admissible parameter range \
-    0 ≤ b < m ≤ 2 * n. Universal separation requires distinct end states from every common \
-    start state (Definition 2), where equal lengths cause the initial-state term i * b ^ n to \
-    cancel. The resource is deterministic DFA state count."
+  scope := "Two distinct equal-length binary words of length n over the exact admissible parameter \
+    range 0 ≤ b < m ≤ 2 * n; hornerDist is ℕ∞-valued (returning ⊤ on equal words), so \
+    hornerDist_le_two_mul assumes s ≠ t while hornerSepDist n maximizes over distinct pairs. \
+    Universal separation requires distinct end states from every common start state \
+    (Definition 2), where equal lengths cause the initial-state term i * b ^ n to cancel. The \
+    resource is deterministic DFA state count."
 
 register_result "universal-start-separation-alphabet-independence" where
   title := "Alphabet-size independence of universal-start DFA word separation"
@@ -108,8 +110,8 @@ register_result "horner-separation-counting-lower-bound" where
     Read Tran (2023), arXiv:2309.02766, §3.2, Theorem 1, p. 249 and Definition 3, opening \
     hornerDist and hornerSepDist. This records source review, not revision approval."
   scope := "hornerDist minimizes deterministic state count over Horner automata H_{b,m} \
-    (0 ≤ b < m) and hornerSepDist n maximizes over distinct equal-length binary word pairs of \
-    length n (Definition 3). hornerSepDist_isBigOmega states the binary-logarithm bound \
-    √(n / log₂ n) =O[atTop] hornerSepDist at infinity; hornerSepDist_lower_bound gives the \
-    explicit constant √(4 ln 2 / 27) against √(n / ln n) for all n ≥ 2 (avoiding a zero \
-    logarithm at n = 1). The resource is deterministic DFA state count."
+    (0 ≤ b < m) in ℕ∞ (returning ⊤ on equal words) and hornerSepDist n maximizes over distinct \
+    equal-length binary word pairs of length n (Definition 3). hornerSepDist_isBigOmega states the \
+    binary-logarithm bound √(n / log₂ n) =O[atTop] hornerSepDist at infinity; \
+    hornerSepDist_lower_bound gives the explicit constant √(4 ln 2 / 27) against √(n / ln n) for \
+    all n ≥ 2 (avoiding a zero logarithm at n = 1). The resource is deterministic DFA state count."

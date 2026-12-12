@@ -890,19 +890,24 @@ private theorem hornerDist_le_of_prod_le {c_phi : ℝ} (hc_phi : 0 < c_phi) {n K
 
 private theorem hornerDist_sub_one_le_of_large {c_phi : ℝ} (hc_phi : 0 < c_phi)
     (h_tot : ∀ m : ℕ, 3 ≤ m → c_phi * m / Real.log (Real.log m) ≤ (Nat.totient m : ℝ))
-    {n : ℕ} {s t : List Bool} (hn256 : 256 ≤ n) (hs : s.length = n) (ht : t.length = n)
-    (hne : s ≠ t) (hlogn_ge4 : 4 ≤ Real.log (n : ℝ))
+    {n d : ℕ} {s t : List Bool} (hn256 : 256 ≤ n) (hs : s.length = n) (ht : t.length = n)
+    (hne : s ≠ t) (hd_eq : hornerDist s t = (d : ℕ∞)) (hlogn_ge4 : 4 ≤ Real.log (n : ℝ))
     (hloglog_ge1 : 1 ≤ Real.log (Real.log (n : ℝ)))
-    (hK_ge : 40 * Real.sqrt n ≤ ((hornerDist s t - 1 : ℕ) : ℝ))
+    (hK_ge : 40 * Real.sqrt n ≤ ((d - 1 : ℕ) : ℝ))
     (hpi_upper : (Nat.primeCounting (⌊Real.sqrt n⌋₊ + 1) : ℝ) ≤
       6 * Real.sqrt n / Real.log (n : ℝ)) :
-    ((hornerDist s t - 1 : ℕ) : ℝ) ≤
+    ((d - 1 : ℕ) : ℝ) ≤
       (8 / (c_phi * Real.log 2)) * Real.sqrt n * Real.log n * Real.log (Real.log n) := by
-  set d := hornerDist s t
   set K := d - 1
   have hlen : s.length = t.length := hs.trans ht.symm
-  have hd_le_2n : d ≤ 2 * n := by simpa [hs] using hornerDist_le_two_mul hlen
-  have hd_ge2 : 2 ≤ d := two_le_hornerDist hne
+  have hd_le_2n : d ≤ 2 * n := by
+    have hle := hornerDist_le_two_mul hlen hne
+    rw [hd_eq, hs] at hle
+    exact ENat.natCast_le_natCast.mp hle
+  have hd_ge2 : 2 ≤ d := by
+    have h2 := two_le_hornerDist hne
+    rw [hd_eq] at h2
+    exact_mod_cast h2
   set S : Finset ℕ := Nat.primesLE K \ Nat.primesLE (⌊Real.sqrt n⌋₊ + 1)
   have hS_card := card_primes_sdiff_sqrt_ge hn256 (by omega) hK_ge hpi_upper
   set P : ℤ[X] := binaryPoly s - binaryPoly t
@@ -923,7 +928,10 @@ private theorem hornerDist_sub_one_le_of_large {c_phi : ℝ} (hc_phi : 0 < c_phi
     linarith [Real.sqrt_le_sqrt (Nat.cast_le.mpr hP_deg), hS_ge_n p hp]
   have hS_van : ∀ p ∈ S, VanishesMod P p := fun p hp ↦
     vanishesMod_sub_binaryPoly_of_lt_hornerDist (hS_prime p hp)
-      (by have := Nat.le_of_mem_primesLE (Finset.mem_sdiff.mp hp).1; omega)
+      (by
+        have hpK := Nat.le_of_mem_primesLE (Finset.mem_sdiff.mp hp).1
+        rw [hd_eq]
+        exact_mod_cast (by omega : p < d))
   have hsum_le_n : (∑ p ∈ S, (Nat.totient (p - 1) : ℝ)) ≤ n := by
     exact_mod_cast (sum_totient_le_natDegree_of_vanishesMod hP_ne
       (abs_coeff_sub_binaryPoly_le_one s t) S hS_prime hS_ge hS_van).trans hP_deg
@@ -943,7 +951,8 @@ private theorem hornerDist_sub_one_le_of_large {c_phi : ℝ} (hc_phi : 0 < c_phi
 private theorem hornerDist_upper_bound_large :
     ∃ C : ℝ, 0 < C ∧ ∃ N₀ : ℕ, 256 ≤ N₀ ∧ ∀ n : ℕ, N₀ ≤ n →
       ∀ s t : List Bool, s.length = n → t.length = n → s ≠ t →
-        (hornerDist s t : ℝ) ≤ C * Real.sqrt n * Real.log n * Real.log (Real.log n) := by
+        ∃ d : ℕ, hornerDist s t = (d : ℕ∞) ∧
+          (d : ℝ) ≤ C * Real.sqrt n * Real.log n * Real.log (Real.log n) := by
   obtain ⟨c_phi, hc_phi, h_tot⟩ := exists_pos_mul_div_log_log_le_totient
   have h_eps_pos : (0 : ℝ) < 2 - Real.log 4 := by real_log [Real.log_two_lt_d9]
   obtain ⟨X₀, hX₀⟩ := eventually_atTop.mp (Chebyshev.eventually_primeCounting_le h_eps_pos)
@@ -958,7 +967,8 @@ private theorem hornerDist_upper_bound_large :
   have hloglog_ge1 : 1 ≤ Real.log (Real.log (n : ℝ)) :=
     (Real.le_log_iff_exp_le (by linarith)).mpr
       ((Real.exp_one_lt_d9.le.trans (by norm_num : (2.7182818286 : ℝ) ≤ 4)).trans hlogn_ge4)
-  set d := hornerDist s t
+  obtain ⟨d, _, _, hd_eq, _, _⟩ := hornerDist_spec hne
+  refine ⟨d, hd_eq, ?_⟩
   set K := d - 1
   have hd_real : (d : ℝ) ≤ (K : ℝ) + 1 := by exact_mod_cast (show d ≤ K + 1 by omega)
   have hsqrt_ge1 : (1 : ℝ) ≤ Real.sqrt n := by
@@ -971,7 +981,7 @@ private theorem hornerDist_upper_bound_large :
           gcongr
           · exact le_max_right _ _
           · linarith
-  · have hK_bound := hornerDist_sub_one_le_of_large hc_phi h_tot hn256 hs ht hne hlogn_ge4
+  · have hK_bound := hornerDist_sub_one_le_of_large hc_phi h_tot hn256 hs ht hne hd_eq hlogn_ge4
       hloglog_ge1 (le_of_not_gt hK_small)
       (primeCounting_sqrt_add_one_le hX₀ hn256 ((le_max_right _ _).trans hn))
     have h1_le : (1 : ℝ) ≤ 1 * Real.sqrt n * Real.log n * Real.log (Real.log n) := by
@@ -1000,7 +1010,10 @@ theorem hornerSepDist_isBigO :
   have hloglog_ge : 0 ≤ Real.log (Real.log (n : ℝ)) := Real.log_nonneg hlogn_ge
   have hR_nonneg : 0 ≤ C * Real.sqrt n * Real.log n * Real.log (Real.log n) := by positivity
   have hle : hornerSepDist n ≤ ⌊C * Real.sqrt n * Real.log n * Real.log (Real.log n)⌋₊ :=
-    hornerSepDist_le fun s t hs ht hne ↦ Nat.le_floor (hbound n hn s t hs ht hne)
+    hornerSepDist_le fun s t hs ht hne ↦ by
+      obtain ⟨d, hd, hbound_d⟩ := hbound n hn s t hs ht hne
+      rw [hd]
+      exact ENat.natCast_le_natCast.mpr (Nat.le_floor hbound_d)
   have hbound_n := (Nat.cast_le.mpr hle).trans (Nat.floor_le hR_nonneg)
   rw [Real.norm_of_nonneg (Nat.cast_nonneg _), Real.norm_of_nonneg (by positivity)]
   simpa only [mul_assoc] using hbound_n
