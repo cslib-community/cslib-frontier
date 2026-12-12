@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Layout
-public import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
+public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
 import CslibFrontier.Tactic.WramOmega
 

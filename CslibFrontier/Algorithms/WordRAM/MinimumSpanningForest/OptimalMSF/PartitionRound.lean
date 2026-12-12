@@ -10,12 +10,9 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Layout
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.BoruvkaStages
 public import CslibFrontier.Computability.WordRAM.Realization.While
-import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contraction.Robust
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Decomp
-import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Components
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.BaseOps
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.PartitionEval
-import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.Bridges
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.Outer
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.Subperm
@@ -60,6 +57,10 @@ preserve `MSFLiftInv`, preserve `tableFrontier` and already-written selected edg
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.pr02LoopBodyProg_spec`: framed specification
   for `pr02LoopBodyProg` establishing `MSFLiftInv` preservation, halving/potential drop, and tight
   `Set.Ico (env.selBuf + st.selLen) (env.selBuf + es.length)` framing.
+* `Cslib.Algorithms.WordRAM.MinimumSpanningForest.pr02OuterLoop_spec`: framed potential
+  specification for the `boundedWhile` Borůvka–partition outer loop over `pr02LoopBodyProg`,
+  establishing the dense/small exit condition in
+  `O(es₀.length + n₀ + optDepthMN es₀.length n₀)` memory operations.
 
 ## References
 

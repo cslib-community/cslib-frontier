@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Driver
+import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Dedup
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Tactic.Realize
 import CslibFrontierTests.Algorithms.WordRAM.MinimumSpanningForest.GraphOpsTestSupport

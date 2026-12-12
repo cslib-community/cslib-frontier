@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contraction.Threshold
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.Driver
-import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 
 /-!
 # Tests for Optimal MSF Driver and Theorem 5.8

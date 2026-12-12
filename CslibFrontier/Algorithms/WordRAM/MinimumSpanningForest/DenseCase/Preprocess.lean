@@ -7,7 +7,8 @@ Authors: vvauted, Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Compaction
+public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.IndexedEdges
+import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Compaction
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Dedup
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop

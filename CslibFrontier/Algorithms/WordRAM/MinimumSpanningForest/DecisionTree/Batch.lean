@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Eval
-import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Components
+import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Compaction
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
@@ -30,7 +30,7 @@ return a compacted `GraphSlice` in `O(n + ∑ m_i + ∑ optDepth C_i + k)` total
 
 Reuses `evalDecisionTreeWithSlotMapProg` / `evalDecisionTreeWithSlotMapProg_spec` from
 `DecisionTree.Eval`, `compactVertices_isSimple` / `compactVertices_isMinSpanningForest` from
-`GraphOps.Components`, `fillConstProg` / `fillConstProg_spec` from `ArrayOps`,
+`GraphOps.Compaction`, `fillConstProg` / `fillConstProg_spec` from `Realization.ArrayFill`,
 `word_enc_structure` encodings, and the `Memory.FramedTriple` loop and call rules of
 `Realization.FramedLoop` (`FramedTriple.iterate`, `FramedTriple.iterate_potential`, `framed_walk`).
 

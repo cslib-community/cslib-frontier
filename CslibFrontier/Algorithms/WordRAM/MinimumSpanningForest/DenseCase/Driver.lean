@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Phase
-public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Dedup
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Preprocess
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Boruvka
+import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Compaction
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize

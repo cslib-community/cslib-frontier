@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Layout
-public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Compaction
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.Bridges
 public import CslibFrontier.Foundations.Data.Nat.IterLog
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Eval
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Driver
+import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Compaction
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.BaseOps
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.Subperm

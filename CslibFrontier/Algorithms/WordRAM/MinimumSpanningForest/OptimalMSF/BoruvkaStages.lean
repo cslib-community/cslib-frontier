@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Dedup
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Boruvka
-import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Components
+import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Compaction
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.BaseOps
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
@@ -50,8 +50,6 @@ on general non-isolated multigraphs (`n ≤ 2m`):
   `Cslib.Algorithms.WordRAM.MinimumSpanningForest.BoruvkaStageResult`,
   `Cslib.Algorithms.WordRAM.MinimumSpanningForest.encBoruvkaStageResult`: flat 5-word input and
   4-word result bundles for `boruvkaThreeStageProg`.
-* `Cslib.Algorithms.WordRAM.MinimumSpanningForest.BoruvkaStagePost`: shared framed postcondition
-  for 1-, 2-, and 3-stage Borůvka contraction specs.
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.boruvkaThreeStageProg`,
   `Cslib.Algorithms.WordRAM.MinimumSpanningForest.boruvkaThreeStageProgSafe`: three-round Borůvka
   contraction stage and its closed-form Word-RAM safety domain.

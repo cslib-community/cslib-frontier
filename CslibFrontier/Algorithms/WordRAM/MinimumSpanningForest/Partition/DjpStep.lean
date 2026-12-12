@@ -548,14 +548,6 @@ theorem partCopyIndexedEdge_spec {w srcBase dstBase srcIdx dstIdx : ℕ} {s : Me
     hst ▸ hfr_w, hst ▸ hwf_w, fun a ha => hst ▸ hmod_w a ha, hst ▸ h0, hst ▸ h1, hst ▸ h2,
     hst ▸ h3⟩
 
-/-- Name the realization result and final state of a sub-program together with a framed triple
-fixing them, for composing sequential stages without repeating the sub-program expression. -/
-theorem stage_triple {α : Type} {w : ℕ} {s : Memory.State} {p : Memory.Prog α}
-    (hv : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p)) :
-    ∃ r t, (Memory.spec 0).clientResult s p = r ∧ (Memory.spec 0).clientState s p = t ∧
-      FramedTriple w s p (memoryCost p s) Set.univ fun r' t' => r' = r ∧ t' = t :=
-  ⟨_, _, rfl, rfl, FramedTriple.univ_of_realization hv le_rfl rfl rfl⟩
-
 /-- Framed specification of `partCopyIndexedEdge` copying input edge `e` into slot `c` of a
 stride-4 output array at `dst`. -/
 theorem partCopyIndexedEdge_framed {w n : ℕ} (L : PartLayout w n) {t : Memory.State}

@@ -35,8 +35,6 @@ maintaining minimum-weight representatives across a lexicographically sorted edg
 
 ## Main results
 
-* `Cslib.Algorithms.WordRAM.MinimumSpanningForest.eq_dedupSimpleEdges_of_pairMin`: ordered
-  minimum representatives match `dedupSimpleEdges` exactly.
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.DedupScanPrefix.init`,
   `DedupScanPrefix.step_samePair`, `DedupScanPrefix.step_newPair`, `DedupScanPrefix.finish`:
   initialization, same-pair / new-pair transitions, and finalization of the deduplication scan.
