@@ -272,8 +272,7 @@ variable {k : ℕ} {State : Type} [Fintype State]
 -/
 private noncomputable def stepEntryPred (B n : ℕ) (r : Register k → ℕ) (symbol : Option Bool)
     (t : Instruction k State) : Bool :=
-  let (_, _, _, act) := t
-  let nxt := nextRegisters n r act
+  let nxt := nextRegisters n r t.action
   matchesEntry n r symbol t && fitsB B nxt &&
     valid (k := k) (State := State) B n (Cslib.Radix.pack B nxt)
 
@@ -283,8 +282,7 @@ private noncomputable def findStepTarget (B n : ℕ) (r : Register k → ℕ) (s
   | [] => none
   | t :: ts =>
     if stepEntryPred (State := State) B n r symbol t then
-      let (_, _, _, act) := t
-      some (Cslib.Radix.pack B (nextRegisters n r act))
+      some (Cslib.Radix.pack B (nextRegisters n r t.action))
     else
       findStepTarget B n r symbol ts
 
@@ -293,7 +291,7 @@ private theorem findStepTarget_eq_some_imp {B n v : ℕ} {r : Register k → ℕ
     ∀ {l : List (Instruction k State)},
       findStepTarget (State := State) B n r symbol l = some v →
         ∃ t ∈ l, stepEntryPred (State := State) B n r symbol t = true ∧
-          v = Cslib.Radix.pack B (nextRegisters n r t.2.2.2)
+          v = Cslib.Radix.pack B (nextRegisters n r t.action)
   | [], h => by simp [findStepTarget] at h
   | t :: ts, h => by
     dsimp only [findStepTarget] at h
@@ -399,7 +397,7 @@ theorem stepTargetWithSymbol_budget (tm : MultiTapeTM k Bool State)
     induction l with
     | nil => exact budget_const none
     | cons t ts ih =>
-      have hnxt := nextRegisters_budget hn hr t.2.2.2
+      have hnxt := nextRegisters_budget hn hr t.action
       have hpack := pack_inSpace hB hnxt
       have := matchesEntry_budget hn hr hs t
       have := fitsB_budget hB hnxt
@@ -516,27 +514,25 @@ inductive PredRecipe (k : ℕ) (State : Type)
 
 /-- Reconstruct candidate source registers from target registers `rv` for a transition recipe. -/
 private noncomputable def predRegisters (rv : Register k → ℕ) (t : Instruction k State)
-    (altInput : Bool) (prevOutput : Fin 3) : Register k → ℕ :=
-  let (qSrc, _, workObs, act) := t
-  fun reg => match reg with
-    | .inputPos =>
-      match act.inputTape with
-      | .neg => if altInput then rv .inputPos else rv .inputPos + 1
-      | .zero => rv .inputPos
-      | .pos => if altInput then rv .inputPos else rv .inputPos - 1
-    | .control => stateCode (some qSrc)
-    | .output => prevOutput.val
-    | .head i => symbolCode (workObs i)
-    | .left i =>
-      match (act.workTapes i).2 with
-      | .neg => rv (.head i) + 3 * rv (.left i)
-      | .zero => rv (.left i)
-      | .pos => rv (.left i) / 3
-    | .right i =>
-      match (act.workTapes i).2 with
-      | .neg => rv (.right i) / 3
-      | .zero => rv (.right i)
-      | .pos => rv (.head i) + 3 * rv (.right i)
+    (altInput : Bool) (prevOutput : Fin 3) : Register k → ℕ
+  | .inputPos =>
+    match t.action.inputTape with
+    | .neg => if altInput then rv .inputPos else rv .inputPos + 1
+    | .zero => rv .inputPos
+    | .pos => if altInput then rv .inputPos else rv .inputPos - 1
+  | .control => stateCode (some t.state)
+  | .output => prevOutput.val
+  | .head i => symbolCode (t.workTapes i)
+  | .left i =>
+    match (t.action.workTapes i).2 with
+    | .neg => rv (.head i) + 3 * rv (.left i)
+    | .zero => rv (.left i)
+    | .pos => rv (.left i) / 3
+  | .right i =>
+    match (t.action.workTapes i).2 with
+    | .neg => rv (.right i) / 3
+    | .zero => rv (.right i)
+    | .pos => rv (.head i) + 3 * rv (.right i)
 
 /-- Evaluate a predecessor recipe at radix `B` on target compact ID `v`. -/
 noncomputable def evalPredRecipe : PredRecipe k State → ℕ → ℕ → ℕ
@@ -572,36 +568,35 @@ theorem inPortBound_pos (machine : MultiTapePTM k Bool State) : 0 < inPortBound 
   simp [inPortBound, predRecipes]
 
 private theorem predRegisters_eq_of_step {B n : ℕ} {r : Register k → ℕ} {symbol : Option Bool}
-    {t : Instruction k State} (hB : 0 < B)
+    {t : Instruction k State}
     (hin_lt : r .inputPos < n + 2) (hout_lt : r .output < 3)
     (hm : matchesEntry n r symbol t = true)
-    (hf : fitsB B (nextRegisters n r t.2.2.2) = true) :
+    (hf : fitsB B (nextRegisters n r t.action) = true) :
     ∃ (altInput : Bool) (prevOutput : Fin 3),
-      predRegisters (readRegisters (k := k) B (Cslib.Radix.pack B (nextRegisters n r t.2.2.2)))
+      predRegisters (readRegisters (k := k) B (Cslib.Radix.pack B (nextRegisters n r t.action)))
         t altInput prevOutput = r := by
-  let (qSrc, inObs, workObs, act) := t
-  have hfits : ∀ reg : Register k, nextRegisters n r act reg < B := by
+  have hfits : ∀ reg : Register k, nextRegisters n r t.action reg < B := by
     intro reg
     simp only [fitsB, List.all_eq_true, Finset.mem_toList, Finset.mem_univ,
       decide_eq_true_eq] at hf
     exact hf reg trivial
   have hrv : ∀ reg : Register k,
-      readRegisters (k := k) B (Cslib.Radix.pack B (nextRegisters n r act)) reg =
-        nextRegisters n r act reg :=
-    fun reg => Cslib.Radix.component_pack hB hfits reg
+      readRegisters (k := k) B (Cslib.Radix.pack B (nextRegisters n r t.action)) reg =
+        nextRegisters n r t.action reg :=
+    fun reg => Cslib.Radix.component_pack hfits reg
   simp only [matchesEntry, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
     List.mem_ofFn, id_eq] at hm
   obtain ⟨⟨hctrl, _⟩, hheads⟩ := hm
   let prevOutput : Fin 3 := ⟨r .output, hout_lt⟩
   let altInput : Bool :=
-    match act.inputTape with
+    match t.action.inputTape with
     | .neg => decide (r .inputPos = 0)
     | .zero => false
     | .pos => decide (r .inputPos = n + 1)
   have hwrite_div (i : Fin k) (x : ℕ) :
-      ((act.workTapes i).1.elim (r (.head i)) symbolCode + 3 * x) / 3 = x := by
-    have hlt : (act.workTapes i).1.elim (r (.head i)) symbolCode < 3 := by
-      rcases (act.workTapes i).1 with _ | b
+      ((t.action.workTapes i).1.elim (r (.head i)) symbolCode + 3 * x) / 3 = x := by
+    have hlt : (t.action.workTapes i).1.elim (r (.head i)) symbolCode < 3 := by
+      rcases (t.action.workTapes i).1 with _ | b
       · rw [Option.elim_none, of_decide_eq_true (hheads _ ⟨i, rfl⟩)]
         exact symbolCode_lt _
       · exact symbolCode_lt b
@@ -611,7 +606,7 @@ private theorem predRegisters_eq_of_step {B n : ℕ} {r : Register k → ℕ} {s
   | inputPos =>
     dsimp only [predRegisters, altInput]
     rw [hrv .inputPos]
-    cases hm_in : act.inputTape <;> simp only [nextRegisters, inputMove, hm_in]
+    cases hm_in : t.action.inputTape <;> simp only [nextRegisters, inputMove, hm_in]
     · rcases Nat.eq_zero_or_pos (r .inputPos) with h0 | hpos
       · simp [h0]
       · simp only [Nat.ne_of_gt hpos, decide_false, Bool.false_eq_true, ↓reduceIte]
@@ -631,14 +626,14 @@ private theorem predRegisters_eq_of_step {B n : ℕ} {r : Register k → ℕ} {s
   | left i =>
     dsimp only [predRegisters]
     rw [hrv (.head i), hrv (.left i)]
-    cases hm_wt : (act.workTapes i).2 <;>
+    cases hm_wt : (t.action.workTapes i).2 <;>
       simp only [nextRegisters, tapeStep, hm_wt]
     · exact Nat.mod_add_div (r (.left i)) 3
     · exact hwrite_div i (r (.left i))
   | right i =>
     dsimp only [predRegisters]
     rw [hrv (.head i), hrv (.right i)]
-    cases hm_wt : (act.workTapes i).2 <;>
+    cases hm_wt : (t.action.workTapes i).2 <;>
       simp only [nextRegisters, tapeStep, hm_wt]
     · exact hwrite_div i (r (.right i))
     · exact Nat.mod_add_div (r (.right i)) 3
@@ -654,8 +649,7 @@ private theorem exists_predRecipe_of_edgeWithSymbol {B n u v : ℕ} {symbol : Op
   · exact ⟨.self, by simp [predRecipes], rfl⟩
   · simp only [valid, Bool.and_eq_true, decide_eq_true_eq] at hvu
     obtain ⟨⟨⟨⟨hu_lt, hin_lt⟩, _⟩, hout_lt⟩, _⟩ := hvu
-    have hB : 0 < B := radix_pos_of_lt_vertexBound hu_lt
-    obtain ⟨altInput, prevOutput, hpred⟩ := predRegisters_eq_of_step hB hin_lt hout_lt hm hf
+    obtain ⟨altInput, prevOutput, hpred⟩ := predRegisters_eq_of_step hin_lt hout_lt hm hf
     refine ⟨.step t altInput prevOutput, ?_, ?_⟩
     · simp only [predRecipes, List.mem_cons, List.mem_flatMap, List.mem_append]
       exact Or.inr ⟨t, by cases bit <;> simp [hmem], mem_stepRecipesFor t altInput prevOutput⟩
@@ -1046,27 +1040,26 @@ theorem evalPredRecipe_budget (rec : PredRecipe k State) {B v : α → ℕ}
   cases rec with
   | self => exact hv
   | step t altInput prevOutput =>
-    rcases t with ⟨qSrc, _, workObs, act⟩
     have hrv := readRegisters_budget (k := k) hB hv
     refine pack_inSpace hB (fun reg => ?_)
     have := hrv .inputPos
     cases reg with
     | inputPos =>
       dsimp only [predRegisters]
-      cases act.inputTape <;> cases altInput <;> space
-    | control => exact budget_const (stateCode (some qSrc))
+      cases t.action.inputTape <;> cases altInput <;> space
+    | control => exact budget_const (stateCode (some t.state))
     | output => exact budget_const prevOutput.val
-    | head i => exact budget_const (symbolCode (workObs i))
+    | head i => exact budget_const (symbolCode (t.workTapes i))
     | left i =>
       have := hrv (.head i)
       have := hrv (.left i)
       dsimp only [predRegisters]
-      cases (act.workTapes i).2 <;> space
+      cases (t.action.workTapes i).2 <;> space
     | right i =>
       have := hrv (.head i)
       have := hrv (.right i)
       dsimp only [predRegisters]
-      cases (act.workTapes i).2 <;> space
+      cases (t.action.workTapes i).2 <;> space
 
 /-- Dispatch on `(predRecipes machine).getD (idx a) .self` and evaluate its predecessor ID in
 linear space. -/

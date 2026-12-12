@@ -229,13 +229,8 @@ theorem infoRate_le_iff_le_shareRatio {n : ℕ} (hn : 0 < n) (h : Finset (Fin (n
   rw [infoRate_eq_inv_shareRatio]
   exact inv_le_inv₀ (div_pos hm hs) hr
 
-/-- A participant `i` is *relevant* (essential) in `Γ` if adding `i` turns some unauthorized
-coalition `X` into an authorized coalition `insert i X`. -/
-@[expose] def AccessStructure.IsRelevant {Party : Type*} [DecidableEq Party]
-    (Γ : AccessStructure Party) (i : Party) : Prop :=
-  ∃ X : Finset Party, ¬ Γ.authorized X ∧ Γ.authorized (insert i X)
-
-/-- Every relevant participant holds a share at least as large as the secret. -/
+/-- Every relevant participant holds a share at least as large as the secret (entropic form
+of the classical share-size bound `AccessScheme.card_le_share_of_essential_party`). -/
 theorem secret_le_share_of_relevant {n : ℕ} {Γ : AccessStructure (Fin n)}
     {h : Finset (Fin (n + 1)) → ℝ} (hss : IsSecretSharingPolymatroid Γ h)
     {i : Fin n} (hrel : Γ.IsRelevant i) :

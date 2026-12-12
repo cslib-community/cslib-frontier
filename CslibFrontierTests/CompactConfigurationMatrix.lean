@@ -105,11 +105,11 @@ private theorem malformedFits : Fits 3 malformedRegisters := by
   cases i <;> simp [malformedRegisters]
 
 private noncomputable def malformed : Fin (vertexBound (k := 0) 3) :=
-  ⟨Radix.pack 3 malformedRegisters, Radix.pack_lt (by decide) malformedFits⟩
+  ⟨Radix.pack 3 malformedRegisters, Radix.pack_lt malformedFits⟩
 
 private theorem malformed_read : readRegisters 3 malformed = malformedRegisters := by
   funext i
-  exact Radix.component_pack (by decide) malformedFits i
+  exact Radix.component_pack malformedFits i
 
 private theorem malformed_invalid : valid (k := 0) (State := Unit) 3 0 malformed = false := by
   simp [valid, malformed_read, malformedRegisters]

@@ -48,7 +48,7 @@ and the work tapes. -/
 theorem blankBeyond_of_rep {x : List ℕ} {w : Win} {c : SCfg} {r : ℕ} (h : Represents x w c)
     (hpos : c.inputPos ≤ r) (hx : x.length ≤ r)
     (ht : ∀ t ∈ c.workTapes, t.left.length + t.right.length ≤ r) :
-    ∀ W ∈ w.2, blankBeyond r W = true := by
+    ∀ W ∈ w.tapes, blankBeyond r W = true := by
   intro W hW
   obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp hW
   obtain ⟨-, hlen, hagr⟩ := h
@@ -94,7 +94,7 @@ theorem honest_winv (d : Desc) (x : List ℕ) (bl : ℕ) {r E : ℕ} (hx : listM
       (run d x J (init d)).1.inputPos ≤ x.length + 1)
     (hr : x.length + 1 + E ≤ r) :
     ∀ j, WInv (descLen d) (descLen d + 2) 0 (2 * r + 1)
-      ((stepS d bl r)^[j] (initWin d x, [])).1 := by
+      ((stepS d bl r)^[j] ⟨initWin d x, []⟩).win := by
   have hDB : descLen d ≤ descLen d + 2 := by omega
   intro j
   induction j with
@@ -112,7 +112,7 @@ theorem honest_winv (d : Desc) (x : List ℕ) (bl : ℕ) {r E : ℕ} (hx : listM
     rw [hc'] at hE hpos
     have hblank := blankBeyond_of_rep (r := r) hrep' (by omega) (by omega)
       fun t ht => (length_tape_le_eCfg ht).trans (by omega)
-    change WInv _ _ _ _ (trimWin r (block d bl _).1)
+    change WInv _ _ _ _ (trimWin r (block d bl _).win)
     rw [trimWin_eq_extract hblank]
     exact (hw'.extract r).mono le_rfl (min_le_right _ _)
 
@@ -130,16 +130,16 @@ private lemma length_eStepIn (a : StepIn) :
   simp only [eStepIn_apply, length_encProd, encUnary_apply, List.length_replicate]
 
 private lemma length_eSol' (s : Sol) :
-    (eSol s).length = 2 * (eWin s.1).length + 1 + (encList encUnary s.2).length := by
-  simp only [length_encProd]
+    (eSol s).length = 2 * (eWin s.win).length + 1 + (encList encUnary s.out).length := by
+  simp only [eSol_apply, eSolFields, length_encProd]
 
 private lemma length_eUW (q : ℕ × Win) :
     (encProd encUnary eWin q).length = 2 * q.1 + 1 + (eWin q.2).length := by
   simp only [length_encProd, encUnary_apply, List.length_replicate]
 
 /-- The size of an honest state. -/
-lemma length_eSol_le {D r : ℕ} {s : Sol} (hw : WInv D (D + 2) 0 (2 * r + 1) s.1)
-    (ho : (encList encUnary s.2).length ≤ 3) :
+lemma length_eSol_le {D r : ℕ} {s : Sol} (hw : WInv D (D + 2) 0 (2 * r + 1) s.win)
+    (ho : (encList encUnary s.out).length ≤ 3) :
     (eSol s).length ≤ 200 * (D + 1) ^ 2 * (r + 1) := by
   have h₁ := (length_eWin_le hw).trans (winBound_le D r)
   have h₂ : 1 ≤ (D + 1) ^ 2 * (r + 1) := Nat.one_le_iff_ne_zero.mpr (by positivity)
@@ -155,9 +155,9 @@ lemma length_eSol_le {D r : ℕ} {s : Sol} (hw : WInv D (D + 2) 0 (2 * r + 1) s.
 /-- **An honest step costs `O(b log b + r)`**: a block of `b ≥ 1` steps from windows of at most
 `2r + 1` cells, then the trim to radius `r`. -/
 theorem honest_step_cost (d : Desc) {b r : ℕ} {s : Sol} (hb : 1 ≤ b)
-    (hw : WInv (descLen d) (descLen d + 2) 0 (2 * r + 1) s.1)
-    (ho : (encList encUnary s.2).length ≤ 3) :
-    Tstep ⟨⟨d, b, s.1⟩, r, s.2⟩ ≤ stepK (descLen d) * (b * (Nat.log 2 b + 2) + r + 1) := by
+    (hw : WInv (descLen d) (descLen d + 2) 0 (2 * r + 1) s.win)
+    (ho : (encList encUnary s.out).length ≤ 3) :
+    Tstep ⟨⟨d, b, s.win⟩, r, s.out⟩ ≤ stepK (descLen d) * (b * (Nat.log 2 b + 2) + r + 1) := by
   obtain ⟨w, o⟩ := s
   dsimp only at hw ho ⊢
   have hDB : descLen d ≤ descLen d + 2 := by omega
@@ -173,13 +173,13 @@ theorem honest_step_cost (d : Desc) {b r : ℕ} {s : Sol} (hb : 1 ≤ b)
   have hLw : (eWin w).length ≤ 96 * (descLen d + 1) ^ 2 * X :=
     ((length_eWin_le hw).trans (winBound_le (descLen d) r)).trans (Nat.mul_le_mul_left _ hrX)
   have hblk := hw.restore_sim hDB b b
-  have hLw' : (eWin (block d b w).1).length ≤ 96 * (descLen d + 1) ^ 2 * X := by
+  have hLw' : (eWin (block d b w).win).length ≤ 96 * (descLen d + 1) ^ 2 * X := by
     have h := winBound_le (descLen d) (r + b)
     rw [show 2 * (r + b) + 1 = 2 * r + 1 + 2 * b by ring] at h
     exact ((length_eWin_le hblk).trans h).trans (Nat.mul_le_mul_left _ hrbX)
-  have ht₁ : w.2.length ≤ descLen d + 1 := hw.tapes
-  have ht₂ : (block d b w).1.2.length ≤ descLen d + 1 := hblk.tapes
-  have hLo' : (encList encUnary (block d b w).2).length ≤ (2 * descLen d + 1) * X := by
+  have ht₁ : w.tapes.length ≤ descLen d + 1 := hw.tapes
+  have ht₂ : (block d b w).win.tapes.length ≤ descLen d + 1 := hblk.tapes
+  have hLo' : (encList encUnary (block d b w).out).length ≤ (2 * descLen d + 1) * X := by
     have h := length_encList_sim_out_le d b (extract b w)
     rw [mul_comm] at h
     exact h.trans (Nat.mul_le_mul_left _ hbX)
@@ -201,14 +201,15 @@ theorem honest_step_cost (d : Desc) {b r : ℕ} {s : Sol} (hb : 1 ≤ b)
       (2 * r + 1 + (encList encUnary o).length) ≤
         (4 * descLen d + 2 * (96 * (descLen d + 1) ^ 2) + 14) * X := by
     linarith
-  have p₂ : (w.2.length + 1) ^ 2 * (2 * descLen d + 1 + (2 * b + 1 + (eWin w).length) + 1 +
+  have p₂ : (w.tapes.length + 1) ^ 2 * (2 * descLen d + 1 + (2 * b + 1 + (eWin w).length) + 1 +
       blockCost ⟨d, b, w⟩) ≤ (descLen d + 2) ^ 2 * ((2 * descLen d + 96 * (descLen d + 1) ^ 2 +
         4 * costA (descLen d) (descLen d + 2) + 5) * X) :=
     Nat.mul_le_mul (Nat.pow_le_pow_left (by omega) 2) (by linarith)
-  have p₃ : 2 * (eWin (block d b w).1).length + 1 + (encList encUnary (block d b w).2).length ≤
+  have p₃ : 2 * (eWin (block d b w).win).length + 1 + (encList encUnary (block d b w).out).length ≤
       (2 * (96 * (descLen d + 1) ^ 2) + 2 * descLen d + 2) * X := by
     linarith
-  have p₄ : ((block d b w).1.2.length + 1) * (2 * r + 1 + (eWin (block d b w).1).length + 1) ≤
+  have p₄ : ((block d b w).win.tapes.length + 1) *
+        (2 * r + 1 + (eWin (block d b w).win).length + 1) ≤
       (descLen d + 2) * ((96 * (descLen d + 1) ^ 2 + 2) * X) :=
     Nat.mul_le_mul (by omega) (by linarith)
   simp only [Tstep, Tblk, Ttr, length_eStepIn, length_eProb, length_eSol', length_eUW]

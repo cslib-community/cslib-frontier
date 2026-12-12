@@ -7,9 +7,7 @@ Authors: Abdulrahman Diaa, Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit
 import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit.Active
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -74,13 +72,16 @@ example :
   have hi : ∀ i, (inputs7 i).Valid alpha7 := fun i => by fin_cases i <;> exact mkShare3_valid ..
   have ht : ∀ g, (triples7 g).Valid alpha7 := fun g => by
     by_cases hg : g.val.val = 0 <;> simp only [triples7, hg, ↓reduceIte] <;>
-      exact ⟨mkShare3_valid .., mkShare3_valid .., mkShare3_valid ..,
-        by simp only [mkShare3_secret]; decide⟩
-  have hsec := (evalAuthCircuit_secret C7 inputs7 triples7 (fun g => (ht g).2.2.2)).2.2.1 0
+      exact ⟨mkShare3_valid .., mkShare3_valid .., mkShare3_valid .., by
+        simp only [mkShare3_secret]
+        decide⟩
+  have hsec :=
+    (evalAuthCircuit_secret C7 inputs7 triples7 (fun g => (ht g).secret_mul)).openedOutputs_eq 0
   have hinp : (fun i => (inputs7 i).secret) = ![2, 4, 1] := by
-    ext i; fin_cases i <;> simp [inputs7, mkShare3_secret]
+    ext i
+    fin_cases i <;> simp [inputs7, mkShare3_secret]
   rw [hinp] at hsec
-  exact ⟨(evalAuthCircuit_valid C7 inputs7 triples7 hi ht).1,
+  exact ⟨(evalAuthCircuit_valid C7 inputs7 triples7 hi ht).wireShares,
     hsec.trans (by decide : C7.eval (arithInterpretation (ZMod 7)) ![2, 4, 1] 0 = 5), by decide⟩
 
 /-! ### 2. Full-corruption (`I = Finset.univ`) active MAC-forgery boundary -/
@@ -116,9 +117,10 @@ example :
     (mem_support_sampleAuthShare alpha (x 0) ((PMF.mem_support_pi_iff _ _).mp hi 0)).2.1
   have htriples : ∀ g, (triples g).Valid alpha := fun g =>
     mem_support_sampleCircuitTriples_valid C alpha ht g
-  have hauth := circuitPartyCheckInput_authenticFor C inputs triples adv.mulShifts adv.outShifts
-    keyShares weights hinputs htriples hkey
-  dsimp only at hauth
+  have hvalid := evalAuthCircuitWith_valid C inputs triples adv.mulShifts adv.outShifts hinputs
+    (fun g => (htriples g).aValid) (fun g => (htriples g).bValid) (fun g => (htriples g).cValid)
+  have hauth := circuitPartyCheckInput_authenticFor
+    (evalAuthCircuitWith C inputs triples adv.mulShifts adv.outShifts) keyShares weights hvalid hkey
   have hsum : (∑ i : Fin 2, checkResidual (circuitPartyCheckInput
       (evalAuthCircuitWith C inputs triples adv.mulShifts adv.outShifts)
       keyShares weights i)) +
@@ -134,6 +136,29 @@ example :
           (fun _ => (0, 0)) (fun _ => 1)
     rw [herr]
   simp only [adv, Finset.restrict, hsum, decide_true, ↓reduceIte]
-  congr 1; ext j; fin_cases j; simp [C, evalAuthCircuitWith, hinp0]
+  congr 1
+  ext j
+  fin_cases j
+  simp [C, evalAuthCircuitWith, hinp0]
+
+/-! ### 3. External `module` transparency of SPDZCircuit definitions -/
+
+example (keyShares : Fin 3 → ZMod 7) (weights : Fin (circuitBatchLen C7) → ZMod 7) (i : Fin 3)
+    (ci : Fin 3 → CorruptAuthShare (∅ : Finset (Fin 3)) 7) (pubOut : Fin 1 → ZMod 7) :
+    circuitBatchLen C7 = 2 * Fintype.card (ProgramMulGate C7.program) + 1 ∧
+    (circuitPartyCheckInput (evalAuthCircuit C7 inputs7 triples7) keyShares weights i).keyShare =
+      keyShares i ∧
+    (∀ tr ∈ (ProbComp.eval (sampleAuthTriple 7 3 alpha7)).support, tr.a.delta = 0) ∧
+    ProbComp.eval (sampleCircuitTriples 7 3 C7 alpha7) =
+      PMF.pi (fun _ : ProgramMulGate C7.program => ProbComp.eval (sampleAuthTriple 7 3 alpha7)) ∧
+    ProbComp.eval (spdzOnlineSim C7 ∅ ci pubOut) =
+      (ProbComp.eval (spdzOnlineTraceSimWith C7 ∅ ci (fun _ => (0, 0)))).map
+        (fun tr => ⟨tr.corruptTriples, tr.mulMsgs, tr.corruptOutputs, pubOut⟩) := by
+  refine ⟨?_, rfl, fun tr htr => (mem_support_sampleAuthTriple_hasZeroDelta alpha7 htr).aDelta,
+    ?_, ?_⟩
+  · simp [circuitBatchLen, CircuitOpenIdx, Fintype.card_sum, Fintype.card_prod, mul_comm]
+  · simp [sampleCircuitTriples]
+  · simp only [spdzOnlineSim, spdzOnlineTraceSimWith, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.map_bind, PMF.pure_map]
 
 end CslibFrontierTests.Crypto.MPCSPDZCircuit

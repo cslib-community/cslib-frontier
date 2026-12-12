@@ -17,10 +17,10 @@ and polynomial-time certificates for evaluation and verification. Both machines 
 through exactly the public encoding `CommitmentScheme.encodeKey`; supplied randomness and all
 message, commitment and opening words are charged as part of the input.
 
-An ideal `PMF` law for the supplied randomness recovers the scheme's existing commitment law.
-This is separate from an executable sampler: the record does not certify key generation,
-randomness sampling, or a strict-PPT implementation of the commitment distribution. In particular,
-an exact uniform law on a finite group need not have a strict-PPT fair-coin sampler.
+A `PMF` law for the supplied randomness (parameterized by the security parameter `n`) recovers
+the scheme's commitment law `S.commitDist n`. This is separate from an executable sampler: the
+record does not certify key generation, randomness sampling, or a strict-PPT implementation of the
+commitment distribution.
 
 This is additional evidence for an existing `CommitmentScheme`, rather than a new security model.
 Its evaluation and verification certificates use the same plain native-machine predicate as
@@ -29,7 +29,7 @@ Its evaluation and verification certificates use the same plain native-machine p
 ## Main definitions
 
 * `Cslib.Crypto.CommitmentScheme.PublicOperations`: public deterministic operations, their
-  polynomial-time certificates, and their exact relationship to the ideal commitment law.
+  polynomial-time certificates, and their exact relationship to the commitment law `S.commitDist`.
 
 ## Main results
 
@@ -44,17 +44,19 @@ namespace Cslib.Crypto.CommitmentScheme
 
 open Turing.MultiTapeTM
 
-/-- Efficient deterministic public operations for `S`, with an ideal supplied-randomness law.
+/-- Efficient deterministic public operations for `S`, with a supplied-randomness law.
 The input encoding for both certificates is `S.encodeKey`, so the machine receives precisely the
-public key word rather than additional semantic key data. The `randomness` field is an ideal law,
-not an algorithm or an efficiency certificate for sampling. -/
+public key word rather than additional semantic key data. The `randomness` field is a `PMF` law
+(parameterized by the security parameter), not an algorithm or an efficiency certificate for
+sampling. -/
 structure PublicOperations {Key : Type} (S : CommitmentScheme Key) where
   /-- Compute a commitment and opening from a public key, message and supplied randomness word. -/
   commit : Key → List Bool → List Bool → List Bool × List Bool
-  /-- Ideal law of the supplied randomness, independent of the message. No sampler is bundled. -/
-  randomness : Key → PMF (List Bool)
-  /-- Evaluation on the ideal randomness law gives exactly the existing commitment distribution. -/
-  map_commit : ∀ k m, (randomness k).map (commit k m) = S.commitDist k m
+  /-- Law of the supplied randomness at security parameter `n`, independent of the message. No
+  sampler is bundled. -/
+  randomness : ℕ → Key → PMF (List Bool)
+  /-- Evaluation on the randomness law gives exactly the scheme's commitment distribution. -/
+  map_commit : ∀ n k m, (randomness n k).map (commit k m) = S.commitDist n k m
   /-- Deterministic evaluation is polynomial-time in the public key, message and randomness word. -/
   commit_polyTime : ComputableInPolyTime
     (fun ((k, msg, r) : Key × List Bool × List Bool) => commit k msg r)

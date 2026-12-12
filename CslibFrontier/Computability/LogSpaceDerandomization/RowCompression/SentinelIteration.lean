@@ -185,7 +185,7 @@ theorem iterate_sentinelState_of_sum_abs_lt (m : ℕ) (hmarked : marked ⊆ s)
         (A (j + 1)).row y = uncompressedRow Δ a.row (j + 1) y :=
       (update_eq_self_of_mem_sentinelFirst hL hhigh hu' (hmarked hy) hy).1.trans (hrawInput y hy)
     have hbound : firstRank s K (B (j + 1)).defaultValue (B (j + 1)).row ≤ R :=
-      firstRank_update_le_of_le hK hR (hq j hjm) (hu j hjm)
+      firstRank_update_le_of_le hK (hq j hjm) (hu j hjm)
     have hfinal : firstRank s K (A (j + 1)).defaultValue (A (j + 1)).row =
         firstRank s K (B (j + 1)).defaultValue (B (j + 1)).row := by
       rw [hnext] at hbound ⊢

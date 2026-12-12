@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.WordRAM.Randomized.BoundedDist
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile
 public import CslibFrontier.Computability.WordRAM.WordSize.Oversample
 import CslibFrontier.Computability.WordRAM.Randomized.Rename
@@ -51,9 +52,11 @@ Choosing limb-capacity parameter `oversampleCap C a = 2 * C + a + 1` gives scrat
   has dyadic cardinality `b + 1 = 2 ^ t`.
 * **Fixed-memory `loopUntil` handling:** `compileCodeRand_execRCodeDist`,
   `compileCodeRand_firstTry_halted_le`, and `compileCodeRand_execRandBounded_two_pow` lift full
-  `ExecRandBounded` derivations including `Code.loopUntil`. `compileCodeRand_execCodeDist` targets
-  `ExecCodeDist`, which has no `loopUntil` iteration constructor, and accordingly requires
-  `IsLoopUntilFree c`.
+  `ExecRandBounded` derivations including `Code.loopUntil`. `compileCodeRand_execCodeDistBounded`
+  targets `ExecCodeDistBounded` at tight frontier `base + packedWords S w₁ w₂` and guards
+  `IsLoopUntilFree c` by `w₂ < w₁ →` (supporting full `Code` in the growing regime `w₁ ≤ w₂`;
+  shrinking-regime `loopUntil` lifting is tracked on `#13297`). `compileCodeRand_execCodeDist`
+  delegates to it for compatibility.
 
 ## Main definitions
 
@@ -548,6 +551,63 @@ theorem multiRandCode_execRandBounded_two_pow {r C a base S w₁ w₂ t L : ℕ}
     simp only [hpick (hsup_os u hu).2, ProbComp.eval_pure, PMF.pure_bind]
     exact congrArg PMF.pure (multiRand_decode_out (L := L) d s hrel_y hin_val (hsup_os u hu).2)
 
+/-- Exact zero-bias fixed-memory access-bounded distributional specification of
+`multiRandCode C a d s` at any address bound `L` for `2 ≤ w₂` and every `a : ℕ`. -/
+theorem multiRandCode_execCodeDistBounded {r C a base S w₁ w₂ L : ℕ} (hw₂ : 2 ≤ w₂)
+    (hC : w₁ ≤ C * w₂) (d s : Fin r) {src : Data r}
+    {x : Data (multiRegs r (3 * oversampleCap C a))}
+    (hrel : MultiRel r (3 * oversampleCap C a) base S w₁ w₂ src x) :
+    let D := 3 * oversampleCap C a
+    let b := src.regs s
+    ∃ μ, ExecCodeDistBounded w₂ L (multiRandCode C a d s) x μ (multiRandExpectedSteps C a) ∧
+      (∀ z ∈ μ.support, z.mem = x.mem ∧
+        ∃ k : Fin (b + 1), MultiRel r D base S w₁ w₂ (src.set d k.val) z) ∧
+      μ.map (decodeMultiData r D base S w₁ w₂ src.mem) =
+        (ProbComp.unifFin b).eval.map fun k => src.set d k.val := by
+  classical
+  let D := 3 * oversampleCap C a
+  let emb := scratchEmbed r D (oversampleRegs (3 * C) a) (osRegs_le C a)
+  have hinj := scratchEmbed_injective r D (oversampleRegs (3 * C) a) (osRegs_le C a)
+  let b := src.regs s
+  obtain ⟨y, hey, hym, hrel_y, hbd_in, hin_val⟩ := multiRand_prepare (L := L) hw₂ hC s hrel
+  obtain ⟨μ_os, hmos, hsup_os, hlaw_os⟩ := oversampleCode_execCodeDistBounded (d := 3 * C) (a := a)
+    (L := L) hw₂ (Data.Bounded.comap hrel_y.tgt_bounded emb) hbd_in
+  let pick (w : Data (multiRegs r D)) : Data (multiRegs r D) :=
+    if h : OversamplePost (3 * C) a w₂ (y.comap emb) (w.comap emb) then
+      (multiRand_finish (L := L) d s hrel_y hin_val h).choose
+    else w
+  have hpick {u} (hu : OversamplePost (3 * C) a w₂ (y.comap emb) u) :
+      pick (u.extend emb y) = (multiRand_finish (L := L) d s hrel_y hin_val hu).choose := by
+    dsimp only [pick]
+    simp only [show (u.extend emb y).comap emb = u from Data.comap_extend hinj u y, hu, ↓reduceDIte]
+  have hmid := (hmos.rename hinj).seq_const (μ₂ := fun w => PMF.pure (pick w))
+    (T₂ := fun _ => ((osTailLen C a + (D + 1) : ℕ) : ℝ≥0∞))
+    (B₂ := ((osTailLen C a + (D + 1) : ℕ) : ℝ≥0∞))
+    (fun w hw => by
+      supp_cases hw with ⟨u, hu, rfl⟩
+      rw [hpick (hsup_os u hu)]
+      exact ExecCodeDistBounded.of_execBounded
+        (multiRand_finish (L := L) d s hrel_y hin_val (hsup_os u hu)).choose_spec.1)
+    (fun _ _ => le_rfl)
+  have hfull := ((ExecCodeDistBounded.of_execBounded hey).seq_pure hmid).mono
+    (T' := (multiRandExpectedSteps C a : ℝ≥0∞)) (by
+      have hle : D + 1 + (oversampleExpectedSteps (3 * C) a + (osTailLen C a + (D + 1))) =
+          multiRandExpectedSteps C a := by
+        wram_omega
+      exact_mod_cast hle.le)
+  refine ⟨_, hfull, fun z hz => ?_, ?_⟩
+  · supp_cases hz with ⟨w, ⟨u, hu, rfl⟩, rfl⟩
+    rw [hpick (hsup_os u hu)]
+    have hsp := (multiRand_finish (L := L) d s hrel_y hin_val (hsup_os u hu)).choose_spec
+    exact ⟨hsp.2.2.1.trans hym, ⟨_, Nat.lt_succ_of_le hsp.2.2.2⟩, hsp.2.1⟩
+  · have hlaw' : μ_os.map (oversampleOutFin (3 * C) a w₂ b) = (ProbComp.unifFin b).eval := by
+      dsimp only [b]; rw [← hin_val]; exact hlaw_os
+    rw [← hlaw', PMF.map_comp, PMF.map_bind, PMF.bind_map]
+    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun u hu => ?_
+    dsimp only [Function.comp_def]
+    rw [hpick (hsup_os u hu), PMF.pure_map]
+    exact congrArg PMF.pure (multiRand_decode_out (L := L) d s hrel_y hin_val (hsup_os u hu))
+
 /-- Exact zero-bias fixed-memory distributional specification of `multiRandCode C a d s` for
 `2 ≤ w₂` and every `a : ℕ`. -/
 theorem multiRandCode_execCodeDist {r C a base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
@@ -560,52 +620,9 @@ theorem multiRandCode_execCodeDist {r C a base S w₁ w₂ : ℕ} (hw₂ : 2 ≤
       (∀ z ∈ μ.support, z.mem = x.mem ∧
         ∃ k : Fin (b + 1), MultiRel r D base S w₁ w₂ (src.set d k.val) z) ∧
       μ.map (decodeMultiData r D base S w₁ w₂ src.mem) =
-        (ProbComp.unifFin b).eval.map fun k => src.set d k.val := by
-  classical
-  let D := 3 * oversampleCap C a
-  let emb := scratchEmbed r D (oversampleRegs (3 * C) a) (osRegs_le C a)
-  have hinj := scratchEmbed_injective r D (oversampleRegs (3 * C) a) (osRegs_le C a)
-  let b := src.regs s
-  obtain ⟨y, ⟨ny, hny, hey⟩, hym, hrel_y, hbd_in, hin_val⟩ :=
-    multiRand_prepare (L := 0) hw₂ hC s hrel
-  obtain ⟨μ_os, hmos, hsup_os, hlaw_os⟩ := oversampleCode_execCodeDist (d := 3 * C) (a := a) hw₂
-    (Data.Bounded.comap hrel_y.tgt_bounded emb) hbd_in
-  let pick (w : Data (multiRegs r D)) : Data (multiRegs r D) :=
-    if h : OversamplePost (3 * C) a w₂ (y.comap emb) (w.comap emb) then
-      (multiRand_finish (L := 0) d s hrel_y hin_val h).choose
-    else w
-  have hpick {u} (hu : OversamplePost (3 * C) a w₂ (y.comap emb) u) :
-      pick (u.extend emb y) = (multiRand_finish (L := 0) d s hrel_y hin_val hu).choose := by
-    dsimp only [pick]
-    simp only [show (u.extend emb y).comap emb = u from Data.comap_extend hinj u y, hu, ↓reduceDIte]
-  have hmid := (hmos.rename hinj).seq_const (μ₂ := fun w => PMF.pure (pick w))
-    (T₂ := fun _ => ((osTailLen C a + (D + 1) : ℕ) : ℝ≥0∞))
-    (B₂ := ((osTailLen C a + (D + 1) : ℕ) : ℝ≥0∞))
-    (fun w hw => by
-      supp_cases hw with ⟨u, hu, rfl⟩
-      rw [hpick (hsup_os u hu)]
-      obtain ⟨ns, hns, hes⟩ := (multiRand_finish (L := 0) d s hrel_y hin_val
-        (hsup_os u hu)).choose_spec.1
-      exact ExecCodeDist.of_execWithin ⟨ns, hns, hes.toExec⟩)
-    (fun _ _ => le_rfl)
-  have hfull := ((ExecCodeDist.of_execWithin ⟨ny, hny, hey.toExec⟩).seq_pure hmid).mono
-    (T' := (multiRandExpectedSteps C a : ℝ≥0∞)) (by
-      have hle : D + 1 + (oversampleExpectedSteps (3 * C) a + (osTailLen C a + (D + 1))) =
-          multiRandExpectedSteps C a := by
-        wram_omega
-      exact_mod_cast hle.le)
-  refine ⟨_, hfull, fun z hz => ?_, ?_⟩
-  · supp_cases hz with ⟨w, ⟨u, hu, rfl⟩, rfl⟩
-    rw [hpick (hsup_os u hu)]
-    have hsp := (multiRand_finish (L := 0) d s hrel_y hin_val (hsup_os u hu)).choose_spec
-    exact ⟨hsp.2.2.1.trans hym, ⟨_, Nat.lt_succ_of_le hsp.2.2.2⟩, hsp.2.1⟩
-  · have hlaw' : μ_os.map (oversampleOutFin (3 * C) a w₂ b) = (ProbComp.unifFin b).eval := by
-      dsimp only [b]; rw [← hin_val]; exact hlaw_os
-    rw [← hlaw', PMF.map_comp, PMF.map_bind, PMF.bind_map]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun u hu => ?_
-    dsimp only [Function.comp_def]
-    rw [hpick (hsup_os u hu), PMF.pure_map]
-    exact congrArg PMF.pure (multiRand_decode_out (L := 0) d s hrel_y hin_val (hsup_os u hu))
+        (ProbComp.unifFin b).eval.map fun k => src.set d k.val :=
+  let ⟨μ, hμ, hs, hm⟩ := multiRandCode_execCodeDistBounded (L := 0) hw₂ hC d s hrel
+  ⟨μ, hμ.toExecCodeDist, hs, hm⟩
 
 private theorem rCode_ofCode_rename {B : Basis} {m n : ℕ} (f : Fin m → Fin n) (c : Code B m) :
     (RCode.ofCode c).rename f = RCode.ofCode (c.rename f) := by
@@ -2744,23 +2761,23 @@ private theorem multiDist_sim_core {isExact : Bool} {r C a base S w₁ w₂ maxB
       cases u <;> cases heq
       exact hin⟩
 
-private def codeDistSys (r C a base S w₁ w₂ : ℕ) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) :
+private def codeDistBoundedSys (r C a base S w₁ w₂ : ℕ) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) :
     MultiDistSys r C a base S w₁ w₂ false where
   State := Data (multiRegs r (3 * oversampleCap C a))
   toData := id
   inv _ := True
-  Judge := ExecCodeDist w₂
-  of_exec _ h := ⟨_, trivial, rfl, .of_execWithin
-    ⟨h.choose, h.choose_spec.1, h.choose_spec.2.toExec⟩⟩
+  Judge := ExecCodeDistBounded w₂ (base + packedWords S w₁ w₂)
+  of_exec _ h := ⟨_, trivial, rfl, .of_execBounded h⟩
   of_rand _ hr :=
-    let ⟨μ, hμ, hs, hm⟩ := multiRandCode_execCodeDist hw₂ hC _ _ hr
+    let ⟨μ, hμ, hs, hm⟩ := multiRandCode_execCodeDistBounded
+      (L := base + packedWords S w₁ w₂) hw₂ hC _ _ hr
     ⟨μ, hμ, fun z hz => ⟨trivial, hs z hz⟩, hm⟩
-  mono := ExecCodeDist.mono
-  seq := ExecCodeDist.seq
-  branch_pos := ExecCodeDist.branch_pos
-  branch_neg := ExecCodeDist.branch_neg
-  loop_exit _ := ExecCodeDist.loop_exit
-  loop_iter := ExecCodeDist.loop_iter
+  mono := ExecCodeDistBounded.mono
+  seq := ExecCodeDistBounded.seq
+  branch_pos := ExecCodeDistBounded.branch_pos
+  branch_neg := ExecCodeDistBounded.branch_neg
+  loop_exit _ := ExecCodeDistBounded.loop_exit
+  loop_iter := ExecCodeDistBounded.loop_iter
   loopUntil_exit h := by cases h
   loopUntil_iter h := by cases h
 
@@ -2866,6 +2883,75 @@ theorem compileCodeRand_execRCodeDist {isExact : Bool} {C a r base S w₁ w₂ :
           Data.comap_extend hinj _ _]
         rfl
 
+/-- Tight frontier-bounded compositional `ExecCodeDistBounded` lifting for `compileCodeRand` at
+address limit `L = base + packedWords S w₁ w₂`, preserving memory outside `[base, L)`. Supports
+full `Code` (including `Code.loopUntil`) in the growing regime `w₁ ≤ w₂` and requires
+`IsLoopUntilFree c` only in the shrinking regime `w₂ < w₁` (since `ExecCodeDistBounded` has no
+`loopUntil` iteration constructor; shrinking-regime `loopUntil` lifting is tracked on `#13297`). -/
+theorem compileCodeRand_execCodeDistBounded {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
+    {c : Code (wordBasis isExact) r} (hlf : w₂ < w₁ → IsLoopUntilFree c) {src : Data r}
+    {tgt : Data (randBidirRegs r C a)} {m : ProbComp (Data r × ℕ)} (htb : tgt.Bounded w₂)
+    (hrel : MultiRel r (3 * oversampleCap C a) base S w₁ w₂ src (tgt.comap (Fin.castAdd r)))
+    (h : ExecRandBounded w₁ S c src m) :
+    let D := 3 * oversampleCap C a
+    let L := base + packedWords S w₁ w₂
+    let T_tgt : ℝ≥0∞ := if w₁ ≤ w₂ then
+        singleStepFactor * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) + randBidirOverhead r C a
+      else randMultiStepFactor C a (maxConstBits c) * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) + 2
+    ∃ μ, ExecCodeDistBounded w₂ L (compileCodeRand isExact C a c) tgt μ T_tgt ∧
+      (∀ z ∈ μ.support, z.Bounded w₂ ∧
+        (∀ addr < base, z.mem addr = tgt.mem addr) ∧
+        (∀ addr, L ≤ addr → z.mem addr = tgt.mem addr) ∧
+        MultiRel r D base S w₁ w₂
+          (decodeMultiData r D base S w₁ w₂ src.mem (z.comap (Fin.castAdd r)))
+          (z.comap (Fin.castAdd r))) ∧
+      μ.map (fun z => decodeMultiData r D base S w₁ w₂ src.mem (z.comap (Fin.castAdd r))) =
+        (Prod.fst <$> m).eval := by
+  set D := 3 * oversampleCap C a
+  set L := base + packedWords S w₁ w₂
+  by_cases hle : w₁ ≤ w₂
+  · simp only [hle, ↓reduceIte]
+    obtain ⟨m', hm', htr, hd, hexp⟩ := single_bidir_execRandBounded hw₂ hle hC hfit htb hrel h
+    have hcd := (ExecCodeDistBounded.of_execRandBounded hm').mono hexp
+    refine ⟨_, hcd, fun z hz => ?_, hd⟩
+    have hhi := hcd.mem_eq_of_ge z hz
+    rw [ProbComp.eval_map, PMF.support_map, Set.mem_image, ProbComp.support_eval] at hz
+    obtain ⟨z', hz', rfl⟩ := hz
+    obtain ⟨q', hq'⟩ := exists_hasTrace_of_mem_support hz'
+    obtain ⟨_, _, _, hzb, hur, hut, hum, -⟩ := htr z' q' hq'
+    exact ⟨hzb, hum, hhi, by rwa [decodeMulti_eq hur hut]⟩
+  · simp only [hle, ↓reduceIte]
+    set wSlot := Fin.castAdd r (multiScratch r D ⟨0, by dsimp [multiScratchCount]; omega⟩)
+    set t₁ := tgt.set wSlot w₂
+    obtain ⟨h1e, ht₁b, hrel₁, hwSlot, hw₁eq, -⟩ := bidir_exactWidth_step (L := L) htb hrel
+    have h1 : ExecCodeDistBounded (B := .exact) w₂ L (.op (.exactWidth wSlot)) tgt
+        (PMF.pure t₁) 1 := by
+      simpa only [Nat.cast_one] using ExecCodeDistBounded.of_execBoundedExact h1e
+    obtain ⟨μm, hμm, hsm, hmm⟩ := (multiDist_sim_core (codeDistBoundedSys r C a base S w₁ w₂ hw₂ hC)
+      hw₂ hC hfit le_rfl (fun _ => hlf (Nat.lt_of_not_ge hle)) (fun _ _ => rfl) h).1
+        (t₁.comap (Fin.castAdd r)) trivial hrel₁
+    have hinj := Fin.castAdd_injective (multiRegs r D) r
+    have hcd : ExecCodeDistBounded w₂ L (compileCodeRand isExact C a c) tgt
+        (μm.map fun u => u.extend (Fin.castAdd r) t₁)
+        (randMultiStepFactor C a (maxConstBits c) *
+          ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) + 2) := by
+      unfold compileCodeRand
+      rw [compileCodeWithRand_def]
+      exact (h1.seq_pure (.branch_pos
+        (by change t₁.regs wSlot < t₁.regs _; rw [hwSlot, hw₁eq]; omega) (hμm.rename hinj))).mono
+        (le_of_eq (by rw [← one_add_one_eq_two]; ac_rfl))
+    refine ⟨_, hcd, fun z hz => ?_, ?_⟩
+    · have hhi := hcd.mem_eq_of_ge z hz
+      supp_cases hz with ⟨u, hu, rfl⟩
+      obtain ⟨-, hur, hum⟩ := hsm u hu
+      have hur' : MultiRel r D base S w₁ w₂ (decodeMultiData r D base S w₁ w₂ src.mem u) u := hur
+      rw [← Data.comap_extend hinj u t₁] at hur'
+      exact ⟨Data.Bounded.extend hinj hur.tgt_bounded ht₁b, hum, hhi, hur'⟩
+    · rw [← hmm, PMF.map_comp]
+      exact Cslib.Probability.PMF.map_congr_on_support _ _ _ fun u _ =>
+        congrArg (decodeMultiData r D base S w₁ w₂ src.mem) (Data.comap_extend hinj u t₁)
+
 /-- Compositional `ExecCodeDist` lifting for `IsLoopUntilFree` structured programs (`ExecCodeDist`
 has no `loopUntil` iteration constructor; see `compileCodeRand_execRCodeDist` and
 `compileCodeRand_program` for full `Code`). -/
@@ -2885,46 +2971,9 @@ theorem compileCodeRand_execCodeDist {isExact : Bool} {C a r base S w₁ w₂ : 
           (decodeMultiData r D base S w₁ w₂ src.mem (z.comap (Fin.castAdd r)))
           (z.comap (Fin.castAdd r))) ∧
       μ.map (fun z => decodeMultiData r D base S w₁ w₂ src.mem (z.comap (Fin.castAdd r))) =
-        (Prod.fst <$> m).eval := by
-  set D := 3 * oversampleCap C a
-  by_cases hle : w₁ ≤ w₂
-  · simp only [hle, ↓reduceIte]
-    obtain ⟨m', hm', htr, hd, hexp⟩ := single_bidir_execRandBounded hw₂ hle hC hfit htb hrel h
-    refine ⟨_, (ExecCodeDist.of_execRand hm'.toExecRand).mono hexp, fun z hz => ?_, hd⟩
-    rw [ProbComp.eval_map, PMF.support_map, Set.mem_image, ProbComp.support_eval] at hz
-    obtain ⟨z', hz', rfl⟩ := hz
-    obtain ⟨q', hq'⟩ := exists_hasTrace_of_mem_support hz'
-    obtain ⟨u, _, _, hzb, hur, hut, hum, -⟩ := htr z' q' hq'
-    exact ⟨hzb, hum, by rwa [decodeMulti_eq hur hut]⟩
-  · simp only [hle, ↓reduceIte]
-    set wSlot := Fin.castAdd r (multiScratch r D ⟨0, by dsimp [multiScratchCount]; omega⟩)
-    set t₁ := tgt.set wSlot w₂
-    obtain ⟨h1e, ht₁b, hrel₁, hwSlot, hw₁eq, -⟩ := bidir_exactWidth_step (L := 0) htb hrel
-    have h1 : ExecCodeDist (B := .exact) w₂ (.op (.exactWidth wSlot)) tgt (PMF.pure t₁) 1 := by
-      simpa only [map_pure, ProbComp.eval_pure, ProbComp.expect_pure, Nat.cast_one] using
-        ExecCodeDist.of_execRand h1e.toExec.execRand
-    obtain ⟨μm, hμm, hsm, hmm⟩ := (multiDist_sim_core (codeDistSys r C a base S w₁ w₂ hw₂ hC)
-      hw₂ hC hfit le_rfl (fun _ => hlf) (fun _ _ => rfl) h).1
-        (t₁.comap (Fin.castAdd r)) trivial hrel₁
-    have hinj := Fin.castAdd_injective (multiRegs r D) r
-    unfold compileCodeRand
-    rw [compileCodeWithRand_def]
-    refine ⟨μm.map fun u => u.extend (Fin.castAdd r) t₁, (h1.seq_pure (.branch_pos
-      (by change t₁.regs wSlot < t₁.regs _; rw [hwSlot, hw₁eq]; omega) (hμm.rename hinj))).mono
-      (le_of_eq (by rw [← one_add_one_eq_two]; ac_rfl)), fun z hz => ?_, ?_⟩
-    · supp_cases hz with ⟨u, hu, rfl⟩
-      obtain ⟨-, hur, hum⟩ := hsm u hu
-      have hur' : MultiRel r D base S w₁ w₂ (decodeMultiData r D base S w₁ w₂ src.mem u) u := hur
-      rw [← Data.comap_extend hinj u t₁] at hur'
-      exact ⟨Data.Bounded.extend hinj hur.tgt_bounded ht₁b, hum, hur'⟩
-    · rw [← hmm, PMF.map_comp]
-      exact Cslib.Probability.PMF.map_congr_on_support _ _ _ fun u _ => by
-        change decodeMultiData r D base S w₁ w₂ src.mem
-          ((Data.extend (Fin.castAdd r) u t₁).comap (Fin.castAdd r)) =
-          decodeMultiData r D base S w₁ w₂ src.mem u
-        have hc : (Data.extend (Fin.castAdd r) u t₁).comap (Fin.castAdd r) = u :=
-          Data.comap_extend hinj u t₁
-        exact congrArg _ hc
+        (Prod.fst <$> m).eval :=
+  let ⟨μ, hcd, hs, hm⟩ := compileCodeRand_execCodeDistBounded hw₂ hC hfit (fun _ => hlf) htb hrel h
+  ⟨μ, hcd.toExecCodeDist, fun z hz => let ⟨h1, h2, _, h3⟩ := hs z hz; ⟨h1, h2, h3⟩, hm⟩
 
 /-! ## Section 5: Deterministic-clock first-try probability deficit bounds -/
 

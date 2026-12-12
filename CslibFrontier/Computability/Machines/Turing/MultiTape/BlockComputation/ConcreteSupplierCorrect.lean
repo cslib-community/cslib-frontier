@@ -47,8 +47,8 @@ theorem exists_first_reply_correct {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fa
     (h : Fin (2 ^ m) ↪ ZMod p) (hh : ∀ a, h a = (a.val : ZMod p))
     (cfg : Iter.Cfg (ZMod p) (k * 3 + 1) r) (req : RawController.Need)
     (hneed : RawController.need p (k * 3 + 1) r (RawController.ofCfg cfg) = some req) :
-    let ctx : Context := (w.length, b, σ, q, m, 2 ^ m, (2 ^ m) ^ ((k * 3 + 1) * r))
-    let actual := start M e (ctx, (p, k * 3 + 1, r), req)
+    let ctx : Context := ⟨w.length, b, σ, q, m, 2 ^ m, (2 ^ m) ^ ((k * 3 + 1) * r)⟩
+    let actual := start M e ⟨ctx, ⟨p, k * 3 + 1, r⟩, req⟩
     ∃ U,
       (∀ t < U, (GateReply.machine M e).halted
         ((GateReply.machine M e).runFrom w actual t) = false) ∧
@@ -63,7 +63,7 @@ theorem exists_first_reply_correct {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fa
           ((2 ^ m) ^ ((k * 3 + 1) * r)) p (k * 3 + 1) r := by
   classical
   let limit := (2 ^ m) ^ ((k * 3 + 1) * r)
-  let ctx : Context := (w.length, b, σ, q, m, 2 ^ m, limit)
+  let ctx : Context := ⟨w.length, b, σ, q, m, 2 ^ m, limit⟩
   change ∃ U, _
   rcases cfg with ⟨S, stack, mode⟩
   cases mode with
@@ -77,7 +77,7 @@ theorem exists_first_reply_correct {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fa
       have hbound := node_reply_encoding_le M e limit b σ q
         ((Iter.path stack).map Fin.val) hcapacity hb hsp
       change (RawController.encReply (NodeReply.reply M e
-        ((σ, q, (Iter.path stack).map Fin.val), (limit, m, r)))).length + 1 ≤ _
+        ⟨⟨σ, q, (Iter.path stack).map Fin.val⟩, ⟨limit, m, r⟩⟩)).length + 1 ≤ _
       dsimp only [replySpace]
       omega
   | ret =>
@@ -100,10 +100,10 @@ theorem exists_first_reply_correct {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fa
         refine ⟨U, hpre, hU, ?_, ?_⟩
         · change RawController.ReplyCorrect _ _ _ ⟨S, fr :: stack, .ret⟩
             (GateReply.answer ((GateReply.machine M e).runFrom w
-              (GateReply.initial M e ((σ, q, (Iter.path stack).map Fin.val),
-                (⟨⟨w.length, b, 0, 0, m, 0, r * m⟩, ⟨p, 2 ^ m, (k * 3 + 1) * r⟩,
+              (GateReply.initial M e ⟨⟨σ, q, (Iter.path stack).map Fin.val⟩,
+                ⟨⟨⟨w.length, b, 0, 0, m, 0, r * m⟩, ⟨p, 2 ^ m, (k * 3 + 1) * r⟩,
                   List.ofFn (fun a => p + (Cslib.BitString.blocksEquiv.symm
-                    (fun j => S (Cslib.TreeEval.Ary.reg fr.target j)) a).val), limit⟩, r))) U))
+                    (fun j => S (Cslib.TreeEval.Ary.reg fr.target j)) a).val), limit⟩, r⟩⟩) U))
           rw [hstate]
           simp only [RawController.ReplyCorrect, hguard]
           rw [hans]

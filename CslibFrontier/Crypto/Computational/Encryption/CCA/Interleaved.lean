@@ -88,7 +88,7 @@ queries and decryption queries in arbitrary order:
   drops the `Sum` tag and is not injective.
 * `Cslib.Crypto.Encryption.interleavedDecryptOracle`,
   `Cslib.Crypto.Encryption.interleavedCcaOracle`,
-  `Cslib.Crypto.Encryption.interleavedCcaWordOracle`: forbidden-list decryption oracle and
+  `Cslib.Crypto.Encryption.interleavedCcaFunctionOracle`: forbidden-list decryption oracle and
   stateful interleaved CCA oracle tracking the list `S : List (List Bool)` of challenge
   ciphertexts generated so far.
 * `Cslib.Crypto.Encryption.InterleavedCCA2AdversaryOf`,
@@ -386,7 +386,7 @@ list `S : List (List Bool)` of challenge ciphertexts produced *so far*:
 
 /-- Word-encoded response wrapper around `interleavedCcaOracle`, returning the bit-encoded reply
 `encodeCCAResponseWord encOut resp` alongside the updated challenge-ciphertext list `S'`. -/
-@[expose] noncomputable def interleavedCcaWordOracle {Msg Out : Type}
+@[expose] noncomputable def interleavedCcaFunctionOracle {Msg Out : Type}
     (valid : ℕ → List Bool → Msg → Msg → Bool)
     (encOut : Out ↪ List Bool)
     (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
@@ -459,10 +459,10 @@ structure InterleavedCCA2AdversaryOf (Msg : Type) where
   oracle (rejecting `S`) and emit a combined query `CCAQuery Msg (List Bool)` together with the
   updated state word. -/
   step : ℕ → List Bool → List Bool → List Bool →
-    WordOracleComp Unit (CCAQuery Msg (List Bool) × List Bool)
+    FunctionOracleComp Unit (CCAQuery Msg (List Bool) × List Bool)
   /-- Final guessing stage: given `(n, pk, state, lastReply)`, interact with the current decryption
   oracle (rejecting `S`) and output a distinguishing bit `Bool`. -/
-  finish : ℕ → List Bool → List Bool → List Bool → WordOracleComp Unit Bool
+  finish : ℕ → List Bool → List Bool → List Bool → FunctionOracleComp Unit Bool
 
 /-- An adaptive interleaved-query multi-challenge CCA adversary for single-bit messages (`Bool`). -/
 abbrev InterleavedCCA2Adversary : Type := InterleavedCCA2AdversaryOf Bool
@@ -557,8 +557,8 @@ enc_structure encInterleavedLoopState : InterleavedLoopState where
    `interleavedDecryptOracle encOut decrypt n sk st.forbidden` (which rejects any decryption query
    in the current forbidden challenge set `S = st.forbidden`).
 2. Execute the returned combined query `q : CCAQuery Msg (List Bool)` against
-   `interleavedCcaWordOracle valid encOut encrypt decrypt n pk sk roundBit q st.forbidden` to obtain
-   the encoded response `reply` and updated forbidden challenge set `S'`.
+   `interleavedCcaFunctionOracle valid encOut encrypt decrypt n pk sk roundBit q st.forbidden` to
+   obtain the encoded response `reply` and updated forbidden challenge set `S'`.
 3. Return the updated loop state `(state', reply, S')`. -/
 @[expose] noncomputable def interleavedRoundStep {Msg Out : Type}
     (valid : ℕ → List Bool → Msg → Msg → Bool)
@@ -572,7 +572,8 @@ enc_structure encInterleavedLoopState : InterleavedLoopState where
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
       (interleavedDecryptOracle encOut decrypt n sk st.forbidden))
     (adversary.step n pk st.state st.lastReply)).run ()
-  let (reply, forbidden') ← interleavedCcaWordOracle valid encOut encrypt decrypt n pk sk roundBit
+  let (reply, forbidden') ← interleavedCcaFunctionOracle valid encOut encrypt decrypt n pk sk
+      roundBit
     query st.forbidden
   return ⟨nextState, reply, forbidden'⟩
 
@@ -735,7 +736,7 @@ theorem eval_interleavedCca2GameOn_toInterleaved {Msg Out : Type}
       (cca2GameOn valid encOut keyGen encrypt decrypt adversary bit n) := by
   simp only [interleavedCca2GameOn, cca2GameOn, CCA2AdversaryOf.toInterleaved,
     OracleComp.iterate_succ, OracleComp.iterate_zero, initInterleavedLoopState,
-    interleavedRoundStep, interleavedCcaWordOracle, interleavedCcaOracle,
+    interleavedRoundStep, interleavedCcaFunctionOracle, interleavedCcaOracle,
     ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, interleavedDecryptOracle_nil,
     runWith_norm, pmf_norm]
   apply PMF.bind_congr_on_support
@@ -805,7 +806,7 @@ to the external single-challenge decryption oracle (truncating the reply to `dec
 bits for strict oracle PPT certification). -/
 private def interleavedFilterHandler (decBound : List Bool → ℕ) (cts : List (List Bool))
     (request : Unit × List Bool) :
-    StateT Unit (WordOracleComp Unit) (List Bool) := fun s =>
+    StateT Unit (FunctionOracleComp Unit) (List Bool) := fun s =>
   if decide (request.2 ∈ cts) then
     pure ([], s)
   else
@@ -828,7 +829,7 @@ time from the caller's input. -/
 private theorem isOraclePPTOn_run_interleavedFilterHandler {Caller β : Type}
     {ECaller : Caller ↪ List Bool} {EOut : β ↪ List Bool}
     {cap : Caller → List Bool → ℕ} {cts : Caller → List (List Bool)}
-    {prog : Caller → WordOracleComp Unit β}
+    {prog : Caller → FunctionOracleComp Unit β}
     (hcap : ComputableInPolyTime (fun p : Caller × List Bool => cap p.1 p.2)
       (encProd ECaller encBits) encUnary)
     (hcts : ComputableInPolyTime cts ECaller (encList encBits))
@@ -854,7 +855,7 @@ private theorem eval_run_interleavedFilterHandler_of_eq {Out α : Type}
     (hbase : ∀ req ∉ cts,
       baseOracle ((), req) () = pure (encSilentOption encOut (decrypt n sk req), ()))
     (hdecBound : ∀ req, (encSilentOption encOut (decrypt n sk req)).length ≤ decBound req)
-    (prog : WordOracleComp Unit α) :
+    (prog : FunctionOracleComp Unit α) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) baseOracle)
       (Prod.fst <$> (OracleComp.interpret
@@ -892,7 +893,7 @@ private theorem eval_run_interleavedFilterHandler {Out α : Type}
     (n : ℕ) (sk ct : List Bool) (cts : List (List Bool))
     (hct : ct ∈ cts)
     (hdecBound : ∀ req, (encSilentOption encOut (decrypt n sk req)).length ≤ decBound req)
-    (prog : WordOracleComp Unit α) :
+    (prog : FunctionOracleComp Unit α) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (cca2Phase2Oracle encOut decrypt n sk ct))
@@ -921,7 +922,7 @@ private theorem eval_run_interleavedFilterHandler_phase1 {Out α : Type}
     (decBound : List Bool → ℕ)
     (n : ℕ) (sk : List Bool) (cts : List (List Bool))
     (hdecBound : ∀ req, (encSilentOption encOut (decrypt n sk req)).length ≤ decBound req)
-    (prog : WordOracleComp Unit α) :
+    (prog : FunctionOracleComp Unit α) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (cca2Phase1Oracle encOut decrypt n sk))
@@ -947,7 +948,7 @@ private noncomputable def interleavedInnerRound {Msg : Type} [Inhabited Msg]
     (decBound : ℕ → List Bool → ℕ)
     (adversary : InterleavedCCA2AdversaryOf Msg)
     (roundBit : Bool) (n : ℕ) (pk : List Bool)
-    (st : InterleavedLoopState) : WordOracleComp Unit InterleavedLoopState := do
+    (st : InterleavedLoopState) : FunctionOracleComp Unit InterleavedLoopState := do
   let stepOut ← adversary.step n pk st.state st.lastReply
   let q := stepOut.1
   let state' := stepOut.2
@@ -972,7 +973,7 @@ private noncomputable def interleavedOpenRoundStep {Msg : Type} [Inhabited Msg]
     (decBound : ℕ → List Bool → ℕ)
     (adversary : InterleavedCCA2AdversaryOf Msg)
     (roundBit : Bool) (n : ℕ) (pk : List Bool)
-    (st : InterleavedLoopState) : WordOracleComp Unit InterleavedLoopState :=
+    (st : InterleavedLoopState) : FunctionOracleComp Unit InterleavedLoopState :=
   Prod.fst <$> (OracleComp.interpret
     (OracleComp.sumHandler
       (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
@@ -1114,7 +1115,7 @@ noncomputable def interleavedToSingle {Msg : Type} [Inhabited Msg]
 private theorem isOraclePPTOn_filterInterleaved {α β : Type}
     {Eα : α ↪ List Bool} {EOut : β ↪ List Bool}
     {decBound : ℕ → List Bool → ℕ} {nOf : α → ℕ}
-    {prog : α × InterleavedLoopState → WordOracleComp Unit β}
+    {prog : α × InterleavedLoopState → FunctionOracleComp Unit β}
     (hn : ComputableInPolyTime nOf Eα encUnary)
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
       (encProd encUnary encBits) encUnary)
@@ -1133,8 +1134,8 @@ private theorem isOraclePPTOn_filterInterleaved {α β : Type}
     (ComputableInPolyTime.fst _ _)
 
 private theorem mem_support_of_mem_support_run_interpret {α : Type}
-    (handler : Unit × List Bool → StateT Unit (WordOracleComp Unit) (List Bool))
-    (prog : WordOracleComp Unit α) {result : α}
+    (handler : Unit × List Bool → StateT Unit (FunctionOracleComp Unit) (List Bool))
+    (prog : FunctionOracleComp Unit α) {result : α}
     (h : (result, ()) ∈ OracleComp.support ((OracleComp.interpret
       (OracleComp.sumHandler
         (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
@@ -1627,13 +1628,13 @@ private theorem eval_interpret_interleavedInnerRound {Msg Out : Type} [Inhabited
   cases q with
   | challenge m₀ m₁ =>
     simp only [CCAQuery.isChallenge, ↓reduceIte, CCAQuery.challengePair,
-      interleavedCcaWordOracle, interleavedCcaOracle]
+      interleavedCcaFunctionOracle, interleavedCcaOracle]
     by_cases hv : valid n pk m₀ m₁ = true
     · simp only [hv, ↓reduceIte, encodeCCAResponseWord_inl_some, runWith_norm, pmf_norm]
     · simp [hv, runWith_norm, pmf_norm]
   | decrypt c =>
     simp only [CCAQuery.isChallenge, Bool.false_eq_true, ↓reduceIte, CCAQuery.decryptCiphertext,
-      interleavedDecryptOracle, interleavedCcaWordOracle, interleavedCcaOracle, runWith_norm,
+      interleavedDecryptOracle, interleavedCcaFunctionOracle, interleavedCcaOracle, runWith_norm,
       pmf_norm]
     by_cases hmem : c ∈ st.forbidden
     · simp [hmem, ProbComp.eval_pure, encSilentOption]
@@ -1702,7 +1703,7 @@ private theorem mem_S_of_mem_support_interleavedRoundStep {Msg Out : Type}
       (interleavedRoundStep valid encOut encrypt decrypt adversary n pk sk roundBit st)).support)
     (hct : ct ∈ st.forbidden) :
     ct ∈ st'.forbidden := by
-  unfold interleavedRoundStep interleavedCcaWordOracle interleavedCcaOracle at hst'
+  unfold interleavedRoundStep interleavedCcaFunctionOracle interleavedCcaOracle at hst'
   rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hst'
   obtain ⟨⟨⟨q, state'⟩, ⟨⟩⟩, -, hreply⟩ := hst'
   cases q with
@@ -1786,7 +1787,7 @@ private noncomputable def interleavedHybridAfterStep {Msg Out : Type}
     (stMid : InterleavedLoopState)
     (stepOut : CCAQuery Msg (List Bool) × List Bool) : ProbComp Bool := do
   let replyOut ←
-    interleavedCcaWordOracle valid encOut encrypt decrypt n pk sk roundBit
+    interleavedCcaFunctionOracle valid encOut encrypt decrypt n pk sk roundBit
       stepOut.1 stMid.forbidden
   let finalSt ← OracleComp.iterate (adversary.numRounds n - 1 - split)
     (interleavedRoundStep valid encOut encrypt decrypt adversary n pk sk false)
@@ -1813,8 +1814,8 @@ private theorem interleavedHybridAfterStep_eq_of_not_chalValid {Msg Out : Type} 
       stMid stepOut := by
   rcases stepOut with ⟨m₀ | c, state'⟩
   · simp only [CCAQuery.isChallenge, Bool.true_and, CCAQuery.challengePair] at hnot
-    simp [interleavedHybridAfterStep, interleavedCcaWordOracle, interleavedCcaOracle, hnot]
-  · simp [interleavedHybridAfterStep, interleavedCcaWordOracle, interleavedCcaOracle]
+    simp [interleavedHybridAfterStep, interleavedCcaFunctionOracle, interleavedCcaOracle, hnot]
+  · simp [interleavedHybridAfterStep, interleavedCcaFunctionOracle, interleavedCcaOracle]
 
 private theorem eval_interleavedToSingleAt_guess_active {Msg Out : Type} [Inhabited Msg]
     (valid : ℕ → List Bool → Msg → Msg → Bool)
@@ -1932,7 +1933,8 @@ private theorem eval_cca2GameOn_interleavedToSingleAt_of_lt {Msg Out : Type} [In
       simp only [CCAQuery.isChallenge, CCAQuery.challengePair] at hval ⊢
       simp only [hval, Bool.and_self, ↓reduceIte, OracleComp.interpret_pure, StateT.run_pure,
         ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, interleavedHybridAfterStep,
-        interleavedCcaWordOracle, interleavedCcaOracle, encodeCCAResponseWord_inl_some, pmf_norm]
+        interleavedCcaFunctionOracle, interleavedCcaOracle, encodeCCAResponseWord_inl_some,
+            pmf_norm]
       refine PMF.bind_congr_on_support _ _ _ fun ct _ => ?_
       rw [hG]
       simpa only [ProbComp.eval_bind, ProbComp.eval_pure] using

@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Communication.NOF.Disjointness
@@ -17,13 +18,15 @@ register_result "nof-disjointness-polynomial-lower-bound" where
   topic := "communication complexity"
   sources := [
     { paper := ChattopadhyayAda2008,
-      theorem := "Section 1.1, Theorem 1.1 and Corollary (k-party NOF disjointness lower bound)",
-      locator := "arXiv:0801.3624 (SHA-256 892c1154), §1.1 pp. 2–3" },
+      theorem := "Section 1.1, Corollary (k-party NOF disjointness lower bound; fixed-k \
+        Ω_k(N^{1/(k+1)}) for all N, explicit k-dependent parameters on the n * m^r grid)",
+      locator := "arXiv:0801.3624v3 (20 Feb 2008, SHA-256 892c1154), §1.1 Corollary p. 3" },
     { paper := LeeShraibman2009,
-      theorem := "Section 5.2 Theorem 23 (pattern-tensor approximate cylinder-intersection bound) \
-        and Section 6.1 Corollary 24 (R_{1/4}(DISJ_{k,n}) = Ω((n / 2^{2^k})^{1/(k+1)}))",
-      locator := "arXiv:0712.4279 (SHA-256 7421a5e1), §5.2 p. 18 & §6.1 pp. 19–20 \
-        (Computational Complexity 18(2) unverified)" }
+      theorem := "Section 5.2 Theorem 23 (finite-error pattern-tensor communication bound) and \
+        Section 6.1 Corollary 24 (R_{1/4}(DISJ_{k,n}) = Ω(n^{1/(k+1)} / 2^{2^k}); fixed-k \
+        Ω_k(N^{1/(k+1)}) for all N, explicit k-dependent parameters on the n * m^r grid)",
+      locator := "arXiv:0712.4279v2 (9 Jun 2009, SHA-256 7421a5e1), §5.2 Theorem 23 pp. 18–19 & \
+        §6.1 Corollary 24 pp. 19–20" }
   ]
   theorems := [
     Cslib.Communication.NOF.PublicCoin.disjPattern_lower_bound,
@@ -32,14 +35,23 @@ register_result "nof-disjointness-polynomial-lower-bound" where
     Cslib.Communication.NOF.PublicCoin.disjointness_poly_lower_bound,
     Cslib.Communication.NOF.PublicCoin.disjointness_superpolylog
   ]
-  review := .recorded
-  reviewNote := "Primary open-access arXiv PDFs for ChattopadhyayAda2008 (arXiv:0801.3624, \
-    SHA-256 892c1154, §1.1 pp. 2–3) and LeeShraibman2009 (arXiv:0712.4279, SHA-256 7421a5e1, \
-    §5.2 Theorem 23 p. 18 & §6.1 Corollary 24 pp. 19–20) inspected by author for locator \
-    recording; journal pagination of LeeShraibman2009 is paywalled/unverified; awaits \
-    independent non-author source check."
+  review := .agentReviewed
+  reviewNote := "Independent agent source and statement audit by reviewer-t1-1c-shard7 on \
+    2026-12-11 at commit 6234d7e3c2 (not human review). Checked NOF.view, intersect, \
+    disjointness, PublicCoin.ecomplexityFun (ℕ∞ codomain), and all five registered theorems \
+    against ChattopadhyayAda2008 arXiv:0801.3624v3 (20 Feb 2008, \
+    https://arxiv.org/pdf/0801.3624, 15 pp., SHA-256 892c1154, §1.1 Corollary p. 3) and \
+    LeeShraibman2009 arXiv:0712.4279v2 (9 Jun 2009, https://arxiv.org/pdf/0712.4279, 23 pp., \
+    SHA-256 7421a5e1, §5.2 Theorem 23 pp. 18–19 & §6.1 Corollary 24 pp. 19–20). Computational \
+    Complexity 18(2) journal pagination was not inspected."
   scope := "For every k ≥ 2 players in the public-coin multiparty number-on-forehead (NOF) model \
-    with worst-case per-input error 1/3 (and explicit 1/4-error pattern-tensor parameters), \
-    proves an explicit constant B > 0 depending only on k such that every protocol of depth c \
-    computing disjointness k N satisfies N ≤ B * (c + 1) ^ (k + 1), and hence \
-    (Nat.log 2 N) ^ p < ecomplexityFun (1 / 3) (disjointness k N) for all sufficiently large N."
+    with worst-case per-input error 1/3 (and explicit 1/4-error pattern-tensor parameters on the \
+    n * m^r grid), proves an existentially quantified constant B > 0 depending only on k such \
+    that every protocol of depth c computing disjointness k N satisfies N ≤ B * (c + 1) ^ (k + 1) \
+    (fixed-k Ω_k(N^{1/(k+1)}) for all N, without exposing an explicit 1 / 2^{2^k} denominator for \
+    all N), and hence (Nat.log 2 N) ^ p < ecomplexityFun (1 / 3) (disjointness k N) for all \
+    sufficiently large N. disjPattern_lower_bound formalizes the finite-error pattern-tensor \
+    lower bound of LeeShraibman2009 Theorem 23 from an orthogonal dual polynomial ψ (with 2^{2^k} \
+    threshold vs. Lee–Shraibman's 2^{2^{k-1}}); ChattopadhyayAda2008 Theorem 1.1 for the \
+    all-one-column extraction function G_k^{f'} and the unbounded-error μ^∞ half of \
+    LeeShraibman2009 Theorem 23 are outside scope."

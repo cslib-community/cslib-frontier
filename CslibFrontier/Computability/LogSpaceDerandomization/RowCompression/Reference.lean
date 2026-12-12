@@ -77,15 +77,14 @@ theorem kthLargest_le_firstRank : kthLargest K s (fun y => w y 0) ≤ firstRank 
 
 /-- With small negative first coordinates and small second coordinates, size ranks cannot
 exceed the first-coordinate rank or `η`, whichever is larger. -/
-theorem reference_threshold_le (hη : 0 ≤ η) (hρ : ρ ≤ η) (hK : 0 < K) (hKn : K ≤ n)
+theorem reference_threshold_le (hρ : ρ ≤ η) (hK : 0 < K) (hKn : K ≤ n)
     (hfirst : ∀ y ∈ s, -η ≤ w y 0) (hsecond : ∀ y ∈ s, |w y 1| ≤ η) :
     threshold s n ρ z w ≤ max η (firstRank s K z w) := by
   let Q := max η (firstRank s K z w)
   have hηQ : η ≤ Q := le_max_left _ _
   have hqQ : firstRank s K z w ≤ Q := le_max_right _ _
-  have hQ0 : 0 ≤ Q := hη.trans hηQ
   have hrank : kthLargest n s (fun y => entrySize (w y)) ≤ Q := by
-    refine kthLargest_le_of_lt_imp hK hKn hQ0 (fun y hys hy => ?_)
+    refine kthLargest_le_of_lt_imp hK hKn (fun y hys hy => ?_)
       (kthLargest_le_firstRank.trans hqQ)
     by_contra hfirstQ
     exact hy.not_ge (max_le (abs_le.mpr ⟨by linarith [hfirst y hys], not_lt.mp hfirstQ⟩)
@@ -93,10 +92,10 @@ theorem reference_threshold_le (hη : 0 ≤ η) (hρ : ρ ≤ η) (hK : 0 < K) (
   exact max_le (default_le_firstRank.trans hqQ) (max_le (hρ.trans hηQ) hrank)
 
 /-- The new default is at most the larger of `η` and the old padded rank. -/
-theorem reference_newDefault_le (hη : 0 ≤ η) (hρ : ρ ≤ η) (hK : 0 < K) (hKn : K ≤ n)
+theorem reference_newDefault_le (hρ : ρ ≤ η) (hK : 0 < K) (hKn : K ≤ n)
     (hfirst : ∀ y ∈ s, -η ≤ w y 0) (hsecond : ∀ y ∈ s, |w y 1| ≤ η) :
     newDefault s n K ρ z w ≤ max η (firstRank s K z w) :=
-  max_le (reference_threshold_le hη hρ hK hKn hfirst hsecond)
+  max_le (reference_threshold_le hρ hK hKn hfirst hsecond)
     ((min_le_left _ _).trans (le_max_right _ _))
 
 /-- Moving coordinates toward a nonnegative first-coordinate default and zero second
@@ -112,12 +111,12 @@ theorem reference_update_bounds (hη : 0 ≤ η) {y : ι}
 
 /-- The updated padded first rank remains below a common input rank and threshold ceiling.
 No lower bound on raw first entries or upper bound on second entries is needed. -/
-theorem firstRank_update_le_of_le (hK : 0 < K) (hR : 0 ≤ R)
+theorem firstRank_update_le_of_le (hK : 0 < K)
     (hq : firstRank s K z w ≤ R) (hu : threshold s n ρ z w ≤ R) :
     firstRank s K (newDefault s n K ρ z w) (update s n K ρ z w) ≤ R := by
   have hb : newDefault s n K ρ z w ≤ R :=
     max_le hu ((min_le_left _ _).trans hq)
-  refine max_le hb (kthLargest_le_of_lt_imp hK le_rfl hR (fun y _ hy => ?_)
+  refine max_le hb (kthLargest_le_of_lt_imp hK le_rfl (fun y _ hy => ?_)
     (kthLargest_le_firstRank.trans hq))
   by_contra hfirst
   have hout := (update_mem_Icc (s := s) (n := n) (K := K) (ρ := ρ) (z := z) (w := w) y 0).2
@@ -125,12 +124,12 @@ theorem firstRank_update_le_of_le (hK : 0 < K) (hR : 0 ≤ R)
   exact (not_lt_of_ge (hout.trans (max_le (not_lt.mp hfirst) hb))) hy
 
 /-- The new padded rank is at most the larger of `η` and the old padded rank. -/
-theorem reference_firstRank_le (hη : 0 ≤ η) (hρ : ρ ≤ η) (hK : 0 < K) (hKn : K ≤ n)
+theorem reference_firstRank_le (hρ : ρ ≤ η) (hK : 0 < K) (hKn : K ≤ n)
     (hfirst : ∀ y ∈ s, -η ≤ w y 0) (hsecond : ∀ y ∈ s, |w y 1| ≤ η) :
     firstRank s K (newDefault s n K ρ z w) (update s n K ρ z w) ≤
       max η (firstRank s K z w) :=
-  firstRank_update_le_of_le hK (hη.trans (le_max_left _ _)) (le_max_right _ _)
-    (reference_threshold_le hη hρ hK hKn hfirst hsecond)
+  firstRank_update_le_of_le hK (le_max_right _ _)
+    (reference_threshold_le hρ hK hKn hfirst hsecond)
 
 /-- Above the flat rank region, the padded rank is preserved exactly. If the new default
 does not already equal the old rank, all old rank witnesses lie in the identity region. -/
@@ -140,10 +139,10 @@ theorem reference_firstRank_eq (hη : 0 ≤ η) (hρ : ρ ≤ η) (hK : 0 < K) (
     firstRank s K (newDefault s n K ρ z w) (update s n K ρ z w) = firstRank s K z w := by
   have hu : threshold s n ρ z w ≤ firstRank s K z w := by
     simpa only [max_eq_right hq.le] using
-      reference_threshold_le (z := z) hη hρ hK hKn hfirst hsecond
+      reference_threshold_le (z := z) hρ hK hKn hfirst hsecond
   refine le_antisymm ?_ ?_
   · simpa only [max_eq_right hq.le] using
-      reference_firstRank_le (z := z) hη hρ hK hKn hfirst hsecond
+      reference_firstRank_le (z := z) hρ hK hKn hfirst hsecond
   by_cases hqu : firstRank s K z w ≤ 3 * threshold s n ρ z w
   · have hb : newDefault s n K ρ z w = firstRank s K z w := by
       change max (threshold s n ρ z w) (min (firstRank s K z w) (3 * threshold s n ρ z w)) = _
@@ -190,9 +189,9 @@ theorem reference_update_output_eq {H : ℝ → ℝ → ℝ → ℝ} {g e : ℝ}
   have hQg : max η q < g := max_lt hηg (lt_of_not_ge hclosed)
   have hg0 : 0 < g := hη.trans_lt hηg
   have hu : threshold s n ρ z w ≤ max η q :=
-    reference_threshold_le hη hρ hK hKn hfirst hsecond
+    reference_threshold_le hρ hK hKn hfirst hsecond
   have hb : newDefault s n K ρ z w ≤ max η q :=
-    reference_newDefault_le hη hρ hK hKn hfirst hsecond
+    reference_newDefault_le hρ hK hKn hfirst hsecond
   have hb_e : newDefault s n K ρ z w ≤ e := by linarith
   by_cases hsmall : w y 0 ≤ e
   · have hnew : update s n K ρ z w y 0 ≤ e :=
@@ -206,7 +205,7 @@ theorem reference_update_output_eq {H : ℝ → ℝ → ℝ → ℝ} {g e : ℝ}
   · exact congrArg (H (w y 0) (w y 1)) (reference_firstRank_eq hη hρ hK hKn hfirst hsecond hq)
   have hqη : q ≤ η := not_lt.mp hq
   have hq'η : q' ≤ η :=
-    (reference_firstRank_le (z := z) hη hρ hK hKn hfirst hsecond).trans (max_le le_rfl hqη)
+    (reference_firstRank_le (z := z) hρ hK hKn hfirst hsecond).trans (max_le le_rfl hqη)
   exact hflat _ _ _ _ ⟨firstRank_nonneg, hq'η⟩ ⟨firstRank_nonneg, hqη⟩
 
 section Iteration

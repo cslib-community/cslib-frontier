@@ -139,9 +139,11 @@ theorem expect_rpow_le_rpow_expect [Nonempty α] {f : α → ℝ} (hf : ∀ x, 0
 /-- A bound on a scaled mean is preserved under a sublinear power when the scale
 on the right is at least the scale on the left. -/
 theorem mul_expect_rpow_le_of_mul_expect_le [Nonempty α] {f : α → ℝ}
-    (hf : ∀ x, 0 ≤ f x) {m M e p : ℝ} (hm : 0 < m) (hmM : m ≤ M) (he : 0 ≤ e)
+    (hf : ∀ x, 0 ≤ f x) {m M e p : ℝ} (hm : 0 < m) (hmM : m ≤ M)
     (hp₀ : 0 < p) (hp₁ : p < 1) (h : m * (𝔼 x, f x) ≤ M * e) :
     m * (𝔼 x, f x ^ p) ≤ M * e ^ p := by
+  have he : 0 ≤ e := nonneg_of_mul_nonneg_right
+    ((mul_nonneg hm.le (expect_nonneg fun x _ => hf x)).trans h) (hm.trans_le hmM)
   have hc : 1 ≤ M / m := (le_div_iff₀ hm).2 (by simpa only [one_mul] using hmM)
   have hmc : m * (M / m) = M := by field_simp
   have hav : (𝔼 x, f x) ≤ M / m * e :=

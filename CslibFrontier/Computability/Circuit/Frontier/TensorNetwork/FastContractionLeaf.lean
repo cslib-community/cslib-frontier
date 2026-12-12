@@ -103,14 +103,8 @@ theorem scale_add_prec_add_length_fl_le (x : Call T) :
     x.scale + x.prec + x.fl.length ≤ (encCall encT x).length := by
   have h := length_le_length_encList encNat x.fl
   obtain ⟨⟨s, d, b, p, fl, r⟩, D⟩ := x
-  enc_len [Call.scale, Call.prec, Call.fl, encCall, encParams] at h ⊢
-
-/-- The network of a call is at most its encoded length. -/
-theorem length_net_le (x : Call T) :
-    (DescribedNetwork.encDescribed (VertexDesc.enc encT) x.net).length ≤
-      (encCall encT x).length := by
-  obtain ⟨p, D⟩ := x
-  enc_len [Call.net, encCall]
+  enc_len [Call.scale, Call.prec, Call.fl, encCall_apply, encCallFields, encParams_apply,
+    encParamsFields] at h ⊢
 
 /-- A vertex of a call is at most its encoded length. -/
 theorem length_vertex_le {x : Call T} {v : List ℕ × VertexDesc T}
@@ -122,14 +116,14 @@ theorem length_vertex_le {x : Call T} {v : List ℕ × VertexDesc T}
     change _ ≤ (encProd encUnary (encList (encProd (encList encNat) (VertexDesc.enc encT)))
       (x.net.numEdges, x.net.vertices)).length
     enc_len
-  have h3 := length_net_le encT x
+  have h3 := encCall_net_length_le encT x
   omega
 
 /-- The number of vertices of a call is at most its encoded length. -/
 theorem length_vertices_le (x : Call T) :
     x.net.vertices.length ≤ (encCall encT x).length := by
   have h := DescribedNetwork.length_numEdges_vertices_le (encT := VertexDesc.enc encT) x.net
-  have h3 := length_net_le encT x
+  have h3 := encCall_net_length_le encT x
   omega
 
 end Lengths
@@ -464,7 +458,7 @@ theorem leafCertificate_le
 `2 ^ a` and distinct among its row ports. So it has at most `2 ^ (⌊log₂ s⌋ / 32768) p` target modes
 and at most `2 ^ (⌊log₂ s⌋ / 32768)` row ports (`modes_le_of_packetShape`,
 `rowPorts_le_of_packetShape`). -/
-def PacketShape (x : Call T) : Prop :=
+@[expose] def PacketShape (x : Call T) : Prop :=
   ∀ v ∈ x.net.vertices, ∀ d : PacketDesc, v.2 = .inr d →
     d.ctx.i < d.ctx.a ∧ d.ctx.a ≤ Nat.log 2 x.scale / 32768 ∧
       d.ctx.tiles = 2 ^ (d.ctx.i + 1) ∧ d.ctx.nb ≤ x.prec ∧

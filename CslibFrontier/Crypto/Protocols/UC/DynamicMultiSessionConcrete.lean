@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSession
+import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 
 /-!
 # Concrete `Game.IndistinguishableWithin` dynamic multi-session UC composition
@@ -127,8 +128,12 @@ theorem isQueryBounded_dynSessionHopEnv_concrete {SID : Type} [DecidableEq SID]
       (isBounded_routeCorrupt C hπ).mono (by dsimp [ucSessionUnitBound]; omega)
     have hideal : ∀ _ : Fin (b + 1),
         (execMachine φ S κ' C).IsBounded (ucSessionUnitBound qπ qφ qD) := fun _ =>
-      ((Machine.isBounded_liftRight (partySpec n SubIn SubOut) hS).comp
-        (isBounded_routeCorrupt C hφ)).mono (by dsimp [ucSessionUnitBound]; omega)
+      (isBounded_execMachine hφ hS).mono (by
+        dsimp [ucSessionUnitBound]
+        have h1 : qD ≤ qD * (qφ + 1) := Nat.le_mul_of_pos_right qD (Nat.succ_pos qφ)
+        have h2 : qD * max 1 qφ ≤ qD * (qφ + 1) := Nat.mul_le_mul_left qD (by omega)
+        rw [Nat.succ_mul]
+        omega)
     exact SSP.isQueryBounded_hybridDistinguisher _ _ j₀ hreal hideal
       (SSP.isQueryBounded_link_allocMachine b _ hb)
   · simp only [hcond, ↓reduceIte]

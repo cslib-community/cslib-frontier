@@ -23,8 +23,8 @@ Basic monotonicity, additive, doubling, and squaring inequalities for the floor 
 * `Nat.log2_mono_le`: monotonicity `a ≤ b → Nat.log2 a ≤ Nat.log2 b`.
 * `Nat.log2_add_le_sum`: subadditivity `Nat.log2 (u + v) ≤ Nat.log2 u + Nat.log2 v + 1`.
 * `Nat.log2_two_mul_le`: doubling bound `Nat.log2 (2 * u) ≤ Nat.log2 u + 1`.
-* `Nat.log2_le_two_mul_log2_add_one`: squaring bound `m ≤ k ^ 2 → Nat.log2 m ≤ 2 * Nat.log2 k + 1`
-  for `1 ≤ k`.
+* `Nat.log2_le_two_mul_log2_add_one`: squaring bound
+  `m ≤ k ^ 2 → Nat.log2 m ≤ 2 * Nat.log2 k + 1`.
 * `Nat.log2_add_two_of_exp_bound`: logarithmic bound from `L ≤ (n + 2) * (C * 2 ^ (e * w))`.
 -/
 
@@ -62,9 +62,11 @@ theorem log2_two_mul_le (u : ℕ) : Nat.log2 (2 * u) ≤ Nat.log2 u + 1 := by
           Nat.mul_lt_mul_of_pos_left Nat.lt_log2_self (by omega)
       _ = 2 ^ (Nat.log2 u + 1 + 1) := by rw [← pow_succ']
 
-/-- If `m ≤ k ^ 2` with `1 ≤ k`, then `Nat.log2 m ≤ 2 * Nat.log2 k + 1`. -/
-theorem log2_le_two_mul_log2_add_one {m k : ℕ} (hk : 1 ≤ k) (hm : m ≤ k ^ 2) :
+/-- If `m ≤ k ^ 2`, then `Nat.log2 m ≤ 2 * Nat.log2 k + 1`. -/
+theorem log2_le_two_mul_log2_add_one {m k : ℕ} (hm : m ≤ k ^ 2) :
     Nat.log2 m ≤ 2 * Nat.log2 k + 1 := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · simp [Nat.le_zero.mp (by simpa using hm)]
   rw [Nat.log2_eq_log_two, Nat.log2_eq_log_two]
   have hpow := Nat.log_mono_right (b := 2) hm
   have hlt : k ^ 2 < 2 ^ (2 * Nat.log 2 k + 2) := by

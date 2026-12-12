@@ -12,11 +12,8 @@ import CslibFrontier.Foundations.Data.ZMod.Multiples
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Nat.Factorization.Basic
 
 /-!
 # $\mathsf{SPD}\mathbb{Z}_{2^k}$ Authenticated Share Operations and Cheating-Equation Step
@@ -218,7 +215,8 @@ private theorem card_filter_le_pow_sub_of_mul_dvd {s M a : ℕ} (ha : a ≠ 0)
           ZMod.val_zero.symm)
     exact sub_left_injective ((hz x₁ h₁).trans (hz x₂ h₂).symm)
 
-private theorem one_add_sum_fin_pow {s m : ℕ} (hm : m ≤ s) :
+/-- Telescoping binary sum identity: `1 + ∑_{t < m} 2^t = 2^m` inside a `Fin s` window (`m ≤ s`). -/
+theorem one_add_sum_fin_pow {s m : ℕ} (hm : m ≤ s) :
     1 + ∑ t : Fin s, (if t.val < m then 2 ^ t.val else 0) = 2 ^ m := by
   have hsplit : ∑ t : Fin s, (if t.val < m then 2 ^ t.val else 0) =
       ∑ i ∈ Finset.range m, 2 ^ i := by

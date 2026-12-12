@@ -336,20 +336,23 @@ private theorem card_filter_lt_abs_signedCount_agree_le {ι : Type*} [Fintype ι
       rw [hsc, bij.apply_symm_apply, hR]
       linarith
   rw [hcard_eq]
-  calc (#(Finset.univ.filter fun g : (ι → Bool) → Bool =>
-        b * RF.card < |((RF.filter fun x => g x = true).card : ℝ) - RF.card / 2|) : ℝ)
-      ≤ #(Finset.univ.filter fun g : (ι → Bool) → Bool =>
-          b * RF.card ≤ |((RF.filter fun x => g x = true).card : ℝ) - RF.card / 2|) := by
-        exact_mod_cast Finset.card_le_card fun g hg => by
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hg ⊢
-          exact hg.le
-    _ ≤ 2 * 2 ^ Fintype.card (ι → Bool) * exp (-(2 * (b * RF.card) ^ 2 / RF.card)) :=
-        BitString.card_filter_le_abs_card_filter_sub_half_le RF (by positivity)
-    _ = 2 * 2 ^ Fintype.card (ι → Bool) * exp (-(2 * b ^ 2 * R.ncard)) := by
-        rw [hR]
-        rcases eq_or_ne (RF.card : ℝ) 0 with h0 | h0
-        · simp [h0]
-        · congr 3
+  rcases RF.eq_empty_or_nonempty with hRF | hRF
+  · simp only [hRF, Finset.card_empty, Nat.cast_zero, mul_zero, zero_div, sub_zero,
+      Finset.filter_empty, abs_zero, lt_self_iff_false, Finset.filter_false]
+    positivity
+  · calc (#(Finset.univ.filter fun g : (ι → Bool) → Bool =>
+          b * RF.card < |((RF.filter fun x => g x = true).card : ℝ) - RF.card / 2|) : ℝ)
+        ≤ #(Finset.univ.filter fun g : (ι → Bool) → Bool =>
+            b * RF.card ≤ |((RF.filter fun x => g x = true).card : ℝ) - RF.card / 2|) := by
+          exact_mod_cast Finset.card_le_card fun g hg => by
+            simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hg ⊢
+            exact hg.le
+      _ ≤ 2 * 2 ^ Fintype.card (ι → Bool) * exp (-(2 * (b * RF.card) ^ 2 / RF.card)) :=
+          BitString.card_filter_le_abs_card_filter_sub_half_le RF hRF (by positivity)
+      _ = 2 * 2 ^ Fintype.card (ι → Bool) * exp (-(2 * b ^ 2 * R.ncard)) := by
+          rw [hR]
+          have h0 : (RF.card : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hRF.card_pos.ne'
+          congr 3
           field_simp
 
 /-- **Sets of small `t`-halfspace-combination bias exist.** Let `n = |ι|`, `b > 0`,

@@ -18,11 +18,10 @@ This module defines the shared-setup lazy multi-session Diffie–Hellman key exc
 `fkeGroupMulti`, and the joint multi-session simulator `dhMultiSim` over an arbitrary session
 identifier type `SID` with `[DecidableEq SID]` (tracked under `#11047`, `#8377`, `#6043`, `#5293`).
 
-All three machines sample a single shared group description `d ← gen κ` once at initialization
-(CRS/common-parameter setting so that DDH random self-reducibility applies across all sessions in
-`CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Reduction`), and
-lazily initialize per-session state upon first activation using association-list tables
-`List (SID × _)`.
+`dhMultiReal` and `fkeGroupMulti` sample `d ← gen κ` at initialization,
+while `dhMultiSim` starts with `[]` and fetches the shared group
+description from `fkeGroupMulti`'s backdoor.
+All three machines maintain association-list tables `List (SID × _)`.
 
 This is an original formalization of this library for the static-corruption pull-based word model
 (not Definition 6 of [Canetti2020]).
