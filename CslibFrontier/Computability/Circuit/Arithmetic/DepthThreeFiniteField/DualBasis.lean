@@ -370,13 +370,6 @@ end QuadraticExtension
 
 section HankelDualBasis
 
-private theorem finset_sum_finsupp_apply {α ι : Type*} (S : Finset α)
-    (g : α → ι →₀ ℕ) (i : ι) : (∑ a ∈ S, g a) i = ∑ a ∈ S, g a i := by
-  classical
-  induction S using Finset.induction_on with
-  | empty => simp
-  | insert a S ha ih => rw [Finset.sum_insert ha, Finset.sum_insert ha, Finsupp.add_apply, ih]
-
 private noncomputable def hankelMatLeft (K : Type u) [Field K] [Fintype K]
     (aL : Fin (Fintype.card K) → QuadExt K) (k : ℕ) :
     Matrix (Fin k) (Fin (Fintype.card K)) (MvPolynomial (Fin (Fintype.card K)) (QuadExt K)) :=
@@ -398,8 +391,10 @@ private noncomputable def subsetMonom {q k : ℕ} (s : Set.powersetCard (Fin q) 
 private theorem subsetMonom_apply {q k : ℕ} (s : Set.powersetCard (Fin q) k) (j : Fin q) :
     subsetMonom s j = if j ∈ s.val then 1 else 0 := by
   classical
-  change (∑ a : Fin k, Finsupp.single ((ofFinEmbEquiv.symm s) a) 1) j = _
-  rw [finset_sum_finsupp_apply]
+  change (Finsupp.applyAddHom (M := ℕ) j)
+    (∑ a : Fin k, Finsupp.single ((ofFinEmbEquiv.symm s) a) 1) = _
+  rw [map_sum]
+  simp only [Finsupp.applyAddHom_apply]
   let emb := ofFinEmbEquiv.symm s
   by_cases hj : j ∈ s.val
   · have hmem : j ∈ Set.range emb := (mem_range_ofFinEmbEquiv_symm_iff_mem s j).mpr hj
@@ -647,7 +642,7 @@ private theorem exists_hankel_unit_weights (K : Type u) [Field K] [Fintype K]
       hankelLeadMonom q s =
           ∑ k ∈ Finset.Icc 1 (q - 1),
             (if hk : k ≤ q then subsetMonom (prefixSubset hk) else 0) s :=
-        finset_sum_finsupp_apply _ _ s
+        map_sum (Finsupp.applyAddHom (M := ℕ) s) _ _
       _ ≤ ∑ _k ∈ Finset.Icc 1 (q - 1), 1 := Finset.sum_le_sum fun k hk => by
           have hk2 := (Finset.mem_Icc.mp hk).2
           have hk_le : k ≤ q := by omega
@@ -719,11 +714,6 @@ private theorem monic_X_pow_sub_sum {R : Type*} [CommRing R] [Nontrivial R] {k :
   apply Polynomial.natDegree_eq_of_degree_eq_some
   rw [Polynomial.degree_sub_eq_left_of_degree_lt hdeg_sum, Polynomial.degree_X_pow]
 
-private theorem eval_finset_sum_poly {R : Type*} [CommRing R] {α : Type*}
-    (s : Finset α) (f : α → Polynomial R) (r : R) :
-    (∑ x ∈ s, f x).eval r = ∑ x ∈ s, (f x).eval r :=
-  map_sum (Polynomial.evalRingHom r) f s
-
 /-- Lagrange interpolating polynomial over `QuadExt K` matching `v : K → QuadExt K` on
 `quadEmbed K '' K` with degree at most `|K| - 1`. -/
 private noncomputable def lagrangeInterpQuad (K : Type u) [Field K] [Fintype K]
@@ -740,7 +730,8 @@ private theorem lagrange_interp_quad_spec (K : Type u) [Field K] [Fintype K]
   refine ⟨?_, fun a => ?_⟩
   · unfold lagrangeInterpQuad
     nat_degree
-  rw [lagrangeInterpQuad, eval_finset_sum_poly]
+  rw [lagrangeInterpQuad, ← Polynomial.coe_evalRingHom, map_sum]
+  simp only [Polynomial.coe_evalRingHom]
   rw [Finset.sum_eq_single a]
   · simp [zero_pow (show Fintype.card K - 1 ≠ 0 by omega)]
   · intro a₀ _ ha₀
@@ -834,7 +825,8 @@ private theorem hankel_weighted_moment_eq_zero (K : Type u) [Field K] [Fintype K
         (hankelOrthoPoly K eK ψ k).eval (aL s) =
           aL s ^ k - ∑ j : Fin k, hankelOrthoCoeff K eK ψ k j * aL s ^ (j : ℕ) := by
       dsimp only [hankelOrthoPoly]
-      rw [Polynomial.eval_sub, Polynomial.eval_pow, Polynomial.eval_X, eval_finset_sum_poly]
+      rw [Polynomial.eval_sub, Polynomial.eval_pow, Polynomial.eval_X, ← Polynomial.coe_evalRingHom,
+        map_sum]
       congr 1
       exact Finset.sum_congr rfl fun j _ => by simp
     sum_ring [hB_eval, rhs, pow_add, Matrix.mulVec, dotProduct, hankelGramMat, Matrix.map_apply,
@@ -1038,8 +1030,8 @@ private theorem evalTail_eq_zero_of_tensor_sum_eq_zero (K : Type u) [Field K] [F
     have hP_eval : P.eval (quadEmbed K y₀) =
         ∑ j : Fin q, evalTail j * (dualBasisB K j).eval (quadEmbed K y₀) := by
       dsimp only [P]
-      rw [eval_finset_sum_poly]
-      simp only [Polynomial.eval_smul, smul_eq_mul]
+      rw [← Polynomial.coe_evalRingHom, map_sum]
+      simp only [Polynomial.coe_evalRingHom, Polynomial.eval_smul, smul_eq_mul]
     rw [hP_eval]
     convert hy' using 1
     sum_ring [evalTail, Gp]

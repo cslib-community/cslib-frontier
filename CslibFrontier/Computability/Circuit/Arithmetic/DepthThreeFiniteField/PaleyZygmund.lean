@@ -10,9 +10,10 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Positivity
@@ -60,12 +61,6 @@ section Moments
 
 private def centeredWeight (q : ℕ) (a : Fin q) : ℤ :=
   2 * (a : ℤ) - ((q : ℤ) - 1)
-
-private def finRevEquiv (q : ℕ) : Fin q ≃ Fin q where
-  toFun := Fin.rev
-  invFun := Fin.rev
-  left_inv a := Fin.ext (by simp)
-  right_inv a := Fin.ext (by simp)
 
 private theorem centeredWeight_rev {q : ℕ} (a : Fin q) :
     centeredWeight q (Fin.rev a) = -centeredWeight q a := by
@@ -119,7 +114,7 @@ private theorem blockSum_rev (q B : ℕ) (u : Fin B → Fin q) :
 private theorem sum_blockSum_pow_eq_zero_of_odd (q B k : ℕ) (hk : Odd k) :
     ∑ u : Fin B → Fin q, (blockSum q B u) ^ k = 0 := by
   let revMap : (Fin B → Fin q) ≃ (Fin B → Fin q) :=
-    Equiv.piCongrRight (fun _ => finRevEquiv q)
+    Equiv.piCongrRight (fun _ => Fin.revPerm)
   have h := Fintype.sum_equiv revMap (fun u => (blockSum q B (revMap u)) ^ k)
     (fun u => (blockSum q B u) ^ k) (fun _ => rfl)
   have hrev : ∀ u : Fin B → Fin q, (blockSum q B (revMap u)) ^ k = -(blockSum q B u) ^ k :=
@@ -309,7 +304,7 @@ private theorem card_blockSum_sq_tail_eq_two_mul (q B : ℕ) (θ : ℤ) (hθ0 : 
   classical
   let T : Finset (Fin B → Fin q) := Finset.univ.filter fun u => θ < blockSum q B u
   let T_neg : Finset (Fin B → Fin q) := Finset.univ.filter fun u => blockSum q B u < -θ
-  let revMap : (Fin B → Fin q) ≃ (Fin B → Fin q) := Equiv.piCongrRight (fun _ => finRevEquiv q)
+  let revMap : (Fin B → Fin q) ≃ (Fin B → Fin q) := Equiv.piCongrRight (fun _ => Fin.revPerm)
   have hdisj : Disjoint T T_neg := Finset.disjoint_left.mpr fun u h1 h2 => by
     have hu1 := (Finset.mem_filter.mp h1).2
     have hu2 := (Finset.mem_filter.mp h2).2
@@ -348,7 +343,7 @@ private theorem card_blockSum_sq_tail_eq_two_mul (q B : ℕ) (θ : ℤ) (hθ0 : 
         have hr : blockSum q B (revMap v) = -blockSum q B v := blockSum_rev q B v
         linarith
       · ext j
-        simp [revMap, finRevEquiv]
+        simp [revMap]
   rw [hunion, Finset.card_union_of_disjoint hdisj, hneg_card, two_mul]
 
 private theorem four_mul_tail_sum_ge_three_mul (q : ℕ) (hq : 2 ≤ q) :
@@ -395,15 +390,6 @@ private theorem four_mul_tail_sum_ge_three_mul (q : ℕ) (hq : 2 ≤ q) :
       _ = (q : ℤ) ^ pzBlockLen q * pzThreshold q ^ 2 := by simp [Fintype.card_fin]
   linarith
 
-private theorem sq_sum_le_card_mul_sum_sq_int {α : Type*} (S : Finset α) (f : α → ℤ) :
-    (∑ x ∈ S, f x) ^ 2 ≤ (S.card : ℤ) * ∑ x ∈ S, (f x) ^ 2 := by
-  have hnn : 0 ≤ ∑ x ∈ S, ∑ y ∈ S, (f x - f y) ^ 2 :=
-    Finset.sum_nonneg fun x _ => Finset.sum_nonneg fun y _ => sq_nonneg _
-  have hid : ∑ x ∈ S, ∑ y ∈ S, (f x - f y) ^ 2 =
-      2 * ((S.card : ℤ) * ∑ x ∈ S, (f x) ^ 2) - 2 * (∑ x ∈ S, f x) ^ 2 := by
-    sum_ring [sub_sq]
-  linarith
-
 private theorem paleyZygmund_block_tail (q : ℕ) (hq : 2 ≤ q) :
     q ^ pzBlockLen q ≤
       15 * (Finset.univ.filter fun u : Fin (pzBlockLen q) → Fin q =>
@@ -429,7 +415,9 @@ private theorem paleyZygmund_block_tail (q : ℕ) (hq : 2 ≤ q) :
   -- Combine Cauchy–Schwarz on `T_sq` with the fourth-moment bound `q ^ B * E₂ ≤ 4 * E₁ ^ 2`.
   have hsplit_sum : 3 * E₁ ≤ 4 * ∑ u ∈ T_sq, (blockSum q (pzBlockLen q) u) ^ 2 :=
     four_mul_tail_sum_ge_three_mul q hq
-  have hcs := sq_sum_le_card_mul_sum_sq_int T_sq (fun u => (blockSum q (pzBlockLen q) u) ^ 2)
+  have hcs : (∑ u ∈ T_sq, (blockSum q (pzBlockLen q) u) ^ 2) ^ 2 ≤
+      (T_sq.card : ℤ) * ∑ u ∈ T_sq, ((blockSum q (pzBlockLen q) u) ^ 2) ^ 2 :=
+    sq_sum_le_card_mul_sum_sq (s := T_sq) (f := fun u => (blockSum q (pzBlockLen q) u) ^ 2)
   have hT_sq_E₂ : ∑ u ∈ T_sq, ((blockSum q (pzBlockLen q) u) ^ 2) ^ 2 ≤ E₂ := by
     have hsub : ∑ u ∈ T_sq, (blockSum q (pzBlockLen q) u) ^ 4 ≤ E₂ :=
       Finset.sum_le_univ_sum_of_nonneg fun u => by positivity
@@ -467,7 +455,7 @@ private theorem card_rem_blockSum_nonneg (q r : ℕ) :
     q ^ r ≤ 2 * (Finset.univ.filter fun u : Fin r → Fin q => 0 ≤ blockSum q r u).card := by
   let P : Finset (Fin r → Fin q) := Finset.univ.filter fun u => 0 ≤ blockSum q r u
   let revMap : (Fin r → Fin q) ≃ (Fin r → Fin q) :=
-    Equiv.piCongrRight (fun _ => finRevEquiv q)
+    Equiv.piCongrRight (fun _ => Fin.revPerm)
   have huniv : Finset.univ ⊆ P ∪ P.image revMap := by
     intro u _
     rcases le_total 0 (blockSum q r u) with h0 | h0
@@ -477,7 +465,7 @@ private theorem card_rem_blockSum_nonneg (q r : ℕ) :
       · have hr : blockSum q r (revMap u) = -blockSum q r u := blockSum_rev q r u
         linarith
       · ext j
-        simp [revMap, finRevEquiv]
+        simp [revMap]
   have hcard : (Finset.univ : Finset (Fin r → Fin q)).card ≤ 2 * P.card := by
     finset_card [huniv]
   simpa [Fintype.card_fin] using hcard
@@ -582,45 +570,6 @@ private theorem card_cube_blockSum_tail (q m : ℕ) (hq : 2 ≤ q) (hm : pzBlock
     _ = 2 * 15 ^ k * (goodBlocks.card * goodRem.card) := by ring
     _ ≤ 2 * 15 ^ k * tailSet.card := Nat.mul_le_mul_left _ htail_ge
 
-private theorem bernoulli_add_one_pow (a n : ℕ) :
-    a ^ (n + 1) + (n + 1) * a ^ n ≤ (a + 1) ^ (n + 1) := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    have hmul : (a + 1) * (a ^ (n + 1) + (n + 1) * a ^ n) ≤ (a + 1) ^ (n + 2) := by
-      calc (a + 1) * (a ^ (n + 1) + (n + 1) * a ^ n)
-          ≤ (a + 1) * (a + 1) ^ (n + 1) := Nat.mul_le_mul_left (a + 1) ih
-        _ = (a + 1) ^ (n + 2) := by ring
-    have hexp : a ^ (n + 2) + (n + 2) * a ^ (n + 1) ≤
-        (a + 1) * (a ^ (n + 1) + (n + 1) * a ^ n) := by
-      have hpow : a ^ (n + 2) = a * a ^ (n + 1) := by ring
-      have hpow' : a ^ (n + 1) = a * a ^ n := by ring
-      calc a ^ (n + 2) + (n + 2) * a ^ (n + 1)
-          ≤ a ^ (n + 2) + (n + 2) * a ^ (n + 1) + (n + 1) * a ^ n := Nat.le_add_right _ _
-        _ = (a + 1) * (a ^ (n + 1) + (n + 1) * a ^ n) := by
-            rw [hpow, hpow']
-            ring
-    exact hexp.trans hmul
-
-private theorem two_mul_q_sub_one_pow_le_q_pow (q : ℕ) (hq : 2 ≤ q) :
-    2 * (q - 1) ^ q ≤ q ^ q := by
-  have hbern := bernoulli_add_one_pow (q - 1) (q - 1)
-  have hsub : q - 1 + 1 = q := by omega
-  rw [hsub] at hbern
-  have hpow : (q - 1) ^ q = (q - 1) * (q - 1) ^ (q - 1) := by
-    have h2 : q - 1 + 1 - 1 = q - 1 := by omega
-    conv_lhs => rw [← hsub, pow_succ, h2]
-    ring
-  have h2 : 2 * (q - 1) ≤ (q - 1) + q := by omega
-  calc 2 * (q - 1) ^ q = (2 * (q - 1)) * (q - 1) ^ (q - 1) := by
-        rw [hpow]
-        ring
-    _ ≤ ((q - 1) + q) * (q - 1) ^ (q - 1) := Nat.mul_le_mul_right _ h2
-    _ = (q - 1) ^ q + q * (q - 1) ^ (q - 1) := by
-        rw [hpow]
-        ring
-    _ ≤ q ^ q := hbern
-
 private theorem disjoint_goodMonoms_tailSet (q m : ℕ) (hq : 2 ≤ q) (hm : pzBlockLen q ≤ m) :
     Disjoint
       (Finset.univ.filter fun d : Fin m → Fin q =>
@@ -674,7 +623,7 @@ private theorem sixtyfour_pow_mul_le_q_pow (q m : ℕ) (hq : 2 ≤ q) :
         _ ≤ m := Nat.div_mul_le_self m (pzBlockLen q)
     exact (Nat.le_div_iff_mul_le (by positivity : 0 < 1600 * q)).mpr (by linarith)
   have h6k : 64 ^ k * (q - 1) ^ (6 * q * k) ≤ q ^ (6 * q * k) := by
-    have hp := Nat.pow_le_pow_left (two_mul_q_sub_one_pow_le_q_pow q hq) (6 * k)
+    have hp := Nat.pow_le_pow_left (Nat.two_mul_pred_pow_le (by omega : 1 ≤ q)) (6 * k)
     rw [Nat.mul_pow, ← pow_mul, ← pow_mul] at hp
     have h64 : 2 ^ (6 * k) = 64 ^ k := by
       rw [pow_mul]
