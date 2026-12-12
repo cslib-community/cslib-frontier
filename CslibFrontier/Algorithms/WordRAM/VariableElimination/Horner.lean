@@ -157,8 +157,14 @@ theorem evalScopeIdx_valid {w : ℕ} (args : EvalScopeArgs) {s : Memory.State}
   valid_prog
   exact lookupAssign_valid _ hout
 
+/-- Under the pure `Memory.spec 0` semantics, `evalScopeIdx` computes the `Nat.ofDigits` table
+index of `fScope` under the assignment decoded from `args.idx` with `args.x ↦ args.a`.
+
+Requires `hd : 0 < args.dom` (matching the Word-RAM hardware precondition in
+`evalScopeIdx_realizes`), which is forwarded to `lookupAssign_result` for non-eliminated scope
+variables. -/
 theorem evalScopeIdx_result {args : EvalScopeArgs} {outScope fScope : List ℕ}
-    {s : Memory.State}
+    {s : Memory.State} (hd : 0 < args.dom)
     (hout : Block.HoldsList args.outPtr outScope s.mem) (hout_len : outScope.length = args.outLen)
     (hsc : Block.HoldsList args.scopePtr fScope s.mem) (hsc_len : fScope.length = args.scopeLen) :
     (Memory.spec 0).clientResult s (evalScopeIdx args) =
@@ -187,7 +193,7 @@ theorem evalScopeIdx_result {args : EvalScopeArgs} {outScope fScope : List ℕ}
         by_cases hvx : fScope[k] = args.x
         · simp [σ, hvx]
         · simp only [σ, hvx, ↓reduceIte]
-          exact lookupAssign_result hout hout_len
+          exact lookupAssign_result hd hout hout_len
       refine ⟨rfl, ?_, by rw [hpow, pow_succ]⟩
       rw [List.take_add_one, List.getElem?_eq_getElem hk_lt, Option.toList_some, List.map_append,
         List.map_singleton, Nat.ofDigits_append, List.length_map,
