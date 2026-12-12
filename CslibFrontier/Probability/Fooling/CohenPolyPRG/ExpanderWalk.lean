@@ -94,8 +94,8 @@ private def validBlockSigma (n : ℕ) : Finset (Σ _T : Finset (Fin n), Fin n �
   (univ.erase (∅ : Finset (Fin n))).sigma fun T =>
     (Fintype.piFinset fun a : Fin n => if a ∈ T then validOffsetBlocks n else {∅}).filter
       fun choice =>
-        (∀ a ∈ T, a.val + blockSpan (choice a) < n) ∧
-        ((T.sort (· ≤ ·)).Pairwise fun a₁ a₂ => a₁.val + blockSpan (choice a₁) < a₂.val)
+        (∀ a ∈ T, a.val + (choice a).sup id < n) ∧
+        ((T.sort (· ≤ ·)).Pairwise fun a₁ a₂ => a₁.val + (choice a₁).sup id < a₂.val)
 
 private def blockToList {n : ℕ} (a : Fin n) (Δ : Finset ℕ) : List ℕ :=
   (Δ.sort (· ≤ ·)).map (· + a.val)
@@ -103,7 +103,7 @@ private def blockToList {n : ℕ} (a : Fin n) (Δ : Finset ℕ) : List ℕ :=
 private def toDecomp {n : ℕ} (T : Finset (Fin n)) (choice : Fin n → Finset ℕ) : List (List ℕ) :=
   (T.sort (· ≤ ·)).map fun a => blockToList a (choice a)
 
-/-- Coin-event decoupling identity: averaging the `2 ^ (blockSpan + 1)`-rescaled coin-filtered
+/-- Coin-event decoupling identity: averaging the `2 ^ (Δ.sup id + 1)`-rescaled coin-filtered
 block sum over `b : BitString n` recovers the exact sum over `validBlockSigma n`. -/
 private theorem expect_coinEvent_blocks_eq_sum_validBlockSigma {n : ℕ}
     (w : Fin n → Finset ℕ → ℝ) (f : Finset (Fin n) → ℝ) :
@@ -111,11 +111,11 @@ private theorem expect_coinEvent_blocks_eq_sum_validBlockSigma {n : ℕ}
       ∑ T ∈ (univ : Finset (Fin n)).powersetCard r,
         ∑ choice ∈ Fintype.piFinset (fun a : Fin n =>
             if a ∈ T then coinOffsetBlocks b a else {∅}),
-          (∏ a ∈ T, (2 : ℝ) ^ (blockSpan (choice a) + 1) * w a (choice a)) *
+          (∏ a ∈ T, (2 : ℝ) ^ ((choice a).sup id + 1) * w a (choice a)) *
             f (T.biUnion fun a => shiftBlock a (choice a))) =
     ∑ x ∈ validBlockSigma n,
       (∏ a ∈ x.1, w a (x.2 a)) * f (x.1.biUnion fun a => shiftBlock a (x.2 a)) := by
-  let coeff (a : Fin n) (Δ : Finset ℕ) : ℝ := (2 : ℝ) ^ (blockSpan Δ + 1) * w a Δ
+  let coeff (a : Fin n) (Δ : Finset ℕ) : ℝ := (2 : ℝ) ^ (Δ.sup id + 1) * w a Δ
   -- Rewrite the coin-filtered sum for a fixed `b` as a sum over `validBlockSigma n` weighted by
   -- the product of `CoinEvent` indicators.
   have hcomb (b : BitString n) :
@@ -125,7 +125,7 @@ private theorem expect_coinEvent_blocks_eq_sum_validBlockSigma {n : ℕ}
           (∏ a ∈ T, coeff a (choice a)) * f (T.biUnion fun a => shiftBlock a (choice a))) =
       ∑ x ∈ validBlockSigma n,
         ((x.1.sort (· ≤ ·)).map fun a =>
-            if CoinEvent b a.val (blockSpan (x.2 a)) then (1 : ℝ) else 0).prod *
+            if CoinEvent b a.val ((x.2 a).sup id) then (1 : ℝ) else 0).prod *
           ((∏ a ∈ x.1, coeff a (x.2 a)) * f (x.1.biUnion fun a => shiftBlock a (x.2 a))) := by
     rw [validBlockSigma, sum_sigma]
     have hpart_T : univ.erase (∅ : Finset (Fin n)) =
@@ -144,10 +144,10 @@ private theorem expect_coinEvent_blocks_eq_sum_validBlockSigma {n : ℕ}
     refine sum_congr rfl fun r _ => sum_congr rfl fun T _ => ?_
     have hsub : Fintype.piFinset (fun a : Fin n => if a ∈ T then coinOffsetBlocks b a else {∅}) ⊆
         (Fintype.piFinset fun a : Fin n => if a ∈ T then validOffsetBlocks n else {∅}).filter
-          fun choice => (∀ a ∈ T, a.val + blockSpan (choice a) < n) ∧
-            ((T.sort (· ≤ ·)).Pairwise fun a₁ a₂ => a₁.val + blockSpan (choice a₁) < a₂.val) := by
+          fun choice => (∀ a ∈ T, a.val + (choice a).sup id < n) ∧
+            ((T.sort (· ≤ ·)).Pairwise fun a₁ a₂ => a₁.val + (choice a₁).sup id < a₂.val) := by
       intro choice hch
-      have ha_coin (a : Fin n) (ha : a ∈ T) : CoinEvent b a.val (blockSpan (choice a)) :=
+      have ha_coin (a : Fin n) (ha : a ∈ T) : CoinEvent b a.val ((choice a).sup id) :=
         (mem_coinOffsetBlocks.1 (by simpa [ha] using Fintype.mem_piFinset.1 hch a)).2
       refine mem_filter.2 ⟨Fintype.mem_piFinset.2 fun a => ?_, fun a ha => (ha_coin a ha).add_lt,
         List.Pairwise.imp_of_mem (fun {a₁ a₂} h1 h2 hlt =>
@@ -163,16 +163,16 @@ private theorem expect_coinEvent_blocks_eq_sum_validBlockSigma {n : ℕ}
     rw [← sum_subset hsub]
     · refine sum_congr rfl fun choice hch => ?_
       have hprod1 : ((T.sort (· ≤ ·)).map fun a =>
-          if CoinEvent b a.val (blockSpan (choice a)) then (1 : ℝ) else 0).prod = 1 :=
+          if CoinEvent b a.val ((choice a).sup id) then (1 : ℝ) else 0).prod = 1 :=
         List.prod_eq_one fun x hx => by
           obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hx
           have haT : a ∈ T := (Finset.mem_sort (· ≤ ·)).1 ha
-          have hcoin : CoinEvent b a.val (blockSpan (choice a)) :=
+          have hcoin : CoinEvent b a.val ((choice a).sup id) :=
             (mem_coinOffsetBlocks.1 (by simpa [haT] using Fintype.mem_piFinset.1 hch a)).2
           simp [hcoin]
       rw [hprod1, one_mul]
     · intro choice hch hnot
-      have hfail : ∃ a ∈ T, ¬ CoinEvent b a.val (blockSpan (choice a)) := by_contra fun hall => by
+      have hfail : ∃ a ∈ T, ¬ CoinEvent b a.val ((choice a).sup id) := by_contra fun hall => by
         push Not at hall
         refine hnot (Fintype.mem_piFinset.2 fun a => ?_)
         have ha := Fintype.mem_piFinset.1 (mem_filter.1 hch).1 a
@@ -190,9 +190,9 @@ private theorem expect_coinEvent_blocks_eq_sum_validBlockSigma {n : ℕ}
   simp_rw [mul_comm _ ((∏ a ∈ x.1, coeff a (x.2 a)) * _), ← mul_expect]
   rw [mul_comm]
   obtain ⟨_, hbd, hpw⟩ := mem_filter.1 (mem_sigma.1 hx).2
-  let I : List (ℕ × ℕ) := (x.1.sort (· ≤ ·)).map fun a => (a.val, blockSpan (x.2 a))
+  let I : List (ℕ × ℕ) := (x.1.sort (· ≤ ·)).map fun a => (a.val, (x.2 a).sup id)
   have hexp : (𝔼 b : BitString n, ((x.1.sort (· ≤ ·)).map fun a =>
-        if CoinEvent b a.val (blockSpan (x.2 a)) then (1 : ℝ) else 0).prod) =
+        if CoinEvent b a.val ((x.2 a).sup id) then (1 : ℝ) else 0).prod) =
       (1 / 2 : ℝ) ^ (I.map fun q => q.2 + 1).sum := by
     have h := expect_prod_coinEvent I
       (fun q hq => by
@@ -202,7 +202,7 @@ private theorem expect_coinEvent_blocks_eq_sum_validBlockSigma {n : ℕ}
     simpa [I, List.map_map, Function.comp_def] using h
   rw [hexp, ← mul_assoc]
   congr 1
-  have hsum_I : (I.map fun q => q.2 + 1).sum = ∑ a ∈ x.1, (blockSpan (x.2 a) + 1) := by
+  have hsum_I : (I.map fun q => q.2 + 1).sum = ∑ a ∈ x.1, ((x.2 a).sup id + 1) := by
     simp only [I, List.map_map, Function.comp_def]
     exact (x.1.sort_nodup (· ≤ ·)).sum_map_eq_sum_of_mem_iff fun _ => Finset.mem_sort _
   rw [hsum_I, ← prod_pow_eq_pow_sum, ← prod_mul_distrib]
@@ -228,7 +228,7 @@ private theorem toDecomp_mem_validDecomps {n : ℕ}
         exact (x.2 a).sortedLT_sort.pairwise.map (· + a.val) fun _ _ h => by omega
       · obtain ⟨u', hu', rfl⟩ := List.mem_map.1 hu
         obtain ⟨v', _, rfl⟩ := List.mem_map.1 hv
-        have : u' ≤ blockSpan (x.2 a₁) := Finset.le_sup (f := id) ((Finset.mem_sort (· ≤ ·)).1 hu')
+        have : u' ≤ (x.2 a₁).sup id := Finset.le_sup (f := id) ((Finset.mem_sort (· ≤ ·)).1 hu')
         omega
     refine List.Perm.eq_of_pairwise (fun _ _ _ _ => le_antisymm)
       (hfl_sorted.imp fun h => le_of_lt h) (Finset.pairwise_sort _ _) ?_
@@ -314,7 +314,7 @@ private structure BlockShiftSpec {n : ℕ} (blk : List ℕ) (a : Fin n) (Δ : Fi
   /-- The normalized offset block belongs to `validOffsetBlocks n`. -/
   mem_validOffsetBlocks : Δ ∈ validOffsetBlocks n
   /-- The span of `Δ` is achieved by some element `y ∈ blk` with `a.val ≤ y`. -/
-  exists_span_mem : ∃ y ∈ blk, a.val ≤ y ∧ blockSpan Δ = y - a.val
+  exists_span_mem : ∃ y ∈ blk, a.val ≤ y ∧ Δ.sup id = y - a.val
 
 private theorem block_shift_spec {n : ℕ} {blk : List ℕ} (hne : blk ≠ [])
     (hsorted : blk.Pairwise (· < ·)) (hlen : 2 ≤ blk.length) (hlt : ∀ x ∈ blk, x < n)
@@ -350,8 +350,9 @@ private theorem block_shift_spec {n : ℕ} {blk : List ℕ} (hne : blk ≠ [])
       omega
     rw [card_image_of_injOn hinj, List.toFinset_card_of_nodup (hsorted.imp fun h => ne_of_lt h)]
     exact hlen
-  · obtain ⟨y, hy, hy_eq⟩ := mem_image.1 (blockSpan_mem ⟨0, h0mem⟩)
-    exact ⟨y, List.mem_toFinset.1 hy, hhead_le y (List.mem_toFinset.1 hy), hy_eq.symm⟩
+  · obtain ⟨m, hm, hmeq⟩ := Finset.exists_mem_eq_sup Δ ⟨0, h0mem⟩ id
+    obtain ⟨y, hy, hy_eq⟩ := mem_image.1 hm
+    exact ⟨y, List.mem_toFinset.1 hy, hhead_le y (List.mem_toFinset.1 hy), hmeq.trans hy_eq.symm⟩
 
 private theorem exists_validBlockSigma_toDecomp {n : ℕ} {S : Finset (Fin n)} (hSne : S ≠ ∅)
     {ds : List (List ℕ)}
@@ -549,9 +550,6 @@ theorem expanderWalk_fools_lowDegree_polySign (G : RotationMap V D) {lam : ℝ}
   rw [Fools, sum_mul_eq_sum_fourierCoeff_mul_bias, ← add_sum_erase _ _ (mem_univ ∅), bias_empty,
     mul_one, fourierCoeff_empty, add_sub_cancel_left]
   let σ (v : V) : ℝ := signVal (val v)
-  have hσ1 (v : V) : σ v ^ 2 = 1 := by
-    dsimp only [σ]
-    cases val v <;> simp [signVal]
   simp_rw [bias_expanderWalkDist_eq_sum_validDecomps G val hbal]
   rw [sum_validDecomps_eq_sum_validBlockSigma G σ (fourierCoeff (polySign p)),
     ← expect_coinEvent_blocks_eq_sum_validBlockSigma
@@ -561,13 +559,13 @@ theorem expanderWalk_fools_lowDegree_polySign (G : RotationMap V D) {lam : ℝ}
   refine (expect_le_expect fun b _ => ?_).trans_eq
     (expect_const (univ_nonempty : (univ : Finset (BitString n)).Nonempty) (256 * (d : ℝ) * lam))
   let coeff (_ : Fin n) (Δ : Finset ℕ) : ℝ :=
-    (2 : ℝ) ^ (blockSpan Δ + 1) * centeredBlockBias G σ (Δ.sort (· ≤ ·))
+    (2 : ℝ) ^ (Δ.sup id + 1) * centeredBlockBias G σ (Δ.sort (· ≤ ·))
   have hcoeff_sum (a : Fin n) : ∑ Δ ∈ coinOffsetBlocks b a, |coeff a Δ| ≤ α := by
     have hpt (Δ : Finset ℕ) (_ : Δ ∈ coinOffsetBlocks b a) :
-        |coeff a Δ| = (2 : ℝ) ^ (blockSpan Δ + 1) * |centeredBlockBias G σ (Δ.sort (· ≤ ·))| := by
+        |coeff a Δ| = (2 : ℝ) ^ (Δ.sup id + 1) * |centeredBlockBias G σ (Δ.sort (· ≤ ·))| := by
       simp only [coeff, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 2 ^ _)]
     rw [sum_congr rfl hpt]
-    exact sum_abs_rescaled_blocks_le G hσ1 hG hlam4 b a
+    exact sum_abs_rescaled_blocks_le G (fun v => (abs_signVal (val v)).le) hG hlam4 b a
   calc |∑ r ∈ Icc 1 n, ∑ T ∈ (univ : Finset (Fin n)).powersetCard r,
           ∑ choice ∈ Fintype.piFinset (fun a : Fin n =>
               if a ∈ T then coinOffsetBlocks b a else {∅}),

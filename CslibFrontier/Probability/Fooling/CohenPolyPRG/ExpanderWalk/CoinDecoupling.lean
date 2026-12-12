@@ -25,7 +25,7 @@ in the expander-walk fooling proof:
    `a₁ < a₂` force disjoint intervals `a₁ + L₁ < a₂` (`coinEvent_add_lt_of_lt`), and any strictly
    separated list of intervals occurs simultaneously with exact probability `2 ^ (-∑ (L_t + 1))`.
 2. **Rescaled block `ℓ₁` bound (`sum_abs_rescaled_blocks_le`):**
-   Weighting each valid offset block `Δ` starting at `a` by `2 ^ (blockSpan Δ + 1)` gives an
+   Weighting each valid offset block `Δ` starting at `a` by `2 ^ (Δ.sup id + 1)` gives an
    `ℓ₁`-norm at most `4 * λ / (1 - 4 * λ)` whenever `4 * λ < 1`.
 3. **Fixed-coin multilinear Fourier cancellation (`abs_sum_blocks_fixed_coins_le`):**
    For fixed coins `b`, normalizing coordinatewise block weights writes the level-`r` block sum as
@@ -35,8 +35,7 @@ in the expander-walk fooling proof:
 
 ## Main definitions
 
-* `Cslib.Probability.CohenPolyPRG.blockSpan`, `Cslib.Probability.CohenPolyPRG.shiftBlock`:
-  non-dependent offset-block span and shift into `Fin n`.
+* `Cslib.Probability.CohenPolyPRG.shiftBlock`: non-dependent shift of an offset block into `Fin n`.
 * `Cslib.Probability.CohenPolyPRG.CoinEvent`: run-start coin event structure with named fields.
 * `Cslib.Probability.CohenPolyPRG.IsOffsetBlock`,
   `Cslib.Probability.CohenPolyPRG.validOffsetBlocks`,
@@ -57,7 +56,8 @@ in the expander-walk fooling proof:
 ## Implementation notes
 
 Block offsets are represented non-dependently as `Finset ℕ` values anchored at `0`, with
-`blockSpan` and `shiftBlock` mediating translations into `Fin n`. `CoinEvent` and `IsOffsetBlock`
+`Finset.sup id` for their span and `shiftBlock` mediating translations into `Fin n`. `CoinEvent`
+and `IsOffsetBlock`
 are modeled as `Prop`-valued structures with named fields rather than nested conjunctions,
 eliminating positional projection chains across the decoupling and bijection proofs. The
 convex-combination normalization in `abs_sum_blocks_fixed_coins_le` factors its coordinatewise
@@ -81,16 +81,6 @@ open scoped BigOperators
 
 /-! ### 1. Non-dependent block offsets and run-start coin events -/
 
-/-- Maximum offset `Δ.sup id` of a finite set of offsets `Δ : Finset ℕ` (`0` when `Δ = ∅`). -/
-@[expose] def blockSpan (Δ : Finset ℕ) : ℕ :=
-  Δ.sup id
-
-/-- A nonempty offset set attains its `blockSpan`. -/
-theorem blockSpan_mem {Δ : Finset ℕ} (hne : Δ.Nonempty) : blockSpan Δ ∈ Δ := by
-  obtain ⟨m, hm, hmax⟩ := Finset.exists_mem_eq_sup Δ hne id
-  rw [blockSpan, hmax]
-  exact hm
-
 /-- Non-dependent shift of an offset set `Δ : Finset ℕ` by `a : Fin n` inside `Fin n`. -/
 def shiftBlock {n : ℕ} (a : Fin n) (Δ : Finset ℕ) : Finset (Fin n) :=
   univ.filter fun i : Fin n => a.val ≤ i.val ∧ i.val - a.val ∈ Δ
@@ -110,23 +100,26 @@ structure CoinEvent {n : ℕ} (b : BitString n) (a L : ℕ) : Prop where
   /-- Every subsequent coin in `(a, a + L]` is `false`. -/
   step_eq_false : ∀ j : ℕ, 1 ≤ j → j ≤ L → ∀ h : a + j < n, b ⟨a + j, h⟩ = false
 
-instance decidableCoinEvent {n : ℕ} (b : BitString n) (a L : ℕ) : Decidable (CoinEvent b a L) := by
-  have heq : CoinEvent b a L ↔
+private theorem coinEvent_iff_fin {n : ℕ} (b : BitString n) (a L : ℕ) :
+    CoinEvent b a L ↔
       a + L < n ∧ (∀ i : Fin n, i.val = a → b i = true) ∧
         (∀ i : Fin n, a < i.val → i.val ≤ a + L → b i = false) := by
-    constructor
-    · intro h
-      refine ⟨h.add_lt, fun i hi => ?_, fun i h1 h2 => ?_⟩
-      · subst hi
-        exact h.start_eq_true i.isLt
-      · have hidx : (⟨a + (i.val - a), by omega⟩ : Fin n) = i :=
-          Fin.ext (Nat.add_sub_cancel' h1.le)
-        rw [← hidx]
-        exact h.step_eq_false (i.val - a) (by omega) (by omega) (by omega)
-    · rintro ⟨hlt, ht, hf⟩
-      refine ⟨hlt, fun h => ht ⟨a, h⟩ rfl, fun j h1 h2 h => ?_⟩
-      exact hf ⟨a + j, h⟩ (Nat.lt_add_of_pos_right h1) (Nat.add_le_add_left h2 a)
-  exact decidable_of_iff' _ heq
+  constructor
+  · intro h
+    refine ⟨h.add_lt, fun i hi => ?_, fun i h1 h2 => ?_⟩
+    · subst hi
+      exact h.start_eq_true i.isLt
+    · have hidx : (⟨a + (i.val - a), by omega⟩ : Fin n) = i :=
+        Fin.ext (Nat.add_sub_cancel' h1.le)
+      rw [← hidx]
+      exact h.step_eq_false (i.val - a) (by omega) (by omega) (by omega)
+  · rintro ⟨hlt, ht, hf⟩
+    refine ⟨hlt, fun h => ht ⟨a, h⟩ rfl, fun j h1 h2 h => ?_⟩
+    exact hf ⟨a + j, h⟩ (Nat.lt_add_of_pos_right h1) (Nat.add_le_add_left h2 a)
+
+@[no_expose] instance decidableCoinEvent {n : ℕ} (b : BitString n) (a L : ℕ) :
+    Decidable (CoinEvent b a L) :=
+  decidable_of_iff' _ (coinEvent_iff_fin b a L)
 
 /-- Two coin events with `a₁ < a₂` force strictly separated intervals `a₁ + L₁ < a₂`, since
 `b (a₁ + j) = false` on `[a₁ + 1, a₁ + L₁]` whereas `b a₂ = true`. -/
@@ -164,11 +157,11 @@ theorem mem_validOffsetBlocks {n : ℕ} {Δ : Finset ℕ} :
 
 /-- Offset blocks in `validOffsetBlocks n` whose span satisfies `CoinEvent b a.val`. -/
 def coinOffsetBlocks {n : ℕ} (b : BitString n) (a : Fin n) : Finset (Finset ℕ) :=
-  (validOffsetBlocks n).filter fun Δ => CoinEvent b a.val (blockSpan Δ)
+  (validOffsetBlocks n).filter fun Δ => CoinEvent b a.val (Δ.sup id)
 
 /-- Membership characterization for `coinOffsetBlocks`. -/
 theorem mem_coinOffsetBlocks {n : ℕ} {b : BitString n} {a : Fin n} {Δ : Finset ℕ} :
-    Δ ∈ coinOffsetBlocks b a ↔ IsOffsetBlock n Δ ∧ CoinEvent b a.val (blockSpan Δ) := by
+    Δ ∈ coinOffsetBlocks b a ↔ IsOffsetBlock n Δ ∧ CoinEvent b a.val (Δ.sup id) := by
   rw [coinOffsetBlocks, mem_filter, mem_validOffsetBlocks]
 
 /-- For any finite list of strictly separated intervals `[a_t, a_t + L_t] ⊆ Fin n`, the coin
@@ -313,20 +306,20 @@ private theorem card_blocks_of_span (L : ℕ) (hL : 1 ≤ L) :
   rw [hbij, card_powerset]
   simp [mid]
 
-/-- Sum of `2 ^ (blockSpan Δ + 1) * |centeredBlockBias G σ (sort Δ)|` over all valid blocks `Δ`
-starting at `a` with `CoinEvent b a.val (blockSpan Δ)` is at most `4 * lam / (1 - 4 * lam)`. -/
-theorem sum_abs_rescaled_blocks_le {V D : Type*} [Fintype V] [Nonempty V] [Fintype D] [Nonempty D]
+/-- Sum of `2 ^ (Δ.sup id + 1) * |centeredBlockBias G σ (sort Δ)|` over all valid blocks `Δ`
+starting at `a` with `CoinEvent b a.val (Δ.sup id)` is at most `4 * lam / (1 - 4 * lam)`. -/
+theorem sum_abs_rescaled_blocks_le {V D : Type*} [Fintype V] [Fintype D] [Nonempty D]
     (G : RotationMap V D) {σ : V → ℝ}
-    (hσ1 : ∀ v, σ v ^ 2 = 1) {lam : ℝ} (hlam : G.spectralExpansion ≤ lam) (hlam4 : 4 * lam < 1)
+    (hσ : ∀ v, |σ v| ≤ 1) {lam : ℝ} (hlam : G.spectralExpansion ≤ lam) (hlam4 : 4 * lam < 1)
     {n : ℕ} (b : BitString n) (a : Fin n) :
     ∑ Δ ∈ coinOffsetBlocks b a,
-      (2 : ℝ) ^ (blockSpan Δ + 1) * |centeredBlockBias G σ (Δ.sort (· ≤ ·))| ≤
+      (2 : ℝ) ^ (Δ.sup id + 1) * |centeredBlockBias G σ (Δ.sort (· ≤ ·))| ≤
       4 * lam / (1 - 4 * lam) := by
   have hlam0 : 0 ≤ lam := G.spectralExpansion_nonneg.trans hlam
-  -- Partition `coinOffsetBlocks b a` by span `L = blockSpan Δ ∈ [1, n]`.
-  have hmaps : ∀ Δ ∈ coinOffsetBlocks b a, blockSpan Δ ∈ Icc 1 n := fun Δ hΔ => by
+  -- Partition `coinOffsetBlocks b a` by span `L = Δ.sup id ∈ [1, n]`.
+  have hmaps : ∀ Δ ∈ coinOffsetBlocks b a, Δ.sup id ∈ Icc 1 n := fun Δ hΔ => by
     have hblk := (mem_coinOffsetBlocks.1 hΔ).1
-    refine mem_Icc.2 ⟨?_, (mem_range.1 (hblk.subset_range (blockSpan_mem ⟨0, hblk.zero_mem⟩))).le⟩
+    refine mem_Icc.2 ⟨?_, Finset.sup_le fun x hx => (mem_range.1 (hblk.subset_range hx)).le⟩
     by_contra hlt1
     have hsub0 : Δ ⊆ {0} := fun x hx =>
       mem_singleton.2 (Nat.le_zero.1 ((Finset.le_sup (f := id) hx).trans_eq
@@ -336,22 +329,23 @@ theorem sum_abs_rescaled_blocks_le {V D : Type*} [Fintype V] [Nonempty V] [Finty
     omega
   rw [← sum_fiberwise_of_maps_to hmaps]
   -- Bound each span fiber by `2 ^ (L - 1)` blocks of weight at most `2 ^ (L + 1) * lam ^ L`.
-  calc ∑ L ∈ Icc 1 n, ∑ Δ ∈ (coinOffsetBlocks b a).filter (fun Δ => blockSpan Δ = L),
-          (2 : ℝ) ^ (blockSpan Δ + 1) * |centeredBlockBias G σ (Δ.sort (· ≤ ·))|
+  calc ∑ L ∈ Icc 1 n, ∑ Δ ∈ (coinOffsetBlocks b a).filter (fun Δ => Δ.sup id = L),
+          (2 : ℝ) ^ (Δ.sup id + 1) * |centeredBlockBias G σ (Δ.sort (· ≤ ·))|
       ≤ ∑ L ∈ Icc 1 n, (4 * lam) ^ L := by
         refine sum_le_sum fun L hL => ?_
         have hL1 : 1 ≤ L := (mem_Icc.1 hL).1
-        have hsub_L : (coinOffsetBlocks b a).filter (fun Δ => blockSpan Δ = L) ⊆
+        have hsub_L : (coinOffsetBlocks b a).filter (fun Δ => Δ.sup id = L) ⊆
             (range (L + 1)).powerset.filter fun Δ => 0 ∈ Δ ∧ L ∈ Δ := by
           intro Δ hΔ
           obtain ⟨hΔC, hmaxL⟩ := mem_filter.1 hΔ
           have hblk := (mem_coinOffsetBlocks.1 hΔC).1
+          obtain ⟨m, hm, hmeq⟩ := Finset.exists_mem_eq_sup Δ ⟨0, hblk.zero_mem⟩ id
           exact mem_filter.2 ⟨mem_powerset.2 fun x hx =>
             mem_range.2 (Nat.lt_succ_of_le ((Finset.le_sup (f := id) hx).trans_eq hmaxL)),
-            hblk.zero_mem, hmaxL ▸ blockSpan_mem ⟨0, hblk.zero_mem⟩⟩
+            hblk.zero_mem, by rwa [← hmaxL, hmeq]⟩
         have hterm (Δ : Finset ℕ)
-            (hΔ : Δ ∈ (coinOffsetBlocks b a).filter (fun Δ => blockSpan Δ = L)) :
-            (2 : ℝ) ^ (blockSpan Δ + 1) * |centeredBlockBias G σ (Δ.sort (· ≤ ·))| ≤
+            (hΔ : Δ ∈ (coinOffsetBlocks b a).filter (fun Δ => Δ.sup id = L)) :
+            (2 : ℝ) ^ (Δ.sup id + 1) * |centeredBlockBias G σ (Δ.sort (· ≤ ·))| ≤
               (2 : ℝ) ^ (L + 1) * lam ^ L := by
           obtain ⟨hΔC, hmaxL⟩ := mem_filter.1 hΔ
           have h0 : 0 ∈ Δ := (mem_coinOffsetBlocks.1 hΔC).1.zero_mem
@@ -360,16 +354,15 @@ theorem sum_abs_rescaled_blocks_le {V D : Type*} [Fintype V] [Nonempty V] [Finty
           have hhead : (Δ.sort (· ≤ ·)).head hsort_ne = 0 := by
             rw [List.head_eq_getElem_zero, Finset.sorted_zero_eq_min']
             exact le_antisymm (min'_le Δ 0 h0) (Nat.zero_le _)
-          have hlast : (Δ.sort (· ≤ ·)).getLast hsort_ne = blockSpan Δ := by
+          have hlast : (Δ.sort (· ≤ ·)).getLast hsort_ne = Δ.sup id := by
             rw [List.getLast_eq_getElem, Finset.sorted_last_eq_max', Finset.max'_eq_sup',
               Finset.sup'_eq_sup]
-            rfl
-          have hbias := abs_centeredBlockBias_le G hσ1 Δ.sortedLT_sort.pairwise hsort_ne
+          have hbias := abs_centeredBlockBias_le G hσ (Δ.pairwise_sort (· ≤ ·)) hsort_ne
           rw [hlast, hhead, Nat.sub_zero, hmaxL] at hbias
           rw [hmaxL]
           exact mul_le_mul_of_nonneg_left
             (hbias.trans (pow_le_pow_left₀ G.spectralExpansion_nonneg hlam L)) (by positivity)
-        calc _ ≤ (#((coinOffsetBlocks b a).filter (fun Δ => blockSpan Δ = L)) : ℝ) *
+        calc _ ≤ (#((coinOffsetBlocks b a).filter (fun Δ => Δ.sup id = L)) : ℝ) *
                 ((2 : ℝ) ^ (L + 1) * lam ^ L) := by
               rw [← nsmul_eq_mul, ← sum_const]
               exact sum_le_sum hterm
@@ -611,7 +604,7 @@ change of variables `Φ_Δ` and `abs_sum_level_fourierCoeff_polySign_le`. -/
 theorem abs_sum_blocks_fixed_coins_le {n d : ℕ} {p : BitString n → ZMod 2}
     (hp : p ∈ lowDegree (ZMod 2) (Fin n) d) (b : BitString n)
     (C : Fin n → Finset (Finset ℕ))
-    (hC : ∀ a : Fin n, ∀ Δ ∈ C a, 0 ∈ Δ ∧ CoinEvent b a.val (blockSpan Δ))
+    (hC : ∀ a : Fin n, ∀ Δ ∈ C a, 0 ∈ Δ ∧ CoinEvent b a.val (Δ.sup id))
     (coeff : Fin n → Finset ℕ → ℝ) {α : ℝ} (hα : 0 ≤ α)
     (hα_le : ∀ a : Fin n, ∑ Δ ∈ C a, |coeff a Δ| ≤ α) (r : ℕ) :
     |∑ T ∈ (univ : Finset (Fin n)).powersetCard r,
@@ -647,8 +640,8 @@ theorem abs_sum_blocks_fixed_coins_le {n d : ℕ} {p : BitString n → ZMod 2}
     disjoint_left.2 fun i hi₁ hi₂ => by
       obtain ⟨h1a, h1m⟩ := (mem_shiftBlock a₁ Δ₁ i).1 hi₁
       obtain ⟨h2a, h2m⟩ := (mem_shiftBlock a₂ Δ₂ i).1 hi₂
-      have hu1 : i.val - a₁.val ≤ blockSpan Δ₁ := Finset.le_sup (f := id) h1m
-      have hu2 : i.val - a₂.val ≤ blockSpan Δ₂ := Finset.le_sup (f := id) h2m
+      have hu1 : i.val - a₁.val ≤ Δ₁.sup id := Finset.le_sup (f := id) h1m
+      have hu2 : i.val - a₂.val ≤ Δ₂.sup id := Finset.le_sup (f := id) h2m
       rcases lt_trichotomy a₁.val a₂.val with hlt | heq | hgt
       · have hsep := coinEvent_add_lt_of_lt (hC a₁ Δ₁ h₁).2 (hC a₂ Δ₂ h₂).2 hlt
         omega

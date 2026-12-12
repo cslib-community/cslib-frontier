@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Expander.Walk
 public import CslibFrontier.Probability.Fooling
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.Variance
 
 /-!
 # Expander-Walk Bias and Balanced Block Decomposition
@@ -356,32 +357,31 @@ end CenteredWalk
 
 section CenteredContraction
 
-variable {V D : Type*} [Fintype V] [Nonempty V] [Fintype D] [Nonempty D]
+variable {V D : Type*} [Fintype V] [Fintype D] [Nonempty D]
 
 private theorem expect_centeredWalkPow_sq_le (G : RotationMap V D) (g : ℕ) (f : V → ℝ) :
     𝔼 v : V, centeredWalkPow G g f v ^ 2 ≤ G.spectralExpansion ^ (2 * g) * 𝔼 v : V, f v ^ 2 := by
   refine (G.expect_walk_pow_sub_expect_sq_le g f).trans ?_
   refine mul_le_mul_of_nonneg_left ?_ (pow_nonneg G.spectralExpansion_nonneg _)
-  have hvar : 𝔼 v : V, (f v - 𝔼 u, f u) ^ 2 = 𝔼 v : V, f v ^ 2 - (𝔼 v : V, f v) ^ 2 := by
-    have hpt (v : V) : (f v - 𝔼 u, f u) ^ 2 = f v ^ 2 - 2 * (𝔼 u, f u) * f v + (𝔼 u, f u) ^ 2 := by
-      ring
-    simp_rw [hpt, expect_add_distrib, expect_sub_distrib, ← mul_expect,
-      expect_const (univ_nonempty : (univ : Finset V).Nonempty)]
-    ring
-  rw [hvar]
+  rw [Fintype.expect_sub_expect_sq]
   linarith [sq_nonneg (𝔼 v : V, f v)]
 
 private theorem expect_centeredChain_sq_le (G : RotationMap V D) {σ : V → ℝ}
-    (hσ1 : ∀ v, σ v ^ 2 = 1) :
-    ∀ (l : List ℕ), l.Pairwise (· < ·) → ∀ (hne : l ≠ []),
+    (hσ : ∀ v, |σ v| ≤ 1) :
+    ∀ (l : List ℕ), l.Pairwise (· ≤ ·) → ∀ (hne : l ≠ []),
       𝔼 v : V, centeredChain G σ l v ^ 2 ≤
         G.spectralExpansion ^ (2 * (l.getLast hne - l.head hne))
   | [], _, hne => absurd rfl hne
   | [_], _, _ => by
-    simp [centeredChain, hσ1]
+    rcases isEmpty_or_nonempty V with hV | hV
+    · simp
+    · simp only [centeredChain, List.getLast_singleton, List.head_cons, Nat.sub_self,
+        Nat.mul_zero, pow_zero]
+      exact (expect_le_expect fun v _ => (sq_le_one_iff_abs_le_one (σ v)).2 (hσ v)).trans_eq
+        (Fintype.expect_const 1)
   | i :: j :: rest, hl, _ => by
-    have hlt : i < j := (List.pairwise_cons.1 hl).1 j (List.mem_cons_self ..)
-    have htail : (j :: rest).Pairwise (· < ·) := (List.pairwise_cons.1 hl).2
+    have hle : i ≤ j := (List.pairwise_cons.1 hl).1 j (List.mem_cons_self ..)
+    have htail : (j :: rest).Pairwise (· ≤ ·) := (List.pairwise_cons.1 hl).2
     have hle_last : j ≤ (j :: rest).getLast (List.cons_ne_nil j rest) := by
       cases rest with
       | nil => simp
@@ -389,12 +389,13 @@ private theorem expect_centeredChain_sq_le (G : RotationMap V D) {σ : V → ℝ
         have hmem : (j :: k :: rs).getLast (List.cons_ne_nil j (k :: rs)) ∈ k :: rs := by
           rw [List.getLast_cons (List.cons_ne_nil k rs)]
           exact List.getLast_mem (List.cons_ne_nil k rs)
-        exact ((List.pairwise_cons.1 htail).1 _ hmem).le
-    have hih := expect_centeredChain_sq_le G hσ1 (j :: rest) htail (List.cons_ne_nil j rest)
-    have hpt (v : V) : centeredChain G σ (i :: j :: rest) v ^ 2 =
+        exact (List.pairwise_cons.1 htail).1 _ hmem
+    have hih := expect_centeredChain_sq_le G hσ (j :: rest) htail (List.cons_ne_nil j rest)
+    have hpt (v : V) : centeredChain G σ (i :: j :: rest) v ^ 2 ≤
         centeredWalkPow G (j - i) (centeredChain G σ (j :: rest)) v ^ 2 := by
-      simp only [centeredChain, mul_pow, hσ1, one_mul]
-    simp_rw [hpt]
+      simp only [centeredChain, mul_pow]
+      exact mul_le_of_le_one_left (sq_nonneg _) ((sq_le_one_iff_abs_le_one (σ v)).2 (hσ v))
+    refine (expect_le_expect fun v _ => hpt v).trans ?_
     refine (expect_centeredWalkPow_sq_le G (j - i) _).trans ?_
     refine (mul_le_mul_of_nonneg_left hih (pow_nonneg G.spectralExpansion_nonneg _)).trans_eq ?_
     rw [← pow_add]
@@ -404,14 +405,14 @@ private theorem expect_centeredChain_sq_le (G : RotationMap V D) {σ : V → ℝ
 
 /-- Spectral contraction bound on a single centered block bias. -/
 theorem abs_centeredBlockBias_le (G : RotationMap V D) {σ : V → ℝ}
-    (hσ1 : ∀ v, σ v ^ 2 = 1) {l : List ℕ} (hl : l.Pairwise (· < ·)) (hne : l ≠ []) :
+    (hσ : ∀ v, |σ v| ≤ 1) {l : List ℕ} (hl : l.Pairwise (· ≤ ·)) (hne : l ≠ []) :
     |centeredBlockBias G σ l| ≤ G.spectralExpansion ^ (l.getLast hne - l.head hne) := by
   have hsq : |centeredBlockBias G σ l| ^ 2 ≤
       (G.spectralExpansion ^ (l.getLast hne - l.head hne)) ^ 2 := by
     rw [sq_abs]
     refine (Finset.sq_expect_le_expect_sq univ (centeredChain G σ l)).trans ?_
     rw [← pow_mul, mul_comm _ 2]
-    exact expect_centeredChain_sq_le G hσ1 l hl hne
+    exact expect_centeredChain_sq_le G hσ l hl hne
   exact (abs_le_of_sq_le_sq' hsq (pow_nonneg G.spectralExpansion_nonneg _)).2
 
 end CenteredContraction
@@ -511,7 +512,7 @@ private theorem mem_splitsGeTwo_of_append {α : Type*} :
             ⟨(p1 :: p2 :: ps2, s), mem_splitsGeTwo_of_append _ _ _ (by simp) hrest, rfl⟩)
 
 /-- All partitions of `l` into contiguous nonempty blocks each of length at least `2`. -/
-def validDecomps : List ℕ → List (List (List ℕ))
+def validDecomps {α : Type*} : List α → List (List (List α))
   | [] => [[]]
   | [_] => []
   | a :: b :: rest =>
@@ -522,7 +523,7 @@ decreasing_by
   exact (splitsGeTwo_spec (a :: b :: rest) x.val x.property).length_snd_lt
 
 /-- The list of valid length-`≥ 2` block decompositions of `l` has no duplicates. -/
-theorem validDecomps_nodup (l : List ℕ) : (validDecomps l).Nodup := by
+theorem validDecomps_nodup {α : Type*} (l : List α) : (validDecomps l).Nodup := by
   induction hn : l.length using Nat.strongRecOn generalizing l with
   | ind m ih =>
     cases l with
@@ -557,7 +558,7 @@ theorem validDecomps_nodup (l : List ℕ) : (validDecomps l).Nodup := by
 
 /-- A list of blocks belongs to `validDecomps l` iff it flattens to `l` and every block has length
 at least `2`. -/
-theorem mem_validDecomps_iff (l : List ℕ) (ds : List (List ℕ)) :
+theorem mem_validDecomps_iff {α : Type*} (l : List α) (ds : List (List α)) :
     ds ∈ validDecomps l ↔ ds.flatten = l ∧ ∀ blk ∈ ds, 2 ≤ blk.length := by
   induction hn : l.length using Nat.strongRecOn generalizing l ds with
   | ind m ih =>
