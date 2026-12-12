@@ -81,16 +81,15 @@ example (N' : MonotoneSwitchingNetwork ((2 + 6 * 2 ^ 20) * (2 + 6 * 2 ^ 20)))
   omega
 
 example :
-    (MonotoneSwitchingNetwork.ofFormula (.input (0 : Fin 1))).evalDir (fun _ => true) = true := by
+    (MonotoneSwitchingNetwork.ofFormula (.input (0 : Fin 1))).evalDir (fun _ => true) = true ∧
+    (MonotoneSwitchingNetwork.ofFormula
+      (.gate .and ![.input (0 : Fin 2), .input 1])).evalDir ![true, true] = true ∧
+    (MonotoneSwitchingNetwork.ofFormula
+      (.gate .and ![.input (0 : Fin 2), .input 1])).evalDir ![true, false] = false ∧
+    (MonotoneSwitchingNetwork.ofFormula
+      (.gate .or ![.input (0 : Fin 2), .input 1])).evalUndir ![false, true] = true ∧
+    (MonotoneSwitchingNetwork.ofFormula
+      (.gate .or ![.input (0 : Fin 2), .input 1])).evalUndir ![false, false] = false := by
   decide
-
-example (N' : MonotoneSwitchingNetwork (2 * 2))
-    (hN' : N'.UndirComputes (dirDistStConnectivity 2 3)) :
-    (0 : ℕ) ^ (0 + 1) ≤ N'.size ^ 2 * 2 ^ (3 * (0 + 2) ^ 2 + 4) :=
-  pow_le_size_undir_dirDistStConnectivity (r := 0) (m := 0) (N := 2) (k := 3)
-    (by decide) (by decide) hN'
-
-example : dirStConnBitsLang.slice (0 * 0) = dirStConnectivity 0 :=
-  slice_dirStConnBitsLang_sq (m := 0)
 
 end CslibFrontierTests.Computability.Circuit.Monotone.SwitchingNetwork

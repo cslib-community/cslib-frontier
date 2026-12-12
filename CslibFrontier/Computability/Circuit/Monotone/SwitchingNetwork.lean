@@ -2944,7 +2944,6 @@ private theorem exists_pow_le_quart_size_of_lt_seven {N k : ℕ} (hN45 : 2 ^ 45 
   have hNpos : 0 < N := lt_of_lt_of_le (Nat.two_pow_pos 45) hN45
   have hmin_pos : 1 ≤ min k N := le_min (by omega) hNpos
   let m := (N - 2) / 2
-  have hm1 : 1 ≤ m := Nat.div_pos (by omega) (by decide)
   have hN2 : 2 + (2 ^ (0 + 2) - 2) * m ≤ N := by
     have := Nat.mul_div_le (N - 2) 2
     omega
