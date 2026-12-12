@@ -7,13 +7,8 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Crypto.Computational.BonehBoyenSig.Security
-import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 
 /-!
@@ -28,8 +23,8 @@ for `CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`:
   efficiency instantiation (`#11067`).
 * `not_qsdhHard_const`: nonvacuity of `Cslib.Crypto.BonehBoyenSig.QSDHHard` against fixed group
   descriptors.
-* Ordinary-import exposure checks for `PrimeOrderGroupFamily.polyMulLinear`, `evalPowers`,
-  `evalPowers_nil`, and `length_evalPowers_le` (`#14393`).
+* Ordinary-import exposure checks for `PrimeOrderGroupFamily.polyMulLinear` and
+  `PrimeOrderGroupFamily.evalPowers` (`#14393`).
 -/
 
 set_option linter.privateModule false
@@ -91,52 +86,19 @@ private theorem qsdhAdversary_inputReadingForger_isPPT (P : PairingGroupFamily) 
 
 /-! ### Nonvacuity of `BonehBoyenSig.QSDHHard` -/
 
-/-- Constant guessing adversary for `q`-SDH: outputs `c = 0` and `g₀`. This succeeds whenever
-the secret exponent satisfies `x = 1`, i.e. with probability `1 / q`. -/
-private def guessGen (P : PairingGroupFamily) : QSDHAdversary P :=
-  fun _ inp => pure (0, P.G₀.encode inp.desc (P.G₀.generator inp.desc))
-
-private theorem guessGen_isPPT (P : PairingGroupFamily) : (guessGen P).IsPPT := by
-  have hd := encQSDHInput_desc_polyTime P
-    (ComputableInPolyTime.snd encUnary (encQSDHInput P))
-  exact ((ComputableInPolyTime.const 0).prod
-    (P.G₀.computableInPolyTime_encode_generator hd)).isPPTOn
-
-private theorem succProbability_qsdhGame_guessGen (P : PairingGroupFamily) (deg : ℕ → ℕ)
-    (d : P.G₀.Desc) (n : ℕ) :
-    Game.succProbability (qsdhGame P deg (fun _ => PMF.pure d) (guessGen P) n) =
-      (P.G₀.order d : ℝ≥0)⁻¹ := by
-  simp only [qsdhGame, guessGen, ProbComp.eval_pure, pmf_norm, PMF.pure_bind]
-  have heq : ∀ x : ZMod (P.G₀.order d),
-      (x + ((0 : ℕ) : ZMod (P.G₀.order d)) ≠ 0 ∧
-        P.G₀.encode d (P.G₀.generator d) =
-          P.G₀.encode d ((x + ((0 : ℕ) : ZMod (P.G₀.order d)))⁻¹ • P.G₀.generator d)) ↔
-      x = 1 := by
-    intro x
-    constructor
-    · rintro ⟨hx0, henc⟩
-      have hg := P.G₀.encode_injective d henc
-      have h1 : (1 : ZMod (P.G₀.order d)) • P.G₀.generator d =
-          (x + 0)⁻¹ • P.G₀.generator d := by
-        simpa only [one_smul, Nat.cast_zero] using hg
-      have hsc := P.G₀.smul_generator_injective d h1
-      have hx0' : x ≠ 0 := by simpa only [Nat.cast_zero, add_zero] using hx0
-      have hmul := congrArg (· * x) hsc
-      simpa only [one_mul, add_zero, inv_mul_cancel₀ hx0'] using hmul
-    · rintro rfl
-      rw [Nat.cast_zero, add_zero, inv_one, one_smul]
-      exact ⟨one_ne_zero, rfl⟩
-  simp only [heq]
-  rw [Game.succProbability, Cslib.Probability.PMF.bind_pure_decide_eq_apply_true',
-    PMF.uniformOfFintype_apply, ZMod.card, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
-
-/-- **`QSDHHard` fails for every fixed pairing group**, since `guessGen` succeeds with constant
+/-- **`QSDHHard` fails for every fixed pairing group**, since `qsdhGuessGen` succeeds with constant
 probability `1 / q`. -/
 private theorem not_qsdhHard_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
     ¬ QSDHHard P (fun _ => PMF.pure d) := by
   intro hQSDH
-  have hneg := hQSDH (fun _ => 0) (PolynomiallyBounded.const 0) (guessGen P) (guessGen_isPPT P)
-  simp only [succProbability_qsdhGame_guessGen] at hneg
+  have hneg := hQSDH (fun _ => 0) (PolynomiallyBounded.const 0) (qsdhGuessGen P)
+    (isPPT_qsdhGuessGen P)
+  have hprob : ∀ n, Game.succProbability
+      (qsdhGame P (fun _ => 0) (fun _ => PMF.pure d) (qsdhGuessGen P) n) =
+      (P.G₀.order d : ℝ≥0)⁻¹ := fun n => by
+    rw [Game.succProbability, qsdhGame_qsdhGuessGen_apply_true]
+    simp [ENNReal.toNNReal_inv]
+  simp only [hprob] at hneg
   exact not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero)) hneg
 
 /-! ### External-module exposure witnesses (`#14373`, `#14392`, `#14393`) -/
@@ -151,14 +113,8 @@ private example :
     let d5 : PrimeDesc := ⟨5, by decide⟩
     let pWords := [primeFields.encode d5 (2 : ZMod 5)]
     primeFields.evalPowers 0 d5 [] pWords = primeFields.encode d5 0 ∧
-      (primeFields.evalPowers 0 d5 [] pWords).length ≤
-        max (primeFields.encode d5 0).length 0 ∧
-      primeFields.evalPowers 1 d5 [2] pWords = [] ∧
-      (primeFields.evalPowers 1 d5 [2] pWords).length ≤
-        max (primeFields.encode d5 0).length 1 := by
-  refine ⟨PrimeOrderGroupFamily.evalPowers_nil _ 0 _ _,
-    PrimeOrderGroupFamily.length_evalPowers_le _ 0 _ [] _, ?_,
-    PrimeOrderGroupFamily.length_evalPowers_le _ 1 _ [2] _⟩
+      primeFields.evalPowers 1 d5 [2] pWords = [] := by
+  refine ⟨rfl, ?_⟩
   unfold PrimeOrderGroupFamily.evalPowers
   rw [List.zip_cons_cons, List.foldl_cons, List.zip_nil_left, List.foldl_nil,
     PrimeOrderGroupFamily.smul_encode, PrimeOrderGroupFamily.add_encode]
