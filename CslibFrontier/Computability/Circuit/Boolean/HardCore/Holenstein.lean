@@ -74,7 +74,8 @@ formalized here.
 
 * `Cslib.Circuits.Boolean.IsSmoothDist`: distributions satisfying `δ' 2 ^ n p x ≤ 1`.
 * `Cslib.Circuits.Boolean.klDiv`: Kullback–Leibler divergence on `BitString n`.
-* `Cslib.Circuits.Boolean.bregmanProject`: exact KL-Bregman projection onto `IsSmoothDist δ'`.
+* `Cslib.Circuits.Boolean.bregmanProject`: exact KL-Bregman projection onto `IsSmoothDist δ'`
+  (with uniform fallback equation `Cslib.Circuits.Boolean.bregmanProject_of_not`).
 * `Cslib.Circuits.Boolean.bregmanBoostDist`, `Cslib.Circuits.Boolean.bregmanBoostMeasure`,
   `Cslib.Circuits.Boolean.bregmanBoostPredictor`: smooth multiplicative-weights distributions,
   `δ'`-dense measures, and predictors across boosting rounds.
@@ -87,8 +88,6 @@ formalized here.
 * `Cslib.Circuits.Boolean.klDiv_nonneg`, `Cslib.Circuits.Boolean.klDiv_pythagorean_add`,
   `Cslib.Circuits.Boolean.klDiv_pythagorean`: Gibbs' inequality and exact generalized Pythagorean
   inequalities (with and without `klDiv p r` slack) for `bregmanProject`.
-* `Cslib.Circuits.Boolean.bregmanProject_of_not`: uniform fallback of `bregmanProject` outside
-  its `0 < δ' ≤ 1` positive-weight domain.
 * `Cslib.Circuits.Boolean.bregmanBoost_kl_regret`: `O(η T + log(1 / δ') / η)` KL regret bound.
 * `Cslib.Circuits.Boolean.exists_isHardCoreMeasure_two_mul`:
   Holenstein's optimal-density `2 δ` hard-core measure theorem.
@@ -126,6 +125,15 @@ for every input `x`, matching a `δ'`-dense `[0, 1]`-valued measure `M = δ' 2 ^
 collapsing via `1 / 0 = 0`; for `0 < δ'` this is equivalent to `p x ≤ 1 / (δ' * 2 ^ n)`. -/
 @[expose] def IsSmoothDist (δ' : ℝ) (p : BitString n → ℝ) : Prop :=
   (∀ x, 0 ≤ p x ∧ δ' * 2 ^ n * p x ≤ 1) ∧ ∑ x, p x = 1
+
+private theorem IsSmoothDist.le_one {δ' : ℝ} {p : BitString n → ℝ}
+    (hp : IsSmoothDist δ' p) : δ' ≤ 1 := by
+  have hN : (0 : ℝ) < 2 ^ n := by positivity
+  have hsum : ∑ x : BitString n, δ' * 2 ^ n * p x ≤ ∑ _x : BitString n, (1 : ℝ) :=
+    sum_le_sum fun x _ => (hp.1 x).2
+  simp only [← mul_sum, hp.2, mul_one, sum_const, card_univ, BitString.card, nsmul_eq_mul,
+    Nat.cast_pow, Nat.cast_ofNat] at hsum
+  exact (mul_le_iff_le_one_left hN).1 hsum
 
 /-- The uniform distribution on `BitString n` is `δ'`-smooth whenever `δ' ≤ 1`. -/
 theorem isSmoothDist_uniform {δ' : ℝ} (hδ1 : δ' ≤ 1) :
@@ -313,17 +321,17 @@ theorem bregmanProject_eq_min_mul {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1
   ⟨bregmanScale hδ0 hδ1 hw, bregmanScale_pos hδ0 hδ1 hw, bregmanProject_eq hδ0 hδ1 hw⟩
 
 /-- **Generalized Pythagorean inequality with slack for KL-Bregman projection**
-([BarakHardtKale2009], Theorem 3.1): for every `p*` in `IsSmoothDist δ'` and positive weights `q`,
-with `p := bregmanProject δ' q` and normalized distribution `r x := q x / ∑ y, q y`,
-`klDiv p* p + klDiv p r ≤ klDiv p* q + log (∑ y, q y)`. -/
-theorem klDiv_pythagorean_add {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1)
+([BarakHardtKale2009], Theorem 3.1): for `0 < δ'`, every `p*` in `IsSmoothDist δ'` (forcing
+`δ' ≤ 1`), and positive weights `q`, with `p := bregmanProject δ' q` and normalized distribution
+`r x := q x / ∑ y, q y`, `klDiv p* p + klDiv p r ≤ klDiv p* q + log (∑ y, q y)`. -/
+theorem klDiv_pythagorean_add {δ' : ℝ} (hδ0 : 0 < δ')
     {pStar q : BitString n → ℝ} (hpStar : IsSmoothDist δ' pStar) (hq : ∀ x, 0 < q x) :
     klDiv pStar (bregmanProject δ' q) +
       klDiv (bregmanProject δ' q) (fun x => q x / ∑ y, q y) ≤
       klDiv pStar q + Real.log (∑ y, q y) := by
+  have hδ1 : δ' ≤ 1 := hpStar.le_one
   let p := bregmanProject δ' q
   let c := bregmanScale hδ0 hδ1 hq
-  have hc : 0 < c := bregmanScale_pos hδ0 hδ1 hq
   have hp_pos : ∀ x, 0 < p x := bregmanProject_pos hδ0 hδ1 hq
   have hp_smooth : IsSmoothDist δ' p := bregmanProject_isSmoothDist hδ0 hδ1 hq
   have hZ : 0 < ∑ y, q y := sum_pos (fun y _ => hq y) univ_nonempty
@@ -331,7 +339,6 @@ theorem klDiv_pythagorean_add {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1)
   have hr_pos : ∀ x, 0 < r x := fun x => div_pos (hq x) hZ
   have hpyth : 0 ≤ klDiv pStar r - klDiv pStar p - klDiv p r := by
     let θ := Real.log (c * ∑ y, q y)
-    have hθ_pos : 0 < c * ∑ y, q y := mul_pos hc hZ
     have hterm (x : BitString n) :
         0 ≤ (pStar x - p x) * (Real.log (p x / r x) - θ) := by
       have hp_eq : p x = min (1 / (δ' * 2 ^ n)) (c * q x) :=
@@ -402,16 +409,17 @@ theorem klDiv_pythagorean_add {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1)
   linarith [hpyth, hr_shift]
 
 /-- **Generalized Pythagorean inequality for KL-Bregman projection** ([BarakHardtKale2009],
-Theorem 3.1): for every `p*` in `IsSmoothDist δ'` and positive weights `q`,
+Theorem 3.1): for `0 < δ'`, every `p*` in `IsSmoothDist δ'`, and positive weights `q`,
 `klDiv p* (bregmanProject δ' q) ≤ klDiv p* q + log (∑ y, q y)`. -/
-theorem klDiv_pythagorean {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1)
+theorem klDiv_pythagorean {δ' : ℝ} (hδ0 : 0 < δ')
     {pStar q : BitString n → ℝ} (hpStar : IsSmoothDist δ' pStar) (hq : ∀ x, 0 < q x) :
     klDiv pStar (bregmanProject δ' q) ≤ klDiv pStar q + Real.log (∑ y, q y) := by
+  have hδ1 : δ' ≤ 1 := hpStar.le_one
   have hZ : 0 < ∑ y, q y := sum_pos (fun y _ => hq y) univ_nonempty
   have hkl_pr : 0 ≤ klDiv (bregmanProject δ' q) (fun x => q x / ∑ y, q y) :=
     klDiv_nonneg (fun x => (bregmanProject_pos hδ0 hδ1 hq x).le) (fun x => div_pos (hq x) hZ)
       (bregmanProject_isSmoothDist hδ0 hδ1 hq).2 (by rw [← sum_div, div_self hZ.ne'])
-  linarith [klDiv_pythagorean_add hδ0 hδ1 hpStar hq]
+  linarith [klDiv_pythagorean_add hδ0 hpStar hq]
 
 /-! ### Barak–Hardt–Kale smooth multiplicative-weights boosting loop -/
 
@@ -491,7 +499,7 @@ private theorem bregmanBoost_kl_step (f : BooleanFunction n)
   have hq_pos : ∀ x, 0 < q x := fun x => mul_pos (hp_pos x) (Real.exp_pos _)
   have hZ_pos : 0 < ∑ x, q x := sum_pos (fun x _ => hq_pos x) univ_nonempty
   have hpyth : klDiv pStar pNext ≤ klDiv pStar q + Real.log (∑ x, q x) :=
-    klDiv_pythagorean hδ0 hδ1 hpStar hq_pos
+    klDiv_pythagorean hδ0 hpStar hq_pos
   have hq_diff : klDiv pStar q - klDiv pStar p = η * (∑ x with h x = f x, pStar x) := by
     dsimp only [klDiv]
     rw [← sum_sub_distrib]
