@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.FanInTwo
 public import CslibFrontier.Computability.Circuit.Frontier.TwoSidedWitness
 public import CslibFrontier.Computability.Complexity.Classes.P.Slices
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.AffineSource
+public import CslibFrontier.Foundations.Data.BitString.Parity
+import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.UniformRelabel
@@ -67,6 +69,9 @@ family with vanishing error as `n` grows.
 
 ## Main results
 
+* `Cslib.Circuits.Frontier.abs_wordAgreement_le_of_parity` and
+  `Cslib.Circuits.Frontier.abs_wordFiber_le_of_rectangleBias`: whole-word prediction from
+  the biases of the nonempty output masks (original results).
 * `Cslib.Circuits.Frontier.denseRectangleFree_of_eventually_rectangleBias`: subexponential-threshold
   rectangle bias bounded below `1 / 2` implies `DenseRectangleFree`.
 * `Cslib.Circuits.Frontier.rectangleBias_of_isSumsetExtractor`: a `(k, k, ε)` sumset extractor has
@@ -241,6 +246,64 @@ private def eqBoolEquiv (val : Bool) : Bool ≃ Bool where
   invFun b := match val with | true => b | false => !b
   left_inv b := by cases val <;> cases b <;> rfl
   right_inv b := by cases val <;> cases b <;> rfl
+
+/-! ### Whole-word prediction from the nonempty parity masks -/
+
+open BitString in
+/-- For an arbitrary word-valued predictor `g`, a uniform signed agreement bound on each
+nonempty mask controls its number of exact predictions on `R`. The empty mask accounts for
+the uniform baseline and the other `2 ^ m - 1` terms for the error. -/
+theorem abs_wordAgreement_le_of_parity {n m : ℕ} (f g : BitString n → BitString m)
+    (R : Set (BitString n)) {E : ℝ}
+    (h : ∀ S : Finset (Fin m), S.Nonempty →
+      |signedCount {x | parityOn S (f x) = parityOn S (g x)} R| ≤ E) :
+    |(2 : ℝ) ^ m * (R ∩ {x | f x = g x}).ncard - R.ncard| ≤
+      ((2 ^ m - 1 : ℕ) : ℝ) * E := by
+  classical
+  let I := Finset.univ.filter fun x => x ∈ R
+  let a (S : Finset (Fin m)) := ∑ x ∈ I, chi ℝ S (f x) * chi ℝ S (g x)
+  have hsum : ∑ S, a S = (2 : ℝ) ^ m * (R ∩ {x | f x = g x}).ncard := by
+    have hset : I.filter (fun x => f x = g x) = (R ∩ {x | f x = g x}).toFinset := by
+      ext x
+      simp [I]
+    unfold a
+    rw [Finset.sum_comm]
+    simp only [sum_chi_mul_chi, Fintype.card_fin, ← Finset.sum_filter, hset,
+      Finset.sum_const, nsmul_eq_mul, ncard_eq_toFinset_card']
+    exact mul_comm _ _
+  have hzero : a ∅ = R.ncard := by
+    have hi : I = R.toFinset := by
+      ext x
+      simp [I]
+    simp [a, hi, ncard_eq_toFinset_card']
+  have hmask (S : Finset (Fin m)) (hS : S.Nonempty) : |a S| ≤ E := by
+    have heq : a S = signedCount {x | parityOn S (f x) = parityOn S (g x)} R := by
+      rw [signedCount_eq_sum]
+      refine Finset.sum_congr rfl fun x _ => ?_
+      simp only [chi_eq_signVal_parityOn, mem_setOf_eq]
+      cases parityOn S (f x) <;> cases parityOn S (g x) <;> simp
+    rw [heq]
+    exact h S hS
+  rw [← hsum, ← Finset.add_sum_erase _ a (Finset.mem_univ ∅), hzero, add_sub_cancel_left]
+  refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
+  refine (Finset.sum_le_card_nsmul _ _ E fun S hS =>
+    hmask S (Finset.nonempty_iff_ne_empty.mpr (Finset.mem_erase.mp hS).1)).trans_eq ?_
+  rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, Fintype.card_finset,
+    Fintype.card_fin, nsmul_eq_mul]
+
+/-- If all the nontrivial output parities of a single function have rectangle bias `b`,
+every candidate word has near-uniform frequency on each qualifying rectangle. -/
+theorem abs_wordFiber_le_of_rectangleBias {n m K : ℕ} {b : ℝ}
+    (f : BitString n → BitString m)
+    (h : ∀ S : Finset (Fin m), S.Nonempty → ∀ v : Bool,
+      RectangleBias {x | parityOn S (f x) = v} K b)
+    {X : Set (Fin n)} {A : Set (X → Bool)} {B : Set (↥Xᶜ → Bool)}
+    (hA : K ≤ A.ncard) (hB : K ≤ B.ncard) (y : BitString m) :
+    let R := rectangle X A B
+    |(2 : ℝ) ^ m * (R ∩ {x | f x = y}).ncard - R.ncard| ≤
+      ((2 ^ m - 1 : ℕ) : ℝ) * (2 * b * R.ncard) :=
+  abs_wordAgreement_le_of_parity f (fun _ => y) (rectangle X A B) fun S hS =>
+    (h S hS (parityOn S y)).abs_signedCount_rectangle_le hA hB
 
 /-! ### Sumset extractor bridges -/
 
