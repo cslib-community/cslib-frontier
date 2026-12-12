@@ -26,27 +26,25 @@ open PBConstr
 
 private theorem ByteArray.get!_set!_zero (b : ByteArray) (i c : ℕ) :
     (b.set! i 0).get! c = if c = i then 0 else b.get! c := by
-  rw [ByteArray.get!_set!]
+  obtain ⟨data⟩ := b
+  simp only [ByteArray.get!, ByteArray.set!, Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?,
+    Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
   by_cases hc : c = i
   · subst hc
-    by_cases hl : c < b.size
+    by_cases hl : c < data.size
     · simp [hl]
-    · have hge : b.get! c = 0 := by
-        cases b
-        simp only [ByteArray.get!, getElem!_eq, ByteArray.size] at hl ⊢
-        rw [Array.getElem?_eq_none (Nat.le_of_not_lt hl)]
-        rfl
-      simp [hl, hge]
+    · simp only [hl, ↓reduceIte, Option.getD_none]
+      rfl
   · simp [hc, Ne.symm hc]
 
 private theorem getElem!_pop {α : Type} [Inhabited α] (a : Array α) {c : ℕ}
     (hc : c + 1 < a.size) : a.pop[c]! = a[c]! := by
-  simp only [getElem!_eq, Array.getElem?_pop]
+  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_pop]
   rw [ite_eq_left (show c < a.size - 1 by omega)]
 
 private theorem getElem!_shrink {α : Type} [Inhabited α] (a : Array α) {n c : ℕ} (hc : c < n) :
     (a.shrink n)[c]! = a[c]! := by
-  simp only [getElem!_eq, Array.shrink_eq_take]
+  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.shrink_eq_take]
   congr 1
   rw [Array.take_eq_extract, Array.getElem?_extract]
   split
@@ -56,10 +54,28 @@ private theorem getElem!_shrink {α : Type} [Inhabited α] (a : Array α) {n c :
 
 private theorem bind_forIn_inv {α β γ : Type} (P : β → Prop) (Q : γ → Prop) {xs : Array α}
     {init : β} {f : α → β → Id (ForInStep β)} {g : β → Id γ} (h0 : P init)
-    (hf : ∀ a ∈ xs, ∀ b, P b → P (stepVal (f a b).run)) (hg : ∀ b, P b → Q (g b).run) :
+    (hf : ∀ a ∈ xs, ∀ b, P b → P (f a b).run.value) (hg : ∀ b, P b → Q (g b).run) :
     Q (forIn xs init f >>= g).run := by
   rw [← Array.forIn_toList]
-  exact bind_forIn_list_inv P Q h0 (fun a ha => hf a (by simpa using ha)) hg
+  have go : ∀ (l : List α) (b : β),
+      (∀ a ∈ l, ∀ b', P b' → P (f a b').run.value) → P b → P (forIn l b f).run := by
+    intro l
+    induction l with
+    | nil =>
+      intro b _ hb
+      simpa using hb
+    | cons a as ih =>
+      intro b hl hb
+      rw [List.forIn_cons]
+      have h1 := hl a List.mem_cons_self b hb
+      cases h : f a b with
+      | done b' =>
+        rw [h] at h1
+        exact h1
+      | yield b' =>
+        rw [h] at h1
+        exact ih b' (fun x hx => hl x (List.mem_cons_of_mem _ hx)) h1
+  exact hg _ (go xs.toList init (fun a ha => hf a (by simpa using ha)) h0)
 
 /-- The values of the codes are those of the first `i` trail entries. -/
 private def VP (s : EState) (v : ByteArray) (i : ℕ) : Prop :=
@@ -96,8 +112,10 @@ private theorem restore (os : Array ℕ) : ∀ (m k : ℕ) (sl : Array ℤ), os.
       refine ⟨by
         rw [h1]
         simp, fun c hc => ?_⟩
-      rw [h2 c (by simpa using hc), hd, getElem!_eq (sl.modify _ _), Array.getElem?_modify,
-        getElem!_pos os k (by omega), getElem!_pos os (k + 1) hk, getElem!_eq sl c]
+      rw [h2 c (by simpa using hc), hd, Array.getElem!_eq_getD (xs := sl.modify _ _),
+        Array.getD_eq_getD_getElem?, Array.getElem?_modify,
+        getElem!_pos os k (by omega), getElem!_pos os (k + 1) hk,
+        Array.getElem!_eq_getD (xs := sl), Array.getD_eq_getD_getElem?]
       simp only [pairsL, List.filter_cons]
       by_cases hc' : os[k] = c
       · simp [hc', Array.getElem?_eq_getElem hc]
@@ -114,22 +132,22 @@ private theorem VP_step {s : EState} {G : ℕ → Option PBConstr} (h : InvCore 
     VP s ((v.set! s.asg.trail[i]! 0).set! (s.asg.trail[i]! ^^^ 1) 0) i := by
   rw [getElem!_pos s.asg.trail i hi]
   have ht : s.asg.trail[i] < 2 * s.vars.size := h.asg.trail_lt _ (Array.getElem_mem hi)
-  have htx : s.asg.trail[i] ^^^ 1 < 2 * s.vars.size := xor_one_lt.2 ht
   have hnt : s.asg.trail[i] ∉ s.asg.trail.toList.take i := fun hm =>
     var_notin h.asg hi hm rfl
   have hntx : s.asg.trail[i] ^^^ 1 ∉ s.asg.trail.toList.take i := fun hm =>
-    var_notin h.asg hi hm (xor_one_div_two _)
+    var_notin h.asg hi hm (by simp [Nat.xor_div_two])
   refine ⟨(ByteArray.size_set! _ _ _).trans ((ByteArray.size_set! _ _ _).trans hv.1),
     fun ℓ hℓ => ?_⟩
-  rw [ByteArray.get!_setPair v (hv.1 ▸ ht) (hv.1 ▸ htx)]
+  rw [ByteArray.get!_set!_zero, ByteArray.get!_set!_zero]
   by_cases h1 : ℓ = s.asg.trail[i] ^^^ 1
   · subst h1
-    simp [hntx, xor_one_xor_one, hnt]
+    simp [hntx, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero, hnt]
   · by_cases h2 : ℓ = s.asg.trail[i]
     · subst h2
       simp [h1, hnt, hntx]
-    · have h3 : ℓ ^^^ 1 ≠ s.asg.trail[i] := fun e => h1 (by rw [← e, xor_one_xor_one])
-      rw [hv.2 ℓ hℓ, take_succ hi]
+    · have h3 : ℓ ^^^ 1 ≠ s.asg.trail[i] := fun e =>
+        h1 (by rw [← e, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero])
+      rw [hv.2 ℓ hℓ, List.take_add_one, List.getElem?_eq_getElem (by simpa using hi)]
       simp [h1, h2, h3]
 
 private theorem SP_step {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G) {i : ℕ}
@@ -397,17 +415,20 @@ private theorem popAll (PA : ℕ → List (ℕ × ℕ)) : ∀ (l : List (ℕ × 
           simp [he] at h2
         obtain ⟨PB', p, rfl⟩ := List.eq_nil_or_concat PB |>.resolve_left hne
         refine ⟨PB', ?_, ?_⟩
-        · simp only [st', getElem!_eq, Array.getElem?_modify]
+        · simp only [st', Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?,
+            Array.getElem?_modify]
           have hlt := hx x List.mem_cons_self
           rw [Array.getElem?_eq_getElem hlt]
           simp only [↓reduceIte, Option.map_some, Option.getD_some]
-          rw [getElem!_eq, Array.getElem?_eq_getElem hlt] at h1
+          rw [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?,
+            Array.getElem?_eq_getElem hlt] at h1
           simp only [Option.getD_some] at h1
           exact pop2_flatL (by rw [h1, List.concat_eq_append, List.append_assoc])
         · simp at h2 ⊢
           omega
       · refine ⟨PB, ?_, ?_⟩
-        · simp only [st', getElem!_eq, Array.getElem?_modify, hℓ, ↓reduceIte] at h1 ⊢
+        · simp only [st', Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?,
+            Array.getElem?_modify, hℓ, ↓reduceIte] at h1 ⊢
           exact h1
         · simpa [hℓ] using h2
     obtain ⟨⟨occ, hocc⟩, hsz, hr⟩ := popAll PA l st' (fun y hy => by
@@ -488,8 +509,9 @@ private theorem removeNeg_core {s : EState} {G : ℕ → Option PBConstr} {i : �
   have hwsum : ∀ c pc', G c = some pc' → ∀ ℓ : ℕ, wsum c occ[ℓ]! = wsum c s.occ[ℓ]! :=
     fun c pc' hc ℓ => by
       obtain ⟨h0, -, PB, h1, h2⟩ := hocc ℓ
-      have hnil := filter_beq_eq_nil (l := PB) (f := (·.1)) (x := c) fun p hp =>
-        h2 p hp ▸ (hne c pc' hc).symm
+      have hnil : PB.filter (·.1 == c) = [] :=
+        List.filter_eq_nil_iff.2 fun p hp => by
+          simpa [beq_iff_eq] using h2 p hp ▸ (hne c pc' hc).symm
       simp [wsum, psum, h0, h1, pairsL_flatL, hnil]
   refine ⟨{ h with
     occ_size := hos ▸ h.occ_size

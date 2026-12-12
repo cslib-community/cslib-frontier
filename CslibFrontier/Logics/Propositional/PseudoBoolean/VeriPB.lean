@@ -491,11 +491,6 @@ structure Proof where
 @[expose] def initDb (F : List PBConstr) : List (ℕ × PBConstr) :=
   F.zipIdx.map fun e => (e.2 + 1, e.1.normalize)
 
-theorem initDb_singleton (c : PBConstr) : initDb [c] = [(1, c.normalize)] := rfl
-
-theorem initDb_pair (c₁ c₂ : PBConstr) :
-    initDb [c₁, c₂] = [(1, c₁.normalize), (2, c₂.normalize)] := rfl
-
 /-- **The checker**: run the steps from the formula and check that the conclusion names a
 contradiction. -/
 @[expose] def check (F : List PBConstr) (P : Proof) : Bool :=

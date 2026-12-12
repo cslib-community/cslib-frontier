@@ -15,8 +15,8 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Syntax
 # Elaborator state and database operations
 
 Internal state structures (`Entry`, `Ext`, `EM`, `St`, `Field`) and database / deletion
-operations for the VeriPB elaborator (`Cslib.Logic.PL.VeriPB.Elab`). Plain-imported by
-`Elaborate.Pol`, `Elaborate.Auto`, and `Elaborate.Core`.
+operations for the VeriPB elaborator (`Cslib.Logic.PL.VeriPB.Elab`). Publicly imported by
+`Elaborate.Pol` and plain-imported by `Elaborate.Core`.
 -/
 
 public section

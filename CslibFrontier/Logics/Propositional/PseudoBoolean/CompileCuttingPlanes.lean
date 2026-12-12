@@ -91,10 +91,16 @@ of `I` and a bound at least that of `I`, so it implies `I`. -/
 def Dominates (c : PBConstr) (I : Ineq ℕ) : Prop :=
   c.toIneq.coeff = I.coeff ∧ I.bound ≤ c.toIneq.bound
 
+theorem dominates_iff {c : PBConstr} {I : Ineq ℕ} :
+    c.Dominates I ↔ c.toIneq.coeff = I.coeff ∧ I.bound ≤ c.toIneq.bound := Iff.rfl
+
 /-- The constraint `c` **represents** the inequality `I`: it dominates `I`, and its terms are on
 distinct variables, as those of a normalized constraint are. -/
 def Represents (c : PBConstr) (I : Ineq ℕ) : Prop :=
   c.Dominates I ∧ (c.terms.map termVar).Nodup
+
+theorem represents_iff {c : PBConstr} {I : Ineq ℕ} :
+    c.Represents I ↔ c.Dominates I ∧ (c.terms.map termVar).Nodup := Iff.rfl
 
 theorem dominates_toIneq (c : PBConstr) : c.Dominates c.toIneq := ⟨rfl, le_rfl⟩
 

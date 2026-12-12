@@ -8,12 +8,11 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.IntervalScheduling
-public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackPropagator
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackTrick
-public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackTrickProof
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.LongestPath
-public import Mathlib.Data.Fin.VecNotation
+import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackTrickProof
+import Mathlib.Data.Fin.VecNotation
 
 /-! # Kernel-decided VeriPB dynamic programming and knapsack propagator clients -/
 

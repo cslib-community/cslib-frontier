@@ -751,6 +751,9 @@ when `m.dom`, one dominating it. -/
 def Cover (m : Mode) (L : List Node) (st : St) : Prop :=
   ∃ t ∈ L, (if m.dom then dominates t.st st else t.st == st) = true
 
+theorem cover_iff {m : Mode} {L : List Node} {st : St} :
+    Cover m L st ↔ ∃ t ∈ L, (if m.dom then dominates t.st st else t.st == st) = true := Iff.rfl
+
 private theorem tgt_spec {m : Mode} {L : List Node} {st : St} (h : Cover m L st) :
     tgt m L st ∈ L ∧ (tgt m L st).st.1 ≤ st.1 ∧ (tgt m L st).st.2 ≤ st.2 ∧
       (m.dom = false → (tgt m L st).st = st) := by
@@ -841,6 +844,12 @@ def ClsOk (i : ℕ) (db : List (ℕ × PBConstr)) (u : Node) (tr : List Tr) (b :
     (k : ℕ) : Prop :=
   ∃ c, lookup db k = some c ∧ (c.terms.map termVar).Nodup ∧
     ∀ σ, c.Holds σ → σ u.S = true → σ i = b → ∃ x ∈ tr, σ x.tgt.S = true
+
+theorem clsOk_iff {i : ℕ} {db : List (ℕ × PBConstr)} {u : Node} {tr : List Tr} {b : Bool}
+    {k : ℕ} :
+    ClsOk i db u tr b k ↔
+      ∃ c, lookup db k = some c ∧ (c.terms.map termVar).Nodup ∧
+        ∀ σ, c.Holds σ → σ u.S = true → σ i = b → ∃ x ∈ tr, σ x.tgt.S = true := Iff.rfl
 
 /-- The facts about a kept transition out of `u` into `L'`. -/
 def TrOk (m : Mode) (i : ℕ) (db : List (ℕ × PBConstr)) (L' : List Node) (u : Node)

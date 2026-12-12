@@ -27,26 +27,37 @@ open PBConstr
 
 private theorem getElem!_set {α : Type} [Inhabited α] (a : Array α) (i j : ℕ) (v : α)
     (hi : i < a.size) : (a.set i v hi)[j]! = if i = j then v else a[j]! := by
-  simp only [getElem!_eq, Array.getElem?_set]
+  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_set]
   split_ifs <;> grind
 
 private theorem getElem!_set!_of_lt {α : Type} [Inhabited α] (a : Array α) {i : ℕ}
     (hi : i < a.size) (j : ℕ) (v : α) : (a.set! i v)[j]! = if i = j then v else a[j]! := by
-  rw [getElem!_set!]
-  simp only [hi, and_true]
+  by_cases h : i = j
+  · subst h
+    rw [ite_eq_left rfl]
+    exact Array.getElem!_set!_self _ _ _ hi
+  · rw [ite_eq_right h]
+    exact Array.getElem!_set!_ne _ _ _ _ h
 
 private theorem mem_modify {watches : Array (Array ℕ)} {g c0 c ℓ : ℕ}
     (h : c ∈ (watches.modify g (·.push c0))[ℓ]!) : c ∈ watches[ℓ]! ∨ c = c0 := by
-  have := count_modify watches g c0 c ℓ
-  have hpos : 0 < (watches.modify g (·.push c0))[ℓ]!.count c := Array.count_pos_iff.2 h
-  by_cases h2 : ℓ = g ∧ g < watches.size ∧ c0 = c
-  · exact Or.inr h2.2.2.symm
-  · simp only [h2, ↓reduceIte, Nat.add_zero] at this
-    exact Or.inl (Array.count_pos_iff.1 (this ▸ hpos))
+  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_modify] at h ⊢
+  by_cases h1 : g = ℓ
+  · subst h1
+    by_cases h2 : g < watches.size
+    · simp only [Array.getElem?_eq_getElem h2, ↓reduceIte, Option.map_some, Option.getD_some,
+        Array.mem_push] at h ⊢
+      exact h
+    · simp only [Array.getElem?_eq_none (Nat.le_of_not_lt h2), ↓reduceIte, Option.map_none,
+        Option.getD_none] at h ⊢
+      exact Or.inl h
+  · simp only [h1, ↓reduceIte] at h
+    exact Or.inl h
 
 private theorem modify_ne {watches : Array (Array ℕ)} {g ℓ : ℕ} (h : ℓ ≠ g) (c0 : ℕ) :
     (watches.modify g (·.push c0))[ℓ]! = watches[ℓ]! := by
-  simp only [getElem!_eq, Array.getElem?_modify, Ne.symm h, ↓reduceIte]
+  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_modify,
+    Ne.symm h, ↓reduceIte]
 
 private theorem take_set_set (os : Array ℕ) (j c w : ℕ) (hj : j + 1 < os.size) :
     ((os.set! j c).set! (j + 1) w).toList.take (j + 2) = os.toList.take j ++ [c, w] := by
@@ -149,9 +160,9 @@ private theorem PBState.step_live {s : EState} {G : ℕ → Option PBConstr}
   exact
     { size := by simp [st.size]
       unread := fun t ht => by
-        rw [getElem!_set!, getElem!_set!]
-        simpa only [show ¬ (j + 1 = t) by grind [st.jle], show ¬ (j = t) by grind [st.jle],
-          false_and, ↓reduceIte] using st.unread t (by omega)
+        rw [Array.getElem!_set!_ne _ _ _ _ (by grind [st.jle]),
+          Array.getElem!_set!_ne _ _ _ _ (by grind [st.jle])]
+        exact st.unread t (by omega)
       split := hP'
       jle := Nat.add_le_add_right st.jle 2
       taken := by
@@ -159,12 +170,14 @@ private theorem PBState.step_live {s : EState} {G : ℕ → Option PBConstr}
         simp [hd0, flatL]
       slack_size := by simp [st.slack_size]
       slack_sum := fun c pc' hG hr => by
-        rw [getElem!_set!, psum_append, psum_single]
+        rw [psum_append, psum_single]
         by_cases hc : os[i]! = c
         · subst hc
           obtain rfl : pc = pc' := Option.some.inj (hGc.symm.trans hG)
-          grind [st.slack_sum _ pc hGc hr, st.slack_size]
-        · simpa only [hc, false_and, ↓reduceIte, Nat.add_zero] using st.slack_sum c pc' hG hr
+          rw [Array.getElem!_set!_self _ _ _ (by grind [st.slack_size])]
+          grind [st.slack_sum _ pc hGc hr]
+        · rw [Array.getElem!_set!_ne _ _ _ _ hc]
+          simpa only [hc, ↓reduceIte, Nat.add_zero] using st.slack_sum c pc' hG hr
       prog := hap'
       confl := hcf' }
 
@@ -568,13 +581,17 @@ private theorem WatchState.move_watch {s : EState} {G : ℕ → Option PBConstr}
       pend := fun c hc => st1.pend c (hP0.symm ▸ List.mem_cons_of_mem _ hc)
       watch_name := fun ℓ c hc =>
         (mem_modify hc).elim (st1.watch_name ℓ c) fun h' => h' ▸ ⟨hc0lt, hc0cl⟩
-      watches_f := by
-        rw [modify_ne (Ne.symm hgf)]
-        exact st1.watches_f
+      watches_f := (modify_ne (Ne.symm hgf) c0).trans st1.watches_f
       watches_size := by simp [st1.watches_size]
       watch_count := fun c pc hc hcl ℓ => ?_ }
   have h0 := st1.watch_count c pc hc hcl ℓ
-  rw [count_modify]
+  have hcm : ∀ g : ℕ, (watches.modify g (·.push c0))[ℓ]!.count c =
+      watches[ℓ]!.count c + (if ℓ = g ∧ g < watches.size ∧ c0 = c then 1 else 0) := fun g => by
+    simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_modify]
+    rcases eq_or_ne g ℓ with rfl | h1
+    · rcases lt_or_ge g watches.size with h2 | h2 <;> simp [h2, Array.count_push]
+    · simp [h1, Ne.symm h1]
+  rw [hcm]
   rw [hP0] at h0
   by_cases hcc : c = c0
   · subst hcc
@@ -892,7 +909,9 @@ private theorem propLoop_inv {G : ℕ → Option PBConstr} :
         getElem!_pos s.asg.trail s.qhead hq
       have hf : s.asg.trail[s.qhead]! ^^^ 1 < 2 * s.vars.size := by
         rw [htqb]
-        exact xor_one_lt.2 htq
+        have : (s.asg.trail[s.qhead] ^^^ 1) / 2 = s.asg.trail[s.qhead] / 2 := by
+          simp [Nat.xor_div_two]
+        omega
       have hfo : s.asg.trail[s.qhead]! ^^^ 1 < s.occ.size := h.occ_size ▸ hf
       have hfw : s.asg.trail[s.qhead]! ^^^ 1 < s.watches.size := h.watches_size ▸ hf
       rw [Array.swapAt!_def hfo] at hR
@@ -918,7 +937,7 @@ private theorem propLoop_inv {G : ℕ → Option PBConstr} :
               (Array.mem_def.1 (Array.getElem_mem hq)))
           rw [hP.prog.ok.value_eq _ hf]
           simp [htqb, show s.asg.trail[s.qhead] ^^^ 1 ∉ (hotAsg H1).trail from fun hm' =>
-            not_both hP.prog.ok hm hm', xor_one_xor_one, hm]
+            not_both hP.prog.ok hm hm', Nat.xor_assoc, Nat.xor_self, Nat.xor_zero, hm]
         have hW := watchLoop_spec h hfw (slack := H1.slack) hP.prog.ok hff
         generalize watchLoop s.cpos s.alive (s.asg.trail[s.qhead]! ^^^ 1)
           s.watches[s.asg.trail[s.qhead]! ^^^ 1]! 0 0 s.lits

@@ -25,6 +25,11 @@ open PBConstr
 
 /-! ### Fresh slack and variable registration -/
 
+private theorem getElem!_push {α : Type} [Inhabited α] (a : Array α) (x : α) (i : ℕ) :
+    (a.push x)[i]! = if i = a.size then x else a[i]! := by
+  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_push]
+  split <;> rfl
+
 private theorem ByteArray.get!_push (b : ByteArray) (j : ℕ) (v : UInt8) :
     (b.push v).get! j = if j = b.size then v else b.get! j := by
   cases b
@@ -100,7 +105,8 @@ private theorem rep_ext {vars vars' lits coeffs : Array ℕ} {r : CRec} {pc : PB
 
 private theorem push2_empty (a : Array (Array ℕ)) (ℓ : ℕ) :
     ((a.push #[]).push #[])[ℓ]! = if ℓ < a.size then a[ℓ]! else #[] := by
-  simp only [getElem!_eq, Array.getElem?_push, Array.size_push]
+  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_push,
+    Array.size_push]
   by_cases h1 : ℓ < a.size
   · simp [h1, show ℓ ≠ a.size + 1 by omega, show ℓ ≠ a.size by omega]
   · rw [ite_eq_right h1]
@@ -155,7 +161,9 @@ private theorem AsgOk.push_var {n : ℕ} {a : Asg} (hasg : AsgOk n a) :
     · rw [ite_eq_right (by omega), ite_eq_right (by omega)]
       exact hasg.value_eq ℓ h1
     · have hl : ℓ ∉ a.trail := fun hm => by grind [hasg.trail_lt ℓ hm]
-      have hl' : ℓ ^^^ 1 ∉ a.trail := fun hm => by grind [hasg.trail_lt _ hm, xor_one_div_two ℓ]
+      have hl' : ℓ ^^^ 1 ∉ a.trail := fun hm => by
+        have : (ℓ ^^^ 1) / 2 = ℓ / 2 := by simp [Nat.xor_div_two]
+        grind [hasg.trail_lt _ hm]
       rcases (show ℓ = 2 * n ∨ ℓ = 2 * n + 1 by omega) with rfl | rfl <;> simp [hl, hl']
   tpos_eq k hk := by
     have := hasg.trail_lt _ (Array.getElem_mem hk)
@@ -225,9 +233,10 @@ theorem litCode_spec {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G
           · exact h.occ_exact c pc hc hreg ℓ
           · rename_i hℓ
             rw [h.occ_size] at hℓ
-            have hnil := filter_beq_eq_nil (l := stored lits coeffs cons[c]!) (f := (·.2)) (x := ℓ)
-              fun q hq => Nat.ne_of_lt (lt_of_lt_of_le ((h.rep c pc hc).lt _ (mem_scodes hq))
-                (Nat.le_of_not_lt hℓ))
+            have hnil : (stored lits coeffs cons[c]!).filter (·.2 == ℓ) = [] :=
+              List.filter_eq_nil_iff.2 fun q hq => by
+                simpa [beq_iff_eq] using Nat.ne_of_lt
+                  (lt_of_lt_of_le ((h.rep c pc hc).lt _ (mem_scodes hq)) (Nat.le_of_not_lt hℓ))
             simp [wsum, psum, pairsL, hnil]
         watch_name := fun ℓ c hc => by
           rw [push2_empty] at hc
@@ -338,7 +347,7 @@ private theorem occFold_get (i : ℕ) :
     simp only [occFold, List.foldl_cons] at hrest ⊢
     rw [hrest]
     have ha := hL a List.mem_cons_self
-    simp only [getElem!_eq, Array.getElem?_modify]
+    simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_modify]
     by_cases hal : a.2 = ℓ
     · subst hal
       simp [Array.getElem?_eq_getElem ha, flatL]
@@ -381,11 +390,11 @@ private theorem setPush_get (b : ByteArray) {i : ℕ} (j : ℕ) (v : UInt8) (hi 
     (EState.setPush b i v).get! j = if j = i then v else b.get! j := by
   unfold EState.setPush
   split
-  · rw [ByteArray.get!_set!]
-    by_cases hj : j = i
-    · subst hj
-      simp [*]
-    · simp [hj, Ne.symm hj]
+  · rename_i hlt
+    cases b
+    simp only [ByteArray.get!, ByteArray.set!, Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?,
+      Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds, ByteArray.size] at hlt ⊢
+    split_ifs <;> grind
   · rw [ByteArray.get!_push]
     have : i = b.size := by omega
     subst this
@@ -402,11 +411,12 @@ private theorem le_setPush_size (b : ByteArray) {i : ℕ} (v : UInt8) (hi : i �
 
 private theorem append_get_left (a : Array ℕ) (l : List ℕ) {k : ℕ} (hk : k < a.size) :
     (a ++ l.toArray)[k]! = a[k]! := by
-  simp only [getElem!_eq, Array.getElem?_append_left hk]
+  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_append_left hk]
 
 private theorem append_get_right (a : Array ℕ) (l : List ℕ) (k : ℕ) :
     (a ++ l.toArray)[a.size + k]! = l[k]?.getD default := by
-  simp only [getElem!_eq, Array.getElem?_append_right (show a.size ≤ a.size + k by omega),
+  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?,
+    Array.getElem?_append_right (show a.size ≤ a.size + k by omega),
     Nat.add_sub_cancel_left, List.getElem?_toArray]
 
 private theorem stored_new (s : EState) (ts : Array (ℕ × ℕ)) (r : CRec)
@@ -597,8 +607,8 @@ private theorem pushCons_occ_inv {s : EState} {G : ℕ → Option PBConstr} (h :
     by_cases hci : c = s.cons.size
     · subst hci
       simp only [cons', lits', coeffs', getElem!_push, ↓reduceIte, reg] at hreg ⊢
-      rw [hnew.1, psum, filter_beq_eq_nil (l := pairsL s.occ[ℓ]!.toList) (f := (·.1))
-        (x := s.cons.size) fun q hq => Nat.ne_of_lt (h.occ_name ℓ q hq).1]
+      rw [hnew.1, psum, List.filter_eq_nil_iff.2 fun q hq => by
+        simpa [beq_iff_eq] using Nat.ne_of_lt (h.occ_name ℓ q hq).1]
       simp [B, psum, hreg, List.filter_map, Function.comp_def]
     · simp only [Function.update, hci, dite_false] at hc
       obtain ⟨h1, h2⟩ := h.live_pos hc
@@ -611,8 +621,8 @@ private theorem pushCons_occ_inv {s : EState} {G : ℕ → Option PBConstr} (h :
       rw [hcp] at hreg ⊢
       rw [hold, ← h.occ_exact c pc' hc hreg ℓ]
       unfold wsum psum
-      rw [filter_beq_eq_nil (l := B ℓ) (f := (·.1)) (x := c) fun q hq =>
-        (hB1 ℓ q hq).symm ▸ Ne.symm hci]
+      rw [(List.filter_eq_nil_iff (l := B ℓ)).2 fun q hq => by
+        simpa [beq_iff_eq] using (hB1 ℓ q hq).symm ▸ Ne.symm hci]
       simp
 
 private theorem pushCons_spec {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G)

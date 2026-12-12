@@ -182,7 +182,7 @@ refutations of the layer after it. -/
     I.deadLayer fun r A dl => (r, A, dl)
 
 /-- The removal of the value `b` of item `i`: `D ⇒ xᵢ ≠ b`. -/
-@[expose] public def remClause (i : ℕ) (b : Bool) : PBConstr := clause (I.negD ++ [(i, !b)])
+private def remClause (i : ℕ) (b : Bool) : PBConstr := clause (I.negD ++ [(i, !b)])
 
 /-- The removals of a layer: the values `b` all of whose transitions lead to refuted states,
 derived by RUP from those refutations, the transitions and the at-least-one constraint. -/
@@ -241,7 +241,8 @@ private theorem nextL_exact (i : ℕ) (L : List St) :
 
 private theorem vars_initDb : ∀ x ∈ initDb I.F, ∀ v ∈ x.2.vars, v < I.n := by
   intro x hx v hv
-  simp only [F, initDb_pair, List.mem_cons, List.not_mem_nil, or_false] at hx
+  simp only [F, initDb, List.zipIdx_cons, List.zipIdx_nil, List.map_cons, List.map_nil,
+    List.mem_cons, List.not_mem_nil, or_false] at hx
   rcases hx with rfl | rfl <;>
     simpa [capC, profC, PBConstr.vars] using mem_vars_of_mem_vars_normalize hv
 
@@ -257,11 +258,12 @@ private theorem ctxOk : I.CtxOk I.X₀ where
 private theorem run_init : I.Run I.X₀ ⟨[], 3, I.n⟩ (initDb I.F) :=
   I.run_start (X := I.X₀) (by simp [X₀, State.init, F])
     (fun x hx => by
-      simp only [X₀, State.init, F, initDb_pair, List.mem_cons, List.not_mem_nil, or_false] at hx
+      simp only [X₀, State.init, F, initDb, List.zipIdx_cons, List.zipIdx_nil, List.map_cons,
+        List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hx
       rcases hx with rfl | rfl <;> simp)
     (fun x hx v hv => I.vars_initDb x hx v hv)
-    (by simp [lookup, X₀, State.init, F, initDb_pair])
-    (by simp [lookup, X₀, State.init, F, initDb_pair])
+    (by simp [lookup, X₀, State.init, F, initDb])
+    (by simp [lookup, X₀, State.init, F, initDb])
 
 
 /-! ### The backward pass -/

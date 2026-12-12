@@ -296,7 +296,10 @@ private theorem rupHints_spec {s : EState} {G : ℕ → Option PBConstr} (h : In
         simp only [hGi', Option.some.injEq] at hc
         exact hcp.rec_fields.2.2.symm ▸ hc ▸ rfl
       · have hG : G c = some pc' := by simpa [Function.update, hci] using hc
-        rw [hcp.cons_push, getElem!_push, ite_eq_right (Nat.ne_of_lt (h₁.live_pos hG).2)]
+        have hlt := (h₁.live_pos hG).2
+        rw [hcp.cons_push,
+          getElem!_pos _ c (by simpa [Array.size_push] using Nat.lt_succ_of_lt hlt),
+          Array.getElem_push_lt hlt, ← getElem!_pos _ c hlt]
         exact hres c pc' hG
     | none =>
       exact ⟨(hrem s₅.seen none).1, (hrem s₅.seen none).2,
@@ -322,43 +325,50 @@ private theorem extend_spec {s : EState} {G : ℕ → Option PBConstr} (h : Inv 
       Inv (Y.backtrack s₁.rootLen) G ∧ (Y.backtrack s₁.rootLen).cons = s₁.cons :=
     fun Y ⟨hY, hYS, he, hv, e1, e2, e4, e5⟩ => by
       obtain ⟨⟨sl, as, hb⟩, hI, hS, ht, hre⟩ := backtrack_spec hY hYS (h₁.rootLen hd₁ ▸ he.size_le)
-      have htr : (Y.backtrack s₁.rootLen).asg.trail = s₁.asg.trail := by
-        rw [ht, h₁.rootLen hd₁]
-        exact he.take_eq
-      exact ⟨Inv.of_root h₁ hd₁ hI hS (hb ▸ e4) (hb ▸ e5) htr
+      exact ⟨Inv.of_root h₁ hd₁ hI hS (hb ▸ e4) (hb ▸ e5) (ht.trans (h₁.rootLen hd₁ ▸ he.take_eq))
         (fun ℓ hℓ => hre ▸ (asgExt_iff.1 he).2 ℓ hℓ) (hb ▸ hv)
-        (fun j _ => by
-          rw [hb, e2]), hb ▸ e1⟩
-  refine bind_forIn_list_inv (fun st : EState × Bool => P st.1)
-    (fun r : EState × Option (Array (Literal ℕ)) => Inv r.1 G ∧ r.1.cons = s₁.cons)
-    (init := (s₁, true))
-    ⟨h₁.toInvCore, h₁.slack, AsgExt.refl _, List.prefix_refl _, rfl, rfl, rfl, rfl⟩ ?_ ?_
-  · rintro l - ⟨st, ok⟩ ⟨hI, hS, he, hv, e1, e2, e4, e5⟩
-    obtain ⟨hv', hlt, -⟩ := litCode_spec hI hS l
-    obtain ⟨ec, -, er, el, ef, -, -⟩ := hv'.static_eq
-    have hP : P (st.litCode l).1 :=
-      ⟨hv'.core, hv'.slack, he.trans hv'.asg_ext, hv.trans hv'.vars_pre,
-        ec.trans e1, er.trans e2, el.trans e4, ef.trans e5⟩
-    dsimp only
-    split
-    · rename_i h0
-      obtain ⟨ha, hea, -, -⟩ := hv'.core.asg.assign (r := 0) hlt (by simpa [litVal] using h0)
-      obtain ⟨hI'', hS''⟩ := InvCore.asg_ext hv'.core hv'.slack ha hea
-      exact ⟨hI'', hS'', (he.trans hv'.asg_ext).trans hea, hv.trans hv'.vars_pre,
-        ec.trans e1, er.trans e2, el.trans e4, ef.trans e5⟩
-    · split <;> exact hP
-  · rintro ⟨st, ok⟩ hP
-    dsimp only
-    split
-    · obtain ⟨hI, hS, he, hv, e1, e2, e4, e5⟩ := hP
-      have hp := propagate_spec hI hS
-      obtain ⟨ev, ec, -, -, er, el, ef⟩ := hp.static_eq
-      exact fin st.propagate.1 ⟨hp.core, hp.slack, he.trans hp.ext, ev.symm ▸ hv,
-        ec.trans e1, er.trans e2, el.trans e4, ef.trans e5⟩
-    · exact fin st hP
+        (fun j _ => congrArg (·.get! j) ((congrArg EState.rootReason hb).trans e2)), hb ▸ e1⟩
+  have hloop (xs : List (Literal ℕ)) : ∀ (st : EState) (ok : Bool), P st →
+      P (forIn (m := Id) xs (st, ok) fun l r =>
+        if (litVal (r.1.litCode l).1.asg.value (r.1.litCode l).2 == 0) = true then
+          pure (.yield ((r.1.litCode l).1.assign (r.1.litCode l).2 0, r.2))
+        else if (litVal (r.1.litCode l).1.asg.value (r.1.litCode l).2 == 2) = true then
+          pure (.yield ((r.1.litCode l).1, false))
+        else pure (.yield ((r.1.litCode l).1, r.2))).run.1 := by
+    induction xs with
+    | nil => exact fun _ _ hP => hP
+    | cons l ls ih =>
+      rintro st ok ⟨hI, hS, he, hv, e1, e2, e4, e5⟩
+      rw [List.forIn_cons]
+      obtain ⟨hv', hlt, -⟩ := litCode_spec hI hS l
+      obtain ⟨ec, -, er, el, ef, -, -⟩ := hv'.static_eq
+      have hP' : P (st.litCode l).1 :=
+        ⟨hv'.core, hv'.slack, he.trans hv'.asg_ext, hv.trans hv'.vars_pre,
+          ec.trans e1, er.trans e2, el.trans e4, ef.trans e5⟩
+      dsimp only
+      split
+      · rename_i h0
+        obtain ⟨ha, hea, -, -⟩ := hv'.core.asg.assign (r := 0) hlt (by simpa [litVal] using h0)
+        obtain ⟨hI'', hS''⟩ := InvCore.asg_ext hv'.core hv'.slack ha hea
+        exact ih _ _ ⟨hI'', hS'', (he.trans hv'.asg_ext).trans hea, hv.trans hv'.vars_pre,
+          ec.trans e1, er.trans e2, el.trans e4, ef.trans e5⟩
+      · split <;> exact ih _ _ hP'
+  have hP := hloop ls s₁ true
+    ⟨h₁.toInvCore, h₁.slack, AsgExt.refl _, List.prefix_refl _, rfl, rfl, rfl, rfl⟩
+  dsimp only [Id.run, Bind.bind] at hP ⊢
+  generalize (forIn (m := Id) ls (s₁, true) _) = r at hP ⊢
+  obtain ⟨st, ok⟩ := r
+  split
+  · obtain ⟨hI, hS, he, hv, e1, e2, e4, e5⟩ := hP
+    have hp := propagate_spec hI hS
+    obtain ⟨ev, ec, -, -, er, el, ef⟩ := hp.static_eq
+    exact fin st.propagate.1 ⟨hp.core, hp.slack, he.trans hp.ext, ev.symm ▸ hv,
+      ec.trans e1, er.trans e2, el.trans e4, ef.trans e5⟩
+  · exact fin st hP
 
 private theorem empty_getElem! (ℓ : ℕ) : (#[] : Array (Array ℕ))[ℓ]! = #[] := by
-  simp only [getElem!_eq, Array.getElem?_empty, Option.getD_none]
+  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_empty,
+    Option.getD_none]
   rfl
 
 /-- The empty engine satisfies the invariant. -/
@@ -477,7 +487,9 @@ private theorem Built.inv {e : Engine} {D : ℕ → Option (Hint × PBConstr)} (
       | some pc =>
         have hlt := (hI.live_pos hg).2
         simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq, and_true]
-        rw [hcons, getElem!_push, ite_eq_right (by omega)]
+        rw [hcons, getElem!_pos (e.st.cons.push _) c'
+            (by simpa [Array.size_push] using Nat.lt_succ_of_lt hlt),
+          Array.getElem_push_lt hlt, ← getElem!_pos _ c' hlt]
   | @kill e D i _ ih =>
     obtain ⟨G, hI, hD⟩ := ih
     obtain ⟨hI', hcons⟩ := kill_spec hI i

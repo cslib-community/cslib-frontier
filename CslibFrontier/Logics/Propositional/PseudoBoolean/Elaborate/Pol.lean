@@ -14,8 +14,8 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.State
 
 Internal cutting-planes elaboration (`PVal`, `St.polOps`), strong syntactic implication
 (`implies`, `impOps`, `St.implPremise`, `St.equalPremise`), and RUP hint elaboration
-(`St.rupHintsOf`) for the VeriPB elaborator (`Cslib.Logic.PL.VeriPB.Elab`). Plain-imported by
-`Elaborate.Auto` and `Elaborate.Core`.
+(`St.rupHintsOf`) for the VeriPB elaborator (`Cslib.Logic.PL.VeriPB.Elab`). Publicly imported by
+`Elaborate.Auto` and plain-imported by `Elaborate.Core`.
 -/
 
 public section

@@ -261,7 +261,7 @@ private theorem soli_step : stepTop (formula w B) (some (negProfit p))
       ((initDb (formula w B)).map (·.2)) = true := by
     rw [rho_eq]
     refine solves_range (m := n) (fun c hc => ?_) (fun c hc v hv => ?_) <;>
-      simp only [formula, initDb_singleton, List.map_cons, List.map_nil,
+      simp only [formula, initDb, List.zipIdx_cons, List.zipIdx_nil, List.map_cons, List.map_nil,
         List.mem_singleton] at hc <;>
       subst hc
     · exact (holds_normalize _ _).2 hfit
@@ -289,8 +289,9 @@ private theorem ctxOk_opt : (optInst w p B).CtxOk (X₁ w p B) where
   tcb := rfl
   order := rfl
   core := fun x hx v hv => by
-    simp only [X₁, s₀, State.improve, State.addCore, State.log, State.init, formula,
-      initDb_singleton, List.mem_cons, List.not_mem_nil, or_false] at hx
+    simp only [X₁, s₀, State.improve, State.addCore, State.log, State.init, formula, initDb,
+      List.zipIdx_cons, List.zipIdx_nil, List.map_cons, List.map_nil, List.mem_cons,
+      List.not_mem_nil, or_false] at hx
     simp only [optInst, Inst.ofFin]
     rcases hx with rfl | rfl
     · exact vars_impr w p B hv
@@ -357,12 +358,13 @@ public theorem checkRed_certify :
   set I := optInst w p B with hI
   have h₀ : I.Run (X₁ w p B) ⟨[], 3, I.n⟩ (s₀ w p B).db := by
     refine I.run_start (X := X₁ w p B) rfl (fun x hx => ?_) (ctxOk_opt w p B).core ?_ ?_
-    · simp only [X₁, s₀, State.improve, State.addCore, State.log, State.init, formula,
-        initDb_singleton, List.mem_cons, List.not_mem_nil, or_false] at hx
+    · simp only [X₁, s₀, State.improve, State.addCore, State.log, State.init, formula, initDb,
+        List.zipIdx_cons, List.zipIdx_nil, List.map_cons, List.map_nil, List.mem_cons,
+        List.not_mem_nil, or_false] at hx
       rcases hx with rfl | rfl <;> simp
-    · simp [X₁, s₀, State.improve, State.addCore, State.log, State.init, formula, initDb_singleton,
+    · simp [X₁, s₀, State.improve, State.addCore, State.log, State.init, formula, initDb,
         lookup, capacity_eq w p B, hI]
-    · simp [X₁, s₀, State.improve, State.addCore, State.log, State.init, formula, initDb_singleton,
+    · simp [X₁, s₀, State.improve, State.addCore, State.log, State.init, formula, initDb,
         lookup, impr]
   obtain ⟨db₂, h₂, -, rn, rs, hf, hrn, -, -⟩ := I.forward_spec optMode (ctxOk_opt w p B) h₀
   obtain ⟨db₃, h₃, s₃, hpols⟩ := I.run_pols rn.nodes _ db₂ h₂ (fun u hu => (hrn.nodes u hu).pf)

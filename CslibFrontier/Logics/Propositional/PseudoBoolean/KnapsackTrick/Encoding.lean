@@ -440,16 +440,6 @@ def Run (e : ProofLog) (db : List (ℕ × PBConstr)) : Prop :=
 theorem Run.base {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) :
     RunBase I.formula none (State.init I.formula none (some I.pres)) I.M e db := h.1
 
-/-- **A step that is not a deletion runs** when it adds the constraint `c` at the next number,
-by `RunBase.step`. -/
-theorem Run.step {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) {st : Step}
-    (hst : ∀ ids, st ≠ .del ids) {c : PBConstr}
-    (hr : runStep db e.next st = some ((e.next, c) :: db, e.next + 1))
-    (hv : ∀ v ∈ c.vars, v < e.var) :
-    I.Run (e.push [.step st] 1 0) ((e.next, c) :: db) ∧ Sub db ((e.next, c) :: db) := by
-  obtain ⟨h', hs⟩ := h.1.step hst hr hv
-  exact ⟨⟨h', h.2.trans hs⟩, hs⟩
-
 /-- **A `pol` step runs.** -/
 theorem Run.pol {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) {ops : List PolOp}
     {c : PBConstr} (hp : polEval db ops [] = some [c]) (hv : ∀ v ∈ c.vars, v < e.var) :

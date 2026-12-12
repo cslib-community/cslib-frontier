@@ -166,15 +166,29 @@ def remove (A : AState) (ids : List ℕ) : AState :=
   { A with db := A.db.filter (fun e => !ids.contains e.1),
            core := A.core.filter (fun e => !ids.contains e.1) }
 
+theorem remove_def (A : AState) (ids : List ℕ) :
+    A.remove ids =
+      { A with db := A.db.filter (fun e => !ids.contains e.1),
+               core := A.core.filter (fun e => !ids.contains e.1) } := by rfl
+
 /-- Move the constraints with the numbers `ids` to the core set, as the kernel's `core id` does. -/
 def promote (A : AState) (ids : List ℕ) : AState :=
   { A with core := A.db.filter (fun e => ids.contains e.1 && !A.core.contains e) ++ A.core }
 
+theorem promote_def (A : AState) (ids : List ℕ) :
+    A.promote ids =
+      { A with core := A.db.filter (fun e => ids.contains e.1 && !A.core.contains e) ++ A.core } :=
+  by rfl
+
 /-- The constraint `n` is in the database. -/
 def Live (A : AState) (n : ℕ) : Prop := (lookup A.db n).isSome
 
+theorem live_iff {A : AState} {n : ℕ} : A.Live n ↔ (lookup A.db n).isSome := by rfl
+
 /-- The constraint `n` is a core constraint. -/
 def IsCore (A : AState) (n : ℕ) : Prop := ∃ e ∈ A.core, e.1 = n
+
+theorem isCore_iff {A : AState} {n : ℕ} : A.IsCore n ↔ ∃ e ∈ A.core, e.1 = n := by rfl
 
 /-- A kernel hint may be propagated for a `rup` step with the augmented hints `hs`: the negation
 always, and a constraint if there are no hints or if it is among them. -/
@@ -193,7 +207,7 @@ end AState
 /-- The kernel operation of a `pol` operation of the fragment, its references resolved in the
 state `A`: the operations `c`, `n`, `m` and `-` and the multiplication and division by `0` are
 outside the fragment. -/
-def AOp.toKernel (A : AState) : AOp → Option PolOp
+@[expose] def AOp.toKernel (A : AState) : AOp → Option PolOp
   | .ref r => (A.resolve r).map .id
   | .lit l => some (.lit l)
   | .add => some .add

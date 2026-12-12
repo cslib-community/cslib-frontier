@@ -13,10 +13,10 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.RupComplete
 /-!
 # Structural invariants and helpers for propagation engine soundness
 
-Shared array/byte-array lemmas, literal-code decoding, stored-term representations (`Rep`),
-assignment well-formedness (`AsgOk`, `AsgExt`, `AsgProgress`), forcing chains (`ChainFrom`),
-the engine state invariant (`InvCore`, `SlackOk`, `SlackOkBut`, `Inv`), and propagation/loop
-postconditions (`PropOut`, `LitsPerm`) used by the `Elaborate.Sound` proof modules.
+Literal-code decoding, stored-term representations (`Rep`), assignment well-formedness (`AsgOk`,
+`AsgExt`, `AsgProgress`), forcing chains (`ChainFrom`), the engine state invariant (`InvCore`,
+`SlackOk`, `SlackOkBut`, `Inv`), and propagation/loop postconditions (`PropOut`, `LitsPerm`) used by
+the `Elaborate.Sound` proof modules.
 -/
 
 public section
@@ -26,10 +26,6 @@ namespace Cslib.Logic.PL.VeriPB.Elab.Sound
 open PBConstr
 
 /-! ### Arrays and byte arrays -/
-
-theorem getElem!_eq {α : Type} [Inhabited α] (a : Array α) (i : ℕ) :
-    a[i]! = a[i]?.getD default := by
-  simp [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?]
 
 private theorem ByteArray.get!_eq (b : ByteArray) (i : ℕ) : b.get! i = b.data[i]! := by
   cases b
@@ -41,14 +37,15 @@ private theorem ByteArray.data_set! (b : ByteArray) (i : ℕ) (v : UInt8) :
   rfl
 
 /-- A byte read after a write. -/
-theorem ByteArray.get!_set! (b : ByteArray) (i j : ℕ) (v : UInt8) :
+private theorem ByteArray.get!_set! (b : ByteArray) (i j : ℕ) (v : UInt8) :
     (b.set! i v).get! j = if i = j ∧ i < b.size then v else b.get! j := by
-  simp only [ByteArray.get!_eq, ByteArray.data_set!, getElem!_eq, Array.set!_eq_setIfInBounds,
-    Array.getElem?_setIfInBounds, ← ByteArray.size_data]
+  simp only [ByteArray.get!_eq, ByteArray.data_set!, Array.getElem!_eq_getD,
+    Array.getD_eq_getD_getElem?, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds,
+    ← ByteArray.size_data]
   split_ifs <;> grind
 
-/-- A byte read after writing two distinct in-bounds indices. -/
-theorem ByteArray.get!_setPair (b : ByteArray) {i j : ℕ} (hi : i < b.size) (hj : j < b.size)
+/-- A byte read after writing two in-bounds indices (the second overwrites the first if equal). -/
+private theorem ByteArray.get!_setPair (b : ByteArray) {i j : ℕ} (hi : i < b.size) (hj : j < b.size)
     (x y : UInt8) (m : ℕ) :
     ((b.set! i x).set! j y).get! m = if m = j then y else if m = i then x else b.get! m := by
   rw [ByteArray.get!_set!, ByteArray.get!_set!, ByteArray.size_set!]
@@ -60,19 +57,11 @@ theorem ByteArray.get!_setPair (b : ByteArray) {i j : ℕ} (hi : i < b.size) (hj
       simp [hi, h1, Ne.symm h1]
     · simp [h1, h2, Ne.symm h1, Ne.symm h2]
 
-theorem getElem!_set! {α : Type} [Inhabited α] (a : Array α) (i j : ℕ) (v : α) :
+private theorem getElem!_set! {α : Type} [Inhabited α] (a : Array α) (i j : ℕ) (v : α) :
     (a.set! i v)[j]! = if i = j ∧ i < a.size then v else a[j]! := by
-  simp only [getElem!_eq, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
+  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.set!_eq_setIfInBounds,
+    Array.getElem?_setIfInBounds]
   split_ifs <;> grind
-
-theorem filter_beq_eq_nil {α β : Type} [DecidableEq β] {l : List α} {f : α → β} {x : β}
-    (h : ∀ a ∈ l, f a ≠ x) : l.filter (f · == x) = [] :=
-  List.filter_eq_nil_iff.2 fun a ha => by simpa [beq_iff_eq] using h a ha
-
-theorem getElem!_push {α : Type} [Inhabited α] (a : Array α) (x : α) (i : ℕ) :
-    (a.push x)[i]! = if i = a.size then x else a[i]! := by
-  simp only [getElem!_eq, Array.getElem?_push]
-  split <;> rfl
 
 private theorem getElem?_swapIfInBounds {α : Type} (a : Array α) (i j k : ℕ) :
     (a.swapIfInBounds i j)[k]? =
@@ -87,25 +76,17 @@ private theorem getElem?_swapIfInBounds {α : Type} (a : Array α) (i j k : ℕ)
 
 /-! ### Literal codes -/
 
-theorem xor_one_div_two (ℓ : ℕ) : (ℓ ^^^ 1) / 2 = ℓ / 2 := by
-  rw [Nat.xor_div_two]
-  simp
-
 private theorem xor_one_mod_two (ℓ : ℕ) : (ℓ ^^^ 1) % 2 = (ℓ + 1) % 2 := by
   have := @Nat.xor_mod_two_eq_one ℓ 1
   grind
-
-theorem xor_one_xor_one (ℓ : ℕ) : ℓ ^^^ 1 ^^^ 1 = ℓ := by
-  rw [Nat.xor_assoc]
-  simp
 
 private theorem xor_one_ne (ℓ : ℕ) : ℓ ^^^ 1 ≠ ℓ := fun h => by
   have := xor_one_mod_two ℓ
   rw [h] at this
   omega
 
-theorem xor_one_lt {ℓ n : ℕ} : ℓ ^^^ 1 < 2 * n ↔ ℓ < 2 * n := by
-  have := xor_one_div_two ℓ
+private theorem xor_one_lt {ℓ n : ℕ} : ℓ ^^^ 1 < 2 * n ↔ ℓ < 2 * n := by
+  have : (ℓ ^^^ 1) / 2 = ℓ / 2 := by simp [Nat.xor_div_two]
   omega
 
 /-- Two codes on the same variable with the same sign are equal. -/
@@ -113,7 +94,7 @@ private theorem code_eq {ℓ m : ℕ} (h1 : ℓ / 2 = m / 2) (h2 : ℓ % 2 = m %
 
 /-- Codes on the same variable are equal or opposite. -/
 private theorem code_eq_or_xor {ℓ m : ℕ} (h : ℓ / 2 = m / 2) : m = ℓ ∨ m = ℓ ^^^ 1 := by
-  have h1 := xor_one_div_two ℓ
+  have h1 : (ℓ ^^^ 1) / 2 = ℓ / 2 := by simp [Nat.xor_div_two]
   have h2 := xor_one_mod_two ℓ
   by_cases hm : m % 2 = ℓ % 2
   · exact Or.inl (code_eq h.symm hm)
@@ -124,7 +105,8 @@ private theorem code_eq_or_xor {ℓ m : ℕ} (h : ℓ / 2 = m / 2) : m = ℓ ∨
 
 private theorem dec_xor (vars : Array ℕ) (ℓ : ℕ) :
     dec vars (ℓ ^^^ 1) = Std.Sat.Literal.negate (dec vars ℓ) := by
-  simp only [dec, xor_one_div_two, Std.Sat.Literal.negate, xor_one_mod_two]
+  simp only [dec, Nat.xor_div_two, Nat.reduceDiv, Nat.xor_zero, Std.Sat.Literal.negate,
+    xor_one_mod_two]
   congr 1
   rcases Nat.mod_two_eq_zero_or_one ℓ with h | h <;> simp [h, Nat.add_mod]
 
@@ -188,13 +170,9 @@ theorem tlits_take_sub {vars trail : Array ℕ} {k : ℕ} :
     rw [List.take_of_length_le (by simp)]
     exact List.mem_of_mem_take hm, rfl⟩
 
-theorem take_succ {a : Array ℕ} {i : ℕ} (hi : i < a.size) :
-    a.toList.take (i + 1) = a.toList.take i ++ [a[i]] := by
-  simp [List.take_add_one, hi]
-
 private theorem tlits_succ {vars trail : Array ℕ} {i : ℕ} (hi : i < trail.size) :
     tlits vars trail (i + 1) = tlits vars trail i ++ [dec vars trail[i]] := by
-  simp [tlits, take_succ hi]
+  simp [tlits, List.take_add_one, hi]
 
 /-! ### The invariant -/
 
@@ -369,7 +347,7 @@ theorem OccFiltered.refl (alive : ByteArray) (occ : Array (Array ℕ)) :
     OccFiltered alive occ occ := fun _ => Or.inl rfl
 
 /-- Filtering out the dead pairs twice is filtering once. -/
-theorem OccFiltered.trans {alive : ByteArray} {occ₀ occ₁ occ₂ : Array (Array ℕ)}
+private theorem OccFiltered.trans {alive : ByteArray} {occ₀ occ₁ occ₂ : Array (Array ℕ)}
     (h1 : OccFiltered alive occ₀ occ₁) (h2 : OccFiltered alive occ₁ occ₂) :
     OccFiltered alive occ₀ occ₂ := fun ℓ => by
   rcases h2 ℓ with h2 | h2
@@ -411,7 +389,7 @@ structure AsgOk (n : ℕ) (a : Asg) : Prop where
 theorem not_both {n : ℕ} {a : Asg} (h : AsgOk n a) {m : ℕ} (hm : m ∈ a.trail)
     (hm' : m ^^^ 1 ∈ a.trail) : False := by
   have := List.inj_on_of_nodup_map h.nodup (Array.mem_def.1 hm) (Array.mem_def.1 hm')
-    (xor_one_div_two m).symm
+    (by simp [Nat.xor_div_two])
   exact xor_one_ne m this.symm
 
 /-- Every trail entry from `m` on is forced, on the entries before it, by its reason. -/
@@ -658,7 +636,7 @@ theorem falseProc {N : ℕ} {a : Asg} (h : AsgOk N a) {ℓ : ℕ} (hℓ : ℓ < 
   by_cases hx : ℓ ^^^ 1 ∈ a.trail
   · have hn : ℓ ∉ a.trail := fun hl => not_both h hl hx
     have := mem_take_iff h hx q
-    rw [xor_one_div_two] at this
+    simp only [Nat.xor_div_two, Nat.reduceDiv, Nat.xor_zero] at this
     simp [hn, hx, this]
   · have : ℓ ^^^ 1 ∉ a.trail.toList.take q := fun h' =>
       hx (by simpa using List.mem_of_mem_take h')
@@ -714,7 +692,7 @@ theorem ChainFrom.extend_added {s s' : EState} {G : ℕ → Option PBConstr} {pc
   (((h.chain hd).vars_ext hv h.asg.trail_lt).mono fun _ _ => update_some_of hGi).ext he hn
 
 /-- A chain carries over to an assignment with the same trail and the same reasons on it. -/
-theorem ChainFrom.congr {vars : Array ℕ} {G : ℕ → Option PBConstr} {m : ℕ} {a a' : Asg}
+private theorem ChainFrom.congr {vars : Array ℕ} {G : ℕ → Option PBConstr} {m : ℕ} {a a' : Asg}
     (hc : ChainFrom vars G m a) (ht : a'.trail = a.trail)
     (hr : ∀ ℓ ∈ a.trail, a'.reason[ℓ / 2]! = a.reason[ℓ / 2]!) : ChainFrom vars G m a' := by
   intro k hk hm
@@ -757,7 +735,7 @@ theorem Inv.of_root {s₁ X : EState} {G : ℕ → Option PBConstr} (h₁ : Inv 
         exact hsl⟩ }
 
 /-- An unassigned code is not on the trail, nor is its negation. -/
-theorem zero {n : ℕ} {a : Asg} (h : AsgOk n a) {ℓ : ℕ} (hℓ : ℓ < 2 * n)
+private theorem zero {n : ℕ} {a : Asg} (h : AsgOk n a) {ℓ : ℕ} (hℓ : ℓ < 2 * n)
     (h0 : a.value.get! ℓ = 0) : ℓ ∉ a.trail ∧ ℓ ^^^ 1 ∉ a.trail := by
   have hv0 := h.value_eq ℓ hℓ
   rw [h0] at hv0
@@ -816,13 +794,14 @@ theorem AsgOk.assign {n : ℕ} {a : Asg} (h : AsgOk n a) {ℓ r : ℕ} (hℓ : �
         · exact hz2 h'
         · exact xor_one_ne ℓ h'
       have h3 : ℓ ^^^ 1 ^^^ 1 ∈ trail.push ℓ := by
-        rw [xor_one_xor_one]
+        rw [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
         exact Array.mem_push_self
       simp [hnt, h3]
     · by_cases h2 : m = ℓ
       · subst h2
         simp [h1]
-      · have h3 : m ^^^ 1 ≠ ℓ := fun e => h1 (by rw [← e, xor_one_xor_one])
+      · have h3 : m ^^^ 1 ≠ ℓ := fun e =>
+          h1 (by rw [← e, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero])
         simp only [h1, h2, ↓reduceIte, Array.mem_push, h3, or_false]
         exact hve m hm
   · intro k hk
@@ -1021,7 +1000,8 @@ private theorem perm_swap_map (g : ℕ → ℕ) {n x y : ℕ} (hx : x < n) (hy :
 theorem get_swap (lits : Array ℕ) {x y : ℕ} (hx : x < lits.size) (hy : y < lits.size)
     (q : ℕ) : (lits.swapIfInBounds x y)[q]! =
       if q = x then lits[y]! else if q = y then lits[x]! else lits[q]! := by
-  simp only [getElem!_eq, getElem?_swapIfInBounds, hx, hy, and_self, ↓reduceIte]
+  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, getElem?_swapIfInBounds, hx, hy,
+    and_self, ↓reduceIte]
   split_ifs <;> rfl
 
 /-- A swap inside `[p, p + n)` permutes the slice `seg lits p n`. -/
@@ -1265,10 +1245,10 @@ theorem swap_live {s : EState} {G : ℕ → Option PBConstr} (h : InvCore s G)
     (y := y - s.cons[c0]!.start) (by omega) (by omega) (by omega)
   rwa [Nat.add_sub_cancel' hx1, Nat.add_sub_cancel' hy1] at this
 
-theorem count_modify (watches : Array (Array ℕ)) (g c0 c ℓ : ℕ) :
+private theorem count_modify (watches : Array (Array ℕ)) (g c0 c ℓ : ℕ) :
     (watches.modify g (·.push c0))[ℓ]!.count c =
       watches[ℓ]!.count c + (if ℓ = g ∧ g < watches.size ∧ c0 = c then 1 else 0) := by
-  simp only [getElem!_eq, Array.getElem?_modify]
+  simp only [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_modify]
   by_cases h1 : g = ℓ
   · subst h1
     by_cases h2 : g < watches.size
@@ -1443,34 +1423,6 @@ theorem Inv.of_mark {s : EState} {G : ℕ → Option PBConstr} {n : ℕ} (h : In
   · exact hmono _ (hrr k hk hkn)
   · obtain ⟨pc, hpc, -⟩ := hch k hk (Nat.zero_le _)
     exact hmark k hk (by omega) (lt_of_lt_of_le (h.live_pos hpc).2 h.rr_size)
-
-/-- The state a step of a `for` loop continues with. -/
-@[expose] def stepVal {β : Type} : ForInStep β → β
-  | .done b => b
-  | .yield b => b
-
-/-- An invariant of the steps of a `for` loop over a list holds after it. -/
-private theorem forIn_list_inv {α β : Type} (P : β → Prop) (f : α → β → Id (ForInStep β)) :
-    ∀ (xs : List α) (init : β), (∀ a ∈ xs, ∀ b, P b → P (stepVal (f a b).run)) → P init →
-      P (forIn xs init f).run
-  | [], _, _, h0 => by simpa using h0
-  | a :: as, init, hf, h0 => by
-    rw [List.forIn_cons]
-    have h1 := hf a List.mem_cons_self init h0
-    cases h : f a init with
-    | done b =>
-      rw [h] at h1
-      exact h1
-    | yield b =>
-      rw [h] at h1
-      exact forIn_list_inv P f as b (fun x hx => hf x (List.mem_cons_of_mem _ hx)) h1
-
-/-- An invariant of a `for` loop over a list, followed by a continuation. -/
-theorem bind_forIn_list_inv {α β γ : Type} (P : β → Prop) (Q : γ → Prop) {xs : List α}
-    {init : β} {f : α → β → Id (ForInStep β)} {g : β → Id γ} (h0 : P init)
-    (hf : ∀ a ∈ xs, ∀ b, P b → P (stepVal (f a b).run)) (hg : ∀ b, P b → Q (g b).run) :
-    Q (forIn xs init f >>= g).run :=
-  hg _ (forIn_list_inv P f xs init hf h0)
 
 end Cslib.Logic.PL.VeriPB.Elab.Sound
 
