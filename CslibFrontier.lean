@@ -8062,6 +8062,7 @@ public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Untyped.Nor
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorInvariant
 public import CslibFrontier.Computability.Circuit.Frontier.Reduction
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PointVariance
+public import CslibFrontier.Languages.Electrical.IntegratedNoise
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle.Simulation
 public import CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile.Algebra
 public import CslibFrontier.Foundations.Quantum.Algebra.SpectralCut
@@ -8361,6 +8362,7 @@ public import CslibFrontier.Algorithms.WordRAM.Kruskal
 public import CslibFrontier.Computability.Complexity.Classes.PP
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.EasyWitnessLemma
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable
+public import CslibFrontier.Languages.Electrical.NoiseBudget
 public import CslibFrontier.Foundations.BooleanAnalysis.SpectralSample
 public import CslibFrontier.Foundations.Data.BitString.Combination.RankSum
 public import CslibFrontier.Foundations.Analysis.ODE.Dissipation
