@@ -446,7 +446,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Part
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Time
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedRows
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedVectors
 public import CslibFrontier.Probability.Pinsker
 public import CslibFrontier.Crypto.Computational.MLDSA.Decompose
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop
@@ -5204,6 +5203,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.SecondMom
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RecursiveVisit
 public import CslibFrontier.Computability.WordRAM.Randomized.Law
 public import CslibFrontier.Crypto.Computational.CramerShoup.Scheme
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.IdealReader
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildEntries
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpParams
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingInput
@@ -8223,6 +8223,7 @@ public import CslibFrontier.MachineLearning.PACLearning.RealizableSample
 public import CslibFrontier.DataStructure.StateTransition.Randomized
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog.Linear
 public import CslibFrontier.Computability.Probabilistic.LinearHash
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedVectors
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding
 public import CslibFrontier.Computability.Probabilistic.Oracle.Normalization
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.DraftROBridge

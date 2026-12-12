@@ -29,6 +29,8 @@ exponent is linear in the slack of the group. The tables of the estimator do not
 
 * `rowTable_eq_clampedTable`: the tables agree.
 * `abs_taskRowIncrement_le_clampRange`: each task increment fits in the clamping range.
+* `taskTable_eq_taskClamped_of_le`: the task tables agree with their clamped tables at every
+  sufficiently large clamping exponent.
 -/
 
 public section
@@ -436,28 +438,20 @@ theorem rowEst_zero_off_source (hζ : 0 < p.ζ) (τ : RowTask P HP) (σ : Enviro
   unfold rowEst preTable
   split_ifs <;> simp [htable]
 
-end Task
-
-/-- One clamping exponent suffices for all tasks, table budgets and positive denominator
-scales at most one. Its range also covers the auxiliary score's saturation threshold.
-The exponent depends only on the hierarchy parameters. -/
-theorem exists_taskClamped_eq (HP : FourthRootHierarchyParams 16 1 16 32 8) :
-    ∃ b : ℕ, HP.θ + 64 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b ∧
-      ∀ {P : ℕ} [Fact P.Prime] (p : EstimatorParams) (B : HierarchyBase HP)
-      (E : ℕ → Estimates P HP), 0 < p.ζ → p.ζ ≤ 1 → (∀ m, (E m).Shaped) →
-      ∀ M (τ : RowTask P HP) (σ : Environment P 3) (x y : ZMod P),
-        taskTable p B E M τ (taskFn p τ) σ x y =
-          taskClamped p B E M b τ (taskFn p τ) σ x y := by
-  let L := max 1 (max HP.toHierarchyParams.atomCap (max (entryCap HP) 16))
-  obtain ⟨b, hb⟩ := pow_unbounded_of_one_lt
-    (L + 64 * (scaleCount HP + 1) * lineCap HP) (by norm_num : (1 : ℝ) < 2)
-  have hθ : HP.θ ≤ L :=
-    HP.θ_lt_θ₂.le.trans ((le_max_right _ _).trans (HP.toHierarchyParams.atomCap_gt.le.trans
-      ((le_max_left _ _).trans (le_max_right _ _))))
-  refine ⟨b, (add_le_add hθ le_rfl).trans hb.le, ?_⟩
-  intro π _ p B E hζ hζ1 hE M τ σ x y
+/-- **The tables of the tasks from clamped rows**, at every clamping exponent `b` whose range
+covers the increments and the saturation threshold of the decoders, for all table budgets and
+positive denominator scales at most one. The condition on `b` depends only on the hierarchy
+parameters. -/
+theorem taskTable_eq_taskClamped_of_le {b : ℕ}
+    (hb : max 1 (max HP.toHierarchyParams.atomCap (max (entryCap HP) 16)) +
+      64 * (scaleCount HP + 1) * lineCap HP ≤ (2 : ℝ) ^ b)
+    (hζ : 0 < p.ζ) (hζ1 : p.ζ ≤ 1) (hE : ∀ m, (E m).Shaped) (τ : RowTask P HP)
+    (σ : Environment P 3) (x y : ZMod P) :
+    taskTable p B E M τ (taskFn p τ) σ x y = taskClamped p B E M b τ (taskFn p τ) σ x y := by
   obtain ⟨e, T, R₀, K, hH, _, hT⟩ := exists_taskFn_rowFunction p hζ τ
   exact taskTable_eq_taskClamped_taskFn τ hH (hT.trans (le_max_right _ _))
-    hζ hζ1 (hζ1.trans (le_max_left _ _)) hb.le hE σ x y
+    hζ hζ1 (hζ1.trans (le_max_left _ _)) hb hE σ x y
+
+end Task
 
 end Matrix.HierarchyParams.H4RankEnvironment
