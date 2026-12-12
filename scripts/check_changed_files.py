@@ -51,6 +51,7 @@ import re
 import subprocess
 import sys
 from collections import Counter, defaultdict
+from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -137,9 +138,9 @@ BULLET = re.compile(r"^(\s*)[*-]\s+")
 DOC_NAME = re.compile(r"@?[^\s`()\[\]{},;:]*[A-Za-z][^\s`()\[\]{},;:]*")
 
 
-def doc_blocks(text: str) -> list[str]:
-    """Read complete module docstrings, excluding examples in literals and ordinary comments."""
-    return [body for start, body in extract_docstrings(text) if text[start - 3:start] == "/-!"]
+def doc_blocks(text: str) -> list[tuple[int, str]]:
+    """Module docstrings with their offsets, excluding literals and ordinary comments."""
+    return [(i, body) for i, body in extract_docstrings(text) if text[i - 3:i] == "/-!"]
 
 
 def _bullet_code_spans(item: str) -> list[str]:
@@ -234,27 +235,20 @@ def resolves(token: str, by_last: dict[str, set[str]]) -> bool:
 
 def listed_identifiers(text: str) -> list[str]:
     """The identifiers listed in the "Main …" sections of a source file's module docstrings."""
-    return [token for doc in doc_blocks(text) for token in listed_names(doc)
+    return [token for _, doc in doc_blocks(text) for token in listed_names(doc)
             if NAME.fullmatch(token)]
 
 
 def unresolved_doc_names(rel: str, text: str, by_last: dict[str, set[str]],
-                         syntax: set[str]) -> list[str]:
+                         load_syntax) -> list[str]:
     errors = []
-    mod_docs = [(start, body) for start, body in extract_docstrings(text)
-                if text[start - 3:start] == "/-!"]
+    mod_docs = doc_blocks(text)
     for token in dict.fromkeys(listed_identifiers(text)):
-        if token in syntax or token in UPSTREAM_SYNTAX or resolves(token, by_last):
+        if token in UPSTREAM_SYNTAX or resolves(token, by_last) or token in load_syntax():
             continue
         pat = re.compile(rf"(?<!`)(`+)(?!`) ?[@.]*{re.escape(token)} ?\1(?!`)")
-        offset = 0
-        for start, body in mod_docs:
-            if m := pat.search(body):
-                offset = start + m.start()
-                break
-        else:
-            if m := pat.search(text):
-                offset = m.start()
+        offset = next((start + m.start() for start, body in [*mod_docs, (0, text)]
+                       if (m := pat.search(body))), 0)
         errors.append(f"{rel}:{text.count(chr(10), 0, offset) + 1}: `{token}` is listed in a "
                       "\"Main …\" section of the module docstring but names no declaration")
     return errors
@@ -266,10 +260,14 @@ def check_doc_names(root: Path, modules: list[str], load_ileans) -> list[str]:
     if not any(map(listed_identifiers, texts.values())):
         return []
     by_last = known_names(load_ileans())
-    syntax = set().union(*(syntax_names(p.read_text(encoding="utf-8"))
-                           for p in sorted((root / "CslibFrontier").rglob("*.lean"))))
+
+    @cache
+    def load_syntax() -> set[str]:
+        return {name for path in (root / "CslibFrontier").rglob("*.lean")
+                for name in syntax_names(path.read_text(encoding="utf-8"))}
+
     return [error for rel, text in texts.items()
-            for error in unresolved_doc_names(rel, text, by_last, syntax)]
+            for error in unresolved_doc_names(rel, text, by_last, load_syntax)]
 
 
 # --- New test files -----------------------------------------------------------------------------

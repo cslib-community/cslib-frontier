@@ -58,7 +58,8 @@ and transfer to `Basis.standard` via `Basis.Simulates.exactStandard` (`ExecBound
 * `readBit_eq_testBit`, `testBit_readWord`, `readBit_writeWord`: bit-level interface lemmas.
 * `readWord_lt`, `readWord_writeWord_self`, `readWord_writeWord_of_ne`, `writeWord_lt_two_pow`,
   `writeWord_outside`, `readWord_congr`, `readWord_eq_readPacked`, `writeWord_eq_writePacked`,
-  `PackedMem.write`, `PackedMem.congr`, `packedMem_zero`: pure bit-stream and invariant laws.
+  `PackedMem.write`, `PackedMem.congr`, `PackedMem.unique`, `packedMem_zero`: pure bit-stream and
+  invariant laws.
 * `readSliceCode_execBounded`, `writeSliceCode_execBounded`: frontier-bounded `ExecBounded`
   specifications for an arbitrary frontier limit `L` guarded by `hact`.
 * `readWordSingleCode_execBounded`, `writeWordSingleCode_execBounded`,
@@ -537,6 +538,38 @@ theorem PackedMem.congr {base S w₁ w₂ : ℕ} {src mem₁ mem₂ : ℕ → �
     have hlt : bit / w₂ < packedWords S w₁ w₂ := (Nat.div_lt_iff_lt_mul hw₂).mpr hhi
     rw [readBit_eq_testBit hw₂, ← heq _ (Nat.le_add_right _ _) (by omega), ← readBit_eq_testBit hw₂]
     exact h.trailing bit hlo hhi
+
+/-- Two `PackedMem` representations of the same active slice agree word-for-word on
+`[base, base + packedWords S w₁ w₂)`. -/
+theorem PackedMem.unique {base S w₁ w₂ : ℕ} {src m₁ m₂ : ℕ → ℕ}
+    (h₁ : PackedMem base S w₁ w₂ src m₁) (h₂ : PackedMem base S w₁ w₂ src m₂)
+    {a : ℕ} (hlo : base ≤ a) (hhi : a < base + packedWords S w₁ w₂) : m₁ a = m₂ a := by
+  rcases Nat.eq_zero_or_pos w₂ with rfl | hw₂
+  · exact absurd (by simpa [packedWords] using hhi) (Nat.not_lt.mpr hlo)
+  refine Nat.eq_of_testBit_eq fun b => ?_
+  by_cases hb : b < w₂
+  · set bit := (a - base) * w₂ + b
+    have hpos_lt : bit < packedWords S w₁ w₂ * w₂ := by stride_omega
+    have hdiv : bit / w₂ = a - base := by stride_omega
+    have hmod : bit % w₂ = b := by stride_omega
+    have hr (m : ℕ → ℕ) : readBit base w₂ m bit = (m a).testBit b := by
+      rw [readBit_eq_testBit hw₂, hdiv, hmod, Nat.add_sub_cancel' hlo]
+    rw [← hr m₁, ← hr m₂]
+    by_cases hp : bit < S * w₁
+    · have hw₁ : 0 < w₁ := Nat.pos_of_ne_zero fun h => by simp [h] at hp
+      have hi : bit / w₁ < S := Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
+      have hk : bit % w₁ < w₁ := Nat.mod_lt _ hw₁
+      have heq : bit / w₁ * w₁ + bit % w₁ = bit := by
+        rw [Nat.mul_comm]
+        exact Nat.div_add_mod _ _
+      have htb (m : ℕ → ℕ) : readBit base w₂ m bit =
+          (readWord base w₁ w₂ m (bit / w₁)).testBit (bit % w₁) := by
+        simp only [testBit_readWord, hk, heq, decide_true, Bool.true_and]
+      rw [htb m₁, htb m₂, h₁.read_eq _ hi, h₂.read_eq _ hi]
+    · rw [h₁.trailing _ (Nat.not_lt.mp hp) hpos_lt, h₂.trailing _ (Nat.not_lt.mp hp) hpos_lt]
+  · have hpow : 2 ^ w₂ ≤ 2 ^ b := Nat.pow_le_pow_right (by omega) (Nat.not_lt.mp hb)
+    rw [Nat.testBit_eq_false_of_lt (lt_of_lt_of_le (h₁.mem_lt a hlo hhi) hpow),
+      Nat.testBit_eq_false_of_lt (lt_of_lt_of_le (h₂.mem_lt a hlo hhi) hpow)]
 
 /-- A zero-initialized segment `[base, base + packedWords S w₁ w₂)` packs the all-zero source
 memory. -/

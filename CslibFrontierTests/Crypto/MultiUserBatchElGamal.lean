@@ -248,7 +248,7 @@ example :
   ⟨decodeQueryWord_encode _, by decide⟩
 
 example (d : ℕ → schnorrDecodableGroups.Desc) (users : ℕ → ℕ)
-    (A : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) :
+    (A : ℕ → List Bool → FunctionOracleComp Unit Bool) (n : ℕ) :
     Game.advantage
         (ProbComp.eval
           (schnorrDecodableGroups.multiUserAdaptiveProbGame d users (fun _ => 0) A false n))
@@ -264,7 +264,7 @@ example (d : ℕ → schnorrDecodableGroups.Desc) (users : ℕ → ℕ)
   exact Game.advantage_self _
 
 example (d : ℕ → schnorrDecodableGroups.Desc) (challenges : ℕ → ℕ)
-    (A : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) :
+    (A : ℕ → List Bool → FunctionOracleComp Unit Bool) (n : ℕ) :
     Game.advantage
         (ProbComp.eval
           (schnorrDecodableGroups.multiUserAdaptiveProbGame d (fun _ => 0) challenges A false n))
@@ -280,7 +280,7 @@ example (d : ℕ → schnorrDecodableGroups.Desc) (challenges : ℕ → ℕ)
   simp only [multiUserAdaptiveProbGame, hor]
   exact Game.advantage_self _
 
-example (A : ℕ → List Bool → WordOracleComp Unit Bool) :
+example (A : ℕ → List Bool → FunctionOracleComp Unit Bool) :
     let err : ℝ≥0 :=
       2 * ((schnorrDecodableGroups.order d23 : ℝ≥0)⁻¹ +
         (2 * 2 * (1 + 2 * 3) : ℝ≥0) / 2 ^ 10) +
@@ -323,7 +323,7 @@ private def toyAdaptiveQuery (input : List Bool) : List Bool :=
 /-- Input-reading `IsOraclePPT` adaptive adversary choosing its queried user index from
 `input.isEmpty` and returning the first bit of the oracle reply. -/
 private noncomputable def toyAdaptiveAdversary (_ : ℕ) (input : List Bool) :
-    WordOracleComp Unit Bool :=
+    FunctionOracleComp Unit Bool :=
   (fun r : List Bool => r.headD false) <$>
     (List.take 1 <$> ProbOracleComp.query
       (spec := fun _ : Unit × List Bool => List Bool)

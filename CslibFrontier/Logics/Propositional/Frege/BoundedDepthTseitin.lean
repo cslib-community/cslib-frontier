@@ -25,12 +25,12 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Stretched-exponential `AC⁰`-Frege lower bounds and `AC⁰`-Frege `<_{exp}` Frege separation on
-bounded-width Tseitin formulas
+# Stretched-exponential `AC⁰`-Frege lower bounds and superpolynomial `AC⁰`-Frege vs. `Frege`
+separation on bounded-width Tseitin formulas
 
 This module establishes unconditional stretched-exponential bounded-depth Frege (`AC⁰`-Frege)
 lower bounds (`2 ^ (n ^ Ω(1 / 4 ^ d))`) and matching polynomial-size ordinary non-extended `Frege`
-(and `ExtendedFrege`) upper bounds on **bounded-width** unsatisfiable `CNF.tseitinFormula`
+upper bounds on **bounded-width** unsatisfiable `CNF.tseitinFormula`
 families over the planar `(2n + 1) × (2n + 1)` 2D grid (`4-CNF`) and the degree-3 vertex-split
 2-layer grid (`3-CNF`), closing the bounded-width CNF gap above `BoundedDepthPHP.lean` and
 `BoundedDepthCountTwo.lean` (cf. [BenSasson2002], [BeameEtAl1996], [Tseitin1983]):
@@ -64,11 +64,13 @@ families over the planar `(2n + 1) × (2n + 1)` 2D grid (`4-CNF`) and the degree
      and `grid3TseitinCNF n`, transferred directly from the `DMFrege` bounds at `K₀ = 4` via the
      depth-preserving, quadratic-size `Frege.IsProof.toDMFrege_of_cnf` simulation in
      `TreeKEval.lean`.
-   - **Polynomial ordinary `Frege` / `EF` upper bounds (`TseitinUpperBound.lean`):** both
+   - **Polynomial ordinary `Frege` upper bounds (`TseitinUpperBound.lean`):** both
      `gridTseitinCNF n` and `grid3TseitinCNF n` admit polynomial total-symbol-size `Frege`
      refutations (`exists_polynomiallyBounded_frege_gridTseitin`,
-     `exists_polynomiallyBounded_frege_grid3Tseitin`), yielding the unconditional exponential
-     separation `AC⁰-Frege <_{exp} Frege` on a **`3-CNF`** family
+     `exists_polynomiallyBounded_frege_grid3Tseitin`), yielding the unconditional
+     non-polynomial-simulation separation between bounded-depth `AC⁰`-Frege and ordinary `Frege`
+     (derived from the stretched-exponential `2 ^ (⌊n ^ (1 / (2 * 4 ^ (d + K₀)))⌋ / 512)` lower
+     bounds, witnessed internally at `K₀ = 4`) on a **`3-CNF`** family
      (`not_exists_polynomiallyBounded_bdFrege_simulates_grid3Tseitin`) and on the `4-CNF` 2D grid
      (`not_exists_polynomiallyBounded_bdFrege_simulates_gridTseitin`).
 
@@ -104,8 +106,9 @@ grid multi-switching lemma remains an open future enhancement.
   polynomial total-symbol-size ordinary `Frege` refutations.
 * `Cslib.Logic.PL.Frege.not_exists_polynomiallyBounded_bdFrege_simulates_gridTseitin`,
   `Cslib.Logic.PL.Frege.not_exists_polynomiallyBounded_bdFrege_simulates_grid3Tseitin`:
-  unconditional exponential separations `AC⁰-Frege <_{exp} Frege` on `4-CNF` 2D grid and `3-CNF`
-  subdivided grid Tseitin formulas.
+  unconditional non-polynomial-simulation separations between bounded-depth `AC⁰`-Frege and ordinary
+  `Frege` (from stretched-exponential lower bounds and polynomial `Frege` upper bounds) on `4-CNF`
+  2D grid and `3-CNF` subdivided grid Tseitin formulas.
 
 ## References
 
@@ -2364,7 +2367,7 @@ theorem exists_two_pow_le_symbolSize_of_grid3Tseitin_refutation :
   frege_tseitin_lb_of_dmFrege grid3TseitinCNF 3 (fun _ _ hc => width_le_three_grid3TseitinCNF hc)
     two_pow_le_proofSize_of_grid3Tseitin_dmFrege_refutation
 
-/-! ### Part 6: Polynomial `Frege` upper bounds and `3-CNF`/`4-CNF` `AC⁰-Frege <_{exp} Frege` -/
+/-! ### Part 6: Polynomial `Frege` upper bounds and bounded-depth `Frege` separations -/
 
 private theorem exists_polynomiallyBounded_frege_of_grid_ub
     {V E : ℕ → Type} [∀ n, DecidableEq (V n)] [∀ n, Fintype (V n)]
@@ -2476,10 +2479,12 @@ private theorem not_simulates_of_stretched_lb_and_poly_ub {E : ℕ → Type} [�
       _ = N ^ (2 * k + 1) := by rw [pow_succ']
   omega
 
-/-- **Unconditional exponential separation `AC⁰-Frege <_{exp} Frege` on the `4-CNF` 2D grid
-Tseitin family** [BenSasson2002], [BeameEtAl1996]: for every fixed alternation depth `d`, no
-polynomially bounded function simulates ordinary `Frege` in depth-`d` `Frege` on
-`gridTseitinCNF n`. -/
+/-- **Unconditional non-polynomial-simulation separation between bounded-depth `AC⁰`-Frege and
+ordinary `Frege` on the `4-CNF` 2D grid Tseitin family** [BenSasson2002], [BeameEtAl1996]: for every
+fixed alternation depth `d`, no polynomially bounded function simulates ordinary `Frege` in
+depth-`d` `Frege` on `gridTseitinCNF n` (established by combining the stretched-exponential
+lower bound `exists_two_pow_le_symbolSize_of_gridTseitin_refutation` with the polynomial `Frege`
+upper bound `exists_polynomiallyBounded_frege_gridTseitin`). -/
 theorem not_exists_polynomiallyBounded_bdFrege_simulates_gridTseitin (d : ℕ) :
     ¬ ∃ f : ℕ → ℕ, PolynomiallyBounded f ∧ ∀ n s,
       (∃ L, IsProof ((gridTseitinCNF n).map Clause.toFormula) L ∧ ⊥ ∈ L ∧ proofSize L ≤ s) →
@@ -2488,10 +2493,12 @@ theorem not_exists_polynomiallyBounded_bdFrege_simulates_gridTseitin (d : ℕ) :
   not_simulates_of_stretched_lb_and_poly_ub exists_two_pow_le_symbolSize_of_gridTseitin_refutation
     exists_polynomiallyBounded_frege_gridTseitin
 
-/-- **Unconditional exponential separation `AC⁰-Frege <_{exp} Frege` on a bounded-width `3-CNF`
-Tseitin family** [BenSasson2002], [BeameEtAl1996]: for every fixed alternation depth `d`, no
-polynomially bounded function simulates ordinary `Frege` in depth-`d` `Frege` on the `3-CNF`
-family `grid3TseitinCNF n` (`∀ c ∈ grid3TseitinCNF n, c.length ≤ 3`). -/
+/-- **Unconditional non-polynomial-simulation separation between bounded-depth `AC⁰`-Frege and
+ordinary `Frege` on a bounded-width `3-CNF` Tseitin family** [BenSasson2002], [BeameEtAl1996]: for
+every fixed alternation depth `d`, no polynomially bounded function simulates ordinary `Frege` in
+depth-`d` `Frege` on the `3-CNF` family `grid3TseitinCNF n` (`∀ c ∈ grid3TseitinCNF n,
+c.length ≤ 3`), combining `exists_two_pow_le_symbolSize_of_grid3Tseitin_refutation` and
+`exists_polynomiallyBounded_frege_grid3Tseitin`. -/
 theorem not_exists_polynomiallyBounded_bdFrege_simulates_grid3Tseitin (d : ℕ) :
     ¬ ∃ f : ℕ → ℕ, PolynomiallyBounded f ∧ ∀ n s,
       (∃ L, IsProof ((grid3TseitinCNF n).map Clause.toFormula) L ∧ ⊥ ∈ L ∧ proofSize L ≤ s) →

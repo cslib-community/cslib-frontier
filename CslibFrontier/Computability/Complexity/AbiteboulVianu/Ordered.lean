@@ -317,8 +317,8 @@ private theorem abs_workTapePos_lt_of_runsInSpace {m : ℕ} {State : Type}
       (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)).trans hsp
   have hhead : p.toRunPath.head = tm.initCfg w := rfl
   have hlast : p.toRunPath.last = tm.runFrom (tm.initCfg w) j := rfl
-  have hnat := (MultiTapeNTM.RunPath.natAbs_lt_spaceUsedByTape p.toRunPath
-    (fun i' z => by rw [hhead]; rfl) (fun i' => by rw [hhead]; rfl) i).1
+  have hnat := (MultiTapeNTM.RunPath.natAbs_lt_spaceUsedByTape p.toRunPath i
+    (fun z => by rw [hhead]; rfl) (by rw [hhead]; rfl)).1
   rw [hlast] at hnat
   have hlt : ((tm.runFrom (tm.initCfg w) j).workTapePos i).natAbs < s := hnat.trans_le hle
   rw [← Int.natCast_natAbs]

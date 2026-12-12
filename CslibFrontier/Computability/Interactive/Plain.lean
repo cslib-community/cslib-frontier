@@ -148,7 +148,7 @@ theorem World.plain_eval_execute {s : Spec} {StmtIn StmtOut α : Type}
     (V : Verifier OracleSpec.empty s StmtIn StmtOut) (x : StmtIn)
     (P : ProbOracleComp OracleSpec.empty (ProverStrategy (ProbOracleComp OracleSpec.empty) s α)) :
     World.plain.eval (V.execute (oP := OracleSpec.empty) x P) =
-      (plainLaw (P >>= runStrategy s V.samplers)).map fun r => (r.1, V.outputOn x r.1, r.2) := by
+      (plainLaw (P >>= runStrategy s V.samplers)).map fun r => ⟨r.1, V.outputOn x r.1, r.2⟩ := by
   rw [plain_eval]
   simp only [Verifier.execute, runLaw_bind, runLaw_liftProver, runLaw_output, runLaw_pure,
     PMF.pure_bind, plainLaw_bind, PMF.map_bind]

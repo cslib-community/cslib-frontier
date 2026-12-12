@@ -14,8 +14,6 @@ public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Order.Interval.Finset.Nat
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -31,6 +29,7 @@ Telescoping and factorial-product identities over finite integer intervals `Fins
   `∑ k ∈ Ico a b, 1 / (k : ℝ) ^ 2 ≤ 1 / ((a : ℝ) - 1)` for `2 ≤ a`.
 * `Finset.sum_inv_sq_le_two`: Basel partial-sum bound `∑ d ∈ s, 1 / (d : ℝ) ^ 2 ≤ 2` for any
   `s : Finset ℕ` of positive naturals.
+* `Finset.sum_Icc_half_pow`: geometric closed form `∑ k ∈ Icc 1 n, (1 / 2) ^ k = 1 - (1 / 2) ^ n`.
 * `Finset.prod_Ico_sub_eq_factorial`: `∏ j ∈ Ico (r + 1) m, (j - r) = (m - 1 - r)!`.
 * `Finset.prod_abs_sub_range_eq_factorial`: integer-grid Lagrange denominator identity
   `∏ j ∈ (range m).erase r, |(r : ℝ) - j| = r! * (m - 1 - r)!` for `r < m`.
@@ -42,8 +41,8 @@ Telescoping and factorial-product identities over finite integer intervals `Fins
 
 ## Main results
 
-* `Finset.sum_Ico_inv_sq_le`, `Finset.sum_inv_sq_le_two`: telescoping inverse-square tail and
-  finite-set bounds.
+* `Finset.sum_Ico_inv_sq_le`, `Finset.sum_inv_sq_le_two`, `Finset.sum_Icc_half_pow`: telescoping
+  inverse-square tail, finite-set, and geometric half-power sum bounds.
 * `Finset.prod_Ico_sub_eq_factorial`, `Finset.prod_abs_sub_range_eq_factorial`,
   `Finset.prod_abs_sq_sub_Ico_eq_factorial`: factorial identities for integer-grid and
   quadratic-grid distance products.
@@ -93,6 +92,19 @@ theorem sum_inv_sq_le_two {s : Finset ℕ} (hs : ∀ d ∈ s, 1 ≤ d) :
     have htail := Finset.sum_Ico_inv_sq_le (a := 2) (b := M) (le_refl 2)
     norm_num at htail ⊢
     linarith
+
+/-- Exact geometric closed form `∑ k ∈ Icc 1 n, (1 / 2 : ℝ) ^ k = 1 - (1 / 2 : ℝ) ^ n`. -/
+theorem sum_Icc_half_pow (n : ℕ) :
+    ∑ k ∈ Icc 1 n, (1 / 2 : ℝ) ^ k = 1 - (1 / 2 : ℝ) ^ n := by
+  induction n with
+  | zero => simp
+  | succ m ih =>
+    have hI : Icc 1 (m + 1) = insert (m + 1) (Icc 1 m) := by
+      ext k
+      simp only [mem_Icc, mem_insert]
+      omega
+    rw [hI, sum_insert (by simp), ih, pow_succ]
+    ring
 
 /-- Product of integer distances above `r` in `Ico (r + 1) m`:
 `∏ j ∈ Ico (r + 1) m, (j - r) = (m - 1 - r)!`. -/

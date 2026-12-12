@@ -12,10 +12,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.ModGates
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Order.Filter.AtTopBot.Basic
-import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.CheckedDecoders
-import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.WitnessVerifier
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.ClauseBits
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Reduction
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.WitnessLanguage
@@ -92,7 +90,7 @@ private theorem eventually_hardwired_code_le_two_pow_nthRoot {r_w : ℕ} (hrw : 
   have h2rw : 2 * r_w ≠ 0 := by omega
   set R : ℕ := 2 * r_w * (K_N + 1)
   filter_upwards [eventually_ge_atTop ((C_N + 2) ^ (2 * r_w)),
-    Nat.eventually_mul_pow_mul_two_pow_le_two_pow_nthRoot hrw
+    Nat.eventually_mul_pow_mul_two_pow_nthRoot_le hrw (by omega : r_w < 2 * r_w)
       (cCode * (C_N + 2) ^ 3) (3 * K_N) 6] with n hn hgrowth N S hN hS
   set t := Nat.nthRoot (2 * r_w) n
   have ht : C_N + 2 ≤ t := (Nat.le_nthRoot_iff h2rw).2 hn
@@ -198,23 +196,6 @@ private theorem exists_mem_ENP_exp_size_depth_lower_bound_of_pos (d : ℕ) {m : 
         (hW'e v).trans (R.false_cons_mem_taggedWitnessLanguage_iff g x (List.ofFn v)))⟩
 
 /-! ### Degenerate modulus `m = 0` and full Theorem 1.2 -/
-
-/-- Translating `MOD_0` gates to unbounded `OR` gates embeds `AC⁰[0]` into `AC⁰[2]` without
-changing circuit size or depth. -/
-private def modZeroToExt : Unbounded.extSignature.Hom Unbounded.extSignature where
-  toFun
-    | .ac op => .ac op
-    | .gate k => .ac (.or k)
-  arity_eq
-    | .ac _ => rfl
-    | .gate _ => rfl
-
-private instance preserves_modZeroToExt :
-    modZeroToExt.Preserves (Unbounded.extInterpretation (modGate 0))
-      (Unbounded.extInterpretation (modGate 2)) where
-  interpret_eq
-    | .ac _, _ => rfl
-    | .gate k, x => (modGate_zero k x).symm
 
 /-- **Exponential size-depth tradeoff for `E ^ NP` against `AC⁰[m]`** ([Williams2014],
 Theorem 1.2, Section 5): for every constant depth `d` and modulus `m`, there exist `ε > 0` and a
