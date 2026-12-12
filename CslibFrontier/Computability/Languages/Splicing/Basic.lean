@@ -159,17 +159,6 @@ variable {α : Type u}
   right := r.u₃ ++ r.u₄
   middle := r.u₁ ++ r.u₄
 
-/-- Reversal of a Păun splicing rule, sending `u₁#u₂$u₃#u₄` to `u₄ᴿ#u₃ᴿ$u₂ᴿ#u₁ᴿ`. -/
-@[expose] def reverse (r : SplicingRule α) : SplicingRule α where
-  u₁ := r.u₄.reverse
-  u₂ := r.u₃.reverse
-  u₃ := r.u₂.reverse
-  u₄ := r.u₁.reverse
-
-@[simp]
-theorem toPixton_reverse (r : SplicingRule α) : r.reverse.toPixton = r.toPixton.reverse := by
-  ext <;> simp [reverse, toPixton, PixtonRule.reverse, List.reverse_append]
-
 /-- Păun splicing application is equivalent to Pixton splicing application under `toPixton`. -/
 theorem applies_iff_toPixton (r : SplicingRule α) {x y z : List α} :
     r.Applies x y z ↔ r.toPixton.Applies x y z := by
@@ -184,10 +173,6 @@ variable {α : Type u}
 /-- One-step splicing operator `σ_R(L)` for a set of Pixton splicing rules `R`. -/
 @[expose] def spliceStep (R : Set (PixtonRule α)) (L : _root_.Language α) : _root_.Language α :=
   {z | ∃ r ∈ R, ∃ x ∈ L, ∃ y ∈ L, r.Applies x y z}
-
-theorem mem_spliceStep {R : Set (PixtonRule α)} {L : _root_.Language α} {z : List α} :
-    z ∈ spliceStep R L ↔ ∃ r ∈ R, ∃ x ∈ L, ∃ y ∈ L, r.Applies x y z :=
-  Iff.rfl
 
 /-- `spliceStep` is monotone in both the rule set and the input language. -/
 theorem spliceStep_mono {R₁ R₂ : Set (PixtonRule α)} {L₁ L₂ : _root_.Language α}
@@ -213,7 +198,7 @@ theorem spliceStep_singleton_eq (r : PixtonRule α) (L : _root_.Language α) :
         ({r.middle} : _root_.Language α) *
         (show _root_.Language α from {y₂ : List α | ∃ y₁, y₁ ++ r.right ++ y₂ ∈ L}) := by
   ext z
-  simp only [mem_spliceStep, Set.mem_singleton_iff, exists_eq_left, PixtonRule.Applies]
+  simp only [spliceStep, Set.mem_singleton_iff, exists_eq_left, PixtonRule.Applies]
   constructor
   · rintro ⟨x, hx, y, hy, x₁, x₂, y₁, y₂, rfl, rfl, rfl⟩
     exact ⟨x₁ ++ r.middle, ⟨x₁, ⟨x₂, hx⟩, r.middle, rfl, rfl⟩, y₂, ⟨y₁, hy⟩, rfl⟩
@@ -232,7 +217,7 @@ theorem spliceStep_eq_biSup (R : Set (PixtonRule α)) (L : _root_.Language α) :
 theorem spliceStep_reverse (R : Set (PixtonRule α)) (L : _root_.Language α) :
     (spliceStep R L).reverse = spliceStep (PixtonRule.reverse '' R) L.reverse := by
   ext z
-  simp only [Language.mem_reverse, mem_spliceStep, Set.mem_image]
+  simp only [Language.mem_reverse, spliceStep, Set.mem_image]
   constructor
   · rintro ⟨r, hr, x, hx, y, hy, happ⟩
     refine ⟨r.reverse, ⟨r, hr, rfl⟩, y.reverse, by simpa using hy, x.reverse, by simpa using hx, ?_⟩
@@ -395,17 +380,13 @@ theorem not_eq_spliceClosure_evenReplicate (a : α) (R : Set (PixtonRule α))
       spliceClosure R A := by
   intro heq
   set E : _root_.Language α := {w : List α | ∃ n : ℕ, w = List.replicate (2 * n) a}
-  have hE_inf : ¬ Set.Finite (E : Set (List α)) := by
-    intro hfin
-    have : Finite {w : List α // w ∈ E} := hfin.to_subtype
-    have hinj : Function.Injective
-        (fun n : ℕ => (⟨List.replicate (2 * n) a, ⟨n, rfl⟩⟩ : {w : List α // w ∈ E})) := by
-      intro m n hmn
-      have := congrArg (fun x : {w : List α // w ∈ E} => x.val.length) hmn
-      simp only [List.length_replicate] at this
-      omega
-    have : Finite ℕ := Finite.of_injective _ hinj
-    exact not_finite ℕ
+  have hE_inf : (E : Set (List α)).Infinite :=
+    Set.infinite_of_injective_forall_mem (f := fun n : ℕ => List.replicate (2 * n) a)
+      (fun m n hmn => by
+        have hlen := congrArg List.length hmn
+        simp only [List.length_replicate] at hlen
+        omega)
+      fun n => ⟨n, rfl⟩
   have hnot_sub : ¬ spliceClosure R A ≤ A := fun hle =>
     hE_inf (hA.subset (heq.symm ▸ hle))
   have hstep : ∃ r ∈ R, ∃ x ∈ E, ∃ y ∈ E, ∃ z, r.Applies x y z := by
@@ -477,10 +458,6 @@ variable {α : Type u} {β : Type v}
 whose `Sum.inl`-embedding belongs to `H.generated`. -/
 @[expose] def language (H : ExtendedHSystem α β) : _root_.Language α :=
   {w | w.map Sum.inl ∈ H.generated}
-
-theorem mem_language {H : ExtendedHSystem α β} {w : List α} :
-    w ∈ H.language ↔ w.map Sum.inl ∈ H.generated :=
-  Iff.rfl
 
 end ExtendedHSystem
 
