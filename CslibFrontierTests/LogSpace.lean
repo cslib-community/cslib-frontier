@@ -78,4 +78,47 @@ example :
     Reachability.search (fun _ : ℕ => []) 4 7 = [7] := by
   decide
 
+/-- Regression witness (`#12134`): `Reachability.closingRound` returns `⊤ : ℕ∞` on an infinite ray
+where BFS never closes (distinguishing it from an isolated vertex closing in `0` rounds) and `3` on
+the finite 3-edge path `pathSucc`. -/
+example :
+    Reachability.closingRound (fun n : ℕ => [n + 1]) 0 = ⊤ ∧
+    Reachability.closingRound (fun _ : ℕ => []) 7 = 0 ∧
+    Reachability.closingRound pathSucc 0 = 3 := by
+  refine ⟨Reachability.closingRound_eq_top_iff.mpr fun r hr => ?_,
+    le_antisymm (Reachability.closingRound_le (by decide)) bot_le,
+    le_antisymm (Reachability.closingRound_le (by decide)) (le_of_not_gt fun hlt => ?_)⟩
+  · have hmem : r + 1 ∈ Reachability.search (fun n : ℕ => [n + 1]) r 0 := by
+      have hreach : Relation.ReflTransGen (fun b c : ℕ => c ∈ [b + 1]) 0 (r + 1) := by
+        induction r + 1 with
+        | zero => exact .refl
+        | succ k ih => exact ih.tail (List.mem_singleton_self _)
+      exact (Reachability.mem_search_iff_of_closed hr).mpr hreach
+    have hbound : ∀ k m, m ∈ Reachability.search (fun n : ℕ => [n + 1]) k 0 → m ≤ k := by
+      intro k
+      induction k with
+      | zero =>
+        intro m hm
+        simp only [Reachability.search, Function.iterate_zero, id_eq, List.mem_singleton] at hm
+        omega
+      | succ k ih =>
+        intro m hm
+        rw [Reachability.search_succ, Reachability.mem_expand] at hm
+        rcases hm with hm | ⟨b, hb, hbm⟩
+        · exact Nat.le_succ_of_le (ih m hm)
+        · simp only [List.mem_singleton] at hbm
+          have := ih b hb
+          omega
+    have := hbound r (r + 1) hmem
+    omega
+  · have hclosed := Reachability.expand_search_closingRound (rounds := 3) (by decide :
+      Reachability.expand pathSucc (Reachability.search pathSucc 3 0) =
+        Reachability.search pathSucc 3 0)
+    have hltNat : (Reachability.closingRound pathSucc 0).toNat < 3 := by
+      have hne : Reachability.closingRound pathSucc 0 ≠ ⊤ :=
+        Reachability.closingRound_ne_top (rounds := 3) (by decide)
+      exact ENat.natCast_lt_natCast.mp (by rwa [ENat.natCast_toNat hne])
+    generalize (Reachability.closingRound pathSucc 0).toNat = k at hclosed hltNat
+    interval_cases k <;> exact absurd hclosed (by decide)
+
 end CslibFrontierTests.LogSpace

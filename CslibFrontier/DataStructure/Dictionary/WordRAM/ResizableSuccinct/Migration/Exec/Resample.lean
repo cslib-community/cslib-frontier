@@ -113,7 +113,7 @@ theorem zeroResampleRegsCode_exec {w L_peak w₀ b b' hashBase : ℕ}
     · rw [hframe_mem a ha_out]; exact hx.mem_fits a
     rw [not_or, not_lt, not_le] at ha_out
     rcases seedWindow_cases ha_out.1 ha_out.2 with rfl | ⟨j, m, rfl⟩
-    · rw [hseed.1]; exact θ.1.isLt.trans_le (Nat.pow_le_pow_right two_pos (by omega))
+    · rw [hseed.1]; exact θ.top.isLt.trans_le (Nat.pow_le_pow_right two_pos (by omega))
     · rw [hseed.2 j m]
       exact (getLimb_lt _ _ _).trans_le (Nat.pow_le_pow_right two_pos (by omega))
 
@@ -314,7 +314,7 @@ theorem exec_setup_resample_finish
   choose zOf stepsClean hfin_res using hfin_rep
   set μ_u := PMF.uniformOfFintype (QuotHashSeed U N_new)
   obtain ⟨hex_rs', hy_rs_bdd⟩ := execRCodeDist_to_codeExecDist (ofRData_bounded hy_set_b) hex_rs
-    (.of_growFree (isGrowFree_resampleHashCode ..) hex_rs)
+    (Or.inl (isGrowFree_resampleHashCode ..))
   have hex_tail := codeExecDist_seq_of_extractSeed (c₂ := .seq zeroResampleRegsCode finishCleanCode)
     extSeed zOf (fun θ => ((5 + stepsClean θ : ℕ) : ℝ≥0∞)) hex_rs' hmap_unif fun y_rs hy_rs => by
       obtain ⟨hfr_y, hseed_y, hmem_y, hreg_y⟩ := hrs_supp y_rs hy_rs

@@ -21,14 +21,22 @@ and preserves every collision. The cascade reduction then compares that batch ag
 the base PRF. The loss is the query budget times the extended block cap, plus the
 ideal birthday term.
 
+## Main definitions
+
+* `Cslib.Crypto.UHF.cascadeMultiQueryReduction`: the composed uniform base-PRF distinguisher.
+
 ## Main results
 
 * `Cslib.Crypto.PseudorandomFunctionOver.isComputationalUHF_cascade` proves single-pair
   cascade universality for every eventually positive block width.
 * `Cslib.Crypto.PseudorandomFunctionOver.isMultiQueryUHF_cascade` proves the asymptotic
   large-alphabet multi-query cascade case of Corollary 7.5.
-* `Cslib.Crypto.UHF.succProbability_multiQueryGame_cascade_le_pointwise` proves (7.11)
-  with the exact unordered-pair birthday term.
+* `Cslib.Crypto.UHF.isQueryBounded_cascadeMultiQueryReduction` and
+  `Cslib.Crypto.UHF.isOraclePPT_cascadeMultiQueryReduction`: query and strict oracle-PPT
+  certificates for the composed reduction.
+* `Cslib.Crypto.UHF.succProbability_multiQueryGame_cascade_le` proves the uniform concrete
+  cascade bound (7.11) with the fair-coin dyadic sampling factor and exact unordered-pair
+  birthday term.
 -/
 
 public section
@@ -140,38 +148,72 @@ theorem PseudorandomFunctionOver.isMultiQueryUHF_cascade
 
 namespace UHF
 
-/-- The concrete cascade bound of [BonehShoup2023], v0.6, Corollary 7.5, equation
-(7.11) (printed p. 260), at a specified security parameter. The hash domain consists of aligned
-bit words and the reduction gives its oracle one extra block. For positive width and block cap,
-the refined delimiter search needs an alphabet at least as large as the query cap. If the width
-or cap is zero, only the empty word can be valid. The one-block PRF witness may vary with the
-security parameter. The birthday term counts the unordered pairs `Q.choose 2`. -/
-theorem succProbability_multiQueryGame_cascade_le_pointwise
-    {width : ℕ → ℕ} {valid : ℕ → List Bool → Bool}
-    {family : List Bool → List Bool → List Bool}
-    (guessBatch : ℕ × ℕ → ProbComp (List (List Bool))) (n ℓ Q : ℕ)
+/-- Compose the prefix-free batch collision wrapper with the uniform cascade-to-PRF reduction
+on the domain with one extra block. -/
+@[expose]
+noncomputable def cascadeMultiQueryReduction (width ℓ Q : ℕ → ℕ)
+    (valid : ℕ → List Bool → Bool) (family : List Bool → List Bool → List Bool)
+    (guessBatch : ℕ × ℕ → ProbComp (List (List Bool))) : OracleDistinguisher :=
+  cascadeDistinguisher (PRF.boundedBlockWordValid width (fun n => ℓ n + 1)) width
+    (fun n => ℓ n + 1) Q family (prefixFreeBatchReduction width id Q valid guessBatch)
+
+/-- The composed cascade collision reduction makes at most `Q n` external PRF queries at
+parameter `n`. -/
+theorem isQueryBounded_cascadeMultiQueryReduction (width ℓ Q : ℕ → ℕ)
+    (valid : ℕ → List Bool → Bool) (family : List Bool → List Bool → List Bool)
+    (guessBatch : ℕ × ℕ → ProbComp (List (List Bool))) (n : ℕ) (aux : List Bool) :
+    (cascadeMultiQueryReduction width ℓ Q valid family guessBatch n aux).IsQueryBounded (Q n) :=
+  isQueryBounded_cascadeDistinguisher
+    (isQueryBounded_prefixFreeBatchReduction width id Q valid guessBatch n aux)
+
+/-- The composed cascade distinguisher is strict oracle PPT whenever the guesser is strict
+PPT, the base family is polynomial-time and width-preserving, and the domain predicate and
+unary schedules are polynomial-time computable. -/
+theorem isOraclePPT_cascadeMultiQueryReduction {width ℓ Q : ℕ → ℕ}
+    {valid : ℕ → List Bool → Bool} {family : List Bool → List Bool → List Bool}
+    {guessBatch : ℕ × ℕ → ProbComp (List (List Bool))}
     (hIn : ComputableInPolyTime width encUnary encUnary)
+    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
+    (hQ : ComputableInPolyTime Q encUnary encUnary)
     (hValid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
       (encProd encUnary encBits) encBool)
     (hLen : ∀ key block, block.length = width key.length → (family key block).length = key.length)
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits)
-    (hGuess : IsPPTOn (encProd encUnary encUnary) (encList encBits) guessBatch)
+    (hGuess : IsPPTOn (encProd encUnary encUnary) (encList encBits) guessBatch) :
+    IsOraclePPT encBool (cascadeMultiQueryReduction width ℓ Q valid family guessBatch) :=
+  isOraclePPT_cascadeDistinguisher
+    (PRF.computableInPolyTime_boundedBlockWordValid hIn (hℓ.unary_add' (.const 1)))
+    hIn (hℓ.unary_add' (.const 1)) hQ hLen hEval
+    (isOraclePPT_prefixFreeBatchReduction hIn .id' hQ hValid hGuess)
+
+/-- The uniform concrete cascade bound of [BonehShoup2023], v0.6, Corollary 7.5, equation
+(7.11) (printed p. 260), using the explicit reduction `cascadeMultiQueryReduction` across all
+security parameters. The hash domain consists of aligned bit words up to `ℓ n` blocks and the
+reduction gives its oracle one extra block. Fair-coin dyadic sampling of the depth and channel
+in `cascadeDistinguisher` gives the factor `dyadicSize (ℓ n + 1) * dyadicSize (Q n)` (at most
+`4 * (ℓ n + 1) * Q n` for positive caps), matching `advantage_cascade_eq_dyadic`. For positive
+width and block cap, the refined delimiter search needs an alphabet at least as large as `Q n`;
+if either is zero, only the empty word can be valid so the left-hand side is zero. The birthday
+term counts the unordered pairs `(Q n).choose 2`. -/
+theorem succProbability_multiQueryGame_cascade_le
+    {width ℓ Q : ℕ → ℕ} {valid : ℕ → List Bool → Bool}
+    {family : List Bool → List Bool → List Bool}
+    (guessBatch : ℕ × ℕ → ProbComp (List (List Bool))) (n : ℕ)
+    (hLen : ∀ key block, block.length = width key.length → (family key block).length = key.length)
     (hAligned : ∀ word, valid n word = true → width n ∣ word.length)
-    (hBlocks : ∀ word, valid n word = true → word.length ≤ ℓ * width n)
-    (hAlphabet : 0 < width n → 0 < ℓ → Q ≤ 2 ^ width n)
-    (hBudget : ∀ guesses ∈ (ProbComp.eval (guessBatch (n, n))).support, guesses.length ≤ Q) :
-    ∃ reduction : OracleDistinguisher, IsOraclePPT encBool reduction ∧
-      (reduction n []).IsQueryBounded Q ∧
-      Game.succProbability (multiQueryGame pure (fun _ d => valid d)
-        (fun _ d (key : BitString d) => cascadeFamily width family (List.ofFn key)) guessBatch n) ≤
-      (Q * (ℓ + 1) : ℕ) * Game.advantage
-        (ProbComp.eval (prfRealGame width family reduction n))
-        (ProbComp.eval (prfIdealGame width id reduction n)) + Q.choose 2 / (2 : ℝ≥0) ^ n := by
-  rcases Nat.eq_zero_or_pos (ℓ * width n) with hz | hPos
-  · refine ⟨fun _ _ => pure false, (ComputableInPolyTime.const false).isPPTOn.isOraclePPTOn,
-      .pure _ _, ?_⟩
-    rw [multiQueryGame_eq_pure_false_of_zero_width
+    (hBlocks : ∀ word, valid n word = true → word.length ≤ ℓ n * width n)
+    (hAlphabet : 0 < width n → 0 < ℓ n → Q n ≤ 2 ^ width n)
+    (hBudget : ∀ guesses ∈ (ProbComp.eval (guessBatch (n, n))).support, guesses.length ≤ Q n) :
+    let reduction := cascadeMultiQueryReduction width ℓ Q valid family guessBatch
+    Game.succProbability (multiQueryGame pure (fun _ d => valid d)
+      (fun _ d (key : BitString d) => cascadeFamily width family (List.ofFn key)) guessBatch n) ≤
+    (dyadicSize (ℓ n + 1) * dyadicSize (Q n) : ℕ) * Game.advantage
+      (ProbComp.eval (prfRealGame width family reduction n))
+      (ProbComp.eval (prfIdealGame width id reduction n)) + (Q n).choose 2 / (2 : ℝ≥0) ^ n := by
+  dsimp only
+  rcases Nat.eq_zero_or_pos (ℓ n * width n) with hz | hPos
+  · rw [multiQueryGame_eq_pure_false_of_zero_width
       (fun word h => Nat.zero_dvd.mpr (Nat.le_zero.mp (hz ▸ hBlocks word h)))]
     simp [Game.succProbability]
   have hCap := Nat.pos_of_mul_pos_right hPos
@@ -184,22 +226,21 @@ theorem succProbability_multiQueryGame_cascade_le_pointwise
     have hal : width key.length ∣ left.length := by simpa only [hk] using hAligned left hl
     have har : width key.length ∣ right.length := by simpa only [hk] using hAligned right hr
     exact cascade_collision_extend hLen hal har heq
-  let batch := prefixFreeBatchReduction width id (fun _ => Q) valid guessBatch
+  let batch := prefixFreeBatchReduction width id Q valid guessBatch
   have hCollision := succProbability_multiQueryGame_le_prefixFreeBatchReduction
-    (width := width) (outLen := id) (Q := fun _ => Q) (valid := valid)
-    (oracleValid := cascadeOracleValid width (fun _ => ℓ)) (cascadeFamily width family)
-    guessBatch n hBudget (hAlphabet hWidth hCap)
+    (width := width) (outLen := id) (Q := Q) (valid := valid)
+    (oracleValid := PRF.boundedBlockWordValid width (fun k => ℓ k + 1))
+    (cascadeFamily width family) guessBatch n hBudget (hAlphabet hWidth hCap)
     (fun hw hb => PRF.boundedBlockWordValid_append (hAligned _ hw) (hBlocks _ hw) hb) hExtend
-  obtain ⟨reduction, hppt, hqueries, hCascade⟩ := advantage_cascade_le_pointwise
-    (valid := cascadeOracleValid width (fun _ => ℓ)) (adversary := batch) n (ℓ + 1) Q
-    (PRF.computableInPolyTime_boundedBlockWordValid hIn (.const (ℓ + 1))) hIn hWidth
+  have hCascade := advantage_cascade_eq_dyadic
+    (valid := PRF.boundedBlockWordValid width (fun k => ℓ k + 1))
+    (inLen := width) (hops := fun k => ℓ k + 1) (count := Q)
+    (family := family) (adversary := batch) n hWidth
     (fun _ h => (PRF.boundedBlockWordValid_spec.mp h).1)
-    (fun _ h => (PRF.boundedBlockWordValid_spec.mp h).2) hLen hEval
-    (isOraclePPT_prefixFreeBatchReduction hIn .id' (.const Q) hValid hGuess)
+    (fun _ h => (PRF.boundedBlockWordValid_spec.mp h).2) hLen
     (isPrefixFreeOn_prefixFreeBatchReduction guessBatch n n hAligned)
-    (isQueryBounded_prefixFreeBatchReduction width id (fun _ => Q) valid guessBatch n [])
-  refine ⟨reduction, hppt, hqueries, hCollision.trans (add_le_add ?_ le_rfl)⟩
-  simpa only [Nat.mul_comm (ℓ + 1) Q] using hCascade
+    (isQueryBounded_prefixFreeBatchReduction width id Q valid guessBatch n [])
+  exact hCollision.trans (add_le_add hCascade.le le_rfl)
 
 end UHF
 
