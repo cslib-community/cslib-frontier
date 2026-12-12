@@ -12,9 +12,8 @@ public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.LinearAlgebra.Matrix.HadamardMatrix
 
+import CslibFrontier.Foundations.NumberTheory.FiniteField.QuadraticChar
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -33,8 +32,10 @@ with `|F| ≡ 3 (mod 4)` (strictly without `Real`, enforced by `assert_not_exist
 * `isHadamard_paleyHadamardMatrix`: proves `(paleyHadamardMatrix R F).IsHadamard` over every
   `[Ring R] [StarRing R]` and every finite field `F` with `q = |F| ≡ 3 (mod 4)`.
 
-Both theorems reuse Mathlib's `quadraticChar`, `quadraticChar_sum_zero`, `MulChar.inv_apply'`,
-`FiniteField.isSquare_neg_one_iff`, and `Matrix.IsHadamard`.
+Both theorems reuse Mathlib's `quadraticChar`, `quadraticChar_sum_zero`,
+`FiniteField.isSquare_neg_one_iff`, and `Matrix.IsHadamard`, together with the shared finite-field
+autocorrelation identities `Cslib.NumberTheory.FiniteField.sum_quadraticChar_sub_mul_sub` and
+`Cslib.NumberTheory.FiniteField.sum_quadraticChar_sub_left_mul_sub_left`.
 
 ## Main definitions
 
@@ -121,44 +122,6 @@ private theorem sum_quadraticChar_sub {F : Type*} [Field F] [Fintype F] [Decidab
   rw [Equiv.sum_comp (Equiv.subRight b) (quadraticChar F)]
   exact quadraticChar_sum_zero hchar
 
-private theorem sum_quadraticChar_mul_shift {F : Type*} [Field F] [Fintype F] [DecidableEq F]
-    (hchar : ringChar F ≠ 2) {b₁ b₂ : F} (hne : b₁ ≠ b₂) :
-    ∑ x : F, quadraticChar F (x - b₁) * quadraticChar F (x - b₂) = -1 := by
-  let d : F := b₁ - b₂
-  have hd : d ≠ 0 := sub_ne_zero.mpr hne
-  have hshift : ∑ x : F, quadraticChar F (x - b₁) * quadraticChar F (x - b₂) =
-      ∑ u : F, quadraticChar F u * quadraticChar F (u + d) := by
-    rw [← Equiv.sum_comp (Equiv.subRight b₁).symm]
-    refine Finset.sum_congr rfl fun u _ => ?_
-    simp only [Equiv.subRight_symm_apply, add_sub_cancel_right, d]
-    ring_nf
-  rw [hshift, ← Finset.add_sum_erase _ _ (Finset.mem_univ (0 : F)), quadraticChar_zero, zero_mul,
-    zero_add]
-  have hterm (u : F) (hu : u ∈ Finset.univ.erase (0 : F)) :
-      quadraticChar F u * quadraticChar F (u + d) = quadraticChar F (1 + d * u⁻¹) := by
-    have hu0 : u ≠ 0 := Finset.ne_of_mem_erase hu
-    have hinv : quadraticChar F u = quadraticChar F u⁻¹ := by
-      rw [← MulChar.inv_apply', (quadraticChar_isQuadratic F).inv]
-    rw [hinv, ← map_mul, mul_add, inv_mul_cancel₀ hu0, mul_comm u⁻¹ d]
-  rw [Finset.sum_congr rfl hterm]
-  have hbij : ∑ u ∈ Finset.univ.erase (0 : F), quadraticChar F (1 + d * u⁻¹) =
-      ∑ t ∈ Finset.univ.erase (1 : F), quadraticChar F t := by
-    refine Finset.sum_bij (fun u _ => 1 + d * u⁻¹) ?_ ?_ ?_ (fun _ _ => rfl)
-    · intro u hu
-      have hu0 : u ≠ 0 := Finset.ne_of_mem_erase hu
-      exact Finset.mem_erase.mpr ⟨by simp [hd, hu0], Finset.mem_univ _⟩
-    · intro u₁ _ u₂ _ heq
-      exact inv_injective (mul_left_cancel₀ hd (add_left_cancel heq))
-    · intro t ht
-      have ht1 : t - 1 ≠ 0 := sub_ne_zero.mpr (Finset.ne_of_mem_erase ht)
-      refine ⟨d * (t - 1)⁻¹, Finset.mem_erase.mpr ⟨mul_ne_zero hd (inv_ne_zero ht1),
-        Finset.mem_univ _⟩, ?_⟩
-      rw [mul_inv, inv_inv, ← mul_assoc, mul_inv_cancel₀ hd, one_mul, add_sub_cancel]
-  rw [hbij]
-  have hsum := quadraticChar_sum_zero hchar
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (1 : F)), map_one] at hsum
-  linarith
-
 private theorem paleyHadamardMatrix_apply_eq_one_or_neg_one {R : Type*} [Ring R] {F : Type*}
     [Field F] [Fintype F] [DecidableEq F] (r c : Option F) :
     paleyHadamardMatrix R F r c = 1 ∨ paleyHadamardMatrix R F r c = -1 := by
@@ -232,7 +195,8 @@ theorem isSymmetricDesign_paleyDesignInc (F : Type*) [Field F] [Fintype F] [Deci
           by_cases h2 : x = b₂ <;> simp [h2]
         simp only [hstep, Finset.sum_sub_distrib, hsum_sub, Finset.sum_ite_eq', Finset.mem_univ,
           ↓reduceIte, zero_sub, ← neg_sub b₁ b₂, quadraticChar_neg_of_card_mod_four hq, neg_neg]
-      rw [h1, h2, h3, sum_quadraticChar_mul_shift hchar hne]
+      rw [h1, h2, h3, Cslib.NumberTheory.FiniteField.sum_quadraticChar_sub_mul_sub hchar b₁ b₂,
+        ite_eq_right hne]
       ring
     omega
 
@@ -254,7 +218,7 @@ theorem isHadamard_paleyHadamardMatrix (R : Type*) [Ring R] [StarRing R]
     by_cases hxy : x = y
     · simp [hxy]
     · cases hp : paleyDesignInc F x y <;>
-        simp only [hxy, hp, ↓reduceIte, Bool.false_eq_true] at h ⊢ <;> linarith
+        simp only [hxy, hp, ↓reduceIte, Bool.false_eq_true] at h ⊢ <;> omega
   have hmul_int : paleyHadamardMatrix ℤ F * (paleyHadamardMatrix ℤ F)ᴴ =
       (Fintype.card (Option F) : ℤ) • (1 : Matrix (Option F) (Option F) ℤ) := by
     ext r c
@@ -276,9 +240,8 @@ theorem isHadamard_paleyHadamardMatrix (R : Type*) [Ring R] [StarRing R]
         ring
       · rename_i x y
         have hxy : x ≠ y := fun h => hrc (congrArg some h)
-        have hchi2 : ∑ z : F, quadraticChar F (x - z) * quadraticChar F (y - z) = -1 := by
-          simpa only [← neg_sub _ x, ← neg_sub _ y, hchi_neg, neg_mul_neg] using
-            sum_quadraticChar_mul_shift hchar hxy
+        have hchi2 :=
+          Cslib.NumberTheory.FiniteField.sum_quadraticChar_sub_left_mul_sub_left hchar x y
         simp only [one_mul, hhad_eq, add_mul, mul_add, Finset.sum_add_distrib, hchi2,
           ite_mul, mul_ite, mul_one, zero_mul, mul_zero, Finset.sum_ite_eq,
           Finset.mem_univ, hxy, ↓reduceIte, ← neg_sub x y, hchi_neg]
