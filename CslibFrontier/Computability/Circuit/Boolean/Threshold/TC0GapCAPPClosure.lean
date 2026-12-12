@@ -23,17 +23,14 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.Padding
-import CslibFrontier.Computability.Circuit.Boolean.ACC0.UniversalSimulation
-import CslibFrontier.Computability.Circuit.Boolean.Encoding
-import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
+import CslibFrontier.Computability.Circuit.Boolean.ConstDepth.Closure
+import CslibFrontier.Computability.Circuit.Boolean.TC0Wires
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
-import CslibFrontier.Computability.Circuit.Boolean.Threshold.WireEquivalence
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Decoding
 import CslibFrontier.Computability.Circuit.Encoding.Check
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
-import CslibFrontier.Computability.Circuit.Encoding.Depth
+import CslibFrontier.Computability.Circuit.Encoding.DepthPolyTime
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
-import CslibFrontier.Computability.Circuit.Replication
 import CslibFrontier.Computability.Circuit.ReplicationDepth
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Amplification
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.NEXPEqEXP
@@ -51,7 +48,6 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -239,7 +235,7 @@ private theorem exists_mem_NEXP_NTIME_NE_ENP_notMem_TC0_of_winWin_MA_NTIME_two_p
     have hNEXP_PPoly : ∀ A : Language Bool, (A : Set (List Bool)) ∈ NEXP encBits → A ∈ PPoly :=
       fun A hA => NC_subset_PPoly 1 (TC0_subset_NC_one (hAll A hA))
     have hNEXP_eq_MA : NEXP encBits = MA encBits :=
-      NEXP_eq_MA_of_NEXP_subset_PPoly hNEXP_PPoly
+      NEXP_eq_MA_of_NEXP_subset_PPoly hNEXP_PPoly encBits
     rcases hwin with hnoP | hMA_nt
     · exact hnoP hP
     · obtain ⟨H, hH_NE, hH_not⟩ := exists_mem_NE_notMem_NTIME_two_pow 1
@@ -492,8 +488,10 @@ private theorem computableInPolyTime_ampMajorityCircuit
         (⟨t c * c.1, ampMajorityCircuit (t c) c.2⟩ : Σ n, Circuit Unbounded.extSignature n 1))
       (Unbounded.encExtCircuit 1) (Unbounded.encExtCircuit 1) := by
   let encC := Unbounded.encExtCircuit 1
-  have hn := Unbounded.computableInPolyTime_extCircuit_arity 1
-  have hcode := Unbounded.computableInPolyTime_extCircuit_code 1
+  have hn := (ComputableInPolyTime.fst _ _).comp
+    (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature) Unbounded.encExtOp 1)
+  have hcode := (ComputableInPolyTime.snd _ _).comp
+    (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature) Unbounded.encExtOp 1)
   have htn : ComputableInPolyTime (fun c : Σ n, Circuit Unbounded.extSignature n 1 => t c * c.1)
       encC encUnary := by
     polytime
@@ -728,8 +726,10 @@ private theorem computableInPolyTime_padExtCirc (N₁ : ℕ) :
     ComputableInPolyTime (padExtCirc N₁)
       (Unbounded.encExtCircuit 1) (Unbounded.encExtCircuit 1) := by
   let encC := Unbounded.encExtCircuit 1
-  have hn := Unbounded.computableInPolyTime_extCircuit_arity 1
-  have hcode := Unbounded.computableInPolyTime_extCircuit_code 1
+  have hn := (ComputableInPolyTime.fst _ _).comp
+    (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature) Unbounded.encExtOp 1)
+  have hcode := (ComputableInPolyTime.snd _ _).comp
+    (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature) Unbounded.encExtOp 1)
   have hrange : ComputableInPolyTime
       (fun c : Σ n, Circuit Unbounded.extSignature n 1 => List.range c.1)
       encC (encList encNat) :=
@@ -921,7 +921,8 @@ private theorem hasForallSubexpDepthGapCAPP_of_quantified {d : ℕ}
   obtain ⟨decQ, TQ, C₀, hdecQ_O, hdecQ_spec⟩ := halg (r * (ℓ + 2)) (by nlinarith)
   obtain ⟨N₁, hN₁⟩ := eventually_atTop.1 (((eventually_amp_wire_le hα hℓ_alpha).and
     (eventually_amp_exc_le hδ hℓ_delta)).and (eventually_ge_atTop (max M₀ 2)))
-  have hn := Unbounded.computableInPolyTime_extCircuit_arity 1
+  have hn := (ComputableInPolyTime.fst _ _).comp
+    (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature) Unbounded.encExtOp 1)
   have ht_pt : ComputableInPolyTime (fun c : Σ n, Circuit Unbounded.extSignature n 1 =>
       12 * c.1 ^ ℓ) (Unbounded.encExtCircuit 1) encUnary := by
     polytime
@@ -1773,8 +1774,8 @@ private theorem exists_gateEvaluator_of_TC0Wires {d₀ Cs ds : ℕ}
   let Qk : Circuit Boolean.signature q 1 := ⟨Q.program, fun _ => .gate k⟩
   obtain ⟨U, hUc, hUd, hUs, hUw⟩ := hU ((evalPrefix Qk).length + q)
   let a : Fin (evalPrefix Qk).length → Bool := fun i => (evalPrefix Qk)[i.val]
-  let Ek : Circuit Unbounded.extSignature q 1 :=
-    U.comp (Unbounded.substituteCircuit Unbounded.toExt (prependInputs (n := q) a))
+  obtain ⟨Ek, hEk_eval, hEk_d, hEk_sz, hEk_fi⟩ := Unbounded.exists_comp_sources Unbounded.toExt
+    (I := Unbounded.extInterpretation majority) U (prependInputs (n := q) a)
   have hlog : Nat.log 2 (q + Q.size + 1) + 1 ≤ q + Q.size + 2 :=
     Nat.add_le_add_right ((Nat.log_le_self 2 _).trans (by omega)) 1
   have hpref : (evalPrefix Qk).length ≤ prefCap :=
@@ -1784,33 +1785,14 @@ private theorem exists_gateEvaluator_of_TC0Wires {d₀ Cs ds : ℕ}
     gcongr
   have hUs' : U.size ≤ Cs * (q + prefCap + 1) ^ ds := (hUs.trans (hs_le _)).trans hbound
   have hUw' : U.totalFanIn ≤ Cs * (q + prefCap + 1) ^ ds := (hUw.trans (hs_le _)).trans hbound
-  have hEk_fi : Ek.totalFanIn = U.totalFanIn := by
-    dsimp only [Ek]
-    rw [Circuit.totalFanIn, Circuit.cost_program_comp]
-    change (Unbounded.substituteCircuit Unbounded.toExt _).totalFanIn + U.totalFanIn = _
-    rw [Unbounded.totalFanIn_substituteCircuit, zero_add]
-  have hEk_d : Ek.depth ≤ d₀ + 1 := by
-    have h1 := Circuit.depth_comp_le U
-      (Unbounded.substituteCircuit Unbounded.toExt (prependInputs (n := q) a))
-    have h2 := Unbounded.depth_substituteCircuit_le (φ := Unbounded.toExt)
-      (prependInputs (n := q) a)
-    dsimp only [Ek]
-    omega
-  refine ⟨Ek, fun idx => ?_, hEk_d, ?_, ?_⟩
-  · have hof : List.ofFn (Fin.append a idx) = evalPrefix Qk ++ List.ofFn idx := by
-      rw [List.ofFn_fin_append, List.ofFn_getElem]
-    have hU0 := congrFun (hUc (Fin.append a idx)) 0
-    dsimp only [Ek]
-    rw [Circuit.eval_comp, Unbounded.eval_substituteCircuit, substitute_prependInputs, hU0]
-    simp only [single, Language.slice]
-    rw [hof, Bool.eq_iff_iff, decide_eq_true_iff, mem_circuitEvalLanguage_evalPrefix]
-    rfl
-  · dsimp only [Ek, bCap]
-    rw [Circuit.size_comp, Unbounded.size_substituteCircuit]
-    omega
-  · rw [hEk_fi]
-    dsimp only [bCap]
-    omega
+  refine ⟨Ek, fun idx => ?_, by omega, by dsimp only [bCap]; omega, by dsimp only [bCap]; omega⟩
+  have hof : List.ofFn (Fin.append a idx) = evalPrefix Qk ++ List.ofFn idx := by
+    rw [List.ofFn_fin_append, List.ofFn_getElem]
+  have hU0 := congrFun (hUc (Fin.append a idx)) 0
+  rw [hEk_eval, substitute_prependInputs, hU0]
+  simp only [single, Language.slice]
+  rw [hof, Bool.eq_iff_iff, decide_eq_true_iff, mem_circuitEvalLanguage_evalPrefix]
+  rfl
 
 private theorem exists_wireEvaluator_of_TC0Wires
     (hP : ∀ A : Language Bool, (A : Set (List Bool)) ∈ P encBits → A ∈ TC0) :
@@ -1821,10 +1803,8 @@ private theorem exists_wireEvaluator_of_TC0Wires
         (Circuit.encCode Unbounded.encExtOp E.code).length ≤
           cE * (q + Q.size + 1) ^ kE := by
   classical
-  have hEvalPPoly : circuitEvalLanguage ∈ PPoly :=
-    NC_subset_PPoly 1 (TC0_subset_NC_one (hP circuitEvalLanguage circuitEvalLanguage_mem_P))
-  obtain ⟨d₀, hd₀⟩ := exists_uniform_depth_TC0Wires_of_P_subset_TC0 hP
-  obtain ⟨s, hs_poly, hU⟩ := hd₀ circuitEvalLanguage hEvalPPoly
+  obtain ⟨d₀, s, hs_poly, hU⟩ : circuitEvalLanguage ∈ TC0Wires :=
+    TC0_eq_TC0Wires ▸ hP circuitEvalLanguage circuitEvalLanguage_mem_P
   obtain ⟨Cs, ds, hs_le⟩ := polynomiallyBounded_iff_le.1 hs_poly
   let bigB := fun n => Cs * (n + 124 * (n + 2) ^ 2 + 1) ^ ds + 2
   have hbigB_poly : PolynomiallyBounded bigB := by
@@ -1848,24 +1828,21 @@ private theorem exists_wireEvaluator_of_TC0Wires
   choose Ek hEk_eval hEk_depth hEk_size hEk_wires using
     fun k : Fin Q.size => exists_gateEvaluator_of_TC0Wires hs_le hU Q k
   let E : Circuit Unbounded.extSignature q Q.size := Circuit.pi Ek
+  have hsum_le (f : Fin Q.size → ℕ) (hf : ∀ k, f k ≤ Cb * (q + Q.size + 1) ^ db) :
+      ∑ k : Fin Q.size, f k ≤ Cb * (q + Q.size + 1) ^ (db + 1) := by
+    calc ∑ k : Fin Q.size, f k
+        ≤ Q.size * (Cb * (q + Q.size + 1) ^ db) :=
+          (Finset.sum_le_card_nsmul Finset.univ f _ fun k _ => hf k).trans (by simp)
+      _ ≤ (q + Q.size + 1) * (Cb * (q + Q.size + 1) ^ db) := Nat.mul_le_mul_right _ (by omega)
+      _ = Cb * (q + Q.size + 1) ^ (db + 1) := by ring
   have hE_size : E.size ≤ Cb * (q + Q.size + 1) ^ (db + 1) := by
-    have hsum : E.size ≤ Q.size * (Cb * (q + Q.size + 1) ^ db) := by
-      rw [Circuit.size_pi]
-      exact (Finset.sum_le_card_nsmul Finset.univ (fun k => (Ek k).size)
-        (Cb * (q + Q.size + 1) ^ db) fun k _ => (hEk_size k).trans hb_le).trans (by simp)
-    calc E.size ≤ Q.size * (Cb * (q + Q.size + 1) ^ db) := hsum
-      _ ≤ (q + Q.size + 1) * (Cb * (q + Q.size + 1) ^ db) := Nat.mul_le_mul_right _ (by omega)
-      _ = Cb * (q + Q.size + 1) ^ (db + 1) := by ring
+    rw [Circuit.size_pi]
+    exact hsum_le _ fun k => (hEk_size k).trans hb_le
   have hE_wires : E.totalFanIn ≤ Cb * (q + Q.size + 1) ^ (db + 1) := by
-    have hsum : E.totalFanIn ≤ Q.size * (Cb * (q + Q.size + 1) ^ db) := by
-      rw [Circuit.totalFanIn, Circuit.cost_program_pi]
-      change ∑ k : Fin Q.size, (Ek k).totalFanIn ≤ _
-      exact (Finset.sum_le_card_nsmul Finset.univ (fun k => (Ek k).totalFanIn)
-        (Cb * (q + Q.size + 1) ^ db) fun k _ => (hEk_wires k).trans hb_le).trans (by simp)
-    calc E.totalFanIn ≤ Q.size * (Cb * (q + Q.size + 1) ^ db) := hsum
-      _ ≤ (q + Q.size + 1) * (Cb * (q + Q.size + 1) ^ db) := Nat.mul_le_mul_right _ (by omega)
-      _ = Cb * (q + Q.size + 1) ^ (db + 1) := by ring
-  refine ⟨E, funext fun idx => funext fun k => by rw [Circuit.eval_pi]; exact hEk_eval k idx,
+    rw [Circuit.totalFanIn, Circuit.cost_program_pi]
+    exact hsum_le (fun k => (Ek k).totalFanIn) fun k => (hEk_wires k).trans hb_le
+  refine ⟨E, funext fun idx => funext fun k =>
+    (congrFun (Circuit.eval_pi Ek idx) k).trans (hEk_eval k idx),
     Circuit.depth_pi_le Ek hEk_depth, ?_⟩
   have hpow1 : 1 ≤ (q + Q.size + 1) ^ (db + 1) := Nat.one_le_pow _ _ (Nat.succ_pos _)
   have hqsz1 : q + Q.size + 1 ≤ (q + Q.size + 1) ^ (db + 1) :=
@@ -2445,7 +2422,7 @@ private def ok {α : Type} {enc : α ↪ List Bool} {q p : Polynomial ℕ}
   Cslib.Circuits.codeCheck Unbounded.extSignature m ec.1 &&
   decide (ec.2.length = qc.1.length) &&
   ec.2.all (fun i => decide (i < m + ec.1.length)) &&
-  decide (Circuit.codeDepth m ec ≤ ctx.d₀ + 1) &&
+  decide (Circuit.rawDepthCode (σ := Unbounded.extSignature) m ec ≤ ctx.d₀ + 1) &&
   decide ((Circuit.encCode Unbounded.encExtOp ec).length ≤ ctx.L_E n)
 
 private theorem ok_spec {α : Type} {enc : α ↪ List Bool} {q p : Polynomial ℕ}
@@ -2455,7 +2432,8 @@ private theorem ok_spec {α : Type} {enc : α ↪ List Bool} {q p : Polynomial �
       (eCode z.2).1 = true ∧
     (eCode z.2).2.length = (ctx.qReal z).size ∧
     (∀ i ∈ (eCode z.2).2, i < mLen p (enc z.1).length + (eCode z.2).1.length) ∧
-    Circuit.codeDepth (mLen p (enc z.1).length) (eCode z.2) ≤ ctx.d₀ + 1 ∧
+    Circuit.rawDepthCode (σ := Unbounded.extSignature) (mLen p (enc z.1).length) (eCode z.2) ≤
+      ctx.d₀ + 1 ∧
     (Circuit.encCode Unbounded.encExtOp (eCode z.2)).length ≤ ctx.L_E (enc z.1).length := by
   dsimp only [ok] at hok
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hok
@@ -2486,7 +2464,7 @@ private theorem evalCircOf_bounds {α : Type} {enc : α ↪ List Bool} {q p : Po
     (ctx.evalCircOf hok).depth ≤ ctx.d₀ + 1 ∧
       (ctx.evalCircOf hok).size + (ctx.evalCircOf hok).totalFanIn ≤ ctx.L_E (enc z.1).length := by
   have ⟨_, _, _, _, hdep, hlenE⟩ := ctx.ok_spec hok
-  refine ⟨by rw [← Circuit.codeDepth_eq_depth, ctx.evalCircOf_code hok]; exact hdep, ?_⟩
+  refine ⟨by rw [← Circuit.rawDepthCode_code_eq_depth, ctx.evalCircOf_code hok]; exact hdep, ?_⟩
   have h1 := size_add_totalFanIn_le_length_encCode (ctx.evalCircOf hok)
   rw [ctx.evalCircOf_code hok] at h1
   exact h1.trans hlenE
@@ -2525,8 +2503,10 @@ private theorem ok_mk {α : Type} {enc : α ↪ List Bool} {q p : Polynomial ℕ
     rw [hec, Circuit.ofCode_code]
     rfl
   obtain ⟨hc1, hc2, hc3⟩ := (Circuit.isSome_ofCode_iff).1 hsome
-  have hdep_raw : Circuit.codeDepth (mLen p (enc z.1).length) (eCode z.2) ≤ ctx.d₀ + 1 := by
-    rw [hec, Circuit.codeDepth_eq_depth]
+  have hdep_raw :
+      Circuit.rawDepthCode (σ := Unbounded.extSignature) (mLen p (enc z.1).length) (eCode z.2) ≤
+        ctx.d₀ + 1 := by
+    rw [hec, Circuit.rawDepthCode_code_eq_depth]
     exact hdep
   dsimp only [ok]
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
@@ -2592,10 +2572,12 @@ private theorem computableInPolyTime_ok {α : Type} {enc : α ↪ List Bool} {q 
     (by polytime : ComputableInPolyTime (fun x : ℕ × ℕ => decide (x.2 < x.1))
       (encProd encNat encNat) encBool)
     hbound ((ComputableInPolyTime.snd _ _).comp heCode)
-  have hdep := (Circuit.computableInPolyTime_codeDepth Unbounded.encExtOp).comp (hm.prod heCode)
+  have hdep := (Circuit.computableInPolyTime_rawDepthCode (σ := Unbounded.extSignature)
+    Unbounded.encExtOp).comp (hm.prod heCode)
   have g5 : ComputableInPolyTime
       (fun z : α × List Bool =>
-        decide (Circuit.codeDepth (mLen p (enc z.1).length) (eCode z.2) ≤ ctx.d₀ + 1))
+        decide (Circuit.rawDepthCode (σ := Unbounded.extSignature)
+          (mLen p (enc z.1).length) (eCode z.2) ≤ ctx.d₀ + 1))
       (encProd enc encBits) encBool := by
     polytime
   have g6 : ComputableInPolyTime
@@ -3161,8 +3143,10 @@ private def decDepth1 (c : Σ n, Circuit Unbounded.extSignature n 1) : Bool :=
 private theorem computableInPolyTime_decDepth1 :
     ComputableInPolyTime decDepth1 (Unbounded.encExtCircuit 1) encBool := by
   let encC := Unbounded.encExtCircuit 1
-  have hn := Unbounded.computableInPolyTime_extCircuit_arity 1
-  have hcode := Unbounded.computableInPolyTime_extCircuit_code 1
+  have hn := (ComputableInPolyTime.fst _ _).comp
+    (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature) Unbounded.encExtOp 1)
+  have hcode := (ComputableInPolyTime.snd _ _).comp
+    (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature) Unbounded.encExtOp 1)
   have hout : ComputableInPolyTime
       (fun c : Σ n, Circuit Unbounded.extSignature n 1 => c.2.code.2.getD 0 0) encC encNat :=
     ((ComputableInPolyTime.headD (encA := encNat) (encL := encList encNat) 0).comp
