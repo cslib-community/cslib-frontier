@@ -31,8 +31,6 @@ unconditional counting bound `#{S | S.Nonempty ∧ #S ≤ k} ≤ n ^ k`
 
 ## Main results
 
-* `Cslib.Probability.PMF.abs_sum_mul_sub_le_dist`: expectation shift of `[0, 1]`-valued
-  observables is at most the statistical distance.
 * `Cslib.BitString.card_filter_nonempty_card_le_pow`: at most `n ^ k` nonempty sets have
   size at most `k`.
 * `Cslib.BitString.isKWiseSmallBias_of_dist_map_restrict_le`: `γ`-close `k`-marginals imply
@@ -51,20 +49,6 @@ unconditional counting bound `#{S | S.Nonempty ∧ #S ≤ k} ≤ n ^ k`
 -/
 
 public section
-
-namespace Cslib.Probability.PMF
-
-open Finset
-open scoped BigOperators
-
-/-- Changing the distribution moves the expectation of a `[0, 1]`-valued function by at most
-the statistical distance (removing the factor of `2` from symmetric bounds). -/
-theorem abs_sum_mul_sub_le_dist {α : Type*} [Fintype α] (p q : PMF α) (g : α → ℝ)
-    (hg0 : ∀ a, 0 ≤ g a) (hg1 : ∀ a, g a ≤ 1) :
-    |(∑ a, (p a).toReal * g a) - ∑ a, (q a).toReal * g a| ≤ dist p q := by
-  simpa only [one_mul] using abs_sum_mul_sub_le_of_nonneg p q g hg0 hg1
-
-end Cslib.Probability.PMF
 
 namespace Cslib.BitString
 

@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateTr
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscriptDistance
 import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Probability.StatisticalDistance.Event
 
 /-!
 # Trace deviation under an independent selected trial
@@ -222,7 +222,7 @@ private theorem taggedPairScore_le_of_compare
 
 /-- Setting Alice's tag to her original question bounds `α / 4` times the left tagged-pair
 score by the independently redrawn prior-trial score for any nonnegative score. -/
-theorem leftTaggedPairScore_le (Q : PMF Transcript) (e : Fin m ≃ Free)
+private theorem leftTaggedPairScore_le (Q : PMF Transcript) (e : Fin m ≃ Free)
     (score : Fin m → Label → Option Y → ℝ)
     (hscore : ∀ i t u, 0 ≤ score i t u) :
     ((α : ℝ) / 4) * taggedPairScore C G α Q Prod.snd (Sum.inl ∘ Prod.fst) e score ≤
@@ -250,7 +250,7 @@ theorem leftTaggedPairConditionalTraceNormSq_le (Q : PMF Transcript) (e : Fin m 
 
 /-- Setting Bob's tag to his original question bounds `α / 4` times the right tagged-pair
 score by the independently redrawn prior-trial score for any nonnegative score. -/
-theorem rightTaggedPairScore_le (Q : PMF Transcript) (e : Fin m ≃ Free)
+private theorem rightTaggedPairScore_le (Q : PMF Transcript) (e : Fin m ≃ Free)
     (score : Fin m → Label → Option X → ℝ)
     (hscore : ∀ i t u, 0 ≤ score i t u) :
     ((α : ℝ) / 4) * taggedPairScore C G α Q Prod.fst (Sum.inr ∘ Prod.snd) e score ≤
@@ -343,7 +343,7 @@ private theorem taggedPairComparisonScore_le_of_erase
 
 /-- Bound a comparison against the anchored question by the separate scores at the
 sampled and anchored observations, with the left tag fixed. -/
-theorem leftTaggedPairComparisonScore_le
+private theorem leftTaggedPairComparisonScore_le
     (Q : PMF Transcript) (e : Fin m ≃ Free) (score comparison : Fin m → Label → Option Y → ℝ)
     {k : ℝ} (hk : 0 ≤ k) (hscore : ∀ i t u, 0 ≤ score i t u)
     (hcompare : ∀ i t u, comparison i t u ≤ k * (score i t u + score i t none)) :
@@ -357,7 +357,7 @@ theorem leftTaggedPairComparisonScore_le
 
 /-- Bound a comparison against the anchored question by the separate scores at the
 sampled and anchored observations, with the right tag fixed. -/
-theorem rightTaggedPairComparisonScore_le
+private theorem rightTaggedPairComparisonScore_le
     (Q : PMF Transcript) (e : Fin m ≃ Free) (score comparison : Fin m → Label → Option X → ℝ)
     {k : ℝ} (hk : 0 ≤ k) (hscore : ∀ i t u, 0 ≤ score i t u)
     (hcompare : ∀ i t u, comparison i t u ≤ k * (score i t u + score i t none)) :

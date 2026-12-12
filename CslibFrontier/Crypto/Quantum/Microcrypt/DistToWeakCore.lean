@@ -27,7 +27,7 @@ import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.ProductConditioning
 import CslibFrontier.Probability.ProductConditioning.SideInformation
-import CslibFrontier.Probability.SmallBias.AlmostIndependent
+import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
@@ -1234,9 +1234,9 @@ private theorem avg_unifFail_le_realFail_add_lhl {P : Type*} [Fintype P]
   let score : (Fin m → P) × (Fin kMax → BitString m) × BitString k.val → ℝ := fun t =>
     ((B ⟨t.1, k, t.2.1, t.2.2⟩).toOuterMeasure
       {a' | ¬ hashPuzzleVer S m kMax γ Δ ⟨t.1, k, t.2.1, t.2.2⟩ a'}).toReal
-  have hdiff := PMF.abs_sum_mul_sub_le_dist Dunif Dreal score
+  have hdiff := PMF.abs_sum_mul_sub_le_of_nonneg Dunif Dreal score
     (fun _ => ENNReal.toReal_nonneg) (fun _ => PMF.toOuterMeasure_toReal_le_one _ _)
-  rw [dist_comm] at hdiff
+  rw [one_mul, dist_comm] at hdiff
   have hunif_eq : (∑ t, (Dunif t).toReal * score t) =
       ∑ pr, (pairLaw pr).toReal *
         ((Uk.bind fun z => (B ⟨pr.1, k, pr.2, z⟩).map (z, ·)).toOuterMeasure
