@@ -21,6 +21,13 @@ the results. All columns use the **same** visible Hankel seed. The suffix has
 `m * b + (m + m - 1)` bits for `m * 2 ^ b` data bits, followed by `u` optional padding bits.
 The target ignores padding. The circuit can use all of it.
 
+## Main definitions
+
+* `Cslib.Circuits.Frontier.shiftedHankelGrid` indexes the `m * 2 ^ b` data coordinates as a grid.
+* `Cslib.Circuits.Frontier.shiftedHankelSeed` splits the visible suffix into row shifts and seed.
+* `Cslib.Circuits.Frontier.shiftedHankelMatrix` is the shifted-block quadratic matrix for a suffix.
+* `Cslib.Circuits.Frontier.shiftedHankelTarget` is the resulting Boolean target set.
+
 ## Main results
 
 * `Cslib.Circuits.Frontier.ncard_bad_shiftedHankel_seeds_le` bounds the loss of rank
@@ -63,7 +70,7 @@ open Matrix Set
 
 variable {m b u : ℕ}
 
-private theorem cutRank_relabel {ι κ K : Type*} [Finite ι] [Finite κ] [Field K]
+private theorem cutRank_relabel {ι κ K : Type*} [Field K]
     (M : Matrix κ κ K) (e : ι ≃ κ) (X : Set ι) :
     (M.submatrix e e + (M.submatrix e e)ᵀ).cutRank X = (M + Mᵀ).cutRank (e '' X) := by
   change ((M + Mᵀ).submatrix e e).cutRank X = _
@@ -106,7 +113,7 @@ theorem ncard_bad_shiftedHankel_seeds_le (X : Set (Fin (m * 2 ^ b))) {γ : ℝ}
       2 ^ (m * b + (m + m - 1 + u)) := (Fintype.card_congr f).symm.trans BitString.card
   have hh := Matrix.ncard_bad_shiftedBlocks_le
     (fun z : BitString (m + m - 1 + u) => hankelFormMatrix m (z ∘ Fin.castAdd u)) p
-    (fun a => (Equiv.addRight a).bijective) (e '' X) hγ (by positivity : 0 ≤ (2 ^ t : ℝ)⁻¹)
+    (fun a => (Equiv.addRight a).bijective) (e '' X) hγ
     r (r + t) (by simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat,
       ncard_image_of_injective _ e.injective] using hX)
     (by simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat, ← Equiv.image_compl,

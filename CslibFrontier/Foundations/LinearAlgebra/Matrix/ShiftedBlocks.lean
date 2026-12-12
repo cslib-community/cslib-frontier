@@ -27,9 +27,12 @@ different inclusion probabilities. Their expected number is the size of the cut
 divided by the column count. Hoeffding bounds the imbalance. A union bound allows
 arbitrary dependence between different columns.
 
+## Main definitions
+
+* `Matrix.shiftedBlocks` copies a matrix across columns with per-row column permutations.
+
 ## Main results
 
-* `Matrix.sum_blockRank_le_of_labels` adds contributions on disjoint supports.
 * `Matrix.sum_cutRank_le_shiftedBlocks` sums the polar ranks of the copies.
 * `Matrix.ncard_bad_shiftedBlocks_le` amplifies a rank estimate on small cuts.
 -/
@@ -41,7 +44,7 @@ namespace Matrix
 open Set
 
 /-- Row classes supported on disjoint column classes contribute additively to rank. -/
-theorem sum_blockRank_le_of_labels {ι κ α K : Type*} [Field K] [Finite κ]
+private theorem sum_blockRank_le_of_labels {ι κ α K : Type*} [Field K] [Finite κ]
     (M : Matrix ι κ K) (X : Set ι) (Y : Set κ) (f : ι → α) (g : κ → α)
     (h : ∀ i ∈ X, ∀ j ∈ Y, f i ≠ g j → M i j = 0) (s : Finset α) :
     ∑ a ∈ s, M.blockRank {i | i ∈ X ∧ f i = a} Y ≤ M.blockRank X Y := by
@@ -67,14 +70,15 @@ theorem sum_blockRank_le_of_labels {ι κ α K : Type*} [Field K] [Finite κ]
       intro e
       exact hn (show g j ∈ t from e ▸ (show f i ∈ t from hi.2))
 
+/-- Copy a matrix across columns, after permuting column labels separately for each row. -/
+@[expose] def shiftedBlocks {ι α K : Type*} [Zero K] [DecidableEq α]
+    (M : Matrix ι ι K) (p : ι → Equiv.Perm α) :
+    Matrix (ι × α) (ι × α) K :=
+  Matrix.of fun i j => if p i.1 i.2 = p j.1 j.2 then M i.1 j.1 else 0
+
 section Rank
 
 variable {ι α K : Type*} [Field K] [Fintype α] [Finite ι] [DecidableEq α]
-
-/-- Copy a matrix across columns, after permuting column labels separately for each row. -/
-@[expose] def shiftedBlocks (M : Matrix ι ι K) (p : ι → Equiv.Perm α) :
-    Matrix (ι × α) (ι × α) K :=
-  Matrix.of fun i j => if p i.1 i.2 = p j.1 j.2 then M i.1 j.1 else 0
 
 /-- Every column contributes its entire polar cut rank, even if the same matrix
 is reused in all columns. -/
@@ -192,6 +196,8 @@ private theorem ncard_small_side (M : β → Matrix (Fin m) (Fin m) K) (r u : �
   simp_rw [he]
   exact h _ hr (by omega)
 
+section NonemptyShift
+
 variable [Nonempty α]
 
 open Cslib.Probability.PMF in
@@ -203,7 +209,7 @@ private theorem ncard_shift_deviation (X : Set (Fin m × α)) (e : α ≃ α)
   classical
   let score (i : Fin m) (a : α) := if (i, e a) ∈ X then (1 : ℝ) else 0
   have h := pi_sum_abs_sub_mean_ge_card_mul (fun _ : Fin m => uniformOfFintype α)
-    score (fun i a _ => by simp [score, Set.mem_Icc]; split <;> simp) hγ
+    score (fun i a _ => by dsimp [score]; split <;> simp) hγ
   have he (s : Fin m → α) : (∑ i, score i (s i)) = ({i | (i, e (s i)) ∈ X}.ncard : ℝ) :=
     indicator_sum_eq_ncard _
   simp only [Fintype.card_fin, uniformOfFintype_apply, ENNReal.toReal_inv,
@@ -228,6 +234,8 @@ private theorem ncard_bad_column (M : β → Matrix (Fin m) (Fin m) K) (X : Set 
   obtain ⟨hl, hr⟩ := good_fiber_size X hX hY {i | (i, e (s i)) ∈ X} hs
   exact ncard_small_side M r u δ h _ hl hr
 
+end NonemptyShift
+
 /-- Reuse one seed across randomly permuted columns. Each column label must have a
 uniform preimage when the permutation parameter is uniform. If every cut with
 smaller side at least `u` has rank at least `r` except with probability `δ`, rank
@@ -235,7 +243,7 @@ scales by the number of columns. The additional error comes from row sampling. -
 theorem ncard_bad_shiftedBlocks_le [DecidableEq α]
     (M : β → Matrix (Fin m) (Fin m) K)
     (p : α → Equiv.Perm α) (hp : ∀ a, Function.Bijective fun b => (p b).symm a)
-    (X : Set (Fin m × α)) {γ δ : ℝ} (hγ : 0 ≤ γ) (hδ : 0 ≤ δ) (r u : ℕ)
+    (X : Set (Fin m × α)) {γ δ : ℝ} (hγ : 0 ≤ γ) (r u : ℕ)
     (hX : (u + m * γ) * Fintype.card α ≤ X.ncard)
     (hY : (u + m * γ) * Fintype.card α ≤ Xᶜ.ncard)
     (h : ∀ Y : Set (Fin m), u ≤ Y.ncard → Y.ncard ≤ m / 2 →
@@ -245,6 +253,22 @@ theorem ncard_bad_shiftedBlocks_le [DecidableEq α]
       (A + Aᵀ).cutRank X < Fintype.card α * r}.ncard : ℝ) ≤
         Fintype.card ((Fin m → α) × β) *
           (Fintype.card α * (2 * Real.exp (-2 * m * γ ^ 2) + δ)) := by
+  rcases isEmpty_or_nonempty α with hα | hα
+  · simp [Fintype.card_eq_zero]
+  rcases isEmpty_or_nonempty β with hβ | hβ
+  · simp [Set.eq_empty_of_isEmpty, Fintype.card_eq_zero]
+  have hcardα : (0 : ℝ) < Fintype.card α := by positivity
+  have hcardβ : (0 : ℝ) < Fintype.card β := by positivity
+  have hXtot : (X.ncard : ℝ) + Xᶜ.ncard = m * Fintype.card α := by
+    exact_mod_cast (ncard_add_ncard_compl X).trans (by simp)
+  have h2u : 2 * u ≤ m := by
+    have h2ur : (2 : ℝ) * u ≤ m := by nlinarith
+    exact_mod_cast h2ur
+  let Y : Set (Fin m) := Set.range (Fin.castLE (by omega : u ≤ m))
+  have hYcard : Y.ncard = u := by
+    rw [Set.ncard_range_of_injective (Fin.castLE_injective _), Nat.card_fin]
+  have hδ : 0 ≤ δ :=
+    nonneg_of_mul_nonneg_right ((Nat.cast_nonneg _).trans (h Y hYcard.ge (by omega))) hcardβ
   let B (a : α) := {w : (Fin m → α) × β |
     (M w.2 + (M w.2)ᵀ).cutRank {i | (i, (p (w.1 i)).symm a) ∈ X} < r}
   have hu : {w : (Fin m → α) × β |

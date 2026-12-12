@@ -28,7 +28,12 @@ With at least `5 l B` unread data bits the cut on unread positions has polar ran
 `2 l B` outside the exceptional seeds. Otherwise a bisection attains rank at least
 `499998 l B` outside its exceptional seeds. Both cases use the same deviation
 `γ = 10^(-6)` and Hankel rank loss `t = l`. The last step absorbs the fixed factors
-in the two tail bounds into a conservative exponential rate.
+in the two tail bounds into a conservative exponential rate. This explicit shared-seed
+shifted-Hankel construction and correlation bound are original to this library.
+
+## Main definitions
+
+* `Cslib.Circuits.Frontier.shiftedHankelFamily` is the explicit target family at length `N`.
 
 ## Main results
 
