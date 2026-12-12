@@ -60,6 +60,16 @@ theorem sourceGuard_eq_true_iff (srcArity : Src → ℕ)
 theorem verifyRotationCertificate_empty_invalid :
     verifyRotationCertificate ([] : CSP Rel ℕ) ⟨[0]⟩ = false := rfl
 
+/-- Accepted source bodies and certificates take the literal replacement and table branch. -/
+theorem compile_of_sourceGuard_true (srcArity : Src → ℕ) (B : ℕ)
+    (templates : Src → CSP Rel (Bool × ℕ))
+    (freeBlocks auxiliaryBlocks : Src → List (List ℕ))
+    (p : CSP Src ℕ × Graph.RotationCertificate) (hg : sourceGuard srcArity p = true) :
+    compile srcArity B templates freeBlocks auxiliaryBlocks p =
+      (replaceGadgets B templates p.1,
+        replacementCertificate B templates freeBlocks auxiliaryBlocks p.1 p.2) := by
+  simp [compile, hg]
+
 /-- Malformed source bodies or certificates take the same explicit rejection branch. -/
 theorem compile_of_sourceGuard_false (srcArity : Src → ℕ) (B : ℕ)
     (templates : Src → CSP Rel (Bool × ℕ))

@@ -97,9 +97,26 @@ private theorem RowAgreement.digest {s : Level} {v : SecretExpansionViews s} {L 
   apply h.read <;> rw [commitmentInput_length s w hm] <;> cases s <;> decide
 
 /-- Apply the exact recorded prefix writes in chronological order to a second raw oracle. -/
-def TerminalSigningWrite.replay {s : Level} (H : Xofs) (writes : List (TerminalSigningWrite s)) :
-    Xofs :=
+@[expose] def TerminalSigningWrite.replay {s : Level} (H : Xofs)
+    (writes : List (TerminalSigningWrite s)) : Xofs :=
   writes.foldl (fun G w => G.writeCommitment w.address w.digest.toList) H
+
+/-- Replaying an empty write list preserves the oracle state. -/
+@[simp] theorem TerminalSigningWrite.replay_nil {s : Level} (H : Xofs) :
+    TerminalSigningWrite.replay (s := s) H [] = H := rfl
+
+/-- Replaying a list starting with `w` is equivalent to replaying `ws` on the updated oracle. -/
+@[simp] theorem TerminalSigningWrite.replay_cons {s : Level} (H : Xofs)
+    (w : TerminalSigningWrite s) (ws : List (TerminalSigningWrite s)) :
+    TerminalSigningWrite.replay H (w :: ws) =
+      TerminalSigningWrite.replay (H.writeCommitment w.address w.digest.toList) ws := rfl
+
+/-- Replaying the concatenation of two write lists is equivalent to sequential replay. -/
+@[simp] theorem TerminalSigningWrite.replay_append {s : Level} (H : Xofs)
+    (ws1 ws2 : List (TerminalSigningWrite s)) :
+    TerminalSigningWrite.replay H (ws1 ++ ws2) =
+      TerminalSigningWrite.replay (TerminalSigningWrite.replay H ws1) ws2 := by
+  simp only [TerminalSigningWrite.replay, List.foldl_append]
 
 private theorem RowAgreement.replay {s : Level} {v : SecretExpansionViews s} {L R : Xofs}
     (h : RowAgreement v L R) (ws : List (TerminalSigningWrite s)) :
