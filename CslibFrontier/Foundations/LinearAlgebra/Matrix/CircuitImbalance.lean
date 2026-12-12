@@ -15,10 +15,6 @@ public import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Floor.Ring
-import Mathlib.LinearAlgebra.Dual.Lemmas
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.LinearAlgebra.LinearIndependent.Lemmas
-import Mathlib.LinearAlgebra.Matrix.RowCol
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -59,9 +55,8 @@ Paper-level citations are used; internal theorem and page locators were not loca
 * `Cslib.LinearAlgebra.CircuitImbalance.hasCircuitImbalanceLe_dotOrthogonal_iff`,
   `Cslib.LinearAlgebra.CircuitImbalance.circuitImbalance_eq_dual`: circuit-imbalance bounds are
   invariant under `dotOrthogonal` (`κ(ker A) = κ(range Aᵀ)`).
-* `Cslib.LinearAlgebra.CircuitImbalance.HasMaxSubdetLe.one_le`,
-  `Cslib.LinearAlgebra.CircuitImbalance.circuitImbalance_le_maxSubdet`: every matrix satisfying
-  `HasMaxSubdetLe A Δ` has `1 ≤ Δ`, and `κ(ker A) ≤ Δ(A)` for integer matrices via Cramer's rule.
+* `Cslib.LinearAlgebra.CircuitImbalance.circuitImbalance_le_maxSubdet`: `κ(ker A) ≤ Δ(A)` for
+  integer matrices via Cramer's rule.
 * `Cslib.LinearAlgebra.CircuitImbalance.convexQP_kkt_cross_identity`,
   `Cslib.LinearAlgebra.CircuitImbalance.convexQP_kkt_coord_bounds`: exact KKT cross-product
   identity and coordinate/curvature bounds for positive semidefinite Hessians `Q` (including
@@ -635,7 +630,6 @@ theorem circuitImbalance_le_maxSubdet {ι κ K : Type*} [Finite ι] [Fintype κ]
   classical
   let _ : Fintype ι := Fintype.ofFinite ι
   have hΔ1 : 1 ≤ Δ := hΔ.one_le
-  have hsubdet := hΔ
   set AK : Matrix ι κ K := A.map (Int.cast : ℤ → K)
   refine ⟨by exact_mod_cast hΔ1, fun g hg i j hgj => ?_⟩
   by_cases hij : i = j
@@ -710,7 +704,7 @@ theorem circuitImbalance_le_maxSubdet {ι κ K : Type*} [Finite ι] [Fintype κ]
     _ ≤ (Δ : K) * |g j| := by
         rw [mul_comm]
         exact mul_le_mul_of_nonneg_right
-          (by exact_mod_cast hsubdet k rSub cSub' hrSub_inj hcSub'_inj) (abs_nonneg _)
+          (by exact_mod_cast hΔ k rSub cSub' hrSub_inj hcSub'_inj) (abs_nonneg _)
 
 /-! ## Section 2: Convex QP KKT Cross-Monotonicity & Circuit-Imbalance Active-Set Crossover -/
 
@@ -953,7 +947,7 @@ theorem tardosCeilObj_rem_bounds {κ K : Type*} [Fintype κ]
 `|(tardosCeilObj κBound p j : K)| ≤ tardosScale (Fintype.card κ) κBound + 1`. -/
 theorem tardosCeilObj_abs_le {κ K : Type*} [Fintype κ]
     [Field K] [LinearOrder K] [IsStrictOrderedRing K] [FloorRing K]
-    {κBound : K} (hκ_pos : 0 < κBound) {p : κ → K} (hp_ne : p ≠ 0) (j : κ) :
+    {κBound : K} (hκ_nonneg : 0 ≤ κBound) {p : κ → K} (hp_ne : p ≠ 0) (j : κ) :
     |(tardosCeilObj κBound p j : K)| ≤ tardosScale (Fintype.card κ) κBound + 1 := by
   obtain ⟨hpMax_pos, j₀, -⟩ := exists_abs_eq_vecInfNorm_of_ne_zero hp_ne
   have hn_pos : 0 < Fintype.card κ := Fintype.card_pos_iff.mpr ⟨j₀⟩
@@ -978,16 +972,21 @@ coordinate satisfying `(Fintype.card κ : K) * κBound + 1 ≤ sTilde i`. -/
 theorem exists_tardos_dual_slack_ge {ι κ K : Type*} [Fintype ι] [Fintype κ]
     [Field K] [LinearOrder K] [IsStrictOrderedRing K] [FloorRing K]
     {A : Matrix ι κ K} {p sTilde : κ → K} {yTilde : ι → K} {κBound : K}
-    (hκ_pos : 0 < κBound) (hp_ker : A *ᵥ p = 0) (hp_ne : p ≠ 0)
-    (hsTilde_nonneg : 0 ≤ sTilde)
+    (hp_ker : A *ᵥ p = 0) (hp_ne : p ≠ 0) (hsTilde_nonneg : 0 ≤ sTilde)
     (hDualTilde : Aᵀ *ᵥ yTilde + sTilde = fun j => (tardosCeilObj κBound p j : K)) :
     ∃ i : κ, (Fintype.card κ : K) * κBound + 1 ≤ sTilde i := by
   set n : ℕ := Fintype.card κ
   obtain ⟨hpMax_pos, j₀, hj₀_max⟩ := exists_abs_eq_vecInfNorm_of_ne_zero hp_ne
   have hn_pos : 0 < n := Fintype.card_pos_iff.mpr ⟨j₀⟩
+  by_cases hle : (n : K) * κBound + 1 ≤ 0
+  · exact ⟨j₀, hle.trans (hsTilde_nonneg j₀)⟩
+  have hκ1_pos : 0 < (n : K) * κBound + 1 := lt_of_not_ge hle
   set M : K := tardosScale n κBound
   have hM_pos : 0 < M := by
-    dsimp only [M, tardosScale]
+    have hMeq : M = (n : K) * ((n : K) * κBound + 1) + (n : K) := by
+      dsimp only [M, tardosScale]
+      ring
+    rw [hMeq]
     positivity
   set cT : κ → K := fun j => (tardosCeilObj κBound p j : K)
   let r : κ → K := fun j => cT j - (M / vecInfNorm p) * p j
@@ -1034,7 +1033,8 @@ theorem exists_tardos_dual_slack_ge {ι κ K : Type*} [Fintype ι] [Fintype κ]
 (`c - p ∈ range Aᵀ`) and solving the rounded integer-objective LP with
 `cTilde j = tardosCeilObj κBound p j` guarantees:
 1. `|(cTilde j : K)| ≤ tardosScale n κBound + 1` (completely independent of `b` and `c`),
-2. `∃ i, n * κBound + 1 ≤ sTilde i` at any rounded dual feasible `sTilde`, and
+2. `∃ i, n * κBound + 1 ≤ sTilde i` at any rounded dual feasible `sTilde` (see
+   `tardosCeilObj_abs_le` and `exists_tardos_dual_slack_ge` for the standalone bounds), and
 3. for every optimal primal-dual pair `(xStar, yStar, sStar)` of the *unrounded* LP `(A, b, c)`,
    every coordinate `i` with `n * κBound < sTilde i` satisfies `xStar i = 0`. -/
 theorem tardos_ceil_round_fixes_variable {ι κ K : Type*} [Fintype ι] [Fintype κ]
@@ -1058,8 +1058,8 @@ theorem tardos_ceil_round_fixes_variable {ι κ K : Type*} [Fintype ι] [Fintype
       (∀ i : κ, (n : K) * κBound < sTilde i → xStar i = 0) := by
   intro n
   have hκ_pos : 0 < κBound := zero_lt_one.trans_le hκ.left
-  refine ⟨tardosCeilObj_abs_le hκ_pos hp_ne,
-    exists_tardos_dual_slack_ge hκ_pos hp_ker hp_ne hsTilde_nonneg hDualTilde, fun i hsi => ?_⟩
+  refine ⟨tardosCeilObj_abs_le hκ_pos.le hp_ne,
+    exists_tardos_dual_slack_ge hp_ker hp_ne hsTilde_nonneg hDualTilde, fun i hsi => ?_⟩
   obtain ⟨hpMax_pos, j₀, -⟩ := exists_abs_eq_vecInfNorm_of_ne_zero hp_ne
   have hn_pos : 0 < n := Fintype.card_pos_iff.mpr ⟨j₀⟩
   set M : K := tardosScale n κBound
