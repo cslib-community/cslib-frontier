@@ -7,12 +7,10 @@ Authors: Karn Seth, Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.MPC.Advantage
 import CslibFrontier.Crypto.Protocols.MPC.AllToAllConcrete
 import CslibFrontier.Crypto.Protocols.MPC.BGW
 import CslibFrontier.Crypto.Protocols.MPC.Beaver
 import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring.Concrete
-import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 import CslibFrontier.Crypto.Protocols.MPC.DaBit.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.Malicious.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW.ActiveSeparation
