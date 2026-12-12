@@ -11,9 +11,12 @@ public import CslibFrontier.Computability.Circuit.Frontier.Compiler
 public import CslibFrontier.Computability.Circuit.Frontier.Demand
 public import CslibFrontier.Computability.Circuit.Linearize
 public import CslibFrontier.Foundations.Data.Matrix.TotallyRegular
+public import Mathlib.LinearAlgebra.Quotient.Basic
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Foundations.Data.Nat.IntermediateValue
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.FieldTheory.Finiteness
+import Mathlib.Tactic.Abel
 
 /-!
 # The frontier lower bound for linear maps
@@ -79,6 +82,9 @@ computing a totally regular map `F^N → F^N` has `s` inner gates with
   to finite fields with any basis, to any field with the affine basis, and to infinite fields with
   polynomial operations.
 
+* `Cslib.Circuits.Frontier.ncard_affine_compatibilityRows` counts distinct nonempty rows
+  of an affine constraint after eliminating the internal columns.
+
 ## References
 
 * [L. G. Valiant, *Graph-theoretic arguments in low-level complexity*][Valiant1977]
@@ -135,6 +141,65 @@ theorem Circuit.linearCapacity_affine {F : Type*} [Field F] (c : Circuit (affine
 end Capacity
 
 namespace Frontier
+
+/-- Original affine cut formula. In a consistent system with left map `L`, right map `R`
+and internal column space `C`, the distinct nonempty sets of compatible right assignments
+are counted by the intersection of the two images in the quotient by `C`. -/
+theorem ncard_affine_compatibilityRows {F X Y Z : Type*} [Field F] [Fintype F]
+    [AddCommGroup X] [Module F X] [AddCommGroup Y] [Module F Y]
+    [AddCommGroup Z] [Module F Z] [FiniteDimensional F Z]
+    (L : X →ₗ[F] Z) (R : Y →ₗ[F] Z) (C : Submodule F Z) (b : Z)
+    (h : ∃ x y, L x + R y - b ∈ C) :
+    {s : Set Y | s.Nonempty ∧ ∃ x, s = {y | L x + R y - b ∈ C}}.ncard =
+      Fintype.card F ^ Module.finrank F
+        (LinearMap.range (C.mkQ.comp L) ⊓ LinearMap.range (C.mkQ.comp R) : Submodule F _) := by
+  let A := C.mkQ.comp L
+  let B := C.mkQ.comp R
+  let D := LinearMap.range A ⊓ LinearMap.range B
+  have compat (x y) : L x + R y - b ∈ C ↔ A x + B y = C.mkQ b := by
+    simp only [← Submodule.Quotient.eq C, ← C.mkQ_apply, map_add, A, B, LinearMap.comp_apply]
+  obtain ⟨x₀, y₀, h₀⟩ := h
+  have base := (compat x₀ y₀).mp h₀
+  let row (d : D) := {y | A x₀ + d.val + B y = C.mkQ b}
+  have nonempty (d : D) : (row d).Nonempty := by
+    obtain ⟨v, hv⟩ := LinearMap.mem_range.mp d.property.2
+    refine ⟨y₀ - v, ?_⟩
+    change A x₀ + d.val + B (y₀ - v) = C.mkQ b
+    rw [map_sub, hv, ← base]
+    abel
+  have inj : Function.Injective row := by
+    intro d e he
+    obtain ⟨y, hy⟩ := nonempty d
+    have hy' : y ∈ row e := he ▸ hy
+    change A x₀ + d.val + B y = C.mkQ b at hy
+    change A x₀ + e.val + B y = C.mkQ b at hy'
+    exact Subtype.ext (add_left_cancel (add_right_cancel (hy.trans hy'.symm)))
+  have eqrow (d : D) (x : X) (hx : A x₀ + d.val = A x) :
+      row d = {y | L x + R y - b ∈ C} := by
+    ext y
+    simp only [row, Set.mem_setOf_eq, compat, hx]
+  have rows : {s : Set Y | s.Nonempty ∧ ∃ x, s = {y | L x + R y - b ∈ C}} =
+      Set.range row := by
+    ext s
+    constructor
+    · rintro ⟨hne, x, rfl⟩
+      obtain ⟨y, hy⟩ := hne
+      have hxy := (compat x y).mp hy
+      have hr : B (y₀ - y) = A x - A x₀ := by
+        rw [map_sub]
+        calc B y₀ - B y = (A x₀ + B y₀) - (A x₀ + B y) := by abel
+          _ = A x - A x₀ := by
+            rw [base, ← hxy]
+            abel
+      let d : D := ⟨A x - A x₀, ⟨⟨x - x₀, map_sub A x x₀⟩, ⟨y₀ - y, hr⟩⟩⟩
+      refine ⟨d, eqrow d x ?_⟩
+      dsimp only [d]
+      abel
+    · rintro ⟨d, rfl⟩
+      obtain ⟨u, hu⟩ := LinearMap.mem_range.mp d.property.1
+      exact ⟨nonempty d, x₀ + u, eqrow d _ (by rw [map_add, hu])⟩
+  rw [rows, Set.ncard_range_of_injective inj, Module.natCard_eq_pow_finrank (K := F),
+    Nat.card_eq_fintype_card]
 
 /-! ### Directed edge cuts -/
 
