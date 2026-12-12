@@ -316,13 +316,14 @@ private theorem getDigit_space :
   (sumElim (budget_optionSome (budget_id (enc := encDig) (.refl _)))
     (budget_const none)).of_enc_eq (by rintro (d | r) <;> rfl)
 
-private def passed {B : Type} (r : RoutedReply B k) : Bool := (getDigit r).any (· == toDig 1)
+/-- Only the signed digit one authorizes the scoped detector rank read. -/
+def digitGuardAccepted {B : Type} (r : RoutedReply B k) : Bool := (getDigit r).any (· == toDig 1)
 
 private theorem passed_space :
-    ComputableInSpace (passed (k := k)) answer encBool fun x => (answer x).length :=
+    ComputableInSpace (digitGuardAccepted (k := k)) answer encBool fun x => (answer x).length :=
   (budget_comp_linear (optionElim (encA := encDig) (encE := encBool) false
     (of_finite (· == toDig 1))) getDigit_space).of_enc_eq fun q => by
-      cases h : getDigit q <;> simp [passed, h]
+      cases h : getDigit q <;> simp [digitGuardAccepted, h]
 
 private def checkRequest : VectorPrefixRequest := ⟨.check, none⟩
 
@@ -335,7 +336,7 @@ private def digitBody (walk scale rounds : ℕ) :
 private def digitController (walk scale rounds : ℕ) :
     Proc params cmd answer answer :=
   (digitBody (m := m) e walk scale rounds).askGuard (.inr (.inr checkRequest))
-    (.inl zeroDig) passed (passed_space (K := K) (capacity := capacity) (k := k))
+    (.inl zeroDig) digitGuardAccepted (passed_space (K := K) (capacity := capacity) (k := k))
 
 private theorem digitController_saves (walk scale rounds : ℕ)
     (base : RPar) (roof : ℕ) (owner : Context m) (site : DetectorSite)
@@ -348,7 +349,7 @@ private theorem digitController_saves (walk scale rounds : ℕ)
           detectorRankEntry e K capacity walk scale rounds roof owner site waiting = some entry := by
   intro proc z q saved
   rcases Proc.askGuard_saves (digitBody (m := m) e walk scale rounds)
-      (.inr (.inr checkRequest)) (.inl zeroDig) passed
+      (.inr (.inr checkRequest)) (.inl zeroDig) digitGuardAccepted
       (passed_space (K := K) (capacity := capacity) (k := k)) saved with h | ⟨f, hs, hlen⟩
   · exact .inl h
   · let rank := detectorRankEntryProc (m := m) e K capacity walk scale rounds k
@@ -1051,6 +1052,89 @@ theorem system_vector_child (a : α) (r : VectorPrefixRequest) :
       obtain ⟨entry, history⟩ := seed
       rfl
 
+/-- A check issued by an active vector caller retains its selected operand.
+It returns the cursor test with the state unchanged, and an occupied word
+rejects before the walk is used. -/
+theorem system_check_child_body (a : α) (frame : (detectorStack).Frame)
+    (waiting : List (detectorStack).Frame) (word cursor : ℕ) (memory : C) :
+    let S := (detectorStack)
+    let (_, _, parent, site, current) := S.par ((frame.1, waiting), a)
+    let accepted := (current.operandPlan walk).any fun plan =>
+      parent.row.any fun row =>
+        (site.vector row.portCall).walkFits parent.modulus m plan.digit.walk.word cursor
+    current.call ≠ .noop →
+    S.body (((((.inr (.inr ⟨.check, none⟩), none), none), frame :: waiting),
+      word, cursor, memory), a) =
+      (.inr (.inl (if word = 0 ∧ accepted then toDig 1 else zeroDig)), word, cursor, memory) := by
+  intro S
+  let args := S.par ((frame.1, waiting), a)
+  rcases hr : args with ⟨base, cap, parent, site, current⟩
+  have unfoldArgs : S.par ((frame.1, waiting), a) = (base, cap, parent, site, current) := hr
+  rw [unfoldArgs]
+  intro active
+  have child := system_vector_child ec e P idle owner ownerSpace roof roofSpace a
+    ⟨.check, none⟩ frame waiting
+  rw [unfoldArgs] at child
+  specialize child active
+  have checkKind : S.kind (.inr (.inr ⟨.check, none⟩)) = none := by
+    simp [S, system, kind, prefixKind, VectorPrefixProcKind.ofCall_check]
+  rw [S.body_leaf_of_kind checkKind]
+  change (let (_, _, owner', site', ctx) := S.par ((.inr (.inr ⟨.check, none⟩),
+      frame :: waiting), a)
+    (Sum.inr (Sum.inl (checkWalk walk owner' site' ctx word cursor)),
+      word, cursor, memory)) = _
+  rw [child]
+  change (Sum.inr (Sum.inl (checkWalk walk parent site
+    (current.step 1 ⟨.check, none⟩) word cursor)), word, cursor, memory) = _
+  simp only [checkWalk, VectorPrefixContext.call, VectorPrefixContext.step_request,
+    isCheck, Bool.true_and, decide_eq_true_eq, VectorPrefixContext.operandPlan_step_check]
+  cases current.operandPlan walk <;> cases parent.row <;> simp [ite_and]
+
+/-- The guarded digit controller's tag on the detector stack. -/
+def digitKind : (detectorStack).κ := by
+  exact Sum.inr (Sum.inr ())
+
+/-- The installed detector digit first checks the cursor. A failed check
+returns zero. On success it uses the rank entry reconstructed at this request. -/
+theorem system_digit_runsTo
+    (a : α) (r : VectorPrefixRequest) (waiting : List (detectorStack).Frame)
+    (state : ℕ × ℕ × C)
+    (oracle : Request baseQ → (ℕ × ℕ × C) → RoutedReply kindReply k × ℕ × ℕ × C) :
+    let S := (detectorStack)
+    let args := S.par ((.inr (.inr r), waiting), a)
+    let proc := S.proc (digitKind ec e P idle owner ownerSpace roof roofSpace)
+    let guard := oracle (.inr (.inr ⟨.check, none⟩)) state
+    let out :=
+      if digitGuardAccepted guard.1 then
+        match args with
+        | (_, cap, parent, site, current) =>
+          (detectorRankEntry e K capacity walk scale rounds cap parent site current).elim
+            (.inl zeroDig, guard.2) (fun entry => oracle (.inl (.inr (.inl entry))) guard.2)
+      else (.inl zeroDig, guard.2)
+    proc.RunsTo args oracle (proc.start args, none) state out := by
+  intro S args proc guard out
+  let digit := digitController (m := m) (ep := ep) (K := K) (capacity := capacity)
+    (k := k) e walk scale rounds
+  have ran := digit.runsTo_raw args oracle state
+  have result : (digit.script args).run oracle state = out := by
+    change (((digitBody (m := m) e walk scale rounds).askGuard _
+      (.inl zeroDig) digitGuardAccepted _).script args).run oracle state = out
+    rw [Proc.askGuard_script, Script.run_ask]
+    let body := digitBody (m := m) (ep := ep) (K := K) (capacity := capacity)
+      (k := k) e walk scale rounds
+    change (if digitGuardAccepted guard.1 then body.script args
+      else .ret (.inl zeroDig)).run oracle guard.2 = out
+    by_cases ok : digitGuardAccepted guard.1 = true
+    · simp only [out, ok, ↓reduceIte]
+      rcases split : args with ⟨base, cap, parent, site, current⟩
+      change (((detectorRankEntryProc (m := m) e K capacity walk scale rounds k).script
+        (cap, parent, site, current)).mapAsk Sum.inl).run oracle guard.2 = _
+      rw [Proc.run_mapAsk Sum.inl _ (fun _ _ => rfl)]
+      exact detectorRankEntryProc_run e K capacity walk scale rounds k cap parent site current
+        (fun q => oracle (.inl q)) guard.2
+    · simp [out, ok, Script.run_ret]
+  exact result ▸ ran
+
 /-- The guarded digit saves either the tag-only check or the scoped rank request.
 In the rank branch the charge includes the actual suspended frame, the binary place
 and relative operand, and a term linear in the drop from the parent row clock. -/
@@ -1066,12 +1150,14 @@ theorem system_digit_saved_charge (p : EstimatorParams) (N : ℕ) :
       let (_, cap, parent, site, current) := S.par ((q, waiting), a)
       let cost := (S.encFrame (q, some ⟨tag, z⟩)).length + 1 + 2 * (cmd child).length
       (child = .inr (.inr ⟨.check, none⟩) ∧ cost ≤ 2 * (cmd q).length + B) ∨
-        ∃ plan entry, current.operandPlan walk = some plan ∧
+        ∃ lower entry,
+          RankTallyParams.replayDetector walk scale rounds cap parent site current = some lower ∧
           detectorRankEntry e K capacity walk scale rounds cap parent site current = some entry ∧
           child = .inl (.inr (.inl entry)) ∧
+          lower.owner.rowBudget + current.slack ≤ parent.rowBudget ∧
           cost ≤ 2 * (cmd q).length + 4 * (encNat current.place).length +
             4 * (encOption encIndexedDigitOffset current.pending).length +
-            B * (parent.rowBudget - plan.digit.walk.clock + 1) := by
+            B * (parent.rowBudget - lower.owner.rowBudget + 1) := by
   intro S
   let _ := S.finite
   obtain ⟨D, bound⟩ := detectorRankEntry_length_le (m := m) e p K capacity walk scale rounds N
@@ -1096,13 +1182,18 @@ theorem system_digit_saved_charge (p : EstimatorParams) (N : ℕ) :
     change ((S.proc (.inr (.inr ()))).enc z).length = 0 at hz
     unfold fixed
     omega
-  · obtain ⟨plan, hp, hsize⟩ := bound he
-    refine .inr ⟨plan, entry, hp, he, rfl, ?_⟩
+  · obtain ⟨lower, actual, replayed, found, _, _, _, _, clock, drop⟩ :=
+      detectorRankEntry_scope e p K capacity walk scale rounds N cap he
+    obtain ⟨plan, hp, hsize⟩ := bound he
+    have same := Option.some.inj (found.symm.trans hp)
+    subst plan
+    refine .inr ⟨lower, entry, replayed, he, rfl, drop, ?_⟩
+    rw [clock]
     change ((S.proc (.inr (.inr ()))).enc z).length = 1 at hz
     change (encRankEntry (encTerminalCall (ScoreStack.encRequest e K capacity) K) entry).length ≤
       _ at hsize
     simp only [encRequest, encRoutedRequest, encSum_inl, encSum_inr, List.length_cons]
-    have room : fixed ≤ fixed * (parent.rowBudget - plan.digit.walk.clock + 1) :=
+    have room : fixed ≤ fixed * (parent.rowBudget - actual.digit.walk.clock + 1) :=
       Nat.le_mul_of_pos_right fixed (Nat.succ_pos _)
     have overhead : 2 * (encFinite S.κ (.inr (.inr ()))).length + 15 ≤ fixed := by
       unfold fixed

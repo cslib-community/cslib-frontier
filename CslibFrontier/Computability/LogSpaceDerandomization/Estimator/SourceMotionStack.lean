@@ -19214,6 +19214,33 @@ noncomputable def detectorRankEntryProc (e : NumExpr RowOutputInput)
         (.inl zeroDig) (budget_optionIsSome h)
 
 open ScoreStack.BucketRank in
+/-- The rank entry script returns zero on rejection and forwards
+the selected rank call on acceptance. -/
+theorem detectorRankEntryProc_run {S : Type} (e : NumExpr RowOutputInput)
+    (K capacity walk scale rounds k roof : ℕ) (parent : Context m)
+    (site : DetectorSite) (waiting : VectorPrefixContext)
+    (oracle : RoutedRequest (TerminalCall (ScoreStack.StackRequest e K capacity) K) →
+      S → RoutedReply (ScoredTerminalReply K capacity) k × S) (s : S) :
+    let proc := detectorRankEntryProc (m := m) e K capacity walk scale rounds k
+    let x := (roof, parent, site, waiting)
+    (proc.script x).run oracle s =
+      (detectorRankEntry e K capacity walk scale rounds roof parent site waiting).elim
+        (.inl zeroDig, s) (fun entry => oracle (.inr (.inl entry)) s) := by
+  intro proc x
+  dsimp only [proc, detectorRankEntryProc]
+  rw [Proc.run_guard]
+  let entry := detectorRankEntry e K capacity walk scale rounds roof parent site waiting
+  change (if entry.isSome then _ else _) =
+    entry.elim (.inl zeroDig, s) (fun r => oracle (.inr (.inl r)) s)
+  cases h : entry with
+  | none => rfl
+  | some selected =>
+    simp only [Option.isSome_some, ↓reduceIte, Option.elim_some]
+    change oracle (.inr (.inl (entry.getD ⟨0, none⟩))) s = _
+    rw [h]
+    rfl
+
+open ScoreStack.BucketRank in
 /-- The selected rank call supplies the digit and state. A rejected digit never
 calls the rank evaluator and returns signed zero with the original state. -/
 theorem detectorRankEntryProc_runsTo {S : Type} (e : NumExpr RowOutputInput)
@@ -19227,22 +19254,8 @@ theorem detectorRankEntryProc_runsTo {S : Type} (e : NumExpr RowOutputInput)
       ((detectorRankEntry e K capacity walk scale rounds roof parent site waiting).elim
         (.inl zeroDig, s) (fun entry => oracle (.inr (.inl entry)) s)) := by
   intro proc x
-  have ran := proc.runsTo_raw x oracle s
-  suffices eq : (proc.script x).run oracle s =
-      (detectorRankEntry e K capacity walk scale rounds roof parent site waiting).elim
-        (.inl zeroDig, s) (fun entry => oracle (.inr (.inl entry)) s) from eq ▸ ran
-  dsimp only [proc, detectorRankEntryProc]
-  rw [Proc.run_guard]
-  let entry := detectorRankEntry e K capacity walk scale rounds roof parent site waiting
-  change (if entry.isSome then _ else _) =
-    entry.elim (.inl zeroDig, s) (fun r => oracle (.inr (.inl r)) s)
-  cases h : entry with
-  | none => rfl
-  | some selected =>
-    simp only [Option.isSome_some, ↓reduceIte, Option.elim_some]
-    change oracle (.inr (.inl (entry.getD ⟨0, none⟩))) s = _
-    rw [h]
-    rfl
+  exact (detectorRankEntryProc_run e K capacity walk scale rounds k roof parent site
+    waiting oracle s) ▸ proc.runsTo_raw x oracle s
 
 open ScoreStack.BucketRank in
 /-- A suspended detector has an empty local frame and issues its admitted rank entry. -/

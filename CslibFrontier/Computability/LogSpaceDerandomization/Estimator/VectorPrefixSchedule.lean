@@ -337,6 +337,12 @@ theorem length_step_le (lines : ℕ) (p : VectorPrefixContext) (q : VectorPrefix
 noncomputable def operandPlan (walk : ℕ) (p : VectorPrefixContext) : Option VecGroupDigitPlan :=
   vectorOperandPlan p.clock walk p.slack p.place p.pending
 
+/-- The state-reading check retains the operand selected by its caller. -/
+theorem operandPlan_step_check (walk lines : ℕ) (p : VectorPrefixContext) :
+    (p.step lines ⟨.check, none⟩).operandPlan walk = p.operandPlan walk := by
+  cases p
+  rfl
+
 /-- Bound the admitted operand clock, walk length and encoded place. -/
 theorem operandPlan_bounds (walk : ℕ) {p : VectorPrefixContext} {plan : VecGroupDigitPlan}
     (h : p.operandPlan walk = some plan) :
@@ -576,6 +582,9 @@ def ofCall : VectorPrefixCall → Option VectorPrefixProcKind
   | .group => some .group
   | .operand => some .operand
   | .check | .digit | .noop => none
+
+/-- The walk check is handled by the state-reading leaf. -/
+theorem ofCall_check : ofCall .check = none := by simp [ofCall]
 
 private noncomputable def prefixSumProc :
     Proc encVectorPrefixContext encVectorPrefixRequest encDig encDig :=
