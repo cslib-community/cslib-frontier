@@ -8408,6 +8408,7 @@ public import CslibFrontier.Computability.Interactive.ToIP
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Stage0
 public import CslibFrontier.Tactic.DecideStepBand
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
+public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Prediction.Single
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.List
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.HasseCharTwoOrdinary

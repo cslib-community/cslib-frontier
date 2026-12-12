@@ -27,6 +27,7 @@ terminal product.
 
 The bound is linear in the predictor size. The additional circuit work is linear in
 the total input length for bounded error count, and includes a factor of `d` in general.
+For one guaranteed agreement a prefix scan gives linear overhead even as `d` grows.
 This is a finite transfer inequality. A lower bound for the joint volume is separate.
 -/
 
@@ -126,25 +127,22 @@ private theorem terminal (R : Type*) [CommRing R] (d : ℕ) (f : (Fin L → Bool
     hv.trans (Nat.mul_le_mul_left _ hvol), fun v => ?_⟩
   simp only [he, hc, hb]
 
-/-- Joint trivalent tensor-power realization from an actual predictor and one exact circuit.
-A predictor on `d + r` blocks may err on any `d` of them. Each transition consumes `r` fresh
-blocks, and only the last state needs the exact circuit on its `d` slots. -/
-public theorem exists_tensorPower_of_predictor (R : Type*) [CommRing R]
-    (c : Circuit (fullSignature 2 Bool) n k) (order : Fin k ≃ Fin d ⊕ Fin r)
-    (layout : Fin d × Fin L ⊕ Fin r × Fin L ≃ Fin n)
+private theorem exists_tensorPower_of_transition (R : Type*) [CommRing R]
+    (order : Fin k ≃ Fin d ⊕ Fin r) (layout : Fin d × Fin L ⊕ Fin r × Fin L ≃ Fin n)
     (f : (Fin L → Bool) → Bool) (pad : Fin L → Bool) (hf : f pad = true)
-    (hp : ∀ x, hammingDist (fun j => f (x ∘ blockIndex order layout j))
-      (c.eval fullInterpretation x) ≤ d)
     (b : Circuit (fullSignature 2 Bool) L 1) (hb : ∀ x, b.eval fullInterpretation x 0 = f x)
-    (t : ℕ) :
+    (t : ℕ) {V E : Type} [Fintype V] [Fintype E] [DecidableEq E] {budget : ℕ}
+    (N : OpenBitNetwork R (Fin d × Fin L ⊕ Fin n) V E) (hn : N.Trivalent)
+    (hv : N.volume ≤ budget) (hc : ∀ x,
+      (∑ y : Fin d × Fin L → Bool, N.contraction (Sum.elim y x) *
+        ∏ j : Fin d, if f (fun i => y (j, i)) then (1 : R) else 0) =
+          ∏ j, if f (x ∘ blockIndex order layout j) then (1 : R) else 0) :
     ∃ (U G : Type) (_ : Fintype U) (_ : Fintype G) (_ : DecidableEq G)
-      (N : OpenBitNetwork R (Fin t × Fin r × Fin L) U G), N.Trivalent ∧
-        N.volume + (t + 1) * (d * L) ≤
-          t * transitionBound n k d L c.size + d * (2 * L + 8 * b.size + 5) ∧
-        ∀ u, N.contraction u =
+      (M : OpenBitNetwork R (Fin t × Fin r × Fin L) U G), M.Trivalent ∧
+        M.volume + (t + 1) * (d * L) ≤
+          t * budget + d * (2 * L + 8 * b.size + 5) ∧
+        ∀ u, M.contraction u =
           ∏ a, ∏ j, if f (fun i => u (a, j, i)) then (1 : R) else 0 := by
-  obtain ⟨_, _, _, _, _, N, hn, hv, hc⟩ :=
-    exists_prediction_network R c d (blockIndex order layout) f pad hf hp
   let e := Equiv.sumCongr (Equiv.refl (Fin d × Fin L)) layout
   obtain ⟨A, ha, va, ea⟩ := N.exists_reindex hn e
   obtain ⟨_, _, _, _, _, B, ht, vb, eb⟩ := terminal R d f b hb
@@ -166,6 +164,27 @@ public theorem exists_tensorPower_of_predictor (R : Type*) [CommRing R]
   have := Nat.add_le_add (Nat.mul_le_mul_left t hv) vb
   lia
 
+/-- Joint trivalent tensor-power realization from an actual predictor and one exact circuit.
+A predictor on `d + r` blocks may err on any `d` of them. Each transition consumes `r` fresh
+blocks, and only the last state needs the exact circuit on its `d` slots. -/
+public theorem exists_tensorPower_of_predictor (R : Type*) [CommRing R]
+    (c : Circuit (fullSignature 2 Bool) n k) (order : Fin k ≃ Fin d ⊕ Fin r)
+    (layout : Fin d × Fin L ⊕ Fin r × Fin L ≃ Fin n)
+    (f : (Fin L → Bool) → Bool) (pad : Fin L → Bool) (hf : f pad = true)
+    (hp : ∀ x, hammingDist (fun j => f (x ∘ blockIndex order layout j))
+      (c.eval fullInterpretation x) ≤ d)
+    (b : Circuit (fullSignature 2 Bool) L 1) (hb : ∀ x, b.eval fullInterpretation x 0 = f x)
+    (t : ℕ) :
+    ∃ (U G : Type) (_ : Fintype U) (_ : Fintype G) (_ : DecidableEq G)
+      (N : OpenBitNetwork R (Fin t × Fin r × Fin L) U G), N.Trivalent ∧
+        N.volume + (t + 1) * (d * L) ≤
+          t * transitionBound n k d L c.size + d * (2 * L + 8 * b.size + 5) ∧
+        ∀ u, N.contraction u =
+          ∏ a, ∏ j, if f (fun i => u (a, j, i)) then (1 : R) else 0 := by
+  obtain ⟨_, _, _, _, _, N, hn, hv, hc⟩ :=
+    exists_prediction_network R c d (blockIndex order layout) f pad hf hp
+  exact exists_tensorPower_of_transition R order layout f pad hf b hb t N hn hv hc
+
 /-- Joint volume bound from an actual predictor and one exact circuit. A predictor
 on `d + r` blocks may err on any `d` of them. Each transition consumes `r` fresh
 blocks, and only the last state needs the exact circuit on its `d` slots. The minimum
@@ -183,6 +202,64 @@ public theorem minTrivalentVolume_le_of_predictor (R : Type*) [CommRing R]
         t * transitionBound n k d L c.size + d * (2 * L + 8 * b.size + 5) := by
   obtain ⟨_, _, _, _, _, N, hn, hv, hN⟩ :=
     exists_tensorPower_of_predictor R c order layout f pad hf hp b hb t
+  have hmin := OpenBitNetwork.minTrivalentVolume_le _ N hn hN
+  lia
+
+/-- Joint trivalent tensor-power realization with linear overhead from one guaranteed agreement.
+A mask of predictions has one private bit per block. The circuit deletes its first mark and
+leaves only `d` slots to be processed by the next transition. -/
+public theorem exists_tensorPower_of_one_agreement (R : Type*) [CommRing R]
+    (c : Circuit (fullSignature 2 Bool) n (d + 1)) (order : Fin (d + 1) ≃ Fin d ⊕ Fin 1)
+    (layout : Fin d × Fin L ⊕ Fin 1 × Fin L ≃ Fin n)
+    (f : (Fin L → Bool) → Bool) (pad : Fin L → Bool) (hf : f pad = true)
+    (hp : ∀ x, ∃ j, c.eval fullInterpretation x j = f (x ∘ blockIndex order layout j))
+    (b : Circuit (fullSignature 2 Bool) L 1) (hb : ∀ x, b.eval fullInterpretation x 0 = f x)
+    (t : ℕ) :
+    ∃ (U G : Type) (_ : Fintype U) (_ : Fintype G) (_ : DecidableEq G)
+      (N : OpenBitNetwork R (Fin t × Fin 1 × Fin L) U G), N.Trivalent ∧
+        N.volume + (t + 1) * (d * L) ≤
+          t * (8 * c.size + 2 * n + 38 * (d * L) + 25 * (d + 1) + 29) +
+            d * (2 * L + 8 * b.size + 5) ∧
+        ∀ u, N.contraction u =
+          ∏ a, ∏ j, if f (fun i => u (a, j, i)) then (1 : R) else 0 := by
+  let index := blockIndex order layout
+  let input := Fintype.equivFin (Fin n ⊕ Fin (d + 1))
+  let output := Fintype.equivFin (Fin d × Fin L ⊕ Unit)
+  obtain ⟨v, hv, he⟩ := exists_eraseFirst_circuit c pad index input output
+  let payload := fun (x : Fin n → Bool) (g : Fin (d + 1) → Bool) (ji : Fin d × Fin L) =>
+    eraseFirst pad (fun j => x ∘ index j) g ji.1 ji.2
+  let accept := fun x (g : Fin (d + 1) → Bool) =>
+    seen g (d + 1) && good (c.eval fullInterpretation x) g (d + 1)
+  have hs (x g) : v.eval fullInterpretation (Sum.elim x g ∘ input.symm) ∘ output =
+      Sum.elim (payload x g) (fun _ => accept x g) := by
+    have h := he (Sum.elim x g ∘ input.symm)
+    simp only [Function.comp_apply, Equiv.symm_apply_apply, Sum.elim_inl, Sum.elim_inr] at h
+    exact h
+  obtain ⟨_, _, _, _, _, N, hn, hvol, hc⟩ :=
+    exists_weighted_output_network v fullInterpretation v.fanInAtMost_fullSignature
+      input output (maskSign R) payload accept hs
+  refine exists_tensorPower_of_transition R order layout f pad hf b hb t N hn ?_ (fun x => ?_)
+  · simp only [Fintype.card_sum, Fintype.card_fin, Fintype.card_prod, Fintype.card_unit] at hv hvol
+    lia
+  · rw [hc]
+    exact sum_eraseFirst R f pad (fun j => x ∘ index j) _ hf (hp x)
+
+/-- One agreement suffices for linear overhead in the input length and block count.
+A mask of predictions has one private bit per block. The circuit deletes its first
+mark and leaves only `d` slots to be processed by the next transition. -/
+public theorem minTrivalentVolume_le_of_one_agreement (R : Type*) [CommRing R]
+    (c : Circuit (fullSignature 2 Bool) n (d + 1)) (order : Fin (d + 1) ≃ Fin d ⊕ Fin 1)
+    (layout : Fin d × Fin L ⊕ Fin 1 × Fin L ≃ Fin n)
+    (f : (Fin L → Bool) → Bool) (pad : Fin L → Bool) (hf : f pad = true)
+    (hp : ∀ x, ∃ j, c.eval fullInterpretation x j = f (x ∘ blockIndex order layout j))
+    (b : Circuit (fullSignature 2 Bool) L 1) (hb : ∀ x, b.eval fullInterpretation x 0 = f x)
+    (t : ℕ) :
+    OpenBitNetwork.minTrivalentVolume (fun u : Fin t × Fin 1 × Fin L → Bool =>
+      ∏ a, ∏ j, if f (fun i => u (a, j, i)) then (1 : R) else 0) + (t + 1) * (d * L) ≤
+        t * (8 * c.size + 2 * n + 38 * (d * L) + 25 * (d + 1) + 29) +
+          d * (2 * L + 8 * b.size + 5) := by
+  obtain ⟨_, _, _, _, _, N, hn, hv, hN⟩ :=
+    exists_tensorPower_of_one_agreement R c order layout f pad hf hp b hb t
   have hmin := OpenBitNetwork.minTrivalentVolume_le _ N hn hN
   lia
 
