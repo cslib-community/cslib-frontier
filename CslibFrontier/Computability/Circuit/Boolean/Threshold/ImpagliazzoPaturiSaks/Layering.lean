@@ -10,7 +10,6 @@ module
 public import
     CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.LayeredBound
 public import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Making threshold circuits layered

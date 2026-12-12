@@ -12,7 +12,6 @@ public import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -81,7 +80,7 @@ private theorem sum_fin_mod (d M : ℕ) (hd : 0 < d) (hdM : d ∣ M) (G : ℕ �
     congr 1
     rw [Nat.add_mod, Nat.mul_mod_right, zero_add, Nat.mod_mod, Nat.mod_eq_of_lt ht]
 
-section KernL52
+section CoreLemma52
 
 variable (f : BitString n → Bool) (β ρ0 : BitString n) (K : Finset (Fin n))
 
@@ -160,7 +159,7 @@ private theorem weighted_bad_le {h : BitString n → Bool} (hm : Monotone h)
         rw [hch, he, hc]
         ring
 
-end KernL52
+end CoreLemma52
 
 /-! ### The process -/
 
@@ -174,7 +173,7 @@ abbrev Outcome (n m : ℕ) := Lots n m × (Fin m → Choice n)
 /-- A fixed default choice for a gate. -/
 @[expose] def choice0 : Choice n := (1, ⟨0, Nat.factorial_pos _⟩)
 
-section Verfahren
+section RandomProcess
 
 variable (S : Fin m → Finset (Fin n)) (L : ℕ)
 
@@ -366,7 +365,7 @@ private theorem sum_fiber_eq (h : Fin m)
       simp only [key, Function.update_idem, Function.update_eq_self]
   · exact fun _ _ => rfl
 
-end Verfahren
+end RandomProcess
 
 
 
@@ -412,7 +411,7 @@ private theorem constOn_congr {f : BitString n → Bool} {S F F' : Finset (Fin n
   · exact dir F' F ρ' ρ (fun x hx => (hFF x hx).symm)
       (fun x hx hxF => (hρ x hx (fun h => hxF ((hFF x hx).1 h))).symm)
 
-section Faser
+section Fibers
 
 variable (S : Fin m → Finset (Fin n)) (L : ℕ) (h : Fin m)
   (ξ : (Fin n → Option (Option (Fin m))) × (Fin m → Choice n))
@@ -547,7 +546,7 @@ private theorem build_weight (hU : U ⊆ keySet ξ) :
       simp [build, hx', hxU, lotWeight]
     rw [h1, h2, mul_one]
 
-end Faser
+end Fibers
 
 section Lemma52
 

@@ -63,7 +63,7 @@ variable {n m : ℕ}
   ∃ T : Finset (Fin n), T.card ≤ 1 ∧
     ∀ α α', AgreesOff F ρ α → AgreesOff F ρ α' → (∀ x ∈ T, α x = α' x) → f α = f α'
 
-section Gewichte
+section Weights
 
 variable (S : Fin m → Finset (Fin n)) (L : ℕ)
 
@@ -133,9 +133,9 @@ private theorem weight_free (x : Fin n) :
   rw [e1, e2, ← mul_prod_erase univ _ (mem_univ x)]
   ring
 
-end Gewichte
+end Weights
 
-section Haupt
+section FinalFree
 
 variable (S : Fin m → Finset (Fin n)) (L : ℕ) (f : Fin m → BitString n → Bool)
     (β : Fin m → BitString n)
@@ -243,9 +243,9 @@ theorem atMostOneFree_finalFree (hS : ∀ i α α', (∀ x ∈ S i, α x = α' x
     push Not at hc
     exact hc α α' (herw α h1) (herw α' h2)
 
-end Haupt
+end FinalFree
 
-section Mittel
+section Averaging
 
 variable (S : Fin m → Finset (Fin n)) (f : Fin m → BitString n → Bool) (β : Fin m → BitString n)
   (hh : Fin m → BitString n → Bool) (hm : ∀ i, Monotone (hh i))
@@ -398,7 +398,7 @@ theorem main_lemma (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card ≤ n * k)
   rw [← mul_sum, ← mul_sum] at this
   exact absurd key3 (not_le.2 this)
 
-end Mittel
+end Averaging
 
 
 section Relative

@@ -7,10 +7,10 @@ Authors: Alexej Hörner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.Layering
-public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.WireBound
+public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.LayeredBound
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwo
-public import CslibFrontier.Computability.Circuit.Depth
+import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.Layering
+import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.WireBound
 public import CslibFrontier.Computability.Circuit.FanIn
 
 /-!

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.Subcube
 public import Mathlib.Data.Fintype.Perm
-public import Mathlib.Data.Finset.Powerset
+import Mathlib.Data.Finset.Powerset
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -163,7 +163,7 @@ private def middleBlock (K : Finset (Fin n)) (π : Equiv.Perm (Fin n)) (b i : �
 private theorem middleBlock_subset (K : Finset (Fin n)) (π : Equiv.Perm (Fin n)) (b i : ℕ) :
     middleBlock K π b i ⊆ K := fun _ hx => firstIn_subset K π _ (mem_sdiff.1 hx).1
 
-section Kern
+section Core
 
 variable (f : BitString n → Bool) (β ρ0 : BitString n) (K : Finset (Fin n))
 
@@ -268,7 +268,7 @@ private theorem card_bad_cuts_le {h : BitString n → Bool} (hm : Monotone h)
       rw [Nat.card_Ico]
       omega
 
-end Kern
+end Core
 
 /-! ### Permutations with prescribed parts -/
 
@@ -436,7 +436,7 @@ private theorem map_reorder_symm {Q P : Finset (Fin n)} {b i : ℕ}
   rw [mem_map_equiv, Equiv.symm_symm]
   exact reorder_mem_iff h y
 
-section Tausch
+section Swap
 
 variable (f : BitString n → Bool) (β ρ0 : BitString n) (K : Finset (Fin n))
 
@@ -567,7 +567,7 @@ theorem sum_bad_le {h : BitString n → Bool} (hm : Monotone h) (hf : ∀ α, f 
         rw [sum_const, card_univ, Fintype.card_perm, Fintype.card_fin, smul_eq_mul]
         ring
 
-end Tausch
+end Swap
 
 
 end Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks
