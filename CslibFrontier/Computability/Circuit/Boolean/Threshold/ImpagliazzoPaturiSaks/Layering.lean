@@ -76,12 +76,14 @@ variable (C : LeveledCircuit n R) (d : ℕ) (c : R)
 variable {C} in
 private theorem NeedsGate.mono {j : Fin C.N} {m m' : ℕ} (h : C.NeedsGate j m)
     (hm : m' ≤ m) : C.NeedsGate j m' :=
-  let ⟨i, h1, h2⟩ := h; ⟨i, h1, by omega⟩
+  let ⟨i, h1, h2⟩ := h
+  ⟨i, h1, by omega⟩
 
 variable {C} in
 private theorem NeedsInput.mono {x : Fin n} {m m' : ℕ} (h : C.NeedsInput x m)
     (hm : m' ≤ m) : C.NeedsInput x m' :=
-  let ⟨i, h1, h2⟩ := h; ⟨i, h1, by omega⟩
+  let ⟨i, h1, h2⟩ := h
+  ⟨i, h1, by omega⟩
 
 /-- The slots of the layered circuit: a gate or a variable together with a level `≤ d`. -/
 abbrev Slot := (Fin C.N ⊕ Fin n) × Fin (d + 1)
@@ -119,12 +121,17 @@ reads the slot of its gate or variable one level below with weight `c`. -/
 /-- Slots have level at least one. -/
 theorem one_le_slotLevel (s : C.Slot d) : 1 ≤ C.slotLevel d s := by
   rcases s with ⟨j | y, ℓ⟩
-  · have := C.one_le_level j; simp only [slotLevel]; split_ifs <;> omega
-  · simp only [slotLevel]; split_ifs <;> omega
+  · have := C.one_le_level j
+    simp only [slotLevel]
+    split_ifs <;> omega
+  · simp only [slotLevel]
+    split_ifs <;> omega
 
 /-- Slots have level at most `d`. -/
 theorem slotLevel_le (hd1 : 1 ≤ d) (s : C.Slot d) : C.slotLevel d s ≤ d := by
-  rcases s with ⟨j | y, ℓ⟩ <;> (have := ℓ.isLt; simp only [slotLevel]; split_ifs <;> omega)
+  rcases s with ⟨w, ℓ⟩
+  have := ℓ.isLt
+  rcases w with j | y <;> simp only [slotLevel] <;> split_ifs <;> omega
 
 /-- Only slots of level one read inputs. -/
 theorem slotLevel_of_slotW_ne_zero (s : C.Slot d) (x : Fin n)
@@ -132,11 +139,13 @@ theorem slotLevel_of_slotW_ne_zero (s : C.Slot d) (x : Fin n)
   rcases s with ⟨j | y, ℓ⟩
   · simp only [slotW] at h
     split_ifs at h with h1
-    · simp only [slotLevel]; split_ifs <;> omega
+    · simp only [slotLevel]
+      split_ifs <;> omega
     · exact absurd rfl h
   · simp only [slotW] at h
     split_ifs at h with h1
-    · simp only [slotLevel]; split_ifs <;> omega
+    · simp only [slotLevel]
+      split_ifs <;> omega
     · exact absurd rfl h
 
 /-- Wires between slots join neighboring levels. -/
@@ -146,21 +155,26 @@ theorem slotLevel_of_slotV_ne_zero (s t : C.Slot d)
   · simp only [slotV] at h
     split_ifs at h with h1 h2
     · have hlt : C.level i < C.level j := by
-        by_contra h3; exact h (C.v_eq_zero j i h3)
-      simp only [slotLevel]; split_ifs <;> omega
+        by_contra h3
+        exact h (C.v_eq_zero j i h3)
+      simp only [slotLevel]
+      split_ifs <;> omega
     · obtain ⟨rfl, h3, -, h4⟩ := h2
       have := C.one_le_level i
-      simp only [slotLevel]; split_ifs <;> omega
+      simp only [slotLevel]
+      split_ifs <;> omega
     · exact absurd rfl h
   · simp only [slotV] at h
     split_ifs at h with h1
     · have := C.one_le_level j
-      simp only [slotLevel]; split_ifs <;> omega
+      simp only [slotLevel]
+      split_ifs <;> omega
     · exact absurd rfl h
   · simp [slotV] at h
   · simp only [slotV] at h
     split_ifs at h with h1
-    · simp only [slotLevel]; split_ifs <;> omega
+    · simp only [slotLevel]
+      split_ifs <;> omega
     · exact absurd rfl h
 
 /-- A slot of index `ℓ` reads only slots of index `ℓ - 1`, and only if `2 ≤ ℓ`. -/
@@ -220,7 +234,7 @@ private theorem sum_slot {M : Type*} [AddCommMonoid M] (g : C.Slot d → M) :
 /-- A slot index `ℓ ≥ 1` has a predecessor. -/
 private theorem exists_pred_index {ℓ : Fin (d + 1)} (h : 1 ≤ ℓ.val) :
     ∃ ℓm : Fin (d + 1), ℓm.val + 1 = ℓ.val :=
-  ⟨⟨ℓ.val - 1, by have := ℓ.isLt; omega⟩, by simp only; omega⟩
+  ⟨⟨ℓ.val - 1, (Nat.sub_le _ _).trans_lt ℓ.isLt⟩, Nat.sub_add_cancel h⟩
 
 /-- A sum over the slots read by a slot of index `ℓm + 1` runs over the slots of index `ℓm`. -/
 private theorem sum_slotV_eq {M : Type*} [AddCommMonoid M] (s : C.Slot d) {ℓm : Fin (d + 1)}
@@ -242,7 +256,8 @@ private theorem active_of_slotV_ne_zero {s t : C.Slot d} (h : C.slotV d c s t �
     simp only [slotV] at h
     split_ifs at h with h1 h2
     · have hlt : C.level i < C.level j := by
-        by_contra h3; exact h (C.v_eq_zero j i h3)
+        by_contra h3
+        exact h (C.v_eq_zero j i h3)
       exact ⟨by omega, j, h, by omega⟩
     · obtain ⟨rfl, hlt, hn, hℓ⟩ := h2
       exact ⟨by omega, hn.mono (by omega)⟩
@@ -297,7 +312,9 @@ theorem eval_layer (hc : 0 < c) (α : BitString n) : ∀ m, ∀ s, C.slotLevel d
       by_cases hj : C.level j = 1
       · rw [C.eval_of_level_one α hj]
         simp [gateValue, slotW, slotV, slotB, hr, hj]
-      · have h2 : 2 ≤ C.level j := by have := C.one_le_level j; omega
+      · have h2 : 2 ≤ C.level j := by
+          have := C.one_le_level j
+          omega
         rw [C.eval_gate α j, gateValue]
         simp only [slotB, hr, ↓reduceIte, slotW, hj, and_false, ite_self, sum_const_zero, slotValue,
           slotV, h2, hℓm, and_self, zero_add, decide_eq_decide]
@@ -426,12 +443,16 @@ theorem wires_layer_le (hd : ∀ j, C.level j ≤ d) :
     classical
     rw [sum_add_distrib]
     apply Nat.add_le_add
-    · rw [Finset.sum_eq_single ⟨C.level j, by have := hd j; omega⟩]
+    · rw [Finset.sum_eq_single ⟨C.level j, Nat.lt_succ_of_le (hd j)⟩]
       · simp
-      · intro b _ hb; rw [ite_eq_right]; intro h; exact hb (Fin.ext h)
+      · intro b _ hb
+        rw [ite_eq_right]
+        intro h
+        exact hb (Fin.ext h)
       · simp
     · calc _ ≤ ∑ _ℓ : Fin (d + 1), C.fanout j := by
-            apply sum_le_sum; intro ℓ _
+            apply sum_le_sum
+            intro ℓ _
             split_ifs with h
             · exact one_le_fanout h
             · exact Nat.zero_le _
@@ -446,14 +467,16 @@ theorem wires_layer_le (hd : ∀ j, C.level j ≤ d) :
   classical
   calc _ ≤ ∑ j, (C.gateFanIn j + (d + 1) * C.fanout j) + ∑ y, (d + 1) * C.readers y := by
         apply Nat.add_le_add
-        · apply sum_le_sum; intro j _
+        · apply sum_le_sum
+          intro j _
           exact (sum_le_sum (fun ℓ _ => C.wires_slot_gate_le d c j ℓ)).trans (hG j)
         · exact sum_le_sum (fun y _ => hX y)
     _ = C.wires univ + (d + 1) * C.gateWires + (d + 1) * C.inputWires univ := by
         rw [sum_add_distrib, ← mul_sum, ← mul_sum, sum_fanout, sum_readers]
         rfl
     _ = (d + 2) * C.wires univ := by
-        rw [wires_eq_add]; ring
+        rw [wires_eq_add]
+        ring
 
 end LeveledCircuit
 
@@ -470,7 +493,7 @@ theorem parity_wire_bound_general (C : LeveledCircuit n R) (out : Fin C.N) (d : 
     n ≤ (layerConst (d - 1)).2 * ((d + 2) * K) ^ (depthExponent d - 1) := by
   by_cases hR : ∃ c : R, 0 < c
   · obtain ⟨c, hc⟩ := hR
-    let s : C.Slot d := (Sum.inl out, ⟨C.level out, by have := hd out; omega⟩)
+    let s : C.Slot d := (Sum.inl out, ⟨C.level out, Nat.lt_succ_of_le (hd out)⟩)
     have hw' : (C.layer d c).wires univ ≤ n * ((d + 2) * K) :=
       calc (C.layer d c).wires univ ≤ (d + 2) * C.wires univ := C.wires_layer_le d c hd
         _ ≤ (d + 2) * (n * K) := Nat.mul_le_mul_left _ hw
@@ -490,7 +513,8 @@ theorem parity_wire_bound_general (C : LeveledCircuit n R) (out : Fin C.N) (d : 
       · exact h
       · exact absurd ⟨r, h⟩ hR
     rcases Nat.eq_zero_or_pos n with hn | hn
-    · rw [hn]; exact Nat.zero_le _
+    · rw [hn]
+      exact Nat.zero_le _
     exfalso
     have hne : (univ : Finset (Fin n)).Nonempty := ⟨⟨0, hn⟩, mem_univ _⟩
     apply not_constOn_parity (fun _ => false) hne

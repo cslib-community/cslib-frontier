@@ -365,19 +365,23 @@ private theorem card_srcPart_eq {Q P : Finset (Fin n)} {b i : ℕ}
     by_cases h2 : q ∈ Q <;> by_cases h3 : rankIn Q q < b <;> by_cases h4 : rankIn Q q < b + i <;>
       simp [h2, h3, h4]
   rcases j with _ | _ | _ | _ | j
-  · rw [a0, b0, card_initSeg, card_initSeg, hQP]; omega
+  · rw [a0, b0, card_initSeg, card_initSeg, hQP]
+    omega
   · rw [a1, b1, card_sdiff_of_subset (initSeg_mono Q (by omega)), card_initSeg, card_initSeg,
-      hP]; omega
+      hP]
+    omega
   · rw [a2, b2, card_sdiff_of_subset (initSeg_subset _ _),
       card_sdiff_of_subset (initSeg_subset _ _), card_initSeg, card_initSeg, hQP]
     omega
   · rw [a3, b3]
   · have ea : univ.filter (fun p => srcPart Q P b p = j + 4) = ∅ := by
-      ext p; simp only [Finset.mem_filter, Finset.mem_univ, true_and, notMem_empty, iff_false]
+      ext p
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, notMem_empty, iff_false]
       simp only [srcPart]
       split_ifs <;> first | omega | exact not_false
     have eb : univ.filter (fun q => dstPart Q b i q = j + 4) = ∅ := by
-      ext q; simp only [Finset.mem_filter, Finset.mem_univ, true_and, notMem_empty, iff_false]
+      ext q
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, notMem_empty, iff_false]
       simp only [dstPart]
       split_ifs <;> first | omega | exact not_false
     rw [ea, eb]
@@ -438,7 +442,8 @@ variable (f : BitString n → Bool) (β ρ0 : BitString n) (K : Finset (Fin n))
 
 private theorem map_perm_trans (π τ : Equiv.Perm (Fin n)) :
     K.map (π.trans τ).toEmbedding = (K.map π.toEmbedding).map τ.toEmbedding := by
-  rw [map_map]; rfl
+  rw [map_map]
+  rfl
 
 open scoped Classical in
 private theorem sum_bad_eq (i b : ℕ) (hb : b + i ≤ K.card) :
@@ -545,8 +550,9 @@ theorem sum_bad_le {h : BitString n → Bool} (hm : Monotone h) (hf : ∀ α, f 
     ∑ b ∈ range (K.card - i + 1), ∑ U ∈ K.powersetCard i, ∑ π : Equiv.Perm (Fin n),
       (if Bad f β ρ0 K U (firstIn (K \ U) π b) then 1 else 0)
     ≤ i * K.card.choose i * n.factorial := by
-  rw [Finset.sum_congr rfl (fun b hb => sum_bad_eq f β ρ0 K i b
-    (by rw [mem_range] at hb; omega))]
+  rw [Finset.sum_congr rfl (fun b hb => sum_bad_eq f β ρ0 K i b (by
+    rw [mem_range] at hb
+    omega))]
   rw [← Finset.mul_sum, Finset.sum_comm]
   have : ∀ π : Equiv.Perm (Fin n), ∑ b ∈ range (K.card - i + 1),
       (if Bad f β ρ0 K (middleBlock K π b i) (firstIn K π b) then 1 else 0) ≤ i := by
@@ -558,7 +564,8 @@ theorem sum_bad_le {h : BitString n → Bool} (hm : Monotone h) (hf : ∀ α, f 
       ≤ K.card.choose i * ∑ _π : Equiv.Perm (Fin n), i :=
         Nat.mul_le_mul_left _ (Finset.sum_le_sum (fun π _ => this π))
     _ = i * K.card.choose i * n.factorial := by
-        rw [sum_const, card_univ, Fintype.card_perm, Fintype.card_fin, smul_eq_mul]; ring
+        rw [sum_const, card_univ, Fintype.card_perm, Fintype.card_fin, smul_eq_mul]
+        ring
 
 end Tausch
 

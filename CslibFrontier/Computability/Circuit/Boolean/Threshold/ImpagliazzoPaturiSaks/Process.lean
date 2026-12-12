@@ -259,13 +259,21 @@ private theorem fiber_props (h : Fin m) {ξ : (Fin n → Option (Option (Fin m))
     (∀ x, ξ.1 x ≠ none → (ξ.1 x).getD none ∈ lotsOf S x) := by
   obtain ⟨ω0, hω0, hk0⟩ := mem_image.1 hξ
   have hx' : ∀ x, ξ.1 x ≠ none → ¬ (x ∈ S h ∧ (ω0.1 x = none ∨ ω0.1 x = some h)) := by
-    intro x hx hc; apply hx; rw [← hk0]; exact (key_eq_none S).2 hc
+    intro x hx hc
+    apply hx
+    rw [← hk0]
+    exact (key_eq_none S).2 hc
   have e : ∀ x, ξ.1 x ≠ none → (ξ.1 x).getD none = ω0.1 x := by
-    intro x hx; rw [← hk0, key_eq_some S (hx' x hx)]; rfl
+    intro x hx
+    rw [← hk0, key_eq_some S (hx' x hx)]
+    rfl
   refine ⟨fun x hx => ?_, fun x hx => ?_, fun x hx => ?_⟩
-  · rw [← hk0, key_eq_none] at hx; exact hx.1
-  · rw [e x hx]; exact hx' x hx
-  · rw [e x hx]; exact Fintype.mem_piFinset.1 (mem_product.1 hω0).1 x
+  · rw [← hk0, key_eq_none] at hx
+    exact hx.1
+  · rw [e x hx]
+    exact hx' x hx
+  · rw [e x hx]
+    exact Fintype.mem_piFinset.1 (mem_product.1 hω0).1 x
 
 variable {S} in
 /-- On a fiber, the free variables of `build h ξ U σt` in `S h` are exactly `U`. -/
@@ -280,12 +288,17 @@ private theorem build_freeSet (h : Fin m)
   by_cases hx : ξ.1 x = none
   · simp only [hx, ite_true]
     constructor
-    · rintro ⟨h1, -⟩; by_contra hn; simp [hn] at h1
-    · intro hxU; exact ⟨by simp [hxU], hKS x hx⟩
+    · rintro ⟨h1, -⟩
+      by_contra hn
+      simp [hn] at h1
+    · intro hxU
+      exact ⟨by simp [hxU], hKS x hx⟩
   · simp only [hx, ite_false]
     constructor
-    · rintro ⟨h1, h2⟩; exact absurd ⟨h2, Or.inl h1⟩ (hout x hx)
-    · intro hxU; exact absurd (hU hxU) (by simp [keySet, hx])
+    · rintro ⟨h1, h2⟩
+      exact absurd ⟨h2, Or.inl h1⟩ (hout x hx)
+    · intro hxU
+      exact absurd (hU hxU) (by simp [keySet, hx])
 
 /-- A fiber is the image of `build`. -/
 private theorem sum_fiber_eq (h : Fin m)
@@ -367,8 +380,13 @@ private theorem constOn_congr {f : BitString n → Bool} {S F F' : Finset (Fin n
   have hFF : ∀ x ∈ S, (x ∈ F ↔ x ∈ F') := by
     intro x hx
     constructor
-    · intro h; have : x ∈ F ∩ S := mem_inter.2 ⟨h, hx⟩; rw [hFS] at this; exact (mem_inter.1 this).1
-    · intro h; have : x ∈ F' ∩ S := mem_inter.2 ⟨h, hx⟩; rw [← hFS] at this
+    · intro h
+      have : x ∈ F ∩ S := mem_inter.2 ⟨h, hx⟩
+      rw [hFS] at this
+      exact (mem_inter.1 this).1
+    · intro h
+      have : x ∈ F' ∩ S := mem_inter.2 ⟨h, hx⟩
+      rw [← hFS] at this
       exact (mem_inter.1 this).1
   have dir : ∀ (F F' : Finset (Fin n)) (ρ ρ' : BitString n), (∀ x ∈ S, (x ∈ F ↔ x ∈ F')) →
       (∀ x ∈ S, x ∉ F → ρ x = ρ' x) → ConstOn f ρ F → ConstOn f ρ' F' := by
@@ -465,11 +483,14 @@ private theorem build_nonConst_iff (f : Fin m → BitString n → Bool) (β : Fi
     exact (inter_eq_left.2 (fun x hx => hKS x (by simpa [keySet] using hU hx))).symm
   · intro x hxS hxR
     have hne : (build h ξ U σt).1 x ≠ none := by
-      intro e; exact hxR (by simp [freeSet, e])
+      intro e
+      exact hxR (by simp [freeSet, e])
     by_cases hx : ξ.1 x = none
     · -- `x ∈ K \ U` with lot `some h`
       have hxU : x ∉ U := by
-        intro hxU; apply hne; simp [build, hx, hxU]
+        intro hxU
+        apply hne
+        simp [build, hx, hxU]
       have e1 : (build h ξ U σt).1 x = some h := by simp [build, hx, hxU]
       simp only [assignment, e1, Option.elim, setBy]
       rw [build_cutSet h σt hξ]
@@ -489,7 +510,9 @@ private theorem build_nonConst_iff (f : Fin m → BitString n → Bool) (β : Fi
       | none => exact absurd (e0.trans ho) hne
       | some i =>
         have hi : i ≠ h := by
-          intro hih; apply hout x hx; exact ⟨hxS, Or.inr (by rw [ho, hih])⟩
+          intro hih
+          apply hout x hx
+          exact ⟨hxS, Or.inr (by rw [ho, hih])⟩
         simp only [Option.elim]
         rw [build_cutSet_ne h σt hi]
 
@@ -506,7 +529,8 @@ private theorem build_weight (hU : U ⊆ keySet ξ) :
     simp [build, hx']
   · -- in `K`
     have : univ.filter (fun x => ¬ ξ.1 x ≠ none) = keySet ξ := by
-      ext x; simp [keySet]
+      ext x
+      simp [keySet]
     rw [this]
     rw [← prod_sdiff hU]
     have h1 : ∏ x ∈ U, lotWeight L ((build h ξ U σt).1 x) = 1 := by
@@ -562,14 +586,17 @@ theorem lemma_5_2 (h : Fin m) (q : ℕ → ℕ) :
     rw [build_weight L h σt hU, freeSupport, build_freeSet h σt hξ hU]
     have := build_nonConst_iff h σt f β hS hξ hU
     by_cases hc : NonConst f β (build h ξ U σt) h
-    · rw [ite_eq_left hc, ite_eq_left (this.1 hc)]; ring
-    · rw [ite_eq_right hc, ite_eq_right (fun h' => hc (this.2 h'))]; ring
+    · rw [ite_eq_left hc, ite_eq_left (this.1 hc)]
+      ring
+    · rw [ite_eq_right hc, ite_eq_right (fun h' => hc (this.2 h'))]
+      ring
   have e2 : ∀ U ∈ (keySet ξ).powerset, ∀ σt ∈ (univ : Finset (Choice n)),
       weight L (build h ξ U σt) * q (freeSupport S (build h ξ U σt).1 h + 1)
       = outerWeight L ξ * (L ^ (keySet ξ \ U).card * q (U.card + 1)) := by
     intro U hU σt _
     rw [mem_powerset] at hU
-    rw [build_weight L h σt hU, freeSupport, build_freeSet h σt hξ hU]; ring
+    rw [build_weight L h σt hU, freeSupport, build_freeSet h σt hξ hU]
+    ring
   rw [sum_congr rfl (fun U hU => sum_congr rfl (e1 U hU)),
     sum_congr rfl (fun U hU => sum_congr rfl (e2 U hU))]
   simp only [← mul_sum]

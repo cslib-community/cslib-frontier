@@ -90,7 +90,8 @@ private theorem sum_prod_lotWeight_none (x : Fin n) :
       apply prod_congr rfl
       intro y _
       by_cases hy : y = x
-      · subst hy; simp [G, ht]
+      · subst hy
+        simp [G, ht]
       · simp [G, hy]
     · rw [ite_eq_right ht, mul_zero]
       symm
@@ -164,15 +165,18 @@ theorem finalFree_subset (ω : Outcome n m) : finalFree S f β ω ⊆ freeSet ω
 
 /-- Every outcome has positive weight when `L ≥ 1`. -/
 theorem weight_pos {L : ℕ} (hL : 1 ≤ L) (ω : Outcome n m) : 0 < weight L ω := by
-  apply prod_pos; intro x _
-  cases ω.1 x <;> simp [lotWeight]; omega
+  apply prod_pos
+  intro x _
+  cases ω.1 x <;> simp [lotWeight]
+  omega
 
 private theorem card_dropped (ω : Outcome n m)
     (h : Fin m) : (dropped S ω h).card ≤ freeSupport S ω.1 h - 1 := by
   unfold dropped freeSupport
   set V := freeSet ω.1 ∩ S h
   rcases V.eq_empty_or_nonempty with hV | hV
-  · rw [hV]; simp
+  · rw [hV]
+    simp
   · have hmax : V.max' hV ∉ V.filter (fun x => ∃ y ∈ V, x < y) := by
       intro hm
       obtain ⟨y, hy, hlt⟩ := (mem_filter.1 hm).2
@@ -199,7 +203,10 @@ private theorem card_freeSet_le (ω : Outcome n m) :
           _ ≤ ∑ h ∈ univ.filter (fun h => NonConst f β ω h), (freeSupport S ω.1 h - 1) :=
               sum_le_sum (fun h _ => card_dropped S ω h)
           _ = ∑ h, (if NonConst f β ω h then 1 else 0) * (freeSupport S ω.1 h - 1) := by
-              rw [sum_filter]; apply sum_congr rfl; intro h _; split_ifs <;> simp
+              rw [sum_filter]
+              apply sum_congr rfl
+              intro h _
+              split_ifs <;> simp
 
 /-- After step 3, every function depends on at most one finally free variable. -/
 theorem atMostOneFree_finalFree (hS : ∀ i α α', (∀ x ∈ S i, α x = α' x) → f i α = f i α')
@@ -247,7 +254,7 @@ variable (S : Fin m → Finset (Fin n)) (f : Fin m → BitString n → Bool) (β
 
 private theorem sum_card_gatesOf : ∑ x : Fin n, (gatesOf S x).card = ∑ h, (S h).card := by
   have := Finset.sum_comm' (s := (univ : Finset (Fin m))) (t := fun h => S h) (t' := univ)
-    (s' := fun x => gatesOf S x) (f := fun _ _ => (1 : ℕ)) (by intro h x; simp [gatesOf])
+    (s' := fun x => gatesOf S x) (f := fun _ _ => (1 : ℕ)) (fun h x => by simp [gatesOf])
   simp only [sum_const, smul_eq_mul, mul_one] at this
   exact this.symm
 
@@ -267,18 +274,24 @@ theorem expected_finalFree (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card �
   have hW : ∀ x, (1 + L * (gatesOf S x).card) * e x = W := fun x => weight_free S L x
   -- `|R| = Σ_x [free]` and `u_h = Σ_{x ∈ S h} [free]`
   have hR : ∀ ω : Outcome n m, (freeSet ω.1).card = ∑ x, (if ω.1 x = none then 1 else 0) := by
-    intro ω; rw [freeSet, card_filter]
+    intro ω
+    rw [freeSet, card_filter]
   have hu : ∀ ω : Outcome n m, ∀ h, freeSupport S ω.1 h = ∑ x ∈ S h,
       (if ω.1 x = none then 1 else 0) := by
     intro ω h
     rw [freeSupport, ← card_filter]
-    congr 1; ext x; simp [freeSet, and_comm]
+    congr 1
+    ext x
+    simp [freeSet, and_comm]
   -- step 1: `Σ w |R| ≤ A + Σ_h Σ w [χ] (u - 1)`
   have s1 : ∑ x, e x ≤ A + ∑ h, ∑ ω ∈ outcomes S, weight L ω *
       ((if NonConst f β ω h then 1 else 0) * (freeSupport S ω.1 h - 1)) := by
     have : ∑ x, e x = ∑ ω ∈ outcomes S, weight L ω * (freeSet ω.1).card := by
-      simp only [e]; rw [sum_comm]
-      apply sum_congr rfl; intro ω _; rw [hR ω, mul_sum]
+      simp only [e]
+      rw [sum_comm]
+      apply sum_congr rfl
+      intro ω _
+      rw [hR ω, mul_sum]
     rw [this, sum_comm (s := (univ : Finset (Fin m)))]
     change _ ≤ ∑ ω ∈ outcomes S, weight L ω * (finalFree S f β ω).card + _
     rw [← sum_add_distrib]
@@ -296,17 +309,23 @@ theorem expected_finalFree (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card �
     refine this.trans (le_of_eq ?_)
     simp only [e]
     rw [sum_comm]
-    apply sum_congr rfl; intro ω _; rw [hu ω h, mul_sum]
+    apply sum_congr rfl
+    intro ω _
+    rw [hu ω h, mul_sum]
   have s3 : ∑ h, ∑ x ∈ S h, e x = ∑ x, (gatesOf S x).card * e x := by
-    rw [Finset.sum_comm' (t' := univ) (s' := fun x => gatesOf S x) (by intro h x; simp [gatesOf])]
-    apply sum_congr rfl; intro x _; rw [sum_const, smul_eq_mul]
+    rw [Finset.sum_comm' (t' := univ) (s' := fun x => gatesOf S x) (fun h x => by simp [gatesOf])]
+    apply sum_congr rfl
+    intro x _
+    rw [sum_const, smul_eq_mul]
   have s4 : L * ∑ x, e x ≤ L * A + ∑ x, (gatesOf S x).card * e x := by
     calc L * ∑ x, e x ≤ L * (A + ∑ h, ∑ ω ∈ outcomes S, weight L ω *
           ((if NonConst f β ω h then 1 else 0) * (freeSupport S ω.1 h - 1))) :=
               Nat.mul_le_mul_left _ s1
       _ = L * A + ∑ h, L * ∑ ω ∈ outcomes S, weight L ω *
           ((if NonConst f β ω h then 1 else 0) * (freeSupport S ω.1 h - 1)) := by
-          rw [mul_add]; congr 1; rw [Finset.mul_sum]
+          rw [mul_add]
+          congr 1
+          rw [Finset.mul_sum]
       _ ≤ L * A + ∑ h, ∑ x ∈ S h, e x := Nat.add_le_add_left (sum_le_sum (fun h _ => s2 h)) _
       _ = _ := by rw [s3]
   -- step 3: the tangent estimate, in `ℤ`
@@ -392,7 +411,7 @@ theorem AtMostOneFree.of_lift {f : BitString n → Bool} {zk : BitString F.card}
     {Fk : Finset (Fin F.card)} (hk : AtMostOneFree (fun γ => f (lift z F γ)) zk Fk) :
     AtMostOneFree f (lift z F zk) (Fk.map (embed F)) := by
   obtain ⟨T, hT, hT'⟩ := hk
-  refine ⟨T.map (embed F), by rw [card_map]; exact hT, ?_⟩
+  refine ⟨T.map (embed F), by rwa [card_map], ?_⟩
   intro x y hx hy hag
   rw [← lift_proj z F (agreesOff_of_lift z F hx), ← lift_proj z F (agreesOff_of_lift z F hy)]
   apply hT' _ _ (agreesOff_proj z F hx) (agreesOff_proj z F hy)
@@ -411,7 +430,8 @@ theorem congr_lift {f : BitString n → Bool} {S : Finset (Fin n)}
   · simp only [lift, hxF, ↓reduceDIte]
     apply hag
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    rw [embed_equivFin F hxF]; exact hx
+    rw [embed_equivFin F hxF]
+    exact hx
   · simp [lift, hxF]
 
 /-- The positions of `S ∩ F` are as many as the elements of `S ∩ F`. -/
@@ -422,9 +442,10 @@ theorem card_filter_embed_mem (S : Finset (Fin n)) :
   ext x
   simp only [mem_map, Finset.mem_filter, Finset.mem_univ, true_and, mem_inter]
   constructor
-  · rintro ⟨j, hj, rfl⟩; exact ⟨hj, embed_mem F j⟩
+  · rintro ⟨j, hj, rfl⟩
+    exact ⟨hj, embed_mem F j⟩
   · rintro ⟨hx, hxF⟩
-    exact ⟨F.equivFin ⟨x, hxF⟩, by rw [embed_equivFin F hxF]; exact hx, embed_equivFin F hxF⟩
+    exact ⟨F.equivFin ⟨x, hxF⟩, by rwa [embed_equivFin F hxF], embed_equivFin F hxF⟩
 
 /-- The gates `f` on the subcube `(z, F)`, as functions of the enumerated free variables. -/
 @[expose] noncomputable def liftGate (f : Fin m → BitString n → Bool) (i : Fin m)
@@ -495,7 +516,8 @@ theorem exists_restriction_dependsOn_atMostOne (f : Fin m → BitString n → Bo
   obtain ⟨z', F', -, hc, hF'⟩ :=
     main_lemma_rel (fun _ => false) univ f β hf S (fun i x y h => hS i h) k hk hsum'
   refine ⟨PartialAssignment.outside F' z', ?_, fun i => ?_⟩
-  · rw [free_outside]; simpa using hc
+  · rw [free_outside]
+    simpa using hc
   obtain ⟨T, hT, hT'⟩ := hF' i
   refine ⟨T, hT, fun x y hxy => ?_⟩
   simp only [restrictFn_apply, PartialAssignment.fill_outside]

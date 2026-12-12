@@ -142,7 +142,10 @@ theorem wires_toLeveled_le (p : Program signature n g) (d : ℕ) :
 private theorem le_one_of_parity_eq_apply (i : Fin n) (h : ∀ x : BitString n, x i = parity n x) :
     n ≤ 1 := by
   by_contra hn
-  obtain ⟨i', hi'⟩ := Fintype.exists_ne_of_one_lt_card (by rw [Fintype.card_fin]; omega) i
+  have hcard : 1 < Fintype.card (Fin n) := by
+    rw [Fintype.card_fin]
+    omega
+  obtain ⟨i', hi'⟩ := Fintype.exists_ne_of_one_lt_card hcard i
   have h1 := h (Function.update (fun _ => false) i' (!false))
   rw [parity_update_not, Function.update_of_ne hi'.symm, ← h (fun _ => false)] at h1
   simp at h1

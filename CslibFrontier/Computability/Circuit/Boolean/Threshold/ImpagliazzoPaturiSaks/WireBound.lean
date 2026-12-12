@@ -190,7 +190,9 @@ theorem exists_constOn_output : ∀ d (C : LeveledCircuit n R) (out : Fin C.N), 
       calc (collapse C ρ1 T).wires F1 ≤ C.wires F := wires_collapse hv1.subset
         _ ≤ F.card * k := hw
         _ ≤ ((4 * k * k + 2) * F1.card) * k := Nat.mul_le_mul_right _ hc1
-        _ = F1.card * k' := by rw [hk']; ring
+        _ = F1.card * k' := by
+          rw [hk']
+          ring
     obtain ⟨ρ2, F2, hv2, hc2, hk2⟩ :=
       ih (collapse C ρ1 T) out hdK ρ1 F1 k' (Nat.mul_pos (by positivity) hk) hwK
     refine ⟨ρ2, F2, hv1.trans hv2, ?_,
@@ -198,7 +200,9 @@ theorem exists_constOn_output : ∀ d (C : LeveledCircuit n R) (out : Fin C.N), 
     calc F.card ≤ (4 * k * k + 2) * F1.card := hc1
       _ ≤ (4 * k * k + 2) * (depthFactor (d + 1) k' * (2 * F2.card + 1)) :=
           Nat.mul_le_mul_left _ hc2
-      _ = depthFactor (d + 1 + 1) k * (2 * F2.card + 1) := by simp only [depthFactor, hk']; ring
+      _ = depthFactor (d + 1 + 1) k * (2 * F2.card + 1) := by
+        simp only [depthFactor, hk']
+        ring
 
 /-- **Corollary 2**, counting form: a leveled circuit of depth `d` with at most `n · k` wires that
 computes parity has `n ≤ depthFactor d k`. -/
@@ -207,14 +211,16 @@ theorem le_depthFactor_of_parity (C : LeveledCircuit n R) (out : Fin C.N) (d : �
     (k : ℕ) (hk : 1 ≤ k) (hw : C.wires univ ≤ n * k) (hpar : ∀ α, C.eval α out = parity n α) :
     n ≤ depthFactor d k := by
   obtain ⟨ρ', F', -, hc, hkk⟩ := exists_constOn_output d C out hd (fun _ => false) univ k hk
-    (by rw [card_univ, Fintype.card_fin]; exact hw)
+    (by rwa [card_univ, Fintype.card_fin])
   rw [card_univ, Fintype.card_fin] at hc
   rcases F'.eq_empty_or_nonempty with he | hne
-  · rw [he] at hc; simpa using hc
+  · rw [he] at hc
+    simpa using hc
   · exfalso
     apply not_constOn_parity ρ' hne
     intro α α' h1 h2
-    rw [← hpar, ← hpar]; exact hkk α α' h1 h2
+    rw [← hpar, ← hpar]
+    exact hkk α α' h1 h2
 
 end LeveledCircuit
 
@@ -228,9 +234,12 @@ theorem depthFactor_sq_le : ∀ d k, 1 ≤ k → depthFactor (d + 1) k ^ 2 ≤ (
       (Nat.mul_ne_zero (by omega) (by omega)))
     simp only [depthFactor]
     have h3 : 1 ≤ 3 ^ d := Nat.one_le_pow _ _ (by norm_num)
-    have he : 3 ^ (d + 1) - 1 = 2 + 3 * (3 ^ d - 1) := by rw [pow_succ]; omega
+    have he : 3 ^ (d + 1) - 1 = 2 + 3 * (3 ^ d - 1) := by
+      rw [pow_succ]
+      omega
     have hb1 : (4 * k * k + 2) ^ 2 ≤ (6 * k * k) ^ 2 := by
-      apply Nat.pow_le_pow_left; nlinarith
+      apply Nat.pow_le_pow_left
+      nlinarith
     have hb2 : 6 * ((4 * k * k + 2) * k) * ((4 * k * k + 2) * k) ≤ (6 * k * k) ^ 3 := by
       have : 4 * k * k + 2 ≤ 6 * k * k := by nlinarith
       have h6 : (4 * k * k + 2) * k ≤ 6 * k * k * k := Nat.mul_le_mul_right _ this

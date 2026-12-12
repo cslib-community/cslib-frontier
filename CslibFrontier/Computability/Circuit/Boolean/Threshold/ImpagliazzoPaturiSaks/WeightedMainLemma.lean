@@ -73,10 +73,14 @@ theorem main_lemma_weighted (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card �
     refine ⟨ρ, F, ?_, h2, ?_⟩
     · calc n ≤ (4 * k * k + 2) * F.card := h1
         _ ≤ 2 * (4 * k * k + 2) * F.card := by
-          apply Nat.mul_le_mul_right; omega
+          apply Nat.mul_le_mul_right
+          omega
     · have : ∑ h ∈ univ.filter (fun h => ¬ ConstOn (f h) ρ F), g h = 0 := by
-        apply sum_eq_zero; intro h _; exact (sum_eq_zero_iff.1 hW) h (mem_univ _)
-      rw [this]; simp
+        apply sum_eq_zero
+        intro h _
+        exact (sum_eq_zero_iff.1 hW) h (mem_univ _)
+      rw [this]
+      simp
   have hWp : 0 < ∑ h, g h := Nat.pos_of_ne_zero hW
   set Wg := ∑ h, g h with hWg
   set c := 4 * k * k + 2 with hc
@@ -90,9 +94,14 @@ theorem main_lemma_weighted (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card �
           ((if NonConst f β ω h then 1 else 0) * 1) := by
       simp only [X, Finset.mul_sum]
       rw [sum_comm]
-      apply sum_congr rfl; intro h _; apply sum_congr rfl; intro ω _; ring
+      apply sum_congr rfl
+      intro h _
+      apply sum_congr rfl
+      intro ω _
+      ring
     rw [e1, Finset.mul_sum, hWg, Finset.sum_mul]
-    apply sum_le_sum; intro h _
+    apply sum_le_sum
+    intro h _
     have l := lemma_5_2 S (2 * k) f β hh hm hf hS h (fun _ => 1)
     calc 2 * k * (g h * ∑ ω ∈ outcomes S, weight (2 * k) ω *
           ((if NonConst f β ω h then 1 else 0) * 1))
@@ -104,11 +113,15 @@ theorem main_lemma_weighted (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card �
       = n * (2 * k * ∑ ω ∈ outcomes S, weight (2 * k) ω * X ω)
         + n * Wg * ∑ ω ∈ outcomes S, weight (2 * k) ω := by
     simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
-    apply sum_congr rfl; intro ω _; ring
+    apply sum_congr rfl
+    intro ω _
+    ring
   have eR : ∑ ω ∈ outcomes S, weight (2 * k) ω * (2 * c * Wg * (finalFree S f β ω).card)
       = 2 * Wg * (c * ∑ ω ∈ outcomes S, weight (2 * k) ω * (finalFree S f β ω).card) := by
     simp only [Finset.mul_sum]
-    apply sum_congr rfl; intro ω _; ring
+    apply sum_congr rfl
+    intro ω _
+    ring
   -- the combined mean value statement
   have key : ∑ ω ∈ outcomes S, weight (2 * k) ω * (2 * k * n * X ω + n * Wg)
       ≤ ∑ ω ∈ outcomes S, weight (2 * k) ω * (2 * c * Wg * (finalFree S f β ω).card) := by
@@ -135,7 +148,8 @@ theorem main_lemma_weighted (k : ℕ) (hk : 1 ≤ k) (hsum : ∑ h, (S h).card �
   · have hX : ∑ h ∈ univ.filter
         (fun h => ¬ ConstOn (f h) (assignment β ω.1 ω.2) (finalFree S f β ω)), g h ≤ X ω := by
       rw [sum_filter]
-      apply sum_le_sum; intro h _
+      apply sum_le_sum
+      intro h _
       by_cases hk2 : ConstOn (f h) (assignment β ω.1 ω.2) (finalFree S f β ω)
       · simp [hk2]
       · have hch : NonConst f β ω h := fun hko =>
@@ -169,7 +183,8 @@ theorem main_lemma_weighted_rel (f : Fin m → BitString n → Bool) (β : Fin m
     (liftShift F β) _ (monotone_liftGate_add z F hf) (liftGate_eq_add z F f β)
     (liftGate_congr z F hS) k hk hsum' g
   refine ⟨_, _, refines_lift z F zk Fk, ?_, fun i => AtMostOneFree.of_lift z F (hk' i), ?_⟩
-  · rw [card_map]; exact hc
+  · rw [card_map]
+    exact hc
   · rw [card_map]
     refine le_trans (Nat.mul_le_mul_left _ ?_) hX
     apply sum_le_sum_of_subset

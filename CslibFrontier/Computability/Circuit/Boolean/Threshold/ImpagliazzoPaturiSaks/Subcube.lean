@@ -148,7 +148,7 @@ theorem not_constOn_parity (z : BitString n) {F : Finset (Fin n)} (hF : F.Nonemp
   obtain ⟨i, hi⟩ := hF
   intro hk
   have h2 : AgreesOff F z (Function.update z i (!z i)) := fun k hk' => by
-    rw [Function.update_of_ne (by rintro rfl; exact hk' hi)]
+    rw [Function.update_of_ne (ne_of_mem_of_not_mem hi hk').symm]
   have := hk _ _ (AgreesOff.refl F z) h2
   rw [parity_update_not] at this
   cases h : parity n z <;> simp_all
@@ -193,8 +193,12 @@ theorem exists_cut_of_monotone {h : BitString n → Bool} (hm : Monotone h)
   let g : ℕ → Bool := fun j => h (fun i => decide (j ≤ pos i))
   have hgN : g N = false := by
     have : (fun i : Fin n => decide (N ≤ pos i)) = fun _ => false := by
-      funext i; have := hN i; simp only [decide_eq_false_iff_not, not_le]; omega
-    simp only [g, this]; exact eq_false_of_monotone hm hnk
+      funext i
+      have := hN i
+      simp only [decide_eq_false_iff_not, not_le]
+      omega
+    simp only [g, this]
+    exact eq_false_of_monotone hm hnk
   have hex : ∃ j, g j = false := ⟨N, hgN⟩
   let j := Nat.find hex
   have hj : g j = false := Nat.find_spec hex
@@ -203,9 +207,13 @@ theorem exists_cut_of_monotone {h : BitString n → Bool} (hm : Monotone h)
     by_contra h0
     have hj0 : j = 0 := by omega
     have : g 0 = true := by
-      have e : (fun i : Fin n => decide (0 ≤ pos i)) = fun _ => true := by funext i; simp
-      simp only [g, e]; exact eq_true_of_monotone hm hnk
-    rw [hj0] at hj; simp_all
+      have e : (fun i : Fin n => decide (0 ≤ pos i)) = fun _ => true := by
+        funext i
+        simp
+      simp only [g, e]
+      exact eq_true_of_monotone hm hnk
+    rw [hj0] at hj
+    simp_all
   have hjm : g (j - 1) = true := by
     have := Nat.find_min hex (show j - 1 < j by omega)
     simpa using this
@@ -245,9 +253,13 @@ theorem exists_cut {f : BitString n → Bool} {β : BitString n} (hf : Monotone 
   obtain ⟨j, h1, h2, hA, hB⟩ := exists_cut_of_monotone hf hnk' pos N hN
   refine ⟨j, h1, h2, fun x hx => ?_, fun x hx => ?_⟩
   · rw [← BitString.add_cancel_right x β]
-    exact hA _ fun i hi => by rw [Pi.add_apply, hx i hi]; cases β i <;> rfl
+    exact hA _ fun i hi => by
+      rw [Pi.add_apply, hx i hi]
+      cases β i <;> rfl
   · rw [← BitString.add_cancel_right x β]
-    exact hB _ fun i hi => by rw [Pi.add_apply, hx i hi]; cases β i <;> rfl
+    exact hB _ fun i hi => by
+      rw [Pi.add_apply, hx i hi]
+      cases β i <;> rfl
 
 /-! ### Corollary 1 -/
 
@@ -289,15 +301,21 @@ private theorem exists_constOn {f : BitString n → Bool} {β : BitString n}
     · refine ⟨β, (univ.filter fun i : Fin n => j ≤ i.val), by omega, ?_⟩
       have key : ∀ x,
           AgreesOff (univ.filter fun i : Fin n => j ≤ i.val) β x → f x = false := fun x hx =>
-        hA x fun i hi => hx i (by simp; omega)
-      intro x y h1 h2; rw [key x h1, key y h2]
+        hA x fun i hi => hx i (by
+          simp only [mem_filter, mem_univ, true_and, not_le]
+          omega)
+      intro x y h1 h2
+      rw [key x h1, key y h2]
     · refine ⟨fun i => !β i, (univ.filter fun i : Fin n => i.val + 1 < j), by omega, ?_⟩
       have key : ∀ x, AgreesOff (univ.filter fun i : Fin n => i.val + 1 < j)
           (fun i => !β i) x → f x = true :=
-        fun x hx => hB x fun i hi => hx i (by simp; omega)
-      intro x y h1 h2; rw [key x h1, key y h2]
+        fun x hx => hB x fun i hi => hx i (by
+          simp only [mem_filter, mem_univ, true_and, not_lt]
+          omega)
+      intro x y h1 h2
+      rw [key x h1, key y h2]
   · simp only [not_exists, not_not] at hk
-    exact ⟨fun _ => false, univ, by simp; omega, fun x y _ _ => hk x y⟩
+    exact ⟨fun _ => false, univ, by simpa using Nat.div_le_self n 2, fun x y _ _ => hk x y⟩
 
 /-- **Corollary 1** [Impagliazzo, Paturi and Saks, Corollary 1][ImpagliazzoPaturiSaks1997]: a
 function with an orientation (equivalently, a unate function) becomes constant after fixing all
@@ -365,7 +383,8 @@ theorem monotone_lift_add {f : BitString n → Bool} {β : BitString n}
   apply hf
   intro i
   by_cases hi : i ∈ F
-  · simp only [hi, ↓reduceDIte]; exact hγδ _
+  · simp only [hi, ↓reduceDIte]
+    exact hγδ _
   · simp [hi]
 
 /-- Points of the lifted subcube `(lift z F zk, Fk.map (embed F))` lie in `(z, F)`. -/
@@ -411,7 +430,7 @@ theorem exists_refines_constOn {f : BitString n → Bool} {β : BitString n}
     ∃ z' F', Refines z F z' F' ∧ F.card / 2 ≤ F'.card ∧ ConstOn f z' F' := by
   obtain ⟨zk, Fk, hc, hk⟩ := exists_constOn (f := fun γ => f (lift z F γ))
     (β := fun j => β (embed F j)) (monotone_lift_add z F hf)
-  exact ⟨_, _, refines_lift z F zk Fk, by rw [card_map]; exact hc, ConstOn.of_lift z F hk⟩
+  exact ⟨_, _, refines_lift z F zk Fk, by rwa [card_map], ConstOn.of_lift z F hk⟩
 
 end Relative
 

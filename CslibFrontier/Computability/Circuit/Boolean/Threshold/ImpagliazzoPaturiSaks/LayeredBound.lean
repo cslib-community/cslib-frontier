@@ -160,16 +160,20 @@ theorem le_layerIter_of_parity (C : LeveledCircuit n R) (out : Fin C.N) (d : ℕ
     (hw : C.wires univ ≤ n * K) (hpar : ∀ α, C.eval α out = parity n α) :
     n ≤ (layerIter K (d - 1) (K, 1)).2 := by
   rw [wires_eq_add] at hw
+  have hout := hd out
+  have hcard : (univ : Finset (Fin n)).card = n := by rw [card_univ, Fintype.card_fin]
+  have hw' : C.inputWires univ + C.gateWires ≤ (univ : Finset (Fin n)).card * K := by
+    rwa [hcard]
   obtain ⟨ρ', F', -, hc, hkk⟩ := exists_constOn_output_of_isLayered K hK (d - 1) C out hC
-    (by have := hd out; omega) (fun _ => false) univ K 1 hK le_rfl
-    (by rw [card_univ, Fintype.card_fin]; omega) (by omega)
-    (by rw [card_univ, Fintype.card_fin]; omega)
+    (by omega) (fun _ => false) univ K 1 hK le_rfl (by omega) (by omega) (by omega)
   rcases F'.eq_empty_or_nonempty with he | hne
-  · rw [he] at hc; simpa using hc
+  · rw [he] at hc
+    simpa using hc
   · exfalso
     apply not_constOn_parity ρ' hne
     intro α α' h1 h2
-    rw [← hpar, ← hpar]; exact hkk α α' h1 h2
+    rw [← hpar, ← hpar]
+    exact hkk α α' h1 h2
 
 end LeveledCircuit
 
@@ -187,7 +191,8 @@ private theorem layerIter_layerSeq (K : ℕ) :
   | i + 1, j => by
     change layerIter K i (layerSeq K (j + 1)) = layerSeq K (i + 1 + j)
     rw [layerIter_layerSeq K i (j + 1)]
-    congr 1; omega
+    congr 1
+    omega
 
 /-- The exponents `(a, b)` with `k ≤ c K^a` and `X ≤ c' K^b` along `layerSeq`. -/
 private def layerExp : ℕ → ℕ × ℕ

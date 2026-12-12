@@ -76,7 +76,8 @@ structure IsLayered : Prop where
 
 /-- The wires split into input wires and gate-to-gate wires. -/
 theorem wires_eq_add (F : Finset (Fin n)) : C.wires F = C.inputWires F + C.gateWires := by
-  unfold wires inputWires gateWires; rw [sum_add_distrib]
+  unfold wires inputWires gateWires
+  rw [sum_add_distrib]
 
 /-- The fan-outs add up to the gate-to-gate wires. -/
 theorem sum_fanout : ∑ i, C.fanout i = C.gateWires := by
@@ -120,9 +121,12 @@ theorem eval_collapseLayered_eq (α : BitString n) : ∀ L, ∀ j, C.level j = L
         change (if C.level i = 1 then 0 else C.v j i) = 0
         rw [ite_eq_left h]
       have hlt : (collapse C ρ1 T).level i < (collapse C ρ1 T).level j := by
-        by_contra h3; exact hvz ((collapse C ρ1 T).v_eq_zero j i h3)
+        by_contra h3
+        exact hvz ((collapse C ρ1 T).v_eq_zero j i h3)
       rw [level_collapse, level_collapse, ite_eq_right hi1, ite_eq_right hj1] at hlt
-      have : C.level i < C.level j := by have := C.one_le_level i; omega
+      have : C.level i < C.level j := by
+        have := C.one_le_level i
+        omega
       rw [ih (C.level i) (hj ▸ this) i rfl hi1]
   unfold gateValue
   rw [hw, hs]
@@ -148,14 +152,18 @@ theorem IsLayered.collapseLayered (hC : C.IsLayered) : (collapseLayered C ρ1 T)
     split_ifs at hw2 with hj1
     · exact absurd rfl hw2
     · have hw0 : C.w j x = 0 := by
-        by_contra h; exact hj1 (hC.level_eq_one j x h)
+        by_contra h
+        exact hj1 (hC.level_eq_one j x h)
       rw [hw0, zero_add] at hw2
       obtain ⟨i, _, hi⟩ := exists_ne_zero_of_sum_ne_zero hw2
       split_ifs at hi with hc
       · have hv : C.v j i ≠ 0 := by
-          intro h0; apply hi; simp [litDelta, h0]
+          intro h0
+          apply hi
+          simp [litDelta, h0]
         have := hC.level_eq_succ j i hv
-        rw [ite_eq_right hj1]; omega
+        rw [ite_eq_right hj1]
+        omega
       · exact absurd rfl hi
   · intro j i hv
     change (if C.level j = 1 then 1 else C.level j - 1) =
@@ -171,7 +179,8 @@ theorem IsLayered.collapseLayered (hC : C.IsLayered) : (collapseLayered C ρ1 T)
 /-- Collapsing does not add gate-to-gate wires. -/
 theorem gateWires_collapseLayered_le : (collapseLayered C ρ1 T).gateWires ≤ C.gateWires := by
   unfold gateWires
-  apply sum_le_sum; intro j _
+  apply sum_le_sum
+  intro j _
   apply card_le_card
   intro i hi
   simp only [mem_filter, mem_univ, true_and] at hi ⊢
@@ -190,7 +199,8 @@ theorem inputWires_collapseLayered_le (hC : C.IsLayered) (F1 : Finset (Fin n)) :
   calc ∑ j, (F1.filter (fun x => (collapseLayered C ρ1 T).w j x ≠ 0)).card
       ≤ ∑ j : Fin C.N, (univ.filter
           (fun i => C.level i = 1 ∧ (freeVar C T i).isSome ∧ C.v j i ≠ 0)).card := by
-        apply sum_le_sum; intro j _
+        apply sum_le_sum
+        intro j _
         calc _ ≤ ((univ.filter (fun i => C.level i = 1 ∧ (freeVar C T i).isSome ∧
             C.v j i ≠ 0)).biUnion
                 (fun i => (freeVar C T i).toFinset)).card := by
@@ -202,26 +212,31 @@ theorem inputWires_collapseLayered_le (hC : C.IsLayered) (F1 : Finset (Fin n)) :
               split_ifs at hw2 with hj1
               · exact absurd rfl hw2
               · have hw0 : C.w j x = 0 := by
-                  by_contra h; exact hj1 (hC.level_eq_one j x h)
+                  by_contra h
+                  exact hj1 (hC.level_eq_one j x h)
                 rw [hw0, zero_add] at hw2
                 obtain ⟨i, _, hi⟩ := exists_ne_zero_of_sum_ne_zero hw2
                 split_ifs at hi with hc
-                · refine mem_biUnion.2 ⟨i, mem_filter.2 ⟨mem_univ _, hc.1, by rw [hc.2]; rfl, ?_⟩,
-                    by rw [hc.2]; simp⟩
-                  intro hv0; apply hi; simp [litDelta, hv0]
+                · refine mem_biUnion.2 ⟨i, mem_filter.2 ⟨mem_univ _, hc.1, by simp [hc.2], ?_⟩,
+                    by simp [hc.2]⟩
+                  intro hv0
+                  apply hi
+                  simp [litDelta, hv0]
                 · exact absurd rfl hi
           _ ≤ ∑ i ∈ univ.filter (fun i => C.level i = 1 ∧ (freeVar C T i).isSome ∧ C.v j i ≠ 0),
                 ((freeVar C T i).toFinset).card := card_biUnion_le
           _ ≤ ∑ i ∈ univ.filter (fun i => C.level i = 1 ∧ (freeVar C T i).isSome ∧ C.v j i ≠ 0),
               1 := by
-              apply sum_le_sum; intro i _
+              apply sum_le_sum
+              intro i _
               cases freeVar C T i <;> simp
           _ = _ := by simp
     _ = _ := by
         rw [sum_filter]
         simp only [card_filter, fanout]
         rw [sum_comm]
-        apply sum_congr rfl; intro i _
+        apply sum_congr rfl
+        intro i _
         by_cases h1 : C.level i = 1 <;> by_cases h2 : (freeVar C T i).isSome <;> simp [h1, h2]
 
 end CollapseLayered
