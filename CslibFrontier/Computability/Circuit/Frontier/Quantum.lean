@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.BoundedFanIn
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BijectiveSubmatrixRobust
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Components
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.BijectiveSubmatrixRobust
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 
@@ -114,7 +114,7 @@ theorem robustBijectiveMatrix_bijective (n : ℕ) :
   (Classical.choose_spec (Matrix.exists_bijective_submatrixRobust n)).1
 
 theorem robustBijectiveMatrix_submatrixRobust (n : ℕ) :
-    (robustBijectiveMatrix n).SubmatrixRobust (2 * (2 * Nat.sqrt n + 1)) :=
+    (robustBijectiveMatrix n).SubmatrixRobust (Nat.sqrt (2 * n + 3)) :=
   (Classical.choose_spec (Matrix.exists_bijective_submatrixRobust n)).2
 
 /-- `boolMulVec (robustBijectiveMatrix n)` is a bijection of `Fin n → Bool` (hence a genuine
@@ -714,8 +714,15 @@ theorem eventually_lt_twoQubitCount_linear_of_layoutBound {d : ℕ} (hd : d = 3 
     (c_slack := 1) (by norm_num) (c_edge := 1) (γ_coeff := 0) (by norm_num) hε le_rfl
     (by norm_num) (by rw [mul_zero]; positivity)
     (fun n => 2 * n) (fun n => by push_cast; rfl)
-    (fun n => 2 * (2 * (2 * Nat.sqrt n + 1)) + 1)
-    (fun n => by omega)
+    (fun n => 2 * Nat.sqrt (2 * n + 3) + 1)
+    (fun n => by
+      have hsq : Nat.sqrt (2 * n + 3) ≤ 2 * Nat.sqrt n + 1 := by
+        apply Nat.le_of_lt_succ
+        rw [Nat.sqrt_lt]
+        have h := Nat.lt_succ_sqrt' n
+        rw [Nat.succ_eq_add_one] at h
+        nlinarith
+      omega)
     (fun n => linBlockMatrix n (robustBijectiveMatrix n) +
       (linBlockMatrix n (robustBijectiveMatrix n))ᵀ)
     (fun n U hU => by
