@@ -407,18 +407,13 @@ theorem witness_exists_unsat_expanding_wcnf :
       ¬ (SBI.toCNF Φ).Satisfiable ∧
       ∀ I : Finset (Fin (2 ^ 8 * (2 * SBI.expandDenom 8))), 1 ≤ I.card → I.card ≤ 2 →
         13 * I.card < 2 * (I.biUnion fun i => CNF.clauseVars (Φ i).toClause).card := by
-  have hden_pos : 0 < SBI.expandDenom 8 := by
+  have hden : 8 ≤ SBI.expandDenom 8 := by
     unfold SBI.expandDenom
-    exact Nat.mul_pos (by omega) (Nat.pow_pos (by decide : 0 < 4 * 3 * 2 ^ 8 * 3 ^ 8 * 8))
-  have hwn : 8 ≤ 2 * SBI.expandDenom 8 := by
-    have h1 : 1 ≤ (4 * 3 * 2 ^ 8 * 3 ^ 8 * 8) ^ 2 := Nat.one_le_pow 2 _ (by decide)
-    unfold SBI.expandDenom
-    nlinarith
-  have hdiv : 2 * SBI.expandDenom 8 / SBI.expandDenom 8 = 2 :=
-    Nat.mul_div_left 2 hden_pos
+    exact Nat.le_mul_of_pos_right 8 (Nat.pow_pos (by decide))
   obtain ⟨Φ, hunsat, hexp⟩ := SBI.exists_unsat_expanding_wcnf
-    (n := 2 * SBI.expandDenom 8) (w := 8) (le_refl 8) hwn
-  exact ⟨Φ, hunsat, fun I hI1 hI2 => hexp I hI1 (le_trans hI2 (le_of_eq hdiv.symm))⟩
+    (n := 2 * SBI.expandDenom 8) (w := 8) (by omega) (by omega)
+  exact ⟨Φ, hunsat, fun I hI1 hI2 =>
+    hexp I hI1 (hI2.trans_eq (Nat.mul_div_left 2 (by omega)).symm)⟩
 
 /-- Concrete instantiation of the exponential and superpolynomial general `Res(k)` lower bounds. -/
 theorem witness_resK_lower_bounds :
@@ -483,28 +478,25 @@ theorem witness_resXor_grid3Tseitin_zero :
     ResLin.ResXorRefutableInBitSize (Tseitin.grid3TseitinCNF 0) 2006 := by
   simpa using ResLin.refutableInBitSize_resXor_grid3Tseitin 0
 
-/-- Concrete `BVP_0(6)` library-original binary-coefficient bit-size lower bound
-(`32 ≤ 24 * (proofBitSize ls) ^ 2`, forcing `2 ≤ proofBitSize ls`, via
-`ResLin.two_pow_le_bitSize_sq_bvp`; does not formalize [PartTzameret2020] Theorem 21's
-clause-count bound), paired with the `84`-bit Cutting Planes refutation of `bvpIneqs 2`
-(`refutableInBitSize_bvp`) and `ratBitLen 0 = 2`. -/
+/-- Concrete `BVP_0(42)` library-original binary-coefficient bit-size lower bound
+(`2 ^ 41 ≤ 24 * (proofBitSize ls) ^ 2`, forcing `302698 ≤ proofBitSize ls`, strictly above both
+the input bit-size and the `240284`-bit Cutting Planes refutation of `bvpIneqs 42` from
+`refutableInBitSize_bvp`; does not formalize [PartTzameret2020] Theorem 21's clause-count bound),
+paired with `ratBitLen 0 = 2`. -/
 theorem witness_bvp_bounds :
     ResLin.ratBitLen (0 : ℚ) = 2 ∧
-      CuttingPlanes.RefutableInBitSize (ResLin.bvpIneqs 2) 84 ∧
-      ∀ ls : List (ResLin.LinClause (Fin 6) ℚ),
-        ResLin.IsProof (ResLin.bvpClauses 6) ls → (∅ : ResLin.LinClause (Fin 6) ℚ) ∈ ls →
-        32 ≤ 24 * (ResLin.proofBitSize ls) ^ 2 ∧ 2 ≤ ResLin.proofBitSize ls := by
-  refine ⟨by simp [ResLin.ratBitLen], by simpa using ResLin.refutableInBitSize_bvp 2,
+      CuttingPlanes.RefutableInBitSize (ResLin.bvpIneqs 42) 240284 ∧
+      ∀ ls : List (ResLin.LinClause (Fin 42) ℚ),
+        ResLin.IsProof (ResLin.bvpClauses 42) ls → (∅ : ResLin.LinClause (Fin 42) ℚ) ∈ ls →
+        2 ^ 41 ≤ 24 * (ResLin.proofBitSize ls) ^ 2 ∧ 302698 ≤ ResLin.proofBitSize ls := by
+  refine ⟨by simp [ResLin.ratBitLen], by simpa using ResLin.refutableInBitSize_bvp 42,
     fun ls hls hbot => ?_⟩
-  have hlb : 32 ≤ 24 * (ResLin.proofBitSize ls) ^ 2 := by
-    simpa using ResLin.two_pow_le_bitSize_sq_bvp (n := 6) (by decide) hls hbot
+  have hlb : 2 ^ 41 ≤ 24 * (ResLin.proofBitSize ls) ^ 2 := by
+    simpa using ResLin.two_pow_le_bitSize_sq_bvp (n := 42) (by decide) hls hbot
   refine ⟨hlb, ?_⟩
-  rcases Nat.lt_or_ge (ResLin.proofBitSize ls) 2 with hlt | _
-  · have : (ResLin.proofBitSize ls) ^ 2 ≤ 1 := by
-      have : ResLin.proofBitSize ls ≤ 1 := by omega
-      nlinarith
-    omega
-  · omega
+  by_contra hlt
+  have hle : ResLin.proofBitSize ls ≤ 302697 := by omega
+  nlinarith
 
 end CslibFrontierTests.Logics.Propositional.Resolution.ResLin
 end
