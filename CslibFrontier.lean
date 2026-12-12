@@ -3261,6 +3261,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.GadgetCyclic
 public import CslibFrontier.Computability.DecisionTree.InnerProduct
 public import CslibFrontier.Computability.PCP.SelectedComposition
+public import CslibFrontier.Foundations.Combinatorics.Additive.DigitSums
 public import CslibFrontier.Computability.PCP.TwoProverGame.SymmetricLinearity
 public import CslibFrontier.Foundations.Analysis.Complex.Area
 public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Catalyst
