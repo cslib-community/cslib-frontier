@@ -1102,11 +1102,11 @@ solvability for `(h, g)`) [HarjuKarhumaki1997, §5.4, p. 477]. The field `decide
 caller-supplied Boolean decision function without a Mathlib `Computable` constraint; the
 automaton constructions below are executable Lean terms relative to this oracle. -/
 structure StrongSolvabilityCondition (h g : Hom α β) where
-  /-- Decides whether `∃ w, u₁ ++ h w ++ u₂ = v₁ ++ g w ++ v₂`. -/
+  /-- Decides whether the generalized equality set `genEqualitySet h g u₁ u₂ v₁ v₂` is nonempty. -/
   decideGPCP : List β → List β → List β → List β → Bool
   /-- Soundness and completeness of `decideGPCP`. -/
   decideGPCP_iff : ∀ u₁ u₂ v₁ v₂ : List β,
-    decideGPCP u₁ u₂ v₁ v₂ = true ↔ ∃ w : List α, u₁ ++ h w ++ u₂ = v₁ ++ g w ++ v₂
+    decideGPCP u₁ u₂ v₁ v₂ = true ↔ ∃ w : List α, w ∈ genEqualitySet h g u₁ u₂ v₁ v₂
 
 /-- Strong solvability implies the solvability condition over a finite alphabet
 [HarjuKarhumaki1997, Corollary 5.2, p. 476]. -/
@@ -1114,7 +1114,7 @@ structure StrongSolvabilityCondition (h g : Hom α β) where
     (ssc : StrongSolvabilityCondition h g) : SolvabilityCondition h g where
   decideLeft u := decide (∃ a : α, ssc.decideGPCP (u ++ h [a]) [] (g [a]) [] = true)
   decideLeft_iff u := by
-    simp only [decide_eq_true_eq, ssc.decideGPCP_iff, List.append_nil]
+    simp only [decide_eq_true_eq, ssc.decideGPCP_iff, mem_genEqualitySet, List.append_nil]
     constructor
     · rintro ⟨a, w, hw⟩
       exact ⟨a :: w, List.cons_ne_nil _ _, by
@@ -1125,7 +1125,7 @@ structure StrongSolvabilityCondition (h g : Hom α β) where
         rw [Hom.map_cons h a w', Hom.map_cons g a w', ← List.append_assoc] at hw; exact hw⟩
   decideRight u := decide (∃ a : α, ssc.decideGPCP (h [a]) [] (u ++ g [a]) [] = true)
   decideRight_iff u := by
-    simp only [decide_eq_true_eq, ssc.decideGPCP_iff, List.append_nil]
+    simp only [decide_eq_true_eq, ssc.decideGPCP_iff, mem_genEqualitySet, List.append_nil]
     constructor
     · rintro ⟨a, w, hw⟩
       exact ⟨a :: w, List.cons_ne_nil _ _, by
