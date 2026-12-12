@@ -385,7 +385,8 @@ theorem exists_eventually_abs_correlation_hardForm_le_of_lt_u2 {c : ℝ}
 
 /-- **Unconditional `2.80108 n` `U₂` quadratic-form correlation bound (`280108 / 100000`).**
 Some fixed `γ > 0` bounds, for all large `n`, the correlation of every `U₂` circuit with at most
-`2.80108 n` inner gates with `hardForm n` (chosen by `Classical.choose`) by `2^{-γ n}`. -/
+`2.80108 n` inner gates with `hardForm n` (chosen nonconstructively by `Classical.choose`) by
+`2^{-γ n}`. -/
 theorem exists_eventually_abs_correlation_hardForm_le_u2_280108 :
     ∃ γ : ℝ, 0 < γ ∧ ∀ᶠ n in atTop, ∀ (σ : Signature.{v}) (I : Interpretation σ Bool)
       (Acc : Set Bool) (C : Circuit σ n 1), I.IsU2 →

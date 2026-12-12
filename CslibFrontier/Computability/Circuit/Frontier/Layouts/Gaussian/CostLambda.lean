@@ -209,27 +209,15 @@ private theorem hilbert_two_cap_sos {F : Type*} [NormedAddCommGroup F] [InnerPro
   have hA : 0 < A := hB.trans_le hBA
   have hp := inner_sub_sq_le (L + R) (μ • (u + v) - (2 * C) • m) hA
   have hn := inner_sub_sq_le (L - R) (μ • (u - v)) hB
-  rw [norm_sub_sq_real, real_inner_smul_left, real_inner_smul_right, norm_smul,
-    norm_smul, Real.norm_eq_abs, Real.norm_eq_abs, mul_pow, mul_pow, sq_abs, sq_abs,
-    norm_add_sq_real, hu, hv, hm, inner_sub_right, real_inner_smul_right,
-    real_inner_smul_right] at hp
-  rw [norm_smul, Real.norm_eq_abs, mul_pow, sq_abs, norm_sub_sq_real u v, hu, hv,
-    real_inner_smul_right] at hn
-  have hshift : 0 ≤ μ ^ 2 / (8 * B) - μ ^ 2 / (8 * A) := by
-    apply sub_nonneg.mpr
-    gcongr
+  simp only [norm_sub_sq_real, norm_add_sq_real, inner_sub_right, real_inner_smul_left,
+    real_inner_smul_right, norm_smul, Real.norm_eq_abs, mul_pow, sq_abs, hu, hv, hm] at hp hn ⊢
+  have hshift : 0 ≤ μ ^ 2 / (8 * B) - μ ^ 2 / (8 * A) := sub_nonneg.mpr (by gcongr)
   have hdiff := mul_nonneg hshift (sub_nonneg.mpr huv)
   have hmid := mul_nonneg (show 0 ≤ μ * C / (4 * A) by positivity) (sub_nonneg.mpr hmv)
-  have hcap' : 4 * (μ * κ) ≤ μ * (⟪L, u⟫ + ⟪R, v⟫) := by
-    rw [mul_left_comm]
-    exact mul_le_mul_of_nonneg_left hcap hμ
-  have hcross : ⟪L + R, u + v⟫ + ⟪L - R, u - v⟫ =
-      2 * (⟪L, u⟫ + ⟪R, v⟫) := by
-    simp only [inner_add_left, inner_add_right, inner_sub_left, inner_sub_right]
+  have hcross : ⟪L + R, u + v⟫ + (⟪L - R, u⟫ - ⟪L - R, v⟫) = 2 * (⟪L, u⟫ + ⟪R, v⟫) := by
+    simp only [inner_add_left, inner_add_right, inner_sub_left]
     ring
-  rw [show ⟪L - R, u - v⟫ = 2 * (⟪L, u⟫ + ⟪R, v⟫) - ⟪L + R, u + v⟫ by
-    linarith only [hcross]] at hn
-  linear_combination hp + hn + hdiff + hmid + hcap' / 4
+  linear_combination hp + hn - (μ / 8) * hcross + hdiff + hmid + (μ / 4) * hcap
 
 /-- Apply three arbitrary affine majorants to same-end, cross-end and middle-edge angles.
 The cap includes the common middle edge at each endpoint. The six-angle estimate is the
@@ -261,62 +249,53 @@ private theorem two_cap_angle_bound {F : Type*} [NormedAddCommGroup F] [InnerPro
           μ ^ 2 * (1 - ρ) / (8 * B)) := by
   intro A B C κ ρ
   have h910_uv : 9 / 10 ≤ ⟪u, v⟫ := by linarith
-  have hκ_lo : 985598559 / 1000000000 ≤ √((1 + ρ₀) / 2) := by
-    refine (le_sqrt (by norm_num) (by linarith)).mpr ?_
-    linarith
+  have hκ_lo : 985598559 / 1000000000 ≤ √((1 + ρ₀) / 2) :=
+    (le_sqrt (by norm_num) (by linarith)).mpr (by linarith)
   have h910_κ : 9 / 10 ≤ √((1 + ρ₀) / 2) := by linarith only [hκ_lo]
-  change κ ≤ _ at hκ_lo
-  have hmem_same {z₁ z₂ w : F} (hz₁ : ‖z₁‖ = 1) (hz₂ : ‖z₂‖ = 1) (hw : ‖w‖ = 1)
-      (hc₁ : √((1 + ρ₀) / 2) ≤ ⟪z₁, w⟫) (hc₂ : √((1 + ρ₀) / 2) ≤ ⟪z₂, w⟫) :
-      ⟪z₁, z₂⟫ ∈ Icc 0 1 := by
-    refine ⟨?_, (real_inner_le_norm _ _).trans_eq (by rw [hz₁, hz₂, one_mul])⟩
-    have h := InnerProductGeometry.two_mul_sq_sub_one_le_inner hw hz₁ hz₂ (sqrt_nonneg _) hc₁ hc₂
+  have hang_same {z₁ z₂ z : F} {p' a' : ℝ} (hz₁ : ‖z₁‖ = 1) (hz₂ : ‖z₂‖ = 1) (hz : ‖z‖ = 1)
+      (hc₁ : √((1 + ρ₀) / 2) ≤ ⟪z₁, z⟫) (hc₂ : √((1 + ρ₀) / 2) ≤ ⟪z₂, z⟫)
+      (hmaj : ∀ x ∈ Icc (0 : ℝ) 1, arccos x ≤ p' - a' * x) :
+      InnerProductGeometry.angle z₁ z₂ ≤ p' - a' * ⟪z₁, z₂⟫ := by
+    rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hz₁ hz₂]
+    refine hmaj _ ⟨?_, (real_inner_le_norm _ _).trans_eq (by rw [hz₁, hz₂, one_mul])⟩
+    have h := InnerProductGeometry.two_mul_sq_sub_one_le_inner hz hz₁ hz₂ (sqrt_nonneg _) hc₁ hc₂
     rw [sq_sqrt (by linarith)] at h
     linarith
-  have hmem_opp {z₁ z₂ : F} (hz₁ : ‖z₁‖ = 1) (hz₂ : ‖z₂‖ = 1)
+  have hang_opp {z₁ z₂ : F} (hz₁ : ‖z₁‖ = 1) (hz₂ : ‖z₂‖ = 1)
       (hc₁ : √((1 + ρ₀) / 2) ≤ ⟪z₁, u⟫) (hc₂ : √((1 + ρ₀) / 2) ≤ ⟪z₂, v⟫) :
-      ⟪z₁, z₂⟫ ∈ Icc 0 1 :=
-    ⟨inner_nonneg_of_two_caps hu hv hz₁ hz₂ h910_uv (h910_κ.trans hc₁) (h910_κ.trans hc₂),
-      (real_inner_le_norm _ _).trans_eq (by rw [hz₁, hz₂, one_mul])⟩
+      InnerProductGeometry.angle z₁ z₂ ≤ q - b * ⟪z₁, z₂⟫ := by
+    rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hz₁ hz₂]
+    exact hcross _ ⟨inner_nonneg_of_two_caps hu hv hz₁ hz₂ h910_uv (h910_κ.trans hc₁)
+      (h910_κ.trans hc₂), (real_inner_le_norm _ _).trans_eq (by rw [hz₁, hz₂, one_mul])⟩
   have hcap : 4 * κ ≤ ⟪ya + yb, u⟫ + ⟪yc + yd, v⟫ := by
     simp only [inner_add_left]
+    dsimp only [κ]
     linarith only [hκ_lo, hc_a, hc_b, hc_c, hc_d]
   have hmid : 2 * κ ≤ ⟪u + v, m⟫ := by
     rw [real_inner_comm, inner_add_right]
+    dsimp only [κ]
     linarith only [hκ_lo, hc_u, hc_v]
+  have h1w : 0 ≤ 1 - w := sub_nonneg.mpr hw'
   have hBA : B ≤ A := by
     dsimp only [A, B]
-    linarith [mul_nonneg (sub_nonneg.mpr hw') hb]
+    linarith [mul_nonneg h1w hb]
   have hsos := hilbert_two_cap_sos (ρ := ρ) (B := B) hu hv hm hB hBA
     (show 0 ≤ C by dsimp only [C]; positivity) hμ (hρ_lo.trans huv) hcap hmid
   rw [norm_add_sq_real (ya + yb), norm_sub_sq_real (ya + yb),
     norm_add_sq_real ya, norm_add_sq_real yc, hya, hyb, hyc, hyd] at hsos
   simp only [inner_add_left, inner_add_right] at hsos
-  have h1 := add_le_add (hsame _ (hmem_same hya hyb hu hc_a hc_b))
-    (hsame _ (hmem_same hyc hyd hv hc_c hc_d))
-  have h2 := add_le_add (add_le_add (add_le_add (hcross _ (hmem_opp hya hyc hc_a hc_c))
-    (hcross _ (hmem_opp hya hyd hc_a hc_d))) (hcross _ (hmem_opp hyb hyc hc_b hc_c)))
-    (hcross _ (hmem_opp hyb hyd hc_b hc_d))
-  have h3 := add_le_add (add_le_add (add_le_add
-    (hmiddle _ (hmem_same hya hm hu hc_a hc_u)) (hmiddle _ (hmem_same hyb hm hu hc_b hc_u)))
-    (hmiddle _ (hmem_same hyc hm hv hc_c hc_v))) (hmiddle _ (hmem_same hyd hm hv hc_d hc_v))
-  rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hya hyb,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hyc hyd,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hya hyc,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hya hyd,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hyb hyc,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hyb hyd,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hya hm,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hyb hm,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hyc hm,
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hyd hm]
-  have h2' := mul_le_mul_of_nonneg_left h2 (div_nonneg (sub_nonneg.mpr hw') (by norm_num :
-    (0 : ℝ) ≤ 4))
-  have h3w := mul_le_mul_of_nonneg_left h3 (div_nonneg hw (by norm_num : (0 : ℝ) ≤ 2))
-  set penalty := μ * κ - (μ ^ 2 * (1 + ρ) - 4 * μ * C * κ + 2 * C ^ 2) / (8 * A) -
-    μ ^ 2 * (1 - ρ) / (8 * B)
   dsimp only [A, B, C] at hsos
-  linear_combination hsos + h1 / 2 + h2' + h3w
+  linear_combination hsos +
+    (1 / 2) * hang_same hya hyb hu hc_a hc_b hsame +
+    (1 / 2) * hang_same hyc hyd hv hc_c hc_d hsame +
+    ((1 - w) / 4) * hang_opp hya hyc hc_a hc_c +
+    ((1 - w) / 4) * hang_opp hya hyd hc_a hc_d +
+    ((1 - w) / 4) * hang_opp hyb hyc hc_b hc_c +
+    ((1 - w) / 4) * hang_opp hyb hyd hc_b hc_d +
+    (w / 2) * hang_same hya hm hu hc_a hc_u hmiddle +
+    (w / 2) * hang_same hyb hm hu hc_b hc_u hmiddle +
+    (w / 2) * hang_same hyc hm hv hc_c hc_v hmiddle +
+    (w / 2) * hang_same hyd hm hv hc_d hc_v hmiddle
 
 /-! ### Sheppard expectations on matched pairs -/
 
@@ -506,8 +485,7 @@ private theorem measureReal_pair_le_of_majorants (hloop : G.Loopless)
     exists_outer_incident_pair h3 (Or.inl rfl : e ∈ G.incidenceSet u)
   obtain ⟨ec, ed, hcd_eq, hec_v, hed_v⟩ :=
     exists_outer_incident_pair h3 (Or.inr rfl : e ∈ G.incidenceSet v)
-  set Sep : E → E → Set (V → ℝ) := fun f₁ f₂ =>
-    {ω | t ∈ Ι (edgeScore G q R ω f₁) (edgeScore G q R ω f₂)}
+  set Sep := fun f₁ f₂ => {ω | t ∈ Ι (edgeScore G q R ω f₁) (edgeScore G q R ω f₂)}
   have hSep_m (f₁ f₂ : E) : MeasurableSet (Sep f₁ f₂) :=
     measurableSet_setOf_mem_uIoc (measurable_edgeScore q R _) (measurable_edgeScore q R _) t
   have hint_le := sum_measureReal_le_of_indicator (μ := P)
@@ -516,31 +494,20 @@ private theorem measureReal_pair_le_of_majorants (hloop : G.Loopless)
       ((1 - w) / 4, Sep ea ec), ((1 - w) / 4, Sep ea ed),
       ((1 - w) / 4, Sep eb ec), ((1 - w) / 4, Sep eb ed),
       (w / 2, Sep ea e), (w / 2, Sep eb e), (w / 2, Sep ec e), (w / 2, Sep ed e)])
-    (by
-      simp only [List.mem_cons, List.not_mem_nil, or_false]
-      rintro _ (rfl | rfl)
-      · exact measurableSet_pairAnyEvent M q R t e
-      · exact measurableSet_pairBothEvent M q R t e)
-    (by
-      simp only [List.mem_cons, List.not_mem_nil, or_false]
-      rintro _ (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl) <;> exact hSep_m _ _)
+    (by simp [measurableSet_pairAnyEvent, measurableSet_pairBothEvent])
+    (by simp [hSep_m])
     fun ω => by
       simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, one_mul, add_zero]
       set sc := edgeScore G q R ω
-      have hA_le := indicator_pairAnyEvent_le he hab_eq hcd_eq q R t ω
-      have hB_le := indicator_pairBothEvent_le he hab_eq hcd_eq q R t ω
       have hneq_eq (f₁ f₂ : E) :
-          neqInd (decide (sc f₁ < t)) (decide (sc f₂ < t)) =
-            (Sep f₁ f₂).indicator (1 : (V → ℝ) → ℝ) ω := by
+          neqInd (decide (sc f₁ < t)) (decide (sc f₂ < t)) = (Sep f₁ f₂).indicator 1 ω := by
         simp only [neqInd, Sep, indicator_apply, Pi.one_apply, mem_ofPred_eq, mem_uIoc]
-        by_cases h1 : sc f₁ < t <;> by_cases h2 : sc f₂ < t <;>
-          simp [sc, h1, h2, not_lt.mp]
+        by_cases h1 : sc f₁ < t <;> by_cases h2 : sc f₂ < t <;> simp [sc, h1, h2, not_lt.mp]
       have hid := cost_mix_le (decide (sc ea < t)) (decide (sc eb < t))
         (decide (sc ec < t)) (decide (sc ed < t)) (decide (sc e < t)) hw
       simp only [hneq_eq] at hid
-      have hs := mul_le_mul_of_nonneg_left hB_le (show 0 ≤ (1 + w) / 2 by positivity)
-      simp only [mul_add, add_assoc] at hid
-      exact (add_le_add hA_le hs).trans hid
+      linear_combination indicator_pairAnyEvent_le he hab_eq hcd_eq q R t ω +
+        ((1 + w) / 2) * indicator_pairBothEvent_le he hab_eq hcd_eq q R t ω + hid
   simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, one_mul, add_zero] at hint_le
   have hunit (f : E) : ‖edgeVector G q R f‖ = 1 :=
     norm_edgeVector hloop hdeg hq (by linarith) hρ f
@@ -552,31 +519,22 @@ private theorem measureReal_pair_le_of_majorants (hloop : G.Loopless)
     have h := le_inner_unitKernelRow_src_tgt hloop (d := 3) (by norm_num) hdeg hq R e
     norm_num at h
     linarith
-  have hρ_nonneg : 0 ≤ ρ₀ := by linarith
+  have hcap_edge (f : E) {z : V} (hf : f ∈ G.incidenceSet z) :=
+    le_inner_edgeVector hloop hdeg hq (by linarith) hρ hf
   have hang := two_cap_angle_bound (norm_unitKernelRow q R u) (norm_unitKernelRow q R v)
     (hunit ea) (hunit eb) (hunit ec) (hunit ed) (hunit e) hρ_lo huv_corr
-    (le_inner_edgeVector hloop hdeg hq hρ_nonneg hρ hea_u)
-    (le_inner_edgeVector hloop hdeg hq hρ_nonneg hρ heb_u)
-    (le_inner_edgeVector hloop hdeg hq hρ_nonneg hρ hec_v)
-    (le_inner_edgeVector hloop hdeg hq hρ_nonneg hρ hed_v)
-    (le_inner_edgeVector hloop hdeg hq hρ_nonneg hρ (Or.inl rfl : e ∈ G.incidenceSet u))
-    (le_inner_edgeVector hloop hdeg hq hρ_nonneg hρ (Or.inr rfl : e ∈ G.incidenceSet v))
+    (hcap_edge ea hea_u) (hcap_edge eb heb_u) (hcap_edge ec hec_v) (hcap_edge ed hed_v)
+    (hcap_edge e (Or.inl rfl)) (hcap_edge e (Or.inr rfl))
     hw hw' hμ hb hc hB hsame hcross hmiddle
-  have hpi_lo : (314159265 / 100000000 : ℝ) ≤ π := by linarith [pi_gt_d20]
   have hang' := (div_le_iff₀ pi_pos).mpr
-    (hang.trans (hnum.trans (mul_le_mul_of_nonneg_left hpi_lo hD)))
-  have h1 := mul_le_mul_of_nonneg_left (add_le_add (hshep ea eb) (hshep ec ed))
-    (show (0 : ℝ) ≤ 1 / 2 by norm_num)
-  have h2 := mul_le_mul_of_nonneg_left (add_le_add (add_le_add
-    (add_le_add (hshep ea ec) (hshep ea ed)) (hshep eb ec)) (hshep eb ed))
-    (show 0 ≤ (1 - w) / 4 from div_nonneg (sub_nonneg.mpr hw') (by norm_num))
-  have h3' := mul_le_mul_of_nonneg_left (add_le_add (add_le_add
-    (add_le_add (hshep ea e) (hshep eb e)) (hshep ec e)) (hshep ed e))
-    (show 0 ≤ w / 2 by positivity)
-  have hcomb := add_le_add (add_le_add h1 h2) h3'
-  simp only [add_div, mul_div_assoc] at hang'
-  simp only [mul_add, add_assoc] at hang' hcomb
-  exact (hint_le.trans hcomb).trans hang'
+    (hang.trans (hnum.trans (mul_le_mul_of_nonneg_left (by linarith [pi_gt_d20]) hD)))
+  have h1w : 0 ≤ 1 - w := sub_nonneg.mpr hw'
+  linear_combination hint_le + hang' +
+    (1 / 2) * hshep ea eb + (1 / 2) * hshep ec ed +
+    ((1 - w) / 4) * hshep ea ec + ((1 - w) / 4) * hshep ea ed +
+    ((1 - w) / 4) * hshep eb ec + ((1 - w) / 4) * hshep eb ed +
+    (w / 2) * hshep ea e + (w / 2) * hshep eb e +
+    (w / 2) * hshep ec e + (w / 2) * hshep ed e
 
 /-- **Universal two-cap bound on `𝔼[cost_{1/2}]`.** In any loopless cubic multigraph, when
 `94280904 / 100000000 ≤ ρ₀ ≤ 2 q / (1 + q ^ 2) - 3 (2 q ^ 2) ^ R`, every matched edge `e ∈ M` and
@@ -641,9 +599,9 @@ theorem two_mul_gaussianCoefficient_le :
   rw [le_div_iff₀ hp] at hinv
   linarith
 
-/-- Lower bound `271212 / 1000000 ≤ 2 * gaussianCoefficient` (`0.271212 ≤ 0.2807025`). -/
+/-- Lower bound `279 / 1000 ≤ 2 * gaussianCoefficient` (`0.279 ≤ 0.2807025`). -/
 theorem le_two_mul_gaussianCoefficient :
-    (271212 / 1000000 : ℝ) ≤ 2 * gaussianCoefficient := by
+    (279 / 1000 : ℝ) ≤ 2 * gaussianCoefficient := by
   have hsq2 : √2 < 14142136 / 10000000 := (sqrt_lt' (by norm_num)).mpr (by norm_num)
   have hcos : (1 + 2 * √2) / 4 ≤ cos (29289 / 100000 : ℝ) := by
     have h1 := one_sub_sq_div_two_le_cos (x := (29289 / 100000 : ℝ))
@@ -666,7 +624,7 @@ private theorem logb_two_three_bounds :
   · rw [Real.le_logb_iff_rpow_le (by norm_num) (by norm_num)]
     real_log [show (2 : ℝ) ^ 3 ≤ 3 ^ 2 by norm_num]
   · rw [Real.logb_le_iff_le_rpow (by norm_num) (by norm_num)]
-    real_log [show (3 : ℝ) ^ 306 ≤ 2 ^ 485 by norm_num]
+    real_log [show ((3 : ℝ) ^ 153) ^ 2 ≤ (2 : ℝ) ^ 242 * (2 : ℝ) ^ 243 by norm_num]
 
 /-! ### Concentration of `weightedMatchingCost` and `u2CubicPairBound_gaussian` -/
 
