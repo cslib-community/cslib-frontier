@@ -12,7 +12,6 @@ public import CslibFrontier.Algorithms.Lean.Yates
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.Defs
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Program
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Foundations.Data.Nat.Bitwise.Sparse
 
 /-!
 # Algebraic hashing reduction from integer 3SUM to ranked subset convolution
@@ -91,19 +90,8 @@ theorem maskSet_injOn (d : ℕ) : Set.InjOn (maskSet d) {x | x < 2 ^ d} := fun x
 /-- `setMask S` equals the sum of `2 ^ i.val` over `i ∈ S`. -/
 private theorem setMask_eq_sum_two_pow {d : ℕ} (S : Finset (Fin d)) :
     setMask S = ∑ i ∈ S, 2 ^ i.val := by
-  have himg : ∑ i ∈ S, 2 ^ i.val = ∑ k ∈ S.image Fin.val, 2 ^ k :=
-    (Finset.sum_image fun _ _ _ _ h => Fin.ext h).symm
-  rw [himg]
-  refine Nat.eq_of_testBit_eq fun k => Bool.eq_iff_iff.mpr ?_
-  rw [Nat.testBit_sum_two_pow]
-  by_cases hk : k < d
-  · rw [show k = (⟨k, hk⟩ : Fin d).val from rfl, testBit_setMask]
-    simp only [decide_eq_true_eq, Finset.mem_image]
-    exact ⟨fun h => ⟨⟨k, hk⟩, h, rfl⟩,
-      fun ⟨a, ha, h⟩ => (show a = ⟨k, hk⟩ from Fin.ext h) ▸ ha⟩
-  · rw [testBit_setMask_of_ge _ (Nat.le_of_not_lt hk)]
-    simp only [Bool.false_eq_true, false_iff, Finset.mem_image, not_exists, not_and]
-    exact fun x _ => (x.isLt.trans_le (Nat.le_of_not_lt hk)).ne
+  rw [setMask, BitString.val_equivFin_eq_sum, ← Finset.univ_inter S, ← Finset.sum_ite_mem]
+  exact Finset.sum_congr rfl fun i _ => by split_ifs with hi <;> simp [hi]
 
 /-- Disjoint subsets add without carry under `setMask`:
 `setMask (S ∪ T) = setMask S + setMask T`. -/
