@@ -115,7 +115,7 @@ theorem univ_mem_NTIME_two_pow :
 /-- **The padded language of `univ` is in `NTIME (2 ^ n)`.** -/
 theorem padded_univ_mem_NTIME :
     polynomialPadded Set.univ (1 + 1) ∈ NTIME encBits (fun n => 2 ^ n) :=
-  polynomialPadded_mem_NTIME_two_pow le_rfl univ_mem_NTIME_two_pow
+  polynomialPadded_mem_NTIME_two_pow univ_mem_NTIME_two_pow
 
 /-- A word `delimit [true] ++ 1 ^ 4` is long enough: `(1 + 1) ^ 2 ≤ 4`. -/
 example : delimit [true] ++ List.replicate 4 true ∈ polynomialPadded Set.univ (1 + 1) :=

@@ -103,8 +103,8 @@ theorem profileGeometry_literal_indices (p : ClauseProfile) (i : Fin 22)
       ((profileGeometry p).incidenceRoutes.filter fun e => e.clauseIndex == i.val)) :
     e.variableIndex = (profileVariables p).idxOf l.1 := by
   have hall : (((profileFormula p).getD i.val []).zip
-      ((profileGeometry p).incidenceRoutes.filter fun e => e.1 == i.val)).all
-        (fun a => a.2.2.1 == (profileVariables p).idxOf a.1.1) = true := by
+      ((profileGeometry p).incidenceRoutes.filter fun e => e.clauseIndex == i.val)).all
+        (fun a => a.2.variableIndex == (profileVariables p).idxOf a.1.1) = true := by
     fin_cases p <;> fin_cases i <;> decide +kernel
   exact beq_iff_eq.mp (List.all_eq_true.mp hall (l, e) he)
 

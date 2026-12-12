@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -12,6 +12,8 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Addit
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Generic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Recognition
 public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Crypto.Protocols.SecretSharing.CompartmentConcrete
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 
 /-!
 # Tests for Coalition Recognition and Generic Monotone Access-Structure Secret Sharing
@@ -30,8 +32,10 @@ Sections 22.5 and 22.5.1, pp. 975–977):
    - reconstruction on all three authorized coalitions and `recognizeCoalitionDist = PMF.pure true`
      on `{0, 1, 2}`;
    - uniform unauthorized views (`genericUniform_viewDist_eq`), acceptance probability `1 / 5` on
-     unauthorized `{1, 2, 3}`, and `recognizeCoalitionDist_true_eq_one_iff`.
-2. **Hypothesis probes:**
+     unauthorized `{1, 2, 3}`, and `recognizeCoalitionDist_true_eq_one_iff`, plus empty-coalition
+     view (`s = ∅`), `Unit` secret, and `∅`-authorized `threshold (Fin 2) 0` cardinality boundaries
+     (`card_genericView`, `card_genericKey`).
+4. **Hypothesis probes:**
    - `hempty : ¬ A.authorized ∅`: when `∅` is authorized (`AccessStructure.threshold (Fin 2) 0`),
      no scheme over `ZMod 5` is perfectly correct (`not_perfectlyCorrect_of_authorized_empty`), and
      `genericReconstruct` on `∅` returns `0 ≠ 1`;
@@ -42,6 +46,14 @@ Sections 22.5 and 22.5.1, pp. 975–977):
      `{1}` guesses a uniform secret in `ZMod 5` with probability `1`;
    - `hs : ¬ A.authorized s`: on authorized `{0, 1, 2}`, `recognizeCoalitionDist` accepts with
      probability `1 ≠ (5 : ℝ≥0∞)⁻¹`.
+5. **Concrete Shamir compartment bounds and boundaries (`CompartmentConcrete` over `ZMod 5`):**
+   - Concrete Lagrange evaluations of `computableConjReconstruct` and `computableDisjReconstruct`
+     plus `conjReconstructTest` / `disjReconstructTest` accept/reject checks;
+   - Exact key-sampler PMF weights and weighted cost / query bounds for `sampleShamirRandomness`,
+     `sampleDisjKey`, and `sampleConjKey`;
+   - Resource-bounded privacy, prediction, and reconstruction-failure witnesses (for deterministic
+     view distinguishers and query-bounded predictors/samplers) paired with threshold-by-1
+     `not_of_lt` refutations and `m = 0`, `m = 1`, `t = 0`, and `PMF.pure 0` boundary separations.
 -/
 
 public section
@@ -189,4 +201,496 @@ example (s : Finset (Fin 4)) :
       example22_1Access.authorized s :=
   example22_1Scheme.recognizeCoalitionDist_true_eq_one_iff (Set.mem_singleton _) s
 
+/-- Boundary checks on `card_genericView` and `card_genericKey`: empty view (`s = ∅`),
+single-element group (`Unit`), and truncated `0 - 1 = 0` term when `∅` is authorized. -/
+example :
+    Fintype.card ((i : (∅ : Finset (Fin 4))) →
+        GenericShare example22_1Access (ZMod 5) i.val) = 1 ∧
+      Fintype.card (GenericKey example22_1Access Unit) = 1 ∧
+      Fintype.card (GenericKey (AccessStructure.threshold (Fin 2) 0) (ZMod 5)) = 5 := by
+  rw [card_genericView, card_genericKey, card_genericKey, Fintype.card_unit, ZMod.card 5]
+  decide
+
 end CslibFrontierTests.Crypto.MonotoneAccessSecretSharing
+
+end
+
+section CompartmentConcreteSection
+
+open Cslib Cslib.Crypto Cslib.Probability
+open Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Crypto.Protocols.SecretSharing.Compartment
+open scoped NNReal ENNReal
+
+private abbrev compSizes5 : Fin 2 → ℕ := ![3, 4]
+
+private instance (j : Fin 2) : NeZero (compSizes5 j) := ⟨by fin_cases j <;> decide⟩
+
+private abbrev compParams5 : ∀ j : Fin 2, Shamir.Params (ZMod 5) (Fin (compSizes5 j))
+  | 0 =>
+    { threshold := 1
+      threshold_lt_card := by decide
+      point := fun i => ((i.val + 1 : ℕ) : ZMod 5)
+      point_injective := by decide
+      point_nonzero := by decide }
+  | 1 =>
+    { threshold := 2
+      threshold_lt_card := by decide
+      point := fun i => ((i.val + 1 : ℕ) : ZMod 5)
+      point_injective := by decide
+      point_nonzero := by decide }
+
+private abbrev compKeyDisj5 : DisjKey (ZMod 5) compSizes5 compParams5
+  | 0 => ![1]
+  | 1 => ![3, 4]
+
+private abbrev compKeyConj5 : ConjKey (ZMod 5) compSizes5 compParams5 where
+  outer := ![2]
+  inner := compKeyDisj5
+
+private abbrev compAuthConj5 : Finset (Member compSizes5) :=
+  {⟨0, 0⟩, ⟨0, 1⟩, ⟨1, 0⟩, ⟨1, 1⟩, ⟨1, 2⟩}
+
+private abbrev compStarvedConj5 : Finset (Member compSizes5) :=
+  {⟨0, 0⟩, ⟨1, 0⟩, ⟨1, 1⟩, ⟨1, 2⟩}
+
+private abbrev compFullLeakConj5 : Finset (Member compSizes5) :=
+  {⟨0, 0⟩, ⟨1, 0⟩, ⟨1, 1⟩, ⟨1, 2⟩, ⟨1, 3⟩}
+
+private abbrev compUnauthDisj5 : Finset (Member compSizes5) :=
+  {⟨0, 0⟩, ⟨1, 0⟩, ⟨1, 1⟩}
+
+private abbrev compAuthDisj5 : Finset (Member compSizes5) :=
+  insert ⟨1, 2⟩ compUnauthDisj5
+
+private abbrev compConjShares5 (p : Member compSizes5) : ZMod 5 :=
+  match p.comp.val, p.idx.val with
+  | 0, 0 => 3
+  | 0, 1 => 4
+  | 1, 0 => 4
+  | 1, 1 => 4
+  | 1, 2 => 2
+  | _, _ => 0
+
+private abbrev compDisjShares5 (p : Member compSizes5) : ZMod 5 :=
+  match p.comp.val, p.idx.val with
+  | 0, 0 => 4
+  | 1, 0 => 0
+  | 1, 1 => 0
+  | 1, 2 => 3
+  | _, _ => 0
+
+private abbrev compT0Sizes5 : Fin 2 → ℕ := ![2, 3]
+
+private instance (j : Fin 2) : NeZero (compT0Sizes5 j) := ⟨by fin_cases j <;> decide⟩
+
+private abbrev compT0Params5 : ∀ j : Fin 2, Shamir.Params (ZMod 5) (Fin (compT0Sizes5 j))
+  | 0 =>
+    { threshold := 0
+      threshold_lt_card := by decide
+      point := fun i => ((i.val + 1 : ℕ) : ZMod 5)
+      point_injective := by decide
+      point_nonzero := by decide }
+  | 1 =>
+    { threshold := 1
+      threshold_lt_card := by decide
+      point := fun i => ((i.val + 1 : ℕ) : ZMod 5)
+      point_injective := by decide
+      point_nonzero := by decide }
+
+private abbrev compOneSizes5 : Fin 1 → ℕ := ![4]
+
+private instance (j : Fin 1) : NeZero (compOneSizes5 j) :=
+  ⟨by
+    fin_cases j
+    decide⟩
+
+private abbrev compOneParams5 : ∀ j : Fin 1, Shamir.Params (ZMod 5) (Fin (compOneSizes5 j))
+  | 0 =>
+    { threshold := 2
+      threshold_lt_card := by decide
+      point := fun i => ((i.val + 1 : ℕ) : ZMod 5)
+      point_injective := by decide
+      point_nonzero := by decide }
+
+private abbrev compDetWithin {View : ℕ → Type*} :
+    ℕ → Unit → ((κ : ℕ) → View κ → Game) → Prop :=
+  fun k _ D => ∀ v, ∃ b, D k v = PMF.pure b
+
+private abbrev compPredictWithin {I : ℕ → Type*} {F : ℕ → Type} :
+    ℕ → ℕ → ((κ : ℕ) → I κ → ProbComp (F κ)) → Prop :=
+  fun k q A => ∀ v, (A k v).IsQueryBounded q
+
+private abbrev compSecretWithin {F : ℕ → Type} :
+    ℕ → ℕ → ((κ : ℕ) → ProbComp (F κ)) → Prop :=
+  fun k q A => (A k).IsQueryBounded q
+
+private lemma compSliceProd_eq {F ι : Type*} [Field F] [DecidableEq ι]
+    (s : Finset ι) (x : ι → F) (i : s) :
+    (∏ k ∈ Finset.univ.erase i, (0 - x k.val) / (x i.val - x k.val)) =
+      ∏ k ∈ s.erase i.val, (0 - x k) / (x i.val - x k) := by
+  have himg : (Finset.univ.erase i).image Subtype.val = s.erase i.val := by
+    ext y
+    constructor
+    · intro hy
+      obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp hy
+      rw [Finset.mem_erase] at hk ⊢
+      exact ⟨fun h => hk.1 (Subtype.ext h), k.property⟩
+    · intro hy
+      rw [Finset.mem_erase] at hy
+      refine Finset.mem_image.mpr ⟨⟨y, hy.2⟩, ?_, rfl⟩
+      rw [Finset.mem_erase]
+      exact ⟨fun h => hy.1 (congrArg Subtype.val h), Finset.mem_univ _⟩
+  rw [← himg, Finset.prod_image fun _ _ _ _ h => Subtype.ext h]
+
+/-! ### Computable Lagrange reconstruction and Boolean testers over `ZMod 5` -/
+
+example :
+    computableConjReconstruct compParams5 compAuthConj5 (fun p => compConjShares5 p.val) = 4 ∧
+      conjReconstruct compParams5 compAuthConj5 (fun p => compConjShares5 p.val) = 4 ∧
+      conjReconstructTest (fun _ => compParams5) (fun _ => compAuthConj5) (fun _ => 4) 0
+        (fun p => compConjShares5 p.val) = pure true ∧
+      conjReconstructTest (fun _ => compParams5) (fun _ => compAuthConj5) (fun _ => 2) 0
+        (fun p => compConjShares5 p.val) = pure false := by
+  have hs0 : compSlice compAuthConj5 0 = {0, 1} := by decide
+  have hs1 : compSlice compAuthConj5 1 = {0, 1, 2} := by decide
+  have e10 : ({1} : Finset (Fin (compSizes5 0))).erase 0 = {1} :=
+    Finset.erase_eq_self.mpr (by decide)
+  have e01 : ({0, 1} : Finset (Fin (compSizes5 0))).erase 1 = {0} := by
+    rw [Finset.erase_insert_of_ne (by decide), Finset.erase_singleton]
+    rfl
+  have f0 : ({1, 2} : Finset (Fin (compSizes5 1))).erase 0 = {1, 2} :=
+    Finset.erase_eq_self.mpr (by decide)
+  have f1 : ({0, 1, 2} : Finset (Fin (compSizes5 1))).erase 1 = {0, 2} := by
+    rw [Finset.erase_insert_of_ne (by decide), Finset.erase_insert (by decide)]
+  have f2 : ({0, 1, 2} : Finset (Fin (compSizes5 1))).erase 2 = {0, 1} := by
+    rw [Finset.erase_insert_of_ne (by decide), Finset.erase_insert_of_ne (by decide),
+      Finset.erase_singleton]
+    rfl
+  have h2 : (2 : ZMod 5)⁻¹ = 3 := inv_eq_of_mul_eq_one_right (by decide)
+  have hconj :
+      computableConjReconstruct compParams5 compAuthConj5 (fun p => compConjShares5 p.val) = 4 := by
+    rw [computableConjReconstruct, Fin.sum_univ_two]
+    simp_rw [compSliceProd_eq _ (compParams5 _).point]
+    rw [Finset.sum_coe_sort (compSlice compAuthConj5 0)
+        (fun i => compConjShares5 ⟨0, i⟩ * ∏ k ∈ (compSlice compAuthConj5 0).erase i,
+          (0 - (compParams5 0).point k) / ((compParams5 0).point i - (compParams5 0).point k)),
+      Finset.sum_coe_sort (compSlice compAuthConj5 1)
+        (fun i => compConjShares5 ⟨1, i⟩ * ∏ k ∈ (compSlice compAuthConj5 1).erase i,
+          (0 - (compParams5 1).point k) / ((compParams5 1).point i - (compParams5 1).point k)),
+      hs0, hs1]
+    simp only [Finset.mem_insert, Finset.mem_singleton, Fin.isValue, Fin.reduceEq, or_self,
+      not_false_eq_true, Finset.sum_insert, Finset.sum_singleton, Finset.erase_insert_eq_erase]
+    rw [e10, e01, f0, f1, f2]
+    simp only [Finset.mem_singleton, Fin.isValue, Fin.reduceEq, not_false_eq_true,
+      Finset.prod_insert, Finset.prod_singleton]
+    norm_num [compParams5, compConjShares5, compSizes5]
+    simp only [div_eq_mul_inv, h2]
+    decide
+  refine ⟨hconj, (computableConjReconstruct_eq compParams5 compAuthConj5 _).symm.trans hconj,
+    ?_, ?_⟩
+  · simp only [conjReconstructTest, accessSchemeReconstructDistinguisher, hconj]
+    exact congrArg pure (by decide)
+  · simp only [conjReconstructTest, accessSchemeReconstructDistinguisher, hconj]
+    exact congrArg pure (by decide)
+
+example :
+    computableDisjReconstruct compParams5 compAuthDisj5 (fun p => compDisjShares5 p.val) = 3 ∧
+      disjReconstructTest (fun _ => compParams5) (fun _ => compAuthDisj5) (fun _ => 3) 0
+        (fun p => compDisjShares5 p.val) = pure true ∧
+      disjReconstructTest (fun _ => compParams5) (fun _ => compAuthDisj5) (fun _ => 1) 0
+        (fun p => compDisjShares5 p.val) = pure false := by
+  have hd0 : compSlice compAuthDisj5 0 = {0} := by decide
+  have hd1 : compSlice compAuthDisj5 1 = {0, 1, 2} := by decide
+  have f0 : ({1, 2} : Finset (Fin (compSizes5 1))).erase 0 = {1, 2} :=
+    Finset.erase_eq_self.mpr (by decide)
+  have f1 : ({0, 1, 2} : Finset (Fin (compSizes5 1))).erase 1 = {0, 2} := by
+    rw [Finset.erase_insert_of_ne (by decide), Finset.erase_insert (by decide)]
+  have f2 : ({0, 1, 2} : Finset (Fin (compSizes5 1))).erase 2 = {0, 1} := by
+    rw [Finset.erase_insert_of_ne (by decide), Finset.erase_insert_of_ne (by decide),
+      Finset.erase_singleton]
+    rfl
+  have h2 : (2 : ZMod 5)⁻¹ = 3 := inv_eq_of_mul_eq_one_right (by decide)
+  have hfind :
+      (List.finRange 2).find?
+        (fun j => decide ((compParams5 j).threshold + 1 ≤ (compSlice compAuthDisj5 j).card)) =
+        some 1 := by
+    have h0 : decide ((compParams5 0).threshold + 1 ≤ (compSlice compAuthDisj5 0).card) = false :=
+      by
+        rw [hd0]
+        decide
+    have h1 : decide ((compParams5 1).threshold + 1 ≤ (compSlice compAuthDisj5 1).card) = true :=
+      by
+        rw [hd1]
+        decide
+    rw [show List.finRange 2 = [0, 1] from rfl, List.find?_cons, h0, List.find?_cons, h1]
+  have hdisj :
+      computableDisjReconstruct compParams5 compAuthDisj5 (fun p => compDisjShares5 p.val) = 3 := by
+    rw [computableDisjReconstruct, hfind]
+    dsimp only
+    simp_rw [compSliceProd_eq _ (compParams5 _).point]
+    rw [Finset.sum_coe_sort (compSlice compAuthDisj5 1)
+        (fun i => compDisjShares5 ⟨1, i⟩ * ∏ k ∈ (compSlice compAuthDisj5 1).erase i,
+          (0 - (compParams5 1).point k) / ((compParams5 1).point i - (compParams5 1).point k)),
+      hd1]
+    simp only [Finset.mem_insert, Finset.mem_singleton, Fin.isValue, Fin.reduceEq, or_self,
+      not_false_eq_true, Finset.sum_insert, Finset.sum_singleton, Finset.erase_insert_eq_erase]
+    rw [f0, f1, f2]
+    simp only [Finset.mem_singleton, Fin.isValue, Fin.reduceEq, not_false_eq_true,
+      Finset.prod_insert, Finset.prod_singleton]
+    norm_num [compParams5, compDisjShares5, compSizes5]
+    simp only [div_eq_mul_inv, h2]
+    decide
+  refine ⟨hdisj, ?_, ?_⟩
+  · simp only [disjReconstructTest, accessSchemeReconstructDistinguisher, hdisj]
+    exact congrArg pure (by decide)
+  · simp only [disjReconstructTest, accessSchemeReconstructDistinguisher, hdisj]
+    exact congrArg pure (by decide)
+
+/-! ### Exact key-sampler PMF weights and query/cost bounds -/
+
+example :
+    (ProbComp.eval (sampleShamirRandomness (compParams5 1))) (compKeyDisj5 1) = (25 : ℝ≥0∞)⁻¹ ∧
+      (sampleShamirRandomness (compParams5 1)).IsCostBounded (fun n => n + 1) 10 ∧
+      (ProbComp.eval (sampleDisjKey compParams5)) compKeyDisj5 = (125 : ℝ≥0∞)⁻¹ ∧
+      (sampleDisjKey compParams5).IsCostBounded (fun n => n + 1) 15 ∧
+      (sampleDisjKey compParams5).IsQueryBounded 3 ∧
+      (ProbComp.eval (sampleConjKey compParams5)) compKeyConj5 = (625 : ℝ≥0∞)⁻¹ ∧
+      (sampleConjKey compParams5).IsCostBounded (fun n => n + 1) 20 ∧
+      (sampleConjKey compParams5).IsQueryBounded 4 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [eval_sampleShamirRandomness, PMF.uniformOfFintype_apply]
+    simp [Shamir.Randomness, compParams5, ZMod.card]
+  · simpa [compParams5] using isCostBounded_sampleShamirRandomness (compParams5 1) (fun n => n + 1)
+  · rw [eval_sampleDisjKey, PMF.uniformOfFintype_apply, Fintype.card_pi]
+    simp [Shamir.Randomness, compParams5, Fin.prod_univ_two, ZMod.card]
+  · simpa [compParams5, Fin.sum_univ_two] using
+      isCostBounded_sampleDisjKey compParams5 (fun n => n + 1)
+  · simpa [compParams5, Fin.sum_univ_two] using isQueryBounded_sampleDisjKey compParams5
+  · rw [eval_sampleConjKey, PMF.uniformOfFintype_apply]
+    have heq :
+        Fintype.card (ConjKey (ZMod 5) compSizes5 compParams5) =
+          Fintype.card ((Fin (2 - 1) → ZMod 5) × DisjKey (ZMod 5) compSizes5 compParams5) :=
+      Fintype.card_congr
+        { toFun := fun k => (k.outer, k.inner), invFun := fun p => ⟨p.1, p.2⟩,
+          left_inv := fun _ => rfl, right_inv := fun _ => rfl }
+    rw [heq, Fintype.card_prod, Fintype.card_fun, Fintype.card_pi]
+    simp [Shamir.Randomness, compParams5, Fin.prod_univ_two, ZMod.card]
+  · simpa [compParams5, Fin.sum_univ_two] using
+      isCostBounded_sampleConjKey compParams5 (fun n => n + 1)
+  · simpa [compParams5, Fin.sum_univ_two] using isQueryBounded_sampleConjKey compParams5
+
+/-! ### Non-vacuous concrete security witnesses and threshold-by-1 `not_of_lt` refutations -/
+
+example :
+    let Dconj : (κ : ℕ) → ((i : compFullLeakConj5) → ZMod 5) → Game := fun k v =>
+      ProbComp.eval (conjReconstructTest (fun _ => compParams5) (fun _ => compFullLeakConj5)
+        (fun _ => 4) k v)
+    let Ddisj : (κ : ℕ) → ((i : compUnauthDisj5) → ZMod 5) → Game := fun k v =>
+      ProbComp.eval (disjReconstructTest (fun _ => compParams5) (fun _ => compUnauthDisj5)
+        (fun _ => 4) k v)
+    let Aconj : (κ : ℕ) → ((i : compFullLeakConj5) → ZMod 5) → ProbComp (ZMod 5) :=
+      fun _ v => pure (computableConjReconstruct compParams5 compFullLeakConj5 v)
+    let Adisj : (κ : ℕ) → ((i : compUnauthDisj5) → ZMod 5) → ProbComp (ZMod 5) :=
+      fun _ v => pure (computableDisjReconstruct compParams5 compUnauthDisj5 v)
+    Game.advantage
+        (accessSchemeViewGame (fun _ => conjAccessScheme compParams5)
+          (fun _ => PMF.uniformOfFintype _) (fun _ => compFullLeakConj5) (fun _ => 1) (fun _ => 4)
+          false Dconj 0)
+        (accessSchemeViewGame (fun _ => conjAccessScheme compParams5)
+          (fun _ => PMF.uniformOfFintype _) (fun _ => compFullLeakConj5) (fun _ => 1) (fun _ => 4)
+          true Dconj 0) = 0 ∧
+      Game.advantage
+        (accessSchemeViewGame (fun _ => disjUniformAccessScheme compParams5)
+          (fun _ => PMF.uniformOfFintype _) (fun _ => compUnauthDisj5) (fun _ => 1) (fun _ => 4)
+          true Ddisj 0)
+        (disjIdealViewGame (F := fun _ => ZMod 5) (fun _ => compUnauthDisj5) Ddisj 0) = 0 ∧
+      Game.succProbability
+        (compartmentPredictGame (fun _ => conjAccessScheme compParams5)
+          (fun _ => PMF.uniformOfFintype _) (fun _ => compFullLeakConj5) Aconj 0) ≤ (5 : ℝ≥0)⁻¹ ∧
+      Game.succProbability
+        (compartmentPredictGame (fun _ => disjAccessScheme compParams5)
+          (fun _ => PMF.uniformOfFintype _) (fun _ => compUnauthDisj5) Adisj 0) ≤ (5 : ℝ≥0)⁻¹ ∧
+      Game.succProbability
+        (compartmentReconstructFailGame (fun _ => PMF.uniformOfFintype (ConjKey _ _ compParams5))
+          (fun _ => compAuthConj5) (fun _ => conjShare compParams5)
+          (fun _ => computableConjReconstruct compParams5 compAuthConj5)
+          (fun _ => ProbComp.uniform (ZMod 5)) 0) = 0 ∧
+      Game.succProbability
+        (compartmentReconstructFailGame (fun _ => PMF.uniformOfFintype (DisjKey _ _ compParams5))
+          (fun _ => compAuthDisj5) (fun _ => disjShare compParams5)
+          (fun _ => computableDisjReconstruct compParams5 compAuthDisj5)
+          (fun _ => ProbComp.uniform (ZMod 5)) 0) = 0 := by
+  intro Dconj Ddisj Aconj Adisj
+  have hUnauth : ¬ (disjAccess compSizes5 compParams5).authorized compUnauthDisj5 := by
+    rintro ⟨j, hj⟩
+    fin_cases j <;> revert hj <;> decide
+  have hAuthC : (conjAccess compSizes5 compParams5).authorized compAuthConj5 := by
+    intro j
+    fin_cases j <;> decide
+  have hAuthD : (disjAccess compSizes5 compParams5).authorized compAuthDisj5 := ⟨1, by decide⟩
+  have h1 := conjFullOtherLeak_indistinguishableWithin (fun _ => compParams5)
+    (fun _ => PMF.uniformOfFintype _)
+    (fun _ => SourceClass.uniformOfFintype_mem_translationInvariant _)
+    (fun _ => compFullLeakConj5) (fun _ => 0) (fun _ => by decide)
+    (fun _ => 1) (fun _ => 4) compDetWithin
+  have h2 := disjUniform_indistinguishableWithin_ideal (fun _ => compParams5)
+    (fun _ => compUnauthDisj5) (fun _ => hUnauth) (fun _ => 1) (fun _ => 4) true compDetWithin
+  have h3 := conjPredict_succWithin (fun _ => compParams5) (fun _ => PMF.uniformOfFintype _)
+    (fun _ => SourceClass.uniformOfFintype_mem_translationInvariant _)
+    (fun _ => compFullLeakConj5) (fun _ => 0) (fun _ => by decide) compPredictWithin
+  have h4 := disjPredict_succWithin (fun _ => compParams5) (fun _ => PMF.uniformOfFintype _)
+    (fun _ => SourceClass.uniformOfFintype_mem_translationInvariant _)
+    (fun _ => compUnauthDisj5) (fun _ => hUnauth) compPredictWithin
+  have h5 := conjReconstructFail_succWithin (fun _ => compParams5)
+    (fun _ => PMF.uniformOfFintype _) (fun _ => compAuthConj5) (fun _ => hAuthC) compSecretWithin
+  have h6 := disjReconstructFail_succWithin (fun _ => compParams5)
+    (fun _ => PMF.uniformOfFintype _) (fun _ => compAuthDisj5) (fun _ => hAuthD) compSecretWithin
+  have hq : compSecretWithin 0 1 (fun _ => ProbComp.uniform (ZMod 5)) :=
+    ProbComp.isQueryBounded_uniform (ZMod 5)
+  refine ⟨le_antisymm (h1 0 () Dconj fun _ => ⟨_, rfl⟩) bot_le,
+    le_antisymm (h2 0 () Ddisj fun _ => ⟨_, rfl⟩) bot_le,
+    by simpa [ZMod.card] using h3 0 0 Aconj fun _ => OracleComp.IsCostBounded.pure _ 0,
+    by simpa [ZMod.card] using h4 0 0 Adisj fun _ => OracleComp.IsCostBounded.pure _ 0,
+    le_antisymm (h5 0 1 _ hq) bot_le,
+    le_antisymm (h6 0 1 _ hq) bot_le⟩
+
+example :
+    let authIns := insert ⟨0, 1⟩ compStarvedConj5
+    ¬ Game.IndistinguishableWithin
+        (accessSchemeViewGame (fun _ => conjAccessScheme compParams5)
+          (fun _ => PMF.uniformOfFintype _) (fun _ => authIns) (fun _ => 1) (fun _ => 4) false)
+        (accessSchemeViewGame (fun _ => conjAccessScheme compParams5)
+          (fun _ => PMF.uniformOfFintype _) (fun _ => authIns) (fun _ => 1) (fun _ => 4) true)
+        compDetWithin (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ Game.IndistinguishableWithin
+        (accessSchemeViewGame (fun _ => disjAccessScheme compParams5)
+          (fun _ => PMF.uniformOfFintype _) (fun _ => compAuthDisj5) (fun _ => 1) (fun _ => 4)
+          false)
+        (accessSchemeViewGame (fun _ => disjAccessScheme compParams5)
+          (fun _ => PMF.uniformOfFintype _) (fun _ => compAuthDisj5) (fun _ => 1) (fun _ => 4)
+          true)
+        compDetWithin (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ Game.SuccWithin
+        (compartmentPredictGame (fun _ => conjAccessScheme compParams5)
+          (fun _ => PMF.uniformOfFintype _) (fun _ => authIns))
+        compPredictWithin (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ Game.SuccWithin
+        (compartmentPredictGame (fun _ => disjAccessScheme compParams5)
+          (fun _ => PMF.uniformOfFintype _) (fun _ => compAuthDisj5))
+        compPredictWithin (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  intro authIns
+  have hother : ∀ j : Fin 2, j ≠ 0 →
+      (compParams5 j).threshold + 1 ≤ (compSlice compStarvedConj5 j).card := by
+    intro j hj
+    fin_cases j
+    · exact absurd rfl hj
+    · decide
+  have hcAdv := advantage_conjViewGame_insertOne (fun _ => compParams5)
+    (fun _ => PMF.uniformOfFintype _) (fun _ => authIns) (κ := 0) compStarvedConj5 0 1 rfl
+    hother (by decide) (by decide) (fun _ => 1) (fun _ => 4) (by decide)
+  have hdAdv := advantage_disjReconstructTest (fun _ => compParams5)
+    (fun _ => PMF.uniformOfFintype _) (fun _ => compAuthDisj5) (κ := 0) ⟨1, by decide⟩
+    (fun _ => 1) (fun _ => 4) (by decide)
+  have hcPred := succProbability_conjPredict_insertOne (fun _ => compParams5)
+    (fun _ => PMF.uniformOfFintype _) (fun _ => authIns) 0 compStarvedConj5 0 1 rfl
+    hother (by decide) (by decide)
+  have hdPred := succProbability_disjPredict_insertOne (fun _ => compParams5)
+    (fun _ => PMF.uniformOfFintype _) (fun _ => compAuthDisj5) 0 compUnauthDisj5 1 2 rfl
+    (by decide) (by decide)
+  refine ⟨Game.IndistinguishableWithin.not_of_lt 0 ()
+      (fun k v => (conjReconstructTest (fun _ => compParams5) (fun _ => authIns)
+        (fun _ => 4) k v).eval) (fun _ => ⟨_, rfl⟩) (by
+          rw [hcAdv]
+          norm_num),
+    Game.IndistinguishableWithin.not_of_lt 0 ()
+      (fun k v => (disjReconstructTest (fun _ => compParams5) (fun _ => compAuthDisj5)
+        (fun _ => 4) k v).eval) (fun _ => ⟨_, rfl⟩) (by
+          rw [hdAdv]
+          norm_num),
+    Game.SuccWithin.not_of_lt 0 0
+      (fun _ v => pure (computableConjReconstruct compParams5 authIns v))
+      (fun _ => OracleComp.IsCostBounded.pure _ 0) (by
+        rw [hcPred]
+        norm_num),
+    Game.SuccWithin.not_of_lt 0 0
+      (fun _ v => pure (computableDisjReconstruct compParams5 compAuthDisj5 v))
+      (fun _ => OracleComp.IsCostBounded.pure _ 0) (by
+        rw [hdPred]
+        norm_num)⟩
+
+/-! ### Boundary separations (`m = 0`, `m = 1`, `t = 0`, and `PMF.pure 0` keys) -/
+
+example :
+    let emptyComp : ∀ j : Fin 0, Shamir.Params (ZMod 5) (Fin (Fin.elim0 j)) := fun j => j.elim0
+    let oneKey : ConjKey (ZMod 5) compOneSizes5 compOneParams5 :=
+      ⟨Fin.elim0, fun | 0 => ![(1 : ZMod 5), 2]⟩
+    let authOne : Finset (Member compOneSizes5) := {⟨0, 0⟩, ⟨0, 1⟩, ⟨0, 2⟩}
+    let I0 : Finset (Member compT0Sizes5) := {⟨0, 0⟩}
+    let I1 : ∀ _ : ℕ, Finset (Member compT0Sizes5) := fun _ => {⟨1, 0⟩}
+    let rec1 : ∀ _ : ℕ, ((i : I1 0) → ZMod 5) → ZMod 5 :=
+      fun _ v => v ⟨⟨1, 0⟩, Finset.mem_singleton_self _⟩
+    let Itop : ∀ _ : ℕ, Finset (Member compT0Sizes5) := fun _ => {⟨(⊤ : Fin 2), 0⟩}
+    let recTop : ∀ _ : ℕ, ((i : Itop 0) → ZMod 5) → ZMod 5 :=
+      fun _ v => v ⟨⟨(⊤ : Fin 2), 0⟩, Finset.mem_singleton_self _⟩
+    ¬ Game.SuccWithin
+        (compartmentReconstructFailGame (fun _ => PMF.uniformOfFintype (ConjKey _ _ emptyComp))
+          (fun _ => (∅ : Finset (Member Fin.elim0))) (fun _ => conjShare emptyComp)
+          (fun _ => computableConjReconstruct emptyComp ∅))
+        compSecretWithin (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      computableConjReconstruct compOneParams5 authOne
+        (fun p => disjShare compOneParams5 oneKey.inner (3 : ZMod 5) p.val) = 3 ∧
+      (¬ (disjAccess compT0Sizes5 compT0Params5).authorized ∅ ∧
+        Game.advantage
+          (accessSchemeViewGame (fun _ => disjAccessScheme compT0Params5)
+            (fun _ => PMF.uniformOfFintype _) (fun _ => I0) (fun _ => 2) (fun _ => 4) false
+            (fun k v => (disjReconstructTest (fun _ => compT0Params5) (fun _ => I0)
+              (fun _ => 4) k v).eval) 0)
+          (accessSchemeViewGame (fun _ => disjAccessScheme compT0Params5)
+            (fun _ => PMF.uniformOfFintype _) (fun _ => I0) (fun _ => 2) (fun _ => 4) true
+            (fun k v => (disjReconstructTest (fun _ => compT0Params5) (fun _ => I0)
+              (fun _ => 4) k v).eval) 0) = 1) ∧
+      (¬ (disjAccess compT0Sizes5 compT0Params5).authorized (I1 0) ∧
+        Game.advantage
+          (accessSchemeViewGame (fun _ => disjAccessScheme compT0Params5)
+            (fun _ => PMF.pure 0) I1 (fun _ => 2) (fun _ => 4) false
+            (fun k v => (accessSchemeReconstructDistinguisher (rec1 k) 4 v).eval) 0)
+          (accessSchemeViewGame (fun _ => disjAccessScheme compT0Params5)
+            (fun _ => PMF.pure 0) I1 (fun _ => 2) (fun _ => 4) true
+            (fun k v => (accessSchemeReconstructDistinguisher (rec1 k) 4 v).eval) 0) = 1) ∧
+      (¬ (conjAccess compT0Sizes5 compT0Params5).authorized (Itop 0) ∧
+        Game.advantage
+          (accessSchemeViewGame (fun _ => conjAccessScheme compT0Params5)
+            (fun _ => PMF.pure 0) Itop (fun _ => 2) (fun _ => 4) false
+            (fun k v => (accessSchemeReconstructDistinguisher (recTop k) 4 v).eval) 0)
+          (accessSchemeViewGame (fun _ => conjAccessScheme compT0Params5)
+            (fun _ => PMF.pure 0) Itop (fun _ => 2) (fun _ => 4) true
+            (fun k v => (accessSchemeReconstructDistinguisher (recTop k) 4 v).eval) 0) = 1) := by
+  intro emptyComp oneKey authOne I0 I1 rec1 Itop recTop
+  have hm0 := succProbability_conjReconstructFail_m_zero (fun _ => emptyComp)
+    (fun _ => PMF.uniformOfFintype _) (fun _ => ∅) 0
+  have heq1 :
+      (fun p : authOne => disjShare compOneParams5 oneKey.inner (3 : ZMod 5) p.val) =
+        fun p => conjShare compOneParams5 oneKey (3 : ZMod 5) p.val :=
+    funext fun p => (conjShare_one_eq_disjShare compOneParams5 oneKey 3 p.val).symm
+  refine ⟨Game.SuccWithin.not_of_lt 0 0 (fun _ => pure 1)
+      (OracleComp.IsCostBounded.pure _ 0) (by
+        rw [hm0]
+        norm_num),
+    by
+      rw [heq1]
+      exact computableConjReconstruct_conjShare compOneParams5 oneKey 3
+        fun j => by
+          fin_cases j
+          decide,
+    ⟨fun ⟨j, hj⟩ => by fin_cases j <;> revert hj <;> decide,
+      advantage_disjReconstructTest (fun _ => compT0Params5) (fun _ => PMF.uniformOfFintype _)
+        (fun _ => I0) ⟨0, by decide⟩ (fun _ => 2) (fun _ => 4) (by decide)⟩,
+    ⟨fun ⟨j, hj⟩ => by fin_cases j <;> revert hj <;> decide,
+      disj_pureZero_singleton_advantage (fun _ => compT0Params5) (fun _ => 1) (fun _ => 0)
+        (fun _ => 2) (fun _ => 4) (by decide)⟩,
+    ⟨fun h => absurd (h 0) (by decide),
+      conj_pureZero_topSingleton_advantage (fun _ => compT0Params5) (fun _ => 0)
+        (fun _ => 2) (fun _ => 4) (by decide)⟩⟩
+
+end CompartmentConcreteSection

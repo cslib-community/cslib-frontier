@@ -450,6 +450,20 @@ def scheduleMultiPushdownGraph {k q : ℕ} (σ : Schedule k q) :
   nonCrossing := scheduleMultiPushdownGraph_nonCrossing σ
   inDeg_le_one := scheduleMultiPushdownGraph_inDeg_le_one σ
 
+/-- Layer-by-layer edge characterization of `scheduleMultiPushdownGraph σ`: layer `0` is the
+control spine `u + 1 = v`, and non-zero layers `1 + 2 * ℓ` and `2 + 2 * ℓ` carry the
+non-adjacent right- (`η = 0`) and left- (`η = 2`) excursion `prevSlot` return edges on work
+tape `ℓ`. -/
+theorem scheduleMultiPushdownGraph_edge_iff {k q : ℕ} (σ : Schedule k q)
+    (a : Fin (2 * k + 1)) (u v : Fin q) :
+    (scheduleMultiPushdownGraph σ).edge a u v ↔
+      if _h0 : a.val = 0 then u.val + 1 = v.val
+      else
+        let ℓ : Fin k := ⟨(a.val - 1) / 2, by have := a.isLt; omega⟩
+        let η : Fin 3 := if (a.val - 1) % 2 = 0 then ⟨0, by decide⟩ else ⟨2, by decide⟩
+        u.val + 1 < v.val ∧ ∃ η', prevSlot σ v ℓ η = some (u, η') :=
+  Iff.rfl
+
 /-- Every spine edge `(u, u + 1)` is an edge of `scheduleMultiPushdownGraph σ`. -/
 theorem scheduleMultiPushdownGraph_adj_of_succ {k q : ℕ} (σ : Schedule k q)
     {u v : Fin q} (h : u.val + 1 = v.val) :
@@ -487,6 +501,26 @@ theorem scheduleMultiPushdownGraph_adj_of_prevSlot {k q : ℕ} (σ : Schedule k 
       convert hprev using 2
       exact Fin.ext hdiv
 
+/-- Exact adjacency characterization of `scheduleMultiPushdownGraph σ`: an edge `(u, v)` is
+present if and only if it is a control spine step `u + 1 = v` or an HPV window dependency
+`prevSlot σ v ℓ η = some (u, η')`. -/
+theorem scheduleMultiPushdownGraph_adj_iff {k q : ℕ} (σ : Schedule k q)
+    (u v : Fin q) :
+    (scheduleMultiPushdownGraph σ).Adj u v ↔
+      u.val + 1 = v.val ∨
+        ∃ (ℓ : Fin k) (η η' : Fin 3), prevSlot σ v ℓ η = some (u, η') := by
+  constructor
+  · rintro ⟨a, ha⟩
+    by_cases ha0 : a.val = 0
+    · left
+      simpa only [scheduleMultiPushdownGraph, scheduleEdge, ha0, ↓reduceDIte] using ha
+    · simp only [scheduleMultiPushdownGraph, scheduleEdge, ha0, ↓reduceDIte] at ha
+      obtain ⟨-, η', hprev⟩ := ha
+      exact Or.inr ⟨_, _, η', hprev⟩
+  · rintro (h | ⟨ℓ, η, η', hprev⟩)
+    · exact scheduleMultiPushdownGraph_adj_of_succ σ h
+    · exact scheduleMultiPushdownGraph_adj_of_prevSlot σ hprev
+
 /-! ### Part 3: `J`-avoiding ancestor cones and the PPST Segregator Theorem -/
 
 /-- The `J`-avoiding ancestor cone of `v` in `G`: `v` together with every `u ∉ J` that can reach
@@ -498,7 +532,10 @@ noncomputable def ancestorsAvoiding {r N : ℕ} (G : MultiPushdownGraph r N)
     if _h : u.val < v.val then ancestorsAvoiding G J u else ∅)
 termination_by v.val
 
-private theorem mem_ancestorsAvoiding_iff {r N : ℕ} (G : MultiPushdownGraph r N)
+/-- Defining membership recurrence for `ancestorsAvoiding G J v`: `u` lies in the `J`-avoiding
+ancestor cone of `v` if and only if `u = v` or `u` lies in the `J`-avoiding ancestor cone of some
+direct predecessor `w ∉ J` of `v`. -/
+theorem mem_ancestorsAvoiding_iff {r N : ℕ} (G : MultiPushdownGraph r N)
     (J : Finset (Fin N)) (u v : Fin N) :
     u ∈ ancestorsAvoiding G J v ↔
       u = v ∨ ∃ w : Fin N, G.Adj w v ∧ w ∉ J ∧ u ∈ ancestorsAvoiding G J w := by

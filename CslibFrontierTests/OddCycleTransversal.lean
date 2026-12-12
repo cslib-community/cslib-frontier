@@ -11,6 +11,7 @@ import CslibFrontier.Init
 import CslibFrontier.Algorithms.Lean.MaxFlow.VertexSeparator
 import CslibFrontier.Algorithms.Lean.IterativeCompression.OddCycleTransversal
 import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal
+import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Range
 meta import Mathlib.Combinatorics.SimpleGraph.Basic
 meta import CslibFrontier.Algorithms.Lean.MaxFlow.VertexSeparator
 meta import CslibFrontier.Algorithms.Lean.IterativeCompression.OddCycleTransversal
@@ -323,5 +324,30 @@ example :
         (fun x => x.encode.length)
         (fun x _ => C * 3 ^ x.k * (x.n + 1) ^ 5)) :=
   ⟨uniformDecidableInTime_oct, uniformDecidableInTimeLogWord_oct⟩
+
+/-! ### `copyRange` module exposure and leftward-copy witnesses -/
+
+/-- `copyRange` and `copyBody` are exposed across `module` boundaries by `rfl`. -/
+example (d : (ℕ × ℕ) × ℕ) :
+    copyRange d = Cslib.WordRAM.Realization.forRangeFoldProg copyBody d.1 d.2 () :=
+  rfl
+
+example (src dst idx : ℕ) :
+    copyBody (((src, dst), idx), ()) = (do
+      let v ← Cslib.DataStructure.Memory.read (src + idx)
+      Cslib.DataStructure.Memory.write (dst + idx) v) :=
+  rfl
+
+/-- Disjoint leftward copy `d = ((5, 1), 2)` (`dst + len ≤ src`) and overlapping leftward shift
+`d = ((3, 1), 4)` (`dst ≤ src < dst + len`) both copy faithfully and preserve `frontier` and
+`MemReady`. -/
+example (w n : ℕ) (s : Cslib.DataStructure.Memory.State) (hs : MemReady w n s) :
+    let s₁ := (Cslib.DataStructure.Memory.spec 0).clientState s (copyRange ((5, 1), 2))
+    let s₂ := (Cslib.DataStructure.Memory.spec 0).clientState s (copyRange ((3, 1), 4))
+    s₁.mem 1 = s.mem 5 ∧ s₁.mem 2 = s.mem 6 ∧ s₁.frontier = s.frontier ∧ MemReady w n s₁ ∧
+      (∀ i < 4, s₂.mem (1 + i) = s.mem (3 + i)) ∧ s₂.frontier = s.frontier := by
+  have h₁ := copyRange_spec (srcB := 5) (dstB := 1) (len := 2) (Or.inr (by decide)) s
+  have h₂ := copyRange_spec (srcB := 3) (dstB := 1) (len := 4) (Or.inr (by decide)) s
+  exact ⟨h₁.1 0 (by decide), h₁.1 1 (by decide), h₁.2.2, memReady_copyRange hs, h₂.1, h₂.2.2⟩
 
 end CslibFrontierTests.OddCycleTransversal

@@ -280,6 +280,38 @@ private def threeLayerRequestInput (accept : Bool) : BinaryAffineVerifierInput :
 private noncomputable def threeLayerRequestVerifier :=
   binaryAffineCanonicalPairedReedSolomonRandomCheck threeLayerRequestInput (fun _ => 1)
 
+-- The four-layer instance uses a rank-fifteen field and one shared 31-bit tape.
+private theorem threeLayerRequestVerifier_cost (accept : Bool) (coinCost : ℕ → ℕ)
+    (queryCost : ℕ) :
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (threeLayerRequestVerifier accept) (31 * coinCost 1 + 277 * queryCost) := by
+  have hclock : (wrappedDeBruijnClockTail 3).length = 2 :=
+    (wrappedDeBruijnClockTail_spec 3).1.trans (by decide)
+  have hrank : (threeLayerRequestInput accept).modulusTail.length = 15 := by
+    simp only [threeLayerRequestInput, wrappedDeBruijnCompiledAffineInput_eq_affineInput,
+      wrappedDeBruijnAffineInput, List.length_ofFn, BitString.length_enumList, hclock]
+    rw [length_wrappedDeBruijnVerifierModulusTail (by decide)]
+    decide
+  have h := isCostBounded_wrappedDeBruijnCompiledAffineVerifier
+    (fun _ : Bool => wrappedDeBruijnClockTail 3) (fun _ => 0) (fun _ => wrappedDeBruijnClockOrder 3)
+    (fun _ => [[true]]) (fun b _ _ _ => b) accept 8 9 coinCost queryCost
+  change OracleComp.IsCostBounded _ (threeLayerRequestVerifier accept)
+    (reedSolomonTapeBudget (threeLayerRequestInput accept).modulusTail.length * coinCost 1 +
+      277 * queryCost) at h
+  rw [hrank, show reedSolomonTapeBudget 15 = 31 by decide] at h
+  exact h
+
+-- A zero-layer request still uses the two-layer minimum in the logarithmic tape bound.
+example (coinCost : ℕ → ℕ) (queryCost : ℕ) :
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (binaryAffineCanonicalPairedReedSolomonRandomCheck
+        (fun _ : Unit => wrappedDeBruijnCompiledAffineInput (wrappedDeBruijnClockTail 0) 0
+          (wrappedDeBruijnClockOrder 0) [[true]] (fun _ _ _ => true) 8 9)
+        (fun _ => 1) ())
+      (75 * coinCost 1 + 277 * queryCost) :=
+  isCostBounded_wrappedDeBruijnCompiledAffineVerifier_selectedClock (fun _ => 0)
+    (fun _ => 0) (fun _ => [[true]]) (fun _ _ _ _ => true) () 8 9 coinCost queryCost
+
 open Turing.MultiTapeTM ComputableInPolyTime Cslib.Probability in
 private theorem threeLayerRequestVerifier_oraclePPT :
     IsOraclePPTOn encBool encBool threeLayerRequestVerifier := by

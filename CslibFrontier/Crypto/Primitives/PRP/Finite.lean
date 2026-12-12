@@ -48,6 +48,8 @@ The word-level asymptotic notions `Cslib.Crypto.BlockCipher.PRP` and
 
 * `Cslib.Crypto.PRP.advantage_idealExperiment_prfIdealExperiment_le`: the ideal-experiment
   PRP/PRF switching lemma.
+* `Cslib.Crypto.PRP.eval_idealExperiment_eq_prfIdealExperiment_of_subsingleton`: exact distribution
+  equality between `PRP.idealExperiment` and `PRF.idealExperiment` when `[Subsingleton D]`.
 * `Cslib.Crypto.PRP.abs_advantage_sub_prfAdvantage_le`: the two-sided PRF switching lemma.
 * `Cslib.Crypto.PRP.prfAdvantage_le_advantage_add`: a PRP is a PRF up to `Q.choose 2 / |D|`.
 * `Cslib.Crypto.PRP.strongAdvantage_ofForward`: strong PRP security implies PRP security.
@@ -102,6 +104,19 @@ theorem eval_idealExperiment (A : PRF.Adversary D D) :
     ProbComp.eval_pure]
 
 variable [Nonempty D]
+
+/-- When `|D| = 1` (`[Nonempty D] [Subsingleton D]`), every permutation and every function on `D`
+is the identity, so `PRP.idealExperiment` and `PRF.idealExperiment` induce identical distributions
+for every adversary without any query bound. -/
+theorem eval_idealExperiment_eq_prfIdealExperiment_of_subsingleton [Subsingleton D]
+    (A : PRF.Adversary D D) :
+    ProbComp.eval (idealExperiment A) = ProbComp.eval (PRF.idealExperiment A) := by
+  have hperm : ∀ π : Equiv.Perm D,
+      (fun x : D => (pure (π x) : ProbComp D)) = fun x => pure x :=
+    fun π => funext fun _ => congrArg pure (Subsingleton.elim _ _)
+  have hfn : ∀ f : D → D, (fun x : D => (pure (f x) : ProbComp D)) = fun x => pure x :=
+    fun f => funext fun _ => congrArg pure (Subsingleton.elim _ _)
+  simp only [idealExperiment, PRF.idealExperiment, ProbComp.eval_bind, hperm, hfn, PMF.bind_const]
 
 /-- **Ideal-experiment PRP/PRF switching lemma** ([BonehShoup2023], Attack Game 4.3 and
 Theorem 4.6): an adversary making at most `Q` queries distinguishes a uniform permutation of `D`

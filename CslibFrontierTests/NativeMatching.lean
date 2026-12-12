@@ -74,7 +74,8 @@ example : ∃ M : blossom.induced.Subgraph, M.IsPerfectMatching := by
       | rfl
       | exact False.elim (absurd hi (by decide +kernel))
 
-example (G : Graph) : G.maximumMatchingSubgraph.IsMaximumMatching :=
+example (G : Graph) :
+    Cslib.ForMathlib.SimpleGraph.Subgraph.IsMaximumMatching G.maximumMatchingSubgraph :=
   maximumMatchingSubgraph_isMaximumMatching G
 
 example (G : Graph) (M : G.induced.Subgraph) (hM : M.IsMatching) :

@@ -88,9 +88,12 @@ theorem acceptProb_threshold_le_exp (F : UniformCircuitFamily) {k t : ℕ → �
   set p := F.acceptProb x
   have hp := F.acceptProb_nonneg x
   have h1p := sub_nonneg.mpr (F.acceptProb_le_one x)
+  rcases Nat.eq_zero_or_pos K with hK | hK
+  · simp only [hK, Nat.cast_zero, mul_zero, zero_mul, Real.exp_zero]
+    exact (F.threshold k t hk ht).acceptProb_le_one x
   rw [acceptProb_threshold_eq_sum_choose]
   refine (sum_le_sum_of_subset_of_nonneg (fun j hj => ?_) fun _ _ _ => by positivity).trans
-    ((sum_filter_le_sub_choose_mul_pow_le K hp (F.acceptProb_le_one x)
+    ((sum_filter_le_sub_choose_mul_pow_le K hK hp (F.acceptProb_le_one x)
       (mul_nonneg (Nat.cast_nonneg K) hδ)).trans_eq (exp_sq_div_eq K δ))
   rw [mem_filter] at hj ⊢
   refine ⟨hj.1, ?_⟩
@@ -109,12 +112,16 @@ theorem one_sub_exp_le_acceptProb_threshold (F : UniformCircuitFamily) {k t : �
   have h1p := sub_nonneg.mpr (F.acceptProb_le_one x)
   have hmono : (∑ j ∈ range (K + 1) with ¬ t x.length < j,
       (K.choose j : ℝ) * p ^ j * (1 - p) ^ (K - j)) ≤ Real.exp (-2 * K * δ ^ 2) := by
-    refine (sum_le_sum_of_subset_of_nonneg (fun j hj => ?_) fun _ _ _ => by positivity).trans
-      ((sum_filter_le_mul_sub_choose_mul_pow_le K hp (F.acceptProb_le_one x)
-        (mul_nonneg (Nat.cast_nonneg K) hδ)).trans_eq (exp_sq_div_eq K δ))
-    rw [mem_filter] at hj ⊢
-    refine ⟨hj.1, ?_⟩
-    cast_nlinarith [not_lt.mp hj.2]
+    rcases Nat.eq_zero_or_pos K with hK | hK
+    · simp only [hK, Nat.cast_zero, mul_zero, zero_mul, Real.exp_zero]
+      exact (sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity).trans_eq
+        (sum_choose_mul_pow_eq_one 0 p)
+    · refine (sum_le_sum_of_subset_of_nonneg (fun j hj => ?_) fun _ _ _ => by positivity).trans
+        ((sum_filter_le_mul_sub_choose_mul_pow_le K hK hp (F.acceptProb_le_one x)
+          (mul_nonneg (Nat.cast_nonneg K) hδ)).trans_eq (exp_sq_div_eq K δ))
+      rw [mem_filter] at hj ⊢
+      refine ⟨hj.1, ?_⟩
+      cast_nlinarith [not_lt.mp hj.2]
   have htotal := sum_filter_add_sum_filter_not (range (K + 1)) (fun j => t x.length < j)
     fun j => (K.choose j : ℝ) * p ^ j * (1 - p) ^ (K - j)
   rw [sum_choose_mul_pow_eq_one] at htotal

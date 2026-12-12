@@ -120,7 +120,7 @@ theorem reachesOut_clockedCoinTableProgram (hinput : (delimit w).length ≤ S)
     (hN : clockedVertexBound (k := k) D d w.length ≤ S) (h2 : 2 ≤ S) :
     ∃ regs, (clockedCoinTableProgram machine D d).ReachesOut (delimit w)
       ((clockedCoinTableProgram machine D d).Active S) (clockedCoinTableProgram machine D d).init
-      (22, regs) (clockedCoinTable machine D d w) ∧ ∀ r ∈ regs, r ≤ S := by
+      ⟨22, regs⟩ (clockedCoinTable machine D d w) ∧ ∀ r ∈ regs, r ≤ S := by
   refine reachesOut_inputCountTableProgram
     (count := fun u v => clockedCoinCountWithSymbol machine (radix D w.length) w.length u v
       w[queryIndex (k := k) (radix D w.length) (u % vertexBound (k := k) (radix D w.length))]?)
@@ -152,6 +152,6 @@ theorem computableInLogSpace_clockedCoinTable :
     (show 2 ≤ (delimit w).length + 1 by omega).trans hF
   obtain ⟨regs, hr, hregs⟩ := reachesOut_clockedCoinTableProgram machine D d w
     ((Nat.le_succ _).trans hF) (by omega) h2
-  exact ⟨(22, regs), _, [], hr, rfl, by simp, hregs⟩
+  exact ⟨⟨22, regs⟩, _, [], hr, rfl, by simp, hregs⟩
 
 end Turing.MultiTapePTM.ConfigurationGraph

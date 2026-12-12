@@ -53,8 +53,16 @@ composite residuosity (`CslibFrontier/Crypto/Computational/CompositeResiduosity.
 
 ## References
 
+* [P. Paillier, *Public-Key Cryptosystems Based on Composite Degree Residuosity
+  Classes*][Paillier1999], Section 2, Definition 1 and Conjecture 1, p. 3 (author postprint).
+* [I. B. Damgård, M. J. Jurik, *A Generalisation, a Simplification and some Applications of
+  Paillier's Probabilistic Public-Key System*][DamgardJurik2001], Section 3, Conjecture 1,
+  p. 6 (PDF p. 8, BRICS RS-00-45).
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
+  Section 11.8, Exercise 11.13(b), p. 462.
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Chapter 15,
-  Section 15.3.1 and Definition 15.10.
+  Section 15.2 (textbook context; Section 15.2 title confirmed from the 3rd-edition TOC,
+  Definition 15.10 locator not verified).
 -/
 
 public section
