@@ -980,7 +980,7 @@ Boaz Barak and Mohammad Mahmoody-Ghidary.
 *Advances in Cryptology -- CRYPTO 2009*, Lecture Notes in Computer Science 5677, Springer, 374–390, 2009 (bibliography key `BarakMahmoody2009`).
 DOI: [10.1007/978-3-642-03356-8_22](https://doi.org/10.1007/978-3-642-03356-8_22); OpenAlex `W2100993438`.
 Bibliographic metadata only (`references.bib`); the paper was not inspected locally and no numbered result is claimed.
-Cited by [OracleLog.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/OracleLog.lean), [Model.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Model.lean), [AdaptiveEve.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/AdaptiveEve.lean), [HeavyQuery.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/HeavyQuery.lean), and [TwoTurnAttack.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/TwoTurnAttack.lean).
+Cited by [OracleLog.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/OracleLog.lean), [Model.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Model.lean), [AdaptiveEve.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/AdaptiveEve.lean), [HeavyQuery.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/HeavyQuery.lean), [TwoTurnAttack.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/TwoTurnAttack.lean), and [BipartiteGraph.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BipartiteGraph.lean).
 
 <a id="barany1982"></a>
 ## barany1982
@@ -1552,7 +1552,7 @@ Michael A. Bender, Martin Farach-Colton, John Kuszmaul and William Kuszmaul.
 *Proceedings of the 2024 SIAM Symposium on Simplicity in Algorithms (SOSA 2024)*, 363–373, 2024. https://doi.org/10.1137/1.9781611977936.33 ; open author-hosted copy https://par.nsf.gov/servlets/purl/10488765 (11 pages; `BenderFarachColtonKuszmaulKuszmaul2024`).
 Checked against the open copy on 2026-11-14 UTC: Section 2.1, PDF pp. 2–3 (word-RAM model with `w = (1 + Θ(1)) log n`, high-probability `1 - O(1 / n^c)` convention, and zero-space random-hash-oracle assumption); Section 2.2, PDF p. 3 (B-trees and `k`-tries, Lemma 2.2); Section 3, PDF p. 4 (slow partition hash tables, Lemma 3.1); Section 4, PDF pp. 4–6 (indexed partition hash tables and `B = √(log n)` Four-Russians B-tree query mapper, Lemmas 4.1–4.3); and Section 5, PDF pp. 6–7 (deamortizing insertions and deletions to `O(1)` time w.h.p. via growing and shrinking `√n`-tries, Lemma 5.1; historical trie-buffer discussion in Section 7, PDF p. 8).
 SOSA proceedings pagination (`363–373`) comes from `references.bib` and the DOI record and was not separately inspected; [#5356](https://github.com/cslib-community/cslib-frontier/issues/5356) (`CslibFrontier/DataStructure/Dictionary/WordRAM/SuccinctWhp.lean`) formalizes the fixed-capacity Word-RAM key-value adaptation (Sections 2.2 and 3–5, with explicit `BitPackedDoubleTabulation` seeds sampled once at initialization, `CsrState` fallback on bad seeds, and SWAR B+-trees, giving `O_c(1)` query as well as update time w.h.p. rather than SOSA 2024's deterministic worst-case `O(1)` queries under runtime random-oracle resampling) rather than the Section 6 / Theorem 1.1 resizable hash table.
-Also cited in `CslibFrontier/DataStructure/Dictionary/WordRAM/ResizableSuccinct` (`#3167`) for the fingerprint-indexed bucket partition and dynamic resizing design (Sections 3–4 and 6); that endpoint formalizes a synthesis original to this formalization—`O(1)` expected amortized oblivious instructions with explicit stored 3-wise independent quotient hashing and strict `1 · OPT` single-tape resting and migration-peak space on the Resizable Word RAM—whereas the paper proves deamortized with-high-probability bounds under idealized hash functions (remaining open under `#3167`).
+Also cited in `CslibFrontier/DataStructure/Dictionary/WordRAM/ResizableSuccinct` (`#3167`) for the fingerprint-indexed bucket partition and dynamic resizing design (Sections 3–4 and 6); that endpoint formalizes a synthesis original to this formalization—`O(1)` expected amortized oblivious instructions with explicit stored 3-wise independent quotient hashing and strict `1 · OPT` persistent-state resting and migration-peak space on the three-address-space word RAM (`Cslib.WordRAM.AddressSpace`)—whereas the paper proves deamortized with-high-probability bounds under idealized hash functions (remaining open under `#3167`).
 
 <a id="bfckkl22"></a>
 ## bfckkl22
@@ -3882,6 +3882,14 @@ Its instrumented run links the evaluator structurally to the source ledger of th
 The module does not cover floating-point conversion.
 Its separate final-scaling bound permits equality at `2^126` for `x = 0`, `ccs = 1`; the module does not claim the reference implementation's endpoint representability or the comment's empirical `2^-50` error observation.
 
+<a id="falzonathanasiouhetzkostermarkatou2026"></a>
+## falzonathanasiouhetzkostermarkatou2026
+
+Francesca Falzon, Andreas Athanasiou, Laura Hetz, Tjitske Ollie Koster, and Evangelia Anna Markatou.
+"Fuzzy Private Set Intersection with Large Databases via Locality-Sensitive Hashing."
+Cryptology ePrint Archive, Paper 2026/2953, 2026 (bibliography key `FalzonAthanasiouHetzKosterMarkatou2026`). https://eprint.iacr.org/2026/2953 . Bibliographic metadata and the open abstract were checked against the IACR ePrint record on 2026-12-11 UTC (LSH combined with compact filters as a fuzzy probabilistic data structure, with OPRF and PIR for the unbalanced setting); the full PDF sits behind an anti-bot challenge and was not opened, so internal theorem, section or page locators are not claimed.
+Motivated the original ideal-OPRF hybrid analysis in [LSHFilterFPSI.lean](../CslibFrontier/Crypto/Protocols/LSHFilterFPSI.lean) (`idealOPRFExecution`: banded LSH, per-band ideal OPRF permutation, partitioned Bloom filters; false-negative and false-positive bounds and exact server-view simulation (client privacy)), which is not a statement of the paper's theorems.
+
 <a id="feffermankimmel2018"></a>
 ## feffermankimmel2018
 
@@ -3943,9 +3951,11 @@ Vitaly Feldman, Elena Grigorescu, Lev Reyzin, Santosh S. Vempala and Ying Xiao.
 
 Pesech Feldman and Silvio Micali.
 "An Optimal Probabilistic Protocol for Synchronous Byzantine Agreement."
-*SIAM Journal on Computing* 26(4), 873–933, 1997. https://doi.org/10.1137/S0097539790187084 ; author-hosted scan (60 pages, omitting printed p. 892) https://people.csail.mit.edu/silvio/Selected%20Scientific%20Papers/Distributed%20Computation/An%20Optimal%20Probabilistic%20Algorithm%20for%20Byzantine%20Agreement.pdf . Locators in §5.2 refer to the SIAM journal pagination (checked against the author-hosted scan during independent source review on 2026-12-04): Protocol Gradecast and Theorem 1 on p. 893, and the proof (including Claim T1-1 and the message-bound `k` remark) on pp. 893–894.
-Printed p. 892, containing the graded-broadcast definition, is missing from the public MIT CSAIL scan and remains unread ([#11037](https://github.com/cslib-community/cslib-frontier/issues/11037)).
-[Byzantine/Gradecast.lean](../CslibFrontier/Computability/Distributed/Byzantine/Gradecast.lean) formalizes `gradecastOutput` and intermediate graded-broadcast correctness steps (`validity`, `agreement_of_pos_grade`, `grade_gap_le_one`) toward [#11037](https://github.com/cslib-community/cslib-frontier/issues/11037) for `3 * t < n` (omitting the message-length bound `k` and polynomial-time half of Theorem 1, using explicit thresholds `n - t` and `t + 1`, `uniqueAboveOn` and `card_filter_le_sdiff_add` from [PhaseKing.lean](../CslibFrontier/Computability/Distributed/Byzantine/PhaseKing.lean), and `prevoteQuorum_unique` from [PartialSynchrony/Basic.lean](../CslibFrontier/Computability/Distributed/PartialSynchrony/Basic.lean)).
+*SIAM Journal on Computing* 26(4), 873–933, 1997. https://doi.org/10.1137/S0097539790187084 ; author-hosted scan (60 pages, omitting printed p. 892) https://people.csail.mit.edu/silvio/Selected%20Scientific%20Papers/Distributed%20Computation/An%20Optimal%20Probabilistic%20Algorithm%20for%20Byzantine%20Agreement.pdf . Locators refer to the SIAM journal pagination (checked against the author-hosted scan on 2026-12-04 and 2026-12-11): §3, pp. 888–889 (message bounds, unary bound input, Definition 10); §5.2, pp. 893–894 (Protocol Gradecast, Theorem 1, Claim T1-1, proof and remarks); and §6.2–6.3, pp. 896–909 (Definitions 12–13 on pp. 896–897, Lemma 2 on pp. 899–900, Theorem 2 on p. 900, Protocols `GradedSV` and `GradedR` on pp. 901–902, Verifiability Claims T2-1–T2-4 on pp. 902–905, and Unpredictability Claims T2-5–T2-7 and polynomial extension uniqueness on pp. 905–909).
+Printed p. 892, containing Section 5.1's graded-broadcast definition, remains missing from the public MIT CSAIL scan and unread ([#11037](https://github.com/cslib-community/cslib-frontier/issues/11037)).
+[Byzantine/Gradecast.lean](../CslibFrontier/Computability/Distributed/Byzantine/Gradecast.lean) formalizes `gradecastOutput` over arbitrary `[Fintype P]` (`3 * t < Fintype.card P`, explicit thresholds `Fintype.card P - t` and `t + 1`, reusing `uniqueAboveOn` and `card_filter_le_sdiff_add` from [PhaseKing.lean](../CslibFrontier/Computability/Distributed/Byzantine/PhaseKing.lean) and `prevoteQuorum_unique` from [PartialSynchrony/Basic.lean](../CslibFrontier/Computability/Distributed/PartialSynchrony/Basic.lean)), message-bound `k` bitstring truncation (`boundedGradecastOutput`), Claim T1-1 (`claim_T1_1`), honest bit communication (`boundedGradecastHonestBitsSent_le`), and static-fault graded-broadcast steps (`validity`, `agreement_of_pos_grade`, `grade_gap_le_one`, and bounded counterparts) toward [#11037](https://github.com/cslib-community/cslib-frontier/issues/11037).
+[Byzantine/GradecastPolyTime.lean](../CslibFrontier/Computability/Distributed/Byzantine/GradecastPolyTime.lean) formalizes the multi-tape Turing-machine polynomial-time half of Theorem 1 in `n + k` (`boundedGradecast_polyTime_in_n_add_k`) as a static-fault intermediate step toward [#11037](https://github.com/cslib-community/cslib-frontier/issues/11037).
+[Byzantine/GradedVSS.lean](../CslibFrontier/Computability/Distributed/Byzantine/GradedVSS.lean) formalizes asymmetric bivariate polynomial interpolation (`existsUnique_bivarPoly_of_consistent`, combining Lemma 2 on pp. 899–900 with Claim T2-1 on p. 903) and static-fault intermediate steps for `GradedVSS = (GradedSV, GradedR)` (`gradedSV_semiunanimity`, `gradedSV_acceptance`, `finalShareView_eq_of_satisfied`, `gradedR_output_eq_of_honest_finalShareView`, `gradedVSS_verifiability`, `gradedSVAdvView_dist_eq`, `gradedSV_unpredictability`), leaving adaptive corruption, expected polynomial time, printed p. 892 verification, and results-inventory registration open under [#11037](https://github.com/cslib-community/cslib-frontier/issues/11037).
 
 <a id="feldmanperkinsvempala2018"></a>
 ## feldmanperkinsvempala2018
@@ -4445,6 +4455,7 @@ Gayathri Garimella, Mike Rosulek, and Jaspal Singh.
 "Structure-Aware Private Set Intersection, with Applications to Fuzzy Matching."
 *Advances in Cryptology -- CRYPTO 2022*, LNCS 13507, 323–352, Springer, 2022 (bibliography key `GarimellaRosulekSingh2022`). https://doi.org/10.1007/978-3-031-15802-5_12 . Bibliographic metadata checked via Springer LNCS record (`references.bib`); the full proceedings PDF was not directly inspected, so internal theorem or page locators are not claimed.
 Formalized in [StructureAwarePSI/SpatialHashing.lean](../CslibFrontier/Crypto/Protocols/StructureAwarePSI/SpatialHashing.lean) (integer-lattice `L_∞`/`L_1` balls, strict `2δ`-separation, and grid-width `2δ + 1` spatial hashing with `≤ 2 ^ d` query cover).
+Also motivates the original slack-OKVS analysis in [OKVS.lean](../CslibFrontier/Crypto/Primitives/OKVS.lean) (`Cslib.Crypto.OKVS.LinearOKVS.RowOutsideSpan`, uniform decoding outside the encoded row space) and the VOLE-OPRF unmatched-output bounds in [VOLE/PSI/SlackOPRF.lean](../CslibFrontier/Crypto/Protocols/VOLE/PSI/SlackOPRF.lean), which are not statements of the paper's theorems.
 
 <a id="garsiawachs1977"></a>
 ## garsiawachs1977
@@ -6386,7 +6397,7 @@ Dylan King, Van Magnan, and Cory Palmer.
 Checked the definition on page 1, Theorem 1 on page 2, the witness matrices on page 3, and Problem 6 on page 5 of arXiv:2609.23891v1.
 Theorem 1 gives the bound `exp(√(ab))` for local set sizes at most `a` and `b`.
 Problem 6 asks for an exponential base strictly below `e` when both bounds are `n`.
-[LocalInequality.lean](../CslibFrontier/Computability/Communication/Nondeterministic/LocalInequality.lean) gives an original weighted projection argument and a finite bound with base `√(5e/2)`.
+[LocalInequality.lean](../CslibFrontier/Computability/Communication/Nondeterministic/LocalInequality.lean) gives an original argument averaging nested projections and proves the finite bound `m³ ≤ 2^(4n)`.
 
 <a id="kingston1988"></a>
 ## kingston1988
@@ -6418,15 +6429,14 @@ Cited in [OrderedFieldTverbergAndZonotopeEhrhart.lean](../CslibFrontier/Foundati
 
 Naomi Kirshner and Alex Samorodnitsky.
 "A Moment Ratio Bound for Polynomials and Some Extremal Properties of Krawtchouk Polynomials and Hamming Spheres."
-*IEEE Transactions on Information Theory* 67(6), 3509–3541, 2021. https://doi.org/10.1109/TIT.2021.3071597 ; arXiv:1909.11929v1.
-The statements of Theorem 1.3, Corollary 1.4 and Theorem 1.5 in arXiv v1 were read on 2026-11-12.
+*IEEE Transactions on Information Theory* 67(6), 3509–3541, 2021. https://doi.org/10.1109/TIT.2021.3071597 ; arXiv:1909.11929v1 (69 pp., SHA-256 `2aa990dcff563d831ec212bf02abeb63ff6e47f6183fae74bc3ecb5a0d2b185d`).
+The statements of Theorem 1.3 (§1.2.1 p. 10), Corollary 1.4 (§1.2.1 p. 10), Theorem 1.5 (§1.2.2 p. 11), and §2.1.1–2.1.4 (pp. 15–17) in arXiv v1 were checked directly.
 They hold for every `n`, with no `o(1)` terms, for polynomials of degree `s ≤ n / 2`.
-The independent review of [#4735](https://github.com/cslib-community/cslib-frontier/pull/4735) checked Saglam's specializations against the same version.
 Saglam's explicit `γ` is `H(ρ)/2 - ψ(3, ρ)`, by Proposition 2.6 at `p = 3` with `t = 1 - 2δ` (so `t² = ρ/(2 - 3ρ)`).
 His integral form is their `τ(x, y) = H(x) + I(y, x) - I(0, x)` for `y ≤ 1/2 - √(x(1 - x))` (§2.1.1–2.1.2).
 As printed, Theorem 1.5 fails at degree `0`: for `f ≡ 1` and `i = 0` the `≥` event has probability `1 > 2^{-n}`.
-The library's hypotheses therefore use a strict event and require `0 < w`.
-[Code/PuncturedBallFourier](../CslibFrontier/Foundations/Data/Code/PuncturedBallFourier.lean) states Corollary 1.4 (third moment) and Theorem 1.5 (tail) as hypotheses (`KSThirdMomentBound`, `KSTailBound`), in the specialization quoted in [Saglam](#saglam27), Appendix A. They are not proved.
+[BooleanAnalysis/KirshnerSamorodnitsky](../CslibFrontier/Foundations/BooleanAnalysis/KirshnerSamorodnitsky.lean) proves the upper moment ratio bound of Theorem 1.3 / Corollary 1.4 (`expect_abs_rpow_le_of_lowDegree`), its `p = 3` specialization (`expect_abs_pow_three_le_of_lowDegree`), and the upper tail bound of Theorem 1.5 (`dens_ge_le_exp_binEntropy_sub_log_two` for `0 < w`, `f ≠ 0`, and `dens_gt_le_exp_binEntropy_sub_log_two` for the strict event) unconditionally via two-point concavity and `L^{p/2}`-Minkowski tensorization, and [Code/PuncturedBallFourier](../CslibFrontier/Foundations/Data/Code/PuncturedBallFourier.lean) applies them to prove Saglam's Lemma 3.1 unconditionally.
+Registered in [SaglamGVBound](../CslibFrontierResults/Entries/SaglamGVBound.lean).
 
 <a id="kislitsyn64"></a>
 ## kislitsyn64
@@ -6753,7 +6763,7 @@ Cited by [SteinerTree/KMB.lean](../CslibFrontier/Algorithms/Lean/SteinerTree/KMB
 Peter Kairouz, Sewoong Oh and Pramod Viswanath.
 *The Composition Theorem for Differential Privacy*.
 IEEE Transactions on Information Theory 63(6), 4037–4049, 2017. https://doi.org/10.1109/TIT.2017.2685505 ; theorem numbering cited from arXiv:1311.0776v4, 2015.
-Theorem 3.4 (equation (7)) was checked against the arXiv v4 PDF on 2026-11-07; the journal metadata was checked against Crossref.
+Theorems 3.4–3.5 (equations (7)–(8), pp. 8–9) were checked against the arXiv v4 PDF (Theorem 3.4 on 2026-11-07; Theorem 3.5 on 2026-12-12); the journal metadata was checked against Crossref.
 
 <a id="kozachinskiy2017"></a>
 ## kozachinskiy2017
@@ -7735,6 +7745,24 @@ Lyle A. McGeoch and Daniel D. Sleator.
 Bibliographic metadata comes from secondary indexes and the DOI record; the published *Algorithmica* text was not inspected directly, so no internal theorem or section locators are claimed.
 Cited in [Partition.lean](../CslibFrontier/DataStructure/Paging/Partition.lean) for the Partition randomized online paging algorithm (`partitionStrategy`) and its `(H_k, 0)`-competitiveness against an oblivious adversary (`partitionStrategy_isCompetitive`), matching the `H_k` lower bound of [fiatkarplubymcgeochsleatoryoung91](#fiatkarplubymcgeochsleatoryoung91).
 
+<a id="mcguire2026"></a>
+## mcguire2026
+
+Sam McGuire.
+"Dimension-free log-rank and lifting for AND-functions."
+Electronic Colloquium on Computational Complexity, [TR26-370](https://eccc.weizmann.ac.il/report/2026/370/), 11 December 2026 (bibliography key `McGuire2026`).
+The [original report](https://eccc.weizmann.ac.il/report/2026/370/download/) was checked directly on 2026-12-11.
+Page numbers refer to the ten-page PDF.
+Section 1 (pp. 1–2) gives Theorem 1 on AND-decision tree depth, the rank identity, Corollaries 1–2 on log-rank and lifting, and the monomial `ℓ₁` bound from Theorem 1.
+The stronger bound in footnote 1 is outside this formalization.
+Section 2 (pp. 2–4) gives the fractional monotone block sensitivity (FMBS) formulation and Theorems 2–4.
+In Section 2.1 (p. 3), `diffFamilyLe t` permits up to `t` subtractions as in `𝒟_t`, and `IsDiffSmoothLe` implements Definition 1 for Lemmas 1–2.
+Section 2.2 (p. 4) gives the Kushilevitz lower bound with exponent `log₃ 6` for exact sparsity and the `OR_n` example showing that exponent 2 is optimal for approximate sparsity.
+Section 3 (pp. 4–6) contains Lemma 3, Claim 1, Lemma 4 and the proof of Lemma 1.
+Section 4 (pp. 6–7) proves Theorem 2.
+Section 5 (pp. 7–9) uses the Nisan–Szegedy bound (Claim 2) and its approximate analogue to prove Theorems 3–4.
+Formalized across [MonomialSparsity.lean](../CslibFrontier/Foundations/BooleanAnalysis/MonomialSparsity.lean), [Sparsity.lean](../CslibFrontier/Computability/QueryComplexity/Sparsity.lean), [MonotoneBlockSensitivity.lean](../CslibFrontier/Computability/QueryComplexity/MonotoneBlockSensitivity.lean), [ShortDifferenceSmoothness.lean](../CslibFrontier/Computability/QueryComplexity/ShortDifferenceSmoothness.lean), [FMBSFromSparsity.lean](../CslibFrontier/Computability/QueryComplexity/FMBSFromSparsity.lean), [And.lean](../CslibFrontier/Computability/DecisionTree/And.lean), [AndSparsity.lean](../CslibFrontier/Computability/DecisionTree/AndSparsity.lean), and [ANDLogRank.lean](../CslibFrontier/Computability/Communication/ANDLogRank.lean).
+
 <a id="mckaymurraywilliams2019"></a>
 ## mckaymurraywilliams2019
 
@@ -8096,6 +8124,15 @@ Andrej A. Muchnik.
 "Conditional Complexity and Codes."
 *Theoretical Computer Science* 271(1–2), 97–109, 2002 (bibliography key `Muchnik2002`). https://doi.org/10.1016/S0304-3975(01)00033-0 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [BipartiteMatcher.lean](../CslibFrontier/Computability/Kolmogorov/BipartiteMatcher.lean) and [CanonicalMatcher.lean](../CslibFrontier/Computability/Kolmogorov/CanonicalMatcher.lean) for conditional Kolmogorov compression via bipartite expanders and online matchers.
+
+<a id="mukhopadhyaysanyal2015"></a>
+## mukhopadhyaysanyal2015
+
+Sagnik Mukhopadhyay and Swagato Sanyal.
+"Towards Better Separation between Deterministic and Randomized Query Complexity."
+*35th IARCS Annual Conference on Foundation of Software Technology and Theoretical Computer Science (FSTTCS 2015)*, LIPIcs 45, 206–220, 2015 (bibliography key `MukhopadhyaySanyal2015`). https://doi.org/10.4230/LIPIcs.FSTTCS.2015.206 ; preprint arXiv:1506.06399.
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are attributed here.
+Cited in [ZeroErrorSeparation.lean](../CslibFrontier/Computability/QueryComplexity/ZeroErrorSeparation.lean) for the one-sided bounded-error `R₁ = Õ(√D)` and zero-error `R₀ = Õ(D^{3/4})` pointer-function separations refuting the Saks–Wigderson (1986) conjecture.
 
 <a id="mullersatterthwaite77"></a>
 ## mullersatterthwaite77
@@ -8845,6 +8882,8 @@ AI-authored, unrefereed preprint dated 24 November 2026.
 Bibliography key `OpenAI2026HamiltonianPermanent`.
 [Cartier.lean](../CslibFrontier/Foundations/RingTheory/LaurentSeries/Cartier.lean) defines local Cartier on the Laurent coefficient of a differential and proves Frobenius semilinearity and its residue identity.
 [Cartier in the local coordinate](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/cartier.tex#L73-L81).
+It also defines the traced residue, proves its Cartier invariance, and shows that boundary matrices act on traced residues of tests by the boundary value.
+[Traced residues](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/cartier.tex#L182-L189) and [the proof of Lemma 18.1](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/cartier.tex#L215-L230).
 
 <a id="openai-logistic-threshold26"></a>
 ## openai-logistic-threshold26
@@ -8922,7 +8961,9 @@ The interpolation is the low-degree extension of [LowDegreeExtension.lean](../Cs
 The tensor itself, its binary encoding and the rest of Theorem 11.2 are not formalized there.
 [BinomialProduct.lean](../CslibFrontier/Foundations/Data/Polynomial/CoeffList/BinomialProduct.lean) computes the truncated coefficient table for a product of differences of monomials.
 Its entries agree with the formal coefficients through the cutoff, and their absolute values are at most two to the number of factors.
-The packed-entry computation and its machine-time bound remain part of [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[The machine-time certificate](../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Polynomial/BinomialProduct.lean) proves multitape polynomial time for computing the whole table and extracting the coefficient at the requested degree.
+The degree and exponent pairs use unary encodings, and the coefficients use signed binary.
+Generating the factors from the witness data and computing the exterior sign remain part of [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Truncated multiplication of the packed-entry factors](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/packing.tex#L277-L281).
 [Packed binary witness](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/packing.tex#L100-L292).
 [SupplierSector.lean](../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/SupplierSector.lean) constructs fixed-degree sectors from wedges on finitely many copies of each supplier space.
@@ -9415,6 +9456,14 @@ Gilles Pisier.
 *Bulletin of the American Mathematical Society* 49(2), 237–323, 2012 (bibliography key `Pisier2012`). https://doi.org/10.1090/S0273-0979-2011-01348-9 . Bibliographic metadata only; the published survey PDF was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
 Cited by [MatrixSpectral.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/MatrixSpectral.lean) and [StateExtraction.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/StateExtraction.lean) for spectral truncation and state extraction in the noncommutative Grothendieck inequality.
 
+<a id="piskesinghtrieukolesnikovzikas2025"></a>
+## piskesinghtrieukolesnikovzikas2025
+
+Lucas Piske, Jaspal Singh, Ni Trieu, Vladimir Kolesnikov, and Vassilis Zikas.
+"Distance-Aware OT with Application to Fuzzy PSI."
+*Proceedings of the 2025 ACM SIGSAC Conference on Computer and Communications Security (CCS 2025)*, pp. 4679–4691, ACM, 2025 (bibliography key `PiskeSinghTrieuKolesnikovZikas2025`). https://doi.org/10.1145/3719027.3744857 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are asserted here.
+Motivated the original `da-ROT` geometry, wraparound counterexample, batched-OT 1D construction, and `L_p` additive-share composition formalization in [DistanceAwareOT/Basic.lean](../CslibFrontier/Crypto/Protocols/DistanceAwareOT/Basic.lean) (`ModBand`, `modBand_iff_natNear`, `modBand_false_match_of_lt`, `DaROTProtocol`, `daROT1DOfBatchOT`, `daROTLpOfAdditive`).
+
 <a id="plautroughgarden20"></a>
 ## plautroughgarden20
 
@@ -9802,8 +9851,8 @@ David Richardson, Mike Rosulek, and Jiayu Xu.
 "Fuzzy PSI via Oblivious Protocol Routing."
 *Cryptology ePrint Archive*, Paper 2024/1642, 2024 (bibliography key `RichardsonRosulekXu2024`). https://eprint.iacr.org/2024/1642.
 Sections 4.1 and 4.4 of ePrint 2024/1642 describe bucket hashing and garbled distance comparisons rather than defining this maximal dyadic cover, these routers, or ideal routing-hybrid PSI protocols verbatim.
-[ObliviousRoutingPSI/DyadicCover.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI/DyadicCover.lean) provides a standalone canonical maximal dyadic interval decomposition (`DyadicBlock`, `dyadicCover`, `dyadicCover_partition`, `card_dyadicCover_le_log`) toward `#14000` (motivated by RRX24), bounding both candidate enumeration and output cardinality by `2 * (Nat.log 2 (hi - lo + 1) + 1)`.
-[ObliviousRoutingPSI/Router.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI/Router.lean) builds the abstract key-masked `ObliviousRouter` / `NatInterval` / `prefixRouter` / `ballRouter` cover layer over `DyadicCover` (ideal routing-slot uniformity without interactive OPRF, OKVS, or OT).
+[Foundations/Combinatorics/DyadicCover.lean](../CslibFrontier/Foundations/Combinatorics/DyadicCover.lean) provides a standalone canonical maximal dyadic interval decomposition (`DyadicBlock`, `dyadicCover`, `dyadicCover_partition`, `card_dyadicCover_le_log`) shared by orthogonal dyadic box queries and `#14000` (motivated by RRX24), bounding both candidate enumeration and output cardinality by `2 * (Nat.log 2 (hi - lo + 1) + 1)`.
+[ObliviousRoutingPSI/Router.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI/Router.lean) builds the abstract key-masked `ObliviousRouter` / `NatInterval` / `prefixRouter` / `ballRouter` cover layer over `Foundations/Combinatorics/DyadicCover.lean` (ideal routing-slot uniformity without interactive OPRF, OKVS, or OT).
 [ObliviousRoutingPSI.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI.lean) builds the original ideal routing-hybrid fuzzy PSI functionality step (`idealRoutedFuzzyPSI`, `idealRoutedFuzzyPSI_correct`, `idealRoutedFuzzyPSI_receiver_private`, `idealRoutedFuzzyPSI_sender_private_of_matchPattern`) over `ObliviousRouter`.
 
 <a id="robertsonseymour1986"></a>
@@ -9984,10 +10033,12 @@ Cited in [LogCFL.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/
 
 Mert Saglam.
 *Linear Codes Exceeding the Gilbert–Varshamov Bound*.
-STOC 2027 submission 1516. https://github.com/sigact-stoc/stoc2027/releases/download/papers-2/1516.pdf (PDF SHA-256 `ac6f2bba913aa15cfec8dda07a8e9e37b7186e145fef4719cb623dd04d15baa3`).
-The submission PDF was read on 2026-11-12: the abstract (main theorem), Section 1, Section 2 (odd circuits, the extension row and the bound on the expected number of odd circuits), Section 3.1, Lemma 3.1 (statement only), Section 3.3 (the three-range estimate on `sinh z - z` and the moment/tail split) and Appendix A. [Code/OddCircuit](../CslibFrontier/Foundations/Data/Code/OddCircuit.lean) and [Code/OddCircuitFourier](../CslibFrontier/Foundations/Data/Code/OddCircuitFourier.lean) formalize Section 2 and the reduction of Section 3.3 to the moment and tail estimates.
-[Code/PuncturedBallFourier](../CslibFrontier/Foundations/Data/Code/PuncturedBallFourier.lean) derives Lemma 3.1, with explicit constants, from the Kirshner–Samorodnitsky bounds quoted in Appendix A ([kirshnersamorodnitsky21](#kirshnersamorodnitsky21)), which are hypotheses.
-[Code/OddCircuitAsymptotic](../CslibFrontier/Foundations/Data/Code/OddCircuitAsymptotic.lean) proves the main theorem from Lemma 3.1 with `ζ = 1 / 2`, so the leading constant `(1 - ζ) / 4` with `ζ → 0` is not formalized.
+STOC 2027 submission 1516 (7 pp.). https://github.com/sigact-stoc/stoc2027/releases/download/papers-2/1516.pdf (PDF SHA-256 `ac6f2bba913aa15cfec8dda07a8e9e37b7186e145fef4719cb623dd04d15baa3`).
+Inspected directly: abstract (p. 1), Sections 1–2 (pp. 1–3, odd circuits, extra parity-check row, circuit rank, expected-circuit bound), Section 3.1 (p. 3), Lemma 3.1 (p. 4), Section 3.3 and Remark 3.2 (pp. 4–5, three-range estimates on `sinh z - z` and `exp z - 1 - z - z²/2`, sharp constant `(1 - ζ) / 4`, linear independence of `K`), and Appendix A (pp. 6–7).
+[Code/OddCircuit](../CslibFrontier/Foundations/Data/Code/OddCircuit.lean) and [Code/OddCircuitFourier](../CslibFrontier/Foundations/Data/Code/OddCircuitFourier.lean) formalize Section 2, Section 3.3's Fourier reduction, and Remark 3.2's all-circuit Fourier reduction.
+[Code/PuncturedBallFourier](../CslibFrontier/Foundations/Data/Code/PuncturedBallFourier.lean) proves Lemma 3.1 unconditionally from [BooleanAnalysis/KirshnerSamorodnitsky](../CslibFrontier/Foundations/BooleanAnalysis/KirshnerSamorodnitsky.lean) ([kirshnersamorodnitsky21](#kirshnersamorodnitsky21)).
+[Code/OddCircuitAsymptotic](../CslibFrontier/Foundations/Data/Code/OddCircuitAsymptotic.lean) proves the unconditional sharp-constant theorem (`exists_parityCheckCode_sharp`, for every `0 < ζ < 1`), the abstract existence theorem (`exists_parityCheckCode`), and Remark 3.2 (`exists_linearIndep_kernel_sharp`).
+Registered in [SaglamGVBound](../CslibFrontierResults/Entries/SaglamGVBound.lean).
 These are submissions, not confirmed acceptances.
 
 <a id="sahai99"></a>
@@ -10890,6 +10941,16 @@ Proposition 6.2 on p. 6 converts a small cover into a witness for weak smallness
 In the [author manuscript](https://michel.talagrand.net/preprints/small.pdf), Proposition 6.7 on p. 7 relates weak smallness to the existence of a spread probability measure supported on the family.
 The proofs on pp. 10–11 give the equivalence of Conjectures 7.8 and 7.11 and derive Conjecture 7.3 with half the constant from Conjecture 7.8.
 
+<a id="talbot2003"></a>
+## talbot2003
+
+John Talbot.
+“The number of k-intersections of an intersecting family of r-sets.”
+Preprint, 2003 (bibliography key `Talbot2003`). https://arxiv.org/abs/math/0306119 . Checked Theorem 3 on p. 2 of [the preprint](https://arxiv.org/pdf/math/0306119) for Tuza’s upper bound on the number of singleton intersections in a uniform intersecting family.
+[`SensitivityRelevance.lean`](../CslibFrontier/Computability/QueryComplexity/SensitivityRelevance.lean) explains the reduction for a uniform cap on both certificate sizes.
+The Lean proof treats a total size budget directly using the two-families inequality.
+Checked the construction after Theorem 3 on p. 3 for the related four-point arrangement shared across complementary addresses.
+
 <a id="tamo2024"></a>
 ## tamo2024
 
@@ -11553,6 +11614,17 @@ Jennifer Lundelius Welch and Nancy Lynch.
 "A New Fault-Tolerant Algorithm for Clock Synchronization."
 *Information and Computation* 77(1), 1–36, 1988. https://doi.org/10.1016/0890-5401(88)90043-0 . Bibliographic metadata checked via DOI/bibliography records only; the journal full text was not inspected, so no internal section, lemma or theorem numbers are cited.
 Cited as background for the separated lockstep-round, drift-free Byzantine trimmed-midpoint steps in [`ClockSync/ByzantineSync.lean`](../CslibFrontier/Computability/Distributed/ClockSync/ByzantineSync.lean) (`lockstepByzantineClockStep`, `lockstepDriftFreeByzantineOffset_mem_Icc`, `lockstepDriftFreeByzantineOffset_abs_sub_le`, `lockstepDriftFreeByzantineOffsetIter_abs_sub_le`), which reuse `ApproxAgreement.multisetMidTrim` on zero-drift clocks and do not formalize the paper's local-timer-triggered asynchronous periodic resynchronization under nonzero bounded hardware clock drift (tracked in [#7202](https://github.com/cslib-community/cslib-frontier/issues/7202)).
+
+<a id="wellens2022"></a>
+## wellens2022
+
+Jake Wellens.
+“Relationships between the number of inputs and other complexity measures of Boolean functions.”
+*Discrete Analysis*, 2022 (bibliography key `Wellens2022`). https://doi.org/10.19086/da.57741 . Checked [arXiv:2005.00566v2](https://arxiv.org/pdf/2005.00566v2), Theorem 3.15 on p. 11 and §5 on p. 17.
+[`SensitivityRelevance.lean`](../CslibFrontier/Computability/QueryComplexity/SensitivityRelevance.lean) bounds the number of relevant variables using one short pair of certificates per coordinate, and deduces the monotone sensitivity case.
+The paper states the earlier certificate bound and describes the matching order conjectured in the monotone case.
+[`AddressComposition.lean`](../CslibFrontier/Computability/QueryComplexity/AddressComposition.lean) uses an even address length and replaces the single bit at each address in the construction on p. 17 by an independent copy of a monotone function.
+Its formula for sensitivity and the resulting four-bit example are derived here.
 
 <a id="wiedemann1986"></a>
 ## wiedemann1986

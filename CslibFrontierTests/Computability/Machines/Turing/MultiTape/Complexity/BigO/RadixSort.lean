@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 
@@ -55,6 +56,19 @@ example :
 example :
     gatherByIndex 2 99 [10, 20, 30] [2, 3, 0, 2] = [30, 99, 10, 30] := by
   rw [gatherByIndex_eq 2 99 [10, 20, 30] [2, 3, 0, 2] (by decide) (by decide)]
+  decide
+
+example :
+    ComputableInO.frameCountT.q₀ = false ∧
+      ComputableInO.frameCountT.step false true = (true, []) ∧
+      ComputableInO.frameCountT.step false false = (false, [true]) ∧
+      ComputableInO.frameCountT.step true false = (false, []) ∧
+      ComputableInO.frameCountT.final false = [] := by
+  decide
+
+example :
+    ComputableInO.frameCountT.run false (delimit [true, false] ++ [false]) = [true, true] := by
+  rw [ComputableInO.frameCountT_run_frame]
   decide
 
 end CslibFrontierTests.RadixSort

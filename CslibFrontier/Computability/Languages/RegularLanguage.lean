@@ -41,6 +41,13 @@ the existing CSLib closures, with no set-builder restatement: `hP.inf hQ` proves
   conditions.
 * `Cslib.Language.IsRegular.singleton`, `Cslib.Language.IsRegular.of_finite`: every singleton and
   every finite language is regular.
+* `Cslib.Language.IsRegular.of_nfa`: any language recognized by a finite-state `NA.FinAcc` in any
+  universe is regular.
+* `Cslib.Language.IsRegular.leftQuotient`: the left quotient of a regular language by an arbitrary
+  language is regular.
+* `Cslib.Language.IsRegular.setOf_head`: the words whose first letter satisfies a predicate form
+  a regular language.
+* `Cslib.Language.mem_kstar_singleton_iff`: membership in the Kleene star `{u}∗` of a single word.
 
 ## References
 
@@ -176,5 +183,84 @@ theorem IsRegular.image [Finite Symbol] (h : _root_.Language.Hom Symbol Symbol')
   | star r ih =>
     simpa [RegularExpression.matches'_star, _root_.Language.image_kstar] using
       IsRegular.kstar ih
+
+/-- Any language accepted by a nondeterministic automaton with finitely many states in any
+universe is regular. -/
+theorem IsRegular.of_nfa {State : Type*} [Finite State] (na : NA.FinAcc State Symbol) :
+    (Acceptor.language na).IsRegular := by
+  obtain ⟨n, ⟨e⟩⟩ := Finite.exists_equiv_fin State
+  refine IsRegular.iff_nfa.mpr ⟨Fin n, inferInstance,
+    ⟨⟨na.toLTS.reindex e, e '' na.start⟩, e '' na.accept⟩, ?_⟩
+  ext w
+  simp only [Acceptor.mem_language, Acceptor.Accepts]
+  constructor
+  · rintro ⟨_, ⟨s, hs, rfl⟩, _, ⟨t, ht, rfl⟩, h⟩
+    exact ⟨s, hs, t, ht, (LTS.reindex.bisim_trace_iff na.toLTS e s t w).mpr h⟩
+  · rintro ⟨s, hs, t, ht, h⟩
+    exact ⟨e s, ⟨s, hs, rfl⟩, e t, ⟨t, ht, rfl⟩,
+      (LTS.reindex.bisim_trace_iff na.toLTS e s t w).mp h⟩
+
+/-- The left quotient of a regular language by an arbitrary language is regular. -/
+theorem IsRegular.leftQuotient (v : Language Symbol) {l : Language Symbol} (h : l.IsRegular) :
+    Language.IsRegular ({u | ∃ x ∈ v, x ++ u ∈ l} : Language Symbol) := by
+  rw [IsRegular.iff_nfa] at h
+  obtain ⟨State, hfin, na, rfl⟩ := h
+  refine IsRegular.iff_nfa.mpr ⟨State, hfin,
+    ⟨⟨na.toLTS, {r | ∃ s ∈ na.start, ∃ x ∈ v, na.MTr s x r}⟩, na.accept⟩, ?_⟩
+  ext u
+  simp only [Acceptor.mem_language, Acceptor.Accepts]
+  constructor
+  · rintro ⟨r, ⟨s, hs, x, hx, h1⟩, t, ht, h2⟩
+    exact ⟨x, hx, s, hs, t, ht, h1.comp _ h2⟩
+  · rintro ⟨x, hx, s, hs, t, ht, h⟩
+    obtain ⟨r, h1, h2⟩ := LTS.MTr.split h
+    exact ⟨r, ⟨s, hs, x, hx, h1⟩, t, ht, h2⟩
+
+/-- The words whose first letter satisfies `p` form a regular language. -/
+theorem IsRegular.setOf_head (p : Symbol → Prop) :
+    Language.IsRegular {w : List Symbol | ∃ a t, w = a :: t ∧ p a} := by
+  let na : NA.FinAcc Bool Symbol :=
+    { Tr := fun s a s' => (s = false ∧ s' = true ∧ p a) ∨ (s = true ∧ s' = true)
+      start := {false}
+      accept := {true} }
+  have htrue : ∀ t : List Symbol, na.MTr true t true := by
+    intro t
+    induction t with
+    | nil => exact .refl
+    | cons _ _ ih => exact .stepL (Or.inr ⟨rfl, rfl⟩) ih
+  refine IsRegular.iff_nfa.mpr ⟨Bool, inferInstance, na, ?_⟩
+  ext w
+  simp only [Acceptor.mem_language, Acceptor.Accepts, Set.mem_singleton_iff, exists_eq_left, na]
+  cases w with
+  | nil =>
+    constructor
+    · intro h
+      cases LTS.MTr.nil_eq _ h
+    · rintro ⟨_, _, h, _⟩
+      cases h
+  | cons a t =>
+    constructor
+    · intro h
+      obtain ⟨r, htr, _⟩ := LTS.MTr.cons_iff.mp h
+      rcases htr with ⟨_, _, ha⟩ | ⟨hfalse, _⟩
+      · exact ⟨a, t, rfl, ha⟩
+      · cases hfalse
+    · rintro ⟨_, _, hcons, ha⟩
+      obtain ⟨rfl, rfl⟩ := List.cons.inj hcons
+      exact .stepL (Or.inl ⟨rfl, rfl, ha⟩) (htrue t)
+
+open scoped Computability in
+/-- Membership in the Kleene star `{u}∗` of a singleton language is equivalent to being an
+iterated copy `(List.replicate k u).flatten`. -/
+theorem mem_kstar_singleton_iff {u v : List Symbol} :
+    v ∈ ({u} : _root_.Language Symbol)∗ ↔ ∃ k : ℕ, v = (List.replicate k u).flatten := by
+  rw [_root_.Language.mem_kstar]
+  constructor
+  · rintro ⟨L, rfl, hL⟩
+    exact ⟨L.length, congrArg List.flatten
+      (List.eq_replicate_iff.mpr ⟨rfl, fun x hx => Set.mem_singleton_iff.mp (hL x hx)⟩)⟩
+  · rintro ⟨k, rfl⟩
+    exact ⟨List.replicate k u, rfl, fun _ hx =>
+      Set.mem_singleton_iff.mpr (List.eq_of_mem_replicate hx)⟩
 
 end Cslib.Language
