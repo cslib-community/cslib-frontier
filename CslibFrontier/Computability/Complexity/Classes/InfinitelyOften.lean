@@ -41,15 +41,13 @@ subexponential time classes used across hardness-versus-randomness tradeoffs
 
 * `Cslib.Complexity.InfinitelyOften`: slice-inhabited infinitely-often agreement class `io-C`.
 * `Cslib.Complexity.InfinitelyOftenPromise`: slice-inhabited infinitely-often promise separation.
-* `Cslib.Complexity.SUBEXP`: deterministic subexponential time class.
-* `Cslib.Complexity.NSUBEXP`: nondeterministic subexponential time class.
+* `Cslib.Complexity.SUBEXP`: deterministic subexponential time class (with `mem_SUBEXP_iff`).
+* `Cslib.Complexity.NSUBEXP`: nondeterministic subexponential time class (with `mem_NSUBEXP_iff`).
 
 ## Main results
 
 * `Cslib.Complexity.ofSet_mem_InfinitelyOftenPromise`: on decision problems,
   `InfinitelyOftenPromise` agrees with `InfinitelyOften`.
-* `Cslib.Complexity.mem_SUBEXP_iff`: intersection characterization of `SUBEXP`.
-* `Cslib.Complexity.mem_NSUBEXP_iff`: intersection characterization of `NSUBEXP`.
 * `Cslib.Complexity.SUBEXP_subset_NSUBEXP`: `SUBEXP enc ⊆ NSUBEXP enc`.
 
 ## References

@@ -19,22 +19,25 @@ public import CslibFrontier.Computability.Complexity.Classes.Time
 `Cslib.Complexity.DTIME enc (fun n => 2 ^ (Nat.log 2 n + 1) ^ c)` over `c : ℕ`: the decision
 problems decidable in deterministic time `2 ^ O((log n) ^ c)` for some `c`, on instances whose
 encoding under `enc` has length `n` ([AroraBarak09]; parallel to `Cslib.Complexity.NQuasiP`).
+Because `Nat.log 2 n + 1 ≤ 2 * Nat.log 2 n` for `n ≥ 2` (absorbing the `+ 1` shift into an
+incremented exponent `c + 1` and a constant factor on short inputs), this matches the inline
+`⋃ c, DTIME enc (fun n => 2 ^ Nat.log 2 n ^ c)` form used in
+`CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.GeneralTime` and
+`CslibFrontier.Computability.Complexity.Classes.BPP.HardnessTradeoffs`.
 `Cslib.Complexity.PromiseQP enc` is its promise-problem lift `promiseClass (QP enc)`
 (matching `PromiseP` and `PromiseNP` in `Promise.Basic`).
 
 ## Main definitions
 
-* `Cslib.Complexity.QP`: deterministic quasi-polynomial time.
-* `Cslib.Complexity.PromiseQP`: promise problems solved in deterministic quasi-polynomial time.
+* `Cslib.Complexity.QP`: deterministic quasi-polynomial time (with interface lemmas
+  `mem_QP_iff`, `DTIME_subset_QP`).
+* `Cslib.Complexity.PromiseQP`: promise problems solved in deterministic quasi-polynomial time
+  (with interface lemmas `mem_PromiseQP_iff`, `ofSet_mem_PromiseQP`).
 
 ## Main results
 
-* `Cslib.Complexity.mem_QP_iff`: union characterization of `QP`.
-* `Cslib.Complexity.DTIME_subset_QP`: each defining class lies in `QP`.
 * `Cslib.Complexity.P_subset_QP`: `P enc ⊆ QP enc`.
 * `Cslib.Complexity.QP_subset_NQuasiP`: `QP enc ⊆ NQuasiP enc`.
-* `Cslib.Complexity.mem_PromiseQP_iff`: union-of-promise-classes characterization of `PromiseQP`.
-* `Cslib.Complexity.ofSet_mem_PromiseQP`: decision-problem agreement with `QP`.
 * `Cslib.Complexity.PromiseP_subset_PromiseQP`: `PromiseP enc ⊆ PromiseQP enc`.
 
 ## References

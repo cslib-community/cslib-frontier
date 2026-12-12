@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.FastSATSimulation
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Decoding
 import CslibFrontier.Computability.Circuit.Encoding.Check
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
-import CslibFrontier.Computability.Circuit.Encoding.Depth
+import CslibFrontier.Computability.Circuit.Encoding.DepthPolyTime
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
@@ -487,7 +487,8 @@ theorem computableInPolyTime_decodeExtWitness {α : Type} {enc : α ↪ List Boo
   have helim : ComputableInPolyTime
       (fun a : α => (rawOpt a).elim none fun c => if decide (c.2.depth ≤ d) then some c else none)
       enc (encSilentOption (Unbounded.encExtCircuit 1)) := by
-    have := Circuit.computableInPolyTime_depth (σ := Unbounded.extSignature) Unbounded.encExtOp 1
+    have := Circuit.computableInPolyTime_circuitDepth (σ := Unbounded.extSignature)
+      Unbounded.encExtOp 1
     realize_ppt
   refine helim.of_enc_eq fun a => congrArg (encSilentOption (Unbounded.encExtCircuit 1)) ?_
   dsimp only [rawOpt, decodeExtWitness, dec]
