@@ -152,6 +152,76 @@ theorem body_proc_of_kind {q : Req} {k : P.κ} (h : P.kind q = some k)
   simp only [body, ans, h, Option.elim_some]
   rfl
 
+section Forward
+
+variable {Par' Req' : Type} {encPar' : Par' ↪ List Bool} {encReq' : Req' ↪ List Bool}
+  (T : ProcSystem encA encPar' encReq' encB encS)
+  (request : Req → Req') (tag : P.κ ↪ T.κ)
+  (save : ∀ k, (P.proc k).Z → (T.proc (tag k)).Z)
+
+/-- Translate the request and its optional suspended local state. -/
+@[expose] def forwardFrame (f : P.Frame) : T.Frame :=
+  (request f.1, f.2.map fun ⟨k, z⟩ => ⟨tag k, save k z⟩)
+
+/-- Forwarded frames pay for the request tags and the target's finite kind tag,
+as well as the original procedure's saved state. -/
+theorem forwardFrame_charge (extra : ℕ)
+    (hrequest : ∀ q, (encReq' (request q)).length ≤ (encReq q).length + extra)
+    (hlocal : ∀ k z, ((T.proc (tag k)).enc (save k z)).length ≤ ((P.proc k).enc z).length)
+    (f : P.Frame) :
+    (T.encFrame (forwardFrame P T request tag save f)).length + 1 ≤
+      (2 * Nat.card T.κ + 2 * extra + 1) * ((P.encFrame f).length + 1) := by
+  let _ := P.finite
+  let _ := T.finite
+  obtain ⟨q, _ | ⟨k, z⟩⟩ := f
+  · have src : (P.encFrame (q, none)).length = 2 * (encReq q).length + 1 := by
+      simp only [encFrame, length_encPair, encOption_none, List.length_nil, Nat.add_zero]
+    have dst : (T.encFrame (forwardFrame P T request tag save (q, none))).length =
+        2 * (encReq' (request q)).length + 1 := by
+      simp only [forwardFrame, Option.map_none, encFrame, length_encPair, encOption_none,
+        List.length_nil, Nat.add_zero]
+    have scaled := Nat.le_mul_of_pos_right (2 * Nat.card T.κ + 2 * extra)
+      (Nat.succ_pos (P.encFrame (q, none)).length)
+    change 2 * Nat.card T.κ + 2 * extra ≤
+      (2 * Nat.card T.κ + 2 * extra) * ((P.encFrame (q, none)).length + 1) at scaled
+    rw [dst, Nat.add_mul, Nat.one_mul]
+    have := hrequest q
+    omega
+  · change (T.encFrame (request q, some ⟨tag k, save k z⟩)).length + 1 ≤
+      (2 * Nat.card T.κ + 2 * extra + 1) * ((P.encFrame (q, some ⟨k, z⟩)).length + 1)
+    have scaled := Nat.le_mul_of_pos_right (2 * Nat.card T.κ + 2 * extra)
+      (Nat.succ_pos (P.encFrame (q, some ⟨k, z⟩)).length)
+    change 2 * Nat.card T.κ + 2 * extra ≤
+      (2 * Nat.card T.κ + 2 * extra) * ((P.encFrame (q, some ⟨k, z⟩)).length + 1) at scaled
+    simp only [length_encFrame_some] at scaled ⊢
+    rw [Nat.add_mul, Nat.one_mul]
+    have hkind := length_encFinite_lt (tag k)
+    have hreq := hrequest q
+    have hstate := hlocal k z
+    omega
+
+/-- A host controller step forwards its call and its suspended local state when
+the target selects the corresponding procedure and runs the same transition. -/
+theorem body_forward_proc (a : α) (l : List P.Frame) (waiting : List T.Frame)
+    (q : Req) (k : P.κ) (selected : P.kind q = some k)
+    (forwarded : T.kind (request q) = some (tag k))
+    (again : ∀ z reply,
+      (T.proc (tag k)).again (T.par ((request q, waiting), a)) (z.map (save k)) reply =
+        ((P.proc k).again (P.par ((q, l), a)) z reply).map
+          (Prod.map (save k) request) id)
+    (z : Option (Σ k, (P.proc k).Z)) (reply : Option β) (s : σ) :
+    T.body ((((forwardFrame P T request tag save (q, z), reply), waiting), s), a) =
+      (P.body (((((q, z), reply), l), s), a)).map
+        (Sum.map (Prod.map (forwardFrame P T request tag save)
+          (forwardFrame P T request tag save)) id) id := by
+  change T.body (((((request q, z.map (fun ⟨j, c⟩ => ⟨tag j, save j c⟩)), reply),
+    waiting), s), a) = _
+  rw [T.body_proc_of_kind forwarded, P.body_proc_of_kind selected]
+  rw [untag_map (Z' := fun j => (T.proc j).Z) tag save, again]
+  cases (P.proc k).again (P.par ((q, l), a)) (z.bind (untag k)) reply <;> rfl
+
+end Forward
+
 variable {P} {W n : ℕ} {a : α} {l : List P.Frame}
 
 /-- **A leaf** answers at once. -/
