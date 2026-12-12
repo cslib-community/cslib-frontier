@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.FieldTheory.Finite.PrimitivePolynomial
 
 /-!
@@ -29,6 +30,10 @@ Reed–Solomon checks on a shared random tape.
   a quantitative rejection bound for the compiled wrapped coloring instance.
 * `Cslib.PCP.isOraclePPTOn_wrappedDeBruijnCompiledAffineVerifier_selectedClock` certifies strict
   oracle time from a unary layer request and a polynomial bound on the requested vertex count.
+* `Cslib.PCP.isCostBounded_wrappedDeBruijnCompiledAffineVerifier` bounds the shared tape and
+  the external word queries.
+* `Cslib.PCP.isCostBounded_wrappedDeBruijnCompiledAffineVerifier_selectedClock` bounds the tape
+  logarithmically in the requested vertex count and alphabet size.
 -/
 
 public section
@@ -37,6 +42,76 @@ namespace Cslib.PCP
 
 open BinaryField Polynomial Probability
 open scoped ENNReal
+
+/-- The wrapped coloring verifier uses one Reed–Solomon tape at the selected modulus width
+and at most 277 external word queries, including all four subchecks and the comparisons.
+The query bound holds for arbitrary replies. -/
+theorem isCostBounded_wrappedDeBruijnCompiledAffineVerifier {A : Type}
+    (clockTail : A → List Bool) (k order : A → ℕ) (alphabet : A → List (List Bool))
+    (accepts : A → ℕ → List Bool → (Fin 3 → ℕ) → Bool) (a : A)
+    (labelingWidth quotientWidth : ℕ) (coinCost : ℕ → ℕ) (queryCost : ℕ) :
+    let prepare x := wrappedDeBruijnCompiledAffineInput (clockTail x) (k x) (order x)
+      (alphabet x) (accepts x) labelingWidth quotientWidth
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (binaryAffineCanonicalPairedReedSolomonRandomCheck prepare (fun x => (alphabet x).length) a)
+      (reedSolomonTapeBudget (prepare a).modulusTail.length * coinCost 1 + 277 * queryCost) := by
+  intro prepare
+  have hslots : (prepare a).slots.length = 18 := by
+    dsimp only [prepare]
+    rw [wrappedDeBruijnCompiledAffineInput_eq_affineInput, wrappedDeBruijnAffineInput,
+      List.length_ofFn]
+  simpa only [hslots, Nat.reduceAdd] using
+    isCostBounded_binaryAffineCanonicalPairedReedSolomonRandomCheck
+      prepare (fun x => (alphabet x).length) a coinCost queryCost
+
+private theorem packedSize_selectedClock_le (layers k : ℕ) :
+    2 ^ ((wrappedDeBruijnClockTail layers).length + k + 2) ≤
+      (2 ^ (k + 1) * max layers 2) * 4 := by
+  let width := (wrappedDeBruijnClockTail layers).length
+  obtain ⟨_, _, g, _, hfull, _, _, hlt⟩ := wrappedDeBruijnClockTail_spec layers
+  have hpad : 2 ^ width ≤ 2 * max layers 2 := by
+    rw [show 2 ^ width = orderOf g + 1 from hfull.symm]
+    exact hlt.le
+  calc
+    _ = 2 ^ width * (2 ^ (k + 1) * 2) := by
+      rw [← pow_succ, ← pow_add]
+      congr 1
+    _ ≤ (2 * max layers 2) * (2 ^ (k + 1) * 2) := Nat.mul_le_mul_right _ hpad
+    _ = _ := by ring
+
+/-- With a clock selected from the layer request, the verifier draws logarithmically many bits
+in the requested vertex count times one more than the alphabet size. The vertex count uses a
+minimum of two layers, and the external word-query bound is 277. -/
+theorem isCostBounded_wrappedDeBruijnCompiledAffineVerifier_selectedClock {A : Type}
+    (layers k : A → ℕ) (alphabet : A → List (List Bool))
+    (accepts : A → ℕ → List Bool → (Fin 3 → ℕ) → Bool) (a : A)
+    (labelingWidth quotientWidth : ℕ) (coinCost : ℕ → ℕ) (queryCost : ℕ) :
+    let prepare x := wrappedDeBruijnCompiledAffineInput (wrappedDeBruijnClockTail (layers x))
+      (k x) (wrappedDeBruijnClockOrder (layers x)) (alphabet x) (accepts x)
+      labelingWidth quotientWidth
+    let vertices := 2 ^ (k a + 1) * max (layers a) 2
+    let thresholdBound := 100 * (18 * (alphabet a).length + 1) * (vertices * 4)
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (binaryAffineCanonicalPairedReedSolomonRandomCheck prepare (fun x => (alphabet x).length) a)
+      (5 * (Nat.log 2 thresholdBound + 1) * coinCost 1 + 277 * queryCost) := by
+  intro prepare vertices thresholdBound
+  refine (isCostBounded_wrappedDeBruijnCompiledAffineVerifier (wrappedDeBruijnClockTail ∘ layers)
+    k (wrappedDeBruijnClockOrder ∘ layers) alphabet accepts a labelingWidth quotientWidth
+    coinCost queryCost).mono (Nat.add_le_add_right (Nat.mul_le_mul_right _ ?_) _)
+  let rank := (prepare a).modulusTail.length
+  change reedSolomonTapeBudget rank ≤ 5 * (Nat.log 2 thresholdBound + 1)
+  have hclog := (Nat.clog_le_self 2 (rank - 5)).trans (Nat.sub_le rank 5)
+  have hrank : rank ≤ Nat.log 2 thresholdBound + 1 := by
+    let points := 2 ^ ((wrappedDeBruijnClockTail (layers a)).length + k a + 2)
+    have hpoints : 1 < points := Nat.one_lt_two_pow (by omega)
+    dsimp only [rank, prepare]
+    simp only [wrappedDeBruijnCompiledAffineInput_eq_affineInput, wrappedDeBruijnAffineInput,
+      List.length_ofFn, BitString.length_enumList]
+    rw [length_wrappedDeBruijnVerifierModulusTail hpoints]
+    exact Nat.succ_le_succ (Nat.log_mono_right (Nat.mul_le_mul_left _
+      ((Nat.sub_le points 1).trans (packedSize_selectedClock_le (layers a) (k a)))))
+  unfold reedSolomonTapeBudget
+  omega
 
 open Turing.MultiTapeTM ComputableInPolyTime in
 /-- The compiled wrapped coloring verifier is strict oracle PPT when the instance parameters
@@ -88,20 +163,7 @@ theorem isOraclePPTOn_wrappedDeBruijnCompiledAffineVerifier_selectedClock {A : T
   refine isOraclePPTOn_wrappedDeBruijnCompiledAffineVerifier
     (computableInPolyTime_wrappedDeBruijnClockTail.comp hlayers) hk
     (computableInPolyTime_wrappedDeBruijnClockOrder.comp hlayers) halphabet ?_ haccepts
-  have hbudget (x : A) : 2 ^ ((wrappedDeBruijnClockTail (layers x)).length + k x + 2) ≤
-      (2 ^ (k x + 1) * max (layers x) 2) * 4 := by
-    let width := (wrappedDeBruijnClockTail (layers x)).length
-    obtain ⟨_, _, g, _, hfull, _, _, hlt⟩ := wrappedDeBruijnClockTail_spec (layers x)
-    have hpad : 2 ^ width ≤ 2 * max (layers x) 2 := by
-      rw [show 2 ^ width = orderOf g + 1 from hfull.symm]
-      exact hlt.le
-    calc
-      _ = 2 ^ width * (2 ^ (k x + 1) * 2) := by
-        rw [← pow_succ, ← pow_add]
-        congr 1
-      _ ≤ (2 * max (layers x) 2) * (2 ^ (k x + 1) * 2) := Nat.mul_le_mul_right _ hpad
-      _ = _ := by ring
-  growth_poly [hbudget]
+  growth_poly [fun x => packedSize_selectedClock_le (layers x) (k x)]
 
 private theorem eval_rootWords_iff_affineConstraintEval (p : BinaryAffineVerifierInput)
     [Fact (Irreducible (polyOfBits (p.modulusTail ++ [true])))] :

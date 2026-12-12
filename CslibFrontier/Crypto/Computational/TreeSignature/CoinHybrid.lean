@@ -163,21 +163,22 @@ variable (N : ℕ → ℕ)
 /-! ### The tree algorithms with coins from an oracle -/
 
 /-- Request `L` coins for `x` from the coin oracle, keeping at most `L` bits. -/
-@[expose] def coinRequest (x : List Bool) (L : ℕ) : WordOracleComp Unit (List Bool) :=
+@[expose] def coinRequest (x : List Bool) (L : ℕ) : FunctionOracleComp Unit (List Bool) :=
   List.take L <$> ProbOracleComp.query ((), encProd encBits encUnary (x, L))
 
 /-- The key pair of node `path`, from requested coins. -/
-@[expose] def nodeKeyO (n : ℕ) (path : List Bool) : WordOracleComp Unit (List Bool × List Bool) :=
+@[expose] def nodeKeyO (n : ℕ) (path : List Bool) : FunctionOracleComp Unit
+    (List Bool × List Bool) :=
   T.keyGenWith n <$> coinRequest (keyInput path) (T.keyGenBudget n)
 
 /-- The signature of `msg` at index `u` by node `path` holding `sk`, from requested coins. -/
 @[expose] def signAtO (path sk : List Bool) (u : ℕ) (msg : List Bool) :
-    WordOracleComp Unit (List Bool) :=
+    FunctionOracleComp Unit (List Bool) :=
   T.signWith sk u msg <$> coinRequest (signInput path u) (T.signBudget sk u msg)
 
 /-- One step of the chain along `leaf`: the next bit is the one after the current path. -/
 @[expose] def certifyStepO (n : ℕ) (leaf : List Bool) (state : CertState) :
-    WordOracleComp Unit CertState := do
+    FunctionOracleComp Unit CertState := do
   let ⟨node, (_, sk), certs⟩ := state
   let bit := leaf.getD node.length false
   let child ← nodeKeyO S T n (node ++ [bit])
@@ -185,13 +186,13 @@ variable (N : ℕ → ℕ)
   return ⟨node ++ [bit], child, certs ++ [(child.1, σ)]⟩
 
 /-- Certify the path to the parent of `leaf`, a leaf of depth `depth n`. -/
-@[expose] def certifyO (n : ℕ) (leaf : List Bool) : WordOracleComp Unit CertState := do
+@[expose] def certifyO (n : ℕ) (leaf : List Bool) : FunctionOracleComp Unit CertState := do
   let root ← nodeKeyO S T n []
   OracleComp.iterate (depth n - 1) (certifyStepO S T n leaf) ⟨[], root, []⟩
 
 /-- Sign `msg`: when `msg` has length `n`, sample a uniform leaf, certify the chain to its parent,
 and sign `msg` there; otherwise return `[]`. -/
-@[expose] noncomputable def signO (n : ℕ) (msg : List Bool) : WordOracleComp Unit (List Bool) :=
+@[expose] noncomputable def signO (n : ℕ) (msg : List Bool) : FunctionOracleComp Unit (List Bool) :=
   if msg.length = n then do
     let leaf ← ProbOracleComp.sample (BitString.sampleList (depth n))
     let ⟨node, (_, sk), certs⟩ ← certifyO S T depth n leaf
@@ -203,13 +204,13 @@ and sign `msg` there; otherwise return `[]`. -/
 /-- The signing handler of the simulated game: sign through the coin oracle and log the
 message. -/
 @[expose] noncomputable def signHandler (n : ℕ) (request : Unit × List Bool) :
-    StateT (List (List Bool)) (WordOracleComp Unit) (List Bool) := fun queried => do
+    StateT (List (List Bool)) (FunctionOracleComp Unit) (List Bool) := fun queried => do
   let sig ← signO S T depth n request.2
   return (sig, request.2 :: queried)
 
 /-- The tree game at parameter `n`, played against the coin oracle. -/
 @[expose] noncomputable def simulateTreeGame (adversary : Forger) (n : ℕ) :
-    WordOracleComp Unit Bool := do
+    FunctionOracleComp Unit Bool := do
   let root ← nodeKeyO S T n []
   let pk := encProd encUnary encBits (n, root.1)
   let out ← (OracleComp.interpret
@@ -235,7 +236,8 @@ variable {S T depth}
 
 /-- The law of an oracle program whose coin requests are answered by the deterministic function
 `c` on request words, with fresh private coins. -/
-noncomputable def evalDet (c : List Bool → List Bool) {α : Type} (program : WordOracleComp Unit α) :
+noncomputable def evalDet (c : List Bool → List Bool) {α : Type}
+    (program : FunctionOracleComp Unit α) :
     PMF α :=
   OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
     (fun r : Unit × List Bool => PMF.pure (c r.2))) program
@@ -243,14 +245,14 @@ noncomputable def evalDet (c : List Bool → List Bool) {α : Type} (program : W
 variable (c : List Bool → List Bool)
 
 @[simp] theorem evalDet_pure {α : Type} (a : α) :
-    evalDet c (pure a : WordOracleComp Unit α) = PMF.pure a := by rfl
+    evalDet c (pure a : FunctionOracleComp Unit α) = PMF.pure a := by rfl
 
-@[simp] theorem evalDet_bind {α β : Type} (program : WordOracleComp Unit α)
-    (next : α → WordOracleComp Unit β) :
+@[simp] theorem evalDet_bind {α β : Type} (program : FunctionOracleComp Unit α)
+    (next : α → FunctionOracleComp Unit β) :
     evalDet c (program >>= next) = (evalDet c program).bind fun a => evalDet c (next a) :=
   OracleComp.evalWith_bind _ _ _
 
-@[simp] theorem evalDet_map {α β : Type} (f : α → β) (program : WordOracleComp Unit α) :
+@[simp] theorem evalDet_map {α β : Type} (f : α → β) (program : FunctionOracleComp Unit α) :
     evalDet c (f <$> program) = (evalDet c program).map f :=
   OracleComp.evalWith_map _ _ _
 
@@ -289,7 +291,8 @@ private theorem evalDet_certifyStepO (n : ℕ) (k leaf : List Bool) (state : Cer
     evalDet_signAtO hc k, PMF.pure_bind, certifyStep]
 
 /-- A loop of deterministic steps is the iterate of the step. -/
-private theorem evalDet_iterate {σ : Type} (m : ℕ) (step : σ → WordOracleComp Unit σ) (f : σ → σ)
+private theorem evalDet_iterate {σ : Type} (m : ℕ) (step : σ → FunctionOracleComp Unit σ)
+    (f : σ → σ)
     (hstep : ∀ s, evalDet c (step s) = PMF.pure (f s)) (init : σ) :
     evalDet c (OracleComp.iterate m step init) = PMF.pure (f^[m] init) := by
   induction m with
@@ -462,7 +465,7 @@ theorem treeCoinAdversary_apply (adversary : Forger) (n : ℕ) (aux : List Bool)
 
 /-- Evaluating against a stateless deterministic coin oracle is `evalDet`. -/
 theorem eval_interpret_eq_evalDet (c : List Bool → List Bool) {α : Type}
-    (program : WordOracleComp Unit α) :
+    (program : FunctionOracleComp Unit α) :
     ProbComp.eval (OracleComp.interpret
       (OracleComp.sumHandler ProbComp.unifFin (fun request : Unit × List Bool =>
         pure (c request.2))) program) = evalDet c program := by

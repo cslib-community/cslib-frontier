@@ -287,7 +287,7 @@ The Namespace profiles for `main` and merge groups share one 100 GB cache volume
 - The job logs one `LAKE_VOLUME {…}` line when it attaches and one when it writes the marker,
   with the marker's age and the volume's free space.
 
-The handoff unpacks a second `.lake/build` next to the first (18.6 GB on December 8, 2026), so
+The handoff unpacks a second `.lake/build` next to the first (23.5 GB on December 11, 2026), so
 the job does not use the volume, and warns, when less than 30 GiB is free
 (`LAKE_VOLUME_MIN_FREE_GIB` changes the threshold). Enlarge the volume in the profile then.
 Without a volume, and on every other event, the job runs the same steps as with the variable
@@ -493,12 +493,10 @@ group was formed, or a queue entry ahead of it whose run has already succeeded.
   `ir/<Rel>.ltar` files from the displaced build whenever no `ir/<Rel>.ltar` exists in the staged
   build and `<Rel>`'s compiled trace, `.olean.hash` and companion output hashes/artifacts match
   byte-for-byte, without mutating shared hard-linked cache objects or aborting the handoff on an
-  optional carry-over error. The payload limits are 500,000 files, 20 GiB unpacked and 8 GiB
-  compressed (`480`s download timeout); a full build measured 172,812 files, 7.53 GB unpacked and
-  2.64 GB compressed on November 21, 2026 before `.ltar` omission (up from 101,848 files, 4.64 GB
-  and 1.67 GB on November 8, 2026). Packing reports retained and omitted counts/sizes, and in
-  Actions a limit miss or any
-  other unavailable handoff is a workflow warning on the run summary.
+  optional carry-over error. The limits are 750,000 files, 48 GiB unpacked and 16 GiB compressed
+  with a 480-second download timeout. Before extracting, the consumer checks that the remaining
+  space can hold the actual payload plus 8 KiB per file for filesystem overhead. An unavailable
+  handoff produces a workflow warning and leaves the normal build in place.
 - **Kill switch.** Setting the repository variable `DISABLE_BUILD_HANDOFF` to `1` or `true`
   (`gh variable set DISABLE_BUILD_HANDOFF --body 1`) disables merge-group staging and all handoff
   restorations without a commit; `scripts/cache_handoff.py`
@@ -529,10 +527,10 @@ group was formed, or a queue entry ahead of it whose run has already succeeded.
   does not cancel a run whose entry has left the queue: the entry landed inside a later group, or
   its group was rebuilt after an ejection. The *Merge-queue cleanup* workflow
   (`scripts/ci/cancel_stale_merge_groups.py`) cancels such runs after each push to `main` and every
-  10 minutes. It skips runs younger than 1 minute and runs for the current `main` commit, and
-  cancels a run only after a fresh read of its queue branch returns 404 or another commit; any
-  other error keeps the run. The handoff above is not affected, since it only uses a completed
-  successful run for the landed commit. Run the script without `--apply` for a dry-run list.
+  10 minutes. These automatic runs on `main` use `CONTROL_RUNNER` when set. Manual runs keep
+  `ubuntu-latest`. Cleanup skips runs under a minute old and the current `main` commit. It
+  cancels only after confirming the queue branch is gone or has moved. Other errors keep the
+  run. Run the script without `--apply` for a dry-run list.
 
 ## Automatic restoration
 

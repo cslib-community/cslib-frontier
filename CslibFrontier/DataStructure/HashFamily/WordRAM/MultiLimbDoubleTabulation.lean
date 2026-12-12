@@ -140,7 +140,7 @@ theorem isKWiseIndependentHash_evalMultiLimb_of_goodTop
     (hgood : BitPackedDoubleTabulation.GoodTop U w₀ R c_tab d b_char (L * k) W_set α T₁) :
     IsKWiseIndependentHash k
       (fun (T₂ : DoubleTabBotSeed d b_char b_char) (u : W_set) =>
-        evalMultiLimb U w₀ R c_tab d b_char sStart L sOut hs (α, T₁, T₂) u.val) := by
+        evalMultiLimb U w₀ R c_tab d b_char sStart L sOut hs ⟨α, T₁, T₂⟩ u.val) := by
   have hsalted := BitPackedDoubleTabulation.isKWiseIndependentHash_evalSalted_of_goodTop
     (M_out := b_char) (s_max := 2 ^ b_char) le_rfl hcovIn hgood
   let shiftSalt : W_set × Fin L → Fin (2 ^ b_char) × W_set :=

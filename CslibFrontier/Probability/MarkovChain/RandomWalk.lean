@@ -383,8 +383,8 @@ theorem spectralGap_randomWalk (hG : G ≠ ⊥) :
   have hdir (f : V → ℝ) :
       (randomWalk G).dirichletForm (degreeStationary G hG) f =
         dotProduct f (Matrix.mulVec (G.lapMatrix ℝ) f) / G.totalVol := by
-    rw [dirichletForm_eq_sum, G.dotProduct_mulVec_lapMatrix, SimpleGraph.interedges,
-      Rel.interedges, sum_filter, sum_product]
+    rw [dirichletForm_eq_sum, Cslib.ForMathlib.SimpleGraph.dotProduct_mulVec_lapMatrix G,
+      SimpleGraph.interedges, Rel.interedges, sum_filter, sum_product]
     sum_ring [degreeStationary_mul_randomWalk_toReal hG, div_eq_mul_inv, ite_mul, one_mul,
       zero_mul, ← sum_filter]
   have hray (f : V → ℝ) :

@@ -102,7 +102,7 @@ theorem eval_realExperiment_firstBitZero (k : ℕ) :
     have hzero : (0 : Bool) = false := rfl
     simp [CCR.keyed, CCR.oracle, hconst, zeroQuery, CCR.codec, labelCodec, List.ofFn_succ, hzero]
   simp only [PRF.realExperiment, OracleCodec.run_adapt, firstBitZero, ProbOracleComp.run_bind,
-    ProbOracleComp.run_map, ProbOracleComp.run_query, OracleCodec.wordOracle, hdecode, map_pure,
+    ProbOracleComp.run_map, ProbOracleComp.run_query, OracleCodec.functionOracle, hdecode, map_pure,
     hreply, pure_bind, ProbOracleComp.run_pure, List.headD_cons, Bool.not_false,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
 
@@ -117,7 +117,7 @@ theorem eval_idealExperiment_firstBitZero (k : ℕ) :
     obtain ⟨key, colour⟩ := label
     simp [CCR.codec, labelCodec, List.ofFn_succ]
   simp only [PRF.idealExperiment, OracleCodec.run_adapt, firstBitZero, ProbOracleComp.run_bind,
-    ProbOracleComp.run_map, ProbOracleComp.run_query, OracleCodec.wordOracle, hdecode, map_pure,
+    ProbOracleComp.run_map, ProbOracleComp.run_query, OracleCodec.functionOracle, hdecode, map_pure,
     pure_bind, ProbOracleComp.run_pure, hreply, ProbComp.eval_bind, ProbComp.eval_uniform,
     ProbComp.eval_pure]
   have hquery : (PMF.uniformOfFintype

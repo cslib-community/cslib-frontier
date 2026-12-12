@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Reingold
+public import Mathlib.Data.FinEnum
 
 /-!
 # Evaluating Reingold's rotation maps in place
@@ -91,6 +92,11 @@ inductive ReingoldPc where
 instance : Fintype ReingoldPc where
   elems := {.zig₀, .call₀, .zag₀, .zig₁, .call₁, .zag₁, .finish}
   complete x := by cases x <;> simp
+
+/-- Concrete enumeration of the program counters. -/
+instance : FinEnum ReingoldPc :=
+  FinEnum.ofList [.zig₀, .call₀, .zag₀, .zig₁, .call₁, .zag₁, .finish]
+    fun x => by cases x <;> decide
 
 /-- **The steps of `H`** on the label `b` below a frame and the label `a` of the frame, which
 packs the four labels `e a = ![(i₀, j₀), (i₁, j₁)]` of `H` used by a step of the transformation:
@@ -231,6 +237,12 @@ theorem length_lower_add_length_frames_reingoldEvalStep {V : Type*} (rotG : V ×
   all_goals try rfl
   cases pc <;> by_cases hl : l = [] <;>
     simp only [reingoldEvalStep, hl, ↓reduceIte, List.length_cons, List.length_nil] <;> omega
+
+/-- The evaluation stays put when no frame is left. -/
+theorem reingoldEvalStep_of_frames_eq_nil {V : Type*} (rotG : V × B → V × B)
+    (s : ReingoldEvalState V B) (h : s.frames = []) :
+    reingoldEvalStep H e rotG s = s := by
+  obtain ⟨v, _ | ⟨b, l⟩, frames⟩ := s <;> subst h <;> rfl
 
 /-- A step of the evaluation keeps a property of the vertex that the steps of the original graph
 keep. -/

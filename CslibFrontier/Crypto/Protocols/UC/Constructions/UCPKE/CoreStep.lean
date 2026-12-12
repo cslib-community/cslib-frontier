@@ -131,7 +131,7 @@ def coreTriggerNoSplit (pk : List Bool) (req : pkeExecWire.Channel × List Bool)
 /-- Executable word-level `deliver0` handler delegating unrecorded decryption misses to the 1CCA
 decryption oracle, truncated to `decBound κ c` bits. -/
 @[expose] noncomputable def coreDeliver0 (decBound : ℕ → List Bool → ℕ) (κ : ℕ) (pk : List Bool)
-    (s : CorePKEState) : WordOracleComp Unit (List Bool × CorePKEState) :=
+    (s : CorePKEState) : FunctionOracleComp Unit (List Bool × CorePKEState) :=
   match s.pending0 with
   | none => pure (pkeAckWord, s)
   | some .keyGen => pure (pkeAckWord,
@@ -150,7 +150,7 @@ decryption oracle, truncated to `decBound κ c` bits. -/
 /-- Executable word-level `deliver1` handler encrypting `E.dummy κ m` when `useDummy = true` on
 honest-key deliveries. -/
 @[expose] noncomputable def coreDeliver1 (E : WordPKEScheme) (κ : ℕ) (pk : List Bool)
-    (useDummy : Bool) (s : CorePKEState) : WordOracleComp Unit (List Bool × CorePKEState) :=
+    (useDummy : Bool) (s : CorePKEState) : FunctionOracleComp Unit (List Bool × CorePKEState) :=
   match s.pending1 with
   | none => pure (pkeAckWord, s)
   | some (pk', m) =>
@@ -167,7 +167,7 @@ honest-key deliveries. -/
 @[expose] noncomputable def coreExecStep (E : WordPKEScheme) (C : Finset (Fin 2))
     (decBound : ℕ → List Bool → ℕ) (κ : ℕ) (pk : List Bool) (useDummy : Bool)
     (req : pkeExecWire.Channel × List Bool) (s : CorePKEState) :
-    WordOracleComp Unit (List Bool × CorePKEState) :=
+    FunctionOracleComp Unit (List Bool × CorePKEState) :=
   if isDeliverReq false req then coreDeliver0 decBound κ pk s
   else if isDeliverReq true req then coreDeliver1 E κ pk useDummy s
   else pure (corePartyWordStep E C κ req s)

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Nat.Factorial.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Vertex
@@ -19,14 +20,15 @@ import Mathlib.LinearAlgebra.Matrix.Adjugate
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.Basic.Real.Basic
 
 /-!
 # Small integer weights for threshold functions
 
-A natural-weight threshold on Boolean inputs has an equivalent strict integer threshold with all
-weights and its bias bounded by `(N + 1)!`. This is the small-weight step needed to
-simulate a majority gate that reads repeated wires.
+Every real-weight (and in particular natural-weight) linear threshold function on `N` Boolean
+inputs has an equivalent integer-weight threshold function with all weights and its threshold
+bounded in absolute value by `(N + 1)!`, both in strict (`exists_small_threshold`) and non-strict
+(`exists_small_real_threshold`) forms. This is the small-weight step needed to simulate majority
+gates with repeated wires and arbitrary real-weight linear threshold gates.
 
 A full-rank set of tight inequalities determines a separating vertex. Cramer's rule clears its
 denominator, and the Leibniz determinant bound controls every coefficient. For the classical
@@ -235,6 +237,121 @@ private theorem snoc_dotProduct_snoc {R : Type*} [CommSemiring R] {N : ℕ} (x y
 /-- The weight bound `(N + 1)!` of `N`-input threshold functions. -/
 @[expose] def weightBound (N : ℕ) : ℕ := (N + 1).factorial
 
+/-- For any shift `c ≤ 2`, `(2 * K + 2) * (weightBound K + c) < 2 ^ (K + 2) ^ 2`.
+Used to bound the bit-width of small-weight integer threshold realizations by `(K + 2) ^ 2`. -/
+theorem mul_weightBound_add_lt_two_pow (K : ℕ) {c : ℕ} (hc : c ≤ 2) :
+    (2 * K + 2) * (weightBound K + c) < 2 ^ (K + 2) ^ 2 := by
+  rcases K with _ | k'
+  · have : weightBound 0 = 1 := rfl
+    omega
+  · have hfac : (k' + 1 + 1).factorial ≤ 2 ^ ((k' + 2) * (k' + 2)) :=
+      (Nat.factorial_le_pow _).trans
+        (by rw [pow_mul]; exact Nat.pow_le_pow_left Nat.lt_two_pow_self.le _)
+    have hpow2 : 2 ≤ 2 ^ ((k' + 2) * (k' + 2)) :=
+      (by decide : 2 = 2 ^ 1) ▸ Nat.pow_le_pow_right (by norm_num) (by nlinarith)
+    have h2 : weightBound (k' + 1) + c ≤ 2 ^ (1 + (k' + 2) * (k' + 2)) := by
+      rw [weightBound, pow_add, pow_one]
+      omega
+    have h4 : 2 * (k' + 1) + 2 ≤ 2 ^ (k' + 2) := by
+      have : k' + 1 < 2 ^ (k' + 1) := Nat.lt_two_pow_self
+      rw [pow_succ]
+      omega
+    calc (2 * (k' + 1) + 2) * (weightBound (k' + 1) + c)
+        ≤ 2 ^ (k' + 2) * 2 ^ (1 + (k' + 2) * (k' + 2)) := Nat.mul_le_mul h4 h2
+      _ = 2 ^ (k' + 2 + (1 + (k' + 2) * (k' + 2))) := (pow_add ..).symm
+      _ < 2 ^ ((k' + 3) ^ 2) := Nat.pow_lt_pow_right (by norm_num) (by nlinarith)
+
+/-- The signed augmented Boolean row `±(x, -1)` oriented by a predicate `P`. -/
+private def signedRow {N : ℕ} (P : (Fin N → Bool) → Prop) [DecidablePred P]
+    (x : Fin N → Bool) : Fin (N + 1) → ℤ :=
+  (if P x then (1 : ℤ) else -1) • Fin.snoc (fun i => ((x i).toNat : ℤ)) (-1)
+
+/-- The signed augmented Boolean rows `±(x, -1)` span `ℝ^(N + 1)`. -/
+private theorem span_signedRow_eq_top {N : ℕ} (P : (Fin N → Bool) → Prop) [DecidablePred P] :
+    Submodule.span ℝ (Set.range fun x => toReal (signedRow P x)) = ⊤ := by
+  let val : (Fin N → Bool) → Fin N → ℤ := fun x i => ((x i).toNat : ℤ)
+  set S := Submodule.span ℝ (Set.range fun x => toReal (signedRow P x))
+  have hmem (x : Fin N → Bool) : toReal (Fin.snoc (val x) (-1)) ∈ S := by
+    have hsq : ((if P x then (1 : ℤ) else -1 : ℤ) : ℝ) * (if P x then (1 : ℤ) else -1 : ℤ) = 1 := by
+      split_ifs <;> norm_num
+    have hvec : toReal (Fin.snoc (val x) (-1)) =
+        ((if P x then (1 : ℤ) else -1 : ℤ) : ℝ) • toReal (signedRow P x) := by
+      funext k
+      simp only [toReal, signedRow, Pi.smul_apply, smul_eq_mul, Int.cast_mul]
+      rw [← mul_assoc, hsq, one_mul]
+    rw [hvec]
+    exact S.smul_mem _ (Submodule.subset_span ⟨x, rfl⟩)
+  have hlast : (Pi.single (Fin.last N) 1 : Fin (N + 1) → ℝ) ∈ S := by
+    convert S.neg_mem (hmem fun _ => false) using 1
+    funext k
+    induction k using Fin.lastCases with
+    | last => simp [toReal]
+    | cast i => simp [toReal, val, Fin.castSucc_ne_last]
+  have hcast (i : Fin N) : (Pi.single i.castSucc 1 : Fin (N + 1) → ℝ) ∈ S := by
+    convert S.add_mem (hmem fun j => decide (j = i)) hlast using 1
+    funext k
+    induction k using Fin.lastCases with
+    | last => simp [toReal, Fin.castSucc_ne_last]
+    | cast j =>
+      by_cases hij : j = i
+      · subst hij
+        simp [toReal, val, Fin.castSucc_ne_last]
+      · simp [toReal, val, hij, Fin.castSucc_ne_last, (Fin.castSucc_injective N).ne hij]
+  rw [eq_top_iff, ← (Pi.basisFun ℝ (Fin (N + 1))).span_eq, Submodule.span_le]
+  rintro _ ⟨k, rfl⟩
+  induction k using Fin.lastCases with
+  | last => simpa using hlast
+  | cast i => simpa using hcast i
+
+private theorem abs_signedRow_le_one {N : ℕ} (P : (Fin N → Bool) → Prop) [DecidablePred P]
+    (x : Fin N → Bool) (k : Fin (N + 1)) : |signedRow P x k| ≤ 1 := by
+  have hsgn : |if P x then (1 : ℤ) else -1| = 1 := by split_ifs <;> simp
+  simp only [signedRow, Pi.smul_apply, smul_eq_mul, abs_mul, hsgn, one_mul]
+  induction k using Fin.lastCases with
+  | last => simp
+  | cast i =>
+    simp only [Fin.snoc_castSucc]
+    cases x i <;> simp
+
+private theorem signedRow_dotProduct {N : ℕ} (P : (Fin N → Bool) → Prop) [DecidablePred P]
+    (x : Fin N → Bool) (u : Fin (N + 1) → ℤ) :
+    signedRow P x ⬝ᵥ u =
+      (if P x then (1 : ℤ) else -1) * (∑ i, u i.castSucc * (x i).toNat - u (Fin.last N)) := by
+  have huEq : u = Fin.snoc (fun i => u i.castSucc) (u (Fin.last N)) := by
+    funext k
+    induction k using Fin.lastCases <;> simp
+  conv_lhs => rw [huEq]
+  rw [signedRow, smul_dotProduct, snoc_dotProduct_snoc]
+  simp only [dotProduct, smul_eq_mul]
+  rw [Finset.sum_congr rfl fun i _ => mul_comm ((x i).toNat : ℤ) (u i.castSucc)]
+  ring
+
+private theorem toReal_signedRow_dotProduct {N : ℕ} (P : (Fin N → Bool) → Prop) [DecidablePred P]
+    (x : Fin N → Bool) (w : Fin N → ℝ) (b : ℝ) :
+    toReal (signedRow P x) ⬝ᵥ Fin.snoc w b =
+      ((if P x then (1 : ℤ) else -1 : ℤ) : ℝ) * ((∑ i, w i * (x i).toNat) - b) := by
+  have hvec : toReal (signedRow P x) =
+      Fin.snoc (fun i => ((if P x then (1 : ℤ) else -1 : ℤ) : ℝ) * ((x i).toNat : ℝ))
+        (-((if P x then (1 : ℤ) else -1 : ℤ) : ℝ)) := by
+    funext k
+    induction k using Fin.lastCases with
+    | last => simp [toReal, signedRow]
+    | cast i => simp [toReal, signedRow]
+  rw [hvec, snoc_dotProduct_snoc]
+  sum_ring [dotProduct]
+
+private theorem iff_lt_of_signed_dot {P : Prop} [Decidable P] {s t : ℤ}
+    (h1 : 1 ≤ (if P then (1 : ℤ) else -1) * (s - t)) : P ↔ t < s := by
+  split_ifs at h1 with h
+  · exact ⟨fun _ => by linarith, fun _ => h⟩
+  · exact ⟨fun h' => absurd h' h, fun h' => by linarith⟩
+
+private theorem iff_le_of_signed_dot {P : Prop} [Decidable P] {s t : ℤ}
+    (h1 : 1 ≤ (if P then (1 : ℤ) else -1) * (s - t)) : P ↔ t ≤ s := by
+  split_ifs at h1 with h
+  · exact ⟨fun _ => by linarith, fun _ => h⟩
+  · exact ⟨fun h' => absurd h' h, fun h' => by linarith⟩
+
 /-- Small-weight step for a majority gate with repeated wires. A threshold
 function with nonnegative integer weights `c` and threshold `t` on `N` inputs is also a strict
 threshold function with integer weights and threshold of absolute value at most
@@ -244,86 +361,74 @@ theorem exists_small_threshold {N : ℕ} (c : Fin N → ℕ) (t : ℕ) :
     ∃ (u : Fin N → ℤ) (θ : ℤ), (∀ i, |u i| ≤ weightBound N) ∧ |θ| ≤ weightBound N ∧
       ∀ x : Fin N → Bool, (t ≤ ∑ i, c i * (x i).toNat ↔ θ < ∑ i, u i * (x i).toNat) := by
   classical
-  let val : (Fin N → Bool) → Fin N → ℤ := fun x i => ((x i).toNat : ℤ)
-  let sgn : (Fin N → Bool) → ℤ := fun x => if t ≤ ∑ i, c i * (x i).toNat then 1 else -1
-  let R : (Fin N → Bool) → Fin (N + 1) → ℤ := fun x => sgn x • Fin.snoc (val x) (-1)
-  have hsgn (x : Fin N → Bool) : |sgn x| = 1 := by simp only [sgn]; split_ifs <;> simp
-  have hR : ∀ x k, |R x k| ≤ 1 := by
-    intro x k
-    simp only [R, Pi.smul_apply, smul_eq_mul, abs_mul, hsgn, one_mul]
-    induction k using Fin.lastCases with
-    | last => simp
-    | cast i => simp only [Fin.snoc_castSucc, val]; cases x i <;> simp
-  -- the rows span
-  have hspan : Submodule.span ℝ (Set.range fun x => toReal (R x)) = ⊤ := by
-    set S := Submodule.span ℝ (Set.range fun x => toReal (R x))
-    have hmem (x : Fin N → Bool) : toReal (Fin.snoc (val x) (-1)) ∈ S := by
-      have hsq : (sgn x : ℝ) * sgn x = 1 := by simp only [sgn]; split_ifs <;> norm_num
-      have : toReal (Fin.snoc (val x) (-1)) = (sgn x : ℝ) • toReal (R x) := by
-        funext k
-        simp only [toReal, R, Pi.smul_apply, smul_eq_mul, Int.cast_mul]
-        rw [← mul_assoc, hsq, one_mul]
-      rw [this]
-      exact S.smul_mem _ (Submodule.subset_span ⟨x, rfl⟩)
-    have hlast : (Pi.single (Fin.last N) 1 : Fin (N + 1) → ℝ) ∈ S := by
-      have h := S.neg_mem (hmem fun _ => false)
-      convert h using 1
-      funext k
-      induction k using Fin.lastCases with
-      | last => simp [toReal]
-      | cast i => simp [toReal, val, Fin.castSucc_ne_last]
-    have hcast (i : Fin N) : (Pi.single i.castSucc 1 : Fin (N + 1) → ℝ) ∈ S := by
-      have h := S.add_mem (hmem fun j => decide (j = i)) hlast
-      convert h using 1
-      funext k
-      induction k using Fin.lastCases with
-      | last => simp [toReal, Fin.castSucc_ne_last]
-      | cast j =>
-        by_cases hij : j = i
-        · subst hij; simp [toReal, val, Fin.castSucc_ne_last]
-        · simp [toReal, val, hij, Fin.castSucc_ne_last,
-            Fin.castSucc_injective N |>.ne hij]
-    rw [eq_top_iff, ← (Pi.basisFun ℝ (Fin (N + 1))).span_eq, Submodule.span_le]
-    rintro _ ⟨k, rfl⟩
-    induction k using Fin.lastCases with
-    | last => simpa using hlast
-    | cast i => simpa using hcast i
-  -- a feasible point
-  have hfeas : ∃ v : Fin (N + 1) → ℝ, ∀ x, 1 ≤ toReal (R x) ⬝ᵥ v := by
+  let P : (Fin N → Bool) → Prop := fun x => t ≤ ∑ i, c i * (x i).toNat
+  have hfeas : ∃ v : Fin (N + 1) → ℝ, ∀ x, 1 ≤ toReal (signedRow P x) ⬝ᵥ v := by
     refine ⟨Fin.snoc (fun i => 2 * (c i : ℝ)) (2 * t - 1), fun x => ?_⟩
-    have hdot : toReal (R x) ⬝ᵥ (Fin.snoc (fun i => 2 * (c i : ℝ)) (2 * t - 1)) =
-        (sgn x : ℝ) * (2 * ((∑ i, c i * (x i).toNat : ℕ) : ℝ) - (2 * t - 1)) := by
-      have : toReal (R x) = Fin.snoc (fun i => (sgn x : ℝ) * (val x i : ℝ)) (-(sgn x : ℝ)) := by
-        funext k
-        induction k using Fin.lastCases with
-        | last => simp [toReal, R]
-        | cast i => simp [toReal, R]
-      rw [this, snoc_dotProduct_snoc]
-      sum_ring [dotProduct, val, Int.cast_natCast, Int.cast_add, Int.cast_sub, Int.cast_mul,
-        Int.cast_ofNat, Int.cast_one, Nat.cast_sum, Nat.cast_mul]
-    rw [hdot]
-    simp only [sgn]
-    split_ifs with h
+    rw [toReal_signedRow_dotProduct]
+    have hsum : (∑ i, (2 * (c i : ℝ)) * (x i).toNat) =
+        2 * ((∑ i, c i * (x i).toNat : ℕ) : ℝ) := by
+      sum_ring [Nat.cast_sum, Nat.cast_mul]
+    rw [hsum]
+    split_ifs with h <;> simp only [Int.cast_one, Int.cast_neg]
     · cast_linarith [h]
     · cast_linarith [Nat.lt_of_not_le h]
-  obtain ⟨σ, v, hv, htight, hli⟩ := exists_tight_basis _ hspan hfeas
-  obtain ⟨u, hu, hub⟩ := exists_int_point R hR σ v hv htight hli
+  obtain ⟨σ, v, hv, htight, hli⟩ := exists_tight_basis _ (span_signedRow_eq_top P) hfeas
+  obtain ⟨u, hu, hub⟩ := exists_int_point (signedRow P) (abs_signedRow_le_one P) σ v hv htight hli
   refine ⟨fun i => u i.castSucc, u (Fin.last N), fun i => by simpa [weightBound] using hub _,
     by simpa [weightBound] using hub _, fun x => ?_⟩
-  have hrow : R x ⬝ᵥ u = sgn x * (∑ i, u i.castSucc * (x i).toNat - u (Fin.last N)) := by
-    have : u = Fin.snoc (fun i => u i.castSucc) (u (Fin.last N)) := by
-      funext k
-      induction k using Fin.lastCases <;> simp
-    rw [this, show R x = sgn x • Fin.snoc (val x) (-1) from rfl, smul_dotProduct,
-      snoc_dotProduct_snoc]
-    simp only [dotProduct, val, smul_eq_mul, Fin.snoc_castSucc, Fin.snoc_last]
-    rw [Finset.sum_congr rfl fun i _ => mul_comm ((x i).toNat : ℤ) (u i.castSucc)]
-    ring
-  have h1 := hu x
-  rw [hrow] at h1
-  simp only [sgn] at h1
-  split_ifs at h1 with h
-  · exact ⟨fun _ => by linarith, fun _ => h⟩
-  · exact ⟨fun h' => absurd h' h, fun h' => by linarith⟩
+  exact iff_lt_of_signed_dot (by simpa only [signedRow_dotProduct] using hu x)
+
+/-- Small-weight integer realization for an arbitrary real-weight linear threshold function. Every
+linear threshold function `θ ≤ ∑ i, if x i then a i else 0` on `N` Boolean inputs has an
+equivalent integer-weight threshold function with weights `w : Fin N → ℤ` and threshold `t : ℤ`
+bounded in absolute value by the factorial (Leibniz determinant) bound `(N + 1)!` (`weightBound N`;
+after [Muroga, §9.3.2][Muroga1971], which proves the sharper Hadamard bound
+`2^(-N) (N + 1)^((N + 1)/2)`). -/
+theorem exists_small_real_threshold {N : ℕ} (a : Fin N → ℝ) (θ : ℝ) :
+    ∃ (w : Fin N → ℤ) (t : ℤ), (∀ i, |w i| ≤ weightBound N) ∧ |t| ≤ weightBound N ∧
+      ∀ x : Fin N → Bool,
+        (θ ≤ ∑ i, if x i then a i else 0) ↔ (t ≤ ∑ i, if x i then w i else 0) := by
+  classical
+  let S : (Fin N → Bool) → ℝ := fun x => ∑ i, a i * (x i).toNat
+  let P : (Fin N → Bool) → Prop := fun x => θ ≤ S x
+  have hfeas : ∃ v : Fin (N + 1) → ℝ, ∀ x, 1 ≤ toReal (signedRow P x) ⬝ᵥ v := by
+    let F : Finset (Fin N → Bool) := Finset.univ.filter fun x => S x < θ
+    let δ : ℝ := if hF : F.Nonempty then F.inf' hF (fun x => θ - S x) else 1
+    have hδ_pos : 0 < δ := by
+      simp only [δ]
+      split_ifs with hF
+      · exact (Finset.lt_inf'_iff hF).mpr fun x hx => sub_pos.mpr (Finset.mem_filter.mp hx).2
+      · norm_num
+    have hδ_le : ∀ x, S x < θ → δ ≤ θ - S x := by
+      intro x hx
+      have hmem : x ∈ F := Finset.mem_filter.mpr ⟨Finset.mem_univ x, hx⟩
+      have hF : F.Nonempty := ⟨x, hmem⟩
+      simp only [δ, dite_eq_left hF]
+      exact Finset.inf'_le (fun y => θ - S y) hmem
+    refine ⟨Fin.snoc (fun i => (2 / δ) * a i) ((2 / δ) * (θ - δ / 2)), fun x => ?_⟩
+    rw [toReal_signedRow_dotProduct]
+    have hsum : (∑ i, ((2 / δ) * a i) * (x i).toNat) - (2 / δ) * (θ - δ / 2) =
+        (2 / δ) * (S x - (θ - δ / 2)) := by
+      sum_ring [S]
+    rw [hsum]
+    have hprod : (2 / δ) * (δ / 2) = 1 := by
+      rw [div_mul_div_comm, mul_comm 2 δ, div_self (mul_ne_zero hδ_pos.ne' (by norm_num))]
+    have h2pos : 0 < 2 / δ := div_pos (by norm_num) hδ_pos
+    split_ifs with h <;> simp only [Int.cast_one, Int.cast_neg]
+    · have : δ / 2 ≤ S x - (θ - δ / 2) := by linarith
+      nlinarith
+    · have := hδ_le x (lt_of_not_ge h)
+      have : δ / 2 ≤ -(S x - (θ - δ / 2)) := by linarith
+      nlinarith
+  obtain ⟨σ, v, hv, htight, hli⟩ := exists_tight_basis _ (span_signedRow_eq_top P) hfeas
+  obtain ⟨u, hu, hub⟩ := exists_int_point (signedRow P) (abs_signedRow_le_one P) σ v hv htight hli
+  refine ⟨fun i => u i.castSucc, u (Fin.last N), fun i => by simpa [weightBound] using hub _,
+    by simpa [weightBound] using hub _, fun x => ?_⟩
+  have hsumR : (∑ i, if x i then a i else 0) = S x :=
+    Finset.sum_congr rfl fun i _ => by cases x i <;> simp
+  have hsumZ : (∑ i, if x i then u i.castSucc else 0) = ∑ i, u i.castSucc * (x i).toNat :=
+    Finset.sum_congr rfl fun i _ => by cases x i <;> simp
+  rw [hsumR, hsumZ]
+  exact iff_le_of_signed_dot (by simpa only [signedRow_dotProduct] using hu x)
 
 end Cslib.SmallWeights

@@ -282,9 +282,10 @@ structure MeasStepCtx extends StageDims, JetDims, NodeScale, NodeGroupTables, Su
 /-- Closed step body for `MeasurementFold.run`: slices `word` into per-group targets `yg`, runs
 Pass 1 (`BooleanMeasurements.search`) across all `g < r_u`, and when all fibers are nonempty runs
 Pass 2 (`CommonCountingAccum.streamGroupJetSum`) across all `g < r_u` and adds their `prodJet`. -/
-def measurementStepBody (inp : ((ℕ × ℕ) × List ℤ) × (MeasStepCtx × JetRows)) :
+def measurementStepBody (inp : MeasurementFold.CallbackInput (MeasStepCtx × JetRows)) :
     MeasStepCtx × JetRows :=
-  let ((_, word), (ctx, acc)) := inp
+  let (ctx, acc) := inp.acc
+  let word := inp.values
   let repOpts : List (Option (List Bool)) := (List.range ctx.numGroups).map fun g =>
     let Vg := ctx.varGroups.getD g []
     let dg := min (2 * ctx.numVars) Vg.length
@@ -328,9 +329,9 @@ def subsetPairStepBody (inp : SubsetPairFold.DecodedPair × (SubsetStepCtx × Je
     { toStageDims := ctx.toStageDims, toJetDims := ctx.toJetDims,
       toNodeScale := ctx.toNodeScale, toNodeGroupTables := ctx.toNodeGroupTables,
       indE := indE, indU := indU, groupEqLists := ctx.groupEqLists }
-  let (_, _, _, measJet) :=
-    MeasurementFold.run measurementStepBody (ctx.measCount, ctx.entryCap)
-      (measCtx, zeroJet ctx.jetOrder ctx.precision)
+  let measJet :=
+    (MeasurementFold.run measurementStepBody ⟨ctx.measCount, ctx.entryCap⟩
+      (measCtx, zeroJet ctx.jetOrder ctx.precision)).2.acc.2
   let signedJet := if oddSign then smulJet ctx.jetOrder ctx.precision (-1) measJet else measJet
   (ctx, addJet ctx.jetOrder ctx.precision acc signedJet)
 

@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
@@ -11,6 +11,9 @@ import CslibFrontier.Probability.BoundedDifferences
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.MinEntropy.Flat
 import CslibFrontier.Probability.MinEntropy.LeftoverHash
+import CslibFrontier.Probability.PMF.MonotoneCoupling
+import CslibFrontier.Probability.Thinning
+import Mathlib.Tactic.NormNum
 
 /-! Min-entropy, `(k, ε)`-sources, flat decompositions, leftover hashing from sources and
 McDiarmid's inequality: concrete instances and satisfiable hypotheses. -/
@@ -192,21 +195,23 @@ example (n : ℕ) :
     (fun _ b => if b then (1 : ℝ) else 0)).trans ?_
   simp [div_eq_mul_inv]
 
--- A fair-coin instance: the number of heads exceeds its mean by `ε` with probability at most
--- `exp (-2 ε² / n)`.
-example (n : ℕ) {ε : ℝ} (hε : 0 ≤ ε) :
+-- A fair-coin instance: for `0 < n`, the number of heads exceeds its mean by `ε` with probability
+-- at most `exp (-2 ε² / n)`.
+example (n : ℕ) (hn : 0 < n) {ε : ℝ} (hε : 0 ≤ ε) :
     ((pi fun _ : Fin n => uniformOfFintype Bool).toOuterMeasure
       {x | (∑ y, ((pi fun _ : Fin n => uniformOfFintype Bool) y).toReal * heads n y) + ε ≤
         heads n x}).toReal ≤ Real.exp (-2 * ε ^ 2 / n) := by
-  have h := (hasBoundedDifferences_heads n).pi_ge_mean_add (fun _ => uniformOfFintype Bool) hε
+  have h := (hasBoundedDifferences_heads n).pi_ge_mean_add (fun _ => uniformOfFintype Bool)
+    (by simp [hn]) hε
   rwa [Finset.sum_const, one_pow, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one] at h
 
--- The number of distinct values among `n` independent samples concentrates in both directions.
-example {γ : Type*} [Fintype γ] [DecidableEq γ] (n : ℕ) (p : PMF γ) {ε : ℝ} (hε : 0 ≤ ε) :
+-- The number of distinct values among `n > 0` independent samples concentrates in both directions.
+example {γ : Type*} [Fintype γ] [DecidableEq γ] (n : ℕ) (hn : 0 < n) (p : PMF γ) {ε : ℝ}
+    (hε : 0 ≤ ε) :
     ((pi fun _ : Fin n => p).toOuterMeasure
       {x | ε ≤ |distinct n x - ∑ y, ((pi fun _ : Fin n => p) y).toReal * distinct n y|}).toReal ≤
         2 * Real.exp (-2 * ε ^ 2 / n) := by
-  have h := (hasBoundedDifferences_distinct n).pi_abs_sub_mean_ge (fun _ => p) hε
+  have h := (hasBoundedDifferences_distinct n).pi_abs_sub_mean_ge (fun _ => p) (by simp [hn]) hε
   rwa [Finset.sum_const, one_pow, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one] at h
 
 /-! ### Hoeffding's inequality for `[0, 1]` scores -/
@@ -245,3 +250,144 @@ example (n : ℕ) {γ : ℝ} (hγ : 0 ≤ γ) :
     (fun _ b => if b then (100 : ℝ) else 0) (fun _ b h => by simp_all) hγ
 
 end CslibFrontierTests.ProbabilityToolkit3
+
+/-! ### Reversed deterministic marginals -/
+
+section
+
+namespace Cslib.Probability.PMF
+
+/-- A joint law with reversed deterministic marginals cannot be supported on ordered pairs. -/
+example : ¬ ∃ γ : PMF (Fin 2 × Fin 2),
+    IsCoupling γ (PMF.pure 1) (PMF.pure 0) ∧
+      ∀ z ∈ γ.support, z.1 ≤ z.2 := by
+  rintro ⟨γ, hc, ho⟩
+  have hdom := stochasticallyDominates_of_monotone_coupling γ hc ho
+  have hh := hdom.toOuterMeasure_le (U := Set.Ici 1) (IsUpperSet.Ici 1)
+  have he : Set.Ici (1 : Fin 2) = {1} := by
+    ext x
+    fin_cases x <;> decide
+  rw [he, PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton] at hh
+  norm_num [PMF.pure_apply] at hh
+
+end Cslib.Probability.PMF
+
+end
+
+/-! ### Independent thinning boundaries -/
+
+section
+
+namespace Cslib.Probability.Thinning
+
+open Finset
+
+private theorem sum_containment_delta {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (s j : Finset ι) (c : ℝ) :
+    (∑ k : Finset ι, if s ⊆ k then (if k = j then c else 0) else 0) =
+      if s ⊆ j then c else 0 := by
+  rw [sum_eq_single j]
+  · simp
+  · intro k hk hkj
+    simp [hkj]
+  · simp
+
+/-- A genuinely correlated parent: choose exactly one of the two coordinates uniformly. -/
+private noncomputable def singletonLaw (j : Finset Bool) : ℝ :=
+  (if j = {false} then 1 / 2 else 0) + (if j = {true} then 1 / 2 else 0)
+
+private theorem singletonLaw_nonneg (j : Finset Bool) : 0 ≤ singletonLaw j := by
+  unfold singletonLaw
+  split_ifs <;> norm_num
+
+/-- The parent masses sum to one. In particular this is not just a subprobability example. -/
+private theorem singletonLaw_sum : (∑ j : Finset Bool, singletonLaw j) = 1 := by
+  norm_num [singletonLaw, sum_add_distrib]
+
+private theorem singletonLaw_spread : Spread.IsSpread (1 / 2) singletonLaw := by
+  intro s
+  have he (k : Finset Bool) :
+      (if s ⊆ k then singletonLaw k else 0) =
+      (if s ⊆ k then (if k = {false} then (1 / 2 : ℝ) else 0) else 0) +
+      (if s ⊆ k then (if k = {true} then (1 / 2 : ℝ) else 0) else 0) := by
+    unfold singletonLaw
+    split_ifs <;> ring
+  simp_rw [he, sum_add_distrib, sum_containment_delta]
+  by_cases hs : s = ∅
+  · subst s
+    norm_num
+  · have hf : s ⊆ {false} ↔ s = {false} := by
+      simp only [subset_singleton_iff, hs, false_or]
+    have ht : s ⊆ {true} ↔ s = {true} := by
+      simp only [subset_singleton_iff, hs, false_or]
+    simp only [hf, ht]
+    by_cases hsf : s = {false}
+    · subst s
+      norm_num
+    · by_cases hst : s = {true}
+      · subst s
+        norm_num
+      · simp only [hsf, hst, ite_false, zero_add]
+        positivity
+
+/-- The signed-kernel argument really includes negative entries. -/
+example : coordinateKernel (3 / 4) (1 / 4) false true < 0 := by
+  norm_num [coordinateKernel]
+
+/-- The mask law uses the two-coordinate product mass, including endpoint densities. -/
+example (p : ℝ) (hp : 0 ≤ p) (hp' : p ≤ 1) :
+    (BitString.bernoulliPMF (ι := Fin 2) p hp hp' (fun _ => true)).toReal = p ^ 2 := by
+  simp [BitString.bernoulliWeight, pow_two]
+
+/-- The correlated parent as an actual PMF, rather than only real-valued weights. -/
+private noncomputable def singletonPMF : PMF (Finset Bool) :=
+  PMF.ofFintype (fun j => ENNReal.ofReal (singletonLaw j)) (by
+    rw [← ENNReal.ofReal_sum_of_nonneg (fun j _ => singletonLaw_nonneg j),
+      singletonLaw_sum, ENNReal.ofReal_one])
+
+private theorem singletonPMF_mass (j : Finset Bool) : (singletonPMF j).toReal = singletonLaw j :=
+  ENNReal.toReal_ofReal (singletonLaw_nonneg j)
+
+private theorem singletonPMF_spread : Spread.IsSpreadLaw (1 / 2) singletonPMF := by
+  simpa only [Spread.IsSpreadLaw, singletonPMF_mass] using singletonLaw_spread
+
+/-- At the exact boundary, the joint law has the actual thinning/product marginals and puts
+zero mass on a retained singleton paired with the empty target. -/
+example : ∃ γ : PMF (Finset Bool × Finset Bool),
+    γ.map Prod.fst = thin singletonPMF (1 / 2) (by norm_num) (by norm_num) ∧
+    γ.map Prod.snd = bernoulliSubsetPMF ⟨(1 / 3), by norm_num, by norm_num⟩ ∧
+    γ ({false}, ∅) = 0 := by
+  obtain ⟨γ, hc, hs⟩ := exists_thinning_coupling
+    (t := 1 / 2) (p := 1 / 3) (q := 1 / 2)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) singletonPMF singletonPMF_spread
+  refine ⟨γ, hc.1, hc.2, ?_⟩
+  by_contra hn
+  have hh := hs ({false}, ∅) hn
+  simp at hh
+
+/-- Empty ground sets and zero retention are included in the actual coupling theorem. -/
+example : ∃ γ : PMF (Finset (Fin 0) × Finset (Fin 0)),
+    PMF.IsCoupling γ (thin (PMF.pure ∅) 0 (by norm_num) (by norm_num))
+      (bernoulliSubsetPMF ⟨(1 / 2), by norm_num, by norm_num⟩) ∧
+    ∀ z ∈ γ.support, z.1 ⊆ z.2 := by
+  apply exists_thinning_coupling (q := 0) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+  exact Spread.isSpreadLaw_pure_empty (by norm_num)
+
+/-- At alpha zero the right marginal still gives a nontrivial Bernoulli set on a nonempty
+ground type. The two alpha hypotheses suffice to construct the coupling. -/
+example : ∃ γ : PMF (Finset Bool × Finset Bool),
+    PMF.IsCoupling γ (thin (PMF.pure ∅) 0 (by norm_num) (by norm_num))
+      (bernoulliSubsetPMF ⟨(1 / 2), by norm_num, by norm_num⟩) ∧
+    ∀ z ∈ γ.support, z.1 ⊆ z.2 := by
+  apply exists_thinning_coupling_of_alpha (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+  exact Spread.isSpreadLaw_pure_empty (by norm_num)
+
+/-- The fixed-alpha bridge yields the universal constant in Talagrand's Conjecture 7.8. -/
+example : Spread.Conjecture78 :=
+  ⟨1 / 2, by norm_num, by norm_num, conjecture78At_of_alpha_sq_le (by norm_num) (by norm_num)⟩
+
+end Cslib.Probability.Thinning
+
+end

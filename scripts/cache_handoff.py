@@ -47,13 +47,10 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_FILE = "lean_action_ci.yml"
 WORKFLOW_PATH = f".github/workflows/{WORKFLOW_FILE}"
 INPUTS = ("lean-toolchain", "lake-manifest.json", "lakefile.toml")
-# Payload bounds. On 2026-11-08 a full build was 101,848 files and 4.64 GB, packing to 1.67 GB;
-# on 2026-11-21 a full build was 172,812 files and 7.53 GB, packing to 2.64 GB. These bounds
-# keep ~2.9x file / ~2.9x raw / ~3.2x compressed headroom; a miss is reported as a workflow
-# warning so that outgrowing them again is visible.
-MAX_FILES = 500_000
-MAX_BYTES = 20 * 1024 ** 3
-MAX_ARCHIVE_BYTES = 8 * 1024 ** 3
+# Keep at least twice the observed payload (test_limits_hold_a_measured_full_build).
+MAX_FILES = 750_000
+MAX_BYTES = 48 * 1024 ** 3
+MAX_ARCHIVE_BYTES = 16 * 1024 ** 3
 MAX_METADATA_BYTES = 64 * 1024
 # Download budget for an archive of up to MAX_ARCHIVE_BYTES, inside the step's 10 minutes.
 DOWNLOAD_SECONDS = 480
@@ -636,6 +633,10 @@ def unpack(download: Path, stage: Path, context: dict, run: dict) -> Path:
             and inventory.get("compressed_bytes") == archive.stat().st_size
             and inventory.get("sha256") == digest(archive), "Invalid archive inventory or digest")
     expected_files, expected_bytes = inventory["files"], inventory["bytes"]
+    # The archive and old build still occupy this volume. Allow for block rounding and directories.
+    required = expected_bytes + 8192 * expected_files
+    free = shutil.disk_usage(download).free
+    require(free >= required, f"Insufficient handoff space: need {required} bytes, have {free}")
     seen, size = set(), 0
     current_umask = os.umask(0o022)
     os.umask(current_umask)
@@ -1099,7 +1100,7 @@ def install_handoff(root: Path, context: dict, workflow_id: int, run: dict, arti
         staged = unpack(download, stage / "unpacked", context, run)
         print(f"Build handoff timing: download {downloaded - started:.1f} s, "
               f"unpack {time.monotonic() - downloaded:.1f} s", flush=True)
-        # Reclaim the ~2.6 GB compressed archive before swapping `.lake/build`.
+        # Reclaim the compressed archive before swapping `.lake/build`.
         (download / "build.tar.gz").unlink(missing_ok=True)
         current = latest_success(api, context, workflow_id)
         require((current["id"], current["run_attempt"]) == (run["id"], run["run_attempt"]),

@@ -36,8 +36,8 @@ register_result "kearns-graphical-games-grid-perturbation" where
     lemma isApproxNash_of_l1_le."
 
 register_result "kearns-graphical-games-local-neighborhood-payoff-equiv" where
-  title := "Local neighborhood equivalence strictly refines expected payoff equivalence in \
-    graphical games"
+  title := "Local neighborhood equivalence characterizes expected payoff equivalence across all \
+    graphical games on a given graph"
   topic := "game theory"
   sources := [
     { paper := Kearns2007,
