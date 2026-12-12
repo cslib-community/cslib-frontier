@@ -3029,6 +3029,7 @@ public import CslibFrontier.DataStructure.Rope.Balance
 public import CslibFrontier.Foundations.Combinatorics.Discrepancy.BalancedColoring
 public import CslibFrontier.GameTheory.Strategic.Symmetric
 public import CslibFrontier.Foundations.BooleanAnalysis.CondorcetElection
+public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Argmin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Oracle
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimCore
