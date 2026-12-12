@@ -46,7 +46,7 @@ register_result "bsm-poly-degree-upper-bound" where
     maxPolyBSMDeg_le_twelve_mul_div_logb
   ]
   scope := "Holds over any commutative ring R (generalizing the paper's ℝ statement) for all \
-    1 ≤ n < m < 2^n, with explicit constant 12. PolyBSMProtocol uses fixed m-bit messages per \
+    n < m < 2^n, with explicit constant 12. PolyBSMProtocol uses fixed m-bit messages per \
     sender (equivalent to at most m bits since Carol's polynomial may ignore unused bits). \
     polyBSMDeg and maxPolyBSMDeg take values in ℕ∞ (⊤ when no protocol exists), and the upper \
     bound in ℝ≥0∞ guarantees finiteness and protocol extraction via maxPolyBSMDeg_le_iff."
@@ -80,6 +80,7 @@ register_result "bsm-poly-degree-polynomial-message-theta" where
     maxPolyBSMDeg_poly_isTheta
   ]
   scope := "Holds over any field F for every real constant C > 1, with integer message length \
-    ⌊n^C⌋₊."
+    ⌊n^C⌋₊. maxPolyBSMDeg is ℕ∞-valued and coerced via ENat.toNat; since ENat.toNat ⊤ = 0, \
+    the =Ω lower bound against n / log₂ n also implies eventual finiteness."
 
 end

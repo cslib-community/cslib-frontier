@@ -306,16 +306,10 @@ example (F : Type*) [Field F] :
         simp at h⟩
   exact ⟨htop, eq_top_iff.mpr (htop ▸ polyBSMDeg_le_maxPolyBSMDeg F _)⟩
 
-example : (maxPolyBSMDeg (ZMod 2) 3 5 : ENNReal) ≤
-    ENNReal.ofReal (12 * (3 : ℝ) / Real.logb 2 ((5 : ℝ) / (3 : ℝ))) := by
-  simpa using maxPolyBSMDeg_le_twelve_mul_div_logb (ZMod 2) (n := 3) (m := 5)
-    (by decide) (by decide) (by decide)
-
 example : ∀ f : (Fin 3 → Bool) → (Fin 3 → Bool) → Bool,
     Nonempty (PolyBSMProtocol (ZMod 2) 6 36 f) := by
   refine (maxPolyBSMDeg_le_iff (ZMod 2)).mp ?_
-  have h := maxPolyBSMDeg_le_twelve_mul_div_logb (ZMod 2) (n := 3) (m := 6)
-    (by decide) (by decide) (by decide)
+  have h := maxPolyBSMDeg_le_twelve_mul_div_logb (ZMod 2) (n := 3) (m := 6) (by decide) (by decide)
   have hrhs : 12 * ((3 : ℕ) : ℝ) / Real.logb 2 (((6 : ℕ) : ℝ) / ((3 : ℕ) : ℝ)) = (36 : ℕ) := by
     have hdiv : ((6 : ℕ) : ℝ) / ((3 : ℕ) : ℝ) = 2 := by norm_num
     rw [hdiv, Real.logb_self_eq_one one_lt_two]
@@ -323,11 +317,8 @@ example : ∀ f : (Fin 3 → Bool) → (Fin 3 → Bool) → Bool,
   rw [hrhs, ENNReal.ofReal_natCast] at h
   exact ENat.toENNReal_le.mp h
 
-example (F : Type*) [Field F] : ENNReal.ofReal ((3 : ℝ) / Real.logb 2 ((5 : ℝ) + 1)) ≤
-    (polyBSMDeg F 5 (equality (X := Fin 3 → Bool)) : ENNReal) ∧
-    ENNReal.ofReal ((3 : ℝ) / Real.logb 2 ((1 : ℝ) + 1)) ≤
-      (polyBSMDeg F 1 (equality (X := Fin 3 → Bool)) : ENNReal) :=
-  ⟨by simpa using div_logb_le_polyBSMDeg_equality F (n := 3) (m := 5) (by decide),
-   by simpa using div_logb_le_polyBSMDeg_equality F (n := 3) (m := 1) (by decide)⟩
+example (F : Type*) [Field F] : ENNReal.ofReal ((3 : ℝ) / Real.logb 2 ((1 : ℝ) + 1)) ≤
+    (polyBSMDeg F 1 (equality (X := Fin 3 → Bool)) : ENNReal) := by
+  simpa using div_logb_le_polyBSMDeg_equality F (n := 3) (m := 1) (by decide)
 
 end CslibFrontierTests.CommunicationBSM

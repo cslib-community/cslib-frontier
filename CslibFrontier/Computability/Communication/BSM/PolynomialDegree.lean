@@ -14,7 +14,6 @@ public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.ENat.Lattice
-public import Mathlib.Basic.ENNReal.Real
 import CslibFrontier.Computability.Communication.MonomialCut
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
@@ -60,7 +59,7 @@ Model conventions relative to Section 4 of [BogdanovEtAl2023]:
   extraction and infeasibility characterizations in `ℕ∞`.
 * `polyBSMDeg_le_maxPolyBSMDeg`: `d_f(n, m) ≤ d(n, m)` for every Boolean function `f` over any
   commutative semiring `R`.
-* `maxPolyBSMDeg_le_twelve_mul_div_logb`: over any commutative ring `R`, for `1 ≤ n < m < 2^n`,
+* `maxPolyBSMDeg_le_twelve_mul_div_logb`: over any commutative ring `R`, for `n < m < 2^n`,
   `(d(n, m) : ℝ≥0∞) ≤ ENNReal.ofReal (12 * n / log₂(m / n))` ([BogdanovEtAl2023], Proposition 4.1).
 * `two_pow_le_of_polyBSMProtocol_equality`: every `m`-bit, degree-`≤ d` polynomial BSM protocol
   over a field `F` for `n`-bit `Cslib.Communication.equality` satisfies `2^n ≤ (m + 1)^d`.
@@ -251,13 +250,16 @@ end UpperBound
 
 /-- **Universal degree-reduction upper bound**
 ([BogdanovEtAl2023], Proposition 4.1, `arXiv:2310.00334v4`, §4):
-Over any commutative ring `R`, for all `1 ≤ n` and `n < m < 2^n`,
+Over any commutative ring `R`, for all `n < m < 2^n`,
 `(d(n, m) : ℝ≥0∞) ≤ ENNReal.ofReal (12 * n / log₂(m / n))` (in particular `d(n, m) ≠ ⊤` and
 `d(n, m) = O(n / log₂(m / n))`). -/
 theorem maxPolyBSMDeg_le_twelve_mul_div_logb (R : Type*) [CommRing R]
-    {n m : ℕ} (hn : 1 ≤ n) (hnm : n < m) (hm2 : m < 2 ^ n) :
+    {n m : ℕ} (hnm : n < m) (hm2 : m < 2 ^ n) :
     (maxPolyBSMDeg R n m : ℝ≥0∞) ≤
       ENNReal.ofReal (12 * (n : ℝ) / Real.logb 2 ((m : ℝ) / (n : ℝ))) := by
+  have hn : 1 ≤ n := Nat.pos_of_ne_zero fun h0 => by
+    rw [h0, pow_zero] at hm2
+    omega
   have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (show 0 < n by omega)
   have hmn_gt1 : (1 : ℝ) < (m : ℝ) / (n : ℝ) := by
     rw [one_lt_div hn_pos]
@@ -501,7 +503,7 @@ theorem maxPolyBSMDeg_poly_isTheta (F : Type*) [Field F] {C : ℝ} (hC : 1 < C) 
       omega
     have hfl_lt : ⌊(n : ℝ) ^ C⌋₊ < 2 ^ n :=
       (Nat.floor_lt (by positivity)).mpr (by exact_mod_cast hsm)
-    have hupper_enn := maxPolyBSMDeg_le_twelve_mul_div_logb F (by omega) hfl_gt hfl_lt
+    have hupper_enn := maxPolyBSMDeg_le_twelve_mul_div_logb F hfl_gt hfl_lt
     have hfin : maxPolyBSMDeg F n ⌊(n : ℝ) ^ C⌋₊ ≠ ⊤ :=
       ENat.toENNReal_ne_top.mp (ne_top_of_le_ne_top ENNReal.ofReal_ne_top hupper_enn)
     have hcast : (maxPolyBSMDeg F n ⌊(n : ℝ) ^ C⌋₊ : ℝ≥0∞) =
