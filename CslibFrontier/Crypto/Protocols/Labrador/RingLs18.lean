@@ -19,14 +19,15 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Lyubashevsky–Seiler (LS18) Short-Element Invertibility in `Z_Q[X]/(X^64 + 1)`
+# Fixed-Dimension (`d = 64`, 4-Slot) Short-Element Invertibility in `Z_Q[X]/(X^64 + 1)`
 
-Proves that every nonzero small-coefficient integer polynomial `f : Fin 64 → ℤ` with
-`(4 * B^2)^2 < q` and `∀ i, |f i| ≤ B` is invertible in `Cslib.Negacyclic (ZMod q) 64` for any
-prime `q` admitting a 2-layer partial NTT splitting (`g8^4 = -1`) with irreducible degree-16
-factors `X^16 - ζ`, and lifts invertibility via `lab62NegacyclicCrtEquiv` and
-`lab93NegacyclicCrtEquiv` to the example 2-prime (`lab62Q`) and 3-prime (`lab93Q`) CRT rings
-from `RingParams`.
+Fixed-dimension (`d = 64`, 4-slot) specialization after [LyubashevskySeiler2018] (locator not
+verified; unregistered intermediate step): proves that every nonzero integer polynomial
+`f : Fin 64 → ℤ` with `(4 * B^2)^2 < q` and `∀ i, |f i| ≤ B` is invertible in
+`Cslib.Negacyclic (ZMod q) 64` for any prime `q` admitting a 2-layer partial NTT splitting
+(`g8^4 = -1`) with irreducible degree-16 factors `X^16 - ζ`, and lifts invertibility via
+`lab62NegacyclicCrtEquiv` and `lab93NegacyclicCrtEquiv` to the example 2-prime (`lab62Q`) and
+3-prime (`lab93Q`) CRT rings from `RingParams`.
 
 **Source note:** `labQ1..3`, `lab62Q`, and `lab93Q` are example 31-bit `q ≡ 9 (mod 16)` splitting
 moduli matching the 2- and 3-prime CRT ring shape of LaBRADOR; exact concrete parameter choices
@@ -37,12 +38,12 @@ against the paper texts locally.
 
 * `Cslib.Crypto.Protocols.Labrador.slotPoly_irreducible`: irreducibility of each degree-16 factor
   `X^16 - C (partialNttRoot g8 k)` over `ZMod q` when `ord_128(q) = 16`.
-* `Cslib.Crypto.Protocols.Labrador.ls18_isUnit_prime`: LS18 short-element invertibility in
-  `Cslib.Negacyclic (ZMod q) 64` for any prime `q` with `(4 * B^2)^2 < q`, `g8^4 = -1`, and
-  irreducible degree-16 slot factors.
+* `Cslib.Crypto.Protocols.Labrador.ls18_isUnit_prime`: fixed-dimension (`d = 64`, 4-slot)
+  short-element invertibility in `Cslib.Negacyclic (ZMod q) 64` for any prime `q` with
+  `(4 * B^2)^2 < q`, `g8^4 = -1`, and irreducible degree-16 slot factors.
 * `Cslib.Crypto.Protocols.Labrador.ls18_isUnit_labQ1`, `ls18_isUnit_labQ2`, `ls18_isUnit_labQ3`,
-  `ls18_isUnit_lab62`, `ls18_isUnit_lab93`: LS18 invertibility certificates modulo `labQ1..3`,
-  `lab62Q`, and `lab93Q`.
+  `ls18_isUnit_lab62`, `ls18_isUnit_lab93`: specializations to the example splitting primes
+  `labQ1..3` and CRT composite moduli `lab62Q` and `lab93Q`.
 
 ## References
 
@@ -158,8 +159,8 @@ private theorem normPhi8_pos_of_ne_zero {a b c d : ℤ} (hne : a ≠ 0 ∨ b ≠
 
 private theorem exists_nonzero_quad_of_ne_zero {f : Fin 64 → ℤ} (hf_ne : f ≠ 0) :
     ∃ j : Fin 16,
-      f ⟨j.val, by omega⟩ ≠ 0 ∨ f ⟨j.val + 16, by omega⟩ ≠ 0 ∨
-      f ⟨j.val + 32, by omega⟩ ≠ 0 ∨ f ⟨j.val + 48, by omega⟩ ≠ 0 := by
+      f ⟨j.val, by omega⟩ ≠ 0 ∨ f ⟨16 + j.val, by omega⟩ ≠ 0 ∨
+      f ⟨32 + j.val, by omega⟩ ≠ 0 ∨ f ⟨48 + j.val, by omega⟩ ≠ 0 := by
   have ⟨i₀, hi₀⟩ : ∃ i : Fin 64, f i ≠ 0 := Function.ne_iff.mp hf_ne
   refine ⟨⟨i₀.val % 16, Nat.mod_lt _ (by decide)⟩, ?_⟩
   have hq4 : i₀.val / 16 = 0 ∨ i₀.val / 16 = 1 ∨ i₀.val / 16 = 2 ∨ i₀.val / 16 = 3 := by omega
@@ -169,32 +170,11 @@ private theorem exists_nonzero_quad_of_ne_zero {f : Fin 64 → ℤ} (hf_ne : f �
   · exact Or.inr (Or.inr (Or.inl (by convert hi₀ using 2; exact Fin.ext (by dsimp only; omega))))
   · exact Or.inr (Or.inr (Or.inr (by convert hi₀ using 2; exact Fin.ext (by dsimp only; omega))))
 
-private theorem partialNttFwd_int_apply_eq {q : ℕ} {g8 : ZMod q} (hg8 : g8 ^ 4 = -1)
-    (f : Fin 64 → ℤ) (k : Fin 4) (j : Fin 16) :
-    partialNttFwd g8 (Int.cast ∘ f) k j =
-      (f ⟨j.val, by omega⟩ : ZMod q) +
-        (f ⟨j.val + 16, by omega⟩ : ZMod q) * partialNttRoot g8 k +
-        (f ⟨j.val + 32, by omega⟩ : ZMod q) * partialNttRoot g8 k ^ 2 +
-        (f ⟨j.val + 48, by omega⟩ : ZMod q) * partialNttRoot g8 k ^ 3 := by
-  rw [partialNttFwd_eq_sum hg8 (Int.cast ∘ f) k j, Fin.sum_univ_four]
-  simp only [Function.comp_apply, Fin.val_zero, Fin.val_one, Fin.val_two,
-    show (3 : Fin 4).val = 3 from rfl, pow_zero, one_mul, pow_one]
-  have h0 : f ⟨16 * 0 + j.val, by omega⟩ = f ⟨j.val, by omega⟩ :=
-    congrArg f (Fin.ext (by dsimp only; omega))
-  have h1 : f ⟨16 * 1 + j.val, by omega⟩ = f ⟨j.val + 16, by omega⟩ :=
-    congrArg f (Fin.ext (by dsimp only; omega))
-  have h2 : f ⟨16 * 2 + j.val, by omega⟩ = f ⟨j.val + 32, by omega⟩ :=
-    congrArg f (Fin.ext (by dsimp only; omega))
-  have h3 : f ⟨16 * 3 + j.val, by omega⟩ = f ⟨j.val + 48, by omega⟩ :=
-    congrArg f (Fin.ext (by dsimp only; omega))
-  rw [h0, h1, h2, h3]
-  ring
-
-/-- **LS18 Invertibility Theorem (Prime Modulus)**: for any prime `q` admitting a 2-layer partial
-NTT splitting (`g8^4 = -1`, irreducible degree-16 factors `X^16 - partialNttRoot g8 k`), every
-nonzero integer polynomial `f : Fin 64 → ℤ` with `∀ i, |f i| ≤ B` and `(4 * B^2)^2 < q` is a unit
-in `Cslib.Negacyclic (ZMod q) 64` (step toward #640 / [LyubashevskySeiler2018], locator not
-verified). -/
+/-- Fixed-dimension (`d = 64`, 4-slot) prime-modulus short-element invertibility specialization
+after [LyubashevskySeiler2018] (locator not verified; unregistered intermediate step): for any
+prime `q` admitting a 2-layer partial NTT splitting (`g8^4 = -1`, irreducible degree-16 factors
+`X^16 - C (partialNttRoot g8 k)`), every nonzero integer polynomial `f : Fin 64 → ℤ` with
+`∀ i, |f i| ≤ B` and `(4 * B^2)^2 < q` is a unit in `Cslib.Negacyclic (ZMod q) 64`. -/
 theorem ls18_isUnit_prime {q : ℕ} [hq : Fact q.Prime] {g8 : ZMod q}
     (hg8 : g8 ^ 4 = -1)
     (hIrr : ∀ k : Fin 4, Irreducible ((X : (ZMod q)[X]) ^ 16 - C (partialNttRoot g8 k)))
@@ -222,19 +202,28 @@ theorem ls18_isUnit_prime {q : ℕ} [hq : Fact q.Prime] {g8 : ZMod q}
   have hfwd0 : partialNttFwd g8 (Int.cast ∘ f) k = 0 :=
     (slotPolyEquiv (partialNttRoot g8 k)).map_eq_zero_iff.mp hzero
   let a : ℤ := f ⟨j₀.val, by omega⟩
-  let b : ℤ := f ⟨j₀.val + 16, by omega⟩
-  let c : ℤ := f ⟨j₀.val + 32, by omega⟩
-  let d : ℤ := f ⟨j₀.val + 48, by omega⟩
+  let b : ℤ := f ⟨16 + j₀.val, by omega⟩
+  let c : ℤ := f ⟨32 + j₀.val, by omega⟩
+  let d : ℤ := f ⟨48 + j₀.val, by omega⟩
   have hpos : 0 < normPhi8 a b c d := normPhi8_pos_of_ne_zero hne4
   have hlt_q : normPhi8 a b c d < (q : ℤ) :=
     lt_of_le_of_lt (normPhi8_le (hf_bd _) (hf_bd _) (hf_bd _) (hf_bd _)) (by exact_mod_cast hBq)
+  have hsum0 :
+      (a : ZMod q) + (b : ZMod q) * partialNttRoot g8 k +
+        (c : ZMod q) * partialNttRoot g8 k ^ 2 + (d : ZMod q) * partialNttRoot g8 k ^ 3 = 0 := by
+    have h0 := (partialNttFwd_eq_sum hg8 (Int.cast ∘ f) k j₀).symm.trans (congrFun hfwd0 j₀)
+    rw [Fin.sum_univ_four] at h0
+    simp only [Function.comp_apply, Fin.val_zero, Fin.val_one, Fin.val_two,
+      show (3 : Fin 4).val = 3 from rfl, mul_zero, zero_add, mul_one,
+      show (16 * 2 : ℕ) = 32 from rfl, show (16 * 3 : ℕ) = 48 from rfl,
+      pow_zero, one_mul, pow_one, Pi.zero_apply] at h0
+    linear_combination h0
   have hnorm0 : ((normPhi8 a b c d : ℤ) : ZMod q) = 0 := by
-    have hsum0 := (partialNttFwd_int_apply_eq hg8 f k j₀).symm.trans (congrFun hfwd0 j₀)
-    rw [← normPhi8_eq_mul (partialNttRoot_pow_four hg8 k) a b c d, hsum0, Pi.zero_apply, zero_mul]
+    rw [← normPhi8_eq_mul (partialNttRoot_pow_four hg8 k) a b c d, hsum0, zero_mul]
   have hle_q := Int.le_of_dvd hpos ((ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mp hnorm0)
   omega
 
-/-- LS18 invertibility for the example prime `labQ1`. -/
+/-- Specialization of `ls18_isUnit_prime` to the example splitting prime `labQ1`. -/
 theorem ls18_isUnit_labQ1 {B : ℕ} (hBq : (4 * B ^ 2) ^ 2 < labQ1) {f : Fin 64 → ℤ}
     (hf_ne : f ≠ 0) (hf_bd : ∀ i, |f i| ≤ B) :
     IsUnit (Negacyclic.ofCoeffs (Int.cast ∘ f) : Negacyclic (ZMod labQ1) 64) :=
@@ -243,7 +232,7 @@ theorem ls18_isUnit_labQ1 {B : ℕ} (hBq : (4 * B ^ 2) ^ 2 < labQ1) {f : Fin 64 
       (orderOf_unitOfCoprime_128_eq_16 _ (by decide) (by decide)) labNttParams_q1.1)
     hBq hf_ne hf_bd
 
-/-- LS18 invertibility for the example prime `labQ2`. -/
+/-- Specialization of `ls18_isUnit_prime` to the example splitting prime `labQ2`. -/
 theorem ls18_isUnit_labQ2 {B : ℕ} (hBq : (4 * B ^ 2) ^ 2 < labQ2) {f : Fin 64 → ℤ}
     (hf_ne : f ≠ 0) (hf_bd : ∀ i, |f i| ≤ B) :
     IsUnit (Negacyclic.ofCoeffs (Int.cast ∘ f) : Negacyclic (ZMod labQ2) 64) :=
@@ -252,7 +241,7 @@ theorem ls18_isUnit_labQ2 {B : ℕ} (hBq : (4 * B ^ 2) ^ 2 < labQ2) {f : Fin 64 
       (orderOf_unitOfCoprime_128_eq_16 _ (by decide) (by decide)) labNttParams_q2.1)
     hBq hf_ne hf_bd
 
-/-- LS18 invertibility for the example prime `labQ3`. -/
+/-- Specialization of `ls18_isUnit_prime` to the example splitting prime `labQ3`. -/
 theorem ls18_isUnit_labQ3 {B : ℕ} (hBq : (4 * B ^ 2) ^ 2 < labQ3) {f : Fin 64 → ℤ}
     (hf_ne : f ≠ 0) (hf_bd : ∀ i, |f i| ≤ B) :
     IsUnit (Negacyclic.ofCoeffs (Int.cast ∘ f) : Negacyclic (ZMod labQ3) 64) :=
@@ -261,41 +250,41 @@ theorem ls18_isUnit_labQ3 {B : ℕ} (hBq : (4 * B ^ 2) ^ 2 < labQ3) {f : Fin 64 
       (orderOf_unitOfCoprime_128_eq_16 _ (by decide) (by decide)) labNttParams_q3.1)
     hBq hf_ne hf_bd
 
-private theorem isUnit_negacyclic_of_scalar_crt {R A B : Type*}
-    [CommRing R] [CommRing A] [CommRing B] (e : R ≃+* A × B) (f : Fin 64 → ℤ)
-    (hA : IsUnit (Negacyclic.ofCoeffs (Int.cast ∘ f) : Negacyclic A 64))
-    (hB : IsUnit (Negacyclic.ofCoeffs (Int.cast ∘ f) : Negacyclic B 64)) :
-    IsUnit (Negacyclic.ofCoeffs (Int.cast ∘ f) : Negacyclic R 64) := by
-  let E := (Negacyclic.mapPolyEquiv (d := 64) e).trans (Negacyclic.prodRingEquiv A B 64)
-  have hE : E (Negacyclic.ofCoeffs (Int.cast ∘ f)) =
-      (Negacyclic.ofCoeffs (Int.cast ∘ f), Negacyclic.ofCoeffs (Int.cast ∘ f)) := by
-    have hmap (i : Fin 64) : e (f i : R) = ((f i : A), (f i : B)) := map_intCast e (f i)
-    ext i
-    · exact congrArg Prod.fst (hmap i)
-    · exact congrArg Prod.snd (hmap i)
-  have hab : IsUnit (E (Negacyclic.ofCoeffs (Int.cast ∘ f))) := by
-    rw [hE, Prod.isUnit_iff]
-    exact ⟨hA, hB⟩
-  have h := hab.map E.symm.toRingHom
-  change IsUnit (E.symm (E (Negacyclic.ofCoeffs (Int.cast ∘ f)))) at h
-  rwa [RingEquiv.symm_apply_apply] at h
+private theorem isUnit_of_negacyclicRingEquiv2 {R A B : Type*}
+    [CommRing R] [CommRing A] [CommRing B] {d : ℕ}
+    (e : Negacyclic R d ≃+* Negacyclic A d × Negacyclic B d)
+    {x : Negacyclic R d} {a : Negacyclic A d} {b : Negacyclic B d}
+    (he : e x = (a, b)) (ha : IsUnit a) (hb : IsUnit b) : IsUnit x := by
+  rw [← MulEquiv.isUnit_map e, he, Prod.isUnit_iff]
+  exact ⟨ha, hb⟩
 
-/-- **LS18 Invertibility in `lab62Q`** (`Cslib.Negacyclic (ZMod lab62Q) 64`):
-every nonzero `f : Fin 64 → ℤ` with `∀ i, |f i| ≤ B` and `(4 * B^2)^2 < labQ2` is a unit. -/
+private theorem isUnit_of_negacyclicRingEquiv3 {R A B C : Type*}
+    [CommRing R] [CommRing A] [CommRing B] [CommRing C] {d : ℕ}
+    (e : Negacyclic R d ≃+* (Negacyclic A d × Negacyclic B d) × Negacyclic C d)
+    {x : Negacyclic R d} {a : Negacyclic A d} {b : Negacyclic B d} {c : Negacyclic C d}
+    (he : e x = ((a, b), c)) (ha : IsUnit a) (hb : IsUnit b) (hc : IsUnit c) : IsUnit x := by
+  rw [← MulEquiv.isUnit_map e, he, Prod.isUnit_iff, Prod.isUnit_iff]
+  exact ⟨⟨ha, hb⟩, hc⟩
+
+/-- Fixed-dimension (`d = 64`, 4-slot) short-element invertibility specialized to the example
+2-prime CRT modulus `lab62Q` (`Cslib.Negacyclic (ZMod lab62Q) 64`), lifted via
+`lab62NegacyclicCrtEquiv`. -/
 theorem ls18_isUnit_lab62 {B : ℕ} (hBq : (4 * B ^ 2) ^ 2 < labQ2) {f : Fin 64 → ℤ}
     (hf_ne : f ≠ 0) (hf_bd : ∀ i, |f i| ≤ B) :
     IsUnit (Negacyclic.ofCoeffs (Int.cast ∘ f) : Negacyclic (ZMod lab62Q) 64) :=
-  isUnit_negacyclic_of_scalar_crt lab62CrtEquiv f
+  isUnit_of_negacyclicRingEquiv2 lab62NegacyclicCrtEquiv (lab62NegacyclicCrtEquiv_ofCoeffs_int f)
     (ls18_isUnit_labQ1 (lt_trans hBq (by decide)) hf_ne hf_bd)
     (ls18_isUnit_labQ2 hBq hf_ne hf_bd)
 
-/-- **LS18 Invertibility in `lab93Q`** (`Cslib.Negacyclic (ZMod lab93Q) 64`):
-every nonzero `f : Fin 64 → ℤ` with `∀ i, |f i| ≤ B` and `(4 * B^2)^2 < labQ3` is a unit. -/
+/-- Fixed-dimension (`d = 64`, 4-slot) short-element invertibility specialized to the example
+3-prime CRT modulus `lab93Q` (`Cslib.Negacyclic (ZMod lab93Q) 64`), lifted via
+`lab93NegacyclicCrtEquiv`. -/
 theorem ls18_isUnit_lab93 {B : ℕ} (hBq : (4 * B ^ 2) ^ 2 < labQ3) {f : Fin 64 → ℤ}
     (hf_ne : f ≠ 0) (hf_bd : ∀ i, |f i| ≤ B) :
     IsUnit (Negacyclic.ofCoeffs (Int.cast ∘ f) : Negacyclic (ZMod lab93Q) 64) :=
-  isUnit_negacyclic_of_scalar_crt (ZMod.chineseRemainder lab62Q_coprime_labQ3) f
-    (ls18_isUnit_lab62 (lt_trans hBq (by decide)) hf_ne hf_bd)
+  isUnit_of_negacyclicRingEquiv3 lab93NegacyclicCrtEquiv (lab93NegacyclicCrtEquiv_ofCoeffs_int f)
+    (ls18_isUnit_labQ1 (lt_trans hBq (by decide)) hf_ne hf_bd)
+    (ls18_isUnit_labQ2 (lt_trans hBq (by decide)) hf_ne hf_bd)
     (ls18_isUnit_labQ3 hBq hf_ne hf_bd)
 
 -- Concrete `normPhi8` and threshold boundary checks (`B = 4` and `B = 107` below `labQ3`).
