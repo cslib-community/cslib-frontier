@@ -189,7 +189,7 @@ theorem viola_sum_fools_mvPolynomial_addChar {ι F : Type*} [Fintype ι] [Decida
           ← AddChar.map_add_eq_mul, eProd.symm.map_add, map_sub, MvPolynomial.eval_shift,
           sub_eq_add_neg]; rfl⟩)
     ((X (Fin.last k)).map eProd) (fun j : Fin k => (X j.castSucc).map eProd) hY
-    (fun j => isModSmallBias_map_basis eF (hX j.castSucc))
+    (fun j => isModSmallBias_map_basis eF.toAddEquiv (hX j.castSucc))
     (fun y => ψ (MvPolynomial.eval (eProd.symm y) P)) ⟨P, by simpa using hP, fun _ => rfl⟩
   rw [FoolsPhase] at hmain
   have hpeel := sum_modSumDist_peel_last_complex eProd X
@@ -296,7 +296,7 @@ theorem viola_sum_dist_eval_le {ι F : Type*} [Fintype ι] [DecidableEq ι]
 
 open scoped Classical in
 /-- Uniform law on the quadratic cone `{∑ i, x_i * y_i = 0} ⊆ F ^ (2 * m)`. -/
-@[expose] noncomputable def innerProdZeroPMF (F : Type*) [Field F] [Fintype F] (m : ℕ) :
+@[expose] noncomputable def innerProdZeroPMF (F : Type*) [Semiring F] [Fintype F] (m : ℕ) :
     PMF (Fin m ⊕ Fin m → F) :=
   PMF.uniformOfFinset
     (univ.filter fun z : Fin m ⊕ Fin m → F => ∑ i : Fin m, z (.inl i) * z (.inr i) = 0)
@@ -328,10 +328,9 @@ private theorem sum_addChar_innerProd {F : Type*} [Field F] [Fintype F] (m : ℕ
 `|F| ^ (m - 1) * (|F| ^ m + |F| - 1)`. -/
 theorem card_innerProdZero (F : Type*) [Field F] [Fintype F] [DecidableEq F]
     {m : ℕ} (hm : 1 ≤ m) :
-    (#(univ.filter fun z : Fin m ⊕ Fin m → F =>
-        ∑ i : Fin m, z (.inl i) * z (.inr i) = 0) : ℝ) =
-      (Fintype.card F : ℝ) ^ (m - 1) *
-        ((Fintype.card F : ℝ) ^ m + (Fintype.card F : ℝ) - 1) := by
+    #(univ.filter fun z : Fin m ⊕ Fin m → F =>
+        ∑ i : Fin m, z (.inl i) * z (.inr i) = 0) =
+      Fintype.card F ^ (m - 1) * (Fintype.card F ^ m + Fintype.card F - 1) := by
   classical
   set qN := Fintype.card F
   have hq2 : 2 ≤ qN := Fintype.one_lt_card
@@ -339,7 +338,7 @@ theorem card_innerProdZero (F : Type*) [Field F] [Fintype F] [DecidableEq F]
   let eSum : (Fin m ⊕ Fin m → F) ≃ (Fin m → F) × (Fin m → F) :=
     Equiv.sumArrowEquivProdArrow (Fin m) (Fin m) F
   obtain ⟨ψ₀, hψ₀⟩ := exists_addChar_ne_one F
-  apply Complex.ofReal_injective
+  apply Nat.cast_injective (R := ℂ)
   have hC : (#(univ.filter fun z : Fin m ⊕ Fin m → F =>
       ∑ i : Fin m, z (.inl i) * z (.inr i) = 0) : ℂ) =
       (qN : ℂ) ^ (m - 1) * ((qN : ℂ) ^ m + (qN : ℂ) - 1) := by
@@ -362,7 +361,9 @@ theorem card_innerProdZero (F : Type*) [Field F] [Fintype F] [DecidableEq F]
       show (qN : ℂ) ^ m = (qN : ℂ) * (qN : ℂ) ^ (m - 1) by rw [← pow_succ', Nat.sub_add_cancel hm]]
     field_simp [hq_neC]
     ring
-  simpa using hC
+  rw [hC, Nat.cast_mul, Nat.cast_pow, Nat.cast_sub (by omega : 1 ≤ qN ^ m + qN)]
+  push_cast
+  rfl
 
 /-- Exponentially small bias `(q - 1) / (q ^ m + q - 1)` for `innerProdZeroPMF F m`. -/
 theorem isFieldSmallBias_innerProdZero (F : Type*) [Field F] [Fintype F] (m : ℕ) :
@@ -381,8 +382,11 @@ theorem isFieldSmallBias_innerProdZero (F : Type*) [Field F] [Fintype F] (m : �
     univ.filter fun z : Fin m ⊕ Fin m → F => ∑ i : Fin m, z (.inl i) * z (.inr i) = 0
   let eSum : (Fin m ⊕ Fin m → F) ≃ (Fin m → F) × (Fin m → F) :=
     Equiv.sumArrowEquivProdArrow (Fin m) (Fin m) F
-  have hcard_S_R : (#S : ℝ) = (qN : ℝ) ^ (m - 1) * ((qN : ℝ) ^ m + (qN : ℝ) - 1) :=
-    card_innerProdZero F hm
+  have hcard_S_R : (#S : ℝ) = (qN : ℝ) ^ (m - 1) * ((qN : ℝ) ^ m + (qN : ℝ) - 1) := by
+    rw [card_innerProdZero F hm, Nat.cast_mul, Nat.cast_pow,
+      Nat.cast_sub (by omega : 1 ≤ qN ^ m + qN)]
+    push_cast
+    rfl
   have hpmf_apply (z : Fin m ⊕ Fin m → F) :
       ((innerProdZeroPMF F m z).toReal : ℂ) = if z ∈ S then (#S : ℂ)⁻¹ else 0 := by
     have h : innerProdZeroPMF F m z = if z ∈ S then (#S : ENNReal)⁻¹ else 0 := by
@@ -577,7 +581,7 @@ theorem exists_fieldSmallBias_uniform_map {F : Type*} [Field F] [Fintype F]
     exact_mod_cast hfrac
   obtain ⟨s, _, hs⟩ : ∃ s ∈ (univ : Finset (Fin M → Fin n → F)), s ∉ AllBad :=
     exists_mem_notMem_of_card_lt_card (by simpa using hAllBad_lt)
-  refine ⟨s, isFieldSmallBias_of_single_addChar hψ₀ fun α hα => ?_⟩
+  refine ⟨s, isFieldSmallBias_of_single_addChar ψ₀ fun α hα => ?_⟩
   rw [sum_map_mul_complex, sum_uniformOfFintype_mul_complex, Fintype.card_fin]
   have hnot : s ∉ Bad α := fun h => hs (mem_biUnion.mpr ⟨α, mem_erase.mpr ⟨hα, mem_univ α⟩, h⟩)
   simpa [Bad] using hnot

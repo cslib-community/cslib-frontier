@@ -47,8 +47,8 @@ complex Viola induction shared by `CslibFrontier.Probability.SmallBias.ViolaFini
   `IsFieldSmallBias`.
 * `Cslib.Probability.isFieldSmallBias_iff_isModSmallBias`: prime-field equivalence between
   `IsFieldSmallBias (ZMod p)` and `IsModSmallBias p`.
-* `Cslib.Probability.isModSmallBias_map_basis`: transporting `IsFieldSmallBias F` along a
-  `ZMod p`-linear coordinate equivalence to `IsModSmallBias p`.
+* `Cslib.Probability.isModSmallBias_map_basis`: transporting `IsFieldSmallBias F` along an
+  additive coordinate equivalence `F ≃+ (κ → ZMod p)` to `IsModSmallBias p`.
 * `Cslib.Probability.isFieldSmallBias_poweringField`: `((n - 1) / |E|)`-bias bound for
   `poweringField`.
 * `Cslib.Probability.viola_iter_foolsPhase`: generalized complex Viola induction for
@@ -118,25 +118,32 @@ private theorem zmod_stdAddChar_ne_one (p : ℕ) [Fact p.Prime] :
   one_ne_zero (ZMod.injective_stdAddChar (N := p)
     (by simpa [one_apply] using congrArg (fun χ : AddChar (ZMod p) ℂ => χ 1) h))
 
-/-- Single-character sufficiency for `IsFieldSmallBias F ε D` (`ψ₀ ≠ 1`). -/
+/-- Single-character sufficiency for `IsFieldSmallBias F ε D`: if every nontrivial linear
+character `x ↦ ψ₀ (∑ i, α i * x i)` has expectation of norm at most `ε` under `D` for a fixed
+additive character `ψ₀`, then `D` is `ε`-biased across all nontrivial characters. -/
 theorem isFieldSmallBias_of_single_addChar {ι F : Type*} [Fintype ι] [DecidableEq ι]
-    [Field F] [Fintype F] {ψ₀ : AddChar F ℂ} (hψ₀ : ψ₀ ≠ 1) {ε : ℝ} {D : PMF (ι → F)}
+    [Field F] [Fintype F] (ψ₀ : AddChar F ℂ) {ε : ℝ} {D : PMF (ι → F)}
     (h : ∀ α : ι → F, α ≠ 0 → ‖∑ x : ι → F, ((D x).toReal : ℂ) * ψ₀ (∑ i, α i * x i)‖ ≤ ε) :
     IsFieldSmallBias F ε D := by
   intro ψ hψ α hα
-  obtain ⟨c, rfl⟩ := exists_addChar_eq_mulShift hψ₀ ψ
-  have hc : c ≠ 0 := by
-    rintro rfl
-    exact hψ (AddChar.mulShift_zero ψ₀)
-  have hcα : (fun i => c * α i) ≠ 0 := by
-    obtain ⟨i₀, hi₀⟩ := Function.ne_iff.mp hα
-    exact fun h0 => mul_ne_zero hc hi₀ (congrFun h0 i₀)
-  have heq (x : ι → F) :
-      ψ₀.mulShift c (∑ i : ι, α i * x i) = ψ₀ (∑ i : ι, (c * α i) * x i) := by
-    rw [AddChar.mulShift_apply, Finset.mul_sum]
-    exact congrArg ψ₀ (sum_congr rfl fun i _ => by ring)
-  simp_rw [heq]
-  exact h (fun i => c * α i) hcα
+  by_cases hψ₀ : ψ₀ = 1
+  · subst hψ₀
+    have h1 : (1 : ℝ) ≤ ε := by
+      simpa [one_apply, sum_toReal_complex] using h α hα
+    exact (norm_sum_toReal_mul_le D _ fun x => (AddChar.norm_apply ψ _).le).trans h1
+  · obtain ⟨c, rfl⟩ := exists_addChar_eq_mulShift hψ₀ ψ
+    have hc : c ≠ 0 := by
+      rintro rfl
+      exact hψ (AddChar.mulShift_zero ψ₀)
+    have hcα : (fun i => c * α i) ≠ 0 := by
+      obtain ⟨i₀, hi₀⟩ := Function.ne_iff.mp hα
+      exact fun h0 => mul_ne_zero hc hi₀ (congrFun h0 i₀)
+    have heq (x : ι → F) :
+        ψ₀.mulShift c (∑ i : ι, α i * x i) = ψ₀ (∑ i : ι, (c * α i) * x i) := by
+      rw [AddChar.mulShift_apply, Finset.mul_sum]
+      exact congrArg ψ₀ (sum_congr rfl fun i _ => by ring)
+    simp_rw [heq]
+    exact h (fun i => c * α i) hcα
 
 /-- Prime-field equivalence `IsFieldSmallBias (ZMod p) ε D ↔ IsModSmallBias p ε D`. -/
 theorem isFieldSmallBias_iff_isModSmallBias {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -146,24 +153,22 @@ theorem isFieldSmallBias_iff_isModSmallBias {ι : Type*} [Fintype ι] [Decidable
   · intro h α hα
     simpa only [zmodPiChar_apply] using h ZMod.stdAddChar (zmod_stdAddChar_ne_one p) α hα
   · intro h
-    refine isFieldSmallBias_of_single_addChar (zmod_stdAddChar_ne_one p) fun α hα => ?_
+    refine isFieldSmallBias_of_single_addChar ZMod.stdAddChar fun α hα => ?_
     simpa only [zmodPiChar_apply] using h α hα
 
-/-- Transporting an `ε`-biased distribution over `ι → F` along a `ZMod p`-linear coordinate
-equivalence `eF : F ≃ₗ[ZMod p] (Fin s → ZMod p)` (`p ≠ 0`) yields an `ε`-biased distribution on
-`ι × Fin s → ZMod p`. -/
-theorem isModSmallBias_map_basis {ι F : Type*} [Fintype ι] [DecidableEq ι] [Field F] [Fintype F]
-    {p s : ℕ} [NeZero p] [Algebra (ZMod p) F]
-    (eF : F ≃ₗ[ZMod p] (Fin s → ZMod p))
+/-- Transporting an `ε`-biased distribution over `ι → F` along an additive coordinate equivalence
+`eF : F ≃+ (κ → ZMod p)` (`p ≠ 0`) yields an `ε`-biased distribution on `ι × κ → ZMod p`. -/
+theorem isModSmallBias_map_basis {ι κ F : Type*} [Fintype ι] [DecidableEq ι]
+    [Fintype κ] [DecidableEq κ] [Field F] [Fintype F] {p : ℕ} [NeZero p]
+    (eF : F ≃+ (κ → ZMod p))
     {ε : ℝ} {D : PMF (ι → F)} (hD : IsFieldSmallBias F ε D) :
-    IsModSmallBias p ε (D.map fun x (ij : ι × Fin s) => eF (x ij.1) ij.2) := by
-  classical
+    IsModSmallBias p ε (D.map fun x (ij : ι × κ) => eF (x ij.1) ij.2) := by
   obtain ⟨ψ₀, hψ₀⟩ := exists_addChar_ne_one F
   intro β hβ
   have hchar_i (i : ι) : ∃ a : F,
-      ∀ u : F, ZMod.stdAddChar (∑ j : Fin s, β (i, j) * eF u j) = ψ₀ (a * u) := by
+      ∀ u : F, ZMod.stdAddChar (∑ j : κ, β (i, j) * eF u j) = ψ₀ (a * u) := by
     let χi : AddChar F ℂ :=
-      { toFun := fun u => ZMod.stdAddChar (∑ j : Fin s, β (i, j) * eF u j)
+      { toFun := fun u => ZMod.stdAddChar (∑ j : κ, β (i, j) * eF u j)
         map_zero_eq_one' := by simp
         map_add_eq_mul' := fun _ _ => by
           rw [← AddChar.map_add_eq_mul]
@@ -183,7 +188,7 @@ theorem isModSmallBias_map_basis {ι F : Type*} [Fintype ι] [DecidableEq ι] [F
     exact hij (ZMod.injective_stdAddChar (by simpa using hval))
   rw [sum_map_mul_complex]
   have hchi (x : ι → F) :
-      zmodPiChar β (fun ij : ι × Fin s => eF (x ij.1) ij.2) = ψ₀ (∑ i : ι, α i * x i) := by
+      zmodPiChar β (fun ij : ι × κ => eF (x ij.1) ij.2) = ψ₀ (∑ i : ι, α i * x i) := by
     simp only [zmodPiChar_apply, Fintype.sum_prod_type]
     rw [Cslib.ForMathlib.AddChar.map_sum_eq_prod, Cslib.ForMathlib.AddChar.map_sum_eq_prod]
     exact prod_congr rfl fun i _ => hα_eq i (x i)
@@ -194,9 +199,9 @@ theorem isModSmallBias_map_basis {ι F : Type*} [Fintype ι] [DecidableEq ι] [F
 
 /-- Extension-field AGHP powering map `(x, y) ↦ (⟨x ^ i, y⟩_F)_{i < n}`
 [AlonGoldreichHastadPeralta1992], generalizing `Cslib.BitString.powering` (`ZMod 2`) to arbitrary
-finite base fields `F`. -/
-@[expose] def poweringField {F E : Type*} [Field F] [Field E] [Algebra F E] {s : ℕ}
-    (coords : E ≃ₗ[F] (Fin s → F)) (n : ℕ) (seed : E × E) : Fin n → F :=
+base semirings `F` (used for finite extension fields in `isFieldSmallBias_poweringField`). -/
+@[expose] def poweringField {F E : Type*} [Semiring F] [AddCommMonoid E] [Pow E ℕ] [Module F E]
+    {s : ℕ} (coords : E ≃ₗ[F] (Fin s → F)) (n : ℕ) (seed : E × E) : Fin n → F :=
   fun i => ∑ j : Fin s, coords (seed.fst ^ i.val) j * coords seed.snd j
 
 /-- Small-bias bound `(n - 1) / |E|` for `poweringField`. -/
