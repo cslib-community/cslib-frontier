@@ -13,7 +13,6 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Choose.Basic
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.Ring
 

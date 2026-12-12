@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Simps
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 
 /-!
