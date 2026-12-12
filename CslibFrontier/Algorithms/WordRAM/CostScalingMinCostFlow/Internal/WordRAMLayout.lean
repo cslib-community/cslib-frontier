@@ -74,10 +74,6 @@ open Cslib.Algorithms.WordRAM.CostScalingMinCostFlow
 attribute [scoped wram_arith]
   inCostAddr inBalAddr capAddr scCostAddr flowAddr exAddr piAddr curAddr ordAddr outAddr
 
-theorem capAddr_le_flow (n : ℕ) : capAddr n ≤ flowAddr n := by wram_omega
-theorem capAddr_le_ex (n : ℕ) : capAddr n ≤ exAddr n := by wram_omega
-theorem capAddr_le_outAddr (n : ℕ) : capAddr n ≤ outAddr n := by wram_omega
-
 theorem cap_ne_scCost {n a b : ℕ} (ha : a < (n + 1) * (n + 1)) :
     capAddr n + a ≠ scCostAddr n + b := by wram_omega
 theorem cap_ne_flow {n a b : ℕ} (ha : a < (n + 1) * (n + 1)) :
@@ -360,7 +356,7 @@ structure CtxInv (inst : CostFlowInstance) (x : Data 38) : Prop where
   /-- Read-only input memory below `capAddr inst.n` agrees with `Data.init inst.encode`. -/
   mem_input : ∀ a < capAddr inst.n, x.mem a = (Data.init inst.encode : Data 38).mem a
 
-theorem CtxInv.of_regs_mem {inst : CostFlowInstance} {x y : Data 38} (hx : CtxInv inst x)
+private theorem CtxInv.of_regs_mem {inst : CostFlowInstance} {x y : Data 38} (hx : CtxInv inst x)
     (hr : ∀ i : Fin 38, 9 ≤ i.val → i.val ≤ 22 → y.regs i = x.regs i)
     (hm : ∀ a < capAddr inst.n, y.mem a = x.mem a) : CtxInv inst y where
   hcZero := (hr cZero (by decide) (by decide)).trans hx.hcZero
@@ -523,16 +519,6 @@ theorem exec_loop_count_zero (w : ℕ) {rLim : Fin 38} {bound : ℕ}
   rw [h0, Nat.sub_zero] at hy_ex
   exact ⟨y, hy_ex, hy_P⟩
 
-theorem fin_filter_insert_sum_le {m : ℕ} (f : Fin m → ℕ) (B : ℕ)
-    (hf : ∀ z, f z ≤ B) {k : ℕ} (hlt : k < m) :
-    (∑ z ∈ Finset.univ.filter (fun z : Fin m => z.val < k), f z) + f ⟨k, hlt⟩ ≤ m * B := by
-  have hu : (⟨k, hlt⟩ : Fin m) ∉ Finset.univ.filter (fun z : Fin m => z.val < k) := by simp
-  rw [Nat.add_comm, ← Finset.sum_insert hu]
-  calc (∑ z ∈ insert ⟨k, hlt⟩ (Finset.univ.filter (fun z : Fin m => z.val < k)), f z)
-      ≤ ∑ z : Fin m, f z := Finset.sum_le_sum_of_subset (Finset.subset_univ _)
-    _ ≤ ∑ _ : Fin m, B := Finset.sum_le_sum fun z _ => hf z
-    _ = m * B := by simp
-
 theorem exec_inc_reg {inst : CostFlowInstance} {w : ℕ} {x : Data 38}
     (hx : CtxInv inst x) (r : Fin 38) {k : ℕ} (hr : x.regs r = k) (hf : Fits w (k + 1)) :
     ExecWithin (B := .standard) w (ram[ r ← r + cOne ]) x (x.set r (k + 1)) 1 := by
@@ -587,29 +573,6 @@ theorem exec_loop_2d {inst : CostFlowInstance} (w : ℕ) (hw : Fits w inst.wordB
     rw [Nat.add_assoc (bound * (stepB + 2)) 4 2]
     omega
   exact ⟨y, (hu0.seq hy_ex).mono hbud.le, hyP⟩
-
-theorem forall_fin_lt_succ_iff {n k : ℕ} (hlt : k < n) {P : Fin n → Prop}
-    (hP : P ⟨k, hlt⟩) :
-    (∀ z : Fin n, z.val < k → P z) ↔ (∀ z : Fin n, z.val < k + 1 → P z) := by
-  refine ⟨fun h z hz => ?_, fun h z hz => h z (by omega)⟩
-  rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hz) with hz' | hze
-  · exact h z hz'
-  · exact (Fin.ext hze : z = ⟨k, hlt⟩) ▸ hP
-
-theorem fits_balance_parts (inst : CostFlowInstance) {w : ℕ}
-    (hw : Fits w inst.wordBound) (hin : InputFits w inst.encode) (u : Fin inst.n) :
-    Fits w (inBalAddr inst.n + u.val) ∧ Fits w (inst.balance u).natAbs ∧
-      Fits w (if inst.balance u < 0 then 1 else 0) := by
-  have hbal_fit : Fits w (Signed.encode (inst.balance u)) :=
-    hin.2 _ (List.mem_cons_of_mem _ (List.mem_append_right _ (List.mem_map.mpr
-      ⟨u, List.mem_finRange u, rfl⟩)))
-  have hmag : Fits w (inst.balance u).natAbs := by
-    rw [← Signed.encode_div_two]
-    exact hbal_fit.of_le (Nat.div_le_self _ 2)
-  exact ⟨fits_addr hw ((by wram_omega [u.isLt] :
-      inBalAddr inst.n + u.val ≤ outAddr inst.n + (inst.n * inst.n + inst.n + 4)).trans
-      (outAddr_add_le inst.n)),
-    hmag, by split_ifs <;> exact fits_addr hw (by omega)⟩
 
 theorem triple_write_step {m : ℕ → ℕ} {b1 b2 b3 L k v1 v2 v3 : ℕ}
     {f1 f2 f3 : ℕ → ℕ} (hk : k < L)
@@ -698,8 +661,8 @@ theorem infeasOutCode_spec (inst : CostFlowInstance) {w : ℕ} {x : Data 38}
     ∃ y, ExecWithin w infeasOutCode x y 1 ∧ CtxInv inst y ∧
       outputList y.mem (y.regs outBase) = [] := by
   wram_exec [infeasOutCode, hx.houtBase, hx.hcZero]
-  have hy_ctx : CtxInv inst (x.write (outAddr inst.n) 0) :=
-    hx.write_ge (capAddr_le_outAddr inst.n) 0
+  have hy_ctx : CtxInv inst (x.write (outAddr inst.n) 0) := by
+    ctxPreserve
   refine ⟨hy_ctx, ?_⟩
   rw [hy_ctx.houtBase, outputList_eq_iff]
   exact ⟨Data.write_mem_self _ _ _, fun i => Fin.elim0 i⟩

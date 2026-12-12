@@ -399,21 +399,10 @@ private theorem moveToFront_nodup_mem {ord : List (Fin n)} (hnd : ord.Nodup)
     simp only [List.mem_cons, List.mem_append]
     tauto
 
-private theorem idxOf_getElem_of_nodup {α : Type*} [DecidableEq α] :
-    ∀ {l : List α}, l.Nodup → ∀ (i : ℕ) (hi : i < l.length), l.idxOf (l[i]'hi) = i
-  | [], _, _, hi => by simp at hi
-  | a :: t, hnd, 0, _ => by simp [List.idxOf_cons_self]
-  | a :: t, hnd, i + 1, hi => by
-    have hnd' := List.nodup_cons.mp hnd
-    have hlt : i < t.length := by simpa using hi
-    have hne : a ≠ t[i]'hlt := fun heq => hnd'.1 (heq ▸ List.getElem_mem hlt)
-    simp only [List.getElem_cons_succ, List.idxOf_cons_ne _ hne,
-      idxOf_getElem_of_nodup hnd'.2 i hlt]
-
 private theorem idxOf_eq_of_getElem?_nodup {α : Type*} [DecidableEq α] {l : List α}
     (hnd : l.Nodup) {i : ℕ} {x : α} (hg : l[i]? = some x) : l.idxOf x = i := by
   obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.mp hg
-  exact idxOf_getElem_of_nodup hnd i hlt
+  exact hnd.idxOf_getElem i hlt
 
 private theorem moveToFront_idxOf_lt {ord : List (Fin n)} {pos : ℕ} {u : Fin n}
     (hget : ord[pos]? = some u) {x y : Fin n} (hx : x ≠ u) (hy : y ≠ u)

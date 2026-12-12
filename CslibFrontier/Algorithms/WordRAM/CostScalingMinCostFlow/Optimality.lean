@@ -629,7 +629,8 @@ private theorem succ_mod_pred {n : ℕ} (hn : 2 ≤ n) (u : Fin n) :
     rw [hun, Nat.sub_add_cancel (by omega : 1 ≤ n), Nat.mod_self,
       Nat.zero_add, Nat.mod_eq_of_lt (by omega : n - 1 < n)]
 
-private theorem sharpCycleUnitFlow_balance_eq (n : ℕ) (hn : 2 ≤ n) (v : Fin n) :
+/-- The unit cycle flow on `sharpCycleNetwork n ε` satisfies flow conservation at every vertex. -/
+theorem sharpCycleUnitFlow_balance_eq (n : ℕ) (hn : 2 ≤ n) (v : Fin n) :
     (∑ w : Fin n, ((if w.val = (v.val + 1) % n then 1 else 0 : ℕ) : ℤ)) -
       (∑ u : Fin n, ((if v.val = (u.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 0 := by
   have hn0 : 0 < n := by omega
@@ -663,8 +664,8 @@ private theorem sharpCycleUnitFlow_balance_eq (n : ℕ) (hn : 2 ≤ n) (v : Fin 
 /-- Unit circulation around the cycle of `sharpCycleNetwork n ε`. -/
 @[expose] def sharpCycleUnitFlow (n : ℕ) (hn : 2 ≤ n) (ε : ℤ) : (sharpCycleNetwork n ε).Flow where
   toFun u v := if v.val = (u.val + 1) % n then 1 else 0
-  le_cap u v := le_rfl
-  balance_eq := by exact sharpCycleUnitFlow_balance_eq n hn
+  le_cap _ _ := le_rfl
+  balance_eq := sharpCycleUnitFlow_balance_eq n hn
 
 private def sharpCyclePotential (n : ℕ) (ε : ℤ) (v : Fin n) : ℤ :=
   if v.val = 0 then 0 else ((n - v.val : ℕ) : ℤ) * ε

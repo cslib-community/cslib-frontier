@@ -511,8 +511,7 @@ private theorem pushFlowExUBody_spec (hw : Fits w inst.wordBound) (hctx : Scalin
       ((hx₁_fr.apply rCur).trans hrCur) ((hx₁_fr.apply rN).trans hrN) hx₁_exr
       ((hx₁_fr.apply rAddr2).trans hrA2)
   obtain ⟨x₃, hx₃_ex, hx₃_c, hx₃_fr, hx₃_del, hx₃_mem⟩ :=
-    pushFlowExUTail_spec inst ((capAddr_le_flow inst.n).trans (Nat.le_add_right _ _))
-      ((capAddr_le_ex inst.n).trans (Nat.le_add_right _ _))
+    pushFlowExUTail_spec inst (by wram_omega) (by wram_omega)
       (fits_val_of_two_ex_bound hw ((Nat.sub_le _ _).trans hexNat_bound))
       (fits_val_of_two_ex_double hw ((Nat.sub_le _ _).trans hexNat_bound))
       (fits_exAddr_add hw (by omega)) hx₂_c

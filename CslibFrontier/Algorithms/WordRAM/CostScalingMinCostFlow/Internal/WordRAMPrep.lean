@@ -47,6 +47,37 @@ private theorem rowMajor_ne_of_ne {N ku kv : ℕ} (hku : ku < N) (hkv : kv < N)
   have h1 : u = ⟨ku, hku⟩ ∧ v = ⟨kv, hkv⟩ := List.fin_mul_add_inj.mp h
   exact ⟨congrArg Fin.val h1.1, congrArg Fin.val h1.2⟩)
 
+private theorem fin_filter_insert_sum_le {m : ℕ} (f : Fin m → ℕ) (B : ℕ)
+    (hf : ∀ z, f z ≤ B) {k : ℕ} (hlt : k < m) :
+    (∑ z ∈ Finset.univ.filter (fun z : Fin m => z.val < k), f z) + f ⟨k, hlt⟩ ≤ m * B := by
+  have hu : (⟨k, hlt⟩ : Fin m) ∉ Finset.univ.filter (fun z : Fin m => z.val < k) := by simp
+  rw [Nat.add_comm, ← Finset.sum_insert hu]
+  calc (∑ z ∈ insert ⟨k, hlt⟩ (Finset.univ.filter (fun z : Fin m => z.val < k)), f z)
+      ≤ ∑ z : Fin m, f z := Finset.sum_le_sum_of_subset (Finset.subset_univ _)
+    _ ≤ ∑ _ : Fin m, B := Finset.sum_le_sum fun z _ => hf z
+    _ = m * B := by simp
+
+private theorem forall_fin_lt_succ_iff {n k : ℕ} (hlt : k < n) {P : Fin n → Prop}
+    (hP : P ⟨k, hlt⟩) :
+    (∀ z : Fin n, z.val < k → P z) ↔ (∀ z : Fin n, z.val < k + 1 → P z) := by
+  refine ⟨fun h z hz => ?_, fun h z hz => h z (by omega)⟩
+  rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hz) with hz' | hze
+  · exact h z hz'
+  · exact (Fin.ext hze : z = ⟨k, hlt⟩) ▸ hP
+
+private theorem fits_balance_parts (inst : CostFlowInstance) {w : ℕ}
+    (hw : Fits w inst.wordBound) (hin : InputFits w inst.encode) (u : Fin inst.n) :
+    Fits w (inBalAddr inst.n + u.val) ∧ Fits w (inst.balance u).natAbs ∧
+      Fits w (if inst.balance u < 0 then 1 else 0) := by
+  have hbal_fit : Fits w (Signed.encode (inst.balance u)) :=
+    hin.2 _ (List.mem_cons_of_mem _ (List.mem_append_right _ (List.mem_map.mpr
+      ⟨u, List.mem_finRange u, rfl⟩)))
+  have hmag : Fits w (inst.balance u).natAbs := by
+    rw [← Signed.encode_div_two]
+    exact hbal_fit.of_le (Nat.div_le_self _ 2)
+  exact ⟨(fits_capAddr_add hw (Nat.zero_le _)).of_le (by wram_omega [u.isLt]),
+    hmag, by split_ifs <;> exact fits_addr hw (by omega)⟩
+
 /-! ### Balance check (`balCheckCode`) -/
 
 section BalanceCheck

@@ -70,9 +70,7 @@ theorem encode_injective : Function.Injective encode :=
 
 /-- Encoding a nonnegative integer `(k : ℤ)` equals `k + k`. -/
 theorem encode_natCast_eq_add_self (k : ℕ) : encode (k : ℤ) = k + k := by
-  unfold encode
-  simp only [Int.natAbs_natCast, show ¬ ((k : ℤ) < 0) by omega, ↓reduceIte, add_zero]
-  omega
+  simp [encode, two_mul]
 
 /-- Upper bound `encode z ≤ 2 * M + 1` from a magnitude bound `z.natAbs ≤ M`. -/
 theorem encode_le_two_mul_add_one {z : ℤ} {M : ℕ} (h : z.natAbs ≤ M) :
