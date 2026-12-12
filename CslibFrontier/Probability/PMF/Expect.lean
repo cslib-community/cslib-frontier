@@ -168,20 +168,56 @@ theorem meanAbsDiffAt_triangle {ι β : Type*} [Fintype ι] (μ : PMF ι) (b : �
   rw [← mul_add]
   exact mul_le_mul_of_nonneg_left (abs_sub_le ..) ENNReal.toReal_nonneg
 
-/-- A bound uniform in an independent random choice survives mixing the two kernels. -/
-theorem meanAbsDiffAt_bind_le {ι α β : Type*} [Fintype ι] [Finite α] (μ : PMF ι) (ν : PMF α)
+/-- A uniform upper bound on the mean absolute difference survives mixing over an arbitrary
+discrete first stage. -/
+theorem meanAbsDiffAt_bind_le {ι α β : Type*} [Fintype ι] (μ : PMF ι) (ν : PMF α)
     (b : β) (p q : α → ι → PMF β) {B : ℝ} (bound : ∀ j, meanAbsDiffAt μ b (p j) (q j) ≤ B) :
     meanAbsDiffAt μ b (fun y => ν.bind fun j => p j y) (fun y => ν.bind fun j => q j y) ≤ B := by
-  let _ := Fintype.ofFinite α
+  have hp (y : ι) : Summable fun j => (ν j).toReal * (p j y b).toReal :=
+    (summable_toReal ν).of_nonneg_of_le
+      (fun j => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
+      fun j => mul_le_of_le_one_right ENNReal.toReal_nonneg (toReal_apply_le_one (p j y) b)
+  have hq (y : ι) : Summable fun j => (ν j).toReal * (q j y b).toReal :=
+    (summable_toReal ν).of_nonneg_of_le
+      (fun j => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
+      fun j => mul_le_of_le_one_right ENNReal.toReal_nonneg (toReal_apply_le_one (q j y) b)
+  have hdiff (y : ι) :
+      Summable fun j => (ν j).toReal * ((p j y b).toReal - (q j y b).toReal) := by
+    simpa only [mul_sub] using (hp y).sub (hq y)
+  have habs (y : ι) :
+      Summable fun j => (μ y).toReal * ((ν j).toReal * |(p j y b).toReal - (q j y b).toReal|) := by
+    have hnorm := (hdiff y).norm.mul_left (μ y).toReal
+    simpa only [Real.norm_eq_abs, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg] using hnorm
+  have hbind (y : ι) :
+      |((ν.bind fun j => p j y) b).toReal - ((ν.bind fun j => q j y) b).toReal| ≤
+        ∑' j, (ν j).toReal * |(p j y b).toReal - (q j y b).toReal| := by
+    rw [bind_apply_toReal_tsum, bind_apply_toReal_tsum, ← (hp y).tsum_sub (hq y)]
+    have hrew : (fun j => (ν j).toReal * (p j y b).toReal - (ν j).toReal * (q j y b).toReal) =
+        fun j => (ν j).toReal * ((p j y b).toReal - (q j y b).toReal) := by
+      funext j; ring
+    rw [hrew]
+    simpa only [Real.norm_eq_abs, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg] using
+      norm_tsum_le_tsum_norm (hdiff y).norm
+  have hmean : Summable fun j => (ν j).toReal * meanAbsDiffAt μ b (p j) (q j) := by
+    simp_rw [meanAbsDiffAt, Finset.mul_sum, mul_left_comm ((ν _).toReal) ((μ _).toReal)]
+    exact summable_sum fun y _ => habs y
   calc
-    _ ≤ ∑ y, (μ y).toReal * meanAbsDiffAt ν b (fun j => p j y) (fun j => q j y) :=
-      Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_left
-        (abs_bind_sub_le_meanAbsDiffAt ν b _ _) ENNReal.toReal_nonneg
-    _ = ∑ j, (ν j).toReal * meanAbsDiffAt μ b (p j) (q j) := by
-      simp only [meanAbsDiffAt, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun y _ => mul_left_comm ..
-    _ ≤ B := sum_mul_le ν _ _ bound
+    meanAbsDiffAt μ b (fun y => ν.bind fun j => p j y) (fun y => ν.bind fun j => q j y)
+      ≤ ∑ y, (μ y).toReal * ∑' j, (ν j).toReal * |(p j y b).toReal - (q j y b).toReal| :=
+          Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_left (hbind y) ENNReal.toReal_nonneg
+    _ = ∑ y, ∑' j, (μ y).toReal * ((ν j).toReal * |(p j y b).toReal - (q j y b).toReal|) := by
+          refine Finset.sum_congr rfl fun y _ => ?_
+          rw [← tsum_mul_left]
+    _ = ∑' j, ∑ y, (μ y).toReal * ((ν j).toReal * |(p j y b).toReal - (q j y b).toReal|) :=
+          (Summable.tsum_finsetSum fun y _ => habs y).symm
+    _ = ∑' j, (ν j).toReal * meanAbsDiffAt μ b (p j) (q j) := by
+          refine tsum_congr fun j => ?_
+          simp only [meanAbsDiffAt, Finset.mul_sum]
+          exact Finset.sum_congr rfl fun y _ => mul_left_comm ..
+    _ ≤ ∑' j, (ν j).toReal * B :=
+          hmean.tsum_le_tsum (fun j => mul_le_mul_of_nonneg_left (bound j) ENNReal.toReal_nonneg)
+            ((summable_toReal ν).mul_right B)
+    _ = B := by rw [tsum_mul_right, tsum_toReal, one_mul]
 
 /-- Mean absolute difference at `b` between two kernels that agree at `b` outside `bad` is
 bounded by the probability mass of `bad`. -/
