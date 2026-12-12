@@ -248,9 +248,9 @@ theorem integral_badCount_le_capAt {Q : Multigraph W F} (hloop : Q.Loopless)
       _ ≤ 3 / (2 * π) * (6 * arccos ((1 + 3 * ρ₀) / 4)) := by gcongr
       _ = 6 * straddleBound ρ₀ := by unfold straddleBound; ring
   have hpart2 : P.real Conv ≤ 1 - √((1 + ρ₀) / 2) := by
+    let _ := hρ_lt
     rw [hmp_proj2.measureReal_preimage hSconv_m.nullMeasurableSet]
-    exact measureReal_pi_prod_convex_zero_le (norm_unitKernelRow q R B)
-      (sqrt_pos.mpr (by linarith)) (sqrt_le_one.mpr (by linarith))
+    exact measureReal_pi_prod_convex_zero_le (norm_unitKernelRow q R B).le
       (hcap_vec e₀ (by simp [s])) (hcap_vec e₁ (by simp [s])) (hcap_vec e₂ (by simp [s]))
       (hunit e₀).le (hunit e₁).le (hunit e₂).le
   rw [hint_rhs_eq] at hint_ineq
