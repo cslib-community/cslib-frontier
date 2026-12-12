@@ -1970,7 +1970,6 @@ private theorem computableInLogSpace_unboundedEncCircuit
     (C : ∀ n, Circuit Unbounded.signature n 1)
     (numG maxSlot outW : ℕ → ℕ) (opTag arity : ℕ → ℕ → ℕ) (wireAt : ℕ → ℕ → ℕ → ℕ)
     (hpolyG : PolynomiallyBounded numG) (hpolyS : PolynomiallyBounded maxSlot)
-    (hms : ∀ n, 1 ≤ maxSlot n)
     (hcode : ∀ n, (C n).code = ((List.range (numG n)).map fun i =>
       (if opTag n i = 0 then .not else if opTag n i = 1 then .and (arity n i)
         else .or (arity n i),
@@ -2014,17 +2013,17 @@ private theorem computableInLogSpace_unboundedEncCircuit
     Circuit.unaryOpSlotChunk_inSpace (by space [opNum]) harity (by space) hwireAt
   have hchunks (n : ℕ) :=
     Circuit.flatten_unaryOpSlotChunks (σ := Unbounded.signature) Unbounded.encOp
-      (gs := fun n => (List.range (numG n)).map fun i =>
+      ((List.range (numG n)).map fun i =>
         (if opTag n i = 0 then Unbounded.Op.not else if opTag n i = 1 then .and (arity n i)
           else .or (arity n i),
         (List.range (arity n i)).map (wireAt n i)))
-      (maxSlot := maxSlot) (opNum := opNum) (arity := arity) (wireAt := wireAt) hms
-      (fun m i hi => by
-        have hi' : i < numG m := by simpa using hi
+      (maxSlot n) (opNum n) (arity n) (wireAt n)
+      (fun i hi => by
+        have hi' : i < numG n := by simpa using hi
         simp only [List.getElem_map, List.getElem_range]
-        refine ⟨?_, trivial, hslot m i hi'⟩
+        refine ⟨?_, trivial, hslot n i hi'⟩
         dsimp only [opNum]
-        split_ifs <;> rfl) n
+        split_ifs <;> rfl)
   simp only [List.length_map, List.length_range] at hchunks
   exact MatrixSquaring.computableInLogSpace_encCircuit_of_chunks (σ' := Unbounded.signature)
     Unbounded.encOp C _
@@ -2270,7 +2269,7 @@ theorem BalancedContraction.exists_logSpace_semiUnbounded_of_mem_LogCFL
       (fun n i => acOpTag n (S n) (R n) (sp n) i)
       (fun n i => acArity n (S n) (R n) (sp n) i)
       (fun n i j => acWireAt n (S n) (R n) (sp n) i j)
-      hNumG_poly hSlot_poly (fun n => by dsimp only [acMaxSlot]; omega)
+      hNumG_poly hSlot_poly
       (fun n => by
         rw [code_acCircuit n (S n) (R n) (sp n) (hS n) (hstart n)]
         exact Prod.ext

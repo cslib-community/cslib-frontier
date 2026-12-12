@@ -50,9 +50,9 @@ theorem doubled_iter_append (m : ℕ) (u v : List Bool) :
   | zero => rfl
   | succ m ih => simp only [Function.iterate_succ_apply, doubled_append, ih]
 
-/-- Iterated doubling distributes over replicating a `true` bit. -/
-theorem doubled_iter_replicate (m k : ℕ) :
-    doubled^[m] (List.replicate k true) = (List.replicate k (doubled^[m] [true])).flatten := by
+/-- Iterated doubling distributes over replicating a bit. -/
+theorem doubled_iter_replicate (m k : ℕ) (b : Bool) :
+    doubled^[m] (List.replicate k b) = (List.replicate k (doubled^[m] [b])).flatten := by
   induction k with
   | zero =>
     simp only [List.replicate_zero, List.flatten_nil]
@@ -61,14 +61,14 @@ theorem doubled_iter_replicate (m k : ℕ) :
     | succ m ih => simp only [Function.iterate_succ_apply', ih, doubled_nil]
   | succ k ih =>
     rw [List.replicate_succ, List.replicate_succ, List.flatten_cons, ← ih,
-      show true :: List.replicate k true = [true] ++ List.replicate k true from rfl,
+      show b :: List.replicate k b = [b] ++ List.replicate k b from rfl,
       doubled_iter_append]
 
 /-- Two layers of doubling turn each true bit into four true bits. -/
 theorem doubled_doubled_replicate (n : ℕ) :
     doubled (doubled (List.replicate n true)) =
       (List.replicate n [true, true, true, true]).flatten :=
-  doubled_iter_replicate 2 n
+  doubled_iter_replicate 2 n true
 
 private def doubledTransducer : Transducer Bool Unit :=
   { Encodings.frameT with final := fun _ => [], length_final_le := fun _ => by simp }
