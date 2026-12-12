@@ -578,7 +578,7 @@ LITERATURE: list[tuple[str, str, str, str]] = [
     ("L", "subset", "SC", "by definition"),
     ("BPL", "subset", "SC", "Nisan 1994 (Comput. Complexity 4: RL ⊆ SC; the proof covers BPL)"),
     ("BPL", "subset", "L",
-     "[OpenAI2026DerandL] Exact Derandomization of Logarithmic Space (OpenAI preprint, 2026-09-23, with a "
+     "[OpenAI2026LogSpace] Exact Derandomization of Logarithmic Space (OpenAI preprint, 2026-09-23, with a "
      "Lean proof in `openai/math`; not peer reviewed), hence `L = RL = BPL`; native formalization tracked "
      "in cslib-frontier #9624"),
     ("SC", "subset", "P", "by definition"),
@@ -610,8 +610,8 @@ LITERATURE: list[tuple[str, str, str, str]] = [
      "PolyL ⊆ DTIME(2^{O(logᵏ n)}) ⊆ DTIME(2^{n/2}) ⊊ DTIME(2ⁿ) ⊆ E by the deterministic time hierarchy "
      "theorem (Hartmanis–Stearns 1965)"),
     ("MAEXP", "not_subset", "MA",
-     "MAEXP ⊆ MA would give EXPSPACE ⊆ MAEXP ⊆ MA ⊆ PSPACE by padding, contradicting the space hierarchy "
-     "theorem"),
+     "MAEXP ⊆ MA would give EXP ⊆ MAEXP ⊆ MA ⊆ Σ₂ᵖ ⊆ EXP, so EXP ⊆ MA, and padding gives "
+     "EEXP ⊆ MAEXP ⊆ MA ⊆ EXP, contradicting the deterministic time hierarchy theorem"),
     ("NEXP", "not_subset", "NE",
      "nondeterministic time hierarchy theorem (Cook 1973; Seiferas–Fischer–Meyer 1978; Žák 1983)"),
     ("NEXP", "subset", "MAEXP", "by definition (Merlin's message is the witness; Arthur ignores coins)"),
@@ -753,7 +753,10 @@ GRID_SPECS = [
     ("uniform", "Uniform classes", UNIFORM,
      "Bit-string languages at `encBits` (most proved inclusion theorems are polymorphic over every "
      "injective encoding `enc : α ↪ List Bool`; hierarchy separations hold at `encBits`). Interactive "
-     "`SZK` is not yet defined in `CslibFrontier`; noninteractive `NIPZK` and `NISZK` (CRS model) are included."),
+     "`SZK` is not yet defined in `CslibFrontier`; noninteractive `NIPZK` and `NISZK` (CRS model) are included. "
+     "Note on provenance: `L = SL = RL = BPL` rests on `BPL ⊆ L` from `[OpenAI2026LogSpace]` (OpenAI preprint, "
+     "2026-09-23, with its own Lean proof), which is not peer reviewed and not yet formalized here "
+     "(cslib-frontier #9624)."),
     ("circuit", "Nonuniform Boolean circuits", CIRCUIT,
      "Nonuniform circuit families on `{0, 1}ⁿ`, kept separate from uniform classes because nonuniform "
      "`AC⁰` already decides undecidable unary languages. Includes Furst–Saxe–Sipser (`AC⁰ ⊊ AC⁰[2]`), "
@@ -1145,8 +1148,6 @@ def hasse_reduction(
         if not dominated and (u, v) in known:
             min_seps.append({"low": u, "high": v})
 
-    for c in clusters:
-        c["rank"] = 0
     rank = layer_ranks(clusters, covers)
     for c in clusters:
         c["rank"] = rank[c["id"]]
@@ -1165,10 +1166,8 @@ def layer_ranks(clusters: list[dict], covers: list[dict]) -> dict[str, int]:
     cids = [c["id"] for c in clusters]
     of: dict[str, str] = {m: c["id"] for c in clusters for m in c["members"]}
     up: dict[str, set[str]] = {u: set() for u in cids}
-    down: dict[str, set[str]] = {u: set() for u in cids}
     for e in covers:
         up[e["from"]].add(e["to"])
-        down[e["to"]].add(e["from"])
 
     def reachable(u: str, v: str) -> bool:
         seen, stack = {u}, [u]
@@ -1192,16 +1191,14 @@ def layer_ranks(clusters: list[dict], covers: list[dict]) -> dict[str, int]:
                     group[w] = merged
     groups = list(dict.fromkeys(group[u] for u in cids))
 
-    def longest(adj: dict[str, set[str]]) -> dict[str, int]:
-        """Longest-path layering along `adj`, with each complement group on one layer."""
-        out = {u: 0 for u in cids}
+    def settle(out: dict[str, int], pairs: list[tuple[str, str]]) -> dict[str, int]:
+        """Raise `out` until every pair `(u, v)` has `out[v] > out[u]` and each group shares a layer."""
         for _ in range(len(cids) + 1):
             changed = False
-            for u in cids:
-                for v in adj[u]:
-                    if out[v] < out[u] + 1:
-                        out[v] = out[u] + 1
-                        changed = True
+            for u, v in pairs:
+                if out[v] < out[u] + 1:
+                    out[v] = out[u] + 1
+                    changed = True
             for g in groups:
                 top = max(out[u] for u in g)
                 for u in g:
@@ -1212,34 +1209,19 @@ def layer_ranks(clusters: list[dict], covers: list[dict]) -> dict[str, int]:
                 return out
         raise ValueError("Hasse layering: complement-pair constraints are unsatisfiable")
 
-    earliest = longest(up)
+    upward = [(e["from"], e["to"]) for e in covers]
+    earliest = settle({u: 0 for u in cids}, upward)
     height = max(earliest.values(), default=0)
-    from_top = longest(down)
+    from_top = settle({u: 0 for u in cids}, [(v, u) for u, v in upward])
     # Place every group midway in its feasible window, so loosely constrained classes such as `E`,
-    # `NE` or `PolyL` sit between their neighbours instead of hugging one end, then repair.
+    # `NE` or `PolyL` sit between their neighbours instead of hugging one end, then repair upward.
     rank = {}
     for g in groups:
         lo = max(earliest[u] for u in g)
         hi = min(height - from_top[u] for u in g)
         for u in g:
             rank[u] = (lo + hi) // 2
-    for _ in range(len(cids) + 1):
-        changed = False
-        for e in covers:
-            if rank[e["to"]] < rank[e["from"]] + 1:
-                rank[e["to"]] = rank[e["from"]] + 1
-                changed = True
-        for g in groups:
-            top = max(rank[u] for u in g)
-            for u in g:
-                if rank[u] != top:
-                    rank[u] = top
-                    changed = True
-        if not changed:
-            break
-    if any(rank[e["to"]] <= rank[e["from"]] for e in covers) or any(
-            len({rank[u] for u in g}) > 1 for g in groups):
-        raise ValueError("Hasse layering failed to satisfy its constraints")
+    settle(rank, upward)
     low = min(rank.values(), default=0)
     return {u: r - low for u, r in rank.items()}
 
@@ -1319,6 +1301,7 @@ def build_grid(tab_id: str, title: str, grid: dict[str, str], intro: str,
                theorems: dict[str, tuple[str, str]], exact_links: dict[str, str],
                problems: list[str]) -> tuple[str, dict]:
     nodes = list(grid)
+    large = len(nodes) > LARGE_GRID_THRESHOLD  # inspector lists instead of an N × N matrix
     facts = library_facts(grid, theorems)
 
     def href(declaration: str) -> str:
@@ -1354,13 +1337,18 @@ def build_grid(tab_id: str, title: str, grid: dict[str, str], intro: str,
         fam_a = CLASS_META.get(a, ("time", "", ""))[0]
         cells = [f'<th scope="row" data-cls="{html.escape(a)}" data-fam="{fam_a}">'
                  f"{html.escape(a)}</th>"]
+
+        def add(cell_html: str) -> None:
+            if not large:
+                cells.append(cell_html)
+
         for b in nodes:
             pair = (a, b)
             key = f"{a}:{b}"
             if (pair in proved and pair not in known) or (pair in refuted and pair not in false):
                 problems.append(f"{a} vs {b}: the library proves what the literature layer does not")
             if a == b:
-                cells.append(f'<td class="same" data-a="{html.escape(a)}" '
+                add(f'<td class="same" data-a="{html.escape(a)}" '
                              f'data-b="{html.escape(b)}" data-status="same">·</td>')
             elif pair in proved:
                 is_eq = (b, a) in proved
@@ -1381,10 +1369,10 @@ def build_grid(tab_id: str, title: str, grid: dict[str, str], intro: str,
                     entry["litStrict"] = True
                 cells_data[key] = entry
                 if is_dir:
-                    cells.append(mark("proved", text, f"{a} ⊆ {b}: {direct[pair]} (click for derivation)",
+                    add(mark("proved", text, f"{a} ⊆ {b}: {direct[pair]} (click for derivation)",
                                       a, b, status, href(direct[pair])))
                 else:
-                    cells.append(mark("chained", text,
+                    add(mark("chained", text,
                                       f"{a} ⊆ {b}, in {len(proved[pair])} proved steps (click to inspect)",
                                       a, b, status))
             elif pair in refuted:
@@ -1394,11 +1382,11 @@ def build_grid(tab_id: str, title: str, grid: dict[str, str], intro: str,
                 counts[status] += 1
                 cells_data[key] = {"s": status, "m": text, "non": _enrich_non(refuted[pair], theorems)}
                 if is_dir:
-                    cells.append(mark("refuted", "✗",
+                    add(mark("refuted", "✗",
                                       f"{a} ⊄ {b}: {direct_non[pair]} (click for derivation)",
                                       a, b, status, href(direct_non[pair])))
                 else:
-                    cells.append(mark("refuted chained", "✗*",
+                    add(mark("refuted chained", "✗*",
                                       f"{a} ⊄ {b}, propagated from {refuted[pair]['z']} ⊄ {refuted[pair]['y']}",
                                       a, b, status))
             elif pair in known:
@@ -1412,13 +1400,13 @@ def build_grid(tab_id: str, title: str, grid: dict[str, str], intro: str,
                     entry["litEq"] = True
                     entry["litRev"] = [_enrich_lit_step(s) for s in known[(b, a)]]
                 cells_data[key] = entry
-                cells.append(mark("known", "(✓)",
+                add(mark("known", "(✓)",
                                   f"{a} ⊆ {b}: known in literature, open formalization target",
                                   a, b, "known"))
             elif pair in false:
                 counts["false"] += 1
                 cells_data[key] = {"s": "false", "m": "(✗)", "litNon": _enrich_non(false[pair], None)}
-                cells.append(mark("false", "(✗)",
+                add(mark("false", "(✗)",
                                   f"{a} ⊄ {b}: known non-inclusion, open formalization target",
                                   a, b, "false"))
             else:
@@ -1428,13 +1416,11 @@ def build_grid(tab_id: str, title: str, grid: dict[str, str], intro: str,
                              "refuted" if (b, a) in refuted else
                              "false" if (b, a) in false else "open")
                 cells_data[key] = {"s": "open", "m": "?", "converse": rev_state}
-                cells.append(mark("open", "?", f"{a} ⊆ {b}: open problem in complexity theory",
+                add(mark("open", "?", f"{a} ⊆ {b}: open problem in complexity theory",
                                   a, b, "open"))
-        rows.append(f'<tr data-row="{html.escape(a)}">' + "".join(cells) + "</tr>")
+        if not large:
+            rows.append(f'<tr data-row="{html.escape(a)}">' + "".join(cells) + "</tr>")
 
-    head = ('<tr><th scope="col">⊆</th>'
-            + "".join(f'<th scope="col" data-cls="{html.escape(b)}">{html.escape(b)}</th>'
-                      for b in nodes) + "</tr>")
     used = sorted({(a, r, b, d) for a, r, b, d in facts},
                   key=lambda f: (nodes.index(f[0]), nodes.index(f[2]), f[3]))
     theorem_rows = []
@@ -1469,7 +1455,7 @@ def build_grid(tab_id: str, title: str, grid: dict[str, str], intro: str,
 source-verification status.</p>
 <div class="zoo-highlights">{"".join(cards)}</div>"""
 
-    if len(nodes) > LARGE_GRID_THRESHOLD:
+    if large:
         options = "".join(f'<option value="{html.escape(n)}">{html.escape(n)}</option>' for n in nodes)
         matrix_html = f"""<div class="zoo-inspector" id="insp-{tab_id}" data-insp="{tab_id}">
 <div class="zoo-insp-head"><label>Class <select class="zoo-insp-select" aria-label="Class to inspect">
@@ -1480,6 +1466,9 @@ box above narrows these lists and fades non-matching classes in the diagram.</sp
 <div class="zoo-insp-body"></div>
 </div>"""
     else:
+        head = ('<tr><th scope="col">⊆</th>'
+                + "".join(f'<th scope="col" data-cls="{html.escape(b)}">{html.escape(b)}</th>'
+                          for b in nodes) + "</tr>")
         matrix_html = f"""<p class="grid-caption">Row class ⊆ column class — click any cell to inspect its theorem or literature derivation chain.</p>
 <div class="table-scroll grid-scroll"><table class="grid" data-grid="{tab_id}">
 <thead>{head}</thead>
@@ -1487,7 +1476,6 @@ box above narrows these lists and fades non-matching classes in the diagram.</sp
 {chr(10).join(rows)}
 </tbody></table></div>"""
 
-    large = len(nodes) > LARGE_GRID_THRESHOLD
     split_open, split_close = ('<div class="zoo-split">', "</div>") if large else ("", "")
     total_pairs = len(nodes) * (len(nodes) - 1)
     formalized = (counts["proved"] + counts["eq"] + counts["chained"]
@@ -1557,7 +1545,7 @@ box above narrows these lists and fades non-matching classes in the diagram.</sp
         "classes": classes_meta,
         "cells": cells_data,
         "counts": counts,
-        "large": len(nodes) > LARGE_GRID_THRESHOLD,
+        "large": large,
         "hasse": hasse_reduction(nodes, proved, refuted, known, false),
     }
     return section_html, tab_data
