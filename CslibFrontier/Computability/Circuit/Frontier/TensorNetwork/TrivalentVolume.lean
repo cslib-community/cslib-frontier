@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Open
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Substitution
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BatchSubstitution
 import Mathlib.Order.Lattice.Nat
 
 /-!
@@ -17,6 +17,8 @@ import Mathlib.Order.Lattice.Nat
 Minimize over every finite internal graph realizing a specified exterior table. A minimum
 for a product table may connect its factors internally. Any trivalent realization witnesses
 attainment, including a disjoint union of implementations for the individual factors.
+
+`exists_batch_of_pin_one` interpolates arbitrary batch sizes for tables with a unit entry.
 -/
 
 namespace Cslib.Circuits.Frontier.OpenBitNetwork
@@ -66,5 +68,36 @@ public theorem exists_tensorPower {R J V E : Type} [CommSemiring R] [Finite J] [
   · simp [hv, D, B, volume_disjointUnion]
   · rw [hc, contraction_disjointUnion]
     rfl
+
+/-- Original batch interpolation. Repeat a joint realization, then pin unused slots to
+a unit-weight input. Repetition includes the entire final partial batch in the budget. -/
+public theorem exists_batch_of_pin_one {R L V E : Type} [CommSemiring R] [Finite L]
+    [Fintype V] [Fintype E] [DecidableEq E] {j : ℕ} (hj : 0 < j) (k : ℕ)
+    (N : OpenBitNetwork R (Fin j × L) V E) (hN : N.Trivalent)
+    (table : (L → Bool) → R) (a : L → Bool) (ha : table a = 1)
+    (hc : ∀ x, N.contraction x = ∏ i : Fin j, table (fun l => x (i, l))) :
+    ∃ (W F : Type) (_ : Fintype W) (_ : Fintype F) (_ : DecidableEq F)
+      (M : OpenBitNetwork R (Fin k × L) W F), M.Trivalent ∧
+      M.volume ≤ (k ⌈/⌉ j) * N.volume ∧
+      ∀ x, M.contraction x = ∏ i : Fin k, table (fun l => x (i, l)) := by
+  classical
+  let d := k ⌈/⌉ j
+  have fit : k ≤ d * j := by
+    rw [Nat.mul_comm]
+    exact (ceilDiv_le_iff_le_mul hj).mp le_rfl
+  let slot : Fin k ↪ Fin d × Fin j :=
+    (Fin.castLEEmb fit).trans finProdFinEquiv.symm.toEmbedding
+  obtain ⟨W, F, _, _, _, D, hd, hv, hD⟩ := exists_tensorPower N hN d
+  obtain ⟨Q, hq, hvol, hQ⟩ := D.exists_reindex hd (Equiv.prodAssoc (Fin d) (Fin j) L)
+  have htable (x) : Q.contraction x =
+      ∏ i : Fin d × Fin j, table (fun l => x (i, l)) := by
+    rw [hQ, hD, Fintype.prod_prod_type]
+    refine Finset.prod_congr rfl fun _ _ => ?_
+    exact hc _
+  obtain ⟨M, _, hm, hM⟩ := Q.exists_pin_batch hq slot table a ha htable
+  refine ⟨W, F, inferInstance, inferInstance, inferInstance, M, hm, ?_, hM⟩
+  apply le_trans _ (hvol.le.trans hv)
+  simp only [volume, Nat.card_prod, Nat.card_fin]
+  exact Nat.add_le_add_left (Nat.mul_le_mul_right _ fit) _
 
 end Cslib.Circuits.Frontier.OpenBitNetwork

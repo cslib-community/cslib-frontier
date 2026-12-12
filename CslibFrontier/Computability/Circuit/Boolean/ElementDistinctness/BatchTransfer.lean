@@ -34,6 +34,9 @@ bits, and returns a sign. The supplied two-output verifier marks positive and ne
 polynomial witness width allows the clock choices and auxiliary parse certificate. Its signed
 network, disjoint copies, minimizing networks, normalization,
 joint substitution, replication and growth estimates are constructed or proved inside the transfer.
+
+`hasHardVerifierBatches_of_large_batch` reduces the window to a single sufficiently hard
+large batch for signed tables admitting a pin of weight one.
 -/
 
 namespace Cslib.Circuits.Boolean.ElementDistinctness
@@ -208,6 +211,39 @@ superlinear volume per copy. The bound permits internal wires between the copies
       (∀ z, N.contraction z =
         ∏ i : Fin j, signedPathCount R (ver ℓ) (fun k => z (i, k))) →
       (j : ℝ) * (ℓ : ℝ) ^ (1 + δ) < N.volume
+
+/-- Original sufficient condition for hard verifier batches. One scale at or beyond the end
+of each window suffices if its per-copy hardness has a factor of two in reserve and the
+signed table has a unit entry. There is no upper bound on the spacing of such scales. -/
+public theorem hasHardVerifierBatches_of_large_batch (R : Type) [CommRing R] {g : ℕ → ℕ}
+    (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + g ℓ) 2) {δ ξ : ℝ}
+    (hard : ∀ᶠ ℓ : ℕ in atTop, ∃ (k : ℕ) (a : Fin ℓ → Bool),
+      (2 : ℝ) ^ ((ℓ : ℝ) ^ ξ) ≤ k ∧ signedPathCount R (ver ℓ) a = 1 ∧
+      ∀ (V E : Type) [Fintype V] [Fintype E] [DecidableEq E]
+        (N : OpenBitNetwork R (Fin k × Fin ℓ) V E), N.Trivalent →
+        (∀ z, N.contraction z =
+          ∏ i : Fin k, signedPathCount R (ver ℓ) (fun l => z (i, l))) →
+        2 * (k : ℝ) * (ℓ : ℝ) ^ (1 + δ) < N.volume) :
+    HasHardVerifierBatches R ver δ ξ := by
+  filter_upwards [hard] with ℓ h
+  obtain ⟨k, a, hk, ha, lower⟩ := h
+  intro j hj hjmax V E _ _ _ N hN hc
+  have hjk : j ≤ k := by exact_mod_cast hjmax.trans hk
+  obtain ⟨W, F, _, _, _, M, hm, hv, hM⟩ :=
+    exists_batch_of_pin_one hj k N hN (signedPathCount R (ver ℓ)) a ha hc
+  have hlow := lower W F M hm hM
+  have fit : (k ⌈/⌉ j) * j ≤ 2 * k := by
+    rw [Nat.ceilDiv_eq_add_pred_div]
+    exact (Nat.div_mul_le_self _ _).trans (by omega)
+  by_contra! hsmall
+  apply (not_le_of_gt hlow)
+  calc
+    (M.volume : ℝ) ≤ ((k ⌈/⌉ j : ℕ) : ℝ) * N.volume := by exact_mod_cast hv
+    _ ≤ ((k ⌈/⌉ j : ℕ) : ℝ) * (j * (ℓ : ℝ) ^ (1 + δ)) :=
+      mul_le_mul_of_nonneg_left hsmall (Nat.cast_nonneg _)
+    _ ≤ 2 * (k : ℝ) * (ℓ : ℝ) ^ (1 + δ) := by
+      rw [← mul_assoc]
+      exact mul_le_mul_of_nonneg_right (by exact_mod_cast fit) (by positivity)
 
 private theorem amortize {p g s x d B L price y : ℝ} (hg : 0 < g) (hs : 0 < s) (hd : 0 < d)
     (hB : 0 ≤ B) (hL : 0 ≤ L) (hprice : 0 ≤ price)
