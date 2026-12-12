@@ -30,11 +30,9 @@ on `P.FreeM α`, together with their `pure`, `liftBind`, `map`, and `bind` laws.
 
 ## Main results
 
-* `PFunctor.FreeM.depth_pure`, `PFunctor.FreeM.depth_liftBind_le`,
-  `PFunctor.FreeM.depth_cont_lt`, `PFunctor.FreeM.depth_freeMMap`, `PFunctor.FreeM.depth_map`,
+* `PFunctor.FreeM.depth_liftBind_le`, `PFunctor.FreeM.depth_cont_lt`,
+  `PFunctor.FreeM.depth_freeMMap`, `PFunctor.FreeM.depth_map`,
   `PFunctor.FreeM.depth_freeMBind_le`, `PFunctor.FreeM.depth_bind_le`: depth laws and bounds.
-* `PFunctor.FreeM.leaves_pure`, `PFunctor.FreeM.leaves_liftBind`: structural equations for
-  `leaves`.
 -/
 
 public section

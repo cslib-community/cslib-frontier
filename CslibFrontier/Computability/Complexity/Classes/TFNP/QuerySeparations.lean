@@ -132,6 +132,40 @@ structure BlackBoxPPADReduction (Q R Sol : Type*) (Problem : (Q → R) → Sol �
      (v = v₀ ∧ ¬ hasOut) ∨ (v ≠ v₀ ∧ hasIn ≠ hasOut)) →
     Problem oracle (PFunctor.FreeM.eval oracle (decode v))
 
+-- Non-vacuity and boundary witness for `BlackBoxPPADReduction`: depth-`1` oracle-reading reduction
+-- for canonical black-box `EndOfLine` on `Fin (n + 2)` and a `3`-vertex path `0 → 1 → 2` showing
+-- that source `0` and balanced interior vertex `1` fail the `sound` premise while sink `2` holds.
+private example :
+    let endOfLine (n : ℕ) (oracle : Fin (n + 2) → Fin (n + 2) × Fin (n + 2))
+        (v : Fin (n + 2)) : Prop :=
+      let p u := (oracle u).1
+      let s u := (oracle u).2
+      let hasIn := v ≠ 0 ∧ p v ≠ v ∧ s (p v) = v
+      let hasOut := s v ≠ v ∧ s v ≠ 0 ∧ p (s v) = v
+      (v = 0 ∧ ¬ hasOut) ∨ (v ≠ 0 ∧ hasIn ≠ hasOut)
+    let mkRed (n : ℕ) : BlackBoxPPADReduction (Fin (n + 2)) (Fin (n + 2) × Fin (n + 2))
+        (Fin (n + 2)) (endOfLine n) 1 := {
+      numVerts := n + 2
+      numVerts_pos := Nat.succ_pos _
+      pred := fun u => .liftBind u fun r => .pure r.1
+      succ := fun u => .liftBind u fun r => .pure r.2
+      decode := fun u => .pure u
+      pred_depth := fun _ => PFunctor.FreeM.depth_liftBind_le fun _ => Nat.zero_le _
+      succ_depth := fun _ => PFunctor.FreeM.depth_liftBind_le fun _ => Nat.zero_le _
+      decode_depth := fun _ => Nat.zero_le _
+      sound := fun _ _ h => h }
+    let path3 : Fin 3 → Fin 3 × Fin 3
+      | 0 => (0, 1)
+      | 1 => (0, 2)
+      | 2 => (1, 2)
+    (∀ n u, ((mkRed n).pred u).depth = 1 ∧ ((mkRed n).succ u).depth = 1) ∧
+      (∀ n oracle u, PFunctor.FreeM.eval oracle ((mkRed n).pred u) = (oracle u).1 ∧
+        PFunctor.FreeM.eval oracle ((mkRed n).succ u) = (oracle u).2) ∧
+      (¬ endOfLine 1 path3 0 ∧ ¬ endOfLine 1 path3 1 ∧ endOfLine 1 path3 2) := by
+  intro endOfLine mkRed path3
+  refine ⟨fun _ _ => by simp [mkRed, PFunctor.FreeM.depth], fun _ _ _ => ⟨rfl, rfl⟩, ?_⟩
+  simp [endOfLine, path3]
+
 /-- Whether vertices `u` and `w` share a reciprocated undirected edge in a degree-`≤ 2`
 query-tree graph under `oracle`. -/
 @[expose] def ppaEdge {Q R : Type*} {numVerts : ℕ}
