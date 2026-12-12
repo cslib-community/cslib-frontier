@@ -11,12 +11,12 @@ public import CslibFrontier.Probability.PMF
 public import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 import CslibFrontier.Foundations.Order.UpperLower
 import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Bool.Basic
 import Mathlib.Probability.ProbabilityMassFunction.Constructions
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Spread laws and integral/fractional small covers
@@ -160,13 +160,7 @@ theorem average_coverScore_le_one {q : ℝ} (hq : 0 < q) {ν : PMF (Finset ι)}
     ∑ J : Finset ι, (ν J).toReal * coverScore q η J ≤ 1 := by
   calc _ = ∑ I : Finset ι, (η I).toReal *
         (∑ J : Finset ι, (ν J).toReal * upperKernel q I J) := by
-          simp only [coverScore, mul_sum]
-          rw [sum_comm]
-          apply sum_congr rfl
-          intro I _
-          apply sum_congr rfl
-          intro J _
-          ring
+          sum_ring [coverScore]
     _ ≤ ∑ I : Finset ι, (η I).toReal * 1 := sum_le_sum fun I _ =>
       mul_le_mul_of_nonneg_left (kernel_average_le_one hq hν I) ENNReal.toReal_nonneg
     _ = 1 := by simpa only [mul_one] using PMF.sum_toReal η
@@ -214,11 +208,7 @@ theorem IsSmall.isWeaklySmall {p : ℝ} (hp : 0 < p) {A : Set (Finset ι)}
     dsimp only [w]
     split_ifs <;> positivity
   have hsum : ∑ I : Finset ι, w I = 1 := by
-    simp only [w, sum_add_distrib]
-    simp only [sum_ite_mem, univ_inter, sum_ite_eq', mem_univ, ↓reduceIte]
-    dsimp only [cost]
-    rw [← mul_sum]
-    ring
+    sum_ring [w, cost, sum_add_distrib, sum_ite_mem, univ_inter, sum_ite_eq', mem_univ, ↓reduceIte]
   let η : PMF (Finset ι) := PMF.ofFintype (fun I => ENNReal.ofReal (w I)) (by
     rw [← ENNReal.ofReal_sum_of_nonneg (fun I _ => hw I), hsum, ENNReal.ofReal_one])
   have hη (I) : (η I).toReal = w I := by

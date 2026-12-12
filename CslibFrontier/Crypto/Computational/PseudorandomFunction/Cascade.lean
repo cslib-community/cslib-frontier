@@ -37,8 +37,8 @@ polynomial-time certificate uses that bound on intermediate states.
 ## Main results
 
 * `Cslib.Crypto.length_cascadeFamily`: the output retains the key width.
-* `Cslib.Crypto.cascadeFamily_append`: continue from the tag to evaluate an aligned suffix,
-  as in equation (6.16), printed p. 230.
+* `Cslib.Crypto.cascadeFamily_append`: continue from the tag of an aligned prefix to evaluate
+  the suffix, ignoring incomplete trailing bits. See equation (6.16), printed p. 230.
 * `Cslib.Crypto.computableInPolyTime_cascadeFamily`: polynomial-time evaluation.
 -/
 
@@ -78,19 +78,20 @@ theorem cascadeFamily_nil (inLen : ℕ → ℕ) (family : List Bool → List Boo
     (key : List Bool) : cascadeFamily inLen family key [] = key := by
   simp [cascadeFamily, BitString.listRows]
 
-/-- On aligned words the tag of a prefix is the key for its suffix. This gives the cascade
-extension identity (6.16) of [BonehShoup2023], v0.6, Section 6.4.3, printed p. 230. -/
+/-- The tag of an aligned prefix is the key for its suffix. The evaluator ignores incomplete
+trailing bits of the suffix on both sides. For whole blocks this gives the cascade extension
+identity (6.16) of [BonehShoup2023], v0.6, Section 6.4.3, printed p. 230. At width zero the
+evaluator processes no blocks and both sides return the initial key. -/
 theorem cascadeFamily_append {inLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key block, block.length = inLen key.length → (family key block).length = key.length)
     (key : List Bool) {msg suffix : List Bool}
-    (hwidth : 0 < inLen key.length) (hmsg : inLen key.length ∣ msg.length)
-    (hsuffix : inLen key.length ∣ suffix.length) :
+    (hmsg : inLen key.length ∣ msg.length) :
     cascadeFamily inLen family key (msg ++ suffix) =
       cascadeFamily inLen family (cascadeFamily inLen family key msg) suffix := by
   conv_lhs =>
     rw [cascadeFamily]
     dsimp only
-    rw [BitString.listRows_append_aligned hwidth hmsg hsuffix, List.foldl_append]
+    rw [BitString.listRows_append_aligned hmsg, List.foldl_append]
   conv_rhs => rw [cascadeFamily, length_cascadeFamily hlen]
   rfl
 

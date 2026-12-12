@@ -11,11 +11,12 @@ public import CslibFrontier.Languages.Probabilistic.Iteration
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 public import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import CslibFrontier.Languages.Probabilistic.Expect
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.UniformOrder
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Nat.Choose.Bounds
 
@@ -411,11 +412,7 @@ theorem two_mul_sum_liveEdges_step_le :
   set a : V → V → ℕ := fun u v => (univ.filter fun σ : Ranking V => W σ u v).card
   have hT : ∑ σ : Ranking V, ∑ v, ∑ u ∈ H.neighborFinset v, (if W σ u v then H.degree v else 0) =
       ∑ v, ∑ u ∈ H.neighborFinset v, a u v * H.degree v := by
-    rw [sum_comm]
-    refine sum_congr rfl fun v _ => ?_
-    rw [sum_comm]
-    refine sum_congr rfl fun u _ => ?_
-    rw [← sum_filter, sum_const, smul_eq_mul]
+    sum_ring [a, Finset.card_filter, ite_mul, one_mul, zero_mul]
   have hmem : ∀ u v, H.Adj u v → u ∈ H.neighborFinset u ∪ H.neighborFinset v := fun _ _ huv =>
     mem_union_right _ ((SimpleGraph.mem_neighborFinset _ _ _).2 huv.symm)
   have haS : ∀ u v, H.Adj u v → a u v * (H.degree u + H.degree v) ≥ N := by
@@ -446,20 +443,15 @@ theorem two_mul_sum_liveEdges_step_le :
     have h2 : 2 * (N * liveEdges G s) ≤
         2 * ∑ v, ∑ u ∈ H.neighborFinset v, a u v * H.degree v := by
       calc 2 * (N * liveEdges G s) = ∑ v, ∑ _u ∈ H.neighborFinset v, N := by
-            rw [liveEdges, mul_left_comm, ← SimpleGraph.sum_degrees_eq_twice_card_edges, mul_sum]
-            refine sum_congr rfl fun v _ => ?_
-            rw [sum_const, smul_eq_mul, SimpleGraph.card_neighborFinset_eq_degree, mul_comm]
+            rw [liveEdges, mul_left_comm, ← H.sum_degrees_eq_twice_card_edges]
+            sum_ring [SimpleGraph.card_neighborFinset_eq_degree]
         _ ≤ ∑ v, ∑ u ∈ H.neighborFinset v, a u v * (H.degree u + H.degree v) :=
             sum_le_sum fun v _ => sum_le_sum fun u hu =>
               haS u v ((SimpleGraph.mem_neighborFinset _ _ _).1 hu).symm
         _ = 2 * ∑ v, ∑ u ∈ H.neighborFinset v, a u v * H.degree v := by
             rw [two_mul]
             nth_rewrite 2 [hswap]
-            rw [← sum_add_distrib]
-            refine sum_congr rfl fun v _ => ?_
-            rw [← sum_add_distrib]
-            refine sum_congr rfl fun u _ => ?_
-            ring
+            sum_ring
     omega
   have hsum := sum_le_sum fun σ (_ : σ ∈ univ) => hper σ
   rw [sum_add_distrib, hT, ← mul_sum, sum_const, card_univ, smul_eq_mul] at hsum
@@ -544,11 +536,9 @@ independent set with probability at least `1 - 2 ^ (-t)`. -/
 theorem one_sub_le_toOuterMeasure_maximal_lubyMIS {m : ℕ} (hm : G.edgeFinset.card ≤ 2 ^ m)
     (t : ℕ) :
     1 - (2 ^ t)⁻¹ ≤ (ProbComp.eval (lubyMIS G (m + t + 1))).toOuterMeasure
-        {S | Maximal G.IsIndepSet (S : Set V)} := by
-  rw [tsub_le_iff_right, ← Probability.PMF.toOuterMeasure_add_compl_ennreal
-    (ProbComp.eval (lubyMIS G (m + t + 1))) {S | Maximal G.IsIndepSet (S : Set V)}]
-  gcongr
-  exact toOuterMeasure_not_maximal_lubyMIS_le G hm t
+        {S | Maximal G.IsIndepSet (S : Set V)} :=
+  Probability.PMF.one_sub_le_toOuterMeasure_of_compl_le _ _
+    (toOuterMeasure_not_maximal_lubyMIS_le G hm t)
 
 /-- The success form with `m = ⌈log₂ |E|⌉`: `⌈log₂ |E|⌉ + t + 1` phases suffice. -/
 theorem one_sub_le_toOuterMeasure_maximal_lubyMIS_clog (t : ℕ) :

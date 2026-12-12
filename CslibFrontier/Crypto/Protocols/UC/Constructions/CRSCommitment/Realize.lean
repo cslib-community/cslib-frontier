@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
@@ -71,9 +72,9 @@ simulator or the distinguisher, and this module gives no strict-PPT certificate 
 
 ## Implementation notes
 
-The certificate of `fixedCRSRun` runs the strict-PPT environment directly against a stateful word
-oracle (`IsOraclePPTOn.isPPTOn_runState`) parameterized by the DDH input `F.DDHInput`, keeping its
-state in the flat record `FixedCRSFlat`. On flat records, one activation is an explicit
+The certificate of `fixedCRSRun` runs the strict-PPT environment directly against a stateful
+function oracle (`IsOraclePPTOn.isPPTOn_runState`) parameterized by the DDH input `F.DDHInput`,
+keeping its state in the flat record `FixedCRSFlat`. On flat records, one activation is an explicit
 polynomial-time function of the DDH input, request, record, and one sampled exponent; because the
 CRS triple comes from encoded group elements of `F.DDHInput`, every reply fits in
 `5 * elemLenBound + |encNat q| + 8` bits and each activation grows the encoded state by at most
@@ -94,6 +95,7 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
+open ProbOracleComp (runWith_lowerWith_eq_map_closeEval_runFrom)
 
 open CRSCommitmentInternal
 
@@ -590,7 +592,7 @@ private noncomputable def ddhResources (F : PrimeOrderGroupFamily) (x : F.DDHInp
   6 * F.elemLenBound x.groupParameters +
     2 * (encNat (F.order x.groupParameters)).length + 2 * req.length + 10
 
-/-- Stateful word oracle answering `crsExecWire` queries for `fixedCRSMachine` on `FixedCRSFlat`
+/-- Stateful function oracle answering `crsExecWire` queries for `fixedCRSMachine` on `FixedCRSFlat`
 directly from the DDH input `a.1`. -/
 private noncomputable def fixedCRSOracle (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
     (a : F.DDHInput × List Bool) (req : crsExecWire.Channel × List Bool) :
@@ -693,44 +695,6 @@ private theorem runWith_fixedCRSOracle_lowerQuery (F : PrimeOrderGroupFamily)
   simp only [Function.comp_def, Prod.map_apply, id_eq, List.take_of_length_le hfit,
     crsExecWire.decodeReply_reply]
   rfl
-
-/-- Running a lowered program against a word oracle on `σ` agrees with running it against a closed
-machine `M`, mapped through `toState : M.State → σ`, once every single lowered query agrees. -/
-private theorem runWith_lowerWith_eq_map_closeEval_runFrom {ι α σ : Type} {E : ι → Type}
-    (I : WordInterface E) (limit : ℕ)
-    (oracle : I.Channel × List Bool → StateT σ PMF (List Bool))
-    (M : Machine OracleSpec.empty E) (toState : M.State → σ)
-    (hstep : ∀ q s, ProbOracleComp.runWith oracle (I.lowerQuery limit q) (toState s) =
-      (Machine.closeEval ((M.handle q).run s)).map (Prod.map id toState))
-    (prog : ProbOracleComp E α) (s : M.State) :
-    ProbOracleComp.runWith oracle (prog.lowerWith I limit) (toState s) =
-      (Machine.closeEval (M.runFrom prog s)).map (Prod.map id toState) := by
-  induction prog generalizing s with
-  | pure a =>
-    change ProbOracleComp.runWith oracle (pure a) (toState s) =
-      (Machine.closeEval (pure (a, s))).map (Prod.map id toState)
-    rw [ProbOracleComp.runWith_pure, Machine.closeEval_pure, PMF.pure_map]
-    rfl
-  | liftBind q cont ih =>
-    cases q with
-    | inl k =>
-      have hk : PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ ι) cont =
-          (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
-      rw [hk, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample, Machine.runFrom_bind, Machine.runFrom_sample]
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample,
-        PMF.bind_map, Function.comp_def]
-      rw [PMF.map_bind]
-      exact congrArg (PMF.bind _) (funext fun u => ih u s)
-    | inr eQ =>
-      have hq : PFunctor.FreeM.liftBind (Sum.inr eQ : ℕ ⊕ ι) cont =
-          (ProbOracleComp.query eQ >>= cont) := rfl
-      rw [hq, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_query, Machine.runFrom_bind, Machine.runFrom_query]
-      simp only [ProbOracleComp.runWith_bind, Machine.closeEval_bind]
-      rw [hstep eQ s, PMF.bind_map, PMF.map_bind]
-      exact congrArg (PMF.bind _) (funext fun y => ih y.1 y.2)
 
 /-- The DDH distinguisher `fixedCRSRun F C Z draw` is uniform strict PPT (#8377, #5293) for every
 strict-PPT environment `Z` over `fcomPartyPort` and `crsCommitRealNetPort` and every strict-PPT
@@ -875,9 +839,8 @@ private theorem crsCommit_close_dummy (F : PrimeOrderGroupFamily) (d : ℕ → F
     · simp only [h0, h1, ↓reduceIte] at hle
       exact negligible_of_le negligible_zero hle
     · simp only [h0, h1, ↓reduceIte] at hle
-      have hord : Negligible (fun κ => (F.order (d κ) : ℝ≥0)⁻¹) :=
-        hddh.negligible_expected_inv_order.congr fun κ => by simp [PMF.pure_apply]
-      exact negligible_of_le (hord.add negligible_one_div_two_pow) hle
+      have := hddh.negligible_inv_order
+      negligible using hle
   · simp only [h0, ↓reduceIte] at hle
     exact negligible_of_le ((hddh _ (hD draw hdraw)).add negligible_seven_div_two_pow) hle
 

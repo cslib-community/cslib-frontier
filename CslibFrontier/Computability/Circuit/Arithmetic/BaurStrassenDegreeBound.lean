@@ -19,11 +19,11 @@ public import Mathlib.RingTheory.MvPolynomial.Symmetric.Defs
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Computability.Circuit.WireNumber
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
-import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 import CslibFrontier.Foundations.Data.Nat.Factorial
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Data.Sym.Card
@@ -70,11 +70,16 @@ reverse-mode differentiation theorem of Baur and Strassen [BaurStrassen1983] fro
 * `Cslib.Circuits.Circuit.pow_le_two_pow_three_mul_nonscalarMulCost_of_psum` and
   `Circuit.pow_le_two_pow_three_mul_mulCost_of_psum`: Baur–Strassen's `Ω(n log d)` lower bound
   `d ^ n ≤ 2 ^ (3 * cost)` for a single power sum `∑ i, X i ^ (d + 1)`.
-* `Cslib.Circuits.Circuit.factorial_le_two_pow_nonscalarMulCost_of_esymmTuple`,
-  `Circuit.factorial_le_two_pow_nonscalarMulCost_of_prodSubEval`, and
-  `Circuit.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm`: `Ω(n log n)` lower
-  bounds for `(e_1, …, e_n)`, multipoint evaluation of `∏ i, (a j - X i)`, and any single
-  elementary symmetric polynomial `e_k` (`1 ≤ k < n`).
+* `Cslib.Circuits.Circuit.factorial_le_two_pow_nonscalarMulCost_of_esymmTuple` and
+  `Circuit.factorial_le_two_pow_nonscalarMulCost_of_prodSubEval`: `Ω(n log n)` lower bounds
+  (`n! ≤ 2 ^ c.nonscalarMulCost`) for `(e_1, …, e_n)` and multipoint evaluation of
+  `∏ i, (a j - X i)`.
+* `Cslib.Circuits.Circuit.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm` and
+  `Circuit.half_min_mul_log_le_three_mul_nonscalarMulCost_of_esymm`: standalone division-free
+  `Ω(m log m)` lower bounds (`m! ≤ 2 ^ (3 * c.nonscalarMulCost)` and
+  `(m / 2) * Nat.log 2 (m / 2) ≤ 3 * c.nonscalarMulCost`, which is `0` for `m ≤ 3`, where
+  `m = min k (n - k)`) for a single elementary symmetric polynomial `e_k` (`1 ≤ k < n`);
+  Corollary 2 of [BaurStrassen1983] (`Ω(n log m)`) is out of scope of this module.
 
 ## References
 
@@ -1193,9 +1198,7 @@ private theorem mem_setGraphSubalgebra_insert_iff {K : Type*} [CommRing K]
           ∑ xy : Fin (N₁ + 1) × Fin (N₂ + 1),
             ((p₁ xy.1 : Polynomial _) * (p₂ xy.2 : Polynomial _)) *
               Polynomial.monomial 1 v ^ ((xy.1 : ℕ) + (xy.2 : ℕ)) := by
-        refine Finset.sum_congr rfl fun xy _ => by
-          rw [pow_add]
-          ring
+        sum_ring [pow_add]
       rw [hrewrite]
       trans ∑ x : Fin (N₁ + N₂ + 1),
           ∑ xy : Fin (N₁ + 1) × Fin (N₂ + 1),
@@ -1252,9 +1255,7 @@ private noncomputable def setGraphEvalMap (K : Type*) [Field K] {n : ℕ}
     change ∑ j : Fin (t + 1), ↑((a + b) j) * v ^ (j : ℕ) =
       (∑ j : Fin (t + 1), ↑(a j) * v ^ (j : ℕ)) +
         ∑ j : Fin (t + 1), ↑(b j) * v ^ (j : ℕ)
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Pi.add_apply, Submodule.coe_add, add_mul]
+    sum_ring [Pi.add_apply, Submodule.coe_add]
   map_smul' r a := Subtype.ext <| by
     change ∑ j : Fin (t + 1), ↑((r • a) j) * v ^ (j : ℕ) =
       r • ∑ j : Fin (t + 1), ↑(a j) * v ^ (j : ℕ)
@@ -2272,22 +2273,13 @@ private theorem aeval_linear_eq_zero_imp {K : Type*} [Field K] {n : ℕ}
   let L : Fin n → MvPolynomial (Fin n) K := fun j => ∑ r : Fin n, C (J⁻¹ j r) * X r
   have hinv := Matrix.mul_nonsing_inv J (IsUnit.mk0 _ hJ)
   have hcomp_L (i : Fin n) : aeval L (∑ j : Fin n, C (J i j) * X j) = X i := by
-    rw [map_sum]
-    simp only [map_mul, aeval_C, MvPolynomial.algebraMap_eq, aeval_X, L, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    have hsum_r (r : Fin n) :
-        ∑ j : Fin n, C (J i j) * (C (J⁻¹ j r) * X r) = (if i = r then 1 else 0) * X r := by
-      have hid : ∑ j : Fin n, J i j * J⁻¹ j r = if i = r then 1 else 0 := by
-        simpa [Matrix.mul_apply, Matrix.one_apply] using congrFun (congrFun hinv i) r
-      have hl : ∑ j : Fin n, C (J i j) * (C (J⁻¹ j r) * X r) =
-          C (∑ j : Fin n, J i j * J⁻¹ j r) * X r := by
-        simp_rw [← mul_assoc, ← map_mul, ← Finset.sum_mul, ← map_sum]
-      rw [hl, hid]
-      split_ifs <;> simp
-    rw [Finset.sum_congr rfl fun r _ => hsum_r r, Finset.sum_eq_single i]
-    · simp
-    · intro r _ hri; simp [Ne.symm hri]
-    · exact fun hmem => absurd (Finset.mem_univ i) hmem
+    have hswap : aeval L (∑ j : Fin n, C (J i j) * X j) =
+        ∑ r : Fin n, C (∑ j : Fin n, J i j * J⁻¹ j r) * X r := by
+      sum_ring [map_sum, map_mul, aeval_C, MvPolynomial.algebraMap_eq, aeval_X, L]
+    have hid (r : Fin n) : ∑ j : Fin n, J i j * J⁻¹ j r = if i = r then 1 else 0 := by
+      simpa [Matrix.mul_apply, Matrix.one_apply] using congrFun (congrFun hinv i) r
+    rw [hswap]
+    simp [hid]
   have h0 := congrArg (aeval L) hg
   rw [map_zero, ← AlgHom.comp_apply, MvPolynomial.comp_aeval] at h0
   simpa [Function.comp_def, hcomp_L, MvPolynomial.aeval_X_left_apply] using h0
@@ -2402,7 +2394,8 @@ private theorem smoothFiber_linearIndependent {K : Type*} [Field K] {n D : ℕ}
       MvPolynomial.eval (pts a₀) (h a) •
         aeval (fun i => homogeneousComponent 1 (τ (q i))) (homogeneousComponent k_min (Q a)) := by
     have hlow := homogeneousComponent_aeval_lower (fun i => τ (q i)) hq_zero (Q a) k_min (hk_le a)
-    rw [MvPolynomial.homogeneousComponent_mul hlow.1 (τ (h a)), MvPolynomial.coeff_zero_shift,
+    rw [Cslib.ForMathlib.MvPolynomial.homogeneousComponent_mul hlow.1 (τ (h a)),
+      MvPolynomial.coeff_zero_shift,
       hlow.2]
   simp_rw [hterm, h, lagrangeSeparator_eval] at hhom_k
   rw [Finset.sum_eq_single a₀] at hhom_k
@@ -4078,11 +4071,8 @@ private theorem esymmSpecMatrix_det_ne_zero_gt {L : Type*} [Field L] {n k : ℕ}
         (esymmSpecG (n := n) (k := k) a b).coeff (r.val + 1) = (Q1 * H_b b).coeff r.val := by
       dsimp only [esymmSpecG, Q1, H_b]
       rw [ite_eq_right hk_gt, mul_assoc, Polynomial.coeff_X_mul]
-    dsimp only [H_sum]
-    rw [Finset.mul_sum]
-    have heq2 : ∑ b : Fin m0, Q1 * (Polynomial.C (μ b) * H_b b) =
-        ∑ b : Fin m0, Polynomial.C (μ b) * (Q1 * H_b b) :=
-      Finset.sum_congr rfl fun b _ => by ring
+    have heq2 : Q1 * H_sum = ∑ b : Fin m0, Polynomial.C (μ b) * (Q1 * H_b b) := by
+      sum_ring [H_sum]
     rw [heq2, Polynomial.finsetSum_coeff]
     simpa [Polynomial.coeff_C_mul, hG_eq] using hr
   have hQ1_0 : Q1.coeff 0 = 1 := by
@@ -4136,9 +4126,12 @@ private theorem esymmSpecMatrix_det_ne_zero_gt {L : Type*} [Field L] {n k : ℕ}
   · intro hmem
     exact absurd (Finset.mem_univ b) hmem
 
-/-- **Baur–Strassen `Ω(m log m)` lower bound for a single elementary symmetric polynomial**:
-for any integral domain `K` of arbitrary characteristic and any `1 ≤ k < n`, any arithmetic circuit
-computing `esymm (Fin n) K k` satisfies `(min k (n - k))! ≤ 2 ^ (3 * c.nonscalarMulCost)`. -/
+/-- Standalone division-free `Ω(m log m)` nonscalar multiplication lower bound for a single
+elementary symmetric polynomial, where `m = min k (n - k)`. Over any integral domain `K` of
+arbitrary characteristic and any `1 ≤ k < n`, any arithmetic circuit computing `esymm (Fin n) K k`
+satisfies `(min k (n - k))! ≤ 2 ^ (3 * c.nonscalarMulCost)`. Note that for fixed `k` (such as
+`k = 3`, where [BaurStrassen1983] eq. (16) gives `(n - 2) / 3`) this yields only a constant bound
+(trivial `1 ≤ 2 ^ (3 * cost)` at `k = 1`); Corollary 2's `Ω(n log m)` bound is out of scope. -/
 theorem Circuit.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm {K : Type*}
     [CommRing K] [IsDomain K] {n m k : ℕ} (hk1 : 1 ≤ k) (hk2 : k < n)
     (c : Circuit (arithSignature K) n m) (j : Fin m)
@@ -4208,8 +4201,10 @@ theorem Circuit.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm {K 
   have hbound := c'.smoothFiber_card_le_two_pow_nonscalarMulCost_outputs id pts hpts val hp_val hjac
   exact hbound.trans (Nat.pow_le_pow_right (by omega) hc'_ns)
 
-/-- **Baur–Strassen lower bound on total multiplications (`ArithOp.mulCost`) for a single
-elementary symmetric polynomial** `esymm (Fin n) K k` (`1 ≤ k < n`). -/
+/-- Standalone division-free `Ω(m log m)` lower bound on total multiplications (`ArithOp.mulCost`)
+for a single elementary symmetric polynomial `esymm (Fin n) K k` (`1 ≤ k < n`), where
+`m = min k (n - k)`. For fixed `k` this is a constant bound (trivial at `k = 1`); Corollary 2 of
+[BaurStrassen1983] (`Ω(n log m)`) is out of scope. -/
 theorem Circuit.factorial_min_le_two_pow_three_mul_mulCost_of_esymm {K : Type*} [CommRing K]
     [IsDomain K] {n m k : ℕ} (hk1 : 1 ≤ k) (hk2 : k < n)
     (c : Circuit (arithSignature K) n m) (j : Fin m)
@@ -4218,8 +4213,10 @@ theorem Circuit.factorial_min_le_two_pow_three_mul_mulCost_of_esymm {K : Type*} 
   (c.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm hk1 hk2 j hc).trans
     (Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_left 3 c.nonscalarMulCost_le_mulCost))
 
-/-- Asymptotic `Ω(m log m)` nonscalar multiplication lower bound for `esymm (Fin n) K k`:
-`(m / 2) * Nat.log 2 (m / 2) ≤ 3 * c.nonscalarMulCost`, where `m = min k (n - k)`. -/
+/-- Standalone division-free `Ω(m log m)` nonscalar multiplication lower bound for
+`esymm (Fin n) K k`: `(m / 2) * Nat.log 2 (m / 2) ≤ 3 * c.nonscalarMulCost`, where
+`m = min k (n - k)`. This evaluates to `0` for `m ≤ 3` (including `k = 3`, where
+[BaurStrassen1983] eq. (16) gives `(n - 2) / 3`); Corollary 2 (`Ω(n log m)`) is out of scope. -/
 theorem Circuit.half_min_mul_log_le_three_mul_nonscalarMulCost_of_esymm {K : Type*} [CommRing K]
     [IsDomain K] {n m k : ℕ} (hk1 : 1 ≤ k) (hk2 : k < n)
     (c : Circuit (arithSignature K) n m) (j : Fin m)
@@ -4237,8 +4234,10 @@ theorem Circuit.half_min_mul_log_le_three_mul_nonscalarMulCost_of_esymm {K : Typ
             c.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm hk1 hk2 j hc
     exact (Nat.le_log_of_pow_le Nat.one_lt_two hpow).trans_eq (Nat.log_pow Nat.one_lt_two _)
 
-/-- Asymptotic `Ω(m log m)` total-multiplication lower bound for `esymm (Fin n) K k`:
-`(m / 2) * Nat.log 2 (m / 2) ≤ 3 * c.program.cost ArithOp.mulCost`, where `m = min k (n - k)`. -/
+/-- Standalone division-free `Ω(m log m)` total-multiplication lower bound for `esymm (Fin n) K k`:
+`(m / 2) * Nat.log 2 (m / 2) ≤ 3 * c.program.cost ArithOp.mulCost`, where `m = min k (n - k)`.
+This evaluates to `0` for `m ≤ 3`; Corollary 2 of [BaurStrassen1983] (`Ω(n log m)`) is out of
+scope. -/
 theorem Circuit.half_min_mul_log_le_three_mul_mulCost_of_esymm {K : Type*} [CommRing K]
     [IsDomain K] {n m k : ℕ} (hk1 : 1 ≤ k) (hk2 : k < n)
     (c : Circuit (arithSignature K) n m) (j : Fin m)

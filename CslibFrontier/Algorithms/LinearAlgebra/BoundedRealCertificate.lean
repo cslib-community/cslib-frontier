@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Analysis.ODE.BoundedReal
 public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
 import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Matrix.Integer
 
 /-!
@@ -360,10 +361,8 @@ theorem transferFunction_mulVec_apply (h : G.pointOk ⟨0, none⟩ w.ω = true) 
     (G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I) *ᵥ w.vec m) i =
       toComplex (w.response G i) / aeval (((w.ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs) := by
   obtain ⟨hc, -, hχ, -, -⟩ := G.pointOk_sound h
-  simp only [mulVec, dotProduct, response, map_sum, Finset.sum_div]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [G.transferFunction_apply_eq hc hχ, map_mul, ← aeval_evalImag, vec_eq]
-  ring
+  sum_ring [mulVec, dotProduct, response, map_sum, div_eq_mul_inv,
+    G.transferFunction_apply_eq hc hχ, map_mul, ← aeval_evalImag, vec_eq]
 
 /-- **Exact gain at a witness point.** If `i ω I - A` passes `pointOk`, then it is invertible and
 `‖H(i ω) v‖² = ‖χ(i ω) H(i ω) v‖² / Q(ω²)`, computed exactly over `ℚ(i)`. -/

@@ -107,7 +107,6 @@ theorem implFillLoop_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound) :
         have hxor_a : litCodeBy Fin.val a ^^^ 1 = (litEquiv G.n a.negate).val :=
           litCodeBy_xor_one Fin.val a
         have ha_lt := (litEquiv G.n a.negate).isLt
-        refine WP.exists_execWithin ?_
         rcases rest with _ | ⟨b, _ | _⟩
         · simp only [List.length_cons, List.length_nil] at hlen_p
           wram_exec * [implFillBody, hc1, hpR, hi, hlen_p, hmem_a, hxor_a]

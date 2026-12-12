@@ -132,7 +132,7 @@ theorem stepTweak_injective {k n : ℕ} (hn : n ≤ 2 ^ k) {t t' : ℕ}
 /-- The word simulator `oneHotSimWord` runs in uniform strict PPT in unary `(1^k, 1^n)`. -/
 theorem isPPTOn_oneHotSimWord :
     IsPPTOn (encProd encUnary encUnary) encBits (fun (k, n) => oneHotSimWord k n) := by
-  ppt [oneHotSimWord]
+  realize_ppt [oneHotSimWord]
 
 /-- Real obliviousness experiment at parameter `k`: run `B.choose ()` to obtain `(x, st)`; if
 `x.length = width k + 1`, play `BinaryToOneHot.realGame` with `CCR.atLevel hash k` and
@@ -271,7 +271,7 @@ private def stepCont (hash : List Bool → List Bool → List Bool)
   ⟨⟨st.pos.step + 1, nextHot⟩, nextEval, st.ciphertexts ++ [ct]⟩
 
 private def wordStep (hash : List Bool → List Bool → List Bool)
-    (p : StepInput) (st : StepState) : WordOracleComp Unit StepState := do
+    (p : StepInput) (st : StepState) : FunctionOracleComp Unit StepState := do
   let rShort ← List.take (p.params.secParam + 2) <$>
     ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), stepReq p st)
   pure (stepCont hash p st rShort)
@@ -511,33 +511,19 @@ include hh hw hpow in
 private theorem isOraclePPTOn_iterateWordStep :
     IsOraclePPTOn encStepInput encStepState
       (fun p => OracleComp.iterate (width p.params.secParam) (wordStep hash p) (wordInit p)) := by
-  have hcount : ComputableInPolyTime (fun p : StepInput => width p.params.secParam)
-      encStepInput encUnary := hw.comp (by polytime)
-  have hinit : ComputableInPolyTime wordInit encStepInput encStepState := by
-    unfold wordInit
-    polytime [BitString.listRow]
-  have hstep : IsOraclePPTOn (encProd encStepInput encStepState) encStepState
-      (fun pair => wordStep hash pair.1 pair.2) := by
-    unfold wordStep
-    exact IsOraclePPTOn.bind_with
-      (IsOraclePPTOn.query_take () stepReq_polyTime (by polytime))
-      (stepCont_polyTime hh).isOraclePPTOn
+  have _ := stepReq_polyTime
+  have _ := stepCont_polyTime hh
   have hk_poly : PolyBounded (fun p : StepInput => (encStepInput p).length)
-      (fun p => p.params.secParam) :=
-    PolyBounded.self.mono fun p => by
-      enc_len [encStepInput_apply, encStepInputFields, encStepParams_apply, encStepParamsFields]
+      (fun p => p.params.secParam) := by growth_poly
   have h2w : PolyBounded (fun p : StepInput => (encStepInput p).length)
       (fun p => 2 ^ width p.params.secParam) :=
     PolyBounded.of_polynomiallyBounded_comp (p := fun k => 2 ^ width k) hpow hk_poly
-  have hw_poly : PolyBounded (fun p : StepInput => (encStepInput p).length)
-      (fun p => width p.params.secParam) := h2w.mono fun p => Nat.lt_two_pow_self.le
-  have hsize : PolyBounded (fun p : StepInput => (encStepInput p).length) (fun p =>
-      4 * width p.params.secParam + 4 * 2 ^ width p.params.secParam +
-        6 * (2 * 2 ^ width p.params.secParam * (2 * (p.params.secParam + 2) + 1)) + 9) := by
-    growth_poly [h2w, hw_poly, hk_poly]
-  exact (IsOraclePPTOn.iterateWith_spec hcount hinit hstep StepInv
+  exact (IsOraclePPTOn.iterateWith_spec (by realize_ppt)
+    (by realize_ppt [wordInit, BitString.listRow])
+    (by realize_ppt [wordStep]) StepInv
     stepInv_init (fun p i st _ hst next hnext => stepInv_step hash p i st hst next hnext)
-    hsize (fun p i st hi hst => length_encStepState_le width p i hi st hst)).1
+    (by growth_poly [h2w, hk_poly])
+    (fun p i st hi hst => length_encStepState_le width p i hi st hst)).1
 
 include hh hw hpow in
 /-- **Uniform strict oracle-PPT efficiency of `oneHotReduction`.** Whenever `hash` is
@@ -550,8 +536,7 @@ theorem isOraclePPT_oneHotReduction {σ : Type} {encσ : σ ↪ List Bool}
     IsOraclePPT encBool (oneHotReduction hash width B) := by
   have _ := (isOraclePPTOn_iterateWordStep hh hw hpow).preprocess
     (input := encProd (encProd (encProd encUnary encBits) (encProd encBits encσ)) encBits)
-    (prepare := fun q : ((ℕ × List Bool) × (List Bool × σ)) × List Bool =>
-      (⟨⟨q.1.1.1, q.1.2.1⟩, q.2⟩ : StepInput)) (by realize_ppt)
+    (prepare := fun p => ⟨⟨p.1.1.1, p.1.2.1⟩, p.2⟩) (by realize_ppt)
   exact IsOraclePPTOn.isOraclePPT (by realize_ppt [oneHotReduction])
 
 end Efficiency
@@ -788,7 +773,7 @@ private theorem run_wordStep_step (hash : List Bool → List Bool → List Bool)
     let nextE := evalStep (hashAt (CCR.atLevel hash k) (stepTweak k) t) x_t aNew ct prev.2
     let nextLabels := (stepCont hash ⟨⟨k, x⟩, A⟩ st (labelBits (O q))).evalLabels
     ProbOracleComp.run (wordStep hash ⟨⟨k, x⟩, A⟩ st)
-        ((CCR.codec k).wordOracle fun q => pure (O q)) =
+        ((CCR.codec k).functionOracle fun q => pure (O q)) =
       pure ⟨⟨t + 1, finIdx (BitString.ofList (t + 2) x)⟩,
         nextLabels, List.ofFn fun i : Fin (t + 1) =>
           labelBits ((Fin.snoc (α := fun _ => _) prev.1 ct) i)⟩ ∧
@@ -810,11 +795,11 @@ private theorem run_wordStep_step (hash : List Bool → List Bool → List Bool)
     · rw [show List.ofFn q.tweak = BitString.lowBits k t from by
         simp [q, stepTweak, BitString.ofFn_ofList (BitString.length_lowBits k t)]]
   have hrun : ProbOracleComp.run (wordStep hash ⟨⟨k, x⟩, A⟩ st)
-      ((CCR.codec k).wordOracle fun q => pure (O q)) =
+      ((CCR.codec k).functionOracle fun q => pure (O q)) =
       pure (stepCont hash ⟨⟨k, x⟩, A⟩ st (labelBits (O q))) := by
     simp only [wordStep, ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query,
       ProbOracleComp.run_pure]
-    rw [hreq, CCR.wordOracle_codec_encodeQuery, map_pure, pure_bind,
+    rw [hreq, CCR.functionOracle_codec_encodeQuery, map_pure, pure_bind,
       List.take_of_length_le (length_labelBits _).le]
   obtain ⟨hysM, hotherSum⟩ := stepYsMasked_otherSum hash k t x_t prev.2 st.evalLabels hstLen hstMap
   have hr : ((labelBits (O q) ++ List.replicate (k + 2) false).take (k + 2)) = labelBits (O q) := by
@@ -890,7 +875,7 @@ private theorem run_iterate_wordStep (hash : List Bool → List Bool → List Bo
     ∃ evalLabels : List (List Bool),
       ProbOracleComp.run
           (OracleComp.iterate c (wordStep hash ⟨⟨k, x⟩, A⟩) (wordInit ⟨⟨k, x⟩, A⟩))
-          ((CCR.codec k).wordOracle fun q => pure (O q)) =
+          ((CCR.codec k).functionOracle fun q => pure (O q)) =
         pure ⟨⟨c, finIdx (BitString.ofList (c + 1) x)⟩,
           evalLabels, List.ofFn fun i : Fin c => labelBits (typed.1 i)⟩ ∧
       evalLabels.length = 2 ^ (c + 1) ∧

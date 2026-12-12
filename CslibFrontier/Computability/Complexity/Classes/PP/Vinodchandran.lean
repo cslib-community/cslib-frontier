@@ -28,6 +28,8 @@ import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Threshold
 import CslibFrontier.Computability.Complexity.Classes.Sparse.Meyer
 import CslibFrontier.Computability.Complexity.Classes.Sparse.Turing
+import CslibFrontier.Foundations.Data.List.GetD
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Computability.Complexity.Classes.Toda
 import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
 import CslibFrontier.Computability.Complexity.CookLevin.Counting
@@ -418,18 +420,16 @@ private theorem length_encSumCheckQuery_le {x : SharpSATTarget} {p : ℕ} {r : L
   have hlist : (encList encUnary (r ++ [u])).length ≤
       2 * ((n + 1) * scPrimeUpper x.formula) + (n + 1) := by
     rw [length_encList]
-    have hsum := List.sum_le_length_nsmul
-      ((r ++ [u]).map fun a => 2 * (encUnary a).length + 1) (2 * scPrimeUpper x.formula + 1)
-      fun y hy => by
-        obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hy
-        simp only [encUnary_apply, List.length_replicate]
-        rcases List.mem_append.1 ha with ha | ha
-        · have := hr a ha
-          omega
-        · rw [List.mem_singleton.1 ha]
-          omega
-    simp only [List.length_map, List.length_append, List.length_singleton, smul_eq_mul] at hsum
-    exact (hsum.trans (Nat.mul_le_mul_right _ (by omega : r.length + 1 ≤ n + 1))).trans_eq (by ring)
+    refine (List.sum_map_le_length_mul (c := 2 * scPrimeUpper x.formula + 1) fun a ha => ?_).trans
+      ?_
+    · simp only [encUnary_apply, List.length_replicate]
+      rcases List.mem_append.1 ha with ha | ha
+      · have := hr a ha
+        omega
+      · rw [List.mem_singleton.1 ha]
+        omega
+    · simp only [List.length_append, List.length_singleton, Nat.cast_id]
+      exact (Nat.mul_le_mul_right _ (by omega : r.length + 1 ≤ n + 1)).trans_eq (by ring)
   rw [encSumCheckQuery_apply, encSumCheckQueryFields, length_encProd, length_encProd,
     length_encProd]
   simp only [encUnary_apply, List.length_replicate, scQueryBoundPoly, Polynomial.eval_mul,
@@ -815,7 +815,7 @@ private theorem scSound_badPrime_sum {φ : CNF ℕ} {Δ : ℕ} (hΔ_pos : 0 < Δ
         simpa only [scPrimeCount, List.length_ofFn] using
           BitString.binaryValue_lt_two_pow (List.ofFn u)
       have hlt : BitString.binaryValue (List.ofFn u) < ps.length := hlt_k.trans_le hk_len
-      rwa [List.getD_eq_getElem _ _ hlt, ← List.getD_eq_getElem ps 2 hlt]
+      rwa [List.getD_congr_default hlt _ 2]
     · exact List.ofFn_injective (BitString.binaryValue_injective_of_length_eq
         (by rw [List.length_ofFn, List.length_ofFn]) (congrArg Fin.val huv))
   have h6m : 6 * φ.numVars ≤ 2 ^ scPrimeBits φ := by

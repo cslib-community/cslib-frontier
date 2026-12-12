@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.AssignmentLabels
-public import
-  CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeEncode
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Tactic.Space
 
@@ -29,21 +28,17 @@ namespace Cslib.TreeEval.Ary.Packed.AssignmentLabels
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
 open Turing.MultiTapePTM.BlockComputation.Encoding
 
-/-- Actual binary assignment limit, counter, stride, requested width and child index. -/
-@[expose] noncomputable def encArgs : Args ↪ List Bool :=
-  encProd encNat (encProd encNat (encProd encNat (encProd encNat encNat)))
+/-- Binary assignment limit, counter, stride, requested width and child index, in that order;
+the first four fields are framed. -/
+enc_structure encArgs : Args where
+  limit : encNat, counter : encNat, stride : encNat, width : encNat, child : encNat
 
 /-- Extract a child label in native space linear in its actual encoded arguments. The binary
 limit pays the source word; binary widths alone cannot allocate a list of their numeric size. -/
 theorem label_inSpace : ComputableInSpace label encArgs (encList encBool)
     (fun a => (encArgs a).length) := by
   have := NativeEncode.word_inSpace
-  have := budget_comp_linear (encIn := encArgs) (Bs := fun a => (encArgs a).length)
-    (listDrop encBool)
-    (f := fun a : Args => (NativeEncode.word a.1 a.2.1, a.2.2.2.2 * a.2.2.1)) (by space)
-  exact (budget_comp_linear (listTake encBool)
-    (f := fun a : Args => ((NativeEncode.word a.1 a.2.1).drop (a.2.2.2.2 * a.2.2.1), a.2.2.2.1))
-    (by space)).of_enc_eq fun ⟨_, _, _, _, _⟩ => rfl
+  space [label]
 
 /-- The extracted label is available as raw bits for canonical block-label checking. -/
 theorem label_bits_inSpace : ComputableInSpace label encArgs encBits

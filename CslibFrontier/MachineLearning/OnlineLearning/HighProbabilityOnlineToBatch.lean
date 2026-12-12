@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Probability.AzumaPi
 public import CslibFrontier.MachineLearning.LossMinimization.Basic
+import CslibFrontier.Foundations.Probability.BernsteinPi
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.MeasureTheory.Integral.Prod
 
@@ -17,8 +18,11 @@ import Mathlib.MeasureTheory.Integral.Prod
 
 Run an online learner on an i.i.d. sample `S = (z₀, …, z_{T-1})` from `D`. In round `t` it
 commits to a loss function `f t S` that depends only on the examples before round `t`, and then
-suffers the online loss `f t S (S t)`. If every `f t S` takes values in `[a, b]`, then with
-probability at least `1 - δ`
+suffers the online loss `f t S (S t)`.
+
+## Azuma–Hoeffding bounds
+
+If every `f t S` takes values in `[a, b]`, then with probability at least `1 - δ`
 
   `(1 / T) ∑ t, ∫ f t S dD ≤ (1 / T) ∑ t, f t S (S t) + (b - a) √(ln (1 / δ) / (2 T))`
 
@@ -26,17 +30,40 @@ probability at least `1 - δ`
 differences of the natural filtration of the sample, and Hoeffding's lemma bounds each of them on
 an interval of length `b - a`. The Azuma–Hoeffding inequality under a product measure
 (`ProbabilityTheory.measure_sum_ge_le_pi`) then bounds their sum. This is the conversion of
-[CesaBianchiConconiGentile2004] for bounded losses; there the loss range is `[0, 1]` and the
-deviation term comes from Azuma's inequality (locator and constant unverified).
+[CesaBianchiConconiGentile2004, Section II, Proposition 1] for bounded losses (there the loss range
+is `[0, 1]` and the deviation term comes from Azuma's inequality; Section III applies the
+conversion to the kernel Perceptron).
+
+## Variance-sensitive Bernstein bounds
+
+If each `f t S` also has conditional variance `∫ z, (f t S z - ∫ z', f t S z' ∂D)² ∂D ≤ s2 t`,
+the product-filtration Bernstein bound (`ProbabilityTheory.measure_sum_gt_sqrt_add_le_pi`) refines
+the worst-case sub-Gaussian deviation to
+
+  `(1 / T) ∑ t, ∫ f t S dD ≤ (1 / T) ∑ t, f t S (S t) +
+    (1 / T) √(2 (∑ t, s2 t) ln (1 / δ)) + 2 (b - a) ln (1 / δ) / (3 T)`
+
+(`measureReal_average_integral_gt_le_bernstein`). Under a uniform variance bound `s2` across
+rounds, the leading deviation term scales with `√(2 s2 ln (1 / δ) / T)` instead of
+`(b - a) √(ln (1 / δ) / (2 T))`; in the zero-variance regime `s2 = 0`, this bound (driven by
+`ProbabilityTheory.measure_sum_gt_sqrt_add_le_pi`) reduces to `2 (b - a) ln (1 / δ) / (3 T)`.
+
+## Iterates and convex losses
 
 For the iterates `w t S` of an online learner and a loss `ℓ` with values in `[a, b]`, the
-average true risk `(1 / T) ∑ t, L_D (w t S)` is at most the average online loss plus the same
-deviation term (`measureReal_average_trueRisk_gt_le`). For convex losses, Jensen's inequality
-turns a regret bound into a bound on the true risk of the average iterate
-(`measureReal_trueRisk_average_gt_le`). If the regret against `u ∈ K` is at most `R` on every
-sample and `|ℓ w z - ℓ u z| ≤ c` for `w ∈ K`, then with probability at least `1 - δ`
+average true risk `(1 / T) ∑ t, L_D (w t S)` is bounded by the average online loss plus the
+corresponding Azuma–Hoeffding (`measureReal_average_trueRisk_gt_le`) or Bernstein
+(`measureReal_average_trueRisk_gt_le_bernstein`) deviation term. For convex losses, Jensen's
+inequality turns a worst-case regret bound `R` against `u ∈ K` (with `|ℓ w z - ℓ u z| ≤ c` on `K`)
+into an excess true risk bound for the average iterate:
 
-  `L_D ((1 / T) ∑ t, w t S) ≤ L_D u + R / T + c √(2 ln (1 / δ) / T)`.
+  `L_D ((1 / T) ∑ t, w t S) ≤ L_D u + R / T + c √(2 ln (1 / δ) / T)`
+
+(`measureReal_trueRisk_average_gt_le`), or with conditional excess-loss variance at most `s2`,
+
+  `L_D ((1 / T) ∑ t, w t S) ≤ L_D u + R / T + √(2 s2 ln (1 / δ) / T) + 4 c ln (1 / δ) / (3 T)`
+
+(`measureReal_trueRisk_average_gt_le_bernstein`).
 
 The in-expectation conversion uses only that `w t S` does not depend on `S t`. Here `f t S`
 must not depend on any of the examples `S t, S (t + 1), …`, so that the differences form a
@@ -47,18 +74,26 @@ martingale. The faster rates for strongly convex losses and running time are not
 * `Cslib.MachineLearning.OnlineLearning.hasSubgaussianMGF_sum_integral_sub`: the sum of the
   differences between expected and online losses is sub-Gaussian.
 * `Cslib.MachineLearning.OnlineLearning.measureReal_sum_integral_gt_le`,
-  `Cslib.MachineLearning.OnlineLearning.measureReal_average_integral_gt_le`: the high-probability
-  conversion in sum and average form.
-* `Cslib.MachineLearning.OnlineLearning.measureReal_average_trueRisk_gt_le`: the form for the
-  true risks of the iterates of an online learner.
-* `Cslib.MachineLearning.OnlineLearning.measureReal_trueRisk_average_gt_le`: the bound for the
-  average iterate under a convex loss and a regret bound.
+  `Cslib.MachineLearning.OnlineLearning.measureReal_average_integral_gt_le`: the Azuma–Hoeffding
+  high-probability conversion in sum and average form.
+* `Cslib.MachineLearning.OnlineLearning.measureReal_average_trueRisk_gt_le`: the Azuma–Hoeffding
+  form for the true risks of the iterates of an online learner.
+* `Cslib.MachineLearning.OnlineLearning.measureReal_sum_integral_gt_le_bernstein`,
+  `Cslib.MachineLearning.OnlineLearning.measureReal_average_integral_gt_le_bernstein`: the
+  Bernstein conversion in sum and average form with per-round variance bounds `s2 t`.
+* `Cslib.MachineLearning.OnlineLearning.measureReal_average_trueRisk_gt_le_bernstein`: the
+  Bernstein form for the true risks of an online learner's iterates under uniform conditional
+  variance `s2`.
+* `Cslib.MachineLearning.OnlineLearning.measureReal_trueRisk_average_gt_le`,
+  `Cslib.MachineLearning.OnlineLearning.measureReal_trueRisk_average_gt_le_bernstein`: excess true
+  risk bounds for the average iterate under a convex loss and a regret bound.
 
 ## References
 
 * [N. Cesa-Bianchi, A. Conconi, C. Gentile, *On the generalization ability of on-line learning
   algorithms*][CesaBianchiConconiGentile2004]
 * [K. Azuma, *Weighted sums of certain dependent random variables*][Azuma1967]
+* [D. A. Freedman, *On tail probabilities for martingales*][Freedman1975]
 -/
 
 public section
@@ -69,6 +104,8 @@ open scoped NNReal
 namespace Cslib.MachineLearning.OnlineLearning
 
 variable {Z : Type*} [MeasurableSpace Z] {D : Measure Z} [IsProbabilityMeasure D] {T : ℕ}
+
+/-! ### Azuma–Hoeffding bounds -/
 
 /-- If `f t S` depends only on the examples before round `t` and takes values in `[a, b]`, the sum
 of the differences `∫ f t S dD - f t S (S t)` between expected and online losses has a
@@ -167,6 +204,165 @@ theorem measureReal_average_trueRisk_gt_le {W : Type*} [MeasurableSpace W] {ℓ 
     (fun t => hℓ.comp (((hwm t).comp measurable_fst).prodMk measurable_snd))
     (fun t s hts S z => by simp only [hfresh t s hts]) hab hδ hδ1
 
+/-! ### Variance-sensitive Bernstein bounds -/
+
+/-- **Bernstein online-to-batch conversion, sum form**: if `f t S` depends only on examples before
+round `t`, takes values in `[a, b]` (`a ≤ b`), and has conditional variance at most `s2 t ≥ 0`
+under `D`, then with probability at least `1 - δ` (`δ ∈ (0, 1]`),
+`∑ t, ∫ f t S dD ≤ ∑ t, f t S (S t) + √(2 (∑ t, s2 t) ln (1 / δ)) + 2 (b - a) ln (1 / δ) / 3`. -/
+theorem measureReal_sum_integral_gt_le_bernstein {f : Fin T → (Fin T → Z) → Z → ℝ}
+    (hf : ∀ t, Measurable (Function.uncurry (f t)))
+    (hfresh : ∀ t s, t ≤ s → ∀ S z, f t (Function.update S s z) = f t S)
+    {a b : ℝ} (hab_le : a ≤ b) (hab : ∀ t S z, f t S z ∈ Set.Icc a b)
+    {s2 : Fin T → ℝ} (hσ : ∀ t, 0 ≤ s2 t)
+    (hvar : ∀ t S, ∫ z, (f t S z - ∫ z', f t S z' ∂D) ^ 2 ∂D ≤ s2 t)
+    {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ ≤ 1) :
+    let L := log (1 / δ)
+    (Measure.pi fun _ : Fin T => D).real
+      {S | ∑ t, f t S (S t) + √(2 * (∑ t, s2 t) * L) + 2 * (b - a) * L / 3 <
+        ∑ t, ∫ z, f t S z ∂D} ≤ δ := by
+  intro L
+  have hint_f (t : Fin T) (S : Fin T → Z) : Integrable (f t S) D :=
+    Integrable.of_mem_Icc a b ((hf t).comp (measurable_const.prodMk measurable_id)).aemeasurable
+      (Filter.Eventually.of_forall (hab t S))
+  set Y : Fin T → (Fin T → Z) → ℝ := fun t S => ∫ z, f t S z ∂D - f t S (S t)
+  have hY_meas (t : Fin T) : Measurable (Y t) :=
+    (hf t).stronglyMeasurable.integral_prod_right'.measurable.sub
+      ((hf t).comp (measurable_id.prodMk (measurable_pi_apply t)))
+  have hY_Icc (t : Fin T) (S : Fin T → Z) (z : Z) :
+      Y t (Function.update S t z) ∈ Set.Icc (a - b) (b - a) := by
+    simp only [Y, hfresh t t le_rfl, Function.update_self, Set.mem_Icc]
+    have hlo : a ≤ ∫ z', f t S z' ∂D := by
+      simpa only [integral_const, probReal_univ, smul_eq_mul, one_mul] using
+        integral_mono (integrable_const a) (hint_f t S) fun z' => (hab t S z').1
+    have hhi : ∫ z', f t S z' ∂D ≤ b := by
+      simpa only [integral_const, probReal_univ, smul_eq_mul, one_mul] using
+        integral_mono (hint_f t S) (integrable_const b) fun z' => (hab t S z').2
+    exact ⟨by linarith [(hab t S z).2], by linarith [(hab t S z).1]⟩
+  have hbern := measure_sum_gt_sqrt_add_le_pi (μ := fun _ : Fin T => D) (Y := Y)
+    (b := b - a) (s2 := s2) (sub_nonneg.mpr hab_le) hσ hδ hδ1 hY_meas
+    (fun t s hts S z => by simp only [Y, hfresh t s hts.le, Function.update_of_ne hts.ne])
+    (fun t S => Integrable.of_mem_Icc (a - b) (b - a)
+      ((hY_meas t).comp (measurable_update S)).aemeasurable
+      (Filter.Eventually.of_forall (hY_Icc t S)))
+    (fun t S => Integrable.of_mem_Icc 0 ((b - a) ^ 2)
+      (((hY_meas t).comp (measurable_update S)).pow_const 2).aemeasurable
+      (Filter.Eventually.of_forall fun z =>
+        ⟨sq_nonneg _, by nlinarith [(hY_Icc t S z).1, (hY_Icc t S z).2]⟩))
+    (fun t S => by
+      simp only [Y, hfresh t t le_rfl, Function.update_self]
+      simp [integral_sub (integrable_const _) (hint_f t S)])
+    (fun t S => by simpa only [Function.update_eq_self] using (hY_Icc t S (S t)).2)
+    (fun t S => by
+      simpa only [Y, hfresh t t le_rfl, Function.update_self,
+        show ∀ u v : ℝ, (u - v) ^ 2 = (v - u) ^ 2 from fun _ _ => by ring] using hvar t S)
+  refine le_trans (measureReal_mono fun S hS => ?_) hbern
+  simp only [Set.mem_ofPred_eq, Y, Finset.sum_sub_distrib] at hS ⊢
+  linarith
+
+/-- **Bernstein online-to-batch conversion, average form**: if `f t S` depends only on examples
+before round `t`, takes values in `[a, b]`, and has conditional variance at most `s2 t ≥ 0`, then
+with probability at least `1 - δ` (`δ ∈ (0, 1]`),
+`(1 / T) ∑ t, ∫ f t S dD ≤ (1 / T) ∑ t, f t S (S t) +
+  (1 / T) √(2 (∑ t, s2 t) ln (1 / δ)) + 2 (b - a) ln (1 / δ) / (3 T)`. -/
+theorem measureReal_average_integral_gt_le_bernstein {f : Fin T → (Fin T → Z) → Z → ℝ}
+    (hf : ∀ t, Measurable (Function.uncurry (f t)))
+    (hfresh : ∀ t s, t ≤ s → ∀ S z, f t (Function.update S s z) = f t S)
+    {a b : ℝ} (hab : ∀ t S z, f t S z ∈ Set.Icc a b)
+    {s2 : Fin T → ℝ} (hσ : ∀ t, 0 ≤ s2 t)
+    (hvar : ∀ t S, ∫ z, (f t S z - ∫ z', f t S z' ∂D) ^ 2 ∂D ≤ s2 t)
+    {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ ≤ 1) :
+    let L := log (1 / δ)
+    (Measure.pi fun _ : Fin T => D).real
+      {S | (T : ℝ)⁻¹ * ∑ t, f t S (S t) + (T : ℝ)⁻¹ * √(2 * (∑ t, s2 t) * L) +
+        2 * (b - a) * L / (3 * T) < (T : ℝ)⁻¹ * ∑ t, ∫ z, f t S z ∂D} ≤ δ := by
+  intro L
+  rcases Nat.eq_zero_or_pos T with rfl | hT
+  · simp [hδ.le]
+  have hTr : (0 : ℝ) < T := by exact_mod_cast hT
+  obtain ⟨z⟩ := nonempty_of_isProbabilityMeasure D
+  obtain ⟨S₀⟩ := nonempty_of_isProbabilityMeasure (Measure.pi fun _ : Fin T => D)
+  have hab_le : a ≤ b := (hab ⟨0, hT⟩ S₀ z).1.trans (hab ⟨0, hT⟩ S₀ z).2
+  refine le_trans (measureReal_mono fun S hS => ?_)
+    (measureReal_sum_integral_gt_le_bernstein hf hfresh hab_le hab hσ hvar hδ hδ1)
+  simp only [Set.mem_ofPred_eq] at hS ⊢
+  have hmul := mul_lt_mul_of_pos_left hS hTr
+  field_simp [hTr.ne'] at hmul
+  linarith
+
+/-- **Bernstein online-to-batch conversion for the iterates of an online learner**: if `w t S`
+depends only on examples before round `t`, `ℓ (w t S) z ∈ [a, b]`, and the conditional variance of
+`ℓ (w t S)` under `D` is at most `s2 ≥ 0`, then with probability at least `1 - δ` (`δ ∈ (0, 1]`),
+`(1 / T) ∑ t, L_D (w t S) ≤ (1 / T) ∑ t, ℓ (w t S) (S t) +
+  √(2 s2 ln (1 / δ) / T) + 2 (b - a) ln (1 / δ) / (3 T)`. -/
+theorem measureReal_average_trueRisk_gt_le_bernstein {W : Type*} [MeasurableSpace W]
+    {ℓ : W → Z → ℝ} (hℓ : Measurable (Function.uncurry ℓ)) {w : Fin T → (Fin T → Z) → W}
+    (hwm : ∀ t, Measurable (w t))
+    (hfresh : ∀ t s, t ≤ s → ∀ S z, w t (Function.update S s z) = w t S)
+    {a b s2 : ℝ} (hab : ∀ t S z, ℓ (w t S) z ∈ Set.Icc a b) (hσ : 0 ≤ s2)
+    (hvar : ∀ t S, ∫ z, (ℓ (w t S) z - trueRisk ℓ D (w t S)) ^ 2 ∂D ≤ s2)
+    {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ ≤ 1) :
+    let L := log (1 / δ)
+    (Measure.pi fun _ : Fin T => D).real
+      {S | (T : ℝ)⁻¹ * ∑ t, ℓ (w t S) (S t) + √(2 * s2 * L / T) +
+        2 * (b - a) * L / (3 * T) < (T : ℝ)⁻¹ * ∑ t, trueRisk ℓ D (w t S)} ≤ δ := by
+  intro L
+  rcases Nat.eq_zero_or_pos T with rfl | hT
+  · simp [hδ.le]
+  have hTr : (0 : ℝ) < T := by exact_mod_cast hT
+  refine le_trans (measureReal_mono fun S hS => ?_) <|
+    measureReal_average_integral_gt_le_bernstein (D := D)
+      (f := fun t S z => ℓ (w t S) z) (s2 := fun _ => s2)
+      (fun t => hℓ.comp (((hwm t).comp measurable_fst).prodMk measurable_snd))
+      (fun t s hts S z => by simp only [hfresh t s hts]) hab (fun _ => hσ)
+      (fun t S => by simpa only [trueRisk_def] using hvar t S) hδ hδ1
+  have hsqrt : (T : ℝ)⁻¹ * √(2 * (∑ _ : Fin T, s2) * L) = √(2 * s2 * L / T) := by
+    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+      ← sqrt_sq (inv_nonneg.mpr hTr.le), ← sqrt_mul (sq_nonneg _)]
+    congr 1
+    field_simp [hTr.ne']
+  simp only [Set.mem_ofPred_eq, trueRisk_def] at hS ⊢
+  rwa [hsqrt]
+
+/-! ### Convex losses -/
+
+private theorem measureReal_trueRisk_average_gt_le_of_average_tail (hT : 0 < T)
+    {E : Type*} [AddCommGroup E] [Module ℝ E] [MeasurableSpace E]
+    {K : Set E} (hK : Convex ℝ K) {ℓ : E → Z → ℝ} (hℓ : Measurable (Function.uncurry ℓ))
+    (hconv : ∀ z, ConvexOn ℝ K fun w => ℓ w z) {u : E} (hui : Integrable (ℓ u) D) {c : ℝ}
+    (hc : ∀ w ∈ K, ∀ z, |ℓ w z - ℓ u z| ≤ c) {w : Fin T → (Fin T → Z) → E}
+    (hwK : ∀ t S, w t S ∈ K) {R ε δ : ℝ}
+    (hR : ∀ S, ∑ t, (ℓ (w t S) (S t) - ℓ u (S t)) ≤ R)
+    (htail : (Measure.pi fun _ : Fin T => D).real
+      {S | (T : ℝ)⁻¹ * ∑ t, (ℓ (w t S) (S t) - ℓ u (S t)) + ε <
+        (T : ℝ)⁻¹ * ∑ t, trueRisk (fun v z => ℓ v z - ℓ u z) D (w t S)} ≤ δ) :
+    (Measure.pi fun _ : Fin T => D).real
+      {S | trueRisk ℓ D u + R / T + ε < trueRisk ℓ D ((T : ℝ)⁻¹ • ∑ t, w t S)} ≤ δ := by
+  have hTr : (0 : ℝ) < T := by exact_mod_cast hT
+  have hint (v : E) (hv : v ∈ K) : Integrable (ℓ v) D :=
+    (hui.norm.add (integrable_const c)).mono'
+      (hℓ.comp (measurable_const.prodMk measurable_id)).aestronglyMeasurable
+      (Filter.Eventually.of_forall fun z => by
+        simp only [Real.norm_eq_abs, Pi.add_apply]
+        linarith [hc v hv z, abs_sub_abs_le_abs_sub (ℓ v z) (ℓ u z)])
+  refine le_trans (measureReal_mono (Set.ofPred_subset_ofPred.2 fun S hS => ?_)) htail
+  have hjensen : trueRisk ℓ D ((T : ℝ)⁻¹ • ∑ t, w t S) ≤
+      (T : ℝ)⁻¹ * ∑ t, trueRisk ℓ D (w t S) := by
+    simpa only [Finset.smul_sum, Finset.mul_sum, smul_eq_mul] using
+      (convexOn_trueRisk hK hconv hint).map_sum_le (t := .univ) (w := fun _ => (T : ℝ)⁻¹)
+        (p := fun t => w t S) (fun _ _ => inv_nonneg.2 hTr.le) (by simp [hTr.ne'])
+        fun t _ => hwK t S
+  have hsum_risk : (T : ℝ)⁻¹ * ∑ t, trueRisk (fun v z => ℓ v z - ℓ u z) D (w t S) =
+      (T : ℝ)⁻¹ * ∑ t, trueRisk ℓ D (w t S) - trueRisk ℓ D u := by
+    have hrisk (t : Fin T) : trueRisk (fun v z => ℓ v z - ℓ u z) D (w t S) =
+        trueRisk ℓ D (w t S) - trueRisk ℓ D u := by
+      simpa only [trueRisk_def] using integral_sub (hint _ (hwK t S)) hui
+    simp only [hrisk, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+      nsmul_eq_mul, mul_sub, ← mul_assoc, inv_mul_cancel₀ hTr.ne', one_mul]
+  have honline : (T : ℝ)⁻¹ * ∑ t, (ℓ (w t S) (S t) - ℓ u (S t)) ≤ R / T := by
+    simpa only [div_eq_inv_mul] using mul_le_mul_of_nonneg_left (hR S) (inv_nonneg.2 hTr.le)
+  linarith
+
 /-- **High-probability online-to-batch conversion for convex losses.** Let `ℓ · z` be convex on a
 convex set `K`, let `u ∈ K` with `ℓ u` integrable, and let `|ℓ w z - ℓ u z| ≤ c` for `w ∈ K`. If
 the iterates `w t S ∈ K` depend only on the examples before round `t` and their regret against `u`
@@ -182,39 +378,46 @@ theorem measureReal_trueRisk_average_gt_le (hT : 0 < T) {E : Type*} [AddCommGrou
     (hR : ∀ S, ∑ t, (ℓ (w t S) (S t) - ℓ u (S t)) ≤ R) {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ ≤ 1) :
     (Measure.pi fun _ => D).real {S | trueRisk ℓ D u + R / T + c * √(2 * log (1 / δ) / T) <
       trueRisk ℓ D ((T : ℝ)⁻¹ • ∑ t, w t S)} ≤ δ := by
-  have hTr : (0 : ℝ) < T := by exact_mod_cast hT
-  have hint : ∀ v ∈ K, Integrable (ℓ v) D := fun v hv =>
-    (hui.norm.add (integrable_const c)).mono'
-      (hℓ.comp (measurable_const.prodMk measurable_id)).aestronglyMeasurable
-      (Filter.Eventually.of_forall fun z => by
-        simp only [Real.norm_eq_abs, Pi.add_apply]
-        linarith [hc v hv z, abs_sub_abs_le_abs_sub (ℓ v z) (ℓ u z)])
-  have hgen := measureReal_average_integral_gt_le (D := D)
-    (f := fun t S z => ℓ (w t S) z - ℓ u z)
-    (fun t => (hℓ.comp (((hwm t).comp measurable_fst).prodMk measurable_snd)).sub
-      (hℓ.comp (measurable_const.prodMk measurable_snd)))
-    (fun t s hts S z => by simp only [hfresh t s hts])
-    (a := -c) (b := c) (fun t S z => abs_le.1 (hc _ (hwK t S) z)) hδ hδ1
-  refine le_trans (measureReal_mono fun S hS => ?_) hgen
-  have hjensen : trueRisk ℓ D ((T : ℝ)⁻¹ • ∑ t, w t S) ≤
-      (T : ℝ)⁻¹ * ∑ t, trueRisk ℓ D (w t S) := by
-    simpa [Finset.smul_sum, Finset.mul_sum] using
-      (convexOn_trueRisk hK hconv hint).map_sum_le (t := Finset.univ)
-        (w := fun _ => (T : ℝ)⁻¹) (p := fun t => w t S) (fun _ _ => inv_nonneg.2 hTr.le)
-        (by simp [hTr.ne']) (fun t _ => hwK t S)
-  have hrisk : ∑ t, ∫ z, (ℓ (w t S) z - ℓ u z) ∂D =
-      ∑ t, trueRisk ℓ D (w t S) - T * trueRisk ℓ D u := by
-    simp only [trueRisk_def]
-    rw [Finset.sum_congr rfl fun t _ => integral_sub (hint _ (hwK t S)) hui,
-      Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-  have honline : (T : ℝ)⁻¹ * ∑ t, (ℓ (w t S) (S t) - ℓ u (S t)) ≤ R / T :=
-    div_eq_inv_mul R T ▸ mul_le_mul_of_nonneg_left (hR S) (inv_nonneg.2 hTr.le)
+  refine measureReal_trueRisk_average_gt_le_of_average_tail hT hK hℓ hconv hui hc hwK hR ?_
+  have hgen := measureReal_average_trueRisk_gt_le (D := D) (ℓ := fun v z => ℓ v z - ℓ u z)
+    (hℓ.sub (hℓ.comp ((measurable_const (a := u)).prodMk measurable_snd)))
+    hwm hfresh (a := -c) (b := c) (fun t S z => abs_le.1 (hc _ (hwK t S) z)) hδ hδ1
   have hsqrt : (c - -c) * √(log (1 / δ) / (2 * T)) = c * √(2 * log (1 / δ) / T) := by
     rw [show 2 * log (1 / δ) / T = (2 : ℝ) ^ 2 * (log (1 / δ) / (2 * T)) by field_simp,
       sqrt_mul (sq_nonneg _), sqrt_sq zero_le_two]
     ring
-  simp only [Set.mem_ofPred_eq] at hS ⊢
-  rw [hrisk, mul_sub, ← mul_assoc, inv_mul_cancel₀ hTr.ne', one_mul, hsqrt]
-  linarith
+  simpa only [hsqrt] using hgen
+
+/-- **Bernstein online-to-batch conversion for convex losses**: let `ℓ · z` be convex on a convex
+set `K`, `u ∈ K` with `ℓ u` integrable, `|ℓ w z - ℓ u z| ≤ c` on `K`, and let the excess loss
+`z ↦ ℓ (w t S) z - ℓ u z` have conditional variance at most `s2 ≥ 0`. If `w t S ∈ K` depends only on
+examples before round `t` and has cumulative online regret at most `R`, then for `T > 0` and
+`δ ∈ (0, 1]`, with probability at least `1 - δ`, the average iterate has true risk at most
+`L_D u + R / T + √(2 s2 ln (1 / δ) / T) + 4 c ln (1 / δ) / (3 T)`. -/
+theorem measureReal_trueRisk_average_gt_le_bernstein (hT : 0 < T) {E : Type*} [AddCommGroup E]
+    [Module ℝ E] [MeasurableSpace E] {K : Set E} (hK : Convex ℝ K) {ℓ : E → Z → ℝ}
+    (hℓ : Measurable (Function.uncurry ℓ)) (hconv : ∀ z, ConvexOn ℝ K fun w => ℓ w z)
+    {u : E} (hui : Integrable (ℓ u) D) {c s2 : ℝ}
+    (hc : ∀ w ∈ K, ∀ z, |ℓ w z - ℓ u z| ≤ c) (hσ : 0 ≤ s2)
+    {w : Fin T → (Fin T → Z) → E} (hwK : ∀ t S, w t S ∈ K) (hwm : ∀ t, Measurable (w t))
+    (hfresh : ∀ t s, t ≤ s → ∀ S z, w t (Function.update S s z) = w t S)
+    (hvar : ∀ t S, ∫ z, ((ℓ (w t S) z - ℓ u z) -
+      ∫ z', (ℓ (w t S) z' - ℓ u z') ∂D) ^ 2 ∂D ≤ s2)
+    {R : ℝ} (hR : ∀ S, ∑ t, (ℓ (w t S) (S t) - ℓ u (S t)) ≤ R)
+    {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ ≤ 1) :
+    let L := log (1 / δ)
+    (Measure.pi fun _ : Fin T => D).real
+      {S | trueRisk ℓ D u + R / T + √(2 * s2 * L / T) + 4 * c * L / (3 * T) <
+        trueRisk ℓ D ((T : ℝ)⁻¹ • ∑ t, w t S)} ≤ δ := by
+  dsimp only
+  have htail := measureReal_average_trueRisk_gt_le_bernstein (D := D)
+    (ℓ := fun v z => ℓ v z - ℓ u z)
+    (hℓ.sub (hℓ.comp ((measurable_const (a := u)).prodMk measurable_snd)))
+    hwm hfresh (a := -c) (b := c) (s2 := s2)
+    (fun t S z => abs_le.1 (hc _ (hwK t S) z)) hσ
+    (fun t S => by simpa only [trueRisk_def] using hvar t S) hδ hδ1
+  have h4c : 2 * (c - -c) * log (1 / δ) / (3 * T) = 4 * c * log (1 / δ) / (3 * T) := by ring
+  simpa only [add_assoc] using measureReal_trueRisk_average_gt_le_of_average_tail
+    hT hK hℓ hconv hui hc hwK hR (by simpa only [add_assoc, h4c] using htail)
 
 end Cslib.MachineLearning.OnlineLearning

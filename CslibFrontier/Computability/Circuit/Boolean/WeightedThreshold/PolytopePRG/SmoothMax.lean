@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Calculus.LipschitzSmoothing
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.Calculus.Taylor
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.Inv
 import Mathlib.Analysis.Calculus.Deriv.Pow
@@ -219,48 +220,28 @@ theorem sum_d3Smax_mul_eq {m : ℕ} (hm : 0 < m) (β : ℝ) (u v : Fin m → ℝ
     simp only [ha, ← sum_mul, μ₂]
   have h3 : ∑ j : Fin m, ∑ k : Fin m, ∑ l : Fin m, (p j * p k * δ j l) * v j * v k * v l =
       μ₂ * μ₁ := by
-    refine (sum_congr rfl fun j _ => ?_).trans h2
-    rw [sum_comm]
-    exact sum_congr rfl fun k _ => sum_congr rfl fun l _ => by ring
+    rw [← h2]
+    sum_ring
   have h4 : ∑ j : Fin m, ∑ k : Fin m, ∑ l : Fin m, (p j * p k * δ k l) * v j * v k * v l =
       μ₁ * μ₂ := by
-    rw [sum_comm]
-    have hsw : ∑ k : Fin m, ∑ j : Fin m, ∑ l : Fin m, (p j * p k * δ k l) * v j * v k * v l =
-        ∑ k : Fin m, ∑ l : Fin m, ∑ j : Fin m, (p k * p j * δ k l) * v k * v l * v j :=
-      sum_congr rfl fun k _ => by
-        rw [sum_comm]
-        exact sum_congr rfl fun l _ => sum_congr rfl fun j _ => by ring
-    rw [hsw, h2, mul_comm]
+    rw [mul_comm, ← h2, sum_comm]
+    sum_ring
   have h5 : ∑ j : Fin m, ∑ k : Fin m, ∑ l : Fin m, (2 * p j * p k * p l) * v j * v k * v l =
       2 * μ₁ ^ 3 := by
-    have ha (j : Fin m) : ∑ k : Fin m, ∑ l : Fin m,
-        (2 * p j * p k * p l) * v j * v k * v l = 2 * (p j * v j) * μ₁ * μ₁ := by
-      have hb (k : Fin m) : ∑ l : Fin m, (2 * p j * p k * p l) * v j * v k * v l =
-          2 * (p j * v j) * (p k * v k) * μ₁ := by
-        have hrew (l : Fin m) : (2 * p j * p k * p l) * v j * v k * v l =
-            (2 * (p j * v j) * (p k * v k)) * (p l * v l) := by ring
-        simp only [hrew, ← mul_sum, μ₁]
-      simp only [hb, ← sum_mul, ← mul_sum, μ₁]
-    simp only [ha, ← sum_mul]
-    have hrew : ∑ j : Fin m, 2 * (p j * v j) = 2 * μ₁ := by rw [← mul_sum]
-    rw [hrew]; ring
-  have hrew_all (j k l : Fin m) :
-      d3Smax β u j k l * v j * v k * v l =
-        β ^ 2 * ((p j * δ j k * δ j l) * v j * v k * v l -
-          (p j * p l * δ j k) * v j * v k * v l -
-          (p j * p k * δ j l) * v j * v k * v l -
-          (p j * p k * δ k l) * v j * v k * v l +
-          (2 * p j * p k * p l) * v j * v k * v l) := by
-    unfold d3Smax; dsimp only [p, δ]; ring
+    sum_ring [μ₁, pow_succ, pow_zero]
   have hlhs : ∑ j : Fin m, ∑ k : Fin m, ∑ l : Fin m, d3Smax β u j k l * v j * v k * v l =
       β ^ 2 * (μ₃ - 3 * μ₂ * μ₁ + 2 * μ₁ ^ 3) := by
-    simp only [hrew_all, ← mul_sum, sum_add_distrib, sum_sub_distrib, h1, h2, h3, h4, h5]
+    have hrew (j k l : Fin m) : d3Smax β u j k l * v j * v k * v l =
+        β ^ 2 * ((p j * δ j k * δ j l) * v j * v k * v l -
+          (p j * p l * δ j k) * v j * v k * v l - (p j * p k * δ j l) * v j * v k * v l -
+          (p j * p k * δ k l) * v j * v k * v l + (2 * p j * p k * p l) * v j * v k * v l) := by
+      unfold d3Smax; dsimp only [p, δ]; ring
+    simp only [hrew, ← mul_sum, sum_add_distrib, sum_sub_distrib, h1, h2, h3, h4, h5]
     ring
   have hrhs : ∑ j : Fin m, p j * (v j - μ₁) ^ 3 = μ₃ - 3 * μ₂ * μ₁ + 2 * μ₁ ^ 3 := by
-    have hcube (j : Fin m) :
-        p j * (v j - μ₁) ^ 3 =
-          p j * v j ^ 3 - 3 * μ₁ * (p j * v j ^ 2) + 3 * μ₁ ^ 2 * (p j * v j) -
-            μ₁ ^ 3 * p j := by ring
+    have hcube (j : Fin m) : p j * (v j - μ₁) ^ 3 =
+        p j * v j ^ 3 - 3 * μ₁ * (p j * v j ^ 2) + 3 * μ₁ ^ 2 * (p j * v j) - μ₁ ^ 3 * p j := by
+      ring
     simp only [hcube, sum_sub_distrib, sum_add_distrib, ← mul_sum, hp_sum, μ₁, μ₂, μ₃]
     ring
   rw [hlhs, hrhs]
@@ -297,17 +278,11 @@ private theorem hasDerivAt_smax_and_softmax_line {m : ℕ} (hm : 0 < m) {β : �
         (β * ∑ j : Fin m, Real.exp (β * (u j + t * v j)) * v j) t := by
     have hs := HasDerivAt.fun_sum (u := univ) fun j _ => hexp_d j t
     convert hs using 1
-    rw [mul_sum]
-    exact sum_congr rfl fun _ _ => by ring
+    sum_ring
   have hg₁_div (t : ℝ) : g₁ t =
       (∑ k : Fin m, Real.exp (β * (u k + t * v k)) * v k) /
         ∑ k : Fin m, Real.exp (β * (u k + t * v k)) := by
-    dsimp only [g₁, p, softmax]
-    have hrew (k : Fin m) :
-        Real.exp (β * (u k + t * v k)) / (∑ l : Fin m, Real.exp (β * (u l + t * v l))) * v k =
-        (Real.exp (β * (u k + t * v k)) * v k) / ∑ l : Fin m, Real.exp (β * (u l + t * v l)) := by
-      ring
-    simp only [hrew, ← sum_div]
+    sum_ring [g₁, p, softmax]
   refine ⟨fun t => ?_, fun j t => ?_⟩
   · refine (((hS_d t).log (hS_pos t).ne').const_mul β⁻¹).congr_deriv ?_
     rw [hg₁_div t]
@@ -343,10 +318,7 @@ private theorem hasDerivAt_smax_line {m : ℕ} (hm : 0 < m) {β : ℝ} (hβ : 0 
     refine hs.congr_deriv ?_
     have hdiff : ∑ j : Fin m, β * p t j * (v j - g₁ t) * v j =
         β * (∑ j : Fin m, p t j * v j ^ 2 - (g₁ t) ^ 2) := by
-      have hrew (j : Fin m) : β * p t j * (v j - g₁ t) * v j =
-          β * (p t j * v j ^ 2 - g₁ t * (p t j * v j)) := by ring
-      simp only [hrew, ← mul_sum, sum_sub_distrib, ← mul_sum]
-      dsimp only [g₁]; ring
+      sum_ring [g₁]
     dsimp only [g₂]
     rw [hdiff, weighted_var_eq (p t) v (sum_softmax hm β _)]
   have hg₃ : ∀ t, HasDerivAt g₂ (g₃ t) t := fun t => by
@@ -358,20 +330,17 @@ private theorem hasDerivAt_smax_line {m : ℕ} (hm : 0 < m) {β : ℝ} (hβ : 0 
         simpa using ((hg₂ t).const_sub (v j)).fun_pow 2
       exact ((hp_d j t).mul hd2).congr_deriv (by ring)
     refine ((HasDerivAt.fun_sum (u := univ) fun j _ => hterm j).const_mul β).congr_deriv ?_
+    have hp_sum : ∑ j : Fin m, p t j = 1 := sum_softmax hm β _
     have hzero : ∑ j : Fin m, p t j * (v j - g₁ t) = 0 := by
-      have hp_sum : ∑ j : Fin m, p t j = 1 := sum_softmax hm β _
-      have hrew (j : Fin m) : p t j * (v j - g₁ t) = p t j * v j - g₁ t * p t j := by ring
-      simp only [hrew, sum_sub_distrib, ← mul_sum, hp_sum]
-      dsimp only [g₁]; ring
-    have hsum_zero : ∑ j : Fin m, 2 * p t j * (v j - g₁ t) * g₂ t = 0 := by
-      have hrew (j : Fin m) : 2 * p t j * (v j - g₁ t) * g₂ t =
-          (2 * g₂ t) * (p t j * (v j - g₁ t)) := by ring
-      simp only [hrew, ← mul_sum, hzero, mul_zero]
-    dsimp only [g₃]
-    rw [sum_sub_distrib, hsum_zero, sub_zero]
-    have hrew2 (j : Fin m) :
-        β * p t j * (v j - g₁ t) ^ 3 = β * (p t j * (v j - g₁ t) ^ 3) := by ring
-    simp only [hrew2, ← mul_sum]; ring
+      have h1 : ∑ j : Fin m, p t j * (v j - g₁ t) = g₁ t - g₁ t * ∑ j : Fin m, p t j := by
+        sum_ring [mul_sub, g₁]
+      rw [h1, hp_sum]
+      ring
+    have h1 : β * ∑ x : Fin m, (β * p t x * (v x - g₁ t) ^ 3 - 2 * p t x * (v x - g₁ t) * g₂ t) =
+        g₃ t - 2 * β * g₂ t * ∑ x : Fin m, p t x * (v x - g₁ t) := by
+      sum_ring [g₃]
+    rw [h1, hzero]
+    ring
   have hcont3 : ContDiff ℝ 3 g := by
     have hS_pos (t : ℝ) : 0 < ∑ j : Fin m, Real.exp (β * (u j + t * v j)) := sum_exp_pos hm β _
     have hp_cont (j : Fin m) : Continuous (fun s => p s j) := by

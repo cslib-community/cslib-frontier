@@ -100,7 +100,7 @@ end Construction
 
 section Reduction
 
-/-- Word-level PRF reduction wrapping the finite reduction `PRF.prgReduction`: queries the word
+/-- Word-level PRF reduction wrapping the finite reduction `PRF.prgReduction`: queries the function
 oracle at `x n 0, ..., x n (ℓ n - 1)`, truncating/padding each reply to `outLen n` bits via
 `BitString.ofList (outLen n)`, concatenates the replies, and passes them to `A n`. -/
 @[expose] def prgFromPRFReduction (ℓ inLen outLen : ℕ → ℕ)
@@ -113,12 +113,12 @@ oracle at `x n 0, ..., x n (ℓ n - 1)`, truncating/padding each reply to `outLe
       (PRF.prgReduction (x n) fun y =>
         A n (List.ofFn fun i => List.ofFn (y i)).flatten)
 
-/-- Word-level oracle prefix of `prgFromPRFReduction`: queries the word oracle at
+/-- Word-level oracle prefix of `prgFromPRFReduction`: queries the function oracle at
 `x p.1 0, ..., x p.1 (ℓ p.1 - 1)`, truncates/pads each reply to `outLen p.1` bits, and pairs `p.1`
 with their concatenation. -/
 def prgFromPRFReductionPrefix (ℓ inLen outLen : ℕ → ℕ)
     (x : ∀ n, Fin (ℓ n) ↪ BitString (inLen n)) :
-    ℕ × List Bool → WordOracleComp Unit (ℕ × List Bool) := fun p => do
+    ℕ × List Bool → FunctionOracleComp Unit (ℕ × List Bool) := fun p => do
   let replies ← (List.ofFn fun i : Fin (ℓ p.1) => List.ofFn (x p.1 i)).mapM fun q =>
     List.take (outLen p.1) <$>
       ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), q)
@@ -154,7 +154,7 @@ theorem prgFromPRFReduction_eq_bind (ℓ inLen outLen : ℕ → ℕ)
 
 private theorem length_mem_runWith_mapM_queryTake {α State : Type}
     (oracle : Unit × List Bool → StateT State PMF (List Bool))
-    (xs : List α) (f : α → WordOracleComp Unit (List Bool))
+    (xs : List α) (f : α → FunctionOracleComp Unit (List Bool))
     (s s' : State) (ys : List (List Bool))
     (h : (ys, s') ∈ (ProbOracleComp.runWith oracle (xs.mapM f) s).support) :
     ys.length = xs.length := by

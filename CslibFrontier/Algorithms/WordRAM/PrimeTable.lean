@@ -11,9 +11,9 @@ import CslibFrontier.Computability.WordRAM.Call
 public import CslibFrontier.Algorithms.WordRAM.PrimeTrial
 public import Mathlib.NumberTheory.PrimeCounting
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Native prime tables
@@ -136,32 +136,26 @@ theorem exec {w : ℕ} (x : Data 15)
       y.regs limit = x.regs limit ∧ y.regs base = x.regs base := by
   let m := x.regs limit
   wram_exec * [program]
-  let P (j : ℕ) (y : Data 15) : Prop := y.regs limit = m ∧ y.regs base = x.regs base ∧
-    y.regs stop = m + 1 ∧ y.regs one = 1 ∧ y.regs zero = 0 ∧ y.regs two = 2 ∧
-    y.regs count = Nat.primeCounting' j ∧ y.mem = memory x.mem (x.regs base) j
-  wram_call (ExecWithin.loop_count (N := m + 1) (T := 7 * m + 13) P (fun _ hy => hy.2.2.1)
-    (fun y ⟨hl, hb, hs, ho, hz, ht, hcount, hm⟩ hlt => by
-      refine WP.exists_execWithin ?_
-      unfold body
-      wram_call (exec_test y ht (by omega) hfit) with z ⟨hzf, hzm, hzr⟩
-      have hzb : z.regs base = x.regs base := (hzr base (by decide)).trans hb
-      have hzi : z.regs cursor = y.regs cursor := hzr cursor (by decide)
-      have hzc : z.regs count = Nat.primeCounting' (y.regs cursor) :=
-        (hzr count (by decide)).trans hcount
-      have hzo : z.regs one = 1 := (hzr one (by decide)).trans ho
-      have hzf_le : z.regs flag ≤ 1 := by rw [hzf]; split_ifs <;> omega
-      have hcnt_le : Nat.primeCounting' (y.regs cursor) ≤ y.regs cursor := Nat.count_le _
-      wram_exec *
-      dsimp only [P]
-      wram_simp [hzb, hzi, hzm, hm, hzf]
-      exact ⟨(hzr limit (by decide)).trans hl, (hzr stop (by decide)).trans hs, hzo,
-        (hzr zero (by decide)).trans hz, (hzr two (by decide)).trans ht,
-        by simp only [Nat.primeCounting', Nat.count_succ],
-        (memory_succ x.mem (x.regs base) (y.regs cursor)).symm⟩)
-    (by wram_simp)
-    (by dsimp only [P, m]; wram_simp [Nat.primeCounting', Nat.count_zero, memory_zero]))
-    with y ⟨⟨hl, hb, _, _, _, _, hcount, hm⟩, _⟩
-  exact ⟨by dsimp only [m]; exact le_rfl, hm,
-    by rw [hcount, Nat.primesLE_card_eq_primeCounting, Nat.primeCounting], hl, hb⟩
+  wram_loop_count
+    (fun j y => y.regs count = Nat.primeCounting' j ∧ y.mem = memory x.mem (x.regs base) j)
+    limit (m + 1) cost (7 * m + 13) [m]
+  · wram_simp [Nat.primeCounting', Nat.count_zero, memory_zero]
+  · intro j hj vr mem hj_eq ⟨hcount, hm⟩
+    unfold body
+    wram_call (exec_test _ (by wram_simp) (by wram_simp [hj_eq]; omega) hfit) with z ⟨hzf, hzm, hzr⟩
+    wram_simp [hj_eq] at hzf hzm
+    have hzb : z.regs base = x.regs base := (hzr base (by decide)).trans (by wram_simp)
+    have hzi : z.regs cursor = j := (hzr cursor (by decide)).trans (by wram_simp [hj_eq])
+    have hzc : z.regs count = Nat.primeCounting' j :=
+      (hzr count (by decide)).trans (by wram_simp [hcount])
+    have hzo : z.regs one = 1 := (hzr one (by decide)).trans (by wram_simp)
+    have hzf_le : z.regs flag ≤ 1 := by rw [hzf]; split_ifs <;> omega
+    have hcnt_le : Nat.primeCounting' j ≤ j := Nat.count_le _
+    wram_exec * [hzb, hzi, hzc, hzo]
+    wram_simp [hzb, hzi, hzc, hzm, hm, hzf]
+    exact ⟨by simp only [Nat.primeCounting', Nat.count_succ],
+      (memory_succ x.mem (x.regs base) j).symm⟩
+  · intro vr mem _ ⟨hcount, hm⟩
+    exact ⟨le_rfl, hm, by rw [hcount, Nat.primesLE_card_eq_primeCounting, Nat.primeCounting]⟩
 
 end Cslib.Algorithms.WordRAM.PrimeTable

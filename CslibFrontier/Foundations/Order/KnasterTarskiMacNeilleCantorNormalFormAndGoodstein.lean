@@ -13,6 +13,7 @@ public import Mathlib.Data.Set.BooleanAlgebra
 public import Mathlib.Order.FixedPoints
 
 import Batteries.Linter.Simp
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Group.Nat.Defs
 import Mathlib.Data.Set.Lattice.Indexed
 
@@ -2065,9 +2066,7 @@ private theorem cnfLt_hTreeToCNF_iff_eval_lt {b : ℕ} (hb : 2 ≤ b) :
         | zero => omega
         | succ k₂ =>
           simp only [prependPow, cnfLt, hne_ce, ↓reduceIte, hce_lt, true_iff]
-          have hpow : b ^ (evalHBase b e₁ + 1) ≤ b ^ evalHBase b e₂ :=
-            Nat.pow_le_pow_right (by omega) he_lt
-          omega
+          nat_log
     · have he_same : e₁ = e₂ := hereditaryBase_unique hb e₁ e₂ he₁ he₂ he_eq
       subst he_same
       rw [cnfLt_prependPow_same_exp (hTreeToCNF e₁) (hTreeToCNF r₁) (hTreeToCNF r₂) hall₁ hall₂]
@@ -2097,9 +2096,7 @@ private theorem cnfLt_hTreeToCNF_iff_eval_lt {b : ℕ} (hb : 2 ≤ b) :
         | succ k₂ =>
           simp only [prependPow, cnfLt, hne_ce, ↓reduceIte, cnfLt_asymm hce_gt,
             Bool.false_eq_true, false_iff]
-          have hpow : b ^ (evalHBase b e₂ + 1) ≤ b ^ evalHBase b e₁ :=
-            Nat.pow_le_pow_right (by omega) he_gt
-          omega
+          exact not_lt.mpr (by nat_log)
 termination_by t₁ t₂ => hTreeSize t₁ + hTreeSize t₂
 decreasing_by
   all_goals

@@ -62,8 +62,7 @@ theorem TableAt.cons {mem : ℕ → ℕ} {T : ℕ} {db : List (ℕ × Clause ℕ
   rcases eq_or_ne i j with rfl | hj
   · refine ⟨fun hn => by simp at hn, fun e he => ?_⟩
     obtain rfl : (i, c) = e := by simpa using he
-    update_simp
-    exact ⟨ha, haT, hfr haT hc⟩
+    update_simp using ⟨ha, haT, hfr haT hc⟩
   · have hfind : ((i, c) :: db).find? (·.1 == j) = db.find? (·.1 == j) := by simp [hj]
     rw [hfind]
     update_simp
@@ -110,13 +109,11 @@ theorem TrailAt.congr {mem : ℕ → ℕ} {T s : ℕ} {t₁ t₂ : List (Literal
 
 theorem Fresh.of_tcell {mem : ℕ → ℕ} {T s : ℕ} (h : Fresh mem T s) (i v : ℕ) :
     Fresh (Function.update mem (tcell T i) v) T s := fun c => by
-  update_simp
-  exact h c
+  update_simp using h c
 
 theorem TrailAt.of_tcell {mem : ℕ → ℕ} {T s : ℕ} {t : List (Literal ℕ)} (h : TrailAt mem T s t)
     (i v : ℕ) : TrailAt (Function.update mem (tcell T i) v) T s t := fun l => by
-  update_simp
-  exact h l
+  update_simp using h l
 
 /-! ### Work -/
 

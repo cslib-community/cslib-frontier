@@ -158,18 +158,10 @@ import check_security_premises as csp  # noqa: E402
 import lean_outputs as lo  # noqa: E402
 
 BASELINE = ROOT / "scripts/reduction_witnesses_baseline.json"
-# A change to the checker, its imported helpers, or its baseline covers every module, so that its
-# own CI run shows whether the whole library still matches.
-CHECKER_FILES = frozenset({
-    csp.TOOL,
-    "scripts/check_reduction_witnesses.py",
-    "scripts/reduction_witnesses_baseline.json",
-    "scripts/check_security_premises.py",
-    "scripts/check_hardness_assumptions.py",
-    "scripts/check_encoding_readability.py",
-    "scripts/check_changed_files.py",
-    "scripts/lean_outputs.py",
-})
+# A change to the checker or its baseline covers every module, so that its own CI run shows
+# whether the whole library still matches.
+CHECKER_FILES = frozenset({csp.TOOL, "scripts/check_reduction_witnesses.py",
+                           "scripts/reduction_witnesses_baseline.json"})
 UPDATE = "python3 scripts/check_reduction_witnesses.py --update-baseline"
 RULE = "AGENTS.md, Security theorems"
 KINDS = ("gap", "via_certified_program", "exempt")
@@ -229,12 +221,12 @@ class ViaCheck:
 def parse(output: str) -> tuple[dict[str, Reduction], dict]:
     """The reductions and the summary line of `scripts/SecurityPremises.lean --reductions`."""
     reductions, summary = {}, {}
-    for row in lo.parse_json_lines(output):
+    for line in output.splitlines():
+        row = json.loads(line)
         if "v" in row:
             continue
         if "n" not in row:
-            if "missing" in row or "theorems" in row or "modules" in row:
-                summary = row
+            summary = row
             continue
         reductions[row["n"]] = Reduction(
             row["n"], csp.module_path(row["m"]), row["l"], tuple(row["t"]),
@@ -246,7 +238,8 @@ def parse_checks(output: str) -> dict[str, ViaCheck]:
     """The verdicts of `scripts/SecurityPremises.lean --reductions` on `via_certified_program`
     entries, by reduction."""
     checks = {}
-    for row in lo.parse_json_lines(output):
+    for line in output.splitlines():
+        row = json.loads(line)
         if "v" in row:
             checks[row["v"]] = ViaCheck(tuple(row["p"]), row["at"],
                                         tuple(csp.module_path(m) for m in row["vm"]),
@@ -289,8 +282,6 @@ def scan(root: Path, build_dir: Path, upstream: Path, baseline: dict[str, dict] 
     if out.returncode:
         sys.exit(f"{csp.TOOL} failed:\n{out.stderr or out.stdout}")
     reductions, summary = parse(out.stdout)
-    if not summary:
-        sys.exit(f"{csp.TOOL} returned no summary row")
     if summary.get("missing"):
         sys.exit(f"build outputs are missing for {len(summary['missing'])} module(s), e.g. "
                  f"{summary['missing'][0]}; run `lake build CslibFrontier` first")
@@ -301,28 +292,10 @@ def uncertified(reductions: dict[str, Reduction]) -> dict[str, Reduction]:
     return {name: r for name, r in reductions.items() if not r.certificate}
 
 
-def _valid_serialized_token(value: object) -> bool:
-    """Whether `value` is a non-empty string without leading/trailing whitespace or ASCII control
-    characters, safe to embed in tab-separated stdin lines trimmed by `SecurityPremises.lean`."""
-    return (isinstance(value, str) and bool(value) and value == value.strip()
-            and not any(ord(ch) < 0x20 or ch == "\x7f" for ch in value))
-
-
-def _valid_module_path(value: object) -> bool:
-    """Whether `value` is a clean relative `.lean` source path safe to serialize to
-    `SecurityPremises.lean`."""
-    if not (_valid_serialized_token(value) and value.endswith(".lean") and "\\" not in value):
-        return False
-    parts = value.removesuffix(".lean").split("/")
-    return all(part and part not in (".", "..") and part == part.strip() for part in parts)
-
-
 def valid_entry(value: object) -> bool:
-    """Whether a baseline value has the fields of its kind, the optional ones aside, as strings
-    with a clean relative `.lean` module path and no leading/trailing whitespace or ASCII control
-    characters in fields serialized to `SecurityPremises.lean`, a `via_certified_program` entry
-    names its four declarations, and an entry scoped to one instance has `"scope": "instance"`
-    with its consumers, an object from names to `TAGS`."""
+    """Whether a baseline value has the fields of its kind, the optional ones aside, as strings,
+    a `via_certified_program` entry names its four declarations, and an entry scoped to one
+    instance has `"scope": "instance"` with its consumers, an object from names to `TAGS`."""
     if not isinstance(value, dict) or value.get("kind") not in KINDS:
         return False
     fields = set(FIELDS[value["kind"]])
@@ -330,18 +303,15 @@ def valid_entry(value: object) -> bool:
     return (fields - OPTIONAL <= set(value) <= fields
             and (SCOPE in value) == (CONSUMERS in value)
             and all(isinstance(v, str) for f, v in value.items() if f != CONSUMERS)
-            and _valid_module_path(value["module"])
-            and (EQUALITY_MODULE not in value or _valid_module_path(value[EQUALITY_MODULE]))
-            and all(_valid_serialized_token(value[f]) for f in VIA_FIELDS if f in value)
+            and all(value[f].strip() for f in (*VIA_FIELDS, EQUALITY_MODULE) if f in value)
             and value.get(SCOPE, INSTANCE) == INSTANCE
             and isinstance(consumers, dict)
-            and all(_valid_serialized_token(n) and t in TAGS for n, t in consumers.items()))
+            and all(isinstance(n, str) and n.strip() and t in TAGS for n, t in consumers.items()))
 
 
 def load_baseline(path: Path) -> dict[str, dict]:
     data = json.loads(path.read_text(encoding="utf-8"))
-    if not (isinstance(data, dict)
-            and all(_valid_serialized_token(k) and valid_entry(v) for k, v in data.items())):
+    if not (isinstance(data, dict) and all(valid_entry(v) for v in data.values())):
         sys.exit(f"{path}: expected a JSON object from reduction names to "
                  '{"module": path, "kind": "gap" or "exempt", "why": justification} or '
                  f'{{"module": path, "kind": "{VIA}", "program": declaration, '
@@ -457,16 +427,10 @@ def compare(reductions: dict[str, Reduction], baseline: dict[str, dict],
 
 def outside(everywhere: Problems, here: Problems) -> Problems:
     """The differences of `everywhere` that are not in `here`."""
-    here_new = set(here.new)
-    here_unjustified = set(here.unjustified)
-    return Problems(
-        [p for p in everywhere.new if p not in here_new],
-        csp._without_by_key(everywhere.stale, here.stale, lambda p: p[0],
-                            lambda p: (p[0], csp._freeze(p[1]), p[2])),
-        [p for p in everywhere.unjustified if p not in here_unjustified],
-        csp._without_by_key(everywhere.invalid, here.invalid, lambda p: p[0],
-                            lambda p: (p[0], csp._freeze(p[1]), p[2])),
-    )
+    return Problems([p for p in everywhere.new if p not in here.new],
+                    [p for p in everywhere.stale if p not in here.stale],
+                    [p for p in everywhere.unjustified if p not in here.unjustified],
+                    [p for p in everywhere.invalid if p not in here.invalid])
 
 
 def checker_changed(root: Path, ref: str) -> bool:

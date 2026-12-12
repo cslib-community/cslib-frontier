@@ -7,18 +7,24 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.Lean.Dijkstra.Cost
+import CslibFrontier.Algorithms.Lean.Dijkstra.Cost
+import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Binary
 
 /-! Runs of Dijkstra's algorithm as a client of the priority-queue, distance-map and graph
-interfaces, and nonvacuity of its correctness and cost theorems. -/
+interfaces, over the word-RAM memory oracle, and through the bounded-source and native binary
+endpoints, including concrete distances, exact operation/memory costs, boundary cases (edgeless,
+sparse, singleton, unreachable, empty queue, zero-degree scan, invalid-edge fallback, oversized
+word bound), and nonvacuity of correctness and cost theorems. -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 open Cslib.DataStructure Cslib.DataStructure.PriorityQueue
 open Cslib.Algorithms.Dijkstra (ListInstance)
 open Cslib.Algorithms.Lean.Dijkstra
 
 namespace DijkstraTests
+
+/-! ### High-level specification client -/
 
 /-- Three vertices, a parallel edge and a shorter path through a third vertex: edges `0 → 1` of
 weights `4` and `5`, `0 → 2` of weight `1`, and `2 → 1` of weight `2`, from source `0`. The
@@ -97,5 +103,152 @@ example : ∃ b, (spec 3 15 16).CostHoare (charge fun _ _ => 2) (· = init graph
   obtain ⟨f, _, _, hf⟩ := exists_costHoare_logLinear 1
   exact ⟨_, hf graph 15 16 (by decide) (by decide) _ fun _ _ => by
     rw [show Nat.log 2 graph.n = 1 from Nat.log_eq_of_pow_le_of_lt_pow (by decide) (by decide)]⟩
+
+/-! ### Memory-oracle client -/
+
+section MemoryClient
+
+open Cslib.WordRAM
+open Cslib.Algorithms.WordRAM.Dijkstra (encodeDist)
+
+/-- The input words: `n`, the source, four offsets and four edges. -/
+example : graph.encode = [3, 0, 0, 3, 3, 4, 1, 4, 2, 1, 1, 5, 1, 2] := by decide
+
+/-- The memory of the input convention. -/
+def memInput : Cslib.DataStructure.Memory.State :=
+  Cslib.DataStructure.Memory.State.init graph.encode
+
+/-- The cells just past the input hold the encoded distances `0 + 1`, `3 + 1` and `1 + 1`,
+every memory operation is admissible at word size `16`, and the exact memory cost is `75` within
+`memCost 3 4 = 520`. -/
+example :
+    (List.finRange 3).map (fun v =>
+      ((Cslib.DataStructure.Memory.spec 16).clientState memInput Memory.run).mem
+        (graph.outAddr v)) = [1, 4, 2] ∧
+    (Cslib.DataStructure.Memory.spec 16).ValidHistory memInput
+      ((Cslib.DataStructure.Memory.spec 16).clientHistory memInput Memory.run) ∧
+    (Cslib.DataStructure.Memory.spec 16).totalCost Cslib.DataStructure.Memory.charge memInput
+      ((Cslib.DataStructure.Memory.spec 16).clientHistory memInput Memory.run) = 75 ∧
+    Memory.memCost 3 4 = 520 := by
+  decide +kernel
+
+/-- The word size `16` holds `8 (n + m + 2) (W + 2) = 504`, so `run_spec` applies. -/
+theorem memFits : Fits 16 (8 * (graph.n + graph.m + 2) * (graph.maxWeight + 2)) := by decide
+
+/-- By `run_spec`, the cell of vertex `1` holds its encoded distance. -/
+example : ((Cslib.DataStructure.Memory.spec 16).clientState memInput Memory.run).mem
+    (graph.outAddr ⟨1, by decide⟩) = encodeDist (graph.dist graph.source ⟨1, by decide⟩) :=
+  (Memory.run_spec graph memFits).2.1 _
+
+/-- A word size too small for the input: `504` does not fit eight bits. -/
+example : ¬Fits 8 (8 * (graph.n + graph.m + 2) * (graph.maxWeight + 2)) := by decide
+
+end MemoryClient
+
+/-! ### Bounded-source transport regressions -/
+
+section NativeSource
+
+/-- Concrete source methods with an empty one-vertex heap. -/
+def sourceMethods : Methods (spec 1 0 0) (Cslib.DataStructure.Memory.spec 4) :=
+  Memory.memMethods 1 0 0 4 ⟨⟨5, 1⟩, 6⟩ ⟨4, 1⟩ (Memory.inputGraph 1 0)
+
+/-- An empty extraction exits without executing the remaining thirty-six rounds. -/
+example : (Cslib.DataStructure.Memory.spec 4).runClient ⟨fun _ => 0, 10⟩
+    (Native.loopView sourceMethods 37) =
+    ((), ⟨fun _ => 0, 10⟩, [Cslib.DataStructure.Memory.Op.read 5]) := by
+  rw [Native.loopView_eq]
+  rfl
+
+/-- Even a zero-degree scan retains both offset queries and leaves all memory unchanged. -/
+example : (Cslib.DataStructure.Memory.spec 4).runClient ⟨fun _ => 0, 10⟩
+    (Native.scanView sourceMethods 0 0) =
+    ((), ⟨fun _ => 0, 10⟩,
+      [Cslib.DataStructure.Memory.Op.read 3, Cslib.DataStructure.Memory.Op.read 4]) := by
+  rw [Native.scanView_eq]
+  rfl
+
+/-- An invalid edge target with a nonzero weight, as a source-behavior test. -/
+def malformedMemory (a : ℕ) : ℕ := if a = 5 then 9 else if a = 6 then 15 else 0
+
+/-- The invalid-target fallback uses the current vertex and zero weight, retaining all queried
+cells, both writes and the unchanged frontier. -/
+example :
+    (Cslib.DataStructure.Memory.spec 5).runClient ⟨malformedMemory, 30⟩
+      (Native.relaxWord (fun v k => Cslib.DataStructure.Memory.write (20 + v) k)
+        (fun v k => Cslib.DataStructure.Memory.write (21 + v) k) ⟨10, 1⟩
+        ⟨⟨3, 2⟩, ⟨5, 2⟩⟩ 1 0 7 0) =
+      ((), ⟨Function.update (Function.update malformedMemory 10 8) 20 7, 30⟩,
+        [Cslib.DataStructure.Memory.Op.read 3, .read 5, .read 6, .read 10, .write 10 8,
+          .write 20 7]) := by
+  rfl
+
+end NativeSource
+
+/-! ### Native binary endpoint -/
+
+section NativeBinary
+
+open Cslib.WordRAM Cslib.WordRAM.Realization
+
+/-- One vertex without an outgoing edge. -/
+def singleton : ListInstance := ⟨1, fun _ => [], 0⟩
+
+/-- One weighted edge and one unreachable vertex. -/
+def oneEdge : ListInstance := ⟨3, fun u => if u = 0 then [(1, 7)] else [], 0⟩
+
+/-- The exact source memory and frontier for the singleton instance. -/
+theorem singleton_result :
+    ((Cslib.DataStructure.Memory.spec 6).clientState
+        (Cslib.DataStructure.Memory.State.init singleton.encode) Memory.run).mem
+        (singleton.outAddr singleton.source) = 1 ∧
+      ((Cslib.DataStructure.Memory.spec 6).clientState
+        (Cslib.DataStructure.Memory.State.init singleton.encode) Memory.run).frontier = 11 :=
+  by decide +kernel
+
+/-- The source performs the relaxation but leaves the unreachable distance absent. -/
+theorem oneEdge_result :
+    ((Cslib.DataStructure.Memory.spec 9).clientState
+        (Cslib.DataStructure.Memory.State.init oneEdge.encode) Memory.run).mem
+        (oneEdge.outAddr oneEdge.source) = 1 ∧
+      ((Cslib.DataStructure.Memory.spec 9).clientState
+        (Cslib.DataStructure.Memory.State.init oneEdge.encode) Memory.run).mem
+        (oneEdge.outAddr ⟨1, by decide⟩) = 8 ∧
+      ((Cslib.DataStructure.Memory.spec 9).clientState
+        (Cslib.DataStructure.Memory.State.init oneEdge.encode) Memory.run).mem
+        (oneEdge.outAddr ⟨2, by decide⟩) = 0 ∧
+      ((Cslib.DataStructure.Memory.spec 9).clientState
+        (Cslib.DataStructure.Memory.State.init oneEdge.encode) Memory.run).frontier = 23 :=
+  by decide +kernel
+
+/-- One fixed native program handles both runtime raw memories with actual charged flat runs
+and exact source-state preservation. -/
+example :
+    ∃ r pc : ℕ, ∃ prog : Program .exact r, ∃ frontier : Fin r,
+      (∃ (y : Data r) (steps : ℕ), Runs 6 prog (State.init singleton.encode) ⟨pc, y⟩ steps ∧
+        step 6 prog ⟨pc, y⟩ = .halt 0 ∧ y.mem (singleton.outAddr singleton.source) = 1 ∧
+        y.regs frontier = 11) ∧
+      (∃ (y : Data r) (steps : ℕ), Runs 9 prog (State.init oneEdge.encode) ⟨pc, y⟩ steps ∧
+        step 9 prog ⟨pc, y⟩ = .halt 0 ∧ y.mem (oneEdge.outAddr oneEdge.source) = 1 ∧
+        y.mem (oneEdge.outAddr ⟨1, by decide⟩) = 8 ∧ y.mem (oneEdge.outAddr ⟨2, by decide⟩) = 0 ∧
+        y.regs frontier = 23) := by
+  obtain ⟨r, _, pc, prog, frontier, he⟩ := Native.Binary.exists_program_state
+  refine ⟨r, pc, prog, frontier, ?_, ?_⟩
+  · obtain ⟨y, steps, hrun, hhalt, hm, _, _⟩ := he singleton 6 (by decide)
+    refine ⟨y, steps, hrun, hhalt, ?_, ?_⟩
+    · exact (congrArg (fun s : Cslib.DataStructure.Memory.State =>
+        s.mem (singleton.outAddr singleton.source)) hm).trans singleton_result.1
+    · exact (congrArg Cslib.DataStructure.Memory.State.frontier hm).trans singleton_result.2
+  · obtain ⟨y, steps, hrun, hhalt, hm, _, _⟩ := he oneEdge 9 (by decide)
+    refine ⟨y, steps, hrun, hhalt, ?_, ?_, ?_, ?_⟩
+    · exact (congrArg (fun s : Cslib.DataStructure.Memory.State =>
+        s.mem (oneEdge.outAddr oneEdge.source)) hm).trans oneEdge_result.1
+    · exact (congrArg (fun s : Cslib.DataStructure.Memory.State =>
+        s.mem (oneEdge.outAddr ⟨1, by decide⟩)) hm).trans oneEdge_result.2.1
+    · exact (congrArg (fun s : Cslib.DataStructure.Memory.State =>
+        s.mem (oneEdge.outAddr ⟨2, by decide⟩)) hm).trans oneEdge_result.2.2.1
+    · exact (congrArg Cslib.DataStructure.Memory.State.frontier hm).trans oneEdge_result.2.2.2
+
+end NativeBinary
 
 end DijkstraTests

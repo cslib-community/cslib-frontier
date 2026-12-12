@@ -294,7 +294,6 @@ private theorem exec_deArgs {w N W s : ℕ} (z : Data 32) (hW : z.regs Reg.argA 
       ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argB → i ≠ Reg.argC → i ≠ Reg.tmp₂ →
         z'.regs i = z.regs i := by
   obtain ⟨hsr, hbit, hbt⟩ := bitRead (i := N) hfW (by fits)
-  refine WP.exists_execWithin ?_
   unfold deArgs
   by_cases hsN' : s = N
   · subst hsN'
@@ -332,7 +331,6 @@ theorem exec_pDeleteEqnCode {w e : ℕ} {L : Layout} {P : PackedState} (x : Data
   have hrow : x.mem (b + (N + N + N) + 5 + e) = W := by
     rw [show b + (N + N + N) + 5 + e = b + 5 + 3 * N + e by omega, ← hWdef]
     exact hI.eqnRow (by rw [hP.eqnRows_length]; exact heE)
-  refine WP.exists_execWithin ?_
   unfold pDeleteEqnCode
   wram_exec * [deLoad, hrow, hI.aux]
   wram_call (exec_bothBitsCode (N := N) (W := W) (A := P.aux))
@@ -418,7 +416,6 @@ theorem exec_deleteConstraintCode {w K : ℕ} {L : Layout} {P : PackedState} (x 
   dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at *
   simp only [Set.EqOn, keptRegs, Set.mem_ofPred_eq, deleteConstraintChanged, List.mem_cons,
     List.not_mem_nil, or_false, not_or, ← ne_eq, and_imp]
-  refine WP.exists_execWithin ?_
   by_cases hKN : K < N
   · have hrow := hP.rowLt_getD K
     obtain ⟨hla, hln⟩ := rowLit_lt hrow
@@ -480,7 +477,6 @@ theorem exec_deleteDeadGateCode {w J : ℕ} {L : Layout} {P : PackedState} (x : 
       ∀ c, (c < L.base ∨ L.phiAddr 0 ≤ c) → y.mem c = x.mem c := by
   obtain ⟨b, N, E, n⟩ := L
   dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at *
-  refine WP.exists_execWithin ?_
   wram_exec * [deleteDeadGateCode]
   wram_call (exec_deleteGateCode_of_codeOK (L := ⟨b, N, E, n⟩) (J := J))
     [haddr, hI, hP] with y ⟨Iy, ry, my⟩
@@ -604,7 +600,6 @@ private theorem exec_udAux {w b j A : ℕ} (z : Data 32) (hb : z.regs Reg.base =
     ∃ z', ExecWithin w udAux z z' 5 ∧ z'.mem = z.mem ∧ z'.regs dA = (A.testBit j).toNat ∧
       z'.regs dB = 1 ∧ ∀ i : Fin 32, 14 ≤ i.val → z'.regs i = z.regs i := by
   obtain ⟨hsr, hbit, hbt⟩ := bitRead (i := j) hfA (by fits)
-  refine WP.exists_execWithin ?_
   wram_exec * [udAux, hb, hj, hA, hbit]
   refine ⟨rfl, by wram_simp, by wram_simp, fun i hi => ?_⟩
   have := not_mem_lowRegs hi
@@ -615,7 +610,6 @@ private theorem exec_udBit {w x m : ℕ} (z : Data 32) (hm : z.regs Reg.tmp₂ =
     ∃ z', ExecWithin w udBit z z' 3 ∧ z'.mem = z.mem ∧ z'.regs dA = (m.testBit x).toNat ∧
       z'.regs dB = 1 ∧ ∀ i : Fin 32, 14 ≤ i.val → z'.regs i = z.regs i := by
   obtain ⟨hsr, hbit, hbt⟩ := bitRead (i := x) hfm h1
-  refine WP.exists_execWithin ?_
   wram_exec * [udBit, hm, hx, hbit]
   refine ⟨rfl, by wram_simp, by wram_simp, fun i hi => ?_⟩
   have := not_mem_lowRegs hi
@@ -653,13 +647,11 @@ theorem exec_swapWordCode {w N x Q : ℕ} {rep : Bool × ℕ} (z : Data 32)
   · have hsw : swapWord N x Q (false, m) = m ^^^ (m &&& 2 ^ x) ^^^ 2 ^ Q := by
       simp [swapWord, clearBit]
     rw [hsw]
-    refine WP.exists_execWithin ?_
     wram_exec * [swapWordCode, hx, hQ, hN, hc, hm, hsx, hsQ, h0N, hor0, Bool.toNat_false]
     exact ⟨rfl, by wram_simp, fun i hi h₁ => by have := not_mem_lowRegs hi; wram_simp⟩
   · have hsw : swapWord N x Q (true, m) = (m ^^^ (m &&& 2 ^ x) ^^^ 2 ^ Q) ||| 2 ^ N := by
       simp [swapWord, clearBit]
     rw [hsw]
-    refine WP.exists_execWithin ?_
     wram_exec * [swapWordCode, hx, hQ, hN, hc, hm, hsx, hsQ, hsN, Bool.toNat_true]
     exact ⟨rfl, by wram_simp, fun i hi h₁ => by have := not_mem_lowRegs hi; wram_simp⟩
 
@@ -710,7 +702,6 @@ theorem exec_pUnitDeleteCode {w x e : ℕ} {L : Layout} {P : PackedState} (y₀ 
         i ≠ Reg.tmp₂ → z.regs i = y₀.regs i) ∧
       ∀ c, (c < b + 5 + 3 * N + E + n + 2 * N ∨
         b + 5 + 3 * N + E + n + 2 * N + E + N + 1 ≤ c) → z.mem c = y₀.mem c
-  refine WP.exists_execWithin ?_
   wram_exec * [pUnitDeleteCode, udInit, hN]
   refine WP.loop_invariant (T := findAffineRepTime N E + 15) Inv (fun z => N - z.regs Reg.argQ)
     ⟨by wram_simp [Nat.zero_le], by wram_simp; rfl,
@@ -731,7 +722,6 @@ theorem exec_pUnitDeleteCode {w x e : ℕ} {L : Layout} {P : PackedState} (y₀ 
         ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argD → i ≠ Reg.argC → i ≠ Reg.tmp₁ →
           i ≠ Reg.tmp₂ → z₁.regs i = z.regs i := by
       rw [List.find?_range_succ_getD p hQlt]
-      refine WP.exists_execWithin ?_
       by_cases hFN : ((List.range j).find? p).getD N = N
       · wram_exec * [hF, kN, hFN, udTest]
         wram_call (exec_udAux (b := b) (j := j) (A := P.aux)) [hIz.aux]

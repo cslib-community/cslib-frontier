@@ -13,6 +13,7 @@ public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.ExpLog.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Probability.MatrixCalculus
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.CStarAlgebra.Matrix
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
 import Mathlib.Tactic.Linarith
@@ -106,12 +107,10 @@ private theorem ofRealStarAlgHom_quadForm {A : Matrix ι ι ℝ} (hA : A.IsHermi
     rw [hsym j i]
     ring
   apply Complex.ext
-  · simp only [dotProduct, Matrix.mulVec, ofRealStarAlgHom, StarAlgHom.coe_mk, Matrix.map_apply,
-      Pi.star_apply, Complex.star_def, Complex.re_sum, Complex.mul_re, Complex.mul_im,
-      Complex.conj_re, Complex.conj_im, Complex.ofReal_re, Complex.ofReal_im, Finset.mul_sum,
-      Function.comp_apply, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-    ring
+  · sum_ring [dotProduct, Matrix.mulVec, ofRealStarAlgHom, StarAlgHom.coe_mk, Matrix.map_apply,
+      Pi.star_apply, Complex.star_def, Complex.re_sum, Complex.im_sum, Complex.mul_re,
+      Complex.mul_im, Complex.conj_re, Complex.conj_im, Complex.ofReal_re, Complex.ofReal_im,
+      Function.comp_apply]
   · simp only [dotProduct, Matrix.mulVec, ofRealStarAlgHom, StarAlgHom.coe_mk, Matrix.map_apply,
       Pi.star_apply, Complex.star_def, Complex.im_sum, Complex.mul_im, Complex.conj_re,
       Complex.conj_im, Complex.ofReal_re, Complex.ofReal_im, add_zero, zero_mul,
@@ -119,10 +118,7 @@ private theorem ofRealStarAlgHom_quadForm {A : Matrix ι ι ℝ} (hA : A.IsHermi
     have him : ∑ i, ∑ j, ((v i).re * (A i j * (v j).im) + -((v i).im * (A i j * (v j).re))) =
         (Complex.re ∘ v) ⬝ᵥ A *ᵥ (Complex.im ∘ v) -
           (Complex.im ∘ v) ⬝ᵥ A *ᵥ (Complex.re ∘ v) := by
-      simp only [dotProduct, Matrix.mulVec, Finset.mul_sum, Function.comp_apply,
-        ← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-      ring
+      sum_ring [dotProduct, Matrix.mulVec, Function.comp_apply]
     simpa [Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im] using
       him.trans (sub_eq_zero.mpr hcross)
 

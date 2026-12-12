@@ -195,9 +195,9 @@ theorem decode_inSpace : ComputableInSpace decode encBits encData (fun w => w.le
 
 /-- Decoding the reversed retained header is linear in the encoded runtime state. -/
 theorem header_inSpace : ComputableInSpace (fun s : State => decode s.header.reverse)
-    encState encData (fun s => (encState s).length) :=
-  budget_comp_linear decode_inSpace (budget_comp_linear bitsReverse
-    (encScan_header_budget (encState_toScan_budget (budget_id (.refl _)))))
+    encState encData (fun s => (encState s).length) := by
+  have : ComputableInSpace decode encBits encData (fun w => (encBits w).length) := decode_inSpace
+  space
 
 /-- The runtime address is added to the original-word offset only after initialization. -/
 theorem query_inSpace : ComputableInSpace machine.query encState encNat
@@ -218,11 +218,8 @@ theorem next_inSpace : ComputableInSpace machine.next
       (fun p : State × Option Bool => p.2.getD false :: p.1.header)
       (encProd encState (encSilentOption encBool)) encBits
       (fun p => (encProd encState (encSilentOption encBool) p).length) :=
-    ((by space : ComputableInSpace (fun p : State × Option Bool => [p.2.getD false])
-      (encProd encState (encSilentOption encBool)) encBits _).append
-      (by space : ComputableInSpace (fun p : State × Option Bool => p.1.header)
-        (encProd encState (encSilentOption encBool)) encBits _)
-      (fun _ => rfl)).weaken (.add (.refl _) (.refl _))
+    (by space : ComputableInSpace (fun p : State × Option Bool => [p.2.getD false] ++ p.1.header)
+      (encProd encState (encSilentOption encBool)) encBits _).of_enc_eq fun _ => rfl
   space [machine]
 
 /-- No output is accumulated while scanning. -/
@@ -234,8 +231,7 @@ theorem emit_inSpace : ComputableInSpace machine.emit
 theorem finish_inSpace : ComputableInSpace machine.finish encState encBits
     (fun s => (encState s).length) := by
   have := header_inSpace
-  have := budget_comp_linear (encIn := encState) answer_inSpace
-    (f := fun s : State => (decode s.header.reverse, s.bit.getD false)) (by space)
+  have := answer_inSpace
   space [machine]
 
 private theorem before_initialized (h x : List Bool) {t : ℕ} (ht : t < 2 * h.length + 1) :

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.BlockExclusion.LOPDynamicDegree
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Constant-degree collapse (`PC`/`PCR` degree `= 3`) on Tseitin-extended `E-LOP_n`
@@ -803,9 +804,8 @@ private theorem extend_Lpoly_step {k : ℕ} (hk4 : 4 ≤ k) (hkn : k ≤ n)
       hsub_s hpf_s hm_s
   have hfin_eq : stateL (R := R) kf km1 u a (A.toList.reverse ++ []) [] = Lpoly kf a := by
     dsimp only [stateL, Lpoly]; simp only [List.append_nil, List.map_nil, List.sum_nil, sub_zero]
-    rw [← List.sum_toFinset _ (List.nodup_reverse.mpr A.nodup_toList)]
-    have hto : A.toList.reverse.toFinset = A := by ext i; simp
-    rw [hto, show lopPrefixSet n kf.val a = insert a (insert u A) from hU,
+    rw [(List.nodup_reverse.mpr A.nodup_toList).sum_map_eq_sum_of_mem_iff (s := A) fun i => by simp,
+      show lopPrefixSet n kf.val a = insert a (insert u A) from hU,
       Finset.sum_insert (by simp only [Finset.mem_insert, not_or]; exact ⟨huv.symm, hvA⟩),
       Finset.sum_insert huA]; ring
   rw [Finset.length_toList, hA_card] at hlen_end hs_end
@@ -1113,13 +1113,11 @@ theorem PC.elop_exact_deg_three_and_cubic_lines
     simp only [show 1 ≤ n by omega, ↓reduceDIte, List.mem_map, List.mem_finRange, true_and]
     exact ⟨i, rfl⟩
   have hLn_list : Lpoly (R := R) kn an = 1 - ((List.finRange n).map fun i => zv i kn an).sum := by
-    rw [Lpoly, ← List.sum_toFinset _ (List.nodup_finRange n)]
-    have hto : (List.finRange n).toFinset = Finset.univ := by ext i; simp
-    have hUn : lopPrefixSet n kn.val an = Finset.univ := by
-      ext i; simp only [lopPrefixSet, kn, an, Finset.mem_union, Finset.mem_filter, Finset.mem_univ,
-        true_and, Finset.mem_singleton, Fin.ext_iff]
-      exact ⟨fun _ => trivial, fun _ => by omega⟩
-    rw [hto, hUn]
+    rw [Lpoly, (List.nodup_finRange n).sum_map_eq_sum_of_mem_iff (s := lopPrefixSet n kn.val an)
+      fun i => by
+        simp only [List.mem_finRange, lopPrefixSet, kn, an, Finset.mem_union, Finset.mem_filter,
+          Finset.mem_univ, true_and, Finset.mem_singleton, Fin.ext_iff]
+        exact ⟨fun _ => by omega, fun _ => trivial⟩]
   obtain ⟨ls_f, _, hpf_f, h1_f, hlen_f, hs_f, hd_f⟩ := extend_cancel_sum (d := 1)
     (fun i : Fin n => zv (R := R) i kn an) hunit_mem (fun _ => card_support_X_le_one _)
     (fun _ => totalDegree_X_le _) (List.finRange n) hpf₂ (hLn_list ▸ hLn_mem)

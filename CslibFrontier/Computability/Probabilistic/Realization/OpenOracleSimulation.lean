@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Fini
 public import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.Linarith
 
@@ -50,14 +51,18 @@ namespace Cslib.Probability.OpenOracleSimulation
 
 open _root_.Turing _root_.Turing.MultiTapeMachine _root_.Turing.MultiTapeTM
 
-variable {k : ℕ} {Control Operation External α State : Type} [DecidableEq Operation]
+variable {k : ℕ} {Control Operation External α State : Type}
+
+section
+
+variable [DecidableEq Operation]
 
 /-- Execute one native step, retaining all machine storage and the handler's state. A query is
 answered by the handler, which may draw private coins and call the external oracle. -/
 noncomputable def step (machine : MultiTapePTM k Bool Control Operation)
-    (handler : α → Operation × List Bool → State → WordOracleComp External (List Bool × State))
+    (handler : α → Operation × List Bool → State → FunctionOracleComp External (List Bool × State))
     (a : α) (pair : FiniteConfig k Bool Control Operation × State) :
-    WordOracleComp External (FiniteConfig k Bool Control Operation × State) :=
+    FunctionOracleComp External (FiniteConfig k Bool Control Operation × State) :=
   match pair.1.tapes.state with
   | none => pure pair
   | some control => do
@@ -72,7 +77,7 @@ noncomputable def step (machine : MultiTapePTM k Bool Control Operation)
 /-- One interpreted step retains the full finite configuration and the handler's final state.
 The equality is one of oracle programs, so it holds for every later external oracle. -/
 theorem step_eq_run_interpret (machine : MultiTapePTM k Bool Control Operation)
-    (handler : α → Operation × List Bool → State → WordOracleComp External (List Bool × State))
+    (handler : α → Operation × List Bool → State → FunctionOracleComp External (List Bool × State))
     (a : α) (pair : FiniteConfig k Bool Control Operation × State) :
     step machine handler a pair =
       (OracleComp.interpret
@@ -94,14 +99,74 @@ theorem step_eq_run_interpret (machine : MultiTapePTM k Bool Control Operation)
         ProbOracleComp.interpret_query, StateT.run_map, StateT.run_pure]
     rfl
 
-variable [Finite Control] [DecidableEq External]
+end
+
+/-- Private structured view of the open-interpreter step input `(caller, config, state)`. -/
+private structure StepCall (k : ℕ) (Control Operation α State : Type) where
+  /-- Outer caller input `a` (`input`). -/
+  caller : α
+  /-- Current finite multi-tape PTM configuration (`encFiniteConfig`). -/
+  config : FiniteConfig k Bool Control Operation
+  /-- Current stateful oracle handler state (`stateEncoding`). -/
+  state : State
+
+/-- Private finite tag bundling the symbols read and coin drawn in one interpreter step. -/
+private structure StepSymbols (k : ℕ) (Operation : Type) where
+  /-- Input tape symbol under the input head (`encFinEnum (Option Bool)`). -/
+  inputSym : Option Bool
+  /-- Work tape symbols under the `k` work heads (`encFinEnum (Fin k → Option Bool)`). -/
+  workSyms : Fin k → Option Bool
+  /-- Oracle answer tape symbols (`encFinite (Operation → Option Bool)`). -/
+  answerSyms : Operation → Option Bool
+  /-- Private coin bit drawn for the transition (`encBool`). -/
+  coin : Bool
+
+private instance {k : ℕ} {Operation : Type} [Finite Operation] :
+    Finite (StepSymbols k Operation) :=
+  Finite.of_injective (fun s => (s.inputSym, s.workSyms, s.answerSyms, s.coin))
+    fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ h => by
+      simp only [Prod.mk.injEq] at h
+      rcases h with ⟨rfl, rfl, rfl, rfl⟩
+      rfl
+
+noncomputable section
+
+variable [Fintype Operation]
+
+/-- Bit-for-bit encoding of `StepSymbols` matching the nested finite symbol/coin tag encoding:
+framed `inputSym`, framed `workSyms`, framed `answerSyms`, then `encBool` `coin`. -/
+private enc_structure encStepSymbols : StepSymbols k Operation where
+  inputSym : (encFinEnum (Option Bool)),
+  workSyms : (encFinEnum (Fin k → Option Bool)),
+  answerSyms : (encFinite (Operation → Option Bool)),
+  coin : encBool
+
+variable [Finite Control]
+
+/-- Bit-for-bit encoding of `StepCall` matching
+`encProd input (encProd encFiniteConfig stateEncoding)`: framed `input` `caller`, framed
+`encFiniteConfig` `config`, then `stateEncoding` `state`. -/
+private enc_structure encStepCall (input : α ↪ List Bool)
+    (stateEncoding : State ↪ List Bool) : StepCall k Control Operation α State where
+  caller : input,
+  config : (encFiniteConfig : FiniteConfig k Bool Control Operation ↪ List Bool),
+  state : stateEncoding
+
+end
+
+variable [DecidableEq Operation] [Finite Control] [DecidableEq External]
+
+section
+
+attribute [local fun_prop] encStepCall_caller_polyTime encStepCall_config_polyTime
+  encStepCall_state_polyTime encStepSymbols_mk_polyTime
 
 /-- A handler certified as strict oracle PPT makes one complete interpreter step strict oracle
 PPT. Only the selected transition runs, so a non-query step makes no external call. -/
 theorem isOraclePPTOn_step [Fintype Operation] {input : α ↪ List Bool}
     {operationEncoding : Operation ↪ List Bool} {stateEncoding : State ↪ List Bool}
     (machine : MultiTapePTM k Bool Control Operation)
-    {handler : α → Operation × List Bool → State → WordOracleComp External (List Bool × State)}
+    {handler : α → Operation × List Bool → State → FunctionOracleComp External (List Bool × State)}
     (hhandler : IsOraclePPTOn
       (encProd input (encProd (encProd operationEncoding encBits) stateEncoding))
       (encProd encBits stateEncoding)
@@ -110,46 +175,57 @@ theorem isOraclePPTOn_step [Fintype Operation] {input : α ↪ List Bool}
       (encProd encFiniteConfig stateEncoding)
       (fun pair => step machine handler pair.1 pair.2) := by
   have := hhandler.finite_operations
-  unfold step
-  apply IsOraclePPTOn.finite_cases (tagEncoding := encFinite (Option Control))
-    (branch := fun control (pair : α × (FiniteConfig k Bool Control Operation × State)) =>
-      match control with
-    | none => pure pair.2
-    | some control => do
-      let coin ← ProbOracleComp.sample (ProbComp.uniform Bool)
-      match machine.tr control pair.2.1.tapes.inputSymbol pair.2.1.tapes.workTapeSymbols
-          pair.2.1.answerSymbols coin with
-      | .step action symbol move => pure (pair.2.1.step action symbol move, pair.2.2)
-      | .query channel next => do
-        let (answer, state) ← handler pair.1 (channel, (pair.2.1.channels channel).1) pair.2.2
-        return (pair.2.1.receive channel next answer, state))
-  · fun_prop
-  · intro control
-    cases control with
-    | none => fun_prop
-    | some control =>
-      apply (isPPTOn_uniform_bool _).isOraclePPTOn.bind_with
-      apply IsOraclePPTOn.finite_cases
-        (tag := fun pair : (α × (FiniteConfig k Bool Control Operation × State)) × Bool =>
-          (pair.1.2.1.tapes.inputSymbol, pair.1.2.1.tapes.workTapeSymbols,
-            pair.1.2.1.answerSymbols, pair.2))
-        (tagEncoding := encProd (encFinEnum (Option Bool))
-          (encProd (encFinEnum (Fin k → Option Bool))
-            (encProd (encFinite (Operation → Option Bool)) encBool)))
-        (branch := fun symbols (pair : (α × (FiniteConfig k Bool Control Operation × State)) ×
-            Bool) =>
-          match machine.tr control symbols.1 symbols.2.1 symbols.2.2.1 symbols.2.2.2 with
-          | .step action symbol move => pure (pair.1.2.1.step action symbol move, pair.1.2.2)
-          | .query channel next => do
-            let (answer, state) ←
-              handler pair.1.1 (channel, (pair.1.2.1.channels channel).1) pair.1.2.2
-            return (pair.1.2.1.receive channel next answer, state))
-      · fun_prop
-      · rintro ⟨inputSymbol, workSymbols, answerSymbols, coin⟩
-        cases machine.tr control inputSymbol workSymbols answerSymbols coin with
-        | step action symbol move => fun_prop
-        | query channel next =>
-          apply IsOraclePPTOn.bind_with (middle := encProd encBits stateEncoding) <;> fun_prop
+  have hstruct : IsOraclePPTOn (encStepCall input stateEncoding)
+      (encProd encFiniteConfig stateEncoding)
+      (fun call : StepCall k Control Operation α State =>
+        step machine handler call.caller (call.config, call.state)) := by
+    unfold step
+    apply IsOraclePPTOn.finite_cases (tagEncoding := encFinite (Option Control))
+      (branch := fun control (call : StepCall k Control Operation α State) =>
+        match control with
+      | none => pure (call.config, call.state)
+      | some control => do
+        let coin ← ProbOracleComp.sample (ProbComp.uniform Bool)
+        match machine.tr control call.config.tapes.inputSymbol call.config.tapes.workTapeSymbols
+            call.config.answerSymbols coin with
+        | .step action symbol move => pure (call.config.step action symbol move, call.state)
+        | .query channel next => do
+          let (answer, state) ← handler call.caller (channel, (call.config.channels channel).1)
+            call.state
+          return (call.config.receive channel next answer, state))
+    · fun_prop
+    · intro control
+      cases control with
+      | none => fun_prop
+      | some control =>
+        apply (isPPTOn_uniform_bool _).isOraclePPTOn.bind_with
+        apply IsOraclePPTOn.finite_cases
+          (tag := fun pair : StepCall k Control Operation α State × Bool =>
+            (⟨pair.1.config.tapes.inputSymbol, pair.1.config.tapes.workTapeSymbols,
+              pair.1.config.answerSymbols, pair.2⟩ : StepSymbols k Operation))
+          (tagEncoding := encStepSymbols)
+          (branch := fun symbols (pair : StepCall k Control Operation α State × Bool) =>
+            match machine.tr control symbols.inputSym symbols.workSyms symbols.answerSyms
+                symbols.coin with
+            | .step action symbol move => pure (pair.1.config.step action symbol move, pair.1.state)
+            | .query channel next => do
+              let (answer, state) ←
+                handler pair.1.caller (channel, (pair.1.config.channels channel).1) pair.1.state
+              return (pair.1.config.receive channel next answer, state))
+        · fun_prop
+        · rintro ⟨inputSymbol, workSymbols, answerSymbols, coin⟩
+          cases machine.tr control inputSymbol workSymbols answerSymbols coin with
+          | step action symbol move => fun_prop
+          | query channel next =>
+            apply IsOraclePPTOn.bind_with (middle := encProd encBits stateEncoding) <;> fun_prop
+  exact hstruct.preprocess
+    (prepare := fun p : α × FiniteConfig k Bool Control Operation × State => ⟨p.1, p.2.1, p.2.2⟩)
+    (ComputableInPolyTime.of_eq
+      (encIn := encProd input (encProd encFiniteConfig stateEncoding))
+      (encOut := encStepCall input stateEncoding)
+      fun (_, _, _) => rfl)
+
+end
 
 /-- A bounded native run with an open stateful handler is strict oracle PPT. A local invariant,
 over every possible handler result under every external oracle, bounds reply length and
@@ -158,7 +234,7 @@ theorem isOraclePPTOn_run [Finite Operation] {input : α ↪ List Bool}
     {operationEncoding : Operation ↪ List Bool} {stateEncoding : State ↪ List Bool}
     (machine : MultiTapePTM k Bool Control Operation)
     {word : α → List Bool} {count : α → ℕ}
-    {handler : α → Operation × List Bool → State → WordOracleComp External (List Bool × State)}
+    {handler : α → Operation × List Bool → State → FunctionOracleComp External (List Bool × State)}
     {initial : α → State} (hword : ComputableInPolyTime word input encBits)
     (hcount : ComputableInPolyTime count input encUnary)
     (hhandler : IsOraclePPTOn
@@ -237,7 +313,7 @@ theorem isOraclePPTOn_run [Finite Operation] {input : α ↪ List Bool}
   refine (hloop.map hproject).congr fun a _ _ _ => ?_
   congr 2
   rw [MultiTapePTM.runOracle]
-  change _ = (OracleComp.interpret (m := StateT State (WordOracleComp External)) _
+  change _ = (OracleComp.interpret (m := StateT State (FunctionOracleComp External)) _
     (MultiTapeMachine.run machine _ _ (count a) (word a))).run (initial a)
   rw [← MultiTapeMachine.finiteRunFrom_init, MultiTapeMachine.finiteRunFrom,
     OracleComp.interpret_map, StateT.run_map, OracleComp.run_interpret_iterate]

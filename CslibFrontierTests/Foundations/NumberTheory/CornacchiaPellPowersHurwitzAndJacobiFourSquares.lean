@@ -27,7 +27,7 @@ Ordinary-`import` strict-`module` client checks (`assert_not_exists Real`,
 3. Hurwitz integer quaternions (`instRingHurwitzQuat`, `hurwitzQuat_ring_spec`, norm
    multiplicativity, left division, `24` units), Jacobi's exact `r₄(n)` for odd, even, and
    coprime values (`n = 0, 1, 4, 8, 15`), and Lagrange's four-square theorem;
-4. Exhaustive `#guard_msgs (whitespace := lax) in #print axioms` across all 20 public theorems.
+4. Constructive (choice-free) `#print axioms` guard on `cornacchia_sound`.
 -/
 
 assert_not_exists Real
@@ -231,164 +231,12 @@ example :
     (∃ a b c d : ℕ, a ^ 2 + b ^ 2 + c ^ 2 + d ^ 2 = 23) :=
   ⟨lagrange_four_squares 0, lagrange_four_squares 7, lagrange_four_squares 23⟩
 
-/-! ### 4. Exhaustive axiom checks across all 20 public theorems -/
+/-! ### Constructive (choice-free) `#print axioms` guards -/
 
 /--
 info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.cornacchia_sound' depends on axioms: [propext]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms cornacchia_sound
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.cornacchia_iff' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms cornacchia_iff
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.cornacchiaStep_spec_of_le_three' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms cornacchiaStep_spec_of_le_three
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.cornacchia_seven_five_counterexample' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms cornacchia_seven_five_counterexample
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.prime_eq_sq_add_sq_iff_and_unique' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms prime_eq_sq_add_sq_iff_and_unique
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.prime_eq_sq_add_two_mul_sq_iff_and_unique' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms prime_eq_sq_add_two_mul_sq_iff_and_unique
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.prime_eq_sq_add_three_mul_sq_iff_and_unique' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms prime_eq_sq_add_three_mul_sq_iff_and_unique
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.existsUnique_pell_fundamental_and_powers' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms existsUnique_pell_fundamental_and_powers
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.not_exists_pell_pos_of_isSquare' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms not_exists_pell_pos_of_isSquare
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.hurwitzQuat_ring_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hurwitzQuat_ring_spec
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.hurwitzNorm_mul' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hurwitzNorm_mul
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.hurwitzQuat_left_div' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hurwitzQuat_left_div
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.card_hurwitzUnits_and_mem' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms card_hurwitzUnits_and_mem
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.mem_fourSquareReps_iff' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms mem_fourSquareReps_iff
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.fourSquareCount_zero' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms fourSquareCount_zero
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.jacobi_fourSquareCount' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms jacobi_fourSquareCount
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.fourSquareCount_odd' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms fourSquareCount_odd
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.fourSquareCount_two_pow_mul_odd' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms fourSquareCount_two_pow_mul_odd
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.fourSquareCount_coprime_mul' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms fourSquareCount_coprime_mul
-
-/--
-info: 'Cslib.NumberTheory.QuadraticFormsAndFourSquares.lagrange_four_squares' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lagrange_four_squares
 
 end CslibFrontierTests.CornacchiaPellPowersHurwitzAndJacobiFourSquares

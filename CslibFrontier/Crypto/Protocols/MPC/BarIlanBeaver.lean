@@ -13,9 +13,9 @@ public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 import CslibFrontier.Foundations.Data.Fin.NeZero
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.GroupWithZero.Units.Fintype
 
 /-!
@@ -340,34 +340,23 @@ theorem idealJoint_eq_realJoint_invProtocol {F : Type} [Field F] [Fintype F] [De
   let jSim : Fin m := ⟨0, Nat.pos_of_ne_zero hm⟩
   let E : Finset (Fin m) := Finset.univ.erase jSim
   let X : Fˣ := Units.mk0 (∑ i : Fin m, x i) hx
-  let equiv : (Fˣ × (E → F)) ≃ ((E → F) × Fˣ) :=
-    { toFun := fun ⟨r, rE⟩ => (fun k => ((X * r : Fˣ) : F)⁻¹ * rE k, X * r)
-      invFun := fun ⟨zE, u⟩ => (X⁻¹ * u, fun k => (u : F) * zE k)
-      left_inv := fun ⟨r, rE⟩ => Prod.ext (by simp) (funext fun k => by
-        dsimp only; rw [← mul_assoc, mul_inv_cancel₀ (X * r).ne_zero, one_mul])
-      right_inv := fun ⟨zE, u⟩ => Prod.ext (funext fun k => by
-        dsimp only; rw [mul_inv_cancel_left, ← mul_assoc, inv_mul_cancel₀ u.ne_zero, one_mul])
-        (by simp) }
-  have hideal :
-      ProbComp.eval (idealJoint (invFunctionality F m) I (invSim F m I) x) =
-        (PMF.uniformOfFintype ((E → F) × Fˣ)).bind fun ⟨zE, u⟩ =>
-          let z := ProbComp.completeSharesErase jSim (∑ i : Fin m, x i)⁻¹ zE
-          (ProbComp.eval (ProbComp.sampleAdditiveShares m (u : F))).map fun w =>
-            (fun i : I => invViewOf i.val (x i.val) ((u : F) * z i.val) (w i.val) w, z) := by
-    rw [eval_idealJoint]
-    simp only [invFunctionality, invSim, Finset.restrict, ProbComp.eval_uniform,
-      ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase jSim (∑ i : Fin m, x i)⁻¹,
-      pmf_norm, PMF.bind_map, Function.comp_def]
-    rw [← PMF.uniformOfFintype_prod]
-    simp only [pmf_norm, PMF.map, Function.comp_def]
-    rfl
-  rw [hideal, realJoint_invProtocol_eq I x jSim X rfl]
-  refine (PMF.uniformOfFintype_bind_bijective equiv.bijective fun ⟨r, rE⟩ => ?_).symm
-  refine congrArg (PMF.map · _) (funext fun w => ?_)
-  rw [completeSharesErase_invLocalShare jSim x X r rfl rE]
-  refine Prod.ext (funext fun i => congrArg (fun a => invViewOf i.val (x i.val) a _ _) ?_) rfl
-  dsimp only [invLocalShare]
-  rw [← mul_assoc, mul_inv_cancel₀ (X * r).ne_zero, one_mul]
+  rw [eval_idealJoint, realJoint_invProtocol_eq I x jSim X rfl]
+  simp only [invFunctionality, invSim, Finset.restrict, ProbComp.eval_uniform,
+    ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase jSim (∑ i : Fin m, x i)⁻¹,
+    pmf_norm, PMF.bind_map, Function.comp_def]
+  relabel_uniform ← (fun p => (fun k => ((X * p.1 : Fˣ) : F)⁻¹ * p.2 k, X * p.1)) with p
+  · rintro ⟨r₁, rE₁⟩ ⟨r₂, rE₂⟩ h
+    obtain ⟨hE, hX⟩ := Prod.mk.inj h
+    have hr : r₁ = r₂ := mul_left_cancel hX
+    subst hr
+    exact Prod.ext rfl (funext fun k =>
+      mul_left_cancel₀ (inv_ne_zero (X * r₁).ne_zero) (congr_fun hE k))
+  · rw [PMF.map]
+    refine congrArg (PMF.bind _) (funext fun w => congrArg PMF.pure ?_)
+    rw [completeSharesErase_invLocalShare jSim x X p.1 rfl p.2]
+    refine Prod.ext (funext fun i => congrArg (fun a => invViewOf i.val (x i.val) a _ _) ?_) rfl
+    dsimp only [invLocalShare]
+    rw [← mul_assoc, mul_inv_cancel₀ (X * p.1).ne_zero, one_mul]
 
 /-! ### Consuming protocol: secure field division via `invProtocol` and `.sharedMul` -/
 

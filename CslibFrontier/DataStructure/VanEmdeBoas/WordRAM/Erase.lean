@@ -138,7 +138,6 @@ private theorem eraseUnwindBody_spec {d w stackBase₀ sp₀ base newMin : ℕ}
   rcases hbs : s'.bounds with _ | ⟨sm', sM'⟩ <;> rw [hbs] at hsum_hdr
   · have hsum0 : s.mem (base + 5) = 0 := hsum_hdr.1
     refine finish newMin ?_ (by simp [Tree.clusterMax, Tree.maximum, hbs])
-    apply WP.exists_execWithin
     wram_exec * [eraseUnwindBody, readAt, writeAt, Nat.add_sub_cancel]
     exact ⟨by struct_frame hs, by wram_simp⟩
   · obtain ⟨hsum1 : s.mem (base + 5) = 1, ⟨_, hsM_mem⟩, _⟩ := hsum_hdr
@@ -158,7 +157,6 @@ private theorem eraseUnwindBody_spec {d w stackBase₀ sp₀ base newMin : ℕ}
     have := index_lt_span hsM_lt hcM_lt
     refine finish (sM' * universeSize d + cM') ?_
       (by simp [Tree.clusterMax, Tree.maximum, hbs, hsM_lt, k, hck])
-    apply WP.exists_execWithin
     wram_exec * [eraseUnwindBody, readAt, writeAt, Nat.add_sub_cancel]
     exact ⟨by struct_frame hs, by wram_simp⟩
 
@@ -248,7 +246,6 @@ private theorem exists_execWithin_eraseBody_internal
   have hnot_lt_m : ¬key < m := not_lt.mpr hge
   have hnot_gt_M : ¬M < key := not_lt.mpr hle
   have hm_ne_M : m ≠ M := Nat.ne_of_lt hm_lt
-  apply WP.exists_execWithin
   unfold eraseDescentBody readAt writeAt
   wram_exec * -split [splitSize, childSpan, hnot_lt_m, hnot_gt_M, hm_ne_M, hqne]
   refine WP.cut (fun y T₁ => T₁ ≤ 15 ∧ StackEntry stackBase₀ sp₀ base key y ∧

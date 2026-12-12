@@ -17,6 +17,7 @@ import CslibFrontier.Probability.Entropy.Fano
 import CslibFrontier.Probability.Entropy.Pi
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
@@ -201,11 +202,9 @@ theorem card_mul_one_sub_binEntropy_le_logb_card [Fintype ι] [DecidableEq ι] [
       PMF.conditionalEntropy_map_le_binEntropy_add_mul_logb U (fun x => x i.val) C (g i.val)
     rw [show Real.logb 2 ((Fintype.card Bool : ℝ) - 1) = 0 by norm_num, mul_zero, add_zero] at hfano
     refine hfano.trans (div_le_div_of_nonneg_right ?_ (Real.log_pos one_lt_two).le)
-    set Pe := (U.toOuterMeasure {x | g i.val (C x) ≠ x i.val}).toReal
-    have hcomp : (U.toOuterMeasure {x | g i.val (C x) = x i.val}).toReal + Pe = 1 := by
-      simpa only [Set.compl_ofPred, ne_eq] using
-        Probability.PMF.toOuterMeasure_toReal_add_compl U {x | g i.val (C x) = x i.val}
-    have hPe_le : Pe ≤ 1 / 2 - η := by linarith [hg i.val i.property]
+    have hPe_le : (U.toOuterMeasure {x | g i.val (C x) = x i.val}ᶜ).toReal ≤ 1 / 2 - η := by
+      rw [Probability.PMF.toOuterMeasure_toReal_compl]
+      linarith [hg i.val i.property]
     have hmono := Real.binEntropy_strictMonoOn.monotoneOn
       ⟨ENNReal.toReal_nonneg, by linarith⟩ ⟨by linarith, by linarith⟩ hPe_le
     rw [one_div, ← Real.binEntropy_two_inv_add] at hmono
@@ -335,10 +334,6 @@ private theorem bernoulli_hit_ge [Fintype ι] [DecidableEq ι] [Fintype P]
         {s | ∃ e ∈ M.edges, ∀ j ∈ e, s j = true}).toReal := by
   classical
   let μ := PMF.pi (fun _ : P => PMF.coin p)
-  have hcomp : (μ.toOuterMeasure {s | ∃ e ∈ M.edges, ∀ j ∈ e, s j = true}).toReal +
-      (μ.toOuterMeasure {s | ∀ e ∈ M.edges, ¬ ∀ j ∈ e, s j = true}).toReal = 1 := by
-    simpa only [Set.compl_ofPred, not_exists, not_and] using
-      Probability.PMF.toOuterMeasure_toReal_add_compl μ {s | ∃ e ∈ M.edges, ∀ j ∈ e, s j = true}
   have hmiss_eq : (μ.toOuterMeasure {s | ∀ e ∈ M.edges, ¬ ∀ j ∈ e, s j = true}).toReal =
       ∑ s : P → Bool, (μ s).toReal *
         (∏ e ∈ M.edges, if ∀ j ∈ e, s j = true then (0 : ℝ) else 1) := by
@@ -362,6 +357,9 @@ private theorem bernoulli_hit_ge [Fintype ι] [DecidableEq ι] [Fintype P]
             fun e he => sub_le_sub_left
               (pow_le_pow_of_le_one p.property.1 p.property.2 (M.card_le_of_mem e he)) 1
       _ = (1 - (p : ℝ) ^ q) ^ M.edges.card := by rw [Finset.prod_const]
+  have hcompl := Probability.PMF.toOuterMeasure_toReal_compl μ
+    {s | ∃ e ∈ M.edges, ∀ j ∈ e, s j = true}
+  simp only [Set.compl_ofPred, not_exists, not_and] at hcompl
   linarith [mul_div_one_add_le_one_sub_pow
     (pow_nonneg p.property.1 q) (pow_le_one₀ p.property.1 p.property.2)
     M.edges.card]

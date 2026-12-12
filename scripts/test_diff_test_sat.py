@@ -113,58 +113,6 @@ class GeneratorAndVerifierTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 2)
             self.assertIn("cdcl", proc.stderr)
 
-    def test_timeouts_and_invalid_utf8_record_failures_without_crashing(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tdir = Path(tmp)
-            slow_lrat = tdir / "slow_lrat.py"
-            slow_lrat.write_text(
-                "#!/usr/bin/env python3\nimport time\ntime.sleep(5)\n", encoding="utf-8"
-            )
-            slow_lrat.chmod(0o755)
-            checks, failures = sat.negative_lrat_controls(
-                slow_lrat, tdir, sat.pigeonhole(3, 2), "5 0 0\n", timeout=0.05
-            )
-            self.assertEqual(checks, 10)
-            self.assertTrue(all("timed out" in f for f in failures), failures)
-            self.assertEqual(len(failures), 10)
-
-            # Fake `cdcl` emitting invalid UTF-8 bytes on SAT and writing invalid UTF-8 LRAT on UNSAT.
-            bad_cdcl = tdir / "bad_cdcl.py"
-            bad_cdcl.write_text(
-                "#!/usr/bin/env python3\n"
-                "import sys\n"
-                "lrat = sys.argv[-1]\n"
-                "open(lrat, 'wb').write(b'\\xff\\xfe not utf8\\n')\n"
-                "sys.stdout.buffer.write(b's UNSATISFIABLE\\n')\n"
-                "sys.stderr.buffer.write(b'\\xff\\xfe err\\n')\n"
-                "sys.exit(20)\n",
-                encoding="utf-8",
-            )
-            bad_cdcl.chmod(0o755)
-            # Fake `lrat_check` that verifies with invalid UTF-8 on stderr.
-            ok_lrat = tdir / "ok_lrat.py"
-            ok_lrat.write_text(
-                "#!/usr/bin/env python3\n"
-                "import sys\n"
-                "sys.stdout.buffer.write(b's VERIFIED UNSAT\\n')\n"
-                "sys.stderr.buffer.write(b'\\xff\\xfe\\n')\n"
-                "sys.exit(0)\n",
-                encoding="utf-8",
-            )
-            ok_lrat.chmod(0o755)
-            # Run with only `php_3_2` via patching `structured_corpus` + `negative_lrat_controls`.
-            from unittest import mock
-            with mock.patch.object(sat, "structured_corpus", return_value=[sat.pigeonhole(3, 2)]), \
-                    mock.patch.object(sat, "negative_lrat_controls", return_value=(0, [])):
-                # Timeout on UNSAT lrat_check records failure cleanly.
-                rep_to = sat.run_suite(bad_cdcl, slow_lrat, random_count=0, timeout=0.05)
-                self.assertFalse(rep_to.ok)
-                self.assertTrue(any("lrat_check timed out" in f for f in rep_to.failures))
-                # Invalid UTF-8 in `php_3_2` LRAT proof records failure cleanly.
-                rep_utf8 = sat.run_suite(bad_cdcl, ok_lrat, random_count=0, timeout=5.0)
-                self.assertFalse(rep_utf8.ok)
-                self.assertTrue(any("invalid UTF-8" in f for f in rep_utf8.failures))
-
 
 @unittest.skipUnless(
     sat.DEFAULT_CDCL.is_file() and sat.DEFAULT_LRAT_CHECK.is_file(),

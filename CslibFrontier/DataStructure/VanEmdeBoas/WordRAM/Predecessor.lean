@@ -80,7 +80,6 @@ private theorem predecessorUnwindBody_cluster_spec {w stackBase₀ sp₀ pay chi
     ∃ s', ExecWithin w predecessorUnwindBody s s' 21 ∧
       PredUnwindState stackBase₀ sp₀ (some (pay + childAns)) mem s' := by
   have hfound : s.regs found = 1 := hs.found_eq
-  apply WP.exists_execWithin
   wram_exec * [predecessorUnwindBody, popFrame,
     hfound, hs.out_eq, hs.mem_eq, hk, hpay, Nat.add_sub_assoc, Nat.add_zero]
   struct_frame hs
@@ -95,7 +94,6 @@ private theorem predecessorUnwindBody_summary_none_spec {w stackBase₀ sp₀ ba
     ∃ s', ExecWithin w predecessorUnwindBody s s' 21 ∧
       PredUnwindState stackBase₀ sp₀ (some m) mem s' := by
   have hfound : s.regs found = 0 := hs.found_eq
-  apply WP.exists_execWithin
   wram_exec * [predecessorUnwindBody, popFrame, readAt,
     hfound, hs.out_eq, hs.mem_eq, hk, hpay, hm, Nat.add_sub_assoc, Nat.add_zero]
   struct_frame hs
@@ -119,7 +117,6 @@ private theorem predecessorUnwindBody_summary_some_spec {d w stackBase₀ sp₀ 
   have := (universeSize_le_span d).trans (span_le_succ d)
   have := five_le_span d
   have := index_lt_span hj hcM_lt
-  apply WP.exists_execWithin
   wram_exec * [predecessorUnwindBody, popFrame, readAt,
     hfound, hs.out_eq, hs.mem_eq, hk, hpay, hqv, htv, hcM, Nat.add_sub_assoc, Nat.add_zero]
   struct_frame hs
@@ -261,7 +258,6 @@ private theorem predecessor_node_spec {d w stackBase₀ sp₀ base query m M : �
       simpa only [ch, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] using hhdr_i.1
     refine predecessor_node_summary_step (i := i) hs ht hr hgt_M hgt_m rfl
       (by simp [Tree.minimum, hcb]) hsp_le hdisj hfit ?_ (fun he' => hrec he' ht.2.1)
-    apply WP.exists_execWithin
     wram_exec* [predecessorDescentBody, readAt, coordinates, descendSummary, pushFrame,
       hpres, hm, hM, hq, hspan, splitSize, childSpan, hgt_M, hgt_m, hqne, hch0]
     exact ⟨by struct_frame hs, ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩,
@@ -285,14 +281,12 @@ private theorem predecessor_node_spec {d w stackBase₀ sp₀ base query m M : �
         (fun h => ⟨h.stackBase_eq, h.sp_eq⟩)
         fun _ _ hs₂ hk hpay _ _ _ =>
           predecessor_cluster_unwind (ht.2.2.1 i) hcb hcm_lo hdisj hfit hs₂ hk hpay
-      apply WP.exists_execWithin
       wram_exec* [predecessorDescentBody, readAt, coordinates, descendCluster, pushFrame,
         hpres, hm, hM, hq, hspan, splitSize, childSpan, hgt_M, hgt_m, hqne, hch_ne0, hcm, hcm_lo]
       exact ⟨by struct_frame hs, ⟨by wram_simp, by wram_simp [i], by wram_simp, by wram_simp⟩,
         by mem_frame⟩
     · refine predecessor_node_summary_step (i := i) hs ht hr hgt_M hgt_m rfl
         (by simp [Tree.minimum, hcb, hcm_lo]) hsp_le hdisj hfit ?_ (fun he' => hrec he' ht.2.1)
-      apply WP.exists_execWithin
       wram_exec* [predecessorDescentBody, readAt, coordinates, descendSummary, pushFrame,
         hpres, hm, hM, hq, hspan, splitSize, childSpan, hgt_M, hgt_m, hqne, hch_ne0, hcm, hcm_lo]
       exact ⟨by struct_frame hs, ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩,

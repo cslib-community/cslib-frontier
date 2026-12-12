@@ -11,6 +11,7 @@ public import Mathlib.Logic.Equiv.Fin.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedCount
 import CslibFrontier.Tactic.PolyTime
@@ -51,6 +52,9 @@ tensors of the child vertices are not treated here.
   `Cslib.Circuits.Frontier.ChildNumbering.childEdgeEquiv`: the numberings.
 * `Cslib.Circuits.Frontier.ChildNumbering.childEdgeList`,
   `Cslib.Circuits.Frontier.ChildNumbering.childPorts`: the native child edges and ports.
+* `Cslib.Circuits.Frontier.ChildNumbering.ChildInput`,
+  `Cslib.Circuits.Frontier.ChildNumbering.encChildInput`: the input record of `childEdgeList` and
+  its binary encoding.
 
 ## Main results
 
@@ -277,13 +281,50 @@ section PolyTime
 
 open Turing.MultiTapeTM
 
-/-- The inputs `((groups, g), (edges, packets))` of `childEdgeList`, in binary. -/
-abbrev ChildInput : Type := (List ℕ × ℕ) × (List (ℕ × ℕ) × List ℕ)
+/-- The end vertices of a list of edges, such as the edges `ends` of a parent network or the child
+edges: each edge is the pair `(u, v)` of its two end vertices in binary. The pairs are framed and
+concatenated in edge order, each with its first end framed. -/
+abbrev encEdgeEnds : List (ℕ × ℕ) ↪ List Bool := encList (encProd encNat encNat)
 
-/-- The encoding of `ChildInput`. -/
-@[expose] def encChildInput : ChildInput ↪ List Bool :=
-  encProd (encProd (encList encNat) encNat) (encProd (encList (encProd encNat encNat))
-    (encList encNat))
+/-- The vertex-group assignment and target group `g` for building a child network. -/
+structure GroupSelection where
+  /-- The group index assigned to each parent vertex. -/
+  groups : List ℕ
+  /-- The target group index `g` whose child network is numbered. -/
+  group : ℕ
+  deriving @[expose] DecidableEq, Inhabited
+
+/-- The parent edges and their packet assignments for building a child network. -/
+structure PackedEdges where
+  /-- The `(row, column)` vertex indices of the parent edges. -/
+  edges : List (ℕ × ℕ)
+  /-- The packet index assigned to each parent edge. -/
+  packets : List ℕ
+  deriving @[expose] DecidableEq, Inhabited
+
+/-- The inputs of `childEdgeList`: the vertex-group selection (`selection`) paired with the packed
+parent edges (`parent`), grouped as `((groups, group), (edges, packets))`. -/
+structure ChildInput where
+  /-- The vertex-group assignment and target group `g`. -/
+  selection : GroupSelection
+  /-- The parent `(row, column)` edges and their packet indices. -/
+  parent : PackedEdges
+  deriving @[expose] DecidableEq, Inhabited
+
+/-- Encoding of `ChildNumbering.GroupSelection`, encoding `(groups, group)` in field order as
+`encProd (encList encNat) encNat` in binary. -/
+enc_structure encGroupSelection : GroupSelection where
+  groups : (encList encNat), group : encNat
+
+/-- Encoding of `ChildNumbering.PackedEdges`, encoding `(edges, packets)` in field order as
+`encProd encEdgeEnds (encList encNat)` in binary. -/
+enc_structure encPackedEdges : PackedEdges where
+  edges : encEdgeEnds, packets : (encList encNat)
+
+/-- Encoding of `ChildNumbering.ChildInput`, encoding `(selection, parent)` in field order as
+`encProd encGroupSelection encPackedEdges` in binary. -/
+enc_structure encChildInput : ChildInput where
+  selection : encGroupSelection, parent : encPackedEdges
 
 /-- Counting `g` among the first `v` groups, with `v` in binary. -/
 private theorem computableInPolyTime_countTake {γ : Type} {encIn : γ ↪ List Bool}
@@ -304,37 +345,38 @@ private theorem computableInPolyTime_countTake {γ : Type} {encIn : γ ↪ List 
 private theorem computableInPolyTime_childHalf (sel : (ℕ × ℕ) → ℕ)
     (hsel : ComputableInPolyTime sel (encProd encNat encNat) encNat) :
     ComputableInPolyTime (fun x : ChildInput =>
-      ((x.2.1.zip x.2.2).filter fun q => x.1.1.getD (sel q.1) 0 = x.1.2).map
-        fun q => ((x.1.1.take (sel q.1)).count x.1.2, x.1.1.count x.1.2 + q.2))
-      encChildInput (encList (encProd encNat encNat)) := by
-  unfold encChildInput
-  let encI := encProd (encProd (encList encNat) encNat)
-    (encProd (encList (encProd encNat encNat)) (encList encNat))
-  let encQ := encProd encI (encProd (encProd encNat encNat) encNat)
+      ((x.parent.edges.zip x.parent.packets).filter fun q =>
+        x.selection.groups.getD (sel q.1) 0 = x.selection.group).map
+        fun q => ((x.selection.groups.take (sel q.1)).count x.selection.group,
+          x.selection.groups.count x.selection.group + q.2))
+      encChildInput encEdgeEnds := by
+  let encQ := encProd encChildInput (encProd (encProd encNat encNat) encNat)
   have hget : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) =>
-      p.1.1.1.getD (sel p.2.1) 0) encQ encNat :=
+      p.1.selection.groups.getD (sel p.2.1) 0) encQ encNat :=
     ComputableInPolyTime.listGetD_binary 0 (by polytime) (by polytime)
   have hrank : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) =>
-      (p.1.1.1.take (sel p.2.1)).count p.1.1.2) encQ encNat :=
+      (p.1.selection.groups.take (sel p.2.1)).count p.1.selection.group) encQ encNat :=
     ComputableInPolyTime.unary_to_binary.comp
       (computableInPolyTime_countTake (by polytime) (by polytime) (by polytime))
   have hcountU : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) =>
-      p.1.1.1.count p.1.1.2) encQ encUnary := by
+      p.1.selection.groups.count p.1.selection.group) encQ encUnary := by
     have h : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) =>
-        p.1.1.1.countP (fun a => decide (a = p.1.1.2))) encQ encUnary := by
+        p.1.selection.groups.countP (fun a => decide (a = p.1.selection.group))) encQ encUnary := by
       polytime
     refine h.of_enc_eq fun p => ?_
     rw [List.count]
     congr 2
   have hcount : ComputableInPolyTime (fun p : ChildInput × ((ℕ × ℕ) × ℕ) =>
-      p.1.1.1.count p.1.1.2) encQ encNat :=
+      p.1.selection.groups.count p.1.selection.group) encQ encNat :=
     ComputableInPolyTime.unary_to_binary.comp hcountU
   polytime
 
 /-- **The native child edges are polynomial-time.** -/
 theorem computableInPolyTime_childEdgeList :
-    ComputableInPolyTime (fun x : ChildInput => childEdgeList x.1.1 x.1.2 x.2.1 x.2.2)
-      encChildInput (encList (encProd encNat encNat)) :=
+    ComputableInPolyTime
+      (fun x : ChildInput =>
+        childEdgeList x.selection.groups x.selection.group x.parent.edges x.parent.packets)
+      encChildInput encEdgeEnds :=
   ComputableInPolyTime.listAppend'
     (computableInPolyTime_childHalf Prod.fst (by polytime))
     (computableInPolyTime_childHalf Prod.snd (by polytime))
@@ -342,7 +384,7 @@ theorem computableInPolyTime_childEdgeList :
 /-- **The native ports are polynomial-time.** -/
 theorem computableInPolyTime_childPorts :
     ComputableInPolyTime (fun x : List (ℕ × ℕ) × ℕ => childPorts x.1 x.2)
-      (encProd (encList (encProd encNat encNat)) encNat) (encList encUnary) := by
+      (encProd encEdgeEnds encNat) (encList encUnary) := by
   polytime [childPorts]
 
 end PolyTime

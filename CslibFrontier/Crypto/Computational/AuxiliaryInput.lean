@@ -226,14 +226,14 @@ structure AuxInputPRFFamily where
 
 /-- Real oracle game for an auxiliary-input PRF family `F` against oracle adversary `A`. -/
 @[expose] noncomputable def aiPrfRealGame (F : AuxInputPRFFamily)
-    (A : List Bool → WordOracleComp Unit Bool) (z : List Bool) : ProbComp Bool := do
+    (A : List Bool → FunctionOracleComp Unit Bool) (z : List Bool) : ProbComp Bool := do
   let u ← Cslib.BitString.sampleList (F.inputLen z.length)
   (A z).run fun req =>
     pure (prfOracle (fun key q => [F.eval z key q]) (F.inputLen z.length) u req.2)
 
 /-- Ideal random-function oracle game for an auxiliary-input PRF family `F`. -/
 @[expose] noncomputable def aiPrfIdealGame (F : AuxInputPRFFamily)
-    (A : List Bool → WordOracleComp Unit Bool) (z : List Bool) : ProbComp Bool := do
+    (A : List Bool → FunctionOracleComp Unit Bool) (z : List Bool) : ProbComp Bool := do
   let table ← ProbComp.uniform (BitString (F.inputLen z.length) → BitString 1)
   (A z).run fun req =>
     pure (randomFunctionOracle (F.inputLen z.length) table req.2)
@@ -248,7 +248,7 @@ Ostrovsky–Wigderson (1993) and Vadhan (2006), it uses the adversary-dependent 
 is implied by `IsIoPRF` (`IsIoPRF.exists_aiPRF`), and is plausible whenever standard uniform
 PRFs exist. -/
 @[expose] def IsAIPRF (F : AuxInputPRFFamily) : Prop :=
-  ∀ (d : ℕ) (A : List Bool → WordOracleComp Unit Bool),
+  ∀ (d : ℕ) (A : List Bool → FunctionOracleComp Unit Bool),
     IsOraclePPTOn encBits encBool A →
     ∀ N : ℕ, ∃ z : List Bool, N ≤ z.length ∧
       (Game.advantage (ProbComp.eval (aiPrfRealGame F A z))
@@ -477,10 +477,7 @@ theorem advantage_aiPrgBruteDist_ge (G : AuxInputFamily) (z : List Bool) :
   have hideal := eval_aiPrgIdealGame_le_of_support_image G (aiPrgBruteDist G) z fun y hne => by
     by_contra hnot
     simp [aiPrgBruteDist, hnot] at hne
-  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hreal,
-    ENNReal.toReal_one]
-  linarith [le_abs_self (1 -
-    (ProbComp.eval (aiPrgIdealGame G (aiPrgBruteDist G) z) true).toReal)]
+  exact Game.sub_le_coe_advantage_of_le (by simp [Game.succProbability, hreal]) hideal
 
 /-- Every auxiliary-input PRG with quadratic stretch `(G.inputLen k) ^ 2 < G.outputLen k` is an
 auxiliary-input one-way function. -/
@@ -536,9 +533,9 @@ theorem IsAIPRG.isAIOWF_of_sq_lt {G : AuxInputFamily} (hG : IsAIPRG G)
     have hhalf : (2 : ℝ) ^ n / 2 ^ m ≤ 1 / 2 := by
       rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul, ← pow_succ]
       exact pow_le_pow_right₀ one_le_two (hG.1 z.length)
-    rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hreal,
-      ENNReal.toReal_one] at hdist
-    linarith [le_abs_self (1 - (ProbComp.eval (aiPrgIdealGame G D z) true).toReal),
+    linarith [Game.sub_le_coe_advantage_of_le (a := 1)
+      (g₁ := ProbComp.eval (aiPrgRealGame G D z)) (g₂ := ProbComp.eval (aiPrgIdealGame G D z))
+      (by simp [Game.succProbability, hreal]) hideal,
       pow_le_of_le_one hs0.le (by linarith) (by omega : c + 1 ≠ 0)]
   · have hcap : (z.length + 1) ^ (c + 3) < 2 ^ n := by
       have : Ncap z < 2 ^ (n + 1) := by simpa [useBrute, Ladner.capPow] using hbr

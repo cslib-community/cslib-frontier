@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -107,10 +108,8 @@ private theorem ideal_headZeroDistinguisher_pmf {m : ℕ} (hm : 1 ≤ m) (n : �
     simp only [Function.comp_def, headZeroDistinguisher, ProbComp.eval_pure, List.headD_cons]
     exact PMF.bind_const (BitString.uniformList k) (PMF.pure (decide (bit = false)))
   simp only [hstep]
-  rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool, PMF.uniformOfFintype_apply,
-    PMF.uniformOfFintype_apply, Fintype.card_bool]
-  simp only [Nat.cast_ofNat, decide_true, decide_false, PMF.pure_apply_self, PMF.pure_apply,
-    Bool.true_eq_false, ↓reduceIte, mul_one, mul_zero, zero_add]
+  rw [PMF.uniformOfFintype_bool_bind_apply]
+  simp [PMF.pure_apply]
 
 private theorem succProbability_condEPPRGIdealGame_headZeroDistinguisher (γ n : ℕ)
     (hlen : 1 ≤ n + γ * Nat.log 2 n) :

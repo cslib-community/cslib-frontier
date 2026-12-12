@@ -13,16 +13,16 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 /-!
 # Routing a single-channel oracle program
 
-Route every query of a single-channel word-oracle program to one named channel, preserving the
+Route every query of a single-channel function-oracle program to one named channel, preserving the
 complete stateful interaction and its strict polynomial-time realization.
 
 ## Main definitions
 
-* `Cslib.Probability.WordOracleComp.singleOracle`: route queries to a selected channel.
+* `Cslib.Probability.FunctionOracleComp.singleOracle`: route queries to a selected channel.
 
 ## Main results
 
-* `Cslib.Probability.WordOracleComp.run_interpret_singleOracle`: interpretation after routing.
+* `Cslib.Probability.FunctionOracleComp.run_interpret_singleOracle`: interpretation after routing.
 * `Cslib.Probability.IsOraclePPTOn.singleOracle`: routing preserves strict oracle PPT.
 -/
 
@@ -34,9 +34,9 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
 
 variable {ι α β : Type}
 
-/-- Route all word-oracle queries of a single-channel program to channel `i₀ : ι`. -/
-def WordOracleComp.singleOracle (i₀ : ι) (p : WordOracleComp Unit α) :
-    WordOracleComp ι α :=
+/-- Route all function-oracle queries of a single-channel program to channel `i₀ : ι`. -/
+def FunctionOracleComp.singleOracle (i₀ : ι) (p : FunctionOracleComp Unit α) :
+    FunctionOracleComp ι α :=
   OracleComp.interpret
     (OracleComp.sumHandler
       (fun n => OracleComp.query
@@ -45,18 +45,18 @@ def WordOracleComp.singleOracle (i₀ : ι) (p : WordOracleComp Unit α) :
         ProbOracleComp.query (spec := fun _ : ι × List Bool => List Bool) (i₀, q.2)))
     p
 
-theorem WordOracleComp.singleOracle_map (i₀ : ι) (f : α → β) (p : WordOracleComp Unit α) :
-    WordOracleComp.singleOracle i₀ (f <$> p) = f <$> WordOracleComp.singleOracle i₀ p :=
+theorem FunctionOracleComp.singleOracle_map (i₀ : ι) (f : α → β) (p : FunctionOracleComp Unit α) :
+    FunctionOracleComp.singleOracle i₀ (f <$> p) = f <$> FunctionOracleComp.singleOracle i₀ p :=
   OracleComp.interpret_map _ _ _
 
-/-- Interpreting `WordOracleComp.singleOracle i₀ p` against `oracle` is equivalent to interpreting
-`p` against `fun q => oracle (i₀, q.2)`. -/
-theorem WordOracleComp.run_interpret_singleOracle {State : Type} (i₀ : ι)
-    (oracle : ι × List Bool → StateT State PMF (List Bool)) (p : WordOracleComp Unit α)
+/-- Interpreting `FunctionOracleComp.singleOracle i₀ p` against `oracle` is equivalent to
+interpreting `p` against `fun q => oracle (i₀, q.2)`. -/
+theorem FunctionOracleComp.run_interpret_singleOracle {State : Type} (i₀ : ι)
+    (oracle : ι × List Bool → StateT State PMF (List Bool)) (p : FunctionOracleComp Unit α)
     (s : State) :
-    ProbOracleComp.runWith oracle (WordOracleComp.singleOracle i₀ p) s =
+    ProbOracleComp.runWith oracle (FunctionOracleComp.singleOracle i₀ p) s =
     ProbOracleComp.runWith (fun q : Unit × List Bool => oracle (i₀, q.2)) p s := by
-  rw [WordOracleComp.singleOracle, ProbOracleComp.runWith_eq_run_interpret,
+  rw [FunctionOracleComp.singleOracle, ProbOracleComp.runWith_eq_run_interpret,
     ProbOracleComp.runWith_eq_run_interpret, OracleComp.interpret_interpret]
   congr 2 with q : 1
   cases q <;> simp only [OracleComp.sumHandler, ProbOracleComp.query, OracleComp.interpret_query]
@@ -64,15 +64,15 @@ theorem WordOracleComp.run_interpret_singleOracle {State : Type} (i₀ : ι)
 /-- Routing a strict oracle-PPT single-channel program to channel `i₀ : ι` preserves
 `IsOraclePPTOn`. -/
 theorem IsOraclePPTOn.singleOracle [DecidableEq ι] [Finite ι] (i₀ : ι)
-    {input : α ↪ List Bool} {output : β ↪ List Bool} {program : α → WordOracleComp Unit β}
+    {input : α ↪ List Bool} {output : β ↪ List Bool} {program : α → FunctionOracleComp Unit β}
     (h : IsOraclePPTOn input output program) :
-    IsOraclePPTOn input output (fun a => WordOracleComp.singleOracle i₀ (program a)) := by
+    IsOraclePPTOn input output (fun a => FunctionOracleComp.singleOracle i₀ (program a)) := by
   obtain ⟨_, k, Control, hfinite, machine, c, d, h⟩ := h
   refine ⟨inferInstance, k, Control, hfinite, machine.singleOracle i₀, c, d,
     fun a State oracle s => ?_⟩
-  rw [← WordOracleComp.singleOracle_map, WordOracleComp.run_interpret_singleOracle,
-    MultiTapePTM.runOracle_singleOracle, ← WordOracleComp.singleOracle,
-    WordOracleComp.run_interpret_singleOracle]
+  rw [← FunctionOracleComp.singleOracle_map, FunctionOracleComp.run_interpret_singleOracle,
+    MultiTapePTM.runOracle_singleOracle, ← FunctionOracleComp.singleOracle,
+    FunctionOracleComp.run_interpret_singleOracle]
   exact h a State (fun q => oracle (i₀, q.2)) s
 
 end Cslib.Probability

@@ -23,6 +23,7 @@ import Mathlib.Tactic.Linarith
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Executable bounded-incidence branch evaluator and Stage-1 design refinement (Proposition 5.3)
@@ -281,9 +282,10 @@ structure MeasStepCtx extends StageDims, JetDims, NodeScale, NodeGroupTables, Su
 /-- Closed step body for `MeasurementFold.run`: slices `word` into per-group targets `yg`, runs
 Pass 1 (`BooleanMeasurements.search`) across all `g < r_u`, and when all fibers are nonempty runs
 Pass 2 (`CommonCountingAccum.streamGroupJetSum`) across all `g < r_u` and adds their `prodJet`. -/
-def measurementStepBody (inp : ((ℕ × ℕ) × List ℤ) × (MeasStepCtx × JetRows)) :
+def measurementStepBody (inp : MeasurementFold.CallbackInput (MeasStepCtx × JetRows)) :
     MeasStepCtx × JetRows :=
-  let ((_, word), (ctx, acc)) := inp
+  let (ctx, acc) := inp.acc
+  let word := inp.values
   let repOpts : List (Option (List Bool)) := (List.range ctx.numGroups).map fun g =>
     let Vg := ctx.varGroups.getD g []
     let dg := min (2 * ctx.numVars) Vg.length
@@ -327,9 +329,9 @@ def subsetPairStepBody (inp : SubsetPairFold.DecodedPair × (SubsetStepCtx × Je
     { toStageDims := ctx.toStageDims, toJetDims := ctx.toJetDims,
       toNodeScale := ctx.toNodeScale, toNodeGroupTables := ctx.toNodeGroupTables,
       indE := indE, indU := indU, groupEqLists := ctx.groupEqLists }
-  let (_, _, _, measJet) :=
-    MeasurementFold.run measurementStepBody (ctx.measCount, ctx.entryCap)
-      (measCtx, zeroJet ctx.jetOrder ctx.precision)
+  let measJet :=
+    (MeasurementFold.run measurementStepBody ⟨ctx.measCount, ctx.entryCap⟩
+      (measCtx, zeroJet ctx.jetOrder ctx.precision)).2.acc.2
   let signedJet := if oddSign then smulJet ctx.jetOrder ctx.precision (-1) measJet else measJet
   (ctx, addJet ctx.jetOrder ctx.precision acc signedJet)
 
@@ -415,14 +417,8 @@ open Cslib.BalancedSchedules
 
 private theorem auxDim_le_of_twenty_le {n' : ℕ} (hn : 20 ≤ n') :
     ReplacementParams.auxDim n' ≤ n' := by
-  have h5 : 5 ≤ Nat.clog 2 n' := by
-    calc 5 = Nat.clog 2 20 := by decide
-      _ ≤ Nat.clog 2 n' := Nat.clog_mono_right 2 hn
-  have hdiv : Nat.clog 2 n' / 128 ≤ Nat.clog 2 n' - 1 := by omega
-  calc ReplacementParams.auxDim n'
-      ≤ 2 ^ (Nat.clog 2 n' / 128) := ReplacementParams.auxDim_le_two_pow n'
-    _ ≤ 2 ^ (Nat.clog 2 n' - 1) := Nat.pow_le_pow_right (by omega) hdiv
-    _ ≤ n' := (Nat.pow_pred_clog_lt_self 2 (by omega : 1 < n')).le
+  have := ReplacementParams.auxDim_le_two_pow n'
+  nat_log
 
 private theorem scheduleParams_bounds_of_feasible {β n' b w M' : ℕ}
     (hF : ReplacementParams.Feasible β n' b w M') :

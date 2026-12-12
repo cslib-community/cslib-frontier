@@ -264,8 +264,7 @@ theorem perfectSemiHonestPrivate_otPrecomp (k : ℕ) (R : Type) [AddGroup R] [Fi
   · rw [evalWith_otPrecompProtocol, PMF.map_comp]
     simp only [otPrecompSim, h0, ↓reduceDIte, h1, pmf_norm, bind_pure_comp,
       ProbComp.eval_uniform, PMF.uniformOfFintype_bind_map]
-    let b : Fin k → Bool := x 1
-    relabel_uniform ← (fun p : (Fin k → Bool → R) × (Fin k → Bool) => (p.1, b + p.2)) with p
+    relabel_uniform ← ((Equiv.refl _).prodCongr (Equiv.addLeft (x 1 : Fin k → Bool))) with p
     funext ⟨i, hi⟩
     fin_cases i
     · rfl

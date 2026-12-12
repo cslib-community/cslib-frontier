@@ -183,20 +183,13 @@ theorem request_inSpace (k : ℕ) : ComputableInSpace (request E k) encCaller
 theorem resume_inSpace : ComputableInSpace (fun a : CallerState × E.State => resume E a.1 a.2)
     (encProd encCaller E.encState) encCaller
     (fun a => (encProd encCaller E.encState a).length) := by
-  have := budget_comp_linear (encIn := encProd encCaller E.encState) E.outcome_inSpace
-    (f := fun a : CallerState × E.State => (a.1.args, a.2)) (by space)
-  refine (by space : ComputableInSpace (fun a : CallerState × E.State =>
-      CallerState.mk a.1.args (if (E.outcome (a.1.args, a.2)).isSome then a.1.cursor
-        else a.1.cursor + 1) (E.outcome (a.1.args, a.2)))
-    (encProd encCaller E.encState) encCaller
-    fun a => (encProd encCaller E.encState a).length).of_enc_eq ?_
-  rintro ⟨⟨args, σ, result⟩, returned⟩
-  cases ho : E.outcome (args, returned) <;> simp [resume, ho]
+  have := E.outcome_inSpace
+  space [resume]
 
 /-- Extract the stored caller decision without constructing an output word. -/
 theorem answer_inSpace : ComputableInSpace (answer (E := E)) (encState E)
-    (encSilentOption encBool) (fun a => (encState E a).length) :=
-  sumElim (by space) (budget_const (encIn := encProd encCaller E.encState) none)
+    (encSilentOption encBool) (fun a => (encState E a).length) := by
+  space [answer, encState]
 
 private theorem caller_query_inSpace (k : ℕ) : ComputableInSpace (caller k).query encCaller
     encNat (fun a => (encCaller a).length) := budget_const 0

@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Circuit.InnerSize
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Probability.PMF.Bind
@@ -153,9 +154,9 @@ returning `[]` on malformed queries. -/
 /-- A Boolean-output PRF ensemble [FanLiYang2022, Definitions 4.4–4.5, pp. 26–27]. Every uniform
 strict oracle-PPT adversary on unary parameter `n` has negligible distinguishing advantage between
 a single function drawn from `D n` and a uniform Boolean function on `n` bits. The source takes
-`n ≥ 1`. Here `n = 0` is immaterial to negligibility, and both word oracles return `[]` on queries
-of other lengths. The distribution and its functions may be inefficient to sample and evaluate.
-In particular, the uniform function ensemble satisfies this condition. -/
+`n ≥ 1`. Here `n = 0` is immaterial to negligibility, and both function oracles return `[]` on
+queries of other lengths. The distribution and its functions may be inefficient to sample and
+evaluate. In particular, the uniform function ensemble satisfies this condition. -/
 @[expose] def BooleanPRF (D : ∀ n, PMF (BooleanFunction n)) : Prop :=
   Game.Indistinguishable (booleanPRFRealGame D) booleanPRFIdealGame (IsOraclePPT encBool)
 
@@ -166,7 +167,7 @@ key and reading the first output bit on `n`-bit inputs. -/
   (BitString.uniformList n).map fun key => KabanetsCai.restriction (family key) n n
 
 /-- Forward a single-channel query and truncate the oracle's reply to at most `1` bit. -/
-private def firstBitQuery (request : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
+private def firstBitQuery (request : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
   List.take 1 <$> ProbOracleComp.query ((), request.2)
 
 /-- Convert an adversary expecting `1`-bit oracle replies into an adversary against an `n`-bit PRF
@@ -930,16 +931,11 @@ theorem negligible_booleanPRFIdealGame_criticalPathDistinguisher :
 
 /-! ### Theorem 7.5: `2n - 2` `B₂`-circuit lower bound for PRFs -/
 
-private theorem evalBooleanOracle_true_eq_one {d : OracleDistinguisher} {n : ℕ}
-    {f : BooleanFunction n} (h : Game.succProbability (evalBooleanOracle d n f) = 1) :
-    evalBooleanOracle d n f true = 1 := by
-  ennreal_to_nnreal [Game.succProbability] using h
-
 private theorem lt_two_mul_sub_two_distinguishers_ge_one {n : ℕ} (hn : 2 ≤ n)
     {f : BooleanFunction n}
     (hlt : complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2) :
-    1 ≤ evalBooleanOracle isolatedVarDistinguisher n f true +
-      evalBooleanOracle criticalPathDistinguisher n f true := by
+    1 ≤ Game.succProbability (evalBooleanOracle isolatedVarDistinguisher n f) +
+      Game.succProbability (evalBooleanOracle criticalPathDistinguisher n f) := by
   obtain ⟨C₀, hC₀comp, hC₀size⟩ :=
     exists_computes_size_eq_complexity (I := fullInterpretation (k := 2)) (f := single f)
   obtain ⟨C, hCnoDead, hCsize, hCeval, -⟩ := C₀.exists_noDeadGates
@@ -948,18 +944,15 @@ private theorem lt_two_mul_sub_two_distinguishers_ge_one {n : ℕ} (hn : 2 ≤ n
     exact fun z => (congrFun (hCeval fullInterpretation z) 0).trans
       (Circuit.computes_single_iff.mp hC₀comp z)
   by_cases hiso : C.HasIsolatedVar
-  · rw [evalBooleanOracle_true_eq_one
-      (succProbability_isolatedVarDistinguisher_of_hasIsolatedVar (by omega : 1 ≤ n)
-        hCcomp hiso)]
+  · rw [succProbability_isolatedVarDistinguisher_of_hasIsolatedVar (by omega : 1 ≤ n) hCcomp hiso]
     exact le_self_add
   · have hnotDisj :
         ¬ Pairwise fun x y =>
           Disjoint (C.criticalPath x).toFinset (C.criticalPath y).toFinset := fun hdisj => by
       have := C.two_mul_sub_two_mul_le_size C.fanInAtMost_fullSignature hCnoDead hiso hdisj
       omega
-    rw [evalBooleanOracle_true_eq_one
-      (succProbability_criticalPathDistinguisher_of_not_disjoint_criticalPath
-        hn hCcomp hCnoDead hnotDisj)]
+    rw [succProbability_criticalPathDistinguisher_of_not_disjoint_criticalPath
+      hn hCcomp hCnoDead hnotDisj]
     exact le_add_self
 
 /-- Finite-`n` advantage decomposition of the `2 * n - 2` `B₂`-circuit failure probability
@@ -977,26 +970,14 @@ theorem prob_complexity_lt_two_mul_sub_two_le_advantage_ideal
           (booleanPRFIdealGame criticalPathDistinguisher n) +
         (Game.succProbability (booleanPRFIdealGame isolatedVarDistinguisher n) +
           Game.succProbability (booleanPRFIdealGame criticalPathDistinguisher n)) := by
-  have htsum :
-      ((D n).map (fun f =>
-        decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))) true ≤
-      booleanPRFRealGame D isolatedVarDistinguisher n true +
-        booleanPRFRealGame D criticalPathDistinguisher n true := by
-    refine PMF.bind_apply_le_add_on_support (D n) true fun f _ => ?_
-    by_cases hlt : complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2
-    · simpa only [Function.comp_apply, hlt, decide_true, PMF.pure_apply_self] using
-        lt_two_mul_sub_two_distinguishers_ge_one hn hlt
-    · simp only [Function.comp_apply, hlt, decide_false, PMF.pure_apply, Bool.true_eq_false,
-        ↓reduceIte, zero_le]
-  have hreal :
-      ((PMF.map
-            (fun f => decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))
-            (D n))
-          true).toNNReal ≤
-        Game.succProbability (booleanPRFRealGame D isolatedVarDistinguisher n) +
-          Game.succProbability (booleanPRFRealGame D criticalPathDistinguisher n) := by
-    ennreal_to_nnreal [Game.succProbability] using htsum
-  refine hreal.trans ?_
+  refine (Game.succProbability_bind_le_add_on_support (D n)
+    (g₁ := evalBooleanOracle isolatedVarDistinguisher n)
+    (g₂ := evalBooleanOracle criticalPathDistinguisher n) fun f _ => ?_).trans ?_
+  · by_cases hlt : complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2
+    · simpa only [Function.comp_apply, hlt, decide_true, Game.succProbability, PMF.pure_apply_self,
+        ENNReal.toNNReal_one] using lt_two_mul_sub_two_distinguishers_ge_one hn hlt
+    · simp only [Function.comp_apply, hlt, decide_false, Game.succProbability, PMF.pure_apply,
+        Bool.true_eq_false, ↓reduceIte, ENNReal.toNNReal_zero, zero_le]
   have h1 := Game.succProbability_le_add_of_advantage_le
     (g₀ := booleanPRFRealGame D isolatedVarDistinguisher n)
     (g₁ := booleanPRFIdealGame isolatedVarDistinguisher n) le_rfl

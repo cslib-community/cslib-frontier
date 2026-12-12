@@ -49,6 +49,7 @@ namespace Cslib.Algorithms.WordRAM.EdmondsKarp
 
 open Cslib.Algorithms.Lean.MaxFlow Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.Algorithms.WordRAM.Karger
+open Cslib.ForMathlib.SimpleGraph (IsSeparator)
 open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure clientState_pure)
 
 /-! ### Uniform minimum vertex separator by vertex splitting -/
@@ -670,16 +671,14 @@ private theorem sepExtract_spec {n : ℕ} (st : Memory.State) :
         clientState_bind_write, clientState_bind_write, clientState_pure]
       dsimp only
       refine ⟨by omega, fun a ha => ?_, fun v hv => ?_, fun v hv => ?_⟩
-      · update_simp
-        exact hlo a ha
+      · update_simp using hlo a ha
       · rw [Function.update_of_ne (by wram_omega [v.isLt])]
         by_cases hvk : v.val = k
         · rw [hvk, Function.update_self, hz, hdin, hdout]
-        · rw [Function.update_of_ne (by omega)]; exact hout v (by omega)
+        · update_simp using hout v (by omega)
       · by_cases hvk : v.val = k
         · rw [hvk, Function.update_self, hdout]
-        · update_simp
-          exact hside v (by omega))
+        · update_simp using hside v (by omega))
     (n := n) (a := 0) (s := st)
     ⟨Nat.zero_add _, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _),
       fun _ h => absurd h (Nat.not_lt_zero _)⟩
@@ -701,10 +700,10 @@ theorem exists_minSeparator_program :
           steps + 1 ≤ C * (n + 1) ^ 5 ∧
           out.sep.Nodup ∧
           (∀ v ∈ out.sep, vget Z v = false) ∧
-          G.IsSeparator {v | vget A v = true} {v | vget B v = true}
+          IsSeparator G {v | vget A v = true} {v | vget B v = true}
             ({v | vget Z v = true} ∪ {v | v ∈ out.sep}) ∧
           (∀ Y : Finset (Fin n),
-            G.IsSeparator {v | vget A v = true} {v | vget B v = true}
+            IsSeparator G {v | vget A v = true} {v | vget B v = true}
               ({v | vget Z v = true} ∪ ↑Y) → out.sep.length ≤ Y.card) ∧
           (∀ {u v : Fin n}, G.Adj u v → vget Z u = false → vget Z v = false →
             u ∉ out.sep → v ∉ out.sep → vget out.side u = vget out.side v) ∧

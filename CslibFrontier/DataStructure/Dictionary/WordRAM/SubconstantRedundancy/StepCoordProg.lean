@@ -120,15 +120,10 @@ private theorem routerRound_seedBitOff_fits {w rOff zVal : ℕ} {rt : RouterEval
   by_cases h1 : rt.usesDoubleTab = 1
   · rw [ite_eq_left h1] at hr_pre
     obtain ⟨_, _, _, _, _, hfit_end, _, _⟩ := hr_pre
-    exact hfit_end.of_le (by
-      dsimp only [setRouterBitOff] at *
-      omega)
+    fits [setRouterBitOff]
   · rw [ite_eq_right h1] at hr_pre
     obtain ⟨_, _, hvp, _⟩ := hr_pre
-    exact hvp.fits_totalBits.of_le (by
-      have := hvp.seed_end_le
-      dsimp only [setRouterBitOff] at this
-      omega)
+    fits [hvp.fits_totalBits, hvp.seed_end_le, setRouterBitOff]
 
 /-- Forward edge `m → m + 1` coordinate step `⟨u_m, id_m, q_m⟩ ↦ ⟨u_next, id_next, q_next⟩`. -/
 def stepCoordFwdGenProg : StepCoordParams × LevelCoordWord → Memory.Prog LevelCoordWord

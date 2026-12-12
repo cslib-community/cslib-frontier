@@ -119,7 +119,7 @@ def decPKESavedState : Decoder encPKESavedState :=
 @[expose] noncomputable def p1StepBody (E : WordPKEScheme) (C : Finset (Fin 2))
     (decBound : ℕ → List Bool → ℕ) (κ : ℕ) (pk : List Bool) (split : ℕ)
     (req : pkeExecWire.Channel × List Bool) (st : PKEP1State) :
-    WordOracleComp Unit (List Bool × PKEP1State) :=
+    FunctionOracleComp Unit (List Bool × PKEP1State) :=
   match st.challenge with
   | some _ => pure ([], st)
   | none => match coreTrigger pk split req st.core with
@@ -133,7 +133,7 @@ post-injection steps without dummy substitution. -/
 @[expose] noncomputable def p2StepBody (E : WordPKEScheme) (C : Finset (Fin 2))
     (decBound : ℕ → List Bool → ℕ) (κ : ℕ) (pk ct : List Bool)
     (req : pkeExecWire.Channel × List Bool) (st : PKEP2State) :
-    WordOracleComp Unit (List Bool × PKEP2State) :=
+    FunctionOracleComp Unit (List Bool × PKEP2State) :=
   match st.replay with
   | r :: rest => pure (r, { st with replay := rest })
   | [] => if st.injected then
@@ -151,7 +151,7 @@ post-injection steps without dummy substitution. -/
     (decBound : ℕ → List Bool → ℕ)
     {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control pkeExecWire.Channel)
     (κ : ℕ) (pk : List Bool) (split : ℕ) :
-    WordOracleComp Unit ((List Bool × List Bool) × List Bool) := do
+    FunctionOracleComp Unit ((List Bool × List Bool) × List Bool) := do
   let aux ← ProbOracleComp.sample (draw κ)
   let coins ← ProbOracleComp.sample (BitString.sampleList (clk κ aux))
   let inp := encProd encUnary encBits (κ, aux)
@@ -168,7 +168,7 @@ post-injection steps without dummy substitution. -/
 @[expose] noncomputable def p2Guess (E : WordPKEScheme) (C : Finset (Fin 2))
     (decBound : ℕ → List Bool → ℕ)
     {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control pkeExecWire.Channel)
-    (κ : ℕ) (savedWord ct : List Bool) : WordOracleComp Unit Bool :=
+    (κ : ℕ) (savedWord ct : List Bool) : FunctionOracleComp Unit Bool :=
   match decPKESavedState.decode savedWord with
   | none => pure false
   | some saved => do
@@ -268,7 +268,7 @@ private enc_structure encP2Caller : P2Caller where
   secParam : encUnary, saved : encPKESavedActive, ciphertext : encBits
 
 private theorem query_budget_of_prep {A Op : Type} [DecidableEq Op] {eA : A ↪ List Bool}
-    {m : List Bool × List Bool → WordOracleComp Op (List Bool)}
+    {m : List Bool × List Bool → FunctionOracleComp Op (List Bool)}
     (hm : IsOraclePPTOn (encProd encBits encBits) encBits m) {prep : A → List Bool × List Bool}
     (hprep : ComputableInPolyTime prep eA (encProd encBits encBits)) :
     ∃ budget : A → ℕ, ComputableInPolyTime budget eA encUnary ∧
@@ -365,6 +365,21 @@ private theorem isOraclePPTOn_p1ChooseSplit {E : WordPKEScheme} (hPPT : E.IsPPT)
   have := hLeak.dummy
   realize_ppt [p1ChooseSplit, encPKESavedState]
 
+/-- Phase-2 step-handler call bundle: caller state, incoming wire request, and Phase-2 state. -/
+private structure P2StepCall where
+  /-- Outer Phase-2 caller context (`secParam`, `saved`, `ciphertext`). -/
+  caller : P2Caller
+  /-- Incoming wire channel and payload word. -/
+  req : pkeExecWire.Channel × List Bool
+  /-- Current Phase-2 adversary state. -/
+  state : PKEP2State
+
+/-- Framing encoding of `P2StepCall`: `encP2Caller caller`, `encProd encPKEChan encBits req`,
+and `encPKEP2State state` in field order, matching
+`encHandlerCall encP2Caller encPKEChan encPKEP2State` bit-for-bit. -/
+private enc_structure encP2StepCall : P2StepCall where
+  caller : encP2Caller, req : (encProd encPKEChan encBits), state : encPKEP2State
+
 private theorem isOraclePPTOn_p2StepBody {E : WordPKEScheme} (hPPT : E.IsPPT)
     (hLeak : E.LeakagePPT) (C : Finset (Fin 2)) {decBound : ℕ → List Bool → ℕ}
     (hdecB : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
@@ -372,33 +387,41 @@ private theorem isOraclePPTOn_p2StepBody {E : WordPKEScheme} (hPPT : E.IsPPT)
     IsOraclePPTOn (encHandlerCall encP2Caller encPKEChan encPKEP2State)
       (encProd encBits encPKEP2State)
       (fun ⟨a, req, st⟩ => p2StepBody E C decBound a.secParam a.saved.pk a.ciphertext req st) := by
-  have h : IsOraclePPTOn (encHandlerCall encP2Caller encPKEChan encPKEP2State)
-      (encProd encBits encPKEP2State)
+  have h : IsOraclePPTOn encP2StepCall (encProd encBits encPKEP2State)
       (fun x =>
-        if x.2.2.replay.isEmpty then
-          if x.2.2.injected then
-            (fun p : List Bool × CorePKEState => (p.1, { x.2.2 with core := p.2 })) <$>
-              coreExecStep E C decBound x.1.secParam x.1.saved.pk false x.2.1 x.2.2.core
-          else match coreTriggerNoSplit x.1.saved.pk x.2.1 x.2.2.core with
+        if x.state.replay.isEmpty then
+          if x.state.injected then
+            (fun p : List Bool × CorePKEState => (p.1, { x.state with core := p.2 })) <$>
+              coreExecStep E C decBound x.caller.secParam x.caller.saved.pk false x.req
+                x.state.core
+          else match coreTriggerNoSplit x.caller.saved.pk x.req x.state.core with
             | some m =>
-              let p := coreInject x.2.1 x.2.2.core m x.1.ciphertext
+              let p := coreInject x.req x.state.core m x.caller.ciphertext
               pure (p.1, { injected := true, replay := [], core := p.2 })
             | none =>
-              (fun p : List Bool × CorePKEState => (p.1, { x.2.2 with core := p.2 })) <$>
-                coreExecStep E C decBound x.1.secParam x.1.saved.pk false x.2.1 x.2.2.core
-        else pure (x.2.2.replay.headD [], { x.2.2 with replay := x.2.2.replay.tail })) := by
+              (fun p : List Bool × CorePKEState => (p.1, { x.state with core := p.2 })) <$>
+                coreExecStep E C decBound x.caller.secParam x.caller.saved.pk false x.req
+                  x.state.core
+        else pure (x.state.replay.headD [],
+          { x.state with replay := x.state.replay.tail })) := by
     have := computable_coreTriggerNoSplit
     have := (isOraclePPTOn_coreExecStep hPPT hLeak C hdecB).preprocess (by
-      realize_ppt [encHandlerCall] :
+      realize_ppt :
       ComputableInPolyTime
-        (fun x : P2Caller × (pkeExecWire.Channel × List Bool) × PKEP2State =>
-          (⟨x.1.secParam, x.1.saved.pk, false, x.2.1, x.2.2.core⟩ : CoreStepCall))
-        (encHandlerCall encP2Caller encPKEChan encPKEP2State) encCoreStepCall)
+        (fun x : P2StepCall =>
+          (⟨x.caller.secParam, x.caller.saved.pk, false, x.req, x.state.core⟩ : CoreStepCall))
+        encP2StepCall encCoreStepCall)
     have : ComputableInPolyTime (fun l : List (List Bool) => l.headD []) (encList encBits)
         encBits := ComputableInPolyTime.listHeadDWithInput .id' (.const [])
-    realize_ppt [coreInject, encHandlerCall]
-  exact h.congr fun ⟨_, _, ⟨_, rep, _⟩⟩ _ _ _ => by
-    cases rep <;> rfl
+    realize_ppt [coreInject]
+  have hstruct : IsOraclePPTOn encP2StepCall (encProd encBits encPKEP2State)
+      (fun x => p2StepBody E C decBound x.caller.secParam x.caller.saved.pk x.caller.ciphertext
+        x.req x.state) :=
+    h.congr fun ⟨_, _, ⟨_, rep, _⟩⟩ _ _ _ => by cases rep <;> rfl
+  exact hstruct.preprocess
+    (prepare := fun p : P2Caller × (pkeExecWire.Channel × List Bool) × PKEP2State =>
+      (⟨p.1, p.2.1, p.2.2⟩ : P2StepCall))
+    (by realize_ppt [encHandlerCall])
 
 private theorem p2StepBody_growth {E : WordPKEScheme} {C : Finset (Fin 2)}
     {decBound : ℕ → List Bool → ℕ} {κ inC outC : ℕ} {pk ct : List Bool}

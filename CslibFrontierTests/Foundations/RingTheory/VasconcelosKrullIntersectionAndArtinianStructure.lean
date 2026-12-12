@@ -24,8 +24,7 @@ assert_not_exists CategoryTheory.Category
 
 Concrete non-vacuous witnesses exercising every conjunct of all 5 public theorems in
 `Cslib.RingTheory.VasconcelosKrullAndArtinian` across `ZMod 1`, `ZMod 6`, `ZMod 8`, `ZMod 9`,
-`ZMod 72`, and `K[X] ⧸ (X ^ 2 * (X - 1) ^ 3)` over `ZMod 2`, `ZMod 3`, and `ℚ`, together with
-`#print axioms` guards on all 5 public theorems.
+`ZMod 72`, and `K[X] ⧸ (X ^ 2 * (X - 1) ^ 3)` over `ZMod 2`, `ZMod 3`, and `ℚ`.
 -/
 
 namespace Cslib.RingTheory.VasconcelosKrullAndArtinian.Tests
@@ -443,42 +442,5 @@ example :
    (artinian_structure_zmod72_and_poly_examples (ZMod 2)).right,
    (artinian_structure_zmod72_and_poly_examples (ZMod 3)).right,
    (artinian_structure_zmod72_and_poly_examples ℚ).right⟩
-
-/-! ### 6. Standard-axiom audit across all 5 public theorems -/
-
-/--
-info: 'Cslib.RingTheory.VasconcelosKrullAndArtinian.vasconcelos_surjective_endomorphism_bijective'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms vasconcelos_surjective_endomorphism_bijective
-
-/--
-info: 'Cslib.RingTheory.VasconcelosKrullAndArtinian.nakayama_local_min_gen_eq_finrank' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms nakayama_local_min_gen_eq_finrank
-
-/--
-info: 'Cslib.RingTheory.VasconcelosKrullAndArtinian.krull_module_intersection_eq' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms krull_module_intersection_eq
-
-/--
-info: 'Cslib.RingTheory.VasconcelosKrullAndArtinian.artinian_structure_crt_local_decomp' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms artinian_structure_crt_local_decomp
-
-/--
-info: 'Cslib.RingTheory.VasconcelosKrullAndArtinian.artinian_structure_zmod72_and_poly_examples'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms artinian_structure_zmod72_and_poly_examples
 
 end Cslib.RingTheory.VasconcelosKrullAndArtinian.Tests

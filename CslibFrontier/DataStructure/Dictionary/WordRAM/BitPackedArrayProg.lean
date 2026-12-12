@@ -292,7 +292,6 @@ theorem realizesBounded_readPackedGen :
     have hprep_w : ∃ x₄, ExecWithin w (prep src tmp) x x₄ 4 ∧ x₄.mem = x.mem ∧
         x₄.regs (tmp 2) = base + offset ∧ x₄.regs (tmp 1) = idx ∧ x₄.regs (tmp 8) = w' ∧
         x₄.regs (tmp 9) = k ∧ ∀ i, (∀ j, tmp j ≠ i) → x₄.regs i = x.regs i := by
-      refine WP.exists_execWithin ?_
       dsimp only [prep]
       wram_exec [hsrc0, hsrc1]
       refine ⟨rfl, by wram_simp, by wram_simp [hsrc4], by wram_simp [hsrc3], by wram_simp [hsrc2],
@@ -364,7 +363,6 @@ theorem realizesBounded_writePackedGen :
         x₅.regs (tmp 0) = base + offset ∧ x₅.regs (tmp 1) = idx ∧ x₅.regs (tmp 2) = val ∧
         x₅.regs (tmp 8) = w ∧ x₅.regs (tmp 9) = k ∧
         ∀ i, (∀ j, tmp j ≠ i) → x₅.regs i = x.regs i := by
-      refine WP.exists_execWithin ?_
       dsimp only [prep]
       wram_exec [hsrc0, hsrc1]
       refine ⟨rfl, by wram_simp, by wram_simp [hsrc4], by wram_simp [hsrc5],

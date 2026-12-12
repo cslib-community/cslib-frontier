@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 public import CslibFrontier.Foundations.Data.BitString.Balanced
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
@@ -581,10 +582,9 @@ theorem fourierEntropy_substCoord (g : (ι → Bool) → Bool) (i₀ : ι)
       rw [hz, zero_add]
       refine sum_congr rfl fun T hT => ?_
       rw [ite_eq_right (mem_filter.mp hT).2, mul_pow]
-    rw [h0, h1]
-    simp only [etaBits_mul, sum_add_distrib, ← sum_mul, ← mul_sum, sum_fourierCoeff_sq_signVal,
-      one_mul, fourierEntropy, fh]
-    ring
+    rw [h0, h1, ← mul_one (etaBits (fourierCoeff fg (insert i₀ S.val) ^ 2)),
+      ← sum_fourierCoeff_sq_signVal h]
+    sum_ring [etaBits_mul, fourierEntropy, fh]
   rw [sum_congr rfl fun S _ => hinner S, sum_add_distrib, ← sum_mul]
   congr 1
   · exact (sum_finset_split_mem i₀ fun S => etaBits (fourierCoeff fg S ^ 2)).symm
@@ -666,10 +666,7 @@ theorem totalInfluence_substCoord (g : (ι → Bool) → Bool) (i₀ : ι)
         (#S.val : ℝ) * fourierCoeff fg (insert i₀ S.val) ^ 2 * (∑ T : Finset κ,
             fourierCoeff fh T ^ 2) +
           fourierCoeff fg (insert i₀ S.val) ^ 2 *
-            (∑ T : Finset κ, (#T : ℝ) * fourierCoeff fh T ^ 2) := by
-      simp only [mul_sum, ← sum_add_distrib]
-      refine sum_congr rfl fun T _ => ?_
-      ring
+            (∑ T : Finset κ, (#T : ℝ) * fourierCoeff fh T ^ 2) := by sum_ring
     rw [hsplitT, show ∑ T : Finset κ, fourierCoeff fh T ^ 2 = 1 from sum_fourierCoeff_sq_signVal h]
     ring
   rw [sum_congr rfl fun S _ => hinner S, sum_add_distrib, sum_sub_distrib, ← sum_mul]

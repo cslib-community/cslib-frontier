@@ -332,10 +332,8 @@ private theorem findGreatest_polyTime (C D : ℕ) :
       (fun p : ℕ × F.Desc =>
         Nat.findGreatest (fun i => i.Prime ∧ F.order p.2 % i = 0) (C * (p.1 + 1) ^ D))
       (encProd encUnary F.encDesc) encNat := by
-  have _ := F.computableInPolyTime_order
   have _ := ComputableInPolyTime.unary_decide_prime
-  exact ComputableInPolyTime.unary_to_binary.comp <|
-    ComputableInPolyTime.findGreatest (by realize_ppt) (by realize_ppt)
+  realize_ppt
 
 /-- **DDH fails when a small prime factor is polynomially bounded** ([BonehShoup2023], Exercise
 16.2(a), p. 707): if for infinitely many security parameters `n`, every group `d` in the support

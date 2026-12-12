@@ -72,10 +72,10 @@ decision queries followed by witness search at the optimal threshold
 The Max-SAT client here works in `P^NP`: instances are bare `φ : CNF ℕ`, every assignment
 `ℕ → Bool` is admissible, the query `MaxSATQuery` carries a binary target, and the oracle is the
 `NP` language `MaxSATThreshold` itself. `FineGrained.MaxSAT.Reduction` instead fixes a declared
-variable count (`MaxSAT.StructInstance`, assignments in `BitString n`), takes a unary cutoff
-(`MaxSAT.ThresholdQuery`), and compiles each threshold query through `MaxSAT.thresholdCircuit` to a
+variable count (`MaxSAT.Instance`, assignments in `BitString n`), takes a unary cutoff
+(`MaxSAT.Query`), and compiles each threshold query through `MaxSAT.thresholdCircuit` to a
 3-CNF for a supplied fixed-width `k`-SAT solver. The two optima agree on well-formed instances:
-`MaxSAT.maxClauseScore_eq_optimum` gives `maxClauseScore φ = MaxSAT.optimum (n, φ)` when every
+`MaxSAT.maxClauseScore_eq_optimum` gives `maxClauseScore φ = MaxSAT.optimum ⟨n, φ⟩` when every
 variable of `φ` is below `n`.
 
 ## Main definitions
@@ -1075,8 +1075,10 @@ def thresholdVerifier (p : MaxSATQuery × List Bool) : Bool :=
   decide (p.1.target ≤ p.1.formula.countP (Clause.eval (SAT.assignment p.1.formula p.2)))
 
 theorem isVerifier_threshold :
-    IsVerifier encMaxSATQuery Polynomial.X thresholdVerifier MaxSATThreshold := by
-  refine IsVerifier.of_padding (fun q w _ h => ?_) fun q hq => ?_
+    ∀ a, a ∈ MaxSATThreshold ↔
+      ∃ w : List Bool, w.length = Polynomial.X.eval (encMaxSATQuery a).length ∧
+      thresholdVerifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun q w _ h => ?_) fun q hq => ?_
   · simp only [thresholdVerifier, decide_eq_true_eq] at h
     exact ⟨_, h⟩
   · obtain ⟨σ, hσ⟩ := hq
@@ -1100,7 +1102,8 @@ theorem computableInPolyTime_thresholdVerifier :
 
 /-- `MaxSATThreshold` belongs to `NP`. -/
 theorem mem_NP_threshold : MaxSATThreshold ∈ NP encMaxSATQuery :=
-  ⟨Polynomial.X, thresholdVerifier, computableInPolyTime_thresholdVerifier, isVerifier_threshold⟩
+  mem_NP.2
+    ⟨Polynomial.X, thresholdVerifier, computableInPolyTime_thresholdVerifier, isVerifier_threshold⟩
 
 /-- Specification of unweighted Max-SAT as a `MaxThresholdSpec`. -/
 def thresholdSpec : MaxThresholdSpec (CNF ℕ) (ℕ → Bool) where
@@ -1147,21 +1150,21 @@ theorem maxClauseScore_spec (φ : CNF ℕ) :
 
 /-- Every declared-range assignment score is below `maxClauseScore φ`, for any declared variable
 count `n`. -/
-theorem optimum_le_maxClauseScore (n : ℕ) (φ : CNF ℕ) : optimum (n, φ) ≤ maxClauseScore φ := by
-  obtain ⟨x, hx⟩ := exists_score_eq_optimum (n, φ)
+theorem optimum_le_maxClauseScore (n : ℕ) (φ : CNF ℕ) : optimum ⟨n, φ⟩ ≤ maxClauseScore φ := by
+  obtain ⟨x, hx⟩ := exists_score_eq_optimum ⟨n, φ⟩
   rw [← hx]
   exact (maxClauseScore_spec φ).2.2 (assignment n x)
 
 /-- When every variable of `φ` is below `n`, the binary-search value `maxClauseScore φ` over
-`ℕ → Bool` equals the declared-variable optimum `MaxSAT.optimum (n, φ)` over `BitString n` from
+`ℕ → Bool` equals the declared-variable optimum `MaxSAT.optimum ⟨n, φ⟩` over `BitString n` from
 `FineGrained.MaxSAT.Histogram`. Without the hypothesis, undeclared variables read `false` in
 `MaxSAT.score`, so the inequality `optimum_le_maxClauseScore` can be strict. -/
 theorem maxClauseScore_eq_optimum {n : ℕ} {φ : CNF ℕ} (hφ : ∀ v ∈ φ.vars, v < n) :
-    maxClauseScore φ = optimum (n, φ) := by
+    maxClauseScore φ = optimum ⟨n, φ⟩ := by
   refine le_antisymm ?_ (optimum_le_maxClauseScore n φ)
   obtain ⟨-, ⟨σ, hσ⟩, -⟩ := maxClauseScore_spec φ
   rw [← hσ]
-  refine le_of_eq_of_le ?_ (score_le_optimum (n, φ) fun i => σ i)
+  refine le_of_eq_of_le ?_ (score_le_optimum ⟨n, φ⟩ fun i => σ i)
   exact CNF.countP_eval_congr fun v hv => by simp [assignment, hφ v hv]
 
 /-! ### Variable-by-variable witness recovery under partial assignments -/

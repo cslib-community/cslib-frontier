@@ -18,6 +18,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Direct-access strict-majority tester
@@ -50,7 +51,7 @@ noncomputable def majorityInputOracle {n : ℕ} (x : BitString n)
 private def validRequests (n : ℕ) (words : List (List Bool)) : List (List Bool) :=
   words.filter fun word => decide (ofBits word < n)
 
-private def readBit (word : List Bool) : WordOracleComp Unit (List Bool) :=
+private def readBit (word : List Bool) : FunctionOracleComp Unit (List Bool) :=
   List.take 1 <$> ProbOracleComp.query ((), word)
 
 private def decideReplies (k : ℕ) (δ : ℚ) (n : ℕ) (replies : List (List Bool)) : Bool :=
@@ -58,7 +59,7 @@ private def decideReplies (k : ℕ) (δ : ℚ) (n : ℕ) (replies : List (List B
 
 /-- The strict-majority sampler on a binary length header. Padded samples count as zero
 and require no oracle request. -/
-noncomputable def majorityDirectAccess (k : ℕ) (δ : ℚ) (n : ℕ) : WordOracleComp Unit Bool :=
+noncomputable def majorityDirectAccess (k : ℕ) (δ : ℚ) (n : ℕ) : FunctionOracleComp Unit Bool :=
   if n = 0 then pure false else do
     let words ← ProbOracleComp.sample (OracleComp.replicate k (sampleList (Nat.log 2 n + 1)))
     decideReplies k δ n <$> (validRequests n words).mapM readBit
@@ -94,12 +95,10 @@ theorem majorityDirectAccess_eq_majorityTester {n k : ℕ} [NeZero n] {δ : ℚ}
       (PMF.uniformOfFintype (Fin k → BitString (Nat.log 2 n + 1))).map
         (fun r => (decide ((majorityTester n k δ).Passes x r), ())) := by
   classical
-  rw [runWith_majorityDirectAccess (NeZero.ne n), ProbComp.eval_replicate_sampleList,
-    PMF.map_comp]
-  congr 1
-  funext r
-  simp only [Function.comp_apply, decideReplies, validRequests, List.countP_map,
-    List.countP_filter, List.map_ofFn, List.countP_ofFn, ofBits_ofFn, List.headD_cons]
+  rw [runWith_majorityDirectAccess (NeZero.ne n), ProbComp.eval_replicate_sampleList]
+  refine Probability.PMF.map_map_eq_map _ fun r => ?_
+  simp only [Function.comp_apply, decideReplies, validRequests, List.countP_map, List.countP_filter,
+    List.map_ofFn, List.countP_ofFn, ofBits_ofFn, List.headD_cons]
   refine congrArg (·, ()) (Bool.eq_iff_iff.mpr ?_)
   rw [decide_eq_true_eq, decide_eq_true_eq, majorityTester_passes_iff_sampleAccepts hk hδ x r]
   apply eq_iff_iff.mp
@@ -171,7 +170,7 @@ private theorem majorityDirectAccess_acceptProb {n k : ℕ} [NeZero n] {δ : ℚ
 clock polynomial in the binary input length and a constant probe bound. It accepts members
 with probability at least two thirds and accepts far inputs with probability at most one third. -/
 theorem exists_majorityDirectAccess {δ : ℝ} (hδ : 0 < δ) :
-    ∃ (k : ℕ) (t : ℕ → ℕ) (program : ℕ → WordOracleComp Unit Bool),
+    ∃ (k : ℕ) (t : ℕ → ℕ) (program : ℕ → FunctionOracleComp Unit Bool),
       PolyBounded (fun n => (encNat n).length) t ∧
       ComputesOracleInTimeAndQueriesOn encNat encBool t (fun _ => k) program ∧
       (∀ n (x : BitString n), strictMajority n x = true →

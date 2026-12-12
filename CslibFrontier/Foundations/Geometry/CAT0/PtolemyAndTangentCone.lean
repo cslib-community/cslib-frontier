@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Geometry.CAT0.Angle
 public import CslibFrontier.Foundations.Geometry.CAT0.TangentCone
 import Mathlib.Analysis.Complex.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -584,9 +585,9 @@ private theorem secant_sq_eq_cosRay {p a b : Y} (ha : a ≠ p) (hb : b ≠ p)
   have hra : t * dist p a ≤ dist p a := mul_le_of_le_one_left hda.le ht1
   have hrb : t * dist p b ≤ dist p b := mul_le_of_le_one_left hdb.le ht1
   have hga : geod p a t = ray p a (t * dist p a) := by
-    rw [ray_eq_geod p a hra, mul_div_cancel_right₀ _ hda.ne']
+    rw [ray_eq_geod ha.symm hra, mul_div_cancel_right₀ _ hda.ne']
   have hgb : geod p b t = ray p b (t * dist p b) := by
-    rw [ray_eq_geod p b hrb, mul_div_cancel_right₀ _ hdb.ne']
+    rw [ray_eq_geod hb.symm hrb, mul_div_cancel_right₀ _ hdb.ne']
   rw [hga, hgb, div_pow, dist_ray_ray_sq p a b (mul_pos ht0 hda) hra (mul_pos ht0 hdb) hrb]
   field_simp [ht0.ne']
 
@@ -675,10 +676,7 @@ theorem barycenter_first_variation {ι : Type*} [Fintype ι] {π : ι → ℝ}
     ∑ v : ι, π v * (dist p a ^ 2 + dist p (x v) ^ 2 - tangentDistSq p a (x v)) ≤ 0 := by
   have heq : ∑ v : ι, π v * (dist p a ^ 2 + dist p (x v) ^ 2 - tangentDistSq p a (x v)) =
       2 * dist p a * ∑ v : ι, π v * dist p (x v) * cos₀ p a (x v) := by
-    rw [mul_sum]
-    refine sum_congr rfl fun v _ => ?_
-    unfold tangentDistSq
-    ring
+    sum_ring [tangentDistSq]
   rw [heq]
   rcases eq_or_ne a p with rfl | ha
   · simp
@@ -702,8 +700,7 @@ theorem variance_le_two_mul_tangentDistSq {V : Type*} [Fintype V] {π : V → �
         (dist p (x u) ^ 2 + dist p (x v) ^ 2 - tangentDistSq p (x u) (x v))) =
         (∑ u : V, ∑ v : V, π u * π v * (dist p (x u) ^ 2 + dist p (x v) ^ 2)) -
           ∑ u : V, ∑ v : V, π u * π v * tangentDistSq p (x u) (x v) := by
-      simp_rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by ring
+      sum_ring
     linarith
   have htri : ∑ u : V, ∑ v : V, π u * π v * dist (x u) (x v) ^ 2 ≤
       2 * ∑ u : V, ∑ v : V, π u * π v * (dist p (x u) ^ 2 + dist p (x v) ^ 2) := by

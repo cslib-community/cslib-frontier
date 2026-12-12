@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Memory.Alloc
 public import CslibFrontier.DataStructure.Memory.Copy
 public import CslibFrontier.DataStructure.Memory.Field
 public import CslibFrontier.DataStructure.Stack.Spec
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -206,7 +207,7 @@ theorem validHistory_grow (n : ℕ) (s : State) (hh : hdr + 3 ≤ s.frontier)
     (show s.frontier + n ≤ s.frontier + 2 * n by omega) hitems, ?_⟩
   change (hdr + 2 < s.frontier + 2 * n ∧ Fits w s.frontier) ∧
     (hdr + 1 < s.frontier + 2 * n ∧ Fits w (2 * n)) ∧ True
-  exact ⟨⟨by omega, hfit.of_le (by omega)⟩, ⟨by omega, hfit.of_le (by omega)⟩, trivial⟩
+  exact ⟨⟨by omega, by fits⟩, ⟨by omega, by fits⟩, trivial⟩
 
 /-- Appending reads the base, writes the item and the new count. -/
 theorem runClient_append (n v : ℕ) (s : State) :
@@ -303,8 +304,7 @@ theorem push_not_full {s : State} (hs : Inv hdr w C s) (h : count hdr s ≠ capa
   have hb := hs.header_le
   simp only [StateTransitionSpec.clientState, runClient_push_not_full hdr v s h, count, capacity,
     base] at hb ⊢
-  refine ⟨by simp, ?_, ?_, trivial, ?_, fun a ha ha' => ?_⟩ <;>
-    simp (disch := omega) only [Function.update_of_ne, Function.update_self]
+  refine ⟨by simp, ?_, ?_, trivial, ?_, fun a ha ha' => ?_⟩ <;> update_simp
 
 /-- After growing, the array starts at the old frontier. -/
 theorem base_grown (n : ℕ) (s : State) : base hdr (grown hdr n s) = s.frontier := by
@@ -354,7 +354,7 @@ theorem validHistory_push_full {s : State} (hs : Inv hdr w C s)
   have hb := hs.header_le
   have hi := hs.items_le
   have h1 := hs.one_le_capacity
-  have hfit : Fits w (s.frontier + 2 * count hdr s) := hs.fits_room.of_le (by omega)
+  have hfit : Fits w (s.frontier + 2 * count hdr s) := by fits [hs.fits_room]
   rw [(push_full_eq hdr v s h).2, (Memory.spec w).clientHistory_bind]
   refine ⟨by simp only [valid_read, base] at hb hi ⊢; omega,
     by simp only [StateTransitionSpec.stepFn, step_read, valid_read, base] at hb hi ⊢; omega, ?_⟩
@@ -368,7 +368,7 @@ theorem validHistory_push_full {s : State} (hs : Inv hdr w C s)
     (s.frontier + count hdr s < s.frontier + 2 * count hdr s ∧ Fits w v) ∧
     (hdr < s.frontier + 2 * count hdr s ∧ Fits w (count hdr s + 1)) ∧ True
   simp only [base, capacity, count] at hb hi h1 h ⊢
-  exact ⟨by omega, ⟨by omega, hv⟩, ⟨by omega, hfit.of_le (by omega)⟩, trivial⟩
+  exact ⟨by omega, ⟨by omega, hv⟩, ⟨by omega, by fits⟩, trivial⟩
 
 /-- A pop from a nonempty stack decrements the count and keeps the rest. -/
 theorem pop_of_ne_zero {s : State} (h : count hdr s ≠ 0) :
@@ -379,8 +379,7 @@ theorem pop_of_ne_zero {s : State} (h : count hdr s ≠ 0) :
       ∀ a, a ≠ hdr → ((Memory.spec w).clientState s (pop hdr)).mem a = s.mem a := by
   simp only [StateTransitionSpec.clientState, runClient_pop_of_ne_zero hdr s h, count, capacity,
     base]
-  exact ⟨by simp, Function.update_of_ne (by omega) _ _, Function.update_of_ne (by omega) _ _,
-    trivial, fun a ha => Function.update_of_ne ha _ _⟩
+  exact ⟨by simp, by update_simp, by update_simp, trivial, fun a ha => by update_simp⟩
 
 
 /-! ## The refinement -/
@@ -390,8 +389,8 @@ theorem Inv.header_lt {s : State} (hs : Inv hdr w C s) : hdr + 3 ≤ s.frontier 
   hs.header_le.trans ((Nat.le_add_right _ _).trans hs.items_le)
 
 /-- The frontier fits a word. -/
-theorem Inv.fits_frontier {s : State} (hs : Inv hdr w C s) : Fits w s.frontier :=
-  hs.fits_room.of_le (Nat.le_add_right _ _)
+theorem Inv.fits_frontier {s : State} (hs : Inv hdr w C s) : Fits w s.frontier := by
+  fits [hs.fits_room]
 
 /-- The stack before a pop is the popped item on top of the stack after it. -/
 theorem abs_of_ne_zero {s : State} (hs : Inv hdr w C s) (h : count hdr s ≠ 0) :
@@ -419,8 +418,7 @@ private theorem refinement_valid (hdr w C : ℕ) {s : State} (o : StackOp ℕ) (
     · simp only [methods, StateTransitionSpec.clientHistory,
         runClient_push_not_full hdr v s heq, StateTransitionSpec.validHistory_cons,
         StateTransitionSpec.stepFn, step_read, step_write, valid_read, valid_write]
-      exact ⟨by omega, by omega, by omega, ⟨by omega, hfit⟩, ⟨by omega, hf.of_le (by omega)⟩,
-        trivial⟩
+      exact ⟨by omega, by omega, by omega, ⟨by omega, hfit⟩, ⟨by omega, by fits⟩, trivial⟩
   | pop =>
     by_cases h0 : count hdr s = 0
     · simp only [methods, StateTransitionSpec.clientHistory, runClient_pop_of_eq_zero hdr s h0,
@@ -429,7 +427,7 @@ private theorem refinement_valid (hdr w C : ℕ) {s : State} (o : StackOp ℕ) (
     · simp only [methods, StateTransitionSpec.clientHistory,
         runClient_pop_of_ne_zero hdr s h0, StateTransitionSpec.validHistory_cons,
         StateTransitionSpec.stepFn, step_read, step_write, valid_read, valid_write]
-      exact ⟨by omega, by omega, by omega, ⟨by omega, hf.of_le (by omega)⟩, trivial⟩
+      exact ⟨by omega, by omega, by omega, ⟨by omega, by fits⟩, trivial⟩
   | size =>
     simp only [methods, StateTransitionSpec.clientHistory, runClient_size,
       StateTransitionSpec.validHistory_cons, valid_read]
@@ -455,8 +453,9 @@ private theorem refinement_correct (hdr w C : ℕ) {s : State} (o : StackOp ℕ)
       refine ⟨?_, ⟨by omega, by omega, by omega, by omega, ?_, fun i hi' => ?_⟩⟩
       · change (v :: abs hdr s, ()) = (abs hdr ((Memory.spec w).clientState s (push hdr v)), ())
         rw [abs_push hn (fun i hi' => by rw [hbase, hcopy i hi']) (by rw [hbase, hv'])]
-      · rw [hfr]
-        exact hs.fits_room.of_le (by simp only [room]; omega)
+      · have hfr_r := hs.fits_room
+        simp only [room, hfr, hcap] at hfr_r ⊢
+        fits
       · rw [hbase]
         rcases Nat.lt_succ_iff_lt_or_eq.mp (hn ▸ hi') with hi' | rfl
         · rw [hcopy i hi']
@@ -679,17 +678,16 @@ def allocator (w C : ℕ) : Allocator (Stack.spec w C) w where
     · simp only [StateTransitionSpec.clientHistory, runClient_create,
         StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, step_alloc,
         step_allocDirty, step_write, valid_alloc, valid_allocDirty, valid_write]
-      exact ⟨hroom.of_le (by omega), hroom.of_le (by omega), ⟨by omega, hroom.of_le (by omega)⟩,
-        ⟨by omega, hroom.of_le (by omega)⟩, trivial⟩
+      exact ⟨by fits, by fits, ⟨by omega, by fits⟩, ⟨by omega, by fits⟩, trivial⟩
     · simp [StateTransitionSpec.clientHistory, runClient_create]
     · intro a ha
       simp only [StateTransitionSpec.clientState, runClient_create]
-      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        clear_of_not_owns (by simp only [Block.Owns]; omega)]
+      update_simp
+      exact clear_of_not_owns (by simp only [Block.Owns]; omega)
     · refine ⟨by rw [hbase], by rw [hbase, hcap, hfr], by rw [hcap], by rw [hn, hcap]; omega, ?_,
         fun i hi => by rw [hn] at hi; omega⟩
-      rw [hfr]
-      exact hroom.of_le (by simp only [room, hcap]; omega)
+      rw [hfr, room, hcap]
+      fits
     · exact List.eq_nil_of_length_eq_zero (by change (abs _ _).length = 0; rw [length_abs, hn])
     · intro a ha
       change a ∈ footprint _ _ at ha

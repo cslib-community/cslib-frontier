@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.ReplacementDesign
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -62,7 +63,12 @@ This module bridges the two layers without introducing a third intermediate inte
    induced `D.toCountingDesign` satisfies Proposition 3.4's Hermite jet recovery, restricted-slice
    measurement-fiber factorization, and exponential domain-examination bounds while preserving all
    Lemma 4.5–4.7 incidence, copy, denominator, and coefficient-norm bounds.
-   Formal bit-length and native runtime-cost bounds remain separate.
+   Executable Lemma 4.6 bit-length bounds and polynomial-time Lemma 4.7 builder certificates live
+   in `CslibFrontier.Computability.PolyTime.LinearAlgebra.ExchangeReplacement` and
+   `CslibFrontier.Computability.PolyTime.LinearAlgebra.ReplacementDesignBuilder`, and native
+   multi-tape Turing machine time/workspace bounds for the counting pipeline live in
+   `CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceCounter` and
+   `CslibFrontier.Computability.Complexity.FineGrained.CountingNativeEndpoint`.
 
 ## Main definitions
 
@@ -402,14 +408,8 @@ theorem one_le_two_mul_log_two_mul_div {R Q : ℕ} (hR : 1 ≤ R) (hRQ : R ≤ Q
     1 ≤ 2 * Real.log (2 * (Q : ℝ) / R) := by
   have hR_pos : (0 : ℝ) < R := by exact_mod_cast hR
   have hRQ_real : (R : ℝ) ≤ Q := by exact_mod_cast hRQ
-  have h2_le : (2 : ℝ) ≤ 2 * (Q : ℝ) / R := by
-    rw [le_div_iff₀ hR_pos]
-    linarith
-  have hhalf_le_log2 : (1 : ℝ) - 2⁻¹ ≤ Real.log 2 :=
-    Real.one_sub_inv_le_log_of_pos zero_lt_two
-  have hlog2_le : Real.log 2 ≤ Real.log (2 * (Q : ℝ) / R) :=
-    Real.log_le_log zero_lt_two h2_le
-  linarith
+  have hhalf_le_log2 := Real.one_sub_inv_le_log_of_pos zero_lt_two
+  real_log [hRQ_real]
 
 /-- For `1 ≤ R ≤ Q` and `(q : ℝ) ≤ c * n * (R / Q)`, `subsetPairCount n q` is bounded by
 `exp ((c + 4) * n * ((R / Q) * log (2 Q / R)))` ([OpenAI2026ETH], Section 3.5, p. 26). -/
@@ -421,24 +421,15 @@ theorem subsetPairCount_le_exp_mul_log_ratio {R Q n q : ℕ} {c : ℝ}
   have hR_pos : (0 : ℝ) < R := by exact_mod_cast hR
   have hQ_pos : (0 : ℝ) < Q := by exact_mod_cast hR.trans hRQ
   have hRQ_real : (R : ℝ) ≤ Q := by exact_mod_cast hRQ
-  set L := Real.log (2 * (Q : ℝ) / R)
-  have hlog_one : 1 ≤ 2 * L := one_le_two_mul_log_two_mul_div hR hRQ
-  have hpow_q : ((Q : ℝ) / R) ^ q ≤ Real.exp (q * L) := by
-    rw [Real.exp_natCast_mul, Real.exp_log (by positivity)]
-    gcongr
-    linarith
+  have hlog_one : 1 ≤ 2 * Real.log (2 * (Q : ℝ) / R) := one_le_two_mul_log_two_mul_div hR hRQ
   have hpow_n : (1 + 2 * ((R : ℝ) / Q)) ^ n ≤ Real.exp (n * (2 * ((R : ℝ) / Q))) :=
     Real.one_add_pow_le_exp (by positivity) n
-  have hqL : (q : ℝ) * L ≤ c * n * ((R : ℝ) / Q) * L := by gcongr; linarith
+  have hqL : (q : ℝ) * Real.log (2 * (Q : ℝ) / R) ≤
+      c * n * ((R : ℝ) / Q) * Real.log (2 * (Q : ℝ) / R) := by gcongr; linarith
   have hnL := mul_le_mul_of_nonneg_left hlog_one
     (show 0 ≤ 2 * (n : ℝ) * ((R : ℝ) / Q) by positivity)
-  calc (subsetPairCount n q : ℝ)
-      ≤ ((Q : ℝ) / R) ^ q * (1 + 2 * ((R : ℝ) / Q)) ^ n :=
-        subsetPairCount_le_ratio_pow hR hRQ n q
-    _ ≤ Real.exp (q * L) * Real.exp (n * (2 * ((R : ℝ) / Q))) := by gcongr
-    _ ≤ _ := by
-        rw [← Real.exp_add]
-        exact Real.exp_le_exp.2 (by linarith)
+  refine (subsetPairCount_le_ratio_pow hR hRQ n q).trans ?_
+  real_log [hpow_n, hqL, hnL]
 
 namespace Design
 
@@ -485,19 +476,13 @@ theorem domainExaminationBound_le_mul_exp_threeTermExponent {q : ℕ} {c : ℝ}
   have hmeas_exp :
       (2 * (D : ℝ) + 1) ^ (2 * τ * (n : ℝ)) ≤
         Real.exp ((c + 4) * (n : ℝ) * (τ * Real.log (2 * (D : ℝ) + 1))) := by
-    rw [Real.rpow_def_of_pos hD_pos]
     have hnn : 0 ≤ (n : ℝ) * (τ * Real.log (2 * (D : ℝ) + 1)) := by positivity
-    exact Real.exp_le_exp.2 (by nlinarith)
+    real_log
   have hgroup_exp :
-      (2 : ℝ) ^ (2 * (n : ℝ) / r) ≤
-        Real.exp ((c + 4) * (n : ℝ) * (1 / (r : ℝ))) := by
-    rw [Real.rpow_def_of_pos zero_lt_two]
-    refine Real.exp_le_exp.2 ?_
-    calc Real.log 2 * (2 * (n : ℝ) / r) = 2 * Real.log 2 * ((n : ℝ) * (1 / (r : ℝ))) := by ring
-      _ ≤ (c + 4) * ((n : ℝ) * (1 / (r : ℝ))) := by
-        gcongr
-        linarith [Real.log_two_lt_one]
-      _ = _ := by ring
+      (2 : ℝ) ^ (2 * (n : ℝ) / r) ≤ Real.exp ((c + 4) * (n : ℝ) * (1 / (r : ℝ))) := by
+    have hlog2 := Real.log_two_lt_one
+    have hn_nn : (0 : ℝ) ≤ n := Nat.cast_nonneg n
+    real_log
   have hprod :
       (subsetPairCount n q : ℝ) * (2 * (D : ℝ) + 1) ^ (2 * τ * (n : ℝ)) *
           (2 : ℝ) ^ (2 * (n : ℝ) / r) ≤
@@ -556,12 +541,11 @@ every `s : Finset F` (automatically inheriting `Design.targetSum_eq_of_taylorJet
 incidence, copy, denominator, and `ℓ₁` coefficient norm bounds on `D`). -/
 theorem exists_countingDesign_of_scopes {F : Type*} [Fintype F]
     (scope : F → Finset (Fin n)) (s : Finset F) {Q r A₀ R b w : ℕ} {τ : ℚ}
-    (hn : 1 ≤ n) (hb_pos : 1 ≤ b) (hw_pos : 1 ≤ w)
+    (hb_pos : 1 ≤ b)
     (hr : 2 ≤ r) (hR : 1 ≤ R) (hRQ : R < Q) (hτ_pos : 0 < τ) (hτ_le : τ ≤ 1 / 2)
     (hI : ∀ a < R - 1, A₀ + a ≤ Q)
     (hb : ∀ v : Fin n, #{f : F | v ∈ scope f} ≤ b)
     (hw : ∀ f : F, #(scope f) ≤ w)
-    (hM_le : (∑ f : F, #(scope f)) ≤ b * n)
     (hincidenceSize : 2 * (b + w) * (r ^ (2 * Q)) ^ 2 ≤ ∑ f : F, #(scope f))
     (hgroupSize : 2 * Q * r ^ 2 ≤ n)
     (htail : binomTailProb Q r A₀ R ≤ τ / ((r : ℚ) * (b : ℚ))) :
@@ -581,7 +565,7 @@ theorem exists_countingDesign_of_scopes {F : Type*} [Fintype F]
           ((varReplacementRowScaledInt Q r A₀ R D.place (scopeVarOf scope) ⟨f, v⟩ i).coeffNorm1 :
             ℤ)) ≤
           (commonDenom Q R : ℤ) * (1 + (1 + 2 ^ Q) * (R : ℤ) * (4 * (Q : ℤ)) ^ (R - 1))) := by
-  obtain ⟨D⟩ := exists_replacementDesign scope hn hb_pos hw_pos hr hR hRQ hτ_pos.le hI hb hw hM_le
+  obtain ⟨D⟩ := exists_replacementDesign scope hb_pos hr hR hRQ hτ_pos.le hI hb hw
     hincidenceSize hgroupSize htail
   exact ⟨D, ⟨D.toCountingDesign s hr hR hRQ hτ_pos hτ_le⟩, D.h_mul_D_le, D.factorAssign_of_empty,
     D.toCountingDesign_map_replacementRowScaledInt s hr hR hRQ hτ_pos hτ_le,

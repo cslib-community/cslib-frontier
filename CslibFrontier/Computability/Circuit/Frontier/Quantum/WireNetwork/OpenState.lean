@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fintype.Sum
@@ -33,27 +34,21 @@ theorem reachable_map_inl {V V' E E' : Type} {G : Multigraph V E}
     {G' : Multigraph V' E'} (f : V ↪ V')
     (hedges : ∀ e : E, ∃ e' : E', G'.ends e' = Sym2.map f (G.ends e))
     {u w : V} (hr : G.toSimpleGraph.Reachable u w) :
-    G'.toSimpleGraph.Reachable (f u) (f w) := by
-  obtain ⟨p⟩ := hr
-  induction p with
-  | nil => exact .refl _
-  | cons hab _ ih =>
+    G'.toSimpleGraph.Reachable (f u) (f w) :=
+  hr.map_of_adj_reachable f fun _ _ hab => by
     obtain ⟨hab_ne, e₀, he₀⟩ := Multigraph.toSimpleGraph_adj.mp hab
     obtain ⟨e', he'⟩ := hedges e₀
     exact (Multigraph.toSimpleGraph_adj.mpr
-      ⟨fun h => hab_ne (f.injective h), e', he'.trans (he₀ ▸ rfl)⟩).reachable.trans ih
+      ⟨fun h => hab_ne (f.injective h), e', he'.trans (he₀ ▸ rfl)⟩).reachable
 
 theorem mem_closed_iff_of_reachable {V E : Type} {G : Multigraph V E}
     {Comp : Set V} (hcut : G.edgeCut Comp = ∅) {u w : V}
-    (hr : G.toSimpleGraph.Reachable u w) : u ∈ Comp ↔ w ∈ Comp := by
-  obtain ⟨p⟩ := hr
-  induction p with
-  | nil => exact Iff.rfl
-  | cons hab _ ih =>
+    (hr : G.toSimpleGraph.Reachable u w) : u ∈ Comp ↔ w ∈ Comp :=
+  hr.iff_of_adj fun _ _ hab => by
     obtain ⟨_, e, hends⟩ := Multigraph.toSimpleGraph_adj.mp hab
     rcases Sym2.eq_iff.mp hends with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact (G.edgeCut_eq_empty_iff.mp hcut e).trans ih
-    · exact (G.edgeCut_eq_empty_iff.mp hcut e).symm.trans ih
+    · exact G.edgeCut_eq_empty_iff.mp hcut e
+    · exact (G.edgeCut_eq_empty_iff.mp hcut e).symm
 
 /-- Capped multigraph obtained by joining each wire `q : W`'s current `tip q : V` to a degree-one
 output leaf `.inr q : V ⊕ W` via edge `.inr q : E ⊕ W`. -/

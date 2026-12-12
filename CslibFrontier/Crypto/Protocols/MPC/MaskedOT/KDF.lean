@@ -12,12 +12,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Su
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT
 public import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Cases
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The masked oblivious transfer with a key-derivation mask
@@ -513,9 +511,10 @@ private theorem advantage_bind_elim_le_of_exists_bind {C R : Type} (e : PMF (Boo
 #6045; original bookkeeping, not a cited result and not a security theorem: the right-hand side is
 not bounded, and no efficiency of `F.roundEnvToKDFDistinguisher H E` is claimed. Let the pads of
 the masked transfer be drawn by any sampler `samplePads d` that is within `ε` of the exactly
-uniform pads `F.kdfPads d` against every test, such as pads with fair-coin exponents. When every
-key `H (d, F.encode d r)` has length `msgLen n`, every challenge of the environment corrupts the
-receiver `{1}` and has a receiver's output of length `msgLen n`, and the simulator for the receiver
+uniform pads `F.kdfPads d` against every test, such as pads with fair-coin exponents. When, at
+every group description `d` that `setup n` can draw, every key `H (d, F.encode d r)` has length
+`msgLen n` and every challenge of the environment corrupts the receiver `{1}` and has a receiver's
+output of length `msgLen n`, and the simulator for the receiver
 is `maskedOTReceiverSim` with these pads and a uniform `msgLen n`-bit word, the advantage between
 the ideal and the real round game of the masked transfer with the ideal pad transfer, under the
 sampled setup and the sampled environment `E`, is at most the advantage of the one distinguisher
@@ -537,8 +536,8 @@ theorem advantage_bind_roundGame_kdfMaskedOT_le_kdf (setup : ℕ → PMF F.Desc)
     (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
       (fun _ => maskedOTSchedule (F.Carrier d) (List Bool))
       (fun _ => MaskedOTCoins (F.Carrier d))))
-    (hH : ∀ d (r : F.Carrier d), (H (d, F.encode d r)).length = msgLen n)
-    (hE : ∀ d c, Sum.inr c ∈ (ProbComp.eval (E n d)).support →
+    (hH : ∀ d ∈ (setup n).support, ∀ r : F.Carrier d, (H (d, F.encode d r)).length = msgLen n)
+    (hE : ∀ d ∈ (setup n).support, ∀ c, Sum.inr c ∈ (ProbComp.eval (E n d)).support →
       c.coalition = ({1} : Finset (Fin 2)) ∧
         (otOutputs (M := List Bool) c.query 1 : List Bool).length = msgLen n) :
     Game.advantage
@@ -555,8 +554,7 @@ theorem advantage_bind_roundGame_kdfMaskedOT_le_kdf (setup : ℕ → PMF F.Desc)
     (maskedOTReceiverSim (F.kdfMask H d) (F.kdfPads d) (Cslib.BitString.sampleList (msgLen n)))
   have hSm₀ (d : F.Desc) : Sm₀ d {1} = maskedOTReceiverSim (F.kdfMask H d) (F.kdfPads d)
       (Cslib.BitString.sampleList (msgLen n)) := Function.update_self ..
-  have hkdf := F.advantage_bind_roundGame_kdfMaskedOT_eq_kdf setup H msgLen n Sm₀ hSm₀ E
-    (fun d _ => hH d) (fun d _ => hE d)
+  have hkdf := F.advantage_bind_roundGame_kdfMaskedOT_eq_kdf setup H msgLen n Sm₀ hSm₀ E hH hE
   game_trans
     [(setup n).bind fun d => (ProbComp.eval (E n d)).bind (roundGame fun op J q =>
        ProbComp.eval (idealJoint (otWorld (List Bool) op) J (Sm₀ d J) q)),
@@ -566,7 +564,7 @@ theorem advantage_bind_roundGame_kdfMaskedOT_le_kdf (setup : ℕ → PMF F.Desc)
     using [_, hkdf.le, _]
   · peel_binds d
     refine advantage_bind_elim_le_of_exists_bind _ _ _ (hpads d) _ _ fun ⟨_, J, q, g⟩ hc => ?_
-    obtain rfl : J = ({1} : Finset (Fin 2)) := (hE d _ hc).1
+    obtain rfl : J = ({1} : Finset (Fin 2)) := (hE d d_mem _ hc).1
     dsimp only
     rw [hSm d, hSm₀ d]
     exact ⟨_, (bind_eval_idealJoint_maskedOT_receiver _ _ _ q g).trans (ProbComp.eval_bind _ _),
@@ -574,8 +572,8 @@ theorem advantage_bind_roundGame_kdfMaskedOT_le_kdf (setup : ℕ → PMF F.Desc)
   · peel_binds d
     refine (Game.advantage_comm _ _).trans_le
       (advantage_bind_elim_le_of_exists_bind _ _ _ (hpads d) _ _ fun ⟨_, J, q, g⟩ hc => ?_)
-    obtain ⟨rfl, hout⟩ := hE d _ hc
-    have hmask (r : F.Carrier d) := F.kdfMask_kdfMask H d r (hout.trans (hH d r).symm)
+    obtain ⟨rfl, hout⟩ := hE d d_mem _ hc
+    have hmask (r : F.Carrier d) := F.kdfMask_kdfMask H d r (hout.trans (hH d d_mem r).symm)
     exact ⟨_, (bind_realJoint_maskedOT_receiver _ _ (samplePads d) q hmask g).trans
         (ProbComp.eval_bind _ _),
       (bind_realJoint_maskedOT_receiver _ _ (F.kdfPads d) q hmask g).trans
@@ -796,6 +794,7 @@ private def kdfMaskedOTReceiverGuessWords (H : F.Desc × List Bool → List Bool
 
 /-- `kdfMaskedOTReceiverGuessWords` is computable in polynomial time whenever `H` and its arguments
 are. -/
+@[local fun_prop]
 private theorem kdfMaskedOTReceiverGuessWords_polyTime {γ : Type} {enc : γ ↪ List Bool}
     {H : F.Desc × List Bool → List Bool}
     (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
@@ -808,18 +807,7 @@ private theorem kdfMaskedOTReceiverGuessWords_polyTime {γ : Type} {enc : γ ↪
     ComputableInPolyTime
       (fun a => F.kdfMaskedOTReceiverGuessWords H (x a) (state a) (m₀ a) (m₁ a) (σ a))
       enc F.encMaskedOTReceiverGuessInputFields := by
-  have hpad : ComputableInPolyTime
-      (fun a => H ((x a).groupParameters, F.encode (x a).groupParameters (x a).leftPublic))
-      enc encBits :=
-    hH.comp (by fun_prop)
-  have hview : ComputableInPolyTime
-      (fun a => F.kdfMaskedOTReceiverViewWordsOf H (x a) (m₀ a) (m₁ a) (σ a))
-      enc encMaskedOTReceiverViewWords := by
-    dsimp only [kdfMaskedOTReceiverViewWordsOf]
-    fun_prop
-  exact (by fun_prop : ComputableInPolyTime (fun a => (x a).secParam) enc encUnary).prod
-    ((by fun_prop : ComputableInPolyTime (fun a => (x a).groupParameters) enc F.encDesc).prod
-      (hst.prod (hview.encoding_comp.prod (hσ.ite' hm₁ hm₀))))
+  realize_ppt [kdfMaskedOTReceiverGuessWords, kdfMaskedOTReceiverViewWordsOf]
 
 /-- `kdfMaskedOTReceiverGuessWords` agrees with the encoded fields of the view and output built by
 `maskedOTPadTest`. -/
@@ -864,15 +852,13 @@ theorem isPPT_maskedOTReceiverToKDFDistinguisher {H : F.Desc × List Bool → Li
       fun y => D y.secParam y.desc (y.views, y.outputs)) :
     (F.maskedOTReceiverToKDFDistinguisher H x D).IsPPT := by
   obtain ⟨W, hW, hWeq⟩ := hD.exists_bool_factor F.encMaskedOTReceiverGuessInput_apply
-  have hnd : ComputableInPolyTime (fun k : F.KDFInput => (k.secParam, k.groupParameters))
-      F.encKDFInput (encProd encUnary F.encDesc) := by fun_prop
   have hprog : IsPPTOn F.encKDFInput encBool fun k =>
       W (F.kdfMaskedOTReceiverGuessWords H k []
         (x k.secParam k.groupParameters 0).1
         (x k.secParam k.groupParameters 0).2
         (x k.secParam k.groupParameters 1)) :=
     hW.preprocess (F.kdfMaskedOTReceiverGuessWords_polyTime hH .id' (.const [])
-      (hm₀.comp hnd) (hm₁.comp hnd) (hσ.comp hnd))
+      (by realize_ppt) (by realize_ppt) (by realize_ppt))
   refine hprog.congr fun k => congrArg ProbComp.eval ?_
   exact (congrArg W
     (F.kdfMaskedOTReceiverGuessWords_eq H k [] (x k.secParam k.groupParameters))).trans
@@ -923,33 +909,13 @@ theorem isPPT_roundEnvToKDFDistinguisher {H : F.Desc × List Bool → List Bool}
     {E : F.MaskedOTRoundEnv} (hE : E.IsPPT) :
     (F.roundEnvToKDFDistinguisher H E.toRoundEnv).IsPPT := by
   obtain ⟨W, hW, hWeq⟩ := hE.guess.exists_bool_factor F.encMaskedOTReceiverGuessInput_apply
-  have hchoose : IsPPTOn F.encKDFInput (encSum encBool encMaskedOTChallengeChoice) fun k =>
-      E.choose k.secParam k.groupParameters :=
-    hE.choose.preprocess (prepare := fun k : F.KDFInput => (k.secParam, k.groupParameters))
-      (by fun_prop)
-  have hflag_pt : ComputableInPolyTime
-      (fun p : F.KDFInput × MaskedOTChallengeChoice =>
-        if p.2.corruptSender then false else p.2.corruptReceiver)
-      (encProd F.encKDFInput encMaskedOTChallengeChoice) encBool :=
-    .ite' (encC := encBool) (by fun_prop) (.const false) (by fun_prop)
-  have hbranch : IsPPTOn (encProd F.encKDFInput encMaskedOTChallengeChoice) encBool fun p =>
-      if (if p.2.corruptSender then false else p.2.corruptReceiver) then
-        W (F.kdfMaskedOTReceiverGuessWords H p.1 p.2.state p.2.message₀ p.2.message₁ p.2.choiceBit)
-      else pure false :=
-    IsPPTOn.cond hflag_pt
-      (hW.preprocess (F.kdfMaskedOTReceiverGuessWords_polyTime hH (by fun_prop) (by fun_prop)
-        (by fun_prop) (by fun_prop) (by fun_prop)))
-      (ComputableInPolyTime.const false).isPPTOn
   have hprog : IsPPTOn F.encKDFInput encBool (fun k => do
       let r ← E.choose k.secParam k.groupParameters
       Sum.elim pure (fun ch =>
         if (if ch.corruptSender then false else ch.corruptReceiver) then
           W (F.kdfMaskedOTReceiverGuessWords H k ch.state ch.message₀ ch.message₁ ch.choiceBit)
-        else pure false) r) :=
-    hchoose.bind_with <| IsPPTOn.sumElimSnd
-      (by fun_prop : ComputableInPolyTime (fun p : F.KDFInput × Bool => p.2)
-        (encProd F.encKDFInput encBool) encBool).isPPTOn
-      hbranch
+        else pure false) r) := by
+    realize_ppt
   refine hprog.congr fun k => ?_
   simp only [roundEnvToKDFDistinguisher, MaskedOTRoundEnv.toRoundEnv, ProbComp.eval_bind,
     ProbComp.eval_map, PMF.bind_map, Function.comp_def]

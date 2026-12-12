@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Expander.Multigraph
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.Separator
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.WeisfeilerLeman
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
@@ -441,7 +442,7 @@ private theorem card_edgeCut_le_of_closed [DecidableEq V] {m Δ : ℕ} (ends : F
 
 private theorem havenOfMinBalancedCut_nonempty [DecidableEq V] {m Δ t : ℕ} (ends : Fin m → Sym2 V)
     (hdeg : ∀ v, (Multigraph.incidence ends v).card ≤ Δ)
-    (ht_cut : Δ * t < Multigraph.minBalancedCut ends)
+    (ht_cut : (Δ * t : ℕ∞) < Multigraph.minBalancedCut ends)
     (ht_card : 3 * t < Fintype.card V) {S : Finset V} (hS : S.card ≤ t) :
     {v : V | v ∉ S ∧ 2 * Fintype.card V <
       3 * (reachComp (Multigraph.toSimpleGraph ends) S v).card}.Nonempty := by
@@ -450,10 +451,13 @@ private theorem havenOfMinBalancedCut_nonempty [DecidableEq V] {m Δ t : ℕ} (e
       (∀ x ∈ A, ∀ y ∉ S, B.Adj x y → y ∈ A) →
       Fintype.card V ≤ 3 * A.card → 3 * A.card ≤ 2 * Fintype.card V → False := by
     intro A hclosed h1 h2
-    have hcut := Multigraph.minBalancedCut_le_card_edgeCut ends h1 h2
+    have hAne : A.Nonempty := Finset.card_pos.1 (by omega)
+    have hcut := Multigraph.minBalancedCut_le_card_edgeCut ends hAne h1 h2
     have hle := card_edgeCut_le_of_closed ends hdeg hclosed
     have hmul : Δ * S.card ≤ Δ * t := Nat.mul_le_mul_left Δ hS
-    omega
+    have hle' : (((Multigraph.edgeCut ends A).card : ℕ) : ℕ∞) ≤ (Δ * t : ℕ∞) := by
+      exact_mod_cast hle.trans hmul
+    exact not_le_of_gt ht_cut (hcut.trans hle')
   by_contra hnone
   have hnone' : ∀ v ∉ S, 3 * (reachComp B S v).card ≤ 2 * Fintype.card V :=
     fun v hv => le_of_not_gt fun hgt => hnone ⟨v, hv, hgt⟩
@@ -482,18 +486,12 @@ private theorem havenOfMinBalancedCut_nonempty [DecidableEq V] {m Δ t : ℕ} (e
     rw [Finset.disjoint_left]
     intro w hwA hwC
     obtain ⟨p, hp⟩ := mem_reachComp_iff.1 hwC
-    have hreach_closed : ∀ {a b : V} (q : B.Walk a b),
-        (∀ x ∈ q.support, x ∉ S) → a ∈ A → b ∈ A := by
-      intro a b q
-      induction q with
-      | nil => intro _ ha; exact ha
-      | @cons a₁ b₁ c₁ hab q' ih =>
-        intro hq ha₁
-        have hb₁ : b₁ ∉ S := hq b₁ (List.mem_cons_of_mem _ q'.start_mem_support)
-        exact ih (fun z hz => hq z (List.mem_cons_of_mem _ hz)) (hA_closed a₁ ha₁ b₁ hb₁ hab)
-    have hv_in_A : v ∈ A := hreach_closed p.reverse (fun x hx => by
+    have hp_rev : ∀ x ∈ p.reverse.support, x ∉ S := fun x hx => by
       rw [Walk.support_reverse, List.mem_reverse] at hx
-      exact hp x hx) hwA
+      exact hp x hx
+    have hv_in_A : v ∈ A :=
+      (p.reverse.induce Sᶜ hp_rev).reachable.imp_of_adj (P := fun x => x.val ∈ A)
+        (fun a b hab ha => hA_closed a.val ha b.val b.property hab) hwA
     exact hvA hv_in_A
   let A' := A ∪ C
   have hA'_sub : A' ⊆ Sᶜ := Finset.union_subset hAS reachComp_subset_compl
@@ -539,7 +537,7 @@ and `3 * t < |V|`, then deleting any separator `S` of size at most `t` from
 `2 |V| / 3` vertices, yielding a Seymour–Thomas haven of order `t`. -/
 noncomputable def havenOfMinBalancedCut [DecidableEq V] {m Δ t : ℕ} (ends : Fin m → Sym2 V)
     (hdeg : ∀ v, (Multigraph.incidence ends v).card ≤ Δ)
-    (ht_cut : Δ * t < Multigraph.minBalancedCut ends)
+    (ht_cut : (Δ * t : ℕ∞) < Multigraph.minBalancedCut ends)
     (ht_card : 3 * t < Fintype.card V) :
     (Multigraph.toSimpleGraph ends).Haven t where
   β S := {v : V |
@@ -651,12 +649,18 @@ theorem exists_expander_haven {m₀ : ℕ} (hm₀ : 30000000 ≤ m₀) :
       (card_edgeFinset_toSimpleGraph_le ends).trans heCount
     nlinarith
   let t : ℕ := m₀ / 2200000
-  have ht_cut : 120 * t < Cslib.Multigraph.minBalancedCut ends := by
+  have ht_cut : (120 * t : ℕ∞) < Cslib.Multigraph.minBalancedCut ends := by
+    obtain ⟨S, -, -, hS⟩ := Cslib.Multigraph.exists_card_edgeCut_eq_minBalancedCut ends hB_card
+    have hnat : m₀ ≤ 18000 * (Cslib.Multigraph.edgeCut ends S).card := by
+      rw [← hS] at hcut
+      exact_mod_cast hcut
     have h1 : 2200000 * t ≤ m₀ := Nat.mul_div_le m₀ 2200000
-    have ht_pos : 1 ≤ t := by dsimp only [t]; omega
-    have hreal : ((120 * t : ℕ) : ℝ) < (m₀ : ℝ) / 18000 := by
-      cast_linarith [h1, ht_pos]
-    exact_mod_cast hreal.trans_le hcut
+    have ht_pos : 1 ≤ t := by
+      dsimp only [t]
+      omega
+    have hlt : 120 * t < (Cslib.Multigraph.edgeCut ends S).card := by omega
+    rw [← hS]
+    exact_mod_cast hlt
   have ht_card : 3 * t < Fintype.card (Fin m₀) := by
     rw [Fintype.card_fin]
     dsimp only [t]

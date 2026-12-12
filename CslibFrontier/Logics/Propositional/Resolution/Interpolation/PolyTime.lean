@@ -125,61 +125,102 @@ private theorem resolvent_polyTime {α : Type} {enc : α ↪ List Bool}
       (encClause (encSum encNat (encSum encY encZ))) := by
   polytime [Clause.resolvent]
 
+/-- Input bundle for a resolution-step gate builder in interpolant extraction. -/
+private structure StepGateIn (Y Z : Type) where
+  /-- Left-side CNF formula `A`. -/
+  formulaA : CNF (ℕ ⊕ Y)
+  /-- Base wire index for newly emitted gates. -/
+  base : ℕ
+  /-- Wire index of the first premise clause. -/
+  w₁ : ℕ
+  /-- Wire index of the second premise clause. -/
+  w₂ : ℕ
+  /-- Pivot variable resolved at this step. -/
+  pivot : ℕ ⊕ (Y ⊕ Z)
+
+/-- Private flattened right-nested `encProd` encoding of `StepGateIn Y Z` (`formulaA`, `base`,
+`w₁`, `w₂`, `pivot` with binary wire indices `encNat`); purely private helper layout (no public
+encoded words change). -/
+private enc_structure encStepGateIn (Y : Type) (Z : Type)
+    (encY : Y ↪ List Bool) (encZ : Z ↪ List Bool) : StepGateIn Y Z where
+  formulaA : (encCNFOver (encSum encNat encY)),
+  base : encNat,
+  w₁ : encNat,
+  w₂ : encNat,
+  pivot : (encSum encNat (encSum encY encZ))
+
+/-- Input bundle for computing the fixed-stride gates of a single resolution line. -/
+private structure LineGateIn (Y Z : Type) where
+  /-- Number of shared input variables. -/
+  numInputs : ℕ
+  /-- Left-side CNF formula `A`. -/
+  formulaA : CNF (ℕ ⊕ Y)
+  /-- Right-side CNF formula `B`. -/
+  formulaB : CNF (ℕ ⊕ Z)
+  /-- Clauses derived on earlier lines of the proof. -/
+  earlier : List (Clause (ℕ ⊕ (Y ⊕ Z)))
+  /-- Target clause of the current resolution line. -/
+  clause : Clause (ℕ ⊕ (Y ⊕ Z))
+
+/-- Private flattened right-nested `encProd` encoding of `LineGateIn Y Z` (`numInputs` in unary
+`encUnary`, `formulaA`, `formulaB`, `earlier`, `clause`); purely private helper layout (no public
+encoded words change). -/
+private enc_structure encLineGateIn (Y : Type) (Z : Type)
+    (encY : Y ↪ List Bool) (encZ : Z ↪ List Bool) : LineGateIn Y Z where
+  numInputs : encUnary,
+  formulaA : (encCNFOver (encSum encNat encY)),
+  formulaB : (encCNFOver (encSum encNat encZ)),
+  earlier : (encList (encClause (encSum encNat (encSum encY encZ)))),
+  clause : (encClause (encSum encNat (encSum encY encZ)))
+
 /-- Fixed-stride gates of a line are computed in polynomial time whenever the resolution-step gate
 builder `step` is polynomial-time. -/
 private theorem lineGatesOf_polyTime {Op : Type} {encOp : Op ↪ List Bool}
     (s : ℕ) (constOp : Bool → Op)
     {step : CNF (ℕ ⊕ Y) → ℕ → ℕ → ℕ → (ℕ ⊕ (Y ⊕ Z)) → List (Op × List ℕ)}
     (hstep : ComputableInPolyTime
-      (fun r : (CNF (ℕ ⊕ Y) × ℕ × ℕ × ℕ) × (ℕ ⊕ (Y ⊕ Z)) =>
-        step r.1.1 r.1.2.1 r.1.2.2.1 r.1.2.2.2 r.2)
-      (encProd (encProd (encCNFOver (encSum encNat encY))
-        (encProd encNat (encProd encNat encNat))) (encSum encNat (encSum encY encZ)))
+      (fun r : StepGateIn Y Z => step r.formulaA r.base r.w₁ r.w₂ r.pivot)
+      (encStepGateIn Y Z encY encZ)
       (encList (Circuit.encGate encOp))) :
-    ComputableInPolyTime (fun q : (ℕ × (CNF (ℕ ⊕ Y) × CNF (ℕ ⊕ Z))) ×
-        (List (Clause (ℕ ⊕ (Y ⊕ Z))) × Clause (ℕ ⊕ (Y ⊕ Z))) =>
-          lineGatesOf s constOp (step q.1.2.1) q.1.1 q.1.2.1 q.1.2.2 q.2.1 q.2.2)
-      (encProd (encProd encUnary (encProd (encCNFOver (encSum encNat encY))
-          (encCNFOver (encSum encNat encZ))))
-        (encProd (encList (encClause (encSum encNat (encSum encY encZ))))
-          (encClause (encSum encNat (encSum encY encZ)))))
+    ComputableInPolyTime (fun q : LineGateIn Y Z =>
+          lineGatesOf s constOp (step q.formulaA) q.numInputs q.formulaA q.formulaB
+            q.earlier q.clause)
+      (encLineGateIn Y Z encY encZ)
       (encList (Circuit.encGate encOp)) := by
   have _ := CNF.computableInPolyTime_relabel (sumMap_inl (encY := encY) (encZ := encZ))
   have _ := CNF.computableInPolyTime_relabel (sumMap_inr (encY := encY) (encZ := encZ))
-  have hfind_eq : (fun q : (ℕ × (CNF (ℕ ⊕ Y) × CNF (ℕ ⊕ Z))) ×
-      (List (Clause (ℕ ⊕ (Y ⊕ Z))) × Clause (ℕ ⊕ (Y ⊕ Z))) => findStep q.2.1 q.2.2) =
-      fun x => (candidates x.2.1).find? fun t =>
+  have _ := encLineGateIn_numInputs_polyTime Y Z encY encZ id'
+  have _ := encLineGateIn_formulaA_polyTime Y Z encY encZ id'
+  have _ := encLineGateIn_formulaB_polyTime Y Z encY encZ id'
+  have _ := encLineGateIn_earlier_polyTime Y Z encY encZ id'
+  have _ := encLineGateIn_clause_polyTime Y Z encY encZ id'
+  have hfind_eq : (fun q : LineGateIn Y Z => findStep q.earlier q.clause) =
+      fun x => (candidates x.earlier).find? fun t =>
         decide ((t.pivot, true) ∈ t.left ∧ (t.pivot, false) ∈ t.right ∧
-          t.left.resolvent t.right t.pivot = x.2.2) := by
+          t.left.resolvent t.right t.pivot = x.clause) := by
     funext q
     unfold findStep
-    refine congrArg (List.find? · (candidates q.2.1)) (funext fun t => ?_)
+    refine congrArg (List.find? · (candidates q.earlier)) (funext fun t => ?_)
     exact congrArg (@decide _) (Subsingleton.elim _ _)
   have hbody : ComputableInPolyTime
-      (fun p : ((ℕ × (CNF (ℕ ⊕ Y) × CNF (ℕ ⊕ Z))) ×
-          (List (Clause (ℕ ⊕ (Y ⊕ Z))) × Clause (ℕ ⊕ (Y ⊕ Z)))) × Step (ℕ ⊕ (Y ⊕ Z)) =>
-        step p.1.1.2.1 (p.1.1.1 + s * p.1.2.1.length)
-          (p.1.1.1 + s * p.2.leftIndex + (s - 1))
-          (p.1.1.1 + s * p.2.rightIndex + (s - 1)) p.2.pivot)
-      (encProd (encProd (encProd encUnary (encProd (encCNFOver (encSum encNat encY))
-          (encCNFOver (encSum encNat encZ))))
-        (encProd (encList (encClause (encSum encNat (encSum encY encZ))))
-          (encClause (encSum encNat (encSum encY encZ)))))
+      (fun p : LineGateIn Y Z × Step (ℕ ⊕ (Y ⊕ Z)) =>
+        step p.1.formulaA (p.1.numInputs + s * p.1.earlier.length)
+          (p.1.numInputs + s * p.2.leftIndex + (s - 1))
+          (p.1.numInputs + s * p.2.rightIndex + (s - 1)) p.2.pivot)
+      (encProd (encLineGateIn Y Z encY encZ)
         (encStep (ℕ ⊕ (Y ⊕ Z)) (encSum encNat (encSum encY encZ))))
       (encList (Circuit.encGate encOp)) := by
-    refine hstep.comp
-      (g := fun p : ((ℕ × (CNF (ℕ ⊕ Y) × CNF (ℕ ⊕ Z))) ×
-          (List (Clause (ℕ ⊕ (Y ⊕ Z))) × Clause (ℕ ⊕ (Y ⊕ Z)))) × Step (ℕ ⊕ (Y ⊕ Z)) =>
-        ((p.1.1.2.1, p.1.1.1 + s * p.1.2.1.length,
-          p.1.1.1 + s * p.2.leftIndex + (s - 1),
-          p.1.1.1 + s * p.2.rightIndex + (s - 1)), p.2.pivot)) ?_
-    polytime
+    refine hstep.comp (g := fun p : LineGateIn Y Z × Step (ℕ ⊕ (Y ⊕ Z)) =>
+      ⟨p.1.formulaA, p.1.numInputs + s * p.1.earlier.length,
+        p.1.numInputs + s * p.2.leftIndex + (s - 1),
+        p.1.numInputs + s * p.2.rightIndex + (s - 1), p.2.pivot⟩) ?_
+    exact encStepGateIn_mk_polyTime Y Z encY encZ (by polytime) (by polytime)
+      (by polytime) (by polytime) (by polytime)
   unfold lineGatesOf
-  simp only [show ∀ q : (ℕ × (CNF (ℕ ⊕ Y) × CNF (ℕ ⊕ Z))) ×
-      (List (Clause (ℕ ⊕ (Y ⊕ Z))) × Clause (ℕ ⊕ (Y ⊕ Z))),
-      findStep q.2.1 q.2.2 = (candidates q.2.1).find? fun t =>
+  simp only [show ∀ q : LineGateIn Y Z,
+      findStep q.earlier q.clause = (candidates q.earlier).find? fun t =>
         decide ((t.pivot, true) ∈ t.left ∧ (t.pivot, false) ∈ t.right ∧
-          t.left.resolvent t.right t.pivot = q.2.2) from fun q => congrFun hfind_eq q]
+          t.left.resolvent t.right t.pivot = q.clause) from fun q => congrFun hfind_eq q]
   polytime
 
 /-- Fixed-stride interpolant code extraction runs in polynomial time whenever its resolution-step
@@ -188,10 +229,8 @@ private theorem codeOf_polyTime {Op : Type} {encOp : Op ↪ List Bool}
     (s : ℕ) (constOp : Bool → Op)
     {step : CNF (ℕ ⊕ Y) → ℕ → ℕ → ℕ → (ℕ ⊕ (Y ⊕ Z)) → List (Op × List ℕ)}
     (hstep : ComputableInPolyTime
-      (fun r : (CNF (ℕ ⊕ Y) × ℕ × ℕ × ℕ) × (ℕ ⊕ (Y ⊕ Z)) =>
-        step r.1.1 r.1.2.1 r.1.2.2.1 r.1.2.2.2 r.2)
-      (encProd (encProd (encCNFOver (encSum encNat encY))
-        (encProd encNat (encProd encNat encNat))) (encSum encNat (encSum encY encZ)))
+      (fun r : StepGateIn Y Z => step r.formulaA r.base r.w₁ r.w₂ r.pivot)
+      (encStepGateIn Y Z encY encZ)
       (encList (Circuit.encGate encOp))) :
     ComputableInPolyTime (fun p : ℕ × (CNF (ℕ ⊕ Y) × CNF (ℕ ⊕ Z)) ×
         List (Clause (ℕ ⊕ (Y ⊕ Z))) =>
@@ -201,7 +240,19 @@ private theorem codeOf_polyTime {Op : Type} {encOp : Op ↪ List Bool}
         (encCNFOver (encSum encNat encZ)))
         (encList (encClause (encSum encNat (encSum encY encZ))))))
       (Circuit.encCode encOp) := by
-  have _ := lineGatesOf_polyTime (encY := encY) (encZ := encZ) s constOp hstep
+  have hline : ComputableInPolyTime
+      (fun q : (ℕ × (CNF (ℕ ⊕ Y) × CNF (ℕ ⊕ Z)) × List (Clause (ℕ ⊕ (Y ⊕ Z)))) ×
+          (Clause (ℕ ⊕ (Y ⊕ Z)) × ℕ) =>
+        lineGatesOf s constOp (step q.1.2.1.1) q.1.1 q.1.2.1.1 q.1.2.1.2
+          (q.1.2.2.reverse.take q.2.2) q.2.1)
+      (encProd (encProd encUnary (encProd (encProd (encCNFOver (encSum encNat encY))
+        (encCNFOver (encSum encNat encZ)))
+        (encList (encClause (encSum encNat (encSum encY encZ))))))
+        (encProd (encClause (encSum encNat (encSum encY encZ))) encUnary))
+      (encList (Circuit.encGate encOp)) :=
+    (lineGatesOf_polyTime (encY := encY) (encZ := encZ) s constOp hstep).comp
+      (encLineGateIn_mk_polyTime Y Z encY encZ (by polytime) (by polytime)
+        (by polytime) (by polytime) (by polytime))
   polytime [gatesOf, outputWireOf]
 
 end PolymorphicPolyTime
@@ -211,10 +262,8 @@ end PolymorphicPolyTime
 /-- The gates of a De Morgan resolution step are computed in polynomial time from the wires, in
 binary, and the variable. -/
 private theorem resolventGates_polyTime :
-    ComputableInPolyTime (fun r : (CNF (ℕ ⊕ Y) × ℕ × ℕ × ℕ) × (ℕ ⊕ (Y ⊕ Z)) =>
-        resolventGates r.1.2.1 r.1.2.2.1 r.1.2.2.2 r.2)
-      (encProd (encProd (encCNFOver (encSum encNat encY))
-        (encProd encNat (encProd encNat encNat))) (encSum encNat (encSum encY encZ)))
+    ComputableInPolyTime (fun r : StepGateIn Y Z => resolventGates r.base r.w₁ r.w₂ r.pivot)
+      (encStepGateIn Y Z encY encZ)
       (encList encGate) := by
   have heq : ∀ base w₁ w₂ (v : ℕ ⊕ (Y ⊕ Z)), resolventGates base w₁ w₂ v =
       v.elim
@@ -226,6 +275,10 @@ private theorem resolventGates_polyTime :
           (fun _ =>
             [(.const false, []), (.const false, []), (.const false, []), (.and, [w₁, w₂])])) := by
     rintro _ _ _ (_ | _ | _) <;> rfl
+  have _ := encStepGateIn_base_polyTime Y Z encY encZ id'
+  have _ := encStepGateIn_w₁_polyTime Y Z encY encZ id'
+  have _ := encStepGateIn_w₂_polyTime Y Z encY encZ id'
+  have _ := encStepGateIn_pivot_polyTime Y Z encY encZ id'
   simp only [heq]
   polytime
 
@@ -272,10 +325,9 @@ omit [DecidableEq Y] [DecidableEq Z] in
 /-- The gates of a monotone resolution step are computed in polynomial time from the formula `A`,
 the wires in binary, and the variable. -/
 private theorem resolventGates_polyTime :
-    ComputableInPolyTime (fun r : (CNF (ℕ ⊕ Y) × ℕ × ℕ × ℕ) × (ℕ ⊕ (Y ⊕ Z)) =>
-        resolventGates (positive r.1.1) r.1.2.1 r.1.2.2.1 r.1.2.2.2 r.2)
-      (encProd (encProd (encCNFOver (encSum encNat encY))
-        (encProd encNat (encProd encNat encNat))) (encSum encNat (encSum encY encZ)))
+    ComputableInPolyTime (fun r : Interpolant.StepGateIn Y Z =>
+        resolventGates (positive r.formulaA) r.base r.w₁ r.w₂ r.pivot)
+      (Interpolant.encStepGateIn Y Z encY encZ)
       (encList Monotone.encGate) := by
   have heq : ∀ pos base w₁ w₂ (v : ℕ ⊕ (Y ⊕ Z)), resolventGates pos base w₁ w₂ v =
       v.elim
@@ -286,6 +338,11 @@ private theorem resolventGates_polyTime :
           (fun _ => [(.const false, []), (.and, [w₁, w₂])])) := by
     rintro _ _ _ _ (_ | _ | _) <;> rfl
   have hpos := positive_polyTime (encY := encY)
+  have _ := Interpolant.encStepGateIn_formulaA_polyTime Y Z encY encZ id'
+  have _ := Interpolant.encStepGateIn_base_polyTime Y Z encY encZ id'
+  have _ := Interpolant.encStepGateIn_w₁_polyTime Y Z encY encZ id'
+  have _ := Interpolant.encStepGateIn_w₂_polyTime Y Z encY encZ id'
+  have _ := Interpolant.encStepGateIn_pivot_polyTime Y Z encY encZ id'
   simp only [heq]
   polytime
 

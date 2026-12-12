@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.In
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contraction.Threshold
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Basic
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.CSR
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.Fits
@@ -1157,7 +1158,9 @@ private word_enc_structure encContractCfg : ContractCfg where
   compBase : wordWords,
   outBase : wordWords
 
-private def contractEdgeStep (x : ContractCfg × ℕ) : Memory.Prog ℕ := do
+private instance : WordEncoding ContractCfg := ⟨3, encContractCfg⟩
+
+private def contractEdgeBody (x : ContractCfg × ℕ) : Memory.Prog Unit := do
   let cfg := Prod.fst x
   let k := Prod.snd x
   let u ← Memory.read (cfg.edgeBase + 4 * k)
@@ -1170,48 +1173,34 @@ private def contractEdgeStep (x : ContractCfg × ℕ) : Memory.Prog ℕ := do
   Memory.write (cfg.outBase + 4 * k + 1) cv
   Memory.write (cfg.outBase + 4 * k + 2) wt
   Memory.write (cfg.outBase + 4 * k + 3) eid
-  pure (k + 1)
 
-private def contractEdgeStepSafe (w : ℕ) (x : ContractCfg × ℕ) (s : Memory.State) : Prop :=
-  let cfg := Prod.fst x
-  let k := Prod.snd x
-  Fits w 16 ∧ Fits w (k + 1) ∧
-    cfg.edgeBase + 4 * k + 3 < s.frontier ∧
-    cfg.compBase + s.mem (cfg.edgeBase + 4 * k) < s.frontier ∧
-    cfg.compBase + s.mem (cfg.edgeBase + 4 * k + 1) < s.frontier ∧
-    cfg.outBase + 4 * k + 3 < s.frontier
-
-private theorem realizes_contractEdgeStep_history : Realizes .exact
-    contractEdgeStep (appendWords encContractCfg wordWords) wordWords
-    (fun w d s => contractEdgeStepSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (contractEdgeStep d)))
-    (fun _ _ => 0) := by
-  unfold contractEdgeStep
-  realize
-  all_goals
-    obtain ⟨⟨h16, hk, he, hu, hv, ho⟩, _⟩ := h; have hfront := hmem.frontier_fits
-    have hmu := hmem.mem_fits (d.1.edgeBase + 4 * d.2)
-    have hmv := hmem.mem_fits (d.1.edgeBase + 4 * d.2 + 1)
-    have hmw := hmem.mem_fits (d.1.edgeBase + 4 * d.2 + 2)
-    have hmid := hmem.mem_fits (d.1.edgeBase + 4 * d.2 + 3)
-    have hcu := hmem.mem_fits (d.1.compBase + s.mem (d.1.edgeBase + 4 * d.2))
-    have hcv := hmem.mem_fits (d.1.compBase + s.mem (d.1.edgeBase + 4 * d.2 + 1))
-    fits
-
-private theorem realizes_contractEdgeStep : Realizes .exact
-    contractEdgeStep (appendWords encContractCfg wordWords) wordWords
-    contractEdgeStepSafe (fun _ _ => 0) :=
-  realizes_contractEdgeStep_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
+private theorem realizes_contractEdgeLoop : Realizes .exact
+    (fun (env, n) => forRangeProg contractEdgeBody env n)
+    WordEncoding.encode WordEncoding.encode (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
+  realizes_forRangeProg_stateless (bodySafe := fun w _ _ => Fits w 16)
+    (by
+      unfold contractEdgeBody
+      realize with hv
+      all_goals
+        have hfront := hmem.frontier_fits
+        dsimp only [StateTransitionSpec.clientHistory] at hv
+        simp_all only [StateTransitionSpec.runClient_lift_bind',
+          StateTransitionSpec.runClient_lift, StateTransitionSpec.validHistory_cons,
+          StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read,
+          Memory.step_write, Memory.valid]
+      all_goals fits)
+    (fun _ _ => by rw [contractEdgeBody, memoryCost_bind']; exact Nat.le_add_right 1 _)
+    fun _ _ _ _ _ h16 _ _ _ => h16
 
 /-- Remap `d.numEdges` stride-4 edges starting at `d.edgeBase` along vertex labels at
 `d.compBase`, returning the base address of a newly allocated contracted stride-4 array. -/
 def contractEdgesProg (d : ContractEdgesArgs) : Memory.Prog ℕ := do
   let outB ← Memory.allocBlockDirty (4 * d.numEdges)
-  let _ ← iterate contractEdgeStep ⟨d.edgeBase, d.compBase, outB.base⟩ d.numEdges 0
+  forRangeProg contractEdgeBody ⟨d.edgeBase, d.compBase, outB.base⟩ d.numEdges
   pure outB.base
 
 private theorem contractEdges_loop_spec {w : ℕ} {d : ContractEdgesArgs} {s : Memory.State}
-    (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
+    (hwf : Memory.WellFormed w s)
     (hfit : Fits w (s.frontier + 4 * d.numEdges))
     (hbounds : ∀ j < d.numEdges,
       d.edgeBase + 4 * j + 3 < s.frontier ∧
@@ -1219,10 +1208,8 @@ private theorem contractEdges_loop_spec {w : ℕ} {d : ContractEdgesArgs} {s : M
       d.compBase + s.mem (d.edgeBase + 4 * j + 1) < s.frontier) :
     let outBase := s.frontier
     let fEnd := outBase + 4 * d.numEdges
-    iterationSafe contractEdgeStep contractEdgeStepSafe w
-      ⟨d.edgeBase, d.compBase, outBase⟩ d.numEdges 0 ⟨s.mem, fEnd⟩ ∧
     Memory.FramedTriple w ⟨s.mem, fEnd⟩
-      (iterate contractEdgeStep ⟨d.edgeBase, d.compBase, outBase⟩ d.numEdges 0)
+      (forRangeProg contractEdgeBody ⟨d.edgeBase, d.compBase, outBase⟩ d.numEdges)
       (10 * d.numEdges) (Set.Ico outBase fEnd) fun _ t =>
         t.frontier = fEnd ∧ Memory.WellFormed w t ∧
         (∀ a < outBase, t.mem a = s.mem a) ∧
@@ -1232,24 +1219,23 @@ private theorem contractEdges_loop_spec {w : ℕ} {d : ContractEdgesArgs} {s : M
           t.mem (outBase + 4 * i + 2) = s.mem (d.edgeBase + 4 * i + 2) ∧
           t.mem (outBase + 4 * i + 3) = s.mem (d.edgeBase + 4 * i + 3) := by
   intro outBase fEnd
-  exact Memory.FramedTriple.iterate (fun k a t => (a = k ∧ t.frontier = fEnd ∧ ∀ i < k,
+  exact forRangeProg_framed_triple (fun k t => (t.frontier = fEnd ∧ ∀ i < k,
       t.mem (outBase + 4 * i) = s.mem (d.compBase + s.mem (d.edgeBase + 4 * i)) ∧
       t.mem (outBase + 4 * i + 1) = s.mem (d.compBase + s.mem (d.edgeBase + 4 * i + 1)) ∧
       t.mem (outBase + 4 * i + 2) = s.mem (d.edgeBase + 4 * i + 2) ∧
       t.mem (outBase + 4 * i + 3) = s.mem (d.edgeBase + 4 * i + 3)) ∧ Memory.WellFormed w t)
-    ⟨⟨rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩, hfit, hwf.mem_fits⟩
-    (fun k hk a t ⟨⟨ha, htfr, hpref⟩, hwt⟩ ⟨_, hframe⟩ => by
-      subst a; obtain ⟨hb1, hb2, hb3⟩ := hbounds k hk
+    ⟨⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩, hfit, hwf.mem_fits⟩
+    (fun k hk t ⟨⟨htfr, hpref⟩, hwt⟩ ⟨_, hframe⟩ => by
+      obtain ⟨hb1, hb2, hb3⟩ := hbounds k hk
       have hm : ∀ a < outBase, t.mem a = s.mem a := fun a ha =>
         hframe a (by region_omega) (by region_omega)
       have hu := hm (d.edgeBase + 4 * k) (by omega)
       have hv := hm (d.edgeBase + 4 * k + 1) (by omega)
-      refine ⟨by dsimp only [contractEdgeStepSafe]; exact ⟨h16, by fits, by region_omega,
-        by region_omega, by region_omega, by region_omega⟩, Memory.FramedTriple.wellFormed hwt ?_⟩
-      unfold contractEdgeStep
+      refine Memory.FramedTriple.wellFormed hwt ?_
+      unfold contractEdgeBody
       framed_walk
       all_goals try exact hwt.mem_fits _
-      refine ⟨rfl, htfr, fun i hi => ?_⟩
+      refine ⟨htfr, fun i hi => ?_⟩
       by_cases hik : i = k
       · subst i; refine ⟨?_, ?_, ?_, ?_⟩ <;> update_simp
         · rw [hu, hm _ (by omega)]
@@ -1257,21 +1243,18 @@ private theorem contractEdges_loop_spec {w : ℕ} {d : ContractEdgesArgs} {s : M
         all_goals exact hm _ (by omega)
       · obtain ⟨h1, h2, h3, h4⟩ := hpref i (by omega)
         refine ⟨?_, ?_, ?_, ?_⟩ <;> (update_simp; assumption))
-    fun _ _ ⟨⟨_, hfr, hv⟩, hw⟩ ⟨_, hframe⟩ =>
+    fun _ ⟨⟨hfr, hv⟩, hw⟩ ⟨_, hframe⟩ =>
       ⟨hfr, hw, fun a ha => hframe a (by region_omega) (by region_omega), hv⟩
 
 private theorem contractEdgesProg_word_spec {w n n' : ℕ} {d : ContractEdgesArgs}
     {es : List (IndexedEdge n)} {compFn : Fin n → ℕ} {s : Memory.State}
-    (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
+    (hwf : Memory.WellFormed w s)
     (hm : d.numEdges = es.length) (hin : HoldsIndexedEdges d.edgeBase es s.mem)
     (hin_lt : d.edgeBase + 4 * es.length ≤ s.frontier)
     (hcomp : ∀ u : Fin n, s.mem (d.compBase + u.val) = compFn u)
     (hcomp_disj : d.compBase + n ≤ s.frontier)
     (hcomp_lt : ∀ e ∈ es, compFn e.u < n' ∧ compFn e.v < n')
     (hfit : Fits w (s.frontier + 4 * es.length)) :
-    let outBase := s.frontier; let fEnd := outBase + 4 * es.length
-    iterationSafe contractEdgeStep contractEdgeStepSafe w
-      ⟨d.edgeBase, d.compBase, outBase⟩ es.length 0 ⟨s.mem, fEnd⟩ ∧
     Memory.FramedTriple w s (contractEdgesProg d) (10 * es.length + 1) ∅ fun out s' =>
       out = s.frontier ∧ s'.frontier = s.frontier + 4 * es.length ∧ Memory.WellFormed w s' ∧
       ∃ esOut : List (IndexedEdge n'), esOut.length = es.length ∧
@@ -1288,12 +1271,11 @@ private theorem contractEdgesProg_word_spec {w n n' : ℕ} {d : ContractEdgesArg
     obtain ⟨hu, hv, _, _⟩ := hin j hj'
     have := (es[j]'hj').u.isLt; have := (es[j]'hj').v.isLt
     exact ⟨by omega, by rw [hu]; omega, by rw [hv]; omega⟩
-  obtain ⟨hsafe, hft_it⟩ := contractEdges_loop_spec h16 hwf (hm ▸ hfit) hbounds
-  rw [hm] at hsafe hft_it
-  refine ⟨hsafe, ?_⟩
+  have hft_it := contractEdges_loop_spec hwf (hm ▸ hfit) hbounds
+  rw [hm] at hft_it
   have hprog : contractEdgesProg d =
       (Memory.allocBlockDirty (4 * es.length) >>= fun outB =>
-        iterate contractEdgeStep ⟨d.edgeBase, d.compBase, outB.base⟩ es.length 0 >>= fun _ =>
+        forRangeProg contractEdgeBody ⟨d.edgeBase, d.compBase, outB.base⟩ es.length >>= fun _ =>
           pure outB.base) := by simp only [contractEdgesProg, hm]
   rw [hprog]
   let esOut : List (IndexedEdge n') := List.ofFn fun i : Fin es.length =>
@@ -1319,26 +1301,17 @@ theorem realizes_contractEdgesProg :
           d.compBase + s.mem (d.edgeBase + 4 * j) < s.frontier ∧
           d.compBase + s.mem (d.edgeBase + 4 * j + 1) < s.frontier))
       (fun _ _ => 0) := by
-  have hraw : Realizes .exact contractEdgesProg WordEncoding.encode WordEncoding.encode
-      (fun w d s => Fits w 16 ∧ Fits w (4 * d.numEdges) ∧ Fits w (s.frontier + 4 * d.numEdges) ∧
-        iterationSafe contractEdgeStep contractEdgeStepSafe w
-          ⟨d.edgeBase, d.compBase, s.frontier⟩ d.numEdges 0 ⟨s.mem, s.frontier + 4 * d.numEdges⟩)
-      (fun _ _ => 0) := by
-    unfold contractEdgesProg
-    realize [realizes_allocBlockDirty, realizes_contractEdgeStep]
-    all_goals first
-    | exact h.2.1
-    | exact iterationSafe_imp h.2.2.2 (fun _ => rfl) (fun _ _ hs => hs)
-  refine hraw.consequence (fun w d s _ hmem ⟨h16, hfit, hbounds⟩ => ?_)
-    (fun _ _ => le_rfl)
-  exact ⟨h16, by fits, hfit, (contractEdges_loop_spec h16 hmem hfit hbounds).1⟩
+  unfold contractEdgesProg
+  realize [realizes_allocBlockDirty, realizes_contractEdgeLoop]
+  · fits [h.2.1]
+  · exact h.1
 
 /-- Framed specification for `contractEdgesProg`: allocates `4 * es.length` cells at
 `outBase = s.frontier` and writes remapped `IndexedEdge n'` entries along `compFn`, leaving all
 cells below `s.frontier` untouched, in at most `10 * es.length + 1` memory operations. -/
 theorem contractEdgesProg_spec {w n n' edgeBase compBase : ℕ}
     {es : List (IndexedEdge n)} {compFn : Fin n → ℕ} {s : Memory.State}
-    (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
+    (_h16 : Fits w 16) (hwf : Memory.WellFormed w s)
     (hin : HoldsIndexedEdges edgeBase es s.mem)
     (hin_lt : edgeBase + 4 * es.length ≤ s.frontier)
     (hcomp : ∀ u : Fin n, s.mem (compBase + u.val) = compFn u)
@@ -1358,7 +1331,7 @@ theorem contractEdgesProg_spec {w n n' edgeBase compBase : ℕ}
             (esOut[i]'hi').v.val = compFn (es[i]'hi).v ∧
             (esOut[i]'hi').weight = (es[i]'hi).weight ∧
             (esOut[i]'hi').id = (es[i]'hi).id :=
-  (contractEdgesProg_word_spec h16 hwf rfl hin hin_lt hcomp hcomp_disj hcomp_lt hfit).2
+  contractEdgesProg_word_spec hwf rfl hin hin_lt hcomp hcomp_disj hcomp_lt hfit
 
 /-! ## `compactVerticesProg`: Isolated-Vertex Elimination -/
 
@@ -1370,40 +1343,30 @@ private word_enc_structure encMarkCfg : MarkCfg where
   edgeBase : wordWords,
   markBase : wordWords
 
-private def compactMarkStep (x : MarkCfg × ℕ) : Memory.Prog ℕ := do
+private instance : WordEncoding MarkCfg := ⟨2, encMarkCfg⟩
+
+private def compactMarkBody (x : MarkCfg × ℕ) : Memory.Prog Unit := do
   let cfg := Prod.fst x
   let k := Prod.snd x
   let u ← Memory.read (cfg.edgeBase + 4 * k)
   let v ← Memory.read (cfg.edgeBase + 4 * k + 1)
   Memory.write (cfg.markBase + u) 1
   Memory.write (cfg.markBase + v) 1
-  pure (k + 1)
 
-private def compactMarkStepSafe (w : ℕ) (x : MarkCfg × ℕ) (s : Memory.State) : Prop :=
-  let cfg := Prod.fst x
-  let k := Prod.snd x
-  Fits w 16 ∧ Fits w (k + 1) ∧
-    cfg.edgeBase + 4 * k + 1 < s.frontier ∧
-    cfg.markBase + s.mem (cfg.edgeBase + 4 * k) < s.frontier ∧
-    cfg.markBase + s.mem (cfg.edgeBase + 4 * k + 1) < s.frontier
-
-private theorem realizes_compactMarkStep_history : Realizes .exact
-    compactMarkStep (appendWords encMarkCfg wordWords) wordWords
-    (fun w d s => compactMarkStepSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (compactMarkStep d)))
-    (fun _ _ => 0) := by
-  unfold compactMarkStep
-  realize
-  all_goals
-    obtain ⟨⟨h16, hk, he, hu, hv⟩, _⟩ := h; have hfront := hmem.frontier_fits
-    have hmu := hmem.mem_fits (d.1.edgeBase + 4 * d.2)
-    have hmv := hmem.mem_fits (d.1.edgeBase + 4 * d.2 + 1)
-    first | exact h16.of_le (by decide) | fits
-
-private theorem realizes_compactMarkStep : Realizes .exact
-    compactMarkStep (appendWords encMarkCfg wordWords) wordWords
-      compactMarkStepSafe (fun _ _ => 0) :=
-  realizes_compactMarkStep_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
+private theorem realizes_compactMarkLoop : Realizes .exact
+    (fun (env, n) => forRangeProg compactMarkBody env n)
+    WordEncoding.encode WordEncoding.encode (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
+  realizes_forRangeProg_stateless (bodySafe := fun w _ _ => Fits w 16)
+    (by
+      unfold compactMarkBody
+      realize with hv
+      all_goals
+        rcases hv with ⟨h1, h2, ⟨h3, _⟩, ⟨h4, _⟩, _⟩
+        dsimp only [StateTransitionSpec.stepFn, Memory.step_read, Memory.step_write,
+          Memory.valid] at h1 h2 h3 h4
+        fits [hmem.frontier_fits])
+    (fun _ _ => by rw [compactMarkBody, memoryCost_bind']; exact Nat.le_add_right 1 _)
+    fun _ _ _ _ _ h16 _ _ _ => h16
 
 private theorem compactMark_spec {w n edgeBase markBase : ℕ}
     {es : List (IndexedEdge n)} {s : Memory.State}
@@ -1411,36 +1374,32 @@ private theorem compactMark_spec {w n edgeBase markBase : ℕ}
     (hin : HoldsIndexedEdges edgeBase es s.mem)
     (hin_lt : edgeBase + 4 * es.length ≤ markBase)
     (hmark_lt : markBase + n ≤ s.frontier)
-    (hfit_m1 : Fits w (es.length + 1))
     (hinit : ∀ x : Fin n, s.mem (markBase + x.val) = 0) :
-    let prog := iterate compactMarkStep ⟨edgeBase, markBase⟩ es.length 0
+    let prog := forRangeProg compactMarkBody ⟨edgeBase, markBase⟩ es.length
     let s' := (Memory.spec 0).clientState s prog
-    iterationSafe compactMarkStep compactMarkStepSafe w ⟨edgeBase, markBase⟩ es.length 0 s ∧
     Memory.FramedTriple w s prog (4 * es.length) (Set.Ico markBase (markBase + n))
       (fun _ t => t = s' ∧ t.frontier = s.frontier ∧ Memory.WellFormed w t) ∧
     (∀ x : Fin n, s'.mem (markBase + x.val) = 0 ∨ s'.mem (markBase + x.val) = 1) ∧
     ∀ x : Fin n, s'.mem (markBase + x.val) = 1 ↔ ∃ e ∈ es, e.u = x ∨ e.v = x := by
-  obtain ⟨hsafe, hft⟩ := Memory.FramedTriple.iterate (s := s) (body := compactMarkStep)
-    (safe := compactMarkStepSafe) (d := ⟨edgeBase, markBase⟩) (c := 4)
+  have hft := forRangeProg_framed_triple (w := w) (s := s) (body := compactMarkBody)
+    (env := ⟨edgeBase, markBase⟩) (c := 4)
     (S := Set.Ico markBase (markBase + n)) (n := es.length)
-    (fun k a t => (a = k ∧ t.frontier = s.frontier ∧
+    (fun k t => (t.frontier = s.frontier ∧
       (∀ x : Fin n, t.mem (markBase + x.val) = 0 ∨ t.mem (markBase + x.val) = 1) ∧
       ∀ x : Fin n, t.mem (markBase + x.val) = 1 ↔
         ∃ i, ∃ (_ : i < k) (hlt : i < es.length), (es[i]'hlt).u = x ∨ (es[i]'hlt).v = x) ∧
       Memory.WellFormed w t)
-    ⟨⟨rfl, rfl, fun x => .inl (hinit x), fun x =>
+    ⟨⟨rfl, fun x => .inl (hinit x), fun x =>
       ⟨fun h => by rw [hinit x] at h; omega, fun ⟨_, h, _⟩ => absurd h (Nat.not_lt_zero _)⟩⟩, hwf⟩
-    (fun k hk a t ⟨⟨ha, htfr, h01, hmark⟩, hwt⟩ ⟨_, hframe⟩ => by
-      subst a
+    (fun k hk t ⟨⟨htfr, h01, hmark⟩, hwt⟩ ⟨_, hframe⟩ => by
       obtain ⟨hu, hv, _, _⟩ :=
         (hin.congr fun a _ ha => hframe a (by omega) (by region_omega)) k hk
       let ek := es[k]'hk
       have hu' : t.mem (edgeBase + 4 * k) = ek.u.val := hu
       have hv' : t.mem (edgeBase + 4 * k + 1) = ek.v.val := hv
       have hu_lt := ek.u.isLt; have hv_lt := ek.v.isLt
-      refine ⟨by dsimp only [compactMarkStepSafe]; exact ⟨h16, by fits, by region_omega,
-        by region_omega, by region_omega⟩, Memory.FramedTriple.wellFormed hwt ?_⟩
-      unfold compactMarkStep
+      refine Memory.FramedTriple.wellFormed hwt ?_
+      unfold compactMarkBody
       framed_walk
       dsimp only; rw [hu', hv']
       have hup : ∀ x : Fin n, Function.update (Function.update t.mem (markBase + ek.u.val) 1)
@@ -1449,7 +1408,7 @@ private theorem compactMark_spec {w n edgeBase markBase : ℕ}
         rw [Function.update_apply, Function.update_apply]
         simp only [Nat.add_left_cancel_iff, Fin.val_inj]
         by_cases hxv : x = ek.v <;> by_cases hxu : x = ek.u <;> simp [hxv, hxu]
-      refine ⟨rfl, htfr, fun x => by rw [hup x]; split <;> [exact .inr rfl; exact h01 x],
+      refine ⟨htfr, fun x => by rw [hup x]; split <;> [exact .inr rfl; exact h01 x],
         fun x => ?_⟩
       rw [hup x]; by_cases hor : x = ek.v ∨ x = ek.u
       · simp only [hor, ↓reduceIte, true_iff]
@@ -1460,9 +1419,10 @@ private theorem compactMark_spec {w n edgeBase markBase : ℕ}
         rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hi) with hik' | rfl
         · exact ⟨i, hik', hl, h_or⟩
         · exfalso; exact hor (h_or.elim (fun h => .inr h.symm) (fun h => .inl h.symm)))
-    fun _ _ h _ => h
-  obtain ⟨hv, hm, hmod, ⟨_, hfr, h01_end, hmark_end⟩, hwf'⟩ := framedTriple_iff_realization.mp hft
-  refine ⟨hsafe, framedTriple_iff_realization.mpr ⟨hv, hm, hmod, rfl, hfr, hwf'⟩, h01_end,
+    fun _ h _ => h
+  obtain ⟨_, s', -, hs', hft', -, ⟨hfr, h01_end, hmark_end⟩, hwf'⟩ := hft.exists_eq
+  subst hs'
+  refine ⟨hft'.mono le_rfl fun _ _ ⟨_, ht⟩ => ⟨ht, ht ▸ hfr, ht ▸ hwf'⟩, h01_end,
     fun x => (hmark_end x).trans ⟨fun ⟨i, hi, _, h_or⟩ => ⟨es[i], List.getElem_mem hi, h_or⟩,
       fun ⟨e, he, h_or⟩ => by
         obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he; exact ⟨i, hi, hi, h_or⟩⟩⟩
@@ -1600,7 +1560,7 @@ returning `⟨edgeBase, numVertices, liftBase⟩` with non-isolated vertices pac
 def compactVerticesProg (g : GraphSlice) : Memory.Prog CompactResult := do
   let markB ← Memory.allocBlockDirty g.numVertices
   let _ ← fillConstProg markB.base 0 g.numVertices
-  let _ ← iterate compactMarkStep ⟨g.edgeBase, markB.base⟩ g.numEdges 0
+  forRangeProg compactMarkBody ⟨g.edgeBase, markB.base⟩ g.numEdges
   let res ← iterate compactAssignStep markB.base g.numVertices ⟨0, 0⟩
   let outBase ← contractEdgesProg ⟨g.numEdges, g.edgeBase, markB.base⟩
   pure ⟨outBase, res.count, markB.base⟩
@@ -1613,9 +1573,8 @@ private theorem compactVerticesProg_word_spec {w n edgeBase : ℕ} {es : List (I
     (hfit : Fits w (s.frontier + (n + 4 * es.length + 1))) :
     let m := es.length; let markBase := s.frontier; let s₁ : Memory.State := ⟨s.mem, markBase + n⟩
     let s₂ := (Memory.spec 0).clientState s₁ (fillConstProg markBase 0 n)
-    let s₃ := (Memory.spec 0).clientState s₂ (iterate compactMarkStep ⟨edgeBase, markBase⟩ m 0)
+    let s₃ := (Memory.spec 0).clientState s₂ (forRangeProg compactMarkBody ⟨edgeBase, markBase⟩ m)
     let s₄ := (Memory.spec 0).clientState s₃ (iterate compactAssignStep markBase n ⟨0, 0⟩)
-    iterationSafe compactMarkStep compactMarkStepSafe w ⟨edgeBase, markBase⟩ m 0 s₂ ∧
     iterationSafe compactAssignStep compactAssignStepSafe w markBase n ⟨0, 0⟩ s₃ ∧
     s₄.frontier = markBase + n ∧
     HoldsIndexedEdges edgeBase es s₄.mem ∧
@@ -1643,11 +1602,9 @@ private theorem compactVerticesProg_word_spec {w n edgeBase : ℕ} {es : List (I
   have hs2_fr : s₂.frontier = markBase + n := hfr_fill
   have hin_s2 := holdsIndexedEdges_of_ico (s := s₁) hin hmod_fill
     (by dsimp only [markBase]; omega) (by dsimp only [s₁]; omega)
-  obtain ⟨hsafe_mark, hft_mark, _, hmark_iff⟩ := compactMark_spec h16 hwf₂ hin_s2
-    (by dsimp only [markBase]; omega) (by rw [hs2_fr])
-    (by by_cases hm0 : es.length = 0 <;> [rw [hm0]; skip] <;> fits)
-    (fun x => hvals_fill x.val x.isLt)
-  let s₃ := (Memory.spec 0).clientState s₂ (iterate compactMarkStep ⟨edgeBase, markBase⟩ m 0)
+  obtain ⟨hft_mark, _, hmark_iff⟩ := compactMark_spec h16 hwf₂ hin_s2
+    (by dsimp only [markBase]; omega) (by rw [hs2_fr]) (fun x => hvals_fill x.val x.isLt)
+  let s₃ := (Memory.spec 0).clientState s₂ (forRangeProg compactMarkBody ⟨edgeBase, markBase⟩ m)
   obtain ⟨_, _, hmod_mark, _, hfr_mark, hwf₃⟩ := framedTriple_iff_realization.mp hft_mark
   have hs3_fr : s₃.frontier = markBase + n := hfr_mark.trans hs2_fr
   have hin_s3 := holdsIndexedEdges_of_ico hin_s2 hmod_mark
@@ -1660,10 +1617,10 @@ private theorem compactVerticesProg_word_spec {w n edgeBase : ℕ} {es : List (I
   have hs4_fr : s₄.frontier = markBase + n := hfr_ass.trans hs3_fr
   have hin_s4 := holdsIndexedEdges_of_ico hin_s3 hmod_ass
     (by dsimp only [markBase]; omega) (by rw [hs3_fr]; omega)
-  refine ⟨hsafe_mark, hsafe_ass, hs4_fr, hin_s4, ?_⟩
+  refine ⟨hsafe_ass, hs4_fr, hin_s4, ?_⟩
   have hprog : compactVerticesProg ⟨n, m, edgeBase⟩ =
       (Memory.allocBlockDirty n >>= fun markB => fillConstProg markB.base 0 n >>= fun _ =>
-        iterate compactMarkStep ⟨edgeBase, markB.base⟩ m 0 >>= fun _ =>
+        forRangeProg compactMarkBody ⟨edgeBase, markB.base⟩ m >>= fun _ =>
           iterate compactAssignStep markB.base n ⟨0, 0⟩ >>= fun res =>
             contractEdgesProg ⟨m, edgeBase, markB.base⟩ >>= fun outBase =>
               pure ⟨outBase, res.count, markB.base⟩) := rfl
@@ -1741,12 +1698,10 @@ theorem realizes_compactVerticesProg :
         let markBase := s.frontier; let s₁ : Memory.State := ⟨s.mem, markBase + g.numVertices⟩
         let s₂ := (Memory.spec 0).clientState s₁ (fillConstProg markBase 0 g.numVertices)
         let s₃ := (Memory.spec 0).clientState s₂
-          (iterate compactMarkStep ⟨g.edgeBase, markBase⟩ g.numEdges 0)
+          (forRangeProg compactMarkBody ⟨g.edgeBase, markBase⟩ g.numEdges)
         let s₄ := (Memory.spec 0).clientState s₃
           (iterate compactAssignStep markBase g.numVertices ⟨0, 0⟩)
         Fits w 16 ∧ Fits w (s.frontier + (g.numVertices + 4 * g.numEdges + 1)) ∧
-        iterationSafe compactMarkStep compactMarkStepSafe w
-          ⟨g.edgeBase, markBase⟩ g.numEdges 0 s₂ ∧
         iterationSafe compactAssignStep compactAssignStepSafe w
           markBase g.numVertices ⟨0, 0⟩ s₃ ∧
         s₄.frontier = markBase + g.numVertices ∧
@@ -1756,12 +1711,12 @@ theorem realizes_compactVerticesProg :
           markBase + s₄.mem (g.edgeBase + 4 * j + 1) < s₄.frontier)
       (fun _ _ => 0) := by
     unfold compactVerticesProg
-    realize [realizes_allocBlockDirty, realizes_fillConstProg, realizes_compactMarkStep,
+    realize [realizes_allocBlockDirty, realizes_fillConstProg, realizes_compactMarkLoop,
       realizes_compactAssignStep, realizes_contractEdgesProg]
     all_goals
-      rcases h with ⟨h16, hfit, hsafe_m, hsafe_a, hs4_fr, hbounds⟩
+      rcases h with ⟨h16, hfit, hsafe_a, hs4_fr, hbounds⟩
       first
-      | exact h16.of_le (by decide) | exact hbounds
+      | exact h16 | exact hbounds
       | (rw [allocDirty_cr, allocDirty_cs]; done)
       | (rw [allocDirty_cr, allocDirty_cs]; dsimp only at *
          first
@@ -1769,18 +1724,17 @@ theorem realizes_compactVerticesProg :
   refine hraw.consequence (fun w g s _ hmem ⟨h16, hin_lt, hfit, hedges⟩ => ?_) (fun _ _ => le_rfl)
   let es := edgesOfMem g.numVertices g.numEdges g.edgeBase s.mem hedges
   have hlen : es.length = g.numEdges := edgesOfMem_length _ _ _ _ _
-  obtain ⟨hsafe_m, hsafe_a, hs4_fr, hs4_in, _⟩ := compactVerticesProg_word_spec h16 hmem
+  obtain ⟨hsafe_a, hs4_fr, hs4_in, _⟩ := compactVerticesProg_word_spec h16 hmem
     (holdsIndexedEdges_edgesOfMem _ _ _ _ _) (by rw [hlen]; exact hin_lt) (by rw [hlen]; exact hfit)
   let s₁ : Memory.State := ⟨s.mem, s.frontier + g.numVertices⟩
   let s₂ := (Memory.spec 0).clientState s₁ (fillConstProg s.frontier 0 g.numVertices)
   let s₃ := (Memory.spec 0).clientState s₂
-    (iterate compactMarkStep ⟨g.edgeBase, s.frontier⟩ g.numEdges 0)
+    (forRangeProg compactMarkBody ⟨g.edgeBase, s.frontier⟩ g.numEdges)
   let s₄ := (Memory.spec 0).clientState s₃
     (iterate compactAssignStep s.frontier g.numVertices ⟨0, 0⟩)
   have hs4_fr' : s₄.frontier = s.frontier + g.numVertices := by simpa [es, hlen] using hs4_fr
   have hs4_in' : HoldsIndexedEdges g.edgeBase es s₄.mem := by simpa [es, hlen] using hs4_in
-  refine ⟨h16, hfit, by simpa [es, hlen] using hsafe_m, by simpa [es, hlen] using hsafe_a,
-    hs4_fr', fun j hj => ?_⟩
+  refine ⟨h16, hfit, by simpa [es, hlen] using hsafe_a, hs4_fr', fun j hj => ?_⟩
   obtain ⟨hu, hv, _, _⟩ := hs4_in' j (hlen.symm ▸ hj)
   exact ⟨by rw [hs4_fr']; omega,
     by rw [hs4_fr']; exact Nat.add_lt_add_left (hu ▸ (es[j]'(hlen.symm ▸ hj)).u.isLt) _,
@@ -1810,7 +1764,7 @@ theorem compactVerticesProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)
           (∀ y : Fin res.numVertices, s'.mem (res.liftBase + (lift y).val) = y.val) ∧
           (∀ y : Fin res.numVertices, ∃ e ∈ esOut, e.u = y ∨ e.v = y) ∧
           esOut.map (fun e => ⟨lift e.u, lift e.v, e.weight, e.id⟩) = es :=
-  (compactVerticesProg_word_spec h16 hwf hin hin_lt hfit).2.2.2.2
+  (compactVerticesProg_word_spec h16 hwf hin hin_lt hfit).2.2.2
 
 /-- Vertex compaction preserves graph simplicity (`IsSimple`). -/
 theorem compactVertices_isSimple {nOut n : ℕ} {lift : Fin nOut → Fin n}

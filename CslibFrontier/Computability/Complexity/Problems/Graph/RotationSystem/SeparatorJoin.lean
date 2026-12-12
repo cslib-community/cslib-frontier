@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeEndJoin
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Transport
-import CslibFrontier.Foundations.GroupTheory.Perm.ListSplice
+import CslibFrontier.Foundations.GroupTheory.Perm.ListCycles
 
 /-!
 # Reassembling rotations of separator pieces

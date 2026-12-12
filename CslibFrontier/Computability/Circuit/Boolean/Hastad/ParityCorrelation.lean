@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Circuit.Boolean.AC0
 import CslibFrontier.Computability.Circuit.Boolean.Hastad.AverageCase
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Tactic.NormNum
@@ -312,13 +313,13 @@ private theorem exists_parity_circuit_error_lower_bound_of_mul_add (k : ℕ) (hk
         have h17 : ((17 * s n : ℕ) : ℝ) ≤ (n : ℝ) ^ ((1 : ℝ) / (k : ℝ)) := by
           rw [Nat.cast_mul, Nat.cast_ofNat]; linarith
         have hpow_r : (((17 * s n : ℕ) : ℝ) ^ k) ≤ (n : ℝ) := by
-          calc
-            (((17 * s n : ℕ) : ℝ) ^ k)
-                ≤ ((n : ℝ) ^ ((1 : ℝ) / (k : ℝ))) ^ k :=
-                  pow_le_pow_left₀ (Nat.cast_nonneg _) h17 k
-            _ = (n : ℝ) := by
-                  rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg _),
-                    one_div_mul_cancel hk0, Real.rpow_one]
+          have hk_pos : (0 : ℝ) < k := by cast_linarith
+          have h17p : (0 : ℝ) < ((17 * s n : ℕ) : ℝ) := by cast_linarith
+          have hn0 : (0 : ℝ) < (n : ℝ) := by
+            rcases Nat.eq_zero_or_pos n with rfl | hn
+            · rw [Nat.cast_zero, Real.zero_rpow (by positivity)] at h17; linarith
+            · exact Nat.cast_pos.2 hn
+          real_log [h17]
         exact_mod_cast hpow_r
       have hcond : s n * (16 * s n + 1) ^ (k - 1) ≤ n / 17 := by
         rw [Nat.le_div_iff_mul_le (by omega)]
@@ -362,30 +363,15 @@ private theorem exists_parity_circuit_error_lower_bound_of_mul_add (k : ℕ) (hk
           field_simp [h2N_pos.ne']
         rw [hlhs] at hmul
         linarith
-      have hexp_le : Real.exp (y n) ≤ (2 : ℝ) ^ (2 * y n) := by
-        have hlog2 : (1 / 2 : ℝ) ≤ Real.log 2 := by
-          have := Real.one_sub_inv_le_log_of_pos (by norm_num : (0 : ℝ) < 2)
-          linarith
-        have hy_nn : (0 : ℝ) ≤ y n := by positivity
-        rw [Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2)]
-        exact Real.exp_le_exp.mpr (by nlinarith)
+      have hlog2 : (1 / 2 : ℝ) ≤ Real.log 2 := by
+        linarith [Real.one_sub_inv_le_log_of_pos (by norm_num : (0 : ℝ) < 2)]
       have hM_two : ((M + 1 : ℕ) : ℝ) ≤ (2 : ℝ) ^ (M + 1) := by
         exact_mod_cast (Nat.lt_two_pow_self (n := M + 1)).le
-      have hsize_s : (C.size : ℝ) ≤ (2 : ℝ) ^ ((s n : ℝ) / 2) := by
-        calc
-          (C.size : ℝ)
-              ≤ ((M + 1 : ℕ) : ℝ) * Real.exp (y n) := by cast_linarith
-          _ ≤ (2 : ℝ) ^ (M + 1) * (2 : ℝ) ^ (2 * y n) :=
-                mul_le_mul hM_two hexp_le (Real.exp_pos _).le (by positivity)
-          _ = (2 : ℝ) ^ (((M + 1 : ℕ) : ℝ) + 2 * y n) := by
-                rw [← Real.rpow_natCast (2 : ℝ) (M + 1),
-                  ← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-          _ ≤ (2 : ℝ) ^ ((s n : ℝ) / 2) :=
-                Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
+      have hsize_s : (C.size : ℝ) ≤ (2 : ℝ) ^ ((s n : ℝ) / 2) :=
+        (by cast_linarith : (C.size : ℝ) ≤ ((M + 1 : ℕ) : ℝ) * Real.exp (y n)).trans
+          (by real_log [hM_two, hM_le, hlog2, show (0 : ℝ) ≤ y n by positivity])
       have hpow_half : (2 : ℝ) ^ ((s n : ℝ) / 2) / (2 : ℝ) ^ s n =
-          (2 : ℝ) ^ (-(s n : ℝ) / 2) := by
-        rw [← Real.rpow_natCast (2 : ℝ) (s n), ← Real.rpow_sub (by norm_num : (0 : ℝ) < 2)]
-        congr 1; ring
+          (2 : ℝ) ^ (-(s n : ℝ) / 2) := by real_log
       have hsize_div : (C.size : ℝ) / (2 : ℝ) ^ (s n + 1) < (2 : ℝ) ^ (-(s n : ℝ) / 2) := by
         have hpos_r : (0 : ℝ) < (2 : ℝ) ^ (-(s n : ℝ) / 2) := by positivity
         calc

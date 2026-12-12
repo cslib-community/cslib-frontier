@@ -817,8 +817,7 @@ theorem perfectSemiHonestPrivate_shareMulFromOT (q : ℕ) [NeZero q] (hq : 1 < q
           rfl
     · simp only [shareMulFromOTSim, h0, h1, ↓reduceDIte, pmf_norm]
       conv_rhs => rw [PMF.bind_comm]
-      refine (PMF.bind_const (PMF.uniformOfFintype (Fin (otBitWidth q) → ZMod q)) _).symm.trans ?_
-      peel_binds r₁
+      drop_uniform ← with r₁
       rw [← PMF.uniformOfFintype_map_add_left (shift₀Of r₁),
         ← PMF.uniformOfFintype_map_sum (ι := Fin (otBitWidth q)) (G := ZMod q)
           Finset.univ Finset.univ_nonempty,

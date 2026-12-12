@@ -19,11 +19,10 @@ public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.Data.Nat.Choose
-import CslibFrontier.Foundations.Data.Nat.Choose.RealBounds
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -78,37 +77,29 @@ open scoped BigOperators
 
 namespace BipartiteHyperedge
 
+/-- Equivalence between bipartite `(k, r)`-hyperedges and pairs of `k`- and `r`-element subsets. -/
+private def equivPowersetCard (n₁ n₂ k r : ℕ) :
+    BipartiteHyperedge n₁ n₂ k r ≃
+      ↥(univ.powersetCard k : Finset (Finset (Fin n₁))) ×
+        ↥(univ.powersetCard r : Finset (Finset (Fin n₂))) where
+  toFun e :=
+    (⟨e.a, mem_powersetCard.mpr ⟨subset_univ _, e.card_a⟩⟩,
+      ⟨e.b, mem_powersetCard.mpr ⟨subset_univ _, e.card_b⟩⟩)
+  invFun p :=
+    ⟨p.fst.val, p.snd.val, (mem_powersetCard.mp p.fst.property).2,
+      (mem_powersetCard.mp p.snd.property).2⟩
+  left_inv := fun ⟨_, _, _, _⟩ => rfl
+  right_inv := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl
+
+@[no_expose]
 instance (n₁ n₂ k r : ℕ) : Fintype (BipartiteHyperedge n₁ n₂ k r) :=
-  Fintype.ofEquiv
-    (↥(univ.powersetCard k : Finset (Finset (Fin n₁))) ×
-      ↥(univ.powersetCard r : Finset (Finset (Fin n₂))))
-    { toFun := fun p =>
-        ⟨p.fst.val, p.snd.val, (mem_powersetCard.mp p.fst.property).2,
-          (mem_powersetCard.mp p.snd.property).2⟩
-      invFun := fun e =>
-        (⟨e.a, mem_powersetCard.mpr ⟨subset_univ _, e.card_a⟩⟩,
-          ⟨e.b, mem_powersetCard.mpr ⟨subset_univ _, e.card_b⟩⟩)
-      left_inv := fun p => by rcases p with ⟨⟨_, _⟩, ⟨_, _⟩⟩; rfl
-      right_inv := fun e => by cases e; rfl }
+  Fintype.ofEquiv _ (equivPowersetCard n₁ n₂ k r).symm
 
 theorem card_eq (n₁ n₂ k r : ℕ) :
     Fintype.card (BipartiteHyperedge n₁ n₂ k r) = n₁.choose k * n₂.choose r := by
-  have heq :
-      Fintype.card (BipartiteHyperedge n₁ n₂ k r) =
-        Fintype.card
-          (↥(univ.powersetCard k : Finset (Finset (Fin n₁))) ×
-            ↥(univ.powersetCard r : Finset (Finset (Fin n₂)))) :=
-    Fintype.card_congr
-      { toFun := fun e =>
-          (⟨e.a, mem_powersetCard.mpr ⟨subset_univ _, e.card_a⟩⟩,
-            ⟨e.b, mem_powersetCard.mpr ⟨subset_univ _, e.card_b⟩⟩)
-        invFun := fun p =>
-          ⟨p.fst.val, p.snd.val, (mem_powersetCard.mp p.fst.property).2,
-            (mem_powersetCard.mp p.snd.property).2⟩
-        left_inv := fun e => by cases e; rfl
-        right_inv := fun p => by rcases p with ⟨⟨_, _⟩, ⟨_, _⟩⟩; rfl }
-  rw [heq, Fintype.card_prod, Fintype.card_coe, Fintype.card_coe, card_powersetCard,
-    card_powersetCard, card_univ, card_univ, Fintype.card_fin, Fintype.card_fin]
+  rw [Fintype.card_congr (equivPowersetCard n₁ n₂ k r), Fintype.card_prod, Fintype.card_coe,
+    Fintype.card_coe, card_powersetCard, card_powersetCard, card_univ, card_univ, Fintype.card_fin,
+    Fintype.card_fin]
 
 theorem nonempty_of_le {n₁ n₂ k r : ℕ} (hk : k ≤ n₁) (hr : r ≤ n₂) :
     Nonempty (BipartiteHyperedge n₁ n₂ k r) := by
@@ -157,7 +148,7 @@ theorem two_le_card_of_isBad {n₁ n₂ k r m : ℕ} (hk : 1 ≤ k)
     have := hbad.1.card_pos
     omega
   obtain ⟨j, rfl⟩ := card_eq_one.mp h1
-  have hne : (C j).a.Nonempty := card_pos.mp (by rw [(C j).card_a]; omega)
+  have hne : (C j).a.Nonempty := card_pos.mp ((C j).card_a.symm ▸ hk)
   obtain ⟨u, hu⟩ := hne
   have heven := hbad.2.1 u
   have hf : ({j} : Finset (Fin m)).filter (fun j' => u ∈ (C j').a) = {j} := by
@@ -184,7 +175,7 @@ theorem exists_bad_two_of_not_injective {n₁ n₂ k r m : ℕ} (hr : 1 ≤ r)
         refine ⟨fun h => h.1, fun h => ⟨h, ?_⟩⟩
         rcases h with rfl | rfl
         · exact hu
-        · rw [← hC]; exact hu
+        · exact hC ▸ hu
       rw [hf, card_pair hne]
       exact ⟨1, rfl⟩
     · have hf : ({j₁, j₂} : Finset (Fin m)).filter (fun j => u ∈ (C j).a) = ∅ := by
@@ -192,7 +183,7 @@ theorem exists_bad_two_of_not_injective {n₁ n₂ k r m : ℕ} (hr : 1 ≤ r)
         simp only [mem_filter, mem_insert, mem_singleton, notMem_empty, iff_false, not_and]
         rintro (rfl | rfl)
         · exact hu
-        · rw [← hC]; exact hu
+        · exact hC ▸ hu
       rw [hf, card_empty]
       exact ⟨0, rfl⟩
   · have hnd : ¬ Disjoint (C j₁).b (C j₂).b := by
@@ -237,6 +228,12 @@ theorem even_mul_card_and_two_mul_unionA_le_of_isBad {n₁ n₂ k r m : ℕ}
       _ ≤ ∑ u ∈ V₁, (S.filter fun j => u ∈ (C j).a).card := sum_le_sum hge2
   exact ⟨heven, hle⟩
 
+private lemma card_union_add_one_le_of_not_disjoint {α : Type*} [DecidableEq α] {A B : Finset α}
+    (hnd : ¬ Disjoint A B) : (A ∪ B).card + 1 ≤ A.card + B.card := by
+  have hinter : 1 ≤ (A ∩ B).card := card_pos.mpr (not_disjoint_iff_nonempty_inter.mp hnd)
+  have hcu := card_union_add_card_inter A B
+  omega
+
 private lemma two_mul_biUnion_b_le_of_no_isolated {n₁ n₂ k r m : ℕ} (hr : 1 ≤ r)
     (C : Fin m → BipartiteHyperedge n₁ n₂ k r) :
     ∀ (N : ℕ) (S : Finset (Fin m)), S.card = N →
@@ -251,21 +248,12 @@ private lemma two_mul_biUnion_b_le_of_no_isolated {n₁ n₂ k r m : ℕ} (hr : 
     · simp
     obtain ⟨j₁, hj₁, hj01, hnd01⟩ := hnoiso j₀ hj₀
     let T₀ : Finset (Fin m) := {j₀, j₁}
-    have hT0_sub : T₀ ⊆ S := by
-      intro x hx
-      rcases mem_insert.mp hx with rfl | hx1
-      · exact hj₀
-      · rw [mem_singleton.mp hx1]; exact hj₁
+    have hT0_sub : T₀ ⊆ S := insert_subset_iff.mpr ⟨hj₀, singleton_subset_iff.mpr hj₁⟩
     have hT0_card : 2 ≤ T₀.card := by rw [card_pair hj01.symm]
     have hT0_bound : (T₀.biUnion fun j => (C j).b).card ≤ (r - 1) * T₀.card + 1 := by
-      rw [card_pair hj01.symm]
-      have hunion : T₀.biUnion (fun j => (C j).b) = (C j₀).b ∪ (C j₁).b := by
-        ext v; simp [T₀]
-      have hinter : 1 ≤ ((C j₀).b ∩ (C j₁).b).card :=
-        card_pos.mpr (not_disjoint_iff_nonempty_inter.mp hnd01)
-      have hcu := card_union_add_card_inter (C j₀).b (C j₁).b
+      have hcu := card_union_add_one_le_of_not_disjoint hnd01
       rw [(C j₀).card_b, (C j₁).card_b] at hcu
-      rw [hunion]
+      rw [card_pair hj01.symm, biUnion_insert, singleton_biUnion]
       omega
     let cand : Finset (Finset (Fin m)) :=
       S.powerset.filter fun T =>
@@ -273,42 +261,29 @@ private lemma two_mul_biUnion_b_le_of_no_isolated {n₁ n₂ k r m : ℕ} (hr : 
     have hcand_ne : cand.Nonempty :=
       ⟨T₀, mem_filter.mpr ⟨mem_powerset.mpr hT0_sub, hT0_card, hT0_bound⟩⟩
     obtain ⟨T, hTmem, hTmax⟩ := exists_max_image cand Finset.card hcand_ne
-    have hTsub : T ⊆ S := mem_powerset.mp (mem_filter.mp hTmem).1
-    have hT2 : 2 ≤ T.card := (mem_filter.mp hTmem).2.1
-    have hTbound : (T.biUnion fun j => (C j).b).card ≤ (r - 1) * T.card + 1 :=
-      (mem_filter.mp hTmem).2.2
+    obtain ⟨hTpow, hT2, hTbound⟩ := mem_filter.mp hTmem
+    have hTsub : T ⊆ S := mem_powerset.mp hTpow
     have hdisj : ∀ j ∈ S \ T, Disjoint (C j).b (T.biUnion fun j' => (C j').b) := by
       intro j hj
       by_contra hnd
-      have hjS : j ∈ S := (mem_sdiff.mp hj).1
-      have hjT : j ∉ T := (mem_sdiff.mp hj).2
+      obtain ⟨hjS, hjT⟩ := mem_sdiff.mp hj
       let T' : Finset (Fin m) := insert j T
-      have hT'sub : T' ⊆ S := insert_subset_iff.mpr ⟨hjS, hTsub⟩
       have hT'card : T'.card = T.card + 1 := card_insert_of_notMem hjT
-      have hT'2 : 2 ≤ T'.card := by omega
       have hT'bound : (T'.biUnion fun j' => (C j').b).card ≤ (r - 1) * T'.card + 1 := by
-        have hunion :
-            T'.biUnion (fun j' => (C j').b) = (C j).b ∪ T.biUnion (fun j' => (C j').b) := by
-          ext v; simp [T']
-        have hinter : 1 ≤ ((C j).b ∩ T.biUnion (fun j' => (C j').b)).card :=
-          card_pos.mpr (not_disjoint_iff_nonempty_inter.mp hnd)
-        have hcu := card_union_add_card_inter (C j).b (T.biUnion fun j' => (C j').b)
+        have hcu := card_union_add_one_le_of_not_disjoint hnd
         rw [(C j).card_b] at hcu
-        rw [hunion, hT'card]
-        have hr' : 1 ≤ r := hr
-        zify [hr'] at hTbound ⊢
+        rw [biUnion_insert, hT'card]
+        zify [hr] at hTbound ⊢
         nlinarith
-      have hT'mem : T' ∈ cand := mem_filter.mpr ⟨mem_powerset.mpr hT'sub, hT'2, hT'bound⟩
+      have hT'mem : T' ∈ cand :=
+        mem_filter.mpr ⟨mem_powerset.mpr (insert_subset_iff.mpr ⟨hjS, hTsub⟩), by omega, hT'bound⟩
       have hle := hTmax T' hT'mem
       omega
     have hnoiso_rest : ∀ j₁ ∈ S \ T, ∃ j₂ ∈ S \ T, j₂ ≠ j₁ ∧ ¬ Disjoint (C j₁).b (C j₂).b := by
       intro j₁ hj₁
       obtain ⟨j₂, hj₂S, hne, hnd⟩ := hnoiso j₁ (mem_sdiff.mp hj₁).1
-      have hj₂T : j₂ ∉ T := fun hm => by
-        have hd := hdisj j₁ hj₁
-        have hsub : (C j₂).b ⊆ T.biUnion (fun j' => (C j').b) :=
-          subset_biUnion_of_mem (fun j' => (C j').b) hm
-        exact hnd (hd.mono_right hsub)
+      have hj₂T : j₂ ∉ T := fun hm =>
+        hnd ((hdisj j₁ hj₁).mono_right (subset_biUnion_of_mem (fun j' => (C j').b) hm))
       exact ⟨j₂, mem_sdiff.mpr ⟨hj₂S, hj₂T⟩, hne, hnd⟩
     have hltN : (S \ T).card < N := by
       have hle : T.card ≤ S.card := card_le_card hTsub
@@ -317,19 +292,10 @@ private lemma two_mul_biUnion_b_le_of_no_isolated {n₁ n₂ k r m : ℕ} (hr : 
     have hrest_bound := ih (S \ T).card hltN (S \ T) rfl hnoiso_rest
     have hS_union : (S.biUnion fun j => (C j).b).card ≤
         (T.biUnion fun j => (C j).b).card + ((S \ T).biUnion fun j => (C j).b).card := by
-      have hunion : S.biUnion (fun j => (C j).b) =
-          T.biUnion (fun j => (C j).b) ∪ (S \ T).biUnion (fun j => (C j).b) := by
-        ext v
-        simp only [mem_biUnion, mem_union, mem_sdiff]
-        constructor
-        · rintro ⟨j, hj, hv⟩
-          by_cases hjT : j ∈ T
-          · exact Or.inl ⟨j, hjT, hv⟩
-          · exact Or.inr ⟨j, ⟨hj, hjT⟩, hv⟩
-        · rintro (⟨j, hj, hv⟩ | ⟨j, ⟨hj, _⟩, hv⟩)
-          · exact ⟨j, hTsub hj, hv⟩
-          · exact ⟨j, hj, hv⟩
-      rw [hunion]
+      have hS_eq : (S.biUnion fun j => (C j).b) =
+          (T.biUnion fun j => (C j).b) ∪ ((S \ T).biUnion fun j => (C j).b) := by
+        rw [← union_biUnion, union_sdiff_of_subset hTsub]
+      rw [hS_eq]
       exact card_union_le _ _
     have hT_double : 2 * (T.biUnion fun j => (C j).b).card ≤ (2 * r - 1) * T.card := by
       have h1 : 2 * ((r - 1) * T.card + 1) ≤ (2 * r - 1) * T.card := by
@@ -416,7 +382,9 @@ theorem dens_filter_subset_eq {n₁ n₂ k r m : ℕ} (hk : k ≤ n₁) (hr : r 
     rw [prod_ite, prod_const, prod_const]
     have h1 : (univ.filter fun j : Fin m => j ∈ S).card = S.card := by simp
     have h2 : (univ.filter fun j : Fin m => j ∉ S).card = m - S.card := by
-      have hnot : (univ.filter fun j : Fin m => j ∉ S) = univ \ S := by ext j; simp
+      have hnot : (univ.filter fun j : Fin m => j ∉ S) = univ \ S := by
+        ext j
+        simp
       rw [hnot, card_sdiff_of_subset (subset_univ S), card_univ, Fintype.card_fin]
     rw [h1, h2]
   have hcard_den : Fintype.card (Fin m → E) = (n₁.choose k * n₂.choose r) ^ m := by
@@ -447,35 +415,14 @@ private lemma exp_mul_div_rpow_le_of_le {v v' N M : ℝ} (hv : 0 < v) (hvv' : v 
     Real.exp v * (v / N) ^ (M - v) ≤ Real.exp v' * (v' / N) ^ (M - v') := by
   have hN : 0 < N := hv.trans_le (hvv'.trans hv'N)
   have hv' : 0 < v' := hv.trans_le hvv'
-  have hvN : 0 < v / N := div_pos hv hN
-  have hv'N_pos : 0 < v' / N := div_pos hv' hN
-  rw [Real.rpow_def_of_pos hvN, Real.rpow_def_of_pos hv'N_pos, ← Real.exp_add, ← Real.exp_add]
-  refine Real.exp_le_exp.mpr ?_
-  have hlog1 : 0 ≤ Real.log (N / v) := Real.log_nonneg ((one_le_div hv).mpr (hvv'.trans hv'N))
-  have hlog2 : Real.log (v / N) ≤ Real.log (v' / N) :=
-    Real.log_le_log hvN (div_le_div_of_nonneg_right hvv' hN.le)
-  have hlog_inv : -Real.log (v / N) = Real.log (N / v) := by
-    rw [← Real.log_inv, inv_div]
-  have hdiff :
-      v' + Real.log (v' / N) * (M - v') - (v + Real.log (v / N) * (M - v)) =
-        (v' - v) * (1 + Real.log (N / v)) + (M - v') * (Real.log (v' / N) - Real.log (v / N)) := by
-    calc v' + Real.log (v' / N) * (M - v') - (v + Real.log (v / N) * (M - v))
-        = (v' - v) * (1 + -Real.log (v / N)) +
-            (M - v') * (Real.log (v' / N) - Real.log (v / N)) := by ring
-      _ = (v' - v) * (1 + Real.log (N / v)) +
-            (M - v') * (Real.log (v' / N) - Real.log (v / N)) := by rw [hlog_inv]
-  have hnonneg :
-      0 ≤ (v' - v) * (1 + Real.log (N / v)) + (M - v') * (Real.log (v' / N) - Real.log (v / N)) :=
-    add_nonneg (mul_nonneg (sub_nonneg.mpr hvv') (by linarith))
-      (mul_nonneg (sub_nonneg.mpr hv'M) (sub_nonneg.mpr hlog2))
-  linarith
+  real_log [hvv', hv'N]
 
 /-- Binomial-product bound: `C(N, v) * (C(v, d) / C(N, d)) ^ s ≤ exp v * (v / N) ^ (d * s - v)`. -/
 private lemma binomial_subset_product_le {N v d s : ℕ} (hd : 1 ≤ d) (hdv : d ≤ v) (hvN : v ≤ N)
     (hN : 1 ≤ N) :
     (N.choose v : ℝ) * (((v.choose d : ℝ) / (N.choose d : ℝ)) ^ s) ≤
       Real.exp v * ((v : ℝ) / N) ^ ((d : ℝ) * s - v) := by
-  have hch := Cslib.Choose.RealBounds.choose_le_exp_mul_div_pow N v
+  have hch := Nat.choose_le_exp_mul_div_pow N v
   have hrat := Nat.choose_div_choose_le_pow hvN (by omega) d (hdv.trans hvN)
   have hv_pos : (0 : ℝ) < v := by exact_mod_cast (by omega : 0 < v)
   have hpow : ((v.choose d : ℝ) / (N.choose d : ℝ)) ^ s ≤ (((v : ℝ) / N) ^ d) ^ s :=
@@ -483,14 +430,7 @@ private lemma binomial_subset_product_le {N v d s : ℕ} (hd : 1 ≤ d) (hdv : d
   have hmul :
       (Real.exp 1 * (N : ℝ) / v) ^ v * (((v : ℝ) / N) ^ d) ^ s =
         Real.exp v * ((v : ℝ) / N) ^ ((d : ℝ) * s - v) := by
-    rw [mul_div_assoc, mul_pow, ← Real.exp_natCast_mul, mul_one, ← pow_mul,
-      ← Real.rpow_natCast ((v : ℝ) / N), ← Real.rpow_natCast ((N : ℝ) / v),
-      show ((d * s : ℕ) : ℝ) = (d : ℝ) * s by push_cast; rfl]
-    have hinv : ((N : ℝ) / v) ^ (v : ℝ) = ((v : ℝ) / N) ^ (-(v : ℝ)) := by
-      rw [Real.rpow_neg (by positivity), ← Real.inv_rpow (by positivity), inv_div]
-    rw [hinv, mul_assoc, ← Real.rpow_add (by positivity)]
-    congr 2
-    ring
+    real_log
   calc (N.choose v : ℝ) * (((v.choose d : ℝ) / (N.choose d : ℝ)) ^ s)
       ≤ (Real.exp 1 * (N : ℝ) / v) ^ v * (((v : ℝ) / N) ^ d) ^ s :=
         mul_le_mul hch hpow (by positivity) (by positivity)
@@ -503,81 +443,33 @@ private lemma goldreich_factor_combine {k r m n s : ℕ}
         (Real.exp (((r : ℝ) - 1 / 2) * s) * (2 * (r : ℝ) * s / n) ^ ((s : ℝ) / 2)) =
       (goldreichK k r * ((m : ℝ) * (s : ℝ) ^ (((k : ℝ) - 1) / 2) /
         (n : ℝ) ^ (((k : ℝ) + 1) / 2))) ^ s := by
-  have hpow1 : Real.exp ((k : ℝ) * s / 2) = (Real.exp ((k : ℝ) / 2)) ^ (s : ℝ) := by
-    rw [Real.rpow_def_of_pos (Real.exp_pos _), Real.log_exp]
-    congr 1; ring
-  have hpow2 :
-      Real.exp (((r : ℝ) - 1 / 2) * s) = (Real.exp ((r : ℝ) - 1 / 2)) ^ (s : ℝ) := by
-    rw [Real.rpow_def_of_pos (Real.exp_pos _), Real.log_exp]
-  have hpow3 :
-      (5 * (k : ℝ) * s / (4 * n)) ^ ((k : ℝ) * s / 2) =
-        (((5 * (k : ℝ) / 4) ^ ((k : ℝ) / 2)) * (s : ℝ) ^ ((k : ℝ) / 2) /
-          (n : ℝ) ^ ((k : ℝ) / 2)) ^ (s : ℝ) := by
-    rw [show (k : ℝ) * s / 2 = ((k : ℝ) / 2) * s by ring, Real.rpow_mul (by positivity),
-      show 5 * (k : ℝ) * s / (4 * n) = (5 * (k : ℝ) / 4) * s / n by ring,
-      Real.div_rpow (by positivity) (by positivity),
-      Real.mul_rpow (by positivity) (by positivity)]
-  have hpow4 :
-      (2 * (r : ℝ) * s / n) ^ ((s : ℝ) / 2) =
-        (Real.sqrt (2 * r) * (s : ℝ) ^ (1 / 2 : ℝ) / (n : ℝ) ^ (1 / 2 : ℝ)) ^ (s : ℝ) := by
-    rw [show (s : ℝ) / 2 = (1 / 2 : ℝ) * s by ring, Real.rpow_mul (by positivity),
-      Real.sqrt_eq_rpow, Real.div_rpow (by positivity) (by positivity),
-      Real.mul_rpow (by positivity) (by positivity)]
-  rw [← Real.rpow_natCast (Real.exp 1 * (m : ℝ) / s),
-    ← Real.rpow_natCast (goldreichK k r * ((m : ℝ) * (s : ℝ) ^ (((k : ℝ) - 1) / 2) /
-      (n : ℝ) ^ (((k : ℝ) + 1) / 2))),
-    hpow1, hpow2, hpow3, hpow4]
-  have hmr (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) :
-      a ^ (s : ℝ) * b ^ (s : ℝ) = (a * b) ^ (s : ℝ) := (Real.mul_rpow ha hb).symm
-  have hmul_eq :
-      (Real.exp 1 * (m : ℝ) / s) ^ (s : ℝ) *
-          ((Real.exp ((k : ℝ) / 2)) ^ (s : ℝ) *
-            (((5 * (k : ℝ) / 4) ^ ((k : ℝ) / 2)) * (s : ℝ) ^ ((k : ℝ) / 2) /
-              (n : ℝ) ^ ((k : ℝ) / 2)) ^ (s : ℝ)) *
-          ((Real.exp ((r : ℝ) - 1 / 2)) ^ (s : ℝ) *
-            (Real.sqrt (2 * r) * (s : ℝ) ^ (1 / 2 : ℝ) / (n : ℝ) ^ (1 / 2 : ℝ)) ^ (s : ℝ)) =
-        ((Real.exp 1 * (m : ℝ) / s) *
-          (Real.exp ((k : ℝ) / 2) *
-            (((5 * (k : ℝ) / 4) ^ ((k : ℝ) / 2)) * (s : ℝ) ^ ((k : ℝ) / 2) /
-              (n : ℝ) ^ ((k : ℝ) / 2))) *
-          (Real.exp ((r : ℝ) - 1 / 2) *
-            (Real.sqrt (2 * r) * (s : ℝ) ^ (1 / 2 : ℝ) / (n : ℝ) ^ (1 / 2 : ℝ)))) ^ (s : ℝ) := by
-    rw [hmr _ _ (Real.exp_pos _).le (by positivity),
-      hmr _ _ (Real.exp_pos _).le (by positivity),
-      hmr _ _ (by positivity) (by positivity),
-      hmr _ _ (by positivity) (by positivity)]
-  rw [hmul_eq]
-  congr 1
-  dsimp only [goldreichK]
-  have hexp : Real.exp 1 * Real.exp ((k : ℝ) / 2) * Real.exp ((r : ℝ) - 1 / 2) =
-      Real.exp ((k : ℝ) / 2 + r + 1 / 2) := by
-    rw [← Real.exp_add, ← Real.exp_add]
-    congr 1
-    ring
-  have hs_exp : (s : ℝ) ^ ((k : ℝ) / 2) * (s : ℝ) ^ (1 / 2 : ℝ) / s =
-      (s : ℝ) ^ (((k : ℝ) - 1) / 2) := by
-    rw [← Real.rpow_add hs0, div_eq_mul_inv, ← Real.rpow_neg_one (s : ℝ), ← Real.rpow_add hs0]
-    congr 1
-    ring
-  have hn_exp : (n : ℝ) ^ ((k : ℝ) / 2) * (n : ℝ) ^ (1 / 2 : ℝ) =
-      (n : ℝ) ^ (((k : ℝ) + 1) / 2) := by
-    rw [← Real.rpow_add hn0]
-    congr 1
-    ring
-  calc (Real.exp 1 * (m : ℝ) / s) *
-        (Real.exp ((k : ℝ) / 2) *
-          (((5 * (k : ℝ) / 4) ^ ((k : ℝ) / 2)) * (s : ℝ) ^ ((k : ℝ) / 2) /
-            (n : ℝ) ^ ((k : ℝ) / 2))) *
-        (Real.exp ((r : ℝ) - 1 / 2) *
-          (Real.sqrt (2 * r) * (s : ℝ) ^ (1 / 2 : ℝ) / (n : ℝ) ^ (1 / 2 : ℝ)))
-      = (Real.exp 1 * Real.exp ((k : ℝ) / 2) * Real.exp ((r : ℝ) - 1 / 2) *
-          ((5 * (k : ℝ) / 4) ^ ((k : ℝ) / 2)) * Real.sqrt (2 * r)) *
-          ((m : ℝ) * ((s : ℝ) ^ ((k : ℝ) / 2) * (s : ℝ) ^ (1 / 2 : ℝ) / s) /
-            ((n : ℝ) ^ ((k : ℝ) / 2) * (n : ℝ) ^ (1 / 2 : ℝ))) := by ring
-    _ = Real.exp ((k : ℝ) / 2 + r + 1 / 2) * ((5 * (k : ℝ) / 4) ^ ((k : ℝ) / 2)) *
-          Real.sqrt (2 * r) *
-          ((m : ℝ) * (s : ℝ) ^ (((k : ℝ) - 1) / 2) / (n : ℝ) ^ (((k : ℝ) + 1) / 2)) := by
-        rw [hexp, hs_exp, hn_exp]
+  have hs_ne : s ≠ 0 := by exact_mod_cast hs0.ne'
+  rcases Nat.eq_zero_or_pos m with rfl | hm0
+  · simp [hs_ne]
+  rcases Nat.eq_zero_or_pos r with rfl | hr0
+  · simp [goldreichK, hs_ne, hs0.ne']
+  rcases Nat.eq_zero_or_pos k with rfl | hk0
+  · simp only [Nat.cast_zero, zero_mul, zero_div, mul_zero, Real.rpow_zero, Real.exp_zero, mul_one,
+      zero_sub, zero_add, goldreichK]
+    real_log
+  real_log [goldreichK]
+
+/-- Monotone binomial-product bound with upper vertex relaxation `v ≤ v'` and ratio cap
+`v' / N ≤ B`: `C(N, v) * (C(v, d) / C(N, d)) ^ s ≤ exp v' * B ^ (d * s - v')`. -/
+private lemma binomial_subset_product_rpow_le {N v d s : ℕ} {v' B : ℝ}
+    (hd : 1 ≤ d) (hdv : d ≤ v) (hvN : v ≤ N) (hN : 1 ≤ N)
+    (hvv' : (v : ℝ) ≤ v') (hv'N : v' ≤ N) (hv'M : v' ≤ (d : ℝ) * s)
+    (hB : v' / (N : ℝ) ≤ B) :
+    (N.choose v : ℝ) * (((v.choose d : ℝ) / (N.choose d : ℝ)) ^ s) ≤
+      Real.exp v' * B ^ ((d : ℝ) * s - v') := by
+  have hv_pos : (0 : ℝ) < v := by exact_mod_cast (by omega : 0 < v)
+  have hN_pos : (0 : ℝ) < N := by exact_mod_cast (by omega : 0 < N)
+  have hv'_nn : 0 ≤ v' := hv_pos.le.trans hvv'
+  refine (binomial_subset_product_le hd hdv hvN hN).trans ?_
+  refine (exp_mul_div_rpow_le_of_le hv_pos hvv' hv'N hv'M).trans ?_
+  exact mul_le_mul_of_nonneg_left
+    (Real.rpow_le_rpow (div_nonneg hv'_nn hN_pos.le) hB (sub_nonneg.mpr hv'M))
+    (Real.exp_pos _).le
 
 /-- Single-tuple `(s, v₁, v₂)` first-moment upper bound: the expected number of `s`-element gate
 subsets spanning at most `(v₁, v₂)` vertices is at most
@@ -597,103 +489,61 @@ theorem single_tuple_expectation_le {n₁ n₂ k r m n s v₁ v₂ : ℕ} {ε : 
   have hn0 : (0 : ℝ) < n := by exact_mod_cast hnpos
   have hn1_pos : (0 : ℝ) < n₁ := by linarith
   have hn2_pos : (0 : ℝ) < n₂ := by linarith
-  have hv1_le_n1 : v₁ ≤ n₁ := by omega
   have hv2_le_n2 : v₂ ≤ n₂ := by
     have : (2 * r - 1) * s ≤ 2 * (r * s) := by
       zify [show 1 ≤ 2 * r by omega]
       nlinarith
     omega
-  have hchoose_m : (m.choose s : ℝ) ≤ (Real.exp 1 * (m : ℝ) / s) ^ s :=
-    Cslib.Choose.RealBounds.choose_le_exp_mul_div_pow m s
   have hfac1 :
       (n₁.choose v₁ : ℝ) * (((v₁.choose k : ℝ) / (n₁.choose k : ℝ)) ^ s) ≤
         Real.exp ((k : ℝ) * s / 2) * (5 * (k : ℝ) * s / (4 * n)) ^ ((k : ℝ) * s / 2) := by
-    have hv1_pos : (0 : ℝ) < v₁ := by exact_mod_cast (by omega : 0 < v₁)
-    have hleft := binomial_subset_product_le (by omega) hv1_lo hv1_le_n1
-      (by omega : 1 ≤ n₁) (s := s)
-    have hv1_half : (v₁ : ℝ) ≤ (k : ℝ) * s / 2 := by
-      have : (2 : ℝ) * v₁ ≤ (k : ℝ) * s := by exact_mod_cast hv1_hi
-      linarith
-    have hks_half_n1 : (k : ℝ) * s / 2 ≤ n₁ := by
-      have : (k : ℝ) * s ≤ 2 * n₁ := by exact_mod_cast hv1_n
-      linarith
-    have hks_half_ks : (k : ℝ) * s / 2 ≤ (k : ℝ) * s := by
-      linarith [mul_nonneg hk0.le hs0.le]
-    refine hleft.trans ?_
-    have hmono := exp_mul_div_rpow_le_of_le hv1_pos hv1_half hks_half_n1 hks_half_ks
-    rw [show (k : ℝ) * s - (k : ℝ) * s / 2 = (k : ℝ) * s / 2 by ring] at hmono
-    refine hmono.trans (mul_le_mul_of_nonneg_left
-      (Real.rpow_le_rpow (by positivity) ?_ (by positivity)) (Real.exp_pos _).le)
-    rw [div_le_div_iff₀ hn1_pos (by positivity)]
-    nlinarith [mul_nonneg hk0.le hs0.le]
+    have h2v1 : (2 : ℝ) * v₁ ≤ (k : ℝ) * s := by exact_mod_cast hv1_hi
+    have hks_n1 : (k : ℝ) * s ≤ 2 * n₁ := by exact_mod_cast hv1_n
+    have hrat1 : ((k : ℝ) * s / 2) / n₁ ≤ 5 * (k : ℝ) * s / (4 * n) := by
+      rw [div_le_div_iff₀ hn1_pos (by positivity)]
+      nlinarith [mul_nonneg hk0.le hs0.le]
+    have hbound := binomial_subset_product_rpow_le (N := n₁) (v := v₁) (d := k) (s := s)
+      (v' := (k : ℝ) * s / 2) (B := 5 * (k : ℝ) * s / (4 * n))
+      (by omega) hv1_lo (by omega) (by omega)
+      (by linarith) (by linarith) (by linarith [mul_nonneg hk0.le hs0.le]) hrat1
+    rwa [show (k : ℝ) * s - (k : ℝ) * s / 2 = (k : ℝ) * s / 2 by ring] at hbound
   have hfac2 :
       (n₂.choose v₂ : ℝ) * (((v₂.choose r : ℝ) / (n₂.choose r : ℝ)) ^ s) ≤
         Real.exp (((r : ℝ) - 1 / 2) * s) * (2 * (r : ℝ) * s / n) ^ ((s : ℝ) / 2) := by
-    have hv2_pos : (0 : ℝ) < v₂ := by exact_mod_cast (by omega : 0 < v₂)
-    have hleft := binomial_subset_product_le (by omega) hv2_lo hv2_le_n2
-      (by omega : 1 ≤ n₂) (s := s)
-    let v₂' : ℝ := ((r : ℝ) - 1 / 2) * s
-    have hv2_le : (v₂ : ℝ) ≤ v₂' := by
-      have h2v : (2 : ℝ) * v₂ ≤ ((2 * r - 1 : ℕ) : ℝ) * s := by exact_mod_cast hv2_hi
-      rw [Nat.cast_sub (by omega : 1 ≤ 2 * r)] at h2v
-      push_cast at h2v
-      dsimp only [v₂']
-      linarith
-    have hv2'_nn : 0 ≤ v₂' := by
-      have : (2 : ℝ) ≤ r := by exact_mod_cast hr
-      dsimp only [v₂']
+    have h2v : (2 : ℝ) * v₂ ≤ (2 * (r : ℝ) - 1) * s := by
+      have h : (2 : ℝ) * v₂ ≤ ((2 * r - 1 : ℕ) : ℝ) * s := by exact_mod_cast hv2_hi
+      rw [Nat.cast_sub (by omega : 1 ≤ 2 * r)] at h
+      simpa using h
+    have hrn : (r : ℝ) * s ≤ n₂ := by exact_mod_cast hv2_n
+    have hrat2 : (((r : ℝ) - 1 / 2) * s) / n₂ ≤ 2 * (r : ℝ) * s / n := by
+      rw [div_le_div_iff₀ hn2_pos hn0]
       nlinarith
-    have hv2'_le_n2 : v₂' ≤ n₂ := by
-      have hrn : (r : ℝ) * s ≤ n₂ := by exact_mod_cast hv2_n
-      dsimp only [v₂']
-      nlinarith
-    have hv2'_le_M : v₂' ≤ (r : ℝ) * s := by dsimp only [v₂']; nlinarith
-    have hmono := exp_mul_div_rpow_le_of_le hv2_pos hv2_le hv2'_le_n2 hv2'_le_M
-    have hexp_eq : (r : ℝ) * s - v₂' = (s : ℝ) / 2 := by dsimp only [v₂']; ring
-    rw [hexp_eq] at hmono
-    refine hleft.trans (hmono.trans (mul_le_mul_of_nonneg_left
-      (Real.rpow_le_rpow (div_nonneg hv2'_nn hn2_pos.le) ?_ (by positivity))
-      (Real.exp_pos _).le))
-    rw [div_le_div_iff₀ hn2_pos hn0]
-    nlinarith
-  have hcomb := goldreich_factor_combine (k := k) (r := r) (m := m) hs0 hn0
-  have hm_div : (m : ℝ) * (s : ℝ) ^ (((k : ℝ) - 1) / 2) / (n : ℝ) ^ (((k : ℝ) + 1) / 2) ≤
-      (s : ℝ) ^ (((k : ℝ) - 1) / 2) * (n : ℝ) ^ (-ε) := by
-    have h1 : (m : ℝ) / (n : ℝ) ^ (((k : ℝ) + 1) / 2) ≤ (n : ℝ) ^ (-ε) := by
-      rw [div_le_iff₀ (by positivity)]
-      calc (m : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 2 - ε) := hm_le
-        _ = (n : ℝ) ^ (-ε) * (n : ℝ) ^ (((k : ℝ) + 1) / 2) := by
-            rw [← Real.rpow_add hn0]
-            congr 1
-            ring
-    calc (m : ℝ) * (s : ℝ) ^ (((k : ℝ) - 1) / 2) / (n : ℝ) ^ (((k : ℝ) + 1) / 2)
-        = (s : ℝ) ^ (((k : ℝ) - 1) / 2) * ((m : ℝ) / (n : ℝ) ^ (((k : ℝ) + 1) / 2)) := by ring
-      _ ≤ (s : ℝ) ^ (((k : ℝ) - 1) / 2) * (n : ℝ) ^ (-ε) :=
-          mul_le_mul_of_nonneg_left h1 (by positivity)
+    have hbound := binomial_subset_product_rpow_le (N := n₂) (v := v₂) (d := r) (s := s)
+      (v' := ((r : ℝ) - 1 / 2) * s) (B := 2 * (r : ℝ) * s / n)
+      (by omega) hv2_lo hv2_le_n2 (by omega) (by linarith) (by linarith) (by linarith) hrat2
+    rwa [show (r : ℝ) * s - ((r : ℝ) - 1 / 2) * s = (s : ℝ) / 2 by ring] at hbound
   have hprod_le :
       (m.choose s : ℝ) * (n₁.choose v₁ : ℝ) * (((v₁.choose k : ℝ) / (n₁.choose k : ℝ)) ^ s) *
           (n₂.choose v₂ : ℝ) * (((v₂.choose r : ℝ) / (n₂.choose r : ℝ)) ^ s) ≤
         (Real.exp 1 * (m : ℝ) / s) ^ s *
           (Real.exp ((k : ℝ) * s / 2) * (5 * (k : ℝ) * s / (4 * n)) ^ ((k : ℝ) * s / 2)) *
           (Real.exp (((r : ℝ) - 1 / 2) * s) * (2 * (r : ℝ) * s / n) ^ ((s : ℝ) / 2)) := by
-    have h1 :
-        (m.choose s : ℝ) * ((n₁.choose v₁ : ℝ) * (((v₁.choose k : ℝ) / (n₁.choose k : ℝ)) ^ s)) *
-            ((n₂.choose v₂ : ℝ) * (((v₂.choose r : ℝ) / (n₂.choose r : ℝ)) ^ s)) ≤
-          (Real.exp 1 * (m : ℝ) / s) ^ s *
-            (Real.exp ((k : ℝ) * s / 2) * (5 * (k : ℝ) * s / (4 * n)) ^ ((k : ℝ) * s / 2)) *
-            (Real.exp (((r : ℝ) - 1 / 2) * s) * (2 * (r : ℝ) * s / n) ^ ((s : ℝ) / 2)) :=
-      mul_le_mul (mul_le_mul hchoose_m hfac1 (by positivity) (by positivity)) hfac2
-        (by positivity) (by positivity)
-    linarith [show
-      (m.choose s : ℝ) * (n₁.choose v₁ : ℝ) * (((v₁.choose k : ℝ) / (n₁.choose k : ℝ)) ^ s) *
-          (n₂.choose v₂ : ℝ) * (((v₂.choose r : ℝ) / (n₂.choose r : ℝ)) ^ s) =
-        (m.choose s : ℝ) * ((n₁.choose v₁ : ℝ) * (((v₁.choose k : ℝ) / (n₁.choose k : ℝ)) ^ s)) *
-          ((n₂.choose v₂ : ℝ) * (((v₂.choose r : ℝ) / (n₂.choose r : ℝ)) ^ s)) by ring]
+    have h1 := mul_le_mul
+      (mul_le_mul (Nat.choose_le_exp_mul_div_pow m s) hfac1 (by positivity) (by positivity))
+      hfac2 (by positivity) (by positivity)
+    simpa only [mul_assoc] using h1
+  have hm_div : (m : ℝ) * (s : ℝ) ^ (((k : ℝ) - 1) / 2) / (n : ℝ) ^ (((k : ℝ) + 1) / 2) ≤
+      (s : ℝ) ^ (((k : ℝ) - 1) / 2) * (n : ℝ) ^ (-ε) := by
+    rcases Nat.eq_zero_or_pos m with rfl | hm0
+    · simp only [Nat.cast_zero, zero_mul, zero_div]
+      positivity
+    · real_log [hm_le]
   have hKpos := (goldreichK_pos hk hr).le
   have hbase_nn : 0 ≤ goldreichK k r *
       ((m : ℝ) * (s : ℝ) ^ (((k : ℝ) - 1) / 2) / (n : ℝ) ^ (((k : ℝ) + 1) / 2)) :=
     mul_nonneg hKpos (by positivity)
-  refine hprod_le.trans (hcomb ▸ pow_le_pow_left₀ hbase_nn ?_ s)
+  refine hprod_le.trans (goldreich_factor_combine (k := k) (r := r) (m := m) hs0 hn0 ▸
+    pow_le_pow_left₀ hbase_nn ?_ s)
   calc goldreichK k r * ((m : ℝ) * (s : ℝ) ^ (((k : ℝ) - 1) / 2) / (n : ℝ) ^ (((k : ℝ) + 1) / 2))
       ≤ goldreichK k r * ((s : ℝ) ^ (((k : ℝ) - 1) / 2) * (n : ℝ) ^ (-ε)) :=
         mul_le_mul_of_nonneg_left hm_div hKpos

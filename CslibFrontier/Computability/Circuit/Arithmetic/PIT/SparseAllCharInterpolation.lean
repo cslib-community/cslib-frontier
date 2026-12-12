@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.MvPolynomial.WeightSubstitution
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.LinearAlgebra.Lagrange
@@ -584,20 +585,15 @@ theorem pronyLocator_hankel_eq_zero {σ R : Type*} [CommRing R] [Nontrivial R]
     (ω : σ → R) (f : MvPolynomial σ R) (k : ℕ) :
     ∑ j ∈ Finset.range (f.support.card + 1),
       (pronyLocator ω f).coeff j * MvPolynomial.eval (powerQueryPoint ω (k + j)) f = 0 := by
-  simp_rw [eval_powerQueryPoint, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_eq_zero fun m hm => ?_
   have hdeg : (pronyLocator ω f).natDegree < f.support.card + 1 := by
     rw [natDegree_pronyLocator]
     exact Nat.lt_succ_self _
-  have hterm : ∑ j ∈ Finset.range (f.support.card + 1),
-      (pronyLocator ω f).coeff j * (f.coeff m * monomialEval ω m ^ (k + j)) =
-      (f.coeff m * monomialEval ω m ^ k) * (pronyLocator ω f).eval (monomialEval ω m) := by
-    rw [Polynomial.eval_eq_sum_range' hdeg, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [pow_add]
-    ring
-  rw [hterm]
+  rw [show (∑ j ∈ Finset.range (f.support.card + 1),
+        (pronyLocator ω f).coeff j * MvPolynomial.eval (powerQueryPoint ω (k + j)) f) =
+      ∑ m ∈ f.support,
+        (f.coeff m * monomialEval ω m ^ k) * (pronyLocator ω f).eval (monomialEval ω m) by
+    sum_ring [eval_powerQueryPoint, Polynomial.eval_eq_sum_range' hdeg, pow_add]]
+  refine Finset.sum_eq_zero fun m hm => ?_
   have hroot : (pronyLocator ω f).eval (monomialEval ω m) = 0 := by
     rw [pronyLocator, Polynomial.eval_prod]
     refine Finset.prod_eq_zero hm ?_
@@ -621,18 +617,12 @@ private theorem eval_eq_zero_of_hankel_eq_zero {σ K : Type*} [Field K] {ω : σ
       (f.coeff (e.symm t).val * P.eval (monomialEval ω (e.symm t).val))) = 0 :=
     Matrix.eq_zero_of_forall_pow_sum_mul_pow_eq_zero hinj fun i => by
       have hk := hhankel i.val (i.isLt.trans_le hs)
-      simp_rw [eval_powerQueryPoint, Finset.mul_sum] at hk
-      rw [Finset.sum_comm] at hk
-      have hrew : (∑ m ∈ f.support, ∑ j ∈ Finset.range (s + 1),
-          P.coeff j * (f.coeff m * monomialEval ω m ^ (i.val + j))) =
+      rw [show (∑ j ∈ Finset.range (s + 1),
+            P.coeff j * MvPolynomial.eval (powerQueryPoint ω (i.val + j)) f) =
           ∑ m ∈ f.support,
-            (f.coeff m * P.eval (monomialEval ω m)) * monomialEval ω m ^ i.val := by
-        refine Finset.sum_congr rfl fun m _ => ?_
-        rw [Polynomial.eval_eq_sum_range' (Nat.lt_succ_of_le hPdeg), Finset.mul_sum, Finset.sum_mul]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [pow_add]
-        ring
-      rw [hrew] at hk
+            (f.coeff m * P.eval (monomialEval ω m)) * monomialEval ω m ^ i.val by
+        sum_ring [eval_powerQueryPoint, Polynomial.eval_eq_sum_range' (Nat.lt_succ_of_le hPdeg),
+          pow_add]] at hk
       rw [← hk, ← Finset.sum_coe_sort f.support]
       exact Equiv.sum_comp e.symm fun m : f.support =>
         (f.coeff m.val * P.eval (monomialEval ω m.val)) * monomialEval ω m.val ^ i.val
@@ -720,26 +710,17 @@ theorem vandermondeExtractCoeff_eq_coeff {σ K : Type*} [Field K]
     vandermondeExtractCoeff S ω (fun j => MvPolynomial.eval (powerQueryPoint ω j) f) m =
       f.coeff m := by
   classical
-  rw [vandermondeExtractCoeff]
-  simp_rw [eval_powerQueryPoint, Finset.mul_sum]
-  rw [Finset.sum_comm]
   have hcard_pos : 0 < S.card := Finset.card_pos.mpr ⟨m, hm⟩
   have hb_deg : (Lagrange.basis S (monomialEval ω) m).natDegree < S.card := by
     rw [Lagrange.natDegree_basis hω hm]
     omega
+  rw [show vandermondeExtractCoeff S ω (fun j => MvPolynomial.eval (powerQueryPoint ω j) f) m =
+      ∑ m' ∈ f.support,
+        f.coeff m' * (Lagrange.basis S (monomialEval ω) m).eval (monomialEval ω m') by
+    sum_ring [vandermondeExtractCoeff, eval_powerQueryPoint, Polynomial.eval_eq_sum_range' hb_deg]]
   have hterm (m' : σ →₀ ℕ) (hm' : m' ∈ f.support) :
-      ∑ j ∈ Finset.range S.card,
-        (Lagrange.basis S (monomialEval ω) m).coeff j *
-          (f.coeff m' * monomialEval ω m' ^ j) =
+      f.coeff m' * (Lagrange.basis S (monomialEval ω) m).eval (monomialEval ω m') =
       if m' = m then f.coeff m else 0 := by
-    have heval :
-        ∑ j ∈ Finset.range S.card,
-          (Lagrange.basis S (monomialEval ω) m).coeff j *
-            (f.coeff m' * monomialEval ω m' ^ j) =
-        f.coeff m' * (Lagrange.basis S (monomialEval ω) m).eval (monomialEval ω m') := by
-      rw [Polynomial.eval_eq_sum_range' hb_deg, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j _ => by ring
-    rw [heval]
     by_cases heq : m' = m
     · subst heq
       rw [ite_eq_left rfl, Lagrange.eval_basis_self hω hm, mul_one]
@@ -1442,7 +1423,11 @@ private theorem ksPrimeUpperBound_le_poly (n d s : ℕ) :
   calc ksPrimeUpperBound n d (2 * s)
       ≤ 4 * (2 * (n + 1) * (d + 1) * (s + 1) ^ 2) ^ 2 :=
         hM_w2.trans (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hw2_le 2))
-    _ = 16 * (n + 1) ^ 2 * (d + 1) ^ 2 * (s + 1) ^ 4 := by ring
+    _ = 16 * (n + 1) ^ 2 * (d + 1) ^ 2 * (s + 1) ^ 4 := by
+      generalize n + 1 = a
+      generalize d + 1 = b
+      generalize s + 1 = c
+      ring
 
 /-- **Explicit log-free `poly(n, d, s)` query-complexity upper bound:** for all `n, d, s : ℕ`,
 `sparseInterpQueryBound n d s ≤ 256 * (n + 1) ^ 5 * (d + 1) ^ 6 * (s + 1) ^ 8`. -/
@@ -1464,20 +1449,28 @@ theorem sparseInterpQueryBound_le_poly (n d s : ℕ) :
         nlinarith
     calc N ≤ (d + 1) ^ 2 * (16 * (n + 1) ^ 2 * (d + 1) ^ 2 * (s + 1) ^ 4) :=
           hN_M.trans (Nat.mul_le_mul_left _ hM_le)
-      _ = 16 * (n + 1) ^ 2 * (d + 1) ^ 4 * (s + 1) ^ 4 := by ring
+      _ = 16 * (n + 1) ^ 2 * (d + 1) ^ 4 * (s + 1) ^ 4 := by
+        generalize n + 1 = a
+        generalize d + 1 = b
+        generalize s + 1 = c
+        ring
   dsimp only [sparseInterpQueryBound]
   calc M * (n + 1) * N
       ≤ (16 * (n + 1) ^ 2 * (d + 1) ^ 2 * (s + 1) ^ 4) * (n + 1) *
           (16 * (n + 1) ^ 2 * (d + 1) ^ 4 * (s + 1) ^ 4) :=
         Nat.mul_le_mul (Nat.mul_le_mul_right (n + 1) hM_le) hN_le
-    _ = 256 * (n + 1) ^ 5 * (d + 1) ^ 6 * (s + 1) ^ 8 := by ring
+    _ = 256 * (n + 1) ^ 5 * (d + 1) ^ 6 * (s + 1) ^ 8 := by
+      generalize n + 1 = a
+      generalize d + 1 = b
+      generalize s + 1 = c
+      ring
 
 private theorem aeval_pow_eq_eval_map {K L : Type*} [CommSemiring K] [CommSemiring L]
     [Algebra K L] {n : ℕ} (w : Fin n → ℕ) (α : L) (f : MvPolynomial (Fin n) K) :
     MvPolynomial.aeval (fun i => α ^ w i) f =
       (MvPolynomial.aeval (fun i : Fin n => (Polynomial.X : Polynomial L) ^ w i)
         (MvPolynomial.map (algebraMap K L) f)).eval α := by
-  rw [MvPolynomial.eval_polynomial_aeval, MvPolynomial.aeval_def,
+  rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval, MvPolynomial.aeval_def,
     MvPolynomial.eval₂_eq_eval_map]
   exact congrArg (fun p => MvPolynomial.eval p (MvPolynomial.map (algebraMap K L) f))
     (funext fun i => by rw [Polynomial.eval_pow, Polynomial.eval_X])

@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
@@ -98,37 +99,43 @@ private theorem suffixes_cons (c : ℕ) (cs : List ℕ) :
     suffixes (c :: cs) = (c :: cs) :: suffixes cs := by
   simp [suffixes, List.range_succ_eq_map, Function.comp_def]
 
-private abbrev DecodeState := (ℕ × ℕ) × List Bool
+/-- Running state of the row-mask unranking fold: remaining budget, rank, and emitted bits. -/
+private structure DecodeState where
+  /-- Remaining unary budget `a`. -/
+  budget : ℕ
+  /-- Remaining binary rank `k`. -/
+  rank : ℕ
+  /-- Output bit prefix emitted so far. -/
+  output : List Bool
+
+/-- Purely private flat right-nested encoding of `DecodeState`: framed unary `budget`, framed
+binary `rank`, then `encBits` `output`. -/
+private enc_structure encDecodeState : DecodeState where
+  budget : encUnary,
+  rank : encNat,
+  output : encBits
 
 private def decodeStep (state : DecodeState) (costs : List ℕ) : DecodeState :=
-  let ((a, k), output) := state
-  let z := count costs.tail a
-  if k < z then ((a, k), output ++ [false])
-    else ((a - costs.headD 0, k - z), output ++ [true])
+  let z := count costs.tail state.budget
+  if state.rank < z then { state with output := state.output ++ [false] }
+    else ⟨state.budget - costs.headD 0, state.rank - z, state.output ++ [true]⟩
 
 private theorem fold_decode (cs : List ℕ) (a k : ℕ) (output : List Bool) :
-    ((suffixes cs).foldl decodeStep ((a, k), output)).2 = output ++ unrank cs a k := by
+    ((suffixes cs).foldl decodeStep ⟨a, k, output⟩).output = output ++ unrank cs a k := by
   induction cs generalizing a k output with
   | nil => simp [suffixes, unrank]
   | cons c cs ih =>
     rw [suffixes_cons, List.foldl_cons]
     by_cases h : k < count cs a <;> simp [decodeStep, h, unrank, ih]
 
-/-- Frame the remaining unary budget and binary rank, followed by the output bits. -/
-private abbrev encState := encProd (encProd encUnary encNat) encBits
-/-- Frame the decoder state, followed by the list of remaining unary costs. -/
-private abbrev encStep := encProd encState (encList encUnary)
-
 private theorem decodeStep_polyTime :
-    ComputableInPolyTime (fun p : DecodeState × List ℕ => decodeStep p.1 p.2) encStep encState := by
-  have hcount : ComputableInPolyTime (fun p : DecodeState × List ℕ => count p.2.tail p.1.1.1)
-      encStep encNat :=
-    count_polyTime.comp (g := fun p : DecodeState × List ℕ => (p.1.1.1, p.2.tail)) (by polytime)
-  change ComputableInPolyTime (fun p : DecodeState × List ℕ =>
-    if p.1.1.2 < count p.2.tail p.1.1.1 then ((p.1.1.1, p.1.1.2), p.1.2 ++ [false])
-    else ((p.1.1.1 - p.2.headD 0, p.1.1.2 - count p.2.tail p.1.1.1), p.1.2 ++ [true]))
-    encStep encState
-  polytime
+    ComputableInPolyTime (fun p : DecodeState × List ℕ => decodeStep p.1 p.2)
+      (encProd encDecodeState (encList encUnary)) encDecodeState := by
+  have hcount : ComputableInPolyTime (fun p : DecodeState × List ℕ => count p.2.tail p.1.budget)
+      (encProd encDecodeState (encList encUnary)) encNat :=
+    count_polyTime.comp (g := fun p : DecodeState × List ℕ => (p.1.budget, p.2.tail))
+      (by polytime)
+  polytime [decodeStep]
 
 /-- With costs and capacity in unary and rank in binary, the row-mask decoder `unrank` runs
 in polynomial time on a multitape Turing machine. Its output is the raw bit string. -/
@@ -138,17 +145,18 @@ theorem unrank_polyTime :
   let encIn := encProd (encProd encUnary encNat) (encList encUnary)
   let step := decodeStep
   have h := foldl_of_bounded_growth (encA := encList encUnary) (encL := encList (encList encUnary))
-    (encB := encState) (encIn := encIn) (list := fun p => suffixes p.2) (init := fun p => (p.1, []))
+    (encB := encDecodeState) (encIn := encIn) (list := fun p => suffixes p.2)
+    (init := fun p => ⟨p.1.1, p.1.2, []⟩)
     (step := step) (by polytime [suffixes]) (by polytime) decodeStep_polyTime
     (growth := 1) (fun state costs => ?_)
-  · have ho := (snd (encProd encUnary encNat) encBits).comp h
+  · have ho := encDecodeState_output_polyTime h
     refine ho.of_enc_eq fun p => ?_
     obtain ⟨⟨a, k⟩, cs⟩ := p
-    simp only [Function.comp_apply, step, fold_decode, List.nil_append]
-  · obtain ⟨⟨a, k⟩, out⟩ := state
+    simp only [step, fold_decode, List.nil_append]
+  · obtain ⟨a, k, out⟩ := state
     have hk := length_encNat_mono (Nat.sub_le k (count costs.tail a))
     have ha := Nat.sub_le a (costs.headD 0)
     simp only [step, decodeStep]
-    split <;> enc_len [encState]
+    split <;> enc_len [encDecodeState_apply, encDecodeStateFields]
 
 end Cslib.PartyTensor.RowIndex

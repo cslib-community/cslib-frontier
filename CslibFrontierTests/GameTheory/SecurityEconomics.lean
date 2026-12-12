@@ -5,10 +5,11 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (regression tests)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.GameTheory.Security.Interdependent
-public import CslibFrontier.GameTheory.Security.SystemReliability
+import CslibFrontier.GameTheory.Security.Interdependent
+import CslibFrontier.GameTheory.Security.ProtocolAdoption
+import CslibFrontier.GameTheory.Security.SystemReliability
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Inv
 import Mathlib.Tactic.FinCases
@@ -16,6 +17,8 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+
+set_option linter.privateModule false
 
 /-!
 # Checked instances and boundary witnesses for security economics games
@@ -53,7 +56,6 @@ Concrete, non-vacuous checks for `CslibFrontier.GameTheory.Security.SystemReliab
    * Positive instantiation of `isCriticalCoalition_of_higher_contagion` under aligned reluctance.
 -/
 
-public section
 
 namespace CslibFrontierTests.GameTheory.SecurityEconomics
 
@@ -193,42 +195,65 @@ theorem wrongAgentSpec_checked :
 /-! ### 3. Weakest-link continuum, negligence rule, `Fin 1` boundary, and best-shot slacker -/
 
 /-- Two-agent weakest-link instance (`val = ![4, 32]`, `unitCost = ![1, 3]`) witnessing Varian's
-Fact 9 negligence rule at due-care standard `zOpt = 2`. -/
+Fact 2 equilibrium continuum `[0, 1]` and Fact 9 negligence rule at due-care standard `zOpt = 2`. -/
 noncomputable def negligenceSpec : SystemReliabilitySpec (Fin 2) where
   val := ![4, 32]
   unitCost := ![1, 3]
   prob := reliabilityCurve
 
 theorem negligenceSpec_checked :
+    (∀ x, negligenceSpec.weakestLinkGame.IsPureNash x ↔ ∃ c ≤ (1 : ℝ≥0), x = fun _ => c) ∧
     ¬ negligenceSpec.weakestLinkGame.IsPureNash (fun _ => 2) ∧
     (negligenceSpec.weakestLinkNegligenceGame 2).IsPureNash (fun _ => 2) ∧
     ∀ x, negligenceSpec.weakestLinkGame.socialCost (fun _ => 2) ≤
       negligenceSpec.weakestLinkGame.socialCost x := by
+  have hVal : ∀ i, 0 < negligenceSpec.val i := fun i => by
+    fin_cases i <;> norm_num [negligenceSpec]
+  have hCostPos : ∀ i, 0 < negligenceSpec.unitCost i := fun i => by
+    fin_cases i <;> norm_num [negligenceSpec]
+  have hCost : ∀ i, 0 ≤ negligenceSpec.unitCost i := fun i => (hCostPos i).le
+  have hsqrt_ge : (2 : ℝ) ≤ Real.sqrt (32 / 3) := by
+    rw [← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 2)]
+    exact Real.sqrt_le_sqrt (by norm_num)
+  let x1 : ℝ≥0 := ⟨Real.sqrt (32 / 3) - 1, by linarith⟩
+  let xBar : Fin 2 → ℝ≥0 := ![1, x1]
+  have hOpt : ∀ i : Fin 2, IsStandaloneOpt negligenceSpec.prob (negligenceSpec.val i)
+      (negligenceSpec.unitCost i) (xBar i) := by
+    intro i
+    refine isStandaloneOpt_of_hasDerivAt (fun _ ht => hasDerivAt_reliabilityCurve ht)
+      antitoneOn_reliabilityDeriv (hVal i).le (Or.inr ?_)
+    fin_cases i
+    · norm_num [negligenceSpec, xBar, reliabilityDeriv]
+    · have hsq : ((x1 : ℝ) + 1) ^ 2 = 32 / 3 := by
+        have hadd : (x1 : ℝ) + 1 = Real.sqrt (32 / 3) := sub_add_cancel (Real.sqrt (32 / 3)) 1
+        rw [hadd, Real.sq_sqrt (by norm_num)]
+      simp only [Fin.mk_one, Matrix.cons_val_one, Matrix.cons_val_zero, negligenceSpec, xBar,
+        reliabilityDeriv, hsq]
+      norm_num
+  have hInf : univ.inf' univ_nonempty xBar = 1 := by
+    refine le_antisymm (inf'_le xBar (mem_univ 0)) (le_inf' univ_nonempty _ fun i _ => ?_)
+    fin_cases i
+    · exact le_rfl
+    · exact NNReal.coe_le_coe.mp (show (1 : ℝ) ≤ Real.sqrt (32 / 3) - 1 by linarith)
+  have hCont : ∀ x, negligenceSpec.weakestLinkGame.IsPureNash x ↔
+      ∃ c ≤ (1 : ℝ≥0), x = fun _ => c := fun x => by
+    simpa only [hInf] using negligenceSpec.isPureNash_weakestLinkGame_iff
+      strictConcaveOn_reliabilityCurve hVal hCostPos hOpt x
   have hSoc : IsStandaloneOpt negligenceSpec.prob (∑ i, negligenceSpec.val i)
       (∑ i, negligenceSpec.unitCost i) 2 := by
     refine isStandaloneOpt_of_hasDerivAt (fun _ ht => hasDerivAt_reliabilityCurve ht)
       antitoneOn_reliabilityDeriv ?_ (Or.inr ?_)
     · norm_num [Fin.sum_univ_two, negligenceSpec]
     · norm_num [Fin.sum_univ_two, negligenceSpec, reliabilityDeriv]
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨hCont, ?_, ?_, ?_⟩
   · intro hN
-    have hdev := hN 0 1
-    have hw1 : weakestLink (fun _ : Fin 2 => (2 : ℝ≥0)) = 2 := by
-      simp only [weakestLink, inf'_const]
-    have hw2 : weakestLink (update (fun _ : Fin 2 => (2 : ℝ≥0)) 0 1) = 1 := by
-      refine le_antisymm ?_ (le_inf' univ_nonempty _ fun k _ => ?_)
-      · simpa only [weakestLink, update_self] using
-          inf'_le (update (fun _ : Fin 2 => (2 : ℝ≥0)) 0 1) (mem_univ 0)
-      · fin_cases k <;> norm_num [update]
-    dsimp only [SystemReliabilitySpec.weakestLinkGame, SystemReliabilitySpec.toCostGame] at hdev
-    rw [hw1, hw2, update_self] at hdev
-    norm_num [negligenceSpec, reliabilityCurve] at hdev
+    obtain ⟨c, hc, hEq⟩ := (hCont _).mp hN
+    have h2 : (2 : ℝ≥0) = c := congrFun hEq 0
+    rw [← h2] at hc
+    norm_num at hc
   · exact negligenceSpec.isPureNash_weakestLinkNegligenceGame_const
-      (fun i => by fin_cases i <;> norm_num [negligenceSpec])
-      (fun i => by fin_cases i <;> norm_num [negligenceSpec])
-      (reliabilityCurve_le_one 2) hSoc
-  · exact negligenceSpec.socialCost_weakestLinkGame_const_le
-      (fun i => by fin_cases i <;> norm_num [negligenceSpec]) hSoc
+      (fun i => (hVal i).le) hCost (reliabilityCurve_le_one 2) hSoc
+  · exact negligenceSpec.socialCost_weakestLinkGame_const_le hCost hSoc
 
 /-- **Model-boundary witness (`|ι| = 1`)**: when `ι = Fin 1`, `fun _ => 0` is **not** a pure Nash
 equilibrium of `weakestLinkGame`, confirming that `[Nontrivial ι]` in
@@ -654,35 +679,149 @@ theorem hkThm3Counterexample4_checked :
   exact ⟨hTips1, hNotTips0⟩
 
 /-- **Positive check of `isCriticalCoalition_of_higher_contagion`**: when normalized reluctance is
-aligned (`investCost = ![95, 89, 59]`, `qExt = ![4/10, 3/10, 1/10]`), `IsCriticalCoalition {1}`
-transfers to top-externality `{0}`. -/
+aligned (`investCost = ![89, 88, 59]`, `qExt = ![4/10, 3/10, 1/10]`), `{1}` is a 1-step critical
+coalition (`90 ≥ 89` and `60 ≥ 59` both tip) and `isCriticalCoalition_of_higher_contagion`
+transfers criticality to top-externality `{0}`. -/
 theorem hkThm3Aligned_positive_checked :
     let G : InterdependentSecuritySpec (Fin 3) := {
       directProb := fun _ => 1
       loss := fun _ => 100
-      investCost := ![95, 89, 59]
+      investCost := ![89, 88, 59]
       contagion := fun j _ => (![(4 / 10 : ℝ), 3 / 10, 1 / 10] j)
     }
-    G.IsCriticalCoalition {1} → G.IsCriticalCoalition {0} := by
-  intro G hCrit1
-  refine G.isCriticalCoalition_of_higher_contagion
-    (qExt := ![(4 / 10 : ℝ), 3 / 10, 1 / 10])
-    (fun _ => zero_lt_one) (fun _ => by norm_num) (fun _ _ _ => rfl)
-    (fun j => by fin_cases j <;> norm_num) (by decide)
-    (fun j hj k hk => ?_) (fun j hj k hk => ?_) hCrit1
-  · have hj0 : j = 0 := by
-      have : j ∈ ({0} : Finset (Fin 3)) := (mem_sdiff.mp hj).1
-      exact mem_singleton.mp this
-    have hk1 : k = 1 := by
-      have : k ∈ ({1} : Finset (Fin 3)) := (mem_sdiff.mp hk).1
-      exact mem_singleton.mp this
-    subst hj0; subst hk1; norm_num
-  · have hj0 : j = 0 := by
-      have : j ∈ ({0} : Finset (Fin 3)) := (mem_sdiff.mp hj).1
-      exact mem_singleton.mp this
-    have hk1 : k = 1 := by
-      have : k ∈ ({1} : Finset (Fin 3)) := (mem_sdiff.mp hk).1
-      exact mem_singleton.mp this
-    subst hj0; subst hk1; norm_num [G]
+    G.IsCriticalCoalition {1} ∧ G.IsCriticalCoalition {0} := by
+  intro G
+  have hCrit1 : G.IsCriticalCoalition {1} := by
+    intro j hj
+    fin_cases j <;> simp only [Fin.zero_eta, Fin.mk_one, Fin.reduceFinMk] at hj ⊢
+    · have hs : (univ.erase (0 : Fin 3)).filter
+          (fun u => !decide (u ∈ ({1} : Finset (Fin 3)))) = {2} := by decide
+      rw [InterdependentSecuritySpec.criticalCost, InterdependentSecuritySpec.noContagionProb, hs,
+        prod_singleton]
+      norm_num [G]
+    · exact False.elim (hj (mem_singleton_self 1))
+    · have hs : (univ.erase (2 : Fin 3)).filter
+          (fun u => !decide (u ∈ ({1} : Finset (Fin 3)))) = {0} := by decide
+      rw [InterdependentSecuritySpec.criticalCost, InterdependentSecuritySpec.noContagionProb, hs,
+        prod_singleton]
+      norm_num [G]
+  have hPair : ∀ j ∈ ({0} : Finset (Fin 3)) \ {1}, ∀ k ∈ ({1} : Finset (Fin 3)) \ {0},
+      j = 0 ∧ k = 1 := fun j hj k hk =>
+    ⟨mem_singleton.mp (mem_sdiff.mp hj).1, mem_singleton.mp (mem_sdiff.mp hk).1⟩
+  have hCrit0 : G.IsCriticalCoalition {0} :=
+    G.isCriticalCoalition_of_higher_contagion
+      (qExt := ![(4 / 10 : ℝ), 3 / 10, 1 / 10])
+      (fun _ => zero_lt_one) (fun _ => by norm_num) (fun _ _ _ => rfl)
+      (fun j => by fin_cases j <;> norm_num) (by decide)
+      (fun j hj k hk => by
+        obtain ⟨rfl, rfl⟩ := hPair j hj k hk
+        norm_num)
+      (fun j hj k hk => by
+        obtain ⟨rfl, rfl⟩ := hPair j hj k hk
+        norm_num [G]) hCrit1
+  exact ⟨hCrit1, hCrit0⟩
 
 end CslibFrontierTests.GameTheory.SecurityEconomics
+
+/-!
+# Checked instances and boundary witnesses for security protocol adoption games
+
+Concrete non-vacuous checks for `CslibFrontier.GameTheory.Security.ProtocolAdoption`:
+
+1. **5-agent symmetric DNSSEC-like bootstrapping trap (`v(k) = k`, `r = 0`, `c = 5/2`):**
+   * Zero adoption and universal adoption are both strict pure Nash equilibria, universal adoption
+     strictly Pareto-dominates zero adoption and is a Strong Nash equilibrium, zero adoption fails
+     `IsStrongEquilibrium`, and no partial-adoption profile is a pure Nash equilibrium.
+   * A club/organization `C = {0, 1, 2}` of size `3` reaches critical mass (`3 > 5/2`), has a
+     strictly beneficial coalitional deviation from zero adoption, and tips the remaining two
+     endpoints to universal adoption in one wave.
+2. **SSH/IPsec intraorganizational-benefit bootstrapping (`Fin 5`):**
+   * Giving a 2-endpoint organization `{0, 1}` intraorganizational benefit `intrinsic = 3` (while
+     outsiders have `intrinsic = 0`, `adoptCost = 5/2`, `netBenefit k = k`) eliminates the
+     zero-adoption trap, reaches universal adoption in 2 waves, and makes `fun _ => true` the
+     **unique** pure Nash equilibrium.
+3. **Heterogeneous boundary witness (`Fin 2`):**
+   * When agents have asymmetric adoption costs (`adoptCost = ![1/2, 5/2]`, `netBenefit k = k`),
+     the partial profile `![true, false]` is a strict pure Nash equilibrium, confirming that
+     symmetry is essential for `eq_const_of_isPureNash_symmetricAdoptionSpec`.
+-/
+
+
+namespace CslibFrontierTests.GameTheory.ProtocolAdoption
+
+open Cslib.GameTheory Finset
+
+/-- Linear network externality `v(k) = (k : ℝ)`. -/
+abbrev linearExt (k : ℕ) : ℝ := (k : ℝ)
+
+theorem strictMono_linearExt : StrictMono linearExt := fun _ _ h => Nat.cast_lt.mpr h
+
+/-- Five-agent symmetric protocol adoption instance (`r = 0`, `c = 5/2`, `v(k) = k`). -/
+noncomputable abbrev dnssecTrap : ProtocolAdoptionSpec (Fin 5) :=
+  symmetricAdoptionSpec (Fin 5) 0 (5 / 2) linearExt
+
+theorem dnssecTrap_and_club_checked :
+    dnssecTrap.toPayoffGame.IsStrictPureNash (fun _ => false) ∧
+    dnssecTrap.toPayoffGame.IsStrictPureNash (fun _ => true) ∧
+    dnssecTrap.toCostGame.IsStrongNash (fun _ => true) ∧
+    ¬ dnssecTrap.toCostGame.IsStrongEquilibrium (fun _ => false) ∧
+    ¬ dnssecTrap.toPayoffGame.IsPureNash ![true, true, false, false, false] ∧
+    dnssecTrap.toCostGame.IsStrictlyBeneficialDeviation (fun _ => false) {0, 1, 2}
+      (fun _ => true) ∧
+    dnssecTrap.bestResponseLow (fun _ => strictMono_linearExt.monotone)
+      (fun i => decide (i ∈ ({0, 1, 2} : Finset (Fin 5)))) = (fun _ => true) := by
+  have hMono : ∀ i : Fin 5, Monotone (dnssecTrap.netBenefit i) :=
+    fun _ => strictMono_linearExt.monotone
+  obtain ⟨hFalse, hTrue, _, hStrong, hNotStrong⟩ :=
+    dnssecTrap.bootstrappingTrap_and_strongNash hMono
+      (fun _ => by norm_num [dnssecTrap, symmetricAdoptionSpec, linearExt])
+      (fun _ => by norm_num [dnssecTrap, symmetricAdoptionSpec, linearExt])
+  have hNoPartial : ¬ dnssecTrap.toPayoffGame.IsPureNash ![true, true, false, false, false] := by
+    intro hN
+    rcases eq_const_of_isPureNash_symmetricAdoptionSpec strictMono_linearExt hN with hT | hF
+    · have h2 := hT 2; simp at h2
+    · have h0 := hF 0; simp at h0
+  have hCard : ({0, 1, 2} : Finset (Fin 5)).card = 3 := by decide
+  obtain ⟨hDev, hWave, _⟩ :=
+    dnssecTrap.club_bootstrapping_and_tipping hMono (C := {0, 1, 2}) (by decide)
+      (fun _ _ => by rw [hCard]; norm_num [dnssecTrap, symmetricAdoptionSpec, linearExt])
+      (fun _ _ => by rw [hCard]; norm_num [dnssecTrap, symmetricAdoptionSpec, linearExt])
+  exact ⟨hFalse, hTrue, hStrong, hNotStrong, hNoPartial, hDev, hWave⟩
+
+/-- Five-agent SSH/IPsec organizational-bootstrapping instance: endpoints `{0, 1}` receive
+intraorganizational benefit `3` (`> 5/2`), outsiders receive `0`, and `v(k) = k`. -/
+noncomputable abbrev sshOrgBootstrap : ProtocolAdoptionSpec (Fin 5) where
+  adoptCost := fun _ => 5 / 2
+  intrinsic := fun i => if i ∈ ({0, 1} : Finset (Fin 5)) then 3 else 0
+  netBenefit := fun _ => linearExt
+
+theorem sshOrgBootstrap_unique_equilibrium :
+    (sshOrgBootstrap.bestResponseLow (fun _ => strictMono_linearExt.monotone))^[2]
+      (fun _ => false) = (fun _ => true) ∧
+    sshOrgBootstrap.toPayoffGame.IsStrictPureNash (fun _ => true) ∧
+    (∀ s, sshOrgBootstrap.toPayoffGame.IsPureNash s → s = fun _ => true) := by
+  have hCard : ({0, 1} : Finset (Fin 5)).card = 2 := by decide
+  exact sshOrgBootstrap.intraorg_bootstrapping_unique_equilibrium
+    (fun _ => strictMono_linearExt.monotone) (C := {0, 1})
+    (fun i hi => by simp only [hi, ↓reduceIte, linearExt]; norm_num)
+    (fun j hj => by simp only [hj, ↓reduceIte, hCard, linearExt]; norm_num)
+
+/-- Boundary witness: heterogeneous costs (`adoptCost = ![1/2, 5/2]`) admit the non-extreme strict
+pure Nash equilibrium `![true, false]`. -/
+theorem heterogeneous_partial_pureNash :
+    let G : ProtocolAdoptionSpec (Fin 2) := {
+      adoptCost := ![1 / 2, 5 / 2]
+      intrinsic := fun _ => 0
+      netBenefit := fun _ => linearExt
+    }
+    G.toPayoffGame.IsStrictPureNash ![true, false] := by
+  intro G
+  rw [G.isStrictPureNash_toPayoffGame_iff]
+  have hcnt : ProtocolAdoptionSpec.adopterCount ![true, false] = 1 := by decide
+  intro i
+  rw [hcnt]
+  fin_cases i
+  · exact ⟨fun _ => by norm_num [G, linearExt], fun h => by simp at h⟩
+  · exact ⟨fun h => by simp at h, fun _ => by norm_num [G, linearExt]⟩
+
+end CslibFrontierTests.GameTheory.ProtocolAdoption

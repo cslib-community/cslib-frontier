@@ -8,24 +8,22 @@ module
 -- upstream: candidate (Mathlib, Mathlib/Combinatorics/)
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Algebra.Polynomial.RealStable
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.Equiv
-public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Analysis.Convex.DoublyStochasticMatrix
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
-import Mathlib.Algebra.MvPolynomial.PDeriv
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
-import Mathlib.Algebra.Polynomial.Splits
-import Mathlib.Analysis.Calculus.Deriv.Polynomial
-import Mathlib.Analysis.Complex.AbsMax
-import Mathlib.Analysis.Complex.Polynomial.Basic
+import Mathlib.Analysis.Complex.Basic
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import Mathlib.Data.Multiset.Fintype
 import Mathlib.Tactic.ComputeDegree
 import Mathlib.Topology.Algebra.Monoid
+import Mathlib.Topology.Algebra.Polynomial
 
 /-!
 # Van der Waerden's conjecture via Gurvits's capacity proof
@@ -40,7 +38,8 @@ van der Waerden and first proved by Egorychev [Egorychev1981] and Falikman [Fali
 This file formalizes Gurvits's proof via real-stable polynomials and polynomial capacity
 [Gurvits2008], following the exposition of Laurent and Schrijver [LaurentSchrijver2010]:
 
-1. A real multivariate polynomial `p` is *real-stable* (`MvPolynomial.IsRealStable`) if either
+1. A real multivariate polynomial `p` is *real-stable*
+   (`Cslib.ForMathlib.MvPolynomial.IsRealStable`) if either
    `p = 0` or `p(z) ≠ 0` whenever every coordinate `z_i` lies in the open upper half-plane
    `{z : ℂ | 0 < z.im}`.
 2. Its *capacity* (`MvPolynomial.capacity`) is
@@ -57,7 +56,6 @@ This file formalizes Gurvits's proof via real-stable polynomials and polynomial 
 
 ## Main definitions
 
-* `MvPolynomial.IsRealStable`: real stability of a real multivariate polynomial.
 * `MvPolynomial.capacity`: capacity `inf_{x > 0} p(x) / ∏ i, x i` of a multivariate polynomial.
 
 ## Main results
@@ -84,13 +82,9 @@ This file formalizes Gurvits's proof via real-stable polynomials and polynomial 
 public section
 
 open Finset Filter Topology
+open Cslib.ForMathlib.MvPolynomial (IsRealStable)
 
 namespace MvPolynomial
-
-/-- A real multivariate polynomial `p` is *real-stable* if either `p = 0` or `p` has no zeros with
-all coordinates in the open upper half-plane `{z : ℂ | 0 < z.im}`. -/
-@[expose] def IsRealStable {σ : Type*} (p : MvPolynomial σ ℝ) : Prop :=
-  p = 0 ∨ ∀ z : σ → ℂ, (∀ i, 0 < (z i).im) → MvPolynomial.aeval z p ≠ 0
 
 /-- The *capacity* of a real multivariate polynomial `p`:
 `inf { p(x) / ∏ i, x i | ∀ i, 0 < x i }`. -/
@@ -114,13 +108,6 @@ private theorem eval_pos_of_coeff_nonneg {σ : Type*} {p : MvPolynomial σ ℝ}
   refine Finset.sum_pos' (fun m _ => mul_nonneg (hp m)
       (Finset.prod_nonneg fun i _ => pow_nonneg (hx i).le _))
     ⟨m₀, hm₀, mul_pos hcpos (Finset.prod_pos fun i _ => pow_pos (hx i) _)⟩
-
-private theorem aeval_ofReal_eq_eval {σ : Type*} (x : σ → ℝ) (q : MvPolynomial σ ℝ) :
-    MvPolynomial.aeval (fun i => (x i : ℂ)) q = ((MvPolynomial.eval x q : ℝ) : ℂ) := by
-  induction q using MvPolynomial.induction_on with
-  | C a => simp
-  | add p q hp hq => simp [hp, hq]
-  | mul_X p i hp => simp [hp]
 
 private theorem capacity_set_nonempty {σ : Type*} [Fintype σ] (p : MvPolynomial σ ℝ) :
     {y : ℝ | ∃ x : σ → ℝ, (∀ i, 0 < x i) ∧ y = MvPolynomial.eval x p / ∏ i, x i}.Nonempty :=
@@ -163,157 +150,6 @@ private theorem capacity_zero {σ : Type*} [Fintype σ] : (0 : MvPolynomial σ �
       (x := fun _ => 1) (fun _ => one_pos)
     simpa using h
   · exact capacity_nonneg fun _ => le_rfl
-
-/-! ### Univariate Gauss–Lucas and Hurwitz limit lemma -/
-
-/-- Univariate Gauss–Lucas on the upper half-plane: if `f : Polynomial ℂ` has no zeros with
-strictly positive imaginary part, then neither does `f.derivative` unless `f.derivative = 0`. -/
-private theorem gaussLucas_upperHalfPlane {f : Polynomial ℂ}
-    (hf : ∀ z : ℂ, 0 < z.im → f.eval z ≠ 0) (hd : f.derivative ≠ 0)
-    {z : ℂ} (hz : 0 < z.im) : f.derivative.eval z ≠ 0 := by
-  have hf0 : f ≠ 0 := by rintro rfl; exact hd Polynomial.derivative_zero
-  have hfz : f.eval z ≠ 0 := hf z hz
-  have hsplits : f.Splits := IsAlgClosed.splits f
-  have hlog := hsplits.eval_derivative_div_eval_of_ne_zero hfz
-  have hroots_ne : f.roots ≠ 0 := by
-    intro h0
-    have heq := hsplits.eq_prod_roots
-    rw [h0] at heq
-    simp only [Multiset.map_zero, Multiset.prod_zero, mul_one] at heq
-    exact hd (by rw [heq, Polynomial.derivative_C])
-  have hterm_neg : ∀ r ∈ f.roots, (1 / (z - r)).im < 0 := by
-    intro r hr
-    have hfr : f.eval r = 0 := (Polynomial.mem_roots hf0).1 hr
-    have hrim : r.im ≤ 0 := not_lt.1 fun hpos => hf r hpos hfr
-    have hsub_im : 0 < (z - r).im := by simp only [Complex.sub_im]; linarith
-    have hnsq : 0 < Complex.normSq (z - r) :=
-      Complex.normSq_pos.2 fun h => by
-        rw [h, Complex.zero_im] at hsub_im; exact lt_irrefl 0 hsub_im
-    rw [one_div, Complex.inv_im, neg_div]
-    exact neg_neg_of_pos (div_pos hsub_im hnsq)
-  have hsum_neg : ((f.roots.map fun r => 1 / (z - r)).sum).im < 0 := by
-    have him : ∀ s : Multiset ℂ, s ≠ 0 → (∀ w ∈ s, w.im < 0) → s.sum.im < 0 := by
-      intro s
-      induction s using Multiset.induction_on with
-      | empty => intro h; exact absurd rfl h
-      | cons a s ih =>
-        intro _ hall
-        rw [Multiset.sum_cons, Complex.add_im]
-        have ha : a.im < 0 := hall a (Multiset.mem_cons_self a s)
-        by_cases hs : s = 0
-        · simp [hs, ha]
-        · linarith [ih hs fun w hw => hall w (Multiset.mem_cons_of_mem hw)]
-    exact him _ (by simpa using hroots_ne) fun w hw => by
-      obtain ⟨r, hr, rfl⟩ := Multiset.mem_map.1 hw
-      exact hterm_neg r hr
-  rw [← hlog] at hsum_neg
-  intro hdz
-  rw [hdz, zero_div, Complex.zero_im] at hsum_neg
-  exact lt_irrefl 0 hsum_neg
-
-/-- Hurwitz-style root-limit lemma on `{z : ℂ | 0 < z.im}` proved via the maximum modulus
-principle: if a bounded-degree family `P : ℝ → Polynomial ℂ` has no roots in the open upper
-half-plane for `ε > 0` and converges coefficient-wise to a nonzero polynomial `P₀` as `ε → 0⁺`,
-then `P₀` also has no roots in the open upper half-plane. -/
-private theorem hurwitz_upperHalfPlane {P : ℝ → Polynomial ℂ} {P₀ : Polynomial ℂ} (D : ℕ)
-    (hdeg : ∀ ε > 0, (P ε).natDegree ≤ D) (hdeg₀ : P₀.natDegree ≤ D)
-    (hlim : ∀ k, Tendsto (fun ε => (P ε).coeff k) (𝓝[>] 0) (𝓝 (P₀.coeff k)))
-    (hno : ∀ ε > 0, ∀ s : ℂ, 0 < s.im → (P ε).eval s ≠ 0) (hP₀ : P₀ ≠ 0)
-    {z₀ : ℂ} (hz₀ : 0 < z₀.im) : P₀.eval z₀ ≠ 0 := by
-  intro hz0
-  have hrad : ∃ r ∈ Set.Ioo (0 : ℝ) z₀.im, ∀ s ∈ Metric.sphere z₀ r, P₀.eval s ≠ 0 := by
-    let bad : Set ℝ := (fun a : ℂ => dist a z₀) '' (P₀.roots.toFinset : Set ℂ)
-    have hfin : bad.Finite := (Finset.finite_toSet _).image _
-    have hinf : (Set.Ioo (0 : ℝ) z₀.im).Infinite := Set.Ioo_infinite hz₀
-    obtain ⟨r, hr_mem, hr_nbad⟩ := (hinf.sdiff hfin).nonempty
-    refine ⟨r, hr_mem, fun s hs hzero => hr_nbad ?_⟩
-    refine ⟨s, ?_, Metric.mem_sphere.1 hs⟩
-    exact Finset.mem_coe.2 (Multiset.mem_toFinset.2 ((Polynomial.mem_roots hP₀).2 hzero))
-  obtain ⟨r, ⟨hr_pos, hr_lt⟩, hne_sphere⟩ := hrad
-  have hne_sp : (Metric.sphere z₀ r).Nonempty :=
-    ⟨z₀ + (r : ℂ), by simp [Complex.norm_real, abs_of_pos hr_pos]⟩
-  obtain ⟨s_min, hs_min_mem, hs_min⟩ :=
-    (isCompact_sphere z₀ r).exists_isMinOn hne_sp (P₀.continuous.norm.continuousOn)
-  set m : ℝ := ‖P₀.eval s_min‖
-  have hm_pos : 0 < m := norm_pos_iff.2 (hne_sphere s_min hs_min_mem)
-  set M : ℝ := ‖z₀‖ + r
-  have heval_diff : ∀ ε > 0, ∀ s ∈ Metric.closedBall z₀ r,
-      ‖(P ε).eval s - P₀.eval s‖ ≤
-        ∑ k ∈ Finset.range (D + 1), ‖(P ε).coeff k - P₀.coeff k‖ * M ^ k := by
-    intro ε hε s hs
-    have hs_norm : ‖s‖ ≤ M := by
-      have hd : ‖s - z₀‖ ≤ r := by simpa [Metric.mem_closedBall, dist_eq_norm] using hs
-      calc ‖s‖ = ‖(s - z₀) + z₀‖ := by ring_nf
-        _ ≤ ‖s - z₀‖ + ‖z₀‖ := norm_add_le _ _
-        _ ≤ r + ‖z₀‖ := by linarith
-        _ = M := by ring
-    have hsub_deg : (P ε - P₀).natDegree ≤ D :=
-      (Polynomial.natDegree_sub_le _ _).trans (max_le (hdeg ε hε) hdeg₀)
-    have hsub_eval : (P ε).eval s - P₀.eval s =
-        ∑ k ∈ Finset.range (D + 1), ((P ε).coeff k - P₀.coeff k) * s ^ k := by
-      rw [← Polynomial.eval_sub, Polynomial.eval_eq_sum_range' (Nat.lt_succ_of_le hsub_deg)]
-      refine Finset.sum_congr rfl fun k _ => by rw [Polynomial.coeff_sub]
-    rw [hsub_eval]
-    calc ‖∑ k ∈ Finset.range (D + 1), ((P ε).coeff k - P₀.coeff k) * s ^ k‖
-        ≤ ∑ k ∈ Finset.range (D + 1), ‖((P ε).coeff k - P₀.coeff k) * s ^ k‖ := norm_sum_le _ _
-      _ = ∑ k ∈ Finset.range (D + 1), ‖(P ε).coeff k - P₀.coeff k‖ * ‖s‖ ^ k := by
-          refine Finset.sum_congr rfl fun k _ => by rw [norm_mul, norm_pow]
-      _ ≤ ∑ k ∈ Finset.range (D + 1), ‖(P ε).coeff k - P₀.coeff k‖ * M ^ k := by
-          refine Finset.sum_le_sum fun k _ =>
-            mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (norm_nonneg _) hs_norm k) (norm_nonneg _)
-  have htend : Tendsto
-      (fun ε => ∑ k ∈ Finset.range (D + 1), ‖(P ε).coeff k - P₀.coeff k‖ * M ^ k)
-      (𝓝[>] 0) (𝓝 0) := by
-    simpa only [Finset.sum_const_zero] using
-      tendsto_finsetSum (Finset.range (D + 1)) (a := fun _ => (0 : ℝ)) fun k _ => by
-        have hsub := (hlim k).sub (tendsto_const_nhds (x := P₀.coeff k))
-        have hk : Tendsto (fun ε => ‖(P ε).coeff k - P₀.coeff k‖) (𝓝[>] 0) (𝓝 0) := by
-          simpa only [sub_self, norm_zero] using hsub.norm
-        simpa only [zero_mul] using hk.mul_const (M ^ k)
-  have hev : ∀ᶠ ε in 𝓝[>] (0 : ℝ),
-      ∑ k ∈ Finset.range (D + 1), ‖(P ε).coeff k - P₀.coeff k‖ * M ^ k < m / 2 :=
-    htend.eventually (gt_mem_nhds (half_pos hm_pos))
-  obtain ⟨ε, hε_small, hε_pos⟩ := (hev.and self_mem_nhdsWithin).exists
-  have hball_im : ∀ s ∈ Metric.closedBall z₀ r, 0 < s.im := by
-    intro s hs
-    have hd : ‖s - z₀‖ ≤ r := by simpa [Metric.mem_closedBall, dist_eq_norm] using hs
-    have him : |s.im - z₀.im| ≤ r := by
-      calc |s.im - z₀.im| = |(s - z₀).im| := by simp
-        _ ≤ ‖s - z₀‖ := Complex.abs_im_le_norm _
-        _ ≤ r := hd
-    linarith [(abs_le.1 him).1]
-  have hne_ball : ∀ s ∈ Metric.closedBall z₀ r, (P ε).eval s ≠ 0 :=
-    fun s hs => hno ε hε_pos s (hball_im s hs)
-  have hdiff : DiffContOnCl ℂ (fun s => ((P ε).eval s)⁻¹) (Metric.ball z₀ r) := by
-    have hd : DifferentiableOn ℂ (fun s => ((P ε).eval s)⁻¹) (Metric.closedBall z₀ r) :=
-      fun s hs => ((P ε).differentiableAt.inv (hne_ball s hs)).differentiableWithinAt
-    rw [← closure_ball z₀ hr_pos.ne'] at hd
-    exact hd.diffContOnCl
-  have hfront : ∀ s ∈ frontier (Metric.ball z₀ r), ‖((P ε).eval s)⁻¹‖ ≤ (m / 2)⁻¹ := by
-    intro s hs
-    rw [frontier_ball z₀ hr_pos.ne'] at hs
-    have hs_cb : s ∈ Metric.closedBall z₀ r := Metric.sphere_subset_closedBall hs
-    have hdiff_lt : ‖(P ε).eval s - P₀.eval s‖ < m / 2 :=
-      (heval_diff ε hε_pos s hs_cb).trans_lt hε_small
-    have hm_le : m ≤ ‖P₀.eval s‖ := hs_min hs
-    have hnorm_ge : m / 2 ≤ ‖(P ε).eval s‖ := by
-      have htri := norm_sub_norm_le (P₀.eval s) ((P ε).eval s)
-      rw [norm_sub_rev] at htri
-      linarith
-    rw [norm_inv]
-    exact inv_anti₀ (half_pos hm_pos) hnorm_ge
-  have hmax := Complex.norm_le_of_forall_mem_frontier_norm_le Metric.isBounded_ball hdiff hfront
-    (by rw [closure_ball z₀ hr_pos.ne']; exact Metric.mem_closedBall_self hr_pos.le)
-  have hz0_lt : ‖(P ε).eval z₀‖ < m / 2 := by
-    have h := (heval_diff ε hε_pos z₀ (Metric.mem_closedBall_self hr_pos.le)).trans_lt hε_small
-    simpa [hz0] using h
-  have hpos_z0 : 0 < ‖(P ε).eval z₀‖ :=
-    norm_pos_iff.2 (hne_ball z₀ (Metric.mem_closedBall_self hr_pos.le))
-  rw [norm_inv] at hmax
-  have hge : m / 2 ≤ ‖(P ε).eval z₀‖ := by
-    have := inv_anti₀ (inv_pos.2 hpos_z0) hmax
-    simpa using this
-  linarith
 
 /-! ### Preservation of real stability under `p ↦ (finSuccEquiv ℝ n p).coeff 1` -/
 
@@ -386,7 +222,7 @@ private theorem rayPoly_ne_zero {n : ℕ} {q : MvPolynomial (Fin n) ℝ}
         fun j => (((w j).re + (w j).im * s : ℝ) : ℂ) := by
       funext j; push_cast; rfl
     rw [hpt]
-    exact aeval_ofReal_eq_eval _ _
+    exact (MvPolynomial.eval₂_comp (algebraMap ℝ ℂ) _ _).symm
   rw [hreal] at hev
   have hpos := eval_pos_of_coeff_nonneg hq hq0 hx
   exact hpos.ne' (Complex.ofReal_eq_zero.1 hev.symm)
@@ -438,8 +274,8 @@ private theorem coeff_sum_C_mul_rayPoly {n : ℕ}
 
 /-- Setting `X 0 = 0` preserves real stability for polynomials with nonnegative coefficients. -/
 private theorem isRealStable_coeff_zero {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
-    (hs : p.IsRealStable) (hnn : ∀ m, 0 ≤ p.coeff m) :
-    ((finSuccEquiv ℝ n p).coeff 0).IsRealStable := by
+    (hs : IsRealStable p) (hnn : ∀ m, 0 ≤ p.coeff m) :
+    IsRealStable ((finSuccEquiv ℝ n p).coeff 0) := by
   set q := (finSuccEquiv ℝ n p).coeff 0
   by_cases hq0 : q = 0
   · exact Or.inl hq0
@@ -487,16 +323,16 @@ private theorem isRealStable_coeff_zero {n : ℕ} {p : MvPolynomial (Fin (n + 1)
             simpa [zero_pow (Nat.succ_ne_zero k)] using ht.pow (k + 1)
           simpa only [zero_mul] using hpow.mul_const _
     simpa [q] using hzero_lim.add tendsto_const_nhds
-  have hne := hurwitz_upperHalfPlane p.totalDegree
-    (fun ε _ => natDegree_sum_C_mul_rayPoly_le p w F.natDegree _)
-    (rayPoly_coeff_finSuccEquiv_natDegree_le p w 0) hP_lim hP_no
-    (rayPoly_ne_zero hq_nn hq0 hw) (z₀ := Complex.I) (by simp)
+  have hne := Cslib.RealStable.polynomial_hurwitz_upperHalf
+    (rayPoly_ne_zero hq_nn hq0 hw)
+    (Filter.Eventually.of_forall fun _ => natDegree_sum_C_mul_rayPoly_le p w F.natDegree _)
+    hP_lim (eventually_nhdsWithin_of_forall hP_no) Complex.I (by simp)
   rwa [eval_rayPoly_I] at hne
 
 /-- The leading `X 0`-coefficient of a real-stable nonnegative-coefficient polynomial does not
 vanish on the open upper half-plane (when nonzero). -/
 private theorem leadingCoeff_finSuccEquiv_ne_zero {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
-    (hs : p.IsRealStable) (hnn : ∀ m, 0 ≤ p.coeff m) (hp0 : p ≠ 0)
+    (hs : IsRealStable p) (hnn : ∀ m, 0 ≤ p.coeff m) (hp0 : p ≠ 0)
     {w : Fin n → ℂ} (hw : ∀ j, 0 < (w j).im) :
     MvPolynomial.aeval w (finSuccEquiv ℝ n p).leadingCoeff ≠ 0 := by
   rcases hs with rfl | hs
@@ -566,17 +402,17 @@ private theorem leadingCoeff_finSuccEquiv_ne_zero {n : ℕ} {p : MvPolynomial (F
             simpa [zero_pow hsub_ne] using ht.pow (d - k)
           simpa only [zero_mul] using hpow.mul_const _
     simpa [c] using hzero_lim.add tendsto_const_nhds
-  have hne := hurwitz_upperHalfPlane p.totalDegree
-    (fun ε _ => natDegree_sum_C_mul_rayPoly_le p w d _)
-    (rayPoly_coeff_finSuccEquiv_natDegree_le p w d) hP_lim hP_no
-    (rayPoly_ne_zero hc_nn hc0 hw) (z₀ := Complex.I) (by simp)
+  have hne := Cslib.RealStable.polynomial_hurwitz_upperHalf
+    (rayPoly_ne_zero hc_nn hc0 hw)
+    (Filter.Eventually.of_forall fun _ => natDegree_sum_C_mul_rayPoly_le p w d _)
+    hP_lim (eventually_nhdsWithin_of_forall hP_no) Complex.I (by simp)
   rwa [eval_rayPoly_I] at hne
 
 /-- The partial derivative `pderiv 0 p` preserves real stability for polynomials with nonnegative
 coefficients. -/
 private theorem isRealStable_pderiv_zero {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
-    (hs : p.IsRealStable) (hnn : ∀ m, 0 ≤ p.coeff m) :
-    (pderiv 0 p).IsRealStable := by
+    (hs : IsRealStable p) (hnn : ∀ m, 0 ≤ p.coeff m) :
+    IsRealStable (pderiv 0 p) := by
   by_cases hpd : pderiv 0 p = 0
   · exact Or.inl hpd
   have hp0 : p ≠ 0 := by rintro rfl; exact hpd (map_zero _)
@@ -637,13 +473,13 @@ private theorem isRealStable_pderiv_zero {n : ℕ} {p : MvPolynomial (Fin (n + 1
       simp [mul_comm]
     rw [← hfin_eq, aeval_finSuccEquiv, hmap, Polynomial.derivative_map, Fin.cons_zero]
   rw [← hderiv_eval]
-  exact gaussLucas_upperHalfPlane hf_no hf_deriv_ne (hz 0)
+  exact Cslib.RealStable.gaussLucas_upperHalf hf_no hf_deriv_ne (hz 0)
 
 /-- The operator `p ↦ (finSuccEquiv ℝ n p).coeff 1` (i.e. `(∂p / ∂X_0)|_{X_0 = 0}`) preserves real
 stability for polynomials with nonnegative coefficients. -/
 theorem isRealStable_coeff_one_finSuccEquiv {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
-    (hs : p.IsRealStable) (hnn : ∀ m, 0 ≤ p.coeff m) :
-    ((finSuccEquiv ℝ n p).coeff 1).IsRealStable := by
+    (hs : IsRealStable p) (hnn : ∀ m, 0 ≤ p.coeff m) :
+    IsRealStable ((finSuccEquiv ℝ n p).coeff 1) := by
   have heq : (finSuccEquiv ℝ n p).coeff 1 = (finSuccEquiv ℝ n (pderiv 0 p)).coeff 0 := by
     ext m
     rw [finSuccEquiv_coeff_coeff, finSuccEquiv_coeff_coeff, coeff_pderiv]
@@ -660,13 +496,11 @@ theorem isRealStable_coeff_one_finSuccEquiv {n : ℕ} {p : MvPolynomial (Fin (n 
 /-- For a nonzero real-stable polynomial `p` with nonnegative coefficients and strictly positive
 `x : Fin n → ℝ`, the univariate slice `t ↦ p(t, x)` splits over `ℝ` with all roots nonpositive. -/
 private theorem slice_splits_nonpos_roots {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
-    (hs : p.IsRealStable) (hnn : ∀ m, 0 ≤ p.coeff m) (hp0 : p ≠ 0)
+    (hs : IsRealStable p) (hnn : ∀ m, 0 ≤ p.coeff m) (hp0 : p ≠ 0)
     {x : Fin n → ℝ} (hx : ∀ j, 0 < x j) :
     let g := Polynomial.map (MvPolynomial.eval x) (finSuccEquiv ℝ n p)
     g ≠ 0 ∧ g.Splits ∧ ∀ r ∈ g.roots, r ≤ 0 := by
   intro g
-  rcases hs with rfl | hs_ne
-  · exact absurd rfl hp0
   have hg_nn : ∀ k, 0 ≤ g.coeff k := fun k => by
     rw [Polynomial.coeff_map]
     exact eval_nonneg_of_coeff_nonneg (fun m => by rw [finSuccEquiv_coeff_coeff]; exact hnn _)
@@ -680,70 +514,13 @@ private theorem slice_splits_nonpos_roots {n : ℕ} {p : MvPolynomial (Fin (n + 
       · exact one_pos
       · exact hx
     linarith
-  set F := finSuccEquiv ℝ n p
-  set P₀ : Polynomial ℂ := g.map (algebraMap ℝ ℂ)
-  have hP₀_ne : P₀ ≠ 0 := Polynomial.map_ne_zero_iff Complex.ofReal_injective |>.2 hg_ne
-  let P : ℝ → Polynomial ℂ := fun ε =>
-    Polynomial.map
-      (MvPolynomial.aeval (fun j : Fin n => (x j : ℂ) + Complex.I * (ε : ℂ))).toRingHom F
-  have hP_deg : ∀ ε > 0, (P ε).natDegree ≤ F.natDegree := fun _ _ => Polynomial.natDegree_map_le
-  have hP0_deg : P₀.natDegree ≤ F.natDegree := by
-    calc P₀.natDegree ≤ g.natDegree := Polynomial.natDegree_map_le
-      _ ≤ F.natDegree := Polynomial.natDegree_map_le
-  have hP_no : ∀ ε > 0, ∀ t : ℂ, 0 < t.im → (P ε).eval t ≠ 0 := by
-    intro ε hε t ht
-    rw [← aeval_finSuccEquiv]
-    exact hs_ne _ (Fin.forall_iff_succ.2 ⟨ht, fun j => by simp [hε]⟩)
-  have hP_lim : ∀ k, Tendsto (fun ε => (P ε).coeff k) (𝓝[>] 0) (𝓝 (P₀.coeff k)) := by
-    intro k
-    have hPk : ∀ ε : ℝ, (P ε).coeff k =
-        MvPolynomial.aeval (fun j : Fin n => (x j : ℂ) + Complex.I * (ε : ℂ)) (F.coeff k) :=
-      fun ε => by simp [P, Polynomial.coeff_map]
-    have hP0k : P₀.coeff k = MvPolynomial.aeval (fun j : Fin n => (x j : ℂ)) (F.coeff k) := by
-      simp only [P₀, g, Polynomial.coeff_map]
-      exact (aeval_ofReal_eq_eval x (F.coeff k)).symm
-    simp_rw [hPk, hP0k]
-    have hcont : ∀ r : MvPolynomial (Fin n) ℝ, Continuous fun ε : ℝ =>
-        MvPolynomial.aeval (fun j : Fin n => (x j : ℂ) + Complex.I * (ε : ℂ)) r := by
-      intro r
-      induction r using MvPolynomial.induction_on with
-      | C a =>
-        simp only [aeval_C]
-        exact continuous_const
-      | add p q hp hq =>
-        simp only [map_add]
-        exact Continuous.add hp hq
-      | mul_X p j hp =>
-        simp only [map_mul, aeval_X]
-        exact Continuous.mul hp
-          (Continuous.add continuous_const
-            (Continuous.mul continuous_const Complex.continuous_ofReal))
-    have ht := ((hcont (F.coeff k)).tendsto 0).mono_left (nhdsWithin_le_nhds (s := Set.Ioi (0 : ℝ)))
-    simpa using ht
-  have hno_pos : ∀ t : ℂ, 0 < t.im → P₀.eval t ≠ 0 :=
-    fun t ht => hurwitz_upperHalfPlane F.natDegree hP_deg hP0_deg hP_lim hP_no hP₀_ne ht
-  have hroots_real : ∀ r ∈ P₀.roots, r ∈ (algebraMap ℝ ℂ).range := by
-    intro r hr
-    have hr0 : P₀.eval r = 0 := (Polynomial.mem_roots hP₀_ne).1 hr
-    have hle : r.im ≤ 0 := not_lt.1 fun hpos => hno_pos r hpos hr0
-    have hge : 0 ≤ r.im := by
-      by_contra hneg
-      push Not at hneg
-      have hconj_im : 0 < (starRingEnd ℂ r).im := by simp [hneg]
-      have hconj0 : P₀.eval (starRingEnd ℂ r) = 0 := by
-        have h1 : P₀.eval (starRingEnd ℂ r) = starRingEnd ℂ (P₀.eval r) := by
-          simp only [P₀, Polynomial.eval_map]
-          rw [Polynomial.hom_eval₂]
-          congr 1
-          ext a
-          simp
-        rw [h1, hr0, map_zero]
-      exact hno_pos _ hconj_im hconj0
-    have him0 : r.im = 0 := le_antisymm hle hge
-    exact ⟨r.re, Complex.ext rfl (by simp [him0])⟩
-  have hsplits : g.Splits :=
-    Polynomial.Splits.of_splits_map_of_injective Complex.ofReal_injective (IsAlgClosed.splits P₀)
-      hroots_real
+  have hg_eq : g = Cslib.RealStable.mvLine p 0 (Fin.cons 0 x) := by
+    refine Polynomial.funext fun t => ?_
+    rw [← eval_eq_eval_mv_eval' x t p, Cslib.RealStable.eval_mvLine]
+    refine congrArg (MvPolynomial.eval · p) (funext fun i => ?_)
+    cases i using Fin.cases <;> simp
+  have hsplits : g.Splits := hg_eq ▸ Cslib.RealStable.splits_of_upperHalf_ne_zero
+    (Cslib.RealStable.mvLine_upperHalf_ne_zero hs 0 (Fin.cons 0 x) (hg_eq ▸ hg_ne))
   refine ⟨hg_ne, hsplits, fun r hr => ?_⟩
   by_contra hpos
   push Not at hpos
@@ -881,7 +658,7 @@ private theorem univariate_gurvits {g : Polynomial ℝ} {m : ℕ} {c : ℝ}
 `n + 1` variables with nonnegative coefficients and `X 0`-degree at most `D ≥ 1`, differentiating in
 `X 0` and setting `X 0 = 0` multiplies the capacity by at least `((D - 1) / D) ^ (D - 1)`. -/
 theorem capacity_step_of_degree_le {n D : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
-    (hs : p.IsRealStable) (hnn : ∀ m, 0 ≤ p.coeff m) (hD1 : 1 ≤ D)
+    (hs : IsRealStable p) (hnn : ∀ m, 0 ≤ p.coeff m) (hD1 : 1 ≤ D)
     (hD : ∀ d, p.coeff d ≠ 0 → d 0 ≤ D) :
     (((D - 1 : ℕ) : ℝ) / (D : ℝ)) ^ (D - 1) * p.capacity ≤
       ((finSuccEquiv ℝ n p).coeff 1).capacity := by
@@ -929,7 +706,7 @@ theorem capacity_step_of_degree_le {n D : ℕ} {p : MvPolynomial (Fin (n + 1)) �
 `n + 1` variables with nonnegative coefficients, differentiating in `X 0` and setting `X 0 = 0`
 multiplies the capacity by at least `(n / (n + 1)) ^ n`. -/
 private theorem capacity_step {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
-    (hs : p.IsRealStable) (hnn : ∀ m, 0 ≤ p.coeff m) (hhom : p.IsHomogeneous (n + 1)) :
+    (hs : IsRealStable p) (hnn : ∀ m, 0 ≤ p.coeff m) (hhom : p.IsHomogeneous (n + 1)) :
     ((n : ℝ) / ((n + 1 : ℕ) : ℝ)) ^ n * p.capacity ≤
       ((finSuccEquiv ℝ n p).coeff 1).capacity := by
   simpa only [Nat.add_sub_cancel] using
@@ -946,7 +723,7 @@ degree-`n` real-stable polynomial `p` in `n` variables with nonnegative coeffici
 `(n! / n ^ n) * p.capacity ≤ p.coeff (1, …, 1)`. -/
 theorem factorial_div_pow_mul_capacity_le_coeff :
     ∀ {n : ℕ} {p : MvPolynomial (Fin n) ℝ},
-      p.IsRealStable → (∀ m, 0 ≤ p.coeff m) → p.IsHomogeneous n →
+      IsRealStable p → (∀ m, 0 ≤ p.coeff m) → p.IsHomogeneous n →
       ((n.factorial : ℝ) / (n : ℝ) ^ n) * p.capacity ≤
         p.coeff (Finsupp.equivFunOnFinite.symm fun _ => 1)
   | 0, p, _, hnn, _ => by
@@ -968,7 +745,7 @@ theorem factorial_div_pow_mul_capacity_le_coeff :
     simpa [h0eq] using hcap
   | n + 1, p, hs, hnn, hhom => by
     set q : MvPolynomial (Fin n) ℝ := (finSuccEquiv ℝ n p).coeff 1
-    have hq_rs : q.IsRealStable := isRealStable_coeff_one_finSuccEquiv hs hnn
+    have hq_rs : IsRealStable q := isRealStable_coeff_one_finSuccEquiv hs hnn
     have hq_nn : ∀ m, 0 ≤ q.coeff m := fun m => by
       rw [finSuccEquiv_coeff_coeff]; exact hnn _
     have hq_hom : q.IsHomogeneous n := by
@@ -1141,7 +918,7 @@ theorem rowLinearProd_coeff_ones {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
     rfl
 
 private theorem rowLinearProd_isRealStable {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ}
-    (hA : A ∈ doublyStochastic ℝ (Fin n)) : (rowLinearProd A).IsRealStable := by
+    (hA : A ∈ doublyStochastic ℝ (Fin n)) : IsRealStable (rowLinearProd A) := by
   refine Or.inr fun z hz => ?_
   rw [rowLinearProd, map_prod]
   refine Finset.prod_ne_zero_iff.2 fun i _ => ?_
@@ -1203,7 +980,8 @@ theorem factorial_div_pow_le_permanent {ι : Type*} [Fintype ι] [DecidableEq ι
   let e : ι ≃ Fin (Fintype.card ι) := Fintype.equivFin ι
   let B : Matrix (Fin (Fintype.card ι)) (Fin (Fintype.card ι)) ℝ := A.reindex e e
   have hB : B ∈ doublyStochastic ℝ (Fin (Fintype.card ι)) := reindex_mem_doublyStochastic hA
-  have hperm : B.permanent = A.permanent := Matrix.permanent_submatrix_equiv e.symm A
+  have hperm : B.permanent = A.permanent :=
+    Cslib.ForMathlib.Matrix.permanent_submatrix_equiv e.symm A
   rw [← hperm, ← rowLinearProd_coeff_ones B]
   have hgurv := MvPolynomial.factorial_div_pow_mul_capacity_le_coeff
     (rowLinearProd_isRealStable hB)

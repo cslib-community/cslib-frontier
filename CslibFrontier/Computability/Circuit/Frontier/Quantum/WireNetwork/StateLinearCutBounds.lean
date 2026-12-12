@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.O
 import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.Data.Fintype.Sum
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Single-cut transition-amplitude, phase-state fidelity, and linear synthesis bounds
@@ -109,8 +110,7 @@ private theorem exists_run_glue_cut_factorization {n N : ℕ}
     Finset.prod_congr rfl fun q _ => by
       rw [Quantum.glue_of_not e _ x₀ (fun i hi => q.property (heA ⟨i, hi⟩)),
         Quantum.glue_of_not e _ x₀ (fun i hi => q.property (heA ⟨i, hi⟩))]
-  rw [hcin, mul_comm _ c_inact, Finset.mul_sum]
-  exact Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [hcin]
 
 open Classical in
 private theorem signMatrix_quadForm_ofReal {n : ℕ} (Q : Matrix (Fin n) (Fin n) (ZMod 2))
@@ -373,14 +373,7 @@ theorem cutRank_linBlockMatrix_le_of_capped {n N : ℕ}
           ((∏ j : Y, if y_of_a a j && wP j then (-1 : ℂ) else 1) *
             (∏ j : ↥Yᶜ, if y_of_b b j && wPc j then (-1 : ℂ) else 1)) *
           ∑ τ : Ecut → Bool, Φ' (x_of_a a) wP τ * Ψ' (x_of_b b) wPc τ := by
-      dsimp only [Φ_lin, Ψ_lin]
-      simp_rw [Finset.sum_mul_sum]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun wP _ => ?_
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun wPc _ => ?_
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun _ _ => by ring
+      sum_ring [Φ_lin, Ψ_lin]
     have hprod_y (wP : Y → Bool) (wPc : ↥Yᶜ → Bool) :
         (∏ j : Y, if y_of_a a j && wP j then (-1 : ℂ) else 1) *
           (∏ j : ↥Yᶜ, if y_of_b b j && wPc j then (-1 : ℂ) else 1) =

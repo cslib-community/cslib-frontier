@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.CarrySave
 import CslibFrontier.Computability.Circuit.Simps
-import CslibFrontier.Foundations.Data.Nat.PowClog
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Symmetric functions in logarithmic depth
@@ -106,12 +106,7 @@ theorem size_symmetricDeMorganCircuit_le (k : ℕ) (g : ℕ → Bool) :
   have hF : (weightFormula k g).size < 2 ^ (1 + 2 * Nat.clog 2 (k + 1)) :=
     (Formula.size_lt_pow_depth (Formula.fanInAtMost_of_arity_le arity_le_two _) le_rfl).trans_le
       (Nat.pow_le_pow_right two_pos (depth_weightFormula_le k g))
-  have hpow : 2 ^ Nat.clog 2 (k + 1) ≤ 2 * k + 1 := by
-    have := Nat.pow_clog_lt_mul one_lt_two (n := k + 1) (by omega)
-    omega
-  have hF' : 2 ^ (1 + 2 * Nat.clog 2 (k + 1)) ≤ 2 * (2 * k + 1) ^ 2 := by
-    rw [pow_add, pow_mul', pow_one]
-    gcongr
+  have hF' : 2 ^ (1 + 2 * Nat.clog 2 (k + 1)) ≤ 2 * (2 * (k + 1)) ^ 2 := by nat_log
   have hmax : max 1 k ≤ k + 1 := max_le (by omega) (by omega)
   rw [symmetricDeMorganCircuit, Circuit.size_comp, Formula.size_toCircuit]
   have h1 : k * (40 * Nat.clog 2 (k + 1)) ≤ 40 * k * k := by nlinarith

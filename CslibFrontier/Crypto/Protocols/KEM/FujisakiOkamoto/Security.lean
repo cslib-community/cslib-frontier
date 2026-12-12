@@ -998,11 +998,9 @@ theorem succProbability_simFilterOwExperiment_le [Fintype M] [Nonempty M]
       (S.pke.cpaAdvantage (S.romFilterCpaReduction d A) : ℝ) +
         ((qG : ℝ) + qH) / Fintype.card M := by
   rw [← eval_cpaExperiment_romFilterCpaReduction_true (S := S) d A, ExplicitCoinPKE.cpaAdvantage,
-    Experiment.coe_advantage]
-  linarith [S.succProbability_romFilterCpaReduction_false_le d A hq hmsg,
-    neg_abs_le (Pr[S.pke.toPKE.cpaExperiment (fun _ _ _ => true)
-        (S.romFilterCpaReduction d A) false] -
-      Pr[S.pke.toPKE.cpaExperiment (fun _ _ _ => true) (S.romFilterCpaReduction d A) true])]
+    Experiment.advantage, Game.advantage_comm]
+  exact sub_le_iff_le_add.mp (Game.sub_le_coe_advantage_of_le le_rfl
+    (S.succProbability_romFilterCpaReduction_false_le d A hq hmsg))
 
 /-- **Final FO IND-CCA assembly from per-coin game hops and one-wayness**: if for each coin value
 `ω`, `game (A.run ω) b` is within `e₁` of `mid (A.run ω) b` for both bits `b`, and the challenge

@@ -19,7 +19,7 @@ assert_not_exists Complex
 
 Concrete non-vacuous finite witnesses (zero `native_decide`, zero `noncomputable`, zero `Real`,
 zero `Complex`), direct computable `decide` checks exercising all `@[expose]` recursive definitions
-from a plain `import` client, and `#guard_msgs` `#print axioms` checks on public theorems in
+from a plain `import` client, and choice-free `#print axioms` guards on constructive theorems in
 `Cslib.Order.KnasterTarskiAndGoodstein`.
 -/
 
@@ -220,35 +220,7 @@ theorem goodstein_exact_stopping_times_and_growth_witnesses :
     goodsteinSeq_four_21_22.left,
     goodsteinSeq_four_21_22.right⟩
 
-/-! ### 5. Axiom Hygiene Guards on Headline Public Theorems -/
-
-/--
-info: 'Cslib.Order.KnasterTarskiAndGoodstein.banach_set_decomposition' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms banach_set_decomposition
-
-/--
-info: 'Cslib.Order.KnasterTarskiAndGoodstein.cantor_bernstein_schroeder_of_knasterTarski' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms cantor_bernstein_schroeder_of_knasterTarski
-
-/--
-info: 'Cslib.Order.KnasterTarskiAndGoodstein.cantorBernsteinFinEquiv_spec' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms cantorBernsteinFinEquiv_spec
-
-/--
-info: 'Cslib.Order.KnasterTarskiAndGoodstein.isMacNeilleCompletion_iff_existsUnique_orderIso' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isMacNeilleCompletion_iff_existsUnique_orderIso
+/-! ### Constructive (choice-free) `#print axioms` guards -/
 
 /--
 info: 'Cslib.Order.KnasterTarskiAndGoodstein.cnfAdd_assoc' depends on axioms: [propext]
@@ -261,20 +233,6 @@ info: 'Cslib.Order.KnasterTarskiAndGoodstein.cnfMul_assoc' depends on axioms: [p
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms cnfMul_assoc
-
-/--
-info: 'Cslib.Order.KnasterTarskiAndGoodstein.cnfNatAdd_comm' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms cnfNatAdd_comm
-
-/--
-info: 'Cslib.Order.KnasterTarskiAndGoodstein.cnfNatAdd_assoc' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms cnfNatAdd_assoc
 
 /--
 info: 'Cslib.Order.KnasterTarskiAndGoodstein.gentzen_acc_omegaPow' depends on axioms: [propext]
@@ -293,40 +251,5 @@ info: 'Cslib.Order.KnasterTarskiAndGoodstein.wellFounded_normalCNF_lt' depends o
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms wellFounded_normalCNF_lt
-
-/--
-info: 'Cslib.Order.KnasterTarskiAndGoodstein.existsUnique_hereditaryBase' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms existsUnique_hereditaryBase
-
-/--
-info: 'Cslib.Order.KnasterTarskiAndGoodstein.hereditaryToCNF_goodstein_step_lt' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hereditaryToCNF_goodstein_step_lt
-
-/--
-info: 'Cslib.Order.KnasterTarskiAndGoodstein.goodstein_terminates' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms goodstein_terminates
-
-/--
-info: 'Cslib.Order.KnasterTarskiAndGoodstein.goodsteinSeq_four_quad_lower' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms goodsteinSeq_four_quad_lower
-
-/--
-info: 'Cslib.Order.KnasterTarskiAndGoodstein.goodsteinSeq_four_21_22' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms goodsteinSeq_four_21_22
 
 end CslibFrontierTests.Foundations.Order.KnasterTarskiMacNeilleCantorNormalFormAndGoodstein

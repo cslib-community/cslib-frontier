@@ -7,16 +7,22 @@ Authors: viniciusdepadua
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Computability.TuringJump
+public import CslibFrontier.Foundations.Computability.KleenePostJump
 public import Mathlib.Computability.RE
 import CslibFrontier.Foundations.Computability.ComputablePred
+import CslibFrontier.Foundations.Computability.RecursiveInSmn
 import CslibFrontier.Foundations.Data.BitString.Primrec
 import Mathlib.Topology.Compactness.Compact
 import Mathlib.Topology.Constructions
 import Mathlib.Topology.Order
 
 /-!
-# The low basis theorem
+# The Turing jump and the low basis theorem
+
+The Turing jump `g'` (`Nat.RecursiveIn.jump`) of an oracle `g : ℕ →. ℕ` is the diagonal halting
+set relative to `g`: the indices `e` such that the oracle code numbered `e` halts on input `e`
+relative to `g`. The unrelativized diagonal halting set `∅'` (`Nat.RecursiveIn.KleenePost.halting`)
+reduces to every jump (`Nat.RecursiveIn.halting_le_jump`).
 
 **The Jockusch–Soare low basis theorem.** Every computable, prefix-closed, infinite binary tree
 `T : Set (List Bool)` has an infinite path `x : ℕ → Bool` that is *low*: its Turing jump `x'` is
@@ -57,7 +63,7 @@ oracle prefix `σ`. A finite list `b` of decisions determines the subtree of the
 the subtree obtained by also forcing `e` to diverge is infinite; it records `true` if so and `false`
 otherwise, and each stage's tree stays infinite. This question is `Π⁰₁`: its failure, some length at
 which none of the listed strings (`Cslib.BitString.enumList`) is a node, is r.e.
-(`ComputablePred.rePred_exists`). So `∅'` answers it
+(`Cslib.ForMathlib.ComputablePred.rePred_exists`). So `∅'` answers it
 (`Nat.RecursiveIn.KleenePost.exists_primrec_dom_iff_mem_halting`), and the whole sequence of
 decisions is computable from `∅'`. The stage trees decrease, so by compactness of Cantor space some
 `x` is a path of all of them. If stage `e` recorded `true`, no prefix of `x` makes `e` converge, so
@@ -65,8 +71,13 @@ decisions is computable from `∅'`. The stage trees decrease, so by compactness
 prefix of `x`, makes `e` converge, so `e ∈ x'`. Hence `x'` is read off the decisions, and
 `x' ≤ᵀ ∅'`.
 
+## Main definitions
+
+* `Nat.RecursiveIn.jump`: the Turing jump of an oracle.
+
 ## Main results
 
+* `Nat.RecursiveIn.halting_le_jump`: `∅' ≤ᵀ g'` for every oracle `g`.
 * `Nat.RecursiveIn.exists_path_jump_turingEquivalent_halting`: the low basis theorem.
 
 ## References
@@ -83,6 +94,44 @@ open scoped Computability
 namespace Nat.RecursiveIn
 
 open Code
+
+section TuringJump
+
+open KleenePost
+
+/-- The Turing jump `g'` of an oracle `g`: the indices `e` such that the oracle code numbered `e`
+halts on input `e` relative to `g`. -/
+@[expose]
+def jump (g : ℕ →. ℕ) : Set ℕ := {e | (eval g (ofNat Code e) e).Dom}
+
+/-- `∅'` reduces to the jump of every oracle: `halting ≤ᵀ g'`, as characteristic functions. An
+ordinary code `c` is sent to the oracle code that ignores both its input and the oracle and runs
+`c` on `c`; this map is primitive recursive. -/
+theorem halting_le_jump (g : ℕ →. ℕ) :
+    (fun n => halting.indicator 1 n : ℕ → ℕ) ≤ᵀ (fun n => (jump g).indicator 1 n : ℕ → ℕ) := by
+  have hpart : Nat.Partrec fun p : ℕ =>
+      Nat.Partrec.Code.eval (ofNat Nat.Partrec.Code p.unpair.1) p.unpair.1 :=
+    Partrec.nat_iff.1 <| Nat.Partrec.Code.eval_part.comp
+      ((Computable.ofNat Nat.Partrec.Code).comp (Computable.fst.comp Computable.unpair))
+      (Computable.fst.comp Computable.unpair)
+  obtain ⟨d, hd⟩ := Nat.Partrec.Code.exists_code.1 hpart
+  let K : ℕ → ℕ := fun c => encode (curry (ofPartrec d) c)
+  have hK : Nat.Primrec K := Primrec.nat_iff.1 <|
+    _root_.Primrec.encode.comp (primrec₂_curry.comp (_root_.Primrec.const _) _root_.Primrec.id)
+  have hmem : ∀ c, K c ∈ jump g ↔ c ∈ halting := fun c => by
+    simp only [jump, halting, Set.mem_ofPred_eq, K, ofNat_encode, eval_curry, eval_ofPartrec, hd,
+      unpair_pair]
+  refine RecursiveIn.iff_nat.2 <| ((Nat.RecursiveIn.oracle _ rfl).comp hK.recursiveIn).of_eq
+    fun c => ?_
+  change (Part.some (K c)).bind (fun n => Part.some ((jump g).indicator 1 n)) =
+    Part.some (halting.indicator 1 c)
+  rw [Part.bind_some]
+  by_cases hc : c ∈ halting
+  · rw [Set.indicator_of_mem ((hmem c).2 hc), Set.indicator_of_mem hc, Pi.one_apply,
+      Pi.one_apply]
+  · rw [Set.indicator_of_notMem (mt (hmem c).1 hc), Set.indicator_of_notMem hc]
+
+end TuringJump
 
 namespace LowBasis
 
@@ -270,7 +319,7 @@ private theorem computablePred_node (hT : ComputablePred (· ∈ T)) :
   open _root_.Primrec in
   have hdiv : PrimrecPred fun x : (List Bool × List Bool) × ℕ => conv x.2 x.1.2 = false :=
     PrimrecRel.comp _root_.Primrec.eq (primrec_conv.comp snd (snd.comp fst)) (const false)
-  refine ((hT.comp Computable.snd).and <| ComputablePred.forall_lt
+  refine (Cslib.ForMathlib.ComputablePred.and (hT.comp Computable.snd) <| ComputablePred.forall_lt
     (p := fun q i => q.1[i]? = some true → conv i q.2 = false)
     (hforced.computablePred.imp hdiv.computablePred)
     (Computable.list_length.comp Computable.fst)).of_eq fun q => and_congr_right fun _ => ?_
@@ -287,7 +336,7 @@ private theorem exists_primrec_infinite_iff (hT : ComputablePred (· ∈ T)) :
       (Computable.fst.comp Computable.fst) (Computable.const [true])).pair Computable.snd
   have hre : REPred fun b : List Bool =>
       ∃ k, ¬∃ σ ∈ Cslib.BitString.enumList k, Node T (b ++ [true]) σ :=
-    ComputablePred.rePred_exists (p := fun b k =>
+    Cslib.ForMathlib.ComputablePred.rePred_exists (p := fun b k =>
       ¬∃ σ ∈ Cslib.BitString.enumList k, Node T (b ++ [true]) σ)
       (ComputablePred.exists_mem_list hnode
         (Cslib.BitString.primrec_enumList.to_comp.comp Computable.snd)).not

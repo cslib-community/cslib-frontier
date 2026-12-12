@@ -7,19 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Crypto.Computational.GGM.Hybrid
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Eager
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Computability.Probabilistic.Memoize
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -120,8 +114,7 @@ theorem isPPTOn_expansionOracle {α : Type} {input : α ↪ List Bool}
     IsPPTOn input (encProd encBits cacheEncoding) (fun a =>
       expansionOracle generator (sample a) (width a) (depth a) (query a) (cache a)) := by
   have := computableInPolyTime_eval hgenerator
-  unfold expansionOracle cacheEncoding
-  fun_prop
+  realize_ppt [expansionOracle, cacheEncoding]
 
 /-- A complete adaptive expansion game is strict PPT, uniformly in the captured parameters and
 sampler. The public local contracts account for the clock, replies and full cache growth. -/
@@ -212,7 +205,7 @@ theorem expansionGame_generated (generator : List Bool → List Bool)
 
 /-- The eager proof game samples every prefix label before running the client. -/
 private noncomputable def prefixTableGame (n depth width : ℕ)
-    (respond : List Bool → List Bool → List Bool) (program : WordOracleComp Unit Bool) :
+    (respond : List Bool → List Bool → List Bool) (program : FunctionOracleComp Unit Bool) :
     ProbComp Bool := do
   let table ← ProbComp.uniform (BitString depth → BitString width)
   OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin (fun request =>
@@ -220,7 +213,7 @@ private noncomputable def prefixTableGame (n depth width : ℕ)
       (List.ofFn (table (BitString.ofList depth (request.2.take depth)))) else []))) program
 
 private theorem prefix_eager (n depth width : ℕ) (hdepth : depth ≤ n)
-    (respond : List Bool → List Bool → List Bool) (program : WordOracleComp Unit Bool) :
+    (respond : List Bool → List Bool → List Bool) (program : FunctionOracleComp Unit Bool) :
     ProbComp.eval (prefixTableGame n depth width respond program) =
       ((OracleComp.interpret (OracleComp.sumHandler
         (fun k => StateT.lift (ProbComp.unifOracle k)) (fun request cache =>

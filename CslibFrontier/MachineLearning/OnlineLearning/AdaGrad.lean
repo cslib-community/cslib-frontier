@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.MachineLearning.OnlineLearning.DynamicRegret
 public import Mathlib.Analysis.InnerProductSpace.PiL2
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -489,16 +490,7 @@ theorem adaGradDiag_regret_le {ι : Type*} [Fintype ι] {K : Set (EuclideanSpace
           ∑ i : ι, (D i) ^ 2 / (2 * γ) * √(s (m + 1) i) :=
       calc _ = ∑ i : ι, (1 / 2) * (w 0 i * (u i - x 0 i) ^ 2) +
               ∑ i : ι, (1 / 2) * ∑ t ∈ range m,
-                (w (t + 1) i - w t i) * (u i - x (t + 1) i) ^ 2 := by
-            rw [mul_sum]
-            congr 1
-            trans ∑ t ∈ range m, ∑ i : ι,
-                (1 / 2) * ((w (t + 1) i - w t i) * (u i - x (t + 1) i) ^ 2)
-            · exact sum_congr rfl fun t _ => by
-                rw [← mul_sub, ← sum_sub_distrib, mul_sum]
-                exact sum_congr rfl fun i _ => by ring
-            · rw [sum_comm]
-              exact sum_congr rfl fun i _ => (mul_sum ..).symm
+                (w (t + 1) i - w t i) * (u i - x (t + 1) i) ^ 2 := by sum_ring
         _ ≤ ∑ i : ι, (1 / 2) * (w 0 i * (D i) ^ 2) +
               ∑ i : ι, (1 / 2) * ∑ t ∈ range m, (w (t + 1) i - w t i) * (D i) ^ 2 :=
             add_le_add
@@ -519,13 +511,8 @@ theorem adaGradDiag_regret_le {ι : Type*} [Fintype ι] {K : Set (EuclideanSpace
       calc (1 / 2) * ∑ t ∈ range (m + 1), (dual t (grad t (x t))) ^ 2
           = ∑ i : ι, (γ / 2) * ∑ t ∈ range (m + 1), (grad t (x t) i) ^ 2 / √(s (t + 1) i) := by
             rw [sum_congr rfl fun t _ => sq_sqrt (sum_nonneg fun i _ =>
-              div_nonneg (sq_nonneg _) (hw_nn t i)), sum_comm, mul_sum]
-            refine sum_congr rfl fun i _ => ?_
-            rw [mul_sum, mul_sum]
-            exact sum_congr rfl fun t _ => by
-              dsimp only [w]
-              rw [div_div_eq_mul_div]
-              ring
+              div_nonneg (sq_nonneg _) (hw_nn t i))]
+            sum_ring [w, div_div_eq_mul_div]
         _ ≤ ∑ i : ι, γ * (√(s (m + 1) i) - √ε) := sum_le_sum fun i _ => by
             have hcs := sum_div_sqrt_cumsum_le (a := fun t => (grad t (x t) i) ^ 2)
               (fun _ => sq_nonneg _) hε (m + 1)
@@ -534,9 +521,7 @@ theorem adaGradDiag_regret_le {ι : Type*} [Fintype ι] {K : Set (EuclideanSpace
     have hrhs : ∑ i : ι, (D i) ^ 2 / (2 * γ) * √(s (m + 1) i) +
         ∑ i : ι, γ * (√(s (m + 1) i) - √ε) =
         ∑ i : ι, ((D i) ^ 2 / (2 * γ) + γ) * √(s (m + 1) i) - γ * (Fintype.card ι : ℝ) * √ε := by
-      simp only [mul_sub, add_mul, sum_sub_distrib, sum_add_distrib, sum_const, card_univ,
-        nsmul_eq_mul]
-      ring
+      sum_ring [mul_sub]
     linarith
 
 /-- **Optimally scaled general diagonal `AdaGrad` on an `ℓ∞`-bounded convex domain**: whenever

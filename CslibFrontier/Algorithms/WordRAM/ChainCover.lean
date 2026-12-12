@@ -10,12 +10,12 @@ module
 public import CslibFrontier.Algorithms.Lean.MaxFlow.ChainCover
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Computability.WordRAM.Allocation
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
-import Mathlib.Tactic.Linarith
 
 /-!
 # Dilworth minimum chain cover and maximum antichain on the word RAM
@@ -133,12 +133,7 @@ theorem antichainList_ofEnum {α : Type*} {n : ℕ} [LT α] [DecidableLT α] (e 
 theorem length_antichainList_ofEnum {α : Type*} {n : ℕ} [LT α] [DecidableLT α] (e : Fin n ≃ α) :
     (ofEnum e).antichainList.length = (minChainCover e).antichain.card := by
   rw [antichainList_ofEnum, List.length_map]
-  have hnd : ((List.finRange n).filter fun i => decide (i ∈ (minChainCover e).antichain)).Nodup :=
-    (List.nodup_finRange n).filter _
-  rw [← List.toFinset_card_of_nodup hnd]
-  congr 1
-  ext i
-  simp
+  exact ((List.nodup_finRange n).filter _).length_eq_card_of_mem_iff fun i => by simp
 
 theorem encode_length (inst : PosetInstance) :
     inst.encode.length = 1 + inst.n * inst.n := by
@@ -373,7 +368,6 @@ private theorem exec_scatterRowMateCode {w bOff : ℕ} (inst : PosetInstance)
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) (by decide) hone (by rw [hmlR, hrmR]; fits) (by rw [hrmR]; fits)
     exact ⟨y, hrmR ▸ he.within, by rw [hmem, hmlR, hrmR]⟩
-  refine WP.exists_execWithin ?_
   wram_exec * [scatterRowMateCode]
   wram_call hfill framed with v₁ m₁ rfl
   wram_exec *
@@ -548,7 +542,6 @@ private theorem exec_chainLabelsTail {w : ℕ} (inst : PosetInstance)
   have hzero : y.regs zero = 0 := hby.hzero
   have hmlR : y.regs bMLReg = bML := hbML ▸ hby.hbML
   have houtR : y.regs outBase = bOut := hbOut ▸ hby.houtBase
-  refine WP.exists_execWithin ?_
   wram_exec * [chainLabelsTail]
   wram_call (exec_scatterRowMateCode inst (posetLoopRes inst).mate hM y hby hmate_y hfit_all)
     framed with v₁ m₁ hrow
@@ -676,7 +669,6 @@ private theorem exec_maxAntichainTail {w : ℕ} (inst : PosetInstance)
   have hcolR : y.regs bColMateReg = bCol := hbCol ▸ hby.hbColMate
   have hdistR : y.regs bDistReg = bCol + inst.n + inst.n := hbCol ▸ hby.hbDist
   have houtR : y.regs outBase = bOut := hbOut ▸ hbCol ▸ hby.houtBase
-  refine WP.exists_execWithin ?_
   wram_exec * [maxAntichainTail]
   wram_fold (fun rest z => z.regs idx + rest.length = inst.n ∧
       z.regs acc = (ac (z.regs idx)).length ∧ Block.HoldsList (bOut + 1) (ac (z.regs idx)) z.mem ∧

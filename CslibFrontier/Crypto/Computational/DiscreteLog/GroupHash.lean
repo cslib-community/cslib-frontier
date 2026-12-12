@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.PedersenCommitment
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
@@ -241,19 +241,18 @@ theorem succProbability_collisionGameFor_groupHash_le_discreteLogGame
         adversary n) ≤
       Game.succProbability
         (F.discreteLogGame setup (F.groupHashToDLAdversary blockLen adversary) n) := by
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
   dsimp only [collisionGameFor, Game.withSetup, collisionExperiment, groupHashSetup,
     discreteLogGame, groupHashToDLAdversary,
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  refine PMF.bind_apply_mono_on_support (setup n) true fun d hd =>
-    PMF.bind_apply_mono_on_support _ true fun α _ =>
-      PMF.bind_apply_mono_on_support _ true fun pair _ => ?_
+  refine Game.succProbability_bind_mono_on_support (setup n) fun d hd =>
+    Game.succProbability_bind_mono_on_support _ fun α _ =>
+      Game.succProbability_bind_mono_on_support _ fun pair _ => ?_
   by_cases hcoll : isCollisionFor (Param := F.Desc × List Bool) (Digest := fun _ => List Bool)
       (F.groupHash blockLen) (F.validGroupHashInput blockLen)
       n (d, F.encode d (α • F.generator d)) pair.1 pair.2 = true
   · simp [hcoll, F.extractNat_eq_of_isCollisionFor_groupHash blockLen n d α (hsize d hd) hcoll]
-  · simp [Bool.eq_false_iff.mpr hcoll]
+  · simp [Game.succProbability, Bool.eq_false_iff.mpr hcoll]
 
 /-- `groupHashToDLAdversary` is uniform strict PPT whenever `blockLen` is computable in polynomial
 time in unary and `adversary` is uniform strict PPT. -/

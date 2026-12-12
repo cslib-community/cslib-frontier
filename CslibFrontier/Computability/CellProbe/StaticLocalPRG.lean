@@ -17,17 +17,9 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Logic.Function.DependsOn
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.Data.ZMod.Basic
 import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Static Deterministic Cell-Probe Schemes, Local-Map Duality, and Space Lower Bounds
@@ -730,7 +722,7 @@ theorem staticScheme_pigeonhole_space_lb {D Q A : Type} [Fintype D] [DecidableEq
     _ = (2 ^ w) ^ S := by rw [Finset.card_univ, card_mem]
 
 /-- When `f : D → Q → A` is injective, pigeonhole gives `Fintype.card D ≤ (2 ^ w) ^ S`
-(equivalently `Nat.clog (2 ^ w) (Fintype.card D) ≤ S`). -/
+(equivalently `Nat.clog (2 ^ w) (Fintype.card D) ≤ S` for `w ≥ 1`). -/
 theorem staticScheme_pigeonhole_of_injective {D Q A : Type} [Fintype D] {S w : ℕ}
     (P : StaticScheme D Q A S w) {f : D → Q → A} (hsol : P.Solves f)
     (hinj : Function.Injective f) :
@@ -1042,7 +1034,8 @@ private def edgeEnds {D : Type} {N S : ℕ}
     (P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2) (q : Fin N) : Finset (Fin S) :=
   {P.cells q ⟨0, by decide⟩, P.cells q ⟨1, by decide⟩}
 
-/-- Degree of cell `v` in edge multiset `E` (counting incident non-loop edges). -/
+/-- Number of edges in `E` incident to `v` (callers pass loop-free edge sets, where this is the
+multigraph degree of `v`). -/
 private def cellDeg {D : Type} {N S : ℕ}
     (P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2) (E : Finset (Fin N)) (v : Fin S) : ℕ :=
   (E.filter fun q => v ∈ edgeEnds P q).card
@@ -1144,7 +1137,8 @@ private def inducedEdges
     (E' : Finset (Fin N)) (B : Finset (Fin S)) : Finset (Fin N) :=
   E'.filter fun q => edgeEnds P q ⊆ B
 
-/-- Boundary edges leaving `B`: `∂(B) = {q ∈ E' | (edgeEnds P q ∩ B).card = 1}`. -/
+/-- Boundary edges leaving `B` (for loop-free `E'`,
+`∂(B) = {q ∈ E' | (edgeEnds P q ∩ B).card = 1}`). -/
 private def boundaryEdges
     (P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2)
     (E' : Finset (Fin N)) (B : Finset (Fin S)) : Finset (Fin N) :=
@@ -1201,21 +1195,9 @@ private theorem exists_bfs_parent
     (r : ℕ) {u : Fin S} (hu : u ∈ bfsBall P E' v₀ r) (hne : u ≠ v₀) :
     ∃ d < r, u ∈ bfsBall P E' v₀ (d + 1) ∧ u ∉ bfsBall P E' v₀ d ∧
       ∃ q ∈ E', ∃ w ∈ bfsBall P E' v₀ d, edgeEnds P q = {u, w} := by
-  classical
   let B := bfsBall P E' v₀
-  have hex : ∃ k, u ∈ B k := ⟨r, hu⟩
-  let d₁ := Nat.find hex
-  have hd₁_mem : u ∈ B d₁ := Nat.find_spec hex
-  have hd₁_le : d₁ ≤ r := Nat.find_min' hex hu
-  have hd₁_pos : 0 < d₁ := by
-    by_contra h0
-    have hd0 : d₁ = 0 := by omega
-    rw [hd0] at hd₁_mem
-    exact hne (Finset.mem_singleton.mp hd₁_mem)
-  set d := d₁ - 1
-  have hd_succ : d + 1 = d₁ := by omega
-  have hu_not : u ∉ B d := Nat.find_min hex (by omega)
-  rw [← hd_succ] at hd₁_mem
+  obtain ⟨d, -, hdr, hu_not, hd₁_mem⟩ := Nat.exists_not_and_succ (P := fun k => u ∈ B k)
+    (Nat.zero_le r) (fun h => hne (Finset.mem_singleton.mp h)) hu
   have hmem_new :
       u ∈ (E'.filter fun q => (edgeEnds P q ∩ B d).Nonempty).biUnion (edgeEnds P) := by
     rcases Finset.mem_union.mp hd₁_mem with h | h

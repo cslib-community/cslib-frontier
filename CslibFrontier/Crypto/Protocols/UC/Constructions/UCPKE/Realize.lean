@@ -173,7 +173,7 @@ private theorem advantage_pkeProtocol_eq_cca2 {E : WordPKEScheme} (hLeak : E.Lea
           adv true κ).eval := by
   let LH : EnvParam → ℕ := fun e => max (LR e) (LI e)
   let Z' := absorbAdversary C A Z
-  let prog : ℕ × List Bool → WordOracleComp pkeExecWire.Channel Bool :=
+  let prog : ℕ × List Bool → FunctionOracleComp pkeExecWire.Channel Bool :=
     fun p => (Z' p.1 p.2).lowerWith pkeExecWire (LH ⟨p.1, 0, p.2⟩)
   have hreal : Computational.sampled (exec (pkeProtocol E) A C Z) draw κ =
       hybridWordGame E C draw clk machine 0 κ := by
@@ -404,13 +404,9 @@ the group-description selector `d` is computable in polynomial time. -/
 theorem cramerShoupWordPKEScheme_leakagePPT {F : DecodablePrimeOrderGroupFamily}
     (H : F.withKey.Desc × List Bool → List Bool) {d : ℕ → F.Desc} (keyLen : ℕ → ℕ)
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    (cramerShoupWordPKEScheme F H d keyLen).LeakagePPT :=
-  ⟨F.computableInPolyTime_isElem.comp
-     ((hd.comp (ComputableInPolyTime.fst encUnary encBits)).prod
-       (ComputableInPolyTime.snd encUnary encBits)),
-   (F.computableInPolyTime_generator.comp hd).comp (ComputableInPolyTime.fst encUnary encBits),
-   fun n _ _ => (F.isElem_eq_true_iff (d n) _).mpr ⟨F.generator (d n), rfl⟩,
-   fun _ _ _ => rfl⟩
+    (cramerShoupWordPKEScheme F H d keyLen).LeakagePPT := by
+  exact ⟨by realize_ppt [cramerShoupWordPKEScheme], by realize_ppt [cramerShoupWordPKEScheme],
+    fun n _ _ => (F.isElem_eq_true_iff (d n) _).mpr ⟨F.generator (d n), rfl⟩, fun _ _ _ => rfl⟩
 
 /-- Perfect decryption correctness (`WordPKEScheme.Correct`) for `cramerShoupWordPKEScheme` on all
 supported keys and valid encoded group elements. -/
@@ -478,8 +474,7 @@ theorem emulatesOn_cramerShoup_admissibleTesters {F : DecodablePrimeOrderGroupFa
         (fun n _ => F.encode (d n) (F.generator (d n)))).toProtocol := by
   let E := cramerShoupWordPKEScheme F H d keyLen
   have hinv : Negligible fun n => (1 / F.order (d n) : ℝ≥0) := by
-    refine hDDH.negligible_expected_inv_order.congr fun n => ?_
-    simp [PMF.pure_apply, one_div]
+    simpa only [one_div] using hDDH.negligible_inv_order
   have hCCA := DecodablePrimeOrderGroupFamily.DDH.indcca2On_cramerShoup
     hH hd hkeyLen hDDH hCR (fun n => (F.prime_order (d n)).pos) (fun _ => le_rfl) hinv
   have hval : E.validPair = F.cramerShoupValid d := by

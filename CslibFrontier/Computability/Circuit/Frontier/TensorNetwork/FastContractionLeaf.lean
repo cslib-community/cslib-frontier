@@ -14,6 +14,7 @@ import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # The leaves of the fast contraction algorithm
@@ -102,14 +103,8 @@ theorem scale_add_prec_add_length_fl_le (x : Call T) :
     x.scale + x.prec + x.fl.length ≤ (encCall encT x).length := by
   have h := length_le_length_encList encNat x.fl
   obtain ⟨⟨s, d, b, p, fl, r⟩, D⟩ := x
-  enc_len [Call.scale, Call.prec, Call.fl, encCall, encParams] at h ⊢
-
-/-- The network of a call is at most its encoded length. -/
-theorem length_net_le (x : Call T) :
-    (DescribedNetwork.encDescribed (VertexDesc.enc encT) x.net).length ≤
-      (encCall encT x).length := by
-  obtain ⟨p, D⟩ := x
-  enc_len [Call.net, encCall]
+  enc_len [Call.scale, Call.prec, Call.fl, encCall_apply, encCallFields, encParams_apply,
+    encParamsFields] at h ⊢
 
 /-- A vertex of a call is at most its encoded length. -/
 theorem length_vertex_le {x : Call T} {v : List ℕ × VertexDesc T}
@@ -121,14 +116,14 @@ theorem length_vertex_le {x : Call T} {v : List ℕ × VertexDesc T}
     change _ ≤ (encProd encUnary (encList (encProd (encList encNat) (VertexDesc.enc encT)))
       (x.net.numEdges, x.net.vertices)).length
     enc_len
-  have h3 := length_net_le encT x
+  have h3 := encCall_net_length_le encT x
   omega
 
 /-- The number of vertices of a call is at most its encoded length. -/
 theorem length_vertices_le (x : Call T) :
     x.net.vertices.length ≤ (encCall encT x).length := by
   have h := DescribedNetwork.length_numEdges_vertices_le (encT := VertexDesc.enc encT) x.net
-  have h3 := length_net_le encT x
+  have h3 := encCall_net_length_le encT x
   omega
 
 end Lengths
@@ -463,7 +458,7 @@ theorem leafCertificate_le
 `2 ^ a` and distinct among its row ports. So it has at most `2 ^ (⌊log₂ s⌋ / 32768) p` target modes
 and at most `2 ^ (⌊log₂ s⌋ / 32768)` row ports (`modes_le_of_packetShape`,
 `rowPorts_le_of_packetShape`). -/
-def PacketShape (x : Call T) : Prop :=
+@[expose] def PacketShape (x : Call T) : Prop :=
   ∀ v ∈ x.net.vertices, ∀ d : PacketDesc, v.2 = .inr d →
     d.ctx.i < d.ctx.a ∧ d.ctx.a ≤ Nat.log 2 x.scale / 32768 ∧
       d.ctx.tiles = 2 ^ (d.ctx.i + 1) ∧ d.ctx.nb ≤ x.prec ∧
@@ -554,13 +549,11 @@ theorem rowPorts_le_of_packetShape {x : Call T} (hs : PacketShape x) {v : List �
   · obtain ⟨-, h2, -, -, h5, h6⟩ := hs v hv d hd
     simp only [VertexDesc.rowPorts, sidePorts, List.length_map, beq_true]
     rw [List.length_filter_range_getD d.ports (false, 0) (·.1)]
-    have hsub : ((d.ports.filter (·.1)).map (·.2)).toFinset ⊆ Finset.range (2 ^ d.ctx.a) := by
-      intro y hy
-      simp only [List.mem_toFinset, List.mem_map, List.mem_filter] at hy
-      obtain ⟨z, ⟨hz, -⟩, rfl⟩ := hy
-      exact Finset.mem_range.mpr (h5 z hz)
-    have hcard := Finset.card_le_card hsub
-    rw [List.toFinset_card_of_nodup h6, Finset.card_range, List.length_map] at hcard
+    have hcard : ((d.ports.filter (·.1)).map (·.2)).length ≤ (Finset.range (2 ^ d.ctx.a)).card :=
+      h6.length_le_card_of_subset fun y hy => by
+        obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hy
+        exact Finset.mem_range.mpr (h5 z (List.mem_filter.mp hz).1)
+    rw [Finset.card_range, List.length_map] at hcard
     exact hcard.trans (Nat.pow_le_pow_right (by norm_num) h2)
 
 /-- **The cost of a leaf with the packet shape.** For a native certificate `ce` of the entry

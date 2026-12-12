@@ -22,13 +22,9 @@ public import CslibFrontier.Foundations.Data.Matrix.RowTable
 
 import Mathlib.Data.List.GetD
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
@@ -185,16 +181,14 @@ private theorem computableInPolyTime_intTableEntry :
 private theorem computableInPolyTime_intTableCol :
     ComputableInPolyTime (fun p : IntTable × ℕ => intTableCol p.fst p.snd)
       (encProd IntTable.enc encUnary) (encList encIntBin) := by
-  have _ := computableInPolyTime_intTableEntry
   realize_ppt [intTableCol]
 
 /-- Polynomial-time certificate for `intTableColSqNorm`. -/
+@[local fun_prop]
 theorem computableInPolyTime_intTableColSqNorm :
     ComputableInPolyTime (fun p : IntTable × ℕ => intTableColSqNorm p.1 p.2)
       (encProd IntTable.enc encUnary) encNat := by
   have _ := computableInPolyTime_intTableCol
-  have _ := listDotProduct
-  have _ := intBin_natAbs
   realize_ppt [intTableColSqNorm]
 
 private theorem length_intTableEnc_eq (T : IntTable) :
@@ -275,7 +269,6 @@ theorem computableInPolyTime_intTableMaxColSqNorm :
   have hstep : ComputableInPolyTime
       (fun q : (IntTable × ℕ) × ℕ => max q.1.2 (intTableColSqNorm q.1.1 q.2))
       (encProd (encProd IntTable.enc encNat) encUnary) encNat := by
-    have _ := computableInPolyTime_intTableColSqNorm
     refine (by realize_ppt : ComputableInPolyTime
       (fun q : (IntTable × ℕ) × ℕ =>
         if q.1.2 < intTableColSqNorm q.1.1 q.2 then intTableColSqNorm q.1.1 q.2 else q.1.2)
@@ -302,13 +295,13 @@ theorem computableInPolyTime_intTableMaxColSqNorm :
     (hlt_fold ((List.range T.numCols).take i) 0 (Nat.pow_pos (by decide : 0 < 2)))
 
 /-- Polynomial-time certificate for `intTableMaxSqNormIdx`. -/
+@[local fun_prop]
 theorem computableInPolyTime_intTableMaxSqNormIdx :
     ComputableInPolyTime intTableMaxSqNormIdx IntTable.enc encUnary := by
   have hstep : ComputableInPolyTime
       (fun q : (IntTable × ℕ) × ℕ =>
         if intTableColSqNorm q.1.1 q.1.2 < intTableColSqNorm q.1.1 q.2 then q.2 else q.1.2)
       (encProd (encProd IntTable.enc encUnary) encUnary) encUnary := by
-    have _ := computableInPolyTime_intTableColSqNorm
     realize_ppt
   refine computableInPolyTime_intTableColsFoldl (encB := encUnary) 0
     (fun T best j => if intTableColSqNorm T best < intTableColSqNorm T j then j else best)
@@ -449,9 +442,7 @@ private theorem computableInPolyTime_sqNormRatList :
       (encProd encUnary (encList encRat)) encRat := by
   have _ := rowDenomProd_computableInPolyTime
   have _ := clearRow_computableInPolyTime
-  have _ := listDotProduct
   have _ := intBin_natCast
-  have _ := rat_divInt
   realize_ppt [sqNormRatList]
 
 /-- Build the `(T.numCols - 1) × T.numRows` `RatTable` whose rows are the columns `j ≠ iStar`
@@ -467,7 +458,6 @@ private theorem computableInPolyTime_omitColAsRatRows :
     ComputableInPolyTime (fun p : IntTable × ℕ => omitColAsRatRows p.1 p.2)
       (encProd IntTable.enc encUnary) RatTable.enc := by
   have _ := rat_intCast
-  have _ := computableInPolyTime_intTableEntry
   realize_ppt [omitColAsRatRows]
 
 private theorem omitColAsRatRows_eq_omitRowTable {m : ℕ} (T : IntTable)
@@ -506,7 +496,6 @@ private def scaleRatList (ρ : ℚ) (v : List ℚ) (n : ℕ) : List ℚ :=
 private theorem computableInPolyTime_scaleRatList :
     ComputableInPolyTime (fun p : (ℚ × List ℚ) × ℕ => scaleRatList p.1.1 p.1.2 p.2)
       (encProd (encProd encRat (encList encRat)) encUnary) (encList encRat) := by
-  have _ := rat_mul
   realize_ppt [scaleRatList]
 
 private def ratOrthoKernelVec (T : IntTable) : List ℚ :=
@@ -514,7 +503,6 @@ private def ratOrthoKernelVec (T : IntTable) : List ℚ :=
 
 private theorem computableInPolyTime_ratOrthoKernelVec :
     ComputableInPolyTime ratOrthoKernelVec IntTable.enc (encList encRat) := by
-  have _ := computableInPolyTime_intTableMaxSqNormIdx
   have _ := computableInPolyTime_omitColAsRatRows
   have _ := ratKernelBasis_computableInPolyTime
   realize_ppt [ratOrthoKernelVec]
@@ -532,9 +520,7 @@ def ratOrthoTargetIntTable (T : IntTable) : List ℚ :=
 /-- Polynomial-time certificate for `ratOrthoTargetIntTable`. -/
 theorem computableInPolyTime_ratOrthoTargetIntTable :
     ComputableInPolyTime ratOrthoTargetIntTable IntTable.enc (encList encRat) := by
-  have _ := computableInPolyTime_intTableMaxSqNormIdx
   have _ := computableInPolyTime_ratOrthoKernelVec
-  have _ := computableInPolyTime_intTableColSqNorm
   have _ := computableInPolyTime_sqNormRatList
   have _ := computableInPolyTime_ratOrthoScale
   have _ := computableInPolyTime_scaleRatList
@@ -655,9 +641,7 @@ private theorem computableInPolyTime_replaceColIntTable :
       (encProd (encProd IntTable.enc encUnary) (encList encIntBin)) IntTable.enc := by
   unfold replaceColIntTable
   exact IntTable.enc_mk_polyTime (by realize_ppt) (by realize_ppt)
-    (computableInPolyTime_tabulateTable (by realize_ppt) (by realize_ppt) (by
-      have _ := computableInPolyTime_intTableEntry
-      realize_ppt))
+    (computableInPolyTime_tabulateTable (by realize_ppt) (by realize_ppt) (by realize_ppt))
 
 /-- Unconditional polynomial-time certificate for `guardedUpdateIntTable`. -/
 theorem computableInPolyTime_guardedUpdateIntTable :
@@ -666,10 +650,6 @@ theorem computableInPolyTime_guardedUpdateIntTable :
       (encProd (encProd encUnary IntTable.enc) (encProd encUnary (encList encIntBin)))
       IntTable.enc := by
   have _ := computableInPolyTime_replaceColIntTable
-  have _ := computableInPolyTime_intTableColSqNorm
-  have _ := listDotProduct
-  have _ := intBin_natAbs
-  have _ := intBin_isZero
   have _ := Cslib.Circuits.Rational.detRows_polytime
   realize_ppt [guardedUpdateIntTable, intTableIsSquareWF, vecSqNormNat]
 

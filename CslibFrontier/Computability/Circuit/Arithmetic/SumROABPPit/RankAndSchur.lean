@@ -13,18 +13,9 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.Model
 public import Mathlib.Algebra.MvPolynomial.CommRing
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import Mathlib.Algebra.MvPolynomial.Eval
-import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
-import Mathlib.LinearAlgebra.Basis.VectorSpace
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Matrix.Adjugate
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.LinearAlgebra.Matrix.SchurComplement
-import Mathlib.LinearAlgebra.Matrix.ToLin
-import Mathlib.RingTheory.Localization.FractionRing
 
 /-!
 # General-Width Matrix Minor Bounds, Block Normalization, and Schur Factorization
@@ -196,7 +187,7 @@ theorem pred_le_rank_of_adjugate_ne_zero {K : Type*} [Field K] {w : ℕ}
         split_ifs <;> simp
     rw [hD]
     exact (Matrix.rank_mul_le_left _ _).trans (Matrix.rank_le_width _)
-  have hBrk : B.rank ≤ A.rank + D.rank := hdecomp ▸ Matrix.rank_add_le A D
+  have hBrk : B.rank ≤ A.rank + D.rank := hdecomp ▸ Cslib.ForMathlib.Matrix.rank_add_le A D
   by_contra hd
   have hfull : B.rank = w := (rank_eq_full_iff_det_ne_zero B).mpr hd
   omega
@@ -952,25 +943,16 @@ theorem exists_greedy_rank_decomp {σ F : Type*} [Field F] {w r : ℕ} (hrw : r 
     induction d using Nat.strongRecOn with
     | ind d ih =>
       intro a' hd ha'b hrka'
-      have hex : ∃ m : ℕ, m ≤ b - a' ∧ genericRank (prod a' (a' + m)) ≤ r :=
-        ⟨b - a', le_rfl, by rw [Nat.add_sub_cancel' ha'b]; exact hrka'.le⟩
-      let m := Nat.find hex
-      have hm_spec : m ≤ b - a' ∧ genericRank (prod a' (a' + m)) ≤ r := Nat.find_spec hex
-      have hm_pos : 0 < m := by
-        by_contra h0
-        have hm0 : m = 0 := by omega
-        have h1 := hm_spec.right; rw [hm0, add_zero, hone_rk] at h1; omega
-      let q := a' + (m - 1)
-      have hq_succ : q + 1 = a' + m := by omega
-      have hq_lt : q < b := by omega
-      have hblk_rk : genericRank (prod a' (q + 1)) = r := by
-        refine le_antisymm (hq_succ.symm ▸ hm_spec.right) ?_
-        rw [← hrka']; exact hmono_r (by omega) (by omega)
-      have hpref_rk : r + 1 ≤ genericRank (prod a' q) := by
-        by_contra hlt
-        dsimp only [q] at hlt
-        exact Nat.find_min hex (show m - 1 < m by omega) ⟨by omega, by omega⟩
-      let blk₀ : GreedyBlock := ⟨a', q, by omega⟩
+      obtain ⟨q, ha'q, hq_lt, hq_gt, hq1_le⟩ := Nat.exists_not_and_succ
+        (P := fun k => genericRank (prod a' k) ≤ r) ha'b
+        (fun h => by
+          rw [hone_rk a'] at h
+          omega)
+        hrka'.le
+      have hblk_rk : genericRank (prod a' (q + 1)) = r :=
+        le_antisymm hq1_le (hrka' ▸ hmono_r (by omega) (by omega))
+      have hpref_rk : r + 1 ≤ genericRank (prod a' q) := by omega
+      let blk₀ : GreedyBlock := ⟨a', q, ha'q⟩
       have hrem_ge : r ≤ genericRank (prod (q + 1) b) := by
         rw [← hrka']; exact hmono_l (by omega) (by omega)
       by_cases hrem : genericRank (prod (q + 1) b) = r

@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.WordRAM.EditDistance.SubquadraticEditDistance
@@ -27,9 +28,10 @@ register_result "masek-paterson-subquadratic-edit-distance-wordram" where
     Cslib.Algorithms.WordRAM.EditDistance.exists_subquadratic_editDistance_wordRAM
   ]
   review := .recorded
-  scope := "Fixed finite alphabet Fin σ (1 ≤ σ) unit-cost Levenshtein edit distance on a \
+  scope := "Fixed finite alphabet Fin σ unit-cost Levenshtein edit distance on a \
     width-blind deterministic Basis.standard Word-RAM (¬ReadsWidth, IsRandFree) under standard \
     O(log(m + n)) admissible word widths (FinAlphabetPair.fixedLogWidth σ m n ≤ w, implying \
-    FinAlphabetInstance.FitsWidth). Certifies O((max m n)² / log²(max m n)) instructions for \
+    FinAlphabetInstance.FitsWidth for 1 ≤ σ; pure blockTiledEditDist_eq_editDist requires \
+    1 ≤ σ for target padding). Certifies O((max m n)² / log²(max m n)) instructions for \
     arbitrary string lengths m, n with max m n ≥ 4 (specializing to O(n² / log² n) on \
     equal-length strings) and the strict square o(n²) corollary."

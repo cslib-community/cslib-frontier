@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.Fooling
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Tactic.Linarith
@@ -636,16 +637,7 @@ variable [Fintype ι] [DecidableEq ι]
 biases of `X` and `Y` at `S`. -/
 theorem bias_xorPMF (X Y : PMF (ι → Bool)) (S : Finset ι) :
     bias (xorPMF X Y) S = bias X S * bias Y S := by
-  rw [bias, xorPMF, PMF.sum_bind_mul]
-  simp only [PMF.sum_map_mul, chi_add]
-  calc ∑ x, (X x).toReal * ∑ y, (Y y).toReal * (chi ℝ S x * chi ℝ S y)
-      = ∑ x, (X x).toReal * (chi ℝ S x * ∑ y, (Y y).toReal * chi ℝ S y) :=
-        sum_congr rfl fun x _ => congrArg ((X x).toReal * ·) (by
-          rw [mul_sum]
-          exact sum_congr rfl fun y _ => by ring)
-    _ = (∑ x, (X x).toReal * chi ℝ S x) * ∑ y, (Y y).toReal * chi ℝ S y := by
-        rw [sum_mul]
-        exact sum_congr rfl fun x _ => by ring
+  sum_ring [bias, xorPMF, PMF.sum_bind_mul, PMF.sum_map_mul, chi_add]
 
 /-- The bias of the `r`-fold independent XOR convolution `xorPowPMF X r` at `S` is
 `(bias X S) ^ r`. -/

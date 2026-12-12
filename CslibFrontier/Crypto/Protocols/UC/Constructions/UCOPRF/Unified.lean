@@ -15,6 +15,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.GhostKernel
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Unified Flagged Execution Model & Ideal Coupling for Hashed-DH (`2HashDH`) UC OPRF
@@ -1092,9 +1093,7 @@ theorem eval_idealFn_eq_unified (F : DecodablePrimeOrderGroupFamily) (outBits : 
     (unifiedUnflagged F outBits κ C d k false) (fun g : IdealGhost F d => g.st)
     (idealUKernel F C d) (fun g : IdealGhost F d => IdealUInv F C d g.st) {} {} {} rfl
     ⟨fun _ => rfl, fun _ => ⟨fun _ => rfl, fun _ h => nomatch h⟩, fun _ h => nomatch h⟩
-    (fun q g => by
-      simp only [idealGhostHandler, PMF.map_comp]
-      exact (congrArg (PMF.map · _) (funext fun ⟨_, _⟩ => rfl)).trans (PMF.map_id _))
+    (fun _ _ => PMF.map_map_eq_self _ fun ⟨_, _⟩ => rfl)
     (fun q g hg r g' hy => idealU_keep F outBits κ C d k q g hg (r, g') hy)
     (fun q g hg => idealU_step F outBits κ C d k q g hg)
     (by simp only [idealUKernel, pendingDist, preH1, RandomOracle.answerList, PMF.pure_bind,

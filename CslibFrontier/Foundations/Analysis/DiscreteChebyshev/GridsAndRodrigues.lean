@@ -16,7 +16,7 @@ import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Algebra.Polynomial.Monic
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
@@ -271,9 +271,7 @@ private theorem shiftDiff_natDegree_and_leadingCoeff (p : ℝ[X]) {c : ℝ} (hc 
   have hdecomp : p.comp (X + C c) - p =
       ∑ i ∈ range (m + 2), C (p.coeff i) * ((X + C c) ^ i - X ^ i) := by
     conv_lhs => rw [p.as_sum_range_C_mul_X_pow, hm]
-    rw [Polynomial.sum_comp, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun i _ ↦ ?_
-    simp only [mul_comp, C_comp, X_pow_comp, mul_sub]
+    sum_ring [Polynomial.sum_comp, mul_comp, C_comp, X_pow_comp]
   have hdeg_le : (p.comp (X + C c) - p).natDegree ≤ m := by
     rw [hdecomp]
     refine natDegree_sum_le_of_forall_le _ _ fun i hi ↦ ?_
@@ -555,8 +553,7 @@ theorem sum_eval_mul_rodriguesJ_eq_zero {n d : ℕ} (hn : 1 ≤ n) {Q : ℝ[X]} 
         Q.eval (j : ℝ) * (((d.factorial : ℝ) ^ 2)⁻¹ * (fwdDiff^[d] (rodBase n d)).eval (j : ℝ))
       = ((d.factorial : ℝ) ^ 2)⁻¹ *
           ∑ j ∈ range (m + 1), Q.eval (j : ℝ) * (fwdDiff^[d] (rodBase n d)).eval (j : ℝ) := by
-        rw [hm, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun j _ ↦ by ring
+        sum_ring [hm]
     _ = ((d.factorial : ℝ) ^ 2)⁻¹ *
           ((-1 : ℝ) ^ d * ∑ j ∈ range (m + 1),
             (bwdDiff^[d] Q).eval (j : ℝ) * (rodBase n d).eval (j : ℝ)) := by
@@ -654,10 +651,7 @@ theorem sum_rodriguesJ_sq {n d : ℕ} (hn : 1 ≤ n) (hd : d < n) :
     _ = ((d.factorial : ℝ) ^ 2)⁻¹ *
           ∑ j ∈ range (m + 1),
             (rodriguesJ n d).eval (j : ℝ) * (fwdDiff^[d] (rodBase n d)).eval (j : ℝ) := by
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun j _ ↦ ?_
-        simp only [rodriguesJ, eval_mul, eval_C]
-        ring
+        sum_ring [rodriguesJ, eval_mul, eval_C]
     _ = ((d.factorial : ℝ) ^ 2)⁻¹ *
           ((-1 : ℝ) ^ d * ∑ j ∈ range (m + 1),
             (bwdDiff^[d] (rodriguesJ n d)).eval (j : ℝ) * (rodBase n d).eval (j : ℝ)) := by
@@ -665,9 +659,7 @@ theorem sum_rodriguesJ_sq {n d : ℕ} (hn : 1 ≤ n) (hd : d < n) :
     _ = (((2 * d).factorial : ℝ) / (d.factorial : ℝ) ^ 2) *
           ∑ j ∈ range (m + 1),
             ((-1 : ℝ) ^ d * (rodBase n d).eval (j : ℝ) / (d.factorial : ℝ) ^ 2) := by
-        rw [hbwd]
-        simp only [eval_C, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun j _ ↦ by ring
+        sum_ring [hbwd, eval_C]
     _ = (((2 * d).factorial : ℝ) / (d.factorial : ℝ) ^ 2) *
           ∑ j ∈ range (m + 1), (j.choose d : ℝ) * ((m + d - j).choose d : ℝ) := by
         congr 1

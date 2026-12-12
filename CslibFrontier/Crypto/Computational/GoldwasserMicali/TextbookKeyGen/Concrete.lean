@@ -97,7 +97,7 @@ open scoped ENNReal NNReal
 
 /-- Event game that outputs `true` iff `sampleNonresidueModPrime n p` returns a value failing
 `isNonresidueModPrime p`. -/
-noncomputable def qnrSampleFailGame (p n : ℕ) : Game :=
+@[expose] noncomputable def qnrSampleFailGame (p n : ℕ) : Game :=
   (ProbComp.eval (sampleNonresidueModPrime n p)).map fun a => !isNonresidueModPrime p a
 
 /-- For any odd prime `p > 2`, `sampleNonresidueModPrime n p` fails `isNonresidueModPrime p` with
@@ -112,7 +112,7 @@ theorem succProbability_qnrSampleFailGame_le {p : ℕ} [Fact p.Prime] (hp : 2 < 
 
 /-- Concrete single-bit decryption-error game for `textbookKeyGen gen`: run a plaintext-choosing
 program `chooseMsg n pk` to select `m`, encrypt `m`, and accept iff `decrypt sk ct ≠ m`. -/
-noncomputable def textbookDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
+@[expose] noncomputable def textbookDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
     (chooseMsg : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game :=
   ProbComp.eval do
     let keys ← textbookKeyGen gen n
@@ -123,7 +123,7 @@ noncomputable def textbookDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
 /-- Concrete multi-bit decryption-error game for `textbookKeyGen gen`: run a word-choosing program
 `chooseWord n pk` to select `bits`, encrypt via `encryptWord`, and accept iff
 `decryptWord sk ct ≠ bits`. -/
-noncomputable def textbookWordDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
+@[expose] noncomputable def textbookWordDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
     (chooseWord : ℕ → List Bool → ProbComp (List Bool)) (n : ℕ) : Game :=
   ProbComp.eval do
     let keys ← textbookKeyGen gen n
@@ -202,7 +202,7 @@ theorem succWithin_textbookWordDecryptErrorGame (gen : ℕ → ProbComp ModulusD
 
 /-- Decryption-error game for a fixed key pair `(⟨p * q, z⟩, ⟨p, q⟩)` and plaintext chooser
 `chooseMsg`. -/
-noncomputable def fixedKeyDecryptErrorGame (d : ModulusDesc) (z : ℕ)
+@[expose] noncomputable def fixedKeyDecryptErrorGame (d : ModulusDesc) (z : ℕ)
     (chooseMsg : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game :=
   ProbComp.eval do
     let pk := encProd encNat encNat (d.p * d.q, z)
@@ -324,30 +324,6 @@ private def qrPost :
     (((ℕ × ℕ × ℕ) × Encryption.ChoiceOut Bool) × (Bool × List Bool)) × Bool → Bool :=
   fun ⟨⟨⟨_, _⟩, ⟨b₀, _⟩⟩, b⟩ => b ^^ b₀
 
-private theorem computableInPolyTime_qrPrepChoose :
-    ComputableInPolyTime qrPrepChoose encQRInput (encProd encUnary encBits) := by
-  unfold qrPrepChoose
-  fun_prop
-
-private theorem isPPTOn_qrGlue :
-    IsPPTOn (encProd encQRInput (encChoiceOut encBool)) (encProd encBool encBits) qrGlue := by
-  have _ := isPPTOn_encrypt
-  realize_ppt [qrGlue]
-
-private theorem computableInPolyTime_qrPrepGuess :
-    ComputableInPolyTime qrPrepGuess
-      (encProd (encProd encQRInput (encChoiceOut encBool)) (encProd encBool encBits))
-      encGuessInput := by
-  unfold qrPrepGuess
-  fun_prop
-
-private theorem computableInPolyTime_qrPost :
-    ComputableInPolyTime qrPost
-      (encProd (encProd (encProd encQRInput (encChoiceOut encBool)) (encProd encBool encBits))
-        encBool) encBool := by
-  unfold qrPost
-  fun_prop
-
 end ConcreteTiming
 
 /-- Explicit finite-control bound for `qrDistinguisher adversary`: fixed reduction overheads
@@ -359,9 +335,13 @@ theorem exists_withinControlProfile_qrDistinguisher :
         Encryption.WithinStageControl encBool n B adversary →
         WithinQRControl n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B)
           (qrDistinguisher adversary) := by
+  have _ := isPPTOn_encrypt
   obtain ⟨kGlue, sGlue, c, d, hc, hd, h⟩ := Encryption.exists_twoStageWrapper_controlTime
-    computableInPolyTime_qrPrepChoose isPPTOn_qrGlue
-    computableInPolyTime_qrPrepGuess computableInPolyTime_qrPost
+    (encX := encQRInput) (encΓ := encProd encBool encBits) (encOut := encBool) (encMsg := encBool)
+    (prepChoose := qrPrepChoose) (glue := qrGlue)
+    (prepGuess := qrPrepGuess) (post := qrPost)
+    (by realize_ppt [qrPrepChoose]) (by realize_ppt [qrGlue])
+    (by realize_ppt [qrPrepGuess]) (by realize_ppt [qrPost])
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n adversary B hA =>
     (h n adversary B hA).congr fun x => ?_⟩
   simp only [qrDistinguisher, Encryption.keyDistinguisher, Encryption.keyDistinguisherOn,

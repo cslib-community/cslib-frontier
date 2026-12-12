@@ -7,18 +7,11 @@ Authors: OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Contraction
+public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Contraction
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Augmenting
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Subpath
-import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import Mathlib.Data.List.Dedup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native binary-position walk operations
@@ -34,7 +27,8 @@ public section
 namespace Cslib.Complexity.CSP.EdgeSolver.NativeWalk
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
-open EdgeAugmenting (WalkCode encWalkCode Record encRecord)
+open EdgeAugmenting (WalkCode encWalkCode encRecord)
+open scoped EdgeAugmenting
 
 /-- Both binary global positions of each step, in traversal order. -/
 @[expose] def edges (w : WalkCode) : List ℕ := w.steps.flatMap fun (a, b) => [a, b]
@@ -60,9 +54,7 @@ open EdgeAugmenting (WalkCode encWalkCode Record encRecord)
 
 /-- Original binary variable names selected by a cycle, with duplicates erased. -/
 @[expose] def internal (F : CSP Table ℕ) (w : WalkCode) : List ℕ :=
-  ((edges w).map fun i =>
-    let (_constraint, _argument, variableName) := EdgeAugmenting.recordAt F i
-    variableName).dedup
+  ((edges w).map fun i => (EdgeAugmenting.recordAt F i).var).dedup
 
 /-- Native prefix arm at one actual step. -/
 @[expose] def inputArm (w : WalkCode) (step : ℕ) (input output : ℕ) : WalkCode :=
@@ -78,7 +70,7 @@ theorem computableInPolyTime_port : ComputableInPolyTime
     (fun p : CSP Table ℕ × ℕ => EdgeAugmenting.recordAt p.1 p.2)
     (encProd (encCSP encTable encNat) encNat) encRecord := by
   unfold EdgeAugmenting.recordAt
-  exact (ComputableInPolyTime.listGetD_binary (0, 0, 0)
+  exact (ComputableInPolyTime.listGetD_binary (OccurrenceRecord.mk 0 0 0)
     (EdgeAugmenting.poly_records.comp (ComputableInPolyTime.fst _ _))
     (ComputableInPolyTime.snd _ _))
 
@@ -105,18 +97,13 @@ theorem computableInPolyTime_mk : ComputableInPolyTime
 
 attribute [local fun_prop] computableInPolyTime_portWith computableInPolyTime_start
   computableInPolyTime_steps computableInPolyTime_mk
-  EdgeAugmenting.poly_zipIdx
 
 /-- Binary-position flips scan the actual buffer, including on huge malformed indices. -/
 theorem computableInPolyTime_flip : ComputableInPolyTime
     (fun p : List Bool × List ℕ => flip p.1 p.2)
     (encProd (encList encBool) (encList encNat)) (encList encBool) := by
-  unfold flip
-  simp only [List.contains_eq_mem]
-  have hi : ComputableInPolyTime (fun p : (List Bool × List ℕ) × (Bool × ℕ) => p.2.2)
-      (encProd (encProd (encList encBool) (encList encNat)) (encProd encBool encUnary))
-      encNat := ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  fun_prop
+  simp only [flip, List.contains_eq_mem]
+  polytime
 
 /-- Extracting binary step positions is native polynomial-time. -/
 theorem computableInPolyTime_edges : ComputableInPolyTime edges encWalkCode (encList encNat) := by
@@ -145,20 +132,14 @@ private theorem poly_dedup : ComputableInPolyTime (List.dedup (α := ℕ))
       (encA := encNat) (encL := encList encNat) (encB := encList encNat)
       (growth := fun xs => 2 * (encList encNat xs).length + 1)
       (ComputableInPolyTime.const [])
-    · refine ⟨(show ComputableInPolyTime List.reverse (encList encNat) (encList encNat)
-        from by fun_prop), ?_, inferInstance, inferInstance⟩
-      exact (show ComputableInPolyTime
-        (fun p : (List ℕ × List ℕ) × ℕ => step p.1.2 p.2)
-        (encProd (encProd (encList encNat) (encList encNat)) encNat)
-        (encList encNat) from by unfold step; fun_prop)
-    · refine ⟨((PolyBounded.const 2).mul PolyBounded.self).add (.const 1), ?_⟩
-      intro xs acc a ha
+      ⟨by polytime, by polytime [step], inferInstance, inferInstance⟩
+    exact ⟨by growth_poly, fun xs acc a ha => by
       have hb := length_le_encList_of_mem encNat (List.mem_reverse.mp ha)
       dsimp only [step]
       split
       · omega
       · simp only [encList_cons, List.length_append, length_delimit]
-        omega
+        omega⟩
   apply hfold.of_enc_eq
   intro xs
   congr 1

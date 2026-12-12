@@ -11,12 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 public import CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 public import Mathlib.Algebra.MvPolynomial.Degrees
-import CslibFrontier.Computability.PolyTime.BinaryFieldInterpolation
-import CslibFrontier.Foundations.Algebra.Polynomial.Degree
-import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Computability.PolyTime.BinaryFieldAddressTerms
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.MvPolynomial.Equiv
 
 /-!
 # Ternary indicators in binary field coordinates
@@ -26,7 +22,7 @@ symbols. The compiler sums these indicators over the rejecting tuples and places
 in the requested answer slots. For distinct slots each occupied variable has the individual
 degree bound of the three formal variables in [BenSassonSudan2008], §5.2, pp. 582–583,
 equation (5.5). For repeated slots the bound counts each factor placed in that slot. The
-source-predicate tabulation and interpolation across addresses remain open under #8457.
+source-specific constraint extraction and verifier assembly remain open under #8457.
 
 ## Main definitions
 
@@ -49,43 +45,6 @@ public section
 namespace Cslib.PCP
 
 open BinaryField Turing.MultiTapeTM ComputableInPolyTime
-
-private def indicatorTerms (tail : List Bool) (alphabet : List (List Bool)) (slot symbol : ℕ) :
-    List PolynomialTerm :=
-  let values := (List.range alphabet.length).map fun i => if symbol == i then [true] else []
-  PolynomialTerm.ofCoefficients slot (interpolateWords tail alphabet values)
-
-private theorem eval_indicatorTerms (tail : List Bool)
-    [Fact (Irreducible (polyOfBits (tail ++ [true])))] (alphabet : List (List Bool))
-    (slot symbol : ℕ) (sample : Fin alphabet.length)
-    (x : ℕ → AdjoinRoot (polyOfBits (tail ++ [true])))
-    (hdistinct : Function.Injective fun i : Fin alphabet.length =>
-      fieldOfBits (modulusBasis tail) (alphabet.getD i []))
-    (hx : x slot = fieldOfBits (modulusBasis tail) (alphabet.getD sample [])) :
-    MvPolynomial.eval x (polynomialOfTerms (modulusBasis tail)
-      (indicatorTerms tail alphabet slot symbol)) = if sample.val = symbol then 1 else 0 := by
-  let values := (List.range alphabet.length).map fun i => if symbol == i then [true] else []
-  rw [indicatorTerms, polynomialOfTerms_ofCoefficients]
-  change MvPolynomial.eval x (Polynomial.toMvPolynomial slot _) = _
-  rw [MvPolynomial.eval_toMvPolynomial, hx,
-    eval_interpolateWords tail alphabet values hdistinct sample]
-  dsimp only [values]
-  rw [List.getD_map_range _ _ sample.isLt]
-  simp only [beq_iff_eq]
-  by_cases h : sample.val = symbol
-  · simp [h, fieldOfBits_modulusBasis_one]
-  · simp [h, Ne.symm h, fieldOfBits_nil]
-
-private theorem polyTime_indicatorTerms {I : Type} {enc : I ↪ List Bool}
-    {tail : I → List Bool} {alphabet : I → List (List Bool)} {slot symbol : I → ℕ}
-    (htail : ComputableInPolyTime tail enc encBits)
-    (halphabet : ComputableInPolyTime alphabet enc (encList encBits))
-    (hslot : ComputableInPolyTime slot enc encNat)
-    (hsymbol : ComputableInPolyTime symbol enc encUnary) :
-    ComputableInPolyTime (fun x => indicatorTerms (tail x) (alphabet x) (slot x) (symbol x))
-      enc (encList PolynomialTerm.enc) := by
-  have := @computableInPolyTime_ofCoefficients
-  polytime [indicatorTerms]
 
 /-- Compile an indicator of one ternary tuple. The three slots are binary indices, and each
 symbol is a unary index into the explicit alphabet. -/
@@ -127,7 +86,7 @@ private theorem computableInPolyTime_ternaryIndicatorTerms {I : Type} {enc : I �
     ComputableInPolyTime
       (fun x => ternaryIndicatorTerms (table x) (tail x) (alphabet x) (slots x) (symbols x))
       enc (encList PolynomialTerm.enc) := by
-  have hfactor (i : Fin 3) := polyTime_indicatorTerms htail halphabet
+  have hfactor (i : Fin 3) := computableInPolyTime_indicatorTerms htail halphabet
     ((pi_apply encNat i).comp hslots) ((pi_apply encUnary i).comp hsymbols)
   exact computableInPolyTime_mulTerms htable
     (computableInPolyTime_mulTerms htable (hfactor 0) (hfactor 1)) (hfactor 2)
@@ -164,15 +123,7 @@ theorem degreeOf_ternaryPredicateTerms_le (tail : List Bool)
     (polynomialOfTerms (modulusBasis tail)
       (ternaryPredicateTerms tail alphabet slots rejecting)).degreeOf j ≤
       (Finset.univ.filter (fun i => j = slots i)).card * (alphabet.length - 1) := by
-  have hfactor (slot symbol : ℕ) :
-      (polynomialOfTerms (modulusBasis tail) (indicatorTerms tail alphabet slot symbol)).degreeOf j
-        ≤ if j = slot then alphabet.length - 1 else 0 := by
-    rw [indicatorTerms, polynomialOfTerms_ofCoefficients]
-    change (Polynomial.toMvPolynomial slot _).degreeOf j ≤ _
-    refine (MvPolynomial.degreeOf_toMvPolynomial_le _ slot j).trans ?_
-    split_ifs
-    · exact Polynomial.natDegree_le_pred_of_degree_lt (degree_interpolateWords_lt _ _ _)
-    · exact Nat.zero_le _
+  have hfactor := fun slot index => degreeOf_indicatorTerms_le tail alphabet slot index j
   have hbudget :
       (∑ i : Fin 3, if j = slots i then alphabet.length - 1 else 0) =
         (Finset.univ.filter (fun i => j = slots i)).card * (alphabet.length - 1) := by

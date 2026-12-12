@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.Spread.Talagrand
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Coin
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Finite minimax duality for spread laws
@@ -89,11 +90,7 @@ theorem exists_coverScore_majorant {q b : ℝ} (hq : 0 < q) (f : Finset ι → �
       refine ⟨I, ?_⟩
       have hb := (div_le_iff₀ hm0).mp hdiv
       calc _ = (∑ J, (ν J).toReal * f J) - b * m := by
-            simp only [mul_sub, sum_sub_distrib, m, moment, mul_sum]
-            congr 1
-            apply sum_congr rfl
-            intro J _
-            ring
+            sum_ring [m, moment]
         _ ≤ 0 := sub_nonpos.mpr hb)
   refine ⟨η, fun J => ?_⟩
   have he : (∑ I, (η I).toReal * (f J - b * upperKernel q I J)) =

@@ -331,7 +331,6 @@ theorem scan_spec (σ : Fin n → Bool) (φ : CNF (Fin n)) (x : Data 24)
     (hw : Fits w (x.regs aBase + 2 * n)) (hpos : 1 ≤ x.regs aBase + 2 * n) :
     ∃ y, ExecWithin w scan x y (12 * (encodeClauses φ).length + 4) ∧ y.mem = x.mem ∧
       ScanResult σ φ x.mem (x.regs aBase) (y.regs found) (y.regs cPtr) := by
-  refine WP.exists_execWithin ?_
   wram_exec * [scan, hzero]
   wram_call (clauseLoop_spec (w := w) σ φ _ ..) framed with v m ⟨rfl, hyr⟩
   exact ⟨by omega, rfl, hyr⟩

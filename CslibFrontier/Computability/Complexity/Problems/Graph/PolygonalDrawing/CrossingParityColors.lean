@@ -256,7 +256,7 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_isVertexConnected
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
     {marked : ℕ → Prop} (heven : D.EvenCrossings marked)
-    (hconn : G.induced.IsVertexConnected 3)
+    (hconn : Cslib.ForMathlib.SimpleGraph.IsVertexConnected G.induced 3)
     (hopposite : ∀ v, Function.Injective fun d : {d : Dart G // d.vertex = v} =>
       d.val.reverse.vertex) :
     ∃ r' : RotationSystem G, r'.NumericalGenusZero ∧

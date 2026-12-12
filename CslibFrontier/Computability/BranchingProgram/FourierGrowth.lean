@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.BranchingProgram.ForbesKelleyPRG
 public import CslibFrontier.Computability.BranchingProgram.Regular
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -398,9 +398,7 @@ theorem fourierLevelL1_regular_payoff_le :
                 Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v true)| / 2) *
                 fourierLevelL1 (fun y₁ : BitString t.val =>
                   if (P.takePrefix t.val t.isLt.le).finalState y₁ = v then (1 : ℝ) else 0) k := by
-            rw [Finset.sum_comm]
-            refine sum_congr rfl fun v _ => ?_
-            rw [fourierLevelL1, Finset.mul_sum]
+            sum_ring [fourierLevelL1]
         _ ≤ ∑ v : Fin w,
               (|Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v false) -
                 Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v true)| / 2) *
@@ -418,12 +416,8 @@ theorem fourierLevelL1_regular_payoff_le :
             |Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v false) -
              Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v true)| / 2 =
           Regular.sliceWeight P.stepAt 0 L q / 2 := by
-      unfold Regular.sliceWeight
-      rw [Finset.sum_div]
-      refine sum_congr rfl fun t _ => ?_
-      rw [Finset.sum_div]
-      refine sum_congr rfl fun v _ => ?_
-      simp only [Nat.zero_add, ReadOnceProgram.stepAt, t.isLt, ↓reduceDIte]
+      sum_ring [Regular.sliceWeight, Nat.zero_add, ReadOnceProgram.stepAt, Fin.is_lt, ↓reduceDIte,
+        div_eq_mul_inv]
     have hwt : Regular.sliceWeight P.stepAt 0 L q ≤ (w : ℝ) ^ 2 / 2 := by
       refine Regular.sliceWeight_le_half_sq (fun i hi y => ?_) hq0 hq1
       simp only [Nat.zero_add, ReadOnceProgram.stepAt, hi, ↓reduceDIte]

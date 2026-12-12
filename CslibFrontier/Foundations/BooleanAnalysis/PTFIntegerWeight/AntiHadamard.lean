@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.Basic
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Matrix.Block
@@ -646,8 +647,7 @@ private theorem sum_colZero_add_parityGadget {m : ℕ} (c : Fin m → ℚ) (b : 
         -(∑ q : Fin m, c q) * (if b = 0 then (1 : ℚ) else 0) := by
     calc ∑ a : Fin 3, (-(∑ q : Fin m, c q) * elimVec a) * ((parityGadget ℤ a b : ℤ) : ℚ)
         = -(∑ q : Fin m, c q) * ∑ a : Fin 3, elimVec a * parityGadget ℚ a b := by
-          rw [mul_sum]
-          exact sum_congr rfl fun a _ => by rw [hcast a]; ring
+          sum_ring [hcast]
       _ = -(∑ q : Fin m, c q) * (if b = 0 then (1 : ℚ) else 0) := by
           rw [elimVec_mul_parityGadget b]
   rw [hP3, ← sum_mul]
@@ -689,13 +689,11 @@ private theorem invRowVec_vecMul_yCol_pos {m : ℕ}
         congrArg (fun X : Matrix (Fin m) (Fin m) ℚ => X q p) (hadamard_mul_transpose_rat hH)
     have hsplit : ∑ r : Fin m, c2 r * ((negTransposeBlock H r p : ℤ) : ℚ) =
         (1 / 2 : ℚ) * (∑ r : Fin m, c2 r) - (1 / 2 : ℚ) * (∑ r : Fin m, c2 r * (H p r : ℚ)) := by
-      simp only [negTransposeBlock_rat hH, mul_sum, ← sum_sub_distrib]
-      exact sum_congr rfl fun r _ => by ring
+      sum_ring [negTransposeBlock_rat hH]
     have hcross : -(1 / 2 : ℚ) * (∑ r : Fin m, c2 r * (H p r : ℚ)) = ((m : ℚ) / 4) * c1 p := by
       calc -(1 / 2 : ℚ) * (∑ r : Fin m, c2 r * (H p r : ℚ))
           = (1 / 4 : ℚ) * ∑ q : Fin m, c1 q * (∑ r : Fin m, (H q r : ℚ) * (H p r : ℚ)) := by
-            simp only [c2, mul_sum, sum_mul]; rw [sum_comm]
-            exact sum_congr rfl fun q _ => sum_congr rfl fun r _ => by ring
+            sum_ring [c2]
         _ = (1 / 4 : ℚ) * ∑ q : Fin m, c1 q * (if q = p then (m : ℚ) else 0) :=
             congrArg ((1 / 4 : ℚ) * ·) (sum_congr rfl fun q _ => by rw [hHHt q])
         _ = ((m : ℚ) / 4) * c1 p := by
@@ -728,8 +726,7 @@ private theorem invRowVec_vecMul_antiHadamardBlock {m : ℕ} (hm : 0 < m)
       Int.cast_ite, Int.cast_one]
     have h1 : ∑ q : Fin m, c1 q * ((posBlock H q j : ℤ) : ℚ) =
         (1 / 2 : ℚ) * (∑ q : Fin m, c1 q) + (1 / 2 : ℚ) * (∑ q : Fin m, c1 q * (H q j : ℚ)) := by
-      simp only [posBlock_rat hH, mul_sum, ← sum_add_distrib]
-      exact sum_congr rfl fun q _ => by ring
+      sum_ring [posBlock_rat hH]
     have h2 : ∑ r : Fin m, c2 r * (if r = j then (1 : ℚ) else 0) = c2 j := by
       simp only [mul_ite, mul_one, mul_zero, sum_ite_eq', mem_univ, ↓reduceIte]
     have h3 : ∑ a : Fin 3, c3 a * (if a = 0 then (1 : ℚ) else 0) =
@@ -789,7 +786,7 @@ private theorem antiHadamardBlock_inv_y0 {m : ℕ} (hm : 0 < m)
         refine sum_congr rfl fun v _ => ?_
         rw [invRowVec_vecMul_antiHadamardBlock hm hH boost v]
     _ = ∑ w : AHIdx m, invRowVec H boost w * (∑ v : AHIdx m, AQ w v * AQ⁻¹ v u) := by
-        simp only [sum_mul, mul_sum, mul_assoc]; rw [sum_comm]
+        sum_ring
     _ = ∑ w : AHIdx m, invRowVec H boost w * (if w = u then (1 : ℚ) else 0) := by
         refine sum_congr rfl fun w _ => ?_
         have hwu := congrArg (fun X : Matrix (AHIdx m) (AHIdx m) ℚ => X w u) hmul_inv

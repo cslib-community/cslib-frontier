@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Basic
-public import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
-public import CslibFrontier.Foundations.Data.MvPolynomial.SparseShift
-public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
+import CslibFrontier.Foundations.Data.MvPolynomial.SparseShift
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.Polynomial.Roots
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Polynomial hitting sets for sparse affine orbits
@@ -67,6 +66,7 @@ open scoped Polynomial
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (linearSubst linearSubst_injective)
 
 variable (F : Type*) [Field F] [CharZero F] (n : ℕ)
 
@@ -140,10 +140,8 @@ private theorem aeval_sparseOrbitCurve_ne_zero {p : MvPolynomial (Fin n) F}
       aeval (fun i => Polynomial.X ^ B * z i) g := by
     rw [hg, shift, comp_aeval_apply, comp_aeval_apply]
     refine congrArg (fun L => aeval L p) (funext fun i => ?_)
-    simp only [map_add, map_sum, map_mul, aeval_C, aeval_X, Polynomial.algebraMap_eq,
-      sparseOrbitCurve, hz, hudef, mul_add, sum_add_distrib, mul_sum]
-    rw [add_right_comm, add_comm]
-    refine congrArg₂ (· + ·) (sum_congr rfl fun j _ => by ring) rfl
+    sum_ring [map_add, map_sum, map_mul, aeval_C, aeval_X, Polynomial.algebraMap_eq,
+      sparseOrbitCurve, hz, hudef]
   -- the lowest homogeneous component `h` of `g`
   have hg0 : g ≠ 0 := fun h0 =>
     hp (shift_injective (algebraMap F F).injective u (h0.trans (map_zero _).symm))
@@ -210,7 +208,7 @@ theorem isHittingSet_sparseOrbitHittingSet (s d : ℕ) :
     ((range (2 * d * B + 1)).image fun l : ℕ => (l : F)) ?_ ?_)
   · intro x hx
     obtain ⟨l, hl, rfl⟩ := mem_image.1 hx
-    rw [eval_polynomial_aeval]
+    rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
     exact not_not.1 fun h =>
       hall ⟨_, mem_image.2 ⟨(k, l), mem_product.2 ⟨hk, hl⟩, rfl⟩, h⟩
   · rwa [card_image_of_injective _ Nat.cast_injective, card_range]

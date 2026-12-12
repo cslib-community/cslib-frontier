@@ -12,7 +12,9 @@ public import CslibFrontier.Computability.Communication.Functions
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Computability.Communication.Amplification
 import CslibFrontier.Foundations.Combinatorics.PowersetTail
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -387,18 +389,8 @@ private theorem sum_sum_ite_mul_ite (A B : Finset (Finset U)) (p : Partition U �
     ∑ x ∈ A, ∑ y ∈ B, (∑ T ∈ parts U m,
         (if p T x then (1 : ℝ) else 0) * (if q T y then 1 else 0)) / D =
       (∑ T ∈ parts U m, (#{x ∈ A | p T x} : ℝ) * #{y ∈ B | q T y}) / D := by
-  simp only [← sum_div]
-  congr 1
-  calc ∑ x ∈ A, ∑ y ∈ B, ∑ T ∈ parts U m,
-        (if p T x then (1 : ℝ) else 0) * (if q T y then 1 else 0)
-      = ∑ x ∈ A, ∑ T ∈ parts U m, ∑ y ∈ B,
-          (if p T x then (1 : ℝ) else 0) * (if q T y then 1 else 0) :=
-        sum_congr rfl fun _ _ => sum_comm
-    _ = ∑ T ∈ parts U m, ∑ x ∈ A, ∑ y ∈ B,
-          (if p T x then (1 : ℝ) else 0) * (if q T y then 1 else 0) := sum_comm
-    _ = _ := by
-        refine sum_congr rfl fun T _ => ?_
-        rw [← sum_mul_sum, sum_boole, sum_boole]
+  simp only [← sum_boole]
+  sum_ring
 
 /-- The weight of the disjoint pairs in a rectangle. -/
 private theorem sum_sum_ite_hardWeight (A B : Finset (Finset U)) :
@@ -430,12 +422,10 @@ private theorem high_univ {i : U} {s : Finset U} (hi : i ∉ s) :
       and_comm])
   have h2 : {x ∈ sᶜ.powerset | i ∉ x} = (sᶜ.erase i).powerset :=
     ext fun _ => by simp only [mem_filter, mem_powerset, subset_erase]
-  have h3 := (card_filter_add_card_filter_not (s := sᶜ.powerset) fun x => i ∈ x).trans
-    (card_powerset sᶜ)
   have h5 : 2 ^ #sᶜ = 2 ^ (#sᶜ - 1) * 2 := by
     rw [← pow_succ, Nat.sub_add_cancel (card_pos.mpr ⟨i, hi'⟩)]
-  rw [h2, card_powerset, card_erase_of_mem hi', h5] at h3
-  rw [h1]; omega
+  rw [h1, card_filter_eq_sub, h2, card_powerset, card_powerset, card_erase_of_mem hi', h5]
+  omega
 
 /-- Half of the weight lies on disjoint pairs. -/
 private theorem sum_sum_ite_hardWeight_univ (hU : Fintype.card U = 2 * m + 1) :

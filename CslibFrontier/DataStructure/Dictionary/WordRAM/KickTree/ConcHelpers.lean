@@ -12,8 +12,8 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SeedConc
 public import CslibFrontier.Probability.KWiseIndependent.FallingMoment
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
-import CslibFrontier.Foundations.Data.Nat.PowClog
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
@@ -77,16 +77,7 @@ theorem bktTableCells_bounds {m : ℕ} (hm : 1 ≤ m) :
   · decide
   · unfold bktTableCells bktTableExp
     rw [max_eq_left hm2]
-    set r := Nat.clog 2 m
-    have hm_le : m ≤ 2 ^ r := Nat.le_pow_clog Nat.one_lt_two m
-    have h2m : 2 ^ r ≤ 2 * m := (Nat.pow_clog_lt_mul Nat.one_lt_two (by omega)).le
-    have hexp : 2 ^ (3 * r + 2) = 4 * (2 ^ r) ^ 3 := by
-      rw [Nat.pow_add, ← Nat.pow_mul, Nat.mul_comm 3 r]
-      ring
-    rw [hexp]
-    refine ⟨Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hm_le 3), ?_⟩
-    calc 4 * (2 ^ r) ^ 3 ≤ 4 * (2 * m) ^ 3 := Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left h2m 3)
-      _ = 32 * m ^ 3 := by ring
+    exact ⟨by nat_log, by nat_log⟩
 
 private theorem pow_three_le_choose : ∀ m : ℕ, 2 ≤ m → m ^ 3 ≤ 6 * m.choose 3 + 8 * m.choose 2
   | 0, hm => absurd hm (by decide)
@@ -543,7 +534,7 @@ theorem evalSalted_goodTop_kWise {c U n_max kDeg : ℕ}
         (p : Fin (2 ^ SuccinctWhp.bCharWhp n_max) × W) =>
         BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
           (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-          (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (α, (t1, t2))
+          (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) ⟨α, t1, t2⟩
           (p.1, p.2.val)) := by
   have hcov_in : min (SuccinctWhp.w0Whp U) (redBitsKick c n_max) ≤
       cTabKick c * SuccinctWhp.bCharWhp n_max :=
@@ -583,7 +574,7 @@ theorem toOuterMeasure_singleSeed_of_bot_dens_le {c U n_max kDeg sOut : ℕ} {α
   exact hbot (fun t2 p => maskLowBits sOut
     (BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
       (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-      (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (α₀, (t1, t2))
+      (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) ⟨α₀, t1, t2⟩
       (saltMap p.1, p.2.val)))
     (hh_raw.maskLowBits hsOut)
 

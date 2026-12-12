@@ -86,7 +86,7 @@ noncomputable def hybridDEMHandler (E : SymmetricCipher)
     (ctSpace : ℕ → List Bool → Bool)
     (decaps : ℕ → List Bool → List Bool → Option (List Bool))
     (decBound : ℕ → List Bool → ℕ) (n : ℕ) (sk ctK : List Bool)
-    (request : Unit × List Bool) : WordOracleComp Bool (List Bool) :=
+    (request : Unit × List Bool) : FunctionOracleComp Bool (List Bool) :=
   if encProd encBits encBits (undelimit request.2, dropDelimited request.2) == request.2 &&
       ctSpace n (undelimit request.2) then
     if undelimit request.2 == ctK then
@@ -103,7 +103,7 @@ noncomputable def hybridDEMContinuation (E : SymmetricCipher)
     (decaps : ℕ → List Bool → List Bool → Option (List Bool))
     (ctBound : ℕ → ℕ) (decBound : ℕ → List Bool → ℕ)
     (adversary : WordCCA2Adversary) (n : ℕ) (pk sk ctK : List Bool) :
-    WordOracleComp Bool Bool := do
+    FunctionOracleComp Bool Bool := do
   let handler := hybridDEMHandler E ctSpace decaps decBound n sk ctK
   let choice ← ProbOracleComp.simulate handler (adversary.choose n pk)
   if (ChoiceOut.msg₀ choice).length == n && (ChoiceOut.msg₁ choice).length == n then
@@ -202,12 +202,12 @@ theorem run_hybridDEMHandler_after (E : SymmetricCipher)
 
 private theorem eval_run_substituted_phase {α : Type}
     (oracle : Bool × List Bool → StateT (List (List Bool)) ProbComp (List Bool))
-    (handler : Unit × List Bool → WordOracleComp Bool (List Bool))
+    (handler : Unit × List Bool → FunctionOracleComp Bool (List Bool))
     (reply : Unit × List Bool → List Bool) (state : List (List Bool))
     (hstep : ∀ request, (OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) oracle)
       (handler request)).run state = pure (reply request, state))
-    (program : WordOracleComp Unit α) :
+    (program : FunctionOracleComp Unit α) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) oracle)
       (ProbOracleComp.simulate handler program)).run state) =
@@ -326,26 +326,6 @@ theorem eval_hybridDEMGame (E : SymmetricCipher)
     eval_run_hybridDEMContinuation E ctSpace decaps ctBound decBound adversary bit n keys.1 keys.2
       encapsulated.2 k (hct k hk) (hdec k hk)
 
-@[local fun_prop]
-private theorem computableInPolyTime_hybridDecrypt_comp {Msg α : Type}
-    {encMsg : Msg ↪ List Bool} {input : α ↪ List Bool}
-    {ctSpace : ℕ → List Bool → Bool}
-    {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
-    {decryptSym : ℕ → List Bool → List Bool → Option Msg}
-    (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encProd encUnary encBits) encBool)
-    (hdecaps : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-      decaps p.1 p.2.1 p.2.2) (encKeyedInput encBits) (encSilentOption encBits))
-    (hdecryptSym : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-      decryptSym p.1 p.2.1 p.2.2) (encKeyedInput encBits) (encSilentOption encMsg))
-    {n : α → ℕ} {sk ct : α → List Bool}
-    (hn : ComputableInPolyTime n input encUnary)
-    (hsk : ComputableInPolyTime sk input encBits)
-    (hct : ComputableInPolyTime ct input encBits) :
-    ComputableInPolyTime (fun a => hybridDecrypt ctSpace decaps decryptSym (n a) (sk a) (ct a))
-      input (encSilentOption encMsg) :=
-  (computableInPolyTime_hybridDecrypt hctSpace hdecaps hdecryptSym).comp (hn.prod (hsk.prod hct))
-
 /-- Native bounded-read implementation of the canonical forwarding handler. -/
 @[fun_prop]
 theorem isOraclePPTOn_hybridDEMHandler (E : SymmetricCipher)
@@ -365,7 +345,6 @@ theorem isOraclePPTOn_hybridDEMHandler (E : SymmetricCipher)
     (hrequest : ComputableInPolyTime request input encBits) :
     IsOraclePPTOn input encBits (fun a =>
       hybridDEMHandler E ctSpace decaps decBound (n a) (sk a) (ctK a) ((), request a)) := by
-  have := E.decrypt_polyTime
   ppt [hybridDEMHandler]
 
 @[local fun_prop]
@@ -380,20 +359,14 @@ private theorem isOraclePPTOn_hybridDEMInterpret (E : SymmetricCipher)
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
       (encProd encUnary encBits) encUnary)
     {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {n : α → ℕ} {sk ctK : α → List Bool} {program : α → WordOracleComp Unit β}
+    {n : α → ℕ} {sk ctK : α → List Bool} {program : α → FunctionOracleComp Unit β}
     (hn : ComputableInPolyTime n input encUnary)
     (hsk : ComputableInPolyTime sk input encBits)
     (hctK : ComputableInPolyTime ctK input encBits)
     (hprogram : IsOraclePPTOn input output program) :
     IsOraclePPTOn input output (fun a => ProbOracleComp.simulate
-      (hybridDEMHandler E ctSpace decaps decBound (n a) (sk a) (ctK a)) (program a)) := by
-  have := E.decrypt_polyTime
-  have hhandler : IsOraclePPTOn (encProd input (encProd (encFinEnum Unit) encBits)) encBits
-      (fun p : α × (Unit × List Bool) =>
-        hybridDEMHandler E ctSpace decaps decBound (n p.1) (sk p.1) (ctK p.1) p.2) :=
-    isOraclePPTOn_hybridDEMHandler E hctSpace hdecaps hdecBound
-      (by polytime) (by polytime) (by polytime) (by polytime)
-  exact hprogram.isOraclePPTOn_simulate ComputableInPolyTime.id' hhandler
+      (hybridDEMHandler E ctSpace decaps decBound (n a) (sk a) (ctK a)) (program a)) :=
+  hprogram.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit) .id' (by ppt)
 
 /-- Native implementation of both phases with a captured KEM environment. External replies
 are read only up to the supplied unary-computable limits. -/

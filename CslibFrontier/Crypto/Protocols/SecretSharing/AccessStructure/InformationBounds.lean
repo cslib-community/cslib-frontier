@@ -229,13 +229,8 @@ theorem infoRate_le_iff_le_shareRatio {n : ℕ} (hn : 0 < n) (h : Finset (Fin (n
   rw [infoRate_eq_inv_shareRatio]
   exact inv_le_inv₀ (div_pos hm hs) hr
 
-/-- A participant `i` is *relevant* (essential) in `Γ` if adding `i` turns some unauthorized
-coalition `X` into an authorized coalition `insert i X`. -/
-@[expose] def AccessStructure.IsRelevant {Party : Type*} [DecidableEq Party]
-    (Γ : AccessStructure Party) (i : Party) : Prop :=
-  ∃ X : Finset Party, ¬ Γ.authorized X ∧ Γ.authorized (insert i X)
-
-/-- Every relevant participant holds a share at least as large as the secret. -/
+/-- Every relevant participant holds a share at least as large as the secret (entropic form
+of the classical share-size bound `AccessScheme.card_le_share_of_essential_party`). -/
 theorem secret_le_share_of_relevant {n : ℕ} {Γ : AccessStructure (Fin n)}
     {h : Finset (Fin (n + 1)) → ℝ} (hss : IsSecretSharingPolymatroid Γ h)
     {i : Fin n} (hrel : Γ.IsRelevant i) :
@@ -895,22 +890,8 @@ theorem pairBit_mem_subspaceRankCone {n : ℕ} (i j : Fin n) :
   fun S => ∑ p ∈ pairsLT n, pairBit p.1 p.2 S
 
 /-- `pairSumVec n` lies in `SubspaceRankCone (n + 1)`. -/
-theorem pairSumVec_mem_subspaceRankCone (n : ℕ) : pairSumVec n ∈ SubspaceRankCone (n + 1) := by
-  have hgen : ∀ P : Finset (Fin n × Fin n),
-      (fun S => ∑ p ∈ P, pairBit p.1 p.2 S) ∈ SubspaceRankCone (n + 1) := by
-    intro P
-    induction P using Finset.induction_on with
-    | empty =>
-        simp only [Finset.sum_empty]
-        exact IsSubspaceRankCone.zero
-    | @insert a s ha ih =>
-        have hadd : (fun S => ∑ p ∈ insert a s, pairBit p.1 p.2 S) =
-            pairBit a.1 a.2 + (fun S => ∑ p ∈ s, pairBit p.1 p.2 S) := by
-          funext S
-          exact Finset.sum_insert ha
-        rw [hadd]
-        exact IsSubspaceRankCone.add (pairBit_mem_subspaceRankCone a.1 a.2) ih
-  exact hgen (pairsLT n)
+theorem pairSumVec_mem_subspaceRankCone (n : ℕ) : pairSumVec n ∈ SubspaceRankCone (n + 1) :=
+  subspaceRankCone_sum_mem (pairsLT n) fun p _ => pairBit_mem_subspaceRankCone p.1 p.2
 
 /-- `pairSumVec n` is a Shannon polymatroid. -/
 theorem pairSumVec_isPolymatroid (n : ℕ) : IsPolymatroid (pairSumVec n) :=

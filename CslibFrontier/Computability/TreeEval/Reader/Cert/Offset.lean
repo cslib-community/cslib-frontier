@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.TreeEval.Reader.Encode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
@@ -247,25 +248,57 @@ private theorem foldl_pathStep' (ℓ : ℕ) (P : List Bool) (s : ℕ × ℕ) :
   | nil => rfl
   | cons b P ih => rw [List.foldl_cons, List.foldl_cons, pathStep', ih]
 
+/-- Step accumulator `(valLen, height, acc)` for folding a TreeEval path offset. -/
+private structure PathStepState where
+  /-- Encoded value bit-length `ℓ`. -/
+  valLen : ℕ
+  /-- Remaining subtree height `d`. -/
+  height : ℕ
+  /-- Accumulated bit offset along the path prefix. -/
+  acc : ℕ
+
+/-- Private right-nested `encProd` framing for `PathStepState`: binary `valLen`, `height`, and
+`acc` (`encNat`) in field order, matching `encNat3` bit-for-bit. -/
+private enc_structure encPathStepState : PathStepState where
+  valLen : encNat, height : encNat, acc : encNat
+
 private theorem pathStep'_inSpace :
     ComputableInSpace (fun q : (ℕ × ℕ × ℕ) × Bool => pathStep' q.1 q.2)
       (encProd encNat3 encBool) encNat3
       fun q => 2 ^ 20 * (q.1.1 + q.1.2.1 + (encProd encNat3 encBool q).length + 1) := by
-  let Bs (q : (ℕ × ℕ × ℕ) × Bool) :=
-    2 ^ 20 * (q.1.1 + q.1.2.1 + (encProd encNat3 encBool q).length + 1)
-  have hl : (fun q => (encProd encNat3 encBool q).length) ≼ Bs := .of_le fun _ => by
-    dsimp only [Bs]; omega
-  have hG := budget_comp tableLength_inSpace (f := fun q : (ℕ × ℕ × ℕ) × Bool => q.1.1)
+  let encIn := encProd encPathStepState encBool
+  let Bs (q : PathStepState × Bool) :=
+    2 ^ 20 * (q.1.valLen + q.1.height + (encIn q).length + 1)
+  have hl : (fun q => (encIn q).length) ≼ Bs := .of_le fun _ => by dsimp only [Bs]; omega
+  have hG := budget_comp tableLength_inSpace (f := fun q : PathStepState × Bool => q.1.valLen)
     (Bs := Bs) (by space) (.of_le_linear 1 0 fun q => by dsimp only [Bs]; omega)
   have hB := budget_comp bodyLength_inSpace
-    (f := fun q : (ℕ × ℕ × ℕ) × Bool => (q.1.1, q.1.2.1 - 1)) (Bs := Bs) (by space)
+    (f := fun q : PathStepState × Bool => (q.1.valLen, q.1.height - 1)) (Bs := Bs) (by space)
     (.of_le_linear 1 0 fun q => by dsimp only [Bs]; omega)
-  space [pathStep', pathStep]
+  have hstruct : ComputableInSpace
+      (fun q : PathStepState × Bool => pathStep' (q.1.valLen, q.1.height, q.1.acc) q.2)
+      encIn encNat3 Bs := by
+    space [pathStep', pathStep]
+  exact hstruct.of_encIn_eq (encIn' := encProd encNat3 encBool)
+    (fun q : (ℕ × ℕ × ℕ) × Bool => ((⟨q.1.1, q.1.2.1, q.1.2.2⟩ : PathStepState), q.2))
+    fun _ => rfl
 
 private theorem length_pathOffset_le (ℓ d : ℕ) (P : List Bool) :
     (encNat (pathOffset ℓ d P)).length ≤ d + 4 * ℓ + 4 :=
   (length_encNat_mono (pathOffset_le_bodyLength ℓ P d)).trans
     (length_bodyLength_le ℓ d)
+
+/-- Parameter pair `(valLen, height)` for computing a TreeEval node offset from a path. -/
+private structure PathOffsetParams where
+  /-- Encoded value bit-length `ℓ`. -/
+  valLen : ℕ
+  /-- Tree height `d`. -/
+  height : ℕ
+
+/-- Private right-nested `encProd` framing for `PathOffsetParams`: binary `valLen` and `height`
+(`encNat`) in field order, matching `encProd encNat encNat` bit-for-bit. -/
+private enc_structure encPathOffsetParams : PathOffsetParams where
+  valLen : encNat, height : encNat
 
 /-- **The offset of the node at a path**, `pathOffset ℓ d P` from `((ℓ, d), P)`. -/
 theorem pathOffset_inSpace :
@@ -273,35 +306,43 @@ theorem pathOffset_inSpace :
       (encProd (encProd encNat encNat) (encList encBool)) encNat
       fun q => 2 ^ 30 * (q.1.1 + q.1.2 +
         (encProd (encProd encNat encNat) (encList encBool) q).length + 1) := by
-  let Bs (q : (ℕ × ℕ) × List Bool) := 2 ^ 22 * (q.1.1 + q.1.2 +
-    (encProd (encProd encNat encNat) (encList encBool) q).length + 1)
-  have hl : (fun q => (encProd (encProd encNat encNat) (encList encBool) q).length) ≼ Bs :=
-    .of_le fun _ => by dsimp only [Bs]; omega
-  have hinit : ComputableInSpace (fun q : (ℕ × ℕ) × List Bool => (q.1.1, q.1.2, 0))
-      (encProd (encProd encNat encNat) (encList encBool)) encNat3 Bs := by space
-  have hstate (q : (ℕ × ℕ) × List Bool) (j : ℕ) :
-      (encNat3 ((q.2.take j).foldl pathStep' (q.1.1, q.1.2, 0))).length ≤
-        8 * (q.1.1 + q.1.2 + 1) := by
+  let encIn := encProd encPathOffsetParams (encList encBool)
+  let Bs (q : PathOffsetParams × List Bool) :=
+    2 ^ 22 * (q.1.valLen + q.1.height + (encIn q).length + 1)
+  have hl : (fun q => (encIn q).length) ≼ Bs := .of_le fun _ => by dsimp only [Bs]; omega
+  have hinit : ComputableInSpace
+      (fun q : PathOffsetParams × List Bool => (q.1.valLen, q.1.height, 0))
+      encIn encNat3 Bs := by space
+  have hstate (q : PathOffsetParams × List Bool) (j : ℕ) :
+      (encNat3 ((q.2.take j).foldl pathStep' (q.1.valLen, q.1.height, 0))).length ≤
+        8 * (q.1.valLen + q.1.height + 1) := by
     rw [foldl_pathStep', foldl_pathStep]
-    have h₁ := length_pathOffset_le q.1.1 q.1.2 (q.2.take j)
-    have h₂ := length_encNat_le_self q.1.1
-    have h₃ := length_encNat_le_self (q.1.2 - (q.2.take j).length)
+    have h₁ := length_pathOffset_le q.1.valLen q.1.height (q.2.take j)
+    have h₂ := length_encNat_le_self q.1.valLen
+    have h₃ := length_encNat_le_self (q.1.height - (q.2.take j).length)
     enc_len [zero_add] at *
-  have h := foldl (encL := encList encBool) (list := fun q : (ℕ × ℕ) × List Bool => q.2)
+  have h := foldl (encL := encList encBool) (list := fun q : PathOffsetParams × List Bool => q.2)
     (step := pathStep') (by space) hinit
     pathStep'_inSpace
-    (Q := fun q => 2 ^ 20 * (q.1.1 + q.1.2 + 2 * (8 * (q.1.1 + q.1.2 + 1)) + 4 + 1))
-    (B := fun q => 8 * (q.1.1 + q.1.2 + 1))
+    (Q := fun q => 2 ^ 20 * (q.1.valLen + q.1.height + 2 * (8 * (q.1.valLen + q.1.height + 1)) +
+      4 + 1))
+    (B := fun q => 8 * (q.1.valLen + q.1.height + 1))
     (fun q i hi => by
       have h₁ := hstate q i
       rw [foldl_pathStep', foldl_pathStep] at h₁ ⊢
       enc_len at h₁ ⊢)
     (fun q i _ => hstate q i)
-  refine (snd' (snd' h)).mono_le (fun q => ?_) |>.of_enc_eq fun q => by
-    rw [foldl_pathStep', foldl_pathStep, zero_add]
-  have := length_encNat_le_self q.1.1
-  dsimp only [Bs]
-  enc_len at *
+  have hstruct : ComputableInSpace
+      (fun q : PathOffsetParams × List Bool => pathOffset q.1.valLen q.1.height q.2)
+      encIn encNat fun q => 2 ^ 30 * (q.1.valLen + q.1.height + (encIn q).length + 1) := by
+    refine (snd' (snd' h)).mono_le (fun q => ?_) |>.of_enc_eq fun q => by
+      rw [foldl_pathStep', foldl_pathStep, zero_add]
+    have := length_encNat_le_self q.1.valLen
+    dsimp only [Bs, encIn]
+    enc_len [encPathOffsetParams_apply, encPathOffsetParamsFields] at *
+  exact hstruct.of_encIn_eq (encIn' := encProd (encProd encNat encNat) (encList encBool))
+    (fun q : (ℕ × ℕ) × List Bool => ((⟨q.1.1, q.1.2⟩ : PathOffsetParams), q.2))
+    fun _ => rfl
 
 end Reader
 

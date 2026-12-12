@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.Binary
 
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
+import CslibFrontier.Foundations.Data.BitString.ZModPow2
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
@@ -81,8 +82,8 @@ source PDF was inspected locally, so no internal figure or theorem locators are 
   `.dcfEval_add_eq_compLeFn`: exact additive DCF correctness over any `[AddCommGroup G]`.
 * `Cslib.Crypto.Protocols.MPC.DCF.length_encodeDCFKey`, `.decodeDCFKey_encodeDCFKey`: exact DCF
   wire length `(d + 1) * lam + (d + 1) * m + 2 * d + 1` and left-inverse decoding.
-* `Cslib.Crypto.Protocols.MPC.DCF.uniformList_map_wordToZModPow2`,
-  `.uniformOfFintype_map_lowBits`: uniformity preservation for `ZMod (2 ^ m)` bit conversions.
+* `Cslib.Crypto.Protocols.MPC.DCF.uniformList_map_wordToZModPow2`: uniformity preservation for
+  `ZMod (2 ^ m)` word decoding.
 * `Cslib.Crypto.Protocols.MPC.DCF.difEval_add_eq_intervalFn`, `.length_encodeDIFKey`: exact DIF
   correctness (including `b = fun _ => true` and `a > b`) and wire length
   `2 * ((d + 1) * lam + (d + 1) * m + 2 * d + 1)`.
@@ -534,14 +535,6 @@ theorem wordToZModPow2_append (m : ℕ) {l : List Bool} (hl : m ≤ l.length) (r
     wordToZModPow2 m (l ++ r) = wordToZModPow2 m l := by
   simp only [wordToZModPow2, ofList_append_of_le hl r]
 
-private def bitStringEquivZModPow2 (m : ℕ) : BitString m ≃ ZMod (2 ^ m) where
-  toFun s := ((equivFin m s).val : ZMod (2 ^ m))
-  invFun x := (equivFin m).symm ⟨x.val, ZMod.val_lt x⟩
-  left_inv s := by
-    simp only [ZMod.val_natCast_of_lt (equivFin m s).isLt, Fin.eta, Equiv.symm_apply_apply]
-  right_inv x := by
-    simp only [Equiv.apply_symm_apply, ZMod.natCast_zmod_val]
-
 /-- Decoding a uniform `lam`-bit word with `m ≤ lam` yields a uniform `ZMod (2 ^ m)` element. -/
 theorem uniformList_map_wordToZModPow2 {lam m : ℕ} (h : m ≤ lam) :
     (uniformList lam).map (wordToZModPow2 m) = PMF.uniformOfFintype (ZMod (2 ^ m)) := by
@@ -559,16 +552,8 @@ theorem uniformList_map_wordToZModPow2 {lam m : ℕ} (h : m ≤ lam) :
   rw [PMF.bind_congr_on_support _ _ _ hdrop]
   change (uniformList m).map (wordToZModPow2 m) = _
   rw [uniformList, PMF.map_comp]
-  relabel_uniform (bitStringEquivZModPow2 m) with s
-  simp [wordToZModPow2, ofList_ofFn, bitStringEquivZModPow2]
-
-/-- Encoding a uniform `ZMod (2 ^ m)` element via `lowBits m` yields a uniform `m`-bit word. -/
-theorem uniformOfFintype_map_lowBits (m : ℕ) :
-    (PMF.uniformOfFintype (ZMod (2 ^ m))).map (fun x => lowBits m x.val) = uniformList m := by
-  rw [← uniformList_map_wordToZModPow2 (le_refl m), PMF.map_comp]
-  refine (PMF.map_congr_on_support _ _ id fun u hu => ?_).trans (PMF.map_id _)
-  simp only [Function.comp_apply, id_eq, lowBits_wordToZModPow2,
-    ofFn_ofList (length_of_mem_support_uniformList hu)]
+  relabel_uniform (equivZModPow2 m) with s
+  simp [wordToZModPow2, ofList_ofFn, equivZModPow2]
 
 /-- Flat `(lam + m + 2)`-bit wire encoding `encodeDPFCW cw.dpf ‖ lowBits m cw.valCW.val` of a
 `ZMod (2 ^ m)` DCF correction word. -/

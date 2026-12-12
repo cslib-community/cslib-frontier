@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Combinatorics.KovariSosTuran
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 
 /-!
@@ -106,9 +107,7 @@ private theorem lt_and_mul_pow_lt {n r N s : ℕ} (hn : n ≤ r * 2 ^ (r + 1))
     exact lt_irrefl _ hL
   have hnpos : (0 : ℝ) < n := (div_pos_iff_of_pos_right hrpos).1 hnr
   have hLle : L ≤ r + 1 := by
-    rw [hLdef, Real.logb_le_iff_le_rpow one_lt_two hnr, div_le_iff₀ hrpos,
-      show (r : ℝ) + 1 = ((r + 1 : ℕ) : ℝ) by push_cast; rfl, Real.rpow_natCast, mul_comm]
-    exact_mod_cast hn
+    real_log [L, Real.logb, show (n : ℝ) ≤ r * 2 ^ (r + 1) by exact_mod_cast hn]
   have hw1 : w ≤ 1 / 2 := (div_le_iff₀ hr1).2 (by linarith)
   -- `N - s > N (1 - w)` and `(1 - w) ^ (r + 1) ≥ 2 ^ (-L) = r / n`.
   have hgap : (N : ℝ) * (1 - w) < N - s := by
@@ -117,12 +116,9 @@ private theorem lt_and_mul_pow_lt {n r N s : ℕ} (hn : n ≤ r * 2 ^ (r + 1))
   have hrn : (r : ℝ) / n ≤ (1 - w) ^ (r + 1) := by
     have h2L : (2 : ℝ) ^ (-L) = r / n := by
       rw [Real.rpow_neg two_pos.le, hLdef, Real.rpow_logb two_pos (by norm_num) hnr, inv_div]
-    calc (r : ℝ) / n = 2 ^ (-L) := h2L.symm
-      _ = ((2 : ℝ) ^ (-(2 * w))) ^ (r + 1) := by
-        rw [← Real.rpow_natCast, ← Real.rpow_mul two_pos.le, hwdef]
-        congr 1; push_cast; field_simp
-      _ ≤ (1 - w) ^ (r + 1) :=
-        pow_le_pow_left₀ (Real.rpow_nonneg two_pos.le _) (two_rpow_neg_le_one_sub hw.le hw1) _
+    have hpow : (2 : ℝ) ^ (-L) = ((2 : ℝ) ^ (-(2 * w))) ^ (r + 1) := by real_log [w]
+    exact (h2L.symm.trans hpow).trans_le
+      (pow_le_pow_left₀ (by positivity) (two_rpow_neg_le_one_sub hw.le hw1) _)
   refine ⟨by exact_mod_cast (show (s : ℝ) < N by linarith), ?_⟩
   calc (r : ℝ) * N ^ (r + 1) = n * (r / n * N ^ (r + 1)) := by field_simp
     _ ≤ n * ((1 - w) ^ (r + 1) * N ^ (r + 1)) := by gcongr

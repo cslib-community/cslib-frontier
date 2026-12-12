@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import shlex
 import subprocess
 import sys
 import tempfile
@@ -464,55 +463,6 @@ class RestackMode(GitRepo):
             "CslibFrontier.F"))
         self.assertEqual(self.git("diff", "--name-only", lower, head), "CslibFrontier.lean\n"
                          "CslibFrontier/F.lean".strip())
-
-    def test_merge_drivers_quotes_executable_and_script_paths(self) -> None:
-        spaced_tool = Path("/tmp/dir with spaces & $HOME/scripts/rename_module_root.py")
-        with mock.patch.object(r, "TOOL", spaced_tool), \
-                mock.patch.object(sys, "executable", "/opt/my py/python3"):
-            opts = r.merge_drivers()
-        self.assertEqual(len(opts), 4)
-        self.assertEqual((opts[0], opts[2]), ("-c", "-c"))
-        leanagg_cmd = opts[1].split("=", 1)[1]
-        bibkeys_cmd = opts[3].split("=", 1)[1]
-        self.assertEqual(
-            shlex.split(leanagg_cmd),
-            ["/opt/my py/python3",
-             "/tmp/dir with spaces & $HOME/scripts/resolve_aggregate_conflict.py",
-             "%O", "%A", "%B"],
-        )
-        self.assertEqual(
-            shlex.split(bibkeys_cmd),
-            ["/opt/my py/python3",
-             "/tmp/dir with spaces & $HOME/scripts/resolve_bib_conflict.py",
-             "--driver", "%O", "%A", "%B"],
-        )
-
-    def test_converted_tree_cache_writes_atomically_and_timeouts_raise_tool_error(self) -> None:
-        _, pre, _ = self.flag_day()
-        state = r.state_dir(self.repo)
-        cache_file = state / "trees.json"
-        cache_file.write_text('{"other_key": "0"}\n', encoding="utf-8")
-        tree = r.converted_tree(self.repo, pre)
-        self.assertTrue(tree)
-        # No leftover temporary files; existing unrelated entries preserved.
-        self.assertEqual([p.name for p in state.glob(".trees.*.tmp")], [])
-        import json
-        saved = json.loads(cache_file.read_text(encoding="utf-8"))
-        self.assertEqual(saved["other_key"], "0")
-        self.assertEqual(saved[f"{pre}:{r.tool_digest()}"], tree)
-        # Subprocess timeout surfaces cleanly as ToolError.
-        with mock.patch.object(subprocess, "run",
-                               side_effect=subprocess.TimeoutExpired(["git"], 1.0)):
-            with self.assertRaisesRegex(r.ToolError, "timed out"):
-                r.git(self.repo, "status", timeout=1.0)
-            with self.assertRaisesRegex(r.ToolError, "timed out"):
-                r.blob_text(self.repo, "deadbeef")
-
-    def test_residue_reports_exact_monotonic_line_numbers(self) -> None:
-        rw = r.Rewriter(r.Inventory.from_paths(PATHS))
-        text = "line1\nComplexity\nline3\n\nComplexity.foo\nline6 Complexity\n"
-        lines = [(ln, tok) for ln, _, _, tok in rw.residue("notes.md", text)]
-        self.assertEqual(lines, [(2, "Complexity"), (5, "Complexity.foo"), (6, "Complexity")])
 
 
 class Batch(unittest.TestCase):

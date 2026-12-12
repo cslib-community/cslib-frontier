@@ -145,7 +145,8 @@ theorem replacementOccurrence_constraint
     simp only [List.length_flatMap, instantiate, PPGadget.template, CSP.relabel, List.length_map]
     conv_rhs => rw [← List.zipIdx_map_fst 0 F, List.map_take, List.map_map]
     simp only [← List.map_take, Function.comp_def]
-  · exact congrArg (·.1) (record_replacementLocalOccurrence gadgets B F i o)
+  · exact congrArg CSP.OccurrenceRecord.constraint
+      (record_replacementLocalOccurrence gadgets B F i o)
 
 /-- Copied argument positions keep exactly their local scope indices. -/
 theorem replacementOccurrence_argument
@@ -155,7 +156,7 @@ theorem replacementOccurrence_argument
     (replacementOccurrence gadgets B F i o).2.val = o.2.val := by
   unfold replacementOccurrence replaceGadgets
   rw [CSP.flatMapOccurrence_argument]
-  exact congrArg (·.2.1) (record_replacementLocalOccurrence gadgets B F i o)
+  exact congrArg CSP.OccurrenceRecord.pos (record_replacementLocalOccurrence gadgets B F i o)
 
 /-- The actual copied occurrence map preserves the original positive scope successor.
 Neither local nor source scope names need to be distinct. -/
@@ -178,7 +179,8 @@ theorem var_replacementOccurrence
         (fun j => 2 * (B * i.val + j.val) + 1) o.var := by
   unfold replacementOccurrence replaceGadgets
   rw [CSP.var_flatMapOccurrence]
-  refine (congrArg (·.2.2) (record_replacementLocalOccurrence gadgets B F i o)).trans ?_
+  refine (congrArg CSP.OccurrenceRecord.var
+    (record_replacementLocalOccurrence gadgets B F i o)).trans ?_
   change (instantiatedOccurrence _ _ _ _ o).var = _
   unfold instantiatedOccurrence instantiate PPGadget.template
   rw [CSP.var_relabelOccurrence, CSP.var_relabelOccurrence]

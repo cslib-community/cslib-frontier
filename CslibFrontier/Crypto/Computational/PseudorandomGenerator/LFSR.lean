@@ -91,8 +91,7 @@ def rerunDistinguisher (taps : ℕ → List Bool) (ℓ : ℕ → ℕ) : Distingu
 theorem isPPT_rerunDistinguisher {taps : ℕ → List Bool} {ℓ : ℕ → ℕ}
     (hg : ComputableInPolyTime (wordGenerator taps ℓ) encBits encBits) :
     IsPPT encBool (rerunDistinguisher taps ℓ) := by
-  unfold rerunDistinguisher
-  ppt
+  realize_ppt [rerunDistinguisher]
 
 /-- On words of the output length, re-running the register is the test of Attack Game 3.1 built
 from the predictor for position `n`. -/
@@ -152,12 +151,6 @@ private theorem iterate_clock (taps : List Bool) (k : ℕ) (acc state : List Boo
     rw [Function.iterate_succ_apply, clock, ih, output_succ, Function.iterate_succ_apply]
     simp only [List.append_assoc, List.cons_append, List.nil_append]
 
-private theorem computableInPolyTime_clock :
-    ComputableInPolyTime
-      (fun p : List Bool × (List Bool × List Bool) => clock p.1 p.2)
-      (encProd encBits (encProd encBits encBits)) (encProd encBits encBits) := by
-  realize_ppt [clock, step]
-
 /-- The LFSR family is computable in polynomial time when its tap masks and its output length
 are. With `length_wordGenerator` this gives every condition of
 `Cslib.Crypto.PseudorandomGenerator` except security, for every stretching `ℓ`. -/
@@ -171,16 +164,11 @@ theorem computableInPolyTime_wordGenerator {taps : ℕ → List Bool} {ℓ : ℕ
     (encIn := encBits) (encPar := encBits) (encState := encProd encBits encBits)
     (par := fun seed => taps seed.length) (count := fun seed => ℓ seed.length)
     (init := fun seed => ([], seed)) (step := clock)
-    (htaps.comp ComputableInPolyTime.length_bits) (hℓ.comp ComputableInPolyTime.length_bits)
-    ((ComputableInPolyTime.const []).prod ComputableInPolyTime.id') computableInPolyTime_clock
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt [clock, step])
     (growth := fun _ => 2) (.const 2) fun _ _ => by
       enc_len [clock, step, List.length_tail]
-  have h : wordGenerator taps ℓ =
-      fun seed => ((clock (taps seed.length))^[ℓ seed.length] ([], seed)).1 := by
-    funext seed
+  exact hloop.fst'.of_enc_eq fun seed => by
     simp only [wordGenerator, iterate_clock, List.nil_append]
-  rw [h]
-  exact hloop.fst'
 
 section Concrete
 

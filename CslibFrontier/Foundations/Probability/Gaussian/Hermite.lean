@@ -34,7 +34,7 @@ The book derives these facts from the generating function of `H_j` (11.7)–(11.
 follow from Stein's lemma `E[x p x] = E[p' x]` for polynomials `p`
 (`integral_sub_mul_eval_gaussianReal`) together with `H_{j+1} = X H_j - H_j'` (Mathlib's
 definition) and the Appell property `H_{j+1}' = (j + 1) H_j`
-(`Polynomial.derivative_hermite_succ`):
+(`Cslib.ForMathlib.Polynomial.derivative_hermite_succ`):
 
 * Integration by parts against `H_{k+1}` gives `E[p H_{k+1}] = E[p' H_k]`
   (`integral_eval_mul_aeval_hermite_succ`), so `E[p H_k] = E[p⁽ᵏ⁾]`
@@ -129,7 +129,7 @@ private theorem hermiteR_succ (n : ℕ) :
 
 private theorem derivative_hermiteR_succ (n : ℕ) :
     derivative (hermiteR (n + 1)) = C ((n : ℝ) + 1) * hermiteR n := by
-  rw [hermiteR, hermiteR, derivative_map, derivative_hermite_succ]
+  rw [hermiteR, hermiteR, derivative_map, Cslib.ForMathlib.Polynomial.derivative_hermite_succ]
   simp
 
 /-- Integration by parts against `H_{k+1}`: `E[p H_{k+1}] = E[p' H_k]`. -/

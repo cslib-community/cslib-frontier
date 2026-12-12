@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.IKNP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Tactic.PMFSwap
@@ -56,7 +55,8 @@ with the random oracle replaced by a correlation robust hash as §5 describes (p
   is replaced by §5's argument that the masks of the unchosen entries are jointly pseudorandom
   given the receiver's view; here that argument is an exact game equality.
 
-Theorems 2 (p. 147) and 3 (p. 157) are not formalized. They concern oblivious transfer in the
+Theorems 2 (p. 147) and 3 (p. 157) are not formalized (malicious OT/MPC security and OT-hybrid
+composition are tracked in #1212, #6045, and #5293). They concern oblivious transfer in the
 source's default sense, secure against malicious parties (p. 146): the fully secure variant of
 §4 (p. 154), modified for correlation robustness in Theorem 3, composed with the reduction of
 `OT^k_m` to `OT^k_k` with a pseudorandom generator (§2.2, p. 151, and Appendix B). The
@@ -211,7 +211,7 @@ variable (hash : List Bool → Bool) (m : ℕ → ℕ)
 
 /-- **IKNP bit-transfer extension** as a protocol family: at the security parameter `n`,
 `iknpProtocol` with the hash `CorrelationRobust.atLevel hash n (m n)` extends `n` base transfers
-of `(m n)`-bit strings (the `batchOTSpec n (BitString (m n))` hybrid) to `m n` transfers of bits.
+of `(m n)`-bit strings (over `batchOTSpec n (BitString (m n))`) to `m n` transfers of bits.
 There are no public parameters. -/
 noncomputable abbrev iknpFamily : ProtocolFamily 2 where
   Desc := Unit
@@ -221,8 +221,6 @@ noncomputable abbrev iknpFamily : ProtocolFamily 2 where
   Coins n _ := IKNPCoins n (m n)
   Out n _ := (batchOTSpec (m n) Bool).Answer ()
   protocol n _ := iknpProtocol (CorrelationRobust.atLevel hash n (m n))
-  world n _ := batchOTWorld n (BitString (m n))
-  functionality n _ := batchOTFunctionality (m n) Bool
 
 /-- The words of a party's input: the sender's pairs as two bit words, the receiver's choice bits
 as one. -/
@@ -307,10 +305,6 @@ theorem isPPT_iknpSenderSim :
       pure (singletonWord 0 encIKNPSenderViewWords
         ⟨(E.input.rep x.secParam x.desc 0 (x.inputs sender)).1,
           (E.input.rep x.secParam x.desc 0 (x.inputs sender)).2, s, Q⟩)) := by
-    have _ : IsPPTOn (encProd (encSimInput E) encBits) (encList encBits) (fun p =>
-        OracleComp.replicate p.1.secParam (BitString.sampleList
-          (E.input.rep p.1.secParam p.1.desc 0 (p.1.inputs sender)).1.length)) :=
-      IsPPTOn.replicate (by realize_ppt) (by realize_ppt)
     realize_ppt
   refine isPPTOn_iff_encoded.mpr (hprog.congr fun ⟨n, d, xs, ys⟩ => ?_)
   have hlen : (E.input.rep n d 0 (xs sender)).1.length = m n := List.length_ofFn
@@ -367,7 +361,6 @@ theorem isPPT_iknpReceiverSim (hh : ComputableInPolyTime hash encBits encBool) :
   have hz : ComputableInPolyTime (fun x : SimInput (iknpFamily hash m) {1} =>
       E.output.rep x.secParam x.desc 1 (x.outputs receiver)) (encSimInput E) encBits :=
     E.output.encCoalition_apply_polyTime (encSimInput_outputs_polyTime E .id') receiver
-  have hcount := ComputableInPolyTime.length_bits.comp hr
   have hprog : IsPPTOn (encSimInput E) encBits (fun x => do
       let T ← OracleComp.replicate
         (E.input.rep x.secParam x.desc 1 (x.inputs receiver)).length
@@ -378,10 +371,6 @@ theorem isPPT_iknpReceiverSim (hh : ComputableInPolyTime hash encBits encBool) :
       pure (singletonWord 1 encIKNPReceiverViewWords
         ⟨r, T, bitsZipWith4 (simMask false) r z u (T.map hash),
           bitsZipWith4 (simMask true) r z u (T.map hash)⟩)) := by
-    have _ : IsPPTOn (encSimInput E) (encList encBits) (fun x =>
-        OracleComp.replicate (E.input.rep x.secParam x.desc 1 (x.inputs receiver)).length
-          (BitString.sampleList x.secParam)) :=
-      IsPPTOn.replicate (by realize_ppt) hcount
     realize_ppt
   refine isPPTOn_iff_encoded.mpr (hprog.congr fun ⟨n, d, xs, ys⟩ => ?_)
   have hlen : (E.input.rep n d 1 (xs receiver)).length = m n := List.length_ofFn
@@ -410,7 +399,8 @@ noncomputable def iknpReceiverToCR (Z : Environment (iknpFamily hash m) {1}) :
 /-- The real game against a corrupted receiver is the real correlation-robustness game of the
 reduction. -/
 theorem realGame_iknp_receiver_eq (Z : Environment (iknpFamily hash m) {1}) (n : ℕ) :
-    (iknpFamily hash m).realGame (fun _ => PMF.pure ()) {1} Z n =
+    (iknpFamily hash m).realGame (fun n _ => batchOTWorld n (BitString (m n)))
+        (fun _ => PMF.pure ()) {1} Z n =
       CorrelationRobust.realGame (CorrelationRobust.atLevel hash n (m n))
         (iknpReceiverToCR hash m Z n) := by
   simp only [ProtocolFamily.realGame, PMF.monad_bind_eq_bind, PMF.pure_bind,
@@ -421,7 +411,8 @@ theorem realGame_iknp_receiver_eq (Z : Environment (iknpFamily hash m) {1}) (n :
 /-- The ideal game against a corrupted receiver with `iknpReceiverSim` is the ideal
 correlation-robustness game of the reduction. -/
 theorem idealGame_iknp_receiver_eq (Z : Environment (iknpFamily hash m) {1}) (n : ℕ) :
-    (iknpFamily hash m).idealGame (fun _ => PMF.pure ()) {1}
+    (iknpFamily hash m).idealGame (fun n _ => batchOTFunctionality (m n) Bool)
+        (fun _ => PMF.pure ()) {1}
         (fun n _ => iknpReceiverSim (CorrelationRobust.atLevel hash n (m n))) Z n =
       CorrelationRobust.idealGame (iknpReceiverToCR hash m Z n) := by
   simp only [ProtocolFamily.idealGame, PMF.monad_bind_eq_bind, PMF.pure_bind,
@@ -533,14 +524,18 @@ These are the two Claims of [IshaiKilianNissimPetrank2003] §3.1 for Fig. 1, the
 correlation robust hash as §5 describes (p. 157): `n` ideal base transfers of `(m n)`-bit strings
 (the source's `OT^k_m` hybrid), and bit transfers with one hash at every position. Theorems 2 and
 3 of the source, which concern the fully secure variant of §4 composed with the reduction of
-`OT^k_m` to `OT^k_k`, are not formalized. Environments are uniform and choose the inputs, and
-corruption is static and of one party (module documentation). The simulators are
+`OT^k_m` to `OT^k_k`, are not formalized (#1212, #6045, #5293). Environments are uniform and choose
+the inputs, and corruption is static and of one party (module documentation). The simulators are
 `iknpSenderSim`, perfect, and `iknpReceiverSim`, certified by `isPPT_iknpSenderSim` and
 `isPPT_iknpReceiverSim`; the reduction is certified by `isPPT_iknpReceiverToCR`. -/
 theorem iknpSemiHonestSecure {hash : List Bool → Bool} {m : ℕ → ℕ} (h : CorrelationRobust hash)
     (hm : PolynomiallyBounded m) :
-    (iknpFamily hash m).SemiHonestSecure (fun _ => PMF.pure ()) {0} (iknpEncoding hash m) ∧
-      (iknpFamily hash m).SemiHonestSecure (fun _ => PMF.pure ()) {1} (iknpEncoding hash m) := by
+    (iknpFamily hash m).SemiHonestSecure (fun n _ => batchOTWorld n (BitString (m n)))
+        (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) {0}
+        (iknpEncoding hash m) ∧
+      (iknpFamily hash m).SemiHonestSecure (fun n _ => batchOTWorld n (BitString (m n)))
+        (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) {1}
+        (iknpEncoding hash m) := by
   refine ⟨ProtocolFamily.SemiHonestSecure.of_perfect (isPPT_iknpSenderSim hash m)
     fun _ _ x => idealJoint_iknp_sender _ x,
     ⟨_, isPPT_iknpReceiverSim hash m h.polyTime, fun Z hZ => ?_⟩⟩

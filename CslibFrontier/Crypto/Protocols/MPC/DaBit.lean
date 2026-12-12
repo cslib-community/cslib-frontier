@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann, Christian Reitwiessner
 -/
 
 module
@@ -15,6 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.Sharing
 public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
@@ -642,23 +643,6 @@ theorem eval_map_add_bitsToZMod_pow_two (k : ℕ) (x : ZMod (2 ^ k)) :
       PMF.uniformOfFintype (ZMod (2 ^ k)) :=
   Cslib.Probability.PMF.uniformOfFintype_map_equiv (bitsToZModPowTwoEquiv k x)
 
-private theorem uniformOfFintype_map_embedding {α β : Type*} [Fintype α] [Nonempty α]
-    [DecidableEq β] (e : α ↪ β) :
-    (PMF.uniformOfFintype α).map e =
-      PMF.uniformOfFinset (Finset.univ.image e) (Finset.univ_nonempty.image e) := by
-  let S := Finset.univ.image e
-  have : Nonempty S :=
-    ⟨⟨e (Classical.arbitrary α), Finset.mem_image_of_mem e (Finset.mem_univ _)⟩⟩
-  let e' : α ≃ S :=
-    { toFun := fun a => ⟨e a, Finset.mem_image_of_mem e (Finset.mem_univ a)⟩
-      invFun := fun b => (Finset.mem_image.mp b.property).choose
-      left_inv := fun a => by
-        have h := Finset.mem_image.mp (Finset.mem_image_of_mem e (Finset.mem_univ a))
-        exact e.injective h.choose_spec.right
-      right_inv := fun b => Subtype.ext (Finset.mem_image.mp b.property).choose_spec.right }
-  rw [← Cslib.Probability.PMF.uniformOfFintype_finset_map_val S]
-  relabel_uniform e'
-
 /-- **Statistical Flooding Privacy of `c = x + r` over `ZMod q`:** masking any secret `x : ℕ`
 with a uniform `(k + s)`-bit `edaBit` shifts the distribution of `c = x + r : ZMod q` from
 `0 + r` by statistical distance at most `x / 2 ^ (k + s)`. -/
@@ -679,12 +663,14 @@ theorem dist_add_bitsToZMod_le {q k s x : ℕ} [NeZero q] :
   have hcastA : (PMF.uniformOfFinset A (Finset.univ_nonempty.image eA)).map castZ =
       (PMF.uniformOfFintype (BitString (k + s))).map
         (fun r => (x : ZMod q) + bitsToZMod q r) := by
-    rw [← uniformOfFintype_map_embedding eA]
+    rw [← PMF.map_uniformOfFinset_of_injOn _ _ eA.injective.injOn]
+    change ((PMF.uniformOfFintype (Fin (2 ^ (k + s)))).map eA).map castZ = _
     relabel_uniform (equivFin (k + s)) with r
     simp [castZ, eA, bitsToZMod, Nat.cast_add]
   have hcastB : (PMF.uniformOfFinset B (Finset.univ_nonempty.image eB)).map castZ =
       (PMF.uniformOfFintype (BitString (k + s))).map (fun r => bitsToZMod q r) := by
-    rw [← uniformOfFintype_map_embedding eB]
+    rw [← PMF.map_uniformOfFinset_of_injOn _ _ eB.injective.injOn]
+    change ((PMF.uniformOfFintype (Fin (2 ^ (k + s)))).map eB).map castZ = _
     relabel_uniform (equivFin (k + s))
   have hAcard : A.card = 2 ^ (k + s) := by
     simp [A, Finset.card_image_of_injective _ eA.injective]

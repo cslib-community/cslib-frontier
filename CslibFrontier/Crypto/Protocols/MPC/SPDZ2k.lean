@@ -12,11 +12,8 @@ import CslibFrontier.Foundations.Data.ZMod.Multiples
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Nat.Factorization.Basic
 
 /-!
 # $\mathsf{SPD}\mathbb{Z}_{2^k}$ Authenticated Share Operations and Cheating-Equation Step
@@ -218,7 +215,8 @@ private theorem card_filter_le_pow_sub_of_mul_dvd {s M a : ℕ} (ha : a ≠ 0)
           ZMod.val_zero.symm)
     exact sub_left_injective ((hz x₁ h₁).trans (hz x₂ h₂).symm)
 
-private theorem one_add_sum_fin_pow {s m : ℕ} (hm : m ≤ s) :
+/-- Telescoping binary sum identity: `1 + ∑_{t < m} 2^t = 2^m` inside a `Fin s` window (`m ≤ s`). -/
+theorem one_add_sum_fin_pow {s m : ℕ} (hm : m ≤ s) :
     1 + ∑ t : Fin s, (if t.val < m then 2 ^ t.val else 0) = 2 ^ m := by
   have hsplit : ∑ t : Fin s, (if t.val < m then 2 ^ t.val else 0) =
       ∑ i ∈ Finset.range m, 2 ^ i := by
@@ -515,17 +513,16 @@ theorem eval_ringMacCheckSoundnessGame_le {k s T : ℕ}
     refine congrArg₂ (· + ·) ?_ (Finset.sum_congr rfl fun l hl => ?_)
     · simp [split, Equiv.piSplitAt_symm_apply]
     · simp [split, Equiv.piSplitAt_symm_apply, (Finset.mem_erase.mp hl).left]
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  rw [PMF.map_apply_eq_toOuterMeasure]
+  dsimp only [Function.comp_apply]
   have hpre :
-      ((Function.comp (fun p : ZMod (2 ^ s) × (Fin T → ZMod (2 ^ s)) =>
-          decide ((p.fst.cast : ZMod (2 ^ (k + s))) *
-            (∑ l : Fin T, (p.snd l).cast * err l) = deltaShift p.snd)) e) ∘
-          fun x => (rest, x)) ⁻¹' {true} =
+      {p : ZMod (2 ^ s) × ZMod (2 ^ s) |
+          decide ((((e (rest, p)).1.cast : ZMod (2 ^ (k + s))) *
+            (∑ l : Fin T, ((e (rest, p)).2 l).cast * err l)) = deltaShift (e (rest, p)).2) = true} =
         {p : ZMod (2 ^ s) × ZMod (2 ^ s) |
           ((p.snd.cast : ZMod (2 ^ (k + s))) * err l₀ + R) * p.fst.cast = δ p.snd} := by
     ext p
-    simp only [Set.mem_preimage, Set.mem_singleton_iff, Function.comp_apply, e, Equiv.coe_fn_mk,
-      decide_eq_true_eq, Set.mem_ofPred_eq]
+    simp only [e, Equiv.coe_fn_mk, decide_eq_true_eq, Set.mem_ofPred_eq]
     rw [hsum p.snd, mul_comm]
   rw [hpre]
   have hdiv := PMF.toOuterMeasure_uniformOfFintype_le_div

@@ -181,7 +181,14 @@ For conditioned finite laws `p.filter s h` (requiring `h : ∃ a ∈ s, a ∈ p.
 independence of observables, use `indepFun_iff_map_pair_eq_bind` and `IndepUniform` in
 [PMF/Independence.lean](../../CslibFrontier/Probability/PMF/Independence.lean); for splitting
 product distributions `PMF.pi p`, import
-[Product/Split.lean](../../CslibFrontier/Probability/Product/Split.lean); for discrete moment and
+[Product/Split.lean](../../CslibFrontier/Probability/Product/Split.lean); for finite-`PMF`
+expectation, variance, i.i.d. batch means and median-of-means bounds, use
+[PMF/Variance.lean](../../CslibFrontier/Probability/PMF/Variance.lean) (`PMF.expect`,
+`PMF.variance`, `PMF.variance_iid_expect`, `PMF.iid_expect_abs_sub_gt_le`),
+[MedianTrick.lean](../../CslibFrontier/Probability/MedianTrick.lean)
+(`pmf_iid_abs_median_sub_gt_le`) and
+[MedianOfMeans.lean](../../CslibFrontier/Probability/MedianOfMeans.lean) (`medianOfMeansPMF`,
+`pmf_medianOfMeans_abs_sub_gt_le`); for discrete moment and
 Markov-chain coupling bounds, use
 [EventCount.lean](../../CslibFrontier/Probability/EventCount.lean),
 [PMF/Markov.lean](../../CslibFrontier/Probability/PMF/Markov.lean),
@@ -345,7 +352,7 @@ Combine `ProbOracleComp.simulate` with three companion modules:
   [Oracle/Codec.lean](../../CslibFrontier/Languages/Probabilistic/Oracle/Codec.lean)
   (`OracleCodec.bitString`, `.comap`, `.withOp`). `c.adapt P` answers malformed requests with `[]`
   without querying, and `OracleCodec.run_adapt` / `runWith_adapt` equate the typed run to `P`
-  running against `c.wordOracle O` while preserving query budgets (`isQueryBounded_adapt`;
+  running against `c.functionOracle O` while preserving query budgets (`isQueryBounded_adapt`;
   [OracleCodec.lean](../../CslibFrontierTests/OracleCodec.lean)).
 
 ## Pass a query adapter through an eager/lazy game hop
@@ -418,9 +425,7 @@ and [Crypto/Game/UntilBad.lean](../../CslibFrontier/Crypto/Game/UntilBad.lean)
   the `q`-query birthday output-collision bound `q.choose 2 / Fintype.card Digest`
   (`toOuterMeasure_hasOutputCollision_memoize_uniform_le`), list-cache min-entropy hits
   (`toOuterMeasure_exists_mem_fst_eq_le`), and lazy-vs.-overwrite random-oracle programming bounds
-  (`closeTo_run_lazyProgramHandler_overwriteProgramHandler_choose_two`), paired with strict-PPT word
-  handlers in
-  [Computability/Probabilistic/RandomOracle/Programming.lean](../../CslibFrontier/Computability/Probabilistic/RandomOracle/Programming.lean).
+  (`closeTo_run_lazyProgramHandler_overwriteProgramHandler_choose_two`).
   For lazy sampling pulled back along a map `φ` whose collision probability is bounded after the run
   (such as averaging over a hash key), use `RandomOracle.closeTo_runWith_memoize_simulate_query` in
   [RandomOracle/Through.lean](../../CslibFrontier/Languages/Probabilistic/RandomOracle/Through.lean).
@@ -431,7 +436,7 @@ and [Crypto/Game/UntilBad.lean](../../CslibFrontier/Crypto/Game/UntilBad.lean)
 
 ## Certify an adaptive oracle client
 
-Strict polynomial-time oracle algorithms are written in `WordOracleComp Operation α` (finite
+Strict polynomial-time oracle algorithms are written in `FunctionOracleComp Operation α` (finite
 operation tags with `List Bool` requests and replies) and certified with
 `IsOraclePPTOn encIn encOut prog` (or parameterized `IsOraclePPT`) from
 [Oracle/Composition.lean](../../CslibFrontier/Computability/Probabilistic/Oracle/Composition.lean).
@@ -449,7 +454,7 @@ which imports `CslibFrontier.Computability.Probabilistic.Oracle.Composition` and
 
 <!-- excerpt: oracle-adaptive-prefix -->
 ```lean
-private noncomputable def adaptive (word : List Bool) : WordOracleComp Bool (List Bool) := do
+private noncomputable def adaptive (word : List Bool) : FunctionOracleComp Bool (List Bool) := do
   let first ← List.take 1 <$> ProbOracleComp.query (false, word)
   if first = [true] then List.take word.length <$> ProbOracleComp.query (true, first)
   else pure []

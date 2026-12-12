@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.KPlayerXOR.CommutingEmbedding
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Fintype.Pi
@@ -492,23 +493,16 @@ private theorem sum_inv_marg_mul_norm_sq_glueFiberSum (Φ : GeneralizedXORGame p
     rw [Complex.ofReal_mul, show ((‖glueFiberSum Φ I a F eI‖ ^ 2 : ℝ) : ℂ) =
       glueFiberSum Φ I a F eI * starRingEnd ℂ (glueFiberSum Φ I a F eI) from by
         rw [Complex.mul_conj, Complex.normSq_eq_norm_sq]]
-    dsimp only [glueFiberSum]
-    rw [map_sum, Finset.sum_mul, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun eJ₁ _ => ?_
-    rw [Finset.sum_mul, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun t₁ _ => ?_
-    rw [Finset.mul_sum, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun eJ₂ _ => ?_
-    rw [map_sum, Finset.mul_sum, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun t₂ _ => ?_
-    simp only [map_mul, map_prod, Complex.conj_ofReal]
-    have hchar : (∏ r : α, ZMod.stdAddChar (-(a r * t₁ r))) *
+    have hchar (t₁ t₂ : TT) : (∏ r : α, ZMod.stdAddChar (-(a r * t₁ r))) *
         (∏ r : α, starRingEnd ℂ (ZMod.stdAddChar (-(a r * t₂ r)))) =
         ∏ r : α, ZMod.stdAddChar (-(a r * (t₁ r - t₂ r))) := by
       rw [← Finset.prod_mul_distrib]
       exact Finset.prod_congr rfl fun r _ => by rw [← stdAddChar_sub_eq_mul_conj]; congr 1; ring
-    rw [← hchar]
-    dsimp only [wt, fJ]
+    dsimp only [glueFiberSum]
+    simp_rw [map_sum, Finset.sum_mul, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun eJ₁ _ => Finset.sum_congr rfl fun t₁ _ =>
+      Finset.sum_congr rfl fun eJ₂ _ => Finset.sum_congr rfl fun t₂ _ => ?_
+    simp only [map_mul, map_prod, Complex.conj_ofReal, ← hchar, wt, fJ]
     push_cast
     ring
   let decompG : (α → (∀ r : {j : P // j ∉ I} ⊕ {j : P // j ∉ I}, glueAlph Q I r) × ZMod p) ≃
@@ -557,17 +551,11 @@ private theorem sum_inv_marg_mul_norm_sq_glueFiberSum (Φ : GeneralizedXORGame p
     rw [Finset.prod_mul_distrib, Finset.prod_inv_distrib, Fintype.prod_sum]
     congr 1
     exact Finset.sum_congr rfl fun t₁ _ => (Finset.prod_mul_distrib).symm
-  rw [← hw_eq, Complex.ofReal_sum, Finset.sum_mul, Finset.sum_mul]
-  refine Finset.sum_congr rfl fun eI _ => ?_
-  rw [Complex.ofReal_mul, Complex.ofReal_sum, Finset.mul_sum, Finset.sum_mul, Finset.sum_mul]
-  refine Finset.sum_congr rfl fun t₁ _ => ?_
   have hF_eq : fJ eJ₁ eJ₂ = ∏ q : {j : P // j ∉ I} ⊕ {j : P // j ∉ I},
       glueStrat I F q (fun r => (decompG.symm (eJ₁, eJ₂, τ) r).fst q) := by
     rw [Fintype.prod_sum_type]; rfl
-  rw [← hF_eq]
-  dsimp only [decompG, Equiv.coe_fn_symm_mk]
-  push_cast
-  ring
+  rw [← hw_eq, ← hF_eq]
+  sum_ring [Complex.ofReal_sum, Complex.ofReal_mul, decompG, Equiv.coe_fn_symm_mk]
 
 /-- **Tensorized Cauchy–Schwarz for gluing** ([BravermanMinzer2026]): for any finite index set `α`,
 character vector `a : α → ZMod p`, and `1`-bounded player strategies `F`,

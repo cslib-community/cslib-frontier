@@ -594,7 +594,6 @@ theorem allocSpan_exec {n_max w base : ℕ} (hS : Fits w (base + space n_max))
       (∀ j : Fin 1, x₁.regs (![nReg] j) = ![n_max] j) := by
   have hn : x.regs nReg = n_max := hpar 0
   have hsp := space_eq_fib_add n_max
-  refine WP.exists_execWithin ?_
   wram_exec * [allocSpan]
   wram_call (FibonacciHeap.allocSpan_exec (n := n_max) (base := base) (by fits)
       ((show (x.set valBaseReg base).Bounded w from hx.set (by fits)).comap f42)

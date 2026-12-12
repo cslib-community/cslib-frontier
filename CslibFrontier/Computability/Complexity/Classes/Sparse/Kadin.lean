@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Tactic.EncLen
@@ -198,7 +199,7 @@ theorem check_eq_true_iff {VS : List Bool × List Bool → Bool} {pS : Polynomia
 
 /-- The witnesses: the certificates of `S` are read by its verifier `VS`. -/
 theorem language_eq_setOf_check {VS : List Bool × List Bool → Bool} {pS : Polynomial ℕ}
-    (hSV : IsVerifier encBits pS VS S) :
+    (hSV : ∀ a, a ∈ S ↔ ∃ w : List Bool, w.length = pS.eval (encBits a).length ∧ VS (a, w) = true) :
     language S enc m p G = {x | ∃ y, check enc m p G VS pS (x, y) = true} := by
   classical
   ext ⟨a, k, finalQuery⟩
@@ -267,10 +268,7 @@ theorem language_mem_NP (hS : S ∈ NP encBits) (hsparse : S ∈ SPARSE encBits)
   have hlist : (encList (encProd encBits encBits) pairs).length ≤
       c * (m.eval n + 1) ^ d * (4 * m.eval n + 2 * pS.eval (m.eval n) + 3) := by
     rw [length_encList]
-    refine (List.sum_le_length_nsmul _ _ fun z hz => ?_).trans
-      (by simpa only [List.length_map, smul_eq_mul] using Nat.mul_le_mul_right _ hcount)
-    obtain ⟨sc, hsc, rfl⟩ := List.mem_map.mp hz
-    exact hpair sc hsc
+    exact (List.sum_map_le_length_mul hpair).trans (Nat.mul_le_mul_right _ hcount)
   have hword : (if finalQuery = true then w else []).length ≤ p.eval n := by
     split_ifs with h
     exacts [(hw h).1.le, Nat.zero_le _]

@@ -21,6 +21,7 @@ import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Probability.Uniform
@@ -599,10 +600,8 @@ private theorem idealGridSample_apply {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ)
       congrArg (fun p : GridRep B q × intLattice B => (p.2 : EuclideanSpace ℝ (Fin n))) hr'
     rw [congrArg Prod.fst hr'] at h2
     exact (Subtype.ext (eq_sub_of_add_eq h2) : r' = r) ▸ hr'
-  rw [idealGridSample, PMF.map_apply, tsum_eq_single r fun r' hne => by
-    have hneq : (c, y) ≠ gridSplit B hB q hq r' := fun h => hne (hbij.1 (h.symm.trans hr.symm))
-    simp [hneq]]
-  simp only [hr, ↓reduceIte]
+  rw [idealGridSample, Cslib.Probability.PMF.map_apply_eq_of_unique _ hr fun r' _ hr' =>
+    hbij.1 (hr'.trans hr.symm)]
   rw [ZLattice.discreteGaussian_apply,
     show (r : EuclideanSpace ℝ (Fin n)) - t = (y : EuclideanSpace ℝ (Fin n)) - (t + c.toVec) by
       simp [r]; abel, ← ENNReal.ofReal_div_of_pos (gaussianMass_pos _ s hs t)]
@@ -638,11 +637,8 @@ theorem idealGridSample_eq_bind_discreteGaussian {n : ℕ} (B : Matrix (Fin n) (
       ((idealGridSample B hB q hq s hs t).map Prod.fst).bind fun c =>
         (ZLattice.discreteGaussian (intLattice B) s hs (t + c.toVec)).map fun y => (c, y) := by
   ext ⟨c, y⟩
-  rw [PMF.bind_apply, tsum_eq_single c (fun c' hc' => by simp [PMF.map_apply, Ne.symm hc'])]
-  have hmap : ((ZLattice.discreteGaussian (intLattice B) s hs (t + c.toVec)).map
-      fun y => (c, y)) (c, y) = ZLattice.discreteGaussian (intLattice B) s hs (t + c.toVec) y := by
-    rw [PMF.map_apply, tsum_eq_single y (fun y' hy' => by simp [Ne.symm hy'])]; simp
-  rw [hmap, ← ENNReal.ofReal_toReal (PMF.apply_ne_top _ c), idealGridSample_fst_apply,
+  rw [Cslib.Probability.PMF.bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h => Prod.mk.inj h,
+    ← ENNReal.ofReal_toReal (PMF.apply_ne_top _ c), idealGridSample_fst_apply,
     idealGridSample_apply, ZLattice.discreteGaussian_apply,
     ← ENNReal.ofReal_div_of_pos (gaussianMass_pos _ s hs _)]
   have hMc := gaussianMass_pos (intLattice B) s hs (t + c.toVec)

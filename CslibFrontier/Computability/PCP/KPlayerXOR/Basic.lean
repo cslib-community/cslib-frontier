@@ -15,6 +15,7 @@ public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Algebra.Group.AddChar
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -142,15 +143,13 @@ private theorem winProb_le_one_sub_of_ne [Fintype P] (Φ : GeneralizedXORGame p 
     (f : ∀ i : P, Q i → ZMod p) {q : (∀ i : P, Q i) × ZMod p}
     (hne : ∑ i : P, f i (q.fst i) ≠ q.snd) :
     Φ.winProb f ≤ 1 - (Φ.dist q).toReal := by
-  have hsum := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl Φ.dist
-    {r | ∑ i : P, f i (r.fst i) = r.snd}
   have hq : (Φ.dist q).toReal ≤
       (Φ.dist.toOuterMeasure {r | ∑ i : P, f i (r.fst i) = r.snd}ᶜ).toReal := by
     rw [← PMF.toOuterMeasure_apply_singleton Φ.dist q]
     exact Cslib.Probability.PMF.toOuterMeasure_toReal_mono Φ.dist
       (Set.singleton_subset_iff.mpr hne)
-  rw [winProb]
-  linarith
+  rw [Cslib.Probability.PMF.toOuterMeasure_toReal_compl] at hq
+  rw [winProb]; linarith
 
 theorem value_nonneg [Fintype P]
     (Φ : GeneralizedXORGame p P Q) : 0 ≤ Φ.value :=
@@ -312,8 +311,8 @@ theorem powWinProb_eq_sum_tensorBias [Fintype P] [DecidableEq P] [∀ i, Fintype
         (∏ i : P, ∏ r : Fin n, ZMod.stdAddChar (a r * f i (fun s => (q s).fst i) r)) := by
     rw [Finset.prod_comm, ← Finset.prod_mul_distrib]
     refine Finset.prod_congr rfl fun r _ => ?_
-    rw [mul_sub, sub_eq_add_neg, AddChar.map_add_eq_mul, Finset.mul_sum, AddChar.map_sum_eq_prod,
-      mul_comm]
+    rw [mul_sub, sub_eq_add_neg, AddChar.map_add_eq_mul, Finset.mul_sum,
+      Cslib.ForMathlib.AddChar.map_sum_eq_prod, mul_comm]
   rw [hchar]
   ring
 

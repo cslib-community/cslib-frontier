@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Computability.Communication.QuadFormSignRank
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.InnerProductSpace.Dual
@@ -251,13 +252,16 @@ theorem HasFactorNorm.kronecker {X₁ Y₁ X₂ Y₂ : Type*} {B₁ B₂ : ℝ}
 
 /-- Submultiplicativity of `gamma2Norm` under the Kronecker product:
 `gamma2Norm (A ⊗ₖ B) ≤ gamma2Norm A * gamma2Norm B`. -/
-theorem gamma2Norm_kronecker_le {X₁ Y₁ X₂ Y₂ : Type*} {A : Matrix X₁ Y₁ ℝ} {B : Matrix X₂ Y₂ ℝ}
-    (hA : ∃ B₁ : ℝ, HasFactorNorm B₁ A) (hB : ∃ B₂ : ℝ, HasFactorNorm B₂ B) :
+theorem gamma2Norm_kronecker_le {X₁ Y₁ X₂ Y₂ : Type*}
+    [Finite X₁] [Finite Y₁] [Finite X₂] [Finite Y₂]
+    (A : Matrix X₁ Y₁ ℝ) (B : Matrix X₂ Y₂ ℝ) :
     gamma2Norm (A ⊗ₖ B) ≤ gamma2Norm A * gamma2Norm B := by
   refine le_mul_of_forall_lt_mul (gamma2Norm_nonneg A) (gamma2Norm_nonneg B) fun t₁ t₂ ht₁ ht₂ => ?_
-  rcases exists_lt_of_csInf_lt (show {B₁ : ℝ | HasFactorNorm B₁ A}.Nonempty from hA) ht₁ with
+  rcases exists_lt_of_csInf_lt
+      (show {B₁ : ℝ | HasFactorNorm B₁ A}.Nonempty from exists_hasFactorNorm A) ht₁ with
     ⟨B₁, hB₁, hB₁_lt⟩
-  rcases exists_lt_of_csInf_lt (show {B₂ : ℝ | HasFactorNorm B₂ B}.Nonempty from hB) ht₂ with
+  rcases exists_lt_of_csInf_lt
+      (show {B₂ : ℝ | HasFactorNorm B₂ B}.Nonempty from exists_hasFactorNorm B) ht₂ with
     ⟨B₂, hB₂, hB₂_lt⟩
   exact (gamma2Norm_le (hB₁.kronecker hB₂)).trans
     (mul_le_mul hB₁_lt.le hB₂_lt.le hB₂.nonneg (le_trans (gamma2Norm_nonneg A) ht₁.le))
@@ -333,7 +337,7 @@ theorem abs_sum_mul_le_gamma2Norm_mul_gamma2Dual {X Y : Type*} [Fintype X] [Fint
     rw [← h0, mul_zero] at h ⊢
     exact h
   · have hle : |∑ x : X, ∑ y : Y, W x y * F x y| / gamma2Dual W ≤ gamma2Norm F := by
-      refine le_gamma2Norm (exists_hasFactorNorm F) fun B hB => ?_
+      refine le_gamma2Norm fun B hB => ?_
       rw [div_le_iff₀ hpos]
       exact abs_sum_mul_le_mul_gamma2Dual W hB
     exact (div_le_iff₀ hpos).mp hle
@@ -389,11 +393,10 @@ theorem gamma2Norm_submatrix_equiv {X Y X' Y' : Type*} [Finite X] [Finite Y] [Fi
     (A : Matrix X Y ℝ) (eX : X' ≃ X) (eY : Y' ≃ Y) :
     gamma2Norm (A.submatrix eX eY) = gamma2Norm A := by
   apply le_antisymm
-  · exact gamma2Norm_submatrix_le (exists_hasFactorNorm A) eX eY
+  · exact gamma2Norm_submatrix_le eX eY
   · have hback : (A.submatrix eX eY).submatrix eX.symm eY.symm = A := by
       ext x y; simp
-    simpa only [hback] using gamma2Norm_submatrix_le
-      (exists_hasFactorNorm (A.submatrix eX eY)) eX.symm eY.symm
+    simpa only [hback] using gamma2Norm_submatrix_le (F := A.submatrix eX eY) eX.symm eY.symm
 
 /-- Frobenius inner product factors over the Kronecker product:
 `⟨A₁ ⊗ₖ A₂, B₁ ⊗ₖ B₂⟩ = ⟨A₁, B₁⟩ * ⟨A₂, B₂⟩`. -/
@@ -1207,7 +1210,7 @@ theorem gamma2Norm_kronecker {X₁ Y₁ X₂ Y₂ : Type*}
   have := Fintype.ofFinite Y₁
   have := Fintype.ofFinite X₂
   have := Fintype.ofFinite Y₂
-  refine le_antisymm (gamma2Norm_kronecker_le (exists_hasFactorNorm A) (exists_hasFactorNorm B)) ?_
+  refine le_antisymm (gamma2Norm_kronecker_le A B) ?_
   refine mul_le_of_forall_lt_mul (gamma2Norm_nonneg A) (gamma2Norm_nonneg B)
     (gamma2Norm_nonneg _) fun t₁ t₂ ht₁0 ht₁ ht₂0 ht₂ => ?_
   obtain ⟨W₁, hW₁_le, hW₁_gt⟩ := exists_gamma2Dual_le_one_lt_abs_sum A ht₁0 ht₁
@@ -1288,8 +1291,7 @@ theorem gamma2Norm_tensorProdMat {X Y : Type*} [Finite X] [Finite Y] :
     · refine gamma2Norm_le ?_
       simpa using HasFactorNorm.const (X := Fin 0 → X) (Y := Fin 0 → Y) (1 : ℝ)
     · simpa using abs_apply_le_gamma2Norm
-        (exists_hasFactorNorm (Matrix.of fun (_ : Fin 0 → X) (_ : Fin 0 → Y) => (1 : ℝ)))
-        Fin.elim0 Fin.elim0
+        (F := Matrix.of fun (_ : Fin 0 → X) (_ : Fin 0 → Y) => (1 : ℝ)) Fin.elim0 Fin.elim0
   | k + 1, M => by
     rw [← gamma2Norm_submatrix_equiv (tensorProdMat M) (Fin.consEquiv _) (Fin.consEquiv _),
       tensorProdMat_submatrix_consEquiv, gamma2Norm_kronecker,
@@ -1561,14 +1563,12 @@ theorem Protocol.successProb_tuplePow_le_gamma2Dual {X Y : Type*} [Fintype X] [F
   rw [hsplit, mul_add]
   have hlow : (1 / (2 : ℝ) ^ k) * ∑ S ∈ Low, corr S ≤ (81 / 128 : ℝ) ^ (k / 4) := by
     have htriv (S : Finset (Fin k)) : corr S ≤ 1 := by
-      refine (le_abs_self _).trans ((abs_sum_le_sum_abs _ _).trans ?_)
-      have h1 : ∑ x : Fin k → X, |∑ y : Fin k → Y,
-            (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-              signVal ((p.map (parityOn S)).run x y)| ≤
-          ∑ x : Fin k → X, ∑ y : Fin k → Y, (pmfPow ν k (x, y)).toReal :=
-        sum_le_sum fun x _ => (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun y _ => by
-          simp only [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, abs_signVal, mul_one, le_rfl])
-      exact h1.trans_eq (by rw [← Fintype.sum_prod_type', Probability.PMF.sum_toReal (pmfPow ν k)])
+      refine (le_abs_self _).trans ?_
+      dsimp only [corr]
+      rw [← Fintype.sum_prod_type']
+      simp_rw [mul_assoc]
+      exact Probability.PMF.abs_sum_toReal_mul_le_of_support (pmfPow ν k) fun _ _ => by
+        rw [abs_mul, abs_signVal, abs_signVal, mul_one]
     calc (1 / (2 : ℝ) ^ k) * ∑ S ∈ Low, corr S
         ≤ (1 / (2 : ℝ) ^ k) * ∑ _S ∈ Low, (1 : ℝ) :=
           mul_le_mul_of_nonneg_left (sum_le_sum fun S _ => htriv S) (by positivity)

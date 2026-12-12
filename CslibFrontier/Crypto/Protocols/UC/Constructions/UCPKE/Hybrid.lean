@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Defs
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
@@ -521,10 +522,7 @@ private theorem hybrid0_to_real_protocol_step (E : WordPKEScheme) (κ : ℕ) (C 
     · simp [hybridMachine, pkeProtocol, relateHybridToReal, hybridPending1Dist, StateT.run, PMF.map]
     · simp only [hybridMachine, pkeProtocol, relateHybridToReal, hybridPending1Dist, StateT.run,
         Nat.not_lt_zero, ↓reduceIte]
-      split_ifs <;>
-        (simp only [Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_pure,
-           PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-         exact PMF.bind_comm _ _ _)
+      split_ifs <;> (uc_norm [PMF.map]; exact PMF.bind_comm _ _ _)
 
 namespace UCPKEInternal
 
@@ -562,18 +560,14 @@ theorem sim_step_corruptRouter {n : ℕ} {I O NQ NR T : Type} (C : Finset (Fin n
       (relate s).bind fun t => routeOracle C oR q t := by
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | nq⟩
   · by_cases hi : i ∈ C
-    · simp only [corruptRouter_handle_inl_of_mem C m hi, routeOracle, hi, ↓reduceIte]
-      change (Machine.closeEval (pure (none, s))).bind _ = _
-      simp only [Machine.closeEval_pure, PMF.map, Function.comp_def]; exact PMF.pure_bind _ _
+    · uc_norm [corruptRouter_handle_inl_of_mem C m hi, routeOracle, hi, ↓reduceIte, PMF.map]
     · simp only [corruptRouter_handle_inl_of_notMem C m hi, routeOracle, hi, ↓reduceIte]
       exact hproto (.inl (i, x))
   · by_cases hi : i ∈ C
     · rw [closeEval_corruptRouter_inr_inl_mem C m hi x s]
       simp only [routeOracle, hi, ↓reduceIte]
       exact sim_step_map relate s Sum.inl _ _ (hproto (.inl (i, x)))
-    · simp only [corruptRouter_handle_inr_inl_of_notMem C m hi, routeOracle, hi, ↓reduceIte]
-      change (Machine.closeEval (pure (Sum.inl none, s))).bind _ = _
-      simp only [Machine.closeEval_pure, PMF.map, Function.comp_def]; exact PMF.pure_bind _ _
+    · uc_norm [corruptRouter_handle_inr_inl_of_notMem C m hi, routeOracle, hi, ↓reduceIte, PMF.map]
   · rw [closeEval_corruptRouter_inr_inr C m nq s]
     exact sim_step_map relate s Sum.inr _ _ (hproto (.inr nq))
 
@@ -666,9 +660,8 @@ theorem eval_run_pkeProtocol_eq_runWith_hybrid_zero {E : WordPKEScheme} (hCorr :
   have hrel0 : relateHybridToReal E κ {} =
       PMF.pure (⟨none, none, none, none, none⟩ : RealPKEState) := by
     simp [relateHybridToReal, hybridPending0Dist, hybridPending1Dist, toRealReady0]
-  rw [hrel0, PMF.pure_bind] at hsim
-  exact (by simpa only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind,
-    PMF.bind_const] using hsim : _ = _).symm
+  uc_norm [hrel0, PMF.map, PMF.bind_const] at hsim
+  exact hsim.symm
 
 /-! ### Endpoint 2: `hybridOracle E split` equals `fpke` + `pkeSim E` (`0 ∉ C`) -/
 
@@ -743,15 +736,16 @@ private theorem hybrid_party_to_ideal (E : WordPKEScheme) (split κ : ℕ) (C : 
   rcases s with ⟨keys, p0, r0, p1, r1, tbl, cnt⟩
   fin_cases i
   · cases x with
-    | keyGen => cases keys <;> cases p0 <;> simp [hybridMachine, fpke, hybridToIdeal, StateT.run]
-    | decrypt _ => cases keys <;> cases p0 <;> simp [hybridMachine, fpke, hybridToIdeal, StateT.run]
+    | keyGen | decrypt _ => cases keys <;> cases p0 <;>
+        simp [hybridMachine, fpke, PKEState.input, hybridToIdeal, StateT.run]
     | poll => rcases r0 with _ | (_ | _ | _) <;>
-        simp [hybridMachine, fpke, hybridToIdeal, toPKEReady0, StateT.run]
-    | encrypt _ _ => simp [hybridMachine, fpke, hybridToIdeal, StateT.run]
+        simp [hybridMachine, fpke, PKEState.input, hybridToIdeal, toPKEReady0, StateT.run]
+    | encrypt _ _ => simp [hybridMachine, fpke, PKEState.input, hybridToIdeal, StateT.run]
   · cases x with
     | encrypt _ m => cases p1 <;> cases hv : E.validMsg κ m <;>
-        simp [hybridMachine, fpke, hybridToIdeal, StateT.run, hv]
-    | poll | keyGen | decrypt _ => simp [hybridMachine, fpke, hybridToIdeal, StateT.run]
+        simp [hybridMachine, fpke, PKEState.input, hybridToIdeal, StateT.run, hv]
+    | poll | keyGen | decrypt _ =>
+        simp [hybridMachine, fpke, PKEState.input, hybridToIdeal, StateT.run]
 
 private theorem hybrid_to_ideal_step (E : WordPKEScheme) (split κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) (s : HybridPKEState)
@@ -791,8 +785,8 @@ private theorem hybrid_to_ideal_step (E : WordPKEScheme) (split κ : ℕ) (C : F
         ProbOracleComp.runWith_pure, PMF.pure_map]
   · rw [show hybridOracle E split κ C _ s = _ from closeEval_corruptRouter_inr_inr C _ nq _]
     rcases s with ⟨keys, p0, r0, p1, r1, tbl, cnt⟩
-    cases nq <;> simp only [pkeSim, queryNet, StateT.run, fpke, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_query, idealNetOracle_inr]
+    cases nq <;> simp only [pkeSim, queryNet, StateT.run, fpke, PKEState.backdoor,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, idealNetOracle_inr]
     · rcases p0 with _ | (_ | c)
       · simp [hybridMachine, hybridToIdeal]
       · obtain rfl : keys = none := hinv rfl
@@ -811,7 +805,7 @@ private theorem hybrid_to_ideal_step (E : WordPKEScheme) (split κ : ℕ) (C : F
             StateT.run, ProbOracleComp.runWith_sample, PMF.map, PMF.bind_bind, Function.comp_def]
 
 private theorem runWith_hybrid_eq_ideal_of_queryBounded (E : WordPKEScheme) (split κ : ℕ)
-    (C : Finset (Fin 2)) {α : Type} (wprog : WordOracleComp pkeExecWire.Channel α) :
+    (C : Finset (Fin 2)) {α : Type} (wprog : FunctionOracleComp pkeExecWire.Channel α) :
     ∀ (s0 : HybridPKEState) (rem : ℕ), wprog.IsQueryBounded rem →
       hybridKeyGenInv s0 → s0.encCount + rem ≤ split →
       let oI : pkeExecWire.Channel × List Bool →
@@ -828,16 +822,14 @@ private theorem runWith_hybrid_eq_ideal_of_queryBounded (E : WordPKEScheme) (spl
     (hybridToIdeal κ) (fun r s => hybridKeyGenInv s ∧ s.encCount + r ≤ split)
     (fun _ _ hs => ⟨hs.1, by omega⟩) ?_ ⟨hinv, hle⟩).1
   · rw [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret]
-    simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, PMF.bind_pure, Function.comp_def,
-      Prod.mk.eta] at h
+    uc_norm [PMF.map, Prod.mk.eta] at h
     exact h
   · rintro r ⟨ch, w⟩ s ⟨hs, hcnt⟩
     refine ⟨?_, fun ans s' hmem => ?_⟩
     · have hq := hybrid_to_ideal_step E split κ C (pkeExecWire.decodeQuery ch w) s hs (by omega)
-      simp only [oI, WordInterface.encodeOracle_apply, PMF.map, PMF.bind_bind, PMF.pure_bind,
-        Function.comp_def]
-      refine Eq.trans ?_ (congrArg (PMF.bind · _) hq)
-      simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+      uc_norm [oI, WordInterface.encodeOracle_apply]
+      erw [← hq]
+      uc_norm
     · simp only [WordInterface.encodeOracle_apply] at hmem
       obtain ⟨⟨a, u⟩, hu, hEq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
       obtain ⟨_, rfl⟩ := Prod.mk.inj hEq

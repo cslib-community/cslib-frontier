@@ -16,6 +16,7 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Computability.Circuit.Monotone.STConnectivity
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
@@ -1116,10 +1117,7 @@ private theorem two_mul_sum_submodular_le (μ : (Finset Party → Bool) → ℕ)
             Fintype.card ((↥S → Bool) → Bool) * Fintype.card ((↥S → Bool) → Bool) * litSum := by
       have hle := hpair_sum.le.trans (Finset.sum_le_sum fun p _ => hpoint p)
       refine hle.trans_eq ?_
-      simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_prod,
-        smul_eq_mul, Fintype.sum_prod_type]
-      rw [← Finset.mul_sum]
-      ring
+      sum_ring [Finset.card_univ, Fintype.card_prod, smul_eq_mul, Fintype.sum_prod_type]
     rw [hcard_eq, Finset.sum_insert hi]
     calc 2 * ∑ h : (↥(insert i S) → Bool) → Bool, μ (liftT (insert i S) h)
         ≤ Fintype.card ((↥S → Bool) → Bool) * (2 * ∑ h : (↥S → Bool) → Bool, μ (liftT S h)) +
@@ -1199,10 +1197,7 @@ theorem submodular_le_two_mul_sum_literals [Fintype Party] (μ : (Finset Party �
   have hlit_eq :
       (∑ i ∈ Uset, (ν (fun s => decide (i ∈ s)) + ν (fun s => !decide (i ∈ s)))) =
         2 * ∑ i : Party, (μ (fun s => decide (i ∈ s)) + μ (fun s => !decide (i ∈ s))) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    simp only [ν, Bool.not_not]
-    ring
+    sum_ring [ν, Bool.not_not]
   rw [hlit_eq] at havg
   have hsum_ν : ∑ g : Finset Party → Bool, ν g ≤
       Fintype.card (Finset Party → Bool) *

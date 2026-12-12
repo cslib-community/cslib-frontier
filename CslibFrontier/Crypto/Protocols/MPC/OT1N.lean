@@ -408,7 +408,6 @@ theorem perfectSemiHonestPrivate_bcrOT1N (k : ℕ) (M : Type) [AddCommGroup M] [
       · rfl
       · exact absurd hi h1
     · simp only [h0, h1, ↓reduceDIte, pmf_norm, ProbComp.eval_uniform]
-      rw [PMF.map]
       relabel_uniform (bcrMaskEquiv (x 0) (x 1)).symm with r
       refine congrArg PMF.pure (funext fun ⟨i, hi⟩ => ?_)
       fin_cases i

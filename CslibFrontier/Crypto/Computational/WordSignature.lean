@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Signature
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -247,16 +246,14 @@ theorem succProbability_toSignatureScheme_eufCmaGame_le (S : WordSignatureScheme
     Game.succProbability (ProbComp.eval (S.toSignatureScheme.eufCmaGame adversary n)) ≤
       Game.succProbability (ProbComp.eval (S.eufCmaGame
         (SignatureScheme.restrictQueries (fun n m => m.length == n) bound adversary) n)) := by
-  apply Game.succProbability_mono
   simp only [SignatureScheme.eufCmaGame, eufCmaGame, toSignatureScheme_keyGen,
     toSignatureScheme_verify, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine PMF.bind_apply_mono_on_support _ _ fun keys hkeys => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun keys hkeys => ?_
   rw [show S.signingOracle keys.2 = SignatureScheme.signingOracleOf S.sign keys.2 from rfl,
     SignatureScheme.run_restrictQueries_eq_signingOracleOn _ S.sign bound n keys.1 keys.2
       (hbound n keys hkeys)]
-  refine PMF.bind_apply_mono_on_support _ _ fun ⟨⟨msg, sig⟩, queried⟩ _ => ?_
-  dsimp only
-  cases msg.length == n <;> simp
+  refine Game.succProbability_bind_mono_on_support _ fun ⟨⟨msg, sig⟩, queried⟩ _ => ?_
+  cases msg.length == n <;> simp [Game.succProbability]
 
 /-- Unrestricted-message `EUFCMA` security implies `SignatureScheme.EUFCMA` security on `n`-bit
 messages. -/

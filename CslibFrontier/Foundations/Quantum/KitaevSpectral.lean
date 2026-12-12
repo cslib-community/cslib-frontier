@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.JordanProjectors
 public import Mathlib.Analysis.InnerProductSpace.Adjoint
 public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -133,11 +134,11 @@ private theorem sum_geometrical_lemma {ι : Type*} [Fintype ι]
       have hrhs0 : 0 ≤ c * (Real.sqrt Su * Real.sqrt Sw) := by positivity
       have hsq : ‖∑ t : ι, ⟪u t, w t⟫_ℂ‖ ^ 2 ≤ (c * (Real.sqrt Su * Real.sqrt Sw)) ^ 2 := by
         rw [mul_pow, mul_pow, Real.sq_sqrt hSu0, Real.sq_sqrt hSw0]
-        linarith
-      nlinarith [norm_nonneg (∑ t : ι, ⟪u t, w t⟫_ℂ)]
+        linarith only [hcross]
+      nlinarith only [hsq, hrhs0, norm_nonneg (∑ t : ι, ⟪u t, w t⟫_ℂ)]
     have hamgm : 2 * (Real.sqrt Su * Real.sqrt Sw) ≤ Su + Sw := by
-      nlinarith [sq_nonneg (Real.sqrt Su - Real.sqrt Sw), Real.sq_sqrt hSu0, Real.sq_sqrt hSw0]
-    nlinarith
+      nlinarith only [sq_nonneg (Real.sqrt Su - Real.sqrt Sw), Real.sq_sqrt hSu0, Real.sq_sqrt hSw0]
+    nlinarith only [hc, hre_le, hnorm_le, hamgm]
   have hsum_add : ∑ t : ι, ‖u t + w t‖ ^ 2 ≤ (1 + c) * (Su + Sw) := by
     simp_rw [norm_add_sq_eq]
     rw [Finset.sum_add_distrib, Finset.sum_add_distrib, ← Finset.mul_sum]
@@ -155,15 +156,16 @@ private theorem sum_geometrical_lemma {ι : Type*} [Fintype ι]
     exact hpow.trans (sq_norm_sum_inner_le v (fun t => u t + w t))
   have hmain : Su + Sw ≤ (1 + c) * Sv := by
     by_cases h0 : Su + Sw = 0
-    · rw [h0]; nlinarith
-    · have hpos : 0 < Su + Sw := lt_of_le_of_ne (by linarith) (Ne.symm h0)
+    · rw [h0]
+      positivity
+    · have hpos : 0 < Su + Sw := lt_of_le_of_ne (by linarith only [hSu0, hSw0]) (Ne.symm h0)
       have hsq : (Su + Sw) ^ 2 ≤ (1 + c) * Sv * (Su + Sw) := by
         calc (Su + Sw) ^ 2
             ≤ Sv * ∑ t : ι, ‖u t + w t‖ ^ 2 := hcs
           _ ≤ Sv * ((1 + c) * (Su + Sw)) := mul_le_mul_of_nonneg_left hsum_add hSv0
           _ = (1 + c) * Sv * (Su + Sw) := by ring
-      nlinarith
-  linarith
+      nlinarith only [hsq, hpos]
+  linarith only [hdiff_u, hdiff_w, hmain]
 
 end Helpers
 
@@ -236,16 +238,17 @@ theorem norm_sq_P0_add_P1_le (π : ProjectorPair H) {c : ℝ} (hc : 0 ≤ c)
     have hre : (⟪π.P0 ψ, π.P1 ψ⟫_ℂ).re ≤ c * ‖π.P0 ψ‖ * ‖π.P1 ψ‖ :=
       (Complex.re_le_norm _).trans (h ψ)
     have hamgm : 2 * (‖π.P0 ψ‖ * ‖π.P1 ψ‖) ≤ ‖π.P0 ψ‖ ^ 2 + ‖π.P1 ψ‖ ^ 2 := by
-      nlinarith [sq_nonneg (‖π.P0 ψ‖ - ‖π.P1 ψ‖)]
-    nlinarith
+      nlinarith only [sq_nonneg (‖π.P0 ψ‖ - ‖π.P1 ψ‖)]
+    nlinarith only [hc, hre, hamgm]
   by_cases hA : A = 0
-  · rw [hA]; positivity
+  · rw [hA]
+    positivity
   · have hApos : 0 < A := lt_of_le_of_ne hA0 (Ne.symm hA)
     have hsq : A ^ 2 ≤ (1 + c) * ‖ψ‖ ^ 2 * A := by
       calc A ^ 2 ≤ ‖ψ‖ ^ 2 * ‖π.P0 ψ + π.P1 ψ‖ ^ 2 := hcs
         _ ≤ ‖ψ‖ ^ 2 * ((1 + c) * A) := mul_le_mul_of_nonneg_left hsum (sq_nonneg _)
         _ = (1 + c) * ‖ψ‖ ^ 2 * A := by ring
-    nlinarith
+    nlinarith only [hsq, hApos]
 
 /-- **Kitaev's Geometrical Lemma** ([KitaevShenVyalyi2002], Lemma 14.4):
 if orthogonal projections `P0, P1` satisfy `‖⟪P0 ψ, P1 ψ⟫_ℂ‖ ≤ c * ‖P0 ψ‖ * ‖P1 ψ‖` with `0 ≤ c`,
@@ -321,20 +324,11 @@ private theorem sum_pair_norm_sub_sq {T : ℕ} (v : Fin (T + 1) → V) :
     have hre := congrArg Complex.re h1
     simp only [Complex.re_sum, Complex.zero_re] at hre
     exact hre
-  calc ∑ i : Fin (T + 1), ∑ j : Fin (T + 1), ‖v i - v j‖ ^ 2
-      = ∑ i : Fin (T + 1), ∑ j : Fin (T + 1),
-          (‖x i‖ ^ 2 - 2 * (⟪x i, x j⟫_ℂ).re + ‖x j‖ ^ 2) := by
-          refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-          rw [hsub i j, norm_sub_sq_eq]
-    _ = (∑ i : Fin (T + 1), ∑ _j : Fin (T + 1), ‖x i‖ ^ 2) -
-          2 * (∑ i : Fin (T + 1), ∑ j : Fin (T + 1), (⟪x i, x j⟫_ℂ).re) +
-          (∑ _i : Fin (T + 1), ∑ j : Fin (T + 1), ‖x j‖ ^ 2) := by
-          simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum]
-    _ = 2 * (T + 1 : ℝ) * ∑ i : Fin (T + 1), ‖x i‖ ^ 2 := by
-          rw [hcross]
-          simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-            Nat.cast_add, Nat.cast_one, ← Finset.mul_sum, mul_zero, sub_zero]
-          ring
+  have hpair : ∑ i : Fin (T + 1), ∑ j : Fin (T + 1), ‖v i - v j‖ ^ 2 =
+      2 * (T + 1 : ℝ) * (∑ i : Fin (T + 1), ‖x i‖ ^ 2) -
+        2 * ∑ i : Fin (T + 1), ∑ j : Fin (T + 1), (⟪x i, x j⟫_ℂ).re := by
+    sum_ring [hsub, norm_sub_sq_eq, Finset.card_univ, Fintype.card_fin, Nat.cast_add, Nat.cast_one]
+  rw [hpair, hcross, mul_zero, sub_zero]
 
 omit [InnerProductSpace ℂ V] in
 /-- Telescoping identity along a path `v : Fin (T + 1) → V`. -/
@@ -433,12 +427,10 @@ theorem pathLaplacian_var_le {T : ℕ} (v : Fin (T + 1) → V) :
           Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ =>
             norm_sub_sq_le_mul_energy v i j
       _ = ((T + 1 : ℝ) * (T + 1 : ℝ)) * ((T : ℝ) * E) := by
-          simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-            Nat.cast_add, Nat.cast_one]
-          ring
+          sum_ring [Finset.card_univ, Fintype.card_fin, Nat.cast_add, Nat.cast_one]
   rw [sum_pair_norm_sub_sq v] at hpair
   have hpos : (0 : ℝ) < T + 1 := by positivity
-  nlinarith
+  nlinarith only [hpair, hpos]
 
 /-- **Vector-valued path-Laplacian spectral gap `Ω(1 / (T + 1)²)`**:
 for any sequence `v : Fin (T + 1) → V` in a complex inner product space,
@@ -457,7 +449,7 @@ theorem pathLaplacian_spectral_gap {T : ℕ} (v : Fin (T + 1) → V) :
   have hcoeff : ((1 : ℝ) / ((T + 1 : ℝ) ^ 2)) * ((T * (T + 1) : ℝ) / 2) ≤ (1 / 2 : ℝ) := by
     have hT1 : (0 : ℝ) < T + 1 := by positivity
     rw [div_mul_div_comm, one_mul, div_le_div_iff₀ (by positivity) (by norm_num)]
-    nlinarith
+    nlinarith only [hT1]
   calc ((1 : ℝ) / ((T + 1 : ℝ) ^ 2)) * ∑ i : Fin (T + 1), ‖v i - pathMean v‖ ^ 2
       ≤ ((1 : ℝ) / ((T + 1 : ℝ) ^ 2)) * (((T * (T + 1) : ℝ) / 2) * E) := h1
     _ = (((1 : ℝ) / ((T + 1 : ℝ) ^ 2)) * ((T * (T + 1) : ℝ) / 2)) * E := by ring
@@ -546,10 +538,7 @@ theorem kitaev_clock_soundness {V : Type*} [NormedAddCommGroup V] [InnerProductS
   -- Cross-term bound: `‖∑ ⟪u t, w t⟫‖² ≤ ((T + √s) / (T + 1)) * (∑ ‖u t‖²) * (∑ ‖w t‖²)`
   have hsqrt_nonneg : 0 ≤ Real.sqrt s := Real.sqrt_nonneg s
   have hsqrt_le_one : Real.sqrt s ≤ 1 := by
-    have hsq : (Real.sqrt s) ^ 2 ≤ 1 ^ 2 := by
-      rw [Real.sq_sqrt hs0, one_pow]
-      exact hs1
-    nlinarith
+    nlinarith only [Real.sq_sqrt hs0, hs1, hsqrt_nonneg]
   have hP0P1_le : ‖π.P0 m‖ ^ 2 + ‖π.P1 m‖ ^ 2 ≤ (1 + Real.sqrt s) * ‖m‖ ^ 2 :=
     π.norm_sq_P0_add_P1_le hsqrt_nonneg (π.norm_inner_P0_P1_le_of_norm_mul hsound) m
   have hsum_u : ∑ t : Fin (T + 1), ‖u t‖ ^ 2 = (T + 1 : ℝ) * ‖m‖ ^ 2 := by
@@ -626,12 +615,12 @@ theorem kitaev_clock_soundness {V : Type*} [NormedAddCommGroup V] [InnerProductS
     have hc_le : c ≤ 1 - x / 2 := by
       have hsq : c ^ 2 ≤ (1 - x / 2) ^ 2 := by
         rw [Real.sq_sqrt hr0, hr_eq]
-        nlinarith
-      nlinarith
+        nlinarith only [sq_nonneg (x / 2)]
+      nlinarith only [hsq, hc0, hx1]
     have hx_half : (1 - Real.sqrt s) / (2 * (T + 1 : ℝ)) = x / 2 := by
       simp only [x]
       rw [div_div, mul_comm (T + 1 : ℝ) 2]
-    linarith
+    linarith only [hc_le, hx_half]
   have hSv0 : 0 ≤ ∑ t : Fin (T + 1), ‖v t‖ ^ 2 := Finset.sum_nonneg fun _ _ => sq_nonneg _
   have hstep1 :
       ((1 - Real.sqrt s) / (2 * (T + 1 : ℝ))) * ∑ t : Fin (T + 1), ‖v t‖ ^ 2 ≤
@@ -644,7 +633,7 @@ theorem kitaev_clock_soundness {V : Type*} [NormedAddCommGroup V] [InnerProductS
   have hT1_pos : (0 : ℝ) < (T + 1 : ℝ) ^ 2 := by positivity
   have hinv_le_one : (1 : ℝ) / ((T + 1 : ℝ) ^ 2) ≤ 1 := by
     rw [div_le_one hT1_pos]
-    nlinarith
+    nlinarith only [Nat.cast_nonneg (α := ℝ) T]
   have hscaled :
       ((1 : ℝ) / ((T + 1 : ℝ) ^ 2)) *
           (((1 - Real.sqrt s) / (2 * (T + 1 : ℝ))) * ∑ t : Fin (T + 1), ‖v t‖ ^ 2) ≤

@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Primal
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Separate
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecificLimits.Normed
 
@@ -651,19 +652,12 @@ theorem exists_rank_mm_lt_rpow {τ : ℝ} (hτ : 9 / 4 < τ) :
       have h4 : (0 : ℝ) ≤ (d : ℝ) + 1 := by positivity
       nlinarith [mul_le_mul_of_nonneg_right h2 h3.le,
         mul_lt_mul_of_pos_left h1 (by positivity : (0 : ℝ) < d + 1)]
-    have := Real.log_lt_log (by positivity) hlt
-    rw [Real.log_pow, Real.log_mul (by positivity) (by positivity),
-      Real.log_mul (by positivity) (by positivity), Real.log_pow,
-      Real.log_mul two_ne_zero (by positivity)] at this
-    rw [hσ', Real.log_mul two_ne_zero (by positivity)]
-    nlinarith [this]
+    real_log [hlt, hσ']
   have hΛτ : 64 * rho c ^ (6 * d) < (Λ : ℝ) ^ τ := by
     have hΛR : (Λ : ℝ) = (y : ℝ) ^ 4 := by rw [hΛdef]; push_cast; ring
-    rw [← Real.log_lt_log_iff (mul_pos (by norm_num) (pow_pos hρpos _)) (by rw [hΛR]; positivity),
-      Real.log_rpow (by rw [hΛR]; positivity), hΛR, Real.log_pow,
-      Real.log_mul (by norm_num) (pow_pos hρpos _).ne', Real.log_pow]
-    have := mul_lt_mul_of_pos_left hlogy (by positivity : (0 : ℝ) < 4 * τ)
-    cast_nlinarith [hd2, this]
+    have h4logy := mul_lt_mul_of_pos_left hlogy (by positivity : (0 : ℝ) < 4 * τ)
+    rw [hΛR]
+    real_log [σ, h4logy, hd2]
   have hΛ2 : 2 ≤ Λ := by
     by_contra! hcon
     have h1 : (Λ : ℝ) ≤ 1 := by exact_mod_cast Nat.lt_succ_iff.1 hcon
@@ -682,12 +676,7 @@ theorem exists_rank_mm_lt_rpow {τ : ℝ} (hτ : 9 / 4 < τ) :
     have hLk : ((2 * roundLength c k - 1 : ℕ) : ℝ) ≤ 2 * ((c : ℝ) + 2) / 3 * rho c ^ k := by
       cast_linarith [Nat.sub_le (2 * roundLength c k) 1, roundLength_le hc k]
     have hVR : (V : ℝ) ^ τ = (w : ℝ) ^ (2 * τ) * ((Λ : ℝ) ^ τ) ^ k := by
-      rw [hV]
-      push_cast
-      rw [Real.mul_rpow (by positivity) (by positivity), ← Real.rpow_natCast_mul (by positivity),
-        ← Real.rpow_natCast_mul (by positivity), mul_comm (k : ℝ),
-        Real.rpow_mul_natCast (by positivity)]
-      norm_num
+      rw [hV]; push_cast; real_log
     rw [hVR, hr']
     push_cast
     calc (64 : ℝ) ^ k * (w : ℝ) ^ 9 * ((2 * roundLength c k - 1 : ℕ) : ℝ) ^ (6 * d)

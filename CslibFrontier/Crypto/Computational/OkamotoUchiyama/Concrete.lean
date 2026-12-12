@@ -333,6 +333,8 @@ which adds `1 mod p` to the encrypted plaintext. -/
 
 /-! ### Efficiency certificates -/
 
+attribute [local fun_prop] computableInPolyTime_powMod isPPTOn_sampleModNat
+
 /-- `keyGen gen` is uniformly strict PPT whenever `gen` is. -/
 theorem isPPTOn_keyGen {gen : ℕ → ProbComp Desc} (hgen : IsPPTOn encUnary encDesc gen) :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen gen) := by
@@ -341,9 +343,6 @@ theorem isPPTOn_keyGen {gen : ℕ → ProbComp Desc} (hgen : IsPPTOn encUnary en
   have _ : ComputableInPolyTime (fun b : BalancedModulus.Desc => b.val)
       BalancedModulus.encDesc (encProd encNat encNat) :=
     ComputableInPolyTime.id'.of_enc_eq fun _ => rfl
-  have _ : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => powMod p.1 p.2.1 p.2.2)
-      (encProd encNat (encProd encNat encNat)) encNat :=
-    computableInPolyTime_powMod (.fst _ _) (.fst' (.snd _ _)) (.snd' (.snd _ _))
   unfold keyGen
   simp only [Desc.publicH, Desc.modulus, OkamotoUchiyama.modulus, sq]
   realize_ppt
@@ -351,21 +350,12 @@ theorem isPPTOn_keyGen {gen : ℕ → ProbComp Desc} (hgen : IsPPTOn encUnary en
 /-- `encrypt` is uniformly strict PPT. -/
 theorem isPPTOn_encrypt :
     IsPPTOn (encKeyedInput encNat) encBits (fun (n, pk, m) => encrypt n pk m) := by
-  have _ : IsPPTOn (encProd encUnary encNat) encNat
-      (fun p : ℕ × ℕ => ProbComp.sampleModNat p.1 p.2) :=
-    isPPTOn_sampleModNat (.fst _ _) (.snd _ _)
-  have _ : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => powMod p.1 p.2.1 p.2.2)
-      (encProd encNat (encProd encNat encNat)) encNat :=
-    computableInPolyTime_powMod (.fst _ _) (.fst' (.snd _ _)) (.snd' (.snd _ _))
   realize_ppt [encrypt]
 
 /-- `decrypt` is computable in polynomial time. -/
 theorem computableInPolyTime_decrypt :
     ComputableInPolyTime (fun x : List Bool × List Bool => decrypt x.1 x.2)
       (encProd encBits encBits) encBits := by
-  have _ : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => powMod p.1 p.2.1 p.2.2)
-      (encProd encNat (encProd encNat encNat)) encNat :=
-    computableInPolyTime_powMod (.fst _ _) (.fst' (.snd _ _)) (.snd' (.snd _ _))
   simp only [decrypt, decryptNat, sq]
   realize_ppt
 
@@ -597,7 +587,7 @@ run `A n pk` with oracle access to `cca2Phase1Oracle encBits decryptOpt n sk`, a
 outputs a nontrivial factorization `1 < a`, `1 < b`, `a * b = ofBits (undelimit pk)`. Distinct
 from the ciphertext-inversion-to-factoring equivalence of Okamoto–Uchiyama §3 / Theorem 6. -/
 @[expose] noncomputable def ccaFactorGame (gen : ℕ → ProbComp Desc)
-    (A : ℕ → List Bool → WordOracleComp Unit (ℕ × ℕ)) (n : ℕ) : Game :=
+    (A : ℕ → List Bool → FunctionOracleComp Unit (ℕ × ℕ)) (n : ℕ) : Game :=
   ProbComp.eval do
     let (pk, sk) ← keyGen gen n
     let ((a, b), _) ← (OracleComp.interpret
@@ -610,7 +600,7 @@ from the ciphertext-inversion-to-factoring equivalence of Okamoto–Uchiyama §3
 choose `k = (n.size + 2) / 3` and `m = 2 ^ k`, query `cca2Phase1Oracle` once on `g ^ m mod n`
 (taking at most `pk.length + 1` reply bits) to obtain `m' = m mod p`, recover
 `p = Nat.gcd (m - m') n`, and return `(p, n / p)`. -/
-@[expose] def ccaFactorAdversary : ℕ → List Bool → WordOracleComp Unit (ℕ × ℕ) :=
+@[expose] def ccaFactorAdversary : ℕ → List Bool → FunctionOracleComp Unit (ℕ × ℕ) :=
   fun _ pk => do
     let N := ofBits (undelimit pk)
     let gVal := ofBits (undelimit (dropDelimited pk))
@@ -625,13 +615,6 @@ choose `k = (n.size + 2) / 3` and `m = 2 ^ k`, query `cca2Phase1Oracle` once on 
 /-- `ccaFactorAdversary` is uniformly strict oracle PPT. -/
 theorem isOraclePPT_ccaFactorAdversary :
     IsOraclePPT (Operation := Unit) (encProd encNat encNat) ccaFactorAdversary := by
-  have _ : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => powMod p.1 p.2.1 p.2.2)
-      (encProd encNat (encProd encNat encNat)) encNat :=
-    computableInPolyTime_powMod (.fst _ _) (.fst' (.snd _ _)) (.snd' (.snd _ _))
-  have _ : ComputableInPolyTime (List.tail : List Bool → List Bool) encBits encBits :=
-    ComputableInPolyTime.listToBits.comp
-      ((ComputableInPolyTime.tail (encA := encBool)).comp ComputableInPolyTime.bitsToList)
-  have _ := ComputableInPolyTime.unary_div_const 3
   have _ := ComputableInPolyTime.binary_two_pow
   have _ : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.gcd p.1 p.2) (encProd encNat encNat) encNat :=
     ComputableInPolyTime.binary_gcd' (.fst _ _) (.snd _ _)
@@ -739,7 +722,7 @@ theorem succProbability_ccaFactorGame_ccaFactorAdversary_eq_one (gen : ℕ → P
 `ccaFactorAdversary` to break factoring with non-negligible success in this Phase-1
 decryption-oracle game. -/
 theorem not_ccaFactorHard_okamotoUchiyama (gen : ℕ → ProbComp Desc) :
-    ¬ ∀ A : ℕ → List Bool → WordOracleComp Unit (ℕ × ℕ),
+    ¬ ∀ A : ℕ → List Bool → FunctionOracleComp Unit (ℕ × ℕ),
       IsOraclePPT (Operation := Unit) (encProd encNat encNat) A →
       Negligible (fun n => Game.succProbability (ccaFactorGame gen A n)) := by
   intro h

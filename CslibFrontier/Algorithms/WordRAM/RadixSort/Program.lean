@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Algorithms.WordRAM.RadixSort.Scan
 public import CslibFrontier.Computability.WordRAM.Compile
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Fixed-code native unsigned radix sorter
@@ -65,7 +65,6 @@ private theorem pass_exec {w b s d : ℕ} (xs : List ℕ) (x : Data 16)
       Block.HoldsList d (partition b xs) y.mem ∧
       y.regs src = d ∧ y.regs dst = s ∧ y.regs bit = b + 1 ∧
       Modifies (Block.mk d xs.length).footprint x.mem y.mem := by
-  apply WP.exists_execWithin
   unfold pass advance
   wram_exec *
   wram_call (Scan.exec (s := s) (d := d) (b := b) (t := 0) xs [] _
@@ -101,37 +100,35 @@ theorem exec {w base keyBits : ℕ} (xs : List ℕ) (x : Data 16)
       (y.regs src = base ∨ y.regs src = base + xs.length) ∧
       Modifies (Block.mk base (2 * xs.length)).footprint x.mem y.mem := by
   let n := xs.length
-  let P (j : ℕ) (y : Data 16) : Prop :=
-    y.regs len = n ∧ y.regs bits = keyBits ∧ y.regs one = 1 ∧ y.regs two = 2 ∧
-    ((y.regs src = base ∧ y.regs dst = base + n) ∨
-      (y.regs src = base + n ∧ y.regs dst = base)) ∧
-    Block.HoldsList (y.regs src) (passes j xs) y.mem ∧
-    Modifies (Block.mk base (2 * n)).footprint x.mem y.mem
-  have hbody (y : Data 16) (hy : P (y.regs bit) y) (hlt : y.regs bit < keyBits) :
-      ∃ z, ExecWithin w pass y z (22 * n + 13) ∧ P (y.regs bit + 1) z ∧
-        z.regs bit = y.regs bit + 1 := by
-    obtain ⟨hyn, hyB, hyo, hy2, hyp, hym, hyf⟩ := hy
-    have hl : (passes (y.regs bit) xs).length = n := (passes_perm _ _).length_eq
-    obtain ⟨z, he, hzm, hzs, hzd, hzb, hzf⟩ := pass_exec (passes (y.regs bit) xs) y
-      (hyn.trans hl.symm) rfl rfl rfl hyo hy2 hym
-      (fun v hv => hwords v ((passes_perm _ _).mem_iff.mp hv)) (by rw [hl]; omega)
-      (by fits [hl]) (by fits [hl]) (by fits) (by fits)
-    refine ⟨z, by simpa only [hl] using he, ⟨by regs_frame, by regs_frame, by regs_frame,
-      by regs_frame, ?_, by rw [hzs, passes]; exact hzm, fun a hnot => ?_⟩, hzb⟩
-    · rw [hzs, hzd]; exact hyp.symm.imp And.symm And.symm
-    · refine (hzf a fun ha => hnot ?_).trans (hyf a hnot)
-      simp only [Block.mem_footprint, Block.Owns, hl] at ha ⊢
-      omega
-  refine WP.exists_execWithin ?_
   wram_exec * [code]
-  refine WP.of_spec (ExecWithin.loop_count P (fun _ ⟨_, hbits, _⟩ => hbits) hbody
-    (by wram_simp; exact Nat.zero_le _)
-    ⟨by wram_simp [hn, n], by wram_simp [hb], by wram_simp, by wram_simp,
-      Or.inl ⟨by wram_simp [hs], by wram_simp [hd, n]⟩,
-      by wram_simp [passes, hs]; exact hmem, Modifies.refl _ _⟩)
-    fun y ⟨⟨_, _, _, _, hyp, hym, hyf⟩, _⟩ =>
-      ⟨by simp +decide [timeBound, n, Nat.add_assoc], hym,
-        (passes_correct keyBits xs hkeys).1, (passes_correct keyBits xs hkeys).2,
-        hyp.imp And.left And.left, hyf⟩
+  wram_loop_count
+    (fun j y =>
+      ((y.regs src = base ∧ y.regs dst = base + n) ∨
+        (y.regs src = base + n ∧ y.regs dst = base)) ∧
+      Block.HoldsList (y.regs src) (passes j xs) y.mem ∧
+      Modifies (Block.mk base (2 * n)).footprint x.mem y.mem)
+    limit keyBits cost (22 * n + 13) [hb]
+  · refine ⟨Or.inl ⟨by wram_simp [hs], by wram_simp [hd, n]⟩, ?_, Modifies.refl _ _⟩
+    wram_simp [passes, hs, hmem]
+  · intro j hlt vr mem hj ⟨hyp, hym, hyf⟩
+    have hl : (passes j xs).length = n := (passes_perm _ _).length_eq
+    have hdisj : vr src + n ≤ vr dst ∨ vr dst + n ≤ vr src := by
+      rcases hyp with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> omega
+    have hsfit : Fits w (vr src + n) := by rcases hyp with ⟨h1, _⟩ | ⟨h1, _⟩ <;> fits
+    have hdfit : Fits w (vr dst + n) := by rcases hyp with ⟨_, h2⟩ | ⟨_, h2⟩ <;> fits
+    wram_call (pass_exec (passes j xs) _ ..)
+        [hn, hl, hj, hym, fun v hv => hwords v ((passes_perm _ _).mem_iff.mp hv),
+          hl.symm ▸ hdisj, hl.symm ▸ hsfit, hl.symm ▸ hdfit,
+          (by fits : Fits w (j + 1)), (by fits : Fits w 1)]
+      with z ⟨hzm, hzs, hzd, hzb, hzf⟩
+    refine ⟨by rw [hl], hzb, ?_, by rw [hzs, passes]; exact hzm, fun a hnot => ?_⟩
+    · rw [hzs, hzd]
+      exact hyp.symm.imp And.symm And.symm
+    · refine (hzf a fun ha => hnot ?_).trans (by wram_simp [hyf a hnot])
+      simp only [Block.mem_footprint, Block.Owns, hl] at ha ⊢
+      rcases hyp with ⟨_, h2⟩ | ⟨_, h2⟩ <;> omega
+  · intro vr mem _ ⟨hyp, hym, hyf⟩
+    exact ⟨by simp only [timeBound, n]; ring_nf; omega, hym, (passes_correct keyBits xs hkeys).1,
+      (passes_correct keyBits xs hkeys).2, hyp.imp And.left And.left, hyf⟩
 
 end Cslib.Algorithms.WordRAM.RadixSort

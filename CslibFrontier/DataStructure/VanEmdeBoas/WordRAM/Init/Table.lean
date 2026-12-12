@@ -181,7 +181,6 @@ theorem sizeLoop_spec {w d : ℕ} (rem : ℕ) {k : ℕ} {s : Data 32} (hk : k + 
         s₁.regs root = s.regs root ∧ s₁.regs depth = d ∧
         s₁.regs q = universeSize (k + 1) ∧ s₁.regs t = span (k + 1) ∧
         s₁.regs high = k + 1 ∧ s₁.mem = s.mem := by
-      apply WP.exists_execWithin
       wram_exec * [sizeBody]
       exact ⟨by wram_simp [h0], by wram_simp [h1], by wram_simp [h2],
         by wram_simp [h3], by wram_simp [h4], by wram_simp [h5],
@@ -247,7 +246,6 @@ theorem tableLoop_spec {w base d : ℕ} (rem : ℕ) {k : ℕ} {s : Data 32} (hk 
         s₁.regs high = k + 1 ∧
         TableInv (base + span d) (k + 1) s₁.mem ∧
         (∀ a, a ≠ sp₀ → a ≠ sp₀ + 1 → s₁.mem a = s.mem a) by
-      apply WP.exists_execWithin
       wram_exec * [tableBody]
       refine ⟨by wram_simp [h0], by wram_simp [h1], by wram_simp [h2],
         by wram_simp [h3], by wram_simp [h4], by wram_simp [h5],

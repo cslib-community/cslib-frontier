@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayGate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.Call
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
@@ -55,14 +54,12 @@ variable [Finite Q]
 theorem blank_inSpace : ComputableInSpace (List.map (fun _ : Bool => false)) encBits encBits
     (fun word => (encBits word).length) := by
   have hid : ComputableInSpace (fun word : List Bool => word) encBits encBits
-      (fun word => (encBits word).length) := of_inO (ComputableInO.of_eq fun _ => rfl)
+      (fun word => (encBits word).length) := by space
   have hinit :=
     budget_const (encIn := encBits) (Bs := fun word => (encBits word).length) (encB := encBits) []
   have hstep : ComputableInSpace (fun q : List Bool × Bool => q.1 ++ [false])
       (encProd encBits encBool) encBits (fun q => (encProd encBits encBool q).length) := by
-    exact ((fst encBits encBool).append
-      (budget_const (encB := encBits) [false]) (fun _ => rfl)).weaken
-      (.add (.refl _) (.refl _))
+    space
   have hstate (word : List Bool) (i : ℕ) (hi : i ≤ word.length) :
       (encBits ((word.take i).foldl (fun acc _ => acc ++ [false]) [])).length ≤
         4 * ((encBits word).length + 1) := by
@@ -89,11 +86,7 @@ theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
       (fun a => (encProd encState (encSilentOption encBool) a).length) := by
   have := Gate.machine_next_inSpace M e
-  unfold machine encState
-  refine sumElimFst (f := fun p : List Bool × Option Bool => (Sum.inl p.1 : State k Q))
-    (g := fun p => (Sum.inr ((Gate.machine M e).next p) : State k Q)) ?_ ?_
-  · space
-  · space
+  space [machine, encState]
 
 /-- No branch emits intermediate output. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :

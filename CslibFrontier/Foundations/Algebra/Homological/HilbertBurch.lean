@@ -18,6 +18,7 @@ public import Mathlib.RingTheory.Ideal.Maps
 public import Mathlib.RingTheory.Ideal.Quotient.Defs
 public import Mathlib.RingTheory.UniqueFactorizationDomain.Defs
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.LinearAlgebra.Matrix.Adjugate
@@ -87,8 +88,7 @@ def hilbertBurchMap {R : Type u} [CommRing R] {n : ℕ}
   map_add' u₁ u₂ := by
     simp only [Pi.add_apply, mul_add, Finset.sum_add_distrib]
   map_smul' r u := by
-    simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun i _ => by ring
+    sum_ring [Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
 
 /-- Weak length-`2` regular sequence predicate on `(c₁, c₂)` in a commutative ring `R`
 (intentionally allowing `Ideal.span {c₁, c₂} = ⊤` for unit/trivial-ring uniformity). -/
@@ -220,8 +220,7 @@ private theorem schurComplement_inj {K : Type u} [Field K] {n : ℕ}
             A (r₀.succAbove k) 0 * (A r₀ 0)⁻¹ * A r₀ j.succ) * w j =
           (∑ j : Fin n, A (r₀.succAbove k) j.succ * w j) -
             A (r₀.succAbove k) 0 * (A r₀ 0)⁻¹ * ∑ j : Fin n, A r₀ j.succ * w j := by
-        rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
-        exact Finset.sum_congr rfl fun j _ => by ring
+        sum_ring
       rw [hexp] at hBwk
       dsimp only [v₀]
       calc
@@ -389,13 +388,8 @@ private theorem hb_comp_zero {R : Type u} [CommRing R] {n : ℕ}
   change ∑ i : Fin (n + 1), (a * hilbertBurchMinor M i) * (M.mulVec v) i = 0
   calc
     ∑ i : Fin (n + 1), (a * hilbertBurchMinor M i) * (∑ j : Fin n, M i j * v j)
-        = ∑ i : Fin (n + 1), ∑ j : Fin n, (a * v j) * (hilbertBurchMinor M i * M i j) := by
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun j _ => by ring
-    _ = ∑ j : Fin n, (a * v j) * ∑ i : Fin (n + 1), hilbertBurchMinor M i * M i j := by
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun j _ => (Finset.mul_sum _ _ _).symm
+        = ∑ j : Fin n, (a * v j) * ∑ i : Fin (n + 1), hilbertBurchMinor M i * M i j := by
+      sum_ring
     _ = 0 := Finset.sum_eq_zero fun j _ => by rw [hb_syzygy M j, mul_zero]
 
 private theorem hb_range {R : Type u} [CommRing R] {n : ℕ}
@@ -418,8 +412,7 @@ private theorem hb_range {R : Type u} [CommRing R] {n : ℕ}
     refine ⟨∑ i : Fin (n + 1), u i * hilbertBurchMinor M i,
       Submodule.sum_mem _ fun i _ =>
         (hilbertBurchIdeal M).mul_mem_left (u i) (Ideal.subset_span ⟨i, rfl⟩), ?_⟩
-    rw [smul_eq_mul, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun i _ => by ring
+    sum_ring [smul_eq_mul, hilbertBurchMap, LinearMap.coe_mk, AddHom.coe_mk]
   · intro x hx
     rw [Submodule.mem_smul_pointwise_iff_exists] at hx
     obtain ⟨y, hy, rfl⟩ := hx
@@ -429,8 +422,7 @@ private theorem hb_range {R : Type u} [CommRing R] {n : ℕ}
     rw [smul_eq_mul, ← hu]
     change ∑ i : Fin (n + 1), (a * hilbertBurchMinor M i) * u i =
       a * ∑ i : Fin (n + 1), (1 * hilbertBurchMinor M i) * u i
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun i _ => by ring
+    sum_ring
 
 private theorem hb_adjugate {R : Type u} [CommRing R] {n : ℕ}
     (M : Matrix (Fin (n + 1)) (Fin n) R) (u : Fin (n + 1) → R)
@@ -517,8 +509,7 @@ private theorem hb_ker_eq_of_nzd {R : Type u} [CommRing R] {n : ℕ}
     (∑ i : Fin (n + 1), (1 * hilbertBurchMinor M i) * u i = 0)
   have hfactor : ∑ i : Fin (n + 1), (a * hilbertBurchMinor M i) * u i =
       a * ∑ i : Fin (n + 1), (1 * hilbertBurchMinor M i) * u i := by
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun i _ => by ring
+    sum_ring
   rw [hfactor]
   exact ⟨fun h => mem_nzd_mul_left_eq_zero ha h, fun h => by rw [h, mul_zero]⟩
 
@@ -876,13 +867,10 @@ private theorem hb_converse_unitMinor {R : Type u} [CommRing R] {n : ℕ}
   have hf_eq : ∀ j : Fin (n + 1), a * hilbertBurchMinor M j = φ (Pi.single j 1) := fun j => by
     calc
       a * hilbertBurchMinor M j
-          = ∑ i, r i * (hilbertBurchMinor M j * φ (Pi.single i 1)) := by
-        dsimp only [a]; rw [Finset.sum_mul]
-        exact Finset.sum_congr rfl fun i _ => by ring
+          = ∑ i, r i * (hilbertBurchMinor M j * φ (Pi.single i 1)) := by sum_ring [a]
       _ = ∑ i, r i * (hilbertBurchMinor M i * φ (Pi.single j 1)) :=
         Finset.sum_congr rfl fun i _ => by rw [← hb_cross_eq M φ hexact i j]
-      _ = (∑ i, hilbertBurchMinor M i * r i) * φ (Pi.single j 1) := by
-        rw [Finset.sum_mul]; exact Finset.sum_congr rfl fun i _ => by ring
+      _ = (∑ i, hilbertBurchMinor M i * r i) * φ (Pi.single j 1) := by sum_ring
       _ = φ (Pi.single j 1) := by rw [hrsum, one_mul]
   have hφ_hb : φ = hilbertBurchMap M a := LinearMap.ext fun u => by
     rw [hb_phi_eq_sum φ u]
@@ -896,12 +884,10 @@ private theorem hb_converse_unitMinor {R : Type u} [CommRing R] {n : ℕ}
       rwa [hb_map_single, hb_map_single] at h1
     calc
       b = b * ∑ j, hilbertBurchMinor M j * r j := by rw [hrsum, mul_one]
-      _ = ∑ j, (b * hilbertBurchMinor M j) * r j := by
-        rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun j _ => by ring
+      _ = ∑ j, (b * hilbertBurchMinor M j) * r j := by sum_ring
       _ = ∑ j, (a * hilbertBurchMinor M j) * r j :=
         Finset.sum_congr rfl fun j _ => by rw [hbd j]
-      _ = a * ∑ j, hilbertBurchMinor M j * r j := by
-        rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun j _ => by ring
+      _ = a * ∑ j, hilbertBurchMinor M j * r j := by sum_ring
       _ = a := by rw [hrsum, mul_one]
   have hassoc : ∀ b : R, I = b • hilbertBurchIdeal M → Associated a b := fun b hbI => by
     have hba : a • (⊤ : Ideal R) = b • (⊤ : Ideal R) := by rw [← hTop, ← hI_eq, hbI]

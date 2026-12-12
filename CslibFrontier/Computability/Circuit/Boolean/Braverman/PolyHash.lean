@@ -16,13 +16,8 @@ public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Point
 import CslibFrontier.Computability.Circuit.FanIn
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -150,169 +145,31 @@ private theorem fieldOfBits_natBits {w i : ℕ} (hw : w ≠ 0) (hi : i < 2 ^ w) 
 /-- Native polynomial-time computability of `ac0Independence d Δ` in unary. -/
 theorem computableInPolyTime_ac0Independence (d Δ : ℕ) :
     ComputableInPolyTime (fun m : ℕ => ac0Independence d Δ m) encUnary encUnary := by
-  open ComputableInPolyTime in
-  have hlog : ComputableInPolyTime (fun m : ℕ => Nat.log 2 (m + 1)) encUnary encUnary :=
-    binary_log_two.comp (unary_to_binary.comp (unary_add' id' (const 1)))
-  have hq : ComputableInPolyTime (fun m : ℕ => ac0ParamQ d m) encUnary encUnary := by
-    unfold ac0ParamQ
-    exact unary_max' (unary_add' (unary_mul' (const d) (unary_add' hlog (const 1))) (const 1))
-      (const 4)
-  have hA : ComputableInPolyTime (fun m : ℕ => ac0ParamQ d m * (8 * ac0ParamQ d m + 16))
-      encUnary encUnary :=
-    unary_mul' hq (unary_add' (unary_mul' (const 8) hq) (const 16))
-  have hAd : ComputableInPolyTime (fun m : ℕ => (ac0ParamQ d m * (8 * ac0ParamQ d m + 16)) ^ Δ)
-      encUnary encUnary := (unary_pow Δ).comp hA
-  have hlev : ComputableInPolyTime (fun m : ℕ => level Δ (ac0ParamQ d m)) encUnary encUnary := by
-    unfold level
-    exact unary_add' (unary_add' (unary_add'
-      (unary_mul' (unary_mul' (const 4) (unary_add' hq (const 1))) hAd) hA)
-      (unary_mul' (const 4) hq)) (const 5)
-  unfold ac0Independence independence
-  exact unary_mul' (const 2) (unary_add' hAd
-    (unary_mul' (unary_mul' (const 4) hlev)
-      ((unary_pow (Δ + 6)).comp (unary_add' (unary_mul' (const 16) hlev) (const 1)))))
+  polytime [ac0Independence, independence, level, ac0ParamQ]
 
 /-- Native polynomial-time computability of `ac0FieldWidth` in unary. -/
 theorem computableInPolyTime_ac0FieldWidth :
     ComputableInPolyTime ac0FieldWidth encUnary encUnary := by
-  open ComputableInPolyTime in
-  unfold ac0FieldWidth
-  exact unary_max' ((unary_clog_const 2).comp (unary_add' id' (const 1))) (const 2)
+  polytime [ac0FieldWidth]
 
-private theorem computableInPolyTime_hornerPolyBits :
-    ComputableInPolyTime
-      (fun q : ((List (List (List Bool)) × ℕ) × List (List Bool)) × List Bool =>
-        hornerPolyBits q.1.1.1 q.1.1.2 q.1.2 q.2)
-      (encProd (encProd (encProd encTable encUnary) (encList encBits)) encBits) encBits := by
+@[local fun_prop]
+private theorem computableInPolyTime_hornerPolyBits' {α : Type} {encIn : α ↪ List Bool}
+    {tab : α → List (List (List Bool))} {w : α → ℕ} {cs : α → List (List Bool)}
+    {x : α → List Bool}
+    (htab : ComputableInPolyTime tab encIn encTable)
+    (hw : ComputableInPolyTime w encIn encUnary)
+    (hcs : ComputableInPolyTime cs encIn (encList encBits))
+    (hx : ComputableInPolyTime x encIn encBits) :
+    ComputableInPolyTime (fun a => hornerPolyBits (tab a) (w a) (cs a) (x a)) encIn encBits := by
   open ComputableInPolyTime in
-  let Par := (List (List (List Bool)) × ℕ) × List Bool
   let encPar := encProd (encProd encTable encUnary) encBits
-  let encS := encProd (encProd encPar encBits) encBits
-  let encQ := encProd (encProd (encProd encTable encUnary) (encList encBits)) encBits
-  have hpar_s : ComputableInPolyTime (fun s : (Par × List Bool) × List Bool => s.1.1)
-      encS encPar := (fst encPar encBits).comp (fst (encProd encPar encBits) encBits)
-  have htab_s : ComputableInPolyTime (fun s : (Par × List Bool) × List Bool => s.1.1.1.1)
-      encS encTable :=
-    (fst encTable encUnary).comp ((fst (encProd encTable encUnary) encBits).comp hpar_s)
-  have hw_s : ComputableInPolyTime (fun s : (Par × List Bool) × List Bool => s.1.1.1.2)
-      encS encUnary :=
-    (snd encTable encUnary).comp ((fst (encProd encTable encUnary) encBits).comp hpar_s)
-  have hx_s : ComputableInPolyTime (fun s : (Par × List Bool) × List Bool => s.1.1.2)
-      encS encBits := (snd (encProd encTable encUnary) encBits).comp hpar_s
-  have hacc_s : ComputableInPolyTime (fun s : (Par × List Bool) × List Bool => s.1.2)
-      encS encBits := (snd encPar encBits).comp (fst (encProd encPar encBits) encBits)
-  have hci_s : ComputableInPolyTime (fun s : (Par × List Bool) × List Bool => s.2)
-      encS encBits := snd (encProd encPar encBits) encBits
-  have hmul_s := computableInPolyTime_fieldMul' htab_s hacc_s hx_s
-  have hpairL : ComputableInPolyTime
-      (fun s : (Par × List Bool) × List Bool => [s.2, fieldMul s.1.1.1.1 s.1.2 s.1.1.2])
-      encS (encList encBits) :=
-    (hci_s.cons' (hmul_s.cons' (const (encOut := encList encBits) []))).of_enc_eq fun _ => rfl
-  have hstep : ComputableInPolyTime
-      (fun s : (Par × List Bool) × List Bool =>
-        BitString.listXor s.1.1.1.2 [s.2, fieldMul s.1.1.1.1 s.1.2 s.1.1.2])
-      encS encBits := (bitsXorWithInput hw_s hpairL).of_enc_eq fun _ => rfl
-  have hpar_q : ComputableInPolyTime
-      (fun q : ((List (List (List Bool)) × ℕ) × List (List Bool)) × List Bool =>
-        ((q.1.1.1, q.1.1.2), q.2)) encQ encPar :=
-    (((fst (encProd encTable encUnary) (encList encBits)).comp
-      (fst (encProd (encProd encTable encUnary) (encList encBits)) encBits)).prod
-      (snd (encProd (encProd encTable encUnary) (encList encBits)) encBits)).of_enc_eq fun _ => rfl
-  have hlist_q : ComputableInPolyTime
-      (fun q : ((List (List (List Bool)) × ℕ) × List (List Bool)) × List Bool => q.1.2.reverse)
-      encQ (encList encBits) :=
-    ((listReverse encBits).comp
-      ((snd (encProd encTable encUnary) (encList encBits)).comp
-        (fst (encProd (encProd encTable encUnary) (encList encBits)) encBits))).of_enc_eq fun _ =>
-          rfl
-  have hw_par : ComputableInPolyTime
-      (fun q : ((List (List (List Bool)) × ℕ) × List (List Bool)) × List Bool => q.1.1.2)
-      encQ encUnary :=
-    ((snd encTable encUnary).comp
-      ((fst (encProd encTable encUnary) (encList encBits)).comp
-        (fst (encProd (encProd encTable encUnary) (encList encBits)) encBits))).of_enc_eq fun _ =>
-          rfl
   have hfold := foldlWith_of_bounded_growth (encA := encBits) (encL := encList encBits)
-    (encP := encPar)
-    (par := fun q : ((List (List (List Bool)) × ℕ) × List (List Bool)) × List Bool =>
-      ((q.1.1.1, q.1.1.2), q.2))
-    (list := fun q => q.1.2.reverse) (init := fun _ => [])
+    (encP := encPar) (par := fun a => ((tab a, w a), x a)) (list := fun a => (cs a).reverse)
+    (init := fun _ => [])
     (step := fun par acc ci => BitString.listXor par.1.2 [ci, fieldMul par.1.1 acc par.2])
-    hpar_q hlist_q (const []) hstep (growth := fun q => q.1.1.2)
-    hw_par.polyBounded fun q _ _ _ => by simp [BitString.length_listXor]
-  exact hfold.of_enc_eq fun q => by unfold hornerPolyBits; rfl
-
-private theorem computableInPolyTime_seedCoeffs :
-    ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × List Bool => seedCoeffs q.1.1 q.1.2 q.2)
-      (encProd (encProd encUnary encUnary) encBits) (encList encBits) := by
-  open ComputableInPolyTime in
-  let encQ := encProd (encProd encUnary encUnary) encBits
-  let encQU := encProd encQ encUnary
-  have hk : ComputableInPolyTime (fun q : (ℕ × ℕ) × List Bool => q.1.1) encQ encUnary :=
-    (fst encUnary encUnary).comp (fst (encProd encUnary encUnary) encBits)
-  have hw_q : ComputableInPolyTime (fun q : ((ℕ × ℕ) × List Bool) × ℕ => q.1.1.2)
-      encQU encUnary :=
-    ((snd encUnary encUnary).comp
-      ((fst (encProd encUnary encUnary) encBits).comp (fst encQ encUnary))).of_enc_eq fun _ => rfl
-  have hs_q : ComputableInPolyTime (fun q : ((ℕ × ℕ) × List Bool) × ℕ => q.1.2) encQU encBits :=
-    ((snd (encProd encUnary encUnary) encBits).comp (fst encQ encUnary)).of_enc_eq fun _ => rfl
-  have hj_q : ComputableInPolyTime (fun q : ((ℕ × ℕ) × List Bool) × ℕ => q.2) encQU encUnary :=
-    snd encQ encUnary
-  have hbody : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × List Bool) × ℕ => (q.1.2.drop (q.2 * q.1.1.2)).take q.1.1.2)
-      encQU encBits :=
-    (bitsTakeWithInput (bitsDropWithInput hs_q (unary_mul' hj_q hw_q)) hw_q).of_enc_eq fun _ => rfl
-  exact (mapWithInput (f :=
-    fun (q : (ℕ × ℕ) × List Bool) (j : ℕ) => (q.2.drop (j * q.1.2)).take q.1.2)
-    (unary_range' hk) hbody).of_enc_eq fun _ => by unfold seedCoeffs; rfl
-
-private theorem computableInPolyTime_polyHashBits :
-    ComputableInPolyTime
-      (fun q : ((List (List (List Bool)) × ℕ) × ℕ) × List (List Bool) =>
-        polyHashBits q.1.1.1 q.1.1.2 q.1.2 q.2)
-      (encProd (encProd (encProd encTable encUnary) encUnary) (encList encBits)) encBits := by
-  open ComputableInPolyTime in
-  let encQ := encProd (encProd (encProd encTable encUnary) encUnary) (encList encBits)
-  let encQU := encProd encQ encUnary
-  have hm : ComputableInPolyTime
-      (fun q : ((List (List (List Bool)) × ℕ) × ℕ) × List (List Bool) => q.1.1.2) encQ encUnary :=
-    (snd encTable encUnary).comp
-      ((fst (encProd encTable encUnary) encUnary).comp
-        (fst (encProd (encProd encTable encUnary) encUnary) (encList encBits)))
-  have htab_q : ComputableInPolyTime
-      (fun q : (((List (List (List Bool)) × ℕ) × ℕ) × List (List Bool)) × ℕ => q.1.1.1.1)
-      encQU encTable :=
-    ((fst encTable encUnary).comp
-      ((fst (encProd encTable encUnary) encUnary).comp
-        ((fst (encProd (encProd encTable encUnary) encUnary) (encList encBits)).comp
-          (fst encQ encUnary)))).of_enc_eq fun _ => rfl
-  have hw_q : ComputableInPolyTime
-      (fun q : (((List (List (List Bool)) × ℕ) × ℕ) × List (List Bool)) × ℕ => q.1.1.2)
-      encQU encUnary :=
-    ((snd (encProd encTable encUnary) encUnary).comp
-      ((fst (encProd (encProd encTable encUnary) encUnary) (encList encBits)).comp
-        (fst encQ encUnary))).of_enc_eq fun _ => rfl
-  have hcs_q : ComputableInPolyTime
-      (fun q : (((List (List (List Bool)) × ℕ) × ℕ) × List (List Bool)) × ℕ => q.1.2)
-      encQU (encList encBits) :=
-    ((snd (encProd (encProd encTable encUnary) encUnary) (encList encBits)).comp
-      (fst encQ encUnary)).of_enc_eq fun _ => rfl
-  have hbits_q : ComputableInPolyTime
-      (fun q : (((List (List (List Bool)) × ℕ) × ℕ) × List (List Bool)) × ℕ => q.2.bits)
-      encQU encBits :=
-    (computableInPolyTime_bits_unary.comp (snd encQ encUnary)).of_enc_eq fun _ => rfl
-  have hhorner_q := computableInPolyTime_hornerPolyBits.comp
-    (((htab_q.prod hw_q).prod hcs_q).prod hbits_q)
-  have hpt : ComputableInPolyTime
-      (fun q : (((List (List (List Bool)) × ℕ) × ℕ) × List (List Bool)) × ℕ =>
-        (hornerPolyBits q.1.1.1.1 q.1.1.2 q.1.2 q.2.bits).getD 0 false)
-      encQU encBool :=
-    (bitsGetDWithInput hhorner_q (const 0) false).of_enc_eq fun _ => rfl
-  exact (mapToBitsWithInput
-    (f := fun (q : ((List (List (List Bool)) × ℕ) × ℕ) × List (List Bool)) (i : ℕ) =>
-      (hornerPolyBits q.1.1.1 q.1.2 q.2 i.bits).getD 0 false)
-    (unary_range' hm) hpt).of_enc_eq fun _ => by unfold polyHashBits; rfl
+    (by polytime) (by polytime) (const []) (by polytime) (growth := w) (by growth_poly)
+    fun _ _ _ _ => by simp [BitString.length_listXor]
+  exact hfold.of_enc_eq fun _ => rfl
 
 /-- Combinator form of `ComputableInPolyTime` for `seedCoeffs`. -/
 theorem computableInPolyTime_seedCoeffs' {α : Type} {encIn : α ↪ List Bool}
@@ -320,8 +177,8 @@ theorem computableInPolyTime_seedCoeffs' {α : Type} {encIn : α ↪ List Bool}
     (hk : ComputableInPolyTime k encIn encUnary)
     (hw : ComputableInPolyTime w encIn encUnary)
     (hs : ComputableInPolyTime s encIn encBits) :
-    ComputableInPolyTime (fun a => seedCoeffs (k a) (w a) (s a)) encIn (encList encBits) :=
-  (computableInPolyTime_seedCoeffs.comp ((hk.prod hw).prod hs)).of_enc_eq fun _ => rfl
+    ComputableInPolyTime (fun a => seedCoeffs (k a) (w a) (s a)) encIn (encList encBits) := by
+  polytime [seedCoeffs]
 
 /-- Combinator form of `ComputableInPolyTime` for `polyHashBits`. -/
 theorem computableInPolyTime_polyHashBits' {α : Type} {encIn : α ↪ List Bool}
@@ -330,9 +187,9 @@ theorem computableInPolyTime_polyHashBits' {α : Type} {encIn : α ↪ List Bool
     (hm : ComputableInPolyTime m encIn encUnary)
     (hw : ComputableInPolyTime w encIn encUnary)
     (hcs : ComputableInPolyTime cs encIn (encList encBits)) :
-    ComputableInPolyTime (fun a => polyHashBits (tab a) (m a) (w a) (cs a)) encIn encBits :=
-  (computableInPolyTime_polyHashBits.comp (((htab.prod hm).prod hw).prod hcs)).of_enc_eq
-    fun _ => rfl
+    ComputableInPolyTime (fun a => polyHashBits (tab a) (m a) (w a) (cs a)) encIn encBits := by
+  have _ := computableInPolyTime_bits_unary
+  polytime [polyHashBits]
 
 private theorem ofList_polyHashBits_eq_polynomialHash {m k w : ℕ} (hw0 : w ≠ 0)
     (hm_lt_2w : m < 2 ^ w) (seed : BitString (k * w)) :

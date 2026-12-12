@@ -17,13 +17,12 @@ import Cslib.Crypto.Primitives.PRG.Basic
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Crypto.Primitives.PRG.Deterministic
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -306,7 +305,8 @@ theorem exists_nondetCircuit_of_mem_NPPoly {L : Language Bool}
           L.slice N x = decide (∃ w : BitString k,
             C.eval interpretation (Fin.append x w) 0 = true) := by
   classical
-  obtain ⟨adv, hadv, B, ⟨q, V, hV_pt, hVB⟩, hLB⟩ := hL
+  obtain ⟨adv, hadv, B, hB, hLB⟩ := hL
+  obtain ⟨q, V, hV_pt, hVB⟩ := mem_NP.1 hB
   obtain ⟨K, hK_PPoly, hVK⟩ := PPoly.exists_of_polyTime hV_pt
   let aLen : ℕ → ℕ := fun N => (adv N).length
   have haLen : PolynomiallyBounded aLen := hadv
@@ -759,9 +759,8 @@ theorem rudichConjecture_of_nondetPRG
 /-- Checking whether a bit-string's length is a power of two is computable in polynomial time. -/
 theorem computableInPolyTime_isPow2Length :
     ComputableInPolyTime (fun w : List Bool => decide (w.length = 2 ^ Nat.log 2 w.length))
-      encBits encBool :=
-  decide_eq' (unary_to_binary.comp length_bits)
-    (binary_two_pow.comp (binary_log_two.comp (unary_to_binary.comp length_bits)))
+      encBits encBool := by
+  polytime
 
 /-- Restricting any `NP/poly` language `A` to words of power-of-two length preserves membership in
 `NP/poly` and equals `truthTableLanguage` of the induced Boolean-function property. -/
@@ -769,21 +768,16 @@ theorem truthTableLanguage_mem_NPPoly_of_mem_NPPoly {A : Set (List Bool)}
     (hA : A ∈ NPPoly encBits) :
     (truthTableLanguage (fun n => {f : BooleanFunction n |
       List.ofFn (MCSP.truthTable n f) ∈ A}) : Set (List Bool)) ∈ NPPoly encBits := by
-  obtain ⟨adv, hadv, B, ⟨q, V, hV, hVB⟩, hAB⟩ := hA
+  obtain ⟨adv, hadv, B, hB, hAB⟩ := hA
+  obtain ⟨q, V, hV, hVB⟩ := mem_NP.1 hB
   let V' : (List Bool × List Bool) × List Bool → Bool := fun z =>
     decide (z.1.2.length = 2 ^ Nat.log 2 z.1.2.length) && V z
-  have hpow2 : ComputableInPolyTime
-      (fun z : (List Bool × List Bool) × List Bool =>
-        decide (z.1.2.length = 2 ^ Nat.log 2 z.1.2.length))
-      (encProd (encProd encBits encBits) encBits) encBool :=
-    computableInPolyTime_isPow2Length.comp
-      ((snd encBits encBits).comp (fst (encProd encBits encBits) encBits))
-  have hV' : ComputableInPolyTime V' (encProd (encProd encBits encBits) encBits) encBool :=
-    bool_and' hpow2 hV
+  have hV' : ComputableInPolyTime V' (encProd (encProd encBits encBits) encBits) encBool := by
+    polytime [V']
   let B' : Set (List Bool × List Bool) :=
     {p | p.2.length = 2 ^ Nat.log 2 p.2.length ∧ p ∈ B}
   have hB' : B' ∈ NP (encProd encBits encBits) := by
-    refine ⟨q, V', hV', fun p => ?_⟩
+    refine mem_NP.2 ⟨q, V', hV', fun p => ?_⟩
     simp only [B', Set.mem_ofPred_eq, hVB p, V', Bool.and_eq_true, decide_eq_true_eq]
     constructor
     · rintro ⟨hlenp, w, hw, hVw⟩

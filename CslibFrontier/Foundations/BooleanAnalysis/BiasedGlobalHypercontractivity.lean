@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.BiasedFourier
 public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Finset.Powerset
@@ -418,8 +419,7 @@ omit [Fintype ι] in
 /-- Scalar multiplication commutes with `iteratedDiff`. -/
 theorem iteratedDiff_const_mul (S : Finset ι) (c : ℝ) (f : (ι → Bool) → ℝ) (x : ι → Bool) :
     iteratedDiff S (fun y => c * f y) x = c * iteratedDiff S f x := by
-  simp only [iteratedDiff, mul_sum]
-  exact sum_congr rfl fun T _ => by ring
+  sum_ring [iteratedDiff]
 
 omit [Fintype ι] in
 /-- Action of a single coordinate difference on a biased character. -/
@@ -1699,8 +1699,7 @@ private theorem global_two_to_four_of_param {ι : Type*} [Fintype ι] [Decidable
             _ ≤ biasedFourierCoeff p f U ^ 2 * biasedFourierCoeff p f V ^ 2 :=
                 mul_le_mul hm1 hm2 (by positivity) (sq_nonneg _)
       _ = bernoulliAverage p (fun x => f x ^ 2) ^ 2 := by
-          rw [bernoulliAverage_sq_eq_sum_biasedFourierCoeff_sq hp hp1, sq, sum_mul]
-          exact sum_congr rfl fun U _ => (mul_sum ..).symm
+          sum_ring [bernoulliAverage_sq_eq_sum_biasedFourierCoeff_sq hp hp1]
   · push Not at hβγ
     set δ := β / γ ^ 2 - 1
     have hδpos : 0 < δ := sub_pos.2 ((one_lt_div (sq_pos_of_pos hγpos)).2 hβγ)

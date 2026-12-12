@@ -113,8 +113,7 @@ theorem LitArr.update {mem : ℕ → ℕ} {T N : ℕ} {π π' : List (Literal �
 theorem LitArr.update_ge {mem : ℕ → ℕ} {T N : ℕ} {π : List (Literal ℕ)} (h : LitArr mem T N π)
     {a : ℕ} (ha : T + 2 * N ≤ a) (v : ℕ) : LitArr (Function.update mem a v) T N π := fun l hl => by
   have := litCode_lt hl
-  update_simp
-  exact h l hl
+  update_simp using h l hl
 
 /-- **Pushing an entry** `⟨l, b⟩` on a variable of the formula not on the trail: the new memory
 sets the literal's cell to `1` and writes the entry's two words above the trail, and agrees with
@@ -320,7 +319,6 @@ theorem push_spec (φ : CNF ℕ) (N T : ℕ) (x : Data 32) (t : Trail) (l : Lite
   have hlen := hpush.ok.length_le fun v hv => mem_vars_lt hmem hv
   simp only [List.length_cons] at hlen
   have hc := litCode_lt (mem_vars_lt hmem hl)
-  refine WP.exists_execWithin ?_
   unfold push
   split_ifs at hcode with hu <;> wram_exec * [hcode, hu] <;> refine ⟨?_, fun a ha => ?_⟩ <;>
     wram_simp [*, List.length_cons] <;> omega
@@ -376,7 +374,6 @@ theorem backtrack_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (x : Data 32) (hs 
           outputList y.mem (T + 4 * N) = [0]) ∧
       ∀ a, T + 4 * N + 2 ≤ a → y.mem a = x.mem a := by
   obtain ⟨hz, h1, h2, htb, hce, hsb, hob, hnv, hgo, htp, hmem⟩ := id hs
-  refine WP.exists_execWithin ?_
   wram_exec * [backtrack]
   wram_call (popLoop_spec (w := w) φ N T t _ ..) framed [*] with v m ⟨⟨htp', hm'⟩, ha', hfr⟩
   have hdl := length_dropSecond_le t
@@ -456,7 +453,6 @@ theorem outSat_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (x : Data 32) (hs : S
   obtain ⟨hz, h1, h2, htb, hce, hsb, hob, hnv, hgo, htp, hmem⟩ := hs
   have hπ := (hmem.lits.update_ge (a := T + 4 * N) (by omega) (N + 1)).update_ge
     (a := T + 4 * N + 1) (by omega) 1
-  refine WP.exists_execWithin ?_
   wram_exec * [outSat]
   wram_call (outLoop_spec (w := w) (Trail.lits t) N T _ ..) framed [*] with v m ⟨hw, hm⟩
   wram_exec *
@@ -500,7 +496,6 @@ theorem stepDispatch_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (x : Data 32)
   set π := Trail.lits t with hπdef
   obtain ⟨hcl, hT, hvars, hlits, -, -⟩ := id hmem
   refine WP.exists_execWithin ?_
-  refine WP.seq ?_
   wram_call (scan_spec (w := w) π φ _ N ..) framed [hz, h1, h2, htb, hce]
     with v m ⟨rfl, hconf, halls, huf, hunit, hopf, hov⟩
   have hs' : StateAt φ N T (x.havoc scan v x.mem) t := by wram_simp [*]

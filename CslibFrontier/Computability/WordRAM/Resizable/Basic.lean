@@ -45,7 +45,8 @@ A machine configuration `RData r` holds `r` registers (`regs : Fin r → ℕ`), 
   relation and bounds-checked data instruction evaluation.
 * `Cslib.WordRAM.Resizable.RInstr`, `Cslib.WordRAM.Resizable.RProgram`,
   `Cslib.WordRAM.Resizable.RState`, `Cslib.WordRAM.Resizable.RCfg`,
-  `Cslib.WordRAM.Resizable.RCode`: flat and structured Resizable Word RAM programs and states.
+  `Cslib.WordRAM.Resizable.RCode`, `Cslib.WordRAM.Resizable.RCode.IsRandFree`: flat and structured
+  Resizable Word RAM programs, states, and syntactic `rand`-freedom predicate.
 * `Cslib.WordRAM.Resizable.RDemonicExec`: big-step demonic execution tracking steps `T` and peak
   hardware word frontier `L_peak`.
 * `Cslib.WordRAM.Resizable.growDirtyCode`, `Cslib.WordRAM.Resizable.growZeroCode`,
@@ -56,6 +57,8 @@ A machine configuration `RData r` holds `r` registers (`regs : Fin r → ℕ`), 
 
 * `Cslib.WordRAM.Resizable.clear_demonicGrow_eq`: clearing `[frontier, frontier + k)` after
   `DemonicGrow` recovers canonical zero-extended memory.
+* `Cslib.WordRAM.Resizable.evalResizable_eq_some`: extracting `Op.BoundedAccess`, `Op.eval`,
+  and unchanged frontier from a successful `evalResizable` step.
 * `Cslib.WordRAM.Resizable.RDemonicExec.of_execBounded`,
   `Cslib.WordRAM.Resizable.RDemonicExec.of_realizesBounded`,
   `Cslib.WordRAM.Resizable.RDemonicExec.mapSimulates`: lifting `ExecBounded`/`RealizesBounded`
@@ -254,6 +257,34 @@ theorem evalResizable_of_boundedAccess {w L : ℕ} {o : Op B r} {x : RData r} {y
     have hlt : x.regs _ < x.frontier := lt_of_lt_of_le hb hL
     simp [evalResizable, hlt, RData.set, Data.set, RData.write, Data.write]
 
+/-- Any successful `evalResizable` step yields fixed-memory `Op.BoundedAccess` below `x.frontier`,
+matching `Op.eval` on `x.toData`, and unchanged `frontier`. -/
+theorem evalResizable_eq_some {w : ℕ} {o : Op B r} {x y : RData r}
+    (he : evalResizable w o x = some y) :
+    o.BoundedAccess x.frontier x.toData ∧ o.eval w x.toData = some y.toData ∧
+      y.frontier = x.frontier := by
+  cases o with
+  | const d v =>
+    simp only [evalResizable, RData.put] at he
+    split_ifs at he with hv
+    obtain rfl := Option.some.inj he
+    exact ⟨trivial, by simp [Op.eval, Data.put, hv, RData.toData, RData.set, Data.set], rfl⟩
+  | copy d s =>
+    cases he
+    exact ⟨trivial, rfl, rfl⟩
+  | alu f d args =>
+    rcases Option.bind_eq_some_iff.mp he with ⟨v, hv, hp⟩
+    simp only [RData.put] at hp
+    split_ifs at hp with hfit
+    obtain rfl := Option.some.inj hp
+    exact ⟨trivial,
+      by simp [Op.eval, bind, hv, Data.put, hfit, RData.toData, RData.set, Data.set], rfl⟩
+  | load d a | store a s =>
+    simp only [evalResizable] at he
+    split_ifs at he with ha
+    obtain rfl := Option.some.inj he
+    exact ⟨ha, by simp [Op.eval, RData.toData, RData.set, RData.write, Data.set, Data.write], rfl⟩
+
 /-- `evalResizable` preserves `RData.Bounded w`. -/
 theorem RData.Bounded.evalResizable {w : ℕ} {o : Op B r} {x y : RData r}
     (hx : x.Bounded w) (he : Resizable.evalResizable w o x = some y) : y.Bounded w := by
@@ -417,6 +448,23 @@ def ReadsWidth : RCode B r → Prop
 @[simp] theorem readsWidth_ofCode (c : Code B r) : (ofCode c).ReadsWidth ↔ c.ReadsWidth := by
   induction c <;> simp_all [ofCode, ReadsWidth, Code.ReadsWidth]
 
+/-- Whether a structured `RCode` contains no `rand` instruction. -/
+def IsRandFree : RCode B r → Prop
+  | .rand _ _ => False
+  | .seq c₁ c₂ | .branch _ c₁ c₂ => c₁.IsRandFree ∧ c₂.IsRandFree
+  | .loop _ body | .loopUntil _ body => body.IsRandFree
+  | .skip | .op _ | .grow _ | .shrink => True
+
+/-- Decidability of `RCode.IsRandFree`. -/
+instance (c : RCode B r) : Decidable c.IsRandFree :=
+  go c
+where
+  go : (x : RCode B r) → Decidable x.IsRandFree
+    | .rand _ _ => isFalse id
+    | .seq c₁ c₂ | .branch _ c₁ c₂ => @instDecidableAnd _ _ (go c₁) (go c₂)
+    | .loop _ body | .loopUntil _ body => go body
+    | .skip | .op _ | .grow _ | .shrink => isTrue trivial
+
 /-- Map a basis simulation across `RCode B r`. -/
 def mapSimulates (φ : B.Simulates B') : RCode B r → RCode B' r
   | .skip => .skip
@@ -557,6 +605,37 @@ inductive RDemonicExec (w L_peak : ℕ) : RCode B r → RData r → ℕ → (RDa
       RDemonicExec w L_peak (.loopUntil c body) x (T₁ + 2 + T₂) P
   | mono {c : RCode B r} {x : RData r} {T₁ T₂ : ℕ} {P Q : RData r → Prop} :
       RDemonicExec w L_peak c x T₁ P → T₁ ≤ T₂ → (∀ y, P y → Q y) → RDemonicExec w L_peak c x T₂ Q
+
+/-- Every `evalResizable` step leaves the hardware word frontier unchanged. -/
+theorem evalResizable_frontier_eq {w : ℕ} {o : Op B r} {x y : RData r}
+    (he : evalResizable w o x = some y) : y.frontier = x.frontier := by
+  cases o with
+  | const _ _ => exact (put_eq_some_iff.mp he).2 ▸ rfl
+  | copy _ _ => exact (Option.some.inj he).symm ▸ rfl
+  | alu _ _ _ =>
+    obtain ⟨_, _, hput⟩ := Option.bind_eq_some_iff.mp he
+    exact (put_eq_some_iff.mp hput).2 ▸ rfl
+  | load _ _ | store _ _ =>
+    exact (Option.some.inj (Option.ite_none_right_eq_some.mp he).2).symm ▸ rfl
+
+/-- Every `RDemonicExec w L_peak c x n P` witnesses at least one reachable post-state `y`
+satisfying `P y` and `y.frontier ≤ L_peak`. -/
+theorem RDemonicExec.exists_post_frontier_le {w L_peak n : ℕ} {c : RCode B r} {x : RData r}
+    {P : RData r → Prop} (h : RDemonicExec w L_peak c x n P) :
+    ∃ y, P y ∧ y.frontier ≤ L_peak := by
+  induction h with
+  | op hL he hp => exact ⟨_, hp, (evalResizable_frontier_eq he).trans_le hL⟩
+  | @grow dst x P hL _ hp =>
+    exact ⟨_, hp (fun a => if a < x.frontier then x.mem a else 0)
+      ⟨fun _ ha => by simp [ha], fun _ hlo _ => by simp [Nat.not_lt.mpr hlo, fits_zero],
+        fun _ hge => by simp [Nat.not_lt.mpr (Nat.le_of_succ_le hge)]⟩, hL⟩
+  | shrink hL _ hp => exact ⟨_, hp, Nat.sub_le _ _ |>.trans hL⟩
+  | rand hL _ hp => exact ⟨_, hp 0 (Nat.zero_le _), hL⟩
+  | seq _ _ ih₁ ih₂ | loop_iter _ _ _ ih₁ ih₂ | loopUntil_iter _ _ _ ih₁ ih₂ =>
+    exact ih₁.elim fun y₁ h => ih₂ y₁ h.1
+  | branch_pos _ _ ih | branch_neg _ _ ih => exact ih
+  | skip hL hp | loop_exit hL _ hp | loopUntil_exit hL _ hp => exact ⟨_, hp, hL⟩
+  | mono _ _ hPQ ih => exact ih.imp fun y h => ⟨hPQ y h.1, h.2⟩
 
 namespace RDemonicExec
 

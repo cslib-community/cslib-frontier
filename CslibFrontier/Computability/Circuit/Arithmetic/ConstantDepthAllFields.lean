@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # All-field constant-depth and growing-depth arithmetic lower bounds
@@ -55,8 +56,6 @@ arbitrary fields `K` of every characteristic `p ≥ 0` (including `p = 2` and od
 
 ## Main definitions
 
-* `Cslib.Circuits.Arithmetic.SPCircuit.wireCount`: total fan-in (wire count) across all gates of an
-  unbounded fan-in arithmetic circuit.
 * `Cslib.Circuits.Arithmetic.growingDepth`: explicit unbounded product-depth schedule
   `⌊log₄ ⌊log₂ ⌊log₂ ⌊log₂ ⌊log₂ n⌋⌋⌋⌋⌋` tending to infinity.
 
@@ -107,11 +106,6 @@ universe u
 namespace SPCircuit
 
 variable {K : Type u} {N : ℕ}
-
-/-- The total number of input wires read by all gates of an unbounded fan-in circuit (edge count
-with multiplicity in the circuit DAG). -/
-@[expose] def wireCount (C : SPCircuit K N) : ℕ :=
-  ∑ k : Fin C.size, (C.program.lines k).op.arity
 
 /-- **Unrestricted unfolding bound without `SPCircuit.IsSimple`**: any circuit with `C.wireCount`
 total wires, `C.size` gates, `N` inputs, and product-depth `Δ` unfolds into a formula of at most
@@ -218,25 +212,17 @@ private theorem rpow_le_of_two_rpow_mul {n k : ℕ} {a b B : ℝ}
     (hk1 : 1 ≤ k) (hnk : n < 2 ^ (k + 1)) (ha : 0 ≤ a)
     (hB : (2 : ℝ) ^ ((k : ℝ) * (2 * a + b)) ≤ (2 : ℝ) ^ ((k : ℝ) * b) * B) :
     (n : ℝ) ^ a ≤ B := by
-  have hn_le : (n : ℝ) ≤ (2 : ℝ) ^ (2 * k : ℝ) := by
-    have hnat : n ≤ 2 ^ (2 * k) :=
-      hnk.le.trans (Nat.pow_le_pow_right two_pos (by omega))
-    have hcast : (n : ℝ) ≤ ((2 ^ (2 * k) : ℕ) : ℝ) := by exact_mod_cast hnat
-    simpa only [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, Nat.cast_mul,
-      Nat.cast_ofNat] using hcast
-  have h1 : (n : ℝ) ^ a ≤ (2 : ℝ) ^ ((k : ℝ) * (2 * a)) := by
-    calc (n : ℝ) ^ a ≤ ((2 : ℝ) ^ (2 * (k : ℝ))) ^ a :=
-          Real.rpow_le_rpow (Nat.cast_nonneg n) hn_le ha
-      _ = (2 : ℝ) ^ (2 * (k : ℝ) * a) := (Real.rpow_mul (by norm_num) _ _).symm
-      _ = (2 : ℝ) ^ ((k : ℝ) * (2 * a)) := by ring_nf
-  have hsplit : (2 : ℝ) ^ ((k : ℝ) * b) * (2 : ℝ) ^ ((k : ℝ) * (2 * a)) =
-      (2 : ℝ) ^ ((k : ℝ) * (2 * a + b)) := by
-    rw [← Real.rpow_add two_pos]
-    ring_nf
-  have hpos : (0 : ℝ) < (2 : ℝ) ^ ((k : ℝ) * b) := Real.rpow_pos_of_pos two_pos _
-  have h2 : (2 : ℝ) ^ ((k : ℝ) * (2 * a)) ≤ B :=
-    le_of_mul_le_mul_left (hsplit.trans_le hB) hpos
-  exact h1.trans h2
+  have hBpos : 0 < B :=
+    pos_of_mul_pos_right ((Real.rpow_pos_of_pos two_pos _).trans_le hB) (by positivity)
+  rcases Nat.eq_zero_or_pos n with rfl | hn0
+  · rcases ha.eq_or_lt with rfl | ha0
+    · rw [Nat.cast_zero, Real.rpow_zero]
+      real_log [hB]
+    · rw [Nat.cast_zero, Real.zero_rpow ha0.ne']
+      exact hBpos.le
+  have hn_le : (n : ℝ) ≤ (2 : ℝ) ^ (2 * k) := by
+    exact_mod_cast hnk.le.trans (Nat.pow_le_pow_right two_pos (by omega))
+  real_log [hn_le, hB]
 
 private theorem rpow_div_le_of_rpow_le_pow {n e : ℕ} {a B : ℝ}
     (he : e ≠ 0) (hB0 : 0 ≤ B) (h : (n : ℝ) ^ a ≤ B ^ e) :
@@ -515,14 +501,12 @@ private theorem SPFormula.pow_lt_nodeCount_of_imm_core {K : Type*} [Field K]
     have : (1 : ℝ) ≤ ((c + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_pos c
     linarith
   have hsmR : (SPFormula.smCost d ^ Δ : ℝ) ≤ (2 : ℝ) ^ ((L : ℝ) * (R / 80)) := by
-    have h1 : (SPFormula.smCost d ^ Δ : ℝ) ≤ (2 : ℝ) ^ (L : ℝ) := by
-      rw [Real.rpow_natCast]
-      exact_mod_cast hsm_nat
-    refine h1.trans (Real.rpow_le_rpow_of_exponent_le one_le_two ?_)
+    have h1 : (SPFormula.smCost d ^ Δ : ℝ) ≤ (2 : ℝ) ^ L := by exact_mod_cast hsm_nat
     have h1_le : (1 : ℝ) ≤ R / 80 := by
       have : (1 : ℝ) ≤ ((c + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_pos c
       linarith
-    nlinarith [Nat.cast_nonneg (α := ℝ) L]
+    have hL_nn : (0 : ℝ) ≤ L := Nat.cast_nonneg L
+    refine h1.trans (by real_log)
   have hbound := SPFormula.rpow_le_nodeCount_of_imm_growing_depth e hΔ hdL h2L hnL hR40 hsmR
     hFΔ hFP
   have hpow_le : ((n ^ (c + 1) : ℕ) : ℝ) ≤ (n : ℝ) ^ (R / 80) := by

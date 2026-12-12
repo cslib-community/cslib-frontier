@@ -52,9 +52,7 @@ theorem withCalls_halted_inSpace
     ComputableInSpace (M.withCalls N request resume).halted
       (encWithCalls encS encT) encBool
       (fun s => (encWithCalls encS encT s).length) := by
-  exact (sumElim hhalted
-    (budget_const (encIn := encProd encS encT) false)).of_enc_eq
-      fun s => by cases s <;> rfl
+  space [withCalls]
 
 /-- Only the caller contributes the final output word. -/
 theorem withCalls_finish_inSpace
@@ -62,9 +60,7 @@ theorem withCalls_finish_inSpace
     ComputableInSpace (M.withCalls N request resume).finish
       (encWithCalls encS encT) encBits
       (fun s => (encWithCalls encS encT s).length) := by
-  exact (sumElim hfinish
-    (budget_const (encIn := encProd encS encT) [])).of_enc_eq
-      fun s => by cases s <;> rfl
+  space [withCalls]
 
 /-- A call queries the original input through its active machine, without copying that input. -/
 theorem withCalls_query_inSpace
@@ -75,14 +71,7 @@ theorem withCalls_query_inSpace
     ComputableInSpace (M.withCalls N request resume).query
       (encWithCalls encS encT) encNat
       (fun s => (encWithCalls encS encT s).length) := by
-  have hleft := budget_comp_linear
-    (optionElimSnd hqueryM (budget_const (encIn := encProd encS encT) (encB := encNat) 0))
-    (by space : ComputableInSpace (fun s => (s, request s)) encS
-      (encProd encS (encSilentOption encT)) fun s => (encS s).length)
-  refine (sumElim hleft (budget_comp_linear hqueryN (snd encS encT))).of_enc_eq ?_
-  rintro (s | ⟨s, t⟩)
-  · cases h : request s <;> simp [withCalls, h]
-  · rfl
+  space [withCalls]
 
 /-- The callee output stream is discarded, so only ordinary caller steps emit. -/
 theorem withCalls_emit_inSpace
@@ -93,15 +82,7 @@ theorem withCalls_emit_inSpace
     ComputableInSpace (M.withCalls N request resume).emit
       (encStateRead (encWithCalls encS encT)) encBits
       (fun p => (encStateRead (encWithCalls encS encT) p).length) := by
-  let encSB := encProd encS (encSilentOption encBool)
-  have hleft := budget_comp_linear
-    (optionElimSnd hemit (budget_const (encIn := encProd encSB encT) (encB := encBits) []))
-    (by space : ComputableInSpace (fun p : σ × Option Bool => (p, request p.1)) encSB
-      (encProd encSB (encSilentOption encT)) fun p => (encSB p).length)
-  refine (sumElimFst hleft (budget_const (encB := encBits) [])).of_enc_eq ?_
-  rintro ⟨s | ⟨s, t⟩, b⟩
-  · cases h : request s <;> simp [withCalls, h]
-  · rfl
+  space [withCalls]
 
 /-- Entering, running and returning from a call preserve linear compact-state space. -/
 theorem withCalls_next_inSpace
@@ -117,24 +98,6 @@ theorem withCalls_next_inSpace
     ComputableInSpace (M.withCalls N request resume).next
       (encStateRead (encWithCalls encS encT)) (encWithCalls encS encT)
       (fun p => (encStateRead (encWithCalls encS encT) p).length) := by
-  let encSB := encProd encS (encSilentOption encBool)
-  let encST := encProd encS encT
-  have hleft := budget_comp_linear
-    (optionElimSnd (budget_sumInl (encC := encST) hnextM)
-      (by space : ComputableInSpace (fun p : (σ × Option Bool) × τ =>
-        (Sum.inr (p.1.1, p.2) : σ ⊕ (σ × τ))) (encProd encSB encT) (encSum encS encST)
-        fun p => (encProd encSB encT p).length))
-    (by space : ComputableInSpace (fun p : σ × Option Bool => (p, request p.1)) encSB
-      (encProd encSB (encSilentOption encT)) fun p => (encSB p).length)
-  have hright : ComputableInSpace (fun p : (σ × τ) × Option Bool =>
-      if N.halted p.1.2 then (Sum.inl (resume p.1.1 p.1.2) : σ ⊕ (σ × τ))
-      else Sum.inr (p.1.1, N.next (p.1.2, p.2)))
-      (encProd encST (encSilentOption encBool)) (encSum encS encST)
-      fun p => (encProd encST (encSilentOption encBool) p).length := by
-    space
-  refine (sumElimFst hleft hright).of_enc_eq ?_
-  rintro ⟨s | ⟨s, t⟩, b⟩
-  · cases h : request s <;> simp [withCalls, h, encST]
-  · rfl
+  space [withCalls]
 
 end Turing.QueryMachine

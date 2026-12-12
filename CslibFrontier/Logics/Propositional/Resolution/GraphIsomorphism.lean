@@ -17,6 +17,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import CslibFrontier.Logics.Propositional.Resolution.Space
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Combinatorics.SimpleGraph.Maps
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
 import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
 import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
@@ -319,22 +320,15 @@ variables. -/
 theorem card_vars_coloredIsoCNF_le {G : SimpleGraph V} [DecidableRel G.Adj]
     {H : SimpleGraph W} [DecidableRel H.Adj] {colG : V → C} {colH : W → C} {cMax : ℕ}
     (hcolH : ∀ c : C, (Finset.univ.filter fun w : W => colH w = c).card ≤ cMax) :
-    (coloredIsoCNF G H colG colH).vars.toFinset.card ≤ cMax * Fintype.card V := by
-  let S : Finset (V × W) :=
-    (Finset.univ : Finset V).biUnion fun v =>
-      (Finset.univ.filter fun w : W => colH w = colG v).image fun w => (v, w)
-  have hsub : (coloredIsoCNF G H colG colH).vars.toFinset ⊆ S := by
-    intro p hp
-    have hcol : colG p.1 = colH p.2 := mem_vars_coloredIsoCNF_imp (List.mem_toFinset.1 hp)
-    refine Finset.mem_biUnion.2 ⟨p.1, Finset.mem_univ _, Finset.mem_image.2
-      ⟨p.2, Finset.mem_filter.2 ⟨Finset.mem_univ _, hcol.symm⟩, Prod.eta p⟩⟩
-  refine (Finset.card_le_card hsub).trans (Finset.card_biUnion_le.trans ?_)
-  calc ∑ v : V, ((Finset.univ.filter fun w : W => colH w = colG v).image fun w => (v, w)).card
-      ≤ ∑ v : V, (Finset.univ.filter fun w : W => colH w = colG v).card :=
-        Finset.sum_le_sum fun _ _ => Finset.card_image_le
-    _ ≤ ∑ _v : V, cMax := Finset.sum_le_sum fun v _ => hcolH (colG v)
-    _ = cMax * Fintype.card V := by
-        simp [Finset.sum_const, Nat.mul_comm]
+    (coloredIsoCNF G H colG colH).vars.toFinset.card ≤ cMax * Fintype.card V :=
+  (Finset.card_le_card_mul_of_forall_exists (t := (Finset.univ : Finset V))
+    (fun v => (Finset.univ.filter fun w : W => colH w = colG v).image fun w => (v, w))
+    (fun p hp =>
+      ⟨p.1, Finset.mem_univ _, Finset.mem_image.2 ⟨p.2, Finset.mem_filter.2
+        ⟨Finset.mem_univ _, (mem_vars_coloredIsoCNF_imp (List.mem_toFinset.1 hp)).symm⟩,
+        Prod.eta p⟩⟩)
+    fun v _ => Finset.card_image_le.trans (hcolH (colG v))).trans_eq
+    (by simp [Nat.mul_comm])
 
 /-- **Soundness and completeness of `coloredIsoCNF`**: `coloredIsoCNF G H colG colH` is satisfiable
 if and only if there exists a color-preserving graph isomorphism `φ : G ≃g H`. -/

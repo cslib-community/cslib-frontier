@@ -21,7 +21,7 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Word-oracle evaluation of XOR-hash
+# Function-oracle evaluation of XOR-hash
 
 The word evaluator for Figure 7.2 ([BonehShoup2023], v0.6, §7.2.3, printed pp. 260–261)
 prefixes each block with a fixed-width position field. It xors successive oracle replies
@@ -32,7 +32,7 @@ This is an evaluation step toward Theorem 7.6 (#5790).
 ## Main definitions
 
 * `Cslib.Crypto.UHF.xorHashTaggedWord`: encode a block and its zero-based position.
-* `Cslib.Crypto.UHF.xorHashWordQueries`: evaluate the hash through a word oracle.
+* `Cslib.Crypto.UHF.xorHashWordQueries`: evaluate the hash through a function oracle.
 
 ## Main results
 
@@ -73,7 +73,7 @@ theorem computableInPolyTime_xorHashTaggedWord {α : Type} {input : α ↪ List 
 `width` zero bits. A short reply reduces the accumulator's width, so malformed replies
 also have bounded processing cost. -/
 @[expose] def xorHashWordQueries (ℓ width : ℕ) (blocks : List (List Bool)) :
-    WordOracleComp Unit (List Bool) :=
+    FunctionOracleComp Unit (List Bool) :=
   let requests := (blocks.take ℓ).zipIdx.map fun (block, i) => xorHashTaggedWord ℓ block i
   requests.foldlM (fun acc request =>
     (fun reply => List.zipWith Bool.xor acc (reply.take acc.length)) <$>
@@ -98,7 +98,7 @@ theorem queriesSatisfy_xorHashWordQueries {ℓ width : ℕ} {blocks : List (List
     intro q hq
     obtain ⟨⟨block, i⟩, hi, rfl⟩ := List.mem_map.mp hq
     exact hvalid (block, i) hi
-  let step (acc q : List Bool) : WordOracleComp Unit (List Bool) :=
+  let step (acc q : List Bool) : FunctionOracleComp Unit (List Bool) :=
     (fun reply => List.zipWith Bool.xor acc (reply.take acc.length)) <$>
       ProbOracleComp.query ((), q)
   change (requests.foldlM step (List.replicate width false)).QueriesSatisfy _
@@ -115,7 +115,7 @@ theorem run_xorHashWordQueries_take_reply (ℓ width : ℕ) (blocks : List (List
     (table : List Bool → List Bool) :
     (xorHashWordQueries ℓ width blocks).run (fun q => pure ((table q.2).take width)) =
       (xorHashWordQueries ℓ width blocks).run (fun q => pure (table q.2)) := by
-  let step (acc request : List Bool) : WordOracleComp Unit (List Bool) :=
+  let step (acc request : List Bool) : FunctionOracleComp Unit (List Bool) :=
     (fun reply => List.zipWith Bool.xor acc (reply.take acc.length)) <$>
       ProbOracleComp.query ((), request)
   have hfold (requests : List (List Bool)) (acc : List Bool) (hacc : acc.length ≤ width) :
@@ -136,7 +136,7 @@ theorem length_le_of_mem_support_xorHashWordQueries {ℓ width : ℕ}
     {blocks : List (List Bool)} {out : List Bool}
     (hout : out ∈ OracleComp.support (xorHashWordQueries ℓ width blocks)) :
     out.length ≤ width := by
-  let step (acc request : List Bool) : WordOracleComp Unit (List Bool) :=
+  let step (acc request : List Bool) : FunctionOracleComp Unit (List Bool) :=
     (fun reply => List.zipWith Bool.xor acc (reply.take acc.length)) <$>
       ProbOracleComp.query ((), request)
   have hfold (requests : List (List Bool)) (acc : List Bool)
@@ -156,11 +156,6 @@ by the framed list of blocks. The certificate covers arbitrary oracle reply leng
 theorem isOraclePPTOn_xorHashWordQueries :
     IsOraclePPTOn (encProd (encProd encUnary encUnary) (encList encBits)) encBits
       (fun p : (ℕ × ℕ) × List (List Bool) => xorHashWordQueries p.1.1 p.1.2 p.2) := by
-  have hrequests : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List (List Bool) =>
-        (p.2.take p.1.1).zipIdx.map fun (block, i) => xorHashTaggedWord p.1.1 block i)
-      (encProd (encProd encUnary encUnary) (encList encBits)) (encList encBits) :=
-    ComputableInPolyTime.mapWithInput (by realize_ppt) (by realize_ppt)
   have hstep : IsOraclePPTOn (encProd encBits encBits) encBits
       (fun p : List Bool × List Bool =>
         (fun reply => List.zipWith Bool.xor p.1 (reply.take p.1.length)) <$>
@@ -169,8 +164,8 @@ theorem isOraclePPTOn_xorHashWordQueries :
       IsOraclePPTOn (encProd encBits encBits) encBits fun p : List Bool × List Bool =>
         (fun reply => List.zipWith Bool.xor p.1 reply) <$>
           (List.take p.1.length <$> ProbOracleComp.query ((), p.2)))
-  refine IsOraclePPTOn.foldlM_of_bounded_growth [] hrequests (by realize_ppt) hstep (growth := 0)
-    fun acc _ _ hnext => ?_
+  refine IsOraclePPTOn.foldlM_of_bounded_growth [] (by realize_ppt) (by realize_ppt) hstep
+    (growth := 0) fun acc _ _ hnext => ?_
   supp_cases hnext with ⟨reply, -, rfl⟩
   simpa only [encBits_apply, List.length_zipWith, Nat.add_zero] using
     Nat.min_le_left acc.length (reply.take acc.length).length
@@ -211,7 +206,7 @@ private theorem run_wordFold {α : Type} {width : ℕ} (request : α → List Bo
     (h : ∀ x ∈ xs, table (request x) = List.ofFn (f x)) (acc : BitString width) :
     ((xs.map request).foldlM (fun acc q =>
       (fun reply => List.zipWith Bool.xor acc (reply.take acc.length)) <$>
-        (ProbOracleComp.query ((), q) : WordOracleComp Unit (List Bool))) (List.ofFn acc)).run
+        (ProbOracleComp.query ((), q) : FunctionOracleComp Unit (List Bool))) (List.ofFn acc)).run
           (fun q => pure (table q.2)) =
         pure (List.ofFn (acc + (xs.map f).sum)) := by
   induction xs generalizing acc with
