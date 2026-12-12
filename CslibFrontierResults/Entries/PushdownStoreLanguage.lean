@@ -17,7 +17,9 @@ register_result "autebert-berstel-boasson-pushdown-store-regular" where
   topic := "automata theory"
   sources := [
     { paper := AutebertBerstelBoasson1997, theorem := "Theorem 5.3",
-      locator := "Volume I, Chapter 3, §5.3, p. 151 (standard acceptance modes in §5.1)" }
+      locator := "author chapter copy 1997CFLPDA.pdf (SHA-256 937f794b), §5.3, pp. 42–44 \
+        (Theorem 5.3 on p. 42; Lemmas 5.1–5.2 on pp. 42–44; §5.1 pdm/pda and acceptance \
+        modes on pp. 29–31; §5.2 dpda on pp. 34–35)" }
   ]
   theorems := [Cslib.Automata.MPDA.isRegular_acceptingRunStacks]
   corollaries := [
@@ -28,7 +30,13 @@ register_result "autebert-berstel-boasson-pushdown-store-regular" where
     Cslib.Automata.DPDA.isRegular_acceptingRunStacks,
     Cslib.Automata.DPDA.isRegular_acceptingRunStacks_finalState
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent primary-source check by sc-rev-7 on 2026-12-12 \
+    at 41a36fbc7578 (automated agent check, 0 human reviews, not human review; \
+    https://github.com/cslib-community/cslib-frontier/pull/15643#issuecomment-7650947136). \
+    Verified Theorem 5.3, Lemmas 5.1–5.2, and opened MPDA/DPDA definitions against author \
+    chapter copy 1997CFLPDA.pdf (SHA-256 937f794b), §5.1–§5.3; printed Springer Handbook \
+    Vol. 1, Ch. 3, pp. 111–174 pagination was not directly inspected."
   scope := "Proves that for any finite-control single-stack pushdown automaton \
     `M : MPDA 1 State Symbol Γ` (over arbitrary `Symbol` and `Γ`, with primitive `nop`, `push`, \
     and `pop` stack operations) and any regular per-state families \

@@ -17,9 +17,9 @@ import CslibFrontier.Computability.Languages.RegularLanguage
 
 A pushdown store language of a single-stack pushdown automaton (`MPDA 1 State Symbol Γ`) is the
 set of stack contents occurring in configurations that are both accessible from an initial
-configuration and co-accessible to an accepting configuration. Theorem 5.3 in Section 5.3 (p. 151)
-of [AutebertBerstelBoasson1997] states that for every finite pushdown automaton and standard mode
-of acceptance, this language of stacks is regular.
+configuration and co-accessible to an accepting configuration. Theorem 5.3 in Section 5.3
+(`1997CFLPDA.pdf`, p. 42) of [AutebertBerstelBoasson1997] states that for every finite pushdown
+automaton and standard mode of acceptance, this language of stacks is regular.
 
 Following the existing convention of `MPDA` and `DPDA`, stacks are lists `s : List Γ` with the
 stack top at the head. Reversing stack order preserves regularity (`Language.IsRegular.reverse`),
@@ -511,9 +511,9 @@ theorem isRegular_acceptingRunStacksOn [Finite State] (M : MPDA 1 State Symbol �
   exact IsRegular.iSup fun q _ =>
     (M.isRegular_reachableStacks hinit q).inf (M.isRegular_coaccessibleStacks hfinal q)
 
-/-- Theorem 5.3 in Section 5.3 (p. 151) of [AutebertBerstelBoasson1997]: for a finite-control
-`1`-stack pushdown automaton with regular initial and accepting stack sets per control state, the
-pushdown store language of stacks occurring on accepting runs is regular. -/
+/-- Theorem 5.3 in Section 5.3 (`1997CFLPDA.pdf`, p. 42) of [AutebertBerstelBoasson1997]: for a
+finite-control `1`-stack pushdown automaton with regular initial and accepting stack sets per
+control state, the pushdown store language of stacks occurring on accepting runs is regular. -/
 theorem isRegular_acceptingRunStacks [Finite State] (M : MPDA 1 State Symbol Γ)
     {init final : State → Language Γ}
     (hinit : ∀ q₀, (init q₀).IsRegular) (hfinal : ∀ qf, (final qf).IsRegular) :

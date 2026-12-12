@@ -19,7 +19,7 @@ import CslibFrontier.Computability.Languages.RegularLanguage
 This file derives regularity of accessible stacks, co-accessible stacks, and pushdown store
 languages for finite deterministic pushdown automata (`Cslib.Automata.DPDA`) from the general
 single-stack `MPDA` theorem in `CslibFrontier.Computability.Automata.MPDA.StoreLanguage`
-([AutebertBerstelBoasson1997], Section 5.3, Theorem 5.3, p. 151).
+([AutebertBerstelBoasson1997], Section 5.3, Theorem 5.3; `1997CFLPDA.pdf`, p. 42).
 
 Each replace-top transition of a `DPDA` pops one top symbol `γ` and pushes an arbitrary finite
 word `move.replacement : List Γ`. Compiling `M.toPushdownRules` via `PushdownRule.compileMPDA`
@@ -273,8 +273,9 @@ theorem isRegular_coaccessibleStacks [Finite State] [Finite Symbol] [Finite Γ]
   exact (PushdownRule.compileMPDA M.toPushdownRules {M.start} M.accept).isRegular_coaccessibleStacks
     (isRegular_simFinal M hfinal) (.ready q)
 
-/-- Theorem 5.3 in Section 5.3 (p. 151) of [AutebertBerstelBoasson1997] for finite deterministic
-pushdown automata with replace-top transitions and regular accepting stack sets per state. -/
+/-- Theorem 5.3 in Section 5.3 (`1997CFLPDA.pdf`, p. 42) of [AutebertBerstelBoasson1997] for
+finite deterministic pushdown automata with replace-top transitions and regular accepting stack
+sets per state. -/
 theorem isRegular_acceptingRunStacks [Finite State] [Finite Symbol] [Finite Γ]
     (M : DPDA State Symbol Γ) {final : State → Language Γ}
     (hfinal : ∀ qf, (final qf).IsRegular) :
