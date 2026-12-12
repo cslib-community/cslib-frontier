@@ -29,6 +29,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Algorithms.Lean.TrimmedYates
 
 open Finset Cslib.BitString Cslib.Algorithms.Lean.TrimmedYates Cslib.WordRAM
+open Cslib.Algorithms.Lean.Yates (maskSet)
 open Cslib.Algorithms.WordRAM.TrimmedYates Cslib.Algorithms.ThreeSum.SubsetConv
 
 /-- Left input: weight `2` on `{0}` and `3` on `{1}`. -/
@@ -319,11 +320,11 @@ example :
     (by decide) (by decide +kernel) (by decide +kernel)
   have hout :
       (([5, 3, 6].map fun c => subsetConvolution
-          (weightFn (activeA 17 4 1 hash17 sampleA) (fun a => bitSet 4 (hashA hash17 a))
+          (weightFn (activeA 17 4 1 hash17 sampleA) (fun a => maskSet 4 (hashA hash17 a))
             (fun a => a))
-          (weightFn (activeB 17 4 1 hash17 sampleB) (fun b => bitSet 4 (hashB hash17 b))
+          (weightFn (activeB 17 4 1 hash17 sampleB) (fun b => maskSet 4 (hashB hash17 b))
             (fun b => b))
-          (bitSet 4 (hashC hash17 c))).map Signed.encode) =
+          (maskSet 4 (hashC hash17 c))).map Signed.encode) =
         [Signed.encode 4, Signed.encode 19, Signed.encode 8] := by
     decide +kernel
   have hbnd :

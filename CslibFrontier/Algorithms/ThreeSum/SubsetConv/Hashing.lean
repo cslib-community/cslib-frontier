@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Algorithms.Lean.Yates
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.Defs
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Program
 public import Mathlib.Data.ZMod.Basic
@@ -30,8 +31,6 @@ entropy-exponent bounds live in `CslibFrontier.Algorithms.ThreeSum.SubsetConv.Pa
 
 ## Main definitions
 
-* `Cslib.Algorithms.ThreeSum.SubsetConv.bitSet`: `d`-bit support set `π(x) ⊆ Fin d` of `x : ℕ`,
-  inverse to `TrimmedYates.setMask` on `[0, 2^d)`.
 * `Cslib.Algorithms.ThreeSum.SubsetConv.HashParams`, `hashA`, `hashB`, `hashC`: affine scrambling
   triple `(ξ, α, β) ∈ (ZMod p)ˣ × ZMod p × ZMod p` and the three residue maps into `[0, p)`.
 * `Cslib.Algorithms.ThreeSum.SubsetConv.activeA`, `activeB`, `activeC`: light elements mapped into
@@ -44,11 +43,12 @@ entropy-exponent bounds live in `CslibFrontier.Algorithms.ThreeSum.SubsetConv.Pa
 
 ## Main results
 
-* `Cslib.Algorithms.ThreeSum.SubsetConv.setMask_bitSet`, `bitSet_setMask`,
-  `bitSet_add_of_disjoint`: bijection between `[0, 2^d)` and `Finset (Fin d)` and carry-free
-  addition `Disjoint (π x) (π y) → π (x + y) = π x ∪ π y`.
+* `Cslib.Algorithms.ThreeSum.SubsetConv.setMask_maskSet`, `maskSet_setMask`,
+  `maskSet_add_of_disjoint`: bijection between `[0, 2^d)` and `Finset (Fin d)` via
+  `Cslib.Algorithms.Lean.Yates.maskSet` and carry-free addition
+  `Disjoint (π x) (π y) → π (x + y) = π x ∪ π y`.
 * `Cslib.Algorithms.ThreeSum.SubsetConv.hashA_add_hashB_mod`, `hashA_eq_iff_dvd`,
-  `hashB_eq_iff_dvd`, `hashC_eq_iff_dvd`, `disjoint_union_bitSet_iff_dvd`: the four algebraic
+  `hashB_eq_iff_dvd`, `hashC_eq_iff_dvd`, `disjoint_union_maskSet_iff_dvd`: the four algebraic
   identities of [ChanItakuraMaYu2026], §2.2, p. 8.
 * `Cslib.Algorithms.ThreeSum.SubsetConv.exists_sum_of_trialAccepts`,
   `exists_sum_of_badAccepts`: zero false positives (one-sided soundness).
@@ -70,37 +70,23 @@ public section
 namespace Cslib.Algorithms.ThreeSum.SubsetConv
 
 open Finset Cslib.BitString Cslib.WordRAM
+open Cslib.Algorithms.Lean.Yates (maskSet maskSet_maskIndex maskIndex_maskSet)
 open Cslib.Algorithms.ThreeSum.ChanHe
 open Cslib.Algorithms.WordRAM.TrimmedYates
 
 /-! ### Bit-position map and carry-free binary addition -/
 
-/-- The set of `1`-bit positions in the `d`-bit binary representation of `x`
-(the map `π : [2^d] → 2^[d]` of [ChanItakuraMaYu2026], §2.2, p. 7). -/
-@[expose] def bitSet (d x : ℕ) : Finset (Fin d) :=
-  Finset.univ.filter fun i => x.testBit i.val
+/-- `setMask` inverts `Yates.maskSet` on `[0, 2^d)`. -/
+theorem setMask_maskSet {d x : ℕ} (hx : x < 2 ^ d) : setMask (maskSet d x) = x :=
+  congrArg Fin.val (maskIndex_maskSet ⟨x, hx⟩)
 
-@[simp] theorem mem_bitSet {d x : ℕ} {i : Fin d} :
-    i ∈ bitSet d x ↔ x.testBit i.val = true := by
-  simp [bitSet]
+/-- `Yates.maskSet` inverts `setMask` on all subsets of `Fin d`. -/
+@[simp] theorem maskSet_setMask {d : ℕ} (S : Finset (Fin d)) : maskSet d (setMask S) = S :=
+  maskSet_maskIndex S
 
-/-- `setMask` inverts `bitSet` on `[0, 2^d)`. -/
-theorem setMask_bitSet {d x : ℕ} (hx : x < 2 ^ d) : setMask (bitSet d x) = x := by
-  refine Nat.eq_of_testBit_eq fun k => ?_
-  by_cases hk : k < d
-  · rw [show k = (⟨k, hk⟩ : Fin d).val from rfl, testBit_setMask]
-    simp [mem_bitSet]
-  · rw [testBit_setMask_of_ge _ (Nat.le_of_not_lt hk),
-      Nat.testBit_lt_two_pow (hx.trans_le (Nat.pow_le_pow_right Nat.two_pos (Nat.le_of_not_lt hk)))]
-
-/-- `bitSet` inverts `setMask` on all subsets of `Fin d`. -/
-@[simp] theorem bitSet_setMask {d : ℕ} (S : Finset (Fin d)) : bitSet d (setMask S) = S := by
-  ext i
-  simp [mem_bitSet, testBit_setMask]
-
-/-- `bitSet d` is injective on `[0, 2^d)`. -/
-theorem bitSet_injOn (d : ℕ) : Set.InjOn (bitSet d) {x | x < 2 ^ d} := fun x hx y hy h => by
-  rw [← setMask_bitSet hx, ← setMask_bitSet hy, h]
+/-- `Yates.maskSet d` is injective on `[0, 2^d)`. -/
+theorem maskSet_injOn (d : ℕ) : Set.InjOn (maskSet d) {x | x < 2 ^ d} := fun x hx y hy h => by
+  rw [← setMask_maskSet hx, ← setMask_maskSet hy, h]
 
 /-- `setMask S` equals the sum of `2 ^ i.val` over `i ∈ S`. -/
 private theorem setMask_eq_sum_two_pow {d : ℕ} (S : Finset (Fin d)) :
@@ -127,14 +113,14 @@ theorem setMask_union_of_disjoint {d : ℕ} {S T : Finset (Fin d)} (h : Disjoint
     Finset.sum_union h]
 
 /-- **Carry-free binary addition** ([ChanItakuraMaYu2026], §2.2, p. 8): if `x, y < 2^d` have
-disjoint `1`-bit sets, then `x + y < 2^d` and `bitSet d (x + y) = bitSet d x ∪ bitSet d y`. -/
-theorem bitSet_add_of_disjoint {d x y : ℕ} (hx : x < 2 ^ d) (hy : y < 2 ^ d)
-    (h : Disjoint (bitSet d x) (bitSet d y)) :
-    x + y < 2 ^ d ∧ bitSet d (x + y) = bitSet d x ∪ bitSet d y := by
-  have hsum : x + y = setMask (bitSet d x ∪ bitSet d y) := by
-    rw [setMask_union_of_disjoint h, setMask_bitSet hx, setMask_bitSet hy]
+disjoint `1`-bit sets, then `x + y < 2^d` and `maskSet d (x + y) = maskSet d x ∪ maskSet d y`. -/
+theorem maskSet_add_of_disjoint {d x y : ℕ} (hx : x < 2 ^ d) (hy : y < 2 ^ d)
+    (h : Disjoint (maskSet d x) (maskSet d y)) :
+    x + y < 2 ^ d ∧ maskSet d (x + y) = maskSet d x ∪ maskSet d y := by
+  have hsum : x + y = setMask (maskSet d x ∪ maskSet d y) := by
+    rw [setMask_union_of_disjoint h, setMask_maskSet hx, setMask_maskSet hy]
   refine ⟨hsum ▸ setMask_lt _, ?_⟩
-  rw [hsum, bitSet_setMask]
+  rw [hsum, maskSet_setMask]
 
 /-! ### Affine scrambling triple over `ZMod p` -/
 
@@ -230,15 +216,15 @@ theorem hashC_eq_iff_dvd {p : ℕ} (hp : 0 < p) (h : HashParams p) (c c' : ℤ) 
 /-- **Carry-free modular sum identity** ([ChanItakuraMaYu2026], §2.2, p. 8): when `2^d ≤ p`,
 `f(a), g(b), h(c) < 2^d`, and `π(f(a))` is disjoint from `π(g(b))`, we have
 `π(f(a)) ∪ π(g(b)) = π(h(c))` if and only if `a + b ≡ c (mod p)`. -/
-theorem disjoint_union_bitSet_iff_dvd {p d : ℕ} (hdp : 2 ^ d ≤ p) (h : HashParams p)
+theorem disjoint_union_maskSet_iff_dvd {p d : ℕ} (hdp : 2 ^ d ≤ p) (h : HashParams p)
     {a b c : ℤ} (ha : hashA h a < 2 ^ d) (hb : hashB h b < 2 ^ d) (hc : hashC h c < 2 ^ d)
-    (hdj : Disjoint (bitSet d (hashA h a)) (bitSet d (hashB h b))) :
-    bitSet d (hashA h a) ∪ bitSet d (hashB h b) = bitSet d (hashC h c) ↔
+    (hdj : Disjoint (maskSet d (hashA h a)) (maskSet d (hashB h b))) :
+    maskSet d (hashA h a) ∪ maskSet d (hashB h b) = maskSet d (hashC h c) ↔
       (p : ℤ) ∣ a + b - c := by
-  obtain ⟨hsum_lt, hsum_eq⟩ := bitSet_add_of_disjoint ha hb hdj
+  obtain ⟨hsum_lt, hsum_eq⟩ := maskSet_add_of_disjoint ha hb hdj
   have hp : 0 < p := lt_of_lt_of_le (Nat.two_pow_pos d) hdp
   have : NeZero p := ⟨hp.ne'⟩
-  rw [← hsum_eq, (bitSet_injOn d).eq_iff hsum_lt hc,
+  rw [← hsum_eq, (maskSet_injOn d).eq_iff hsum_lt hc,
     ← Nat.mod_eq_of_lt (hsum_lt.trans_le hdp), hashA_add_hashB_mod, hashC_eq_iff_dvd hp]
 
 /-! ### Active sets, `σ`, `τ`, and zero false positives -/
@@ -246,24 +232,24 @@ theorem disjoint_union_bitSet_iff_dvd {p d : ℕ} (hdp : 2 ^ d ≤ p) (h : HashP
 /-- Light elements of `A` hashed into `[0, 2^d)` with Hamming weight `t` (`A*` in
 [ChanItakuraMaYu2026], §2.2, p. 7). -/
 @[expose] def activeA (p d t : ℕ) (h : HashParams p) (A : Finset ℤ) : Finset ℤ :=
-  (A \ heavy A p).filter fun a => hashA h a < 2 ^ d ∧ #(bitSet d (hashA h a)) = t
+  (A \ heavy A p).filter fun a => hashA h a < 2 ^ d ∧ #(maskSet d (hashA h a)) = t
 
 /-- Light elements of `B` hashed into `[0, 2^d)` with Hamming weight `t` (`B*` in
 [ChanItakuraMaYu2026], §2.2, p. 7). -/
 @[expose] def activeB (p d t : ℕ) (h : HashParams p) (B : Finset ℤ) : Finset ℤ :=
-  (B \ heavy B p).filter fun b => hashB h b < 2 ^ d ∧ #(bitSet d (hashB h b)) = t
+  (B \ heavy B p).filter fun b => hashB h b < 2 ^ d ∧ #(maskSet d (hashB h b)) = t
 
 /-- Query elements of `C` hashed into `[0, 2^d)` with Hamming weight `2 * t` (`C*` in
 [ChanItakuraMaYu2026], §2.2, p. 8). -/
 @[expose] def activeC (p d t : ℕ) (h : HashParams p) (C : Finset ℤ) : Finset ℤ :=
-  C.filter fun c => hashC h c < 2 ^ d ∧ #(bitSet d (hashC h c)) = 2 * t
+  C.filter fun c => hashC h c < 2 ^ d ∧ #(maskSet d (hashC h c)) = 2 * t
 
-/-- Pairs `(a, b) ∈ A* × B*` whose bit-sets partition `bitSet d (hashC h c)`. -/
+/-- Pairs `(a, b) ∈ A* × B*` whose bit-sets partition `maskSet d (hashC h c)`. -/
 @[expose] def matchingPairs (p d t : ℕ) (h : HashParams p) (A B : Finset ℤ) (c : ℤ) :
     Finset (ℤ × ℤ) :=
   (activeA p d t h A ×ˢ activeB p d t h B).filter fun ab =>
-    Disjoint (bitSet d (hashA h ab.1)) (bitSet d (hashB h ab.2)) ∧
-      bitSet d (hashA h ab.1) ∪ bitSet d (hashB h ab.2) = bitSet d (hashC h c)
+    Disjoint (maskSet d (hashA h ab.1)) (maskSet d (hashB h ab.2)) ∧
+      maskSet d (hashA h ab.1) ∪ maskSet d (hashB h ab.2) = maskSet d (hashC h c)
 
 /-- Number of matching pairs `σ(c)` in [ChanItakuraMaYu2026], §2.2, p. 7. -/
 @[expose] def sigma (p d t : ℕ) (h : HashParams p) (A B : Finset ℤ) (c : ℤ) : ℕ :=
@@ -276,12 +262,12 @@ theorem disjoint_union_bitSet_iff_dvd {p d : ℕ} (hdp : 2 ^ d ≤ p) (h : HashP
 
 /-- Single-trial acceptance for query `c` ([ChanItakuraMaYu2026], §2.2, step 3, p. 7). -/
 @[expose] def trialAccepts (p d t : ℕ) (h : HashParams p) (A B : Finset ℤ) (c : ℤ) : Prop :=
-  hashC h c < 2 ^ d ∧ #(bitSet d (hashC h c)) = 2 * t ∧
+  hashC h c < 2 ^ d ∧ #(maskSet d (hashC h c)) = 2 * t ∧
     0 < sigma p d t h A B c ∧ tau p d t h A B c = 0
 
 instance instDecidableTrialAccepts (p d t : ℕ) (h : HashParams p) (A B : Finset ℤ) (c : ℤ) :
     Decidable (trialAccepts p d t h A B c) :=
-  inferInstanceAs (Decidable (hashC h c < 2 ^ d ∧ #(bitSet d (hashC h c)) = 2 * t ∧
+  inferInstanceAs (Decidable (hashC h c < 2 ^ d ∧ #(maskSet d (hashC h c)) = 2 * t ∧
     0 < sigma p d t h A B c ∧ tau p d t h A B c = 0))
 
 /-- Bad-bucket acceptance for query `c`: `c ∈ Abad + B` or `c ∈ A + Bbad`
@@ -375,13 +361,13 @@ theorem subsetConvolution_weightFn {d : ℕ} (S T : Finset ℤ)
             refine ⟨phiA a, hunion ▸ Finset.subset_union_left, ⟨haS, rfl⟩, ⟨hbT, ?_⟩⟩
             rw [← hunion, Finset.union_sdiff_cancel_left hdj]
 
-/-- `σ(c)` is the unit-weight ranked subset convolution at `bitSet d (hashC h c)`. -/
+/-- `σ(c)` is the unit-weight ranked subset convolution at `maskSet d (hashC h c)`. -/
 theorem sigma_eq_subsetConvolution (p d t : ℕ) (h : HashParams p) (A B : Finset ℤ) (c : ℤ) :
     (sigma p d t h A B c : ℤ) =
       subsetConvolution
-        (weightFn (activeA p d t h A) (fun a => bitSet d (hashA h a)) (fun _ => 1))
-        (weightFn (activeB p d t h B) (fun b => bitSet d (hashB h b)) (fun _ => 1))
-        (bitSet d (hashC h c)) := by
+        (weightFn (activeA p d t h A) (fun a => maskSet d (hashA h a)) (fun _ => 1))
+        (weightFn (activeB p d t h B) (fun b => maskSet d (hashB h b)) (fun _ => 1))
+        (maskSet d (hashC h c)) := by
   rw [subsetConvolution_weightFn, sigma]
   simp [matchingPairs]
 
@@ -389,9 +375,9 @@ theorem sigma_eq_subsetConvolution (p d t : ℕ) (h : HashParams p) (A B : Finse
 theorem tau_eq_subsetConvolutions (p d t : ℕ) (h : HashParams p) (A B : Finset ℤ) (c : ℤ) :
     let conv (wA wB : ℤ → ℤ) : ℤ :=
       subsetConvolution
-        (weightFn (activeA p d t h A) (fun a => bitSet d (hashA h a)) wA)
-        (weightFn (activeB p d t h B) (fun b => bitSet d (hashB h b)) wB)
-        (bitSet d (hashC h c))
+        (weightFn (activeA p d t h A) (fun a => maskSet d (hashA h a)) wA)
+        (weightFn (activeB p d t h B) (fun b => maskSet d (hashB h b)) wB)
+        (maskSet d (hashC h c))
     tau p d t h A B c =
       conv (fun a => a ^ 2) (fun _ => 1) +
       conv (fun _ => 1) (fun b => b ^ 2) +
@@ -410,9 +396,9 @@ theorem tau_eq_subsetConvolutions (p d t : ℕ) (h : HashParams p) (A B : Finset
     (wA wB : ℤ → ℤ) (as bs cs : List ℤ) : Instance where
   d := d
   s := s
-  leftEntries := as.map fun a => (bitSet d (hashA h a), wA a)
-  rightEntries := bs.map fun b => (bitSet d (hashB h b), wB b)
-  queries := cs.map fun c => bitSet d (hashC h c)
+  leftEntries := as.map fun a => (maskSet d (hashA h a), wA a)
+  rightEntries := bs.map fun b => (maskSet d (hashB h b), wB b)
+  queries := cs.map fun c => maskSet d (hashC h c)
 
 private theorem evalEntries_map_eq_weightFn {d : ℕ} {xs : List ℤ} (hnd : xs.Nodup)
     (phi : ℤ → Finset (Fin d)) (w : ℤ → ℤ) (X : Finset (Fin d)) :
@@ -430,7 +416,7 @@ private theorem evalEntries_map_eq_weightFn {d : ℕ} {xs : List ℤ} (hnd : xs.
 /-- **Word-RAM bridge to [ChanItakuraMaYu2026], Theorem 2.2**: running `TrimmedYates.program` on
 `trialInstance p d s h wA wB as bs cs` computes the exact encoded subset-convolution answers for
 `as.toFinset = activeA p d t h A`, `bs.toFinset = activeB p d t h B`, and any query list `cs`
-satisfying `∀ c ∈ cs, #(bitSet d (hashC h c)) = 2 * t` (in particular, any queries drawn from
+satisfying `∀ c ∈ cs, #(maskSet d (hashC h c)) = 2 * t` (in particular, any queries drawn from
 `activeC p d t h C`), in at most
 `250 * (d + 1)^2 * (as.length + bs.length + lowCount d s + cs.length * highCount (2 * t) s)`
 standard Word-RAM instructions at any admissible word width `w`. -/
@@ -438,16 +424,16 @@ theorem executesList_trialInstance {p d t s w : ℕ} {h : HashParams p}
     {wA wB : ℤ → ℤ} {A B : Finset ℤ} {as bs cs : List ℤ}
     (hndA : as.Nodup) (hndB : bs.Nodup)
     (hA : as.toFinset = activeA p d t h A) (hB : bs.toFinset = activeB p d t h B)
-    (hC : ∀ c ∈ cs, #(bitSet d (hashC h c)) = 2 * t) (hs : s ≤ 2 * t)
+    (hC : ∀ c ∈ cs, #(maskSet d (hashC h c)) = 2 * t) (hs : s ≤ 2 * t)
     (hfit_space : Fits w (solveSpace
       (10 + 2 * (d + 1) * (as.length + bs.length) + cs.length)
       d s cs.length (highCount (2 * t) s)))
     (hfit_val : Fits w (valueEnvelope d (trialInstance p d s h wA wB as bs cs).weightSum)) :
     ∃ n, ExecutesList w program (.init (trialInstance p d s h wA wB as bs cs).encode)
         ((cs.map fun c => subsetConvolution
-            (weightFn (activeA p d t h A) (fun a => bitSet d (hashA h a)) wA)
-            (weightFn (activeB p d t h B) (fun b => bitSet d (hashB h b)) wB)
-            (bitSet d (hashC h c))).map Signed.encode) n ∧
+            (weightFn (activeA p d t h A) (fun a => maskSet d (hashA h a)) wA)
+            (weightFn (activeB p d t h B) (fun b => maskSet d (hashB h b)) wB)
+            (maskSet d (hashC h c))).map Signed.encode) n ∧
       n ≤ 250 * (d + 1) ^ 2 *
         (as.length + bs.length + lowCount d s + cs.length * highCount (2 * t) s) := by
   have hleft : ∀ q ∈ (trialInstance p d s h wA wB as bs cs).leftEntries, q.2 ≠ 0 → #q.1 = t := by
@@ -465,11 +451,11 @@ theorem executesList_trialInstance {p d t s w : ℕ} {h : HashParams p}
     obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hQ
     exact (hC c hc).trans (two_mul t)
   have hfnL : (trialInstance p d s h wA wB as bs cs).leftFn =
-      weightFn (activeA p d t h A) (fun a => bitSet d (hashA h a)) wA := by
+      weightFn (activeA p d t h A) (fun a => maskSet d (hashA h a)) wA := by
     funext (X : Finset (Fin d))
     exact (evalEntries_map_eq_weightFn hndA _ _ X).trans (by rw [hA])
   have hfnR : (trialInstance p d s h wA wB as bs cs).rightFn =
-      weightFn (activeB p d t h B) (fun b => bitSet d (hashB h b)) wB := by
+      weightFn (activeB p d t h B) (fun b => maskSet d (hashB h b)) wB := by
     funext (X : Finset (Fin d))
     exact (evalEntries_map_eq_weightFn hndB _ _ X).trans (by rw [hB])
   have hnum : (trialInstance p d s h wA wB as bs cs).numEntries = as.length + bs.length := by
@@ -496,9 +482,9 @@ theorem executesList_trialInstance {p d t s w : ℕ} {h : HashParams p}
             (subsetConvolution (trialInstance p d s h wA wB as bs cs).leftFn
               (trialInstance p d s h wA wB as bs cs).rightFn)).map Signed.encode) =
           ((cs.map fun c => subsetConvolution
-              (weightFn (activeA p d t h A) (fun a => bitSet d (hashA h a)) wA)
-              (weightFn (activeB p d t h B) (fun b => bitSet d (hashB h b)) wB)
-              (bitSet d (hashC h c))).map Signed.encode) := by
+              (weightFn (activeA p d t h A) (fun a => maskSet d (hashA h a)) wA)
+              (weightFn (activeB p d t h B) (fun b => maskSet d (hashB h b)) wB)
+              (maskSet d (hashC h c))).map Signed.encode) := by
       rw [hfnL, hfnR]
       dsimp only [trialInstance]
       simp only [List.map_map, Function.comp_def]

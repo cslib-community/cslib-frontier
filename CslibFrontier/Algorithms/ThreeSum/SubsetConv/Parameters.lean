@@ -115,9 +115,9 @@ theorem two_le_paramD (P U : ℕ) : 2 ≤ paramD P U :=
 theorem paramS_le_two_mul_paramT (P : ℕ) : paramS P ≤ 2 * paramT P :=
   Nat.min_le_left _ _
 
-theorem two_mul_paramT_le_paramD (P U : ℕ) : 2 * paramT P ≤ paramD P U := by
+private theorem three_fifths_log_le_paramD (P U : ℕ) : 3 * Nat.log 2 P / 5 ≤ paramD P U := by
   rcases Nat.eq_zero_or_pos P with rfl | hP
-  · simp [paramT]
+  · simp
   have hL : 2 ^ Nat.log 2 P ≤ P := Nat.pow_log_le_self 2 (by omega)
   have h1 : 2 ^ Nat.log 2 P ≤ 240 * P * max 1 (Nat.log 2 (3 * U)) := by
     have hmax : 1 ≤ max 1 (Nat.log 2 (3 * U)) := le_max_left 1 _
@@ -127,13 +127,16 @@ theorem two_mul_paramT_le_paramD (P U : ℕ) : 2 * paramT P ≤ paramD P U := by
       _ ≤ 240 * P * max 1 (Nat.log 2 (3 * U)) := Nat.le_mul_of_pos_right _ hmax
   have hclog : Nat.log 2 P ≤ Nat.clog 2 (240 * P * max 1 (Nat.log 2 (3 * U))) :=
     (Nat.clog_pow 2 (Nat.log 2 P) Nat.one_lt_two).symm.trans_le (Nat.clog_mono_right 2 h1)
-  have hoff : Nat.log 2 P / 2 ≤ paramOffset P U := by
-    unfold paramOffset
+  have hle : 3 * Nat.log 2 P / 5 ≤ paramT P + paramOffset P U := by
+    unfold paramT paramOffset
     omega
-  have ht : paramT P ≤ paramOffset P U := by
+  exact hle.trans (le_max_right 2 _)
+
+theorem two_mul_paramT_le_paramD (P U : ℕ) : 2 * paramT P ≤ paramD P U := by
+  have h : 2 * paramT P ≤ 3 * Nat.log 2 P / 5 := by
     unfold paramT
     omega
-  exact (show 2 * paramT P ≤ paramT P + paramOffset P U by omega).trans (le_max_right 2 _)
+  exact h.trans (three_fifths_log_le_paramD P U)
 
 /-- `paramD P U` unconditionally satisfies the `K = 10` Markov good-prime condition for
 `P = |A| * |B|`. -/
@@ -247,14 +250,18 @@ private theorem le_log_of_expTaylorUpper {N m : ℕ} (hN : 0 < N) {x y : ℚ}
   rw [← Real.exp_le_exp, Real.exp_log hxpos]
   simpa [Rat.cast_mul, Rat.cast_natCast] using he
 
+private theorem rat_le_exp_of_expLower_pow {N m : ℕ} {x y : ℚ}
+    (hy : 0 ≤ y) (hx : x ≤ Real.expLower N y ^ m) :
+    (x : ℝ) ≤ Real.exp ((m * y : ℚ) : ℝ) := by
+  have he := (by exact_mod_cast hx : (x : ℝ) ≤ ((Real.expLower N y ^ m : ℚ) : ℝ)).trans
+    (Real.expLower_pow_le_exp N m hy)
+  simpa [Rat.cast_mul, Rat.cast_natCast] using he
+
 private theorem log_le_of_expLower_pow {N m : ℕ} {x y : ℚ}
     (hy : 0 ≤ y) (hxpos : 0 < x) (hx : x ≤ Real.expLower N y ^ m) :
     Real.log x ≤ ((m * y : ℚ) : ℝ) := by
-  have he : (x : ℝ) ≤ Real.exp ((m : ℝ) * (y : ℝ)) :=
-    (by exact_mod_cast hx : (x : ℝ) ≤ ((Real.expLower N y ^ m : ℚ) : ℝ)).trans
-      (Real.expLower_pow_le_exp N m hy)
   rw [← Real.exp_le_exp, Real.exp_log (by exact_mod_cast hxpos)]
-  simpa [Rat.cast_mul, Rat.cast_natCast] using he
+  exact rat_le_exp_of_expLower_pow hy hx
 
 private theorem binEntropy_eq_mul_log_inv (p : ℝ) :
     Real.binEntropy p = p * Real.log p⁻¹ + (1 - p) * Real.log (1 - p)⁻¹ := by
@@ -319,14 +326,6 @@ private theorem binEntropy_3331_ge :
     (by norm_num [Real.expTaylorUpper, Real.expLower, Finset.sum_range_succ, Nat.factorial])
   norm_num at h
   linarith [Real.log_two_lt_d9]
-
-private theorem binEntropy_3059_le :
-    Real.binEntropy (3059 / 10000) ≤ (88840 / 100000 : ℝ) * Real.log 2 := by
-  simpa using binEntropy_le_mul_log_two (N₁ := 10) (m₁ := 2) (N₂ := 8) (m₂ := 1)
-    (p := 3059 / 10000) (y₁ := 118450 / 200000) (y₂ := 36515 / 100000) (c := 88840 / 100000)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num [Real.expLower, Finset.sum_range_succ, Nat.factorial])
-    (by norm_num [Real.expLower, Finset.sum_range_succ, Nat.factorial]) (by norm_num)
 
 private theorem binEntropy_828_le :
     Real.binEntropy (828 / 10000) ≤ (4120 / 10000 : ℝ) * Real.log 2 := by
@@ -434,7 +433,6 @@ theorem exists_paramD_window (κ : ℕ) :
     ((le_max_right _ _).trans (le_max_right _ _)).trans hL₀
   have hP : 1 ≤ P := one_le_of_log_two_pos (by omega)
   have hP_lt : P < 2 ^ (L + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two P
-  have hP_ge : 2 ^ L ≤ P := Nat.pow_log_le_self 2 (by omega)
   have h3U : 3 * U ≤ 2 ^ (κ * (L + 1) + 2) := by
     calc
       3 * U ≤ 4 * (2 ^ (L + 1)) ^ κ :=
@@ -484,12 +482,8 @@ theorem exists_paramD_window (κ : ℕ) :
             ring
       _ ≤ 2 ^ L * 2 ^ (L / 10000 - 2) := Nat.mul_le_mul_left _ h480_pow
       _ = 2 ^ (L + (L / 10000 - 2)) := (pow_add 2 _ _).symm
-  have hclog_ge : L ≤ Nat.clog 2 (240 * P * max 1 (Nat.log 2 (3 * U))) := by
-    have hmax1 : 1 ≤ max 1 (Nat.log 2 (3 * U)) := le_max_left 1 _
-    exact (Nat.clog_pow 2 L Nat.one_lt_two).symm.trans_le
-      (Nat.clog_mono_right 2 (hP_ge.trans (by nlinarith)))
   have hlo_nat : 5999 * L ≤ 10000 * paramD P U := by
-    unfold paramD paramT paramOffset
+    have h35 : 3 * L / 5 ≤ paramD P U := three_fifths_log_le_paramD P U
     omega
   have hhi_nat : 10000 * paramD P U ≤ 6001 * L := by
     unfold paramD paramT paramOffset
@@ -500,70 +494,114 @@ theorem exists_paramD_window (κ : ℕ) :
   · have hreal : 10000 * (paramD P U : ℝ) ≤ 6001 * (L : ℝ) := by exact_mod_cast hhi_nat
     linarith
 
-/-- Lower bound `2^(0.550738 L) ≤ (d + 1) * C(d, 2t)` in the Corollary 2.4 parameter window. -/
-private theorem choose_paramD_ge {P d : ℕ} (hL40 : 40000 ≤ Nat.log 2 P)
-    (h2t_d : 2 * paramT P ≤ d)
-    (hd_lo : (5999 / 10000 : ℝ) * (Nat.log 2 P : ℝ) ≤ (d : ℝ))
-    (hd_hi : (d : ℝ) ≤ (6001 / 10000 : ℝ) * (Nat.log 2 P : ℝ)) :
+/-- Lower bound `2^(0.550738 L) ≤ L * C(⌊3 L / 5⌋, 2t)` for `40000 ≤ L = log₂ P`. -/
+private theorem choose_three_fifths_ge {P : ℕ} (hL40 : 40000 ≤ Nat.log 2 P) :
     (2 : ℝ) ^ ((550738 / 1000000 : ℝ) * (Nat.log 2 P : ℝ)) ≤
-      ((d + 1 : ℕ) : ℝ) * (d.choose (2 * paramT P) : ℝ) := by
+      (Nat.log 2 P : ℝ) * ((3 * Nat.log 2 P / 5).choose (2 * paramT P) : ℝ) := by
   set L := Nat.log 2 P
   set t := paramT P
+  set d₀ := 3 * L / 5
   have hL40R : (40000 : ℝ) ≤ (L : ℝ) := by exact_mod_cast hL40
-  have hd_pos : (0 : ℝ) < (d : ℝ) := by linarith
+  have h2t_d₀ : 2 * t ≤ d₀ := by
+    unfold t paramT d₀
+    omega
+  have hd₀_lo : 5999 * (L : ℝ) ≤ 10000 * (d₀ : ℝ) := by
+    exact_mod_cast (by omega : 5999 * L ≤ 10000 * d₀)
+  have hd₀_hi : 5 * (d₀ : ℝ) ≤ 3 * (L : ℝ) := by exact_mod_cast (by omega : 5 * d₀ ≤ 3 * L)
+  have hd₀_pos : (0 : ℝ) < (d₀ : ℝ) := by linarith
   obtain ⟨ht_lo, ht_hi⟩ := paramT_bounds P
-  have hratio_lo : (3331 / 10000 : ℝ) ≤ ((2 * t : ℕ) : ℝ) / (d : ℝ) := by
-    rw [le_div_iff₀ hd_pos]
+  have hratio_lo : (3331 / 10000 : ℝ) ≤ ((2 * t : ℕ) : ℝ) / (d₀ : ℝ) := by
+    rw [le_div_iff₀ hd₀_pos]
     push_cast
     nlinarith
-  have hratio_hi : ((2 * t : ℕ) : ℝ) / (d : ℝ) ≤ 2⁻¹ := by
-    rw [div_le_iff₀ hd_pos]
+  have hratio_hi : ((2 * t : ℕ) : ℝ) / (d₀ : ℝ) ≤ 2⁻¹ := by
+    rw [div_le_iff₀ hd₀_pos]
     push_cast
     linarith
-  have hmono : Real.binEntropy (3331 / 10000) ≤ Real.binEntropy (((2 * t : ℕ) : ℝ) / (d : ℝ)) :=
+  have hmono : Real.binEntropy (3331 / 10000) ≤ Real.binEntropy (((2 * t : ℕ) : ℝ) / (d₀ : ℝ)) :=
     Real.binEntropy_strictMonoOn.monotoneOn ⟨by norm_num, by norm_num⟩
       ⟨by positivity, hratio_hi⟩ hratio_lo
   have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
   have hexp_le : (550738 / 1000000 : ℝ) * (L : ℝ) * Real.log 2 ≤
-      (d : ℝ) * Real.binEntropy (((2 * t : ℕ) : ℝ) / (d : ℝ)) := by
-    have h1 : (91805 / 100000 : ℝ) * Real.log 2 ≤ Real.binEntropy (((2 * t : ℕ) : ℝ) / (d : ℝ)) :=
-      binEntropy_3331_ge.trans hmono
+      (d₀ : ℝ) * Real.binEntropy (((2 * t : ℕ) : ℝ) / (d₀ : ℝ)) := by
+    have h1 := binEntropy_3331_ge.trans hmono
     calc
       (550738 / 1000000 : ℝ) * (L : ℝ) * Real.log 2
-          ≤ (5999 / 10000 : ℝ) * (L : ℝ) * ((91805 / 100000 : ℝ) * Real.log 2) := by nlinarith
-      _ ≤ (d : ℝ) * Real.binEntropy (((2 * t : ℕ) : ℝ) / (d : ℝ)) := by gcongr
+          ≤ (d₀ : ℝ) * ((91805 / 100000 : ℝ) * Real.log 2) := by nlinarith
+      _ ≤ (d₀ : ℝ) * Real.binEntropy (((2 * t : ℕ) : ℝ) / (d₀ : ℝ)) := by gcongr
+  have hd₀1_le : ((d₀ + 1 : ℕ) : ℝ) ≤ (L : ℝ) := by exact_mod_cast (by omega : d₀ + 1 ≤ L)
   rw [two_rpow_eq_exp_mul_log_two]
-  exact (Real.exp_le_exp.mpr hexp_le).trans
-    (by simpa [Nat.cast_add, Nat.cast_one] using Cslib.exp_mul_binEntropy_le_succ_mul_choose h2t_d)
+  calc
+    Real.exp ((550738 / 1000000 : ℝ) * (L : ℝ) * Real.log 2)
+        ≤ Real.exp ((d₀ : ℝ) * Real.binEntropy (((2 * t : ℕ) : ℝ) / (d₀ : ℝ))) :=
+          Real.exp_le_exp.mpr hexp_le
+    _ ≤ ((d₀ + 1 : ℕ) : ℝ) * (d₀.choose (2 * t) : ℝ) := by
+          simpa [Nat.cast_add, Nat.cast_one] using
+            Cslib.exp_mul_binEntropy_le_succ_mul_choose h2t_d₀
+    _ ≤ (L : ℝ) * (d₀.choose (2 * t) : ℝ) := by gcongr
 
-/-- Upper bound `lowCount d (paramS P) ≤ 2^(0.533129 L)` in the Corollary 2.4 parameter window. -/
+/-- Upper bound `lowCount d (paramS P) ≤ 2^(0.533129 L)` whenever `d ≤ 0.6001 * log₂ P`. -/
 theorem lowCount_paramD_le {P d : ℕ}
-    (hd_lo : (5999 / 10000 : ℝ) * (Nat.log 2 P : ℝ) ≤ (d : ℝ))
     (hd_hi : (d : ℝ) ≤ (6001 / 10000 : ℝ) * (Nat.log 2 P : ℝ)) :
     (lowCount d (paramS P) : ℝ) ≤ (2 : ℝ) ^ ((533129 / 1000000 : ℝ) * (Nat.log 2 P : ℝ)) := by
   set L := Nat.log 2 P
   set s := paramS P
-  have hs_hi : (s : ℝ) ≤ (367 / 2000 : ℝ) * (L : ℝ) := by
-    have hs_div : s ≤ 367 * L / 2000 := Nat.min_le_right _ _
-    have hnat : s * 2000 ≤ 367 * L :=
-      (Nat.mul_le_mul_right 2000 hs_div).trans (Nat.div_mul_le_self (367 * L) 2000)
-    have hreal : (s : ℝ) * 2000 ≤ 367 * (L : ℝ) := by exact_mod_cast hnat
-    linarith
-  have hs_le : (s : ℝ) ≤ (3059 / 10000 : ℝ) * (d : ℝ) := by nlinarith
-  have hent := Cslib.sum_choose_le_exp_mul_binEntropy (n := d) (r := s) (α := 3059 / 10000)
-    (by norm_num) (by norm_num) hs_le
-  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
-  have h0 : 0 ≤ Real.binEntropy (3059 / 10000) :=
-    Real.binEntropy_nonneg (by norm_num) (by norm_num)
-  have hexp_le : (d : ℝ) * Real.binEntropy (3059 / 10000) ≤
-      (533129 / 1000000 : ℝ) * (L : ℝ) * Real.log 2 := by
+  set p : ℝ := 3059 / 10000
+  have hp0 : 0 < p := by norm_num [p]
+  have h1p : 0 < 1 - p := by norm_num [p]
+  have hlow : (lowCount d s : ℝ) = ∑ k ∈ Finset.range (min s d + 1), (d.choose k : ℝ) := by
+    rw [lowCount, Nat.cast_sum]
+    symm
+    refine Finset.sum_subset (Finset.range_mono (by omega)) fun k hk hnot => ?_
+    simp only [Finset.mem_range, not_lt] at hk hnot
+    exact_mod_cast Nat.choose_eq_zero_of_lt (by omega)
+  have hsum : (lowCount d s : ℝ) * ((p / (1 - p)) ^ s * (1 - p) ^ d) ≤ 1 := by
+    rw [hlow, Finset.sum_mul]
     calc
-      (d : ℝ) * Real.binEntropy (3059 / 10000)
-          ≤ (6001 / 10000 : ℝ) * (L : ℝ) * ((88840 / 100000 : ℝ) * Real.log 2) :=
-            mul_le_mul hd_hi binEntropy_3059_le h0 (by positivity)
-      _ ≤ (533129 / 1000000 : ℝ) * (L : ℝ) * Real.log 2 := by nlinarith
-  rw [two_rpow_eq_exp_mul_log_two, lowCount, Nat.cast_sum]
-  exact hent.trans (Real.exp_le_exp.mpr hexp_le)
+      ∑ k ∈ Finset.range (min s d + 1), (d.choose k : ℝ) * ((p / (1 - p)) ^ s * (1 - p) ^ d)
+          ≤ ∑ k ∈ Finset.range (min s d + 1), (d.choose k : ℝ) * (p ^ k * (1 - p) ^ (d - k)) := by
+            refine Finset.sum_le_sum fun k hk => ?_
+            have hk' := Finset.mem_range.mp hk
+            have hpow : (p / (1 - p)) ^ s ≤ (p / (1 - p)) ^ k :=
+              pow_le_pow_of_le_one (by positivity) (by norm_num [p]) (by omega)
+            have heq : (p / (1 - p)) ^ k * (1 - p) ^ d = p ^ k * (1 - p) ^ (d - k) := by
+              rw [div_pow, div_mul_eq_mul_div, ← pow_sub_mul_pow (1 - p) (by omega : k ≤ d)]
+              field_simp [h1p.ne']
+            rw [← heq]
+            gcongr
+      _ ≤ ∑ k ∈ Finset.range (d + 1), (d.choose k : ℝ) * (p ^ k * (1 - p) ^ (d - k)) :=
+            Finset.sum_le_sum_of_subset_of_nonneg (Finset.range_mono (by omega)) fun _ _ _ => by
+              positivity
+      _ = 1 := by
+            conv_rhs => rw [← one_pow d, show (1 : ℝ) = p + (1 - p) by ring, add_pow]
+            exact Finset.sum_congr rfl fun _ _ => by ring
+  have hchern : (lowCount d s : ℝ) ≤ ((1 - p) / p) ^ s * (1 - p)⁻¹ ^ d := by
+    rw [← inv_div, inv_pow, inv_pow, ← mul_inv]
+    simpa only [one_mul] using (le_mul_inv_iff₀ (by positivity)).mpr hsum
+  have hx1 : (1 - p) / p ≤ Real.exp (81940 / 100000 : ℝ) := by
+    have h := rat_le_exp_of_expLower_pow (N := 8) (m := 2) (x := 6941 / 3059)
+      (y := 81940 / 200000) (by norm_num)
+      (by norm_num [Real.expLower, Finset.sum_range_succ, Nat.factorial])
+    norm_num [p] at h ⊢
+    exact h
+  have hx2 : (1 - p)⁻¹ ≤ Real.exp (36515 / 100000 : ℝ) := by
+    have h := rat_le_exp_of_expLower_pow (N := 8) (m := 1) (x := 10000 / 6941)
+      (y := 36515 / 100000) (by norm_num)
+      (by norm_num [Real.expLower, Finset.sum_range_succ, Nat.factorial])
+    norm_num [p] at h ⊢
+    exact h
+  have hs_hi : (s : ℝ) * 2000 ≤ 367 * (L : ℝ) := by
+    exact_mod_cast (Nat.mul_le_mul_right 2000 (Nat.min_le_right _ _)).trans
+      (Nat.div_mul_le_self (367 * L) 2000)
+  have hlog2 : (6931471803 / 10000000000 : ℝ) < Real.log 2 := by linarith [Real.log_two_gt_d9]
+  rw [two_rpow_eq_exp_mul_log_two]
+  calc
+    (lowCount d s : ℝ) ≤ ((1 - p) / p) ^ s * (1 - p)⁻¹ ^ d := hchern
+    _ ≤ (Real.exp (81940 / 100000 : ℝ)) ^ s * (Real.exp (36515 / 100000 : ℝ)) ^ d := by gcongr
+    _ = Real.exp ((s : ℝ) * (81940 / 100000 : ℝ) + (d : ℝ) * (36515 / 100000 : ℝ)) := by
+          rw [← Real.exp_natCast_mul, ← Real.exp_natCast_mul, ← Real.exp_add]
+    _ ≤ Real.exp ((533129 / 1000000 : ℝ) * (L : ℝ) * Real.log 2) :=
+          Real.exp_le_exp.mpr (by nlinarith [Nat.cast_nonneg (α := ℝ) L])
 
 /-- Upper bound `highCount (2 * paramT P) (paramS P) ≤ 2^(0.0824 L)` for `40000 ≤ log₂ P`. -/
 theorem highCount_paramT_le {P : ℕ} (hL40 : 40000 ≤ Nat.log 2 P) :
@@ -697,11 +735,10 @@ private theorem two_pow_two_mul_paramT_le {P : ℕ} (hL : 1 ≤ Nat.log 2 P) :
     exact_mod_cast hnat
   exact h4.trans (mul_le_mul_of_nonneg_right h2t1 (Nat.cast_nonneg _))
 
-/-- Upper bound on the inner trial count `paramTrials (paramD P U) (paramT P)` in the
-Corollary 2.4 parameter window: `μ ≤ 30721 * (κ + 2) * L^3 * 2^(0.449262 * L)`. -/
+/-- Upper bound on the inner trial count `paramTrials (paramD P U) (paramT P)` for
+`40000 ≤ log₂ P` and `log₂(3U) ≤ (κ + 2) * log₂ P`:
+`μ ≤ 30721 * (κ + 2) * L^3 * 2^(0.449262 * L)`. -/
 theorem paramTrials_le_of_window {P U κ : ℕ} (hL40 : 40000 ≤ Nat.log 2 P)
-    (hd_lo : (5999 / 10000 : ℝ) * (Nat.log 2 P : ℝ) ≤ (paramD P U : ℝ))
-    (hd_hi : (paramD P U : ℝ) ≤ (6001 / 10000 : ℝ) * (Nat.log 2 P : ℝ))
     (hlogU : (Nat.log 2 (3 * U) : ℝ) ≤ ((κ + 2 : ℕ) : ℝ) * (Nat.log 2 P : ℝ)) :
     let L := Nat.log 2 P
     (paramTrials (paramD P U) (paramT P) : ℝ) ≤
@@ -711,37 +748,30 @@ theorem paramTrials_le_of_window {P U κ : ℕ} (hL40 : 40000 ≤ Nat.log 2 P)
   set t := paramT P
   set d := paramD P U
   have h2t_d : 2 * t ≤ d := two_mul_paramT_le_paramD P U
-  have hL40R : (40000 : ℝ) ≤ (L : ℝ) := by exact_mod_cast hL40
   have hd_eq : d = t + paramOffset P U := paramD_eq_add (one_le_of_log_two_pos (by omega))
   obtain ⟨hP_2e, hdiv⟩ := paramOffset_two_pow_and_trials_div (by omega : 1 ≤ L) hlogU
   have h4t := two_pow_two_mul_paramT_le (by omega : 1 ≤ L)
-  have hd1_le : ((d + 1 : ℕ) : ℝ) ≤ (L : ℝ) := by
-    push_cast
-    linarith [hd_hi]
-  have hchoose_lb := choose_paramD_ge hL40 h2t_d hd_lo hd_hi
+  have hchoose_lb : (2 : ℝ) ^ ((550738 / 1000000 : ℝ) * (L : ℝ)) ≤
+      (L : ℝ) * (d.choose (2 * t) : ℝ) :=
+    (choose_three_fifths_ge hL40).trans
+      (mul_le_mul_of_nonneg_left
+        (by exact_mod_cast Nat.choose_le_choose (2 * t) (three_fifths_log_le_paramD P U))
+        (Nat.cast_nonneg L))
   have h2d2 : ((2 ^ (2 * d) : ℕ) : ℝ) =
       ((2 ^ (2 * t) : ℕ) : ℝ) * ((2 ^ (2 * paramOffset P U) : ℕ) : ℝ) := by
     rw [hd_eq, mul_add, pow_add]
     push_cast
     rfl
   have h2L_split : (2 : ℝ) ^ (L : ℝ) ≤
-      (2 : ℝ) ^ ((449262 / 1000000 : ℝ) * (L : ℝ)) * (L : ℝ) * (d.choose (2 * t) : ℝ) := by
+      (2 : ℝ) ^ ((449262 / 1000000 : ℝ) * (L : ℝ)) * ((L : ℝ) * (d.choose (2 * t) : ℝ)) := by
     have hsp : (2 : ℝ) ^ (L : ℝ) =
         (2 : ℝ) ^ ((449262 / 1000000 : ℝ) * (L : ℝ)) *
-        (2 : ℝ) ^ ((550738 / 1000000 : ℝ) * (L : ℝ)) := by
+          (2 : ℝ) ^ ((550738 / 1000000 : ℝ) * (L : ℝ)) := by
       rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
       congr 1
       ring
-    calc
-      (2 : ℝ) ^ (L : ℝ)
-          = (2 : ℝ) ^ ((449262 / 1000000 : ℝ) * (L : ℝ)) *
-              (2 : ℝ) ^ ((550738 / 1000000 : ℝ) * (L : ℝ)) := hsp
-      _ ≤ (2 : ℝ) ^ ((449262 / 1000000 : ℝ) * (L : ℝ)) *
-            (((d + 1 : ℕ) : ℝ) * (d.choose (2 * t) : ℝ)) := by gcongr
-      _ ≤ (2 : ℝ) ^ ((449262 / 1000000 : ℝ) * (L : ℝ)) * ((L : ℝ) * (d.choose (2 * t) : ℝ)) := by
-            gcongr
-      _ = (2 : ℝ) ^ ((449262 / 1000000 : ℝ) * (L : ℝ)) * (L : ℝ) * (d.choose (2 * t) : ℝ) := by
-            ring
+    rw [hsp]
+    gcongr
   have hfrac :
       16 * ((2 ^ (2 * d) : ℕ) : ℝ) / ((d.choose (2 * t) : ℝ) * ((2 * t).choose t : ℝ)) ≤
         30720 * ((κ + 2 : ℕ) : ℝ) * (L : ℝ) ^ 3 *
@@ -755,8 +785,8 @@ theorem paramTrials_le_of_window {P U κ : ℕ} (hL40 : 40000 ≤ Nat.log 2 P)
               (1920 * ((κ + 2 : ℕ) : ℝ) * (L : ℝ) * (2 : ℝ) ^ (L : ℝ))) := by gcongr
       _ ≤ 16 * (((L : ℝ) * ((2 * t).choose t : ℝ)) *
               (1920 * ((κ + 2 : ℕ) : ℝ) * (L : ℝ) *
-                ((2 : ℝ) ^ ((449262 / 1000000 : ℝ) * (L : ℝ)) * (L : ℝ) *
-                  (d.choose (2 * t) : ℝ)))) := by gcongr
+                ((2 : ℝ) ^ ((449262 / 1000000 : ℝ) * (L : ℝ)) *
+                  ((L : ℝ) * (d.choose (2 * t) : ℝ))))) := by gcongr
       _ = 30720 * ((κ + 2 : ℕ) : ℝ) * (L : ℝ) ^ 3 *
             (2 : ℝ) ^ ((449262 / 1000000 : ℝ) * (L : ℝ)) *
             ((d.choose (2 * t) : ℝ) * ((2 * t).choose t : ℝ)) := by ring
@@ -936,9 +966,9 @@ theorem prod_div_two_pow_paramD_le (P U : ℕ) :
     _ ≤ 4 * (2 : ℝ) ^ ((4 / 10 : ℝ) * (L : ℝ)) * (2 ^ d : ℝ) := by gcongr
 
 /-- Upper bound on the outer round count `paramRounds N M` when `N ≤ P + 1`, `M ≤ N^κ`, and
-`κ + 2 ≤ log₂ P`. -/
+`κ + 1 ≤ log₂ P`. -/
 theorem paramRounds_le_of_window {P N M κ : ℕ} (hNP : N ≤ P + 1) (hM : M ≤ N ^ κ)
-    (hLκ : κ + 2 ≤ Nat.log 2 P) :
+    (hLκ : κ + 1 ≤ Nat.log 2 P) :
     (paramRounds N M : ℝ) ≤ ((κ + 2 : ℕ) : ℝ) * (Nat.log 2 P : ℝ) := by
   set L := Nat.log 2 P
   have hN_le : N ≤ 2 ^ (L + 1) := by
@@ -1043,14 +1073,14 @@ theorem exists_corollary24_work_bound (κ : ℕ) :
   have hL_ge : L₀ ≤ L := Nat.le_log_of_pow_le Nat.one_lt_two hP₀
   have hL40 : 40000 ≤ L := hL₀40.trans hL_ge
   have hL1 : (1 : ℝ) ≤ (L : ℝ) := by exact_mod_cast (by omega : 1 ≤ L)
-  obtain ⟨⟨hd_lo, hd_hi⟩, hlogU⟩ := hwindow hNP hU hL_ge
+  obtain ⟨⟨_, hd_hi⟩, hlogU⟩ := hwindow hNP hU hL_ge
   have hR_le : (R : ℝ) ≤ ((κ + 2 : ℕ) : ℝ) * (L : ℝ) :=
-    paramRounds_le_of_window hNP hC (hL₀κ.trans hL_ge)
+    paramRounds_le_of_window hNP hC (by omega)
   have hd1_le : ((d + 1 : ℕ) : ℝ) ≤ (L : ℝ) := by
     have : (40000 : ℝ) ≤ (L : ℝ) := by exact_mod_cast hL40
     push_cast
     linarith [hd_hi]
-  have hμ_le := paramTrials_le_of_window hL40 hd_lo hd_hi hlogU
+  have hμ_le := paramTrials_le_of_window hL40 hlogU
   have hL6_le := hKp (L : ℝ) (Nat.cast_nonneg L)
   suffices hmain : expectedTotalWork d t s μ R A B C ≤
       50000000 * ((κ + 2 : ℕ) : ℝ) ^ 2 * Kp * (nHat ^ (1965 / 1000 : ℝ) +
@@ -1098,7 +1128,7 @@ theorem exists_corollary24_work_bound (κ : ℕ) :
             (2 : ℝ) ^ ((449262 / 1000000 : ℝ) * (L : ℝ)) := by ring
       _ ≤ _ := coeff_poly_two_rpow_le_nHat hP1 hL1 (by decide) hKp_pos hL6_le (Nat.cast_nonneg N)
             le_rfl (by norm_num) (by norm_num) (by norm_num)
-  · have hlow_ub := lowCount_paramD_le hd_lo hd_hi
+  · have hlow_ub := lowCount_paramD_le hd_hi
     calc
       _ ≤ (((κ + 2 : ℕ) : ℝ) * (L : ℝ)) * (1500 * (L : ℝ) ^ 2 *
             (30721 * ((κ + 2 : ℕ) : ℝ) * (L : ℝ) ^ 3 *

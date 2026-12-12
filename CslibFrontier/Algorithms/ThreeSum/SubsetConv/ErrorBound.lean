@@ -84,6 +84,7 @@ public section
 namespace Cslib.Algorithms.ThreeSum.SubsetConv
 
 open Finset Cslib.Algorithms.ThreeSum Cslib.Algorithms.ThreeSum.ChanHe
+open Cslib.Algorithms.Lean.Yates (maskSet)
 open Cslib.Algorithms.WordRAM.TrimmedYates Cslib.Probability.PMF
 open scoped ENNReal
 
@@ -125,19 +126,19 @@ theorem sum_card_activeC {p d t : ℕ} [NeZero p] (hp : p.Prime) (hdp : 2 ^ d �
   have hswap :
       ∑ h : HashParams p, #(activeC p d t h C) =
         ∑ c ∈ C, #(Finset.univ.filter fun h : HashParams p =>
-          hashC h c < 2 ^ d ∧ #(bitSet d (hashC h c)) = 2 * t) := by
+          hashC h c < 2 ^ d ∧ #(maskSet d (hashC h c)) = 2 * t) := by
     simp only [activeC, Finset.card_filter]
     exact Finset.sum_comm
   rw [hswap]
   have hterm : ∀ c ∈ C,
       #(Finset.univ.filter fun h : HashParams p =>
-        hashC h c < 2 ^ d ∧ #(bitSet d (hashC h c)) = 2 * t) =
+        hashC h c < 2 ^ d ∧ #(maskSet d (hashC h c)) = 2 * t) =
         p * (p - 1) * d.choose (2 * t) := by
     intro c _
     let sets := (Finset.univ : Finset (Fin d)).powersetCard (2 * t)
     have heq :
         (Finset.univ.filter fun h : HashParams p =>
-          hashC h c < 2 ^ d ∧ #(bitSet d (hashC h c)) = 2 * t) =
+          hashC h c < 2 ^ d ∧ #(maskSet d (hashC h c)) = 2 * t) =
           sets.biUnion fun Z =>
             Finset.univ.filter fun h : HashParams p =>
               hashC h c = ((setMask Z : ℕ) : ZMod p).val := by
@@ -146,11 +147,11 @@ theorem sum_card_activeC {p d t : ℕ} [NeZero p] (hp : p.Prime) (hdp : 2 ^ d �
         Finset.mem_powersetCard, Finset.subset_univ]
       constructor
       · rintro ⟨hlt, hcard⟩
-        refine ⟨bitSet d (hashC h c), hcard, ?_⟩
-        rw [ZMod.val_natCast_of_lt ((setMask_lt _).trans_le hdp), setMask_bitSet hlt]
+        refine ⟨maskSet d (hashC h c), hcard, ?_⟩
+        rw [ZMod.val_natCast_of_lt ((setMask_lt _).trans_le hdp), setMask_maskSet hlt]
       · rintro ⟨Z, hZ, heq⟩
         rw [ZMod.val_natCast_of_lt ((setMask_lt Z).trans_le hdp)] at heq
-        rw [heq, bitSet_setMask]
+        rw [heq, maskSet_setMask]
         exact ⟨setMask_lt Z, hZ⟩
     rw [heq, Finset.card_biUnion]
     · calc
@@ -326,20 +327,20 @@ theorem card_fiber_tau_ne_zero_le {p d t : ℕ} [NeZero p] (hp : p.Prime) (hdp :
     obtain ⟨ha'sdiff, ha'lt, ha'card⟩ := Finset.mem_filter.mp ha'act
     obtain ⟨hb'sdiff, hb'lt, _⟩ := Finset.mem_filter.mp hb'act
     have hdvd : (p : ℤ) ∣ a' + b' - c :=
-      (disjoint_union_bitSet_iff_dvd hdp h ha'lt hb'lt (hhc ▸ setMask_lt _) hdj').mp hunion'
+      (disjoint_union_maskSet_iff_dvd hdp h ha'lt hb'lt (hhc ▸ setMask_lt _) hdj').mp hunion'
     have hLmem : (a', b') ∈ falsePairs p A B c :=
       Finset.mem_filter.mpr ⟨Finset.mem_product.mpr
         ⟨(Finset.mem_sdiff.mp ha'sdiff).1, (Finset.mem_sdiff.mp hb'sdiff).1⟩, hdvd, hne⟩
-    have hX'sub : bitSet d (hashA h a') ⊆ X ∪ Y := by
-      rw [← bitSet_setMask (X ∪ Y), ← hhc, ← hunion']
+    have hX'sub : maskSet d (hashA h a') ⊆ X ∪ Y := by
+      rw [← maskSet_setMask (X ∪ Y), ← hhc, ← hunion']
       exact Finset.subset_union_left
-    refine Finset.mem_biUnion.mpr ⟨((a', b'), bitSet d (hashA h a')),
+    refine Finset.mem_biUnion.mpr ⟨((a', b'), maskSet d (hashA h a')),
       Finset.mem_product.mpr ⟨hLmem, Finset.mem_powersetCard.mpr ⟨hX'sub, ha'card⟩⟩, ?_⟩
     simp only [badCell, Finset.mem_filter, Finset.mem_univ, true_and]
     rw [ZMod.val_natCast_of_lt ((setMask_lt X).trans_le hdp),
       ZMod.val_natCast_of_lt ((setMask_lt Y).trans_le hdp),
       ZMod.val_natCast_of_lt ((setMask_lt _).trans_le hdp),
-      setMask_bitSet ha'lt]
+      setMask_maskSet ha'lt]
     exact ⟨hha, hhb, rfl⟩
   calc
     #(Finset.univ.filter fun h : HashParams p =>
@@ -371,16 +372,16 @@ private theorem trialAccepts_of_fiber {p d t : ℕ} (hdp : 2 ^ d ≤ p) {h : Has
       setMask_union_of_disjoint hdj]
   have ha_act : a ∈ activeA p d t h A :=
     Finset.mem_filter.mpr ⟨Finset.mem_sdiff.mpr ⟨ha, haL⟩, hha ▸ setMask_lt X, by
-      rw [hha, bitSet_setMask, hX]⟩
+      rw [hha, maskSet_setMask, hX]⟩
   have hb_act : b ∈ activeB p d t h B :=
     Finset.mem_filter.mpr ⟨Finset.mem_sdiff.mpr ⟨hb, hbL⟩, hhb ▸ setMask_lt Y, by
-      rw [hhb, bitSet_setMask, hY]⟩
+      rw [hhb, maskSet_setMask, hY]⟩
   have hab_match : (a, b) ∈ matchingPairs p d t h A B c :=
     Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨ha_act, hb_act⟩, by
-      rw [hha, hhb, hhc, bitSet_setMask, bitSet_setMask, bitSet_setMask]
+      rw [hha, hhb, hhc, maskSet_setMask, maskSet_setMask, maskSet_setMask]
       exact ⟨hdj, rfl⟩⟩
   refine ⟨hhc ▸ setMask_lt _, ?_, Finset.card_pos.mpr ⟨(a, b), hab_match⟩, htau⟩
-  rw [hhc, bitSet_setMask, Finset.card_union_of_disjoint hdj, hX, hY, two_mul]
+  rw [hhc, maskSet_setMask, Finset.card_union_of_disjoint hdj, hX, hY, two_mul]
 
 /-- **Equation (2) of [ChanItakuraMaYu2026], §2.2 (p. 9)**: for a good prime `p ≥ 2^d` and any
 light witness `a + b = c`, at least `(3 / 4) * C(d, 2t) * C(2t, t) * (p - 1)` triples in
