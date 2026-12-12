@@ -33,9 +33,10 @@ Construction 26.1.3 and Lemma 26.1.2, printed pp. 288–290 / PDF pp. 304–306)
   `fs`, and unlocked prefix list `unlocked`; `BCSCoupledInv` and `WellFormedFSQuery` are
   `Prop`-valued structures with named fields avoiding nested product/conjunction projections.
 * **Identical-until-bad decomposition:** `bcsSRStepWith` parameterizes one oracle step by its
-  well-formed Fiat–Shamir response handler (`bcsSRDirectFS` vs. `sriopHandler`) wrapped with
-  `withBadFlag`. Under `BCSCoupledInv`, every well-formed prefix is unlocked so both steps agree;
-  once `BCSCoupledInv` fails, both steps deterministically raise `FlagBad`.
+  well-formed Fiat–Shamir response handler (an inlined uniform-challenge step in `bcsSRMemHandler`
+  vs. `sriopHandler` in `bcsSRCoupledHandler`) wrapped with `withBadFlag`. Under `BCSCoupledInv`,
+  every well-formed prefix is unlocked so both steps agree; once `BCSCoupledInv` fails, both steps
+  deterministically raise `FlagBad`.
 * **Two-budget bad-event accounting:** `toOuterMeasure_run_bcsSRMemHandler_bad_le` applies
   `OracleComp.toOuterMeasure_bad_le_two_budgets` to separate Merkle forbidden-digest hits
   (`3 * |mt| + r * |fs|` targets) from out-of-order Fiat–Shamir guesses (`|fs|` targets).
