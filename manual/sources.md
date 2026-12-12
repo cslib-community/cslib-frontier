@@ -6389,7 +6389,7 @@ Dylan King, Van Magnan, and Cory Palmer.
 Checked the definition on page 1, Theorem 1 on page 2, the witness matrices on page 3, and Problem 6 on page 5 of arXiv:2609.23891v1.
 Theorem 1 gives the bound `exp(√(ab))` for local set sizes at most `a` and `b`.
 Problem 6 asks for an exponential base strictly below `e` when both bounds are `n`.
-[LocalInequality.lean](../CslibFrontier/Computability/Communication/Nondeterministic/LocalInequality.lean) gives an original weighted projection argument and a finite bound with base `√(5e/2)`.
+[LocalInequality.lean](../CslibFrontier/Computability/Communication/Nondeterministic/LocalInequality.lean) gives an original argument averaging nested projections and proves the finite bound `m³ ≤ 2^(4n)`.
 
 <a id="kingston1988"></a>
 ## kingston1988
