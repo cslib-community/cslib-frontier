@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken.Core
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Support
@@ -29,18 +29,27 @@ UC security bounds in `Game.IndistinguishableWithin` and `Game.SuccWithin`:
    bounds (`< maxCredit κ`), unique note handles, or `deliverSpend` note consumption. Lifting
    `ACTState.Inv` through `execMachine` (`execMachine_fact_inv`) gives `0` violation probability
    (`factMonitor_safety_succWithin`).
-2. **Concrete double-spend impossibility (`fact_doubleSpend_succWithin`):** no adversary or
-   environment can finalize two accepted spends referencing the same `noteId` against `fact`
-   (`Game.SuccWithin` with error `0` over arbitrary `{Resource}`, `Within`, `A`, `C`, `c`, `z`).
-3. **Issuer-authorized credit origin (`fact_unauthSpend_succWithin`):** when issuer `0 ∉ C` never
-   issues `.issueDecide _ true` (`ACTProgNoIssueAccept`), no honest client can finalize an accepted
-   spend against `fact`.
+2. **Concrete sequential post-finalization double-spend impossibility
+   (`fact_doubleSpend_succWithin`):**
+   for a 3-phase adversary (`ACTDoubleSpendAdv`) whose `prep` phase commits upfront to
+   `(noteId, ctx₁, debit₁, ctx₂, debit₂)` and a single client `c` issuing the second `.spendReq`
+   only after `.pollSpend sid₁` returns `some (.spendResult (some _))`, no execution against `fact`
+   can finalize both spends with `some _` (`Game.SuccWithin` with error `0` over arbitrary
+   `{Resource}`, `Within`, `A`, `C`, `c`, `z`; when `c ∈ C ∨ c = 0`, `.spendReq` returns `none` and
+   the game returns `false` trivially). Concurrent live-note `.spendReq` races and multi-client
+   spends are not modeled by this experiment.
+3. **Issuer-authorized credit origin (`fact_unauthSpend_succWithin`):** when issuer `0 ∉ C` and
+   `adv.prep κ z` never queries party `0` with `.issueDecide _ true` (`ACTProgNoIssueAccept`), no
+   honest client `c` can finalize an accepted spend against `fact` (leaving `adv.settle`
+   unconstrained; for `c ∈ C ∨ c = 0`, the game returns `false` trivially).
 
 Broken-variant `succProbability = 1` separations live in
 `CslibFrontierTests.Crypto.UCAnonymousCreditToken`.
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.UC.ACTProtocol`,
+  `Cslib.Crypto.Protocols.UC.actExecSpec`: protocol and execution-oracle abbreviations for `fact`.
 * `Cslib.Crypto.Protocols.UC.ACTMonitorState`,
   `Cslib.Crypto.Protocols.UC.actStateSafe`,
   `Cslib.Crypto.Protocols.UC.deliverSpendConsumed`,
@@ -48,10 +57,14 @@ Broken-variant `succProbability = 1` separations live in
   `Cslib.Crypto.Protocols.UC.factMonitorOnBackdoor`,
   `Cslib.Crypto.Protocols.UC.factMonitor`,
   `Cslib.Crypto.Protocols.UC.factMonitorGame`: passive invariant monitor and execution safety game.
-* `Cslib.Crypto.Protocols.UC.ACTDoubleSpendAdv`,
+* `Cslib.Crypto.Protocols.UC.ACTDoubleSpendParams`,
+  `Cslib.Crypto.Protocols.UC.ACTDoubleSpendAdv`,
   `Cslib.Crypto.Protocols.UC.actDoubleSpendProgram`,
-  `Cslib.Crypto.Protocols.UC.actDoubleSpendGame`: adaptive concrete UC double-spend experiment.
-* `Cslib.Crypto.Protocols.UC.ACTProgNoIssueAccept`,
+  `Cslib.Crypto.Protocols.UC.actDoubleSpendGame`: 3-phase sequential post-finalization UC
+  double-spend experiment with `prep`-committed parameters.
+* `Cslib.Crypto.Protocols.UC.ACTNoIssueAcceptQuery`,
+  `Cslib.Crypto.Protocols.UC.ACTProgNoIssueAccept`,
+  `Cslib.Crypto.Protocols.UC.ACTUnauthSpendParams`,
   `Cslib.Crypto.Protocols.UC.ACTUnauthSpendAdv`,
   `Cslib.Crypto.Protocols.UC.actUnauthSpendProgram`,
   `Cslib.Crypto.Protocols.UC.actUnauthSpendGame`: issuer-authorization experiment.
@@ -100,8 +113,8 @@ private theorem execMachine_pureIdeal_preserves_of {n : ℕ} {In Out BackQ BackR
     (F : IdealFunctionality n In Out BackQ BackR)
     (stepIn : Fin n → In → F.State → Option Out × F.State)
     (stepBack : BackQ → F.State → BackR × F.State)
-    (hInStep : ∀ j x s, F.onInput j x s = pure (stepIn j x s))
-    (hBackStep : ∀ q s, F.onBackdoor q s = pure (stepBack q s))
+    (hInStep : ∀ j x s, (F.onInput j x).run s = pure (stepIn j x s))
+    (hBackStep : ∀ q s, (F.onBackdoor q).run s = pure (stepBack q s))
     (A : ExecAdversary n In Out BackQ BackR AdvQ AdvR)
     (κ : ℕ) (C : Finset (Fin n)) (InvQ : (Fin n × In) ⊕ AdvQ → Prop) (Q : F.State → Prop)
     (hInHon : ∀ j x s, InvQ (.inl (j, x)) → Q s → Q (stepIn j x s).2)
@@ -110,83 +123,58 @@ private theorem execMachine_pureIdeal_preserves_of {n : ℕ} {In Out BackQ BackR
     (prog : ProbOracleComp (execSpec n In Out AdvQ AdvR) α)
     (hProg : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) InvQ) prog)
     {st₀ : (execMachine F.toProtocol A κ C).State} (hs : Q st₀.2)
-    {x : α × (execMachine F.toProtocol A κ C).State}
-    (hx : x ∈ (closeEval ((execMachine F.toProtocol A κ C).runFrom prog st₀)).support) :
-    Q x.2.2 := by
-  have hSamp : ∀ {β : Type} {v y : β},
-      y ∈ (closeEval (ProbOracleComp.sample (pure v : ProbComp β))).support → y = v := by
-    intro _ _ _ h
-    uc_norm [PMF.mem_support_pure_iff] at h
-    exact h
+    {a : α} {stFin : (execMachine F.toProtocol A κ C).State}
+    (hx : (a, stFin) ∈ (closeEval ((execMachine F.toProtocol A κ C).runFrom prog st₀)).support) :
+    Q stFin.2 := by
   refine Machine.mem_support_closeEval_runFrom_invariant (execMachine F.toProtocol A κ C) InvQ
     (fun a b => Q a.2 → Q b.2) (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h)) prog hProg st₀ hx ?_ hs
   rintro (⟨i, inp⟩ | aq) st' ⟨r', st''⟩ hi hy hns
   · by_cases hiC : i ∈ C
     · rw [execMachine_handle_inl_of_mem F.toProtocol A κ C hiC] at hy
-      uc_norm at hy
-      rw [PMF.mem_support_pure_iff] at hy
+      uc_norm [PMF.mem_support_pure_iff] at hy
       cases (Prod.mk.inj hy).2
       exact hns
-    · rw [execMachine_handle_inl_of_notMem F.toProtocol A κ C hiC] at hy
-      uc_norm at hy
-      rw [PMF.mem_support_map_iff] at hy
-      rcases hy with ⟨rp, hrp, heq⟩
-      dsimp only [IdealFunctionality.toProtocol, StateT.run] at hrp
-      rw [hInStep i inp st'.2] at hrp
-      obtain rfl := hSamp hrp
-      cases (Prod.mk.inj heq).2
+    · rw [execMachine_handle_inl_of_notMem F.toProtocol A κ C hiC, closeEval_map,
+        closeEval_toProtocol_inl F κ C i inp st'.2, hInStep i inp st'.2, ProbComp.eval_pure] at hy
+      uc_norm [PMF.mem_support_pure_iff] at hy
+      cases (Prod.mk.inj hy).2
       exact hInHon i inp st'.2 hi hns
-  · rw [execMachine_handle_inr] at hy
-    uc_norm at hy
+  · rw [execMachine_handle_inr, closeEval_map, closeEval_runFrom_liftNet] at hy
     rw [PMF.mem_support_map_iff] at hy
     rcases hy with ⟨⟨⟨ra, sA1⟩, sP1⟩, hz, heq⟩
     cases (Prod.mk.inj heq).2
-    rw [closeEval_runFrom_liftNet] at hz
-    refine ProbOracleComp.runWith_invariant
-      (fun q t => closeEval (((corruptRouter C (F.toProtocol κ C)).handle (.inr q)).run t))
-      Q (fun q₀ s₀ h0s r₀ s₁ hr₀ => ?_) (((A κ C).handle aq).run st'.1) st'.2 hns
-      (ra, sA1) sP1 hz
+    refine ProbOracleComp.runWith_invariant _ Q (fun q₀ s₀ h0s r₀ s₁ hr₀ => ?_)
+      (((A κ C).handle aq).run st'.1) st'.2 hns (ra, sA1) sP1 hz
+    rw [F.corruptRouter_handle_inr_run_pure κ C hInStep hBackStep] at hr₀
+    change (r₀, s₁) ∈ (closeEval (pure (routedPure C stepIn stepBack q₀ s₀))).support at hr₀
+    rw [closeEval_pure, PMF.mem_support_pure_iff] at hr₀
     rcases q₀ with ⟨j, x₀⟩ | bq
     · by_cases hj : j ∈ C
-      · rw [corruptRouter_handle_inr_inl_of_mem _ _ hj] at hr₀
-        uc_norm at hr₀
-        rw [PMF.mem_support_map_iff] at hr₀
-        rcases hr₀ with ⟨rp, hrp, heq'⟩
-        dsimp only [IdealFunctionality.toProtocol, StateT.run] at hrp
-        rw [hInStep j x₀ s₀] at hrp
-        obtain rfl := hSamp hrp
-        rw [← (Prod.mk.inj heq').2]
+      · simp only [routedPure_inl_of_mem _ _ hj] at hr₀
+        cases (Prod.mk.inj hr₀).2
         exact hInCor j x₀ s₀ hj h0s
-      · rw [corruptRouter_handle_inr_inl_of_notMem _ _ hj] at hr₀
-        uc_norm at hr₀
-        rw [PMF.mem_support_pure_iff] at hr₀
+      · simp only [routedPure_inl_of_notMem _ _ hj] at hr₀
         cases (Prod.mk.inj hr₀).2
         exact h0s
-    · rw [corruptRouter_handle_inr_inr] at hr₀
-      uc_norm at hr₀
-      rw [PMF.mem_support_map_iff] at hr₀
-      rcases hr₀ with ⟨rp, hrp, heq'⟩
-      dsimp only [IdealFunctionality.toProtocol, StateT.run] at hrp
-      rw [hBackStep bq s₀] at hrp
-      obtain rfl := hSamp hrp
-      rw [← (Prod.mk.inj heq').2]
+    · simp only [routedPure_inr] at hr₀
+      cases (Prod.mk.inj hr₀).2
       exact hBack bq s₀ h0s
 
 private theorem execMachine_pureIdeal_preserves {n : ℕ} {In Out BackQ BackR AdvQ AdvR α : Type}
     (F : IdealFunctionality n In Out BackQ BackR)
     (stepIn : Fin n → In → F.State → Option Out × F.State)
     (stepBack : BackQ → F.State → BackR × F.State)
-    (hInStep : ∀ j x s, F.onInput j x s = pure (stepIn j x s))
-    (hBackStep : ∀ q s, F.onBackdoor q s = pure (stepBack q s))
+    (hInStep : ∀ j x s, (F.onInput j x).run s = pure (stepIn j x s))
+    (hBackStep : ∀ q s, (F.onBackdoor q).run s = pure (stepBack q s))
     (A : ExecAdversary n In Out BackQ BackR AdvQ AdvR)
     (κ : ℕ) (C : Finset (Fin n)) (Q : F.State → Prop)
     (hIn : ∀ j x s, Q s → Q (stepIn j x s).2)
     (hBack : ∀ q s, Q s → Q (stepBack q s).2)
     (prog : ProbOracleComp (execSpec n In Out AdvQ AdvR) α)
     {st₀ : (execMachine F.toProtocol A κ C).State} (hs : Q st₀.2)
-    {x : α × (execMachine F.toProtocol A κ C).State}
-    (hx : x ∈ (closeEval ((execMachine F.toProtocol A κ C).runFrom prog st₀)).support) :
-    Q x.2.2 :=
+    {a : α} {stFin : (execMachine F.toProtocol A κ C).State}
+    (hx : (a, stFin) ∈ (closeEval ((execMachine F.toProtocol A κ C).runFrom prog st₀)).support) :
+    Q stFin.2 :=
   execMachine_pureIdeal_preserves_of F stepIn stepBack hInStep hBackStep A κ C
     (fun _ => True) Q (fun j x s _ hs => hIn j x s hs) (fun j x s _ hs => hIn j x s hs) hBack
     prog (OracleComp.QueriesSatisfy.of_forall (fun q => by rcases q <;> trivial) prog) hs hx
@@ -239,14 +227,6 @@ private theorem runFrom_queryParty_pure_ideal {n : ℕ} {In Out BackQ BackR AdvQ
   change ((fun p : Option Out × F.State => (p.1, st.1, p.2)) <$>
     ProbOracleComp.sample (F.onInput i x st.2)) = _
   rw [hStep i x st.2]
-  uc_norm
-
-private theorem runFrom_queryParty_mem_ideal {n : ℕ} {In Out BackQ BackR AdvQ AdvR : Type}
-    (π : Protocol n In Out BackQ BackR) (A : ExecAdversary n In Out BackQ BackR AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin n)) {i : Fin n} (hi : i ∈ C) (x : In)
-    (st : (execMachine π A κ C).State) :
-    (execMachine π A κ C).runFrom (queryParty i x) st = pure (none, st) := by
-  rw [Machine.runFrom_query, execMachine_handle_inl_of_mem π A κ C hi]
   uc_norm
 
 private theorem succWithin_false_of_support {D : Type} {Resource : Type*}
@@ -524,23 +504,16 @@ private theorem factOnBackdoor_mem_notes_id_of {n : ℕ} (maxCredit : ℕ → �
 private theorem noteOf_eq_some_mem_ids {n : ℕ} {s : ACTState n} {c : Fin (n + 1)}
     {noteId : ℕ} {ctx : List Bool} {nt : ACTNote n}
     (h : s.noteOf c noteId ctx = some nt) : noteId ∈ s.notes.map ACTNote.id := by
-  obtain ⟨p, hf, _⟩ := Option.map_eq_some_iff.1 h
-  have hpred := List.find?_some hf
-  have hmem := List.fst_mem_of_mem_zipIdx (List.mem_of_find?_eq_some hf)
-  simp only [Bool.and_eq_true, beq_iff_eq] at hpred
-  exact List.mem_map.2 ⟨p.1, hmem, hpred.1.1⟩
+  obtain ⟨⟨nt', idx⟩, hf, rfl⟩ := Option.map_eq_some_iff.1 h
+  obtain ⟨hget, rfl, -, -⟩ := findACTNoteIdx_eq_some_spec hf
+  exact List.mem_map.2 ⟨nt', List.mem_of_getElem? hget, rfl⟩
 
 private theorem not_mem_ids_noteOf_eq_none {n : ℕ} {s : ACTState n} {c : Fin (n + 1)}
     {noteId : ℕ} {ctx : List Bool} (h : noteId ∉ s.notes.map ACTNote.id) :
     s.noteOf c noteId ctx = none := by
-  dsimp only [ACTState.noteOf, findACTNoteIdx]
-  cases hf : List.find? _ s.notes.zipIdx with
+  cases hn : s.noteOf c noteId ctx with
   | none => rfl
-  | some p =>
-    have hpred := List.find?_some hf
-    have hmem := List.fst_mem_of_mem_zipIdx (List.mem_of_find?_eq_some hf)
-    simp only [Bool.and_eq_true, beq_iff_eq] at hpred
-    exact False.elim (h (List.mem_map.2 ⟨p.1, hmem, hpred.1.1⟩))
+  | some nt => exact False.elim (h (noteOf_eq_some_mem_ids hn))
 
 /-! ### Passive invariant monitor for `fact` -/
 
@@ -600,122 +573,6 @@ range bounds, handle uniqueness, or single-use `deliverSpend` consumption. -/
   onInput := fun i x => StateT.mk fun st => pure (factMonitorOnInput maxCredit ctxBound i x st)
   onBackdoor := fun q => StateT.mk fun st => pure (factMonitorOnBackdoor maxCredit q st)
 
-private theorem closeEval_corruptRouter_factMonitor_map {n : ℕ}
-    (maxCredit ctxBound : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin (n + 1)))
-    (q : RoutedNetQ (n + 1) ACTInput ACTBackQ) (st : ACTMonitorState n) :
-    (closeEval (((corruptRouter C ((factMonitor n maxCredit ctxBound).toProtocol κ C)).handle
-        (.inr q)).run st)).map (fun (r, st') => (r, st'.act)) =
-      closeEval (((corruptRouter C ((fact n maxCredit ctxBound).toProtocol κ C)).handle
-        (.inr q)).run st.act) := by
-  rcases q with ⟨j, x⟩ | bq
-  · by_cases hj : j ∈ C
-    · have hL : closeEval (((corruptRouter C ((factMonitor n maxCredit ctxBound).toProtocol κ
-          C)).handle (.inr (.inl (j, x)))).run st) =
-        PMF.pure (let p := factMonitorOnInput maxCredit ctxBound j x st; (.inl p.1, p.2)) := by
-        rw [corruptRouter_handle_inr_inl_of_mem _ _ hj]
-        change closeEval ((fun p => (Sum.inl p.1, p.2)) <$>
-          ProbOracleComp.sample (pure (factMonitorOnInput maxCredit ctxBound j x st))) = _
-        uc_norm
-      have hR : closeEval (((corruptRouter C
-          ((fact n maxCredit ctxBound).toProtocol κ C)).handle (.inr (.inl (j, x)))).run st.act) =
-        PMF.pure (let p := factOnInput maxCredit ctxBound j x st.act; (.inl p.1, p.2)) := by
-        rw [corruptRouter_handle_inr_inl_of_mem _ _ hj]
-        change closeEval ((fun p => (Sum.inl p.1, p.2)) <$>
-          ProbOracleComp.sample (pure (factOnInput maxCredit ctxBound j x st.act))) = _
-        uc_norm
-      rw [hL, hR]
-      dsimp only [factMonitorOnInput]
-      uc_norm
-    · rw [corruptRouter_handle_inr_inl_of_notMem _ _ hj,
-        corruptRouter_handle_inr_inl_of_notMem _ _ hj]
-      uc_norm
-  · have hL : closeEval (((corruptRouter C
-        ((factMonitor n maxCredit ctxBound).toProtocol κ C)).handle (.inr (.inr bq))).run st) =
-      PMF.pure (let p := factMonitorOnBackdoor maxCredit bq st; (.inr p.1, p.2)) := by
-      rw [corruptRouter_handle_inr_inr]
-      change closeEval ((fun p => (Sum.inr p.1, p.2)) <$>
-        ProbOracleComp.sample (pure (factMonitorOnBackdoor maxCredit bq st))) = _
-      uc_norm
-    have hR : closeEval (((corruptRouter C
-        ((fact n maxCredit ctxBound).toProtocol κ C)).handle (.inr (.inr bq))).run st.act) =
-      PMF.pure (let p := factOnBackdoor maxCredit bq st.act; (.inr p.1, p.2)) := by
-      rw [corruptRouter_handle_inr_inr]
-      change closeEval ((fun p => (Sum.inr p.1, p.2)) <$>
-        ProbOracleComp.sample (pure (factOnBackdoor maxCredit bq st.act))) = _
-      uc_norm
-    rw [hL, hR]
-    dsimp only [factMonitorOnBackdoor]
-    uc_norm
-
-private theorem closeEval_execMachine_factMonitor_map {n : ℕ}
-    (maxCredit ctxBound : ℕ → ℕ) {AdvQ AdvR : Type}
-    (A : ExecAdversary (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n) AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin (n + 1))) (q : (Fin (n + 1) × ACTInput) ⊕ AdvQ)
-    (st : (execMachine (factMonitor n maxCredit ctxBound).toProtocol A κ C).State) :
-    (closeEval (((execMachine (factMonitor n maxCredit ctxBound).toProtocol A κ C).handle q).run
-        st)).map (fun (r, st') => (r, (st'.1, st'.2.act))) =
-      closeEval (((execMachine (fact n maxCredit ctxBound).toProtocol A κ C).handle q).run
-        (st.1, st.2.act)) := by
-  let stF : (execMachine (fact n maxCredit ctxBound).toProtocol A κ C).State := (st.1, st.2.act)
-  change (closeEval (((execMachine (factMonitor n maxCredit ctxBound).toProtocol A κ C).handle
-      q).run st)).map (fun (r, st') => (r, (st'.1, st'.2.act))) =
-    closeEval (((execMachine (fact n maxCredit ctxBound).toProtocol A κ C).handle q).run stF)
-  rcases q with ⟨i, x⟩ | aq
-  · by_cases hi : i ∈ C
-    · have hL : closeEval (((execMachine (factMonitor n maxCredit ctxBound).toProtocol A κ C).handle
-          (.inl (i, x))).run st) = PMF.pure (none, (st.1, st.2)) := by
-        rw [execMachine_handle_inl_of_mem _ A κ C hi]
-        uc_norm
-      have hR : closeEval (((execMachine (fact n maxCredit ctxBound).toProtocol A κ C).handle
-          (.inl (i, x))).run stF) = PMF.pure (none, stF) := by
-        rw [execMachine_handle_inl_of_mem _ A κ C hi]
-        uc_norm
-      rw [hL, hR]
-      uc_norm
-    · have hL : closeEval (((execMachine (factMonitor n maxCredit ctxBound).toProtocol A κ C).handle
-          (.inl (i, x))).run st) = PMF.pure
-          (let p := factMonitorOnInput maxCredit ctxBound i x st.2; (p.1, (st.1, p.2))) := by
-        rw [execMachine_handle_inl_of_notMem _ A κ C hi]
-        dsimp only [factMonitor, IdealFunctionality.toProtocol, StateT.run, StateT.mk]
-        simp only [closeEval_map, closeEval_sample, ProbComp.eval_pure]
-        uc_norm
-      have hR : closeEval (((execMachine (fact n maxCredit ctxBound).toProtocol A κ C).handle
-          (.inl (i, x))).run stF) = PMF.pure
-          (let p := factOnInput maxCredit ctxBound i x st.2.act; (p.1, (st.1, p.2))) := by
-        rw [execMachine_handle_inl_of_notMem _ A κ C hi]
-        dsimp only [fact, IdealFunctionality.toProtocol, StateT.run, StateT.mk]
-        simp only [closeEval_map, closeEval_sample, ProbComp.eval_pure]
-        uc_norm
-      rw [hL, hR]
-      dsimp only [factMonitorOnInput]
-      uc_norm
-  · have hL : closeEval (((execMachine (factMonitor n maxCredit ctxBound).toProtocol A κ C).handle
-        (.inr aq)).run st) =
-      (ProbOracleComp.runWith
-        (fun q' t => closeEval (((corruptRouter C
-          ((factMonitor n maxCredit ctxBound).toProtocol κ C)).handle (.inr q')).run t))
-        (((A κ C).handle aq).run st.1) st.2).map
-          (fun ((ra, sA'), sP') => (ra, (sA', sP'))) := by
-      rw [execMachine_handle_inr, closeEval_map, closeEval_runFrom_liftNet]
-    have hR : closeEval (((execMachine (fact n maxCredit ctxBound).toProtocol A κ C).handle
-        (.inr aq)).run stF) =
-      (ProbOracleComp.runWith
-        (fun q' t => closeEval (((corruptRouter C
-          ((fact n maxCredit ctxBound).toProtocol κ C)).handle (.inr q')).run t))
-        (((A κ C).handle aq).run st.1) st.2.act).map
-          (fun ((ra, sA'), sP') => (ra, (sA', sP'))) := by
-      rw [execMachine_handle_inr, closeEval_map, closeEval_runFrom_liftNet]
-    rw [hL, hR, PMF.map_comp]
-    have hstep := ProbOracleComp.runWith_map_state
-      (fun q' t => closeEval (((corruptRouter C
-        ((factMonitor n maxCredit ctxBound).toProtocol κ C)).handle (.inr q')).run t))
-      (fun q' t => closeEval (((corruptRouter C
-        ((fact n maxCredit ctxBound).toProtocol κ C)).handle (.inr q')).run t))
-      ACTMonitorState.act (closeEval_corruptRouter_factMonitor_map maxCredit ctxBound κ C)
-      (((A κ C).handle aq).run st.1) st.2
-    rw [← hstep]
-    uc_norm
-
 /-- Exact execution equivalence between the passive monitor `factMonitor` and `fact` for all
 adversaries `A`, corruption sets `C`, environments `Z`, security parameters `κ`, and inputs `z`. -/
 theorem eval_exec_factMonitor_eq_fact {n : ℕ} (maxCredit ctxBound : ℕ → ℕ) {AdvQ AdvR : Type}
@@ -724,37 +581,40 @@ theorem eval_exec_factMonitor_eq_fact {n : ℕ} (maxCredit ctxBound : ℕ → �
     (κ : ℕ) (z : List Bool) :
     (exec (factMonitor n maxCredit ctxBound).toProtocol A C Z κ z).eval =
       (exec (fact n maxCredit ctxBound).toProtocol A C Z κ z).eval := by
+  let M₁ := execMachine (fact n maxCredit ctxBound).toProtocol A κ C
+  let M₂ := execMachine (factMonitor n maxCredit ctxBound).toProtocol A κ C
+  let f : M₂.State → M₁.State := fun s => (s.1, s.2.act)
+  have hinit : f <$> M₂.init = M₁.init := by
+    dsimp only [f, M₁, M₂, execMachine, Machine.comp, liftAdversary, Machine.liftRight,
+      corruptRouter, factMonitor, fact, IdealFunctionality.toProtocol]
+    simp only [map_bind, pure_bind]
+    rfl
+  have hCorrupt : ∀ q₀ s₀,
+      ((corruptRouter C ((fact n maxCredit ctxBound).toProtocol κ C)).handle q₀).run s₀.act =
+        Prod.map _root_.id ACTMonitorState.act <$>
+          ((corruptRouter C ((factMonitor n maxCredit ctxBound).toProtocol κ C)).handle q₀).run
+            s₀ :=
+    handle_corruptRouter_map_state C
+      ((fact n maxCredit ctxBound).toProtocol κ C)
+      ((factMonitor n maxCredit ctxBound).toProtocol κ C)
+      ACTMonitorState.act fun q₀ s₀ => by
+        rcases q₀ with ⟨j, x⟩ | bq <;>
+        · change ProbOracleComp.sample (pure _) =
+              Prod.map _root_.id ACTMonitorState.act <$> ProbOracleComp.sample (pure _)
+          rw [ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, map_pure]
+          rfl
+  have hstep : ∀ q s, (M₁.handle q).run (f s) = Prod.map _root_.id f <$> (M₂.handle q).run s :=
+    Machine.comp_handle_map_state (liftAdversary (A κ C))
+      (corruptRouter C ((fact n maxCredit ctxBound).toProtocol κ C))
+      (corruptRouter C ((factMonitor n maxCredit ctxBound).toProtocol κ C))
+      ACTMonitorState.act hCorrupt
   dsimp only [exec]
-  rw [Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval]
-  have hinit1 : (execMachine (factMonitor n maxCredit ctxBound).toProtocol A κ C).init.eval =
-      ((A κ C).init.eval).map fun sA =>
-        ((sA, { act := ({ secParam := κ, corrupt := C } : ACTState n) }) :
-          (execMachine (factMonitor n maxCredit ctxBound).toProtocol A κ C).State) := by
-    simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-      factMonitor, IdealFunctionality.toProtocol, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.pure_bind]
-    rfl
-  have hinit2 : (execMachine (fact n maxCredit ctxBound).toProtocol A κ C).init.eval =
-      ((A κ C).init.eval).map fun sA =>
-        ((sA, ({ secParam := κ, corrupt := C } : ACTState n)) :
-          (execMachine (fact n maxCredit ctxBound).toProtocol A κ C).State) := by
-    simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-      fact, IdealFunctionality.toProtocol, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.pure_bind]
-    rfl
-  rw [hinit1, hinit2]
-  uc_norm [PMF.bind_map, Machine.closeEval_runFrom]
-  congr 1
-  funext sA
-  have hrun := ProbOracleComp.runWith_map_state
-    (fun q t => closeEval
-      (((execMachine (factMonitor n maxCredit ctxBound).toProtocol A κ C).handle q).run t))
-    (fun q t => closeEval
-      (((execMachine (fact n maxCredit ctxBound).toProtocol A κ C).handle q).run t))
-    (fun st => (st.1, st.2.act))
-    (closeEval_execMachine_factMonitor_map maxCredit ctxBound A κ C)
-    (Z κ z) (sA, { act := ({ secParam := κ, corrupt := C } : ACTState n) })
-  uc_norm [← hrun, PMF.map_comp]
+  rw [Machine.eval_run_eq_bind_closeEval M₂, Machine.eval_run_eq_bind_closeEval M₁, ← hinit,
+    ProbComp.eval_map, PMF.bind_map]
+  congr 1 with s
+  dsimp only [Function.comp_apply]
+  rw [Machine.runFrom_map_state M₁ M₂ f hstep, closeEval_map, PMF.map_comp]
+  rfl
 
 /-- Zero distinguishing advantage between `factMonitor` and `fact` over arbitrary `{Resource}`
 and `Within` in `Game.IndistinguishableWithin`. -/
@@ -818,25 +678,21 @@ private theorem deliverSpendConsumed_of_inv {n : ℕ} {maxCredit : ℕ → ℕ} 
         cases refund? with
         | none => simp
         | some r =>
+          have hlt : sid < s.spendReqs.length := (List.getElem?_eq_some_iff.1 hreq).1
           dsimp only [ACTState.settleSpend]
           rcases Option.eq_none_or_eq_some
               (findACTNoteIdx s.notes noteId (actOwnerOf s.corrupt client) ctx) with
             hfn | ⟨⟨old, idx⟩, hfn⟩
-          · have hlt : sid < s.spendReqs.length := (List.getElem?_eq_some_iff.1 hreq).1
-            simp [hfn, List.getElem?_set_self hlt]
+          · simp [hfn, List.getElem?_set_self hlt]
           · by_cases hcan : old.canSpend (maxCredit s.secParam) debit = true <;>
               by_cases hr : r < maxCredit s.secParam
             · have hcons := h.deliverSpend_consumes_note hreq hfn hcan hr
-              have hlt : sid < s.spendReqs.length := (List.getElem?_eq_some_iff.1 hreq).1
               simp only [factOnBackdoor, hreq, ACTState.settleSpend, hfn, hcan, hr, decide_true,
                 Bool.and_self, ↓reduceIte, List.getElem?_set_self hlt, decide_eq_true_eq] at hcons ⊢
               exact hcons.1
-            · have hlt : sid < s.spendReqs.length := (List.getElem?_eq_some_iff.1 hreq).1
-              simp [hfn, hr, List.getElem?_set_self hlt]
-            · have hlt : sid < s.spendReqs.length := (List.getElem?_eq_some_iff.1 hreq).1
-              simp [hfn, hcan, List.getElem?_set_self hlt]
-            · have hlt : sid < s.spendReqs.length := (List.getElem?_eq_some_iff.1 hreq).1
-              simp [hfn, hcan, hr, List.getElem?_set_self hlt]
+            · simp [hfn, hr, List.getElem?_set_self hlt]
+            · simp [hfn, hcan, List.getElem?_set_self hlt]
+            · simp [hfn, hcan, hr, List.getElem?_set_self hlt]
 
 /-- Concrete monitoring game running an arbitrary environment program against `factMonitor` and
 returning whether any invariant violation occurred. -/
@@ -856,11 +712,11 @@ private theorem factMonitor_preserves_safe {n : ℕ} (maxCredit ctxBound : ℕ �
     (prog : ProbOracleComp (actExecSpec n AdvQ AdvR) α)
     {st₀ : (execMachine (factMonitor n maxCredit ctxBound).toProtocol A κ C).State}
     (hs : st₀.2.act.Inv maxCredit ∧ st₀.2.violated = false)
-    {x : α × (execMachine (factMonitor n maxCredit ctxBound).toProtocol A κ C).State}
-    (hx : x ∈ (closeEval
+    {a : α} {stFin : (execMachine (factMonitor n maxCredit ctxBound).toProtocol A κ C).State}
+    (hx : (a, stFin) ∈ (closeEval
       ((execMachine (factMonitor n maxCredit ctxBound).toProtocol A κ C).runFrom
         prog st₀)).support) :
-    x.2.2.act.Inv maxCredit ∧ x.2.2.violated = false := by
+    stFin.2.act.Inv maxCredit ∧ stFin.2.violated = false := by
   refine execMachine_pureIdeal_preserves (factMonitor n maxCredit ctxBound)
     (factMonitorOnInput maxCredit ctxBound) (factMonitorOnBackdoor maxCredit)
     (fun _ _ _ => rfl) (fun _ _ => rfl) A κ C
@@ -881,7 +737,7 @@ theorem factMonitorGame_eq_pure_false {n : ℕ} (maxCredit ctxBound : ℕ → �
     (prog : ℕ → List Bool → ProbOracleComp (actExecSpec n AdvQ AdvR) Unit) (κ : ℕ) :
     factMonitorGame maxCredit ctxBound A C z prog κ = PMF.pure false := by
   dsimp only [factMonitorGame]
-  refine Probability.PMF.map_eq_pure_iff.mpr fun p hp => ?_
+  refine Probability.PMF.map_eq_pure_iff.mpr fun ⟨_, stFin⟩ hp => ?_
   rw [closeEval_bind, PMF.mem_support_bind_iff] at hp
   rcases hp with ⟨st₀, hst₀, hprog⟩
   rw [closeEval_sample] at hst₀
@@ -909,33 +765,51 @@ theorem factMonitor_safety_succWithin {n : ℕ} (maxCredit ctxBound : ℕ → �
   simp only [Game.succProbability, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
     ENNReal.toNNReal_zero, le_refl]
 
-/-! ### Concrete double-spend prevention and `factNoConsume` separation -/
+/-! ### Concrete sequential post-finalization double-spend prevention -/
 
-/-- Adaptive two-stage UC double-spend adversary attempting to settle two accepted spends for the
-same `noteId` via honest client `c`. -/
+/-- First and second spend parameters committed upfront by `ACTDoubleSpendAdv.prep` before
+sequential settlement. -/
+structure ACTDoubleSpendParams : Type where
+  /-- Handle of the target note in both spend attempts. -/
+  noteId : ℕ
+  /-- Context byte string for the first spend request. -/
+  ctx₁ : List Bool
+  /-- Debit amount for the first spend request. -/
+  debit₁ : ℕ
+  /-- Context byte string for the second spend request. -/
+  ctx₂ : List Bool
+  /-- Debit amount for the second spend request. -/
+  debit₂ : ℕ
+
+/-- Three-phase UC adversary for the sequential post-finalization re-spending experiment around
+client `c`, committing `(noteId, ctx₁, debit₁, ctx₂, debit₂)` upfront in `prep` before driving
+settlement of `sid₁` and `sid₂`. -/
 structure ACTDoubleSpendAdv (n : ℕ) (AdvQ AdvR : Type) : Type where
   /-- Phase 1: interact with the protocol and output `(noteId, ctx₁, debit₁, ctx₂, debit₂)`. -/
-  prep : ℕ → List Bool →
-    ProbOracleComp (actExecSpec n AdvQ AdvR) (ℕ × List Bool × ℕ × List Bool × ℕ)
+  prep : ℕ → List Bool → ProbOracleComp (actExecSpec n AdvQ AdvR) ACTDoubleSpendParams
   /-- Phase 2: settle or manipulate the first spend request `sid₁`. -/
   settle₁ : ℕ → List Bool → ℕ → ProbOracleComp (actExecSpec n AdvQ AdvR) Unit
   /-- Phase 3: settle or manipulate the second spend request `sid₂`. -/
   settle₂ : ℕ → List Bool → ℕ → ProbOracleComp (actExecSpec n AdvQ AdvR) Unit
 
-/-- UC double-spend experiment around client `c`: `c` issues two spend requests for the same
-`noteId`, lets `adv` drive settlement of each, and succeeds iff both finalize with `some _`. -/
+/-- Sequential post-finalization UC double-spend experiment around client `c`: `c` submits the
+first spend request from `adv.prep`, lets `adv.settle₁` run, polls `sid₁` until it finalizes with
+`some _`, and only then issues the second `.spendReq` for the same `noteId`, succeeding iff both
+finalize with `some _`. When `c ∈ C ∨ c = 0`, `.spendReq` returns `none` and the experiment outputs
+`false` trivially. Concurrent overlapping `.spendReq` calls and multi-client spends are not modeled
+by this game. -/
 @[expose] def actDoubleSpendProgram {n : ℕ} {AdvQ AdvR : Type} (c : Fin (n + 1)) (κ : ℕ)
     (z : List Bool) (adv : ACTDoubleSpendAdv n AdvQ AdvR) :
     ProbOracleComp (actExecSpec n AdvQ AdvR) Bool := do
-  let (noteId, ctx₁, debit₁, ctx₂, debit₂) ← adv.prep κ z
-  let out₁ ← queryParty c (.spendReq noteId ctx₁ debit₁)
+  let params ← adv.prep κ z
+  let out₁ ← queryParty c (.spendReq params.noteId params.ctx₁ params.debit₁)
   match out₁ with
   | some (.spendId sid₁) =>
     adv.settle₁ κ z sid₁
     let res₁ ← queryParty c (.pollSpend sid₁)
     match res₁ with
     | some (.spendResult (some _)) =>
-      let out₂ ← queryParty c (.spendReq noteId ctx₂ debit₂)
+      let out₂ ← queryParty c (.spendReq params.noteId params.ctx₂ params.debit₂)
       match out₂ with
       | some (.spendId sid₂) =>
         adv.settle₂ κ z sid₂
@@ -947,7 +821,8 @@ structure ACTDoubleSpendAdv (n : ℕ) (AdvQ AdvR : Type) : Type where
     | _ => return false
   | _ => return false
 
-/-- Evaluated UC double-spend game for an arbitrary ACT protocol `π`. -/
+/-- Evaluated sequential post-finalization UC double-spend game for an arbitrary ACT protocol
+`π`. -/
 @[expose] noncomputable def actDoubleSpendGame {n : ℕ} {AdvQ AdvR : Type}
     (π : ACTProtocol n)
     (A : ExecAdversary (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n) AdvQ AdvR)
@@ -955,21 +830,23 @@ structure ACTDoubleSpendAdv (n : ℕ) (AdvQ AdvR : Type) : Type where
     (adv : ACTDoubleSpendAdv n AdvQ AdvR) (κ : ℕ) : Game :=
   ((execMachine π A κ C).run (actDoubleSpendProgram c κ z adv)).eval
 
+private def DoubleSpendSidOk {n : ℕ} (noteId : ℕ) (c : Fin (n + 1)) (s : ACTState n) :
+    Option (ACTSpendEntry n) → Prop
+  | some { phase := .pending nd _ _, client := c' }
+  | some { phase := .decided _ nd _ _, client := c' } => nd = noteId ∧ c' = c
+  | some { phase := .finalized none, client := c' } => c' = c
+  | some { phase := .finalized (some _), client := c' } =>
+    c' = c ∧ noteId ∉ s.notes.map ACTNote.id
+  | none => False
+
 private def DoubleSpendTrack {n : ℕ} (maxCredit : ℕ → ℕ) (noteId sid₁ : ℕ)
-    (c : Fin (n + 1)) (ctx₁ : List Bool) (debit₁ : ℕ) (s : ACTState n) : Prop :=
+    (c : Fin (n + 1)) (s : ACTState n) : Prop :=
   s.Inv maxCredit ∧
     (∀ r, noteId = 2 * r →
       ∃ e nid?, s.issueReqs[r]? = some e ∧ e.phase = .finalized nid?) ∧
     (∀ k, noteId = 2 * k + 1 →
       ∃ e res?, s.spendReqs[k]? = some e ∧ e.phase = .finalized res?) ∧
-    ((s.spendReqs[sid₁]? =
-        some { phase := .pending noteId ctx₁ debit₁, client := c } ∨
-      (∃ refund?, s.spendReqs[sid₁]? =
-        some { phase := .decided refund? noteId ctx₁ debit₁, client := c }) ∨
-      s.spendReqs[sid₁]? = some { phase := .finalized none, client := c }) ∨
-     (∃ res, s.spendReqs[sid₁]? =
-        some { phase := .finalized (some res), client := c } ∧
-        noteId ∉ s.notes.map ACTNote.id))
+    DoubleSpendSidOk noteId c s s.spendReqs[sid₁]?
 
 private theorem doubleSpend_ids_step {n noteId : ℕ} {s s' : ACTState n}
     (hC : ACTCoreStepInv s s')
@@ -984,67 +861,57 @@ private theorem doubleSpend_ids_step {n noteId : ℕ} {s s' : ACTState n}
    fun k hk => (hChgFin k hk).elim fun e ⟨r?, he, hph⟩ => ⟨e, r?, hC.spendFinalized he hph, hph⟩⟩
 
 private theorem doubleSpendTrack_onInput {n : ℕ} {maxCredit ctxBound : ℕ → ℕ}
-    {noteId sid₁ : ℕ} {c : Fin (n + 1)} {ctx₁ : List Bool} {debit₁ : ℕ}
-    (j : Fin (n + 1)) (x : ACTInput) (s : ACTState n)
-    (hs : DoubleSpendTrack maxCredit noteId sid₁ c ctx₁ debit₁ s) :
-    DoubleSpendTrack maxCredit noteId sid₁ c ctx₁ debit₁
-      (factOnInput maxCredit ctxBound j x s).2 := by
+    {noteId sid₁ : ℕ} {c : Fin (n + 1)} (j : Fin (n + 1)) (x : ACTInput) (s : ACTState n)
+    (hs : DoubleSpendTrack maxCredit noteId sid₁ c s) :
+    DoubleSpendTrack maxCredit noteId sid₁ c (factOnInput maxCredit ctxBound j x s).2 := by
   rcases hs with ⟨hInv, hIssFin, hChgFin, hSid⟩
   by_cases hj : j = 0
   · subst hj
     have hS := factOnInput_step_inv_zero maxCredit ctxBound x s
     have ⟨hIss', hChg'⟩ := doubleSpend_ids_step hS.core hIssFin hChgFin
     refine ⟨hInv.onInput 0 x, hIss', hChg', ?_⟩
-    rw [hS.notes_eq]
-    rcases hSid with (hP | ⟨rf, hD⟩ | hF) | ⟨res, hF, hNot⟩
-    · exact (hS.spendPending sid₁ noteId ctx₁ debit₁ c hP).elim (fun h => Or.inl (Or.inl h))
-        fun ⟨rf?, h⟩ => Or.inl (Or.inr (Or.inl ⟨rf?, h⟩))
-    · exact Or.inl (Or.inr (Or.inl ⟨rf, hS.spendNonPending sid₁
-        (fun _ _ _ _ h => by cases Option.some.inj (hD.symm.trans h)) ▸ hD⟩))
-    · exact Or.inl (Or.inr (Or.inr (hS.spendNonPending sid₁
-        (fun _ _ _ _ h => by cases Option.some.inj (hF.symm.trans h)) ▸ hF)))
-    · exact Or.inr ⟨res, hS.spendNonPending sid₁
-        (fun _ _ _ _ h => by cases Option.some.inj (hF.symm.trans h)) ▸ hF, hNot⟩
+    cases hreq : s.spendReqs[sid₁]? with
+    | none => simp [hreq, DoubleSpendSidOk] at hSid
+    | some e =>
+      rcases e with ⟨ph, c'⟩
+      simp only [hreq, DoubleSpendSidOk] at hSid
+      cases ph with
+      | pending nd ct db =>
+        obtain ⟨rfl, hc'⟩ := hSid
+        subst c'
+        rcases hS.spendPending sid₁ nd ct db c hreq with h | ⟨rf?, h⟩
+        · simp [DoubleSpendSidOk, h]
+        · simp [DoubleSpendSidOk, h]
+      | decided _ _ _ _ | finalized _ =>
+        have hnp := hS.spendNonPending sid₁
+          (fun _ _ _ _ h => by cases Option.some.inj (hreq.symm.trans h))
+        rw [hnp, hreq, DoubleSpendSidOk.eq_def] at *
+        simpa [hreq, hS.notes_eq, DoubleSpendSidOk] using hSid
   · have hS := factOnInput_step_inv_pos maxCredit ctxBound hj x s
     have hlt : sid₁ < s.spendReqs.length := by
-      rcases hSid with (h | ⟨_, h⟩ | h) | ⟨_, h, _⟩ <;> exact (List.getElem?_eq_some_iff.1 h).1
+      cases hreq : s.spendReqs[sid₁]? with
+      | none => simp [hreq, DoubleSpendSidOk] at hSid
+      | some _ => exact (List.getElem?_eq_some_iff.1 hreq).1
     have ⟨hIss', hChg'⟩ := doubleSpend_ids_step hS.core hIssFin hChgFin
-    exact ⟨hInv.onInput j x, hIss', hChg',
-      hS.notes_eq ▸ hS.spendReqs_eq_of_lt sid₁ hlt ▸ hSid⟩
+    refine ⟨hInv.onInput j x, hIss', hChg', ?_⟩
+    rw [hS.spendReqs_eq_of_lt sid₁ hlt]
+    cases hreq : s.spendReqs[sid₁]? with
+    | none => simp [hreq, DoubleSpendSidOk] at hSid
+    | some e =>
+      rcases e with ⟨ph, c'⟩
+      cases ph <;> simpa [hreq, hS.notes_eq, DoubleSpendSidOk] using hSid
 
 private theorem doubleSpendTrack_onBackdoor {n : ℕ} {maxCredit : ℕ → ℕ}
-    {noteId sid₁ : ℕ} {c : Fin (n + 1)} {ctx₁ : List Bool} {debit₁ : ℕ}
-    (q : ACTBackQ) (s : ACTState n)
-    (hs : DoubleSpendTrack maxCredit noteId sid₁ c ctx₁ debit₁ s) :
-    DoubleSpendTrack maxCredit noteId sid₁ c ctx₁ debit₁ (factOnBackdoor maxCredit q s).2 := by
+    {noteId sid₁ : ℕ} {c : Fin (n + 1)} (q : ACTBackQ) (s : ACTState n)
+    (hs : DoubleSpendTrack maxCredit noteId sid₁ c s) :
+    DoubleSpendTrack maxCredit noteId sid₁ c (factOnBackdoor maxCredit q s).2 := by
   rcases hs with ⟨hInv, hIssFin, hChgFin, hSid⟩
   have hS := factOnBackdoor_step_inv maxCredit q s
   have ⟨hIss', hChg'⟩ := doubleSpend_ids_step hS.core hIssFin hChgFin
   refine ⟨hInv.onBackdoor q, hIss', hChg', ?_⟩
-  rcases hSid with hL | ⟨res, hF, hNot⟩
-  · by_cases hq : q = .deliverSpend sid₁
-    · subst q
-      rcases hL with hP | ⟨rf, hD⟩ | hF
-      · exact Or.inl (Or.inl (by simp [factOnBackdoor, hP]))
-      · have hlt : sid₁ < s.spendReqs.length := (List.getElem?_eq_some_iff.1 hD).1
-        cases rf with
-        | none => exact Or.inl (Or.inr (Or.inr (by
-            simp [factOnBackdoor, hD, ACTState.settleSpend, List.getElem?_set_self hlt])))
-        | some r =>
-          simp only [factOnBackdoor, hD, ACTState.settleSpend]
-          cases hfind : findACTNoteIdx s.notes noteId (actOwnerOf s.corrupt c) ctx₁ with
-          | none => exact Or.inl (Or.inr (Or.inr (by simp [List.getElem?_set_self hlt])))
-          | some p =>
-            rcases p with ⟨old, _⟩
-            by_cases hcan : old.canSpend (maxCredit s.secParam) debit₁ = true <;>
-              by_cases hr : r < maxCredit s.secParam
-            · have hcons := hInv.deliverSpend_consumes_note hD hfind hcan hr
-              exact Or.inr ⟨{ noteId := 2 * sid₁ + 1, refund := r }, by simp [hcan, hr, hlt],
-                by simpa [factOnBackdoor, hD, ACTState.settleSpend, hfind, hcan, hr] using hcons.1⟩
-            all_goals exact Or.inl (Or.inr (Or.inr (by simp [hcan, hr, hlt])))
-      · exact Or.inl (Or.inr (Or.inr (by simp [factOnBackdoor, hF])))
-    · exact Or.inl (hS.spendReqs_eq_of_ne sid₁ hq ▸ hL)
-  · refine Or.inr ⟨res, hS.core.spendFinalized hF rfl, fun hMem => ?_⟩
+  have hDead : noteId ∉ s.notes.map ACTNote.id →
+      noteId ∉ (factOnBackdoor maxCredit q s).2.notes.map ACTNote.id := by
+    intro hNot hMem
     rcases factOnBackdoor_mem_notes_id_of maxCredit q s hMem with
       hOld | ⟨reqId, _, _, _, _, rfl, hri, hph⟩ | ⟨sid', _, _, _, _, _, _, _, rfl, hrs, hph, _⟩
     · exact hNot hOld
@@ -1054,6 +921,49 @@ private theorem doubleSpendTrack_onBackdoor {n : ℕ} {maxCredit : ℕ → ℕ}
     · exact (hChgFin sid' rfl).elim fun e ⟨_, he, hfin⟩ => by
         cases hph.symm.trans ((congrArg ACTSpendEntry.phase
           (Option.some.inj (hrs.symm.trans he))).trans hfin)
+  by_cases hq : q = .deliverSpend sid₁
+  · subst q
+    cases hreq : s.spendReqs[sid₁]? with
+    | none => simp [hreq, DoubleSpendSidOk] at hSid
+    | some e =>
+      rcases e with ⟨ph, c'⟩
+      simp only [hreq, DoubleSpendSidOk] at hSid
+      cases ph with
+      | pending _ _ _ => simp [factOnBackdoor, hreq, DoubleSpendSidOk, hSid]
+      | finalized rf? =>
+        cases rf? <;> simpa [factOnBackdoor, hreq, DoubleSpendSidOk] using hSid
+      | decided rf nd ct db =>
+        obtain ⟨rfl, hc'⟩ := hSid
+        subst c'
+        have hlt : sid₁ < s.spendReqs.length := (List.getElem?_eq_some_iff.1 hreq).1
+        cases rf with
+        | none => simp [factOnBackdoor, hreq, ACTState.settleSpend, DoubleSpendSidOk,
+            List.getElem?_set_self hlt]
+        | some r =>
+          simp only [factOnBackdoor, hreq, ACTState.settleSpend]
+          cases hfind : findACTNoteIdx s.notes nd (actOwnerOf s.corrupt c) ct with
+          | none => simp [DoubleSpendSidOk, List.getElem?_set_self hlt]
+          | some p =>
+            by_cases hcond :
+                p.1.canSpend (maxCredit s.secParam) db = true ∧ r < maxCredit s.secParam
+            · have hcons := hInv.deliverSpend_consumes_note hreq hfind hcond.1 hcond.2
+              simp only [hcond.1, hcond.2, decide_true, Bool.and_self, ↓reduceIte,
+                List.getElem?_set_self hlt, DoubleSpendSidOk, true_and]
+              simpa [factOnBackdoor, hreq, ACTState.settleSpend, hfind, hcond.1, hcond.2] using
+                hcons.1
+            · simp [Bool.and_eq_true, hcond, DoubleSpendSidOk, List.getElem?_set_self hlt]
+  · rw [hS.spendReqs_eq_of_ne sid₁ hq]
+    cases hreq : s.spendReqs[sid₁]? with
+    | none => simp [hreq, DoubleSpendSidOk] at hSid
+    | some e =>
+      rcases e with ⟨ph, c'⟩
+      simp only [hreq, DoubleSpendSidOk] at hSid ⊢
+      cases ph with
+      | pending _ _ _ | decided _ _ _ _ => exact hSid
+      | finalized rf? =>
+        cases rf? with
+        | none => exact hSid
+        | some _ => exact ⟨hSid.1, hDead hSid.2⟩
 
 private theorem spendReq_false_of_cont {n : ℕ} (maxCredit ctxBound : ℕ → ℕ) {AdvQ AdvR : Type}
     (A : ExecAdversary (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n) AdvQ AdvR)
@@ -1071,18 +981,18 @@ private theorem spendReq_false_of_cont {n : ℕ} (maxCredit ctxBound : ℕ → �
     (hkSome : c ∉ C → c ≠ 0 → ctx.length ≤ ctxBound st₁.2.secParam →
       ∀ nt, st₁.2.noteOf c noteId ctx = some nt →
       nt.canSpend (maxCredit st₁.2.secParam) debit = true →
-      ∀ (sid : ℕ) (st₂ : (execMachine (fact n maxCredit ctxBound).toProtocol A κ C).State),
-      sid = st₁.2.spendReqs.length →
+      ∀ st₂ : (execMachine (fact n maxCredit ctxBound).toProtocol A κ C).State,
       st₂ = (st₁.1, { st₁.2 with spendReqs := st₁.2.spendReqs ++
         [{ phase := .pending noteId ctx debit, client := c }] }) →
       (b, stFin) ∈ (closeEval ((execMachine (fact n maxCredit ctxBound).toProtocol A κ C).runFrom
-        (k (some (.spendId sid))) st₂)).support →
+        (k (some (.spendId st₁.2.spendReqs.length))) st₂)).support →
       b = false) : b = false := by
   rw [Machine.runFrom_bind, closeEval_bind, PMF.mem_support_bind_iff] at hb
   rcases hb with ⟨⟨out, st₂⟩, hsp, hafter⟩
   dsimp only at hafter
   by_cases hc : c ∈ C
-  · rw [runFrom_queryParty_mem_ideal _ A κ C hc, closeEval_pure, PMF.mem_support_pure_iff] at hsp
+  · rw [Machine.runFrom_query, execMachine_handle_inl_of_mem _ A κ C hc] at hsp
+    uc_norm [PMF.mem_support_pure_iff] at hsp
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj hsp
     exact hkNone _ hafter
   · rw [runFrom_queryParty_pure_ideal (fact n maxCredit ctxBound) (factOnInput maxCredit ctxBound)
@@ -1102,11 +1012,12 @@ private theorem spendReq_false_of_cont {n : ℕ} (maxCredit ctxBound : ℕ → �
         | some nt =>
           simp only [hnote] at hafter
           split_ifs at hafter with hcan
-          · exact hkSome hc hc0 (of_decide_eq_true hctx) nt hnote hcan _ _ rfl rfl hafter
+          · exact hkSome hc hc0 (of_decide_eq_true hctx) nt hnote hcan _ rfl hafter
           · exact hkNone _ hafter
       · exact hkNone _ hafter
 
-/-- Every supported outcome of `actDoubleSpendProgram` against `fact` is `false`. -/
+/-- Every supported outcome of the sequential post-finalization `actDoubleSpendProgram` against
+`fact` is `false`. -/
 theorem fact_doubleSpend_support_false {n : ℕ} (maxCredit ctxBound : ℕ → ℕ)
     {AdvQ AdvR : Type}
     (A : ExecAdversary (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n) AdvQ AdvR)
@@ -1118,46 +1029,64 @@ theorem fact_doubleSpend_support_false {n : ℕ} (maxCredit ctxBound : ℕ → �
     hb with ⟨st₀, hs₀, _, stFin, hprog⟩
   dsimp only [actDoubleSpendProgram] at hprog
   rw [Machine.runFrom_bind, closeEval_bind, PMF.mem_support_bind_iff] at hprog
-  rcases hprog with ⟨⟨⟨noteId, ctx₁, debit₁, ctx₂, debit₂⟩, st₁⟩, hprep, hafter₁⟩
+  rcases hprog with ⟨⟨params, st₁⟩, hprep, hafter₁⟩
   dsimp only at hafter₁
   have hInv₁ := execMachine_fact_inv maxCredit ctxBound A κ C (adv.prep κ z) hs₀ hprep
-  refine spendReq_false_of_cont maxCredit ctxBound A κ C c noteId ctx₁ debit₁ _ st₁ stFin hafter₁
-    (fun _ h => false_of_runFrom_pure_mem_support _ A κ C _ h)
-    fun hc hc0 hctx nt hnote hcan sid₁ st₂ hsid₁ hst₂ hcont₁ => ?_
+  refine spendReq_false_of_cont maxCredit ctxBound A κ C c params.noteId params.ctx₁ params.debit₁ _
+    st₁ stFin hafter₁ (fun _ h => false_of_runFrom_pure_mem_support _ A κ C _ h)
+    fun hc hc0 hctx nt hnote hcan st₂ hst₂ hcont₁ => ?_
   dsimp only at hcont₁
   rw [Machine.runFrom_bind, closeEval_bind, PMF.mem_support_bind_iff] at hcont₁
   rcases hcont₁ with ⟨⟨_, st₃⟩, hset₁, hpoll₁⟩
   dsimp only at hpoll₁
-  have hTrack₃ : DoubleSpendTrack maxCredit noteId sid₁ c ctx₁ debit₁ st₃.2 := by
+  have hTrack₃ : DoubleSpendTrack maxCredit params.noteId st₁.2.spendReqs.length c st₃.2 := by
     refine execMachine_pureIdeal_preserves (fact n maxCredit ctxBound)
       (factOnInput maxCredit ctxBound) (factOnBackdoor maxCredit) (fun _ _ _ => rfl)
-      (fun _ _ => rfl) A κ C (DoubleSpendTrack maxCredit noteId sid₁ c ctx₁ debit₁)
+      (fun _ _ => rfl) A κ C (DoubleSpendTrack maxCredit params.noteId st₁.2.spendReqs.length c)
       (doubleSpendTrack_onInput · · ·) (doubleSpendTrack_onBackdoor · ·)
-      (adv.settle₁ κ z sid₁) ?_ hset₁
-    rw [hst₂, hsid₁]
+      (adv.settle₁ κ z st₁.2.spendReqs.length) ?_ hset₁
+    rw [hst₂]
     exact ⟨by simpa [factOnInput, hc0, hctx, hnote, hcan] using
-        hInv₁.1.onInput (ctxBound := ctxBound) c (.spendReq noteId ctx₁ debit₁),
+        (hInv₁.1.onInput (ctxBound := ctxBound) c
+          (.spendReq params.noteId params.ctx₁ params.debit₁)),
       fun r hr => hInv₁.1.issuedFinalized r (hr ▸ noteOf_eq_some_mem_ids hnote),
       fun k hk => (hInv₁.1.changeFinalized k (hk ▸ noteOf_eq_some_mem_ids hnote)).elim fun e
         ⟨r?, he, hph⟩ => ⟨e, r?, by rw [List.getElem?_append_left
-          (List.getElem?_eq_some_iff.1 he).1, he], hph⟩, Or.inl (Or.inl (by simp))⟩
-  rw [Machine.runFrom_bind] at hpoll₁
-  rw [runFrom_queryParty_pure_ideal (fact n maxCredit ctxBound) (factOnInput maxCredit ctxBound)
-    (fun _ _ _ => rfl) A κ C hc (.pollSpend sid₁) st₃] at hpoll₁
+          (List.getElem?_eq_some_iff.1 he).1, he], hph⟩, by simp [DoubleSpendSidOk]⟩
+  rw [Machine.runFrom_bind, runFrom_queryParty_pure_ideal (fact n maxCredit ctxBound)
+    (factOnInput maxCredit ctxBound) (fun _ _ _ => rfl) A κ C hc
+    (.pollSpend st₁.2.spendReqs.length) st₃] at hpoll₁
   uc_norm at hpoll₁
   simp only [factOnInput, hc0, ↓reduceIte] at hpoll₁
-  rcases hTrack₃ with ⟨_, _, _, hL | ⟨res, hFinSome, hDead⟩⟩
-  · rcases hL with hL | ⟨_, hL⟩ | hL <;> exact false_of_runFrom_pure_mem_support _ A κ C _
-      (by simp only [hL, beq_self_eq_true, ↓reduceIte] at hpoll₁; exact hpoll₁)
-  · simp only [hFinSome, beq_self_eq_true, ↓reduceIte] at hpoll₁
-    exact spendReq_false_of_cont maxCredit ctxBound A κ C c noteId ctx₂ debit₂ _ _ stFin hpoll₁
-      (fun _ h => false_of_runFrom_pure_mem_support _ A κ C _ h)
-      fun _ _ _ _ hnote₂ _ _ _ _ _ _ => by
-        cases (not_mem_ids_noteOf_eq_none hDead).symm.trans hnote₂
+  rcases hTrack₃ with ⟨_, _, _, hSid⟩
+  cases hreq : st₃.2.spendReqs[st₁.2.spendReqs.length]? with
+  | none => simp [hreq, DoubleSpendSidOk] at hSid
+  | some e =>
+    rcases e with ⟨ph, c'⟩
+    simp only [hreq, DoubleSpendSidOk] at hSid
+    cases ph with
+    | pending _ _ _ | decided _ _ _ _ =>
+      simp only [hreq] at hpoll₁
+      exact false_of_runFrom_pure_mem_support _ A κ C _ hpoll₁
+    | finalized rf? =>
+      cases rf? with
+      | none =>
+        simp only [hreq, hSid, beq_self_eq_true, ↓reduceIte] at hpoll₁
+        exact false_of_runFrom_pure_mem_support _ A κ C _ hpoll₁
+      | some res =>
+        obtain ⟨hc', hDead⟩ := hSid
+        subst c'
+        simp only [hreq, beq_self_eq_true, ↓reduceIte] at hpoll₁
+        exact spendReq_false_of_cont maxCredit ctxBound A κ C c params.noteId params.ctx₂
+          params.debit₂ _ _ stFin hpoll₁
+          (fun _ h => false_of_runFrom_pure_mem_support _ A κ C _ h)
+          fun _ _ _ _ hnote₂ _ _ _ _ => by
+            cases (not_mem_ids_noteOf_eq_none hDead).symm.trans hnote₂
 
-/-- Unconditional zero double-spend error for `fact` in `Game.SuccWithin` over arbitrary
-adversaries `A`, corruption sets `C`, clients `c`, auxiliary words `z`, and `{Resource}` /
-`Within`. -/
+/-- Unconditional zero sequential post-finalization double-spend error for `fact` in
+`Game.SuccWithin` over arbitrary adversaries `A`, corruption sets `C`, clients `c`, auxiliary
+words `z`, and `{Resource}` / `Within` (`c ∈ C ∨ c = 0` is trivial; concurrent `.spendReq` races
+are not modeled). -/
 theorem fact_doubleSpend_succWithin {n : ℕ} (maxCredit ctxBound : ℕ → ℕ)
     {AdvQ AdvR : Type} {Resource : Type*}
     (A : ExecAdversary (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n) AdvQ AdvR)
@@ -1170,29 +1099,43 @@ theorem fact_doubleSpend_succWithin {n : ℕ} (maxCredit ctxBound : ℕ → ℕ)
 
 /-! ### Issuer-authorized credit origin -/
 
+/-- Query predicate rejecting `.issueDecide _ true` queries on honest issuer `0`. -/
+@[expose] def ACTNoIssueAcceptQuery {n : ℕ} {AdvQ : Type} :
+    (Fin (n + 1) × ACTInput) ⊕ AdvQ → Prop
+  | .inl (i, .issueDecide _ true) => i ≠ 0
+  | _ => True
+
 /-- Query predicate asserting a UC program never queries honest issuer `0` with
 `.issueDecide _ true`. -/
 @[expose] def ACTProgNoIssueAccept {n : ℕ} {AdvQ AdvR α : Type}
     (prog : ProbOracleComp (actExecSpec n AdvQ AdvR) α) : Prop :=
-  OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) fun q =>
-    match q with
-    | .inl (i, .issueDecide _ true) => i ≠ 0
-    | _ => True) prog
+  OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) ACTNoIssueAcceptQuery) prog
 
-/-- UC adversary attempting to obtain an accepted spend against honest issuer `0 ∉ C` without any
-`.issueDecide _ true` call on party `0`. -/
+/-- Spend target proposed by `ACTUnauthSpendAdv.prep` before settlement. -/
+structure ACTUnauthSpendParams : Type where
+  /-- Handle of the note to attempt spending. -/
+  noteId : ℕ
+  /-- Context byte string for the spend request. -/
+  ctx : List Bool
+  /-- Debit amount for the spend request. -/
+  debit : ℕ
+
+/-- UC adversary attempting to obtain an accepted spend against honest issuer `0 ∉ C`;
+`fact_unauthSpend_succWithin` requires `ACTProgNoIssueAccept (adv.prep κ z)` while leaving
+`adv.settle` unconstrained. -/
 structure ACTUnauthSpendAdv (n : ℕ) (AdvQ AdvR : Type) : Type where
   /-- Phase 1: interact with the protocol and propose `(noteId, ctx, debit)`. -/
-  prep : ℕ → List Bool → ProbOracleComp (actExecSpec n AdvQ AdvR) (ℕ × List Bool × ℕ)
+  prep : ℕ → List Bool → ProbOracleComp (actExecSpec n AdvQ AdvR) ACTUnauthSpendParams
   /-- Phase 2: drive settlement of spend request `sid`. -/
   settle : ℕ → List Bool → ℕ → ProbOracleComp (actExecSpec n AdvQ AdvR) Unit
 
-/-- UC issuer-authorization spend game around honest client `c`. -/
+/-- UC issuer-authorization spend game around honest client `c` (`c ∈ C ∨ c = 0` returns `false`
+trivially). -/
 @[expose] def actUnauthSpendProgram {n : ℕ} {AdvQ AdvR : Type} (c : Fin (n + 1)) (κ : ℕ)
     (z : List Bool) (adv : ACTUnauthSpendAdv n AdvQ AdvR) :
     ProbOracleComp (actExecSpec n AdvQ AdvR) Bool := do
-  let (noteId, ctx, debit) ← adv.prep κ z
-  let out ← queryParty c (.spendReq noteId ctx debit)
+  let params ← adv.prep κ z
+  let out ← queryParty c (.spendReq params.noteId params.ctx params.debit)
   match out with
   | some (.spendId sid) =>
     adv.settle κ z sid
@@ -1211,11 +1154,7 @@ structure ACTUnauthSpendAdv (n : ℕ) (AdvQ AdvR : Type) : Type where
   ((execMachine π A κ C).run (actUnauthSpendProgram c κ z adv)).eval
 
 private def NoAcceptedIssue {n : ℕ} (s : ACTState n) : Prop :=
-  s.notes = [] ∧
-    ∀ e ∈ s.issueReqs, ∃ ctx amt,
-      (e : ACTIssueEntry n).phase = .pending ctx amt ∨
-      e.phase = .decided false ctx amt ∨
-      e.phase = .finalized none
+  s.notes = [] ∧ ∀ e ∈ s.issueReqs, ∀ ctx amt, (e : ACTIssueEntry n).phase ≠ .decided true ctx amt
 
 private theorem noAcceptedIssue_onInput {n : ℕ} (maxCredit ctxBound : ℕ → ℕ)
     (i : Fin (n + 1)) (x : ACTInput) (s : ACTState n)
@@ -1224,98 +1163,78 @@ private theorem noAcceptedIssue_onInput {n : ℕ} (maxCredit ctxBound : ℕ → 
   rcases hs with ⟨hNotes, hReqs⟩
   by_cases hi : i = 0
   · subst hi
-    have hStep := factOnInput_step_inv_zero maxCredit ctxBound x s
-    refine ⟨hStep.notes_eq.trans hNotes, fun e he => ?_⟩
+    have hS := factOnInput_step_inv_zero maxCredit ctxBound x s
+    refine ⟨hS.notes_eq.trans hNotes, fun e he => ?_⟩
     cases x with
     | issueDecide reqId accept =>
       simp only [factOnInput, ↓reduceIte] at he
       cases hri : s.issueReqs[reqId]? with
-      | none =>
-        simp only [hri] at he
-        exact hReqs e he
+      | none => exact hReqs e (by simpa [hri] using he)
       | some ei =>
         rcases ei with ⟨pi, _⟩
         cases pi with
-        | pending ctx amt =>
-          have hacc : accept = false := Bool.eq_false_iff.mpr fun ha => hNo reqId rfl (by rw [ha])
-          subst hacc
-          simp only [hri] at he
-          rcases List.mem_or_eq_of_mem_set he with hOld | hNew
+        | pending _ _ =>
+          obtain rfl : accept = false := Bool.eq_false_iff.mpr fun ha => hNo reqId rfl (ha ▸ rfl)
+          rcases List.mem_or_eq_of_mem_set (by simpa [hri] using he) with hOld | rfl
           · exact hReqs e hOld
-          · exact ⟨ctx, amt, Or.inr (Or.inl (congrArg ACTIssueEntry.phase hNew))⟩
-        | decided _ _ _ | finalized _ =>
-          simp only [hri] at he
-          exact hReqs e he
+          · exact fun _ _ h => by cases h
+        | decided _ _ _ | finalized _ => exact hReqs e (by simpa [hri] using he)
     | _ =>
-      rw [hStep.issueReqs_eq_of_ne fun _ _ h => by cases h] at he
+      rw [hS.issueReqs_eq_of_ne fun _ _ h => by cases h] at he
       exact hReqs e he
-  · have hStep := factOnInput_step_inv_pos maxCredit ctxBound hi x s
-    refine ⟨hStep.notes_eq.trans hNotes, fun e he => ?_⟩
+  · have hS := factOnInput_step_inv_pos maxCredit ctxBound hi x s
+    refine ⟨hS.notes_eq.trans hNotes, fun e he => ?_⟩
     cases x with
     | issueReq ctx amt =>
       simp only [factOnInput, hi, ↓reduceIte] at he
       split_ifs at he
       · rcases List.mem_append.1 he with hOld | hNew
         · exact hReqs e hOld
-        · simp only [List.mem_singleton] at hNew
-          exact ⟨ctx, amt, Or.inl (congrArg ACTIssueEntry.phase hNew)⟩
+        · exact List.mem_singleton.1 hNew ▸ fun _ _ h => by cases h
       · exact hReqs e he
     | _ =>
-      rw [hStep.issueReqs_eq_of_ne fun _ _ h => by cases h] at he
+      rw [hS.issueReqs_eq_of_ne fun _ _ h => by cases h] at he
       exact hReqs e he
 
 private theorem noAcceptedIssue_onBackdoor {n : ℕ} (maxCredit : ℕ → ℕ)
     (q : ACTBackQ) (s : ACTState n) (hs : NoAcceptedIssue s) :
     NoAcceptedIssue (factOnBackdoor maxCredit q s).2 := by
   rcases hs with ⟨hNotes, hReqs⟩
-  refine ⟨List.eq_nil_iff_forall_not_mem.2 fun nt hnt => ?_, ?_⟩
+  refine ⟨List.eq_nil_iff_forall_not_mem.2 fun nt hnt => ?_, fun e he ctx amt hdec => ?_⟩
   · have hMem : nt.id ∈ (factOnBackdoor maxCredit q s).2.notes.map ACTNote.id :=
       List.mem_map.2 ⟨nt, hnt, rfl⟩
     rcases factOnBackdoor_mem_notes_id_of maxCredit q s hMem with
-      hOld | ⟨reqId, e, _, _, rfl, _, hri, hph⟩ | ⟨_, _, _, _, _, _, _, rfl, _, _, _, hfn⟩
+      hOld | ⟨_, e, ctx, amt, rfl, _, hri, hph⟩ | ⟨_, _, _, _, _, _, _, rfl, _, _, _, hfn⟩
     · simp [hNotes] at hOld
-    · rcases hReqs e (List.mem_of_getElem? hri) with ⟨_, _, hP | hDF | hFN⟩
-      · cases hP.symm.trans hph
-      · cases hDF.symm.trans hph
-      · cases hFN.symm.trans hph
+    · exact hReqs e (List.mem_of_getElem? hri) ctx amt hph
     · simp [findACTNoteIdx, hNotes] at hfn
   · cases q with
+    | poll => exact hReqs e he ctx amt hdec
     | deliverIssue reqId =>
-      dsimp only [factOnBackdoor]
+      dsimp only [factOnBackdoor] at he
       cases hri : s.issueReqs[reqId]? with
-      | none => exact hReqs
+      | none => exact hReqs e (by simpa [hri] using he) ctx amt hdec
       | some ei =>
-        rcases ei with ⟨pi, ci⟩
-        cases hpi : pi with
-        | pending _ _ | finalized _ => exact hReqs
-        | decided accept ctx amt =>
-          rcases hReqs ⟨pi, ci⟩ (List.mem_of_getElem? hri) with ⟨_, _, hP | hDF | hFN⟩
-          · cases hP.symm.trans hpi
-          · dsimp only at hDF
-            rw [hDF] at hpi
-            cases hpi
-            intro e he
-            simp only [ACTState.settleIssue, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at he
-            rcases List.mem_or_eq_of_mem_set he with hOld | hNew
-            · exact hReqs e hOld
-            · exact ⟨ctx, amt, Or.inr (Or.inr (congrArg ACTIssueEntry.phase hNew))⟩
-          · cases hFN.symm.trans hpi
-    | poll => exact hReqs
+        rcases ei with ⟨pi, _⟩
+        cases pi with
+        | pending _ _ | finalized _ => exact hReqs e (by simpa [hri] using he) ctx amt hdec
+        | decided _ _ _ =>
+          simp only [hri, ACTState.settleIssue] at he
+          split_ifs at he <;>
+            rcases List.mem_or_eq_of_mem_set he with hOld | rfl <;>
+            first | exact hReqs e hOld ctx amt hdec | cases hdec
     | deliverSpend sid =>
-      dsimp only [factOnBackdoor]
-      cases s.spendReqs[sid]? with
-      | none => exact hReqs
+      cases hsp : s.spendReqs[sid]? with
+      | none => exact hReqs e (by simpa [factOnBackdoor, hsp] using he) ctx amt hdec
       | some es =>
         rcases es with ⟨ps, _⟩
         cases ps with
-        | pending _ _ _ | finalized _ => exact hReqs
+        | pending _ _ _ | finalized _ =>
+          exact hReqs e (by simpa [factOnBackdoor, hsp] using he) ctx amt hdec
         | decided rf _ _ _ =>
-          cases rf with
-          | none => exact hReqs
-          | some _ =>
-            simp only [ACTState.settleSpend, findACTNoteIdx, hNotes, List.zipIdx_nil,
-              List.find?_nil]
-            exact hReqs
+          cases rf <;>
+            exact hReqs e (by simpa [factOnBackdoor, hsp, ACTState.settleSpend, findACTNoteIdx,
+              hNotes] using he) ctx amt hdec
 
 /-- Every supported outcome of `actUnauthSpendProgram` against `fact` is `false` whenever
 issuer `0 ∉ C` and `adv.prep κ z` satisfies `ACTProgNoIssueAccept`. -/
@@ -1332,31 +1251,28 @@ theorem fact_unauthSpend_support_false {n : ℕ} (maxCredit ctxBound : ℕ → �
     hb with ⟨st₀, _, hP, stFin, hprog⟩
   dsimp only [actUnauthSpendProgram] at hprog
   rw [Machine.runFrom_bind, closeEval_bind, PMF.mem_support_bind_iff] at hprog
-  rcases hprog with ⟨⟨⟨noteId, ctx, debit⟩, st₁⟩, hprep, hafter⟩
+  rcases hprog with ⟨⟨params, st₁⟩, hprep, hafter⟩
   dsimp only at hafter
-  let InvQ : (Fin (n + 1) × ACTInput) ⊕ AdvQ → Prop := fun
-    | .inl (i, .issueDecide _ true) => i ≠ 0
-    | _ => True
   have hNo₁ : NoAcceptedIssue st₁.2 :=
     execMachine_pureIdeal_preserves_of F (factOnInput maxCredit ctxBound) (factOnBackdoor maxCredit)
-      (fun _ _ _ => rfl) (fun _ _ => rfl) A κ C InvQ NoAcceptedIssue
-      (fun i inp s hi => noAcceptedIssue_onInput maxCredit ctxBound i inp s fun _ hi0 hEq => by
-        dsimp only [InvQ] at hi
-        subst hi0
-        subst hEq
+      (fun _ _ _ => rfl) (fun _ _ => rfl) A κ C ACTNoIssueAcceptQuery NoAcceptedIssue
+      (fun i inp s hi => noAcceptedIssue_onInput maxCredit ctxBound i inp s fun _ => by
+        rintro rfl rfl
         exact hi rfl)
       (fun j x s hj => noAcceptedIssue_onInput maxCredit ctxBound j x s
         (fun _ hj0 => False.elim (h0 (hj0 ▸ hj))))
       (fun q s => noAcceptedIssue_onBackdoor maxCredit q s)
       (adv.prep κ z) hNo ⟨by rw [hP], by simp [hP]⟩ hprep
-  refine spendReq_false_of_cont maxCredit ctxBound A κ C c noteId ctx debit _ st₁ stFin hafter
-    (fun _ h => false_of_runFrom_pure_mem_support _ A κ C _ h)
-    fun _ _ _ _ hnote _ _ _ _ _ _ => ?_
-  have hnone : st₁.2.noteOf c noteId ctx = none := not_mem_ids_noteOf_eq_none (by simp [hNo₁.1])
+  refine spendReq_false_of_cont maxCredit ctxBound A κ C c params.noteId params.ctx params.debit _
+    st₁ stFin hafter (fun _ h => false_of_runFrom_pure_mem_support _ A κ C _ h)
+    fun _ _ _ _ hnote _ _ _ _ => ?_
+  have hnone : st₁.2.noteOf c params.noteId params.ctx = none :=
+    not_mem_ids_noteOf_eq_none (by simp [hNo₁.1])
   cases hnone.symm.trans hnote
 
 /-- Zero unauthorized-spend error for `fact` in `Game.SuccWithin` over arbitrary `{Resource}`
-and `Within` guaranteeing `ACTProgNoIssueAccept (adv.prep κ z)` when `0 ∉ C`. -/
+and `Within` guaranteeing `ACTProgNoIssueAccept (adv.prep κ z)` when `0 ∉ C` (`adv.settle` is
+unconstrained, and `c ∈ C ∨ c = 0` is trivial). -/
 theorem fact_unauthSpend_succWithin {n : ℕ} (maxCredit ctxBound : ℕ → ℕ)
     {AdvQ AdvR : Type} {Resource : Type*}
     (A : ExecAdversary (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n) AdvQ AdvR)
