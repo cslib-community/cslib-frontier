@@ -28,7 +28,8 @@ Random variables are usually functions of an outcome drawn from `ν : PMF Ω`, a
 the form `mutualInfo (ν.map fun ω => (A ω, B ω))`. In this form:
 
 * Re-encoding a variable injectively on the support of `ν` changes nothing
-  (`entropy_map_eq_of_comp`, `mutualInfo_map_congr`, `condMutualInfo_map_congr`).
+  (`entropy_map_eq_of_comp`, `mutualInfo_map_congr`, `mutualInfo_map_prodMap`,
+  `condMutualInfo_map_congr`).
 * The chain rule splits `I((C, A); B) = I(C; B) + I(A; B | C)`
   (`mutualInfo_map_prodMk_eq_add`). Revealing an observation `B = k ∘ T` splits
   `I(A; T | C) = I(A; B | C) + E_b I(A; T | C, B = b)` (`condMutualInfo_map_eq_add_sum`,
@@ -269,6 +270,18 @@ theorem mutualInfo_map_congr [Finite α] [Finite τ] [Finite τ']
     entropy_map_eq_of_comp ν (F := T) he h,
     entropy_map_eq_of_comp ν (F := fun ω => (A ω, T ω)) (e := Prod.map id e)
       (Function.injective_id.prodMap he) (fun ω hω => by rw [h ω hω]; rfl)]
+
+/-- Injective re-encoding of both components of a joint law does not change mutual information. -/
+theorem mutualInfo_map_prodMap {α' β' : Type*} [Finite α] [Finite α'] [Finite β] [Finite β']
+    (joint : PMF (α × β)) {e₁ : α → α'} {e₂ : β → β'}
+    (he₁ : Function.Injective e₁) (he₂ : Function.Injective e₂) :
+    mutualInfo (joint.map (Prod.map e₁ e₂)) = mutualInfo joint := by
+  rw [mutualInfo, mutualInfo, PMF.map_comp, PMF.map_comp]
+  change entropy (joint.map (e₁ ∘ Prod.fst)) + entropy (joint.map (e₂ ∘ Prod.snd)) -
+      entropy (joint.map (Prod.map e₁ e₂)) = _
+  rw [← PMF.map_comp, ← PMF.map_comp,
+    entropy_map_of_injective _ he₁, entropy_map_of_injective _ he₂,
+    entropy_map_of_injective _ (he₁.prodMap he₂)]
 
 /-- Swapping the two parts of the first variable does not change mutual information. -/
 theorem mutualInfo_map_swap_left [Finite α] [Finite β] [Finite γ] (ν : PMF Ω) (A : Ω → α)

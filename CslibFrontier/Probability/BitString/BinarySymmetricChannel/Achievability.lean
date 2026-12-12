@@ -325,14 +325,17 @@ private theorem sum_filter_lt_choose_mul_pow_le {n r : ℕ} (p : I) {ρ : ℝ} (
   have hp0 : (0 : ℝ) ≤ p := p.property.1
   have hp1 : (0 : ℝ) ≤ 1 - p := sub_nonneg.mpr p.property.2
   have h0 : 0 ≤ (ρ - p) * n := mul_nonneg (by linarith) n.cast_nonneg
-  refine (sum_le_sum_of_subset_of_nonneg (fun k hk => ?_) fun k _ _ => by positivity).trans
-    ((sum_filter_le_sub_choose_mul_pow_le n p.property.1 p.property.2 h0).trans_eq ?_)
-  · obtain ⟨hk, hrk⟩ := mem_filter.mp hk
-    refine mem_filter.mpr ⟨hk, ?_⟩
-    cast_linarith only [hrk, hr]
-  · rcases eq_or_ne (n : ℝ) 0 with hn | hn
-    · rw [hn, mul_zero, mul_zero, zero_pow two_ne_zero, mul_zero, zero_div, neg_zero]
-    · congr 1
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp only [Nat.cast_zero, mul_zero, neg_zero, Real.exp_zero]
+    exact (sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ =>
+      by positivity).trans_eq (sum_choose_mul_pow_eq_one 0 p)
+  · refine (sum_le_sum_of_subset_of_nonneg (fun k hk => ?_) fun k _ _ => by positivity).trans
+      ((sum_filter_le_sub_choose_mul_pow_le n hn p.property.1 p.property.2 h0).trans_eq ?_)
+    · obtain ⟨hk, hrk⟩ := mem_filter.mp hk
+      refine mem_filter.mpr ⟨hk, ?_⟩
+      cast_linarith only [hrk, hr]
+    · have hn_ne : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hn.ne'
+      congr 1
       field_simp
 
 open Filter Topology in

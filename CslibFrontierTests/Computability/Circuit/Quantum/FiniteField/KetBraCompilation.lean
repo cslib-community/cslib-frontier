@@ -16,8 +16,9 @@ import Mathlib.Tactic.NormNum
 # Tests for `CslibFrontier.Computability.Circuit.Quantum.FiniteField.KetBraCompilation`
 
 Strict-`module` client tests (no `import all`, no `sorry`, no `native_decide`) exercising:
-* `multiQubitCount`, `activeWires`, `card_activeWires_le`, and `fuseOneQubit_length` on a 3-qubit
-  circuit with an inactive ancilla gate and a 2-qubit `gateSqrtSWAP`;
+* `multiQubitCount`, `activeWires` (exact active-wire set `{0, 1}` excluding inactive ancilla `2`),
+  `activeFusedCircuit`, and `fuseOneQubit_length` on a 3-qubit circuit with an inactive ancilla gate
+  and a 2-qubit `gateSqrtSWAP`;
 * `compiledKetBraNetwork` looplessness and `MaxDegreeLE` over
   `cliffordToF17 : cliffordRing →+* ZMod 17`;
 * `compileExactQuantumCircuit` on a 3-qubit (`1 + 2`) Clifford+T circuit with an inactive ancilla
@@ -44,7 +45,7 @@ open Cslib.Quantum Cslib.Quantum.FiniteField
   ⟨fun i => if i = 0 then 0 else 1, by intro a b h; fin_cases a <;> fin_cases b <;> simp_all⟩
 
 /-- Sample 3-qubit circuit with a 2-qubit `gateSqrtSWAP` and an inactive ancilla `Gate.phaseT`. -/
-noncomputable def sampleMultiCircuit : Circuit (1 + 2) :=
+@[expose] noncomputable def sampleMultiCircuit : Circuit (1 + 2) :=
   [⟨1, Gate.hadamard, wire0⟩, ⟨2, gateSqrtSWAP, wire01⟩, ⟨1, Gate.phaseT, wire2⟩]
 
 theorem sampleMultiCircuit_hasEntriesIn :
@@ -57,13 +58,15 @@ theorem sampleMultiCircuit_hasEntriesIn :
   · exact hasEntriesIn_cliffordRing_gateSqrtSWAP
   · exact hasEntriesIn_cliffordRing_phaseT
 
-/-- `multiQubitCount`, `activeWires` card bound, `fuseOneQubit_length`, and `compiledKetBraNetwork`
-looplessness and degree bound on `sampleMultiCircuit`. -/
+/-- `multiQubitCount`, exact `activeWires` (excluding inactive ancilla `2`), concrete
+`activeFusedCircuit` length, and `compiledKetBraNetwork` looplessness and degree bound on
+`sampleMultiCircuit`. -/
 theorem sampleMultiCircuit_compilation_bounds :
     multiQubitCount sampleMultiCircuit = 1 ∧
-    (activeWires sampleMultiCircuit {0}).card ≤ 2 * multiQubitCount sampleMultiCircuit + 1 ∧
-    (activeFusedCircuit sampleMultiCircuit {0}).length =
-      1 + (activeWires sampleMultiCircuit {0}).card ∧
+    activeWires sampleMultiCircuit {0} = {0, 1} ∧
+    (activeWires sampleMultiCircuit {0}).card = 2 ∧
+    (2 : Fin (1 + 2)) ∉ activeWires sampleMultiCircuit {0} ∧
+    (activeFusedCircuit sampleMultiCircuit {0}).length = 3 ∧
     (compiledKetBraNetwork sampleMultiCircuit (padAncilla 1 2 (fun _ => false)) {0}
       (fun _ => false) star_mem_cliffordRing sampleMultiCircuit_hasEntriesIn
       cliffordToF17).Loopless ∧
@@ -77,15 +80,34 @@ theorem sampleMultiCircuit_compilation_bounds :
   have hcnt : multiQubitCount sampleMultiCircuit = 1 := by
     rw [multiQubitCount_eq, sampleMultiCircuit]
     decide
-  have hact : (activeWires sampleMultiCircuit {0}).card ≤
-      2 * multiQubitCount sampleMultiCircuit + 1 := by
-    simpa using card_activeWires_le (Q := sampleMultiCircuit) {0} hr
-  have hlen : (activeFusedCircuit sampleMultiCircuit {0}).length =
-      1 + (activeWires sampleMultiCircuit {0}).card := by
+  have hact : activeWires sampleMultiCircuit {0} = {0, 1} := by
+    ext q
+    rw [mem_activeWires_iff]
+    simp only [sampleMultiCircuit, List.mem_cons, List.not_mem_nil, or_false,
+      Finset.mem_insert, Finset.mem_singleton]
+    constructor
+    · rintro (⟨g, rfl | rfl | rfl, h2, i, rfl⟩ | rfl)
+      · exact absurd h2 (by decide)
+      · fin_cases i <;> simp [wire01]
+      · exact absurd h2 (by decide)
+      · exact Or.inl rfl
+    · rintro (rfl | rfl)
+      · exact Or.inr rfl
+      · exact Or.inl ⟨_, Or.inr (Or.inl rfl), le_rfl, 1, rfl⟩
+  have hcard : (activeWires sampleMultiCircuit {0}).card = 2 := by
+    rw [hact]
+    decide
+  have hnot2 : (2 : Fin (1 + 2)) ∉ activeWires sampleMultiCircuit {0} := by
+    rw [hact]
+    decide
+  have hlen : (activeFusedCircuit sampleMultiCircuit {0}).length = 3 := by
+    have hmulti : multiQubitWires sampleMultiCircuit ⊆ activeWires sampleMultiCircuit {0} := by
+      rw [activeWires_eq]
+      exact Finset.subset_union_left
     rw [activeFusedCircuit_def,
       fuseOneQubit_length (restrictCircuit_arity_pos (activeWires sampleMultiCircuit {0}) _),
-      activeWires_eq, restrictCircuit_multiQubitCount _ Finset.subset_union_left, hcnt]
-  exact ⟨hcnt, hact, hlen,
+      restrictCircuit_multiQubitCount _ hmulti, hcnt, hcard]
+  exact ⟨hcnt, hact, hcard, hnot2, hlen,
     loopless_compiledKetBraNetwork _ _ _ _ star_mem_cliffordRing _ cliffordToF17,
     maxDegreeLE_compiledKetBraNetwork (by decide) _ hr _ _ _ star_mem_cliffordRing _
       cliffordToF17⟩
@@ -275,5 +297,65 @@ example (x target : Fin 1 → Bool) (O : Finset (Fin 1)) :
     Function.Embedding.refl_apply, Matrix.smul_apply, smul_eq_mul]
   have hcomp : ∀ z : Fin 1 → Bool, z ∘ ⇑(Function.Embedding.refl (Fin 1)) = z := fun _ => rfl
   simp [hcomp, iH]
+
+/-- Concrete downstream check of `KetBraVertex`, `instFintypeKetBraVertex`, `activeEmb`,
+`fuseOneQubit`, `multiQubitCount_fuseOneQubit`, `ketBraNetwork` structural accessors,
+`ketBraNetwork_eq_map`, `activeFusedCircuit_hasEntriesIn`, and `compiledKetBraNetwork_eq`. -/
+example :
+    Fintype.card (KetBraVertex 1 1) = 3 ∧
+    (Finset.univ : Finset (KetBraVertex 1 1)).card = 3 ∧
+    activeEmb ({0, 2} : Finset (Fin 3)) ⟨0, by decide⟩ <
+      activeEmb ({0, 2} : Finset (Fin 3)) ⟨1, by decide⟩ ∧
+    (fuseOneQubit ([] : Circuit 2)).length = 2 ∧
+    multiQubitCount (fuseOneQubit ([⟨1, Gate.hadamard, singleWireEmb 0⟩] : Circuit 2)) = 0 := by
+  refine ⟨by decide, by decide, activeEmb_strictMono _ (by decide), ?_, ?_⟩
+  · rw [fuseOneQubit_nil, singleLayerCircuit_eq, List.length_map, List.length_finRange]
+  · rw [multiQubitCount_fuseOneQubit]
+    rfl
+
+example (target : Fin 1 → Bool) (w : KetBraEdge ([] : Circuit 1) → Bool) :
+    let hstar : ∀ {z : ℂ}, z ∈ (⊤ : Subring ℂ) → star z ∈ (⊤ : Subring ℂ) :=
+      fun _ => Subring.mem_top _
+    let hC : ∀ g ∈ ([] : Circuit 1),
+        HasEntriesIn (⊤ : Subring ℂ)
+          (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ) :=
+      fun _ h => absurd h (List.not_mem_nil)
+    let net := ketBraNetwork ([] : Circuit 1) (fun _ => true) ({0} : Finset (Fin 1)) target
+      hstar hC (RingHom.id (⊤ : Subring ℂ))
+    net.src = ketBraSrc ∧
+    net.tgt = ketBraTgt ∧
+    net.tensor (.glue 0) w = (if target 0 = true then 1 else 0) := by
+  intro hstar hC net
+  refine ⟨rfl, rfl, ?_⟩
+  dsimp only [net]
+  rw [ketBraNetwork_tensor_glue]
+  simp only [Finset.mem_singleton, true_implies]
+  have hfin : ∀ b : KetEdge ([] : Circuit 1) → Bool,
+      ketFinalBits ([] : Circuit 1) (fun _ => true) b 0 = true := fun _ => rfl
+  rw [hfin, hfin]
+  simp only [true_and, eq_comm]
+
+example :
+    let Q : Circuit 1 := [⟨1, Gate.hadamard, Function.Embedding.refl _⟩]
+    let O : Finset (Fin 1) := {0}
+    let hstar : ∀ {z : ℂ}, z ∈ (⊤ : Subring ℂ) → star z ∈ (⊤ : Subring ℂ) :=
+      fun _ => Subring.mem_top _
+    let hQ : ∀ g ∈ Q,
+        HasEntriesIn (⊤ : Subring ℂ)
+          (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ) :=
+      fun _ _ _ _ => Subring.mem_top _
+    let net := compiledKetBraNetwork Q (fun _ => false) O (fun _ => true) hstar hQ
+      (RingHom.id (⊤ : Subring ℂ))
+    net = ketBraNetwork (activeFusedCircuit Q O)
+      ((fun _ => false) ∘ activeEmb (activeWires Q O))
+      (Finset.univ.filter fun i => activeEmb (activeWires Q O) i ∈ O)
+      ((fun _ => true) ∘ activeEmb (activeWires Q O))
+      hstar (activeFusedCircuit_hasEntriesIn O hQ) (RingHom.id (⊤ : Subring ℂ)) ∧
+    net = (net.map (RingHom.id (⊤ : Subring ℂ))) := by
+  intro Q O hstar hQ net
+  refine ⟨compiledKetBraNetwork_eq Q _ O _ hstar hQ _, ?_⟩
+  simpa [net, compiledKetBraNetwork_eq] using
+    ketBraNetwork_eq_map (activeFusedCircuit Q O) _ _ _ hstar
+      (activeFusedCircuit_hasEntriesIn O hQ) (RingHom.id (⊤ : Subring ℂ))
 
 end CslibFrontierTests.Computability.Circuit.Quantum.FiniteField.KetBraCompilation

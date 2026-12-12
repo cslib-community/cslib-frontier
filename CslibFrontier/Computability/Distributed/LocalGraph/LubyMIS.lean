@@ -67,7 +67,7 @@ Both variants reuse `Cslib.Algorithms.Lean.LubyMIS.State`, `liveGraph`, `liveEdg
      Lemmas 7.9–7.10 and `[AlonBabaiItai1986]` Lemma 4.4), single-phase expected edge contraction
      `≤ (71 / 72) |E(H)|` (after Theorem 7.11, `seventyTwo_mul_expect_liveEdges_coinPhase_le`), and
      `50 (c + 2) ⌈log₂ n⌉ + 1`-phase (`3 (50 (c + 2) ⌈log₂ n⌉ + 1)`-round) `1 - n ^ (-c)`
-     high-probability `MIS` convergence
+     high-probability `MIS` convergence on nonempty graphs (`[Nonempty V]`)
      (`toOuterMeasure_not_maximal_localCoinLubyMIS_le_inv_pow`).
 
 Pairwise-independent PRAM derandomization (`[Luby1986]`), Alon–Babai–Itai's `1 / d_H(v)` +
@@ -91,7 +91,7 @@ expected phases via stopping times) remain open under `#7505` and `#3270`.
   `eval_localPriorityMIS`, `isIndepSet_of_mem_support_localPriorityMIS`,
   `maximal_of_mem_support_localPriorityMIS`,
   `toOuterMeasure_not_maximal_localPriorityMIS_le_inv_pow`: `LOCAL` simulation and `O(log n)`-round
-  w.h.p. `MIS` guarantees for Variant A.
+  w.h.p. `MIS` guarantees on nonempty graphs for Variant A.
 * `Cslib.Distributed.LocalGraph.liveDegreeProtocol_run`, `coinResolveProtocol_run`,
   `localCoinPhase_eq_coinPhase`, `eval_localCoinRun`, `eval_localCoinLubyMIS`: end-to-end
   `3`-round-per-phase `LOCAL` simulation of degree-weighted Luby.
@@ -103,7 +103,7 @@ expected phases via stopping times) remain open under `#7505` and `#3270`.
   `seventyTwo_mul_expect_liveEdges_coinPhase_le`,
   `toOuterMeasure_not_maximal_coinLubyMIS_le_inv_pow`,
   `toOuterMeasure_not_maximal_localCoinLubyMIS_le_inv_pow`: expected `(1 / 72) |E|` edge removal and
-  `O(log n)`-round high-probability `MIS` convergence for Variant B.
+  `O(log n)`-round high-probability `MIS` convergence on nonempty graphs for Variant B.
 
 ## References
 
@@ -343,10 +343,11 @@ theorem maximal_of_mem_support_localPriorityMIS {k : ℕ} (hk : Fintype.card V �
   LubyMIS.maximal_of_mem_support_lubyMIS G hk (eval_localPriorityMIS G k ▸ hS)
 
 /-- Step towards `#7505` and `#3270` (not the cited endpoint, after [Luby][Luby1986] and
-Corollary 7.18 of [Wattenhofer][Wattenhofer2016], §7.3, p. 79): after
-`2 * ((c + 2) ⌈log₂ |V|⌉ + 1)` synchronous `LOCAL` rounds, `localPriorityMIS` fails to output a
-maximal independent set with probability at most `|V| ^ (-c)`. -/
-theorem toOuterMeasure_not_maximal_localPriorityMIS_le_inv_pow (c : ℕ) :
+Corollary 7.18 of [Wattenhofer][Wattenhofer2016], §7.3, p. 79): on a nonempty graph
+(`[Nonempty V]`), after `2 * ((c + 2) ⌈log₂ |V|⌉ + 1)` synchronous `LOCAL` rounds,
+`localPriorityMIS` fails to output a maximal independent set with probability at most
+`|V| ^ (-c)`. -/
+theorem toOuterMeasure_not_maximal_localPriorityMIS_le_inv_pow [Nonempty V] (c : ℕ) :
     (ProbComp.eval (localPriorityMIS G ((c + 2) * Nat.clog 2 (Fintype.card V) + 1))).toOuterMeasure
         {S | ¬ Maximal G.IsIndepSet (S : Set V)} ≤ ((Fintype.card V : ℝ≥0∞) ^ c)⁻¹ :=
   eval_localPriorityMIS G ((c + 2) * Nat.clog 2 (Fintype.card V) + 1) ▸
@@ -1406,10 +1407,13 @@ private theorem two_mul_71_pow_50_le_72_pow_50 : 2 * 71 ^ 50 ≤ 72 ^ 50 := by d
 
 /-- Step towards `#7505` and `#3270` (not the cited endpoint, after Theorem 7.11 of
 [Wattenhofer][Wattenhofer2016], §7.2, pp. 75–76, presenting [Luby][Luby1986]): since
-`2 · 71 ^ 50 ≤ 72 ^ 50`, every `50` phases at least halve the expected live edges; after
-`50 * (c + 2) * ⌈log₂ |V|⌉ + 1` phases, `coinLubyMIS` fails to output a maximal independent set
-with probability at most `|V| ^ (-c)`. -/
-theorem toOuterMeasure_not_maximal_coinLubyMIS_le_inv_pow {uid : V → ℕ}
+`2 · 71 ^ 50 ≤ 72 ^ 50`, every `50` phases at least halve the expected live edges; on a nonempty
+graph (`[Nonempty V]`), after `50 * (c + 2) * ⌈log₂ |V|⌉ + 1` phases, `coinLubyMIS` fails to
+output a maximal independent set with probability at most `|V| ^ (-c)`. -/
+-- Nonemptiness excludes the vacuous `V = Empty` (`0⁻¹ = ⊤`) case; the `ℝ≥0∞` bound holds
+-- algebraically without it.
+@[nolint unusedArguments]
+theorem toOuterMeasure_not_maximal_coinLubyMIS_le_inv_pow [Nonempty V] {uid : V → ℕ}
     (huid : Function.Injective uid) (c : ℕ) :
     (ProbComp.eval
         (coinLubyMIS G uid (50 * (c + 2) * Nat.clog 2 (Fintype.card V) + 1))).toOuterMeasure
@@ -1463,11 +1467,11 @@ theorem toOuterMeasure_not_maximal_coinLubyMIS_le_inv_pow {uid : V → ℕ}
   exact_mod_cast Nat.le_pow_clog one_lt_two _
 
 /-- Step towards `#7505` and `#3270` (not the cited endpoint, after Theorem 7.11 of
-[Wattenhofer][Wattenhofer2016], §7.2, pp. 75–76, presenting [Luby][Luby1986]): after
-`50 * (c + 2) * ⌈log₂ |V|⌉ + 1` synchronous `3`-round `LOCAL` phases
+[Wattenhofer][Wattenhofer2016], §7.2, pp. 75–76, presenting [Luby][Luby1986]): on a nonempty graph
+(`[Nonempty V]`), after `50 * (c + 2) * ⌈log₂ |V|⌉ + 1` synchronous `3`-round `LOCAL` phases
 (`3 * (50 * (c + 2) * ⌈log₂ |V|⌉ + 1)` communication rounds), `localCoinLubyMIS` fails to output a
 maximal independent set with probability at most `|V| ^ (-c)`. -/
-theorem toOuterMeasure_not_maximal_localCoinLubyMIS_le_inv_pow {uid : V → ℕ}
+theorem toOuterMeasure_not_maximal_localCoinLubyMIS_le_inv_pow [Nonempty V] {uid : V → ℕ}
     (huid : Function.Injective uid) (c : ℕ) :
     (ProbComp.eval
         (localCoinLubyMIS G uid (50 * (c + 2) * Nat.clog 2 (Fintype.card V) + 1))).toOuterMeasure

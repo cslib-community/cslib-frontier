@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Circuit.Boolean.SL2F4OreCommutator
@@ -49,10 +50,12 @@ register_result "sl2f4-self-conjugate-commutator-and-involution-and2-impossibili
     Cslib.Circuits.Boolean.SL2F4.exists_isConj_commutator_iff_sl2GF4,
     Cslib.Circuits.Boolean.SL2F4.not_exists_positive_involution_and2_length_le_five
   ]
-  review := .recorded
-  reviewNote := "Library-original structural theorems specific to SL₂(𝔽₄) characterizing \
-    self-conjugate commutators and ruling out length-≤ 5 positive-literal involution AND₂ \
-    programs (complementing the length-6 V₄–V₄ gadget in Foundations/GroupTheory/SL2F4.lean)."
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit 0d67ba64b3 by reviewer-t1-1c-shard4 (agent review, \
+    not human review) for library-original entry (sources := []): inspected \
+    exists_isConj_commutator_iff_sl2GF4 and not_exists_positive_involution_and2_length_le_five. \
+    Confirmed faithful, non-vacuous structural results on SL₂(𝔽₄) complementing the length-6 \
+    V₄–V₄ gadget in Foundations/GroupTheory/SL2F4.lean."
   scope := "Proves two original results on SL₂(𝔽₄): (1) an element g ∈ SL₂(𝔽₄) is a commutator \
     [a, b] of two elements conjugate to g iff orderOf g ≠ 2, and (2) no positive-literal \
     monoid program over involutions in SL₂(𝔽₄) of length at most 5 computes AND₂ with an \

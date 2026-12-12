@@ -2079,7 +2079,7 @@ private theorem exists_detPdaRoutines {α σ : Type} {enc : α ↪ List Bool} {e
   obtain ⟨cS, hS⟩ := hsize
   have hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length := by
     have := hpdaOp; space [DetPushdownQueryMachine.halted]
-  have hflag : ComputableInSpace (fun p : PassState σ => detFlagWord (M.pdaOp p.1))
+  have hflag : ComputableInSpace (fun p : PassState σ => detFlagWord (M.pdaOp p.state))
       (encPass encS) encBits fun p => (encPass encS p).length :=
     budget_finite (encC := encBits) detFlagWord (by have := hpdaOp; space)
   let spec : Turing.QueryMachine.PassMachineSpec (Option (Option Bool)) enc encS start S := {
@@ -2115,7 +2115,7 @@ private theorem exists_detPdaRoutines {α σ : Type} {enc : α ↪ List Bool} {e
     finiteF := inferInstance
     I := C.I, P := C.P, F := C.F, C := C.C
     boundary := fun s fl =>
-      passTapes C.V C.C (delimit (encPass encS ((s, 0, none) : PassState σ))) fl
+      passTapes C.V C.C (delimit (encPass encS (⟨s, 0, none⟩ : PassState σ))) fl
     boundary_flag := fun _ _ => by simp [passTapes]
     c := C.c
     initial_spec := fun a => C.initial_spec a (hS a (start a) [] (M.reachable_init _ _))

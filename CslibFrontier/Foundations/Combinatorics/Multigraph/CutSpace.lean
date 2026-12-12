@@ -123,13 +123,15 @@ theorem eq_empty_or_eq_univ_of_edgeCut_eq_empty (hG : (toSimpleGraph ends).Conne
   by_contra! h
   exact absurd (hS ▸ ((connected_toSimpleGraph_iff ends).1 hG).2 S h.1 h.2) (by simp)
 
-/-- **The expansion dichotomy.** A set of at most two thirds of the vertices that fewer than
-`e(G)` edges leave has fewer than a third of the vertices. -/
-theorem three_mul_card_lt_of_card_edgeCut_lt {S : Finset V}
-    (hS : #(edgeCut ends S) < minBalancedCut ends) (h₂ : 3 * #S ≤ 2 * Fintype.card V) :
+/-- **The expansion dichotomy.** On a nonempty vertex set, a set of at most two thirds of the
+vertices that fewer than `e(G)` edges leave has fewer than a third of the vertices. -/
+theorem three_mul_card_lt_of_card_edgeCut_lt [Nonempty V] {S : Finset V}
+    (hS : (#(edgeCut ends S) : ℕ∞) < minBalancedCut ends) (h₂ : 3 * #S ≤ 2 * Fintype.card V) :
     3 * #S < Fintype.card V := by
   by_contra! h₁
-  exact hS.not_ge (minBalancedCut_le_card_edgeCut ends h₁ h₂)
+  have hpos := Fintype.card_pos (α := V)
+  have hne : S.Nonempty := card_pos.mp (by omega)
+  exact hS.not_ge (minBalancedCut_le_card_edgeCut ends hne h₁ h₂)
 
 end Combinatorial
 

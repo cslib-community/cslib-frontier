@@ -194,17 +194,9 @@ theorem PH_eq_SigmaP_of_SigmaP_succ_subset_SigmaP {k : ℕ}
 /-! ### Raw-word transfer and fixed-domain collapses -/
 
 /-- Pulling a raw-word `Σₖ` language on `encBits` back along `enc` gives a `Σₖ` problem on
-`enc`. -/
-theorem preimage_enc_mem_SigmaP {k : ℕ} {B : Set (List Bool)} (hB : B ∈ SigmaP k encBits) :
+`enc`. Kept private here because `PH.Reduction` imports this module. -/
+private theorem preimage_enc_mem_SigmaP {k : ℕ} {B : Set (List Bool)} (hB : B ∈ SigmaP k encBits) :
     enc ⁻¹' B ∈ SigmaP k enc := by
-  obtain ⟨ps, V, hps, hV, hB⟩ := hB
-  exact ⟨ps, fun x => V (enc x.1, x.2), hps,
-    hV.comp (ComputableInPolyTime.of_eq fun _ => rfl), fun a => hB (enc a)⟩
-
-/-- Pulling a raw-word `Πₖ` language on `encBits` back along `enc` gives a `Πₖ` problem on
-`enc`. -/
-theorem preimage_enc_mem_PiP {k : ℕ} {B : Set (List Bool)} (hB : B ∈ PiP k encBits) :
-    enc ⁻¹' B ∈ PiP k enc := by
   obtain ⟨ps, V, hps, hV, hB⟩ := hB
   exact ⟨ps, fun x => V (enc x.1, x.2), hps,
     hV.comp (ComputableInPolyTime.of_eq fun _ => rfl), fun a => hB (enc a)⟩
@@ -226,130 +218,36 @@ theorem exists_mem_PiP_encBits_preimage {k : ℕ} {A : Set α} (hA : A ∈ PiP k
   obtain ⟨B, hB, hBA⟩ := exists_mem_SigmaP_encBits_preimage (compl_mem_SigmaP_iff.mpr hA)
   exact ⟨Bᶜ, compl_mem_PiP_of_mem_SigmaP hB, by rw [Set.preimage_compl, hBA, compl_compl]⟩
 
-/-- `A ∈ SigmaP k enc` iff `A` is the preimage along `enc` of a language in `SigmaP k encBits`. -/
-theorem mem_SigmaP_iff_exists_encBits {k : ℕ} {A : Set α} :
-    A ∈ SigmaP k enc ↔ ∃ B ∈ SigmaP k encBits, enc ⁻¹' B = A :=
-  ⟨exists_mem_SigmaP_encBits_preimage, fun ⟨_, hB, hBA⟩ => hBA ▸ preimage_enc_mem_SigmaP hB⟩
-
-/-- `A ∈ PiP k enc` iff `A` is the preimage along `enc` of a language in `PiP k encBits`. -/
-theorem mem_PiP_iff_exists_encBits {k : ℕ} {A : Set α} :
-    A ∈ PiP k enc ↔ ∃ B ∈ PiP k encBits, enc ⁻¹' B = A :=
-  ⟨exists_mem_PiP_encBits_preimage, fun ⟨_, hB, hBA⟩ => hBA ▸ preimage_enc_mem_PiP hB⟩
-
-/-- `A ∈ PH enc` iff `A` is the preimage along `enc` of a language in `PH encBits`. -/
-theorem mem_PH_iff_exists_encBits {A : Set α} :
-    A ∈ PH enc ↔ ∃ B ∈ PH encBits, enc ⁻¹' B = A := by
-  simp only [mem_PH]
-  exact ⟨fun ⟨k, hA⟩ =>
-      (exists_mem_SigmaP_encBits_preimage hA).imp fun _ ⟨hB, hBA⟩ => ⟨⟨k, hB⟩, hBA⟩,
-    fun ⟨_, ⟨k, hB⟩, hBA⟩ => hBA ▸ ⟨k, preimage_enc_mem_SigmaP hB⟩⟩
-
-/-- **`Πₖ ⊆ Σₖ` on bit strings transfers to every instance encoding.** -/
-theorem PiP_encBits_subset_SigmaP_iff {k : ℕ} :
-    PiP k encBits ⊆ SigmaP k encBits ↔
-      ∀ {β : Type} (encB : β ↪ List Bool), PiP k encB ⊆ SigmaP k encB :=
-  ⟨fun h _ _ _ hA =>
-    let ⟨_, hB, hBA⟩ := exists_mem_PiP_encBits_preimage hA
-    hBA ▸ preimage_enc_mem_SigmaP (h hB),
-    fun h => h encBits⟩
-
-/-- **`Πₖ = Σₖ` on bit strings transfers to every instance encoding.** -/
-theorem PiP_encBits_eq_SigmaP_iff {k : ℕ} :
-    PiP k encBits = SigmaP k encBits ↔
-      ∀ {β : Type} (encB : β ↪ List Bool), PiP k encB = SigmaP k encB :=
-  ⟨fun h _ encB => PiP_eq_SigmaP_of_PiP_subset_SigmaP (PiP_encBits_subset_SigmaP_iff.mp h.le encB),
-    fun h => h encBits⟩
-
-/-- **`Σₖ₊₁ ⊆ Σₖ` on bit strings transfers to every instance encoding.** -/
-theorem SigmaP_succ_encBits_subset_SigmaP_iff {k : ℕ} :
-    SigmaP (k + 1) encBits ⊆ SigmaP k encBits ↔
-      ∀ {β : Type} (encB : β ↪ List Bool), SigmaP (k + 1) encB ⊆ SigmaP k encB :=
-  ⟨fun h _ _ _ hA =>
-    let ⟨_, hB, hBA⟩ := exists_mem_SigmaP_encBits_preimage hA
-    hBA ▸ preimage_enc_mem_SigmaP (h hB),
-    fun h => h encBits⟩
-
-/-- **`Σₖ₊₁ = Σₖ` on bit strings transfers to every instance encoding.** -/
-theorem SigmaP_succ_encBits_eq_SigmaP_iff {k : ℕ} :
-    SigmaP (k + 1) encBits = SigmaP k encBits ↔
-      ∀ {β : Type} (encB : β ↪ List Bool), SigmaP (k + 1) encB = SigmaP k encB :=
-  ⟨fun h _ encB =>
-    (SigmaP_succ_encBits_subset_SigmaP_iff.mp h.le encB).antisymm (SigmaP_subset_SigmaP_succ k),
-    fun h => h encBits⟩
-
-/-- **`coNP ⊆ NP` on bit strings transfers to every instance encoding.** -/
-theorem coNP_encBits_subset_NP_iff :
-    coNP encBits ⊆ NP encBits ↔
-      ∀ {β : Type} (encB : β ↪ List Bool), coNP encB ⊆ NP encB := by
-  simpa only [← PiP_one_eq_coNP, ← SigmaP_one] using PiP_encBits_subset_SigmaP_iff (k := 1)
-
-/-- **`NP = coNP` on bit strings transfers to every instance encoding.** -/
-theorem NP_encBits_eq_coNP_iff :
-    NP encBits = coNP encBits ↔
-      ∀ {β : Type} (encB : β ↪ List Bool), NP encB = coNP encB := by
-  simpa only [PiP_one_eq_coNP, SigmaP_one, eq_comm] using PiP_encBits_eq_SigmaP_iff (k := 1)
-
-/-- **`NP ⊆ P` on bit strings transfers to every instance encoding.** -/
-theorem NP_encBits_subset_P_iff :
-    NP encBits ⊆ P encBits ↔
-      ∀ {β : Type} (encB : β ↪ List Bool), NP encB ⊆ P encB := by
-  simpa only [zero_add, SigmaP_one, SigmaP_zero] using
-    SigmaP_succ_encBits_subset_SigmaP_iff (k := 0)
-
-/-- **`P = NP` on bit strings transfers to every instance encoding.** -/
-theorem P_encBits_eq_NP_iff :
-    P encBits = NP encBits ↔
-      ∀ {β : Type} (encB : β ↪ List Bool), P encB = NP encB := by
-  simpa only [zero_add, SigmaP_one, SigmaP_zero, eq_comm] using
-    SigmaP_succ_encBits_eq_SigmaP_iff (k := 0)
-
-/-- **Arora–Barak Theorem 5.6 / Goldreich Proposition 3.10 (fixed-domain inclusion form):** if
-`Πₖ ⊆ Σₖ` for bit-string languages (`encBits`), with `1 ≤ k`, then `PH = Σₖ` for every instance
-encoding. -/
-theorem PH_eq_SigmaP_of_PiP_encBits_subset_SigmaP {k : ℕ} (hk : 1 ≤ k)
-    (h : PiP k encBits ⊆ SigmaP k encBits) : PH enc = SigmaP k enc :=
-  PH_eq_SigmaP_of_PiP_subset_SigmaP hk (PiP_encBits_subset_SigmaP_iff.mp h)
-
 /-- **Arora–Barak Theorem 5.6 / Goldreich Proposition 3.10 (fixed-domain equality form):** if
 `Πₖ = Σₖ` for bit-string languages (`encBits`), with `1 ≤ k`, then `PH = Σₖ` for every instance
 encoding. -/
 theorem PH_eq_SigmaP_of_PiP_encBits_eq_SigmaP {k : ℕ} (hk : 1 ≤ k)
     (h : PiP k encBits = SigmaP k encBits) : PH enc = SigmaP k enc :=
-  PH_eq_SigmaP_of_PiP_encBits_subset_SigmaP hk h.le
-
-/-- **Goldreich Proposition 3.10 (fixed-domain consecutive-level inclusion form):** if
-`Σₖ₊₁ ⊆ Σₖ` for bit-string languages (`encBits`), then `PH = Σₖ` for every instance encoding. -/
-theorem PH_eq_SigmaP_of_SigmaP_succ_encBits_subset_SigmaP {k : ℕ}
-    (h : SigmaP (k + 1) encBits ⊆ SigmaP k encBits) : PH enc = SigmaP k enc :=
-  PH_eq_SigmaP_of_SigmaP_succ_subset_SigmaP (SigmaP_succ_encBits_subset_SigmaP_iff.mp h)
+  PH_eq_SigmaP_of_PiP_subset_SigmaP hk fun _ _ hA =>
+    let ⟨_, hB, hBA⟩ := exists_mem_PiP_encBits_preimage hA
+    hBA ▸ preimage_enc_mem_SigmaP (h.le hB)
 
 /-- **Goldreich Proposition 3.10 (fixed-domain consecutive-level equality form):** if
 `Σₖ₊₁ = Σₖ` for bit-string languages (`encBits`), then `PH = Σₖ` for every instance encoding. -/
 theorem PH_eq_SigmaP_of_SigmaP_succ_encBits_eq_SigmaP {k : ℕ}
     (h : SigmaP (k + 1) encBits = SigmaP k encBits) : PH enc = SigmaP k enc :=
-  PH_eq_SigmaP_of_SigmaP_succ_encBits_subset_SigmaP h.le
-
-/-- **`coNP ⊆ NP` on bit strings collapses `PH` to `NP` at every encoding.** -/
-theorem PH_eq_NP_of_coNP_encBits_subset_NP (h : coNP encBits ⊆ NP encBits) :
-    PH enc = NP enc :=
-  PH_eq_NP_of_coNP_subset_NP (coNP_encBits_subset_NP_iff.mp h)
+  PH_eq_SigmaP_of_SigmaP_succ_subset_SigmaP fun _ _ hA =>
+    let ⟨_, hB, hBA⟩ := exists_mem_SigmaP_encBits_preimage hA
+    hBA ▸ preimage_enc_mem_SigmaP (h.le hB)
 
 /-- **`NP = coNP` on bit strings collapses `PH` to `NP` at every encoding**
 [Arora and Barak, Theorem 5.6][AroraBarak07]. -/
 theorem PH_eq_NP_of_NP_encBits_eq_coNP (h : NP encBits = coNP encBits) :
-    PH enc = NP enc :=
-  PH_eq_NP_of_coNP_encBits_subset_NP h.ge
-
-/-- **`NP ⊆ P` on bit strings collapses `PH` to `P` at every encoding.** -/
-theorem PH_eq_P_of_NP_encBits_subset_P (h : NP encBits ⊆ P encBits) :
-    PH enc = P enc :=
-  PH_eq_P_of_NP_subset_P (NP_encBits_subset_P_iff.mp h)
+    PH enc = NP enc := by
+  simpa only [SigmaP_one] using PH_eq_SigmaP_of_PiP_encBits_eq_SigmaP le_rfl
+    (by simpa only [PiP_one_eq_coNP, SigmaP_one] using h.symm)
 
 /-- **`P = NP` on bit strings collapses `PH` to `P` at every encoding**
 [Arora and Barak, Theorem 5.6][AroraBarak07]. -/
 theorem PH_eq_P_of_P_encBits_eq_NP (h : P encBits = NP encBits) :
-    PH enc = P enc :=
-  PH_eq_P_of_NP_encBits_subset_P h.ge
+    PH enc = P enc := by
+  simpa only [SigmaP_zero] using PH_eq_SigmaP_of_SigmaP_succ_encBits_eq_SigmaP (k := 0)
+    (by simpa only [zero_add, SigmaP_one, SigmaP_zero] using h.symm)
 
 /-! ### Converse and equivalences (Goldreich Proposition 3.10) -/
 
@@ -397,18 +295,5 @@ theorem PH_encBits_eq_SigmaP_iff_SigmaP_succ_encBits_eq_SigmaP {k : ℕ} :
 theorem PH_encBits_eq_SigmaP_iff_PiP_encBits_eq_SigmaP {k : ℕ} (hk : 1 ≤ k) :
     PH encBits = SigmaP k encBits ↔ PiP k encBits = SigmaP k encBits :=
   PH_encBits_eq_SigmaP_iff.trans (forall_PH_eq_SigmaP_iff_PiP_encBits_eq_SigmaP hk)
-
-/-- **`PH = P` at every encoding iff `P = NP` on bit strings.** -/
-theorem forall_PH_eq_P_iff_P_encBits_eq_NP :
-    (∀ {β : Type} (encB : β ↪ List Bool), PH encB = P encB) ↔
-      P encBits = NP encBits := by
-  simpa only [zero_add, SigmaP_zero, SigmaP_one, eq_comm] using
-    forall_PH_eq_SigmaP_iff_SigmaP_succ_encBits_eq_SigmaP (k := 0)
-
-/-- **`PH encBits = P encBits ↔ P encBits = NP encBits`.** -/
-theorem PH_encBits_eq_P_iff_P_encBits_eq_NP :
-    PH encBits = P encBits ↔ P encBits = NP encBits := by
-  simpa only [zero_add, SigmaP_zero, SigmaP_one, eq_comm] using
-    PH_encBits_eq_SigmaP_iff_SigmaP_succ_encBits_eq_SigmaP (k := 0)
 
 end Cslib.Complexity

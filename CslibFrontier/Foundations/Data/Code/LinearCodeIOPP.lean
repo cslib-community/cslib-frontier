@@ -18,6 +18,7 @@ public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.EisensteinColli
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.FoldableIOPP
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.IncidenceSharpness
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ReedSolomonBreakdown
+public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ReedSolomonDual
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.TensorSoundness
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.WeightedCurveMCA
 
@@ -55,7 +56,7 @@ soundness beyond the unique-decoding radius for arbitrary linear codes over fini
   (`Cslib.Code.LinearCodeIOPP.rs_quadratic_badSet_at_halfDist`) constructs Reed–Solomon codes
   with quadratic-size (`Ω(N² / log² N)`) bad sets at exact half-distance `d / 2 = 3`.
 * **Tensor-code proximity and multi-round foldable-code IOPP soundness (`TensorSoundness`,
-  `FoldableIOPP`, `Char2FoldableWitness`):** Theorem 10
+  `FoldableIOPP`, `Char2AdditiveFold`):** Theorem 10
   (`Cslib.Code.LinearCodeIOPP.tensorCode_proximity_test_soundness`) proves 2-round tensor-code
   proximity soundness, Theorem 11
   (`Cslib.Code.LinearCodeIOPP.foldable_iopp_multiround_soundness`) proves unconditional

@@ -43,6 +43,8 @@ successor-level coordinate transitions (`1 ≤ m < depth`):
 
 ## Main results
 
+* `stepCoord_xR_lt`, `stepCoord_primR_lt`, `stepCoordEquiv_coords`: coordinate shift bounds and
+  bit-level decomposition of `TreeSchedule.SeedAssignment.stepCoordEquiv`.
 * `stepCoordFwdGenProg_framedTriple`, `realizes_stepCoordFwdGen`,
   `stepCoordInvGenProg_framedTriple`, `realizes_stepCoordInvGen`,
   `stepCoord_roundtrip_framedTriple`: concrete framed specs, `Realizes .exact` certificates, and
@@ -447,10 +449,31 @@ theorem realizes_stepCoordInvGen :
 
 /-! ## Section 2: Forward-then-inverse round-trip correctness -/
 
-private theorem pack_unpack_roundtrip {bits q r : ℕ} (hr : r < 2 ^ bits) :
+/-- Bit-level split identity for `(q <<< bits) + r` when `r < 2 ^ bits`. -/
+theorem pack_unpack_roundtrip {bits q r : ℕ} (hr : r < 2 ^ bits) :
     (q <<< bits + r) &&& (2 ^ bits - 1) = r ∧ (q <<< bits + r) >>> bits = q := by
   rw [Nat.shiftLeft_eq, Nat.and_two_pow_sub_one_eq_mod, Nat.shiftRight_eq_div_pow]
   exact ⟨by stride_omega, by stride_omega⟩
+
+/-- Extracting the ID-compressor seed from a positive-level `extractNodeSeed`. -/
+@[simp] theorem idSeedOfNodeSeed_extractNodeSeed (P : TreeSchedule)
+    {k streamBase off n_clmul w : ℕ} {mem : ℕ → ℕ} :
+    P.idSeedOfNodeSeed (extractNodeSeed P (k + 1) streamBase off n_clmul w mem) =
+      extractIdSeed P (k + 1) streamBase off n_clmul w mem := by
+  dsimp only [extractNodeSeed, TreeSchedule.idSeedOfNodeSeed]
+  split_ifs <;> rfl
+
+/-- Extracting the router seed from a positive-level `extractNodeSeed` below `P.depth`. -/
+@[simp] theorem routerSeedOfNodeSeed_extractNodeSeed (P : TreeSchedule)
+    {m : ℕ} (h1 : m ≠ 0) (hm : m < P.depth) {streamBase off n_clmul w : ℕ} {mem : ℕ → ℕ} :
+    P.routerSeedOfNodeSeed hm (extractNodeSeed P m streamBase off n_clmul w mem) =
+      extractRouterSeed P m streamBase
+        (off + FeistelPerm.idCompressorSeedBits (P.idBits m) (P.idCompRightUniv m))
+        n_clmul w mem := by
+  rcases Nat.exists_eq_succ_of_ne_zero h1 with ⟨k, rfl⟩
+  dsimp only [extractNodeSeed, TreeSchedule.routerSeedOfNodeSeed]
+  rw [dite_eq_left hm]
+  rfl
 
 private theorem setRouterBitOff_eval_congr {t_step U : ℕ} (rp : RouterEvalParams)
     {off₁ off₂ : ℕ} {z₁ z₂ : Fin U} {w : ℕ} {mem : ℕ → ℕ}
@@ -585,26 +608,88 @@ theorem stepCoord_roundtrip_framedTriple
 
 /-! ## Section 3: Refinement of `TreeRouting.lean` coordinate equivalences -/
 
-private theorem stepCoord_xR_lt {P : TreeSchedule} {m : ℕ} (h1 : 1 ≤ m) (hm : m < P.depth)
-    (c : P.LevelCoord m) :
-    c.id.val >>> P.branchBits m < P.routerRightUniv m := by
+/-- Bitwise shift bound: the high `idBits m - branchBits m` bits of `id_m` fit in
+`P.routerRightUniv m`. -/
+theorem stepCoord_xR_lt {P : TreeSchedule} {m : ℕ} (h1 : 1 ≤ m) (hm : m < P.depth)
+    (id_m : Fin (2 ^ P.idBits m)) :
+    id_m.val >>> P.branchBits m < P.routerRightUniv m := by
   have hstep := P.idBits_step_le m h1 hm
   dsimp only [TreeSchedule.routerRightUniv]
   rw [ite_eq_right (by omega), Nat.shiftRight_eq_div_pow]
-  refine Nat.div_lt_of_lt_mul (c.id.isLt.trans_eq ?_)
+  refine Nat.div_lt_of_lt_mul (id_m.isLt.trans_eq ?_)
   rw [← Nat.pow_add, Nat.add_sub_cancel' (by omega)]
 
-private theorem stepCoord_primR_lt {P : TreeSchedule} {m : ℕ} (h1 : 1 ≤ m) (hm : m < P.depth)
-    (c : P.LevelCoord m) :
-    (c.id.val >>> P.branchBits m) >>> P.idBits (m + 1) < P.idCompRightUniv (m + 1) := by
+/-- Bitwise shift bound: the quotient remainder bits of `id_m` fit in
+`P.idCompRightUniv (m + 1)`. -/
+theorem stepCoord_primR_lt {P : TreeSchedule} {m : ℕ} (h1 : 1 ≤ m) (hm : m < P.depth)
+    (id_m : Fin (2 ^ P.idBits m)) :
+    (id_m.val >>> P.branchBits m) >>> P.idBits (m + 1) < P.idCompRightUniv (m + 1) := by
   have hstep := P.idBits_step_le m h1 hm
-  have hxR := stepCoord_xR_lt h1 hm c
+  have hxR := stepCoord_xR_lt h1 hm id_m
   dsimp only [TreeSchedule.idCompRightUniv, TreeSchedule.remBits]
   rw [ite_eq_right (by omega), Nat.shiftRight_eq_div_pow]
   refine Nat.div_lt_of_lt_mul (hxR.trans_eq ?_)
   dsimp only [TreeSchedule.routerRightUniv]
   rw [ite_eq_right (by omega), ← Nat.pow_add, show m + 1 - 1 = m from by omega,
     Nat.add_sub_cancel' (by omega)]
+
+/-- Coordinate-wise decomposition of `TreeSchedule.SeedAssignment.stepCoordEquiv` into
+`P.routerRound`, `FeistelPerm.idCompressorRound`, and
+`TreeSchedule.SeedAssignment.quotMergeEquiv`. -/
+theorem stepCoordEquiv_coords {P : TreeSchedule} (seeds : P.SeedAssignment) {m : ℕ}
+    (h1 : 1 ≤ m) (hm : m < P.depth) (c : P.LevelCoord m) :
+    let c' := seeds.stepCoordEquiv h1 hm c
+    let xR_val := c.id.val >>> P.branchBits m
+    let primR_val := xR_val >>> P.idBits (m + 1)
+    let rSeed := P.routerSeedOfNodeSeed hm (seeds.seed m hm.le c.node)
+    let idSeed := P.idSeedOfNodeSeed (seeds.seed (m + 1) hm c'.node)
+    c'.node.val = (c.node.val <<< P.branchBits m) +
+      ((c.id.val &&& (2 ^ P.branchBits m - 1)) ^^^
+        (P.routerRound m rSeed ⟨xR_val, stepCoord_xR_lt h1 hm c.id⟩).val) ∧
+    c'.id.val = (xR_val &&& (2 ^ P.idBits (m + 1) - 1)) ^^^
+      (FeistelPerm.idCompressorRound (P.idBits (m + 1)) (P.idCompRightUniv (m + 1))
+        idSeed ⟨primR_val, stepCoord_primR_lt h1 hm c.id⟩).val ∧
+    ∃ rem_m : Fin (2 ^ P.remBits m),
+      rem_m.val = primR_val ∧
+      c'.quot = TreeSchedule.SeedAssignment.quotMergeEquiv h1 (c.quot, rem_m) := by
+  intro c' xR_val primR_val rSeed idSeed
+  have hstep := P.idBits_step_le m h1 hm
+  have hsL : P.branchBits m ≤ P.idBits m := by omega
+  have hRight : 2 ^ (P.idBits m - P.branchBits m) = P.routerRightUniv m := by
+    dsimp only [TreeSchedule.routerRightUniv]
+    rw [ite_eq_right (by omega)]
+  rcases (⟨m - 1, by omega⟩ : ∃ k, m = k + 1) with ⟨k, rfl⟩
+  rcases hpNext : seeds.routeIdToPrimEquiv h1 hm (c.node, c.id) with ⟨pn_u, pn_L, pn_R⟩
+  rcases hps : seeds.primSuccToIdRemEquiv h1 hm ⟨pn_u, pn_L, pn_R⟩ with ⟨u_next, id_next, rem_m⟩
+  obtain ⟨hap1, hap2, hap3⟩ := hps ▸ seeds.primSuccToIdRemEquiv_apply h1 hm ⟨pn_u, pn_L, pn_R⟩
+  have hstep_app : c' = (u_next, id_next,
+      TreeSchedule.SeedAssignment.quotMergeEquiv h1 (c.quot, rem_m)) := by
+    simpa only [c', hpNext, hps] using
+      TreeSchedule.SeedAssignment.stepCoordEquiv_apply seeds h1 hm c
+  have hcn : c'.node = u_next := congrArg TreeSchedule.LevelCoord.node hstep_app
+  have hu : c'.node.val = (c.node.val <<< P.branchBits (k + 1)) +
+      ((c.id.val &&& (2 ^ P.branchBits (k + 1) - 1)) ^^^
+        (P.routerRound (k + 1) rSeed ⟨xR_val, stepCoord_xR_lt h1 hm c.id⟩).val) := by
+    have hfst := hpNext ▸ seeds.routeIdToPrimEquiv_fst h1 hm hsL hRight (c.node, c.id)
+    rw [hcn, hap1, hfst, P.val_childNodeEquiv, FeistelPerm.val_feistelHead]
+    congr 2
+    · simp only [FeistelPerm.bitDomainEquiv, Equiv.trans_apply, finCongr_apply, Fin.val_cast,
+        FeistelPerm.val_mixedDomainEquiv_fst, FeistelQuotient.keyLow,
+        Nat.and_two_pow_sub_one_eq_mod]
+    · congr 2
+      ext
+      simp only [xR_val, FeistelPerm.bitDomainEquiv, Equiv.trans_apply, finCongr_apply,
+        Fin.val_cast, FeistelPerm.val_mixedDomainEquiv_snd, FeistelQuotient.keyQuotient,
+        Nat.shiftRight_eq_div_pow]
+  have hsplit := hpNext ▸ seeds.routeIdToPrimEquiv_snd h1 hm (c.node, c.id)
+  have hid : c'.id.val = (xR_val &&& (2 ^ P.idBits (k + 2) - 1)) ^^^
+      (FeistelPerm.idCompressorRound (P.idBits (k + 2)) (P.idCompRightUniv (k + 2))
+        idSeed ⟨primR_val, stepCoord_primR_lt h1 hm c.id⟩).val := by
+    rw [congrArg TreeSchedule.LevelCoord.id hstep_app, hap2,
+      FeistelPerm.idCompressorPerm_apply, FeistelPerm.feistelPair, FeistelPerm.val_feistelHead,
+      ← hap1, ← hcn, show pn_L.val = xR_val &&& (2 ^ P.idBits (k + 2) - 1) from hsplit.1,
+      show pn_R = ⟨primR_val, stepCoord_primR_lt h1 hm c.id⟩ from Fin.ext hsplit.2]
+  exact ⟨hu, hid, rem_m, hap3.trans hsplit.2, congrArg TreeSchedule.LevelCoord.quot hstep_app⟩
 
 private theorem stepCoord_fwd_coords {P : TreeSchedule} (seeds : P.SeedAssignment) {m : ℕ}
     (h1 : 1 ≤ m) (hm : m < P.depth) {streamBase baseM bitsM baseS bitsS n_clmul w : ℕ}
@@ -622,70 +707,20 @@ private theorem stepCoord_fwd_coords {P : TreeSchedule} (seeds : P.SeedAssignmen
     let idSeed := extractIdSeed P (m + 1) streamBase (baseS + c'.node.val * bitsS) n_clmul w mem
     c'.node.val = (c.node.val <<< P.branchBits m) +
       ((c.id.val &&& (2 ^ P.branchBits m - 1)) ^^^
-        (P.routerRound m rSeed ⟨xR_val, stepCoord_xR_lt h1 hm c⟩).val) ∧
+        (P.routerRound m rSeed ⟨xR_val, stepCoord_xR_lt h1 hm c.id⟩).val) ∧
     c'.id.val = (xR_val &&& (2 ^ P.idBits (m + 1) - 1)) ^^^
       (FeistelPerm.idCompressorRound (P.idBits (m + 1)) (P.idCompRightUniv (m + 1))
-        idSeed ⟨primR_val, stepCoord_primR_lt h1 hm c⟩).val ∧
+        idSeed ⟨primR_val, stepCoord_primR_lt h1 hm c.id⟩).val ∧
     c'.quot.val = (c.quot.val <<< P.remBits m) + primR_val := by
   intro c' xR_val primR_val rSeed idSeed
-  have hstep := P.idBits_step_le m h1 hm
-  have hsL : P.branchBits m ≤ P.idBits m := by omega
-  have hRight : 2 ^ (P.idBits m - P.branchBits m) = P.routerRightUniv m := by
-    dsimp only [TreeSchedule.routerRightUniv]
-    rw [ite_eq_right (by omega)]
-  rcases (⟨m - 1, by omega⟩ : ∃ k, m = k + 1) with ⟨k, rfl⟩
-  have hr_seed : P.routerSeedOfNodeSeed hm (seeds.seed (k + 1) hm.le c.node) = rSeed := by
-    rw [hm_seed]
-    dsimp only [extractNodeSeed]
-    rw [dite_eq_left hm]
-    rfl
-  have hap :=
-    seeds.primSuccToIdRemEquiv_apply h1 hm (seeds.routeIdToPrimEquiv h1 hm (c.node, c.id))
-  have hn_eq : c'.node = (seeds.routeIdToPrimEquiv h1 hm (c.node, c.id)).1 := by
-    rw [show c'.node = (seeds.stepCoordEquiv h1 hm c).node from rfl,
-      TreeSchedule.SeedAssignment.stepCoordEquiv_apply]
-    exact hap.1
-  have hu : c'.node.val = (c.node.val <<< P.branchBits (k + 1)) +
-      ((c.id.val &&& (2 ^ P.branchBits (k + 1) - 1)) ^^^
-        (P.routerRound (k + 1) rSeed ⟨xR_val, stepCoord_xR_lt h1 hm c⟩).val) := by
-    rw [hn_eq, seeds.routeIdToPrimEquiv_fst h1 hm hsL hRight (c.node, c.id), hr_seed,
-      P.val_childNodeEquiv, FeistelPerm.val_feistelHead]
-    congr 2
-    · simp only [FeistelPerm.bitDomainEquiv, Equiv.trans_apply, finCongr_apply, Fin.val_cast,
-        FeistelPerm.val_mixedDomainEquiv_fst, FeistelQuotient.keyLow,
-        Nat.and_two_pow_sub_one_eq_mod]
-    · congr 2
-      ext
-      simp only [xR_val, FeistelPerm.bitDomainEquiv, Equiv.trans_apply, finCongr_apply,
-        Fin.val_cast, FeistelPerm.val_mixedDomainEquiv_snd, FeistelQuotient.keyQuotient,
-        Nat.shiftRight_eq_div_pow]
-  have hsplit := seeds.routeIdToPrimEquiv_snd h1 hm (c.node, c.id)
-  have hid : c'.id.val = (xR_val &&& (2 ^ P.idBits (k + 2) - 1)) ^^^
-      (FeistelPerm.idCompressorRound (P.idBits (k + 2)) (P.idCompRightUniv (k + 2))
-        idSeed ⟨primR_val, stepCoord_primR_lt h1 hm c⟩).val := by
-    have h_id := (congrArg TreeSchedule.LevelCoord.id
-      (seeds.stepCoordEquiv_apply h1 hm c)).trans hap.2.1
-    rw [show c'.id = (seeds.stepCoordEquiv h1 hm c).id from rfl, h_id]
-    have hm1' : P.idSeedOfNodeSeed (seeds.seed (k + 2) hm c'.node) = idSeed := by
-      rw [hm1_seed]
-      dsimp only [extractNodeSeed, TreeSchedule.idSeedOfNodeSeed]
-      split_ifs <;> rfl
-    simp only [FeistelPerm.idCompressorPerm_apply, FeistelPerm.feistelPair,
-      FeistelPerm.val_feistelHead]
-    rw [← hn_eq, hm1',
-      show (seeds.routeIdToPrimEquiv h1 hm (c.node, c.id)).2.1.val =
-        xR_val &&& (2 ^ P.idBits (k + 2) - 1) from hsplit.1,
-      show (seeds.routeIdToPrimEquiv h1 hm (c.node, c.id)).2.2 =
-        ⟨primR_val, stepCoord_primR_lt h1 hm c⟩ from Fin.ext hsplit.2]
-  have hq : c'.quot.val = (c.quot.val <<< P.remBits (k + 1)) + primR_val := by
-    have hq_lhs := congrArg (fun x => (TreeSchedule.LevelCoord.quot x).val)
-      (seeds.stepCoordEquiv_apply h1 hm c)
-    have hq_merge := (TreeSchedule.SeedAssignment.val_quotMergeEquiv h1 c.quot
-      (seeds.primSuccToIdRemEquiv h1 hm
-        (seeds.routeIdToPrimEquiv h1 hm (c.node, c.id))).2.2).trans
-      (congrArg _ (hap.2.2.trans hsplit.2))
-    exact hq_lhs.trans hq_merge
-  exact ⟨hu, hid, hq⟩
+  obtain ⟨hu, hid, rem_m, hrem, hq_eq⟩ := stepCoordEquiv_coords seeds h1 hm c
+  have hr_seed : P.routerSeedOfNodeSeed hm (seeds.seed m hm.le c.node) = rSeed := by
+    rw [hm_seed, routerSeedOfNodeSeed_extractNodeSeed P (by omega) hm]
+  have hm1' : P.idSeedOfNodeSeed (seeds.seed (m + 1) hm c'.node) = idSeed := by
+    rw [hm1_seed, idSeedOfNodeSeed_extractNodeSeed P]
+  have hq : c'.quot.val = (c.quot.val <<< P.remBits m) + primR_val := by
+    rw [hq_eq, TreeSchedule.SeedAssignment.val_quotMergeEquiv, hrem]
+  exact ⟨hr_seed ▸ hu, hm1' ▸ hid, hq⟩
 
 /-- `stepCoordFwdGenProg` refines `TreeSchedule.SeedAssignment.stepCoordEquiv` on seeds extracted
 via `extractNodeSeed`. -/
@@ -736,9 +771,9 @@ theorem stepCoordFwdGenProg_refines {P : TreeSchedule} (seeds : P.SeedAssignment
   obtain ⟨hu_eq, hid_eq, hq_eq⟩ := stepCoord_fwd_coords seeds h1 hm c hm_seed hm1_seed
   have hr_val := routerLevelLayout_valid hR_lay
   have hxR_lt : c.id.val >>> sp.branchBitsM < P.routerRightUniv m :=
-    hbm ▸ stepCoord_xR_lt h1 hm c
+    hbm ▸ stepCoord_xR_lt h1 hm c.id
   have hprimR_lt : (c.id.val >>> P.branchBits m) >>> P.idBits (m + 1) <
-      P.idCompRightUniv (m + 1) := stepCoord_primR_lt h1 hm c
+      P.idCompRightUniv (m + 1) := stepCoord_primR_lt h1 hm c.id
   have hf_r_eq := routerRound_eq_extractRouterSeed (mem := s₀.mem) hR_lay.toRouterLevelAgree
     hr_val.deg_eq ⟨c.id.val >>> sp.branchBitsM, hxR_lt⟩
   have hid_comp := idCompressor_eq_extractIdSeed (w := w) (mem := s₀.mem)
@@ -755,7 +790,7 @@ theorem stepCoordFwdGenProg_refines {P : TreeSchedule} (seeds : P.SeedAssignment
   have hft := stepCoordFwdGenProg_framedTriple (sp := sp)
     (c := ⟨c.node.val, c.id.val, c.quot.val⟩) (hxR_lt := hxR_lt)
     hr_val (fun _ => hxR_fit)
-    (fun _ => hbm.symm ▸ lt_two_pow_trinomialDeg (stepCoord_xR_lt h1 hm c))
+    (fun _ => hbm.symm ▸ lt_two_pow_trinomialDeg (stepCoord_xR_lt h1 hm c.id))
     _ hf_r_eq (hu_eq'.symm ▸ hI_lay.vp) hI_lay.tab (hbm ▸ his ▸ hprimR_lt)
     (hxR_fit.of_le (Nat.shiftRight_le _ _))
     (lt_two_pow_trinomialDeg (hbm ▸ his ▸ hprimR_lt))
@@ -835,8 +870,8 @@ theorem stepCoordInvGenProg_refines {P : TreeSchedule} (seeds : P.SeedAssignment
     (by simpa only [hfwd] using hm1_seed)
   rw [hfwd] at hu_eq hid_eq hq_eq
   have hr_val := routerLevelLayout_valid hR_lay
-  have hxR_lt := stepCoord_xR_lt h1 hm c
-  have hprimR_lt := stepCoord_primR_lt h1 hm c
+  have hxR_lt := stepCoord_xR_lt h1 hm c.id
+  have hprimR_lt := stepCoord_primR_lt h1 hm c.id
   have hprimR_rem : (c.id.val >>> P.branchBits m) >>> P.idBits (m + 1) < 2 ^ P.remBits m := by
     simpa only [TreeSchedule.idCompRightUniv, ite_eq_right (by omega : ¬m + 1 ≤ 1),
       show m + 1 - 1 = m from by omega] using hprimR_lt

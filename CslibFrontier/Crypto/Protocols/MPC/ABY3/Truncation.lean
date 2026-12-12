@@ -128,7 +128,8 @@ private theorem card_filter_val_lt {N a : ℕ} [NeZero N] (ha : a ≤ N) :
 
 private theorem card_filter_val_ge {N a : ℕ} [NeZero N] (ha : a ≤ N) :
     (Finset.univ.filter fun u : ZMod N => N - a ≤ u.val).card = a := by
-  rw [card_filter_zmod_val (N - a ≤ ·), Fin.card_filter_le_val, Nat.sub_sub_self ha]
+  rw [card_filter_zmod_val (N - a ≤ ·), Cslib.ForMathlib.Fin.card_filter_le_val,
+    Nat.sub_sub_self ha]
 
 private theorem wrapProb_of_card {k : ℕ} {x : ℤ} (hx : |x| ≤ (2 ^ k : ℤ))
     (p : ZMod (2 ^ k) → Prop) [DecidablePred p]

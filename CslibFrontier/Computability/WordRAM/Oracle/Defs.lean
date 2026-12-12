@@ -20,7 +20,8 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Support
 
 Extends `Cslib.WordRAM` with explicit external oracle instructions (`OracleInstr.oracle`) that
 read a contiguous word slice from RAM, invoke an external stateful oracle (in `WordRAMOracleComp`
-or via a `WordOracleCodec` in `WordOracleComp`), and write reply words and reply length back to RAM.
+or via a `FunctionOracleCodec` in `FunctionOracleComp`), and write reply words and reply length back
+to RAM.
 
 ## Execution, clock, fault, and slice-bounds model
 
@@ -56,7 +57,7 @@ or via a `WordOracleCodec` in `WordOracleComp`), and write reply words and reply
 * `Cslib.WordRAM.stepOracleWith`, `Cslib.WordRAM.runOracleWith`: shared 1-tick operational step
   and clocked run via `OracleComp.iterate`.
 * `Cslib.WordRAM.runOracleWords`, `Cslib.WordRAM.runOracleCodec`, `Cslib.WordRAM.runOracle`:
-  word-slice and `WordOracleComp` specializations.
+  word-slice and `FunctionOracleComp` specializations.
 
 ## Main results
 
@@ -291,9 +292,9 @@ abbrev WordRAMOracleComp (Op α : Type) :=
     WordRAMOracleComp Op (Option (List ℕ)) :=
   some <$> ProbOracleComp.query (op, req)
 
-/-- Query helper translating RAM word slices via `WordOracleCodec` into `WordOracleComp`. -/
-@[expose] def queryWithCodec {Op : Type} (codec : WordOracleCodec) (op : Op) (req : List ℕ) :
-    WordOracleComp Op (Option (List ℕ)) :=
+/-- Query helper translating RAM word slices via `FunctionOracleCodec` into `FunctionOracleComp`. -/
+@[expose] def queryWithCodec {Op : Type} (codec : FunctionOracleCodec) (op : Op) (req : List ℕ) :
+    FunctionOracleComp Op (Option (List ℕ)) :=
   codec.decodeRep <$> ProbOracleComp.query (op, codec.encodeReq req)
 
 /-- Single 1-tick step of an Oracle Word-RAM parameterized by a query evaluator `doQuery`. Base
@@ -514,7 +515,7 @@ theorem runOracleWith_bounded_init {w T : ℕ} {p : OracleProgram B r Op} {input
 
 end RunOracleWith
 
-/-! ## Word-slice and `WordOracleComp` specializations -/
+/-! ## Word-slice and `FunctionOracleComp` specializations -/
 
 section Specializations
 
@@ -525,14 +526,15 @@ variable {Op : Type}
     WordRAMOracleComp Op (OracleCfg r) :=
   runOracleWith w p queryWordSlice T cfg
 
-/-- Clocked `T`-step run over `WordOracleComp` using a `WordOracleCodec`. -/
-@[expose] def runOracleCodec (w : ℕ) (p : OracleProgram B r Op) (codec : WordOracleCodec) (T : ℕ)
-    (cfg : OracleCfg r) : WordOracleComp Op (OracleCfg r) :=
+/-- Clocked `T`-step run over `FunctionOracleComp` using a `FunctionOracleCodec`. -/
+@[expose] def runOracleCodec (w : ℕ) (p : OracleProgram B r Op) (codec : FunctionOracleCodec)
+    (T : ℕ)
+    (cfg : OracleCfg r) : FunctionOracleComp Op (OracleCfg r) :=
   runOracleWith w p (queryWithCodec codec) T cfg
 
-/-- Canonical `WordOracleComp` clocked run using `WordOracleCodec.packed w`. -/
+/-- Canonical `FunctionOracleComp` clocked run using `FunctionOracleCodec.packed w`. -/
 @[expose] def runOracle (w : ℕ) (p : OracleProgram B r Op) (T : ℕ) (cfg : OracleCfg r) :
-    WordOracleComp Op (OracleCfg r) :=
+    FunctionOracleComp Op (OracleCfg r) :=
   runOracleCodec w p (.packed w) T cfg
 
 end Specializations

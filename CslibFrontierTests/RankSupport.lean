@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Foundations.Combinatorics.Expander.CutRank
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.RankSupport
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.LinearAlgebra.Matrix.Notation
 
@@ -16,7 +17,8 @@ A matrix with two disjoint pairs of nonzero columns attains the nonzero-column b
 the division-free bound needs no nonempty or positive-degree hypotheses.
 The graph application detects the full cut rank of two disjoint edges.
 The complete graph on eight vertices supplies a concrete degree-seven spectral certificate
-and a balanced-cut application.
+and a balanced-cut application, and the Rook graph `K₃ □ K₃` witnesses the hybrid triangular-pivot
+plus residual spectral cut-rank bound beating both the pure spectral and pure pivot estimates.
 -/
 
 namespace CslibFrontierTests.RankSupport
@@ -98,10 +100,61 @@ example : 1 ≤ ((⊤ : SimpleGraph (Fin 8)).adjMatrix (ZMod 2)).cutRank
     simp only [hwalk f hf, mul_pow, ← mul_expect]
     norm_num
   let S : Finset (Fin 8) := {0, 1, 2, 3}
-  have h := hG.card_le_fortyOne_mul_cutRank (K := ZMod 2) (by simp)
+  have h := G.card_le_fortyOne_mul_cutRank (K := ZMod 2) (by simp)
     (hspec.trans (by norm_num)) S (by decide) (by decide)
   simp only [Fintype.card_fin, hmatrix₂] at h
   change 1 ≤ ((⊤ : SimpleGraph (Fin 8)).adjMatrix (ZMod 2)).cutRank (↑S : Set (Fin 8))
   omega
+
+private def rookRot : (Fin 3 × Fin 3) × (Bool × Fin 2) → (Fin 3 × Fin 3) × (Bool × Fin 2)
+  | ((a, b), (false, 0)) => ((a + 1, b), (false, 1))
+  | ((a, b), (false, 1)) => ((a + 2, b), (false, 0))
+  | ((a, b), (true, 0)) => ((a, b + 1), (true, 1))
+  | ((a, b), (true, 1)) => ((a, b + 2), (true, 0))
+
+private def rookMap : Cslib.RotationMap (Fin 3 × Fin 3) (Bool × Fin 2) where
+  rot := rookRot
+  rot_involutive p := by revert p; decide
+
+-- On `K₃ □ K₃` (`n = 9, d = 4, μ ≤ 1/2`), one pivot `(0, 1) ~ (0, 2)` leaves a 2-vertex residual
+-- set `S = {(1, 0), (2, 0)} ⊆ X` whose hybrid spectral bound forces `cutRank X ≥ 2` over `𝔽₂`,
+-- strictly beating both the single-pivot bound (`≥ 1`) and the pure spectral bound (`≥ 1`).
+example : 2 ≤ (rookMap.toSimpleGraph.adjMatrix (ZMod 2)).cutRank
+    (↑({(0, 0), (0, 1), (1, 0), (2, 0)} : Finset (Fin 3 × Fin 3)) : Set (Fin 3 × Fin 3)) := by
+  have hspec : rookMap.spectralExpansion ≤ 1 / 2 := by
+    refine rookMap.spectralExpansion_le (by norm_num) fun f hf ↦ ?_
+    rw [Fintype.expect_eq_sum_div_card] at hf
+    rw [Fintype.expect_eq_sum_div_card, Fintype.expect_eq_sum_div_card]
+    simp only [Cslib.RotationMap.walk_apply, Fintype.expect_eq_sum_div_card, Fintype.card_prod,
+      Fintype.card_bool, Fintype.card_fin, Cslib.RotationMap.neighbor, rookMap,
+      rookRot, Fintype.sum_prod_type, Fin.sum_univ_three, Fintype.sum_bool, Fin.sum_univ_two]
+      at hf ⊢
+    norm_num [Fin.isValue] at hf ⊢
+    let R0 := f (0, 0) + f (0, 1) + f (0, 2)
+    let R1 := f (1, 0) + f (1, 1) + f (1, 2)
+    let R2 := f (2, 0) + f (2, 1) + f (2, 2)
+    let C0 := f (0, 0) + f (1, 0) + f (2, 0)
+    let C1 := f (0, 1) + f (1, 1) + f (2, 1)
+    let C2 := f (0, 2) + f (1, 2) + f (2, 2)
+    have hsum : R0 + R1 + R2 = 0 := by linarith only [hf]
+    have hpos : 0 ≤ (R0 ^ 2 + R1 ^ 2 + R2 ^ 2 + C0 ^ 2 + C1 ^ 2 + C2 ^ 2) / 144 := by positivity
+    rw [← sub_nonneg]
+    refine hpos.trans_eq ?_
+    linear_combination (1 / 72 : ℝ) * (R0 + R1 + R2) * hsum
+  let X : Finset (Fin 3 × Fin 3) := {(0, 0), (0, 1), (1, 0), (2, 0)}
+  let S : Finset (Fin 3 × Fin 3) := {(1, 0), (2, 0)}
+  have ⟨_, hbound⟩ := rookMap.card_mul_card_le_cutRank_sub_pivots_mul (K := ZMod 2) S X
+    (by decide) (k := 1) (fun _ ↦ (0, 1)) (fun _ ↦ (0, 2))
+    (by decide) (by decide) (by decide) (by decide) (by decide)
+  have hS : #S = 2 := by decide
+  have hX : #X = 4 := by decide
+  have hV : Fintype.card (Fin 3 × Fin 3) = 9 := by decide
+  have hD : Fintype.card (Bool × Fin 2) = 4 := by decide
+  simp only [hS, hX, hV, hD, Nat.cast_ofNat, Nat.cast_one] at hbound
+  have hμ : rookMap.spectralExpansion ^ 2 ≤ 1 / 4 := by
+    nlinarith [rookMap.spectralExpansion_nonneg]
+  have hr : (1 : ℝ) < ((rookMap.toSimpleGraph.adjMatrix (ZMod 2)).cutRank (↑X : Set _) : ℝ) := by
+    nlinarith
+  exact_mod_cast hr
 
 end CslibFrontierTests.RankSupport

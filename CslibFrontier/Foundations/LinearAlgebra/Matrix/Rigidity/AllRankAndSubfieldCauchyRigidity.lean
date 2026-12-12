@@ -21,10 +21,9 @@ public import Mathlib.Logic.Equiv.Fin.Basic
 
 import CslibFrontier.Foundations.Combinatorics.KovariSosTuran
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.LinearCode
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.NumberTheory.FiniteField.QuadraticChar
 import CslibFrontier.Tactic.SumRing
 import Mathlib.FieldTheory.Finite.GaloisField
-import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
 
 /-!
 # All-rank totally regular, Galois-subfield Cauchy, and cross-characteristic Paley rigidity
@@ -546,68 +545,6 @@ theorem galoisCauchySquare_rigidity_lb (p e : ℕ) [Fact p.Prime] (he : 2 ≤ e)
 
 /-! ### 3. Over-`ℤ` Paley character orthogonality and `RCLike` Frobenius / bounded-entry rigidity -/
 
-/-- Shifted autocorrelation `∑ x : F, quadraticChar F x * quadraticChar F (x + d) = q δ_{d, 0} - 1`
-over `ℤ` for any finite field `F` of odd characteristic. -/
-private theorem sum_quadraticChar_mul_add {F : Type*} [Field F] [Fintype F] [DecidableEq F]
-    (hchar : ringChar F ≠ 2) (d : F) :
-    ∑ x : F, quadraticChar F x * quadraticChar F (x + d) =
-      (if d = 0 then (Fintype.card F : ℤ) else 0) - 1 := by
-  by_cases hd : d = 0
-  · subst hd
-    simp only [add_zero, ite_true]
-    have hsplit : ∑ x : F, quadraticChar F x * quadraticChar F x =
-        quadraticChar F (0 : F) * quadraticChar F (0 : F) +
-          ∑ x ∈ Finset.univ.erase (0 : F), quadraticChar F x * quadraticChar F x :=
-      (Finset.add_sum_erase Finset.univ _ (Finset.mem_univ (0 : F))).symm
-    rw [hsplit, quadraticChar_zero, mul_zero, zero_add]
-    have hones : ∑ x ∈ Finset.univ.erase (0 : F), quadraticChar F x * quadraticChar F x =
-        ∑ _x ∈ Finset.univ.erase (0 : F), (1 : ℤ) :=
-      Finset.sum_congr rfl fun x hx => by
-        rw [← sq]
-        exact quadraticChar_sq_one (Finset.ne_of_mem_erase hx)
-    rw [hones, Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ,
-      nsmul_eq_mul, mul_one]
-    have hpos : 1 ≤ Fintype.card F := Fintype.card_pos
-    omega
-  · simp only [hd, ↓reduceIte, zero_sub]
-    have hsplit : ∑ x : F, quadraticChar F x * quadraticChar F (x + d) =
-        quadraticChar F (0 : F) * quadraticChar F (0 + d) +
-          ∑ x ∈ Finset.univ.erase (0 : F), quadraticChar F x * quadraticChar F (x + d) :=
-      (Finset.add_sum_erase Finset.univ _ (Finset.mem_univ (0 : F))).symm
-    rw [hsplit, quadraticChar_zero, zero_mul, zero_add]
-    have hrewrite : ∑ x ∈ Finset.univ.erase (0 : F), quadraticChar F x * quadraticChar F (x + d) =
-        ∑ x ∈ Finset.univ.erase (0 : F), quadraticChar F (1 + d * x⁻¹) := by
-      refine Finset.sum_congr rfl fun x hx => ?_
-      have hx0 : x ≠ 0 := Finset.ne_of_mem_erase hx
-      have hxd : x + d = x * (1 + d * x⁻¹) := by
-        rw [mul_add, mul_one, ← mul_assoc, mul_comm x d, mul_assoc, mul_inv_cancel₀ hx0, mul_one]
-      have hsq1 : quadraticChar F x * quadraticChar F x = 1 := by
-        rw [← sq]
-        exact quadraticChar_sq_one hx0
-      rw [hxd, map_mul, ← mul_assoc, hsq1, one_mul]
-    rw [hrewrite]
-    have hbij : ∑ x ∈ Finset.univ.erase (0 : F), quadraticChar F (1 + d * x⁻¹) =
-        ∑ w ∈ Finset.univ.erase (1 : F), quadraticChar F w := by
-      refine Finset.sum_bij (fun x _ => 1 + d * x⁻¹) (fun x hx => ?_)
-        (fun _ _ _ _ heq => ?_) (fun w hw => ?_) (fun _ _ => rfl)
-      · have hx0 : x ≠ 0 := Finset.ne_of_mem_erase hx
-        refine Finset.mem_erase.mpr ⟨?_, Finset.mem_univ _⟩
-        intro h1
-        have hmul0 : d * x⁻¹ = 0 := by
-          have := congrArg (fun z => z - 1) h1
-          simpa only [add_sub_cancel_left, sub_self] using this
-        exact mul_ne_zero hd (inv_ne_zero hx0) hmul0
-      · exact inv_injective (mul_left_cancel₀ hd (add_left_cancel heq))
-      · have hw1 : w - 1 ≠ 0 := sub_ne_zero.mpr (Finset.ne_of_mem_erase hw)
-        refine ⟨d * (w - 1)⁻¹, Finset.mem_erase.mpr ⟨mul_ne_zero hd (inv_ne_zero hw1),
-          Finset.mem_univ _⟩, ?_⟩
-        field_simp [hd, hw1]
-        ring
-    rw [hbij]
-    have hsum1 := Finset.add_sum_erase Finset.univ (quadraticChar F) (Finset.mem_univ (1 : F))
-    rw [quadraticChar_sum_zero hchar, map_one] at hsum1
-    omega
-
 /-- Coerces a sum of squared norms from `ℝ` to `K` as `∑ i ∈ s, star (f i) * f i`. -/
 private theorem ofReal_sum_norm_sq {ι K : Type*} [RCLike K] (s : Finset ι) (f : ι → K) :
     (((∑ i ∈ s, ‖f i‖ ^ 2 : ℝ) : K)) = ∑ i ∈ s, star (f i) * f i := by
@@ -670,16 +607,11 @@ private theorem paley_mulVec_norm_sq_ge {F K : Type*} [Field F] [Fintype F] [RCL
             ((if y₂ = y₁ then (q : K) else 0) - 1) := by
           refine Finset.sum_congr rfl fun y₁ _ => Finset.sum_congr rfl fun y₂ _ => ?_
           congr 1
-          have hshift : ∑ x : F, quadraticChar F (y₁ - x) * quadraticChar F (y₂ - x) =
-              ∑ z : F, quadraticChar F z * quadraticChar F (z + (y₂ - y₁)) := by
-            refine (Finset.sum_congr rfl fun x _ => ?_).trans
-              (Equiv.sum_comp (Equiv.subLeft y₁)
-                fun z => quadraticChar F z * quadraticChar F (z + (y₂ - y₁)))
-            simp only [Equiv.subLeft_apply]
-            congr 2
-            ring
-          rw [hshift, sum_quadraticChar_mul_add hchar (y₂ - y₁), sub_eq_zero]
-          by_cases hy : y₂ = y₁ <;> simp [hy, q]
+          rw [Cslib.NumberTheory.FiniteField.sum_quadraticChar_sub_left_mul_sub_left hchar y₁ y₂]
+          by_cases hy : y₁ = y₂
+          · subst hy
+            simp [q]
+          · simp [hy, Ne.symm hy]
       _ = (q : K) * ∑ y₁ : F, starRingEnd K (u y₁) * u y₁ := by
           have h1 : ∑ y₁ : F, ∑ y₂ : F, starRingEnd K (u y₁) * u y₂ *
                 ((if y₂ = y₁ then (q : K) else 0) - 1) =

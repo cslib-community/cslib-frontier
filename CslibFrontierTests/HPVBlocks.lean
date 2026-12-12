@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Complexity.Classes.Time.AcceptCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Blocks
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalCount.PolyTime
@@ -11,6 +14,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Inter
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalTensor
 
 /-! Time intervals, tape blocks and schedules of a concrete choice-string run. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.HPVBlocks
 
@@ -291,13 +296,13 @@ private def walk : MultiTapePTM 1 Bool Bool where
 private def J₀ : Option (Fin 1) → ℤ := fun _ => 0
 
 /-- The start record: state `false`, offsets `0`, nothing emitted. -/
-private def c₀ : BlockControl 1 Bool 2 := (some false, fun _ => 0, .empty)
+private def c₀ : BlockControl 1 Bool 2 := ⟨some false, fun _ => 0, .empty⟩
 
 /-- After the coins `true, false`: state `true`; the input head at coordinate `1` (clamped at the
 right end cell of the one-symbol input), offset `1`; the work head at `2`, offset `0` in block
 `1`; and the emitted word `[true]`. -/
 private def c₁ : BlockControl 1 Bool 2 :=
-  (some true, fun head => match head with | none => 1 | some _ => 0, .accept)
+  ⟨some true, fun head => match head with | none => 1 | some _ => 0, .accept⟩
 
 /-- The work tape after the coins `true, false`: the middle block holds them. -/
 private def w₁ : Fin 1 → Fin 3 → ZMod 2 → Option Bool := fun _ d r =>
@@ -312,7 +317,11 @@ example : walk.LocalIntervalStep 2 [true] J₀ δ₁ c₀ (fun _ _ _ => none) [t
 
 -- A different leaving record (output track `other`) fails.
 example : ¬ walk.LocalIntervalStep 2 [true] J₀ δ₁ c₀ (fun _ _ _ => none) [true, false]
-    (some true, fun head => match head with | none => 1 | some _ => 0, .other) w₁ := by
+    ⟨some true, fun head => match head with | none => 1 | some _ => 0, .other⟩ w₁ := by
+  decide
+
+-- `BlockControl` has computable exposed `DecidableEq` and `Fintype`.
+example : c₀ ≠ c₁ ∧ Fintype.card (BlockControl 1 Bool 2) = 36 := by
   decide
 
 -- So the semantic interval step on the integer-indexed tapes holds.
@@ -444,12 +453,12 @@ private def J₀ : Option (Fin 1) → ℤ := fun _ => 0
 private def δ₁ : Option (Fin 1) → SignType := fun head => match head with | none => 0 | some _ => 1
 
 /-- The start record: state `false`, offsets `0`, nothing emitted. -/
-private def c₀ : BlockControl 1 Bool 2 := (some false, fun _ => 0, .empty)
+private def c₀ : BlockControl 1 Bool 2 := ⟨some false, fun _ => 0, .empty⟩
 
 /-- After the coins `true, false`: state `true`, the input head at offset `1`, the work head at
 offset `0` of block `1`, and output track `accept`. -/
 private def c₁ : BlockControl 1 Bool 2 :=
-  (some true, fun head => match head with | none => 1 | some _ => 0, .accept)
+  ⟨some true, fun head => match head with | none => 1 | some _ => 0, .accept⟩
 
 /-- The work tape after the coins `true, false`: the middle block holds them. -/
 private def w₁ : Fin 1 → Fin 3 → ZMod 2 → Option Bool := fun _ d r =>
@@ -492,5 +501,68 @@ example : MultiTapeTM.ComputableInPolyTime (fun x : List Bool =>
     (IntervalData.computableInPolyTime_mk MultiTapeTM.ComputableInPolyTime.id'
       (.const _) (.const _) (.const _) (.const _) (.const _) (.const _) (.const _))
     (size := fun _ => 20) (Cslib.PolynomiallyBounded.const 20) fun _ => by norm_num
+
+-- External `module` callers can assemble `LocalCfg` certificates via `localCfg_mk`, compose
+-- `computableInPolyTime_localRun` with all five `localCfg_*` projections and project all eight
+-- `IntervalData` fields via `intervalData_parts`, and unfold `encLocalCfg` and `encIntervalData`
+-- across `module` boundaries via `encLocalCfg_apply` and `encIntervalData_apply`.
+example :
+    (MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool =>
+        (walk.localRun d.input [true, false]
+          ⟨some true, 0, fun _ => BiTape.ofCells [] 0, fun _ => 0, .empty⟩).state)
+        encIntervalData (MultiTapeTM.encFinite (Option Bool)) ∧
+      MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool =>
+        (walk.localRun d.input [true, false]
+          ⟨some true, 0, fun _ => BiTape.ofCells [] 0, fun _ => 0, .empty⟩).inputPos)
+        encIntervalData MultiTapeTM.encUnary ∧
+      MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool =>
+        (walk.localRun d.input [true, false]
+          ⟨some true, 0, fun _ => BiTape.ofCells [] 0, fun _ => 0, .empty⟩).workTapes)
+        encIntervalData (MultiTapeTM.encPi (MultiTapeTM.encBiTape MultiTapeTM.encBool)) ∧
+      MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool =>
+        (walk.localRun d.input [true, false]
+          ⟨some true, 0, fun _ => BiTape.ofCells [] 0, fun _ => 0, .empty⟩).workTapePos)
+        encIntervalData (MultiTapeTM.encPi MultiTapeTM.encIntBin) ∧
+      MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool =>
+        (walk.localRun d.input [true, false]
+          ⟨some true, 0, fun _ => BiTape.ofCells [] 0, fun _ => 0, .empty⟩).track)
+        encIntervalData (MultiTapeTM.encFinite OutputSummary)) ∧
+      (MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool => d.b)
+        encIntervalData MultiTapeTM.encUnary ∧
+       MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool => d.J)
+        encIntervalData (MultiTapeTM.encPi MultiTapeTM.encIntBin) ∧
+       MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool => d.δ)
+        encIntervalData (MultiTapeTM.encFinite _) ∧
+       MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool => d.cIn)
+        encIntervalData encControlData ∧
+       MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool => d.wIn)
+        encIntervalData encWindowCells ∧
+       MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool => d.cOut)
+        encIntervalData encControlData ∧
+       MultiTapeTM.ComputableInPolyTime (fun d : IntervalData 1 Bool => d.wOut)
+        encIntervalData encWindowCells) ∧
+      (0 < (encLocalCfg
+        (⟨some true, 0, fun _ => BiTape.ofCells [] 0, fun _ => 0, .empty⟩ :
+          LocalCfg 1 Bool)).length ∧
+       0 < (encIntervalData (⟨[true], 2, J₀, δ₁, controlData c₀,
+        fun _ => windowCells 2 fun _ _ => none, controlData c₁,
+        fun h => windowCells 2 (w₁ h)⟩ : IntervalData 1 Bool)).length) := by
+  have hstart : MultiTapeTM.ComputableInPolyTime
+      (fun _ : IntervalData 1 Bool =>
+        (⟨some true, 0, fun _ => BiTape.ofCells [] 0, fun _ => 0, .empty⟩ : LocalCfg 1 Bool))
+      encIntervalData encLocalCfg :=
+    localCfg_mk (.const _) (.const _) (.const _) (.const _) (.const _)
+  have hp := intervalData_parts (k := 1) (State := Bool)
+  have hrun := computableInPolyTime_localRun walk hp.fst' (.const [true, false]) hstart
+  refine ⟨⟨localCfg_state.comp hrun, localCfg_inputPos.comp hrun, localCfg_workTapes.comp hrun,
+    localCfg_workTapePos.comp hrun, localCfg_track.comp hrun⟩,
+    ⟨hp.snd'.fst', hp.snd'.snd'.fst', hp.snd'.snd'.snd'.fst', hp.snd'.snd'.snd'.snd'.fst',
+      hp.snd'.snd'.snd'.snd'.snd'.fst', hp.snd'.snd'.snd'.snd'.snd'.snd'.fst',
+      hp.snd'.snd'.snd'.snd'.snd'.snd'.snd'⟩, ?_, ?_⟩
+  · rw [encLocalCfg_apply, MultiTapeTM.encOfEquiv_apply, MultiTapeTM.encProd_apply]
+    simp [MultiTapeTM.encFinite]
+  · rw [encIntervalData_apply, MultiTapeTM.encOfEquiv_apply, MultiTapeTM.encProd_apply,
+      MultiTapeTM.encBits_apply]
+    simp
 
 end CslibFrontierTests.HPVIntervalCount
