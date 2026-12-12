@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Protocols.PIR.Computational.Nonuniform
+import CslibFrontier.Crypto.Protocols.PIR.Computational.TwoParam
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
 
@@ -316,6 +317,49 @@ index-leaking `leakIndexCPIRFamily` is not even uniformly private
 private theorem not_isNonuniformPrivate_leakIndexFamily :
     ¬ leakIndexCPIRFamily.IsNonuniformPrivate (fun n => encFinNat (n ^ 2)) := fun h =>
   not_isCompPrivate_leakIndexFamily h.isCompPrivate
+
+/-- Insecure two-parameter protocol leaking whether the target index is nonzero. -/
+private def leakIndexTwoParam : SingleServerCPIRTwoParam where
+  query _ _ i := pure ([], [decide (i.val ≠ 0)])
+  answer _ _ x _ := List.ofFn x
+  reconstruct _ _ i _ ans := ans.getD i.val false
+
+/-- Negative privacy witness for `SingleServerCPIRTwoParam.IsCompPrivate` (#13761): on the
+constant schedule `N κ = 2`, the indices `0` and `1` are distinguished by the first query bit with
+advantage `1`. -/
+private theorem not_isCompPrivate_leakIndexTwoParam : ¬ leakIndexTwoParam.IsCompPrivate := by
+  intro hpriv
+  have hi (j : Fin 2) : ComputableInPolyTime
+      (fun _ : ℕ => (some j : Option (Fin 2)).map (encFinNat 2)) encUnary
+      (encSilentOption encBits) := by
+    simp only [Option.map_some, encFinNat_apply]
+    realize_ppt
+  let D : Distinguisher := fun _ q => pure (q.headD false)
+  have hD : IsPPT encBool D := by dsimp only [D]; realize_ppt
+  have hneg := hpriv (fun _ => 2) (by realize_ppt) (fun _ => some 0) (fun _ => some 1)
+    (hi 0) (hi 1) D hD
+  refine not_negligible_of_eventually_eq_one (Filter.Eventually.of_forall fun n => ?_) hneg
+  have h0 : distinguishingGame (ProbComp.eval
+      ((leakIndexTwoParam.toFamily fun _ => 2).serverQuery n 0)) (D n) = PMF.pure false := by
+    simp [D, leakIndexTwoParam, SingleServerCPIRTwoParam.serverQuery_toFamily,
+      distinguishingGame_eq_bind, pmf_norm]
+  have h1 : distinguishingGame (ProbComp.eval
+      ((leakIndexTwoParam.toFamily fun _ => 2).serverQuery n 1)) (D n) = PMF.pure true := by
+    simp [D, leakIndexTwoParam, SingleServerCPIRTwoParam.serverQuery_toFamily,
+      distinguishingGame_eq_bind, pmf_norm]
+  dsimp only
+  rw [h0, h1, Game.advantage_comm, Game.advantage_pure_false]
+  simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+
+/-- Negative privacy witness for `SingleServerCPIRTwoParam.IsChosenIndexPrivate` (#13761). -/
+private theorem not_isChosenIndexPrivate_leakIndexTwoParam :
+    ¬ leakIndexTwoParam.IsChosenIndexPrivate := fun h =>
+  not_isCompPrivate_leakIndexTwoParam h.isCompPrivate
+
+/-- Negative privacy witness for `SingleServerCPIRTwoParam.IsNonuniformPrivate` (#13761). -/
+private theorem not_isNonuniformPrivate_leakIndexTwoParam :
+    ¬ leakIndexTwoParam.IsNonuniformPrivate := fun h =>
+  not_isCompPrivate_leakIndexTwoParam h.isCompPrivate
 
 /-- Negative correctness check: a protocol that ignores the answer and always outputs `false` is
 not `IsCorrect` on non-empty databases. -/
