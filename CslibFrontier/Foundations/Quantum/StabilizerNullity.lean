@@ -628,12 +628,8 @@ theorem hermPauliOp_eq_pauliXWithY {N : ℕ} {a : Fin N → Bool} {v : Fin N} (h
         exact ⟨by simp only [toZModSpace_apply, hv, bitEquiv_symm_true],
           by simp only [Pi.single_eq_same]⟩
     rw [hfilt, Finset.card_singleton]
-  have hsingle : (toZModSpace (Fin N)).symm (Pi.single v (1 : ZMod 2)) = Pi.single v true := by
-    funext i
-    by_cases h : i = v
-    · subst h; simp only [toZModSpace_symm_apply, Pi.single_eq_same]; rfl
-    · simp only [toZModSpace_symm_apply, Pi.single_eq_of_ne h]; rfl
-  rw [hermPauliOp, hy, pow_one, LinearEquiv.symm_apply_apply, hsingle, pauliXWithY]
+  rw [hermPauliOp, hy, pow_one, LinearEquiv.symm_apply_apply, ← bitEquiv_symm_true,
+    ← toZModSpace_single, LinearEquiv.symm_apply_apply, pauliXWithY]
 
 /-- `IsPauliStabilizer ψ p` holds when `hermPauliOp p` fixes `ψ` up to sign `±1`. -/
 @[expose] def IsPauliStabilizer {N : ℕ} (ψ : Qubits N) (p : PauliVec N) : Prop :=
@@ -1910,19 +1906,12 @@ theorem magicLocalHamiltonian_commuting (K : ℕ) : (magicLocalHamiltonian K).Is
 private lemma magicLocalHamiltonian_fixes_magicProductState (K : ℕ) (i : Fin K) :
     (magicLocalHamiltonian K).checks i *ᵥ (magicProductState K).ofLp =
       (magicProductState K).ofLp := by
-  have hsingle : toZModSpace (Fin K) (Pi.single i true) = Pi.single i (1 : ZMod 2) := by
-    funext k
-    by_cases h : k = i
-    · subst h
-      simp only [toZModSpace_apply, Pi.single_eq_same, bitEquiv_symm_true]
-    · simp only [toZModSpace_apply, Pi.single_eq_of_ne h]
-      rfl
+  have hsingle : toZModSpace (Fin K) (Pi.single i true) = Pi.single i (1 : ZMod 2) :=
+    toZModSpace_single i true
   have hX : hermPauliOp (Pi.single i 1, 0) = pauliXPow (Pi.single i true) := by
     rw [← hsingle, hermPauliOp_of_X]
   have hY : hermPauliOp (Pi.single i 1, Pi.single i 1) = pauliXWithY (Pi.single i true) i := by
-    have hsi : (Pi.single i true : Fin K → Bool) i = true :=
-      Pi.single_eq_same (M := fun _ => Bool) i true
-    rw [← hermPauliOp_eq_pauliXWithY hsi, hsingle]
+    rw [← hermPauliOp_eq_pauliXWithY (Pi.single_eq_same (M := fun _ => Bool) i true), hsingle]
   dsimp only [magicLocalHamiltonian]
   rw [hX, hY, Matrix.smul_mulVec, Matrix.add_mulVec]
   ext x

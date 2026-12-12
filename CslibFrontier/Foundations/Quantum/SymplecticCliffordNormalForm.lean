@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.StabilizerNullity
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.Quantum.PauliStoneVonNeumann
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NoncommRing
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -102,8 +102,7 @@ private lemma exists_nonzero_symp_orth {n K : ℕ} (hKlt : K < n) (P₁ P₂ : F
         (funext fun i => pauliSymp_smul_left c p (P₂ i)) }
   have hker_ne : LinearMap.ker Φ ≠ ⊥ := fun hbot => by
     have hrk := LinearMap.finrank_range_add_finrank_ker Φ
-    rw [hbot, finrank_bot, add_zero, Module.finrank_prod, Module.finrank_pi,
-      Fintype.card_fin] at hrk
+    rw [hbot, finrank_bot, add_zero, finrank_pauliVec] at hrk
     have hle : Module.finrank (ZMod 2) (LinearMap.range Φ) ≤ 2 * K :=
       (Submodule.finrank_le _).trans_eq (by
         rw [Module.finrank_prod, Module.finrank_pi, Fintype.card_fin]; omega)
@@ -122,9 +121,7 @@ private lemma exists_hyperbolic_step {n K : ℕ} (hKlt : K < n) (P₁ P₂ : Fin
   obtain ⟨u, hu_ne, hu_orth⟩ := exists_nonzero_symp_orth hKlt P₁ P₂
   obtain ⟨v₀, hv₀⟩ : ∃ v₀ : PauliVec n, pauliSymp u v₀ = 1 := by
     by_contra hall; push Not at hall
-    exact hu_ne (pauliSymp_nondeg fun q => by
-      have hq := hall q; generalize pauliSymp u q = c at hq ⊢
-      fin_cases c <;> first | rfl | exact absurd rfl hq)
+    exact hu_ne (pauliSymp_nondeg fun q => ZMod.ne_one_iff_eq_zero.mp (hall q))
   let v : PauliVec n :=
     v₀ + (∑ i : Fin K, pauliSymp v₀ (P₂ i) • P₁ i) + ∑ i : Fin K, pauliSymp v₀ (P₁ i) • P₂ i
   have hv_P1 (j : Fin K) : pauliSymp v (P₁ j) = 0 := by
@@ -214,10 +211,12 @@ theorem exists_symplectic_basis_extension {n K : ℕ} (P₁ P₂ : Fin K → Pau
 
 /-! ### 2. Ordered Pauli products and Clifford unitary from a symplectic Pauli representation -/
 
-private lemma foldr_add_eq_sum {α β : Type*} [AddCommMonoid β] [DecidableEq α]
-    (f : α → β) (l : List α) (hnd : l.Nodup) :
-    l.foldr (fun j acc => f j + acc) 0 = ∑ j ∈ l.toFinset, f j := by
-  rw [← List.foldr_map, ← List.sum_eq_foldr, List.sum_toFinset _ hnd]
+private lemma unitary_conj_mul {n : ℕ} (U : unitaryGroup (Fin n → Bool) ℂ)
+    (M N : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
+    U.val * (M * N) * U.valᴴ = (U.val * M * U.valᴴ) * (U.val * N * U.valᴴ) := by
+  have hU1 : U.valᴴ * U.val = 1 := by
+    simpa only [star_eq_conjTranspose] using Matrix.mem_unitaryGroup_iff'.mp U.property
+  simp only [Matrix.mul_assoc, ← Matrix.mul_assoc U.valᴴ, hU1, Matrix.one_mul]
 
 private lemma pauliListProd_eq_one_of_forall_false {n : ℕ}
     (M : Fin n → Matrix (Fin n → Bool) (Fin n → Bool) ℂ)
@@ -263,75 +262,50 @@ private lemma pauliListProd_single {n : ℕ}
         ite_eq_right Bool.false_ne_true, Matrix.one_mul,
         ih hnodup.2 ((List.mem_cons.mp hk).resolve_left (Ne.symm hjk))]
 
-private lemma mat_mul_pauliListProd_sign {n : ℕ}
+private lemma mul_pauliListProd_sign {n : ℕ}
     {M : Fin n → Matrix (Fin n → Bool) (Fin n → Bool) ℂ}
-    {N : Matrix (Fin n → Bool) (Fin n → Bool) ℂ} (k : Fin n)
-    (hanti : ∀ j, N * M j = (if j = k then (-1 : ℂ) else 1) • (M j * N))
-    (a : Fin n → Bool) (l : List (Fin n)) (hnodup : l.Nodup) :
+    {N : Matrix (Fin n → Bool) (Fin n → Bool) ℂ} {s : Fin n → Bool}
+    (hcomm : ∀ j, N * M j = (signVal (s j) : ℂ) • (M j * N))
+    (a : Fin n → Bool) (l : List (Fin n)) :
     N * pauliListProd M a l =
-      (signVal (if k ∈ l then a k else false) : ℂ) • (pauliListProd M a l * N) := by
+      (signVal (l.map fun j => a j * s j).sum : ℂ) • (pauliListProd M a l * N) := by
   induction l with
   | nil =>
-    simp only [pauliListProd, List.not_mem_nil, ↓reduceIte, signVal_false, Complex.ofReal_one,
-      one_smul, Matrix.mul_one, Matrix.one_mul]
+    simp only [pauliListProd, List.map_nil, List.sum_nil, Bool.zero_eq_false, signVal_false,
+      Complex.ofReal_one, one_smul, Matrix.mul_one, Matrix.one_mul]
   | cons j js ih =>
-    rw [List.nodup_cons] at hnodup
-    simp only [pauliListProd]
+    simp only [pauliListProd, List.map_cons, List.sum_cons]
     have hstep : N * (if a j then M j else 1) =
-        (if j = k ∧ a j = true then (-1 : ℂ) else 1) • ((if a j then M j else 1) * N) := by
+        (signVal (a j * s j) : ℂ) • ((if a j then M j else 1) * N) := by
       cases a j
-      · simp only [Bool.false_eq_true, and_false, ↓reduceIte, one_smul, Matrix.mul_one,
-          Matrix.one_mul]
-      · simp only [and_true, ↓reduceIte]; exact hanti j
-    rw [← Matrix.mul_assoc, hstep, Matrix.smul_mul, Matrix.mul_assoc, ih hnodup.2, Matrix.mul_smul,
+      · simp only [Bool.false_eq_true, ↓reduceIte, Bool.mul_eq_and, Bool.false_and,
+          signVal_false, Complex.ofReal_one, one_smul, Matrix.mul_one, Matrix.one_mul]
+      · simpa only [↓reduceIte, Bool.mul_eq_and, Bool.true_and] using hcomm j
+    rw [← Matrix.mul_assoc, hstep, Matrix.smul_mul, Matrix.mul_assoc, ih, Matrix.mul_smul,
       smul_smul, Matrix.mul_assoc]
-    congr 1
-    by_cases hjk : j = k
-    · subst hjk
-      rw [ite_eq_right hnodup.1, ite_eq_left List.mem_cons_self, signVal_false,
-        Complex.ofReal_one, mul_one]
-      cases a j <;> simp only [Bool.false_eq_true, and_false, and_true, ↓reduceIte,
-        signVal_false, signVal_true, Complex.ofReal_one, Complex.ofReal_neg]
-    · have hmem : (k ∈ j :: js) ↔ (k ∈ js) :=
-        ⟨fun h => (List.mem_cons.mp h).resolve_left (Ne.symm hjk), List.mem_cons_of_mem j⟩
-      simp only [hjk, false_and, ↓reduceIte, one_mul, hmem]
+    congr 1; exact_mod_cast (signVal_xor (a j * s j) _).symm
 
 private lemma pauliListProd_mul_pauliListProd_sign {n : ℕ}
     {A B : Fin n → Matrix (Fin n → Bool) (Fin n → Bool) ℂ}
-    (hanti : ∀ k j, B k * A j = (if j = k then (-1 : ℂ) else 1) • (A j * B k))
+    (hanti : ∀ k j, B k * A j = (signVal (decide (j = k)) : ℂ) • (A j * B k))
     (a b : Fin n → Bool) :
     pauliListProd B b (List.finRange n) * pauliListProd A a (List.finRange n) =
       (signVal (a ⬝ᵥ b) : ℂ) •
         (pauliListProd A a (List.finRange n) * pauliListProd B b (List.finRange n)) := by
   have hB (k : Fin n) : B k * pauliListProd A a (List.finRange n) =
       (signVal (a k) : ℂ) • (pauliListProd A a (List.finRange n) * B k) := by
-    have h := mat_mul_pauliListProd_sign k (hanti k) a (List.finRange n) (List.nodup_finRange n)
-    rwa [ite_eq_left (List.mem_finRange k)] at h
-  have haux (l : List (Fin n)) :
-      pauliListProd B b l * pauliListProd A a (List.finRange n) =
-        (signVal (l.foldr (fun k acc => (a k * b k : Bool) + acc) 0) : ℂ) •
-          (pauliListProd A a (List.finRange n) * pauliListProd B b l) := by
-    induction l with
-    | nil =>
-      simp only [pauliListProd, List.foldr_nil, Matrix.one_mul, Matrix.mul_one]
-      exact (show (signVal false : ℂ) • _ = _ by
-        simp only [signVal_false, Complex.ofReal_one, one_smul]).symm
-    | cons k ks ih =>
-      simp only [pauliListProd, List.foldr_cons]
-      have hstep : (if b k then B k else 1) * pauliListProd A a (List.finRange n) =
-          (signVal (a k * b k) : ℂ) •
-            (pauliListProd A a (List.finRange n) * (if b k then B k else 1)) := by
-        cases b k
-        · simp only [Bool.false_eq_true, ↓reduceIte, Matrix.one_mul, Matrix.mul_one]
-          exact (show (signVal (a k && false) : ℂ) • _ = _ by
-            simp only [Bool.and_false, signVal_false, Complex.ofReal_one, one_smul]).symm
-        · simpa only [↓reduceIte, show a k * true = a k from Bool.and_true _] using hB k
-      rw [Matrix.mul_assoc, ih, Matrix.mul_smul, ← Matrix.mul_assoc, hstep, Matrix.smul_mul,
-        smul_smul, Matrix.mul_assoc]
-      congr 1; rw [mul_comm]; exact_mod_cast (signVal_xor (a k * b k) _).symm
-  rw [haux (List.finRange n),
-    foldr_add_eq_sum (fun k => a k * b k) (List.finRange n) (List.nodup_finRange n),
-    List.toFinset_finRange]; rfl
+    have h := mul_pauliListProd_sign (hanti k) a (List.finRange n)
+    rwa [← Fin.sum_univ_def, Finset.sum_eq_single k
+      (fun j _ hjk => by
+        simp only [hjk, decide_false, Bool.mul_eq_and, Bool.and_false, Bool.zero_eq_false])
+      (fun hm => absurd (Finset.mem_univ k) hm), decide_eq_true rfl, Bool.mul_eq_and,
+      Bool.and_true] at h
+  have hA (k : Fin n) : pauliListProd A a (List.finRange n) * B k =
+      (signVal (a k) : ℂ) • (B k * pauliListProd A a (List.finRange n)) := by
+    rw [hB k, smul_smul, ← Complex.ofReal_mul, signVal_mul_self, Complex.ofReal_one, one_smul]
+  have hAB := mul_pauliListProd_sign hA b (List.finRange n)
+  rw [← Fin.sum_univ_def, show (∑ j : Fin n, b j * a j) = a ⬝ᵥ b from dotProduct_comm b a] at hAB
+  rw [hAB, smul_smul, ← Complex.ofReal_mul, signVal_mul_self, Complex.ofReal_one, one_smul]
 
 private lemma pauliMulPhase_ne_zero {n : ℕ} (p q : PauliVec n) : pauliMulPhase p q ≠ 0 := by
   rcases pauliMulPhase_mem p q with h | h | h | h <;> rw [h] <;> norm_num [Complex.I_ne_zero]
@@ -341,20 +315,21 @@ private lemma pauliListProd_exists_pauli_phase {n : ℕ}
     (hM : ∀ j, ∃ s : Bool, M j = (if s then (-1 : ℂ) else 1) • hermPauliOp (v j))
     (a : Fin n → Bool) (l : List (Fin n)) :
     ∃ c : ℂ, c ≠ 0 ∧ pauliListProd M a l =
-        c • hermPauliOp (l.foldr (fun j acc => (if a j then v j else 0) + acc) 0) := by
+        c • hermPauliOp (l.map fun j => if a j then v j else 0).sum := by
   induction l with
   | nil =>
-    exact ⟨1, one_ne_zero, by simp only [pauliListProd, List.foldr_nil, hermPauliOp_zero, one_smul]⟩
+    exact ⟨1, one_ne_zero, by
+      simp only [pauliListProd, List.map_nil, List.sum_nil, hermPauliOp_zero, one_smul]⟩
   | cons j js ih =>
     obtain ⟨c₂, hc₂, hjs⟩ := ih
-    simp only [pauliListProd, List.foldr_cons]
+    simp only [pauliListProd, List.map_cons, List.sum_cons]
     cases a j
     · simp only [Bool.false_eq_true, ↓reduceIte, Matrix.one_mul, zero_add]; exact ⟨c₂, hc₂, hjs⟩
     · simp only [↓reduceIte]
       obtain ⟨s, hs⟩ := hM j
       have hs_ne : (if s then (-1 : ℂ) else 1) ≠ 0 := by cases s <;> norm_num
       refine ⟨(if s then (-1 : ℂ) else 1) * c₂ * pauliMulPhase (v j)
-          (js.foldr (fun j acc => (if a j then v j else 0) + acc) 0),
+          (js.map fun j => if a j then v j else 0).sum,
         mul_ne_zero (mul_ne_zero hs_ne hc₂) (pauliMulPhase_ne_zero _ _), ?_⟩
       rw [hs, hjs, Matrix.smul_mul, Matrix.mul_smul, hermPauliOp_mul, smul_smul, smul_smul]
 
@@ -366,8 +341,8 @@ private lemma pauliVec_symplectic_decomp {n : ℕ} (Xvec Zvec : Fin n → PauliV
     (p : PauliVec n) :
     let a : Fin n → Bool := fun j => decide (pauliSymp p (Zvec j) ≠ 0)
     let b : Fin n → Bool := fun j => decide (pauliSymp p (Xvec j) ≠ 0)
-    p = (List.finRange n).foldr (fun j acc => (if a j then Xvec j else 0) + acc) 0 +
-        (List.finRange n).foldr (fun j acc => (if b j then Zvec j else 0) + acc) 0 := by
+    p = ((List.finRange n).map fun j => if a j then Xvec j else 0).sum +
+        ((List.finRange n).map fun j => if b j then Zvec j else 0).sum := by
   intro a b
   let S : PauliVec n → PauliVec n := fun x =>
     (∑ j : Fin n, x.1 j • Xvec j) + ∑ j : Fin n, x.2 j • Zvec j
@@ -387,13 +362,10 @@ private lemma pauliVec_symplectic_decomp {n : ℕ} (Xvec Zvec : Fin n → PauliV
           fun j h => by rw [pauliSymp_comm, (hbc k j h.symm).2.1]])
   have hΨ_inj : Function.Injective Ψ := Finite.injective_iff_surjective.mpr fun x => ⟨S x, hΨS x⟩
   have hite (c : ZMod 2) (v : PauliVec n) : (if decide (c ≠ 0) then v else 0) = c • v := by
-    by_cases hc : c = 0
-    · subst hc; simp only [ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte,
-        zero_smul]
-    · have h1 : c = 1 := by fin_cases c <;> first | exact absurd rfl hc | rfl
-      subst h1; simp only [ne_eq, one_ne_zero, not_false_eq_true, decide_true, ↓reduceIte, one_smul]
-  rw [foldr_add_eq_sum _ (List.finRange n) (List.nodup_finRange n),
-    foldr_add_eq_sum _ (List.finRange n) (List.nodup_finRange n), List.toFinset_finRange]
+    rcases ZMod.eq_zero_or_one c with rfl | rfl <;>
+      simp only [ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte,
+        zero_smul, one_ne_zero, not_false_eq_true, decide_true, one_smul]
+  rw [← Fin.sum_univ_def, ← Fin.sum_univ_def]
   simp_rw [a, b, hite]
   exact hΨ_inj (hΨS (Ψ p)).symm
 
@@ -462,17 +434,13 @@ private lemma isCliffordUnitary_of_symplectic_pauliRep {n : ℕ}
     (hUX : ∀ a : Fin n → Bool, U.val * pauliListProd A a (List.finRange n) * U.valᴴ = pauliXPow a)
     (hUZ : ∀ b : Fin n → Bool, U.val * pauliListProd B b (List.finRange n) * U.valᴴ = pauliZPow b) :
     IsCliffordUnitary U := by
-  have hU1 : U.valᴴ * U.val = 1 := by
-    simpa only [star_eq_conjTranspose] using Matrix.mem_unitaryGroup_iff'.mp U.property
-  have hU2 : U.val * U.valᴴ = 1 := by
-    simpa only [star_eq_conjTranspose] using Matrix.mem_unitaryGroup_iff.mp U.property
   intro p
   let a : Fin n → Bool := fun j => decide (pauliSymp p (Zvec j) ≠ 0)
   let b : Fin n → Bool := fun j => decide (pauliSymp p (Xvec j) ≠ 0)
   obtain ⟨c₁, hc₁, hXa⟩ := pauliListProd_exists_pauli_phase Xvec hA a (List.finRange n)
   obtain ⟨c₂, hc₂, hZb⟩ := pauliListProd_exists_pauli_phase Zvec hB b (List.finRange n)
-  set px := (List.finRange n).foldr (fun j acc => (if a j then Xvec j else 0) + acc) 0
-  set pz := (List.finRange n).foldr (fun j acc => (if b j then Zvec j else 0) + acc) 0
+  set px := ((List.finRange n).map fun j => if a j then Xvec j else 0).sum
+  set pz := ((List.finRange n).map fun j => if b j then Zvec j else 0).sum
   have hmul : hermPauliOp px * hermPauliOp pz = pauliMulPhase px pz • hermPauliOp p := by
     rw [hermPauliOp_mul, ← pauliVec_symplectic_decomp Xvec Zvec hbp hbc p]
   have hc_ne : c₁ * c₂ * pauliMulPhase px pz ≠ 0 :=
@@ -480,12 +448,7 @@ private lemma isCliffordUnitary_of_symplectic_pauliRep {n : ℕ}
   let q : PauliVec n := (toZModSpace (Fin n) a, toZModSpace (Fin n) b)
   have hUprod : U.val * (pauliListProd A a (List.finRange n) *
       pauliListProd B b (List.finRange n)) * U.valᴴ = (-Complex.I) ^ yCount q • hermPauliOp q := by
-    rw [show U.val * (pauliListProd A a (List.finRange n) *
-          pauliListProd B b (List.finRange n)) * U.valᴴ =
-        (U.val * pauliListProd A a (List.finRange n) * U.valᴴ) *
-        (U.val * pauliListProd B b (List.finRange n) * U.valᴴ) by
-      simp only [Matrix.mul_assoc, ← Matrix.mul_assoc U.valᴴ, hU1, Matrix.one_mul],
-      hUX a, hUZ b, hermPauliOp, LinearEquiv.symm_apply_apply,
+    rw [unitary_conj_mul U, hUX a, hUZ b, hermPauliOp, LinearEquiv.symm_apply_apply,
       LinearEquiv.symm_apply_apply, smul_smul,
       show (-Complex.I) ^ yCount q * Complex.I ^ yCount q = 1 by
         rw [← mul_pow]; simp only [neg_mul, Complex.I_mul_I, neg_neg, one_pow], one_smul]
@@ -498,18 +461,10 @@ private lemma isCliffordUnitary_of_symplectic_pauliRep {n : ℕ}
     simpa only [smul_smul, inv_mul_cancel₀ hc_ne, one_smul] using
       congrArg (fun M => (c₁ * c₂ * pauliMulPhase px pz)⁻¹ • M) hUprod
   have hsq : (U.val * hermPauliOp p * U.valᴴ) * (U.val * hermPauliOp p * U.valᴴ) = 1 := by
-    rw [Matrix.mul_assoc, ← Matrix.mul_assoc U.valᴴ, ← Matrix.mul_assoc U.valᴴ, hU1, Matrix.one_mul,
-      Matrix.mul_assoc U.val, ← Matrix.mul_assoc (hermPauliOp p), hermPauliOp_mul_self,
-      Matrix.one_mul, hU2]
+    rw [← unitary_conj_mul U, hermPauliOp_mul_self, Matrix.mul_one]
+    simpa only [star_eq_conjTranspose] using Matrix.mem_unitaryGroup_iff.mp U.property
   obtain ⟨s, hs⟩ := exists_sign_of_smul_hermPauliOp_sq_one hconj_p hsq
   exact ⟨q, s, hs⟩
-
-private lemma toZModSpace_single_true {n : ℕ} (j : Fin n) :
-    toZModSpace (Fin n) (Pi.single j true) = Pi.single j (1 : ZMod 2) := by
-  funext k
-  by_cases hkj : k = j
-  · subst hkj; simp only [toZModSpace_apply, Pi.single_eq_same, bitEquiv_symm_true]
-  · simp only [toZModSpace_apply, Pi.single_eq_of_ne hkj]; rfl
 
 private lemma exists_clifford_of_symplectic_paulis {n : ℕ}
     (Xvec Zvec : Fin n → PauliVec n)
@@ -545,13 +500,17 @@ private lemma exists_clifford_of_symplectic_paulis {n : ℕ}
         hcomm, ite_eq_left rfl, one_smul]⟩
   obtain ⟨hAH, hAsq, hAC⟩ := hprops A Xvec hA fun j k hjk => (hbc j k hjk).1
   obtain ⟨hBH, hBsq, hBC⟩ := hprops B Zvec hB fun j k hjk => (hbc j k hjk).2.2
-  have hBA (k j : Fin n) : B k * A j = (if j = k then (-1 : ℂ) else 1) • (A j * B k) := by
+  have hBA (k j : Fin n) : B k * A j = (signVal (decide (j = k)) : ℂ) • (A j * B k) := by
     obtain ⟨s₁, hs₁⟩ := hB k; obtain ⟨s₂, hs₂⟩ := hA j
     rw [hs₁, hs₂, Matrix.smul_mul, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_smul,
       smul_smul, smul_smul, smul_smul, hermPauliOp_mul_comm_iff, pauliSymp_comm]
     by_cases hjk : j = k
-    · subst hjk; rw [hbp j, ite_eq_right one_ne_zero, ite_eq_left rfl, smul_smul]; congr 1; ring
-    · rw [(hbc j k hjk).2.1, ite_eq_left rfl, ite_eq_right hjk, one_smul, one_mul, mul_comm]
+    · subst hjk
+      rw [hbp j, ite_eq_right one_ne_zero, decide_eq_true rfl, signVal_true, Complex.ofReal_neg,
+        Complex.ofReal_one, smul_smul]
+      congr 1; ring
+    · rw [(hbc j k hjk).2.1, ite_eq_left rfl, decide_eq_false hjk, signVal_false,
+        Complex.ofReal_one, one_smul, one_mul, mul_comm]
   let R : PauliRep (Fin n) (Fin n → Bool) :=
     { X := fun a => pauliListProd A a (List.finRange n)
       Z := fun b => pauliListProd B b (List.finRange n)
@@ -569,7 +528,7 @@ private lemma exists_clifford_of_symplectic_paulis {n : ℕ}
     fun j => ?_⟩
   rw [← pauliListProd_single A j (List.finRange n) (List.nodup_finRange n) (List.mem_finRange j),
     ← pauliListProd_single B j (List.finRange n) (List.nodup_finRange n) (List.mem_finRange j),
-    hUX, hUZ, ← toZModSpace_single_true j, hermPauliOp_of_X, hermPauliOp_of_Z]
+    hUX, hUZ, ← bitEquiv_symm_true, ← toZModSpace_single j true, hermPauliOp_of_X, hermPauliOp_of_Z]
   exact ⟨rfl, rfl⟩
 
 /-! ### 3. Canonical `(X, Z)` and `(X, Y)` Clifford normal forms -/
@@ -611,23 +570,6 @@ private lemma negI_mul_anticomm_pauli_signed {n : ℕ} {p q : PauliVec n}
       _ = 1 := by rw [hermPauliOp_mul_self, hermPauliOp_mul_self, Matrix.mul_one]
   exact exists_sign_of_smul_hermPauliOp_sq_one (by rw [hermPauliOp_mul, smul_smul]) hsq
 
-private lemma single_Y_eq_I_mul_XZ {n : ℕ} (j : Fin n) :
-    Complex.I • (hermPauliOp (Pi.single j 1, 0) * hermPauliOp (0, Pi.single j 1)) =
-      hermPauliOp (Pi.single j 1, Pi.single j 1) := by
-  have hy1 : yCount (Pi.single j (1 : ZMod 2), Pi.single j (1 : ZMod 2)) = 1 := by
-    unfold yCount
-    have hfilt : (Finset.univ.filter fun k : Fin n =>
-        (Pi.single j (1 : ZMod 2) : Fin n → ZMod 2) k = 1 ∧
-        (Pi.single j (1 : ZMod 2) : Fin n → ZMod 2) k = 1) = {j} := by
-      ext k
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, and_self, Finset.mem_singleton]
-      exact ⟨fun hk => by_contra fun hne => zero_ne_one (by rwa [Pi.single_eq_of_ne hne] at hk),
-        fun h => h ▸ Pi.single_eq_same k 1⟩
-    rw [hfilt, Finset.card_singleton]
-  conv_rhs => rw [hermPauliOp, hy1, pow_one, ← toZModSpace_single_true j,
-    LinearEquiv.symm_apply_apply]
-  rw [← toZModSpace_single_true j, hermPauliOp_of_X, hermPauliOp_of_Z]
-
 /-- **Symplectic Clifford Normal Form `(X, Y)`:**
 Every `K` pairwise-commuting hyperbolic Pauli pairs `(P₁, P₂)` on `n` qubits satisfy `K ≤ n` and
 are mapped by a Clifford unitary `U` to canonical `(X_i, Y_i)` on the first `K` qubits with exact
@@ -666,8 +608,6 @@ theorem exists_clifford_hyperbolic_XY {n K : ℕ} (P₁ P₂ : Fin K → PauliVe
     · exact ⟨false, by simp only [Bool.false_eq_true, ↓reduceIte, one_smul]⟩
   obtain ⟨U, hU, hact⟩ := exists_clifford_of_symplectic_paulis Xvec Zvec hbp hbc A B
     (fun _ => ⟨false, by simp only [Bool.false_eq_true, ↓reduceIte, one_smul]; rfl⟩) hB_signed
-  have hU1 : U.valᴴ * U.val = 1 := by
-    simpa only [star_eq_conjTranspose] using Matrix.mem_unitaryGroup_iff'.mp U.property
   refine ⟨hKn, U, hU, fun i => ?_⟩
   let i' : Fin n := ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩
   obtain ⟨hAi, hBi⟩ := hact i'
@@ -677,9 +617,9 @@ theorem exists_clifford_hyperbolic_XY {n K : ℕ} (P₁ P₂ : Fin K → PauliVe
     rw [dite_eq_left i.isLt, hP1, Matrix.mul_smul, smul_smul, ← Matrix.mul_assoc,
       hermPauliOp_mul_self, Matrix.one_mul, mul_neg, Complex.I_mul_I, neg_neg, one_smul]
   refine ⟨by rwa [← hP1], ?_⟩
-  rw [hP2_eq, Matrix.mul_smul, Matrix.smul_mul,
-    show U.val * (A i' * B i') * U.valᴴ = (U.val * A i' * U.valᴴ) * (U.val * B i' * U.valᴴ) by
-      simp only [Matrix.mul_assoc, ← Matrix.mul_assoc U.valᴴ, hU1, Matrix.one_mul],
-    hAi, hBi, single_Y_eq_I_mul_XZ]
+  rw [hP2_eq, Matrix.mul_smul, Matrix.smul_mul, unitary_conj_mul U, hAi, hBi,
+    ← bitEquiv_symm_true, ← toZModSpace_single i' true, hermPauliOp_of_X, hermPauliOp_of_Z,
+    ← pauliXWithY, ← hermPauliOp_eq_pauliXWithY (Pi.single_eq_same (M := fun _ => Bool) i' true),
+    toZModSpace_single, bitEquiv_symm_true]
 
 end Cslib.Quantum
