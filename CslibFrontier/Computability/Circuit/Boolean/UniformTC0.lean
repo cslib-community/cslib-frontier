@@ -216,20 +216,29 @@ private theorem directConnectionLanguage_majority_eq :
     simp only [Nat.add_eq_zero_iff, OfNat.ofNat_ne_zero, and_false, false_and,
       Nat.reduceEqDiff, or_self]
 
+/-- The binary direct connection language of the single-gate `Unbounded.extSignature` circuit
+family `fun n => Circuit.oneGate (.gate n) id` is decidable in linear time (`DTIME encTC0DCLQuery
+id`), shared by `majority_mem_DLOGTIMEUniformTC0` and modular-counting single-gate witnesses. -/
+theorem directConnectionLanguage_oneGate_mem_DTIME :
+    directConnectionLanguage
+      (fun n => Circuit.oneGate (σ := Unbounded.extSignature) (.gate n) id) ∈
+      Complexity.DTIME encTC0DCLQuery id := by
+  rw [directConnectionLanguage_majority_eq]
+  exact Complexity.setOf_mem_DTIME_of_computableInO majorityDCLDec_deg.inO_one fun _ => le_rfl
+
 /-- **`Language.ofSlices majority` lies in `DLOGTIMEUniformTC0`**: a single majority gate of fan-in
 `n` whose binary direct connection language is decided in linear time. -/
 theorem majority_mem_DLOGTIMEUniformTC0 :
     Language.ofSlices majority ∈ DLOGTIMEUniformTC0 := by
   let C : ∀ n, Circuit Unbounded.extSignature n 1 :=
     fun n => Circuit.oneGate (σ := Unbounded.extSignature) (.gate n) id
-  refine ⟨C, 1, fun n => n + 1, by fun_prop, ?_, fun n => ?_⟩
-  · rw [directConnectionLanguage_majority_eq]
-    exact Complexity.setOf_mem_DTIME_of_computableInO majorityDCLDec_deg.inO_one fun _ => le_rfl
-  · refine ⟨fun x => ?_, (Circuit.depth_oneGate _ _).le, by simp [C],
-      (Circuit.fanInAtMost_oneGate _ _ _).mpr (Nat.le_succ n)⟩
-    funext j
-    rw [Language.slice_ofSlices]
-    rfl
+  refine ⟨C, 1, fun n => n + 1, by fun_prop, directConnectionLanguage_oneGate_mem_DTIME,
+    fun n => ?_⟩
+  refine ⟨fun x => ?_, (Circuit.depth_oneGate _ _).le, by simp [C],
+    (Circuit.fanInAtMost_oneGate _ _ _).mpr (Nat.le_succ n)⟩
+  funext j
+  rw [Language.slice_ofSlices]
+  rfl
 
 /-! ### Bottom-up polynomial-time evaluation (`DLOGTIMEUniformTC0 ⊆ P`) -/
 

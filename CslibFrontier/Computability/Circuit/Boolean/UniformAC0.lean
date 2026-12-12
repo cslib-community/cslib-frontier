@@ -168,7 +168,9 @@ private theorem exists_wires_mapOp_toExt {n g : ℕ} (p : Program Unbounded.sign
   rintro rfl
   rfl
 
-private theorem directConnectionLanguage_mapOp_toExt
+/-- Translating an `Unbounded.signature` circuit family into `Unbounded.extSignature` via
+`Unbounded.toExt` preserves its binary direct connection language verbatim. -/
+theorem directConnectionLanguage_mapOp_toExt
     (C : ∀ n, Circuit Unbounded.signature n 1) :
     directConnectionLanguage (fun n => (C n).mapOp Unbounded.toExt) =
       ac0DirectConnectionLanguage C := by
