@@ -76,9 +76,11 @@ shared by exponential-savings circuit evaluation and batched list algorithms (in
   `MultiTapeTM` LSB radix-sort complexity bounds.
 * `Turing.MultiTapeTM.allMasks_eq`, `.computableInO_allMasks`: correctness and `O(2 ^ n · poly(n))`
   enumeration of all `n`-bit masks.
-* `Turing.MultiTapeTM.gatherByKey_eq`, `.gatherByIndex_eq`, `.computableInO_gatherByKey`,
-  `.computableInO_gatherByIndex`: correctness and quasi-linear native `MultiTapeTM` complexity of
-  batched gather.
+* `Turing.MultiTapeTM.gatherByKey_eq`, `.gatherByIndex_eq`, `.length_gatherByKey`,
+  `.length_gatherByIndex`, `.gatherByKey_nil`, `.gatherByIndex_nil`, `.gatherByKey_nil_data`,
+  `.gatherByIndex_nil_table`, `.computableInO_gatherByKey`, `.computableInO_gatherByIndex`:
+  correctness, unconditional structural/length laws, and quasi-linear native `MultiTapeTM`
+  complexity of batched gather.
 -/
 
 public section
@@ -1391,10 +1393,14 @@ section Gather
 
 /-- Payload carried by each tagged item during `gatherByKey`: distinguishes data entries
 (`isQuery = false`, tag `2 * idx`) from query entries (`isQuery = true`, tag `2 * idx + 1`). -/
-private structure GatherPayload (α : Type*) where
+structure GatherPayload (α : Type*) where
+  /-- Whether this tagged entry comes from a query (`true`) or data (`false`). -/
   isQuery : Bool
+  /-- Key or array index associated with this item. -/
   idx : ℕ
+  /-- Value carried by data entries (`default` on query entries). -/
   val : α
+  /-- Original query position in `queries` (`0` on data entries). -/
   pos : ℕ
   deriving DecidableEq
 
@@ -1409,9 +1415,12 @@ private theorem length_encGatherPayload_le {α : Type} (encα : α ↪ List Bool
 
 /-- Streaming scan state for resolving query items against preceding data items in `gatherByKey`.
 -/
-private structure GatherScanState (α : Type*) where
+structure GatherScanState (α : Type*) where
+  /-- Whether a data entry has been seen yet during the streaming scan. -/
   hasVal : Bool
+  /-- Key of the most recently seen data entry. -/
   curIdx : ℕ
+  /-- Value of the most recently seen data entry. -/
   curVal : α
   deriving DecidableEq
 
@@ -1425,25 +1434,29 @@ private theorem length_encGatherScanState_le {α : Type} (encα : α ↪ List Bo
       2 * (encNat s.curIdx).length + (encα s.curVal).length + 6 := by
   enc_len [encGatherScanState_apply, encGatherScanStateFields]
 
+namespace Gather
+
 /-- Tag query indices with odd keys `true :: Nat.bits idx` (`2 * idx + 1`) and their sequential
 positions starting at `pos`. -/
-private def tagQueriesFrom {α : Type*} (default : α) :
+@[expose] def tagQueriesFrom {α : Type*} (default : α) :
     ℕ → List ℕ → List (List Bool × GatherPayload α)
   | _, [] => []
   | pos, idx :: rest =>
     (true :: Nat.bits idx, ⟨true, idx, default, pos⟩) :: tagQueriesFrom default (pos + 1) rest
 
 /-- Pair each entry of a list with its sequential index starting at `pos`. -/
-private def indexEntriesFrom {α : Type*} : ℕ → List α → List (ℕ × α)
+@[expose] def indexEntriesFrom {α : Type*} : ℕ → List α → List (ℕ × α)
   | _, [] => []
   | pos, v :: rest => (pos, v) :: indexEntriesFrom (pos + 1) rest
 
-private def gatherScanNext {α : Type*} (st : GatherScanState α)
+/-- Single state-transition step of the sorted gather scan. -/
+@[expose] def gatherScanNext {α : Type*} (st : GatherScanState α)
     (item : List Bool × GatherPayload α) : GatherScanState α :=
   let p := item.2
   if p.isQuery then st else ⟨true, p.idx, p.val⟩
 
-private def gatherScanEmit {α : Type*} (default : α) (st : GatherScanState α)
+/-- Single output-emission step of the sorted gather scan. -/
+@[expose] def gatherScanEmit {α : Type*} (default : α) (st : GatherScanState α)
     (item : List Bool × GatherPayload α) : List (List Bool × α) :=
   let p := item.2
   if p.isQuery then
@@ -1451,33 +1464,133 @@ private def gatherScanEmit {α : Type*} (default : α) (st : GatherScanState α)
   else
     []
 
-private def gatherScan {α : Type*} (default : α) :
+/-- Streaming scan over interleaved sorted data and query items, emitting `(bits pos, val)`. -/
+@[expose] def gatherScan {α : Type*} (default : α) :
     GatherScanState α → List (List Bool × GatherPayload α) → List (List Bool × α)
   | _, [] => []
   | st, item :: rest =>
     gatherScanEmit default st item ++ gatherScan default (gatherScanNext st item) rest
 
-private def gatherAnswered {α : Type*} (b : ℕ) (default : α) (data : List (ℕ × α))
+/-- Tag-sorted gather pass producing `(bits pos, answer)` pairs before position re-sorting. -/
+@[expose] def gatherAnswered {α : Type*} (b : ℕ) (default : α) (data : List (ℕ × α))
     (queries : List ℕ) : List (List Bool × α) :=
   let dataItems : List (List Bool × GatherPayload α) :=
     data.map fun p => (false :: Nat.bits p.1, ⟨false, p.1, p.2, 0⟩)
   let queryItems := tagQueriesFrom default 0 queries
   gatherScan default ⟨false, 0, default⟩ (radixSortLSB (b + 1) (dataItems ++ queryItems))
 
+end Gather
+
+open Gather
+
 /-- Keyed batched lookup via LSB radix sort (tags `2 * idx` for data, `2 * idx + 1` for queries)
 followed by a single streaming scan and position re-sort. When `data` has unique keys `< 2 ^ b`
 and every query index is `< 2 ^ b`, returns the looked-up value for each query in query order
 (falling back to `default` for missing keys). -/
-def gatherByKey {α : Type*} (b : ℕ) (default : α) (data : List (ℕ × α))
+@[expose] def gatherByKey {α : Type*} (b : ℕ) (default : α) (data : List (ℕ × α))
     (queries : List ℕ) : List α :=
   (radixSortLSB queries.length.size (gatherAnswered b default data queries)).map Prod.snd
 
 /-- Indexed array gather via `gatherByKey`: looks up `table.getD idx default` for every
 `idx ∈ queries` in quasi-linear native `MultiTapeTM` time when `table.length ≤ 2 ^ b` and every
 `idx ∈ queries` satisfies `idx < 2 ^ b`. -/
-def gatherByIndex {α : Type*} (b : ℕ) (default : α) (table : List α)
+@[expose] def gatherByIndex {α : Type*} (b : ℕ) (default : α) (table : List α)
     (queries : List ℕ) : List α :=
   gatherByKey b default (indexEntriesFrom 0 table) queries
+
+/-! #### Unconditional structural and length laws (`gatherByKey`, `gatherByIndex`) -/
+
+private theorem length_gatherScan {α : Type*} (default : α) (st : GatherScanState α)
+    (items : List (List Bool × GatherPayload α)) :
+    (gatherScan default st items).length = items.countP (fun item => item.2.isQuery) := by
+  induction items generalizing st with
+  | nil => rfl
+  | cons item rest ih =>
+    rw [gatherScan, List.length_append, ih, List.countP_cons]
+    by_cases hq : item.2.isQuery <;> simp [gatherScanEmit, hq, Nat.add_comm]
+
+private theorem countP_tagQueriesFrom {α : Type*} (default : α) (pos : ℕ) (queries : List ℕ) :
+    (tagQueriesFrom default pos queries).countP (fun item => item.2.isQuery) =
+      queries.length := by
+  induction queries generalizing pos with
+  | nil => rfl
+  | cons _ _ ih => simp [tagQueriesFrom, ih]
+
+private theorem mem_tagQueriesFrom_isQuery {α : Type*} (default : α) (pos : ℕ)
+    (queries : List ℕ) {item : List Bool × GatherPayload α}
+    (hmem : item ∈ tagQueriesFrom default pos queries) : item.2.isQuery = true := by
+  induction queries generalizing pos with
+  | nil => simp [tagQueriesFrom] at hmem
+  | cons _ _ ih =>
+    simp only [tagQueriesFrom, List.mem_cons] at hmem
+    rcases hmem with rfl | hrest
+    · rfl
+    · exact ih _ hrest
+
+/-- Unconditionally, `gatherByKey` outputs one answer per query. -/
+theorem length_gatherByKey {α : Type*} (b : ℕ) (default : α) (data : List (ℕ × α))
+    (queries : List ℕ) :
+    (gatherByKey b default data queries).length = queries.length := by
+  unfold gatherByKey gatherAnswered
+  rw [List.length_map, (perm_radixSortLSB queries.length.size _).length_eq, length_gatherScan,
+    (perm_radixSortLSB (b + 1) _).countP_eq, List.countP_append,
+    List.countP_eq_zero.2
+      (fun a ha => by obtain ⟨p, _, rfl⟩ := List.mem_map.1 ha; exact Bool.false_ne_true),
+    Nat.zero_add, countP_tagQueriesFrom]
+
+/-- Unconditionally, `gatherByIndex` outputs one answer per query. -/
+theorem length_gatherByIndex {α : Type*} (b : ℕ) (default : α) (table : List α)
+    (queries : List ℕ) :
+    (gatherByIndex b default table queries).length = queries.length := by
+  rw [gatherByIndex, length_gatherByKey]
+
+/-- On an empty query list, `gatherByKey` unconditionally returns `[]`. -/
+theorem gatherByKey_nil {α : Type*} (b : ℕ) (default : α) (data : List (ℕ × α)) :
+    gatherByKey b default data [] = [] :=
+  List.eq_nil_of_length_eq_zero (length_gatherByKey b default data [])
+
+/-- On an empty query list, `gatherByIndex` unconditionally returns `[]`. -/
+theorem gatherByIndex_nil {α : Type*} (b : ℕ) (default : α) (table : List α) :
+    gatherByIndex b default table [] = [] :=
+  List.eq_nil_of_length_eq_zero (length_gatherByIndex b default table [])
+
+private theorem gatherScan_mem_snd_eq_of_isQuery {α : Type*} (default : α)
+    (st : GatherScanState α) (hst : st.hasVal = false)
+    (items : List (List Bool × GatherPayload α))
+    (hitems : ∀ item ∈ items, item.2.isQuery = true) :
+    ∀ p ∈ gatherScan default st items, p.2 = default := by
+  induction items generalizing st with
+  | nil => intro p hp; simp [gatherScan] at hp
+  | cons item rest ih =>
+    have hq : item.2.isQuery = true := hitems item (List.mem_cons_self ..)
+    have hnext : (gatherScanNext st item).hasVal = false := by simp [gatherScanNext, hq, hst]
+    intro p hp
+    rw [gatherScan, List.mem_append] at hp
+    rcases hp with hp | hp
+    · simp only [gatherScanEmit, hq, ↓reduceIte, hst, Bool.false_and, Bool.false_eq_true,
+        List.mem_singleton] at hp
+      exact congrArg Prod.snd hp
+    · exact ih _ hnext (fun x hx => hitems x (List.mem_cons_of_mem _ hx)) p hp
+
+/-- On an empty data table, `gatherByKey` unconditionally returns `queries.length` copies of
+`default` regardless of `b` or query magnitudes. -/
+theorem gatherByKey_nil_data {α : Type*} (b : ℕ) (default : α) (queries : List ℕ) :
+    gatherByKey b default [] queries = List.replicate queries.length default := by
+  refine List.eq_replicate_iff.2 ⟨length_gatherByKey b default [] queries, fun y hy => ?_⟩
+  unfold gatherByKey gatherAnswered at hy
+  rw [List.mem_map] at hy
+  obtain ⟨p, hp, rfl⟩ := hy
+  rw [(perm_radixSortLSB queries.length.size _).mem_iff] at hp
+  refine gatherScan_mem_snd_eq_of_isQuery default ⟨false, 0, default⟩ rfl _ (fun item hmem => ?_)
+    p hp
+  rw [List.map_nil, List.nil_append, (perm_radixSortLSB (b + 1) _).mem_iff] at hmem
+  exact mem_tagQueriesFrom_isQuery default 0 queries hmem
+
+/-- On an empty table, `gatherByIndex` unconditionally returns `queries.length` copies of
+`default` regardless of `b` or query magnitudes. -/
+theorem gatherByIndex_nil_table {α : Type*} (b : ℕ) (default : α) (queries : List ℕ) :
+    gatherByIndex b default [] queries = List.replicate queries.length default := by
+  rw [gatherByIndex, indexEntriesFrom, gatherByKey_nil_data]
 
 /-! #### Functional correctness (`gatherByKey_eq`, `gatherByIndex_eq`) -/
 
