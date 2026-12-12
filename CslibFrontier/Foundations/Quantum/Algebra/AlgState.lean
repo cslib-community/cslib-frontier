@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal
 public import Mathlib.Analysis.Matrix.Order
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
-import Mathlib.Analysis.Real.Sqrt
 
 /-!
 # States on star-ordered algebras
@@ -285,7 +284,7 @@ noncomputable def vector (ψ : EuclideanSpace ℂ ι) (hψ : ‖ψ‖ = 1) : Alg
     have := (Matrix.le_iff.mp h).dotProduct_mulVec_nonneg ψ.ofLp
     simpa [sub_mulVec, dotProduct_sub] using this
   map_one' := by
-    simp [EuclideanSpace.star_dotProduct_self_eq_norm_sq, hψ]
+    simp [Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq, hψ]
 
 theorem vector_apply (ψ : EuclideanSpace ℂ ι) (hψ : ‖ψ‖ = 1) (M : Matrix ι ι ℂ) :
     vector ψ hψ M = star ψ.ofLp ⬝ᵥ (M *ᵥ ψ.ofLp) :=

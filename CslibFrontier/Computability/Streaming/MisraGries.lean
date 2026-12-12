@@ -17,7 +17,6 @@ import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.FieldSimp
 
 /-!
 # The Misra–Gries summary

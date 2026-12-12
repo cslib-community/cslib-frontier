@@ -67,7 +67,7 @@ in inessential ways:
   bounded arithmetic*][Razborov1995b]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
@@ -88,7 +88,7 @@ namespace DagProtocol
 variable {X Y O : Type*} {k : ℕ}
 
 /-- The node named by an answer of the tree protocol at inner node `j`, among all nodes. -/
-def node (j : Fin k) : Fin j ⊕ O → Fin k ⊕ O :=
+@[expose] def node (j : Fin k) : Fin j ⊕ O → Fin k ⊕ O :=
   Sum.map (Fin.castLE j.isLt.le) id
 
 @[simp] theorem node_inl (j : Fin k) (i : Fin j) :
@@ -103,7 +103,7 @@ variable (P : DagProtocol X Y O k)
 /-- Node `s` is **consistent** with Alice's input `x` and Bob's input `y` for the relation `R`:
 an inner node when its tree protocol does not answer `none`, and a leaf when its answer is
 related to `x` and `y`. This is Krajíček's consistency condition `F(x, y)`. -/
-def Consistent (R : X → Y → O → Prop) : Fin k ⊕ O → X → Y → Prop
+@[expose] def Consistent (R : X → Y → O → Prop) : Fin k ⊕ O → X → Y → Prop
   | .inl j, x, y => (P.step j).run x y ≠ none
   | .inr o, x, y => R x y o
 
@@ -120,13 +120,13 @@ def Consistent (R : X → Y → O → Prop) : Fin k ⊕ O → X → Y → Prop
 consistent [Krajíček, Definition 2.2 (4)][Krajicek1997]. The tree protocol names a node only when
 its own node is consistent, so consistency is closed under the steps of the walk, and the walk
 from the source ends at a related answer (`DagProtocol.Solves.exists_run_eq`). -/
-def Solves (R : X → Y → O → Prop) (A : Set X) (B : Set Y) : Prop :=
+@[expose] def Solves (R : X → Y → O → Prop) (A : Set X) (B : Set Y) : Prop :=
   (∀ x ∈ A, ∀ y ∈ B, P.Consistent R P.root x y) ∧
     ∀ j, ∀ x ∈ A, ∀ y ∈ B, ∀ s, (P.step j).run x y = some s → P.Consistent R (node j s) x y
 
 /-- The **communication complexity** of a dag-like protocol: the largest depth of the tree
 protocols at its inner nodes. -/
-def depth : ℕ :=
+@[expose] def depth : ℕ :=
   Finset.univ.sup fun j => (P.step j).depth
 
 theorem depth_step_le (j : Fin k) : (P.step j).depth ≤ P.depth :=
@@ -134,7 +134,7 @@ theorem depth_step_le (j : Fin k) : (P.step j).depth ≤ P.depth :=
 
 /-- The walk from node `s` on Alice's input `x` and Bob's input `y`: the answer at the leaf it
 reaches, or `none` if it meets an inner node whose tree protocol answers `none`. -/
-def runFrom (x : X) (y : Y) : Fin k ⊕ O → Option O
+@[expose] def runFrom (x : X) (y : Y) : Fin k ⊕ O → Option O
   | .inr o => some o
   | .inl j =>
     match (P.step j).run x y with
@@ -145,12 +145,12 @@ decreasing_by cases s <;> simp
 
 /-- The answer at the end of the walk from the source, or `none` if the walk meets an
 inconsistent inner node. -/
-def run (x : X) (y : Y) : Option O :=
+@[expose] def run (x : X) (y : Y) : Option O :=
   P.runFrom x y P.root
 
 /-- The dag-like protocol with the players exchanged: Alice's messages become Bob's and Bob's
 become Alice's at every inner node, so the protocol runs with the inputs in the other order. -/
-def swap : DagProtocol Y X O k where
+@[expose] def swap : DagProtocol Y X O k where
   step j := (P.step j).swap
   root := P.root
 

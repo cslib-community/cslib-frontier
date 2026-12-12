@@ -27,7 +27,6 @@ From *VP ≠ VNP over every field* [AnthropicVPVNP2026], module `Nc.Tape.Hat`.
 * `Cslib.Automata.Weighted.fib`: finite set of channel words with prescribed projections.
 * `Cslib.Automata.Weighted.hat`: sum of a series over `fib v`.
 * `Cslib.Automata.Weighted.anti`: all ways to cut channel words into prefix/suffix pairs.
-* `Cslib.Automata.Weighted.Series.ne`: zero out the empty word.
 
 ## Main results
 
@@ -74,7 +73,7 @@ end Basic
 
 section Hat
 
-variable {F : Type*} [CommRing F] {Z Γ : Type*} [Fintype Z] [DecidableEq Z] [Finite Γ]
+variable {F : Type*} [Semiring F] {Z Γ : Type*} [Fintype Z] [DecidableEq Z] [Finite Γ]
 
 /-- The finite set of channel words with given projections. -/
 @[expose] noncomputable def fib (v : Z → List Γ) : Finset (List (Z × Γ)) :=
@@ -144,21 +143,6 @@ theorem hat_mul [DecidableEq Γ] (f g : Series F (Z × Γ)) (v : Z → List Γ) 
     simp only [Finset.mem_sigma, mem_anti, mem_fib] at h
     simp [h.2.1, h.2.2]
 
-/-- The part of a series supported on non-empty words. -/
-@[expose] def Series.ne {Z Γ : Type*} (f : Series F (Z × Γ)) : Series F (Z × Γ) :=
-  fun o => if o = [] then 0 else f o
-
-omit [Fintype Z] [DecidableEq Z] [Finite Γ] in
-theorem kstar_eq (f : Series F (Z × Γ)) :
-    Series.kstar f = Series.one + Series.mul (Series.ne f) (Series.kstar f) := by
-  funext o
-  cases o with
-  | nil => simp [Series.kstar_nil, Series.one, Series.mul, Series.ne]
-  | cons a o =>
-    rw [Series.kstar_cons, Pi.add_apply, Series.mul]
-    conv_rhs => rw [Finset.sum_range_succ']
-    simp [Series.one, Series.ne]
-
 theorem hat_ne [DecidableEq Γ] (f : Series F (Z × Γ)) (v : Z → List Γ) :
     hat (Series.ne f) v = if v = fun _ => [] then 0 else hat f v := by
   split_ifs with h
@@ -177,7 +161,7 @@ theorem hat_kstar [DecidableEq Γ] (f : Series F (Z × Γ)) (v : Z → List Γ) 
     hat (Series.kstar f) v = (if v = fun _ => [] then 1 else 0) +
       ∑ p ∈ (anti v).filter (fun p => p.1 ≠ fun _ => []),
         hat f p.1 * hat (Series.kstar f) p.2 := by
-  conv_lhs => rw [kstar_eq]
+  conv_lhs => rw [Series.kstar_eq]
   rw [hat_add, hat_one, hat_mul, Finset.sum_filter]
   congr 1
   refine Finset.sum_congr rfl fun p _ => ?_

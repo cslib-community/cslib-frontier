@@ -842,6 +842,17 @@ theorem framedTriple_writeSliceAllocLayout {r : BTreeSliceRef} {B : BTreePoolBou
     exact hnodes u hu
   · exact fun i _ hne _ => readPacked_writePacked_of_ne hw s.mem hne newA
 
+/-- Well-formedness framed triple for `writeSliceAllocLayoutProg` without bounds on `newA`. -/
+theorem framedTriple_writeSliceAllocLayout_wf {r : BTreeSliceRef} {B : BTreePoolBounds}
+    {w newA : ℕ} {s : Memory.State} (hv : r.Valid B w) (hwf : Memory.WellFormed w s)
+    (hfr : r.inFrontier B s.frontier) :
+    Memory.FramedTriple w s (writeSliceAllocLayoutProg (r, newA)) 4 (r.hdrOwnedSet B)
+      fun _ t => Memory.WellFormed w t := by
+  obtain ⟨hw0, hwf1⟩ := writeSliceAlloc_ft0 hv hwf hfr (newA := newA)
+  rcases hv.hwEq with rfl
+  unfold writeSliceAllocLayoutProg
+  framed_triple
+
 /-- Reset slice `r` to `zeroBTreeSlice` (`alloc := 0`, `root := 0`). -/
 @[expose] def resetBTreeSliceLayoutProg (r : BTreeSliceRef) : Memory.Prog Unit := do
   let z0 ← pure 0
@@ -1116,6 +1127,36 @@ theorem writeBTreeNodeLayout_inPlace_memRep {r : BTreeSliceRef} {B : BTreePoolBo
   obtain ⟨hrep', hnef⟩ := writeBTreeNodeLayout_inPlace_lift hv hrep hu hself hoth hout
   exact ⟨hfr', hrep', hnef, hout⟩
 
+/-- Well-formedness framed triple for `writeBTreeNodeLayoutProg` without payload width
+bounds. -/
+theorem framedTriple_writeBTreeNodeLayout_wf {r : BTreeSliceRef} {B : BTreePoolBounds}
+    {w u : ℕ} {nd : BTreeNode} {s : Memory.State} (hv : r.Valid B w)
+    (hwf : Memory.WellFormed w s) (hfr : r.inFrontier B s.frontier) (hu : u < B.nSlice) :
+    Memory.FramedTriple w s (writeBTreeNodeLayoutProg ((r, u), nd)) 12 (r.nodeOwnedSet B)
+      fun _ t => Memory.WellFormed w t := by
+  have hw := hv.w_pos
+  have hidx : r.nodeBase + u < B.totalNodes := hv.nodeBase_add_lt hu
+  have hwM : r.wMeta ≤ r.w := hv.hwEq ▸ hv.hwMeta
+  have hwK : r.wKeys ≤ r.w := hv.wKeys_lt.le
+  have hwV : r.wVals ≤ r.w := hv.wVals_le_w
+  rcases hv.hwEq with rfl
+  have ft1 := framedTriple_writePackedGen (w := r.w) (val := nd.metaWord) hw hwM hidx hwf
+    (hv.meta_end_le.trans hfr) Set.Subset.rfl (s := s)
+  have hwf1 := wellFormed_clientState_writePackedProg (w' := 0) hwM hwf (s := s)
+    (base := r.base) (offset := r.offMeta) (idx := r.nodeBase + u) (val := nd.metaWord)
+  have ft2 := framedTriple_writePackedGen (w := r.w) (val := nd.keysWord) hw hwK hidx hwf1
+    (hv.keys_end_le.trans hfr) Set.Subset.rfl
+  have hwf2 := wellFormed_clientState_writePackedProg (w' := 0) hwK hwf1
+    (base := r.base) (offset := r.offKeys) (idx := r.nodeBase + u) (val := nd.keysWord)
+  have ft3 := framedTriple_writePackedGen (w := r.w) (val := nd.valsWord) hw hwV hidx hwf2
+    ((r.vals_end_le B).trans hfr) Set.Subset.rfl
+  have hwf3 := wellFormed_clientState_writePackedProg (w' := 0) hwV hwf2
+    (base := r.base) (offset := r.offVals) (idx := r.nodeBase + u) (val := nd.valsWord)
+  unfold writeBTreeNodeLayoutProg
+  simp only [pure_bind]
+  dsimp only [BTreeSliceRef.nodeOwnedSet, BTreeSliceRef.seg]
+  framed_triple
+
 theorem framedTriple_writeBTreeNodeLayout {r : BTreeSliceRef} {B : BTreePoolBounds} {w u : ℕ}
     {nd : BTreeNode} {s : Memory.State} (hv : r.Valid B w) (hwf : Memory.WellFormed w s)
     (hfr : r.inFrontier B s.frontier) (hu : u < B.nSlice)
@@ -1125,36 +1166,10 @@ theorem framedTriple_writeBTreeNodeLayout {r : BTreeSliceRef} {B : BTreePoolBoun
       fun _ t => r.rdNode t.mem (r.nodeBase + u) = nd ∧
         (∀ i < B.totalNodes, i ≠ r.nodeBase + u → r.rdNode t.mem i = r.rdNode s.mem i) ∧
         Memory.WellFormed w t := by
-  have hw := hv.w_pos
-  have hnr := hv.hnodeRange
-  have hidx : r.nodeBase + u < B.totalNodes := by omega
-  have hwM : r.wMeta ≤ r.w := hv.hwEq ▸ hv.hwMeta
-  have hwK : r.wKeys ≤ r.w := hv.wKeys_lt.le
-  have hwV : r.wVals ≤ r.w := by
-    have := hv.hwEq
-    have := hv.hwVals
-    have := hv.h2val
-    omega
-  rcases hv.hwEq with rfl
-  have ft1 := framedTriple_writePackedGen (w := r.w) (val := nd.metaWord) hw hwM hidx hwf
-    (hv.meta_end_le.trans hfr) Set.Subset.rfl (s := s)
-  have hwf1 := wellFormed_clientState_writePackedProg (w' := 0) hwM hwf (s := s)
-    (base := r.base) (offset := r.offMeta) (idx := r.nodeBase + u) (val := nd.metaWord)
-  have ft2 := framedTriple_writePackedGen (w := r.w) (val := nd.keysWord) hw hwK hidx hwf1
-    (hv.keys_end_le.trans hfr) Set.Subset.rfl
-  have ft3 := framedTriple_writePackedGen (w := r.w) (val := nd.valsWord) hw hwV hidx
-    (wellFormed_clientState_writePackedProg (w' := 0) hwK hwf1
-      (base := r.base) (offset := r.offKeys) (idx := r.nodeBase + u) (val := nd.keysWord))
-    ((r.vals_end_le B).trans hfr) Set.Subset.rfl
-  have hwf3 := wellFormed_clientState_writePackedProg (w' := 0) hwV
-    (wellFormed_clientState_writePackedProg (w' := 0) hwK hwf1
-      (base := r.base) (offset := r.offKeys) (idx := r.nodeBase + u) (val := nd.keysWord))
-    (base := r.base) (offset := r.offVals) (idx := r.nodeBase + u) (val := nd.valsWord)
-  obtain ⟨hself, hoth⟩ := writeBTreeNodeLayout_post hv hu hm_lt hk_lt hv_lt
-  unfold writeBTreeNodeLayoutProg
-  simp only [pure_bind]
-  dsimp only [BTreeSliceRef.nodeOwnedSet, BTreeSliceRef.seg]
-  framed_triple
+  obtain ⟨hvh, hcost, hmod, hwf'⟩ :=
+    framedTriple_iff_realization.mp (framedTriple_writeBTreeNodeLayout_wf hv hwf hfr hu)
+  obtain ⟨_, hself, hoth, _⟩ := writeBTreeNodeLayout_memRep hv hu hm_lt hk_lt hv_lt
+  exact framedTriple_iff_realization.mpr ⟨hvh, hcost, hmod, hself, hoth, hwf'⟩
 
 theorem writeBTreeNodeLayoutProg_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w u : ℕ}
     {nd : BTreeNode} {s : Memory.State} (hv : r.Valid B w) (hwf : Memory.WellFormed w s)
