@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
 public import CslibFrontier.Computability.Circuit.Quantum.Parallel
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GraphBall
+public import CslibFrontier.Foundations.Quantum.Bipartite
 public import CslibFrontier.Foundations.Quantum.LocalSupport
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 import CslibFrontier.Tactic.SumRing
@@ -79,7 +80,7 @@ public section
 namespace Cslib.Quantum
 
 open Matrix Finset SimpleGraph Cslib.Quantum.ErrorCorrection
-open scoped Matrix.Norms.L2Operator
+open scoped Matrix.Norms.L2Operator Kronecker
 
 /-! ### Canonical qubit-to-qudit equivalence and operator support -/
 
@@ -930,119 +931,120 @@ theorem layeredLocalCircuit_ext_heisenberg_disjoint_of_two_mul_lt {n N : ℕ}
   obtain ⟨v, hv, rfl⟩ := Finset.mem_map.mp hv'
   exact lt_of_lt_of_le (hdist u hu v hv) (ext.edist_le u v)
 
+private theorem liftToExt_eq_submatrix_kronecker_one {n N : ℕ} {G : SimpleGraph (Fin n)}
+    (ext : DistancePreservingExt G N) (A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
+    liftToExt ext A =
+      (A ⊗ₖ (1 : Matrix ({j : Fin N // ¬∃ i, ext.emb i = j} → Bool)
+        ({j : Fin N // ¬∃ i, ext.emb i = j} → Bool) ℂ)).submatrix
+        (splitEquiv ext.emb) (splitEquiv ext.emb) := by
+  ext y x
+  simp only [liftToExt_apply, Matrix.submatrix_apply, Matrix.kroneckerMap_apply,
+    Matrix.one_apply, splitEquiv_apply_fst, splitEquiv_apply_snd]
+  have hiff : AgreeOff ext.emb y x ↔
+      (fun j : {j : Fin N // ¬∃ i, ext.emb i = j} => y j.val) = fun j => x j.val :=
+    ⟨fun h => funext fun j => h j.val fun i hi => j.property ⟨i, hi⟩,
+     fun h j hj => congrFun h ⟨j, fun ⟨i, hi⟩ => hj i hi⟩⟩
+  by_cases h : AgreeOff ext.emb y x
+  · simp [h, hiff.mp h]
+  · simp [h, mt hiff.mpr h]
+
 /-- Lifting observables to a distance-preserving extension is multiplicative. -/
 theorem liftToExt_mul {n N : ℕ} {G : SimpleGraph (Fin n)}
     (ext : DistancePreservingExt G N) (A B : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
     liftToExt ext (A * B) = liftToExt ext A * liftToExt ext B := by
-  ext y x
-  simp only [liftToExt_apply, Matrix.mul_apply, ite_mul, zero_mul, mul_ite, mul_zero]
-  split_ifs with hyx
-  · have hiff (z : Fin N → Bool) : AgreeOff ext.emb y z ↔ AgreeOff ext.emb z x :=
-      ⟨fun h => h.symm.trans hyx, fun h => hyx.trans h.symm⟩
-    simp only [hiff, ← ite_and, and_self]
-    exact (sum_agreeOff_comp ext.emb x fun w => A (y ∘ ext.emb) w * B w (x ∘ ext.emb)).symm
-  · symm
-    refine Finset.sum_eq_zero fun z _ => ?_
-    split_ifs with h1 h2
-    · exact absurd (h2.trans h1) hyx
-    · rfl
-    · rfl
-
-/-- Lifting an `n`-qubit observable to a distance-preserving extension does not increase its L2
-operator norm. -/
-theorem norm_liftToExt_le {n N : ℕ} {G : SimpleGraph (Fin n)} (ext : DistancePreservingExt G N)
-    (A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
-    ‖liftToExt ext A‖ ≤ ‖A‖ := by
-  rw [Matrix.l2_opNorm_def, ContinuousLinearMap.opNorm_le_iff (norm_nonneg A)]
-  intro v
-  let e := splitEquiv ext.emb
-  let vSlice (r : {j : Fin N // ¬∃ i, ext.emb i = j} → Bool) : Qubits n :=
-    WithLp.toLp 2 fun b => v.ofLp (e.symm (b, r))
-  have hv_sq : ‖v‖ ^ 2 = ∑ r, ‖vSlice r‖ ^ 2 := by
-    rw [EuclideanSpace.norm_sq_eq,
-      (Fintype.sum_equiv e.symm (fun p => ‖v.ofLp (e.symm p)‖ ^ 2) _ fun _ => rfl).symm,
-      Fintype.sum_prod_type_right]
-    exact Finset.sum_congr rfl fun r _ => (EuclideanSpace.norm_sq_eq (vSlice r)).symm
-  have hact (b : Fin n → Bool) (r : {j : Fin N // ¬∃ i, ext.emb i = j} → Bool) :
-      (liftToExt ext A *ᵥ v.ofLp) (e.symm (b, r)) = (A *ᵥ (vSlice r).ofLp) b := by
-    simp only [mulVec, dotProduct, liftToExt_apply]
-    let y : Fin N → Bool := e.symm (b, r)
-    have hiff (p : (Fin n → Bool) × ({j : Fin N // ¬∃ i, ext.emb i = j} → Bool)) :
-        AgreeOff ext.emb y (e.symm p) ↔ r = p.snd := by
-      refine ⟨fun h => funext fun j => ?_, fun h j hj => ?_⟩
-      · rw [← splitEquiv_symm_apply_of_not ext.emb b r j.val j.property,
-          ← splitEquiv_symm_apply_of_not ext.emb p.fst p.snd j.val j.property]
-        exact h j.val fun i hi => j.property ⟨i, hi⟩
-      · have hnot : ¬∃ i, ext.emb i = j := fun ⟨i, hi⟩ => hj i hi
-        dsimp only [y, e]
-        rw [splitEquiv_symm_apply_of_not ext.emb b r j hnot,
-          splitEquiv_symm_apply_of_not ext.emb p.fst p.snd j hnot, h]
-    calc ∑ x : Fin N → Bool,
-            (if AgreeOff ext.emb y x then A (y ∘ ext.emb) (x ∘ ext.emb) else 0) * v.ofLp x
-        = ∑ p : (Fin n → Bool) × ({j : Fin N // ¬∃ i, ext.emb i = j} → Bool),
-            (if r = p.snd then A b p.fst else 0) * v.ofLp (e.symm p) := by
-          refine (Fintype.sum_equiv e.symm _ _ fun p => ?_).symm
-          rw [if_congr (hiff p) rfl rfl,
-            show y ∘ ext.emb = b from funext (splitEquiv_symm_apply_wire ext.emb b r),
-            show e.symm p ∘ ext.emb = p.fst from
-              funext (splitEquiv_symm_apply_wire ext.emb p.1 p.2)]
-      _ = ∑ b' : Fin n → Bool, A b b' * (vSlice r).ofLp b' := by
-          rw [Fintype.sum_prod_type_right, Finset.sum_eq_single r]
-          · simp only [↓reduceIte, vSlice]
-          · intro r' _ hr'
-            exact Finset.sum_eq_zero fun b' _ => by rw [ite_eq_right hr'.symm, zero_mul]
-          · intro h
-            exact absurd (Finset.mem_univ r) h
-  have hAv_sq : ‖Matrix.toEuclideanCLM (n := Fin N → Bool) (𝕜 := ℂ) (liftToExt ext A) v‖ ^ 2 ≤
-      (‖A‖ * ‖v‖) ^ 2 := by
-    rw [EuclideanSpace.norm_sq_eq, mul_pow, hv_sq, Finset.mul_sum,
-      (Fintype.sum_equiv e.symm (fun p => ‖(liftToExt ext A *ᵥ v.ofLp) (e.symm p)‖ ^ 2) _
-        fun _ => rfl).symm, Fintype.sum_prod_type_right]
-    refine Finset.sum_le_sum fun r _ => ?_
-    have hsum : ∑ b : Fin n → Bool, ‖(liftToExt ext A *ᵥ v.ofLp) (e.symm (b, r))‖ ^ 2 =
-        ‖Matrix.toEuclideanCLM (n := Fin n → Bool) (𝕜 := ℂ) A (vSlice r)‖ ^ 2 := by
-      rw [EuclideanSpace.norm_sq_eq]
-      exact Finset.sum_congr rfl fun b _ => by rw [hact b r]; rfl
-    rw [hsum, ← mul_pow]
-    have hle := ContinuousLinearMap.le_opNorm
-      (Matrix.toEuclideanCLM (n := Fin n → Bool) (𝕜 := ℂ) A) (vSlice r)
-    rw [show ‖Matrix.toEuclideanCLM (n := Fin n → Bool) (𝕜 := ℂ) A‖ = ‖A‖ from
-      (Matrix.l2_opNorm_def A).symm] at hle
-    gcongr
-  change ‖Matrix.toEuclideanCLM (n := Fin N → Bool) (𝕜 := ℂ) (liftToExt ext A) v‖ ≤ ‖A‖ * ‖v‖
-  nlinarith [norm_nonneg (Matrix.toEuclideanCLM (n := Fin N → Bool) (𝕜 := ℂ) (liftToExt ext A) v),
-    mul_nonneg (norm_nonneg A) (norm_nonneg v)]
+  rw [liftToExt_eq_submatrix_kronecker_one, liftToExt_eq_submatrix_kronecker_one,
+    liftToExt_eq_submatrix_kronecker_one,
+    Matrix.submatrix_mul_equiv _ _ (splitEquiv ext.emb) (splitEquiv ext.emb) (splitEquiv ext.emb),
+    ← Matrix.mul_kronecker_mul, Matrix.one_mul]
 
 /-- Tensor product of a system state `ψ_sys : Qubits n` and an ancilla state `ψ_anc` on the
 complementary wires of a distance-preserving extension `ext`. -/
 @[expose] noncomputable def tensorExt {n N : ℕ} {G : SimpleGraph (Fin n)}
     (ext : DistancePreservingExt G N) (ψ_sys : Qubits n)
     (ψ_anc : EuclideanSpace ℂ ({j : Fin N // ¬∃ i, ext.emb i = j} → Bool)) : Qubits N :=
-  WithLp.toLp 2 fun x =>
-    ψ_sys.ofLp (x ∘ ext.emb) * ψ_anc.ofLp (fun j => x j.val)
+  reindexVec (splitEquiv ext.emb).symm (prodState ψ_sys ψ_anc)
 
 /-- Norm of a tensor-product state on a distance-preserving extension. -/
 theorem norm_tensorExt {n N : ℕ} {G : SimpleGraph (Fin n)} (ext : DistancePreservingExt G N)
     (ψ_sys : Qubits n)
     (ψ_anc : EuclideanSpace ℂ ({j : Fin N // ¬∃ i, ext.emb i = j} → Bool)) :
     ‖tensorExt ext ψ_sys ψ_anc‖ = ‖ψ_sys‖ * ‖ψ_anc‖ := by
-  let e := splitEquiv ext.emb
-  have hsq : ‖tensorExt ext ψ_sys ψ_anc‖ ^ 2 = (‖ψ_sys‖ * ‖ψ_anc‖) ^ 2 := by
-    rw [EuclideanSpace.norm_sq_eq, mul_pow, EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
-    calc ∑ x : Fin N → Bool, ‖ψ_sys.ofLp (x ∘ ext.emb) * ψ_anc.ofLp (fun j => x j.val)‖ ^ 2
-        = ∑ p : (Fin n → Bool) × ({j : Fin N // ¬∃ i, ext.emb i = j} → Bool),
-            ‖ψ_sys.ofLp p.fst‖ ^ 2 * ‖ψ_anc.ofLp p.snd‖ ^ 2 := by
-          refine Fintype.sum_equiv e _ _ fun x => ?_
-          rw [norm_mul, mul_pow]
-          rfl
-      _ = (∑ b : Fin n → Bool, ‖ψ_sys.ofLp b‖ ^ 2) *
-            ∑ r : {j : Fin N // ¬∃ i, ext.emb i = j} → Bool, ‖ψ_anc.ofLp r‖ ^ 2 := by
-          rw [Fintype.sum_prod_type, Finset.sum_mul]
-          refine Finset.sum_congr rfl fun b _ => ?_
-          dsimp only
-          exact (Finset.mul_sum _ _ _).symm
-  have hmul_nn : 0 ≤ ‖ψ_sys‖ * ‖ψ_anc‖ := mul_nonneg (norm_nonneg ψ_sys) (norm_nonneg ψ_anc)
-  nlinarith [norm_nonneg (tensorExt ext ψ_sys ψ_anc)]
+  rw [tensorExt, LinearIsometryEquiv.norm_map, norm_prodState]
+
+/-- Applying a lifted observable to a tensor-product state acts on the system factor and leaves
+the ancilla factor unchanged. -/
+theorem liftToExt_mulVec_tensorExt {n N : ℕ} {G : SimpleGraph (Fin n)}
+    (ext : DistancePreservingExt G N) (A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ)
+    (ψ_sys : Qubits n)
+    (ψ_anc : EuclideanSpace ℂ ({j : Fin N // ¬∃ i, ext.emb i = j} → Bool)) :
+    liftToExt ext A *ᵥ (tensorExt ext ψ_sys ψ_anc).ofLp =
+      (tensorExt ext (WithLp.toLp 2 (A *ᵥ ψ_sys.ofLp)) ψ_anc).ofLp := by
+  rw [liftToExt_eq_submatrix_kronecker_one, Matrix.submatrix_mulVec_equiv]
+  have hcomp : (tensorExt ext ψ_sys ψ_anc).ofLp ∘ (splitEquiv ext.emb).symm =
+      (prodState ψ_sys ψ_anc).ofLp := by
+    ext p
+    simp only [Function.comp_apply, tensorExt, reindexVec_apply, Equiv.symm_symm,
+      Equiv.apply_symm_apply]
+  rw [hcomp, kronecker_mulVec_prodState, Matrix.one_mulVec]
+  funext x
+  simp only [Function.comp_apply, tensorExt, reindexVec_apply, Equiv.symm_symm, prodState_apply]
+
+/-- Lifting an `n`-qubit observable to a distance-preserving extension preserves its L2 operator
+norm. -/
+theorem norm_liftToExt {n N : ℕ} {G : SimpleGraph (Fin n)} (ext : DistancePreservingExt G N)
+    (A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
+    ‖liftToExt ext A‖ = ‖A‖ := by
+  refine le_antisymm ?_ ?_
+  · rw [Matrix.l2_opNorm_def, ContinuousLinearMap.opNorm_le_iff (norm_nonneg A)]
+    intro v
+    let e := splitEquiv ext.emb
+    let vSlice (r : {j : Fin N // ¬∃ i, ext.emb i = j} → Bool) : Qubits n :=
+      WithLp.toLp 2 fun b => v.ofLp (e.symm (b, r))
+    have hv_sq : ‖v‖ ^ 2 = ∑ r, ‖vSlice r‖ ^ 2 := by
+      rw [EuclideanSpace.norm_sq_eq,
+        (Fintype.sum_equiv e.symm (fun p => ‖v.ofLp (e.symm p)‖ ^ 2) _ fun _ => rfl).symm,
+        Fintype.sum_prod_type_right]
+      exact Finset.sum_congr rfl fun r _ => (EuclideanSpace.norm_sq_eq (vSlice r)).symm
+    have hact (b : Fin n → Bool) (r : {j : Fin N // ¬∃ i, ext.emb i = j} → Bool) :
+        (liftToExt ext A *ᵥ v.ofLp) (e.symm (b, r)) = (A *ᵥ (vSlice r).ofLp) b := by
+      rw [liftToExt_eq_submatrix_kronecker_one, Matrix.submatrix_mulVec_equiv, Function.comp_apply,
+        Equiv.apply_symm_apply, Matrix.kronecker_one_mulVec_apply]
+      rfl
+    have hAv_sq : ‖Matrix.toEuclideanCLM (n := Fin N → Bool) (𝕜 := ℂ) (liftToExt ext A) v‖ ^ 2 ≤
+        (‖A‖ * ‖v‖) ^ 2 := by
+      rw [EuclideanSpace.norm_sq_eq, mul_pow, hv_sq, Finset.mul_sum,
+        (Fintype.sum_equiv e.symm (fun p => ‖(liftToExt ext A *ᵥ v.ofLp) (e.symm p)‖ ^ 2) _
+          fun _ => rfl).symm, Fintype.sum_prod_type_right]
+      refine Finset.sum_le_sum fun r _ => ?_
+      have hsum : ∑ b : Fin n → Bool, ‖(liftToExt ext A *ᵥ v.ofLp) (e.symm (b, r))‖ ^ 2 =
+          ‖Matrix.toEuclideanCLM (n := Fin n → Bool) (𝕜 := ℂ) A (vSlice r)‖ ^ 2 := by
+        rw [EuclideanSpace.norm_sq_eq]
+        exact Finset.sum_congr rfl fun b _ => by rw [hact b r]; rfl
+      rw [hsum, ← mul_pow]
+      have hle := ContinuousLinearMap.le_opNorm
+        (Matrix.toEuclideanCLM (n := Fin n → Bool) (𝕜 := ℂ) A) (vSlice r)
+      rw [show ‖Matrix.toEuclideanCLM (n := Fin n → Bool) (𝕜 := ℂ) A‖ = ‖A‖ from
+        (Matrix.l2_opNorm_def A).symm] at hle
+      gcongr
+    change ‖Matrix.toEuclideanCLM (n := Fin N → Bool) (𝕜 := ℂ) (liftToExt ext A) v‖ ≤ ‖A‖ * ‖v‖
+    nlinarith [norm_nonneg (Matrix.toEuclideanCLM (n := Fin N → Bool) (𝕜 := ℂ) (liftToExt ext A) v),
+      mul_nonneg (norm_nonneg A) (norm_nonneg v)]
+  · rw [Matrix.l2_opNorm_def, ContinuousLinearMap.opNorm_le_iff (norm_nonneg (liftToExt ext A))]
+    intro v
+    let anc0 : EuclideanSpace ℂ ({j : Fin N // ¬∃ i, ext.emb i = j} → Bool) := ket (fun _ => false)
+    have hanc0 : ‖anc0‖ = 1 := norm_ket _
+    have hnorm_v : ‖tensorExt ext v anc0‖ = ‖v‖ := by rw [norm_tensorExt, hanc0, mul_one]
+    have hnorm_Av : ‖Matrix.toEuclideanCLM (n := Fin N → Bool) (𝕜 := ℂ) (liftToExt ext A)
+        (tensorExt ext v anc0)‖ =
+        ‖Matrix.toEuclideanCLM (n := Fin n → Bool) (𝕜 := ℂ) A v‖ := by
+      have heq : Matrix.toEuclideanCLM (n := Fin N → Bool) (𝕜 := ℂ) (liftToExt ext A)
+          (tensorExt ext v anc0) =
+          tensorExt ext (Matrix.toEuclideanCLM (n := Fin n → Bool) (𝕜 := ℂ) A v) anc0 :=
+        WithLp.ofLp_injective 2 (liftToExt_mulVec_tensorExt ext A v anc0)
+      rw [heq, norm_tensorExt, hanc0, mul_one]
+    change ‖Matrix.toEuclideanCLM (n := Fin n → Bool) (𝕜 := ℂ) A v‖ ≤ ‖liftToExt ext A‖ * ‖v‖
+    rw [← hnorm_Av, ← hnorm_v, Matrix.l2_opNorm_def]
+    exact ContinuousLinearMap.le_opNorm _ _
 
 end AncillaExtension
 
