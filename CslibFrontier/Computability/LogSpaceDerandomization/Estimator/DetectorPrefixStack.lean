@@ -1552,6 +1552,177 @@ theorem system_digit_calls_of_rank (p : EstimatorParams) (N : ℕ) :
 end RankedEvaluator
 
 
+section NativeRankedEvaluator
+
+open Cslib.Complexity
+
+variable {α RPar C : Type} {ea : α ↪ List Bool} {encRPar : RPar ↪ List Bool}
+  (ec : C ↪ List Bool) (e : NumExpr RowOutputInput) {m K capacity : ℕ}
+  (F : PairedTimeLayerFamily ea)
+  (row : ProcSystem ea encRPar (RowOutputStack.encRequest e capacity)
+    (OrdinalStack.encReply capacity) (encPair encNat ec))
+  (replayRow : RPar → Context m)
+  (hcontext : ComputableInSpace replayRow encRPar encContext fun x => (encRPar x).length)
+  (forward : ProductRowProc (ScoreStack.encRequest e K capacity)
+    (ScoreStack.encReply K capacity) m K)
+  (p : EstimatorParams) (rounds N depth : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
+  (classify : RowAccessClass) (θ : ℝ) (b precision k : ℕ)
+  (cap : α → ℕ) (hcap : ComputableInSpace cap ea encUnary fun a => (ea a).length.log2)
+
+local notation "nativeTerminal" =>
+  nativeScoredTerminal ec e F row replayRow hcontext forward
+    p rounds N depth hN hdepth classify θ b precision k cap hcap
+local notation "nativeRanked" =>
+  withNativeScoredRank ec e F row replayRow hcontext forward
+    p rounds N depth hN hdepth classify θ b precision k cap hcap
+
+local notation "scoreTerminalReply" =>
+  (StackReply ((ScoreTerminalTour.Answer (SourceTour.Node K) ⊕ (Bool ⊕ Dig)) ⊕
+      OrdinalStack.Reply capacity) K ⊕ Option (ℕ ⊕ TerminalState K))
+
+/-- The retained bucket-rank digit for the replayed detector row.
+An absent row produces the idle digit. -/
+noncomputable def retainedRankDigit (a : α) (lower : Option (RankTallyParams m))
+    (moves : PairedRowMotion m K) (read : Node K → ℕ → ℕ → Dig)
+    (ordinal : Context m → TerminalFrame → ℕ → Option ℕ)
+    (exposed : ℕ × Node K → Bool) (cursor place : ℕ) : Dig :=
+  lower.elim zeroDig fun params =>
+    let count := nativeRetainedBucketCount F a p rounds N params.owner moves read ordinal
+      exposed cursor
+    scoreBucketRankDigit (fun v q => min k (count v q)) k (min place (cap a))
+
+open ScoreStack.BucketRank in
+/-- Execute a guarded detector digit with native retained tallies. The admitted
+child uses the detector's replayed score row, and both passes preserve the
+cursor and catalytic state. The conditional inputs are the lower-call
+certificates and workspace bounds of that rank. -/
+theorem system_digit_calls_of_retained_rank {ι : Type} (hθ : 0 ≤ θ)
+    (replay : Context.ScopeReplay p rounds N
+      (fun frames a => replayRow (row.par ((.inl (.inr (.inl none)), frames), a)))
+      (fun r => (.inl (.inr (.inr (.inl (.inl r)))), none)))
+    (replyBudget : α → ℕ) (scale : ℕ) :
+    let idle := nativeRankIdle e K capacity
+    let S := system (m := m) (walk := p.walk) (scale := scale) (rounds := rounds)
+      ec e nativeRanked idle nativeRankParent (nativeRankParent_space _) cap hcap
+    let D := 2 * Nat.card S.κ + 3
+    let encReply := encTerminalReply (ScoreStack.encReply K capacity) K
+    let rankEnc := encRoutedRequest (encTerminalCall (ScoreStack.encRequest e K capacity) K)
+    let request := encRequest rankEnc
+    ∃ B R L rowFactor frameFactor digitCredit guardCharge motionBase minCoeff : ℕ,
+    0 < rowFactor ∧ 0 < frameFactor ∧
+    ∀ (digitCoefficient motionCoefficient : ℕ),
+      minCoeff ≤ motionCoefficient → 2 * B ≤ digitCoefficient →
+    ∀ (a : α) (r : VectorPrefixRequest) (waiting : List S.Frame)
+      (word cursor : ℕ) (memory : C) (W W' reserve : ℕ)
+      (moves : PairedRowMotion m K) (read : Node K → ℕ → ℕ → Dig)
+      (ordinal : Context m → TerminalFrame → ℕ → Option ℕ)
+      (exposed : ℕ × Node K → Bool) (Inv : ℕ × ℕ × C → Prop)
+      (keep : (ℕ × C) → ℕ → ℕ → Bool)
+      (streams : (ℕ × C) → RetentionInputDigits ι)
+      (positions : (ℕ × C) → ℕ → Option ι),
+      let q : Request (RoutedRequest (TerminalCall (ScoreStack.StackRequest e K capacity) K)) :=
+        .inr (.inr r)
+      let check : Request (RoutedRequest
+          (TerminalCall (ScoreStack.StackRequest e K capacity) K)) := .inr (.inr ⟨.check, none⟩)
+      let (_, roof, parent, site, current) := S.par ((q, waiting), a)
+      let state := (word, cursor, memory)
+      let fits := (current.operandPlan p.walk).any fun plan =>
+        parent.row.any fun row =>
+          (site.vector row.portCall).walkFits parent.modulus m plan.digit.walk.word cursor
+      let guard : RoutedReply scoreTerminalReply k :=
+        .inl (if word = 0 ∧ fits then toDig 1 else zeroDig)
+      let entry := detectorRankEntry e K capacity p.walk scale rounds roof parent site current
+      let lower := RankTallyParams.replayDetector p.walk scale rounds roof parent site current
+      let rankDigit (rank : RankEntry (TerminalCall (ScoreStack.StackRequest e K capacity) K)) :=
+        retainedRankDigit F p rounds N k cap a lower moves read ordinal exposed cursor rank.place
+      let reply := if digitGuardAccepted guard then
+        entry.elim (.inl zeroDig) fun rank => .inl (rankDigit rank)
+        else .inl zeroDig
+      let allowance := 2 * (request q).length + 4 * (encNat current.place).length +
+        4 * (encOption encIndexedDigitOffset current.pending).length +
+        digitCoefficient * (parent.rowBudget + 1) + reserve
+      let history := ordinaryWaiting (m := m) (walk := p.walk) (scale := scale)
+        (rounds := rounds) ec e nativeRanked idle nativeRankParent (nativeRankParent_space _)
+        cap hcap waiting
+      let validReply (v : RoutedReply scoreTerminalReply k) :=
+        (encRoutedReply encReply k v).length ≤ replyBudget a + L
+      D * (W + 1) ≤ W' → D * allowance ≤ W' →
+      r.call = .digit → current.call ≠ .noop →
+      (encMotionState ec state).length ≤ W' →
+      (S.encFrame (q, none)).length ≤ W' → (S.encFrame (check, none)).length ≤ W' →
+      validReply guard → validReply reply →
+      (∀ params rank, word = 0 → fits = true → entry = some rank → lower = some params →
+        params.owner.rowBudget + current.slack ≤ parent.rowBudget →
+        let rankRequest := .inr (.inl rank)
+        let rankFuel := 2 * (rankEnc rankRequest).length +
+          digitCoefficient * (params.owner.rowBudget + 1) + reserve
+        ∃ tallySpace tallyFuel,
+          NativeDetectorRankInputs ec e F row replayRow hcontext forward
+            p rounds N depth hN hdepth classify θ b precision k cap hcap
+            rank a history moves read ordinal exposed (cursor, memory)
+            tallySpace W tallyFuel rankFuel R rowFactor frameFactor digitCredit guardCharge
+            motionBase motionCoefficient (replyBudget a) Inv keep streams positions) →
+      Calls S.body S.encFrame (encMotionState ec) a W' waiting
+        (((q, none), none), state) (D * allowance) (reply, state) validReply := by
+  intro idle S D encReply rankEnc request
+  obtain ⟨B, runDigit⟩ := system_digit_calls_of_rank (m := m) (walk := p.walk)
+    (scale := scale) (rounds := rounds) ec e nativeTerminal cap hcap idle nativeRankParent
+    (nativeRankParent_space _) p N
+  obtain ⟨R, L, rowFactor, frameFactor, digitCredit, guardCharge, motionBase, minCoeff,
+    rowFactorPos, frameFactorPos, runRank⟩ :=
+    nativeScoredRank_calls_of_detector_retained (ι := ι) ec e F row replayRow hcontext forward
+      p rounds N depth hN hdepth classify θ b precision k cap hcap hθ replay replyBudget
+  refine ⟨B, R, L, rowFactor, frameFactor, digitCredit, guardCharge, motionBase, minCoeff,
+    rowFactorPos, frameFactorPos, ?_⟩
+  intro digitCoefficient motionCoefficient coeffFits digitCoeff a r waiting word cursor memory
+    W W' reserve moves read ordinal exposed Inv keep streams positions q check
+  rcases parEq : S.par ((q, waiting), a) with ⟨base, roof, parent, site, current⟩
+  intro width room digit active stateFits entryFits checkFits guardOk replyOk children
+  let lower := RankTallyParams.replayDetector p.walk scale rounds roof parent site current
+  let rankDigit (rank : RankEntry (TerminalCall (ScoreStack.StackRequest e K capacity) K)) :=
+    retainedRankDigit F p rounds N k cap a lower moves read ordinal exposed cursor rank.place
+  let history := ordinaryWaiting (m := m) (walk := p.walk) (scale := scale)
+    (rounds := rounds) ec e nativeRanked idle nativeRankParent (nativeRankParent_space _)
+    cap hcap waiting
+  let validReply (v : RoutedReply scoreTerminalReply k) :=
+    (encRoutedReply encReply k v).length ≤ replyBudget a + L
+  have certified := runDigit a r waiting word cursor memory W W' digitCoefficient reserve rankDigit
+    validReply
+  have parReplay : (system (m := m) (walk := p.walk) (scale := scale) (rounds := rounds)
+      ec e (routedSystem (scoredTerminalRankProtocol e K capacity) nativeTerminal k cap hcap)
+      idle nativeRankParent (nativeRankParent_space _) cap hcap).par ((.inr (.inr r), waiting), a) =
+      (base, roof, parent, site, current) := parEq
+  simp only [parReplay] at certified
+  refine certified digitCoeff width room digit active stateFits entryFits checkFits guardOk
+    replyOk ?_
+  intro params rank clear walked found ownerReplay selected drop
+  let rankRequest : RoutedRequest (TerminalCall (ScoreStack.StackRequest e K capacity) K) :=
+    .inr (.inl rank)
+  let rankFuel := 2 * (rankEnc rankRequest).length +
+    digitCoefficient * (params.owner.rowBudget + 1) + reserve
+  obtain ⟨tallySpace, tallyFuel, inputs⟩ :=
+    children params rank clear walked found selected drop
+  have parentEq := (nativeScoredRank_parent ec e F row replayRow hcontext forward
+    p rounds N depth hN hdepth classify θ b precision k cap hcap a history).symm.trans ownerReplay
+  have native := runRank motionCoefficient coeffFits rank a history scale roof parent site current
+    params moves read ordinal exposed (cursor, memory) tallySpace W tallyFuel rankFuel Inv
+    keep streams positions parentEq found selected inputs
+  let count := nativeRetainedBucketCount F a p rounds N params.owner moves read ordinal
+    exposed cursor
+  have replyEq : rankDigit rank =
+      scoreBucketRankDigit (fun v q => min k (count v q)) k (min rank.place (cap a)) := by
+    change retainedRankDigit F p rounds N k cap a
+      (RankTallyParams.replayDetector p.walk scale rounds roof parent site current)
+      moves read ordinal exposed cursor rank.place = _
+    rw [selected]
+    rfl
+  rw [replyEq]
+  exact native
+
+end NativeRankedEvaluator
+
+
+
 end
 
 end DetectorPrefix
