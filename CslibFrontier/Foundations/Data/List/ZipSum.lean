@@ -83,13 +83,14 @@ theorem sum_zipWith_eq_sum_range {α β M : Type*} [AddCommMonoid M]
 /-- Summing `List.zipWith f row ((List.range k).map x)` when `row.length ≤ k` evaluates `x`
 directly at each valid index `i < row.length`. -/
 theorem sum_zipWith_map_range_right {α β M : Type*} [AddCommMonoid M]
-    (f : α → β → M) (da : α) (db : β) {row : List α} {k : ℕ} (hlen : row.length ≤ k)
+    (f : α → β → M) (da : α) {row : List α} {k : ℕ} (hlen : row.length ≤ k)
     (x : ℕ → β) :
     (List.zipWith f row ((List.range k).map x)).sum =
       ∑ i ∈ Finset.range row.length, f (row.getD i da) (x i) := by
-  rw [sum_zipWith_eq_sum_range f da db, List.length_map, List.length_range, Nat.min_eq_left hlen]
+  rw [sum_zipWith_eq_sum_range f da (x 0), List.length_map, List.length_range,
+    Nat.min_eq_left hlen]
   refine Finset.sum_congr rfl fun i hi => ?_
-  rw [List.getD_eq_getElem ((List.range k).map x) db
+  rw [List.getD_eq_getElem ((List.range k).map x) (x 0)
       (by simpa using (Finset.mem_range.mp hi).trans_le hlen),
     List.getElem_map, List.getElem_range]
 

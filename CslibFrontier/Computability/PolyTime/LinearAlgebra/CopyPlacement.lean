@@ -500,7 +500,7 @@ theorem zipWith_mul_sum_pullbackMeasurementRow {n D : ℕ} {placements : List (�
         ((List.range n).map x)).sum =
       (List.zipWith (· * ·) auxRow
         ((List.range D).map (copyEmbedExec placements incVars x copyIdx))).sum := by
-  rw [List.sum_zipWith_map_range_right (· * ·) 0 0 (by simp), length_pullbackMeasurementRow]
+  rw [List.sum_zipWith_map_range_right (· * ·) 0 (by simp), length_pullbackMeasurementRow]
   have hlhs := sum_pullbackMeasurementRow_mul (K := ℤ) hvars hD copyIdx auxRow x
   simp only [Int.cast_id] at hlhs
   rw [hlhs, List.sum_zipWith_eq_sum_range (· * ·) 0 0, List.length_map, List.length_range]
@@ -734,7 +734,7 @@ theorem abs_zipWith_mul_sum_pullbackMeasurementRow_le {n D : ℕ} {placements : 
     |(List.zipWith (· * ·) (pullbackMeasurementRow n placements incVars copyIdx auxRow)
         ((List.range n).map x)).sum| ≤ D := by
   set row := pullbackMeasurementRow n placements incVars copyIdx auxRow
-  rw [List.sum_zipWith_map_range_right (· * ·) 0 0 (by simp [row]), length_pullbackMeasurementRow]
+  rw [List.sum_zipWith_map_range_right (· * ·) 0 (by simp [row]), length_pullbackMeasurementRow]
   have hstep : (∑ v ∈ Finset.range n, |row.getD v 0 * x v|) ≤
       ∑ v ∈ Finset.range n, |row.getD v 0| :=
     Finset.sum_le_sum fun v hv => by
