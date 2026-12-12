@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.SymCircuitValue.Encoding
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Bit-level validation predicate and instance reconstruction
@@ -43,8 +44,8 @@ header `(d, s, m, n, out)` and proves its exact correspondence with encoded
 Per-gate child and accepting-weight obligations are structured as named `Prop`-valued records
 (`ValidLeafCA`, `ValidInternalCA`, `ValidCAAt`) rather than nested conjunctions so both the
 verification proofs and the top-level membership theorem access individual invariants by field
-name. Thermometer-code decoding and one-hot table verification use local `List.range` and
-row-major index helpers (`mul_add_lt`, `length_filter_range_le_one_iff`).
+name. Thermometer-code decoding and one-hot table verification use a local `List.range` helper
+(`length_filter_range_le_one_iff`).
 -/
 
 public section
@@ -55,13 +56,6 @@ open Cslib.Catalytic
 open SymCircuitValueInstance
 
 /-! ### Shared arithmetic and `List.range` helpers -/
-
-/-- A 2D row-major index `g * k + t` lies strictly below `s * k` whenever `g < s` and `t < k`. -/
-theorem mul_add_lt {g s t k : ℕ} (hg : g < s) (ht : t < k) :
-    g * k + t < s * k := by
-  calc g * k + t < g * k + k := Nat.add_lt_add_left ht _
-    _ = (g + 1) * k := by rw [Nat.succ_mul]
-    _ ≤ s * k := Nat.mul_le_mul_right k hg
 
 private theorem section_decomp {idx off s k : ℕ} (hk : 0 < k) (hlo : off ≤ idx)
     (hhi : idx < off + s * k) : ∃ g t, g < s ∧ t < k ∧ off + g * k + t = idx := by
@@ -462,8 +456,7 @@ private theorem validWord_reconstruct_encode_eq {c d s m n out : ℕ} {w : List 
     have hlt : depthOffset d s m n out + g * d + j < w.length := by
       rw [hv.len_eq]
       simp only [encodedLength, inputOffset, acceptOffset, childOffset, leafOffset]
-      have := mul_add_lt hg hj
-      omega
+      stride_omega
     have hspec := hgd_bit g hg j hj
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some] at hspec
     rw [he, ← hspec, List.getElem?_eq_getElem hlt]
@@ -477,8 +470,7 @@ private theorem validWord_reconstruct_encode_eq {c d s m n out : ℕ} {w : List 
     have hlt : leafOffset d s m n out + g * (n + 2) + t < w.length := by
       rw [hv.len_eq]
       simp only [encodedLength, inputOffset, acceptOffset, childOffset]
-      have := mul_add_lt hg ht
-      omega
+      stride_omega
     have hspec := hls_bit g hg t ht
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some] at hspec
     rw [he, ← hspec, List.getElem?_eq_getElem hlt]
@@ -492,8 +484,7 @@ private theorem validWord_reconstruct_encode_eq {c d s m n out : ℕ} {w : List 
     have hlt : childOffset d s m n out + (g * m + p) * s + h < w.length := by
       rw [hv.len_eq]
       simp only [encodedLength, inputOffset, acceptOffset]
-      have := mul_add_lt (mul_add_lt hg hp) hh
-      omega
+      stride_omega
     have hspec := hch_bit g hg p h hh hp
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some] at hspec
     rw [he, List.getElem?_eq_getElem hlt, hspec]
@@ -507,8 +498,7 @@ private theorem validWord_reconstruct_encode_eq {c d s m n out : ℕ} {w : List 
     have hlt : acceptOffset d s m n out + g * (m + 1) + a < w.length := by
       rw [hv.len_eq]
       simp only [encodedLength, inputOffset]
-      have := mul_add_lt hg ha
-      omega
+      stride_omega
     rw [he, List.getElem?_eq_getElem hlt]
     congr 1
     have hbit : w.getD (acceptOffset d s m n out + g * (m + 1) + a) false =

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.SymC
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.SymCircuitValue.Program
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -521,7 +522,7 @@ theorem reaches_hdr_setup (c : ℕ) (w τ : List Bool) :
     · have hrds0 : ((r0.set 0 d).set 1 s).getD 0 0 = d := (hs_ne 0 (by decide)).trans hrd0
       rcases hparse (dst := 2) (off := d + s + 2) (codeAt_sym_hdr c 4 (by decide))
           (codeAt_sym_hdr c 5 (by decide)) (by decide)
-          (by rwa [show d + s + 2 = d + 1 + s + 1 by omega]) hBs
+          (by simpa only [Nat.add_right_comm d 1 s] using hc2) hBs
           hlen_s ((hs_ne 2 (by decide)).trans ((hd_ne 2 (by decide)).trans (by simp [r0])))
           (fun rg h => by
             simp only [eval_add, eval_reg, eval_const, h 0 (by decide), h 1 (by decide),
@@ -533,7 +534,7 @@ theorem reaches_hdr_setup (c : ℕ) (w τ : List Bool) :
           (hm_ne 1 (by decide)).trans hrds1
         rcases hparse (dst := 3) (off := d + s + m + 3) (codeAt_sym_hdr c 6 (by decide))
             (codeAt_sym_hdr c 7 (by decide)) (by decide)
-            (by rwa [show d + s + m + 3 = d + s + 2 + m + 1 by omega]) hBm
+            (by simpa only [Nat.add_right_comm (d + s) 2 m] using hc3) hBm
             hlen_m ((hm_ne 3 (by decide)).trans ((hs_ne 3 (by decide)).trans
               ((hd_ne 3 (by decide)).trans (by simp [r0]))))
             (fun rg h => by
@@ -548,7 +549,7 @@ theorem reaches_hdr_setup (c : ℕ) (w τ : List Bool) :
             (hn_ne 2 (by decide)).trans hrdsm2
           rcases hparse (dst := 4) (off := d + s + m + n + 4) (codeAt_sym_hdr c 8 (by decide))
               (codeAt_sym_hdr c 9 (by decide)) (by decide)
-              (by rwa [show d + s + m + n + 4 = d + s + m + 3 + n + 1 by omega]) hBn
+              (by simpa only [Nat.add_right_comm (d + s + m) 3 n] using hc4) hBn
               hlen_n ((hn_ne 4 (by decide)).trans ((hm_ne 4 (by decide)).trans
                 ((hs_ne 4 (by decide)).trans ((hd_ne 4 (by decide)).trans (by simp [r0])))))
               (fun rg h => by
@@ -676,8 +677,7 @@ theorem reaches_valDepth (c : ℕ) {w : List Bool} {B d s m n out : ℕ}
             have hltW1 : offD + g * d + (j + 1) < w.length := by
               rw [hlenW]
               simp only [encodedLength, inputOffset, acceptOffset, childOffset, leafOffset, offD]
-              have : g * d + (j + 1) < s * d := mul_add_lt hg (by omega)
-              omega
+              stride_omega
             have hltW0 : offD + g * d + j < w.length := by omega
             have hs4 := Reaches.inRead (w := w) (cat := cat) hBJ hlenJ
               (codeAt_sym_valDepth c 4 (by decide))
@@ -913,9 +913,7 @@ private theorem reaches_valCA_internal (c : ℕ) {w : List Bool} {B d s m n out 
               have hltC : offC + (g * m + p) * s + h < w.length := by
                 rw [hlenW]
                 simp only [encodedLength, inputOffset, acceptOffset, offC]
-                have h1 := mul_add_lt hg hpm
-                have h2 := mul_add_lt h1 hhs
-                omega
+                stride_omega
               have hs19 := Reaches.inRead (w := w) (cat := ct) hBH hlenH
                 (codeAt_sym_valCA c 19 (by decide))
               rw [hSH.eval_childAddr h22H h25H h27H, List.getElem?_eq_getElem hltC] at hs19
@@ -982,8 +980,7 @@ private theorem reaches_valCA_internal (c : ℕ) {w : List Bool} {B d s m n out 
                             rw [hlenW]
                             simp only [encodedLength, inputOffset, acceptOffset, childOffset,
                               leafOffset, offD]
-                            have := mul_add_lt hhs hj
-                            omega
+                            stride_omega
                           have hs25 := Reaches.inRead (w := w) (cat := ct) hBJ hlenJ
                             (codeAt_sym_valCA c 25 (by decide))
                           rw [hSJ.eval_depthAddr h27J h28J, List.getElem?_eq_getElem hltJh] at hs25
@@ -1004,8 +1001,7 @@ private theorem reaches_valCA_internal (c : ℕ) {w : List Bool} {B d s m n out 
                                 rw [hlenW]
                                 simp only [encodedLength, inputOffset, acceptOffset, childOffset,
                                   leafOffset, offD]
-                                have := mul_add_lt hg hj1
-                                omega
+                                stride_omega
                               have hs27 := Reaches.inRead (w := w) (cat := ct) hBJ hlenJ
                                 (codeAt_sym_valCA c 27 (by decide))
                               rw [hSJ.eval_depthAddr_succ h22J h28J,
@@ -1145,8 +1141,7 @@ private theorem reaches_valCA_internal (c : ℕ) {w : List Bool} {B d s m n out 
           have hltA : offA + g * (m + 1) + a < w.length := by
             rw [hlenW]
             simp only [encodedLength, inputOffset, offA]
-            have := mul_add_lt hg halt
-            omega
+            stride_omega
           have hs36 := Reaches.inRead (w := w) (cat := ct) hBA hlenA
             (codeAt_sym_valCA c 36 (by decide))
           rw [hSA.eval_acceptAddr h22A h25A, List.getElem?_eq_getElem hltA] at hs36
@@ -1337,8 +1332,7 @@ theorem reaches_valCA (c : ℕ) {w : List Bool} {B d s m n out : ℕ}
             (fun idx hidx => by
               rw [hlenW]
               simp only [encodedLength, inputOffset, acceptOffset, offC]
-              have : g * (m * s) + idx < s * (m * s) := mul_add_lt hg hidx
-              linarith)
+              stride_omega)
             (fun rg' h1 _ => by simp only [eval_mul, eval_reg, h1.r2, h1.r1])
             (fun rg' i h1 h22 h23 => h1.eval_childFlatAddr h22 h23)
             rgG hBG hlenG hSG h22G with
@@ -1350,8 +1344,7 @@ theorem reaches_valCA (c : ℕ) {w : List Bool} {B d s m n out : ℕ}
               (fun a ha => by
                 rw [hlenW]
                 simp only [encodedLength, inputOffset, offA]
-                have := mul_add_lt hg ha
-                omega)
+                stride_omega)
               (fun rg' h1 _ => by simp only [eval_add, eval_reg, eval_const, h1.r2])
               (fun rg' a h1 h22 h23 => h1.eval_acceptAddr h22 h23)
               rg8 hB8 hlen8 hS8 h228 with

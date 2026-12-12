@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Catalytic.ThresholdLayer
+import CslibFrontier.Foundations.Data.Nat.Div
 
 /-!
 # Normalized symmetric-circuit value instances and flat binary encoding
@@ -61,12 +62,6 @@ public section
 namespace Cslib.Complexity
 
 open Cslib.Catalytic
-
-private theorem mul_add_div_mod {g t k : ℕ} (ht : t < k) :
-    (g * k + t) / k = g ∧ (g * k + t) % k = t := by
-  refine ⟨?_, ?_⟩
-  · rw [Nat.mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt ht, Nat.add_zero]
-  · rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt ht]
 
 /-! ### Normalized symmetric-circuit value instances -/
 
@@ -407,7 +402,6 @@ theorem getElem?_encode_depth {g j : ℕ}
     (a := headerBits I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
       I.outGate.val)
     (b := I.depthBits) (c := I.leafBits ++ I.childBits ++ I.acceptBits ++ I.inputBits) hlt
-  obtain ⟨hdiv, hmod⟩ := mul_add_div_mod (g := g) hj
   have heq : depthOffset I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn
         I.circuit.numInputs I.outGate.val + g * I.circuit.maxDepth + j =
       (headerBits I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
@@ -415,7 +409,8 @@ theorem getElem?_encode_depth {g j : ℕ}
     rw [length_headerBits]
     omega
   rw [heq]
-  simpa only [encode, List.append_assoc, depthBits, List.getElem_ofFn, hdiv, hmod] using h
+  simpa only [encode, List.append_assoc, depthBits, List.getElem_ofFn,
+    Nat.mul_add_div_of_lt g hj, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hj] using h
 
 theorem getElem?_encode_leaf {g t : ℕ}
     (hg : g < I.circuit.numGates) (ht : t < I.circuit.numInputs + 2) :
@@ -430,7 +425,6 @@ theorem getElem?_encode_leaf {g t : ℕ}
     (a := headerBits I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
       I.outGate.val ++ I.depthBits)
     (b := I.leafBits) (c := I.childBits ++ I.acceptBits ++ I.inputBits) hlt
-  obtain ⟨hdiv, hmod⟩ := mul_add_div_mod (g := g) ht
   have heq : leafOffset I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn
         I.circuit.numInputs I.outGate.val + g * (I.circuit.numInputs + 2) + t =
       (headerBits I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
@@ -438,7 +432,8 @@ theorem getElem?_encode_leaf {g t : ℕ}
     simp only [leafOffset, List.length_append, length_headerBits, length_depthBits]
     omega
   rw [heq]
-  simpa only [encode, List.append_assoc, leafBits, List.getElem_ofFn, hdiv, hmod] using h
+  simpa only [encode, List.append_assoc, leafBits, List.getElem_ofFn,
+    Nat.mul_add_div_of_lt g ht, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt ht] using h
 
 theorem getElem?_encode_child {g p h : ℕ}
     (hg : g < I.circuit.numGates) (hp : p < I.circuit.maxFanIn) (hh : h < I.circuit.numGates) :
@@ -454,8 +449,6 @@ theorem getElem?_encode_child {g p h : ℕ}
     (a := headerBits I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
       I.outGate.val ++ I.depthBits ++ I.leafBits)
     (b := I.childBits) (c := I.acceptBits ++ I.inputBits) hlt
-  obtain ⟨hdiv1, hmod1⟩ := mul_add_div_mod (g := g * I.circuit.maxFanIn + p) hh
-  obtain ⟨hdiv2, hmod2⟩ := mul_add_div_mod (g := g) hp
   have heq : childOffset I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn
         I.circuit.numInputs I.outGate.val + (g * I.circuit.maxFanIn + p) * I.circuit.numGates + h =
       (headerBits I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
@@ -465,8 +458,9 @@ theorem getElem?_encode_child {g p h : ℕ}
       length_leafBits]
     omega
   rw [heq]
-  simpa only [encode, List.append_assoc, childBits, List.getElem_ofFn, hdiv1, hmod1, hdiv2,
-    hmod2] using hslice
+  simpa only [encode, List.append_assoc, childBits, List.getElem_ofFn,
+    Nat.mul_add_div_of_lt _ hh, Nat.mul_add_div_of_lt _ hp, Nat.mul_add_mod_self_right,
+    Nat.mod_eq_of_lt hh, Nat.mod_eq_of_lt hp] using hslice
 
 theorem getElem?_encode_accept {g a : ℕ}
     (hg : g < I.circuit.numGates) (ha : a < I.circuit.maxFanIn + 1) :
@@ -480,7 +474,6 @@ theorem getElem?_encode_accept {g a : ℕ}
     (a := headerBits I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
       I.outGate.val ++ I.depthBits ++ I.leafBits ++ I.childBits)
     (b := I.acceptBits) (c := I.inputBits) hlt
-  obtain ⟨hdiv, hmod⟩ := mul_add_div_mod (g := g) ha
   have heq : acceptOffset I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn
         I.circuit.numInputs I.outGate.val + g * (I.circuit.maxFanIn + 1) + a =
       (headerBits I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
@@ -490,7 +483,8 @@ theorem getElem?_encode_accept {g a : ℕ}
       length_depthBits, length_leafBits, length_childBits]
     omega
   rw [heq]
-  simpa only [encode, List.append_assoc, acceptBits, List.getElem_ofFn, hdiv, hmod] using hslice
+  simpa only [encode, List.append_assoc, acceptBits, List.getElem_ofFn,
+    Nat.mul_add_div_of_lt g ha, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt ha] using hslice
 
 theorem getElem?_encode_input {i : ℕ} (hi : i < I.circuit.numInputs) :
     I.encode[inputOffset I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn
