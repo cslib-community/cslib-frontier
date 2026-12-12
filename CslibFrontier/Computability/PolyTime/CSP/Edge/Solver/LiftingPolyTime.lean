@@ -24,7 +24,7 @@ public section
 namespace Cslib.Complexity.CSP.EdgeSolver.NativeLifting
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
-open EdgeAugmenting (Record encRecord WalkCode encWalkCode)
+open EdgeAugmenting (encRecord WalkCode encWalkCode)
 open scoped Cslib.Complexity.CSP.EdgeAugmenting.PolyTime Cslib.Complexity.CSP.EdgeForest
   Cslib.Complexity.CSP.EdgeSolver.Contraction
 
@@ -40,7 +40,7 @@ attribute [local fun_prop] NativeWalk.computableInPolyTime_portWith
 
 @[local fun_prop]
 private theorem poly_scope : ComputableInPolyTime
-    (fun p : CSP Table ℕ × Record => scope p.1 p.2)
+    (fun p : CSP Table ℕ × OccurrenceRecord ℕ => scope p.1 p.2)
     (encProd (encCSP encTable encNat) encRecord) (encList encNat) := by
   unfold scope
   exact encConstraint_scope_polyTime
@@ -48,11 +48,11 @@ private theorem poly_scope : ComputableInPolyTime
 
 @[local fun_prop]
 private theorem poly_oldRecord : ComputableInPolyTime
-    (fun p : CSP Table ℕ × List ℕ × Record => oldRecord p.1 p.2.1 p.2.2)
+    (fun p : CSP Table ℕ × List ℕ × OccurrenceRecord ℕ => oldRecord p.1 p.2.1 p.2.2)
     (encProd (encCSP encTable encNat) (encProd (encList encNat) encRecord)) encRecord := by
   unfold oldRecord
   have hi : ComputableInPolyTime
-      (fun p : CSP Table ℕ × List ℕ × Record => p.2.2.2.1)
+      (fun p : CSP Table ℕ × List ℕ × OccurrenceRecord ℕ => p.2.2.pos)
       (encProd (encCSP encTable encNat) (encProd (encList encNat) encRecord)) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   fun_prop

@@ -73,7 +73,7 @@ open scoped NNReal
 section Defs
 
 private def wordBirthdayStep (blockLen : ℕ → ℕ) (n : ℕ)
-    (state : List (List Bool) × Bool) : WordOracleComp Unit (List (List Bool) × Bool) := do
+    (state : List (List Bool) × Bool) : FunctionOracleComp Unit (List (List Bool) × Bool) := do
   let raw ← ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
     ((), BitString.lowBits (blockLen n) state.1.length)
   let reply := raw.take (blockLen n)
@@ -161,7 +161,7 @@ theorem isQueryBounded_wordBirthdayDistinguisher (blockLen Q : ℕ → ℕ) (n :
       (min (Q n) (2 ^ blockLen n)) := by
   have hiter (k : ℕ) : ProbOracleComp.IsQueryBounded
       (OracleComp.iterate k (wordBirthdayStep blockLen n) ([], false) :
-        WordOracleComp Unit (List (List Bool) × Bool)) k := by
+        FunctionOracleComp Unit (List (List Bool) × Bool)) k := by
     induction k with
     | zero => exact .pure _ 0
     | succ k ih =>
@@ -207,7 +207,8 @@ private theorem run_iterate_wordBirthdayStep (blockLen : ℕ → ℕ) (n : ℕ)
         List.mem_ofFn', Fin.rev_surjective.range_comp, exists_eq_right, hg, Fin.snoc_injective_iff,
         not_and_or, not_not]
 
-/-- Deterministic execution of `wordBirthdayDistinguisher` against an arbitrary word oracle `f`. -/
+/-- Deterministic execution of `wordBirthdayDistinguisher` against an arbitrary function oracle
+`f`. -/
 theorem run_wordBirthdayDistinguisher (blockLen Q : ℕ → ℕ) (n : ℕ)
     (f : List Bool → List Bool) :
     (wordBirthdayDistinguisher blockLen Q n []).run (fun req => pure (f req.2)) =

@@ -140,7 +140,7 @@ inputs and messages. Its reply length has a unary polynomial-time bound computab
 input alone. The function itself may take unbounded time. -/
 theorem exists_statelessInteractiveProof_one_pow_of_mem_PSPACE {A : Set α} (hA : A ∈ PSPACE enc)
     {k : α → ℕ} (hk : ComputableInPolyTime k enc encUnary) :
-    ∃ (verifier : α → WordOracleComp Unit Bool) (answer : α → List Bool → List Bool)
+    ∃ (verifier : α → FunctionOracleComp Unit Bool) (answer : α → List Bool → List Bool)
         (limit : α → ℕ),
       IsOraclePPTOn enc encBool verifier ∧ ComputableInPolyTime limit enc encUnary ∧
       (∀ a msg, (answer a msg).length ≤ limit a) ∧
@@ -167,7 +167,7 @@ theorem exists_statelessInteractiveProof_one_pow_of_mem_PSPACE {A : Set α} (hA 
 a polynomial-time computable number of times. -/
 theorem exists_isInteractiveProof_one_pow_of_mem_PSPACE {A : Set α} (hA : A ∈ PSPACE enc)
     {k : α → ℕ} (hk : ComputableInPolyTime k enc encUnary) :
-    ∃ verifier : α → WordOracleComp Unit Bool, IsOraclePPTOn enc encBool verifier ∧
+    ∃ verifier : α → FunctionOracleComp Unit Bool, IsOraclePPTOn enc encBool verifier ∧
       (∀ a ∈ A, ∃ P : Prover Unit, acceptProb (verifier a) P = 1) ∧
       (∀ a ∉ A, ∀ P : Prover Unit, acceptProb (verifier a) P ≤ (1 / 3 : ENNReal) ^ k a) := by
   obtain ⟨V, answer, _, hV, _, _, hc, hs⟩ :=
@@ -181,7 +181,7 @@ verifier that accepts some prover with probability `1` on members of `A` and acc
 prover with probability at most `(1 / 3) ^ k a` on non-members. -/
 theorem exists_isInteractiveProof_one_pow_of_mem_IP {A : Set α} (hA : A ∈ IP enc) {k : α → ℕ}
     (hk : ComputableInPolyTime k enc encUnary) :
-    ∃ verifier : α → WordOracleComp Unit Bool, IsOraclePPTOn enc encBool verifier ∧
+    ∃ verifier : α → FunctionOracleComp Unit Bool, IsOraclePPTOn enc encBool verifier ∧
       (∀ a ∈ A, ∃ P : Prover Unit, acceptProb (verifier a) P = 1) ∧
       (∀ a ∉ A, ∀ P : Prover Unit, acceptProb (verifier a) P ≤ (1 / 3 : ENNReal) ^ k a) :=
   exists_isInteractiveProof_one_pow_of_mem_PSPACE enc (IP_subset_PSPACE enc hA) hk
@@ -190,7 +190,7 @@ theorem exists_isInteractiveProof_one_pow_of_mem_IP {A : Set α} (hA : A ∈ IP 
 every problem in `IP` has a strict oracle-PPT interactive proof with completeness `1` and
 soundness error `1 / 3`. -/
 theorem exists_isInteractiveProof_one_of_mem_IP {A : Set α} (hA : A ∈ IP enc) :
-    ∃ verifier : α → WordOracleComp Unit Bool,
+    ∃ verifier : α → FunctionOracleComp Unit Bool,
       IsOraclePPTOn enc encBool verifier ∧ IsInteractiveProof verifier A 1 (1 / 3) := by
   obtain ⟨f, hf, hfA⟩ := TQBF_pspaceHard enc A (IP_subset_PSPACE enc hA)
   exact ⟨fun a => QBFProtocol.verifier (f a),
@@ -201,7 +201,7 @@ theorem exists_isInteractiveProof_one_of_mem_IP {A : Set α} (hA : A ∈ IP enc)
 completeness `1` and soundness error `1 / 3`
 [Arora and Barak, Chapter 8, Exercise 1(d)][AroraBarak07]. -/
 theorem mem_IP_iff_exists_isInteractiveProof_one {A : Set α} :
-    A ∈ IP enc ↔ ∃ verifier : α → WordOracleComp Unit Bool,
+    A ∈ IP enc ↔ ∃ verifier : α → FunctionOracleComp Unit Bool,
       IsOraclePPTOn enc encBool verifier ∧ IsInteractiveProof verifier A 1 (1 / 3) :=
   ⟨exists_isInteractiveProof_one_of_mem_IP enc, fun ⟨_, hV, h⟩ =>
     mem_IP_of hV h (ENNReal.div_le_of_le_mul (by norm_num)) le_rfl⟩
@@ -209,7 +209,7 @@ theorem mem_IP_iff_exists_isInteractiveProof_one {A : Set α} :
 /-- **`IP` with perfect completeness** [Arora and Barak, Chapter 8, Exercise 1(d)][AroraBarak07]:
 requiring completeness `1` instead of `2 / 3` defines the same class `IP enc`. -/
 theorem IP_eq_setOf_isInteractiveProof_one :
-    IP enc = {A | ∃ verifier : α → WordOracleComp Unit Bool,
+    IP enc = {A | ∃ verifier : α → FunctionOracleComp Unit Bool,
       IsOraclePPTOn enc encBool verifier ∧ IsInteractiveProof verifier A 1 (1 / 3)} :=
   Set.ext fun _ => mem_IP_iff_exists_isInteractiveProof_one enc
 
@@ -239,12 +239,12 @@ open Classical in
 /-- Override `verifier` on the single encoded word `w` with the exact membership of `w` in the
 image of `A` under `enc`. -/
 private noncomputable def patchWord (A : Set α) (enc : α ↪ List Bool) (w : List Bool)
-    (verifier : α → WordOracleComp Unit Bool) (a : α) : WordOracleComp Unit Bool :=
+    (verifier : α → FunctionOracleComp Unit Bool) (a : α) : FunctionOracleComp Unit Bool :=
   if decide (enc a = w) then pure (decide (∃ x ∈ A, enc x = w)) else verifier a
 
 open Classical in
 private theorem isOraclePPTOn_patchWord {A : Set α} {w : List Bool}
-    {verifier : α → WordOracleComp Unit Bool} (hV : IsOraclePPTOn enc encBool verifier) :
+    {verifier : α → FunctionOracleComp Unit Bool} (hV : IsOraclePPTOn enc encBool verifier) :
     IsOraclePPTOn enc encBool (patchWord A enc w verifier) :=
   IsOraclePPTOn.cond
     ((ComputableInPolyTime.of_eq (encIn := enc) (encOut := encBits)
@@ -252,12 +252,12 @@ private theorem isOraclePPTOn_patchWord {A : Set α} {w : List Bool}
     (ComputableInPolyTime.const (decide (∃ x ∈ A, enc x = w))).isOraclePPTOn hV
 
 private noncomputable def patchWords (A : Set α) (enc : α ↪ List Bool) :
-    List (List Bool) → (α → WordOracleComp Unit Bool) → α → WordOracleComp Unit Bool
+    List (List Bool) → (α → FunctionOracleComp Unit Bool) → α → FunctionOracleComp Unit Bool
   | [], verifier => verifier
   | w :: ws, verifier => patchWord A enc w (patchWords A enc ws verifier)
 
 private theorem isOraclePPTOn_patchWords {A : Set α} (ws : List (List Bool))
-    {verifier : α → WordOracleComp Unit Bool} (hV : IsOraclePPTOn enc encBool verifier) :
+    {verifier : α → FunctionOracleComp Unit Bool} (hV : IsOraclePPTOn enc encBool verifier) :
     IsOraclePPTOn enc encBool (patchWords A enc ws verifier) := by
   induction ws with
   | nil => exact hV
@@ -265,7 +265,7 @@ private theorem isOraclePPTOn_patchWords {A : Set α} (ws : List (List Bool))
 
 open Classical in
 private theorem patchWords_apply_of_mem {A : Set α} {ws : List (List Bool)}
-    {verifier : α → WordOracleComp Unit Bool} {a : α} (h : enc a ∈ ws) :
+    {verifier : α → FunctionOracleComp Unit Bool} {a : α} (h : enc a ∈ ws) :
     patchWords A enc ws verifier a = pure (decide (a ∈ A)) := by
   induction ws with
   | nil => contradiction
@@ -280,7 +280,7 @@ private theorem patchWords_apply_of_mem {A : Set α} {ws : List (List Bool)}
 
 open Classical in
 private theorem patchWords_apply_of_notMem {A : Set α} {ws : List (List Bool)}
-    {verifier : α → WordOracleComp Unit Bool} {a : α} (h : enc a ∉ ws) :
+    {verifier : α → FunctionOracleComp Unit Bool} {a : α} (h : enc a ∉ ws) :
     patchWords A enc ws verifier a = verifier a := by
   induction ws with
   | nil => rfl
@@ -298,7 +298,7 @@ open Classical in
 least `1 - 2 ^ (-|enc a|)` and soundness error at most `2 ^ (-|enc a|)`
 [Arora and Barak, Chapter 8, Exercise 1(c)][AroraBarak07]. -/
 theorem mem_IP_iff_exists_acceptProb_two_pow_length {A : Set α} :
-    A ∈ IP enc ↔ ∃ verifier : α → WordOracleComp Unit Bool,
+    A ∈ IP enc ↔ ∃ verifier : α → FunctionOracleComp Unit Bool,
       IsOraclePPTOn enc encBool verifier ∧
         (∀ a ∈ A, ∃ P : Prover Unit,
           1 - (2 ^ (enc a).length : ENNReal)⁻¹ ≤ acceptProb (verifier a) P) ∧
@@ -332,7 +332,7 @@ theorem mem_IP_iff_exists_acceptProb_two_pow_length {A : Set α} :
 [Arora and Barak, Chapter 8, Exercise 1(c)][AroraBarak07]: requiring completeness
 `1 - 2 ^ (-|enc a|)` and soundness error `2 ^ (-|enc a|)` defines the same class `IP enc`. -/
 theorem IP_eq_setOf_acceptProb_two_pow_length :
-    IP enc = {A | ∃ verifier : α → WordOracleComp Unit Bool,
+    IP enc = {A | ∃ verifier : α → FunctionOracleComp Unit Bool,
       IsOraclePPTOn enc encBool verifier ∧
         (∀ a ∈ A, ∃ P : Prover Unit,
           1 - (2 ^ (enc a).length : ENNReal)⁻¹ ≤ acceptProb (verifier a) P) ∧

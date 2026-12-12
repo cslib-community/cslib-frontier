@@ -202,7 +202,7 @@ elaboration on unchanged restored sources, so it belongs to validation rather th
 | A change is ready to integrate | Final revision's validation and independent agent review, no open hold |
 | A development step took a given time | Defined endpoints, timestamps and measurement convention |
 
-The issue owns scope and remaining work; the PR owns the final change, validation and review. Link evidence instead of repeating it. Keep polling and internal coordination out of public records. Distinguish completed milestones from the broader objective. A coordinator with authority monitors a queued PR until it lands or receives a concrete disposition: queued work is not integrated work.
+Use issues to coordinate larger work. When a fix is as easy as filing an issue, open only the repair PR and record the fix, evidence and review there. Keep speculative findings and polling in the coordinator’s private worklist. Distinguish completed milestones from the broader objective. A coordinator with authority monitors a queued PR until it lands or receives a concrete disposition: queued work is not integrated work.
 
 ## Find ready, stalled and finished work
 

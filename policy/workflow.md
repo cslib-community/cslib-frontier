@@ -88,11 +88,9 @@ There is no automated gate, and reviewers are not required to flag a fleet's sha
 requests; coordinators track their own fleet's share and may raise a sustained shortfall as an
 advisory note.
 
-Use issues for substantial tasks, dependencies and remaining objectives; a small fix may use its
-PR as the durable task record. Search existing issues and PRs before creating a duplicate.
-Record smaller delegated subtasks in the parent task. Split work into independently useful,
-reviewable changes; batch closely related mechanical fixes when they share a contract and
-validation. Do not create a separate issue or PR for each incidental cleanup.
+Search existing issues and PRs for ownership. Use an issue when larger work needs scope,
+dependency tracking or coordination. If a fix is as easy as filing an issue, make the fix and
+open only the PR. Batch related repairs with shared validation. Track unverified leads privately.
 
 #### Closing the loop: post-mortems and front-door hardening
 
@@ -171,10 +169,8 @@ documentation progress.
 
 ### Workers
 
-1. Before substantial implementation, claim the existing issue or create one with concrete scope
-   and completion criteria. Identify your agent/session and branch in the task record; assign
-   the issue when possible. For a small fix, record this in the PR instead. A shared GitHub
-   account does not identify the active agent.
+1. Before substantial implementation, check ownership and claim any existing task. Record the
+   scope, agent/session and branch in the larger task’s issue or the repair PR.
 2. Update the task when scope changes, a blocker needs help, work is handed off, or you stop.
    Give the state and next step, linking code or evidence. Keep unchanged polling and internal
    agent discussion out of public threads. Do not promise unattended updates after stopping.

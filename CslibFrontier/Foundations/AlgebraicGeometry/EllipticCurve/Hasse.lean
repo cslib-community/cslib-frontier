@@ -47,8 +47,8 @@ argument on an Artin–Schreier twist bounds both (Chahal, Soomro and Top
 
 * `WeierstrassCurve.Manin.d_P₁_sub_P₀`: `d (P₁ - P₀) = q + 1 + S`.
 * `WeierstrassCurve.cubicCharSum_sq_le`: `S² ≤ 4 q`.
-* `WeierstrassCurve.hasse_bound`: `(#E(F) - (q + 1))² ≤ 4 q` for every elliptic curve over a
-  finite field.
+* `Cslib.ForMathlib.WeierstrassCurve.hasse_bound`: `(#E(F) - (q + 1))² ≤ 4 q` for every elliptic
+  curve over a finite field.
 * `WeierstrassCurve.abs_natCard_point_sub_le`: `|#E(F) - (q + 1)| ≤ 2 √q`.
 * `WeierstrassCurve.hasse_bound_zmod`: `p + 1 - 2 √p ≤ #E(ZMod p) ≤ p + 1 + 2 √p` for every
   prime `p`.
@@ -308,6 +308,12 @@ theorem cubicCharSum_sq_le {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     Fintype.card F - 1 : ℤ) = cubicCharSum α β γ by ring] at h
   exact h
 
+end WeierstrassCurve
+
+namespace Cslib.ForMathlib.WeierstrassCurve
+
+open _root_.WeierstrassCurve
+
 /-- **Hasse's bound**: an elliptic curve `E` over a finite field `F` with `q` elements has
 `(#E(F) - (q + 1))² ≤ 4 q`. -/
 theorem hasse_bound {F : Type*} [Field F] [Fintype F] (W : WeierstrassCurve F) [W.IsElliptic] :
@@ -323,13 +329,17 @@ theorem hasse_bound {F : Type*} [Field F] [Fintype F] (W : WeierstrassCurve F) [
   · rw [natCard_point_eq hF W, add_sub_cancel_left]
     exact cubicCharSum_sq_le hF (Δ_ofCubic W (Ring.two_ne_zero hF) ▸ W.isUnit_Δ.ne_zero)
 
+end Cslib.ForMathlib.WeierstrassCurve
+
+namespace WeierstrassCurve
+
 /-- **Hasse's bound**, real form: `|#E(F) - (q + 1)| ≤ 2 √q`. -/
 theorem abs_natCard_point_sub_le {F : Type*} [Field F] [Fintype F] (W : WeierstrassCurve F)
     [W.IsElliptic] :
     |(Nat.card W.toAffine.Point : ℝ) - (Fintype.card F + 1)| ≤
       2 * Real.sqrt (Fintype.card F) := by
   have h : ((Nat.card W.toAffine.Point : ℝ) - (Fintype.card F + 1)) ^ 2 ≤
-      4 * Fintype.card F := mod_cast hasse_bound W
+      4 * Fintype.card F := mod_cast Cslib.ForMathlib.WeierstrassCurve.hasse_bound W
   calc |(Nat.card W.toAffine.Point : ℝ) - (Fintype.card F + 1)|
       ≤ Real.sqrt (4 * Fintype.card F) := Real.abs_le_sqrt h
     _ = 2 * Real.sqrt (Fintype.card F) := by

@@ -211,7 +211,7 @@ private def sigForgeTickVerify (S : WordSignatureScheme) (s : ForgeFull) : Forge
 /-- A scheduling activation at the word level: the reply word `[]` and the next state word. Only
 `tickSign` calls the signing oracle, and reads at most `limit` bits of its reply. -/
 private def tickWord (S : WordSignatureScheme) (limit : ℕ) (s : ForgeFull) :
-    SigNetQ → WordOracleComp Unit (List Bool × List Bool)
+    SigNetQ → FunctionOracleComp Unit (List Bool × List Bool)
   | .tickKeyGen => pure ([], encForgeFull (sigForgeTickKeyGen s))
   | .tickSign =>
     if sigForgeNeedsSign s then do
@@ -224,7 +224,7 @@ private def tickWord (S : WordSignatureScheme) (limit : ℕ) (s : ForgeFull) :
 /-- An activation of `sigForgeFamily S` at the word level: the reply word and the next state
 word, from the reply bound, the channel, the request word and the state. -/
 private def sigForgeWord (S : WordSignatureScheme) (limit : ℕ) (channel : Unit ⊕ Unit)
-    (w : List Bool) (s : ForgeFull) : WordOracleComp Unit (List Bool × List Bool) :=
+    (w : List Bool) (s : ForgeFull) : FunctionOracleComp Unit (List Bool × List Bool) :=
   match channel with
   | .inl _ =>
     let q := sigPartyPort.queryDecoder.decode w
@@ -489,7 +489,8 @@ private def sigForgeCertificate (S : WordSignatureScheme) :
         (encProd (encPPTParam 2) encBits) encUnary).polyBounded_length
   preserve := fun p request s result hresult => by
     have hmem := (congrArg
-      (fun prog : WordOracleComp Unit (List Bool × List Bool) => result ∈ OracleComp.support prog)
+      (fun prog : FunctionOracleComp Unit (List Bool × List Bool) => result ∈ OracleComp.support
+          prog)
       (wordHandle_sigForge S p request (sigForgeCodec.enc s))).mp hresult
     rw [show decForgeFull.decode (sigForgeCodec.enc s) = ForgeFull.ofTuple s from
       decForgeFull.decode_enc (ForgeFull.ofTuple s)] at hmem
@@ -532,7 +533,7 @@ whatever the length of the signatures of `S`. -/
         (wordRunFrom (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) sigOracleInterface
           sigPartyPort sigRealNetPort (fun _ _ => sigForgeCodec) Z
           (fun e => ⟨e.secParam, cut e, C⟩) (fun e => ⟨e.secParam, cap e, e.aux⟩) ⟨κ, 0, z⟩
-          (sigForgeCodec.enc ({}, (pk, {}))) : WordOracleComp Unit (Bool × List Bool)))
+          (sigForgeCodec.enc ({}, (pk, {}))) : FunctionOracleComp Unit (Bool × List Bool)))
 
 /-- Private input bundle for the inner word run of `sigCutForger`: security parameter, challenge
 key, and sampled auxiliary input. -/

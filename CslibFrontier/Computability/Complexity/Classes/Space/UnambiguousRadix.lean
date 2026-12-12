@@ -3158,7 +3158,7 @@ private theorem unambiguousRadixScheduler_wrap_call_iff {k : ℕ} {State : Type}
   exact M.successful_call_iff inner w (wrapRadixRound k w.length B mode)
     (fun s => (STCON.SeedSchedulerMachine.reply s).join)
     (radixRoundResume ntm w.length B mode)
-    rejectRadixState acceptRadixState rfl hne rfl (fun _ => rfl)
+    rejectRadixState acceptRadixState rfl hne (fun _ => rfl)
     (fun s bit hl => unambiguousRadixScheduler_step_wrap_live ntm w B mode _ s bit hl)
     (fun s bit hh => unambiguousRadixScheduler_step_wrap_halted ntm w B mode _ s bit hh)
     inner.init bits

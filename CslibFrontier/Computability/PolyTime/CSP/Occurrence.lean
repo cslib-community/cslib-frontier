@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence
 public import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 
 /-!
@@ -32,9 +33,10 @@ open Cslib.Logic.PL Turing.MultiTapeTM
 variable {Rel V : Type}
 
 /-- A record consists of a unary constraint index paired with a unary scope index and the source
-variable; the outer index and the inner index are framed by `encProd`. -/
-@[expose] def encOccurrenceRecord (encV : V ↪ List Bool) : (ℕ × ℕ × V) ↪ List Bool :=
-  encProd encUnary (encProd encUnary encV)
+variable; the outer index and the inner index are framed by `encProd`
+(`encOccurrenceRecord_apply`). -/
+enc_structure encOccurrenceRecord (encV : V ↪ List Bool) : CSP.OccurrenceRecord V where
+  constraint : encUnary, pos : encUnary, var : encV
 
 /-- Ordered occurrence enumeration is polynomial-time, with unary positions and binary (or any
 other fixed encoded) source variables. No bound on arity or degree is needed. -/
