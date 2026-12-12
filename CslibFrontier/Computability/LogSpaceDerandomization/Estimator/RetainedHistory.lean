@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ColumnGateDigits
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorDigits
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RetainedScoreProc
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowOutputDigits
+import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ForwardTerminal
 
 /-!
 # Retained histories and score buckets
@@ -261,13 +263,14 @@ open Classical in
 The exposure uses the clamped row and padded rank. Retained-list agreement covers both
 present and absent ordinals. Accepted marks supply the recovered ordinal and endpoint
 for comparing the source digits through `t + 4`.
-The outer exposure test agrees with eligibility at starts that reach the target.
+At a target-reaching mark, the recovered ordinal identifies the endpoint used by
+the finite exposure test.
 With `bound = M`, the coverage premise concerns only earlier budgets. -/
 theorem nativeRetainedBucketCount_eq_card
     (back : RowCallData concreteParams.m → Fin K → ℕ → Option ℕ)
     (inverse : ∀ row x y i, left row x = some (i, y) ↔ back row i y = some x)
     (τ : RowTask P concreteParams) (σ : Environment P 3) (M : ℕ) (hM : M ≤ bound) (y : ZMod P)
-    (entry : ZMod P → ZMod P → ℝ) (rank : ZMod P → ℝ)
+    (streams : ZMod P → RetentionInputDigits (ZMod P)) (precision : ℕ)
     (read : ZMod P → ℕ → Dig) (readPort : SourceTour.Node K → ℕ → ℕ → Dig)
     (t : ℕ) {word : ℕ} (hword : 0 < word) (classify : RowAccessClass)
     (exposed : ℕ × SourceTour.Node K → Bool) :
@@ -279,33 +282,33 @@ theorem nativeRetainedBucketCount_eq_card
     let X (x : ZMod P) := descriptorCandidateRow Q p τ M
       (fun {j} hj => hcover j (hj.trans_le hM)) σ x (keep root x.val)
     let pos (x : ZMod P) := (X x).pos n (groups M)
-    let address (x : ZMod P) (i : Fin cap) :=
-      TerminalFrame.resolveKept concreteParams.m p.walk concreteParams.K N M
-        (keep root x.val) (groups M - 1) i.val
-    let selects (x : ZMod P) (i : Fin cap) (k : SourceTour.Node K) :=
-      ∃ f, address x i = some f ∧ SourceTour.retainedAddress k = some f
     let sources : Finset (ZMod P) := {x | τ.frame.X (copyBase P concreteParams) σ x}
-    let eligible (s : ℕ) (k : SourceTour.Node K) :=
-      ∃ x ∈ sources, s = x.val ∧
-        classify.Admits concreteParams.θ (entry x y) (rank x) ∧
-        ∃ i, selects x i k
+    let U : ℝ := 2 ^ (b + 3)
+    let entry (x z : ZMod P) := U * streamPrefix (fun j => ((streams x).entry z 0 j).val) precision
+    let rank (x : ZMod P) := U * streamPrefix
+      (fun j => ((streams x).finalRankDigits (pos x) concreteParams.K cap j).val) precision
     let ordinal := SourceTour.scopedKeptOrdinal p.walk concreteParams.K N keep
     let g := SourceTour.retainedGraph p concreteParams.k N root left back F a ordinal
     let height := 2 * TerminalFrame.stackClock p concreteParams.k N root [] + 3
     let state (x : ZMod P) := taskClampedState p (F.hierarchyBase concreteParams a) E M b τ σ x
-    let terminals : Finset (ZMod P) := {z | τ.frame.Y (copyBase P concreteParams) τ.frame.a σ z}
     (∀ x ∈ sources, ∀ i : Fin cap, keep (owner i.val) x.val = keep root x.val) →
     (∀ x ∈ sources, ∀ j < groups M, (X x).Tests n (fun _ => concreteParams.K)
       (dyadicFloor p.η (groups M)) (clampRange b M) j) →
     (∀ x ∈ sources, ∀ i : Fin cap, lookup (call i.val) x.val = (pos x i.val).map ZMod.val) →
-    (∀ x ∈ sources, |(state x).row y 0 - entry x y| ≤ concreteParams.θ / 10000) →
-    (∀ x ∈ sources,
-      |firstRank terminals concreteParams.K (state x).defaultValue (state x).row - rank x| ≤
-        concreteParams.θ / 10000) →
+    (∀ read : ℕ → Dig,
+      |U * streamVal (fun j => (read j).val) -
+        U * streamPrefix (fun j => (read j).val) precision| ≤ concreteParams.θ / 10000) →
+    (∀ x ∈ sources, ∀ z ν, U * streamVal (fun j => ((streams x).entry z ν j).val) =
+      (state x).row z ν) →
+    (∀ x ∈ sources, U * streamVal (fun j => ((streams x).oldDefault j).val) =
+      (state x).defaultValue) →
     (∀ x ∈ sources, streamVal (fun j => (read x j).val) ≠ 0 →
       classify.Admits concreteParams.θ (entry x y) (rank x)) →
     (∀ s k, (s, k) ∈ g.marks true height (y.val, .motion (.complete [])) →
-      (exposed (s, k) = true ↔ eligible s k)) →
+      (exposed (s, k) = true ↔ ∃ x ∈ sources, s = x.val ∧
+        SourceTour.retainedExposure concreteParams.m p.walk concreteParams.K N
+          (Row.ofCall (call 0)).query k classify concreteParams.θ b precision
+          (keep root x.val) (streams x) (pos x) = true)) →
     (∀ x ∈ sources, ∀ k (i : Fin cap),
       (x.val, k) ∈ g.marks true height (y.val, .motion (.complete [])) →
       exposed (x.val, k) = true →
@@ -315,11 +318,53 @@ theorem nativeRetainedBucketCount_eq_card
     SourceTour.nativeRetainedBucketCount F a p concreteParams.k N root left back readPort
       ordinal exposed y.val t word =
       (sources.filter fun x => scoreWord (read x) t = word).card := by
-  intro call owner root n cap X pos address selects sources eligible ordinal g height
-    state terminals hstable htests hpositions he hr hread hexposed hdigit
-  change ((ScoreTerminalTour.tour (g.guardMarks exposed) t readPort).marks true
-    (height + (2 * (t + 5) + 2)) ((word, y.val), .motion (.motion (.complete [])))).length =
-      (sources.filter fun x => scoreWord (read x) t = word).card
+  intro call owner root n cap X pos sources U entry rank ordinal g height
+    state hstable htests hpositions hprecision hrow hdefault hread hexposed hdigit
+  let terminals : Finset (ZMod P) := {z | τ.frame.Y (copyBase P concreteParams) τ.frame.a σ z}
+  have scalePos : 0 < U := by dsimp [U]; positivity
+  have rangeNonneg (j : ℕ) : 0 ≤ clampRange b M j := by unfold clampRange; positivity
+  have finalGroup : groups M - 1 + 1 = groups M := by
+    change Nat.log 2 M + 1 - 1 + 1 = Nat.log 2 M + 1
+    omega
+  have entryNear (x : ZMod P) (hx : x ∈ sources) :
+      |(state x).row y 0 - entry x y| ≤ concreteParams.θ / 10000 := by
+    rw [← hrow x hx y 0]
+    exact hprecision _
+  have rankNear (x : ZMod P) (hx : x ∈ sources) :
+      |firstRank terminals concreteParams.K (state x).defaultValue (state x).row - rank x|
+        ≤ concreteParams.θ / 10000 := by
+    have listed : PosList terminals (state x).defaultValue (state x).row cap (pos x) :=
+      descriptorCandidateRow_final_posList Q p τ (fun {j} hj => hcover j (hj.trans_le hM))
+        σ x (keep root x.val) b (htests x hx)
+    have dz : 0 ≤ (state x).defaultValue :=
+      clampedIterate_default_nonneg le_rfl (fun j _ => rangeNonneg j)
+    have coordinateBound (z : ZMod P) (ν : Fin 2) : |(state x).row z ν| ≤ U := by
+      dsimp only [state, taskClampedState, clampedState]
+      rw [← finalGroup]
+      exact (abs_clampedIterate_le ⟨0, 0⟩ _ (rangeNonneg _) z ν).trans_eq (clampRange_last b M)
+    have defaultBound : (state x).defaultValue ≤ U := by
+      dsimp only [state, taskClampedState, clampedState]
+      rw [← finalGroup]
+      exact (clampedIterate_default_le ⟨0, 0⟩ _).trans_eq (clampRange_last b M)
+    have norm_of_value (read : ℕ → Dig) (value : ℝ)
+        (eq : U * streamVal (fun j => (read j).val) = value) (hv : |value| ≤ U) :
+        |streamVal (fun j => (read j).val)| ≤ 1 := by
+      rw [← eq, abs_mul, abs_of_pos scalePos] at hv
+      exact le_of_mul_le_mul_left (by simpa only [mul_one] using hv) scalePos
+    have normEntry (z : ZMod P) (ν : Fin 2) :=
+      norm_of_value _ _ (hrow x hx z ν) (coordinateBound z ν)
+    have normDefault := norm_of_value _ _ (hdefault x hx)
+      ((abs_of_nonneg dz).trans_le defaultBound)
+    have rankValue := ((streams x).finalRankDigits_spec (K := concreteParams.K)
+      listed (NormalizedRow.rank_pos concreteParams) scalePos dz normEntry (hrow x hx)
+      normDefault (hdefault x hx)).2
+    rw [← rankValue]
+    exact hprecision _
+  let address (x : ZMod P) (i : Fin cap) :=
+    TerminalFrame.resolveKept concreteParams.m p.walk concreteParams.K N M
+      (keep root x.val) (groups M - 1) i.val
+  let selects (x : ZMod P) (i : Fin cap) (k : SourceTour.Node K) :=
+    ∃ f, address x i = some f ∧ SourceTour.retainedAddress k = some f
   let sink := SourceTour.Node.motion (K := K) (TerminalTour.Node.complete [])
   let guarded := g.guardMarks exposed
   let start (x : ZMod P) (i : Fin cap) (k : SourceTour.Node K) :=
@@ -338,44 +383,86 @@ theorem nativeRetainedBucketCount_eq_card
   have guardBelow : guarded.Below height (y.val, sink) := hbelow.guardSteps g _
   have rootUnmarked : g.mark sink = false :=
     SourceTour.retainedGraph_mark_complete p concreteParams.k N root left back F a ordinal []
+  have target_of_selected (x : ZMod P) (hx : x ∈ sources) (i : Fin cap)
+      (k : SourceTour.Node K) (hm : (x.val, k) ∈ g.marks true height (y.val, sink))
+      (selection : selects x i k) : pos x i.val = some y := by
+    obtain ⟨f, hf, hk⟩ := selection
+    have hs := hstable x hx i
+    have htest' : ∀ j < groups M,
+        (descriptorCandidateRow Q p τ M (fun {v} hv => hcover v (hv.trans_le hM)) σ x
+          (keep (owner i.val) x.val)).Tests n (fun _ => concreteParams.K)
+          (dyadicFloor p.η (groups M)) (clampRange b M) j := by
+      simpa only [hs] using htests x hx
+    have hpos' : lookup (call i.val) x.val =
+        ((descriptorCandidateRow Q p τ M (fun {v} hv => hcover v (hv.trans_le hM)) σ x
+          (keep (owner i.val) x.val)).pos n (groups M) i.val).map ZMod.val := by
+      simpa only [hs] using hpositions x hx i
+    have hf' : TerminalFrame.resolveKept concreteParams.m p.walk concreteParams.K N M
+        (keep (owner i.val) x.val) (groups M - 1) i.val = some f := by
+      simpa only [hs] using hf
+    have hresult := retainedLookup_eq_of_complete_mark Q hP hbase p b bound hcover keep lookup
+      left hleft hlookup hrows back inverse τ σ M i.val hM x y.val 0 true k f htest' hpos' hf' hk
+      (by
+        dsimp only [g, height] at hm
+        rw [← hroot i.val] at hm
+        exact hm)
+    exact (Option.map_injective (ZMod.val_injective P)) ((hpositions x hx i).symm.trans hresult)
+  have selected_iff (x : ZMod P) (i : Fin cap) (k : SourceTour.Node K) :
+      selects x i k ↔ SourceTour.retainedOrdinal concreteParams.m p.walk concreteParams.K N
+        (Row.ofCall (call 0)).query k (keep root x.val) = some i.val := by
+    have group : (Row.ofCall (call 0)).query.producingGroup <
+        groups (Row.ofCall (call 0)).query.budget := by
+      change groups M - 1 < groups M
+      exact Nat.sub_lt (Nat.succ_pos _) (by decide)
+    constructor
+    · rintro ⟨f, choose, named⟩
+      exact (SourceTour.retainedOrdinal_eq_some_iff concreteParams.m p.walk concreteParams.K N
+        _ k _ i.val group named).mpr choose
+    · intro chosen
+      have recover := chosen
+      unfold SourceTour.retainedOrdinal at recover
+      obtain ⟨f, named, _⟩ := Option.bind_eq_some_iff.mp recover
+      exact ⟨f, (SourceTour.retainedOrdinal_eq_some_iff concreteParams.m p.walk
+        concreteParams.K N _ k _ i.val group named).mp chosen, named⟩
+  let eligible (s : ℕ) (k : SourceTour.Node K) :=
+    ∃ x ∈ sources, s = x.val ∧ classify.Admits concreteParams.θ (entry x y) (rank x) ∧
+      ∃ i, selects x i k
+  have exposed_iff (s : ℕ) (k : SourceTour.Node K)
+      (hm : (s, k) ∈ g.marks true height (y.val, sink)) :
+      exposed (s, k) = true ↔ eligible s k := by
+    rw [hexposed s k hm]
+    constructor
+    · rintro ⟨x, hx, rfl, exposedAt⟩
+      obtain ⟨i, z, chosen, endpoint, admits⟩ :=
+        (SourceTour.retainedExposure_eq_true_iff concreteParams.m p.walk concreteParams.K N
+          _ k classify concreteParams.θ_pos.le b precision _ _ _).mp exposedAt
+      have selection := (selected_iff x i k).mpr chosen
+      have same := Option.some.inj (endpoint.symm.trans (target_of_selected x hx i k hm selection))
+      subst z
+      exact ⟨x, hx, rfl, admits, i, selection⟩
+    · rintro ⟨x, hx, rfl, admits, i, selection⟩
+      refine ⟨x, hx, rfl, (SourceTour.retainedExposure_eq_true_iff concreteParams.m p.walk
+        concreteParams.K N _ k classify concreteParams.θ_pos.le b precision _ _ _).mpr ?_⟩
+      exact ⟨i, y, (selected_iff x i k).mp selection,
+        target_of_selected x hx i k hm selection, admits⟩
   have filtered (s : ℕ) (k : SourceTour.Node K) :
       (s, k) ∈ guarded.marks true height (y.val, sink) ↔
         (s, k) ∈ g.marks true height (y.val, sink) ∧ eligible s k := by
     change (s, k) ∈ (g.guardMarks exposed).marks true height (y.val, sink) ↔ _
     rw [g.marks_guardMarks exposed true height (y.val, sink) (by simp [rootUnmarked]),
       List.mem_filter]
-    exact and_congr_right (hexposed s k)
+    exact and_congr_right (exposed_iff s k)
   let cursor : ZMod P ↪ ℕ := ⟨ZMod.val, ZMod.val_injective P⟩
   refine marks_taskClamped_scoreBucket Q p τ (fun {m} hm => hcover m (hm.trans_le hM)) σ y
     (fun x => keep root x.val) b (fun x hx => htests x (mem_filter.mpr ⟨mem_univ _, hx⟩))
     guarded guardSound cursor start sink htarget trivial guardBelow read readPort
-    t hword classify entry rank he hr hread ?_ ?_ ?_
+    t hword classify entry rank entryNear rankNear hread ?_ ?_ ?_
   · intro s k
     constructor
     · rintro ⟨hlegal, _, hmark, hreach⟩
       have hg := guardSound.mem_marks_of_reach (b := true) hlegal trivial hmark hreach guardBelow
       obtain ⟨hm, x, hx, rfl, hadmit, i, f, hf, hk⟩ := (filtered s k).mp hg
-      have hs := hstable x hx i
-      have htest' : ∀ j < groups M,
-          (descriptorCandidateRow Q p τ M (fun {v} hv => hcover v (hv.trans_le hM)) σ x
-            (keep (owner i.val) x.val)).Tests n (fun _ => concreteParams.K)
-            (dyadicFloor p.η (groups M)) (clampRange b M) j := by
-        simpa only [hs] using htests x hx
-      have hpos' : lookup (call i.val) x.val =
-          ((descriptorCandidateRow Q p τ M (fun {v} hv => hcover v (hv.trans_le hM)) σ x
-            (keep (owner i.val) x.val)).pos n (groups M) i.val).map ZMod.val := by
-        simpa only [hs] using hpositions x hx i
-      have hf' : TerminalFrame.resolveKept concreteParams.m p.walk concreteParams.K N M
-          (keep (owner i.val) x.val) (groups M - 1) i.val = some f := by
-        simpa only [hs] using hf
-      have hresult := retainedLookup_eq_of_complete_mark Q hP hbase p b bound hcover keep lookup
-        left hleft hlookup hrows back inverse τ σ M i.val hM x y.val 0 true k f htest' hpos' hf' hk
-        (by
-          dsimp only [g, height] at hm
-          rw [← hroot i.val] at hm
-          exact hm)
-      have hy : pos x i.val = some y :=
-        (Option.map_injective (ZMod.val_injective P)) ((hpositions x hx i).symm.trans hresult)
+      have hy := target_of_selected x hx i k hm ⟨f, hf, hk⟩
       exact ⟨x, hx, rfl, i, RowAccessClass.position_eq_some_iff.mpr ⟨hy, hadmit⟩,
         hg, f, hf, hk⟩
     · rintro ⟨x, _, rfl, i, _, hm, _⟩
@@ -405,15 +492,9 @@ theorem nativeRetainedBucketCount_eq_card
     exact hunique l ⟨((filtered x.val l).mp hl).1, ha.trans haddress.symm⟩
   · rintro x i k hx hport ⟨hg, f, selected, haddress⟩
     obtain ⟨hm, accepted⟩ := (filtered x.val k).mp hg
-    have group : (Row.ofCall (call 0)).query.producingGroup <
-        groups (Row.ofCall (call 0)).query.budget := by
-      change groups M - 1 < groups M
-      exact Nat.sub_lt (Nat.succ_pos _) (by decide)
-    have ordinal := (SourceTour.retainedOrdinal_eq_some_iff concreteParams.m p.walk
-      concreteParams.K N (Row.ofCall (call 0)).query k (keep root x.val) i.val
-      group haddress).mpr selected
-    exact scoreWord_congr (hdigit x hx k i hm ((hexposed x.val k hm).mpr accepted)
-      ordinal (RowAccessClass.position_eq_some_iff.mp hport).1)
+    have chosen := (selected_iff x i k).mp ⟨f, selected, haddress⟩
+    exact scoreWord_congr (hdigit x hx k i hm ((exposed_iff x.val k hm).mpr accepted)
+      chosen (RowAccessClass.position_eq_some_iff.mp hport).1)
 
 end RetainedLookup
 
