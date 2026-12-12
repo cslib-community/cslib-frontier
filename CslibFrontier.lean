@@ -325,6 +325,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Logics.BooleanClone.Generated
 public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Foundations.BooleanAnalysis.ParityPTFCorrelation
+public import CslibFrontier.Probability.SmallBias.Moments
 public import CslibFrontier.Computability.RelationAlgebra.Tiling.TilingOfWinning
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceCounter
 public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.MorseHedlund

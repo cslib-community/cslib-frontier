@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import CslibFrontier.Probability.SmallBias
+public import CslibFrontier.Probability.SmallBias.Powering
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Circuit.Frontier.Witness
@@ -19,7 +20,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Combinatorics.SetFamily.ShadowDegeneracy
 import CslibFrontier.Foundations.Data.BitString.Balanced
-import CslibFrontier.Probability.SmallBias.Powering
+import CslibFrontier.Probability.SmallBias.Moments
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Fintype.Powerset
@@ -91,8 +92,10 @@ polynomial-time construction or language in `P` is established here.
 
 ## Main results
 
-* `Cslib.Circuits.Frontier.exists_quartic_rectangleBias_short_seed` gives a powering
-  generator and a seed for quartic rectangle bias, with explicit dyadic parameters.
+* `Cslib.Circuits.Frontier.exists_lowDegree_rectangleBias_of_smallBias`,
+  `Cslib.Circuits.Frontier.exists_lowDegree_rectangleBias_powering`: degree-`2 p` polynomial
+  witnesses for `RectangleBias` in the support of any small-bias coefficient distribution, and
+  specifically from short seeds of the AGHP powering generator at dyadic bias `2 ^ (-r)`.
 
 * `Cslib.Circuits.Frontier.exists_lowDegree_rectangleFree`,
   `Cslib.Circuits.Frontier.exists_quartic_rectangleFree`: dense rectangle-free sets computed by
@@ -1276,54 +1279,40 @@ theorem exists_lowDegree_rectangleBias {p : ℕ} (hp : 1 ≤ p) (n : ℕ) {b : �
 
 /-! ### Short seeds for the coefficient vector -/
 
-private noncomputable def polyRow {n D N : ℕ} (e : PolyIdx n D ≃ Fin N) (x : Fin n → Bool) :
-    BitString N :=
-  fun j => BitString.bitEquiv (BitString.monomial (ZMod 2) (e.symm j).val x)
+private def polyRow {n D : ℕ} (x : Fin n → Bool) : PolyIdx n D → Bool :=
+  fun I => BitString.bitEquiv (BitString.monomial (ZMod 2) I.val x)
 
-private theorem polyRow_dot {n D N : ℕ} (e : PolyIdx n D ≃ Fin N) (x : Fin n → Bool)
-    (v : BitString N) :
-    polyRow e x ⬝ᵥ v = BitString.bitEquiv
-      (evalPoly (fun I => BitString.bitEquiv.symm (v (e I))) x) := by
+private theorem polyRow_dot {n D : ℕ} (x : Fin n → Bool) (v : PolyIdx n D → Bool) :
+    polyRow x ⬝ᵥ v = BitString.bitEquiv (evalPoly (fun I => BitString.bitEquiv.symm (v I)) x) := by
   rw [dotProduct, evalPoly, map_sum]
-  refine Fintype.sum_equiv e.symm _ _ fun j => ?_
-  simp only [map_mul, e.apply_symm_apply, RingEquiv.apply_symm_apply, polyRow]
-  exact mul_comm _ _
+  refine sum_congr rfl fun I _ => ?_
+  simp only [map_mul, RingEquiv.apply_symm_apply, polyRow, mul_comm]
 
-private theorem surjective_polyRow_grid {n p s N : ℕ}
-    (e : PolyIdx n (2 * p) ≃ Fin N)
-    (X : Set (Fin n))
-    [DecidablePred (· ∈ X)]
+private theorem surjective_polyRow_grid {n p s : ℕ} (X : Set (Fin n)) [DecidablePred (· ∈ X)]
     (a : Fin s → (X → Bool)) (J₁ : Fin s ↪ {I : Finset X // #I ≤ p})
     (b : Fin s → (↥Xᶜ → Bool)) (J₂ : Fin s ↪ {I : Finset ↥Xᶜ // #I ≤ p})
     (ha_rows : ∀ r : Fin s → ZMod 2,
       (fun j => ∑ i, r i * BitString.monomial (ZMod 2) (J₁ j).val (a i)) = 0 → r = 0)
     (hb_rows : ∀ r : Fin s → ZMod 2,
-      (fun j => ∑ i, r i * BitString.monomial (ZMod 2) (J₂ j).val (b i)) = 0 → r = 0)
-    : Function.Surjective fun v : BitString N => fun q : Fin s × Fin s =>
-        polyRow e ((Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool).symm
-          (a q.1, b q.2)) ⬝ᵥ v := by
+      (fun j => ∑ i, r i * BitString.monomial (ZMod 2) (J₂ j).val (b i)) = 0 → r = 0) :
+    Function.Surjective fun (v : PolyIdx n (2 * p) → Bool) (q : Fin s × Fin s) =>
+      polyRow ((Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool).symm (a q.1, b q.2)) ⬝ᵥ v := by
   classical
   intro t
   let z (q : Fin s × Fin s) :=
     (Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool).symm (a q.1, b q.2)
   let y (q : Fin s × Fin s) := BitString.bitEquiv.symm (t q)
-  have h := card_filter_evalPoly_mul_two_pow X a J₁ b J₂ ha_rows hb_rows (fun T => T = y)
-  have hn : 0 < #{T : Fin s × Fin s → ZMod 2 | T = y} :=
-    card_pos.mpr ⟨y, mem_filter.mpr ⟨mem_univ _, rfl⟩⟩
-  have hpos : 0 < #{d : PolyIdx n (2 * p) → ZMod 2 |
-      (fun q => evalPoly d (z q)) = y} := by
-    by_contra! hz
-    have hz' := Nat.eq_zero_of_le_zero hz
-    dsimp only [z] at hz'
-    rw [hz', zero_mul] at h
-    exact (Nat.mul_pos (by positivity) hn).ne' h
+  have h := card_filter_evalPoly_mul_two_pow X a J₁ b J₂ ha_rows hb_rows (· = y)
+  have hpos : 0 < #{d : PolyIdx n (2 * p) → ZMod 2 | (fun q => evalPoly d (z q)) = y} :=
+    Nat.pos_of_mul_pos_right (b := 2 ^ (s * s)) (by
+      rw [h]
+      exact Nat.mul_pos (by positivity) (card_pos.mpr ⟨y, mem_filter.mpr ⟨mem_univ _, rfl⟩⟩))
   obtain ⟨d, hd⟩ := card_pos.mp hpos
-  have hd' : (fun q => evalPoly d (z q)) = y := (mem_filter.mp hd).2
-  refine ⟨fun i => BitString.bitEquiv (d (e.symm i)), funext fun q => ?_⟩
-  change polyRow e (z q) ⬝ᵥ _ = t q
+  refine ⟨fun I => BitString.bitEquiv (d I), funext fun q => ?_⟩
+  dsimp only
   rw [polyRow_dot]
-  simp only [e.symm_apply_apply, RingEquiv.symm_apply_apply]
-  rw [show evalPoly d (z q) = y q from congrFun hd' q]
+  simp only [RingEquiv.symm_apply_apply]
+  rw [show evalPoly d (z q) = y q from congrFun (mem_filter.mp hd).2 q]
   exact BitString.bitEquiv.apply_symm_apply _
 
 private theorem seedMoment_budget {n s : ℕ} {b δ : ℝ} (hs : 1 ≤ s) (hb : 0 < b)
@@ -1334,136 +1323,240 @@ private theorem seedMoment_budget {n s : ℕ} {b δ : ℝ} (hs : 1 ≤ s) (hb : 
     (2 : ℝ) ^ (n + n * s) * ((2 * (k : ℝ) * M) ^ k + δ * M ^ (2 * k)) <
       (b * M) ^ (2 * k) := by
   intro k M
-  have hs' : 0 < s := hs
-  have hM : 0 < M := by unfold M; positivity
   let R := b / 2 * M
-  have hr : 0 < R := by unfold R; positivity
+  have hM : 0 < M := by dsimp only [M]; positivity
   have hfirst : (2 * (k : ℝ) * M) ^ k ≤ R ^ (2 * k) := by
-    rw [pow_mul]
-    refine pow_le_pow_left₀ (by positivity) ?_ _
-    have h := mul_le_mul_of_nonneg_right hsize (show 0 ≤ (s : ℝ) ^ 3 by positivity)
-    dsimp only [k, R, M]
-    push_cast
-    linarith only [h]
+    rw [pow_mul R 2 k]
+    have hle : 2 * (k : ℝ) * M ≤ R ^ 2 := by
+      have h := mul_le_mul_of_nonneg_right hsize (show (0 : ℝ) ≤ (s : ℝ) ^ 3 by positivity)
+      dsimp only [k, R, M]
+      push_cast
+      linarith only [h]
+    exact pow_le_pow_left₀ (by positivity) hle k
   have hsecond : δ * M ^ (2 * k) ≤ R ^ (2 * k) := by
-    unfold R
+    dsimp only [R]
     rw [mul_pow]
     exact mul_le_mul_of_nonneg_right hδ (by positivity)
-  have hpow : n + n * s + 1 < 2 * k := by
-    have h := Nat.mul_le_mul_left n hs
-    unfold k
-    rw [Nat.add_mul, one_mul]
-    omega
+  have hpow : n + n * s + 1 < 2 * k := by dsimp only [k]; nlinarith
+  have hR : 0 < R := by dsimp only [R, M]; positivity
   calc
     _ ≤ (2 : ℝ) ^ (n + n * s) * (R ^ (2 * k) + R ^ (2 * k)) :=
         mul_le_mul_of_nonneg_left (add_le_add hfirst hsecond) (by positivity)
     _ = (2 : ℝ) ^ (n + n * s + 1) * R ^ (2 * k) := by rw [pow_succ]; ring
     _ < (2 : ℝ) ^ (2 * k) * R ^ (2 * k) :=
-        mul_lt_mul_of_pos_right (pow_lt_pow_right₀ (by norm_num) hpow) (by positivity)
-    _ = _ := by rw [← mul_pow, show 2 * R = b * M by unfold R; ring]
+        mul_lt_mul_of_pos_right (pow_lt_pow_right₀ one_lt_two hpow) (by positivity)
+    _ = _ := by rw [← mul_pow, show 2 * R = b * M by dsimp only [R]; ring]
 
-/-- A small-bias coefficient generator suffices for rectangle bias. Fix any ordering `e`
-of the monomials of degree at most `2 p`. For `s × s` pivots the number of candidate grids
-is at most `2^(n+n s)`. Use moment order `2 (n+1) s`.
-For the powering construction one can use `2 m` seed bits and `δ = (N - 1) / 2^m`. -/
-theorem exists_lowDegree_rectangleBias_of_smallBias {n p s K N : ℕ} (hp : 1 ≤ p)
-    (e : {I : Finset (Fin n) // #I ≤ 2 * p} ≃ Fin N)
-    {σ : Type*} [Fintype σ] [Nonempty σ] {g : σ → BitString N} {δ b : ℝ}
-    (hg : BitString.IsSmallBias δ ((PMF.uniformOfFintype σ).map g)) (hδ : 0 ≤ δ)
-    (hs : 1 ≤ s) (hb : 0 < b) (hK : (polyThreshold p s : ℝ) ≤ b / 2 * K)
+/-- **Low-degree `RectangleBias` from any small-bias coefficient distribution.**
+If `X` is a `δ`-biased distribution on the degree-`≤ 2 p` monomial coefficients in `n` bits and the
+parameters `(s, K, b, δ)` satisfy `polyThreshold p s ≤ (b / 2) * K`, `8 (n + 1) ≤ b ^ 2 * s`, and
+`δ ≤ (b / 2) ^ (2 (n + 1) s)`, then some coefficient vector `v ∈ X.support` defines a degree-`≤ 2 p`
+polynomial `f` over `ZMod 2` with `RectangleBias {x | f x = 1} K b`. This is a nonuniform existence
+statement within `X.support`, without a seed-search algorithm. -/
+theorem exists_lowDegree_rectangleBias_of_smallBias {n p s K : ℕ} (hp : 1 ≤ p)
+    {X : PMF ({I : Finset (Fin n) // #I ≤ 2 * p} → Bool)} {δ b : ℝ}
+    (hX : BitString.IsSmallBias δ X)
+    (hK : (polyThreshold p s : ℝ) ≤ b / 2 * K)
     (hsize : 8 * ((n : ℝ) + 1) ≤ b ^ 2 * s)
     (hbias : δ ≤ (b / 2) ^ (2 * ((n + 1) * s))) :
-    ∃ seed : σ, ∃ f ∈ BitString.lowDegree (ZMod 2) (Fin n) (2 * p),
+    ∃ v ∈ X.support, ∃ f ∈ BitString.lowDegree (ZMod 2) (Fin n) (2 * p),
       (∀ x, f x = ∑ I : {I : Finset (Fin n) // #I ≤ 2 * p},
-        BitString.bitEquiv.symm (g seed (e I)) * BitString.monomial (ZMod 2) I.val x) ∧
+        BitString.bitEquiv.symm (v I) * BitString.monomial (ZMod 2) I.val x) ∧
       RectangleBias {x | f x = 1} K b := by
   classical
+  have hδ : 0 ≤ δ :=
+    (abs_nonneg _).trans (hX {⟨∅, Nat.zero_le _⟩} (singleton_nonempty _))
+  have hs : 1 ≤ s := by
+    by_contra! hs0
+    have h0 : s = 0 := by omega
+    subst h0
+    simp only [Nat.cast_zero, mul_zero] at hsize
+    linarith [Nat.cast_nonneg (α := ℝ) n]
+  have hb : 0 < b := by
+    by_contra! hb0
+    have hpt : (1 : ℝ) ≤ polyThreshold p s := by
+      rw [polyThreshold]; exact_mod_cast hs.trans (Nat.le_add_right _ _)
+    nlinarith [Nat.cast_nonneg (α := ℝ) K]
   let k := (n + 1) * s
-  have hbudget := seedMoment_budget hs hb hsize hbias
   let U := Set (Fin n) × (Fin s → Fin n → Bool)
-  let row (u : U) (q : Fin s × Fin s) : BitString N :=
-    polyRow e ((Equiv.piEquivPiSubtypeProd (· ∈ u.1) fun _ => Bool).symm
+  let row (u : U) (q : Fin s × Fin s) : PolyIdx n (2 * p) → Bool :=
+    polyRow ((Equiv.piEquivPiSubtypeProd (· ∈ u.1) fun _ => Bool).symm
       (u.1.domRestrict (u.2 q.1), u.1ᶜ.domRestrict (u.2 q.2)))
-  let J := {u : U // Function.Surjective fun v : BitString N => fun q => row u q ⬝ᵥ v}
-  have hc : Fintype.card J ≤ 2 ^ (n + n * s) := by
-    refine (show Fintype.card J ≤ Fintype.card U from Fintype.card_subtype_le _).trans_eq ?_
-    dsimp only [U]
-    rw [Fintype.card_prod, Fintype.card_set, Fintype.card_fun, Fintype.card_fun,
-      Fintype.card_bool, Fintype.card_fin, Fintype.card_fin, ← pow_mul, ← pow_add]
-  obtain ⟨seed, hseed⟩ := hg.exists_seed_forall_abs_sum_signVal_lt hδ
-    (fun j : J => row j.val) (fun j => j.property) k (a := b * (s * s : ℕ))
-    (by positivity) (by
+  let J := {u : U // Function.Surjective fun v => fun q => row u q ⬝ᵥ v}
+  have hc : (Fintype.card J : ℝ) ≤ 2 ^ (n + n * s) := by
+    have hle : Fintype.card J ≤ 2 ^ (n + n * s) :=
+      (Fintype.card_subtype_le _).trans_eq <| by
+        dsimp only [U]
+        rw [Fintype.card_prod, Fintype.card_set, Fintype.card_fun, Fintype.card_fun,
+          Fintype.card_bool, Fintype.card_fin, Fintype.card_fin, ← pow_mul, ← pow_add]
+    exact_mod_cast hle
+  obtain ⟨v, hv, hv_good⟩ := hX.exists_mem_support_forall_abs_sum_signVal_lt hδ
+    (fun j : J => row j.val) k
+    (fun j T hT _ => BitString.sum_ne_zero_of_surjective_dotProduct (row j.val) j.property T hT)
+    (a := b * (s * s : ℕ)) (by positivity) (by
       rw [Fintype.card_prod, Fintype.card_fin]
-      have hcr : (Fintype.card J : ℝ) ≤ 2 ^ (n + n * s) := by exact_mod_cast hc
-      exact lt_of_le_of_lt (mul_le_mul_of_nonneg_right hcr (by positivity)) hbudget)
-  let c (I : PolyIdx n (2 * p)) := BitString.bitEquiv.symm (g seed (e I))
-  refine ⟨seed, evalPoly c, evalPoly_mem_lowDegree c, fun _ => rfl, ?_⟩
-  suffices RectangleBias {x | evalPoly c x = 1} K (2 * (b / 2)) by
-    rwa [show (2 : ℝ) * (b / 2) = b by ring] at this
+      exact (mul_le_mul_of_nonneg_right hc (by positivity)).trans_lt
+        (seedMoment_budget hs hb hsize hbias))
+  let c (I : PolyIdx n (2 * p)) := BitString.bitEquiv.symm (v I)
+  refine ⟨v, hv, evalPoly c, evalPoly_mem_lowDegree c, fun _ => rfl, ?_⟩
+  rw [show b = 2 * (b / 2) by ring]
   refine rectangleBias_of_evalPoly_blocks hp hs (by positivity) hK c ?_
-  intro X a J₁ a' J₂ ha ha'
-  let E := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool
+  intro X' a J₁ a' J₂ ha ha'
+  let E := Equiv.piEquivPiSubtypeProd (· ∈ X') fun _ => Bool
   let w (i : Fin s) := E.symm (a i, a' i)
   let z (q : Fin s × Fin s) := E.symm (a q.1, a' q.2)
-  have he (q : Fin s × Fin s) : row (X, w) q = polyRow e (z q) := by
-    have h₁ : X.domRestrict (w q.1) = a q.1 :=
+  have he (q : Fin s × Fin s) : row (X', w) q = polyRow (z q) := by
+    have h₁ : X'.domRestrict (w q.1) = a q.1 :=
       congrArg Prod.fst (E.apply_symm_apply (a q.1, a' q.1))
-    have h₂ : Xᶜ.domRestrict (w q.2) = a' q.2 :=
+    have h₂ : X'ᶜ.domRestrict (w q.2) = a' q.2 :=
       congrArg Prod.snd (E.apply_symm_apply (a q.2, a' q.2))
     simp only [row, h₁, h₂, z, E]
-  have hon : Function.Surjective fun v : BitString N => fun q => row (X, w) q ⬝ᵥ v := by
+  have hon : Function.Surjective fun v' => fun q => row (X', w) q ⬝ᵥ v' := by
     simp only [he]
-    exact surjective_polyRow_grid e X a J₁ a' J₂ ha ha'
-  have hm := hseed ⟨(X, w), hon⟩
-  change |∑ q, BitString.signVal (row (X, w) q ⬝ᵥ g seed)| < _ at hm
-  simp only [he, polyRow_dot] at hm
-  rw [BitString.sum_signVal_eq_card_sub_two_mul_weight, Fintype.card_prod, Fintype.card_fin] at hm
+    exact surjective_polyRow_grid X' a J₁ a' J₂ ha ha'
+  have hm := hv_good ⟨(X', w), hon⟩
+  simp only [he, polyRow_dot, BitString.sum_signVal_eq_card_sub_two_mul_weight,
+    Fintype.card_prod, Fintype.card_fin] at hm
   have hw : BitString.weight (fun q => BitString.bitEquiv (evalPoly c (z q))) =
-      #{q | evalPoly c (z q) = 1} := by
-    unfold BitString.weight
-    exact congrArg Finset.card (Finset.ext fun q => by simp [BitString.bitEquiv])
-  change |((s * s : ℕ) : ℝ) -
-    2 * (BitString.weight (fun q => BitString.bitEquiv (evalPoly c (z q))) : ℝ)| < _ at hm
+      #{q | evalPoly c (z q) = 1} :=
+    congrArg Finset.card (Finset.ext fun q => by simp [BitString.bitEquiv])
   rw [hw, abs_lt] at hm
-  change |(#{q | evalPoly c (z q) = 1} : ℝ) - _| ≤ _
   exact abs_le.mpr ⟨by linarith [hm.2], by linarith [hm.1]⟩
 
-/-- **Short seeds for quartics at dyadic bias.** For bias `2^(-r)` use
-`s = 8(n+1) 4^r` and a generator on `2 ⌈log₂ N⌉ + 32(r+1)(n+1)² 4^r` bits,
-where `N` is the number of monomials. Every powering generator with the stated
-bias works. The conclusion gives existence of a seed, with no search algorithm. -/
-theorem exists_quartic_rectangleBias_short_seed {n N : ℕ}
-    (e : {I : Finset (Fin n) // #I ≤ 4} ≃ Fin N) (r : ℕ) :
+/-- **Short powering seeds for low-degree `RectangleBias` at dyadic bias.**
+For degree `2 p` (`p ≥ 1`), dyadic bias `b = 2 ^ (-r)`, pivot rank `s = 8 (n + 1) 4 ^ r`, any
+enumeration `e` of the `N` degree-`≤ 2 p` monomials, and any finite field `F` with additive bit
+encoding `bits : F ≃+ BitString m` of dimension
+`m ≥ ⌈log₂ N⌉ + 2 (r + 1) (n + 1) s = ⌈log₂ N⌉ + 16 (r + 1) (n + 1) ^ 2 * 4 ^ r`,
+the AGHP powering generator `BitString.powering bits N` (`2 m` seed bits) admits a seed
+`seed : F × F` whose degree-`≤ 2 p` polynomial has `RectangleBias` at most `2 ^ (-r)` above
+threshold `2 ^ (r + 1) * polyThreshold p s`.
+
+For quartics (`p = 2`) at constant dyadic bias `2 ^ (-r)`, the seed length `2 m = O(n ^ 2)` is
+strictly smaller than the `N = Θ(n ^ 4)` polynomial coefficients while the rectangle threshold
+remains `exp(O(√n)) ≪ 2 ^ (n / 2)`. Existence of a field `F` with `bits : F ≃+ BitString m` for
+every `m ≠ 0` follows from `exists_field_card_eq_two_pow` and `nonempty_addEquiv_bitString`. This
+is a nonuniform existence statement without a seed-search algorithm. -/
+theorem exists_lowDegree_rectangleBias_powering {n p N m : ℕ} (hp : 1 ≤ p)
+    (e : {I : Finset (Fin n) // #I ≤ 2 * p} ≃ Fin N) (r : ℕ)
+    {F : Type*} [Field F] (bits : F ≃+ BitString m)
+    (hm : Nat.clog 2 N + (r + 1) * (2 * ((n + 1) * (8 * (n + 1) * (2 ^ r) ^ 2))) ≤ m) :
     let b := ((2 : ℝ) ^ r)⁻¹
     let s := 8 * (n + 1) * (2 ^ r) ^ 2
-    let m := Nat.clog 2 N + (r + 1) * (2 * ((n + 1) * s))
-    ∃ g : BitString (2 * m) → BitString N,
-      BitString.IsSmallBias ((N - 1 : ℕ) / 2 ^ m : ℝ) ((PMF.uniformOfFintype _).map g) ∧
-      ∃ seed : BitString (2 * m), ∃ f ∈ BitString.lowDegree (ZMod 2) (Fin n) 4,
-        (∀ x, f x = ∑ I : {I : Finset (Fin n) // #I ≤ 4},
-          BitString.bitEquiv.symm (g seed (e I)) * BitString.monomial (ZMod 2) I.val x) ∧
-        RectangleBias {x | f x = 1} ⌈(polyThreshold 2 s : ℝ) / (b / 2)⌉₊ b := by
-  intro b s m
-  have hs : 0 < s := by unfold s; positivity
-  have hm : 0 < m := by unfold m; positivity
-  have hb : 0 < b := by unfold b; positivity
-  obtain ⟨g, hg⟩ := BitString.exists_isSmallBias_uniformOfFintype_map N hm.ne'
-  refine ⟨g, hg, exists_lowDegree_rectangleBias_of_smallBias (p := 2) (s := s)
-    (by decide) e hg (by positivity) hs hb ?_ ?_ ?_⟩
-  · rw [mul_comm]
-    exact (div_le_iff₀ (by positivity)).mp (Nat.le_ceil _)
-  · dsimp only [b, s]
-    push_cast
-    exact le_of_eq (by field_simp)
-  · have hc : ((N - 1 : ℕ) : ℝ) ≤ 2 ^ Nat.clog 2 N := by
+    ∃ seed : F × F, ∃ f ∈ BitString.lowDegree (ZMod 2) (Fin n) (2 * p),
+      (∀ x, f x = ∑ I : {I : Finset (Fin n) // #I ≤ 2 * p},
+        BitString.bitEquiv.symm (BitString.powering bits N seed (e I)) *
+          BitString.monomial (ZMod 2) I.val x) ∧
+      RectangleBias {x | f x = 1} (2 ^ (r + 1) * polyThreshold p s) b := by
+  intro b s
+  let : Fintype F := Fintype.ofEquiv (BitString m) bits.toEquiv.symm
+  have hcard : Fintype.card F = 2 ^ m := by
+    rw [Fintype.card_congr bits.toEquiv, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+  have hpow : BitString.IsSmallBias (((N - 1 : ℕ) : ℝ) / 2 ^ m)
+      ((Probability.PMF.uniformOfFintype (F × F)).map (BitString.powering bits N)) := by
+    simpa only [hcard, Nat.cast_pow, Nat.cast_ofNat] using
+      BitString.isSmallBias_powering bits (n := N)
+  have hXe : BitString.IsSmallBias (((N - 1 : ℕ) : ℝ) / 2 ^ m)
+      (((Probability.PMF.uniformOfFintype (F × F)).map (BitString.powering bits N)).map
+        fun v I => v (e I)) := fun S hS => by
+    have hbias : BitString.bias (((Probability.PMF.uniformOfFintype (F × F)).map
+        (BitString.powering bits N)).map fun v I => v (e I)) S =
+        BitString.bias ((Probability.PMF.uniformOfFintype (F × F)).map (BitString.powering bits N))
+          (S.map e.toEmbedding) := by
+      rw [BitString.bias_map, BitString.bias]
+      exact sum_congr rfl fun v _ => congrArg _ (by simp [BitString.chi, prod_map])
+    rw [hbias]
+    exact hpow _ hS.map
+  have hdelta : (((N - 1 : ℕ) : ℝ) / 2 ^ m) ≤ (b / 2) ^ (2 * ((n + 1) * s)) := by
+    have hc : ((N - 1 : ℕ) : ℝ) ≤ (2 : ℝ) ^ Nat.clog 2 N := by
       exact_mod_cast (Nat.sub_le N 1).trans (Nat.le_pow_clog one_lt_two N)
     have he : b / 2 = ((2 : ℝ) ^ (r + 1))⁻¹ := by
       simp only [b, pow_succ, mul_inv, div_eq_mul_inv]
+    have hpowm : (2 : ℝ) ^ (Nat.clog 2 N + (r + 1) * (2 * ((n + 1) * s))) ≤ (2 : ℝ) ^ m := by
+      exact_mod_cast Nat.pow_le_pow_right (by decide : 1 ≤ 2) hm
     rw [he, inv_pow, div_le_iff₀ (by positivity)]
-    unfold m
-    rw [pow_add, pow_mul (2 : ℝ) (r + 1) (2 * ((n + 1) * s)), mul_left_comm,
-      inv_mul_cancel₀ (by positivity), mul_one]
-    exact hc
+    calc ((N - 1 : ℕ) : ℝ) ≤ (2 : ℝ) ^ Nat.clog 2 N := hc
+      _ = (((2 : ℝ) ^ (r + 1)) ^ (2 * ((n + 1) * s)))⁻¹ *
+            (2 : ℝ) ^ (Nat.clog 2 N + (r + 1) * (2 * ((n + 1) * s))) := by
+          rw [pow_add (2 : ℝ) (Nat.clog 2 N), pow_mul (2 : ℝ) (r + 1) (2 * ((n + 1) * s)),
+            mul_left_comm, inv_mul_cancel₀ (by positivity), mul_one]
+      _ ≤ _ := mul_le_mul_of_nonneg_left hpowm (by positivity)
+  obtain ⟨v, hv, f, hf_deg, hf_eq, hrb⟩ :=
+    exists_lowDegree_rectangleBias_of_smallBias hp hXe (s := s)
+      (K := 2 ^ (r + 1) * polyThreshold p s)
+      (by dsimp only [b]; push_cast; rw [pow_succ]; field_simp; rfl)
+      (by dsimp only [b, s]; push_cast; exact le_of_eq (by field_simp))
+      hdelta
+  rw [PMF.map_comp, PMF.mem_support_map_iff] at hv
+  obtain ⟨seed, -, rfl⟩ := hv
+  exact ⟨seed, f, hf_deg, hf_eq, hrb⟩
+
+-- Non-vacuity regime witness for `exists_lowDegree_rectangleBias_powering` at `n = 2048, p = 2,
+-- r = 2`: bias `1 / 4 < 1 / 2`, seed length `2 * m < N` (shorter than the quartic coefficients),
+-- and threshold `2 ^ 3 * polyThreshold 2 s < 2 ^ (2048 / 2)` (fits inside balanced cuts).
+private example :
+    let n := 2048
+    let r := 2
+    let N := Fintype.card {I : Finset (Fin n) // #I ≤ 4}
+    let s := 8 * (n + 1) * (2 ^ r) ^ 2
+    let m := Nat.clog 2 N + (r + 1) * (2 * ((n + 1) * s))
+    ((2 : ℝ) ^ r)⁻¹ < 1 / 2 ∧
+    2 * m < N ∧
+    2 ^ (r + 1) * polyThreshold 2 s < 2 ^ (n / 2) := by
+  intro n r N s m
+  have hN_lo : Nat.choose 2048 4 ≤ N := by
+    let f : powersetCard 4 (univ : Finset (Fin n)) → {I : Finset (Fin n) // #I ≤ 4} :=
+      fun x => ⟨x.val, (mem_powersetCard.mp x.property).2.le⟩
+    have hinj : Function.Injective f := fun _ _ h => Subtype.ext (Subtype.mk.inj h)
+    calc Nat.choose 2048 4
+        = #(powersetCard 4 (univ : Finset (Fin n))) := by simp [n]
+      _ = #((powersetCard 4 (univ : Finset (Fin n))).attach.image f) := by
+          rw [card_image_of_injective _ hinj, card_attach]
+      _ ≤ N := by simpa only [N, card_univ] using card_le_card (subset_univ _)
+  have hN_hi : N ≤ 2 ^ 47 := by
+    have hsub : ({I : Finset (Fin n) | #I ≤ 4} : Finset (Finset (Fin n))) ⊆
+        (range 5).biUnion fun k => powersetCard k (univ : Finset (Fin n)) := fun I hI =>
+      mem_biUnion.mpr ⟨#I, mem_range.mpr (Nat.lt_succ_of_le (mem_filter.mp hI).2),
+        mem_powersetCard.mpr ⟨subset_univ I, rfl⟩⟩
+    calc N = #{I : Finset (Fin n) | #I ≤ 4} := Fintype.card_subtype _
+      _ ≤ ∑ k ∈ range 5, #(powersetCard k (univ : Finset (Fin n))) :=
+          (card_le_card hsub).trans card_biUnion_le
+      _ ≤ ∑ _k ∈ range 5, 2048 ^ 4 := sum_le_sum fun k hk => by
+          rw [card_powersetCard, card_univ, Fintype.card_fin]
+          exact (Nat.choose_le_pow 2048 k).trans
+            (Nat.pow_le_pow_right (by omega) (Nat.le_of_lt_succ (mem_range.mp hk)))
+      _ ≤ 2 ^ 47 := by norm_num
+  have hclog : Nat.clog 2 N ≤ 47 := (Nat.clog_le_iff_le_pow one_lt_two).mpr hN_hi
+  have hchoose : 730000000000 ≤ Nat.choose 2048 4 := by
+    have hdesc := Nat.descFactorial_eq_factorial_mul_choose 2048 4
+    simp only [Nat.descFactorial_succ, Nat.descFactorial_zero, Nat.factorial] at hdesc
+    omega
+  have hceil : ⌈((Nat.factorial 2 * s : ℕ) : ℝ) ^ (1 / ((2 : ℕ) : ℝ))⌉₊ ≤ 725 := by
+    rw [Nat.ceil_le]
+    set x : ℝ := ((Nat.factorial 2 * s : ℕ) : ℝ) ^ (1 / ((2 : ℕ) : ℝ))
+    have hx : 0 ≤ x := Real.rpow_nonneg (Nat.cast_nonneg _) _
+    have hval : ((Nat.factorial 2 * s : ℕ) : ℝ) = 524544 := by
+      exact_mod_cast (show Nat.factorial 2 * s = 524544 by decide)
+    have hsq : x ^ 2 ≤ (725 : ℝ) ^ 2 := by
+      dsimp only [x]
+      rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg _), hval]
+      norm_num
+    exact (sq_le_sq₀ hx (by norm_num)).mp hsq
+  refine ⟨by norm_num [r], by dsimp only [m, s, n, r] at *; omega, ?_⟩
+  have hs_le : s ≤ 2 ^ 19 := by norm_num [s, n, r]
+  have hpt : polyThreshold 2 s ≤
+      2 ^ 19 + 2 ^ 19 * 2 ^ ⌈((Nat.factorial 2 * s : ℕ) : ℝ) ^ (1 / ((2 : ℕ) : ℝ))⌉₊ := by
+    rw [polyThreshold, show s ^ (2 - 1) = s from pow_one s]
+    exact Nat.add_le_add hs_le (Nat.mul_le_mul_right _ hs_le)
+  have hbound : ∀ d ≤ 725, 2 ^ (r + 1) * (2 ^ 19 + 2 ^ 19 * 2 ^ d) < 2 ^ (n / 2) := fun d hd => by
+    calc 2 ^ (r + 1) * (2 ^ 19 + 2 ^ 19 * 2 ^ d)
+        ≤ 2 ^ 3 * (2 ^ 19 * 2 ^ d + 2 ^ 19 * 2 ^ d) :=
+          Nat.mul_le_mul_left _ (Nat.add_le_add_right
+            (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos d)) _)
+      _ = 2 ^ (23 + d) := by
+          rw [← two_mul, ← mul_assoc, ← mul_assoc, ← pow_succ, ← pow_add, ← pow_add]
+      _ < 2 ^ (n / 2) := Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
+  exact (Nat.mul_le_mul_left _ hpt).trans_lt (hbound _ hceil)
 
 /-! ### Asymptotics of `polyThreshold` and `4.57597 n` circuit lower bounds -/
 
