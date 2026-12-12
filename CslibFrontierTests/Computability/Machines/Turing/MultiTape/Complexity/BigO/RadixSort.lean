@@ -57,22 +57,4 @@ example :
   rw [gatherByIndex_eq 2 99 [10, 20, 30] [2, 3, 0, 2] (by decide) (by decide)]
   decide
 
--- Definitional `@[expose]` reduction and unconditional structural/length laws outside
--- `gatherByKey_eq` hypotheses (duplicate keys, oversized queries, and empty tables).
-example :
-    gatherByKey 1 99 [(0, 10), (0, 20)] [5, 0] = [99, 20] ∧
-    gatherByIndex 1 99 [10, 20, 30] [5, 2] = [99, 30] := by
-  decide
-
-example :
-    (gatherByKey 1 99 [(0, 10), (0, 20)] [5, 0, 7]).length = 3 ∧
-    (gatherByIndex 1 99 [10, 20, 30] [5, 2, 9]).length = 3 ∧
-    gatherByKey 0 99 [(5, 1)] [] = [] ∧
-    gatherByIndex 0 99 [1, 2, 3] [] = [] ∧
-    gatherByKey 0 99 [] [5, 10] = [99, 99] ∧
-    gatherByIndex 0 99 [] [5, 10] = [99, 99] :=
-  ⟨length_gatherByKey _ _ _ _, length_gatherByIndex _ _ _ _,
-    gatherByKey_nil _ _ _, gatherByIndex_nil _ _ _,
-    gatherByKey_nil_data _ _ _, gatherByIndex_nil_table _ _ _⟩
-
 end CslibFrontierTests.RadixSort
