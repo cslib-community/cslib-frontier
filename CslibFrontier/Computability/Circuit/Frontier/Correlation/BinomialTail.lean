@@ -9,12 +9,14 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.CutMultiplicity
 public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Computability.Circuit.Frontier.Correlation.RealRank
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# A first moment bound for overlaps of rectangles
+# First- and second-moment bounds for overlaps of rectangles
 
 Let `m` count the rectangles containing a uniform input and let `d` be a positive integer.
 Truncating inclusion-exclusion at degree `d` gives the correct rejection indicator whenever
@@ -27,6 +29,14 @@ the error in the correlation and the total mass of intersections used by the est
 * `Network.abs_correlation_le_of_binomialTail` applies this estimate to the feasible states
   at a cut of a Boolean constraint network. If the first moment is at most `δ`, the
   correlation penalty is at most `2 δ` in addition to a term determined by width and rank.
+* `binomialSignWeight` gives the degree-`j` coefficient of the truncated inclusion--exclusion
+  sign polynomial.
+* `abs_correlation_quadForm_le_of_binomialTailL2` instead applies the real-rank Lindsey bound to
+  the whole truncated sign matrix. Its Frobenius norm is the exact second moment of the
+  polynomial, and `abs_correlation_quadForm_le_of_binomialTailSecondMoment` bounds it by the
+  first two moments of the binomial error.
+* `Network.abs_correlation_le_of_binomialTailSecondMoment` gives the corresponding feasible-state
+  cut obstruction without the additive `d + 3` loss in the first-moment rank-gap condition.
 
 These bounds combine the classical alternating binomial sum with Lindsey's lemma on
 rectangle intersections. The application to average multiplicities is original here.
@@ -66,14 +76,15 @@ private theorem sum_choose_mass (m d : ℕ) :
       have := pow_succ 2 d
       omega
 
-private def weight (j : ℕ) : ℝ :=
+/-- Coefficient of degree `j` in the truncated sign form of inclusion--exclusion. -/
+@[expose] def binomialSignWeight (j : ℕ) : ℝ :=
   (if j = 0 then 1 else 0) - 2 * (-1) ^ j
 
 private theorem weight_error (m d : ℕ) (hd : 0 < d) :
     |(if m = 0 then (-1 : ℝ) else 1) -
-      ∑ j ∈ Finset.range (d + 1), weight j * m.choose j| =
+      ∑ j ∈ Finset.range (d + 1), binomialSignWeight j * m.choose j| =
         2 * ((m - 1).choose d : ℝ) := by
-  simp only [weight, sub_mul, Finset.sum_sub_distrib, ite_mul, one_mul, zero_mul,
+  simp only [binomialSignWeight, sub_mul, Finset.sum_sub_distrib, ite_mul, one_mul, zero_mul,
     Finset.sum_ite_eq', Finset.mem_range, Nat.succ_pos, ite_true, Nat.choose_zero_right,
     Nat.cast_one, mul_assoc, ← Finset.mul_sum]
   cases m with
@@ -85,6 +96,28 @@ private theorem weight_error (m d : ℕ) (hd : 0 < d) :
         (Int.alternating_sum_range_choose_eq_choose (n := m) (m := d))
     rw [he, ite_eq_right (Nat.succ_ne_zero m), sub_sub_cancel, abs_mul, abs_mul]
     simp
+
+private theorem truncated_sign_sq_le (m d : ℕ) (hd : 0 < d) :
+    (∑ j ∈ Finset.range (d + 1),
+      binomialSignWeight j * (m.choose j : ℝ)) ^ 2 ≤
+      1 + 4 * ((m - 1).choose d : ℝ) + 4 * ((m - 1).choose d : ℝ) ^ 2 := by
+  let f : ℝ := ∑ j ∈ Finset.range (d + 1),
+    binomialSignWeight j * (m.choose j : ℝ)
+  let z : ℝ := if m = 0 then -1 else 1
+  let e : ℝ := ((m - 1).choose d : ℝ)
+  have hz : |z| = 1 := by simp [z, apply_ite abs]
+  have he : |z - f| = 2 * e := weight_error m d hd
+  have hf : |f| ≤ 1 + 2 * e := by
+    calc
+      |f| = |z - (z - f)| := by congr 1; ring
+      _ ≤ |z| + |z - f| := abs_sub _ _
+      _ = _ := by rw [hz, he]
+  have he0 : 0 ≤ e := by positivity
+  have hprod : 0 ≤ (1 + 2 * e - |f|) * (1 + 2 * e + |f|) :=
+    mul_nonneg (sub_nonneg.mpr hf) (by positivity)
+  change f ^ 2 ≤ 1 + 4 * e + 4 * e ^ 2
+  rw [← sq_abs]
+  nlinarith
 
 private def smallSubsets (κ : Type*) [Fintype κ] (d : ℕ) :=
   (Finset.univ : Finset (Finset κ)).filter (fun t => t.card ≤ d)
@@ -104,27 +137,90 @@ private theorem sum_subsets [Fintype κ] [DecidableEq κ] (d : ℕ) (f : ℕ →
 
 variable [Fintype ι] [DecidableEq ι] [Fintype κ]
 
+open Classical in
+private theorem sum_weighted_signedCount [DecidableEq κ] (S : Set (ι → Bool))
+    (A : (ι → Bool) → Finset κ) (d : ℕ) :
+    ∑ t ∈ smallSubsets κ d, binomialSignWeight t.card * signedCount S {x | t ⊆ A x} =
+      ∑ x, (∑ t ∈ smallSubsets κ d, if t ⊆ A x then binomialSignWeight t.card else 0) *
+        (if x ∈ S then (1 : ℝ) else -1) := by
+  have hsc (t : Finset κ) :
+      binomialSignWeight t.card * signedCount S {x | t ⊆ A x} =
+        ∑ x, (if t ⊆ A x then binomialSignWeight t.card else 0) *
+          (if x ∈ S then (1 : ℝ) else -1) := by
+    rw [signedCount_eq_sum, Finset.sum_filter, Finset.mul_sum]
+    exact Finset.sum_congr rfl fun x _ => by by_cases ht : t ⊆ A x <;> simp [ht]
+  simp_rw [hsc]
+  rw [Finset.sum_comm (s := smallSubsets κ d)]
+  simp_rw [Finset.sum_mul]
+
 private theorem signed_error (S T : Set (ι → Bool)) (A : (ι → Bool) → Finset κ)
     (hT : ∀ x, x ∈ T ↔ (A x).card ≠ 0) {d : ℕ} (hd : 0 < d) :
     |correlation S T * Fintype.card (ι → Bool) -
-      ∑ t ∈ smallSubsets κ d, weight t.card * signedCount S {x | t ⊆ A x}| ≤
+      ∑ t ∈ smallSubsets κ d, binomialSignWeight t.card * signedCount S {x | t ⊆ A x}| ≤
         2 * ∑ x, (((A x).card - 1).choose d : ℝ) := by
   classical
   let s (x : ι → Bool) : ℝ := if x ∈ S then 1 else -1
-  have hsc (t : Finset κ) :
-      weight t.card * signedCount S {x | t ⊆ A x} =
-        ∑ x, (if t ⊆ A x then weight t.card else 0) * s x := by
-    rw [signedCount_eq_sum, Finset.sum_filter, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun x _ => by by_cases ht : t ⊆ A x <;> simp [s, ht]
-  simp_rw [hsc]
-  rw [correlation_mul_card_eq_sum, Finset.sum_comm (s := smallSubsets κ d),
-    ← Finset.sum_sub_distrib, Finset.mul_sum]
+  rw [correlation_mul_card_eq_sum, sum_weighted_signedCount, ← Finset.sum_sub_distrib,
+    Finset.mul_sum]
   refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun x _ => ?_)
   have he : (if x ∈ S ↔ x ∈ T then (1 : ℝ) else -1) =
       (if (A x).card = 0 then (-1 : ℝ) else 1) * s x := by
     by_cases hs : x ∈ S <;> by_cases ha : (A x).card = 0 <;> simp [s, hs, hT, ha]
-  rw [he, ← Finset.sum_mul, ← sub_mul, abs_mul,
+  rw [he, ← sub_mul, abs_mul,
     show |s x| = 1 by simp [s, apply_ite abs], mul_one, sum_subsets, weight_error _ _ hd]
+
+private theorem weighted_rank_frobenius [DecidableEq κ] (Q : Matrix ι ι (ZMod 2)) (X : Set ι)
+    (A : (ι → Bool) → Finset κ)
+    (hr : ∀ t : Finset κ, ∃ (U : Set (X → Bool)) (V : Set (↥Xᶜ → Bool)),
+      {x | t ⊆ A x} = rectangle X U V) (d : ℕ) :
+    let S := {x | BitString.quadForm Q x}
+    let D := smallSubsets κ d
+    let B : ℝ := D.card
+    let P : ℝ := ∑ x, (∑ t ∈ D, if t ⊆ A x then binomialSignWeight t.card else 0) ^ 2
+    let N : ℝ := Fintype.card (ι → Bool)
+    |∑ t ∈ D, binomialSignWeight t.card * signedCount S {x | t ⊆ A x}| ≤
+      √(B * P * N / 2 ^ (Q + Qᵀ).cutRank X) := by
+  classical
+  intro S D B P N
+  choose U V huv using hr
+  let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool
+  let F : (ι → Bool) → ℝ :=
+    fun x => ∑ t ∈ D, if t ⊆ A x then binomialSignWeight t.card else 0
+  let L (t : Finset κ) (p : X → Bool) : ℝ :=
+    if p ∈ U t then binomialSignWeight t.card else 0
+  let R (t : Finset κ) (q : ↥Xᶜ → Bool) : ℝ := if q ∈ V t then 1 else 0
+  let M : Matrix (X → Bool) (↥Xᶜ → Bool) ℝ :=
+    Matrix.of fun p q => F (e.symm (p, q))
+  have hmem (t : Finset κ) (p : X → Bool) (q : ↥Xᶜ → Bool) :
+      t ⊆ A (e.symm (p, q)) ↔ p ∈ U t ∧ q ∈ V t := by
+    have h := Set.ext_iff.mp (huv t) (e.symm (p, q))
+    have hp : X.domRestrict (e.symm (p, q)) = p :=
+      congrArg Prod.fst (e.apply_symm_apply (p, q))
+    have hq : Xᶜ.domRestrict (e.symm (p, q)) = q :=
+      congrArg Prod.snd (e.apply_symm_apply (p, q))
+    simpa [rectangle, hp, hq] using h
+  have hM : M = ∑ t ∈ D, Matrix.of fun p q => L t p * R t q := by
+    ext p q
+    simp only [M, F, Matrix.of_apply, Matrix.sum_apply]
+    refine Finset.sum_congr rfl fun t _ => ?_
+    simp only [hmem t p q]
+    by_cases hp : p ∈ U t <;> by_cases hq : q ∈ V t <;> simp [L, R, hp, hq]
+  have hrank : M.rank ≤ D.card := by
+    rw [hM]
+    refine (Matrix.rank_finset_sum_le D _).trans
+      ((Finset.sum_le_sum fun t _ => Matrix.rank_outer_le_one (L t) (R t)).trans (by simp))
+  have hmain : (∑ t ∈ D, binomialSignWeight t.card * signedCount S {x | t ⊆ A x}) =
+      ∑ x, (if BitString.quadForm Q x then (1 : ℝ) else -1) * F x := by
+    rw [sum_weighted_signedCount]
+    refine Finset.sum_congr rfl fun x _ => by
+      by_cases hx : BitString.quadForm Q x = true <;> simp [S, F, D, hx, mul_comm]
+  have H := sq_weightedSum_quadForm_mul_le_rank Q X F
+  dsimp only at H
+  have hn : (2 : ℝ) ^ Fintype.card ι = N := by simp [N, Fintype.card_bool]
+  rw [← hmain, hn] at H
+  apply Real.le_sqrt_of_sq_le
+  rw [sq_abs, le_div_iff₀ (by positivity)]
+  exact H.trans (by dsimp only [B, P]; gcongr)
 
 private theorem sum_mass (A : (ι → Bool) → Finset κ) (d : ℕ) :
     ∑ t ∈ smallSubsets κ d, ({x | t ⊆ A x}.ncard : ℝ) ≤
@@ -150,7 +246,7 @@ private theorem weighted_rectangles (Q : Matrix ι ι (ZMod 2)) (X : Set ι)
     let N := (Fintype.card (ι → Bool) : ℝ)
     let B : ℝ := ∑ j ∈ Finset.range (d + 1), (Fintype.card κ).choose j
     let M : ℝ := N * 2 ^ d + (2 ^ (d + 1) - 1) * ∑ x, (((A x).card - 1).choose d : ℝ)
-    |∑ t ∈ smallSubsets κ d, weight t.card * signedCount S {x | t ⊆ A x}| ≤
+    |∑ t ∈ smallSubsets κ d, binomialSignWeight t.card * signedCount S {x | t ⊆ A x}| ≤
       2 * √(B * M * N / 2 ^ (Q + Qᵀ).cutRank X) := by
   classical
   intro S N B M
@@ -159,9 +255,11 @@ private theorem weighted_rectangles (Q : Matrix ι ι (ZMod 2)) (X : Set ι)
   have hn : N = 2 ^ Fintype.card ι := by simp [N, Fintype.card_bool]
   have hc : (D.card : ℝ) = B := by
     simpa [D, B] using sum_subsets d (fun _ => 1) (Finset.univ : Finset κ)
-  have hw (j : ℕ) : |weight j| ≤ 2 := by
-    unfold weight
-    split_ifs with hj <;> norm_num [hj, abs_mul, abs_pow]
+  have hw (j : ℕ) : |binomialSignWeight j| ≤ 2 := by
+    by_cases hj : j = 0
+    · norm_num [hj, binomialSignWeight]
+    · rw [binomialSignWeight, ite_eq_right hj, zero_sub, abs_neg, abs_mul]
+      simp
   refine (Finset.abs_sum_le_sum_abs _ _).trans (le_trans
     (b := 2 * ∑ t ∈ D, |signedCount S {x | t ⊆ A x}|) ?_ ?_)
   · rw [Finset.mul_sum]
@@ -182,6 +280,21 @@ private theorem weighted_rectangles (Q : Matrix ι ι (ZMod 2)) (X : Set ι)
   rw [sq_abs, hn, he]
   exact sq_signedCount_quadForm_rectangle_mul_le Q X U V
 
+omit [Fintype ι] [DecidableEq ι] [Fintype κ] in
+private theorem subset_rectangles_of_singletons (X : Set ι)
+    (A : (ι → Bool) → Finset κ)
+    (hr : ∀ s, ∃ (U : Set (X → Bool)) (V : Set (↥Xᶜ → Bool)),
+      {x | s ∈ A x} = rectangle X U V) (t : Finset κ) :
+    ∃ (U : Set (X → Bool)) (V : Set (↥Xᶜ → Bool)),
+      {x | t ⊆ A x} = rectangle X U V := by
+  classical
+  choose U V huv using hr
+  refine ⟨⋂ s ∈ t, U s, ⋂ s ∈ t, V s, ?_⟩
+  ext x
+  have h (i : κ) : i ∈ A x ↔ X.domRestrict x ∈ U i ∧ Xᶜ.domRestrict x ∈ V i :=
+    Set.ext_iff.mp (huv i) x
+  simp only [Set.mem_ofPred_eq, Finset.subset_iff, h, rectangle, mem_iInter, forall_and]
+
 /-- Count the rectangles containing each input. The only error term is the sum of
 the binomial tail on inputs lying in more than `d` rectangles. -/
 theorem abs_correlation_quadForm_le_of_binomialTail (Q : Matrix ι ι (ZMod 2)) (X : Set ι)
@@ -197,18 +310,79 @@ theorem abs_correlation_quadForm_le_of_binomialTail (Q : Matrix ι ι (ZMod 2)) 
       2 * E + 2 * √(B * M * N / 2 ^ (Q + Qᵀ).cutRank X) := by
   classical
   intro N E B M
-  choose U V huv using hr
-  have hR (t : Finset κ) : ∃ (U : Set (X → Bool)) (V : Set (↥Xᶜ → Bool)),
-      {x | t ⊆ A x} = rectangle X U V := by
-    refine ⟨⋂ s ∈ t, U s, ⋂ s ∈ t, V s, ?_⟩
-    ext x
-    have h (i : κ) : i ∈ A x ↔ X.domRestrict x ∈ U i ∧ Xᶜ.domRestrict x ∈ V i :=
-      Set.ext_iff.mp (huv i) x
-    simp only [Set.mem_ofPred_eq, Finset.subset_iff, h, rectangle, mem_iInter, forall_and]
   simpa only [sub_add_cancel, abs_mul, Nat.abs_cast] using
     (abs_add_le _ _).trans
       (add_le_add (signed_error {x | BitString.quadForm Q x} T A hT hd)
-        (weighted_rectangles Q X A hR d))
+        (weighted_rectangles Q X A (subset_rectangles_of_singletons X A hr) d))
+
+/-- **Second-moment inclusion--exclusion bound.** The rank of the truncated sign-polynomial
+matrix is at most the number of rectangle intersections of degree at most `d`, while its
+Frobenius norm is exactly the second moment `P` below. This can be strictly sharper than
+`abs_correlation_quadForm_le_of_binomialTail`, which bounds each rectangle separately. -/
+theorem abs_correlation_quadForm_le_of_binomialTailL2
+    (Q : Matrix ι ι (ZMod 2)) (X : Set ι)
+    (T : Set (ι → Bool)) (A : (ι → Bool) → Finset κ)
+    (hT : ∀ x, x ∈ T ↔ (A x).card ≠ 0)
+    (hr : ∀ s, ∃ (U : Set (X → Bool)) (V : Set (↥Xᶜ → Bool)),
+      {x | s ∈ A x} = rectangle X U V) {d : ℕ} (hd : 0 < d) :
+    let N := (Fintype.card (ι → Bool) : ℝ)
+    let E := ∑ x, (((A x).card - 1).choose d : ℝ)
+    let B : ℝ := ∑ j ∈ Finset.range (d + 1), (Fintype.card κ).choose j
+    let P : ℝ := ∑ x, (∑ j ∈ Finset.range (d + 1),
+      binomialSignWeight j * ((A x).card.choose j : ℝ)) ^ 2
+    |correlation {x | BitString.quadForm Q x} T| * N ≤
+      2 * E + √(B * P * N / 2 ^ (Q + Qᵀ).cutRank X) := by
+  classical
+  intro N E B P
+  have hP : (∑ x, (∑ t ∈ smallSubsets κ d,
+      if t ⊆ A x then binomialSignWeight t.card else 0) ^ 2) = P := by
+    simp only [P, sum_subsets]
+  have hB : ((smallSubsets κ d).card : ℝ) = B := by
+    simpa [B] using
+      sum_subsets d (fun _ => 1) (Finset.univ : Finset κ)
+  have hmain := weighted_rank_frobenius Q X A (subset_rectangles_of_singletons X A hr) d
+  dsimp only at hmain
+  rw [hB, hP] at hmain
+  simpa only [sub_add_cancel, abs_mul, Nat.abs_cast] using
+    (abs_add_le _ _).trans (add_le_add (signed_error {x | BitString.quadForm Q x} T A hT hd) hmain)
+
+/-- Control the Frobenius term by the first and second moments of the binomial approximation
+error. The degree-`d` sign polynomial has squared value at most `1 + 4e + 4e²` on an input
+whose error magnitude is `2e`. -/
+theorem abs_correlation_quadForm_le_of_binomialTailSecondMoment
+    (Q : Matrix ι ι (ZMod 2)) (X : Set ι)
+    (T : Set (ι → Bool)) (A : (ι → Bool) → Finset κ)
+    (hT : ∀ x, x ∈ T ↔ (A x).card ≠ 0)
+    (hr : ∀ s, ∃ (U : Set (X → Bool)) (V : Set (↥Xᶜ → Bool)),
+      {x | s ∈ A x} = rectangle X U V) {d : ℕ} (hd : 0 < d) :
+    let N := (Fintype.card (ι → Bool) : ℝ)
+    let E₁ := ∑ x, (((A x).card - 1).choose d : ℝ)
+    let E₂ := ∑ x, (((A x).card - 1).choose d : ℝ) ^ 2
+    let B : ℝ := ∑ j ∈ Finset.range (d + 1), (Fintype.card κ).choose j
+    |correlation {x | BitString.quadForm Q x} T| * N ≤
+      2 * E₁ + √(B * (N + 4 * E₁ + 4 * E₂) * N /
+        2 ^ (Q + Qᵀ).cutRank X) := by
+  classical
+  intro N E₁ E₂ B
+  let P : ℝ := ∑ x, (∑ j ∈ Finset.range (d + 1),
+    binomialSignWeight j * ((A x).card.choose j : ℝ)) ^ 2
+  have hP : P ≤ N + 4 * E₁ + 4 * E₂ := by
+    calc
+      P ≤ ∑ x, (1 + 4 * (((A x).card - 1).choose d : ℝ) +
+          4 * (((A x).card - 1).choose d : ℝ) ^ 2) :=
+        Finset.sum_le_sum fun x _ => truncated_sign_sq_le (A x).card d hd
+      _ = _ := by
+        simp only [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const,
+          Finset.card_univ, nsmul_eq_mul, mul_one]
+        rfl
+  have H := abs_correlation_quadForm_le_of_binomialTailL2 Q X T A hT hr hd
+  change |correlation {x | BitString.quadForm Q x} T| * N ≤
+    2 * E₁ + √(B * P * N / 2 ^ (Q + Qᵀ).cutRank X) at H
+  have hsqrt : √(B * P * N / 2 ^ (Q + Qᵀ).cutRank X) ≤
+      √(B * (N + 4 * E₁ + 4 * E₂) * N / 2 ^ (Q + Qᵀ).cutRank X) := by
+    apply Real.sqrt_le_sqrt
+    gcongr
+  exact H.trans (add_le_add (le_refl _) hsqrt)
 
 variable {V E : Type*} [Finite E]
 
@@ -253,6 +427,30 @@ private theorem tail_of_gap {a N K B r δ T : ℝ} {d w : ℕ}
   apply le_of_mul_le_mul_right _ hn
   linarith [mul_le_mul_of_nonneg_left hT (by norm_num : (0 : ℝ) ≤ 2)]
 
+omit [Fintype ι] [DecidableEq ι] in
+private theorem Network.exists_feasibleCutStateData
+    (N : Network Bool ι V E) (L : Set V) :
+    ∃ A : (ι → Bool) → Finset (N.edgeCut L → Bool),
+      (∀ x, (A x).card = (N.feasibleCutStates L x).ncard) ∧
+      (∀ x, x ∈ N.accepted ↔ (A x).card ≠ 0) ∧
+      ∀ s, ∃ (U : Set (N.readIn L → Bool)) (V : Set (↥(N.readIn L)ᶜ → Bool)),
+        {x | s ∈ A x} = rectangle (N.readIn L) U V := by
+  classical
+  let := Fintype.ofFinite ↥(N.edgeCut L)
+  let A := fun x => (N.feasibleCutStates L x).toFinset
+  have ha (x) : (A x).card = (N.feasibleCutStates L x).ncard := by
+    rw [ncard_eq_toFinset_card']
+  refine ⟨A, ha, ?_, ?_⟩
+  · intro x
+    rw [ha, ← Nat.pos_iff_ne_zero, Set.ncard_pos, N.nonempty_feasibleCutStates_iff]
+  · intro s
+    let R := {x | s ∈ N.feasibleCutStates L x}
+    refine ⟨(N.readIn L).domRestrict '' R, (N.readIn L)ᶜ.domRestrict '' R, ?_⟩
+    ext z
+    simp only [A, R, rectangle, Set.mem_toFinset, mem_ofPred_eq, mem_image,
+      and_comm (a := s ∈ N.feasibleCutStates L _)]
+    exact N.mem_feasibleCutStates_iff L s z
+
 /-- Charge only the average binomial tail beyond degree `d` of feasible state counts. -/
 theorem Network.abs_correlation_le_of_binomialTail (N : Network Bool ι V E) (L : Set V)
     (Q : Matrix ι ι (ZMod 2)) {d : ℕ} (hd : 0 < d) {δ r : ℝ} (hr : 0 ≤ r)
@@ -263,25 +461,78 @@ theorem Network.abs_correlation_le_of_binomialTail (N : Network Bool ι V E) (L 
     |correlation {x | BitString.quadForm Q x} N.accepted| ≤ 2 * δ + r := by
   classical
   let := Fintype.ofFinite ↥(N.edgeCut L)
-  let A := fun x => (N.feasibleCutStates L x).toFinset
-  have ha (x) : (A x).card = (N.feasibleCutStates L x).ncard := by
-    rw [ncard_eq_toFinset_card']
-  have he (x) : x ∈ N.accepted ↔ (A x).card ≠ 0 := by
-    rw [ha, ← Nat.pos_iff_ne_zero, Set.ncard_pos, N.nonempty_feasibleCutStates_iff]
-  have hrect (s : N.edgeCut L → Bool) :
-      ∃ (U : Set (N.readIn L → Bool)) (V : Set (↥(N.readIn L)ᶜ → Bool)),
-        {x | s ∈ A x} = rectangle (N.readIn L) U V := by
-    let R := {x | s ∈ N.feasibleCutStates L x}
-    refine ⟨(N.readIn L).domRestrict '' R, (N.readIn L)ᶜ.domRestrict '' R, ?_⟩
-    ext z
-    simp only [A, R, rectangle, Set.mem_toFinset, mem_ofPred_eq, mem_image,
-      and_comm (a := s ∈ N.feasibleCutStates L _)]
-    exact N.mem_feasibleCutStates_iff L s z
+  obtain ⟨A, ha, he, hrect⟩ := N.exists_feasibleCutStateData L
   have H := abs_correlation_quadForm_le_of_binomialTail Q (N.readIn L) N.accepted A he hrect hd
   simp only [ha, Fintype.card_fun, Fintype.card_bool, Set.fintypeCard_eq_ncard,
     Nat.cast_pow, Nat.cast_ofNat] at H
   refine tail_of_gap (abs_correlation_le_one _ _) (by positivity) (by positivity)
     hr ?_ (by positivity) ht (by positivity) hgap H
   exact_mod_cast choose_sum_width (N.edgeCut L).ncard d
+
+/-- **Frobenius/second-moment feasible-state bound.** Specializes
+`abs_correlation_quadForm_le_of_binomialTailSecondMoment` (via
+`abs_correlation_quadForm_le_of_binomialTailL2`) to the feasible cut states of a network. If the
+normalized first moment of the binomial error is at most `δ` and the normalized second moment is
+at most `τ²`, the Frobenius multiplier is `√(1 + 4δ + 4τ²)` (equal to `1` when the ambiguity tail
+vanishes), without the additive `d + 3` rank-gap loss in
+`Network.abs_correlation_le_of_binomialTail`. -/
+theorem Network.abs_correlation_le_of_binomialTailSecondMoment
+    (N : Network Bool ι V E) (L : Set V) (Q : Matrix ι ι (ZMod 2))
+    {d : ℕ} (hd : 0 < d) {δ τ r : ℝ} (hr : 0 ≤ r)
+    (ht : (∑ x, (((N.feasibleCutStates L x).ncard - 1).choose d : ℝ)) ≤
+      δ * 2 ^ Fintype.card ι)
+    (ht2 : (∑ x, (((N.feasibleCutStates L x).ncard - 1).choose d : ℝ) ^ 2) ≤
+      τ ^ 2 * 2 ^ Fintype.card ι)
+    (hgap : (2 : ℝ) ^ (((N.edgeCut L).ncard + 1) * d) ≤
+      r ^ 2 * 2 ^ (Q + Qᵀ).cutRank (N.readIn L)) :
+    |correlation {x | BitString.quadForm Q x} N.accepted| ≤
+      2 * δ + √(1 + 4 * δ + 4 * τ ^ 2) * r := by
+  classical
+  let := Fintype.ofFinite ↥(N.edgeCut L)
+  obtain ⟨A, ha, he, hrect⟩ := N.exists_feasibleCutStateData L
+  have H := abs_correlation_quadForm_le_of_binomialTailSecondMoment
+    Q (N.readIn L) N.accepted A he hrect hd
+  simp only [ha, Fintype.card_fun, Fintype.card_bool, Set.fintypeCard_eq_ncard,
+    Nat.cast_pow, Nat.cast_ofNat] at H
+  let NR : ℝ := 2 ^ Fintype.card ι
+  let K : ℝ := 2 ^ (Q + Qᵀ).cutRank (N.readIn L)
+  let B : ℝ := ∑ j ∈ Finset.range (d + 1), ((2 ^ (N.edgeCut L).ncard).choose j : ℕ)
+  let T : ℝ := ∑ x, (((N.feasibleCutStates L x).ncard - 1).choose d : ℝ)
+  let T2 : ℝ := ∑ x, (((N.feasibleCutStates L x).ncard - 1).choose d : ℝ) ^ 2
+  have hn : 0 < NR := by positivity
+  have hk : 0 < K := by positivity
+  have hB : B ≤ 2 ^ (((N.edgeCut L).ncard + 1) * d) := by
+    dsimp only [B]
+    exact_mod_cast choose_sum_width (N.edgeCut L).ncard d
+  have hT0 : 0 ≤ T := Finset.sum_nonneg fun _ _ => by positivity
+  have hδ : 0 ≤ δ := by nlinarith
+  have hc : 0 ≤ 1 + 4 * δ + 4 * τ ^ 2 := by positivity
+  have hmass : NR + 4 * T + 4 * T2 ≤ (1 + 4 * δ + 4 * τ ^ 2) * NR := by
+    calc
+      _ ≤ NR + 4 * (δ * NR) + 4 * (τ ^ 2 * NR) := by gcongr
+      _ = (1 + 4 * δ + 4 * τ ^ 2) * NR := by ring
+  have hmain : √(B * (NR + 4 * T + 4 * T2) * NR / K) ≤
+      √(1 + 4 * δ + 4 * τ ^ 2) * r * NR := by
+    apply Real.sqrt_le_iff.mpr
+    refine ⟨by positivity, (div_le_iff₀ hk).mpr ?_⟩
+    calc
+      B * (NR + 4 * T + 4 * T2) * NR ≤
+          2 ^ (((N.edgeCut L).ncard + 1) * d) *
+            ((1 + 4 * δ + 4 * τ ^ 2) * NR) * NR := by gcongr
+      _ ≤ (r ^ 2 * K) * ((1 + 4 * δ + 4 * τ ^ 2) * NR) * NR := by gcongr
+      _ = (1 + 4 * δ + 4 * τ ^ 2) * r ^ 2 * NR ^ 2 * K := by ring
+      _ = √(1 + 4 * δ + 4 * τ ^ 2) ^ 2 * r ^ 2 * NR ^ 2 * K := by
+        rw [Real.sq_sqrt hc]
+      _ = (√(1 + 4 * δ + 4 * τ ^ 2) * r * NR) ^ 2 * K := by ring
+  apply le_of_mul_le_mul_right _ hn
+  change |correlation {x | BitString.quadForm Q x} N.accepted| * NR ≤
+    (2 * δ + √(1 + 4 * δ + 4 * τ ^ 2) * r) * NR
+  change |correlation {x | BitString.quadForm Q x} N.accepted| * NR ≤
+    2 * T + √(B * (NR + 4 * T + 4 * T2) * NR / K) at H
+  calc
+    _ ≤ 2 * T + √(B * (NR + 4 * T + 4 * T2) * NR / K) := H
+    _ ≤ 2 * (δ * NR) + √(1 + 4 * δ + 4 * τ ^ 2) * r * NR := add_le_add
+      (mul_le_mul_of_nonneg_left ht (by norm_num)) hmain
+    _ = _ := by ring
 
 end Cslib.Circuits.Frontier

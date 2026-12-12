@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.AltFormula
 public import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.Invariants
 public import CslibFrontier.Computability.Circuit.Depth
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Computability.Circuit.CriticalPath
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -122,10 +123,6 @@ structure IsSplitInput {n m : ℕ} (inp : BitString m → BitString m → BitStr
   /-- Right coordinates depend only on `v`. -/
   right_indep : ∀ i u₁ u₂ v, isLeftCoord i = false → inp u₁ v i = inp u₂ v i
 
-private def wireRankUnb {n g : ℕ} : Wire n g → ℕ
-  | .input _ => 0
-  | .gate j => j.val + 1
-
 /-- Chase zero-cost `.not` chains in `p : Program Unbounded.signature n g` down to a literal
 `Sum.inl (i, pol)` or an `.and`/`.or` gate `Sum.inr (j, pol)`. -/
 private def stripNot {n g : ℕ} (p : Program Unbounded.signature n g)
@@ -138,11 +135,8 @@ private def stripNot {n g : ℕ} (p : Program Unbounded.signature n g)
       stripNot p ((p.lines j).wires ⟨0, by simp [h]⟩) (!pol)
     | .and _ => Sum.inr (j, pol)
     | .or _ => Sum.inr (j, pol)
-termination_by wireRankUnb w
-decreasing_by
-  cases hw : (p.lines j).wires ⟨0, by simp [h]⟩ with
-  | input _ => exact Nat.succ_pos _
-  | gate j' => exact Nat.succ_lt_succ (p.lt_of_lines_wires_eq_gate j _ j' hw)
+termination_by w.rank
+decreasing_by exact p.rank_lt_of_lines_eq j rfl ⟨0, by simp [h]⟩
 
 /-- Evaluate a stripped node (literal or polarized non-`.not` gate) on input `x`. -/
 private def evalStripped {n g : ℕ} (p : Program Unbounded.signature n g) (x : BitString n) :
@@ -183,7 +177,7 @@ variable {n g : ℕ} (p : Program Unbounded.signature n g)
 private structure StripNotGateProps (w : Wire n g) (j : Fin g) : Prop where
   op_ne_not : (p.lines j).op ≠ .not
   depth_le : p.depthsWith Unbounded.andOrCost j ≤ p.wireDepthsWith Unbounded.andOrCost w
-  val_lt_rank : j.val < wireRankUnb w
+  val_lt_rank : j.val < w.rank
 
 /-- A polarized non-`.not` gate `(j, b)` of effective polarity `effOr` and `andOrCost`-depth
 `≤ D`. -/
@@ -245,11 +239,8 @@ private theorem stripNot_gate_props (w : Wire n g) (pol : Bool) {j : Fin g} {b :
       rw [hnot]
       rfl
     rw [hcost0, add_zero] at hle
-    have hwlt : wireRankUnb ((p.lines k).wires ⟨0, by simp [hnot]⟩) < k.val + 1 := by
-      cases hw : (p.lines k).wires ⟨0, by simp [hnot]⟩ with
-      | input _ => exact Nat.succ_pos _
-      | gate k' => exact Nat.succ_lt_succ (p.lt_of_lines_wires_eq_gate k _ k' hw)
-    exact ⟨hch.op_ne_not, hch.depth_le.trans hle, hch.val_lt_rank.trans hwlt⟩
+    exact ⟨hch.op_ne_not, hch.depth_le.trans hle,
+      hch.val_lt_rank.trans (p.rank_lt_of_lines_eq k rfl ⟨0, by simp [hnot]⟩)⟩
   · rename_i m hand
     simp only [Sum.inr.injEq, Prod.mk.injEq] at hc
     rcases hc with ⟨rfl, rfl⟩
@@ -311,10 +302,8 @@ private theorem strippedRank_stripNot_le (j : Fin g) (a : Fin (p.lines j).op.ari
   | inl _ => exact Nat.zero_le _
   | inr _ =>
     have hprops := stripNot_gate_props p _ _ hsn
-    have hw : wireRankUnb ((p.lines j).wires a) < j.val + 1 := by
-      cases hw0 : (p.lines j).wires a with
-      | input _ => exact Nat.succ_pos _
-      | gate k => exact Nat.succ_lt_succ (p.lt_of_lines_wires_eq_gate j a k hw0)
+    have hw := p.rank_lt_of_lines_eq j rfl a
+    simp only [Wire.rank_gate] at hw
     have hrk := hprops.val_lt_rank
     dsimp only [strippedRank]
     omega

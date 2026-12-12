@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Communication.KRWUniversal
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
 import CslibFrontier.Computability.Circuit.Boolean.Spira
-import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Computability.Communication.UniversalComposition.CostModel
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.LinarithCast
@@ -128,10 +127,10 @@ private theorem minLeafCount_le_swap {X Y Z : Type*} (R : X → Y → Z → Prop
     (A' : Set X) (B' : Set Y) :
     minLeafCount R A' B' ≤ minLeafCount (fun y x z => R x y z) B' A' := by
   refine le_minLeafCount_iff.mpr fun p hp => ?_
-  have hswap : p.swapPlayers.Solves R A' B' := fun u hu v hv => by
-    rw [run_swapPlayers]
+  have hswap : p.swap.Solves R A' B' := fun u hu v hv => by
+    rw [run_swap]
     exact hp v hv u hu
-  exact (minLeafCount_le_leafCount hswap).trans_eq (by rw [leafCount_swapPlayers])
+  exact (minLeafCount_le_leafCount hswap).trans_eq (by rw [leafCount_swap])
 
 private theorem minLeafCount_swap {X Y Z : Type*} (R : X → Y → Z → Prop)
     (A' : Set X) (B' : Set Y) :
@@ -177,8 +176,8 @@ private theorem relLeafCost_union_right {X Y Z : Type*} {R : X → Y → Z → P
     relLeafCost R A' (B₁ ∪ B₂) ≤ relLeafCost R A' B₁ + relLeafCost R A' B₂ := by
   obtain ⟨p, hp⟩ := hsol
   have hsolU : ∃ q : Protocol Y X Z, q.Solves (fun y x z => R x y z) (B₁ ∪ B₂) A' := by
-    refine ⟨p.swapPlayers, fun v hv u hu => ?_⟩
-    rw [run_swapPlayers]
+    refine ⟨p.swap, fun v hv u hu => ?_⟩
+    rw [run_swap]
     exact hp u hu v hv
   rw [relLeafCost_swap R A' (B₁ ∪ B₂), relLeafCost_swap R A' B₁, relLeafCost_swap R A' B₂]
   exact relLeafCost_union_left hsolU
@@ -287,14 +286,14 @@ private theorem relLeafCost_le_sum_leaves {X Y Z X' Y' Z' : Type*}
       (ih₀ _ B₀ fun u hu v hv => hq u hu.1 v hv)
       (ih₁ _ B₀ fun u hu v hv => hq u hu.1 v hv)
   | bob send p₀ p₁ ih₀ ih₁ =>
-    have hq_swap : q.swapPlayers.Solves (fun y x z => R x y z) B₀ A₀ := fun v hv u hu => by
-      rw [run_swapPlayers]
+    have hq_swap : q.swap.Solves (fun y x z => R x y z) B₀ A₀ := fun v hv u hu => by
+      rw [run_swap]
       exact hq u hu v hv
     rw [relLeafCost_swap R A₀ B₀]
     simp_rw [relLeafCost_swap R]
     exact relLeafCost_le_sum_split_left fY send p₀.leafBob p₁.leafBob
       (fun i => A₀ ∩ {u | fX u ∈ p₀.leafAlice i}) (fun i => A₀ ∩ {u | fX u ∈ p₁.leafAlice i})
-      ⟨q.swapPlayers, hq_swap⟩
+      ⟨q.swap, hq_swap⟩
       (fun i => by simp only [leafBob_bob_castAdd])
       (fun i => by simp only [leafAlice_bob_castAdd])
       (fun i => by simp only [leafBob_bob_natAdd])

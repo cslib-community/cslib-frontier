@@ -15,22 +15,26 @@ public import Mathlib.Data.Matrix.Mul
 /-!
 # Linear representations of series on words
 
-A series is a function `List Ω → F`. A linear representation of dimension `n` gives the value of
-the series at a word as `(row vector) · (product of matrices, one for each letter) · (column
-vector)`. Sums, products, and stars (over non-empty factors) of represented series are represented,
-and dimensions add up.
+A series is a function `List Ω → F` over an arbitrary semiring `F`. A linear representation of
+dimension `n` gives the value of the series at a word as `(row vector) · (product of matrices,
+one for each letter) · (column vector)`. Sums, products, and stars (over non-empty factors) of
+represented series are represented, and dimensions add up, without commutativity or negation on
+`F`.
 
-From *VP ≠ VNP over every field* [AnthropicVPVNP2026], module `Nc.Tape.Rep`.
+From *VP ≠ VNP over every field* [AnthropicVPVNP2026], module `Nc.Tape.Rep`, generalized from
+commutative rings to arbitrary semirings.
 
 ## Main definitions
 
-* `Cslib.Automata.Weighted.Series`, `Series.mul`, `Series.one`, `Series.kstar`.
-* `Cslib.Automata.Weighted.Rep`, `Rep.tail`, `Rep.series`, `Rep.add`, `Rep.smul`, `Rep.comap`,
-  `Rep.shift`, `Rep.mul`, `Rep.star`.
+* `Cslib.Automata.Weighted.Series`, `Series.mul`, `Series.one`, `Series.ne`, `Series.kstar`.
+* `Cslib.Automata.Weighted.Rep`, `Rep.tail`, `Rep.series`, `Rep.reindex`, `Rep.add`, `Rep.smul`,
+  `Rep.comap`, `Rep.shift`, `Rep.mul`, `Rep.star`.
 
 ## Main results
 
+* `Series.kstar_eq`: the defining left recursion for `Series.kstar`.
 * `Rep.tail_append`: the weights along a concatenation of words.
+* `Rep.reindex_series`: invariance of the realized series under state-space reindexing.
 * `Rep.add_series`, `Rep.smul_series`, `Rep.comap_series`, `Rep.shift_series`, `Rep.mul_series`,
   `Rep.star_series`: closure of linear representations under sum, scalar multiplication, alphabet
   comap, left word shift, Cauchy product, and Kleene star over non-empty factors.
@@ -42,7 +46,7 @@ namespace Cslib.Automata.Weighted
 
 open Finset Matrix
 
-variable {F : Type*} [CommRing F] {Ω : Type*}
+variable {F : Type*} [Semiring F] {Ω : Type*}
 
 /-- A formal power series on words over alphabet `Ω` with coefficients in `F`. -/
 abbrev Series (F Ω : Type*) := List Ω → F
@@ -56,6 +60,9 @@ namespace Series
 /-- The unit series: `1` at the empty word and `0` elsewhere. -/
 @[expose] def one : Series F Ω := fun o => if o = [] then 1 else 0
 
+/-- The proper part of a series, zeroing out the empty word. -/
+@[expose] def ne (f : Series F Ω) : Series F Ω := fun o => if o = [] then 0 else f o
+
 /-- The star over non-empty factors: the sum over all cuts of a word into non-empty factors. -/
 @[expose] def kstar (f : Series F Ω) : Series F Ω
   | [] => 1
@@ -67,6 +74,17 @@ theorem kstar_nil (f : Series F Ω) : kstar f [] = 1 := by rw [kstar]
 
 theorem kstar_cons (f : Series F Ω) (a : Ω) (o : List Ω) : kstar f (a :: o) =
     ∑ k ∈ range (o.length + 1), f (a :: o.take k) * kstar f (o.drop k) := by rw [kstar]
+
+/-- `kstar f` satisfies the left linear recursion `f* = 1 + (ne f) · f*`. -/
+theorem kstar_eq (f : Series F Ω) :
+    kstar f = one + mul (ne f) (kstar f) := by
+  funext o
+  cases o with
+  | nil => simp [kstar_nil, one, mul, ne]
+  | cons a o =>
+    rw [kstar_cons, Pi.add_apply, mul]
+    conv_rhs => rw [Finset.sum_range_succ']
+    simp [one, ne]
 
 end Series
 
@@ -102,11 +120,39 @@ theorem tail_append [DecidableEq Q] (r : Rep F Ω Q) (u v : List Ω) :
 /-- Cutting after the first letter gives the boundary term. Every longer prefix acts by the
 first letter's transition matrix on the corresponding prefix of the remaining word. -/
 private theorem sum_weighted_tail_cons (r : Rep F Ω Q) (g : Series F Ω) (a : Ω) (o : List Ω) :
-    (∑ k ∈ range (a :: o).length, g ((a :: o).drop (k + 1)) • r.tail ((a :: o).take (k + 1))) =
-      r.mu a *ᵥ (∑ k ∈ range o.length, g (o.drop (k + 1)) • r.tail (o.take (k + 1))) +
-        g o • (r.mu a *ᵥ r.gam) := by
-  rw [List.length_cons, Finset.sum_range_succ', Matrix.mulVec_sum]
-  exact congrArg₂ (· + ·) (Finset.sum_congr rfl fun _ _ => by simp [tail, Matrix.mulVec_smul]) rfl
+    (fun q => ∑ k ∈ range (a :: o).length,
+        r.tail ((a :: o).take (k + 1)) q * g ((a :: o).drop (k + 1))) =
+      r.mu a *ᵥ (fun q => ∑ k ∈ range o.length,
+        r.tail (o.take (k + 1)) q * g (o.drop (k + 1))) +
+        fun q => (r.mu a *ᵥ r.gam) q * g o := by
+  ext q
+  rw [List.length_cons, Finset.sum_range_succ', Pi.add_apply]
+  refine congrArg₂ (· + ·) ?_ (by simp [tail])
+  simp only [Matrix.mulVec, dotProduct, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  simp only [List.take_succ_cons, List.drop_succ_cons, tail, Matrix.mulVec, dotProduct,
+    Finset.sum_mul, mul_assoc]
+
+/-- Reindex the state space of a linear representation along an equivalence `e : Q₁ ≃ Q₂`. -/
+@[expose] def reindex (e : Q₁ ≃ Q₂) (r : Rep F Ω Q₁) : Rep F Ω Q₂ where
+  lam q := r.lam (e.symm q)
+  mu a := Matrix.of fun p q => r.mu a (e.symm p) (e.symm q)
+  gam q := r.gam (e.symm q)
+
+theorem reindex_tail (e : Q₁ ≃ Q₂) (r : Rep F Ω Q₁) (o : List Ω) (q : Q₂) :
+    (r.reindex e).tail o q = r.tail o (e.symm q) := by
+  induction o generalizing q with
+  | nil => rfl
+  | cons a o ih =>
+    rw [tail, tail, Matrix.mulVec, Matrix.mulVec, dotProduct, dotProduct]
+    exact Fintype.sum_equiv e.symm _ _ fun q' => by rw [ih q']; rfl
+
+theorem reindex_series (e : Q₁ ≃ Q₂) (r : Rep F Ω Q₁) :
+    (r.reindex e).series = r.series := by
+  funext o
+  rw [series, series, dotProduct, dotProduct]
+  exact Fintype.sum_equiv e.symm _ _ fun q => by rw [reindex_tail]; rfl
 
 /-- Sum of two linear representations. -/
 @[expose] def add (r₁ : Rep F Ω Q₁) (r₂ : Rep F Ω Q₂) : Rep F Ω (Q₁ ⊕ Q₂) where
@@ -192,24 +238,30 @@ theorem shift_series (u : List Ω) (r : Rep F Ω Q) (o : List Ω) :
 
 theorem mul_tail (r₁ : Rep F Ω Q₁) (r₂ : Rep F Ω Q₂) (o : List Ω) :
     (r₁.mul r₂).tail o = Sum.elim
-      (∑ k ∈ range o.length,
-        (r₂.series (o.drop (k + 1))) • r₁.tail (o.take (k + 1))) (r₂.tail o) := by
+      (fun q => ∑ k ∈ range o.length,
+        r₁.tail (o.take (k + 1)) q * r₂.series (o.drop (k + 1))) (r₂.tail o) := by
   induction o with
-  | nil => simp [tail, mul]
+  | nil =>
+    ext q
+    rcases q with q | q <;> simp [tail, mul]
   | cons a o ih =>
     rw [tail, ih]
     simp only [mul, Matrix.fromBlocks_mulVec, Matrix.zero_mulVec, zero_add,
       Sum.elim_comp_inl, Sum.elim_comp_inr]
     congr 1
-    rw [sum_weighted_tail_cons, Matrix.vecMulVec_mulVec, op_smul_eq_smul, series]
+    rw [sum_weighted_tail_cons, Matrix.vecMulVec_mulVec]
+    rfl
 
 theorem mul_series (r₁ : Rep F Ω Q₁) (r₂ : Rep F Ω Q₂) (o : List Ω) :
     (r₁.mul r₂).series o = Series.mul r₁.series r₂.series o := by
   rw [series, mul_tail, Series.mul, Finset.sum_range_succ']
   change Sum.elim r₁.lam ((r₁.lam ⬝ᵥ r₁.gam) • r₂.lam) ⬝ᵥ _ = _
-  rw [sumElim_dotProduct_sumElim, dotProduct_sum]
-  exact congrArg₂ (· + ·) (Finset.sum_congr rfl fun _ _ => by simp [series, mul_comm])
-    (by simp [series, tail])
+  rw [sumElim_dotProduct_sumElim]
+  refine congrArg₂ (· + ·) ?_ (by simp [series, tail, smul_dotProduct])
+  simp only [dotProduct, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  simp only [series, dotProduct, Finset.sum_mul, mul_assoc]
 
 /-- Star of a linear representation (over non-empty factors). -/
 @[expose] def star (r : Rep F Ω Q) : Rep F Ω (Unit ⊕ Q) where
@@ -222,8 +274,8 @@ theorem mul_series (r₁ : Rep F Ω Q₁) (r₂ : Rep F Ω Q₂) (o : List Ω) :
 
 theorem star_tail (r : Rep F Ω Q) (o : List Ω) :
     r.star.tail o = Sum.elim (fun _ => Series.kstar r.series o)
-      (∑ k ∈ range o.length,
-        (Series.kstar r.series (o.drop (k + 1))) • r.tail (o.take (k + 1))) := by
+      (fun q => ∑ k ∈ range o.length,
+        r.tail (o.take (k + 1)) q * Series.kstar r.series (o.drop (k + 1))) := by
   induction o with
   | nil => ext q; rcases q with q | q <;> simp [tail, star, Series.kstar_nil]
   | cons a o ih =>
@@ -231,20 +283,29 @@ theorem star_tail (r : Rep F Ω Q) (o : List Ω) :
     simp only [star, Matrix.fromBlocks_mulVec, Sum.elim_comp_inl, Sum.elim_comp_inr]
     congr 1
     · ext ⟨⟩
-      have hdot (v : Q → F) :
-          ((Matrix.of fun (_ : Unit) q => (r.lam ᵥ* r.mu a) q) *ᵥ v) () =
-            r.lam ⬝ᵥ (r.mu a *ᵥ v) := by
-        rw [Matrix.dotProduct_mulVec]
-        simp [Matrix.mulVec, dotProduct]
-      rw [Series.kstar_cons, Finset.sum_range_succ', Pi.add_apply, add_comm, hdot,
-        Matrix.mulVec_sum, dotProduct_sum]
-      exact congrArg₂ (· + ·)
-        (Finset.sum_congr rfl fun _ _ => by simp [series, tail, Matrix.mulVec_smul, mul_comm])
-        (by simp [series, tail, Matrix.mulVec, dotProduct])
+      rw [Series.kstar_cons, Finset.sum_range_succ', Pi.add_apply, add_comm]
+      refine congrArg₂ (· + ·) ?_ (by simp [series, tail, Matrix.mulVec, dotProduct])
+      calc ((Matrix.of fun (_ : Unit) q => (r.lam ᵥ* r.mu a) q) *ᵥ fun q =>
+              ∑ k ∈ range o.length,
+                r.tail (o.take (k + 1)) q * Series.kstar r.series (o.drop (k + 1))) ()
+          = ∑ q, (r.lam ᵥ* r.mu a) q *
+              ∑ k ∈ range o.length,
+                r.tail (o.take (k + 1)) q * Series.kstar r.series (o.drop (k + 1)) := by
+            simp [Matrix.mulVec, dotProduct]
+        _ = ∑ k ∈ range o.length,
+              ∑ q, ((r.lam ᵥ* r.mu a) q * r.tail (o.take (k + 1)) q) *
+                Series.kstar r.series (o.drop (k + 1)) := by
+            simp_rw [Finset.mul_sum, mul_assoc]
+            rw [Finset.sum_comm]
+        _ = ∑ k ∈ range o.length,
+              r.series (a :: o.take (k + 1)) * Series.kstar r.series (o.drop (k + 1)) := by
+            refine Finset.sum_congr rfl fun k _ => ?_
+            rw [← Finset.sum_mul, ← dotProduct, ← Matrix.dotProduct_mulVec]
+            rfl
     · rw [sum_weighted_tail_cons, add_comm]
       congr 1
       ext
-      simp [Matrix.mulVec, dotProduct, mul_comm]
+      simp [Matrix.mulVec, dotProduct]
 
 theorem star_series (r : Rep F Ω Q) (o : List Ω) :
     r.star.series o = Series.kstar r.series o := by
