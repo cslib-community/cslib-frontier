@@ -54,6 +54,7 @@ qubits `A` is a monoid homomorphism (`Cslib.Quantum.place`).
 * `Cslib.Quantum.Circuit.run`, `Cslib.Quantum.Circuit.measure`: the final state of a circuit started
   in a basis state, and the distribution of its measurement.
 * `Cslib.Quantum.Circuit.IsOver`: a circuit whose gates lie in a gate set.
+* `Cslib.Quantum.IsDisjointLayer`: a list of placed gates acting on pairwise disjoint wires.
 * `Cslib.Quantum.Gate.hadamard`, `Cslib.Quantum.Gate.ofPerm`: the Hadamard gate and the classical
   reversible gates, among them `Cslib.Quantum.Gate.not`, `Cslib.Quantum.Gate.cnot` and
   `Cslib.Quantum.Gate.toffoli`.
@@ -398,5 +399,10 @@ theorem eval_ofPerm_ket (σ : Equiv.Perm (Fin k → Bool)) (A : Fin k ↪ Fin n)
   rw [Gate.ofPerm_apply]
 
 end PlacedGate
+
+/-- A list of placed gates forms a **disjoint layer** (depth 1) when every two distinct gates in
+the list act on pairwise disjoint sets of wires. -/
+def IsDisjointLayer {m : ℕ} (L : List (PlacedGate m)) : Prop :=
+  L.Pairwise fun g₁ g₂ => ∀ (i : Fin g₁.arity) (j : Fin g₂.arity), g₁.wires i ≠ g₂.wires j
 
 end Cslib.Quantum

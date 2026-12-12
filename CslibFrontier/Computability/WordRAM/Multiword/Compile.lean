@@ -7,9 +7,11 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Multiword.Bank
 public import CslibFrontier.Computability.WordRAM.Multiword.Circuit
-public import CslibFrontier.Computability.WordRAM.Multiword.BankScalar
-public import CslibFrontier.Computability.WordRAM.Multiword.BankArithmetic
+import CslibFrontier.Computability.WordRAM.Multiword.BankOps
+import CslibFrontier.Computability.WordRAM.Multiword.BankScalar
+import CslibFrontier.Computability.WordRAM.Multiword.BankArithmetic
 
 /-!
 # Compiling virtual arithmetic into checked standard RAM instructions
@@ -32,7 +34,7 @@ executes within the same bound, independently of the physical width.
 * [Cormen, Leiserson, Rivest and Stein, *Introduction to Algorithms*][CLRS2009].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Multiword.Circuit
 
@@ -52,14 +54,24 @@ def emit (w : ℕ) (d : Fin n) : Operation n → Code .standard (Bank.capacity n
 /-- Static code length has a uniform bound, including branch bodies that are not executed. -/
 theorem size_emit (w : ℕ) (d : Fin n) (op : Operation n) : (emit w d op).size ≤ 4000 := by
   cases op with
-  | constant z => rw [emit, Bank.size_constant]; decide
+  | constant z =>
+    rw [emit, Bank.size_constant]
+    decide
   | binary f a b =>
     cases f with
-    | add | div | mod | shiftLeft => simp only [emit]; rw [Bank.size_scalar]; decide
-    | and | or | xor => simp only [emit]; rw [Bank.size_boolean]; decide
+    | add | div | mod | shiftLeft =>
+      simp only [emit]
+      rw [Bank.size_scalar]
+      decide
+    | and | or | xor =>
+      simp only [emit]
+      rw [Bank.size_boolean]
+      decide
     | mul => exact Bank.size_multiply_le a b d
     | sub => exact Bank.size_subtract_le w a b d
-    | shiftRight => rw [emit, Bank.size_shift]; decide
+    | shiftRight =>
+      rw [emit, Bank.size_shift]
+      decide
 
 /-- Every node executes through the concrete checked routines. The hypotheses assert only
 source ordering and numerical bounds; they contain no wide-operation correctness oracle. -/

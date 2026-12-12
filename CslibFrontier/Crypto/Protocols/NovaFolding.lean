@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.PedersenCommitment
 
-import CslibFrontier.Probability.PMF
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
@@ -121,6 +118,19 @@ Model boundaries and out-of-scope items:
   `Cslib.Crypto.Protocols.NovaFolding.novaIVCFold_fst_eq_verifierFold`: iterated `N`-step
   accumulator-folding completeness and verifier transcript replay equivalence.
 
+## Implementation notes
+
+* `CommittedRelaxedR1CS.IsSatisfied` and `IsNontrivialDLRelation` are modeled as `Prop`-valued
+  structures with named fields (`commE_eq`, `commW_eq`, `relaxed_sat`; `sum_eq_zero`,
+  `nontrivial`) rather than nested conjunctions.
+* Relaxed R1CS satisfiability is manipulated algebraically through the internal residual
+  `relaxedResidual`, which expands into degree-0, degree-1, and degree-2 terms in `r`
+  (`relaxed_fold_residual_expand`) so completeness and 3-challenge Vandermonde extraction share
+  one decomposition.
+* Internal `2 × 2` witness extraction (`novaExtractW`) and `3 × 3` error-vector extraction
+  (`novaExtractE`) return private named record structures (`ExtractedW`, `ExtractedE`) to keep
+  the extraction lemmas free of nested product projections.
+
 ## References
 
 * [A. Kothapalli, S. Setty, and I. Tzialla, *Nova: Recursive Zero-Knowledge Arguments from
@@ -157,17 +167,19 @@ theorem vecPedersen_zero (g : Fin k → G) (h : G) :
 /-- Additive homomorphism of vector Pedersen commitments. -/
 theorem vecPedersen_add (g : Fin k → G) (h : G) (v₁ v₂ : Fin k → ZMod q) (r₁ r₂ : ZMod q) :
     vecPedersen g h (v₁ + v₂) (r₁ + r₂) = vecPedersen g h v₁ r₁ + vecPedersen g h v₂ r₂ := by
-  simp only [vecPedersen, Pi.add_apply, add_smul, Finset.sum_add_distrib]; abel
+  simp only [vecPedersen, Pi.add_apply, add_smul, Finset.sum_add_distrib]
+  abel
 
 /-- Subtraction homomorphism of vector Pedersen commitments. -/
 theorem vecPedersen_sub (g : Fin k → G) (h : G) (v₁ v₂ : Fin k → ZMod q) (r₁ r₂ : ZMod q) :
     vecPedersen g h (v₁ - v₂) (r₁ - r₂) = vecPedersen g h v₁ r₁ - vecPedersen g h v₂ r₂ := by
-  simp only [vecPedersen, Pi.sub_apply, sub_smul, Finset.sum_sub_distrib]; abel
+  simp only [vecPedersen, Pi.sub_apply, sub_smul, Finset.sum_sub_distrib]
+  abel
 
 /-- Scalar-multiplication homomorphism of vector Pedersen commitments. -/
 theorem vecPedersen_smul (g : Fin k → G) (h : G) (c : ZMod q) (v : Fin k → ZMod q) (r : ZMod q) :
     vecPedersen g h (c • v) (c * r) = c • vecPedersen g h v r := by
-  simp only [vecPedersen, Pi.smul_apply, smul_eq_mul, mul_smul, smul_add, Finset.smul_sum]
+  simp [vecPedersen, mul_smul, Finset.smul_sum]
 
 /-- Linear combination homomorphism of vector Pedersen commitments. -/
 theorem vecPedersen_linearCombo (g : Fin k → G) (h : G) (c : ZMod q)
@@ -208,32 +220,36 @@ structure DLRelation (q m n : ℕ) where
 
 /-- A discrete-log relation `(aW, aE, b)` is nontrivial for `ck = (gW, gE, h)` when the linear
 combination vanishes in `G` and at least one coefficient is nonzero. -/
-@[expose] def IsNontrivialDLRelation (ck : NovaCommitmentKey q G m n)
-    (rel : DLRelation q m n) : Prop :=
-  (∑ i, rel.aW i • ck.gW i) + (∑ j, rel.aE j • ck.gE j) + rel.b • ck.h = 0 ∧
-    (rel.aW ≠ 0 ∨ rel.aE ≠ 0 ∨ rel.b ≠ 0)
+structure IsNontrivialDLRelation (ck : NovaCommitmentKey q G m n)
+    (rel : DLRelation q m n) : Prop where
+  /-- The linear combination of generators vanishes in `G`. -/
+  sum_eq_zero : (∑ i, rel.aW i • ck.gW i) + (∑ j, rel.aE j • ck.gE j) + rel.b • ck.h = 0
+  /-- At least one coefficient is nonzero. -/
+  nontrivial : rel.aW ≠ 0 ∨ rel.aE ≠ 0 ∨ rel.b ≠ 0
 
 /-- Any witness-commitment collision `vecPedersen ck.gW ck.h v₁ r₁ = vecPedersen ck.gW ck.h v₂ r₂`
 with `v₁ ≠ v₂` yields a nontrivial discrete-log relation among `(gW, gE, h)`. -/
 theorem isNontrivialDLRelation_of_gW_collision (ck : NovaCommitmentKey q G m n)
     {v₁ v₂ : Fin n → ZMod q} {r₁ r₂ : ZMod q} (hne : v₁ ≠ v₂)
     (heq : vecPedersen ck.gW ck.h v₁ r₁ = vecPedersen ck.gW ck.h v₂ r₂) :
-    IsNontrivialDLRelation ck ⟨v₁ - v₂, 0, r₁ - r₂⟩ := by
-  refine ⟨?_, Or.inl (sub_ne_zero.mpr hne)⟩
-  have hsub : vecPedersen ck.gW ck.h (v₁ - v₂) (r₁ - r₂) = 0 := by
-    rw [vecPedersen_sub, heq, sub_self]
-  simpa only [vecPedersen, Pi.zero_apply, zero_smul, Finset.sum_const_zero, add_zero] using hsub
+    IsNontrivialDLRelation ck ⟨v₁ - v₂, 0, r₁ - r₂⟩ where
+  sum_eq_zero := by
+    have hsub : vecPedersen ck.gW ck.h (v₁ - v₂) (r₁ - r₂) = 0 := by
+      rw [vecPedersen_sub, heq, sub_self]
+    simpa [vecPedersen] using hsub
+  nontrivial := Or.inl (sub_ne_zero.mpr hne)
 
 /-- Any error-commitment collision `vecPedersen ck.gE ck.h e₁ r₁ = vecPedersen ck.gE ck.h e₂ r₂`
 with `e₁ ≠ e₂` yields a nontrivial discrete-log relation among `(gW, gE, h)`. -/
 theorem isNontrivialDLRelation_of_gE_collision (ck : NovaCommitmentKey q G m n)
     {e₁ e₂ : Fin m → ZMod q} {r₁ r₂ : ZMod q} (hne : e₁ ≠ e₂)
     (heq : vecPedersen ck.gE ck.h e₁ r₁ = vecPedersen ck.gE ck.h e₂ r₂) :
-    IsNontrivialDLRelation ck ⟨0, e₁ - e₂, r₁ - r₂⟩ := by
-  refine ⟨?_, Or.inr (Or.inl (sub_ne_zero.mpr hne))⟩
-  have hsub : vecPedersen ck.gE ck.h (e₁ - e₂) (r₁ - r₂) = 0 := by
-    rw [vecPedersen_sub, heq, sub_self]
-  simpa only [vecPedersen, Pi.zero_apply, zero_smul, Finset.sum_const_zero, zero_add] using hsub
+    IsNontrivialDLRelation ck ⟨0, e₁ - e₂, r₁ - r₂⟩ where
+  sum_eq_zero := by
+    have hsub : vecPedersen ck.gE ck.h (e₁ - e₂) (r₁ - r₂) = 0 := by
+      rw [vecPedersen_sub, heq, sub_self]
+    simpa [vecPedersen] using hsub
+  nontrivial := Or.inr (Or.inl (sub_ne_zero.mpr hne))
 
 end VectorPedersen
 
@@ -271,13 +287,12 @@ theorem extractDL_of_fin_one_dlRelation {m : ℕ} (d : F.Desc)
       (∑ j, rel.aE j • gE j) + rel.b • (α • F.generator d) = 0)
     (haE : rel.aE = 0) (haW : rel.aW ≠ 0) :
     rel.b ≠ 0 ∧ (-rel.b)⁻¹ * rel.aW 0 = α := by
-  have haW0 : rel.aW 0 ≠ 0 := fun h0 => haW (funext fun i => by fin_cases i; exact h0)
+  have haW0 : rel.aW 0 ≠ 0 :=
+    fun h0 => haW (funext fun i => (Subsingleton.elim i 0).symm ▸ h0)
   have hcomm : F.pedersenCommit d (α • F.generator d) (rel.aW 0) rel.b =
       F.pedersenCommit d (α • F.generator d) 0 0 := by
-    have h1 := hzero
-    rw [haE] at h1
-    simpa only [PrimeOrderGroupFamily.pedersenCommit, Fin.sum_univ_one, Pi.zero_apply, zero_smul,
-      Finset.sum_const_zero, add_zero] using h1
+    rw [haE] at hzero
+    simpa [PrimeOrderGroupFamily.pedersenCommit] using hzero
   have hne : ((rel.aW 0 : ZMod (F.order d)), rel.b) ≠ (0, 0) :=
     fun h => haW0 (Prod.mk.inj h).1
   have hbne : (0 : ZMod (F.order d)) ≠ rel.b := F.ne_of_pedersenCommit_eq hne hcomm
@@ -327,25 +342,33 @@ public input `x : Fin l → F`, and private witness `W : Fin n → F`. -/
 @[simp]
 theorem assembleZ_zero {F : Type*} [Zero F] {l n : ℕ} :
     assembleZ (0 : F) (0 : Fin l → F) (0 : Fin n → F) = 0 := by
-  funext i; simp only [assembleZ, Pi.zero_apply]; split_ifs <;> rfl
+  funext i
+  simp only [assembleZ, Pi.zero_apply]
+  split_ifs <;> rfl
 
 /-- `assembleZ` is additive in `(u, x, W)`. -/
 theorem assembleZ_add {F : Type*} [Add F] {l n : ℕ} (u₁ u₂ : F) (x₁ x₂ : Fin l → F)
     (W₁ W₂ : Fin n → F) :
     assembleZ (u₁ + u₂) (x₁ + x₂) (W₁ + W₂) = assembleZ u₁ x₁ W₁ + assembleZ u₂ x₂ W₂ := by
-  funext i; simp only [assembleZ, Pi.add_apply]; split_ifs <;> rfl
+  funext i
+  simp only [assembleZ, Pi.add_apply]
+  split_ifs <;> rfl
 
 /-- `assembleZ` commutes with scalar multiplication. -/
 theorem assembleZ_smul {F : Type*} [Mul F] {l n : ℕ} (r u : F) (x : Fin l → F) (W : Fin n → F) :
     assembleZ (r * u) (fun j => r * x j) (fun k => r * W k) = fun i => r * assembleZ u x W i := by
-  funext i; simp only [assembleZ]; split_ifs <;> rfl
+  funext i
+  simp only [assembleZ]
+  split_ifs <;> rfl
 
 /-- Linear-combination formula for `assembleZ` over any semiring `F`. -/
 theorem assembleZ_linearCombo {F : Type*} [Semiring F] {l n : ℕ} (r u₁ u₂ : F)
     (x₁ x₂ : Fin l → F) (W₁ W₂ : Fin n → F) :
     assembleZ (u₁ + r * u₂) (x₁ + r • x₂) (W₁ + r • W₂) =
       assembleZ u₁ x₁ W₁ + r • assembleZ u₂ x₂ W₂ := by
-  funext i; simp only [assembleZ, Pi.add_apply, Pi.smul_apply, smul_eq_mul]; split_ifs <;> rfl
+  funext i
+  simp only [assembleZ, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+  split_ifs <;> rfl
 
 /-- `assembleZ` is injective in `(u, x, W)`. -/
 theorem assembleZ_injective {F : Type*} {l n : ℕ} {u₁ u₂ : F}
@@ -399,7 +422,7 @@ structure RelaxedR1CS (F : Type*) (m l : ℕ) where
     U.u • S.C.mulVec (assembleZ U.u U.x W) + U.E
 
 /-- Committed Relaxed R1CS instance `U = (commE, u, commW, x)` over a `ZMod q`-module `G`. -/
-structure CommittedRelaxedR1CS (q : ℕ) (G : Type*) (m l : ℕ) where
+@[ext] structure CommittedRelaxedR1CS (q : ℕ) (G : Type*) (m l : ℕ) where
   /-- Commitment to the error vector `E : Fin m → ZMod q`. -/
   commE : G
   /-- Scalar relaxation factor `u : ZMod q`. -/
@@ -411,14 +434,11 @@ structure CommittedRelaxedR1CS (q : ℕ) (G : Type*) (m l : ℕ) where
 
 /-- Decidable equality on `CommittedRelaxedR1CS` when `G` has decidable equality. -/
 instance {q m l : ℕ} {G : Type*} [DecidableEq G] :
-    DecidableEq (CommittedRelaxedR1CS q G m l) := fun U₁ U₂ =>
-  decidable_of_iff
-    (U₁.commE = U₂.commE ∧ U₁.u = U₂.u ∧ U₁.commW = U₂.commW ∧ U₁.x = U₂.x)
-    ⟨fun ⟨hE, hu, hW, hx⟩ => by cases U₁; cases U₂; simp_all,
-     fun h => by subst h; exact ⟨rfl, rfl, rfl, rfl⟩⟩
+    DecidableEq (CommittedRelaxedR1CS q G m l) := fun _ _ =>
+  decidable_of_iff _ CommittedRelaxedR1CS.ext_iff.symm
 
 /-- Witness `(E, rE, W, rW)` for a committed relaxed R1CS instance. -/
-structure RelaxedR1CSWitness (q m n : ℕ) where
+@[ext] structure RelaxedR1CSWitness (q m n : ℕ) where
   /-- Error vector `E : Fin m → ZMod q`. -/
   E : Fin m → ZMod q
   /-- Blinding scalar `rE` for `commE`. -/
@@ -429,32 +449,33 @@ structure RelaxedR1CSWitness (q m n : ℕ) where
   rW : ZMod q
 
 /-- Decidable equality on `RelaxedR1CSWitness`. -/
-instance {q m n : ℕ} : DecidableEq (RelaxedR1CSWitness q m n) := fun W₁ W₂ =>
-  decidable_of_iff
-    (W₁.E = W₂.E ∧ W₁.rE = W₂.rE ∧ W₁.W = W₂.W ∧ W₁.rW = W₂.rW)
-    ⟨fun ⟨hE, hrE, hW, hrW⟩ => by cases W₁; cases W₂; simp_all,
-     fun h => by subst h; exact ⟨rfl, rfl, rfl, rfl⟩⟩
+instance {q m n : ℕ} : DecidableEq (RelaxedR1CSWitness q m n) := fun _ _ =>
+  decidable_of_iff _ RelaxedR1CSWitness.ext_iff.symm
 
 /-- Satisfiability of a committed relaxed R1CS instance-witness pair `(U, W)` under R1CS
 structure `S` and vector Pedersen commitment key `ck`. -/
-@[expose] def CommittedRelaxedR1CS.IsSatisfied {q m l n : ℕ} {G : Type*}
+structure CommittedRelaxedR1CS.IsSatisfied {q m l n : ℕ} {G : Type*}
     [AddCommGroup G] [Module (ZMod q) G]
     (S : R1CSInstance (ZMod q) m l n) (ck : NovaCommitmentKey q G m n)
-    (U : CommittedRelaxedR1CS q G m l) (W : RelaxedR1CSWitness q m n) : Prop :=
-  vecPedersen ck.gE ck.h W.E W.rE = U.commE ∧
-    vecPedersen ck.gW ck.h W.W W.rW = U.commW ∧
-    RelaxedR1CS.IsSatisfied S ⟨W.E, U.u, U.x⟩ W.W
+    (U : CommittedRelaxedR1CS q G m l) (W : RelaxedR1CSWitness q m n) : Prop where
+  /-- The error vector `W.E` with blinding `W.rE` opens `U.commE`. -/
+  commE_eq : vecPedersen ck.gE ck.h W.E W.rE = U.commE
+  /-- The witness vector `W.W` with blinding `W.rW` opens `U.commW`. -/
+  commW_eq : vecPedersen ck.gW ck.h W.W W.rW = U.commW
+  /-- The uncommitted relaxed R1CS constraint holds. -/
+  relaxed_sat : RelaxedR1CS.IsSatisfied S ⟨W.E, U.u, U.x⟩ W.W
 
 /-- Decidability of `CommittedRelaxedR1CS.IsSatisfied` when `G` has decidable equality. -/
 instance {q m l n : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (S : R1CSInstance (ZMod q) m l n) (ck : NovaCommitmentKey q G m n)
     (U : CommittedRelaxedR1CS q G m l) (W : RelaxedR1CSWitness q m n) :
     Decidable (U.IsSatisfied S ck W) :=
-  inferInstanceAs (Decidable
+  decidable_of_iff
     (vecPedersen ck.gE ck.h W.E W.rE = U.commE ∧
       vecPedersen ck.gW ck.h W.W W.rW = U.commW ∧
       S.A.mulVec (assembleZ U.u U.x W.W) * S.B.mulVec (assembleZ U.u U.x W.W) =
-        U.u • S.C.mulVec (assembleZ U.u U.x W.W) + W.E))
+        U.u • S.C.mulVec (assembleZ U.u U.x W.W) + W.E)
+    ⟨fun ⟨hE, hW, hR⟩ => ⟨hE, hW, hR⟩, fun ⟨hE, hW, hR⟩ => ⟨hE, hW, hR⟩⟩
 
 /-- Embed a standard committed R1CS instance `(commW, x)` with `commE = 0` and `u = 1`. -/
 @[expose] def toCommittedRelaxed {q m l : ℕ} {G : Type*} [Zero G]
@@ -472,8 +493,10 @@ theorem isSatisfied_toCommittedRelaxed_iff {q m l n : ℕ} {G : Type*}
     (commW : G) (x : Fin l → ZMod q) (W : Fin n → ZMod q) (rW : ZMod q) :
     (toCommittedRelaxed (m := m) commW x).IsSatisfied S ck (toRelaxedWitness (m := m) W rW) ↔
       vecPedersen ck.gW ck.h W rW = commW ∧ S.IsSatisfied x W := by
-  simp only [CommittedRelaxedR1CS.IsSatisfied, RelaxedR1CS.IsSatisfied, R1CSInstance.IsSatisfied,
-    toCommittedRelaxed, toRelaxedWitness, vecPedersen_zero, true_and, one_smul, add_zero]
+  refine ⟨fun ⟨_, hW, hR⟩ => ⟨hW, ?_⟩,
+    fun ⟨hW, hR⟩ => ⟨by simp [toCommittedRelaxed, toRelaxedWitness], hW, ?_⟩⟩ <;>
+    simpa [RelaxedR1CS.IsSatisfied, R1CSInstance.IsSatisfied, toCommittedRelaxed,
+      toRelaxedWitness] using hR
 
 /-- Trivial base committed relaxed R1CS instance `(0, 0, 0, 0)` used to initialize Nova IVC. -/
 @[expose] def novaTrivialInstance {q m l : ℕ} {G : Type*} [Zero G] :
@@ -487,9 +510,10 @@ theorem novaTrivial_isSatisfied {q m l n : ℕ} {G : Type*}
     [AddCommGroup G] [Module (ZMod q) G]
     (S : R1CSInstance (ZMod q) m l n) (ck : NovaCommitmentKey q G m n) :
     (novaTrivialInstance (q := q) (G := G) (m := m) (l := l)).IsSatisfied S ck
-      (novaTrivialWitness (q := q) (m := m) (n := n)) := by
-  simp [CommittedRelaxedR1CS.IsSatisfied, RelaxedR1CS.IsSatisfied,
-    novaTrivialInstance, novaTrivialWitness]
+      (novaTrivialWitness (q := q) (m := m) (n := n)) where
+  commE_eq := by simp [novaTrivialInstance, novaTrivialWitness]
+  commW_eq := by simp [novaTrivialInstance, novaTrivialWitness]
+  relaxed_sat := by simp [RelaxedR1CS.IsSatisfied, novaTrivialInstance, novaTrivialWitness]
 
 end R1CSDefs
 
@@ -528,31 +552,36 @@ blinding `rT`. -/
   W := W₁.W + r • W₂.W
   rW := W₁.rW + r * W₂.rW
 
-/-- Algebraic expansion of the folded relaxed-R1CS equation at challenge `r`: the residual splits
+/-- Residual vector `(A *ᵥ Z) * (B *ᵥ Z) - (u • (C *ᵥ Z) + E)` of a relaxed R1CS constraint. -/
+private def relaxedResidual {F : Type*} [CommRing F] {m l n : ℕ}
+    (S : R1CSInstance F m l n) (u : F) (x : Fin l → F) (W : Fin n → F) (E : Fin m → F) :
+    Fin m → F :=
+  let Z := assembleZ u x W
+  S.A.mulVec Z * S.B.mulVec Z - (u • S.C.mulVec Z + E)
+
+private theorem relaxedResidual_eq_zero_iff {F : Type*} [CommRing F] {m l n : ℕ}
+    (S : R1CSInstance F m l n) (u : F) (x : Fin l → F) (W : Fin n → F) (E : Fin m → F) :
+    relaxedResidual S u x W E = 0 ↔ RelaxedR1CS.IsSatisfied S ⟨E, u, x⟩ W :=
+  sub_eq_zero
+
+/-- Algebraic expansion of the folded relaxed-R1CS residual at challenge `r`: the residual splits
 exactly into degree-0, degree-1, and degree-2 defects in `r`. -/
 private theorem relaxed_fold_residual_expand {F : Type*} [CommRing F] {m l n : ℕ}
     (S : R1CSInstance F m l n)
     (u₁ u₂ : F) (x₁ x₂ : Fin l → F) (W₁ W₂ : Fin n → F)
     (E₁ T E₂ : Fin m → F) (r : F) :
-    let Z₁ := assembleZ u₁ x₁ W₁
-    let Z₂ := assembleZ u₂ x₂ W₂
-    let Z' := assembleZ (u₁ + r * u₂) (x₁ + r • x₂) (W₁ + r • W₂)
-    S.A.mulVec Z' * S.B.mulVec Z' -
-        ((u₁ + r * u₂) • S.C.mulVec Z' + (E₁ + r • T + (r ^ 2) • E₂)) =
-      (S.A.mulVec Z₁ * S.B.mulVec Z₁ - (u₁ • S.C.mulVec Z₁ + E₁)) +
+    relaxedResidual S (u₁ + r * u₂) (x₁ + r • x₂) (W₁ + r • W₂)
+        (E₁ + r • T + (r ^ 2) • E₂) =
+      relaxedResidual S u₁ x₁ W₁ E₁ +
         r • (novaCrossTerm S u₁ x₁ W₁ u₂ x₂ W₂ - T) +
-        (r ^ 2) • (S.A.mulVec Z₂ * S.B.mulVec Z₂ - (u₂ • S.C.mulVec Z₂ + E₂)) := by
-  intro Z₁ Z₂ Z'
-  have hZ' : Z' = Z₁ + r • Z₂ := assembleZ_linearCombo r u₁ u₂ x₁ x₂ W₁ W₂
-  have hA : S.A.mulVec Z' = S.A.mulVec Z₁ + r • S.A.mulVec Z₂ := by
-    rw [hZ', Matrix.mulVec_add, Matrix.mulVec_smul]
-  have hB : S.B.mulVec Z' = S.B.mulVec Z₁ + r • S.B.mulVec Z₂ := by
-    rw [hZ', Matrix.mulVec_add, Matrix.mulVec_smul]
-  have hC : S.C.mulVec Z' = S.C.mulVec Z₁ + r • S.C.mulVec Z₂ := by
-    rw [hZ', Matrix.mulVec_add, Matrix.mulVec_smul]
-  rw [hA, hB, hC]
+        (r ^ 2) • relaxedResidual S u₂ x₂ W₂ E₂ := by
+  dsimp only [relaxedResidual]
+  have hZ' := assembleZ_linearCombo r u₁ u₂ x₁ x₂ W₁ W₂
+  rw [hZ', Matrix.mulVec_add, Matrix.mulVec_smul, Matrix.mulVec_add, Matrix.mulVec_smul,
+    Matrix.mulVec_add, Matrix.mulVec_smul]
   funext i
-  simp only [novaCrossTerm, Pi.add_apply, Pi.sub_apply, Pi.mul_apply, Pi.smul_apply, smul_eq_mul]
+  dsimp only [novaCrossTerm]
+  simp only [Pi.add_apply, Pi.sub_apply, Pi.mul_apply, Pi.smul_apply, smul_eq_mul]
   ring
 
 /-- **Completeness of Nova Folding**: folding any two satisfying
@@ -564,22 +593,22 @@ theorem nova_fold_complete {q m l n : ℕ} {G : Type*} [AddCommGroup G] [Module 
     (U₁ U₂ : CommittedRelaxedR1CS q G m l) (W₁ W₂ : RelaxedR1CSWitness q m n)
     (h₁ : U₁.IsSatisfied S ck W₁) (h₂ : U₂.IsSatisfied S ck W₂)
     (rT r : ZMod q) :
-    let T := novaCrossTerm S U₁.u U₁.x W₁.W U₂.u U₂.x W₂.W
-    let commT := vecPedersen ck.gE ck.h T rT
-    (novaFoldInstance U₁ U₂ commT r).IsSatisfied S ck (novaFoldWitness W₁ W₂ T rT r) := by
-  intro T commT
-  rcases h₁ with ⟨hE₁, hW₁, hR₁⟩
-  rcases h₂ with ⟨hE₂, hW₂, hR₂⟩
-  refine ⟨?_, ?_, ?_⟩
-  · simp only [novaFoldInstance, novaFoldWitness]
-    rw [vecPedersen_add, vecPedersen_add, vecPedersen_smul, vecPedersen_smul, hE₁, hE₂]
-  · simp only [novaFoldInstance, novaFoldWitness]
-    rw [vecPedersen_linearCombo, hW₁, hW₂]
-  · simp only [RelaxedR1CS.IsSatisfied, novaFoldInstance, novaFoldWitness]
-    apply sub_eq_zero.mp
-    rw [relaxed_fold_residual_expand S U₁.u U₂.u U₁.x U₂.x W₁.W W₂.W W₁.E T W₂.E r]
-    simp only [RelaxedR1CS.IsSatisfied] at hR₁ hR₂
-    rw [sub_eq_zero.mpr hR₁, sub_eq_zero.mpr hR₂, sub_self]
+    (novaFoldInstance U₁ U₂
+        (vecPedersen ck.gE ck.h (novaCrossTerm S U₁.u U₁.x W₁.W U₂.u U₂.x W₂.W) rT) r).IsSatisfied
+      S ck (novaFoldWitness W₁ W₂ (novaCrossTerm S U₁.u U₁.x W₁.W U₂.u U₂.x W₂.W) rT r) where
+  commE_eq := by
+    simp only [novaFoldInstance, novaFoldWitness]
+    rw [vecPedersen_add, vecPedersen_add, vecPedersen_smul, vecPedersen_smul,
+      h₁.commE_eq, h₂.commE_eq]
+  commW_eq := by
+    simp only [novaFoldInstance, novaFoldWitness]
+    rw [vecPedersen_linearCombo, h₁.commW_eq, h₂.commW_eq]
+  relaxed_sat := by
+    rw [← relaxedResidual_eq_zero_iff]
+    dsimp only [novaFoldInstance, novaFoldWitness]
+    rw [relaxed_fold_residual_expand]
+    rw [(relaxedResidual_eq_zero_iff ..).mpr h₁.relaxed_sat,
+      (relaxedResidual_eq_zero_iff ..).mpr h₂.relaxed_sat, sub_self]
     simp
 
 end NovaFoldingScheme
@@ -601,16 +630,19 @@ private def vandermonde2Inv {F : Type*} [Field F] (r₀ r₁ : F) : Matrix (Fin 
 private theorem vandermonde2Inv_mul {F : Type*} [Field F] {r₀ r₁ : F} (h01 : r₀ ≠ r₁) :
     vandermonde2Inv r₀ r₁ * vandermonde2 r₀ r₁ = 1 := by
   have hd : r₁ - r₀ ≠ 0 := sub_ne_zero.mpr h01.symm
-  ext i j; rw [Matrix.mul_apply, Fin.sum_univ_two]
+  ext i j
+  rw [Matrix.mul_apply, Fin.sum_univ_two]
   match i, j with
   | 0, 0 | 1, 1 =>
     rw [Matrix.one_apply_eq]
     simp only [vandermonde2Inv, vandermonde2, Matrix.cons_val_zero, Matrix.cons_val_one]
-    field_simp [hd]; ring
+    field_simp [hd]
+    ring
   | 0, 1 | 1, 0 =>
     rw [Matrix.one_apply_ne (by decide)]
     simp only [vandermonde2Inv, vandermonde2, Matrix.cons_val_zero, Matrix.cons_val_one]
-    field_simp [hd]; ring
+    field_simp [hd]
+    ring
 
 /-- Right inverse identity for `vandermonde2Inv` when `r₀ ≠ r₁`. -/
 private theorem mul_vandermonde2Inv {F : Type*} [Field F] {r₀ r₁ : F} (h01 : r₀ ≠ r₁) :
@@ -639,18 +671,21 @@ private theorem mul_vandermonde3Inv {F : Type*} [Field F] {r₀ r₁ r₂ : F}
     mul_ne_zero (sub_ne_zero.mpr h01.symm) (sub_ne_zero.mpr h12)
   have hd₂ : (r₂ - r₀) * (r₂ - r₁) ≠ 0 :=
     mul_ne_zero (sub_ne_zero.mpr h02.symm) (sub_ne_zero.mpr h12.symm)
-  ext i j; rw [Matrix.mul_apply, Fin.sum_univ_three]
+  ext i j
+  rw [Matrix.mul_apply, Fin.sum_univ_three]
   match i, j with
   | 0, 0 | 1, 1 | 2, 2 =>
     rw [Matrix.one_apply_eq]
     simp only [vandermonde3, vandermonde3Inv, Matrix.cons_val_zero, Matrix.cons_val_one,
       Matrix.cons_val]
-    field_simp [hd₀, hd₁, hd₂]; ring
+    field_simp [hd₀, hd₁, hd₂]
+    ring
   | 0, 1 | 0, 2 | 1, 0 | 1, 2 | 2, 0 | 2, 1 =>
     rw [Matrix.one_apply_ne (by decide)]
     simp only [vandermonde3, vandermonde3Inv, Matrix.cons_val_zero, Matrix.cons_val_one,
       Matrix.cons_val]
-    field_simp [hd₀, hd₁, hd₂]; ring
+    field_simp [hd₀, hd₁, hd₂]
+    ring
 
 /-- Left inverse identity `vandermonde3Inv * vandermonde3 = 1` for pairwise distinct nodes. -/
 private theorem vandermonde3Inv_mul {F : Type*} [Field F] {r₀ r₁ r₂ : F}
@@ -666,34 +701,46 @@ section Extraction
 
 variable {q m l n : ℕ} [Fact q.Prime]
 
+/-- Output of the `2 × 2` Vandermonde witness extractor: `(W₁, rW₁)` and `(W₂, rW₂)`. -/
+@[ext] private structure ExtractedW (q n : ℕ) where
+  W₁ : Fin n → ZMod q
+  rW₁ : ZMod q
+  W₂ : Fin n → ZMod q
+  rW₂ : ZMod q
+
+/-- Output of the `3 × 3` Vandermonde error-vector extractor: `(E₁, rE₁)`, `(T, rT)`, and
+`(E₂, rE₂)`. -/
+@[ext] private structure ExtractedE (q m : ℕ) where
+  E₁ : Fin m → ZMod q
+  rE₁ : ZMod q
+  T : Fin m → ZMod q
+  rT : ZMod q
+  E₂ : Fin m → ZMod q
+  rE₂ : ZMod q
+
 /-- Deterministic `2 × 2` Vandermonde witness extractor from two folded witnesses at distinct
-challenges `r₀, r₁ : ZMod q`, returning `((W₁, rW₁), (W₂, rW₂))`. -/
+challenges `r₀, r₁ : ZMod q`. -/
 private def novaExtractW (r₀ r₁ : ZMod q) (W'₀ W'₁ : RelaxedR1CSWitness q m n) :
-    ((Fin n → ZMod q) × ZMod q) × ((Fin n → ZMod q) × ZMod q) :=
+    ExtractedW q n :=
   let M := vandermonde2Inv r₀ r₁
-  let W₁ := M 0 0 • W'₀.W + M 0 1 • W'₁.W
-  let rW₁ := M 0 0 * W'₀.rW + M 0 1 * W'₁.rW
-  let W₂ := M 1 0 • W'₀.W + M 1 1 • W'₁.W
-  let rW₂ := M 1 0 * W'₀.rW + M 1 1 * W'₁.rW
-  ((W₁, rW₁), (W₂, rW₂))
+  { W₁ := M 0 0 • W'₀.W + M 0 1 • W'₁.W
+    rW₁ := M 0 0 * W'₀.rW + M 0 1 * W'₁.rW
+    W₂ := M 1 0 • W'₀.W + M 1 1 • W'₁.W
+    rW₂ := M 1 0 * W'₀.rW + M 1 1 * W'₁.rW }
 
 /-- Deterministic `3 × 3` Vandermonde error-vector extractor from three folded witnesses at
-pairwise distinct challenges `r₀, r₁, r₂ : ZMod q`, returning
-`((E₁, rE₁), (T, rT), (E₂, rE₂))`. -/
+pairwise distinct challenges `r₀, r₁, r₂ : ZMod q`. -/
 private def novaExtractE (r₀ r₁ r₂ : ZMod q) (W'₀ W'₁ W'₂ : RelaxedR1CSWitness q m n) :
-    ((Fin m → ZMod q) × ZMod q) ×
-      ((Fin m → ZMod q) × ZMod q) ×
-      ((Fin m → ZMod q) × ZMod q) :=
+    ExtractedE q m :=
   let M := vandermonde3Inv r₀ r₁ r₂
   let Evec : Fin 3 → Fin m → ZMod q := ![W'₀.E, W'₁.E, W'₂.E]
   let rEvec : Fin 3 → ZMod q := ![W'₀.rE, W'₁.rE, W'₂.rE]
-  let E₁ := ∑ j : Fin 3, M 0 j • Evec j
-  let rE₁ := ∑ j : Fin 3, M 0 j * rEvec j
-  let T := ∑ j : Fin 3, M 1 j • Evec j
-  let rT := ∑ j : Fin 3, M 1 j * rEvec j
-  let E₂ := ∑ j : Fin 3, M 2 j • Evec j
-  let rE₂ := ∑ j : Fin 3, M 2 j * rEvec j
-  ((E₁, rE₁), (T, rT), (E₂, rE₂))
+  { E₁ := ∑ j : Fin 3, M 0 j • Evec j
+    rE₁ := ∑ j : Fin 3, M 0 j * rEvec j
+    T := ∑ j : Fin 3, M 1 j • Evec j
+    rT := ∑ j : Fin 3, M 1 j * rEvec j
+    E₂ := ∑ j : Fin 3, M 2 j • Evec j
+    rE₂ := ∑ j : Fin 3, M 2 j * rEvec j }
 
 /-- Full deterministic 3-challenge extractor for Nova folding: inverts the `2 × 2` Vandermonde
 system for `(W₁, W₂)` and the `3 × 3` Vandermonde system for `(E₁, T, E₂)`. If the third witness
@@ -703,12 +750,19 @@ def novaExtractThreeChallenge (r₀ r₁ r₂ : ZMod q)
     (W'₀ W'₁ W'₂ : RelaxedR1CSWitness q m n) :
     (RelaxedR1CSWitness q m n × RelaxedR1CSWitness q m n × (Fin m → ZMod q) × ZMod q) ⊕
       DLRelation q m n :=
-  let ((W₁, rW₁), (W₂, rW₂)) := novaExtractW r₀ r₁ W'₀ W'₁
-  if W₁ + r₂ • W₂ = W'₂.W then
-    let ((E₁, rE₁), (T, rT), (E₂, rE₂)) := novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂
-    Sum.inl (⟨E₁, rE₁, W₁, rW₁⟩, ⟨E₂, rE₂, W₂, rW₂⟩, T, rT)
+  let w := novaExtractW r₀ r₁ W'₀ W'₁
+  if w.W₁ + r₂ • w.W₂ = W'₂.W then
+    let e := novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂
+    Sum.inl (⟨e.E₁, e.rE₁, w.W₁, w.rW₁⟩, ⟨e.E₂, e.rE₂, w.W₂, w.rW₂⟩, e.T, e.rT)
   else
-    Sum.inr ⟨(W₁ + r₂ • W₂) - W'₂.W, 0, (rW₁ + r₂ * rW₂) - W'₂.rW⟩
+    Sum.inr ⟨(w.W₁ + r₂ • w.W₂) - W'₂.W, 0, (w.rW₁ + r₂ * w.rW₂) - W'₂.rW⟩
+
+/-- Evaluations of `v₀ + r • v₁ + r ^ 2 • v₂` at three nodes `(r₀, r₁, r₂)`. -/
+private def quadEval {V : Type*} [AddCommGroup V] [Module (ZMod q) V]
+    (r₀ r₁ r₂ : ZMod q) (v₀ v₁ v₂ : V) : Fin 3 → V :=
+  ![v₀ + r₀ • v₁ + (r₀ ^ 2) • v₂,
+    v₀ + r₁ • v₁ + (r₁ ^ 2) • v₂,
+    v₀ + r₂ • v₁ + (r₂ ^ 2) • v₂]
 
 /-- Shared `2 × 2` Vandermonde linear-inversion helper for any `ZMod q`-module. -/
 private theorem vandermonde2_invert_pair {V : Type*} [AddCommGroup V] [Module (ZMod q) V]
@@ -722,47 +776,34 @@ private theorem vandermonde2_invert_pair {V : Type*} [AddCommGroup V] [Module (Z
       (vandermonde2Inv r₀ r₁ * vandermonde2 r₀ r₁) a 0 • v₁ +
         (vandermonde2Inv r₀ r₁ * vandermonde2 r₀ r₁) a 1 • v₂ := by
     rw [Matrix.mul_apply, Matrix.mul_apply, Fin.sum_univ_two, Fin.sum_univ_two]
-    simp only [vandermonde2, Matrix.cons_val_zero, Matrix.cons_val_one, mul_one,
-      smul_add, add_smul, smul_smul]
+    dsimp only [vandermonde2, Matrix.cons_val_zero, Matrix.cons_val_one]
+    simp only [mul_one, smul_add, add_smul, smul_smul]
     abel
-  have h0 := hrow 0; have h1 := hrow 1
-  rw [hM] at h0 h1
-  simp only [Matrix.one_apply_eq, Matrix.one_apply_ne (by decide : (0 : Fin 2) ≠ 1),
-    Matrix.one_apply_ne (by decide : (1 : Fin 2) ≠ 0), one_smul, zero_smul, add_zero,
-    zero_add] at h0 h1
-  exact ⟨h0, h1⟩
+  refine ⟨?_, ?_⟩
+  · simpa [hM, Matrix.one_apply] using hrow 0
+  · simpa [hM, Matrix.one_apply] using hrow 1
 
 /-- Shared `3 × 3` Vandermonde linear-inversion helper for any `ZMod q`-module. -/
 private theorem vandermonde3_invert_triple {V : Type*} [AddCommGroup V] [Module (ZMod q) V]
     {r₀ r₁ r₂ : ZMod q} (h01 : r₀ ≠ r₁) (h02 : r₀ ≠ r₂) (h12 : r₁ ≠ r₂) (v₀ v₁ v₂ : V) :
-    let vec : Fin 3 → V := ![v₀ + r₀ • v₁ + (r₀ ^ 2) • v₂,
-      v₀ + r₁ • v₁ + (r₁ ^ 2) • v₂, v₀ + r₂ • v₁ + (r₂ ^ 2) • v₂]
-    (∑ j : Fin 3, vandermonde3Inv r₀ r₁ r₂ 0 j • vec j) = v₀ ∧
-      (∑ j : Fin 3, vandermonde3Inv r₀ r₁ r₂ 1 j • vec j) = v₁ ∧
-      (∑ j : Fin 3, vandermonde3Inv r₀ r₁ r₂ 2 j • vec j) = v₂ := by
+    (∑ j : Fin 3, vandermonde3Inv r₀ r₁ r₂ 0 j • quadEval r₀ r₁ r₂ v₀ v₁ v₂ j) = v₀ ∧
+      (∑ j : Fin 3, vandermonde3Inv r₀ r₁ r₂ 1 j • quadEval r₀ r₁ r₂ v₀ v₁ v₂ j) = v₁ ∧
+      (∑ j : Fin 3, vandermonde3Inv r₀ r₁ r₂ 2 j • quadEval r₀ r₁ r₂ v₀ v₁ v₂ j) = v₂ := by
   have hM := vandermonde3Inv_mul h01 h02 h12
-  let vec : Fin 3 → V := ![v₀ + r₀ • v₁ + (r₀ ^ 2) • v₂,
-    v₀ + r₁ • v₁ + (r₁ ^ 2) • v₂, v₀ + r₂ • v₁ + (r₂ ^ 2) • v₂]
   have hrow (a : Fin 3) :
-      (∑ j : Fin 3, vandermonde3Inv r₀ r₁ r₂ a j • vec j) =
+      (∑ j : Fin 3, vandermonde3Inv r₀ r₁ r₂ a j • quadEval r₀ r₁ r₂ v₀ v₁ v₂ j) =
         (vandermonde3Inv r₀ r₁ r₂ * vandermonde3 r₀ r₁ r₂) a 0 • v₀ +
         (vandermonde3Inv r₀ r₁ r₂ * vandermonde3 r₀ r₁ r₂) a 1 • v₁ +
         (vandermonde3Inv r₀ r₁ r₂ * vandermonde3 r₀ r₁ r₂) a 2 • v₂ := by
     rw [Matrix.mul_apply, Matrix.mul_apply, Matrix.mul_apply,
       Fin.sum_univ_three, Fin.sum_univ_three, Fin.sum_univ_three, Fin.sum_univ_three]
-    simp only [vec, vandermonde3, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val,
-      mul_one, smul_add, add_smul, smul_smul]
+    simp only [quadEval, vandermonde3, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+    simp only [mul_one, smul_add, add_smul, smul_smul]
     abel
-  have h0 := hrow 0; have h1 := hrow 1; have h2 := hrow 2
-  rw [hM] at h0 h1 h2
-  simp only [Matrix.one_apply_eq, Matrix.one_apply_ne (by decide : (0 : Fin 3) ≠ 1),
-    Matrix.one_apply_ne (by decide : (0 : Fin 3) ≠ 2),
-    Matrix.one_apply_ne (by decide : (1 : Fin 3) ≠ 0),
-    Matrix.one_apply_ne (by decide : (1 : Fin 3) ≠ 2),
-    Matrix.one_apply_ne (by decide : (2 : Fin 3) ≠ 0),
-    Matrix.one_apply_ne (by decide : (2 : Fin 3) ≠ 1),
-    one_smul, zero_smul, add_zero, zero_add] at h0 h1 h2
-  exact ⟨h0, h1, h2⟩
+  refine ⟨?_, ?_, ?_⟩
+  · simpa [hM, Matrix.one_apply] using hrow 0
+  · simpa [hM, Matrix.one_apply] using hrow 1
+  · simpa [hM, Matrix.one_apply] using hrow 2
 
 /-- `novaExtractW` recovers exact Pedersen openings to `U₁.commW` and `U₂.commW` from any two
 folded witness openings at distinct challenges `r₀ ≠ r₁`. -/
@@ -771,8 +812,9 @@ private theorem novaExtractW_commitments {G : Type*} [AddCommGroup G] [Module (Z
     (W'₀ W'₁ : RelaxedR1CSWitness q m n)
     (hc₀ : vecPedersen gW h W'₀.W W'₀.rW = commW₁ + r₀ • commW₂)
     (hc₁ : vecPedersen gW h W'₁.W W'₁.rW = commW₁ + r₁ • commW₂) :
-    let ((W₁, rW₁), (W₂, rW₂)) := novaExtractW r₀ r₁ W'₀ W'₁
-    vecPedersen gW h W₁ rW₁ = commW₁ ∧ vecPedersen gW h W₂ rW₂ = commW₂ := by
+    vecPedersen gW h (novaExtractW r₀ r₁ W'₀ W'₁).W₁ (novaExtractW r₀ r₁ W'₀ W'₁).rW₁ = commW₁ ∧
+      vecPedersen gW h (novaExtractW r₀ r₁ W'₀ W'₁).W₂ (novaExtractW r₀ r₁ W'₀ W'₁).rW₂ =
+        commW₂ := by
   have ⟨h0, h1⟩ := vandermonde2_invert_pair h01 commW₁ commW₂
   dsimp only [novaExtractW]
   refine ⟨?_, ?_⟩
@@ -782,8 +824,8 @@ private theorem novaExtractW_commitments {G : Type*} [AddCommGroup G] [Module (Z
 /-- `novaExtractW` reconstructs both `W'₀.W` and `W'₁.W` as `W₁ + r_k • W₂`. -/
 private theorem novaExtractW_reconstruct {r₀ r₁ : ZMod q} (h01 : r₀ ≠ r₁)
     (W'₀ W'₁ : RelaxedR1CSWitness q m n) :
-    let ((W₁, _), (W₂, _)) := novaExtractW r₀ r₁ W'₀ W'₁
-    W₁ + r₀ • W₂ = W'₀.W ∧ W₁ + r₁ • W₂ = W'₁.W := by
+    (novaExtractW r₀ r₁ W'₀ W'₁).W₁ + r₀ • (novaExtractW r₀ r₁ W'₀ W'₁).W₂ = W'₀.W ∧
+      (novaExtractW r₀ r₁ W'₀ W'₁).W₁ + r₁ • (novaExtractW r₀ r₁ W'₀ W'₁).W₂ = W'₁.W := by
   have hM := mul_vandermonde2Inv h01
   have hcol (k : Fin 2) (r : ZMod q) (hr : vandermonde2 r₀ r₁ k 1 = r) :
       (vandermonde2Inv r₀ r₁ 0 0 • W'₀.W + vandermonde2Inv r₀ r₁ 0 1 • W'₁.W) +
@@ -792,15 +834,13 @@ private theorem novaExtractW_reconstruct {r₀ r₁ : ZMod q} (h01 : r₀ ≠ r�
         (vandermonde2 r₀ r₁ * vandermonde2Inv r₀ r₁) k 1 • W'₁.W := by
     have hk0 : vandermonde2 r₀ r₁ k 0 = 1 := by fin_cases k <;> rfl
     funext i
-    simp only [Matrix.mul_apply, Fin.sum_univ_two, hk0, hr, one_mul, Pi.add_apply,
-      Pi.smul_apply, smul_eq_mul]
+    rw [Matrix.mul_apply, Matrix.mul_apply, Fin.sum_univ_two, Fin.sum_univ_two, hk0, hr]
+    simp only [one_mul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
     ring
-  have h0 := hcol 0 r₀ rfl; have h1 := hcol 1 r₁ rfl
-  rw [hM] at h0 h1
-  simp only [Matrix.one_apply_eq, Matrix.one_apply_ne (by decide : (0 : Fin 2) ≠ 1),
-    Matrix.one_apply_ne (by decide : (1 : Fin 2) ≠ 0), one_smul, zero_smul, add_zero,
-    zero_add] at h0 h1
-  exact ⟨h0, h1⟩
+  dsimp only [novaExtractW]
+  refine ⟨?_, ?_⟩
+  · simpa [hM, Matrix.one_apply] using hcol 0 r₀ rfl
+  · simpa [hM, Matrix.one_apply] using hcol 1 r₁ rfl
 
 /-- `novaExtractE` recovers exact Pedersen openings to `U₁.commE`, `commT`, and `U₂.commE` from
 three folded error openings at pairwise distinct challenges `r₀, r₁, r₂`. -/
@@ -811,52 +851,52 @@ private theorem novaExtractE_commitments {G : Type*} [AddCommGroup G] [Module (Z
     (hc₀ : vecPedersen gE h W'₀.E W'₀.rE = commE₁ + r₀ • commT + (r₀ ^ 2) • commE₂)
     (hc₁ : vecPedersen gE h W'₁.E W'₁.rE = commE₁ + r₁ • commT + (r₁ ^ 2) • commE₂)
     (hc₂ : vecPedersen gE h W'₂.E W'₂.rE = commE₁ + r₂ • commT + (r₂ ^ 2) • commE₂) :
-    let ((E₁, rE₁), (T, rT), (E₂, rE₂)) := novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂
-    vecPedersen gE h E₁ rE₁ = commE₁ ∧
-      vecPedersen gE h T rT = commT ∧
-      vecPedersen gE h E₂ rE₂ = commE₂ := by
+    vecPedersen gE h (novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂).E₁
+        (novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂).rE₁ = commE₁ ∧
+      vecPedersen gE h (novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂).T
+          (novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂).rT = commT ∧
+      vecPedersen gE h (novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂).E₂
+          (novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂).rE₂ = commE₂ := by
   have ⟨h0, h1, h2⟩ := vandermonde3_invert_triple h01 h02 h12 commE₁ commT commE₂
   have heq (j : Fin 3) :
       vecPedersen gE h (![W'₀.E, W'₁.E, W'₂.E] j) (![W'₀.rE, W'₁.rE, W'₂.rE] j) =
-        ![commE₁ + r₀ • commT + (r₀ ^ 2) • commE₂,
-          commE₁ + r₁ • commT + (r₁ ^ 2) • commE₂,
-          commE₁ + r₂ • commT + (r₂ ^ 2) • commE₂] j := by
-    fin_cases j <;> simp [hc₀, hc₁, hc₂]
+        quadEval r₀ r₁ r₂ commE₁ commT commE₂ j := by
+    fin_cases j <;> simp [quadEval, hc₀, hc₁, hc₂]
   dsimp only [novaExtractE]
-  refine ⟨?_, ?_, ?_⟩
-  · rw [vecPedersen_finset_sum]; simp only [vecPedersen_smul, heq]; exact h0
-  · rw [vecPedersen_finset_sum]; simp only [vecPedersen_smul, heq]; exact h1
-  · rw [vecPedersen_finset_sum]; simp only [vecPedersen_smul, heq]; exact h2
+  refine ⟨?_, ?_, ?_⟩ <;>
+    rw [vecPedersen_finset_sum] <;>
+    simp only [vecPedersen_smul, heq]
+  exacts [h0, h1, h2]
 
 /-- `novaExtractE` reconstructs all three folded error vectors `W'₀.E`, `W'₁.E`, `W'₂.E` as
 `E₁ + r_k • T + (r_k ^ 2) • E₂`. -/
 private theorem novaExtractE_reconstruct {r₀ r₁ r₂ : ZMod q}
     (h01 : r₀ ≠ r₁) (h02 : r₀ ≠ r₂) (h12 : r₁ ≠ r₂)
     (W'₀ W'₁ W'₂ : RelaxedR1CSWitness q m n) :
-    let ((E₁, _), (T, _), (E₂, _)) := novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂
-    E₁ + r₀ • T + (r₀ ^ 2) • E₂ = W'₀.E ∧
-      E₁ + r₁ • T + (r₁ ^ 2) • E₂ = W'₁.E ∧
-      E₁ + r₂ • T + (r₂ ^ 2) • E₂ = W'₂.E := by
+    (novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂).E₁ + r₀ • (novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂).T +
+        (r₀ ^ 2) • (novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂).E₂ = W'₀.E ∧
+      (novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂).E₁ + r₁ • (novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂).T +
+        (r₁ ^ 2) • (novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂).E₂ = W'₁.E ∧
+      (novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂).E₁ + r₂ • (novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂).T +
+        (r₂ ^ 2) • (novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂).E₂ = W'₂.E := by
   have hM := mul_vandermonde3Inv h01 h02 h12
-  let M := vandermonde3Inv r₀ r₁ r₂
   let Evec : Fin 3 → Fin m → ZMod q := ![W'₀.E, W'₁.E, W'₂.E]
+  -- Evaluate each row of `V * V⁻¹` coordinatewise on `Evec`.
   have hpt (k : Fin 3) :
-      (∑ j : Fin 3, M 0 j • Evec j) +
-        vandermonde3 r₀ r₁ r₂ k 1 • (∑ j : Fin 3, M 1 j • Evec j) +
-        vandermonde3 r₀ r₁ r₂ k 2 • (∑ j : Fin 3, M 2 j • Evec j) = Evec k := by
+      (∑ j : Fin 3, vandermonde3Inv r₀ r₁ r₂ 0 j • Evec j) +
+        vandermonde3 r₀ r₁ r₂ k 1 • (∑ j : Fin 3, vandermonde3Inv r₀ r₁ r₂ 1 j • Evec j) +
+        vandermonde3 r₀ r₁ r₂ k 2 • (∑ j : Fin 3, vandermonde3Inv r₀ r₁ r₂ 2 j • Evec j) =
+      Evec k := by
     have hk0 : vandermonde3 r₀ r₁ r₂ k 0 = 1 := by fin_cases k <;> rfl
     funext i
-    have hsum :
-        (∑ j : Fin 3, M 0 j * Evec j i) +
-          vandermonde3 r₀ r₁ r₂ k 1 * (∑ j : Fin 3, M 1 j * Evec j i) +
-          vandermonde3 r₀ r₁ r₂ k 2 * (∑ j : Fin 3, M 2 j * Evec j i) =
-        ∑ j : Fin 3, (vandermonde3 r₀ r₁ r₂ * M) k j * Evec j i := by
-      simp only [Matrix.mul_apply, Fin.sum_univ_three, hk0, one_mul]
-      ring
-    have heval : (∑ j : Fin 3, (vandermonde3 r₀ r₁ r₂ * M) k j * Evec j i) = Evec k i := by
-      rw [show vandermonde3 r₀ r₁ r₂ * M = 1 from hM]
-      simp [Matrix.one_apply]
-    simpa only [Pi.add_apply, Pi.smul_apply, Finset.sum_apply, smul_eq_mul] using hsum.trans heval
+    simp only [Pi.add_apply, Pi.smul_apply, Finset.sum_apply, smul_eq_mul]
+    calc
+      _ = ∑ j : Fin 3, (vandermonde3 r₀ r₁ r₂ * vandermonde3Inv r₀ r₁ r₂) k j * Evec j i := by
+        simp only [Matrix.mul_apply, Fin.sum_univ_three, hk0, one_mul]
+        ring
+      _ = Evec k i := by
+        rw [hM]
+        simp [Matrix.one_apply]
   exact ⟨hpt 0, hpt 1, hpt 2⟩
 
 /-- Exact round-trip recovery: running `novaExtractThreeChallenge` on three honestly folded
@@ -873,12 +913,12 @@ theorem novaExtractThreeChallenge_novaFoldWitness {r₀ r₁ r₂ : ZMod q}
   have ⟨h0rE, h1rE, h2rE⟩ := vandermonde3_invert_triple h01 h02 h12 W₁.rE rT W₂.rE
   simp only [smul_eq_mul] at h0rW h1rW h0rE h1rE h2rE
   have hW_eq : novaExtractW r₀ r₁ (novaFoldWitness W₁ W₂ T rT r₀)
-      (novaFoldWitness W₁ W₂ T rT r₁) = ((W₁.W, W₁.rW), (W₂.W, W₂.rW)) :=
-    Prod.ext (Prod.ext h0W h0rW) (Prod.ext h1W h1rW)
+      (novaFoldWitness W₁ W₂ T rT r₁) = ⟨W₁.W, W₁.rW, W₂.W, W₂.rW⟩ :=
+    ExtractedW.ext h0W h0rW h1W h1rW
   have hE_eq : novaExtractE r₀ r₁ r₂ (novaFoldWitness W₁ W₂ T rT r₀)
       (novaFoldWitness W₁ W₂ T rT r₁) (novaFoldWitness W₁ W₂ T rT r₂) =
-      ((W₁.E, W₁.rE), (T, rT), (W₂.E, W₂.rE)) :=
-    Prod.ext (Prod.ext h0E h0rE) (Prod.ext (Prod.ext h1E h1rE) (Prod.ext h2E h2rE))
+      ⟨W₁.E, W₁.rE, T, rT, W₂.E, W₂.rE⟩ :=
+    ExtractedE.ext h0E h0rE h1E h1rE h2E h2rE
   unfold novaExtractThreeChallenge
   rw [hW_eq, hE_eq]
   simp only [novaFoldWitness, ↓reduceIte]
@@ -896,8 +936,8 @@ theorem novaExtractThreeChallenge_eq_inr_of_foldWitness_ne {r₀ r₁ r₂ : ZMo
   have ⟨h0rW, h1rW⟩ := vandermonde2_invert_pair h01 W₁.rW W₂.rW
   simp only [smul_eq_mul] at h0rW h1rW
   have hW_eq : novaExtractW r₀ r₁ (novaFoldWitness W₁ W₂ T rT r₀)
-      (novaFoldWitness W₁ W₂ T rT r₁) = ((W₁.W, W₁.rW), (W₂.W, W₂.rW)) :=
-    Prod.ext (Prod.ext h0W h0rW) (Prod.ext h1W h1rW)
+      (novaFoldWitness W₁ W₂ T rT r₁) = ⟨W₁.W, W₁.rW, W₂.W, W₂.rW⟩ :=
+    ExtractedW.ext h0W h0rW h1W h1rW
   unfold novaExtractThreeChallenge
   rw [hW_eq]
   simp only [hne, ↓reduceIte]
@@ -909,16 +949,11 @@ private theorem fold_residual_zero_of_sat {S : R1CSInstance (ZMod q) m l n}
     {E₁ T E₂ : Fin m → ZMod q} {r : ZMod q} {W' : RelaxedR1CSWitness q m n}
     (hWeq : W₁ + r • W₂ = W'.W) (hEeq : E₁ + r • T + (r ^ 2) • E₂ = W'.E)
     (hR : RelaxedR1CS.IsSatisfied S ⟨W'.E, u₁ + r * u₂, x₁ + r • x₂⟩ W'.W) :
-    (S.A.mulVec (assembleZ u₁ x₁ W₁) * S.B.mulVec (assembleZ u₁ x₁ W₁) -
-        (u₁ • S.C.mulVec (assembleZ u₁ x₁ W₁) + E₁)) +
+    relaxedResidual S u₁ x₁ W₁ E₁ +
       r • (novaCrossTerm S u₁ x₁ W₁ u₂ x₂ W₂ - T) +
-      (r ^ 2) • (S.A.mulVec (assembleZ u₂ x₂ W₂) * S.B.mulVec (assembleZ u₂ x₂ W₂) -
-        (u₂ • S.C.mulVec (assembleZ u₂ x₂ W₂) + E₂)) = 0 := by
-  have hexp := relaxed_fold_residual_expand S u₁ u₂ x₁ x₂ W₁ W₂ E₁ T E₂ r
-  dsimp only at hexp
-  simp only [RelaxedR1CS.IsSatisfied] at hR
-  rw [hWeq, hEeq, sub_eq_zero.mpr hR] at hexp
-  exact hexp.symm
+      (r ^ 2) • relaxedResidual S u₂ x₂ W₂ E₂ = 0 := by
+  rw [← relaxed_fold_residual_expand, hWeq, hEeq]
+  exact (relaxedResidual_eq_zero_iff ..).mpr hR
 
 /-- **Nova 3-Special Soundness / Deterministic Extraction**:
 given three pairwise distinct challenges `r₀, r₁, r₂ : ZMod q` and three satisfying folded
@@ -938,42 +973,41 @@ theorem nova_fold_threeChallenge_extract {G : Type*} [AddCommGroup G] [Module (Z
       U₁.IsSatisfied S ck W₁ ∧ U₂.IsSatisfied S ck W₂ ∧
         T = novaCrossTerm S U₁.u U₁.x W₁.W U₂.u U₂.x W₂.W ∧ vecPedersen ck.gE ck.h T rT = commT
     | Sum.inr rel => IsNontrivialDLRelation ck rel ∧ rel.aW ≠ 0 ∧ rel.aE = 0 := by
-  rcases hsat₀ with ⟨hE₀, hW₀, hR₀⟩
-  rcases hsat₁ with ⟨hE₁, hW₁, hR₁⟩
-  rcases hsat₂ with ⟨hE₂, hW₂, hR₂⟩
-  have hWcomm := novaExtractW_commitments ck.gW ck.h U₁.commW U₂.commW h01 W'₀ W'₁ hW₀ hW₁
-  have hWrec := novaExtractW_reconstruct h01 W'₀ W'₁
-  unfold novaExtractThreeChallenge; dsimp only
-  set wPair := novaExtractW r₀ r₁ W'₀ W'₁; rcases wPair with ⟨⟨W₁, rW₁⟩, ⟨W₂, rW₂⟩⟩
-  dsimp only at hWcomm hWrec ⊢
-  by_cases hW2eq : W₁ + r₂ • W₂ = W'₂.W
-  · simp only [hW2eq, ↓reduceIte]
-    have hEcomm := novaExtractE_commitments ck.gE ck.h U₁.commE commT U₂.commE h01 h02 h12
-      W'₀ W'₁ W'₂ hE₀ hE₁ hE₂
-    have hErec := novaExtractE_reconstruct h01 h02 h12 W'₀ W'₁ W'₂
-    set eTriple := novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂
-    rcases eTriple with ⟨⟨E₁, rE₁⟩, ⟨T, rT⟩, ⟨E₂, rE₂⟩⟩
-    dsimp only at hEcomm hErec ⊢
-    have hz₀ := fold_residual_zero_of_sat hWrec.1 hErec.1 hR₀
-    have hz₁ := fold_residual_zero_of_sat hWrec.2 hErec.2.1 hR₁
-    have hz₂ := fold_residual_zero_of_sat hW2eq hErec.2.2 hR₂
-    have hinv := vandermonde3_invert_triple h01 h02 h12
-      (S.A.mulVec (assembleZ U₁.u U₁.x W₁) * S.B.mulVec (assembleZ U₁.u U₁.x W₁) -
-        (U₁.u • S.C.mulVec (assembleZ U₁.u U₁.x W₁) + E₁))
-      (novaCrossTerm S U₁.u U₁.x W₁ U₂.u U₂.x W₂ - T)
-      (S.A.mulVec (assembleZ U₂.u U₂.x W₂) * S.B.mulVec (assembleZ U₂.u U₂.x W₂) -
-        (U₂.u • S.C.mulVec (assembleZ U₂.u U₂.x W₂) + E₂))
-    dsimp only at hinv
-    simp only [Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val,
-      hz₀, hz₁, hz₂, smul_zero, add_zero] at hinv
-    exact ⟨⟨hEcomm.1, hWcomm.1, sub_eq_zero.mp hinv.1.symm⟩,
-      ⟨hEcomm.2.2, hWcomm.2, sub_eq_zero.mp hinv.2.2.symm⟩,
-      (sub_eq_zero.mp hinv.2.1.symm).symm, hEcomm.2.1⟩
-  · simp only [hW2eq, ↓reduceIte]
-    simp only [novaFoldInstance] at hW₂
-    have hcoll : vecPedersen ck.gW ck.h (W₁ + r₂ • W₂) (rW₁ + r₂ * rW₂) =
+  -- Step 1: Invert the `2 × 2` Vandermonde system on `(r₀, r₁)` for `(W₁, W₂)`.
+  obtain ⟨hWcomm₁, hWcomm₂⟩ := novaExtractW_commitments ck.gW ck.h U₁.commW U₂.commW h01
+    W'₀ W'₁ hsat₀.commW_eq hsat₁.commW_eq
+  obtain ⟨hWrec₀, hWrec₁⟩ := novaExtractW_reconstruct h01 W'₀ W'₁
+  unfold novaExtractThreeChallenge
+  set w := novaExtractW r₀ r₁ W'₀ W'₁
+  by_cases hW2eq : w.W₁ + r₂ • w.W₂ = W'₂.W
+  · -- Step 2 (consistent witness): invert the `3 × 3` system for `(E₁, T, E₂)` and residuals.
+    simp only [hW2eq, ↓reduceIte]
+    obtain ⟨hEcomm₁, hEcommT, hEcomm₂⟩ := novaExtractE_commitments ck.gE ck.h U₁.commE commT
+      U₂.commE h01 h02 h12 W'₀ W'₁ W'₂ hsat₀.commE_eq hsat₁.commE_eq hsat₂.commE_eq
+    obtain ⟨hErec₀, hErec₁, hErec₂⟩ := novaExtractE_reconstruct h01 h02 h12 W'₀ W'₁ W'₂
+    set e := novaExtractE r₀ r₁ r₂ W'₀ W'₁ W'₂
+    have hz₀ := fold_residual_zero_of_sat hWrec₀ hErec₀ hsat₀.relaxed_sat
+    have hz₁ := fold_residual_zero_of_sat hWrec₁ hErec₁ hsat₁.relaxed_sat
+    have hz₂ := fold_residual_zero_of_sat hW2eq hErec₂ hsat₂.relaxed_sat
+    have hquad (j : Fin 3) :
+        quadEval r₀ r₁ r₂ (relaxedResidual S U₁.u U₁.x w.W₁ e.E₁)
+            (novaCrossTerm S U₁.u U₁.x w.W₁ U₂.u U₂.x w.W₂ - e.T)
+            (relaxedResidual S U₂.u U₂.x w.W₂ e.E₂) j = 0 := by
+      fin_cases j <;> simp [quadEval, hz₀, hz₁, hz₂]
+    obtain ⟨hR₁, hT, hR₂⟩ := vandermonde3_invert_triple h01 h02 h12
+      (relaxedResidual S U₁.u U₁.x w.W₁ e.E₁)
+      (novaCrossTerm S U₁.u U₁.x w.W₁ U₂.u U₂.x w.W₂ - e.T)
+      (relaxedResidual S U₂.u U₂.x w.W₂ e.E₂)
+    simp only [hquad, smul_zero, Finset.sum_const_zero] at hR₁ hT hR₂
+    exact ⟨⟨hEcomm₁, hWcomm₁, (relaxedResidual_eq_zero_iff ..).mp hR₁.symm⟩,
+      ⟨hEcomm₂, hWcomm₂, (relaxedResidual_eq_zero_iff ..).mp hR₂.symm⟩,
+      (sub_eq_zero.mp hT.symm).symm, hEcommT⟩
+  · -- Step 3 (inconsistent witness): the third commitment yields a `gW` collision.
+    simp only [hW2eq, ↓reduceIte]
+    have hcoll : vecPedersen ck.gW ck.h (w.W₁ + r₂ • w.W₂) (w.rW₁ + r₂ * w.rW₂) =
         vecPedersen ck.gW ck.h W'₂.W W'₂.rW := by
-      rw [vecPedersen_linearCombo, hWcomm.1, hWcomm.2, hW₂]
+      rw [vecPedersen_linearCombo, hWcomm₁, hWcomm₂, hsat₂.commW_eq]
+      rfl
     exact ⟨isNontrivialDLRelation_of_gW_collision ck hW2eq hcoll, sub_ne_zero.mpr hW2eq, trivial⟩
 
 /-- Deterministic 3-challenge extractor specialized to folding a running accumulator `U₁` with a
@@ -1006,17 +1040,20 @@ theorem nova_fold_threeChallenge_extract_standard {G : Type*} [AddCommGroup G] [
     h01 h02 h12 W'₀ W'₁ W'₂ hsat₀ hsat₁ hsat₂
   unfold novaExtractThreeChallengeStandard
   cases hres : novaExtractThreeChallenge r₀ r₁ r₂ W'₀ W'₁ W'₂ with
-  | inr rel => rw [hres] at hext; exact hext.1
+  | inr rel =>
+    rw [hres] at hext
+    exact hext.1
   | inl out =>
     rcases out with ⟨W₁, W₂, T, rT⟩
     rw [hres] at hext
     rcases hext with ⟨hU₁, ⟨hE₂, hW₂, hR₂⟩, -, -⟩
     by_cases hE0 : W₂.E = 0
-    · simp only [hE0, ↓reduceIte]
+    · -- Zero error vector means `W₂` directly witnesses the standard R1CS instance.
+      simp only [hE0, ↓reduceIte]
       refine ⟨hU₁, hW₂, ?_⟩
-      simpa only [RelaxedR1CS.IsSatisfied, R1CSInstance.IsSatisfied, toCommittedRelaxed,
-        hE0, one_smul, add_zero] using hR₂
-    · simp only [hE0, ↓reduceIte]
+      simpa [RelaxedR1CS.IsSatisfied, R1CSInstance.IsSatisfied, toCommittedRelaxed, hE0] using hR₂
+    · -- Nonzero error vector opening `commE₂ = 0` yields a `gE` collision.
+      simp only [hE0, ↓reduceIte]
       have hcoll : vecPedersen ck.gE ck.h W₂.E W₂.rE =
           vecPedersen ck.gE ck.h (0 : Fin m → ZMod q) 0 := by
         simpa only [toCommittedRelaxed, vecPedersen_zero] using hE₂
@@ -1046,6 +1083,7 @@ theorem nova_fold_accepting_card_le_two_of_gW_binding {G : Type*} [AddCommGroup 
     (P : ZMod q → RelaxedR1CSWitness q m n) :
     (Finset.univ.filter fun r : ZMod q =>
       (novaFoldInstance U₁ U₂ commT r).IsSatisfied S ck (P r)).card ≤ 2 := by
+  -- Assume at least three accepting challenges exist and pick a 3-element subset `{r₀, r₁, r₂}`.
   let S_acc := Finset.univ.filter fun r : ZMod q =>
     (novaFoldInstance U₁ U₂ commT r).IsSatisfied S ck (P r)
   change S_acc.card ≤ 2
@@ -1060,6 +1098,8 @@ theorem nova_fold_accepting_card_le_two_of_gW_binding {G : Type*} [AddCommGroup 
     (Finset.mem_filter.mp (ht (by simp))).2
   have hr₂ : (novaFoldInstance U₁ U₂ commT r₂).IsSatisfied S ck (P r₂) :=
     (Finset.mem_filter.mp (ht (by simp))).2
+  -- Run the 3-challenge extractor: `gW`-binding rules out the collision branch and `hunsat` rules
+  -- out the witness branch.
   have hext := nova_fold_threeChallenge_extract S ck U₁ U₂ commT h01 h02 h12
     (P r₀) (P r₁) (P r₂) hr₀ hr₁ hr₂
   cases hres : novaExtractThreeChallenge r₀ r₁ r₂ (P r₀) (P r₁) (P r₂) with
@@ -1068,17 +1108,17 @@ theorem nova_fold_accepting_card_le_two_of_gW_binding {G : Type*} [AddCommGroup 
     rcases hext with ⟨hrel, haW, haE⟩
     have hcomm : vecPedersen ck.gW ck.h rel.aW rel.b =
         vecPedersen ck.gW ck.h (0 : Fin n → ZMod q) (0 : ZMod q) := by
-      have h0 := hrel.1
+      have h0 := hrel.sum_eq_zero
       rw [haE] at h0
-      simpa only [vecPedersen, vecPedersen_zero, Pi.zero_apply, zero_smul,
-        Finset.sum_const_zero, add_zero] using h0
+      simpa [vecPedersen] using h0
     exact haW (hgW rel.aW 0 rel.b 0 hcomm)
   | inl out =>
     rcases out with ⟨W₁, W₂, _, _⟩
     rw [hres] at hext
+    obtain ⟨hU₁, hU₂, -, -⟩ := hext
     rcases hunsat with h1 | h2
-    · exact h1 ⟨W₁, hext.1⟩
-    · exact h2 ⟨W₂, hext.2.1⟩
+    · exact h1 ⟨W₁, hU₁⟩
+    · exact h2 ⟨W₂, hU₂⟩
 
 /-- **Information-Theoretic Soundness Error `≤ 2 / q` under `gW`-Binding**:
 information-theoretic perfectly-binding-key step (not computational soundness in prime-order
@@ -1237,8 +1277,8 @@ standard R1CS steps produces a single satisfying committed relaxed R1CS accumula
 theorem nova_ivc_from_trivial_invariant (S : R1CSInstance (ZMod q) m l n)
     (ck : NovaCommitmentKey q G m n) (steps : List (NovaIVCStep q l n))
     (hsteps : ∀ st ∈ steps, S.IsSatisfied st.x st.W) :
-    let final := novaIVCFold S ck (novaTrivialInstance, novaTrivialWitness) steps
-    final.1.IsSatisfied S ck final.2 :=
+    (novaIVCFold S ck (novaTrivialInstance, novaTrivialWitness) steps).1.IsSatisfied S ck
+      (novaIVCFold S ck (novaTrivialInstance, novaTrivialWitness) steps).2 :=
   nova_ivc_step_invariant S ck (novaTrivialInstance, novaTrivialWitness) steps
     (novaTrivial_isSatisfied S ck) hsteps
 
@@ -1258,7 +1298,6 @@ theorem novaIVCFold_fst_eq_verifierFold (S : R1CSInstance (ZMod q) m l n)
       novaIVCVerifierStep, novaIVCFoldStep] using ih (novaIVCFoldStep S ck acc st)
 
 end IVCInvariant
-
 
 end Cslib.Crypto.Protocols.NovaFolding
 
