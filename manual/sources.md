@@ -980,7 +980,7 @@ Boaz Barak and Mohammad Mahmoody-Ghidary.
 *Advances in Cryptology -- CRYPTO 2009*, Lecture Notes in Computer Science 5677, Springer, 374–390, 2009 (bibliography key `BarakMahmoody2009`).
 DOI: [10.1007/978-3-642-03356-8_22](https://doi.org/10.1007/978-3-642-03356-8_22); OpenAlex `W2100993438`.
 Bibliographic metadata only (`references.bib`); the paper was not inspected locally and no numbered result is claimed.
-Cited by [OracleLog.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/OracleLog.lean), [Model.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Model.lean), [AdaptiveEve.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/AdaptiveEve.lean), [HeavyQuery.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/HeavyQuery.lean), and [TwoTurnAttack.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/TwoTurnAttack.lean).
+Cited by [OracleLog.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/OracleLog.lean), [Model.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Model.lean), [AdaptiveEve.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/AdaptiveEve.lean), [HeavyQuery.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/HeavyQuery.lean), [TwoTurnAttack.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/TwoTurnAttack.lean), and [BipartiteGraph.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BipartiteGraph.lean).
 
 <a id="barany1982"></a>
 ## barany1982
@@ -6389,7 +6389,7 @@ Dylan King, Van Magnan, and Cory Palmer.
 Checked the definition on page 1, Theorem 1 on page 2, the witness matrices on page 3, and Problem 6 on page 5 of arXiv:2609.23891v1.
 Theorem 1 gives the bound `exp(√(ab))` for local set sizes at most `a` and `b`.
 Problem 6 asks for an exponential base strictly below `e` when both bounds are `n`.
-[LocalInequality.lean](../CslibFrontier/Computability/Communication/Nondeterministic/LocalInequality.lean) gives an original weighted projection argument and a finite bound with base `√(5e/2)`.
+[LocalInequality.lean](../CslibFrontier/Computability/Communication/Nondeterministic/LocalInequality.lean) gives an original argument averaging nested projections and proves the finite bound `m³ ≤ 2^(4n)`.
 
 <a id="kingston1988"></a>
 ## kingston1988
@@ -6755,7 +6755,7 @@ Cited by [SteinerTree/KMB.lean](../CslibFrontier/Algorithms/Lean/SteinerTree/KMB
 Peter Kairouz, Sewoong Oh and Pramod Viswanath.
 *The Composition Theorem for Differential Privacy*.
 IEEE Transactions on Information Theory 63(6), 4037–4049, 2017. https://doi.org/10.1109/TIT.2017.2685505 ; theorem numbering cited from arXiv:1311.0776v4, 2015.
-Theorem 3.4 (equation (7)) was checked against the arXiv v4 PDF on 2026-11-07; the journal metadata was checked against Crossref.
+Theorems 3.4–3.5 (equations (7)–(8), pp. 8–9) were checked against the arXiv v4 PDF (Theorem 3.4 on 2026-11-07; Theorem 3.5 on 2026-12-12); the journal metadata was checked against Crossref.
 
 <a id="kozachinskiy2017"></a>
 ## kozachinskiy2017
@@ -8098,6 +8098,15 @@ Andrej A. Muchnik.
 "Conditional Complexity and Codes."
 *Theoretical Computer Science* 271(1–2), 97–109, 2002 (bibliography key `Muchnik2002`). https://doi.org/10.1016/S0304-3975(01)00033-0 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [BipartiteMatcher.lean](../CslibFrontier/Computability/Kolmogorov/BipartiteMatcher.lean) and [CanonicalMatcher.lean](../CslibFrontier/Computability/Kolmogorov/CanonicalMatcher.lean) for conditional Kolmogorov compression via bipartite expanders and online matchers.
+
+<a id="mukhopadhyaysanyal2015"></a>
+## mukhopadhyaysanyal2015
+
+Sagnik Mukhopadhyay and Swagato Sanyal.
+"Towards Better Separation between Deterministic and Randomized Query Complexity."
+*35th IARCS Annual Conference on Foundation of Software Technology and Theoretical Computer Science (FSTTCS 2015)*, LIPIcs 45, 206–220, 2015 (bibliography key `MukhopadhyaySanyal2015`). https://doi.org/10.4230/LIPIcs.FSTTCS.2015.206 ; preprint arXiv:1506.06399.
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are attributed here.
+Cited in [ZeroErrorSeparation.lean](../CslibFrontier/Computability/QueryComplexity/ZeroErrorSeparation.lean) for the one-sided bounded-error `R₁ = Õ(√D)` and zero-error `R₀ = Õ(D^{3/4})` pointer-function separations refuting the Saks–Wigderson (1986) conjecture.
 
 <a id="mullersatterthwaite77"></a>
 ## mullersatterthwaite77
@@ -9812,8 +9821,8 @@ David Richardson, Mike Rosulek, and Jiayu Xu.
 "Fuzzy PSI via Oblivious Protocol Routing."
 *Cryptology ePrint Archive*, Paper 2024/1642, 2024 (bibliography key `RichardsonRosulekXu2024`). https://eprint.iacr.org/2024/1642.
 Sections 4.1 and 4.4 of ePrint 2024/1642 describe bucket hashing and garbled distance comparisons rather than defining this maximal dyadic cover, these routers, or ideal routing-hybrid PSI protocols verbatim.
-[ObliviousRoutingPSI/DyadicCover.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI/DyadicCover.lean) provides a standalone canonical maximal dyadic interval decomposition (`DyadicBlock`, `dyadicCover`, `dyadicCover_partition`, `card_dyadicCover_le_log`) toward `#14000` (motivated by RRX24), bounding both candidate enumeration and output cardinality by `2 * (Nat.log 2 (hi - lo + 1) + 1)`.
-[ObliviousRoutingPSI/Router.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI/Router.lean) builds the abstract key-masked `ObliviousRouter` / `NatInterval` / `prefixRouter` / `ballRouter` cover layer over `DyadicCover` (ideal routing-slot uniformity without interactive OPRF, OKVS, or OT).
+[Foundations/Combinatorics/DyadicCover.lean](../CslibFrontier/Foundations/Combinatorics/DyadicCover.lean) provides a standalone canonical maximal dyadic interval decomposition (`DyadicBlock`, `dyadicCover`, `dyadicCover_partition`, `card_dyadicCover_le_log`) shared by orthogonal dyadic box queries and `#14000` (motivated by RRX24), bounding both candidate enumeration and output cardinality by `2 * (Nat.log 2 (hi - lo + 1) + 1)`.
+[ObliviousRoutingPSI/Router.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI/Router.lean) builds the abstract key-masked `ObliviousRouter` / `NatInterval` / `prefixRouter` / `ballRouter` cover layer over `Foundations/Combinatorics/DyadicCover.lean` (ideal routing-slot uniformity without interactive OPRF, OKVS, or OT).
 [ObliviousRoutingPSI.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI.lean) builds the original ideal routing-hybrid fuzzy PSI functionality step (`idealRoutedFuzzyPSI`, `idealRoutedFuzzyPSI_correct`, `idealRoutedFuzzyPSI_receiver_private`, `idealRoutedFuzzyPSI_sender_private_of_matchPattern`) over `ObliviousRouter`.
 
 <a id="robertsonseymour1986"></a>

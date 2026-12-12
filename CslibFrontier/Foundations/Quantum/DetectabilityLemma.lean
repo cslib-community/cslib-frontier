@@ -434,6 +434,13 @@ private theorem nodup_layerIndices (L : LayeredProjectorHamiltonian H m g) (r : 
 noncomputable def layerProj (L : LayeredProjectorHamiltonian H m g) (r : Fin g) : H →L[ℂ] H :=
   ((L.layerIndices r).map (fun i => (1 : H →L[ℂ] H) - L.Q i)).prod
 
+/-- Defining product expansion of the layer projection `Π_r = ∏_{i : layer i = r} (I - Q_i)`. -/
+theorem layerProj_eq_prod (L : LayeredProjectorHamiltonian H m g) (r : Fin g) :
+    L.layerProj r =
+      (((List.finRange m).filter (fun i => decide (L.layer i = r))).map
+        (fun i => (1 : H →L[ℂ] H) - L.Q i)).prod := by
+  rfl
+
 private theorem layerProj_list_isIdemp (L : LayeredProjectorHamiltonian H m g) (r : Fin g) :
     ∀ A ∈ (L.layerIndices r).map (fun i => (1 : H →L[ℂ] H) - L.Q i), A * A = A := by
   intro A hA
@@ -1141,6 +1148,29 @@ private theorem dlPrefix_eq_listProd (L : LayeredProjectorHamiltonian H m g) :
   | k + 1, hk => by
     rw [dlPrefix, dlPrefixList, List.map_cons, List.prod_cons,
       L.dlPrefix_eq_listProd k (Nat.le_of_succ_le hk)]
+
+private theorem dlPrefixList_eq_reverse_finRange (L : LayeredProjectorHamiltonian H m g) :
+    L.dlPrefixList g (le_refl g) = (List.finRange g).reverse := by
+  have haux : ∀ (k : ℕ) (hk : k ≤ g),
+      L.dlPrefixList k hk = ((List.finRange k).map (Fin.castLE hk)).reverse := by
+    intro k hk
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      rw [dlPrefixList, List.finRange_succ_last, List.map_append, List.map_singleton,
+        List.reverse_append, List.reverse_singleton, List.singleton_append, List.map_map]
+      have hcomp : (Fin.castLE hk ∘ Fin.castSucc : Fin k → Fin g) =
+          Fin.castLE (Nat.le_of_succ_le hk) := funext fun _ => rfl
+      rw [hcomp, ← ih (Nat.le_of_succ_le hk)]
+      rfl
+  rw [haux g (le_refl g)]
+  have hid : (Fin.castLE (le_refl g) : Fin g → Fin g) = id := funext fun _ => rfl
+  rw [hid, List.map_id]
+
+/-- Defining product expansion of `DL(H) = Π_{g-1} ⋯ Π_1 Π_0`. -/
+theorem dlOp_eq_prod (L : LayeredProjectorHamiltonian H m g) :
+    L.dlOp = ((List.finRange g).reverse.map L.layerProj).prod := by
+  rw [dlOp, L.dlPrefix_eq_listProd g (le_refl g), L.dlPrefixList_eq_reverse_finRange]
 
 private theorem dlPrefixList_sum (L : LayeredProjectorHamiltonian H m g) (f : Fin g → ℝ) :
     ∀ (k : ℕ) (hk : k ≤ g),

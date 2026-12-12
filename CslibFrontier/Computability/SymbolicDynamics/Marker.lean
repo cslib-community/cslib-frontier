@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.SymbolicDynamics.Basic
 
-import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.FineWilf
+import CslibFrontier.Foundations.Data.List.Period
 import CslibFrontier.Foundations.Data.List.Lex
 import Mathlib.Tactic.Linarith
 
@@ -26,7 +26,7 @@ Three general symbolic-dynamics ingredients used in Krieger's embedding theorem
 2. **Lyndon Unbordered Rotations** (`exists_unbordered_rotation`): every primitive word has a
    cyclic rotation that is completely unbordered (hence non-self-overlapping).
 3. **Fine–Wilf Periodic Uniqueness** (`isPeriodic_eq_of_block_eq_add`): lifting
-   `Cslib.Combinatorics.Words.fine_wilf_isWordPeriod` to bi-infinite sequences, two periodic
+   Mathlib's `List.HasPeriod.gcd` to bi-infinite sequences, two periodic
    sequences of periods `p` and `q` that agree on any block of length `p + q` are equal.
 
 ## Main definitions
@@ -465,26 +465,24 @@ theorem isPeriodic_gcd {x : ℤ → V} {p q : ℕ} (hp : IsPeriodic x p) (hq : I
     linarith
   rw [hidx, isPeriodic_add_mul hq, isPeriodic_add_mul hp]
 
-/-- Lifting `Cslib.Combinatorics.Words.fine_wilf_isWordPeriod` to bi-infinite sequences:
+/-- Lifting `List.HasPeriod.gcd` to bi-infinite sequences:
 if `x` has period `p` and `y` has period `q` and they agree on a block of length `p + q`,
 then `x = y`. -/
 theorem isPeriodic_eq_of_block_eq_add {x y : ℤ → V} {p q : ℕ}
     (hx : IsPeriodic x p) (hy : IsPeriodic y q) (i : ℤ)
     (hblk : block x i (p + q) = block y i (p + q)) : x = y := by
   let w := block x i (p + q)
-  have hwp : Cslib.Combinatorics.Words.IsWordPeriod w p := by
-    intro a b ha hb hba
+  have hwp : w.HasPeriod p := List.hasPeriod_iff_getElem.mpr fun a ha => by
     simp only [w, getElem_block]
-    have hidx : i + (b : ℤ) = (i + a) + p := by omega
+    have hidx : i + ((a + p : ℕ) : ℤ) = (i + a) + p := by omega
     rw [hidx, hx.right]
-  have hwq : Cslib.Combinatorics.Words.IsWordPeriod w q := by
-    intro a b ha hb hba
+  have hwq : w.HasPeriod q := List.hasPeriod_iff_getElem.mpr fun a ha => by
     have hwy : w = block y i (p + q) := hblk
     simp only [hwy, getElem_block]
-    have hidx : i + (b : ℤ) = (i + a) + q := by omega
+    have hidx : i + ((a + q : ℕ) : ℤ) = (i + a) + q := by omega
     rw [hidx, hy.right]
   have hlen : p + q - Nat.gcd p q ≤ w.length := by simp [w]
-  have hwg := Cslib.Combinatorics.Words.fine_wilf_isWordPeriod hx.left hy.left hwp hwq hlen
+  have hwg := List.hasPeriod_iff_getElem.mp (hwp.gcd hwq hlen)
   let g := Nat.gcd p q
   have hgpos : 0 < g := Nat.gcd_pos_of_pos_left q hx.left
   have hgp : g ≤ p := Nat.le_of_dvd hx.left (Nat.gcd_dvd_left p q)
@@ -503,7 +501,7 @@ theorem isPeriodic_eq_of_block_eq_add {x y : ℤ → V} {p q : ℕ}
     have hj : j = (i + rem.toNat) + k * r := by linarith
     have hjg : j + g = (i + (rem.toNat + g : ℕ)) + k * r := by push_cast; linarith
     rw [hjg, isPeriodic_add_mul hz, hj, isPeriodic_add_mul hz]
-    have hstep := hwg rem.toNat (rem.toNat + g) (by simp [w]; omega) (by simp [w]; omega) rfl
+    have hstep := hwg rem.toNat (by simp [w]; omega)
     simpa [← hzw, getElem_block] using hstep.symm
   have hxg : IsPeriodic x g := hper_g hx (by omega) rfl
   have hyg : IsPeriodic y g := hper_g hy (by omega) hblk.symm

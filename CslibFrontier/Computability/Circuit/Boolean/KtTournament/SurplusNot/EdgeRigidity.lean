@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.SurplusNot.Recurrence
 public import Mathlib.Data.Nat.Choose.Basic
+import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.IntervalCases
@@ -123,15 +124,11 @@ private theorem four_mul_two_pow_le {a b : ℕ} (h : a + 2 ≤ b) : 4 * 2 ^ a �
         ring
     _ ≤ 2 ^ b := Nat.pow_le_pow_right (by omega) h
 
-private theorem choose_two_succ (k : ℕ) : Nat.choose (k + 1) 2 = Nat.choose k 2 + k := by
-  simp only [Nat.choose_succ_succ, Nat.choose_one_right]
-  exact Nat.add_comm _ _
-
 private theorem choose_two_eq_pred {k : ℕ} (hk : 1 ≤ k) :
     Nat.choose k 2 = Nat.choose (k - 1) 2 + (k - 1) := by
   cases k with
   | zero => omega
-  | succ s => exact choose_two_succ s
+  | succ s => exact Nat.choose_two_succ s
 
 /-- Canonical triangular decomposition `M = choose k 2 - r` with `k = triCeil M ≥ 2` and
 `r ≤ k - 2`. -/
@@ -213,7 +210,7 @@ theorem tStar_strictMono : StrictMono tStar := by
     by_cases hr0 : r = 0
     · -- Crossing a triangular boundary `choose k 2 ↦ choose (k + 1) 2 - (k - 1)`.
       rw [hr0]
-      have hstep_succ := choose_two_succ k
+      have hstep_succ := Nat.choose_two_succ k
       have hm1_eq : Nat.choose k 2 - 0 + 1 = Nat.choose (k + 1) 2 - (k - 1) := by omega
       rw [hm1_eq, tStar_choose_sub (by omega), pow_zero]
       have hpred_add : k - 1 + 2 = k + 1 := by omega
@@ -474,7 +471,7 @@ private theorem tStar_le_of_eval1D_sorted {t₀ M : ℕ} (ds : List ℕ)
         omega
       set dt := ds.getLast hne_nil
       have hsplit_last : ds = ds.dropLast ++ [dt] := (List.dropLast_append_getLast hne_nil).symm
-      have hstep_choose : Nat.choose t₀ 2 = Nat.choose t₀' 2 + t₀' := choose_two_succ t₀'
+      have hstep_choose : Nat.choose t₀ 2 = Nat.choose t₀' 2 + t₀' := Nat.choose_two_succ t₀'
       by_cases hcase1 : t₀' ≤ dt
       · -- Case 1: last degree `dt ≥ t₀'`, so dropping the last entry steps `t₀ ↦ t₀'`.
         let pref := ds.dropLast
@@ -681,7 +678,7 @@ private theorem sum_range_add_choose_two (k len : ℕ) :
       List.sum_singleton]
     have hch : Nat.choose (k + (len + 1)) 2 = Nat.choose (k + len) 2 + (k + len) := by
       rw [← Nat.add_assoc]
-      exact choose_two_succ (k + len)
+      exact Nat.choose_two_succ (k + len)
     omega
 
 /-- Exact 1-D attainment of `tStar M` for every `t₀` and `M ≤ Nat.choose t₀ 2`. -/
@@ -828,7 +825,8 @@ theorem phiCap_lt_pow_of_delta_one {t₀ : ℕ} (ht₀ : 3 ≤ t₀) (G : TopoDA
     · obtain ⟨m, rfl⟩ : ∃ m, t₀ = m + 4 := ⟨t₀ - 4, by omega⟩
       let last : Fin (m + 5) := ⟨m + 4, by omega⟩
       let prev : Fin (m + 5) := ⟨m + 3, by omega⟩
-      have hch4 : Nat.choose (m + 4) 2 = Nat.choose (m + 3) 2 + (m + 3) := choose_two_succ (m + 3)
+      have hch4 : Nat.choose (m + 4) 2 = Nat.choose (m + 3) 2 + (m + 3) :=
+        Nat.choose_two_succ (m + 3)
       have hE_split1 : G.edgeCount = (G.restrictPrefix (m + 4) (by omega)).edgeCount +
           G.inDeg last := by
         simpa only [TopoDAG.edgeCount_restrictPrefix_self] using
@@ -892,7 +890,7 @@ theorem phiCap_lt_pow_of_delta_one {t₀ : ℕ} (ht₀ : 3 ≤ t₀) (G : TopoDA
               omega
             · have hlast_eq : G.inDeg last = m + 2 := by omega
               have hch3 : Nat.choose (m + 3) 2 = Nat.choose (m + 2) 2 + (m + 2) :=
-                choose_two_succ (m + 2)
+                Nat.choose_two_succ (m + 2)
               rw [hlast_eq] at htop_pow
               by_cases hm0 : m = 0
               · subst hm0
