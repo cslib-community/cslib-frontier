@@ -12,7 +12,6 @@ public import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Heavy patterns covering both sides of several cuts
@@ -38,7 +37,7 @@ namespace Cslib.BitString
 
 open Finset
 
-variable {ι : Type*} [Fintype ι] [DecidableEq ι]
+variable {ι : Type*} [Fintype ι]
 
 /-- Each member of a minimum cover has a private side. With at least as many members as
 coordinates, they are in bijection. -/
@@ -80,6 +79,7 @@ private theorem exists_center_of_large_cover (hι : 4 ≤ Fintype.card ι)
     (hpriv : ∀ x ∈ s, ∃ i, ∀ y ∈ s, y i = x i → y = x) (hcard : Fintype.card ι ≤ #s)
     (hmin : ∀ t ⊆ H, (∀ i v, ∃ x ∈ t, x i = v) → #s ≤ #t) :
     ∃ a : ι → Bool, ∀ x ∈ H, #{i | x i = a i} ≤ 1 := by
+  classical
   obtain ⟨r, hr, he⟩ := exists_private_sides s (by omega) hcard hpriv
   refine ⟨fun i => r i i, fun x hx => ?_⟩
   by_contra! h
@@ -96,14 +96,22 @@ private theorem exists_center_of_large_cover (hι : 4 ≤ Fintype.card ι)
       · by_cases hk : k ∈ d
         · exact ⟨r k, mem_insert_of_mem (mem_image_of_mem _ hk), hv.symm⟩
         refine ⟨x, mem_insert_self _ _, ?_⟩
-        simp [d] at hk hi hj
-        grind
+        rw [hv]
+        by_cases hi' : k = i
+        · subst k
+          exact (mem_filter.mp hi).2
+        by_cases hj' : k = j
+        · subst k
+          exact (mem_filter.mp hj).2
+        exact (hk (mem_erase.mpr ⟨hj', mem_erase.mpr ⟨hi', mem_univ k⟩⟩)).elim
       obtain ⟨l, hl, hlk⟩ := exists_mem_ne (s := d) (by omega) k
       have hne : r l k ≠ r k k := mt (he l k).mp hlk
       exact ⟨r l, mem_insert_of_mem (mem_image_of_mem _ hl),
         (Bool.eq_not_of_ne hne).trans (Bool.eq_not_of_ne hv).symm⟩)
   have := hle.trans ((card_insert_le _ _).trans (Nat.add_le_add_right card_image_le 1))
   omega
+
+variable [DecidableEq ι]
 
 /-- Even placing mass `b` on every pattern outside the ball cannot increase the sum of
 the opposite side masses by more than the displayed error. -/
@@ -116,10 +124,9 @@ private theorem sum_side_le_of_ball (w : (ι → Bool) → ℕ) (b : ℕ) (a : �
   let c (x : ι → Bool) := #{i | x i = a i}
   have hcount (f : (ι → Bool) → ℕ) :
       (∑ i, ∑ x : ι → Bool with x i = a i, f x) = ∑ x, c x * f x := by
-    simp only [sum_filter]
-    rw [sum_comm]
-    refine sum_congr rfl fun x _ => ?_
-    rw [← sum_filter, sum_const, Nat.nsmul_eq_mul]
+    rw [sum_comm' (t' := univ) (s' := fun x : ι → Bool => univ.filter fun i => x i = a i)
+      fun _ _ => by simp]
+    simp only [sum_const, Nat.nsmul_eq_mul, c]
   have he (x : ι → Bool) :
       c x * w x + b ≤ w x + c x * b + if x = (fun i => !a i) then b else 0 := by
     by_cases h : c x = 0
@@ -129,7 +136,7 @@ private theorem sum_side_le_of_ball (w : (ι → Bool) → ℕ) (b : ℕ) (a : �
         intro he
         have hpos : 0 < c x := card_pos.mpr ⟨i, mem_filter.mpr ⟨mem_univ i, he⟩⟩
         exact hpos.ne' h
-      rw [h, if_pos hx, zero_mul, zero_mul]
+      rw [h, ite_eq_left hx, Nat.zero_mul, Nat.zero_mul]
       omega
     apply Nat.le_add_right_of_le
     by_cases hw : b < w x
@@ -161,7 +168,8 @@ public theorem exists_small_heavy_cover (w : (ι → Bool) → ℕ) {m b : ℕ}
       (∀ i v, ∃ x ∈ s, x i = v) ∧ (∀ x ∈ s, ∃ i, ∀ y ∈ s, y i = x i → y = x) := by
   classical
   have hhalf (i : ι) (v : Bool) : #{x : ι → Bool | x i = v} = 2 ^ (Fintype.card ι - 1) := by
-    simpa using Fintype.card_filter_piFinset_const_eq_of_mem univ i (mem_univ v)
+    simpa only [Fintype.piFinset_univ, card_univ, Fintype.card_bool] using
+      Fintype.card_filter_piFinset_const_eq_of_mem univ i (mem_univ v)
   have hmass : 2 ^ (Fintype.card ι - 1) * b < m := by
     obtain ⟨i⟩ := Fintype.card_pos_iff.mp (show 0 < Fintype.card ι by omega)
     have htwo : m + m ≤ ∑ x, w x := by
@@ -176,11 +184,9 @@ public theorem exists_small_heavy_cover (w : (ι → Bool) → ℕ) {m b : ℕ}
   have hcov (i : ι) (v : Bool) : ∃ x ∈ H, x i = v := by
     by_contra! hn
     apply (hmass.trans_le (hside i v)).not_ge
-    calc
-      _ ≤ ∑ x : ι → Bool with x i = v, b :=
-        sum_le_sum fun x hx => le_of_not_gt fun hw =>
-          hn x (mem_filter.mpr ⟨mem_univ _, hw⟩) (mem_filter.mp hx).2
-      _ = _ := by rw [sum_const, Nat.nsmul_eq_mul, hhalf]
+    rw [← hhalf i v, ← Nat.nsmul_eq_mul]
+    exact sum_le_card_nsmul _ w _ fun x hx => le_of_not_gt fun hw =>
+      hn x (mem_filter.mpr ⟨mem_univ _, hw⟩) (mem_filter.mp hx).2
   obtain ⟨s, hs, hm⟩ := exists_min_image
     (H.powerset.filter fun t => ∀ i v, ∃ x ∈ t, x i = v) card
       ⟨H, mem_filter.mpr ⟨mem_powerset.mpr (Subset.refl H), hcov⟩⟩
@@ -202,8 +208,9 @@ public theorem exists_small_heavy_cover (w : (ι → Bool) → ℕ) {m b : ℕ}
   refine ⟨s, ?_, fun x hx => (mem_filter.mp (hsub hx)).2, hcover, hpriv⟩
   by_contra! hcard
   obtain ⟨a, ha⟩ := exists_center_of_large_cover hι H s hsub hpriv hcard hmin
-  have hle := sum_le_sum (s := univ) fun i _ => hside i (a i)
-  rw [sum_const, card_univ, Nat.nsmul_eq_mul] at hle
+  have hle := card_nsmul_le_sum univ
+    (fun i => ∑ x : ι → Bool with x i = a i, w x) m fun i _ => hside i (a i)
+  rw [card_univ, Nat.nsmul_eq_mul] at hle
   exact hgap.not_ge (hle.trans (sum_side_le_of_ball w b a
     (fun x hx => ha x (mem_filter.mpr ⟨mem_univ _, hx⟩)) hhalf (by omega)))
 
