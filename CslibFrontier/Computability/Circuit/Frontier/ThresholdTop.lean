@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.DecisionTree.Separable
 public import CslibFrontier.Computability.Circuit.Frontier.AverageCase
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation
 public import CslibFrontier.Computability.Circuit.Frontier.FanInTwo
@@ -96,6 +97,9 @@ original to this library.
   `Cslib.Circuits.Frontier.signRank_thresholdTop_le`,
   `Cslib.Circuits.Frontier.eventually_lt_innerSize_thresholdTop_hardForm`: single-cut sign-rank
   bounds and `hardForm` lower bound via Forster's theorem.
+
+* `Cslib.Circuits.Frontier.exists_separableTree_on_cut` preserves the path and output of
+  an adaptive threshold readout on each fixed cut transcript.
 
 ## References
 
@@ -657,36 +661,35 @@ private theorem cycleRankOn_component_add_ncard_readIn_le {σ : Signature.{v}} {
     (by simp [innerSize_liveCircuit_false])
 
 open Classical in
-/-- On any subset of inputs `R ⊆ univ` all sharing the same edge-cut transcript on `edgeCut P`,
-`T.eval p I` restricts to a `t`-halfspace combination across `(readIn P, (readIn P)ᶜ)`. -/
-private theorem exists_isHalfspaceComb_on_cut {σ : Signature.{v}} {U : Type u}
-    {n g t : ℕ} (T : ThresholdTop U n g t) (p : Program σ n g) (I : Interpretation σ U)
+/-- Split all scores at once. Representatives of the two projections are chosen separately. -/
+private theorem exists_scores_on_cut {σ : Signature.{v}} {U : Type u} {Q : Type*}
+    {n g : ℕ} (weight : Q → Wire n g → U → ℝ) (bias : Q → ℝ)
+    (p : Program σ n g) (I : Interpretation σ U)
     (P : Set (Compiler.Vertex (liveCircuit p (fun _ => False))))
     (τ : Compiler.Edge (liveCircuit p (fun _ => False)) → Option U) :
-    ∃ f : ((liveNetwork p (fun _ => False) U).readIn P → U) →
-        (↥((liveNetwork p (fun _ => False) U).readIn P)ᶜ → U) → Bool,
-      IsHalfspaceComb t f ∧
+    ∃ (φ : Q → ((liveNetwork p (fun _ => False) U).readIn P → U) → ℝ)
+      (ψ : Q → (↥((liveNetwork p (fun _ => False) U).readIn P)ᶜ → U) → ℝ),
       ∀ z : Fin n → U,
         (fun e => if e ∈ (liveNetwork p (fun _ => False) U).edgeCut P then
           some (p.trace I z e.signal.val) else none) = τ →
-          T.eval p I z = f (((liveNetwork p (fun _ => False) U).readIn P).domRestrict z)
-            (((liveNetwork p (fun _ => False) U).readIn P)ᶜ.domRestrict z) := by
+          ∀ q, bias q + ∑ w : Wire n g, weight q w (p.trace I z w) =
+            φ q (((liveNetwork p (fun _ => False) U).readIn P).domRestrict z) +
+            ψ q (((liveNetwork p (fun _ => False) U).readIn P)ᶜ.domRestrict z) := by
   set X := (liveNetwork p (fun _ => False) U).readIn P
   set Ecut := (liveNetwork p (fun _ => False) U).edgeCut P
   let matchesCut (x : Fin n → U) : Prop :=
     (fun e => if e ∈ Ecut then some (p.trace I x e.signal.val) else none) = τ
-  let φ : Fin t → (X → U) → ℝ := fun r a =>
+  let φ : Q → (X → U) → ℝ := fun r a =>
     if ha : ∃ x : Fin n → U, matchesCut x ∧ X.domRestrict x = a then
-      T.bias r + ∑ w ∈ Finset.univ.filter (· ∈ wiresIn P),
-        T.weight r w (p.trace I (Classical.choose ha) w)
+      bias r + ∑ w ∈ Finset.univ.filter (· ∈ wiresIn P),
+        weight r w (p.trace I (Classical.choose ha) w)
     else 0
-  let ψ : Fin t → (↥Xᶜ → U) → ℝ := fun r b =>
+  let ψ : Q → (↥Xᶜ → U) → ℝ := fun r b =>
     if hb : ∃ y : Fin n → U, matchesCut y ∧ Xᶜ.domRestrict y = b then
       ∑ w ∈ Finset.univ.filter (· ∉ wiresIn P),
-        T.weight r w (p.trace I (Classical.choose hb) w)
+        weight r w (p.trace I (Classical.choose hb) w)
     else 0
-  refine ⟨fun a b => T.combine fun r => decide (φ r a + ψ r b < 0),
-    ⟨T.combine, φ, ψ, fun _ _ => rfl⟩, fun z hz => ?_⟩
+  refine ⟨φ, ψ, fun z hz r => ?_⟩
   have ha : ∃ x : Fin n → U, matchesCut x ∧ X.domRestrict x = X.domRestrict z := ⟨z, hz, rfl⟩
   have hb : ∃ y : Fin n → U, matchesCut y ∧ Xᶜ.domRestrict y = Xᶜ.domRestrict z := ⟨z, hz, rfl⟩
   obtain ⟨hax_cut, hax_dom⟩ := Classical.choose_spec ha
@@ -703,22 +706,68 @@ private theorem exists_isHalfspaceComb_on_cut {σ : Signature.{v}} {U : Type u}
   have hzx : EqOn z x₀ X := domRestrict_eq_domRestrict_iff.mp hax_dom.symm
   have hzy : EqOn z y₀ Xᶜ := domRestrict_eq_domRestrict_iff.mp hby_dom.symm
   have hsplit := (unitLedger p I).trace_of_splice (x := x₀) (y := y₀) rfl rfl hcut_xy hzx hzy
-  dsimp only [ThresholdTop.eval]
-  congr 1 with r
-  have hsum_eq : T.bias r + ∑ w : Wire n g, T.weight r w (p.trace I z w) =
-      φ r (X.domRestrict z) + ψ r (Xᶜ.domRestrict z) := by
-    simp only [φ, ψ, ha, hb, ↓reduceDIte]
-    have hpart := (Finset.sum_filter_add_sum_filter_not (s := (Finset.univ : Finset (Wire n g)))
-      (p := (· ∈ wiresIn P)) (f := fun w => T.weight r w (p.trace I z w))).symm
-    rw [hpart]
-    have h1 : ∑ w ∈ Finset.univ.filter (· ∈ wiresIn P), T.weight r w (p.trace I z w) =
-        ∑ w ∈ Finset.univ.filter (· ∈ wiresIn P), T.weight r w (p.trace I x₀ w) :=
-      Finset.sum_congr rfl fun w hw => by rw [(hsplit w).1 (Finset.mem_filter.mp hw).2]
-    have h2 : ∑ w ∈ Finset.univ.filter (· ∉ wiresIn P), T.weight r w (p.trace I z w) =
-        ∑ w ∈ Finset.univ.filter (· ∉ wiresIn P), T.weight r w (p.trace I y₀ w) :=
-      Finset.sum_congr rfl fun w hw => by rw [(hsplit w).2 (Finset.mem_filter.mp hw).2]
-    rw [h1, h2, add_assoc]
-  rw [hsum_eq]
+  simp only [φ, ψ, ha, hb, ↓reduceDIte]
+  have hpart := (Finset.sum_filter_add_sum_filter_not (s := (Finset.univ : Finset (Wire n g)))
+    (p := (· ∈ wiresIn P)) (f := fun w => weight r w (p.trace I z w))).symm
+  rw [hpart]
+  have h1 : ∑ w ∈ Finset.univ.filter (· ∈ wiresIn P), weight r w (p.trace I z w) =
+      ∑ w ∈ Finset.univ.filter (· ∈ wiresIn P), weight r w (p.trace I x₀ w) :=
+    Finset.sum_congr rfl fun w hw => by rw [(hsplit w).1 (Finset.mem_filter.mp hw).2]
+  have h2 : ∑ w ∈ Finset.univ.filter (· ∉ wiresIn P), weight r w (p.trace I z w) =
+      ∑ w ∈ Finset.univ.filter (· ∉ wiresIn P), weight r w (p.trace I y₀ w) :=
+    Finset.sum_congr rfl fun w hw => by rw [(hsplit w).2 (Finset.mem_filter.mp hw).2]
+  rw [h1, h2, add_assoc]
+
+open Classical in
+/-- Original adaptive cut lemma. Each node can choose its own wire scores and bias as a
+function of earlier answers. On a fixed cut transcript the readout becomes a separable tree
+on the two input projections, preserving every path and the structural costs. The nonnegative
+branch includes equality, so a strict negative test exchanges its two children. -/
+theorem exists_separableTree_on_cut {σ : Signature.{v}} {U : Type u} {Q β : Type*}
+    {n g : ℕ} (t : DecisionTree Q β) (weight : Q → Wire n g → U → ℝ) (bias : Q → ℝ)
+    (p : Program σ n g) (I : Interpretation σ U)
+    (P : Set (Compiler.Vertex (liveCircuit p (fun _ => False))))
+    (τ : Compiler.Edge (liveCircuit p (fun _ => False)) → Option U) :
+    ∃ s : DecisionTree (SeparableComparison
+        ((liveNetwork p (fun _ => False) U).readIn P → U)
+        (↥((liveNetwork p (fun _ => False) U).readIn P)ᶜ → U)) β,
+      s.depth = t.depth ∧ s.leafCount = t.leafCount ∧
+      ∀ z : Fin n → U,
+        (fun e => if e ∈ (liveNetwork p (fun _ => False) U).edgeCut P then
+          some (p.trace I z e.signal.val) else none) = τ →
+          let answer := fun q : Q =>
+            decide (0 ≤ bias q + ∑ w : Wire n g, weight q w (p.trace I z w))
+          let X := (liveNetwork p (fun _ => False) U).readIn P
+          let compare := fun q : SeparableComparison (X → U) (↥Xᶜ → U) =>
+            q.eval (X.domRestrict z) (Xᶜ.domRestrict z)
+          s.path compare = t.path answer ∧ s.eval compare = t.eval answer := by
+  obtain ⟨φ, ψ, h⟩ := exists_scores_on_cut weight bias p I P τ
+  let X := (liveNetwork p (fun _ => False) U).readIn P
+  let query : Q → SeparableComparison (X → U) (↥Xᶜ → U) := fun q => ⟨φ q, ψ q, 0⟩
+  refine ⟨t.mapQueries query, DecisionTree.depth_mapQueries _ _,
+    DecisionTree.leafCount_mapQueries _ _, fun z hz => ?_⟩
+  simp only [DecisionTree.path_mapQueries, DecisionTree.eval_mapQueries, Function.comp_def,
+    SeparableComparison.eval, query, h z hz, and_self]
+
+open Classical in
+/-- On any subset of inputs `R ⊆ univ` all sharing the same edge-cut transcript on `edgeCut P`,
+`T.eval p I` restricts to a `t`-halfspace combination across `(readIn P, (readIn P)ᶜ)`. -/
+private theorem exists_isHalfspaceComb_on_cut {σ : Signature.{v}} {U : Type u}
+    {n g t : ℕ} (T : ThresholdTop U n g t) (p : Program σ n g) (I : Interpretation σ U)
+    (P : Set (Compiler.Vertex (liveCircuit p (fun _ => False))))
+    (τ : Compiler.Edge (liveCircuit p (fun _ => False)) → Option U) :
+    ∃ f : ((liveNetwork p (fun _ => False) U).readIn P → U) →
+        (↥((liveNetwork p (fun _ => False) U).readIn P)ᶜ → U) → Bool,
+      IsHalfspaceComb t f ∧
+      ∀ z : Fin n → U,
+        (fun e => if e ∈ (liveNetwork p (fun _ => False) U).edgeCut P then
+          some (p.trace I z e.signal.val) else none) = τ →
+          T.eval p I z = f (((liveNetwork p (fun _ => False) U).readIn P).domRestrict z)
+            (((liveNetwork p (fun _ => False) U).readIn P)ᶜ.domRestrict z) := by
+  obtain ⟨φ, ψ, h⟩ := exists_scores_on_cut T.weight T.bias p I P τ
+  refine ⟨fun a b => T.combine fun r => decide (φ r a + ψ r b < 0),
+    ⟨T.combine, φ, ψ, fun _ _ => rfl⟩, fun z hz => ?_⟩
+  simp only [ThresholdTop.eval, h z hz]
 
 /-- The *realized edge count* of a read-once branching program: the sum across steps of the
 number of edges traversed by chosen accepting paths of accepted inputs. -/
