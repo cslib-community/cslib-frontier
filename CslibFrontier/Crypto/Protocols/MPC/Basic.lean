@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Sharing
+import CslibFrontier.Languages.Probabilistic.Oracle.Vector
+import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 
 /-!
 # Multi-party oracle-aided protocols and semi-honest privacy
@@ -44,13 +46,16 @@ deterministically from its own `PartyView`.
   `Cslib.Crypto.Protocols.MPC.noOracleWorld`: `k`-ary ideal oracle specifications and memoryless
   worlds.
 * `Cslib.Crypto.Protocols.MPC.Round`, `Cslib.Crypto.Protocols.MPC.Schedule`,
+  `Cslib.Crypto.Protocols.MPC.Schedule.oracleCost`,
   `Cslib.Crypto.Protocols.MPC.Round.Received`, `Cslib.Crypto.Protocols.MPC.Schedule.Received`,
-  `Cslib.Crypto.Protocols.MPC.PartyView`: synchronous communication schedules and derived
-  per-party views.
+  `Cslib.Crypto.Protocols.MPC.PartyView`: synchronous communication schedules, additive oracle
+  costs, and derived per-party views.
 * `Cslib.Crypto.Protocols.MPC.Steps`, `Cslib.Crypto.Protocols.MPC.Protocol`,
   `Cslib.Crypto.Protocols.MPC.Protocol.outputOfView`,
   `Cslib.Crypto.Protocols.MPC.Steps.mapState`, `Cslib.Crypto.Protocols.MPC.Steps.append`,
   `Cslib.Crypto.Protocols.MPC.Steps.run`, `Cslib.Crypto.Protocols.MPC.Protocol.run`,
+  `Cslib.Crypto.Protocols.MPC.Steps.isCostBounded_run`,
+  `Cslib.Crypto.Protocols.MPC.Protocol.isCostBounded_run`,
   `Cslib.Crypto.Protocols.MPC.Protocol.evalWith`, `Cslib.Crypto.Protocols.MPC.Protocol.realJoint`,
   `Cslib.Crypto.Protocols.MPC.Protocol.mapInput`,
   `Cslib.Crypto.Protocols.MPC.mapInputSim`:
@@ -158,6 +163,43 @@ inductive Round (m : ℕ) (spec : MultiOracleSpec) : Type 1 where
 
 /-- A fixed-schedule `m`-party protocol shape over `spec`. -/
 abbrev Schedule (m : ℕ) (spec : MultiOracleSpec) : Type 1 := List (Round m spec)
+
+/-- Additive oracle cost of `sc`, charging `cost op` per `.oracle op` round and `0` per
+`.message` round. -/
+def Schedule.oracleCost {m : ℕ} {spec : MultiOracleSpec} (cost : spec.Op → ℕ) :
+    Schedule m spec → ℕ
+  | [] => 0
+  | .message _ _ _ :: rest => Schedule.oracleCost cost rest
+  | .oracle op _ :: rest => Schedule.oracleCost cost rest + cost op
+
+@[simp] theorem Schedule.oracleCost_nil {m : ℕ} {spec : MultiOracleSpec}
+    (cost : spec.Op → ℕ) : Schedule.oracleCost cost ([] : Schedule m spec) = 0 := rfl
+
+@[simp] theorem Schedule.oracleCost_message {m : ℕ} {spec : MultiOracleSpec}
+    (cost : spec.Op → ℕ) (sender receiver : Fin m) (Msg : Type) (rest : Schedule m spec) :
+    Schedule.oracleCost cost (.message sender receiver Msg :: rest) =
+      Schedule.oracleCost cost rest := rfl
+
+@[simp] theorem Schedule.oracleCost_oracle {m : ℕ} {spec : MultiOracleSpec}
+    (cost : spec.Op → ℕ) (op : spec.Op) (parties : Fin (spec.arity op) ↪ Fin m)
+    (rest : Schedule m spec) :
+    Schedule.oracleCost cost (.oracle op parties :: rest) =
+      Schedule.oracleCost cost rest + cost op := rfl
+
+/-- `Schedule.oracleCost` distributes over schedule concatenation. -/
+theorem Schedule.oracleCost_append {m : ℕ} {spec : MultiOracleSpec} (cost : spec.Op → ℕ)
+    (sc₁ sc₂ : Schedule m spec) :
+    Schedule.oracleCost cost (sc₁ ++ sc₂) =
+      Schedule.oracleCost cost sc₁ + Schedule.oracleCost cost sc₂ := by
+  induction sc₁ with
+  | nil => simp
+  | cons r _ ih => cases r <;> simp [ih, Nat.add_right_comm]
+
+@[simp] theorem Schedule.oracleCost_zero {m : ℕ} {spec : MultiOracleSpec} (sc : Schedule m spec) :
+    Schedule.oracleCost (fun _ => 0) sc = 0 := by
+  induction sc with
+  | nil => rfl
+  | cons r _ ih => cases r <;> simp [ih]
 
 /-- What party `i` receives in round `r`, using proof-domain functions so transport under
 party embeddings is definitional function composition without `if`-casts. -/
@@ -502,6 +544,47 @@ theorem Protocol.evalWith_eq {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m
           (views, fun i => proto.outputOfView i (views i)) := by
   simp [Protocol.evalWith, Protocol.run, Steps.evalWith, MultiOracleWorld.handler,
     ProbOracleComp.sample_eq_liftLeft, ProbComp.eval_eq_evalWith, bind_pure_comp]
+
+/-- Generalized cost budget for `Steps.run`: charging `coinCost` for private draws and `cost op`
+per `.oracle op` round bounds `(steps.run st)` by `sc.oracleCost cost`. -/
+theorem Steps.isCostBounded_run {m : ℕ} {spec : MultiOracleSpec}
+    {State Out : Fin m → Type} {sc : Schedule m spec}
+    (steps : Steps State Out sc) (st : (i : Fin m) → State i)
+    (cost : spec.Op → ℕ) (coinCost : ℕ → ℕ) :
+    OracleComp.IsCostBounded (Sum.elim coinCost fun r => cost r.1)
+      (steps.run st) (sc.oracleCost cost) := by
+  induction steps with
+  | done _ =>
+    exact .pure _ 0
+  | @message _ _ s r Msg rest _ next ih =>
+    dsimp only [Steps.run]
+    refine ((ih _).bind fun _ => .pure _ 0).mono ?_
+    simp only [Schedule.oracleCost_message, Nat.add_zero, le_refl]
+  | @oracle _ _ op parties rest _ next ih =>
+    dsimp only [Steps.run]
+    refine ((OracleComp.IsCostBounded.query (Sum.inr _)).bind fun ans =>
+      (ih _).bind fun _ => .pure _ 0).mono ?_
+    dsimp only [Sum.elim_inr, Schedule.oracleCost_oracle]
+    omega
+
+/-- Generalized cost budget for `Protocol.run`: if each party's `sampleCoins i` has `coinCost`
+budget at most `cCoin`, then `proto.run x` has cost at most `m * cCoin + sc.oracleCost cost`. -/
+theorem Protocol.isCostBounded_run {m : ℕ} {spec : MultiOracleSpec}
+    {sc : Schedule m spec} {In Coins Out : Fin m → Type}
+    (proto : Protocol m spec sc In Coins Out) (coinCost : ℕ → ℕ) {cCoin : ℕ}
+    (hc : ∀ i, OracleComp.IsCostBounded coinCost (proto.sampleCoins i) cCoin)
+    (x : (i : Fin m) → In i) (cost : spec.Op → ℕ) :
+    OracleComp.IsCostBounded (Sum.elim coinCost fun r => cost r.1)
+      (proto.run x) (m * cCoin + sc.oracleCost cost) := by
+  unfold Protocol.run
+  have hpi : OracleComp.IsCostBounded (Sum.elim coinCost fun r => cost r.1)
+      (ProbOracleComp.sample (spec := spec.toOracleSpec) (OracleComp.pi proto.sampleCoins))
+      (m * cCoin) := by
+    rw [ProbOracleComp.sample_eq_liftLeft]
+    exact OracleComp.IsCostBounded.liftLeft (OracleComp.isCostBounded_pi hc) fun _ => le_rfl
+  refine (hpi.bind fun _ => (proto.steps.isCostBounded_run _ cost coinCost).bind
+    fun _ => .pure _ 0).mono ?_
+  omega
 
 /-- Every supported outcome of `proto.evalWith W x` has outputs equal to `proto.outputOfView` of its
 views. -/

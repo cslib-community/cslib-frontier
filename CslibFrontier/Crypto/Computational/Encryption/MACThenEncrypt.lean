@@ -176,7 +176,7 @@ ptLen` against `E`'s CPA oracle at parameter `ptLen n`. On valid `n`-bit message
 `(m0, m1)`, it signs both messages under `km` and forwards the pair of framed `(msg, tag)` pairs
 to `E`'s CPA oracle, truncating the reply to `ctCap` bits. -/
 noncomputable def mteToCPAHandler (M : MACScheme) (n ctCap : ℕ) (km : List Bool)
-    (request : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
+    (request : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
   let m0 := undelimit request.2
   let m1 := dropDelimited request.2
   if (m0.length == n) && (m1.length == n) then do
@@ -374,7 +374,7 @@ noncomputable def extendCipher (E : SymmetricCipher) : SymmetricCipher where
 /-- Oracle handler used by `extendCPAAdversary` to answer `E.extendCipher` CPA queries using
 `E`'s CPA oracle, truncating each response to `ctBound` bits and appending `false`. -/
 def extendCPAHandler (n ctBound : ℕ) (request : Unit × List Bool) :
-    WordOracleComp Unit (List Bool) :=
+    FunctionOracleComp Unit (List Bool) :=
   let m0 := undelimit request.2
   let m1 := dropDelimited request.2
   if (m0.length == n) && (m1.length == n) then
@@ -441,7 +441,7 @@ theorem INDCPA.extendCipher {E : SymmetricCipher} (h : E.INDCPA) :
 /-- Stateful oracle handler used by `extendOneTimeCPAAdversary` to answer at most one
 `E.extendCipher` CPA query using `E`'s one-time CPA oracle. -/
 noncomputable def extendOneTimeCPAHandler (n ctBound : ℕ) (request : Unit × List Bool) :
-    StateT Bool (WordOracleComp Unit) (List Bool) :=
+    StateT Bool (FunctionOracleComp Unit) (List Bool) :=
   fun alreadyQueried =>
     let m0 := undelimit request.2
     let m1 := dropDelimited request.2

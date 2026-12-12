@@ -204,13 +204,13 @@ theorem valueOf_eq_none {D : ToleranceDecl} {θ : List ℚ} {n : List Char} (h :
 /-- **The value of a declared name**: if `(n, k)` is listed by parameter `i` and no name is
 declared twice, then `θ` gives `n` the value `k θᵢ`. -/
 theorem valueOf_eq {D : ToleranceDecl} (hD : D.names.Nodup) {θ : List ℚ}
-    (hθ : θ.length = D.length) {i : ℕ} (hi : i < D.length) {n : List Char} {k : ℚ}
+    {i : ℕ} (hi : i < D.length) (hiθ : i < θ.length) {n : List Char} {k : ℚ}
     (hn : (n, k) ∈ D[i].elems) : D.valueOf θ n = some (k * θ[i]) := by
   induction D generalizing θ i with
   | nil => simp at hi
   | cons t D ih =>
     cases θ with
-    | nil => simp at hθ
+    | nil => simp at hiθ
     | cons x θ =>
       simp only [names, List.flatMap_cons, List.nodup_append] at hD
       obtain ⟨ht, hD', hdis⟩ := hD
@@ -221,12 +221,13 @@ theorem valueOf_eq {D : ToleranceDecl} (hD : D.names.Nodup) {θ : List ℚ}
       | succ i =>
         simp only [List.getElem_cons_succ] at hn ⊢
         have hi' : i < D.length := by simpa using hi
+        have hiθ' : i < θ.length := by simpa using hiθ
         have hnD : n ∈ names D := List.mem_flatMap.2 ⟨D[i]'hi', List.getElem_mem _,
           List.mem_map.2 ⟨(n, k), hn, rfl⟩⟩
         have hl : t.elems.lookup n = none := List.lookup_eq_none_of_forall_ne fun p hp he =>
           hdis _ (List.mem_map.2 ⟨p, hp, he⟩) _ hnD rfl
         simp only [valueOf, hl]
-        exact ih hD' (by simpa using hθ) (by simpa using hi) hn
+        exact ih hD' hi' hiθ' hn
 
 /-- **The value of a declared element in an admitted instance**: under `Declared`, if parameter
 `i` lists `(n, k)`, then in the instance at admitted values `θ` the element named `n` has the
@@ -251,7 +252,7 @@ theorem valueOf?_substitute {D : ToleranceDecl} {P : ParsedNetlist} {θ₀ θ : 
     simp only [ParsedNetlist.valueOf?, (substitute_probes D θ P).2.2.1, hj, Option.bind_some]
       at hv ⊢
     rw [List.getElem?_eq_getElem hidx', Option.bind_some, substitute_branch D θ P hidx,
-      List.getElem?_eq_getElem hjl, hjn, Option.bind_some, valueOf_eq hnd hθl hi hn]
+      List.getElem?_eq_getElem hjl, hjn, Option.bind_some, valueOf_eq hnd hi hiθ hn]
     rw [List.getElem?_eq_getElem hidx, Option.bind_some] at hv
     exact Element.value?_withValue hv
   · obtain ⟨hk, -, -⟩ := (hpos D[i] (List.getElem_mem _)).2.2 (n, k) hn

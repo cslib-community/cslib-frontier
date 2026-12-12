@@ -116,7 +116,7 @@ Each reply of the oracle is cut to `2 * n` bits. Both oracles of the strong-PRP 
 `2 * n`-bit request with `2 * n` bits, so the cut changes nothing against them; it bounds the reply
 of every oracle, which `isOraclePPT_ccaToStrongPRPAdversary` needs. -/
 private noncomputable def ccaToStrongPRPHandler (n : ℕ) (bit : Bool) (request : Bool × List Bool) :
-    StateT (List (List Bool)) (WordOracleComp Bool) (List Bool) :=
+    StateT (List (List Bool)) (FunctionOracleComp Bool) (List Bool) :=
   fun queried =>
     if request.1 then
       if queried.contains request.2 then
@@ -569,7 +569,7 @@ private theorem coupledHandler_map_coupledCache (n : ℕ) (bit : Bool) (request 
     (s : CoupledState n × Bool) (hs : CoupledInv n s.1) :
     (coupledHandler n bit request s).map
         (fun x => (x.1, (x.2.1.1, coupledCache n bit x.2.1.2))) =
-      (ProbOracleComp.runWith ((strongBitStringCodec (2 * n)).wordOracle forgetfulAnswer)
+      (ProbOracleComp.runWith ((strongBitStringCodec (2 * n)).functionOracle forgetfulAnswer)
         (ccaToStrongPRPHandler n bit request s.1.1) (coupledCache n bit s.1.2)).map
           (fun x => (x.1.1, x.1.2, x.2)) := by
   obtain ⟨⟨log, records⟩, flag⟩ := s
@@ -595,7 +595,7 @@ private theorem coupledHandler_map_coupledCache (n : ℕ) (bit : Bool) (request 
           rw [BitString.ofFn_ofList hlen]
           simpa using h2
         have hlookup := invLookup_coupledCache_eq bit hs hy
-        have hW := strongBitStringCodec_wordOracle_of_length
+        have hW := strongBitStringCodec_functionOracle_of_length
           (forgetfulAnswer (α := BitString (2 * n))) true hlen
         simp only [ccaToStrongPRPHandler, coupledStep, PMF.bind_const, h1, h2, h3,
           Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_map,
@@ -628,7 +628,7 @@ private theorem coupledHandler_map_coupledCache (n : ℕ) (bit : Bool) (request 
         else undelimit request.2).length =
           2 * n := by
         rw [List.length_append, hrLen, hmbLen, Nat.two_mul]
-      have hW := strongBitStringCodec_wordOracle_of_length
+      have hW := strongBitStringCodec_functionOracle_of_length
         (forgetfulAnswer (α := BitString (2 * n))) false hwordLen
       have hxb : (if bit = true then BitString.ofList (2 * n) (r ++ dropDelimited request.2)
           else BitString.ofList (2 * n) (r ++ undelimit request.2)) =
@@ -675,14 +675,14 @@ private theorem coupledHandler_map_coupledCache (n : ℕ) (bit : Bool) (request 
 /-- The reduction's run against the forgetful sampler is the coupled run of its challenge bit. -/
 private theorem runWith_forgetful_ccaToStrongPRPAdversary (adversary : CCAAdversary) (bit : Bool)
     (n : ℕ) :
-    (ProbOracleComp.runWith ((strongBitStringCodec (2 * n)).wordOracle forgetfulAnswer)
+    (ProbOracleComp.runWith ((strongBitStringCodec (2 * n)).functionOracle forgetfulAnswer)
         (ccaToStrongPRPAdversary bit adversary n []) []).map Prod.fst =
       (ProbOracleComp.runWith (coupledHandler n bit) (adversary n [])
         (([], []), false)).map Prod.fst := by
   have hsim := ProbOracleComp.runWith_map_state_of_invariant
     (coupledHandler n bit)
     (fun q (state : List (List Bool) × Cache (BitString (2 * n))) =>
-      (ProbOracleComp.runWith ((strongBitStringCodec (2 * n)).wordOracle forgetfulAnswer)
+      (ProbOracleComp.runWith ((strongBitStringCodec (2 * n)).functionOracle forgetfulAnswer)
         ((ccaToStrongPRPHandler n bit q).run state.1) state.2).map
           (fun x => (x.1.1, x.1.2, x.2)))
     (fun s : CoupledState n × Bool => (s.1.1, coupledCache n bit s.1.2))
@@ -703,9 +703,9 @@ two reductions of a `Q`-call adversary differ by at most `Q.choose 2 / 2 ^ n`. -
 private theorem advantage_forgetful_ccaToStrongPRPAdversary_le (adversary : CCAAdversary) (n Q : ℕ)
     (hQ : (adversary n []).IsQueryBounded Q) :
     (Game.advantage
-      ((ProbOracleComp.runWith ((strongBitStringCodec (2 * n)).wordOracle forgetfulAnswer)
+      ((ProbOracleComp.runWith ((strongBitStringCodec (2 * n)).functionOracle forgetfulAnswer)
         (ccaToStrongPRPAdversary false adversary n []) []).map Prod.fst)
-      ((ProbOracleComp.runWith ((strongBitStringCodec (2 * n)).wordOracle forgetfulAnswer)
+      ((ProbOracleComp.runWith ((strongBitStringCodec (2 * n)).functionOracle forgetfulAnswer)
         (ccaToStrongPRPAdversary true adversary n []) []).map Prod.fst) : ℝ) ≤
       (Q.choose 2 : ℝ) * ((2 : ℝ) ^ n)⁻¹ := by
   rw [runWith_forgetful_ccaToStrongPRPAdversary, runWith_forgetful_ccaToStrongPRPAdversary,

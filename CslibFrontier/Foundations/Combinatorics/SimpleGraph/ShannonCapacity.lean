@@ -17,7 +17,7 @@ import Mathlib.Analysis.Subadditive
 
 Let `G` be the confusability graph of a noisy channel with finite input alphabet `V`: two letters
 are adjacent when the channel can map them to the same output. A zero-error code of block length
-`k` is an independent set of the strong power `G.strongPow k`, so `α(Gᵏ)^(1/k)` letters per symbol
+`k` is an independent set of the strong power `strongPow G k`, so `α(Gᵏ)^(1/k)` letters per symbol
 can be sent without error. The *Shannon capacity* (zero-error capacity) of `G` is
 `Θ(G) = sup_{k ≥ 1} α(Gᵏ)^(1/k)` [Shannon1956].
 
@@ -44,20 +44,20 @@ We define `Θ(G)` as the supremum over `k + 1`, which gives the same value.
 
 public section
 
-open Filter Topology
+open Filter Topology Cslib.ForMathlib.SimpleGraph
 
 namespace SimpleGraph
 
 variable {V : Type*} {G : SimpleGraph V}
 
 /-- The **Shannon capacity** of a finite graph `G`: the supremum of `α(Gᵏ)^(1/k)` over the strong
-powers `Gᵏ = G.strongPow k`, `k ≥ 1`. It is also the limit of this sequence
+powers `Gᵏ = strongPow G k`, `k ≥ 1`. It is also the limit of this sequence
 (`SimpleGraph.tendsto_shannonCapacity`). The finite vertex type ensures that `indepNum` (`sSup` in
 `ℕ`) measures maximum independent-set sizes rather than returning `0` when unbounded. -/
 -- Finiteness restricts the public domain; `indepNum` and `iSup` themselves do not require it.
 @[nolint unusedArguments]
 noncomputable def shannonCapacity [Finite V] (G : SimpleGraph V) : ℝ :=
-  ⨆ k : ℕ, ((G.strongPow (k + 1)).indepNum : ℝ) ^ ((k + 1 : ℝ)⁻¹)
+  ⨆ k : ℕ, ((strongPow G (k + 1)).indepNum : ℝ) ^ ((k + 1 : ℝ)⁻¹)
 
 /-- Taking `(k + 1)`-th roots: `a ≤ t ^ (k + 1)` gives `a ^ (k + 1)⁻¹ ≤ t`. -/
 private theorem rpow_inv_succ_le_of_le_pow {a t : ℝ} (ha : 0 ≤ a) (ht : 0 ≤ t) (k : ℕ)
@@ -65,16 +65,16 @@ private theorem rpow_inv_succ_le_of_le_pow {a t : ℝ} (ha : 0 ≤ a) (ht : 0 �
   (Real.rpow_inv_le_iff_of_pos ha ht (by positivity)).2 (by exact_mod_cast h)
 
 theorem rpow_indepNum_strongPow_le_natCard [Finite V] (k : ℕ) :
-    ((G.strongPow (k + 1)).indepNum : ℝ) ^ ((k + 1 : ℝ)⁻¹) ≤ Nat.card V :=
+    ((strongPow G (k + 1)).indepNum : ℝ) ^ ((k + 1 : ℝ)⁻¹) ≤ Nat.card V :=
   rpow_inv_succ_le_of_le_pow (Nat.cast_nonneg _) (Nat.cast_nonneg _) k
     (by exact_mod_cast indepNum_strongPow_le (k + 1))
 
 theorem bddAbove_range_rpow_indepNum_strongPow [Finite V] :
-    BddAbove (Set.range fun k : ℕ => ((G.strongPow (k + 1)).indepNum : ℝ) ^ ((k + 1 : ℝ)⁻¹)) :=
+    BddAbove (Set.range fun k : ℕ => ((strongPow G (k + 1)).indepNum : ℝ) ^ ((k + 1 : ℝ)⁻¹)) :=
   ⟨Nat.card V, by rintro _ ⟨k, rfl⟩; exact rpow_indepNum_strongPow_le_natCard k⟩
 
 theorem rpow_indepNum_strongPow_le_shannonCapacity [Finite V] (k : ℕ) :
-    ((G.strongPow (k + 1)).indepNum : ℝ) ^ ((k + 1 : ℝ)⁻¹) ≤ G.shannonCapacity :=
+    ((strongPow G (k + 1)).indepNum : ℝ) ^ ((k + 1 : ℝ)⁻¹) ≤ G.shannonCapacity :=
   le_ciSup bddAbove_range_rpow_indepNum_strongPow k
 
 theorem shannonCapacity_nonneg [Finite V] : 0 ≤ G.shannonCapacity :=
@@ -87,7 +87,7 @@ theorem indepNum_le_shannonCapacity [Finite V] : (G.indepNum : ℝ) ≤ G.shanno
 
 /-- To bound the Shannon capacity by `t` it suffices that `α(Gᵏ) ≤ tᵏ` for every `k ≥ 1`. -/
 theorem shannonCapacity_le [Finite V] {t : ℝ}
-    (h : ∀ k : ℕ, ((G.strongPow (k + 1)).indepNum : ℝ) ≤ t ^ (k + 1)) :
+    (h : ∀ k : ℕ, ((strongPow G (k + 1)).indepNum : ℝ) ≤ t ^ (k + 1)) :
     G.shannonCapacity ≤ t := by
   have ht : 0 ≤ t := by simpa using (Nat.cast_nonneg _).trans (h 0)
   exact ciSup_le fun k => rpow_inv_succ_le_of_le_pow (Nat.cast_nonneg _) ht k (h k)
@@ -100,15 +100,15 @@ theorem shannonCapacity_eq_zero_of_isEmpty [IsEmpty V] : G.shannonCapacity = 0 :
 
 /-- **Fekete's lemma for the Shannon capacity**: `α(Gᵏ)^(1/k)` converges to `Θ(G)`. -/
 theorem tendsto_shannonCapacity [Finite V] :
-    Tendsto (fun k : ℕ => ((G.strongPow (k + 1)).indepNum : ℝ) ^ ((k + 1 : ℝ)⁻¹)) atTop
+    Tendsto (fun k : ℕ => ((strongPow G (k + 1)).indepNum : ℝ) ^ ((k + 1 : ℝ)⁻¹)) atTop
       (𝓝 G.shannonCapacity) := by
   rcases isEmpty_or_nonempty V with hV | hV
   · rw [shannonCapacity_eq_zero_of_isEmpty]
     refine tendsto_const_nhds.congr fun k => ?_
-    have h0 : (G.strongPow (k + 1)).indepNum = 0 := by
+    have h0 : (strongPow G (k + 1)).indepNum = 0 := by
       simpa using indepNum_strongPow_le (G := G) (k + 1)
     rw [h0, Nat.cast_zero, Real.zero_rpow (by positivity)]
-  set a : ℕ → ℝ := fun n => ((G.strongPow n).indepNum : ℝ) with ha
+  set a : ℕ → ℝ := fun n => ((strongPow G n).indepNum : ℝ) with ha
   have hapos : ∀ n, 0 < a n := fun _ => Nat.cast_pos.2 one_le_indepNum
   set u : ℕ → ℝ := fun n => (a n)⁻¹ with hu
   have hsub : Submultiplicative u := fun m n => by

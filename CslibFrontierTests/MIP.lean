@@ -82,12 +82,12 @@ example (x : GraphIsomorphismInstance) :
     (x ∈ GraphNonIsomorphism →
       ∃ P : Fin 2 → Prover Unit,
         1 ≤ acceptProb
-          (WordOracleComp.singleOracle (0 : Fin 2) (GraphNonIsomorphism.verifier x))
+          (FunctionOracleComp.singleOracle (0 : Fin 2) (GraphNonIsomorphism.verifier x))
           (Prover.independent P)) ∧
     (x ∉ GraphNonIsomorphism →
       ∀ P : Fin 2 → Prover Unit,
         acceptProb
-          (WordOracleComp.singleOracle (0 : Fin 2) (GraphNonIsomorphism.verifier x))
+          (FunctionOracleComp.singleOracle (0 : Fin 2) (GraphNonIsomorphism.verifier x))
           (Prover.independent P) ≤ (17 / 32) ^ 2) :=
   ⟨(GraphNonIsomorphism.isInteractiveProof_verifier.isMultiproverProof_singleOracle
       (0 : Fin 2)).complete x,
@@ -133,7 +133,7 @@ example (P : Fin 2 → Prover Unit) :
   rw [Oracularize.acceptProb_roundBits, Oracularize.round, acceptProb_sample_bind]
   simp [Oracularize.checked, acceptProb, Prover.run_pure, OracleComp.interpret_pure, PMF.pure_apply]
 
-private noncomputable def repeatQuery : WordOracleComp Unit Bool := do
+private noncomputable def repeatQuery : FunctionOracleComp Unit Bool := do
   let first ← ProbOracleComp.query ((), [])
   let second ← ProbOracleComp.query ((), [])
   pure (first.headD false != second.headD false)

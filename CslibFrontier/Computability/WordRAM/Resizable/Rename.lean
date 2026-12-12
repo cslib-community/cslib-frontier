@@ -26,6 +26,8 @@ program renaming (`RCode.rename`), and big-step demonic execution lifting (`RDem
 
 ## Main results
 
+* `Cslib.WordRAM.Resizable.RCode.rename_comp`: functoriality of `RCode.rename` under function
+  composition.
 * `Cslib.WordRAM.Resizable.RCode.readsWidth_rename`: register renaming preserves `ReadsWidth`.
 * `Cslib.WordRAM.Resizable.RDemonicExec.rename`, `Cslib.WordRAM.Resizable.RDemonicExec.rename_eq`:
   lifting `RDemonicExec` along injective register embeddings while preserving unmapped registers.
@@ -142,6 +144,15 @@ def RCode.rename (f : Fin r → Fin r') : RCode B r → RCode B r'
 
 @[simp] theorem RCode.size_rename (f : Fin r → Fin r') (c : RCode B r) :
     (c.rename f).size = c.size := by
+  induction c <;> simp_all [RCode.rename]
+
+/-- Composing two register renamings on an `RCode` equals renaming by the composite map. -/
+theorem RCode.rename_comp {k : ℕ} (f : Fin r → Fin r') (g : Fin r' → Fin k)
+    (c : RCode B r) : (c.rename f).rename g = c.rename (g ∘ f) := by
+  have hop (o : Op B r) : (o.rename f).rename g = o.rename (g ∘ f) := by
+    cases o <;> rfl
+  have hcd (cd : Cond r) : (cd.rename f).rename g = cd.rename (g ∘ f) := by
+    cases cd <;> rfl
   induction c <;> simp_all [RCode.rename]
 
 @[simp] theorem RCode.readsWidth_rename (f : Fin r → Fin r') (c : RCode B r) :
