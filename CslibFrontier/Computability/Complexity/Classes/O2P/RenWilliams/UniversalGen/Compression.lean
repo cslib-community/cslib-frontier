@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.Encoding
-public import CslibFrontier.Computability.Circuit.Boolean.WordConstant
+public import Cslib.Computability.Circuit.Boolean.Basic
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Computability.Circuit.Boolean.Simps
+import CslibFrontier.Computability.Circuit.Boolean.WordConstant
 import Mathlib.Tactic.Ring
 
 /-!

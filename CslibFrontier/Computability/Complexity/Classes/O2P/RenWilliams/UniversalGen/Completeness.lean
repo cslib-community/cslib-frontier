@@ -341,29 +341,22 @@ private theorem getD_rwCompactGateRow_op {n : ℕ} (g : Op × List ℕ) {k : ℕ
   unfold rwCompactGateRow
   rw [List.append_assoc, List.getD_append _ _ _ _ (by simp [hk])]
 
-private theorem getD_rwCompactGateRow_arg0 {n : ℕ} (g : Op × List ℕ) {r : ℕ} (hr : r < n) :
-    (rwCompactGateRow n g).getD (3 + r) false = (g.2.getD 0 0).testBit r := by
+private theorem getD_rwCompactGateRow_arg {n : ℕ} (g : Op × List ℕ) {b r : ℕ} (hb : b < 2)
+    (hr : r < n) :
+    (rwCompactGateRow n g).getD (3 + b * n + r) false = (g.2.getD b 0).testBit r := by
   unfold rwCompactGateRow
-  have hsub : 3 + r - 3 = r := by omega
-  have hlen : r < (BitString.lowBits n (g.2.getD 0 0)).length :=
+  have hlen (pos : ℕ) : r < (BitString.lowBits n (g.2.getD pos 0)).length :=
     (BitString.length_lowBits n _).symm ▸ hr
-  rw [List.append_assoc, List.getD_append_right _ _ _ _ (by simp), Op.length_bits, hsub,
-    List.getD_append _ _ _ _ hlen, List.getD_eq_getElem _ _ hlen]
-  simp only [BitString.lowBits, List.getElem_map, List.getElem_range]
-
-private theorem getD_rwCompactGateRow_arg1 {n : ℕ} (g : Op × List ℕ) {r : ℕ} (hr : r < n) :
-    (rwCompactGateRow n g).getD (3 + n + r) false = (g.2.getD 1 0).testBit r := by
-  unfold rwCompactGateRow
-  have hlen3n : (g.1.bits ++ BitString.lowBits n (g.2.getD 0 0)).length = 3 + n := by
-    rw [List.length_append, Op.length_bits, BitString.length_lowBits]
-  have hge : (g.1.bits ++ BitString.lowBits n (g.2.getD 0 0)).length ≤ 3 + n + r := by
-    rw [hlen3n]
-    omega
-  have hsub : 3 + n + r - (3 + n) = r := by omega
-  have hlen : r < (BitString.lowBits n (g.2.getD 1 0)).length :=
-    (BitString.length_lowBits n _).symm ▸ hr
-  rw [List.getD_append_right _ _ _ _ hge, hlen3n, hsub, List.getD_eq_getElem _ _ hlen]
-  simp only [BitString.lowBits, List.getElem_map, List.getElem_range]
+  rcases show b = 0 ∨ b = 1 by omega with rfl | rfl
+  · rw [List.append_assoc, List.getD_append_right _ _ _ _ (by simp), Op.length_bits,
+      show 3 + 0 * n + r - 3 = r by omega, List.getD_append _ _ _ _ (hlen 0),
+      List.getD_eq_getElem _ _ (hlen 0)]
+    simp [BitString.lowBits]
+  · have hlen3n : (g.1.bits ++ BitString.lowBits n (g.2.getD 0 0)).length = 3 + n := by
+      rw [List.length_append, Op.length_bits, BitString.length_lowBits]
+    rw [List.getD_append_right _ _ _ _ (by omega), hlen3n,
+      show 3 + 1 * n + r - (3 + n) = r by omega, List.getD_eq_getElem _ _ (hlen 1)]
+    simp [BitString.lowBits]
 
 private def rwCompactInput (n : ℕ) (D : Circuit signature n 1) : List Bool :=
   let N := 2 ^ (n - 1)
@@ -456,159 +449,103 @@ private theorem eval_rwValWire_gate {n : ℕ} (hn : 6 ≤ n) (D : Circuit signat
       (rwValWire n (2 ^ (n - 1)) idx (n + t)) false =
       (evalCode interpretation false (BitString.lowBits n idx) D.code.1).getD (n + t) false := by
   set N := 2 ^ (n - 1)
-  set s := rwGateBudget n N
   set W := rwNumWires n N
   set xList := rwCompactInput n D
   have hx_len : xList.length = N := length_rwCompactInput hn D hD
   set trace := evalCode interpretation false xList (rwGenCode n N).1
   have hcode := isCodeFrom_rwGenCode_xList hn hx_len
   have hW_lt : W < 2 ^ n := rwNumWires_lt_two_pow hn
-  have ht_s : t < s := ht_lt.trans_le hD
+  have ht_s : t < rwGateBudget n N := ht_lt.trans_le hD
+  have hnt : n + t < W := Nat.add_lt_add_left ht_s n
+  have hGB : rwGateBlockLen n N = 4 * W + 15 := rfl
+  have hslots : rwNumEqSlots n (2 ^ (n - 1)) = 1 + 2 * rwGateBudget n N := rfl
   set xIdx := BitString.lowBits n idx
   have hxIdx_len : xIdx.length = n := BitString.length_lowBits n idx
   set dTrace := evalCode interpretation false xIdx D.code.1
   have hD_code : Program.IsCodeFrom signature n 0 D.code.1 :=
     (Circuit.isSome_ofCode_iff.mp (Option.isSome_iff_exists.mpr ⟨D, Circuit.ofCode_code D⟩)).1
   set g := D.code.1[t]'(Circuit.length_code_fst D ▸ ht_lt)
-  have hga := (hD_code.getElem t (Circuit.length_code_fst D ▸ ht_lt)).1
-  have hgw := (hD_code.getElem t (Circuit.length_code_fst D ▸ ht_lt)).2
+  obtain ⟨hga, hgw⟩ := hD_code.getElem t (Circuit.length_code_fst D ▸ ht_lt)
   have harg_lt (pos : ℕ) : g.2.getD pos 0 < n + t := by
-    by_cases hpos : pos < g.2.length
-    · rw [List.getD_eq_getElem _ _ hpos]
-      exact hgw _ (List.getElem_mem hpos)
-    · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hpos)]
-      omega
-  have harg_2n (pos : ℕ) : g.2.getD pos 0 < 2 ^ n := by
-    have hnt : n + t < W := by
-      dsimp only [W, rwNumWires, s] at ht_s ⊢
-      omega
-    exact (harg_lt pos).trans (hnt.trans hW_lt)
+    rw [List.getD_eq_getElem?_getD]
+    cases h : g.2[pos]? with
+    | none => exact show 0 < n + t by omega
+    | some w => exact hgw w (List.mem_of_getElem? h)
   set st := rwIdxStart n N idx + n + t * rwGateBlockLen n N
   have hN_le_st : N ≤ st := by
     dsimp only [st, rwIdxStart, rwEvalBase, rwEqBase]
     omega
-  have hlim_le : n + t ≤ W := by
-    dsimp only [W, rwNumWires, s] at ht_s ⊢
-    omega
-  -- Unified selector evaluation for left (`isRight = false`) and right (`isRight = true`) operands.
-  have hsel_arg (isRight : Bool) :
-      trace.getD (st + cond isRight 4 2 * W - 1) false =
-        dTrace.getD (g.2.getD (cond isRight 1 0) 0) false := by
-    let slot := cond isRight 2 1 + 2 * t
-    let argPos := cond isRight 1 0
-    let selSt := cond isRight (st + 2 * W) st
-    have hslot : slot < rwNumEqSlots n N := by
-      unfold rwNumEqSlots
-      dsimp only [s] at ht_s
-      cases isRight <;> simp only [slot, Bool.cond_false, Bool.cond_true] <;> omega
-    have heq_u : ∀ u' < W,
-        trace.getD (rwEqWire n N slot u') false = decide (u' = g.2.getD argPos 0) :=
-      fun u' hu' => by
-        rw [eval_rwEqWire hn hx_len hslot hu']
-        refine decide_forall_testBit_eq (hu'.trans hW_lt) (harg_2n argPos) fun r hr => ?_
-        cases isRight
-        · simp only [slot, argPos, Bool.cond_false]
-          rw [rwSlotBitBase_left,
-            show n + t * (3 + 2 * n) + 3 + r = n + t * (3 + 2 * n) + (3 + r) by omega,
-            getD_rwCompactInput_gateRow D ht_lt (by omega), getD_rwCompactGateRow_arg0 _ hr]
-        · simp only [slot, argPos, Bool.cond_true]
-          rw [rwSlotBitBase_right,
-            show n + t * (3 + 2 * n) + 3 + n + r = n + t * (3 + 2 * n) + (3 + n + r) by omega,
-            getD_rwCompactInput_gateRow D ht_lt (by omega), getD_rwCompactGateRow_arg1 _ hr]
-    have hmatch : ∀ off < 2 * W,
-        (rwGenCode n N).1[selSt - N + off]? =
-          (rwSelectGates n N idx slot (n + t) selSt)[off]? := by
-      intro off hoff
-      cases isRight
-      · simp only [slot, selSt, Bool.cond_false]
-        have hoff_gb : off < rwGateBlockLen n N := by
-          unfold rwGateBlockLen
-          dsimp only [W, N] at hoff ⊢
-          omega
-        exact (rwGenCode_getElem?_simGate n N idx t off hidx ht_s hoff_gb).trans
-          (rwSimGateGates_getElem?_selA n N idx t off hoff)
-      · simp only [slot, selSt, Bool.cond_true]
-        have hoff_gb : 2 * W + off < rwGateBlockLen n N := by
-          unfold rwGateBlockLen
-          dsimp only [W, N] at hoff ⊢
-          omega
-        rw [show st + 2 * W - N + off = st - N + (2 * W + off) by omega]
-        exact (rwGenCode_getElem?_simGate n N idx t (2 * W + off) hidx ht_s hoff_gb).trans
-          (rwSimGateGates_getElem?_selB n N idx t off hoff)
-    have hsel := eval_rwSelectGates hn hx_len (idx := idx) (slot := slot) (limit := n + t)
-      (start := selSt) (uT := g.2.getD argPos 0) hlim_le
-      (by cases isRight <;> simp only [selSt, Bool.cond_false, Bool.cond_true] <;> omega)
-      hmatch (harg_lt argPos) heq_u
-    have hsel_addr : st + cond isRight 4 2 * W - 1 = selSt + 2 * W - 1 := by
-      cases isRight
-      · rfl
-      · simp only [selSt, Bool.cond_true]
-        omega
-    rw [hsel_addr, hsel]
-    exact hprev (g.2.getD argPos 0) (harg_lt argPos)
-  have hvalA : trace.getD (st + 2 * W - 1) false = dTrace.getD (g.2.getD 0 0) false :=
-    hsel_arg false
-  have hvalB : trace.getD (st + 4 * W - 1) false = dTrace.getD (g.2.getD 1 0) false :=
-    hsel_arg true
+  -- Unified selector evaluation for left (`b = 0`) and right (`b = 1`) operands.
+  have hsel_arg (b : ℕ) (hb : b < 2) :
+      trace.getD (st + (b + 1) * (2 * W) - 1) false = dTrace.getD (g.2.getD b 0) false := by
+    have hbn : b * n ≤ n := (Nat.mul_le_mul_right n (by omega : b ≤ 1)).trans_eq (one_mul n)
+    have hbW : b * (2 * W) ≤ 2 * W :=
+      (Nat.mul_le_mul_right (2 * W) (by omega : b ≤ 1)).trans_eq (one_mul _)
+    have hbase_eq : rwSlotBitBase n (1 + b + 2 * t) = n + t * (3 + 2 * n) + (3 + b * n) := by
+      rcases show b = 0 ∨ b = 1 by omega with rfl | rfl
+      · simpa [Nat.add_assoc] using rwSlotBitBase_left n t
+      · simpa [Nat.add_assoc] using rwSlotBitBase_right n t
+    have heq_u (u' : ℕ) (hu' : u' < W) :
+        trace.getD (rwEqWire n N (1 + b + 2 * t) u') false = decide (u' = g.2.getD b 0) := by
+      rw [eval_rwEqWire hn hx_len (by omega) hu']
+      refine decide_forall_testBit_eq (hu'.trans hW_lt) ((harg_lt b).trans (hnt.trans hW_lt))
+        fun r hr => ?_
+      rw [hbase_eq, Nat.add_assoc, getD_rwCompactInput_gateRow D ht_lt (by omega),
+        getD_rwCompactGateRow_arg g hb hr]
+    have hmatch (off : ℕ) (hoff : off < 2 * W) :
+        (rwGenCode n N).1[st + b * (2 * W) - N + off]? =
+          (rwSelectGates n N idx (1 + b + 2 * t) (n + t) (st + b * (2 * W)))[off]? := by
+      rw [show st + b * (2 * W) - N + off = st - N + (b * (2 * W) + off) by omega,
+        rwGenCode_getElem?_simGate n N idx t (b * (2 * W) + off) hidx ht_s (by omega)]
+      rcases show b = 0 ∨ b = 1 by omega with rfl | rfl
+      · simpa using rwSimGateGates_getElem?_selA n N idx t off hoff
+      · simpa using rwSimGateGates_getElem?_selB n N idx t off hoff
+    rw [show st + (b + 1) * (2 * W) - 1 = st + b * (2 * W) + 2 * W - 1 by
+        rw [Nat.add_one_mul]
+        omega,
+      eval_rwSelectGates hn hx_len (idx := idx) (slot := 1 + b + 2 * t) (limit := n + t)
+        (start := st + b * (2 * W)) (uT := g.2.getD b 0) hnt.le (by omega) hmatch (harg_lt b) heq_u]
+    exact hprev (g.2.getD b 0) (harg_lt b)
   -- Evaluate the 15-gate universal De Morgan opcode block.
   set opS := st + 4 * W
   set baseOp := n + t * (3 + 2 * n)
-  have hbud : n + rwGateBudget n N * (3 + 2 * n) ≤ N := rwCompactBudgetLe hn
   have hbaseOp_lt : baseOp + 2 < N := by
-    have hmul := Nat.mul_le_mul_right (3 + 2 * n) (Nat.succ_le_of_lt ht_s)
-    rw [Nat.add_one_mul] at hmul
-    dsimp only [baseOp, s] at hmul ⊢
+    have hsbl := rwSlotBitBase_add_le hn (slot := 1 + 2 * t) (by omega)
+    rw [rwSlotBitBase_left] at hsbl
     omega
-  have hop_bit (k : ℕ) (hk : k < 3) :
-      trace.getD (baseOp + k) false = g.1.bits.getD k false := by
+  have hop_bit (k : ℕ) (hk : k < 3) : trace.getD (baseOp + k) false = g.1.bits.getD k false := by
     rw [getD_evalCode_of_lt interpretation false xList _ (by omega),
       getD_rwCompactInput_gateRow D ht_lt (by omega), getD_rwCompactGateRow_op _ hk]
   have hop_res := eval_rwOpGates hcode (start := opS) (op0 := baseOp) (op1 := baseOp + 1)
-    (op2 := baseOp + 2) (valA := st + 2 * W - 1) (valB := st + 4 * W - 1)
-    (by
-      dsimp only [opS]
-      omega)
+    (op2 := baseOp + 2) (valA := st + 2 * W - 1) (valB := st + 4 * W - 1) (by omega)
     (fun k hk => by
-      have hoff_gb : 4 * W + k < rwGateBlockLen n N := by
-        unfold rwGateBlockLen
-        dsimp only [W]
-        omega
-      have hidx' : opS - xList.length + k = st - N + (4 * W + k) := by
-        dsimp only [opS]
-        omega
-      rw [hidx', rwGenCode_getElem?_simGate n N idx t (4 * W + k) hidx ht_s hoff_gb,
+      rw [show opS - xList.length + k = st - N + (4 * W + k) by omega,
+        rwGenCode_getElem?_simGate n N idx t (4 * W + k) hidx ht_s (by omega),
         rwSimGateGates_getElem?_op n N idx t k])
     g.1 (by simpa only [add_zero] using hop_bit 0 (by omega))
     (hop_bit 1 (by omega)) (hop_bit 2 (by omega))
   have hval_addr : rwValWire n N idx (n + t) = opS + 14 := by
-    unfold rwValWire
-    rw [ite_eq_right (by omega : ¬ n + t < n), Nat.add_sub_cancel_left]
-    dsimp only [opS, st, W]
-    unfold rwGateBlockLen
+    simp only [rwValWire, show ¬ n + t < n by omega, ↓reduceIte, Nat.add_sub_cancel_left]
     omega
   have hd_step := getD_evalCode interpretation false xIdx (hxIdx_len.symm ▸ hD_code)
     (List.getElem?_eq_getElem (Circuit.length_code_fst D ▸ ht_lt))
   rw [hxIdx_len] at hd_step
   rw [hval_addr, hop_res, hd_step]
   change _ = interpretation g.1 fun a => g.2[a.val]?.elim false (dTrace.getD · false)
-  rw [hvalA, hvalB]
+  rw [show st + 2 * W - 1 = st + (0 + 1) * (2 * W) - 1 by omega, hsel_arg 0 (by decide),
+    show st + 4 * W - 1 = st + (1 + 1) * (2 * W) - 1 by omega, hsel_arg 1 (by decide)]
+  have hget (k : ℕ) (hk : k < g.2.length) :
+      g.2[k]?.elim false (dTrace.getD · false) = dTrace.getD (g.2.getD k 0) false := by
+    simp [List.getElem?_eq_getElem hk]
   cases hgop : g.1 with
   | const b => rfl
   | not =>
-    have h0 : 0 < g.2.length := by
-      rw [hga, hgop]
-      decide
-    rw [List.getD_eq_getElem _ _ h0]
-    simp [rwEvalOp, interpretation, List.getElem?_eq_getElem h0]
+    rw [hgop] at hga
+    simp only [rwEvalOp, interpretation, Fin.val_zero, hget 0 (hga.symm ▸ (by decide))]
   | and | or =>
-    have h0 : 0 < g.2.length := by
-      rw [hga, hgop]
-      decide
-    have h1' : 1 < g.2.length := by
-      rw [hga, hgop]
-      decide
-    rw [List.getD_eq_getElem _ _ h0, List.getD_eq_getElem _ _ h1']
-    simp [rwEvalOp, interpretation, List.getElem?_eq_getElem h0, List.getElem?_eq_getElem h1']
+    rw [hgop] at hga
+    simp only [rwEvalOp, interpretation, Fin.val_zero, Fin.val_one,
+      hget 0 (hga.symm ▸ (by decide)), hget 1 (hga.symm ▸ (by decide))]
 
 /-- **Completeness of `rwGenCircuit`**: every `n`-input De Morgan circuit (`n ≥ 6`) of size at most
 `2 ^ n / (5 * (n + 1))` has its `2 ^ n`-bit truth table in the range of `rwGenCircuit n hn`. -/

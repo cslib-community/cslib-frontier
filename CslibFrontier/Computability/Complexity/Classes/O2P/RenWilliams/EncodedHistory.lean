@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.Encoding
+public import Cslib.Computability.Circuit.Boolean.Basic
 public import CslibFrontier.Computability.Complexity.Classes.PNPRounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.UniversalGen.Compression
@@ -380,22 +380,8 @@ theorem rwGridParams_w_pos (n₀ r : ℕ) : 1 ≤ (rwGridParams n₀ r).w := by
     dsimp only [rwGridParams, rwNextGridParams]
     exact Nat.size_pos.2 (rwBertrandPrime_spec _).1.pos
 
-private theorem rwNextGridParams_prime (prev : RWGridParams) (nNext NNext : ℕ) :
-    (rwNextGridParams prev nNext NNext).p.Prime ∧
-      rwPrimeBound (2 ^ (rwNextGridParams prev nNext NNext).e)
-        (rwNextGridParams prev nNext NNext).m < (rwNextGridParams prev nNext NNext).p := by
-  dsimp only [rwNextGridParams]
-  exact ⟨(rwBertrandPrime_spec _).1, (rwBertrandPrime_spec _).2.1⟩
-
-private theorem rwNextGridParams_w_le (prev : RWGridParams) {nNext NNext : ℕ}
-    (hm : (rwNextGridParams prev nNext NNext).m ≤ 2 ^ (rwNextGridParams prev nNext NNext).e)
-    (he : 12 ≤ (rwNextGridParams prev nNext NNext).e) :
-    (rwNextGridParams prev nNext NNext).w ≤ 9 * (rwNextGridParams prev nNext NNext).e := by
-  dsimp only [rwNextGridParams] at hm he ⊢
-  exact rwBertrandPrime_size_le hm he
-
 /-- The next-level log grid side `e` is at least `nNext`. -/
-theorem rwNextGridParams_le_e (prev : RWGridParams) (nNext NNext : ℕ) :
+private theorem rwNextGridParams_le_e (prev : RWGridParams) (nNext NNext : ℕ) :
     nNext ≤ (rwNextGridParams prev nNext NNext).e := by
   dsimp only [rwNextGridParams]
   set wPrev := max prev.w 1
@@ -511,19 +497,14 @@ theorem rwGridParams_invariants {n₀ : ℕ} (hn₀ : 16 ≤ n₀) :
       have h3 : 5 * (r + 1) + n₀ ≤ nNext := by
         have hpow : r + 1 ≤ 128 ^ (r + 1) :=
           Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (by decide) (r + 1))
-        have hmul1 : 5 * (r + 1) ≤ 5 * 128 ^ (r + 1) := Nat.mul_le_mul_left 5 hpow
-        have h16_sub : 128 ^ (r + 1) * 10 + 128 ^ (r + 1) * (n₀ - 10) = 128 ^ (r + 1) * n₀ := by
-          rw [← Nat.mul_add, Nat.add_sub_cancel' (by omega)]
-        have hn_le_m : n₀ ≤ 128 ^ (r + 1) * (n₀ - 10) := by
-          have h128 : 3 ≤ 128 ^ (r + 1) := by
-            have := Nat.pow_le_pow_right (by decide : 1 ≤ 128) (Nat.succ_pos r)
-            omega
-          exact (by omega : n₀ ≤ 3 * (n₀ - 10)).trans (Nat.mul_le_mul_right _ h128)
-        have h5_le : 5 * 128 ^ (r + 1) ≤ 128 ^ (r + 1) * 10 := by
-          rw [Nat.mul_comm (128 ^ (r + 1)) 10]
-          exact Nat.mul_le_mul_right _ (by decide)
-        have hn_def : nNext = 128 ^ (r + 1) * n₀ := rfl
-        omega
+        have h128 : 128 ≤ 128 ^ (r + 1) := by
+          simpa using Nat.pow_le_pow_right (by decide : 1 ≤ 128) (Nat.succ_pos r)
+        have hmul1 := Nat.mul_le_mul_left 5 hpow
+        have hmul2 := Nat.mul_le_mul_right (n₀ - 5) h128
+        calc 5 * (r + 1) + n₀ ≤ 128 ^ (r + 1) * 5 + 128 ^ (r + 1) * (n₀ - 5) := by omega
+          _ = nNext := by
+            rw [← Nat.mul_add, Nat.add_sub_cancel' (by omega)]
+            rfl
       exact (Nat.mul_le_mul_right _ h1).trans (h2.symm ▸ Nat.pow_le_pow_right two_pos h3)
     have h120_le : 120 * rwBeta ^ r * n₀ ≤ 2 ^ nNext := by
       have h1 : 120 * rwBeta ^ r * n₀ ≤ nNext := by
@@ -538,9 +519,13 @@ theorem rwGridParams_invariants {n₀ : ℕ} (hn₀ : 16 ≤ n₀) :
         omega
       have he_lt_h : gp.e ≤ 2 ^ gp.e := Nat.lt_two_pow_self.le
       omega
-    obtain ⟨hp, hBp⟩ := rwNextGridParams_prime prev nNext NNext
-    have he12 : 12 ≤ gp.e := by omega
-    have hw_le_9e : gp.w ≤ 9 * gp.e := rwNextGridParams_w_le prev hm_le_h he12
+    have hp_spec : gp.p.Prime ∧ rwPrimeBound (2 ^ gp.e) gp.m < gp.p := by
+      dsimp only [gp, rwNextGridParams]
+      exact ⟨(rwBertrandPrime_spec _).1, (rwBertrandPrime_spec _).2.1⟩
+    have hw_le_9e : gp.w ≤ 9 * gp.e := by
+      have he12 : 12 ≤ gp.e := by omega
+      dsimp only [gp, rwNextGridParams] at hm_le_h he12 ⊢
+      exact rwBertrandPrime_size_le hm_le_h he12
     have hmw_next :
         2 * gp.m * gp.w ≤ 24 ^ (r + 1 + 1) * 2 ^ n₀ + 120 * rwBeta ^ (r + 1) * n₀ := by
       have h1 : 2 * gp.m * gp.w ≤ 18 * (gp.m * gp.e) :=
@@ -560,39 +545,46 @@ theorem rwGridParams_invariants {n₀ : ℕ} (hn₀ : 16 ≤ n₀) :
         omega
       have hn_def : nNext = rwBeta ^ (r + 1) * n₀ := rfl
       omega
-    exact ⟨rfl, rfl, hp, hBp, he_lo, he_hi, Nat.le_add_right 1 _, hm_le_h,
+    exact ⟨rfl, rfl, hp_spec.1, hp_spec.2, he_lo, he_hi, Nat.le_add_right 1 _, hm_le_h,
       hw_le_9e.trans (Nat.le_succ _), hmw_next⟩
+
+/-- At the top level `r = n₀` (`n₀ ≥ 16`), the proof-table width term satisfies
+`2 * m_{n₀} * w_{n₀} ≤ 144 * rwLen n₀ n₀`. -/
+theorem rwGridParams_top_mw_le {n₀ : ℕ} (hn₀ : 16 ≤ n₀) :
+    2 * (rwGridParams n₀ n₀).m * (rwGridParams n₀ n₀).w ≤ 144 * rwLen n₀ n₀ := by
+  have hmw := (rwGridParams_invariants hn₀ n₀ le_rfl).2.2.2.2.2.2.2.2.2
+  have h24 : 24 ^ (n₀ + 1) * 2 ^ n₀ ≤ 24 * rwLen n₀ n₀ := by
+    calc 24 ^ (n₀ + 1) * 2 ^ n₀
+        = 24 * 48 ^ n₀ := by
+          rw [pow_succ', mul_assoc, ← mul_pow]
+          norm_num
+      _ ≤ 24 * (128 ^ n₀ * n₀) :=
+          Nat.mul_le_mul_left 24
+            ((Nat.pow_le_pow_left (by decide) n₀).trans (Nat.le_mul_of_pos_right _ (by omega)))
+      _ = 24 * rwLen n₀ n₀ := rfl
+  have h120 : 120 * rwBeta ^ n₀ * n₀ = 120 * rwLen n₀ n₀ := by
+    unfold rwLen
+    ring
+  omega
 
 /-- **Tower termination bound**: for every `n₀ ≥ 16`, at `r = n₀` the trivial synthesis size
 `4 * 2 ^ (rwProofBits (rwGridParams n₀ n₀)) + 2` is bounded by `(rwFull n₀ (n₀ + 1)) ^ 5`. -/
 theorem rwTower_termination {n₀ : ℕ} (hn₀ : 16 ≤ n₀) :
     4 * 2 ^ rwProofBits (rwGridParams n₀ n₀) + 2 ≤ (rwFull n₀ (n₀ + 1)) ^ 5 := by
-  have hinv := rwGridParams_invariants hn₀ n₀ le_rfl
-  obtain ⟨hn, -, -, -, -, he_hi, -, -, -, hmw⟩ := hinv
+  obtain ⟨hn, -, -, -, -, he_hi, -, -, -, -⟩ := rwGridParams_invariants hn₀ n₀ le_rfl
   set gp := rwGridParams n₀ n₀
-  have h24_48 : 24 ^ (n₀ + 1) * 2 ^ n₀ ≤ 24 * 48 ^ n₀ := by
-    rw [pow_succ', mul_assoc, ← mul_pow]
-    norm_num
-  have h48_128 : 48 ^ n₀ ≤ 128 ^ n₀ := Nat.pow_le_pow_left (by decide) n₀
-  have hE_le : rwProofBits gp ≤ 150 * 128 ^ n₀ * n₀ := by
+  have hmw := rwGridParams_top_mw_le hn₀
+  have hE3 : rwProofBits gp + 3 ≤ 640 * rwLen n₀ n₀ := by
     unfold rwProofBits
-    dsimp only [gp] at hn he_hi hmw ⊢
-    have h1 : 2 * (rwGridParams n₀ n₀).e ≤ 4 * (128 ^ n₀ * n₀) := by
-      rw [hn, rwLen, rwBeta] at he_hi
-      omega
-    have h2 : 24 * 48 ^ n₀ ≤ 24 * (128 ^ n₀ * n₀) :=
-      Nat.mul_le_mul_left 24 (h48_128.trans (Nat.le_mul_of_pos_right _ (by omega)))
-    have h3 : 120 * rwBeta ^ n₀ * n₀ = 120 * 128 ^ n₀ * n₀ := rfl
-    linarith
-  have hrhs : (rwFull n₀ (n₀ + 1)) ^ 5 = 2 ^ (640 * 128 ^ n₀ * n₀) := by
-    unfold rwFull rwLen rwBeta
-    rw [← pow_mul, pow_succ']
+    have hpos : 1 ≤ rwLen n₀ n₀ := (by omega : 1 ≤ n₀).trans (rwLen_ge_self n₀ n₀)
+    dsimp only [gp] at hn he_hi ⊢
+    omega
+  have hrhs : (rwFull n₀ (n₀ + 1)) ^ 5 = 2 ^ (640 * rwLen n₀ n₀) := by
+    unfold rwFull
+    rw [← pow_mul, rwLen_succ]
     congr 1
     ring
   rw [hrhs]
-  have hE3 : rwProofBits gp + 3 ≤ 640 * 128 ^ n₀ * n₀ := by
-    have hpos : 1 ≤ 128 ^ n₀ * n₀ := Nat.mul_pos (Nat.one_le_pow n₀ 128 (by decide)) (by omega)
-    linarith
   calc 4 * 2 ^ rwProofBits gp + 2
       ≤ 8 * 2 ^ rwProofBits gp := by
         have := Nat.one_le_two_pow (n := rwProofBits gp)
@@ -600,7 +592,7 @@ theorem rwTower_termination {n₀ : ℕ} (hn₀ : 16 ≤ n₀) :
     _ = 2 ^ (rwProofBits gp + 3) := by
       rw [pow_add]
       ring
-    _ ≤ 2 ^ (640 * 128 ^ n₀ * n₀) := Nat.pow_le_pow_right two_pos hE3
+    _ ≤ 2 ^ (640 * rwLen n₀ n₀) := Nat.pow_le_pow_right two_pos hE3
 
 /-! ### 3. Exact-Lagrange lifting and `< p` slack-bit uniqueness -/
 
