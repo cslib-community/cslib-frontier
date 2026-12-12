@@ -12,8 +12,6 @@ public import CslibFrontier.Crypto.Computational.MLDSA.MatrixSampling
 public import CslibFrontier.Crypto.Computational.SIS.Hermite
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Languages.Probabilistic.Memoize
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Sum
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Probability.PMF.Bind

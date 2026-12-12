@@ -12,10 +12,9 @@ public import CslibFrontier.Crypto.Computational.MLDSA.SharedDigest
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.RandomOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Oracle
 public import CslibFrontier.Probability.Product
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
+import CslibFrontier.Crypto.Computational.MLDSA.DigestSigningQueries
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Tactic.PMFSwap
 
@@ -51,7 +50,7 @@ whose message representative has the wrong width is outside the verifier's inter
 def pointReply (H : DigestTable s) (p : ModuleSIS.SelfTarget.Point s.params.k 256 8380417) :
     FixedBytes (digestBytes s) :=
   if p.msg.length = 512 then
-    (Keccak.fixedBytesEquivBitsLE _).symm
+    digestBytesAt s
       (H (BitString.ofList _ (commitmentInput s (highBitsVec s.params p.product) p.msg)))
   else 0
 
@@ -99,9 +98,9 @@ theorem verify_readDigestRegister_iff (bytes : List Byte) (A : PublicMatrix s) (
   · exact SharedDigest.verify_shakeReply_iff s bytes A f
   · intro p hp _
     funext i
-    simp only [pointReply, hp, ite_true, Xofs.readDigestRegister_apply, Equiv.symm_apply_apply,
-      BitString.ofFn_ofList (commitmentInput_length s _ hp), SharedDigest.shakeReply,
-      commitmentDigest, Xofs.commitmentDigest, List.get_eq_getElem]
+    simp only [pointReply, digestBytesAt, hp, ite_true, Xofs.readDigestRegister_apply,
+      Equiv.symm_apply_apply, BitString.ofFn_ofList (commitmentInput_length s _ hp),
+      SharedDigest.shakeReply, commitmentDigest, Xofs.commitmentDigest, List.get_eq_getElem]
     exact (ExtendableOutput.getElem_read _ _ i.isLt).symm
 
 /-- Full matrix response in row, column, coefficient, bit order. Twenty-three low bits
