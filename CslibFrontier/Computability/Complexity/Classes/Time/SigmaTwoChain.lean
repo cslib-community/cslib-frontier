@@ -84,7 +84,7 @@ namespace Cslib.Complexity
 /-! ### Words agreeing at every position -/
 
 /-- Two words agreeing at every position up to the length of the second one are equal. -/
-private theorem eq_of_forall_take_drop {P Q : List Bool}
+theorem eq_of_forall_take_drop {P Q : List Bool}
     (h : ∀ j ≤ Q.length, (P.drop j).take 1 = (Q.drop j).take 1) : P = Q := by
   induction Q generalizing P with
   | nil => simpa [List.take_eq_nil_iff] using h 0 le_rfl
@@ -97,7 +97,7 @@ private theorem eq_of_forall_take_drop {P Q : List Bool}
 
 /-- A framed word followed by `true` that is a prefix of another framed word followed by `true`
 is that word. -/
-private theorem eq_of_delimit_prefix {w X : List Bool}
+theorem eq_of_delimit_prefix {w X : List Bool}
     (h : delimit w ++ [true] <+: delimit X ++ [true]) : w = X :=
   let ⟨_, hr⟩ := h
   (delimit_append_inj (List.append_assoc _ _ _ ▸ hr)).1
@@ -200,7 +200,7 @@ private def cvRest (w₀ u v : List Bool) : List (List Bool) :=
   (w₀ :: frames (undelimit (dropDelimited u))).drop (leadingTrues v)
 
 /-- The position chosen by the universal block `v`: the `true`s after its first run. -/
-private def cvPos (v : List Bool) : ℕ := leadingTrues (v.drop (leadingTrues v + 1))
+@[expose] def cvPos (v : List Bool) : ℕ := leadingTrues (v.drop (leadingTrues v + 1))
 
 /-- What follows the two runs of `true`s of the universal block `v`: a certificate for the step. -/
 private def cvCert (v : List Bool) : List Bool :=
@@ -260,7 +260,7 @@ private theorem refuteTest_eq_false_iff {rB : List Bool × List Bool → List Bo
 /-- **The replay of a computed function.** A function of a clock and an input, computable in linear
 time and space, writes on every clock a prefix of the encoded value of `f`, and all of it once the
 clock is long enough. -/
-private theorem exists_replay {β γ : Type} {eβ : β ↪ List Bool} {eγ : γ ↪ List Bool} {f : β → γ}
+theorem exists_replay {β γ : Type} {eβ : β ↪ List Bool} {eγ : γ ↪ List Bool} {f : β → γ}
     {T S : β → ℕ} (hf : ComputableInO f eβ eγ T S) :
     ∃ (c : ℕ) (r : List Bool × List Bool → List Bool),
       ComputableInO r (encProd encBits encBits) encBits
@@ -296,20 +296,25 @@ private def pickCert (i j : ℕ) (c : List Bool) : List Bool :=
   List.replicate i true ++ false :: (List.replicate j true ++ false :: c)
 
 /-- The universal block choosing the index `i` and the position `j`, padded to length `L`. -/
-private def pick (i j L : ℕ) : List Bool := pickCert i j (List.replicate (L - (i + j + 2)) false)
+def pick (i j L : ℕ) : List Bool := pickCert i j (List.replicate (L - (i + j + 2)) false)
 
 private theorem length_pickCert (i j : ℕ) (c : List Bool) :
     (pickCert i j c).length = i + j + 2 + c.length := by
   simp [pickCert]
   omega
 
-private theorem length_pick {i j L : ℕ} (h : i + j + 2 ≤ L) : (pick i j L).length = L := by
+/-- When `i + j + 2 ≤ L`, the padded universal block `pick i j L` has length `L`. -/
+theorem length_pick {i j L : ℕ} (h : i + j + 2 ≤ L) : (pick i j L).length = L := by
   rw [pick, length_pickCert, List.length_replicate]
   omega
 
 private theorem leadingTrues_pickCert (i j : ℕ) (c : List Bool) :
     leadingTrues (pickCert i j c) = i :=
   leadingTrues_replicate_append _ _
+
+/-- The first unary run of `pick i j L` has length `i`. -/
+theorem leadingTrues_pick (i j L : ℕ) : leadingTrues (pick i j L) = i :=
+  leadingTrues_pickCert _ _ _
 
 private theorem drop_replicate_append (i : ℕ) (r : List Bool) :
     (List.replicate i true ++ false :: r).drop (i + 1) = r := by
@@ -320,6 +325,10 @@ private theorem drop_replicate_append (i : ℕ) (r : List Bool) :
 private theorem cvPos_pickCert (i j : ℕ) (c : List Bool) : cvPos (pickCert i j c) = j := by
   rw [cvPos, leadingTrues_pickCert, pickCert, drop_replicate_append, leadingTrues_replicate_append]
 
+/-- The second unary run (`cvPos`) of `pick i j L` has length `j`. -/
+theorem cvPos_pick (i j L : ℕ) : cvPos (pick i j L) = j :=
+  cvPos_pickCert _ _ _
+
 private theorem cvCert_pickCert (i j : ℕ) (c : List Bool) : cvCert (pickCert i j c) = c := by
   rw [cvCert, cvPos_pickCert, leadingTrues_pickCert, pickCert, drop_replicate_append,
     drop_replicate_append]
@@ -328,7 +337,7 @@ private theorem cvCert_pickCert (i j : ℕ) (c : List Bool) : cvCert (pickCert i
 
 /-- The words framed in `E` before index `i` take at least one bit each, and the word at index `i`
 twice its length. -/
-private theorem add_two_mul_length_le_of_drop_frames {E : List Bool} {i : ℕ} {w : List Bool}
+theorem add_two_mul_length_le_of_drop_frames {E : List Bool} {i : ℕ} {w : List Bool}
     {r : List (List Bool)} (h : (frames E).drop i = w :: r) : i + 2 * w.length ≤ E.length := by
   induction i generalizing E with
   | zero =>
