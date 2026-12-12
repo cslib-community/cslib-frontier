@@ -277,14 +277,8 @@ theorem expect_formulaSize_comp_hashFill_le {ι Y : Type*} [Fintype ι] [Fintype
     split_ifs <;> norm_num
   have hP2_ge : (1 : ℚ≥0) ≤ P ^ 2 := by
     rwa [inv_le_one₀ hP2_pos] at hP2_inv_le
-  have hP1 : (1 : ℚ≥0) ≤ P := by
-    by_contra! hlt
-    have hlt2 : P ^ 2 < 1 := calc
-      P ^ 2 = P * P := sq P
-      _ ≤ 1 * P := mul_le_mul_of_nonneg_right hlt.le hP.le
-      _ = P := one_mul P
-      _ < 1 := hlt
-    exact absurd hP2_ge (not_le_of_gt hlt2)
+  have hP1 : (1 : ℚ≥0) ≤ P :=
+    (one_le_pow_iff_of_nonneg hP.le (by decide : (2 : ℕ) ≠ 0)).mp hP2_ge
   have hc : (1 : ℚ≥0) ≤ P ^ 3 := one_le_pow₀ hP1
   have hd : 1 ≤ d := by exact_mod_cast hc.trans hdP
   have hind : ∀ G : Formula signature n,
