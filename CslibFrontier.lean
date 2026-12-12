@@ -445,6 +445,7 @@ public import CslibFrontier.Foundations.Data.Finset.LowestMax
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partialize
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Time
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedRows
 public import CslibFrontier.Probability.Pinsker
 public import CslibFrontier.Crypto.Computational.MLDSA.Decompose
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop
