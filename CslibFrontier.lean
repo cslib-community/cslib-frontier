@@ -7026,6 +7026,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Circuit.Boolean.Continuity
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingFiniteCSP
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SetMultilinear
+public import CslibFrontier.Foundations.FieldTheory.Finite.GF2Pow64
 public import CslibFrontier.Computability.Complexity.FineGrained.GapETH
 public import CslibFrontier.Crypto.Protocols.MPC.GMW.ProbDDH
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Basic
@@ -14922,6 +14923,7 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.GF2Pow128
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ConverseEnv
 public import CslibFrontier.GameTheory.PredictionMarket.BayesianNetworkMarket
 public import CslibFrontier.Computability.Circuit.Arithmetic.ShiftedPartial.DepthFourBound
+public import CslibFrontier.Foundations.FieldTheory.Finite.RabinCertificate
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.ImageCollision
 public import CslibFrontier.Foundations.BooleanAnalysis.GrobnerShattering
 public import CslibFrontier.GameTheory.Strategic.Dominance
