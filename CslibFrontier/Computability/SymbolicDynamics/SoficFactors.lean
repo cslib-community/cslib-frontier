@@ -12,6 +12,7 @@ public import Mathlib.Computability.MyhillNerode
 
 import Cslib.Computability.Languages.RegularLanguage
 import CslibFrontier.Computability.SymbolicDynamics.MarkovShift
+import CslibFrontier.Foundations.Data.List.Append
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -25,8 +26,6 @@ following [Béal and Perrin, Chapter 10][BealPerrin1997], [Weiss][Weiss1973], an
 
 ## Main definitions
 
-* `Cslib.SymbolicDynamics.Subshift.inter`: intersection of two subshifts over the same alphabet.
-* `Cslib.SymbolicDynamics.ShiftHom.ofOneBlock`: 1-block sliding block code induced by a letter map.
 * `Cslib.SymbolicDynamics.evenShiftForbidden`, `Cslib.SymbolicDynamics.evenShift`,
   `Cslib.SymbolicDynamics.evenShiftLTS`: Weiss's even shift and its 2-state deterministic
   presentation ([Weiss1973]).
@@ -47,8 +46,7 @@ following [Béal and Perrin, Chapter 10][BealPerrin1997], [Weiss][Weiss1973], an
   `Cslib.SymbolicDynamics.Subshift.IsSofic.inter`,
   `Cslib.SymbolicDynamics.Subshift.IsSofic.image`: closure of sofic shifts under unions,
   intersections, and sliding block codes (`ShiftHom`).
-* `Cslib.SymbolicDynamics.Subshift.IsSFT.isSofic`: every shift of finite type over a finite
-  alphabet is sofic.
+* `Cslib.SymbolicDynamics.Subshift.IsSFT.isSofic`: every shift of finite type is sofic.
 * `Cslib.SymbolicDynamics.Subshift.isSofic_iff_exists_sft_oneBlock_image`,
   `Cslib.SymbolicDynamics.Subshift.isSofic_iff_exists_sft_shiftHom_image`: **Weiss's factor
   characterizations** ([Weiss1973]; [BealPerrin1997]; [LindMarcus1995]): over a finite alphabet,
@@ -72,44 +70,6 @@ namespace Cslib.SymbolicDynamics
 open Cslib Automata
 
 variable {State A B : Type*}
-
-/-! ### Subshift intersection and 1-block sliding block codes -/
-
-namespace Subshift
-
-/-- The intersection of two subshifts over the same alphabet. -/
-def inter (X Y : Subshift A) : Subshift A where
-  carrier := (X : Set (ℤ → A)) ∩ (Y : Set (ℤ → A))
-  shift_mem_iff' x := by
-    simp only [Set.mem_inter_iff, SetLike.mem_coe, X.shift_mem_iff, Y.shift_mem_iff]
-  closed_of_blocks' x hx := by
-    refine ⟨X.closed_of_blocks fun i n => ?_, Y.closed_of_blocks fun i n => ?_⟩
-    · obtain ⟨y, hy, h⟩ := hx i n
-      exact ⟨y, hy.1, h⟩
-    · obtain ⟨y, hy, h⟩ := hx i n
-      exact ⟨y, hy.2, h⟩
-
-@[simp]
-theorem mem_inter {X Y : Subshift A} {x : ℤ → A} :
-    x ∈ X.inter Y ↔ x ∈ X ∧ x ∈ Y :=
-  Iff.rfl
-
-end Subshift
-
-/-- The 1-block sliding block code induced by a letter map `f : A → B`. -/
-def ShiftHom.ofOneBlock {X : Subshift A} {Y : Subshift B} (f : A → B)
-    (h : ∀ x ∈ X, (f ∘ x) ∈ Y) : ShiftHom X Y where
-  toFun x := ⟨f ∘ x.val, h x.val x.property⟩
-  isSlidingBlockCode' := ⟨0, 0, fun x y i j hblk => by
-    have h0 := (block_eq_iff x.val y.val (i - 0) (j - 0) 1).mp hblk 0 (by omega)
-    simp only [Nat.cast_zero, sub_zero, add_zero] at h0
-    exact congrArg f h0⟩
-
-@[simp]
-theorem ShiftHom.ofOneBlock_apply {X : Subshift A} {Y : Subshift B} (f : A → B)
-    (h : ∀ x ∈ X, (f ∘ x) ∈ Y) (x : X) :
-    (ShiftHom.ofOneBlock f h x).val = f ∘ x.val := by
-  rfl
 
 /-! ### Right-resolving essential presentations and follower sets -/
 
@@ -211,8 +171,7 @@ theorem IsSofic.inter {X Y : Subshift A} (hX : X.IsSofic) (hY : Y.IsSofic) :
   let P : LTS (Q₁ × Q₂) A := ⟨fun p a p' => G₁.Tr p.1 a p'.1 ∧ G₂.Tr p.2 a p'.2⟩
   refine IsSofic.of_lts P ?_
   ext xs
-  change xs ∈ X ∧ xs ∈ Y ↔ xs ∈ biInfLabels P
-  rw [← SetLike.mem_coe, ← SetLike.mem_coe, hG₁, hG₂]
+  rw [SetLike.mem_coe, mem_inter, ← SetLike.mem_coe, ← SetLike.mem_coe, hG₁, hG₂]
   constructor
   · rintro ⟨⟨ss₁, h₁⟩, ⟨ss₂, h₂⟩⟩
     exact ⟨fun i => (ss₁ i, ss₂ i), fun i => ⟨h₁ i, h₂ i⟩⟩
@@ -246,6 +205,18 @@ private theorem windowState_eq {M : ℕ} {win : ℤ → (Fin M → A)} {ys : ℤ
     congr 1
     push_cast
     omega
+
+/-- Reconstruct the full length-`M` sliding window as `block ys (i - M) M`. -/
+private theorem ofFn_eq_block_of_windowShift {M : ℕ} {win : ℤ → (Fin M → A)} {ys : ℤ → A}
+    (hwin : ∀ (i : ℤ) (j : Fin M),
+      win (i + 1) j = if h : j.val + 1 < M then win i ⟨j.val + 1, h⟩ else ys i) (i : ℤ) :
+    List.ofFn (win i) = block ys (i - M) M := by
+  refine List.ext_getElem (by simp) fun j hj _ => ?_
+  rw [List.length_ofFn] at hj
+  rw [List.getElem_ofFn, getElem_block]
+  have hfin : (⟨j, hj⟩ : Fin M) = ⟨M - 1 - (M - 1 - j), by omega⟩ := Fin.ext (by dsimp only; omega)
+  rw [hfin, windowState_eq hwin (M - 1 - j) (by omega) i]
+  exact congrArg ys (by omega)
 
 /-- Sofic shifts over finite alphabets are closed under sliding block codes (`ShiftHom`)
 ([BealPerrin1997]; [LindMarcus1995]). -/
@@ -288,54 +259,72 @@ theorem IsSofic.image [Finite A] {X : Subshift A} {Y : Subshift B}
     obtain ⟨x, k, hblk, hfk⟩ := (hspec i).2.2
     rw [← hfk]
     apply hrule ⟨shiftBy (-(a : ℤ)) ys, hysX⟩ x i k
-    have hwin : List.ofFn (ss i).2 = block ys (i - M) M := by
-      refine List.ext_getElem (by simp) fun j hj _ => ?_
-      rw [List.length_ofFn] at hj
-      rw [List.getElem_ofFn, getElem_block]
-      have hfin : (⟨j, hj⟩ : Fin M) = ⟨M - 1 - (M - 1 - j), by omega⟩ := by
-        apply Fin.ext
-        dsimp only
-        omega
-      have hw := windowState_eq (win := fun t => (ss t).2)
-        (fun t => (hspec t).2.1) (M - 1 - j) (by omega) i
-      rw [hfin, hw]
-      exact congrArg ys (by omega)
+    have hwin := ofFn_eq_block_of_windowShift (win := fun t => (ss t).2)
+      (fun t => (hspec t).2.1) i
     rw [hblk, hwin]
     change block (shiftBy (-(a : ℤ)) ys) (i - m) (M + 1) = _
     rw [block_shiftBy, show i - (m : ℤ) + -(a : ℤ) = i - (M : ℤ) by omega,
       block_add, block_one, sub_add_cancel]
 
-/-- Every one-step Markov shift over a finite vertex set is sofic. -/
-private theorem isSofic_markovShift [Finite State] (T : State → State → Prop) :
-    (markovShift T).IsSofic := by
-  let G : LTS State State := ⟨fun u a v => a = u ∧ T u v⟩
+/-- Every shift of finite type is sofic ([BealPerrin1997]; [LindMarcus1995]). -/
+theorem IsSFT.isSofic {X : Subshift A} (hX : X.IsSFT) : X.IsSofic := by
+  classical
+  obtain ⟨F, rfl⟩ := hX
+  let supp : Finset A := F.biUnion List.toFinset
+  let f : A → Option ↥supp := fun a => if h : a ∈ supp then some ⟨a, h⟩ else none
+  have hf_inj : ∀ {a b : A}, b ∈ supp → f a = f b → a = b := by
+    intro a b hb h
+    simp only [f, hb, ↓reduceDIte] at h
+    split_ifs at h with ha
+    exact congrArg Subtype.val (Option.some.inj h)
+  let M : ℕ := F.sup List.length
+  let Q := {q : Fin M → Option ↥supp // ∀ w ∈ F, ¬ (w.map f <:+: List.ofFn q)}
+  let G : LTS Q A := ⟨fun q a q' =>
+    ∀ j : Fin M, q'.val j = if h : j.val + 1 < M then q.val ⟨j.val + 1, h⟩ else f a⟩
   refine IsSofic.of_lts G ?_
-  ext xs
-  change xs ∈ markovShift T ↔ xs ∈ biInfLabels G
-  rw [mem_markovShift]
+  ext x
+  change x ∈ ofForbidden (F : Set (List A)) ↔ x ∈ biInfLabels G
+  rw [mem_ofForbidden]
   constructor
-  · intro hxs
-    exact ⟨xs, fun i => ⟨rfl, hxs i⟩⟩
-  · rintro ⟨ss, hss⟩ i
-    have h0 : xs i = ss i := (hss i).1
-    have h1 : xs (i + 1) = ss (i + 1) := (hss (i + 1)).1
-    rw [h0, h1]
-    exact (hss i).2
-
-/-- Every shift of finite type over a finite alphabet is sofic ([BealPerrin1997];
-[LindMarcus1995]). -/
-theorem IsSFT.isSofic [Finite A] {X : Subshift A} (hX : X.IsSFT) : X.IsSofic := by
-  obtain ⟨V, _, T, _, ⟨e⟩⟩ := X.exists_equiv_essential_markovShift hX
-  have himg : e.invFun.image = X := by
-    ext x
-    simp only [ShiftHom.mem_image]
-    constructor
-    · rintro ⟨z, rfl⟩
-      exact (e.invFun z).property
-    · intro hx
-      exact ⟨e.toFun ⟨x, hx⟩, congrArg Subtype.val (e.left_inv ⟨x, hx⟩)⟩
-  rw [← himg]
-  exact (isSofic_markovShift T).image e.invFun
+  · intro hx
+    have hwin : ∀ i : ℤ, ∀ w ∈ F,
+        ¬ (w.map f <:+: List.ofFn fun j : Fin M => f (x (i - M + j))) := by
+      rintro i w hw ⟨u, v, huv⟩
+      have hlen : u.length + w.length ≤ M := by
+        have h := congrArg List.length huv
+        simp only [List.length_append, List.length_map, List.length_ofFn] at h
+        omega
+      refine hx w hw ⟨i - M + u.length, List.ext_getElem (by simp) fun j hj _ => ?_⟩
+      rw [length_block] at hj
+      have hj' : j < (w.map f).length := by simpa using hj
+      have hgj := congrArg (fun l : List (Option ↥supp) => l[u.length + j]?) huv
+      simp only [List.append_assoc, List.getElem?_append_right (Nat.le_add_right u.length j),
+        Nat.add_sub_cancel_left, List.getElem?_append_left hj',
+        List.getElem?_map, List.getElem?_eq_getElem hj, Option.map_some,
+        List.getElem?_ofFn, show u.length + j < M by omega, ↓reduceDIte, Option.some.injEq] at hgj
+      rw [getElem_block]
+      refine hf_inj (Finset.mem_biUnion.mpr ⟨w, hw, List.mem_toFinset.mpr (List.getElem_mem hj)⟩) ?_
+      rw [hgj]
+      exact congrArg (fun k => f (x k)) (by push_cast; omega)
+    refine ⟨fun i => ⟨fun j : Fin M => f (x (i - M + j)), hwin i⟩, fun i j => ?_⟩
+    split_ifs with h
+    · exact congrArg (fun k => f (x k)) (by dsimp only; push_cast; omega)
+    · exact congrArg (fun k => f (x k)) (by omega)
+  · rintro ⟨ss, hss⟩ w hw ⟨p, hp⟩
+    have hwM : w.length ≤ M := Finset.le_sup (f := List.length) hw
+    have hofFn : List.ofFn (ss (p + M)).val = block (f ∘ x) p M := by
+      simpa only [add_sub_cancel_right] using
+        ofFn_eq_block_of_windowShift (win := fun t => (ss t).val) (ys := f ∘ x) hss (p + M)
+    refine (ss (p + M)).property w hw ⟨[], block (f ∘ x) (p + w.length) (M - w.length), ?_⟩
+    rw [List.nil_append, hofFn]
+    have hsplit : block (f ∘ x) p M =
+        block (f ∘ x) p w.length ++ block (f ∘ x) (p + w.length) (M - w.length) := by
+      rw [← block_add, Nat.add_sub_of_le hwM]
+    rw [hsplit]
+    congr 1
+    conv_lhs => rw [← hp]
+    simp only [block, List.map_ofFn]
+    rfl
 
 /-- A transition edge of an `LTS` bundled with named fields. -/
 private structure LtsEdge (G : LTS State A) where
@@ -486,43 +475,36 @@ private theorem evenShiftLTS_mTr_replicate_false (s : Bool) (n : ℕ) :
     rw [← hxor]
     exact ih (!s)
 
-/-- Every binary word is either all `false` or splits at its first `true`. -/
-private theorem split_first_true : ∀ w : List Bool,
-    w = List.replicate w.length false ∨
-      ∃ (n : ℕ) (v : List Bool), w = List.replicate n false ++ true :: v
-  | [] => Or.inl rfl
-  | true :: v => Or.inr ⟨0, v, rfl⟩
-  | false :: w => by
-    rcases split_first_true w with h | ⟨n, v, rfl⟩
-    · exact Or.inl (by rw [List.length_cons, List.replicate_succ, ← h])
-    · exact Or.inr ⟨n + 1, v, by simp [List.replicate_succ]⟩
-
 /-- Any word starting with `true` and avoiding odd flanked runs of `false` labels a path in
 `evenShiftLTS` starting from state `false`. -/
 private theorem evenShiftLTS_mTr_cons_true (v : List Bool)
     (hv : ∀ k : ℕ, ¬ (true :: List.replicate (2 * k + 1) false ++ [true] <:+: true :: v)) :
     ∃ q, evenShiftLTS.MTr false (true :: v) q := by
-  rcases split_first_true v with hv0 | ⟨n, v', hv1⟩
-  · rw [hv0]
-    exact ⟨_, .stepL (Or.inl ⟨rfl, rfl, rfl⟩) (evenShiftLTS_mTr_replicate_false false v.length)⟩
-  · have hlt : v'.length < v.length := by
+  by_cases ht : true ∈ v
+  · let n := v.idxOf true
+    let v' := v.drop (n + 1)
+    have hv1 : v = List.replicate n false ++ true :: v' := List.eq_replicate_idxOf_true ht
+    have hlt : v'.length < v.length := by
       rw [hv1]
       simp
       omega
     have hv' : ∀ k : ℕ, ¬ (true :: List.replicate (2 * k + 1) false ++ [true] <:+: true :: v') :=
       fun k hinf => hv k (hinf.trans ⟨true :: List.replicate n false, [], by simp [hv1]⟩)
     obtain ⟨q, hq⟩ := evenShiftLTS_mTr_cons_true v' hv'
-    subst hv1
     have heven : n % 2 = 0 := by
       by_contra hodd
       have hlen : n = 2 * (n / 2) + 1 := by omega
       refine hv (n / 2) ⟨[], v', ?_⟩
-      rw [← hlen]
+      rw [hv1, ← hlen]
       simp [List.append_assoc]
     have hrun : evenShiftLTS.MTr false (true :: List.replicate n false) false := by
       refine .stepL (Or.inl ⟨rfl, rfl, rfl⟩) ?_
       simpa [heven] using evenShiftLTS_mTr_replicate_false false n
-    exact ⟨q, by simpa [List.cons_append] using LTS.MTr.comp evenShiftLTS hrun hq⟩
+    exact ⟨q, by simpa [hv1, List.cons_append] using LTS.MTr.comp evenShiftLTS hrun hq⟩
+  · have hv0 : v = List.replicate v.length false :=
+      List.eq_replicate_iff.mpr ⟨rfl, fun b hb => Bool.eq_false_iff.mpr fun h => ht (h ▸ hb)⟩
+    rw [hv0]
+    exact ⟨_, .stepL (Or.inl ⟨rfl, rfl, rfl⟩) (evenShiftLTS_mTr_replicate_false false v.length)⟩
 termination_by v.length
 decreasing_by exact hlt
 
@@ -530,16 +512,21 @@ decreasing_by exact hlt
 private theorem evenShiftLTS_mTr_of_no_odd_run (w : List Bool)
     (hw : ∀ k : ℕ, ¬ (true :: List.replicate (2 * k + 1) false ++ [true] <:+: w)) :
     ∃ p q, evenShiftLTS.MTr p w q := by
-  rcases split_first_true w with hw0 | ⟨n, v', rfl⟩
-  · rw [hw0]
-    exact ⟨false, _, evenShiftLTS_mTr_replicate_false false w.length⟩
-  · have hv' : ∀ k : ℕ, ¬ (true :: List.replicate (2 * k + 1) false ++ [true] <:+: true :: v') :=
-      fun k hinf => hw k (hinf.trans ⟨List.replicate n false, [], by simp⟩)
+  by_cases ht : true ∈ w
+  · let n := w.idxOf true
+    let v' := w.drop (n + 1)
+    have hw1 : w = List.replicate n false ++ true :: v' := List.eq_replicate_idxOf_true ht
+    have hv' : ∀ k : ℕ, ¬ (true :: List.replicate (2 * k + 1) false ++ [true] <:+: true :: v') :=
+      fun k hinf => hw k (hinf.trans ⟨List.replicate n false, [], by simp [hw1]⟩)
     obtain ⟨q, hq⟩ := evenShiftLTS_mTr_cons_true v' hv'
     let p : Bool := decide (n % 2 = 1)
     have hpre : evenShiftLTS.MTr p (List.replicate n false) false := by
       simpa [p] using evenShiftLTS_mTr_replicate_false p n
-    exact ⟨p, q, LTS.MTr.comp evenShiftLTS hpre hq⟩
+    exact ⟨p, q, hw1 ▸ LTS.MTr.comp evenShiftLTS hpre hq⟩
+  · have hw0 : w = List.replicate w.length false :=
+      List.eq_replicate_iff.mpr ⟨rfl, fun b hb => Bool.eq_false_iff.mpr fun h => ht (h ▸ hb)⟩
+    rw [hw0]
+    exact ⟨false, _, evenShiftLTS_mTr_replicate_false false w.length⟩
 
 /-- `evenShiftLTS` presents `evenShift` exactly. -/
 theorem ofLTS_evenShiftLTS : Subshift.ofLTS evenShiftLTS = evenShift := by
@@ -719,17 +706,15 @@ theorem squareShift_not_isSofic : ¬ squareShift.IsSofic := by
 
 /-! ### Checked boundary witnesses -/
 
--- `Subshift.fullShift ℕ` is sofic via a 1-state `LTS`, yet cannot be a 1-block image of any
--- subshift over a finite alphabet, witnessing that `[Finite A]` is essential in Weiss's factor
--- characterizations while unnecessary for `IsSofic` itself.
+-- `Subshift.fullShift ℕ` is an SFT (hence sofic by `Subshift.IsSFT.isSofic` without
+-- `[Finite ℕ]`), yet cannot be a 1-block image of any subshift over a finite alphabet, witnessing
+-- that `[Finite A]` is essential in Weiss's factor characterizations while unnecessary for
+-- `IsSFT.isSofic` and `IsSofic` itself.
 private example :
     (Subshift.fullShift ℕ).IsSofic ∧
       ¬ ∃ (B : Type) (_ : Finite B) (Y : Subshift B) (π : B → ℕ),
           (π ∘ ·) '' (Y : Set (ℤ → B)) = (Subshift.fullShift ℕ : Set (ℤ → ℕ)) := by
-  refine ⟨⟨Unit, inferInstance, ⟨fun _ _ _ => True⟩, ?_⟩, ?_⟩
-  · ext xs
-    simp only [SetLike.mem_coe, Subshift.mem_fullShift, biInfLabels, Set.mem_ofPred_eq, true_iff]
-    exact ⟨fun _ => (), fun _ => trivial⟩
+  refine ⟨Subshift.IsSFT.isSofic ⟨∅, by ext x; simp [Subshift.mem_ofForbidden]⟩, ?_⟩
   · rintro ⟨B, _, Y, π, himg⟩
     have hsurj : Function.Surjective π := fun n => by
       have hmem : (fun _ : ℤ => n) ∈ (π ∘ ·) '' (Y : Set (ℤ → B)) := by
