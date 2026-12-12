@@ -251,7 +251,12 @@ register_result "splay-bst-deque-linear" where
     exists_keyed_splay_dequeCost_linear,
     exists_keyed_splay_dequeRotations_linear
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Checked by reviewer-t1-1c-shard1 on 2026-12-11 at commit 6234d7e3c21 (not human \
+    review) against Zhou2026DynamicallySuboptimal orbitingflea/dynamically-suboptimal \
+    DynamicallySuboptimal/Abstract.lean at commit cec89367d5137bf8334b522171bdb377db2ac8cf \
+    (461 lines, SHA-256 ea818d69; lines 24–66, 232–305, 444–452). Verified dequeStep, Legal, \
+    KeyedOp, and all 4 splay deque theorems."
   scope := "There exists a uniform constant C : ℕ such that for any initial tree shape \
     t : BinaryTree Unit and any legal sequence ops : List DequeOp (Legal t.numNodes ops), \
     dequeCost t ops ≤ C * (t.numNodes + ops.length) and dequeRotations t ops ≤ C * \
@@ -278,7 +283,13 @@ register_result "greedy-bst-deque-linear" where
     exists_greedy_dequeCost_linear,
     exists_greedy_dequeCost_fromTree_linear
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Checked by reviewer-t1-1c-shard1 on 2026-12-11 at commit 6234d7e3c21 (not human \
+    review) against Zhou2026DynamicallySuboptimal orbitingflea/dynamically-suboptimal \
+    DynamicallySuboptimal/Abstract.lean at commit cec89367d5137bf8334b522171bdb377db2ac8cf \
+    (461 lines, SHA-256 ea818d69; lines 24–66, 160–203, 261–352, 454–459). Verified \
+    Physical.Legal, treeHistory, Greedy.dequeCost, exists_greedy_dequeCost_linear, and \
+    exists_greedy_dequeCost_fromTree_linear."
   scope := "There exists a uniform constant C : ℕ such that for all n : ℕ, any initial key \
     set s : Finset (Fin n), any starting tree t : BinaryTree (Fin s.card), and any \
     Physical.Legal s ops : List (KeyedOp (Fin n)), Greedy.dequeCost s (treeHistory s t) ops ≤ \

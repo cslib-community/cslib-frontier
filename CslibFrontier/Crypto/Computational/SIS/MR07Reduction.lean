@@ -407,26 +407,25 @@ theorem mr07_total_succProb_ge (κ R : ℕ) {roundFail : ℝ}
 
 /-! ### 3. Guarded Strict-PPT Shortening Reduction (`mr07GIVPReduction`) -/
 
-/-- One guarded basis-shortening round of `mr07GIVPReduction`: computes the rational orthogonal
-target `ratOrthoTargetIntTable T`, calls `mr07IncGDDReduction`, and applies
-`guardedUpdateIntTable`. -/
-private noncomputable def mr07GIVPShortenStep (P : SISParams) (c : ℕ) (F : P.Solver)
-    (inp : GIVPInput) (T : IntTable) : ProbComp IntTable := do
+private def mr07ShortenIncInput (P : SISParams) (c : ℕ) (inp : GIVPInput) (T : IntTable) :
+    IncGDDInput :=
   let κ := inp.secParam
   let n := P.n κ
   let m := P.m κ
   let β := P.β κ
   let R := MR07Shorten.shortenRoundBound n (intTableMaxColSqNorm inp.basisB)
   let L := mr07ErrBits n m β κ c
-  let prec := mr07Prec n m β κ c
-  let maxTrials := mr07MaxTrials n m β κ c
-  let trials := mr07AmpTrials m β κ c R
-  let iStar := intTableMaxSqNormIdx T
-  let t := ratOrthoTargetIntTable T
-  let rSq : ℚ := ((intTableColSqNorm T iStar : ℕ) : ℚ) / 64
-  let u ← mr07IncGDDReduction P F
-    ⟨κ, inp.basisB, T, t, rSq, trials, L, prec, maxTrials, L⟩
-  pure (guardedUpdateIntTable n T iStar u)
+  ⟨κ, inp.basisB, T, ratOrthoTargetIntTable T,
+    ((intTableColSqNorm T (intTableMaxSqNormIdx T) : ℕ) : ℚ) / 64,
+    mr07AmpTrials m β κ c R, L, mr07Prec n m β κ c, mr07MaxTrials n m β κ c, L⟩
+
+/-- One guarded basis-shortening round of `mr07GIVPReduction`: computes the rational orthogonal
+target `ratOrthoTargetIntTable T`, calls `mr07IncGDDReduction`, and applies
+`guardedUpdateIntTable`. -/
+private noncomputable def mr07GIVPShortenStep (P : SISParams) (c : ℕ) (F : P.Solver)
+    (inp : GIVPInput) (T : IntTable) : ProbComp IntTable := do
+  let u ← mr07IncGDDReduction P F (mr07ShortenIncInput P c inp T)
+  pure (guardedUpdateIntTable (P.n inp.secParam) T (intTableMaxSqNormIdx T) u)
 
 /-- Guarded strict-PPT basis-shortening reduction solving `GIVP` via `OracleComp.iterate`
 (finite-parameter reduction step toward `[MicciancioRegev2007]` Lemma 5.10 and Corollary 5.13). -/
@@ -439,13 +438,21 @@ private theorem isPPTOn_mr07GIVPShortenStep {P : SISParams} (hP : MR07ParamPolyT
     {F : P.Solver} (hF : F.IsPPT) :
     IsPPTOn (encProd GIVPInput.enc IntTable.enc) IntTable.enc
       (fun p => mr07GIVPShortenStep P c F p.1 p.2) := by
-  obtain ⟨_, _, _, _, _⟩ := computableInPolyTime_mr07GIVPSchedules hP c
-  have _ := computableInPolyTime_intTableMaxSqNormIdx
-  have _ := computableInPolyTime_ratOrthoTargetIntTable
-  have _ := computableInPolyTime_intTableColSqNorm
-  have _ := computableInPolyTime_guardedUpdateIntTable
-  have _ := isPPTOn_mr07IncGDDReduction hP hF
-  realize_ppt [mr07GIVPShortenStep]
+  have hprep : ComputableInPolyTime (fun p : GIVPInput × IntTable =>
+      mr07ShortenIncInput P c p.1 p.2) (encProd GIVPInput.enc IntTable.enc) IncGDDInput.enc := by
+    obtain ⟨_, _, _, _, _⟩ := computableInPolyTime_mr07GIVPSchedules hP c
+    have _ := computableInPolyTime_intTableMaxSqNormIdx
+    have _ := computableInPolyTime_ratOrthoTargetIntTable
+    have _ := computableInPolyTime_intTableColSqNorm
+    realize_ppt [mr07ShortenIncInput]
+  have hpost : ComputableInPolyTime
+      (fun q : (GIVPInput × IntTable) × List ℤ =>
+        guardedUpdateIntTable (P.n q.1.1.secParam) q.1.2 (intTableMaxSqNormIdx q.1.2) q.2)
+      (encProd (encProd GIVPInput.enc IntTable.enc) (encList encIntBin)) IntTable.enc := by
+    have _ := computableInPolyTime_intTableMaxSqNormIdx
+    have _ := computableInPolyTime_guardedUpdateIntTable
+    realize_ppt
+  exact ((isPPTOn_mr07IncGDDReduction hP hF).preprocess hprep).bind_with hpost.isPPTOn
 
 /-- Unconditional strict-PPT certificate for `mr07GIVPReduction` via `IsPPTOn.iterateWith_spec`,
 handling all inputs (including malformed `inp.basisB`) with the cubic encoding-length bound
@@ -633,7 +640,8 @@ private lemma mr07GIVPShortenStep_drop_failure_le
   have hstep_map : ProbComp.eval (mr07GIVPShortenStep P c F ⟨κ, B₀⟩ T) =
       (ProbComp.eval (mr07IncGDDReduction P F incInp)).map
         (guardedUpdateIntTable n T iStar.val) := by
-    simp only [mr07GIVPShortenStep, ProbComp.eval_bind, ProbComp.eval_pure, hiStar]
+    simp only [mr07GIVPShortenStep, mr07ShortenIncInput, ProbComp.eval_bind, ProbComp.eval_pure,
+      hiStar]
     rfl
   rw [hstep_map, PMF.toOuterMeasure_map_apply]
   refine le_trans ?_ hinc
@@ -690,8 +698,10 @@ theorem mr07GIVPReduction_succProb_ge
   let roundErr : ℝ := (1 - pSingle) ^ trials
   have hp_le1 : pSingle ≤ 1 := by
     have hκc : (1 : ℝ) ≤ ((κ + 1 : ℝ) ^ c) := one_le_pow₀ (by linarith)
-    exact (div_le_one (by positivity)).mpr
-      (by cast_nlinarith [Nat.mul_le_mul hβ hm])
+    have hbm : (1 : ℝ) ≤ (P.β κ : ℝ) * (P.m κ : ℝ) := by exact_mod_cast Nat.mul_le_mul hβ hm
+    have hprod : (1 : ℝ) ≤ (P.β κ : ℝ) * (P.m κ : ℝ) * ((κ + 1 : ℝ) ^ c) :=
+      (one_mul (1 : ℝ)).symm.trans_le (mul_le_mul hbm hκc zero_le_one (by positivity))
+    exact (div_le_one (by positivity)).mpr (by linarith only [hprod])
   have herr0 : 0 ≤ roundErr := pow_nonneg (by linarith) trials
   have hB₀_mat : (Matrix.of fun i j : Fin n => B₀.entry i.val j.val) = B := by
     ext i j; exact RowTable.entry_ofMatrix_of_lt B i.isLt j.isLt
@@ -707,7 +717,8 @@ theorem mr07GIVPReduction_succProb_ge
     obtain ⟨hr, hc, hwf, hli, hmem⟩ := hGood
     supp_cases hT' [step, mr07GIVPShortenStep] with ⟨u, hu, rfl⟩
     obtain ⟨hu_len, hu_mem⟩ :=
-      mem_support_mr07IncGDDReduction_mem_intLattice P F _ B (entryMat T) hB hdetT hsubT rfl hTeq hu
+      mem_support_mr07IncGDDReduction_mem_intLattice P F (mr07ShortenIncInput P c ⟨κ, B₀⟩ T)
+        B (entryMat T) hB hdetT hsubT rfl hTeq hu
     let iStar : Fin n :=
       ⟨intTableMaxSqNormIdx T, by have hlt := intTableMaxSqNormIdx_lt T (by omega); omega⟩
     have hcol : cols (guardedUpdateIntTable n T iStar.val u) = _ :=

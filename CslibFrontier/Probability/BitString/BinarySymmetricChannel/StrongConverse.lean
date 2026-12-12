@@ -206,18 +206,19 @@ private theorem sum_filter_lt_ceil_le {p γ : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 
     ∑ k ∈ range (n + 1) with k < ⌈(p - γ) * n⌉₊, (n.choose k : ℝ) * p ^ k * (1 - p) ^ (n - k) ≤
       Real.exp (-(2 * γ ^ 2 * n)) := by
   have hq0 : 0 ≤ 1 - p := by linarith
-  refine (sum_le_sum_of_subset_of_nonneg (fun k hk => ?_) fun k _ _ => by positivity).trans
-    ((sum_filter_le_mul_sub_choose_mul_pow_le n hp0 hp1
-      (mul_nonneg hγ n.cast_nonneg)).trans_eq ?_)
-  · obtain ⟨hk, hka⟩ := mem_filter.mp hk
-    refine mem_filter.mpr ⟨hk, ?_⟩
-    have : (k : ℝ) < (p - γ) * n := Nat.lt_ceil.mp hka
-    linarith
-  · rcases eq_or_ne (n : ℝ) 0 with hn | hn
-    · rw [hn]
-      simp
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp only [Nat.cast_zero, mul_zero, neg_zero, Real.exp_zero]
+    exact (sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ =>
+      by positivity).trans_eq (sum_choose_mul_pow_eq_one 0 p)
+  · refine (sum_le_sum_of_subset_of_nonneg (fun k hk => ?_) fun k _ _ => by positivity).trans
+      ((sum_filter_le_mul_sub_choose_mul_pow_le n hn hp0 hp1
+        (mul_nonneg hγ n.cast_nonneg)).trans_eq ?_)
+    · obtain ⟨hk, hka⟩ := mem_filter.mp hk
+      refine mem_filter.mpr ⟨hk, ?_⟩
+      have : (k : ℝ) < (p - γ) * n := Nat.lt_ceil.mp hka
+      linarith
     · congr 1
-      rw [div_eq_iff hn]
+      rw [div_eq_iff (Nat.cast_ne_zero.mpr hn.ne')]
       ring
 
 /-! ### The strong converse -/

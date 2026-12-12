@@ -62,6 +62,23 @@ def sixRegResDetSub : WordRAM.Resizable.SubroutineCode .standard 6 1 where
   initCode := .seq (.grow 3) (.seq (.op (.store 3 4)) (.op (.copy 5 3)))
   code := .seq (.grow 0) (.seq .shrink (.op (.load 4 5)))
 
+/-- Shared physical representation invariant for the `6`-register single-cell witness subroutines:
+`x` is `6`-bounded with frontier `base + 1`, persistent registers `3` and `5` holding `base`,
+and `mem[base] = v`. -/
+private structure CellRep (base v : ℕ) (x : RData 6) : Prop where
+  bounded : x.Bounded 6
+  frontier_eq : x.frontier = base + 1
+  reg3_eq : x.regs 3 = base
+  reg5_eq : x.regs 5 = base
+  mem_eq : x.mem base = v
+
+private theorem CellRep.of_agree {base v : ℕ} {x x' : RData 6} (hr : CellRep base v x)
+    (h3 : x'.regs 3 = x.regs 3) (h5 : x'.regs 5 = x.regs 5) (hfr : x'.frontier = x.frontier)
+    (hmem : ∀ a, base ≤ a → a < x.frontier → x'.mem a = x.mem a) (hb' : x'.Bounded 6) :
+    CellRep base v x' :=
+  ⟨hb', hfr.trans hr.frontier_eq, h3.trans hr.reg3_eq, h5.trans hr.reg5_eq,
+    (hmem base le_rfl (hr.frontier_eq ▸ Nat.lt_succ_self base)).trans hr.mem_eq⟩
+
 /-- Physical register bank shrinks from `6` to `3`. -/
 theorem sixRegResDet_physRegs : resPhysRegs 1 ([4] : List (Fin 6)).length
     ([4] : List (Fin 6)).length = 3 := rfl
@@ -75,79 +92,109 @@ theorem sixRegResDet_not_readsWidth :
       simp [WordRAM.Resizable.SubroutineCode.ReadsWidth, sixRegResDetSub, RCode.ReadsWidth,
         Op.ReadsWidth])
 
+private def detInitResult (base v : ℕ) (x₀ : RData 6) : RData 6 :=
+  ⟨Function.update (Function.update x₀.regs 3 base) 5 base, Function.update x₀.mem base v, base + 1⟩
+
 private theorem det_init_above {base v : ℕ} {x₀ : RData 6} (hb : base ≤ 1) (hv : v < 16)
     (hx₀ : x₀.Bounded 6) (hfr : x₀.frontier = base) (hpar : x₀.regs 4 = v) :
-    let y : RData 6 := ⟨Function.update (Function.update x₀.regs 3 base) 5 base,
-      Function.update x₀.mem base v, base + 1⟩
-    RDemonicExecAbove 6 base (base + 1) sixRegResDetSub.initCode x₀ 3 (· = y) ∧
-      (y.Bounded 6 ∧ y.frontier = base + 1 ∧ y.regs 3 = base ∧ y.regs 5 = base ∧ y.mem base = v) ∧
-      ∀ addr < base, y.mem addr = x₀.mem addr := by
-  let y : RData 6 := ⟨Function.update (Function.update x₀.regs 3 base) 5 base,
-    Function.update x₀.mem base v, base + 1⟩
-  have hf1 : Fits 6 (base + 1) := by simp only [Fits]; omega
-  have hfv : Fits 6 v := by simp only [Fits]; omega
-  have hfb : Fits 6 base := by simp only [Fits]; omega
-  have hex : RDemonicExecAbove 6 base (base + 1) sixRegResDetSub.initCode x₀ 3 (· = y) := by
+    RDemonicExecAbove 6 base (base + 1) sixRegResDetSub.initCode x₀ 3
+        (· = detInitResult base v x₀) ∧
+      CellRep base v (detInitResult base v x₀) ∧
+      ∀ addr < base, (detInitResult base v x₀).mem addr = x₀.mem addr := by
+  have hf1 : Fits 6 (base + 1) := by
+    simp only [Fits]
+    omega
+  have hfv : Fits 6 v := by
+    simp only [Fits]
+    omega
+  have hfb : Fits 6 base := by
+    simp only [Fits]
+    omega
+  have hex : RDemonicExecAbove 6 base (base + 1) sixRegResDetSub.initCode x₀ 3
+      (· = detInitResult base v x₀) := by
     have h1 : RDemonicExecAbove (B := .standard) 6 base (base + 1) (.grow 3) x₀ 1
         (fun x₁ => ∃ m₁, x₁ = ⟨Function.update x₀.regs 3 x₀.frontier, m₁, x₀.frontier + 1⟩ ∧
           DemonicGrow 6 x₀.frontier 1 x₀.mem m₁) :=
-      .grow (by omega) (by rw [hfr]; exact hf1) fun m₁ hm₁ => ⟨m₁, rfl, hm₁⟩
-    rw [show (3 : ℕ) = 1 + (1 + 1) from rfl]
+      .grow (by omega) (by
+        rw [hfr]
+        exact hf1) fun m₁ hm₁ => ⟨m₁, rfl, hm₁⟩
+    change RDemonicExecAbove 6 base (base + 1) sixRegResDetSub.initCode x₀ (1 + (1 + 1)) _
     refine h1.seq fun x₁ ⟨m₁, hx₁, hm₁⟩ => ?_
     subst hx₁
+    obtain ⟨hm₁_lt, _, hm₁_zero⟩ := hm₁
     let x₂ : RData 6 :=
       (RData.mk (Function.update x₀.regs 3 x₀.frontier) m₁ (x₀.frontier + 1)).write base v
     have h2 : RDemonicExecAbove (B := .standard) 6 base (base + 1) (.op (.store 3 4))
         ⟨Function.update x₀.regs 3 x₀.frontier, m₁, x₀.frontier + 1⟩ 1 (· = x₂) :=
-      .op (by dsimp only; omega) (by simp [evalResizable, hfr, hpar, x₂]) rfl
+      .op (by
+        dsimp only
+        omega) (by simp [evalResizable, hfr, hpar, x₂]) rfl
     have hmem : x₂.mem = Function.update x₀.mem base v := by
       funext a
       by_cases ha : a = base
-      · subst ha; simp [x₂, RData.write]
+      · subst ha
+        simp [x₂, RData.write]
       · simp only [x₂, RData.write_mem, Function.update_of_ne ha]
         by_cases hlt : a < base
-        · exact hm₁.1 a (by omega)
-        · rw [hm₁.2.2 a (by omega), hx₀.zero_above (by omega)]
+        · exact hm₁_lt a (by omega)
+        · rw [hm₁_zero a (by omega), hx₀.zero_above (by omega)]
     have h3 : RDemonicExecAbove (B := .standard) 6 base (base + 1) (.op (.copy 5 3)) x₂ 1
-        (· = y) :=
-      .op (by simp [x₂]; omega) (by simpa [evalResizable, x₂, RData.set, hfr, y] using hmem) rfl
+        (· = detInitResult base v x₀) :=
+      .op (by
+        simp only [x₂, RData.write_frontier]
+        omega)
+        (by simpa [evalResizable, x₂, RData.set, hfr, detInitResult] using hmem) rfl
     exact h2.seq fun _ hz => hz ▸ h3
   refine ⟨hex, ⟨⟨⟨fun i => ?_, fun a => ?_⟩, hf1, fun a ha => ?_⟩, rfl,
-    by simp, by simp, by simp⟩, fun addr hlt => by simp [show addr ≠ base by omega]⟩
+    by simp [detInitResult], by simp [detInitResult], by simp [detInitResult]⟩,
+    fun addr hlt => by simp [detInitResult, show addr ≠ base by omega]⟩
   · by_cases h5 : i = 5
-    · subst h5; simpa [y] using hfb
+    · subst h5
+      simpa [detInitResult] using hfb
     · by_cases h3 : i = 3
-      · subst h3; simpa [y, h5] using hfb
-      · simpa [y, h5, h3] using hx₀.regs_fits i
+      · subst h3
+        simpa [detInitResult, h5] using hfb
+      · simpa [detInitResult, h5, h3] using hx₀.regs_fits i
   · by_cases ha : a = base
-    · subst ha; simpa [y] using hfv
-    · simpa [y, ha] using hx₀.mem_fits a
-  · dsimp only at ha ⊢
+    · subst ha
+      simpa [detInitResult] using hfv
+    · simpa [detInitResult, ha] using hx₀.mem_fits a
+  · dsimp only [detInitResult] at ha ⊢
     rw [Function.update_of_ne (by omega : a ≠ base)]
     exact hx₀.zero_above (by omega)
 
 private theorem det_step_above {base v : ℕ} {x : RData 6} (hb : base ≤ 1)
     (hxb : x.Bounded 6) (hfr : x.frontier = base + 1) (h5 : x.regs 5 = base)
     (hm : x.mem base = v) :
-    let y : RData 6 := (x.set 0 (base + 1)).set 4 v
-    RDemonicExecAbove 6 base (base + 2) sixRegResDetSub.code x 3 (· = y) := by
-  let y : RData 6 := (x.set 0 (base + 1)).set 4 v
-  have hf2 : Fits 6 (x.frontier + 1) := by simp only [Fits]; omega
+    RDemonicExecAbove 6 base (base + 2) sixRegResDetSub.code x 3
+      (· = (x.set 0 (base + 1)).set 4 v) := by
+  have hf2 : Fits 6 (x.frontier + 1) := by
+    simp only [Fits]
+    omega
   have h1 : RDemonicExecAbove (B := .standard) 6 base (base + 2) (.grow 0) x 1
       (fun x₁ => ∃ m₁, x₁ = ⟨Function.update x.regs 0 x.frontier, m₁, x.frontier + 1⟩ ∧
         DemonicGrow 6 x.frontier 1 x.mem m₁) :=
     .grow (by omega) hf2 fun m₁ hm₁ => ⟨m₁, rfl, hm₁⟩
-  rw [show (3 : ℕ) = 1 + (1 + 1) from rfl]
+  change RDemonicExecAbove 6 base (base + 2) sixRegResDetSub.code x (1 + (1 + 1)) _
   refine h1.seq fun x₁ ⟨m₁, hx₁, hm₁⟩ => ?_
   subst hx₁
   let x₂ : RData 6 := ⟨Function.update x.regs 0 x.frontier, x.mem, x.frontier⟩
   have hcl : clear m₁ x.frontier 1 = x.mem := clear_demonicGrow_eq hxb hm₁
   have h2 : RDemonicExecAbove (B := .standard) 6 base (base + 2) .shrink
       ⟨Function.update x.regs 0 x.frontier, m₁, x.frontier + 1⟩ 1 (· = x₂) :=
-    .shrink (by dsimp only; omega) (by dsimp only; omega)
+    .shrink
+      (by
+        dsimp only
+        omega)
+      (by
+        dsimp only
+        omega)
       (by simp only [x₂, Nat.add_sub_cancel, hcl])
-  have h3 : RDemonicExecAbove (B := .standard) 6 base (base + 2) (.op (.load 4 5)) x₂ 1 (· = y) :=
-    .op (by simp [x₂]; omega) (by simp [evalResizable, x₂, h5, hfr, hm, RData.set, y]) rfl
+  have h3 : RDemonicExecAbove (B := .standard) 6 base (base + 2) (.op (.load 4 5)) x₂ 1
+      (· = (x.set 0 (base + 1)).set 4 v) :=
+    .op (by
+      simp only [x₂]
+      omega) (by simp [evalResizable, x₂, h5, hfr, hm, RData.set]) rfl
   exact h2.seq fun _ hz => hz ▸ h3
 
 /-- Certificate for `sixRegResDetSub` parameterized by `base ≤ 1`. -/
@@ -157,29 +204,33 @@ def sixRegResDetCert (base : ℕ) (hb : base ≤ 1) :
   peakSpaceBound _ _ := 2
   initTime := 3
   charge _ _ := 3
-  rep s x := x.Bounded 6 ∧ s = 7 ∧ x.frontier = base + 1 ∧ x.regs 3 = base ∧ x.regs 5 = base ∧
-    x.mem base = 7
+  rep s x := s = 7 ∧ CellRep base 7 x
   encode _ _ := 0
   argMatch _ _ := True
   decode _ regs := some (regs 4)
-  bounded hr := hr.1
-  frontier_le hr := ⟨by omega, by omega, hr.2.2.2.1⟩
-  rep_supported hreg hfr hmem hb' hr :=
-    ⟨hb', hr.2.1, hfr.trans hr.2.2.1, (hreg 3 (by decide)).trans hr.2.2.2.1,
-      (hreg 5 (by decide)).trans hr.2.2.2.2.1,
-      (hmem base le_rfl (by omega)).trans hr.2.2.2.2.2⟩
+  bounded hr := hr.2.bounded
+  frontier_le hr := ⟨by
+    have := hr.2.frontier_eq
+    omega, by
+    have := hr.2.frontier_eq
+    omega, hr.2.reg3_eq⟩
+  rep_supported hreg hfr hmem hb' := fun ⟨hs, hcell⟩ =>
+    ⟨hs, hcell.of_agree (hreg 3 (by decide)) (hreg 5 (by decide)) hfr hmem hb'⟩
   potential_supported _ _ _ _ := rfl
   arguments_fit _ _ _ _ := by decide
   encode_matches _ _ := trivial
   init_exec hx₀ hfr hpar _ := by
-    obtain ⟨he, ⟨hyb, hfy, h3, h5, hm⟩, hc⟩ := det_init_above hb (by decide) hx₀ hfr (hpar 0)
-    exact ⟨_, he.toRDemonicExec, ⟨hyb, rfl, hfy, h3, h5, hm⟩, le_rfl, hc⟩
-  step_exec {s x} _ hr _ _ _ := by
-    obtain ⟨hxb, rfl, hfr, h3, h5, hm⟩ := hr
-    have he := det_step_above hb hxb hfr h5 hm
+    obtain ⟨he, hcell, hc⟩ := det_init_above hb (by decide) hx₀ hfr (hpar 0)
+    exact ⟨_, he.toRDemonicExec, ⟨rfl, hcell⟩, le_rfl, hc⟩
+  step_exec {s x} _ := fun ⟨hs, hcell⟩ _ _ _ => by
+    subst hs
+    have he := det_step_above hb hcell.bounded hcell.frontier_eq hcell.reg5_eq hcell.mem_eq
+    have hfit1 : Fits 6 (base + 1) := by
+      simp only [Fits]
+      omega
     refine ⟨_, 7, 7, 3, he.toRDemonicExec, ⟨rfl, rfl⟩, by simp [RData.set],
-      ⟨(hxb.set (by simp only [Fits]; omega)).set (by decide), rfl, by simp [RData.set, hfr],
-        by simp [RData.set, h3], by simp [RData.set, h5], hm⟩,
+      ⟨rfl, ⟨(hcell.bounded.set hfit1).set (by decide), by simp [RData.set, hcell.frontier_eq],
+        by simp [RData.set, hcell.reg3_eq], by simp [RData.set, hcell.reg5_eq], hcell.mem_eq⟩⟩,
       fun _ _ => rfl, le_rfl⟩
 
 /-- Relocatable (`base = 1`, `w = 6`) reduction of `sixRegResDetCert` from `6` registers (`2`
@@ -189,17 +240,21 @@ def sixRegResDetReducedReloc :
       sixRegResDetSub [4] [4]) cellSpec 6 1 (fun _ => 7) 7 :=
   reduceResizableStateTransition exactAdditiveSimStandard arity_le_two_standard
     (sixRegResDetCert 1 le_rfl) [4] [4] (by simp) (fun _ _ _ => trivial)
-    (fun v hv => by rw [List.mem_singleton] at hv; subst hv; decide)
+    (fun v hv => by
+      rw [List.mem_singleton] at hv
+      subst hv
+      decide)
     (fun _ _ _ h => congrArg some (h 4 List.mem_cons_self))
     (fun hx₀ hfr hpar _ => by
-      obtain ⟨he, ⟨hyb, hfy, h3, h5, hm⟩, hc⟩ := det_init_above le_rfl (by decide) hx₀ hfr (hpar 0)
-      exact ⟨_, he, ⟨hyb, rfl, hfy, h3, h5, hm⟩, le_rfl, hc⟩)
+      obtain ⟨he, hcell, hc⟩ := det_init_above le_rfl (by decide) hx₀ hfr (hpar 0)
+      exact ⟨_, he, ⟨rfl, hcell⟩, le_rfl, hc⟩)
     (fun _ hr _ _ _ => by
-      obtain ⟨hxb, rfl, hfr, h3, h5, hm⟩ := hr
-      have he := det_step_above le_rfl hxb hfr h5 hm
+      obtain ⟨rfl, hcell⟩ := hr
+      have he := det_step_above le_rfl hcell.bounded hcell.frontier_eq hcell.reg5_eq hcell.mem_eq
       exact ⟨_, 7, 7, 3, he, ⟨rfl, rfl⟩, by simp [sixRegResDetCert, RData.set],
-        ⟨(hxb.set (by decide)).set (by decide), rfl, by simp [RData.set, hfr],
-          by simp [RData.set, h3], by simp [RData.set, h5], hm⟩,
+        ⟨rfl, ⟨(hcell.bounded.set (by decide)).set (by decide),
+          by simp [RData.set, hcell.frontier_eq], by simp [RData.set, hcell.reg3_eq],
+          by simp [RData.set, hcell.reg5_eq], hcell.mem_eq⟩⟩,
         fun _ _ => rfl, le_rfl⟩)
 
 /-- Zero-overhead `base = 0` reduction requiring no `RDemonicExecAbove` witnesses. -/
@@ -208,7 +263,10 @@ def sixRegResDetReducedBaseZero :
       sixRegResDetSub [4] [4]) cellSpec 6 0 (fun _ => 7) 7 :=
   reduceResizableStateTransitionBaseZero exactAdditiveSimStandard arity_le_two_standard
     (sixRegResDetCert 0 (Nat.zero_le _)) [4] [4] (by simp) (fun _ _ _ => trivial)
-    (fun v hv => by rw [List.mem_singleton] at hv; subst hv; decide)
+    (fun v hv => by
+      rw [List.mem_singleton] at hv
+      subst hv
+      decide)
     (fun _ _ _ h => congrArg some (h 4 List.mem_cons_self))
 
 /-! ## 2. Randomized resizable `StateTransitionImpl` and `ObliviousSequenceImpl`: `Fin 6 → Fin 3` -/
@@ -236,11 +294,9 @@ noncomputable def randStepPMF (x : RData 6) : PMF (RData 6) :=
   (ProbComp.unifFin 1).eval.map fun k : Fin 2 => (x.set 0 1).set 4 k.val
 
 private theorem rand_init_exec0 {x₀ : RData 6} (hx₀ : x₀.Bounded 6) (hfr : x₀.frontier = 0) :
-    let x1 := x₀.set 4 1
-    let y : RData 6 := ⟨Function.update (Function.update x1.regs 3 0) 5 0,
-      Function.update x₀.mem 0 1, 1⟩
-    ExecRCodeDist 6 sixRegResRandSub.initCode x₀ (PMF.pure y) 4 1 ∧
-      (y.Bounded 6 ∧ y.frontier = 1 ∧ y.regs 3 = 0 ∧ y.regs 5 = 0 ∧ y.mem 0 = 1) := by
+    ExecRCodeDist 6 sixRegResRandSub.initCode x₀
+        (PMF.pure (detInitResult 0 1 (x₀.set 4 1))) 4 1 ∧
+      CellRep 0 1 (detInitResult 0 1 (x₀.set 4 1)) := by
   let x1 := x₀.set 4 1
   have h1 : RDemonicExec (B := .standard) 6 1 (.op (.const 4 1)) x₀ 1 (· = x1) :=
     .op (by omega) (by simp [evalResizable, RData.put_of_fits (by decide : Fits 6 1), x1]) rfl
@@ -257,7 +313,9 @@ private theorem rand_step_exec0 {x : RData 6} (hxb : x.Bounded 6) (hfr : x.front
   let x1 : RData 6 := (x.set 0 1).set 4 1
   have hr4 : x1.regs 4 = 1 := by simp [x1]
   have h2 := ExecRCodeDist.rand (B := .standard) (w := 6) (L_peak := 2) (dst := 4) (src := 4)
-    (x := x1) (by simp [x1, hfr]) (by rw [hr4]; decide)
+    (x := x1) (by simp [x1, hfr]) (by
+      rw [hr4]
+      decide)
   refine (h1.seq_pure h2).congr_dist ?_ (by norm_num)
   rw [hr4]
   simp only [randStepPMF, x1, RData.set, Function.update_idem]
@@ -271,22 +329,26 @@ noncomputable def sixRegResRandCert :
   peakSpaceBound _ _ := 2
   initTime := 4
   charge _ _ := 4
-  rep _ _ x := x.Bounded 6 ∧ x.frontier = 1 ∧ x.regs 3 = 0 ∧ x.regs 5 = 0 ∧ x.mem 0 = 1
+  rep _ _ x := CellRep 0 1 x
   encode _ _ := 0
   argMatch _ _ := True
   decode _ regs := some (regs 4)
-  bounded hr := hr.1
-  frontier_le hr := ⟨Nat.zero_le _, by omega, hr.2.2.1⟩
+  bounded hr := hr.bounded
+  frontier_le hr := ⟨Nat.zero_le _, by
+    have := hr.frontier_eq
+    omega, hr.reg3_eq⟩
   rep_supported hreg hfr hmem hb' hr :=
-    ⟨hb', hfr.trans hr.2.1, (hreg 3 rfl).trans hr.2.2.1, (hreg 5 rfl).trans hr.2.2.2.1,
-      (hmem 0 le_rfl (by omega)).trans hr.2.2.2.2⟩
+    hr.of_agree (hreg 3 rfl) (hreg 5 rfl) hfr hmem hb'
   potential_supported _ _ _ _ := rfl
   arguments_fit _ _ _ h := by cases h
   encode_matches _ _ := trivial
   init_exec hx₀ hfr _ _ := by
     obtain ⟨he, hinv⟩ := rand_init_exec0 hx₀ hfr
-    refine ⟨PMF.pure ((), _), by simpa using he, fun θ => by cases θ; simp, fun p hp => ?_⟩
-    rw [PMF.mem_support_pure_iff] at hp; subst hp
+    refine ⟨PMF.pure ((), _), by simpa using he, fun θ => by
+      cases θ
+      simp, fun p hp => ?_⟩
+    rw [PMF.mem_support_pure_iff] at hp
+    subst hp
     exact ⟨hinv, le_rfl, fun _ h => by omega⟩
   step_exec _ ν _ _ hsupp := by
     let μ (t : CoupledState Unit PUnit (RData 6)) : PMF (CoupledState Unit PUnit (RData 6)) :=
@@ -295,15 +357,19 @@ noncomputable def sixRegResRandCert :
       cases θ
       exact ((PMF.map CoupledState.seed (ν.bind μ)).coe_le_one ()).trans (by simp),
       fun _ => ⟨.unit, fun _ _ => rfl⟩, by simp⟩
-    obtain ⟨_, ⟨hxb, hfr, h3, h5, hm⟩, _, _⟩ := hsupp t ht
+    obtain ⟨_, hcell, _, _⟩ := hsupp t ht
     refine ⟨by simpa [μ, PMF.map_comp, Function.comp_def,
-      show (fun x : RData 6 => x) = id from rfl, PMF.map_id] using rand_step_exec0 hxb hfr h5 hm,
-      fun q hq => ?_⟩
+      show (fun x : RData 6 => x) = id from rfl, PMF.map_id] using
+      rand_step_exec0 hcell.bounded hcell.frontier_eq hcell.reg5_eq hcell.mem_eq, fun q hq => ?_⟩
     obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hq
     obtain ⟨k, _, rfl⟩ := (PMF.mem_support_map_iff ..).mp hy
+    have hfk : Fits 6 k.val := by
+      simp only [Fits]
+      omega
     exact ⟨k.val, Nat.le_of_lt_succ k.isLt, by simp [RData.set],
-      ⟨(hxb.set (by decide)).set (by simp only [Fits]; omega), by simp [RData.set, hfr],
-        by simp [RData.set, h3], by simp [RData.set, h5], hm⟩, fun _ h => by omega⟩
+      ⟨(hcell.bounded.set (by decide)).set hfk, by simp [RData.set, hcell.frontier_eq],
+        by simp [RData.set, hcell.reg3_eq], by simp [RData.set, hcell.reg5_eq], hcell.mem_eq⟩,
+      fun _ h => by omega⟩
 
 /-- Zero-overhead `base = 0` reduction of `sixRegResRandCert` from `6` to `3` registers. -/
 noncomputable def sixRegResRandReducedBaseZero :

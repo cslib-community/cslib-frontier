@@ -8,22 +8,23 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.PMF.UniformSubset
-public import CslibFrontier.Computability.WordRAM.Randomized.Expected
+public import CslibFrontier.Computability.WordRAM.Defs
+public import CslibFrontier.Probability.PMF.LoopExit
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
+import CslibFrontier.Probability.PMF.UniformSubset
 
 /-!
 # Uniform Rejection-Sampling Loop Exit Law on the Randomized Word RAM
 
-This module proves `Cslib.WordRAM.Randomized.loopExitPMF_map_eq_uniformOfFinset`: when a Word-RAM
+This module proves `Cslib.WordRAM.Randomized.loopExit_map_eq_uniformOfFinset`: when a Word-RAM
 loop `Code.loop cond body` repeatedly resamples a projection `f : Data r → α` uniformly over a
 finite type `α` and exits iff `f y ∈ E` for a nonempty target subset `E : Finset α`, the exit
-state distribution `loopExitPMF cond μ_body x` mapped under `f` is the exact conditional uniform
-distribution `PMF.uniformOfFinset E`.
+state distribution `Cslib.Probability.PMF.loopExit cond.Holds μ_body x` mapped under `f` is the
+exact conditional uniform distribution `PMF.uniformOfFinset E`.
 
 ## Main results
 
-* `Cslib.WordRAM.Randomized.loopExitPMF_map_eq_uniformOfFinset`: exact conditional-uniform exit law
+* `Cslib.WordRAM.Randomized.loopExit_map_eq_uniformOfFinset`: exact conditional-uniform exit law
   under `f` for a uniform rejection-sampling Word-RAM loop.
 -/
 
@@ -39,7 +40,7 @@ private noncomputable def exitMass {r : ℕ} {α : Type*} [DecidableEq α]
     (cond : Cond r) (μ_body : Data r → PMF (Data r)) (f : Data r → α)
     (K : ℕ) (x : Data r) (θ : α) : ℝ≥0∞ :=
   ∑' y : Data r,
-    if θ = f y then Set.indicator {w | ¬cond.Holds w} (loopIterPMF cond μ_body K x) y else 0
+    if θ = f y then Set.indicator {w | ¬cond.Holds w} (loopIter cond.Holds μ_body K x) y else 0
 
 private noncomputable def exitWeightSeq (α : Type*) [Fintype α] [Nonempty α] (E : Finset α) :
     ℕ → ℝ≥0∞
@@ -54,7 +55,7 @@ private theorem exitMass_zero_of_holds {r : ℕ} {α : Type*} [DecidableEq α]
     exitMass cond μ_body f 0 x θ = 0 := by
   unfold exitMass
   refine tsum_eq_zero_iff.mpr fun y => ?_
-  rw [loopIterPMF_zero]
+  rw [loopIter_zero]
   rcases eq_or_ne y x with rfl | hyx
   · simp [Set.indicator_of_notMem (show y ∉ {w | ¬cond.Holds w} from fun h => h hcx)]
   · simp [PMF.pure_apply, hyx]
@@ -64,7 +65,7 @@ private theorem exitMass_of_not_holds {r : ℕ} {α : Type*} [DecidableEq α]
     {x : Data r} (hnc : ¬cond.Holds x) (K : ℕ) (θ : α) :
     exitMass cond μ_body f K x θ = if θ = f x then 1 else 0 := by
   unfold exitMass
-  rw [loopIterPMF_of_not_holds hnc, tsum_eq_single x (fun _ hyx => by simp [PMF.pure_apply, hyx])]
+  rw [loopIter_of_not_holds hnc, tsum_eq_single x (fun _ hyx => by simp [PMF.pure_apply, hyx])]
   simp [Set.indicator_of_mem (show x ∈ {w | ¬cond.Holds w} from hnc)]
 
 private theorem exitMass_succ_of_holds {r : ℕ} {α : Type*} [DecidableEq α]
@@ -75,13 +76,13 @@ private theorem exitMass_succ_of_holds {r : ℕ} {α : Type*} [DecidableEq α]
   unfold exitMass
   have hstep : ∀ y : Data r,
       (if θ = f y then
-        Set.indicator {w | ¬cond.Holds w} (loopIterPMF cond μ_body (K + 1) x) y else 0) =
+        Set.indicator {w | ¬cond.Holds w} (loopIter cond.Holds μ_body (K + 1) x) y else 0) =
       ∑' z : Data r,
         μ_body x z *
           (if θ = f y then
-            Set.indicator {w | ¬cond.Holds w} (loopIterPMF cond μ_body K z) y else 0) := by
+            Set.indicator {w | ¬cond.Holds w} (loopIter cond.Holds μ_body K z) y else 0) := by
     intro y
-    rw [loopIterPMF_succ, loopStepPMF_of_holds hcx]
+    rw [loopIter_succ, loopStep_of_holds hcx]
     by_cases hθ : θ = f y
     · by_cases hy : y ∈ {w | ¬cond.Holds w} <;>
         simp [hθ, hy, Set.indicator_of_mem, Set.indicator_of_notMem, PMF.bind_apply]
@@ -93,7 +94,7 @@ private theorem exitMass_eq_ite_exitWeightSeq {r : ℕ} {α : Type*} [Fintype α
     [Nonempty α] {cond : Cond r} {I Q : Data r → Prop} {μ_body : Data r → PMF (Data r)}
     {f : Data r → α} {E : Finset α}
     (hinv : ∀ z, I z → cond.Holds z →
-      ∀ y ∈ (μ_body z).support, LoopStateInv cond I Q y ∧ (¬cond.Holds y ↔ f y ∈ E))
+      ∀ y ∈ (μ_body z).support, LoopStateInv cond.Holds I Q y ∧ (¬cond.Holds y ↔ f y ∈ E))
     (hlaw : ∀ z, I z → cond.Holds z → (μ_body z).map f = PMF.uniformOfFintype α)
     (K : ℕ) {x : Data r} (hIx : I x) (hcx : cond.Holds x) (θ : α) :
     exitMass cond μ_body f K x θ = if θ ∈ E then exitWeightSeq α E K else 0 := by
@@ -148,30 +149,43 @@ private theorem exitMass_eq_ite_exitWeightSeq {r : ℕ} {α : Type*} [Fintype α
 
 /-- If each iteration of a Word-RAM loop `Code.loop cond body` samples `f y` uniformly from a finite
 type `α` and exits iff `f y ∈ E` for a nonempty target subset `E : Finset α`, then the loop exit
-distribution `loopExitPMF cond μ_body x` mapped under `f` equals `PMF.uniformOfFinset E hE`. -/
-theorem loopExitPMF_map_eq_uniformOfFinset {r : ℕ} {α : Type*} [Fintype α]
+distribution `Cslib.Probability.PMF.loopExit cond.Holds μ_body x` mapped under `f` equals
+`PMF.uniformOfFinset E hE`. -/
+theorem loopExit_map_eq_uniformOfFinset {r : ℕ} {α : Type*} [Fintype α]
     [Nonempty α] {cond : Cond r} {I Q : Data r → Prop} {μ_body : Data r → PMF (Data r)}
-    {p_exit : ℝ≥0∞} {f : Data r → α} {E : Finset α} (hE : E.Nonempty)
-    (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)
+    {f : Data r → α} {E : Finset α} (hE : E.Nonempty)
     (hinv : ∀ z, I z → cond.Holds z →
-      ∀ y ∈ (μ_body z).support, LoopStateInv cond I Q y ∧ (¬cond.Holds y ↔ f y ∈ E))
-    (hp_exit : ∀ z, I z → cond.Holds z →
-      p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y})
+      ∀ y ∈ (μ_body z).support, LoopStateInv cond.Holds I Q y ∧ (¬cond.Holds y ↔ f y ∈ E))
     (hlaw : ∀ z, I z → cond.Holds z → (μ_body z).map f = PMF.uniformOfFintype α)
     {x : Data r} (hIx : I x) (hcx : cond.Holds x) :
-    (loopExitPMF cond μ_body x).map f = PMF.uniformOfFinset E hE := by
+    (loopExit cond.Holds μ_body x).map f = PMF.uniformOfFinset E hE := by
   classical
+  have ⟨e, he⟩ := hE
+  have hp_pos : (0 : ℝ≥0∞) < (Fintype.card α : ℝ≥0∞)⁻¹ :=
+    ENNReal.inv_pos.mpr (ENNReal.natCast_ne_top _)
+  have hp_exit : ∀ z, I z → cond.Holds z →
+      (Fintype.card α : ℝ≥0∞)⁻¹ ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y} := by
+    intro z hIz hcz
+    have he_eq := congrArg (fun p : PMF α => p e) (hlaw z hIz hcz)
+    rw [PMF.uniformOfFintype_apply, PMF.map_apply] at he_eq
+    rw [← he_eq, PMF.toOuterMeasure_apply]
+    refine tsum_le_tsum fun y => ?_
+    split_ifs with hfe
+    · by_cases hy : y ∈ (μ_body z).support
+      · exact (Set.indicator_of_mem ((hinv z hIz hcz y hy).2.mpr (hfe ▸ he)) _).ge
+      · simp [(PMF.apply_eq_zero_iff _ _).mpr hy]
+    · exact zero_le
   refine pmf_eq_uniformOfFinset_of_ite_const hE (c := ⨆ K : ℕ, exitWeightSeq α E K) fun θ => ?_
   rw [PMF.map_apply]
   have hpoint : ∀ y : Data r,
-      (if θ = f y then loopExitPMF cond μ_body x y else 0) =
+      (if θ = f y then loopExit cond.Holds μ_body x y else 0) =
       ⨆ K : ℕ,
         if θ = f y then
-          Set.indicator {w | ¬cond.Holds w} (loopIterPMF cond μ_body K x) y
+          Set.indicator {w | ¬cond.Holds w} (loopIter cond.Holds μ_body K x) y
         else 0 := by
     intro y
     split_ifs
-    · exact loopExitPMF_apply_of_hasSum (hasSum_loopExitDensity hp_pos hp_top
+    · exact loopExit_apply_of_hasSum (hasSum_loopExitDensity hp_pos
         (fun z hz hcz y hy => (hinv z hz hcz y hy).1) hp_exit (Or.inl ⟨hcx, hIx⟩)) y
     · simp
   simp_rw [hpoint]
@@ -181,6 +195,6 @@ theorem loopExitPMF_map_eq_uniformOfFinset {r : ℕ} {α : Type*} [Fintype α]
     by_cases hθ : θ ∈ E <;> simp [hθ]
   · intro y K₁ K₂ hK
     split_ifs
-    exacts [loopIterPMF_indicator_mono cond μ_body x y hK, le_rfl]
+    exacts [loopIter_indicator_mono cond.Holds μ_body x y hK, le_rfl]
 
 end Cslib.WordRAM.Randomized

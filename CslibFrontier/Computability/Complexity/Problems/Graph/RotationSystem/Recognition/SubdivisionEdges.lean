@@ -38,16 +38,16 @@ frozen flags. This indexed specification applies to raw inputs without a validit
 theorem subdivide_getElem? (I : FixedRotationInput)
     (i : Fin I.graph.edges.length) (k : Fin 3) :
     (subdivide I)[3 * i.val + k.val]? = some
-      ([((I.graph.edges[i].1, I.graph.vertices.length + 2 * i.val),
-          (I.orders.getD I.graph.edges[i].1 none).isSome),
-        ((I.graph.vertices.length + 2 * i.val, I.graph.vertices.length + 2 * i.val + 1), false),
-        ((I.graph.vertices.length + 2 * i.val + 1, I.graph.edges[i].2),
-          (I.orders.getD I.graph.edges[i].2 none).isSome)] : List Segment)[k] := by
+      ([⟨(I.graph.edges[i].1, I.graph.vertices.length + 2 * i.val),
+          (I.orders.getD I.graph.edges[i].1 none).isSome⟩,
+        ⟨(I.graph.vertices.length + 2 * i.val, I.graph.vertices.length + 2 * i.val + 1), false⟩,
+        ⟨(I.graph.vertices.length + 2 * i.val + 1, I.graph.edges[i].2),
+          (I.orders.getD I.graph.edges[i].2 none).isSome⟩] : List Segment)[k] := by
   let entries := I.graph.edges.zipIdx
   let emit : (ℕ × ℕ) × ℕ → List Segment := fun ((u, v), j) =>
-    [((u, I.graph.vertices.length + 2 * j), (I.orders.getD u none).isSome),
-      ((I.graph.vertices.length + 2 * j, I.graph.vertices.length + 2 * j + 1), false),
-      ((I.graph.vertices.length + 2 * j + 1, v), (I.orders.getD v none).isSome)]
+    [⟨(u, I.graph.vertices.length + 2 * j), (I.orders.getD u none).isSome⟩,
+      ⟨(I.graph.vertices.length + 2 * j, I.graph.vertices.length + 2 * j + 1), false⟩,
+      ⟨(I.graph.vertices.length + 2 * j + 1, v), (I.orders.getD v none).isSome⟩]
   have hi : i.val < entries.length := by simp [entries]
   have hprefix : ((entries.take i.val).flatMap emit).length = 3 * i.val := by
     simp [emit, List.length_flatMap, Nat.min_eq_left hi.le, Nat.mul_comm]

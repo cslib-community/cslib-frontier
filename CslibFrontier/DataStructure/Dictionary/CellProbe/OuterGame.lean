@@ -1080,14 +1080,13 @@ theorem outer_lemma_insertQueryDelete {U V n cells w : ℕ} {R_outer R_inner γ 
           (T.nodeProbes D_det n 3 ops (ℓ + 1) b : ℝ) := by
   have hm_ge2 : 2 ≤ T.blockSize ℓ :=
     (Nat.pow_le_pow_right (by omega) hℓ).trans (T.two_pow_le_blockSize ℓ)
-  have hF_ge2 : 2 ≤ T.fanout (ℓ + 1) := T.two_le_fanout (Nat.le_add_left 1 ℓ)
-  have hm_n : 2 * T.blockSize ℓ ≤ n := by
+  have hU2 : 2 ≤ U := by
+    have hF_ge2 : 2 ≤ T.fanout (ℓ + 1) := T.two_le_fanout (Nat.le_add_left 1 ℓ)
     have h1 : 2 * T.blockSize ℓ ≤ T.blockSize ℓ * T.fanout (ℓ + 1) := by
       rw [mul_comm 2]; exact Nat.mul_le_mul_left _ hF_ge2
     have h2 : T.blockSize (ℓ + 1) ≤ T.nodeStop (ℓ + 1) b :=
       Nat.le_mul_of_pos_left _ (Nat.succ_pos b)
     rw [T.blockSize_succ] at h2; omega
-  have hU2 : 2 ≤ U := by omega
   exact
     outer_node_lower_bound true (by omega) hU2 hV hspace_outer T
       (by simpa only [modeHorizon, modeStride, ↓reduceIte,
@@ -1101,7 +1100,7 @@ theorem outer_lemma_insertQueryDelete {U V n cells w : ℕ} {R_outer R_inner γ 
         classical
         dsimp only
         simp_rw [Finset.filter_congr fun B _ => isModeSeedConsistent_true_iff D_det _ _ _ γ t _ B]
-        exact expected_card_cappedConsistent_segmentRest_lt_half_le hU hV hm_n hγ hm_lo
+        exact expected_card_cappedConsistent_segmentRest_lt_half_le hU hV hγ hm_lo
           hspace_inner hbudget_inner hcorr hm_ge2 hrest_ge
           (nodeStart_add_rest_le T ht_stop i.val i.isLt.le)
 

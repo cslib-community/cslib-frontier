@@ -446,12 +446,14 @@ inductive ExecRCodeDistAbove {B : Basis} {r : ℕ} (w base : ℕ) :
       (∀ z, I z → cond.Holds z.toData →
         ExecRCodeDistAbove w base body z (μ_body z) (T_body z) L_peak) →
       (∀ z, I z → cond.Holds z.toData → T_body z ≤ B_body) →
-      (∀ z, I z → cond.Holds z.toData → ∀ y ∈ (μ_body z).support, RLoopStateInv cond I Q y) →
+      (∀ z, I z → cond.Holds z.toData → ∀ y ∈ (μ_body z).support,
+        Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q y) →
       (∀ z, I z → cond.Holds z.toData →
         p_exit ≤ (μ_body z).toOuterMeasure {y : RData r | ¬cond.Holds y.toData}) →
       (∀ z, ¬cond.Holds z.toData → Q z → z.frontier ≤ L_peak) →
-      RLoopStateInv cond I Q x →
-      ExecRCodeDistAbove w base (.loop cond body) x (loopExitRPMF cond μ_body x)
+      Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q x →
+      ExecRCodeDistAbove w base (.loop cond body) x
+        (Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body x)
         ((B_body + 2) / p_exit + 2) L_peak
 
 namespace ExecRCodeDistAbove

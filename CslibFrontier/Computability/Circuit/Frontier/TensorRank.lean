@@ -7,15 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQuarters
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.StrassenRank
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Indicator
+import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQuarters
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -25,13 +23,14 @@ Rather than sweeping a circuit graph along a `1`D layout into a read-once branch
 matrix rank), this module cuts `Compiler.graph c` once into three vertex parts `V = V₀ ⊔ V₁ ⊔ V₂`
 using `exists_balanced_threeWayCut`:
 
-1. **`3`-way network splicing into square matrix multiplication.** Given a coloring
+1. **`3`-way network splicing into rectangular matrix multiplication.** Given a coloring
    `col : Compiler.Vertex c → Fin 3` compatible with an input tripartition `p : Fin n → Fin 3`
    (`Compiler.site c i = some v → p i = col v`), the unique satisfying edge assignment of
    `Compiler.network c I Acc` decomposes into three local validity predicates on `V₀, V₁, V₂`
    communicating solely across the three pairwise cuts `E(V₀, V₁)`, `E(V₁, V₂)`, `E(V₂, V₀)`. Over
    any commutative semiring `K`, `partitionThreeTensor K p S` is therefore a tensor restriction of
-   `Tensor.mm D D D` with `D = |U| ^ max(|E₀₁|, |E₁₂|, |E₂₀|)`.
+   `Tensor.mm (|U| ^ |E₂₀|) (|U| ^ |E₀₁|) (|U| ^ |E₁₂|)`. The square bound uses a common
+   upper bound on the three cut sizes.
 2. **Degree-`≤ 1` input rebalancing and unread-input rank shortcut.** Every input vertex
    `.signal ⟨.input i, hi⟩` in `Compiler.graph c` has degree at most `1`, so greedy single-input
    moves convert the `o(|V|)`-balanced `3`-way cut into an *exact* `BalancedTripartition` (`≥ ⌊n/3⌋`
@@ -60,7 +59,11 @@ using `exists_balanced_threeWayCut`:
 ## Main results
 
 * `Cslib.Circuits.Frontier.TensorRank.isRestriction_partitionThreeTensor_mm`: `3`-way network
-  splicing of a circuit into `Tensor.mm D D D`.
+  splicing of a circuit into rectangular `Tensor.mm (|U| ^ B 2) (|U| ^ B 0) (|U| ^ B 1)` (with the
+  square bound as the constant-budget case).
+* `Cslib.Circuits.Frontier.TensorRank.exists_balanced_isRestriction_partitionThreeTensor_mm`:
+  simultaneous greedy single-input rebalancing and rectangular `3`-way splicing, adding to each
+  pairwise cut budget `B k` only the input deficits of its two incident parts `k` and `k + 1`.
 * `Cslib.Circuits.Frontier.TensorRank.exists_threeTensorHard`: nonconstructive finite-counting
   existence of `ThreeTensorHard` sets over *any* field `K` (including `ZMod 2` and `ℚ`).
 * `Cslib.Circuits.Frontier.TensorRank.innerSize_gt_of_threeTensorHard`: parametric fan-in-`2` lower
@@ -304,104 +307,69 @@ private theorem exists_threeTensorHard_eventually (K : Type*) [Field K] {U : Typ
       _ = 1 / 2 * (q : ℝ) ^ n := by field_simp; ring
   linarith
 
-/-! ### `3`-way network splicing into `Tensor.mm D D D` -/
+/-! ### `3`-way network splicing into matrix multiplication -/
 
 private abbrev crossCut {V E : Type*} (G : Multigraph V E) (col : V → Fin 3) (k : Fin 3) : Set E :=
   G.edgeCut {v | col v = k} ∩ G.edgeCut {v | col v = k + 1}
 
+private theorem mem_crossCut_iff {V E : Type*} (G : Multigraph V E) (col : V → Fin 3)
+    {k : Fin 3} {e : E} :
+    e ∈ crossCut G col k ↔
+      (col (G.src e) = k ∧ col (G.tgt e) = k + 1) ∨
+        (col (G.src e) = k + 1 ∧ col (G.tgt e) = k) := by
+  simp only [crossCut, mem_inter_iff, Multigraph.mem_edgeCut, mem_ofPred_eq]
+  generalize col (G.src e) = a, col (G.tgt e) = b
+  fin_cases k <;> fin_cases a <;> fin_cases b <;> decide
+
 section Splicing
 
-/-- **`3`-way circuit splicing into square matrix multiplication.** Let `c : Circuit σ n 1` be a
-circuit over a finite nonempty alphabet `U`, `col : Compiler.Vertex c → Fin 3` a vertex
-`3`-coloring, and `p : Fin n → Fin 3` an input `3`-coloring compatible with `Compiler.site c`
+/-- **`3`-way circuit splicing into rectangular matrix multiplication.** Let `c : Circuit σ n 1` be
+a circuit over a finite alphabet `U`, `col : Compiler.Vertex c → Fin 3` a vertex `3`-coloring, and
+`p : Fin n → Fin 3` an input `3`-coloring compatible with `Compiler.site c`
 (`site c i = some v → p i = col v`). If every pairwise edge cut
-`G.edgeCut {v | col v = k} ∩ G.edgeCut {v | col v = k + 1}` has size at most `B`, then over *any*
+`G.edgeCut {v | col v = k} ∩ G.edgeCut {v | col v = k + 1}` has size at most `B k`, then over *any*
 commutative semiring `K`, `partitionThreeTensor K p {x | c.eval I x 0 ∈ Acc 0}` is a restriction of
-`Tensor.mm (|U| ^ B) (|U| ^ B) (|U| ^ B)`. -/
+`Tensor.mm (|U| ^ B 2) (|U| ^ B 0) (|U| ^ B 1)` (the square bound is the constant-budget case
+`B = fun _ => b`). -/
 theorem isRestriction_partitionThreeTensor_mm (K : Type*) [CommSemiring K]
-    {σ : Signature} {n : ℕ} {U : Type*} [Fintype U] [Nonempty U]
+    {σ : Signature} {n : ℕ} {U : Type*} [Fintype U]
     (c : Circuit σ n 1) (I : Interpretation σ U) (Acc : Fin 1 → Set U)
     (col : Compiler.Vertex c → Fin 3) (p : Fin n → Fin 3)
-    (hcompat : ∀ i v, Compiler.site c i = some v → p i = col v) {B : ℕ}
+    (hcompat : ∀ i v, Compiler.site c i = some v → p i = col v) {B : Fin 3 → ℕ}
     (hcut : ∀ k : Fin 3,
       ((Compiler.graph c).edgeCut {v | col v = k} ∩
-        (Compiler.graph c).edgeCut {v | col v = k + 1}).ncard ≤ B) :
+        (Compiler.graph c).edgeCut {v | col v = k + 1}).ncard ≤ B k) :
     Tensor.IsRestriction
       (partitionThreeTensor K p {x | c.eval I x 0 ∈ Acc 0})
-      (Tensor.mm (Fintype.card U ^ B) (Fintype.card U ^ B) (Fintype.card U ^ B) :
+      (Tensor.mm (Fintype.card U ^ B 2) (Fintype.card U ^ B 0) (Fintype.card U ^ B 1) :
         Tensor K _ _ _) := by
+  by_cases hU : Nonempty U
+  swap
+  · exact ⟨0, 0, 0, funext fun x₀ => funext fun x₁ => funext fun x₂ =>
+      (hU ⟨c.eval I (mergeTripartition p x₀ x₁ x₂) 0⟩).elim⟩
   classical
   set G := Compiler.graph c
   set N_net := Compiler.network c I Acc
   set S_acc : Set (Fin n → U) := {x | c.eval I x 0 ∈ Acc 0}
-  obtain ⟨u₀⟩ := ‹Nonempty U›
+  obtain ⟨u₀⟩ := hU
   have : Fintype (Compiler.Edge c) := Fintype.ofFinite _
   let CutE (k : Fin 3) := {e : Compiler.Edge c // e ∈ crossCut G col k}
-  -- Extend a single fiber with `u₀` elsewhere; color-`k` constraints only read fiber `k`.
-  let extendInput (k : Fin 3) (xk : {i : Fin n // p i = k} → U) (i : Fin n) : U :=
-    if h : p i = k then xk ⟨i, h⟩ else u₀
-  -- Local validity on color `k`: some edge assignment satisfies every color-`k` vertex and matches
-  -- the boundary values on the two incident cuts `k + 2` and `k`.
-  let Valid (k : Fin 3) (xk : {i : Fin n // p i = k} → U)
-      (a_prev : CutE (k + 2) → U) (a_curr : CutE k → U) : Prop :=
-    ∃ β : Compiler.Edge c → U,
-      (∀ v, col v = k → N_net.Constraint v (extendInput k xk) β) ∧
-      (∀ e, β e.val = a_prev e) ∧ (∀ e, β e.val = a_curr e)
-  have mem_crossCut {m : Fin 3} {e : Compiler.Edge c}
-      (h : (col (G.src e) = m ∧ col (G.tgt e) = m + 1) ∨
-        (col (G.src e) = m + 1 ∧ col (G.tgt e) = m)) : e ∈ crossCut G col m := by
-    have hne : m ≠ m + 1 := by fin_cases m <;> decide
-    rcases h with ⟨hs, ht⟩ | ⟨hs, ht⟩ <;>
-      exact ⟨by simp [Multigraph.mem_edgeCut, hs, ht, hne.symm],
-             by simp [Multigraph.mem_edgeCut, hs, ht, hne]⟩
-  -- Global splicing: local validity on all three colors iff `x ∈ S_acc` and cuts match `trace`.
-  have valid_iff (x : Fin n → U) (a : ∀ k : Fin 3, CutE k → U) :
-      (∀ k, Valid k (fun i => x i.val) (a (k + 2)) (a k)) ↔
-        x ∈ S_acc ∧ ∀ k e, a k e = c.program.trace I x e.val.signal.val := by
-    constructor
-    · intro h
-      choose β hC hprev hcurr using h
-      have hprev' (k : Fin 3) (e : CutE k) : β (k + 1) e.val = a k e := by
-        rcases finThreeCases k with rfl | rfl | rfl; exacts [hprev 1 e, hprev 2 e, hprev 0 e]
-      let β' (e : Compiler.Edge c) : U := β (col (G.src e)) e
-      have hagree (k : Fin 3) {e : Compiler.Edge c}
-          (he : col (G.src e) = k ∨ col (G.tgt e) = k) : β' e = β k e := by
-        rcases eq_or_ne (col (G.src e)) k with hj | hjk
-        · simp [β', hj]
-        · have ht : col (G.tgt e) = k := he.resolve_left hjk
-          have hstep : ∀ a b : Fin 3, a ≠ b → b = a + 1 ∨ a = b + 1 := by decide
-          rcases hstep (col (G.src e)) k hjk with rfl | hj
-          · have hec := mem_crossCut (m := col (G.src e)) (Or.inl ⟨rfl, ht⟩)
-            exact (hcurr _ ⟨e, hec⟩).trans (hprev' _ ⟨e, hec⟩).symm
-          · have hec := mem_crossCut (m := k) (Or.inr ⟨hj, ht⟩)
-            simp only [β', hj]
-            exact (hprev' k ⟨e, hec⟩).trans (hcurr k ⟨e, hec⟩).symm
-      have hsat : N_net.Satisfies x β' := fun v =>
-        N_net.constraint_congr v _ x _ _
-          (fun i hi => by simp [extendInput, hcompat i v hi])
-          (fun e he => (hagree (col v) (he.imp (congrArg col) (congrArg col))).symm)
-          (hC (col v) v rfl)
-      obtain ⟨hacc, htr⟩ := Compiler.satisfies_iff.mp hsat
-      refine ⟨hacc 0, fun k e => ?_⟩
-      have hinc : col (G.src e.val) = k ∨ col (G.tgt e.val) = k := by
-        have h := e.property.1; simp only [Multigraph.mem_edgeCut, mem_ofPred_eq] at h; tauto
-      exact (hcurr k e).symm.trans ((hagree k hinc).symm.trans (congrFun htr e.val))
-    · rintro ⟨hx, ha⟩ k
-      exact ⟨fun e => c.program.trace I x e.signal.val, fun v hv =>
-        N_net.constraint_congr v x _ _ _
-          (fun i hi => by simp [extendInput, (hcompat i v hi).trans hv]) (fun _ _ => rfl)
-          (Compiler.satisfies_trace (fun o => Subsingleton.elim (0 : Fin 1) o ▸ hx) v),
-        fun e => (ha _ e).symm, fun e => (ha _ e).symm⟩
-  -- Embed each `CutE k → U` injectively into `Fin (Fintype.card U ^ B)`.
-  set D := Fintype.card U ^ B
-  have emb (k : Fin 3) : (CutE k → U) ↪ Fin D := Classical.choice <|
+  let D (k : Fin 3) := Fintype.card U ^ B k
+  have emb (k : Fin 3) : (CutE k → U) ↪ Fin (D k) := Classical.choice <|
     Function.Embedding.nonempty_of_card_le <| by
       rw [Fintype.card_fun, Fintype.card_fin, ← Nat.card_eq_fintype_card (α := CutE k),
         Nat.card_coe_set_eq]
-      exact Nat.pow_le_pow_right Fintype.card_pos (hcut k)
-  let enc (k : Fin 3) (xk : {i : Fin n // p i = k} → U) (i_prev i_curr : Fin D) : K :=
-    if ∃ a_prev a_curr, emb (k + 2) a_prev = i_prev ∧ emb k a_curr = i_curr ∧
-      Valid k xk a_prev a_curr then 1 else 0
+      exact Nat.pow_le_pow_right (Fintype.card_pos_iff.mpr ⟨u₀⟩) (hcut k)
+  let extendInput (k : Fin 3) (xk : {i : Fin n // p i = k} → U) (i : Fin n) : U :=
+    if h : p i = k then xk ⟨i, h⟩ else u₀
+  let Valid (k : Fin 3) (xk : {i : Fin n // p i = k} → U)
+      (i_prev : Fin (D (k + 2))) (i_curr : Fin (D k)) : Prop :=
+    ∃ β : Compiler.Edge c → U,
+      (∀ v, col v = k → N_net.Constraint v (extendInput k xk) β) ∧
+      emb (k + 2) (fun e => β e.val) = i_prev ∧ emb k (fun e => β e.val) = i_curr
+  let enc (k : Fin 3) (xk : {i : Fin n // p i = k} → U)
+      (i_prev : Fin (D (k + 2))) (i_curr : Fin (D k)) : K :=
+    if Valid k xk i_prev i_curr then 1 else 0
   refine ⟨Matrix.of fun ij x₀ => enc 0 x₀ ij.1 ij.2,
     Matrix.of fun jk x₁ => enc 1 x₁ jk.1 jk.2, Matrix.of fun x₂ ik => enc 2 x₂ ik.2 ik.1, ?_⟩
   funext x₀ x₁ x₂
@@ -410,28 +378,56 @@ theorem isRestriction_partitionThreeTensor_mm (K : Type*) [CommSemiring K]
   have hmerge : mergeTripartition p (fun i => x i.val) (fun i => x i.val) (fun i => x i.val) = x :=
     (mergeTripartitionEquiv p).right_inv x
   let tr (k : Fin 3) : CutE k → U := fun e => c.program.trace I x e.val.signal.val
-  have hall_iff (i₂ i₀ i₁ : Fin D) :
-      ((∃ a₂ a₀, emb 2 a₂ = i₂ ∧ emb 0 a₀ = i₀ ∧ Valid 0 (fun i => x i.val) a₂ a₀) ∧
-        (∃ a₀ a₁, emb 0 a₀ = i₀ ∧ emb 1 a₁ = i₁ ∧ Valid 1 (fun i => x i.val) a₀ a₁) ∧
-        (∃ a₁ a₂, emb 1 a₁ = i₁ ∧ emb 2 a₂ = i₂ ∧ Valid 2 (fun i => x i.val) a₁ a₂)) ↔
+  have valid_iff (i₂ : Fin (D 2)) (i₀ : Fin (D 0)) (i₁ : Fin (D 1)) :
+      (Valid 0 (fun i => x i.val) i₂ i₀ ∧ Valid 1 (fun i => x i.val) i₀ i₁ ∧
+        Valid 2 (fun i => x i.val) i₁ i₂) ↔
         x ∈ S_acc ∧ i₂ = emb 2 (tr 2) ∧ i₀ = emb 0 (tr 0) ∧ i₁ = emb 1 (tr 1) := by
     constructor
-    · rintro ⟨⟨a₂, a₀, rfl, rfl, hv0⟩, ⟨a₀', a₁, he0, rfl, hv1⟩, ⟨a₁', a₂', he1, he2, hv2⟩⟩
-      obtain ⟨rfl, rfl, rfl⟩ : a₀ = a₀' ∧ a₂ = a₂' ∧ a₁ = a₁' :=
-        ⟨(emb 0).injective he0.symm, (emb 2).injective he2.symm, (emb 1).injective he1.symm⟩
-      let a : ∀ k : Fin 3, CutE k → U := Fin.cons a₀ (Fin.cons a₁ (Fin.cons a₂ finZeroElim))
-      obtain ⟨hx, htr⟩ := (valid_iff x a).mp fun k => by
-        rcases finThreeCases k with rfl | rfl | rfl; exacts [hv0, hv1, hv2]
-      exact ⟨hx, congrArg (emb 2) (funext (htr 2)), congrArg (emb 0) (funext (htr 0)),
-        congrArg (emb 1) (funext (htr 1))⟩
+    · rintro ⟨⟨β₀, hC₀, hp₀, hc₀⟩, ⟨β₁, hC₁, hp₁, hc₁⟩, ⟨β₂, hC₂, hp₂, hc₂⟩⟩
+      let β : Fin 3 → Compiler.Edge c → U := ![β₀, β₁, β₂]
+      have hC (k : Fin 3) (v : Compiler.Vertex c) (hv : col v = k) :
+          N_net.Constraint v (extendInput k (fun i => x i.val)) (β k) := by
+        fin_cases k; exacts [hC₀ v hv, hC₁ v hv, hC₂ v hv]
+      have hcut_eq (k : Fin 3) (e : CutE k) : β k e.val = β (k + 1) e.val := by
+        fin_cases k
+        · exact congrFun ((emb 0).injective (hc₀.trans hp₁.symm)) e
+        · exact congrFun ((emb 1).injective (hc₁.trans hp₂.symm)) e
+        · exact congrFun ((emb 2).injective (hc₂.trans hp₀.symm)) e
+      let β' (e : Compiler.Edge c) : U := β (col (G.src e)) e
+      have hagree (k : Fin 3) {e : Compiler.Edge c}
+          (he : col (G.src e) = k ∨ col (G.tgt e) = k) : β' e = β k e := by
+        rcases eq_or_ne (col (G.src e)) k with hj | hjk
+        · simp [β', hj]
+        · have ht : col (G.tgt e) = k := he.resolve_left hjk
+          have hstep : ∀ a b : Fin 3, a ≠ b → b = a + 1 ∨ a = b + 1 := by decide
+          rcases hstep (col (G.src e)) k hjk with rfl | hj
+          · exact hcut_eq _ ⟨e, (mem_crossCut_iff G col).mpr (Or.inl ⟨rfl, ht⟩)⟩
+          · simpa only [β', hj] using
+              (hcut_eq k ⟨e, (mem_crossCut_iff G col).mpr (Or.inr ⟨hj, ht⟩)⟩).symm
+      have hsat : N_net.Satisfies x β' := fun v =>
+        N_net.constraint_congr v _ x _ _
+          (fun i hi => by simp [extendInput, hcompat i v hi])
+          (fun e he => (hagree (col v) (he.imp (congrArg col) (congrArg col))).symm)
+          (hC (col v) v rfl)
+      obtain ⟨hacc, htr⟩ := Compiler.satisfies_iff.mp hsat
+      have htr_k (k : Fin 3) : (fun e : CutE k => β k e.val) = tr k := funext fun e =>
+        (hagree k (((mem_crossCut_iff G col).mp e.property).imp And.left And.right)).symm.trans
+          (congrFun htr e.val)
+      exact ⟨hacc 0, hc₂.symm.trans (congrArg (emb 2) (htr_k 2)),
+        hc₀.symm.trans (congrArg (emb 0) (htr_k 0)),
+        hc₁.symm.trans (congrArg (emb 1) (htr_k 1))⟩
     · rintro ⟨hx, rfl, rfl, rfl⟩
-      have hv := (valid_iff x tr).mpr ⟨hx, fun _ _ => rfl⟩
-      exact ⟨⟨_, _, rfl, rfl, hv 0⟩, ⟨_, _, rfl, rfl, hv 1⟩, ⟨_, _, rfl, rfl, hv 2⟩⟩
+      have hv (k : Fin 3) : Valid k (fun i => x i.val) (emb (k + 2) (tr (k + 2))) (emb k (tr k)) :=
+        ⟨fun e => c.program.trace I x e.signal.val, fun v hv =>
+          N_net.constraint_congr v x _ _ _
+            (fun i hi => by simp [extendInput, (hcompat i v hi).trans hv]) (fun _ _ => rfl)
+            (Compiler.satisfies_trace (fun o => Subsingleton.elim (0 : Fin 1) o ▸ hx) v),
+          rfl, rfl⟩
+      exact ⟨hv 0, hv 1, hv 2⟩
   simp only [Tensor.restrict, Tensor.mm_apply, partitionThreeTensor, hmerge, Fintype.sum_prod_type,
     ite_and, mul_ite, mul_one, mul_zero, Finset.sum_ite_irrel, Finset.sum_const_zero,
     Finset.sum_ite_eq, Finset.mem_univ, ite_true]
-  simp only [Matrix.of_apply, enc, Fin.reduceAdd, ite_zero_mul_ite_zero, mul_one, and_assoc,
-    hall_iff]
+  simp only [Matrix.of_apply, enc, ite_zero_mul_ite_zero, mul_one, and_assoc, valid_iff]
   by_cases hx : x ∈ S_acc
   · simp [hx, ite_and]
   · simp [hx]
@@ -442,24 +438,28 @@ end Splicing
 
 section Rebalancing
 
-/-- Recoloring a single vertex `v₀` of degree at most `1` increases any pairwise cut
-`crossCut G col k` by at most `1`. -/
+/-- Recoloring a single vertex `v₀` of degree at most `1` increases `crossCut G col k` by at most
+`1` when the new color is `k` or `k + 1`, and cannot increase it otherwise. -/
 private theorem ncard_crossCut_update_le {V E : Type*} [Finite E] [DecidableEq V]
     (G : Multigraph V E) (col : V → Fin 3) {v₀ : V} (hdeg1 : (G.incidenceSet v₀).ncard ≤ 1)
     (c_new k : Fin 3) :
-    (crossCut G (Function.update col v₀ c_new) k).ncard ≤ (crossCut G col k).ncard + 1 := by
-  have hsub : crossCut G (Function.update col v₀ c_new) k ⊆
-      crossCut G col k ∪ G.incidenceSet v₀ := by
-    intro e he
-    by_cases hinc : e ∈ G.incidenceSet v₀
-    · exact Or.inr hinc
-    · left
-      rw [Multigraph.mem_incidenceSet, not_or] at hinc
-      simp only [crossCut, mem_inter_iff, Multigraph.mem_edgeCut, mem_ofPred_eq,
-        Function.update_of_ne hinc.1, Function.update_of_ne hinc.2] at he ⊢
-      exact he
-  exact ((ncard_le_ncard hsub (toFinite _)).trans (ncard_union_le _ _)).trans
-    (Nat.add_le_add_left hdeg1 _)
+    (crossCut G (Function.update col v₀ c_new) k).ncard ≤
+      (crossCut G col k).ncard + if c_new = k ∨ c_new = k + 1 then 1 else 0 := by
+  have hnot_inc {e : E} (hinc : e ∉ G.incidenceSet v₀)
+      (he : e ∈ crossCut G (Function.update col v₀ c_new) k) : e ∈ crossCut G col k := by
+    rw [Multigraph.mem_incidenceSet, not_or] at hinc
+    simpa only [mem_crossCut_iff, Function.update_of_ne hinc.1, Function.update_of_ne hinc.2]
+      using he
+  split_ifs with hc
+  · have hsub : crossCut G (Function.update col v₀ c_new) k ⊆
+        crossCut G col k ∪ G.incidenceSet v₀ := fun e he =>
+      (em (e ∈ G.incidenceSet v₀)).symm.imp (fun h => hnot_inc h he) id
+    exact ((ncard_le_ncard hsub (toFinite _)).trans (ncard_union_le _ _)).trans
+      (Nat.add_le_add_left hdeg1 _)
+  · rw [add_zero]
+    refine ncard_le_ncard (fun e he => hnot_inc (fun hinc => hc ?_) he) (toFinite _)
+    rw [mem_crossCut_iff] at he
+    rcases hinc with h | h <;> simp only [h, Function.update_self] at he <;> tauto
 
 /-- Moving the point `i₀` of a finite domain to the fiber over `a` changes the size of the fiber
 over `k` by the indicator of entering it minus the indicator of leaving it. -/
@@ -478,8 +478,9 @@ private theorem ncard_update_fiber {α β : Type*} [Finite α] [DecidableEq α] 
   ring
 
 /-- **Greedy single-input rebalancing.** Any `(p, col)` compatible with `Compiler.site c` can be
-adjusted in at most `∑ k, (n / 3 - #{i | p i = k})` single-input moves to satisfy
-`BalancedTripartition n p'`, increasing each pairwise edge cut by at most that deficit. -/
+adjusted in single-input moves to satisfy `BalancedTripartition n p'`, increasing each pairwise
+edge cut `crossCut G col k` by at most the combined input deficits of its two incident parts `k`
+and `k + 1`. -/
 private theorem exists_rebalanced_coloring {σ : Signature} {n : ℕ} (c : Circuit σ n 1) :
     ∀ (fuel : ℕ) (p : Fin n → Fin 3) (col : Compiler.Vertex c → Fin 3),
       (∀ i v, Compiler.site c i = some v → p i = col v) →
@@ -489,64 +490,96 @@ private theorem exists_rebalanced_coloring {σ : Signature} {n : ℕ} (c : Circu
         (∀ i v, Compiler.site c i = some v → p' i = col' v) ∧
         (∀ k : Fin 3,
           (crossCut (Compiler.graph c) col' k).ncard ≤
-            (crossCut (Compiler.graph c) col k).ncard + fuel)
+            (crossCut (Compiler.graph c) col k).ncard +
+              (n / 3 - {i : Fin n | p i = k}.ncard) +
+              (n / 3 - {i : Fin n | p i = k + 1}.ncard))
   | 0, p, col, hcompat, hfuel => by
-      refine ⟨p, col, fun k => ?_, hcompat, fun k => by simp⟩
+      refine ⟨p, col, fun k => ?_, hcompat, fun _ => by omega⟩
       rw [Fin.sum_univ_three] at hfuel
       fin_cases k <;> dsimp only [Fin.reduceFinMk] <;> omega
   | fuel + 1, p, col, hcompat, hfuel => by
       classical
       by_cases hbal : BalancedTripartition n p
-      · exact ⟨p, col, hbal, hcompat, fun _ => Nat.le_add_right _ _⟩
+      · exact ⟨p, col, hbal, hcompat, fun _ => by omega⟩
       · obtain ⟨k_lo, hk_lo⟩ : ∃ k, {i : Fin n | p i = k}.ncard < n / 3 := by
           simpa [BalancedTripartition] using hbal
-        -- Since the three parts sum to `n ≥ 3 * (n / 3)`, some `k_hi` has size `≥ n / 3 + 1`.
         obtain ⟨k_hi, hk_hi⟩ : ∃ k_hi : Fin 3, n / 3 + 1 ≤ {i : Fin n | p i = k_hi}.ncard := by
           by_contra! hall
           have := ncard_parts_sum p
           have := hall 0; have := hall 1; have := hall 2
           fin_cases k_lo <;> dsimp only [Fin.reduceFinMk] at hk_lo <;> omega
-        have hlo_ne_hi : k_lo ≠ k_hi := fun h => by subst h; omega
         obtain ⟨i₀, hi₀⟩ :=
           (ncard_pos (toFinite _)).mp (by omega : 0 < {i : Fin n | p i = k_hi}.ncard)
         let p₁ := Function.update p i₀ k_lo
-        let col₁ : Compiler.Vertex c → Fin 3 :=
-          match Compiler.site c i₀ with
-          | none => col
-          | some v₀ => Function.update col v₀ k_lo
-        have hcompat₁ : ∀ i v, Compiler.site c i = some v → p₁ i = col₁ v := by
-          intro i v hsite
+        let col₁ := (Compiler.site c i₀).elim col (Function.update col · k_lo)
+        have hcompat₁ : ∀ i v, Compiler.site c i = some v → p₁ i = col₁ v := fun i v hsite => by
           rcases eq_or_ne i i₀ with rfl | hii₀
           · simp [p₁, col₁, hsite]
-          · simp only [p₁, Function.update_of_ne hii₀]
-            rcases hs₀ : Compiler.site c i₀ with _ | v₀
-            · simpa [col₁, hs₀] using hcompat i v hsite
+          · rcases hs₀ : Compiler.site c i₀ with _ | v₀
+            · simpa [p₁, col₁, hs₀, Function.update_of_ne hii₀] using hcompat i v hsite
             · have hv_ne : v ≠ v₀ := by
                 obtain ⟨_, rfl⟩ := Compiler.site_eq_some hsite
                 obtain ⟨_, rfl⟩ := Compiler.site_eq_some hs₀
                 simpa using hii₀
-              simpa [col₁, hs₀, Function.update_of_ne hv_ne] using hcompat i v hsite
-        -- Moving `i₀` from part `k_hi` to part `k_lo` lowers the deficit by `1`.
-        have hfib (k : Fin 3) : {i : Fin n | p₁ i = k}.ncard + (if k_hi = k then 1 else 0) =
-            {i : Fin n | p i = k}.ncard + (if k_lo = k then 1 else 0) :=
-          (mem_ofPred_eq.mp hi₀) ▸ ncard_update_fiber p i₀ k_lo k
+              simpa [p₁, col₁, hs₀, Function.update_of_ne hii₀, Function.update_of_ne hv_ne]
+                using hcompat i v hsite
+        have hdef_pt (k : Fin 3) :
+            (n / 3 - {i : Fin n | p₁ i = k}.ncard) + (if k_lo = k then 1 else 0) =
+              n / 3 - {i : Fin n | p i = k}.ncard := by
+          have hf : {i : Fin n | p₁ i = k}.ncard + (if k_hi = k then 1 else 0) =
+              {i : Fin n | p i = k}.ncard + (if k_lo = k then 1 else 0) :=
+            (mem_ofPred_eq.mp hi₀) ▸ ncard_update_fiber p i₀ k_lo k
+          split_ifs at hf ⊢ <;> subst_vars <;> omega
         have hdef_step :
             (∑ k : Fin 3, (n / 3 - {i : Fin n | p₁ i = k}.ncard)) + 1 =
               ∑ k : Fin 3, (n / 3 - {i : Fin n | p i = k}.ncard) := by
-          have h0 := hfib 0; have h1 := hfib 1; have h2 := hfib 2
-          rw [Fin.sum_univ_three, Fin.sum_univ_three]
-          fin_cases k_lo <;> fin_cases k_hi <;> simp at hlo_ne_hi hk_lo hk_hi h0 h1 h2 ⊢ <;> omega
+          simpa only [Finset.sum_add_distrib, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+            using Finset.sum_congr (s₁ := Finset.univ) rfl fun k _ => hdef_pt k
         have hcut_step (k : Fin 3) :
             (crossCut (Compiler.graph c) col₁ k).ncard ≤
-              (crossCut (Compiler.graph c) col k).ncard + 1 := by
-          dsimp only [col₁]
-          rcases hs₀ : Compiler.site c i₀ with _ | v₀
+              (crossCut (Compiler.graph c) col k).ncard +
+                if k_lo = k ∨ k_lo = k + 1 then 1 else 0 := by
+          rcases hs₀ : Compiler.site c i₀ with _ | v₀ <;>
+            simp only [col₁, hs₀, Option.elim_none, Option.elim_some]
           · exact Nat.le_add_right _ _
-          · exact ncard_crossCut_update_le (Compiler.graph c) col
+          · exact ncard_crossCut_update_le _ col
               (Compiler.ncard_incidenceSet_site_le_one hs₀) k_lo k
         obtain ⟨p', col', hbal', hcompat', hcut'⟩ :=
           exists_rebalanced_coloring c fuel p₁ col₁ hcompat₁ (by omega)
-        exact ⟨p', col', hbal', hcompat', fun k => (hcut' k).trans (by have := hcut_step k; omega)⟩
+        refine ⟨p', col', hbal', hcompat', fun k => ?_⟩
+        have h1 := hcut' k
+        have h2 := hcut_step k
+        have h3 := hdef_pt k
+        have h4 := hdef_pt (k + 1)
+        split_ifs at h2 h3 h4 <;> omega
+
+/-- **Rebalanced `3`-way circuit splicing into rectangular matrix multiplication.** Given a
+compatible vertex/input `3`-coloring `(col, p)` whose pairwise edge cuts plus the input deficits of
+their two incident parts satisfy `|E(V_k, V_{k+1})| + d k + d (k + 1) ≤ B k`, greedy single-input
+rebalancing produces an exact `BalancedTripartition n p'` under which
+`partitionThreeTensor K p' {x | c.eval I x 0 ∈ Acc 0}` is a restriction of
+`Tensor.mm (|U| ^ B 2) (|U| ^ B 0) (|U| ^ B 1)`. Cuts between two already-balanced parts incur no
+deficit increase, and an already-balanced partition incurs none at all. -/
+theorem exists_balanced_isRestriction_partitionThreeTensor_mm (K : Type*) [CommSemiring K]
+    {σ : Signature} {n : ℕ} {U : Type*} [Fintype U]
+    (c : Circuit σ n 1) (I : Interpretation σ U) (Acc : Fin 1 → Set U)
+    (col : Compiler.Vertex c → Fin 3) (p : Fin n → Fin 3)
+    (hcompat : ∀ i v, Compiler.site c i = some v → p i = col v) {B : Fin 3 → ℕ}
+    (hcut : ∀ k : Fin 3,
+      ((Compiler.graph c).edgeCut {v | col v = k} ∩
+        (Compiler.graph c).edgeCut {v | col v = k + 1}).ncard +
+        (n / 3 - {i : Fin n | p i = k}.ncard) +
+        (n / 3 - {i : Fin n | p i = k + 1}.ncard) ≤ B k) :
+    ∃ p' : Fin n → Fin 3, BalancedTripartition n p' ∧
+      Tensor.IsRestriction
+        (partitionThreeTensor K p' {x | c.eval I x 0 ∈ Acc 0})
+        (Tensor.mm (Fintype.card U ^ B 2) (Fintype.card U ^ B 0) (Fintype.card U ^ B 1) :
+          Tensor K _ _ _) := by
+  obtain ⟨p', col', hbal, hcompat', hcuts⟩ :=
+    exists_rebalanced_coloring c (∑ k : Fin 3, (n / 3 - {i : Fin n | p i = k}.ncard))
+      p col hcompat le_rfl
+  exact ⟨p', hbal, isRestriction_partitionThreeTensor_mm K c I Acc col' p' hcompat'
+    fun k => (hcuts k).trans (hcut k)⟩
 
 /-- **Low-read-count rank shortcut.** If a circuit `c : Circuit σ n 1` reads only `m` of its `n`
 inputs, there exists a `BalancedTripartition n p` under which
@@ -698,9 +731,8 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K]
     let p₀ (i : Fin n) : Fin 3 := col₀ (v_in i)
     have hcompat₀ : ∀ i v, Compiler.site c i = some v → p₀ i = col₀ v :=
       fun i v hs => by simp [p₀, v_in, hs]
-    -- Bound the rebalancing deficit `fuel := ∑ k, (n / 3 - #{i | p₀ i = k})`.
+    -- Bound each part's input deficit and apply rebalanced splicing into `Tensor.mm`.
     set V_card : ℝ := (Nat.card (Compiler.Vertex c) : ℝ)
-    set fuel : ℕ := ∑ k : Fin 3, (n / 3 - {i : Fin n | p₀ i = k}.ncard)
     have hdef_part (k : Fin 3) :
         ((n / 3 - {i : Fin n | p₀ i = k}.ncard : ℕ) : ℝ) ≤
           δ * (n : ℝ) + ξ * V_card + (C₀ : ℝ) := by
@@ -712,18 +744,13 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K]
       · rw [Nat.cast_sub hab]
         cast_linarith [hb_abs, hpart, hm_low, Nat.div_mul_le_self n 3]
       · rw [Nat.sub_eq_zero_of_le (by omega), Nat.cast_zero]; positivity
-    have hfuel_le : (fuel : ℝ) ≤ 3 * δ * (n : ℝ) + 3 * ξ * V_card + 3 * (C₀ : ℝ) := by
-      simp only [fuel, Fin.sum_univ_three, Nat.cast_add]
-      linarith only [hdef_part 0, hdef_part 1, hdef_part 2]
-    -- Rebalance `p₀` to an exact `BalancedTripartition n p'` and splice into `Tensor.mm`.
-    obtain ⟨p', col', hbal', hcompat', hcut'⟩ :=
-      exists_rebalanced_coloring c fuel p₀ col₀ hcompat₀ le_rfl
-    let c_sz (k : Fin 3) : ℕ := (crossCut G col' k).ncard
+    let c_sz (k : Fin 3) : ℕ := (crossCut G col₀ k).ncard +
+      (n / 3 - {i : Fin n | p₀ i = k}.ncard) + (n / 3 - {i : Fin n | p₀ i = k + 1}.ncard)
     set B : ℕ := Finset.univ.sup c_sz
-    have hrestr : IsRestriction (partitionThreeTensor K p' S)
-        (Tensor.mm (q ^ B) (q ^ B) (q ^ B)) :=
-      hS_eq ▸ isRestriction_partitionThreeTensor_mm K c I Acc col' p' hcompat' fun k =>
+    obtain ⟨p', hbal', hrestr⟩ := exists_balanced_isRestriction_partitionThreeTensor_mm
+      K c I Acc col₀ p₀ hcompat₀ (B := fun _ => B) fun k =>
         Finset.le_sup (f := c_sz) (Finset.mem_univ k)
+    rw [hS_eq] at hrestr
     -- Bound `(B : ℝ)` in terms of `n`, multiply by `τ = omega K + δ`, and apply `h_mm (q ^ B)`.
     have h4ξV : 4 * ξ * V_card ≤ δ * (n : ℝ) := by
       have hV_real : V_card ≤ 4 * (L_coef + 1) * (n : ℝ) := by
@@ -740,7 +767,8 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K]
       obtain ⟨k, -, hk⟩ := Finset.exists_mem_eq_sup Finset.univ Finset.univ_nonempty c_sz
       rw [show B = c_sz k from hk]
       dsimp only [α, c_sz]
-      cast_linarith [hcut' k, hcut₀ k, hfuel_le, h4ξV,
+      have hξV_nonneg : 0 ≤ ξ * V_card := by positivity
+      cast_linarith [hcut₀ k, hdef_part k, hdef_part (k + 1), h4ξV, hξV_nonneg,
         mul_le_of_le_one_left (by positivity : 0 ≤ 3 * δ * (n : ℝ) + 1)
           (by linarith only [threeWayCapCoefficient_le_21773] : 2 / 3 * threeWayCapCoefficient ≤ 1),
         mul_le_mul_of_nonneg_left hcyc (by positivity : 0 ≤ 2 / 3 * threeWayCapCoefficient)]

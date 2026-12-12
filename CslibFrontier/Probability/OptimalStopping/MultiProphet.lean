@@ -1060,7 +1060,7 @@ private theorem exAnte_threshold_ge {n : ℕ} (μ : Fin n → PMF ℝ≥0) (i : 
     _ = _ := by rw [hJ_add, hJ_A (fun x => (x : ℝ≥0∞)), hJ_E, ← hprob]
 
 /-- Under independent draws, the expectation of `F t * G (t i)` factorises when `F` ignores
-coordinate `i`: the product form of `MatroidProphet.tsum_piFintype_decouple` for `piFin`. -/
+coordinate `i`: the product form of `PMF.tsum_piFintype_decouple` for `piFin`. -/
 private theorem tsum_piFin_mul_indep {α : Type} {n : ℕ} (p : Fin n → PMF α) (i : Fin n)
     (F : (Fin n → α) → ℝ≥0∞) (G : α → ℝ≥0∞)
     (hF : ∀ t₁ t₂ : Fin n → α, (∀ j, j ≠ i → t₁ j = t₂ j) → F t₁ = F t₂) :

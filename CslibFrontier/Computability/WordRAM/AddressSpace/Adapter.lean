@@ -255,7 +255,7 @@ private theorem slice_pop? {bank bank' t' : AddressSpace} {base : ℕ}
           show ¬ j < bank.frontier - base by omega, hne]
 
 local macro "mapAddBinOp" φ:term:arg op:term:arg d:term:arg a:term:arg b:term:arg : term =>
-  `((Op.alu (B := .additive) ⟨.bin $op, by decide⟩ $d ![$a, $b]).mapOp $φ)
+  `((Op.alu (B := .additive) ⟨.bin $op, by decide⟩ $d ![$a, $b]).mapSimulates (.ofHom $φ))
 
 local macro "oobFaultCode" tmp:term:arg target:term:arg : term =>
   `(.seq (.op (.addressSpaceLen $tmp $target)) (.op (.load $tmp $target $tmp)))
@@ -419,14 +419,14 @@ private theorem mutatesOnly_pop {target : ι_p}
 private theorem eval_add (φ : Basis.additive.Hom B) {d a b : Fin r_p} {x : Data ι_p r_p}
     (hfit : Fits w (x.regs a + x.regs b)) :
     (mapAddBinOp φ .add d a b : Op σ_p B r_p).eval w x = some (x.set d (x.regs a + x.regs b)) := by
-  rw [Op.eval_mapOp]
+  rw [Op.eval_mapSimulates_ofHom]
   simp [Op.eval, Basis.additive, Basis.restrict, StandardOp.eval, Data.put, hfit]
 
 private theorem eval_tailSub (φ : Basis.additive.Hom B) {d base : Fin r_p}
     {x : Data ι_p r_p} {f b : ℕ} (hd : x.regs d = f) (hb : x.regs base = b)
     (hfit : f - b < 2 ^ w) :
     (mapAddBinOp φ .sub d d base : Op σ_p B r_p).eval w x = some (x.set d (f - b)) := by
-  rw [Op.eval_mapOp]
+  rw [Op.eval_mapSimulates_ofHom]
   simp [Op.eval, Basis.additive, Basis.restrict, StandardOp.eval, Data.put, hd, hb, hfit, Fits]
 
 private theorem exec_two {o₁ o₂ : Op σ_p B r_p} {x y z : Data ι_p r_p}

@@ -58,14 +58,14 @@ All certificates are total (at divisor `0`, `a / 0 = 0`, `a.tdiv 0 = 0`, `a % 0 
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Int
 
 /-! ### Exact division and power-of-two modular reduction -/
 
 /-- Least nonnegative residue of `x` modulo `2 ^ ℓ`, i.e., `x - 2 ^ ℓ * ⌊x / 2 ^ ℓ⌋`. -/
-def modPowTwo (x : ℤ) (ℓ : ℕ) : ℤ :=
+@[expose] def modPowTwo (x : ℤ) (ℓ : ℕ) : ℤ :=
   x % (2 : ℤ) ^ ℓ
 
 theorem modPowTwo_eq_emod (x : ℤ) (ℓ : ℕ) : x.modPowTwo ℓ = x.emod ((2 : ℤ) ^ ℓ) :=

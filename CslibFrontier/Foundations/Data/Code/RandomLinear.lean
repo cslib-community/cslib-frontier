@@ -131,6 +131,7 @@ theorem one_sub_inv_two_pow_lt_card_filter_le_hammingDist {k n d t : ℕ} (hd : 
     have hsub : B ⊆ ({y | hammingDist 0 y ≤ d - 1} : Finset (Fin n → ZMod 2)) := fun y hy => by
       simp only [B, mem_filter, mem_univ, true_and, hammingDist_zero_left] at hy ⊢
       omega
+    have : Nonempty (Fin n) := Fin.pos_iff_nonempty.mp hn
     have hvol := card_filter_hammingDist_le_le_exp_mul_qaryEntropy (β := fun _ : Fin n => ZMod 2)
       (q := 2) (fun _ => ZMod.card 2) 0 (r := d - 1) (α := d / n) (by norm_num; linarith)
       (by

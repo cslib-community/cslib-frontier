@@ -20,7 +20,7 @@ unary relations `uLenRel` and `uBitRel` describing an input prefix `u : List Boo
 constructs an existential second-order sentence `FO.tableauESOSentence lt uLenRel uBitRel tm` over
 `L₀`.
 
-On `Fin B` with `u.length + 1 < B`, `FO.tableauESOSentence lt uLenRel uBitRel tm` is realized if
+On `Fin B`, `FO.tableauESOSentence lt uLenRel uBitRel tm` is realized if
 and only if there exists a certificate word `w : List Bool` with `u.length + w.length + 1 < B` such
 that `tm`, started on `u ++ w`, halts within `B - 1` steps with output `[true]` — equivalently,
 by `Cslib.Complexity.CookLevin.tableau_satisfiable_iff`, if and only if
@@ -39,7 +39,7 @@ predicate
 * `Cslib.Logic.FO.tableauESOSentence`: the existential second-order sentence encoding an accepting
   computation of `tm` on `u ++ w` within `B - 1` steps.
 * `Cslib.Logic.Vocabulary.tableauESOSentence`: specialization to
-  `v.powerLanguage.sum v.inputVarLanguage`.
+  `v.powerLanguage.sum inputVarLanguage`.
 
 ## Main results
 
@@ -239,7 +239,7 @@ theorem realize_stepSentence_of_agreesAt {L' : Language.{0, 0}}
 omit [Fintype State] [DecidableEq State] in
 /-- Acceptance-sentence semantics at the final step `B - 1` of a valid tableau. -/
 theorem realize_acceptSentence_iff_of_agreesAt {L' : Language.{0, 0}}
-    {r : TableauRels L' m State} {B : ℕ} [L'.Structure (Fin B)] (hB1 : 1 < B)
+    {r : TableauRels L' m State} {B : ℕ} [L'.Structure (Fin B)] (hB : 0 < B)
     (hlt : ∀ x : Fin 2 → Fin B, RelMap r.lt x ↔ x 0 < x 1)
     {w : List Bool} {cfg : Cfg m Bool State w}
     (hA : r.AgreesAt cfg (⟨B - 1, by omega⟩ : Fin B)) :
@@ -254,7 +254,7 @@ theorem realize_acceptSentence_iff_of_agreesAt {L' : Language.{0, 0}}
 
 private theorem realize_tableauMatrix_sound {B : ℕ} [L₀.Structure (Fin B)]
     (hlt0 : ∀ x : Fin 2 → Fin B, RelMap lt x ↔ x 0 < x 1)
-    {u : List Bool} (_huB : u.length + 1 < B)
+    {u : List Bool}
     (huLen0 : ∀ z : Fin B, RelMap uLenRel ![z] ↔ (z : ℕ) = u.length)
     (huBit0 : ∀ p : Fin B, (p : ℕ) < u.length → (RelMap uBitRel ![p] ↔ u[(p : ℕ)]? = some true))
     (R : ∀ idx : TableauVar m State, Set (Fin (tableauArity m State idx) → Fin B))
@@ -264,11 +264,11 @@ private theorem realize_tableauMatrix_sound {B : ℕ} [L₀.Structure (Fin B)]
       (tm.runFrom (tm.initCfg (u ++ w)) (B - 1)).state = none ∧
       (tm.runFrom (tm.initCfg (u ++ w)) (B - 1)).output = [true] := by
   let _ := ESO.varLanguage.structure (arity := tableauArity m State) R
-  have hB1 : 1 < B := by omega
   let r := tableauRels (m := m) (State := State) lt uLenRel uBitRel
   obtain ⟨⟨⟨hendSent, hinitSent⟩, hstepSent⟩, haccSent⟩ := by
     simpa only [tableauMatrix, Sentence.realize_inf] using hmat
   obtain ⟨w, hwB, hend, hcert⟩ := exists_certWord_of_realize_endPosSentence hlt0 huLen0 hendSent
+  have hB1 : 1 < B := by omega
   have hAgrees (n : ℕ) (hn : n < B) :
       r.AgreesAt (tm.runFrom (tm.initCfg (u ++ w)) n) ⟨n, hn⟩ := by
     induction n with
@@ -277,7 +277,8 @@ private theorem realize_tableauMatrix_sound {B : ℕ} [L₀.Structure (Fin B)]
       exact agreesAt_step_of_realize_stepSentence (r := r) tm hlt0
         ⟨hwB, huLen0, huBit0, hend, hcert⟩ hstepSent hn (ih (by omega))
   exact ⟨w, hwB,
-    (realize_acceptSentence_iff_of_agreesAt hB1 hlt0 (hAgrees (B - 1) (by omega))).1 haccSent⟩
+    (realize_acceptSentence_iff_of_agreesAt (by omega) hlt0
+      (hAgrees (B - 1) (by omega))).1 haccSent⟩
 
 omit [Fintype State] [DecidableEq State] in
 /-- Canonical witness interpretation of `TableauVar m State` on `Fin B` for certificate `w`. -/
@@ -330,12 +331,13 @@ private theorem realize_tableauMatrix_complete {B : ℕ} [L₀.Structure (Fin B)
   exact ⟨⟨⟨realize_endPosSentence_of_canonical hlt0 (Nat.le_add_right _ _) hwB huLen0 hend,
       (realize_initSentence hlt0 hB1).2 (hAgrees ⟨0, by omega⟩)⟩,
     realize_stepSentence_of_agreesAt tm hlt0 ⟨hwB, huLen0, huBit0, hend, hcert⟩ hAgrees⟩,
-    (realize_acceptSentence_iff_of_agreesAt hB1 hlt0 (hAgrees ⟨B - 1, by omega⟩)).2 ⟨hhalt, hout⟩⟩
+    (realize_acceptSentence_iff_of_agreesAt (by omega) hlt0
+      (hAgrees ⟨B - 1, by omega⟩)).2 ⟨hhalt, hout⟩⟩
 
 /-- **Correctness of `tableauESOSentence` on `Fin B`.** -/
 theorem realize_tableauESOSentence {B : ℕ} [L₀.Structure (Fin B)]
     (hlt0 : ∀ x : Fin 2 → Fin B, RelMap lt x ↔ x 0 < x 1)
-    {u : List Bool} (huB : u.length + 1 < B)
+    {u : List Bool}
     (huLen0 : ∀ z : Fin B, RelMap uLenRel ![z] ↔ (z : ℕ) = u.length)
     (huBit0 : ∀ p : Fin B, (p : ℕ) < u.length → (RelMap uBitRel ![p] ↔ u[(p : ℕ)]? = some true)) :
     (tableauESOSentence lt uLenRel uBitRel tm).Realize (Fin B) ↔
@@ -344,7 +346,7 @@ theorem realize_tableauESOSentence {B : ℕ} [L₀.Structure (Fin B)]
         (tm.runFrom (tm.initCfg (u ++ w)) (B - 1)).output = [true] := by
   rw [tableauESOSentence, ESO.Sentence.Realize]
   exact ⟨fun ⟨R, hmat⟩ =>
-      realize_tableauMatrix_sound lt uLenRel uBitRel tm hlt0 huB huLen0 huBit0 R hmat,
+      realize_tableauMatrix_sound lt uLenRel uBitRel tm hlt0 huLen0 huBit0 R hmat,
     fun ⟨w, hwB, hhalt, hout⟩ =>
       ⟨canonicalTableauR tm B u w,
         realize_tableauMatrix_complete lt uLenRel uBitRel tm hlt0 hwB huLen0 huBit0 hhalt hout⟩⟩
@@ -371,7 +373,7 @@ specification for `u`, `(v.tableauESOSentence tm).Realize (Fin B)` holds if and 
 `u.length + L + 1 < B`. -/
 theorem realize_tableauESOSentence (a : EncodedStructure) (B : ℕ)
     (I_in : ∀ b : Bool, Set (Fin ((fun _ : Bool => 1) b) → Fin B))
-    {u : List Bool} (huB : u.length + 1 < B)
+    {u : List Bool}
     (huLen : ∀ z : Fin B, ![z] ∈ I_in true ↔ (z : ℕ) = u.length)
     (huBit : ∀ p : Fin B, (p : ℕ) < u.length →
       (![p] ∈ I_in false ↔ u[(p : ℕ)]? = some true)) :
@@ -383,7 +385,7 @@ theorem realize_tableauESOSentence (a : EncodedStructure) (B : ℕ)
   let _ := v.powerStructure a B
   let _ := ESO.varLanguage.structure (arity := fun _ : Bool => 1) I_in
   rw [tableauESOSentence, FO.realize_tableauESOSentence (L₀ := v.powerLanguage.sum inputVarLanguage)
-    (Sum.inl v.powerLt) (Sum.inr uLenSym) (Sum.inr uBitSym) tm (fun _ => Iff.rfl) huB huLen huBit]
+    (Sum.inl v.powerLt) (Sum.inr uLenSym) (Sum.inr uBitSym) tm (fun _ => Iff.rfl) huLen huBit]
   simp only [CookLevin.tableau_satisfiable_iff]
   exact ⟨fun ⟨w, hwB, hhalt, hout⟩ => ⟨w.length, hwB, w, rfl, hhalt, hout⟩,
     fun ⟨_, hLB, w, hL, hhalt, hout⟩ => ⟨w, by rwa [hL], hhalt, hout⟩⟩

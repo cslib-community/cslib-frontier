@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.BoundedSTCON
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Boolean
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Output
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Foundations.Data.Nat.Min
 
 /-!
@@ -103,8 +102,8 @@ private theorem bounded {n s t a p j u v : ℕ}
 
 private theorem read_header (hB : I.graph.n ≤ B) :
     writer.ReachesOut (encBoundedSTCON I) (writer.Active B)
-      (0, [0, 0, 0, 0, 0, 0, 0, 0])
-      (6, [I.graph.n, I.graph.s, I.graph.t, 0, 0, 0, 0, 0]) [] := by
+      ⟨0, [0, 0, 0, 0, 0, 0, 0, 0]⟩
+      ⟨6, [I.graph.n, I.graph.s, I.graph.t, 0, 0, 0, 0, 0]⟩ [] := by
   have hs := I.graph.s.isLt
   have ht := I.graph.t.isLt
   have hb {n s t : ℕ} (hn : n ≤ I.graph.n) (hs : s ≤ I.graph.n) (ht : t ≤ I.graph.n) :
@@ -173,9 +172,9 @@ private theorem read_bound_loop (bs : List Bool) {j a p : ℕ}
     (hn : I.graph.n ≤ B) (hj : j + bs.length ≤ B)
     (ha : a ≤ I.graph.n) (hp : p ≤ I.graph.n) :
     ∃ p' ≤ I.graph.n, writer.ReachesOut (encBoundedSTCON I) (writer.Active B)
-      (8, [I.graph.n, I.graph.s, I.graph.t, a, p, j, 0, 0])
-      (12, [I.graph.n, I.graph.s, I.graph.t, scan I.graph.n a p bs,
-        p', j + bs.length, 0, 0]) [] := by
+      ⟨8, [I.graph.n, I.graph.s, I.graph.t, a, p, j, 0, 0]⟩
+      ⟨12, [I.graph.n, I.graph.s, I.graph.t, scan I.graph.n a p bs,
+        p', j + bs.length, 0, 0]⟩ [] := by
   induction bs generalizing j a p with
   | nil =>
     refine ⟨p, hp, ReachesOut.read rfl (I.bounded_scan hn ha hp (by simpa using hj)) ?_⟩
@@ -192,9 +191,9 @@ private theorem read_bound_loop (bs : List Bool) {j a p : ℕ}
     have hj0 : (encBoundedSTCON I)[j]? = some b := by simpa using hlookup 0
     simp only [eval_reg, List.getD_cons_succ, List.getD_cons_zero, hj0]
     have hnext : writer.ReachesOut (encBoundedSTCON I) (writer.Active B)
-        (10, [I.graph.n, I.graph.s, I.graph.t, min I.graph.n (a + p * b.toNat), p, j, 0, 0])
-        (12, [I.graph.n, I.graph.s, I.graph.t, scan I.graph.n a p (b :: bs),
-          p', j + (b :: bs).length, 0, 0]) [] := by
+        ⟨10, [I.graph.n, I.graph.s, I.graph.t, min I.graph.n (a + p * b.toNat), p, j, 0, 0]⟩
+        ⟨12, [I.graph.n, I.graph.s, I.graph.t, scan I.graph.n a p (b :: bs),
+          p', j + (b :: bs).length, 0, 0]⟩ [] := by
       apply ReachesOut.assign (by rfl) (hb (Nat.min_le_left _ _) hp (by simp at hj; omega))
       simp only [eval_minExpr, eval_mul, eval_const, eval_reg, List.getD_cons_succ,
         List.getD_cons_zero, List.set_cons_succ, List.set_cons_zero]
@@ -234,12 +233,12 @@ private theorem entry_eq (u v : Fin I.layered.n) : I.layered.adj u v = entry I u
 private theorem write_entry {p j u v : ℕ} (hn : I.layered.n ≤ B) (hp : p ≤ I.graph.n)
     (hj : j ≤ B) (hu : u < I.layered.n) (hv : v < I.layered.n) :
     writer.ReachesOut (encBoundedSTCON I) (writer.Active B)
-      (33, regs I p j u v) (32, regs I p j u v) [entry I u v] := by
+      ⟨33, regs I p j u v⟩ ⟨32, regs I p j u v⟩ [entry I u v] := by
   have hb := I.regs_bounded hn hp hj hu.le hv.le
   have hfalse := ReachesOut.emit (P := writer) (w := encBoundedSTCON I)
-    (show writer.instr 36 = _ from rfl) hb (ReachesOut.refl (32, regs I p j u v))
+    (show writer.instr 36 = _ from rfl) hb (ReachesOut.refl ⟨32, regs I p j u v⟩)
   have htrue := ReachesOut.emit (P := writer) (w := encBoundedSTCON I)
-    (show writer.instr 37 = _ from rfl) hb (ReachesOut.refl (32, regs I p j u v))
+    (show writer.instr 37 = _ from rfl) hb (ReachesOut.refl ⟨32, regs I p j u v⟩)
   apply ReachesOut.lt (by rfl) hb
   simp only [eval_const, eval_eqB, eval_div, eval_add, eval_reg, regs,
     List.getD_cons_succ, List.getD_cons_zero, Bool.toNat]
@@ -272,25 +271,15 @@ private theorem write_ones {p j i M b body exit : ℕ} {e : Expr}
     (hn : I.layered.n ≤ B) (hp : p ≤ I.graph.n) (hj : j ≤ B)
     (hM : M ≤ I.layered.n) (hi : i ≤ I.layered.n) :
     writer.ReachesOut (encBoundedSTCON I) (writer.Active B)
-      (b, regs I p j i 0) (exit, regs I p j M 0) (List.replicate M true) := by
-  obtain ⟨_, hr, rfl, _⟩ := reachesOut_forCode (w := encBoundedSTCON I)
-    (N := M) (o := fun _ => [true]) hc
-    (fun u rs => rs = regs I p j u 0 ∧ u ≤ M) (hM.trans hn)
-    (by rintro u rs ⟨rfl, hu⟩; exact ⟨by rfl, he u, by simp [regs],
-          I.regs_bounded hn hp hj (hu.trans hM) (by omega)⟩)
-    (by
-      rintro u hu rs ⟨rfl, _⟩
-      have hb := I.regs_bounded (v := 0) hn hp hj (hu.le.trans hM) (by omega)
-      exact ⟨_, ReachesOut.emit hemit hb (ReachesOut.refl _), rfl, hb,
-        by simp [regs], by omega⟩)
-    (regs I p j i 0) (I.regs_bounded hn hp hj hi (by omega)) (by simp [regs])
-  simpa only [List.flatMap_def, List.map_const', List.length_range,
-    List.flatten_replicate_singleton] using hr
+      ⟨b, regs I p j i 0⟩ ⟨exit, regs I p j M 0⟩ (List.replicate M true) :=
+  reachesOut_forCode_emit (fun u => regs I p j u 0) hc hemit (fun _ => rfl) (fun _ _ => rfl) he
+    (fun hu => I.regs_bounded hn hp hj (hu.trans hM) (Nat.zero_le _))
+    (I.regs_bounded hn hp hj hi (Nat.zero_le _))
 
 private theorem write_rows {p j i : ℕ} (hn : I.layered.n ≤ B) (hp : p ≤ I.graph.n)
     (hj : j ≤ B) (hi : i ≤ I.layered.n) :
     ∃ rs, writer.ReachesOut (encBoundedSTCON I) (writer.Active B)
-      (27, regs I p j i 0) (38, rs)
+      ⟨27, regs I p j i 0⟩ ⟨38, rs⟩
       ((List.range I.layered.n).flatMap fun u => (List.range I.layered.n).map (entry I u)) ∧
       ∀ r ∈ rs, r ≤ B := by
   simpa only [List.map_eq_flatMap] using reachesOut_nestedForCode
@@ -353,7 +342,7 @@ theorem computableInLogSpace_layered :
       (I.regs_bounded hNB hp hLB hsource (by omega))
       (hones₃.trans (ReachesOut.emit (show writer.instr 26 = _ from rfl)
         (I.regs_bounded hNB hp hLB htarget (by omega)) hrows))))))
-  refine ⟨(38, rs), _, [], hchain, rfl, ?_, hrs⟩
+  refine ⟨⟨38, rs⟩, _, [], hchain, rfl, ?_, hrs⟩
   rw [encSTCON_apply, STCONInstance.encode,
     STCONInstance.matrix_eq_flatMap _ (entry I) (I.entry_eq)]
   simp [layered, node, finProdFinEquiv, Nat.mul_comm, Nat.add_comm]

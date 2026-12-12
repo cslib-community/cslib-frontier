@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
-import CslibFrontier.Computability.Complexity.Classes.Time.SigmaTwoChain
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Slowdown
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Speedup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
@@ -16,8 +15,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Preprocess
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
@@ -807,8 +804,9 @@ private theorem sigma_of_blocks {α : Type} {enc : α ↪ List Bool} {A : Set α
     · change (encProd eParam eState (padWord N CM (enc a),
         (fun s => blockStep d e (padWord N CM (enc a), s))^[m] (init d, []))).length ≤ _
       rw [length_encProd]
-      exact param_state_le ((hshort a m).trans (hRL a)) (length_eParam_padWord_le hN0 (enc a))
-        (Nat.pow_le_pow_right (Nat.succ_pos _) hNM) hD4 (by omega)
+      exact (param_state_le ((hshort a m).trans (hRL a)) (length_eParam_padWord_le hN0 (enc a))
+        (Nat.pow_le_pow_right (Nat.succ_pos _) hNM) hD4 (by omega)).trans
+        (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.le_add_left _ _)) _)
     · refine (length_encList_le eState _ (b := padLen N CM n) fun z hz => ?_).trans ?_
       · obtain ⟨i, -, rfl⟩ := List.mem_map.mp hz
         exact hshort a (i + 1)

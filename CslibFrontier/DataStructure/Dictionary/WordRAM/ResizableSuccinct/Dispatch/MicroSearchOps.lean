@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 import CslibFrontier.Computability.WordRAM.Realization.Wire
 import CslibFrontier.Tactic.ValidProg
 
@@ -155,6 +154,15 @@ private theorem rb_bindDivMod4 {ε α : Type} [WordEncoding ε] [WordEncoding α
           fun _ _ => (Nat.mod_le _ _).trans (le_max_left _ _))
     (fun _ _ hw _ h4 => max_lt (hw 0) h4) hQ).consequence
     (fun _ _ _ _ _ ⟨h1, h2⟩ => ⟨⟨trivial, h1⟩, h2⟩) (fun _ _ => le_rfl)
+
+private def wireCpToGmParams : Wire cpToGmParams where
+  ix i :=
+    (![⟨0, by decide⟩, ⟨1, by decide⟩, ⟨2, by decide⟩, ⟨15, by decide⟩,
+       ⟨16, by decide⟩, ⟨20, by decide⟩, ⟨22, by decide⟩, ⟨23, by decide⟩,
+       ⟨25, by decide⟩, ⟨26, by decide⟩, ⟨27, by decide⟩, ⟨28, by decide⟩,
+       ⟨29, by decide⟩, ⟨30, by decide⟩, ⟨31, by decide⟩, ⟨33, by decide⟩] :
+      Fin 16 → Fin (WordEncoding.width CompParams)) i
+  encode_eq _ i := by fin_cases i <;> rfl
 
 private theorem CompMetaEnv.of_frontier {w cp metaBase} {s s' : Memory.State}
     (h : CompMetaEnv w cp metaBase s) (hf : s'.frontier = s.frontier) :
@@ -1808,7 +1816,7 @@ private abbrev CompOvfAcc : Type := (((ℕ × ℕ) × ℕ) × ℕ) × ℕ
 private def compOvfStepGenProg : CompOvfCtx × CompOvfAcc → Memory.Prog CompOvfAcc
   | (((cp, (metaBase, itemBase)), (b, q_target)),
      ((((j, p_cur), found), j_found), phys_found)) => do
-    let pair ← compResolveOvfStepGenProg (((cp, metaBase), b), (j, p_cur))
+    let pair ← gmResolveOvfStepProg (((cpToGmParams cp, metaBase), b), (j, p_cur))
     let phys ← pure pair.1
     let p_next ← pure pair.2
     let q_val ← compReadPhysQuotGenProg ((cp, (metaBase, itemBase)), phys)
@@ -1827,28 +1835,28 @@ private theorem clientState_compOvfStepGenProg (x : CompOvfCtx × CompOvfAcc) (s
     (Memory.spec 0).clientState s (compOvfStepGenProg x) = s := by
   rcases x with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨b, q_target⟩⟩,
     ⟨⟨⟨⟨j, p_cur⟩, found⟩, j_found⟩, phys_found⟩⟩
-  unfold StateTransitionSpec.clientState
   dsimp only [compOvfStepGenProg]
-  simp only [pure_bind, prog_runClient_state_bind, StateTransitionSpec.clientState,
-    runClient_state_compResolveOvfStepGenProg, runClient_state_compReadPhysQuotGenProg]
+  simp only [pure_bind]
+  rw [StateTransitionSpec.clientState_bind, clientState_gmResolveOvfStepProg,
+    StateTransitionSpec.clientState_bind, clientState_compReadPhysQuotGenProg]
   split_ifs <;> rfl
 
 private theorem memoryCost_compOvfStepGenProg_pos (x : CompOvfCtx × CompOvfAcc) (s : Memory.State) :
     1 ≤ memoryCost (compOvfStepGenProg x) s := by
   rcases x with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨b, q_target⟩⟩,
     ⟨⟨⟨⟨j, p_cur⟩, found⟩, j_found⟩, phys_found⟩⟩
-  have := memoryCost_compResolveOvfStepGenProg_pos (((cp, metaBase), b), (j, p_cur)) s
+  have := memoryCost_gmResolveOvfStepProg_pos (((cpToGmParams cp, metaBase), b), (j, p_cur)) s
   prog_cost [compOvfStepGenProg]
 
 private theorem memoryCost_compOvfStepGenProg_le (x : CompOvfCtx × CompOvfAcc) (s : Memory.State) :
     memoryCost (compOvfStepGenProg x) s ≤ 10 := by
   rcases x with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨b, q_target⟩⟩,
     ⟨⟨⟨⟨j, p_cur⟩, found⟩, j_found⟩, phys_found⟩⟩
-  have := memoryCost_compResolveOvfStepGenProg_le (((cp, metaBase), b), (j, p_cur)) s
+  have := memoryCost_gmResolveOvfStepProg_le (((cpToGmParams cp, metaBase), b), (j, p_cur)) s
   have := memoryCost_compReadPhysQuotGenProg_le ((cp, (metaBase, itemBase)),
     ((Memory.spec 0).clientResult s
-      (compResolveOvfStepGenProg (((cp, metaBase), b), (j, p_cur)))).1) s
-  prog_cost [compOvfStepGenProg, runClient_state_compResolveOvfStepGenProg,
+      (gmResolveOvfStepProg (((cpToGmParams cp, metaBase), b), (j, p_cur)))).1) s
+  prog_cost [compOvfStepGenProg, clientState_gmResolveOvfStepProg,
     runClient_state_compReadPhysQuotGenProg]
 
 /-- Precondition for `compOvfStepGenProg`. -/
@@ -1868,22 +1876,16 @@ private def CompOvfStepPre (w : ℕ) : CompOvfCtx × CompOvfAcc → Memory.State
         p_cur = slabPtrOf N (compGmAt metaBase U w N s.mem) b (j / slabSize N))
 
 private theorem compResolveOvfStep_slotOf
-    {metaBase U V w N b j p_cur : ℕ} {s_fix s : Memory.State}
-    (hgm : compGmAt metaBase U w N s.mem =
-      gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem)
+    {metaBase U w N b j p_cur : ℕ} {s : Memory.State}
     (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
     (hj_bc : j < bCount N (compGmAt metaBase U w N s.mem) b)
     (hslot : SlotStoreInv N (compGmAt metaBase U w N s.mem))
     (hp : j < compGmAt metaBase U w N s.mem (gmQIdx b) * slabSize N →
       p_cur = slabPtrOf N (compGmAt metaBase U w N s.mem) b (j / slabSize N)) :
     ((Memory.spec 0).clientResult s
-      (compResolveOvfStepGenProg (((mkCompParams U V w N, metaBase), b), (j, p_cur)))).1 =
-    slotOf N (compGmAt metaBase U w N s.mem) b j := by
-  rw [clientResult_compResolveOvfStepGenProg_eq hgm hb_pos hb hj_bc hslot hp,
-    (clientResult_resolveOvfStepProg (U := U) (V := V) (w := ghostW w) (n_max := N)
-      (h_space := epochHashSpace U (ghostW w) N) (d := ((0, b), (j, p_cur))) s_fix
-      hb_pos hb (hgm ▸ hj_bc) (hgm ▸ hslot) (hgm ▸ hp)).1,
-    hgm]
+      (gmResolveOvfStepProg (((mkGmParams w N (offCompGM U w N), metaBase), b), (j, p_cur)))).1 =
+    slotOf N (compGmAt metaBase U w N s.mem) b j :=
+  (clientResult_gmResolveOvfStepProg s hb_pos hb hj_bc hslot hp).1
 
 private theorem clientResult_compOvfStepGenProg_eq
     {metaBase itemBase U V w N m_items b q_target : ℕ} {acc : CompOvfAcc}
@@ -1922,16 +1924,19 @@ private theorem clientResult_compOvfStepGenProg_eq
       slabSize N →
       p_cur = slabPtrOf N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b
         (j / slabSize N) := hcpl.gm_eq ▸ hp
-  have hres_ovf_eq := clientResult_compResolveOvfStepGenProg_eq hcpl.gm_eq hb_pos hb hj_bc hslot hp
-  obtain ⟨_, hp_next⟩ := clientResult_resolveOvfStepProg
-    (U := U) (V := V) (w := ghostW w) (n_max := N) (h_space := epochHashSpace U (ghostW w) N)
-    (d := ((0, b), (j, p_cur))) s_fix hb_pos hb hj_bc_fix hslot_fix hp_fix
-  dsimp only [ovfBucketBase, ovfBucketIdx, ovfResolveIdx] at hp_next
-  have hphys_comp := compResolveOvfStep_slotOf hcpl.gm_eq hb_pos hb hj_bc hslot hp
+  have hres_ovf_eq := clientResult_gmResolveOvfStepProg_congr
+    (w₁ := w) (w₂ := ghostW w) (off₁ := offCompGM U w N)
+    (off₂ := offGM U V (ghostW w) N (epochHashSpace U (ghostW w) N))
+    (base₁ := metaBase) (base₂ := 0) (s₁ := s) (s₂ := s_fix)
+    hcpl.gm_eq hb_pos hb hj_bc hslot hp
+  obtain ⟨hphys_comp, hp_next⟩ := clientResult_gmResolveOvfStepProg
+    (w := w) (off := offCompGM U w N) (base := metaBase) (b := b) (j := j) (p_cur := p_cur)
+    s hb_pos hb hj_bc hslot hp
+  rw [gmSliceAt_comp_eq] at hphys_comp hp_next
   obtain ⟨hovf_fix, _⟩ := clientResult_ovfStepProg
     (x := (((0, b), q_target), ((((j, p_cur), found), j_found), phys_found))) s_fix
     hb_pos hb hj_bc_fix hslot_fix hp_fix
-  dsimp only [ovfQueryLoc, ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfAccCursor,
+  dsimp only [ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfAccCursor,
     ovfAccSlotIdx, ovfAccFound, ovfAccMatchIdx, ovfAccPhys] at hovf_fix
   have hcomp_res :
       (Memory.spec 0).clientResult s
@@ -1941,20 +1946,16 @@ private theorem clientResult_compOvfStepGenProg_eq
         (ovfStepProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
           (((0, b), q_target), ((((j, p_cur), found), j_found), phys_found))) := by
     dsimp only [compOvfStepGenProg]
-    simp only [pure_bind]
-    rw [prog_clientResult_bind, clientState_compResolveOvfStepGenProg, hphys_comp,
+    simp only [pure_bind, cpToGmParams_mk]
+    rw [prog_clientResult_bind, clientState_gmResolveOvfStepProg, hphys_comp,
       prog_clientResult_bind,
       clientResult_compReadPhysQuot_slotOf hcpl henv hslot hm_items hb hj_bc,
       clientState_compReadPhysQuotGenProg, hovf_fix, hres_ovf_eq]
     simp only [← hcpl.gm_eq]
     split_ifs <;> rfl
   refine ⟨hcomp_res, ?_⟩
-  rw [hcomp_res, hovf_fix]
+  rw [hcomp_res, hovf_fix, ← hres_ovf_eq]
   dsimp only
-  simp only [← hcpl.gm_eq] at hp_next
-  generalize ((Memory.spec 0).clientResult s_fix
-    (resolveOvfStepProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
-      ((0, b), (j, p_cur)))).2 = p_next at hp_next ⊢
   split_ifs <;> exact ⟨rfl, hp_next⟩
 
 private theorem realizesBounded_compOvfStepGen :
@@ -1963,10 +1964,11 @@ private theorem realizesBounded_compOvfStepGen :
         (WordEncoding.encode (α := CompOvfAcc))).trans (Fin.appendEquiv _ _).toEmbedding)
       (WordEncoding.encode (α := CompOvfAcc))
       CompOvfStepPre (fun _ _ => 0) :=
-  (((Wire.realizesBounded (((Wire.id (ε := CompOvfCtx × CompOvfAcc) |>.projFst |>.projFst |>.projFst
+  (((Wire.realizesBounded ((((wireCpToGmParams.comp
+      (Wire.id (ε := CompOvfCtx × CompOvfAcc) |>.projFst |>.projFst |>.projFst))
     |>.prod Wire.id.projFst.projFst.projSnd.projFst).prod
       Wire.id.projFst.projSnd.projFst).prod Wire.id.projSnd.projFst.projFst.projFst)
-    realizesBounded_compResolveOvfStepGen).bind₀
+    realizesBounded_gmResolveOvfStep).bind₀
     ((Wire.realizesBounded (Wire.id.projFst.projFst.projFst.prod Wire.id.projSnd.projFst)
       realizesBounded_compReadPhysQuotGen).bind₀
       (rb_bindAdd1 Wire.id.projFst.projFst.projSnd.projFst.projFst.projFst.projFst
@@ -1995,14 +1997,16 @@ private theorem realizesBounded_compOvfStepGen :
         hb_pos, hb, hj_bc, hp⟩ := h
       have hfit_meta : Fits w (metaBase + offCompItems U w N) :=
         lt_of_le_of_lt henv.meta_le_frontier hmem.frontier_fits
-      have hphys_comp := compResolveOvfStep_slotOf hcpl.gm_eq hb_pos hb hj_bc hslot hp
+      have hphys_comp := compResolveOvfStep_slotOf (U := U) hb_pos hb hj_bc hslot hp
       have hbc_le : bCount N (compGmAt metaBase U w N s.mem) b ≤ N := bCount_le_n_max hslot b
       have hNU := henv.le_U
-      refine ⟨⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-          rfl, henv.meta_le_frontier, hb_pos, hb, hj_bc, hslot, hp⟩,
-        ?_, lt_of_le_of_lt ((Nat.succ_le_of_lt (hj_bc.trans_le hbc_le)).trans hNU) henv.lt_pow_U,
+      refine ⟨?_, ?_,
+        lt_of_le_of_lt ((Nat.succ_le_of_lt (hj_bc.trans_le hbc_le)).trans hNU) henv.lt_pow_U,
         Nat.two_pow_pos w, ?_⟩
-      · rw [clientState_compResolveOvfStepGenProg, hphys_comp]
+      · simp only [cpToGmParams_mk]
+        exact ⟨henv.toGmEnv hmem, hb_pos, hb, hj_bc, hslot, hp⟩
+      · simp only [cpToGmParams_mk]
+        rw [clientState_gmResolveOvfStepProg, hphys_comp]
         exact ⟨U, V, N, m_items, s_fix, b, j, rfl, henv, hcpl, hslot, hm_items, hb, hj_bc, rfl⟩
       · split_ifs
         exact ⟨fits_const_of_offCompItems hfit_meta (by decide), trivial⟩) (fun _ _ => le_rfl)
@@ -2013,13 +2017,12 @@ private theorem validProg_compOvfStepGen {w : ℕ} {x : CompOvfCtx × CompOvfAcc
     ⟨⟨⟨⟨j, p_cur⟩, found⟩, j_found⟩, phys_found⟩⟩
   obtain ⟨U, V, N, m_items, s_fix, rfl, henv, hcpl, hslot, hm_items,
     hb_pos, hb, hj_bc, hp⟩ := h
-  have hphys_comp := compResolveOvfStep_slotOf hcpl.gm_eq hb_pos hb hj_bc hslot hp
+  have hphys_comp := compResolveOvfStep_slotOf (U := U) hb_pos hb hj_bc hslot hp
   dsimp only [compOvfStepGenProg]
-  simp only [pure_bind]
-  valid_prog with [clientState_compResolveOvfStepGenProg, hphys_comp]
-  · exact validProg_compResolveOvfStepGen
-      ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-        rfl, henv.meta_le_frontier, hb_pos, hb, hj_bc, hslot, hp⟩
+  simp only [pure_bind, cpToGmParams_mk]
+  valid_prog with [clientState_gmResolveOvfStepProg, hphys_comp]
+  · exact (validProg_gmResolveOvfStep henv.pos_w hb_pos hb hj_bc hslot hp).of_frontier_le
+      ((gmFrontier_comp_le U w N metaBase).trans henv.meta_le_frontier)
   · exact validProg_compReadPhysQuotGen
       ⟨U, V, N, m_items, s_fix, b, j, rfl, henv, hcpl, hslot, hm_items, hb, hj_bc, rfl⟩
 
@@ -2110,7 +2113,7 @@ private def compSearchOverflowGenProg : CompOvfCtx → Memory.Prog ((ℕ × ℕ)
     if cpBucketBits cp = z0 then
       pure ((z0, z0), z0)
     else do
-      let init ← compInitOvfSearchGenProg ((cp, metaBase), b)
+      let init ← gmInitOvfSearchProg ((cpToGmParams cp, metaBase), b)
       let res ← compOvfLoopGenProg
         ((((cp, (metaBase, itemBase)), (b, q_target)),
           ((((cpMinCap cp, init.1), z0), z0), z0)), init.2)
@@ -2144,7 +2147,7 @@ private theorem compSearchOverflowGenProg_spec
     memoryCost prog s ≤ 8 + 10 * (bCount N gm b - effBucketCap N) ∧
     (0 < bucketBits N →
       let init := (Memory.spec 0).clientResult s
-        (compInitOvfSearchGenProg ((mkCompParams U V w N, metaBase), b))
+        (gmInitOvfSearchProg ((mkGmParams w N (offCompGM U w N), metaBase), b))
       iterationSafe compOvfStepGenProg CompOvfStepPre w
         (((mkCompParams U V w N, (metaBase, itemBase)), (b, q_target)))
         init.2 ((((min N (effBucketCap N), init.1), 0), 0), 0) s) := by
@@ -2154,22 +2157,21 @@ private theorem compSearchOverflowGenProg_spec
       searchOverflowGenProg, p_bucketBits_mk, hb0, ↓reduceIte, pure_bind]
     exact ⟨rfl, rfl, by simp, fun h => by omega⟩
   · have hb_ne : bucketBits N ≠ 0 := hb_pos.ne'
-    have hslot_fix : SlotStoreInv N
-        (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) := hcpl.gm_eq ▸ hslot
-    have hinit_eq := clientResult_compInitOvfSearchGenProg_eq hcpl.gm_eq hb_pos hb hslot
-    have hinit_fix := clientResult_initOvfSearchProg
-      (U := U) (V := V) (w := ghostW w) (n_max := N) (h_space := epochHashSpace U (ghostW w) N)
-      (d := (0, b)) s_fix hb_pos hb hslot_fix
-    dsimp only at hinit_fix
-    simp only [← hcpl.gm_eq] at hinit_fix
-    rw [← hinit_eq] at hinit_fix
-    have hcost_init := memoryCost_compInitOvfSearchGenProg_le
-      ((mkCompParams U V w N, metaBase), b) s
+    have hinit_eq := clientResult_gmInitOvfSearchProg_congr
+      (w₁ := w) (w₂ := ghostW w) (off₁ := offCompGM U w N)
+      (off₂ := offGM U V (ghostW w) N (epochHashSpace U (ghostW w) N))
+      (base₁ := metaBase) (base₂ := 0) (s₁ := s) (s₂ := s_fix)
+      hcpl.gm_eq hb_pos hb hslot
+    have hinit_fix := clientResult_gmInitOvfSearchProg
+      (w := w) (off := offCompGM U w N) (base := metaBase) (b := b) s hb_pos hb hslot
+    rw [gmSliceAt_comp_eq] at hinit_fix
+    have hcost_init := memoryCost_gmInitOvfSearchProg_le
+      ((mkGmParams w N (offCompGM U w N), metaBase), b) s
     set init := (Memory.spec 0).clientResult s
-      (compInitOvfSearchGenProg ((mkCompParams U V w N, metaBase), b)) with hinit
+      (gmInitOvfSearchProg ((mkGmParams w N (offCompGM U w N), metaBase), b)) with hinit
     have hbc_le : bCount N gm b ≤ N := bCount_le_n_max hslot b
     have hprog : prog = (do
-        let a ← compInitOvfSearchGenProg ((mkCompParams U V w N, metaBase), b)
+        let a ← gmInitOvfSearchProg ((mkGmParams w N (offCompGM U w N), metaBase), b)
         let res ← iterate compOvfStepGenProg
           ((mkCompParams U V w N, (metaBase, itemBase)), (b, q_target))
           a.2 ((((min N (effBucketCap N), a.1), 0), 0), 0)
@@ -2183,12 +2185,11 @@ private theorem compSearchOverflowGenProg_spec
               ((0, b), q_target) init.2 ((((min N (effBucketCap N), init.1), 0), 0), 0)
             pure ((res.1.1.2, res.1.2), res.2)) := by
       simp only [prog_fix, searchOverflowProg, searchOverflowGenProg, succinct_param_simps, hb_ne,
-        ↓reduceIte, ovfSearchBucketLoc, initOvfSearchGenProg_mk, ovfLoopGenProg_mk, ovfLoopProg,
-        pure_bind]
-      rw [clientResult_bind, clientState_initOvfSearchProg, ← hinit_eq]
+        ↓reduceIte, ovfSearchBase, ovfSearchBucket, ovfLoopGenProg_mk, ovfLoopProg, pure_bind]
+      rw [clientResult_bind, clientState_gmInitOvfSearchProg, ← hinit_eq]
     rw [hprog, clientState_bind, clientResult_bind,
-      memoryCost_bind_of_clientState_eq (clientState_compInitOvfSearchGenProg _ s),
-      clientState_compInitOvfSearchGenProg, hprog_fix_res, ← hinit]
+      memoryCost_bind_of_clientState_eq (clientState_gmInitOvfSearchProg _ s),
+      clientState_gmInitOvfSearchProg, hprog_fix_res, ← hinit]
     dsimp only [gm] at hbc_le ⊢
     by_cases hovf : effBucketCap N < bCount N (compGmAt metaBase U w N s.mem) b
     · have hmin_eq : min N (effBucketCap N) = effBucketCap N := by omega
@@ -2226,9 +2227,9 @@ private theorem realizesBounded_compSearchOverflowGen :
   ((Wire.bindConstBounded 0 (Wire.branchEqBounded (Wire.id.projFst.projFst.projFst.wordAt ⟨20, by
     decide⟩) Wire.id.projSnd
     (Wire.pureBounded ((Wire.id.projSnd.prod Wire.id.projSnd).prod Wire.id.projSnd))
-    ((Wire.realizesBounded ((Wire.id.projFst.projFst.projFst.prod
+    ((Wire.realizesBounded (((wireCpToGmParams.comp Wire.id.projFst.projFst.projFst).prod
       Wire.id.projFst.projFst.projSnd.projFst).prod Wire.id.projFst.projSnd.projFst)
-      realizesBounded_compInitOvfSearchGen).bind₀
+      realizesBounded_gmInitOvfSearch).bind₀
       ((Wire.realizesBounded ((Wire.id.projFst.projFst.prod
         ((((Wire.id.projFst.projFst.projFst.projFst.wordAt ⟨33, by decide⟩ |>.prod
         Wire.id.projSnd.projFst).prod
@@ -2237,19 +2238,20 @@ private theorem realizesBounded_compSearchOverflowGen :
         realizesBounded_compOvfLoopGen).bind₀
         (Wire.pureBounded ((Wire.id.projSnd.projFst.projFst.projSnd.prod
           Wire.id.projSnd.projFst.projSnd).prod Wire.id.projSnd.projSnd)))))).congr
-    fun _ => rfl).consequence (fun w ⟨⟨_, ⟨metaBase, itemBase⟩⟩, ⟨b, q_target⟩⟩ s _ _ h => by
+    fun _ => rfl).consequence (fun w ⟨⟨_, ⟨metaBase, itemBase⟩⟩, ⟨b, q_target⟩⟩ s _ hmem h => by
       obtain ⟨U, V, N, m_items, s_fix, rfl, henv, hcpl, hslot, hm_items, hb⟩ := h
       refine ⟨Nat.two_pow_pos w, ?_⟩
       split_ifs with hz
       change cpBucketBits (mkCompParams U V w N) ≠ 0 at hz
       rw [cpBucketBits_mk] at hz
       have hb_pos := Nat.pos_of_ne_zero hz
-      refine ⟨⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-        rfl, henv.meta_le_frontier, hb_pos, hb, hslot⟩, ?_, trivial⟩
-      rw [clientState_compInitOvfSearchGenProg]
-      dsimp only [cpMinCap_mk]
-      exact (compSearchOverflowGenProg_spec (q_target := q_target)
-        henv hcpl hslot hm_items hb).2.2.2 hb_pos) (fun _ _ => le_rfl)
+      refine ⟨?_, ?_, trivial⟩
+      · simp only [cpToGmParams_mk]
+        exact ⟨henv.toGmEnv hmem, hb_pos, hb, hslot⟩
+      · rw [clientState_gmInitOvfSearchProg]
+        dsimp only [cpMinCap_mk, cpToGmParams_mk]
+        exact (compSearchOverflowGenProg_spec (q_target := q_target)
+          henv hcpl hslot hm_items hb).2.2.2 hb_pos) (fun _ _ => le_rfl)
 
 private theorem validProg_compSearchOverflowGen {w : ℕ} {d : CompOvfCtx} {s : Memory.State}
     (h : CompSearchOverflowPre w d s) : ValidProg w 0 s (compSearchOverflowGenProg d) := by
@@ -2258,11 +2260,10 @@ private theorem validProg_compSearchOverflowGen {w : ℕ} {d : CompOvfCtx} {s : 
   have hspec := compSearchOverflowGenProg_spec (q_target := q_target) henv hcpl hslot hm_items hb
   dsimp only [compSearchOverflowGenProg, compOvfLoopGenProg, succinct_param_simps]
   simp only [pure_bind]
-  valid_prog with [clientState_compInitOvfSearchGenProg]
+  valid_prog with [clientState_gmInitOvfSearchProg]
   · rename_i hb0
-    exact validProg_compInitOvfSearchGen
-      ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-        rfl, henv.meta_le_frontier, Nat.pos_of_ne_zero hb0, hb, hslot⟩
+    exact (validProg_gmInitOvfSearch henv.pos_w (Nat.pos_of_ne_zero hb0) hb hslot).of_frontier_le
+      ((gmFrontier_comp_le U w N metaBase).trans henv.meta_le_frontier)
   · rename_i hb0
     exact validProg_iterate _ _ s (fun _ _ hpre => validProg_compOvfStepGen hpre)
       (hspec.2.2.2 (Nat.pos_of_ne_zero hb0))

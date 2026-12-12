@@ -110,6 +110,15 @@ example : (encConfig (state 1)).length ≤ 1024 * (1 + 1) *
       Nat.card OutputSummary + 1) := by
   apply length_encConfig_le <;> decide
 
+-- `encConfig` preserves the exact encoded words of the former `Config.equivProd` tuple encoding.
+example {k : ℕ} {Q : Type} [Finite Q] (s : Config k Q) :
+    encConfig s =
+      encProd encNat (encProd encNat (encProd encNat (encProd encNat
+        (encProd (encFinite (Option Q)) (encProd (encPi encNat)
+          (encProd (encPi (encList encNat)) (encFinite OutputSummary)))))))
+        (s.inputLength, s.width, s.remaining, s.inputPos, s.control, s.heads, s.cells, s.track) :=
+  rfl
+
 /-! ## Access, input-length scanner, and bounds -/
 
 example : QueryMachine.InputLength.machine.run [] 1 = ⟨0, true⟩ := rfl
@@ -129,10 +138,10 @@ example : (rawResult { state 1 with width := 4, heads := fun _ => 9 }).2.1 (some
 example : (rawResult { state 0 with width := 0 }).2.1 none = 0 := rfl
 
 example : (loadView (k := 0) (Q := Unit) 3 1 (fun _ => -100)
-    ((some (), fun _ => 0, .empty), Fin.elim0)).inputPos = 0 := by decide
+    (⟨some (), fun _ => 0, .empty⟩, Fin.elim0)).inputPos = 0 := by decide
 
 private def view : View 1 Unit 2 :=
-  ((some (), fun _ => 1, .empty), fun _ port residue =>
+  (⟨some (), fun _ => 1, .empty⟩, fun _ port residue =>
     if port = 0 then none else some (residue = 0))
 
 private def origin : Option (Fin 1) → ℤ := fun _ => -1
@@ -156,14 +165,24 @@ example : inputPos 3 2 0 1 5 = 0 := rfl
 example : inputPos 3 2 100 0 5 = 0 := rfl
 example : inputPos 3 2 0 100 5 = 0 := rfl
 example : inputPos 3 2 1 0 5 = 4 := rfl
-example : (load (3, 2, (0, 1), raw)).heads 0 = 3 := rfl
-example : (load (3, 1000000000, (0, 1), raw)).cells 0 = [0, 1, 2, 0, 1, 2] := rfl
+example : (load ⟨3, 2, ⟨0, 1⟩, raw⟩).heads 0 = 3 := rfl
+example : (load ⟨3, 1000000000, ⟨0, 1⟩, raw⟩).cells 0 = [0, 1, 2, 0, 1, 2] := rfl
 example : CanonicalWindows 2 raw := by simp [CanonicalWindows, raw]
 
-example : load (3, 2, (0, 1), raw) = loadView 3 2 (fun _ => -1) (raw.toView 2) :=
+example : load ⟨3, 2, ⟨0, 1⟩, raw⟩ = loadView 3 2 (fun _ => -1) (raw.toView 2) :=
   load_eq_loadView 3 2 0 1 raw (by simp [CanonicalWindows, raw]) (fun _ => -1) rfl
 
--- `Label.encArgs` preserves the exact encoded words of the former tuple encoding.
+-- `Load.encOrigin`, `Load.encArgs`, and `Label.encArgs` preserve the former tuple encodings.
+example (o : Origin) :
+    encOrigin o = encProd encNat encNat (o.positive, o.negative) :=
+  rfl
+
+example {k : ℕ} {Q : Type} [Finite Q] (a : Load.Args k Q) :
+    Load.encArgs a =
+      encProd encNat (encProd encNat (encProd (encProd encNat encNat) encRawResult))
+        (a.inputLength, a.width, (a.origin.positive, a.origin.negative), a.raw) :=
+  rfl
+
 example (a : Label.Args) :
     Label.encArgs a =
       encProd encNat (encProd encNat (encProd (encProd encNat encNat) encBits))
@@ -171,7 +190,7 @@ example (a : Label.Args) :
   rfl
 
 example : Label.load NativeBlockCodec.code ⟨3, 1, (0, 0), NativeBlockCodec.good⟩ =
-    some (load (3, 1, (0, 0), NativeBlockCodec.raw)) := by
+    some (load ⟨3, 1, ⟨0, 0⟩, NativeBlockCodec.raw⟩) := by
   have hp : Encoding.NativeChecked.parse (k := 1) NativeBlockCodec.code
       (1, NativeBlockCodec.good) = some NativeBlockCodec.raw := by decide
   simp only [Label.load, hp, Option.map_some]
@@ -248,26 +267,34 @@ example {k : ℕ} (a : Supplier.WordArgs k) : Supplier.encWordArgs a =
       (Assignments.encWords (k := k)))))
       (a.inputLength, a.blockWidth, a.schedule, a.interval, a.words) := rfl
 
-private def word := Encoding.NativeEncode.serialize code (1, true, QueryReplayGate.raw)
+-- `Encoding.NativeEncode.encArgs` and `Gate.encState` preserve the former tuple encodings.
+example {k : ℕ} {Q : Type} [Finite Q] (a : Encoding.NativeEncode.Args k Q) :
+    Encoding.NativeEncode.encArgs a =
+      encProd encNat (encProd encBool (encRawResult (k := k) (Q := Q)))
+        (a.width, a.success, a.raw) :=
+  rfl
+
+example {k : ℕ} {Q : Type} [Finite Q] (s : Gate.State k Q) :
+    Gate.encState s = encProd Gate.encContext encConfig (s.context, s.config) :=
+  rfl
+
+private def word := Encoding.NativeEncode.serialize code ⟨1, true, QueryReplayGate.raw⟩
 private def counter := ofBits ((List.replicate 4 (word ++ [false])).flatten)
 private noncomputable def prepared (σ : ℕ) : CheckedGate.State 1 (Fin 1) :=
   Supplier.prepare code ⟨1, 1, σ, 0, 2 ^ 56, counter, 14⟩
 private noncomputable def supplier := CheckedGate.machine QueryReplayGate.reader code
 
 private def active (expected : Option (Fin 1) → SignType) : Gate.State 1 (Fin 1) :=
-  (⟨0, 0, expected⟩, Load.load (1, 1, (0, 0),
-    (some 0, fun _ => 0, .empty, fun _ => [0, 0, 0])))
+  ⟨⟨0, 0, expected⟩, Load.load ⟨1, 1, ⟨0, 0⟩,
+    (some 0, fun _ => 0, .empty, fun _ => [0, 0, 0])⟩⟩
 
 private def done (expected : Option (Fin 1) → SignType) : Gate.State 1 (Fin 1) :=
-  (⟨0, 0, expected⟩, ⟨1, 1, 0, 2, none, fun _ => 0, fun _ => [0, 2, 0], .accept⟩)
+  ⟨⟨0, 0, expected⟩, ⟨1, 1, 0, 2, none, fun _ => 0, fun _ => [0, 2, 0], .accept⟩⟩
 
 private theorem prepared_eq (σ : ℕ) :
     prepared σ = .inr (active (ScheduleRead.fullrow 1 (σ, 0))) := by
-  change Sum.inr _ = Sum.inr _
-  congr 1
-  apply Prod.ext
-  · rfl
-  · apply Config.ext <;> first | rfl | (funext h; fin_cases h; rfl)
+  refine congrArg Sum.inr (congrArg (Gate.State.mk _) ?_)
+  apply Config.ext <;> first | rfl | (funext h; fin_cases h; rfl)
 
 private theorem run_one (expected : Option (Fin 1) → SignType) :
     (Gate.machine QueryReplayGate.reader code).runFrom [true] (active expected) 1 =
@@ -326,10 +353,10 @@ open NativeBlockCodec
 private theorem run_one (context : SupplierChunk.Context)
     (expected : Option (Fin 1) → SignType) :
     (SupplierChunk.machine QueryReplayGate.reader code).runFrom [true]
-      (context, .inr (QueryReplayGate.start expected)) 1 =
-        (context, .inr (QueryReplayGate.done expected)) := by
+      ⟨context, .inr (QueryReplayGate.start expected)⟩ 1 =
+        ⟨context, .inr (QueryReplayGate.done expected)⟩ := by
   rw [SupplierChunk.runFrom_eq, CheckedGate.runFrom_inr]
-  apply congrArg (fun q => (context, Sum.inr q))
+  apply congrArg (fun q => (⟨context, Sum.inr q⟩ : SupplierChunk.State 1 (Fin 1)))
   unfold QueryReplayGate.start QueryReplayGate.done
   rw [Gate.runFrom_eq]
   simp only [QueryMachine.runFrom_succ, QueryMachine.runFrom_zero, QueryMachine.step,
@@ -344,22 +371,31 @@ example : (Cslib.TreeEval.Ary.Packed.packBits (by decide : 5 ≤ 2 * 3)
 
 example : SupplierChunk.answer QueryReplayGate.reader code
     ((SupplierChunk.machine QueryReplayGate.reader code).runFrom [true]
-      ((2, 6), .inr (QueryReplayGate.start (QueryReplayGate.row .pos .neg))) 1) = 1 := by
+      ⟨⟨2, 6⟩, .inr (QueryReplayGate.start (QueryReplayGate.row .pos .neg))⟩ 1) = 1 := by
   rw [run_one]
   decide
 example : SupplierChunk.answer QueryReplayGate.reader code
     ((SupplierChunk.machine QueryReplayGate.reader code).runFrom [true]
-      ((2, 0), .inr (QueryReplayGate.start (QueryReplayGate.row .zero .neg))) 1) = 0 := by
+      ⟨⟨2, 0⟩, .inr (QueryReplayGate.start (QueryReplayGate.row .zero .neg))⟩ 1) = 0 := by
   rw [run_one]
   decide
 example : SupplierChunk.answer QueryReplayGate.reader code
-    ((2, 6), .inl [true, true, true]) = 0 := by decide
+    ⟨⟨2, 6⟩, .inl [true, true, true]⟩ = 0 := by decide
 example : SupplierChunk.answer QueryReplayGate.reader code
-    ((0, 1000000000), .inr (QueryReplayGate.done (QueryReplayGate.row .pos .neg))) = 0 := by decide
+    ⟨⟨0, 1000000000⟩, .inr (QueryReplayGate.done (QueryReplayGate.row .pos .neg))⟩ = 0 := by decide
 example : SupplierChunk.answer QueryReplayGate.reader code
-    ((1000000000, 1), .inr (QueryReplayGate.done (QueryReplayGate.row .pos .neg))) = 0 := by decide
+    ⟨⟨1000000000, 1⟩, .inr (QueryReplayGate.done (QueryReplayGate.row .pos .neg))⟩ = 0 := by decide
 
--- `SupplierChunk.encArgs` preserves the exact encoded words of the former tuple encoding.
+-- `SupplierChunk.encContext`, `encState`, and `encArgs` preserve the former tuple encodings.
+example (c : SupplierChunk.Context) :
+    SupplierChunk.encContext c = encProd encNat encNat (c.chunkWidth, c.chunk) :=
+  rfl
+
+example {k : ℕ} {Q : Type} [Finite Q] (s : SupplierChunk.State k Q) :
+    SupplierChunk.encState s =
+      encProd SupplierChunk.encContext CheckedGate.encState (s.context, s.gate) :=
+  rfl
+
 example (a : SupplierChunk.Args) :
     SupplierChunk.encArgs a =
       encProd SupplierChunk.encContext Supplier.encArgs (a.context, a.supplier) :=
@@ -369,25 +405,36 @@ end CslibFrontierTests.QueryReplaySupplierChunk
 
 namespace CslibFrontierTests.NodeReply
 
-open Turing MultiTapePTM.BlockComputation NativeBlockCodec
+open Turing MultiTapeTM MultiTapePTM.BlockComputation NativeBlockCodec
 
-private def leafArgs : NodeReply.Args := ((0, 0, []), (2 ^ 14, 2, 7))
+-- `InitialVector.encArgs` and `NodeReply.encArgs` preserve the exact former tuple encodings.
+example (a : InitialVector.Args) :
+    InitialVector.encArgs a =
+      encProd encNat (encProd encNat encNat) (a.limit, a.chunkWidth, a.length) :=
+  rfl
 
-example : InitialVector.values QueryReplayGate.reader code (2 ^ 14, 2, 7) =
+example (a : NodeReply.Args) :
+    NodeReply.encArgs a =
+      encProd ImplicitPath.encWalkArgs InitialVector.encArgs (a.address, a.vector) :=
+  rfl
+
+private def leafArgs : NodeReply.Args := ⟨⟨0, 0, []⟩, ⟨2 ^ 14, 2, 7⟩⟩
+
+example : InitialVector.values QueryReplayGate.reader code ⟨2 ^ 14, 2, 7⟩ =
     [3, 0, 0, 0, 0, 0, 0] := by decide
-example : InitialVector.values QueryReplayGate.reader code (1, 2, 1000000000) = [3] := by decide
-example : InitialVector.values QueryReplayGate.reader code (0, 2, 1000000000) = [] := by decide
+example : InitialVector.values QueryReplayGate.reader code ⟨1, 2, 1000000000⟩ = [3] := by decide
+example : InitialVector.values QueryReplayGate.reader code ⟨0, 2, 1000000000⟩ = [] := by decide
 example : NodeReply.reply QueryReplayGate.reader code leafArgs =
-    (1, [3, 0, 0, 0, 0, 0, 0]) := by decide
-example : NodeReply.reply QueryReplayGate.reader code ((0, 1, []), (0, 2, 7)) =
-    (2, []) := by decide
-example : NodeReply.reply QueryReplayGate.reader code ((0, 1, [0]), (2 ^ 14, 2, 7)) =
-    (1, [3, 0, 0, 0, 0, 0, 0]) := by decide
-example : NodeReply.reply QueryReplayGate.reader code ((0, 1, [4]), (2 ^ 14, 2, 7)) =
-    (0, []) := by decide
-example : NodeReply.reply QueryReplayGate.reader code ((0, 1, [0, 0]), (2 ^ 14, 2, 7)) =
-    (0, []) := by decide
-example : NodeReply.reply QueryReplayGate.reader code ((0, 0, []), (1, 2, 1000000000)) =
-    (0, []) := by decide
+    ⟨1, [3, 0, 0, 0, 0, 0, 0]⟩ := by decide
+example : NodeReply.reply QueryReplayGate.reader code ⟨⟨0, 1, []⟩, ⟨0, 2, 7⟩⟩ =
+    ⟨2, []⟩ := by decide
+example : NodeReply.reply QueryReplayGate.reader code ⟨⟨0, 1, [0]⟩, ⟨2 ^ 14, 2, 7⟩⟩ =
+    ⟨1, [3, 0, 0, 0, 0, 0, 0]⟩ := by decide
+example : NodeReply.reply QueryReplayGate.reader code ⟨⟨0, 1, [4]⟩, ⟨2 ^ 14, 2, 7⟩⟩ =
+    ⟨0, []⟩ := by decide
+example : NodeReply.reply QueryReplayGate.reader code ⟨⟨0, 1, [0, 0]⟩, ⟨2 ^ 14, 2, 7⟩⟩ =
+    ⟨0, []⟩ := by decide
+example : NodeReply.reply QueryReplayGate.reader code ⟨⟨0, 0, []⟩, ⟨1, 2, 1000000000⟩⟩ =
+    ⟨0, []⟩ := by decide
 
 end CslibFrontierTests.NodeReply

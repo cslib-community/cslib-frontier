@@ -21,9 +21,9 @@ import CslibFrontier.Foundations.Data.Nat.Fib
 This module is Part 1 of 3 in the Word-RAM formalization of Holm, de Lichtenberg, and Thorup's
 deterministic fully dynamic undirected graph connectivity algorithm
 [HolmDeLichtenbergThorup2001] (with amortized hierarchy accounting following [CLRS2009] and
-dynamic connectivity specification conventions following [PatrascuDemaine2006]). Parts 2–3 build
-the Euler-tour forest, level promotion, and full Word-RAM realization atop the primitives proved
-here; this module covers:
+dynamic connectivity specification conventions following [PatrascuDemaine2006]). Parts 2–3 (#13865)
+build the Euler-tour forest, level promotion, and full Word-RAM realization atop the primitives
+proved here; this module covers:
 
 1. **Abstract Dynamic Connectivity Specification:** `ConnectivityState`, `ConnectivityOp`,
    `connectivityValid`, computable BFS reachability `reachBool` with soundness/completeness

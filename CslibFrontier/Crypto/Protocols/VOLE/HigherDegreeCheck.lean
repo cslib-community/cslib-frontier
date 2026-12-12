@@ -92,10 +92,11 @@ and Fiat–Shamir multi-round soundness are not formalized here.
 
 ## Source correspondence and gaps
 
-* [YangSarkarWengWang2021]: Sections 3.1 and 4.2 describe the circuit-satisfiability protocol
-  background (`VOLE.Circuit` / `VOLE.MulCheck`); the arbitrary-degree polynomial-set construction
-  is in Section 3.2 and Section 5 (Figure 6), with security stated in Theorem 3 (Section 5.1)
-  and proved in Appendix C (the Lean results remain finite algebraic and conditional).
+* [YangSarkarWengWang2021] (locator not verified): Sections 3.1 and 4.2 describe the
+  circuit-satisfiability protocol background (`VOLE.Circuit` / `VOLE.MulCheck`); the
+  arbitrary-degree polynomial-set construction is in Section 3.2 and Section 5 (Figure 6), with
+  security stated in Theorem 3 (Section 5.1) and proved in Appendix C (the Lean results remain
+  finite algebraic and conditional).
 * [BaumBMRS2023Eprint], Appendix B.1 (printed p. 46; full version of [BaumBMRS2023]): sketches
   generalization of sVOLE checks to arbitrary degree `d` via `(d - 1)` masks.
 * [BaumEtAl2023FAEST], Section 2.3.2: affine masking and scalar-power batched VOLE checks.
@@ -170,7 +171,8 @@ and Fiat–Shamir multi-round soundness are not formalized here.
 ## References
 
 * [K. Yang, P. Sarkar, C. Weng, X. Wang, *QuickSilver: Efficient and Affordable Zero-Knowledge
-  Proofs for Circuits and Polynomials over Any Field*][YangSarkarWengWang2021]
+  Proofs for Circuits and Polynomials over Any Field*][YangSarkarWengWang2021] (locator not
+  verified)
 * [C. Baum et al., *Publicly Verifiable Zero-Knowledge and Post-Quantum Signatures from
   VOLE-in-the-Head* (full version, ePrint 2023/996)][BaumBMRS2023Eprint]
 * [C. Baum et al., *FAEST: Algorithm Specifications*, version 1.0][BaumEtAl2023FAEST]
@@ -643,7 +645,7 @@ theorem qsMaskedCheck_output (d : ℕ) (constraints : ι → MvPolynomial (Fin n
   (voleWorld F (n + (d - 1))).eval do
     let receiver ← ProbOracleComp.query (.inr ())
     let result ← (qsMaskedCheck d constraints).run () w
-    return (receiver, result.1)
+    return (receiver, result.transcript)
 
 /-- Assemble the full `Fin d` reply from its constant coefficient and `d - 1` higher
 coefficients when `1 ≤ d`. -/
@@ -721,9 +723,9 @@ theorem qsMaskedCheck_complete (d : ℕ) (constraints : ι → MvPolynomial (Fin
       (do
         let c ← voleIdealDist F (n + (d - 1))
         let r ← PMF.uniformOfFintype (ι → F)
-        return ((voleCommitWitness w (fun i => c.u (Fin.castAdd (d - 1) i)),
+        return ⟨(voleCommitWitness w (fun i => c.u (Fin.castAdd (d - 1) i)),
           (r, (qsMaskedCheckReply d constraints w c.u c.v r, ()))),
-            some (), ((), ()))) := by
+            some (), ((), ())⟩) := by
     simp only [World.eval, Reduction.run, Verifier.execute, qsMaskedCheck_output]
     simp only [interp_norm, pmf_norm, qsMaskedCheck, liftProver, runStrategy, qsMaskedCheckSpec,
       threeMoveSpec, voleWorld, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,

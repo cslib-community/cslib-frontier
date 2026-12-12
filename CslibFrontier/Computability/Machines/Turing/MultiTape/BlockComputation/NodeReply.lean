@@ -26,23 +26,30 @@ namespace Turing.MultiTapePTM.BlockComputation.NodeReply
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace
 open Cslib.TreeEval.Ary.Packed
+open scoped InitialVector RawController
 
 variable {k s : ℕ} {Q : Type}
 
-/-- Actual path metadata and the paid source-vector parameters. -/
-abbrev Args := ImplicitPath.WalkArgs × InitialVector.Args
+/-- Actual implicit address metadata and the paid source-vector parameters. -/
+structure Args where
+  /-- Implicit block-tree address (`schedule`, `horizon`, and child-number `path`). -/
+  address : ImplicitPath.WalkArgs
+  /-- Paid initial-source vector parameters (`limit`, `chunkWidth`, and `length`). -/
+  vector : InitialVector.Args
+  deriving @[expose] DecidableEq
 
-/-- The raw path, schedule and all binary capacity/packing data are charged explicitly. -/
-@[expose] noncomputable def encArgs : Args ↪ List Bool :=
-  encProd ImplicitPath.encWalkArgs InitialVector.encArgs
+/-- Binary encoding of `(address, vector)`: framed implicit-path address
+(`ImplicitPath.encWalkArgs`) followed by initial-vector parameters (`InitialVector.encArgs`). -/
+enc_structure encArgs : Args where
+  address : ImplicitPath.encWalkArgs, vector : InitialVector.encArgs
 
 /-- Produce exactly the raw evaluator's node-reply format, rejecting unpaid leaf vectors. -/
-@[expose] def reply (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) : Args → RawController.Reply :=
-  fun (address, (limit, m, r)) =>
-    let tag := ImplicitNode.classify k address
-    if tag = 1 then
-      if r ≤ limit.size then (1, InitialVector.values M e (limit, m, r)) else (0, [])
-    else (tag, [])
+@[expose] def reply (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (a : Args) : RawController.Reply :=
+  let tag := ImplicitNode.classify k a.address
+  if tag = 1 then
+    if a.vector.length ≤ a.vector.limit.size then ⟨1, InitialVector.values M e a.vector⟩
+    else ⟨0, []⟩
+  else ⟨tag, []⟩
 
 /-- Classification and paid leaf construction are native in actual encoded-argument space. -/
 theorem reply_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :

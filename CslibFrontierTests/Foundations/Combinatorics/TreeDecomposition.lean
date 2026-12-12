@@ -215,11 +215,12 @@ end CslibFrontierTests.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.I
 
 * Concrete `PathDecomposition` of `pathGraph 4` (width `1`) and a negative witness violating the
   interval property.
-* The `Δ = 0` empty-set boundary on a nonempty graph (`⊤ : SimpleGraph (Fin 3)`): `sInf ∅ = 0`
-  yields `0` for all four bounded-width parameters so the width-plus-one equality fails at `Δ = 0`,
-  contrasted with `Δ = 1`.
+* The infeasible boundaries (`Δ = 0` on `⊤ : SimpleGraph (Fin 3)` and infinite vertex types
+  `⊤ : SimpleGraph ℕ`, `⊥ : SimpleGraph ℕ`): all four `ℕ∞`-valued bounded-width parameters equal
+  `⊤`, contrasted with finite positive values at `Δ = 1`, `Δ = 3`, and the empty-graph boundary.
 * Concrete full `d`-ary tree boundary at `Δ = 1` showing why Theorem 17 of
-  [BhargavChenCurticapeanDwivedi2025] requires `2 ≤ Δ`.
+  [BhargavChenCurticapeanDwivedi2025] requires `2 ≤ Δ` (`tw_1(T_1) = 0 ≠ 1`, while
+  `tw_0(T_1) = ⊤ ≥ d - 1`).
 * Positive and negative `IsCutMatching` witnesses on `pathGraph 4` / `K₃` and a cross-module client
   feeding `exists_pathDecomposition_and_cutMatching` into `HasBoundedPathBagWidth`.
 -/
@@ -258,35 +259,75 @@ example : ¬ ∃ P : PathDecomposition (⊥ : SimpleGraph (Fin 2)) 2,
   rw [hbag] at h
   exact absurd (h (by decide) (by decide)) (by decide)
 
-/-! ### Boundary at `Δ = 0` -/
+/-! ### Boundaries at `Δ = 0`, infinite vertex types, and empty graphs -/
 
-/-- At `Δ = 0`, all four `sInf`-defined parameters on `K₃` take the junk value `0`, so the
-`width + 1 = bagWidth` identity fails. -/
-example : boundedBagWidth (⊤ : SimpleGraph (Fin 3)) 0 = 0 ∧
-    boundedTreewidth (⊤ : SimpleGraph (Fin 3)) 0 = 0 ∧
-    boundedTreewidth (⊤ : SimpleGraph (Fin 3)) 0 + 1 ≠
+/-- At `Δ = 0`, no rooted tree decomposition exists, so `boundedBagWidth` and `boundedTreewidth`
+on `K₃` equal `⊤` (and `⊤ + 1 = ⊤`). -/
+example : boundedBagWidth (⊤ : SimpleGraph (Fin 3)) 0 = ⊤ ∧
+    boundedTreewidth (⊤ : SimpleGraph (Fin 3)) 0 = ⊤ ∧
+    boundedTreewidth (⊤ : SimpleGraph (Fin 3)) 0 + 1 =
       boundedBagWidth (⊤ : SimpleGraph (Fin 3)) 0 := by
   simp
 
-example : boundedPathBagWidth (⊤ : SimpleGraph (Fin 3)) 0 = 0 ∧
-    boundedPathwidth (⊤ : SimpleGraph (Fin 3)) 0 = 0 ∧
-    boundedPathwidth (⊤ : SimpleGraph (Fin 3)) 0 + 1 ≠
+/-- Likewise, at `Δ = 0`, `boundedPathBagWidth` and `boundedPathwidth` on `K₃` equal `⊤`. -/
+example : boundedPathBagWidth (⊤ : SimpleGraph (Fin 3)) 0 = ⊤ ∧
+    boundedPathwidth (⊤ : SimpleGraph (Fin 3)) 0 = ⊤ ∧
+    boundedPathwidth (⊤ : SimpleGraph (Fin 3)) 0 + 1 =
       boundedPathBagWidth (⊤ : SimpleGraph (Fin 3)) 0 := by
   simp
 
+/-- On an infinite vertex type `ℕ`, no finite-node finite-bag decomposition exists, so all four
+bounded-width parameters equal `⊤` even at positive `Δ = 2` (both for the complete graph and for
+the edgeless graph). -/
+example : boundedBagWidth (⊤ : SimpleGraph ℕ) 2 = ⊤ ∧
+    boundedTreewidth (⊤ : SimpleGraph ℕ) 2 = ⊤ ∧
+    boundedPathBagWidth (⊥ : SimpleGraph ℕ) 2 = ⊤ ∧
+    boundedPathwidth (⊥ : SimpleGraph ℕ) 2 = ⊤ := by
+  refine ⟨boundedBagWidth_eq_top_iff.2 (Or.inr inferInstance),
+    boundedTreewidth_eq_top_iff.2 (Or.inr inferInstance),
+    boundedPathBagWidth_eq_top_iff.2 (Or.inr inferInstance),
+    boundedPathwidth_eq_top_iff.2 (Or.inr inferInstance)⟩
+
+/-- On an empty vertex type, `Δ = 1` yields `0` whereas `Δ = 0` yields `⊤`. -/
+example : boundedBagWidth (⊥ : SimpleGraph Empty) 1 = 0 ∧
+    boundedTreewidth (⊥ : SimpleGraph Empty) 1 = 0 ∧
+    boundedBagWidth (⊥ : SimpleGraph Empty) 0 = ⊤ := by
+  refine ⟨boundedBagWidth_of_isEmpty _ le_rfl, ?_, boundedBagWidth_zero _⟩
+  rw [boundedTreewidth_one, Fintype.card_empty]
+  rfl
+
 /-- By contrast, at positive bound `Δ = 1`, `boundedBagWidth K₃ 1 = 3` and
-`boundedTreewidth K₃ 1 = 2`, satisfying `width + 1 = bagWidth`. -/
+`boundedTreewidth K₃ 1 = 2`, satisfying `tw_1(K₃) ≤ tw_0(K₃)` by height anti-monotonicity. -/
 example : boundedBagWidth (⊤ : SimpleGraph (Fin 3)) 1 = 3 ∧
-    boundedTreewidth (⊤ : SimpleGraph (Fin 3)) 1 = 2 := by
-  rw [boundedBagWidth_one, boundedTreewidth_one, Fintype.card_fin]
-  exact ⟨rfl, rfl⟩
+    boundedTreewidth (⊤ : SimpleGraph (Fin 3)) 1 = 2 ∧
+    boundedTreewidth (⊤ : SimpleGraph (Fin 3)) 1 ≤
+      boundedTreewidth (⊤ : SimpleGraph (Fin 3)) 0 := by
+  refine ⟨?_, ?_, boundedTreewidth_anti (Nat.zero_le 1)⟩
+  · rw [boundedBagWidth_one, Fintype.card_fin]
+    rfl
+  · rw [boundedTreewidth_one, Fintype.card_fin]
+    rfl
+
+/-- Concrete finite witness at `Δ = 3`: `pathGraph 4` has `boundedTreewidth (pathGraph 4) 3 = 1`. -/
+example : boundedTreewidth (pathGraph 4) 3 = 1 := by
+  refine le_antisymm ?_ ?_
+  · exact boundedTreewidth_le_iff.2
+      (HasBoundedPathBagWidth.hasBoundedBagWidth <|
+        hasBoundedPathBagWidth_iff.2
+          ⟨2, path4Decomp, le_rfl, path4Decomp.maxBagSize_le_iff.2 (by decide)⟩)
+  · exact one_le_boundedTreewidth_of_adj (u := (0 : Fin 4)) (v := 1) (by decide) 3
+
+/-- Concrete finite witness for `boundedTreewidth_fullDaryTree` at `d = 3`, `Δ = 2`. -/
+example : boundedTreewidth (fullDaryTree 3 2) 2 = 1 ∧
+    (2 : ℕ∞) ≤ boundedTreewidth (fullDaryTree 3 2) 1 :=
+  boundedTreewidth_fullDaryTree (by decide) (by decide)
 
 /-! ### Full `d`-ary tree boundary at `Δ = 1` -/
 
-/-- At `Δ = 1`, `fullDaryTree 3 1` is a single isolated vertex: `tw_1(T_1) = 0 ≠ 1` and
-`tw_0(T_1) = 0 < 3 - 1`, witnessing why `boundedTreewidth_fullDaryTree` requires `2 ≤ Δ`. -/
+/-- At `Δ = 1`, `fullDaryTree 3 1` is a single isolated vertex: `tw_1(T_1) = 0 ≠ 1` (witnessing
+why `boundedTreewidth_fullDaryTree` requires `2 ≤ Δ`), while `tw_0(T_1) = ⊤ ≥ 3 - 1`. -/
 example : boundedTreewidth (fullDaryTree 3 1) 1 = 0 ∧
-    boundedTreewidth (fullDaryTree 3 1) 0 = 0 := by
+    boundedTreewidth (fullDaryTree 3 1) 0 = ⊤ := by
   refine ⟨?_, boundedTreewidth_zero _⟩
   rw [boundedTreewidth_one, card_daryVert]
   decide

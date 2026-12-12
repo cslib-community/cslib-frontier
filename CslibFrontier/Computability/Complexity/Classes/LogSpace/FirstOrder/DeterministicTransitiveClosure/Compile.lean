@@ -140,7 +140,7 @@ the registers below `base` and every register at most `B`. -/
     base + scratch φ ≤ regs.length → regs.getD 0 0 = a.1 →
     (∀ x, regs.getD (fv x) 0 = val x) → (∀ r ∈ regs, r ≤ B) →
     ∃ (res : Bool) (regs' : List ℕ), (res = true ↔ φ.Realize DTC.interpretation ρ val) ∧
-      P.Reaches (encStructure a) (P.Running B) (b, regs) (if res then T else F, regs') ∧
+      P.Reaches (encStructure a) (P.Running B) ⟨b, regs⟩ ⟨if res then T else F, regs'⟩ ∧
       Kept B base regs regs'
 
 theorem correct_ofFO (hE : Env v a B) {Γ : List ℕ} {α : Type} (φ : (language L).Formula α) :
@@ -201,7 +201,7 @@ theorem correct_ex (hE : Env v a B) {Γ : List ℕ} {α : Type}
       regs₁.getD base 0 = m →
       (∀ x : Fin a.1, (x : ℕ) < m → ¬ φ.Realize DTC.interpretation ρ (Option.elim · x val)) →
       ∃ (res : Bool) (regs' : List ℕ), (res = true ↔ φ.ex.Realize DTC.interpretation ρ val) ∧
-        P.Reaches (encStructure a) (P.Running B) (b + 1, regs₁) (if res then T else F, regs') ∧
+        P.Reaches (encStructure a) (P.Running B) ⟨b + 1, regs₁⟩ ⟨if res then T else F, regs'⟩ ∧
         Kept B base regs regs' := by
     intro e
     induction e with
@@ -215,7 +215,7 @@ theorem correct_ex (hE : Env v a B) {Γ : List ℕ} {α : Type}
     | succ e ih' =>
       intro m regs₁ he hm hk hx hall
       have hmn : m < a.1 := by omega
-      have hr₁ : P.Reaches (encStructure a) (P.Running B) (b + 1, regs₁) (b + 2, regs₁) := by
+      have hr₁ : P.Reaches (encStructure a) (P.Running B) ⟨b + 1, regs₁⟩ ⟨b + 2, regs₁⟩ := by
         have := hk.bounded
         cp_step [hx, (hk.getD_eq 0 hbase).trans h0]
       obtain ⟨r, regs₂, hr, hreach, hk₂⟩ :=
@@ -234,8 +234,8 @@ theorem correct_ex (hE : Env v a B) {Γ : List ℕ} {α : Type}
         have hx₂ : regs₂.getD base 0 = m := by rw [hk₂.getD_eq base (by omega), hx]
         have hk₃ : Kept B base regs (regs₂.set base (m + 1)) :=
           (hk.trans (hk₂.mono (by omega))).set_right le_rfl (by have := hE.card_le; omega)
-        have hinc : P.Reaches (encStructure a) (P.Running B) (b + 2 + len φ, regs₂)
-            (b + 1, regs₂.set base (m + 1)) := by
+        have hinc : P.Reaches (encStructure a) (P.Running B) ⟨b + 2 + len φ, regs₂⟩
+            ⟨b + 1, regs₂.set base (m + 1)⟩ := by
           have := hk₂.bounded
           cp_step [hx₂]
         obtain ⟨res, regs', hres, hreach', hk'⟩ := ih' (m + 1) _ (by omega) hmn hk₃
@@ -280,8 +280,8 @@ theorem correct_op (hE : Env v a B) {Γ : List ℕ} {α : Type} (k : ℕ)
       (∀ i : Fin k, regs₁.getD (base + i) 0 = us i) →
       (∀ i : Fin k, regs₁.getD (base + k + i) 0 = ys i) →
       ∃ (res : Bool) (regs' : List ℕ), (res = true ↔ E us ys) ∧
-        P.Reaches (encStructure a) (P.Running B) (b + 2 * k + 6, regs₁)
-          (if res then b + 2 * k + 6 + code.length else b + 2 * k + 9 + code.length, regs') ∧
+        P.Reaches (encStructure a) (P.Running B) ⟨b + 2 * k + 6, regs₁⟩
+          ⟨if res then b + 2 * k + 6 + code.length else b + 2 * k + 9 + code.length, regs'⟩ ∧
         Kept B (base + 2 * k + 4) regs₁ regs' := by
     intro regs₁ us ys hk hu hy
     rw [hcl]

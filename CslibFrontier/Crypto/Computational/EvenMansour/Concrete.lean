@@ -87,7 +87,7 @@ budget pair `(q, p)`. -/
 /-! ### Concrete `Game.IndistinguishableWithin` SPRP security bounds -/
 
 /-- **Concrete `(q, p, ε)` SPRP security of single-key Even–Mansour**
-([DunkelmanKellerShamir2012]; [BonehShoup2023], Section 4.7): every word-oracle distinguisher
+([DunkelmanKellerShamir2012]; [BonehShoup2023], Section 4.7): every function-oracle distinguisher
 making at most `q` cipher queries and at most `p` primitive permutation queries at block length `n`
 has distinguishing advantage at most `2 * q * p / 2 ^ n`. -/
 theorem indistinguishableWithin_singleKey_callBudgets :
@@ -101,8 +101,8 @@ theorem indistinguishableWithin_singleKey_callBudgets :
     advantage_singleKeyEvenMansourWordRealGame_evenMansourWordIdealGame_le adversary n r.1 r.2 hw
 
 /-- **Concrete `(q, p, ε)` SPRP security of two-key Even–Mansour**
-([EvenMansour1997]; [BonehShoup2023], Theorem 4.14): every word-oracle distinguisher making at most
-`q` cipher queries and at most `p` primitive permutation queries at block length `n` has
+([EvenMansour1997]; [BonehShoup2023], Theorem 4.14): every function-oracle distinguisher making at
+most `q` cipher queries and at most `p` primitive permutation queries at block length `n` has
 distinguishing advantage at most `2 * q * p / 2 ^ n`. -/
 theorem indistinguishableWithin_twoKey_callBudgets :
     Game.IndistinguishableWithin

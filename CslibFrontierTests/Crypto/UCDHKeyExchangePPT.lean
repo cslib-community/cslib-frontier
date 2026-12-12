@@ -30,10 +30,12 @@ no total deterministic polynomial-time `Decoder schnorrDecodableGroups.encDesc` 
 all binary triples `(p, q, g)`. Instead, we build a concrete `DecodablePrimeOrderGroupFamily`
 `twoSchnorrGroups` restricting `schnorrDecodableGroups` to the two real prime-order Schnorr groups
 `d23 = (23, 11, 2)` and `d47 = (47, 23, 2)` while retaining `schnorrDecodableGroups`'s exact
-binary-triple descriptor encoding `encDesc`, give an explicit concrete `Decoder` for it, and also
-instantiate `dh_emulatesOn_admissible_of_ddh` parametrically over all of `schnorrDecodableGroups`
-for any supplied `descDecoder` and sampler `gen`. As usual, DDH fails on any finite/constant
-small-order setup; the `DDH` hypothesis stays explicit.
+binary-triple descriptor encoding `encDesc` and an explicit concrete `Decoder` for it. Because
+DDH fails on any finite/constant small-order setup, `twoSchnorrGroups` is used only for concrete
+PPT, wire-layout, execution, and admissibility checks without `DDH`;
+`dh_emulatesOn_admissible_of_ddh` and `dhDummyWitness_of_ddh` are instantiated parametrically over
+`schnorrDecodableGroups` and over arbitrary `DecodablePrimeOrderGroupFamily` instances for any
+supplied `descDecoder` and `gen`.
 -/
 
 section
@@ -93,6 +95,19 @@ example :
     by rw [bPort, keBackdoorPort_query]; decide⟩
   · rw [← hq0]; exact pPort.queryDecoder.decode_enc (0, .params)
   · rw [← hq1]; exact pPort.queryDecoder.decode_enc (1, .key)
+
+-- External `module` definitional unfolding of all eight exposed `DHKeyExchange.Ports` definitions,
+-- including off-image behavior of `authInputDecoder` on malformed word `[false, true]`.
+example :
+    encAuthInput (.send [true, false]) = [true, true, false] ∧
+      authInputDecoder.decode [false, true] = .send [true] ∧
+      (keGroupInputPort twoSchnorrGroups twoDescDecoder).query .key = [true] ∧
+      authInputPort.queryDecoder = authInputDecoder ∧
+      duplexPartyPort = WordPort.party authInputPort ∧
+      duplexBackdoorPort.query (.release 1) = [true, true, false, true] ∧
+      (dhRawNetPort twoSchnorrGroups twoDescDecoder).query (.inl ()) = [false] ∧
+      (keBackdoorPort twoSchnorrGroups twoDescDecoder).query (.deliver 1) = [true, false, true] :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ### Non-vacuity discharges, concrete execution, and headline theorem instantiations -/
 
@@ -292,36 +307,12 @@ example :
   · simpa using eval_exec_dhReal_params47 passiveAdv 0 [] PUnit.unit rfl
   · simpa using eval_exec_dhReal_params47 passiveAdv 1 [] PUnit.unit rfl
 
--- Verify `isPPT_compSim_dhSim`, eligibility, and `dh_emulatesOn_admissible_of_ddh` for the
--- non-dummy adversary (`boolPort`).
+-- Verify `isPPT_compSim_dhSim` and eligibility for the non-dummy adversary (`boolPort`).
 example : (compSim (dhSim twoSchnorrGroups) passiveAdv).IsPPT iPort boolPort :=
   isPPT_compSim_dhSim twoSchnorrGroups twoDescDecoder passiveAdv_admissible
 
 example : (dhSource twoSchnorrGroups twoDescDecoder boolPort).Eligible boolPort passiveAdv :=
   ⟨⟨passiveAdv_admissible.steady.choose⟩, passiveAdv_admissible⟩
-
-example (hddh : twoSchnorrGroups.toPrimeOrderGroupFamily.DDH (fun n => (sampleTwoGen n).eval)) :
-    Computational.EmulatesOn pPort boolPort
-      (dhSource twoSchnorrGroups twoDescDecoder boolPort)
-      (dhTarget twoSchnorrGroups twoDescDecoder Bool Bool)
-      (dhReal twoSchnorrGroups sampleTwoGen) (fkeGroup twoSchnorrGroups sampleTwoGen).toProtocol :=
-  dh_emulatesOn_admissible_of_ddh twoSchnorrGroups twoDescDecoder sampleTwoGen boolPort hddh
-
--- Instantiate `dh_emulatesOn_admissible_of_ddh` and `dhDummyWitness_of_ddh` on `twoSchnorrGroups`.
-example (hddh : twoSchnorrGroups.toPrimeOrderGroupFamily.DDH (fun n => (sampleTwoGen n).eval)) :
-    Computational.EmulatesOn pPort rPort
-      (dhSource twoSchnorrGroups twoDescDecoder rPort)
-      (dhTarget twoSchnorrGroups twoDescDecoder DhRealQ (DhRealR twoSchnorrGroups))
-      (dhReal twoSchnorrGroups sampleTwoGen) (fkeGroup twoSchnorrGroups sampleTwoGen).toProtocol :=
-  dh_emulatesOn_admissible_of_ddh twoSchnorrGroups twoDescDecoder sampleTwoGen rPort hddh
-
-example (hddh : twoSchnorrGroups.toPrimeOrderGroupFamily.DDH (fun n => (sampleTwoGen n).eval)) :
-    Computational.Witness pPort rPort
-      (dhSource twoSchnorrGroups twoDescDecoder rPort)
-      (dhTarget twoSchnorrGroups twoDescDecoder DhRealQ (DhRealR twoSchnorrGroups))
-      (dhReal twoSchnorrGroups sampleTwoGen) (fkeGroup twoSchnorrGroups sampleTwoGen).toProtocol
-      (dummyAdversary 2 DhRealQ (DhRealR twoSchnorrGroups)) (dhSim twoSchnorrGroups) :=
-  dhDummyWitness_of_ddh twoSchnorrGroups twoDescDecoder sampleTwoGen hddh
 
 -- Parametric instantiation over full `schnorrDecodableGroups` for any `descDecoder` and `gen`.
 example (descDecoder : Decoder schnorrDecodableGroups.encDesc)
@@ -337,10 +328,9 @@ example (descDecoder : Decoder schnorrDecodableGroups.encDesc)
   dh_emulatesOn_admissible_of_ddh schnorrDecodableGroups descDecoder gen
     (dhRealNetPort schnorrDecodableGroups descDecoder) hddh
 
-/-- Public module-export check confirming `dh_emulatesOn_admissible_of_ddh` and
-`dhDummyWitness_of_ddh` are usable through ordinary `module` imports without exposing test-only
-fixtures such as `d47` or `SchnorrGroup.Decodable`. -/
-theorem dh_module_export_check (F : DecodablePrimeOrderGroupFamily)
+-- Parametric ordinary-`module` instantiation of `dh_emulatesOn_admissible_of_ddh` and
+-- `dhDummyWitness_of_ddh` over an arbitrary `DecodablePrimeOrderGroupFamily` `F`.
+example (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (gen : ℕ → ProbComp F.Desc)
     (hddh : F.toPrimeOrderGroupFamily.DDH (fun n => (gen n).eval)) :
     Computational.EmulatesOn (keGroupPartyPort F descDecoder) (dhRealNetPort F descDecoder)
@@ -388,25 +378,64 @@ private noncomputable abbrev bPort :=
 
 -- Multi-session non-interference: updating distinct `Bool` sessions keeps each session's
 -- `KeState` and `DhSessionState` isolated via `assocGet_assocSet`.
-example (s0 s1 : DhSessionState) (h01 : s0 ≠ s1) :
+example (s0 s1 : DhSessionState) (h01 : s0 ≠ s1) (k0 k1 : KeState) (hk01 : k0 ≠ k1) :
     let m := assocSet (assocSet ([] : List (Bool × DhSessionState)) false s0) true s1
-    assocGet m false = some s0 ∧ assocGet m true = some s1 ∧
-      (assocGet m false ≠ assocGet m true) := by
-  intro m
-  have hfalse : assocGet m false = some s0 := rfl
-  have htrue : assocGet m true = some s1 := rfl
-  exact ⟨hfalse, htrue, by rw [hfalse, htrue]; exact fun h => h01 (Option.some.inj h)⟩
+    let mk := assocSet (assocSet ([] : List (Bool × KeState)) false k0) true k1
+    assocGet m false = some s0 ∧ assocGet m true = some s1 ∧ assocGet m false ≠ assocGet m true ∧
+      assocGet mk false = some k0 ∧ assocGet mk true = some k1 ∧
+      assocGet mk false ≠ assocGet mk true := by
+  intro m mk
+  have hfalse : assocGet m false = some s0 := by
+    dsimp only [m]
+    rw [assocGet_assocSet_ne _ (by decide : false ≠ true), assocGet_assocSet_self]
+  have htrue : assocGet m true = some s1 := assocGet_assocSet_self ..
+  have hkfalse : assocGet mk false = some k0 := by
+    dsimp only [mk]
+    rw [assocGet_assocSet_ne _ (by decide : false ≠ true), assocGet_assocSet_self]
+  have hktrue : assocGet mk true = some k1 := assocGet_assocSet_self ..
+  exact ⟨hfalse, htrue, fun h => h01 (Option.some.inj (hfalse.symm.trans (h.trans htrue))),
+    hkfalse, hktrue, fun h => hk01 (Option.some.inj (hkfalse.symm.trans (h.trans hktrue)))⟩
 
--- Concrete multi-session wire-layout and decoder roundtrip checks over `SID := Bool`.
+-- Concrete multi-session wire-layout and explicit bitstring decoder checks over `SID := Bool`.
 example :
-    pPort.queryDecoder.decode (pPort.query (0, ⟨false, .params⟩)) = (0, ⟨false, .params⟩) ∧
-      pPort.queryDecoder.decode (pPort.query (1, ⟨true, .key⟩)) = (1, ⟨true, .key⟩) ∧
-      bPort.queryDecoder.decode (bPort.query (.inl ())) = .inl () ∧
-      bPort.queryDecoder.decode (bPort.query (.inr ⟨true, .status⟩)) = .inr ⟨true, .status⟩ ∧
-      rPort.queryDecoder.decode (rPort.query (.inr (.inl ()))) = .inr (.inl ()) :=
-  ⟨pPort.queryDecoder.decode_enc _, pPort.queryDecoder.decode_enc _,
-    bPort.queryDecoder.decode_enc _, bPort.queryDecoder.decode_enc _,
-    rPort.queryDecoder.decode_enc _⟩
+    pPort.query (0, ⟨false, .params⟩) = [false, true, false, false, false] ∧
+      pPort.query (1, ⟨true, .key⟩) = [true, true, false, true, true, false, true] ∧
+      bPort.query (.inl ()) = [false] ∧
+      bPort.query (.inr ⟨true, .status⟩) = [true, true, true, false, false] ∧
+      rPort.query (.inr (.inl ())) = [true, false] ∧
+      pPort.queryDecoder.decode [false, true, false, false, false] = (0, ⟨false, .params⟩) ∧
+      pPort.queryDecoder.decode [true, true, false, true, true, false, true] = (1, ⟨true, .key⟩) ∧
+      bPort.queryDecoder.decode [false] = .inl () ∧
+      bPort.queryDecoder.decode [true, true, true, false, false] = .inr ⟨true, .status⟩ ∧
+      rPort.queryDecoder.decode [true, false] = .inr (.inl ()) := by
+  have hp0 : pPort.query (0, ⟨false, .params⟩) = [false, true, false, false, false] := by
+    simp only [pPort, keGroupMultiPartyPort, WordPort.party, keGroupMultiInputPort_query,
+      keGroupInputPort]
+    decide
+  have hp1 : pPort.query (1, ⟨true, .key⟩) = [true, true, false, true, true, false, true] := by
+    simp only [pPort, keGroupMultiPartyPort, WordPort.party, keGroupMultiInputPort_query,
+      keGroupInputPort]
+    decide
+  have hb0 : bPort.query (.inl ()) = [false] := by
+    simp only [bPort, keMultiBackdoorPort_query]
+    decide
+  have hb1 : bPort.query (.inr ⟨true, .status⟩) = [true, true, true, false, false] := by
+    simp only [bPort, keMultiBackdoorPort_query]
+    decide
+  have hr0 : rPort.query (.inr (.inl ())) = [true, false] := by
+    simp only [rPort, dhMultiRealNetPort, WordPort.sum, encSum_inr, dhMultiRawNetPort_query]
+    decide
+  refine ⟨hp0, hp1, hb0, hb1, hr0, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [← hp0]
+    exact pPort.queryDecoder.decode_enc _
+  · rw [← hp1]
+    exact pPort.queryDecoder.decode_enc _
+  · rw [← hb0]
+    exact bPort.queryDecoder.decode_enc _
+  · rw [← hb1]
+    exact bPort.queryDecoder.decode_enc _
+  · rw [← hr0]
+    exact rPort.queryDecoder.decode_enc _
 
 /-! ### Sampler and concrete execution checks -/
 

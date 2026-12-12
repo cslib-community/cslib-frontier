@@ -2394,7 +2394,8 @@ private theorem smoothFiber_linearIndependent {K : Type*} [Field K] {n D : ℕ}
       MvPolynomial.eval (pts a₀) (h a) •
         aeval (fun i => homogeneousComponent 1 (τ (q i))) (homogeneousComponent k_min (Q a)) := by
     have hlow := homogeneousComponent_aeval_lower (fun i => τ (q i)) hq_zero (Q a) k_min (hk_le a)
-    rw [MvPolynomial.homogeneousComponent_mul hlow.1 (τ (h a)), MvPolynomial.coeff_zero_shift,
+    rw [Cslib.ForMathlib.MvPolynomial.homogeneousComponent_mul hlow.1 (τ (h a)),
+      MvPolynomial.coeff_zero_shift,
       hlow.2]
   simp_rw [hterm, h, lagrangeSeparator_eval] at hhom_k
   rw [Finset.sum_eq_single a₀] at hhom_k

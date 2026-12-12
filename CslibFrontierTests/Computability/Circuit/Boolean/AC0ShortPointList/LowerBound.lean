@@ -10,13 +10,15 @@ module
 import CslibFrontier.Init
 import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.Decomposition
 import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.LowerBound
+import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.MassTransfer
 
 /-!
-# Tests for `AC0ShortPointList` (LowerBound, Decomposition, and TrilinearHardness)
+# Tests for `AC0ShortPointList` (LowerBound, Decomposition, TrilinearHardness, and MassTransfer)
 
 Concrete checks exercising `goldreichTal` (explicit depth-1 circuit, `n = 8` cancellations, trailing
-bits), `widthClosure` (`b = 0` boundary and CNF preservation), `trilinearSum`, `diffMult`, and
-`freeX`/`freeY`.
+bits), `widthClosure` (`b = 0` boundary and CNF preservation), `trilinearSum`, `diffMult`,
+`freeX`/`freeY`, and `cnfMass` (`b = 0` non-constant `⊤` boundary and exact `b = 1`
+evaluation).
 -/
 
 set_option linter.privateModule false
@@ -160,3 +162,54 @@ example :
   exact ⟨by decide, by decide, card_free_eq_add_freeX_freeY ρ⟩
 
 end Cslib.Tests.Circuits.Boolean.AC0ShortPointList.TrilinearHardness
+
+namespace Cslib.Tests.Circuits.Boolean.AC0ShortPointList.MassTransfer
+
+open Cslib.BitString Cslib.Circuits.Boolean.AC0ShortPointList Cslib.Logic.PL
+
+-- `b = 0` boundary: a non-constant indicator has empty width-0 CNF decomposition set and
+-- therefore `cnfMass 0 = ⊤` (not junk `0`).
+example : cnfMass 0 (fun x : BitString 1 => if x 0 then (1 : ℝ) else 0) = ⊤ := by
+  refine top_le_iff.1 (le_cnfMass fun r c J hJ hf => ?_)
+  have hconst (H : CNF (Fin 1)) (hH : ∀ cl ∈ H, cl.length ≤ 0) :
+      cnfInd H (fun _ => true) = cnfInd H (fun _ => false) := by
+    have heval : H.eval (fun _ => true) = H.eval (fun _ => false) := by
+      cases H with
+      | nil => rfl
+      | cons cl rest =>
+        have hcl : cl = [] :=
+          List.eq_nil_of_length_eq_zero (Nat.le_zero.1 (hH cl List.mem_cons_self))
+        subst hcl
+        simp [CNF.eval, Clause.eval]
+    simp [cnfInd, heval]
+  have h1 := hf (fun _ => true)
+  have h0 := hf (fun _ => false)
+  have hsum : (∑ i : Fin r, c i * cnfInd (J i) (fun _ => true)) =
+      ∑ i : Fin r, c i * cnfInd (J i) (fun _ => false) :=
+    Finset.sum_congr rfl fun i _ => by rw [hconst (J i) (hJ i)]
+  rw [hsum, ← h0] at h1
+  simp at h1
+
+-- Exact `b = 1` evaluation: a single-literal indicator has `cnfMass 1 = 1`.
+example : cnfMass 1 (fun x : BitString 1 => if x 0 then (1 : ℝ) else 0) = 1 := by
+  let H : CNF (Fin 1) := [[(0, true)]]
+  have hInd : (fun x : BitString 1 => if x 0 then (1 : ℝ) else 0) = cnfInd H := funext fun x => by
+    simp [H, cnfInd, CNF.eval, Clause.eval, Literal.eval]
+  refine le_antisymm ?_ ?_
+  · rw [hInd]
+    exact cnfMass_widthCNF_le_one fun cl hcl => by
+      rw [List.mem_singleton.1 hcl]
+      simp
+  · refine le_cnfMass fun r c J _ hf => ?_
+    rw [← ENNReal.ofReal_one]
+    refine ENNReal.ofReal_le_ofReal ?_
+    have h1 : (1 : ℝ) = ∑ i : Fin r, c i * cnfInd (J i) (fun _ => true) := by
+      simpa using hf (fun _ => true)
+    calc (1 : ℝ) = ∑ i : Fin r, c i * cnfInd (J i) (fun _ => true) := h1
+      _ ≤ ∑ i : Fin r, |c i| := Finset.sum_le_sum fun i _ => by
+          simp only [cnfInd]
+          split_ifs
+          · rw [mul_one]; exact le_abs_self _
+          · rw [mul_zero]; exact abs_nonneg _
+
+end Cslib.Tests.Circuits.Boolean.AC0ShortPointList.MassTransfer

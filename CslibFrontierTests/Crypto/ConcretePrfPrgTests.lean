@@ -54,7 +54,7 @@ private theorem xorMaskPRF_length (key query : List Bool) (h : query.length = ke
   simp [xorMaskPRF, h]
 
 private theorem interpret_zero_pmf {α : Type}
-    (o₁ o₂ : Unit × List Bool → PMF (List Bool)) (c : WordOracleComp Unit α)
+    (o₁ o₂ : Unit × List Bool → PMF (List Bool)) (c : FunctionOracleComp Unit α)
     {r : ℕ} (hr : r = 0) (hc : c.IsQueryBounded r) :
     OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle o₁) c =
       OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle o₂) c := by
@@ -74,7 +74,7 @@ private theorem interpret_zero_pmf {α : Type}
 private theorem interpret_zero_state_pmf {σ α : Type}
     (o₁ : Unit × List Bool → StateT σ PMF (List Bool))
     (o₂ : Unit × List Bool → PMF (List Bool))
-    (c : WordOracleComp Unit α) {r : ℕ} (hr : r = 0) (hc : c.IsQueryBounded r) (s : σ) :
+    (c : FunctionOracleComp Unit α) {r : ℕ} (hr : r = 0) (hc : c.IsQueryBounded r) (s : σ) :
     ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k)) o₁) c).run s).map
         Prod.fst =
@@ -94,7 +94,7 @@ private theorem interpret_zero_state_pmf {σ α : Type}
       omega
 
 private theorem eval_prfReal_xorMask_eq_lazy (n : ℕ) {α : Type}
-    (prog : WordOracleComp Unit α) {r : ℕ} (hr : r ≤ 1) (hc : prog.IsQueryBounded r) :
+    (prog : FunctionOracleComp Unit α) {r : ℕ} (hr : r ≤ 1) (hc : prog.IsQueryBounded r) :
     (BitString.uniformList n).bind (fun key =>
       OracleComp.interpret
         (OracleComp.sumHandler ProbComp.unifOracle
@@ -828,7 +828,9 @@ private theorem nw_stretching_fooling_witness :
       simpa using hslack.le
   have h2 := NisanWigderson.nwGenerator_averageCaseHard_indistinguishableWithin
     (fun _ => D) (fun _ => f) (fun _ => 2000) (fun _ => (1 / 10 : ℝ≥0))
-    (fun _ _ g hg => (hf g hg).le) (fun _ _ => hneed2) (fun _ => hslack.le)
+    (fun _ _ => (Cslib.Circuits.Boolean.isAverageCaseHard_iff_of_pos (by omega)).2 fun g hg =>
+      (hf g hg).le)
+    (fun _ _ => hneed2) (fun _ => hslack.le)
   exact ⟨D, f, h1, h2⟩
 
 private theorem table_poly_lt_exp (c k : ℕ) :

@@ -614,6 +614,40 @@ private theorem exists_dense_subset_of_not_isBoundaryExpander {n r : ℕ}
   rw [hidx A hAS] at hmem
   exact Finset.mem_union_left V (mem_configVars.2 ⟨A, hAS, hmem⟩)
 
+/-- Shared 5th-power tail bound for a single term of the first-moment expansion sum: for `5 * k ≤ s`
+and `0 ≤ t ≤ (1 / 2) ^ 5`, if `2 * s / n ≤ 1` and `324 ^ 5 * (2 * s / n) ^ 2 ≤ t`, then the `s`-th
+term is at most `(32 * t) ^ k * (1 / 2) ^ s`. -/
+private theorem expansion_term_le_of_pow5 {n s k : ℕ} {t : ℝ}
+    (hks : 5 * k ≤ s) (ht0 : 0 ≤ t) (ht : t ≤ (1 / 2 : ℝ) ^ 5)
+    (hq1 : 2 * (s : ℝ) / (n : ℝ) ≤ 1)
+    (hbase : (324 : ℝ) ^ 5 * (2 * (s : ℝ) / (n : ℝ)) ^ 2 ≤ t) :
+    (324 : ℝ) ^ s * (2 * (s : ℝ) / (n : ℝ)) ^ (2 * s - (8 * s - 1) / 5) ≤
+      (32 * t) ^ k * (1 / 2 : ℝ) ^ s := by
+  have hshift : (32 * t) ^ k * (1 / 2 : ℝ) ^ s = t ^ k * (1 / 2 : ℝ) ^ (s - 5 * k) := by
+    have hpow : (1 / 2 : ℝ) ^ s = (1 / 2 : ℝ) ^ (5 * k) * (1 / 2 : ℝ) ^ (s - 5 * k) := by
+      rw [← pow_add, Nat.add_sub_of_le hks]
+    have h32 : (32 : ℝ) ^ k * (1 / 2 : ℝ) ^ (5 * k) = 1 := by
+      rw [pow_mul, ← mul_pow]
+      norm_num
+    rw [mul_pow, hpow]
+    linear_combination t ^ k * (1 / 2 : ℝ) ^ (s - 5 * k) * h32
+  rw [hshift]
+  refine (pow_le_pow_iff_left₀ (by positivity) (by positivity) (by decide : 5 ≠ 0)).1 ?_
+  have hexp5 : 2 * s ≤ 5 * (2 * s - (8 * s - 1) / 5) := by omega
+  calc ((324 : ℝ) ^ s * (2 * (s : ℝ) / n) ^ (2 * s - (8 * s - 1) / 5)) ^ 5
+      = (324 : ℝ) ^ (5 * s) * (2 * (s : ℝ) / n) ^ (5 * (2 * s - (8 * s - 1) / 5)) := by
+        rw [mul_pow, ← pow_mul, ← pow_mul, mul_comm s 5, mul_comm _ 5]
+    _ ≤ (324 : ℝ) ^ (5 * s) * (2 * (s : ℝ) / n) ^ (2 * s) :=
+        mul_le_mul_of_nonneg_left
+          (pow_le_pow_of_le_one (by positivity) hq1 hexp5) (by positivity)
+    _ = ((324 : ℝ) ^ 5 * (2 * (s : ℝ) / n) ^ 2) ^ s := by
+        rw [mul_pow, ← pow_mul, ← pow_mul]
+    _ ≤ t ^ s := pow_le_pow_left₀ (by positivity) hbase s
+    _ = t ^ (5 * k) * t ^ (s - 5 * k) := by rw [← pow_add, Nat.add_sub_of_le hks]
+    _ ≤ t ^ (5 * k) * ((1 / 2 : ℝ) ^ 5) ^ (s - 5 * k) := by gcongr
+    _ = (t ^ k * (1 / 2 : ℝ) ^ (s - 5 * k)) ^ 5 := by
+        rw [mul_pow, ← pow_mul, ← pow_mul, ← pow_mul, mul_comm k 5, mul_comm 5 (s - 5 * k)]
+
 /-- Analytic bound on the first-moment sum over `2 ≤ s ≤ n / 2 ^ 25`, splitting into
 `{2, 3, 4}`, `[5, ⌊√n⌋]`, and `[⌊√n⌋ + 1, n / 2 ^ 25]`. -/
 private theorem sum_Icc_expansion_terms_le {n : ℕ} (hn : 2 ^ 51 ≤ n) :
@@ -625,173 +659,92 @@ private theorem sum_Icc_expansion_terms_le {n : ℕ} (hn : 2 ^ 51 ≤ n) :
   let r : ℕ := n / 2 ^ 25
   let f : ℕ → ℝ := fun s => (324 : ℝ) ^ s * (2 * (s : ℝ) / (n : ℝ)) ^ (2 * s - (8 * s - 1) / 5)
   let B : ℝ := 4 * 324 ^ 5
-  have hsqrt_ge : 5 ≤ Nat.sqrt n := by
-    rw [Nat.le_sqrt]
-    omega
+  have hsqrt_ge : 5 ≤ Nat.sqrt n := Nat.le_sqrt.2 (by omega)
   have hsqrt_le_r : Nat.sqrt n ≤ r := by
-    have h1 : Nat.sqrt n * Nat.sqrt n ≤ n := Nat.sqrt_le n
-    have h2 : (2 ^ 25 + 1) * Nat.sqrt n ≤ n := by
-      have : 2 ^ 25 + 1 ≤ Nat.sqrt n := by
-        rw [Nat.le_sqrt]
-        omega
-      nlinarith
+    have h1 : 2 ^ 25 + 1 ≤ Nat.sqrt n := Nat.le_sqrt.2 (by omega)
+    have h2 : (2 ^ 25 + 1) * Nat.sqrt n ≤ n := by nlinarith [Nat.sqrt_le n]
     omega
-  have hpart : Finset.Icc 2 r ⊆
-      ({2, 3, 4} : Finset ℕ) ∪ Finset.Icc 5 (Nat.sqrt n) ∪ Finset.Icc (Nat.sqrt n + 1) r := by
-    intro s hs
-    simp only [Finset.mem_Icc, Finset.mem_union, Finset.mem_insert, Finset.mem_singleton] at hs ⊢
-    omega
-  have hsum_split : ∑ s ∈ Finset.Icc 2 r, f s ≤
-      (f 2 + f 3 + f 4) +
-        (∑ s ∈ Finset.Icc 5 (Nat.sqrt n), f s) +
+  have hsplit : ∑ s ∈ Finset.Icc 2 r, f s =
+      (f 2 + f 3 + f 4) + (∑ s ∈ Finset.Icc 5 (Nat.sqrt n), f s) +
         (∑ s ∈ Finset.Icc (Nat.sqrt n + 1) r, f s) := by
-    have hle1 : ∑ s ∈ Finset.Icc 2 r, f s ≤
-        ∑ s ∈ ({2, 3, 4} : Finset ℕ) ∪ Finset.Icc 5 (Nat.sqrt n) ∪
-          Finset.Icc (Nat.sqrt n + 1) r, f s :=
-      Finset.sum_le_sum_of_subset_of_nonneg hpart fun s _ _ => by
-        dsimp only [f]
-        positivity
-    have hd1 : Disjoint (({2, 3, 4} : Finset ℕ) ∪ Finset.Icc 5 (Nat.sqrt n))
-        (Finset.Icc (Nat.sqrt n + 1) r) := Finset.disjoint_left.2 fun s hs1 hs2 => by
-      simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_singleton,
-        Finset.mem_Icc] at hs1 hs2
-      omega
-    have hd2 : Disjoint ({2, 3, 4} : Finset ℕ) (Finset.Icc 5 (Nat.sqrt n)) :=
-      Finset.disjoint_left.2 fun s hs1 hs2 => by
-        simp only [Finset.mem_insert, Finset.mem_singleton, Finset.mem_Icc] at hs1 hs2
-        omega
-    rw [Finset.sum_union hd1, Finset.sum_union hd2] at hle1
-    have h234 : ∑ s ∈ ({2, 3, 4} : Finset ℕ), f s = f 2 + f 3 + f 4 := by
-      simp [add_assoc]
-    linarith
-  have hf2 : f 2 ≤ (324 ^ 2 * 4 : ℝ) / (n : ℝ) := by
+    rw [← Finset.Ico_succ_right_eq_Icc 2 r, ← Finset.Ico_succ_right_eq_Icc 5 (Nat.sqrt n),
+      ← Finset.Ico_succ_right_eq_Icc (Nat.sqrt n + 1) r, Order.succ_eq_add_one,
+      Order.succ_eq_add_one,
+      ← Finset.sum_Ico_consecutive f (by omega : 2 ≤ 5) (by omega : 5 ≤ r + 1),
+      ← Finset.sum_Ico_consecutive f (by omega : 5 ≤ Nat.sqrt n + 1) (by omega),
+      show Finset.Ico 2 5 = {2, 3, 4} by decide]
+    simp [add_assoc]
+  have hdiv_sq (c : ℝ) : (c / (n : ℝ)) ^ 2 ≤ c ^ 2 / (n : ℝ) := by
+    rw [div_pow, div_le_div_iff₀ (pow_pos hn_pos 2) hn_pos]
+    exact mul_le_mul_of_nonneg_left (by cast_nlinarith [show 1 ≤ n by omega]) (sq_nonneg c)
+  have hf2 : f 2 = (324 ^ 2 * 4 : ℝ) / (n : ℝ) := by
     dsimp only [f]
     norm_num
-    ring_nf
-    exact le_rfl
-  have hf_exp2 : ∀ s : ℕ, 2 * s - (8 * s - 1) / 5 = 2 →
-      f s ≤ (324 : ℝ) ^ s * (2 * (s : ℝ)) ^ 2 / (n : ℝ) := fun s hs => by
-    dsimp only [f]
-    rw [hs]
-    have h1 : (2 * (s : ℝ) / (n : ℝ)) ^ 2 ≤ (2 * (s : ℝ)) ^ 2 / (n : ℝ) := by
-      rw [div_pow, div_le_div_iff₀ (pow_pos hn_pos 2) hn_pos]
-      exact mul_le_mul_of_nonneg_left (by cast_nlinarith [show 1 ≤ n by omega]) (sq_nonneg _)
-    calc (324 : ℝ) ^ s * (2 * (s : ℝ) / (n : ℝ)) ^ 2
-        ≤ (324 : ℝ) ^ s * ((2 * (s : ℝ)) ^ 2 / (n : ℝ)) :=
-          mul_le_mul_of_nonneg_left h1 (by positivity)
-      _ = (324 : ℝ) ^ s * (2 * (s : ℝ)) ^ 2 / (n : ℝ) := by ring
+    ring
   have hf3 : f 3 ≤ (324 ^ 3 * 36 : ℝ) / (n : ℝ) := by
-    simpa only [Nat.cast_ofNat] using (hf_exp2 3 (by decide)).trans_eq (by ring)
+    dsimp only [f]
+    norm_num
+    exact (mul_le_mul_of_nonneg_left (hdiv_sq 6) (by positivity)).trans_eq (by ring)
   have hf4 : f 4 ≤ (324 ^ 4 * 64 : ℝ) / (n : ℝ) := by
-    simpa only [Nat.cast_ofNat] using (hf_exp2 4 (by decide)).trans_eq (by ring)
-  have hf_pow5 : ∀ s : ℕ, 2 * (s : ℝ) / (n : ℝ) ≤ 1 →
-      (f s) ^ 5 ≤ ((324 : ℝ) ^ 5 * (2 * (s : ℝ) / (n : ℝ)) ^ 2) ^ s := fun s hq1 => by
-    have hexp5 : 2 * s ≤ 5 * (2 * s - (8 * s - 1) / 5) := by omega
-    calc (f s) ^ 5
-        = (324 : ℝ) ^ (5 * s) * (2 * (s : ℝ) / (n : ℝ)) ^ (5 * (2 * s - (8 * s - 1) / 5)) := by
-          dsimp only [f]
-          rw [mul_pow, ← pow_mul, ← pow_mul, mul_comm s 5, mul_comm _ 5]
-      _ ≤ (324 : ℝ) ^ (5 * s) * (2 * (s : ℝ) / (n : ℝ)) ^ (2 * s) :=
-          mul_le_mul_of_nonneg_left
-            (pow_le_pow_of_le_one (by positivity) hq1 hexp5) (by positivity)
-      _ = ((324 : ℝ) ^ 5 * (2 * (s : ℝ) / (n : ℝ)) ^ 2) ^ s := by
-          rw [mul_pow, ← pow_mul, ← pow_mul]
+    dsimp only [f]
+    norm_num
+    exact (mul_le_mul_of_nonneg_left (hdiv_sq 8) (by positivity)).trans_eq (by ring)
   have hmid : ∑ s ∈ Finset.Icc 5 (Nat.sqrt n), f s ≤ (8 * 324 ^ 5 : ℝ) / (n : ℝ) := by
+    have hBn : B / (n : ℝ) ≤ (1 / 2 : ℝ) ^ 5 := by
+      dsimp only [B]
+      rw [div_le_iff₀ hn_pos]
+      norm_num
+      cast_linarith
     have hterm : ∀ s ∈ Finset.Icc 5 (Nat.sqrt n),
-        f s ≤ (32 * (B / (n : ℝ))) * (1 / 2 : ℝ) ^ s := by
-      intro s hs
+        f s ≤ (32 * (B / (n : ℝ))) * (1 / 2 : ℝ) ^ s := fun s hs => by
       simp only [Finset.mem_Icc] at hs
-      have hq1 : 2 * (s : ℝ) / (n : ℝ) ≤ 1 :=
-        (div_le_one hn_pos).mpr (by cast_linarith [show 2 * s ≤ n by omega])
-      have hsq : (2 * (s : ℝ) / (n : ℝ)) ^ 2 ≤ 4 / (n : ℝ) := by
-        have hs2 : s ^ 2 ≤ n := by
-          calc s ^ 2 = s * s := sq s
-            _ ≤ Nat.sqrt n * Nat.sqrt n := Nat.mul_le_mul hs.2 hs.2
-            _ ≤ n := Nat.sqrt_le n
+      have hq1 : 2 * (s : ℝ) / n ≤ 1 :=
+        (div_le_one hn_pos).2 (by cast_linarith [show 2 * s ≤ n by omega])
+      have hsq : (2 * (s : ℝ) / n) ^ 2 ≤ 4 / (n : ℝ) := by
+        have hs2 : s ^ 2 ≤ n := (sq s ▸ Nat.mul_le_mul hs.2 hs.2).trans (Nat.sqrt_le n)
         rw [div_pow, div_le_div_iff₀ (pow_pos hn_pos 2) hn_pos]
         cast_nlinarith
-      have hBn : B / (n : ℝ) ≤ (1 / 2 : ℝ) ^ 5 := by
-        dsimp only [B]
-        rw [div_le_iff₀ hn_pos]
-        norm_num
-        cast_linarith
-      have h5 : (f s) ^ 5 ≤ ((32 * (B / (n : ℝ))) * (1 / 2 : ℝ) ^ s) ^ 5 := by
-        have hshift : (32 : ℝ) * (1 / 2 : ℝ) ^ s = (1 / 2 : ℝ) ^ (s - 5) := by
-          have hpow : (1 / 2 : ℝ) ^ s = (1 / 2 : ℝ) ^ 5 * (1 / 2 : ℝ) ^ (s - 5) := by
-            rw [← pow_add, Nat.add_sub_of_le hs.1]
-          rw [hpow]
-          ring
-        have hrew : (32 * (B / (n : ℝ))) * (1 / 2 : ℝ) ^ s =
-            (B / (n : ℝ)) * (1 / 2 : ℝ) ^ (s - 5) := by
-          rw [← hshift]
-          ring
-        rw [hrew]
-        calc (f s) ^ 5
-            ≤ ((324 : ℝ) ^ 5 * (2 * (s : ℝ) / (n : ℝ)) ^ 2) ^ s := hf_pow5 s hq1
-          _ ≤ ((324 : ℝ) ^ 5 * (4 / (n : ℝ))) ^ s :=
-              pow_le_pow_left₀ (by positivity)
-                (mul_le_mul_of_nonneg_left hsq (by positivity)) s
-          _ = (B / (n : ℝ)) ^ s := by
-              dsimp only [B]
-              ring_nf
-          _ = (B / (n : ℝ)) ^ 5 * (B / (n : ℝ)) ^ (s - 5) := by
-              rw [← pow_add, Nat.add_sub_of_le hs.1]
-          _ ≤ (B / (n : ℝ)) ^ 5 * ((1 / 2 : ℝ) ^ 5) ^ (s - 5) :=
-              mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hBn _) (by positivity)
-          _ = ((B / (n : ℝ)) * (1 / 2 : ℝ) ^ (s - 5)) ^ 5 := by
-              rw [mul_pow, ← pow_mul, ← pow_mul, mul_comm 5 (s - 5)]
-      exact (pow_le_pow_iff_left₀ (by dsimp only [f]; positivity) (by positivity)
-        (by decide : 5 ≠ 0)).1 h5
+      have hbase : (324 : ℝ) ^ 5 * (2 * (s : ℝ) / n) ^ 2 ≤ B / n :=
+        (mul_le_mul_of_nonneg_left hsq (by positivity)).trans_eq (by dsimp only [B]; ring)
+      simpa only [pow_one] using
+        expansion_term_le_of_pow5 (k := 1) (by omega) (by positivity) hBn hq1 hbase
     calc ∑ s ∈ Finset.Icc 5 (Nat.sqrt n), f s
         ≤ ∑ s ∈ Finset.Icc 5 (Nat.sqrt n), (32 * (B / (n : ℝ))) * (1 / 2 : ℝ) ^ s :=
           Finset.sum_le_sum hterm
-      _ = (32 * (B / (n : ℝ))) * ∑ s ∈ Finset.Icc 5 (Nat.sqrt n), (1 / 2 : ℝ) ^ s := by
-          rw [← Finset.mul_sum]
+      _ = (32 * (B / (n : ℝ))) * ∑ s ∈ Finset.Icc 5 (Nat.sqrt n), (1 / 2 : ℝ) ^ s :=
+          (Finset.mul_sum ..).symm
       _ ≤ (32 * (B / (n : ℝ))) * (2 * (1 / 2 : ℝ) ^ 5) :=
           mul_le_mul_of_nonneg_left (sum_Icc_half_pow_le 5 (Nat.sqrt n)) (by positivity)
       _ = (8 * 324 ^ 5 : ℝ) / (n : ℝ) := by
           dsimp only [B]
           ring
   have htail : ∑ s ∈ Finset.Icc (Nat.sqrt n + 1) r, f s ≤ (1 / 2 : ℝ) ^ Nat.sqrt n := by
-    have hterm : ∀ s ∈ Finset.Icc (Nat.sqrt n + 1) r, f s ≤ (1 / 2 : ℝ) ^ s := by
-      intro s hs
+    have hterm : ∀ s ∈ Finset.Icc (Nat.sqrt n + 1) r, f s ≤ (1 / 2 : ℝ) ^ s := fun s hs => by
       simp only [Finset.mem_Icc] at hs
-      have hq : 2 * (s : ℝ) / (n : ℝ) ≤ 1 / (2 ^ 24 : ℝ) := by
+      have hq : 2 * (s : ℝ) / n ≤ 1 / (2 ^ 24 : ℝ) := by
         rw [div_le_div_iff₀ hn_pos (by positivity)]
         have h2s : 2 * s * 2 ^ 24 ≤ n := by
-          have h1 : s * 2 ^ 25 ≤ n := by
-            calc s * 2 ^ 25 ≤ r * 2 ^ 25 := Nat.mul_le_mul_right _ hs.2
-              _ ≤ n := Nat.div_mul_le_self n (2 ^ 25)
-          have h2 : 2 * s * 2 ^ 24 = s * 2 ^ 25 := by ring
-          linarith
+          have h1 : s * 2 ^ 25 ≤ n := (Nat.mul_le_mul_right _ hs.2).trans (Nat.div_mul_le_self n _)
+          linarith [show 2 * s * 2 ^ 24 = s * 2 ^ 25 by ring]
         cast_linarith
-      have hq1 : 2 * (s : ℝ) / (n : ℝ) ≤ 1 := hq.trans (by norm_num)
-      have hbase : (324 : ℝ) ^ 5 * (2 * (s : ℝ) / (n : ℝ)) ^ 2 ≤ (1 / 2 : ℝ) ^ 5 := by
-        calc (324 : ℝ) ^ 5 * (2 * (s : ℝ) / (n : ℝ)) ^ 2
-            ≤ (324 : ℝ) ^ 5 * (1 / (2 ^ 24 : ℝ)) ^ 2 :=
-              mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hq 2) (by positivity)
-          _ ≤ (1 / 2 : ℝ) ^ 5 := by norm_num
-      have h5 : (f s) ^ 5 ≤ ((1 / 2 : ℝ) ^ s) ^ 5 := by
-        calc (f s) ^ 5
-            ≤ ((324 : ℝ) ^ 5 * (2 * (s : ℝ) / (n : ℝ)) ^ 2) ^ s := hf_pow5 s hq1
-          _ ≤ ((1 / 2 : ℝ) ^ 5) ^ s := pow_le_pow_left₀ (by positivity) hbase s
-          _ = ((1 / 2 : ℝ) ^ s) ^ 5 := by rw [← pow_mul, ← pow_mul, mul_comm 5 s]
-      exact (pow_le_pow_iff_left₀ (by dsimp only [f]; positivity) (by positivity)
-        (by decide : 5 ≠ 0)).1 h5
+      have hbase : (324 : ℝ) ^ 5 * (2 * (s : ℝ) / n) ^ 2 ≤ (1 / 2 : ℝ) ^ 5 :=
+        (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hq 2)
+          (by positivity)).trans (by norm_num)
+      simpa only [pow_zero, one_mul] using
+        expansion_term_le_of_pow5 (k := 0) (by omega) (by positivity) le_rfl
+          (hq.trans (by norm_num)) hbase
     calc ∑ s ∈ Finset.Icc (Nat.sqrt n + 1) r, f s
         ≤ ∑ s ∈ Finset.Icc (Nat.sqrt n + 1) r, (1 / 2 : ℝ) ^ s := Finset.sum_le_sum hterm
       _ ≤ 2 * (1 / 2 : ℝ) ^ (Nat.sqrt n + 1) := sum_Icc_half_pow_le _ _
       _ = (1 / 2 : ℝ) ^ Nat.sqrt n := by
           rw [pow_succ']
           ring
-  calc ∑ s ∈ Finset.Icc 2 r, f s
-      ≤ (f 2 + f 3 + f 4) +
-          (∑ s ∈ Finset.Icc 5 (Nat.sqrt n), f s) +
-          (∑ s ∈ Finset.Icc (Nat.sqrt n + 1) r, f s) := hsum_split
-    _ ≤ ((324 ^ 2 * 4 : ℝ) / n + (324 ^ 3 * 36 : ℝ) / n + (324 ^ 4 * 64 : ℝ) / n) +
-          (8 * 324 ^ 5 : ℝ) / n + (1 / 2 : ℝ) ^ Nat.sqrt n := by linarith
-    _ = (324 ^ 2 * 4 + 324 ^ 3 * 36 + 324 ^ 4 * 64 + 8 * 324 ^ 5 : ℝ) / (n : ℝ) +
-          (1 / 2 : ℝ) ^ Nat.sqrt n := by ring
+  have hrew : (324 ^ 2 * 4 : ℝ) / n + (324 ^ 3 * 36 : ℝ) / n + (324 ^ 4 * 64 : ℝ) / n +
+      (8 * 324 ^ 5 : ℝ) / n =
+      (324 ^ 2 * 4 + 324 ^ 3 * 36 + 324 ^ 4 * 64 + 8 * 324 ^ 5 : ℝ) / (n : ℝ) := by
+    ring
+  change ∑ s ∈ Finset.Icc 2 r, f s ≤ _
+  linarith [hsplit, hf2, hf3, hf4, hmid, htail, hrew]
 
 /-- **First-moment boundary-expansion theorem for random `3`-CNFs**:
 for `n ≥ 2 ^ 51`, a random `6n`-clause exact `3`-CNF fails to be an

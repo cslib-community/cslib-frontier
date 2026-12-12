@@ -38,7 +38,7 @@ This module supplies the reusable building blocks for the single-challenge 1CCA 
 * `Cslib.Crypto.Protocols.UC.SplitP1State`, `Cslib.Crypto.Protocols.UC.SplitP2State`,
   `Cslib.Crypto.Protocols.UC.splitFullOracle`, `Cslib.Crypto.Protocols.UC.splitP1Oracle`,
   `Cslib.Crypto.Protocols.UC.splitP2Oracle`, `Cslib.Crypto.Protocols.UC.runSplit`: two-phase
-  prefix-replay state and semantic oracles on a deterministic word-oracle tree.
+  prefix-replay state and semantic oracles on a deterministic function-oracle tree.
 
 ## Main results
 
@@ -58,7 +58,7 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Probability Turing.MultiTapeTM
 
-/-! ### Generic two-phase prefix replay on deterministic word-oracle trees -/
+/-! ### Generic two-phase prefix replay on deterministic function-oracle trees -/
 
 /-- Phase-1 prefix-logging state for deterministic-tree replay (fields in serialized wire order).
 Once `challenge = some m`, both `core` and `revLog` stay frozen, so the pre-trigger state is
@@ -86,7 +86,7 @@ section GenericReplay
 
 variable {Q S M α : Type}
 
-/-- Full single-pass stateful word oracle with a single trigger handler `chal` / `inject`. -/
+/-- Full single-pass stateful function oracle with a single trigger handler `chal` / `inject`. -/
 @[expose] noncomputable def splitFullOracle (chal : M → PMF (List Bool))
     (step : Q → S → PMF (List Bool × S)) (trig : Q → S → Option M)
     (inject : Q → S → M → List Bool → List Bool × S) (q : Q) : StateT S PMF (List Bool) :=
@@ -95,7 +95,7 @@ variable {Q S M α : Type}
     | some m => (chal m).map (inject q s m)
     | none => step q s
 
-/-- Phase-1 stateful word oracle that logs replies in reverse and freezes upon `trig`. -/
+/-- Phase-1 stateful function oracle that logs replies in reverse and freezes upon `trig`. -/
 @[expose] noncomputable def splitP1Oracle (step : Q → S → PMF (List Bool × S))
     (trig : Q → S → Option M) (q : Q) : StateT (SplitP1State S M) PMF (List Bool) :=
   fun st =>
@@ -107,8 +107,8 @@ variable {Q S M α : Type}
       | none => (step q st.core).map fun p =>
           (p.1, { st with core := p.2, revLog := p.1 :: st.revLog })
 
-/-- Phase-2 stateful word oracle that pops `replay`, injects `ct` at the first post-replay trigger
-query via `trig2`, and then delegates to `step2 ct`. -/
+/-- Phase-2 stateful function oracle that pops `replay`, injects `ct` at the first post-replay
+trigger query via `trig2`, and then delegates to `step2 ct`. -/
 @[expose] noncomputable def splitP2Oracle (step2 : List Bool → Q → S → PMF (List Bool × S))
     (trig2 : Q → S → Option M) (inject : Q → S → M → List Bool → List Bool × S)
     (ct : List Bool) (q : Q) : StateT (SplitP2State S) PMF (List Bool) :=
@@ -491,7 +491,7 @@ private theorem preKey_protocol_step (E : WordPKEScheme) (split κ : ℕ) (C : F
 
 /-- Lifting `E.keyGen κ` out of `hybridOracle` yields the pre-sampled `coreHybridOracle`. -/
 theorem eval_runWith_hybridOracle_eq_preKey (E : WordPKEScheme) (split κ : ℕ)
-    (C : Finset (Fin 2)) {α : Type} (prog : WordOracleComp pkeExecWire.Channel α) :
+    (C : Finset (Fin 2)) {α : Type} (prog : FunctionOracleComp pkeExecWire.Channel α) :
     (ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle E split κ C)) prog {}).map
         Prod.fst =
       (E.keyGen κ).eval.bind fun keys =>

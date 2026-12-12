@@ -64,7 +64,7 @@ This module completes the unsigned and signed counting oracle-lowness characteri
   for `ModPWithOracle k`, `coModPWithOracle k`, and `ParityPWithOracle` via
   `GapPWithOracle_eq_GapP_of_mem_SPP` and `mem_ModP_iff_exists_GapP`.
 
-All results use the library's strict polynomial-time adaptive word-oracle verifier model; no
+All results use the library's strict polynomial-time adaptive function-oracle verifier model; no
 nondeterministic oracle-machine counting characterization or `FP^A`-threshold `SBP` relativization
 is claimed.
 

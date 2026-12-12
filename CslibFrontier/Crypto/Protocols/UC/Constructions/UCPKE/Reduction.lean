@@ -71,7 +71,7 @@ noncomputable def hybridWordGame (E : WordPKEScheme) (C : Finset (Fin 2))
 theorem eval_runWith_hybridOracle_eq_hybridWordGame (E : WordPKEScheme) (C : Finset (Fin 2))
     (draw : ℕ → ProbComp (List Bool)) (clk : ℕ → List Bool → ℕ)
     {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control pkeExecWire.Channel)
-    (prog : ℕ × List Bool → WordOracleComp pkeExecWire.Channel Bool)
+    (prog : ℕ × List Bool → FunctionOracleComp pkeExecWire.Channel Bool)
     (hsaved : ∀ κ aux (Store : Type)
       (oracle : pkeExecWire.Channel × List Bool → StateT Store PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (encBool <$> prog (κ, aux)) s =
@@ -248,7 +248,7 @@ private theorem eval_cca2GameOn_at_eq_split (E : WordPKEScheme) (C : Finset (Fin
                       ⟨false, p.2.revLog.reverse, p.2.core⟩).map fun r => Decoder.bool.decode r.1
               else PMF.pure false := by
   have hlift {S : Type} (oExt : Unit × List Bool → StateT Unit PMF (List Bool))
-      (h : pkeExecWire.Channel × List Bool → S → WordOracleComp Unit (List Bool × S))
+      (h : pkeExecWire.Channel × List Bool → S → FunctionOracleComp Unit (List Bool × S))
       (oSim : pkeExecWire.Channel × List Bool → StateT S PMF (List Bool)) (coins inp : List Bool)
       (s : S) (hEq : ∀ q st, (ProbOracleComp.runWith oExt (h q st) ()).map Prod.fst = oSim q st) :
       ProbOracleComp.runWith oExt ((OracleComp.interpret (OracleComp.sumHandler (fun m =>

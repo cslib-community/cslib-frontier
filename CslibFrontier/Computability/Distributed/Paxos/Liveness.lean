@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Distributed.Paxos.Basic
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.Duelling
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SoleLeaderDefs
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SoleLeader
@@ -69,10 +70,14 @@ theorem motivating quorum intersection:
 
 * `Cslib.Distributed.Paxos.exists_duelling_proposers_livelock`: explicit crash-free non-terminating
   duelling-proposers execution on `Fin 3` acceptors and `Fin 2` proposers with distinct inputs.
+* `Cslib.Distributed.Paxos.paxos_liveness_to_phase2a_crashStop`: phase-1 progress using only
+  a prepare quorum to emit `Phase2a` at a fresh highest ballot.
 * `Cslib.Distributed.Paxos.paxos_liveness_from_phase2a_crashStop`: phase-2 progress using only
   an accept quorum after the proposal is sent, without requiring a live prepare quorum.
 * `Cslib.Distributed.Paxos.paxos_liveness_of_sole_leader_crashStop`: conditional crash-stop 4-phase
   learner termination step under a live sole leader at a fresh highest ballot.
+* `Cslib.Distributed.Paxos.exists_fresh_round_ballotsBelow`: fresh round witness above all ballots
+  and acceptor promises in any state with finitely many acceptors.
 * `Cslib.Distributed.Paxos.exists_sole_leader_execution_crashStop`: constructive 4-phase execution
   witness from any reachable crash-stop state (with `[Finite Acceptor]`).
 * `Cslib.Distributed.Paxos.not_synod_safe_of_disjoint_quorums`: split-brain impossibility for any

@@ -28,31 +28,38 @@ import Mathlib.Analysis.Convex.Basic
 import Mathlib.Topology.MetricSpace.Thickening
 
 /-!
-# Quantitative de la Vallée Poussin Prime Number Theorem
+# Power-Log Zero-Free Region and Stretched-Exponential PNT (Step toward de la Vallée Poussin)
 
-Self-contained elementary analytic proof of the quantitative Prime Number Theorem with
-de la Vallée Poussin-type error term, requiring neither the residue theorem, Hadamard products,
-nor the Borel–Carathéodory theorem:
+This module is an intermediate step toward the classical quantitative Prime Number Theorem of
+de la Vallée Poussin, **not** the classical `1 - c / log |t|` zero-free region or
+`O(x * exp(-c * √(log x)))` error bound (#13863). It gives a self-contained elementary analytic
+proof (requiring neither the residue theorem, Hadamard products, nor the Borel–Carathéodory
+theorem) of a weaker power-log zero-free region `σ ≥ 1 - c / (log |t|) ^ 9` and the corresponding
+stretched-exponential error term `O(x * exp(-c * (log x) ^ (1 / 10)))`, which already implies
+`|ψ(x) - x| = O(x / (log x) ^ k)` and `|θ(x) - x| = O(x / (log x) ^ k)` for every `k : ℕ`:
 
 1. **1st-order Euler–Maclaurin continuation (`0 < s.re`)**: proves the exact Euler–Maclaurin
    formulas for `riemannZeta s` and `deriv riemannZeta s` on `{s : ℂ | 0 < s.re}`, yielding
    explicit polynomial-in-`log |t|` bounds `‖riemannZeta s‖ ≤ 15 * log |t|` and
    `‖deriv riemannZeta s‖ ≤ 68 * (log |t|) ^ 2` for `|t| ≥ 3` and `1 - 1 / (2 * log |t|) ≤ σ ≤ 2`.
-2. **Zero-free region and `-ζ'/ζ` bound**: combines Mathlib's 3-4-1 trigonometric inequality
-   (`DirichletCharacter.norm_LFunction_product_ge_one`) with the mean value theorem to prove
-   non-vanishing and explicit bounds `‖riemannZeta s‖ ≥ c₃ / (log |t|) ^ 7` and
+2. **Power-log zero-free region and `-ζ'/ζ` bound**: combines Mathlib's 3-4-1 trigonometric
+   inequality (`DirichletCharacter.norm_LFunction_product_ge_one`) with the mean value theorem to
+   prove non-vanishing and explicit bounds `‖riemannZeta s‖ ≥ c₃ / (log |t|) ^ 7` and
    `‖-deriv riemannZeta s / riemannZeta s‖ ≤ C₄ * (log |t|) ^ 9` in the region
-   `σ ≥ 1 - dlvpZeroFreeConst / (log |t|) ^ 9`, `|t| ≥ 3`.
+   `σ ≥ 1 - logPowNineZeroFreeConst / (log |t|) ^ 9`, `|t| ≥ 3`.
 3. **Exact smoothed Perron/Mellin representation**: expresses `chebyshevPsi1 x - (x - 1) ^ 2 / 2`
    as a vertical line integral of `(-ζ₁'/ζ₁)(s) * x ^ (s + 1) / (s * (s + 1))` using Mathlib's
    `mellinInv_mellin_eq` and `LSeries_vonMangoldt_eq_deriv_riemannZeta_div`.
 4. **Rectangle contour shift**: applies Cauchy's theorem on `[σ_T, c] × [-T, T]` with
    `T = exp((log x) ^ (1 / 10))` to obtain
    `|chebyshevPsi1 x - x ^ 2 / 2| ≤ C * x ^ 2 * exp(-c * (log x) ^ (1 / 10))`.
-5. **Monotone unsmoothing and quantitative PNT**: recovers
+5. **Monotone unsmoothing and stretched-exponential quantitative PNT**: recovers
    `|Chebyshev.psi x - x| ≤ C * x * exp(-c * (log x) ^ (1 / 10))`,
    `|Chebyshev.theta x - x| ≤ C * x * exp(-c * (log x) ^ (1 / 10))`, and
    `∀ k : ℕ, ∃ C x₀, ∀ x ≥ x₀, |Chebyshev.theta x - x| ≤ C * x / (log x) ^ k`.
+
+The classical `1 - c / log |t|` zero-free region and `O(x * exp(-c * √(log x)))` error bound
+remain open (#13863).
 -/
 
 set_option autoImplicit false
@@ -849,27 +856,29 @@ private lemma norm_riemannZeta_one_add_le {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ �
     rw [show (1 : ℝ) + 1 / δ + 1 = (2 * δ + 1) / δ by field_simp [ne_of_gt hδ]; ring]
     exact div_le_div_of_nonneg_right (by linarith) (le_of_lt hδ))
 
-/-- Explicit de la Vallée Poussin zero-free region width constant `c₂ > 0`. -/
-@[expose] public noncomputable def dlvpZeroFreeConst : ℝ :=
+/-- Explicit width constant `c₂ > 0` for the `(log |t|) ^ (-9)` zero-free region (a weaker
+power-log step toward the classical `1 - c / log |t|` de la Vallée Poussin zero-free region;
+#13863). -/
+@[expose] public noncomputable def logPowNineZeroFreeConst : ℝ :=
   min (1 / 2) (((810 : ℝ) ^ (-(1 / 4 : ℝ)) / (4 * 68)) ^ 4)
 
-/-- `dlvpZeroFreeConst` is strictly positive. -/
-public theorem dlvpZeroFreeConst_pos : 0 < dlvpZeroFreeConst :=
+/-- `logPowNineZeroFreeConst` is strictly positive. -/
+public theorem logPowNineZeroFreeConst_pos : 0 < logPowNineZeroFreeConst :=
   lt_min (by norm_num)
     (pow_pos (div_pos (Real.rpow_pos_of_pos (by norm_num) _) (by norm_num)) 4)
 
-private lemma dlvpZeroFreeConst_rpow_quarter_le :
-    dlvpZeroFreeConst ^ ((1 : ℝ) / 4) ≤ (810 : ℝ) ^ (-(1 / 4 : ℝ)) / (4 * 68) := by
-  have h2 := Real.rpow_le_rpow (le_of_lt dlvpZeroFreeConst_pos) (min_le_right _ _)
+private lemma logPowNineZeroFreeConst_rpow_quarter_le :
+    logPowNineZeroFreeConst ^ ((1 : ℝ) / 4) ≤ (810 : ℝ) ^ (-(1 / 4 : ℝ)) / (4 * 68) := by
+  have h2 := Real.rpow_le_rpow (le_of_lt logPowNineZeroFreeConst_pos) (min_le_right _ _)
     (by norm_num : (0 : ℝ) ≤ 1 / 4)
   rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity)] at h2
   norm_num at h2 ⊢; exact h2
 
-private lemma dlvp_delta_le_half_inv_log {L : ℝ} (hL1 : 1 < L) :
-    dlvpZeroFreeConst / L ^ 9 ≤ 1 / (2 * L) := by
+private lemma logPowNine_delta_le_half_inv_log {L : ℝ} (hL1 : 1 < L) :
+    logPowNineZeroFreeConst / L ^ 9 ≤ 1 / (2 * L) := by
   have hL9 : L ≤ L ^ 9 := by
     simpa only [pow_one] using pow_le_pow_right₀ (le_of_lt hL1) (by norm_num : 1 ≤ 9)
-  calc dlvpZeroFreeConst / L ^ 9
+  calc logPowNineZeroFreeConst / L ^ 9
       ≤ (1 / 2) / L := div_le_div₀ (by norm_num) (min_le_left _ _) (lt_trans zero_lt_one hL1) hL9
     _ = 1 / (2 * L) := by ring
 
@@ -953,69 +962,71 @@ private lemma norm_riemannZeta_sub_add_delta_le {s : ℂ} (ht : 3 ≤ |s.im|) {�
     rw [hsub, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg (by linarith)]; linarith
   exact le_trans hmvt (mul_le_mul_of_nonneg_left hdist (by positivity))
 
-/-- **Quantitative de la Vallée Poussin Zero-Free Region and Lower Bound for `ζ(s)`**:
-for `|s.im| ≥ 3` and `|s.re - 1| ≤ dlvpZeroFreeConst / (log |s.im|) ^ 9`,
-`‖riemannZeta s‖ ≥ (1 / 2) * 810 ^ (-1 / 4) * dlvpZeroFreeConst ^ (3 / 4) / (log |s.im|) ^ 7`,
-and `riemannZeta s ≠ 0` on `1 - dlvpZeroFreeConst / (log |s.im|) ^ 9 ≤ s.re`. -/
-public theorem riemannZeta_ne_zero_of_dlvp_region {s : ℂ} (ht : 3 ≤ |s.im|)
-    (hlo : 1 - dlvpZeroFreeConst / (Real.log |s.im|) ^ 9 ≤ s.re) :
+/-- Step toward the classical de la Vallée Poussin zero-free region (proving a weaker
+`(log |s.im|) ^ (-9)` zero-free strip rather than the classical `1 - c / log |s.im|` bound;
+#13863): for `|s.im| ≥ 3` and `|s.re - 1| ≤ logPowNineZeroFreeConst / (log |s.im|) ^ 9`,
+`‖riemannZeta s‖ ≥ (1 / 2) * 810 ^ (-1 / 4) * logPowNineZeroFreeConst ^ (3 / 4) / (log |s.im|) ^ 7`,
+and `riemannZeta s ≠ 0` on `1 - logPowNineZeroFreeConst / (log |s.im|) ^ 9 ≤ s.re`. -/
+public theorem riemannZeta_ne_zero_of_log_pow_nine_region {s : ℂ} (ht : 3 ≤ |s.im|)
+    (hlo : 1 - logPowNineZeroFreeConst / (Real.log |s.im|) ^ 9 ≤ s.re) :
     riemannZeta s ≠ 0 ∧
-      (s.re ≤ 1 + dlvpZeroFreeConst / (Real.log |s.im|) ^ 9 →
-        (1 / 2) * (810 : ℝ) ^ (-(1 / 4 : ℝ)) * dlvpZeroFreeConst ^ ((3 : ℝ) / 4) /
+      (s.re ≤ 1 + logPowNineZeroFreeConst / (Real.log |s.im|) ^ 9 →
+        (1 / 2) * (810 : ℝ) ^ (-(1 / 4 : ℝ)) * logPowNineZeroFreeConst ^ ((3 : ℝ) / 4) /
           (Real.log |s.im|) ^ 7 ≤ ‖riemannZeta s‖) := by
   set L : ℝ := Real.log |s.im|
   have hL1 : 1 < L := lt_of_lt_of_le log_three_gt_one (Real.log_le_log (by norm_num) ht)
   have hL0 : 0 < L := lt_trans zero_lt_one hL1
   set c₁ : ℝ := (810 : ℝ) ^ (-(1 / 4 : ℝ))
-  set δ : ℝ := dlvpZeroFreeConst / L ^ 9
-  have hδ0 : 0 < δ := div_pos dlvpZeroFreeConst_pos (pow_pos hL0 9)
-  have hδ_halfL : δ ≤ 1 / (2 * L) := dlvp_delta_le_half_inv_log hL1
+  set δ : ℝ := logPowNineZeroFreeConst / L ^ 9
+  have hδ0 : 0 < δ := div_pos logPowNineZeroFreeConst_pos (pow_pos hL0 9)
+  have hδ_halfL : δ ≤ 1 / (2 * L) := logPowNine_delta_le_half_inv_log hL1
   have hδ_half : δ ≤ 1 / 2 := le_trans hδ_halfL
     (by rw [div_le_div_iff₀ (by linarith) (by norm_num)]; linarith)
   have hlb_strip : s.re ≤ 1 + δ →
-      (1 / 2) * c₁ * dlvpZeroFreeConst ^ ((3 : ℝ) / 4) / L ^ 7 ≤ ‖riemannZeta s‖ := fun hhi => by
+      (1 / 2) * c₁ * logPowNineZeroFreeConst ^ ((3 : ℝ) / 4) / L ^ 7 ≤ ‖riemannZeta s‖ := by
+    intro hhi
     set s₁ : ℂ := 1 + (δ : ℂ) + (s.im : ℂ) * I
     have hs1_lb := norm_riemannZeta_add_delta_ge ht hδ0 hδ_half
     have hdiff_le := norm_riemannZeta_sub_add_delta_le ht hδ0 hδ_halfL hδ_half hlo hhi
     have hpow_eq : c₁ * δ ^ ((3 : ℝ) / 4) * L ^ (-(1 : ℝ) / 4) =
-        c₁ * dlvpZeroFreeConst ^ ((3 : ℝ) / 4) / L ^ 7 := by
-      rw [Real.div_rpow (le_of_lt dlvpZeroFreeConst_pos) (le_of_lt (pow_pos hL0 9)),
+        c₁ * logPowNineZeroFreeConst ^ ((3 : ℝ) / 4) / L ^ 7 := by
+      rw [Real.div_rpow (le_of_lt logPowNineZeroFreeConst_pos) (le_of_lt (pow_pos hL0 9)),
         show -(1 : ℝ) / 4 = -((1 : ℝ) / 4) by ring, Real.rpow_neg (le_of_lt hL0)]
       have hLpow : (L ^ 9) ^ ((3 : ℝ) / 4) * L ^ ((1 : ℝ) / 4) = L ^ 7 := by
         rw [← Real.rpow_natCast L 9, ← Real.rpow_mul (le_of_lt hL0), ← Real.rpow_add hL0]; norm_num
       rw [← hLpow]; field_simp [ne_of_gt (Real.rpow_pos_of_pos (pow_pos hL0 9) _),
         ne_of_gt (Real.rpow_pos_of_pos hL0 _)]
     have hhalf_le : 68 * L ^ 2 * (2 * δ) ≤
-        (1 / 2) * c₁ * dlvpZeroFreeConst ^ ((3 : ℝ) / 4) / L ^ 7 := by
-      have hc2_split : dlvpZeroFreeConst =
-          dlvpZeroFreeConst ^ ((1 : ℝ) / 4) * dlvpZeroFreeConst ^ ((3 : ℝ) / 4) := by
-        rw [← Real.rpow_add dlvpZeroFreeConst_pos]; norm_num
-      have hc2_bd : 136 * dlvpZeroFreeConst ≤
-          (1 / 2) * c₁ * dlvpZeroFreeConst ^ ((3 : ℝ) / 4) := by
+        (1 / 2) * c₁ * logPowNineZeroFreeConst ^ ((3 : ℝ) / 4) / L ^ 7 := by
+      have hc2_split : logPowNineZeroFreeConst =
+          logPowNineZeroFreeConst ^ ((1 : ℝ) / 4) * logPowNineZeroFreeConst ^ ((3 : ℝ) / 4) := by
+        rw [← Real.rpow_add logPowNineZeroFreeConst_pos]; norm_num
+      have hc2_bd : 136 * logPowNineZeroFreeConst ≤
+          (1 / 2) * c₁ * logPowNineZeroFreeConst ^ ((3 : ℝ) / 4) := by
         conv_lhs => rw [hc2_split]
         linarith [mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left
-          dlvpZeroFreeConst_rpow_quarter_le (by norm_num : (0 : ℝ) ≤ 136))
-          (Real.rpow_nonneg (le_of_lt dlvpZeroFreeConst_pos) ((3 : ℝ) / 4))]
-      rw [show 68 * L ^ 2 * (2 * δ) = (136 * dlvpZeroFreeConst) / L ^ 7 by
+          logPowNineZeroFreeConst_rpow_quarter_le (by norm_num : (0 : ℝ) ≤ 136))
+          (Real.rpow_nonneg (le_of_lt logPowNineZeroFreeConst_pos) ((3 : ℝ) / 4))]
+      rw [show 68 * L ^ 2 * (2 * δ) = (136 * logPowNineZeroFreeConst) / L ^ 7 by
         dsimp only [δ]; field_simp [ne_of_gt hL0]; ring]
       exact div_le_div_of_nonneg_right hc2_bd (by positivity)
     have htri := norm_add_le (riemannZeta s) (riemannZeta s₁ - riemannZeta s)
     rw [add_sub_cancel] at htri
-    linarith [show (1 / 2) * c₁ * dlvpZeroFreeConst ^ ((3 : ℝ) / 4) / L ^ 7 =
-      (1 / 2) * (c₁ * dlvpZeroFreeConst ^ ((3 : ℝ) / 4) / L ^ 7) by ring]
+    linarith [show (1 / 2) * c₁ * logPowNineZeroFreeConst ^ ((3 : ℝ) / 4) / L ^ 7 =
+      (1 / 2) * (c₁ * logPowNineZeroFreeConst ^ ((3 : ℝ) / 4) / L ^ 7) by ring]
   refine ⟨?_, hlb_strip⟩
   by_cases hhi : s.re ≤ 1 + δ
   · intro hz; have hle := hlb_strip hhi; rw [hz, norm_zero] at hle
-    have hpos : 0 < (1 / 2) * c₁ * dlvpZeroFreeConst ^ ((3 : ℝ) / 4) / L ^ 7 :=
+    have hpos : 0 < (1 / 2) * c₁ * logPowNineZeroFreeConst ^ ((3 : ℝ) / 4) / L ^ 7 :=
       div_pos (mul_pos (mul_pos (by norm_num) (Real.rpow_pos_of_pos (by norm_num) _))
-        (Real.rpow_pos_of_pos dlvpZeroFreeConst_pos _)) (pow_pos hL0 7)
+        (Real.rpow_pos_of_pos logPowNineZeroFreeConst_pos _)) (pow_pos hL0 7)
     linarith
   · exact riemannZeta_ne_zero_of_one_le_re (by linarith)
 
 /-- Uniform compact-box bound on `‖-deriv zetaOne s / zetaOne s‖` near the line `Re(s) = 1`,
 `|Im(s)| ≤ 3`. -/
 private lemma exists_compact_box_logDeriv_zetaOne_bound :
-    ∃ η M₀ : ℝ, 0 < η ∧ η ≤ min (1 / 2) (dlvpZeroFreeConst / (Real.log 3) ^ 9) ∧ 0 ≤ M₀ ∧
+    ∃ η M₀ : ℝ, 0 < η ∧ η ≤ min (1 / 2) (logPowNineZeroFreeConst / (Real.log 3) ^ 9) ∧ 0 ≤ M₀ ∧
       (∀ s : ℂ, 1 - η ≤ s.re → s.re ≤ 2 → |s.im| ≤ 3 → zetaOne s ≠ 0) ∧
       (∀ s : ℂ, 1 - η ≤ s.re → s.re ≤ 2 → |s.im| ≤ 3 →
         ‖-deriv zetaOne s / zetaOne s‖ ≤ M₀) := by
@@ -1025,9 +1036,9 @@ private lemma exists_compact_box_logDeriv_zetaOne_bound :
   obtain ⟨r, hr0, hr_sub⟩ :=
     (isCompact_Icc.reProdIm isCompact_Icc : IsCompact K).exists_thickening_subset_open hU_open
       (fun s hs => zetaOne_ne_zero_of_one_le_re hs.left.left)
-  set η : ℝ := min (r / 2) (min (1 / 2) (dlvpZeroFreeConst / (Real.log 3) ^ 9))
+  set η : ℝ := min (r / 2) (min (1 / 2) (logPowNineZeroFreeConst / (Real.log 3) ^ 9))
   have hη0 : 0 < η := lt_min (half_pos hr0) (lt_min (by norm_num)
-    (div_pos dlvpZeroFreeConst_pos (pow_pos (lt_trans zero_lt_one log_three_gt_one) 9)))
+    (div_pos logPowNineZeroFreeConst_pos (pow_pos (lt_trans zero_lt_one log_three_gt_one) 9)))
   have hnz : ∀ s : ℂ, 1 - η ≤ s.re → s.re ≤ 2 → |s.im| ≤ 3 → zetaOne s ≠ 0 := by
     intro s hlo _ him
     by_cases h1 : 1 ≤ s.re
@@ -1110,28 +1121,28 @@ private lemma neg_logDeriv_zetaOne_real_le_of_box {η M₀ : ℝ} (hη0 : 0 < η
     (by simp only [Complex.ofReal_re]; exact hσ2)
     (by simp only [Complex.ofReal_im, abs_zero]; norm_num)
 
-/-- **Polynomial-Log Bound on `-ζ'/ζ` in the de la Vallée Poussin Zero-Free Region**:
-there exists `C > 0` such that for all `s : ℂ` with `|s.im| ≥ 3` and
-`1 - dlvpZeroFreeConst / (log |s.im|) ^ 9 ≤ s.re ≤ 2`,
+/-- Step toward the classical logarithmic-derivative bound (in the weaker `(log |s.im|) ^ (-9)`
+zero-free region rather than `1 - c / log |s.im|`; #13863): there exists `C > 0` such that for all
+`s : ℂ` with `|s.im| ≥ 3` and `1 - logPowNineZeroFreeConst / (log |s.im|) ^ 9 ≤ s.re ≤ 2`,
 `‖-deriv riemannZeta s / riemannZeta s‖ ≤ C * (log |s.im|) ^ 9`. -/
-public theorem norm_neg_logDeriv_riemannZeta_le_of_dlvp :
+public theorem norm_neg_logDeriv_riemannZeta_le_of_log_pow_nine :
     ∃ C : ℝ, 0 < C ∧ ∀ s : ℂ, 3 ≤ |s.im| →
-      1 - dlvpZeroFreeConst / (Real.log |s.im|) ^ 9 ≤ s.re → s.re ≤ 2 →
+      1 - logPowNineZeroFreeConst / (Real.log |s.im|) ^ 9 ≤ s.re → s.re ≤ 2 →
       ‖-deriv riemannZeta s / riemannZeta s‖ ≤ C * (Real.log |s.im|) ^ 9 := by
   obtain ⟨η, M₀, hη0, _, hM₀_nn, _, hM₀_bd⟩ := exists_compact_box_logDeriv_zetaOne_bound
-  set c₃ : ℝ := (1 / 2) * (810 : ℝ) ^ (-(1 / 4 : ℝ)) * dlvpZeroFreeConst ^ ((3 : ℝ) / 4)
+  set c₃ : ℝ := (1 / 2) * (810 : ℝ) ^ (-(1 / 4 : ℝ)) * logPowNineZeroFreeConst ^ ((3 : ℝ) / 4)
   have hc₃ : 0 < c₃ := mul_pos (mul_pos (by norm_num) (Real.rpow_pos_of_pos (by norm_num) _))
-    (Real.rpow_pos_of_pos dlvpZeroFreeConst_pos _)
-  set C : ℝ := max (68 / c₃) (1 / dlvpZeroFreeConst + M₀)
+    (Real.rpow_pos_of_pos logPowNineZeroFreeConst_pos _)
+  set C : ℝ := max (68 / c₃) (1 / logPowNineZeroFreeConst + M₀)
   refine ⟨C, lt_of_lt_of_le (div_pos (by norm_num) hc₃) (le_max_left _ _), fun s ht hlo hhi => ?_⟩
   set L : ℝ := Real.log |s.im|
   have hL1 : 1 < L := lt_of_lt_of_le log_three_gt_one (Real.log_le_log (by norm_num) ht)
   have hL0 : 0 < L := lt_trans zero_lt_one hL1
-  set δ : ℝ := dlvpZeroFreeConst / L ^ 9
+  set δ : ℝ := logPowNineZeroFreeConst / L ^ 9
   by_cases hstrip : s.re ≤ 1 + δ
-  · have hδ_halfL : δ ≤ 1 / (2 * L) := dlvp_delta_le_half_inv_log hL1
+  · have hδ_halfL : δ ≤ 1 / (2 * L) := logPowNine_delta_le_half_inv_log hL1
     have hnum := norm_deriv_riemannZeta_le_of_re_ge ht (by linarith) hhi
-    have hden := (riemannZeta_ne_zero_of_dlvp_region ht hlo).right hstrip
+    have hden := (riemannZeta_ne_zero_of_log_pow_nine_region ht hlo).right hstrip
     rw [norm_div, norm_neg]
     exact le_trans (div_le_div₀ (by positivity) hnum (div_pos hc₃ (pow_pos hL0 7)) hden)
       (by rw [show (68 * L ^ 2) / (c₃ / L ^ 7) = (68 / c₃) * L ^ 9 by
@@ -1140,15 +1151,15 @@ public theorem norm_neg_logDeriv_riemannZeta_le_of_dlvp :
   · push Not at hstrip
     have hbd := norm_neg_logDeriv_riemannZeta_le_of_re_gt_one
       (neg_logDeriv_zetaOne_real_le_of_box hη0 hM₀_bd) (by linarith) hhi
-    have h1 : 1 / (s.re - 1) ≤ (1 / dlvpZeroFreeConst) * L ^ 9 := by
+    have h1 : 1 / (s.re - 1) ≤ (1 / logPowNineZeroFreeConst) * L ^ 9 := by
       have := div_le_div_of_nonneg_left zero_le_one
-        (div_pos dlvpZeroFreeConst_pos (pow_pos hL0 9)) (by linarith : δ ≤ s.re - 1)
-      rw [show 1 / δ = (1 / dlvpZeroFreeConst) * L ^ 9 by
-        dsimp only [δ]; field_simp [ne_of_gt dlvpZeroFreeConst_pos, ne_of_gt hL0]] at this
+        (div_pos logPowNineZeroFreeConst_pos (pow_pos hL0 9)) (by linarith : δ ≤ s.re - 1)
+      rw [show 1 / δ = (1 / logPowNineZeroFreeConst) * L ^ 9 by
+        dsimp only [δ]; field_simp [ne_of_gt logPowNineZeroFreeConst_pos, ne_of_gt hL0]] at this
       exact this
     have hM_le : M₀ ≤ M₀ * L ^ 9 := le_mul_of_one_le_right hM₀_nn (one_le_pow₀ (le_of_lt hL1))
     exact le_trans (by linarith : ‖-deriv riemannZeta s / riemannZeta s‖ ≤
-      (1 / dlvpZeroFreeConst + M₀) * L ^ 9)
+      (1 / logPowNineZeroFreeConst + M₀) * L ^ 9)
       (mul_le_mul_of_nonneg_right (le_max_right _ _) (by positivity))
 
 /-! ### 3. Exact Smoothed Perron/Mellin Representation for `ψ₁(x)` -/
@@ -1649,31 +1660,31 @@ private lemma norm_neg_logDeriv_zetaOne_le_of_re_gt_one {η M₀ : ℝ} (hη : 0
   linarith [show 1 / (s.re - 1) + 1 / (s.re - 1) = 2 / (s.re - 1) by ring]
 
 private lemma exists_unified_logDeriv_zetaOne_bound :
-    ∃ η C : ℝ, 0 < η ∧ η ≤ min (1 / 2) dlvpZeroFreeConst ∧ 0 < C ∧
+    ∃ η C : ℝ, 0 < η ∧ η ≤ min (1 / 2) logPowNineZeroFreeConst ∧ 0 < C ∧
       (∀ s : ℂ, 1 - η / (Real.log (max 3 |s.im|)) ^ 9 ≤ s.re → s.re ≤ 2 → zetaOne s ≠ 0) ∧
       (∀ s : ℂ, 1 - η / (Real.log (max 3 |s.im|)) ^ 9 ≤ s.re → s.re ≤ 2 →
         ‖-deriv zetaOne s / zetaOne s‖ ≤ C * (Real.log (max 3 |s.im|)) ^ 9) ∧
       (∀ s : ℂ, 1 < s.re → s.re ≤ 2 →
         ‖-deriv zetaOne s / zetaOne s‖ ≤ 2 / (s.re - 1) + C) := by
   obtain ⟨η, M₀, hη0, hη_le, hM₀_nn, hnz₀, hbd₀⟩ := exists_compact_box_logDeriv_zetaOne_bound
-  obtain ⟨C₁, _, hbd₁⟩ := norm_neg_logDeriv_riemannZeta_le_of_dlvp
+  obtain ⟨C₁, _, hbd₁⟩ := norm_neg_logDeriv_riemannZeta_le_of_log_pow_nine
   have hlog3_pow : (1 : ℝ) ≤ (Real.log 3) ^ 9 := one_le_pow₀ (le_of_lt log_three_gt_one)
-  have hη_dlvp : η ≤ dlvpZeroFreeConst :=
+  have hη_zf : η ≤ logPowNineZeroFreeConst :=
     le_trans (le_trans hη_le (min_le_right _ _))
-      (div_le_self (le_of_lt dlvpZeroFreeConst_pos) hlog3_pow)
+      (div_le_self (le_of_lt logPowNineZeroFreeConst_pos) hlog3_pow)
   have hη_div3 : η / (Real.log 3) ^ 9 ≤ η := div_le_self (le_of_lt hη0) hlog3_pow
   set C : ℝ := max (M₀ + 1) (C₁ + 1)
   have hC0 : 0 < C := lt_of_lt_of_le (by linarith) (le_max_left _ _)
   have hgt3 : ∀ {s : ℂ}, 3 < |s.im| → 1 - η / (Real.log (max 3 |s.im|)) ^ 9 ≤ s.re →
-      s ≠ 1 ∧ 1 - dlvpZeroFreeConst / (Real.log |s.im|) ^ 9 ≤ s.re ∧ 1 < Real.log |s.im| := by
+      s ≠ 1 ∧ 1 - logPowNineZeroFreeConst / (Real.log |s.im|) ^ 9 ≤ s.re ∧ 1 < Real.log |s.im| := by
     intro s him hlo
     rw [max_eq_right (le_of_lt him)] at hlo
     have hL1 : 1 < Real.log |s.im| :=
       lt_of_lt_of_le log_three_gt_one (Real.log_le_log (by norm_num) (le_of_lt him))
     refine ⟨fun h => by rw [h, Complex.one_im, abs_zero] at him; linarith, ?_, hL1⟩
-    have := div_le_div_of_nonneg_right hη_dlvp (le_of_lt (pow_pos (lt_trans zero_lt_one hL1) 9))
+    have := div_le_div_of_nonneg_right hη_zf (le_of_lt (pow_pos (lt_trans zero_lt_one hL1) 9))
     linarith
-  refine ⟨η, C, hη0, le_min (le_trans hη_le (min_le_left _ _)) hη_dlvp, hC0, ?_, ?_, ?_⟩
+  refine ⟨η, C, hη0, le_min (le_trans hη_le (min_le_left _ _)) hη_zf, hC0, ?_, ?_, ?_⟩
   · intro s hlo hhi
     by_cases him : |s.im| ≤ 3
     · rw [max_eq_left him] at hlo; exact hnz₀ s (by linarith) hhi him
@@ -1681,7 +1692,7 @@ private lemma exists_unified_logDeriv_zetaOne_bound :
       obtain ⟨hne1, hlo', _⟩ := hgt3 him hlo
       rw [zetaOne_apply_of_ne_one hne1]
       exact mul_ne_zero (sub_ne_zero.mpr hne1)
-        (riemannZeta_ne_zero_of_dlvp_region (le_of_lt him) hlo').left
+        (riemannZeta_ne_zero_of_log_pow_nine_region (le_of_lt him) hlo').left
   · intro s hlo hhi
     by_cases him : |s.im| ≤ 3
     · rw [max_eq_left him] at hlo ⊢
@@ -1691,7 +1702,8 @@ private lemma exists_unified_logDeriv_zetaOne_bound :
     · push Not at him
       obtain ⟨hne1, hlo', hL1⟩ := hgt3 him hlo
       rw [max_eq_right (le_of_lt him),
-        neg_logDeriv_zetaOne_eq hne1 (riemannZeta_ne_zero_of_dlvp_region (le_of_lt him) hlo').left]
+        neg_logDeriv_zetaOne_eq hne1
+          (riemannZeta_ne_zero_of_log_pow_nine_region (le_of_lt him) hlo').left]
       have h1_le : ‖(1 : ℂ) / (s - 1)‖ ≤ 1 := by
         rw [norm_div, norm_one]
         have him_le := Complex.abs_im_le_norm (s - 1)
@@ -1867,7 +1879,7 @@ private lemma norm_perronIntegrand_horiz_le {x σ c u η C sgn : ℝ} (hx1 : 1 �
     (hη_half : η ≤ 1 / 2) (hC0 : 0 < C) (hu_ge2 : 2 ≤ u) (hσ_half : (1 / 2 : ℝ) ≤ σ)
     (hσ_eq : σ = 1 - η / u ^ 9) (hσc : σ < c) (hc2 : c ≤ 2)
     (hx_c1 : x ^ (c + 1) = Real.exp 1 * x ^ 2) (hsgn : |sgn| = Real.exp u)
-    (hbd_dlvp : ∀ s : ℂ, 1 - η / (Real.log (max 3 |s.im|)) ^ 9 ≤ s.re → s.re ≤ 2 →
+    (hbd_zf : ∀ s : ℂ, 1 - η / (Real.log (max 3 |s.im|)) ^ 9 ≤ s.re → s.re ≤ 2 →
       ‖-deriv zetaOne s / zetaOne s‖ ≤ C * (Real.log (max 3 |s.im|)) ^ 9) :
     ‖∫ w in σ..c, perronIntegrand x ((w : ℂ) + (sgn : ℂ) * I)‖ ≤
       (4 * Real.exp 1 * C * (9 : ℝ) ^ 9) * x ^ 2 * Real.exp (-(η / 2) * u) := by
@@ -1879,7 +1891,7 @@ private lemma norm_perronIntegrand_horiz_le {x σ c u η C sgn : ℝ} (hx1 : 1 �
     rw [Set.uIoc_of_le (le_of_lt hσc)] at hw
     have hmax : max (3 : ℝ) |((w : ℂ) + (sgn : ℂ) * I).im| = Real.exp u := by
       rw [add_mul_I_im, hsgn]; exact max_eq_right hT_ge3
-    have hz := hbd_dlvp ((w : ℂ) + (sgn : ℂ) * I)
+    have hz := hbd_zf ((w : ℂ) + (sgn : ℂ) * I)
       (by rw [add_mul_I_re, hmax, Real.log_exp]; rw [hσ_eq] at hw; exact le_of_lt hw.left)
       (by rw [add_mul_I_re]; linarith [hw.right])
     rw [hmax, Real.log_exp] at hz
@@ -1919,7 +1931,7 @@ private lemma norm_perronIntegrand_left_le {x σ c u η C : ℝ} (hx0 : 0 < x)
     (hx_s1 : x ^ (σ + 1) = x ^ 2 * Real.exp (-η * u))
     (hdiff : DifferentiableOn ℂ (perronIntegrand x)
       (Set.uIcc σ c ×ℂ Set.uIcc (-Real.exp u) (Real.exp u)))
-    (hbd_dlvp : ∀ s : ℂ, 1 - η / (Real.log (max 3 |s.im|)) ^ 9 ≤ s.re → s.re ≤ 2 →
+    (hbd_zf : ∀ s : ℂ, 1 - η / (Real.log (max 3 |s.im|)) ^ 9 ≤ s.re → s.re ≤ 2 →
       ‖-deriv zetaOne s / zetaOne s‖ ≤ C * (Real.log (max 3 |s.im|)) ^ 9) :
     ‖∫ t in (-Real.exp u)..(Real.exp u), perronIntegrand x ((σ : ℂ) + (t : ℂ) * I)‖ ≤
       (2 * Real.pi * C * (18 / η) ^ 9) * x ^ 2 * Real.exp (-(η / 2) * u) := by
@@ -1941,7 +1953,7 @@ private lemma norm_perronIntegrand_left_le {x σ c u η C : ℝ} (hx0 : 0 < x)
     rw [show Real.log T = u from Real.log_exp u] at hpow_le hdiv_le
     have hz' : ‖-deriv zetaOne ((σ : ℂ) + (t : ℂ) * I) / zetaOne ((σ : ℂ) + (t : ℂ) * I)‖ ≤
         C * u ^ 9 := by
-      refine le_trans (hbd_dlvp ((σ : ℂ) + (t : ℂ) * I) ?_ (by rw [add_mul_I_re]; linarith))
+      refine le_trans (hbd_zf ((σ : ℂ) + (t : ℂ) * I) ?_ (by rw [add_mul_I_re]; linarith))
         (by rw [add_mul_I_im]; exact mul_le_mul_of_nonneg_left hpow_le (le_of_lt hC0))
       rw [add_mul_I_re, add_mul_I_im, hσ_eq]; linarith
     calc ‖perronIntegrand x ((σ : ℂ) + (t : ℂ) * I)‖
@@ -1974,7 +1986,7 @@ private lemma norm_perronIntegrand_rect_le {x σ c u η C : ℝ} (hx1 : 1 ≤ x)
     (hσ_half : (1 / 2 : ℝ) ≤ σ) (hσ_eq : σ = 1 - η / u ^ 9) (hσc : σ < c) (hc2 : c ≤ 2)
     (hx_c1 : x ^ (c + 1) = Real.exp 1 * x ^ 2) (hx_s1 : x ^ (σ + 1) = x ^ 2 * Real.exp (-η * u))
     (hnz : ∀ s : ℂ, 1 - η / (Real.log (max 3 |s.im|)) ^ 9 ≤ s.re → s.re ≤ 2 → zetaOne s ≠ 0)
-    (hbd_dlvp : ∀ s : ℂ, 1 - η / (Real.log (max 3 |s.im|)) ^ 9 ≤ s.re → s.re ≤ 2 →
+    (hbd_zf : ∀ s : ℂ, 1 - η / (Real.log (max 3 |s.im|)) ^ 9 ≤ s.re → s.re ≤ 2 →
       ‖-deriv zetaOne s / zetaOne s‖ ≤ C * (Real.log (max 3 |s.im|)) ^ 9) :
     ‖∫ t in (-Real.exp u)..(Real.exp u), perronIntegrand x ((c : ℂ) + (t : ℂ) * I)‖ ≤
       (2 * Real.pi * C * (18 / η) ^ 9 + 8 * Real.exp 1 * C * (9 : ℝ) ^ 9) *
@@ -2000,11 +2012,11 @@ private lemma norm_perronIntegrand_rect_le {x σ c u η C : ℝ} (hx1 : 1 ≤ x)
       rw [← mul_assoc, neg_mul, Complex.I_mul_I, neg_neg, one_mul]
     rw [hI, hI] at hmul; linear_combination hmul
   have hleft := norm_perronIntegrand_left_le hx0 hη0 hC0 hu_ge2 hσ_half hσ_eq hσc hc2 hx_s1
-    hdiff hbd_dlvp
+    hdiff hbd_zf
   have ht1 := norm_perronIntegrand_horiz_le hx1 hη_half hC0 hu_ge2 hσ_half hσ_eq hσc hc2 hx_c1
-    (abs_of_pos (Real.exp_pos u)) hbd_dlvp
+    (abs_of_pos (Real.exp_pos u)) hbd_zf
   have ht2 := norm_perronIntegrand_horiz_le hx1 hη_half hC0 hu_ge2 hσ_half hσ_eq hσc hc2 hx_c1
-    (by rw [abs_neg, abs_of_pos (Real.exp_pos u)]) hbd_dlvp
+    (by rw [abs_neg, abs_of_pos (Real.exp_pos u)]) hbd_zf
   rw [hrect_eq]
   refine le_trans (norm_add_le _ _) (le_trans (add_le_add (norm_add_le _ _) le_rfl) ?_)
   rw [norm_mul, norm_neg, Complex.norm_I, one_mul, norm_mul, Complex.norm_I, one_mul]; linarith
@@ -2026,10 +2038,7 @@ private lemma abs_sq_sub_one_div_two_err_le {x u η : ℝ} (hx1 : 1 ≤ x) (hη_
   exact le_trans (h2 ▸ h1)
     (mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr hexp) (sq_nonneg x))
 
-/-- **Quantitative de la Vallée Poussin Bound for `ψ₁(x)`**: there exist `C, c > 0` and `x₀ ≥ 2`
-such that for all `x ≥ x₀`,
-`|chebyshevPsi1 x - x ^ 2 / 2| ≤ C * x ^ 2 * exp(-c * (log x) ^ (1 / 10))`. -/
-private lemma dlvp_contour_rpow_identities {x u η : ℝ} (hx0 : 0 < x) (hu0 : 0 < u)
+private lemma contour_rpow_identities {x u η : ℝ} (hx0 : 0 < x) (hu0 : 0 < u)
     (hu10 : u ^ 10 = Real.log x) :
     x ^ (1 + 1 / Real.log x + 1) = Real.exp 1 * x ^ 2 ∧
       x ^ (1 - η / u ^ 9 + 1) = x ^ 2 * Real.exp (-η * u) := by
@@ -2044,12 +2053,16 @@ private lemma dlvp_contour_rpow_identities {x u η : ℝ} (hx0 : 0 < x) (hu0 : 0
       Real.rpow_def_of_pos hx0, ← hu10,
       show u ^ 10 * -(η / u ^ 9) = -η * u by field_simp [ne_of_gt hu0]]
 
-public theorem exists_chebyshevPsi1_dlvp_bound :
+/-- Step toward the classical de la Vallée Poussin bound for `ψ₁(x)` (proving the weaker
+stretched-exponential error `exp(-c * (log x) ^ (1 / 10))`, not the classical
+`exp(-c * √(log x))` bound; #13863): there exist `C, c > 0` and `x₀ ≥ 2` such that for all
+`x ≥ x₀`, `|chebyshevPsi1 x - x ^ 2 / 2| ≤ C * x ^ 2 * exp(-c * (log x) ^ (1 / 10))`. -/
+public theorem exists_chebyshevPsi1_exp_log_tenth_bound :
     ∃ C c x₀ : ℝ, 0 < C ∧ 0 < c ∧ 2 ≤ x₀ ∧
       ∀ x : ℝ, x₀ ≤ x →
         |chebyshevPsi1 x - x ^ 2 / 2| ≤
           C * x ^ 2 * Real.exp (-c * (Real.log x) ^ ((1 : ℝ) / 10)) := by
-  obtain ⟨η, C, hη0, hη_le, hC0, hnz, hbd_dlvp, hbd_gt1⟩ := exists_unified_logDeriv_zetaOne_bound
+  obtain ⟨η, C, hη0, hη_le, hC0, hnz, hbd_zf, hbd_gt1⟩ := exists_unified_logDeriv_zetaOne_bound
   have hη_half : η ≤ 1 / 2 := le_trans hη_le (min_le_left _ _)
   set B_tail : ℝ := 4 * Real.exp 1 * (2 + C) * (20 : ℝ) ^ 10
   set B_hor : ℝ := 8 * Real.exp 1 * C * (9 : ℝ) ^ 9
@@ -2080,7 +2093,7 @@ public theorem exists_chebyshevPsi1_dlvp_bound :
     dsimp only [σ]
     linarith [div_le_self (le_of_lt hη0) (one_le_pow₀ (by linarith : (1 : ℝ) ≤ u) (n := 9))]
   have hσ_lt_c : σ < c := by linarith [div_pos hη0 (pow_pos (by linarith : 0 < u) 9)]
-  obtain ⟨hx_c1, hx_s1⟩ := dlvp_contour_rpow_identities (η := η) hx0 (by linarith) hu10
+  obtain ⟨hx_c1, hx_s1⟩ := contour_rpow_identities (η := η) hx0 (by linarith) hu10
   have hsplit : ∫ t : ℝ, perronIntegrand x ((c : ℂ) + (t : ℂ) * I) =
       (∫ t in (-T)..T, perronIntegrand x ((c : ℂ) + (t : ℂ) * I)) +
         ∫ t in (Ioc (-T) T)ᶜ, perronIntegrand x ((c : ℂ) + (t : ℂ) * I) := by
@@ -2090,7 +2103,7 @@ public theorem exists_chebyshevPsi1_dlvp_bound :
   have htail_le := norm_perronIntegrand_tail_le hx0 hη_half hC0 hu_ge2 hu10 rfl hx_c1 hc1 hc2
     hbd_gt1
   have hrect_norm := norm_perronIntegrand_rect_le hx1 hη0 hη_half hC0 hu_ge2 hσ_ge_half rfl
-    hσ_lt_c hc2 hx_c1 hx_s1 hnz hbd_dlvp
+    hσ_lt_c hc2 hx_c1 hx_s1 hnz hbd_zf
   have hpsi1_sub : |chebyshevPsi1 x - (x - 1) ^ 2 / 2| ≤
       ((B_tail + B_hor + B_left) / (2 * Real.pi)) * x ^ 2 * Real.exp (-(η / 2) * u) := by
     rw [show |chebyshevPsi1 x - (x - 1) ^ 2 / 2| = ‖((chebyshevPsi1 x - (x - 1) ^ 2 / 2 : ℝ) : ℂ)‖
@@ -2108,7 +2121,7 @@ public theorem exists_chebyshevPsi1_dlvp_bound :
     chebyshevPsi1 x - x ^ 2 / 2 by ring] at htri
   dsimp only [B]; linarith
 
-/-! ### 5. Monotone Unsmoothing and Quantitative de la Vallée Poussin PNT -/
+/-! ### 5. Monotone Unsmoothing and Stretched-Exponential Quantitative PNT -/
 
 private lemma psi1_sub_bounds {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) :
     (b - a) * Chebyshev.psi a ≤ chebyshevPsi1 b - chebyshevPsi1 a ∧
@@ -2210,15 +2223,16 @@ private lemma abs_chebyshevPsi_sub_le_of_psi1_shifts {x h C δ : ℝ} (hx0 : 0 <
         neg_le_abs (chebyshevPsi1 x - x ^ 2 / 2)]
     exact le_of_mul_le_mul_left hmul hh0
 
-/-- **Quantitative de la Vallée Poussin Prime Number Theorem for `Chebyshev.psi`**: there exist
-`C, c > 0` and `x₀ ≥ 2` such that for all `x ≥ x₀`,
-`|Chebyshev.psi x - x| ≤ C * x * exp(-c * (log x) ^ (1 / 10))`. -/
-public theorem exists_chebyshevPsi_dlvp_bound :
+/-- Step toward the classical de la Vallée Poussin Prime Number Theorem for `Chebyshev.psi`
+(proving the weaker stretched-exponential error `exp(-c * (log x) ^ (1 / 10))`, not the classical
+`exp(-c * √(log x))` bound; #13863): there exist `C, c > 0` and `x₀ ≥ 2` such that for all
+`x ≥ x₀`, `|Chebyshev.psi x - x| ≤ C * x * exp(-c * (log x) ^ (1 / 10))`. -/
+public theorem exists_chebyshevPsi_exp_log_tenth_bound :
     ∃ C c x₀ : ℝ, 0 < C ∧ 0 < c ∧ 2 ≤ x₀ ∧
       ∀ x : ℝ, x₀ ≤ x →
         |Chebyshev.psi x - x| ≤
           C * x * Real.exp (-c * (Real.log x) ^ ((1 : ℝ) / 10)) := by
-  obtain ⟨C, c, x₀, hC0, hc0, hx₀2, hpsi1⟩ := exists_chebyshevPsi1_dlvp_bound
+  obtain ⟨C, c, x₀, hC0, hc0, hx₀2, hpsi1⟩ := exists_chebyshevPsi1_exp_log_tenth_bound
   set α : ℝ := c / 4
   have hα0 : 0 < α := by positivity
   set x₁ : ℝ := max (max (2 * x₀) (Real.exp 4)) (Real.exp ((4 / c) ^ 10))
@@ -2262,15 +2276,16 @@ public theorem exists_chebyshevPsi_dlvp_bound :
     (le_trans hEx_plus (mul_le_mul_of_nonneg_left hδc (by positivity)))
     (le_trans hEx_minus (mul_le_mul_of_nonneg_left hδ34 (by positivity)))
 
-/-- **Quantitative de la Vallée Poussin Prime Number Theorem for `Chebyshev.theta`**: there exist
-`C, c > 0` and `x₀ ≥ 2` such that for all `x ≥ x₀`,
-`|Chebyshev.theta x - x| ≤ C * x * exp(-c * (log x) ^ (1 / 10))`. -/
-public theorem exists_chebyshevTheta_dlvp_bound :
+/-- Step toward the classical de la Vallée Poussin Prime Number Theorem for `Chebyshev.theta`
+(proving the weaker stretched-exponential error `exp(-c * (log x) ^ (1 / 10))`, not the classical
+`exp(-c * √(log x))` bound; #13863): there exist `C, c > 0` and `x₀ ≥ 2` such that for all
+`x ≥ x₀`, `|Chebyshev.theta x - x| ≤ C * x * exp(-c * (log x) ^ (1 / 10))`. -/
+public theorem exists_chebyshevTheta_exp_log_tenth_bound :
     ∃ C c x₀ : ℝ, 0 < C ∧ 0 < c ∧ 2 ≤ x₀ ∧
       ∀ x : ℝ, x₀ ≤ x →
         |Chebyshev.theta x - x| ≤
           C * x * Real.exp (-c * (Real.log x) ^ ((1 : ℝ) / 10)) := by
-  obtain ⟨C, c, x₀, hC0, hc0, hx₀2, hpsi⟩ := exists_chebyshevPsi_dlvp_bound
+  obtain ⟨C, c, x₀, hC0, hc0, hx₀2, hpsi⟩ := exists_chebyshevPsi_exp_log_tenth_bound
   set c' : ℝ := min c (1 / 4)
   have hc'0 : 0 < c' := lt_min hc0 (by norm_num)
   refine ⟨C + 8, c', max x₀ (Real.exp 1), by positivity, hc'0,
@@ -2329,7 +2344,7 @@ private lemma exp_neg_rpow_tenth_le_div_log_pow {c x : ℝ} (hc : 0 < c) (hx : 2
     rw [le_div_iff₀' (pow_pos hlog0 k)]
     exact le_trans hp (le_max_right _ _)
 
-private lemma exists_sub_le_div_log_pow_of_dlvp {f : ℝ → ℝ}
+private lemma exists_sub_le_div_log_pow_of_exp_log_tenth {f : ℝ → ℝ}
     (hf : ∃ C c x₀ : ℝ, 0 < C ∧ 0 < c ∧ 2 ≤ x₀ ∧
       ∀ x : ℝ, x₀ ≤ x →
         |f x - x| ≤ C * x * Real.exp (-c * (Real.log x) ^ ((1 : ℝ) / 10))) (k : ℕ) :
@@ -2350,7 +2365,7 @@ for every `k : ℕ`, there exist `C > 0` and `x₀ ≥ 2` such that for all `x �
 public theorem exists_chebyshevPsi_sub_le_div_log_pow (k : ℕ) :
     ∃ C x₀ : ℝ, 0 < C ∧ 2 ≤ x₀ ∧
       ∀ x : ℝ, x₀ ≤ x → |Chebyshev.psi x - x| ≤ C * x / (Real.log x) ^ k :=
-  exists_sub_le_div_log_pow_of_dlvp exists_chebyshevPsi_dlvp_bound k
+  exists_sub_le_div_log_pow_of_exp_log_tenth exists_chebyshevPsi_exp_log_tenth_bound k
 
 /-- **Quantitative PNT for `Chebyshev.theta` with Arbitrary Inverse-Power-of-Log Error**:
 for every `k : ℕ`, there exist `C > 0` and `x₀ ≥ 2` such that for all `x ≥ x₀`,
@@ -2358,6 +2373,6 @@ for every `k : ℕ`, there exist `C > 0` and `x₀ ≥ 2` such that for all `x �
 public theorem exists_chebyshevTheta_sub_le_div_log_pow (k : ℕ) :
     ∃ C x₀ : ℝ, 0 < C ∧ 2 ≤ x₀ ∧
       ∀ x : ℝ, x₀ ≤ x → |Chebyshev.theta x - x| ≤ C * x / (Real.log x) ^ k :=
-  exists_sub_le_div_log_pow_of_dlvp exists_chebyshevTheta_dlvp_bound k
+  exists_sub_le_div_log_pow_of_exp_log_tenth exists_chebyshevTheta_exp_log_tenth_bound k
 
 end Cslib.NumberTheory.DeLaValleePoussinPNT

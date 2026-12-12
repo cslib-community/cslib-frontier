@@ -8,16 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory
-public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Program
+public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.PermEval
+public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Code
+public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Phase2Attractor
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Perm
 import Mathlib.Tactic.Ring
 
 /-!
@@ -28,6 +26,14 @@ Game solver over `Cslib.WordRAM.Basis.exact`: builds the sign-magnitude matrix `
 the current random-vertex permutation, computes active reachability via `r` relaxation passes,
 zeros inactive rows/columns, and executes `r` columns of no-pivot fraction-free Bareiss
 elimination in `O((r + 1) ^ 3)` Word-RAM operations.
+
+## Main definitions and results
+
+* `runActiveReachAndBareiss`, `RunBareissSafe`, `BareissResultIntact`,
+  `BareissResultIntact.of_modifies`.
+* `realizes_runActiveReachAndBareiss`: `Basis.exact` realization certificate with zero local work.
+* `runActiveReachAndBareiss_spec`: functional correctness against `permBareissState` and
+  `28 * (r + 1) ^ 3` memory-cost bound.
 -/
 
 public section
@@ -41,51 +47,21 @@ section WordRAMSolver
 
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 
-/-- Single-cell memory update helper for `Memory.State`. -/
-abbrev writeMem (s : Memory.State) (a v : ℕ) : Memory.State :=
-  { s with mem := Function.update s.mem a v }
+attribute [local wram_arith] ssgScratch memEnd metaBase nextMagBase nextSignBase matMagBase
+  matSignBase escBase reachBase queueBase degBase stratBase rankBase permBase revEdgeBase
+  revCurBase revOffBase randBase inEnd avgRAddr avgLAddr edgeAddr offAddr vtypeAddr
 
-/-- Resulting `Memory.State` after running `p` at specification width `0`. -/
-abbrev runState {α : Type} (s : Memory.State) (p : Memory.Prog α) : Memory.State :=
-  (Memory.spec 0).clientState s p
-
-/-- Return value of running `p` at specification width `0`. -/
-abbrev runRes {α : Type} (s : Memory.State) (p : Memory.Prog α) : α :=
-  (Memory.spec 0).clientResult s p
-
-/-- Row-major flat index bound for an `r × (r + 1)` augmented matrix. -/
-theorem mat_idx_lt {r i j : ℕ} (hi : i < r) (hj : j ≤ r) :
+private theorem mat_idx_lt {r i j : ℕ} (hi : i < r) (hj : j ≤ r) :
     i * (r + 1) + j < r * (r + 1) := by
   have h1 : (i + 1) * (r + 1) ≤ r * (r + 1) := Nat.mul_le_mul_right (r + 1) hi
   have h2 : i * (r + 1) + (r + 1) = (i + 1) * (r + 1) := by ring
   omega
 
-/-- Convenience monotonicity wrapper for `Fits w` against `memEnd p + 8`. -/
-theorem fits_of_memEnd {w : ℕ} {p : SSGParams} {v : ℕ}
-    (hw : Fits w (memEnd p + 8)) (hle : v ≤ memEnd p + 8) : Fits w v :=
-  hw.of_le hle
-
-/-- Attach the `Memory.Modifies` witness directly to a `FramedTriple` postcondition. -/
-theorem framedTriple_and_modifies {α : Type} {w c : ℕ} {s : Memory.State}
-    {p : Memory.Prog α} {S : Set ℕ} {Q : α → Memory.State → Prop}
-    (hft : Memory.FramedTriple w s p c S Q) :
-    Memory.FramedTriple w s p c S fun r s' => Memory.Modifies S s s' ∧ Q r s' := by
-  obtain ⟨hv, hc, hm, hq⟩ := framedTriple_iff_realization.mp hft
-  exact framedTriple_iff_realization.mpr ⟨hv, hc, hm, hm, hq⟩
-
-/-- Sequence a verified single-word `Memory.read` before a continuation `k`. -/
-theorem framedTriple_read_bind {α : Type} {w a v c₂ : ℕ} {s : Memory.State} {S : Set ℕ}
-    {k : ℕ → Memory.Prog α} {Q : α → Memory.State → Prop}
-    (ha_lt : a < s.frontier) (_ha_fits : Fits w a) (hv : s.mem a = v)
-    (hk : Memory.FramedTriple w s (k v) c₂ S Q) :
-    Memory.FramedTriple w s (do let x ← Memory.read a; k x) (1 + c₂) S Q :=
-  (Memory.FramedTriple.read_bind ha_lt (hv ▸ hk)).mono (by omega) fun _ _ h => h
-
 local macro "ssg_omega" : tactic => `(tactic| (
-  dsimp -failIfUnchanged only [pInst, writeMem, runRes, runState, ssgScratch, memEnd,
-    metaBase, nextMagBase, nextSignBase, matMagBase, matSignBase, escBase, reachBase, queueBase,
-    degBase, stratBase, rankBase, permBase, revEdgeBase, revCurBase, revOffBase, randBase, inEnd,
-    avgRAddr, avgLAddr, edgeAddr, offAddr, vtypeAddr] at *
+  dsimp -failIfUnchanged only [pInst, ssgScratch, memEnd, metaBase, nextMagBase, nextSignBase,
+    matMagBase, matSignBase, escBase, reachBase, queueBase, degBase, stratBase, rankBase,
+    permBase, revEdgeBase, revCurBase, revOffBase, randBase, inEnd, avgRAddr, avgLAddr, edgeAddr,
+    offAddr, vtypeAddr] at *
   omega))
 
 local macro "ssg_le" : tactic => `(tactic| (
@@ -388,8 +364,9 @@ private theorem realizes_maybeDecMat :
 private def BuildMatRowSafe (w : ℕ) (d : SSGParams × ℕ) (s : Memory.State) : Prop :=
   let p := d.1
   let i := d.2
-  let s0 := runState s (iterate zeroRowStep (p, i) (p.r + 1) 0)
-  let s1 := writeMem s0 (matMagBase p + (i * (p.r + 1) + i)) 2
+  let s0 := (Memory.spec 0).clientState s (iterate zeroRowStep (p, i) (p.r + 1) 0)
+  let s1 : Memory.State :=
+    ⟨Function.update s0.mem (matMagBase p + (i * (p.r + 1) + i)) 2, s0.frontier⟩
   ssgBaseSafe w p s ∧ i < p.r ∧
     iterationSafe zeroRowStep ZeroRowSafe w (p, i) (p.r + 1) 0 s ∧
     ∃ pi u l r' rkl rkr,
@@ -401,10 +378,11 @@ private def BuildMatRowSafe (w : ℕ) (d : SSGParams × ℕ) (s : Memory.State) 
       s1.mem (rankBase p + r') = rkr ∧
       pi < p.r ∧ u < p.n ∧ l < p.n ∧ r' < p.n ∧ rkl ≤ p.r + 1 ∧ rkr ≤ p.r + 1 ∧
       let mutRhs := (if rkl = p.r + 1 then 1 else 0) + (if rkr = p.r + 1 then 1 else 0)
-      let s2 := writeMem (writeMem s1 (matMagBase p + (i * (p.r + 1) + p.r)) mutRhs)
-        (reachBase p + i) (if 0 < mutRhs then 1 else 0)
+      let s2 : Memory.State :=
+        ⟨Function.update (Function.update s1.mem (matMagBase p + (i * (p.r + 1) + p.r)) mutRhs)
+          (reachBase p + i) (if 0 < mutRhs then 1 else 0), s1.frontier⟩
       MaybeDecMatSafe w (p, i, rkl) s2 ∧
-      MaybeDecMatSafe w (p, i, rkr) (runState s2 (maybeDecMat (p, i, rkl)))
+      MaybeDecMatSafe w (p, i, rkr) ((Memory.spec 0).clientState s2 (maybeDecMat (p, i, rkl)))
 
 private theorem realizes_buildMatRowStep :
     Realizes .exact buildMatRowStep WordEncoding.encode WordEncoding.encode
@@ -414,7 +392,7 @@ private theorem realizes_buildMatRowStep :
   all_goals
     obtain ⟨⟨hw, _, hrn, hsn, _⟩, hi, hzero, pi, u, l, r', rkl, rkr,
       hpi, hu, hl, hr', hrkl, hrkr, hpi_lt, hu_lt, hl_lt, hr_lt, hrkl_le, hrkr_le, hm1, hm2⟩ := h
-    dsimp only [writeMem, runState] at hpi hu hl hr' hrkl hrkr hm1 hm2 ⊢
+    dsimp only at hpi hu hl hr' hrkl hrkr hm1 hm2 ⊢
     try simp only [hpi, hu, hl, hr', hrkl, hrkr]
     first
     | exact hzero
@@ -493,7 +471,7 @@ private def BareissColSafe (w : ℕ) (d : SSGParams × (ℕ × ℕ)) (s : Memory
   let c := d.2.1
   let det := d.2.2
   let piv := s.mem (matMagBase p + (c * (p.r + 1) + c))
-  let s1 := runState s (iterate bareissRowStep (p, c, piv, det) p.r 0)
+  let s1 := (Memory.spec 0).clientState s (iterate bareissRowStep (p, c, piv, det) p.r 0)
   ssgBaseSafe w p s ∧ c < p.r ∧
     iterationSafe bareissRowStep BareissRowSafe w (p, c, piv, det) p.r 0 s ∧
     iterationSafe copyNextStep CopyNextSafe w p (p.r * (p.r + 1)) 0 s1
@@ -513,9 +491,9 @@ private theorem realizes_bareissColStep :
 
 /-- Safety precondition for `runActiveReachAndBareiss`. -/
 def RunBareissSafe (w : ℕ) (p : SSGParams) (s : Memory.State) : Prop :=
-  let s1 := runState s (iterate buildMatRowStep p p.r 0)
-  let s2 := runState s1 (iterate reachPassStep p p.r 0)
-  let s3 := runState s2 (iterate zeroInactiveRowStep p p.r 0)
+  let s1 := (Memory.spec 0).clientState s (iterate buildMatRowStep p p.r 0)
+  let s2 := (Memory.spec 0).clientState s1 (iterate reachPassStep p p.r 0)
+  let s3 := (Memory.spec 0).clientState s2 (iterate zeroInactiveRowStep p p.r 0)
   ssgBaseSafe w p s ∧
     iterationSafe buildMatRowStep BuildMatRowSafe w p p.r 0 s ∧
     iterationSafe reachPassStep ReachPassSafe w p p.r 0 s1 ∧
@@ -582,7 +560,9 @@ private theorem signedBareiss_cell_eq {sa ma sb mb sc mc piv det : ℕ} {a b c' 
   rcases hc with ⟨hsc, _, hdc⟩
   subst hda hdb hdc
   obtain ⟨hdec, hsg, hzero⟩ := decodeSM_signedBareissCell hdet hsa hsb hsc hdvd
-  exact ⟨hsg, fun h1 => Nat.pos_of_ne_zero fun h0 => by have := hzero h0; omega, hdec⟩
+  exact ⟨hsg, fun h1 => Nat.pos_of_ne_zero fun h0 => by
+    have := hzero h0
+    omega, hdec⟩
 
 
 private theorem mmatrix_bareiss_step_eq {r : ℕ} {A : Matrix (Fin r) (Fin r) ℤ}
@@ -604,39 +584,50 @@ private theorem mmatrix_bareiss_step_eq {r : ℕ} {A : Matrix (Fin r) (Fin r) �
   let T := halfAvgSystemTable A b
   let M := halfAvgSystemMatrix A b
   have hc_le : c ≤ r := Nat.le_of_lt hc
-  obtain ⟨hrows_dim, hcols_dim, hrows, _, hpdet, htab⟩ :=
-    bareissElimCols_halfAvgSystemTable hA hb0 hb1 hc_le
-  have hnb := (mmatrix_bareiss_nopivot_bound hA hb0 hb1).1 c hc_le
+  have hspec := bareissElimCols_halfAvgSystemTable hA hb0 hb1 hc_le
+  have hnb := (mmatrix_bareiss_nopivot_bound hA hb0 hb1).stage c hc_le
   set st := Cslib.LinearAlgebra.bareissElimCols T c
   have hcc_ne : st.table.entry c c ≠ 0 := by
-    have : 1 ≤ st.table.entry c c := hnb.2.2.2.2.1 ⟨c, hc⟩ le_rfl; omega
+    have h1 : 1 ≤ st.table.entry c c := hnb.diag_pos ⟨c, hc⟩ le_rfl
+    omega
   have hfind : Cslib.LinearAlgebra.findPivotRow st c = some c :=
-    findPivotRow_range_eq_some (hrows_dim.symm ▸ hc) hrows hcc_ne
+    findPivotRow_range_eq_some (hspec.numRows_eq.symm ▸ hc) hspec.pivotRows_eq hcc_ne
   have hstep : Cslib.LinearAlgebra.bareissElimCols T (c + 1) =
       Cslib.LinearAlgebra.bareissStep st c := by
     simp [Cslib.LinearAlgebra.bareissElimCols, st, List.range_succ]
   dsimp only
-  refine ⟨by rw [hstep]; simp [Cslib.LinearAlgebra.bareissStep, hfind]; rfl, fun i j => ?_,
-    fun i hi j => ?_⟩
+  refine ⟨by
+      rw [hstep]
+      simp only [Cslib.LinearAlgebra.bareissStep, hfind]
+      rfl,
+    fun i j => ?_, fun i hi j => ?_⟩
   · rw [hstep]
     simp only [Cslib.LinearAlgebra.bareissStep, hfind]
-    rw [Cslib.RowTable.entry_tabulate_of_lt _ (by rw [hrows_dim]; exact i.isLt)
-      (by rw [hcols_dim]; exact j.isLt)]
+    rw [Cslib.RowTable.entry_tabulate_of_lt _
+      (by
+        rw [hspec.numRows_eq]
+        exact i.isLt)
+      (by
+        rw [hspec.numCols_eq]
+        exact j.isLt)]
     by_cases hic : i.val = c <;> simp [hic, st, T]
   · let S : Fin c → Fin r := Fin.castLE hc_le
     let C : Fin c → Fin (r + 1) := Fin.castLE (Nat.le_trans hc_le (Nat.le_succ r))
     have hΔ : Matrix.pivotDet M S C ≠ 0 := by
-      have h1 : 1 ≤ st.pivotDet := hnb.2.2.1; rw [← hpdet]; omega
+      have h1 : 1 ≤ st.pivotDet := hnb.pivotDet_pos
+      rw [← hspec.pivotDet_eq]
+      omega
     have hΔ' : Matrix.bareissMatrix M S C ⟨c, hc⟩ ⟨c, Nat.lt_succ_of_lt hc⟩ ≠ 0 := by
-      rwa [← htab ⟨c, hc⟩ ⟨c, Nat.lt_succ_of_lt hc⟩]
+      rwa [← hspec.entry_eq ⟨c, hc⟩ ⟨c, Nat.lt_succ_of_lt hc⟩]
     have hp_notMem : ∀ a : Fin c, S a ≠ ⟨c, hc⟩ := fun a ha => by
       have : a.val = c := by simpa [S] using congrArg Fin.val ha
       omega
     have hi_ne : i ≠ ⟨c, hc⟩ := fun h => hi (congrArg Fin.val h)
     have hmul := (Matrix.pivotDet_mul_bareissMatrix_snoc_int M hΔ hp_notMem
       ⟨c, Nat.lt_succ_of_lt hc⟩ hΔ' i j).2 hi_ne
-    rw [← hpdet, ← htab ⟨c, hc⟩ ⟨c, Nat.lt_succ_of_lt hc⟩, ← htab i j,
-      ← htab i ⟨c, Nat.lt_succ_of_lt hc⟩, ← htab ⟨c, hc⟩ j] at hmul
+    rw [← hspec.pivotDet_eq, ← hspec.entry_eq ⟨c, hc⟩ ⟨c, Nat.lt_succ_of_lt hc⟩,
+      ← hspec.entry_eq i j, ← hspec.entry_eq i ⟨c, Nat.lt_succ_of_lt hc⟩,
+      ← hspec.entry_eq ⟨c, hc⟩ j] at hmul
     exact ⟨_, hmul.symm⟩
 
 /-- Postcondition of Phase 3 (`runActiveReachAndBareiss`): the final denominator `det` and
@@ -693,7 +684,8 @@ private theorem mat_cell_eq_iff {r i j : ℕ} (hj : j < r + 1)
     (a : Fin r) (b : Fin (r + 1)) :
     (a.val = i ∧ b.val = j) ↔ (a.val * (r + 1) + b.val = i * (r + 1) + j) := by
   constructor
-  · rintro ⟨rfl, rfl⟩; rfl
+  · rintro ⟨rfl, rfl⟩
+    rfl
   · intro heq
     have hdiv := congrArg (· / (r + 1)) heq
     have h1 : (a.val * (r + 1) + b.val) / (r + 1) = a.val := by
@@ -701,7 +693,9 @@ private theorem mat_cell_eq_iff {r i j : ℕ} (hj : j < r + 1)
     have h2 : (i * (r + 1) + j) / (r + 1) = i := by
       rw [Nat.mul_comm, Nat.mul_add_div (Nat.succ_pos _), Nat.div_eq_of_lt hj, Nat.add_zero]
     rw [h1, h2] at hdiv
-    exact ⟨hdiv, by rw [hdiv] at heq; omega⟩
+    exact ⟨hdiv, by
+      rw [hdiv] at heq
+      omega⟩
 
 
 private theorem decMatEntry_spec {w : ℕ} {p : SSGParams} {i j : ℕ} {z : ℤ} {s : Memory.State}
@@ -719,43 +713,51 @@ private theorem decMatEntry_spec {w : ℕ} {p : SSGParams} {i j : ℕ} {z : ℤ}
   obtain ⟨hw, _, hrn, hsn, hfr⟩ := hbase
   have hmul := mat_idx_lt hi hj
   rcases hsm with ⟨hsg, hpos, hdec⟩
-  have has_lt : matSignBase p + (i * (p.r + 1) + j) < s.frontier := by ssg_omega
-  have ham_lt : matMagBase p + (i * (p.r + 1) + j) < s.frontier := by ssg_omega
-  have has_mem : matSignBase p + (i * (p.r + 1) + j) ∈ Set.Ico (reachBase p) (metaBase p) :=
-    Set.mem_Ico.mpr ⟨by ssg_le, by ssg_le⟩
-  have ham_mem : matMagBase p + (i * (p.r + 1) + j) ∈ Set.Ico (reachBase p) (metaBase p) :=
-    Set.mem_Ico.mpr ⟨by ssg_le, by ssg_le⟩
-  have hne_sm : matSignBase p + (i * (p.r + 1) + j) ≠ matMagBase p + (i * (p.r + 1) + j) := by
-    ssg_le
-  unfold decMatEntry; dsimp only
-  refine Memory.FramedTriple.read_bind (c := 3) has_lt <|
-    Memory.FramedTriple.read_bind (c := 2) ham_lt ?_
-  split_ifs with h0 h1
-  · refine Memory.FramedTriple.write_bind_of_mem (c := 1) has_lt (hw.of_le (by ssg_le)) has_mem <|
-      Memory.FramedTriple.write ham_lt (hw.of_le (by ssg_le)) ham_mem ?_
-    dsimp only
-    rw [Function.update_of_ne hne_sm, Function.update_self, Function.update_self]
-    rw [h0, h1] at hdec; simp only [decodeSM, ↓reduceIte] at hdec
-    exact ⟨⟨Or.inr rfl, fun _ => Nat.zero_lt_one, by rw [← hdec]; decide⟩, by decide,
-      fun a ha1 ha2 => by rw [Function.update_of_ne ha2, Function.update_of_ne ha1]⟩
-  · refine (Memory.FramedTriple.write ham_lt
-        (hw.of_le (Nat.le_trans (by omega : _ ≤ 2) (by ssg_le))) ham_mem ?_).mono
-      (by omega) fun _ _ h => h
-    dsimp only
-    rw [Function.update_of_ne hne_sm, h0, Function.update_self]
-    rw [h0] at hdec; simp only [decodeSM, ↓reduceIte] at hdec
-    exact ⟨⟨Or.inl rfl, fun h => absurd h (by decide), by simp only [decodeSM, ↓reduceIte]; omega⟩,
-      by omega, fun a _ ha2 => Function.update_of_ne ha2 _ _⟩
+  have hfit1 : Fits w 1 := hw.of_le (by ssg_le)
+  have hfit_sub : Fits w (s.mem (matMagBase p + (i * (p.r + 1) + j)) - 1) :=
+    hw.of_le (Nat.le_trans (by omega : _ ≤ 2) (by ssg_le))
+  have hfit_add : Fits w (s.mem (matMagBase p + (i * (p.r + 1) + j)) + 1) :=
+    hw.of_le (Nat.le_trans (by omega : _ ≤ 3) (by ssg_le))
+  unfold decMatEntry
+  by_cases h0 : s.mem (matSignBase p + (i * (p.r + 1) + j)) = 0
+  · rw [h0] at hdec
+    simp only [decodeSM, ↓reduceIte] at hdec
+    by_cases h1 : s.mem (matMagBase p + (i * (p.r + 1) + j)) = 0
+    · framed_triple [h0, h1]
+      refine ⟨⟨Or.inr (by update_simp), fun _ => ?_, ?_⟩, ?_, fun a ha1 ha2 => by update_simp⟩
+      · update_simp
+        omega
+      · update_simp
+        rw [h1] at hdec
+        simp only [decodeSM, show (1 : ℕ) ≠ 0 by decide, ↓reduceIte]
+        omega
+      · update_simp
+        omega
+    · framed_triple [h0, h1]
+      refine ⟨⟨Or.inl ?_, fun h => ?_, ?_⟩, ?_, fun a _ ha2 => by update_simp⟩
+      · update_simp
+        exact h0
+      · update_simp at h
+        omega
+      · update_simp
+        simp only [h0, decodeSM, ↓reduceIte]
+        omega
+      · update_simp
+        omega
   · have hsg1 : s.mem (matSignBase p + (i * (p.r + 1) + j)) = 1 := hsg.resolve_left h0
-    refine (Memory.FramedTriple.write ham_lt
-        (hw.of_le (Nat.le_trans (by omega : _ ≤ 3) (by ssg_le))) ham_mem ?_).mono
-      (by omega) fun _ _ h => h
-    dsimp only
-    rw [Function.update_of_ne hne_sm, hsg1, Function.update_self]
-    rw [hsg1] at hdec; simp only [decodeSM, show (1 : ℕ) ≠ 0 by decide, ↓reduceIte] at hdec
-    exact ⟨⟨Or.inr rfl, fun _ => by omega,
-      by simp only [decodeSM, show (1 : ℕ) ≠ 0 by decide, ↓reduceIte]; omega⟩,
-      by omega, fun a _ ha2 => Function.update_of_ne ha2 _ _⟩
+    rw [hsg1] at hdec
+    simp only [decodeSM, show (1 : ℕ) ≠ 0 by decide, ↓reduceIte] at hdec
+    framed_triple [h0]
+    refine ⟨⟨Or.inr ?_, fun _ => ?_, ?_⟩, ?_, fun a _ ha2 => by update_simp⟩
+    · update_simp
+      exact hsg1
+    · update_simp
+      omega
+    · update_simp
+      simp only [hsg1, decodeSM, show (1 : ℕ) ≠ 0 by decide, ↓reduceIte]
+      omega
+    · update_simp
+      omega
 
 private theorem maybeDecMat_spec {w : ℕ} {p : SSGParams} {i rk : ℕ}
     {rowZ : ℕ → ℤ} {s : Memory.State}
@@ -777,7 +779,9 @@ private theorem maybeDecMat_spec {w : ℕ} {p : SSGParams} {i rk : ℕ}
     refine (decMatEntry_spec hbase hi hjm (hrow (rk - 1) hjm)
       (hm_le hcond.1 hcond.2)).mono le_rfl fun _ t ⟨hdec, _, hother⟩ => ⟨fun j hj => ?_, ?_⟩
     · by_cases hjeq : j = rk - 1
-      · subst hjeq; rw [ite_eq_left ⟨hcond.1, hcond.2, rfl⟩]; exact hdec
+      · subst hjeq
+        rw [ite_eq_left ⟨hcond.1, hcond.2, rfl⟩]
+        exact hdec
       · rw [ite_eq_right (fun h => hjeq h.2.2), sub_zero]
         have := mat_idx_lt hi hj
         have := mat_idx_lt hi hjm
@@ -787,7 +791,8 @@ private theorem maybeDecMat_spec {w : ℕ} {p : SSGParams} {i rk : ℕ}
       exact hother a (ha (rk - 1) hjm).1 (ha (rk - 1) hjm).2
   · exact (Memory.FramedTriple.pure (S := Set.Ico (reachBase p) (metaBase p))
       ⟨fun j hj => by
-        rw [ite_eq_right (fun h => hcond ⟨h.1, h.2.1⟩), sub_zero]; exact hrow j hj,
+        rw [ite_eq_right (fun h => hcond ⟨h.1, h.2.1⟩), sub_zero]
+        exact hrow j hj,
         fun _ _ => rfl⟩).mono (Nat.zero_le _) fun _ _ h => h
 
 private def rawPermEntry (G : SimpleStochasticGame) (π : Equiv.Perm (Fin G.r))
@@ -805,6 +810,7 @@ private theorem zeroRow_spec {w : ℕ} {p : SSGParams} {i : ℕ} {t : Memory.Sta
           (∀ a, (∀ j ≤ p.r, a ≠ matSignBase p + (i * (p.r + 1) + j) ∧
             a ≠ matMagBase p + (i * (p.r + 1) + j)) → t'.mem a = t.mem a) := by
   have ⟨hw, _, _, _, _⟩ := ht_base
+  have hfit0 : Fits w 0 := hw.of_le (by ssg_le)
   exact Memory.FramedTriple.iterate
     (fun k jj t' => jj = k ∧
       (∀ j < k, t'.mem (matSignBase p + (i * (p.r + 1) + j)) = 0 ∧
@@ -818,83 +824,20 @@ private theorem zeroRow_spec {w : ℕ} {p : SSGParams} {i : ℕ} {t : Memory.Sta
       have hfr_t' : memEnd p ≤ t'.frontier := ht'_base.2.2.2.2
       have hmul := mat_idx_lt hi (Nat.le_of_lt_succ hk)
       refine ⟨⟨ht'_base, hi, Nat.le_of_lt_succ hk⟩, ?_⟩
-      unfold zeroRowStep; dsimp only
-      refine Memory.FramedTriple.write_bind_of_mem (c := 1) (by ssg_omega)
-        (ht'_base.1.of_le (by ssg_le)) (Set.mem_Ico.mpr ⟨by ssg_le, by ssg_le⟩) <|
-        Memory.FramedTriple.write_bind_of_mem (c := 0) (by ssg_omega)
-          (ht'_base.1.of_le (by ssg_le)) (Set.mem_Ico.mpr ⟨by ssg_le, by ssg_le⟩) <|
-        Memory.FramedTriple.pure ?_
+      unfold zeroRowStep
+      framed_triple
       refine ⟨rfl, fun j hj => ?_, fun a ha => ?_⟩
-      · dsimp only
-        by_cases hjk : j = k
+      · by_cases hjk : j = k
         · subst hjk
-          rw [Function.update_of_ne (by ssg_omega), Function.update_self, Function.update_self]
-          exact ⟨rfl, rfl⟩
+          constructor <;> update_simp
         · have hmul_j := mat_idx_lt hi (by omega : j ≤ p.r)
-          update_simp [matSignBase, matMagBase] using hdone j (by omega)
-      · dsimp only
-        rw [Function.update_of_ne (ha k (by omega)).2,
-          Function.update_of_ne (ha k (by omega)).1]
+          update_simp using hdone j (by omega)
+      · have h1 := (ha k (by omega)).1
+        have h2 := (ha k (by omega)).2
+        update_simp
         exact hkeep a fun j hj => ha j (by omega))
     (fun _ t' ⟨_, hdone, hkeep⟩ _ =>
       ⟨fun j hj => hdone j (by omega), fun a ha => hkeep a fun j hj => ha j (by omega)⟩)
-
-private theorem buildMatRowMid_spec {α : Type} {w c₂ i pi u l r' rkl rkr : ℕ} {p : SSGParams}
-    {t0 : Memory.State} {k : ℕ → ℕ → Memory.Prog α} {Q : α → Memory.State → Prop}
-    (hi : i < p.r) (ht0_base : ssgBaseSafe w p t0)
-    (hpi_lt : pi < p.r) (hu_lt : u < p.n) (hl_lt : l < p.n) (hr_lt : r' < p.n)
-    (hpi_eq : (writeMem t0 (matMagBase p + (i * (p.r + 1) + i)) 2).mem (permBase p + i) = pi)
-    (hu_eq : (writeMem t0 (matMagBase p + (i * (p.r + 1) + i)) 2).mem (randBase p + pi) = u)
-    (hl_eq : (writeMem t0 (matMagBase p + (i * (p.r + 1) + i)) 2).mem (avgLAddr p u) = l)
-    (hr_eq : (writeMem t0 (matMagBase p + (i * (p.r + 1) + i)) 2).mem (avgRAddr p u) = r')
-    (hrkl_eq : (writeMem t0 (matMagBase p + (i * (p.r + 1) + i)) 2).mem (rankBase p + l) = rkl)
-    (hrkr_eq : (writeMem t0 (matMagBase p + (i * (p.r + 1) + i)) 2).mem (rankBase p + r') = rkr)
-    (hk : Memory.FramedTriple w
-      (writeMem
-        (writeMem (writeMem t0 (matMagBase p + (i * (p.r + 1) + i)) 2)
-          (matMagBase p + (i * (p.r + 1) + p.r))
-          ((if rkl = p.r + 1 then 1 else 0) + (if rkr = p.r + 1 then 1 else 0)))
-        (reachBase p + i)
-        (if 0 < (if rkl = p.r + 1 then 1 else 0) + (if rkr = p.r + 1 then 1 else 0) then 1 else 0))
-      (k rkl rkr) c₂ (Set.Ico (reachBase p) (metaBase p)) Q) :
-    Memory.FramedTriple w t0 (do
-        Memory.write (matMagBase p + (i * (p.r + 1) + i)) 2
-        let pi' ← Memory.read (permBase p + i)
-        let u' ← Memory.read (randBase p + pi')
-        let l' ← Memory.read (avgLAddr p u')
-        let r'' ← Memory.read (avgRAddr p u')
-        let rkl' ← Memory.read (rankBase p + l')
-        let rkr' ← Memory.read (rankBase p + r'')
-        let mutRhs0 := if rkl' = p.r + 1 then 1 else 0
-        let mutRhs' := mutRhs0 + (if rkr' = p.r + 1 then 1 else 0)
-        Memory.write (matMagBase p + (i * (p.r + 1) + p.r)) mutRhs'
-        Memory.write (reachBase p + i) (if 0 < mutRhs' then 1 else 0)
-        k rkl' rkr') (9 + c₂) (Set.Ico (reachBase p) (metaBase p)) Q := by
-  have ⟨hw, _, hrn, hsn, hfr_t0⟩ := ht0_base
-  have hmul_ii := mat_idx_lt hi (Nat.le_of_lt hi)
-  have hmul_ir := mat_idx_lt hi le_rfl
-  refine (Memory.FramedTriple.write_bind_of_mem (c := 8 + c₂) (by ssg_omega)
-    (hw.of_le (by ssg_le)) (Set.mem_Ico.mpr ⟨by ssg_le, by ssg_le⟩) ?_).mono
-    (by omega) fun _ _ h => h
-  refine (framedTriple_read_bind (by ssg_omega) (hw.of_le (by ssg_le)) hpi_eq <|
-    framedTriple_read_bind (by ssg_omega) (hw.of_le (by ssg_le)) hu_eq <|
-    framedTriple_read_bind (by ssg_omega) (hw.of_le (by ssg_le)) hl_eq <|
-    framedTriple_read_bind (by ssg_omega) (hw.of_le (by ssg_le)) hr_eq <|
-    framedTriple_read_bind (by ssg_omega) (hw.of_le (by ssg_le)) hrkl_eq <|
-    framedTriple_read_bind (c₂ := 2 + c₂) (by ssg_omega) (hw.of_le (by ssg_le)) hrkr_eq ?_).mono
-    (by omega) fun _ _ h => h
-  let mutRhs : ℕ := (if rkl = p.r + 1 then 1 else 0) + (if rkr = p.r + 1 then 1 else 0)
-  have hmut_le : mutRhs ≤ 2 := by dsimp only [mutRhs]; split_ifs <;> omega
-  have hfr_t1 : memEnd p ≤ (writeMem t0 (matMagBase p + (i * (p.r + 1) + i)) 2).frontier := hfr_t0
-  refine (?_ : Memory.FramedTriple w _ _ (2 + c₂) _ _).mono (by omega) fun _ _ h => h
-  rw [show 2 + c₂ = (1 + c₂) + 1 by omega]
-  refine Memory.FramedTriple.write_bind_of_mem (by ssg_omega)
-    (hw.of_le (by ssg_le)) (Set.mem_Ico.mpr ⟨by ssg_le, by ssg_le⟩) ?_
-  rw [show 1 + c₂ = c₂ + 1 by omega]
-  exact Memory.FramedTriple.write_bind_of_mem (by ssg_omega)
-    (hw.of_le (Nat.le_trans (by split_ifs <;> decide : (if 0 < mutRhs then 1 else 0) ≤ 1)
-      (by ssg_le)))
-    (Set.mem_Ico.mpr ⟨by ssg_le, by ssg_le⟩) hk
 
 private theorem buildMatRowPost {inst : SSGInstance} {π : Equiv.Perm (Fin inst.game.r)} {i : ℕ}
     {t t0 t4 : Memory.State} (hi : i < (pInst inst).r)
@@ -926,10 +869,11 @@ private theorem buildMatRowPost {inst : SSGInstance} {π : Equiv.Perm (Fin inst.
       let rkl := inst.game.permRank π (inst.game.avgLeft u)
       let rkr := inst.game.permRank π (inst.game.avgRight u)
       let mutRhs := (if rkl = p.r + 1 then 1 else 0) + (if rkr = p.r + 1 then 1 else 0)
-      let t1 := writeMem t0 (matMagBase p + (i * (p.r + 1) + i)) 2
-      let t2 := writeMem (writeMem t1 (matMagBase p + (i * (p.r + 1) + p.r)) mutRhs)
-        (reachBase p + i) (if 0 < mutRhs then 1 else 0)
-      t4.mem a = t2.mem a) :
+      t4.mem a =
+        Function.update
+          (Function.update (Function.update t0.mem (matMagBase p + (i * (p.r + 1) + i)) 2)
+            (matMagBase p + (i * (p.r + 1) + p.r)) mutRhs)
+          (reachBase p + i) (if 0 < mutRhs then 1 else 0) a) :
     i + 1 = i + 1 ∧
       (∀ i' : Fin inst.game.r, i'.val < i + 1 → ∀ j : Fin (inst.game.r + 1),
         IsCanonSM (t4.mem (matSignBase (pInst inst) + (i'.val * (inst.game.r + 1) + j.val)))
@@ -947,9 +891,8 @@ private theorem buildMatRowPost {inst : SSGInstance} {π : Equiv.Perm (Fin inst.
   let rkl := inst.game.permRank π lV
   let rkr := inst.game.permRank π rV
   let mutRhs := (if rkl = p.r + 1 then 1 else 0) + (if rkr = p.r + 1 then 1 else 0)
-  let t1 := writeMem t0 (matMagBase p + (i * (p.r + 1) + i)) 2
-  let t2 := writeMem (writeMem t1 (matMagBase p + (i * (p.r + 1) + p.r)) mutRhs)
-    (reachBase p + i) (if 0 < mutRhs then 1 else 0)
+  have hmul_ii := mat_idx_lt hi (Nat.le_of_lt hi)
+  have hmul_ir := mat_idx_lt hi le_rfl
   have hrow_neq : ∀ (i' : Fin inst.game.r) (j : Fin (inst.game.r + 1)), i'.val ≠ i →
       ∀ j' ≤ p.r, i'.val * (p.r + 1) + j.val ≠ i * (p.r + 1) + j' := fun i' j hne j' hj' heq =>
     hne ((mat_cell_eq_iff (Nat.lt_succ_of_le hj') i' j).mpr heq).1
@@ -973,15 +916,14 @@ private theorem buildMatRowPost {inst : SSGInstance} {π : Equiv.Perm (Fin inst.
             smul_eq_mul, Fin.ext_iff, iFin, u, lV, rV, rkl, rkr]
           rw [ite_eq_right (by omega : j.val ≠ p.r)]
           split_ifs <;> omega
-        · have hjr : j.val = p.r := by have := j.isLt; omega
+        · have hjr : j.val = p.r := by
+            have := j.isLt
+            omega
           rw [dite_eq_right hj, ite_eq_right (by omega : j.val ≠ i), ite_eq_left hjr,
             ite_eq_right (by omega), ite_eq_right (by omega)]
           simp only [mutRhs, SimpleStochasticGame.permRhs, u, lV, rV, rkl, rkr, hpr]
           split_ifs <;> omega
-      change IsCanonSM (t4.mem (matSignBase p + (i * (p.r + 1) + j.val)))
-        (t4.mem (matMagBase p + (i * (p.r + 1) + j.val))) (rawPermEntry inst.game π iFin j)
-      rw [← hz_eq]
-      exact hsm
+      exact hz_eq ▸ hsm
     · have h1 := mat_idx_lt (r := p.r) i'.isLt (Nat.le_of_lt_succ j.isLt)
       have hneq {b : ℕ} (hb : b = matSignBase p ∨ b = matMagBase p) : ∀ j' ≤ p.r,
           b + (i'.val * (p.r + 1) + j.val) ≠ matSignBase p + (i * (p.r + 1) + j') ∧
@@ -992,79 +934,61 @@ private theorem buildMatRowPost {inst : SSGInstance} {π : Equiv.Perm (Fin inst.
       change IsCanonSM (t4.mem (matSignBase p + (i'.val * (p.r + 1) + j.val)))
         (t4.mem (matMagBase p + (i'.val * (p.r + 1) + j.val))) (rawPermEntry inst.game π i' j)
       rw [ht4_other _ (hneq (.inl rfl)), ht4_other _ (hneq (.inr rfl))]
-      dsimp only [writeMem]
-      rw [Function.update_of_ne (by ssg_omega), Function.update_of_ne (by ssg_omega),
-        Function.update_of_ne (by ssg_omega), ht0_keep _ (hneq (.inl rfl)),
-        Function.update_of_ne (by ssg_omega), Function.update_of_ne (hneq (.inr rfl) p.r le_rfl).2,
-        Function.update_of_ne (hneq (.inr rfl) i (Nat.le_of_lt hi)).2, ht0_keep _ (hneq (.inr rfl))]
+      have hne_ir := hrow_neq i' j hieq p.r le_rfl
+      have hne_ii := hrow_neq i' j hieq i (Nat.le_of_lt hi)
+      update_simp
+      rw [ht0_keep _ (hneq (.inl rfl)), ht0_keep _ (hneq (.inr rfl))]
       exact hprev_m i' (by omega) j
-  · rw [ht4_other _ fun j' hj' => by
-        have := mat_idx_lt hi hj'; have := i'.isLt; constructor <;> ssg_omega]
-    dsimp only [writeMem]
+  · have hi'_lt := i'.isLt
+    rw [ht4_other _ fun j' hj' => by
+        have := mat_idx_lt hi hj'
+        constructor <;> ssg_omega]
     by_cases hieq : i'.val = i
     · have hi'_eq : i' = iFin := Fin.ext hieq
       subst hi'_eq
-      rw [Function.update_self]
+      rw [show iFin.val = i from rfl]
+      update_simp
       have hiff : 0 < mutRhs ↔ 0 < inst.game.permRhs π iFin := by
         simp only [mutRhs, SimpleStochasticGame.permRhs, u, lV, rV, rkl, rkr, hpr]
         split_ifs <;> omega
-      change (if 0 < mutRhs then 1 else 0) = if 0 < inst.game.permRhs π iFin then 1 else 0
+      change (if 0 < mutRhs then 1 else 0) = _
       simp only [hiff]
-    · have := i'.isLt
-      update_simp [matMagBase, reachBase]
+    · update_simp
       rw [ht0_keep _ fun j' hj' => by
-          have := mat_idx_lt hi hj'; have := i'.isLt; constructor <;> ssg_omega]
+          have := mat_idx_lt hi hj'
+          constructor <;> ssg_omega]
       exact hprev_r i' (by omega)
 
 private theorem buildMatRow_init_row {p : SSGParams} {i mutRhs : ℕ} {t0 : Memory.State}
     (hi : i < p.r) (ht0_z : ∀ j ≤ p.r,
       t0.mem (matSignBase p + (i * (p.r + 1) + j)) = 0 ∧
       t0.mem (matMagBase p + (i * (p.r + 1) + j)) = 0) :
-    let t1 := writeMem t0 (matMagBase p + (i * (p.r + 1) + i)) 2
-    let t2 := writeMem (writeMem t1 (matMagBase p + (i * (p.r + 1) + p.r)) mutRhs)
+    let m2 := Function.update
+      (Function.update (Function.update t0.mem (matMagBase p + (i * (p.r + 1) + i)) 2)
+        (matMagBase p + (i * (p.r + 1) + p.r)) mutRhs)
       (reachBase p + i) (if 0 < mutRhs then 1 else 0)
     ∀ j ≤ p.r,
-      IsCanonSM (t2.mem (matSignBase p + (i * (p.r + 1) + j)))
-        (t2.mem (matMagBase p + (i * (p.r + 1) + j)))
+      IsCanonSM (m2 (matSignBase p + (i * (p.r + 1) + j)))
+        (m2 (matMagBase p + (i * (p.r + 1) + j)))
         (if j = i then 2 else if j = p.r then (mutRhs : ℤ) else 0) := by
-  intro t1 t2 j hj
+  intro m2 j hj
   have hmul_ii := mat_idx_lt hi (Nat.le_of_lt hi)
   have hmul_ir := mat_idx_lt hi le_rfl
   have hmul_j := mat_idx_lt hi hj
-  have hsg0 : t2.mem (matSignBase p + (i * (p.r + 1) + j)) = 0 := by
-    dsimp only [t2, t1, writeMem]
-    rw [Function.update_of_ne (by ssg_omega), Function.update_of_ne (by ssg_omega),
-      Function.update_of_ne (by ssg_omega)]
-    exact (ht0_z j hj).1
-  have hmg_eq : t2.mem (matMagBase p + (i * (p.r + 1) + j)) =
-      if j = i then 2 else if j = p.r then mutRhs else 0 := by
-    dsimp only [t2, t1, writeMem]
-    rw [Function.update_of_ne (by ssg_omega)]
-    by_cases hjr : j = p.r
-    · subst hjr; rw [Function.update_self, ite_eq_right (by omega : p.r ≠ i), ite_eq_left rfl]
-    · rw [Function.update_of_ne (by omega)]
-      by_cases hji : j = i
-      · subst hji; rw [Function.update_self, ite_eq_left rfl]
-      · rw [Function.update_of_ne (by omega), ite_eq_right hji, ite_eq_right hjr]
-        exact (ht0_z j hj).2
-  rw [hsg0, hmg_eq]
-  split_ifs <;> exact isCanonSM_ofNat _
-
-private def buildMatRowAfterZero (p : SSGParams) (i : ℕ) : Memory.Prog ℕ := do
-  Memory.write (matMagBase p + (i * (p.r + 1) + i)) 2
-  let pi' ← Memory.read (permBase p + i)
-  let u' ← Memory.read (randBase p + pi')
-  let l' ← Memory.read (avgLAddr p u')
-  let r'' ← Memory.read (avgRAddr p u')
-  let rkl' ← Memory.read (rankBase p + l')
-  let rkr' ← Memory.read (rankBase p + r'')
-  let mutRhs0 := if rkl' = p.r + 1 then 1 else 0
-  let mutRhs' := mutRhs0 + (if rkr' = p.r + 1 then 1 else 0)
-  Memory.write (matMagBase p + (i * (p.r + 1) + p.r)) mutRhs'
-  Memory.write (reachBase p + i) (if 0 < mutRhs' then 1 else 0)
-  maybeDecMat (p, i, rkl')
-  maybeDecMat (p, i, rkr')
-  pure (i + 1)
+  dsimp only [m2]
+  by_cases hjr : j = p.r
+  · subst hjr
+    update_simp
+    rw [(ht0_z p.r hj).1]
+    exact isCanonSM_ofNat _
+  · by_cases hji : j = i
+    · subst j
+      update_simp
+      rw [(ht0_z i hj).1]
+      exact isCanonSM_ofNat _
+    · update_simp
+      rw [(ht0_z j hj).1, (ht0_z j hj).2]
+      exact isCanonSM_ofNat _
 
 private theorem buildMatRow_m2_of_dec {p : SSGParams} {i rkl mutRhs : ℕ} (rkr : ℕ)
     {t3 : Memory.State}
@@ -1076,7 +1000,8 @@ private theorem buildMatRow_m2_of_dec {p : SSGParams} {i rkl mutRhs : ℕ} (rkr 
   have hnat := isCanonSM_natAbs (ht3_row (rkr - 1) (by omega))
   rw [ite_eq_right (by omega : rkr - 1 ≠ p.r)] at hnat
   have hz : (t3.mem (matMagBase p + (i * (p.r + 1) + (rkr - 1))) : ℤ) ≤ 2 := by
-    rw [hnat, Int.natCast_natAbs, abs_le]; split_ifs <;> omega
+    rw [hnat, Int.natCast_natAbs, abs_le]
+    split_ifs <;> omega
   exact_mod_cast hz
 
 private theorem buildMatRowStep_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ} {i : ℕ}
@@ -1103,80 +1028,102 @@ private theorem buildMatRowStep_spec {inst : SSGInstance} {w : ℕ} {l : List �
             t'.mem (reachBase (pInst inst) + i'.val) =
               if 0 < inst.game.permRhs (permOfList ht_perm.1) i' then 1 else 0) := by
   set p := pInst inst
-  have hpn : p.n = inst.game.n := rfl
-  have hpm : p.m = inst.game.m := rfl
-  have hpr : p.r = inst.game.r := rfl
+  have ⟨_, _, _⟩ : p.n = inst.game.n ∧ p.m = inst.game.m ∧ p.r = inst.game.r := ⟨rfl, rfl, rfl⟩
   have ⟨hw, hwpow, hrn, hsn, hfr_t⟩ := ht_base
   let π := permOfList ht_perm.1
   have hZero := zeroRow_spec hi ht_base
-  let t0 := runState t (iterate zeroRowStep (p, i) (p.r + 1) 0)
-  have ht0_mod := (framedTriple_iff_realization.mp hZero.2).2.2.1
-  have ⟨ht0_z, ht0_keep⟩ := (framedTriple_iff_realization.mp hZero.2).2.2.2
+  obtain ⟨_, t0, _, ht0_st, hft_z, ht0_mod, ht0_z, ht0_keep⟩ := hZero.2.exists_eq
   have ht0_base := ssgBaseSafe_of_modifies ht_base ht0_mod
+  have hfr_t0 : memEnd p ≤ t0.frontier := ht0_base.2.2.2.2
   have hmul_ii := mat_idx_lt hi (Nat.le_of_lt hi)
-  let t1 := writeMem t0 (matMagBase p + (i * (p.r + 1) + i)) 2
+  have hmul_ir := mat_idx_lt hi le_rfl
+  let t1 : Memory.State :=
+    ⟨Function.update t0.mem (matMagBase p + (i * (p.r + 1) + i)) 2, t0.frontier⟩
   have ht1_out : ∀ a, a < matSignBase p → t1.mem a = t.mem a := fun a ha => by
-    dsimp only [t1, writeMem]; rw [Function.update_of_ne (by ssg_omega)]
-    exact ht0_keep a fun j hj => by have := mat_idx_lt hi hj; constructor <;> ssg_omega
+    dsimp only [t1]
+    update_simp
+    exact ht0_keep a fun j hj => by
+      have := mat_idx_lt hi hj
+      constructor <;> ssg_omega
   let iFin : Fin inst.game.r := ⟨i, hi⟩
   let u := inst.game.randomVertex (π iFin)
   let lV := inst.game.avgLeft u
   let rV := inst.game.avgRight u
   let rkl := inst.game.permRank π lV
   let rkr := inst.game.permRank π rV
-  have hpi_eq : t1.mem (permBase p + i) = (π iFin).val := by
-    rw [ht1_out _ (by ssg_omega), ht_perm.2 i hi, permOfList_apply_val]
-  have hu_eq : t1.mem (randBase p + (π iFin).val) = u.val := by
-    rw [ht1_out _ (by have := (π iFin).isLt; ssg_omega), ht_rand (π iFin)]
-  have hl_eq : t1.mem (avgLAddr p u.val) = lV.val := by
-    rw [ht1_out _ (by have := u.isLt; ssg_omega), ht_in.avgL u]
-  have hr_eq : t1.mem (avgRAddr p u.val) = rV.val := by
-    rw [ht1_out _ (by have := u.isLt; ssg_omega), ht_in.avgR u]
-  have hrkl_eq : t1.mem (rankBase p + lV.val) = rkl := by
-    rw [ht1_out _ (by have := lV.isLt; ssg_omega), ht_attr.rank_eq lV]
-  have hrkr_eq : t1.mem (rankBase p + rV.val) = rkr := by
-    rw [ht1_out _ (by have := rV.isLt; ssg_omega), ht_attr.rank_eq rV]
+  have ⟨hpi_lt, hu_lt, hl_lt, hr_lt⟩ :
+      (π iFin).val < inst.game.r ∧ u.val < inst.game.n ∧
+      lV.val < inst.game.n ∧ rV.val < inst.game.n := ⟨(π iFin).isLt, u.isLt, lV.isLt, rV.isLt⟩
+  have hpi_eq : t1.mem (permBase p + i) = (π iFin).val :=
+    (ht1_out _ (by ssg_omega)).trans
+      ((ht_perm.2 i hi).trans (permOfList_apply_val ht_perm.1 iFin).symm)
+  have hu_eq : t1.mem (randBase p + (π iFin).val) = u.val :=
+    (ht1_out _ (by ssg_omega)).trans (ht_rand (π iFin))
+  have hl_eq : t1.mem (avgLAddr p u.val) = lV.val :=
+    (ht1_out _ (by ssg_omega)).trans (ht_in.avgL u)
+  have hr_eq : t1.mem (avgRAddr p u.val) = rV.val :=
+    (ht1_out _ (by ssg_omega)).trans (ht_in.avgR u)
+  have hrkl_eq : t1.mem (rankBase p + lV.val) = rkl :=
+    (ht1_out _ (by ssg_omega)).trans (ht_attr.rank_eq lV)
+  have hrkr_eq : t1.mem (rankBase p + rV.val) = rkr :=
+    (ht1_out _ (by ssg_omega)).trans (ht_attr.rank_eq rV)
   let mutRhs : ℕ := (if rkl = p.r + 1 then 1 else 0) + (if rkr = p.r + 1 then 1 else 0)
-  let t2 := writeMem (writeMem t1 (matMagBase p + (i * (p.r + 1) + p.r)) mutRhs)
-    (reachBase p + i) (if 0 < mutRhs then 1 else 0)
-  have ht2_base : ssgBaseSafe w p t2 := ⟨hw, hwpow, hrn, hsn, ht0_base.2.2.2.2⟩
-  have ht2_row : ∀ j ≤ p.r,
-      IsCanonSM (t2.mem (matSignBase p + (i * (p.r + 1) + j)))
-        (t2.mem (matMagBase p + (i * (p.r + 1) + j)))
-        (if j = i then 2 else if j = p.r then (mutRhs : ℤ) else 0) :=
-    buildMatRow_init_row (mutRhs := mutRhs) hi ht0_z
+  let t2 : Memory.State :=
+    ⟨Function.update (Function.update t1.mem (matMagBase p + (i * (p.r + 1) + p.r)) mutRhs)
+      (reachBase p + i) (if 0 < mutRhs then 1 else 0), t0.frontier⟩
+  have ht2_base : ssgBaseSafe w p t2 := ⟨hw, hwpow, hrn, hsn, hfr_t0⟩
+  have ht2_row := buildMatRow_init_row (mutRhs := mutRhs) hi ht0_z
   have ht2_m2 : 0 < rkl → rkl ≤ p.r →
-      t2.mem (matMagBase p + (i * (p.r + 1) + (rkl - 1))) ≤ 2 := fun h1 h2 => by
-    have h := isCanonSM_natAbs (ht2_row (rkl - 1) (by omega))
-    rw [ite_eq_right (by omega : rkl - 1 ≠ p.r)] at h
-    by_cases hEq : rkl - 1 = i
-    · rw [ite_eq_left hEq] at h; omega
-    · rw [ite_eq_right hEq] at h; omega
+      t2.mem (matMagBase p + (i * (p.r + 1) + (rkl - 1))) ≤ 2 :=
+    buildMatRow_m2_of_dec (rkl := 0) rkl fun j hj => by simpa [t2, t1] using ht2_row j hj
   have hDec1 := maybeDecMat_spec ht2_base hi ht2_row ht2_m2
-  let t3 := runState t2 (maybeDecMat (p, i, rkl))
-  have ⟨ht3_row, ht3_keep⟩ := (framedTriple_iff_realization.mp hDec1).2.2.2
-  have ht3_base := ssgBaseSafe_of_modifies ht2_base (framedTriple_iff_realization.mp hDec1).2.2.1
+  obtain ⟨_, t3, _, ht3_st, hft_d1, hd1_mod, ht3_row, ht3_keep⟩ := hDec1.exists_eq
+  have ht3_base := ssgBaseSafe_of_modifies ht2_base hd1_mod
   have ht3_m2 := buildMatRow_m2_of_dec rkr ht3_row
   have hDec2 := maybeDecMat_spec ht3_base hi ht3_row ht3_m2
-  refine ⟨⟨ht_base, hi, hZero.1, (π iFin).val, u.val, lV.val, rV.val, rkl, rkr,
-    hpi_eq, hu_eq, hl_eq, hr_eq, hrkl_eq, hrkr_eq, (π iFin).isLt, u.isLt, lV.isLt, rV.isLt,
-    inst.game.permRank_le π lV, inst.game.permRank_le π rV,
-    ⟨ht2_base, hi, ht2_m2⟩, ⟨ht3_base, hi, ht3_m2⟩⟩, ?_⟩
+  obtain ⟨_, t4, _, _, hft_d2, -, ht4_row, ht4_keep⟩ := hDec2.exists_eq
+  refine ⟨?_, ?_⟩
+  · dsimp only [BuildMatRowSafe, p]
+    rw [ht0_st]
+    refine ⟨ht_base, hi, hZero.1, (π iFin).val, u.val, lV.val, rV.val, rkl, rkr,
+      hpi_eq, hu_eq, hl_eq, hr_eq, hrkl_eq, hrkr_eq, hpi_lt, hu_lt, hl_lt, hr_lt,
+      inst.game.permRank_le π lV, inst.game.permRank_le π rV, ⟨ht2_base, hi, ht2_m2⟩, ?_⟩
+    rw [ht3_st]
+    exact ⟨ht3_base, hi, ht3_m2⟩
+  have hmut_le : mutRhs ≤ 2 := by
+    dsimp only [mutRhs]
+    split_ifs <;> omega
+  change Memory.FramedTriple w t (buildMatRowStep (p, i)) (2 * p.r + 20)
+    (Set.Ico (reachBase p) (metaBase p)) _
   unfold buildMatRowStep
-  have hDec2_post := (framedTriple_iff_realization.mp hDec2).2.2.2
-  refine (Memory.FramedTriple.read_bind (c := 2 * (p.r + 1) + (9 + (4 + (4 + 0)))) (by ssg_omega) <|
-    Memory.FramedTriple.seq (k := fun _ => buildMatRowAfterZero p i) hZero.2 Set.Subset.rfl <|
-    buildMatRowMid_spec
-      (k := fun rkl' rkr' => do maybeDecMat (p, i, rkl'); maybeDecMat (p, i, rkr'); pure (i + 1))
-      hi ht0_base (π iFin).isLt u.isLt lV.isLt rV.isLt
-      hpi_eq hu_eq hl_eq hr_eq hrkl_eq hrkr_eq <|
-    Memory.FramedTriple.seq (k := fun _ => do maybeDecMat (p, i, rkr); pure (i + 1))
-      hDec1 Set.Subset.rfl <|
-    Memory.FramedTriple.seq (c₂ := 0) (k := fun _ => pure (i + 1)) hDec2 Set.Subset.rfl <|
-    Memory.FramedTriple.pure
-      (buildMatRowPost hi hprev_m hprev_r ht0_keep hDec2_post.1
-        fun a ha => by rw [hDec2_post.2 a ha, ht3_keep a ha])).mono
-    (by dsimp only [p]; omega) fun _ _ h => h
+  dsimp only
+  eapply Memory.FramedTriple.mono
+    (c := (2 * (p.r + 1) + (4 + (4 + 0) + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1)) + 1)
+    (Q := fun idx t' => idx = i + 1 ∧ t' = t4)
+  · have hfr_t1 : memEnd p ≤ t1.frontier := hfr_t0
+    have hrb {a v c : ℕ} {k : ℕ → Memory.Prog ℕ} (ha : a < t1.frontier) (hv : t1.mem a = v)
+        (hk : Memory.FramedTriple w t1 (k v) c (Set.Ico (reachBase p) (metaBase p))
+          fun idx t' => idx = i + 1 ∧ t' = t4) :
+        Memory.FramedTriple w t1 (Memory.read a >>= k) (c + 1)
+          (Set.Ico (reachBase p) (metaBase p)) fun idx t' => idx = i + 1 ∧ t' = t4 :=
+      Memory.FramedTriple.read_bind ha (hv.symm ▸ hk)
+    refine Memory.FramedTriple.read_bind (by ssg_omega) (hft_z.call_eq Set.Subset.rfl
+      (Memory.FramedTriple.write_bind_of_mem (by ssg_omega) (hw.of_le (by ssg_le))
+        ⟨by ssg_omega, by ssg_omega⟩ ?_))
+    change Memory.FramedTriple w t1 _ _ _ _
+    refine hrb (by ssg_omega) hpi_eq <| hrb (by ssg_omega) hu_eq <| hrb (by ssg_omega) hl_eq <|
+      hrb (by ssg_omega) hr_eq <| hrb (by ssg_omega) hrkl_eq <| hrb (by ssg_omega) hrkr_eq ?_
+    refine Memory.FramedTriple.write_bind_of_mem (by ssg_omega) (hw.of_le (by ssg_omega))
+      ⟨by ssg_omega, by ssg_omega⟩ (Memory.FramedTriple.write_bind_of_mem (by ssg_omega)
+        (hw.of_le (Nat.le_trans (by split_ifs <;> decide : _ ≤ 1) (by ssg_le)))
+        ⟨by ssg_omega, by ssg_omega⟩ ?_)
+    change Memory.FramedTriple w t2 _ (4 + (4 + 0)) _ _
+    exact hft_d1.call_eq Set.Subset.rfl (hft_d2.call_eq Set.Subset.rfl
+      (Memory.FramedTriple.pure ⟨rfl, rfl⟩))
+  · omega
+  · rintro _ _ ⟨rfl, rfl⟩
+    exact buildMatRowPost hi hprev_m hprev_r ht0_keep ht4_row fun a ha =>
+      (ht4_keep a ha).trans (ht3_keep a ha)
 
 
 private theorem buildMatRows_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ} {s₀ : Memory.State}
@@ -1214,13 +1161,20 @@ private theorem buildMatRows_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ} 
       subst idx
       have ht_base := ssgBaseSafe_of_modifies hbase hmod
       have ht_in := hin.of_modifies (by ssg_omega) hmod fun a ha => by
-        have := (Set.mem_Ico.mp ha).1; ssg_omega
+        have := (Set.mem_Ico.mp ha).1
+        ssg_omega
       have ht_rand := hrand.of_modifies (by ssg_omega) hmod fun a ha =>
-        Or.inr (by have := (Set.mem_Ico.mp ha).1; ssg_omega)
+        Or.inr (by
+          have := (Set.mem_Ico.mp ha).1
+          ssg_omega)
       have ht_perm := hperm.of_modifies (by ssg_omega) hmod fun a ha =>
-        Or.inr (by have := (Set.mem_Ico.mp ha).1; ssg_omega)
+        Or.inr (by
+          have := (Set.mem_Ico.mp ha).1
+          ssg_omega)
       have ht_attr := hattr.of_modifies (by ssg_omega) hmod fun a ha =>
-        Or.inr (by have := (Set.mem_Ico.mp ha).1; ssg_omega)
+        Or.inr (by
+          have := (Set.mem_Ico.mp ha).1
+          ssg_omega)
       exact buildMatRowStep_spec hi ht_base ht_in ht_rand ht_perm ht_attr hprev_m hprev_r)
     (fun _ t ⟨_, hm, hr⟩ _ => ⟨fun i => hm i i.isLt, fun i => hr i i.isLt⟩)
 
@@ -1274,20 +1228,21 @@ private theorem reachInnerLoop_spec {inst : SSGInstance} {w i : ℕ}
           (t''.mem (matMagBase p + (i * (p.r + 1) + j)))
           (halfAvgMMatrix (inst.game.permMatrix π) iFin jFin) := by
         have h := ht'_mat iFin ⟨j, Nat.lt_succ_of_lt hj⟩
-        dsimp only [rawPermEntry] at h; rw [dite_eq_left hj] at h
-        rw [hmod''.2 _ (by ssg_omega) fun hm => by have := (Set.mem_Ico.mp hm).2; ssg_omega,
-          hmod''.2 _ (by ssg_omega) fun hm => by have := (Set.mem_Ico.mp hm).2; ssg_omega]
+        dsimp only [rawPermEntry] at h
+        rw [dite_eq_left hj] at h
+        have hneq : ∀ a, matSignBase p ≤ a → a < nextSignBase p →
+            t''.mem a = t'.mem a := fun a _ _ =>
+          hmod''.2 a (by ssg_omega) fun hm => by
+            have := (Set.mem_Ico.mp hm).2
+            ssg_omega
+        rw [hneq _ (by ssg_le) (by ssg_le), hneq _ (by ssg_le) (by ssg_le)]
         exact h
       refine ⟨⟨ht''_base, hi, hj⟩, ?_⟩
-      unfold reachInnerStep; dsimp only
-      refine Memory.FramedTriple.read_bind (c := 3) (by ssg_omega) <|
-        Memory.FramedTriple.read_bind (c := 2) (by ssg_omega) <|
-        Memory.FramedTriple.read_bind (c := 1) (by ssg_omega) ?_
-      split_ifs with hcond
-      · refine Memory.FramedTriple.write_bind_of_mem (c := 0) (by ssg_omega) (hw.of_le (by ssg_le))
-          (Set.mem_Ico.mpr ⟨by ssg_le, by ssg_le⟩) <| Memory.FramedTriple.pure ?_
-        have hneg : halfAvgMMatrix (inst.game.permMatrix π) iFin jFin < 0 :=
-          (isCanonSM_neg_iff hsm_ij).mp ⟨hcond.1, hcond.2.1⟩
+      have hfit1 : Fits w 1 := hw.of_le (by ssg_le)
+      unfold reachInnerStep
+      framed_triple
+      · rename_i hcond
+        have hneg := (isCanonSM_neg_iff hsm_ij).mp ⟨hcond.1, hcond.2.1⟩
         have hij_ne : jFin ≠ iFin := fun heq => by
           rw [heq] at hneg
           simp only [halfAvgMMatrix, SimpleStochasticGame.permMatrix, Matrix.sub_apply,
@@ -1295,28 +1250,29 @@ private theorem reachInnerLoop_spec {inst : SSGInstance} {w i : ℕ}
             ↓reduceIte, mul_one] at hneg
           split_ifs at hneg <;> omega
         have hpos_m : 0 < inst.game.permMatrix π iFin jFin := by
-          rw [halfAvgMMatrix_apply_ne _ (Ne.symm hij_ne)] at hneg; omega
+          rw [halfAvgMMatrix_apply_ne _ (Ne.symm hij_ne)] at hneg
+          omega
         have hj_in : jFin ∈ inst.game.permReach1 π :=
-          hhi' (Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
-            rw [← hoth jFin hij_ne]; exact hcond.2.2⟩)
+          hhi' (Finset.mem_filter.mpr ⟨Finset.mem_univ _, (hoth jFin hij_ne).symm.trans hcond.2.2⟩)
         have hi_in : iFin ∈ inst.game.permReach1 π := by
           rw [← inst.game.permReachStep_permReach1 π, SimpleStochasticGame.mem_permReachStep_iff]
           exact Or.inr (Or.inr ⟨jFin, hpos_m, hj_in⟩)
-        refine ⟨rfl, fun u hu => ?_, Or.inr (by simp), fun _ => by simp,
-          fun _ => hi_in, fun _ _ _ _ _ => by simp⟩
-        dsimp only
-        rw [Function.update_of_ne (fun h => hu (Fin.ext (by dsimp only [iFin]; omega)))]
+        refine ⟨rfl, fun u hu => ?_, Or.inr (by update_simp), fun _ => by update_simp,
+          fun _ => hi_in, fun _ _ _ _ _ => by update_simp⟩
+        have : u.val ≠ i := fun h => hu (Fin.ext h)
+        update_simp
         exact hoth u hu
-      · refine Memory.FramedTriple.pure
-          ⟨rfl, hoth, hbi, hmono, hsound, fun u hu hne hpos ht'u => ?_⟩
+      · rename_i hcond
+        refine ⟨rfl, hoth, hbi, hmono, hsound, fun u hu hne hpos ht'u => ?_⟩
         by_cases huj : u.val = j
         · have huf : u = jFin := Fin.ext huj
-          exfalso; apply hcond
           have hneg : halfAvgMMatrix (inst.game.permMatrix π) iFin jFin < 0 := by
-            rw [← huf, halfAvgMMatrix_apply_ne _ (Ne.symm hne)]; omega
+            rw [← huf, halfAvgMMatrix_apply_ne _ (Ne.symm hne)]
+            omega
           obtain ⟨h1, h2⟩ := (isCanonSM_neg_iff hsm_ij).mpr hneg
-          have hoth_u := hoth u hne; rw [huj] at hoth_u ht'u
-          exact ⟨h1, h2, by rw [hoth_u]; exact ht'u⟩
+          have hoth_u := hoth u hne
+          rw [huj] at hoth_u ht'u
+          exact absurd ⟨h1, h2, hoth_u.trans ht'u⟩ hcond
         · exact hseen u (by omega) hne hpos ht'u)
     (fun _ t'' ⟨_, h1, h2, h3, h4, h5⟩ _ => ⟨h1, h2, h3, h4, fun j => h5 j j.isLt⟩)
 
@@ -1360,50 +1316,47 @@ private theorem reachRowLoop_spec {inst : SSGInstance} {w : ℕ}
     (fun i hi idx' t' ⟨hidx', hbit', hsub', hhi', hprog'⟩ hmod' => by
       subst idx'
       have ht'_base := ssgBaseSafe_of_modifies ht_base hmod'
-      have ⟨hw, _, _, _, hfr_t'⟩ := ht'_base
+      have hfr_t' : memEnd p ≤ t'.frontier := ht'_base.2.2.2.2
       have hfr_t : memEnd p ≤ t.frontier := ht_base.2.2.2.2
       have ht'_mat := mat_pres_of_modifies hfr_t hmod'
-        (fun _ hm => Or.inl (by have := (Set.mem_Ico.mp hm).2; ssg_omega)) ht_mat
+        (fun _ hm => Or.inl (by
+          have := (Set.mem_Ico.mp hm).2
+          ssg_omega)) ht_mat
       let iFin : Fin inst.game.r := ⟨i, hi⟩
       have hInner := reachInnerLoop_spec hi ht'_base ht'_mat hbit' hhi'
+      obtain ⟨_, t'', _, _, hft_in, -, hoth, hbi, hmono, hsound, hseen⟩ := hInner.2.exists_eq
       refine ⟨⟨ht'_base, hi, hInner.1⟩, ?_⟩
       unfold reachRowStep
-      refine (framedTriple_read_bind (by ssg_omega) (hw.of_le (by ssg_omega)) rfl <|
-        (Memory.FramedTriple.call (c₂ := 0) hInner.2 Set.Subset.rfl
-          fun _ t'' ⟨hoth, hbi, hmono, hsound, hseen⟩ _ =>
-            Memory.FramedTriple.pure (S := Set.Ico (reachBase p) (escBase p))
-              ⟨rfl, fun u => by
-                  by_cases hui : u = iFin
-                  · subst hui; exact hbi
-                  · rw [hoth u hui]; exact hbit' u,
-                fun u hu => by
-                  simp only [reachSet, Finset.mem_filter, Finset.mem_univ, true_and] at hu ⊢
-                  have hu' :=
-                    (Finset.mem_filter.mp (hsub' (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hu⟩))).2
-                  by_cases hui : u = iFin
-                  · subst hui; exact hmono hu'
-                  · rw [hoth u hui]; exact hu',
-                fun u hu => by
-                  simp only [reachSet, Finset.mem_filter, Finset.mem_univ, true_and] at hu
-                  by_cases hui : u = iFin
-                  · subst hui; exact hsound hu
-                  · rw [hoth u hui] at hu
-                    exact hhi' (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hu⟩),
-                fun u hu hstep => by
-                  simp only [reachSet, Finset.mem_filter, Finset.mem_univ, true_and]
-                  by_cases hui : u.val = i
-                  · have huf : u = iFin := Fin.ext hui; subst huf
-                    rw [SimpleStochasticGame.mem_permReachStep_iff] at hstep
-                    rcases hstep with hu_t | hrhs_pos | ⟨j, hpos_m, hj_t⟩
-                    · exact hmono (Finset.mem_filter.mp (hsub' hu_t)).2
-                    · have hmem := hbase_sub (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hrhs_pos⟩)
-                      exact hmono (Finset.mem_filter.mp (hsub' hmem)).2
-                    · by_cases hji : j = iFin
-                      · subst hji; exact hmono (Finset.mem_filter.mp (hsub' hj_t)).2
-                      · exact hseen j hji hpos_m (Finset.mem_filter.mp (hsub' hj_t)).2
-                  · rw [hoth u (fun h => hui (congrArg Fin.val h))]
-                    exact (Finset.mem_filter.mp (hprog' u (by omega) hstep)).2⟩)).mono
-          (by dsimp only [p]; omega) fun _ _ h => h)
+      framed_triple
+      refine ⟨rfl, fun u => ?_, fun u hu => ?_, fun u hu => ?_, fun u hu hstep => ?_⟩
+      · by_cases hui : u = iFin
+        · exact hui ▸ hbi
+        · exact (hoth u hui).symm ▸ hbit' u
+      · simp only [reachSet, Finset.mem_filter, Finset.mem_univ, true_and] at hu ⊢
+        have hu' := (Finset.mem_filter.mp (hsub' (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hu⟩))).2
+        by_cases hui : u = iFin
+        · subst hui
+          exact hmono hu'
+        · exact (hoth u hui).trans hu'
+      · simp only [reachSet, Finset.mem_filter, Finset.mem_univ, true_and] at hu
+        by_cases hui : u = iFin
+        · subst hui
+          exact hsound hu
+        · exact hhi' (Finset.mem_filter.mpr ⟨Finset.mem_univ _, (hoth u hui).symm.trans hu⟩)
+      · simp only [reachSet, Finset.mem_filter, Finset.mem_univ, true_and]
+        by_cases hui : u.val = i
+        · have huf : u = iFin := Fin.ext hui
+          subst huf
+          rw [SimpleStochasticGame.mem_permReachStep_iff] at hstep
+          rcases hstep with hu_t | hrhs_pos | ⟨j, hpos_m, hj_t⟩
+          · exact hmono (Finset.mem_filter.mp (hsub' hu_t)).2
+          · exact hmono (Finset.mem_filter.mp
+              (hsub' (hbase_sub (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hrhs_pos⟩)))).2
+          · by_cases hji : j = iFin
+            · exact hmono (Finset.mem_filter.mp (hsub' (hji ▸ hj_t))).2
+            · exact hseen j hji hpos_m (Finset.mem_filter.mp (hsub' hj_t)).2
+        · exact (hoth u (fun h => hui (congrArg Fin.val h))).trans
+            (Finset.mem_filter.mp (hprog' u (by omega) hstep)).2)
     (fun _ t' ⟨_, hbit', _, hhi', hprog'⟩ _ => ⟨hbit', fun u hu => hprog' u u.isLt hu, hhi'⟩)
 
 private theorem reachPasses_spec {inst : SSGInstance} {w : ℕ} {π : Equiv.Perm (Fin inst.game.r)}
@@ -1424,7 +1377,7 @@ private theorem reachPasses_spec {inst : SSGInstance} {w : ℕ} {π : Equiv.Perm
           (t.mem (reachBase (pInst inst) + i.val) = 1 ↔ i ∈ inst.game.permReach1 π) := by
   set p := pInst inst
   have hpr : p.r = inst.game.r := rfl
-  have ⟨hw, _, _, _, hfr1⟩ := hs1_base
+  have hfr1 : memEnd p ≤ s1.frontier := hs1_base.2.2.2.2
   let baseR : Finset (Fin inst.game.r) := Finset.univ.filter fun i => 0 < inst.game.permRhs π i
   let reachSet : Memory.State → Finset (Fin inst.game.r) := fun t =>
     Finset.univ.filter fun i => t.mem (reachBase p + i.val) = 1
@@ -1435,39 +1388,47 @@ private theorem reachPasses_spec {inst : SSGInstance} {w : ℕ} {π : Equiv.Perm
       (∀ i : Fin inst.game.r, t.mem (reachBase p + i.val) = 0 ∨ t.mem (reachBase p + i.val) = 1) ∧
       (inst.game.permReachStep π)^[k] baseR ⊆ reachSet t ∧
       reachSet t ⊆ inst.game.permReach1 π)
-    ⟨rfl, fun i => by rw [hs1_reach i]; split_ifs <;> simp,
+    ⟨rfl, fun i => by
+        rw [hs1_reach i]
+        split_ifs <;> simp,
       fun i hi => by
         simp only [Function.iterate_zero, id_eq, baseR, Finset.mem_filter, Finset.mem_univ,
           true_and] at hi
         exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, by rw [hs1_reach i, ite_eq_left hi]⟩,
       fun i hi => by
-        have h1 := (Finset.mem_filter.mp hi).2; rw [hs1_reach i] at h1
-        apply hbaseR_sub; refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
+        have h1 := (Finset.mem_filter.mp hi).2
+        rw [hs1_reach i] at h1
+        apply hbaseR_sub
+        refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
         by_cases hpos : 0 < inst.game.permRhs π i
         · exact hpos
-        · rw [ite_eq_right hpos] at h1; exact absurd h1 (by decide)⟩
+        · rw [ite_eq_right hpos] at h1
+          exact absurd h1 (by decide)⟩
     (fun k hk idx t ⟨hidx, hbit, hlow, hhi⟩ hmod => by
       subst idx
       have ht_base := ssgBaseSafe_of_modifies hs1_base hmod
       have hfr_t : memEnd p ≤ t.frontier := ht_base.2.2.2.2
       have ht_mat := mat_pres_of_modifies hfr1 hmod
-        (fun _ hm => Or.inl (by have := (Set.mem_Ico.mp hm).2; ssg_omega)) hs1_mat
+        (fun _ hm => Or.inl (by
+          have := (Set.mem_Ico.mp hm).2
+          ssg_omega)) hs1_mat
       have hRows := reachRowLoop_spec ht_base ht_mat hbit
         ((iterate_le_subset (inst.game.permReachStep_inc π) baseR (Nat.zero_le _)).trans hlow) hhi
+      obtain ⟨_, t', _, _, hft_r, -, hbit', hstep_sub, hhi'⟩ := hRows.2.exists_eq
       refine ⟨⟨ht_base, hk, hRows.1⟩, ?_⟩
       unfold reachPassStep
-      refine (framedTriple_read_bind (by ssg_omega) (hw.of_le (by ssg_omega)) rfl <|
-        Memory.FramedTriple.call (c₂ := 0) hRows.2 Set.Subset.rfl
-          fun _ t' ⟨hbit', hstep_sub, hhi'⟩ _ =>
-            Memory.FramedTriple.pure (S := Set.Ico (reachBase p) (escBase p))
-              ⟨rfl, hbit', by
-                rw [Function.iterate_succ_apply']; intro u hu; apply hstep_sub
-                rw [SimpleStochasticGame.mem_permReachStep_iff] at hu ⊢
-                rcases hu with h1 | h2 | ⟨j, hm, hj⟩
-                · exact Or.inl (hlow h1)
-                · exact Or.inr (Or.inl h2)
-                · exact Or.inr (Or.inr ⟨j, hm, hlow hj⟩), hhi'⟩).mono
-        (by rw [Nat.mul_comm (1 + 4 * p.r) p.r]; omega) fun _ _ h => h)
+      framed_triple
+      · refine ⟨rfl, hbit', ?_, hhi'⟩
+        rw [Function.iterate_succ_apply']
+        intro u hu
+        apply hstep_sub
+        rw [SimpleStochasticGame.mem_permReachStep_iff] at hu ⊢
+        rcases hu with h1 | h2 | ⟨j, hm, hj⟩
+        · exact Or.inl (hlow h1)
+        · exact Or.inr (Or.inl h2)
+        · exact Or.inr (Or.inr ⟨j, hm, hlow hj⟩)
+      · rw [Nat.mul_comm (1 + 4 * p.r) p.r]
+        omega)
     (fun _ t ⟨_, hbit, hlow, hhi⟩ _ => fun i => ⟨hbit i,
       ⟨fun h1 => hhi (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1⟩),
        fun hmem => (Finset.mem_filter.mp (hlow hmem)).2⟩⟩)
@@ -1523,98 +1484,81 @@ private theorem zeroInactiveCell_step_spec {inst : SSGInstance} {w i j : ℕ}
   let jFin : Fin (inst.game.r + 1) := ⟨j, hj⟩
   have hri_zero : t'.mem (reachBase p + i) = 0 ↔ iFin ∉ inst.game.permReach1 π := by
     rw [← (ht'_reach iFin).2]
-    rcases (ht'_reach iFin).1 with h0 | h1 <;> [rw [h0]; rw [h1]] <;> decide
+    rcases (ht'_reach iFin).1 with h0 | h1
+    · rw [h0]
+      decide
+    · rw [h1]
+      decide
   have hT_entry := permActiveTable_entry_eq (G := inst.game) (π := π) iFin jFin
   have hlt_iff : ∀ (a : Fin inst.game.r) (b : Fin (inst.game.r + 1)), ¬(a.val = i ∧ b.val = j) →
       ((a.val < i ∨ a.val = i ∧ b.val < j + 1) ↔ (a.val < i ∨ a.val = i ∧ b.val < j)) :=
-    fun a b hne => by
-      constructor <;> rintro (h1 | ⟨h1, h2⟩) <;> [exact Or.inl h1; exact Or.inr ⟨h1, by
-        omega⟩; exact Or.inl h1; exact Or.inr ⟨h1, by omega⟩]
+    fun a b hne => ⟨fun h => by omega, fun h => by omega⟩
   let T := halfAvgSystemTable (inst.game.permActiveMatrix π) (inst.game.permActiveRhs π)
-  let post : Memory.State → Prop := fun t'' => ∀ a : Fin inst.game.r, ∀ b : Fin (inst.game.r + 1),
-    IsCanonSM (t''.mem (matSignBase p + (a.val * (p.r + 1) + b.val)))
-      (t''.mem (matMagBase p + (a.val * (p.r + 1) + b.val)))
-      (if a.val < i ∨ a.val = i ∧ b.val < j + 1 then T.entry a.val b.val
-      else rawPermEntry inst.game π a b)
-  have hkeep_sm : ∀ (a : Fin inst.game.r) (b : Fin (inst.game.r + 1)) (v : ℕ),
-      ¬(a.val = i ∧ b.val = j) →
-      IsCanonSM
-        (Function.update (Function.update t'.mem (matSignBase p + (i * (p.r + 1) + j)) 0)
-          (matMagBase p + (i * (p.r + 1) + j)) v (matSignBase p + (a.val * (p.r + 1) + b.val)))
-        (Function.update (Function.update t'.mem (matSignBase p + (i * (p.r + 1) + j)) 0)
-          (matMagBase p + (i * (p.r + 1) + j)) v (matMagBase p + (a.val * (p.r + 1) + b.val)))
-        (if a.val < i ∨ a.val = i ∧ b.val < j + 1 then T.entry a.val b.val
-        else rawPermEntry inst.game π a b) := fun a b v hab => by
-    have hneq_idx : a.val * (p.r + 1) + b.val ≠ i * (p.r + 1) + j :=
-      fun h => hab ((mat_cell_eq_iff hj a b).mpr h)
+  have hkeep_eq : T.entry i j = rawPermEntry inst.game π iFin jFin →
+      ∀ a : Fin inst.game.r, ∀ b : Fin (inst.game.r + 1),
+        IsCanonSM (t'.mem (matSignBase p + (a.val * (p.r + 1) + b.val)))
+          (t'.mem (matMagBase p + (a.val * (p.r + 1) + b.val)))
+          (if a.val < i ∨ a.val = i ∧ b.val < j + 1 then T.entry a.val b.val
+          else rawPermEntry inst.game π a b) := fun heq a b => by
+    by_cases hab : a.val = i ∧ b.val = j
+    · rw [(Fin.ext hab.1 : a = iFin), (Fin.ext hab.2 : b = jFin),
+        ite_eq_left (Or.inr ⟨rfl, Nat.lt_succ_self j⟩), heq]
+      have hprev := hmat' iFin jFin
+      rwa [ite_eq_right (by
+        dsimp only [iFin, jFin]
+        omega)] at hprev
+    · simpa only [hlt_iff a b hab] using hmat' a b
+  have hwrite_post : T.entry i j = (if i = j then 2 else 0) →
+      ∀ a : Fin inst.game.r, ∀ b : Fin (inst.game.r + 1),
+        IsCanonSM
+          (Function.update (Function.update t'.mem (matSignBase p + (i * (p.r + 1) + j)) 0)
+            (matMagBase p + (i * (p.r + 1) + j)) (if i = j then 2 else 0)
+            (matSignBase p + (a.val * (p.r + 1) + b.val)))
+          (Function.update (Function.update t'.mem (matSignBase p + (i * (p.r + 1) + j)) 0)
+            (matMagBase p + (i * (p.r + 1) + j)) (if i = j then 2 else 0)
+            (matMagBase p + (a.val * (p.r + 1) + b.val)))
+          (if a.val < i ∨ a.val = i ∧ b.val < j + 1 then T.entry a.val b.val
+          else rawPermEntry inst.game π a b) := fun hval a b => by
     have hmul_ab := mat_idx_lt (r := p.r) a.isLt (Nat.le_of_lt_succ b.isLt)
-    update_simp [matSignBase, matMagBase]
-    simpa only [hlt_iff a b hab] using hmat' a b
-  have hkeep_eq : T.entry i j = rawPermEntry inst.game π iFin jFin → j + 1 = j + 1 ∧ post t' :=
-    fun heq => ⟨rfl, fun a b => by
-      by_cases hab : a.val = i ∧ b.val = j
-      · rcases hab with ⟨hai, hbj⟩
-        have hae : a = iFin := Fin.ext hai
-        have hbe : b = jFin := Fin.ext hbj
-        rw [hae, hbe, ite_eq_left (Or.inr ⟨rfl, by omega⟩), heq]
-        have hprev := hmat' iFin jFin
-        rwa [ite_eq_right (by dsimp only [iFin, jFin]; omega)] at hprev
-      · simp only [hlt_iff a b hab]; exact hmat' a b⟩
+    by_cases hab : a.val = i ∧ b.val = j
+    · rw [hab.1, hab.2, ite_eq_left (Or.inr ⟨rfl, by omega⟩), hval]
+      update_simp
+      split_ifs <;> exact isCanonSM_ofNat _
+    · have hneq_idx : a.val * (p.r + 1) + b.val ≠ i * (p.r + 1) + j :=
+        fun h => hab ((mat_cell_eq_iff hj a b).mpr h)
+      update_simp
+      simpa only [hlt_iff a b hab] using hmat' a b
+  have hfit0 : Fits w 0 := hw.of_le (by ssg_le)
+  have hfit_val : Fits w (if i = j then 2 else 0) :=
+    hw.of_le (Nat.le_trans (by split_ifs <;> decide : (if i = j then 2 else 0) ≤ 2) (by ssg_le))
   refine ⟨⟨ht'_base, hi, Nat.le_of_lt_succ hj⟩, ?_⟩
-  unfold zeroInactiveCellStep; dsimp only
-  have hwrite_inact : T.entry i j = (if i = j then 2 else 0) →
-      Memory.FramedTriple w t' (do
-        Memory.write (matSignBase p + (i * (p.r + 1) + j)) 0
-        Memory.write (matMagBase p + (i * (p.r + 1) + j)) (if i = j then 2 else 0)
-        pure (j + 1)) 2 (Set.Ico (matSignBase p) (nextSignBase p))
-        fun jj t'' => jj = j + 1 ∧ post t'' := fun hval =>
-    Memory.FramedTriple.write_bind_of_mem (c := 1) (by ssg_omega) (hw.of_le (by ssg_le))
-      (Set.mem_Ico.mpr ⟨by ssg_le, by ssg_le⟩) <|
-    Memory.FramedTriple.write_bind_of_mem (c := 0) (by ssg_omega)
-      (hw.of_le (Nat.le_trans (by split_ifs <;> decide : (if i = j then 2 else 0) ≤ 2) (by ssg_le)))
-      (Set.mem_Ico.mpr ⟨by ssg_le, by ssg_le⟩) <|
-    Memory.FramedTriple.pure ⟨rfl, fun a b => by
-        by_cases hab : a.val = i ∧ b.val = j
-        · rcases hab with ⟨hai, hbj⟩
-          dsimp only
-          rw [hai, hbj, Function.update_of_ne (by ssg_le), Function.update_self,
-            Function.update_self, ite_eq_left (Or.inr ⟨rfl, by omega⟩), hval]
-          split_ifs <;> exact isCanonSM_ofNat _
-        · exact hkeep_sm a b _ hab⟩
-  refine Memory.FramedTriple.read_bind (c := 3) (by ssg_omega) ?_
+  unfold zeroInactiveCellStep
   by_cases hjr : j < p.r
-  · rw [ite_eq_left hjr]
-    refine Memory.FramedTriple.read_bind (c := 2) (by ssg_omega) ?_
-    by_cases hor : t'.mem (reachBase p + i) = 0 ∨ t'.mem (reachBase p + j) = 0
-    · rw [ite_eq_left hor]
-      refine hwrite_inact ?_
+  · by_cases hor : t'.mem (reachBase p + i) = 0 ∨ t'.mem (reachBase p + j) = 0
+    · framed_triple [hjr, hor]
+      refine ⟨rfl, hwrite_post ?_⟩
       have hnot_both : ¬(iFin ∈ inst.game.permReach1 π ∧
           (⟨j, hjr⟩ : Fin inst.game.r) ∈ inst.game.permReach1 π) := fun ⟨h1, h2⟩ => by
         rcases hor with hz | hz
         · exact hri_zero.mp hz h1
-        · have h1' : t'.mem (reachBase p + j) = 1 := (ht'_reach ⟨j, hjr⟩).2.mpr h2; omega
+        · have h1' : t'.mem (reachBase p + j) = 1 := (ht'_reach ⟨j, hjr⟩).2.mpr h2
+          omega
       rw [hT_entry, dite_eq_left hjr, ite_eq_right hnot_both]
-    · rw [ite_eq_right hor]
+    · framed_triple [hjr, hor]
       have hboth : iFin ∈ inst.game.permReach1 π ∧
           (⟨j, hjr⟩ : Fin inst.game.r) ∈ inst.game.permReach1 π :=
         ⟨(ht'_reach iFin).2.mp ((ht'_reach iFin).1.resolve_left (fun h => hor (Or.inl h))),
          (ht'_reach ⟨j, hjr⟩).2.mp ((ht'_reach ⟨j, hjr⟩).1.resolve_left (fun h => hor (Or.inr h)))⟩
-      exact (Memory.FramedTriple.pure
-        (hkeep_eq (by rw [hT_entry, dite_eq_left hjr, ite_eq_left hboth]))).mono
-        (Nat.zero_le _) fun _ _ h => h
-  · rw [ite_eq_right hjr, pure_bind]
-    refine (?_ : Memory.FramedTriple w t' _ 2 _ _).mono (by omega) fun _ _ h => h
-    by_cases hor : t'.mem (reachBase p + i) = 0 ∨ (1 : ℕ) = 0
-    · rw [ite_eq_left hor]
-      refine hwrite_inact ?_
+      exact ⟨rfl, hkeep_eq (by rw [hT_entry, dite_eq_left hjr, ite_eq_left hboth])⟩
+  · by_cases hor : t'.mem (reachBase p + i) = 0 ∨ (1 : ℕ) = 0
+    · framed_triple [hjr, hor]
+      refine ⟨rfl, hwrite_post ?_⟩
       have hnoti : iFin ∉ inst.game.permReach1 π := hri_zero.mp (hor.resolve_right (by decide))
       rw [hT_entry, dite_eq_right hjr, ite_eq_right hnoti, ite_eq_right (by omega : i ≠ j)]
-    · rw [ite_eq_right hor]
+    · framed_triple [hjr, hor]
       have hi_in : iFin ∈ inst.game.permReach1 π :=
         (ht'_reach iFin).2.mp ((ht'_reach iFin).1.resolve_left (fun h => hor (Or.inl h)))
-      exact (Memory.FramedTriple.pure
-        (hkeep_eq (by rw [hT_entry, dite_eq_right hjr, ite_eq_left hi_in]))).mono
-        (Nat.zero_le _) fun _ _ h => h
+      exact ⟨rfl, hkeep_eq (by rw [hT_entry, dite_eq_right hjr, ite_eq_left hi_in])⟩
 
 private theorem zeroInactiveRows_spec {inst : SSGInstance} {w : ℕ}
     {π : Equiv.Perm (Fin inst.game.r)} {s2 : Memory.State}
@@ -1638,7 +1582,7 @@ private theorem zeroInactiveRows_spec {inst : SSGInstance} {w : ℕ}
             (T.entry i.val j.val) := by
   set p := pInst inst
   have hpr : p.r = inst.game.r := rfl
-  have ⟨hw, _, _, _, hfr2⟩ := hs2_base
+  have hfr2 : memEnd p ≤ s2.frontier := hs2_base.2.2.2.2
   let rawEntry := rawPermEntry inst.game π
   let T := halfAvgSystemTable (inst.game.permActiveMatrix π) (inst.game.permActiveRhs π)
   exact Memory.FramedTriple.iterate
@@ -1671,23 +1615,25 @@ private theorem zeroInactiveRows_spec {inst : SSGInstance} {w : ℕ}
             have ht'_base := ssgBaseSafe_of_modifies ht_base hmod'
             have hnr (u : Fin inst.game.r) (hm : reachBase p + u.val ∈
                 Set.Ico (matSignBase p) (nextSignBase p)) : False := by
-              have := (Set.mem_Ico.mp hm).1; have := u.isLt; ssg_omega
+              have := (Set.mem_Ico.mp hm).1
+              have := u.isLt
+              ssg_omega
             refine zeroInactiveCell_step_spec hi hj ht'_base (fun u => ?_) hmat'
-            rw [hmod'.2 _ (by have := u.isLt; ssg_omega) (hnr u),
-              hmod.2 _ (by have := u.isLt; ssg_omega) (hnr u)]
+            have := u.isLt
+            rw [hmod'.2 _ (by ssg_omega) (hnr u), hmod.2 _ (by ssg_omega) (hnr u)]
             exact hs2_reach u)
           (fun _ t' ⟨_, hmat'⟩ _ a b => by
             have hiff : (a.val < i ∨ a.val = i ∧ b.val < p.r + 1) ↔ a.val < i + 1 := by
-              have := b.isLt; omega
+              have := b.isLt
+              omega
             simpa only [hiff] using hmat' a b)
+      obtain ⟨_, t', _, _, hft_c, -, hmat'⟩ := hCells.2.exists_eq
       refine ⟨⟨ht_base, hi, hCells.1⟩, ?_⟩
       unfold zeroInactiveRowStep
-      refine (framedTriple_read_bind (by ssg_omega) (hw.of_le (by ssg_omega)) rfl <|
-        Memory.FramedTriple.call (c₂ := 0) hCells.2 Set.Subset.rfl
-          fun _ t' hmat' _ => Memory.FramedTriple.pure (S :=
-            Set.Ico (matSignBase p) (nextSignBase p))
-            ⟨rfl, hmat'⟩).mono (by omega) fun _ _ h => h)
-    (fun _ t ⟨_, hmat⟩ _ i j => by have h := hmat i j; rwa [ite_eq_left i.isLt] at h)
+      framed_triple)
+    (fun _ t ⟨_, hmat⟩ _ i j => by
+      have h := hmat i j
+      rwa [ite_eq_left i.isLt] at h)
 
 private theorem bareiss_entry_natAbs_le {G : SimpleStochasticGame} {π : Equiv.Perm (Fin G.r)}
     {c : ℕ} (hc : c ≤ G.r) (a : Fin G.r) (b : Fin (G.r + 1)) :
@@ -1696,11 +1642,15 @@ private theorem bareiss_entry_natAbs_le {G : SimpleStochasticGame} {π : Equiv.P
         (G.permActiveRhs π)) c).table.entry a.val b.val).natAbs ≤
       2 ^ G.r := by
   have hA := G.permActiveMatrix_isHalfAvgAbsorbing π
-  have h2 := ((mmatrix_bareiss_nopivot_bound hA.1 hA.2.1 hA.2.2).1 c hc).2.2.2.2.2.2.2 a b
+  have h2 :=
+    ((mmatrix_bareiss_nopivot_bound hA.absorbing hA.rhs_nonneg hA.rowSum_add_rhs_le).stage c
+      hc).abs_le a b
   have : (((Cslib.LinearAlgebra.bareissElimCols
       (halfAvgSystemTable (G.permActiveMatrix π)
         (G.permActiveRhs π)) c).table.entry a.val b.val).natAbs : ℤ) ≤
-      (2 : ℤ) ^ G.r := by rw [Int.natCast_natAbs]; exact h2
+      (2 : ℤ) ^ G.r := by
+    rw [Int.natCast_natAbs]
+    exact h2
   exact_mod_cast this
 
 private theorem bareissCellStep_spec {inst : SSGInstance} {w c i j piv det : ℕ}
@@ -1737,7 +1687,8 @@ private theorem bareissCellStep_spec {inst : SSGInstance} {w c i j piv det : ℕ
   let T := halfAvgSystemTable (inst.game.permActiveMatrix π) (inst.game.permActiveRhs π)
   let bSt := Cslib.LinearAlgebra.bareissElimCols T c
   let bSt' := Cslib.LinearAlgebra.bareissElimCols T (c + 1)
-  have hstep_c := mmatrix_bareiss_step_eq hA_props.1 hA_props.2.1 hA_props.2.2 hc
+  have hstep_c := mmatrix_bareiss_step_eq hA_props.absorbing hA_props.rhs_nonneg
+    hA_props.rowSum_add_rhs_le hc
   have hcell_le : ∀ (a : Fin inst.game.r) (b : Fin (inst.game.r + 1)),
       t2.mem (matMagBase p + (a.val * (p.r + 1) + b.val)) ≤ 2 ^ p.r := fun a b =>
     (isCanonSM_natAbs (hmat2 a b)).symm ▸ bareiss_entry_natAbs_le (Nat.le_of_lt hc) a b
@@ -1752,11 +1703,13 @@ private theorem bareissCellStep_spec {inst : SSGInstance} {w c i j piv det : ℕ
   dsimp only at hma_le hmb_le hmc_le
   have hsa_le1 : t2.mem (matSignBase p + (i * (p.r + 1) + j)) ≤ 1 := by
     rcases hsm_a.1 with h | h <;> omega
-  have hp12_le : piv * t2.mem (matMagBase p + (i * (p.r + 1) + j)) +
-      t2.mem (matMagBase p + (i * (p.r + 1) + c)) *
-        t2.mem (matMagBase p + (c * (p.r + 1) + j)) ≤ 2 ^ (2 * p.r + 3) := by
-    have h1 : piv * t2.mem (matMagBase p + (i * (p.r + 1) + j)) ≤ 2 ^ p.r * 2 ^ p.r :=
-      Nat.mul_le_mul hpiv_le hma_le
+  let p1 := piv * t2.mem (matMagBase p + (i * (p.r + 1) + j))
+  let p2 := t2.mem (matMagBase p + (i * (p.r + 1) + c)) *
+    t2.mem (matMagBase p + (c * (p.r + 1) + j))
+  let s2 := if t2.mem (matSignBase p + (i * (p.r + 1) + c)) =
+    t2.mem (matSignBase p + (c * (p.r + 1) + j)) then 1 else 0
+  have hp12_le : p1 + p2 ≤ 2 ^ (2 * p.r + 3) := by
+    have h1 := Nat.mul_le_mul (show piv ≤ 2 ^ p.r from hpiv_le) hma_le
     have h2 := Nat.mul_le_mul hmb_le hmc_le
     have hpow2 : 2 ^ p.r * 2 ^ p.r + 2 ^ p.r * 2 ^ p.r ≤ 2 ^ (2 * p.r + 3) :=
       ((by rw [← two_mul, ← pow_add, show p.r + p.r = 2 * p.r by omega, pow_succ, mul_comm] :
@@ -1764,65 +1717,67 @@ private theorem bareissCellStep_spec {inst : SSGInstance} {w c i j piv det : ℕ
         (Nat.pow_le_pow_right (by decide) (by omega))
     omega
   refine ⟨⟨ht2_base, hc, hi, Nat.le_of_lt_succ hj, hdet_pos, hpiv_le, hma_le, hmb_le, hmc_le⟩, ?_⟩
-  let Q : ℕ → Memory.State → Prop := fun jj t3 => jj = j + 1 ∧
-    IsCanonSM (t3.mem (nextSignBase p + (i * (p.r + 1) + j)))
-      (t3.mem (nextMagBase p + (i * (p.r + 1) + j))) (bSt'.table.entry i j) ∧
-    ∀ a, a ≠ nextSignBase p + (i * (p.r + 1) + j) →
-      a ≠ nextMagBase p + (i * (p.r + 1) + j) → t3.mem a = t2.mem a
-  have hwrite2 : ∀ sg mg, Fits w sg → Fits w mg → IsCanonSM sg mg (bSt'.table.entry i j) →
-      Memory.FramedTriple w t2 (do
-        Memory.write (nextSignBase p + (i * (p.r + 1) + j)) sg
-        Memory.write (nextMagBase p + (i * (p.r + 1) + j)) mg
-        pure (j + 1)) 2 (Set.Ico (nextSignBase p) (metaBase p)) Q := fun sg mg hfs hfm hsm =>
-    Memory.FramedTriple.write_bind_of_mem (c := 1) (by ssg_omega) hfs
-      (Set.mem_Ico.mpr ⟨by ssg_le, by ssg_le⟩) <|
-    Memory.FramedTriple.write_bind_of_mem (c := 0) (by ssg_omega) hfm
-      (Set.mem_Ico.mpr ⟨by ssg_le, by ssg_le⟩) <|
-    Memory.FramedTriple.pure ⟨rfl, by
-        dsimp only
-        rw [Function.update_of_ne (by ssg_le), Function.update_self, Function.update_self]
-        exact hsm,
-      fun a ha1 ha2 => by
-        dsimp only
-        rw [Function.update_of_ne ha2, Function.update_of_ne ha1]⟩
+  have hfq : ∀ x ≤ 2 ^ (2 * p.r + 3), Fits w (x / det) := fun _ hx =>
+    hwpow.of_le ((Nat.div_le_self _ _).trans hx)
+  have hfs : ∀ s ≤ 1, Fits w s := fun _ hs => hw.of_le (hs.trans (by ssg_le))
   unfold bareissCellStep
-  dsimp only
-  refine Memory.FramedTriple.read_bind (c := 7) (by ssg_omega) <|
-    Memory.FramedTriple.read_bind (c := 6) (by ssg_omega) ?_
   by_cases hic : i = c
-  · rw [ite_eq_left hic]
-    refine (hwrite2 _ _ (hw.of_le (hsa_le1.trans (by ssg_le)))
-        (hwpow.of_le (hma_le.trans (Nat.pow_le_pow_right (by decide) (by omega))))
-        ((by simpa [hic] using hstep_c.2.1 ⟨i, hi⟩ ⟨j, hj⟩ :
-          bSt'.table.entry i j = bSt.table.entry i j).symm ▸ hsm_a)).mono
-      (by omega) fun _ _ h => h
-  · rw [ite_eq_right hic]
-    refine Memory.FramedTriple.read_bind (c := 5) (by ssg_omega) <|
-      Memory.FramedTriple.read_bind (c := 4) (by ssg_omega) <|
-      Memory.FramedTriple.read_bind (c := 3) (by ssg_omega) <|
-      Memory.FramedTriple.read_bind (c := 2) (by ssg_omega) ?_
-    have hcell_sm := (by simpa [hic, ← hdet_eq, ← hpiv_eq] using hstep_c.2.1 ⟨i, hi⟩ ⟨j, hj⟩ :
+  · subst hic
+    have hfit_sa := hfs _ hsa_le1
+    have hfit_ma := hwpow.of_le (hma_le.trans (Nat.pow_le_pow_right (by decide) (by omega)))
+    framed_triple
+    refine ⟨rfl, ?_, fun a ha1 ha2 => by update_simp⟩
+    dsimp only
+    rw [Function.update_of_ne (by ssg_omega), Function.update_self, Function.update_self]
+    exact (by simpa using hstep_c.2.1 ⟨i, hi⟩ ⟨j, hj⟩ :
+      bSt'.table.entry i j = bSt.table.entry i j).symm ▸ hsm_a
+  · have hcell_sm := (by simpa [hic, ← hdet_eq, ← hpiv_eq] using hstep_c.2.1 ⟨i, hi⟩ ⟨j, hj⟩ :
       bSt'.table.entry i j = _).symm ▸
       signedBareiss_cell_eq hsm_a (hmat2 ⟨i, hi⟩ ⟨c, Nat.lt_succ_of_lt hc⟩)
         (hmat2 ⟨c, hc⟩ ⟨j, hj⟩) hdet_pos
         (hdet_eq ▸ hpiv_eq ▸ hstep_c.2.2 ⟨i, hi⟩ hic ⟨j, hj⟩)
     dsimp only [signedBareissCell] at hcell_sm
-    have hfq : ∀ x ≤ 2 ^ (2 * p.r + 3), Fits w (x / det) := fun _ hx =>
-      hwpow.of_le ((Nat.div_le_self _ _).trans hx)
-    have hfs : ∀ s ≤ 1, Fits w s := fun _ hs => hw.of_le (hs.trans (by ssg_le))
-    by_cases h1 : t2.mem (matSignBase p + (i * (p.r + 1) + j)) =
-        if t2.mem (matSignBase p + (i * (p.r + 1) + c)) =
-          t2.mem (matSignBase p + (c * (p.r + 1) + j)) then 1 else 0
-    · rw [ite_eq_left h1] at hcell_sm ⊢
-      exact hwrite2 _ _ (hfs _ (by split_ifs <;> omega)) (hfq _ hp12_le) hcell_sm
-    · rw [ite_eq_right h1] at hcell_sm ⊢
-      by_cases h2 : t2.mem (matMagBase p + (i * (p.r + 1) + c)) *
-          t2.mem (matMagBase p + (c * (p.r + 1) + j)) ≤
-          piv * t2.mem (matMagBase p + (i * (p.r + 1) + j))
-      · rw [ite_eq_left h2] at hcell_sm ⊢
-        exact hwrite2 _ _ (hfs _ (by split_ifs <;> omega)) (hfq _ (by omega)) hcell_sm
-      · rw [ite_eq_right h2] at hcell_sm ⊢
-        exact hwrite2 _ _ (hfs _ (by split_ifs <;> omega)) (hfq _ (by omega)) hcell_sm
+    change IsCanonSM (if t2.mem (matSignBase p + (i * (p.r + 1) + j)) = s2 then
+        (if (p1 + p2) / det = 0 then 0 else t2.mem (matSignBase p + (i * (p.r + 1) + j)),
+          (p1 + p2) / det)
+      else if p2 ≤ p1 then
+        (if (p1 - p2) / det = 0 then 0 else t2.mem (matSignBase p + (i * (p.r + 1) + j)),
+          (p1 - p2) / det)
+      else (if (p2 - p1) / det = 0 then 0 else s2, (p2 - p1) / det)).1 _ _ at hcell_sm
+    by_cases h1 : t2.mem (matSignBase p + (i * (p.r + 1) + j)) = s2
+    · rw [ite_eq_left h1] at hcell_sm
+      dsimp only at hcell_sm
+      have hfit_q : Fits w ((p1 + p2) / det) := hfq _ hp12_le
+      have hfit_s : Fits w (if (p1 + p2) / det = 0 then 0
+          else t2.mem (matSignBase p + (i * (p.r + 1) + j))) := hfs _ (by split_ifs <;> omega)
+      framed_triple [hic, h1]
+      refine ⟨rfl, ?_, fun a ha1 ha2 => by update_simp⟩
+      dsimp only
+      rw [Function.update_of_ne (by ssg_omega), Function.update_self, Function.update_self, ← h1]
+      exact hcell_sm
+    · rw [ite_eq_right h1] at hcell_sm
+      by_cases h2 : p2 ≤ p1
+      · rw [ite_eq_left h2] at hcell_sm
+        dsimp only at hcell_sm
+        have hfit_q : Fits w ((p1 - p2) / det) := hfq _ (by omega)
+        have hfit_s : Fits w (if (p1 - p2) / det = 0 then 0
+            else t2.mem (matSignBase p + (i * (p.r + 1) + j))) := hfs _ (by split_ifs <;> omega)
+        framed_triple [hic, h1, h2]
+        refine ⟨rfl, ?_, fun a ha1 ha2 => by update_simp⟩
+        dsimp only
+        rw [Function.update_of_ne (by ssg_omega), Function.update_self, Function.update_self]
+        exact hcell_sm
+      · rw [ite_eq_right h2] at hcell_sm
+        dsimp only at hcell_sm
+        have hfit_q : Fits w ((p2 - p1) / det) := hfq _ (by omega)
+        have hfit_s : Fits w (if (p2 - p1) / det = 0 then 0 else s2) := hfs _ (by
+          dsimp only [s2]
+          split_ifs <;> omega)
+        framed_triple [hic, h1, h2]
+        refine ⟨rfl, ?_, fun a ha1 ha2 => by update_simp⟩
+        dsimp only
+        rw [Function.update_of_ne (by ssg_omega), Function.update_self, Function.update_self]
+        exact hcell_sm
 
 private theorem bareissRowInner_spec {inst : SSGInstance} {w c i piv det : ℕ}
     {π : Equiv.Perm (Fin inst.game.r)} {t1 : Memory.State}
@@ -1859,7 +1814,6 @@ private theorem bareissRowInner_spec {inst : SSGInstance} {w c i piv det : ℕ}
   set p := pInst inst
   have hpr : p.r = inst.game.r := rfl
   let T := halfAvgSystemTable (inst.game.permActiveMatrix π) (inst.game.permActiveRhs π)
-  let bSt := Cslib.LinearAlgebra.bareissElimCols T c
   let bSt' := Cslib.LinearAlgebra.bareissElimCols T (c + 1)
   have hfr_t1 : memEnd p ≤ t1.frontier := ht1_base.2.2.2.2
   exact Memory.FramedTriple.iterate
@@ -1875,29 +1829,30 @@ private theorem bareissRowInner_spec {inst : SSGInstance} {w c i piv det : ℕ}
       subst jj
       have ht2_base := ssgBaseSafe_of_modifies ht1_base hmod2
       have hmat2 := mat_pres_of_modifies hfr_t1 hmod2
-        (fun _ hm => Or.inr (by have := (Set.mem_Ico.mp hm).1; ssg_omega)) hmat1
+        (fun _ hm => Or.inr (by
+          have := (Set.mem_Ico.mp hm).1
+          ssg_omega)) hmat1
       have hstep := bareissCellStep_spec hc hi hj ht2_base hdet_pos hdet_eq hpiv_le hpiv_eq hmat2
       have hmul_ij := mat_idx_lt (r := p.r) hi (Nat.le_of_lt_succ hj)
-      refine ⟨hstep.1, hstep.2.mono le_rfl fun jj t3 ⟨hjj', hsm', hoth⟩ =>
-        ⟨hjj', fun a ha b => ?_, fun b hb => ?_⟩⟩
-      · have hoth' : ∀ addr, addr ≠ nextSignBase p + (i * (p.r + 1) + j) →
-            addr ≠ nextMagBase p + (i * (p.r + 1) + j) → t3.mem addr = t2.mem addr := hoth
-        have hne : a.val * (p.r + 1) + b.val ≠ i * (p.r + 1) + j :=
-          fun h => by have := (mat_cell_eq_iff hj a b).mpr h; omega
+      refine ⟨hstep.1, hstep.2.mono le_rfl fun jj t3 ⟨hjj', hsm', hoth⟩ => ?_⟩
+      have hoth' : ∀ a, a ≠ nextSignBase p + (i * (p.r + 1) + j) →
+          a ≠ nextMagBase p + (i * (p.r + 1) + j) → t3.mem a = t2.mem a := hoth
+      refine ⟨hjj', fun a ha b => ?_, fun b hb => ?_⟩
+      · have hne : a.val * (p.r + 1) + b.val ≠ i * (p.r + 1) + j := fun h => by
+          have := (mat_cell_eq_iff hj a b).mpr h
+          omega
         have hmul_ab := mat_idx_lt (r := p.r) a.isLt (Nat.le_of_lt_succ b.isLt)
         rw [hoth' _ (by omega) (by ssg_omega), hoth' _ (by ssg_omega) (by omega)]
         exact hprev2 a ha b
       · by_cases hbj : b.val = j
-        · rw [hbj]; exact hsm'
-        · have hoth' : ∀ addr, addr ≠ nextSignBase p + (i * (p.r + 1) + j) →
-              addr ≠ nextMagBase p + (i * (p.r + 1) + j) → t3.mem addr = t2.mem addr := hoth
-          have hne : i * (p.r + 1) + b.val ≠ i * (p.r + 1) + j := by omega
+        · exact hbj.symm ▸ hsm'
+        · have hne : i * (p.r + 1) + b.val ≠ i * (p.r + 1) + j := by omega
           have hmul_ib := mat_idx_lt (r := p.r) hi (Nat.le_of_lt_succ b.isLt)
           rw [hoth' _ (by omega) (by ssg_omega), hoth' _ (by ssg_omega) (by omega)]
           exact hcur2 b (by omega))
     (fun _ t2 ⟨_, hprev2, hcur2⟩ _ a ha b => by
       by_cases hai : a.val = i
-      · rw [hai]; exact hcur2 b b.isLt
+      · exact hai.symm ▸ hcur2 b b.isLt
       · exact hprev2 a (by omega) b)
 
 private theorem bareissRowSteps_spec {inst : SSGInstance} {w c : ℕ}
@@ -1924,23 +1879,24 @@ private theorem bareissRowSteps_spec {inst : SSGInstance} {w c : ℕ}
             (bSt'.table.entry a.val b.val) := by
   set p := pInst inst
   have hpr : p.r = inst.game.r := rfl
-  have ⟨hw, _, _, _, hfr_t⟩ := ht_base
+  have hfr_t : memEnd p ≤ t.frontier := ht_base.2.2.2.2
   have hA_props := inst.game.permActiveMatrix_isHalfAvgAbsorbing π
   let T := halfAvgSystemTable (inst.game.permActiveMatrix π) (inst.game.permActiveRhs π)
   let bSt := Cslib.LinearAlgebra.bareissElimCols T c
   let bSt' := Cslib.LinearAlgebra.bareissElimCols T (c + 1)
-  have hbnd_c := (mmatrix_bareiss_nopivot_bound hA_props.1 hA_props.2.1 hA_props.2.2).1 c
-    (Nat.le_of_lt hc)
+  have hbnd_c := (mmatrix_bareiss_nopivot_bound hA_props.absorbing hA_props.rhs_nonneg
+    hA_props.rowSum_add_rhs_le).stage c (Nat.le_of_lt hc)
   let det := bSt.pivotDet.toNat
-  have hdet1 : 1 ≤ bSt.pivotDet := hbnd_c.2.2.1
+  have hdet1 : 1 ≤ bSt.pivotDet := hbnd_c.pivotDet_pos
   have hdet_pos : 0 < det := by omega
   have hdet_eq : (det : ℤ) = bSt.pivotDet := by omega
   let piv := t.mem (matMagBase p + (c * (p.r + 1) + c))
   have hcc_sm := hmat ⟨c, hc⟩ ⟨c, Nat.lt_succ_of_lt hc⟩
   have hpiv_eq : (piv : ℤ) = bSt.table.entry c c :=
     (isCanonSM_of_nonneg hcc_sm (by
-      have := hbnd_c.2.2.2.2.1 ⟨c, hc⟩ le_rfl
-      dsimp only [bSt, T] at this ⊢; omega)).2
+      have hdiag := hbnd_c.diag_pos ⟨c, hc⟩ le_rfl
+      dsimp only [bSt, T] at hdiag ⊢
+      omega)).2
   have hpiv_le : piv ≤ 2 ^ p.r := by
     change t.mem (matMagBase p + (c * (p.r + 1) + c)) ≤ 2 ^ p.r
     rw [isCanonSM_natAbs hcc_sm]
@@ -1956,15 +1912,15 @@ private theorem bareissRowSteps_spec {inst : SSGInstance} {w c : ℕ}
       have ht1_base := ssgBaseSafe_of_modifies ht_base hmod1
       have hfr_t1 : memEnd p ≤ t1.frontier := ht1_base.2.2.2.2
       have hmat1 := mat_pres_of_modifies hfr_t hmod1
-        (fun _ hm => Or.inr (by have := (Set.mem_Ico.mp hm).1; ssg_omega)) hmat
+        (fun _ hm => Or.inr (by
+          have := (Set.mem_Ico.mp hm).1
+          ssg_omega)) hmat
       have hBCells :=
         bareissRowInner_spec hc hi ht1_base hdet_pos hdet_eq hpiv_le hpiv_eq hmat1 hprev
+      obtain ⟨_, t2, _, _, hft_bc, -, hpost2⟩ := hBCells.2.exists_eq
       refine ⟨⟨ht1_base, hc, hi, hBCells.1⟩, ?_⟩
       unfold bareissRowStep
-      refine (framedTriple_read_bind (by ssg_omega) (hw.of_le (by ssg_omega)) rfl <|
-        Memory.FramedTriple.call (c₂ := 0) hBCells.2 Set.Subset.rfl
-          fun _ t2 hpost2 _ => Memory.FramedTriple.pure (S := Set.Ico (nextSignBase p) (metaBase p))
-            ⟨rfl, hpost2⟩).mono (by dsimp only [p]; omega) fun _ _ h => h)
+      framed_triple)
     (fun _ t1 ⟨_, hpost⟩ _ a b => hpost a a.isLt b)
 
 private theorem copyNextLoop_spec {inst : SSGInstance} {w c : ℕ}
@@ -2002,16 +1958,19 @@ private theorem copyNextLoop_spec {inst : SSGInstance} {w c : ℕ}
       have ht2_base := ssgBaseSafe_of_modifies htNext_base hmod2
       have hfr_t2 : memEnd p ≤ t2.frontier := ht2_base.2.2.2.2
       have hfr_tn : memEnd p ≤ tNext.frontier := htNext_base.2.2.2.2
-      have ha_lt : k / (p.r + 1) < inst.game.r := Nat.div_lt_of_lt_mul (by
-        rw [Nat.mul_comm]
-        exact hk)
+      have ha_lt : k / (p.r + 1) < inst.game.r :=
+        Nat.div_lt_of_lt_mul (Nat.mul_comm _ _ ▸ hk)
       have hb_lt : k % (p.r + 1) < inst.game.r + 1 := Nat.mod_lt _ (Nat.succ_pos _)
-      have hdecomp : k / (p.r + 1) * (p.r + 1) + k % (p.r + 1) = k := by
-        rw [Nat.mul_comm]; exact Nat.div_add_mod k (p.r + 1)
+      have hdecomp : k / (p.r + 1) * (p.r + 1) + k % (p.r + 1) = k :=
+        Nat.mul_comm (p.r + 1) _ ▸ Nat.div_add_mod k (p.r + 1)
       have hnext_s_eq : t2.mem (nextSignBase p + k) = tNext.mem (nextSignBase p + k) :=
-        hmod2.2 _ (by ssg_omega) fun hm => by have := (Set.mem_Ico.mp hm).2; ssg_omega
+        hmod2.2 _ (by ssg_omega) fun hm => by
+          have := (Set.mem_Ico.mp hm).2
+          ssg_omega
       have hnext_m_eq : t2.mem (nextMagBase p + k) = tNext.mem (nextMagBase p + k) :=
-        hmod2.2 _ (by ssg_omega) fun hm => by have := (Set.mem_Ico.mp hm).2; ssg_omega
+        hmod2.2 _ (by ssg_omega) fun hm => by
+          have := (Set.mem_Ico.mp hm).2
+          ssg_omega
       have hsm_k : IsCanonSM (tNext.mem (nextSignBase p + k)) (tNext.mem (nextMagBase p + k))
           (bSt'.table.entry (k / (p.r + 1)) (k % (p.r + 1))) := by
         have h := htNext_post ⟨k / (p.r + 1), ha_lt⟩ ⟨k % (p.r + 1), hb_lt⟩
@@ -2021,29 +1980,24 @@ private theorem copyNextLoop_spec {inst : SSGInstance} {w c : ℕ}
         rwa [hdecomp] at h
       have hm_fits : Fits w (t2.mem (nextMagBase p + k)) := by
         rw [hnext_m_eq, isCanonSM_natAbs hsm_k]
-        exact hwpow.of_le ((bareiss_entry_natAbs_le hc ⟨k / (p.r + 1), ha_lt⟩ ⟨k % (p.r +
-          1), hb_lt⟩).trans hpow_le)
+        exact hwpow.of_le ((bareiss_entry_natAbs_le hc ⟨k / (p.r + 1), ha_lt⟩
+          ⟨k % (p.r + 1), hb_lt⟩).trans hpow_le)
       have hs_fits : Fits w (t2.mem (nextSignBase p + k)) := by
-        rw [hnext_s_eq]; rcases hsm_k.1 with h | h <;> exact hw.of_le (by ssg_omega)
+        rw [hnext_s_eq]
+        rcases hsm_k.1 with h | h <;> exact hw.of_le (by ssg_omega)
       refine ⟨⟨ht2_base, hk⟩, ?_⟩
-      unfold copyNextStep; dsimp only
-      refine Memory.FramedTriple.read_bind (c := 3) (by ssg_omega) <|
-        Memory.FramedTriple.read_bind (c := 2) (by ssg_omega) <|
-        Memory.FramedTriple.write_bind_of_mem (c := 1) (by ssg_omega) hs_fits
-          (Set.mem_Ico.mpr ⟨by ssg_le, by ssg_le⟩) <|
-        Memory.FramedTriple.write_bind_of_mem (c := 0) (by ssg_omega) hm_fits
-          (Set.mem_Ico.mpr ⟨by ssg_le, by ssg_le⟩) <|
-        Memory.FramedTriple.pure ⟨rfl, fun q hq => ?_⟩
-      dsimp only
+      unfold copyNextStep
+      framed_triple
+      refine ⟨rfl, fun q hq => ?_⟩
       by_cases hqk : q = k
       · subst hqk
-        rw [Function.update_of_ne (by ssg_omega), Function.update_self, Function.update_self,
-          hnext_s_eq, hnext_m_eq]
-        exact ⟨rfl, rfl⟩
-      · update_simp [matSignBase, matMagBase] using hcopied q (by omega))
+        update_simp
+        exact ⟨hnext_s_eq, hnext_m_eq⟩
+      · update_simp using hcopied q (by omega))
     (fun _ t2 ⟨_, hcopied⟩ _ a b => by
       obtain ⟨h1, h2⟩ := hcopied _ (mat_idx_lt a.isLt (Nat.le_of_lt_succ b.isLt))
-      rw [h1, h2]; exact htNext_post a b)
+      rw [h1, h2]
+      exact htNext_post a b)
 
 private theorem bareissCols_post {inst : SSGInstance} {π : Equiv.Perm (Fin inst.game.r)}
     {res : ℕ × ℕ} {t : Memory.State}
@@ -2054,15 +2008,17 @@ private theorem bareissCols_post {inst : SSGInstance} {π : Equiv.Perm (Fin inst
         ((inst.game.permBareissState π).table.entry i.val j.val)) :
     BareissResultIntact inst π res.2 t := by
   have hA := inst.game.permActiveMatrix_isHalfAvgAbsorbing π
-  have hbnd_r := (mmatrix_bareiss_nopivot_bound hA.1 hA.2.1 hA.2.2).1 inst.game.r le_rfl
+  have hbnd_r := (mmatrix_bareiss_nopivot_bound hA.absorbing hA.rhs_nonneg
+    hA.rowSum_add_rhs_le).stage inst.game.r le_rfl
   have hres2 : res.2 = (inst.game.permBareissState π).pivotDet.toNat := congrArg Prod.snd hres
-  have hdet1 : 1 ≤ (inst.game.permBareissState π).pivotDet := hbnd_r.2.2.1
-  have hdet2 : (inst.game.permBareissState π).pivotDet ≤ (2 : ℤ) ^ inst.game.r := hbnd_r.2.2.2.1
+  have hdet1 : 1 ≤ (inst.game.permBareissState π).pivotDet := hbnd_r.pivotDet_pos
+  have hdet2 : (inst.game.permBareissState π).pivotDet ≤ (2 : ℤ) ^ inst.game.r :=
+    hbnd_r.pivotDet_le
   refine ⟨by omega, ?_, by omega, fun k => ?_, fun k => ?_⟩
   · have : ((res.2 : ℕ) : ℤ) ≤ (2 : ℤ) ^ inst.game.r := by omega
     exact_mod_cast this
   · simpa only [Fin.val_last] using isCanonSM_of_nonneg (hmat k (Fin.last inst.game.r))
-      (hbnd_r.2.2.2.2.2.2.1 k)
+      (hbnd_r.rhs_nonneg k)
   · have h1 := isCanonSM_natAbs (hmat k (Fin.last inst.game.r))
     simpa only [Fin.val_last] using h1 ▸ bareiss_entry_natAbs_le (π :=
       π) le_rfl k (Fin.last inst.game.r)
@@ -2083,7 +2039,6 @@ private theorem bareissCols_spec {inst : SSGInstance} {w : ℕ}
         fun res t => BareissResultIntact inst π res.2 t := by
   set p := pInst inst
   have hpr : p.r = inst.game.r := rfl
-  have ⟨hw, _, _, _, _⟩ := hs3_base
   have hA_props := inst.game.permActiveMatrix_isHalfAvgAbsorbing π
   let T := halfAvgSystemTable (inst.game.permActiveMatrix π) (inst.game.permActiveRhs π)
   exact Memory.FramedTriple.iterate
@@ -2102,36 +2057,37 @@ private theorem bareissCols_spec {inst : SSGInstance} {w : ℕ}
       have hfr_t : memEnd p ≤ t.frontier := ht_base.2.2.2.2
       let bSt := Cslib.LinearAlgebra.bareissElimCols T c
       let bSt' := Cslib.LinearAlgebra.bareissElimCols T (c + 1)
-      have hbnd_c := (mmatrix_bareiss_nopivot_bound hA_props.1 hA_props.2.1 hA_props.2.2).1 c
-        (Nat.le_of_lt hc)
-      have hstep_c := mmatrix_bareiss_step_eq hA_props.1 hA_props.2.1 hA_props.2.2 hc
+      have hbnd_c := (mmatrix_bareiss_nopivot_bound hA_props.absorbing hA_props.rhs_nonneg
+        hA_props.rowSum_add_rhs_le).stage c (Nat.le_of_lt hc)
+      have hstep_c := mmatrix_bareiss_step_eq hA_props.absorbing hA_props.rhs_nonneg
+        hA_props.rowSum_add_rhs_le hc
       let det := bSt.pivotDet.toNat
       let piv := t.mem (matMagBase p + (c * (p.r + 1) + c))
       have hpiv_eq : (piv : ℤ) = bSt.table.entry c c :=
         (isCanonSM_of_nonneg (hmat ⟨c, hc⟩ ⟨c, Nat.lt_succ_of_lt hc⟩)
-          (by have := hbnd_c.2.2.2.2.1 ⟨c, hc⟩ le_rfl; dsimp only [bSt, T] at this ⊢; omega)).2
+          (by
+            have hdiag := hbnd_c.diag_pos ⟨c, hc⟩ le_rfl
+            dsimp only [bSt, T] at hdiag ⊢
+            omega)).2
       have hBRows := bareissRowSteps_spec hc ht_base hmat
-      let tNext := runState t (iterate bareissRowStep (p, c, piv, det) p.r 0)
-      have htNext_base :=
-        ssgBaseSafe_of_modifies ht_base (framedTriple_iff_realization.mp hBRows.2).2.2.1
-      have hCopy := copyNextLoop_spec hc htNext_base
-        (framedTriple_iff_realization.mp hBRows.2).2.2.2
+      obtain ⟨_, tNext, _, htNext_st, hft_br, hbr_mod, hbr_post⟩ := hBRows.2.exists_eq
+      have htNext_base := ssgBaseSafe_of_modifies ht_base hbr_mod
+      have hCopy := copyNextLoop_spec hc htNext_base hbr_post
+      obtain ⟨_, t2, _, _, hft_cp, -, hcp_post⟩ := hCopy.2.exists_eq
       have hmul_cc := mat_idx_lt hc (Nat.le_of_lt hc)
-      refine ⟨⟨ht_base, hc, hBRows.1, hCopy.1⟩, ?_⟩
+      refine ⟨?_, ?_⟩
+      · dsimp only [BareissColSafe, p]
+        rw [htNext_st]
+        exact ⟨ht_base, hc, hBRows.1, hCopy.1⟩
       unfold bareissColStep
       have hDetNext : (c + 1, piv) = (c + 1, bSt'.pivotDet.toNat) := by
         have h1 : bSt'.pivotDet = bSt.table.entry c c := hstep_c.1
-        congr 1; omega
-      refine (framedTriple_read_bind (by ssg_omega) (hw.of_le (by ssg_omega)) rfl <|
-        Memory.FramedTriple.seq (k := fun _ => do
-          let _ ← iterate copyNextStep p (p.r * (p.r + 1)) 0
-          pure (c + 1, piv)) hBRows.2 (Set.Ico_subset_Ico (by ssg_le) le_rfl)
-          (Memory.FramedTriple.seq (c₂ := 0) (k := fun _ => pure (c + 1, piv)) hCopy.2
-            (Set.Ico_subset_Ico le_rfl (by ssg_le))
-            (Memory.FramedTriple.pure (S := Set.Ico (matSignBase p) (metaBase p))
-              ⟨hDetNext, (framedTriple_iff_realization.mp hCopy.2).2.2.2⟩))).mono
-        (by dsimp only [p]; rw [Nat.mul_comm (1 + 8 * (inst.game.r + 1)) inst.game.r]; omega)
-        fun _ _ h => h)
+        congr 1
+        omega
+      framed_triple
+      dsimp only [p]
+      rw [Nat.mul_comm (1 + 8 * (inst.game.r + 1)) inst.game.r]
+      omega)
     (fun res t ⟨hres, hmat⟩ _ => bareissCols_post hres hmat)
 
 /-- Functional and `O((r + 1) ^ 3)` cost specification for `runActiveReachAndBareiss`. -/
@@ -2145,53 +2101,32 @@ theorem runActiveReachAndBareiss_spec {inst : SSGInstance} {w : ℕ} {l : List �
         (Set.Ico (reachBase (pInst inst)) (metaBase (pInst inst)))
         fun det t => BareissResultIntact inst (permOfList hperm.1) det t := by
   set p := pInst inst
-  have hpn : p.n = inst.game.n := rfl
-  have hpm : p.m = inst.game.m := rfl
-  have hpr : p.r = inst.game.r := rfl
+  have ⟨_, _, _⟩ : p.n = inst.game.n ∧ p.m = inst.game.m ∧ p.r = inst.game.r := ⟨rfl, rfl, rfl⟩
   let π := permOfList hperm.1
   have hBuild := buildMatRows_spec hin hrand hperm hbase hattr
-  let s1 := runState s₀ (iterate buildMatRowStep p p.r 0)
-  have hs1_mod := (framedTriple_iff_realization.mp hBuild.2).2.2.1
-  have ⟨hs1_mat, hs1_reach⟩ := (framedTriple_iff_realization.mp hBuild.2).2.2.2
+  obtain ⟨_, s1, _, hs1_st, hft_b, hs1_mod, hs1_mat, hs1_reach⟩ := hBuild.2.exists_eq
   have hs1_base := ssgBaseSafe_of_modifies hbase hs1_mod
   have hReach := reachPasses_spec hs1_base hs1_mat hs1_reach
-  let s2 := runState s1 (iterate reachPassStep p p.r 0)
-  have hs2_mod := (framedTriple_iff_realization.mp hReach.2).2.2.1
-  have hs2_reach := (framedTriple_iff_realization.mp hReach.2).2.2.2
+  obtain ⟨_, s2, _, hs2_st, hft_r, hs2_mod, hs2_reach⟩ := hReach.2.exists_eq
   have hs2_base := ssgBaseSafe_of_modifies hs1_base hs2_mod
   have hs2_mat := mat_pres_of_modifies hs1_base.2.2.2.2 hs2_mod
-    (fun _ hm => Or.inl (by have := (Set.mem_Ico.mp hm).2; ssg_omega)) hs1_mat
+    (fun _ hm => Or.inl (by
+      have := (Set.mem_Ico.mp hm).2
+      ssg_omega)) hs1_mat
   have hZeroInact := zeroInactiveRows_spec hs2_base hs2_reach hs2_mat
-  let s3 := runState s2 (iterate zeroInactiveRowStep p p.r 0)
-  have hs3_mod := (framedTriple_iff_realization.mp hZeroInact.2).2.2.1
-  have hs3_mat := (framedTriple_iff_realization.mp hZeroInact.2).2.2.2
+  obtain ⟨_, s3, _, hs3_st, hft_z, hs3_mod, hs3_mat⟩ := hZeroInact.2.exists_eq
   have hs3_base := ssgBaseSafe_of_modifies hs2_base hs3_mod
   have hBareiss := bareissCols_spec hs3_base hs3_mat
-  refine ⟨⟨hbase, hBuild.1, hReach.1, hZeroInact.1, hBareiss.1⟩, ?_⟩
+  obtain ⟨res, t_fin, _, _, hft_ba, -, hba_post⟩ := hBareiss.2.exists_eq
+  refine ⟨?_, ?_⟩
+  · dsimp only [RunBareissSafe, p]
+    rw [hs1_st, hs2_st, hs3_st]
+    exact ⟨hbase, hBuild.1, hReach.1, hZeroInact.1, hBareiss.1⟩
   unfold runActiveReachAndBareiss
-  refine (Memory.FramedTriple.seq (k := fun _ => do
-    let _ ← iterate reachPassStep p p.r 0
-    let _ ← iterate zeroInactiveRowStep p p.r 0
-    let res ← iterate bareissColStep p p.r (0, 1)
-    pure res.2) hBuild.2 Set.Subset.rfl <|
-    Memory.FramedTriple.seq (k := fun _ => do
-      let _ ← iterate zeroInactiveRowStep p p.r 0
-      let res ← iterate bareissColStep p p.r (0, 1)
-      pure res.2) hReach.2 (Set.Ico_subset_Ico le_rfl (by ssg_le)) <|
-    Memory.FramedTriple.seq (k := fun _ => do
-      let res ← iterate bareissColStep p p.r (0, 1)
-      pure res.2) hZeroInact.2 (Set.Ico_subset_Ico (by ssg_le) (by ssg_le)) <|
-    Memory.FramedTriple.call (c₂ := 0) hBareiss.2 (Set.Ico_subset_Ico (by ssg_le) le_rfl)
-      fun res _ hres _ => Memory.FramedTriple.pure hres).mono ?_ fun _ _ h => h
-  change (2 * p.r + 20) * p.r + ((1 + p.r * (1 + 4 * p.r)) * p.r +
-      ((1 + 4 * (p.r + 1)) * p.r +
-        ((1 + p.r * (1 + 8 * (p.r + 1)) + 4 * (p.r * (p.r + 1))) * p.r + 0))) ≤ 28 * (p.r + 1) ^ 3
-  have h1 : (2 * p.r + 20) * p.r + ((1 + p.r * (1 + 4 * p.r)) * p.r +
-      ((1 + 4 * (p.r + 1)) * p.r +
-        ((1 + p.r * (1 + 8 * (p.r + 1)) + 4 * (p.r * (p.r + 1))) * p.r + 0))) =
-      16 * p.r ^ 3 + 20 * p.r ^ 2 + 27 * p.r := by ring
-  have h2 : 28 * (p.r + 1) ^ 3 = 28 * p.r ^ 3 + 84 * p.r ^ 2 + 84 * p.r + 28 := by ring
-  rw [h1, h2]; omega
+  framed_triple
+  dsimp only [p]
+  ring_nf
+  omega
 
 
 end WordRAMSolver
