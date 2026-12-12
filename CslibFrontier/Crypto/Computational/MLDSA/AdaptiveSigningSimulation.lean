@@ -167,7 +167,7 @@ private theorem mixed_read_window (C : QuantumSigningForger) (s : Level) (H : Xo
   simp only [← len]
   apply prefixRun_mix
   · intros; rfl
-  · exact C.all_reads_sign s H keys sk A key mat next D
+  · exact fun q k d l => C.all_reads_sign s H keys sk A key mat next D q k d l rest
 
 private theorem mixed_write_window (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (A : PublicMatrix s) (keys : KeyPair) (sk : PrivateKey s)

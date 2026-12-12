@@ -8,8 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.SAT
-import Mathlib.Analysis.Complex.Exponential
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -29,7 +27,10 @@ Concrete and non-vacuous checks for
 * non-vacuity of `exists_acc0SAT_decider`: for depth `d = 1` and composite modulus `m = 6`,
   there exist both a satisfiable circuit and an unsatisfiable circuit satisfying the exact depth
   and `2 ^ (n ^ ε)` encoding-length bounds, on which the decider outputs `true` and `false`
-  respectively.
+  respectively;
+* `SymCountParam.decodeCount` on nested moduli and non-vacuity of `exists_acc0_sharpSatCounter`,
+  witnessing both `2 ^ n` and `0` on `constTrueExt n` and `constFalseExt n` at depth `d = 1` and
+  composite modulus `m = 6` within the `2 ^ (n ^ ε)` encoding-length regime.
 -/
 
 set_option linter.privateModule false
@@ -267,5 +268,53 @@ theorem acc0SAT_decider_nonvacuous :
         rw [Circuit.eval_oneGate]
         rfl
       exact absurd (hev.symm.trans hx) (by decide)
+
+/-- `SymCountParam.decodeCount` applies nested moduli right-to-left and rounds by `2 ^ seedBits`. -/
+example : SymCountParam.decodeCount ⟨2, [4, 27]⟩ 30 = 1 ∧
+    SymCountParam.decodeCount ⟨2, [4, 27]⟩ 28 = 0 := by decide
+
+/-- **Non-vacuity of `exists_acc0_sharpSatCounter`**: for depth `1` and composite modulus `6`,
+the `#ACC⁰[6]-SAT` counter returns `2 ^ n` on `constTrueExt n` and `0` on `constFalseExt n`,
+both meeting the depth and `2 ^ (n ^ ε)` encoding-length bounds. -/
+theorem acc0_sharpSatCounter_nonvacuous :
+    ∃ (ε δ c₀ : ℝ), 0 < ε ∧ ε < δ ∧ δ < 1 ∧ 0 < c₀ ∧
+      ∃ (countSAT : (Σ n, Circuit Unbounded.extSignature n 1) → ℕ)
+        (T : (Σ n, Circuit Unbounded.extSignature n 1) → ℕ),
+        ComputableInO countSAT (Unbounded.encExtCircuit 1) encNat T T ∧
+        ∃ n,
+          ((Unbounded.encExtCircuit 1 (constTrueExt n)).length : ℝ) ≤ (2 : ℝ) ^ ((n : ℝ) ^ ε) ∧
+          countSAT (constTrueExt n) = 2 ^ n ∧
+          ((Unbounded.encExtCircuit 1 (constFalseExt n)).length : ℝ) ≤ (2 : ℝ) ^ ((n : ℝ) ^ ε) ∧
+          countSAT (constFalseExt n) = 0 := by
+  obtain ⟨ε, δ, c₀, hε, hεδ, hδ1, hc₀, countSAT, T, hcomp, hspec, -⟩ :=
+    exists_acc0_sharpSatCounter 1 (m := 6) (by decide)
+  obtain ⟨n, hn⟩ := exists_linear_le_two_rpow 4 40 ε hε
+  have hlen_sat : ((Unbounded.encExtCircuit 1 (constTrueExt n)).length : ℝ) ≤
+      (2 : ℝ) ^ ((n : ℝ) ^ ε) :=
+    (show ((Unbounded.encExtCircuit 1 (constTrueExt n)).length : ℝ) ≤ 4 * (n : ℝ) + 40 by
+      exact_mod_cast (length_encExtCircuit_const_le (.ac (.and 0)) rfl n).trans
+        (by simp [Unbounded.ExtOp.toNat])).trans hn
+  have hlen_unsat : ((Unbounded.encExtCircuit 1 (constFalseExt n)).length : ℝ) ≤
+      (2 : ℝ) ^ ((n : ℝ) ^ ε) :=
+    (show ((Unbounded.encExtCircuit 1 (constFalseExt n)).length : ℝ) ≤ 4 * (n : ℝ) + 40 by
+      exact_mod_cast (length_encExtCircuit_const_le (.ac (.or 0)) rfl n).trans
+        (by simp [Unbounded.ExtOp.toNat])).trans hn
+  refine ⟨ε, δ, c₀, hε, hεδ, hδ1, hc₀, countSAT, T, hcomp, n, hlen_sat, ?_, hlen_unsat, ?_⟩
+  · rw [hspec (constTrueExt n) (by simp [constTrueExt, Circuit.depth_oneGate]) hlen_sat]
+    dsimp only [constTrueExt]
+    have htr : ∀ x : BitString n,
+        (Circuit.oneGate (σ := Unbounded.extSignature) (.ac (.and 0)) Fin.elim0).eval
+          (Unbounded.extInterpretation (modGate 6)) x 0 = true := fun x => by
+      simp [Circuit.eval_oneGate, Unbounded.extInterpretation]
+    simp only [htr, Finset.filter_true]
+    exact (Finset.card_univ (α := BitString n)).trans BitString.card
+  · rw [hspec (constFalseExt n) (by simp [constFalseExt, Circuit.depth_oneGate]) hlen_unsat]
+    dsimp only [constFalseExt]
+    have hfl : ∀ x : BitString n,
+        (Circuit.oneGate (σ := Unbounded.extSignature) (.ac (.or 0)) Fin.elim0).eval
+          (Unbounded.extInterpretation (modGate 6)) x 0 = false := fun x => by
+      rw [Circuit.eval_oneGate]
+      rfl
+    simp [hfl]
 
 end CslibFrontierTests.Computability.Circuit.Boolean.SymAnd.ACC0.SAT
