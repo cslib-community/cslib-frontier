@@ -442,18 +442,6 @@ private theorem card_argumentStatesFor_union_le {W : Type*} [DecidableEq W]
       rw [hnl, hxor]
       split_ifs at hle ⊢ <;> omega
 
-private theorem sum_program_cost_eq {n g : ℕ} (p : Program (fullSignature 2 Bool) n g)
-    (w : (fullSignature 2 Bool).Op → ℕ) :
-    ∑ k : Fin g, w (p.lines k).op = p.cost w := by
-  induction p with
-  | empty => simp
-  | gate p line ih =>
-    rw [Fin.sum_univ_castSucc, Program.cost_gate, ← ih]
-    congr 1
-    · refine Finset.sum_congr rfl fun k _ => ?_
-      simp [Program.lines_gate_castSucc]
-    · simp [Program.lines_gate_last]
-
 /-- Rank over a division ring `F` of the `{0, 1}` incidence vectors of actual two-corner requests
 by `XOR` and `XNOR` gates. Coordinates distinguish a wire with value `false` from the same wire
 with value `true`. Unrequested gates give zero vectors. -/
@@ -471,7 +459,7 @@ theorem xorRequestRank_le_cost (F : Type*) [DivisionRing F] {n g : ℕ}
   classical
   let X := univ.filter fun k => SemiCircuit.xorB2Cost (p.lines k).op ≠ 0
   have hx : X.card ≤ p.cost SemiCircuit.xorB2Cost := by
-    rw [← sum_program_cost_eq, Finset.card_eq_sum_ones]
+    rw [p.cost_eq_sum, Finset.card_eq_sum_ones]
     refine le_trans ?_ (Finset.sum_le_sum_of_subset (Finset.subset_univ X))
     exact Finset.sum_le_sum fun _ hk => Nat.pos_of_ne_zero (Finset.mem_filter.mp hk).2
   let row (k : Fin g) (a : Wire n g × Bool) : F :=
@@ -546,7 +534,7 @@ theorem two_mul_le_nonlinearCost_add_xorRequestRank_of_sparse_corners
   rw [Finset.sum_add_distrib, ← Finset.mul_sum] at hInputs
   have hnl : (∑ k ∈ S, Boolean.nonlinearCost fullInterpretation (p.lines k).op) ≤
       p.cost (Boolean.nonlinearCost fullInterpretation) :=
-    (Finset.sum_le_sum_of_subset (subset_univ S)).trans_eq (sum_program_cost_eq ..)
+    (Finset.sum_le_sum_of_subset (subset_univ S)).trans_eq (p.cost_eq_sum _).symm
   have hxor : (∑ k ∈ S, SemiCircuit.xorB2Cost (p.lines k).op) ≤ xorRequestRank F p root := by
     dsimp only [xorRequestRank]
     refine le_trans ?_ hK
