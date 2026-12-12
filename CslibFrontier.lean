@@ -1643,6 +1643,7 @@ public import CslibFrontier.Computability.TreeEval.Ary.IncrementalBlockEval
 public import CslibFrontier.Crypto.Computational.Factoring
 public import CslibFrontier.Foundations.Control.Monad.Memoize
 public import CslibFrontier.Logics.SecondOrder.Coloring
+public import CslibFrontier.Computability.Circuit.Arithmetic.Factorization.BorderAlgebra
 public import CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
 public import CslibFrontier.Probability.RandomInsertion
 public import CslibFrontier.MachineLearning.Rademacher.Classification
@@ -5264,6 +5265,7 @@ public import CslibFrontier.Foundations.Combinatorics.PermutationPattern.Basic
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatrixPowering
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Computability.Communication.Nondeterministic.Basic
+public import CslibFrontier.Computability.Circuit.Arithmetic.Factorization.ImplicitRootClosure
 public import CslibFrontier.Logics.FirstOrder.Problems.IndependentSetReduction
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CauchyModes
 public import CslibFrontier.Computability.TreeEval.Ary.CookMertz
