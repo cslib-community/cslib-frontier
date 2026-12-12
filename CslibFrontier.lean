@@ -12004,6 +12004,7 @@ public import CslibFrontier.Computability.Complexity.Classes.AWPP.Amplification
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Program
 public import CslibFrontier.Computability.Circuit.Boolean.Word
 public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA
+public import CslibFrontier.Foundations.Data.BitString.LogarithmicCover
 public import CslibFrontier.Computability.BranchingProgram.KPassOBDD
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Decode
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorSamples
