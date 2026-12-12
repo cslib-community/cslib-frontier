@@ -76,10 +76,12 @@ example {g : Bool → ℕ → ℝ≥0} {f : ℕ → ℝ≥0} (h : ∀ b, Negligi
     Negligible f := by
   negligible using hle
 
-/-- A polynomial bound on `f + g` does not rewrite inside the negligible leaf `(f n + g n)⁻¹`. -/
-example {f g : ℕ → ℕ} (_hp : PolynomiallyBounded (fun n => f n + g n))
-    (hinv : Negligible fun n => ((f n + g n : ℕ) : ℝ≥0)⁻¹) :
-    Negligible fun n => 3 * ((f n + g n : ℕ) : ℝ≥0)⁻¹ := by
+/-- A polynomial bound on `f + g` rewrites outside, but not inside, the negligible leaf
+`((f n + g n + 2 ^ n : ℕ) : ℝ≥0)⁻¹`. -/
+example {f g : ℕ → ℕ} (hp : PolynomiallyBounded (fun n => f n + g n))
+    (hinv : Negligible fun n => ((f n + g n + 2 ^ n : ℕ) : ℝ≥0)⁻¹) :
+    Negligible fun n =>
+      ((f n + g n : ℕ) : ℝ≥0) * ((f n + g n + 2 ^ n : ℕ) : ℝ≥0)⁻¹ := by
   negligible
 
 /-- Pointwise maxima of negligible bounds (including composite game leaves) close directly and

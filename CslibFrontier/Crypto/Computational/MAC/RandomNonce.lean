@@ -105,7 +105,7 @@ open scoped NNReal ENNReal
       hnl, hv]
 
 private noncomputable def randomNonceHandler (msgLen nonceLen : ℕ → ℕ) (bound : ℕ → ℕ → ℕ)
-    (n : ℕ) (request : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
+    (n : ℕ) (request : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
   if request.2.length == msgLen n then do
     let nonce ← ProbOracleComp.sample (BitString.sampleList (nonceLen n))
     let tag ← List.take (bound n request.2.length) <$>
@@ -243,7 +243,7 @@ private theorem eval_sufCmaGame_randomNonceForger {M : NonceMACScheme} {bound : 
   rfl
 
 private theorem randomTripleOracle_not_nodup_le (M : NonceMACScheme) (n : ℕ) (sk : List Bool)
-    {α : Type} {prog : WordOracleComp Unit α} {Q : ℕ} (hq : prog.IsQueryBounded Q) :
+    {α : Type} {prog : FunctionOracleComp Unit α} {Q : ℕ} (hq : prog.IsQueryBounded Q) :
     ((ProbOracleComp.runWith (randomTripleOracle M n sk) prog []).map
         (fun r => decide (¬ (issuedNonces r.2).Nodup))) true ≤
       (Q.choose 2 : ℝ≥0∞) / (2 : ℝ≥0∞) ^ M.nonceLen n := by

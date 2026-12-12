@@ -1361,7 +1361,7 @@ theorem isPPTOn_twoStageCoin_roundTrip :
 
 /-- Submit `q` on channel `()` and read at most `limit` reply bits, given
 `encProd encBits encUnary`. -/
-def probePrefix (req : List Bool × ℕ) : WordOracleComp Unit (List Bool) :=
+def probePrefix (req : List Bool × ℕ) : FunctionOracleComp Unit (List Bool) :=
   List.take req.2 <$> ProbOracleComp.query ((), req.1)
 
 /-- `probePrefix` runs in `4 * |q| + 2 * limit + 6` halting steps while making at most `1` query
@@ -1405,11 +1405,13 @@ noncomputable def nullOracle : Unit × List Bool → StateT Unit PMF (List Bool)
   fun _ s => PMF.pure ([false], s)
 
 /-- Concrete experiment running `adversary n []` against `rareOracle n`. -/
-noncomputable def rareGame (adversary : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) : Game :=
+noncomputable def rareGame (adversary : ℕ → List Bool → FunctionOracleComp Unit Bool) (n : ℕ) :
+    Game :=
   (ProbOracleComp.runWith (rareOracle n) (adversary n []) ()).map Prod.fst
 
 /-- Reference experiment running `adversary n []` against `nullOracle`. -/
-noncomputable def nullGame (adversary : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) : Game :=
+noncomputable def nullGame (adversary : ℕ → List Bool → FunctionOracleComp Unit Bool) (n : ℕ) :
+    Game :=
   (ProbOracleComp.runWith nullOracle (adversary n []) ()).map Prod.fst
 
 private theorem closeTo_rareOracle_nullOracle (n : ℕ) (req : Unit × List Bool) (s : Unit) :
@@ -1454,7 +1456,7 @@ theorem indistinguishableWithin_rareGame_nullGame :
 /-- Non-vacuity and sharpness: a concrete `1`-query distinguisher achieves exact advantage
 `((2 : ℝ≥0) ^ n)⁻¹` between `rareGame` and `nullGame` at every parameter `n` (e.g. `1 / 4` at
 `n = 2`). -/
-def oneQueryDistinguisher : ℕ → List Bool → WordOracleComp Unit Bool :=
+def oneQueryDistinguisher : ℕ → List Bool → FunctionOracleComp Unit Bool :=
   fun _ _ => do
     let reply ← List.take 1 <$> ProbOracleComp.query ((), [])
     pure (reply.headD false)
@@ -1478,17 +1480,17 @@ theorem advantage_oneQueryDistinguisher (n : ℕ) :
 
 /-- Target game pair whose output bit is complemented relative to `rareGame` / `nullGame`, used to
 check concrete `(t, q) ↦ (t', q')` reduction composition. -/
-noncomputable def compRareGame (adversary : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) :
+noncomputable def compRareGame (adversary : ℕ → List Bool → FunctionOracleComp Unit Bool) (n : ℕ) :
     Game :=
   (rareGame adversary n).map Bool.not
 
-noncomputable def compNullGame (adversary : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) :
+noncomputable def compNullGame (adversary : ℕ → List Bool → FunctionOracleComp Unit Bool) (n : ℕ) :
     Game :=
   (nullGame adversary n).map Bool.not
 
 /-- Concrete reduction negating the target adversary's Boolean output. -/
-def negateAdversary (adversary : ℕ → List Bool → WordOracleComp Unit Bool) :
-    ℕ → List Bool → WordOracleComp Unit Bool :=
+def negateAdversary (adversary : ℕ → List Bool → FunctionOracleComp Unit Bool) :
+    ℕ → List Bool → FunctionOracleComp Unit Bool :=
   fun n aux => Bool.not <$> adversary n aux
 
 /-- Using `ComputesOracleInTimeOn.map` and `Game.IndistinguishableWithin.of_reduction`, a concrete
