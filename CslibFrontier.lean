@@ -8182,6 +8182,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainChallenge
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.SpaceGame
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Crypto.Computational.Stretch.Prefix
+public import CslibFrontier.Crypto.Protocols.FuzzyVOLEPSI.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitializerCorrect
 public import CslibFrontier.Probability.RandomMatrix.StieltjesConcentration
 public import CslibFrontier.Crypto.Computational.Pairing.BLS.Concrete
