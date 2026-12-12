@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.LWE.Basic
 public import CslibFrontier.Crypto.Computational.Nonuniform.Basic
-import CslibFrontier.Probability.PMF.Subsingleton
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Decision LWE against adversaries with advice
@@ -43,6 +43,9 @@ This is a definition, not an assertion that the assumption holds.
 
 namespace Cslib.Crypto
 
+open Probability
+open scoped _root_.Matrix
+
 /-- **Nonuniform decision LWE**, novel to this library: the encoded real matrix `[B * t + e | B]`,
 with a uniform secret and independent errors from `noise κ`, is `NonuniformlyIndistinguishable`
 from a uniform matrix of the same shape, at modulus `2 ^ w κ` with `n κ` secret coordinates and
@@ -63,13 +66,32 @@ theorem NonuniformDecisionLWE.toDecisionLWE {n m w : ℕ → ℕ}
     DecisionLWE n m w noise :=
   (decisionLWE_iff_encoded n m w noise).mpr h.computationallyIndistinguishable
 
-/- With no samples, the real and uniform matrices are the same empty matrix, so nonuniform
-decision LWE holds. -/
-private example (n w : ℕ → ℕ) (noise : (κ : ℕ) → PMF (ZMod (2 ^ w κ))) :
-    NonuniformDecisionLWE n (fun _ => 0) w noise := by
-  have h : LWE.realEnsemble n (fun _ => 0) w noise = LWE.uniformEnsemble n (fun _ => 0) w := by
+/- With uniform noise, the real matrix `[B * t + e | B]` is uniform for arbitrary dimensions
+`n, m, w` (including `m > 0`), so nonuniform decision LWE holds unconditionally. -/
+private example (n m w : ℕ → ℕ) :
+    NonuniformDecisionLWE n m w fun κ => PMF.uniformOfFintype (ZMod (2 ^ w κ)) := by
+  have h : LWE.realEnsemble n m w (fun κ => PMF.uniformOfFintype (ZMod (2 ^ w κ))) =
+      LWE.uniformEnsemble n m w := by
     funext κ
-    exact congrArg (PMF.map _) (Probability.PMF.eq_of_subsingleton _ _)
+    apply congrArg (PMF.map _)
+    unfold LWE.publicMatrixLaw
+    have hinner (s : Fin (n κ) → ZMod (2 ^ w κ)) :
+        ((PMF.uniformOfFintype (Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ)))).bind fun A =>
+          (PMF.pi fun _ : Fin (m κ) => PMF.uniformOfFintype (ZMod (2 ^ w κ))).bind fun e =>
+            PMF.pure (LWE.publicMatrix A s e)) =
+          PMF.uniformOfFintype (Matrix (Fin (m κ)) (Fin (n κ + 1)) (ZMod (2 ^ w κ))) := by
+      rw [Probability.PMF.pi_uniformOfFintype]
+      let E : Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ)) × (Fin (m κ) → ZMod (2 ^ w κ)) ≃
+          Matrix (Fin (m κ)) (Fin (n κ + 1)) (ZMod (2 ^ w κ)) :=
+        { toFun := fun x => LWE.publicMatrix x.1 s x.2
+          invFun := fun M =>
+            (fun i j => M i j.succ, fun i => M i 0 - ((fun i j => M i j.succ) *ᵥ s) i)
+          left_inv := fun x => by ext <;> simp [LWE.publicMatrix]
+          right_inv := fun M => by
+            funext i j
+            refine Fin.cases ?_ (fun j => ?_) j <;> simp [LWE.publicMatrix] }
+      relabel_uniform E
+    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, hinner, PMF.bind_const]
   rw [NonuniformDecisionLWE, h]
   exact NonuniformlyIndistinguishable.refl _
 
