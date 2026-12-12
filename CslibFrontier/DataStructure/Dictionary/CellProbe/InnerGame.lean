@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.Consistency
-import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
+public import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.Coding.PrefixFreeEntropy
@@ -562,7 +562,7 @@ private theorem image_offsetEmb_perm_eq {U N L k : ℕ} (h : L + k ≤ N) (γ : 
 open Classical in
 /-- Three-piece prefix-free difference code `(I_AB, Δ_set, C_A|_{Δ_set})` recovering the true
 post-segment memory `C_A` from `(mixMem C_bef C_A mask, ops_B)`. -/
-noncomputable def postMemDiffCode {Op : Type*} {Result : Op → Type} {cells w : ℕ}
+@[expose] noncomputable def postMemDiffCode {Op : Type*} {Result : Op → Type} {cells w : ℕ}
     (D : IndexedScheme Op Result cells w) (step₀ : ℕ) (C_bef : Mem cells w)
     (mask : Finset (Fin cells)) (ops_A ops_B : List Op) : List Bool :=
   let C_A := (D.runInterval step₀ C_bef ops_A).2
@@ -655,16 +655,21 @@ theorem postMemDiffCode_prefix_imp {Op : Type*} {Result : Op → Type} {cells w 
         (hrec hSB_eq₂ hdisj₂ (show j ∉ I₂ from hI ▸ hjI)).symm)
 
 open Classical in
-/-- Under `IsCappedConsistent` and `S_B ⊆ mask`, the 3-piece post-memory difference code has
-length at most `2 * m * t + γ * m * w`. -/
+/-- Under a disagreement bound `|(S_A ∩ S_B) ∩ {j | C_A j ≠ C_B j}| ≤ γ * m`, probe cap
+`|S_B| ≤ m * t`, and `S_B ⊆ mask`, the 3-piece post-memory difference code has length at most
+`2 * m * t + γ * m * w`. -/
 theorem length_postMemDiffCode_le {Op : Type*} {Result : Op → Type} {cells w m : ℕ} {γ t : ℝ}
     (D : IndexedScheme Op Result cells w) (step₀ : ℕ) (C_bef : Mem cells w)
     (mask : Finset (Fin cells)) (ops_A ops_B : List Op)
-    (hcons : IsCappedConsistent D step₀ C_bef γ m t ops_A ops_B)
+    (hΔ_le :
+      ((((D.probedCellsInterval step₀ C_bef ops_A ∩
+          D.probedCellsInterval step₀ C_bef ops_B).filter fun j =>
+          (D.runInterval step₀ C_bef ops_A).2 j ≠
+            (D.runInterval step₀ C_bef ops_B).2 j).card : ℕ) : ℝ) ≤ γ * (m : ℝ))
+    (hSB_cap : ((D.probedCellsInterval step₀ C_bef ops_B).card : ℝ) ≤ (m : ℝ) * t)
     (hsub : D.probedCellsInterval step₀ C_bef ops_B ⊆ mask) :
     ((postMemDiffCode D step₀ C_bef mask ops_A ops_B).length : ℝ) ≤
       2 * (m : ℝ) * t + γ * (m : ℝ) * (w : ℝ) := by
-  obtain ⟨hΔ_le, _, hSB_cap⟩ := hcons
   set C_A := (D.runInterval step₀ C_bef ops_A).2
   set C_mix := mixMem C_bef C_A mask
   obtain ⟨_, _, hSB_eq, hCB_on⟩ :=
@@ -1450,7 +1455,7 @@ private theorem expected_length_innerPoolMsg_le {γ R t : ℝ}
     have hs := hsep_corr _ _ (Finset.disjoint_sdiff :
       Disjoint (innerProbedPair D_det hp ω).1 (innerProbedPair D_det hp ω).2)
     have hmdiff := length_postMemDiffCode_le D_det (n + 3 * t₀) (memAt D_det ω.1.ops (n + 3 * t₀))
-      mask (innerOpsA ω.1 t₀ m) (innerOpsB hp ω) (hp_supp ω hω)
+      mask (innerOpsA ω.1 t₀ m) (innerOpsB hp ω) (hp_supp ω hω).1 (hp_supp ω hω).2.2
       (subset_sepSet_and_disjoint hs.1 hs.2).1
     simp only [innerPoolMsg, List.length_append, length_encodeMemFinset, Nat.cast_add]
     dsimp only [C_const] at hm2 hm3 hmdiff ⊢
@@ -1612,7 +1617,7 @@ open Classical in
 Section 5, p. 21 / PDF p. 22): `seed` is uniform on `HardKeyValSeed U V n` and `B` is
 uniform among size-`m` subsets of `Finset.univ \ s.activeKeys t₀` with `|A ∩ B| = g`. -/
 noncomputable def section5Dist {U V n : ℕ} (t₀ m g : ℕ)
-    (hU : 4 * n ≤ U) (hV : 1 ≤ V) (_hm_n : 2 * m ≤ n) (hg : g < m / 2) (ht₀ : t₀ + m ≤ n) :
+    (hU : 4 * n ≤ U) (hV : 1 ≤ V) (hg : g < m / 2) (ht₀ : t₀ + m ≤ n) :
     PMF (HardKeyValSeed U V n × Finset (Fin U)) :=
   innerPoolDist (by omega) hV
     (fun s => (((Finset.univ \ s.activeKeys t₀ (by omega)).powersetCard m).filter fun B =>
@@ -1627,7 +1632,7 @@ open Classical in
 `|A ∩ B| < m / 2` ([LiLiangYuZhou2023], Section 4.3, Lemma 4.4, p. 18 / PDF p. 19 and Section 5,
 p. 20 / PDF p. 21). -/
 noncomputable def section5LtHalfDist {U V n : ℕ} (t₀ m : ℕ)
-    (hU : 4 * n ≤ U) (hV : 1 ≤ V) (hm : 2 ≤ m) (_hm_n : 2 * m ≤ n) (ht₀ : t₀ + m ≤ n) :
+    (hU : 4 * n ≤ U) (hV : 1 ≤ V) (hm : 2 ≤ m) (ht₀ : t₀ + m ≤ n) :
     PMF (HardKeyValSeed U V n × Finset (Fin U)) :=
   innerPoolDist (by omega) hV
     (fun s => (((Finset.univ \ s.activeKeys t₀ (by omega)).powersetCard m).filter fun B =>
@@ -1643,7 +1648,7 @@ of the remaining multi-round pool `s.insertedSet t₀ r_rest` with `|A ∩ B| = 
 ([LiLiangYuZhou2023], Section 4.2, p. 15 / PDF p. 16 and Section 4.3, Lemma 4.4, p. 18 /
 PDF p. 19). -/
 noncomputable def segmentRestDist {U V n : ℕ} (t₀ m r_rest g : ℕ)
-    (hU : 4 * n ≤ U) (hV : 1 ≤ V) (hg : g < m / 2) (_hrest_ge : 2 * m ≤ r_rest)
+    (hU : 2 * n ≤ U) (hV : 1 ≤ V) (hg : g < m / 2) (hrest_ge : 2 * m ≤ r_rest)
     (hrest : t₀ + r_rest ≤ n) :
     PMF (HardKeyValSeed U V n × Finset (Fin U)) :=
   innerPoolDist (by omega) hV
@@ -1659,7 +1664,7 @@ open Classical in
 of `s.insertedSet t₀ r_rest` with `|A ∩ B| < m / 2` ([LiLiangYuZhou2023], Section 4.3, Lemma 4.4,
 p. 18 / PDF p. 19). -/
 noncomputable def segmentRestLtHalfDist {U V n : ℕ} (t₀ m r_rest : ℕ)
-    (hU : 4 * n ≤ U) (hV : 1 ≤ V) (hm : 2 ≤ m) (hrest_ge : 2 * m ≤ r_rest)
+    (hU : 2 * n ≤ U) (hV : 1 ≤ V) (hm : 2 ≤ m) (hrest_ge : 2 * m ≤ r_rest)
     (hrest : t₀ + r_rest ≤ n) :
     PMF (HardKeyValSeed U V n × Finset (Fin U)) :=
   innerPoolDist (by omega) hV
@@ -1673,12 +1678,12 @@ noncomputable def segmentRestLtHalfDist {U V n : ℕ} (t₀ m r_rest : ℕ)
 open Classical in
 /-- Pointwise probability density of `section5Dist` on seed-candidate pair `(s, B)`. -/
 theorem toReal_section5Dist_apply {U V n : ℕ} (t₀ m g : ℕ)
-    (hU : 4 * n ≤ U) (hV : 1 ≤ V) (hm_n : 2 * m ≤ n) (hg : g < m / 2) (ht₀ : t₀ + m ≤ n)
+    (hU : 4 * n ≤ U) (hV : 1 ≤ V) (hg : g < m / 2) (ht₀ : t₀ + m ≤ n)
     (s : HardKeyValSeed U V n) (B : Finset (Fin U)) :
     letI : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb (by omega), fun _ => ⟨0, hV⟩, 1⟩⟩
     let pool := ((Finset.univ \ s.activeKeys t₀ (by omega)).powersetCard m).filter fun B' =>
       (s.insertedSet t₀ m ht₀ ∩ B').card = g
-    ((section5Dist t₀ m g hU hV hm_n hg ht₀) (s, B)).toReal =
+    ((section5Dist t₀ m g hU hV hg ht₀) (s, B)).toReal =
       if B ∈ pool then
         ((PMF.uniformOfFintype (HardKeyValSeed U V n)) s).toReal / (pool.card : ℝ)
       else 0 :=
@@ -1687,12 +1692,12 @@ theorem toReal_section5Dist_apply {U V n : ℕ} (t₀ m g : ℕ)
 open Classical in
 /-- Pointwise probability density of `section5LtHalfDist` on seed-candidate pair `(s, B)`. -/
 theorem toReal_section5LtHalfDist_apply {U V n : ℕ} (t₀ m : ℕ)
-    (hU : 4 * n ≤ U) (hV : 1 ≤ V) (hm : 2 ≤ m) (hm_n : 2 * m ≤ n) (ht₀ : t₀ + m ≤ n)
+    (hU : 4 * n ≤ U) (hV : 1 ≤ V) (hm : 2 ≤ m) (ht₀ : t₀ + m ≤ n)
     (s : HardKeyValSeed U V n) (B : Finset (Fin U)) :
     letI : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb (by omega), fun _ => ⟨0, hV⟩, 1⟩⟩
     let pool := ((Finset.univ \ s.activeKeys t₀ (by omega)).powersetCard m).filter fun B' =>
       (s.insertedSet t₀ m ht₀ ∩ B').card < m / 2
-    ((section5LtHalfDist t₀ m hU hV hm hm_n ht₀) (s, B)).toReal =
+    ((section5LtHalfDist t₀ m hU hV hm ht₀) (s, B)).toReal =
       if B ∈ pool then
         ((PMF.uniformOfFintype (HardKeyValSeed U V n)) s).toReal / (pool.card : ℝ)
       else 0 :=
@@ -1701,7 +1706,7 @@ theorem toReal_section5LtHalfDist_apply {U V n : ℕ} (t₀ m : ℕ)
 open Classical in
 /-- Pointwise probability density of `segmentRestDist` on seed-candidate pair `(s, B)`. -/
 theorem toReal_segmentRestDist_apply {U V n : ℕ} (t₀ m r_rest g : ℕ)
-    (hU : 4 * n ≤ U) (hV : 1 ≤ V) (hg : g < m / 2) (hrest_ge : 2 * m ≤ r_rest)
+    (hU : 2 * n ≤ U) (hV : 1 ≤ V) (hg : g < m / 2) (hrest_ge : 2 * m ≤ r_rest)
     (hrest : t₀ + r_rest ≤ n) (s : HardKeyValSeed U V n) (B : Finset (Fin U)) :
     letI : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb (by omega), fun _ => ⟨0, hV⟩, 1⟩⟩
     let pool := ((s.insertedSet t₀ r_rest hrest).powersetCard m).filter fun B' =>
@@ -1715,7 +1720,7 @@ theorem toReal_segmentRestDist_apply {U V n : ℕ} (t₀ m r_rest g : ℕ)
 open Classical in
 /-- Pointwise probability density of `segmentRestLtHalfDist` on seed-candidate pair `(s, B)`. -/
 theorem toReal_segmentRestLtHalfDist_apply {U V n : ℕ} (t₀ m r_rest : ℕ)
-    (hU : 4 * n ≤ U) (hV : 1 ≤ V) (hm : 2 ≤ m) (hrest_ge : 2 * m ≤ r_rest)
+    (hU : 2 * n ≤ U) (hV : 1 ≤ V) (hm : 2 ≤ m) (hrest_ge : 2 * m ≤ r_rest)
     (hrest : t₀ + r_rest ≤ n) (s : HardKeyValSeed U V n) (B : Finset (Fin U)) :
     letI : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb (by omega), fun _ => ⟨0, hV⟩, 1⟩⟩
     let pool := ((s.insertedSet t₀ r_rest hrest).powersetCard m).filter fun B' =>
@@ -1729,7 +1734,7 @@ theorem toReal_segmentRestLtHalfDist_apply {U V n : ℕ} (t₀ m r_rest : ℕ)
 section PublicBounds
 
 variable {U V n t₀ m cells w : ℕ} {γ R t : ℝ}
-  (hU : 4 * n ≤ U) (hV : 1 ≤ V) (hm_n : 2 * m ≤ n)
+  (hU : 4 * n ≤ U) (hV : 1 ≤ V)
   (hγ : 0 < γ) (hm_lo : (n : ℝ) ^ (1 - γ / 2) ≤ (m : ℝ))
   (hspace : ((cells * w : ℕ) : ℝ) ≤ Real.logb 2 (U.choose n) + (n : ℝ) * Real.logb 2 V + R)
   (hbudget : R + 11 * (m : ℝ) + 6 * (m : ℝ) * t + γ * (m : ℝ) * (w : ℝ) +
@@ -1738,10 +1743,11 @@ variable {U V n t₀ m cells w : ℕ} {γ R t : ℝ}
   (hcorr : ∀ ops ∈ validHistoriesUpTo U V n (4 * n + 1),
     (D_det.runSeq ops).1 = ((Dynamic.spec U V n).run (Dictionary.empty U) ops).2)
 
-include hU hV hm_n hγ hm_lo hspace hbudget hcorr
+include hU hV hγ hm_lo hspace hbudget hcorr
 
 open Classical in
-private theorem prob_innerPool_eq_le {g P : ℕ} (hg : g < m / 2) (ht₀ : t₀ + m ≤ n)
+private theorem prob_innerPool_eq_le (hm_n : 2 * m ≤ n) {g P : ℕ} (hg : g < m / 2)
+    (ht₀ : t₀ + m ≤ n)
     {pool : (Fin (2 * n) ↪ Fin U) → Finset (Fin U)} (hp : IsEquivPoolPk pool t₀ m P ht₀)
     (F_pool : HardKeyValSeed U V n → Finset (Fin U))
     (hpool_eq : ∀ s, F_pool s = pool s.permKeyEmb) :
@@ -1806,7 +1812,7 @@ private theorem prob_innerPool_eq_le {g P : ℕ} (hg : g < m / 2) (ht₀ : t₀ 
     (hent_lo.trans (hcomp.trans hexp))
 
 open Classical in
-private theorem prob_and_expect_innerPool_lt_half_le {P : ℕ} (ht₀ : t₀ + m ≤ n)
+private theorem prob_and_expect_innerPool_lt_half_le (hm_n : 2 * m ≤ n) {P : ℕ} (ht₀ : t₀ + m ≤ n)
     {pool : (Fin (2 * n) ↪ Fin U) → Finset (Fin U)} (hp : IsEquivPoolPk pool t₀ m P ht₀)
     (hP_ge : 2 * m ≤ P) (F_pool : HardKeyValSeed U V n → Finset (Fin U))
     (hpool_eq : ∀ s, F_pool s = pool s.permKeyEmb) :
@@ -1825,7 +1831,7 @@ private theorem prob_and_expect_innerPool_lt_half_le {P : ℕ} (ht₀ : t₀ + m
     F_pool (fun s => by rw [hpool_eq]; exact hp.card_pool s.permKeyEmb)
     (fun s => by rw [hpool_eq, insertedSet_eq_pkeyInsEmb]; exact hp.ins_subset s.permKeyEmb)
     (IsSeedConsistent D_det t₀ m ht₀ γ t)
-    (fun _ hg hne_g => prob_innerPool_eq_le hU hV hm_n hγ hm_lo hspace hbudget hcorr hg ht₀
+    (fun _ hg hne_g => prob_innerPool_eq_le hU hV hγ hm_lo hspace hbudget hcorr hm_n hg ht₀
       hp F_pool hpool_eq hne_g)
 
 open Classical in
@@ -1837,11 +1843,12 @@ In the paper setting where `w = Θ(log U)`, hypothesis `hbudget` corresponds
 to Lemma 5.1's premise `(1/2) * γ * m * log₂ U ≥ R + 5 * m + 2 * (β + 1) * m * t` (p. 21 / PDF
 p. 22) and Eq. (14) (p. 24 / PDF p. 25) with `6 * m * t + 11 * m` separator and prefix-free
 overhead, which holds for sufficiently small constant `γ > 0`. -/
-theorem prob_isCappedConsistent_section5_le {g : ℕ} (hg : g < m / 2) (ht₀ : t₀ + m ≤ n) :
-    (((section5Dist t₀ m g hU hV hm_n hg ht₀).map fun sb =>
+theorem prob_isCappedConsistent_section5_le (hm_n : 2 * m ≤ n) {g : ℕ} (hg : g < m / 2)
+    (ht₀ : t₀ + m ≤ n) :
+    (((section5Dist t₀ m g hU hV hg ht₀).map fun sb =>
       decide (IsSeedConsistent D_det t₀ m ht₀ γ t sb.1 sb.2)) true).toReal ≤
       (U : ℝ) ^ (-γ * (m : ℝ)) :=
-  prob_innerPool_eq_le hU hV hm_n hγ hm_lo hspace hbudget hcorr hg ht₀
+  prob_innerPool_eq_le hU hV hγ hm_lo hspace hbudget hcorr hm_n hg ht₀
     (sdiffPoolPk_isEquivPoolPk ht₀) _ (fun _ => rfl) _
 
 open Classical in
@@ -1852,11 +1859,12 @@ PDF p. 19 and Section 5.2, p. 25 / PDF p. 26): over `B ⊆ Finset.univ \ K` cond
 Under `w = Θ(log U)`, `hbudget` reflects Lemma 5.1's premise
 `(1/2) * γ * m * log₂ U ≥ R + 5 * m + 2 * (β + 1) * m * t` (p. 21 / PDF p. 22) and Eq. (14)
 (p. 24 / PDF p. 25). -/
-theorem prob_isCappedConsistent_section5_lt_half_le (hm : 2 ≤ m) (ht₀ : t₀ + m ≤ n) :
-    (((section5LtHalfDist t₀ m hU hV hm hm_n ht₀).map fun sb =>
+theorem prob_isCappedConsistent_section5_lt_half_le (hm_n : 2 * m ≤ n) (hm : 2 ≤ m)
+    (ht₀ : t₀ + m ≤ n) :
+    (((section5LtHalfDist t₀ m hU hV hm ht₀).map fun sb =>
       decide (IsSeedConsistent D_det t₀ m ht₀ γ t sb.1 sb.2)) true).toReal ≤
       (U : ℝ) ^ (-γ * (m : ℝ)) :=
-  (prob_and_expect_innerPool_lt_half_le hU hV hm_n hγ hm_lo hspace hbudget hcorr ht₀
+  (prob_and_expect_innerPool_lt_half_le hU hV hγ hm_lo hspace hbudget hcorr hm_n ht₀
     (sdiffPoolPk_isEquivPoolPk ht₀) (by omega) _ (fun _ => rfl) _).1
 
 open Classical in
@@ -1866,10 +1874,10 @@ for uniform `B ⊆ s.insertedSet t₀ r_rest` (`2 * m ≤ r_rest`),
 `Pr[IsSeedConsistent] ≤ U ^ (-γ * m)`. -/
 theorem prob_isCappedConsistent_segmentRest_le {r_rest g : ℕ} (hg : g < m / 2)
     (hrest_ge : 2 * m ≤ r_rest) (hrest : t₀ + r_rest ≤ n) :
-    (((segmentRestDist t₀ m r_rest g hU hV hg hrest_ge hrest).map fun sb =>
+    (((segmentRestDist t₀ m r_rest g (by omega) hV hg hrest_ge hrest).map fun sb =>
       decide (IsSeedConsistent D_det t₀ m (by omega) γ t sb.1 sb.2)) true).toReal ≤
       (U : ℝ) ^ (-γ * (m : ℝ)) :=
-  prob_innerPool_eq_le hU hV hm_n hγ hm_lo hspace hbudget hcorr hg (by omega)
+  prob_innerPool_eq_le hU hV hγ hm_lo hspace hbudget hcorr (by omega) hg (by omega)
     (segRestPoolPk_isEquivPoolPk (by omega) (by omega) hrest) _
     (fun s => insertedSet_eq_pkeyInsEmb s hrest) _
 
@@ -1879,10 +1887,10 @@ Section 4.3, Lemma 4.4, p. 18 / PDF p. 19): conditioned on `|A ∩ B| < m / 2` f
 `B ⊆ s.insertedSet t₀ r_rest` (`2 * m ≤ r_rest`), `Pr[IsSeedConsistent] ≤ U ^ (-γ * m)`. -/
 theorem prob_isCappedConsistent_segmentRest_lt_half_le {r_rest : ℕ} (hm : 2 ≤ m)
     (hrest_ge : 2 * m ≤ r_rest) (hrest : t₀ + r_rest ≤ n) :
-    (((segmentRestLtHalfDist t₀ m r_rest hU hV hm hrest_ge hrest).map fun sb =>
+    (((segmentRestLtHalfDist t₀ m r_rest (by omega) hV hm hrest_ge hrest).map fun sb =>
       decide (IsSeedConsistent D_det t₀ m (by omega) γ t sb.1 sb.2)) true).toReal ≤
       (U : ℝ) ^ (-γ * (m : ℝ)) :=
-  (prob_and_expect_innerPool_lt_half_le hU hV hm_n hγ hm_lo hspace hbudget hcorr (by omega)
+  (prob_and_expect_innerPool_lt_half_le hU hV hγ hm_lo hspace hbudget hcorr (by omega) (by omega)
     (segRestPoolPk_isEquivPoolPk (by omega) (by omega) hrest) hrest_ge _
     (fun s => insertedSet_eq_pkeyInsEmb s hrest) _).1
 
@@ -1899,7 +1907,7 @@ theorem expected_card_cappedConsistent_segmentRest_lt_half_le {r_rest : ℕ} (hm
         (s.insertedSet t₀ m (by omega) ∩ B).card < m / 2)).filter
           (IsSeedConsistent D_det t₀ m (by omega) γ t s)).card : ℝ)) ≤
       (r_rest.choose m : ℝ) * (U : ℝ) ^ (-γ * (m : ℝ)) :=
-  (prob_and_expect_innerPool_lt_half_le hU hV hm_n hγ hm_lo hspace hbudget hcorr (by omega)
+  (prob_and_expect_innerPool_lt_half_le hU hV hγ hm_lo hspace hbudget hcorr (by omega) (by omega)
     (segRestPoolPk_isEquivPoolPk (by omega) (by omega) hrest) hrest_ge _
     (fun s => insertedSet_eq_pkeyInsEmb s hrest)
     (fun s => by
