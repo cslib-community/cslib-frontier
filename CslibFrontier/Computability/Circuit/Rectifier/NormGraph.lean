@@ -64,7 +64,8 @@ matrices with `OR(A) = Ω(N^{7 / 4})`, strictly beating the `Ω(N^{5 / 3})` barr
    - a pigeonhole valuation-ring argument (`iInf_valuationSubring_superset`) proves `R` is integral
      (hence finite) over `A = F'[g_1, ..., g_s]`;
    - a characteristic-uniform minimal-degree `pderiv` and diagonal-Jacobian argument (reusing
-     `MvPolynomial.eq_C_of_pderiv_eq_zero`, `MvPolynomial.totalDegree_pderiv_le`, and
+     `MvPolynomial.eq_C_of_pderiv_eq_zero`,
+     `Cslib.ForMathlib.MvPolynomial.totalDegree_pderiv_le`, and
      `Cslib.ForMathlib.MvPolynomial.pderiv_aeval`) proves `F'[Y_1, ..., Y_s] → A` is an
      isomorphism, so `A` is a UFD and integrally closed;
    - Nakayama's determinant trick (`Submodule.exists_sub_one_mem_and_smul_eq_zero_of_fg_of_le_smul`)
@@ -799,7 +800,7 @@ private theorem injective_aeval_prodLinearPoly {F : Type*} [Field F] [IsAlgClose
       exact not_lt_of_ge (hmin Q hQne hQ0) hQdeg_lt
   obtain ⟨i₀, hi₀⟩ := hex_pderiv
   have hder_lt : (pderiv i₀ P).totalDegree < n₀ := by
-    have hle := MvPolynomial.totalDegree_pderiv_le P i₀
+    have hle := Cslib.ForMathlib.MvPolynomial.totalDegree_pderiv_le P i₀
     omega
   have hv_ne : aeval (R := F) (prodLinearPoly a) (pderiv i₀ P) ≠ 0 := fun h0 =>
     not_lt_of_ge (hmin (pderiv i₀ P) hi₀ h0) hder_lt

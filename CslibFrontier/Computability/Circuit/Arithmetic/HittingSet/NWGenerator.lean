@@ -293,7 +293,8 @@ theorem exists_eval_nwGenerator_ne_zero_of_totalDegree_le [Field K] [CharZero K]
   have hdeg : (aeval (nwGenerator f S) P).totalDegree < #grid := by
     rw [card_image_of_injective _ Nat.cast_injective, card_range, Nat.lt_succ_iff]
     total_degree [show nwGenerator f S = fun i => rename (S i) f from rfl]
-  obtain ⟨z, hz, hne⟩ := exists_eval_ne_zero_of_totalDegree_lt_card hP hdeg
+  obtain ⟨z, hz, hne⟩ :=
+    Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hP hdeg
   refine ⟨z, fun l => ?_, ?_⟩
   · obtain ⟨k, hk, hzk⟩ := mem_image.1 (hz l)
     exact ⟨k, Nat.lt_succ_iff.1 (mem_range.1 hk), hzk.symm⟩

@@ -12,9 +12,9 @@ public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAn
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.BentDuality
 public import Mathlib.Data.Nat.Factorial.Basic
 
--- Accesses private `ZMod 2`, Walsh, and ANF helpers from `Basic`.
-import all CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.AlternatingForms
+import CslibFrontier.Foundations.Data.ZMod.Two
+import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Fintype.Perm
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -151,11 +151,11 @@ theorem isBent_and_dual_maioranaMcFarland {k : ℕ} (π : Equiv.Perm (Fin k → 
       · subst hy
         have h0 : π (π.symm α) + α = 0 := by
           rw [π.apply_symm_apply]
-          exact zmod2_vec_add_self α
+          exact funext fun i => CharTwo.add_self_eq_zero (α i)
         rw [ite_eq_left h0, ite_eq_left rfl, mul_comm]
       · have hne : π y + α ≠ 0 := fun h0 => by
           apply hy
-          have hπα : π y = α := funext fun i => zmod2_eq_of_add_eq_zero (congrFun h0 i)
+          have hπα : π y = α := funext fun i => CharTwo.add_eq_zero.mp (congrFun h0 i)
           exact π.eq_symm_apply.mpr hπα
         rw [ite_eq_right hne, ite_eq_right hy, mul_zero]
     simp_rw [hinner]
@@ -189,7 +189,7 @@ theorem isBent_and_dual_maioranaMcFarland {k : ℕ} (π : Equiv.Perm (Fin k → 
     rw [hswap1, hswap2]
     dsimp only [Function.comp_apply]
     have h2pos : (0 : ℤ) < (2 : ℤ) ^ k := by positivity
-    rcases zmod2_eq_zero_or_one
+    rcases ZMod.eq_zero_or_one
       (dotProduct (fun i : Fin k => z ⟨k + i.val, by omega⟩)
           (π.symm (fun i : Fin k => z ⟨i.val, by omega⟩)) +
         g (π.symm (fun i : Fin k => z ⟨i.val, by omega⟩))) with h0 | h1
@@ -232,7 +232,7 @@ theorem maioranaMcFarland_injective (k : ℕ) :
       simp [dotProduct, Pi.single_apply]
     dsimp only at hi
     rw [h1 π₁, h1 π₂] at hi
-    simpa [zmod2_add_cancel_right] using congrArg (· + g₁ y) hi
+    simpa [CharTwo.add_cancel_right] using congrArg (· + g₁ y) hi
   exact Prod.ext hπ rfl
 
 /-! ### Exact degree attainment and asymptotic separation from quadratic bent functions -/

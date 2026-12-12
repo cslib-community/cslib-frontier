@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Program
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.PolyTime
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.AncestryPolyTime
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.LiftingPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum

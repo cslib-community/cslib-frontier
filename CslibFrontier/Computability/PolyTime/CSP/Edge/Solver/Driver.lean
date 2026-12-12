@@ -7,9 +7,10 @@ Authors: OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Native
+public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Program
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Native
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Step
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.GuardPolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
 
@@ -27,7 +28,7 @@ public section
 namespace Cslib.Complexity.CSP.EdgeSolver.Program
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
-open scoped Cslib.Complexity.CSP.EdgeAugmenting.PolyTime Cslib.Complexity.CSP.EdgeForest
+open scoped Cslib.Complexity.CSP.EdgeAugmenting Cslib.Complexity.CSP.EdgeForest
 
 private def start (input : EdgeForest.Input) : State :=
   ⟨input, [], (CSP.occurrences input.body).length + 1, none⟩

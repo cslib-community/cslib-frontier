@@ -43,7 +43,8 @@ The source's claims map to Lean as follows.
   membership proofs by Theorem 10.6 (pp. 422–423): `guoVerifySubset_commonRoot`.
 * Non-membership proofs (pp. 421–422): `guoNonMemCoeff` and `guoNonMemWitness` compute Alice's
   `(b, γ)` and `guoVerifyNonMem` is Bob's check. `guoVerifyNonMem_witness` shows that Alice's proof
-  verifies whenever `gcd(H(x), E) = 1`, and `guoNonMemCoeff_lt` is the book's bound on `|γ|`.
+  verifies whenever `g` is a unit, `0 < H(x)`, and `gcd(H(x), E) = 1`, and `guoNonMemCoeff_lt` is
+  the book's bound on `|γ|` for `0 < H(x)`.
 * Correctness (p. 422): for a prime `H x` distinct from the hashes of the elements of `S`, the
   exponents are coprime (`coprime_guoExponent`) and Alice's non-membership proof verifies
   (`guoVerifyNonMem_guoCommit`); if they are not coprime and `x ∉ S`, some `y ∈ S` collides with
@@ -106,8 +107,9 @@ The statements differ from the book's as follows.
 * `π_T` is `g ^ (∏ x ∈ S \ T, H x)` rather than `g ^ (E / ∏ x ∈ T, H x)`. The two are equal
   when `T ⊆ S` and no hash is `0`, and this form needs no division and no hypothesis on the hashes.
 * `γ` is an integer as in the book, but no one inverts a group element: for `γ < 0` Bob compares
-  `b ^ H x` with `g * c ^ |γ|`. Alice's `γ` is `-guoNonMemCoeff (H x) E`, so `γ ≤ 0`,
-  `|γ| < H x` where the book has `|γ| ≤ H(x)`, and `β = (|γ| * E + 1) / H x` is a natural number.
+  `b ^ H x` with `g * c ^ |γ|`. For `0 < H x`, Alice's `γ` is `-guoNonMemCoeff (H x) E`, so
+  `γ ≤ 0`, `|γ| < H x` where the book has `|γ| ≤ H(x)`, and `β = (|γ| * E + 1) / H x` is a natural
+  number (at `H x = 0`, these formulas fall back to `ℕ` `% 0`/`0 - _`/`/ 0` defaults).
 * Bob checks that `c` is a unit, the book's `c ∈ G`. Without this check `(c, a, b, γ) =
   (0, 0, 0, -1)` would pass both checks for every modulus `N ≥ 1`, base and hash `H x ≥ 1`.
 * "Correctness relies on the collision resistance of `H`" (p. 422) is stated by the explicit
@@ -234,12 +236,15 @@ no inverse is computed. -/
 against the exponent `E` ([BonehShoup2023], §10.9, p. 421): the inverse of `-E` modulo `h`,
 computed by the extended Euclidean algorithm `BinaryGcd.modInv`. When `0 < h` and
 `Nat.Coprime h E`, `h` divides `k * E + 1`, so `β * h + γ * E = 1` for `γ = -k` and
-`β = (k * E + 1) / h`. -/
+`β = (k * E + 1) / h`. Requires `0 < h`: at `h = 0`, `E % 0 = E` and truncating subtraction
+`0 - E = 0` return the junk default `0`. -/
 @[expose] def guoNonMemCoeff (h E : ℕ) : ℕ := BinaryGcd.modInv (h - E % h) h
 
 /-- The group element `b = g ^ β` of Alice's non-membership proof for an element with hash `h`
 against the exponent `E` ([BonehShoup2023], §10.9, p. 421), with
-`β = (guoNonMemCoeff h E * E + 1) / h`. -/
+`β = (guoNonMemCoeff h E * E + 1) / h`. Requires `0 < h`: at `h = 0`, natural-number division
+`_ / 0 = 0` returns the junk default `powMod N g 0` even when `Nat.Coprime 0 E` (`E = 1`),
+whereas `guoVerifyNonMem` still accepts valid witnesses such as `(b, γ) = (1, 1)`. -/
 @[expose] def guoNonMemWitness (N g h E : ℕ) : ℕ :=
   powMod N g ((guoNonMemCoeff h E * E + 1) / h)
 
