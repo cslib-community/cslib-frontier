@@ -13,8 +13,6 @@ public import CslibFrontier.Foundations.Data.BitString.Parity
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.BooleanAnalysis.FourierBitVal
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 

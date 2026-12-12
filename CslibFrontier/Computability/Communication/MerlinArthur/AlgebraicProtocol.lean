@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Communication.Disjointness
+public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.Computability.Communication.MerlinArthur.Defs
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Nat.Sqrt

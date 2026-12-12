@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.MerlinArthur.AlgebraicProtocol
 public import CslibFrontier.Computability.Communication.MerlinArthur.CorruptionBounds
 public import CslibFrontier.Computability.Communication.MerlinArthur.Defs
+import CslibFrontier.Computability.Communication.Disjointness
 import CslibFrontier.Computability.Communication.Nondeterministic.Functions
 import CslibFrontier.Computability.Communication.RandomizedEquality
 import CslibFrontier.Tactic.NatLog

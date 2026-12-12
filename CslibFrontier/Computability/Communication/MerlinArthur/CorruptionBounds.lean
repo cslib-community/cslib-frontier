@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Corruption
-public import CslibFrontier.Computability.Communication.Disjointness
+public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.Computability.Communication.MerlinArthur.Defs
 public import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Computability.Communication.Disjointness
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.ENat.IInf
