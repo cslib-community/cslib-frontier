@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Knapsack
 import CslibFrontier.Foundations.Data.List.LookupBEq
-import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
+import CslibFrontier.Logics.Propositional.PseudoBoolean.NormalForm
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -133,13 +133,14 @@ private def F : List PBConstr := [I.capC, I.profC]
 private def pres : List ℕ := List.range I.n
 
 /-- The options of the propagator: exact states, no pruning. -/
-private def exact : Mode := ⟨false, false⟩
+@[expose] public def exact : Mode := ⟨false, false⟩
 
 /-- The reachable states of layer `i`. -/
 private def lay (i : ℕ) : List St := I.layM exact i
 
 /-- A state of the last layer is feasible: weight at most `C` and profit at least `P`. -/
-private def finalOk (st : St) : Bool := decide (st.1 ≤ I.C) && decide (st.2 + I.P ≤ tot I.p I.n)
+@[expose] public def finalOk (st : St) : Bool :=
+  decide (st.1 ≤ I.C) && decide (st.2 + I.P ≤ tot I.p I.n)
 
 /-- The states of layer `i` with a feasible completion. -/
 private def alive (i : ℕ) : List St :=
@@ -150,11 +151,11 @@ preserved, and the profit constraint numbered `2`. -/
 private def X₀ : Ctx := ⟨I.F, none, State.init I.F none (some I.pres), I.profC⟩
 
 /-- The refutation of a state under the domains: `D ⇒ ¬S`. -/
-private def deadClause (S : ℕ) : PBConstr := clause (I.negD ++ [(S, false)])
+@[expose] public def deadClause (S : ℕ) : PBConstr := clause (I.negD ++ [(S, false)])
 
 /-- The infeasible states of the last layer: add the forward half of `W` to the capacity
 constraint, or that of `P` to the profit constraint, then RUP. -/
-private def deadFinal : ProofLog → List Node → ProofLog × List (ℕ × ℕ)
+@[expose] public def deadFinal : ProofLog → List Node → ProofLog × List (ℕ × ℕ)
   | e, [] => (e, [])
   | e, t :: ts =>
     if I.finalOk t.st then deadFinal e ts
@@ -167,56 +168,40 @@ private def deadFinal : ProofLog → List Node → ProofLog × List (ℕ × ℕ)
 /-- The states of layer `i` without a feasible completion, from the alive states `A` and the
 refutations `dl` of layer `i + 1`: refute `S` by RUP from the refutations of its targets and
 `S ⇒ ⋁ S_t`. -/
-private def deadLayer (i : ℕ) (A : List St) (dl : List (ℕ × ℕ)) :
-    ProofLog → List Out → ProofLog × List (ℕ × ℕ)
-  | e, [] => (e, [])
-  | e, o :: os =>
-    if (vals (I.dom i)).any fun b => I.succSt i o.u.st b ∈ A then deadLayer i A dl e os
-    else
-      let r := deadLayer i A dl (e.push [.step (.rup (I.deadClause o.u.S)
-        (.neg :: o.tr.map (fun x => .id (dlook dl x.tgt.S)) ++ [.id o.succ]))] 1 0) os
-      (r.1, (o.u.S, e.next) :: r.2)
+@[expose] public def deadLayer (i : ℕ) (A : List St) (dl : List (ℕ × ℕ)) :
+    ProofLog → List Out → ProofLog × List (ℕ × ℕ) :=
+  emitDeadLayer I.negD (vals (I.dom i)) (·.u.S) (·.u.st) (·.tr) (·.tgt.S) (·.succ) (I.succSt i)
+    A dl
 
 /-- The backward pass over the layers `rs`, latest first, from the alive states `A` and the
 refutations `dl` of the layer after them. Returns each layer with the alive states and the
 refutations of the layer after it. -/
-private def backAll : ProofLog → List St → List (ℕ × ℕ) → List LayerRec →
-    ProofLog × List (LayerRec × List St × List (ℕ × ℕ))
-  | e, _, _, [] => (e, [])
-  | e, A, dl, r :: rs =>
-    let d := I.deadLayer r.i A dl e r.outs
-    let A' := (r.nodes.map (·.st)).filter fun st =>
-      (vals (I.dom r.i)).any fun b => I.succSt r.i st b ∈ A
-    let q := backAll d.1 A' d.2 rs
-    (q.1, (r, A, dl) :: q.2)
+@[expose] public def backAll : ProofLog → List St → List (ℕ × ℕ) → List LayerRec →
+    ProofLog × List (LayerRec × List St × List (ℕ × ℕ)) :=
+  emitBackAll LayerRec.i LayerRec.nodes LayerRec.outs Node.st (fun j => vals (I.dom j)) I.succSt
+    I.deadLayer fun r A dl => (r, A, dl)
 
 /-- The removal of the value `b` of item `i`: `D ⇒ xᵢ ≠ b`. -/
 private def remClause (i : ℕ) (b : Bool) : PBConstr := clause (I.negD ++ [(i, !b)])
 
 /-- The removals of a layer: the values `b` all of whose transitions lead to refuted states,
 derived by RUP from those refutations, the transitions and the at-least-one constraint. -/
-private def remLayer (r : LayerRec) (A : List St) (dl : List (ℕ × ℕ)) :
-    ProofLog → List Bool → ProofLog × List (ℕ × Bool × ℕ)
-  | e, [] => (e, [])
-  | e, b :: bs =>
-    if r.outs.all fun o => I.succSt r.i o.u.st b ∉ A then
-      let hs := .neg :: r.outs.map (fun o => .id (dlook dl (o.tgt b).S)) ++
-        r.outs.map (fun o => .id (o.tau b)) ++ [.id r.alo]
-      let q := remLayer r A dl (e.push [.step (.rup (I.remClause r.i b) hs)] 1 0) bs
-      (q.1, (r.i, b, e.next) :: q.2)
-    else remLayer r A dl e bs
+@[expose] public def remLayer (r : LayerRec) (A : List St) (dl : List (ℕ × ℕ)) :
+    ProofLog → List Bool → ProofLog × List (ℕ × Bool × ℕ) :=
+  emitRemLayer I.negD r.outs r.alo A dl (·.u.st) (fun o b => (o.tgt b).S) (·.tau) (I.succSt r.i)
+    (fun b => (r.i, !b)) (fun b k => (r.i, b, k))
 
 /-- The removals of all layers. -/
-private def remAll :
+@[expose] public def remAll :
     ProofLog → List (LayerRec × List St × List (ℕ × ℕ)) → ProofLog × List (ℕ × Bool × ℕ)
   | e, [] => (e, [])
-  | e, x :: xs =>
-    let q := I.remLayer x.1 x.2.1 x.2.2 e (vals (I.dom x.1.i))
+  | e, (r, A, dl) :: xs =>
+    let q := I.remLayer r A dl e (vals (I.dom r.i))
     let q' := remAll q.1 xs
     (q'.1, q.2 ++ q'.2)
 
 /-- The whole proof, before its conclusion, and the removals with their numbers. -/
-private def emit : ProofLog × List (ℕ × Bool × ℕ) :=
+@[expose] public def emit : ProofLog × List (ℕ × Bool × ℕ) :=
   let f := I.forward exact
   let rn := f.2.headD ⟨0, [], [], 0⟩
   let d := I.deadFinal f.1 rn.nodes
@@ -234,8 +219,8 @@ public structure Propagation where
   proof : RedProof
 
 /-- The propagator on an ℕ-indexed instance. -/
-private def Inst.run (I : Inst) : Propagation :=
-  ⟨I.emit.2.map fun x => (x.1, x.2.1), ⟨I.emit.1.steps.reverse, .noClaim⟩⟩
+@[expose] public def Inst.run (I : Inst) : Propagation :=
+  ⟨I.emit.2.map fun (j, b, _) => (j, b), ⟨I.emit.1.steps.reverse, .noClaim⟩⟩
 
 
 namespace Inst
@@ -256,32 +241,29 @@ private theorem nextL_exact (i : ℕ) (L : List St) :
 
 private theorem vars_initDb : ∀ x ∈ initDb I.F, ∀ v ∈ x.2.vars, v < I.n := by
   intro x hx v hv
-  simp only [initDb, F, List.zipIdx_cons, List.zipIdx_nil, List.map_cons, List.map_nil,
+  simp only [F, initDb, List.zipIdx_cons, List.zipIdx_nil, List.map_cons, List.map_nil,
     List.mem_cons, List.not_mem_nil, or_false] at hx
-  have key : ∀ c ∈ [I.capC, I.profC], ∀ v ∈ c.vars, v < I.n := by
-    intro c hc v hv
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
-    rcases hc with rfl | rfl <;>
-      simpa [capC, profC, PBConstr.vars] using hv
-  rcases hx with rfl | rfl
-  · exact key _ (by simp) v (mem_vars_of_mem_vars_normalize hv)
-  · exact key _ (by simp) v (mem_vars_of_mem_vars_normalize hv)
+  rcases hx with rfl | rfl <;>
+    simpa [capC, profC, PBConstr.vars] using mem_vars_of_mem_vars_normalize hv
 
 private theorem ctxOk : I.CtxOk I.X₀ where
   tcb := rfl
   order := rfl
   core := fun x hx v hv => I.vars_initDb x hx v hv
-  avoid := fun v hv => by simp [State.avoidsVar, X₀, State.init, pres]; omega
+  avoid := fun v hv => by
+    simp [State.avoidsVar, X₀, State.init, pres]
+    omega
 
 /-- The proof starts at the formula. -/
 private theorem run_init : I.Run I.X₀ ⟨[], 3, I.n⟩ (initDb I.F) :=
   I.run_start (X := I.X₀) (by simp [X₀, State.init, F])
     (fun x hx => by
-      simp only [X₀, State.init, initDb, F, List.zipIdx_cons, List.zipIdx_nil, List.map_cons,
+      simp only [X₀, State.init, F, initDb, List.zipIdx_cons, List.zipIdx_nil, List.map_cons,
         List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hx
       rcases hx with rfl | rfl <;> simp)
     (fun x hx v hv => I.vars_initDb x hx v hv)
-    (by simp [lookup, X₀, State.init, initDb, F]) (by simp [lookup, X₀, State.init, initDb, F])
+    (by simp [lookup, X₀, State.init, F, initDb])
+    (by simp [lookup, X₀, State.init, F, initDb])
 
 
 /-! ### The backward pass -/
@@ -291,7 +273,7 @@ private def DeadOk (db : List (ℕ × PBConstr)) (dl : List (ℕ × ℕ)) : Prop
   ∀ x ∈ dl, lookup db x.2 = some (I.deadClause x.1).normalize
 
 private theorem DeadOk.mono {db db' : List (ℕ × PBConstr)} {dl : List (ℕ × ℕ)}
-    (h : I.DeadOk db dl) (hs : Sub db db') : I.DeadOk db' dl := fun x hx => hs _ _ (h x hx)
+    (h : I.DeadOk db dl) (hs : Sub db db') : I.DeadOk db' dl := fun x hx => hs.apply (h x hx)
 
 /-- **The refutations of the last layer run** (equations (14)–(15) of the paper, against the
 capacity or the profit constraint). -/
@@ -309,22 +291,26 @@ private theorem deadFinal_spec (ts : List Node) (e : ProofLog) (db : List (ℕ �
     (mkOut := fun t e => (t.S, e.next + 1))
     (ElemOk := fun db V t => I.NodeOk I.n db V t)
     (OutOk := fun db _ y => lookup db y.2 = some (I.deadClause y.1).normalize)
-    (fun _ => rfl) (fun _ t _ => by simp only [deadFinal]; cases I.finalOk t.st <;> rfl)
-    (fun s ht => ht.mono I s le_rfl) (fun s hy => s _ _ hy)
+    (fun _ => rfl) (fun _ t _ => by
+      simp only [deadFinal]
+      cases I.finalOk t.st <;> rfl)
+    (fun s ht => ht.mono I s le_rfl) (fun s hy => s.apply hy)
     (fun {e' db' t} hr ht hf => by
-      have hf' : ¬ (t.st.1 ≤ I.C ∧ t.st.2 + I.P ≤ tot I.p I.n) := by simp [finalOk] at hf; omega
+      have hf' : ¬ (t.st.1 ≤ I.C ∧ t.st.2 + I.P ≤ tot I.p I.n) := by
+        simp [finalOk] at hf
+        omega
       have key : ∃ c, polEval db' (if t.st.1 ≤ I.C then [PolOp.id t.pf, .id 2, .add]
             else [.id t.wf, .id 1, .add]) [] = some [c] ∧ (∀ v ∈ c.vars, v < e'.var) ∧
           (c.terms.map termVar).Nodup ∧ ∀ σ, σ t.W = true → σ t.P = true → ¬ c.Holds σ := by
         split_ifs with hC
-        · refine ⟨_, polEval_add ht.pf hr.2.2.2.2.2, fun v hv => (vars_add hv).elim
-            (I.vars_of_lookup hr ht.pf v) (I.vars_of_lookup hr hr.2.2.2.2.2 v),
+        · refine ⟨_, polEval_add ht.pf hr.c2, fun v hv => (vars_add hv).elim
+            (I.vars_of_lookup hr ht.pf v) (I.vars_of_lookup hr hr.c2 v),
             nodup_termVar_normalize _, fun σ _ hP hA => ?_⟩
           have := final_dim (a := I.p) (pol := false) (m := I.n) (d := t.st.2) (z := t.P)
             ht.nP (G := I.profC) (nodup_range _ _ _) (fun σ => lhs_range σ _ _ _) hA hP
           exact hf' ⟨hC, by simpa [profC] using this⟩
-        · refine ⟨_, polEval_add ht.wf hr.2.2.2.2.1, fun v hv => (vars_add hv).elim
-            (I.vars_of_lookup hr ht.wf v) (I.vars_of_lookup hr hr.2.2.2.2.1 v),
+        · refine ⟨_, polEval_add ht.wf hr.c1, fun v hv => (vars_add hv).elim
+            (I.vars_of_lookup hr ht.wf v) (I.vars_of_lookup hr hr.c1 v),
             nodup_termVar_normalize _, fun σ hW _ hA => ?_⟩
           have := final_dim (a := I.w) (pol := true) (m := I.n) (d := t.st.1) (z := t.W)
             ht.nW (G := I.capC) (nodup_range _ _ _) (fun σ => lhs_range σ _ _ _) hA hW
@@ -336,19 +322,23 @@ private theorem deadFinal_spec (ts : List Node) (e : ProofLog) (db : List (ℕ �
           [.neg, .id t.sf, .id e'.next] = true := by
         refine rup_clause_append ?_
         simp only [List.map_cons, List.map_nil, Std.Sat.Literal.negate, Bool.not_false]
-        refine rupOk_cS_fwd (s₁ _ _ ht.sf) (by simp) ?_
-        exact RupOk.id_conflict ((lookup_cons _ _ _ _).trans (ite_eq_left rfl)) hnd fun σ hσ hc =>
+        refine rupOk_cS_fwd (s₁.apply ht.sf) (by simp) ?_
+        exact RupOk.id_conflict lookup_cons_self hnd fun σ hσ hc =>
           hsem σ (lit_of hσ (by simp)) (lit_of hσ (by simp)) hc
       obtain ⟨h₂, s₂⟩ := Run.rup I h₁ hr' (fun _ hv => by
         simp only [ProofLog.push]
         exact vars_clause_append
-          (fun _ hl => by have := I.vars_fixedLits hl; have := hr.2.2.2.1; omega)
+          (fun _ hl => Nat.lt_of_lt_of_le (I.vars_fixedLits hl) hr.base.base_le)
           (by simp [ht.S]) hv)
       rw [push_push] at h₂
       exact ⟨_, h₂, s₁.trans s₂, by simp [ProofLog.push, lookup_cons], by simp [ProofLog.push]⟩)
     ts e db h hts
-  exact ⟨db', h', s', fun y hy => by obtain ⟨_, _, _, ho⟩ := hys y hy; exact ho,
-    fun t ht hf => by obtain ⟨e', he'⟩ := hcov t ht (by simp [hf]); exact ⟨_, he'⟩, hv⟩
+  exact ⟨db', h', s', fun y hy => by
+      obtain ⟨_, _, _, ho⟩ := hys y hy
+      exact ho,
+    fun t ht hf => by
+      obtain ⟨e', he'⟩ := hcov t ht (by simp [hf])
+      exact ⟨_, he'⟩, hv⟩
 
 /-- **The refutations of an earlier layer run**: a state all of whose targets are refuted is
 refuted by RUP. -/
@@ -366,9 +356,9 @@ private theorem deadLayer_spec {i : ℕ} (hi : i < I.n) {A : List St} {dl : List
     (·.u.S) (·.u.st) (·.tr) (·.tgt.S) (·.succ) (I.succSt i)
     (fun _ => rfl) (fun _ _ _ => rfl) (fun s ho => ho.mono I s le_rfl)
     (fun hr hrup hv => Run.rup I hr hrup hv)
-    (fun hr _ hl => by have := I.vars_fixedLits hl; have := hr.2.2.2.1; omega)
+    (fun hr _ hl => Nat.lt_of_lt_of_le (I.vars_fixedLits hl) hr.base.base_le)
     (fun ho hany x hx => by
-      obtain ⟨htm, -, -, hex, -⟩ := ho.tr x hx
+      obtain ⟨htm, -, -, hex, -⟩ := (I.trOk_iff).1 (ho.tr x hx)
       exact hL' _ htm fun hA => hany _ (List.mem_filter.1 (ho.vals ▸ List.mem_map_of_mem hx)).1
         (hex rfl ▸ hA))
     (fun ho => ⟨_, ho.succ, fun _ _ hD hT hσ hc => I.succ_false hi hD hT hσ hc⟩)
@@ -376,21 +366,17 @@ private theorem deadLayer_spec {i : ℕ} (hi : i < I.n) {A : List St} {dl : List
 
 /-- What the backward pass returns for a layer `r` before the last: its facts, the alive states
 and the refutations of the layer `next` after it. -/
-private structure BackAt (db : List (ℕ × PBConstr)) (V : ℕ) (next : List Node)
-    (x : LayerRec × List St × List (ℕ × ℕ)) : Prop where
-  lt : x.1.i < I.n
-  lay : I.LayOk exact x.1.i db V x.1
-  outs : x.1.outs.map (·.u) = x.1.nodes
-  out : ∀ o ∈ x.1.outs, I.OutOk exact x.1.i db V next o
-  alive : x.2.1 = I.alive (x.1.i + 1)
-  dead : I.DeadOk db x.2.2
-  cover : ∀ t ∈ next, t.st ∉ x.2.1 → ∃ k, (t.S, k) ∈ x.2.2
+private abbrev BackAt (db : List (ℕ × PBConstr)) (V : ℕ) (next : List Node)
+    (x : LayerRec × List St × List (ℕ × ℕ)) : Prop :=
+  DPBackAt LayerRec.i LayerRec.nodes LayerRec.outs LayerRec.alo Node.st Node.S Out.u
+    Prod.fst (fun x => x.2.1) (fun x => x.2.2) I.n I.lay (fun j => vals (I.dom j)) I.succSt
+    I.finalOk I.NodeOk (I.OutOk exact) I.aloClause I.DeadOk db V next x
 
 private theorem BackAt.mono {db db' : List (ℕ × PBConstr)} {V V' : ℕ} {next : List Node}
     {x : LayerRec × List St × List (ℕ × ℕ)} (h : I.BackAt db V next x) (hs : Sub db db')
     (hV : V ≤ V') : I.BackAt db' V' next x :=
-  ⟨h.lt, h.lay.mono I hs hV, h.outs, fun o ho => (h.out o ho).mono I hs hV, h.alive,
-    h.dead.mono I hs, h.cover⟩
+  DPBackAt.mono (fun hs' hV' hu => hu.mono I hs' hV') (fun hs' hV' ho => ho.mono I hs' hV')
+    (fun hs' hd => hd.mono I hs') h hs hV
 
 /-- **The backward pass runs.** -/
 private theorem backAll_spec (rs : List LayerRec) (e : ProofLog) (A : List St)
@@ -401,17 +387,11 @@ private theorem backAll_spec (rs : List LayerRec) (e : ProofLog) (A : List St)
     ∃ db', I.Run I.X₀ (I.backAll e A dl rs).1 db' ∧ Sub db db' ∧
       (∀ x ∈ (I.backAll e A dl rs).2, ∃ next, I.BackAt db' e.var next x) ∧
       (I.backAll e A dl rs).2.map (·.1) = rs ∧ (I.backAll e A dl rs).1.var = e.var :=
-  emitBack_spec (LayOk := I.LayOk exact) (OutOk := I.OutOk exact)
-    (layerIdx := LayerRec.i) (layerNodes := LayerRec.nodes) (layerOuts := LayerRec.outs)
-    (nodeSt := Node.st) (nodeS := Node.S) (outU := Out.u)
-    (mkBack := fun r A dl => (r, A, dl)) (backLayer := Prod.fst)
-    (layFn := I.lay) (choices := fun j => vals (I.dom j)) (step := I.succSt) (accept := I.finalOk)
-    (deadLayer := I.deadLayer) (backAll := I.backAll)
-    (fun _ _ _ => rfl) (fun _ _ _ _ _ => rfl) (fun _ _ _ => rfl)
-    (fun h => h) (fun s hc => hc.mono I s le_rfl) (fun hl => hl.lay)
-    (fun hi hr ho hd hc => I.deadLayer_spec hi _ _ _ hr ho hd hc)
-    (fun s hi hlay houts hout hA' hd hc =>
-      BackAt.mono I ⟨hi, hlay, houts, hout, hA', hd, hc⟩ s le_rfl)
+  emitBackAll_spec (Run := I.Run I.X₀) (DeadOk := I.DeadOk) (NodeOk := I.NodeOk)
+    (OutOk := I.OutOk exact) (aloClause := I.aloClause)
+    (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl)
+    (fun s hV hu => hu.mono I s hV) (fun s hV ho => ho.mono I s hV)
+    (fun s hd => hd.mono I s) (fun hi hr ho hd hc => I.deadLayer_spec hi _ _ _ hr ho hd hc)
     rs e A dl j L' db h hch hj hA hdl hcov
 
 /-! ### The removals -/
@@ -431,22 +411,27 @@ private theorem remLayer_spec {next : List Node} {r : LayerRec} {A : List St}
     (D := I.fixedLits) (L := r.nodes) (outs := r.outs) (A := A) (dl := dl) (alo := r.alo)
     (f := I.remLayer r A dl) Node.S Out.u (·.u.st) (·.tau) (fun o b => (o.tgt b).S)
     (I.succSt r.i) (fun b => (r.i, !b)) (fun b k => (r.i, b, k)) hx.outs
-    (fun _ => rfl) (fun _ _ _ => rfl) (fun s hx' => hx'.mono I s le_rfl)
+    (fun _ => rfl) (fun _ _ _ => rfl) (fun s hx' => BackAt.mono I hx' s le_rfl)
     (fun hr hrup hv => Run.rup I hr hrup hv)
-    (fun hr _ hl => by have := I.vars_fixedLits hl; have := hr.2.2.2.1; omega)
+    (fun hr _ hl => Nat.lt_of_lt_of_le (I.vars_fixedLits hl) hr.base.base_le)
     (fun hx' => hx'.dead) (fun hx' => hx'.lay.alo)
     (fun hx' hb hall o ho => by
       obtain ⟨y, hy, hf, rfl⟩ := List.find?_of_mem_map
         ((hx'.out o ho).vals.symm ▸ List.mem_filter.2 ⟨hb, I.keep_exact _ _ _⟩)
-      obtain ⟨hym, -, -, hyx, hyl⟩ := (hx'.out o ho).tr y hy
+      obtain ⟨hym, -, -, hyx, hyl⟩ := (I.trOk_iff).1 ((hx'.out o ho).tr y hy)
       have ht : o.tgt y.val = y.tgt := by simp [Out.tgt, hf]
       have hτ : o.tau y.val = y.id := by simp [Out.tau, hf]
       exact ⟨ht ▸ hx'.cover _ hym (hyx rfl ▸ hall o ho), _, hτ ▸ hyl, fun _ hc hu hlit =>
         ht ▸ holds_trClause.1 hc hu (by simpa [Std.Sat.Literal.negate] using hlit)⟩)
-    (fun hr hx' _ => by have : r.i < I.n := hx'.lt; have := hr.2.2.2.1; simp only; omega)
+    (fun hr hx' _ => by
+      have : r.i < I.n := hx'.lt
+      have := hr.base.base_le
+      simp only
+      omega)
     bs e db h hx hbs
   exact ⟨db', h', s', fun y hy => by
-    obtain ⟨b, hb, k, rfl, hl⟩ := hys y hy; exact ⟨rfl, hb, hl⟩, hcov, hv⟩
+    obtain ⟨b, hb, k, rfl, hl⟩ := hys y hy
+    exact ⟨rfl, hb, hl⟩, hcov, hv⟩
 
 private theorem remAll_spec (xs : List (LayerRec × List St × List (ℕ × ℕ))) (e : ProofLog)
     (db : List (ℕ × PBConstr)) (h : I.Run I.X₀ e db)
@@ -465,7 +450,8 @@ private theorem remAll_spec (xs : List (LayerRec × List St × List (ℕ × ℕ)
     (Cov := fun x ys => ∀ b ∈ vals (I.dom x.1.i),
       (x.1.outs.all fun o => I.succSt x.1.i o.u.st b ∉ x.2.1) = true → ∃ k, (x.1.i, b, k) ∈ ys)
     (fun _ => rfl) (fun _ _ _ => rfl)
-    (fun s ⟨nx, hn⟩ => ⟨nx, hn.mono I s le_rfl⟩) (fun s ⟨h1, h2, h3⟩ => ⟨h1, h2, s _ _ h3⟩)
+    (fun s ⟨nx, hn⟩ => ⟨nx, BackAt.mono I hn s le_rfl⟩)
+    (fun s ⟨h1, h2, h3⟩ => ⟨h1, h2, s.apply h3⟩)
     (fun {e' db' x} hr ⟨nx, hx⟩ => by
       obtain ⟨db₁, h₁, s₁, hys₁, hcov₁, hv₁⟩ :=
         I.remLayer_spec (vals (I.dom x.1.i)) e' db' hr hx (fun _ hb => hb)
@@ -490,18 +476,18 @@ private theorem emit_spec : ∃ db, I.Run I.X₀ I.emit.1 db ∧
       ∃ k, (j, b, k) ∈ I.emit.2) := by
   obtain ⟨db₂, h₂, -, rn, rs, hf, hrn, hc, hidx⟩ := I.forward_spec exact I.ctxOk I.run_init
   set f := I.forward exact with hfdef
-  -- The backward pass.
   obtain ⟨db₃, h₃, s₃, hd₃, hall₃, hv₃⟩ := I.deadFinal_spec rn.nodes f.1 db₂ h₂ hrn.nodes
   have hA : (rn.nodes.map (·.st)).filter I.finalOk = I.alive I.n := by
-    simp only [alive, Nat.sub_self, DynamicProgramming.liveStates, hrn.lay]; rfl
+    simp only [alive, Nat.sub_self, DynamicProgramming.liveStates, hrn.lay]
+    rfl
   obtain ⟨db₄, h₄, s₄, hall₄, hmap₄, hv₄⟩ := I.backAll_spec rs (I.deadFinal f.1 rn.nodes).1
     ((rn.nodes.map (·.st)).filter I.finalOk) (I.deadFinal f.1 rn.nodes).2 I.n rn.nodes db₃ h₃
-    (by rw [hv₃]; exact hc.mono I s₃ le_rfl) le_rfl hA hd₃ (fun t ht hn => hall₃ t ht (by
+    (hv₃ ▸ Inst.Chain.mono I s₃ le_rfl hc) le_rfl hA hd₃ (fun t ht hn => hall₃ t ht (by
       have : t.st ∈ rn.nodes.map (·.st) := List.mem_map_of_mem ht
       simpa [List.mem_filter, this] using hn))
-  -- The removals.
   obtain ⟨db₅, h₅, -, hys, hcov⟩ := I.remAll_spec _ _ db₄ h₄ (fun x hx => by
-    rw [hv₄]; exact hall₄ x hx)
+    rw [hv₄]
+    exact hall₄ x hx)
   have he : I.emit = I.remAll (I.backAll (I.deadFinal f.1 rn.nodes).1
       ((rn.nodes.map (·.st)).filter I.finalOk) (I.deadFinal f.1 rn.nodes).2 rs).1
       (I.backAll (I.deadFinal f.1 rn.nodes).1
@@ -511,7 +497,9 @@ private theorem emit_spec : ∃ db, I.Run I.X₀ I.emit.1 db ∧
     rfl
   rw [he]
   refine ⟨db₅, h₅, hys, fun j hj b hb hall => ?_⟩
-  have hjr : j ∈ rs.map (·.i) := by rw [hidx]; simpa using hj
+  have hjr : j ∈ rs.map (·.i) := by
+    rw [hidx]
+    simpa using hj
   rw [← hmap₄, List.map_map] at hjr
   obtain ⟨x, hx, hxj⟩ := List.mem_map.1 hjr
   simp only [Function.comp_apply] at hxj
@@ -519,10 +507,12 @@ private theorem emit_spec : ∃ db, I.Run I.X₀ I.emit.1 db ∧
   obtain ⟨k, hk⟩ := hcov x hx b (hxj ▸ hb) (by
     simp only [List.all_eq_true, decide_eq_true_eq]
     intro o ho
-    have hu : o.u ∈ x.1.nodes := by rw [← hnx.outs]; exact List.mem_map_of_mem ho
+    have hu : o.u ∈ x.1.nodes := by
+      rw [← hnx.outs]
+      exact List.mem_map_of_mem ho
     have hst : o.u.st ∈ I.lay x.1.i := by
-      change o.u.st ∈ I.layM exact x.1.i
-      rw [← hnx.lay.lay]; exact List.mem_map_of_mem hu
+      rw [← hnx.lay.lay]
+      exact List.mem_map_of_mem hu
     rw [hnx.alive, hxj]
     exact hall _ (hxj ▸ hst))
   exact ⟨k, hxj ▸ hk⟩
@@ -532,18 +522,22 @@ private theorem runTop_run : ∃ s, runTop I.F none (State.init I.F none (some I
     I.run.proof.steps = some s ∧
       ∀ j b, (j, b) ∈ I.run.removed → ∃ k, lookup s.db k = some (I.remClause j b).normalize := by
   obtain ⟨db, h, hys, -⟩ := I.emit_spec
-  have h1 := h.1
+  have h1 := h.base.run
   simp only [X₀] at h1
-  refine ⟨state I.X₀ db I.emit.1.next, h1, fun j b hm => ?_⟩
+  refine ⟨state I.X₀ db I.emit.1.next, (state_def I.X₀ db I.emit.1.next).symm ▸ h1,
+    fun j b hm => ?_⟩
   simp only [run, List.mem_map, Prod.mk.injEq] at hm
   obtain ⟨y, hy, rfl, rfl⟩ := hm
-  exact ⟨y.2.2, (hys y hy).2.2⟩
+  exact ⟨y.2.2, (state_def I.X₀ db I.emit.1.next).symm ▸ (hys y hy).2.2⟩
 
 /-- A constraint of the database over item variables holds at every solution of the formula. -/
 private theorem holds_of_run {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run I.X₀ e db)
     {k : ℕ} {c : PBConstr} (hk : lookup db k = some c) (hv : ∀ x ∈ c.vars, x < I.n)
     {σ : ℕ → Bool} (hσ : ∀ c ∈ I.F, c.Holds σ) : c.Holds σ :=
-  holds_of_runTop (s := state I.X₀ db e.next) h.1 rfl rfl rfl hk
+  let hs := state_def I.X₀ db e.next
+  holds_of_runTop (s := state I.X₀ db e.next) (hs.symm ▸ h.base.run) (congrArg State.pres hs)
+    (congrArg State.presChanged hs) (congrArg State.logged hs)
+    ((congrArg (fun s => lookup s.db k) hs).trans hk)
     (fun x hx => by simpa [pres] using hv x hx) hσ
 
 /-! ### The dynamic program is exact -/
@@ -566,7 +560,7 @@ private theorem forall_not_alive_iff {j : ℕ} (hj : j < I.n) {b : Bool}
     (accept := I.finalOk) (n := I.n) (init := (0, 0)) (stateOf := I.stOf)
     rfl (fun i st => by
       simp only [lay, layM, nextL_exact, List.mem_dedup, List.mem_flatMap, List.mem_map])
-    (fun _ => rfl) (fun σ i => I.stOf_succ σ i) hj hb
+    (fun _ => by simp [stOf_def, part_def]) (fun σ i => I.stOf_succ σ i) hj hb
   simpa only [alive, SupportedN, Allowed, Nat.zero_le, true_implies] using h
 
 /-! ### The removals are exactly the unsupported values -/
@@ -581,7 +575,7 @@ private theorem consistent_fixedLits_of_allowed {σ : ℕ → Bool} (h : I.Allow
 
 private theorem holds_F_of_finalOk {σ : ℕ → Bool} (h : I.finalOk (I.stOf σ I.n) = true) :
     ∀ c ∈ I.F, c.Holds σ := by
-  simp only [finalOk, stOf, Bool.and_eq_true] at h
+  simp only [finalOk, stOf_def, Bool.and_eq_true] at h
   obtain ⟨ha, hb⟩ := h
   have ha := of_decide_eq_true ha
   have hb := of_decide_eq_true hb
@@ -590,8 +584,10 @@ private theorem holds_F_of_finalOk {σ : ℕ → Bool} (h : I.finalOk (I.stOf σ
   simp only [Bool.not_true, Bool.not_false] at h1 h2
   simp only [F, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
   refine ⟨?_, ?_⟩
-  · simp only [capC, Holds, lhs_range]; omega
-  · simp only [profC, Holds, lhs_range]; omega
+  · simp only [capC, Holds, lhs_range]
+    omega
+  · simp only [profC, Holds, lhs_range]
+    omega
 
 /-- **The removed values are exactly the unsupported values of the domains.** The direction
 "removed ⇒ unsupported" holds because the checker accepts the proof, which derives
@@ -633,7 +629,8 @@ certified knapsack and the profit constraint. -/
 the profit bound `P` and the domains `dom` (`none` for a free item, `some b` for an item fixed to
 `b`), the values removed and a kernel proof deriving `D ⇒ xᵢ ≠ b` for each removed value `b` of
 item `i`, `D` the domain literals. -/
-public def propagate (w p : Fin n → ℕ) (C P : ℕ) (dom : Fin n → Option Bool) : Propagation :=
+@[expose] public def propagate (w p : Fin n → ℕ) (C P : ℕ) (dom : Fin n → Option Bool) :
+    Propagation :=
   (Inst.ofFin w p C P dom).run
 
 /-- The value `b` of item `j` is **supported** by the knapsack constraint under the domains:
@@ -655,7 +652,8 @@ private theorem F_ofFin (w p : Fin n → ℕ) (C P : ℕ) (dom : Fin n → Optio
     (Inst.ofFin w p C P dom).F = propFormula w p C P := by
   have h2 : (List.finRange n).map (fun i => (p i, (i.val, true))) =
       (List.range n).map fun j => ((Inst.ofFin w p C P dom).p j, (j, true)) := by
-    rw [← map_finRange]; exact List.map_congr_left fun i _ => by simp [Inst.ofFin]
+    rw [← map_finRange]
+    exact List.map_congr_left fun i _ => by simp [Inst.ofFin]
   simp only [Inst.F, propFormula, Inst.capC_ofFin, Inst.profC, capacity, profitBound, h2]
   rfl
 
@@ -732,7 +730,7 @@ private theorem supportedN_iff (w p : Fin n → ℕ) (C P : ℕ) (dom : Fin n �
     have ht := Inst.tot_ofFin p
     have h2 := Inst.part_add_part σ (Inst.ofFin w p C P dom).p true n
     simp only [Inst.ofFin, Bool.not_true] at h2
-    simp only [Inst.finalOk, Inst.stOf, Inst.ofFin, Bool.and_eq_true, decide_eq_true_eq, hw']
+    simp only [Inst.finalOk, Inst.stOf_def, Inst.ofFin, Bool.and_eq_true, decide_eq_true_eq, hw']
     exact and_congr_right fun _ => ⟨by omega, by omega⟩
   have hallow : ∀ σ : ℕ → Bool, (Inst.ofFin w p C P dom).Allowed σ 0 n ↔
       ∀ i c, dom i = some c → (i ∈ chosen n σ ↔ c = true) := fun σ => by

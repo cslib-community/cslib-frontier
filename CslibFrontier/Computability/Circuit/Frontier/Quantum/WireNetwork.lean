@@ -27,11 +27,12 @@ single-qubit `U(2)` gates (`g.arity ≤ 1`), as well as idle or one-qubit-only a
    size `|V| ≤ 2 n + 6 · twoQubitCount C + 2` whose closed components `Comp` satisfy
    `cycleRankOn Comp + |leafIn ∩ Comp| ≤ twoQubitCount C + 1` (and analogously for `leafOut` and
    the joint `2 n` input/output leaves `leaf2n`).
-3. **Single-cut rank, correlation, and fidelity bounds** (`CompiledQuantumNet`). Cutting `P ⊆ V`
-   factors transition amplitudes into `2 ^ |G.edgeCut P|` rank-`1` complex terms and single-qubit
-   acceptance probabilities into `2 · 4 ^ |G.edgeCut P|` real bilinear terms, yielding single-cut
-   bounds for `BQP` correlation, `UQP` sign-rank, quadratic phase-state fidelity, and coherent
-   `𝔽₂` linear synthesis (`linBlockMatrix`).
+3. **Single-cut rank, correlation, fidelity, and output-support bounds** (`CompiledQuantumNet`).
+   Cutting `P ⊆ V` factors transition amplitudes into `2 ^ |G.edgeCut P|` rank-`1` complex terms
+   and single-qubit acceptance probabilities into `2 · 4 ^ |G.edgeCut P|` real bilinear terms,
+   yielding single-cut bounds for `BQP` correlation, `UQP` sign-rank, quadratic phase-state
+   fidelity, output-support fooling sets with arbitrary garbage (`card_le_of_output_support_cut`),
+   and garbage-tolerant `𝔽₂` linear synthesis (`CompiledQuantumNet.cutRank_linBlockMatrix_le`).
 
 ## Main definitions
 
@@ -59,4 +60,6 @@ single-qubit `U(2)` gates (`g.arity ≤ 1`), as well as idle or one-qubit-only a
   `linBlockMatrix n R` of a submatrix-robust matrix `R`.
 * `Cslib.Circuits.Frontier.exists_compiledQuantumNet`: compiles any `AllBondRankTwo` (`d = 3`) or
   `TwoLocal` (`d = 4`) quantum circuit into a `CompiledQuantumNet`.
+* `Cslib.Circuits.Frontier.CompiledQuantumNet.cutRank_linBlockMatrix_le`: sharp single-cut
+  linear-synthesis cut-rank bound allowing arbitrary output garbage and input-dependent phases.
 -/

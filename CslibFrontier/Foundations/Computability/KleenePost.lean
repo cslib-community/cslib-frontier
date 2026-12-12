@@ -94,7 +94,7 @@ instance (c : Code) (τ : List Bool) (x : ℕ) (e : ℕ) : Decidable (haltsPred 
   match h : Encodable.decode (α := List Bool × ℕ × ℕ) e with
   | none => isFalse fun ⟨_, hp, _⟩ => by simp [h] at hp
   | some p =>
-    decidable_of_iff (τ <+: p.1 ∧ p.2.2 ∈ evaln (bits p.1) p.2.1 c x)
+    decidable_of_iff (τ <+: p.1 ∧ witnessOutput p ∈ evaln (bits p.1) (witnessStage p) c x)
       ⟨fun hp => ⟨p, h, hp⟩, fun ⟨_, hp', hp⟩ => Option.some.inj (h.symm.trans hp') ▸ hp⟩
 
 lemma Halts_iff_exists_haltsPred (c : Code) (τ : List Bool) (x : ℕ) :

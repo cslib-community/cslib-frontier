@@ -15,12 +15,7 @@ public import Mathlib.Algebra.Ring.Parity
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Finset.Lattice.Fold
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Data.Fintype.Pigeonhole
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Sum
+import CslibFrontier.Computability.Automata.NA.Map
 
 /-!
 # Nondeterministic ω-Automata Acceptance Hierarchy, Co-Büchi Separation, and Lasso Emptiness
@@ -65,14 +60,14 @@ namespace Cslib.ωSequence
 
 /-- Over a finite type, an ω-sequence visits `F` infinitely often iff `ss.infOcc ∩ F` is
 nonempty. -/
-private theorem frequently_mem_iff_infOcc_inter {State : Type*} [Finite State]
+theorem frequently_mem_iff_infOcc_inter {State : Type*} [Finite State]
     (ss : ωSequence State) (F : Set State) :
     (∃ᶠ k in atTop, ss k ∈ F) ↔ (ss.infOcc ∩ F).Nonempty := by
   rw [ωSequence.frequently_in_finite_type]
   exact ⟨fun ⟨q, hqF, hqinf⟩ => ⟨q, hqinf, hqF⟩, fun ⟨q, hqinf, hqF⟩ => ⟨q, hqF, hqinf⟩⟩
 
 /-- Eventually every position of an ω-sequence over a finite type belongs to its infinity set. -/
-private theorem eventually_mem_infOcc {State : Type*} [Finite State] (ss : ωSequence State) :
+theorem eventually_mem_infOcc {State : Type*} [Finite State] (ss : ωSequence State) :
     ∀ᶠ k in atTop, ss k ∈ ss.infOcc := by
   by_contra h
   rw [Filter.not_eventually] at h
@@ -80,6 +75,71 @@ private theorem eventually_mem_infOcc {State : Type*} [Finite State] (ss : ωSeq
   exact hqnot hqinf
 
 end Cslib.ωSequence
+
+namespace Cslib.LTS
+
+open ωSequence
+
+private def LayeredPath {State Symbol : Type*} (lts : LTS State Symbol) (w : ωSequence Symbol)
+    (P : ℕ → Set State) : ℕ → State → ℕ → Prop
+  | k, q, 0 => q ∈ P k
+  | k, q, d + 1 => q ∈ P k ∧ ∃ q', lts.Tr q (w k) q' ∧ LayeredPath lts w P (k + 1) q' d
+
+private theorem layeredPath_mono {State Symbol : Type*} {lts : LTS State Symbol}
+    {w : ωSequence Symbol} {P : ℕ → Set State} {k : ℕ} {q : State} :
+    ∀ {d₁ d₂ : ℕ}, d₁ ≤ d₂ → LayeredPath lts w P k q d₂ → LayeredPath lts w P k q d₁
+  | 0, 0, _, h => h
+  | 0, _ + 1, _, h => h.1
+  | _ + 1, 0, hle, _ => by omega
+  | _ + 1, _ + 1, hle, ⟨hq, q', htr, hrest⟩ =>
+    ⟨hq, q', htr, layeredPath_mono (Nat.le_of_succ_le_succ hle) hrest⟩
+
+/-- **Finite-state König lemma for layered transition systems:** if each layer `P k` is nonempty
+and every state in `P (k + 1)` has a `w k`-predecessor in `P k`, then `lts` admits an infinite
+execution on `w` staying inside `P`. -/
+theorem exists_omegaExecution_in_pred_closed {State Symbol : Type*} [Finite State]
+    (lts : LTS State Symbol) (w : ωSequence Symbol) (P : ℕ → Set State)
+    (hne : ∀ k, (P k).Nonempty)
+    (hpred : ∀ k q', q' ∈ P (k + 1) → ∃ q ∈ P k, lts.Tr q (w k) q') :
+    ∃ ρ : ωSequence State, (∀ k, ρ k ∈ P k) ∧ lts.OmegaExecution ρ w := by
+  classical
+  have hfin : ∀ {k : ℕ} {Q : State → Prop},
+      (∀ d, ∃ q, Q q ∧ LayeredPath lts w P k q d) →
+      ∃ q, Q q ∧ ∀ d, LayeredPath lts w P k q d := by
+    intro k Q hex
+    choose f hfQ hfP using hex
+    obtain ⟨q, -, hinf⟩ := (ωSequence.frequently_in_finite_type (s := Set.univ) (xs := ⟨f⟩)).mp
+      (Frequently.of_forall fun _ => Set.mem_univ _)
+    simp only [ωSequence.get_fun, frequently_atTop] at hinf
+    obtain ⟨d₀, -, hd₀⟩ := hinf 0
+    refine ⟨q, hd₀ ▸ hfQ d₀, fun d => ?_⟩
+    obtain ⟨d', hd', hfd'⟩ := hinf d
+    exact layeredPath_mono hd' (hfd' ▸ hfP d')
+  have hex : ∀ d k, ∃ q ∈ P k, LayeredPath lts w P k q d := by
+    intro d
+    induction d with
+    | zero =>
+      intro k
+      obtain ⟨q, hq⟩ := hne k
+      exact ⟨q, hq, hq⟩
+    | succ d ih =>
+      intro k
+      obtain ⟨q', hq', hpath⟩ := ih (k + 1)
+      obtain ⟨q, hq, htr⟩ := hpred k q' hq'
+      exact ⟨q, hq, hq, q', htr, hpath⟩
+  obtain ⟨q₀, -, hq₀⟩ := hfin (fun d => hex d 0)
+  have hstep : ∀ (k : ℕ) (s : {q : State // ∀ d, LayeredPath lts w P k q d}),
+      ∃ q', lts.Tr s.val (w k) q' ∧ ∀ d, LayeredPath lts w P (k + 1) q' d := fun k s =>
+    hfin fun d => by
+      obtain ⟨_, q', htr, hrest⟩ := s.property (d + 1)
+      exact ⟨q', htr, hrest⟩
+  let seq : (k : ℕ) → {q : State // ∀ d, LayeredPath lts w P k q d} :=
+    Nat.rec ⟨q₀, hq₀⟩ fun k prev =>
+      ⟨Classical.choose (hstep k prev), (Classical.choose_spec (hstep k prev)).2⟩
+  exact ⟨⟨fun k => (seq k).val⟩, fun k => (seq k).property 0,
+    fun k => (Classical.choose_spec (hstep k (seq k))).1⟩
+
+end Cslib.LTS
 
 namespace Cslib.Automata.NA
 
@@ -894,7 +954,13 @@ namespace Cslib.ωLanguage
 
 open ωSequence Automata ωAcceptor
 
-/-! ### Part 4: Nondeterministic ω-automata equivalence and co-Büchi separation -/
+/-! ### Part 4: Nondeterministic ω-automata equivalence, projection, and co-Büchi separation -/
+
+/-- Closure of ω-regular languages under letter-map images (projection) [Thomas1997]. -/
+theorem IsRegular.map {Symbol Symbol' : Type*} (f : Symbol → Symbol') {p : ωLanguage Symbol}
+    (h : p.IsRegular) : (p.map f).IsRegular := by
+  obtain ⟨State, hfin, nba, rfl⟩ := h
+  exact ⟨State, hfin, nba.map f, nba.map_language_eq f⟩
 
 /-- An ω-language is ω-regular iff it is accepted by a finite-state generalized Büchi automaton
 [Thomas1990]. -/

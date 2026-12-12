@@ -112,7 +112,7 @@ theorem test_cubbyKickHash_eq_composed_smallU :
                     rw [Nat.clog_pow 2 _ Nat.one_lt_two]
                     have := Dynamic.one_le_logLogFactor n_max
                     omega)
-                    (bkt_hs5 (c := c) le_rfl) (θ 0) (θ 1) u⟩)).val &&&
+                    (θ 0) (θ 1) u⟩)).val &&&
                 (cubbySize n_max - 1)),
              Nat.xor_lt_two_pow (uSlotOf_lt n_max u)
                (Nat.and_two_pow_sub_one_lt _ (cubbyExp n_max))⟩ := by

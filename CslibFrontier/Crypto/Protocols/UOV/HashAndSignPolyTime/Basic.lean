@@ -676,6 +676,11 @@ theorem sysInvBound_spec (sys : WordTrapdoorPreimageSystem) (n : ℕ)
     s.length ≤ sysInvBound sys n :=
   (exists_preimageLengthBounds sys).choose_spec.choose_spec.2.2.1 n keys hkeys y s hs
 
+/-- `sysInvBound sys` is computable in polynomial time (`encUnary → encUnary`). -/
+theorem computableInPolyTime_sysInvBound (sys : WordTrapdoorPreimageSystem) :
+    ComputableInPolyTime (sysInvBound sys) encUnary encUnary :=
+  (exists_preimageLengthBounds sys).choose_spec.choose_spec.1
+
 /-- Clip an optional word preimage to `BoundedWord bound`, rejecting longer words as `none`. -/
 @[expose] noncomputable def clipPreimageWord (bound : ℕ) :
     Option (List Bool) → Option (BoundedWord bound)
@@ -753,7 +758,7 @@ rather than polynomial-time. -/
       pure (sys.wordCheck n pk (encBitString (sys.targetLen n) y) d.2)
 
 private theorem wordCheck_clipPreimageWord_of_invertCorrect (sys : WordTrapdoorPreimageSystem)
-    (hcorr : ∀ n, (sys.toTyped n).InvertCorrect) (n : ℕ) {keys : List Bool × List Bool}
+    (n : ℕ) (hcorr : (sys.toTyped n).InvertCorrect) {keys : List Bool × List Bool}
     (hks : keys ∈ (ProbComp.eval (sys.keyGen n)).support) (y : BitString (sys.targetLen n))
     {tbl : BitString (sys.targetLen n) → Option { s : List Bool // s.length ≤ sysInvBound sys n }}
     (htbl : ∀ y', ∃ opt ∈ (ProbComp.eval
@@ -762,7 +767,7 @@ private theorem wordCheck_clipPreimageWord_of_invertCorrect (sys : WordTrapdoorP
     sys.wordCheck n keys.1 (encBitString (sys.targetLen n) y) ((tbl y).map Subtype.val) = true := by
   obtain ⟨opt, hopt, hclip⟩ := htbl y
   have hopt' : opt ∈ (ProbComp.eval ((sys.toTyped n).invert keys.2 y)).support := hopt
-  obtain ⟨s, rfl, heval⟩ := hcorr n keys hks y opt hopt'
+  obtain ⟨s, rfl, heval⟩ := hcorr keys hks y opt hopt'
   have hbound : s.length ≤ sysInvBound sys n := sysInvBound_spec sys n hks y hopt
   have hclip_eq : clipPreimageWord (sysInvBound sys n) (some s) = some ⟨s, hbound⟩ := by
     simp [clipPreimageWord, hbound]
@@ -776,7 +781,7 @@ private theorem wordCheck_clipPreimageWord_of_invertCorrect (sys : WordTrapdoorP
 /-- Completeness of `wordDetScheme`: when `(sys.toTyped n).InvertCorrect` holds, every signature
 produced by `wordDetScheme sys n` verifies under the same random-oracle cache. -/
 theorem wordDetScheme_correct (sys : WordTrapdoorPreimageSystem)
-    (hcorr : ∀ n, (sys.toTyped n).InvertCorrect) (n : ℕ) :
+    (n : ℕ) (hcorr : (sys.toTyped n).InvertCorrect) :
     (wordDetScheme sys n).Correct := by
   intro keys hkeys m _ _ cache signed hsigned verified hverified
   supp_cases hkeys [wordDetScheme] with ⟨⟨pk, sk⟩, hks, invTable, htable, rfl⟩
@@ -793,13 +798,13 @@ theorem wordDetScheme_correct (sys : WordTrapdoorPreimageSystem)
     simp [encBitString_apply, BitString.ofList_ofFn]
   dsimp only
   rw [htbl_arg, decodePreimageWord_encOption]
-  exact wordCheck_clipPreimageWord_of_invertCorrect sys hcorr n hks y htbl
+  exact wordCheck_clipPreimageWord_of_invertCorrect sys n hcorr hks y htbl
 
 /-- Completeness of `wordSaltedScheme`: when `(sys.toTyped n).InvertCorrect` holds, every
 signature produced by `wordSaltedScheme sys saltLen n` verifies under the same random-oracle
 cache. -/
 theorem wordSaltedScheme_correct (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ)
-    (hcorr : ∀ n, (sys.toTyped n).InvertCorrect) (n : ℕ) :
+    (n : ℕ) (hcorr : (sys.toTyped n).InvertCorrect) :
     (wordSaltedScheme sys saltLen n).Correct := by
   intro keys hkeys m coins hcoins cache signed hsigned verified hverified
   simp only [wordSaltedScheme] at hkeys
@@ -827,7 +832,7 @@ theorem wordSaltedScheme_correct (sys : WordTrapdoorPreimageSystem) (saltLen : �
       (decodeSaltedSig (saltLen n) (encProd encBits (encSilentOption encBits)
         (encBitString (saltLen n) r, (tbl y).map Subtype.val))).2 = true
   rw [hdec_eq]
-  exact wordCheck_clipPreimageWord_of_invertCorrect sys hcorr n hkeys y htbl
+  exact wordCheck_clipPreimageWord_of_invertCorrect sys n hcorr hkeys y htbl
 
 /-- Clipping an optional word preimage and projecting `Subtype.val` is the identity when its
 payload length is at most `bound`. -/

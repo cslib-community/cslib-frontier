@@ -396,7 +396,7 @@ theorem cubbyKickHash_eq_composed {c U k n_max : ℕ}
               (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (θ 2)
               (⟨0, Nat.two_pow_pos _⟩,
                ⟨inPre01Seed (bkt_hs5 hth) (θ 0) (θ 1) u,
-                inPre01Seed_lt hth hkey01 (bkt_hs5 hth) (θ 0) (θ 1) u⟩)).val &&&
+                inPre01Seed_lt hth hkey01 (θ 0) (θ 1) u⟩)).val &&&
                 (cubbySize n_max - 1)),
            Nat.xor_lt_two_pow (uSlotOf_lt n_max u)
              (Nat.and_two_pow_sub_one_lt _ (cubbyExp n_max))⟩,
@@ -412,9 +412,9 @@ theorem cubbyKickHash_eq_composed {c U k n_max : ℕ}
   refine Prod.ext (Fin.ext ?_) (Fin.ext ?_)
   · dsimp only
     rw [Nat.mod_eq_of_lt (valid_encodeKey hth θ u).2.2.2.1,
-      encodeKey_sPref_eq_prePerm hth hs5 θ u, hfac, hcLoc,
+      encodeKey_sPref_eq_prePerm hth θ u, hfac, hcLoc,
       evalSingleSeed_eq_evalSalted 2 θ (Nat.two_pow_pos _)
-        (inPre01Seed_lt hth hkey01 hs5 (θ 0) (θ 1) u) (cubbyExp n_max),
+        (inPre01Seed_lt hth hkey01 (θ 0) (θ 1) u) (cubbyExp n_max),
       intraNREquiv_eq_salted hkey θ]
     have hlt : uSlotOf n_max u ^^^
         ((BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
@@ -422,7 +422,7 @@ theorem cubbyKickHash_eq_composed {c U k n_max : ℕ}
           (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (θ 2)
           (⟨0, Nat.two_pow_pos _⟩,
            ⟨inPre01Seed hs5 (θ 0) (θ 1) u,
-            inPre01Seed_lt hth hkey01 hs5 (θ 0) (θ 1) u⟩)).val &&&
+            inPre01Seed_lt hth hkey01 (θ 0) (θ 1) u⟩)).val &&&
           (cubbySize n_max - 1)) < cubbySize n_max :=
       Nat.xor_lt_two_pow (uSlotOf_lt n_max u) (Nat.and_two_pow_sub_one_lt _ (cubbyExp n_max))
     dsimp only [cubbySize] at hlt ⊢

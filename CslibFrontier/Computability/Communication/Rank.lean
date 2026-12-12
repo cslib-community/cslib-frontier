@@ -60,6 +60,8 @@ It is open.
 * `Cslib.Communication.Protocol.rank_communicationMatrix_le`: the rank of the communication matrix
   is at most the number of leaves labelled `true`.
 * `Cslib.Communication.rank_communicationMatrix_le_tilingNumber`: the arbitrary tiling bound.
+* `Cslib.Communication.rank_communicationMatrix_le_of_left_factor`: fiber-factorization rank bound
+  on Alice's side.
 * `Cslib.Communication.Protocol.rank_add_rank_not_le_leafCount`: the ranks of the matrices of `f`
   and of `!f` add up to at most the number of leaves.
 * `Cslib.Communication.clog_rank_le_ecomplexity`: the rank bound.
@@ -85,7 +87,7 @@ It is open.
 * [E. Kushilevitz and N. Nisan, *Communication Complexity*][KushilevitzNisan1997]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
@@ -96,7 +98,7 @@ variable {X Y Z : Type*}
 /-- The communication matrix of a Boolean function `f` over `R`: rows are indexed by Alice's
 inputs, columns by Bob's inputs, and the entry at `x` and `y` is `1` if `f x y` and `0`
 otherwise. -/
-def communicationMatrix (R : Type*) [Zero R] [One R] (f : X → Y → Bool) : Matrix X Y R :=
+@[expose] def communicationMatrix (R : Type*) [Zero R] [One R] (f : X → Y → Bool) : Matrix X Y R :=
   Matrix.of fun x y => if f x y then 1 else 0
 
 @[simp] theorem communicationMatrix_apply (R : Type*) [Zero R] [One R] (f : X → Y → Bool) (x : X)
@@ -152,6 +154,28 @@ theorem rank_communicationMatrix_le_tilingNumber [Finite Y] (R : Type*) [CommSem
   refine le_tilingNumber_iff.mpr fun p hp => ?_
   exact_mod_cast (p.rank_communicationMatrix_le hp).trans
     ((card_le_univ _).trans_eq (card_fin p.size))
+
+/-- Fiber-factorization rank bound on Alice's side: if `g x y = h (τ x) y` with `τ x ∈ S`, then
+`(communicationMatrix R g).rank ≤ #S`. -/
+theorem rank_communicationMatrix_le_of_left_factor {ι : Type*} [Finite Y] (R : Type*)
+    [CommSemiring R] [StrongRankCondition R] (S : Finset ι) (τ : X → ι) (hτ : ∀ x, τ x ∈ S)
+    (h : ι → Y → Bool) (g : X → Y → Bool) (hg : ∀ x y, g x y = h (τ x) y) :
+    (communicationMatrix R g).rank ≤ #S := by
+  classical
+  let U : Matrix X S R := Matrix.of fun x r => if τ x = r.val then 1 else 0
+  let V : Matrix S Y R := Matrix.of fun r y => if h r.val y then 1 else 0
+  have hUV : communicationMatrix R g = U * V := by
+    ext x y
+    simp only [communicationMatrix_apply, Matrix.mul_apply, U, V, Matrix.of_apply,
+      ite_mul, one_mul, zero_mul, hg x y]
+    rw [Finset.sum_eq_single (⟨τ x, hτ x⟩ : S)
+      (fun r _ hr => by simp only [show τ x ≠ r.val from fun heq => hr (Subtype.ext heq.symm),
+        ite_false])
+      (fun hmem => absurd (mem_univ _) hmem)]
+    simp only [ite_true]
+  rw [hUV]
+  exact (Matrix.rank_mul_le_left U V).trans
+    ((Matrix.rank_le_card_width U).trans_eq (Fintype.card_coe S))
 
 namespace Protocol
 
@@ -274,7 +298,7 @@ theorem clog_rank_le_ecomplexity [Finite Y] (R : Type*) [CommSemiring R]
 Boolean function `f` on finite sets has communication complexity at most `c (⌊log₂ r⌋ + 1) ^ c`,
 where `r` is the rank of its communication matrix over `ℝ`. The rank bound
 `clog_rank_le_ecomplexity` is the converse inequality up to rounding; the conjecture is open. -/
-def LogRankConjecture : Prop :=
+@[expose] def LogRankConjecture : Prop :=
   ∃ c : ℕ, ∀ (X Y : Type) [Fintype X] [Fintype Y] (f : X → Y → Bool),
     Protocol.ecomplexity (fun x y b => f x y = b) Set.univ Set.univ ≤
       ((c * (Nat.log 2 (communicationMatrix ℝ f).rank + 1) ^ c : ℕ) : ℕ∞)
@@ -283,7 +307,7 @@ def LogRankConjecture : Prop :=
 
 /-- The sign matrix of a Boolean function `f` over `R`: rows are indexed by Alice's inputs,
 columns by Bob's inputs, and the entry at `x` and `y` is `-1` if `f x y` and `1` otherwise. -/
-def signMatrix (R : Type*) [One R] [Neg R] (f : X → Y → Bool) : Matrix X Y R :=
+@[expose] def signMatrix (R : Type*) [One R] [Neg R] (f : X → Y → Bool) : Matrix X Y R :=
   Matrix.of fun x y => if f x y then -1 else 1
 
 /-- The entries of the sign matrix. -/
