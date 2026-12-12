@@ -298,4 +298,64 @@ example (x target : Fin 1 → Bool) (O : Finset (Fin 1)) :
   have hcomp : ∀ z : Fin 1 → Bool, z ∘ ⇑(Function.Embedding.refl (Fin 1)) = z := fun _ => rfl
   simp [hcomp, iH]
 
+/-- Concrete downstream check of `KetBraVertex`, `instFintypeKetBraVertex`, `activeEmb`,
+`fuseOneQubit`, `multiQubitCount_fuseOneQubit`, `ketBraNetwork` structural accessors,
+`ketBraNetwork_eq_map`, `activeFusedCircuit_hasEntriesIn`, and `compiledKetBraNetwork_eq`. -/
+example :
+    Fintype.card (KetBraVertex 1 1) = 3 ∧
+    (Finset.univ : Finset (KetBraVertex 1 1)).card = 3 ∧
+    activeEmb ({0, 2} : Finset (Fin 3)) ⟨0, by decide⟩ <
+      activeEmb ({0, 2} : Finset (Fin 3)) ⟨1, by decide⟩ ∧
+    (fuseOneQubit ([] : Circuit 2)).length = 2 ∧
+    multiQubitCount (fuseOneQubit ([⟨1, Gate.hadamard, singleWireEmb 0⟩] : Circuit 2)) = 0 := by
+  refine ⟨by decide, by decide, activeEmb_strictMono _ (by decide), ?_, ?_⟩
+  · rw [fuseOneQubit_nil, singleLayerCircuit_eq, List.length_map, List.length_finRange]
+  · rw [multiQubitCount_fuseOneQubit]
+    rfl
+
+example (target : Fin 1 → Bool) (w : KetBraEdge ([] : Circuit 1) → Bool) :
+    let hstar : ∀ {z : ℂ}, z ∈ (⊤ : Subring ℂ) → star z ∈ (⊤ : Subring ℂ) :=
+      fun _ => Subring.mem_top _
+    let hC : ∀ g ∈ ([] : Circuit 1),
+        HasEntriesIn (⊤ : Subring ℂ)
+          (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ) :=
+      fun _ h => absurd h (List.not_mem_nil)
+    let net := ketBraNetwork ([] : Circuit 1) (fun _ => true) ({0} : Finset (Fin 1)) target
+      hstar hC (RingHom.id (⊤ : Subring ℂ))
+    net.src = ketBraSrc ∧
+    net.tgt = ketBraTgt ∧
+    net.tensor (.glue 0) w = (if target 0 = true then 1 else 0) := by
+  intro hstar hC net
+  refine ⟨rfl, rfl, ?_⟩
+  dsimp only [net]
+  rw [ketBraNetwork_tensor_glue]
+  simp only [Finset.mem_singleton, true_implies]
+  have hfin : ∀ b : KetEdge ([] : Circuit 1) → Bool,
+      ketFinalBits ([] : Circuit 1) (fun _ => true) b 0 = true := fun _ => rfl
+  rw [hfin, hfin]
+  simp only [true_and, eq_comm]
+
+example :
+    let Q : Circuit 1 := [⟨1, Gate.hadamard, Function.Embedding.refl _⟩]
+    let O : Finset (Fin 1) := {0}
+    let hstar : ∀ {z : ℂ}, z ∈ (⊤ : Subring ℂ) → star z ∈ (⊤ : Subring ℂ) :=
+      fun _ => Subring.mem_top _
+    let hQ : ∀ g ∈ Q,
+        HasEntriesIn (⊤ : Subring ℂ)
+          (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ) :=
+      fun _ _ _ _ => Subring.mem_top _
+    let net := compiledKetBraNetwork Q (fun _ => false) O (fun _ => true) hstar hQ
+      (RingHom.id (⊤ : Subring ℂ))
+    net = ketBraNetwork (activeFusedCircuit Q O)
+      ((fun _ => false) ∘ activeEmb (activeWires Q O))
+      (Finset.univ.filter fun i => activeEmb (activeWires Q O) i ∈ O)
+      ((fun _ => true) ∘ activeEmb (activeWires Q O))
+      hstar (activeFusedCircuit_hasEntriesIn O hQ) (RingHom.id (⊤ : Subring ℂ)) ∧
+    net = (net.map (RingHom.id (⊤ : Subring ℂ))) := by
+  intro Q O hstar hQ net
+  refine ⟨compiledKetBraNetwork_eq Q _ O _ hstar hQ _, ?_⟩
+  simpa [net, compiledKetBraNetwork_eq] using
+    ketBraNetwork_eq_map (activeFusedCircuit Q O) _ _ _ hstar
+      (activeFusedCircuit_hasEntriesIn O hQ) (RingHom.id (⊤ : Subring ℂ))
+
 end CslibFrontierTests.Computability.Circuit.Quantum.FiniteField.KetBraCompilation
