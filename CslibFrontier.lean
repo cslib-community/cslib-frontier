@@ -5272,6 +5272,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.GuessVerify
 public import CslibFrontier.Computability.LogSpaceDerandomization.FourthRootHierarchyParams
 public import CslibFrontier.Foundations.BooleanAnalysis.Anticoncentration
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Singular
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunSum
 public import CslibFrontier.Languages.Electrical.Mismatch
 public import CslibFrontier.Foundations.Data.Nat.Morton
@@ -6217,6 +6218,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Law
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.GLAmp
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.RegisterCompiler
 public import CslibFrontier.Probability.Extractor.RTBounds
+public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.DegreeSearch
 public import CslibFrontier.Computability.Circuit.Frontier.Closure
 public import CslibFrontier.Algorithms.Lean.Query.Select.SecondMin.LowerBound
 public import CslibFrontier.Foundations.Data.Code.MRRW2

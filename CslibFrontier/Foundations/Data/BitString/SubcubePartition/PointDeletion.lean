@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Cover
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Models
 import Mathlib.Tactic.Ring

@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Crossing
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Forest
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Rank

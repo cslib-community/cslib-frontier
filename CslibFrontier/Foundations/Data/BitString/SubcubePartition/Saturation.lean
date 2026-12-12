@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Cover
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Agreement
 import Mathlib.Data.Finset.Max

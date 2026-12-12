@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
 
 /-!
@@ -22,6 +21,7 @@ a subcube, so a restriction keeps the original rows as distinct indices.
 * `IsMinimalOn` expresses irredundancy and coverage relative to a cell.
 * `IsMinimalCover` specializes to the full cube.
 * `degree` counts the occurrences of a variable with either sign.
+* `pointCounts` and `minimumDegrees` collect attainable values at fixed deficiency.
 -/
 
 public section
@@ -46,6 +46,20 @@ abbrev IsMinimalCover (P : Finset (PartialAssignment ι)) : Prop :=
 /-- The number of rows fixing a given bit, in either direction. -/
 @[expose] def degree (P : Finset (PartialAssignment ι)) (i : ι) : ℕ :=
   (P.filter fun ρ => ρ i ≠ none).card
+
+/-- The attainable numbers of singleton cells in tight families of a given
+deficiency and class. -/
+@[expose] def pointCounts (C : ∀ n : ℕ, Finset (PartialAssignment (Fin n)) → Prop)
+    (k : ℕ) : Set ℕ :=
+  {f | ∃ (n : ℕ) (P : Finset (PartialAssignment (Fin n))), C n P ∧ Tight P ∧
+    P.card = n + k ∧ pointCount P = f}
+
+/-- The attainable minimum degrees. `IsLeast` requires the minimum to be attained,
+so a family with no coordinates contributes no value. -/
+@[expose] def minimumDegrees (C : ∀ n : ℕ, Finset (PartialAssignment (Fin n)) → Prop)
+    (k : ℕ) : Set ℕ :=
+  {d | ∃ (n : ℕ) (P : Finset (PartialAssignment (Fin n))), C n P ∧ Tight P ∧
+    P.card = n + k ∧ IsLeast (Set.range (degree P)) d}
 
 /-- Coverage gives at least one row, even in dimension zero. -/
 theorem IsMinimalOn.nonempty (h : IsMinimalOn P D) : P.Nonempty := by
