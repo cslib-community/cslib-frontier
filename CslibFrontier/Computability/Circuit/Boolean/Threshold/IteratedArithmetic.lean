@@ -41,9 +41,10 @@ threshold circuits (over `Threshold.signature`, matching both `TC0` and `TC0Wire
    `poly(B, Nat.size M)` gates and wires using the precomputed reciprocal
    `I = ⌈2 ^ B / M⌉` [BeameCookHoover1986; ReifTate1992].
 4. **Fixed-modulus subset products (`modSubsetProdCircuit`, `exists_modSubsetProd_circuit`)**:
-   computing `x ↦ (α₀ * ∏_{i, x i} α_i) % M` in fixed constant depth `≤ 97` and
-   `poly(n, Nat.size M)` gates and wires, the exact arithmetic core of the Naor–Reingold
-   pseudorandom function in `TC⁰` [NaorReingold2004].
+   computing `x ↦ (α₀ * ∏_{i, x i} α_i) % M` for any modulus `M : ℕ` (vacuously on
+   `Fin (Nat.size 0)` when `M = 0`) in fixed constant depth `≤ 97` and `poly(n, Nat.size M)`
+   gates and wires, the exact arithmetic core of the Naor–Reingold pseudorandom function in
+   `TC⁰` [NaorReingold2004].
 5. **Iterated multiplication language (`iteratedMulLanguage`, `iteratedMulLanguage_mem_TC0Wires`,
    `iteratedMulLanguage_mem_TC0`)**: deciding the `i`-th bit of the product of `k` `k`-bit integers
    belongs to `TC0Wires` and `TC0`.
@@ -3082,67 +3083,62 @@ private theorem eval_modConstFeeds {B M : ℕ} (hM : 1 ≤ M) (x : BitString B) 
 theorem eval_modConstCircuit {B M : ℕ} (x : BitString B) (j : Fin (Nat.size M)) :
     (modConstCircuit B M).eval interpretation x j =
       ((BitString.equivFin B x : ℕ) % M).testBit j.val := by
-  by_cases hM : 1 ≤ M
-  · set P : ℕ := (BitString.equivFin B x : ℕ)
-    have hP : P < 2 ^ B := (BitString.equivFin B x).isLt
-    have ⟨_, _, hQ'M_lt, hcase_le, hcase_lt⟩ := barrett_quotient_spec hM hP
-    set Q' := (P * ((2 ^ B + M - 1) / M)) / 2 ^ B
-    have hPM_lt := modConstWorkBits_bound (M := M) hP
-    have hQM_lt : Q' * M < 2 ^ modConstWorkBits B M := hQ'M_lt.trans hPM_lt
-    have hM_ltW : M < 2 ^ modConstWorkBits B M := lt_of_le_of_lt (Nat.le_add_left M P) hPM_lt
-    have hPM_ltW : P % M < 2 ^ modConstWorkBits B M := (Nat.mod_lt P hM).trans hM_ltW
-    have hjW : j.val < modConstWorkBits B M :=
-      j.isLt.trans_le ((le_max_right B (Nat.size M)).trans (Nat.le_add_right _ 2))
-    obtain ⟨hS1_val, hS2_val⟩ := eval_modConstFeeds hM x
-    set y2 := ((modConstStep2 B M).comp (modConstStep1 B M)).eval interpretation x
-    have htb_mod : ((P % M) + 2 ^ modConstWorkBits B M).testBit j.val = (P % M).testBit j.val := by
-      have htb := Nat.testBit_mod_two_pow ((P % M) + 2 ^ modConstWorkBits B M)
-        (modConstWorkBits B M) j.val
-      rw [Nat.add_mod_right, Nat.mod_eq_of_lt hPM_ltW, decide_eq_true hjW, Bool.true_and] at htb
-      exact htb.symm
-    dsimp only [modConstCircuit]
-    rw [Circuit.eval_comp, Circuit.eval_comp]
-    change (modConstStep4 B M).eval interpretation
-      ((modConstStep3 B M).eval interpretation y2) j = _
-    dsimp only [modConstStep4]
-    rw [Circuit.eval_pi]
-    dsimp only
-    rw [eval_muxGate, eval_bitWire, eval_bitWire, eval_bitWire]
-    have hs3_sel : ((modConstStep3 B M).eval interpretation y2)
-        (Fin.castAdd (modConstWorkBits B M + 1) (Fin.last (modConstWorkBits B M))) =
-        (P + (2 ^ modConstWorkBits B M - 1 - Q' * M) + 1).testBit (modConstWorkBits B M) := by
-      simp only [modConstStep3, Circuit.eval_append, Fin.append_left, Circuit.eval_comp,
-        eval_iteratedAddCircuit, Fin.val_last, hS1_val]
+  have hM : 1 ≤ M := Nat.one_le_iff_ne_zero.mpr fun h0 => Fin.elim0 (Nat.size_zero ▸ (h0 ▸ j))
+  set P : ℕ := (BitString.equivFin B x : ℕ)
+  have hP : P < 2 ^ B := (BitString.equivFin B x).isLt
+  have ⟨_, _, hQ'M_lt, hcase_le, hcase_lt⟩ := barrett_quotient_spec hM hP
+  set Q' := (P * ((2 ^ B + M - 1) / M)) / 2 ^ B
+  have hPM_lt := modConstWorkBits_bound (M := M) hP
+  have hQM_lt : Q' * M < 2 ^ modConstWorkBits B M := hQ'M_lt.trans hPM_lt
+  have hM_ltW : M < 2 ^ modConstWorkBits B M := lt_of_le_of_lt (Nat.le_add_left M P) hPM_lt
+  have hPM_ltW : P % M < 2 ^ modConstWorkBits B M := (Nat.mod_lt P hM).trans hM_ltW
+  have hjW : j.val < modConstWorkBits B M :=
+    j.isLt.trans_le ((le_max_right B (Nat.size M)).trans (Nat.le_add_right _ 2))
+  obtain ⟨hS1_val, hS2_val⟩ := eval_modConstFeeds hM x
+  set y2 := ((modConstStep2 B M).comp (modConstStep1 B M)).eval interpretation x
+  have htb_mod : ((P % M) + 2 ^ modConstWorkBits B M).testBit j.val = (P % M).testBit j.val := by
+    have htb :=
+      Nat.testBit_mod_two_pow (P % M + 2 ^ modConstWorkBits B M) (modConstWorkBits B M) j.val
+    simpa [Nat.add_mod_right, Nat.mod_eq_of_lt hPM_ltW, hjW] using htb.symm
+  rw [modConstCircuit, Circuit.eval_comp, Circuit.eval_comp]
+  change (modConstStep4 B M).eval interpretation
+    ((modConstStep3 B M).eval interpretation y2) j = _
+  rw [modConstStep4, Circuit.eval_pi]
+  dsimp only
+  rw [eval_muxGate, eval_bitWire, eval_bitWire, eval_bitWire]
+  have hs3_sel : ((modConstStep3 B M).eval interpretation y2)
+      (Fin.castAdd (modConstWorkBits B M + 1) (Fin.last (modConstWorkBits B M))) =
+      (P + (2 ^ modConstWorkBits B M - 1 - Q' * M) + 1).testBit (modConstWorkBits B M) := by
+    simp only [modConstStep3, Circuit.eval_append, Fin.append_left, Circuit.eval_comp,
+      eval_iteratedAddCircuit, Fin.val_last, hS1_val]
+    rfl
+  have hs3_left : ((modConstStep3 B M).eval interpretation y2)
+      (Fin.castAdd (modConstWorkBits B M + 1) ⟨j.val, by omega⟩) =
+      (P + (2 ^ modConstWorkBits B M - 1 - Q' * M) + 1).testBit j.val := by
+    simp only [modConstStep3, Circuit.eval_append, Fin.append_left, Circuit.eval_comp,
+      eval_iteratedAddCircuit, hS1_val]
+    rfl
+  have hs3_right : ((modConstStep3 B M).eval interpretation y2)
+      (Fin.natAdd (modConstWorkBits B M + 1) ⟨j.val, by omega⟩) =
+      (P + M + (2 ^ modConstWorkBits B M - 1 - Q' * M) + 1).testBit j.val := by
+    simp only [modConstStep3, Circuit.eval_append, Fin.append_right, Circuit.eval_comp,
+      eval_iteratedAddCircuit, hS2_val]
+    rfl
+  simp only [hs3_sel, hs3_left, hs3_right]
+  by_cases hle : Q' * M ≤ P
+  · have hS1_eq : P + (2 ^ modConstWorkBits B M - 1 - Q' * M) + 1 =
+        (P % M) + 2 ^ modConstWorkBits B M := by rw [← hcase_le hle]; omega
+    have hsel : ((P % M) + 2 ^ modConstWorkBits B M).testBit (modConstWorkBits B M) = true := by
+      rw [Nat.testBit_eq_decide_div_mod_eq, Nat.add_div_right _ (Nat.two_pow_pos _),
+        Nat.div_eq_of_lt hPM_ltW, zero_add]
       rfl
-    have hs3_left : ((modConstStep3 B M).eval interpretation y2)
-        (Fin.castAdd (modConstWorkBits B M + 1) ⟨j.val, by omega⟩) =
-        (P + (2 ^ modConstWorkBits B M - 1 - Q' * M) + 1).testBit j.val := by
-      simp only [modConstStep3, Circuit.eval_append, Fin.append_left, Circuit.eval_comp,
-        eval_iteratedAddCircuit, hS1_val]
-      rfl
-    have hs3_right : ((modConstStep3 B M).eval interpretation y2)
-        (Fin.natAdd (modConstWorkBits B M + 1) ⟨j.val, by omega⟩) =
-        (P + M + (2 ^ modConstWorkBits B M - 1 - Q' * M) + 1).testBit j.val := by
-      simp only [modConstStep3, Circuit.eval_append, Fin.append_right, Circuit.eval_comp,
-        eval_iteratedAddCircuit, hS2_val]
-      rfl
-    simp only [hs3_sel, hs3_left, hs3_right]
-    by_cases hle : Q' * M ≤ P
-    · have hS1_eq : P + (2 ^ modConstWorkBits B M - 1 - Q' * M) + 1 =
-          (P % M) + 2 ^ modConstWorkBits B M := by rw [← hcase_le hle]; omega
-      have hsel : ((P % M) + 2 ^ modConstWorkBits B M).testBit (modConstWorkBits B M) = true := by
-        rw [Nat.testBit_eq_decide_div_mod_eq, Nat.add_div_right _ (Nat.two_pow_pos _),
-          Nat.div_eq_of_lt hPM_ltW, zero_add]
-        rfl
-      rw [hS1_eq, hsel, ite_eq_left rfl, htb_mod]
-    · push Not at hle
-      have hsel : (P + (2 ^ modConstWorkBits B M - 1 - Q' * M) + 1).testBit (modConstWorkBits B M) =
-          false := Nat.testBit_lt_two_pow (by omega)
-      have hS2_eq : P + M + (2 ^ modConstWorkBits B M - 1 - Q' * M) + 1 =
-          (P % M) + 2 ^ modConstWorkBits B M := by rw [← hcase_lt hle]; omega
-      rw [hsel, ite_eq_right Bool.false_ne_true, hS2_eq, htb_mod]
-  · obtain rfl : M = 0 := by omega
-    exact Fin.elim0 (Nat.size_zero ▸ j)
+    rw [hS1_eq, hsel, ite_eq_left rfl, htb_mod]
+  · push Not at hle
+    have hsel : (P + (2 ^ modConstWorkBits B M - 1 - Q' * M) + 1).testBit (modConstWorkBits B M) =
+        false := Nat.testBit_lt_two_pow (by omega)
+    have hS2_eq : P + M + (2 ^ modConstWorkBits B M - 1 - Q' * M) + 1 =
+        (P % M) + 2 ^ modConstWorkBits B M := by rw [← hcase_lt hle]; omega
+    rw [hsel, ite_eq_right Bool.false_ne_true, hS2_eq, htb_mod]
 
 @[local circuit_bound]
 theorem depth_modConstCircuit_le (B M : ℕ) : (modConstCircuit B M).depth ≤ 48 := by
@@ -3353,83 +3349,63 @@ theorem eval_modSubsetProdCircuit {n M : ℕ} (α₀ : ℕ) (α : Fin n → ℕ)
     (x : BitString n) (j : Fin (Nat.size M)) :
     (modSubsetProdCircuit n M α₀ α).eval interpretation x j =
       (modSubsetProdVal M α₀ α x).testBit j.val := by
-  by_cases hM : 1 ≤ M
-  · set y1 := (subsetProdInputs n M α₀ α).eval interpretation x
-    have hMlt : M < 2 ^ Nat.size M := Nat.lt_size_self M
-    have hblk0 : (BitString.equivFin (Nat.size M) (BitString.block y1 0) : ℕ) = α₀ % M := by
-      have hlt : α₀ % M < 2 ^ Nat.size M := (Nat.mod_lt α₀ hM).trans hMlt
-      have heq : BitString.block y1 0 = (BitString.equivFin (Nat.size M)).symm ⟨α₀ % M, hlt⟩ := by
-        funext k
-        simp only [BitString.block_apply, y1, subsetProdInputs, Circuit.eval_pi,
-          Equiv.symm_apply_apply, Fin.val_zero, ↓reduceDIte, eval_constGate,
-          BitString.equivFin_symm_apply]
-      rw [heq, Equiv.apply_symm_apply]
-    have hblks (i : Fin n) :
-        (BitString.equivFin (Nat.size M) (BitString.block y1 i.succ) : ℕ) =
-          if x i then α i % M else 1 % M := by
-      have hlt : (if x i then α i % M else 1 % M) < 2 ^ Nat.size M := by
-        split_ifs <;> exact (Nat.mod_lt _ hM).trans hMlt
-      have heq : BitString.block y1 i.succ =
-          (BitString.equivFin (Nat.size M)).symm ⟨if x i then α i % M else 1 % M, hlt⟩ := by
-        funext k
-        simp only [BitString.block_apply, y1, subsetProdInputs, Circuit.eval_pi,
-          Equiv.symm_apply_apply, Fin.val_succ, Nat.add_eq_zero_iff, one_ne_zero, and_false,
-          ↓reduceDIte, Nat.add_sub_cancel, Fin.eta, BitString.equivFin_symm_apply]
-        cases ha : (α i % M).testBit k.val <;> cases ho : (1 % M).testBit k.val <;>
-          cases hxi : x i <;>
-          simp [eval_constGate, eval_bitWire, eval_notGate, ha, ho, hxi]
-      rw [heq, Equiv.apply_symm_apply]
-    have hprod : iteratedMulVal (n + 1) (Nat.size M) y1 =
-        (α₀ % M) * ∏ i : Fin n, if x i then α i % M else 1 % M := by
-      unfold iteratedMulVal
-      rw [Fin.prod_univ_succ, hblk0]
-      congr 1
-      exact prod_congr rfl fun i _ => hblks i
-    have hprod_lt : iteratedMulVal (n + 1) (Nat.size M) y1 < 2 ^ ((n + 1) * Nat.size M) := by
-      have h1 : iteratedMulVal (n + 1) (Nat.size M) y1 <
-          ∏ _a : Fin (n + 1), 2 ^ Nat.size M := by
-        have hne : (univ : Finset (Fin (n + 1))).Nonempty := ⟨0, mem_univ 0⟩
-        -- Every factor is strictly less than `2 ^ Nat.size M`
-        have hstep : ∀ a : Fin (n + 1),
-            (BitString.equivFin (Nat.size M) (BitString.block y1 a) : ℕ) < 2 ^ Nat.size M :=
-          fun a => (BitString.equivFin (Nat.size M) (BitString.block y1 a)).isLt
-        have hprod_lt_aux : ∀ {k : ℕ} (f : Fin (k + 1) → ℕ) (B : ℕ), (∀ a, f a < B) →
-            ∏ a : Fin (k + 1), f a < B ^ (k + 1) := by
-          intro k f B hf
-          induction k with
-          | zero => simp [hf 0]
-          | succ k ih =>
-            rw [Fin.prod_univ_succ, pow_succ']
-            have h1 := ih (fun a => f a.succ) (fun a => hf a.succ)
-            have h2 := hf 0
-            have hBpos : 0 < B := lt_of_le_of_lt (Nat.zero_le _) h2
-            rcases Nat.eq_zero_or_pos (∏ a : Fin (k + 1), f a.succ) with hz | hpos
-            · rw [hz, mul_zero]; exact mul_pos hBpos (pow_pos hBpos (k + 1))
-            · exact Nat.mul_lt_mul'' h2 h1
-        unfold iteratedMulVal
-        simpa only [prod_const, card_univ, Fintype.card_fin] using hprod_lt_aux _ _ hstep
-      simpa only [prod_const, card_univ, Fintype.card_fin, ← pow_mul, Nat.mul_comm] using h1
-    have hprod_mod : iteratedMulVal (n + 1) (Nat.size M) y1 % M = modSubsetProdVal M α₀ α x := by
-      rw [hprod, modSubsetProdVal, Nat.mul_mod, Nat.mul_mod α₀, Nat.mod_mod]
-      congr 2
-      rw [Finset.prod_nat_mod, Finset.prod_nat_mod (f := fun i : Fin n => if x i then α i else 1)]
-      congr 1
-      refine prod_congr rfl fun i _ => ?_
-      cases x i <;> simp
-    dsimp only [modSubsetProdCircuit]
-    rw [Circuit.eval_comp, Circuit.eval_comp, eval_modConstCircuit]
-    set y2 :=
-      (iteratedMulCircuit (n + 1) (Nat.size M) ((n + 1) * Nat.size M)).eval interpretation y1
-    have hy2_val : (BitString.equivFin ((n + 1) * Nat.size M) y2 : ℕ) =
-        iteratedMulVal (n + 1) (Nat.size M) y1 := by
-      have heq : y2 = (BitString.equivFin ((n + 1) * Nat.size M)).symm ⟨_, hprod_lt⟩ := by
-        funext k
-        rw [BitString.equivFin_symm_apply]
-        exact eval_iteratedMulCircuit (n + 1) (Nat.size M) ((n + 1) * Nat.size M) y1 k
-      rw [heq, Equiv.apply_symm_apply]
-    rw [hy2_val, hprod_mod]
-  · obtain rfl : M = 0 := by omega
-    exact Fin.elim0 (Nat.size_zero ▸ j)
+  have hM : 1 ≤ M := Nat.one_le_iff_ne_zero.mpr fun h0 => Fin.elim0 (Nat.size_zero ▸ (h0 ▸ j))
+  set y1 := (subsetProdInputs n M α₀ α).eval interpretation x
+  have hMlt : M < 2 ^ Nat.size M := Nat.lt_size_self M
+  have hblk0 : (BitString.equivFin (Nat.size M) (BitString.block y1 0) : ℕ) = α₀ % M := by
+    have hlt : α₀ % M < 2 ^ Nat.size M := (Nat.mod_lt α₀ hM).trans hMlt
+    have heq : BitString.block y1 0 = (BitString.equivFin (Nat.size M)).symm ⟨α₀ % M, hlt⟩ := by
+      funext k
+      simp only [BitString.block_apply, y1, subsetProdInputs, Circuit.eval_pi,
+        Equiv.symm_apply_apply, Fin.val_zero, ↓reduceDIte, eval_constGate,
+        BitString.equivFin_symm_apply]
+    rw [heq, Equiv.apply_symm_apply]
+  have hblks (i : Fin n) :
+      (BitString.equivFin (Nat.size M) (BitString.block y1 i.succ) : ℕ) =
+        if x i then α i % M else 1 % M := by
+    have hlt : (if x i then α i % M else 1 % M) < 2 ^ Nat.size M := by
+      split_ifs <;> exact (Nat.mod_lt _ hM).trans hMlt
+    have heq : BitString.block y1 i.succ =
+        (BitString.equivFin (Nat.size M)).symm ⟨if x i then α i % M else 1 % M, hlt⟩ := by
+      funext k
+      simp only [BitString.block_apply, y1, subsetProdInputs, Circuit.eval_pi,
+        Equiv.symm_apply_apply, Fin.val_succ, Nat.add_eq_zero_iff, one_ne_zero, and_false,
+        ↓reduceDIte, Nat.add_sub_cancel, Fin.eta, BitString.equivFin_symm_apply]
+      cases ha : (α i % M).testBit k.val <;> cases ho : (1 % M).testBit k.val <;>
+        cases hxi : x i <;>
+        simp [eval_constGate, eval_bitWire, eval_notGate, ha, ho, hxi]
+    rw [heq, Equiv.apply_symm_apply]
+  have hprod : iteratedMulVal (n + 1) (Nat.size M) y1 =
+      (α₀ % M) * ∏ i : Fin n, if x i then α i % M else 1 % M := by
+    unfold iteratedMulVal
+    rw [Fin.prod_univ_succ, hblk0]
+    congr 1
+    exact prod_congr rfl fun i _ => hblks i
+  have hprod_lt : iteratedMulVal (n + 1) (Nat.size M) y1 < 2 ^ ((n + 1) * Nat.size M) := by
+    unfold iteratedMulVal
+    refine lt_of_le_of_lt (prod_le_prod fun a _ =>
+      Nat.le_sub_one_of_lt (BitString.equivFin (Nat.size M) (BitString.block y1 a)).isLt) ?_
+    simpa only [prod_const, card_univ, Fintype.card_fin, ← pow_mul, Nat.mul_comm] using
+      Nat.pow_lt_pow_left (Nat.sub_one_lt (Nat.two_pow_pos _).ne') (Nat.succ_ne_zero n)
+  have hprod_mod : iteratedMulVal (n + 1) (Nat.size M) y1 % M = modSubsetProdVal M α₀ α x := by
+    rw [hprod, modSubsetProdVal, Nat.mul_mod, Nat.mul_mod α₀, Nat.mod_mod]
+    congr 2
+    rw [Finset.prod_nat_mod, Finset.prod_nat_mod (f := fun i : Fin n => if x i then α i else 1)]
+    congr 1
+    refine prod_congr rfl fun i _ => ?_
+    cases x i <;> simp
+  dsimp only [modSubsetProdCircuit]
+  rw [Circuit.eval_comp, Circuit.eval_comp, eval_modConstCircuit]
+  set y2 :=
+    (iteratedMulCircuit (n + 1) (Nat.size M) ((n + 1) * Nat.size M)).eval interpretation y1
+  have hy2_val : (BitString.equivFin ((n + 1) * Nat.size M) y2 : ℕ) =
+      iteratedMulVal (n + 1) (Nat.size M) y1 := by
+    have heq : y2 = (BitString.equivFin ((n + 1) * Nat.size M)).symm ⟨_, hprod_lt⟩ := by
+      funext k
+      rw [BitString.equivFin_symm_apply]
+      exact eval_iteratedMulCircuit (n + 1) (Nat.size M) ((n + 1) * Nat.size M) y1 k
+    rw [heq, Equiv.apply_symm_apply]
+  rw [hy2_val, hprod_mod]
 
 theorem depth_modSubsetProdCircuit_le (n M : ℕ) (α₀ : ℕ) (α : Fin n → ℕ) :
     (modSubsetProdCircuit n M α₀ α).depth ≤ 97 := by
@@ -3456,8 +3432,9 @@ theorem size_and_totalFanIn_modSubsetProdCircuit_le (n M : ℕ) (α₀ : ℕ) (�
   · rw [modSubsetProdCircuit, totalFanIn_comp, totalFanIn_comp, modSubsetProdWireBound]; omega
 
 /-- **Fixed-modulus subset products in fixed-depth `TC⁰`** [NaorReingold2004]:
-`x ↦ (α₀ * ∏_{i, x i} α_i) % M` has a threshold circuit of fixed depth `≤ 97` (independent of
-`n`, `M`, `α₀`, `α`) and gate and wire counts bounded by
+for any modulus `M : ℕ`, `x ↦ (α₀ * ∏_{i, x i} α_i) % M` (in `Nat.size M` bits; vacuous on
+`Fin (Nat.size 0)` when `M = 0`, where `Nat.size 0 = 0`) has a threshold circuit of fixed depth
+`≤ 97` (independent of `n`, `M`, `α₀`, `α`) and gate and wire counts bounded by
 `modSubsetProdWireBound n (Nat.size M) = poly(n, Nat.size M)`. -/
 theorem exists_modSubsetProd_circuit {n M : ℕ} (α₀ : ℕ) (α : Fin n → ℕ) :
     ∃ C : Circuit signature n (Nat.size M),

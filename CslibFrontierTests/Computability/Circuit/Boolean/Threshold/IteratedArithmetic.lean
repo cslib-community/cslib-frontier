@@ -76,21 +76,30 @@ example :
   · rw [heval]; decide
   · rw [heval]; decide
 
-/-- Boundary check at `M = 0`: `Nat.size 0 = 0`, so `eval_modConstCircuit`,
-`exists_modConst_circuit`, `eval_modSubsetProdCircuit`, and `exists_modSubsetProd_circuit`
-all instantiate without a `1 ≤ M` premise. -/
+/-- Boundary check at `M = 0`: `Nat.size 0 = 0`, so `exists_modConst_circuit` and
+`exists_modSubsetProd_circuit` instantiate unconditionally without `1 ≤ M` and satisfy their
+depth/size/wire bounds (with output correctness vacuous on `Fin (Nat.size 0)`). -/
+example :
+    (∃ C : Circuit Threshold.signature 4 (Nat.size 0),
+      (∀ y k, C.eval interpretation y k = ((BitString.equivFin 4 y : ℕ) % 0).testBit k.val) ∧
+      C.depth ≤ 48 ∧ C.size ≤ modConstWireBound 4 (Nat.size 0) ∧
+      C.totalFanIn ≤ modConstWireBound 4 (Nat.size 0)) ∧
+    (∃ D : Circuit Threshold.signature 3 (Nat.size 0),
+      (∀ y k,
+        D.eval interpretation y k = (modSubsetProdVal 0 2 (fun _ => 3) y).testBit k.val) ∧
+      D.depth ≤ 97 ∧ D.size ≤ modSubsetProdWireBound 3 (Nat.size 0) ∧
+      D.totalFanIn ≤ modSubsetProdWireBound 3 (Nat.size 0)) :=
+  ⟨exists_modConst_circuit (B := 4) (M := 0),
+   exists_modSubsetProd_circuit (n := 3) (M := 0) 2 (fun _ => 3)⟩
+
+/-- `eval_modConstCircuit` and `eval_modSubsetProdCircuit` also instantiate at `M = 0` without
+a `1 ≤ M` premise. -/
 example (x : BitString 4) (j : Fin (Nat.size 0)) :
     (modConstCircuit 4 0).eval interpretation x j =
       ((BitString.equivFin 4 x : ℕ) % 0).testBit j.val ∧
-    ∃ C : Circuit Threshold.signature 4 (Nat.size 0),
-      (∀ y k, C.eval interpretation y k = ((BitString.equivFin 4 y : ℕ) % 0).testBit k.val) ∧
-      (modSubsetProdCircuit 3 0 2 (fun _ => 3)).eval interpretation ![true, false, true] j =
-        (modSubsetProdVal 0 2 (fun _ => 3) ![true, false, true]).testBit j.val ∧
-      ∃ D : Circuit Threshold.signature 3 (Nat.size 0),
-        ∀ y k, D.eval interpretation y k = (modSubsetProdVal 0 2 (fun _ => 3) y).testBit k.val := by
-  obtain ⟨C, hC, -, -, -⟩ := exists_modConst_circuit (B := 4) (M := 0)
-  obtain ⟨D, hD, -, -, -⟩ := exists_modSubsetProd_circuit (n := 3) (M := 0) 2 (fun _ => 3)
-  exact ⟨eval_modConstCircuit x j, C, hC, eval_modSubsetProdCircuit 2 _ _ j, D, hD⟩
+    (modSubsetProdCircuit 3 0 2 (fun _ => 3)).eval interpretation ![true, false, true] j =
+      (modSubsetProdVal 0 2 (fun _ => 3) ![true, false, true]).testBit j.val :=
+  ⟨eval_modConstCircuit x j, eval_modSubsetProdCircuit 2 _ _ j⟩
 
 /-- `iteratedMulLanguage` on `N = 8` (`k = 2`, operands `3` and `3`, product `9 = 0b1001`):
 bit `3` accepts, bit `1` rejects, and out-of-range index `4 = k²` rejects. -/

@@ -100,16 +100,17 @@ register_result "tc0-fixed-modulus-subset-product" where
     Cslib.Circuits.Boolean.Threshold.exists_modConst_circuit,
     Cslib.Circuits.Boolean.Threshold.exists_modSubsetProd_circuit
   ]
-  review := .agentReviewed
-  reviewNote := "Independent agent source and statement audit by reviewer-t1-1c-shard7 on \
-    2026-12-11 at commit 6234d7e3c2 (not human review). Checked modConstWireBound, \
+  review := .recorded
+  reviewNote := "Prior independent agent source and statement audit by reviewer-t1-1c-shard7 on \
+    2026-12-11 at commit 6234d7e3c2 (not human review) checked modConstWireBound, \
     modSubsetProdVal, modSubsetProdWireBound, exists_modConst_circuit, and \
     exists_modSubsetProd_circuit against ReifTate1992 \
     (https://users.cs.duke.edu/~reif/paper/tate/thresh.pdf, 13 pp., SHA-256 7790120e, §5.1 \
-    Lemma 5.5 pp. 8–9). Related technique and application references BeameCookHoover1986 (§8 \
-    Thm. 8.1 proof steps (e), (5)–(6)) and NaorReingold2004 (§4.3 Thm. 4.5) are cited in scope \
-    rather than sources because neither full theorem is proved here. SIAM 21(5) publisher PDF \
-    was not inspected."
+    Lemma 5.5 pp. 8–9) with (hM : 1 ≤ M). Downgraded from .agentReviewed pending independent \
+    delta audit after dropping (hM : 1 ≤ M) (vacuous on Fin (Nat.size 0) when M = 0). Related \
+    technique and application references BeameCookHoover1986 (§8 Thm. 8.1 proof steps (e), \
+    (5)–(6)) and NaorReingold2004 (§4.3 Thm. 4.5) are cited in scope rather than sources \
+    because neither full theorem is proved here. SIAM 21(5) publisher PDF was not inspected."
   scope := "Nonuniform unweighted threshold circuits over Threshold.signature with explicit \
     polynomial gate (Circuit.size) and wire (Circuit.totalFanIn) bounds for every modulus M \
     (vacuous when M = 0). exists_modConst_circuit computes P % M on B-bit inputs in fixed depth \
@@ -123,6 +124,6 @@ register_result "tc0-fixed-modulus-subset-product" where
     Compared with ReifTate1992 §5.1 Lemma 5.5 (polytime-uniform constant-depth threshold \
     circuits of size O(ε^{-2} (m log p)^{1+ε}) for arbitrary-input ∏_{i=1}^m a_i mod p over \
     prime ℤ_p), this entry proves fixed-modulus reduction and fixed-constant subset products \
-    for arbitrary M ≥ 1 with nonuniform circuits and coarse polynomial wire bounds (no \
-    uniformity or runtime claim). DDH security is formalized separately in \
-    CslibFrontier/Crypto/Computational/NaorReingold/."
+    for every modulus M : ℕ (vacuous on Fin (Nat.size 0) when M = 0) with nonuniform circuits \
+    and coarse polynomial wire bounds (no uniformity or runtime claim). DDH security is \
+    formalized separately in CslibFrontier/Crypto/Computational/NaorReingold/."
