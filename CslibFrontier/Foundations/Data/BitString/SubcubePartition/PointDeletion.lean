@@ -23,7 +23,8 @@ normalized count independently of the number of variables.
 ## Main results
 
 * `IsMinimalCover.card_models_nonpoints` identifies the count after deletion.
-* `IsMinimalCover.normalized_nonpoints` expresses it in terms of deficiency.
+* `IsMinimalCover.normalized_nonpoints` and `IsMinimalCover.normalized_nonpoints_le` express
+  and bound it in terms of deficiency.
 * `IsMinimalCover.pointCount_lt` turns normalized count bounds into point count bounds.
 -/
 
@@ -91,6 +92,17 @@ theorem IsMinimalCover.normalized_nonpoints (h : IsMinimalCover P) {k : ℕ}
     mul_assoc, mul_assoc, ← pow_add, ← pow_add, show (nonpoints P).card + pointCount P =
       k + Fintype.card ι by omega]
 
+/-- For deficiency at most `k` and `f` full clauses the residual normalized count is
+at most `f * 2^k / 2^f`. -/
+theorem IsMinimalCover.normalized_nonpoints_le (h : IsMinimalCover P) {k : ℕ}
+    (hk : P.card ≤ Fintype.card ι + k) :
+    normalizedCount (nonpoints P) ≤ (pointCount P : ℚ) * 2 ^ k / 2 ^ pointCount P := by
+  have he := pointCount_add_card_nonpoints P
+  rw [normalizedCount, h.card_models_nonpoints, div_le_div_iff₀ (by positivity) (by positivity),
+    mul_assoc, mul_assoc, ← pow_add, ← pow_add]
+  exact mul_le_mul_of_nonneg_left
+    (by exact_mod_cast Nat.pow_le_pow_right (by decide : 0 < 2) (by omega)) (by positivity)
+
 private theorem pow_ratio {f g k : ℕ} (hf : 0 < f) (hg : f ≤ g) :
     (g : ℚ) * 2 ^ k / 2 ^ g ≤ (f : ℚ) * 2 ^ k / 2 ^ f := by
   induction g, hg using Nat.le_induction with
@@ -103,16 +115,15 @@ private theorem pow_ratio {f g k : ℕ} (hf : 0 < f) (hg : f ≤ g) :
       (by positivity)).trans_eq (by ring)
 
 /-- A positive test count `t` with `t * 2^k / 2^t < 1` is a strict upper bound
-for the number of point cells. -/
+for the number of point cells of any minimal cover with at most `|ι| + k` cells. -/
 theorem IsMinimalCover.pointCount_lt (h : IsMinimalCover P) {k t : ℕ}
-    (hk : P.card = Fintype.card ι + k) (ht : 0 < t)
+    (hk : P.card ≤ Fintype.card ι + k) (ht : 0 < t)
     (hl : (t : ℚ) * 2 ^ k / 2 ^ t < 1) : pointCount P < t := by
   by_contra! hle
   have hm : (models (nonpoints P)).Nonempty := by
     rw [← card_pos, h.card_models_nonpoints]
     exact ht.trans_le hle
-  have hb := one_le_normalizedCount hm
-  rw [h.normalized_nonpoints hk] at hb
+  have hb := (one_le_normalizedCount hm).trans (h.normalized_nonpoints_le hk)
   exact (not_lt.mpr (hb.trans (pow_ratio ht hle))) hl
 
 end Cslib.BitString.SubcubePartition

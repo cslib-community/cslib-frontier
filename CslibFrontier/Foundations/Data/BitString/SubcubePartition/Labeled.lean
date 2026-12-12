@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Cover
-public import Mathlib.Data.Fintype.Sum
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Completion
 import Mathlib.Algebra.Ring.GeomSum
 

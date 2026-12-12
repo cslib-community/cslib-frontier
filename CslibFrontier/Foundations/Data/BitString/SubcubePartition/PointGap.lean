@@ -46,7 +46,7 @@ variable {k : ℕ}
 private theorem upper (k : ℕ) :
     k + 1 + Nat.log 2 k ∈ upperBounds (pointCounts (fun _ => IsMinimalCover) k) := by
   rintro _ ⟨n, P, hp, _, hc, rfl⟩
-  exact hp.pointCount_le_log (by simpa using hc)
+  exact hp.pointCount_le_log (by simpa using hc.le)
 
 /-- Both extrema are genuine maxima whenever the deficiency is positive. -/
 theorem isGreatest_minimal_pointCount (hk : 0 < k) :
@@ -75,7 +75,7 @@ theorem pointGap_le_log (hk : 0 < k) : pointGap k ≤ Nat.log 2 k := by
   rw [pointGap, sSup_partitions hk]
   omega
 
-private theorem square_transfer (r : ℕ) (hr : 3 ≤ r)
+private theorem square_transfer (r : ℕ) (hr : 2 ≤ r)
     (hL : r + 2 * r * Nat.clog 2 (4 * r + 1) + 2 * r ≤ 2 * r ^ 2) :
     ∃ k, 2 ^ (r ^ 2) ≤ k ∧ k ≤ 2 ^ (2 * r ^ 2 + Nat.clog 2 (2 * r ^ 2 + 1)) ∧
       2 * r ^ 2 ≤ pointGap k + 3 * r + 2 * r * Nat.clog 2 (4 * r + 1) := by
@@ -83,12 +83,12 @@ private theorem square_transfer (r : ℕ) (hr : 3 ≤ r)
   have hs : 2 * r ^ 2 < 2 ^ s := Nat.le_pow_clog (by decide) _
   obtain ⟨k, hk, hl, hu⟩ := exists_deficiency_square hr s
   have hk0 : 0 < k := lt_of_lt_of_le (Nat.pow_pos (by decide)) hl
-  obtain ⟨P, hp, hf, hc⟩ := exists_minimalCover_two_blocks r s (by omega)
+  obtain ⟨P, hp, hf, hc⟩ := exists_minimalCover_two_blocks r s
   have he : P.card = 2 * r ^ 2 + s + k := by omega
   have ht : Tight P := tight_of_pointCount_pos (by omega)
   have hm := (isGreatest_minimal_pointCount hk0).2
     (show pointCount P ∈ pointCounts (fun _ => IsMinimalCover) k from ⟨_, P, hp, ht, he, rfl⟩)
-  have hb := factorial_le_of_square hr hs hk hL
+  have hb := factorial_le_of_square (r := r) (by omega) hs hk hL
   refine ⟨k, hl, hu, ?_⟩
   rw [pointGap, sSup_partitions hk0]
   omega
@@ -137,11 +137,11 @@ theorem pointGap_logarithmic (q K : ℕ) (hq : 1 ≤ q) :
   exact ⟨k, by omega, by omega, hscale, pointGap_le_log (by omega)⟩
 
 /-- The finite optimum obeys the same logarithmic degree bound as all minimal covers. -/
-theorem hittingDegree_le_log (hk : 2 ≤ k) : hittingDegree k ≤ k + 1 + Nat.log 2 k := by
+private theorem hittingDegree_le_log (hk : 2 ≤ k) : hittingDegree k ≤ k + 1 + Nat.log 2 k := by
   obtain ⟨n, P, hp, _, hc, hm⟩ := (isGreatest_hittingDegree hk).1
   obtain ⟨j, _⟩ := hm.1
   have : Nonempty (Fin n) := ⟨j⟩
-  obtain ⟨i, hi⟩ := hp.isMinimalCover.exists_degree_le_log (k := k) (by simpa using hc)
+  obtain ⟨i, hi⟩ := hp.isMinimalCover.exists_degree_le_log (k := k) (by simpa using hc.le)
   exact (hm.2 (Set.mem_range_self i)).trans hi
 
 /-- Relative to the greatest point count of partitions, the minimum degree optimum
@@ -151,11 +151,11 @@ theorem hittingDegree_gap_logarithmic (q K : ℕ) (hq : 1 ≤ q) :
       let f := sSup (pointCounts (fun _ => IsPartition) k)
       2 * q * f + (q - 1) * Nat.clog 2 k ≤ 2 * q * hittingDegree k ∧
         hittingDegree k ≤ f + Nat.log 2 k := by
-  obtain ⟨k, hk, hk0, n, hn, P, hp, ht, hc, hgap⟩ :=
+  obtain ⟨k, hk, hk0, n, hn, P, hp, _, hc, hgap⟩ :=
     exists_degree_gap_ge_clog_mul q (K + 2) hq
   have hk2 : 2 ≤ k := by omega
   obtain ⟨m, Q, hQ, htQ, hcQ, hf⟩ := (isGreatest_pointCount hk0).1
-  obtain ⟨i, hi⟩ := hp.exists_degree_le_hittingDegree ht hc hk2 hn
+  obtain ⟨i, hi⟩ := hp.exists_degree_le_hittingDegree hc hk2 hn
   refine ⟨k, by omega, hk2, ?_⟩
   dsimp only
   rw [sSup_partitions hk0]
@@ -171,15 +171,15 @@ the hitting minimum degree optimum, at arbitrarily large deficiencies. -/
 theorem hittingDegree_gap_unbounded (G K : ℕ) :
     ∃ k ≥ K, 2 ≤ k ∧
       sSup (pointCounts (fun _ => IsMinimalCover) k) + G ≤ hittingDegree k := by
-  obtain ⟨k, n, hk, hn, P, hp, ht, hc, hgap⟩ := degree_point_gap_unbounded.{0} (G + 2 * K + 4)
+  obtain ⟨k, n, hk, hn, P, hp, _, hc, hgap⟩ := degree_point_gap_unbounded.{0} (G + 2 * K + 4)
   obtain ⟨m, Q, hQ, _, hcQ, hf⟩ := (isGreatest_minimal_pointCount hk).1
-  have hs := hgap Q hQ (by simpa using hcQ)
+  have hs := hgap Q hQ (by simpa using hcQ.le)
   have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
-  obtain ⟨j, hj⟩ := hp.isMinimalCover.exists_degree_le_log (k := k) (by simpa using hc)
+  obtain ⟨j, hj⟩ := hp.isMinimalCover.exists_degree_le_log (k := k) (by simpa using hc.le)
   have hlarge := hs j
   have := Nat.log_le_self 2 k
   have hk2 : 2 ≤ k := by omega
-  obtain ⟨i, hi⟩ := hp.exists_degree_le_hittingDegree ht hc hk2 hn
+  obtain ⟨i, hi⟩ := hp.exists_degree_le_hittingDegree hc hk2 hn
   have := hs i
   exact ⟨k, by omega, hk2, by omega⟩
 

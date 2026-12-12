@@ -170,15 +170,11 @@ private theorem sum_digits_square_sub_le {j : ℕ} (hr : 3 ≤ r) (hj : j ≤ 2 
   let M := (X - 4) * 2 ^ a + 2 ^ b + 4 * w
   have hx : 4 ≤ X := Nat.pow_le_pow_right (by decide : 0 < 2) (show 2 ≤ r by omega)
   have hsquare : (X ^ r - 2 * ∑ i ∈ range r, X ^ i) ^ 2 = M + 4 := by
-    have ha : X ^ r * X ^ (r - 1) = 2 ^ a := by
-      dsimp only [a]
-      rw [← pow_add, pow_mul]
+    have ha : X ^ r * X ^ (r - 1) = 2 ^ a := by rw [← pow_add, pow_mul]
     have hb : 4 * X ^ (r - 1) = 2 ^ b := by
-      dsimp only [b]
       rw [pow_add, pow_mul, show (2 : ℕ) ^ 2 = 4 by decide]
     rw [square_eq (by omega : 1 ≤ r) hx, product_eq hr, ha, hb]
-    change (X - 4) * 2 ^ a + 2 ^ b + 4 * (w + 1) = M + 4
-    dsimp only [M]
+    dsimp only [M, w]
     ring
   rw [block_size_eq, hsquare, add_mul, Nat.add_sub_assoc (by omega : j ≤ 4 * 2 ^ s)]
   refine (digits_add_le _ _).trans ?_
@@ -198,10 +194,19 @@ private theorem sum_digits_square_sub_le {j : ℕ} (hr : 3 ≤ r) (hj : j ≤ 2 
 
 /-- The two-block construction has positive deficiency, at least exponential in the
 length of one block and at most the number of inputs. The extra `s` bits are arbitrary. -/
-public theorem exists_deficiency_square (hr : 3 ≤ r) (s : ℕ) :
+public theorem exists_deficiency_square (hr : 2 ≤ r) (s : ℕ) :
     ∃ k : ℕ, k + (2 * r ^ 2 + s) =
       (2 ^ (r ^ 2) - ∑ i ∈ range r, 2 ^ (r * i + 1)) ^ 2 * 2 ^ s + 2 * r ∧
       2 ^ (r ^ 2) ≤ k ∧ k ≤ 2 ^ (2 * r ^ 2 + s) := by
+  rcases hr.eq_or_lt with rfl | hr
+  · have hA : 2 ^ (2 ^ 2) - ∑ i ∈ range 2, 2 ^ (2 * i + 1) = 6 := by decide
+    have hs : s + 1 ≤ 2 ^ s := Nat.lt_two_pow_self
+    have hpow : 2 ^ (2 * 2 ^ 2 + s) = 256 * 2 ^ s := by
+      rw [pow_add]
+      rfl
+    refine ⟨36 * 2 ^ s + 4 - (8 + s), ?_, by omega, by omega⟩
+    rw [hA]
+    omega
   let Y := 2 ^ (r ^ 2)
   let A := 2 ^ (r ^ 2) - ∑ i ∈ range r, 2 ^ (r * i + 1)
   have hsquare : 9 ≤ r ^ 2 := Nat.pow_le_pow_left hr 2
@@ -236,15 +241,19 @@ public theorem exists_deficiency_square (hr : 3 ≤ r) (s : ℕ) :
 /-- For two equal blocks with `s` extra coordinates, the deficiency equation fixes
 `k`. If the digit bound fits below the point count, Legendre's formula gives the
 corresponding upper bound on the maximum point count in an exact partition. -/
-public theorem factorial_le_of_square (hr : 3 ≤ r) (hs : 2 * r ^ 2 < 2 ^ s)
+public theorem factorial_le_of_square (hr : 0 < r) (hs : 2 * r ^ 2 < 2 ^ s)
     (hk : k + (2 * r ^ 2 + s) =
       (2 ^ (r ^ 2) - ∑ i ∈ range r, 2 ^ (r * i + 1)) ^ 2 * 2 ^ s + 2 * r)
     (hL : r + 2 * r * Nat.clog 2 (4 * r + 1) + 2 * r ≤ 2 * r ^ 2) :
     sInf {u : ℕ | 2 ^ k ∣ u.factorial} ≤ k + (r + 2 * r * Nat.clog 2 (4 * r + 1) + s) := by
+  have hc : 3 ≤ Nat.clog 2 (4 * r + 1) :=
+    (Nat.lt_clog_iff_pow_lt (by decide : 1 < 2)).mpr (by omega : 2 ^ 2 < 4 * r + 1)
+  have hr3 : 3 ≤ r := by
+    rcases (by omega : r = 1 ∨ r = 2 ∨ 3 ≤ r) with rfl | rfl | h <;> first | exact h | omega
   let L := r + 2 * r * Nat.clog 2 (4 * r + 1) + s
   let f := (2 ^ (r ^ 2) - ∑ i ∈ range r, 2 ^ (r * i + 1)) ^ 2 * 2 ^ s
   have hj : f - (k + L) ≤ 2 ^ s := by omega
-  have hd : (Nat.digits 2 (f - (f - (k + L)))).sum ≤ L := sum_digits_square_sub_le hr hj
+  have hd : (Nat.digits 2 (f - (f - (k + L)))).sum ≤ L := sum_digits_square_sub_le hr3 hj
   rw [Nat.sub_sub_self (by omega : k + L ≤ f)] at hd
   apply Nat.sInf_le
   change 2 ^ k ∣ (k + L).factorial

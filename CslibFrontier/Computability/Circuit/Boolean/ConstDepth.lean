@@ -32,6 +32,7 @@ convention does not matter.
 * `Cslib.Circuits.Boolean.DepthClass`: the languages decided by circuits over a basis of
   polynomially bounded size and depth `O(D n)`.
 * `Cslib.Circuits.Boolean.ConstDepth`: the case of constant depth.
+* `Cslib.Circuits.Boolean.ConstDepthAt`: constant-depth circuits of depth at most `d`.
 
 ## Main results
 
@@ -39,6 +40,7 @@ convention does not matter.
   embeds the classes.
 * `Cslib.Circuits.Boolean.DepthClass.subset_of_simulation`: so does a simulation of every operation
   in bounded size and depth.
+* `Cslib.Circuits.Boolean.iUnion_constDepthAt`: `⋃ d, ConstDepthAt I d = ConstDepth I`.
 
 ## References
 
@@ -125,5 +127,17 @@ theorem subset_of_simulation {J : Interpretation τ Bool} {b c : ℕ}
   DepthClass.subset_of_simulation h
 
 end ConstDepth
+
+/-- Languages decided at every input length by circuits over `I` of depth at most `d` and
+polynomially bounded gate count. -/
+def ConstDepthAt (I : Interpretation σ Bool) (d : ℕ) : Set (Language Bool) :=
+  {L | ∃ s : ℕ → ℕ, PolynomiallyBounded s ∧ ∀ n,
+    ∃ C : Circuit σ n 1, C.Computes I (single (L.slice n)) ∧ C.depth ≤ d ∧ C.size ≤ s n}
+
+/-- `⋃ d, ConstDepthAt I d = ConstDepth I`. -/
+theorem iUnion_constDepthAt (I : Interpretation σ Bool) :
+    (⋃ d, ConstDepthAt I d) = ConstDepth I := by
+  ext L
+  simp only [Set.mem_iUnion, ConstDepthAt, ConstDepth.mem_iff, Set.mem_ofPred_eq]
 
 end Cslib.Circuits.Boolean

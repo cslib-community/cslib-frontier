@@ -15,8 +15,8 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 # Runs after subtracting alternating powers of two
 
 In `binaryRuns_alternating` we subtract the sizes of disjoint cells of
-dimensions `r, r + 2, …, 3r - 2` from the size of a cube. Adding back at most
-`r` points only affects the lowest `r` bits. Above those bits, the base-four
+dimensions `r, r + 2, …, 3r - 2` from the size of a cube. Adding back fewer than
+`2^r` points only affects the lowest `r` bits. Above those bits, the base-four
 digits force at least `r` runs.
 -/
 
@@ -61,9 +61,9 @@ private theorem alternating_four {r n f : ℕ} (hn : 2 * r ≤ n)
       show (f / 4 + 1) / 2 = f / 4 / 2 by omega] at hk
     omega
 
-/-- Removing alternating powers from a cube and adding back at most `r`
+/-- Removing alternating powers from a cube and adding back fewer than `2^r`
 points leaves at least `r` runs of ones in the binary volume. -/
-theorem binaryRuns_alternating {r n f a : ℕ} (hn : 3 * r ≤ n) (ha : a ≤ r)
+theorem binaryRuns_alternating {r n f a : ℕ} (hn : 3 * r ≤ n) (ha : a < 2 ^ r)
     (hf : f + ∑ i ∈ range r, 2 ^ (r + 2 * i) = 2 ^ n + a) :
     r ≤ Nat.binaryRuns f := by
   have hs : (∑ i ∈ range r, 2 ^ (r + 2 * i)) = 2 ^ r * ∑ i ∈ range r, 4 ^ i := by
@@ -73,10 +73,9 @@ theorem binaryRuns_alternating {r n f a : ℕ} (hn : 3 * r ≤ n) (ha : a ≤ r)
   obtain ⟨m, hm⟩ := Nat.exists_eq_add_of_le (show r ≤ n by omega)
   rw [hs, hm, pow_add] at hf
   have hpos : 0 < 2 ^ r := Nat.pow_pos (by decide)
-  have ha' : a < 2 ^ r := ha.trans_lt Nat.lt_two_pow_self
   have hd : f / 2 ^ r + ∑ i ∈ range r, 4 ^ i = 2 ^ m := by
     rw [← Nat.add_mul_div_left _ _ hpos, hf, add_comm, Nat.add_mul_div_left _ _ hpos,
-      Nat.div_eq_of_lt ha', zero_add]
+      Nat.div_eq_of_lt ha, zero_add]
   exact (alternating_four (by omega) hd).1.trans (Nat.binaryRuns_div_pow_le f r)
 
 end Cslib.BitString.SubcubePartition

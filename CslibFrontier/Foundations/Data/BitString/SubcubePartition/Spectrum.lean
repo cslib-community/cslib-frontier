@@ -24,7 +24,7 @@ count by five. Splitting nonpoint cells fills the gaps up to the partition into 
 
 * `Cslib.BitString.SubcubePartition.IsPartition.exists_nonsingular_of_card_le` realizes every
   larger cardinality up to the volume of the cube.
-* `Cslib.BitString.SubcubePartition.exists_nonsingular` constructs a partition with `n + k` cells
+* `Cslib.BitString.SubcubePartition.exists_nonsingular`: constructs a partition with `n + k` cells
   in dimension `n` whenever `n + k ≤ 2 ^ n` and `n + 5 ≤ 4 * k`.
 -/
 

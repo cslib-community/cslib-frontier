@@ -19,6 +19,7 @@ import Mathlib.Data.Nat.Digits.Lemmas
 
 ## Main results
 
+* `Nat.sum_digits_eq_mod_add_div` splits off the least significant digit in any base.
 * `Nat.sum_digits_mul_pow` removes trailing zero digits.
 * `Nat.sum_digits_pow` evaluates the digit sum of a power of the base.
 * `Nat.sum_digits_sum_le` bounds the digit sum of a sum by the sum of the
@@ -32,6 +33,17 @@ namespace Nat
 open Finset
 
 variable {p : ℕ}
+
+/-- Splitting off the least significant digit decomposes the digit sum in any base. -/
+theorem sum_digits_eq_mod_add_div (p x : ℕ) :
+    (digits p x).sum = x % p + (digits p (x / p)).sum := by
+  match p with
+  | 0 => cases x <;> simp
+  | 1 => simp [Nat.mod_one]
+  | p + 2 =>
+    rcases eq_or_ne x 0 with rfl | hx
+    · simp
+    · rw [digits_def' (by omega) (pos_of_ne_zero hx), List.sum_cons]
 
 /-- Multiplying by a power of the base does not affect the digit sum. -/
 theorem sum_digits_mul_pow (hp : 0 < p) (x j : ℕ) :

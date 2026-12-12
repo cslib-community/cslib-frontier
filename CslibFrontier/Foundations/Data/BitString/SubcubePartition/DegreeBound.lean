@@ -149,10 +149,10 @@ theorem IsMinimalCover.degree_bound [Nonempty ι] (h : IsMinimalCover P) {a d : 
   have hm := (hg i).trans (degree_le_card P i)
   simpa using relative_bound h hd hm ha (fun j _ => hg j)
 
-/-- Some variable in a minimal cover has degree at most the deficiency plus one
-and the floor of its base-two logarithm. -/
+/-- Some variable in a minimal cover of deficiency at most `k` has degree at most
+`k + 1 + ⌊log₂ k⌋`. -/
 theorem IsMinimalCover.exists_degree_le_log [Nonempty ι] (h : IsMinimalCover P) {k : ℕ}
-    (hk : P.card = Fintype.card ι + k) : ∃ i, degree P i ≤ k + 1 + Nat.log 2 k := by
+    (hk : P.card ≤ Fintype.card ι + k) : ∃ i, degree P i ≤ k + 1 + Nat.log 2 k := by
   by_contra! hgt
   let a := Nat.log 2 k
   have hpow : k + 1 + a + 1 < 2 ^ (a + 1 + 1) := by
@@ -163,9 +163,9 @@ theorem IsMinimalCover.exists_degree_le_log [Nonempty ι] (h : IsMinimalCover P)
   have := h.degree_bound (by omega) hpow hgt
   omega
 
-/-- The degree bound caps the point count for every minimal cover. -/
+/-- The degree bound caps the point count for every minimal cover of deficiency at most `k`. -/
 theorem IsMinimalCover.pointCount_le_log [DecidableEq ι] (h : IsMinimalCover P) {k : ℕ}
-    (hk : P.card = Fintype.card ι + k) :
+    (hk : P.card ≤ Fintype.card ι + k) :
     pointCount P ≤ k + 1 + Nat.log 2 k := by
   cases isEmpty_or_nonempty ι with
   | inl he =>
