@@ -18,6 +18,7 @@ public import Mathlib.Data.Set.Card
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 
+import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ChebotarevDFT.PositiveChar
 import Mathlib.RingTheory.AdjoinRoot
 import Mathlib.Tactic.LinearCombination
@@ -139,7 +140,7 @@ theorem tao_prime_uncertainty {p : ℕ} [Fact p.Prime]
     have hle : B.card ≤ p := (Finset.card_le_univ B).trans_eq (ZMod.card p)
     omega
   have hAZ : A.card ≤ Z.card := by omega
-  let e : Fin p ≃ ZMod p := finEquivZMod p
+  let e : Fin p ≃ ZMod p := (ZMod.finEquiv p).toEquiv
   let cols : Finset (Fin p) := A.image e.symm
   let rows : Finset (Fin p) := Z.image e.symm
   have hcard_cr : cols.card ≤ rows.card := by
@@ -160,11 +161,13 @@ theorem tao_prime_uncertainty {p : ℕ} [Fact p.Prime]
       by_contra hne
       exact hzB (Finset.mem_filter.mpr ⟨Finset.mem_univ z, hne⟩)
     rw [← hdft0, Matrix.mulVec, dotProduct]
-    dsimp only [zmodDFT, v, e]
-    rw [← Equiv.sum_comp (finEquivZMod p)]
+    dsimp only [zmodDFT, v]
+    rw [← Equiv.sum_comp e]
     refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [finEquivZMod, Equiv.coe_fn_mk, Equiv.coe_fn_symm_mk]
-    rw [rootDFTMatrix_apply, ZMod.val_natCast_of_lt j.isLt, mul_comm z.val j.val, mul_comm (f _)]
+    change rootDFTMatrix K p ζ ((ZMod.finEquiv p).symm z) j * f (ZMod.finEquiv p j) =
+      f (ZMod.finEquiv p j) * ζ ^ ((ZMod.finEquiv p j).val * z.val)
+    rw [rootDFTMatrix_apply, ZMod.val_finEquiv, ZMod.val_finEquiv_symm, mul_comm z.val j.val,
+      mul_comm (f _)]
   have hv0 : v = 0 :=
     (isTotallyRegular_rootDFTMatrix_of_prime hp hζ).eq_zero_of_mulVec_eq_zero hcard_cr
       hv_supp hAv_zero
@@ -414,7 +417,7 @@ theorem exists_charTwo_rootDFTMatrix_seven_counterexample :
     have hm := map_natCast (AdjoinRoot.of P) 2
     rw [h2z, map_zero] at hm
     exact hm.symm
-  have hrchar : ringChar L = 2 := ringChar_eq_of_natCast_eq_zero_prime Nat.prime_two h2L
+  have hrchar : ringChar L = 2 := CharP.ringChar_of_prime_eq_zero Nat.prime_two h2L
   have hcharL : CharP L 2 := hrchar ▸ ringChar.charP L
   have hcardL : @Fintype.card L hfin = 8 := by
     rw [Fintype.ofEquiv_card, Fintype.card_fun, ZMod.card, Fintype.card_fin, hP_deg]

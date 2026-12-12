@@ -120,7 +120,7 @@ private theorem det_submatrix_rootDFTMatrix_of_compl {p k : ℕ}
     dsimp only [w]
     rw [Matrix.mulVec_mulVec, rootDFTMatrix_inv_mul hζ, Matrix.smul_mulVec, Matrix.one_mulVec]
   have hp_ne0 : (p : K) ≠ 0 := fun hp0 =>
-    ringChar_ne_of_isPrimitiveRoot_prime hp hζ (ringChar_eq_of_natCast_eq_zero_prime hp hp0)
+    ringChar_ne_of_isPrimitiveRoot_prime hp hζ (CharP.ringChar_of_prime_eq_zero hp hp0)
   have hw_ne0 : w ≠ 0 := by
     intro hw0
     rw [hw0, Matrix.mulVec_zero] at hinv_w
@@ -203,9 +203,19 @@ private theorem det_submatrix_rootDFTMatrix_prime_le_two {p k : ℕ}
         (((g 1).val : ℤ) - ((g 0).val : ℤ)).natAbs := by
       rw [← Int.natAbs_mul]
       exact Int.natCast_dvd.mp hdvd_z
+    have : NeZero p := ⟨hp.ne_zero⟩
+    have hfin_eq : ∀ {a b : Fin p},
+        p ∣ (((a.val : ℤ) - (b.val : ℤ)).natAbs) → a = b := fun {a b} h => by
+      have hz0 : ((((a.val : ℤ) - (b.val : ℤ)) : ℤ) : ZMod p) = 0 :=
+        (ZMod.intCast_zmod_eq_zero_iff_dvd _ p).mpr (Int.natCast_dvd.mpr h)
+      have hcast : (a.val : ZMod p) = (b.val : ZMod p) :=
+        sub_eq_zero.mp (by simpa only [Int.cast_sub, Int.cast_natCast] using hz0)
+      have hval := congrArg ZMod.val hcast
+      rw [ZMod.val_natCast_of_lt a.isLt, ZMod.val_natCast_of_lt b.isLt] at hval
+      exact Fin.ext hval
     rcases hp.dvd_or_dvd hdvd_nat with hfd | hgd
-    · exact one_ne_zero (hf (fin_eq_of_dvd_sub (Int.natCast_dvd.mpr hfd)))
-    · exact one_ne_zero (hg (fin_eq_of_dvd_sub (Int.natCast_dvd.mpr hgd)))
+    · exact one_ne_zero (hf (hfin_eq hfd))
+    · exact one_ne_zero (hg (hfin_eq hgd))
 
 /-- Border minors (`k ≤ 2` or `p - 2 ≤ k`) of prime `rootDFTMatrix K p ζ` are nonsingular over
 every field `K` of arbitrary characteristic. -/
@@ -289,11 +299,11 @@ private theorem classify_inj_fin3_zmod7 (x : Fin 3 → ZMod 7) (hx : Function.In
   have ht1 : t ≠ 1 := fun h1 =>
     hx.ne (by decide : (2 : Fin 3) ≠ 1) (by simpa [h1, ← hx1] using hx2)
   let σ12 : Equiv.Perm (Fin 3) := Equiv.swap 1 2
-  have hσ12 : σ12 0 = 0 ∧ σ12 1 = 2 ∧ σ12 2 = 1 := by decide
+  obtain ⟨hσ12_0, hσ12_1, hσ12_2⟩ : σ12 0 = 0 ∧ σ12 1 = 2 ∧ σ12 2 = 1 := by decide
   let σ01 : Equiv.Perm (Fin 3) := Equiv.swap 0 1
-  have hσ01 : σ01 0 = 1 ∧ σ01 1 = 0 ∧ σ01 2 = 2 := by decide
+  obtain ⟨hσ01_0, hσ01_1, hσ01_2⟩ : σ01 0 = 1 ∧ σ01 1 = 0 ∧ σ01 2 = 2 := by decide
   let σ6 : Equiv.Perm (Fin 3) := Equiv.swap 0 1 * Equiv.swap 0 2
-  have hσ6 : σ6 0 = 2 ∧ σ6 1 = 0 ∧ σ6 2 = 1 := by decide
+  obtain ⟨hσ6_0, hσ6_1, hσ6_2⟩ : σ6 0 = 2 ∧ σ6 1 = 0 ∧ σ6 2 = 1 := by decide
   have h124_2 : (![1, 2, 4] (2 : Fin 3) : ZMod 7) = 4 := rfl
   clear_value u t
   -- Classify by `t ∈ ZMod 7 \ {0, 1}` into arithmetic progressions or `{1, 2, 4}` translates.
@@ -315,27 +325,27 @@ private theorem classify_inj_fin3_zmod7 (x : Fin 3 → ZMod 7) (hx : Function.In
   · left
     refine ⟨x 0, 4 * u, σ12, mul_ne_zero h4_ne0 hu0, fun r => ?_⟩
     rcases hr r with rfl | rfl | rfl
-    · simp [hσ12.1]
-    · simp [hσ12.2.1, hx2]
-    · simp only [hσ12.2.2, hx1, Fin.val_two, Nat.cast_ofNat]
+    · simp [hσ12_0]
+    · simp [hσ12_1, hx2]
+    · simp only [hσ12_2, hx1, Fin.val_two, Nat.cast_ofNat]
       linear_combination -u * h7z
   · right
     refine ⟨x 0 + 2 * u, -u, σ01, neg_ne_zero.mpr hu0, fun r => ?_⟩
     rcases hr r with rfl | rfl | rfl
-    · simp only [hσ01.1, Matrix.cons_val_zero, hx1]
+    · simp only [hσ01_0, Matrix.cons_val_zero, hx1]
       ring
-    · simp only [hσ01.2.1, Matrix.cons_val_one, Matrix.cons_val_zero]
+    · simp only [hσ01_1, Matrix.cons_val_one, Matrix.cons_val_zero]
       ring
-    · rw [hσ01.2.2, h124_2, hx2]
+    · rw [hσ01_2, h124_2, hx2]
       linear_combination u * h7z
   · left
     refine ⟨x 0 - u, u, σ6, hu0, fun r => ?_⟩
     rcases hr r with rfl | rfl | rfl
-    · simp only [hσ6.1, hx2, Fin.val_zero, Nat.cast_zero, zero_mul, add_zero]
+    · simp only [hσ6_0, hx2, Fin.val_zero, Nat.cast_zero, zero_mul, add_zero]
       linear_combination u * h7z
-    · simp only [hσ6.2.1, Fin.val_one, Nat.cast_one, one_mul]
+    · simp only [hσ6_1, Fin.val_one, Nat.cast_one, one_mul]
       ring
-    · simp only [hσ6.2.2, hx1, Fin.val_two, Nat.cast_ofNat]
+    · simp only [hσ6_2, hx1, Fin.val_two, Nat.cast_ofNat]
       ring
 
 variable {K : Type*} [Field K]
@@ -346,9 +356,9 @@ private theorem det_fano_ne_zero {ω : K} (hω : IsPrimitiveRoot ω 7)
       powModSeven ω ((![1, 2, 4] r : ZMod 7) * (![1, 2, 4] c : ZMod 7))).det ≠ 0 := by
   have hchar7 : ringChar K ≠ 7 := ringChar_ne_of_isPrimitiveRoot_prime Nat.prime_seven hω
   have h2_ne0 : (2 : K) ≠ 0 := fun h0 =>
-    hchar2 (ringChar_eq_of_natCast_eq_zero_prime Nat.prime_two h0)
+    hchar2 (CharP.ringChar_of_prime_eq_zero Nat.prime_two h0)
   have h7_ne0 : (7 : K) ≠ 0 := fun h0 =>
-    hchar7 (ringChar_eq_of_natCast_eq_zero_prime Nat.prime_seven h0)
+    hchar7 (CharP.ringChar_of_prime_eq_zero Nat.prime_seven h0)
   have hω7 : ω ^ 7 = 1 := hω.pow_eq_one
   have hgeom : 1 + ω + ω ^ 2 + ω ^ 3 + ω ^ 4 + ω ^ 5 + ω ^ 6 = 0 := geom_sum_seven_eq_zero hω
   let M : Matrix (Fin 3) (Fin 3) K :=
@@ -415,14 +425,17 @@ private theorem det_submatrix_seven_three_ne_zero {ω : K}
     ((rootDFTMatrix K 7 ω).submatrix f g).det ≠ 0 := by
   have : Fact (Nat.Prime 7) := ⟨Nat.prime_seven⟩
   have hω0 : ω ≠ 0 := hω.ne_zero Nat.prime_seven.ne_zero
-  let x : Fin 3 → ZMod 7 := fun r => finEquivZMod 7 (f r)
-  let y : Fin 3 → ZMod 7 := fun c => finEquivZMod 7 (g c)
-  have hx : Function.Injective x := (finEquivZMod 7).injective.comp hf
-  have hy : Function.Injective y := (finEquivZMod 7).injective.comp hg
+  let x : Fin 3 → ZMod 7 := fun r => (ZMod.finEquiv 7).toEquiv (f r)
+  let y : Fin 3 → ZMod 7 := fun c => (ZMod.finEquiv 7).toEquiv (g c)
+  have hx : Function.Injective x := (ZMod.finEquiv 7).toEquiv.injective.comp hf
+  have hy : Function.Injective y := (ZMod.finEquiv 7).toEquiv.injective.comp hg
   have hmat : (rootDFTMatrix K 7 ω).submatrix f g =
       Matrix.of fun r c : Fin 3 => powModSeven ω (x r * y c) := by
     ext r c
-    simp [powModSeven_eq_pow hω.pow_eq_one ((f r).val * (g c).val), x, y, finEquivZMod]
+    have hxy : (((f r).val * (g c).val : ℕ) : ZMod 7) = x r * y c := by
+      rw [Nat.cast_mul]
+      exact congrArg₂ (· * ·) (ZMod.natCast_zmod_val (x r)) (ZMod.natCast_zmod_val (y c))
+    simp [powModSeven_eq_pow hω.pow_eq_one ((f r).val * (g c).val), hxy]
   rw [hmat]
   -- If either rows or columns form an arithmetic progression, Vandermonde finishes immediately.
   rcases classify_inj_fin3_zmod7 x hx with ⟨a, d, σ, hd, hxσ⟩ | ⟨a, s, σ₁, hs, hxσ⟩

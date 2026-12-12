@@ -20,9 +20,11 @@ public import Mathlib.Order.Interval.Finset.Fin
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Algebra.Field.GeomSum
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Data.Nat.Choose.Dvd
 import Mathlib.RingTheory.Polynomial.GaussLemma
+import Mathlib.RingTheory.Polynomial.Pochhammer
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
@@ -98,28 +100,6 @@ variable {R : Type*} [CommRing R]
 @[simp] theorem rootDFTMatrix_apply (n : ℕ) (ζ : R) (i j : Fin n) :
     rootDFTMatrix R n ζ i j = ζ ^ (i.val * j.val) := rfl
 
-/-- The canonical equivalence `Fin n ≃ ZMod n` for `NeZero n`. -/
-@[expose] def finEquivZMod (n : ℕ) [NeZero n] : Fin n ≃ ZMod n where
-  toFun := fun i => (i.val : ZMod n)
-  invFun := fun x => ⟨x.val, x.val_lt⟩
-  left_inv := fun i => Fin.ext (ZMod.val_natCast_of_lt i.isLt)
-  right_inv := fun x => ZMod.natCast_zmod_val x
-
-/-- Two elements of `Fin p` whose values are congruent modulo `p` are equal. -/
-theorem fin_eq_of_dvd_sub {p : ℕ} {a b : Fin p}
-    (h : (p : ℤ) ∣ ((a.val : ℤ) - (b.val : ℤ))) : a = b := by
-  obtain ⟨q, hq⟩ := h
-  have ha : (a.val : ℤ) < p := Int.ofNat_lt.mpr a.isLt
-  have hb : (b.val : ℤ) < p := Int.ofNat_lt.mpr b.isLt
-  have hp0 : (0 : ℤ) ≤ p := Int.natCast_nonneg p
-  refine Fin.ext ?_
-  rcases lt_trichotomy q 0 with hqn | rfl | hqp
-  · have hmul : (p : ℤ) * q ≤ (p : ℤ) * (-1) := mul_le_mul_of_nonneg_left (by omega) hp0
-    omega
-  · omega
-  · have hmul : (p : ℤ) * 1 ≤ (p : ℤ) * q := mul_le_mul_of_nonneg_left (by omega) hp0
-    omega
-
 /-- A monic polynomial of positive degree over an integral domain is irreducible if it admits no
 factorization into two positive-degree polynomials. -/
 theorem irreducible_of_monic_no_nontrivial_factor [IsDomain R]
@@ -174,15 +154,6 @@ theorem isTotallyRegular_rootDFTMatrix_one [Nontrivial R] (ζ : R) :
   · rw [Matrix.det_unique]
     simp [Fin.eq_zero (f 0), Fin.eq_zero (g 0)]
 
-private theorem injective_fin_two {α : Type*} {x y : α} (h : x ≠ y) :
-    Function.Injective ![x, y] := by
-  intro i j hij
-  fin_cases i <;> fin_cases j
-  · rfl
-  · exact absurd hij h
-  · exact absurd hij.symm h
-  · rfl
-
 /-- Over any commutative ring, `rootDFTMatrix R (a * b) ζ` (`2 ≤ a, b`, `ζ ^ (a * b) = 1`) has an
 explicit singular `2 × 2` minor on rows `{0, a}` and columns `{0, b}`. -/
 theorem not_isTotallyRegular_rootDFTMatrix_of_mul
@@ -194,12 +165,24 @@ theorem not_isTotallyRegular_rootDFTMatrix_of_mul
   have hb_lt : b < a * b := by nlinarith only [ha, hb]
   let f : Fin 2 → Fin (a * b) := ![⟨0, hab_pos⟩, ⟨a, ha_lt⟩]
   let g : Fin 2 → Fin (a * b) := ![⟨0, hab_pos⟩, ⟨b, hb_lt⟩]
-  have hf : Function.Injective f := injective_fin_two fun h => by
-    have hv : 0 = a := congrArg Fin.val h
-    omega
-  have hg : Function.Injective g := injective_fin_two fun h => by
-    have hv : 0 = b := congrArg Fin.val h
-    omega
+  have hf : Function.Injective f := by
+    intro i j hij
+    fin_cases i <;> fin_cases j
+    · rfl
+    · have hv : 0 = a := congrArg Fin.val hij
+      omega
+    · have hv : a = 0 := congrArg Fin.val hij
+      omega
+    · rfl
+  have hg : Function.Injective g := by
+    intro i j hij
+    fin_cases i <;> fin_cases j
+    · rfl
+    · have hv : 0 = b := congrArg Fin.val hij
+      omega
+    · have hv : b = 0 := congrArg Fin.val hij
+      omega
+    · rfl
   refine hreg 2 f g hf hg ?_
   rw [Matrix.det_fin_two]
   simp [f, g, hζ]
@@ -236,21 +219,6 @@ theorem ringChar_ne_of_isPrimitiveRoot_prime {p : ℕ} (hp : p.Prime)
   have hsub0 : (ζ - 1) ^ (m + 1) = 0 := by linear_combination -hexp
   exact hζ.sub_one_ne_zero hp.one_lt (eq_zero_of_pow_eq_zero hsub0)
 
-/-- If `(p : K) = 0` for a prime `p` in a field `K`, then `ringChar K = p`. -/
-theorem ringChar_eq_of_natCast_eq_zero_prime {p : ℕ} (hp : p.Prime)
-    (h0 : (p : K) = 0) : ringChar K = p :=
-  (Nat.dvd_prime hp).mp (ringChar.dvd h0) |>.resolve_left fun h1 =>
-    one_ne_zero (α := K) (by
-      have hc1 := ringChar.Nat.cast_ringChar (R := K)
-      rwa [h1, Nat.cast_one] at hc1)
-
-/-- Geometric sum of a nontrivial `N`-th root of unity vanishes. -/
-theorem geom_sum_eq_zero_of_pow_eq_one {N : ℕ} {ω : K}
-    (h1 : ω ^ N = 1) (hne : ω ≠ 1) : ∑ m ∈ Finset.range N, ω ^ m = 0 := by
-  have hmul0 : (ω - 1) * ∑ s ∈ Finset.range N, ω ^ s = 0 := by
-    rw [mul_geom_sum, h1, sub_self]
-  exact (mul_eq_zero.mp hmul0).resolve_left (sub_ne_zero.mpr hne)
-
 /-- Character orthogonality for powers of a primitive `m`-th root of unity `ω`. -/
 theorem sum_pow_inv_mul_pow_eq {m : ℕ} {ω : K}
     (hω : IsPrimitiveRoot ω m) {a b : ℕ} (ha : a < m) (hb : b < m) :
@@ -277,44 +245,11 @@ theorem sum_pow_inv_mul_pow_eq {m : ℕ} {ω : K}
               rw [← mul_assoc, ← mul_pow, mul_inv_cancel₀ hω0, one_pow, one_mul]
           _ = ω ^ a := by rw [h1, mul_one]
       exact hab (hω.pow_inj hb ha heq).symm
-    rw [Fin.sum_univ_eq_sum_range (fun s => η ^ s) m]
-    exact geom_sum_eq_zero_of_pow_eq_one hηm hη_ne1
+    rw [Fin.sum_univ_eq_sum_range (fun s => η ^ s) m, geom_sum_eq hη_ne1, hηm, sub_self, zero_div]
 
 end FieldRoots
 
 section ShiftedValuation
-
-private theorem poly_sum_coeff {ι : Type*} (s : Finset ι) (f : ι → Polynomial ℤ) (n : ℕ) :
-    (∑ x ∈ s, f x).coeff n = ∑ x ∈ s, (f x).coeff n := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha, Polynomial.coeff_add, ih, Finset.sum_insert ha]
-
-private theorem coeff_one_add_X_pow (N r : ℕ) :
-    ((1 + Polynomial.X : Polynomial ℤ) ^ N).coeff r = (N.choose r : ℤ) := by
-  rw [add_comm (1 : Polynomial ℤ) Polynomial.X, add_pow, poly_sum_coeff]
-  have hterm : ∀ b : ℕ, (Polynomial.X ^ b * (1 : Polynomial ℤ) ^ (N - b) *
-      (N.choose b : Polynomial ℤ)).coeff r =
-      (N.choose b : ℤ) * (if r = b then 1 else 0) := fun b => by
-    rw [one_pow, mul_one, mul_comm, ← Polynomial.C_eq_natCast, Polynomial.coeff_C_mul,
-      Polynomial.coeff_X_pow]
-  simp_rw [hterm]
-  by_cases hr : r ≤ N
-  · rw [Finset.sum_eq_single r]
-    · simp
-    · intro b _ hbr
-      simp [hbr.symm]
-    · intro hr'
-      exact absurd (Finset.mem_range.mpr (Nat.lt_succ_of_le hr)) hr'
-  · push Not at hr
-    rw [Nat.choose_eq_zero_of_lt hr, Nat.cast_zero]
-    refine Finset.sum_eq_zero fun b hb => ?_
-    have hbr : r ≠ b := by
-      have hbn : b < N + 1 := Finset.mem_range.mp hb
-      omega
-    simp [hbr]
 
 private theorem coeff_prod_fin {k : ℕ} (g : Fin k → Polynomial ℤ) (m : ℕ) :
     (∏ a : Fin k, g a).coeff m =
@@ -384,75 +319,6 @@ private theorem coeff_prod_fin {k : ℕ} (g : Fin k → Polynomial ℤ) (m : ℕ
         simp only [Fin.cons_zero, Fin.cons_succ]
         omega
 
-private noncomputable def descPoly (d : ℕ) : Polynomial ℤ :=
-  ∏ t ∈ Finset.range d, (Polynomial.X - Polynomial.C (t : ℤ))
-
-private theorem descPoly_monic (d : ℕ) : (descPoly d).Monic :=
-  Polynomial.monic_prod_of_monic _ _ fun t _ => Polynomial.monic_X_sub_C (t : ℤ)
-
-private theorem descPoly_natDegree (d : ℕ) : (descPoly d).natDegree = d := by
-  induction d with
-  | zero => simp [descPoly]
-  | succ d ih =>
-    rw [descPoly, Finset.prod_range_succ, ← descPoly,
-      (descPoly_monic d).natDegree_mul (Polynomial.monic_X_sub_C (d : ℤ)),
-      ih, Polynomial.natDegree_X_sub_C]
-
-private theorem descPoly_eval_nat (d N : ℕ) :
-    (descPoly d).eval (N : ℤ) = (d.factorial : ℤ) * (N.choose d : ℤ) := by
-  induction d with
-  | zero => simp [descPoly]
-  | succ d ih =>
-    rw [descPoly, Finset.prod_range_succ, Polynomial.eval_mul, ← descPoly, ih,
-      Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C]
-    by_cases hN : d ≤ N
-    · have hdesc1 := Nat.descFactorial_eq_factorial_mul_choose N d
-      have hdesc2 := Nat.descFactorial_eq_factorial_mul_choose N (d + 1)
-      have hsucc := Nat.descFactorial_succ N d
-      have hcast : (N : ℤ) - (d : ℤ) = ((N - d : ℕ) : ℤ) := (Int.ofNat_sub hN).symm
-      rw [hcast]
-      have hnat : (d + 1).factorial * N.choose (d + 1) = (N - d) * (d.factorial * N.choose d) := by
-        rw [← hdesc2, ← hdesc1, hsucc]
-      have hcomm : d.factorial * N.choose d * (N - d) = (d + 1).factorial * N.choose (d + 1) := by
-        rw [hnat]
-        ring
-      exact_mod_cast hcomm
-    · push Not at hN
-      have hc1 : N.choose d = 0 := Nat.choose_eq_zero_of_lt hN
-      have hc2 : N.choose (d + 1) = 0 := Nat.choose_eq_zero_of_lt (by omega)
-      simp [hc1, hc2]
-
-private theorem prod_fin_sum {k : ℕ} (t : Fin k → Finset ℕ) (c : Fin k → ℕ → ℤ) :
-    (∏ b : Fin k, ∑ s ∈ t b, c b s) =
-      ∑ s ∈ Fintype.piFinset t, ∏ a : Fin k, c a (s a) := by
-  induction k with
-  | zero =>
-    have huniq : Fintype.piFinset t = {Fin.elim0} := by
-      ext r
-      simp only [Fintype.mem_piFinset, Finset.mem_singleton]
-      exact ⟨fun _ => funext fun a => Fin.elim0 a, fun _ a => Fin.elim0 a⟩
-    rw [huniq, Finset.sum_singleton]
-    simp
-  | succ k ih =>
-    rw [Fin.prod_univ_succ, ih (fun i => t i.succ) (fun i => c i.succ), Finset.sum_mul]
-    simp_rw [Finset.mul_sum]
-    symm
-    refine (Finset.sum_fiberwise_of_maps_to (g := fun s => s 0) (t := t 0)
-      (fun s hs => Fintype.mem_piFinset.mp hs 0) _).symm.trans ?_
-    refine Finset.sum_congr rfl fun s0 hs0 => ?_
-    refine Finset.sum_bij
-      (fun s _ => fun i => s i.succ)
-      (fun s hs => Fintype.mem_piFinset.mpr fun i =>
-        Fintype.mem_piFinset.mp (Finset.mem_filter.mp hs).left i.succ)
-      (fun s₁ hs₁ s₂ hs₂ h => ?_)
-      (fun r hr => ⟨Fin.cons s0 r, Finset.mem_filter.mpr ⟨Fintype.mem_piFinset.mpr fun a =>
-        Fin.cases hs0 (fun i => Fintype.mem_piFinset.mp hr i) a, rfl⟩, funext fun _ => rfl⟩)
-      (fun s hs => by rw [Fin.prod_univ_succ, (Finset.mem_filter.mp hs).right])
-    rcases Finset.mem_filter.mp hs₁ with ⟨_, hs1_0⟩
-    rcases Finset.mem_filter.mp hs₂ with ⟨_, hs2_0⟩
-    ext a
-    exact Fin.cases (hs1_0.trans hs2_0.symm) (fun i => congrFun h i) a
-
 private theorem det_sum_rows {k : ℕ} (t : Fin k → Finset ℕ) (c : Fin k → ℕ → Fin k → ℤ) :
     (Matrix.of fun a b : Fin k => ∑ s ∈ t a, c a s b).det =
       ∑ s ∈ Fintype.piFinset t, (Matrix.of fun a b : Fin k => c a (s a) b).det := by
@@ -461,53 +327,39 @@ private theorem det_sum_rows {k : ℕ} (t : Fin k → Finset ℕ) (c : Fin k →
       (∏ b : Fin k, (Matrix.of fun a b' : Fin k => ∑ s ∈ t a, c a s b')ᵀ (σ b) b) =
         ∑ s ∈ Fintype.piFinset t, ∏ a : Fin k, c a (s a) (σ a) := fun σ => by
     simpa only [Matrix.transpose_apply, Matrix.of_apply] using
-      prod_fin_sum t (fun b s => c b s (σ b))
+      Finset.prod_univ_sum t (fun b s => c b s (σ b))
   simp_rw [hrow, Finset.smul_sum]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun s _ => ?_
   rw [← Matrix.det_transpose (Matrix.of fun a b : Fin k => c a (s a) b), Matrix.det_apply]
   rfl
 
-private theorem sum_fin_val (k : ℕ) : ∑ t : Fin k, t.val = k.choose 2 := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [Fin.sum_univ_castSucc]
-    simp only [Fin.val_castSucc, Fin.val_last]
-    have hch : (k + 1).choose 2 = k + k.choose 2 := by
-      change (k + 1).choose (1 + 1) = k + k.choose (1 + 1)
-      rw [Nat.choose_succ_succ k 1, Nat.choose_one_right]
-    omega
-
-private theorem strictMono_fin_le {k : ℕ} {f : Fin k → ℕ} (hf : StrictMono f) :
-    ∀ t : Fin k, t.val ≤ f t := by
-  intro ⟨n, hn⟩
-  induction n with
-  | zero => exact Nat.zero_le _
-  | succ n ih =>
-    have hprev : n ≤ f ⟨n, Nat.lt_of_succ_lt hn⟩ := ih (Nat.lt_of_succ_lt hn)
-    have hlt : f ⟨n, Nat.lt_of_succ_lt hn⟩ < f ⟨n + 1, hn⟩ :=
-      hf (Fin.mk_lt_mk.mpr (Nat.lt_succ_self n))
-    exact Nat.succ_le_of_lt (lt_of_le_of_lt hprev hlt)
-
 private theorem choose_two_le_sum_of_injective {k : ℕ} {s : Fin k → ℕ}
     (hs : Function.Injective s) :
     k.choose 2 ≤ ∑ a : Fin k, s a ∧
       (∑ a : Fin k, s a = k.choose 2 →
         ∃ π : Equiv.Perm (Fin k), ∀ a : Fin k, s a = (π a).val) := by
+  have hsum_fin : ∑ t : Fin k, t.val = k.choose 2 := by
+    rw [Fin.sum_univ_eq_sum_range (fun t : ℕ => t) k, Finset.sum_range_id, Nat.choose_two_right]
   let τ : Equiv.Perm (Fin k) := Tuple.sort s
   have hmono : Monotone (s ∘ τ) := Tuple.monotone_sort s
   have hinj : Function.Injective (s ∘ τ) := hs.comp τ.injective
   have hstrict : StrictMono (s ∘ τ) := hmono.strictMono_of_injective hinj
-  have hpt : ∀ t : Fin k, t.val ≤ s (τ t) := strictMono_fin_le hstrict
+  have hpt : ∀ t : Fin k, t.val ≤ s (τ t) := by
+    intro ⟨n, hn⟩
+    induction n with
+    | zero => exact Nat.zero_le _
+    | succ n ih =>
+      exact Nat.succ_le_of_lt (lt_of_le_of_lt (ih (Nat.lt_of_succ_lt hn))
+        (hstrict (Fin.mk_lt_mk.mpr (Nat.lt_succ_self n))))
   have hsum_eq : ∑ t : Fin k, s (τ t) = ∑ a : Fin k, s a := Equiv.sum_comp τ s
   have hle : k.choose 2 ≤ ∑ a : Fin k, s a := by
-    rw [← sum_fin_val k, ← hsum_eq]
+    rw [← hsum_fin, ← hsum_eq]
     exact Finset.sum_le_sum fun t _ => hpt t
   refine ⟨hle, fun heq => ⟨τ.symm, fun a => ?_⟩⟩
   have hall : ∀ t ∈ (Finset.univ : Finset (Fin k)), t.val = s (τ t) :=
     (Finset.sum_eq_sum_iff_of_le fun t _ => hpt t).mp
-      ((sum_fin_val k).trans (heq.symm.trans hsum_eq.symm))
+      (hsum_fin.trans (heq.symm.trans hsum_eq.symm))
   have hτ : (τ.symm a).val = s (τ (τ.symm a)) := hall (τ.symm a) (Finset.mem_univ _)
   rw [Equiv.apply_symm_apply] at hτ
   exact hτ.symm
@@ -516,7 +368,7 @@ private theorem factorial_mul_det_choose_eq {k : ℕ} (u v r : Fin k → ℕ) :
     (∏ a : Fin k, ((r a).factorial : ℤ)) *
         (Matrix.of fun a b : Fin k => (((u a * v b).choose (r a) : ℕ) : ℤ)).det =
       ∑ s ∈ Fintype.piFinset (fun a : Fin k => Finset.range (r a + 1)),
-        (∏ a : Fin k, (descPoly (r a)).coeff (s a) * (u a : ℤ) ^ (s a)) *
+        (∏ a : Fin k, (descPochhammer ℤ (r a)).coeff (s a) * (u a : ℤ) ^ (s a)) *
           (Matrix.of fun a b : Fin k => (v b : ℤ) ^ (s a)).det := by
   have hcol := Matrix.det_mul_column (fun a : Fin k => ((r a).factorial : ℤ))
     (Matrix.of fun a b : Fin k => (((u a * v b).choose (r a) : ℕ) : ℤ))
@@ -525,17 +377,21 @@ private theorem factorial_mul_det_choose_eq {k : ℕ} (u v r : Fin k → ℕ) :
       ((r a).factorial : ℤ) * (Matrix.of fun a' b' : Fin k =>
         (((u a' * v b').choose (r a') : ℕ) : ℤ)) a b) =
       Matrix.of fun a b : Fin k => ∑ s ∈ Finset.range (r a + 1),
-        ((descPoly (r a)).coeff s * (u a : ℤ) ^ s) * (v b : ℤ) ^ s := by
+        ((descPochhammer ℤ (r a)).coeff s * (u a : ℤ) ^ s) * (v b : ℤ) ^ s := by
     ext a b
-    simp only [Matrix.of_apply, ← descPoly_eval_nat (r a) (u a * v b)]
-    rw [Polynomial.eval_eq_sum_range' (Nat.lt_succ_of_le (descPoly_natDegree (r a)).le)]
+    have heval : (descPochhammer ℤ (r a)).eval ((u a * v b : ℕ) : ℤ) =
+        ((r a).factorial : ℤ) * (((u a * v b).choose (r a) : ℕ) : ℤ) := by
+      rw [descPochhammer_eval_eq_descFactorial, Nat.descFactorial_eq_factorial_mul_choose,
+        Nat.cast_mul]
+    simp only [Matrix.of_apply, ← heval]
+    rw [Polynomial.eval_eq_sum_range' (Nat.lt_succ_of_le (descPochhammer_natDegree ℤ (r a)).le)]
     refine Finset.sum_congr rfl fun s _ => ?_
     push_cast
     ring
   rw [hentry, det_sum_rows]
   refine Finset.sum_congr rfl fun s _ => ?_
   exact Matrix.det_mul_column
-    (fun a : Fin k => (descPoly (r a)).coeff (s a) * (u a : ℤ) ^ (s a))
+    (fun a : Fin k => (descPochhammer ℤ (r a)).coeff (s a) * (u a : ℤ) ^ (s a))
     (Matrix.of fun a b : Fin k => (v b : ℤ) ^ (s a))
 
 private theorem det_pow_eq_zero_of_le_choose_two {k : ℕ} (v : Fin k → ℕ) {r s : Fin k → ℕ}
@@ -587,6 +443,8 @@ theorem chebotarev_shifted_det_valuation {k : ℕ} (u v : Fin k → ℕ) :
         (∏ a : Fin k, ∏ b ∈ Finset.Ioi a, ((u b : ℤ) - (u a : ℤ))) *
           (∏ a : Fin k, ∏ b ∈ Finset.Ioi a, ((v b : ℤ) - (v a : ℤ))) := by
   -- Express each coefficient of `shiftedDFTDetPoly u v` as a sum of binomial-entry determinants.
+  have hsum_fin : ∑ t : Fin k, t.val = k.choose 2 := by
+    rw [Fin.sum_univ_eq_sum_range (fun t : ℕ => t) k, Finset.sum_range_id, Nat.choose_two_right]
   have hF_coeff : ∀ m : ℕ, (shiftedDFTDetPoly u v).coeff m =
       ∑ r ∈ (Fintype.piFinset fun _ : Fin k => Finset.range (m + 1)).filter
         (fun r => ∑ a : Fin k, r a = m),
@@ -594,7 +452,7 @@ theorem chebotarev_shifted_det_valuation {k : ℕ} (u v : Fin k → ℕ) :
     intro m
     have hFt : shiftedDFTDetPoly u v = (Matrix.of fun a b : Fin k =>
         (1 + Polynomial.X : Polynomial ℤ) ^ (u a * v b))ᵀ.det := (Matrix.det_transpose _).symm
-    rw [hFt, Matrix.det_apply, poly_sum_coeff]
+    rw [hFt, Matrix.det_apply, Polynomial.finsetSum_coeff]
     have hterm : ∀ σ : Equiv.Perm (Fin k),
         (Equiv.Perm.sign σ • ∏ b : Fin k,
           (Matrix.of fun a b' : Fin k =>
@@ -609,7 +467,8 @@ theorem chebotarev_shifted_det_valuation {k : ℕ} (u v : Fin k → ℕ) :
       rw [Units.smul_def, zsmul_eq_mul]
       congr 1
       refine Finset.prod_congr rfl fun a _ => ?_
-      simp [coeff_one_add_X_pow]
+      simp only [Matrix.transpose_apply, Matrix.of_apply]
+      rw [add_comm (1 : Polynomial ℤ) Polynomial.X, Polynomial.coeff_X_add_one_pow]
     simp_rw [hterm]
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun r _ => ?_
@@ -624,7 +483,7 @@ theorem chebotarev_shifted_det_valuation {k : ℕ} (u v : Fin k → ℕ) :
     exact det_choose_eq_zero_of_not_perm u v r (hr_sum ▸ hm.le) fun ⟨π, hπ⟩ => by
       have hsum_eq : ∑ a : Fin k, r a = k.choose 2 := by
         rw [hπ]
-        exact (Equiv.sum_comp π Fin.val).trans (sum_fin_val k)
+        exact (Equiv.sum_comp π Fin.val).trans hsum_fin
       omega
   · -- At degree `k.choose 2`, only permutations survive, yielding the Vandermonde product.
     rw [hF_coeff (k.choose 2), Finset.mul_sum]
@@ -647,7 +506,7 @@ theorem chebotarev_shifted_det_valuation {k : ℕ} (u v : Fin k → ℕ) :
     have hemb_mem : ∀ π : Equiv.Perm (Fin k), emb π ∈ R := fun π =>
       Finset.mem_filter.mpr ⟨Fintype.mem_piFinset.mpr fun a =>
         Finset.mem_range.mpr (hval_lt (π a)),
-        (Equiv.sum_comp π Fin.val).trans (sum_fin_val k)⟩
+        (Equiv.sum_comp π Fin.val).trans hsum_fin⟩
     have hsum_img : ∑ r ∈ R, (∏ t : Fin k, (t.val.factorial : ℤ)) *
           (Matrix.of fun a b : Fin k => (((u a * v b).choose (r a) : ℕ) : ℤ)).det =
         ∑ π : Equiv.Perm (Fin k), (∏ a : Fin k, ((π a).val.factorial : ℤ)) *
@@ -672,9 +531,10 @@ theorem chebotarev_shifted_det_valuation {k : ℕ} (u v : Fin k → ℕ) :
           (Matrix.vandermonde fun b : Fin k => (v b : ℤ)).det := by
       intro π
       rw [factorial_mul_det_choose_eq u v (emb π), Finset.sum_eq_single (emb π)]
-      · have hmon : ∀ a : Fin k, (descPoly (π a).val).coeff (π a).val = 1 := fun a => by
-          have hd := descPoly_natDegree (π a).val
-          have hm : (descPoly (π a).val).leadingCoeff = 1 := descPoly_monic (π a).val
+      · have hmon : ∀ a : Fin k, (descPochhammer ℤ (π a).val).coeff (π a).val = 1 := fun a => by
+          have hd := descPochhammer_natDegree ℤ (π a).val
+          have hm : (descPochhammer ℤ (π a).val).leadingCoeff = 1 :=
+            monic_descPochhammer ℤ (π a).val
           rwa [Polynomial.leadingCoeff, hd] at hm
         have hmat : (Matrix.of fun a b : Fin k => (v b : ℤ) ^ (π a).val) =
             ((Matrix.vandermonde fun b : Fin k => (v b : ℤ))ᵀ).submatrix π id := by
@@ -685,7 +545,7 @@ theorem chebotarev_shifted_det_valuation {k : ℕ} (u v : Fin k → ℕ) :
         ring
       · intro s hs hs_ne
         have hπ_sum : ∑ a : Fin k, emb π a = k.choose 2 :=
-          (Equiv.sum_comp π Fin.val).trans (sum_fin_val k)
+          (Equiv.sum_comp π Fin.val).trans hsum_fin
         rw [det_pow_eq_zero_of_le_choose_two v hs hπ_sum.le (fun h => hs_ne h.left), mul_zero]
       · intro hnot
         exact absurd (Fintype.mem_piFinset.mpr fun a =>
@@ -717,7 +577,7 @@ private theorem X_mul_shiftedCyclotomicInt (p : ℕ) :
 
 private theorem shiftedCyclotomicInt_coeff {p : ℕ} (s : ℕ) :
     (shiftedCyclotomicInt p).coeff s = if s < p then ((p.choose (s + 1) : ℕ) : ℤ) else 0 := by
-  rw [shiftedCyclotomicInt, poly_sum_coeff]
+  rw [shiftedCyclotomicInt, Polynomial.finsetSum_coeff]
   have hterm : ∀ b : ℕ,
       (Polynomial.C ((p.choose (b + 1) : ℕ) : ℤ) * Polynomial.X ^ b).coeff s =
         if s = b then ((p.choose (b + 1) : ℕ) : ℤ) else 0 := fun b => by
@@ -860,19 +720,15 @@ private theorem irreducible_shiftedCyclotomicRat {p : ℕ} (hp : p.Prime) :
 @[expose] noncomputable def primeCyclotomicRat (p : ℕ) : Polynomial ℚ :=
   ∑ s ∈ Finset.range p, Polynomial.X ^ s
 
-private theorem mul_sub_one_primeCyclotomicRat (p : ℕ) :
-    (Polynomial.X - 1) * primeCyclotomicRat p = Polynomial.X ^ p - 1 :=
-  mul_geom_sum Polynomial.X p
-
 private theorem primeCyclotomicRat_comp_one_add_X (p : ℕ) :
     (primeCyclotomicRat p).comp (1 + Polynomial.X) =
       (shiftedCyclotomicInt p).map (Int.castRingHom ℚ) := by
   have hmul1 : Polynomial.X * (primeCyclotomicRat p).comp (1 + Polynomial.X) =
       (1 + Polynomial.X : Polynomial ℚ) ^ p - 1 := by
     have h := congrArg (fun P : Polynomial ℚ => P.comp (1 + Polynomial.X))
-      (mul_sub_one_primeCyclotomicRat p)
-    simpa only [Polynomial.mul_comp, Polynomial.sub_comp, Polynomial.X_comp, Polynomial.one_comp,
-      Polynomial.pow_comp, add_sub_cancel_left] using h
+      (mul_geom_sum (Polynomial.X : Polynomial ℚ) p)
+    simpa only [primeCyclotomicRat, Polynomial.mul_comp, Polynomial.sub_comp, Polynomial.X_comp,
+      Polynomial.one_comp, Polynomial.pow_comp, add_sub_cancel_left] using h
   have hmul2 : Polynomial.X * (shiftedCyclotomicInt p).map (Int.castRingHom ℚ) =
       (1 + Polynomial.X : Polynomial ℚ) ^ p - 1 := by
     have h := congrArg (Polynomial.map (Int.castRingHom ℚ)) (X_mul_shiftedCyclotomicInt p)
@@ -939,9 +795,11 @@ private theorem intCast_vandermonde_ne_zero_zmod {p k : ℕ} [Fact p.Prime]
   obtain ⟨a, _, ha⟩ := Finset.prod_eq_zero_iff.mp h0
   rw [map_prod] at ha
   obtain ⟨b, hb, hab⟩ := Finset.prod_eq_zero_iff.mp ha
-  have hdvd : (p : ℤ) ∣ (((f b).val : ℤ) - ((f a).val : ℤ)) :=
-    (ZMod.intCast_zmod_eq_zero_iff_dvd _ p).mp hab
-  exact (Finset.mem_Ioi.mp hb).ne' (hf (fin_eq_of_dvd_sub hdvd))
+  have hcast : ((f b).val : ZMod p) = ((f a).val : ZMod p) :=
+    sub_eq_zero.mp (by simpa [map_sub] using hab)
+  have hval := congrArg ZMod.val hcast
+  rw [ZMod.val_natCast_of_lt (f b).isLt, ZMod.val_natCast_of_lt (f a).isLt] at hval
+  exact (Finset.mem_Ioi.mp hb).ne' (hf (Fin.ext hval))
 
 /-- **Chebotarev's theorem** (Chebotarev, 1926; Frenkel, 2004; Tao, 2005; exact locators not
 verified offline): over every characteristic-zero field `K`, `rootDFTMatrix K p ζ` is totally

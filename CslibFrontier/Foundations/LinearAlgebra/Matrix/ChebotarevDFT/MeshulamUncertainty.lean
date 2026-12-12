@@ -14,6 +14,8 @@ public import Mathlib.Data.Set.Card
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 
+import CslibFrontier.Foundations.Data.ZMod.Basic
+import Mathlib.Algebra.Field.GeomSum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -55,9 +57,6 @@ order `n = ∏ t, ns t` over characteristic-zero fields `K`:
 * The inductive lower bound factors a prime `p ∣ ns t₀` out of coordinate `t₀` using explicit
   digit-splitting equivalences `zmodProdEquiv` and `piUpdateZModEquiv`, expressing `abelianDFT ζ f`
   as a `ZMod p`-DFT of twisted lower-order abelian DFTs.
-* Support-set cardinality rewrites between `{x | P x}.ncard` and `(Finset.univ.filter P).card` are
-  standardized via the private helper `ncard_setOf_eq_card_filter` to keep proofs free of repeated
-  `Set.ncard_coe_finset` boilerplate.
 
 ## References
 
@@ -77,71 +76,23 @@ open scoped BigOperators
 
 section GroupTransformHelpers
 
-private theorem ncard_setOf_eq_card_filter {α : Type*} [Fintype α] (P : α → Prop)
-    [DecidablePred P] :
-    {x : α | P x}.ncard = (Finset.univ.filter P).card := by
-  have hs : {x : α | P x} = ((Finset.univ.filter P : Finset α) : Set α) := by
-    ext x
-    simp
-  rw [hs, Set.ncard_coe_finset]
-
 private theorem zmod_sum_char_orthog {K : Type*} [Field K] {m : ℕ} [NeZero m] {ω : K}
     (hω : IsPrimitiveRoot ω m) (a b : ZMod m) :
     ∑ x : ZMod m, ω ^ (a.val * x.val) * (ω⁻¹) ^ (b.val * x.val) =
       if a = b then (m : K) else 0 := by
-  rw [← Equiv.sum_comp (finEquivZMod m)]
-  have hsum : ∑ i : Fin m, ω ^ (a.val * (finEquivZMod m i).val) *
-        (ω⁻¹) ^ (b.val * (finEquivZMod m i).val) =
+  rw [← Equiv.sum_comp (ZMod.finEquiv m).toEquiv]
+  have hsum : ∑ i : Fin m, ω ^ (a.val * ((ZMod.finEquiv m).toEquiv i).val) *
+        (ω⁻¹) ^ (b.val * ((ZMod.finEquiv m).toEquiv i).val) =
       ∑ i : Fin m, (ω⁻¹) ^ (b.val * i.val) * ω ^ (a.val * i.val) :=
     Finset.sum_congr rfl fun i _ => by
-      simp [finEquivZMod, ZMod.val_natCast_of_lt i.isLt, mul_comm]
+      change ω ^ (a.val * (ZMod.finEquiv m i).val) * (ω⁻¹) ^ (b.val * (ZMod.finEquiv m i).val) = _
+      rw [ZMod.val_finEquiv, mul_comm]
   rw [hsum, sum_pow_inv_mul_pow_eq hω b.val_lt a.val_lt]
   by_cases hab : a = b
   · subst hab
     simp
   · have hval : b.val ≠ a.val := fun h => hab (ZMod.val_injective m h.symm)
     simp [hab, hval]
-
-private theorem prod_sum_zmod_group {R : Type*} [CommRing R] :
-    ∀ (k : ℕ) (ms : Fin k → ℕ) [∀ t, NeZero (ms t)] (g : ∀ t : Fin k, ZMod (ms t) → R),
-      (∑ ξ : ∀ t : Fin k, ZMod (ms t), ∏ t : Fin k, g t (ξ t)) =
-        ∏ t : Fin k, ∑ z : ZMod (ms t), g t z := by
-  intro k
-  induction k with
-  | zero =>
-    intro ms _ g
-    let z0 : ∀ t : Fin 0, ZMod (ms t) := fun t => Fin.elim0 t
-    have huniq : (Finset.univ : Finset (∀ t : Fin 0, ZMod (ms t))) = {z0} := by
-      ext x
-      simp only [Finset.mem_univ, Finset.mem_singleton, true_iff]
-      exact funext fun t => Fin.elim0 t
-    rw [huniq, Finset.sum_singleton]
-    simp
-  | succ k ih =>
-    intro ms hms g
-    let e_cons : ZMod (ms 0) × (∀ i : Fin k, ZMod (ms i.succ)) ≃
-        (∀ t : Fin (k + 1), ZMod (ms t)) :=
-      { toFun := fun p => Fin.cons p.fst p.snd
-        invFun := fun x => (x 0, fun i => x i.succ)
-        left_inv := fun ⟨a, b⟩ => by
-          apply Prod.ext
-          · simp
-          · funext i
-            simp
-        right_inv := fun x => funext fun t => Fin.cases rfl (fun _ => rfl) t }
-    rw [← Equiv.sum_comp e_cons, Fintype.sum_prod_type]
-    have hsplit : ∀ a : ZMod (ms 0),
-        (∑ b : ∀ i : Fin k, ZMod (ms i.succ), ∏ t : Fin (k + 1), g t (e_cons (a, b) t)) =
-          g 0 a * ∏ i : Fin k, ∑ z : ZMod (ms i.succ), g i.succ z := fun a => by
-      have hterm : ∀ b : ∀ i : Fin k, ZMod (ms i.succ),
-          (∏ t : Fin (k + 1), g t (e_cons (a, b) t)) =
-            g 0 a * ∏ i : Fin k, g i.succ (b i) := fun b => by
-        rw [Fin.prod_univ_succ]
-        rfl
-      simp_rw [hterm, ← Finset.mul_sum]
-      rw [ih (fun i => ms i.succ) (fun i => g i.succ)]
-    simp_rw [hsplit, ← Finset.sum_mul]
-    rw [Fin.prod_univ_succ]
 
 private theorem abelianDFT_ne_zero_of_ne_zero {K : Type*} [Field K] [CharZero K]
     {r : ℕ} {ns : Fin r → ℕ} [∀ t, NeZero (ns t)] {ζ : Fin r → K}
@@ -178,8 +129,9 @@ private theorem abelianDFT_ne_zero_of_ne_zero {K : Type*} [Field K] [CharZero K]
               (ζ t ^ ((x t).val * (ξ t).val) * ((ζ t)⁻¹) ^ ((y t).val * (ξ t).val)) := fun ξ => by
         rw [mul_assoc, Finset.prod_mul_distrib]
       simp_rw [hmerge, ← Finset.mul_sum]
-      rw [prod_sum_zmod_group r ns
-        (fun t z => ζ t ^ ((x t).val * z.val) * ((ζ t)⁻¹) ^ ((y t).val * z.val))]
+      rw [← Fintype.prod_sum
+        (fun (t : Fin r) (z : ZMod (ns t)) =>
+          ζ t ^ ((x t).val * z.val) * ((ζ t)⁻¹) ^ ((y t).val * z.val))]
       simp_rw [zmod_sum_char_orthog (hζ _) _ _]
       by_cases hxy : x = y
       · subst hxy
@@ -460,8 +412,11 @@ private theorem abelianDFT_support_ge_meshulamBound_aux (n : ℕ) :
       have hsum_supp : ∑ u ∈ M, supp_u u ≤ k := by
         have htot : (∑ u : ZMod p, supp_u u) =
             {x : ∀ t : Fin r, ZMod (ns t) | f x ≠ 0}.ncard := by
-          rw [ncard_setOf_eq_card_filter, Finset.card_filter, ← Equiv.sum_comp e_time,
-            Fintype.sum_prod_type]
+          have hcard_f : {x : ∀ t : Fin r, ZMod (ns t) | f x ≠ 0}.ncard =
+              (Finset.univ.filter fun x => f x ≠ 0).card := by
+            simpa only [Finset.coe_filter, Finset.mem_univ, true_and] using
+              Set.ncard_coe_finset (Finset.univ.filter fun x => f x ≠ 0)
+          rw [hcard_f, Finset.card_filter, ← Equiv.sum_comp e_time, Fintype.sum_prod_type]
           refine (Finset.sum_congr rfl fun u _ => ?_).symm
           dsimp only [supp_u, fu]
           rw [Finset.card_filter]
@@ -496,14 +451,17 @@ private theorem abelianDFT_support_ge_meshulamBound_aux (n : ℕ) :
         calc supp_u u₀ ≤ Fintype.card (∀ t : Fin r, ZMod (ns' t)) := Finset.card_le_univ _
           _ = d := by simp [d]
       have hncard_u₀ : {y : ∀ t : Fin r, ZMod (ns' t) | fu u₀ y ≠ 0}.ncard ≤ min d (k / m) := by
-        rw [ncard_setOf_eq_card_filter]
-        exact le_min hu₀_le_d hu₀_le
+        simpa only [Finset.coe_filter, Finset.mem_univ, true_and] using
+          (Set.ncard_coe_finset (Finset.univ.filter fun y : ∀ t : Fin r, ZMod (ns' t) =>
+            fu u₀ y ≠ 0)).trans_le (le_min hu₀_le_d hu₀_le)
       -- Apply the induction hypothesis to `fu u₀`, then Tao's bound on each active fiber `ψ ∈ Ψ`.
       have hih := ih d hd_lt r ns' ζ' hζ' (fu u₀) hfu₀_ne (min d (k / m)) hncard_u₀ rfl
       let Ψ : Finset (∀ t : Fin r, ZMod (ns' t)) :=
         Finset.univ.filter fun ψ => abelianDFT ζ' (fu u₀) ψ ≠ 0
-      have hΨ_card : meshulamBound d (min d (k / m)) ≤ Ψ.card := by
-        rwa [ncard_setOf_eq_card_filter] at hih
+      have hΨ_card : meshulamBound d (min d (k / m)) ≤ Ψ.card :=
+        hih.trans_eq (by
+          simpa only [Ψ, Finset.coe_filter, Finset.mem_univ, true_and] using
+            Set.ncard_coe_finset Ψ)
       have hfiber_lb : ∀ ψ ∈ Ψ,
           p + 1 - m ≤
             (Finset.univ.filter fun v : ZMod p => abelianDFT ζ f (e_freq (v, ψ)) ≠ 0).card := by
@@ -526,7 +484,7 @@ private theorem abelianDFT_support_ge_meshulamBound_aux (n : ℕ) :
         have htao_ψ := tao_prime_uncertainty hω hgψ_ne
         have hdft_eq_card : {v : ZMod p | zmodDFT ω gψ v ≠ 0}.ncard =
             (Finset.univ.filter fun v : ZMod p => abelianDFT ζ f (e_freq (v, ψ)) ≠ 0).card := by
-          rw [ncard_setOf_eq_card_filter]
+          rw [← Set.ncard_coe_finset]
           congr 1
           ext v
           simp [hdft_factor v ψ, gψ]
@@ -539,7 +497,11 @@ private theorem abelianDFT_support_ge_meshulamBound_aux (n : ℕ) :
             ∑ ψ : ∀ t : Fin r, ZMod (ns' t),
               (Finset.univ.filter fun v : ZMod p =>
                 abelianDFT ζ f (e_freq (v, ψ)) ≠ 0).card := by
-          rw [ncard_setOf_eq_card_filter, Finset.card_filter, ← Equiv.sum_comp e_freq,
+          have hcard_f : {ξ : ∀ t : Fin r, ZMod (ns t) | abelianDFT ζ f ξ ≠ 0}.ncard =
+              (Finset.univ.filter fun ξ => abelianDFT ζ f ξ ≠ 0).card := by
+            simpa only [Finset.coe_filter, Finset.mem_univ, true_and] using
+              Set.ncard_coe_finset (Finset.univ.filter fun ξ => abelianDFT ζ f ξ ≠ 0)
+          rw [hcard_f, Finset.card_filter, ← Equiv.sum_comp e_freq,
             Fintype.sum_prod_type, Finset.sum_comm]
           refine Finset.sum_congr rfl fun ψ _ => ?_
           rw [Finset.card_filter]
@@ -675,7 +637,13 @@ private theorem ncard_prod_ne_zero_of_dvd {r : ℕ} {ns : Fin r → ℕ} [∀ t,
     {x : ∀ t : Fin r, ZMod (ns t) | (∏ t : Fin r, g t (x t)) ≠ 0}.ncard =
       (Finset.univ.filter fun z : ZMod (ns t₀) => g t₀ z ≠ 0).card *
         ∏ t ∈ Finset.univ.erase t₀, m t := by
-  rw [ncard_setOf_eq_card_filter]
+  have hcard_f : {x : ∀ t : Fin r, ZMod (ns t) | (∏ t : Fin r, g t (x t)) ≠ 0}.ncard =
+      (Finset.univ.filter fun x : ∀ t : Fin r, ZMod (ns t) =>
+        (∏ t : Fin r, g t (x t)) ≠ 0).card := by
+    simpa only [Finset.coe_filter, Finset.mem_univ, true_and] using
+      Set.ncard_coe_finset (Finset.univ.filter fun x : ∀ t : Fin r, ZMod (ns t) =>
+        (∏ t : Fin r, g t (x t)) ≠ 0)
+  rw [hcard_f]
   have hpi : (Finset.univ.filter fun x : ∀ t : Fin r, ZMod (ns t) =>
         (∏ t : Fin r, g t (x t)) ≠ 0) =
       Fintype.piFinset fun t => Finset.univ.filter fun z : ZMod (ns t) => g t z ≠ 0 := by
@@ -703,7 +671,7 @@ private theorem abelianDFT_prod {R : Type*} [CommRing R] {r : ℕ} {ns : Fin r �
       ∏ t : Fin r, zmodDFT (ζ t) (g t) (ξ t) := by
   dsimp only [abelianDFT, zmodDFT]
   simp_rw [← Finset.prod_mul_distrib]
-  exact prod_sum_zmod_group r ns (fun t z => g t z * ζ t ^ (z.val * (ξ t).val))
+  exact (Fintype.prod_sum (fun t z => g t z * ζ t ^ (z.val * (ξ t).val))).symm
 
 /-- The cyclic DFT of a subgroup indicator `1_{s ∣ z.val}` (for `s * d = N`) over a
 characteristic-zero field is nonzero at `ξ` if and only if `d ∣ ξ.val`. -/
@@ -738,7 +706,7 @@ private theorem zmodDFT_indicator_dvd_ne_zero_iff {N s d : ℕ} [NeZero N] {ζ :
     have hμ_pow : μ ^ d = 1 := by
       dsimp only [μ]
       rw [← pow_mul, mul_comm, pow_mul, hμ_prim.pow_eq_one, one_pow]
-    exact geom_sum_eq_zero_of_pow_eq_one hμ_pow hμ_ne1
+    rw [geom_sum_eq hμ_ne1, hμ_pow, sub_self, zero_div]
 
 omit [CharZero K] in
 /-- Poisson subsampling formula for `zmodDFT`: when `a₀ * (p * d₀) = N`, the DFT of the subsampled
@@ -786,15 +754,15 @@ private theorem zmodDFT_subsampled_eq {N a₀ p d₀ : ℕ} [NeZero N] [NeZero p
   rw [Fin.sum_univ_eq_sum_range (fun u => μ₀ ^ u) d₀]
   by_cases hdvd_ξ : d₀ ∣ ξ.val
   · have hμ₀_1 : μ₀ = 1 := (hμ₀_prim.pow_eq_one_iff_dvd ξ.val).mpr hdvd_ξ
-    simp only [hdvd_ξ, ↓reduceIte]
-    rw [hμ₀_1]
+    simp only [hdvd_ξ, ↓reduceIte, hμ₀_1]
     simp only [one_pow, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one]
     congr 1
     let qξ := ξ.val / d₀
     have hqξ : d₀ * qξ = ξ.val := Nat.mul_div_cancel' hdvd_ξ
-    rw [← Equiv.sum_comp (finEquivZMod p)]
+    rw [← Equiv.sum_comp (ZMod.finEquiv p).toEquiv]
     refine Finset.sum_congr rfl fun v _ => ?_
-    simp only [finEquivZMod, Equiv.coe_fn_mk, ZMod.val_natCast_of_lt v.isLt]
+    simp only [RingEquiv.toEquiv_eq_coe, EquivLike.coe_coe, ZMod.finEquiv_eq_natCast,
+      ZMod.val_natCast_of_lt v.isLt]
     congr 1
     have hexp1 : a₀ * v.val * ξ.val = (d₀ * a₀) * (v.val * qξ) := by
       rw [← hqξ, mul_comm d₀ a₀, mul_assoc a₀, mul_left_comm v.val d₀, ← mul_assoc]
@@ -805,7 +773,7 @@ private theorem zmodDFT_subsampled_eq {N a₀ p d₀ : ℕ} [NeZero N] [NeZero p
     have hμ₀_ne1 : μ₀ ≠ 1 := fun h1 => hdvd_ξ ((hμ₀_prim.pow_eq_one_iff_dvd ξ.val).mp h1)
     have hμ₀_pow : μ₀ ^ d₀ = 1 := by
       rw [← pow_mul, mul_comm ξ.val d₀, pow_mul, hμ₀_prim.pow_eq_one, one_pow]
-    rw [geom_sum_eq_zero_of_pow_eq_one hμ₀_pow hμ₀_ne1, zero_mul]
+    rw [geom_sum_eq hμ₀_ne1, hμ₀_pow, sub_self, zero_div, zero_mul]
 
 /-- **Meshulam's uncertainty theorem — exact attainment** (Meshulam, 2006; exact locator not
 verified offline): for every finite abelian product `G = ∀ t : Fin r, ZMod (ns t)` of order

@@ -87,43 +87,6 @@ private def meshulamSet (n k : ℕ) : Finset (ℕ × ℕ) :=
 private def meshulamVal (n k : ℕ) (d : ℕ × ℕ) : ℕ :=
   (n / d.snd) * (d.snd / d.fst + 1 - k / d.fst)
 
-private theorem fold_min_le_of_mem {α : Type*} (s : Finset α) (b : ℕ) (f : α → ℕ) {x : α}
-    (hx : x ∈ s) : s.fold min b f ≤ f x := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => exact absurd hx (Finset.notMem_empty x)
-  | insert a s ha ih =>
-    rw [Finset.fold_insert ha]
-    rcases Finset.mem_insert.mp hx with rfl | hxs
-    · exact min_le_left _ _
-    · exact (min_le_right _ _).trans (ih hxs)
-
-private theorem le_fold_min_iff {α : Type*} (s : Finset α) (b : ℕ) (f : α → ℕ) (m : ℕ) :
-    m ≤ s.fold min b f ↔ m ≤ b ∧ ∀ x ∈ s, m ≤ f x := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a s ha ih =>
-    rw [Finset.fold_insert ha, le_min_iff, ih]
-    exact ⟨fun ⟨hma, hmb, hall⟩ => ⟨hmb, fun x hx =>
-      (Finset.mem_insert.mp hx).elim (fun h => h ▸ hma) (hall x)⟩,
-      fun ⟨hmb, hall⟩ => ⟨hall a (Finset.mem_insert_self a s), hmb,
-        fun x hx => hall x (Finset.mem_insert_of_mem hx)⟩⟩
-
-private theorem fold_min_eq_init_or_exists_mem {α : Type*} (s : Finset α) (b : ℕ) (f : α → ℕ) :
-    s.fold min b f = b ∨ ∃ x ∈ s, s.fold min b f = f x := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => exact Or.inl Finset.fold_empty
-  | insert a s ha ih =>
-    rw [Finset.fold_insert ha]
-    rcases le_total (f a) (s.fold min b f) with hle | hge
-    · exact Or.inr ⟨a, Finset.mem_insert_self a s, min_eq_left hle⟩
-    · rw [min_eq_right hge]
-      rcases ih with hb | ⟨x, hxs, hfx⟩
-      · exact Or.inl hb
-      · exact Or.inr ⟨x, Finset.mem_insert_of_mem hxs, hfx⟩
-
 private theorem meshulamBound_eq_fold {n k : ℕ} (hk1 : 1 ≤ k) (hkn : k < n) :
     meshulamBound n k = (meshulamSet n k).fold min n (meshulamVal n k) := by
   have h0 : ¬ (n = 0 ∨ k = 0) := by omega
@@ -147,16 +110,15 @@ private theorem meshulamBound_attained_in_set {n k : ℕ} (hk1 : 1 ≤ k) (hkn :
     ∃ d ∈ meshulamSet n k, meshulamBound n k = meshulamVal n k d := by
   rw [meshulamBound_eq_fold hk1 hkn]
   have hmem := one_pair_mem_meshulamSet hk1 hkn.le
-  rcases fold_min_eq_init_or_exists_mem (meshulamSet n k) n (meshulamVal n k) with hinit | hex
-  · refine ⟨(1, n), hmem, hinit.trans ?_⟩
-    have hval_ge : n ≤ meshulamVal n k (1, n) := by
-      have h := fold_min_le_of_mem (meshulamSet n k) n (meshulamVal n k) hmem
-      rwa [hinit] at h
+  rcases (Finset.fold_min_le ((meshulamSet n k).fold min n (meshulamVal n k))).mp le_rfl with
+      hinit | ⟨d, hd_mem, hd_le⟩
+  · refine ⟨(1, n), hmem, le_antisymm ((Finset.fold_min_le _).mpr (Or.inr ⟨(1, n), hmem, le_rfl⟩))
+      ?_⟩
     have hval_le : meshulamVal n k (1, n) ≤ n := by
       simp only [meshulamVal, Nat.div_self (by omega : 0 < n), Nat.div_one, one_mul]
       omega
-    omega
-  · exact hex
+    exact hval_le.trans hinit
+  · exact ⟨d, hd_mem, le_antisymm ((Finset.fold_min_le _).mpr (Or.inr ⟨d, hd_mem, le_rfl⟩)) hd_le⟩
 
 private theorem le_mul_meshulamVal {n k : ℕ} {d : ℕ × ℕ} (hd : d ∈ meshulamSet n k) :
     n ≤ k * meshulamVal n k d := by
@@ -210,9 +172,10 @@ theorem meshulamBound_prime {p k : ℕ} (hp : p.Prime) (hk1 : 1 ≤ k) (hkp : k 
     omega
   · rw [meshulamBound_eq_fold hk1 hlt]
     refine le_antisymm ?_ ?_
-    · refine (fold_min_le_of_mem _ _ _ (one_pair_mem_meshulamSet hk1 hlt.le)).trans ?_
+    · refine ((Finset.fold_min_le _).mpr (Or.inr ⟨(1, p), one_pair_mem_meshulamSet hk1 hlt.le,
+        le_rfl⟩)).trans ?_
       simp [meshulamVal, Nat.div_self hp.pos]
-    · rw [le_fold_min_iff]
+    · rw [Finset.le_fold_min]
       refine ⟨by omega, fun d hd => ?_⟩
       rcases Finset.mem_filter.mp hd with ⟨_, hd1, hdk, hkd2, hd12, hd2p⟩
       rcases hp.eq_one_or_self_of_dvd d.snd hd2p with hd2_1 | hd2_p
@@ -235,7 +198,7 @@ theorem meshulamBound_dvd {n d : ℕ} (hd1 : 1 ≤ d) (hdn : d ∣ n) :
     · refine le_antisymm ?_ ?_
       · rw [meshulamBound_eq_fold hd1 hlt]
         have hmem := mem_meshulamSet_of_dvd hnpos hd1 le_rfl le_rfl (dvd_refl d) hdn
-        refine (fold_min_le_of_mem _ _ _ hmem).trans ?_
+        refine ((Finset.fold_min_le _).mpr (Or.inr ⟨(d, d), hmem, le_rfl⟩)).trans ?_
         simp only [meshulamVal, Nat.div_self hd1]
         omega
       · let mb := meshulamBound n d
@@ -330,7 +293,7 @@ theorem meshulamBound_step_le {p d k m : ℕ} (hm1 : 1 ≤ m) (hmp : m ≤ p) (h
       have hm_le_kd : m ≤ k / d := (Nat.le_div_iff_mul_le hd).mpr (mul_comm m d ▸ hdm_le)
       have hmem := mem_meshulamSet_of_dvd hpd_pos hd hd_le_k hk_lt.le (dvd_mul_left d p)
         (dvd_refl _)
-      refine (fold_min_le_of_mem _ _ _ hmem).trans ?_
+      refine ((Finset.fold_min_le _).mpr (Or.inr ⟨(d, p * d), hmem, le_rfl⟩)).trans ?_
       simp only [meshulamVal, Nat.div_self hpd_pos, Nat.mul_div_cancel _ hd, one_mul]
       omega
     · -- Main case: `s < d`; lift an optimal divisor pair `e = (e₁, e₂)` for `(d, s)` to `p * d`.
@@ -367,7 +330,7 @@ theorem meshulamBound_step_le {p d k m : ℕ} (hm1 : 1 ≤ m) (hmp : m ≤ p) (h
       by_cases hpe2 : p * e.snd ≤ k
       · have hmem5 := mem_meshulamSet_of_dvd hpd_pos hpe2_pos hpe2 hk_lt.le
           (mul_dvd_mul_left p he2d) (dvd_refl _)
-        refine (fold_min_le_of_mem _ _ _ hmem5).trans ?_
+        refine ((Finset.fold_min_le _).mpr (Or.inr ⟨(p * e.snd, p * d), hmem5, le_rfl⟩)).trans ?_
         have hkdiv1 : 1 ≤ k / (p * e.snd) := Nat.div_pos hpe2 hpe2_pos
         simp only [meshulamVal, Nat.div_self hpd_pos, hpd_div_pe2, one_mul]
         calc qd + 1 - k / (p * e.snd) ≤ qd * 1 := by omega
@@ -381,7 +344,7 @@ theorem meshulamBound_step_le {p d k m : ℕ} (hm1 : 1 ≤ m) (hmp : m ≤ p) (h
           fun he2k hfac => by
           have hmem3 := mem_meshulamSet_of_dvd hpd_pos he2_pos he2k hpe2.le
             (dvd_mul_left e.snd p) (mul_dvd_mul_left p he2d)
-          refine (fold_min_le_of_mem _ _ _ hmem3).trans ?_
+          refine ((Finset.fold_min_le _).mpr (Or.inr ⟨(e.snd, p * e.snd), hmem3, le_rfl⟩)).trans ?_
           simp only [meshulamVal, hpd_div_pe2, Nat.mul_div_left p he2_pos]
           calc qd * (p + 1 - k / e.snd) ≤ qd * (A * B) := Nat.mul_le_mul_left qd hfac
             _ = (qd * A) * B := by ring
@@ -389,7 +352,8 @@ theorem meshulamBound_step_le {p d k m : ℕ} (hm1 : 1 ≤ m) (hmp : m ≤ p) (h
           fun hpe1k hfac => by
             have hmem4 := mem_meshulamSet_of_dvd hpd_pos hpe1_pos hpe1k hpe2.le
               (mul_dvd_mul_left p he12) (mul_dvd_mul_left p he2d)
-            refine (fold_min_le_of_mem _ _ _ hmem4).trans ?_
+            refine ((Finset.fold_min_le _).mpr
+              (Or.inr ⟨(p * e.fst, p * e.snd), hmem4, le_rfl⟩)).trans ?_
             have hdiv2 : (p * e.snd) / (p * e.fst) = Q := by
               rw [← hQ_eq, ← mul_assoc, Nat.mul_div_right _ hpe1_pos]
             simp only [meshulamVal, hpd_div_pe2, hdiv2]
@@ -399,7 +363,8 @@ theorem meshulamBound_step_le {p d k m : ℕ} (hm1 : 1 ≤ m) (hmp : m ≤ p) (h
           fun hk_pe1 hfac => by
             have hmem2 := mem_meshulamSet_of_dvd hpd_pos he1 he1_le_k hk_pe1
               (dvd_mul_left e.fst p) (mul_dvd_mul_left p (dvd_trans he12 he2d))
-            refine (fold_min_le_of_mem _ _ _ hmem2).trans ?_
+            refine ((Finset.fold_min_le _).mpr
+              (Or.inr ⟨(e.fst, p * e.fst), hmem2, le_rfl⟩)).trans ?_
             have hdiv1 : (p * d) / (p * e.fst) = qd * Q := by
               have heq_pd : p * d = (p * e.fst) * (qd * Q) := by
                 rw [← hqd_eq, ← hQ_eq]
@@ -413,7 +378,7 @@ theorem meshulamBound_step_le {p d k m : ℕ} (hm1 : 1 ≤ m) (hmp : m ≤ p) (h
           fun hk_e2 hfac => by
             have hmem1 := mem_meshulamSet_of_dvd hpd_pos he1 he1_le_k hk_e2 he12
               (dvd_trans he2d (dvd_mul_left d p))
-            refine (fold_min_le_of_mem _ _ _ hmem1).trans ?_
+            refine ((Finset.fold_min_le _).mpr (Or.inr ⟨(e.fst, e.snd), hmem1, le_rfl⟩)).trans ?_
             have hdiv1 : (p * d) / e.snd = qd * p := by
               have heq_pd : p * d = e.snd * (qd * p) := by
                 rw [← hqd_eq]
@@ -535,7 +500,7 @@ theorem exists_prime_step_minimizer {n k : ℕ} (hk1 : 1 ≤ k) (hkn : k < n) :
       intro x hx_mem hkx hval_le hquot_lt
       have hval_eq : meshulamVal n k x = meshulamBound n k :=
         le_antisymm (hval_le.trans_eq hd_val)
-          (meshulamBound_eq_fold hk1 hkn ▸ fold_min_le_of_mem _ _ _ hx_mem)
+          (meshulamBound_eq_fold hk1 hkn ▸ (Finset.fold_min_le _).mpr (Or.inr ⟨x, hx_mem, le_rfl⟩))
       have hmin_le : p ≤ x.snd / x.fst := hd_min x (Finset.mem_filter.mpr ⟨hx_mem, hkx, hval_eq⟩)
       omega
     by_cases hkd' : k < d'

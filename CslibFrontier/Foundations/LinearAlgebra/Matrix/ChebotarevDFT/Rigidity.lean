@@ -324,12 +324,6 @@ theorem IsTotallyRegular.choose_two_sub_rigidity_one_le {m n : ℕ}
       exact sub_nonneg.mp (hid ▸ mul_nonneg hrem0 hnrem)
     exact (Int.ofNat_le.mp hz_le).trans hmul
 
-private theorem rank_vecMulVec_le_one {m n : ℕ}
-    (u : Fin m → K) (v : Fin n → K) : (Matrix.vecMulVec u v).rank ≤ 1 := by
-  rw [Matrix.vecMulVec_eq (Fin 1)]
-  exact (Matrix.rank_mul_le_left _ _).trans
-    ((Matrix.rank_le_card_width _).trans_eq (Fintype.card_fin 1))
-
 private theorem le_rigidity_one_of_reiman {n c : ℕ} (hn : 1 ≤ n)
     {A : Matrix (Fin n) (Fin n) K} (hA : A.IsTotallyRegular)
     (hc : n * n * (n - 1) < (n * n - (c - 1)) * (n * n - (c - 1) - n)) :
@@ -356,7 +350,7 @@ theorem rigidity_one_rootDFTMatrix_le_spike {n : ℕ} (hn : 3 ≤ n)
   let v : Fin n → K := fun j =>
     if j.val = 0 ∨ 1 < Nat.gcd j.val n then 1 else ζ ^ ((n - 1) * j.val + (n - 1))
   let B : Matrix (Fin n) (Fin n) K := Matrix.vecMulVec u v
-  have hBrank : B.rank ≤ 1 := rank_vecMulVec_le_one u v
+  have hBrank : B.rank ≤ 1 := Matrix.rank_vecMulVec_le u v
   let A := rootDFTMatrix K n ζ
   -- Column `j = 0`: `A` and `B` agree on every row except `n - 1`.
   have hcol0 : n - 1 ≤
@@ -557,7 +551,7 @@ private theorem rigidity_one_rootDFTMatrix_le_of_exp {n : ℕ} {ζ : K}
   let u : Fin n → K := fun i => ζ ^ (u_exp i)
   let v : Fin n → K := fun j => ζ ^ (v_exp j)
   let B : Matrix (Fin n) (Fin n) K := Matrix.vecMulVec u v
-  have hBrank : B.rank ≤ 1 := rank_vecMulVec_le_one u v
+  have hBrank : B.rank ≤ 1 := Matrix.rank_vecMulVec_le u v
   refine (rigidity_le hBrank).trans ?_
   rw [diffCount_eq_card_filter]
   refine Finset.card_le_card fun p hp => ?_
