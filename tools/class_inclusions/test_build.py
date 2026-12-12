@@ -91,10 +91,25 @@ class CloseTests(unittest.TestCase):
 
 
 class LiteratureTests(unittest.TestCase):
-    def test_literature_layer_is_consistent(self) -> None:
-        for _, grid in ci.GRIDS:
+    def test_layer_ranks_go_upward_and_align_complements(self) -> None:
+        for tab_id, title, grid, intro in ci.GRID_SPECS:
+            nodes = list(grid)
             literature = [f for f in ci.LITERATURE if f[0] in grid and f[2] in grid]
-            known, false = ci.close(list(grid), literature, complements=grid is ci.UNIFORM)
+            known, false = ci.close_with_witnesses(nodes, literature,
+                                                   complements=tab_id in ci.COMPLEMENT_TABS)
+            h = ci.hasse_reduction(nodes, {}, {}, known, false)
+            rank = {c["id"]: c["rank"] for c in h["clusters"]}
+            of = {m: c["id"] for c in h["clusters"] for m in c["members"]}
+            for e in h["edges"]:
+                self.assertLess(rank[e["from"]], rank[e["to"]], f"{tab_id}: {e}")
+            for a, b in ci.COMPLEMENT.items():
+                if a in grid and b in grid:
+                    self.assertEqual(rank[of[a]], rank[of[b]], f"{tab_id}: {a}/{b}")
+
+    def test_literature_layer_is_consistent(self) -> None:
+        for tab_id, _, grid, _ in ci.GRID_SPECS:
+            literature = [f for f in ci.LITERATURE if f[0] in grid and f[2] in grid]
+            known, false = ci.close(list(grid), literature, complements=tab_id in ci.COMPLEMENT_TABS)
             self.assertEqual(known & false, set())
 
     def test_key_uniform_relations_and_open_problems(self) -> None:
@@ -155,7 +170,7 @@ class LiteratureTests(unittest.TestCase):
             self.skipTest("CslibFrontier/ not present")
         # Gather every short declaration token declared across complexity, circuit, and WordRAM files.
         roots = [lib / "Computability" / "Complexity", lib / "Computability" / "Circuit",
-                 lib / "Computability" / "PCP"]
+                 lib / "Computability" / "PCP", lib / "Logics"]
         import re
         decl_re = re.compile(r"\b(def|abbrev|theorem)\s+([A-Za-z0-9_']+)\b")
         defs: set[str] = set()
@@ -170,6 +185,27 @@ class LiteratureTests(unittest.TestCase):
         for _, _, full_decl, _, _ in ci.FRONTIER_HIGHLIGHTS:
             short = full_decl.rsplit(".", 1)[-1]
             self.assertIn(short, thms, f"missing frontier highlight theorem {full_decl}")
+
+
+    def test_full_name_references_exist_in_repository_source(self) -> None:
+        # Optional EXTRA / COMPOUND_EXTRA / CAPTURES references would silently vanish if renamed.
+        lib = REPO / "CslibFrontier"
+        if not lib.is_dir():
+            self.skipTest("CslibFrontier/ not present")
+        decl_re = re.compile(r"^(?:@\[[^\]]*\]\s*)?(?:private\s+)?(?:theorem|lemma)\s+([A-Za-z0-9_'.]+)",
+                             re.M)
+        names: set[str] = set()
+        for path in lib.rglob("*.lean"):
+            names.update(decl_re.findall(path.read_text(encoding="utf-8")))
+        refs = [e[3].split()[0] for e in ci.EXTRA if e[3].startswith("Cslib.")]
+        refs += [d for e in ci.COMPOUND_EXTRA for d in e[4] if d.startswith("Cslib.")]
+        refs += [decl for _, decl, _ in ci.CAPTURES.values() if decl]
+        self.assertGreater(len(refs), 30)
+        for full in refs:
+            parts = full.split(".")
+            # Declared either with a dotted name (`DTCDefinable.tcDefinable`) or inside its namespace.
+            self.assertTrue(any(".".join(parts[-k:]) in names for k in range(1, len(parts))),
+                            f"{full} is not declared in CslibFrontier/")
 
 
 class IndexTests(unittest.TestCase):
@@ -301,7 +337,8 @@ class IndexTests(unittest.TestCase):
             "const hosts = {};\n"
             "const mkEl = (id) => ({ id, innerHTML: '', hidden: false, value: '', dataset: {},\n"
             "  classList: { add(){}, remove(){}, toggle(){} },\n"
-            "  setAttribute(){}, addEventListener(){}, querySelectorAll(){ return []; } });\n"
+            "  setAttribute(){}, addEventListener(){}, querySelector(){ return null; },\n"
+            "  querySelectorAll(){ return []; } });\n"
             "const location = { hash: '', pathname: '/', search: '' };\n"
             "const history = { replaceState(){} };\n"
             "const window = { addEventListener(){} };\n"
