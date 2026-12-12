@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula
-public import CslibFrontier.Computability.Circuit.Synthesis
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 
@@ -29,7 +28,7 @@ linear bound in the number of assignments, including all constants and negations
 
 * `Cslib.Circuits.Boolean.eval_mintermCircuit`: the output is the indicator of the input's index.
 * `Cslib.Circuits.Boolean.size_mintermCircuit_add_three_le`: at most `4 * 2 ^ n - 3` gates.
-* `Cslib.Circuits.Boolean.synthesis_mintermCircuit` shares this table on available wires.
+* `Cslib.Circuits.Boolean.synthesis_mintermCircuit`: shares this table on available wires.
 
 ## References
 

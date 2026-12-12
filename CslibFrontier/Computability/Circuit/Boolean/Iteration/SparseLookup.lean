@@ -28,9 +28,8 @@ whose words differ only in their first bit.
   the number of possible half-words.
 * `Cslib.Circuits.Boolean.Iteration.exists_lookupOr` gives the total operation for a table
   with repeated or missing keys.
-* `Cslib.Circuits.Boolean.Iteration.synthesis_flaggedWords` and
-  `Cslib.Circuits.Boolean.Iteration.synthesis_allMinterms` convert between binary words and
-  families of flags with linear cost in the number of possible words.
+* `Cslib.Circuits.Boolean.Iteration.synthesis_flaggedWords` converts a family of word flags
+  to bitwise outputs with linear cost in the number of possible words.
 * `Cslib.Circuits.Boolean.Iteration.synthesis_payloadBlock` returns the bitwise OR of the
   payloads of flagged table rows.
 
@@ -100,25 +99,16 @@ theorem synthesis_payloadBlock {k : ℕ} (s : Set (BooleanFunction a))
   exact ⟨fun ⟨_, ⟨j, rfl, hj⟩, hbit⟩ => ⟨j, hj, hbit⟩,
     fun ⟨j, hj, hbit⟩ => ⟨value j, ⟨j, rfl, hj⟩, hbit⟩⟩
 
-/-- Compute all equality indicators for an available word by sharing its prefix minterms. -/
-theorem synthesis_allMinterms {k : ℕ} (s : Set (BooleanFunction a))
-    (bits : BitString a → BitString k) (hb : wires bits ⊆ s) :
-    Synthesis interpretation s
-      (Set.range fun w : BitString k => fun x => decide (bits x = w))
-      (4 * 2 ^ k) := by
-  exact (synthesis_mintermCircuit s bits fun i => hb ⟨i, rfl⟩).mono .rfl .rfl (Nat.sub_le _ _)
-
 /-- Testing a whole key reuses the minterm for each half-word. -/
 private theorem synthesize_matches {l r : ℕ} (keys : Fin M → BitString (l + r)) :
     Synthesis interpretation (inputs (l + r))
       (Set.range fun j x => decide (keys j = x))
-      (4 * 2 ^ l + 4 * 2 ^ r + M) := by
+      ((4 * 2 ^ l - 3) + (4 * 2 ^ r - 3) + M) := by
   let left (w : BitString l) : BooleanFunction (l + r) := fun x => decide (x ∘ Fin.castAdd r = w)
   let right (w : BitString r) : BooleanFunction (l + r) := fun x => decide (x ∘ Fin.natAdd l = w)
   let halves := Set.range left ∪ Set.range right
   have hblock {k : ℕ} (get : Fin k → Fin (l + r)) :=
-    synthesis_allMinterms (inputs (l + r)) (fun x => x ∘ get)
-      (by rintro _ ⟨i, rfl⟩; exact ⟨get i, rfl⟩)
+    synthesis_mintermCircuit (inputs (l + r)) (fun x => x ∘ get) fun i => ⟨get i, rfl⟩
   have hmatch (j : Fin M) : Synthesis interpretation halves {fun x => decide (keys j = x)} 1 :=
     ((Synthesis.of_mem (I := interpretation) (s := halves)
       (f := left (keys j ∘ Fin.castAdd r)) (Or.inl ⟨_, rfl⟩)).and
