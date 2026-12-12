@@ -510,7 +510,8 @@ private theorem sum_range_monomial_eq_zero_or_natDegree_lt (N : ℕ) (f : ℕ �
     have hlt : p.degree < N := by
       rw [Polynomial.degree_lt_iff_coeff_zero]
       intro k hk
-      rw [coeff_sum_range_monomial, ite_eq_right (Nat.not_lt_of_ge hk)]
+      rw [Polynomial.finsetSum_coeff]
+      simp [Finsupp.single_apply, Nat.not_lt_of_ge hk]
     exact (Polynomial.natDegree_lt_iff_degree_lt hne).mpr hlt
 
 /-- Bundled cross-multiplication and divisibility consequences of solving the BCH key equation. -/
@@ -929,13 +930,13 @@ private theorem bmLFSR_syndrome_solves_key_eq [DecidableEq F]
   set omgR : Polynomial F := ∑ k ∈ Finset.range R.len, Polynomial.monomial k (omgFun k)
   obtain ⟨_, hBM_gen, _⟩ := berlekampMasseyLFSR_generates_and_minimal syn (2 * t)
   have hlamR_coeff : ∀ j : ℕ, lamR.coeff j = R.conn j := fun j => by
-    rw [coeff_sum_range_monomial]
-    by_cases hj : j < R.len + 1
-    · rw [ite_eq_left hj]
-    · rw [ite_eq_right hj, R.conn_eq_zero_of_gt j (by omega)]
+    rw [Polynomial.finsetSum_coeff]
+    simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq', Finset.mem_range]
+    exact ite_eq_left_iff.mpr fun hj => (R.conn_eq_zero_of_gt j (by omega)).symm
   rw [Polynomial.X_pow_dvd_iff]
   intro m hm
-  rw [Polynomial.coeff_sub, poly_coeff_mul_eq_sum_range, coeff_sum_range_monomial]
+  rw [Polynomial.coeff_sub, poly_coeff_mul_eq_sum_range, Polynomial.finsetSum_coeff]
+  simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq', Finset.mem_range]
   have hmul_eq : (∑ j ∈ Finset.range (m + 1), lamR.coeff j * S.coeff (m - j)) =
       ∑ j ∈ Finset.range (m + 1), R.conn j * syn (m - j) := by
     refine Finset.sum_congr rfl fun j hj => ?_
@@ -980,7 +981,8 @@ theorem bmForneyDecode_eq_of_weight_le [DecidableEq F] {n : ℕ}
     bch_key_equation_and_forney_formula loc hloc_ne hloc_inj b t hc he
   have hS_coeff : ∀ j : ℕ, S.coeff j = if j < 2 * t then syn j else 0 := fun j => by
     unfold S bchSyndromePoly
-    rw [coeff_sum_range_monomial]
+    rw [Polynomial.finsetSum_coeff]
+    simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq', Finset.mem_range]
     by_cases hj : j < 2 * t
     · rw [ite_eq_left hj, ite_eq_left hj, hsyn_lt j hj]
     · rw [ite_eq_right hj, ite_eq_right hj]
@@ -999,10 +1001,9 @@ theorem bmForneyDecode_eq_of_weight_le [DecidableEq F] {n : ℕ}
   let omgFun : ℕ → F := fun k => ∑ j ∈ Finset.range (k + 1), R.conn j * syn (k - j)
   let omgR : Polynomial F := ∑ k ∈ Finset.range R.len, Polynomial.monomial k (omgFun k)
   have hlamR_coeff : ∀ j : ℕ, lamR.coeff j = R.conn j := fun j => by
-    rw [coeff_sum_range_monomial]
-    by_cases hj : j < R.len + 1
-    · rw [ite_eq_left hj]
-    · rw [ite_eq_right hj, R.conn_eq_zero_of_gt j (by omega)]
+    rw [Polynomial.finsetSum_coeff]
+    simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq', Finset.mem_range]
+    exact ite_eq_left_iff.mpr fun hj => (R.conn_eq_zero_of_gt j (by omega)).symm
   have hlamR_key : Polynomial.X ^ (2 * t) ∣ (lamR * S - omgR) :=
     bmLFSR_syndrome_solves_key_eq syn t S hS_coeff
   have hlamR_ne : lamR ≠ 0 := fun h0 => by

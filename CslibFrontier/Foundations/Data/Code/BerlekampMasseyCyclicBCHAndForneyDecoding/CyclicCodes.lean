@@ -108,22 +108,6 @@ section Semiring
 
 variable {F : Type u} [Semiring F]
 
-/-- Coefficient formula for a finite `Finset.range` sum of monomials. -/
-theorem coeff_sum_range_monomial (N : ℕ) (f : ℕ → F) (k : ℕ) :
-    (∑ j ∈ Finset.range N, Polynomial.monomial j (f j)).coeff k = if k < N then f k else 0 := by
-  rw [Polynomial.finsetSum_coeff]
-  by_cases hk : k < N
-  · rw [ite_eq_left hk, Finset.sum_eq_single k]
-    · rw [Polynomial.coeff_monomial, Finsupp.single_eq_same]
-    · intro j _ hne
-      rw [Polynomial.coeff_monomial, Finsupp.single_eq_of_ne hne.symm]
-    · intro hnot
-      exact absurd (Finset.mem_range.mpr hk) hnot
-  · rw [ite_eq_right hk]
-    refine Finset.sum_eq_zero fun j hj => ?_
-    have hne : j ≠ k := ne_of_lt (lt_of_lt_of_le (Finset.mem_range.mp hj) (Nat.le_of_not_lt hk))
-    rw [Polynomial.coeff_monomial, Finsupp.single_eq_of_ne hne.symm]
-
 /-- Coefficient formula for a product of polynomials written as a `Finset.range` sum. -/
 theorem poly_coeff_mul_eq_sum_range (p q : Polynomial F) (m : ℕ) :
     (p * q).coeff m = ∑ j ∈ Finset.range (m + 1), p.coeff j * q.coeff (m - j) := by
@@ -138,7 +122,8 @@ theorem wordToPolyF_coeff {n : ℕ} (c : Fin n → F) (k : ℕ) :
     unfold wordToPolyF
     rw [← Fin.sum_univ_eq_sum_range]
     exact Finset.sum_congr rfl fun i _ => by rw [dite_eq_left i.isLt]
-  rw [heq, coeff_sum_range_monomial]
+  rw [heq, Polynomial.finsetSum_coeff]
+  simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq', Finset.mem_range]
   split_ifs <;> rfl
 
 private theorem wordToPolyF_add {n : ℕ} (a b : Fin n → F) :
@@ -587,7 +572,8 @@ private theorem monicReciprocalPoly_eq_C_mul_reverse (h : Polynomial F) :
   unfold monicReciprocalPoly
   congr 1
   ext j
-  rw [coeff_sum_range_monomial, Polynomial.coeff_reverse]
+  rw [Polynomial.finsetSum_coeff, Polynomial.coeff_reverse]
+  simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq', Finset.mem_range]
   by_cases hj : j ≤ h.natDegree
   · rw [ite_eq_left (Nat.lt_succ_of_le hj), Polynomial.revAt_le hj]
   · have hgt : h.natDegree < j := Nat.lt_of_not_ge hj
