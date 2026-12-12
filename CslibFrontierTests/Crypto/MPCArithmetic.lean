@@ -10,9 +10,9 @@ module
 import CslibFrontier.Crypto.Protocols.MPC.BarIlanBeaver
 import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring
 import CslibFrontier.Crypto.Protocols.MPC.DaBit
-import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Crypto.Protocols.MPC.DamgardNielsen
 import CslibFrontier.Crypto.Protocols.MPC.Replicated3PC
+import CslibFrontier.Probability.PMF.UniformImage
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -139,6 +139,11 @@ private def e17 : EdaBit 17 4 3 :=
 private def badEdaBit : EdaBit 17 4 3 :=
   ⟨![6, 0, 0], fun j => if r4Bits j then ![1, 0, 0] else ![0, 0, 0]⟩
 
+private theorem d17_consistent : d17.Consistent :=
+  ⟨true,
+    by simp only [DaBit.arithSecret, d17, Fin.sum_univ_three]; decide,
+    by simp only [DaBit.boolSecret, d17, Fin.sum_univ_three]; decide⟩
+
 example :
     d17 ∈ (ProbComp.eval (sampleDaBit 17 3)).support ∧
     badDaBit ∉ (ProbComp.eval (sampleDaBit 17 3)).support ∧
@@ -150,11 +155,9 @@ example :
     a2bMasked ((14 : ZMod 16) + bitsToZMod 16 r4Bits) r4Bits = (equivFin 4).symm 14 := by
   have hebits : e17.bits = r4Bits := by
     ext j; simp only [EdaBit.bits, e17, r4Bits, Fin.sum_univ_three]; fin_cases j <;> decide
-  refine ⟨?_, ?_, by simp only [b2aLocalShare, d17, Fin.sum_univ_three]; decide, ?_, ?_,
+  refine ⟨(mem_support_sampleDaBit_iff d17).mpr d17_consistent, ?_,
+    by simp only [b2aLocalShare, d17, Fin.sum_univ_three]; decide, ?_, ?_,
     by decide, by decide, by decide⟩
-  · rw [mem_support_sampleDaBit_iff]
-    exact ⟨true, by simp only [DaBit.arithSecret, d17, Fin.sum_univ_three]; decide,
-      by simp only [DaBit.boolSecret, d17, Fin.sum_univ_three]; decide⟩
   · rw [mem_support_sampleDaBit_iff, DaBit.consistent_iff]
     have hbit : badDaBit.bit = true := by
       simp only [DaBit.bit, DaBit.boolSecret, badDaBit, Fin.sum_univ_three]; decide
@@ -172,14 +175,12 @@ example :
 2-party share tuple) and `sampleEdaBit` (`1 / 4352` per 4-bit string and 1-party share tuple),
 plus concrete external `module` execution checks of `b2aProtocol`, `daBitWorld`, and `b2aSim`. -/
 example :
-    ((ProbComp.eval (sampleDaBit 17 3)).map
+    (daBitWorld 17 3 () (fun _ => ()) =
+      (fun d i => (d.arithShares i, d.boolShares i)) <$> sampleDaBit 17 3) ∧
+    (∀ b : Bool, ((ProbComp.eval (sampleDaBit 17 3)).map
         (fun d => (d.bit, ({0, 1} : Finset (Fin 3)).restrict d.arithShares,
           ({0, 1} : Finset (Fin 3)).restrict d.boolShares))
-        (true, (fun _ => 5), (fun _ => 1)) = (1 : ENNReal) / 2312) ∧
-    ((ProbComp.eval (sampleDaBit 17 3)).map
-        (fun d => (d.bit, ({0, 1} : Finset (Fin 3)).restrict d.arithShares,
-          ({0, 1} : Finset (Fin 3)).restrict d.boolShares))
-        (false, (fun _ => 5), (fun _ => 1)) = (1 : ENNReal) / 2312) ∧
+        (b, (fun _ => 5), (fun _ => 1)) = (1 : ENNReal) / 2312)) ∧
     ((ProbComp.eval (sampleEdaBit 17 4 3)).map
         (fun e => (e.bits, ({0} : Finset (Fin 3)).restrict e.arithShares,
           fun j => ({0} : Finset (Fin 3)).restrict (e.bitShares j)))
@@ -189,12 +190,12 @@ example :
     (∃ v ∈ (ProbComp.eval (b2aSim 17 3 ({0, 1} : Finset (Fin 3))
         (fun i => if i.val = 0 then 1 else 0) (fun i => d17.arithShares i.val))).support,
       v ⟨0, by decide⟩ = oracleBroadcastView (spec := daBitSpec 17 3) () 0 1
-        (d17.arithShares 0, d17.boolShares 0) ![0, 1, 1]) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · have hcard : Fintype.card { x : Fin 3 // x = 0 ∨ x = 1 } = 2 := by decide
-    rw [eval_bit_restrict_sampleDaBit _ (by decide), PMF.uniformOfFintype_apply]
-    simp [Fintype.card_prod, Fintype.card_pi, ZMod.card, hcard]
-  · have hcard : Fintype.card { x : Fin 3 // x = 0 ∨ x = 1 } = 2 := by decide
+        (d17.arithShares 0, d17.boolShares 0) ![0, 1, 1] ∧
+      v ⟨1, by decide⟩ = oracleBroadcastView (spec := daBitSpec 17 3) () 1 0
+        (d17.arithShares 1, d17.boolShares 1) ![0, 1, 1]) := by
+  refine ⟨rfl, ?_, ?_, ?_, ?_⟩
+  · intro b
+    have hcard : Fintype.card { x : Fin 3 // x = 0 ∨ x = 1 } = 2 := by decide
     rw [eval_bit_restrict_sampleDaBit _ (by decide), PMF.uniformOfFintype_apply]
     simp [Fintype.card_prod, Fintype.card_pi, ZMod.card, hcard]
   · rw [eval_bits_restrict_sampleEdaBit _ (by decide), PMF.uniformOfFintype_apply]
@@ -206,10 +207,7 @@ example :
          fun i => b2aLocalShare (bitEquiv (∑ j : Fin 3, (![1, 0, 0] j + d.boolShares j)))
            i (d.arithShares i))) d17, ?_, ?_⟩
     · simp only [PMF.mem_support_map_iff]
-      refine ⟨d17, (mem_support_sampleDaBit_iff d17).mpr ?_, rfl⟩
-      exact ⟨true,
-        by simp only [DaBit.arithSecret, d17, Fin.sum_univ_three]; decide,
-        by simp only [DaBit.boolSecret, d17, Fin.sum_univ_three]; decide⟩
+      exact ⟨d17, (mem_support_sampleDaBit_iff d17).mpr d17_consistent, rfl⟩
     · funext i
       have hc : (bitEquiv (∑ j : Fin 3, (![1, 0, 0] j + d17.boolShares j))) = false := by
         simp only [d17, Fin.sum_univ_three]; decide
@@ -223,10 +221,15 @@ example :
         (b2aLocalShare false i.val (d17.arithShares i.val),
           ProbComp.completeSharesErase hIc.choose (bitEquiv.symm false) cE i.val +
             if i.val = 0 then 1 else 0)
-        (ProbComp.completeSharesErase hIc.choose (bitEquiv.symm false) cE), ?_, ?_⟩
+        (ProbComp.completeSharesErase hIc.choose (bitEquiv.symm false) cE), ?_, ?_, ?_⟩
     · simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff]
       exact ⟨false, Cslib.Probability.PMF.mem_support_uniformOfFintype false,
         ⟨cE, Cslib.Probability.PMF.mem_support_uniformOfFintype cE, rfl⟩⟩
+    · have hmsgs : ProbComp.completeSharesErase hIc.choose (bitEquiv.symm false) cE = ![0, 1, 1] :=
+        ProbComp.completeSharesErase_restrict_erase hIc.choose (by decide)
+      dsimp only
+      rw [hmsgs]
+      simp [b2aLocalShare, d17]
     · have hmsgs : ProbComp.completeSharesErase hIc.choose (bitEquiv.symm false) cE = ![0, 1, 1] :=
         ProbComp.completeSharesErase_restrict_erase hIc.choose (by decide)
       dsimp only
