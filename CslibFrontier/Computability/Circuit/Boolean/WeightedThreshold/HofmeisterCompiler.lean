@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 import CslibFrontier.Computability.Circuit.Boolean.Simps
-import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Decoding
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime

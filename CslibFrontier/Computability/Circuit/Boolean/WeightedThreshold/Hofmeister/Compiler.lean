@@ -1027,7 +1027,8 @@ private theorem hofEmitLayers_inv_zero (d : ℕ) {n : ℕ} (C : Circuit IntThres
   · intro u hu hdep
     have hu_in : u < n := by
       by_contra hge
-      have hpos := Circuit.one_le_getD_rawDepthTable_gate C (by omega : u - n < C.code.1.length)
+      have hpos := Circuit.one_le_getD_rawDepthTable_gate n C.code.1
+        (by omega : u - n < C.code.1.length)
       rw [show n + (u - n) = u by omega] at hpos
       dsimp only [hofDT] at hdep
       omega
@@ -1081,7 +1082,7 @@ private theorem hofEmitLayer_bundleHyp_at {d n m : ℕ}
   intro u hu hℓ2 hdu
   have hu_ge : n ≤ u := by
     by_contra hlt
-    have := Circuit.getD_rawDepthTable_input C (Nat.lt_of_not_ge hlt)
+    have := Circuit.getD_rawDepthTable_input n C.code.1 (Nat.lt_of_not_ge hlt)
     dsimp only [hofDT] at hdu
     omega
   have hgu : u - n < C.code.1.length := by omega
@@ -1199,7 +1200,8 @@ private theorem hofEmitLayer_step_bun_props {d n m : ℕ}
       (hofCollisionBound_le_hofRawMaxCollision (hofB C) hgm)
       (fun u hu => by have := (C.isCodeFrom_code.getElem j hj').2 u (by rw [hge]; exact hu); omega)
       (fun u hu => by
-        have := Circuit.getD_rawDepthTable_wire_lt C hj' (by rw [hge]; exact hu)
+        have := Circuit.getD_rawDepthTable_wire_lt n C.code.1 hj' (by rw [hge]; exact hu)
+          ((C.isCodeFrom_code.getElem j hj').2 u (by rw [hge]; exact hu))
         dsimp only [hofDT] at hdep ⊢
         omega)
       (fun u hu hd => let h := hprev.exactOk u hu (by simpa using hd); ⟨h.1, h.2.1, h.2.2 x0⟩)
@@ -1322,7 +1324,7 @@ private theorem hofEmitLayers_inv_step_exactOk {d n m : ℕ}
       change (st.exactTab.take n ++ _).getD u (0, 0) = _
       rw [List.getD_append _ _ _ _ (by omega), List.getD_eq_getElem?_getD,
         List.getElem?_take_of_lt hu_lt_n, ← List.getD_eq_getElem?_getD]]
-    exact hkeepPrev u hu (Or.inl (Circuit.getD_rawDepthTable_input C hu_lt_n))
+    exact hkeepPrev u hu (Or.inl (Circuit.getD_rawDepthTable_input n C.code.1 hu_lt_n))
   · set g := u - n
     have hg_lt : g < C.code.1.length := by omega
     have hu_eq : n + g = u := by omega
@@ -1491,7 +1493,8 @@ private theorem hofEmitLayers_inv_step_bundleOk {d n m : ℕ}
     (hofCollisionBound_le_hofRawMaxCollision (hofB C) hgm)
     (fun u hu => by have := (C.isCodeFrom_code.getElem g hg).2 u hu; omega)
     (fun u hu => by
-      have := Circuit.getD_rawDepthTable_wire_lt C hg hu
+      have := Circuit.getD_rawDepthTable_wire_lt n C.code.1 hg hu
+        ((C.isCodeFrom_code.getElem g hg).2 u hu)
       dsimp only [hofDT] at hdep ⊢
       omega)
     (fun u hu hd => let h := hprev.exactOk u hu (by simpa [ℓ] using hd); ⟨h.1, h.2.1, h.2.2 x⟩)
@@ -1747,7 +1750,7 @@ private theorem hofOutWire_bundleOk {d n : ℕ} (C : Circuit IntThreshold.signat
   have hout_lt := (hofOutWire_eq_and_lt C).2
   have hout_ge : n ≤ C.code.2.getD 0 0 := by
     by_contra hlt
-    exact h0 (Circuit.getD_rawDepthTable_input C (by omega))
+    exact h0 (Circuit.getD_rawDepthTable_input n C.code.1 (by omega))
   have hg : C.code.2.getD 0 0 - n < C.code.1.length := by omega
   have heq : n + (C.code.2.getD 0 0 - n) = C.code.2.getD 0 0 := by omega
   have hb := hinv.bundleOk (C.code.2.getD 0 0 - n) hg (by omega) (by rw [heq]; exact hdd)
@@ -1850,7 +1853,7 @@ theorem eval_compileIntThrDepth {d : ℕ} (c : Σ n, Circuit IntThreshold.signat
   · rw [ite_eq_left h0]
     have hlt : outWire < n := by
       by_contra hge
-      have hpos := Circuit.one_le_getD_rawDepthTable_gate C
+      have hpos := Circuit.one_le_getD_rawDepthTable_gate n C.code.1
         (by omega : outWire - n < C.code.1.length)
       rw [show n + (outWire - n) = outWire by omega] at hpos
       dsimp only [outDepth, hofDT] at h0
