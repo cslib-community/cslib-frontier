@@ -569,9 +569,10 @@ private theorem pow_toOuterMeasure_compl_le_of_absorbing {S : Type*} (P : Markov
     (M : Set S) (habs : ∀ y ∈ M, P y = PMF.pure y) {c : ℝ} (hc0 : 0 ≤ c)
     (hcompl : ∀ x : S, (P x).toOuterMeasure Mᶜ ≤ ENNReal.ofReal c) (t : ℕ) (x : S) :
     ((P ^ t) x).toOuterMeasure Mᶜ ≤ ENNReal.ofReal (c ^ t) := by
-  have hpow_abs (y : S) (hy : y ∈ M) : ∀ k : ℕ, (P ^ k) y = PMF.pure y
-    | 0 => by rw [pow_zero, MarkovChain.one_apply]
-    | k + 1 => by rw [MarkovChain.pow_succ_apply, hpow_abs y hy k, PMF.pure_bind, habs y hy]
+  have hpow_abs (y : S) (hy : y ∈ M) (k : ℕ) : (P ^ k) y = PMF.pure y := by
+    induction k with
+    | zero => rw [pow_zero, MarkovChain.one_apply]
+    | succ k ih => rw [MarkovChain.pow_succ_apply, ih, PMF.pure_bind, habs y hy]
   induction t generalizing x with
   | zero =>
     rw [pow_zero, MarkovChain.one_apply]
