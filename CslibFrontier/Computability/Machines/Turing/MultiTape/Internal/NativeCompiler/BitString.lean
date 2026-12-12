@@ -113,8 +113,7 @@ theorem workspace_bitsGetDNatCompiler (fallback : Bool) (word : List Bool) (inde
     (bitsGetDNatCompiler fallback).workspace (word, index) =
       frameBits.workspace word +
         5 * word.length + 32 +
-        5 * (encList encBool word).length + 44 +
-        12 +
+        5 * (encList encBool word).length + 56 +
         (listGetDNatCompiler fallback encBool).workspace (word, index) +
         5 * (encProd (encList encBool) encNat (word, index)).length +
         (6 * max 6 (listGetDNatCompiler fallback encBool).tapeCount + 20) := by
@@ -175,7 +174,8 @@ theorem listBits_le_time_bitsGetDNatCompiler (fallback : Bool) (input : List Boo
     (encList encBool input.1).length ≤ (bitsGetDNatCompiler fallback).time input := by
   rcases input with ⟨word, index⟩
   rw [time_bitsGetDNatCompiler]
-  exact (listBits_le_time_listGetDNatCompiler fallback encBool (word, index)).trans (by omega)
+  dsimp only
+  omega
 
 private noncomputable def unframeBits :
     NativeCompiler (id : List Bool → List Bool) (encList encBool) encBits :=
