@@ -4792,6 +4792,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Augment
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.AlmostEverywhere
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeRehash
 public import CslibFrontier.DataStructure.Memory.Frame
+public import CslibFrontier.Foundations.TermRewriting.WordRewrite
 public import CslibFrontier.Probability.KWiseIndependent.TugOfWar
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.OfFinite
 public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Margin
@@ -14905,6 +14906,7 @@ public import CslibFrontier.Computability.Catalytic.NoncommPowering.UnipotentTel
 public import CslibFrontier.Computability.WangTile.Pointed
 public import CslibFrontier.Logics.FirstOrder.Ordered.BitSum.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Kept
+public import CslibFrontier.Foundations.TermRewriting.Termination
 public import CslibFrontier.Computability.PolyTime.Int.MatrixPower
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.EntryAnalysis
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.Base
