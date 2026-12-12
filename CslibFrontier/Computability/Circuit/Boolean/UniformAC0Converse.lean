@@ -4799,8 +4799,10 @@ private theorem dcl_buildField_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeT
       simp only [TapeState.applyAct, updTape, SignType.coe_zero, add_zero]
     have h2 := dcl_copyToSc_run tm b0 b10 b11 Kw Cw d Kwpos Cwpos (w := w) (st0 := st0 + 1)
       call idx src hcf ts hsrc htW hpW htSc hpSc
-    have h3 := dcl_stripSc_run tm b0 b10 b11 Kw Cw d Kwpos Cwpos (w := w) hv call idx src ts htW
-    have h4 := dcl_rewSc_run tm b0 b10 b11 Kw Cw d Kwpos Cwpos (w := w) hv call idx src ts htW
+    have h3 := dcl_stripSc_run tm b0 b10 b11 Kw Cw d Kwpos Cwpos (w := w)
+      (st0 := st0 + 1 + (W + 1)) hv call idx src ts htW
+    have h4 := dcl_rewSc_run tm b0 b10 b11 Kw Cw d Kwpos Cwpos (w := w)
+      (st0 := st0 + 1 + (W + 1) + (W - v.bits.length + 1)) hv call idx src ts htW
     rw [TapeState.shiftSrc_zero] at h4
     have h14 := ((h1.trans h2 (hk_next _)).trans h3 (hk_next _)).trans h4 (hk_next _)
     have hlen : v.bits.length ≤ W := bits_length_le_of_lt hv
@@ -5063,8 +5065,9 @@ private theorem dcl_buildInput_run {kTM : ℕ} {StateTM : Type} (tm : MultiTapeT
       ((mkPre (delimit q.tag.bits ++ delimit q.inputLen.bits ++ delimit q.arg0.bits ++
         delimit q.arg1.bits)).toCfg (.inr (.inr (.inr (call, .fieldStart 4))))
         (st0 + 1 + S0 + S1 + S2 + S3))
-      (({ ts with tIn := wordTape enc, pIn := 1 + (enc.length : ℤ),
-          tBnd := bndTape, pBnd := 1 + (enc.length : ℤ) } : TapeState kTM).toCfg
+      (({ ts with
+            tIn := wordTape enc, pIn := 1 + (enc.length : ℤ),
+            tBnd := bndTape, pBnd := 1 + (enc.length : ℤ) } : TapeState kTM).toCfg
         (.inr (.inr (.inr (call, .finishIn)))) (st0 + 1 + S0 + S1 + S2 + S3 + S4)) := by
     simpa only [dclNextField, h44, h45, ↓reduceIte, ↓reduceDIte, henc_eq] using d4
   have hchain := ((((((hinit.trans d0' (hk_eq _)).trans d1' (hk_eq _)).trans d2'
@@ -6663,7 +6666,7 @@ private theorem eval_edge_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kT
             exact ⟨(fun h => by cases h), fun h => by cases h⟩
           · dsimp only [M, ac0Machine, ac0Kind, ac0ReturnCont]
             exact ⟨fun _ => rfl, fun _ => rfl⟩)
-    exact ⟨fun coins hc => ⟨(hf.1 coins hc).1, by omega⟩, hf.2⟩
+    exact ⟨fun coins hc => ⟨(hf.1 coins hc).1, le_trans (hf.1 coins hc).2 (Nat.zero_le _)⟩, hf.2⟩
   · rw [hout] at hdr
     obtain ⟨hj, hw⟩ := (indicator_edge_eq_true g j0 u').mp hout
     have h1 := eval_eraseG_run tm b0 b10 b11 Kw Cw d Kwpos Cwpos (w := w) (W := W)
@@ -6691,13 +6694,13 @@ private theorem eval_edge_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kT
     have hseq0 := DetRun.seq_spec hdr (by omega : S + (T - S) ≤ T) hseq1
     refine ⟨fun coins hc => ⟨(hseq0.1 coins hc).1, by
       have ha := (hseq0.1 coins hc).2
-      dsimp only [ac0Machine, ac0Kind, TapeState.toCfg] at ha
-      dsimp only [M, ts] at ha ⊢
+      dsimp only [M, ts, ac0Machine, TapeState.toCfg] at ha ⊢
+      dsimp only [ac0Kind, ac0ReturnCont] at ha
       cases isUniv
       · simp only [Bool.false_eq_true, reduceCtorEq, ↓reduceIte, zero_add] at ha ⊢
         omega
-      · simp only [eq_self_iff_true, Bool.false_eq_true, reduceCtorEq, ↓reduceIte, zero_add] at
-          ha ⊢
+      · simp only [eq_self_iff_true, Bool.false_eq_true, reduceCtorEq, ↓reduceIte,
+          zero_add] at ha ⊢
         omega⟩, ?_⟩
     rw [hseq0.2]
     exact ⟨fun h => ⟨hj, h⟩, fun ⟨_, h'⟩ => h'⟩
@@ -6786,8 +6789,8 @@ private theorem eval_not_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM
   have hseq := DetRun.seq_spec hdr (by dsimp only [T]; omega : S + (T - S) ≤ T) hgs
   refine ⟨fun coins hc => ⟨(hseq.1 coins hc).1, ?_⟩, ?_⟩
   · have ha := (hseq.1 coins hc).2
-    dsimp only [ac0Machine, ac0Kind, ac0ReturnCont, TapeState.toCfg] at ha
-    dsimp only [M, ts] at ha ⊢
+    dsimp only [M, ts, ac0Machine, TapeState.toCfg] at ha ⊢
+    dsimp only [ac0Kind, ac0ReturnCont] at ha
     simp only [Bool.false_eq_true, reduceCtorEq, ↓reduceIte] at ha
     omega
   · rw [hseq.2]
@@ -6968,20 +6971,22 @@ private theorem eval_kind_dcl {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM
   have hkv : k.val < 2 ^ W := lt_of_lt_of_le k.isLt
     (lt_of_lt_of_le (by decide : 3 ≤ 2 ^ 2) (Nat.pow_le_pow_right (by decide) hW))
   let argK : ArgSrc := match k with | 0 => .const0 | 1 => .const1 | 2 => .const2
-  have hev : argK.eval w.length (w.length + g.val) g.val 0 0 = k.val := by
+  have hev : argK.eval w.length (w.length + g.val) g.val k.val 0 = k.val := by
     fin_cases k <;> rfl
   let ts : TapeState kTM :=
     { tN := tapeBits W w.length, tW := tapeBits W 0,
       tU := tapeBits W (w.length + g.val), tG := tapeBits W g.val }
   have ha1 : match argK.constFin with
-      | some _ => True | none => ts.HasSrc argK W k.val := by
+      | some _ => True
+      | none => ts.HasSrc argK W (argK.eval w.length (w.length + g.val) g.val k.val 0) := by
     fin_cases k <;> trivial
   have hrun := dcl_run_bnd tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm
-    (w := w) (st0 := st) hW hn (by omega) (by omega) hkv (Nat.two_pow_pos W)
+    (w := w) (st0 := st) (u := w.length + g.val)
+    hW hn (by omega) (by omega) hkv (Nat.two_pow_pos W)
     ⟨false, 1, .tapeG, argK, .const0, cont⟩
     ts rfl rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
     rfl rfl ⟨rfl, rfl⟩ ha1 trivial
-  simpa only [hev, Fin.val_one] using hrun
+  simpa only [hev, Fin.val_one, argK] using hrun
 
 private theorem eval_andOr_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kTM Bool StateTM)
     (b0 b10 b11 : Bool) (Kw Cw d c₁ c₂ : ℕ) (Kwpos : 0 < Kw) (Cwpos : 0 < Cw)
@@ -7064,8 +7069,8 @@ private theorem eval_andOr_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM k
     have hseq0 := DetRun.seq_spec hdr0 hrem0 (DetRun.seq_spec hdr1 hrem1 hbr)
     refine ⟨fun coins hc => ⟨(hseq0.1 coins hc).1, ?_⟩, ?_⟩
     · have ha := (hseq0.1 coins hc).2
-      dsimp only [ac0Machine, ac0Kind, ac0ReturnCont, TapeState.toCfg] at ha
-      dsimp only [M, ts] at ha ⊢
+      dsimp only [M, ts, ac0Machine, TapeState.toCfg] at ha ⊢
+      dsimp only [ac0Kind, ac0ReturnCont] at ha
       cases neg
       · simp only [Bool.not_false, Bool.false_eq_true, reduceCtorEq, ↓reduceIte] at ha
         omega
@@ -7076,9 +7081,22 @@ private theorem eval_andOr_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM k
       rw [hseq0.2, htr_line]
       cases neg
       · simp only [Bool.not_false, ↓reduceIte, hint]
-      · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.eq_false_iff, hint,
-          not_forall]
-        simp only [Bool.not_eq_true]
+      · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+        refine ⟨?_, ?_⟩
+        · rintro ⟨a, ha⟩ htrue
+          have hall := hint.mp htrue a
+          rw [ha] at hall
+          cases hall
+        · intro hfalse
+          by_contra hnone
+          have hall : ∀ a, (C w.length).program.trace Unbounded.interpretation
+              (fun i => w[i.val]) (((C w.length).program.lines g).wires a) = true := fun a => by
+            cases htr : (C w.length).program.trace Unbounded.interpretation
+                (fun i => w[i.val]) (((C w.length).program.lines g).wires a)
+            · exact False.elim (hnone ⟨a, htr⟩)
+            · rfl
+          rw [hint.mpr hall] at hfalse
+          cases hfalse
   · rw [indicator_kind_eq_false g 1 (by simp [hop, AC0GateKind.ofOp, AC0GateKind.toNat])] at hdr1
     obtain ⟨S2, hS2, hdr2⟩ := eval_kind_dcl tm b0 b10 b11 Kw Cw d c₁ c₂ Kwpos Cwpos C sTM htm
       (w := w) (st := st0 + S0 + S1) hW hn hsz g 2 (.afterKind r' neg 2)
@@ -7100,8 +7118,8 @@ private theorem eval_andOr_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM k
       (DetRun.seq_spec hdr2 hrem2 hbr))
     refine ⟨fun coins hc => ⟨(hseq0.1 coins hc).1, ?_⟩, ?_⟩
     · have ha := (hseq0.1 coins hc).2
-      dsimp only [ac0Machine, ac0Kind, ac0ReturnCont, TapeState.toCfg] at ha
-      dsimp only [M, ts] at ha ⊢
+      dsimp only [M, ts, ac0Machine, TapeState.toCfg] at ha ⊢
+      dsimp only [ac0Kind, ac0ReturnCont] at ha
       cases neg
       · simp only [Bool.false_eq_true, reduceCtorEq, ↓reduceIte] at ha
         omega
@@ -7112,8 +7130,25 @@ private theorem eval_andOr_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM k
       rw [hseq0.2, htr_line]
       cases neg
       · simp only [Bool.not_false, Bool.false_eq_true, ↓reduceIte, hint]
-      · simp only [Bool.not_true, ↓reduceIte, Bool.eq_false_iff, hint, not_exists]
-        simp only [Bool.not_eq_true]
+      · simp only [Bool.not_true, ↓reduceIte]
+        refine ⟨?_, ?_⟩
+        · intro hall
+          cases htr : Unbounded.interpretation ((C w.length).program.lines g).op fun a =>
+              (C w.length).program.trace Unbounded.interpretation (fun i => w[i.val])
+                (((C w.length).program.lines g).wires a)
+          · rfl
+          · obtain ⟨a, ha⟩ := hint.mp htr
+            rw [hall a] at ha
+            cases ha
+        · intro hfalse a
+          cases htr : (C w.length).program.trace Unbounded.interpretation
+              (fun i => w[i.val]) (((C w.length).program.lines g).wires a)
+          · rfl
+          · have htrue : Unbounded.interpretation ((C w.length).program.lines g).op (fun a =>
+                (C w.length).program.trace Unbounded.interpretation (fun i => w[i.val])
+                  (((C w.length).program.lines g).wires a)) = true := hint.mpr ⟨a, htr⟩
+            rw [hfalse] at htrue
+            cases htrue
 
 private theorem program_depths_pos {σ : Signature} {n g : ℕ} (p : Program σ n g) (k : Fin g) :
     0 < p.depths k := by
@@ -7150,19 +7185,25 @@ private theorem eval_input_spec {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM k
     (st0 := st0 + (1 + W + 1 + W + 1)) hu i.isLt r neg ts rfl rfl rfl rfl rfl rfl
   simp only [Wire.toNat_input] at hread
   have hdr := hcmp.trans hread rfl
-  refine DetRun.finish_halt hdr (by omega) ?_ ?_
-  · dsimp only [M, ac0Machine, ac0Kind, TapeState.toCfg]
-    split_ifs
-    · exact Or.inl rfl
-    · exact Or.inr rfl
-  · dsimp only [M, ac0Machine, ac0Kind, TapeState.toCfg]
-    split_ifs with hbe
-    · have heq : w[i.val] = !neg := beq_iff_eq.mp hbe
-      simp only [Program.trace_input, heq]
-      exact ⟨fun _ => rfl, fun _ => rfl⟩
-    · have hne : w[i.val] ≠ !neg := fun h => hbe (beq_iff_eq.mpr h)
-      simp only [Program.trace_input]
-      exact ⟨(fun h => by cases h), fun h => absurd h hne⟩
+  cases hbe : (w[i.val] == !neg)
+  · have hsub_if : (if (w[i.val] == !neg) = true then EvalSt.acc else .rej) = .rej :=
+      ite_cond_eq_false _ _ (eq_false fun h => Bool.false_ne_true (hbe.symm.trans h))
+    rw [hsub_if] at hdr
+    refine DetRun.finish_halt hdr (by omega)
+      (Or.inr (by dsimp only [M, ac0Machine, ac0Kind, TapeState.toCfg]; rfl)) ?_
+    dsimp only [M, ac0Machine, ac0Kind, TapeState.toCfg]
+    have hne : w[i.val] ≠ !neg := fun h => by simp [h] at hbe
+    simp only [Program.trace_input]
+    exact ⟨(fun h => by cases h), fun h => absurd h hne⟩
+  · have hsub_if : (if (w[i.val] == !neg) = true then EvalSt.acc else .rej) = .acc :=
+      ite_cond_eq_true _ _ (eq_true hbe)
+    rw [hsub_if] at hdr
+    refine DetRun.finish_halt hdr (by omega)
+      (Or.inl (by dsimp only [M, ac0Machine, ac0Kind, TapeState.toCfg]; rfl)) ?_
+    dsimp only [M, ac0Machine, ac0Kind, TapeState.toCfg]
+    have heq : w[i.val] = !neg := beq_iff_eq.mp hbe
+    simp only [Program.trace_input, heq]
+    exact ⟨fun _ => rfl, fun _ => rfl⟩
 
 private theorem le_Tlevel (W D r : ℕ) : 3 * W + 5 ≤ (r + 1) * (14 * W + 17 + 4 * D) := by
   nlinarith
@@ -7383,7 +7424,7 @@ private theorem eval_root_post {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kT
     exact ⟨fun coins hc => ⟨(hf.1 coins hc).1, Nat.le_trans (hf.1 coins hc).2 (Nat.zero_le _)⟩,
       by
         dsimp only [M]
-        exact ⟨fun h => False.elim (hf.2.mp h), fun ⟨h, _⟩ => hne h⟩⟩
+        exact ⟨fun h => False.elim (hf.2.mp h), fun ⟨h, _⟩ => False.elim (hne h)⟩⟩
   · dsimp only at hdr
     simp only [ArgSrc.eval, Fin.val_zero] at hdr
     rw [hout] at hdr
@@ -7407,8 +7448,8 @@ private theorem eval_root_post {kTM : ℕ} {StateTM : Type} (tm : MultiTapeTM kT
     have hseq0 := DetRun.seq_spec hdr hrem0 (DetRun.seq_spec hmove hrem1 hev)
     refine ⟨fun coins hc => ⟨(hseq0.1 coins hc).1, ?_⟩, ?_⟩
     · have ha := (hseq0.1 coins hc).2
-      dsimp only [ac0Machine, ac0Kind, ac0ReturnCont, TapeState.toCfg] at ha
-      dsimp only [M] at ha ⊢
+      dsimp only [M, ac0Machine, TapeState.toCfg] at ha ⊢
+      dsimp only [ac0Kind, ac0ReturnCont] at ha
       simpa only [Bool.false_eq_true, reduceCtorEq, ↓reduceIte, zero_add] using ha
     · simpa only [eq_self_iff_true, true_and, Bool.not_false] using hseq0.2
 
@@ -7593,8 +7634,8 @@ private theorem ac0Machine_decides {L : Set (List Bool)} (hL : L ∈ DLOGTIMEUni
     have hseq := DetRun.seq_spec hinit hT_bnd hroot
     refine ⟨fun coins hc => ⟨(hseq.1 coins hc).1, ?_⟩, ?_⟩
     · have ha := (hseq.1 coins hc).2
-      dsimp only [ac0Machine, ac0Kind, TapeState.toCfg] at ha
-      dsimp only [M] at ha ⊢
+      dsimp only [M, ac0Machine, TapeState.toCfg] at ha ⊢
+      dsimp only [ac0Kind] at ha
       simpa only [reduceCtorEq, ↓reduceIte, zero_add] using ha
     · rw [hseq.2]
       have hof : List.ofFn (fun i : Fin w.length => w[i.val]) = w :=
@@ -7603,7 +7644,7 @@ private theorem ac0Machine_decides {L : Set (List Bool)} (hL : L ∈ DLOGTIMEUni
       simp only [Circuit.eval, Function.comp_apply, single_apply] at hcomp
       rw [hcomp]
       simpa only [hof] using
-        (Language.slice_eq_true_iff (L := (L : Language Bool)) w.length fun i => w[i.val]).symm
+        (Language.slice_eq_true_iff (L := (L : Language Bool))).symm
 
 /-- **`DLOGTIME`-uniform `AC⁰ ⊆ LH`**: every language decided by a `DLOGTIME`-uniform
 constant-depth polynomial-size Boolean circuit family lies in the logarithmic-time hierarchy
