@@ -327,21 +327,14 @@ theorem program_mapSimulates (φ : B.Simulates B') (c : Code σ B r) :
 /-- An assembled structured program reads the CPU word width iff the structured program does. -/
 theorem readsWidth_assemble (c : Code σ B r) (pc : ℕ) :
     (c.assemble pc).ReadsWidth ↔ c.ReadsWidth := by
+  classical
   have hatom (a : Atom σ B r) : a.toInstr.ReadsWidth ↔ a.ReadsWidth := by
     cases a <;> rfl
-  induction c generalizing pc with
-  | skip => simp [assemble, Cslib.Program.Code.assemble, Program.ReadsWidth, ReadsWidth]
-  | op a => simp [assemble, Cslib.Program.Code.assemble, Program.ReadsWidth, ReadsWidth, hatom]
-  | branch _ pos neg ihp ihn =>
-    have hp := ihp (pc + neg.size + 2)
-    have hn := ihn (pc + 1)
-    simp only [assemble, Cslib.Program.Code.assemble, Program.ReadsWidth, ReadsWidth,
-      Cslib.Program.Code.ops, List.mem_append, List.mem_cons, or_and_right, exists_or,
-      exists_eq_left, Instr.ReadsWidth, false_or] at hp hn ⊢
-    exact (or_congr hn hp).trans or_comm
-  | _ =>
-    simp_all [assemble, Cslib.Program.Code.assemble, Program.ReadsWidth, ReadsWidth,
-      Instr.ReadsWidth, or_and_right, exists_or]
+  rw [Program.ReadsWidth, ReadsWidth, ← not_iff_not, assemble_eq_flatMachine 0 (fun _ => 0)]
+  push Not
+  exact (Cslib.Program.Code.forall_mem_assemble_iff (flatMachine 0 (fun _ => 0) σ B r) c pc
+    (fun i => ¬i.ReadsWidth) (fun _ => id) (fun _ _ => id)).trans
+    (forall₂_congr fun a _ => (hatom a).not)
 
 /-- A compiled halting structured program reads the CPU word width iff the structured program does.
 -/

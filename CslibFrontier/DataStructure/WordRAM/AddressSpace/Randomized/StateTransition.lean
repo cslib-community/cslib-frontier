@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.WordRAM.AddressSpace.MapPort
 public import CslibFrontier.DataStructure.StateTransition.SeedCoupled
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.StateTransition
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Randomized Three-Address-Space Word RAM State-Transition Implementations
