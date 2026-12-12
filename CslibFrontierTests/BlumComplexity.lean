@@ -61,7 +61,8 @@ private def fuelPlusInput : BlumMeasure where
   cost c n := (evalnFuel c n).map (· + n)
   dom_cost_iff c n := dom_evalnFuel_iff c n
   computablePred_mem_cost := by
-    refine ((ComputablePred.nat_le (Computable.snd.comp Computable.fst) Computable.snd).and
+    refine (Cslib.ForMathlib.ComputablePred.and
+      (ComputablePred.nat_le (Computable.snd.comp Computable.fst) Computable.snd)
       (fuelMeasure.computablePred_mem_cost_comp (Computable.fst.comp Computable.fst)
         (Computable.snd.comp Computable.fst)
         (Primrec.nat_sub.to_comp.comp Computable.snd

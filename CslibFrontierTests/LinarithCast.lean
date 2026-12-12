@@ -136,6 +136,155 @@ example (κ : ℝ≥0) (h : 0 < κ) (c : ℝ) (hc2 : c ^ 2 = 1 - (κ : ℝ) ^ 2)
   fail_if_success cast_linarith only [h, hc2]
   cast_nlinarith only [h, hc2]
 
+/-! ### Fast-path verification, polymorphic fields, and completeness edge cases -/
+
+/-- Run `tac` with `trace.linarith` enabled and verify whether `cast_linarith`/`cast_nlinarith`
+closed the goal on the target-field fast path (`expectFast = true`) or via the `Linarith.linarith`
+fallback (`expectFast = false`). -/
+private def assertFastPath (expectFast : Bool) (tac : Lean.Elab.Tactic.TacticM Unit) :
+    Lean.Elab.Tactic.TacticM Unit := do
+  let prevTraces ← Lean.getTraceState
+  Lean.modifyTraceState fun _ => {}
+  try
+    Lean.withOptions (fun o => o.setBool `trace.linarith true) tac
+    let traces := (← Lean.getTraceState).traces.toList
+    let mut fellBack := false
+    for t in traces do
+      if ((← t.msg.toString).splitOn "linarith is running").length > 1 then
+        fellBack := true
+    if expectFast && fellBack then
+      throwError "expected target-field fast path, but fell back to Linarith.linarith"
+    if !expectFast && !fellBack then
+      throwError "expected fallback to Linarith.linarith, but fast path closed the goal"
+  finally
+    Lean.modifyTraceState fun _ => prevTraces
+
+local elab "assert_fast " t:tactic : tactic =>
+  assertFastPath true (Lean.Elab.Tactic.evalTactic t)
+
+local elab "assert_fallback " t:tactic : tactic =>
+  assertFastPath false (Lean.Elab.Tactic.evalTactic t)
+
+-- Direct fast-path assertions on inequality (with `/ 2` cancellation), equality (both subgoals),
+-- `False`, and `cast_nlinarith` goals.
+example (a b : ℕ) (h : a ≤ b) (x : ℝ) (hx : x ≤ (a : ℝ) / 2) : 2 * x ≤ b := by
+  assert_fast cast_linarith
+
+example (a b : ℕ) (h : a = b) (x : ℝ) (hx : x = a) : x = b := by
+  assert_fast cast_linarith
+
+example (a b : ℕ) (h : a < b) (x : ℝ) (h₁ : (b : ℝ) ≤ x) (h₂ : x < a + 1) : False := by
+  assert_fast cast_linarith
+
+example (a : ℕ) (h : 2 ≤ a) : (4 : ℝ) ≤ (a : ℝ) ^ 2 := by
+  assert_fast cast_nlinarith
+
+-- Polymorphic abstract ordered field `{K : Type*}` for `cast_linarith` and `cast_nlinarith`.
+section AbstractField
+variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+
+example (a b : ℕ) (h : a < b) (x : K) (hx : x ≤ a) : x + 1 ≤ b := by
+  assert_fast cast_linarith
+
+example (a b : ℤ) (h : a = b) (x : K) (hx : x = a) : x = b := by
+  assert_fast cast_linarith
+
+example (q r : ℚ) (h : q < r) (x : K) (h₁ : (r : K) ≤ x) (h₂ : x ≤ q) : False := by
+  assert_fast cast_linarith
+
+example (a : ℕ) (h : 2 ≤ a) (x : K) (hx : (a : K) ≤ x) : (4 : K) ≤ x ^ 2 := by
+  assert_fast cast_nlinarith
+
+end AbstractField
+
+private abbrev myCast (n : ℕ) : ℝ := ((n + 1 : ℕ) : ℝ)
+
+private abbrev myIneq (a b : ℕ) : Prop := (a : ℝ) ≤ (b : ℝ)
+
+-- Reducible `abbrev` hiding a cast works via the unconditional `castToField` fallback (alone or
+-- beside bare casts) and in standalone `castToField`.
+example (a b : ℕ) (h : a ≤ b) (x : ℝ) (hx : x ≤ myCast a) : x ≤ (b : ℝ) + 1 := by
+  assert_fallback cast_linarith
+
+example (a b c : ℕ) (h : a ≤ b) (x : ℝ) (hx : x + (c : ℝ) ≤ (c : ℝ) + myCast a) :
+    x ≤ (b : ℝ) + 1 := by
+  assert_fallback cast_linarith
+
+example (a b : ℕ) (h : a ≤ b) (x : ℝ) (hx : x ≤ myCast a) : x ≤ (b : ℝ) + 1 := by
+  linarith (config := { preprocessors :=
+    [Mathlib.Tactic.Linarith.filterComparisons,
+     Mathlib.Tactic.Linarith.castToField,
+     Mathlib.Tactic.Linarith.compWithZero] })
+
+-- Opaque-atom division handled via the `Linarith.linarith` fallback, and reducible `abbrev` Prop.
+example (f : ℝ → ℝ) (a b : ℕ) (h : a ≤ b) (x : ℝ) (hx : f (1 / 2 + 1 / 2) + (b : ℝ) ≤ x) :
+    f 1 + (a : ℝ) ≤ x := by
+  assert_fallback cast_linarith
+
+example (a b : ℕ) (h : myIneq a b) (c : ℕ) (hbc : b ≤ c) : (a : ℝ) ≤ c := by
+  assert_fast cast_linarith
+
+-- Nested casts (`ℕ → ℤ → ℝ`, `Fin.val`) and beta-redexes work cleanly.
+example (a b : ℕ) (h : a ≤ b) (x : ℝ) (hx : x ≤ (((a + 1 : ℕ) : ℤ) : ℝ)) : x ≤ (b : ℝ) + 1 := by
+  assert_fast cast_linarith
+
+example (n : ℕ) (i : Fin n) (x : ℝ) (hx : x ≤ ((i.val + 1 : ℕ) : ℝ)) :
+    x ≤ (i : ℝ) + 1 := by
+  assert_fast cast_linarith
+
+example (a b : ℕ) (h : a ≤ b) (x : ℝ) (hx : x ≤ (fun y : ℝ => y) ((a + 1 : ℕ) : ℝ)) :
+    x ≤ (b : ℝ) + 1 := by
+  assert_fast cast_linarith
+
+-- `let`-bound `Prop` hypotheses and `let`-bound numeric variables (no other comparison in scope).
+example (a b : ℕ) (P : Prop) (hp : P) (f : P → (a : ℝ) ≤ b) : (a : ℝ) ≤ b + 1 := by
+  let h : (a : ℝ) ≤ b := f hp
+  assert_fast cast_linarith
+
+example (a b : ℕ) (P : Prop) (hp : P) (f : P → a ≤ b) : (a : ℝ) ≤ b + 1 := by
+  let k : ℕ := a
+  have hk : k ≤ b := f hp
+  assert_fast cast_linarith
+
+-- Standalone `castToField` on combined `ℚ` and `ℝ` comparisons (pushing casts inside `ℚ` first).
+example (a b : ℕ) (q : ℚ) (hq : ((a + b : ℕ) : ℚ) ≤ q) (x : ℝ) (hx : (q : ℝ) ≤ x) :
+    (a : ℝ) + b ≤ x := by
+  linarith (config := { preprocessors :=
+    [Mathlib.Tactic.Linarith.filterComparisons,
+     Mathlib.Tactic.Linarith.castToField,
+     Mathlib.Tactic.Linarith.compWithZero] })
+
+-- Non-canonical `LE ℝ` and `LE ℕ` hypotheses are ignored cleanly (never instantiated into canonical
+-- templates) in both `cast_linarith` and standalone `castToField`.
+example (a b : ℕ) (h : a ≤ b) (x : ℝ) (hx : x ≤ a) : x ≤ (b : ℝ) + 1 := by
+  have hbadR : @LE.le ℝ ⟨fun _ _ => True⟩ 1 0 := trivial
+  have hbadN : @LE.le ℕ ⟨fun _ _ => True⟩ 1 0 := trivial
+  fail_if_success cast_linarith only [hbadR]
+  fail_if_success cast_linarith only [hbadN]
+  fail_if_success linarith (config := { preprocessors :=
+    [Mathlib.Tactic.Linarith.filterComparisons,
+     Mathlib.Tactic.Linarith.castToField,
+     Mathlib.Tactic.Linarith.compWithZero] }) only [hbadR, hbadN]
+  assert_fast cast_linarith
+
+example (a b : ℕ) (h : a ≤ b) (x : ℝ) (hx : x ≤ a) : x ≤ (b : ℝ) + 1 := by
+  have hbadR : @LE.le ℝ ⟨fun _ _ => True⟩ 1 0 := trivial
+  have hbadN : @LE.le ℕ ⟨fun _ _ => True⟩ 1 0 := trivial
+  linarith (config := { preprocessors :=
+    [Mathlib.Tactic.Linarith.filterComparisons,
+     Mathlib.Tactic.Linarith.castToField,
+     Mathlib.Tactic.Linarith.compWithZero] }) [hbadR, hbadN, h, hx]
+
+example : @LE.le ℝ ⟨fun _ _ => True⟩ 1 0 := by
+  fail_if_success cast_linarith
+  trivial
+
+-- Disequality `x ≠ y` in an unrelated field does not disrupt `False`-goal field selection.
+example (x y : ℝ) (hne : x ≠ y) (a b : ℕ) (h : a < b) (q : ℚ) (h₁ : (b : ℚ) ≤ q) (h₂ : q < a + 1) :
+    False := by
+  have _ := hne
+  assert_fast cast_linarith
+
 /-! ### Failures and other types -/
 
 -- A nonlinear fact about the naturals is not derived.

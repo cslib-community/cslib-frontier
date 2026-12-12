@@ -40,19 +40,10 @@ namespace Cslib.Languages.Imp
 /-- Drop the first `k` variables from a state (`(σ.dropVars k).get v = σ.get (v + k)`). -/
 def State.dropVars (σ : State) (k : ℕ) : State :=
   ⟨σ.vals.drop k, by
-    intro hlast
-    cases h : σ.vals.drop k with
-    | nil => simp [h] at hlast
-    | cons y ys =>
-      have hlen : k < σ.vals.length := by
-        by_contra hle
-        have : σ.vals.drop k = [] := List.drop_eq_nil_of_le (not_lt.1 hle)
-        simp [this] at h
-      have hlast_eq : (σ.vals.drop k).getLast? = σ.vals.getLast? := by
-        rw [List.getLast?_drop]
-        have : ¬σ.vals.length ≤ k := not_le.2 hlen
-        simp [this]
-      exact σ.no_trailing_zero (hlast_eq.symm.trans hlast)⟩
+    rw [List.getLast?_drop]
+    split_ifs
+    · simp
+    · exact σ.no_trailing_zero⟩
 
 /-- Reading variable `v` in `σ.dropVars k` reads variable `v + k` in `σ`. -/
 @[simp]
@@ -383,40 +374,31 @@ theorem evalStmt_stmtPair {aVar bVar outVar : ℕ} (ha : outVar ≠ aVar) (hb : 
     EvalStmt (stmtPair aVar bVar outVar) σ (σ.set outVar (Nat.pair a b : ℤ)) := by
   have h1 : EvalStmt
       (.assign outVar (.add (.add (.mul (.var aVar) (.var aVar)) (.var aVar)) (.var bVar)))
-      σ (σ.set outVar ((a * a + a + b : ℕ) : ℤ)) := by
-    have he : evalAExp σ (.add (.add (.mul (.var aVar) (.var aVar)) (.var aVar)) (.var bVar)) =
-        ((a * a + a + b : ℕ) : ℤ) := by
-      simp [evalAExp, hσa, hσb]
-    rw [← he]
-    exact EvalStmt.assign _ _ σ
+      σ (σ.set outVar ((a * a + a + b : ℕ) : ℤ)) :=
+    evalStmt_assign_eq (by simp [hσa, hσb])
   set τ := σ.set outVar ((a * a + a + b : ℕ) : ℤ)
-  have hτa : τ.get aVar = a := by rw [State.get_set_ne σ ha.symm, hσa]
-  have hτb : τ.get bVar = b := by rw [State.get_set_ne σ hb.symm, hσb]
+  have hτa : τ.get aVar = a := by simp [τ, ha.symm, hσa]
+  have hτb : τ.get bVar = b := by simp [τ, hb.symm, hσb]
   by_cases hlt : a < b
-  · have hb_true : evalBExp τ (.lt (.var aVar) (.var bVar)) = true := by
-      simp [evalBExp, evalAExp, hτa, hτb, hlt]
-    have h2 : EvalStmt (.assign outVar (.add (.mul (.var bVar) (.var bVar)) (.var aVar)))
+  · have h2 : EvalStmt (.assign outVar (.add (.mul (.var bVar) (.var bVar)) (.var aVar)))
         τ (σ.set outVar (Nat.pair a b : ℤ)) := by
-      have he : evalAExp τ (.add (.mul (.var bVar) (.var bVar)) (.var aVar)) =
-          (Nat.pair a b : ℤ) := by
-        simp [evalAExp, hτa, hτb, Nat.pair, hlt]
-      rw [← State.set_set_same σ outVar ((a * a + a + b : ℕ) : ℤ), ← he]
-      exact EvalStmt.assign _ _ τ
-    exact EvalStmt.seq h1 (EvalStmt.ifTrue hb_true h2)
-  · have hb_false : evalBExp τ (.lt (.var aVar) (.var bVar)) = false := by
-      simp [evalBExp, evalAExp, hτa, hτb, hlt]
-    have hEq : τ = σ.set outVar (Nat.pair a b : ℤ) := by
-      simp [τ, Nat.pair, hlt]
-    rw [← hEq]
-    exact EvalStmt.seq h1 (EvalStmt.ifFalse hb_false)
+      simpa [τ] using evalStmt_assign_eq (v := outVar) (σ := τ)
+        (show evalAExp τ (.add (.mul (.var bVar) (.var bVar)) (.var aVar)) =
+          (Nat.pair a b : ℤ) by simp [hτa, hτb, Nat.pair, hlt])
+    exact EvalStmt.seq h1 (EvalStmt.ifTrue (by simp [hτa, hτb, hlt]) h2)
+  · have hEq : τ = σ.set outVar (Nat.pair a b : ℤ) := by simp [τ, Nat.pair, hlt]
+    exact hEq ▸ EvalStmt.seq h1 (EvalStmt.ifFalse (by simp [hτa, hτb, hlt]))
+
+private def sqrtLoop (inVar sVar : ℕ) : Stmt :=
+  .whileDo
+    (.lt (.mul (.add (.var sVar) .one) (.add (.var sVar) .one)) (.add (.var inVar) .one))
+    (.assign sVar (.add (.var sVar) .one))
 
 /-- `IMP` statement computing `(lVar, rVar) := Nat.unpair inVar` using scratch `sVar`. -/
 def stmtUnpair (inVar lVar rVar sVar : ℕ) : Stmt :=
   let rem := AExp.sub (.var inVar) (.mul (.var sVar) (.var sVar))
   .seq (.assign sVar .zero) <|
-  .seq (.whileDo
-      (.lt (.mul (.add (.var sVar) .one) (.add (.var sVar) .one)) (.add (.var inVar) .one))
-      (.assign sVar (.add (.var sVar) .one))) <|
+  .seq (sqrtLoop inVar sVar) <|
   .seq (.assign lVar (.var sVar)) <|
   .seq (.assign rVar (.sub rem (.var sVar))) <|
   .ifThen (.lt rem (.var sVar))
@@ -424,12 +406,7 @@ def stmtUnpair (inVar lVar rVar sVar : ℕ) : Stmt :=
 
 private theorem evalStmt_sqrtLoop {inVar sVar : ℕ} (his : sVar ≠ inVar)
     {σ : State} {n : ℕ} (hσ : σ.get inVar = n) {k : ℕ} (hk : k ≤ Nat.sqrt n) :
-    EvalStmt
-      (.whileDo
-        (.lt (.mul (.add (.var sVar) .one) (.add (.var sVar) .one)) (.add (.var inVar) .one))
-        (.assign sVar (.add (.var sVar) .one)))
-      (σ.set sVar (k : ℤ))
-      (σ.set sVar (Nat.sqrt n : ℤ)) := by
+    EvalStmt (sqrtLoop inVar sVar) (σ.set sVar (k : ℤ)) (σ.set sVar (Nat.sqrt n : ℤ)) := by
   obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le hk
   induction d generalizing k with
   | zero =>
@@ -438,23 +415,21 @@ private theorem evalStmt_sqrtLoop {inVar sVar : ℕ} (his : sVar ≠ inVar)
     apply EvalStmt.whileFalse
     have hgt : n < (Nat.sqrt n + 1) * (Nat.sqrt n + 1) := by
       simpa [sq] using Nat.lt_succ_sqrt' n
-    have hgetIn : (σ.set sVar (Nat.sqrt n : ℤ)).get inVar = n := by
-      rw [State.get_set_ne σ his.symm, hσ]
-    simp only [evalBExp, evalAExp, State.get_set_self, hgetIn, decide_eq_false_iff_not, not_lt]
+    simp only [evalBExp, evalAExp, State.get_set_self, State.get_set_ne σ his.symm, hσ,
+      decide_eq_false_iff_not, not_lt]
     exact_mod_cast (show n + 1 ≤ (Nat.sqrt n + 1) * (Nat.sqrt n + 1) by omega)
   | succ d ih =>
     have hlt : k + 1 ≤ Nat.sqrt n := by omega
     have hsq : (k + 1) * (k + 1) ≤ n := Nat.le_sqrt.1 hlt
-    have hgetIn : (σ.set sVar (k : ℤ)).get inVar = n := by
-      rw [State.get_set_ne σ his.symm, hσ]
     have hb : evalBExp (σ.set sVar (k : ℤ))
         (.lt (.mul (.add (.var sVar) .one) (.add (.var sVar) .one)) (.add (.var inVar) .one)) =
         true := by
-      simp only [evalBExp, evalAExp, State.get_set_self, hgetIn, decide_eq_true_eq]
+      simp only [evalBExp, evalAExp, State.get_set_self, State.get_set_ne σ his.symm, hσ,
+        decide_eq_true_eq]
       exact_mod_cast (show (k + 1) * (k + 1) < n + 1 by omega)
     have hstep : EvalStmt (.assign sVar (.add (.var sVar) .one))
-        (σ.set sVar (k : ℤ)) (σ.set sVar ((k + 1 : ℕ) : ℤ)) := by
-      simpa [evalAExp] using EvalStmt.assign sVar (.add (.var sVar) .one) (σ.set sVar (k : ℤ))
+        (σ.set sVar (k : ℤ)) (σ.set sVar ((k + 1 : ℕ) : ℤ)) :=
+      State.set_set_same σ sVar k ((k + 1 : ℕ) : ℤ) ▸ evalStmt_assign_eq (by simp)
     exact EvalStmt.whileTrue hb hstep (ih hlt (by omega))
 
 /-- Correctness of `stmtUnpair`. -/
@@ -470,41 +445,36 @@ theorem evalStmt_stmtUnpair {inVar lVar rVar sVar : ℕ}
   set σl := σs.set lVar (s : ℤ)
   set σr := σl.set rVar (((n : ℤ) - (s : ℤ) * (s : ℤ)) - (s : ℤ))
   have hs_sq : s * s ≤ n := Nat.sqrt_le n
-  have hσr_s : σr.get sVar = s := by
-    simp [σr, σl, σs, State.get_set_ne _ hrs, State.get_set_ne _ hls]
+  have hσr_s : σr.get sVar = s := by simp [σr, σl, σs, hrs, hls]
   have hrem_val : evalAExp σr rem = ((n - s * s : ℕ) : ℤ) := by
-    simp only [rem, evalAExp, σr, σl, σs, State.get_set_ne _ hir.symm, State.get_set_ne _ hil.symm,
-      State.get_set_ne _ his.symm, State.get_set_ne _ hrs, State.get_set_ne _ hls,
-      State.get_set_self, hσ]
+    simp only [rem, evalAExp, σr, σl, σs, hir.symm, hil.symm, his.symm, hrs, hls,
+      State.get_set_ne, State.get_set_self, ne_eq, not_false_eq_true, hσ]
     omega
   have hb_eq : evalBExp σr (.lt rem (.var sVar)) = decide (n - s * s < s) := by
-    rw [evalBExp, hrem_val, evalAExp, hσr_s]
-    simp
-  have h3 : EvalStmt (.assign lVar (.var sVar)) σs σl := by
-    simpa [evalAExp, σs] using EvalStmt.assign lVar (.var sVar) σs
-  have h4 : EvalStmt (.assign rVar (.sub rem (.var sVar))) σl σr := by
-    simpa [rem, evalAExp, σl, σs, State.get_set_ne _ hil.symm, State.get_set_ne _ his.symm,
-      State.get_set_ne _ hls, hσ] using EvalStmt.assign rVar (.sub rem (.var sVar)) σl
+    simp [hrem_val, hσr_s]
+  have h3 : EvalStmt (.assign lVar (.var sVar)) σs σl := evalStmt_assign_eq (by simp [σs])
+  have h4 : EvalStmt (.assign rVar (.sub rem (.var sVar))) σl σr :=
+    evalStmt_assign_eq (by simp [rem, σl, σs, hil.symm, his.symm, hls, hσ])
   refine EvalStmt.seq (EvalStmt.assign sVar .zero σ)
     (EvalStmt.seq (evalStmt_sqrtLoop his hσ (Nat.zero_le s))
       (EvalStmt.seq h3 (EvalStmt.seq h4 ?_)))
   by_cases hlt : n - s * s < s
   · have hu : n.unpair = (n - s * s, s) := by simp [Nat.unpair, s, hlt]
     set σl' := σr.set lVar ((n - s * s : ℕ) : ℤ)
-    have hEq : σl'.set rVar (evalAExp σl' (.var sVar)) =
+    have hEq : σl'.set rVar (s : ℤ) =
         (σs.set lVar (n.unpair.1 : ℤ)).set rVar (n.unpair.2 : ℤ) := by
-      rw [evalAExp, State.get_set_ne σr hls, hσr_s, hu]
+      rw [hu]
       apply State.ext_get
       intro v
       by_cases hvr : v = rVar
       · simp [hvr]
       · by_cases hvl : v = lVar
         · subst hvl
-          simp [σl', State.get_set_ne _ hvr]
-        · simp [σl', σr, σl, State.get_set_ne _ hvr, State.get_set_ne _ hvl]
-    exact EvalStmt.ifTrue (by simpa [hlt] using hb_eq) (EvalStmt.seq
-      (by simpa [σl', hrem_val] using EvalStmt.assign lVar rem σr)
-      (hEq ▸ EvalStmt.assign rVar (.var sVar) σl'))
+          simp [σl', hvr]
+        · simp [σl', σr, σl, hvr, hvl]
+    exact EvalStmt.ifTrue (hb_eq.trans (by simp [hlt]))
+      (EvalStmt.seq (evalStmt_assign_eq hrem_val)
+        (hEq ▸ evalStmt_assign_eq (by simp [hls, hσr_s])))
   · have hu : n.unpair = (s, n - s * s - s) := by simp [Nat.unpair, s, hlt]
     have hEq : σr = (σs.set lVar (n.unpair.1 : ℤ)).set rVar (n.unpair.2 : ℤ) := by
       rw [hu]
@@ -512,6 +482,6 @@ theorem evalStmt_stmtUnpair {inVar lVar rVar sVar : ℕ}
       congr 1
       rw [← Int.natCast_mul]
       omega
-    exact hEq ▸ EvalStmt.ifFalse (by simpa [hlt] using hb_eq)
+    exact hEq ▸ EvalStmt.ifFalse (hb_eq.trans (by simp [hlt]))
 
 end Cslib.Languages.Imp

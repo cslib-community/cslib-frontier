@@ -340,9 +340,10 @@ attribute [aesop safe forward (rule_sets := [FirstOrder])] IsQF.numeric IsQF.rel
 @[aesop safe apply (rule_sets := [FirstOrder])]
 theorem IsQF.toInterpretation {I : Projection N N' L L' ι} (hI : I.IsQF) :
     I.toInterpretation.IsQF := by
-  refine ⟨hI.numeric.domain.onBoundedFormula _, ?_⟩
+  refine ⟨ForMathlib.FirstOrder.Language.BoundedFormula.IsQF.onBoundedFormula
+    hI.numeric.domain _, ?_⟩
   rintro _ (R | R)
-  · exact (hI.numeric.rel R).onBoundedFormula _
+  · exact ForMathlib.FirstOrder.Language.BoundedFormula.IsQF.onBoundedFormula (hI.numeric.rel R) _
   · exact (hI.rel R).toFormula
 
 /-- Pulling back an input literal along a quantifier-free projection yields a quantifier-free

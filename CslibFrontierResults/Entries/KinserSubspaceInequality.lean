@@ -41,7 +41,11 @@ register_result "kinser-subspace-inequalities" where
     kinserWitness_mem_ingletonCone,
     kinserExpr_not_pullback_of_lt
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit eced5af688 by reviewer-t1-1c-wave2a (agent review, \
+    not human review) against Kinser2011 arXiv:0905.1519v3 PDF (SHA-256 ccad4442, Theorem 1 \
+    eq. (2) p. 2, §3.1 pp. 4–5, §3.2 Proposition 3 pp. 5–6) and all 9 registered theorems and \
+    3 corollaries; facet/irreducibility (§3.3) is explicitly excluded in scope."
   scope := "Finite-dimensional subspaces over arbitrary division rings for Kinser's infinite \
     family of n-subspace inequalities I_n (n ≥ 4) and finite-field subspace-rank cones \
     SubspaceRankCone n versus IngletonCone n over Cslib.Probability.PMF. Proves that I_4 \

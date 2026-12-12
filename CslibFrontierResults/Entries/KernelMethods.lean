@@ -18,15 +18,12 @@ register_result "moore-aronszajn-scalar-rkhs" where
     classical kernels"
   topic := "statistical learning"
   sources := [
-    { paper := Aronszajn1950,
-      theorem := unverified,
-      locator := unverified },
     { paper := MohriRostamizadehTalwalkar2018,
-      theorem := "Theorem 6.8; Examples 6.4–6.5",
-      locator := "§6.2, pp. 108–111, 116 (2nd ed. author PDF pp. 125–128, 133)" },
+      theorem := "Theorem 6.8, Examples 6.4–6.5, and §6.2.3 exp(K) remark",
+      locator := "§6.2, pp. 108, 110–111, 116 (2nd ed. author PDF pp. 125, 127–128, 133)" },
     { paper := ShalevShwartzBenDavid2014,
-      theorem := "Section 16.2",
-      locator := "§16.2, pp. 217–222" }
+      theorem := "Examples 16.1–16.2",
+      locator := "§16.2, pp. 220–221 (HUJI author PDF)" }
   ]
   theorems := [
     Cslib.MachineLearning.Kernel.posSemidef_toOpKernel_iff,
@@ -35,19 +32,21 @@ register_result "moore-aronszajn-scalar-rkhs" where
     Cslib.MachineLearning.Kernel.posSemidef_expKernel,
     Cslib.MachineLearning.Kernel.posSemidef_gaussianKernel
   ]
-  review := .recorded
-  reviewNote := "Awaiting independent non-author PR review of recorded Mohri 2018 and \
-    Shalev-Shwartz–Ben-David 2014 locators (Aronszajn 1950 primary PDF unverified); not human \
-    review."
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit eced5af688 by reviewer-t1-1c-wave2a (agent review, \
+    not human review) against Mohri 2018 2nd ed. author PDF (SHA-256 1a986e00, Ex. 6.4 p. 108, \
+    Ex. 6.5 p. 110, Thm. 6.8 pp. 110–111, §6.2.3 p. 116) and Shalev-Shwartz–Ben-David 2014 HUJI \
+    PDF (SHA-256 5ad0c69c, Ex. 16.1–16.2 pp. 220–221) plus Lean declarations; paywalled \
+    Aronszajn1950 was not inspected directly and is credited in scope."
   scope := "Builds the real scalar kernel bridge on top of Mathlib's operator-valued RKHS \
     interface: a real kernel K : Matrix X X ℝ is positive semidefinite iff its operator lift \
     toOpKernel K is positive semidefinite (posSemidef_toOpKernel_iff), yielding the canonical \
     real RKHS ScalarRKHS K with scalarKernel (ScalarRKHS K) = K (scalarKernel_scalarRKHS, the \
-    existence half of Moore–Aronszajn; uniqueness up to evaluation-preserving isometry is \
-    Mathlib's RKHS.equiv / RKHS.coe_equiv). Also proves positive semidefiniteness of the \
-    polynomial (c ≥ 0, degree d), exponential (γ ≥ 0), and Gaussian RBF (σ ≠ 0) kernels on \
-    arbitrary real inner product spaces. Complex-valued kernels and Mercer's integral-operator \
-    expansion are not included."
+    existence half of Moore–Aronszajn, originally Aronszajn 1950, paywalled; uniqueness up to \
+    evaluation-preserving isometry is Mathlib's RKHS.equiv / RKHS.coe_equiv). Also proves \
+    positive semidefiniteness of the polynomial (c ≥ 0, degree d), exponential (γ ≥ 0), and \
+    Gaussian RBF (σ ≠ 0) kernels on arbitrary real inner product spaces. Complex-valued kernels \
+    and Mercer's integral-operator expansion are not included."
 
 register_result "generalized-representer-theorem" where
   title := "Generalized Representer Theorem and RKHS Tikhonov RLM Gram-matrix reduction"
@@ -55,13 +54,13 @@ register_result "generalized-representer-theorem" where
   sources := [
     { paper := ScholkopfHerbrichSmola2001,
       theorem := "Theorem 1 (Nonparametric Representer Theorem)",
-      locator := "§2, pp. 419–421 (COLT/EuroCOLT 2001, LNCS 2111)" },
+      locator := "§2, pp. 419–421 (LNCS 2111, author PDF pp. 4–6)" },
     { paper := MohriRostamizadehTalwalkar2018,
       theorem := "Theorem 6.11",
       locator := "§6.3.2, p. 117 (2nd ed. author PDF p. 134)" },
     { paper := ShalevShwartzBenDavid2014,
-      theorem := "Theorem 16.1",
-      locator := "§16.2, pp. 218–219" }
+      theorem := "Theorem 16.1 and §16.2 Gram-matrix reduction",
+      locator := "§16.2, pp. 218–220 (HUJI author PDF)" }
   ]
   theorems := [
     Cslib.MachineLearning.Kernel.norm_sum_smul_feature_sq,
@@ -71,9 +70,12 @@ register_result "generalized-representer-theorem" where
     Cslib.MachineLearning.Kernel.isMinOn_tikhonov_sum_smul_feature_iff,
     Cslib.MachineLearning.Kernel.exists_isRLM_tikhonov_rkhs
   ]
-  review := .recorded
-  reviewNote := "Awaiting independent non-author PR review against Schölkopf–Herbrich–Smola \
-    2001 (LNCS 2111), Mohri 2018, and Shalev-Shwartz–Ben-David 2014; not human review."
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit eced5af688 by reviewer-t1-1c-wave2a (agent review, \
+    not human review) against SchHerSmo01.pdf (SHA-256 495c11eb, §2 Thm. 1 pp. 419–421 / PDF \
+    pp. 4–6), Mohri 2018 author PDF (SHA-256 1a986e00, §6.3.2 Thm. 6.11 p. 117 / PDF p. 134), \
+    Shalev-Shwartz–Ben-David 2014 HUJI PDF (SHA-256 5ad0c69c, §16.2 Thm. 16.1 pp. 218–220), and \
+    all 6 Lean declarations."
   scope := "For any real reproducing kernel Hilbert space H over X (possibly \
     infinite-dimensional) and finite sample x : Fin m → X, orthogonal projection onto the \
     finite-dimensional sample span yields both the existence form of the Generalized Representer \
@@ -92,15 +94,13 @@ register_result "rkhs-rademacher-margin-generalization-bounds" where
   topic := "statistical learning"
   sources := [
     { paper := MohriRostamizadehTalwalkar2018,
-      theorem := "Theorem 6.12, Corollary 6.13, and Theorem 5.9",
-      locator := "§5.4 p. 96 (PDF p. 113) and §6.3.3 pp. 118–119 (2nd ed. author PDF pp. \
-        135–136)" },
+      theorem := "Theorem 6.12, Corollary 6.13, Theorem 5.8 (eq. 5.40), and Theorem 5.9 (eq. \
+        5.41)",
+      locator := "§5.4 pp. 94–96 (PDF pp. 111–113) and §6.3.3 pp. 118–119 (2nd ed. author PDF \
+        pp. 135–136)" },
     { paper := BartlettMendelson2002,
-      theorem := "Lemma 22",
-      locator := "§4, p. 477 (JMLR 3)" },
-    { paper := ShalevShwartzBenDavid2014,
-      theorem := "Section 16.2",
-      locator := "§16.2, pp. 217–222" }
+      theorem := "Lemma 22 (Rademacher bound, adapted to factor-1 convention)",
+      locator := "§4.3, p. 477 (JMLR 3, PDF p. 15)" }
   ]
   theorems := [
     Cslib.MachineLearning.Kernel.rkhsBall_eq_linearPredictors,
@@ -114,16 +114,20 @@ register_result "rkhs-rademacher-margin-generalization-bounds" where
     Cslib.MachineLearning.Kernel.exists_isRLM_kernelSoftSVM,
     Cslib.MachineLearning.Kernel.exists_isRLM_kernelRidge
   ]
-  review := .recorded
-  reviewNote := "Awaiting independent non-author PR review against Mohri 2018, \
-    Bartlett–Mendelson 2002 (JMLR 3), and Shalev-Shwartz–Ben-David 2014; not human review."
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit eced5af688 by reviewer-t1-1c-wave2a (agent review, \
+    not human review) against Mohri 2018 author PDF (SHA-256 1a986e00, Thm. 5.8 p. 94, Thm. 5.9 \
+    p. 96, Thm. 6.12 p. 118, Cor. 6.13 p. 119), Bartlett–Mendelson 2002 JMLR PDF (SHA-256 \
+    157a952b, §4.3 Lemma 22 p. 477 / PDF p. 15), and all 10 Lean declarations."
   scope := "Establishes representation independence of the radius-B RKHS hypothesis ball across \
     all real Hilbert-space feature maps realizing the same kernel \
     (linearPredictors_eq_rkhsBall_of_inner_eq), trace and diagonal-bounded empirical and \
     expected Rademacher complexity bounds R̂_S(rkhsBall H B) ≤ B √(∑ K(S i, S i)) / m ≤ B r / √m \
     (using the factor-1 Rademacher convention of Mohri Theorem 6.12 rather than the factor-2 \
     convention of Bartlett–Mendelson Lemma 22), and fixed-margin, data-dependent trace, and \
-    uniform-in-margin generalization bounds on finite PMF sample domains X (with Mohri Theorem \
-    5.9 eq. 5.42's constant behavior inherited from Rademacher.UniformMargin). Also establishes \
-    unconditional global existence of Kernel Soft-SVM and Kernel Ridge Regression minimizers in \
-    any real RKHS. Infinite measurable domains are not covered for the PMF margin bounds."
+    uniform-in-margin generalization bounds on finite PMF sample domains X (with \
+    rkhsBall_uniform_margin_bound proving Mohri Theorem 5.9 eq. (5.41) verbatim, \
+    √(log (log₂ (2 r₀ / ρ)) / m) + √(log (2 / δ) / (2 m))). Also establishes unconditional \
+    global existence of Kernel Soft-SVM and Kernel Ridge Regression minimizers in any real RKHS \
+    (kernel RLM framing per Shalev-Shwartz–Ben-David 2014 §16.2). Infinite measurable domains \
+    are not covered for the PMF margin bounds."

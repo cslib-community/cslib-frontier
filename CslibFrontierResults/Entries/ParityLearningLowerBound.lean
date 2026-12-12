@@ -17,13 +17,12 @@ register_result "raz-parity-learning-memory-sample-lower-bound" where
   topic := "statistical learning"
   sources := [
     { paper := Raz2018,
-      theorem := "Theorem 1 and Theorem 2",
-      locator := "§1.4 p. 4 and §7 p. 19 (arXiv:1602.05161v1; published JACM pagination \
-        unverified)" },
+      theorem := "Theorem 1 (fixed-constant specialization c = 1/400, α = 1/40)",
+      locator := "§1.4, p. 4 (arXiv:1602.05161v1)" },
     { paper := GargRazTal2018,
-      theorem := "Definition 2.1, Theorem 1, and Section 4",
-      locator := "§2 p. 6 and §4 pp. 8–19 (arXiv:1708.02639v1; published STOC pagination \
-        unverified)" }
+      theorem := "Section 4 (two-parameter second-moment specialization of Theorem 1 via \
+        Definition 2.1)",
+      locator := "§2 p. 6 and §4 pp. 8–19 (arXiv:1708.02639v1)" }
   ]
   theorems := [
     Cslib.BranchingPrograms.Learning.IsSecondMomentExtractor.toL2Extractor,
@@ -33,9 +32,12 @@ register_result "raz-parity-learning-memory-sample-lower-bound" where
     Cslib.BranchingPrograms.Learning.parityLearning_memory_sample_lower_bound,
     Cslib.BranchingPrograms.Learning.readOnceProgram_parityLearning_lower_bound
   ]
-  review := .recorded
-  reviewNote := "Awaiting independent non-author PR review against arXiv:1602.05161v1 and \
-    arXiv:1708.02639v1 (published JACM and STOC pagination unverified); not human review."
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit eced5af688 by reviewer-t1-1c-wave2a (agent review, \
+    not human review) against Raz 2018 arXiv:1602.05161v1 (SHA-256 423b78cb, §1.4 Thm. 1 p. 4), \
+    Garg–Raz–Tal 2018 arXiv:1708.02639v1 (SHA-256 bbc1848f, §2 Def. 2.1 p. 6, §4 pp. 8–19; \
+    published JACM and STOC pagination unverified), and all 6 Lean declarations; dropped \
+    unformalized Raz Theorem 2 from sources."
   scope := "Proves a fixed-constant (c = 1 / 400, α = 1 / 40) specialization of Raz's Theorem 1 \
     for all n : ℕ: every sample-level read-once branching program \
     P : ReadOnceProgram m S (BitString n × Bool) (parityLearning_memory_sample_lower_bound) or \

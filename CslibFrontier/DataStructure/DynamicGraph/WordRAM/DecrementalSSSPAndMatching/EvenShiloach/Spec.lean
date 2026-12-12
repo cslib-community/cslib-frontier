@@ -45,7 +45,7 @@ shortest-path data structure [EvenShiloach1981] over positively weighted directe
 ## References
 
 * [E. W. Dijkstra, *A note on two problems in connexion with graphs*][Dijkstra1959]
-* [S. Even and Y. Shiloach, *An On-Line Edge-Deletion Problem*][EvenShiloach1981]
+* [Y. Shiloach and S. Even, *An On-Line Edge-Deletion Problem*][EvenShiloach1981]
 -/
 
 public section

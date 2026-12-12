@@ -5797,7 +5797,7 @@ register_result "sturm-real-root-counting" where
     { paper := BasuPollackRoy2006, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Polynomial.sturmSeq_map,
+    Cslib.ForMathlib.Polynomial.sturmSeq_map,
     Polynomial.sturmVariations_sub_eq_card_roots_Ioc,
     Polynomial.sturmVariations_sub_eq_card_roots_Ioc_of_squarefree,
     Polynomial.sturmVariations_sub_eq_card_roots_Ioo,
@@ -11907,6 +11907,22 @@ register_result "bvy-alice-information-after-anchored-wins" where
     positive probability, and the state identification is on support. The sum also permits \
     zero unchecked coordinates. Outside-fleet source check by coord-6b6b1583 at \
     https://github.com/cslib-community/cslib-frontier/pull/6669#pullrequestreview-6002505467."
+
+register_result "bvy-bob-information-after-anchored-wins" where
+  title := "Bob’s coordinate information after checked wins in an anchored game"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Claim 5.13, equation (36)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 23–24" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.exists_bob_anchored_coordinateInformation_le_after_wins]
+  scope := "For finite tensor-product strategies with local POVMs, sum over the unchecked \
+    coordinates and average over the actual winning transcript. The information between Alice’s \
+    question and Bob’s normalized reduced state is bounded by log of the checked-answer alphabet \
+    size minus log of the checked win probability, in nats. The win event must have positive \
+    probability, and the identity of the reduced state is on support. The sum permits zero \
+    unchecked coordinates. Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6671#pullrequestreview-6002505516."
 
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"
