@@ -14,9 +14,9 @@ public import CslibFrontier.Computability.Circuit.Quantum.Basic
 public import CslibFrontier.Computability.Circuit.Quantum.Parallel
 public import CslibFrontier.Computability.PCP.TwoProverGame.MagicSquare
 public import Mathlib.Logic.Function.DependsOn
-import CslibFrontier.Computability.Circuit.Quantum.PhaseGates
+public import CslibFrontier.Computability.Circuit.Quantum.PhaseGates
 import CslibFrontier.Computability.Circuit.Support
-import CslibFrontier.Foundations.Data.BitString.Sign.Parity
+public import CslibFrontier.Foundations.Data.BitString.Sign.Parity
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Fintype.BigOperators
@@ -118,10 +118,17 @@ unbounded-fan-in `AC⁰` circuits, or the noisy 3D fault-tolerant extension of
 * `Cslib.Quantum.IsDisjointLayer`, `Cslib.Quantum.bgkLayeredCircuit`, `Cslib.Quantum.bgkCircuit`,
   `Cslib.Quantum.bgkCoherentLayeredCircuit`, `Cslib.Quantum.bgkCoherentCircuit`: depth-4
   site-local and depth-6 input-independent coherent `QNC⁰` circuits.
-* `Cslib.Quantum.HasLightCone`, `Cslib.Quantum.bgkAvgWin`: bounded light-cone model and uniform
-  average winning probability.
+* `Cslib.Quantum.HasLightCone`, `Cslib.Quantum.bgkValidPairs`,
+  `Cslib.Quantum.bgkAvgWin`: bounded light-cone model, valid endpoint pairs, and uniform average
+  winning probability.
+* `Cslib.Quantum.SimulatesOn`: input-fixing simulation relation for coherent work circuits.
 
 ## Main results
+
+* `Cslib.Quantum.bgkFrameX_eq_xor_boundary_even`, `Cslib.Quantum.bgkSympInner_pauliFrame_xor`,
+  `Cslib.Quantum.card_bgkValidPairs`, `Cslib.Quantum.bgkAvgWin_nonneg`,
+  `Cslib.Quantum.bgkAvgWin_le_one`, `Cslib.Quantum.bgkAvgWin_eq_one_of_forall`: Pauli-frame
+  structural identities and average-win bounds/ranges.
 
 * `Cslib.Quantum.bgkLayeredCircuit_disjoint`, `Cslib.Quantum.bgkLayeredCircuit_gate_arity`,
   `Cslib.Quantum.bgkLayeredCircuit_layer4_site_local`,
@@ -236,7 +243,7 @@ theorem bgkSympInner_col_xor (c : Fin 3) (f : BGKPauliFrame) :
 /-- The `X`-frame bit on track `t` for endpoints `i₁, i₂ : Fin N` from outcome string `z`:
 XOR of the exterior boundary bits `2 i₁ - 1` (if `i₁ > 0`), `2 i₂ + 1` (if `i₂ + 1 < N`), and
 all internal even path bits `2 j` (`i₁ < j < i₂`). -/
-private def bgkFrameX (N : ℕ) (i₁ i₂ : Fin N) (t : Fin 2)
+@[expose] def bgkFrameX (N : ℕ) (i₁ i₂ : Fin N) (t : Fin 2)
     (z : Fin (bgkQubits N) → Bool) : Bool :=
   Cslib.parityOn (Finset.univ.filter fun w : Fin (2 * N - 1) =>
       (0 < i₁.val ∧ w.val + 1 = 2 * i₁.val) ∨
@@ -246,24 +253,24 @@ private def bgkFrameX (N : ℕ) (i₁ i₂ : Fin N) (t : Fin 2)
 
 /-- The `Z`-frame bit on track `t` for endpoints `i₁, i₂ : Fin N` from outcome string `z`:
 XOR of all internal odd path bits `2 j + 1` (`2 i₁ < w < 2 i₂`, `w` odd). -/
-private def bgkFrameZ (N : ℕ) (i₁ i₂ : Fin N) (t : Fin 2)
+@[expose] def bgkFrameZ (N : ℕ) (i₁ i₂ : Fin N) (t : Fin 2)
     (z : Fin (bgkQubits N) → Bool) : Bool :=
   Cslib.parityOn (Finset.univ.filter fun w : Fin (2 * N - 1) =>
       2 * i₁.val < w.val ∧ w.val < 2 * i₂.val ∧ w.val % 2 = 1)
     (fun w => z (bgkTrackQubit N t w))
 
 /-- The 4-bit Pauli frame determined by the path and boundary outcomes. -/
-def bgkPauliFrame (N : ℕ) (i₁ i₂ : Fin N)
+@[expose] def bgkPauliFrame (N : ℕ) (i₁ i₂ : Fin N)
     (z : Fin (bgkQubits N) → Bool) : BGKPauliFrame :=
   ⟨bgkFrameX N i₁ i₂ 0 z, bgkFrameZ N i₁ i₂ 0 z,
    bgkFrameX N i₁ i₂ 1 z, bgkFrameZ N i₁ i₂ 1 z⟩
 
 /-- Even track position `2 * s` in `Fin (2 * N - 1)` for a site `s : Fin N`. -/
-private def bgkSitePos (N : ℕ) (s : Fin N) : Fin (2 * N - 1) :=
+@[expose] def bgkSitePos (N : ℕ) (s : Fin N) : Fin (2 * N - 1) :=
   ⟨2 * s.val, by have := s.isLt; omega⟩
 
 /-- Alice's parity-encoded 3-bit row answer extracted from her 2-qubit outcome at site `i₁`. -/
-private def bgkAliceBits (N : ℕ) (i₁ : Fin N) (z : Fin (bgkQubits N) → Bool) :
+@[expose] def bgkAliceBits (N : ℕ) (i₁ : Fin N) (z : Fin (bgkQubits N) → Bool) :
     Bool × Bool × Bool :=
   let a₀ := z (bgkTrackQubit N 0 (bgkSitePos N i₁))
   let a₁ := z (bgkTrackQubit N 1 (bgkSitePos N i₁))
@@ -271,7 +278,7 @@ private def bgkAliceBits (N : ℕ) (i₁ : Fin N) (z : Fin (bgkQubits N) → Boo
 
 /-- Bob's parity-encoded 3-bit column answer extracted from his 2-qubit outcome at site `i₂` and
 column question `c : Fin 3`. -/
-private def bgkBobBits (N : ℕ) (i₂ : Fin N) (c : Fin 3) (z : Fin (bgkQubits N) → Bool) :
+@[expose] def bgkBobBits (N : ℕ) (i₂ : Fin N) (c : Fin 3) (z : Fin (bgkQubits N) → Bool) :
     Bool × Bool × Bool :=
   let b₀ := z (bgkTrackQubit N 0 (bgkSitePos N i₂))
   let b₁ := z (bgkTrackQubit N 1 (bgkSitePos N i₂))
@@ -281,7 +288,7 @@ private def bgkBobBits (N : ℕ) (i₂ : Fin N) (c : Fin 3) (z : Fin (bgkQubits 
 Square problem of [BravyiGossetKonigTomamichel2020]; see `## Relation to the source`): Alice's
 `c`-th entry and Bob's `r`-th entry differ by the Pauli-frame sign bit
 `bgkSympInner r c (bgkPauliFrame ...)`. -/
-def bgkAccepts (N : ℕ) (i₁ i₂ : Fin N) (r c : Fin 3)
+@[expose] def bgkAccepts (N : ℕ) (i₁ i₂ : Fin N) (r c : Fin 3)
     (z : Fin (bgkQubits N) → Bool) : Bool :=
   decide ((Cslib.PCP.TwoProverGame.entry₃ (bgkAliceBits N i₁ z) c ^^
       Cslib.PCP.TwoProverGame.entry₃ (bgkBobBits N i₂ c z) r) =
@@ -295,39 +302,39 @@ the list act on pairwise disjoint sets of wires. -/
   L.Pairwise fun g₁ g₂ => ∀ (i : Fin g₁.arity) (j : Fin g₂.arity), g₁.wires i ≠ g₂.wires j
 
 /-- Two-qubit `SWAP` gate exchanging wire `0` and wire `1`. -/
-private noncomputable def swapGate : Gate 2 :=
+@[expose] noncomputable def swapGate : Gate 2 :=
   Gate.ofInvolutive (fun b : Fin 2 → Bool => ![b 1, b 0]) (fun b => by
     ext i; fin_cases i <;> rfl)
 
 /-- Single-qubit Hadamard lifted to wire `0` of a 2-qubit gate (`H ⊗ I`). -/
-private noncomputable def hadamardLeftGate : Gate 2 :=
+@[expose] noncomputable def hadamardLeftGate : Gate 2 :=
   place ⟨fun _ => (0 : Fin 2), fun a b _ => Subsingleton.elim a b⟩ Gate.hadamard
 
 /-- Single-qubit Hadamard lifted to wire `1` of a 2-qubit gate (`I ⊗ H`). -/
-private noncomputable def hadamardRightGate : Gate 2 :=
+@[expose] noncomputable def hadamardRightGate : Gate 2 :=
   place ⟨fun _ => (1 : Fin 2), fun a b _ => Subsingleton.elim a b⟩ Gate.hadamard
 
 /-- Two-qubit Clifford unitary `U_row[r]` diagonalizing row `r` of the Mermin–Peres magic square. -/
-private noncomputable def rowGate : Fin 3 → Gate 2
+@[expose] noncomputable def rowGate : Fin 3 → Gate 2
   | 0 => hadamardLeftGate * hadamardRightGate * swapGate
   | 1 => 1
   | 2 => swapGate * hadamardLeftGate * Gate.cnot * hadamardRightGate
 
 /-- Two-qubit Clifford unitary `U_col[c]` diagonalizing column `c` of the Mermin–Peres magic
 square. -/
-private noncomputable def colGate : Fin 3 → Gate 2
+@[expose] noncomputable def colGate : Fin 3 → Gate 2
   | 0 => swapGate * hadamardRightGate
   | 1 => hadamardLeftGate
   | 2 => hadamardLeftGate * Gate.cnot
 
 /-- Place a 1-qubit gate on wire `q`. -/
-private def place1 {m : ℕ} (q : Fin m) (U : Gate 1) : PlacedGate m :=
+@[expose] def place1 {m : ℕ} (q : Fin m) (U : Gate 1) : PlacedGate m :=
   { arity := 1
     gate := U
     wires := ⟨fun _ => q, fun a b _ => Subsingleton.elim a b⟩ }
 
 /-- Place a 2-qubit gate on distinct wires `(q₀, q₁)`. -/
-private def place2 {m : ℕ} (q₀ q₁ : Fin m) (h : q₀ ≠ q₁) (U : Gate 2) : PlacedGate m :=
+@[expose] def place2 {m : ℕ} (q₀ q₁ : Fin m) (h : q₀ ≠ q₁) (U : Gate 2) : PlacedGate m :=
   { arity := 2
     gate := U
     wires := ⟨(![q₀, q₁] : Fin 2 → Fin m), fun a b hab => by
@@ -338,7 +345,7 @@ private def place2 {m : ℕ} (q₀ q₁ : Fin m) (h : q₀ ≠ q₁) (U : Gate 2
       · rfl⟩ }
 
 /-- Helper: distinctness of track `0` and track `1` at the same position `w`. -/
-private theorem bgkTrackQubit_ne_track (N : ℕ) (w : Fin (2 * N - 1)) :
+theorem bgkTrackQubit_ne_track (N : ℕ) (w : Fin (2 * N - 1)) :
     bgkTrackQubit N 0 w ≠ bgkTrackQubit N 1 w := by
   intro h
   have hval := congrArg Fin.val h
@@ -361,11 +368,12 @@ private theorem bgkTrackQubit_inj {N : ℕ} {t₁ t₂ : Fin 2} {w₁ w₂ : Fin
   exact ⟨rfl, Fin.ext (by omega)⟩
 
 /-- Layer 1: Hadamard on all `bgkQubits N` qubits. -/
-private noncomputable def bgkLayer1 (N : ℕ) : List (PlacedGate (bgkQubits N)) :=
+@[expose] noncomputable def bgkLayer1 (N : ℕ) : List (PlacedGate (bgkQubits N)) :=
   (List.finRange (bgkQubits N)).map fun q => place1 q Gate.hadamard
 
 /-- Even-edge `CZ` pairs on track `t`: `(2 j, 2 j + 1)` for `j < N - 1`. -/
-private noncomputable def bgkEvenCZTrack (N : ℕ) (t : Fin 2) : List (PlacedGate (bgkQubits N)) :=
+@[expose] noncomputable def bgkEvenCZTrack (N : ℕ) (t : Fin 2) :
+    List (PlacedGate (bgkQubits N)) :=
   (List.finRange (N - 1)).map fun j =>
     let w₀ : Fin (2 * N - 1) := ⟨2 * j.val, by have := j.isLt; omega⟩
     let w₁ : Fin (2 * N - 1) := ⟨2 * j.val + 1, by have := j.isLt; omega⟩
@@ -377,11 +385,12 @@ private noncomputable def bgkEvenCZTrack (N : ℕ) (t : Fin 2) : List (PlacedGat
       (Gate.controlled Gate.pauliZ)
 
 /-- Layer 2: `CZ` on all even edges of both tracks. -/
-private noncomputable def bgkLayer2 (N : ℕ) : List (PlacedGate (bgkQubits N)) :=
+@[expose] noncomputable def bgkLayer2 (N : ℕ) : List (PlacedGate (bgkQubits N)) :=
   bgkEvenCZTrack N 0 ++ bgkEvenCZTrack N 1
 
 /-- Odd-edge `CZ` pairs on track `t`: `(2 j + 1, 2 j + 2)` for `j < N - 1`. -/
-private noncomputable def bgkOddCZTrack (N : ℕ) (t : Fin 2) : List (PlacedGate (bgkQubits N)) :=
+@[expose] noncomputable def bgkOddCZTrack (N : ℕ) (t : Fin 2) :
+    List (PlacedGate (bgkQubits N)) :=
   (List.finRange (N - 1)).map fun j =>
     let w₀ : Fin (2 * N - 1) := ⟨2 * j.val + 1, by have := j.isLt; omega⟩
     let w₁ : Fin (2 * N - 1) := ⟨2 * j.val + 2, by have := j.isLt; omega⟩
@@ -393,11 +402,11 @@ private noncomputable def bgkOddCZTrack (N : ℕ) (t : Fin 2) : List (PlacedGate
       (Gate.controlled Gate.pauliZ)
 
 /-- Layer 3: `CZ` on all odd edges of both tracks. -/
-private noncomputable def bgkLayer3 (N : ℕ) : List (PlacedGate (bgkQubits N)) :=
+@[expose] noncomputable def bgkLayer3 (N : ℕ) : List (PlacedGate (bgkQubits N)) :=
   bgkOddCZTrack N 0 ++ bgkOddCZTrack N 1
 
 /-- Site-local measurement gates at site `s : Fin N`, determined solely by `τ s`. -/
-private noncomputable def bgkSiteLayer4 (N : ℕ) (τ : Fin N → BGKSiteTag) (s : Fin N) :
+@[expose] noncomputable def bgkSiteLayer4 (N : ℕ) (τ : Fin N → BGKSiteTag) (s : Fin N) :
     List (PlacedGate (bgkQubits N)) :=
   let evenPos : Fin (2 * N - 1) := bgkSitePos N s
   let oddGates : List (PlacedGate (bgkQubits N)) :=
@@ -419,13 +428,13 @@ private noncomputable def bgkSiteLayer4 (N : ℕ) (τ : Fin N → BGKSiteTag) (s
         (bgkTrackQubit_ne_track N evenPos) (colGate c)]
 
 /-- Layer 4: strictly site-local Clifford measurement layer controlled by `τ`. -/
-private noncomputable def bgkLayer4 (N : ℕ) (τ : Fin N → BGKSiteTag) :
+@[expose] noncomputable def bgkLayer4 (N : ℕ) (τ : Fin N → BGKSiteTag) :
     List (PlacedGate (bgkQubits N)) :=
   (List.finRange N).flatMap (bgkSiteLayer4 N τ)
 
 /-- The depth-4 geometrically 1D-local Clifford `QNC⁰` layered circuit for the 1D 2-track
 magic-square relation. -/
-noncomputable def bgkLayeredCircuit (N : ℕ) (τ : Fin N → BGKSiteTag) :
+@[expose] noncomputable def bgkLayeredCircuit (N : ℕ) (τ : Fin N → BGKSiteTag) :
     List (List (PlacedGate (bgkQubits N))) :=
   [bgkLayer1 N, bgkLayer2 N, bgkLayer3 N, bgkLayer4 N τ]
 
@@ -1744,7 +1753,7 @@ private theorem parityOn_trackEdgeFlipMask (N : ℕ) {i₁ i₂ : Fin N} (hlt : 
 
 /-- Splitting `bgkFrameX` into the left boundary bit, right boundary bit, and internal even path
 positions. -/
-private theorem bgkFrameX_eq_xor_boundary_even (N : ℕ) {i₁ i₂ : Fin N} (hlt : i₁ < i₂) (t : Fin 2)
+theorem bgkFrameX_eq_xor_boundary_even (N : ℕ) {i₁ i₂ : Fin N} (hlt : i₁ < i₂) (t : Fin 2)
     (z : Fin (bgkQubits N) → Bool) :
     bgkFrameX N i₁ i₂ t z =
       ((if h : 0 < i₁.val then z (bgkTrackQubit N t ⟨2 * i₁.val - 1, by omega⟩) else false) ^^
@@ -2421,12 +2430,12 @@ set `cone w` of at most `L` input sites. -/
     (∀ w, DependsOn (fun τ => C τ w) (cone w : Set (Fin N)))
 
 /-- Valid ordered endpoint pairs `(i₁, i₂) : Fin N × Fin N` with `i₁ < i₂`. -/
-private def bgkValidPairs (N : ℕ) : Finset (Fin N × Fin N) :=
+@[expose] def bgkValidPairs (N : ℕ) : Finset (Fin N × Fin N) :=
   Finset.univ.filter fun p : Fin N × Fin N => p.1 < p.2
 
 /-- Uniform average winning probability of a classical function `C` over all valid inputs
 `(i₁ < i₂, r, c) ∈ bgkValidPairs N × Fin 3 × Fin 3`. -/
-noncomputable def bgkAvgWin (N : ℕ)
+@[expose] noncomputable def bgkAvgWin (N : ℕ)
     (C : (Fin N → BGKSiteTag) → (Fin (bgkQubits N) → Bool)) : ℝ :=
   (((bgkValidPairs N ×ˢ (Finset.univ : Finset (Fin 3 × Fin 3))).filter fun
       ⟨⟨i₁, i₂⟩, ⟨r, c⟩⟩ =>
@@ -2459,8 +2468,8 @@ private theorem two_mul_card_lt_pairs {α : Type*} [LinearOrder α] (s : Finset 
       rw [Nat.mul_sub_left_distrib, Nat.mul_one]] at hc
   omega
 
-/-- Cardinality of `bgkValidPairs N` is `N.choose 2`. -/
-private theorem card_bgkValidPairs (N : ℕ) :
+/-- Cardinality of `bgkValidPairs N` satisfies `2 * (bgkValidPairs N).card = N * (N - 1)`. -/
+theorem card_bgkValidPairs (N : ℕ) :
     2 * (bgkValidPairs N).card = N * (N - 1) := by
   have h : bgkValidPairs N =
       ((Finset.univ : Finset (Fin N)) ×ˢ Finset.univ).filter fun p => p.1 < p.2 := by
@@ -2468,9 +2477,59 @@ private theorem card_bgkValidPairs (N : ℕ) :
   rw [h, two_mul_card_lt_pairs]
   simp
 
+/-- `bgkAvgWin N C` is nonnegative for every `N` and `C`. -/
+theorem bgkAvgWin_nonneg (N : ℕ) (C : (Fin N → BGKSiteTag) → (Fin (bgkQubits N) → Bool)) :
+    0 ≤ bgkAvgWin N C := by
+  unfold bgkAvgWin
+  positivity
+
+/-- `bgkAvgWin N C` is at most `1` for every `N` and `C`. -/
+theorem bgkAvgWin_le_one (N : ℕ) (C : (Fin N → BGKSiteTag) → (Fin (bgkQubits N) → Bool)) :
+    bgkAvgWin N C ≤ 1 := by
+  unfold bgkAvgWin
+  by_cases hcard : (bgkValidPairs N).card = 0
+  · simp [hcard]
+  · have hpos : (0 : ℝ) < 9 * ((bgkValidPairs N).card : ℝ) := by positivity
+    rw [div_le_one hpos]
+    have hsub :
+        ((bgkValidPairs N ×ˢ (Finset.univ : Finset (Fin 3 × Fin 3))).filter fun
+            ⟨⟨i₁, i₂⟩, ⟨r, c⟩⟩ =>
+              bgkAccepts N i₁ i₂ r c (C (bgkInputTag N i₁ i₂ r c)) = true).card ≤
+          9 * (bgkValidPairs N).card := by
+      calc _ ≤ (bgkValidPairs N ×ˢ (Finset.univ : Finset (Fin 3 × Fin 3))).card :=
+            Finset.card_filter_le _ _
+        _ = 9 * (bgkValidPairs N).card := by
+            rw [Finset.card_product, Finset.card_univ, Fintype.card_prod, Fintype.card_fin]
+            ring
+    exact_mod_cast hsub
+
+/-- If `C` accepts every valid input `(i₁ < i₂, r, c)` at `2 ≤ N`, then `bgkAvgWin N C = 1`. -/
+theorem bgkAvgWin_eq_one_of_forall {N : ℕ} (hN : 2 ≤ N)
+    {C : (Fin N → BGKSiteTag) → (Fin (bgkQubits N) → Bool)}
+    (hall : ∀ (i₁ i₂ : Fin N) (r c : Fin 3), i₁ < i₂ →
+      bgkAccepts N i₁ i₂ r c (C (bgkInputTag N i₁ i₂ r c)) = true) :
+    bgkAvgWin N C = 1 := by
+  have hvp : 0 < (bgkValidPairs N).card := by
+    have h2 := card_bgkValidPairs N
+    have hmul : 0 < N * (N - 1) := Nat.mul_pos (by omega) (by omega)
+    omega
+  have hfilter :
+      ((bgkValidPairs N ×ˢ (Finset.univ : Finset (Fin 3 × Fin 3))).filter fun
+          ⟨⟨i₁, i₂⟩, ⟨r, c⟩⟩ =>
+            bgkAccepts N i₁ i₂ r c (C (bgkInputTag N i₁ i₂ r c)) = true) =
+        bgkValidPairs N ×ˢ (Finset.univ : Finset (Fin 3 × Fin 3)) := by
+    ext ⟨⟨i₁, i₂⟩, ⟨r, c⟩⟩
+    simp only [mem_filter, mem_product, mem_univ, and_true, bgkValidPairs, and_iff_left_iff_imp]
+    exact fun h => hall i₁ i₂ r c h.2
+  unfold bgkAvgWin
+  rw [hfilter, Finset.card_product, Finset.card_univ, Fintype.card_prod, Fintype.card_fin]
+  have hne : (9 * ((bgkValidPairs N).card : ℝ)) ≠ 0 := by positivity
+  push_cast
+  rw [mul_comm ((bgkValidPairs N).card : ℝ) 9, div_self hne]
+
 /-- Additive splitting of the Pauli-frame symplectic inner product under pointwise XOR
 `z w = zA w ^^ zB w`. -/
-private theorem bgkSympInner_pauliFrame_xor (N : ℕ) (i₁ i₂ : Fin N) (r c : Fin 3)
+theorem bgkSympInner_pauliFrame_xor (N : ℕ) (i₁ i₂ : Fin N) (r c : Fin 3)
     {z zA zB : Fin (bgkQubits N) → Bool} (hsplit : ∀ w, z w = (zA w ^^ zB w)) :
     bgkSympInner r c (bgkPauliFrame N i₁ i₂ z) =
       (bgkSympInner r c (bgkPauliFrame N i₁ i₂ zA) ^^
@@ -2870,7 +2929,7 @@ private theorem bgkWorkEmb_val (N : ℕ) (q : Fin (bgkQubits N)) :
 
 /-- Underlying block-diagonal matrix of `ctrlGate U`: acts as `U c` on target wires
 `k, …, k + m - 1` when the `k`-bit control string is `c`, and is `0` off the control diagonal. -/
-private noncomputable def ctrlGateMatrix {k m : ℕ} (U : (Fin k → Bool) → Gate m) :
+@[expose] noncomputable def ctrlGateMatrix {k m : ℕ} (U : (Fin k → Bool) → Gate m) :
     Matrix (Fin (k + m) → Bool) (Fin (k + m) → Bool) ℂ :=
   Matrix.of fun y x =>
     if (fun i : Fin k => y ⟨i.val, by omega⟩) = (fun i : Fin k => x ⟨i.val, by omega⟩) then
@@ -2879,7 +2938,7 @@ private noncomputable def ctrlGateMatrix {k m : ℕ} (U : (Fin k → Bool) → G
         (fun j : Fin m => x ⟨k + j.val, by omega⟩)
     else 0
 
-private theorem ctrlGateMatrix_mem_unitaryGroup {k m : ℕ} (U : (Fin k → Bool) → Gate m) :
+theorem ctrlGateMatrix_mem_unitaryGroup {k m : ℕ} (U : (Fin k → Bool) → Gate m) :
     ctrlGateMatrix U ∈ Matrix.unitaryGroup (Fin (k + m) → Bool) ℂ := by
   rw [Matrix.mem_unitaryGroup_iff]
   ext y x
@@ -2921,12 +2980,12 @@ private theorem ctrlGateMatrix_mem_unitaryGroup {k m : ℕ} (U : (Fin k → Bool
 /-- Block-diagonal controlled gate on `k + m` qubits: reads the `k`-bit control string on wires
 `0, …, k - 1` (leaving them unchanged) and applies the unitary `U c : Gate m` to target wires
 `k, …, k + m - 1`. -/
-private noncomputable def ctrlGate {k m : ℕ} (U : (Fin k → Bool) → Gate m) : Gate (k + m) :=
+@[expose] noncomputable def ctrlGate {k m : ℕ} (U : (Fin k → Bool) → Gate m) : Gate (k + m) :=
   ⟨ctrlGateMatrix U, ctrlGateMatrix_mem_unitaryGroup U⟩
 
 /-- The 2-qubit Clifford unitary applied to the even-position pair `(0, 2s), (1, 2s)` at a site
 carrying tag `tag`. -/
-private noncomputable def bgkEvenSiteGate : BGKSiteTag → Gate 2
+@[expose] noncomputable def bgkEvenSiteGate : BGKSiteTag → Gate 2
   | .off => 1
   | .path => hadamardLeftGate * hadamardRightGate
   | .alice r => rowGate r
@@ -2935,7 +2994,8 @@ private noncomputable def bgkEvenSiteGate : BGKSiteTag → Gate 2
 /-- Wire embedding for the 5-qubit site-`s` controlled gate in coherent Layer 4:
 wires `0, 1, 2` are site `s`'s 3 input tag qubits (`3*s, 3*s+1, 3*s+2`) and wires `3, 4` are the
 even-position work qubits `(0, 2s)` and `(1, 2s)`. -/
-private def bgkCoherentLayer4Wires (N : ℕ) (s : Fin N) : Fin (3 + 2) ↪ Fin (3 * N + bgkQubits N) :=
+@[expose] def bgkCoherentLayer4Wires (N : ℕ) (s : Fin N) :
+    Fin (3 + 2) ↪ Fin (3 * N + bgkQubits N) :=
   ⟨fun i =>
     match i with
     | ⟨0, _⟩ => bgkInEmb N ⟨3 * s.val, by have := s.isLt; omega⟩
@@ -2987,7 +3047,7 @@ private theorem bgkCoherentLayer4Wires_2 (N : ℕ) (s : Fin N) :
     bgkCoherentLayer4Wires N s 2 = bgkInEmb N ⟨3 * s.val + 2, by have := s.isLt; omega⟩ := rfl
 
 /-- Single 5-qubit controlled gate at site `s` for coherent Layer 4. -/
-private noncomputable def bgkCoherentLayer4Gate (N : ℕ) (s : Fin N) :
+@[expose] noncomputable def bgkCoherentLayer4Gate (N : ℕ) (s : Fin N) :
     PlacedGate (3 * N + bgkQubits N) :=
   { arity := 3 + 2
     gate := ctrlGate fun b => bgkEvenSiteGate (bgkTagEquiv.symm b)
@@ -2995,12 +3055,12 @@ private noncomputable def bgkCoherentLayer4Gate (N : ℕ) (s : Fin N) :
 
 /-- Coherent Layer 4: for every site `s : Fin N`, a single 5-qubit gate controlled by site `s`'s
 3 input tag qubits (`3*s, 3*s+1, 3*s+2`) acting on the even-position pair `(0, 2s), (1, 2s)`. -/
-private noncomputable def bgkCoherentLayer4 (N : ℕ) :
+@[expose] noncomputable def bgkCoherentLayer4 (N : ℕ) :
     List (PlacedGate (3 * N + bgkQubits N)) :=
   (List.finRange N).map (bgkCoherentLayer4Gate N)
 
 /-- Single 2-qubit controlled-Hadamard gate at `(t, s)` for coherent Layers 5–6. -/
-private noncomputable def bgkCoherentOddGate (N : ℕ) (t : Fin 2) (s : Fin (N - 1)) :
+@[expose] noncomputable def bgkCoherentOddGate (N : ℕ) (t : Fin 2) (s : Fin (N - 1)) :
     PlacedGate (3 * N + bgkQubits N) :=
   place2 (bgkInEmb N ⟨3 * s.val, by have := s.isLt; omega⟩)
     (bgkWorkEmb N (bgkTrackQubit N t ⟨2 * s.val + 1, by have := s.isLt; omega⟩))
@@ -3012,7 +3072,7 @@ private noncomputable def bgkCoherentOddGate (N : ℕ) (t : Fin 2) (s : Fin (N -
 
 /-- Coherent Layer 5 (`t = 0`) and Layer 6 (`t = 1`): controlled-Hadamard (`Gate.controlled
 Gate.hadamard`) from input bit `0` of site `s` to the odd-position qubit `(t, 2*s + 1)`. -/
-private noncomputable def bgkCoherentOddLayer (N : ℕ) (t : Fin 2) :
+@[expose] noncomputable def bgkCoherentOddLayer (N : ℕ) (t : Fin 2) :
     List (PlacedGate (3 * N + bgkQubits N)) :=
   (List.finRange (N - 1)).map (bgkCoherentOddGate N t)
 
@@ -3022,7 +3082,7 @@ protocol of [BravyiGossetKonigTomamichel2020] (see `## Relation to the source`) 
 6 disjoint layers prepare the 2-track 1D graph state on `bgkWorkEmb N` (Layers 1–3), apply
 site-local 3-controlled even-site gates (Layer 4), and apply 2-qubit controlled-Hadamards on
 track-0 and track-1 odd qubits (Layers 5–6). -/
-noncomputable def bgkCoherentLayeredCircuit (N : ℕ) :
+@[expose] noncomputable def bgkCoherentLayeredCircuit (N : ℕ) :
     List (List (PlacedGate (3 * N + bgkQubits N))) :=
   [Circuit.mapWires (bgkWorkEmb N) (bgkLayer1 N),
    Circuit.mapWires (bgkWorkEmb N) (bgkLayer2 N),
@@ -3141,7 +3201,7 @@ theorem bgkCoherentLayeredCircuit_disjoint (N : ℕ) :
 /-- A circuit `C` on the coherent register **simulates** `c` on classical input `xIn` when it
 preserves the input register `bgkInEmb N` at `xIn` and applies `Circuit.matrix c` on the work
 register `bgkWorkEmb N`. -/
-private def SimulatesOn (N : ℕ) (xIn : Fin (3 * N) → Bool)
+@[expose] def SimulatesOn (N : ℕ) (xIn : Fin (3 * N) → Bool)
     (C : Circuit (3 * N + bgkQubits N)) (c : Circuit (bgkQubits N)) : Prop :=
   ∀ y x : Fin (3 * N + bgkQubits N) → Bool, x ∘ bgkInEmb N = xIn →
     (Circuit.matrix C : Matrix _ _ ℂ) y x =

@@ -61,4 +61,82 @@ example :
     have hd : c.depth = 0 ∨ c.depth = 1 := by omega
     rcases hd with hd | hd <;> simp [hd] at hN
 
+/-- Concrete downstream check of `bgkAccepts`, `bgkValidPairs`, `card_bgkValidPairs`, `bgkAvgWin`,
+`bgkAvgWin_nonneg`, `bgkAvgWin_le_one`, and `bgkAvgWin_eq_one_of_forall`. -/
+example :
+    let C₀ : (Fin 2 → BGKSiteTag) → (Fin (bgkQubits 2) → Bool) := fun _ _ => false
+    let Cwin : (Fin 2 → BGKSiteTag) → (Fin (bgkQubits 2) → Bool) := fun τ q =>
+      match τ 0, τ 1 with
+      | .alice r, .bob c =>
+          decide (q = bgkTrackQubit 2 0 (bgkSitePos 2 1) ∧ r = 2 ∧ c = 2)
+      | _, _ => false
+    bgkAccepts 2 0 1 0 0 (fun _ => false) = true ∧
+    bgkAccepts 2 0 1 2 2 (fun _ => false) = false ∧
+    (bgkValidPairs 3).card = 3 ∧
+    0 ≤ bgkAvgWin 2 C₀ ∧
+    bgkAvgWin 2 C₀ ≤ 1 ∧
+    bgkAvgWin 2 C₀ = 8 / 9 ∧
+    bgkAvgWin 2 Cwin = 1 := by
+  intro C₀ Cwin
+  refine ⟨by decide, by decide, ?_, bgkAvgWin_nonneg 2 C₀, bgkAvgWin_le_one 2 C₀, ?_, ?_⟩
+  · have h := card_bgkValidPairs 3
+    omega
+  · have hnum :
+        ((bgkValidPairs 2 ×ˢ (Finset.univ : Finset (Fin 3 × Fin 3))).filter fun
+            ⟨⟨i₁, i₂⟩, ⟨r, c⟩⟩ =>
+              bgkAccepts 2 i₁ i₂ r c (C₀ (bgkInputTag 2 i₁ i₂ r c)) = true).card = 8 := by
+      decide
+    have hv : (bgkValidPairs 2).card = 1 := by decide
+    unfold bgkAvgWin
+    rw [hnum, hv]
+    norm_num
+  · refine bgkAvgWin_eq_one_of_forall (by decide) fun i₁ i₂ r c hlt => ?_
+    fin_cases i₁ <;> fin_cases i₂
+    · exact absurd hlt (by decide)
+    · fin_cases r <;> fin_cases c <;> simp only [Cwin, bgkInputTag] <;> decide
+    · exact absurd hlt (by decide)
+    · exact absurd hlt (by decide)
+
+/-- Concrete downstream check of `bgkLayeredCircuit`, `bgkSiteLayer4`, `bgkCoherentLayeredCircuit`,
+`bgkEvenSiteGate`, `SimulatesOn`, `bgkFrameX_eq_xor_boundary_even`, and
+`bgkSympInner_pauliFrame_xor`. -/
+example :
+    let zA : Fin (bgkQubits 3) → Bool := fun q => decide (q = bgkTrackQubit 3 0 ⟨2, by decide⟩)
+    let zB : Fin (bgkQubits 3) → Bool := fun q => decide (q = bgkTrackQubit 3 1 ⟨3, by decide⟩)
+    (bgkLayeredCircuit 2 (bgkInputTag 2 0 1 0 0)).length = 4 ∧
+    (bgkSiteLayer4 2 (bgkInputTag 2 0 1 0 0) 0).length = 3 ∧
+    (bgkCoherentLayeredCircuit 2).length = 6 ∧
+    bgkEvenSiteGate .off = 1 ∧
+    SimulatesOn 2 (bgkEncodeTags 2 (bgkInputTag 2 0 1 0 0)) [] [] ∧
+    bgkFrameX 3 0 2 0 (fun w => zA w ^^ zB w) = true ∧
+    bgkSympInner 1 2 (bgkPauliFrame 3 0 2 (fun w => zA w ^^ zB w)) =
+      (bgkSympInner 1 2 (bgkPauliFrame 3 0 2 zA) ^^
+       bgkSympInner 1 2 (bgkPauliFrame 3 0 2 zB)) := by
+  intro zA zB
+  refine ⟨rfl, rfl, rfl, rfl, ?_, ?_, bgkSympInner_pauliFrame_xor 3 0 2 1 2 fun _ => rfl⟩
+  · intro y x hx
+    simp only [Circuit.matrix_nil, OneMemClass.coe_one, Matrix.one_apply]
+    by_cases hyx : y = x
+    · subst hyx; simp [hx]
+    · rw [ite_eq_right hyx]
+      split_ifs with hyin hyw
+      · exfalso; apply hyx
+        funext j
+        by_cases hj : j.val < 6
+        · have hjEq : j = bgkInEmb 2 ⟨j.val, hj⟩ := Fin.ext (by simp [bgkInEmb])
+          rw [hjEq]
+          exact congrFun (hyin.trans hx.symm) ⟨j.val, hj⟩
+        · have hq : j.val - 6 < bgkQubits 2 := by
+            have := j.isLt
+            simp [bgkQubits] at *
+            omega
+          have hjEq : j = bgkWorkEmb 2 ⟨j.val - 6, hq⟩ :=
+            Fin.ext (by simp [bgkWorkEmb]; omega)
+          rw [hjEq]
+          exact congrFun hyw ⟨j.val - 6, hq⟩
+      · rfl
+      · rfl
+  · rw [bgkFrameX_eq_xor_boundary_even 3 (by decide : (0 : Fin 3) < 2) 0]
+    decide
+
 end CslibFrontierTests.Computability.Circuit.Quantum.BGKShallowAdvantage
