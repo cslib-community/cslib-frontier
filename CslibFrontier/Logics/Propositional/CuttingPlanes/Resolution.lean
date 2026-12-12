@@ -27,10 +27,11 @@ Turán][CookCoullardTuran1987] [Jukna, Section 19.2][Jukna2012]. For a resolutio
 3. dividing by `2` rounds the bound up to give `A ∪ B ≥ 1`, the inequality of the resolvent.
 
 Resolution in this library has no weakening rule, and the resolvent of `C₁` and `C₂` is the union of
-the two remaining parts. Step 2 is therefore needed to equalize coefficients, and it costs one
-line per such literal; a resolution step costs at most `2 w₁ + 2 w₂` cutting planes lines, where
-`wᵢ` is the width of `Cᵢ`. Jukna's constant-cost simulation instead resolves clauses that agree
-outside the pivot, after weakening. A resolution proof of `s` lines of width at most `w` thus
+the two remaining parts. Step 2 is therefore needed to equalize coefficients, and it costs two
+lines per such literal (one axiom and one addition); a resolution step costs at most
+`2 w₁ + 2 w₂` cutting planes lines, where `wᵢ` is the width of `Cᵢ`. Jukna's constant-cost
+simulation instead resolves clauses that agree outside the pivot, after weakening.
+A resolution proof of `s` lines of width at most `w` thus
 becomes a cutting planes proof of at most `(4 w + 1) s` lines
 (`Cslib.Logic.PL.CNF.IsProof.cuttingPlanes`), and a resolution refutation of `s` lines of a CNF on
 `N` variables a cutting planes refutation of at most `(8 N + 1) s` lines

@@ -35,6 +35,8 @@ classes that hole-bounded sequences generalize:
 ## Main results
 
 - `MPDA.IsContextOf.wellNested`: a balanced run on one stack is well-nested.
+- `MPDA.wellNested_of_configLTS_mTr_one`: every empty-to-empty run of a one-stack `MPDA` is
+  well-nested.
 - `MPDA.RoundBounded.contextBounded`: `K` rounds give at most `K * n` contexts.
 - `MPDA.ContextBounded.scopeBounded`: a sequence with at most `K` contexts is `K`-scope-bounded.
 
@@ -109,6 +111,20 @@ theorem IsContextOf.wellNested {State : Type*} {M : MPDA n State α Γ} {c c' : 
   · rintro ⟨i', j', p, q, z, hij, -, -, ⟨a, γ, hp⟩, ⟨b, δ, hq⟩, -, -⟩
     exact hij ((by simpa [Op.stack] using hv _ (List.mem_of_getElem? hp) : i' = i).trans
       (by simpa [Op.stack] using hv _ (List.mem_of_getElem? hq) : j' = i).symm)
+
+/-- Every empty-to-empty run of a one-stack `MPDA` is well-nested, obtained directly from
+`MPDA.balanced_of_configLTS_mTr` and `MPDA.IsContextOf.wellNested`. -/
+theorem wellNested_of_configLTS_mTr_one {State Symbol Γ : Type*}
+    {M : MPDA 1 State Symbol Γ} {s s' : State} {w : List (Symbol × Op 1 Γ)}
+    (h : M.configLTS.MTr ⟨s, Stacks.empty⟩ w ⟨s', Stacks.empty⟩) :
+    WellNested w := by
+  have hctx : IsContextOf 0 w := fun μ _ => by
+    cases μ.2 with
+    | nop => left; rfl
+    | push i _ => right; exact congrArg some (Subsingleton.elim i 0)
+    | pop i _ => right; exact congrArg some (Subsingleton.elim i 0)
+  exact hctx.wellNested h (balanced_of_configLTS_mTr h 0).1
+    (balanced_of_configLTS_mTr h 0).2
 
 private theorem IsRound.contextBounded {w : List (α × Op n Γ)} (h : IsRound w) :
     ContextBounded n w := by
