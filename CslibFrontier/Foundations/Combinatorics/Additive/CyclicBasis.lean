@@ -292,10 +292,24 @@ private theorem tune_degree {r T B : ℕ} (hr : 0 < r) (hT : 2 * B < T) :
 sufficiently large size budget `d`. The label values may repeat. The leading coefficient
 in the guaranteed group order is `m / r^k`. In particular the number of indices `r`
 can be arbitrarily large relative to `k`. -/
-public theorem lift_labels {r k m : ℕ} [NeZero m] (hk : 0 < k) (a : Fin r → ZMod m)
+public theorem lift_labels {r k m : ℕ} (a : Fin r → ZMod m)
     (ha : ∀ z : ZMod m, ∃ s : Finset (Fin r), s.card = k ∧ ∑ i ∈ s, a i = z) :
     ∃ C : ℕ, ∀ d ≥ C, ∃ n : ℕ, 0 < n ∧ m * (d - C) ^ k ≤ r ^ k * n ∧
       ∃ A : Finset (ZMod n), A.card ≤ d ∧ ∀ z, z ∈ k • A := by
+  have hm : 0 < m := by
+    apply Nat.pos_of_ne_zero
+    rintro rfl
+    have h : Finite (ZMod 0) := Finite.of_surjective
+      (fun s : Finset (Fin r) => ∑ i ∈ s, a i) fun z => by
+        obtain ⟨s, _, hs⟩ := ha z
+        exact ⟨s, hs⟩
+    change Finite ℤ at h
+    exact not_finite ℤ
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · refine ⟨0, fun d _ => ⟨m, hm, by simp, ∅, by simp, fun z => ?_⟩⟩
+    obtain ⟨s, hs, hz⟩ := ha z
+    rw [card_eq_zero.mp hs, sum_empty] at hz
+    simp [← hz]
   have hr : 0 < r := by
     obtain ⟨s, hs, _⟩ := ha 0
     have h := card_le_univ s
@@ -303,7 +317,6 @@ public theorem lift_labels {r k m : ℕ} [NeZero m] (hk : 0 < k) (a : Fin r → 
     omega
   obtain ⟨B, hB⟩ := simultaneous_box r k
   let T := (2 * B + 1) * (m * r.factorial)
-  have hm := Nat.pos_of_ne_zero (NeZero.ne m)
   have hT : 2 * B < T :=
     Nat.lt_of_succ_le (Nat.le_mul_of_pos_right _ (Nat.mul_pos hm (Nat.factorial_pos _)))
   obtain ⟨C, hC⟩ := tune_degree hr hT

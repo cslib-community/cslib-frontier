@@ -7,8 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.Additive.CyclicBasis
+public import CslibFrontier.Init
+public import Mathlib.Data.ZMod.Basic
+public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
+public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Combinatorics.Additive.CyclicBasis
 import CslibFrontier.Foundations.Combinatorics.Additive.CyclicLabels
 import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Data.Fin.VecNotation
@@ -118,7 +122,7 @@ public theorem exists_basis (k : ℕ) (hk : 0 < k) :
   obtain ⟨a, ha⟩ := exists_labels (G := ZMod m) (r := r) (k := k - 1) (t := t)
     (by rwa [ZMod.card]) (by rwa [ZMod.card])
   rw [Nat.sub_add_cancel hk] at ha
-  obtain ⟨C, hC⟩ := lift_labels hk a ha
+  obtain ⟨C, hC⟩ := lift_labels a ha
   refine ⟨C, fun d hd => ?_⟩
   obtain ⟨n, hn, hbound, hA⟩ := hC d hd
   refine ⟨n, hn, Nat.le_of_mul_le_mul_left ?_ hm, hA⟩
@@ -147,7 +151,7 @@ public theorem exists_triple_basis :
     ∃ C : ℕ, ∀ d ≥ C, ∃ n : ℕ, 0 < n ∧ 5 * (d - C) ^ 3 ≤ 54 * n ∧
       ∃ A : Finset (ZMod n), A.card ≤ d ∧ ∀ z, z ∈ 3 • A := by
   obtain ⟨a, ha⟩ := triple_labels
-  obtain ⟨C, hC⟩ := lift_labels (k := 3) (by decide) a ha
+  obtain ⟨C, hC⟩ := lift_labels a ha
   refine ⟨C, fun d hd => ?_⟩
   obtain ⟨n, hn, hbound, hA⟩ := hC d hd
   rw [show (6 : ℕ) ^ 3 = 216 by decide] at hbound
