@@ -639,7 +639,8 @@ private theorem reverseSuffix_swapList_getElem_lt {l : List ℕ} {i j t : ℕ}
     simp [swapList]
     omega
   have h1 : (reverseSuffix (swapList l i j) (i + 1))[t]'(by
-        rw [reverseSuffix_swapList_length]; omega) =
+        rw [reverseSuffix_swapList_length]
+        omega) =
       (swapList l i j)[t]'ht_sw := by
     simp only [reverseSuffix, List.getElem_append_left
       (show t < ((swapList l i j).take (i + 1)).length by simp [swapList]; omega),
@@ -656,7 +657,8 @@ private theorem reverseSuffix_swapList_getElem_pivot {l : List ℕ} {i j : ℕ}
     simp [swapList]
     omega
   have h1 : (reverseSuffix (swapList l i j) (i + 1))[i]'(by
-        rw [reverseSuffix_swapList_length]; omega) =
+        rw [reverseSuffix_swapList_length]
+        omega) =
       (swapList l i j)[i]'hi_sw := by
     simp only [reverseSuffix, List.getElem_append_left
       (show i < ((swapList l i j).take (i + 1)).length by simp [swapList]; omega),
@@ -730,7 +732,7 @@ private theorem reverseSuffix_swapList_drop_pairwise_lt {l : List ℕ} {k j : �
     ((reverseSuffix (swapList l k j) (k + 1)).drop (k + 1)).Pairwise (· < ·) := by
   have hsw_len : (swapList l k j).length = l.length := by simp [swapList]
   have hsw_at : ∀ x (hx : x < l.length), k + 1 ≤ x →
-      (swapList l k j)[x]'(by rw [hsw_len]; exact hx) =
+      (swapList l k j)[x]'(hsw_len.symm ▸ hx) =
         if x = j then l[k]'hkl else l[x]'hx := fun x hx hxk => by
     by_cases hxj : x = j
     · subst hxj
@@ -739,8 +741,8 @@ private theorem reverseSuffix_swapList_drop_pairwise_lt {l : List ℕ} {k j : �
     · simp [swapList, hxj, List.getElem_set_of_ne (Ne.symm hxj),
         List.getElem_set_of_ne (show k ≠ x by omega)]
   have hsw_dec : ∀ a b (_ha : k + 1 ≤ a) (hab : a < b) (hb : b < l.length),
-      (swapList l k j)[b]'(by rw [hsw_len]; exact hb) <
-        (swapList l k j)[a]'(by rw [hsw_len]; omega) := by
+      (swapList l k j)[b]'(hsw_len.symm ▸ hb) <
+        (swapList l k j)[a]'(hsw_len.symm ▸ Nat.lt_trans hab hb) := by
     intro a b ha hab hb
     rw [hsw_at a (by omega) ha, hsw_at b hb (by omega)]
     by_cases haj : a = j
@@ -819,7 +821,7 @@ private theorem nextPermList_minimal {l l' q : List ℕ} (h : nextPermList l = s
     · right
       exact lex_of_diff l₂ q k (by omega) hkq
         (fun t ht => (hl₂_pre t (by omega)).trans (hpre_k t ht))
-        (by rw [hl₂_pre k hki_lt]; exact hlt_k)
+        ((hl₂_pre k hki_lt).symm ▸ hlt_k)
     · have hkeq : k = i := by omega
       subst hkeq
       obtain ⟨t, ht, hget⟩ := exists_drop_index_of_perm_prefix hq hkq hkl hpre_k

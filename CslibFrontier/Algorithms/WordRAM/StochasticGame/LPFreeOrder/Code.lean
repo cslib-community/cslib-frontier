@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.PermSpec
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Memory.TripleFrame
-import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import Mathlib.Tactic.Ring
 
 /-!
@@ -38,7 +37,7 @@ LP-free permutation-order SSG solver.
 * `memEnd_eq_inEnd_add_scratch`, `fits_ssgBase_of_allowed`.
 * `ssgBaseSafe_of_modifies`, `InputIntact.of_modifies`, `RandListIntact.of_modifies`,
   `RevCSRIntact.of_modifies`, `PermIntact.of_modifies`, `RevCSRIntact.off_le_m`.
-* `vtype_tag_eq_iff`, `framedTriple_and_modifies`, `framedTriple_runState_modifies_post`.
+* `vtype_tag_eq_iff`, `exists_prefix_slot`.
 -/
 
 public section
@@ -224,44 +223,6 @@ theorem mem_eq_of_modifies_Ico_ge {p : SSGParams} {s t : Memory.State} {lo hi a 
     (ha : a < memEnd p) (hhi : hi ≤ a) : t.mem a = s.mem a :=
   hm.2 a (lt_of_lt_of_le ha hfr) fun h => Nat.not_lt_of_ge hhi (Set.mem_Ico.mp h).2
 
-/-- Dummy read at address `0` preserves state within any frame `S`. -/
-theorem ssg_read0_ft {w : ℕ} {p : SSGParams} {s : Memory.State} {S : Set ℕ}
-    (hfr : memEnd p ≤ s.frontier) :
-    Memory.FramedTriple w s (Memory.read 0) 1 S fun _ t => t = s :=
-  Memory.FramedTriple.read (lt_of_lt_of_le (by dsimp only [memEnd]; omega) hfr) rfl
-
-/-- In-bounds single-word read within `memEnd p`. -/
-theorem ssg_read_ft {w : ℕ} {p : SSGParams} {s : Memory.State} {S : Set ℕ} {a v : ℕ}
-    (hfr : memEnd p ≤ s.frontier) (ha : a < memEnd p) (hv : s.mem a = v) :
-    Memory.FramedTriple w s (Memory.read a) 1 S fun r t => r = v ∧ t = s :=
-  Memory.FramedTriple.read (lt_of_lt_of_le ha hfr) ⟨hv, rfl⟩
-
-/-- In-bounds single-word write within `memEnd p`. -/
-theorem ssg_write_ft {w : ℕ} {p : SSGParams} {s : Memory.State} {S : Set ℕ} {a v : ℕ}
-    (hw : Fits w (memEnd p + 8)) (hfr : memEnd p ≤ s.frontier) (ha : a < memEnd p)
-    (hv : v ≤ memEnd p + 8) (hS : a ∈ S) :
-    Memory.FramedTriple w s (Memory.write a v) 1 S fun _ t =>
-      t = { s with mem := Function.update s.mem a v } :=
-  Memory.FramedTriple.write (lt_of_lt_of_le ha hfr) (hw.of_le hv) hS rfl
-
-/-- Attach the `Memory.Modifies` witness directly to a `FramedTriple` postcondition. -/
-theorem framedTriple_and_modifies {α : Type} {w c : ℕ} {s : Memory.State}
-    {prog : Memory.Prog α} {S : Set ℕ} {Q : α → Memory.State → Prop}
-    (hft : Memory.FramedTriple w s prog c S Q) :
-    Memory.FramedTriple w s prog c S fun a t => Memory.Modifies S s t ∧ Q a t := by
-  obtain ⟨hv, hc, hm, hq⟩ := framedTriple_iff_realization.mp hft
-  exact framedTriple_iff_realization.mpr ⟨hv, hc, hm, hm, hq⟩
-
-/-- Extract the `Memory.Modifies` witness and postcondition at the final state of a
-`FramedTriple`. -/
-theorem framedTriple_runState_modifies_post {α : Type} {w c : ℕ} {s : Memory.State}
-    {prog : Memory.Prog α} {S : Set ℕ} {Q : α → Memory.State → Prop}
-    (hft : Memory.FramedTriple w s prog c S Q) :
-    Memory.Modifies S s ((Memory.spec 0).clientState s prog) ∧
-      Q ((Memory.spec 0).clientResult s prog) ((Memory.spec 0).clientState s prog) := by
-  obtain ⟨_, _, hm, hq⟩ := framedTriple_iff_realization.mp hft
-  exact ⟨hm, hq⟩
-
 /-- Characterization of the 5 integer vertex-type tags used in CSR input memory. -/
 theorem vtype_tag_eq_iff (t : SSGVertexType) :
     (t.tag = 0 ↔ t = .sink0) ∧ (t.tag = 1 ↔ t = .sink1) ∧
@@ -321,32 +282,34 @@ structure RevCSRIntact (inst : SSGInstance) (s : Memory.State) : Prop where
   l.Perm (List.range inst.game.r) ∧
     ∀ i < inst.game.r, s.mem (permBase (pInst inst) + i) = l.getD i 0
 
-private theorem exists_edge_slot {G : SimpleStochasticGame} {e : ℕ} (he : e < G.m) :
-    ∃ (u : Fin G.n) (k : ℕ) (_ : k < (G.adj u).length), ssgOffset G u.val + k = e := by
-  have haux : ∀ n', n' ≤ G.n → e < ssgOffset G n' →
-      ∃ (u : Fin G.n) (k : ℕ) (_ : k < (G.adj u).length), ssgOffset G u.val + k = e := by
-    intro n'
-    induction n' with
+/-- Invert a CSR prefix-sum array `pref` with step sizes `len` at any index `e < pref n`. -/
+theorem exists_prefix_slot {n : ℕ} {pref : ℕ → ℕ} {len : Fin n → ℕ}
+    (h0 : pref 0 = 0) (hsucc : ∀ u : Fin n, pref (u.val + 1) = pref u.val + len u)
+    {e : ℕ} (he : e < pref n) :
+    ∃ (u : Fin n) (k : ℕ), k < len u ∧ pref u.val + k = e := by
+  have haux : ∀ m ≤ n, e < pref m →
+      ∃ (u : Fin n) (k : ℕ), k < len u ∧ pref u.val + k = e := by
+    intro m
+    induction m with
     | zero =>
       intro _ h
-      rw [ssgOffset_zero] at h
       omega
-    | succ n' ih =>
-      intro hn' hlt
-      by_cases hprev : e < ssgOffset G n'
+    | succ m ih =>
+      intro hm hlt
+      by_cases hprev : e < pref m
       · exact ih (by omega) hprev
-      · have hlt' : n' < G.n := by omega
-        have hge : ssgOffset G n' ≤ e := Nat.le_of_not_lt hprev
-        rw [ssgOffset_succ G hlt'] at hlt
-        exact ⟨⟨n', hlt'⟩, e - ssgOffset G n', Nat.sub_lt_left_of_lt_add hge hlt,
-          Nat.add_sub_of_le hge⟩
-  exact haux G.n le_rfl (by rwa [ssgOffset_n G])
+      · have hlt' : m < n := by omega
+        have hge : pref m ≤ e := Nat.le_of_not_lt hprev
+        rw [hsucc ⟨m, hlt'⟩] at hlt
+        exact ⟨⟨m, hlt'⟩, e - pref m, Nat.sub_lt_left_of_lt_add hge hlt, Nat.add_sub_of_le hge⟩
+  exact haux n le_rfl he
 
 /-- Every CSR edge target stored in `InputIntact` is a valid vertex index `< n`. -/
 theorem InputIntact.edge_lt_n {inst : SSGInstance} {s : Memory.State}
     (hin : InputIntact inst s) {e : ℕ} (he : e < inst.game.m) :
     s.mem (edgeAddr (pInst inst) e) < inst.game.n := by
-  obtain ⟨u, k, hk, rfl⟩ := exists_edge_slot he
+  obtain ⟨u, k, hk, rfl⟩ := exists_prefix_slot (ssgOffset_zero inst.game)
+    (fun v => ssgOffset_succ inst.game v.isLt) (ssgOffset_n inst.game ▸ he)
   rw [hin.edge u k hk]
   exact ((inst.game.adj u)[k]'hk).isLt
 
@@ -365,9 +328,11 @@ theorem InputIntact.of_modifies {inst : SSGInstance} {s t : Memory.State} {S : S
   · rw [heq 3 (by ssg_omega), hin.mem3]
   · rw [heq 4 (by ssg_omega), hin.mem4]
   · intro u
-    rw [heq _ (by have := u.isLt; ssg_omega), hin.vtype u]
+    have := u.isLt
+    rw [heq _ (by ssg_omega), hin.vtype u]
   · intro u
-    rw [heq _ (by have := u.isLt; ssg_omega), hin.off u]
+    have := u.isLt
+    rw [heq _ (by ssg_omega), hin.off u]
   · intro u k hk
     have hlt : ssgOffset inst.game u.val + k < inst.game.m := by
       have h1 := ssgOffset_succ inst.game u.isLt
@@ -377,9 +342,11 @@ theorem InputIntact.of_modifies {inst : SSGInstance} {s t : Memory.State} {S : S
       omega
     rw [heq _ (by ssg_omega), hin.edge u k hk]
   · intro u
-    rw [heq _ (by have := u.isLt; ssg_omega), hin.avgL u]
+    have := u.isLt
+    rw [heq _ (by ssg_omega), hin.avgL u]
   · intro u
-    rw [heq _ (by have := u.isLt; ssg_omega), hin.avgR u]
+    have := u.isLt
+    rw [heq _ (by ssg_omega), hin.avgR u]
 
 /-- Frame preservation for `ssgBaseSafe` across any `Memory.Modifies` step. -/
 theorem ssgBaseSafe_of_modifies {w : ℕ} {p : SSGParams} {s t : Memory.State} {S : Set ℕ}

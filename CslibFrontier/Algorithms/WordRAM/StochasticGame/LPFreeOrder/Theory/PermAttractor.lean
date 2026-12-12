@@ -47,7 +47,6 @@ public section
 namespace Cslib.Algorithms.WordRAM.StochasticGame
 
 open Finset
-open scoped BigOperators
 
 namespace SimpleStochasticGame
 
