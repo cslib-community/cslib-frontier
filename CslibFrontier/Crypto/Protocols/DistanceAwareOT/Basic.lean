@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
 public import Cslib.Probability.PMF
 public import Mathlib.Data.ZMod.Basic
 
+import CslibFrontier.Crypto.Protocols.MPC.BatchOT
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.Ring
@@ -28,16 +28,16 @@ ACM CCS 2025):
    `cyclicWindow_iff`): the modular band test `(x - y) mod 2^w ∈ [0, δ] ∪ [2^w - δ, 2^w - 1]` is
    exact for inputs `< B` under the padding guard `B + δ ≤ 2 ^ w`, and suffers a wraparound false
    match at `x = 0`, `y = 2 ^ w - δ` whenever `2 ^ w < B + δ` and `2 * δ < 2 ^ w`.
-2. **Exact simulation-based `da-ROT` interface** (`idealKeys`, `ReceiverJoint`, `DaROTProtocol`,
+2. **Asymmetric semi-honest `da-ROT` interface** (`idealKeys`, `ReceiverJoint`, `DaROTProtocol`,
    `daROT_keys`, `daROT_correct`, `daROT_outOfRange_uniform`, `daROT_sender_private`, `daROTIdeal`):
    one unified execution law `exec x y` outputs sender key `keyS`, receiver key `keyR`, and both
-   parties' views; `receiver_private` requires the sender's view to be independent of `y`, and
-   `receiver_sim` requires `(keyS, keyR, viewR)` to match `idealKeys` paired with a simulator
-   seeing only `(y, keyR)`.
+   parties' views; `receiver_private` requires the sender's joint output-and-view `(keyS, viewS)`
+   to be independent of `y`, and `receiver_sim` requires `(keyS, keyR, viewR)` to match `idealKeys`
+   paired with a simulator seeing only `(y, keyR)`.
 3. **Information-theoretic 1D `da-ROT` in the ideal batched-OT hybrid** (`BOTCoins`, `BOTOutcome`,
-   `botDecode_botAnswersOf`, `daROT1DOfBatchOT`): prepares `m_t = k_S` when `Near x t` and fresh
-   uniform `u_t` otherwise, transferred via prefix-sum 1-out-of-`N` reduction to `N` ideal
-   1-out-of-2 transfers (`Cslib.Crypto.Protocols.MPC.batchOTAnswer`).
+   `daROT1DOfBatchOT`): prepares `m_t = k_S` when `Near x t` and fresh uniform `u_t` otherwise,
+   transferred via an internal prefix-sum 1-out-of-`N` reduction to `N` ideal 1-out-of-2 transfers
+   (`Cslib.Crypto.Protocols.MPC.batchOTAnswer`).
 4. **`L_p` `da-ROT` in the ideal additive-sharing hybrid** (`lpPowDist`, `LpNear`, `ShareNear`,
    `lpShare`, `shareNear_iff_lpNear`, `LpOutcome`, `daROTLpOfAdditive`): ideal additive sharing of
    `∑_j |x_j - y_j| ^ p` under the no-wrap guard `d * D ^ p < M`, followed by one threshold
@@ -47,10 +47,16 @@ ACM CCS 2025):
 
 * Original formalization motivated by [PiskeSinghTrieuKolesnikovZikas2025]; primary paper PDFs
   were not locally inspected for internal theorem or section locators.
-* Semi-honest exact (perfect) simulation security is formalized in the ideal batched-OT hybrid
-  (`daROT1DOfBatchOT`) and ideal additive-sharing hybrid (`daROTLpOfAdditive`). `L_∞` sum
-  composition, the modular fuzzy PSI compiler, and the preprocessing DIF-based 1D `da-ROT` land
-  in `CslibFrontier.Crypto.Protocols.DistanceAwareOT`.
+* **Asymmetric semi-honest security boundary**: `DaROTProtocol` captures exact joint
+  `(keyS, keyR, viewR)` simulation security against a corrupt receiver (`receiver_sim`) paired with
+  exact standalone `(keyS, viewS)` input privacy against a corrupt sender (`receiver_private`,
+  without decoupling `keyR` from `viewS` out of range — for example, in `daROT1DOfBatchOT` the
+  out-of-range key `keyR = ω.coins.pads c` is determined by `viewS = ω.coins` and `c`). This
+  matches one-way receiver-output fuzzy PSI, not arbitrary reactive composition where the sender
+  observes values derived from `keyR`.
+* `daROT1DOfBatchOT` and `daROTLpOfAdditive` work in the ideal batched-OT hybrid and ideal
+  additive-sharing hybrid respectively. `L_∞` sum composition, the modular fuzzy PSI compiler, and
+  the preprocessing DIF-based 1D `da-ROT` land in `CslibFrontier.Crypto.Protocols.DistanceAwareOT`.
 
 ## Main definitions
 
@@ -83,10 +89,9 @@ ACM CCS 2025):
   `Cslib.Crypto.Protocols.DistanceAwareOT.DaROTProtocol.daROT_correct`,
   `Cslib.Crypto.Protocols.DistanceAwareOT.DaROTProtocol.daROT_outOfRange_uniform`,
   `Cslib.Crypto.Protocols.DistanceAwareOT.DaROTProtocol.daROT_sender_private`: key law, exact
-  near correctness, out-of-range uniformity, and marginal sender privacy.
-* `Cslib.Crypto.Protocols.DistanceAwareOT.botDecode_botAnswersOf`,
-  `Cslib.Crypto.Protocols.DistanceAwareOT.shareNear_iff_lpNear`: prefix-sum batched-OT decoding
-  and `L_p` no-wrap guard.
+  near correctness, out-of-range uniformity, and marginal `(keyR, viewR)` sender privacy.
+* `Cslib.Crypto.Protocols.DistanceAwareOT.shareNear_iff_lpNear`: `L_p` additive-share no-wrap
+  guard.
 
 ## References
 
@@ -179,7 +184,7 @@ theorem shiftedWindow_iff_natNear {w δ B x y : ℕ} (hB : B + δ ≤ 2 ^ w) (hx
 
 /-- Membership in the cyclic window `[c, c + L] mod 2^w` splits into the two non-wrapping intervals
 `[c, min (c + L) (2^w - 1)]` and (when `2^w ≤ c + L`) `[0, c + L - 2^w]`. -/
-theorem cyclicWindow_iff {w c z L : ℕ} (hc : c < 2 ^ w) (hz : z < 2 ^ w) (hL : L < 2 ^ w) :
+theorem cyclicWindow_iff {w c z L : ℕ} (hc : c < 2 ^ w) (hz : z < 2 ^ w) :
     ((z : ZMod (2 ^ w)) - c).val ≤ L ↔
       (c ≤ z ∧ z ≤ min (c + L) (2 ^ w - 1)) ∨ (2 ^ w ≤ c + L ∧ z ≤ c + L - 2 ^ w) := by
   rw [val_natCast_sub_natCast hz hc]
@@ -229,7 +234,9 @@ structure ReceiverJoint (G VR : Type) where
 /-- A one-sided **distance-aware random OT** (`da-ROT`) protocol for a decidable proximity
 relation `Near` on sender inputs `X` and receiver inputs `Y`, with key group `G`. One unified
 execution law `exec x y : PMF Ω` carries sender key `keyS`, receiver key `keyR`, and both parties'
-views, with exact simulation security (`receiver_private` and `receiver_sim`). -/
+views, with exact joint `(keyS, keyR, viewR)` simulation security against a corrupt receiver
+(`receiver_sim`) and standalone `(keyS, viewS)` input privacy against a corrupt sender
+(`receiver_private`, without decoupling `keyR` from `viewS` out of range). -/
 structure DaROTProtocol (X Y : Type) (Near : X → Y → Prop) [DecidableRel Near]
     (G : Type) [Fintype G] [Nonempty G] (Ω VS VR : Type) where
   /-- Joint execution law on sender input `x` and receiver input `y`. -/
@@ -244,8 +251,11 @@ structure DaROTProtocol (X Y : Type) (Near : X → Y → Prop) [DecidableRel Nea
   viewR : Ω → VR
   /-- Receiver-view simulator seeing only receiver input `y` and receiver key `k_R`. -/
   simR : Y → G → PMF VR
-  /-- Receiver privacy: sender's view has the same law for every receiver input. -/
-  receiver_private : ∀ x y y', (exec x y).map viewS = (exec x y').map viewS
+  /-- Receiver privacy: the sender's output and view `(keyS, viewS)` jointly have the same law
+  for every receiver input (standalone corrupt-sender input privacy; does not decouple `keyR` from
+  `viewS` out of range). -/
+  receiver_private : ∀ x y y',
+    (exec x y).map (fun ω => (keyS ω, viewS ω)) = (exec x y').map (fun ω => (keyS ω, viewS ω))
   /-- Sender privacy and joint key law: `(k_S, k_R, view_R)` is simulated from `idealKeys`. -/
   receiver_sim : ∀ x y, (exec x y).map (fun ω => (⟨keyS ω, keyR ω, viewR ω⟩ : ReceiverJoint G VR)) =
     (idealKeys G (decide (Near x y))).bind fun p => (simR y p.2).map fun v => ⟨p.1, p.2, v⟩
@@ -281,16 +291,19 @@ theorem daROT_outOfRange_uniform {x : X} {y : Y} (hxy : ¬ Near x y) :
     (P.exec x y).map (fun ω => (P.keyS ω, P.keyR ω)) = PMF.uniformOfFintype (G × G) := by
   rw [P.daROT_keys, decide_eq_false hxy, idealKeys_false]
 
-/-- **Marginal sender privacy**: receiver's view alone has the same law for all sender inputs. -/
+/-- **Marginal sender privacy**: the receiver's output and view `(keyR, viewR)` jointly have the
+same law for all sender inputs. -/
 theorem daROT_sender_private (x x' : X) (y : Y) :
-    (P.exec x y).map P.viewR = (P.exec x' y).map P.viewR := by
-  have h (x : X) : (P.exec x y).map P.viewR = (PMF.uniformOfFintype G).bind (P.simR y) := by
-    have h1 := congrArg (PMF.map ReceiverJoint.viewR) (P.receiver_sim x y)
+    (P.exec x y).map (fun ω => (P.keyR ω, P.viewR ω)) =
+      (P.exec x' y).map (fun ω => (P.keyR ω, P.viewR ω)) := by
+  have h (x : X) : (P.exec x y).map (fun ω => (P.keyR ω, P.viewR ω)) =
+      (PMF.uniformOfFintype G).bind fun k => (P.simR y k).map fun v => (k, v) := by
+    have h1 := congrArg (PMF.map fun t : ReceiverJoint G VR => (t.keyR, t.viewR))
+      (P.receiver_sim x y)
     rw [PMF.map_comp, PMF.map_bind] at h1
-    have hid : ∀ p : G × G, (P.simR y p.2).map (fun v => v) = P.simR y p.2 := fun p =>
-      PMF.map_id (P.simR y p.2)
-    simp only [PMF.map_comp, Function.comp_def, hid] at h1
-    rw [h1, idealKeys_bind_snd]
+    simp only [PMF.map_comp, Function.comp_def] at h1
+    exact h1.trans
+      (idealKeys_bind_snd (decide (Near x y)) fun k => (P.simR y k).map fun v => (k, v))
   rw [h, h]
 
 end DaROTProtocol
@@ -305,7 +318,14 @@ end DaROTProtocol
   viewR _ := ()
   simR _ _ := PMF.pure ()
   receiver_private x y y' := by
-    rw [PMF.map_const (b := ()), PMF.map_const (b := ())]
+    have h (b : Bool) : (idealKeys G b).map (fun p => (p.1, ())) =
+        (PMF.uniformOfFintype G).map fun k => (k, ()) := by
+      simp only [idealKeys, PMF.map_bind, PMF.map_comp, Function.comp_def]
+      have hconst (a : G) : (PMF.uniformOfFintype G).map (fun _ => (a, ())) = PMF.pure (a, ()) :=
+        PMF.map_const (PMF.uniformOfFintype G) (a, ())
+      simp only [hconst]
+      exact (PMF.bind_pure_comp _ _).symm
+    rw [h, h]
   receiver_sim x y := by
     simp only [PMF.pure_map]
     exact (PMF.bind_pure_comp _ _).symm
@@ -324,34 +344,26 @@ private theorem uniformOfFintype_bind_eval {G ι α : Type} [Fintype G] [Nonempt
 
 variable {G : Type} [AddCommGroup G] {N : ℕ}
 
-/-- Prefix sum `∑_{i < j} a_i` used in the 1-out-of-`N` prefix-sum reduction to batched 1-out-of-2
-OT. -/
-@[expose] def prefixSum (a : Fin N → G) (j : Fin N) : G :=
+private def prefixSum (a : Fin N → G) (j : Fin N) : G :=
   ∑ i ∈ Finset.univ.filter (· < j), a i
 
-/-- Sender's input pair `(a_j, m_j + ∑_{i < j} a_i)` for the `j`-th 1-out-of-2 OT. -/
-@[expose] def botSenderQuery (m a : Fin N → G) : Fin N → Bool → G :=
+private def botSenderQuery (m a : Fin N → G) : Fin N → Bool → G :=
   fun j b => if b then m j + prefixSum a j else a j
 
-/-- Receiver's one-hot choice vector for index `c : Fin N`. -/
-@[expose] def botChoice (c : Fin N) : Fin N → Bool :=
+private def botChoice (c : Fin N) : Fin N → Bool :=
   fun j => decide (j = c)
 
-/-- Joint query submitted to the ideal batched OT `batchOTSpec N G`. -/
-@[expose] def botQuery (m a : Fin N → G) (c : Fin N) :
+private def botQuery (m a : Fin N → G) (c : Fin N) :
     (s : Fin 2) → (batchOTSpec N G).Query () s :=
   Fin.cases (botSenderQuery m a) (fun _ => botChoice c)
 
-/-- Receiver's answers returned by the ideal batched OT `batchOTAnswer`. -/
-@[expose] def botAnswers (m a : Fin N → G) (c : Fin N) : Fin N → G :=
+private def botAnswers (m a : Fin N → G) (c : Fin N) : Fin N → G :=
   batchOTAnswer (botQuery m a c) 1
 
-/-- Simulated receiver answers determined by the chosen message `v = m_c` and masks `a`. -/
-@[expose] def botAnswersOf (v : G) (a : Fin N → G) (c : Fin N) : Fin N → G :=
+private def botAnswersOf (v : G) (a : Fin N → G) (c : Fin N) : Fin N → G :=
   fun j => if j = c then v + prefixSum a j else a j
 
-/-- Receiver's decoding `ans_c - ∑_{i < c} ans_i`. -/
-@[expose] def botDecode (ans : Fin N → G) (c : Fin N) : G :=
+private def botDecode (ans : Fin N → G) (c : Fin N) : G :=
   ans c - prefixSum ans c
 
 private theorem botAnswers_eq (m a : Fin N → G) (c : Fin N) :
@@ -363,8 +375,7 @@ private theorem botAnswers_eq (m a : Fin N → G) (c : Fin N) :
     simp [botSenderQuery, botChoice, botAnswersOf]
   · simp [botSenderQuery, botChoice, botAnswersOf, h]
 
-/-- Exact decoding of the 1-out-of-`N` prefix-sum batched-OT answers recovers `v`. -/
-theorem botDecode_botAnswersOf (v : G) (a : Fin N → G) (c : Fin N) :
+private theorem botDecode_botAnswersOf (v : G) (a : Fin N → G) (c : Fin N) :
     botDecode (botAnswersOf v a c) c = v := by
   have hpre : prefixSum (botAnswersOf v a c) c = prefixSum a c :=
     Finset.sum_congr rfl fun i hi => by
@@ -433,7 +444,8 @@ section Lp
 
 variable {G : Type} [Fintype G] [Nonempty G] {M T : ℕ} [NeZero M] {Ω VS VR : Type}
 
-/-- `p`-th power distance sum `∑_j |x_j - y_j| ^ p`. -/
+/-- `p`-th power distance sum `∑_j |x_j - y_j| ^ p` (for standard `L_p` power distances take
+`p ≥ 1`, since `0 ^ 0 = 1` makes `lpPowDist 0 x y = d`). -/
 @[expose] def lpPowDist {d : ℕ} (p : ℕ) (x y : Fin d → ℕ) : ℕ :=
   ∑ j, ((x j : ℤ) - y j).natAbs ^ p
 
@@ -505,7 +517,7 @@ noncomputable def daROTLpOfAdditive
   receiver_private x y y' := by
     simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
     refine congrArg _ (funext fun s => ?_)
-    have h := congrArg (PMF.map fun v => (s, v))
+    have h := congrArg (PMF.map fun kv : G × VS => (kv.1, (s, kv.2)))
       (P.receiver_private s (lpShare M p x y - s) (lpShare M p x y' - s))
     simpa only [PMF.map_comp, Function.comp_def] using h
   receiver_sim x y := by
@@ -529,17 +541,21 @@ end Lp
 
 /-! ### 5. Concrete Non-Vacuity and Sharpness Witness -/
 
-/- Concrete witness on `w = 4, 2 ^ w = 16, B = 8, δ = 2, G = ZMod 17`: verifies the exact
-`B + δ ≤ 2 ^ w` padding guard, the wraparound false match at `(0, 14)` when `B = 16`, clamped
-intervals, 1D `daROT1DOfBatchOT` (match + far blinding), and `L_2` `daROTLpOfAdditive` under
-`d * D ^ 2 = 2 * 4 = 8 < 17`. -/
+/- Concrete boundary and non-vacuity checks on `w = 4, 2 ^ w = 16, B = 8, δ = 2, G = ZMod 17`:
+checks the concrete wraparound false match `ModBand 4 2 0 14` with `¬ NatNear 2 0 14`, the clamped
+interval `[0, 2]` at `y = 0`, the shifted window at `(2, 0)` and cyclic window wraparound at
+`c = 14, z = 1, L = 4`, the `ShareNear` wraparound false match at the boundary `M = d * D ^ p = 8`,
+and match / out-of-range blinding for `daROT1DOfBatchOT` and `daROTLpOfAdditive` at `M = 17`. -/
 private example :
     let P1D := daROT1DOfBatchOT (ZMod 17) (fun (x : ℕ) (t : Fin 8) => NatNear 2 x t)
     let PLp := daROTLpOfAdditive (d := 2) (D := 2) (p := 2)
       (daROTIdeal (ShareNear 17 2) (ZMod 17)) (by decide)
-    (∀ x y, x < 8 → y < 8 → (ModBand 4 2 x y ↔ NatNear 2 x y)) ∧
-      (∃ x y, x < 16 ∧ y < 16 ∧ ModBand 4 2 x y ∧ ¬ NatNear 2 x y) ∧
-      (∀ t, t < 2 ^ 4 → ((0 - 2 ≤ t ∧ t ≤ min (2 ^ 4 - 1) (0 + 2)) ↔ NatNear 2 t 0)) ∧
+    (ModBand 4 2 0 14 ∧ ¬ NatNear 2 0 14) ∧
+      ((0 - 2 ≤ 2 ∧ 2 ≤ min (2 ^ 4 - 1) (0 + 2)) ∧ NatNear 2 2 0) ∧
+      (((0 : ZMod 16) - 2 + 2).val ≤ 2 * 2 ∧ NatNear 2 2 0) ∧
+      (((1 : ZMod 16) - 14).val ≤ 4 ∧ 2 ^ 4 ≤ 14 + 4 ∧ 1 ≤ 14 + 4 - 2 ^ 4) ∧
+      (ShareNear 8 2 0 (lpShare (D := 2) 8 2 ![2, 2] ![0, 0]) ∧
+        ¬ LpNear (D := 2) 2 2 ![2, 2] ![0, 0]) ∧
       (∀ ω ∈ (P1D.exec 1 0).support, P1D.keyR ω = P1D.keyS ω) ∧
       ((P1D.exec 5 0).map (fun ω => (P1D.keyS ω, P1D.keyR ω)) =
         PMF.uniformOfFintype (ZMod 17 × ZMod 17)) ∧
@@ -547,9 +563,12 @@ private example :
       ((PLp.exec ![2, 2] ![0, 0]).map (fun ω => (PLp.keyS ω, PLp.keyR ω)) =
         PMF.uniformOfFintype (ZMod 17 × ZMod 17)) := by
   intro P1D PLp
-  refine ⟨fun x y hx hy => modBand_iff_natNear (by decide) hx hy,
-    modBand_false_match_of_lt (w := 4) (δ := 2) (B := 16) (by decide) (by decide),
-    fun t ht => mem_clampedInterval_iff ht,
+  refine ⟨⟨by decide, by decide⟩, ⟨by decide, by decide⟩,
+    ⟨(shiftedWindow_iff_natNear (w := 4) (δ := 2) (B := 8) (by decide) (by decide) (by decide)).mpr
+      (by decide), by decide⟩,
+    ⟨(cyclicWindow_iff (w := 4) (c := 14) (z := 1) (L := 4) (by decide) (by decide)).mpr
+      (Or.inr (by decide)), by decide, by decide⟩,
+    ⟨by decide, by decide⟩,
     fun ω hω => P1D.daROT_correct (by decide) hω,
     P1D.daROT_outOfRange_uniform (by decide),
     fun ω hω => PLp.daROT_correct (by decide) hω,
