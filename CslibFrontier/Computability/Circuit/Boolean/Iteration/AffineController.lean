@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.InputTime
 public import CslibFrontier.Probability.BitString.AffineHash
+public import Mathlib.Algebra.Algebra.Subalgebra.Basic
+public import Mathlib.LinearAlgebra.Basis.Defs
 import Cslib.Computability.Circuit.Boolean.Lupanov
 import CslibFrontier.Computability.Circuit.Boolean.ShannonSynthesis
 import Mathlib.Tactic.Positivity
@@ -72,6 +74,9 @@ Boolean synthesis without claiming priority or optimality.
 * `Cslib.Circuits.Boolean.Iteration.affineControllerSynthesisBudget`: coefficient-table synthesis
   budget parameterized by the scalar Boolean synthesis bound.
 
+* `Cslib.Circuits.Boolean.Iteration.algebraControllerBudget`: cost of synthesizing coordinates
+  and applying a shared basis of homogeneous payload transformations.
+
 ## Main results
 
 * `Cslib.Circuits.Boolean.Iteration.controlledMap_iterate`,
@@ -97,6 +102,11 @@ Boolean synthesis without claiming priority or optimality.
   `Cslib.Circuits.Boolean.Iteration.affine_controller_variable_time_of_scalar_bound`,
   `Cslib.Circuits.Boolean.Iteration.affine_controller_variable_time_shannon`: finite
   coefficient-synthesis bounds.
+* `Cslib.Circuits.Boolean.Iteration.algebra_controller_power_of_scalar_bound`,
+  `Cslib.Circuits.Boolean.Iteration.algebra_controller_power_lupanov`: synthesize only the
+  coordinates in a common algebra of homogeneous lifts.
+* `Cslib.Circuits.Boolean.Iteration.algebraControllerBudget_le_iff`: exact crossover against
+  synthesis of the full affine coefficient table.
 * `Cslib.Circuits.Boolean.Iteration.affine_controller_power_lupanov`,
   `Cslib.Circuits.Boolean.Iteration.affine_controller_variable_time_lupanov`: asymptotic `1 + ε`
   coefficient-synthesis bounds via Lupanov synthesis.
@@ -477,6 +487,118 @@ theorem affine_controller_power_of_scalar_bound (g : BitString q → BitString q
   rw [controlledBits_iterate]
   simp only [controlledBits, hb]
 
+/-! ### Coordinates in an algebra of homogeneous lifts -/
+
+/-- Synthesize `q` control bits and `d` coordinates, apply the basis maps at total cost `K`,
+then combine their outputs using one Boolean dot product per payload bit. -/
+def algebraControllerBudget (q p d L K : ℕ) : ℕ :=
+  (q + d) * L + K + p * (d * 5 + 1)
+
+/-- Exact crossover including the cost of all basis applications. -/
+theorem algebraControllerBudget_le_iff (q p d L K : ℕ) :
+    algebraControllerBudget q p d L K ≤ affineControllerSynthesisBudget q p L ↔
+      d * L + K + 5 * p * d ≤ p * (p + 1) * (L + 5) := by
+  unfold algebraControllerBudget affineControllerSynthesisBudget
+  ring_nf
+  omega
+
+private theorem controlledPayload_coordinates {d : ℕ}
+    (g : BitString q → BitString q) (a : BitString q → BitString p → BitString p)
+    (A : Subalgebra Bool (Module.End Bool (BitString p × Bool)))
+    (b : Module.Basis (Fin d) Bool A) (lift : BitString q → A)
+    (hlift : ∀ u v, (lift u).val (v, 1) = (a u v, 1)) (T : ℕ) :
+    ∃ coeff : BitString q → BitString d, ∀ u v j,
+      (∑ i, coeff u i * ((b i).val (v, 1)).1 j) = controlledPayload g a T u v j := by
+  have hprod (t : ℕ) (u : BitString q) :
+      ∃ z : A, ∀ v, z.val (v, 1) = (controlledPayload g a t u v, 1) := by
+    induction t with
+    | zero => exact ⟨1, fun _ => rfl⟩
+    | succ t ih =>
+      obtain ⟨z, hz⟩ := ih
+      refine ⟨lift (g^[t] u) * z, fun v => ?_⟩
+      change (lift (g^[t] u)).val (z.val (v, 1)) = _
+      rw [hz]
+      exact hlift _ _
+  choose z hz using hprod T
+  refine ⟨fun u i => b.repr (z u) i, fun u v j => ?_⟩
+  let read : A →ₗ[Bool] Bool :=
+    { toFun := fun m => (m.val (v, 1)).1 j
+      map_add' := fun _ _ => rfl
+      map_smul' := fun _ _ => rfl }
+  calc
+    _ = read (z u) := by
+      simpa only [map_sum, map_smul, smul_eq_mul] using congrArg read (b.sum_repr (z u))
+    _ = _ := congrArg (fun y : BitString p × Bool => y.1 j) (hz u v)
+
+/-- If homogeneous lifts of the payload steps lie in a common `d`-dimensional algebra, only
+`d` scalar tables beyond the controller outputs are needed, independently of the exponent.
+Each projected basis map is evaluated once, with its full circuit size charged. -/
+theorem algebra_controller_power_of_scalar_bound {d : ℕ}
+    (g : BitString q → BitString q) (a : BitString q → BitString p → BitString p)
+    (A : Subalgebra Bool (Module.End Bool (BitString p × Bool)))
+    (b : Module.Basis (Fin d) Bool A) (lift : BitString q → A)
+    (hlift : ∀ u v, (lift u).val (v, 1) = (a u v, 1))
+    (L : ℕ) (hL : ∀ f : BooleanFunction q, ∃ c : Circuit signature q 1,
+      c.Computes interpretation (single f) ∧ c.size ≤ L) (T : ℕ) :
+    ∃ c : Circuit signature (q + p) (q + p),
+      c.Computes interpretation ((controlledBits g a)^[T]) ∧
+      c.size ≤ algebraControllerBudget q p d L
+        (∑ i, complexity interpretation (fun v => ((b i).val (v, 1)).1)) := by
+  obtain ⟨coeff, he⟩ := controlledPayload_coordinates g a A b lift hlift T
+  let u := fun x : BitString (q + p) => fun i => x (Fin.castAdd p i)
+  let v := fun x : BitString (q + p) => fun i => x (Fin.natAdd q i)
+  let table (z : BitString q) := Fin.append (g^[T] z) (coeff z)
+  let ctrl := wires fun x => table (u x)
+  have hc : Synthesis interpretation (inputs (q + p)) ctrl ((q + d) * L) := by
+    have htable : complexity interpretation table ≤ (q + d) * L := by
+      refine (complexity_pi_le (I := interpretation) (fun i z => table z i)).trans ?_
+      simpa using Finset.sum_le_sum (s := Finset.univ) (fun i _ =>
+        complexity_le_iff.mpr (hL (fun z => table z i)))
+    obtain ⟨c, h, hs⟩ := complexity_le_iff.mp htable
+    have ht := Synthesis.circuit (I := interpretation) (s := inputs (q + p)) c
+      (fun i x => u x i) (fun i => ⟨Fin.castAdd p i, rfl⟩)
+    rw [funext h] at ht
+    exact ht.mono .rfl .rfl hs
+  let base (i : Fin d) (z : BitString p) := ((b i).val (z, 1)).1
+  let rows (i : Fin d) := wires fun x => base i (v x)
+  have hb (i : Fin d) : Synthesis interpretation (inputs (q + p)) (rows i)
+      (complexity interpretation (base i)) := by
+    obtain ⟨c, h, hs⟩ := exists_computes_size_eq_complexity (I := interpretation) (f := base i)
+    have ht := Synthesis.circuit (I := interpretation) (s := inputs (q + p)) c
+      (fun j x => v x j) (fun j => ⟨Fin.natAdd q j, rfl⟩)
+    rw [funext h] at ht
+    exact ht.mono .rfl .rfl hs.le
+  have hprep := hc.union (Synthesis.iUnion rows (fun i => complexity interpretation (base i)) hb)
+  let src := inputs (q + p) ∪ (ctrl ∪ ⋃ i, rows i)
+  let payload := fun x => controlledPayload g a T (u x) (v x)
+  have hrow (j : Fin p) :
+      Synthesis interpretation src {fun x => payload x j} (d * 5 + 1) := by
+    let term (i : Fin d) (x : BitString (q + p)) := coeff (u x) i * base i (v x) j
+    have ht (i : Fin d) : Synthesis interpretation src {term i} 1 := by
+      have h₁ : (fun x => coeff (u x) i) ∈ src :=
+        Or.inr (Or.inl ⟨Fin.natAdd q i, by simp only [table, Fin.append_right]⟩)
+      have h₂ : (fun x => base i (v x) j) ∈ src :=
+        Or.inr (Or.inr (Set.mem_iUnion.mpr ⟨i, j, rfl⟩))
+      simpa only [term, Bool.mul_eq_and] using (Synthesis.of_mem h₁).and (Synthesis.of_mem h₂)
+    have heq : (fun x => ∑ i, term i x) = fun x => payload x j :=
+      funext fun x => he (u x) (v x) j
+    simpa only [heq, Finset.sum_const, Finset.card_univ, Fintype.card_fin, Nat.nsmul_eq_mul]
+      using Synthesis.sum Finset.univ term (fun _ => 1) (fun i _ => ht i)
+  have hp : Synthesis interpretation src (wires payload) (p * (d * 5 + 1)) := by
+    simpa only [wires, Finset.sum_const, Finset.card_univ, Fintype.card_fin, Nat.nsmul_eq_mul]
+      using Synthesis.family (fun j x => payload x j) (fun _ => d * 5 + 1) hrow
+  have hout : wires (controlledBits (g^[T]) (controlledPayload g a T)) ⊆
+      (ctrl ∪ ⋃ i, rows i) ∪ wires payload := by
+    rintro _ ⟨i, rfl⟩
+    induction i using Fin.addCases with
+    | left i =>
+      exact Or.inl (Or.inl ⟨Fin.castAdd d i, by simp only [table, controlledBits,
+        Fin.append_left, u]⟩)
+    | right i =>
+      exact Or.inr ⟨i, by simp only [payload, controlledBits, Fin.append_right, u, v]⟩
+  obtain ⟨c, h, hs⟩ := ((hprep.comp hp).mono .rfl hout le_rfl).exists_circuit_outputs
+  exact ⟨c, fun x => (h x).trans (controlledBits_iterate g a T x).symm, hs⟩
+
 /-- Finite coefficient synthesis for controllers of width at least 16. -/
 theorem affine_controller_power_shannon (hq : 16 ≤ q) (g : BitString q → BitString q)
     (a : BitString q → (BitString p →ᵃ[Bool] BitString p)) (T : ℕ) :
@@ -546,6 +668,22 @@ theorem affine_controller_power_lupanov (ε : ℝ) (hε : 0 < ε) :
   refine ⟨q₀, fun q hq p g a T =>
     (affine_controller_power_of_scalar_bound g a _ (hq₀ q hq) T).imp fun _ ⟨hc, hs⟩ =>
       ⟨hc, (Nat.cast_le.mpr hs).trans (synthesisBudget_floor_le q p _ (by positivity))⟩⟩
+
+/-- Lupanov's scalar bound for a common algebra of homogeneous payload lifts, uniform
+in the payload width, algebra dimension, choice of basis, and exponent. -/
+theorem algebra_controller_power_lupanov (ε : ℝ) (hε : 0 < ε) :
+    ∃ q₀ : ℕ, ∀ q ≥ q₀, ∀ p d : ℕ, ∀ (g : BitString q → BitString q)
+      (a : BitString q → BitString p → BitString p)
+      (A : Subalgebra Bool (Module.End Bool (BitString p × Bool)))
+      (b : Module.Basis (Fin d) Bool A) (lift : BitString q → A),
+      (∀ u v, (lift u).val (v, 1) = (a u v, 1)) → ∀ T : ℕ,
+      ∃ c : Circuit signature (q + p) (q + p),
+        c.Computes interpretation ((controlledBits g a)^[T]) ∧
+        c.size ≤ algebraControllerBudget q p d ⌊(1 + ε) * (2 : ℝ) ^ q / q⌋₊
+          (∑ i, complexity interpretation (fun v => ((b i).val (v, 1)).1)) := by
+  obtain ⟨q₀, hq₀⟩ := scalar_floor_bound ε hε
+  exact ⟨q₀, fun q hq _ _ g a A b lift hlift T =>
+    algebra_controller_power_of_scalar_bound g a A b lift hlift _ (hq₀ q hq) T⟩
 
 /-- The same asymptotic coefficient-synthesis bound at each conditional binary stage
 computes an input exponent with `m` bits. -/
