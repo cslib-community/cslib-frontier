@@ -220,7 +220,7 @@ private theorem truncTotal_charP_pow_recovery {L : Type*} [Field L] {p : ℕ}
     rw [← MvPolynomial.coe_C]
     exact ((MvPowerSeries.truncTotal_coe_eq_self_iff
       (MvPolynomial.C (α i ^ (p ^ ℓ)) : MvPolynomial (Fin n) L)
-      (Nat.succ_ne_zero d)).mpr (by rw [totalDegree_C]; exact Nat.succ_pos d)).symm
+      (Nat.succ_ne_zero d)).mpr (by simpa only [totalDegree_C] using Nat.succ_pos d)).symm
   · have hcoeff0 := prod_mvHenselRoot_preprocPoly (L := L) a b c_m g_L hPg_mon hspec_sep
     dsimp only at hcoeff0
     rw [hZ_card, ← heqZ, Algebra.algebraMap_self, RingHom.id_apply, MvPolynomial.map_id] at hcoeff0
@@ -266,7 +266,7 @@ private theorem subsetDegree_univ_prod_truncTotal_le {L : Type*} [Field L] {n m 
       ≤ ∑ _i : Fin m, d := sum_le_sum fun _ _ =>
           Nat.lt_succ_iff.mp (MvPowerSeries.totalDegree_truncTotal_lt _ (Nat.succ_ne_zero d))
     _ = m * d := by rw [sum_const, card_fin, smul_eq_mul]
-    _ ≤ d ^ 2 := by rw [sq]; exact Nat.mul_le_mul_right d hm_le
+    _ ≤ d ^ 2 := (Nat.mul_le_mul_right d hm_le).trans_eq (sq d).symm
 
 private theorem exists_charP_irreducible_root_setup {F L : Type*} [Field F] {p : ℕ} [CharP F p]
     [Fact p.Prime] [Field L] [IsAlgClosed L] [Algebra F L]
@@ -354,14 +354,18 @@ private theorem exists_charP_irreducible_root_setup {F L : Type*} [Field F] {p :
       (aeval (Fin.lastCases (X (Fin.last n) + C (α i)) fun k => X k.castSucc)
         (preprocPoly a b (MvPolynomial.map ι' f'))).totalDegree ≤ d :=
     (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le
-      (Fin.lastCases (by rw [Fin.lastCases_last]; total_degree)
-        fun j => by rw [Fin.lastCases_castSucc]; total_degree) _).trans
+      (Fin.lastCases (by
+          rw [Fin.lastCases_last]
+          total_degree)
+        fun j => by
+          rw [Fin.lastCases_castSucc]
+          total_degree) _).trans
       ((totalDegree_preprocPoly_le a b _).trans ((totalDegree_map_le ι' f').trans hd'))
   obtain ⟨hadd_φ, hrec_g⟩ := truncTotal_charP_pow_recovery hpow_m_le
     (by simp only [g'_L, m, MvPolynomial.totalDegree,
       MvPolynomial.support_map_of_injective g' ι'.injective])
     hc_m hPg_mon hspec_sep hZ_card
-    (by rw [← prod_coe_sort Z]; exact eqZ.prod_comp fun x : Z => mvHenselRoot P_g x.val)
+    ((eqZ.prod_comp fun x : Z => mvHenselRoot P_g x.val).trans (prod_coe_sort Z (mvHenselRoot P_g)))
   rw [← map_pow, hmg'] at hrec_g
   refine ⟨ℓ', m, a, b, c_m, P_g, α, hm_le, hpℓ'e_le,
     (Nat.le_mul_of_pos_right _ he1).trans hpℓ'e_le,
@@ -489,7 +493,7 @@ private theorem exists_charP_repr_pow_of_irreducible_dvd {F L : Type*} [Field F]
         (by simp [ops.poly_shiftIn]) fun k => by simp [ops.poly_shiftIn]))
     obtain ⟨C_ψi, hCψ_poly, hCψ_pd, hCψ_d, hCφ_sz⟩ :=
       spec.root_step hpe hpℓe_le hpℓ_le he_le a b (α i) _ Q_i
-        (hCsh_poly ▸ hsh_deg i) hψ0 hQ0_ne (by rw [hCsh_poly]; exact hfac_ps)
+        (hCsh_poly ▸ hsh_deg i) hψ0 hQ0_ne (hCsh_poly ▸ hfac_ps)
     have hCsh_pd : ops.pDepth C_sh ≤ ops.pDepth C_in := by
       refine (ops.pDepth_subst_le (B := 0) (fun k => (ops.pDepth_shiftIn _ k).le) C_Pf).trans ?_
       simpa using ops.pDepth_subst_le (B := 0) (fun j => (ops.pDepth_preprocIn a b j).le) C_in
@@ -536,7 +540,9 @@ private theorem exists_charP_repr_pow_of_irreducible_dvd {F L : Type*} [Field F]
       (ops.depth_subsetLowPartNodes_le nodes_d2 univ d C_prod).trans <| Nat.add_le_add_right
         (ops.depth_prodOn_le (D := ops.depth C_in + 16) univ fun i _ => hCφ_d i) 3
     have hsc_d : ops.depth C_sc ≤ ops.depth C_in + 21 :=
-      ops.depth_add_le (D := ops.depth C_in + 20) _ fun idx => by fin_cases idx; exact htr_d
+      ops.depth_add_le (D := ops.depth C_in + 20) _ fun idx => by
+        fin_cases idx
+        exact htr_d
     exact (ops.depth_subst_le (fun i => ops.depth_shiftIn_le _ i) C_sc).trans (by omega)
 
 private noncomputable def spFormulaCharPOps (L : Type*) [Field L] : CharPOps L (SPFormula L) where
@@ -1008,12 +1014,15 @@ theorem exists_spCircuit_pow_charP_of_dvd_log {F L : Type*} [Field F] {p : ℕ} 
     have hW1 : 1 ≤ C_in.wireSize := SPCircuit.wireSize_pos C_in
     have hraised_ws (j : Fin k_irr) : (C_raised j).wireSize ≤ 2 * R ^ 37 * C_in.wireSize :=
       wireSize_prodOn_scaled_le (c := 1) hR6 (by omega) hW1 _ _
-        (by rw [card_range]; have := hp_sub_all j; omega)
-        (by rw [card_range]; have := hp_sub_all j; omega)
+        (by simpa only [card_range] using (hp_sub_all j).trans (by omega : d + 1 ≤ R))
+        (by simpa only [card_range] using
+          (Nat.add_le_add_right (Nat.add_le_add_right (hp_sub_all j) n) 1).trans (by omega))
         (fun _ _ => by simpa using hC_ws_fn j)
     have hprod_ws : C_prod.wireSize ≤ 3 * R ^ 38 * C_in.wireSize :=
       wireSize_prodOn_scaled_le (c := 2) hR6 (by omega) hW1 univ C_raised
-        (by simp; omega) (by simp; omega) (fun j _ => hraised_ws j)
+        (by simpa only [card_univ, Fintype.card_fin] using hk_d.trans (by omega : d ≤ R))
+        (by simpa only [card_univ, Fintype.card_fin] using show k_irr + n + 1 ≤ 2 * R by omega)
+        (fun j _ => hraised_ws j)
     have hout_ws : C_out.wireSize ≤ 4 * R ^ 38 * C_in.wireSize :=
       wireSize_add_singleton_scaled_le (c := 3) (by omega) hW1 (by omega) _ C_prod hprod_ws
     exact hout_ws.trans (Nat.mul_le_mul_right _ (pow_scale_le (k := 2) hR6 (by norm_num)))
@@ -1079,7 +1088,9 @@ private example :
       (ℓ := 1) (e := 1) (by decide) hdeg hg_irr hq hf_eq C_in hC_poly
   obtain ⟨ℓ, C_log, hℓ, hClp, -, -, -⟩ :=
     exists_spCircuit_pow_charP_of_dvd_log (F := F) (L := L) (p := 2) (d := 3) hf0 hdeg
-      ⟨g * X 1, by simp [f, g, sq]; ring⟩ C_in hC_poly
+      ⟨g * X 1, by
+        simp only [f, g, sq]
+        ring⟩ C_in hC_poly
   exact ⟨⟨F_out, hFp, by omega, by simpa [hF_nc] using hFnc⟩,
     ⟨C_out, hCp, by omega⟩, ⟨ℓ, C_log, hℓ, hClp⟩⟩
 

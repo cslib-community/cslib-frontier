@@ -14,6 +14,7 @@ public import Mathlib.FieldTheory.Perfect
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 
 import CslibFrontier.Foundations.Data.MvPolynomial.LowDegreeRoot
+import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.MvPolynomial.Units
@@ -572,27 +573,6 @@ private theorem irreducible_C_inv_preprocPoly {F : Type*} [Field F] {n : ℕ}
     ((lineShiftAlgEquiv a) (MvPolynomial.rename Fin.castSucc (MvPolynomial.shift b h)))
     (C c_m⁻¹) ((inv_ne_zero hc_m).isUnit.map C)).symm.irreducible hls_irr
 
-private theorem homogeneousComponent_totalDegree_ne_zero {σ R : Type*} [CommSemiring R]
-    {h : MvPolynomial σ R} (hh0 : h ≠ 0) : homogeneousComponent h.totalDegree h ≠ 0 := by
-  classical
-  obtain ⟨u, hu, hu_sup⟩ := exists_mem_eq_sup h.support (support_nonempty.mpr hh0)
-    fun v => v.sum fun _ e => e
-  intro h0
-  have hc : (homogeneousComponent h.totalDegree h).coeff u = 0 := by simp [h0]
-  rw [coeff_homogeneousComponent,
-    ite_eq_left (show u.degree = h.totalDegree from hu_sup.symm)] at hc
-  exact mem_support_iff.mp hu hc
-
-private theorem exists_eval_ne_zero_infinite {L σ : Type*} [Field L] [Infinite L] [Finite σ]
-    {p : MvPolynomial σ L} (hp : p ≠ 0) : ∃ x : σ → L, eval x p ≠ 0 := by
-  let S := (range (p.totalDegree + 1)).map (Infinite.natEmbedding L)
-  have hS : p.totalDegree < #S := by
-    rw [Finset.card_map, Finset.card_range]
-    exact Nat.lt_succ_self _
-  obtain ⟨x, -, hx⟩ :=
-    Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hp hS
-  exact ⟨x, hx⟩
-
 private theorem resultant_ne_zero_of_isCoprime_map_fractionRing {R : Type*} [CommRing R]
     [IsDomain R] {p g : Polynomial R}
     (hcop : IsCoprime (p.map (algebraMap R (FractionRing R)))
@@ -696,9 +676,8 @@ theorem exists_valid_preproc_finset {F : Type*} [Field F] {n d D_q : ℕ}
   set m := h.totalDegree
   have hm_ne : m ≠ 0 := (isUnit_iff_totalDegree_eq_zero_of_ne_zero hh.ne_zero).not.mp hh.not_isUnit
   have hq0 : q ≠ 0 := fun h0 => hndvd (h0 ▸ dvd_zero h)
-  have hd_pos : 1 ≤ d := by omega
   obtain ⟨a, haS, hc_m, hp_h_der_ne⟩ :=
-    exists_preproc_direction_finset hd hpderiv S (by nlinarith)
+    exists_preproc_direction_finset hd hpderiv S (by nlinarith [Nat.pos_of_ne_zero hm_ne])
   set c_m := eval a (homogeneousComponent m h)
   let R_x := MvPolynomial (Fin n) F
   let K_x := FractionRing R_x
@@ -733,9 +712,8 @@ theorem exists_valid_preproc_finset {F : Type*} [Field F] {n d D_q : ℕ}
     have h2 := congrArg (fun w => unpreprocPoly 0 ((lastVariableEquiv F n).symm w)) hu
     dsimp only [p_q, p_h, Q₀, H₀] at h2
     simp only [AlgEquiv.symm_apply_apply, map_mul, unpreprocPoly_preprocPoly] at h2
-    have huc : unpreprocPoly 0 (C c_m⁻¹ : MvPolynomial (Fin (n + 1)) F) = C c_m⁻¹ := by
-      simp [unpreprocPoly]
-    rw [huc] at h2
+    rw [show unpreprocPoly 0 (C c_m⁻¹ : MvPolynomial (Fin (n + 1)) F) = C c_m⁻¹ by
+      simp [unpreprocPoly]] at h2
     exact hndvd ⟨C c_m⁻¹ * unpreprocPoly 0 ((lastVariableEquiv F n).symm u),
       by linear_combination h2⟩
   have hp_h_coeff_deg (i : ℕ) : (p_h.coeff i).totalDegree ≤ d :=
@@ -758,20 +736,15 @@ theorem exists_valid_preproc_finset {F : Type*} [Field F] {n d D_q : ℕ}
       (by nlinarith [hp_h_deg.le.trans hd,
         (natDegree_lastVariableEquiv Q₀).symm ▸ (degreeOf_le_totalDegree _ _).trans hQ₀_deg])
   have hBad_ne : Polynomial.resultant p_h p_h.derivative * Polynomial.resultant p_h p_q *
-      p_h.derivative.leadingCoeff * p_q.leadingCoeff ≠ 0 :=
-    mul_ne_zero (mul_ne_zero
-      (mul_ne_zero (resultant_ne_zero_of_isCoprime_map_fractionRing hcop_derK)
-        (resultant_ne_zero_of_isCoprime_map_fractionRing hcop_qK))
-      (Polynomial.leadingCoeff_ne_zero.mpr hp_h_der_ne))
-      (Polynomial.leadingCoeff_ne_zero.mpr hp_q_ne)
+      p_h.derivative.leadingCoeff * p_q.leadingCoeff ≠ 0 := by
+    simp only [ne_eq, mul_eq_zero, Polynomial.leadingCoeff_eq_zero, not_or]
+    exact ⟨⟨⟨resultant_ne_zero_of_isCoprime_map_fractionRing hcop_derK,
+      resultant_ne_zero_of_isCoprime_map_fractionRing hcop_qK⟩, hp_h_der_ne⟩, hp_q_ne⟩
   have hBad_deg : (Polynomial.resultant p_h p_h.derivative * Polynomial.resultant p_h p_q *
       p_h.derivative.leadingCoeff * p_q.leadingCoeff).totalDegree < #S := by
     have : p_h.derivative.leadingCoeff.totalDegree ≤ d := hp_der_coeff_deg _
     have : p_q.leadingCoeff.totalDegree ≤ D_q := hp_q_coeff_deg _
-    have : (Polynomial.resultant p_h p_h.derivative * Polynomial.resultant p_h p_q *
-        p_h.derivative.leadingCoeff * p_q.leadingCoeff).totalDegree ≤
-        2 * d * d + 2 * d * D_q + d + D_q := by total_degree
-    nlinarith
+    exact (show _ ≤ 2 * d * d + 2 * d * D_q + d + D_q by total_degree).trans_lt (by nlinarith)
   obtain ⟨b, hbS, hb_ne⟩ :=
     Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hBad_ne hBad_deg
   simp only [map_mul, ne_eq, mul_eq_zero, not_or] at hb_ne
@@ -782,7 +755,7 @@ theorem exists_valid_preproc_finset {F : Type*} [Field F] {n d D_q : ℕ}
     simp [specZeroPoly, p_h, H₀, lastVariableEquiv_C, Polynomial.map_mul]
   obtain ⟨hPh_mon, hPh_deg⟩ := monic_natDegree_C_inv_preprocPoly a b rfl hc_m
   have hp_h_L : eval b p_h.leadingCoeff ≠ 0 := by
-    rw [hp_h_mon.leadingCoeff, map_one]
+    rw [show p_h.leadingCoeff = 1 from hp_h_mon.leadingCoeff, map_one]
     exact one_ne_zero
   exact ⟨hPh_mon, hPh_deg, irreducible_C_inv_preprocPoly a b hh hc_m,
     hspec_Ph ▸ hp_h_mon.map (eval b),
@@ -1008,7 +981,7 @@ theorem exists_valid_preproc_infinite_ext {F L : Type*} [Field F] [Field L] [Inf
     rw [Finsupp.prod, Finsupp.degree_apply]
     nat_degree
   have hPG_cm_ne : P_G.coeff m ≠ 0 := fun hcm0 => by
-    obtain ⟨a₀, ha₀⟩ := exists_eval_ne_zero_infinite
+    obtain ⟨a₀, ha₀⟩ := Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero
       (hgL_deg ▸ homogeneousComponent_totalDegree_ne_zero hgL_ne : homogeneousComponent m g_L ≠ 0)
     have h1 := congrArg (fun P => P.coeff m) (map_genericPreprocEquiv_eq_specZeroPoly a₀ 0 g)
     rw [Polynomial.coeff_map, show (genericPreprocEquiv F n _).coeff m = P_G.coeff m from rfl,
@@ -1052,7 +1025,7 @@ theorem exists_valid_preproc_infinite_ext {F L : Type*} [Field F] [Field L] [Inf
     ((map_injective ι ι.injective).ne_iff' (map_zero _)).mpr <| by
       simp only [Bad, ne_eq, mul_eq_zero, Polynomial.leadingCoeff_eq_zero, not_or]
       exact ⟨⟨⟨⟨hR₁_ne, hres hndvd_PQ⟩, hPG_irr.ne_zero⟩, hPG_der_ne⟩, hPQ_ne⟩
-  obtain ⟨ab, hab_ne⟩ := exists_eval_ne_zero_infinite hBadL_ne
+  obtain ⟨ab, hab_ne⟩ := Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero hBadL_ne
   rw [← Sum.elim_comp_inl_inr ab] at hab_ne
   simp only [Bad, map_mul, ne_eq, mul_eq_zero, not_or] at hab_ne
   obtain ⟨⟨⟨⟨hR₁, hR₂⟩, hL₀⟩, hL₁⟩, hL₂⟩ := hab_ne
