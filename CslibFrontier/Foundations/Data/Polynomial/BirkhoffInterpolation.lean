@@ -5,20 +5,22 @@ Authors: Phillipp Schoppmann, Abdulrahman Diaa
 -/
 
 module
--- upstream: candidate
+-- upstream: candidate (Mathlib, real Birkhoff polynomial interpolation)
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Derivative
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Tactic.FinsetCard
+import Mathlib.Order.Interval.Set.Infinite
 import Mathlib.Topology.Algebra.Polynomial
 
 /-!
-# Pólya–Schoenberg / Atkinson–Sharma Birkhoff Interpolation over `ℝ`
+# Homogeneous Uniqueness for Real Birkhoff Interpolation
 
-This module formalizes the classical Atkinson–Sharma sufficiency theorem for real Birkhoff
-(lacunary) polynomial interpolation on arbitrary `m × k` binary incidence matrices
-`E : Fin m → Fin k → Bool` at strictly increasing real nodes `x : Fin m → ℝ`:
+This module proves homogeneous uniqueness (`f = 0`) for real Birkhoff (lacunary) polynomial
+interpolation on arbitrary `m × k` binary incidence matrices `E : Fin m → Fin k → Bool` at strictly
+increasing real nodes `x : Fin m → ℝ`, as an intermediate step toward Tassa's Birkhoff hierarchical
+secret-sharing characterization (#10772):
 
 * **Pólya condition** (`PolyaCondition E`): for every `r < k`, the first `r + 1` columns contain
   at least `r + 1` true entries.
@@ -29,12 +31,20 @@ This module formalizes the classical Atkinson–Sharma sufficiency theorem for r
 Under these two conditions, any `f : ℝ[X]` of degree less than `k` annihilated by `E` at strictly
 increasing real nodes `x` vanishes identically (`eq_zero_of_polya_no_supported_odd`).
 
-The proof inducts on derivative order `r = 0, …, f.natDegree`, tracking real roots `A : Finset ℝ`
-of `derivative^[r] f` and active nodes `B : Finset (Fin m)` carrying an extra unit of multiplicity
-beyond `blockLen E i r`. Each step combines `A.card - 1` odd-multiplicity Rolle extrema `R` with
-`B.image x` and the column-`(r + 1)` nodes `E₁` via `|A'| + |B'| = |B| + |R| + |E₁|`, using
-local-extremum parity and `NoSupportedOddSequences` whenever a Rolle extremum lands on a supported
-block start.
+## Scope
+
+`eq_zero_of_polya_no_supported_odd` proves homogeneous uniqueness for arbitrary rectangular `m × k`
+incidence matrices (with no squareness assumption `∑ E = k`). In the square case (`∑ E = k`),
+homogeneous uniqueness implies unique solvability (order-poisedness), whereas for `∑ E > k`
+existence fails in general; this module does not claim a registered cited order-poisedness
+headline, serving instead as the real-interpolation step toward #10772.
+
+The proof follows the classical Rolle-induction technique on derivative order `r = 0, …,
+f.natDegree`, tracking real roots `A : Finset ℝ` of `derivative^[r] f` and active nodes
+`B : Finset (Fin m)` carrying an extra unit of multiplicity beyond `blockLen E i r`. Each step
+combines `A.card - 1` odd-multiplicity Rolle extrema `R` with `B.image x` and the column-`(r + 1)`
+nodes `E₁` via `|A'| + |B'| = |B| + |R| + |E₁|`, using local-extremum parity and
+`NoSupportedOddSequences` whenever a Rolle extremum lands on a supported block start.
 
 ## Main definitions
 
@@ -45,17 +55,18 @@ block start.
 
 ## Main results
 
-* `Polynomial.Birkhoff.eq_zero_of_polya_no_supported_odd`: Atkinson–Sharma uniqueness theorem for
-  real Birkhoff interpolation.
+* `Polynomial.Birkhoff.eq_zero_of_polya_no_supported_odd`: homogeneous uniqueness for real Birkhoff
+  interpolation under `PolyaCondition` and `NoSupportedOddSequences` (step toward #10772).
 
 ## References
 
-* G. Pólya, *Bemerkung zur Interpolation und zur Näherungstheorie der Balkenbiegung*, 1931
-  (plain-prose reference; no section or theorem locator verified directly).
-* I. J. Schoenberg, *On Hermite–Birkhoff interpolation*, 1966 (plain-prose reference; no section or
-  theorem locator verified directly).
+Plain-prose credit for the Rolle-induction technique (no primary-source section or theorem locators
+verified directly; not registered as a cited headline):
+
+* G. Pólya, *Bemerkung zur Interpolation und zur Näherungstheorie der Balkenbiegung*, 1931.
+* I. J. Schoenberg, *On Hermite–Birkhoff interpolation*, 1966.
 * K. Atkinson and A. Sharma, *A partial characterization of poised Hermite–Birkhoff interpolation
-  problems*, 1969 (plain-prose reference; no section or theorem locator verified directly).
+  problems*, 1969.
 -/
 
 public section
@@ -171,43 +182,32 @@ and `g.derivative` has an odd-multiplicity root. -/
 private theorem exists_odd_rootMultiplicity_derivative_between {g : ℝ[X]} (hg : g ≠ 0)
     {a b : ℝ} (hab : a < b) (ha : g.eval a = 0) (hb : g.eval b = 0) :
     ∃ ξ ∈ Set.Ioo a b, g.eval ξ ≠ 0 ∧ Odd (g.derivative.rootMultiplicity ξ) := by
-  have hnext : ∃ v ∈ Set.Ioc a b, g.eval v = 0 ∧ ∀ z ∈ Set.Ioo a v, g.eval z ≠ 0 := by
-    let S := g.roots.toFinset.filter fun z => a < z ∧ z ≤ b
-    have hbS : b ∈ S := by
-      simp only [S, mem_filter, Multiset.mem_toFinset, mem_roots hg, IsRoot]
-      exact ⟨hb, hab, le_rfl⟩
-    let v := S.min' ⟨b, hbS⟩
-    have hvS : v ∈ S := min'_mem S ⟨b, hbS⟩
-    simp only [S, mem_filter, Multiset.mem_toFinset, mem_roots hg, IsRoot] at hvS
-    refine ⟨v, ⟨hvS.2.1, hvS.2.2⟩, hvS.1, fun z hz hgz => ?_⟩
-    have hzS : z ∈ S := by
-      simp only [S, mem_filter, Multiset.mem_toFinset, mem_roots hg, IsRoot]
-      exact ⟨hgz, hz.1, hz.2.le.trans hvS.2.2⟩
-    exact not_lt_of_ge (min'_le S z hzS) hz.2
-  obtain ⟨v, ⟨hav, hvb⟩, hv0, hno⟩ := hnext
-  have hmid_ne : g.eval ((a + v) / 2) ≠ 0 := hno _ ⟨by linarith, by linarith⟩
-  wlog hpos : 0 < g.eval ((a + v) / 2) generalizing g
-  · have hpos' : 0 < (-g).eval ((a + v) / 2) := by
+  obtain ⟨c, hcIoo, hcnot⟩ :=
+    ((Set.Ioo_infinite hab).sdiff g.roots.toFinset.finite_toSet).nonempty
+  have hcne : g.eval c ≠ 0 := fun hc0 =>
+    hcnot (Finset.mem_coe.mpr (Multiset.mem_toFinset.mpr ((mem_roots hg).mpr hc0)))
+  clear hcnot
+  wlog hpos : 0 < g.eval c generalizing g
+  · have hpos' : 0 < (-g).eval c := by
       rw [eval_neg]
-      linarith [lt_of_le_of_ne (not_lt.mp hpos) hmid_ne]
+      linarith [lt_of_le_of_ne (not_lt.mp hpos) hcne]
     obtain ⟨ξ, hξ, hne', hodd'⟩ := this (neg_ne_zero.mpr hg) (by simp [ha]) (by simp [hb])
-      (by simp [hv0]) (fun z hz => by simp [hno z hz]) (by simp [hmid_ne]) hpos'
+      (by simp [hcne]) hpos'
     refine ⟨ξ, hξ, by simpa using hne', ?_⟩
     rwa [derivative_neg, neg_eq_neg_one_mul, ← C_1, ← C_neg,
       rootMultiplicity_C_mul (by norm_num : (-1 : ℝ) ≠ 0)] at hodd'
   obtain ⟨ξ, hξIcc, hξmax⟩ :=
-    isCompact_Icc.exists_isMaxOn (Set.nonempty_Icc.mpr hav.le) g.continuous.continuousOn
-  have hξpos : 0 < g.eval ξ := hpos.trans_le (hξmax ⟨by linarith, by linarith⟩)
+    isCompact_Icc.exists_isMaxOn (Set.nonempty_Icc.mpr hab.le) g.continuous.continuousOn
+  have hξpos : 0 < g.eval ξ := hpos.trans_le (hξmax ⟨hcIoo.1.le, hcIoo.2.le⟩)
   have hξa : a < ξ := lt_of_le_of_ne hξIcc.1 fun h => by linarith [h ▸ ha]
-  have hξv : ξ < v := lt_of_le_of_ne hξIcc.2 fun h => by linarith [h ▸ hv0]
+  have hξb : ξ < b := lt_of_le_of_ne hξIcc.2 fun h => by linarith [h ▸ hb]
   have hloc : IsLocalMax (fun t => g.eval t) ξ :=
     hξmax.isLocalMax
-      (Filter.mem_of_superset (isOpen_Ioo.mem_nhds ⟨hξa, hξv⟩) Set.Ioo_subset_Icc_self)
+      (Filter.mem_of_superset (isOpen_Ioo.mem_nhds ⟨hξa, hξb⟩) Set.Ioo_subset_Icc_self)
   have hg' : g.derivative ≠ 0 := fun h0 => by
     have hconst := eq_C_of_derivative_eq_zero h0
     linarith [show g.eval ξ = g.eval a by rw [hconst, eval_C, eval_C]]
-  exact ⟨ξ, ⟨hξa, hξv.trans_le hvb⟩, hξpos.ne',
-    odd_rootMultiplicity_derivative_of_isLocalMax hg' hloc⟩
+  exact ⟨ξ, ⟨hξa, hξb⟩, hξpos.ne', odd_rootMultiplicity_derivative_of_isLocalMax hg' hloc⟩
 
 /-- Rolle set for a nonzero real polynomial: given a finite set `A` of roots of `g`, there exists
 a finite set `R` of cardinality `A.card - 1`, disjoint from `A`, whose elements all satisfy
@@ -526,9 +526,9 @@ private theorem rolleWitness_step {m k : ℕ} {x : Fin m → ℝ} (hx : StrictMo
       exact ⟨⟨i, ⟨r + 1, hr1⟩, le_rfl, (Finset.mem_filter.mp hiE).2, le_rfl⟩,
         ⟨i, ⟨r + 1, hr1⟩, le_rfl, (Finset.mem_filter.mp hiE).2, le_rfl⟩⟩
 
-/-- **Atkinson–Sharma uniqueness theorem for real Birkhoff interpolation:** if an `m × k` binary
-incidence matrix `E` satisfies the Pólya condition and has no supported odd sequences, then any real
-polynomial `f` of degree less than `k` whose `j`-th derivative vanishes at `x i` whenever
+/-- Homogeneous uniqueness for real Birkhoff interpolation (step toward #10772): if an `m × k`
+binary incidence matrix `E` satisfies the Pólya condition and has no supported odd sequences, then
+any real polynomial `f` of degree less than `k` whose `j`-th derivative vanishes at `x i` whenever
 `E i j = true` (for strictly increasing nodes `x`) is identically zero. -/
 theorem eq_zero_of_polya_no_supported_odd {m k : ℕ} {x : Fin m → ℝ} (hx : StrictMono x)
     {E : Fin m → Fin k → Bool} (hpolya : PolyaCondition E)
