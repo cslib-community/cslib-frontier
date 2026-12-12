@@ -236,7 +236,7 @@ theorem exists_circuit_matrix_le_bound (G : Type*) [AddCommMonoid G]
       ∑ up ∈ pairIdx, (#(pairedCols (hasFullCol A s) p up.sec up.row₁ up.row₂) - 1) ≤
         A.activeSquare / (2 * s) :=
     sum_card_pairedCols_sub_one_le_div (hasFullCol A s) hs
-      (mul_sum_hasFullCol_le_activeSquare A hs_log) (filter_subset _ _)
+      (mul_sum_hasFullCol_le_activeSquare A hs_log)
   -- Step 3: Nonempty odd-one sums.
   set oddIdx : Finset (Fin m) :=
     univ.filter fun r : Fin m => (oddCols (hasFullCol A s) p r).Nonempty

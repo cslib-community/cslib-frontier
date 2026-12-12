@@ -188,8 +188,7 @@ theorem exists_circuit_of_andCost_le_bound {n M : ℕ} {f : BooleanFunction n}
           (#(pairedCols (hasZhegCol d s) p up.sec up.row₁ up.row₂) - 1)) ≤
       (M * (M + 2 * n)) / (2 * s) := by
     rw [sum_fiberwise_of_maps_to fun up _ => mem_range.mpr (hdiv_Q (by omega))]
-    exact sum_card_pairedCols_sub_one_le_div (hasZhegCol d s) hs
-      (mul_sum_hasZhegCol_le d s) (filter_subset _ _)
+    exact sum_card_pairedCols_sub_one_le_div (hasZhegCol d s) hs (mul_sum_hasZhegCol_le d s)
   have hodd_sum :
       (∑ q₀ ∈ range Q,
         ∑ r ∈ (zhegOddIdx d s p).filter (fun r => (r.val / 2) / s = q₀),
