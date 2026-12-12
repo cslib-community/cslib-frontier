@@ -16,6 +16,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Computability.DecisionTree.Prune
 import CslibFrontier.Foundations.Data.Finset.CardFilter
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
@@ -2511,7 +2512,8 @@ theorem mem_binaryStoneCNF_iff {V : Type*} [Fintype V] {preds : V → Option (V 
     · exact Or.inl (Or.inr ⟨v, by simp [hpv]⟩)
     · exact Or.inr ⟨s, rfl⟩
 
-/-- Every clause of `binaryStoneCNF preds sink q` has width at most `3 * q + 3`. -/
+/-- Every clause of `binaryStoneCNF preds sink q` has length (and hence width) at most
+`3 * q + 3`. -/
 theorem length_le_of_mem_binaryStoneCNF {V : Type*} [Fintype V]
     {preds : V → Option (V × V)} {sink : V} {q : ℕ} {c : Clause (StoneVar V q)}
     (hc : c ∈ binaryStoneCNF preds sink q) : c.length ≤ 3 * q + 3 := by
@@ -2520,16 +2522,6 @@ theorem length_le_of_mem_binaryStoneCNF {V : Type*} [Fintype V]
   · simp [stoneSourceClause, stoneNeq]; omega
   · simp [stoneInternalClause, stoneNeq]; omega
   · simp [stoneSinkClause, stoneNeq]; omega
-
-private lemma length_flatMap_le {α : Type*} {β : Type*} (l : List α) (f : α → List β) (k : ℕ)
-    (hk : ∀ a ∈ l, (f a).length ≤ k) : (l.flatMap f).length ≤ l.length * k := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.flatMap_cons, List.length_append, List.length_cons]
-    have ha := hk a List.mem_cons_self
-    have hl := ih fun b hb => hk b (List.mem_cons_of_mem _ hb)
-    nlinarith
 
 /-- Polynomial clause-count upper bound on `binaryStoneCNF`: at most
 `#V * 2 ^ q + #V * (2 ^ q) ^ 3 + 2 ^ q` clauses. -/
@@ -2541,41 +2533,17 @@ theorem binaryStoneCNF_length_le {V : Type*} [Fintype V]
   simp only [List.length_append]
   have hverts : ((Finset.univ : Finset V).toList).length = Fintype.card V :=
     Finset.length_toList _
-  have hsrc : (((Finset.univ : Finset V).toList.filter fun v => (preds v).isNone).flatMap fun v =>
-      (List.finRange (2 ^ q)).map fun s => stoneSourceClause q v s).length ≤
-      Fintype.card V * 2 ^ q := by
-    refine (length_flatMap_le
-      ((Finset.univ : Finset V).toList.filter fun v => (preds v).isNone)
-      _ (2 ^ q) fun v _ => ?_).trans ?_
-    · simp
-    · calc ((Finset.univ : Finset V).toList.filter fun v => (preds v).isNone).length * 2 ^ q
-          ≤ ((Finset.univ : Finset V).toList).length * 2 ^ q :=
-            Nat.mul_le_mul_right _ (List.length_filter_le _ _)
-        _ = Fintype.card V * 2 ^ q := by rw [hverts]
-  have hint : ((Finset.univ : Finset V).toList.flatMap fun v =>
-      match preds v with
-      | none => []
-      | some (u₁, u₂) =>
-        (List.finRange (2 ^ q)).flatMap fun s₃ =>
-          (List.finRange (2 ^ q)).flatMap fun s₁ =>
-            (List.finRange (2 ^ q)).map fun s₂ =>
-              stoneInternalClause q v u₁ u₂ s₃ s₁ s₂).length ≤
-      Fintype.card V * (2 ^ q) ^ 3 := by
-    refine (length_flatMap_le (Finset.univ : Finset V).toList _ ((2 ^ q) ^ 3)
-      fun v _ => ?_).trans ?_
-    · cases hpv : preds v with
-      | none => simp
-      | some p =>
-        rcases p with ⟨u₁, u₂⟩
-        refine (length_flatMap_le (List.finRange (2 ^ q)) _ ((2 ^ q) ^ 2) fun s₃ _ => ?_).trans ?_
-        · refine (length_flatMap_le (List.finRange (2 ^ q)) _ (2 ^ q) fun s₁ _ => ?_).trans ?_
-          · simp
-          · simp [sq]
-        · simp only [List.length_finRange]; ring_nf; exact le_rfl
-    · rw [hverts]
-  have hsink : ((List.finRange (2 ^ q)).map fun s => stoneSinkClause q sink s).length =
-      2 ^ q := by simp
-  exact Nat.add_le_add (Nat.add_le_add hsrc hint) hsink.le
+  refine Nat.add_le_add (Nat.add_le_add ?_ ?_) (by simp)
+  · refine (List.length_flatMap_le (k := 2 ^ q) fun _ _ => by simp).trans ?_
+    exact (Nat.mul_le_mul_right _ (List.length_filter_le _ _)).trans_eq (by rw [hverts])
+  · refine (List.length_flatMap_le (k := (2 ^ q) ^ 3) fun v _ => ?_).trans (by rw [hverts])
+    cases hpv : preds v with
+    | none => simp
+    | some p =>
+      rcases p with ⟨u₁, u₂⟩
+      refine (List.length_flatMap_le (k := (2 ^ q) ^ 2) fun _ _ => ?_).trans ?_
+      · exact (List.length_flatMap_le (k := 2 ^ q) fun _ _ => by simp).trans (by simp [sq])
+      · simp only [List.length_finRange]; ring_nf; exact le_rfl
 
 /-- The stone-assignment negation clause `stoneNeq q v s` is falsified iff `v` carries stone `s`
 in binary. -/
