@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.PRG.SpectrallyScheduledINW.DoublyExpSchedule
-public import CslibFrontier.Foundations.Combinatorics.Expander.Lazy
-public import CslibFrontier.Foundations.Combinatorics.Expander.Power
-public import CslibFrontier.Foundations.Combinatorics.Expander.Reindex
-public import CslibFrontier.Foundations.Combinatorics.Expander.ShearTranslation
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Combinatorics.Expander.Power
+import CslibFrontier.Foundations.Combinatorics.Expander.Reindex
+import CslibFrontier.Foundations.Combinatorics.Expander.ShearTranslation
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp

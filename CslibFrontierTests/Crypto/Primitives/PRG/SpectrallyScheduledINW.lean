@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Primitives.PRG.RegularWidth4INW.DyadicSpine
 import CslibFrontier.Crypto.Primitives.PRG.SpectrallyScheduledINW
 import CslibFrontier.Crypto.Primitives.PRG.WeightedRichardson
+import CslibFrontier.Foundations.Combinatorics.Expander.ShearTranslation
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.FoldlIdx
 import Mathlib.Tactic.Linarith

@@ -256,7 +256,7 @@ theorem abs_mulVec_le_of_sum_abs_le {ι κ : Type*} [Fintype κ]
 variable {ι : Type*} [Fintype ι]
 
 /-- Every row of the identity matrix has `ℓ₁` norm `1`. -/
-theorem sum_abs_one_apply {R : Type*} [Ring R] [LinearOrder R] [IsStrictOrderedRing R]
+theorem sum_abs_one_apply {R : Type*} [Ring R] [LinearOrder R] [IsOrderedRing R]
     [DecidableEq ι] (i : ι) :
     ∑ j : ι, |(1 : Matrix ι ι R) i j| = 1 := by
   simp only [Matrix.one_apply, apply_ite abs, abs_one, abs_zero, Finset.sum_ite_eq,
