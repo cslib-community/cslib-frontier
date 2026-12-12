@@ -451,9 +451,12 @@ private lemma tatonnementLyapunov_strictDec_local {Z : (G → ℝ) → G → ℝ
   refine ⟨(r / 2) / ((L_v : ℝ) + 1), div_pos (half_pos hr) (by positivity),
     fun ε hε γ hγ0 hγd hγU => ?_⟩
   have hLε : (L_v : ℝ) * (ε - 0) < r - 0 := by
-    have h1 : (L_v : ℝ) * (ε - 0) ≤ ((L_v : ℝ) / ((L_v : ℝ) + 1)) * (r / 2) := by
-      rw [sub_zero, div_mul_eq_mul_div, ← mul_div_assoc]
-      exact mul_le_mul_of_nonneg_left hε.2 L_v.coe_nonneg
+    have h1 : (L_v : ℝ) * (ε - 0) ≤ ((L_v : ℝ) / ((L_v : ℝ) + 1)) * (r / 2) :=
+      calc (L_v : ℝ) * (ε - 0)
+          ≤ (L_v : ℝ) * ((r / 2) / ((L_v : ℝ) + 1)) := by
+              rw [sub_zero]
+              exact mul_le_mul_of_nonneg_left hε.2 L_v.coe_nonneg
+        _ = ((L_v : ℝ) / ((L_v : ℝ) + 1)) * (r / 2) := by ring
     have h2 : ((L_v : ℝ) / ((L_v : ℝ) + 1)) * (r / 2) < 1 * (r / 2) :=
       mul_lt_mul_of_pos_right ((div_lt_one (by positivity)).2 (by linarith)) (half_pos hr)
     linarith
@@ -526,7 +529,7 @@ theorem forall_mul_le_of_isIntegralCurveOn_isWeakGrossSubstitutes {Z : (G → �
     · have heq_set : {τ | ∀ k : G, m₀ ≤ f k τ} ∩ Icc a t =
           Icc a t ∩ ⋂ k : G, (Icc a t ∩ (f k) ⁻¹' Ici m₀) := by
         ext τ
-        simp only [mem_inter_iff, mem_ofPred_eq, mem_iInter, mem_preimage, mem_Ici]
+        simp only [mem_inter_iff, mem_ofPred_eq, mem_iInter, Set.mem_preimage, Set.mem_Ici]
         exact ⟨fun ⟨h1, h2⟩ => ⟨h2, fun k => ⟨h2, h1 k⟩⟩,
           fun ⟨h2, h1⟩ => ⟨fun k => (h1 k).2, h2⟩⟩
       rw [heq_set]
