@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.AverageCase
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
+public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Log
-import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -24,8 +24,10 @@ hidden suffix. This saves a term in the cycle rank, even if other inputs have ma
 * `Cslib.Circuits.Frontier.two_pow_unread_le_ncard_witnesses` varies unread hidden inputs.
 * `Cslib.Circuits.Frontier.cycleRank_add_visible_add_hidden_le_of_few_witnesses`
   bounds the cycle rank from one nonempty fiber.
-* `Cslib.Circuits.Frontier.correlation_or_cycleRank_of_witnessTail` charges the remaining
-  case to the average binomial tail.
+* `Cslib.Circuits.Frontier.correlation_or_cycleRank_of_witnessDensity` charges the remaining
+  case to the fraction of visible inputs with more than `d` accepting witnesses.
+* `Cslib.Circuits.Frontier.correlation_or_cycleRank_of_witnessTail` derives the binomial-tail
+  corollary for `1 ≤ d`.
 -/
 
 public section
@@ -102,43 +104,41 @@ theorem cycleRank_add_visible_add_hidden_le_of_few_witnesses (hfan : c.FanInAtMo
   rw [hv]
   omega
 
-private theorem abs_correlation_le_bias_add_of_high_counts (S : Set (Fin n → Bool))
-    (T : Set (Fin n → Bool)) (a : (Fin n → Bool) → ℕ) (d : ℕ)
-    (ha : ∀ x ∈ T, d < a x) {δ : ℝ}
-    (ht : (∑ x, ((a x - 1).choose d : ℝ)) ≤ δ * 2 ^ n) :
-    |correlation S T| ≤ |correlation S ∅| + 2 * δ := by
+private theorem abs_correlation_le_bias_add_ncard (S T : Set (Fin n → Bool)) :
+    |correlation S T| ≤ |correlation S ∅| + 2 * (T.ncard : ℝ) / 2 ^ n := by
   classical
-  have h : |correlation S T - correlation S ∅| ≤ 2 * δ := by
-    let N := Fintype.card (Fin n → Bool)
-    have hn : N = 2 ^ n := by simp [N, Fintype.card_bool]
-    have hp : (0 : ℝ) < N := by rw [hn]; positivity
-    apply le_of_mul_le_mul_right _ hp
-    rw [← abs_of_pos hp, ← abs_mul, abs_of_pos hp, sub_mul, correlation_mul_card_eq_sum,
-      correlation_mul_card_eq_sum, ← Finset.sum_sub_distrib, mul_assoc, hn, Nat.cast_pow,
-      Nat.cast_ofNat]
-    refine (Finset.abs_sum_le_sum_abs _ _).trans
-      (le_trans ?_ (mul_le_mul_of_nonneg_left ht (by norm_num : (0 : ℝ) ≤ 2)))
-    rw [Finset.mul_sum]
-    apply Finset.sum_le_sum
-    intro x _
-    by_cases hx : x ∈ T
-    · have hh : 1 ≤ (a x - 1).choose d :=
-        Nat.choose_pos (show d ≤ a x - 1 by have := ha x hx; omega)
-      by_cases hs : x ∈ S <;> norm_num [hx, hs] <;> exact hh
-    · simp [hx]
-  exact (abs_sub_abs_le_abs_sub (correlation S T) (correlation S ∅)).trans h |>
-    sub_le_iff_le_add'.mp
+  have h : |correlation S T - correlation S ∅| ≤ 2 * (T.ncard : ℝ) / 2 ^ n := by
+    have hn : Fintype.card (Fin n → Bool) = 2 ^ n := by simp [Fintype.card_bool]
+    have hp : (0 : ℝ) < (2 ^ n : ℝ) := by positivity
+    rw [le_div_iff₀ hp, ← abs_of_pos hp, ← abs_mul, sub_mul,
+      ← Nat.cast_ofNat (n := 2), ← Nat.cast_pow, ← hn, correlation_mul_card_eq_sum,
+      correlation_mul_card_eq_sum, ← Finset.sum_sub_distrib]
+    refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
+    calc
+      ∑ x : Fin n → Bool,
+          |(if (x ∈ S ↔ x ∈ T) then (1 : ℝ) else -1) -
+            (if (x ∈ S ↔ x ∈ (∅ : Set _)) then 1 else -1)|
+        ≤ ∑ x : Fin n → Bool, if x ∈ T then (2 : ℝ) else 0 := by
+          refine Finset.sum_le_sum fun x _ => ?_
+          by_cases hx : x ∈ T <;> by_cases hs : x ∈ S <;> norm_num [hx, hs]
+      _ = 2 * (T.ncard : ℝ) := by
+          rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, nsmul_eq_mul,
+            mul_comm, Set.ncard_eq_toFinset_card']
+          congr 3
+          ext x
+          simp
+  exact sub_le_iff_le_add'.mp ((abs_sub_abs_le_abs_sub (correlation S T) (correlation S ∅)).trans h)
 
-/-- Any target either has correlation at most its bias plus twice the average
-binomial tail, or all but `⌊log₂ d⌋` witness bits count against the cycle budget.
-No pointwise ambiguity bound is required. -/
-theorem correlation_or_cycleRank_of_witnessTail (hfan : c.FanInAtMost 2)
-    (S : Set (Fin n → Bool)) (d : ℕ) {δ : ℝ}
-    (ht : (∑ x : Fin n → Bool,
-      (({y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
-        δ * 2 ^ n) :
+/-- Any target either has correlation at most its bias plus twice the fraction of visible inputs
+with more than `d` accepting witnesses, or all but `⌊log₂ d⌋` witness bits count against the
+cycle budget. No pointwise ambiguity or binomial-tail bound is required. -/
+theorem correlation_or_cycleRank_of_witnessDensity (hfan : c.FanInAtMost 2)
+    (S : Set (Fin n → Bool)) (d : ℕ) :
     |correlation S {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤
-        |correlation S ∅| + 2 * δ ∨
+        |correlation S ∅| +
+          2 * ({x : Fin n → Bool |
+            d < {y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard}.ncard : ℝ) /
+              2 ^ n ∨
       (Compiler.graph c).cycleRank +
         (Compiler.hiddenNetwork c I fun _ => Acc).read.ncard + k ≤
           c.multiarySize + 1 + Nat.log 2 d := by
@@ -147,9 +147,59 @@ theorem correlation_or_cycleRank_of_witnessTail (hfan : c.FanInAtMost 2)
       {z : Fin k → Bool | c.eval I (Fin.append x z) 0 ∈ Acc}.ncard ≤ d
   · obtain ⟨x, y, hy, hd⟩ := h
     exact Or.inr (cycleRank_add_visible_add_hidden_le_of_few_witnesses c I Acc hfan x y hy hd)
-  · refine Or.inl (abs_correlation_le_bias_add_of_high_counts S _ (fun x =>
-      {z : Fin k → Bool | c.eval I (Fin.append x z) 0 ∈ Acc}.ncard) d ?_ ht)
-    rintro x ⟨y, hy⟩
-    exact lt_of_not_ge fun hd => h ⟨x, y, hy, hd⟩
+  · left
+    refine (abs_correlation_le_bias_add_ncard S _).trans ?_
+    have hsub : {x : Fin n → Bool | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc} ⊆
+        {x : Fin n → Bool |
+          d < {y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard} := by
+      rintro x ⟨y, hy⟩
+      exact lt_of_not_ge fun hd => h ⟨x, y, hy, hd⟩
+    have hcard : ({x : Fin n → Bool |
+        ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}.ncard : ℝ) ≤
+        ({x : Fin n → Bool |
+          d < {y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard}.ncard : ℝ) := by
+      exact_mod_cast Set.ncard_le_ncard hsub
+    gcongr
+
+/-- Any target either has correlation at most its bias plus twice the average
+binomial tail, or all but `⌊log₂ d⌋` witness bits count against the cycle budget.
+Requires `1 ≤ d` so inputs with at most `d` accepting witnesses (including zero) contribute
+zero to `(a(x) - 1).choose d`; for `d = 0` or the sharper density bound use
+`correlation_or_cycleRank_of_witnessDensity`. -/
+theorem correlation_or_cycleRank_of_witnessTail (hfan : c.FanInAtMost 2)
+    (S : Set (Fin n → Bool)) (d : ℕ) (hd : 1 ≤ d) {δ : ℝ}
+    (ht : (∑ x : Fin n → Bool,
+      (({y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
+        δ * 2 ^ n) :
+    |correlation S {x | ∃ y : Fin k → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤
+        |correlation S ∅| + 2 * δ ∨
+      (Compiler.graph c).cycleRank +
+        (Compiler.hiddenNetwork c I fun _ => Acc).read.ncard + k ≤
+          c.multiarySize + 1 + Nat.log 2 d := by
+  classical
+  refine (correlation_or_cycleRank_of_witnessDensity c I Acc hfan S d).imp_left fun hcorr => ?_
+  let a : (Fin n → Bool) → ℕ := fun x =>
+    {y : Fin k → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard
+  have hsum : ∑ x ∈ Finset.univ.filter (fun x => d < a x), ((a x - 1).choose d : ℝ) =
+      ∑ x : Fin n → Bool, ((a x - 1).choose d : ℝ) := by
+    refine Finset.sum_filter_of_ne fun x _ hx => ?_
+    contrapose! hx
+    exact_mod_cast Nat.choose_eq_zero_of_lt (by omega)
+  have hcard : ({x : Fin n → Bool | d < a x}.ncard : ℝ) ≤ δ * 2 ^ n := by
+    calc
+      ({x : Fin n → Bool | d < a x}.ncard : ℝ)
+        = ∑ _x ∈ Finset.univ.filter (fun x => d < a x), (1 : ℝ) := by
+          rw [Finset.sum_const, nsmul_eq_mul, mul_one, Set.ncard_eq_toFinset_card',
+            Set.toFinset_ofPred]
+      _ ≤ ∑ x ∈ Finset.univ.filter (fun x => d < a x), ((a x - 1).choose d : ℝ) := by
+          refine Finset.sum_le_sum fun x hx => ?_
+          have hdx : d < a x := (Finset.mem_filter.mp hx).2
+          exact_mod_cast Nat.choose_pos (show d ≤ a x - 1 by omega)
+      _ = ∑ x : Fin n → Bool, ((a x - 1).choose d : ℝ) := hsum
+      _ ≤ δ * 2 ^ n := ht
+  have hdiv : 2 * ({x : Fin n → Bool | d < a x}.ncard : ℝ) / 2 ^ n ≤ 2 * δ := by
+    rw [div_le_iff₀ (by positivity : (0 : ℝ) < 2 ^ n)]
+    linarith
+  linarith
 
 end Cslib.Circuits.Frontier
