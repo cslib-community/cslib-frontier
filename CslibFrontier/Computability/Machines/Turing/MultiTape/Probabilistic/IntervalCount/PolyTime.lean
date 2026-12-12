@@ -83,9 +83,17 @@ variable [Finite State]
 /-- **The encoding of finite storage**: the control and the output track by their ranks, the input
 position in unary, the work tapes with all their stored cells, and the head positions in
 binary. -/
-noncomputable def encLocalCfg : LocalCfg k State ↪ List Bool :=
+@[expose] noncomputable def encLocalCfg : LocalCfg k State ↪ List Bool :=
   encOfEquiv LocalCfg.equivProd (encProd (encFinite (Option State)) (encProd encUnary
     (encProd (encPi (encBiTape encBool)) (encProd (encPi encIntBin) (encFinite OutputSummary)))))
+
+/-- Unfolding equation for `encLocalCfg`. -/
+theorem encLocalCfg_apply (l : LocalCfg k State) :
+    encLocalCfg l =
+      encOfEquiv LocalCfg.equivProd (encProd (encFinite (Option State)) (encProd encUnary
+        (encProd (encPi (encBiTape encBool)) (encProd (encPi encIntBin)
+          (encFinite OutputSummary))))) l :=
+  rfl
 
 /-! ### Rules for finite storage -/
 
@@ -94,7 +102,7 @@ section Rules
 variable {α : Type} {input : α ↪ List Bool}
 
 /-- Assemble finite storage from its certified fields. -/
-private theorem localCfg_mk {state : α → Option State} {pos : α → ℕ}
+theorem localCfg_mk {state : α → Option State} {pos : α → ℕ}
     {tapes : α → Fin k → BiTape Bool} {coords : α → Fin k → ℤ} {track : α → OutputSummary}
     (hstate : ComputableInPolyTime state input (encFinite (Option State)))
     (hpos : ComputableInPolyTime pos input encUnary)
@@ -105,32 +113,38 @@ private theorem localCfg_mk {state : α → Option State} {pos : α → ℕ}
       LocalCfg k State)) input encLocalCfg :=
   (hstate.prod (hpos.prod (htapes.prod (hcoords.prod htrack)))).of_enc_eq fun _ => rfl
 
-private theorem localCfg_parts : ComputableInPolyTime (LocalCfg.equivProd (k := k) (State := State))
+/-- Project encoded `LocalCfg` to its underlying product tuple in polynomial time. -/
+theorem localCfg_parts : ComputableInPolyTime (LocalCfg.equivProd (k := k) (State := State))
     encLocalCfg (encProd (encFinite (Option State)) (encProd encUnary
       (encProd (encPi (encBiTape encBool)) (encProd (encPi encIntBin)
         (encFinite OutputSummary))))) :=
   of_eq fun _ => rfl
 
-private theorem localCfg_state :
+/-- Project the control state from encoded `LocalCfg` in polynomial time. -/
+theorem localCfg_state :
     ComputableInPolyTime (LocalCfg.state (k := k) (State := State)) encLocalCfg
       (encFinite (Option State)) :=
   localCfg_parts.fst'
 
-private theorem localCfg_inputPos :
+/-- Project the input head position from encoded `LocalCfg` in polynomial time. -/
+theorem localCfg_inputPos :
     ComputableInPolyTime (LocalCfg.inputPos (k := k) (State := State)) encLocalCfg encUnary :=
   localCfg_parts.snd'.fst'
 
-private theorem localCfg_workTapes :
+/-- Project the work tapes from encoded `LocalCfg` in polynomial time. -/
+theorem localCfg_workTapes :
     ComputableInPolyTime (LocalCfg.workTapes (k := k) (State := State)) encLocalCfg
       (encPi (encBiTape encBool)) :=
   localCfg_parts.snd'.snd'.fst'
 
-private theorem localCfg_workTapePos :
+/-- Project the work-tape head positions from encoded `LocalCfg` in polynomial time. -/
+theorem localCfg_workTapePos :
     ComputableInPolyTime (LocalCfg.workTapePos (k := k) (State := State)) encLocalCfg
       (encPi encIntBin) :=
   localCfg_parts.snd'.snd'.snd'.fst'
 
-private theorem localCfg_track :
+/-- Project the output track summary from encoded `LocalCfg` in polynomial time. -/
+theorem localCfg_track :
     ComputableInPolyTime (LocalCfg.track (k := k) (State := State)) encLocalCfg
       (encFinite OutputSummary) :=
   localCfg_parts.snd'.snd'.snd'.snd'
@@ -521,6 +535,17 @@ noncomputable def encIntervalData : IntervalData k State ↪ List Bool :=
       (encProd (encPi (encList (encSilentOption encBool))) (encProd encControlData
         (encPi (encList (encSilentOption encBool))))))))))
 
+/-- Unfolding equation for `encIntervalData`. -/
+theorem encIntervalData_apply (d : IntervalData k State) :
+    encIntervalData d =
+      encOfEquiv IntervalData.equivProd
+        (encProd encBits (encProd encUnary (encProd (encPi encIntBin)
+          (encProd (encFinite (Option (Fin k) → SignType)) (encProd encControlData
+            (encProd (encPi (encList (encSilentOption encBool))) (encProd encControlData
+              (encPi (encList (encSilentOption encBool)))))))))) d := by
+  unfold encIntervalData
+  rfl
+
 /-- The interval count of its arguments. -/
 @[expose] def IntervalData.count [DecidableEq State] (machine : MultiTapePTM k Bool State)
     (d : IntervalData k State) : ℕ :=
@@ -554,7 +579,8 @@ theorem IntervalData.computableInPolyTime_mk {word : α → List Bool} {b : α �
   (hword.prod (hb.prod (hJ.prod (hδ.prod (hcIn.prod (hwIn.prod (hcOut.prod hwOut))))))).of_enc_eq
     fun _ => rfl
 
-private theorem intervalData_parts : ComputableInPolyTime
+/-- Project encoded `IntervalData` to its underlying product tuple in polynomial time. -/
+theorem intervalData_parts : ComputableInPolyTime
     (IntervalData.equivProd (k := k) (State := State)) encIntervalData
     (encProd encBits (encProd encUnary (encProd (encPi encIntBin)
       (encProd (encFinite (Option (Fin k) → SignType)) (encProd encControlData
