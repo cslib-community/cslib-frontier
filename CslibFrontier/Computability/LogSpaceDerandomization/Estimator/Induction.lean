@@ -7,8 +7,9 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowInduction
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RewardInduction
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Trusted
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowInduction
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RewardInduction
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 

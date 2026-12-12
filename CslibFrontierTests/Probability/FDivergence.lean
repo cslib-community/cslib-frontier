@@ -31,8 +31,11 @@ Concrete checked witnesses exercising:
   `stdFDiv_eq_sum`, and affine-shift invariance `stdFDiv (t * log t) = stdFDiv klFun`;
 * **`f(0⁺) = +∞` generators** (reverse KL `t - 1 - log t`, signed reverse KL `-log t`, and
   reverse `χ²` `(t - 1)² / t`): infinite right limit `fDivZeroLim = ⊤`, perspective duality
-  `stdFDiv f* p q = stdFDiv f q p`, and concrete partial off-support blowup at `p = δ_false` vs
-  `q = Bernoulli(1/2)` (where forward KL is finite while reverse KL and reverse `χ²` are `⊤`).
+  `stdFDiv f* p q = stdFDiv f q p`, concrete partial off-support blowup at `p = δ_false` vs
+  `q = Bernoulli(1/2)` (where forward KL is finite while reverse KL and reverse `χ²` are `⊤`),
+  and a finite mutually absolutely continuous witness for `-log t` at `p = Bernoulli(3/4)` vs
+  `q = Bernoulli(1/2)` (strictly negative `true` summand, finite positive total
+  `(1/2) * log (4/3) < ⊤`, and affine-shift equality with reverse KL).
 -/
 
 set_option linter.privateModule false
@@ -472,13 +475,34 @@ example :
     norm_num
   exact ⟨hfLin_std, hfLin_zlim, hfLin_rlim, hfLin_disj⟩
 
-/-- **`f(0⁺) = +∞` reverse KL and signed `-log` generators**: both `revKLGen(t) = t - 1 - log t`
-and signed `negLogGen(t) = -log t` (negative at `t = 2`) satisfy `IsStdFDivGen` with
-`fDivZeroLim = ⊤`, agree by affine invariance, and blow up to `⊤` at `δ_false` vs `Bernoulli(1/2)`
+private noncomputable def revKLGen (t : ℝ) : ℝ := t - 1 - Real.log t
+
+private noncomputable def negLogGen (t : ℝ) : ℝ := -Real.log t
+
+private lemma revKLGen_persp (t : ℝ) (ht : 0 < t) :
+    revKLGen t = t * InformationTheory.klFun (1 / t) := by
+  simp only [revKLGen, InformationTheory.klFun, one_div, Real.log_inv]
+  field_simp [ht.ne']
+  ring
+
+private lemma isStdFDivGen_revKLGen : IsStdFDivGen revKLGen :=
+  ⟨isStdFDivGen_klFun.perspective.convexOn.congr fun t ht => (revKLGen_persp t ht).symm,
+    by simp [revKLGen]⟩
+
+private lemma negLogGen_eq_add_linear :
+    negLogGen = fun t => revKLGen t + (-1) * (t - 1) := by
+  funext t
+  dsimp only [negLogGen, revKLGen]
+  ring
+
+private lemma isStdFDivGen_negLogGen : IsStdFDivGen negLogGen :=
+  negLogGen_eq_add_linear ▸ isStdFDivGen_revKLGen.add_linear (-1)
+
+/-- **`f(0⁺) = +∞` reverse KL and signed `-log` generators (off-support blowup)**: both
+`revKLGen(t) = t - 1 - log t` and signed `negLogGen(t) = -log t` (negative at `t = 2`) satisfy
+`IsStdFDivGen` with `fDivZeroLim = ⊤` and blow up to `⊤` at `δ_false` vs `Bernoulli(1/2)`
 (where `p true = 0 < q true = 1/2`), while forward KL remains finite. -/
 example :
-    let revKLGen : ℝ → ℝ := fun t => t - 1 - Real.log t
-    let negLogGen : ℝ → ℝ := fun t => -Real.log t
     let p := PMF.pure false
     let q := coinRat 1 2 (by decide) (by decide)
     IsStdFDivGen revKLGen ∧
@@ -488,40 +512,27 @@ example :
       negLogGen 2 < 0 ∧
       fDivZeroLim negLogGen = ⊤ ∧
       fDivRecSlope negLogGen = 0 ∧
-      0 ≤ stdFDiv negLogGen p q ∧
-      stdFDiv negLogGen p q = stdFDiv revKLGen p q ∧
+      stdFDiv negLogGen p q = ⊤ ∧
       stdFDiv revKLGen p q = ⊤ ∧
       stdFDiv InformationTheory.klFun p q ≠ ⊤ := by
-  intro revKLGen negLogGen p q
-  have hrevKL_persp :
-      ∀ t, 0 < t → revKLGen t = t * InformationTheory.klFun (1 / t) := fun t ht => by
-    simp only [revKLGen, InformationTheory.klFun, one_div, Real.log_inv]
-    field_simp [ht.ne']
-    ring
-  have hrevKL_std : IsStdFDivGen revKLGen :=
-    ⟨isStdFDivGen_klFun.perspective.convexOn.congr fun t ht => (hrevKL_persp t ht).symm,
-      by simp [revKLGen]⟩
+  intro p q
   have hrevKL_zlim : fDivZeroLim revKLGen = ⊤ := by
-    rw [fDivZeroLim_of_eq_on_Ioi hrevKL_std.convexOn isStdFDivGen_klFun.perspective.convexOn
-      hrevKL_persp, fDivZeroLim_perspective isStdFDivGen_klFun, fDivRecSlope_klFun]
+    rw [fDivZeroLim_of_eq_on_Ioi isStdFDivGen_revKLGen.convexOn
+      isStdFDivGen_klFun.perspective.convexOn revKLGen_persp,
+      fDivZeroLim_perspective isStdFDivGen_klFun, fDivRecSlope_klFun]
   have hrevKL_rlim : fDivRecSlope revKLGen = 1 := by
-    rw [fDivRecSlope_of_eq_on_Ioi hrevKL_std.convexOn isStdFDivGen_klFun.perspective.convexOn
-      hrevKL_persp, fDivRecSlope_perspective isStdFDivGen_klFun, fDivZeroLim_klFun]
-  have hnegLog_eq : negLogGen = fun t => revKLGen t + (-1) * (t - 1) := by
-    funext t
-    dsimp only [negLogGen, revKLGen]
-    ring
-  have hnegLog_std : IsStdFDivGen negLogGen := hnegLog_eq ▸ hrevKL_std.add_linear (-1)
+    rw [fDivRecSlope_of_eq_on_Ioi isStdFDivGen_revKLGen.convexOn
+      isStdFDivGen_klFun.perspective.convexOn revKLGen_persp,
+      fDivRecSlope_perspective isStdFDivGen_klFun, fDivZeroLim_klFun]
   have hnegLog_2 : negLogGen 2 < 0 := by
     dsimp only [negLogGen]
     linarith [Real.log_pos one_lt_two]
   have hnegLog_zlim : fDivZeroLim negLogGen = ⊤ := by
-    rw [hnegLog_eq, fDivZeroLim_add_linear, hrevKL_zlim, EReal.top_sub_coe]
+    rw [negLogGen_eq_add_linear, fDivZeroLim_add_linear, hrevKL_zlim, EReal.top_sub_coe]
   have hnegLog_rlim : fDivRecSlope negLogGen = 0 := by
-    rw [hnegLog_eq, fDivRecSlope_add_linear, hrevKL_rlim, ← EReal.coe_one, ← EReal.coe_add]
+    rw [negLogGen_eq_add_linear, fDivRecSlope_add_linear, hrevKL_rlim, ← EReal.coe_one,
+      ← EReal.coe_add]
     norm_num
-  have hnegLog_agree : stdFDiv negLogGen p q = stdFDiv revKLGen p q := by
-    rw [hnegLog_eq, stdFDiv_add_linear hrevKL_std (-1) p q]
   have hkl_fin : stdFDiv InformationTheory.klFun p q ≠ ⊤ := by
     have hqt : (q true).toReal = 1 / 2 := by
       rw [coinRat_apply_true]
@@ -538,9 +549,71 @@ example :
       pmf_apply_coe_ereal q true, stdFDivTerm_of_ne_zero _ one_ne_zero hqf_ne,
       pmf_apply_coe_ereal q false, ← EReal.coe_mul, ← EReal.coe_add]
     exact EReal.coe_ne_top _
-  exact ⟨hrevKL_std, hrevKL_zlim, hrevKL_rlim, hnegLog_std, hnegLog_2, hnegLog_zlim, hnegLog_rlim,
-    stdFDiv_nonneg hnegLog_std p q, hnegLog_agree,
+  exact ⟨isStdFDivGen_revKLGen, hrevKL_zlim, hrevKL_rlim, isStdFDivGen_negLogGen, hnegLog_2,
+    hnegLog_zlim, hnegLog_rlim, stdFDiv_pure_false_coinHalf_eq_top hnegLog_zlim,
     stdFDiv_pure_false_coinHalf_eq_top hrevKL_zlim, hkl_fin⟩
+
+/-- **Finite signed `-log` witness on mutually absolutely continuous distributions**: for
+`p = Bernoulli(3/4)` and `q = Bernoulli(1/2)`, `p true / q true = 3/2 > 1` gives a strictly
+negative `true` summand (`stdFDivTerm negLogGen (p true) (q true) < 0`), yet the summed divergence
+is finite (`(1/2) * log (4/3) < ⊤`), strictly positive (`0 < stdFDiv negLogGen p q`), satisfies
+`0 ≤ stdFDiv negLogGen p q`, and equals `stdFDiv revKLGen p q` by affine invariance. -/
+example :
+    let p := coinRat 3 4 (by decide) (by decide)
+    let q := coinRat 1 2 (by decide) (by decide)
+    stdFDivTerm negLogGen (p true) (q true) < 0 ∧
+      0 ≤ stdFDiv negLogGen p q ∧
+      0 < stdFDiv negLogGen p q ∧
+      stdFDiv negLogGen p q < ⊤ ∧
+      stdFDiv negLogGen p q = stdFDiv revKLGen p q ∧
+      stdFDiv negLogGen p q = (((1 / 2 : ℝ) * Real.log (4 / 3) : ℝ) : EReal) := by
+  intro p q
+  have hpt : (p true).toReal = 3 / 4 := by
+    rw [coinRat_apply_true]
+    norm_num
+  have hpf : (p false).toReal = 1 / 4 := by
+    rw [coinRat_apply_false]
+    norm_num
+  have hqt : (q true).toReal = 1 / 2 := by
+    rw [coinRat_apply_true]
+    norm_num
+  have hqf : (q false).toReal = 1 / 2 := by
+    rw [coinRat_apply_false]
+    norm_num
+  have hpt_ne : p true ≠ 0 := coinRat_apply_ne_zero_of_toReal_pos (by linarith)
+  have hpf_ne : p false ≠ 0 := coinRat_apply_ne_zero_of_toReal_pos (by linarith)
+  have hqt_ne : q true ≠ 0 := coinRat_apply_ne_zero_of_toReal_pos (by linarith)
+  have hqf_ne : q false ≠ 0 := coinRat_apply_ne_zero_of_toReal_pos (by linarith)
+  have hterm_neg : stdFDivTerm negLogGen (p true) (q true) < 0 := by
+    rw [stdFDivTerm_of_ne_zero negLogGen hpt_ne hqt_ne, pmf_apply_coe_ereal q true, hpt, hqt,
+      show ((3 / 4 : ℝ) / (1 / 2)) = 3 / 2 by norm_num, ← EReal.coe_mul, ← EReal.coe_zero,
+      EReal.coe_lt_coe_iff]
+    dsimp only [negLogGen]
+    have hlog : 0 < Real.log (3 / 2) := Real.log_pos (by norm_num)
+    nlinarith
+  have hval : stdFDiv negLogGen p q = (((1 / 2 : ℝ) * Real.log (4 / 3) : ℝ) : EReal) := by
+    rw [stdFDiv_eq_sum, Fintype.sum_bool, stdFDivTerm_of_ne_zero negLogGen hpt_ne hqt_ne,
+      stdFDivTerm_of_ne_zero negLogGen hpf_ne hqf_ne, pmf_apply_coe_ereal q true,
+      pmf_apply_coe_ereal q false, hpt, hpf, hqt, hqf, ← EReal.coe_mul, ← EReal.coe_mul,
+      ← EReal.coe_add]
+    congr 1
+    dsimp only [negLogGen]
+    rw [show ((3 / 4 : ℝ) / (1 / 2)) = 3 / 2 by norm_num,
+      show ((1 / 4 : ℝ) / (1 / 2)) = 1 / 2 by norm_num]
+    have hmul : Real.log (3 / 2) + Real.log (1 / 2) = Real.log (3 / 4) := by
+      rw [← Real.log_mul (by norm_num) (by norm_num)]
+      norm_num
+    have hinv : Real.log (4 / 3) = -Real.log (3 / 4) := by
+      rw [← Real.log_inv]
+      norm_num
+    linarith
+  have hpos : 0 < stdFDiv negLogGen p q := by
+    rw [hval, ← EReal.coe_zero, EReal.coe_lt_coe_iff]
+    exact mul_pos (by norm_num) (Real.log_pos (by norm_num))
+  have hfin : stdFDiv negLogGen p q < ⊤ := hval ▸ EReal.coe_lt_top _
+  have hagree : stdFDiv negLogGen p q = stdFDiv revKLGen p q := by
+    rw [negLogGen_eq_add_linear, stdFDiv_add_linear isStdFDivGen_revKLGen (-1) p q]
+  exact ⟨hterm_neg, stdFDiv_nonneg isStdFDivGen_negLogGen p q, hpos, hfin, hagree, hval⟩
 
 /-- **`f(0⁺) = +∞` reverse `χ²` generator and perspective duality**: `revChiSqGen(t) = (t - 1)² / t`
 has `fDivZeroLim = ⊤`, `fDivRecSlope = 1`, blows up at `δ_false` vs `Bernoulli(1/2)`, and satisfies

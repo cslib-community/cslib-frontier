@@ -10,13 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Basic
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Conservation
 public import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
@@ -381,7 +377,9 @@ modeling declared-message token issuance rather than blind issuance / OMUF). -/
   romTokenAccept S targetFn <$>
     runROMUnextractedToken expand chalToIdx checkRel S A
 
-private noncomputable def romToExtractedInner {d sdLen comLen rowLen : ℕ}
+/-- Stateful oracle handler implementing straight-line VOLEitH witness extraction for
+`extractedForgerOfROM`. -/
+@[expose] noncomputable def romToExtractedInner {d sdLen comLen rowLen : ℕ}
     {Message Opening Target Seed IV PreMsg Chal Sig : Type}
     [BEq (LeafQuery d Seed IV)] [BEq (FSQuery d comLen rowLen (Message × Target) IV PreMsg)]
     [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
@@ -412,7 +410,7 @@ private noncomputable def romToExtractedInner {d sdLen comLen rowLen : ℕ}
 `A`: simulates `VOLEITHROSpec` locally, checks `voleithVerifyROM`, and whenever a request
 verifies, extracts `open* = extractWitnessFromTrace tr_leaf prf` without rewinding and forwards
 `⟨req.message, open*⟩` to the `ExtractedForger` signing oracle. -/
-noncomputable def extractedForgerOfROM {d sdLen comLen rowLen : ℕ}
+@[expose] noncomputable def extractedForgerOfROM {d sdLen comLen rowLen : ℕ}
     {PK Message Opening Target Seed IV PreMsg Chal Sig : Type}
     [BEq (LeafQuery d Seed IV)] [BEq (FSQuery d comLen rowLen (Message × Target) IV PreMsg)]
     [DecidableEq IV] [Fintype Chal] [Nonempty Chal]
@@ -677,7 +675,7 @@ and note balance conservation `oldCredit + oldRefund = newCredit + debit`. -/
 
 /-- Assemble a full `Conservation.Request` from a public ROM request and an extracted witness,
 preserving all public fields unconditionally. -/
-private def romConservationToExtractedRequest
+@[expose] def romConservationToExtractedRequest
     {Nullifier Context Commitment Opening Sig : Type}
     {d comLen rowLen : ℕ} {Seed IV PreMsg : Type}
     [Inhabited Nullifier] [Inhabited Opening] [Inhabited Sig]
@@ -926,7 +924,9 @@ proven in zero knowledge): wins if the accepted ROM query transcript overspends
   romConservationAccept <$>
     runROMUnextractedConservation expand chalToIdx tag checkRel S A
 
-private noncomputable def consToExtractedInner {d sdLen comLen rowLen : ℕ}
+/-- Stateful oracle handler implementing straight-line VOLEitH witness extraction for
+`extractedAdversaryOfROM`. -/
+@[expose] noncomputable def consToExtractedInner {d sdLen comLen rowLen : ℕ}
     {PK Nullifier Context Opening Commitment Seed IV PreMsg Chal Sig : Type}
     [BEq (LeafQuery d Seed IV)]
     [BEq (FSQuery d comLen rowLen (ROMConservationStmt PK Nullifier Context Commitment) IV PreMsg)]
@@ -966,7 +966,7 @@ private noncomputable def consToExtractedInner {d sdLen comLen rowLen : ℕ}
 unextracted ROM conservation adversary `A`: simulates `VOLEITHROSpec` locally, checks
 `voleithVerifyROM`, and whenever a request verifies, extracts the witness without rewinding and
 forwards `romConservationToExtractedRequest req wit` to the extracted issuer oracle. -/
-noncomputable def extractedAdversaryOfROM {d sdLen comLen rowLen : ℕ}
+@[expose] noncomputable def extractedAdversaryOfROM {d sdLen comLen rowLen : ℕ}
     {PK Nullifier Context Opening Commitment Seed IV PreMsg Chal Sig : Type}
     [BEq (LeafQuery d Seed IV)]
     [BEq (FSQuery d comLen rowLen (ROMConservationStmt PK Nullifier Context Commitment) IV PreMsg)]

@@ -55,6 +55,23 @@ example : ctrWordKeystream xorFamily 2 [true, false] [false, false] 2 =
     [true, false, false, false] := by
   decide
 
+/-- `ctrWordEncrypt` and `ctrWordDecrypt` unfold definitionally to `ivStreamEncrypt` and
+`ivStreamDecrypt` in a `module` client. -/
+example (family : List Bool → List Bool → List Bool) :
+    ctrWordEncrypt family = ivStreamEncrypt (ctrWordKeystream family) ∧
+      ctrWordDecrypt family = ivStreamDecrypt (ctrWordKeystream family) :=
+  ⟨rfl, rfl⟩
+
+/-- `ctrWordDecrypt` rejects an empty ciphertext by kernel reduction when `n = 1`. -/
+example (family : List Bool → List Bool → List Bool) (k : List Bool) :
+    ctrWordDecrypt family 1 k [] = none :=
+  rfl
+
+/-- `ctrWordDecrypt` kernel-reduces on concrete inputs. -/
+example : ctrWordDecrypt xorFamily 2 [true, false]
+    [false, false, false, true, false, true] = some [true, true, false, true] := by
+  decide
+
 /-- Decryption inverts encryption on whole-block messages. -/
 example {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval (ctrWordEncrypt xorFamily 2 [true, false]

@@ -28,7 +28,8 @@ characterization (`exists_solvesByzantineAgreement_of_le_iff`,
 * When `3t < |P|` and `G` is `(2t + 1)`-vertex-connected, `purifiedOM` adapts disjoint-path
   purification (after [Dolev][Dolev1982], §2 Theorem 1, p. 19) to relay simulated trees of
   `Cslib.Distributed.Byzantine.om` ([Lamport, Shostak and Pease][LamportShostakPease1982]) across
-  paths supplied by Menger's theorem (`SimpleGraph.IsVertexConnected`; [Diestel2025],
+  paths supplied by Menger's theorem (`Cslib.ForMathlib.SimpleGraph.IsVertexConnected`;
+  [Diestel2025],
   Theorem 3.3.6 (i); [Menger1927]).
 * When `2 ≤ |P| ≤ 3t` or `G` is not `(2t + 1)`-vertex-connected, impossibility follows from the
   node and separator covering bounds ([Fischer, Lynch and Merritt][FischerLynchMerritt1985],
@@ -80,7 +81,7 @@ resulting frozen tree is faithful in the sense of `Byzantine.omResolve_eq_of_not
 `Byzantine.om`, processes transmit full simulated trees each round (`Msg` is unbounded, as the
 model allows). Menger's global vertex-connectivity theorem
 (`isVertexConnected_iff_forall_exists_injective_internallyDisjoint`) supplies
-`DisjointPaths G (2 * t + 1)` from `G.IsVertexConnected (2 * t + 1)`, completing the exact
+`DisjointPaths G (2 * t + 1)` from `IsVertexConnected G (2 * t + 1)`, completing the exact
 equivalence `exists_solvesByzantineAgreement_iff`.
 
 ## Main definitions
@@ -107,11 +108,11 @@ equivalence `exists_solvesByzantineAgreement_iff`.
   solves Byzantine agreement against `t` faults among `|P| > 3t` processes in any
   `R ≥ (t + 1) * epochLen P` rounds.
 * `Cslib.Distributed.ByzantineGraph.isVertexConnected_iff_card_gt_and_nonempty_disjointPaths`:
-  Menger bridge between `G.IsVertexConnected k` and `DisjointPaths G k`.
+  Menger bridge between `IsVertexConnected G k` and `DisjointPaths G k`.
 * `Cslib.Distributed.ByzantineGraph.exists_solvesByzantineAgreement_of_le_iff`,
   `Cslib.Distributed.ByzantineGraph.exists_solvesByzantineAgreement_iff`: Byzantine agreement
   against `t` faults on `G` is solvable iff `|P| ≤ 1` or `3t < |P|` and
-  `G.IsVertexConnected (2 * t + 1)`.
+  `IsVertexConnected G (2 * t + 1)`.
 
 ## References
 
@@ -131,6 +132,7 @@ public section
 namespace Cslib.Distributed.ByzantineGraph
 
 open Cslib.BitString
+open Cslib.ForMathlib.SimpleGraph (IsVertexConnected)
 
 /-! ### Connectivity impossibility via two-sheeted cross-wired coverings -/
 
@@ -245,7 +247,7 @@ on `|P| ≥ 2` processes, combining the separator lower bound
 a separator of size at most `2t` with the node bound `not_solvesByzantineAgreement` (§3.1,
 pp. 61–62) when `2 ≤ |P| ≤ 2t + 1`. -/
 theorem not_solvesByzantineAgreement_of_not_isVertexConnected [Fintype P] {t R : ℕ}
-    (h2 : 2 ≤ Fintype.card P) (hconn : ¬ G.IsVertexConnected (2 * t + 1)) :
+    (h2 : 2 ≤ Fintype.card P) (hconn : ¬ IsVertexConnected G (2 * t + 1)) :
     ¬ π.SolvesByzantineAgreement t R := by
   rw [SimpleGraph.isVertexConnected_iff_forall_isVertexSeparator,
     ENat.card_eq_coe_fintype_card] at hconn
@@ -593,13 +595,14 @@ theorem solvesByzantineAgreement_purifiedOM {P : Type*} [Fintype P] [DecidableEq
 
 /-! ### Menger bridge and synchronous Boolean consensus characterization -/
 
-/-- Bridge between `SimpleGraph.IsVertexConnected k` and `DisjointPaths G k` via Menger's global
+/-- Bridge between `Cslib.ForMathlib.SimpleGraph.IsVertexConnected k` and `DisjointPaths G k` via
+Menger's global
 vertex-connectivity theorem (`isVertexConnected_iff_forall_exists_injective_internallyDisjoint`;
 [Diestel2025], Theorem 3.3.6 (i); [Menger1927]): a finite simple graph `G` is `k`-vertex-connected
 if and only if `k < |P|` and `DisjointPaths G k` is nonempty. -/
 theorem isVertexConnected_iff_card_gt_and_nonempty_disjointPaths {P : Type*} [Fintype P]
     (G : SimpleGraph P) (k : ℕ) :
-    G.IsVertexConnected k ↔ k < Fintype.card P ∧ Nonempty (DisjointPaths G k) := by
+    IsVertexConnected G k ↔ k < Fintype.card P ∧ Nonempty (DisjointPaths G k) := by
   constructor
   · intro hconn
     obtain ⟨hcard, hpaths⟩ :=
@@ -616,7 +619,7 @@ theorem isVertexConnected_iff_card_gt_and_nonempty_disjointPaths {P : Type*} [Fi
 private theorem card_le_one_or_of_solvesByzantineAgreement {P S M : Type*} [Fintype P]
     [DecidableEq P] {G : SimpleGraph P} {t R : ℕ} {π : GraphProtocol G S M}
     (h : π.SolvesByzantineAgreement t R) :
-    Fintype.card P ≤ 1 ∨ (3 * t < Fintype.card P ∧ G.IsVertexConnected (2 * t + 1)) :=
+    Fintype.card P ≤ 1 ∨ (3 * t < Fintype.card P ∧ IsVertexConnected G (2 * t + 1)) :=
   or_iff_not_imp_left.mpr fun _ =>
     ⟨by_contra fun _ => π.not_solvesByzantineAgreement (by omega) (by omega) h,
       by_contra fun hconn =>
@@ -674,7 +677,7 @@ fewer than `(t + 1) * epochLen P` rounds suffice on a specific graph is not addr
 theorem exists_solvesByzantineAgreement_of_le_iff.{u} {P : Type u} [Fintype P] [DecidableEq P]
     (G : SimpleGraph P) (t : ℕ) {R : ℕ} (hR : (t + 1) * epochLen P ≤ R) :
     (∃ (S M : Type u) (π : GraphProtocol G S M), π.SolvesByzantineAgreement t R) ↔
-      Fintype.card P ≤ 1 ∨ (3 * t < Fintype.card P ∧ G.IsVertexConnected (2 * t + 1)) := by
+      Fintype.card P ≤ 1 ∨ (3 * t < Fintype.card P ∧ IsVertexConnected G (2 * t + 1)) := by
   constructor
   · rintro ⟨_, _, _, h⟩
     exact card_le_one_or_of_solvesByzantineAgreement h
@@ -700,7 +703,7 @@ and the node and separator bounds exclude `2 ≤ |P| ≤ 3t` and graphs of conne
 theorem exists_solvesByzantineAgreement_iff.{u} {P : Type u} [Fintype P] [DecidableEq P]
     (G : SimpleGraph P) (t : ℕ) :
     (∃ (S M : Type u) (R : ℕ) (π : GraphProtocol G S M), π.SolvesByzantineAgreement t R) ↔
-      Fintype.card P ≤ 1 ∨ (3 * t < Fintype.card P ∧ G.IsVertexConnected (2 * t + 1)) :=
+      Fintype.card P ≤ 1 ∨ (3 * t < Fintype.card P ∧ IsVertexConnected G (2 * t + 1)) :=
   ⟨fun ⟨_, _, _, _, h⟩ => card_le_one_or_of_solvesByzantineAgreement h, fun h =>
     let ⟨S, M, π, hsol⟩ := (exists_solvesByzantineAgreement_of_le_iff G t le_rfl).mpr h
     ⟨S, M, (t + 1) * epochLen P, π, hsol⟩⟩

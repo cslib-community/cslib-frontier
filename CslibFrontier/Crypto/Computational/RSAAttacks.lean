@@ -366,7 +366,7 @@ theorem computableInPolyTime_factorOfTotient {α : Type} {enc : α ↪ List Bool
 /-- The Euler totient computation experiment ([KatzLindell2020], Section 9.2.5, Theorem 9.49;
 locator not verified): sample `desc ← gen n`, run `T n desc.modulus`, and accept when `T` returns
 `desc.totient = (desc.p - 1) * (desc.q - 1)`. -/
-noncomputable def totientGame (gen : RSAGen) (T : ℕ → ℕ → ProbComp ℕ) (n : ℕ) : Game := do
+@[expose] noncomputable def totientGame (gen : RSAGen) (T : ℕ → ℕ → ProbComp ℕ) (n : ℕ) : Game := do
   let desc ← gen n
   let φ' ← ProbComp.eval (T n desc.modulus)
   return decide (φ' = desc.totient)
@@ -378,7 +378,7 @@ computing `φ(N)` is equivalent to factoring `N` but states no separate assumpti
 to `ModulusFactoringHard` for the modulus law of `gen` (`totientHard_iff_modulusFactoringHard`), so
 it is exactly as plausible as factoring. Keys come from any law on `RSADesc`, which need not be
 efficiently samplable. -/
-def TotientHard (gen : RSAGen) : Prop :=
+@[expose] def TotientHard (gen : RSAGen) : Prop :=
   ∀ T : ℕ → ℕ → ProbComp ℕ,
     IsPPTOn (encProd encUnary encNat) encNat (fun input => T input.1 input.2) →
     Negligible (fun n => Game.succProbability (totientGame gen T n))
@@ -386,14 +386,14 @@ def TotientHard (gen : RSAGen) : Prop :=
 /-- Explicit PPT reduction from computing `φ(N)` to factoring `N` ([KatzLindell2020],
 Theorem 9.49; locator not verified): run the factoring algorithm `F n N`, and if it returns a
 nontrivial factorization `(a, b)` of `N`, output `(a - 1) * (b - 1)`. -/
-def factorToTotient (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n N : ℕ) : ProbComp ℕ := do
+@[expose] def factorToTotient (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n N : ℕ) : ProbComp ℕ := do
   let ab ← F n N
   return if 1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = N then (ab.1 - 1) * (ab.2 - 1) else 0
 
 /-- Explicit PPT reduction from factoring `N` to computing `φ(N)` ([KatzLindell2020],
 Theorem 9.49; locator not verified): run the totient algorithm `T n N` to obtain `φ'` and output
 `factorOfTotient N φ'`. -/
-def totientToFactor (T : ℕ → ℕ → ProbComp ℕ) (n N : ℕ) : ProbComp (ℕ × ℕ) := do
+@[expose] def totientToFactor (T : ℕ → ℕ → ProbComp ℕ) (n N : ℕ) : ProbComp (ℕ × ℕ) := do
   let φ' ← T n N
   return factorOfTotient N φ'
 
@@ -466,7 +466,7 @@ theorem totientHard_iff_modulusFactoringHard (gen : RSAGen) :
 /-- The RSA private-exponent recovery experiment ([KatzLindell2020], Section 9.2.5, Theorem 9.50;
 locator not verified): sample `desc ← gen n`, run `K n desc.publicKey`, and accept when `K` returns
 an exponent `d'` with `desc.e * d' ≡ 1 [MOD desc.totient]`. -/
-noncomputable def rsaKeyRecoveryGame (gen : RSAGen) (K : ℕ → RSAPublicKey → ProbComp ℕ)
+@[expose] noncomputable def rsaKeyRecoveryGame (gen : RSAGen) (K : ℕ → RSAPublicKey → ProbComp ℕ)
     (n : ℕ) : Game := do
   let desc ← gen n
   let d' ← ProbComp.eval (K n desc.publicKey)
@@ -480,7 +480,7 @@ Section 9.2.5, Theorem 9.50 (locator not verified) shows that computing `d` is a
 `RSAOneWay` (`RSAOneWay.rsaKeyRecoveryHard`), which makes it plausible, and implies `TotientHard`
 (`RSAKeyRecoveryHard.totientHard`). Keys come from any law on `RSADesc`, which need not be
 efficiently samplable. -/
-def RSAKeyRecoveryHard (gen : RSAGen) : Prop :=
+@[expose] def RSAKeyRecoveryHard (gen : RSAGen) : Prop :=
   ∀ K : ℕ → RSAPublicKey → ProbComp ℕ,
     IsPPTOn (encProd encUnary encRSAPublicKey) encNat (fun input => K input.1 input.2) →
     Negligible (fun n => Game.succProbability (rsaKeyRecoveryGame gen K n))
@@ -488,7 +488,8 @@ def RSAKeyRecoveryHard (gen : RSAGen) : Prop :=
 /-- Explicit PPT reduction from RSA private-exponent recovery to computing `φ(N)`: given
 `pk = (N, e)`, run `T n N` to obtain `φ'` and return the modular inverse
 `BinaryGcd.modInv e φ'`. -/
-def totientToKeyRecovery (T : ℕ → ℕ → ProbComp ℕ) (n : ℕ) (pk : RSAPublicKey) : ProbComp ℕ := do
+@[expose] def totientToKeyRecovery (T : ℕ → ℕ → ProbComp ℕ) (n : ℕ) (pk : RSAPublicKey) :
+    ProbComp ℕ := do
   let φ' ← T n pk.N
   return BinaryGcd.modInv pk.e φ'
 
@@ -529,13 +530,13 @@ theorem RSAKeyRecoveryHard.modulusFactoringHard {gen : RSAGen} (h : RSAKeyRecove
 
 /-- Explicit PPT reduction from RSA inversion to RSA private-exponent recovery: given `(n, pk, y)`,
 run `K n pk` to obtain candidate private exponent `d'` and return `rsaInvert pk.N d' y`. -/
-def keyRecoveryToRSA (K : ℕ → RSAPublicKey → ProbComp ℕ) : RSAInverter :=
+@[expose] def keyRecoveryToRSA (K : ℕ → RSAPublicKey → ProbComp ℕ) : RSAInverter :=
   fun n pk y => (fun d' => ⟨rsaInvert pk.N d' y, Nat.mod_lt _ y.pos⟩) <$> K n pk
 
 /-- Explicit PPT reduction from RSA inversion to integer factoring: factor `pk.N`, compute `φ(N)`,
 invert `pk.e` modulo `φ(N)` via `BinaryGcd.modInv`, and raise the challenge `y` to that exponent
 modulo `pk.N`. -/
-def factorToRSA (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) : RSAInverter :=
+@[expose] def factorToRSA (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) : RSAInverter :=
   keyRecoveryToRSA (totientToKeyRecovery (factorToTotient F))
 
 /-- `keyRecoveryToRSA K` is a PPT `RSAInverter` whenever `K` is uniform PPT. -/

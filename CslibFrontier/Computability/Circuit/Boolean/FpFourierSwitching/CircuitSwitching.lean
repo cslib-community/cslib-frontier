@@ -587,8 +587,8 @@ theorem fpCircuit_card_not_shallow_le [NeZero p] {s : ℕ} (hs : 2 ≤ s) (C : F
     _ ≤ C.size * #(withFree p n ℓ) := Nat.mul_le_mul_right _ hsz
 
 /-- **Fourier-analytic non-shallowness of restricted generalized parity**: for `p ≥ 2` and any
-restriction `ρ` leaving at least `s ≥ 1` free coordinates, `genParityZero` is not `s`-shallow. -/
-theorem not_shallowFp_genParityZero [NeZero p] (hp : 2 ≤ p) {s : ℕ} (hs : 1 ≤ s)
+restriction `ρ` leaving at least `s` free coordinates, `genParityZero` is not `s`-shallow. -/
+theorem not_shallowFp_genParityZero [NeZero p] (hp : 2 ≤ p) {s : ℕ}
     {ρ : FpRestrict p n} (hfc : s ≤ #(freeCoords ρ)) :
     ¬ ShallowFp s ρ (fun x => decide (∑ i, x i = 0)) := by
   rintro ⟨t, ht, hd⟩
@@ -659,7 +659,7 @@ theorem fpCircuit_genParityZero_size_ge [NeZero p] (hp : 2 ≤ p) {s : ℕ} (hs 
     have hfc : #(freeCoords ρ) = ℓ := (mem_filter.1 hρ).2
     have hcongr : ShallowFp s ρ C.eval ↔ ShallowFp s ρ (fun x => decide (∑ i, x i = 0)) :=
       shallowFp_congr fun x => hC (fill ρ x)
-    exact fun h => not_shallowFp_genParityZero hp (by omega) (by omega) (hcongr.1 h)
+    exact fun h => not_shallowFp_genParityZero hp (by omega) (hcongr.1 h)
   rw [hall] at hsw
   have hℓn : ℓ ≤ n := Nat.div_le_self _ _
   have hpos : 0 < #(withFree p n ℓ) := by
@@ -756,10 +756,10 @@ private theorem fpCircuit_powersetCard_sw_le [NeZero p] {s : ℕ} (hs : 2 ≤ s)
     _ = (C.size : ℝ) := by field_simp [hch_pos.ne', hpc.ne']
 
 /-- **Linial–Mansour–Nisan `L₂` Fourier tail bound over `𝔽_p`** ([LinialMansourNisan1993]):
-for any acyclic unbounded fan-in circuit `C : FpCircuit p n` and `s ≥ 2`, letting
+for any acyclic unbounded fan-in circuit `C : FpCircuit p n`, letting
 `ℓ = ⌊n / (4 p² s + 1)^C.depth⌋`, whenever `max 8 (2 * s) * n ≤ k * ℓ` (`n ≥ 1`), the
 degree-`≥ k` `L₂` Fourier tail of `C`'s `{0, 1}`-indicator is at most `2 * C.size / 2^s`. -/
-theorem fpCircuit_fpFourierTail_le [NeZero p] {s k : ℕ} (hn : 1 ≤ n) (hs : 2 ≤ s)
+theorem fpCircuit_fpFourierTail_le [NeZero p] {s k : ℕ} (hn : 1 ≤ n)
     (C : FpCircuit p n)
     (hk : max 8 (2 * s) * n ≤ k * (n / (4 * p ^ 2 * s + 1) ^ C.depth)) :
     fourierTail (fun x => if C.eval x then (1 : ℂ) else 0) k ≤
@@ -767,6 +767,17 @@ theorem fpCircuit_fpFourierTail_le [NeZero p] {s k : ℕ} (hn : 1 ≤ n) (hs : 2
   classical
   let f : (Fin n → ZMod p) → ℂ := fun x => if C.eval x then 1 else 0
   have hf1 : ∀ x, ‖f x‖ ≤ 1 := fun x => by dsimp only [f]; split_ifs <;> simp
+  by_cases hs : 2 ≤ s
+  case neg =>
+    have hsz : (1 : ℝ) ≤ (C.size : ℝ) := by
+      have : 0 < C.size := Fin.pos C.out
+      exact_mod_cast this
+    have hs1 : s ≤ 1 := by omega
+    have h2s : (2 : ℝ) ^ s ≤ 2 := by interval_cases s <;> norm_num
+    have hdiv : (1 : ℝ) ≤ 2 * (C.size : ℝ) / (2 : ℝ) ^ s := by
+      rw [le_div_iff₀ (by positivity)]
+      nlinarith
+    exact (fourierTail_le_one (fun x => hf1 x) k).trans hdiv
   set ℓ := n / (4 * p ^ 2 * s + 1) ^ C.depth
   let μ : Finset (Fin n) → ℝ := fun J =>
     if J ∈ (univ : Finset (Fin n)).powersetCard ℓ then (n.choose ℓ : ℝ)⁻¹ else 0

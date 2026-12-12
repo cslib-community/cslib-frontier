@@ -39,7 +39,10 @@ private theorem connected_triangle : (Multigraph.toSimpleGraph triangle).Connect
   (Multigraph.connected_toSimpleGraph_iff triangle).2 ⟨⟨0⟩, by decide⟩
 
 private theorem two_le_minBalancedCut_triangle : 2 ≤ Multigraph.minBalancedCut triangle :=
-  (Multigraph.le_minBalancedCut_iff triangle (by decide)).2 (by decide)
+  (Multigraph.le_minBalancedCut_iff triangle).2 fun S hne h1 h2 =>
+    Nat.cast_le.2 (by
+      revert S hne h1 h2
+      decide)
 
 /-- One charged vertex. -/
 private def χ₁ : Fin 3 → Bool := fun v => decide (v = 0)
@@ -58,8 +61,8 @@ example : (tseitin triangle χ₁).Derives 2 ∅ true := by
     Multigraph.incidence triangle 2 = ∅ by decide] at this
 
 private theorem not_derives_one : ¬ (tseitin triangle χ₁).Derives 1 ∅ true :=
-  not_derives_tseitin_empty_true connected_triangle
-    (by have := two_le_minBalancedCut_triangle; omega)
+  not_derives_tseitin_empty_true connected_triangle (by decide)
+    ((by decide : (1 : ℕ∞) < 2).trans_le two_le_minBalancedCut_triangle)
 
 /-- **Nonvacuity**: Schoenebeck's pseudo-expectation of degree `1` for the unsatisfiable
 system, which therefore is not a point evaluation. -/
@@ -71,8 +74,8 @@ example : (pseudoExpectation (R := ℚ) not_derives_one).toLinearMap 1 = 1 :=
 
 /-- Grigoriev's theorem: no refutation of degree `1`. -/
 example : ¬ SOS.RefutableInDegree ((tseitin triangle χ₁).toPolys ℚ) 1 :=
-  Tseitin.not_sos_refutableInDegree_of_lt_minBalancedCut connected_triangle χ₁
-    (by have := two_le_minBalancedCut_triangle; omega)
+  Tseitin.not_sos_refutableInDegree_of_lt_minBalancedCut connected_triangle (by decide) χ₁
+    ((by decide : (1 : ℕ∞) < 2).trans_le two_le_minBalancedCut_triangle)
 
 private theorem mem_tri (v : Fin 3) :
     parityPoly ℚ (Multigraph.incidence triangle v) (χ₁ v) ∈ (tseitin triangle χ₁).toPolys ℚ :=
@@ -165,7 +168,10 @@ private theorem connected_K4 : (Multigraph.toSimpleGraph K4).Connected :=
 /-- Every set of one or two vertices of `K₄` has at least `3` edges leaving it; sets of two vertices
 are the balanced ones, with `4`. -/
 private theorem four_le_minBalancedCut_K4 : 4 ≤ Multigraph.minBalancedCut K4 :=
-  (Multigraph.le_minBalancedCut_iff K4 (by decide)).2 (by decide)
+  (Multigraph.le_minBalancedCut_iff K4).2 fun S hne h1 h2 =>
+    Nat.cast_le.2 (by
+      revert S hne h1 h2
+      decide)
 
 example (a : Fin 6 → Bool) : ¬ (tseitin K4 fun v => decide (v = 0)).Holds a :=
   not_holds_tseitin (by decide) a
@@ -174,13 +180,13 @@ example (a : Fin 6 → Bool) : ¬ (tseitin K4 fun v => decide (v = 0)).Holds a :
 over `ℝ`. -/
 noncomputable example :
     SOS.PseudoExpectation ((tseitin K4 fun v => decide (v = 0)).toPolys ℝ) 3 :=
-  pseudoExpectation (not_derives_tseitin_empty_true connected_K4
-    (by have := four_le_minBalancedCut_K4; omega))
+  pseudoExpectation (not_derives_tseitin_empty_true connected_K4 (by decide)
+    ((by decide : (3 : ℕ∞) < 4).trans_le four_le_minBalancedCut_K4))
 
 /-- Grigoriev's theorem on `K₄`: no refutation of degree `3`, over `ℝ`. -/
 example : ¬ SOS.RefutableInDegree ((tseitin K4 fun v => decide (v = 0)).toPolys ℝ) 3 :=
-  Tseitin.not_sos_refutableInDegree_of_lt_minBalancedCut connected_K4 _
-    (by have := four_le_minBalancedCut_K4; omega)
+  Tseitin.not_sos_refutableInDegree_of_lt_minBalancedCut connected_K4 (by decide) _
+    ((by decide : (3 : ℕ∞) < 4).trans_le four_le_minBalancedCut_K4)
 
 /-! ### The expander family -/
 

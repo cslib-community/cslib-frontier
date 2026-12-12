@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.EncForge
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Computational.Encryption.PlaintextIntegrity
 import CslibFrontier.Crypto.Negligible.Basic
@@ -176,7 +177,7 @@ def RealIdealAE (E : SymmetricCipher) : Prop :=
 other requests return `[]`. -/
 @[expose]
 noncomputable def cpaToAEHandler (n ctBound : ℕ) (bit : Bool) (request : Unit × List Bool) :
-    StateT Unit (WordOracleComp Bool) (List Bool) :=
+    StateT Unit (FunctionOracleComp Bool) (List Bool) :=
   fun _ =>
     if ((undelimit request.2).length == n) && ((dropDelimited request.2).length == n) then
       (fun ct => (ct, ())) <$> (List.take ctBound <$>
@@ -345,7 +346,7 @@ theorem RealIdealAE.indcpa {E : SymmetricCipher} (h : E.RealIdealAE) : E.INDCPA 
 the encryption channel, truncating the reply to `ctBound`. -/
 @[expose]
 noncomputable def ciToAEHandler (ctBound : ℕ) (request : Unit × List Bool) :
-    StateT Unit (WordOracleComp Bool) (List Bool) :=
+    StateT Unit (FunctionOracleComp Bool) (List Bool) :=
   fun _ => (fun ct => (ct, ())) <$> (List.take ctBound <$> ProbOracleComp.query (false, request.2))
 
 /-- Reduction from `ciGame` to the real/ideal experiment: run the CI adversary with its encryption
@@ -438,7 +439,7 @@ private theorem map_runWith_ciEncryptionOracle_eq (E : SymmetricCipher) (ctBound
     (n : ℕ) (k : List Bool)
     (hctBound : ∀ msg, msg.length = n →
       ∀ ct ∈ (ProbComp.eval (E.encrypt n k msg)).support, ct.length ≤ ctBound n)
-    (program : WordOracleComp Unit (List Bool)) :
+    (program : FunctionOracleComp Unit (List Bool)) :
     (ProbOracleComp.runWith (fun q s => ProbComp.eval (E.ciEncryptionOracle n k q s)) program
         []).map (fun x => (x.1, (), x.2)) =
       ProbOracleComp.runWith
@@ -509,7 +510,7 @@ decryption channel, with the reply truncated to `decBound n ct`. An encryption r
 all-zero message, with the reply truncated to `ctBound`. -/
 @[expose]
 noncomputable def aeToCCAHandler (n ctBound : ℕ) (decBound : ℕ → List Bool → ℕ)
-    (request : Bool × List Bool) : StateT Unit (WordOracleComp Bool) (List Bool) :=
+    (request : Bool × List Bool) : StateT Unit (FunctionOracleComp Bool) (List Bool) :=
   fun _ =>
     if request.1 then
       (fun reply => (reply, ())) <$>
@@ -725,14 +726,11 @@ theorem realIdealAE_of_indcca_of_ciphertextIntegrity {E : SymmetricCipher} (hcca
   obtain ⟨ctBound, hctBoundPoly, hctBound⟩ := E.exists_ciphertext_length_bound_of_length_eq
   obtain ⟨decBound, hdecBoundPoly, hdecBound⟩ := E.exists_decryption_length_bound
   have hred := isOraclePPT_aeToCCAAdversary hctBoundPoly hdecBoundPoly hadversary
-  obtain ⟨cq, dq, hqbounds⟩ := hred.query_bounds
-  let Q : ℕ → ℕ := fun n => cq * (n + 2) ^ dq
-  have hQPoly : ComputableInPolyTime Q encUnary encUnary := by
-    dsimp only [Q]; fun_prop
+  obtain ⟨Q, hQPoly, -, hqbounds⟩ := hred.exists_computable_queryBound
   have hq (n : ℕ) : IsDecryptionQueryBounded (aeToCCAAdversary ctBound decBound adversary n [])
       (Q n) :=
     isDecryptionQueryBounded_of_isQueryBounded <| by
-      simpa only [Q, List.length_nil, Nat.add_zero] using (hqbounds n []).1
+      simpa only [List.length_nil, Nat.add_zero] using (hqbounds n []).1
   have hccaNeg := hcca _ hred
   have hciNeg := hci.negligible
     (ccaToCIAdversary ctBound Q true (aeToCCAAdversary ctBound decBound adversary))

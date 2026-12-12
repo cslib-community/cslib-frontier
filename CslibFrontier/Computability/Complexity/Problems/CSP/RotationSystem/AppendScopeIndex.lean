@@ -48,7 +48,7 @@ theorem incidenceEdgeIndex_appendOfFnOccurrenceEquiv_inr {Rel V : Type} [Decidab
       List.length_ofFn]
     omega
   have he : (F ++ [Constraint.mk r (List.ofFn scope)]).occurrences[F.occurrences.length + j.val] =
-      (F.length, j.val, scope j) := by
+      ⟨F.length, j.val, scope j⟩ := by
     simp only [occurrences_append_scope, List.getElem_append_right (Nat.le_add_right _ _),
       Nat.add_sub_cancel_left, List.getElem_map, List.getElem_zipIdx, List.getElem_ofFn,
       Nat.zero_add, Fin.eta]

@@ -400,13 +400,14 @@ theorem isBareCorrectable_biUnion_of_pairwise_decoupled {ι : Type*}
     (fun h₁ h₂ hd => C.isBareCorrectable_union_of_decoupled hG h₁ h₂ hd) s R hcorr hdec
 
 /-- **Subsystem Local-Cleaning Expansion Lemma** ([Bravyi2011, Section VI]):
-if `M` is bare-correctable and the union of `S` with the exterior gauge-generator boundary of `M`
-has cardinality strictly less than the dressed distance `d`, then `M ∪ S` is bare-correctable. -/
+if `M` is bare-correctable and `(S ∪ B) \ M` (i.e., `S \ M` together with the exterior
+gauge-generator boundary of `M`) has cardinality strictly less than the dressed distance `d`, then
+`M ∪ S` is bare-correctable. -/
 theorem isBareCorrectable_union_of_boundary_lt (C : SubsystemCode n) {G : Finset (PauliVec n)}
     (hG : Submodule.span (ZMod 2) (G : Set (PauliVec n)) = C.gauge)
     {d : ℕ} (hD : C.HasDistance d) {M S : Finset (Fin n)}
     (hM : C.IsBareCorrectable M)
-    (hbd : (S ∪ ((G.filter fun g => ¬ Disjoint (pauliSupp g) M).biUnion pauliSupp \ M)).card < d) :
+    (hbd : ((S ∪ (G.filter fun g => ¬ Disjoint (pauliSupp g) M).biUnion pauliSupp) \ M).card < d) :
     C.IsBareCorrectable (M ∪ S) := by
   intro p ⟨hpB, hpMS⟩
   have hpD := C.bareLogical_le_dressedLogical hpB

@@ -8,8 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVSS.Protocol
-import CslibFrontier.Crypto.Protocols.UC.Functionality.VSS
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVSS.Concrete
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -627,3 +626,77 @@ private theorem fvssCommitted_leaks_commitment :
   decide
 
 end CslibFrontierTests.Crypto.UCVSSFunctionality
+
+namespace CslibFrontierTests.Crypto.UCVSS
+
+open Cslib.Crypto
+open Cslib.Crypto.Protocols.UC
+open Cslib.Crypto.Protocols.UC.UCVSS
+open scoped NNReal
+
+private def simHiding23 : Adversary 3
+    (RoutedNetQ 3 (VSSInput Q23) (VSSFullNetQ 3 Q23 G23 params23.threshold))
+    (RoutedNetR (VSSOutput Q23) (VSSFullNetR 3 Q23 G23 params23.threshold))
+    (RoutedNetQ 3 (VSSInput Q23) (VSSBackQ 3 Q23))
+    (RoutedNetR (VSSOutput Q23) (VSSBackR 3 Q23 Unit)) := fun _ _ =>
+  { State := Bool
+    init := pure false
+    handle := fun q s => match q with
+      | .inl _ => pure (.inr (.inl .ack), s)
+      | .inr (.inl .stepDealer) => do
+        let _ ← Cslib.ProbOracleComp.query (.inr .poll)
+        return (.inr (.inl .ack), true)
+      | .inr (.inr (.inr (.commitB .poll))) =>
+        let C_vec? := if s then some (fun (_ : Fin (params23.threshold + 1)) => g23) else none
+        return (.inr (.inr (.inr (.commitR (.status C_vec? C_vec? ∅)))), s)
+      | .inr _ => return (.inr (.inl .ack), s) }
+
+example :
+    Game.succProbability
+        (ucDummyGame (vssProtocol 3 0 Q23 G23 params23 g23 codec23)
+          (commitLeakTest 3 0 Q23 G23 params23.threshold g23) 0) = 1 ∧
+      Game.succProbability
+        (ucGame (fvssHiding 3 0 Q23).toProtocol simHiding23
+          (commitLeakTest 3 0 Q23 G23 params23.threshold g23) 0) = 1 / 2 ∧
+      Game.advantage
+        (ucDummyGame (vssProtocol 3 0 Q23 G23 params23 g23 codec23)
+          (commitLeakTest 3 0 Q23 G23 params23.threshold g23) 0)
+        (ucGame (fvssHiding 3 0 Q23).toProtocol simHiding23
+          (commitLeakTest 3 0 Q23 G23 params23.threshold g23) 0) = 1 / 2 ∧
+      ¬ Game.IndistinguishableWithin
+        (ucDummyGame (vssProtocol 3 0 Q23 G23 params23 g23 codec23))
+        (ucGame (fvssHiding 3 0 Q23).toProtocol simHiding23)
+        ucWithinCalls (fun _ _ => (1 / 4 : ℝ≥0)) ∧
+      ¬ EmulatesDummyWithin (vssProtocol 3 0 Q23 G23 params23 g23 codec23)
+        (fvssHiding 3 0 Q23).toProtocol 1 (fun _ _ => (1 / 4 : ℝ≥0)) ∧
+      ¬ RealizesWithin (vssProtocol 3 0 Q23 G23 params23 g23 codec23)
+        (fvssHiding 3 0 Q23) 1 (fun _ _ _ => (1 / 4 : ℝ≥0)) ∧
+      ¬ Realizes (vssProtocol 3 0 Q23 G23 params23 g23 codec23) (fvssHiding 3 0 Q23) := by
+  have hg : g23 ≠ 0 := SchnorrGroup.generator_ne_zero d23
+  have hreal :
+      Game.succProbability
+        (ucDummyGame (vssProtocol 3 0 Q23 G23 params23 g23 codec23)
+          (commitLeakTest 3 0 Q23 G23 params23.threshold g23) 0) = 1 :=
+    succProbability_vssProtocol_commitLeakTest 3 0 Q23 G23 params23 hg codec23 0
+  have hideal :
+      Game.succProbability
+        (ucGame (fvssHiding 3 0 Q23).toProtocol simHiding23
+          (commitLeakTest 3 0 Q23 G23 params23.threshold g23) 0) = 1 / 2 :=
+    succProbability_fvssHiding_commitLeakTest 3 0 Q23 G23 params23.threshold g23 simHiding23 0
+  have hadv :
+      Game.advantage
+        (ucDummyGame (vssProtocol 3 0 Q23 G23 params23 g23 codec23)
+          (commitLeakTest 3 0 Q23 G23 params23.threshold g23) 0)
+        (ucGame (fvssHiding 3 0 Q23).toProtocol simHiding23
+          (commitLeakTest 3 0 Q23 G23 params23.threshold g23) 0) = 1 / 2 :=
+    advantage_vssProtocol_fvssHiding_commitLeakTest 3 0 Q23 G23 params23 hg codec23 simHiding23 0
+  refine ⟨hreal, hideal, hadv,
+    not_vssProtocol_indistinguishableWithin_fvssHiding 3 0 Q23 G23 params23 hg codec23
+      simHiding23 (fun _ _ => (1 / 4 : ℝ≥0)) 0 (by norm_num),
+    not_vssProtocol_emulatesDummyWithin_fvssHiding 3 0 Q23 G23 params23 hg codec23
+      1 (fun _ _ => (1 / 4 : ℝ≥0)) 0 (by norm_num),
+    not_vssProtocol_realizesWithin_fvssHiding 3 0 Q23 G23 params23 hg codec23
+      1 (fun _ _ _ => (1 / 4 : ℝ≥0)) 0 (by norm_num),
+    not_vssProtocol_realizes_fvssHiding 3 0 Q23 G23 params23 hg codec23⟩
+
+end CslibFrontierTests.Crypto.UCVSS

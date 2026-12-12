@@ -7,16 +7,16 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.CostedIR.WordRAM.Compile
+import CslibFrontier.Computability.CostedIR.Turing
 import CslibFrontier.Computability.CostedIR.WordRAM.Compile.Ops
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 
 /-!
-# Checked clients for `CostedIR` Word-RAM compilation (list ops, loops, and flat wrappers)
+# Checked clients and uniform algorithm pilots for `CostedIR` compilation
 
 This file is a `module` client with ordinary imports: every check is an `example` (zero public
-declarations). The examples exercise `WordRAM/Compile/{ListOps,Core,Ops,Loops}.lean` and
-`WordRAM/Compile.lean`:
+declarations). The examples exercise `WordRAM/Compile/{ListOps,Core,Ops,Loops}.lean`,
+`WordRAM/Compile.lean`, and `CostedIR/Turing.lean`:
 
 1. **Scalar composite with a `by realize` `Memory.Prog` op:**
    composes `compile_letE`, `compile_op`, `compile_pair`, `compile_fst`, `compile_snd`,
@@ -38,11 +38,19 @@ declarations). The examples exercise `WordRAM/Compile/{ListOps,Core,Ops,Loops}.l
    `compileNatProgram_uniformComputableInTime`.
 6. **Popcount at logarithmic word width (`foldrB` + `List.map Bool.toNat`):**
    compiles one fixed unclamped `foldrB` expression to logarithmic-width
-   `WordRAM.UniformComputableInPolyTime .standard` via
-   `compileBitListProgram_uniformComputableInPolyTime`.
+   `WordRAM.UniformComputableInPolyTime .standard` and transfers to
+   `Turing.MultiTapeTM.ComputableInPolyTime`.
 7. **Element distinctness (`whileB` + `caseList` + `anyB`):**
    compiles one fixed nested loop expression to quadratic `WordRAM.UniformDecidableInTime .standard`
-   at `listInputBitWidth xs ≤ w` via `compileListProgram_uniformDecidableInTime.mono`.
+   at `listInputBitWidth xs ≤ w` via `compileListProgram_uniformDecidableInTime.mono` and transfers
+   to `Turing.MultiTapeTM.ComputableInPolyTime`.
+8. **`by realize` `Memory.Prog` op inside runtime `whileB` and Turing transfer:**
+   lifts the `by realize` arena-allocating op into both `eScalar` and a runtime-bounded `whileB` +
+   `caseList` loop `eLoopOp` over arbitrary `List ℕ`, compiling to flat width-blind
+   `WordRAM.Program .standard` and `Turing.MultiTapeTM.ComputableInPolyTime`.
+9. **Unclamped `take`, `appendL`, `mapB`, `findB` composite:**
+   exercises unclamped list combinators end-to-end on arbitrary `List ℕ` inputs into
+   `Turing.MultiTapeTM.ComputableInPolyTime`.
 -/
 
 set_option linter.privateModule false
@@ -67,10 +75,31 @@ private def R₀ := UniformOpsRealization.empty (inferInstanceAs (IsEmpty Empty)
 
 private def M₀ := MapOpsRealization.empty OI₀ BRep₀
 
+private theorem hO₀ : OI₀.SizeHonest := fun o => o.elim
+
 private theorem hord₀ : LawfulMapEqFamily OI₀ (fun _ => none) := fun _ _ h => absurd h (by simp)
 
 private theorem hresp₀ : OpsMapCompatible OI₀ (fun _ => none) :=
   OpsMapCompatible.of_mapFree OI₀ (fun _ => none) fun o => o.elim
+
+private theorem hOpValid₀ : OpsMapValid OI₀ (fun _ => none) BRep₀ :=
+  OpsMapValid.of_mapFree OI₀ (fun _ => none) BRep₀ fun o => o.elim
+
+private theorem foldrAdd_costAt (xs : List ℕ) (acc : ℕ) :
+    foldrCostAt (fun x a => x + a) (fun _ _ => 3) acc xs = 4 * xs.length := by
+  induction xs generalizing acc with
+  | nil => rfl
+  | cons _ tl ih =>
+    simp only [foldrCostAt, List.length_cons, ih]
+    omega
+
+private theorem findCostAt_const_le (c : ℕ) (pVal : ℕ → Bool) (tl : List ℕ) :
+    findCostAt pVal (fun _ => c) tl ≤ (c + 1) * tl.length := by
+  induction tl with
+  | nil => simp [findCostAt]
+  | cons _ rest ih =>
+    simp only [findCostAt, List.length_cons]
+    split <;> nlinarith
 
 /-! ## 1. Scalar Composite with a `by realize` `Memory.Prog` Op -/
 
@@ -121,6 +150,27 @@ private theorem incUniformOps : ∃ r, Nonempty (UniformOpsRealization OI_inc BR
     by omega, ⟨le_rfl, Nat.le_succ _, fun _ ha => Function.update_of_ne (by omega) _ _⟩,
     by omega, ⟨rfl, hfitA1⟩⟩
 
+private theorem hO_inc : OI_inc.SizeHonest := fun _ a W ha =>
+  (RAM.bitLength_add_le_max a 1).trans (by
+    have h1 : RAM.bitLength 1 = 1 := rfl
+    have hle : RAM.bitLength a ≤ W := ha
+    have hge : 1 ≤ RAM.bitLength a := RAM.one_le_bitLength a
+    change _ ≤ W + 1
+    omega)
+
+private theorem hord_inc : LawfulMapEqFamily OI_inc (fun _ => none) :=
+  fun _ _ h => absurd h (by simp)
+
+private theorem hresp_inc : OpsMapCompatible OI_inc (fun _ => none) :=
+  OpsMapCompatible.of_mapFree OI_inc (fun _ => none) fun _ => ⟨rfl, rfl⟩
+
+private theorem hOpValid_inc : OpsMapValid OI_inc (fun _ => none) BRep₀ :=
+  OpsMapValid.of_mapFree OI_inc (fun _ => none) BRep₀ fun _ => rfl
+
+private theorem hu_eScalar : UsesKeyOrd (fun _ => none) eScalar :=
+  ⟨trivial, ⟨⟨trivial, trivial⟩, ⟨trivial, trivial, ⟨⟨trivial, trivial⟩,
+    ⟨⟨trivial, trivial⟩, ⟨trivial, trivial⟩, trivial⟩, trivial⟩⟩⟩⟩
+
 private theorem eScalar_spec {rOp : ℕ} (R : UniformOpsRealization OI_inc BRep₀ rOp)
     (hu : UsesKeyOrd (fun _ => none) eScalar) :
     let M := MapOpsRealization.empty OI_inc BRep₀
@@ -129,30 +179,18 @@ private theorem eScalar_spec {rOp : ℕ} (R : UniformOpsRealization OI_inc BRep�
       RegEnv.cons (slotReg 0 (by omega)) RegEnv.nil
     CompileSpec R M eScalar hu env 1 le_rfl := by
   let M := MapOpsRealization.empty OI_inc BRep₀
-  have hO : OI_inc.SizeHonest := fun _ a W ha =>
-    (RAM.bitLength_add_le_max a 1).trans (by
-      have h1 : RAM.bitLength 1 = 1 := rfl
-      have hle : RAM.bitLength a ≤ W := ha
-      have hge : 1 ≤ RAM.bitLength a := RAM.one_le_bitLength a
-      change _ ≤ W + 1
-      omega)
-  have hord : LawfulMapEqFamily OI_inc (fun _ => none) := fun _ _ h => absurd h (by simp)
-  have hresp : OpsMapCompatible OI_inc (fun _ => none) :=
-    OpsMapCompatible.of_mapFree OI_inc (fun _ => none) fun _ => ⟨rfl, rfl⟩
-  have hOpValid : OpsMapValid OI_inc (fun _ => none) BRep₀ :=
-    OpsMapValid.of_mapFree OI_inc (fun _ => none) BRep₀ fun _ => rfl
-  exact compile_letE R M hord hresp _ _ hu _ 1 le_rfl
-    (compile_op R M hO hord hresp hOpValid () .v0 hu.left _ 1 _
+  exact compile_letE R M hord_inc hresp_inc _ _ hu _ 1 le_rfl
+    (compile_op R M hO_inc hord_inc hresp_inc hOpValid_inc () .v0 hu.left _ 1 _
       (compile_var R M .zero _ _ 1 _))
-    (compile_letE R M hord hresp _ _ hu.right _ 2 _
+    (compile_letE R M hord_inc hresp_inc _ _ hu.right _ 2 _
       (compile_pair R M .v0 (.mulK 2 .v1) _ _ 2 _
         (compile_var R M .zero _ _ 2 _)
         (compile_mulK R M 2 .v1 _ _ 3 _ (compile_var R M (.succ .zero) _ _ 3 _)))
-      (compile_caseOpt R M hord hresp _ _ _ _ _ 3 _
+      (compile_caseOpt R M hord_inc hresp_inc _ _ _ _ _ 3 _
         (compile_some R M (.fst .v0) _ _ 3 _
           (compile_fst R M .v0 _ _ 3 _ (compile_var R M .zero _ _ 3 _)))
         (compile_nat R M 0 _ _ 3 _)
-        (compile_caseSum R M hord hresp _ _ _ _ _ 4 _
+        (compile_caseSum R M hord_inc hresp_inc _ _ _ _ _ 4 _
           (compile_inl R M (.add .v0 (.snd .v1)) _ _ 4 _
             (compile_add R M .v0 (.snd .v1) _ _ 4 _
               (compile_var R M .zero _ _ 4 _)
@@ -395,27 +433,6 @@ example {keyOrd : (k : Ty Empty) → Option (MapKeyOrd O₀ k)} {rMap : ℕ}
 
 /-! ## 5. Flat `compileNatProgram` Wrapper with a `by realize` Op -/
 
-private theorem hO₀ : OI₀.SizeHonest := fun o => o.elim
-
-private theorem hOpValid₀ : OpsMapValid OI₀ (fun _ => none) BRep₀ :=
-  OpsMapValid.of_mapFree OI₀ (fun _ => none) BRep₀ fun o => o.elim
-
-private theorem foldrAdd_costAt (xs : List ℕ) (acc : ℕ) :
-    foldrCostAt (fun x a => x + a) (fun _ _ => 3) acc xs = 4 * xs.length := by
-  induction xs generalizing acc with
-  | nil => rfl
-  | cons _ tl ih =>
-    simp only [foldrCostAt, List.length_cons, ih]
-    omega
-
-private theorem findCostAt_const_le (c : ℕ) (pVal : ℕ → Bool) (tl : List ℕ) :
-    findCostAt pVal (fun _ => c) tl ≤ (c + 1) * tl.length := by
-  induction tl with
-  | nil => simp [findCostAt]
-  | cons _ rest ih =>
-    simp only [findCostAt, List.length_cons]
-    split <;> nlinarith
-
 /-- `compileNatProgram` packages `eScalar` (carrying a `by realize` op) into a flat, deterministic,
 width-blind `WordRAM.Program .standard` with `compileNatProgram_uniformComputableInTime`. -/
 example :
@@ -431,25 +448,11 @@ example :
             Fits w (2 + compileSpaceFactor R M * eScalar.costAt OI_inc (.cons n .nil))) := by
   obtain ⟨rOp, ⟨R⟩⟩ := incUniformOps
   let M := MapOpsRealization.empty OI_inc BRep₀
-  have hO : OI_inc.SizeHonest := fun _ a W ha =>
-    (RAM.bitLength_add_le_max a 1).trans (by
-      have h1 : RAM.bitLength 1 = 1 := rfl
-      have hle : RAM.bitLength a ≤ W := ha
-      have hge : 1 ≤ RAM.bitLength a := RAM.one_le_bitLength a
-      change _ ≤ W + 1
-      omega)
-  have hord : LawfulMapEqFamily OI_inc (fun _ => none) := fun _ _ h => absurd h (by simp)
-  have hresp : OpsMapCompatible OI_inc (fun _ => none) :=
-    OpsMapCompatible.of_mapFree OI_inc (fun _ => none) fun _ => ⟨rfl, rfl⟩
-  have hOpValid : OpsMapValid OI_inc (fun _ => none) BRep₀ :=
-    OpsMapValid.of_mapFree OI_inc (fun _ => none) BRep₀ fun _ => rfl
-  have hu : UsesKeyOrd (fun _ => none) eScalar :=
-    ⟨trivial, ⟨⟨trivial, trivial⟩, ⟨trivial, trivial, ⟨⟨trivial, trivial⟩,
-      ⟨⟨trivial, trivial⟩, ⟨trivial, trivial⟩, trivial⟩, trivial⟩⟩⟩⟩
-  exact ⟨rOp, R, hu,
-    compileNatProgram_not_readsWidth R M eScalar hu,
-    compileNatProgram_isRandFree R M eScalar hu,
-    compileNatProgram_uniformComputableInTime R M hO hord hresp hOpValid eScalar hu⟩
+  exact ⟨rOp, R, hu_eScalar,
+    compileNatProgram_not_readsWidth R M eScalar hu_eScalar,
+    compileNatProgram_isRandFree R M eScalar hu_eScalar,
+    compileNatProgram_uniformComputableInTime R M hO_inc hord_inc hresp_inc hOpValid_inc eScalar
+      hu_eScalar⟩
 
 /-! ## 6. Popcount at Logarithmic Word Width (`foldrB` + `List.map Bool.toNat`) -/
 
@@ -508,17 +511,26 @@ private theorem ePop_width (bs : List Bool) :
 
 /-- One fixed unclamped `foldrB` expression computes `bs.count true` for every bitstring
 `bs : List Bool` with width annotation at most `Nat.log 2 bs.length + 1`, compiling to
-logarithmic-width `WordRAM.UniformComputableInPolyTime .standard` over `List.map Bool.toNat`. -/
+logarithmic-width `WordRAM.UniformComputableInPolyTime .standard` over `List.map Bool.toNat` and
+transferring to `Turing.MultiTapeTM.ComputableInPolyTime`. -/
 example :
     WordRAM.UniformComputableInPolyTime .standard
-      (fun bs : List Bool => bs.count true) (fun _ => List.map Bool.toNat) List.length := by
+      (fun bs : List Bool => bs.count true) (fun _ => List.map Bool.toNat) List.length ∧
+    Turing.MultiTapeTM.ComputableInPolyTime
+      (fun bs : List Bool => bs.count true)
+      Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encNat := by
   have hu : UsesKeyOrd (fun _ => none) ePop := ⟨trivial, trivial, ⟨trivial, trivial⟩⟩
   have hCPoly : PolynomiallyBounded (fun n => 4 * n + 3) :=
     ((PolynomiallyBounded.const 4).mul PolynomiallyBounded.id).add (.const 3)
   have hram := compileBitListProgram_uniformComputableInPolyTime R₀ M₀ hO₀ hord₀ hresp₀ hOpValid₀
     ePop hu hCPoly ePop_cost 1 ePop_width
-  rwa [show (fun bs : List Bool => ePop.eval OI₀ (.cons (bs.map Bool.toNat) .nil)) =
-    (fun bs : List Bool => bs.count true) from funext ePop_eval] at hram
+  have htm := compileBitListProgram_turingComputableInPolyTime R₀ M₀ hO₀ hord₀ hresp₀ hOpValid₀
+    ePop hu ((Turing.MultiTapeTM.PolyBounded.of_polynomiallyBounded List.length hCPoly).mono
+      ePop_cost)
+  have hfun : (fun bs : List Bool => ePop.eval OI₀ (.cons (bs.map Bool.toNat) .nil)) =
+      (fun bs : List Bool => bs.count true) := funext ePop_eval
+  rw [hfun] at hram htm
+  exact ⟨hram, htm⟩
 
 /-! ## 7. Element Distinctness (`whileB` + `caseList` + `anyB`) via `compileListProgram` -/
 
@@ -652,11 +664,13 @@ private theorem eDistinct_cost_le (xs : List ℕ) :
 /-- One fixed nested `whileB` + `caseList` + unclamped `anyB` expression decides `xs.Nodup` for
 every `xs : List ℕ` with width annotation equal to `listInputBitWidth xs` and quadratic cost,
 yielding quadratic `WordRAM.UniformDecidableInTime .standard` via
-`compileListProgram_uniformDecidableInTime.mono`. -/
+`compileListProgram_uniformDecidableInTime.mono` and `Turing.MultiTapeTM.ComputableInPolyTime`. -/
 example :
-    ∃ c : ℕ, WordRAM.UniformDecidableInTime .standard {xs : List ℕ | xs.Nodup}
+    (∃ c : ℕ, WordRAM.UniformDecidableInTime .standard {xs : List ℕ | xs.Nodup}
       (fun _ xs => xs) (fun xs _ => c * (xs.length + 1) ^ 2)
-      (fun xs w => listInputBitWidth xs ≤ w ∧ Fits w (c * (xs.length + 1) ^ 2)) := by
+      (fun xs w => listInputBitWidth xs ≤ w ∧ Fits w (c * (xs.length + 1) ^ 2))) ∧
+    Turing.MultiTapeTM.ComputableInPolyTime (fun xs : List ℕ => decide xs.Nodup)
+      (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat) Turing.MultiTapeTM.encBool := by
   have hu : UsesKeyOrd (fun _ => none) eDistinct :=
     ⟨trivial, ⟨trivial, trivial⟩,
       ⟨trivial, trivial, ⟨⟨trivial, ⟨trivial, trivial⟩⟩, ⟨trivial, trivial⟩, ⟨trivial, trivial⟩⟩⟩⟩
@@ -675,16 +689,187 @@ example :
     obtain ⟨w, hle, hfit⟩ := InputFits.exists_width xs
       (listInputBitWidth xs + c * (xs.length + 1) ^ 2)
     exact ⟨w, ⟨by omega, (fits_self _).mono (by omega)⟩, hfit⟩
-  refine ⟨c, hdec0.mono (fun xs _ => ?_) (fun xs w ⟨hw, hfit⟩ => ⟨?_, hfit.of_le ?_⟩) hadmit⟩
-  · have hc := eDistinct_cost_le xs
-    have hT : compileTimeFactor R₀ M₀ ≤ max (compileTimeFactor R₀ M₀)
-        (compileSpaceFactor R₀ M₀) := le_max_left ..
-    dsimp only [c]
-    nlinarith
-  · rw [eDistinct_width]
-    exact hw
-  · have hc := eDistinct_cost_le xs
-    have hS : compileSpaceFactor R₀ M₀ ≤ max (compileTimeFactor R₀ M₀)
-        (compileSpaceFactor R₀ M₀) := le_max_right ..
-    dsimp only [c]
-    nlinarith
+  have hdec : WordRAM.UniformDecidableInTime .standard {xs : List ℕ | xs.Nodup} (fun _ xs => xs)
+      (fun xs _ => c * (xs.length + 1) ^ 2)
+      (fun xs w => listInputBitWidth xs ≤ w ∧ Fits w (c * (xs.length + 1) ^ 2)) := by
+    refine hdec0.mono (fun xs _ => ?_) (fun xs w ⟨hw, hfit⟩ => ⟨?_, hfit.of_le ?_⟩) hadmit
+    · have hc := eDistinct_cost_le xs
+      have hT : compileTimeFactor R₀ M₀ ≤ max (compileTimeFactor R₀ M₀)
+          (compileSpaceFactor R₀ M₀) := le_max_left ..
+      dsimp only [c]
+      nlinarith
+    · rw [eDistinct_width]
+      exact hw
+    · have hc := eDistinct_cost_le xs
+      have hS : compileSpaceFactor R₀ M₀ ≤ max (compileTimeFactor R₀ M₀)
+          (compileSpaceFactor R₀ M₀) := le_max_right ..
+      dsimp only [c]
+      nlinarith
+  have hcost : Turing.MultiTapeTM.PolyBounded
+      (fun xs : List ℕ => (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat xs).length)
+      (fun xs => eDistinct.costAt OI₀ (.cons xs .nil)) :=
+    Turing.MultiTapeTM.PolyBounded.of_forall_le 22 2 fun xs => by
+      have hlen := Turing.MultiTapeTM.length_le_length_encList Turing.MultiTapeTM.encNat xs
+      exact (eDistinct_cost_le xs).trans (by nlinarith)
+  have htm := compileListProgram_turingDecider_polyTime R₀ M₀ hO₀ hord₀ hresp₀ hOpValid₀
+    eDistinct hu hcost
+  rw [show (fun xs : List ℕ => eDistinct.eval OI₀ (.cons xs .nil)) =
+    (fun xs : List ℕ => decide xs.Nodup) from funext heval] at htm
+  exact ⟨⟨c, hdec⟩, htm⟩
+
+/-! ## 8. `by realize` `Memory.Prog` Op Inside Runtime `whileB` and Turing Transfer -/
+
+private def stepLoop : Expr O_inc [.prod (.list .nat) .nat, .list .nat]
+    (.opt (.prod (.list .nat) .nat)) :=
+  .caseList (.fst .v0) .none
+    (.some (.pair .v1 (.op () (.snd (.var (.succ (.succ .zero)))))))
+
+private def eLoopOp : Expr O_inc [.list .nat] .nat :=
+  .snd (.whileB (.len .v0) (.pair .v0 (.nat 0)) stepLoop)
+
+private theorem eLoopOp_eval (xs : List ℕ) : eLoopOp.eval OI_inc (.cons xs .nil) = xs.length := by
+  have hloop : ∀ (ys : List ℕ) (acc : ℕ),
+      (whileEval (fun s => stepLoop.eval OI_inc (.cons s (.cons xs .nil)))
+        ys.length (ys, acc)).2 = acc + ys.length := by
+    intro ys
+    induction ys with
+    | nil =>
+      intro acc
+      simp [whileEval]
+    | cons _ tl ih =>
+      intro acc
+      rw [List.length_cons, whileEval]
+      change (whileEval (fun s => stepLoop.eval OI_inc (.cons s (.cons xs .nil)))
+        tl.length (tl, acc + 1)).2 = _
+      rw [ih (acc + 1)]
+      exact Nat.add_right_comm acc 1 tl.length
+  simpa only [eLoopOp, Expr.eval, Expr.v0, Env.get, Nat.zero_add] using hloop xs 0
+
+private theorem eLoopOp_cost :
+    Turing.MultiTapeTM.PolyBounded
+      (fun xs : List ℕ => (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat xs).length)
+      (fun xs => eLoopOp.costAt OI_inc (.cons xs .nil)) := by
+  refine Turing.MultiTapeTM.PolyBounded.of_forall_le 19 1 fun xs => ?_
+  have hstepC : ∀ s : List ℕ × ℕ, stepLoop.costAt OI_inc (.cons s (.cons xs .nil)) ≤ 10 := by
+    intro ⟨ys, _⟩
+    cases ys <;> simp [stepLoop, Expr.costAt, Expr.eval, Expr.v0, Expr.v1, Env.get, O_inc]
+  have hloopC : ∀ (n : ℕ) (s : List ℕ × ℕ),
+      whileCostAt (fun s => stepLoop.eval OI_inc (.cons s (.cons xs .nil)))
+        (fun s => stepLoop.costAt OI_inc (.cons s (.cons xs .nil))) n s ≤ 11 * n := by
+    intro n
+    induction n with
+    | zero =>
+      intro _
+      simp [whileCostAt]
+    | succ _ ih =>
+      intro ⟨ys, acc⟩
+      have hsc := hstepC (ys, acc)
+      cases ys with
+      | nil =>
+        have hnil : stepLoop.eval OI_inc (.cons ([], acc) (.cons xs .nil)) = none := rfl
+        simp only [whileCostAt, hnil]
+        omega
+      | cons _ tl =>
+        have htail := ih (tl, acc + 1)
+        simp only [whileCostAt]
+        change stepLoop.costAt OI_inc (.cons (_ :: tl, acc) (.cons xs .nil)) + 1 +
+          whileCostAt _ _ _ (tl, acc + 1) ≤ _
+        omega
+  have hwc := hloopC xs.length (xs, 0)
+  have hlen := Turing.MultiTapeTM.length_le_length_encList Turing.MultiTapeTM.encNat xs
+  have h0 : RAM.bitLength 0 = 1 := rfl
+  simp only [eLoopOp, Expr.costAt, Expr.eval, Expr.v0, Env.get, h0, pow_one]
+  omega
+
+/-- An arena-allocating `Memory.Prog` certified by `by realize`, lifted into
+`CostedIR.UniformOpsRealization` via `UniformOpsRealization.ofRealizesExact`, invoked via `.op`
+inside both a runtime-bounded `whileB` + `caseList` loop over arbitrary-length `List ℕ` and a
+scalar composite expression (`letE`, `pair`, `fst`, `snd`, `some`, `caseOpt`, `inl`, `caseSum`,
+`ite`), compiled to flat deterministic width-blind `WordRAM.Program .standard` and transported to
+`Turing.MultiTapeTM.ComputableInPolyTime`. -/
+example :
+    eScalar.eval OI_inc (.cons 2 .nil) = 8 ∧
+      (∀ xs : List ℕ, eLoopOp.eval OI_inc (.cons xs .nil) = xs.length) ∧
+      (∃ (rOp : ℕ) (R : UniformOpsRealization OI_inc BRep₀ rOp)
+          (huS : UsesKeyOrd (fun _ => none) eScalar) (huL : UsesKeyOrd (fun _ => none) eLoopOp),
+        let M := MapOpsRealization.empty OI_inc BRep₀
+        ¬(compileNatProgram R M eScalar huS).ReadsWidth ∧
+          (compileNatProgram R M eScalar huS).IsRandFree ∧
+          ¬(compileListProgram R M eLoopOp huL).ReadsWidth ∧
+          (compileListProgram R M eLoopOp huL).IsRandFree) ∧
+      Turing.MultiTapeTM.ComputableInPolyTime (fun n => eScalar.eval OI_inc (.cons n .nil))
+        Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat ∧
+      Turing.MultiTapeTM.ComputableInPolyTime (fun xs : List ℕ => xs.length)
+        (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat) Turing.MultiTapeTM.encNat := by
+  obtain ⟨rOp, ⟨R⟩⟩ := incUniformOps
+  let M := MapOpsRealization.empty OI_inc BRep₀
+  have hsS : eScalar.IsStatic :=
+    ⟨trivial, ⟨⟨trivial, trivial⟩, ⟨trivial, trivial, ⟨⟨trivial, trivial⟩,
+      ⟨⟨trivial, trivial⟩, ⟨trivial, trivial⟩, trivial⟩, trivial⟩⟩⟩⟩
+  have huL : UsesKeyOrd (fun _ => none) eLoopOp :=
+    ⟨trivial, ⟨trivial, trivial⟩, ⟨trivial, trivial, ⟨trivial, trivial⟩⟩⟩
+  have hcostS : Turing.MultiTapeTM.PolyBounded (fun n : ℕ => (Turing.MultiTapeTM.encNat n).length)
+      (fun n => eScalar.costAt OI_inc (.cons n .nil)) :=
+    (Turing.MultiTapeTM.PolyBounded.const eScalar.cost).mono fun n =>
+      eScalar.costAt_le_cost OI_inc hsS _
+  have htmL := compileListProgram_turingComputableInPolyTime R M hO_inc hord_inc hresp_inc
+    hOpValid_inc eLoopOp huL eLoopOp_cost
+  rw [show (fun xs : List ℕ => eLoopOp.eval OI_inc (.cons xs .nil)) =
+    (fun xs : List ℕ => xs.length) from funext eLoopOp_eval] at htmL
+  exact ⟨rfl, eLoopOp_eval,
+    ⟨rOp, R, hu_eScalar, huL, compileNatProgram_not_readsWidth R M eScalar hu_eScalar,
+      compileNatProgram_isRandFree R M eScalar hu_eScalar,
+      compileListProgram_not_readsWidth R M eLoopOp huL,
+      compileListProgram_isRandFree R M eLoopOp huL⟩,
+    compileNatProgram_turingComputableInPolyTime R M hO_inc hord_inc hresp_inc hOpValid_inc
+      eScalar hu_eScalar hcostS,
+    htmL⟩
+
+/-! ## 9. Unclamped List Combinators (`take`, `appendL`, `mapB`, `findB`) End-to-End -/
+
+private def eList : Expr O₀ [.list .nat] .nat :=
+  .letE (.appendL (.take (.nat 2) .v0) (.cons (.len .v0) .nil))
+    (.letE (.mapB .v0 (.add .v0 (.nat 1)))
+      (.add
+        (.foldrB .v0 (.nat 0) (.add .v0 .v1))
+        (.caseOpt (.findB .v0 (.lt (.nat 3) .v0)) (.nat 0) .v0)))
+
+/-- Unclamped `take`, `appendL`, `mapB`, `findB`, `len`, and `cons` compose and compile to a flat
+deterministic width-blind `WordRAM.Program .standard` and `Turing.MultiTapeTM.ComputableInPolyTime`
+on arbitrary-length `List ℕ` inputs. -/
+example :
+    eList.eval OI₀ (.cons [2, 5, 1] .nil) = 19 ∧
+      Turing.MultiTapeTM.ComputableInPolyTime (fun xs => eList.eval OI₀ (.cons xs .nil))
+        (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat) Turing.MultiTapeTM.encNat := by
+  have huL : UsesKeyOrd (fun _ => none) eList :=
+    ⟨⟨⟨trivial, trivial⟩, ⟨trivial, trivial⟩⟩,
+     ⟨⟨trivial, ⟨trivial, trivial⟩⟩,
+      ⟨⟨trivial, trivial, ⟨trivial, trivial⟩⟩,
+       ⟨⟨trivial, ⟨trivial, trivial⟩⟩, trivial, trivial⟩⟩⟩⟩
+  have hmapC : ∀ l : List ℕ, mapCostAt (fun _ => 3) l = 4 * l.length := by
+    intro l
+    induction l with
+    | nil => rfl
+    | cons _ _ ih =>
+      simp only [mapCostAt, List.length_cons, ih]
+      omega
+  have hcostL : Turing.MultiTapeTM.PolyBounded
+      (fun xs : List ℕ => (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat xs).length)
+      (fun xs => eList.costAt OI₀ (.cons xs .nil)) := by
+    refine Turing.MultiTapeTM.PolyBounded.of_forall_le 80 1 fun xs => ?_
+    have htake : (xs.take 2).length ≤ 2 := List.length_take_le 2 xs
+    have h0 : RAM.bitLength 0 = 1 := rfl
+    have h1 : RAM.bitLength 1 = 1 := rfl
+    have h2 : RAM.bitLength 2 = 2 := rfl
+    have h3 : RAM.bitLength 3 = 2 := rfl
+    have hmlen : ((xs.take 2 ++ [xs.length]).map (· + 1)).length ≤ 3 := by
+      simp only [List.length_map, List.length_append, List.length_singleton]
+      omega
+    have hfc := findCostAt_const_le (2 + 1 + 1) (fun x => decide (3 < x))
+      ((xs.take 2 ++ [xs.length]).map (· + 1))
+    simp only [eList, Expr.costAt, Expr.eval, Expr.v0, Expr.v1, Env.get, h0, h1, h2, h3, hmapC,
+      foldrAdd_costAt, List.length_map, List.length_append, List.length_singleton, Ty.denote,
+      pow_one]
+    split <;> omega
+  exact ⟨rfl,
+    compileListProgram_turingComputableInPolyTime R₀ M₀ hO₀ hord₀ hresp₀ hOpValid₀ eList huL hcostL⟩

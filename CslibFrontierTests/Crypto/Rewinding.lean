@@ -408,7 +408,7 @@ theorem isOraclePPT_replayForger : IsOraclePPT (encProd encBits encBits) replayF
     (limit := fun p => 2 * p.1 + 20) (by polytime) (by polytime)
   exact hq.bind_with
     (second := fun (p : ℕ × List Bool) (sig : List Bool) =>
-      (pure (List.replicate p.1 false, sig) : WordOracleComp Unit (List Bool × List Bool)))
+      (pure (List.replicate p.1 false, sig) : FunctionOracleComp Unit (List Bool × List Bool)))
     ((ComputableInPolyTime.isOraclePPTOn (by polytime)))
 
 -- Replaying the queried message `0^n` is rejected (`!queried.contains msg = false`), so the

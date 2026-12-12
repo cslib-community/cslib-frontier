@@ -137,7 +137,7 @@ private theorem ballItem_ne_binItem {U' n' : ℕ} (a : Fin U') (b : Fin n') :
   fin_index [ballItem, binItem]
 
 /-- Test whether a combined item `z : Fin (U' + n')` is a bin `binItem U' b`. -/
-def asBin? {U' n' : ℕ} (z : Fin (U' + n')) : Option (Fin n') :=
+private def asBin? {U' n' : ℕ} (z : Fin (U' + n')) : Option (Fin n') :=
   if h : U' ≤ z.val then some ⟨z.val - U', by omega⟩ else none
 
 @[simp]
@@ -590,6 +590,13 @@ theorem stateAt_succ_of_lt {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U')
   conv_lhs => dsimp only [stateAt]
   exact dite_eq_left hi
 
+/-- Advancing `stateAt` at round `i ≥ U'` leaves the state unchanged. -/
+theorem stateAt_succ_of_le {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U'))
+    (B : Finset (Fin n')) {i : ℕ} (hi : U' ≤ i) :
+    stateAt h A B (i + 1) = stateAt h A B i := by
+  conv_lhs => dsimp only [stateAt]
+  exact dite_eq_right (Nat.not_lt.mpr hi)
+
 /-- Partial matching accumulated during the first `k` rounds of `Algorithm 1`. -/
 private def matchAux {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U')) (B : Finset (Fin n')) :
     ℕ → Fin U' → Option (Fin n')
@@ -618,12 +625,26 @@ theorem matchOpt_eq_matchOptOn {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin
   rfl
 
 /-- Number of active rounds `T` executed by `Algorithm 1` on `(A, B)`. -/
+@[expose]
 def roundsOn {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U')) (B : Finset (Fin n')) : ℕ :=
   ((Finset.range U').filter fun i => (stateAt h A B i).1.Nonempty).card
 
+/-- `roundsOn h A B` equals the number of rounds `i < U'` whose remaining ball set
+`(stateAt h A B i).1` is nonempty. -/
+theorem roundsOn_eq_card_filter {U' n' : ℕ} (h : Scheme U' n')
+    (A : Finset (Fin U')) (B : Finset (Fin n')) :
+    roundsOn h A B = ((Finset.range U').filter fun i => (stateAt h A B i).1.Nonempty).card :=
+  rfl
+
 /-- Number of active rounds `T` executed by `Algorithm 1` on `(A, Finset.univ)`. -/
+@[expose]
 def rounds {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U')) : ℕ :=
   roundsOn h A Finset.univ
+
+/-- `rounds h A` specializes `roundsOn h A B` to `B = Finset.univ`. -/
+theorem rounds_eq_roundsOn {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U')) :
+    rounds h A = roundsOn h A Finset.univ :=
+  rfl
 
 /-- Ball-relocation distance `Δ(σ, σ') = #{a : Fin U' | σ a ≠ σ' a}` (`Problem 3.1`,
 [LiLiangYuZhou2024, Section 3.1]). -/
@@ -710,7 +731,8 @@ theorem stateAt_balls_eq_empty {U' n' : ℕ} (h : Scheme U' n')
     Nat.sub_self A.card ▸ card_stateAt_balls_le_sub h hle (by simpa using A.card_le_univ)
   exact subset_empty.mp (h0 ▸ stateAt_balls_mono h A B hi)
 
-private theorem roundsOn_le_of_stateAt_balls_eq_empty {U' n' : ℕ} (h : Scheme U' n')
+/-- If all balls are cleared by round `k`, then `roundsOn h A B ≤ k`. -/
+theorem roundsOn_le_of_stateAt_balls_eq_empty {U' n' : ℕ} (h : Scheme U' n')
     {A : Finset (Fin U')} {B : Finset (Fin n')} {k : ℕ}
     (hk : (stateAt h A B k).1 = ∅) : roundsOn h A B ≤ k :=
   (card_le_card fun i hi => mem_range.mpr <| by_contra fun hge =>
@@ -774,6 +796,31 @@ private theorem matchAux_spec {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin 
       · exact ((mem_sdiff.mp (hran a₁ b h₁)).2 (roundMatchOpt_mem_bins h₂).2).elim
       · exact ((mem_sdiff.mp (hran a₂ b h₂)).2 (roundMatchOpt_mem_bins h₁).2).elim
       · exact roundMatchOpt_injective (h ⟨k, hk⟩) _ _ h₁ h₂
+
+/-- Unconditional domain characterization of `matchOptOn`: `a` is matched iff `a` starts in
+`A` and does not remain unmatched in `(stateAt h A B U').1`. -/
+theorem matchOptOn_isSome_iff_mem_sdiff {U' n' : ℕ} (h : Scheme U' n')
+    (A : Finset (Fin U')) (B : Finset (Fin n')) (a : Fin U') :
+    (matchOptOn h A B a).isSome ↔ a ∈ A \ (stateAt h A B U').1 :=
+  (matchAux_spec h A B U').1 a
+
+/-- Unconditional range characterization of `matchOptOn`: if `matchOptOn h A B a = some b`,
+then `b` starts in `B` and has been removed from `(stateAt h A B U').2`. -/
+theorem matchOptOn_eq_some_mem_sdiff {U' n' : ℕ} (h : Scheme U' n')
+    (A : Finset (Fin U')) (B : Finset (Fin n')) {a : Fin U'} {b : Fin n'}
+    (hab : matchOptOn h A B a = some b) :
+    b ∈ B \ (stateAt h A B U').2 :=
+  (matchAux_spec h A B U').2.1 a b hab
+
+/-- If `matchOptOn h A B a = some b`, then `a ∈ A` and `b ∈ B`, with no cardinality precondition
+on `A` and `B`. -/
+theorem matchOptOn_mem_bins {U' n' : ℕ} (h : Scheme U' n')
+    (A : Finset (Fin U')) (B : Finset (Fin n')) {a : Fin U'} {b : Fin n'}
+    (hab : matchOptOn h A B a = some b) :
+    a ∈ A ∧ b ∈ B :=
+  ⟨(mem_sdiff.mp ((matchOptOn_isSome_iff_mem_sdiff h A B a).mp
+      (by simp [hab]))).1,
+   (mem_sdiff.mp (matchOptOn_eq_some_mem_sdiff h A B hab)).1⟩
 
 theorem matchOptOn_isSome_iff {U' n' : ℕ} (h : Scheme U' n')
     {A : Finset (Fin U')} {B : Finset (Fin n')} (hle : A.card ≤ B.card)
@@ -1327,7 +1374,8 @@ private theorem pairDiff_stateAt_le_one {U' n' : ℕ} (h : Scheme U' n')
     dsimp only [stateAt]; split_ifs with hi
     exacts [(pairDiff_roundStep_le_one (h ⟨i, hi⟩) ih).1, ih]
 
-private theorem stateAt_balls_eq_empty_of_roundsOn_le {U' n' : ℕ} (h : Scheme U' n')
+/-- If `roundsOn h A B ≤ i` and `A.card ≤ B.card`, all balls have been matched by round `i`. -/
+theorem stateAt_balls_eq_empty_of_roundsOn_le {U' n' : ℕ} (h : Scheme U' n')
     {A : Finset (Fin U')} {B : Finset (Fin n')} (hle : A.card ≤ B.card)
     {i : ℕ} (hi : roundsOn h A B ≤ i) : (stateAt h A B i).1 = ∅ := by
   by_cases hiU : i < U'

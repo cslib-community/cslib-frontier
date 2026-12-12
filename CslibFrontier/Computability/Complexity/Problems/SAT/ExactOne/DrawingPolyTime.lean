@@ -43,7 +43,7 @@ positive drawing compiler.
 These are original native certificates for the explicit drawing construction.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.SAT.ExactOne.DrawingNative
 
@@ -144,7 +144,7 @@ theorem literalSide (j : ℕ) :
 theorem clausePorts :
     ComputableInPolyTime
       (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ => ExactOne.clausePorts p.1.1 p.1.2 p.2)
-      (encProd encInput encUnary) (encFinite PortAssignment) :=
+      (encProd encInput encUnary) DrawingFinitePolyTime.encPortAssignment :=
   DrawingFinitePolyTime.computableInPolyTime_clausePorts_of_literalSide literalSide
 
 /-- The lower-left box origin uses the source's actual clause position and a constant dilation. -/
@@ -259,18 +259,18 @@ private theorem blockVariable (v : CNF.PositiveExactOneCompile.Variable ℕ) :
     fun_prop
 
 private def incidenceFor (profile : ClauseProfile) (e : LocalIncidence) (p : BlockInput) : Route :=
-  let stem := translate (ExactOne.positiveBoxOrigin p.input.1 p.input.2 p.index) e.2.2
-  match (profileVariables profile).getD e.2.1 (.inl (.inl 0)) with
+  let stem := translate (ExactOne.positiveBoxOrigin p.input.1 p.input.2 p.index) e.route
+  match (profileVariables profile).getD e.variableIndex (.inl (.inl 0)) with
   | .inl (.inl j) => stem ++ (ExactOne.positiveExterior p.input.1 p.input.2 p.index j).tail
   | _ => stem
 
 private theorem incidenceFor_poly (profile : ClauseProfile) (e : LocalIncidence) :
     ComputableInPolyTime (incidenceFor profile e) encBlockInput encRoute := by
   have hs := computableInPolyTime_translate.comp
-    (blockOrigin.prod (ComputableInPolyTime.const e.2.2))
+    (blockOrigin.prod (ComputableInPolyTime.const e.route))
   have he (j : ℕ) := (positiveExterior j).comp blockIndex
   unfold incidenceFor
-  rcases (profileVariables profile).getD e.2.1 (.inl (.inl 0)) with (j | _) | _
+  rcases (profileVariables profile).getD e.variableIndex (.inl (.inl 0)) with (j | _) | _
   · exact hs.listAppend' ((ComputableInPolyTime.tail (encA := encPoint)).comp (he j))
   all_goals exact hs
 
@@ -291,7 +291,7 @@ private def placedBlockFor (tag : ClauseProfile × PortAssignment) (p : BlockInp
     { clause := a.1.relabel (profileVariableMap p.index
         (CNF.PositiveExactOneCompile.signedOffset p.input.1 p.index) p.clause)
       point := ExactOne.positiveBoxOrigin p.input.1 p.input.2 p.index + g.clausePosition a.2
-      routes := (g.incidenceRoutes.filter fun e => e.1 == a.2).map fun e =>
+      routes := (g.incidenceRoutes.filter fun e => e.clauseIndex == a.2).map fun e =>
         incidenceFor tag.1 e p }
 
 private theorem placedBlockFor_poly (tag : ClauseProfile × PortAssignment) :
@@ -312,7 +312,7 @@ private theorem placedBlockFor_poly (tag : ClauseProfile × PortAssignment) :
       ((collaredPrefixGeometry (profilePrefixGeometry tag.1) tag.2).clausePosition a.2)))
   have hr := ComputableInPolyTime.mapConst
     ((collaredPrefixGeometry (profilePrefixGeometry tag.1) tag.2).incidenceRoutes.filter
-      fun e => e.1 == a.2) (fun e _ => incidenceFor_poly tag.1 e)
+      fun e => e.clauseIndex == a.2) (fun e _ => incidenceFor_poly tag.1 e)
   fun_prop
 
 private theorem positiveClauseBlock :
@@ -490,9 +490,7 @@ The proof scans the explicit lists and dispatches among fixed local templates. -
 theorem computableInPolyTime_positiveDrawing :
     ComputableInPolyTime
       (fun p : CNF ℕ × Graph.OrthogonalDrawing => ExactOne.positiveDrawing p.1 p.2)
-      encInput Graph.encOrthogonalDrawing := by
-  have h := (outputVariables.listAppend' outputClauses).prod outputRoutes
-  simpa only [Function.comp_def, ExactOne.positiveDrawing, Graph.encOrthogonalDrawing,
-    encRoute] using h
+      encInput Graph.encOrthogonalDrawing :=
+  Graph.encOrthogonalDrawing_mk_polyTime (outputVariables.listAppend' outputClauses) outputRoutes
 
 end Cslib.Complexity.SAT.ExactOne.DrawingNative

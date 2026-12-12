@@ -78,7 +78,7 @@ theorem arithmeticError_le_half {n p R d : ℕ} {H : ℝ}
     linarith
   linarith only [ha, hh, he]
 
-private theorem run_and_true (π : List Bool → Bool) (a b : WordOracleComp Unit Bool) :
+private theorem run_and_true (π : List Bool → Bool) (a b : FunctionOracleComp Unit Bool) :
     (((Prover.ofProof π).run (do
       let ok ← a
       if ok then b else pure false) ()).map Prod.fst) true =
@@ -92,7 +92,7 @@ private theorem run_and_true (π : List Bool → Bool) (a b : WordOracleComp Uni
 table is close to a multilinear assignment, its conjunction with the native axis test rejects
 with probability at least `1 / (2 * axisGapDenominator n)`. The phases share the proof. -/
 theorem axisAnd_accept_le (π : List Bool → Bool) {n p : ℕ} [NeZero n] [Fact p.Prime]
-    (hq : 1000 * (n + 1) ^ 3 ≤ p) (arithmetic : WordOracleComp Unit Bool)
+    (hq : 1000 * (n + 1) ^ 3 ≤ p) (arithmetic : FunctionOracleComp Unit Bool)
     (hnear : ∀ A ∈ MvPolynomial.restrictDegree (Fin n) (ZMod p) 1,
       (hammingDist (proofPoint π p) (fun x => MvPolynomial.eval x A) : ℝ) <
         p ^ n / (100 * (n + 1)) →

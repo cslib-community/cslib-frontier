@@ -96,7 +96,7 @@ noncomputable def controlEquiv : Unit ≃ Fin 1 := Fintype.equivFin Unit
 
 /-- The window contains blanks, written zeros and written ones. -/
 def view : View 1 Unit 2 :=
-  ((some (), fun _ => 1, .accept), fun _ port residue =>
+  (⟨some (), fun _ => 1, .accept⟩, fun _ port residue =>
     if port = 0 then none else if residue = 0 then some false else some true)
 
 example : Encoding.width 1 1 2 = 21 := by
@@ -303,7 +303,15 @@ def control : MultiTapeTM 0 Bool (Fin 1) := MultiTapeTM.ofTr 0 fun _ _ _ =>
 
 /-- A zero bank with paid assignment capacity and a coefficient-one root request. -/
 def initial : ConcreteEvaluator.State 0 (Fin 1) :=
-  .inl ⟨(1, 1, 0, 0, 1, 2, 8192), ⟨17, 1, 13⟩, ⟨List.replicate 26 17, [], some (1, 0)⟩⟩
+  .inl ⟨⟨1, 1, 0, 0, 1, 2, 8192⟩, ⟨17, 1, 13⟩, ⟨List.replicate 26 17, [], some (1, 0)⟩⟩
+
+-- `ConcreteSupplier.encContext` preserves the exact encoded words of the former 7-tuple encoding.
+example (c : ConcreteSupplier.Context) :
+    ConcreteSupplier.encContext c =
+      encProd encNat (encProd encNat (encProd encNat (encProd encNat
+        (encProd encNat (encProd encNat encNat)))))
+        (c.inputLength, c.blockWidth, c.schedule, c.horizon, c.chunkWidth, c.alphabet, c.limit) :=
+  rfl
 
 /-- Observe the physical bank only while the evaluator caller is active. -/
 def observe : ConcreteEvaluator.State 0 (Fin 1) → Option (List ℕ) :=
@@ -360,7 +368,7 @@ example : observe ((Interpolation.machine haltedControl code).runFrom [true]
     (Interpolation.initial params) 2) = some (1, 0) := by decide
 example : observe ((Interpolation.machine haltedControl code).runFrom [true]
     (Interpolation.initial params) 5) = some (2, 0) := by decide
-example : (Interpolation.start (k := 0) code ⟨params, 1, 0⟩).1 = (1, 0) := rfl
+example : (Interpolation.start (k := 0) code ⟨params, 1, 0⟩).context = ⟨1, 0⟩ := rfl
 
 end CslibFrontierTests.GateInterpolation
 end
@@ -383,31 +391,37 @@ def reader : MultiTapeTM 1 Bool (Fin 1) := MultiTapeTM.ofTr 0 fun _ input _ =>
 
 /-- Paid seven-coordinate parameters with deliberately padded raw point coordinates. -/
 def params : GateVector.Params :=
-  (⟨⟨1, 1, 99, 99, 2, 99, 14⟩, ⟨17, 4, 28⟩, [17, 18, 33], 2 ^ 14⟩, 7)
+  ⟨⟨⟨1, 1, 99, 99, 2, 99, 14⟩, ⟨17, 4, 28⟩, [17, 18, 33], 2 ^ 14⟩, 7⟩
+
+-- `GateReply.encArgs` preserves the exact encoded words of the former tuple encoding.
+example (a : GateReply.Args) :
+    GateReply.encArgs a =
+      encProd ImplicitPath.encWalkArgs GateVector.encParams (a.address, a.params) :=
+  rfl
 
 /-- Observe completed immediate replies without collapsing active interpolation states. -/
 def immediate : GateReply.State 1 (Fin 1) → Option Cslib.TreeEval.Ary.Packed.RawController.Reply :=
   Sum.elim some (fun _ => none)
 
-example : immediate (GateReply.initial reader code ((0, 2, [4]), params)) =
+example : immediate (GateReply.initial reader code ⟨⟨0, 2, [4]⟩, params⟩) =
     some ⟨0, []⟩ := by decide
 
-example : immediate (GateReply.initial reader code ((0, 1, [0]), params)) =
+example : immediate (GateReply.initial reader code ⟨⟨0, 1, [0]⟩, params⟩) =
     some ⟨0, []⟩ := by decide
 
-example : ImplicitPath.walk 1 (0, 2, [1]) = 0 := by decide
+example : ImplicitPath.walk 1 ⟨0, 2, [1]⟩ = 0 := by decide
 
-example : immediate (GateReply.initial reader code ((0, 2, [1]), params)) =
+example : immediate (GateReply.initial reader code ⟨⟨0, 2, [1]⟩, params⟩) =
     some ⟨0, [3, 0, 0, 0, 0, 0, 0]⟩ := by decide
 
-example : immediate (GateReply.initial reader code ((0, 2, []), params)) =
+example : immediate (GateReply.initial reader code ⟨⟨0, 2, []⟩, params⟩) =
     none := by decide
 
-example : GateReply.prepare 1 ((0, 2, []), params) =
-    (⟨⟨1, 1, 0, 1, 2, 0, 14⟩, ⟨17, 4, 28⟩, [0, 1, 16], 2 ^ 14⟩, 7) := rfl
+example : GateReply.prepare 1 ⟨⟨0, 2, []⟩, params⟩ =
+    ⟨⟨⟨1, 1, 0, 1, 2, 0, 14⟩, ⟨17, 4, 28⟩, [0, 1, 16], 2 ^ 14⟩, 7⟩ := rfl
 
 example : (GateReply.machine reader code).halted
-    (GateReply.initial reader code ((0, 2, [1]), params)) = true := by decide
+    (GateReply.initial reader code ⟨⟨0, 2, [1]⟩, params⟩) = true := by decide
 
 end CslibFrontierTests.GateReply
 end
@@ -430,14 +444,14 @@ def haltedControl : MultiTapeTM 0 Bool (Fin 1) := MultiTapeTM.ofTr 0 fun _ _ _ =
 
 /-- Three requested coordinates with an empty interpolation assignment range. -/
 def params : GateVector.Params :=
-  (⟨⟨1, 1, 2, 0, 1, 0, 13⟩, ⟨17, 2, 13⟩, List.replicate 13 0, 0⟩, 3)
+  ⟨⟨⟨1, 1, 2, 0, 1, 0, 13⟩, ⟨17, 2, 13⟩, List.replicate 13 0, 0⟩, 3⟩
 
 /-- Observe completed prefixes while distinguishing an active interpolation call. -/
 def observe : GateVector.State 0 (Fin 1) → Option (ℕ × List ℕ) :=
   Sum.elim (fun st => some (st.chunk, st.values)) (fun _ => none)
 
 example : (GateVector.machine haltedControl code).halted
-    (GateVector.initial (params.1, 0)) = true := by decide
+    (GateVector.initial ⟨params.gate, 0⟩) = true := by decide
 
 example : (GateVector.machine haltedControl code).halted
     (GateVector.initial params) = false := by decide
@@ -452,7 +466,12 @@ example : (GateVector.machine haltedControl code).halted
     ((GateVector.machine haltedControl code).runFrom [true]
       (GateVector.initial params) 6) = true := by decide
 
--- `GateVector.encCaller` preserves the exact encoded words of the former tuple encoding.
+-- `GateVector.encParams` and `GateVector.encCaller` preserve the exact former tuple encodings.
+example (p : GateVector.Params) :
+    GateVector.encParams p =
+      encProd (QueryGate.encParams Interpolation.encContext) encNat (p.gate, p.count) :=
+  rfl
+
 example (s : GateVector.CallerState) :
     GateVector.encCaller s =
       encProd GateVector.encParams (encProd encNat (encList encNat))
@@ -460,7 +479,7 @@ example (s : GateVector.CallerState) :
   rfl
 
 example : GateVector.resume ⟨params, 1, [4]⟩
-    (.inl ⟨params.1, 0, 35⟩ : Interpolation.State 0 (Fin 1)) =
+    (.inl ⟨params.gate, 0, 35⟩ : Interpolation.State 0 (Fin 1)) =
       ⟨params, 2, [4, 1]⟩ := rfl
 
 example : NormalizePoint.normalize 17 [17, 18, 33] = [0, 1, 16] := by decide
@@ -478,11 +497,17 @@ namespace CslibFrontierTests.ImplicitBlockPath
 open Turing MultiTapeTM MultiTapePTM.BlockComputation
 open NativeBlockCodec
 
--- `ImplicitPath.encChildArgs` preserves the exact encoded words of the former tuple encoding.
+-- `ImplicitPath.encChildArgs` and `ImplicitPath.encWalkArgs` preserve the former tuple encodings.
 example (a : ImplicitPath.Args) :
     ImplicitPath.encChildArgs a =
       encProd encNat (encProd encNat (encProd encNat encNat))
         (a.schedule, a.horizon, a.index, a.child) :=
+  rfl
+
+example (a : ImplicitPath.WalkArgs) :
+    ImplicitPath.encWalkArgs a =
+      encProd encNat (encProd encNat (encList encNat))
+        (a.schedule, a.horizon, a.path) :=
   rfl
 
 -- The nonstationary two-head schedule has rows (2,0), (0,2), (1,1).
@@ -493,24 +518,29 @@ example : ImplicitPath.child 1 ⟨schedule, 3, 3, 3⟩ = 1 := by decide
 example : ImplicitPath.child 1 ⟨0, 3, 3, 1⟩ = 0 := by decide
 example : ImplicitPath.child 1 ⟨schedule, 3, 4, 0⟩ = 0 := by decide
 example : ImplicitPath.child 1 ⟨schedule, 3, 3, 4⟩ = 0 := by decide
-example : ImplicitPath.walk 1 (schedule, 3, [3, 0]) = 0 := by decide
-example : ImplicitPath.walk 1 (schedule, 3, [0, 3]) = 1 := by decide
-example : ImplicitPath.walk 0 (0, 4, [0, 0, 0, 0]) = 0 := by decide
-example : ImplicitPath.walk 1 (schedule, 3, []) = 3 := rfl
+example : ImplicitPath.walk 1 ⟨schedule, 3, [3, 0]⟩ = 0 := by decide
+example : ImplicitPath.walk 1 ⟨schedule, 3, [0, 3]⟩ = 1 := by decide
+example : ImplicitPath.walk 0 ⟨0, 4, [0, 0, 0, 0]⟩ = 0 := by decide
+example : ImplicitPath.walk 1 ⟨schedule, 3, []⟩ = 3 := rfl
 
-example : ImplicitPath.lookupIndex 1 (schedule, 3, [3, 0]) = some 0 := by decide
-example : ImplicitPath.lookupIndex 1 (schedule, 3, [0, 3]) = some 1 := by decide
-example : ImplicitPath.lookupIndex 1 (schedule, 3, [4]) = none := by decide
-example : ImplicitPath.lookupIndex 1 (schedule, 3, [0, 0, 0, 0]) = none := by decide
-example : ImplicitPath.lookupIndex 0 (0, 0, []) = some 0 := rfl
-example : ImplicitPath.lookupIndex 0 (0, 0, [0]) = none := by decide
+example : ImplicitPath.lookupIndex 1 ⟨schedule, 3, [3, 0]⟩ = some 0 := by decide
+example : ImplicitPath.lookupIndex 1 ⟨schedule, 3, [0, 3]⟩ = some 1 := by decide
+example : ImplicitPath.lookupIndex 1 ⟨schedule, 3, [4]⟩ = none := by decide
+example : ImplicitPath.lookupIndex 1 ⟨schedule, 3, [0, 0, 0, 0]⟩ = none := by decide
+example : ImplicitPath.lookupIndex 0 ⟨0, 0, []⟩ = some 0 := rfl
+example : ImplicitPath.lookupIndex 0 ⟨0, 0, [0]⟩ = none := by decide
+
+-- `InitialChunk.encArgs` preserves the exact encoded words of the former tuple encoding.
+example (a : InitialChunk.Args) :
+    InitialChunk.encArgs a = encProd encNat encNat (a.chunkWidth, a.chunk) :=
+  rfl
 
 example : (InitialChunk.headerWord QueryReplayGate.reader code).length = 3 := by decide
-example : InitialChunk.chunk QueryReplayGate.reader code (2, 0) = 3 := by decide
-example : InitialChunk.chunk QueryReplayGate.reader code (1, 1) = 1 := by decide
-example : InitialChunk.chunk QueryReplayGate.reader code (2, 6) = 0 := by decide
-example : InitialChunk.chunk QueryReplayGate.reader code (1000000000, 0) = 3 := by decide
-example : InitialChunk.chunk QueryReplayGate.reader code (1000000000, 1) = 0 := by decide
+example : InitialChunk.chunk QueryReplayGate.reader code ⟨2, 0⟩ = 3 := by decide
+example : InitialChunk.chunk QueryReplayGate.reader code ⟨1, 1⟩ = 1 := by decide
+example : InitialChunk.chunk QueryReplayGate.reader code ⟨2, 6⟩ = 0 := by decide
+example : InitialChunk.chunk QueryReplayGate.reader code ⟨1000000000, 0⟩ = 3 := by decide
+example : InitialChunk.chunk QueryReplayGate.reader code ⟨1000000000, 1⟩ = 0 := by decide
 
 end CslibFrontierTests.ImplicitBlockPath
 end

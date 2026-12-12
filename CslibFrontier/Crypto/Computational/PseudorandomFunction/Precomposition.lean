@@ -45,7 +45,7 @@ open Cslib.Encoding (encProd)
 
 private def reduction (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool)
     (A : OracleDistinguisher) : OracleDistinguisher := fun n aux =>
-  ProbOracleComp.simulate (precomposeWordOracleQuery (valid n) (encode n) id) (A n aux)
+  ProbOracleComp.simulate (precomposeFunctionOracleQuery (valid n) (encode n) id) (A n aux)
 
 private theorem isOraclePPT_reduction {valid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool}
@@ -63,7 +63,7 @@ private theorem isOraclePPT_reduction {valid : ℕ → List Bool → Bool}
       (fun p : (ℕ × List Bool) × (Unit × List Bool) => ((), encode p.1.1 p.2.2))
       requestInput (encProd encUnit encBits) :=
     (ComputableInPolyTime.const ()).prod (hencode.comp hInput)
-  simpa only [reduction, precomposeWordOracleQuery, id_map'] using
+  simpa only [reduction, precomposeFunctionOracleQuery, id_map'] using
     (hA.on.simulate_guardedQueries (hvalid.comp hInput) hEncoded).isOraclePPT
 
 private theorem precompose {Admissible : OracleDistinguisher → Prop}
@@ -138,7 +138,7 @@ theorem _root_.Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFr
     refine ⟨isOraclePPT_reduction hguard hencode hA, ?_⟩
     intro n oracle _ _ result hr x hx hxValid y hy hyValid hne hpre
     have hQueries := ProbOracleComp.queriesSatisfy_simulate
-      (fun request => queriesSatisfy_precomposeWordOracleQuery
+      (fun request => queriesSatisfy_precomposeFunctionOracleQuery
         (valid := guard n) (encode := encode n) (read := id)
         (P := fun word => ∃ input, guard n input = true ∧ encode n input = word)
         (fun h => ⟨request.2, h, rfl⟩)) (A n [])
